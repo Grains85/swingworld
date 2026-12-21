@@ -5,6 +5,7 @@ import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import type { GameMode, ModeContext } from "../types";
 import { AwpRig } from "./awpRig";
+import { createHorizonCylinder } from "../arena/proArenaAssets";
 import { buildDust2Map, type Dust2MapResult, type Dust2SectorSpec } from "./dust2Map";
 import { createDust2Textures, type Dust2TextureBundle } from "./dust2Textures";
 import { TacticalBot } from "./tacticalBot";
@@ -77,7 +78,7 @@ const HUD_STYLE = [
 export class Dust2AwpMode implements GameMode {
   readonly id = "dust2-awp" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.08, 280);
+  readonly camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.08, 380);
 
   private readonly ctx: ModeContext;
   private readonly aaa: AaaSceneHandle;
@@ -172,6 +173,16 @@ export class Dust2AwpMode implements GameMode {
 
     this.textures = createDust2Textures();
     this.map = buildDust2Map(this.textures);
+    const desertHorizon = createHorizonCylinder({
+      url: "/assets/arenas/dust2-desert-horizon.webp",
+      radius: 165,
+      height: 82,
+      bottomY: 2,
+      repeatX: 2,
+      fallbackColor: 0xd9c29c,
+      fog: false,
+    });
+    this.scene.add(desertHorizon);
     this.scene.add(this.map.group);
     this.scene.add(this.currentBotsGroup);
     this.scene.add(this.fx.group);

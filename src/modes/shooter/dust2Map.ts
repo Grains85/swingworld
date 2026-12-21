@@ -96,14 +96,16 @@ function createPalette(tex: Dust2TextureBundle | null): MatPalette {
       metalness: 0.04,
     }),
     barrelRed: new THREE.MeshStandardMaterial({
-      color: 0x9b2d24,
-      roughness: 0.58,
-      metalness: 0.36,
+      color: 0xd9534f,
+      map: tex?.metalBlue ?? null,
+      roughness: 0.48,
+      metalness: 0.56,
     }),
     barrelGreen: new THREE.MeshStandardMaterial({
-      color: 0x3b5838,
-      roughness: 0.62,
-      metalness: 0.32,
+      color: 0x678f5c,
+      map: tex?.metalBlue ?? null,
+      roughness: 0.5,
+      metalness: 0.52,
     }),
     palmTrunk: new THREE.MeshStandardMaterial({
       color: 0x7a5c3c,

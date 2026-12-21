@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createContactShadow } from "../arena/proArenaAssets";
 import { getLostTempleHeight, RAMP_TOP_Z } from "./lostTempleTerrain";
 
 export type ZergKind = "zergling" | "hydralisk" | "ultralisk";
@@ -56,10 +57,13 @@ export class ZergSwarm {
     roughness: 0.62,
     metalness: 0.14,
   });
-  private readonly lingCarapaceMat = new THREE.MeshStandardMaterial({
-    color: 0x6b21a8,
-    roughness: 0.48,
-    metalness: 0.22,
+  private readonly lingCarapaceMat = new THREE.MeshPhysicalMaterial({
+    color: 0x6d28d9,
+    roughness: 0.32,
+    metalness: 0.28,
+    clearcoat: 0.78,
+    clearcoatRoughness: 0.2,
+    envMapIntensity: 1.3,
   });
   private readonly hydraBodyMat = new THREE.MeshStandardMaterial({
     color: 0x583150,
@@ -72,10 +76,13 @@ export class ZergSwarm {
     emissiveIntensity: 0.65,
     roughness: 0.35,
   });
-  private readonly ultraArmorMat = new THREE.MeshStandardMaterial({
-    color: 0x4a1d3f,
-    roughness: 0.45,
-    metalness: 0.35,
+  private readonly ultraArmorMat = new THREE.MeshPhysicalMaterial({
+    color: 0x4c1d45,
+    roughness: 0.3,
+    metalness: 0.4,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.18,
+    envMapIntensity: 1.4,
   });
   private readonly kaiserBladeMat = new THREE.MeshStandardMaterial({
     color: 0xfde68a,
@@ -84,9 +91,9 @@ export class ZergSwarm {
     roughness: 0.28,
     metalness: 0.45,
   });
-  private readonly eyeAmberMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
-  private readonly eyeGreenMat = new THREE.MeshBasicMaterial({ color: 0x86efac });
-  private readonly eyeRedMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+  private readonly eyeAmberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfbbf24).multiplyScalar(1.8), toneMapped: false });
+  private readonly eyeGreenMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x4ade80).multiplyScalar(1.8), toneMapped: false });
+  private readonly eyeRedMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff3b30).multiplyScalar(2.0), toneMapped: false });
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
@@ -127,7 +134,8 @@ export class ZergSwarm {
 
   private buildZerglingMesh(): { root: THREE.Group; legs: THREE.Object3D[]; claws: THREE.Object3D[] } {
     const root = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), this.lingBodyMat);
+    root.add(createContactShadow(0.95, 0.52));
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), this.lingBodyMat);
     body.scale.set(0.95, 0.72, 1.55);
     body.position.set(0, 0.68, 0);
     body.castShadow = true;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
 import { getBrushedMetalTextures, getConcreteTextures } from "../shared/proceduralTextures";
 
 export const BASE_ELEVATION = 5.0;
@@ -154,35 +155,17 @@ function makeSkyDome(): THREE.Mesh {
 }
 
 function buildAlienSkyBodies(parent: THREE.Group): void {
-  const planetGroup = new THREE.Group();
-  planetGroup.position.set(-105, 88, -245);
-  const planet = new THREE.Mesh(
-    new THREE.SphereGeometry(22, 24, 18),
-    new THREE.MeshBasicMaterial({ color: 0x6a4f8a, fog: false }),
-  );
-  planetGroup.add(planet);
-
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(27, 42, 48),
-    new THREE.MeshBasicMaterial({
-      color: 0xd9a77e,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.42,
-      fog: false,
-    }),
-  );
-  ring.rotation.x = Math.PI * 0.38;
-  ring.rotation.y = 0.25;
-  planetGroup.add(ring);
-  parent.add(planetGroup);
-
-  const moon = new THREE.Mesh(
-    new THREE.SphereGeometry(6.5, 16, 12),
-    new THREE.MeshBasicMaterial({ color: 0xd4e9ff, fog: false }),
-  );
-  moon.position.set(92, 98, -230);
-  parent.add(moon);
+  const alienHorizon = createHorizonCylinder({
+    url: "/assets/arenas/lost-temple-horizon.webp",
+    radius: 215,
+    height: 124,
+    bottomY: -14,
+    centerZ: -55,
+    repeatX: 2,
+    fallbackColor: 0x161a30,
+    fog: false,
+  });
+  parent.add(alienHorizon);
 }
 
 function buildTerrainMesh(): THREE.Mesh {
@@ -244,12 +227,23 @@ function buildTerrainMesh(): THREE.Mesh {
     concrete.bumpMap?.repeat.set(16, 24);
   }
 
+  const proGround = loadArenaTexture("/assets/arenas/lost-temple-ground-pro.webp", { repeatX: 16, repeatY: 24 });
+  if (proGround) {
+    // Lift vertex color luminance slightly so multiplying with the detailed photorealistic stone/moss map stays vivid
+    for (let i = 0; i < colors.length; i++) {
+      colors[i] = Math.min(1, colors[i] * 1.38 + 0.14);
+    }
+    (geo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+  }
+
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.86,
-    metalness: 0.08,
+    ...(proGround ? { map: proGround } : {}),
+    roughness: 0.82,
+    metalness: 0.1,
     bumpMap: concrete?.bumpMap ?? null,
-    bumpScale: 0.08,
+    bumpScale: 0.09,
+    envMapIntensity: 0.9,
   });
 
   const mesh = new THREE.Mesh(geo, mat);
@@ -710,7 +704,7 @@ function buildRangeExtras(
   }
 
   // Sleek cyan holographic range railing along front edge
-  const railMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 });
+  const railMat = new THREE.MeshBasicMaterial({ color: 0x38e8ff, transparent: true, opacity: 0.7 });
   const frontRail = new THREE.Mesh(new THREE.BoxGeometry(15.6, 0.12, 0.12), railMat);
   frontRail.position.set(0, 0.9, -4.3);
   plat.add(frontRail);
@@ -743,7 +737,7 @@ function buildRangeExtras(
     roughness: 0.25,
   });
   const protoCyan = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
+    color: 0x38e8ff,
     emissive: 0x0ea5e9,
     emissiveIntensity: 1.2,
     roughness: 0.15,
@@ -877,7 +871,7 @@ export function buildLostTempleWorld(scene: THREE.Scene): LostTempleWorldHandle 
   }
 
   const shieldMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
+    color: 0x38e8ff,
     transparent: true,
     opacity: 0.16,
     side: THREE.DoubleSide,
@@ -907,7 +901,7 @@ export function buildLostTempleWorld(scene: THREE.Scene): LostTempleWorldHandle 
   }
 
   const crystalMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
+    color: 0x38e8ff,
     emissive: 0x0284c7,
     emissiveIntensity: 0.95,
     roughness: 0.18,
@@ -956,7 +950,7 @@ export function buildLostTempleWorld(scene: THREE.Scene): LostTempleWorldHandle 
   group.add(teePad);
   const teeRing = new THREE.Mesh(
     new THREE.RingGeometry(1.45, 1.72, 24),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: 0x38e8ff, side: THREE.DoubleSide }),
   );
   teeRing.rotation.x = -Math.PI / 2;
   teeRing.position.set(0, BASE_ELEVATION + 0.15, 0);

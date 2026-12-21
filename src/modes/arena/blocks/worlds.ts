@@ -230,7 +230,7 @@ export function hash2(x: number, z: number): number {
 function pixelTexture(
   paint: (data: Uint8ClampedArray, size: number) => void,
 ): THREE.CanvasTexture | THREE.DataTexture {
-  const size = 16;
+  const size = 32;
   if (typeof document !== "undefined") {
     const canvas = document.createElement("canvas");
     canvas.width = size;

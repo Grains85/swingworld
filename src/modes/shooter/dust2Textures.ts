@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { loadArenaTexture } from "../arena/proArenaAssets";
 
 export type Dust2TextureBundle = {
-  sandstone: THREE.CanvasTexture;
+  sandstone: THREE.Texture;
   sandstoneBump: THREE.CanvasTexture;
-  ground: THREE.CanvasTexture;
+  ground: THREE.Texture;
   crate: THREE.CanvasTexture;
   doorWood: THREE.CanvasTexture;
   metalBlue: THREE.CanvasTexture;
@@ -259,15 +260,24 @@ export function createDust2Textures(): Dust2TextureBundle | null {
   const siteA = makeSiteSign("A");
   const siteB = makeSiteSign("B");
 
-  if (!sandstone || !sandstoneBump || !ground || !crate || !doorWood || !metalBlue || !concrete || !siteA || !siteB) {
+  const proSandstone = loadArenaTexture("/assets/arenas/dust2-sandstone-pro.webp", { repeatX: 2, repeatY: 2 });
+  const proGround = loadArenaTexture("/assets/arenas/dust2-ground-pro.webp", { repeatX: 16, repeatY: 16 });
+  const finalSandstone: THREE.Texture | null = proSandstone ?? sandstone;
+  const finalGround: THREE.Texture | null = proGround ?? ground;
+
+  if (!finalSandstone || !sandstoneBump || !finalGround || !crate || !doorWood || !metalBlue || !concrete || !siteA || !siteB) {
     return null;
   }
 
   return {
-    sandstone, sandstoneBump, ground, crate, doorWood, metalBlue, concrete, siteA, siteB,
+    sandstone: finalSandstone, sandstoneBump, ground: finalGround, crate, doorWood, metalBlue, concrete, siteA, siteB,
     dispose() {
-      sandstone.dispose(); sandstoneBump.dispose(); ground.dispose(); crate.dispose();
-      doorWood.dispose(); metalBlue.dispose(); concrete.dispose(); siteA.dispose(); siteB.dispose();
+      if (!finalSandstone.userData?.shared) finalSandstone.dispose();
+      if (sandstone && sandstone !== finalSandstone) sandstone.dispose();
+      sandstoneBump.dispose();
+      if (!finalGround.userData?.shared) finalGround.dispose();
+      if (ground && ground !== finalGround) ground.dispose();
+      crate.dispose(); doorWood.dispose(); metalBlue.dispose(); concrete.dispose(); siteA.dispose(); siteB.dispose();
     },
   };
 }

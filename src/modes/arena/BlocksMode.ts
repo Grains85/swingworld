@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createSkyDome } from "../../render/sky";
+import { createHorizonCylinder } from "./proArenaAssets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -108,6 +109,7 @@ export class BlocksMode implements GameMode {
   aimDistanceM: number | null = null;
 
   private skyDome: THREE.Mesh | null = null;
+  private horizonPanorama: THREE.Mesh | null = null;
   private readonly hemiLight = new THREE.HemisphereLight(0xfff8e8, 0x3f6e34, 1.15);
   private readonly sunLight = new THREE.DirectionalLight(0xfff1cc, 1.75);
 
@@ -285,7 +287,8 @@ export class BlocksMode implements GameMode {
       new THREE.MeshStandardMaterial({ color: 0x3f6e34, roughness: 0.96, metalness: 0.0 }),
     );
     horizonSkirt.rotation.x = -Math.PI / 2;
-    horizonSkirt.position.set(0, -1.6, -65);
+    horizonSkirt.position.set(0, -4.5, -65);
+    horizonSkirt.visible = false;
     this.scene.add(horizonSkirt);
 
     this.scene.add(
@@ -318,8 +321,8 @@ export class BlocksMode implements GameMode {
     delete this.scene.userData.__aaaSkyApplied;
     this.aaaHandle = createAaaSceneHandle(this.scene, this.presetForTheme(theme.id));
     this.scene.background = new THREE.Color(theme.bgColor);
-    const fogNear = this.playMode === "open" ? 105 : theme.fogNear;
-    const fogFar = this.playMode === "open" ? 175 : theme.fogFar;
+    const fogNear = this.playMode === "open" ? 128 : Math.max(115, theme.fogNear);
+    const fogFar = this.playMode === "open" ? 245 : Math.max(295, theme.fogFar);
     this.scene.fog = new THREE.Fog(theme.fogColor, fogNear, fogFar);
 
     if (this.skyDome) {
@@ -331,6 +334,35 @@ export class BlocksMode implements GameMode {
     }
     this.skyDome = createSkyDome(theme.skyTop, theme.skyHorizon, theme.skyBottom);
     this.scene.add(this.skyDome);
+
+    if (this.horizonPanorama) {
+      this.scene.remove(this.horizonPanorama);
+      this.horizonPanorama.geometry.dispose();
+      const hmat = this.horizonPanorama.material;
+      if (Array.isArray(hmat)) hmat.forEach((m) => m.dispose());
+      else hmat.dispose();
+    }
+    const horizonUrl =
+      theme.id === "oken-pyramider"
+        ? "/assets/arenas/dust2-desert-horizon.webp"
+        : theme.id === "lavaborg"
+          ? "/assets/arenas/lost-temple-horizon.webp"
+          : "/assets/arenas/blocks-fantasy-horizon.webp";
+    this.horizonPanorama = createHorizonCylinder({
+      url: horizonUrl,
+      radius: 245,
+      height: 132,
+      bottomY: -28,
+      repeatX: 2,
+      fallbackColor: theme.fogColor,
+      fog: false,
+    });
+    if (theme.id === "isrike") {
+      (this.horizonPanorama.material as THREE.MeshBasicMaterial).color.setHex(0xbde4ff);
+    } else if (theme.id === "lavaborg") {
+      (this.horizonPanorama.material as THREE.MeshBasicMaterial).color.setHex(0xffb899);
+    }
+    this.scene.add(this.horizonPanorama);
 
     this.hemiLight.color.setHex(theme.hemiSky);
     this.hemiLight.groundColor.setHex(theme.hemiGround);
@@ -359,6 +391,7 @@ export class BlocksMode implements GameMode {
     this.sunLight.position.set(cx + theme.sunPos[0], theme.sunPos[1], cz + theme.sunPos[2]);
     this.sunLight.target.position.set(cx, 4, cz);
     this.sunLight.target.updateMatrixWorld();
+    if (this.horizonPanorama) { this.horizonPanorama.position.x = cx; this.horizonPanorama.position.z = cz; }
   }
 
   private syncBlockList(): void {

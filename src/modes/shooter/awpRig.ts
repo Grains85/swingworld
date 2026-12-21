@@ -46,27 +46,35 @@ export class AwpRig {
     this.viewGroup.position.set(0.32, -0.29, -0.58);
     this.viewGroup.add(this.riflePivot);
 
-    const chassisMat = new THREE.MeshStandardMaterial({
-      color: 0x4b5d3b, // Iconic AWP olive drab green
-      roughness: 0.62,
-      metalness: 0.14,
+    const chassisMat = new THREE.MeshPhysicalMaterial({
+      color: 0x465a36, // Brushed military olive-drab polymer stock
+      roughness: 0.46,
+      metalness: 0.12,
+      clearcoat: 0.28,
+      clearcoatRoughness: 0.38,
+      envMapIntensity: 1.2,
     });
     const metalMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1e24,
-      roughness: 0.34,
-      metalness: 0.78,
+      color: 0x161a20, // Anodized matte-black fluted steel
+      roughness: 0.24,
+      metalness: 0.88,
+      envMapIntensity: 1.4,
     });
     const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x565f6b,
-      roughness: 0.28,
-      metalness: 0.85,
+      color: 0x677280,
+      roughness: 0.22,
+      metalness: 0.92,
+      envMapIntensity: 1.5,
     });
-    const lensMat = new THREE.MeshStandardMaterial({
-      color: 0x143852,
-      emissive: 0x0a2236,
-      emissiveIntensity: 0.45,
-      roughness: 0.1,
-      metalness: 0.9,
+    const lensMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0f3b5c,
+      emissive: 0x0b2a44,
+      emissiveIntensity: 0.55,
+      roughness: 0.04,
+      metalness: 0.2,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 1.9,
     });
 
     // Olive-green thumbhole stock & forend chassis

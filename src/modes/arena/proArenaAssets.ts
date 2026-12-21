@@ -164,3 +164,64 @@ export function createContactShadow(radius: number, opacity = 0.52): THREE.Mesh 
   mesh.position.y = 0.014;
   return mesh;
 }
+
+
+export function createHorizonCylinder(opts: {
+  url: string;
+  radius: number;
+  height: number;
+  bottomY: number;
+  centerX?: number;
+  centerZ?: number;
+  thetaStart?: number;
+  thetaLength?: number;
+  repeatX?: number;
+  fallbackColor?: number;
+  fog?: boolean;
+  rotationY?: number;
+}): THREE.Mesh {
+  const thetaLength = opts.thetaLength ?? Math.PI * 2;
+  const thetaStart = opts.thetaStart ?? 0;
+  const isPartial = thetaLength < Math.PI * 1.95;
+  const repeatX = opts.repeatX ?? (isPartial ? 1 : 2);
+
+  let tex: THREE.Texture | null = null;
+  if (typeof window !== "undefined" && typeof Image !== "undefined") {
+    tex = loadArenaTexture(opts.url, {
+      repeatX,
+      repeatY: 1,
+      flipX: true,
+      clamp: isPartial,
+    });
+    if (tex && !isPartial) {
+      // MirroredRepeatWrapping guarantees mathematically zero seam at 360° wrap boundaries!
+      tex.wrapS = THREE.MirroredRepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.needsUpdate = true;
+    }
+  }
+
+  const geo = new THREE.CylinderGeometry(
+    opts.radius,
+    opts.radius,
+    opts.height,
+    72,
+    1,
+    true,
+    thetaStart,
+    thetaLength,
+  );
+  const mat = new THREE.MeshBasicMaterial({
+    color: tex ? 0xffffff : (opts.fallbackColor ?? 0x1a2638),
+    ...(tex ? { map: tex } : {}),
+    side: THREE.BackSide,
+    fog: opts.fog ?? false,
+    toneMapped: true,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(opts.centerX ?? 0, opts.bottomY + opts.height * 0.5, opts.centerZ ?? 0);
+  // Rotate full 360° panoramas by PI/2 so the center of the artwork faces straight ahead (-Z)
+  mesh.rotation.y = opts.rotationY ?? (isPartial ? 0 : Math.PI * 0.5);
+  mesh.renderOrder = -5;
+  return mesh;
+}
