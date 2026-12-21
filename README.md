@@ -37,7 +37,7 @@ npm run observe    # Passiv hårdvaruobservatör för ProTee VX / GSPro
 - `Esc` / klick på `Tillbaka` — gå tillbaka ett steg eller till världsmenyn
 
 ### Passiv ProTee VX & GSPro-integration
-Swingworld lyssnar passivt på `HardwareLink` / observatören och låser varje slag så att ett fysiskt golfslag ger exakt en handling (`oneShotOneEvent`). Statuspiller nere till höger visar om `GSPro` och `ProTee VX` är anslutna.
+Swingworld lyssnar passivt på `HardwareLink` / observatören och låser varje slag så att ett fysiskt golfslag ger exakt en handling (`oneShotOneEvent`). Statuspiller nere till höger visar om `GSPro` och `ProTee VX` är anslutna. Slagdata läses från GSPro `Player.log` (`LaunchExt Vars`) så fort bollen är slagen. `currentRound.dat` används bara som reserv, eftersom den filen skrivs först när bollen har stannat.
 
 ---
 

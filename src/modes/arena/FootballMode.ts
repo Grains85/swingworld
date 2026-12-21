@@ -285,7 +285,10 @@ export class FootballMode implements GameMode {
   }
 
   onImpact(): void {
-    if (this.phase === "ready") this.audio.hit();
+    if (this.phase === "ready") {
+      this.audio.hit();
+      this.ctx.setHint("Skott!");
+    }
   }
 
   onShot(event: ShotEvent): void {
@@ -369,7 +372,7 @@ export class FootballMode implements GameMode {
     this.audio.whoosh();
     this.lastStats = {
       shotLabel: "Straff " + this.kicks,
-      measured: event.totalDistance !== undefined,
+      measured: event.source === "hardware" || event.totalDistance !== undefined,
       distanceM: event.totalDistance ?? Math.round(launch.ballSpeedMs * 1.8),
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
