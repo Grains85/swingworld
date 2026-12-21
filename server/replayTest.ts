@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parseRoundDocument } from "./gsproParse.ts";
 import { readDirection } from "./direction.ts";
 import { eventsFromProteeLine } from "./proteeParse.ts";
+import { launchFromPlayerLogLine, mphToMs } from "./gsproLaunchParse.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixtures = path.join(root, "fixtures", "recorded");
@@ -39,11 +40,24 @@ async function main(): Promise<void> {
     hits: parsed.filter((event) => event.kind === "hit").length,
   };
 
+  const launchLine = (await readFile(path.join(fixtures, "player-launch.log"), "utf8"))
+    .split(/\n/)
+    .map((line) => launchFromPlayerLogLine(line))
+    .find((shot) => shot !== null);
+  report.launchParse = {
+    found: Boolean(launchLine),
+    left: launchLine?.azimuthDeg === -6.5,
+    mph: launchLine?.ballSpeedMph === 25.4,
+    ms: launchLine ? mphToMs(launchLine.ballSpeedMph) : null,
+  };
+
   await mkdir(path.join(work, "Logs"), { recursive: true });
   const logPath = path.join(work, "Logs", todayName());
   const roundPath = path.join(work, "currentRound.dat");
+  const playerPath = path.join(work, "Player.log");
   await writeFile(logPath, "history\n", "utf8");
   await writeFile(roundPath, await readFile(path.join(fixtures, "round-prime.json"), "utf8"));
+  await writeFile(playerPath, "history\n", "utf8");
 
   const child = spawn(
     process.execPath,
@@ -54,6 +68,7 @@ async function main(): Promise<void> {
         SWINGWORLD_OBSERVER_PORT: "8791",
         SWINGWORLD_PROTEE_ROOT: work,
         SWINGWORLD_ROUND_FILE: roundPath,
+        SWINGWORLD_PLAYER_LOG: playerPath,
       },
       stdio: ["ignore", "pipe", "pipe"],
     },
@@ -86,6 +101,21 @@ async function main(): Promise<void> {
     const registered = await waitFor(events, (event) => event.type === "shotRegistered", 1500);
     assert.equal(registered.totalDistance, 6.8);
     const directionMs = Date.now() - directionWriteAt;
+
+    await appendFile(logPath, "2026-09-16 12:03:10.1000|INFO|50|Received trigger 17 buffer image 1 of the 49|\n");
+    await waitFor(events, (event) => event.type === "shotImpact" && event.triggerId === "17", 1500);
+    const launchWriteAt = Date.now();
+    await appendFile(playerPath, await readFile(path.join(fixtures, "player-launch.log"), "utf8"));
+    const launched = await waitFor(
+      events,
+      (event) => event.type === "shotRegistered" && event.method === "launch-log",
+      1500,
+    );
+    const launchMs = Date.now() - launchWriteAt;
+    assert.equal(launched.side, "left");
+    assert.ok(typeof launched.ballSpeedMs === "number" && Math.abs(Number(launched.ballSpeedMs) - mphToMs(25.4)) < 0.05);
+    await writeFile(roundPath, await readFile(path.join(fixtures, "short-right.json"), "utf8"));
+    await sleep(250);
     const after = await health();
     assert.equal(after.gspro, "active");
     assert.equal(after.vx, "active");
@@ -101,7 +131,10 @@ async function main(): Promise<void> {
       directionMs,
       hitToDirectionMs,
       registeredSide: registered.side,
-      oneShotOneEvent: events.filter((event) => event.type === "shotRegistered").length === 1,
+      launchMs,
+      launchSide: launched.side,
+      launchBeforeBallStop: launchMs < 500,
+      oneShotOneEvent: events.filter((event) => event.type === "shotRegistered").length === 2,
     };
     source.close();
   } finally {
@@ -114,11 +147,18 @@ async function main(): Promise<void> {
 
   const direction = report.direction as Record<string, unknown>;
   const recorded = report.recorded as Record<string, unknown>;
+  const launchParse = report.launchParse as Record<string, unknown>;
   if (!direction.leftOk || !direction.rightOk || !direction.straightOk || !direction.aimedOk) {
     throw new Error("Riktningstestet med inspelad data misslyckades");
   }
+  if (!launchParse.found || !launchParse.left || !launchParse.mph) {
+    throw new Error("Player.log launch-parsning misslyckades");
+  }
   if (!recorded.readySeen || !recorded.impactSeen || recorded.registeredSide !== "left") {
     throw new Error("Replay av redo/träff/riktning misslyckades");
+  }
+  if (!recorded.launchBeforeBallStop || recorded.launchSide !== "left" || !recorded.oneShotOneEvent) {
+    throw new Error("Launch-loggen gav inte omedelbar slagdata");
   }
 }
 

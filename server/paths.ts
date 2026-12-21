@@ -17,6 +17,14 @@ export function defaultRoundFile(): string | null {
   return path.join(profile, "AppData", "LocalLow", "GSPro", "GSPro", "currentRound.dat");
 }
 
+export function defaultPlayerLog(): string | null {
+  if (process.env.SWINGWORLD_PLAYER_LOG) return process.env.SWINGWORLD_PLAYER_LOG;
+  if (process.env.GSPRO_PLAYER_LOG_PATH) return process.env.GSPRO_PLAYER_LOG_PATH;
+  const profile = process.env.USERPROFILE ?? (process.platform === "win32" ? os.homedir() : null);
+  if (!profile) return null;
+  return path.join(profile, "AppData", "LocalLow", "GSPro", "GSPro", "Player.log");
+}
+
 export function todayLogPath(root: string, day = new Date()): string {
   const stamp = [
     day.getFullYear(),
