@@ -2,12 +2,14 @@ import * as THREE from "three";
 import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getStadiumTurfTextures } from "../shared/proceduralTextures";
+import { createContactShadow, createProSoccerBall, loadArenaTexture } from "./proArenaAssets";
+import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
-import { BallTrail, createGolfBall, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
+import { BallTrail, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 
 type Phase = "ready" | "flight" | "resolve" | "results";
@@ -18,10 +20,10 @@ const GOAL_Z = -14;
 const GOAL_HALF_W = 3.75; // slightly forgiving width
 const GOAL_H = 2.55;
 // Tighter penalty framing so the 7.5 m goal fills a large part of a 4 m golf wall.
-const CAMERA_FOV = 30;
-const CAMERA_READY_Y = 1.22;
-const CAMERA_READY_Z = 4.15;
-const CAMERA_LOOK_Y = 0.42;
+const CAMERA_FOV = 32;
+const CAMERA_READY_Y = 1.42;
+const CAMERA_READY_Z = 4.72;
+const CAMERA_LOOK_Y = 0.68;
 
 export class FootballMode implements GameMode {
   readonly id = "football" as const;
@@ -30,11 +32,13 @@ export class FootballMode implements GameMode {
 
   private readonly audio: GameAudio;
   private readonly ctx: ModeContext;
-  private readonly ball = createGolfBall(0.14);
+  private readonly ball = createProSoccerBall(0.145);
+  private readonly ballShadow = createContactShadow(0.24, 0.55);
   private readonly tee = createGolfTee(0.12);
-  private readonly readyRing = createReadyRing(0xffe875, 0.34);
+  private readonly readyRing = createReadyRing(0xffffff, 0.25);
   private readonly trail = new BallTrail(0xffffff, 80);
-  private readonly keeper = new THREE.Group();
+  private readonly keeperRig: ProGoalieHandle = createProGoalie("football");
+  private readonly keeper = this.keeperRig.group;
   private readonly aaa = createAaaSceneHandle(this.scene, "stadium-day");
   private readonly fx = new AaaFxSystem(130);
   private readonly shake = new CameraShake();
@@ -84,177 +88,139 @@ export class FootballMode implements GameMode {
   }
 
   private buildStadium(): void {
-    this.scene.background = new THREE.Color(0x66b8f6);
-    this.scene.fog = new THREE.Fog(0xb9dcf7, 68, 225);
-    this.scene.add(createSkyDome(0x1874d8, 0x9cd6ff, 0x5ea84f));
+    this.scene.background = new THREE.Color(0x5289c4);
+    this.scene.fog = new THREE.Fog(0xaecce6, 95, 260);
+    this.scene.add(createSkyDome(0x1b5eb0, 0xd8d2c5, 0x2d5e2e));
 
-    this.scene.add(new THREE.HemisphereLight(0xfffdf8, 0x34742e, 1.05));
-    const sun = new THREE.DirectionalLight(0xfff2d2, 1.85);
-    sun.position.set(16, 26, 18);
+    // Golden late-afternoon Champions League stadium lighting
+    this.scene.add(new THREE.HemisphereLight(0xfff5e4, 0x244f22, 0.95));
+    const sun = new THREE.DirectionalLight(0xffe9c4, 2.25);
+    sun.position.set(22, 24, 16);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -18;
-    sun.shadow.camera.right = 18;
-    sun.shadow.camera.top = 18;
-    sun.shadow.camera.bottom = -18;
+    sun.shadow.camera.left = -16;
+    sun.shadow.camera.right = 16;
+    sun.shadow.camera.top = 16;
+    sun.shadow.camera.bottom = -16;
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 70;
-    sun.shadow.bias = -0.0005;
+    sun.shadow.camera.far = 75;
+    sun.shadow.bias = -0.0004;
     sun.target.position.set(0, 1, GOAL_Z);
     this.scene.add(sun, sun.target);
 
-    const turf = getStadiumTurfTextures();
-    if (turf) {
-      turf.map.repeat.set(10, 14);
-      if (turf.bumpMap) turf.bumpMap.repeat.set(10, 14);
-    }
+    const rim = new THREE.DirectionalLight(0x9cc8ff, 0.55);
+    rim.position.set(-18, 12, -26);
+    this.scene.add(rim);
+
+    // Photorealistic manicured stadium grass pitch
+    const proTurf = loadArenaTexture("/assets/arenas/turf-football-pro.webp", { repeatX: 5, repeatY: 6 });
+    const procTurf = getStadiumTurfTextures();
+    if (procTurf?.bumpMap) procTurf.bumpMap.repeat.set(12, 16);
     const pitch = new THREE.Mesh(
-      new THREE.PlaneGeometry(120, 130),
+      new THREE.PlaneGeometry(110, 110),
       new THREE.MeshStandardMaterial({
-        color: turf ? 0xffffff : 0x38963e,
-        ...(turf ? { map: turf.map, bumpMap: turf.bumpMap, bumpScale: 0.045 } : {}),
+        color: proTurf ? 0xf2f7f0 : (procTurf ? 0xffffff : 0x2f7d32),
+        ...(proTurf ? { map: proTurf } : (procTurf ? { map: procTurf.map } : {})),
+        ...(procTurf?.bumpMap ? { bumpMap: procTurf.bumpMap, bumpScale: 0.032 } : {}),
         roughness: 0.86,
         metalness: 0.02,
       }),
     );
     pitch.rotation.x = -Math.PI / 2;
-    pitch.position.set(0, 0, -20);
+    pitch.position.set(0, 0, -22);
     pitch.receiveShadow = true;
     this.scene.add(pitch);
 
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    // Crisp painted white chalk pitch markings & penalty spot
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.88, metalness: 0.0 });
     const addLine = (w: number, h: number, x: number, z: number) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lineMat);
       m.rotation.x = -Math.PI / 2;
-      m.position.set(x, 0.018, z);
+      m.position.set(x, 0.012, z);
+      m.receiveShadow = true;
       this.scene.add(m);
     };
-    addLine(36, 0.14, 0, GOAL_Z);
+    addLine(44, 0.13, 0, GOAL_Z);
     addLine(11, 0.12, 0, GOAL_Z + 4.5);
     addLine(0.12, 4.5, -5.5, GOAL_Z + 2.25);
     addLine(0.12, 4.5, 5.5, GOAL_Z + 2.25);
     addLine(20, 0.12, 0, GOAL_Z + 12.5);
     addLine(0.12, 12.5, -10, GOAL_Z + 6.25);
     addLine(0.12, 12.5, 10, GOAL_Z + 6.25);
-    const spot = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), lineMat);
+
+    // Authentic painted white penalty spot (no cartoon yellow ring!)
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(0.155, 24), lineMat);
     spot.rotation.x = -Math.PI / 2;
-    spot.position.set(0, 0.02, 0);
+    spot.position.set(0, 0.013, 0);
+    spot.receiveShadow = true;
     this.scene.add(spot);
 
-    const postMat = new THREE.MeshPhysicalMaterial({ color: 0xf8fbff, roughness: 0.18, metalness: 0.22, clearcoat: 0.65, clearcoatRoughness: 0.15 });
+    // Pro powder-coated aluminum goal frame with angled rear stanchions & ground base
+    const postMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf8fafc,
+      roughness: 0.2,
+      metalness: 0.25,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.14,
+    });
+    const stanchionMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ef, roughness: 0.35, metalness: 0.45 });
     for (const s of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, GOAL_H, 14), postMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, GOAL_H, 16), postMat);
       post.position.set(s * GOAL_HALF_W, GOAL_H / 2, GOAL_Z);
       post.castShadow = true;
       this.scene.add(post);
-      const sideBar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.4, 8), postMat);
-      sideBar.rotation.x = Math.PI / 2;
-      sideBar.position.set(s * GOAL_HALF_W, GOAL_H - 0.05, GOAL_Z - 0.68);
-      this.scene.add(sideBar);
-      const backPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, GOAL_H, 8), postMat);
-      backPost.position.set(s * GOAL_HALF_W, GOAL_H / 2, GOAL_Z - 1.35);
-      this.scene.add(backPost);
+
+      const topSupport = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.45, 10), stanchionMat);
+      topSupport.rotation.x = Math.PI / 2;
+      topSupport.position.set(s * GOAL_HALF_W, GOAL_H - 0.04, GOAL_Z - 0.72);
+      const backStanchion = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, GOAL_H + 0.1, 10), stanchionMat);
+      backStanchion.position.set(s * GOAL_HALF_W, GOAL_H / 2, GOAL_Z - 1.42);
+      backStanchion.rotation.x = -0.1;
+      const groundSide = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.48, 10), stanchionMat);
+      groundSide.rotation.x = Math.PI / 2;
+      groundSide.position.set(s * GOAL_HALF_W, 0.036, GOAL_Z - 0.72);
+      this.scene.add(topSupport, backStanchion, groundSide);
     }
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, GOAL_HALF_W * 2 + 0.17, 14), postMat);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, GOAL_HALF_W * 2 + 0.15, 16), postMat);
     bar.rotation.z = Math.PI / 2;
     bar.position.set(0, GOAL_H, GOAL_Z);
     bar.castShadow = true;
-    this.scene.add(bar);
+    const groundBack = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, GOAL_HALF_W * 2, 10), stanchionMat);
+    groundBack.rotation.z = Math.PI / 2;
+    groundBack.position.set(0, 0.036, GOAL_Z - 1.45);
+    this.scene.add(bar, groundBack, this.netRig.group, this.fx.group);
 
-    this.scene.add(this.netRig.group, this.fx.group);
-
-    const jerseyMat = new THREE.MeshStandardMaterial({ color: 0xffd22b, roughness: 0.45 });
-    const stripeMat = new THREE.MeshStandardMaterial({ color: 0x1e5cb3, roughness: 0.5 });
-    const shortMat = new THREE.MeshStandardMaterial({ color: 0x182640, roughness: 0.6 });
-    const sockMat = new THREE.MeshStandardMaterial({ color: 0xffd22b, roughness: 0.55 });
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf4c29f, roughness: 0.62 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x4b2e1a, roughness: 0.8 });
-    const gloveMat = new THREE.MeshStandardMaterial({ color: 0x35e06d, roughness: 0.4 });
-
-    const bootMat = new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.45, metalness: 0.15 });
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.44, 8, 14), jerseyMat);
-    torso.scale.set(1.18, 1.0, 0.74);
-    torso.position.y = 1.28;
-    torso.castShadow = true;
-    const chestBand = new THREE.Mesh(new THREE.CylinderGeometry(0.305, 0.305, 0.17, 16), stripeMat);
-    chestBand.scale.set(1.04, 1.0, 0.68);
-    chestBand.position.y = 1.34;
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.14, 10), skinMat);
-    neck.position.y = 1.72;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 14), skinMat);
-    head.position.y = 1.92;
-    head.castShadow = true;
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.54), hairMat);
-    cap.position.y = 1.95;
-    const shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.36, 14), shortMat);
-    shorts.scale.set(1.1, 1.0, 0.76);
-    shorts.position.y = 0.76;
-    shorts.castShadow = true;
-    for (const s of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.42, 6, 10), sockMat);
-      leg.position.set(s * 0.15, 0.34, 0);
-      leg.castShadow = true;
-      const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.12, 6, 8), bootMat);
-      boot.rotation.x = Math.PI / 2;
-      boot.position.set(s * 0.15, 0.07, 0.06);
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.44, 6, 10), jerseyMat);
-      arm.rotation.z = s * (Math.PI * 0.42);
-      arm.position.set(s * 0.52, 1.44, 0.04);
-      arm.castShadow = true;
-      const glove = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.1, 6, 10), gloveMat);
-      glove.rotation.z = s * (Math.PI * 0.42);
-      glove.position.set(s * 0.82, 1.38, 0.1);
-      glove.castShadow = true;
-      this.keeper.add(leg, boot, arm, glove);
-    }
-    this.keeper.add(torso, chestBand, neck, head, cap, shorts);
+    // Sculpted pro athletic goalkeeper in crouching ready stance
+    this.keeper.scale.setScalar(1.08);
     this.keeper.position.set(0, 0, GOAL_Z + 0.55);
     this.scene.add(this.keeper);
 
-    this.stadium = buildStadiumEnclosure({ variant: "football", halfWidth: 16, backZ: GOAL_Z - 7.5, frontZ: 8, crowdRows: 6 });
+    // Photorealistic Champions League curved stadium surround (zero Lego pegs!)
+    this.stadium = buildStadiumEnclosure({ variant: "football", halfWidth: 16, backZ: GOAL_Z - 7.5, frontZ: 8 });
     this.scene.add(this.stadium.group);
 
-
-
-    const flagColors = [0x1c69c7, 0xffd22b, 0xd83434, 0x2ca558, 0xffd22b];
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0xf0f4f8, roughness: 0.4 });
-    [-10, -5, 0, 5, 10].forEach((fx, idx) => {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.1, 6), poleMat);
-      pole.position.set(fx, 7.1, GOAL_Z - 6.8);
-      const flag = new THREE.Mesh(
-        new THREE.BoxGeometry(1.15, 0.65, 0.06),
-        new THREE.MeshStandardMaterial({ color: flagColors[idx % flagColors.length], roughness: 0.55 }),
-      );
-      flag.position.set(fx + 0.6, 7.75, GOAL_Z - 6.8);
-      this.scene.add(pole, flag);
+    // Sleek, subtle translucent broadcast-style corner target rings (not flat yellow donuts)
+    const cornerMat = new THREE.MeshBasicMaterial({
+      color: 0xfef3c7,
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+      depthWrite: false,
     });
-
-
-    const pineMat = new THREE.MeshStandardMaterial({ color: 0x2f7d36, roughness: 0.88 });
-    for (const tx of [-22, -26, -19, 19, 22, 26]) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 6.5, 9), pineMat);
-      cone.position.set(tx, 3.2, GOAL_Z - 10 - Math.abs(tx) * 0.25);
-      this.scene.add(cone);
-    }
-
-    const cornerMat = new THREE.MeshBasicMaterial({ color: 0xffe46b, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
     for (const sx of [-1, 1]) {
-      const target = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.5, 24), cornerMat);
-      target.position.set(sx * 2.55, 1.95, GOAL_Z - 1.22);
-      this.scene.add(target);
+      const outer = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.465, 36), cornerMat);
+      outer.position.set(sx * 2.58, 1.92, GOAL_Z - 1.15);
+      const inner = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.265, 28), cornerMat);
+      inner.position.set(sx * 2.58, 1.92, GOAL_Z - 1.15);
+      this.scene.add(outer, inner);
     }
-    const mastMat = new THREE.MeshStandardMaterial({ color: 0x48566a, roughness: 0.55 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
-    for (const sx of [-1, 1]) {
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 11, 8), mastMat);
-      mast.position.set(sx * 16, 5.5, GOAL_Z - 8.5);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.95, 0.4), lampMat);
-      head.position.set(sx * 15.6, 11.1, GOAL_Z - 8.3);
-      this.scene.add(mast, head);
-    }
-    this.readyRing.position.set(0, 0.025, 0);
-    this.scene.add(this.readyRing);
-    this.scene.add(this.hitMarker, this.tee, this.ball, this.trail.line);
+
+    // Hide golf tee & make readyRing ultra-subtle around the penalty spot
+    this.tee.visible = false;
+    (this.readyRing.material as THREE.MeshBasicMaterial).opacity = 0.28;
+    this.readyRing.position.set(0, 0.016, 0);
+    this.ballShadow.position.set(0, 0.015, 0);
+    this.scene.add(this.readyRing, this.ballShadow, this.hitMarker, this.ball, this.trail.line);
   }
 
   start(): void {
@@ -295,8 +261,11 @@ export class FootballMode implements GameMode {
     this.keeper.position.set(0, 0, GOAL_Z + 0.55);
     this.keeper.rotation.z = 0;
     this.tee.position.set(0, 0, 0);
-    this.tee.visible = true;
-    this.ball.position.set(0, 0.2, 0);
+    this.tee.visible = false;
+    this.ball.position.set(0, 0.145, 0);
+    this.ball.rotation.set(0.25, 0.4, 0);
+    this.ballShadow.position.set(0, 0.015, 0);
+    this.ballShadow.visible = true;
     this.ball.visible = true;
     this.trail.clear();
     this.camera.fov = CAMERA_FOV;
@@ -505,6 +474,8 @@ export class FootballMode implements GameMode {
     this.netRig.update(dt);
     this.fx.update(dt);
     this.stadium?.update(dt, this.crowdCheer);
+    const diveAmt = this.phase === "flight" || this.phase === "resolve" ? clamp(Math.abs(this.keeperX) / 1.8, 0, 1) : 0;
+    this.keeperRig.update(dt, { clock: this.clock, diveDir: this.keeperDiveDir, diveAmount: diveAmt });
     this.shake.update(dt);
 
     if (this.phase === "flight" && this.ballState) {
@@ -548,12 +519,15 @@ export class FootballMode implements GameMode {
       }
 
       this.ball.position.set(bp.x, bp.y, bp.z);
+      this.ballShadow.position.set(bp.x, 0.015, bp.z);
+      const shadowScale = clamp(1.0 - bp.y * 0.12, 0.35, 1.0);
+      this.ballShadow.scale.setScalar(shadowScale);
       this.trail.push(bp.x, bp.y, bp.z);
 
       // Goalkeeper dives smoothly
       this.keeperX += (this.keeperTargetX - this.keeperX) * Math.min(1, dt * 6.5);
       this.keeper.position.x = this.keeperX;
-      this.keeper.rotation.z = clamp(-this.keeperDiveDir * Math.abs(this.keeperX) * 0.35, -0.95, 0.95);
+      // Dive rotation handled smoothly by keeperRig.update()
 
       this.camera.position.lerp(
         new THREE.Vector3(bp.x * 0.28, 1.55, Math.max(GOAL_Z + 8.5, bp.z + 4.0)),

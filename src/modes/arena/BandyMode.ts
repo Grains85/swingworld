@@ -6,6 +6,8 @@ import { launchFromShot } from "../../physics/launch";
 import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getIceRinkTextures, getSnowflakeTexture } from "../shared/proceduralTextures";
+import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
+import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, createTeeMat, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 
@@ -33,6 +35,11 @@ export class BandyMode implements GameMode {
   private readonly audio: GameAudio;
   private readonly ctx: ModeContext;
   private readonly golfBall = createGolfBall(0.13);
+  private readonly goalieRig: ProGoalieHandle = createProGoalie("bandy");
+  private readonly ballShadow = createContactShadow(0.22, 0.48);
+  private clock = 0;
+  private goalieX = 0;
+  private goalieDir = 1;
   private readonly bandyBall = new THREE.Mesh(
     new THREE.SphereGeometry(0.19, 18, 14),
     new THREE.MeshStandardMaterial({ color: 0xff4e14, emissive: 0x701a00, roughness: 0.3 }),
@@ -82,50 +89,54 @@ export class BandyMode implements GameMode {
   }
 
   private buildOutdoorRink(): void {
-    this.scene.background = new THREE.Color(0x28568f);
-    this.scene.fog = new THREE.Fog(0x7ca8d4, 72, 235);
-    this.scene.add(createSkyDome(0x132f62, 0x7cb8ea, 0xc9e2f8));
+    this.scene.background = new THREE.Color(0x1b365d);
+    this.scene.fog = new THREE.Fog(0x3a5d8a, 90, 260);
+    this.scene.add(createSkyDome(0x0f254a, 0x628ec0, 0x9ab8d4));
 
-    this.scene.add(new THREE.HemisphereLight(0xeef6ff, 0x6b92b8, 1.15));
-    const sun = new THREE.DirectionalLight(0xfff0d4, 1.65);
-    sun.position.set(20, 32, 16);
+    // Crisp Nordic winter twilight stadium lighting
+    this.scene.add(new THREE.HemisphereLight(0xdceeff, 0x456688, 1.05));
+    const sun = new THREE.DirectionalLight(0xffe6bf, 1.85);
+    sun.position.set(20, 28, 14);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -22;
-    sun.shadow.camera.right = 22;
-    sun.shadow.camera.top = 22;
-    sun.shadow.camera.bottom = -22;
+    sun.shadow.camera.left = -20;
+    sun.shadow.camera.right = 20;
+    sun.shadow.camera.top = 20;
+    sun.shadow.camera.bottom = -20;
     sun.shadow.camera.near = 2;
     sun.shadow.camera.far = 85;
-    sun.shadow.bias = -0.0006;
+    sun.shadow.bias = -0.0005;
     this.scene.add(sun);
-    const rimLight = new THREE.DirectionalLight(0x9bd0ff, 0.6);
-    rimLight.position.set(16, 14, -26);
+    const rimLight = new THREE.DirectionalLight(0x8bc5ff, 0.7);
+    rimLight.position.set(-18, 14, -26);
     this.scene.add(rimLight);
 
     // Snowbanks outside rink
     const snow = new THREE.Mesh(
-      new THREE.PlaneGeometry(200, 220),
-      new THREE.MeshStandardMaterial({ color: 0xeef5fc, roughness: 0.92 }),
+      new THREE.PlaneGeometry(180, 180),
+      new THREE.MeshStandardMaterial({ color: 0xdce8f4, roughness: 0.92 }),
     );
     snow.rotation.x = -Math.PI / 2;
     snow.position.set(0, -0.04, -24);
     this.scene.add(snow);
 
-    // Large bright outdoor ice sheet
+    // Photorealistic Nordic outdoor bandy ice sheet with crisp clearcoat sheen
+    const proIce = loadArenaTexture("/assets/arenas/ice-bandy-pro.webp", { repeatX: 4, repeatY: 7 });
     const iceTex = getIceRinkTextures();
-    if (iceTex) {
-      iceTex.map.repeat.set(4, 7);
-      if (iceTex.roughnessMap) iceTex.roughnessMap.repeat.set(4, 7);
-      if (iceTex.bumpMap) iceTex.bumpMap.repeat.set(4, 7);
-    }
+    if (iceTex?.bumpMap) iceTex.bumpMap.repeat.set(4, 7);
+    if (iceTex?.roughnessMap) iceTex.roughnessMap.repeat.set(4, 7);
     const ice = new THREE.Mesh(
       new THREE.PlaneGeometry(34, 62),
-      new THREE.MeshStandardMaterial({
-        color: iceTex ? 0xf5fbff : 0xdff3ff,
-        ...(iceTex ? { map: iceTex.map, roughnessMap: iceTex.roughnessMap, bumpMap: iceTex.bumpMap, bumpScale: 0.012 } : {}),
-        roughness: 0.24,
-        metalness: 0.14,
+      new THREE.MeshPhysicalMaterial({
+        color: proIce ? 0xf4faff : 0xdff3ff,
+        ...(proIce ? { map: proIce } : (iceTex ? { map: iceTex.map } : {})),
+        ...(iceTex?.roughnessMap ? { roughnessMap: iceTex.roughnessMap } : {}),
+        ...(iceTex?.bumpMap ? { bumpMap: iceTex.bumpMap, bumpScale: 0.01 } : {}),
+        roughness: 0.16,
+        metalness: 0.06,
+        clearcoat: 0.88,
+        clearcoatRoughness: 0.12,
+        envMapIntensity: 1.25,
       }),
     );
     ice.rotation.x = -Math.PI / 2;
@@ -133,46 +144,69 @@ export class BandyMode implements GameMode {
     ice.receiveShadow = true;
     this.scene.add(ice);
 
-    // Crisp red & blue bandy rink markings
-    const redLineMat = new THREE.MeshBasicMaterial({ color: 0xd63636 });
-    const goalLine = new THREE.Mesh(new THREE.PlaneGeometry(34, 0.18), redLineMat);
+    // Crisp painted under-ice red bandy rink markings
+    const redLineMat = new THREE.MeshBasicMaterial({ color: 0xc8232c, transparent: true, opacity: 0.82 });
+    const goalLine = new THREE.Mesh(new THREE.PlaneGeometry(34, 0.16), redLineMat);
     goalLine.rotation.x = -Math.PI / 2;
-    goalLine.position.set(0, 0.015, GOAL_Z);
+    goalLine.position.set(0, 0.014, GOAL_Z);
     this.scene.add(goalLine);
 
     const penaltyArc = new THREE.Mesh(
-      new THREE.RingGeometry(8.5, 8.75, 36, 1, 0, Math.PI),
+      new THREE.RingGeometry(8.5, 8.72, 44, 1, 0, Math.PI),
       redLineMat,
     );
     penaltyArc.rotation.x = -Math.PI / 2;
-    penaltyArc.position.set(0, 0.015, GOAL_Z);
+    penaltyArc.position.set(0, 0.014, GOAL_Z);
     this.scene.add(penaltyArc);
 
-    // Low wooden snow-rink boards
-    const boardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+    // Low white wooden Swedish bandy rink sideboards
+    const boardMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.48 });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.5 });
     for (const s of [-1, 1]) {
-      const side = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.5, 62), boardMat);
-      side.position.set(s * 17, 0.25, -18);
-      this.scene.add(side);
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.48, 33.5), boardMat);
+      side.position.set(s * 17, 0.24, -4.75);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 33.5), capMat);
+      cap.position.set(s * 17, 0.50, -4.75);
+      this.scene.add(side, cap);
     }
 
-    // Wide red bandy goal
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0xd92929, roughness: 0.4 });
+    // Wide red bandy goal with rear stanchions & base frame
+    const frameMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd62828,
+      roughness: 0.26,
+      metalness: 0.3,
+      clearcoat: 0.6,
+    });
     for (const s of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, GOAL_H, 14), frameMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, GOAL_H, 16), frameMat);
       post.position.set(s * GOAL_HALF_W, GOAL_H / 2, GOAL_Z);
-      this.scene.add(post);
+      post.castShadow = true;
+      const sideBase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 10), frameMat);
+      sideBase.rotation.x = Math.PI / 2;
+      sideBase.position.set(s * GOAL_HALF_W, 0.05, GOAL_Z - 0.7);
+      this.scene.add(post, sideBase);
     }
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, GOAL_HALF_W * 2 + 0.26, 14), frameMat);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, GOAL_HALF_W * 2 + 0.2, 16), frameMat);
     bar.rotation.z = Math.PI / 2;
     bar.position.set(0, GOAL_H, GOAL_Z);
+    bar.castShadow = true;
+    const backBase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, GOAL_HALF_W * 2, 10), frameMat);
+    backBase.rotation.z = Math.PI / 2;
+    backBase.position.set(0, 0.05, GOAL_Z - 1.38);
     this.netRig.group.position.set(0, 0, GOAL_Z);
-    this.scene.add(bar, this.netRig.group, this.fx.group);
-    this.stadium = buildStadiumEnclosure({ variant: "bandy", halfWidth: 17.5, backZ: GOAL_Z - 6.5, frontZ: 8, crowdRows: 5 });
+    this.scene.add(bar, backBase, this.netRig.group, this.fx.group);
+
+    // Sculpted pro Nordic bandy goalkeeper (authentic catching gloves, no stick!)
+    this.goalieRig.group.position.set(0, 0, GOAL_Z + 0.7);
+    this.goalieRig.group.scale.setScalar(1.18);
+    this.scene.add(this.goalieRig.group);
+
+    // Photorealistic Nordic outdoor winter bandy stadium surround (zero Lego pegs, zero cone pines!)
+    this.stadium = buildStadiumEnclosure({ variant: "bandy", halfWidth: 17.5, backZ: GOAL_Z - 6.5, frontZ: 8 });
     this.scene.add(this.stadium.group);
 
     // Soft alpine snow flurries
-    const snowCount = 160;
+    const snowCount = 150;
     const snowPos = new Float32Array(snowCount * 3);
     for (let i = 0; i < snowCount; i++) {
       snowPos[i * 3] = (Math.random() - 0.5) * 44;
@@ -186,40 +220,25 @@ export class BandyMode implements GameMode {
       snowGeo,
       new THREE.PointsMaterial({
         color: 0xffffff,
-        size: 0.22,
+        size: 0.2,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.65,
         depthWrite: false,
         ...(snowTex ? { map: snowTex } : {}),
       }),
     );
     this.scene.add(this.snowPoints);
 
-    // Winter evergreen pines & floodlight towers
-    const pineMat = new THREE.MeshStandardMaterial({ color: 0x265e3b, roughness: 0.85 });
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x45586b, roughness: 0.6 });
-    const lightMat = new THREE.MeshBasicMaterial({ color: 0xfffbe0 });
-    for (let i = 0; i < 12; i++) {
-      const s = i % 2 === 0 ? -1 : 1;
-      const z = -4 - i * 4.5;
-      const pine = new THREE.Mesh(new THREE.ConeGeometry(2.0, 5.5, 8), pineMat);
-      pine.position.set(s * 22, 2.75, z);
-      this.scene.add(pine);
-    }
-    for (const sx of [-19, 19]) {
-      for (const sz of [-10, -34]) {
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 15, 8), poleMat);
-        pole.position.set(sx, 7.5, sz);
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 0.5), lightMat);
-        lamp.position.set(sx, 15.2, sz);
-        this.scene.add(pole, lamp);
-      }
-    }
-
-    this.bandyBall.visible = false;
-    this.teeMat.position.set(0, 0.014, 2.5);
-    this.readyRing.position.set(0, 0.032, 2.5);
-    this.scene.add(this.gatesGroup, this.teeMat, this.readyRing, this.tee, this.golfBall, this.bandyBall, this.trail.line);
+    // Show bright cerise-red bandy ball cleanly on the ice (no golf tee or green mat!)
+    this.teeMat.visible = false;
+    this.tee.visible = false;
+    this.golfBall.visible = false;
+    this.bandyBall.position.set(0, 0.14, 2.5);
+    this.bandyBall.visible = true;
+    this.ballShadow.position.set(0, 0.013, 2.5);
+    (this.readyRing.material as THREE.MeshBasicMaterial).opacity = 0.32;
+    this.readyRing.position.set(0, 0.016, 2.5);
+    this.scene.add(this.gatesGroup, this.readyRing, this.ballShadow, this.bandyBall, this.trail.line);
   }
 
   private buildGatesForShot(shotIdx: number): void {
@@ -240,15 +259,15 @@ export class BandyMode implements GameMode {
     const specs = layouts[shotIdx % layouts.length];
     for (const [gx, gzRaw, hw] of specs) {
       const gz = gzRaw * 0.5; // gates scaled to the closer goal
-      const leftMat = new THREE.MeshStandardMaterial({ color: 0x38d0ff, emissive: 0x0090ff, emissiveIntensity: 1.5, roughness: 0.22, metalness: 0.2 });
-      const rightMat = new THREE.MeshStandardMaterial({ color: 0x38d0ff, emissive: 0x0090ff, emissiveIntensity: 1.5, roughness: 0.22, metalness: 0.2 });
-      const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.5, 10), leftMat);
-      leftPost.position.set(gx - hw, 0.75, gz);
-      const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.5, 10), rightMat);
-      rightPost.position.set(gx + hw, 0.75, gz);
+      const leftMat = new THREE.MeshStandardMaterial({ color: 0x38d0ff, emissive: 0x0090ff, emissiveIntensity: 0.75, roughness: 0.22, metalness: 0.2 });
+      const rightMat = new THREE.MeshStandardMaterial({ color: 0x38d0ff, emissive: 0x0090ff, emissiveIntensity: 0.75, roughness: 0.22, metalness: 0.2 });
+      const leftPost = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 1.05, 14), leftMat);
+      leftPost.position.set(gx - hw, 0.525, gz);
+      const rightPost = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 1.05, 14), rightMat);
+      rightPost.position.set(gx + hw, 0.525, gz);
       const strip = new THREE.Mesh(
-        new THREE.PlaneGeometry(hw * 2, 0.35),
-        new THREE.MeshBasicMaterial({ color: 0x56dcff, transparent: true, opacity: 0.55 }),
+        new THREE.PlaneGeometry(hw * 2, 0.14),
+        new THREE.MeshBasicMaterial({ color: 0x56dcff, transparent: true, opacity: 0.36 }),
       );
       strip.rotation.x = -Math.PI / 2;
       strip.position.set(gx, 0.02, gz);
@@ -288,14 +307,16 @@ export class BandyMode implements GameMode {
     this.pos.set(0, 0.16, 2.5);
     this.vel.set(0, 0, 0);
     this.tee.position.set(0, 0, 2.5);
-    this.tee.visible = true;
-    this.golfBall.position.set(0, 0.18, 2.5);
-    this.golfBall.visible = true;
+    this.tee.visible = false;
+    this.golfBall.visible = false;
+    this.bandyBall.position.set(0, 0.14, 2.5);
+    this.bandyBall.visible = true;
+    this.ballShadow.position.set(0, 0.013, 2.5);
     this.readyRing.visible = true;
-    this.bandyBall.visible = false;
+    this.bandyBall.visible = true;
     this.trail.clear();
-    this.camera.position.set(0, 2.5, 8.5);
-    this.camera.lookAt(0, 1.0, GOAL_Z);
+    this.camera.position.set(0, 2.12, 10.1);
+    this.camera.lookAt(0, 0.76, GOAL_Z);
     this.phase = "ready";
   }
 
@@ -402,6 +423,18 @@ export class BandyMode implements GameMode {
     this.fx.update(dt);
     this.cheerTimer = Math.max(0, this.cheerTimer - dt);
     this.stadium?.update(dt, this.cheerTimer > 0 ? 1 : 0);
+    this.clock += dt;
+    const prevGX = this.goalieX;
+    if (this.phase === "glide") {
+      const awayX = this.pos.x >= 0 ? -2.2 : 2.2;
+      this.goalieX += (awayX - this.goalieX) * Math.min(1, dt * 3.8);
+    } else {
+      this.goalieX += this.goalieDir * dt * 1.45;
+      if (this.goalieX > 1.8) { this.goalieX = 1.8; this.goalieDir = -1; }
+      if (this.goalieX < -1.8) { this.goalieX = -1.8; this.goalieDir = 1; }
+    }
+    this.goalieRig.group.position.x = this.goalieX;
+    this.goalieRig.update(dt, { clock: this.clock, moveVelX: (this.goalieX - prevGX) / Math.max(dt, 0.001) });
     this.shake.update(dt);
     if (this.snowPoints) {
       const pos = this.snowPoints.geometry.attributes.position as THREE.BufferAttribute;

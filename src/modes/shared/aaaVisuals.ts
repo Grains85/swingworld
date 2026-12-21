@@ -7,9 +7,7 @@ import {
   buildSunlitHills,
 } from "../pony/ponyScenery";
 import {
-  getConcreteTextures,
   getSoftGlowTexture,
-  getSponsorBoardTexture,
 } from "./proceduralTextures";
 
 export type AaaPreset =
@@ -807,7 +805,7 @@ export type StadiumHandle = {
   update: (dt: number, cheer?: number) => void;
 };
 
-/** Builds an AAA stadium / arena enclosure with tiered stands, animated instanced crowd, sponsor boards, floodlights & jumbotron. */
+/** Builds a photorealistic curved 3D stadium / arena surround (zero Lego crowd pegs, zero primitive slabs). */
 export function buildStadiumEnclosure(opts: {
   variant: "football" | "bandy" | "hockey";
   halfWidth: number;
@@ -817,252 +815,144 @@ export function buildStadiumEnclosure(opts: {
   crowdRows?: number;
 }): StadiumHandle {
   const group = new THREE.Group();
-  const { variant, halfWidth, backZ, frontZ, indoor = false, crowdRows = 6 } = opts;
-  const concrete = getConcreteTextures();
-  const sponsorTex = getSponsorBoardTexture(variant);
+  const { variant, halfWidth, backZ } = opts;
   const glowTex = getSoftGlowTexture();
 
-  const standMat = new THREE.MeshStandardMaterial({
-    color: indoor ? 0x253348 : 0x62748a,
-    roughness: 0.78,
-    metalness: 0.08,
-    ...(concrete ? { map: concrete.map } : {}),
+  const backdropUrl = variant === "football"
+    ? "/assets/arenas/stadium-football-backdrop.webp"
+    : variant === "hockey"
+      ? "/assets/arenas/arena-hockey-backdrop.webp"
+      : "/assets/arenas/stadium-bandy-backdrop.webp";
+
+  let backdropTex: THREE.Texture | null = null;
+  if (typeof window !== "undefined" && typeof Image !== "undefined") {
+    const loader = new THREE.TextureLoader();
+    backdropTex = loader.load(backdropUrl);
+    backdropTex.colorSpace = THREE.SRGBColorSpace;
+    backdropTex.anisotropy = 16;
+    backdropTex.wrapS = THREE.ClampToEdgeWrapping;
+    backdropTex.wrapT = THREE.ClampToEdgeWrapping;
+    backdropTex.repeat.set(-1, 1);
+    backdropTex.offset.x = 1;
+    backdropTex.userData.shared = true;
+  }
+
+  // Curved panoramic stadium/arena bowl carefully calibrated per sport so aspect ratio stays natural & crisp
+  const radius = variant === "hockey" ? 36 : variant === "football" ? 54 : 56;
+  const height = variant === "hockey" ? 18.5 : variant === "football" ? 26 : 29;
+  const centerZ = variant === "hockey" ? 2 : variant === "football" ? 2 : 4;
+  const bottomY = variant === "hockey" ? -0.4 : -0.6;
+  const thetaLength = variant === "hockey" ? 1.62 : variant === "football" ? 1.28 : 1.44;
+  const thetaStart = Math.PI - thetaLength / 2;
+
+  const bowlGeo = new THREE.CylinderGeometry(radius, radius, height, 64, 1, true, thetaStart, thetaLength);
+  const bowlMat = new THREE.MeshBasicMaterial({
+    color: backdropTex ? 0xffffff : (variant === "hockey" ? 0x101c30 : 0x1f3554),
+    ...(backdropTex ? { map: backdropTex } : {}),
+    side: THREE.BackSide,
+    fog: false,
+    toneMapped: true,
   });
-  const seatColors = variant === "football"
-    ? [0x1c6dd0, 0xf2b705, 0x1e8e3e, 0xe63946]
-    : variant === "bandy"
-      ? [0xd92929, 0x1b4d89, 0xf8fafc, 0x38bdf8]
-      : [0x1e40af, 0xe11d48, 0xfacc15, 0x0ea5e9];
+  const bowl = new THREE.Mesh(bowlGeo, bowlMat);
+  bowl.position.set(0, bottomY + height / 2, centerZ);
+  group.add(bowl);
 
-  // Perimeter sponsor boards behind goal
-  const boardW = halfWidth * 2 + 4;
-  if (sponsorTex) sponsorTex.repeat.set(Math.max(2, Math.round(boardW / 14)), 1);
-  const boardMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.36,
-    metalness: 0.08,
-    ...(sponsorTex ? { map: sponsorTex } : { color: 0x183862 }),
-  });
-  const backBoard = new THREE.Mesh(new THREE.BoxGeometry(boardW, 1.05, 0.25), boardMat);
-  backBoard.position.set(0, 0.52, backZ + 2.5);
-  group.add(backBoard);
-
-  // Back tiered grandstands
-  const standDepth = crowdRows * 1.45;
-  for (let r = 0; r < crowdRows; r++) {
-    const tier = new THREE.Mesh(new THREE.BoxGeometry(boardW + 10, 0.85, 1.42), standMat);
-    tier.position.set(0, 0.9 + r * 0.88, backZ - 0.5 - r * 1.45);
-    tier.receiveShadow = true;
-    group.add(tier);
-  }
-
-  // Side grandstands
-  const sideLen = Math.max(24, frontZ - backZ + 8);
-  const midZ = (backZ + frontZ) * 0.5;
-  for (const s of [-1, 1]) {
-    for (let r = 0; r < Math.min(crowdRows, 5); r++) {
-      const tier = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.82, sideLen), standMat);
-      tier.position.set(s * (halfWidth + 2.4 + r * 1.45), 0.85 + r * 0.84, midZ);
-      group.add(tier);
+  // Sleek real 3D pitch/rink perimeter architectural barrier (zero cartoon text boards!)
+  if (variant === "football") {
+    const wallW = Math.max(60, halfWidth * 3.6);
+    const ledMat = new THREE.MeshStandardMaterial({ color: 0x0f223d, roughness: 0.32, metalness: 0.42 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.3, metalness: 0.6 });
+    const glowLineMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 });
+    const backRail = new THREE.Mesh(new THREE.BoxGeometry(wallW, 0.82, 0.32), ledMat);
+    backRail.position.set(0, 0.41, backZ + 1.2);
+    backRail.receiveShadow = true;
+    const topCap = new THREE.Mesh(new THREE.BoxGeometry(wallW, 0.07, 0.36), trimMat);
+    topCap.position.set(0, 0.84, backZ + 1.2);
+    const accentMid = new THREE.Mesh(new THREE.BoxGeometry(wallW, 0.045, 0.34), glowLineMat);
+    accentMid.position.set(0, 0.64, backZ + 1.2);
+    const baseSkirt = new THREE.Mesh(new THREE.BoxGeometry(wallW, 0.14, 0.36), new THREE.MeshStandardMaterial({ color: 0x08101c, roughness: 0.7 }));
+    baseSkirt.position.set(0, 0.07, backZ + 1.2);
+    group.add(backRail, topCap, accentMid, baseSkirt);
+    // Subtle vertical LED panel dividers
+    for (let x = -24; x <= 24; x += 4) {
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.84, 0.35), trimMat);
+      seam.position.set(x, 0.42, backZ + 1.2);
+      group.add(seam);
     }
-  }
-
-  // Animated instanced spectator crowd
-  const fanSpecs: { x: number; y: number; z: number; phase: number; color: number }[] = [];
-  const backCols = Math.min(34, Math.floor((boardW + 6) / 1.15));
-  for (let r = 0; r < crowdRows; r++) {
-    for (let c = 0; c < backCols; c++) {
-      if ((r * 7 + c * 13) % 5 === 0) continue;
-      const x = -((backCols - 1) * 0.5) * 1.15 + c * 1.15 + ((r % 2) * 0.35);
-      const y = 1.65 + r * 0.88;
-      const z = backZ - 0.45 - r * 1.45;
-      fanSpecs.push({
-        x,
-        y,
-        z,
-        phase: (r * 1.7 + c * 0.9) % (Math.PI * 2),
-        color: seatColors[(r + c * 3) % seatColors.length],
-      });
-    }
-  }
-  const sideCount = Math.min(18, Math.floor(sideLen / 2.2));
-  for (const s of [-1, 1]) {
-    for (let r = 0; r < Math.min(crowdRows, 4); r++) {
-      for (let c = 0; c < sideCount; c++) {
-        if ((r + c) % 3 === 0) continue;
-        const z = backZ + 2 + c * (sideLen / sideCount);
-        fanSpecs.push({
-          x: s * (halfWidth + 2.4 + r * 1.45),
-          y: 1.55 + r * 0.84,
-          z,
-          phase: (s + r * 2.1 + c * 1.3) % (Math.PI * 2),
-          color: seatColors[(c + r * 2) % seatColors.length],
-        });
-      }
-    }
-  }
-
-  const fanGeo = new THREE.CapsuleGeometry(0.18, 0.26, 6, 10);
-  const fanMat = new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0.05 });
-  const fans = new THREE.InstancedMesh(fanGeo, fanMat, Math.max(1, fanSpecs.length));
-  const headGeo = new THREE.SphereGeometry(0.155, 8, 6);
-  const headMat = new THREE.MeshStandardMaterial({ roughness: 0.65, metalness: 0.02 });
-  const heads = new THREE.InstancedMesh(headGeo, headMat, Math.max(1, fanSpecs.length));
-  const skinTones = [0xf5cfa6, 0xe8b68c, 0xc98f63, 0xfadbc0, 0x8d5b3c];
-  const dummy = new THREE.Object3D();
-  const tmpCol = new THREE.Color();
-  fanSpecs.forEach((f, i) => {
-    dummy.position.set(f.x, f.y - 0.14, f.z);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    fans.setMatrixAt(i, dummy.matrix);
-    tmpCol.setHex(f.color);
-    fans.setColorAt(i, tmpCol);
-
-    dummy.position.set(f.x, f.y + 0.24, f.z);
-    dummy.updateMatrix();
-    heads.setMatrixAt(i, dummy.matrix);
-    tmpCol.setHex(skinTones[i % skinTones.length]);
-    heads.setColorAt(i, tmpCol);
-  });
-  fans.instanceMatrix.needsUpdate = true;
-  heads.instanceMatrix.needsUpdate = true;
-  if (fans.instanceColor) fans.instanceColor.needsUpdate = true;
-  if (heads.instanceColor) heads.instanceColor.needsUpdate = true;
-  group.add(fans, heads);
-
-  // Jumbotron / scoreboard behind stands
-  const jumboY = indoor ? 6.9 : 1.8 + crowdRows * 0.92 + 2.6;
-  const jumboZ = indoor ? backZ + 4.5 : backZ - standDepth - 0.6;
-  const jumboFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(indoor ? 6.4 : 9.4, indoor ? 2.1 : 3.2, 0.65),
-    new THREE.MeshStandardMaterial({ color: 0x111a2b, metalness: 0.6, roughness: 0.3 }),
-  );
-  jumboFrame.position.set(0, jumboY, jumboZ);
-  let jumboTex: THREE.CanvasTexture | null = null;
-  if (typeof document !== "undefined") {
-    const jc = document.createElement("canvas");
-    jc.width = 512;
-    jc.height = 160;
-    const jctx = jc.getContext("2d");
-    if (jctx && typeof jctx.createLinearGradient === "function") {
-      const grad = jctx.createLinearGradient(0, 0, 512, 160);
-      if (grad && typeof grad.addColorStop === "function") {
-      if (variant === "football") {
-        grad.addColorStop(0, "#0b2e48");
-        grad.addColorStop(1, "#0f5132");
-      } else if (variant === "bandy") {
-        grad.addColorStop(0, "#0b1f4d");
-        grad.addColorStop(1, "#1e3a8a");
-      } else {
-        grad.addColorStop(0, "#0f172a");
-        grad.addColorStop(1, "#1e293b");
-      }
-      jctx.fillStyle = grad;
-      jctx.fillRect(0, 0, 512, 160);
-      jctx.strokeStyle = variant === "hockey" ? "#38bdf8" : "#facc15";
-      jctx.lineWidth = 5;
-      jctx.strokeRect(6, 6, 500, 148);
-      jctx.fillStyle = "#ffffff";
-      jctx.font = "bold 36px system-ui, sans-serif";
-      jctx.textAlign = "center";
-      const title = variant === "football" ? "SWINGWORLD STADIUM" : variant === "bandy" ? "WINTER CUP ARENA" : "PRO HOCKEY ARENA";
-      jctx.fillText(title, 256, 68);
-      jctx.fillStyle = variant === "hockey" ? "#7dd3fc" : "#fde047";
-      jctx.font = "bold 24px system-ui, sans-serif";
-      jctx.fillText("LIVE MATCH  ·  HD BROADCAST", 256, 118);
-        jumboTex = new THREE.CanvasTexture(jc);
-        jumboTex.colorSpace = THREE.SRGBColorSpace;
-      }
-    }
-  }
-  const jumboScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(indoor ? 5.8 : 8.6, indoor ? 1.6 : 2.55),
-    new THREE.MeshBasicMaterial(jumboTex ? { map: jumboTex } : { color: variant === "football" ? 0x164e63 : variant === "bandy" ? 0x1d4ed8 : 0x0f172a }),
-  );
-  jumboScreen.position.set(0, jumboY, jumboZ + 0.34);
-  const jumboTrim = new THREE.Mesh(
-    new THREE.BoxGeometry(indoor ? 6.6 : 9.7, 0.16, 0.72),
-    new THREE.MeshBasicMaterial({ color: variant === "hockey" ? new THREE.Color(0.35, 1.45, 2.1) : new THREE.Color(2.0, 1.75, 0.7), toneMapped: false }),
-  );
-  jumboTrim.position.set(0, jumboY + (indoor ? 1.08 : 1.64), jumboZ);
-  group.add(jumboFrame, jumboScreen, jumboTrim);
-
-  if (indoor) {
-    const upperWallMat = new THREE.MeshStandardMaterial({ color: 0x1b2940, roughness: 0.72, metalness: 0.18 });
-    const backUpper = new THREE.Mesh(new THREE.BoxGeometry(boardW + 18, 10, 0.8), upperWallMat);
-    backUpper.position.set(0, 6.2, backZ - standDepth - 1.2);
-    group.add(backUpper);
-    for (const sSide of [-1, 1]) {
-      const sideUpper = new THREE.Mesh(new THREE.BoxGeometry(0.8, 10, sideLen + 10), upperWallMat);
-      sideUpper.position.set(sSide * (halfWidth + 2.4 + Math.min(crowdRows, 5) * 1.45 + 1.2), 6.2, midZ);
-      group.add(sideUpper);
-    }
-    const roofPanel = new THREE.Mesh(
-      new THREE.PlaneGeometry(boardW + 22, sideLen + 14),
-      new THREE.MeshStandardMaterial({ color: 0x162236, roughness: 0.85, metalness: 0.2 }),
-    );
-    roofPanel.rotation.x = Math.PI / 2;
-    roofPanel.position.set(0, 10.6, midZ);
-    group.add(roofPanel);
-    const fascia = new THREE.Mesh(
-      new THREE.BoxGeometry(boardW + 12, 0.32, 0.25),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.35, 2.0), toneMapped: false }),
-    );
-    fascia.position.set(0, 1.4 + crowdRows * 0.88, backZ - standDepth + 0.4);
-    group.add(fascia);
-  }
-  if (!indoor) {
-    // Towering floodlight masts with volumetric beams & lens halos
-    const trussMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.38 });
-    const bankMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.3, 1.95), toneMapped: false });
-    const beamMat = new THREE.MeshBasicMaterial({
-      color: variant === "bandy" ? 0xdff4ff : 0xfff6dd,
+  } else if (variant === "hockey") {
+    // Crisp 3D back dasher boards + yellow kickplate + red top rail + reflective plexiglass + stanchions
+    const boardW = halfWidth * 2 + 0.4;
+    const bz = backZ + 1.0;
+    const boardMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.38, metalness: 0.06 });
+    const kickMat = new THREE.MeshStandardMaterial({ color: 0xf5c82e, roughness: 0.45 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xd62b2b, roughness: 0.36 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd6f0ff,
+      roughness: 0.06,
+      metalness: 0.1,
       transparent: true,
-      opacity: variant === "bandy" ? 0.042 : 0.036,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
+      opacity: 0.18,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
     });
-    const mastCoords: [number, number][] = [
-      [-halfWidth - 6, backZ - 4],
-      [halfWidth + 6, backZ - 4],
-      [-halfWidth - 7, backZ + sideLen * 0.45],
-      [halfWidth + 7, backZ + sideLen * 0.45],
-    ];
-    for (const [mx, mz] of mastCoords) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.38, 19, 8), trussMat);
-      pole.position.set(mx, 9.5, mz);
-      const bank = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.5, 0.6), bankMat);
-      bank.position.set(mx, 19.2, mz);
-      bank.lookAt(0, 1.5, backZ + 6);
-      const bulbs = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.15), bulbMat);
-      bulbs.position.set(0, 0, 0.32);
-      bank.add(bulbs);
+    const stanchionMat = new THREE.MeshStandardMaterial({ color: 0x263244, roughness: 0.35, metalness: 0.7 });
 
-      // Volumetric cone pointing from floodlight bank toward field center
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(4.6, 22, 14, 1, true), beamMat);
-      cone.visible = false;
-      cone.position.set(0, 0, 11.2);
-      cone.rotation.x = -Math.PI / 2;
-      bank.add(cone);
+    const backBoard = new THREE.Mesh(new THREE.BoxGeometry(boardW, 1.15, 0.32), boardMat);
+    backBoard.position.set(0, 0.575, bz);
+    backBoard.receiveShadow = true;
+    const backKick = new THREE.Mesh(new THREE.BoxGeometry(boardW, 0.22, 0.35), kickMat);
+    backKick.position.set(0, 0.11, bz);
+    const backRail = new THREE.Mesh(new THREE.BoxGeometry(boardW + 0.1, 0.08, 0.38), railMat);
+    backRail.position.set(0, 1.18, bz);
+    const backGlass = new THREE.Mesh(new THREE.BoxGeometry(boardW, 1.85, 0.06), glassMat);
+    backGlass.position.set(0, 2.14, bz);
+    group.add(backBoard, backKick, backRail, backGlass);
 
-      if (glowTex) {
-        const haloMat = new THREE.SpriteMaterial({
+    // Subtle vertical plexiglass seam posts
+    const postCount = 6;
+    for (let i = 0; i <= postCount; i++) {
+      const px = -halfWidth + (i / postCount) * halfWidth * 2;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.88, 0.075), stanchionMat);
+      post.position.set(px, 2.14, bz);
+      group.add(post);
+    }
+  } else {
+    // Bandy: crisp low white wooden rink curb + soft snowbank drift behind goal
+    const boardW = halfWidth * 2 + 1.0;
+    const bz = backZ + 1.0;
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.48 });
+    const topCapMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.5 });
+    const backCurb = new THREE.Mesh(new THREE.BoxGeometry(boardW, 0.48, 0.26), curbMat);
+    backCurb.position.set(0, 0.24, bz);
+    const topCap = new THREE.Mesh(new THREE.BoxGeometry(boardW, 0.06, 0.28), topCapMat);
+    topCap.position.set(0, 0.50, bz);
+    group.add(backCurb, topCap);
+  }
+
+  // Subtle atmospheric stadium floodlight glow halos that pulse gently on goals
+  const glowSprites: THREE.Sprite[] = [];
+  if (glowTex) {
+    const glowColor = variant === "hockey" ? 0xdff4ff : 0xfff3d1;
+    const lightPositions: [number, number, number][] = variant === "hockey"
+      ? [[-14, 15.5, -24], [-5, 16.5, -28], [5, 16.5, -28], [14, 15.5, -24]]
+      : variant === "football"
+        ? [[-22, 19.5, -42], [-8, 19.0, -45], [8, 19.0, -45], [22, 19.5, -42]]
+        : [[-16, 17.5, -42], [16, 17.5, -42]];
+    for (const [lx, ly, lz] of lightPositions) {
+      const sp = new THREE.Sprite(
+        new THREE.SpriteMaterial({
           map: glowTex,
-          color: 0xfff8dc,
+          color: glowColor,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.34,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
-        });
-        const halo = new THREE.Sprite(haloMat);
-        halo.position.set(mx, 19.2, mz);
-        halo.scale.set(7.5, 7.5, 1);
-        group.add(halo);
-      }
-      group.add(pole, bank);
+        }),
+      );
+      sp.position.set(lx, ly, lz);
+      sp.scale.set(variant === "hockey" ? 7 : 10, variant === "hockey" ? 7 : 10, 1);
+      group.add(sp);
+      glowSprites.push(sp);
     }
   }
 
@@ -1071,22 +961,10 @@ export function buildStadiumEnclosure(opts: {
     group,
     update(dt: number, cheer = 0) {
       clock += dt;
-      const amp = 0.05 + cheer * 0.24;
-      const speed = 3.2 + cheer * 9.5;
-      for (let i = 0; i < fanSpecs.length; i++) {
-        const f = fanSpecs[i];
-        const bounce = Math.abs(Math.sin(clock * speed + f.phase)) * amp;
-        dummy.position.set(f.x, f.y - 0.14 + bounce, f.z);
-        dummy.scale.set(1, 1 + bounce * 0.25, 1);
-        dummy.updateMatrix();
-        fans.setMatrixAt(i, dummy.matrix);
-        dummy.position.set(f.x, f.y + 0.24 + bounce * 1.15, f.z);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        heads.setMatrixAt(i, dummy.matrix);
+      const pulse = cheer > 0 ? 0.18 * Math.abs(Math.sin(clock * 11)) : 0;
+      for (const sp of glowSprites) {
+        (sp.material as THREE.SpriteMaterial).opacity = 0.32 + pulse;
       }
-      fans.instanceMatrix.needsUpdate = true;
-      heads.instanceMatrix.needsUpdate = true;
     },
   };
 }

@@ -5,6 +5,8 @@ import { clamp } from "../../core/events";
 import { launchFromShot } from "../../physics/launch";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getIceRinkTextures, getSoftGlowTexture } from "../shared/proceduralTextures";
+import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
+import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, createTeeMat, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 
@@ -30,7 +32,10 @@ export class HockeyMode implements GameMode {
   private readonly readyRing = createReadyRing(0x38e8ff, 0.36);
   private readonly puckGroup = new THREE.Group();
   private readonly trail = new BallTrail(0x18e0ff, 90);
-  private readonly goalie = new THREE.Group();
+  private readonly goalieRig: ProGoalieHandle = createProGoalie("hockey");
+  private readonly goalie = this.goalieRig.group;
+  private readonly puckShadow = createContactShadow(0.26, 0.45);
+  private clock = 0;
   private readonly goalLightMat = new THREE.MeshStandardMaterial({ color: 0x440808, emissive: 0x220000, emissiveIntensity: 0.4, roughness: 0.18, metalness: 0.1 });
   private readonly aaa = createAaaSceneHandle(this.scene, "indoor-arena");
   private readonly fx = new AaaFxSystem(130);
@@ -73,51 +78,42 @@ export class HockeyMode implements GameMode {
   }
 
   private buildIndoorRink(): void {
-    this.scene.background = new THREE.Color(0x121d2f);
-    this.scene.fog = new THREE.Fog(0x121d2f, 45, 130);
+    this.scene.background = new THREE.Color(0x09111f);
+    this.scene.fog = new THREE.Fog(0x0c1626, 48, 130);
 
-    this.scene.add(new THREE.HemisphereLight(0xf0f8ff, 0x314a6e, 1.3));
-    const arenaLight = new THREE.DirectionalLight(0xf6fbff, 1.55);
-    arenaLight.position.set(3, 22, 6);
+    // Crisp SHL/NHL overhead arena broadcast lighting
+    this.scene.add(new THREE.HemisphereLight(0xf2f8ff, 0x263c5c, 1.15));
+    const arenaLight = new THREE.DirectionalLight(0xf8fcff, 1.9);
+    arenaLight.position.set(4, 24, 8);
     arenaLight.castShadow = true;
     arenaLight.shadow.mapSize.set(2048, 2048);
-    arenaLight.shadow.camera.left = -14;
-    arenaLight.shadow.camera.right = 14;
-    arenaLight.shadow.camera.top = 16;
-    arenaLight.shadow.camera.bottom = -16;
-    arenaLight.shadow.bias = -0.0006;
+    arenaLight.shadow.camera.left = -12;
+    arenaLight.shadow.camera.right = 12;
+    arenaLight.shadow.camera.top = 14;
+    arenaLight.shadow.camera.bottom = -14;
+    arenaLight.shadow.bias = -0.0005;
     this.scene.add(arenaLight);
-    const rimLight = new THREE.DirectionalLight(0x88ccff, 0.55);
-    rimLight.position.set(-8, 10, -24);
+    const rimLight = new THREE.DirectionalLight(0x88ccff, 0.65);
+    rimLight.position.set(-10, 12, -20);
     this.scene.add(rimLight);
 
-    // Overhead arena light bars & rafters so upper half feels like a real rink
-    const rafterMat = new THREE.MeshStandardMaterial({ color: 0x22334d, roughness: 0.7 });
-    const lightBarMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 2.2, 2.45), toneMapped: false });
-    for (const rz of [-4, -12, -20]) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(16, 0.35, 0.45), rafterMat);
-      beam.position.set(0, 7.6, rz);
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.14, 0.24), lightBarMat);
-      strip.position.set(0, 7.36, rz);
-      this.scene.add(beam, strip);
-    }
-
-    // Bright indoor ice surface
+    // Photorealistic pro NHL ice surface with skate scratches & glossy clearcoat sheen
+    const proIce = loadArenaTexture("/assets/arenas/ice-hockey-pro.webp", { repeatX: 2.5, repeatY: 4.5 });
     const iceTex = getIceRinkTextures();
-    if (iceTex) {
-      iceTex.map.repeat.set(3, 6);
-      if (iceTex.roughnessMap) iceTex.roughnessMap.repeat.set(3, 6);
-      if (iceTex.bumpMap) iceTex.bumpMap.repeat.set(3, 6);
-    }
+    if (iceTex?.bumpMap) iceTex.bumpMap.repeat.set(3, 6);
+    if (iceTex?.roughnessMap) iceTex.roughnessMap.repeat.set(3, 6);
     const ice = new THREE.Mesh(
-      new THREE.PlaneGeometry(RINK_HALF_W * 2, 34),
+      new THREE.PlaneGeometry(RINK_HALF_W * 2 + 0.6, 34),
       new THREE.MeshPhysicalMaterial({
-        color: iceTex ? 0xf6fcff : 0xe6f4ff,
-        ...(iceTex ? { map: iceTex.map, roughnessMap: iceTex.roughnessMap, bumpMap: iceTex.bumpMap, bumpScale: 0.015 } : {}),
-        roughness: 0.16,
-        metalness: 0.06,
-        clearcoat: 0.88,
-        clearcoatRoughness: 0.1,
+        color: proIce ? 0xf6fbff : 0xe6f4ff,
+        ...(proIce ? { map: proIce } : (iceTex ? { map: iceTex.map } : {})),
+        ...(iceTex?.roughnessMap ? { roughnessMap: iceTex.roughnessMap } : {}),
+        ...(iceTex?.bumpMap ? { bumpMap: iceTex.bumpMap, bumpScale: 0.012 } : {}),
+        roughness: 0.14,
+        metalness: 0.05,
+        clearcoat: 0.92,
+        clearcoatRoughness: 0.10,
+        envMapIntensity: 1.35,
       }),
     );
     ice.rotation.x = -Math.PI / 2;
@@ -125,60 +121,108 @@ export class HockeyMode implements GameMode {
     ice.receiveShadow = true;
     this.scene.add(ice);
 
-    // Blue crease & red goal line
+    // Under-ice painted blue goalie crease with crisp red outline & red goal line
     const crease = new THREE.Mesh(
-      new THREE.CircleGeometry(3.1, 28, 0, Math.PI),
-      new THREE.MeshBasicMaterial({ color: 0x6ec6ff, transparent: true, opacity: 0.65 }),
+      new THREE.CircleGeometry(3.05, 36, 0, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0x3b9be8, transparent: true, opacity: 0.44, depthWrite: false }),
     );
     crease.rotation.x = -Math.PI / 2;
-    crease.position.set(0, 0.015, GOAL_Z);
+    crease.position.set(0, 0.012, GOAL_Z);
+    const creaseOutline = new THREE.Mesh(
+      new THREE.RingGeometry(2.98, 3.09, 36, 1, 0, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0xc81e1e, transparent: true, opacity: 0.85, depthWrite: false }),
+    );
+    creaseOutline.rotation.x = -Math.PI / 2;
+    creaseOutline.position.set(0, 0.014, GOAL_Z);
     const goalLine = new THREE.Mesh(
-      new THREE.PlaneGeometry(RINK_HALF_W * 2, 0.14),
-      new THREE.MeshBasicMaterial({ color: 0xd92929 }),
+      new THREE.PlaneGeometry(RINK_HALF_W * 2, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0xc81e1e, transparent: true, opacity: 0.85 }),
     );
     goalLine.rotation.x = -Math.PI / 2;
-    goalLine.position.set(0, 0.016, GOAL_Z);
-    this.scene.add(crease, goalLine);
+    goalLine.position.set(0, 0.015, GOAL_Z);
+    const blueLine = new THREE.Mesh(
+      new THREE.PlaneGeometry(RINK_HALF_W * 2, 0.28),
+      new THREE.MeshBasicMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.62, depthWrite: false }),
+    );
+    blueLine.rotation.x = -Math.PI / 2;
+    blueLine.position.set(0, 0.013, -1.8);
+    const shotDot = new THREE.Mesh(
+      new THREE.CircleGeometry(0.24, 24),
+      new THREE.MeshBasicMaterial({ color: 0xc81e1e, transparent: true, opacity: 0.72, depthWrite: false }),
+    );
+    shotDot.rotation.x = -Math.PI / 2;
+    shotDot.position.set(0, 0.014, 1.5);
+    this.scene.add(crease, creaseOutline, goalLine, blueLine, shotDot);
 
-    // High white boards + yellow kickplate + red top rail + translucent plexiglass
-    const boardMat = new THREE.MeshStandardMaterial({ color: 0xf7f9fc, roughness: 0.45 });
-    const kickMat = new THREE.MeshStandardMaterial({ color: 0xf5c82e, roughness: 0.5 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xd62b2b, roughness: 0.4 });
-    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xbce6ff, roughness: 0.08, metalness: 0.12, transparent: true, opacity: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.06 });
+    // Crisp side dasher boards + yellow kickplate + red top rail + reflective plexiglass + stanchions
+    const boardMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fb, roughness: 0.38, metalness: 0.06 });
+    const kickMat = new THREE.MeshStandardMaterial({ color: 0xf5c82e, roughness: 0.45 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xd62b2b, roughness: 0.36 });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd6f0ff,
+      roughness: 0.06,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.18,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+    });
+    const stanchionMat = new THREE.MeshStandardMaterial({ color: 0x263244, roughness: 0.35, metalness: 0.7 });
     for (const s of [-1, 1]) {
       const bx = s * (RINK_HALF_W + 0.18);
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.15, 34), boardMat);
-      wall.position.set(bx, 0.58, -9);
-      const kick = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 34), kickMat);
-      kick.position.set(bx, 0.11, -9);
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 34), railMat);
-      rail.position.set(bx, 1.18, -9);
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.8, 34), glassMat);
-      glass.position.set(bx, 2.1, -9);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.15, 22.4), boardMat);
+      wall.position.set(bx, 0.575, -3.0);
+      wall.receiveShadow = true;
+      const kick = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 22.4), kickMat);
+      kick.position.set(bx, 0.11, -3.0);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 22.4), railMat);
+      rail.position.set(bx, 1.18, -3.0);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.85, 22.4), glassMat);
+      glass.position.set(bx, 2.14, -3.0);
       this.scene.add(wall, kick, rail, glass);
+      for (const pz of [-12, -8, -4, 0, 4]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.075, 1.88, 0.055), stanchionMat);
+        post.position.set(bx, 2.14, pz);
+        this.scene.add(post);
+      }
     }
 
-    // Compact hockey goal + red goal light
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0xd92626, roughness: 0.35 });
+    // Authentic NHL red steel goal frame + base skirt + mounted red goal lamp
+    const frameMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd92626,
+      roughness: 0.24,
+      metalness: 0.35,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.18,
+    });
     for (const s of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, GOAL_H, 14), frameMat);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, GOAL_H, 16), frameMat);
       post.position.set(s * GOAL_HALF_W, GOAL_H / 2, GOAL_Z);
-      this.scene.add(post);
+      post.castShadow = true;
+      const sideBase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.25, 10), frameMat);
+      sideBase.rotation.x = Math.PI / 2;
+      sideBase.position.set(s * GOAL_HALF_W, 0.05, GOAL_Z - 0.62);
+      this.scene.add(post, sideBase);
     }
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, GOAL_HALF_W * 2 + 0.22, 14), frameMat);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, GOAL_HALF_W * 2 + 0.18, 16), frameMat);
     bar.rotation.z = Math.PI / 2;
     bar.position.set(0, GOAL_H, GOAL_Z);
+    bar.castShadow = true;
+    const backBase = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, GOAL_HALF_W * 2, 10), frameMat);
+    backBase.rotation.z = Math.PI / 2;
+    backBase.position.set(0, 0.05, GOAL_Z - 1.22);
     this.netRig.group.position.set(0, 0, GOAL_Z);
-    // Cleanly mounted red goal lamp on a steel bracket right on the top rear crossbar
+
+    // Mounted red goal lamp on steel bracket behind top crossbar
     const bracketMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 });
-    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.14, 14), bracketMat);
-    lampBase.position.set(0, GOAL_H + 0.12, GOAL_Z - 0.18);
-    const lampStem = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.24), bracketMat);
+    const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.12, 14), bracketMat);
+    lampBase.position.set(0, GOAL_H + 0.11, GOAL_Z - 0.18);
+    const lampStem = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.22), bracketMat);
     lampStem.position.set(0, GOAL_H + 0.04, GOAL_Z - 0.1);
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.26, 16), this.goalLightMat);
-    lamp.position.set(0, GOAL_H + 0.3, GOAL_Z - 0.18);
-    const lampCap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10), this.goalLightMat);
-    lampCap.position.set(0, GOAL_H + 0.43, GOAL_Z - 0.18);
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.22, 16), this.goalLightMat);
+    lamp.position.set(0, GOAL_H + 0.27, GOAL_Z - 0.18);
+    const lampCap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), this.goalLightMat);
+    lampCap.position.set(0, GOAL_H + 0.38, GOAL_Z - 0.18);
     const glowTex = getSoftGlowTexture();
     if (glowTex) {
       this.lampHalo = new THREE.Sprite(
@@ -191,84 +235,50 @@ export class HockeyMode implements GameMode {
           blending: THREE.AdditiveBlending,
         }),
       );
-      this.lampHalo.position.set(0, GOAL_H + 0.36, GOAL_Z - 0.18);
+      this.lampHalo.position.set(0, GOAL_H + 0.33, GOAL_Z - 0.18);
       this.lampHalo.scale.set(2.4, 2.4, 1);
       this.scene.add(this.lampHalo);
     }
-    this.scene.add(bar, this.netRig.group, lampBase, lampStem, lamp, lampCap, this.fx.group);
+    this.scene.add(bar, backBase, this.netRig.group, lampBase, lampStem, lamp, lampCap, this.fx.group);
 
+    // Photorealistic packed SHL/NHL indoor arena bowl + back dasher boards & plexiglass
     this.stadium = buildStadiumEnclosure({
       variant: "hockey",
-      halfWidth: RINK_HALF_W + 0.8,
+      halfWidth: RINK_HALF_W + 0.18,
       backZ: GOAL_Z - 5.2,
       frontZ: 8,
       indoor: true,
-      crowdRows: 5,
     });
     this.scene.add(this.stadium.group);
 
-    // Detailed hockey goalie with leg pads, jersey, blocker, trapper mitt, mask & stick
-    const jerseyMat = new THREE.MeshStandardMaterial({ color: 0x164ea6, roughness: 0.42, metalness: 0.08 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.38 });
-    const padWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf5f8ff, roughness: 0.36, metalness: 0.06 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x182235, roughness: 0.5 });
-    const stickMat = new THREE.MeshStandardMaterial({ color: 0xd9a76a, roughness: 0.45 });
-    for (const s of [-1, 1]) {
-      const legPad = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.34, 6, 12), padWhiteMat);
-      legPad.scale.set(1.0, 1.0, 0.85);
-      legPad.position.set(s * 0.21, 0.31, 0.08);
-      legPad.castShadow = true;
-      const padStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.12, 12), jerseyMat);
-      padStripe.scale.set(1.0, 1.0, 0.86);
-      padStripe.position.set(s * 0.21, 0.36, 0.08);
-      this.goalie.add(legPad, padStripe);
-    }
-    const pants = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.35, 0.26, 16), darkMat);
-    pants.scale.set(1.12, 1.0, 0.65);
-    pants.position.y = 0.62;
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.24, 8, 16), jerseyMat);
-    torso.scale.set(1.32, 1.0, 0.72);
-    torso.position.y = 0.96;
-    torso.castShadow = true;
-    const chestStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.11, 16), trimMat);
-    chestStripe.scale.set(1.06, 1.0, 0.58);
-    chestStripe.position.y = 0.97;
-    const blocker = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.14), padWhiteMat);
-    blocker.position.set(0.5, 0.82, 0.16);
-    const trapper = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), jerseyMat);
-    trapper.scale.set(1.1, 1.2, 0.65);
-    trapper.position.set(-0.52, 0.88, 0.14);
-    const mask = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 10), padWhiteMat);
-    mask.position.y = 1.36;
-    mask.castShadow = true;
-    const cage = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.12), darkMat);
-    cage.position.set(0, 1.32, 0.15);
-    const stickShaft = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.95, 0.04), stickMat);
-    stickShaft.position.set(0.42, 0.48, 0.24);
-    stickShaft.rotation.z = 0.22;
-    const stickBlade = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.05), darkMat);
-    stickBlade.position.set(0.18, 0.06, 0.26);
-    this.goalie.add(pants, torso, chestStripe, blocker, trapper, mask, cage, stickShaft, stickBlade);
+    // Sculpted pro NHL hockey goalie in crouching butterfly ready stance
     this.goalie.position.set(0, 0, GOAL_Z + 0.85);
-    this.goalie.scale.setScalar(1.35);
+    this.goalie.scale.setScalar(1.16);
     this.scene.add(this.goalie);
 
-    // High-contrast black hockey puck with bright cyan rim ring so it is ALWAYS visible on ice
+    // Authentic vulcanized black hockey puck with subtle milled edge & ice contact shadow
     const puckBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.22, 0.09, 20),
-      new THREE.MeshStandardMaterial({ color: 0x0b0e14, roughness: 0.35, metalness: 0.15 }),
+      new THREE.CylinderGeometry(0.20, 0.20, 0.085, 28),
+      new THREE.MeshPhysicalMaterial({ color: 0x0b0e14, roughness: 0.38, metalness: 0.12, clearcoat: 0.25 }),
     );
+    puckBody.castShadow = true;
     const puckRim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.25, 0.035, 8, 24),
-      new THREE.MeshBasicMaterial({ color: 0x18e0ff }),
+      new THREE.TorusGeometry(0.205, 0.012, 8, 28),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 }),
     );
     puckRim.rotation.x = Math.PI / 2;
+    puckRim.position.y = 0.042;
     this.puckGroup.add(puckBody, puckRim);
-    this.puckGroup.visible = false;
+    this.puckGroup.position.set(0, 0.045, 1.5);
+    this.puckShadow.position.set(0, 0.012, 1.5);
 
-    this.teeMat.position.set(0, 0.014, 1.5);
-    this.readyRing.position.set(0, 0.032, 1.5);
-    this.scene.add(this.teeMat, this.readyRing, this.tee, this.golfBall, this.puckGroup, this.trail.line);
+    // Hide clunky golf tee/mat on the ice — show authentic puck ready on ice with subtle ring
+    this.teeMat.visible = false;
+    this.tee.visible = false;
+    this.golfBall.visible = false;
+    (this.readyRing.material as THREE.MeshBasicMaterial).opacity = 0.32;
+    this.readyRing.position.set(0, 0.016, 1.5);
+    this.scene.add(this.readyRing, this.puckShadow, this.puckGroup, this.trail.line);
   }
 
   start(): void {
@@ -305,14 +315,16 @@ export class HockeyMode implements GameMode {
     this.pos.set(0, 0.05, 1.5);
     this.vel.set(0, 0, 0);
     this.tee.position.set(0, 0, 1.5);
-    this.tee.visible = true;
-    this.golfBall.position.set(0, 0.16, 1.5);
-    this.golfBall.visible = true;
+    this.tee.visible = false;
+    this.golfBall.visible = false;
     this.readyRing.visible = true;
-    this.puckGroup.visible = false;
+    this.puckGroup.position.set(0, 0.045, 1.5);
+    this.puckGroup.visible = true;
+    this.puckShadow.position.set(0, 0.012, 1.5);
+    this.puckShadow.visible = true;
     this.trail.clear();
-    this.camera.position.set(0, 2.4, 6.0);
-    this.camera.lookAt(0, 0.85, GOAL_Z);
+    this.camera.position.set(0, 2.05, 7.65);
+    this.camera.lookAt(0, 0.64, GOAL_Z);
     this.phase = "ready";
   }
 
@@ -460,7 +472,10 @@ export class HockeyMode implements GameMode {
       if (this.goalieX > 1.7) { this.goalieX = 1.7; this.goalieDir = -1; }
       if (this.goalieX < -1.7) { this.goalieX = -1.7; this.goalieDir = 1; }
     }
+    this.clock += dt;
+    const prevGX = this.goalie.position.x;
     this.goalie.position.x = this.goalieX;
+    this.goalieRig.update(dt, { clock: this.clock, moveVelX: (this.goalieX - prevGX) / Math.max(dt, 0.001) });
 
     if (this.phase === "glide") {
       const prevZ = this.pos.z;
