@@ -1,0 +1,72 @@
+export type GameStatus = "active" | "planned";
+
+export type PlayableModeId =
+  | "pony"
+  | "knattecupen"
+  | "runt-hagen"
+  | "hopptavling"
+  | "galopplopp"
+  | "guldapplejakt"
+  | "ponnyspa"
+  | "train"
+  | "robotfaltet"
+  | "zombietaget"
+  | "tradgardskriget"
+  | "lost-temple"
+  | "blocks"
+  | "bowling"
+  | "football"
+  | "bandy"
+  | "hockey"
+  | "dust2-awp";
+
+export type GameDef = {
+  id: string;
+  name: string;
+  tagline?: string;
+  group: string;
+  status: GameStatus;
+  preview: string;
+  mode?: PlayableModeId;
+  subgames?: string[];
+};
+
+export type GroupDef = {
+  id: string;
+  name: string;
+  tagline?: string;
+  background: string;
+  blink?: string;
+  children: string[];
+};
+
+export type Catalog = {
+  root: string;
+  groups: Record<string, GroupDef>;
+  games: Record<string, GameDef>;
+};
+
+export type ChoiceKind = "group" | "game" | "back";
+
+export type MenuChoice = {
+  id: string;
+  name: string;
+  tagline?: string;
+  kind: ChoiceKind;
+  preview: string;
+  status?: GameStatus;
+  wide?: boolean;
+  gameCount?: number;
+};
+
+export type MenuView = {
+  groupId: string;
+  name: string;
+  tagline?: string;
+  background: string;
+  blink?: string;
+  choices: MenuChoice[];
+  left: MenuChoice;
+  right: MenuChoice;
+  isRoot: boolean;
+};

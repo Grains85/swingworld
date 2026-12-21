@@ -1,0 +1,20 @@
+[
+  {
+    "ShotID": "short-straight-1",
+    "BallSpeed": 10.2,
+    "TotalDistance": 5.5,
+    "StartingPOS": { "x": 1290.0, "y": 150.0, "z": 1000.0 },
+    "EndingPOS": { "x": 1290.08, "y": 150.0, "z": 1005.4 },
+    "activeShot": {
+      "sd": {
+        "BallStartPos": { "x": 1290.0, "y": 150.0, "z": 1000.0 },
+        "TargetDirection": 0.0,
+        "path": [
+          { "time": 0.0, "pos": { "x": 1290.0, "y": 150.0, "z": 1000.0 } },
+          { "time": 0.14, "pos": { "x": 1290.04, "y": 150.1, "z": 1002.2 } },
+          { "time": 0.4, "pos": { "x": 1290.08, "y": 150.0, "z": 1005.4 } }
+        ]
+      }
+    }
+  }
+]

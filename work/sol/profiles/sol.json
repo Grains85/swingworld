@@ -1,0 +1,37 @@
+{
+  "id": "sol",
+  "displayName": "Sol",
+  "bodyType": "shetland",
+  "breed": "shetlandsponny",
+  "withersMeters": 1.05,
+  "forwardBlender": "-Y",
+  "forwardGltf": "+Z",
+  "mane": "sol_left_fall",
+  "forelock": "sol_parted",
+  "tail": "sol_flax",
+  "feather": "none",
+  "coat": "copper_chestnut",
+  "markings": {
+    "blaze": "sol_wide_forehead_peach_muzzle",
+    "socks": "four_cream",
+    "pinto": null
+  },
+  "animations": [
+    "Idle",
+    "Idle_2",
+    "Idle_Headlow",
+    "Walk",
+    "Gallop",
+    "Eating",
+    "Idle_HitReact_Left",
+    "Idle_HitReact_Right",
+    "PickUpBall",
+    "CarryBall"
+  ],
+  "sockets": {
+    "mouth": "MouthSocket",
+    "maneAttach": "Neck2",
+    "tailAttach": "Tail1",
+    "forelockAttach": "Head"
+  }
+}

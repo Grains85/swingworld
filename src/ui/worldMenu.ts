@@ -1,0 +1,414 @@
+import type { MenuChoice, MenuView } from "../catalog/types";
+import { getBackdropUrl, getCardArtUrl, getThemeMeta } from "./menuArtwork";
+import { MenuBallFlight, type MenuFlightSide, type MenuShotInput } from "./menuBallFlight";
+
+export type WorldMenuCallbacks = {
+  onSelectChoice?: (index: number) => void;
+  onBack?: () => void;
+  onFullscreen?: () => void;
+};
+
+export class WorldMenu {
+  readonly root: HTMLElement;
+  private readonly scene: HTMLElement;
+  private readonly bgA: HTMLImageElement;
+  private readonly bgB: HTMLImageElement;
+  private readonly heroKicker: HTMLElement;
+  private readonly heroTitle: HTMLElement;
+  private readonly heroSub: HTMLElement;
+  private readonly cardsEl: HTMLElement;
+  private readonly promptEl: HTMLElement;
+  private readonly previewEl: HTMLElement;
+  private readonly previewTitle: HTMLElement;
+  private readonly backBtn: HTMLElement;
+  private readonly fullBtn: HTMLElement;
+  private readonly flight: MenuBallFlight;
+
+  private callbacks: WorldMenuCallbacks;
+  private currentView: MenuView | null = null;
+  private cardEls: HTMLButtonElement[] = [];
+  private focusedIndex = -1;
+  private activeBgLayer: "a" | "b" = "a";
+  private lastBgId = "";
+  private visible = false;
+  private leaveTimer = 0;
+  private hitTimer = 0;
+
+  constructor(parent: HTMLElement, callbacks: WorldMenuCallbacks = {}) {
+    this.callbacks = callbacks;
+    this.root = document.createElement("section");
+    this.root.className = "world-menu hidden";
+    this.root.innerHTML = [
+      '<div class="world-scene gs-scene" data-scene>',
+      '  <div class="gs-backdrop">',
+      '    <img class="gs-bg-layer active" data-bg-a alt="" draggable="false" />',
+      '    <img class="gs-bg-layer" data-bg-b alt="" draggable="false" />',
+      '    <div class="gs-scrim"></div>',
+      '  </div>',
+      '  <header class="gs-topbar">',
+      '    <div class="gs-top-left">',
+      '      <button class="gs-top-btn hidden" data-back-sign type="button">',
+      '        <span class="gs-btn-icon" aria-hidden="true">←</span>',
+      '        <span>TILLBAKA</span>',
+      '      </button>',
+      '      <span class="gs-top-tag" data-root-tag>GOLF SIMULATOR</span>',
+      '    </div>',
+      '    <div class="gs-brand" aria-label="Swingworld">',
+      '      <span class="gs-brand-main">SWING</span>',
+      '      <span class="gs-brand-pill">WORLD</span>',
+      '    </div>',
+      '    <div class="gs-top-right">',
+      '      <span class="gs-sim-status"><span class="gs-status-dot"></span>SLAGREDO</span>',
+      '      <button class="gs-top-btn" data-menu-full type="button">HELSKÄRM</button>',
+      '    </div>',
+      '  </header>',
+      '  <div class="gs-hero" data-hero>',
+      '    <p class="gs-hero-kicker hidden" data-hero-kicker></p>',
+      '    <h1 class="gs-hero-title" data-hero-title>SWINGWORLD</h1>',
+      '    <p class="gs-hero-sub" data-hero-sub></p>',
+      '  </div>',
+      '  <div class="gs-cards-wrap" data-cards-wrap>',
+      '    <div class="gs-cards" data-cards></div>',
+      '  </div>',
+      '  <p class="gs-footer-hint" data-prompt>Klicka på ett kort eller slå golfbollen mot det</p>',
+      '  <canvas class="world-flight" data-flight></canvas>',
+      '  <div class="world-preview hidden" data-preview>',
+      '    <p data-preview-title></p>',
+      '  </div>',
+      '</div>',
+    ].join("\n");
+    parent.append(this.root);
+
+    this.scene = this.q("[data-scene]");
+    this.bgA = this.q("[data-bg-a]") as HTMLImageElement;
+    this.bgB = this.q("[data-bg-b]") as HTMLImageElement;
+    this.heroKicker = this.q("[data-hero-kicker]");
+    this.heroTitle = this.q("[data-hero-title]");
+    this.heroSub = this.q("[data-hero-sub]");
+    this.cardsEl = this.q("[data-cards]");
+    this.promptEl = this.q("[data-prompt]");
+    this.previewEl = this.q("[data-preview]");
+    this.previewTitle = this.q("[data-preview-title]");
+    this.backBtn = this.q("[data-back-sign]");
+    this.fullBtn = this.q("[data-menu-full]");
+
+    const flightCanvas = this.q("[data-flight]") as HTMLCanvasElement;
+    this.flight = new MenuBallFlight(
+      flightCanvas,
+      this.scene,
+      (side) => this.nudgeCard(side === "left" ? 0 : Math.max(0, this.cardEls.length - 1)),
+      (index) => this.nudgeCard(index),
+    );
+
+    this.backBtn.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.callbacks.onBack?.();
+    });
+    this.fullBtn.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.callbacks.onFullscreen?.();
+    });
+
+    window.addEventListener("keydown", this.onKeyDown);
+  }
+
+  setCallbacks(callbacks: WorldMenuCallbacks): void {
+    this.callbacks = { ...this.callbacks, ...callbacks };
+  }
+
+  show(view: MenuView, prompt = "Klicka på ett kort eller slå golfbollen mot det"): void {
+    this.visible = true;
+    this.currentView = view;
+    this.focusedIndex = -1;
+    this.clearTransitionTimers();
+    this.flight.stop();
+    this.root.classList.remove("hidden", "leaving", "to-left", "to-right");
+    this.scene.style.transform = "";
+    this.scene.dataset.count = String(view.choices.length);
+
+    const rootTag = this.root.querySelector("[data-root-tag]");
+    this.backBtn.classList.toggle("hidden", view.isRoot);
+    if (rootTag instanceof HTMLElement) {
+      rootTag.classList.toggle("hidden", !view.isRoot);
+    }
+
+    this.promptEl.textContent = prompt;
+    this.previewEl.classList.add("hidden");
+    this.renderCards(view);
+    this.applyViewHero(view);
+    this.crossfadeBackdrop(view.groupId, true);
+    this.scene.style.setProperty("--gs-accent", getThemeMeta(view.groupId).accent);
+  }
+
+  hide(): void {
+    this.visible = false;
+    this.clearTransitionTimers();
+    this.flight.stop();
+    this.root.classList.add("hidden");
+  }
+
+  setPrompt(text: string): void {
+    this.promptEl.textContent = text;
+  }
+
+  focusIndex(index: number, instant = false): void {
+    if (!this.currentView || this.cardEls.length === 0) return;
+    const clamped = Math.max(0, Math.min(this.cardEls.length - 1, index));
+    this.focusedIndex = clamped;
+    this.cardEls.forEach((el, i) => {
+      el.classList.toggle("focused", i === clamped);
+      el.setAttribute("aria-selected", i === clamped ? "true" : "false");
+    });
+
+    const choice = this.currentView.choices[clamped];
+    if (!choice) return;
+    this.applyChoiceHero(this.currentView, choice);
+    this.crossfadeBackdrop(choice.id, instant);
+    this.scene.style.setProperty("--gs-accent", getThemeMeta(choice.id).accent);
+  }
+
+  getCardElement(index: number): HTMLElement | null {
+    return this.cardEls[index] ?? null;
+  }
+
+  flashChoiceIndex(index: number | "pending"): void {
+    this.cardEls.forEach((el, i) => {
+      el.classList.toggle("pending", index === "pending");
+      el.classList.toggle("picked", typeof index === "number" && i === index);
+    });
+    if (typeof index === "number") {
+      this.focusIndex(index);
+    }
+  }
+
+  flash(side: "left" | "right" | "pending"): void {
+    if (side === "pending") {
+      this.flashChoiceIndex("pending");
+      return;
+    }
+    this.flashChoiceIndex(side === "left" ? 0 : Math.max(0, this.cardEls.length - 1));
+  }
+
+  playImpact(): void {
+    if (!this.visible) return;
+    this.flight.playImpact();
+  }
+
+  playShotToCard(index: number, shot?: MenuShotInput): void {
+    if (!this.visible || !shot) return;
+    const el = this.getCardElement(index);
+    const side: MenuFlightSide =
+      this.cardEls.length <= 1
+        ? "straight"
+        : index < this.cardEls.length / 2
+          ? "left"
+          : "right";
+    this.flashChoiceIndex(index);
+    this.flight.playShotToCard(index, el, shot, side);
+  }
+
+  playShot(side: MenuFlightSide, shot?: MenuShotInput): void {
+    if (!this.visible || !shot) return;
+    const idx =
+      side === "left"
+        ? 0
+        : side === "right"
+          ? Math.max(0, this.cardEls.length - 1)
+          : Math.floor(this.cardEls.length / 2);
+    this.playShotToCard(idx, shot);
+  }
+
+  showPreview(title: string): void {
+    this.previewTitle.textContent = title;
+    this.previewEl.classList.remove("hidden");
+  }
+
+  playLeave(side: "left" | "right", delayMs = 340): Promise<void> {
+    this.clearLeaveTimer();
+    return new Promise((resolve) => {
+      const trigger = (): void => {
+        this.leaveTimer = 0;
+        if (!this.visible) {
+          resolve();
+          return;
+        }
+        this.root.classList.add("leaving", side === "left" ? "to-left" : "to-right");
+        window.setTimeout(resolve, 320);
+      };
+      if (delayMs > 0) {
+        this.leaveTimer = window.setTimeout(trigger, delayMs);
+      } else {
+        trigger();
+      }
+    });
+  }
+
+  playEnter(): void {
+    this.root.classList.remove("leaving", "to-left", "to-right");
+    this.root.classList.add("entering");
+    window.setTimeout(() => this.root.classList.remove("entering"), 480);
+  }
+
+  dispose(): void {
+    window.removeEventListener("keydown", this.onKeyDown);
+    this.clearTransitionTimers();
+    this.flight.dispose();
+    this.root.remove();
+  }
+
+  private renderCards(view: MenuView): void {
+    this.cardsEl.innerHTML = "";
+    this.cardsEl.dataset.count = String(view.choices.length);
+    this.cardEls = [];
+
+    view.choices.forEach((choice, index) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "gs-card";
+      btn.dataset.choiceId = choice.id;
+      btn.dataset.choiceIndex = String(index);
+
+      const artUrl = getCardArtUrl(choice.id);
+      const subLabel =
+        choice.kind === "group" && choice.gameCount
+          ? `<span class="gs-card-sub">${choice.gameCount} SPEL</span>`
+          : "";
+
+      btn.innerHTML = [
+        `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" />`,
+        '<div class="gs-card-vignette"></div>',
+        '<div class="gs-card-footer">',
+        `  <span class="gs-card-title">${choice.name.toUpperCase()}</span>`,
+        subLabel,
+        '</div>',
+      ].join("");
+
+      btn.addEventListener("pointerenter", () => this.focusIndex(index));
+      btn.addEventListener("focus", () => this.focusIndex(index));
+      btn.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.focusIndex(index);
+        this.callbacks.onSelectChoice?.(index);
+      });
+
+      this.cardsEl.append(btn);
+      this.cardEls.push(btn);
+    });
+  }
+
+  private applyViewHero(view: MenuView): void {
+    if (view.isRoot) {
+      this.heroKicker.classList.add("hidden");
+      this.heroKicker.textContent = "";
+    } else {
+      this.heroKicker.classList.remove("hidden");
+      this.heroKicker.textContent = "SWINGWORLD";
+    }
+    this.heroTitle.textContent = view.name.toUpperCase();
+    this.heroSub.textContent = view.tagline ?? "";
+  }
+
+  private applyChoiceHero(view: MenuView, choice: MenuChoice): void {
+    if (view.isRoot) {
+      this.heroKicker.classList.add("hidden");
+      this.heroKicker.textContent = "";
+    } else {
+      this.heroKicker.classList.remove("hidden");
+      this.heroKicker.textContent = view.name.toUpperCase();
+    }
+    this.heroTitle.textContent = choice.name.toUpperCase();
+    this.heroSub.textContent = choice.tagline ?? view.tagline ?? "";
+  }
+
+  private crossfadeBackdrop(artId: string, instant: boolean): void {
+    if (artId === this.lastBgId && !instant) return;
+    this.lastBgId = artId;
+    const url = getBackdropUrl(artId);
+
+    if (instant) {
+      this.bgA.src = url;
+      this.bgA.classList.add("active");
+      this.bgB.classList.remove("active");
+      this.activeBgLayer = "a";
+      return;
+    }
+
+    const nextLayer = this.activeBgLayer === "a" ? this.bgB : this.bgA;
+    const prevLayer = this.activeBgLayer === "a" ? this.bgA : this.bgB;
+    nextLayer.src = url;
+    nextLayer.classList.add("active");
+    prevLayer.classList.remove("active");
+    this.activeBgLayer = this.activeBgLayer === "a" ? "b" : "a";
+  }
+
+  private nudgeCard(index: number): void {
+    const el = this.cardEls[index];
+    if (!el) return;
+    this.clearHitTimer();
+    el.classList.remove("hit");
+    void el.offsetWidth;
+    el.classList.add("hit");
+    this.hitTimer = window.setTimeout(() => {
+      el.classList.remove("hit");
+      this.hitTimer = 0;
+    }, 340);
+  }
+
+  private onKeyDown = (event: KeyboardEvent): void => {
+    if (!this.visible || !this.currentView) return;
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      const next = this.focusedIndex < 0 ? 0 : (this.focusedIndex + 1) % this.cardEls.length;
+      this.focusIndex(next);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      const next =
+        this.focusedIndex < 0
+          ? this.cardEls.length - 1
+          : (this.focusedIndex - 1 + this.cardEls.length) % this.cardEls.length;
+      this.focusIndex(next);
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      this.callbacks.onSelectChoice?.(Math.max(0, this.focusedIndex));
+    } else if (event.key === "Escape" || event.key === "Backspace") {
+      if (!this.currentView.isRoot) {
+        event.preventDefault();
+        this.callbacks.onBack?.();
+      }
+    }
+  };
+
+  private clearLeaveTimer(): void {
+    if (this.leaveTimer) {
+      window.clearTimeout(this.leaveTimer);
+      this.leaveTimer = 0;
+    }
+  }
+
+  private clearHitTimer(): void {
+    if (this.hitTimer) {
+      window.clearTimeout(this.hitTimer);
+      this.hitTimer = 0;
+    }
+  }
+
+  private clearTransitionTimers(): void {
+    this.clearLeaveTimer();
+    this.clearHitTimer();
+  }
+
+  private q(selector: string): HTMLElement {
+    const el = this.root.querySelector(selector);
+    if (!(el instanceof HTMLElement)) {
+      throw new Error(`WorldMenu missing element: ${selector}`);
+    }
+    return el;
+  }
+}
+

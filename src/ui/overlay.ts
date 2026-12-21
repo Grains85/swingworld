@@ -1,0 +1,439 @@
+import { TrainPanel } from "./trainPanel";
+import type { MenuView } from "../catalog/types";
+import type { ShotStatsView } from "../modes/types";
+import { PonyStage, type FeedPony } from "./ponyStage";
+import { WorldMenu } from "./worldMenu";
+
+export type OverlayHandlers = {
+  onStart: () => void;
+  onPony: () => void;
+  onTrain: () => void;
+  onFullscreen: () => void;
+  onRestart: () => void;
+  onBack: () => void;
+  onWorld: () => void;
+  onChoosePony: (id: FeedPony) => void;
+  onTreat: (kind: "apple" | "carrot") => void;
+  onReady: () => void;
+  onTest: (kind: "roll" | "slice-left" | "slice-right" | "drive") => void;
+  onSide: (side: "left" | "right" | "straight") => void;
+  onPlayAgain: () => void;
+  onPointer: (clientX: number, side?: "left" | "right") => void;
+  onMenuChoice?: (index: number) => void;
+};
+
+export type ChoiceView = {
+  left: string;
+  right: string;
+  prompt?: string;
+};
+
+export class Overlay {
+  private readonly root: HTMLElement;
+  private hintEl!: HTMLElement;
+  private startEl!: HTMLElement;
+  private hudEl!: HTMLElement;
+  private choiceEl!: HTMLElement;
+  private leftEl!: HTMLElement;
+  private rightEl!: HTMLElement;
+  private leftLabel!: HTMLElement;
+  private rightLabel!: HTMLElement;
+  private promptEl!: HTMLElement;
+  private resultsText!: HTMLElement;
+  private loadEl!: HTMLElement;
+  private controlsEl!: HTMLElement;
+  private topbarEl!: HTMLElement;
+  private gameBackEl!: HTMLElement;
+  private statsEl!: HTMLElement;
+  readonly train: TrainPanel;
+  readonly world: WorldMenu;
+  readonly pony: PonyStage;
+  private worldActive = false;
+  private ponyActive = false;
+  private ponyFeed = false;
+  private choicesActive = false;
+  private leftBadgeEl!: HTMLElement;
+  private rightBadgeEl!: HTMLElement;
+
+  constructor(root: HTMLElement, handlers: OverlayHandlers) {
+    this.root = root;
+    const dev = new URLSearchParams(window.location.search).has("dev");
+    this.root.dataset.dev = dev ? "1" : "0";
+    this.root.innerHTML = `
+      <div class="load" data-load>Laddar Swingworld…</div>
+      <section class="start" data-start>
+        <p class="lead">Lägg upp bollen och slå.</p>
+        <button class="big pony" data-start-btn>Starta</button>
+        <div class="menu-row"><button data-full>Helskärm</button></div>
+      </section>
+      <section class="hud hidden" data-hud>
+        <div class="topbar" data-topbar>
+          <button data-back>Meny</button>
+          <button data-restart>Börja om</button>
+          <button data-full>Helskärm</button>
+        </div>
+        <p class="hint" data-hint></p>
+        <div class="shot-stats hidden" data-shot-stats></div>
+        <div class="controls" data-controls>
+          <button data-ready>Boll redo (R)</button>
+          <button data-left>Vänster (2)</button>
+          <button data-right>Höger (3)</button>
+          <button data-straight>Rakt (5)</button>
+          <button data-roll>Kort rulle (1)</button>
+          <span>Mellanslag slår · testläge</span>
+        </div>
+      </section>
+      <section class="choices hidden" data-choices>
+        <div class="world-sign left" data-left-card>
+          <img class="sign-art" src="/menu/sign-wood.png" alt="" />
+          <span class="sign-badge" data-left-badge aria-hidden="true"></span>
+          <img class="sign-arrow left" src="/menu/arrow-left.png" alt="" />
+          <span class="sign-label" data-left-label></span>
+        </div>
+        <div class="world-sign right" data-right-card>
+          <img class="sign-art" src="/menu/sign-enamel.png" alt="" />
+          <span class="sign-badge" data-right-badge aria-hidden="true"></span>
+          <img class="sign-arrow right" src="/menu/arrow-right.png" alt="" />
+          <span class="sign-label" data-right-label></span>
+        </div>
+        <p class="choice-prompt world-prompt" data-prompt>Slå åt vänster eller höger</p>
+      </section>
+        <p class="results-line hidden" data-results-text></p>
+        <button class="world-back game-back hidden" data-game-back type="button">
+          <img class="sign-art" src="/menu/sign-wood.png" alt="" />
+          <img class="sign-arrow left" src="/menu/arrow-left.png" alt="" />
+          <span class="sign-label">Tillbaka</span>
+        </button>
+    `;
+
+    this.world = new WorldMenu(this.root, {
+      onSelectChoice: (index) => handlers.onMenuChoice?.(index),
+      onBack: handlers.onBack,
+      onFullscreen: handlers.onFullscreen,
+    });
+    this.pony = new PonyStage(this.root);
+    this.loadEl = this.q("[data-load]");
+    this.startEl = this.q("[data-start]");
+    this.hudEl = this.q("[data-hud]");
+    this.train = new TrainPanel(this.hudEl);
+    this.hintEl = this.q("[data-hint]");
+    this.choiceEl = this.q("[data-choices]");
+    this.leftEl = this.q("[data-left-card]");
+    this.rightEl = this.q("[data-right-card]");
+    this.leftLabel = this.q("[data-left-label]");
+    this.rightLabel = this.q("[data-right-label]");
+    this.leftBadgeEl = this.q("[data-left-badge]");
+    this.rightBadgeEl = this.q("[data-right-badge]");
+    this.promptEl = this.q("[data-prompt]");
+    this.resultsText = this.q("[data-results-text]");
+    this.controlsEl = this.q("[data-controls]");
+    this.topbarEl = this.q("[data-topbar]");
+    this.gameBackEl = this.q("[data-game-back]");
+    this.statsEl = this.q("[data-shot-stats]");
+
+    this.q("[data-start-btn]").addEventListener("click", handlers.onStart);
+    this.root.querySelectorAll("[data-full]").forEach((el) => el.addEventListener("click", handlers.onFullscreen));
+    this.root.querySelectorAll("[data-back]").forEach((el) => el.addEventListener("click", handlers.onWorld));
+    // WorldMenu binds its own topbar back button via callbacks
+    this.bindBackClick(this.gameBackEl, handlers.onBack);
+    this.q("[data-restart]").addEventListener("click", handlers.onRestart);
+    this.q("[data-ready]").addEventListener("click", handlers.onReady);
+    this.q("[data-roll]").addEventListener("click", () => handlers.onTest("roll"));
+    this.q("[data-left]").addEventListener("click", () => handlers.onSide("left"));
+    this.q("[data-right]").addEventListener("click", () => handlers.onSide("right"));
+    this.q("[data-straight]").addEventListener("click", () => handlers.onSide("straight"));
+    this.bindSideClick(this.leftEl, "left", handlers.onPointer);
+    this.bindSideClick(this.rightEl, "right", handlers.onPointer);
+    // WorldMenu binds its own multi-card clicks via callbacks
+    this.bindSideClick(this.pony.root.querySelector("[data-treat-left]"), "left", handlers.onPointer);
+    this.bindSideClick(this.pony.root.querySelector("[data-treat-right]"), "right", handlers.onPointer);
+    this.bindSideClick(this.pony.root.querySelector("[data-play-left]"), "left", handlers.onPointer);
+    this.bindSideClick(this.pony.root.querySelector("[data-play-right]"), "right", handlers.onPointer);
+    this.world.root.addEventListener("pointerdown", (event) => this.onSurfacePointer(event, handlers.onPointer));
+    this.pony.root.addEventListener("pointerdown", (event) => this.onSurfacePointer(event, handlers.onPointer));
+    this.choiceEl.addEventListener("pointerdown", (event) => this.onSurfacePointer(event, handlers.onPointer));
+
+    this.controlsEl.classList.toggle("hidden", !dev);
+    this.topbarEl.classList.toggle("hidden", !dev);
+  }
+
+  private bindSideClick(
+    el: Element | null,
+    side: "left" | "right",
+    onPointer: OverlayHandlers["onPointer"],
+  ): void {
+    if (!(el instanceof HTMLElement)) throw new Error(`Saknar klickyta för ${side}`);
+    el.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onPointer(event.clientX, side);
+    });
+  }
+
+  private bindBackClick(el: Element | null, onBack: () => void): void {
+    if (!(el instanceof HTMLElement)) throw new Error("Saknar Tillbaka-skylt");
+    el.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onBack();
+    });
+  }
+
+  private onSurfacePointer(event: PointerEvent, onPointer: OverlayHandlers["onPointer"]): void {
+    if (event.button !== 0) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest("button, .world-sign, .world-back, .pony-treat, .gs-card, .gs-top-btn")) return;
+    onPointer(event.clientX);
+  }
+
+  setLoading(show: boolean, text = "Laddar Swingworld…"): void {
+    this.loadEl.textContent = text;
+    this.loadEl.classList.toggle("hidden", !show);
+  }
+
+  showStart(): void {
+    this.startEl.classList.remove("hidden");
+    this.hudEl.classList.add("hidden");
+    this.choiceEl.classList.add("hidden");
+    this.resultsText.classList.add("hidden");
+    this.worldActive = false;
+    this.setGameBack(false);
+  }
+
+  showPlay(): void {
+    this.startEl.classList.add("hidden");
+    this.hudEl.classList.remove("hidden");
+  }
+
+  setHint(text: string): void {
+    if (this.worldActive) {
+      this.world.setPrompt(text);
+      this.hintEl.textContent = "";
+      this.hintEl.classList.add("hidden");
+      return;
+    }
+    if (this.ponyActive) {
+      this.pony.setHint(text);
+      this.hintEl.textContent = "";
+      this.hintEl.classList.add("hidden");
+      return;
+    }
+    if (this.choicesActive) {
+      this.promptEl.textContent = text;
+      this.hintEl.classList.add("hidden");
+      return;
+    }
+    this.hintEl.classList.remove("hidden");
+    this.hintEl.textContent = text;
+  }
+
+  showWorldMenu(view: MenuView, prompt = "Klicka på ett kort eller slå golfbollen mot det"): void {
+    this.worldActive = true;
+    this.showPlay();
+    this.choiceEl.classList.add("hidden");
+    this.hintEl.classList.add("hidden");
+    this.hintEl.textContent = "";
+    this.setGameBack(false);
+    this.world.show(view, prompt);
+  }
+
+  hideWorldMenu(): void {
+    this.worldActive = false;
+    this.world.hide();
+    this.hintEl.classList.remove("hidden");
+  }
+
+  showPonyPlay(hint = "Slå ut bollen!", pony: FeedPony = "sol"): void {
+    this.ponyActive = true;
+    this.ponyFeed = false;
+    this.worldActive = false;
+    this.world.hide();
+    this.choiceEl.classList.add("hidden");
+    this.hintEl.classList.add("hidden");
+    this.setGameBack(true);
+    this.pony.showPlay(hint, pony);
+  }
+
+  showPonyPlayState(state: "idle" | "flight" | "fetch"): void {
+    this.pony.setPlayState(state);
+  }
+
+  showPonyFeed(pony: FeedPony | null): void {
+    if (!pony) {
+      this.ponyFeed = false;
+      if (this.ponyActive) this.pony.showPlay("Slå ut bollen!");
+      return;
+    }
+    this.ponyActive = true;
+    this.ponyFeed = true;
+    this.choiceEl.classList.add("hidden");
+    this.hintEl.classList.add("hidden");
+    this.setGameBack(true);
+    this.pony.showFeed(pony);
+  }
+
+  showPonyEat(kind: "apple" | "carrot"): void {
+    this.pony.showEat(kind);
+  }
+
+  hidePonyStage(): void {
+    this.ponyActive = false;
+    this.ponyFeed = false;
+    this.pony.hide();
+    this.hintEl.classList.remove("hidden");
+    this.setGameBack(false);
+  }
+
+  showChoices(view: ChoiceView | null): void {
+    this.setStraightWarn(false);
+    if (!view) {
+      this.choicesActive = false;
+      this.choiceEl.classList.add("hidden");
+      this.leftEl.classList.remove("picked", "pending");
+      this.rightEl.classList.remove("picked", "pending");
+      if (this.ponyActive) this.pony.hideChoices();
+      else if (!this.worldActive) this.hintEl.classList.remove("hidden");
+      return;
+    }
+    if (this.worldActive) return;
+    if (this.ponyActive) {
+      this.choiceEl.classList.add("hidden");
+      if (this.ponyFeed) this.pony.setChoices(view.left, view.right);
+      else this.pony.showSelect(view.left, view.right, view.prompt ?? "Slå åt vänster eller höger");
+      return;
+    }
+    this.choicesActive = true;
+    this.choiceEl.classList.remove("hidden");
+    this.hintEl.classList.add("hidden");
+    this.leftLabel.textContent = view.left;
+    this.rightLabel.textContent = view.right;
+    this.applyBadge(this.leftBadgeEl, view.left);
+    this.applyBadge(this.rightBadgeEl, view.right);
+    this.leftEl.classList.toggle("wide", view.left.length >= 11);
+    this.rightEl.classList.toggle("wide", view.right.length >= 11);
+    this.promptEl.textContent = view.prompt ?? "Slå åt vänster eller höger";
+    this.leftEl.classList.remove("picked");
+    this.rightEl.classList.remove("picked");
+  }
+
+  flashChoice(side: "left" | "right" | "pending"): void {
+    if (this.worldActive) {
+      this.world.flash(side);
+      return;
+    }
+    if (this.ponyActive) {
+      this.pony.flash(side);
+      return;
+    }
+    this.leftEl.classList.toggle("picked", side === "left" || side === "pending");
+    this.rightEl.classList.toggle("picked", side === "right" || side === "pending");
+    this.leftEl.classList.toggle("pending", side === "pending");
+    this.rightEl.classList.toggle("pending", side === "pending");
+  }
+
+  showPonySelect(show: boolean): void {
+    if (!show) {
+      this.pony.hideChoices();
+      return;
+    }
+    this.ponyActive = true;
+    this.ponyFeed = false;
+    this.choiceEl.classList.add("hidden");
+    this.hintEl.classList.add("hidden");
+    this.setGameBack(true);
+
+  }
+
+  showReward(show: boolean): void {
+    void show;
+  }
+
+  showResults(show: boolean, text = ""): void {
+    this.resultsText.classList.toggle("hidden", !show);
+    this.resultsText.textContent = text;
+  }
+
+  showStats(stats: ShotStatsView | null): void {
+    if (!stats) {
+      this.statsEl.classList.add("hidden");
+      this.statsEl.innerHTML = "";
+      return;
+    }
+    this.statsEl.classList.remove("hidden");
+    const src = stats.measured ? "GSPro" : "Beräknat";
+    const gameRow = stats.gameDistanceM !== undefined
+      ? "<div><span>Spellängd " + (stats.multiplierLabel ?? "") + "</span><strong>" + stats.gameDistanceM + " m</strong></div>"
+      : "";
+    const scoreRow = stats.scoreLabel
+      ? "<div class=\"stat-score\"><span>" + stats.scoreLabel + "</span><strong>" + (stats.scoreValue ?? "") + "</strong></div>"
+      : "";
+    const peak = Math.max(4, Math.min(30, stats.launchAngleDeg * 1.15));
+    const endX = Math.max(45, Math.min(170, 35 + stats.distanceM * 0.95));
+    const ctrlX = endX * 0.52;
+    const ctrlY = 36 - peak;
+    const arcSvg =
+      "<svg class=\"stat-arc\" viewBox=\"0 0 180 42\" aria-hidden=\"true\">" +
+      "<line x1=\"6\" y1=\"36\" x2=\"174\" y2=\"36\" stroke=\"rgba(190,225,255,0.22)\" stroke-dasharray=\"3 4\"/>" +
+      "<path d=\"M 8 36 Q " + ctrlX.toFixed(1) + " " + ctrlY.toFixed(1) + " " + endX.toFixed(1) + " 36\" fill=\"none\" stroke=\"#62e8ff\" stroke-width=\"3\" stroke-linecap=\"round\"/>" +
+      "<circle cx=\"" + endX.toFixed(1) + "\" cy=\"36\" r=\"4.2\" fill=\"#fff7d6\" stroke=\"#62e8ff\" stroke-width=\"1.6\"/>" +
+      "</svg>";
+    this.statsEl.innerHTML =
+      "<div class=\"stat-head\">" + stats.shotLabel + " · " + src + "</div>" +
+      arcSvg +
+      "<div class=\"stat-grid\">" +
+      "<div><span>Slaglängd</span><strong>" + stats.distanceM + " m</strong></div>" +
+      gameRow +
+      "<div><span>Bollfart</span><strong>" + stats.ballSpeedMs.toFixed(1) + " m/s</strong></div>" +
+      "<div><span>Vinkel</span><strong>" + stats.launchAngleDeg.toFixed(1) + "°</strong></div>" +
+      scoreRow +
+      "</div>";
+  }
+
+  setTheme(mode: "menu" | "pony" | "train" | "arena", modeId?: string): void {
+    this.root.dataset.theme = mode;
+    this.root.dataset.mode = modeId ?? mode;
+    this.setGameBack(mode !== "menu");
+    this.setStraightWarn(false);
+  }
+
+  setStraightWarn(active: boolean): void {
+    this.gameBackEl.classList.toggle("straight-warn", active);
+    const worldBack = this.world.root.querySelector(".world-back");
+    worldBack?.classList.toggle("straight-warn", active);
+  }
+
+  private applyBadge(el: HTMLElement, label: string): void {
+    const icon = choiceIconFor(label);
+    el.textContent = icon;
+    el.classList.toggle("hidden", !icon);
+  }
+
+  setGameBack(show: boolean): void {
+    this.gameBackEl.classList.toggle("hidden", !show);
+  }
+
+  private q(selector: string): HTMLElement {
+    const el = this.root.querySelector(selector);
+    if (!(el instanceof HTMLElement)) throw new Error(`Saknar ${selector}`);
+    return el;
+  }
+}
+
+function choiceIconFor(label: string): string {
+  const l = label.toLowerCase();
+  if (l.includes("spela igen")) return "🔁";
+  if (l.includes("meny")) return "🗺️";
+  if (l.includes("hopprunda")) return "🏆";
+  if (l.includes("fri hoppning")) return "🐴";
+  if (l.includes("knattecupen")) return "🏆";
+  if (l.includes("runt hagen")) return "🌉";
+  if (l.includes("ponnylekar") || l.includes("ponny")) return "🐴";
+  if (l.includes("robotfältet")) return "⚡";
+  if (l.includes("zombietåget")) return "🧟";
+  if (l.includes("robot")) return "🤖";
+  if (l.includes("bygg om")) return "🧱";
+  if (l.includes("nästa") || l.includes("fortsätt")) return "▶️";
+  return "";
+}

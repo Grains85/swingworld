@@ -1,0 +1,171 @@
+# Swingworld
+
+**Swingworld** är ett svenskt, barnvänligt golfsimulatorspel för stor golfduk där barn styr menyer och spelar tio fartfyllda 3D-minispel enbart genom att slå golfbollar — utan att ens tänka på att de tränar golf.
+
+Spelet integrerar passivt med **ProTee VX** och **GSPro** (läser slagdata utan att störa simulatorn) och har fullt test- och tangentbordsstöd via `?dev=1`.
+
+---
+
+## 1. Start
+
+```bash
+npm install
+npm run dev        # Utvecklingsserver (öppna med ?dev=1 för tangentbord/testpanel)
+npm run build      # TypeScript-kontroll + produktionsbygge till dist/
+npm run preview    # Förhandsvisa produktionsbygget lokalt
+npm run observe    # Passiv hårdvaruobservatör för ProTee VX / GSPro
+```
+
+---
+
+## 2. Kontroller
+
+### Med golfboll (simulator / golfduk)
+- **Vänster slag** — väljer vänster skylt / vänster gren / styr åt vänster.
+- **Höger slag** — väljer höger skylt / höger gren / styr åt höger.
+- **2× rakt slag** — går tillbaka ett steg i menyträdet (eller öppnar undermeny / `Meny` i spelens tvåvalslägen). Första raka slaget ger tydlig återkoppling så inget sker av misstag.
+- **Kort rulle eller fullt slag** — alla spel tar emot både korta barndrivar/rullar och hårda slag.
+
+### Tangentbord & testläge (`?dev=1`)
+- `1` — kort rulle
+- `2` — slag åt vänster
+- `3` — slag åt höger
+- `4` — kraftfullt rakt slag (drive)
+- `5` — rakt slag
+- `Mellanslag` — slå testslag
+- `R` — markera boll redo
+- `Esc` / klick på `Tillbaka` — gå tillbaka ett steg eller till världsmenyn
+
+### Passiv ProTee VX & GSPro-integration
+Swingworld lyssnar passivt på `HardwareLink` / observatören och låser varje slag så att ett fysiskt golfslag ger exakt en handling (`oneShotOneEvent`). Statuspiller nere till höger visar om `GSPro` och `ProTee VX` är anslutna.
+
+---
+
+## 3. Menyvägar från `Starta` till alla 10 spel
+
+Huvudnavigeringen använder tvåvalsskyltar (`Vänster` / `Höger`) med **2× rakt slag** (eller `Tillbaka` / `Esc`) för att backa.
+
+1. **Ponnyhagen** — `Starta` → Vänster (`Äventyr`) → Vänster (`Ponnyhagen`) · *2 slag till första spelbara handling*.
+2. **Knattecupen** — `Ponnyhagen` (vid matning) → 2× rakt → Vänster (`Ponnylekar`) → Höger (`Fler ponnyspel`) → Vänster (`Knattecupen`).
+3. **Runt hagen** — `Ponnyhagen` (vid matning) → 2× rakt → Vänster (`Ponnylekar`) → Höger (`Fler ponnyspel`) → Höger (`Runt hagen`).
+4. **Robottåget** — `Starta` → Vänster (`Äventyr`) → Höger (`Robottåget`) · *2 slag till första spelbara handling*.
+5. **Robotfältet** — `Robottåget` (vid resultat) → Höger (`Meny & fler spel`) → Vänster (`Fler robotspel`) → Vänster (`Robotfältet`).
+6. **Zombietåget** — `Robottåget` (vid resultat) → Höger (`Meny & fler spel`) → Vänster (`Fler robotspel`) → Höger (`Zombietåget`).
+7. **Blockkaos** — `Starta` → Höger (`Arena`) → Vänster (`Blockkaos`) · *2 slag till första spelbara handling*.
+8. **Straffläggaren – fotboll** — `Starta` → Höger (`Arena`) → Höger (`Straffläggaren`) → Vänster (`Fotboll`) · *3 slag*.
+9. **Straffläggaren – bandy** — `Starta` → Höger (`Arena`) → Höger (`Straffläggaren`) → Höger (`Issport`) → Vänster (`Bandy`) · *4 slag*.
+10. **Straffläggaren – hockey** — `Starta` → Höger (`Arena`) → Höger (`Straffläggaren`) → Höger (`Issport`) → Höger (`Hockey`) · *4 slag*.
+
+**Väg tillbaka med bollen:** 2× rakt slag backar ett steg i världsmenyn och tar spelaren från resultat-/valskärmar tillbaka till `Meny`. Under pågående runda kan man alltid trycka `Tillbaka` eller `Esc`.
+
+---
+
+## 4. Slaglängd och statistik
+
+- **`GSPro TotalDistance` vs `Beräknat`**: När GSPro levererar uppmätt totallängd visas den märkt som simulatorvärde. I simulerat/beräknat läge (utan GSPro) beräknar Swingworlds egen 3D-fysikmotor (`src/core/ballPhysics.ts`) slaglängd, bollfart, utgångsvinkel och bollbana och märker panelen tydligt med **`Beräknat`**.
+- **Robottåget ×10 & visuell ban-komprimering**: I `Robottåget`, `Robotfältet` och `Zombietåget` skalas den upplevda spellängden med **×10** (`Spelet ×10`) samtidigt som den visuella banan komprimeras så att både korta barnslag (5–25 m) och långa drivar (200–300 m) känns dramatiska på skärmen.
+- **Ponnyhagen utan statistik**: Ponnyhagens matningsskärm håller skärmen helt fri från statistikrutor så fokus ligger på ponnyn, `Äpple` och `Morot`.
+
+---
+
+## 5. Testning
+
+```bash
+npm run build         # TypeScript-check + Vite-bygge
+npm run test:physics  # Golfbollsfysik (driver, chip, putt, kort vänsterslag)
+npm run test:flow     # Alla 10 spellägen, menykatalog, 11:e sport, raka slag & validering
+npm run test:replay   # Inspelat slagflöde, 1 slag = 1 händelse, riktningsanalys & ProTee-parsning
+```
+
+---
+
+## 6. Så registreras ett elfte spelläge
+
+Ett nytt spelläge läggs till utan att skriva om `Game.ts` eller menynavigeringen:
+
+1. **Lägg till mode-ID** i `PlayableModeId` i `src/catalog/types.ts`.
+2. **Skapa spelläget** som implementerar `GameMode` (`src/modes/types.ts`) med egen `dispose()`-städning.
+3. **Registrera fabriken** i `src/modes/registry.ts` (`MODE_REGISTRY`) med `theme` och eventuell `usePonyStage`.
+4. **Lägg till spelet i katalogen** i `src/catalog/games.ts` (namn, grupp, `status: "active"`, `mode`) och peka ut det i rätt grupp i `src/catalog/world.ts`.
+5. **Verifiera** med `npm run build && npm run test:flow` — menytesterna validerar automatiskt alla grenar och att även ett 11:e spel kan registreras rent.
+
+---
+
+## 7. Alla tio spellägen
+
+| # | Spelläge | Grupp / väg | Mekanik | Status | Teststatus |
+|---|---|---|---|---|---|
+| 1 | **Ponnyhagen** | Äventyr → Ponnyhagen | Slå bollen i hagen, ponnyn galopperar ut och hämtar den, mata med `Äpple`/`Morot` | Aktivt | PASS |
+| 2 | **Knattecupen** | Ponnyhagen → Ponnylekar → Fler ponnyspel | Hoppbana med hinder där slaget driver ponnyn över bommar och in i mål | Aktivt | PASS |
+| 3 | **Runt hagen** | Ponnyhagen → Ponnylekar → Fler ponnyspel | Ridrunda runt hagen förbi bro, lada och målport | Aktivt | PASS |
+| 4 | **Robottåget** | Äventyr → Robottåget | 5 utslag med `Eld ×10`/`Is ×10`/krafteffekter genom ändlös robotsvärm | Aktivt | PASS |
+| 5 | **Robotfältet** | Robottåget → Fler robotspel | Träffa energikärnan och rensa robotsvärmen i 5 slag med täckningspoäng | Aktivt | PASS |
+| 6 | **Zombietåget** | Robottåget → Fler robotspel | Diskozombies med partyhattar, strålkastare, danspoäng och konfetti | Aktivt | PASS |
+| 7 | **Blockkaos** | Arena → Blockkaos | Färgtornet med klossar som rasar med kvarliggande skada mellan slagen | Aktivt | PASS |
+| 8 | **Straffläggaren – fotboll** | Arena → Straffläggaren → Fotboll | Straffar utan maxgräns (mjuk avstämning var 10:e: Vänster = fortsätt, Höger / 2×rakt = meny). Väldigt förlåtande: alla bra slag går in, övriga ~50 % (deterministiskt varannan) | Aktivt | PASS |
+| 9 | **Straffläggaren – bandy** | Arena → Straffläggaren → Issport → Bandy | Iskall bandyplan med bollglid över isen mot stor bandymålbur | Aktivt | PASS |
+| 10 | **Straffläggaren – hockey** | Arena → Straffläggaren → Issport → Hockey | Ishockeyrink med sargstuds och skott mot hockeymålvakt | Aktivt | PASS |
+
+---
+
+## 8. Verkliga före- och efterbilder (UX-varv 01–04)
+
+- **UX-varv 1 (*Kan ett barn förstå nästa slag?*)** — [Anteckningar](design/implementation/ux/01/notes.md)
+  - Första raka slaget: [före](design/implementation/ux/01/02b-before-straight1-feedback.png) → [efter](design/implementation/ux/01/02b-after-straight1-feedback.png)
+  - Blockkaos utslagsmatta & redo-ring: [före](design/implementation/ux/01/04-before-blockkaos-ready.png) → [efter](design/implementation/ux/01/04-after-blockkaos-ready.png)
+  - Fotboll redo-vy: [före](design/implementation/ux/01/06-before-fotboll-ready.png) → [efter](design/implementation/ux/01/06-after-fotboll-ready.png)
+  - Ponnylekar tvåvalsskyltar: [före](design/implementation/ux/01/10-before-ponnylekar-choice.png) → [efter](design/implementation/ux/01/10-after-ponnylekar-choice.png)
+  - Robottåget resultatskärm: [före](design/implementation/ux/01/16-before-robottaget-results.png) → [efter](design/implementation/ux/01/16-after-robottaget-results.png)
+- **UX-varv 2 (*Känns det som mitt golfslag?*)** — [Anteckningar](design/implementation/ux/02/notes.md)
+  - Blockkaos bollbana & träff: [före](design/implementation/ux/02/01-before-blockkaos-midflight.png) → [efter](design/implementation/ux/02/01-after-blockkaos-midflight.png) · [träff efter](design/implementation/ux/02/02-after-blockkaos-impact.png)
+  - Fotboll skottbana: [före](design/implementation/ux/02/03-before-fotboll-midflight.png) → [efter](design/implementation/ux/02/03-after-fotboll-midflight.png)
+  - Bandy isglid & mål: [före](design/implementation/ux/02/05-before-bandy-glide.png) → [efter](design/implementation/ux/02/05-after-bandy-glide.png) · [mål efter](design/implementation/ux/02/06-after-bandy-goal.png)
+  - Robottåget eldflykt: [före](design/implementation/ux/02/09-before-robottaget-fire-flight.png) → [efter](design/implementation/ux/02/09-after-robottaget-fire-flight.png)
+  - Knattecupen hopp: [före](design/implementation/ux/02/10-before-knattecupen-midjump.png) → [efter](design/implementation/ux/02/10-after-knattecupen-midjump.png)
+- **UX-varv 3 (*Ser det bra ut på golfduken?*)** — [Anteckningar](design/implementation/ux/03/notes.md)
+  - Världskarta 16:9 & 4:3: [före 1080p](design/implementation/ux/03/01-before-varldskarta-1920x1080.png) → [efter 1080p](design/implementation/ux/03/01-after-varldskarta-1920x1080.png) · [före 4:3](design/implementation/ux/03/01-before-varldskarta-1440x1080.png) → [efter 4:3](design/implementation/ux/03/01-after-varldskarta-1440x1080.png)
+  - Arena 16:10 & 4:3: [före 1920×1200](design/implementation/ux/03/03-before-arena-1920x1200.png) → [efter 1920×1200](design/implementation/ux/03/03-after-arena-1920x1200.png) · [efter 4:3](design/implementation/ux/03/03-after-arena-1440x1080.png)
+  - Matningen i Ponnyhagen: [före 1080p](design/implementation/ux/03/04-before-matning-1920x1080.png) → [efter 1080p](design/implementation/ux/03/04-after-matning-1920x1080.png)
+  - Största explosionen (Robottåget): [före 1080p](design/implementation/ux/03/05-before-explosion-1920x1080.png) → [efter 1080p](design/implementation/ux/03/05-after-explosion-1920x1080.png)
+  - Blockraset (Blockkaos): [före 1080p](design/implementation/ux/03/06-before-blockras-1920x1080.png) → [efter 1080p](design/implementation/ux/03/06-after-blockras-1920x1080.png)
+  - Målvaktsräddningen (Fotboll): [före 1080p](design/implementation/ux/03/07-before-raddning-1920x1080.png) → [efter 1080p](design/implementation/ux/03/07-after-raddning-1920x1080.png)
+- **UX-varv 4 (*Vill man spela en gång till?*)** — [Anteckningar](design/implementation/ux/04/notes.md)
+  - 1080p-bevisbilder: [Robottåget](design/implementation/ux/04/01-after-1080p-robottaget-explosion.png), [Blockkaos](design/implementation/ux/04/02-after-1080p-blockkaos-collapse.png), [Ponnyhagen](design/implementation/ux/04/03-after-1080p-ponnyhagen-gallop.png), [Robotfältet](design/implementation/ux/04/04-after-1080p-robotfaltet-swarm.png), [Zombietåget](design/implementation/ux/04/05-after-1080p-zombietaget-confetti.png)
+
+---
+
+## 9. Fyra korta UX-slutsatser
+
+1. **UX-varv 1 (*Förstå nästa slag*)**: Tydliga vänster/höger-ikoner på tvåvalsskyltar, en lysande redo-ring med utslagsmatta kring bollen och begriplig återkoppling redan på första raka slaget tog bort tvekan i både menyer och spellägen.
+2. **UX-varv 2 (*Känslan av mitt golfslag*)**: Ett lysande 3D-bollspår, live-synkad poäng/träffmarkering i HUD:en och tydligare bollkontrast gjorde att varje enskilt slag omedelbart känns fysiskt och personligt.
+3. **UX-varv 3 (*Golfduken i 16:9, 16:10 och 4:3*)**: Sömlös himmel-till-äng-inramning, vertikalt centrerad skylttypografi, borttagen överlappning mellan `Tillbaka` och `Äpple` samt ordentligt ljussatta 3D-arenor med skuggor och publik gav en helgjuten storbildskänsla.
+4. **UX-varv 4 (*Spela en gång till*)**: Kortare övergångar (`460 ms` meny, `180 ms` val), tystad omstart utan dubbelljud och frigjorda WebGL-texturer/skuggkartor gjorde spelet rappt, stabilt i 60 fps och redo för många rundor i sträck.
+
+---
+
+## 10. Testresultat & vad som återstår
+
+### Automatiska tester (PASS)
+- `npm run build` — **PASS** (0 TypeScript-fel, produktionsbygge klart)
+- `npm run test:physics` — **PASS** (`Golfbollsfysik OK`: driver 240,6 m, chip 25,8 m, putt 6,4 m, kort vänsterslag 3,9°)
+- `npm run test:flow` — **PASS** (alla 10 spellägen, världsmeny, 11:e sport, raka slag, hårdvaruflöde & validering)
+- `npm run test:replay` — **PASS** (`oneShotOneEvent: true`, riktning vänster/höger/rakt/siktat & ProTee-parsning OK)
+
+### Egen visuell granskning & 1080p-prestandamätning (simulerad genomgång i Chrome)
+- **Testmiljö**: Apple M4 Pro, 24 GB RAM, macOS 26.5, Google Chrome 159.0.8154.110, `ANGLE Metal Renderer: Apple M4 Pro`, 1920×1080 (`deviceScaleFactor: 1`).
+- **Stresstest**: Alla 10 lägen omspelade ≥2 gånger (`10/10 PASS`), långsam spelare (`PASS`), 6 snabba slag i följd (`PASS`), avbruten runda med `Esc` (`PASS`), 20 snabba världsbyten (`0 JS-fel`, geometrier stabilt 29, texturer kraftigt reducerade efter städning).
+- **1080p-bildtider** (143 bildrutor per sekvens, mål ≤16,7 ms / 60 fps):
+  - Robottåget explosion: **median 16,70 ms / p95 16,70 ms**
+  - Blockkaos blockras: **median 16,70 ms / p95 16,70 ms**
+  - Ponnyhagen galopp: **median 16,70 ms / p95 16,70 ms**
+  - Robotfältet svärmträff: **median 16,70 ms / p95 16,70 ms**
+  - Zombietåget konfetti: **median 16,70 ms / p95 16,80 ms**
+
+### Faktiska användartester med barn
+- **Ej genomförda ännu.** All UX-granskning ovan är vår egen visuella och simulerade genomgång i webbläsare; nästa steg är att låta riktiga barn slå bollar i simulatorn och observera var de skrattar, tvekar eller vill slå igen.
+
+### Liveprov med ProTee VX / GSPro på stor golfduk
+- **Återstår med riktig hårdvara och projektor:**
+  - Provköra `npm run observe` mot riktig ProTee VX och aktiv GSPro-session (bekräfta verklig fördröjning, boll-redo-cykel och att `GSPro TotalDistance` ersätter `Beräknat`).
+  - Kontrollera ljusstyrka, kontrast, projektormarginaler och läsbarhet på den faktiska golfduken i golflokalens belysning.
+  - Kontrollmäta 1080p-bildtider på simulator-PC:n om den har svagare GPU än testdatorn (Apple M4 Pro).

@@ -1,0 +1,303 @@
+import { dress, herd, type PonyChoice } from "./herd";
+import { getSoftGlowTexture } from "../shared/proceduralTextures";
+import * as THREE from "three";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { findClip } from "../../core/assets";
+import { damp } from "../../core/events";
+
+export type HorseClip =
+  | "Idle"
+  | "Idle_2"
+  | "Idle_Headlow"
+  | "Walk"
+  | "Gallop"
+  | "Eating"
+  | "Idle_HitReact_Left"
+  | "Idle_HitReact_Right";
+
+const CLIP_NAMES: HorseClip[] = [
+  "Idle",
+  "Idle_2",
+  "Idle_Headlow",
+  "Walk",
+  "Gallop",
+  "Eating",
+  "Idle_HitReact_Left",
+  "Idle_HitReact_Right",
+];
+
+export class HorseActor {
+  readonly root = new THREE.Group();
+  readonly name: string;
+  readonly id: PonyChoice;
+  private fleece?: THREE.Mesh;
+  chosen = false;
+  busy = false;
+  home = new THREE.Vector3();
+  wanderTarget = new THREE.Vector3();
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly actions = new Map<HorseClip, THREE.AnimationAction>();
+  private current: HorseClip | null = null;
+  private readonly visual: THREE.Object3D;
+  private readonly head: THREE.Object3D | null;
+  private readonly neck: THREE.Object3D | null;
+  private facingOffset = 0;
+  private lookWeight = 0;
+  private lookTarget: THREE.Vector3 | null = null;
+  private yaw = 0;
+  private gallopTimer = 0;
+  private blinkIn = 0.5 + Math.random() * 3;
+  private readonly blinkTargets: { weights: number[]; index: number }[] = [];
+  private earClock = Math.random() * 4;
+  private readonly leftEar: THREE.Object3D | null;
+  private readonly rightEar: THREE.Object3D | null;
+  onHoof: (() => void) | null = null;
+
+  constructor(gltf: GLTF, id: PonyChoice) {
+    this.id = id;
+    this.name = herd[id].name;
+    this.visual = cloneSkinned(gltf.scene);
+    this.root.add(this.visual);
+    this.visual.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      dress(obj, id);
+      if (obj.material.name === "Sol_Fleece") this.fleece = obj;
+      if (obj.material instanceof THREE.MeshStandardMaterial) {
+        const m = obj.material.clone();
+        if (m.name === "Sol_Eyes") {
+          m.roughness = 0.12;
+          m.metalness = 0.08;
+          m.envMapIntensity = 1.45;
+        } else if (m.name === "Sol_Flax") {
+          m.roughness = 0.64;
+          m.metalness = 0.02;
+          m.envMapIntensity = 1.05;
+        } else if (m.name === "Sol_Velvet") {
+          m.roughness = 0.72;
+          m.metalness = 0.02;
+          m.envMapIntensity = 0.9;
+        } else {
+          m.roughness = Math.min(m.roughness, 0.66);
+          m.metalness = 0.03;
+          m.envMapIntensity = 1.1;
+        }
+        obj.material = m;
+      }
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      const index = obj.morphTargetDictionary?.Blink;
+      if (
+        index !== undefined &&
+        obj.morphTargetInfluences &&
+        obj.material.name === "Sol_Eyes"
+      ) {
+        this.blinkTargets.push({ weights: obj.morphTargetInfluences, index });
+      }
+    });
+    this.mixer = new THREE.AnimationMixer(this.visual);
+    for (const clipName of CLIP_NAMES) {
+      const clip = findClip(gltf.animations, clipName);
+      if (!clip) continue;
+      const action = this.mixer.clipAction(clip);
+      action.enabled = true;
+      this.actions.set(clipName, action);
+    }
+
+    this.fitToGround();
+    const glowTex = getSoftGlowTexture();
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.55, 2.05),
+      new THREE.MeshBasicMaterial({
+        color: 0x16220e,
+        ...(glowTex ? { alphaMap: glowTex } : {}),
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      }),
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.set(0, 0.018, 0.04);
+    this.root.add(contactShadow);
+    this.head = this.visual.getObjectByName("Head") ?? null;
+    this.neck =
+      this.visual.getObjectByName("Neck2") ??
+      this.visual.getObjectByName("Neck1") ??
+      null;
+    this.leftEar =
+      this.visual.getObjectByName("Ear1.L") ??
+      this.visual.getObjectByName("Ear2.L") ??
+      null;
+    this.rightEar =
+      this.visual.getObjectByName("Ear1.R") ??
+      this.visual.getObjectByName("Ear2.R") ??
+      null;
+    this.computeFacing();
+    this.play("Idle_Headlow", 0);
+  }
+
+  get position(): THREE.Vector3 {
+    return this.root.position;
+  }
+
+  play(name: HorseClip, fade = 0.22): void {
+    if (this.current === name) return;
+    const next = this.actions.get(name) ?? this.actions.get("Idle");
+    if (!next) return;
+    const prev = this.current ? this.actions.get(this.current) : undefined;
+    next.reset();
+    next.setEffectiveWeight(1);
+    next.play();
+    if (prev && fade > 0) {
+      next.crossFadeFrom(prev, fade, false);
+    } else if (prev) {
+      prev.stop();
+    }
+    this.current = name;
+  }
+
+  setLookTarget(target: THREE.Vector3 | null): void {
+    this.lookTarget = target;
+  }
+
+  faceToward(point: THREE.Vector3, dt: number, rate = 6): void {
+    const dx = point.x - this.root.position.x;
+    const dz = point.z - this.root.position.z;
+    if (dx * dx + dz * dz < 0.0001) return;
+    const desired = Math.atan2(dx, dz);
+    this.yaw = dampAngle(this.yaw, desired, rate, dt);
+    this.root.rotation.y = this.yaw + this.facingOffset;
+  }
+
+  moveToward(target: THREE.Vector3, speed: number, dt: number): number {
+    const dx = target.x - this.root.position.x;
+    const dz = target.z - this.root.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.001) return 0;
+    const step = Math.min(dist, speed * dt);
+    this.root.position.x += (dx / dist) * step;
+    this.root.position.z += (dz / dist) * step;
+    this.faceToward(target, dt, 8);
+    if (speed > 3.2) {
+      this.play("Gallop");
+      this.gallopTimer += dt;
+      if (this.gallopTimer > 0.28) {
+        this.gallopTimer = 0;
+        this.onHoof?.();
+      }
+    } else {
+      this.play("Walk");
+    }
+    return dist - step;
+  }
+
+  mouthWorld(target: THREE.Vector3): THREE.Vector3 {
+    if (this.head) {
+      // The bundled GLBs have their muzzle at ~0.011 along Head's local Y.
+      return this.head.localToWorld(target.set(0, 0.013, 0));
+    }
+    target.copy(this.root.position);
+    target.y += 1.1;
+    return target;
+  }
+
+  update(dt: number): void {
+    this.mixer.update(dt);
+    this.updateIdleLife(dt);
+    const wantLook = this.lookTarget ? 1 : 0;
+    this.lookWeight = damp(this.lookWeight, wantLook, 5, dt);
+    if (this.lookWeight > 0.01 && this.lookTarget) {
+      this.applyLook(this.lookTarget, this.lookWeight);
+    }
+  }
+
+  dispose(): void {
+    this.mixer.stopAllAction();
+    this.visual.traverse((obj) => {
+      if (obj instanceof THREE.SkinnedMesh) obj.skeleton.dispose();
+    });
+    this.root.removeFromParent();
+  }
+
+  private updateIdleLife(dt: number): void {
+    this.blinkIn -= dt;
+    if (this.blinkIn < -0.21) this.blinkIn = 2.4 + Math.random() * 3.2;
+    const blink = Math.max(0, 1 - Math.abs(this.blinkIn + 0.09) / 0.09);
+    for (const { weights, index } of this.blinkTargets)
+      weights[index] = Math.sin((blink * Math.PI) / 2);
+    this.earClock += dt;
+    const twitch = Math.sin(this.earClock * 1.7) * 0.08;
+    if (this.leftEar) this.leftEar.rotation.z = twitch;
+    if (this.rightEar) this.rightEar.rotation.z = -twitch;
+  }
+
+  private applyLook(target: THREE.Vector3, weight: number): void {
+    const bone = this.neck ?? this.head;
+    if (!bone) return;
+    const world = new THREE.Vector3();
+    bone.getWorldPosition(world);
+    const to = target.clone().sub(world);
+    const localYaw = Math.atan2(to.x, to.z) - this.yaw;
+    const wrapped = Math.atan2(Math.sin(localYaw), Math.cos(localYaw));
+    const pitch = THREE.MathUtils.clamp(-to.y * 0.15 + 0.12, -0.25, 0.45);
+    bone.rotateY(THREE.MathUtils.clamp(wrapped, -0.7, 0.7) * 0.35 * weight);
+    bone.rotateX(-pitch * 0.25 * weight);
+    if (this.head && this.head !== bone) {
+      this.head.rotateY(
+        THREE.MathUtils.clamp(wrapped, -0.5, 0.5) * 0.25 * weight,
+      );
+      this.head.rotateX(-pitch * 0.2 * weight);
+    }
+  }
+
+  detail(camera: THREE.Vector3) {
+    if (this.fleece)
+      this.fleece.visible = this.position.distanceToSquared(camera) < 155;
+  }
+
+  private fitToGround(): void {
+    this.visual.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(this.visual);
+    const size = box.getSize(new THREE.Vector3());
+    const height = Math.max(size.y, 0.001);
+    const spec = herd[this.id];
+    const scale = spec.height / height;
+    this.visual.scale.x *= spec.width;
+    this.visual.scale.z *= spec.length;
+    this.visual.scale.multiplyScalar(scale);
+    this.visual.updateMatrixWorld(true);
+    const fitted = new THREE.Box3().setFromObject(this.visual);
+    this.visual.position.y -= fitted.min.y;
+  }
+
+  private computeFacing(): void {
+    this.visual.updateMatrixWorld(true);
+    const head = this.visual.getObjectByName("Head");
+    const tail =
+      this.visual.getObjectByName("Tail1") ??
+      this.visual.getObjectByName("Back");
+    if (!head || !tail) {
+      this.facingOffset = 0;
+      return;
+    }
+    const hp = new THREE.Vector3();
+    const tp = new THREE.Vector3();
+    head.getWorldPosition(hp);
+    tail.getWorldPosition(tp);
+    const forward = hp.sub(tp);
+    this.facingOffset = forward.z >= 0 ? 0 : Math.PI;
+  }
+}
+
+function dampAngle(
+  current: number,
+  target: number,
+  lambda: number,
+  dt: number,
+): number {
+  const delta = Math.atan2(
+    Math.sin(target - current),
+    Math.cos(target - current),
+  );
+  return current + delta * (1 - Math.exp(-lambda * dt));
+}

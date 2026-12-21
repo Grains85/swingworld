@@ -1,0 +1,38 @@
+[
+  {
+    "ShotID": "hist-1",
+    "BallSpeed": 30.1,
+    "TotalDistance": 40.0,
+    "StartingPOS": { "x": 1290.0, "y": 150.0, "z": 1000.0 },
+    "EndingPOS": { "x": 1290.2, "y": 150.0, "z": 1038.0 },
+    "activeShot": {
+      "sd": {
+        "BallStartPos": { "x": 1290.0, "y": 150.0, "z": 1000.0 },
+        "TargetDirection": 0.0,
+        "path": [
+          { "time": 0.0, "pos": { "x": 1290.0, "y": 150.0, "z": 1000.0 } },
+          { "time": 0.2, "pos": { "x": 1290.1, "y": 150.4, "z": 1004.0 } }
+        ]
+      }
+    }
+  },
+  {
+    "ShotID": "short-right-1",
+    "BallSpeed": 10.9,
+    "TotalDistance": 6.2,
+    "StartingPOS": { "x": 1290.0, "y": 150.0, "z": 1000.0 },
+    "EndingPOS": { "x": 1293.0, "y": 150.0, "z": 1005.9 },
+    "activeShot": {
+      "sd": {
+        "BallStartPos": { "x": 1290.0, "y": 150.0, "z": 1000.0 },
+        "TargetDirection": 0.0,
+        "path": [
+          { "time": 0.0, "pos": { "x": 1290.0, "y": 150.0, "z": 1000.0 } },
+          { "time": 0.11, "pos": { "x": 1290.72, "y": 150.12, "z": 1002.0 } },
+          { "time": 0.26, "pos": { "x": 1291.9, "y": 150.04, "z": 1004.1 } },
+          { "time": 0.52, "pos": { "x": 1293.0, "y": 150.0, "z": 1005.9 } }
+        ]
+      }
+    }
+  }
+]

@@ -1,0 +1,7 @@
+2026-09-16 12:02:40.1000|INFO|33|VX status changed: FINDING BALL|
+2026-09-16 12:02:44.2200|INFO|33|VX status changed: READY FOR SHOT|
+2026-09-16 12:02:50.4447|INFO|50|Received trigger 16 buffer image 1 of the 49|
+2026-09-16 12:02:50.4516|INFO|160|Received trigger 16 buffer image 2 of the 49|
+2026-09-16 12:02:50.5142|INFO|50|Image sending took 78,78 ms|
+2026-09-16 12:02:50.6236|INFO|1|Setting UI golf data. Labs focus = False. IsRealShot = True|
+2026-09-16 12:02:51.0100|INFO|21|Sending shot to game: [ball=True], [club=True]|

@@ -1,0 +1,126 @@
+import type { PlayableModeId } from "../catalog/types";
+import { BandyMode } from "./arena/BandyMode";
+import { BlocksMode } from "./arena/BlocksMode";
+import { BowlingMode } from "./arena/BowlingMode";
+import { FootballMode } from "./arena/FootballMode";
+import { HockeyMode } from "./arena/HockeyMode";
+import { GallopRaceMode } from "./pony/GallopRaceMode";
+import { GoldenAppleMode } from "./pony/GoldenAppleMode";
+import { KnattecupenMode } from "./pony/KnattecupenMode";
+import { PonyMode } from "./pony/PonyMode";
+import { PonySpaMode } from "./pony/PonySpaMode";
+import { RuntHagenMode } from "./pony/RuntHagenMode";
+import { ShowJumpingMode } from "./pony/ShowJumpingMode";
+import { LostTempleMode } from "./scifi/LostTempleMode";
+import { GardenWarfareMode } from "./train/GardenWarfareMode";
+import { RobotFieldMode } from "./train/RobotFieldMode";
+import { TrainMode } from "./train/TrainMode";
+import { ZombieTrainMode } from "./train/ZombieTrainMode";
+import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
+import type { GameMode, ModeContext } from "./types";
+
+export type ModeFactory = (ctx: ModeContext) => {
+  mode: GameMode;
+  theme: "pony" | "train" | "arena";
+  usePonyStage?: boolean;
+};
+
+export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
+  pony: (ctx) => ({
+    theme: "pony",
+    usePonyStage: true,
+    mode: new PonyMode(ctx.assets, ctx.audio, {
+      setHint: (text) => ctx.setHint(text),
+      showReward: (show) => ctx.onPonyReward(show),
+      showPonySelect: (show) => ctx.onPonySelect(show),
+      showFeed: (pony) => ctx.overlay.showPonyFeed?.(pony),
+      showEat: (kind) => ctx.overlay.showPonyEat?.(kind),
+      showPlay: (pony) => ctx.overlay.showPonyPlay?.("Slå ut bollen!", pony),
+      showPlayState: (state) => ctx.overlay.showPonyPlayState?.(state),
+    }),
+  }),
+  knattecupen: (ctx) => ({
+    theme: "pony",
+    mode: new KnattecupenMode(ctx.assets, ctx.audio, ctx),
+  }),
+  "runt-hagen": (ctx) => ({
+    theme: "pony",
+    mode: new RuntHagenMode(ctx.assets, ctx.audio, ctx),
+  }),
+  hopptavling: (ctx) => ({
+    theme: "pony",
+    mode: new ShowJumpingMode(ctx.assets, ctx.audio, ctx),
+  }),
+  galopplopp: (ctx) => ({
+    theme: "pony",
+    mode: new GallopRaceMode(ctx.assets, ctx.audio, ctx),
+  }),
+  guldapplejakt: (ctx) => ({
+    theme: "pony",
+    mode: new GoldenAppleMode(ctx.assets, ctx.audio, ctx),
+  }),
+  ponnyspa: (ctx) => ({
+    theme: "pony",
+    mode: new PonySpaMode(ctx.assets, ctx.audio, ctx),
+  }),
+  train: (ctx) => ({
+    theme: "train",
+    mode: new TrainMode(
+      ctx.audio,
+      {
+        setHint: (text) => ctx.setHint(text),
+        station: (shot, name, color) => ctx.overlay.train?.station(shot, name, color),
+        stats: (stats) => ctx.overlay.train?.stats(stats),
+        score: (hits, total, index) => ctx.overlay.train?.score(hits, total, index),
+        showResults: (show, text) => ctx.onTrainResults(show, text),
+      },
+      ctx.renderer,
+    ),
+  }),
+  robotfaltet: (ctx) => ({
+    theme: "train",
+    mode: new RobotFieldMode(ctx.audio, ctx),
+  }),
+  zombietaget: (ctx) => ({
+    theme: "train",
+    mode: new ZombieTrainMode(ctx.audio, ctx),
+  }),
+  tradgardskriget: (ctx) => ({
+    theme: "train",
+    mode: new GardenWarfareMode(ctx.audio, ctx),
+  }),
+  "lost-temple": (ctx) => ({
+    theme: "arena",
+    mode: new LostTempleMode(ctx.audio, ctx),
+  }),
+  blocks: (ctx) => ({
+    theme: "arena",
+    mode: new BlocksMode(ctx.audio, ctx),
+  }),
+  bowling: (ctx) => ({
+    theme: "arena",
+    mode: new BowlingMode(ctx.audio, ctx),
+  }),
+  football: (ctx) => ({
+    theme: "arena",
+    mode: new FootballMode(ctx.audio, ctx),
+  }),
+  bandy: (ctx) => ({
+    theme: "arena",
+    mode: new BandyMode(ctx.audio, ctx),
+  }),
+  hockey: (ctx) => ({
+    theme: "arena",
+    mode: new HockeyMode(ctx.audio, ctx),
+  }),
+  "dust2-awp": (ctx) => ({
+    theme: "arena",
+    mode: new Dust2AwpMode(ctx),
+  }),
+};
+
+export function createRegisteredMode(id: PlayableModeId, ctx: ModeContext) {
+  const factory = MODE_REGISTRY[id];
+  if (!factory) throw new Error("Okänt spelläge: " + id);
+  return factory(ctx);
+}

@@ -1,0 +1,522 @@
+import * as THREE from "three";
+import type { HorseAssets } from "../../core/assets";
+import type { GameAudio } from "../../core/audio";
+import type { BallReadyEvent, ShotEvent } from "../../core/events";
+import { clamp } from "../../core/events";
+import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
+import { launchFromShot } from "../../physics/launch";
+import { AaaFxSystem, createAaaSceneHandle } from "../shared/aaaVisuals";
+import {
+  BallTrail,
+  createGolfBall,
+  createGolfTee,
+  createReadyRing,
+  disposeObject3D,
+} from "../shared/golfBallMesh";
+import type { GameMode, ModeContext } from "../types";
+import { HorseActor } from "./HorseActor";
+import {
+  buildFarmWorld,
+  createSaddleAndRosette,
+  type FarmWorldHandles,
+} from "./runtHagen/farmWorld";
+import {
+  CHECKPOINTS,
+  groundHeightAt,
+  headingToward,
+  isInWater,
+  isOutOfBounds,
+  nearestDryTrailPoint,
+  remainingStageDistance,
+  segmentPassedCheckpoint,
+  STAGES,
+  START_POS,
+  type RouteCheckpoint,
+} from "./runtHagen/route";
+
+type Phase = "ready" | "flight" | "follow" | "milestone";
+
+export class RuntHagenMode implements GameMode {
+  readonly id = "runt-hagen" as const;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 320);
+
+  private readonly assets: HorseAssets;
+  private readonly audio: GameAudio;
+  private readonly ctx: ModeContext;
+  private readonly ball = createGolfBall(0.095);
+  private readonly tee = createGolfTee(0.08);
+  private readonly readyRing = createReadyRing(0xffe46b, 0.34);
+  private readonly trail = new BallTrail(0xfff4b8, 110);
+  private readonly world: FarmWorldHandles;
+  private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
+  private readonly fx = new AaaFxSystem(140);
+
+  private horse: HorseActor | null = null;
+  private saddleGroup: THREE.Group | null = null;
+
+  phase: Phase = "ready";
+  shots = 0;
+  lapShots = 0;
+  lap = 1;
+  apples = 0;
+  saddled = false;
+  totalDistanceM = 0;
+  waypointIndex = 0;
+
+  readonly ballPos = new THREE.Vector3(START_POS.x, START_POS.y, START_POS.z);
+  private shotStartPos = new THREE.Vector3(START_POS.x, START_POS.y, START_POS.z);
+  private prevBallPos = new THREE.Vector3(START_POS.x, START_POS.y, START_POS.z);
+  private aimHeading = 0;
+  private ballState: BallState | null = null;
+  private followTimer = 0;
+  private elapsed = 0;
+  private pendingBanner: string | null = null;
+  private horseDesiredPos = new THREE.Vector3();
+  private camDesiredPos = new THREE.Vector3();
+  private camLookTarget = new THREE.Vector3();
+
+  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext) {
+    this.assets = assets;
+    this.audio = audio;
+    this.ctx = ctx;
+    this.world = buildFarmWorld(this.scene);
+    this.scene.add(this.readyRing, this.tee, this.ball, this.trail.line, this.fx.group);
+  }
+
+  start(): void {
+    this.restart();
+  }
+
+  restart(): void {
+    this.shots = 0;
+    this.lapShots = 0;
+    this.lap = 1;
+    this.apples = 0;
+    this.saddled = false;
+    this.totalDistanceM = 0;
+    this.startLap(true);
+  }
+
+  private startLap(resetSaddle: boolean): void {
+    this.lapShots = 0;
+    this.waypointIndex = 0;
+    this.pendingBanner = null;
+    this.ballPos.set(START_POS.x, START_POS.y, START_POS.z);
+    this.shotStartPos.copy(this.ballPos);
+    this.prevBallPos.copy(this.ballPos);
+    this.ballState = null;
+    this.trail.clear();
+    this.world.resetApples();
+    this.ctx.showResults(false);
+    this.ctx.showStats(null);
+    this.ctx.setChoice(null);
+
+    if (resetSaddle) {
+      this.saddled = false;
+      this.world.prepGateGlow.visible = true;
+    }
+
+    if (this.horse) {
+      this.horse.dispose();
+      this.horse = null;
+      this.saddleGroup = null;
+    }
+    this.horse = new HorseActor(this.assets.sol, "sol");
+    this.horse.position.set(START_POS.x - 2.6, 0, START_POS.z + 1.2);
+    this.horse.onHoof = () => this.audio.gallop();
+    this.horse.play("Idle");
+    this.scene.add(this.horse.root);
+
+    if (this.saddled) {
+      this.attachSaddle();
+    }
+
+    this.phase = "ready";
+    this.snapCameraBehindBall();
+    const firstCp = this.activeCheckpoint();
+    const stageMeta = STAGES[firstCp.stage];
+    const lapPrefix = this.lap > 1 ? `Varv ${this.lap} · ` : "";
+    this.ctx.setHint(lapPrefix + stageMeta.introHint);
+  }
+
+  private attachSaddle(): void {
+    if (!this.horse || this.saddleGroup) return;
+    this.saddleGroup = createSaddleAndRosette();
+    this.horse.root.add(this.saddleGroup);
+  }
+
+  private activeCheckpoint(): RouteCheckpoint {
+    return CHECKPOINTS[Math.min(this.waypointIndex, CHECKPOINTS.length - 1)];
+  }
+
+  private formatHudHint(): string {
+    if (this.pendingBanner) {
+      const msg = this.pendingBanner;
+      this.pendingBanner = null;
+      return msg;
+    }
+    const cp = this.activeCheckpoint();
+    const stage = STAGES[cp.stage];
+    const dist = Math.max(1, Math.round(remainingStageDistance(this.ballPos.x, this.ballPos.z, this.waypointIndex)));
+    const lapTag = this.lap > 1 ? `Varv ${this.lap} · ` : "";
+    return `${lapTag}Etapp ${stage.id}/5: ${stage.shortName} · ${dist} m kvar · Slag ${this.shots} · Äpplen: ${this.apples}`;
+  }
+
+  private computeAimAndTargets(): { cp: RouteCheckpoint; horseSide: THREE.Vector3; camPos: THREE.Vector3; lookAt: THREE.Vector3 } {
+    const cp = this.activeCheckpoint();
+    this.aimHeading = headingToward(this.ballPos.x, this.ballPos.z, cp.x, cp.z);
+
+    const groundY = groundHeightAt(this.ballPos.x, this.ballPos.z);
+    const backX = -Math.sin(this.aimHeading) * 6.0;
+    const backZ = Math.cos(this.aimHeading) * 6.0;
+    const camPos = new THREE.Vector3(this.ballPos.x + backX, groundY + 2.35, this.ballPos.z + backZ);
+    const lookAt = new THREE.Vector3(cp.x, groundHeightAt(cp.x, cp.z) + 1.1, cp.z);
+
+    // Place horse comfortably to the left-rear of the ball relative to aim direction
+    const leftX = -Math.cos(this.aimHeading) * 2.5;
+    const leftZ = -Math.sin(this.aimHeading) * 2.5;
+    const horseSide = new THREE.Vector3(
+      this.ballPos.x + leftX - Math.sin(this.aimHeading) * 1.1,
+      groundHeightAt(this.ballPos.x + leftX, this.ballPos.z + leftZ),
+      this.ballPos.z + leftZ + Math.cos(this.aimHeading) * 1.1,
+    );
+
+    return { cp, horseSide, camPos, lookAt };
+  }
+
+  private snapCameraBehindBall(): void {
+    const { cp, camPos, lookAt } = this.computeAimAndTargets();
+    const groundY = groundHeightAt(this.ballPos.x, this.ballPos.z);
+    this.ballPos.y = groundY + 0.095;
+    this.ball.position.copy(this.ballPos);
+    this.tee.position.set(this.ballPos.x, groundY, this.ballPos.z);
+    this.readyRing.position.set(this.ballPos.x, groundY + 0.03, this.ballPos.z);
+    this.tee.visible = this.lapShots === 0;
+    this.readyRing.visible = true;
+
+    this.world.moveBeaconTo(cp.x, groundHeightAt(cp.x, cp.z), cp.z);
+    this.camera.position.copy(camPos);
+    this.camera.lookAt(lookAt);
+    this.horse?.setLookTarget(lookAt);
+    this.horse?.faceToward(lookAt, 1, 20);
+  }
+
+  gates(): { ready: boolean; shot: boolean } {
+    const open = this.phase === "ready" || this.phase === "milestone";
+    return { ready: open, shot: open };
+  }
+
+  onBallReady(_event: BallReadyEvent): void {
+    if (this.phase !== "ready") return;
+    this.audio.nicker();
+  }
+
+  onImpact(): void {
+    if (this.phase === "ready") this.audio.hit();
+  }
+
+  onShot(event: ShotEvent): void {
+    if (this.phase !== "ready") return;
+    const launch = launchFromShot(event);
+    this.shotStartPos.copy(this.ballPos);
+    this.prevBallPos.copy(this.ballPos);
+    this.shots += 1;
+    this.lapShots += 1;
+    this.tee.visible = false;
+    this.readyRing.visible = false;
+    this.trail.clear();
+
+    const worldDir = this.aimHeading + clamp(launch.direction * 0.68, -0.72, 0.72);
+    const scaledSpeed = clamp(launch.ballSpeedMs * 0.44, 4.0, 29);
+    const groundY = groundHeightAt(this.ballPos.x, this.ballPos.z);
+    this.ballState = createBallState(
+      { x: this.ballPos.x, y: groundY + 0.095, z: this.ballPos.z },
+      scaledSpeed,
+      clamp(launch.launchAngle, 0.03, 0.48),
+      worldDir,
+      launch.backspinRpm,
+      launch.sidespinRpm,
+    );
+    this.phase = "flight";
+    this.fx.burstTurfDivots(this.ballPos, 14);
+    this.audio.whoosh();
+    this.horse?.play("Gallop");
+    this.ctx.setHint(event.speed < 0.25 ? "Fint rull längs stigen!" : "Bollen flyger framåt runt gården!");
+  }
+
+  private applyForgivingAssist(dt: number): void {
+    if (!this.ballState) return;
+    const cp = this.activeCheckpoint();
+    const toX = cp.x - this.ballState.pos.x;
+    const toZ = cp.z - this.ballState.pos.z;
+    const dist = Math.hypot(toX, toZ);
+    if (dist < 1.5 || dist > 38) return;
+
+    const speedH = Math.hypot(this.ballState.vel.x, this.ballState.vel.z);
+    if (speedH < 0.4) return;
+
+    // Gentle curve assist toward gates/bridge when shot is reasonably aimed
+    const vx = this.ballState.vel.x / speedH;
+    const vz = this.ballState.vel.z / speedH;
+    const tx = toX / dist;
+    const tz = toZ / dist;
+    const alignment = vx * tx + vz * tz;
+
+    if (alignment > 0.62) {
+      const pull = (cp.isBridge || cp.isGate ? 2.4 : 1.5) * dt;
+      this.ballState.vel.x += (tx * speedH - this.ballState.vel.x) * Math.min(0.25, pull);
+      this.ballState.vel.z += (tz * speedH - this.ballState.vel.z) * Math.min(0.25, pull);
+    }
+
+    // Playful gentle forward roll assist if ball is slowing down right in front of a checkpoint
+    if (!this.ballState.airborne && dist < cp.captureRadius + 3.5 && speedH < 1.8 && alignment > 0.5) {
+      this.ballState.vel.x += tx * 2.2 * dt;
+      this.ballState.vel.z += tz * 2.2 * dt;
+    }
+  }
+
+  private advanceCheckpoints(fromX: number, fromZ: number, toX: number, toZ: number): boolean {
+    let completedLap = false;
+    while (this.waypointIndex < CHECKPOINTS.length) {
+      const cp = CHECKPOINTS[this.waypointIndex];
+      const passed = segmentPassedCheckpoint(fromX, fromZ, toX, toZ, cp);
+      if (!passed) break;
+
+      const prevStage = cp.stage;
+      this.waypointIndex += 1;
+
+      if (cp.index === 0 && !this.saddled) {
+        this.saddled = true;
+        this.attachSaddle();
+        this.world.prepGateGlow.visible = false;
+        this.audio.nicker();
+        this.audio.gate();
+        this.world.particles.burst(
+          new THREE.Vector3(cp.x, 1.5, cp.z),
+          26,
+          [0xffd24a, 0xfff3a1, 0x56d8ff, 0xff7eb3],
+          3.5,
+          8.5,
+          5.0,
+        );
+        this.fx.spawnShockwave(new THREE.Vector3(cp.x, 0.25, cp.z), 0xffd24a, 5.5);
+        this.fx.burstSparks(new THREE.Vector3(cp.x, 1.6, cp.z), 0xffe46b, 22);
+        this.pendingBanner = "Ponnyn är sadlad och redo! Ut mot Rodeon!";
+      } else if (cp.isFinish) {
+        completedLap = true;
+        break;
+      } else {
+        this.audio.gate();
+        this.world.particles.burst(
+          new THREE.Vector3(cp.x, 1.2, cp.z),
+          18,
+          [0xffe46b, 0x8ac926, 0x3ea8eb],
+          2.8,
+          6.8,
+          4.2,
+        );
+        this.fx.spawnShockwave(new THREE.Vector3(cp.x, 0.2, cp.z), 0xffe46b, 4.2);
+        this.fx.burstSparks(new THREE.Vector3(cp.x, 1.2, cp.z), 0xffe46b, 16);
+        const nextCp = CHECKPOINTS[Math.min(this.waypointIndex, CHECKPOINTS.length - 1)];
+        if (nextCp.stage !== prevStage) {
+          this.pendingBanner = STAGES[nextCp.stage].introHint;
+        }
+      }
+    }
+    return completedLap;
+  }
+
+  private handleLapComplete(): void {
+    this.audio.cheer();
+    this.audio.goal();
+    const finishCp = CHECKPOINTS[CHECKPOINTS.length - 1];
+    this.world.particles.burst(
+      new THREE.Vector3(finishCp.x, 2.2, finishCp.z),
+      44,
+      [0xff595e, 0xffca3a, 0x8ac926, 0x1982c4, 0xff7eb3],
+      4.5,
+      11.5,
+      7.5,
+    );
+    this.fx.spawnShockwave(new THREE.Vector3(finishCp.x, 0.25, finishCp.z), 0xffca3a, 7.5);
+    this.fx.burstConfetti(new THREE.Vector3(finishCp.x, 2.6, finishCp.z), 48);
+    this.phase = "milestone";
+    const summary = `Varv ${this.lap} klart på ${this.lapShots} slag · ${this.apples} äpplen!`;
+    this.ctx.showResults(true, summary);
+    this.ctx.setHint(`Fantastisk runda! ${summary}`);
+    this.ctx.setChoice({
+      left: "Fortsätt ett varv till",
+      right: "Meny",
+      prompt: "Vänster för Varv " + (this.lap + 1) + " · Höger för meny",
+      onLeft: () => {
+        this.lap += 1;
+        this.startLap(false);
+      },
+      onRight: () => this.ctx.enterWorld(),
+      onStraightDouble: () => this.ctx.enterWorld(),
+    });
+  }
+
+  update(dt: number): void {
+    const safeDt = Math.min(dt, 0.05);
+    this.elapsed += safeDt;
+    this.world.update(safeDt, this.elapsed);
+    this.fx.update(safeDt);
+    this.horse?.update(safeDt);
+
+    if (this.phase === "flight" && this.ballState) {
+      this.prevBallPos.copy(this.ballPos);
+      this.applyForgivingAssist(safeDt);
+
+      const groundY = groundHeightAt(this.ballState.pos.x, this.ballState.pos.z);
+      const step = stepBall(this.ballState, safeDt, groundY + 0.095);
+      this.ballPos.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
+      this.ball.position.copy(this.ballPos);
+      this.trail.push(this.ballPos.x, this.ballPos.y, this.ballPos.z);
+
+      // Smoothly track ball in flight
+      const backX = -Math.sin(this.aimHeading) * 6.4;
+      const backZ = Math.cos(this.aimHeading) * 6.4;
+      this.camDesiredPos.set(
+        this.ballPos.x + backX,
+        Math.max(groundY + 2.3, this.ballPos.y + 1.9),
+        this.ballPos.z + backZ,
+      );
+      this.camera.position.lerp(this.camDesiredPos, 1 - Math.exp(-5.2 * safeDt));
+      this.camera.lookAt(this.ballPos.x, Math.max(groundY + 0.5, this.ballPos.y), this.ballPos.z);
+
+      // Pony starts galloping along behind the ball
+      if (this.horse) {
+        const leftX = -Math.cos(this.aimHeading) * 2.5;
+        const leftZ = -Math.sin(this.aimHeading) * 2.5;
+        this.horseDesiredPos.set(this.ballPos.x + leftX, groundY, this.ballPos.z + leftZ);
+        this.horse.moveToward(this.horseDesiredPos, 9.5, safeDt);
+        this.horse.position.y = groundHeightAt(this.horse.position.x, this.horse.position.z);
+      }
+
+      if (step.stopped) {
+        this.ballState = null;
+        this.fx.burstTurfDivots(this.ballPos, 10);
+
+        // Forgiving water / out-of-bounds rescue: gently nudge back to nearest dry trail spot
+        if (isInWater(this.ballPos.x, this.ballPos.z) || isOutOfBounds(this.ballPos.x, this.ballPos.z)) {
+          this.world.particles.burst(
+            this.ballPos.clone(),
+            16,
+            [0x3ea8eb, 0x99dcff, 0xffffff],
+            2.5,
+            6.5,
+            4.5,
+          );
+          const dry = nearestDryTrailPoint(this.ballPos.x, this.ballPos.z);
+          this.ballPos.copy(dry);
+          this.ball.position.copy(this.ballPos);
+          this.pendingBanner = "Plums! Ponnyn hjälper bollen upp på stigen!";
+        }
+
+        const shotDist = Math.hypot(
+          this.ballPos.x - this.shotStartPos.x,
+          this.ballPos.z - this.shotStartPos.z,
+        );
+        this.totalDistanceM += shotDist;
+
+        // Shake golden apples from nearby orchard trees!
+        const dropped = this.world.shakeNearbyApples(this.ballPos.x, this.ballPos.z);
+        if (dropped.length > 0 && !this.pendingBanner) {
+          this.pendingBanner = "Guldäpple föll ner! Ponnyn springer dit och smaskar!";
+        }
+
+        const lapFinished = this.advanceCheckpoints(
+          this.shotStartPos.x,
+          this.shotStartPos.z,
+          this.ballPos.x,
+          this.ballPos.z,
+        );
+
+        const cp = this.activeCheckpoint();
+        const stage = STAGES[cp.stage];
+        this.ctx.showStats({
+          shotLabel: `Slag ${this.shots}`,
+          measured: false,
+          distanceM: Math.round(shotDist * 10) / 10,
+          ballSpeedMs: Math.max(4, shotDist * 0.9),
+          launchAngleDeg: 14,
+          scoreLabel: `Etapp ${stage.id}/5`,
+          scoreValue: `${this.apples} äpplen`,
+        });
+
+        if (lapFinished) {
+          this.handleLapComplete();
+          return;
+        }
+
+        this.phase = "follow";
+        this.followTimer = 0;
+        this.world.moveBeaconTo(cp.x, groundHeightAt(cp.x, cp.z), cp.z);
+      }
+    } else if (this.phase === "follow") {
+      this.followTimer += safeDt;
+      const { horseSide, camPos, lookAt } = this.computeAimAndTargets();
+      this.camLookTarget.copy(lookAt);
+
+      // Smoothly glide camera behind new lie aimed toward next checkpoint
+      this.camera.position.lerp(camPos, 1 - Math.exp(-6.5 * safeDt));
+      this.camera.lookAt(lookAt);
+
+      let horseArrived = true;
+      if (this.horse) {
+        const rem = this.horse.moveToward(horseSide, 11.0, safeDt);
+        this.horse.position.y = groundHeightAt(this.horse.position.x, this.horse.position.z);
+        horseArrived = rem < 0.35;
+      }
+
+      // Munch any dropped golden apples near the ball/horse!
+      for (const apple of this.world.droppedApples) {
+        if (apple.eaten) continue;
+        const d = Math.hypot(apple.pos.x - this.ballPos.x, apple.pos.z - this.ballPos.z);
+        if (d < 6.5 && this.followTimer > 0.25) {
+          apple.eaten = true;
+          apple.mesh.visible = false;
+          this.apples += 1;
+          this.audio.eat();
+          this.horse?.play("Eating");
+          this.world.particles.burst(apple.pos.clone(), 12, [0xffcf33, 0xfff3a1, 0xffffff], 2, 5, 3.5);
+          this.fx.burstSparks(apple.pos.clone(), 0xffd54a, 18);
+        }
+      }
+
+      if ((horseArrived && this.followTimer >= 0.4) || this.followTimer >= 1.35) {
+        this.phase = "ready";
+        if (this.horse) {
+          this.horse.position.copy(horseSide);
+          this.horse.play("Idle");
+        }
+        this.snapCameraBehindBall();
+        this.ctx.setHint(this.formatHudHint());
+      }
+    }
+  }
+
+  render(renderer: THREE.WebGLRenderer): void {
+    this.aaa.ensure(renderer);
+    renderer.render(this.scene, this.camera);
+  }
+
+  resize(width: number, height: number): void {
+    this.camera.aspect = width / Math.max(height, 1);
+    this.camera.updateProjectionMatrix();
+  }
+
+  dispose(): void {
+    this.aaa.dispose();
+    if (this.horse) {
+      this.horse.dispose();
+      this.horse = null;
+    }
+    this.world.dispose();
+    this.trail.dispose();
+    disposeObject3D(this.scene);
+  }
+}
+

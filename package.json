@@ -1,0 +1,25 @@
+{
+  "name": "swingworld",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Swingworld – 3D-spel styrt av riktiga golfslag",
+  "scripts": {
+    "dev": "vite",
+    "observe": "node --experimental-strip-types server/observer.ts",
+    "test:replay": "node --experimental-strip-types server/replayTest.ts",
+    "test:physics": "node --experimental-strip-types server/physicsTest.ts",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test:flow": "node --experimental-strip-types server/flowTest.mjs && node --experimental-strip-types server/menuTest.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

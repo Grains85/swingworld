@@ -1,0 +1,73 @@
+export type MenuThemeMeta = {
+  id: string;
+  accent: string;
+};
+
+const ASSET_BASE = "/assets/menu";
+
+const ART_IDS = new Set([
+  "world",
+  "pony-world",
+  "sports",
+  "robot-zombie",
+  "pony",
+  "runt-hagen",
+  "knattecupen",
+  "hopptavling",
+  "galopplopp",
+  "guldapplejakt",
+  "ponnyspa",
+  "football",
+  "bandy",
+  "hockey",
+  "bowling",
+  "blocks",
+  "train",
+  "robotfaltet",
+  "zombietaget",
+  "tradgardskriget",
+  "lost-temple",
+  "dust2-awp",
+]);
+
+const THEMES: Record<string, MenuThemeMeta> = {
+  world: { id: "world", accent: "#1d8cf8" },
+  "pony-world": { id: "pony-world", accent: "#e5a93c" },
+  pony: { id: "pony", accent: "#e5a93c" },
+  "runt-hagen": { id: "runt-hagen", accent: "#84cc16" },
+  knattecupen: { id: "knattecupen", accent: "#ef4444" },
+  hopptavling: { id: "hopptavling", accent: "#38bdf8" },
+  galopplopp: { id: "galopplopp", accent: "#f97316" },
+  guldapplejakt: { id: "guldapplejakt", accent: "#eab308" },
+  ponnyspa: { id: "ponnyspa", accent: "#38bdf8" },
+  sports: { id: "sports", accent: "#22c55e" },
+  football: { id: "football", accent: "#22c55e" },
+  bandy: { id: "bandy", accent: "#ef4444" },
+  hockey: { id: "hockey", accent: "#38bdf8" },
+  bowling: { id: "bowling", accent: "#f59e0b" },
+  blocks: { id: "blocks", accent: "#f59e0b" },
+  "robot-zombie": { id: "robot-zombie", accent: "#38bdf8" },
+  train: { id: "train", accent: "#38bdf8" },
+  robotfaltet: { id: "robotfaltet", accent: "#f97316" },
+  zombietaget: { id: "zombietaget", accent: "#22c55e" },
+  tradgardskriget: { id: "tradgardskriget", accent: "#84cc16" },
+  "lost-temple": { id: "lost-temple", accent: "#38bdf8" },
+  "dust2-awp": { id: "dust2-awp", accent: "#eab308" },
+};
+
+function resolveAssetId(id: string): string {
+  return ART_IDS.has(id) ? id : "world";
+}
+
+export function getThemeMeta(id: string): MenuThemeMeta {
+  return THEMES[id] ?? THEMES.world;
+}
+
+export function getCardArtUrl(id: string): string {
+  return `${ASSET_BASE}/${resolveAssetId(id)}.webp`;
+}
+
+export function getBackdropUrl(id: string): string {
+  return `${ASSET_BASE}/${resolveAssetId(id)}.webp`;
+}
+

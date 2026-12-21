@@ -1,0 +1,1815 @@
+import * as THREE from "three";
+import {
+  Block,
+  FLUID_BLOCKS,
+  OPAQUE_BLOCKS,
+  STRUCTURAL_BLOCKS,
+  createBlockMaterials,
+  getWorldTheme,
+  hash2,
+  type BlockId,
+  type BlockMaterialPalette,
+  type PlayMode,
+  type WorldId,
+  type WorldTheme,
+} from "./worlds";
+
+export type VoxelHit = {
+  ix: number;
+  iy: number;
+  iz: number;
+  id: BlockId;
+  x: number;
+  y: number;
+  z: number;
+  collapsed?: boolean;
+};
+
+export type BlastResult = {
+  solids: number;
+  fluid: number;
+  bonus: number;
+  collapsed: number;
+  tntPos: { x: number; y: number; z: number }[];
+  newlyDemolished: LandmarkInfo[];
+};
+
+export type LandmarkInfo = {
+  id: string;
+  name: string;
+  x: number;
+  z: number;
+  radius: number;
+  initialBlocks: number;
+  remainingBlocks: number;
+  demolished: boolean;
+};
+
+export type SafeLie = {
+  x: number;
+  y: number;
+  z: number;
+  nudged: boolean;
+};
+
+type RangeChunk = {
+  cx: number;
+  cz: number;
+  ix0: number;
+  ix1: number;
+  iz0: number;
+  iz1: number;
+  dirty: boolean;
+  meshes: Map<BlockId, THREE.InstancedMesh>;
+};
+
+type OpenChunk = {
+  key: string;
+  cx: number;
+  cz: number;
+  voxels: Uint8Array;
+  landmarkMask: Uint8Array;
+  landmarkKey: string | null;
+  dirty: boolean;
+  meshes: Map<BlockId, THREE.InstancedMesh>;
+};
+
+const ALL_RENDER_BLOCKS: readonly BlockId[] = [...OPAQUE_BLOCKS, ...FLUID_BLOCKS];
+
+// Open-world streaming constants: 30x30 chunks of 32x32 voxels @ 1.5m = 1,440m x 1,440m (~64x area of 180x180m)
+const OPEN_VOXEL_SIZE = 1.5;
+const OPEN_CHUNK_VOXELS = 32;
+const OPEN_CHUNK_WORLD = OPEN_CHUNK_VOXELS * OPEN_VOXEL_SIZE; // 48m
+const OPEN_HEIGHT = 20;
+const OPEN_CHUNK_HALF = 15; // cx, cz in [-15 .. 14] -> 30 chunks -> 1,440m
+const OPEN_STREAM_RADIUS = 3; // 7x7 = 49 chunks = 336m x 336m loaded around focus
+const OPEN_UNLOAD_RADIUS = 4;
+
+function smoothNoise(x: number, z: number): number {
+  const x0 = Math.floor(x);
+  const z0 = Math.floor(z);
+  const fx = x - x0;
+  const fz = z - z0;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sz = fz * fz * (3 - 2 * fz);
+  const n00 = hash2(x0, z0);
+  const n10 = hash2(x0 + 1, z0);
+  const n01 = hash2(x0, z0 + 1);
+  const n11 = hash2(x0 + 1, z0 + 1);
+  const nx0 = n00 + (n10 - n00) * sx;
+  const nx1 = n01 + (n11 - n01) * sx;
+  return nx0 + (nx1 - nx0) * sz;
+}
+
+function fbm(x: number, z: number): number {
+  return (
+    smoothNoise(x, z) * 0.55 +
+    smoothNoise(x * 2.1, z * 2.1) * 0.28 +
+    smoothNoise(x * 4.3, z * 4.3) * 0.17
+  );
+}
+
+function chunkKey(cx: number, cz: number): string {
+  return cx + "," + cz;
+}
+
+function mod(n: number, m: number): number {
+  return ((n % m) + m) % m;
+}
+
+export class BlockWorld {
+  readonly group = new THREE.Group();
+  theme: WorldTheme = getWorldTheme(0);
+  playMode: PlayMode = "range";
+
+  voxelSize = 1;
+  width = 60;
+  height = 24;
+  depth = 104;
+  originX = -30;
+  originZ = -82;
+  seaLevel = 5;
+  teeSurface = 5;
+  spawnX = 0;
+  spawnZ = 3.2;
+
+  // Range mode flat grid
+  voxels = new Uint8Array(1);
+  landmarkMap = new Int8Array(1);
+  landmarks: LandmarkInfo[] = [];
+  solidCount = 0;
+
+  // Open-world streamed chunk state
+  private readonly openChunks = new Map<string, OpenChunk>();
+  private readonly destroyedDiffs = new Map<string, Set<number>>();
+  private readonly landmarkRegistry = new Map<string, LandmarkInfo>();
+  private activeBuildChunk: OpenChunk | null = null;
+  private activeBuildLandmark: LandmarkInfo | null = null;
+  private activeBuildIsNewLandmark = false;
+
+  private readonly palette: BlockMaterialPalette;
+  private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
+  private readonly dummy = new THREE.Object3D();
+  private rangeChunks: RangeChunk[] = [];
+  private chunksX = 2;
+  private chunksZ = 3;
+  private activeLandmarkIdx = -1;
+
+  constructor(worldId: WorldId = "gron-borg", playMode: PlayMode = "range") {
+    this.palette = createBlockMaterials();
+    this.generate(worldId, playMode);
+  }
+
+  get minX(): number {
+    return this.playMode === "open"
+      ? -OPEN_CHUNK_HALF * OPEN_CHUNK_WORLD - OPEN_CHUNK_WORLD / 2
+      : this.originX;
+  }
+
+  get maxX(): number {
+    return this.playMode === "open"
+      ? OPEN_CHUNK_HALF * OPEN_CHUNK_WORLD - OPEN_CHUNK_WORLD / 2
+      : this.originX + this.width * this.voxelSize;
+  }
+
+  get minZ(): number {
+    return this.playMode === "open"
+      ? -OPEN_CHUNK_HALF * OPEN_CHUNK_WORLD - OPEN_CHUNK_WORLD / 2
+      : this.originZ;
+  }
+
+  get maxZ(): number {
+    return this.playMode === "open"
+      ? OPEN_CHUNK_HALF * OPEN_CHUNK_WORLD - OPEN_CHUNK_WORLD / 2
+      : this.originZ + this.depth * this.voxelSize;
+  }
+
+  get totalWorldSizeM(): number {
+    return this.playMode === "open" ? OPEN_CHUNK_HALF * 2 * OPEN_CHUNK_WORLD : this.depth * this.voxelSize;
+  }
+
+  get loadedChunkCount(): number {
+    return this.playMode === "open" ? this.openChunks.size : this.rangeChunks.length;
+  }
+
+  get destroyedDiffCount(): number {
+    let total = 0;
+    for (const set of this.destroyedDiffs.values()) total += set.size;
+    return total;
+  }
+
+  index(ix: number, iy: number, iz: number): number {
+    return ix + iz * this.width + iy * this.width * this.depth;
+  }
+
+  private openLocalIndex(lx: number, iy: number, lz: number): number {
+    return lx + lz * OPEN_CHUNK_VOXELS + iy * OPEN_CHUNK_VOXELS * OPEN_CHUNK_VOXELS;
+  }
+
+  inBounds(ix: number, iy: number, iz: number): boolean {
+    if (this.playMode === "open") {
+      return iy >= 0 && iy < OPEN_HEIGHT;
+    }
+    return ix >= 0 && iy >= 0 && iz >= 0 && ix < this.width && iy < this.height && iz < this.depth;
+  }
+
+  isSolid(id: BlockId): boolean {
+    return id !== Block.AIR && id !== Block.WATER && id !== Block.LAVA;
+  }
+
+  isFluid(id: BlockId): boolean {
+    return id === Block.WATER || id === Block.LAVA;
+  }
+
+  worldToVoxel(x: number, y: number, z: number): { ix: number; iy: number; iz: number } {
+    if (this.playMode === "open") {
+      return {
+        ix: Math.floor((x + OPEN_CHUNK_WORLD / 2) / OPEN_VOXEL_SIZE),
+        iy: Math.floor(y / OPEN_VOXEL_SIZE),
+        iz: Math.floor((z + OPEN_CHUNK_WORLD / 2) / OPEN_VOXEL_SIZE),
+      };
+    }
+    return {
+      ix: Math.floor((x - this.originX) / this.voxelSize),
+      iy: Math.floor(y / this.voxelSize),
+      iz: Math.floor((z - this.originZ) / this.voxelSize),
+    };
+  }
+
+  voxelCenter(ix: number, iy: number, iz: number): THREE.Vector3 {
+    if (this.playMode === "open") {
+      return new THREE.Vector3(
+        -OPEN_CHUNK_WORLD / 2 + (ix + 0.5) * OPEN_VOXEL_SIZE,
+        (iy + 0.5) * OPEN_VOXEL_SIZE,
+        -OPEN_CHUNK_WORLD / 2 + (iz + 0.5) * OPEN_VOXEL_SIZE,
+      );
+    }
+    return new THREE.Vector3(
+      this.originX + (ix + 0.5) * this.voxelSize,
+      (iy + 0.5) * this.voxelSize,
+      this.originZ + (iz + 0.5) * this.voxelSize,
+    );
+  }
+
+  private worldToChunkCoord(x: number, z: number): { cx: number; cz: number } {
+    return {
+      cx: Math.floor((x + OPEN_CHUNK_WORLD / 2) / OPEN_CHUNK_WORLD),
+      cz: Math.floor((z + OPEN_CHUNK_WORLD / 2) / OPEN_CHUNK_WORLD),
+    };
+  }
+
+  private openVoxelToChunk(ix: number, iz: number): { cx: number; cz: number; lx: number; lz: number } {
+    const cx = Math.floor(ix / OPEN_CHUNK_VOXELS);
+    const cz = Math.floor(iz / OPEN_CHUNK_VOXELS);
+    return {
+      cx,
+      cz,
+      lx: mod(ix, OPEN_CHUNK_VOXELS),
+      lz: mod(iz, OPEN_CHUNK_VOXELS),
+    };
+  }
+
+  get(ix: number, iy: number, iz: number): BlockId {
+    if (this.playMode === "open") {
+      if (iy < 0 || iy >= OPEN_HEIGHT) return Block.AIR;
+      const { cx, cz, lx, lz } = this.openVoxelToChunk(ix, iz);
+      const chunk = this.openChunks.get(chunkKey(cx, cz));
+      if (!chunk) return Block.AIR;
+      return chunk.voxels[this.openLocalIndex(lx, iy, lz)] as BlockId;
+    }
+    if (!this.inBounds(ix, iy, iz)) return Block.AIR;
+    return this.voxels[this.index(ix, iy, iz)] as BlockId;
+  }
+
+  groundHeight(x: number, z: number): number {
+    if (this.playMode === "open") {
+      const { ix, iz } = this.worldToVoxel(x, 0, z);
+      const { cx, cz, lx, lz } = this.openVoxelToChunk(ix, iz);
+      const chunk = this.openChunks.get(chunkKey(cx, cz));
+      if (!chunk) {
+        return this.terrainHeight(x, z) * OPEN_VOXEL_SIZE;
+      }
+      for (let iy = OPEN_HEIGHT - 1; iy >= 0; iy--) {
+        if (this.isSolid(chunk.voxels[this.openLocalIndex(lx, iy, lz)] as BlockId)) {
+          return (iy + 1) * OPEN_VOXEL_SIZE;
+        }
+      }
+      return OPEN_VOXEL_SIZE;
+    }
+    const { ix, iz } = this.worldToVoxel(x, 0, z);
+    if (ix < 0 || iz < 0 || ix >= this.width || iz >= this.depth) return this.teeSurface * this.voxelSize;
+    for (let iy = this.height - 1; iy >= 0; iy--) {
+      if (this.isSolid(this.get(ix, iy, iz))) return (iy + 1) * this.voxelSize;
+    }
+    return 0;
+  }
+
+  hasFluidAt(x: number, z: number): boolean {
+    if (this.playMode === "open") {
+      const { ix, iz } = this.worldToVoxel(x, 0, z);
+      const { cx, cz, lx, lz } = this.openVoxelToChunk(ix, iz);
+      const chunk = this.openChunks.get(chunkKey(cx, cz));
+      if (!chunk) return this.inFluidChannel(x, z);
+      for (let iy = OPEN_HEIGHT - 1; iy >= 0; iy--) {
+        const id = chunk.voxels[this.openLocalIndex(lx, iy, lz)] as BlockId;
+        if (this.isFluid(id)) return true;
+        if (this.isSolid(id)) return false;
+      }
+      return false;
+    }
+    const { ix, iz } = this.worldToVoxel(x, 0, z);
+    if (ix < 0 || iz < 0 || ix >= this.width || iz >= this.depth) return false;
+    for (let iy = this.height - 1; iy >= 0; iy--) {
+      const id = this.get(ix, iy, iz);
+      if (this.isFluid(id)) return true;
+      if (this.isSolid(id)) return false;
+    }
+    return false;
+  }
+
+  findSafeLie(x: number, z: number): SafeLie {
+    const margin = this.playMode === "open" ? 28 : 6;
+    const cx = THREE.MathUtils.clamp(x, this.minX + margin, this.maxX - margin);
+    const cz = THREE.MathUtils.clamp(z, this.minZ + margin, this.maxZ - margin);
+
+    if (this.playMode === "open") {
+      this.streamAround(cx, cz, 16);
+    }
+
+    const isGoodSpot = (tx: number, tz: number): number | null => {
+      if (tx < this.minX + margin || tx > this.maxX - margin || tz < this.minZ + margin || tz > this.maxZ - margin) {
+        return null;
+      }
+      if (this.hasFluidAt(tx, tz)) return null;
+      const gy = this.groundHeight(tx, tz);
+      if (gy < this.voxelSize * 2) return null;
+      if (gy > (this.seaLevel + 6.5) * this.voxelSize) return null;
+      const n1 = this.groundHeight(tx + this.voxelSize * 1.2, tz);
+      const n2 = this.groundHeight(tx - this.voxelSize * 1.2, tz);
+      const n3 = this.groundHeight(tx, tz + this.voxelSize * 1.2);
+      const n4 = this.groundHeight(tx, tz - this.voxelSize * 1.2);
+      const maxDiff = Math.max(Math.abs(n1 - gy), Math.abs(n2 - gy), Math.abs(n3 - gy), Math.abs(n4 - gy));
+      if (maxDiff > this.voxelSize * 2.5) return null;
+      return gy;
+    };
+
+    const directY = isGoodSpot(cx, cz);
+    if (directY !== null && Math.hypot(cx - x, cz - z) < 0.5) {
+      return { x: cx, y: directY, z: cz, nudged: false };
+    }
+    if (directY !== null) {
+      return { x: cx, y: directY, z: cz, nudged: true };
+    }
+
+    for (let r = 2; r <= 32; r += 2.5) {
+      for (let a = 0; a < 12; a++) {
+        const ang = (a / 12) * Math.PI * 2;
+        const tx = cx + Math.cos(ang) * r;
+        const tz = cz + Math.sin(ang) * r;
+        const gy = isGoodSpot(tx, tz);
+        if (gy !== null) return { x: tx, y: gy, z: tz, nudged: true };
+      }
+    }
+
+    const fallbackY = Math.max(this.teeSurface * this.voxelSize, this.groundHeight(this.spawnX, this.spawnZ));
+    return { x: this.spawnX, y: fallbackY, z: this.spawnZ, nudged: true };
+  }
+
+  nearestIntactLandmark(x: number, z: number): { landmark: LandmarkInfo; distance: number } | null {
+    const source: Iterable<LandmarkInfo> =
+      this.playMode === "open" ? this.getLoadedLandmarks() : this.landmarks;
+    let best: LandmarkInfo | null = null;
+    let bestDist = Infinity;
+    for (const lm of source) {
+      if (lm.demolished || lm.remainingBlocks <= 0) continue;
+      const d = Math.hypot(lm.x - x, lm.z - z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = lm;
+      }
+    }
+    if (!best) {
+      for (const lm of source) {
+        const d = Math.hypot(lm.x - x, lm.z - z);
+        if (d < bestDist) {
+          bestDist = d;
+          best = lm;
+        }
+      }
+    }
+    return best ? { landmark: best, distance: bestDist } : null;
+  }
+
+  private getLoadedLandmarks(): LandmarkInfo[] {
+    const list: LandmarkInfo[] = [];
+    for (const chunk of this.openChunks.values()) {
+      if (!chunk.landmarkKey) continue;
+      const lm = this.landmarkRegistry.get(chunk.landmarkKey);
+      if (lm) list.push(lm);
+    }
+    return list;
+  }
+
+  demolishedCount(): number {
+    if (this.playMode === "open") {
+      let n = 0;
+      for (const lm of this.landmarkRegistry.values()) if (lm.demolished) n += 1;
+      return n;
+    }
+    let n = 0;
+    for (const lm of this.landmarks) if (lm.demolished) n += 1;
+    return n;
+  }
+
+  discoveredLandmarkCount(): number {
+    return this.playMode === "open" ? this.landmarkRegistry.size : this.landmarks.length;
+  }
+
+  generate(worldId: WorldId = this.theme.id, playMode: PlayMode = this.playMode): void {
+    this.theme = getWorldTheme(worldId);
+    this.playMode = playMode;
+    this.clearAllChunks();
+    this.destroyedDiffs.clear();
+    this.landmarkRegistry.clear();
+    this.landmarks = [];
+    this.activeLandmarkIdx = -1;
+
+    if (playMode === "open") {
+      this.voxelSize = OPEN_VOXEL_SIZE;
+      this.height = OPEN_HEIGHT;
+      this.seaLevel = 4;
+      this.teeSurface = 4;
+      this.spawnX = 0;
+      this.spawnZ = 0;
+      this.voxels = new Uint8Array(1);
+      this.landmarkMap = new Int8Array(1);
+      this.solidCount = 0;
+      this.streamAround(this.spawnX, this.spawnZ, (OPEN_STREAM_RADIUS * 2 + 1) ** 2);
+      return;
+    }
+
+    // Range mode
+    this.voxelSize = 1.0;
+    this.width = 60;
+    this.height = 24;
+    this.depth = 104;
+    this.originX = -30;
+    this.originZ = -82;
+    this.seaLevel = 5;
+    this.teeSurface = 5;
+    this.spawnX = 0;
+    this.spawnZ = 3.2;
+    this.chunksX = 2;
+    this.chunksZ = 3;
+
+    const total = this.width * this.height * this.depth;
+    this.voxels = new Uint8Array(total);
+    this.landmarkMap = new Int8Array(total);
+    this.landmarkMap.fill(-1);
+
+    this.initRangeChunks();
+    this.generateRangeTerrain();
+    this.flattenRangeSpawn();
+    this.plantRangeNature();
+    this.buildRangeLandmarks();
+    this.recountRangeSolids();
+    this.rebuildAllRangeChunks();
+  }
+
+  streamAround(x: number, z: number, maxNewChunks = 3): number {
+    if (this.playMode !== "open") return 0;
+    const { cx: fcx, cz: fcz } = this.worldToChunkCoord(x, z);
+
+    // 1. Unload distant chunks cleanly
+    for (const [key, chunk] of this.openChunks) {
+      if (
+        Math.abs(chunk.cx - fcx) > OPEN_UNLOAD_RADIUS ||
+        Math.abs(chunk.cz - fcz) > OPEN_UNLOAD_RADIUS
+      ) {
+        this.unloadOpenChunk(key, chunk);
+      }
+    }
+
+    // 2. Gather missing chunks within active streaming radius, sorted nearest-first
+    const needed: { cx: number; cz: number; dist2: number }[] = [];
+    for (let dz = -OPEN_STREAM_RADIUS; dz <= OPEN_STREAM_RADIUS; dz++) {
+      for (let dx = -OPEN_STREAM_RADIUS; dx <= OPEN_STREAM_RADIUS; dx++) {
+        const cx = fcx + dx;
+        const cz = fcz + dz;
+        if (cx < -OPEN_CHUNK_HALF || cx >= OPEN_CHUNK_HALF || cz < -OPEN_CHUNK_HALF || cz >= OPEN_CHUNK_HALF) {
+          continue;
+        }
+        if (this.openChunks.has(chunkKey(cx, cz))) continue;
+        needed.push({ cx, cz, dist2: dx * dx + dz * dz });
+      }
+    }
+
+    if (needed.length === 0) return 0;
+    needed.sort((a, b) => a.dist2 - b.dist2);
+
+    const count = Math.min(maxNewChunks, needed.length);
+    const loaded: OpenChunk[] = [];
+    for (let i = 0; i < count; i++) {
+      const chunk = this.createOpenChunk(needed[i].cx, needed[i].cz);
+      this.openChunks.set(chunk.key, chunk);
+      loaded.push(chunk);
+    }
+
+    for (const chunk of loaded) {
+      this.rebuildOpenChunk(chunk);
+    }
+    this.landmarks = this.getLoadedLandmarks();
+    return loaded.length;
+  }
+
+  private unloadOpenChunk(key: string, chunk: OpenChunk): void {
+    for (const mesh of chunk.meshes.values()) {
+      this.group.remove(mesh);
+    }
+    chunk.meshes.clear();
+    this.openChunks.delete(key);
+  }
+
+  private createOpenChunk(cx: number, cz: number): OpenChunk {
+    const key = chunkKey(cx, cz);
+    const total = OPEN_CHUNK_VOXELS * OPEN_HEIGHT * OPEN_CHUNK_VOXELS;
+    const chunk: OpenChunk = {
+      key,
+      cx,
+      cz,
+      voxels: new Uint8Array(total),
+      landmarkMask: new Uint8Array(total),
+      landmarkKey: null,
+      dirty: true,
+      meshes: new Map(),
+    };
+
+    const baseIx = cx * OPEN_CHUNK_VOXELS;
+    const baseIz = cz * OPEN_CHUNK_VOXELS;
+    const themeId = this.theme.id;
+    const fluid = this.theme.fluidBlock;
+
+    // 1. Deterministic terrain & fluid
+    for (let lz = 0; lz < OPEN_CHUNK_VOXELS; lz++) {
+      for (let lx = 0; lx < OPEN_CHUNK_VOXELS; lx++) {
+        const c = this.voxelCenter(baseIx + lx, 0, baseIz + lz);
+        const h = this.terrainHeight(c.x, c.z);
+        const inFluid = this.inFluidChannel(c.x, c.z);
+        const shore = inFluid || this.nearFluid(c.x, c.z);
+
+        for (let iy = 0; iy < OPEN_HEIGHT; iy++) {
+          let id: BlockId = Block.AIR;
+          if (iy < h) {
+            if (themeId === "oken-pyramider") {
+              id = iy >= h - 3 ? Block.SAND : Block.SANDSTONE;
+            } else if (themeId === "isrike") {
+              if (iy === h - 1) id = shore ? Block.ICE : Block.SNOW;
+              else if (iy >= h - 3) id = Block.ICE;
+              else id = Block.STONE;
+            } else if (themeId === "lavaborg") {
+              if (iy === h - 1) id = shore ? Block.OBSIDIAN : iy >= this.seaLevel + 3 ? Block.OBSIDIAN : Block.STONE;
+              else if (iy >= h - 2) id = Block.STONE;
+              else id = Block.OBSIDIAN;
+            } else {
+              if (iy === h - 1) id = shore ? Block.SAND : iy >= this.seaLevel + 5 ? Block.STONE : Block.GRASS;
+              else if (iy >= h - 3) id = shore ? Block.SAND : Block.DIRT;
+              else id = Block.STONE;
+            }
+          } else if (inFluid && iy < this.seaLevel) {
+            id = fluid;
+          }
+          if (id !== Block.AIR) {
+            chunk.voxels[this.openLocalIndex(lx, iy, lz)] = id;
+          }
+        }
+      }
+    }
+
+    // 2. Flatten spawn area in chunk (0, 0)
+    if (cx === 0 && cz === 0) {
+      const topBlock: BlockId =
+        themeId === "oken-pyramider"
+          ? Block.SAND
+          : themeId === "isrike"
+            ? Block.SNOW
+            : themeId === "lavaborg"
+              ? Block.STONE
+              : Block.GRASS;
+      const subBlock: BlockId =
+        themeId === "oken-pyramider"
+          ? Block.SANDSTONE
+          : themeId === "isrike"
+            ? Block.ICE
+            : themeId === "lavaborg"
+              ? Block.OBSIDIAN
+              : Block.DIRT;
+      for (let lz = 0; lz < OPEN_CHUNK_VOXELS; lz++) {
+        for (let lx = 0; lx < OPEN_CHUNK_VOXELS; lx++) {
+          const c = this.voxelCenter(baseIx + lx, 0, baseIz + lz);
+          if (Math.hypot(c.x - this.spawnX, c.z - this.spawnZ) > 12) continue;
+          for (let iy = 0; iy < OPEN_HEIGHT; iy++) {
+            const id =
+              iy < this.teeSurface - 2
+                ? Block.STONE
+                : iy < this.teeSurface - 1
+                  ? subBlock
+                  : iy < this.teeSurface
+                    ? topBlock
+                    : Block.AIR;
+            chunk.voxels[this.openLocalIndex(lx, iy, lz)] = id;
+          }
+        }
+      }
+    }
+
+    // 3. Deterministic nature (trees / palms / pines / basalt spires)
+    this.activeBuildChunk = chunk;
+    this.activeBuildLandmark = null;
+    this.activeBuildIsNewLandmark = false;
+
+    for (let lz = 3; lz < OPEN_CHUNK_VOXELS - 3; lz += 2) {
+      for (let lx = 3; lx < OPEN_CHUNK_VOXELS - 3; lx += 2) {
+        const gix = baseIx + lx;
+        const giz = baseIz + lz;
+        const c = this.voxelCenter(gix, 0, giz);
+        if (Math.hypot(c.x - this.spawnX, c.z - this.spawnZ) < 22) continue;
+        if (Math.abs(c.x - this.spawnX) < 14 && c.z > this.spawnZ - 6 && c.z < this.spawnZ + 24) continue;
+        if (this.inFluidChannel(c.x, c.z)) continue;
+        const r = hash2(gix * 1.7 + 3, giz * 2.3 + 5);
+        if (r < 0.976) continue;
+        const gy = this.openChunkGroundVoxelY(chunk, lx, lz);
+        if (gy < 3 || gy > OPEN_HEIGHT - 7) continue;
+        this.plantSingleTree(gix, gy, giz);
+      }
+    }
+
+    // 4. Deterministic landmark for this chunk (guaranteed postcard vista near spawn + ~48% density across all 900 chunks!)
+    this.maybeBuildOpenChunkLandmark(chunk);
+
+    this.activeBuildChunk = null;
+    this.activeBuildLandmark = null;
+    this.activeBuildIsNewLandmark = false;
+
+    // 5. Re-apply persistent crater/collapse diffs for this chunk!
+    const diffs = this.destroyedDiffs.get(key);
+    if (diffs && diffs.size > 0) {
+      for (const localIdx of diffs) {
+        chunk.voxels[localIdx] = Block.AIR;
+        chunk.landmarkMask[localIdx] = 0;
+      }
+    }
+
+    // Update rough solidCount for compatibility
+    let solids = 0;
+    for (let i = 0; i < chunk.voxels.length; i++) {
+      if (this.isSolid(chunk.voxels[i] as BlockId)) solids += 1;
+    }
+    this.solidCount = Math.max(this.solidCount, solids * 4);
+    return chunk;
+  }
+
+  private openChunkGroundVoxelY(chunk: OpenChunk, lx: number, lz: number): number {
+    for (let iy = OPEN_HEIGHT - 1; iy >= 0; iy--) {
+      if (this.isSolid(chunk.voxels[this.openLocalIndex(lx, iy, lz)] as BlockId)) return iy + 1;
+    }
+    return this.seaLevel;
+  }
+
+  private maybeBuildOpenChunkLandmark(chunk: OpenChunk): void {
+    const { cx, cz, key } = chunk;
+    if (cx === 0 && cz === 0) return; // Spawn meadow stays open
+
+    const centerX = cx * OPEN_CHUNK_WORLD;
+    const centerZ = cz * OPEN_CHUNK_WORLD;
+    const id = this.theme.id;
+
+    // Decide landmark kind deterministically
+    let kind: "arch" | "castle" | "pyramid" | "village" | "windmill" | "tower" | "temple" | "obelisks" | "bridge" | null = null;
+    let baseName = "";
+
+    if (cx === 0 && cz === -1) {
+      kind = "arch";
+      baseName =
+        id === "oken-pyramider"
+          ? "Sandstensporten"
+          : id === "isrike"
+            ? "Kristallporten"
+            : id === "lavaborg"
+              ? "Basaltporten"
+              : "Gyllene Porten";
+    } else if (cx === 0 && cz === -2) {
+      kind = id === "oken-pyramider" ? "pyramid" : "castle";
+      baseName =
+        id === "oken-pyramider"
+          ? "Stora Pyramiden"
+          : id === "isrike"
+            ? "Kristallslottet"
+            : id === "lavaborg"
+              ? "Obsidianborgen"
+              : "Stora Borgen";
+    } else if (cx === -1 && cz === -1) {
+      kind = id === "oken-pyramider" ? "obelisks" : id === "lavaborg" ? "temple" : "village";
+      baseName =
+        id === "oken-pyramider"
+          ? "Tvillingobeliskerna"
+          : id === "isrike"
+            ? "Snöbyn"
+            : id === "lavaborg"
+              ? "Eldkristall-altaret"
+              : "Västra Byn";
+    } else if (cx === 1 && cz === -1) {
+      kind = id === "gron-borg" ? "windmill" : id === "oken-pyramider" ? "temple" : "tower";
+      baseName =
+        id === "oken-pyramider"
+          ? "Sfinx-templet"
+          : id === "isrike"
+            ? "Östra Isspiran"
+            : id === "lavaborg"
+              ? "Magmatornet"
+              : "Väderkvarnen";
+    } else {
+      const salt = id === "oken-pyramider" ? 13 : id === "isrike" ? 29 : id === "lavaborg" ? 47 : 3;
+      const roll = hash2(cx * 17.3 + salt, cz * 29.1 + salt * 0.7);
+      if (roll < 0.52) return; // ~48% of chunks have a landmark (~430 across 1,440x1,440m!)
+
+      const pick = Math.floor(hash2(cx * 31.7 + salt, cz * 13.9 + 5) * 7);
+      const compassPrefix =
+        cz < -2 ? "Norra " : cz > 2 ? "Södra " : cx < -2 ? "Västra " : cx > 2 ? "Östra " : "Stora ";
+
+      if (this.inFluidChannel(centerX, centerZ)) {
+        kind = "bridge";
+        baseName =
+          compassPrefix +
+          (id === "oken-pyramider"
+            ? "Oasbron"
+            : id === "isrike"
+              ? "Isbron"
+              : id === "lavaborg"
+                ? "Lavabron"
+                : "Stenbron");
+      } else if (id === "gron-borg") {
+        const pool: ("castle" | "village" | "windmill" | "tower" | "arch" | "temple" | "obelisks")[] = [
+          "castle",
+          "village",
+          "windmill",
+          "tower",
+          "arch",
+          "village",
+          "tower",
+        ];
+        const names = ["Borgen", "Byn", "Väderkvarnen", "Vakttornet", "Gyllene Porten", "Gården", "Skogstornet"];
+        kind = pool[pick];
+        baseName = compassPrefix + names[pick];
+      } else if (id === "oken-pyramider") {
+        const pool: ("pyramid" | "temple" | "obelisks" | "tower" | "arch" | "pyramid" | "temple")[] = [
+          "pyramid",
+          "temple",
+          "obelisks",
+          "tower",
+          "arch",
+          "pyramid",
+          "temple",
+        ];
+        const names = ["Pyramiden", "Templet", "Obeliskerna", "Ökentornet", "Sandstensporten", "Solpyramiden", "Sfinxen"];
+        kind = pool[pick];
+        baseName = compassPrefix + names[pick];
+      } else if (id === "isrike") {
+        const pool: ("castle" | "village" | "tower" | "temple" | "arch" | "tower" | "village")[] = [
+          "castle",
+          "village",
+          "tower",
+          "temple",
+          "arch",
+          "tower",
+          "village",
+        ];
+        const names = ["Kristallslottet", "Snöbyn", "Isspiran", "Snöfästningen", "Kristallporten", "Norrskensfyren", "Igloobyn"];
+        kind = pool[pick];
+        baseName = compassPrefix + names[pick];
+      } else {
+        const pool: ("castle" | "temple" | "obelisks" | "tower" | "arch" | "castle" | "tower")[] = [
+          "castle",
+          "temple",
+          "obelisks",
+          "tower",
+          "arch",
+          "castle",
+          "tower",
+        ];
+        const names = ["Obsidianborgen", "Kristallaltaret", "Vulkanpelarna", "Magmatornet", "Basaltporten", "Lavacitadellet", "Lavautposten"];
+        kind = pool[pick];
+        baseName = compassPrefix + names[pick];
+      }
+    }
+
+    if (!kind) return;
+
+    // Offset slightly inside chunk center (keeping >= 9 voxels margin from chunk edges)
+    const jx = cx === 0 && cz >= -2 ? 0 : (hash2(cx * 5.1, cz * 9.3) - 0.5) * 10;
+    const jz = cx === 0 && cz >= -2 ? 0 : (hash2(cx * 8.7, cz * 4.1) - 0.5) * 10;
+    const wx = centerX + jx;
+    const wz = centerZ + jz;
+
+    let lm = this.landmarkRegistry.get(key);
+    const isNew = !lm;
+    if (!lm) {
+      lm = {
+        id: key,
+        name: baseName,
+        x: wx,
+        z: wz,
+        radius: 14,
+        initialBlocks: 0,
+        remainingBlocks: 0,
+        demolished: false,
+      };
+      this.landmarkRegistry.set(key, lm);
+    }
+
+    chunk.landmarkKey = key;
+    this.activeBuildLandmark = lm;
+    this.activeBuildIsNewLandmark = isNew;
+
+    const wallMat: BlockId =
+      id === "oken-pyramider"
+        ? Block.SANDSTONE
+        : id === "isrike"
+          ? Block.ICE
+          : id === "lavaborg"
+            ? Block.OBSIDIAN
+            : Block.COBBLE;
+    const accentMat: BlockId =
+      id === "isrike" || id === "lavaborg" ? Block.CRYSTAL : Block.GOLD;
+    const secondaryMat: BlockId =
+      id === "oken-pyramider"
+        ? Block.GOLD
+        : id === "isrike"
+          ? Block.SNOW
+          : id === "lavaborg"
+            ? Block.GOLD
+            : Block.PLANKS;
+
+    if (kind === "arch") this.buildArchway(wx, wz, wallMat, accentMat);
+    else if (kind === "castle") this.buildCastle(wx, wz, wallMat, accentMat, secondaryMat);
+    else if (kind === "pyramid") this.buildPyramid(wx, wz, wallMat, Block.GOLD, 6);
+    else if (kind === "village") {
+      this.buildHouse(wx - 5, wz - 3, 5, 4, 4, id === "isrike" ? Block.SNOW : wallMat, secondaryMat);
+      this.buildHouse(wx + 2, wz + 2, 4, 4, 4, wallMat, accentMat);
+    } else if (kind === "windmill") this.buildWindmill(wx, wz, wallMat, Block.PLANKS);
+    else if (kind === "tower") this.buildWatchtower(wx, wz, wallMat, accentMat, 9);
+    else if (kind === "temple") this.buildTemple(wx, wz, id === "isrike" ? Block.SNOW : wallMat, accentMat);
+    else if (kind === "obelisks") {
+      this.buildObelisk(wx - 3, wz, wallMat, accentMat, 9);
+      this.buildObelisk(wx + 3, wz - 2, wallMat, Block.GOLD, 8);
+    } else if (kind === "bridge") {
+      this.buildBridge(wx, wz, wallMat, accentMat, 10, "z");
+    }
+  }
+
+  blast(
+    x: number,
+    y: number,
+    z: number,
+    radius: number,
+    fluidRadius: number,
+    hits: VoxelHit[],
+    safePos?: { x: number; z: number },
+  ): BlastResult {
+    const result: BlastResult = {
+      solids: 0,
+      fluid: 0,
+      bonus: 0,
+      collapsed: 0,
+      tntPos: [],
+      newlyDemolished: [],
+    };
+    const tntQueue: { x: number; y: number; z: number }[] = [];
+    let minIx = Infinity;
+    let maxIx = -Infinity;
+    let minIz = Infinity;
+    let maxIz = -Infinity;
+    let minIy = this.height - 1;
+
+    const removeVoxel = (ix: number, iy: number, iz: number, id: BlockId, isCollapse: boolean) => {
+      const c = this.voxelCenter(ix, iy, iz);
+      if (this.playMode === "open") {
+        const { cx, cz, lx, lz } = this.openVoxelToChunk(ix, iz);
+        const key = chunkKey(cx, cz);
+        const chunk = this.openChunks.get(key);
+        if (!chunk) return;
+        const localIdx = this.openLocalIndex(lx, iy, lz);
+        chunk.voxels[localIdx] = Block.AIR;
+        let diffSet = this.destroyedDiffs.get(key);
+        if (!diffSet) {
+          diffSet = new Set<number>();
+          this.destroyedDiffs.set(key, diffSet);
+        }
+        diffSet.add(localIdx);
+        if (chunk.landmarkMask[localIdx] === 1 && chunk.landmarkKey) {
+          chunk.landmarkMask[localIdx] = 0;
+          const lm = this.landmarkRegistry.get(chunk.landmarkKey);
+          if (lm) {
+            lm.remainingBlocks = Math.max(0, lm.remainingBlocks - 1);
+            if (!lm.demolished && lm.initialBlocks > 0 && lm.remainingBlocks / lm.initialBlocks <= 0.48) {
+              lm.demolished = true;
+              result.newlyDemolished.push(lm);
+            }
+          }
+        }
+        this.markOpenVoxelDirty(cx, cz, lx, lz);
+      } else {
+        const idx = this.index(ix, iy, iz);
+        this.voxels[idx] = Block.AIR;
+        this.onRangeLandmarkVoxelRemoved(idx, result.newlyDemolished);
+        this.markRangeVoxelDirty(ix, iz);
+      }
+
+      if (this.isFluid(id)) {
+        result.fluid += 1;
+      } else {
+        this.solidCount = Math.max(0, this.solidCount - 1);
+        result.solids += 1;
+        if (isCollapse) result.collapsed += 1;
+        if (id === Block.GOLD || id === Block.CRYSTAL) result.bonus += 1;
+        if (!isCollapse && id === Block.TNT && result.tntPos.length + tntQueue.length < 6) {
+          tntQueue.push({ x: c.x, y: c.y, z: c.z });
+        }
+      }
+      hits.push({ ix, iy, iz, id, x: c.x, y: c.y, z: c.z, collapsed: isCollapse || undefined });
+    };
+
+    const carveSphere = (cx: number, cy: number, cz: number, r: number, fr: number) => {
+      const maxR = Math.max(r, fr);
+      const minV = this.worldToVoxel(cx - maxR, cy - maxR, cz - maxR);
+      const maxV = this.worldToVoxel(cx + maxR, cy + maxR, cz + maxR);
+      const ix0 = this.playMode === "open" ? minV.ix - 1 : Math.max(0, minV.ix - 1);
+      const ix1 = this.playMode === "open" ? maxV.ix + 1 : Math.min(this.width - 1, maxV.ix + 1);
+      const iy0 = Math.max(1, minV.iy - 1);
+      const iy1 = Math.min(this.height - 1, maxV.iy + 1);
+      const iz0 = this.playMode === "open" ? minV.iz - 1 : Math.max(0, minV.iz - 1);
+      const iz1 = this.playMode === "open" ? maxV.iz + 1 : Math.min(this.depth - 1, maxV.iz + 1);
+      const r2 = r * r;
+      const fr2 = fr * fr;
+
+      for (let iy = iy0; iy <= iy1; iy++) {
+        for (let iz = iz0; iz <= iz1; iz++) {
+          for (let ix = ix0; ix <= ix1; ix++) {
+            const id = this.get(ix, iy, iz);
+            if (id === Block.AIR) continue;
+            const c = this.voxelCenter(ix, iy, iz);
+            if (safePos && Math.hypot(c.x - safePos.x, c.z - safePos.z) < 3.0 * this.voxelSize) {
+              continue;
+            }
+            const dx = c.x - cx;
+            const dy = c.y - cy;
+            const dz = c.z - cz;
+            const d2 = dx * dx + dy * dy + dz * dz;
+
+            if (this.isFluid(id)) {
+              if (d2 > fr2) continue;
+              removeVoxel(ix, iy, iz, id, false);
+            } else if (d2 <= r2) {
+              removeVoxel(ix, iy, iz, id, false);
+              if (ix < minIx) minIx = ix;
+              if (ix > maxIx) maxIx = ix;
+              if (iz < minIz) minIz = iz;
+              if (iz > maxIz) maxIz = iz;
+              if (iy < minIy) minIy = iy;
+            }
+          }
+        }
+      }
+    };
+
+    carveSphere(x, y, z, radius, fluidRadius);
+
+    // Chain-reaction TNT detonations
+    while (tntQueue.length > 0 && result.tntPos.length < 6) {
+      const tnt = tntQueue.shift()!;
+      result.tntPos.push(tnt);
+      const tntR = 3.5 * this.voxelSize;
+      carveSphere(tnt.x, tnt.y, tnt.z, tntR, tntR + 2.0 * this.voxelSize);
+    }
+
+    // Cascading gravity collapse of unsupported structural blocks above the crater
+    if (result.solids > 0 && minIx <= maxIx && minIz <= maxIz) {
+      const pad = 2;
+      const cx0 = this.playMode === "open" ? minIx - pad : Math.max(1, minIx - pad);
+      const cx1 = this.playMode === "open" ? maxIx + pad : Math.min(this.width - 2, maxIx + pad);
+      const cz0 = this.playMode === "open" ? minIz - pad : Math.max(1, minIz - pad);
+      const cz1 = this.playMode === "open" ? maxIz + pad : Math.min(this.depth - 2, maxIz + pad);
+      const cy0 = Math.max(1, minIy);
+
+      for (let pass = 0; pass < 3; pass++) {
+        let passCollapsed = 0;
+        for (let iy = cy0; iy < this.height; iy++) {
+          for (let iz = cz0; iz <= cz1; iz++) {
+            for (let ix = cx0; ix <= cx1; ix++) {
+              const id = this.get(ix, iy, iz);
+              if (!STRUCTURAL_BLOCKS.has(id)) continue;
+              const below = this.get(ix, iy - 1, iz);
+              if (this.isSolid(below)) continue;
+
+              let groundedNeighbors = 0;
+              for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                if (this.isSolid(this.get(ix + dx, iy, iz + dz)) && this.isSolid(this.get(ix + dx, iy - 1, iz + dz))) {
+                  groundedNeighbors += 1;
+                }
+              }
+              if (groundedNeighbors >= 2) continue;
+
+              removeVoxel(ix, iy, iz, id, true);
+              passCollapsed += 1;
+            }
+          }
+        }
+        if (passCollapsed === 0) break;
+      }
+    }
+
+    return result;
+  }
+
+  rebuildIfDirty(): void {
+    if (this.playMode === "open") {
+      for (const chunk of this.openChunks.values()) {
+        if (chunk.dirty) this.rebuildOpenChunk(chunk);
+      }
+      return;
+    }
+    for (const chunk of this.rangeChunks) {
+      if (chunk.dirty) this.rebuildRangeChunk(chunk);
+    }
+  }
+
+  dispose(): void {
+    this.clearAllChunks();
+    this.unitBox.dispose();
+    this.palette.dispose();
+  }
+
+  private clearAllChunks(): void {
+    for (const chunk of this.rangeChunks) {
+      for (const mesh of chunk.meshes.values()) this.group.remove(mesh);
+      chunk.meshes.clear();
+    }
+    this.rangeChunks = [];
+
+    for (const chunk of this.openChunks.values()) {
+      for (const mesh of chunk.meshes.values()) this.group.remove(mesh);
+      chunk.meshes.clear();
+    }
+    this.openChunks.clear();
+  }
+
+  private markOpenVoxelDirty(cx: number, cz: number, lx: number, lz: number): void {
+    const main = this.openChunks.get(chunkKey(cx, cz));
+    if (main) main.dirty = true;
+    if (lx === 0) {
+      const n = this.openChunks.get(chunkKey(cx - 1, cz));
+      if (n) n.dirty = true;
+    } else if (lx === OPEN_CHUNK_VOXELS - 1) {
+      const n = this.openChunks.get(chunkKey(cx + 1, cz));
+      if (n) n.dirty = true;
+    }
+    if (lz === 0) {
+      const n = this.openChunks.get(chunkKey(cx, cz - 1));
+      if (n) n.dirty = true;
+    } else if (lz === OPEN_CHUNK_VOXELS - 1) {
+      const n = this.openChunks.get(chunkKey(cx, cz + 1));
+      if (n) n.dirty = true;
+    }
+  }
+
+  private rebuildOpenChunk(chunk: OpenChunk): void {
+    const lists = new Map<BlockId, number[]>();
+    const baseIx = chunk.cx * OPEN_CHUNK_VOXELS;
+    const baseIz = chunk.cz * OPEN_CHUNK_VOXELS;
+
+    for (let iy = 1; iy < OPEN_HEIGHT; iy++) {
+      for (let lz = 0; lz < OPEN_CHUNK_VOXELS; lz++) {
+        for (let lx = 0; lx < OPEN_CHUNK_VOXELS; lx++) {
+          const id = chunk.voxels[this.openLocalIndex(lx, iy, lz)] as BlockId;
+          if (id === Block.AIR) continue;
+          if (!this.exposedOpen(chunk, lx, iy, lz, id)) continue;
+          let list = lists.get(id);
+          if (!list) {
+            list = [];
+            lists.set(id, list);
+          }
+          list.push(baseIx + lx, iy, baseIz + lz);
+        }
+      }
+    }
+
+    const s = OPEN_VOXEL_SIZE;
+    for (const id of ALL_RENDER_BLOCKS) {
+      const coords = lists.get(id);
+      const count = coords ? coords.length / 3 : 0;
+      let mesh = chunk.meshes.get(id);
+
+      if (count === 0) {
+        if (mesh) mesh.count = 0;
+        continue;
+      }
+
+      if (!mesh || mesh.instanceMatrix.count < count) {
+        if (mesh) this.group.remove(mesh);
+        const cap = Math.max(count + 48, Math.ceil(count * 1.2));
+        const mat = this.palette.materials.get(id);
+        if (!mat) continue;
+        mesh = new THREE.InstancedMesh(this.unitBox, mat, cap);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.frustumCulled = false;
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        if (this.isFluid(id)) mesh.renderOrder = 2;
+        chunk.meshes.set(id, mesh);
+        this.group.add(mesh);
+      }
+
+      for (let i = 0; i < count; i++) {
+        const gix = coords![i * 3];
+        const iy = coords![i * 3 + 1];
+        const giz = coords![i * 3 + 2];
+        this.dummy.position.set(
+          -OPEN_CHUNK_WORLD / 2 + (gix + 0.5) * s,
+          (iy + 0.5) * s,
+          -OPEN_CHUNK_WORLD / 2 + (giz + 0.5) * s,
+        );
+        this.dummy.rotation.set(0, 0, 0);
+        this.dummy.scale.set(s, s, s);
+        this.dummy.updateMatrix();
+        mesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      mesh.count = count;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    chunk.dirty = false;
+  }
+
+  private exposedOpen(chunk: OpenChunk, lx: number, iy: number, lz: number, id: BlockId): boolean {
+    const isFluid = this.isFluid(id);
+    const check = (other: BlockId) => {
+      if (other === Block.AIR) return true;
+      if (!isFluid && this.isFluid(other)) return true;
+      if (isFluid && !this.isFluid(other)) return true;
+      return false;
+    };
+    const getNeighbor = (nlx: number, niy: number, nlz: number): BlockId => {
+      if (niy < 0 || niy >= OPEN_HEIGHT) return Block.AIR;
+      if (nlx >= 0 && nlx < OPEN_CHUNK_VOXELS && nlz >= 0 && nlz < OPEN_CHUNK_VOXELS) {
+        return chunk.voxels[this.openLocalIndex(nlx, niy, nlz)] as BlockId;
+      }
+      const gix = chunk.cx * OPEN_CHUNK_VOXELS + nlx;
+      const giz = chunk.cz * OPEN_CHUNK_VOXELS + nlz;
+      const ncx = Math.floor(gix / OPEN_CHUNK_VOXELS);
+      const ncz = Math.floor(giz / OPEN_CHUNK_VOXELS);
+      const otherChunk = this.openChunks.get(chunkKey(ncx, ncz));
+      if (!otherChunk) return Block.STONE; // Avoid ugly exposed side walls at world stream edge
+      return otherChunk.voxels[this.openLocalIndex(mod(gix, OPEN_CHUNK_VOXELS), niy, mod(giz, OPEN_CHUNK_VOXELS))] as BlockId;
+    };
+
+    return (
+      check(getNeighbor(lx + 1, iy, lz)) ||
+      check(getNeighbor(lx - 1, iy, lz)) ||
+      check(getNeighbor(lx, iy + 1, lz)) ||
+      check(getNeighbor(lx, iy - 1, lz)) ||
+      check(getNeighbor(lx, iy, lz + 1)) ||
+      check(getNeighbor(lx, iy, lz - 1))
+    );
+  }
+
+  // === RANGE MODE CHUNKS ===
+
+  private onRangeLandmarkVoxelRemoved(idx: number, newlyDemolished: LandmarkInfo[]): void {
+    const lmIdx = this.landmarkMap[idx];
+    if (lmIdx < 0) return;
+    this.landmarkMap[idx] = -1;
+    const lm = this.landmarks[lmIdx];
+    if (!lm) return;
+    lm.remainingBlocks = Math.max(0, lm.remainingBlocks - 1);
+    if (!lm.demolished && lm.initialBlocks > 0 && lm.remainingBlocks / lm.initialBlocks <= 0.48) {
+      lm.demolished = true;
+      newlyDemolished.push(lm);
+    }
+  }
+
+  private initRangeChunks(): void {
+    const stepX = Math.ceil(this.width / this.chunksX);
+    const stepZ = Math.ceil(this.depth / this.chunksZ);
+    for (let cz = 0; cz < this.chunksZ; cz++) {
+      for (let cx = 0; cx < this.chunksX; cx++) {
+        const ix0 = cx * stepX;
+        const ix1 = Math.min(this.width - 1, ix0 + stepX - 1);
+        const iz0 = cz * stepZ;
+        const iz1 = Math.min(this.depth - 1, iz0 + stepZ - 1);
+        this.rangeChunks.push({ cx, cz, ix0, ix1, iz0, iz1, dirty: true, meshes: new Map() });
+      }
+    }
+  }
+
+  private markRangeVoxelDirty(ix: number, iz: number): void {
+    for (const c of this.rangeChunks) {
+      if (ix >= c.ix0 - 1 && ix <= c.ix1 + 1 && iz >= c.iz0 - 1 && iz <= c.iz1 + 1) c.dirty = true;
+    }
+  }
+
+  private rebuildAllRangeChunks(): void {
+    for (const c of this.rangeChunks) this.rebuildRangeChunk(c);
+  }
+
+  private exposedRange(ix: number, iy: number, iz: number, id: BlockId): boolean {
+    if (iy === 0) return false;
+    const isFluid = this.isFluid(id);
+    const check = (other: BlockId) => {
+      if (other === Block.AIR) return true;
+      if (!isFluid && this.isFluid(other)) return true;
+      if (isFluid && !this.isFluid(other)) return true;
+      return false;
+    };
+    return (
+      check(this.get(ix + 1, iy, iz)) ||
+      check(this.get(ix - 1, iy, iz)) ||
+      check(this.get(ix, iy + 1, iz)) ||
+      check(this.get(ix, iy - 1, iz)) ||
+      check(this.get(ix, iy, iz + 1)) ||
+      check(this.get(ix, iy, iz - 1))
+    );
+  }
+
+  private rebuildRangeChunk(chunk: RangeChunk): void {
+    const lists = new Map<BlockId, number[]>();
+    for (let iy = 0; iy < this.height; iy++) {
+      for (let iz = chunk.iz0; iz <= chunk.iz1; iz++) {
+        for (let ix = chunk.ix0; ix <= chunk.ix1; ix++) {
+          const id = this.get(ix, iy, iz);
+          if (id === Block.AIR || !this.exposedRange(ix, iy, iz, id)) continue;
+          let list = lists.get(id);
+          if (!list) {
+            list = [];
+            lists.set(id, list);
+          }
+          list.push(ix, iy, iz);
+        }
+      }
+    }
+
+    const s = this.voxelSize;
+    for (const id of ALL_RENDER_BLOCKS) {
+      const coords = lists.get(id);
+      const count = coords ? coords.length / 3 : 0;
+      let mesh = chunk.meshes.get(id);
+
+      if (count === 0) {
+        if (mesh) mesh.count = 0;
+        continue;
+      }
+
+      if (!mesh || mesh.instanceMatrix.count < count) {
+        if (mesh) this.group.remove(mesh);
+        const cap = Math.max(count + 96, Math.ceil(count * 1.25));
+        const mat = this.palette.materials.get(id);
+        if (!mat) continue;
+        mesh = new THREE.InstancedMesh(this.unitBox, mat, cap);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.frustumCulled = false;
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        if (this.isFluid(id)) mesh.renderOrder = 2;
+        chunk.meshes.set(id, mesh);
+        this.group.add(mesh);
+      }
+
+      for (let i = 0; i < count; i++) {
+        const ix = coords![i * 3];
+        const iy = coords![i * 3 + 1];
+        const iz = coords![i * 3 + 2];
+        this.dummy.position.set(
+          this.originX + (ix + 0.5) * s,
+          (iy + 0.5) * s,
+          this.originZ + (iz + 0.5) * s,
+        );
+        this.dummy.rotation.set(0, 0, 0);
+        this.dummy.scale.set(s, s, s);
+        this.dummy.updateMatrix();
+        mesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      mesh.count = count;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    chunk.dirty = false;
+  }
+
+  private recountRangeSolids(): void {
+    let count = 0;
+    for (let i = 0; i < this.voxels.length; i++) {
+      if (this.isSolid(this.voxels[i] as BlockId)) count += 1;
+    }
+    this.solidCount = count;
+  }
+
+  // === TERRAIN & FLUID FUNCTIONS ===
+
+  private inFluidChannel(wx: number, wz: number): boolean {
+    if (this.playMode === "range") {
+      const along = (wz + 38) / 11;
+      const wave = Math.sin(wx * 0.09) * 2.5;
+      return Math.abs(along + wave * 0.08) < 1 && Math.abs(wx) < 26;
+    }
+    if (Math.hypot(wx - this.spawnX, wz - this.spawnZ) < 26) return false;
+    if (this.theme.id === "oken-pyramider") {
+      // Scattered oases across the huge desert
+      const n = fbm(wx * 0.011 + 4, wz * 0.011 - 7);
+      return n > 0.72;
+    }
+    // Winding river network across the 1,440m open world
+    const river1 = Math.sin(wx * 0.018) * 38 + Math.cos(wz * 0.012) * 24;
+    const river2 = Math.sin(wz * 0.016 + 2.1) * 42;
+    return Math.abs(wz - river1) < 8.5 || Math.abs(wx - river2 - 90) < 7.5;
+  }
+
+  private nearFluid(wx: number, wz: number): boolean {
+    if (this.playMode === "range") {
+      return Math.abs((wz + 38) / 14) < 1 && Math.abs(wx) < 28;
+    }
+    if (this.theme.id === "oken-pyramider") {
+      return fbm(wx * 0.011 + 4, wz * 0.011 - 7) > 0.67;
+    }
+    const river1 = Math.sin(wx * 0.018) * 38 + Math.cos(wz * 0.012) * 24;
+    const river2 = Math.sin(wz * 0.016 + 2.1) * 42;
+    return Math.abs(wz - river1) < 13 || Math.abs(wx - river2 - 90) < 12;
+  }
+
+  private terrainHeight(wx: number, wz: number): number {
+    const spawnDist = Math.hypot(wx - this.spawnX, wz - this.spawnZ);
+    const scale = this.playMode === "open" ? 0.016 : 0.042;
+    const hills = fbm(wx * scale + 8, wz * scale + 3);
+    const ridge = fbm(wx * scale * 0.55 - 2, wz * scale * 0.55 + 11);
+
+    let h = this.seaLevel - 0.6 + hills * 3.4 + ridge * 2.2;
+    if (this.playMode === "range" && wz < -20) {
+      h += Math.min(3.5, (-20 - wz) * 0.045);
+    }
+    if (this.theme.id === "oken-pyramider") {
+      h = this.seaLevel - 0.2 + Math.sin(wx * 0.038 + wz * 0.022) * 1.4 + hills * 2.4;
+    } else if (this.theme.id === "lavaborg") {
+      h = this.seaLevel - 0.3 + hills * 3.8 + ridge * 2.6;
+    }
+
+    if (this.inFluidChannel(wx, wz)) {
+      h = Math.max(2, this.seaLevel - 2.2 + hills * 0.8);
+    } else if (this.nearFluid(wx, wz)) {
+      h = Math.min(h, this.seaLevel + 0.4 + hills * 0.6);
+    }
+
+    if (spawnDist < 12) h = this.teeSurface;
+    else if (spawnDist < 20) {
+      h = THREE.MathUtils.lerp(this.teeSurface, h, (spawnDist - 12) / 8);
+    }
+
+    return Math.max(2, Math.min(this.height - 9, Math.round(h)));
+  }
+
+  private generateRangeTerrain(): void {
+    const themeId = this.theme.id;
+    const fluid = this.theme.fluidBlock;
+    for (let iz = 0; iz < this.depth; iz++) {
+      for (let ix = 0; ix < this.width; ix++) {
+        const c = this.voxelCenter(ix, 0, iz);
+        const h = this.terrainHeight(c.x, c.z);
+        const inFluid = this.inFluidChannel(c.x, c.z);
+        const shore = inFluid || this.nearFluid(c.x, c.z);
+        for (let iy = 0; iy < this.height; iy++) {
+          let id: BlockId = Block.AIR;
+          if (iy < h) {
+            if (themeId === "oken-pyramider") id = iy >= h - 3 ? Block.SAND : Block.SANDSTONE;
+            else if (themeId === "isrike") id = iy === h - 1 ? (shore ? Block.ICE : Block.SNOW) : iy >= h - 3 ? Block.ICE : Block.STONE;
+            else if (themeId === "lavaborg") id = iy === h - 1 ? (shore ? Block.OBSIDIAN : iy >= this.seaLevel + 3 ? Block.OBSIDIAN : Block.STONE) : iy >= h - 2 ? Block.STONE : Block.OBSIDIAN;
+            else id = iy === h - 1 ? (shore ? Block.SAND : iy >= this.seaLevel + 5 ? Block.STONE : Block.GRASS) : iy >= h - 3 ? (shore ? Block.SAND : Block.DIRT) : Block.STONE;
+          } else if (inFluid && iy < this.seaLevel) {
+            id = fluid;
+          }
+          if (id !== Block.AIR) this.voxels[this.index(ix, iy, iz)] = id;
+        }
+      }
+    }
+  }
+
+  private flattenRangeSpawn(): void {
+    const topBlock: BlockId =
+      this.theme.id === "oken-pyramider" ? Block.SAND : this.theme.id === "isrike" ? Block.SNOW : this.theme.id === "lavaborg" ? Block.STONE : Block.GRASS;
+    const subBlock: BlockId =
+      this.theme.id === "oken-pyramider" ? Block.SANDSTONE : this.theme.id === "isrike" ? Block.ICE : this.theme.id === "lavaborg" ? Block.OBSIDIAN : Block.DIRT;
+    for (let iz = 0; iz < this.depth; iz++) {
+      for (let ix = 0; ix < this.width; ix++) {
+        const c = this.voxelCenter(ix, 0, iz);
+        if (Math.hypot(c.x - this.spawnX, c.z - this.spawnZ) > 9.5) continue;
+        for (let iy = 0; iy < this.height; iy++) {
+          const id = iy < this.teeSurface - 2 ? Block.STONE : iy < this.teeSurface - 1 ? subBlock : iy < this.teeSurface ? topBlock : Block.AIR;
+          this.voxels[this.index(ix, iy, iz)] = id;
+        }
+      }
+    }
+  }
+
+  private setBlock(ix: number, iy: number, iz: number, id: BlockId): void {
+    if (this.playMode === "open") {
+      if (iy < 0 || iy >= OPEN_HEIGHT || !this.activeBuildChunk) return;
+      const chunk = this.activeBuildChunk;
+      const lx = ix - chunk.cx * OPEN_CHUNK_VOXELS;
+      const lz = iz - chunk.cz * OPEN_CHUNK_VOXELS;
+      if (lx < 0 || lx >= OPEN_CHUNK_VOXELS || lz < 0 || lz >= OPEN_CHUNK_VOXELS) return;
+      const localIdx = this.openLocalIndex(lx, iy, lz);
+      chunk.voxels[localIdx] = id;
+      if (this.activeBuildLandmark && this.isSolid(id)) {
+        if (chunk.landmarkMask[localIdx] !== 1) {
+          chunk.landmarkMask[localIdx] = 1;
+          if (this.activeBuildIsNewLandmark) {
+            this.activeBuildLandmark.initialBlocks += 1;
+            this.activeBuildLandmark.remainingBlocks += 1;
+          }
+        }
+      }
+      return;
+    }
+    if (!this.inBounds(ix, iy, iz)) return;
+    const idx = this.index(ix, iy, iz);
+    this.voxels[idx] = id;
+    if (this.activeLandmarkIdx >= 0 && this.isSolid(id)) {
+      if (this.landmarkMap[idx] !== this.activeLandmarkIdx) {
+        this.landmarkMap[idx] = this.activeLandmarkIdx;
+        const lm = this.landmarks[this.activeLandmarkIdx];
+        lm.initialBlocks += 1;
+        lm.remainingBlocks += 1;
+      }
+    }
+  }
+
+  private beginRangeLandmark(id: string, name: string, wx: number, wz: number, radius: number): void {
+    this.activeLandmarkIdx = this.landmarks.length;
+    this.landmarks.push({ id, name, x: wx, z: wz, radius, initialBlocks: 0, remainingBlocks: 0, demolished: false });
+  }
+
+  private endRangeLandmark(): void {
+    this.activeLandmarkIdx = -1;
+  }
+
+  private groundVoxelY(wx: number, wz: number): number {
+    const { ix, iz } = this.worldToVoxel(wx, 0, wz);
+    if (this.playMode === "open" && this.activeBuildChunk) {
+      const lx = ix - this.activeBuildChunk.cx * OPEN_CHUNK_VOXELS;
+      const lz = iz - this.activeBuildChunk.cz * OPEN_CHUNK_VOXELS;
+      if (lx >= 0 && lx < OPEN_CHUNK_VOXELS && lz >= 0 && lz < OPEN_CHUNK_VOXELS) {
+        return this.openChunkGroundVoxelY(this.activeBuildChunk, lx, lz);
+      }
+      return this.terrainHeight(wx, wz);
+    }
+    for (let iy = this.height - 1; iy >= 0; iy--) {
+      if (this.isSolid(this.get(ix, iy, iz))) return iy + 1;
+    }
+    return this.seaLevel;
+  }
+
+  private plantSingleTree(ix: number, gy: number, iz: number): void {
+    if (this.theme.id === "gron-borg") {
+      const trunk = 3 + Math.floor(hash2(ix, iz) * 2);
+      for (let t = 0; t < trunk; t++) this.setBlock(ix, gy + t, iz, Block.WOOD);
+      const top = gy + trunk;
+      for (let ly = -1; ly <= 2; ly++) {
+        const rad = ly >= 1 ? 1 : 2;
+        for (let lz = -rad; lz <= rad; lz++) {
+          for (let lx = -rad; lx <= rad; lx++) {
+            if (Math.abs(lx) === rad && Math.abs(lz) === rad && hash2(ix + lx, iz + lz) > 0.45) continue;
+            this.setBlock(ix + lx, top + ly, iz + lz, Block.LEAVES);
+          }
+        }
+      }
+    } else if (this.theme.id === "oken-pyramider") {
+      const trunk = 4 + Math.floor(hash2(ix, iz) * 2);
+      for (let t = 0; t < trunk; t++) this.setBlock(ix, gy + t, iz, Block.WOOD);
+      const top = gy + trunk;
+      this.setBlock(ix, top, iz, Block.LEAVES);
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
+        const drop = Math.abs(dx) === 2 || Math.abs(dz) === 2 ? -1 : 0;
+        this.setBlock(ix + dx, top + drop, iz + dz, Block.LEAVES);
+      }
+    } else if (this.theme.id === "isrike") {
+      const trunk = 3;
+      for (let t = 0; t < trunk; t++) this.setBlock(ix, gy + t, iz, Block.WOOD);
+      for (let ly = 0; ly <= 3; ly++) {
+        const rad = ly === 3 ? 0 : ly >= 2 ? 1 : 2;
+        for (let lz = -rad; lz <= rad; lz++) {
+          for (let lx = -rad; lx <= rad; lx++) {
+            if (Math.abs(lx) + Math.abs(lz) > rad + 1) continue;
+            this.setBlock(ix + lx, gy + 2 + ly, iz + lz, ly >= 2 ? Block.SNOW : Block.LEAVES);
+          }
+        }
+      }
+    } else if (this.theme.id === "lavaborg") {
+      const h = 3 + Math.floor(hash2(ix, iz) * 3);
+      for (let t = 0; t < h; t++) this.setBlock(ix, gy + t, iz, Block.OBSIDIAN);
+      if (hash2(ix + 7, iz + 2) > 0.55) this.setBlock(ix, gy + h, iz, Block.CRYSTAL);
+    }
+  }
+
+  private plantRangeNature(): void {
+    for (let iz = 4; iz < this.depth - 4; iz += 1) {
+      for (let ix = 4; ix < this.width - 4; ix += 1) {
+        const c = this.voxelCenter(ix, 0, iz);
+        if (Math.hypot(c.x - this.spawnX, c.z - this.spawnZ) < 20) continue;
+        if (Math.abs(c.x) < 7 && c.z < this.spawnZ && c.z > -20) continue;
+        if (this.inFluidChannel(c.x, c.z)) continue;
+        if (hash2(ix * 1.7 + 3, iz * 2.3 + 5) < 0.968) continue;
+        const gy = this.groundVoxelY(c.x, c.z);
+        if (gy < 3 || gy > this.height - 7) continue;
+        this.plantSingleTree(ix, gy, iz);
+      }
+    }
+  }
+
+  private buildRangeLandmarks(): void {
+    const id = this.theme.id;
+    if (id === "gron-borg") {
+      this.beginRangeLandmark("port", "Gyllene Porten", 0, -20, 10);
+      this.buildArchway(0, -20, Block.COBBLE, Block.GOLD);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("by", "Nordiska Byn", -15, -18, 12);
+      this.buildHouse(-18, -15, 5, 4, 4, Block.COBBLE, Block.PLANKS);
+      this.buildHouse(-12, -21, 4, 4, 5, Block.COBBLE, Block.GOLD);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("kvarn", "Väderkvarnen", 16, -20, 10);
+      this.buildWindmill(16, -20, Block.COBBLE, Block.PLANKS);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("bro", "Stenbron", 0, -38, 12);
+      this.buildBridge(0, -38, Block.COBBLE, Block.GOLD, 12, "z");
+      this.endRangeLandmark();
+      this.beginRangeLandmark("torn", "Vakttornet", -17, -56, 9);
+      this.buildWatchtower(-17, -56, Block.COBBLE, Block.GOLD, 10);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("borg", "Stora Borgen", 0, -68, 15);
+      this.buildCastle(0, -68, Block.COBBLE, Block.GOLD, Block.PLANKS);
+      this.endRangeLandmark();
+    } else if (id === "oken-pyramider") {
+      this.beginRangeLandmark("valv", "Sandstensporten", 0, -20, 10);
+      this.buildArchway(0, -20, Block.SANDSTONE, Block.GOLD);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("obelisker", "Tvillingobeliskerna", -16, -22, 10);
+      this.buildObelisk(-18, -20, Block.SANDSTONE, Block.GOLD, 9);
+      this.buildObelisk(-13, -24, Block.SANDSTONE, Block.GOLD, 8);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("tempel", "Sfinx-templet", 16, -22, 12);
+      this.buildTemple(16, -22, Block.SANDSTONE, Block.GOLD);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("oasbro", "Oasbron", 0, -38, 12);
+      this.buildBridge(0, -38, Block.SANDSTONE, Block.GOLD, 12, "z");
+      this.endRangeLandmark();
+      this.beginRangeLandmark("pyramid", "Stora Pyramiden", 0, -66, 16);
+      this.buildPyramid(0, -66, Block.SANDSTONE, Block.GOLD, 7);
+      this.endRangeLandmark();
+    } else if (id === "isrike") {
+      this.beginRangeLandmark("isvalv", "Kristallporten", 0, -20, 10);
+      this.buildArchway(0, -20, Block.ICE, Block.CRYSTAL);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("igloo", "Snöbyn", -16, -20, 12);
+      this.buildHouse(-18, -16, 5, 4, 4, Block.SNOW, Block.ICE);
+      this.buildHouse(-12, -22, 4, 4, 4, Block.ICE, Block.CRYSTAL);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("spira", "Isspiran", 16, -22, 10);
+      this.buildWatchtower(16, -22, Block.ICE, Block.CRYSTAL, 11);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("isbro", "Frusna Bron", 0, -38, 12);
+      this.buildBridge(0, -38, Block.ICE, Block.CRYSTAL, 12, "z");
+      this.endRangeLandmark();
+      this.beginRangeLandmark("slott", "Kristallslottet", 0, -68, 15);
+      this.buildCastle(0, -68, Block.ICE, Block.CRYSTAL, Block.SNOW);
+      this.endRangeLandmark();
+    } else {
+      this.beginRangeLandmark("eldport", "Basaltporten", 0, -20, 10);
+      this.buildArchway(0, -20, Block.OBSIDIAN, Block.CRYSTAL);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("pelare", "Basaltpelarna", -16, -22, 10);
+      this.buildObelisk(-18, -20, Block.OBSIDIAN, Block.GOLD, 9);
+      this.buildObelisk(-13, -24, Block.OBSIDIAN, Block.CRYSTAL, 10);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("magmatorn", "Magmatornet", 16, -22, 10);
+      this.buildWatchtower(16, -22, Block.OBSIDIAN, Block.GOLD, 11);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("lavabro", "Lavabron", 0, -38, 12);
+      this.buildBridge(0, -38, Block.OBSIDIAN, Block.GOLD, 12, "z");
+      this.endRangeLandmark();
+      this.beginRangeLandmark("citadell", "Obsidianborgen", 0, -68, 15);
+      this.buildCastle(0, -68, Block.OBSIDIAN, Block.CRYSTAL, Block.GOLD);
+      this.endRangeLandmark();
+    }
+  }
+
+  // === ARCHITECTURAL VOXEL BUILDERS ===
+
+  private buildArchway(wx: number, wz: number, mat: BlockId, accent: BlockId): void {
+    const o = this.worldToVoxel(wx, 0, wz);
+    const g = this.groundVoxelY(wx, wz);
+    for (let y = 0; y < 7; y++) {
+      for (const dx of [-3, -2, 2, 3]) {
+        this.setBlock(o.ix + dx, g + y, o.iz, mat);
+        this.setBlock(o.ix + dx, g + y, o.iz + 1, mat);
+      }
+    }
+    for (let dx = -4; dx <= 4; dx++) {
+      this.setBlock(o.ix + dx, g + 7, o.iz, mat);
+      this.setBlock(o.ix + dx, g + 7, o.iz + 1, mat);
+      if (Math.abs(dx) % 2 === 0) this.setBlock(o.ix + dx, g + 8, o.iz, accent);
+    }
+    this.setBlock(o.ix, g + 8, o.iz, accent);
+    this.setBlock(o.ix, g + 9, o.iz, accent);
+    this.setBlock(o.ix - 2, g + 2, o.iz, Block.TNT);
+    this.setBlock(o.ix + 2, g + 2, o.iz, Block.TNT);
+  }
+
+  private buildHouse(wx: number, wz: number, w: number, d: number, h: number, wall: BlockId, roof: BlockId): void {
+    const o = this.worldToVoxel(wx, 0, wz);
+    const g = this.groundVoxelY(wx, wz);
+    for (let z = 0; z < d; z++) {
+      for (let x = 0; x < w; x++) {
+        for (let y = 0; y < h; y++) {
+          const edge = x === 0 || z === 0 || x === w - 1 || z === d - 1;
+          const door = z === d - 1 && x === Math.floor(w / 2) && y < 2;
+          const win = edge && y === 2 && (x === 1 || x === w - 2);
+          if (!edge && y < h - 1) continue;
+          if (door || win) continue;
+          this.setBlock(o.ix + x, g + y, o.iz + z, y === h - 1 ? roof : wall);
+        }
+        this.setBlock(o.ix + x, g - 1, o.iz + z, wall);
+      }
+    }
+    for (let z = 1; z < d - 1; z++) {
+      for (let x = 1; x < w - 1; x++) this.setBlock(o.ix + x, g + h, o.iz + z, roof);
+    }
+    this.setBlock(o.ix + Math.floor(w / 2), g + 1, o.iz + Math.floor(d / 2), Block.TNT);
+  }
+
+  private buildWatchtower(wx: number, wz: number, wall: BlockId, roof: BlockId, h: number): void {
+    const o = this.worldToVoxel(wx, 0, wz);
+    const g = this.groundVoxelY(wx, wz);
+    for (let y = 0; y < h; y++) {
+      const r = y >= h - 2 ? 2 : 1;
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          const edge = Math.abs(dx) === r || Math.abs(dz) === r;
+          if (!edge && y < h - 1) continue;
+          this.setBlock(o.ix + dx, g + y, o.iz + dz, y === h - 1 ? roof : wall);
+        }
+      }
+    }
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if ((Math.abs(dx) === 2 || Math.abs(dz) === 2) && (dx + dz) % 2 === 0) {
+          this.setBlock(o.ix + dx, g + h, o.iz + dz, roof);
+        }
+      }
+    }
+    this.setBlock(o.ix, g + h, o.iz, roof);
+    this.setBlock(o.ix, g + h + 1, o.iz, roof);
+    this.setBlock(o.ix, g + 1, o.iz, Block.TNT);
+  }
+
+  private buildWindmill(wx: number, wz: number, wall: BlockId, sails: BlockId): void {
+    const o = this.worldToVoxel(wx, 0, wz);
+    const g = this.groundVoxelY(wx, wz);
+    for (let y = 0; y < 9; y++) {
+      const r = y < 4 ? 2 : 1;
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) === r || Math.abs(dz) === r || y === 8) {
+            this.setBlock(o.ix + dx, g + y, o.iz + dz, y === 8 ? Block.GOLD : wall);
+          }
+        }
+      }
+    }
+    const hubY = g + 6;
+    const hubZ = o.iz + 2;
+    this.setBlock(o.ix, hubY, hubZ, Block.GOLD);
+    for (let k = 1; k <= 4; k++) {
+      this.setBlock(o.ix + k, hubY, hubZ, sails);
+      this.setBlock(o.ix - k, hubY, hubZ, sails);
+      this.setBlock(o.ix, hubY + k, hubZ, sails);
+      this.setBlock(o.ix, hubY - k, hubZ, sails);
+    }
+    this.setBlock(o.ix, g + 2, o.iz, Block.TNT);
+  }
+
+  private buildCastle(wx: number, wz: number, wall: BlockId, roof: BlockId, keep: BlockId): void {
+    const o = this.worldToVoxel(wx, 0, wz);
+    const g = Math.max(this.seaLevel, this.groundVoxelY(wx, wz));
+    const half = 5;
+    for (let z = -half; z <= half; z++) {
+      for (let x = -half; x <= half; x++) {
+        const isWall = Math.abs(x) === half || Math.abs(z) === half;
+        const isTower = Math.abs(x) >= half - 1 && Math.abs(z) >= half - 1;
+        const gate = z === half && Math.abs(x) <= 1;
+        const h = isTower ? 10 : isWall ? 6 : 1;
+        for (let y = 0; y < h; y++) {
+          if (!isWall && !isTower && y > 0) continue;
+          if (gate && y < 3) continue;
+          this.setBlock(o.ix + x, g + y, o.iz + z, wall);
+        }
+        if (isTower) {
+          this.setBlock(o.ix + x, g + 10, o.iz + z, roof);
+          if (Math.abs(x) === half && Math.abs(z) === half) this.setBlock(o.ix + x, g + 11, o.iz + z, roof);
+        } else if (isWall && (x + z) % 2 === 0) {
+          this.setBlock(o.ix + x, g + 6, o.iz + z, wall);
+        }
+      }
+    }
+    for (let z = -1; z <= 1; z++) {
+      for (let x = -1; x <= 1; x++) {
+        for (let y = 1; y < 9; y++) this.setBlock(o.ix + x, g + y, o.iz + z, y >= 7 ? roof : keep);
+      }
+    }
+    this.setBlock(o.ix, g + 9, o.iz, roof);
+    this.setBlock(o.ix, g + 10, o.iz, roof);
+    this.setBlock(o.ix, g + 3, o.iz, Block.TNT);
+    this.setBlock(o.ix - half, g + 3, o.iz + half, Block.TNT);
+    this.setBlock(o.ix + half, g + 3, o.iz + half, Block.TNT);
+  }
+
+  private buildPyramid(wx: number, wz: number, mat: BlockId, capstone: BlockId, levels: number): void {
+    const o = this.worldToVoxel(wx, 0, wz);
+    const g = Math.max(this.seaLevel, this.groundVoxelY(wx, wz));
+    for (let y = 0; y < levels; y++) {
+      const r = levels - y;
+      for (let z = -r; z <= r; z++) {
+        for (let x = -r; x <= r; x++) {
+          const shell = Math.abs(x) === r || Math.abs(z) === r || y === levels - 1;
+          if (!shell) continue;
+          const door = y < 2 && z === r && Math.abs(x) <= 1;
+          if (door) continue;
+          this.setBlock(o.ix + x, g + y, o.iz + z, y >= levels - 2 ? capstone : mat);
+        }
+      }
+    }
+    this.setBlock(o.ix, g + levels, o.iz, capstone);
+    this.setBlock(o.ix, g + 1, o.iz, Block.TNT);
+    this.setBlock(o.ix, g + 2, o.iz + 2, Block.TNT);
+  }
+
+  private buildTemple(wx: number, wz: number, mat: BlockId, accent: BlockId): void {
+    const o = this.worldToVoxel(wx, 0, wz);
+    const g = Math.max(this.seaLevel, this.groundVoxelY(wx, wz));
+    for (let z = -3; z <= 3; z++) {
+      for (let x = -3; x <= 3; x++) {
+        this.setBlock(o.ix + x, g, o.iz + z, mat);
+        const corner = Math.abs(x) === 3 || Math.abs(z) === 3;
+        const pillar = corner && (x + z) % 2 === 0;
+        if (pillar) {
+          for (let y = 1; y <= 5; y++) this.setBlock(o.ix + x, g + y, o.iz + z, mat);
+        }
+        this.setBlock(o.ix + x, g + 6, o.iz + z, Math.abs(x) <= 1 && Math.abs(z) <= 1 ? accent : mat);
+      }
+    }
+    this.setBlock(o.ix, g + 7, o.iz, accent);
+    this.setBlock(o.ix, g + 8, o.iz, accent);
+    this.setBlock(o.ix, g + 2, o.iz, Block.TNT);
+  }
+
+  private buildObelisk(wx: number, wz: number, mat: BlockId, tip: BlockId, h: number): void {
+    const o = this.worldToVoxel(wx, 0, wz);
+    const g = this.groundVoxelY(wx, wz);
+    for (let z = -1; z <= 1; z++) {
+      for (let x = -1; x <= 1; x++) {
+        this.setBlock(o.ix + x, g, o.iz + z, mat);
+        this.setBlock(o.ix + x, g + 1, o.iz + z, mat);
+      }
+    }
+    for (let y = 2; y < h; y++) {
+      this.setBlock(o.ix, g + y, o.iz, y >= h - 2 ? tip : mat);
+      if (y < h - 3) {
+        this.setBlock(o.ix + 1, g + y, o.iz, mat);
+        this.setBlock(o.ix, g + y, o.iz + 1, mat);
+      }
+    }
+    this.setBlock(o.ix, g + 2, o.iz, Block.TNT);
+  }
+
+  private buildBridge(wx: number, wz: number, mat: BlockId, rail: BlockId, length: number, axis: "x" | "z"): void {
+    const o = this.worldToVoxel(wx, 0, wz);
+    const deckY = this.seaLevel + 2;
+    const half = Math.floor(length / 2);
+    for (let i = -half; i <= half; i++) {
+      const arch = Math.abs(i) <= 2 ? 1 : 0;
+      for (let w = -2; w <= 2; w++) {
+        const ix = axis === "z" ? o.ix + w : o.ix + i;
+        const iz = axis === "z" ? o.iz + i : o.iz + w;
+        this.setBlock(ix, deckY + arch, iz, mat);
+        if (Math.abs(w) === 2) this.setBlock(ix, deckY + arch + 1, iz, i % 2 === 0 ? rail : mat);
+        if (Math.abs(i) === half - 1 || Math.abs(i) === 3) {
+          for (let py = 1; py < deckY + arch; py++) this.setBlock(ix, py, iz, mat);
+        }
+      }
+    }
+    this.setBlock(o.ix, deckY + 1, o.iz, Block.TNT);
+  }
+}
+

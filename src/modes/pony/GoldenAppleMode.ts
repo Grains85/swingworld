@@ -1,0 +1,677 @@
+import * as THREE from "three";
+import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
+import { getMeadowGrassTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
+import { buildOrganicDeciduousTree, buildWildflowerMeadow } from "./ponyScenery";
+import type { HorseAssets } from "../../core/assets";
+import type { GameAudio } from "../../core/audio";
+import type { BallReadyEvent, ShotEvent } from "../../core/events";
+import { clamp } from "../../core/events";
+import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
+import { launchFromShot } from "../../physics/launch";
+import {
+  BallTrail,
+  createGolfBall,
+  createGolfTee,
+  createReadyRing,
+  createTeeMat,
+  disposeObject3D,
+} from "../shared/golfBallMesh";
+import type { GameMode, ModeContext } from "../types";
+import { HorseActor } from "./HorseActor";
+
+type Phase = "ready" | "flight" | "trotting" | "munch" | "return" | "milestone";
+
+type TargetKind = "tree" | "hay" | "ring";
+
+type OrchardTarget = {
+  group: THREE.Group;
+  kind: TargetKind;
+  label: string;
+  pos: THREE.Vector3;
+  radius: number;
+  shakeTimer: number;
+  ringMesh?: THREE.Mesh;
+};
+
+type DroppedTreat = {
+  mesh: THREE.Group;
+  vel: THREE.Vector3;
+  kind: "apple" | "carrot" | "star";
+};
+
+type HeartParticle = {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+};
+
+const TEE_POS = new THREE.Vector3(0, 0, 8);
+const HOME_POS = new THREE.Vector3(-1.9, 0, 7.6);
+
+export class GoldenAppleMode implements GameMode {
+  readonly id = "guldapplejakt" as const;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 240);
+  private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
+  private readonly fx = new AaaFxSystem(90);
+  private countryside: CountrysideHandle | null = null;
+
+  private readonly assets: HorseAssets;
+  private readonly audio: GameAudio;
+  private readonly ctx: ModeContext;
+  private readonly ball = createGolfBall(0.095);
+  private readonly tee = createGolfTee(0.11);
+  private readonly teeMat = createTeeMat(0.45, 0x26753d);
+  private readonly readyRing = createReadyRing(0xffd23f, 0.34);
+  private readonly trail = new BallTrail(0xffdf6b, 85, 0.14);
+
+  private horse: HorseActor | null = null;
+  private buddy: HorseActor | null = null;
+  private targets: OrchardTarget[] = [];
+  private treats: DroppedTreat[] = [];
+  private hearts: HeartParticle[] = [];
+  private ballState: BallState | null = null;
+
+  phase: Phase = "ready";
+  shots = 0;
+  treasures = 0;
+  goldenApples = 0;
+
+  private clock = 0;
+  private flightTimer = 0;
+  private munchTimer = 0;
+  private munchSpot = new THREE.Vector3();
+  lastTarget: string | null = null;
+  private readonly camLook = new THREE.Vector3(0, 1.4, -12);
+
+  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext) {
+    this.assets = assets;
+    this.audio = audio;
+    this.ctx = ctx;
+    this.buildOrchard();
+  }
+
+  private buildOrchard(): void {
+    this.scene.background = new THREE.Color(0x80ccf9);
+    this.scene.fog = new THREE.Fog(0xebd7bc, 68, 225);
+
+    this.scene.add(new THREE.HemisphereLight(0xfffdf2, 0x4f913d, 1.25));
+    const sun = new THREE.DirectionalLight(0xfff0c8, 1.55);
+    sun.position.set(18, 30, 16);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0005;
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 110;
+    const d = 42;
+    sun.shadow.camera.left = -d;
+    sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d;
+    sun.shadow.camera.bottom = -d;
+    this.scene.add(sun);
+    this.countryside = buildCountrysideBackdrop({ radius: 58 });
+    this.scene.add(this.countryside.group, this.fx.group);
+
+    // Sunlit pasture
+    const grass = new THREE.Mesh(
+      new THREE.PlaneGeometry(180, 190),
+      (() => {
+        const tex = getMeadowGrassTextures();
+        if (tex) {
+          tex.map.repeat.set(18, 19);
+          if (tex.bumpMap) tex.bumpMap.repeat.set(18, 19);
+        }
+        return new THREE.MeshStandardMaterial({
+          color: tex ? 0xffffff : 0x5aa643,
+          ...(tex ? { map: tex.map, bumpMap: tex.bumpMap, bumpScale: 0.04 } : {}),
+          roughness: 0.88,
+          metalness: 0.02,
+        });
+      })(),
+    );
+    grass.rotation.x = -Math.PI / 2;
+    grass.position.set(0, 0, -25);
+    grass.receiveShadow = true;
+    this.scene.add(grass);
+
+    // Warm wooden orchard fence around perimeter
+    const rustic = getRusticWoodTextures();
+    const woodMat = new THREE.MeshStandardMaterial({ color: rustic ? 0xe8d5bc : 0x9c6b3b, ...(rustic ? { map: rustic.map, bumpMap: rustic.bumpMap, bumpScale: 0.03 } : {}), roughness: 0.8 });
+    for (const side of [-1, 1]) {
+      for (let z = 14; z >= -52; z -= 6) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.15, 0.18), woodMat);
+        post.position.set(side * 22, 0.58, z);
+        this.scene.add(post);
+      }
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 68), woodMat);
+      rail.position.set(side * 22, 0.92, -19);
+      this.scene.add(rail);
+    }
+
+    this.scene.add(
+      buildWildflowerMeadow({
+        count: 165,
+        minX: -21,
+        maxX: 21,
+        minZ: -44,
+        maxZ: 10,
+        excludeRect: { minX: -2.2, maxX: 2.2, minZ: 4, maxZ: 11 },
+        seed: 91,
+      }),
+    );
+
+    // Build interactive orchard targets
+    const treeSpots: [number, number][] = [
+      [-8.5, -9],
+      [8.5, -10],
+      [-4.2, -20],
+      [4.5, -22],
+      [0, -31],
+      [-11, -26],
+      [11, -27],
+    ];
+    for (const [x, z] of treeSpots) this.addAppleTree(x, z);
+
+    const haySpots: [number, number][] = [
+      [-3.5, -7],
+      [3.8, -8],
+      [0, -15],
+      [-7.5, -17],
+      [7.8, -18],
+    ];
+    for (const [x, z] of haySpots) this.addHayBale(x, z);
+
+    const ringSpots: [number, number][] = [
+      [0, -6.5],
+      [-5.5, -13],
+      [5.5, -13.5],
+      [0, -24],
+    ];
+    for (const [x, z] of ringSpots) this.addGoldenRing(x, z);
+
+    this.teeMat.position.set(TEE_POS.x, 0.015, TEE_POS.z);
+    this.readyRing.position.set(TEE_POS.x, 0.03, TEE_POS.z);
+    this.tee.position.set(TEE_POS.x, 0.025, TEE_POS.z);
+    this.scene.add(this.teeMat, this.readyRing, this.tee, this.ball, this.trail.line);
+  }
+
+  private addAppleTree(x: number, z: number): void {
+    const seed = Math.abs(Math.round(x * 13 + z * 7)) + 1;
+    const { group: g } = buildOrganicDeciduousTree("apple", seed);
+    g.position.set(x, 0, z);
+    g.scale.setScalar(1.08);
+    this.scene.add(g);
+    this.targets.push({
+      group: g,
+      kind: "tree",
+      label: "Guldäppelträd",
+      pos: new THREE.Vector3(x, 0, z),
+      radius: 3.4,
+      shakeTimer: 0,
+    });
+  }
+
+  private addHayBale(x: number, z: number): void {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const strawTex = getRusticWoodTextures();
+    const bale = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.95, 0.95, 1.5, 16),
+      new THREE.MeshStandardMaterial({
+        color: 0xe6be5c,
+        ...(strawTex?.bumpMap ? { bumpMap: strawTex.bumpMap, bumpScale: 0.06 } : {}),
+        roughness: 0.9,
+      }),
+    );
+    const twineMat = new THREE.MeshStandardMaterial({ color: 0x6b4520, roughness: 0.85 });
+    for (const tx of [-0.42, 0.42]) {
+      const twine = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.03, 6, 20), twineMat);
+      twine.rotation.y = Math.PI / 2;
+      twine.position.set(tx, 0.95, 0);
+      g.add(twine);
+    }
+    bale.rotation.z = Math.PI / 2;
+    bale.position.y = 0.95;
+    bale.castShadow = true;
+    g.add(bale);
+
+    // Crunchy carrots perched on top
+    const carrotMat = new THREE.MeshStandardMaterial({ color: 0xff7b24, roughness: 0.5 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x3da34d, roughness: 0.6 });
+    for (const dx of [-0.3, 0.3]) {
+      const body = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.6, 8), carrotMat);
+      body.rotation.z = -Math.PI / 2.2;
+      body.position.set(dx, 1.95, 0);
+      const top = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 5), leafMat);
+      top.position.set(dx - 0.28, 2.0, 0);
+      g.add(body, top);
+    }
+
+    this.scene.add(g);
+    this.targets.push({
+      group: g,
+      kind: "hay",
+      label: "Höbal med morötter",
+      pos: new THREE.Vector3(x, 0, z),
+      radius: 2.6,
+      shakeTimer: 0,
+    });
+  }
+
+  private addGoldenRing(x: number, z: number): void {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(1.45, 0.14, 10, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0xffd23f,
+        emissive: 0xaa7400,
+        emissiveIntensity: 0.55,
+        roughness: 0.2,
+        metalness: 0.5,
+      }),
+    );
+    ring.position.y = 2.35;
+    g.add(ring);
+
+    this.scene.add(g);
+    this.targets.push({
+      group: g,
+      kind: "ring",
+      label: "Gyllene ring",
+      pos: new THREE.Vector3(x, 0, z),
+      radius: 2.8,
+      shakeTimer: 0,
+      ringMesh: ring,
+    });
+  }
+
+  private spawnHorses(): void {
+    if (this.horse) this.horse.dispose();
+    if (this.buddy) this.buddy.dispose();
+
+    this.horse = new HorseActor(this.assets.sol, "sol");
+    this.horse.onHoof = () => this.audio.gallop();
+    this.horse.position.copy(HOME_POS);
+    this.horse.root.position.copy(HOME_POS);
+    this.horse.root.rotation.y = Math.PI;
+    this.horse.play("Idle");
+    this.scene.add(this.horse.root);
+
+    // Cute Shetland buddy cheering from the side of the orchard
+    this.buddy = new HorseActor(this.assets.sol, "havre");
+    this.buddy.position.set(6.5, 0, 5.2);
+    this.buddy.root.position.set(6.5, 0, 5.2);
+    this.buddy.root.rotation.y = -2.2;
+    this.buddy.play("Idle_Headlow");
+    this.scene.add(this.buddy.root);
+  }
+
+  private spawnTreatShower(origin: THREE.Vector3, kind: TargetKind): void {
+    this.clearTreats();
+    const count = kind === "ring" ? 6 : 5;
+    for (let i = 0; i < count; i++) {
+      const g = new THREE.Group();
+      const treatKind: DroppedTreat["kind"] =
+        kind === "hay" ? (i % 2 === 0 ? "carrot" : "apple") : kind === "ring" ? (i % 2 === 0 ? "star" : "apple") : "apple";
+
+      if (treatKind === "apple") {
+        const orb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 10, 8),
+          new THREE.MeshStandardMaterial({
+            color: 0xffd23f,
+            emissive: 0x996600,
+            emissiveIntensity: 0.45,
+            roughness: 0.25,
+            metalness: 0.35,
+          }),
+        );
+        g.add(orb);
+      } else if (treatKind === "carrot") {
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.14, 0.58, 8),
+          new THREE.MeshStandardMaterial({ color: 0xff7b24, roughness: 0.5 }),
+        );
+        cone.rotation.z = Math.PI / 2;
+        g.add(cone);
+      } else {
+        const star = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.26, 0),
+          new THREE.MeshStandardMaterial({
+            color: [0xff5964, 0xffd23f, 0x3bceac, 0x4ea8de][i % 4],
+            emissive: 0x444444,
+            emissiveIntensity: 0.35,
+            roughness: 0.2,
+          }),
+        );
+        g.add(star);
+      }
+
+      const startY = kind === "tree" ? 3.2 : 1.9;
+      g.position.set(origin.x, startY, origin.z);
+      this.scene.add(g);
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      this.treats.push({
+        mesh: g,
+        vel: new THREE.Vector3(Math.cos(ang) * 2.2, 3.2 + Math.random() * 2.0, Math.sin(ang) * 2.2),
+        kind: treatKind,
+      });
+    }
+  }
+
+  private clearTreats(): void {
+    for (const t of this.treats) {
+      this.scene.remove(t.mesh);
+      disposeObject3D(t.mesh);
+    }
+    this.treats = [];
+  }
+
+  private spawnHearts(center: THREE.Vector3, count = 12): void {
+    const colors = [0xff5d8f, 0xff85a1, 0xffd23f];
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.16, 0),
+        new THREE.MeshBasicMaterial({ color: colors[i % colors.length] }),
+      );
+      mesh.position.set(
+        center.x + (Math.random() - 0.5) * 1.4,
+        1.2 + Math.random() * 0.8,
+        center.z + (Math.random() - 0.5) * 1.4,
+      );
+      this.scene.add(mesh);
+      this.hearts.push({
+        mesh,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 1.5 + Math.random() * 1.4, (Math.random() - 0.5) * 1.2),
+        life: 0,
+        maxLife: 1.1 + Math.random() * 0.5,
+      });
+    }
+  }
+
+  private clearHearts(): void {
+    for (const h of this.hearts) {
+      this.scene.remove(h.mesh);
+      h.mesh.geometry.dispose();
+      (h.mesh.material as THREE.Material).dispose();
+    }
+    this.hearts = [];
+  }
+
+  private setupReady(): void {
+    this.ball.position.set(TEE_POS.x, 0.15, TEE_POS.z);
+    this.ball.visible = true;
+    this.tee.visible = true;
+    this.readyRing.visible = true;
+    this.trail.clear();
+
+    if (this.horse) {
+      this.horse.position.copy(HOME_POS);
+      this.horse.root.position.copy(HOME_POS);
+      this.horse.root.rotation.y = Math.PI;
+      this.horse.play("Idle");
+      this.horse.setLookTarget(new THREE.Vector3(0, 1.5, -10));
+    }
+    this.camera.position.set(0.4, 3.0, TEE_POS.z + 6.4);
+    this.camLook.set(0, 1.6, -12);
+    this.camera.lookAt(this.camLook);
+  }
+
+  start(): void {
+    this.restart();
+  }
+
+  restart(): void {
+    this.shots = 0;
+    this.treasures = 0;
+    this.goldenApples = 0;
+    this.ballState = null;
+    this.lastTarget = null;
+    this.clearTreats();
+    this.clearHearts();
+    this.ctx.setChoice(null);
+    this.ctx.showResults(false);
+    this.ctx.showStats(null);
+    this.spawnHorses();
+    this.setupReady();
+    this.phase = "ready";
+    this.ctx.setHint("Guldäpplejakt! Sikta på äppelträd, höbalar eller guldringar!");
+  }
+
+  gates(): { ready: boolean; shot: boolean } {
+    const open = this.phase === "ready" || this.phase === "milestone";
+    return { ready: open, shot: open };
+  }
+
+  onBallReady(_event: BallReadyEvent): void {
+    if (this.phase !== "ready") return;
+    this.audio.nicker();
+  }
+
+  onImpact(): void {
+    if (this.phase === "ready") {
+      this.audio.hit();
+      this.horse?.play("Idle_2");
+    }
+  }
+
+  onShot(event: ShotEvent): void {
+    if (this.phase !== "ready") return;
+    this.shots += 1;
+    const launch = launchFromShot(event);
+    this.ballState = createBallState(
+      { x: TEE_POS.x, y: 0.15, z: TEE_POS.z },
+      clamp(launch.ballSpeedMs * 0.52, 7.5, 36),
+      clamp(launch.launchAngle, 0.08, 0.55),
+      clamp(launch.direction * 0.72, -0.75, 0.75),
+      launch.backspinRpm,
+      launch.sidespinRpm,
+    );
+    this.tee.visible = false;
+    this.readyRing.visible = false;
+    this.lastTarget = null;
+    this.flightTimer = 0;
+    this.phase = "flight";
+    this.audio.whoosh();
+    this.ctx.setHint("Bollen flyger in i äppellunden!");
+
+    const estDist = event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1);
+    this.ctx.showStats({
+      shotLabel: "Slag " + this.shots,
+      measured: event.totalDistance !== undefined,
+      distanceM: estDist,
+      ballSpeedMs: launch.ballSpeedMs,
+      launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
+      scoreLabel: "Skatter",
+      scoreValue: String(this.treasures),
+    });
+  }
+
+  private triggerTarget(target: OrchardTarget): void {
+    this.lastTarget = target.kind;
+    target.shakeTimer = 0.75;
+    const reward = target.kind === "ring" ? 4 : target.kind === "tree" ? 3 : 2;
+    this.treasures += reward;
+    if (target.kind === "tree" || target.kind === "ring") this.goldenApples += reward;
+    this.spawnTreatShower(target.pos, target.kind);
+    this.audio.cheer();
+
+    this.munchSpot.set(target.pos.x, 0, target.pos.z + 1.8);
+    this.phase = "trotting";
+    this.ctx.setHint("Träff på " + target.label + "! +" + reward + " skatter! Sol springer och smaskar!");
+    this.ctx.showStats({
+      shotLabel: "Slag " + this.shots + " · " + target.label,
+      measured: false,
+      distanceM: Math.round(target.pos.distanceTo(TEE_POS)),
+      ballSpeedMs: 0,
+      launchAngleDeg: 0,
+      scoreLabel: "Skatter",
+      scoreValue: String(this.treasures),
+    });
+  }
+
+  update(dt: number): void {
+    this.countryside?.update(dt);
+    this.fx.update(dt);
+    this.clock += dt;
+    this.horse?.update(dt);
+    this.buddy?.update(dt);
+
+    // Animate golden rings and tree/bale shakes
+    for (const t of this.targets) {
+      if (t.ringMesh) {
+        t.ringMesh.rotation.y = this.clock * 1.4 + t.pos.x;
+        t.ringMesh.position.y = 2.35 + Math.sin(this.clock * 2.5 + t.pos.z) * 0.16;
+      }
+      if (t.shakeTimer > 0) {
+        t.shakeTimer = Math.max(0, t.shakeTimer - dt);
+        t.group.rotation.z = Math.sin(t.shakeTimer * 36) * 0.11 * t.shakeTimer;
+      } else {
+        t.group.rotation.z = 0;
+      }
+    }
+
+    // Drop treats physics
+    for (const tr of this.treats) {
+      if (tr.mesh.position.y > 0.24 || tr.vel.y > 0) {
+        tr.vel.y -= 9.5 * dt;
+        tr.mesh.position.addScaledVector(tr.vel, dt);
+        if (tr.mesh.position.y < 0.24) {
+          tr.mesh.position.y = 0.24;
+          tr.vel.multiplyScalar(0.35);
+          tr.vel.y = Math.abs(tr.vel.y) > 0.4 ? Math.abs(tr.vel.y) * 0.4 : 0;
+        }
+      }
+      tr.mesh.rotation.y += 2.2 * dt;
+    }
+
+    // Floating hearts
+    for (let i = this.hearts.length - 1; i >= 0; i--) {
+      const h = this.hearts[i];
+      h.life += dt;
+      h.mesh.position.addScaledVector(h.vel, dt);
+      h.mesh.rotation.y += 4 * dt;
+      h.mesh.scale.setScalar(Math.max(0.01, 1 - h.life / h.maxLife));
+      if (h.life >= h.maxLife) {
+        this.scene.remove(h.mesh);
+        h.mesh.geometry.dispose();
+        (h.mesh.material as THREE.Material).dispose();
+        this.hearts.splice(i, 1);
+      }
+    }
+
+    if (this.phase === "flight" && this.ballState) {
+      this.flightTimer += dt;
+      const step = stepBall(this.ballState, dt, 0.095);
+      this.ball.position.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
+      this.trail.push(this.ball.position.x, this.ball.position.y, this.ball.position.z);
+
+      this.camLook.lerp(this.ball.position, 1 - Math.exp(-5 * dt));
+      this.camera.lookAt(this.camLook);
+
+      // Generous hit check against any target
+      for (const target of this.targets) {
+        const dx = this.ball.position.x - target.pos.x;
+        const dz = this.ball.position.z - target.pos.z;
+        if (Math.hypot(dx, dz) <= target.radius) {
+          this.ballState = null;
+          this.triggerTarget(target);
+          return;
+        }
+      }
+
+      if (step.stopped || this.flightTimer >= 2.2 || this.ball.position.z < -42) {
+        // Super forgiving: shake the nearest orchard target to where the ball landed!
+        let best = this.targets[0];
+        let bestDist = Infinity;
+        for (const target of this.targets) {
+          const d = Math.hypot(this.ball.position.x - target.pos.x, this.ball.position.z - target.pos.z);
+          if (d < bestDist) {
+            bestDist = d;
+            best = target;
+          }
+        }
+        this.ballState = null;
+        if (best) this.triggerTarget(best);
+      }
+    } else if (this.phase === "trotting" && this.horse) {
+      const rem = this.horse.moveToward(this.munchSpot, 11.5, dt);
+      const desiredCam = new THREE.Vector3(
+        this.horse.position.x + 3.2,
+        2.8,
+        this.horse.position.z + 6.5,
+      );
+      this.camera.position.lerp(desiredCam, 1 - Math.exp(-4.5 * dt));
+      this.camLook.lerp(new THREE.Vector3(this.horse.position.x, 1.1, this.horse.position.z - 1.2), 1 - Math.exp(-6 * dt));
+      this.camera.lookAt(this.camLook);
+      if (rem <= 0.35) {
+        this.phase = "munch";
+        this.munchTimer = 0;
+        this.horse.play("Eating");
+        this.audio.eat();
+        this.spawnHearts(this.horse.position, 14);
+      }
+    } else if (this.phase === "munch" && this.horse) {
+      this.munchTimer += dt;
+      if (this.munchTimer >= 0.9) {
+        this.clearTreats();
+        this.phase = "return";
+      }
+    } else if (this.phase === "return" && this.horse) {
+      const rem = this.horse.moveToward(HOME_POS, 12.5, dt);
+      const desiredCam = new THREE.Vector3(0.4, 3.0, TEE_POS.z + 6.4);
+      this.camera.position.lerp(desiredCam, 1 - Math.exp(-4.5 * dt));
+      this.camLook.lerp(new THREE.Vector3(0, 1.6, -12), 1 - Math.exp(-4.5 * dt));
+      this.camera.lookAt(this.camLook);
+      if (rem <= 0.3) {
+        if (this.shots > 0 && this.shots % 10 === 0) {
+          this.phase = "milestone";
+          this.horse.play("Idle");
+          this.ctx.setHint(this.treasures + " skatter samlade på " + this.shots + " slag! Fortsätt?");
+          this.ctx.setChoice({
+            left: "Fortsätt samla",
+            right: "Meny",
+            prompt: "Vänster: Fortsätt samla · Höger eller 2×rakt: Meny",
+            onLeft: () => {
+              this.setupReady();
+              this.phase = "ready";
+              this.ctx.setChoice(null);
+              this.ctx.setHint("Guldäpplejakt · Slag " + (this.shots + 1) + " · Slå bollen!");
+            },
+            onRight: () => this.ctx.enterWorld(),
+            onStraightDouble: () => this.ctx.enterWorld(),
+          });
+        } else {
+          this.setupReady();
+          this.phase = "ready";
+          this.ctx.setHint("Guldäpplejakt · " + this.treasures + " skatter · Slå bollen!");
+        }
+      }
+    } else if (this.phase === "ready") {
+      this.readyRing.scale.setScalar(0.92 + Math.sin(this.clock * 4) * 0.1);
+    }
+  }
+
+  render(renderer: THREE.WebGLRenderer): void {
+    this.aaa.ensure(renderer);
+    renderer.render(this.scene, this.camera);
+  }
+
+  resize(width: number, height: number): void {
+    this.camera.aspect = width / Math.max(1, height);
+    this.camera.updateProjectionMatrix();
+  }
+
+  dispose(): void {
+    this.aaa.dispose();
+    this.fx.dispose();
+    this.clearTreats();
+    this.clearHearts();
+    this.horse?.dispose();
+    this.buddy?.dispose();
+    this.horse = null;
+    this.buddy = null;
+    disposeObject3D(this.scene);
+  }
+}

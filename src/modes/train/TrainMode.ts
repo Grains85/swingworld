@@ -1,0 +1,304 @@
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import type { GameAudio } from "../../core/audio";
+import type { BallReadyEvent, ShotEvent } from "../../core/events";
+import { launchFromShot } from "../../physics/launch";
+import { trajectory } from "./trajectory";
+import type { GameMode } from "../types";
+import { createAaaSceneHandle } from "../shared/aaaVisuals";
+import { TrainWorld, elements } from "./TrainWorld";
+import { GsproCamera } from "./gsproCamera";
+
+type Phase = "travel" | "wait" | "ready" | "shot" | "resolve" | "results";
+
+export type TrainStats = ReturnType<typeof trajectory>["stats"];
+export type TrainHud = {
+  station: (shot: number, name: string, color: number) => void;
+  stats: (values: TrainStats) => void;
+  score: (hits: number, total: number, progress: number) => void;
+  setHint: (text: string) => void;
+  showResults: (show: boolean, text?: string) => void;
+};
+
+export class TrainMode implements GameMode {
+  readonly id = "train" as const;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  private readonly world: TrainWorld;
+  private readonly audio: GameAudio;
+  private readonly hud: TrainHud;
+  private readonly composer: EffectComposer;
+  private readonly aaa: ReturnType<typeof createAaaSceneHandle>;
+  private readonly rendererRef: THREE.WebGLRenderer;
+  private readonly gsproCam = new GsproCamera({
+    teeOffset: new THREE.Vector3(0, 2.05, 6.2),
+    teeLookOffset: new THREE.Vector3(0, 0.95, -18),
+    baseFov: 56,
+    zoomFov: 40,
+    impactFov: 50,
+    minHoldTime: 0.65,
+    maxHoldTime: 1.05,
+    holdFraction: 0.36,
+    chaseBack: 9.2,
+    chaseUp: 3.1,
+    chaseSide: 2.7,
+    minY: 2.1,
+  });
+  private phase: Phase = "travel";
+  private shots = 0;
+  private knockedTotal = 0;
+  private hits = 0;
+  private element = 0;
+  private timer = 0;
+  private soundCooldown = 0;
+  private path: THREE.Vector3[] = [];
+  private cursor = 0;
+  private duration = 0;
+  private heading = 0;
+  private speed = 0;
+  private readonly previous = new THREE.Vector3();
+
+  constructor(audio: GameAudio, hud: TrainHud, renderer: THREE.WebGLRenderer) {
+    this.audio = audio;
+    this.hud = hud;
+    this.world = new TrainWorld();
+    this.scene = this.world.scene;
+    this.rendererRef = renderer;
+    this.aaa = createAaaSceneHandle(this.scene, "night-train");
+    this.camera = new THREE.PerspectiveCamera(56, 1, 0.1, 520);
+    this.composer = new EffectComposer(renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(
+      new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.3, 0.25, 0.94),
+    );
+  }
+
+  start(): void {
+    this.restart();
+  }
+
+  gates(): { ready: boolean; shot: boolean } {
+    return {
+      ready:
+        this.phase === "wait" ||
+        this.phase === "ready" ||
+        this.phase === "results",
+      shot:
+        this.phase === "wait" ||
+        this.phase === "ready" ||
+        this.phase === "results",
+    };
+  }
+
+  onImpact(): void {
+    if (this.phase === "ready" || this.phase === "results") this.audio.hit();
+  }
+
+  onBallReady(_event: BallReadyEvent): void {
+    if (this.phase !== "wait") return;
+    this.phase = "ready";
+    this.prompt();
+  }
+
+  private prompt() {
+    this.hud.setHint("Slå golfbollen genom svärmen!");
+  }
+
+  onShot(event: ShotEvent): void {
+    if (this.phase !== "ready" && this.phase !== "wait") return;
+    if (event.side === "unknown") {
+      this.hud.setHint("Kunde inte läsa riktningen. Slå igen!");
+      this.audio.retry();
+      return;
+    }
+    this.phase = "shot";
+    this.shots++;
+    const launch = launchFromShot(event);
+    this.heading = launch.direction;
+    this.speed = launch.ballSpeedMs * 10;
+    const flight = trajectory(
+      launch,
+      this.world.energy.position,
+      event.totalDistance,
+    );
+    this.path = flight.path;
+    this.duration = flight.duration;
+    this.timer = 0;
+    this.hud.stats(flight.stats);
+    this.cursor = 1;
+    this.soundCooldown = 0;
+    this.hud.setHint("");
+    this.audio.whoosh();
+    this.gsproCam.beginShot(
+      this.camera,
+      this.world.energy.position,
+      this.path,
+      this.duration,
+      this.heading,
+    );
+  }
+
+  update(dt: number): void {
+    const w = this.world;
+    w.animate(dt, ["travel", "ready", "wait"].includes(this.phase));
+    if (this.phase === "travel") {
+      this.timer = Math.max(0, this.timer - dt);
+      w.train.position.z =
+        -this.shots * 100 + this.timer * this.timer * (this.shots ? 25 : 18);
+      w.energy.position.z = w.train.position.z - 8;
+      if (!this.timer) {
+        this.phase = "wait";
+        this.prompt();
+      }
+    } else if (this.phase === "shot") {
+      this.advance(dt);
+    } else if (this.phase === "resolve") {
+      this.timer -= dt;
+      if (this.timer <= 0) {
+        if (this.shots === 5) {
+          this.phase = "results";
+          this.hud.setHint("Slå åt vänster eller höger");
+          this.hud.showResults(
+            true,
+            "Du slog ut " + this.knockedTotal + " robotar på 5 slag",
+          );
+        } else this.nextStation();
+      }
+    }
+    if (
+      this.phase === "shot" ||
+      this.phase === "resolve" ||
+      this.phase === "results"
+    )
+      w.swarm.update(dt);
+    this.placeCamera(dt);
+  }
+
+  render(): void {
+    this.aaa.ensure(this.rendererRef);
+    this.composer.render();
+  }
+
+  resize(width: number, height: number): void {
+    this.camera.aspect = width / Math.max(height, 1);
+    this.camera.updateProjectionMatrix();
+    this.composer.setSize(width, height);
+  }
+
+  restart(): void {
+    this.shots = this.knockedTotal = 0;
+    this.hud.showResults(false);
+    this.nextStation();
+    this.camera.position.set(0, 4.2, 24);
+    this.gsproCam.snapToTee(this.camera, this.world.energy.position);
+  }
+
+  dispose(): void {
+    this.aaa.dispose();
+    for (const pass of this.composer.passes) pass.dispose();
+    this.composer.dispose();
+    this.world.dispose();
+  }
+
+  private nextStation() {
+    this.phase = "travel";
+    this.timer = this.shots ? 2 : 1;
+    this.hits = 0;
+    this.element = Math.floor(Math.random() * elements.length);
+    this.hud.station(
+      this.shots + 1,
+      elements[this.element].name,
+      elements[this.element].color,
+    );
+    this.world.prepare(this.element, -this.shots * 100 - 8);
+    this.hud.setHint("Tåget rullar vidare");
+  }
+
+  private advance(dt: number) {
+    const w = this.world;
+    const ball = w.energy.position;
+    const type = elements[this.element];
+    this.soundCooldown -= dt;
+    // Play back at a readable speed, sweeping every segment even on slow frames.
+    const power = Math.min(1, this.speed / 700);
+    const lift = type.lift * (1 + 0.5 * power);
+    this.timer += dt;
+    const frame =
+      Math.min(1, this.timer / this.duration) * (this.path.length - 1);
+    const start = ball.clone();
+    let hits = 0;
+    while (this.cursor <= frame) {
+      const next = this.path[this.cursor];
+      this.previous.copy(this.path[this.cursor - 1]);
+      ball.copy(next);
+      w.trace(this.previous, ball);
+      hits += w.swarm.sweep(this.previous, ball, lift);
+      this.cursor++;
+    }
+    if (this.cursor < this.path.length)
+      ball.lerpVectors(
+        this.path[this.cursor - 1],
+        this.path[this.cursor],
+        frame - this.cursor + 1,
+      );
+    const airborne = ball.y > 0.481;
+    const spinDistance = airborne
+      ? -Math.min(9 * dt, start.distanceTo(ball))
+      : start.distanceTo(ball);
+    w.roll(spinDistance, this.heading);
+    if (this.cursor === this.path.length) {
+      w.swarm.effects.burst(ball, true);
+      this.phase = "resolve";
+      this.timer = 1.65;
+      this.audio.robotImpact(type.impact);
+      this.gsproCam.triggerImpact(0.24, 0.3);
+    } else if (hits && this.soundCooldown <= 0) {
+      this.audio.robotImpact(type.impact);
+      this.soundCooldown = 0.24;
+    }
+    if (hits) {
+      this.hits += hits;
+      this.knockedTotal += hits;
+    }
+    this.hud.score(this.hits, this.knockedTotal, this.cursor - 1);
+    if (this.phase === "resolve")
+      this.hud.setHint(
+        this.hits >= 150
+          ? "Fantastiskt slag!"
+          : this.hits
+            ? "Bra slag!"
+            : "Prova lite längre!",
+      );
+  }
+
+  private placeCamera(dt: number) {
+    const w = this.world;
+    const ball = w.energy.position;
+    if (this.phase === "shot") {
+      const progress = this.duration > 0 ? this.timer / this.duration : 1;
+      this.gsproCam.updateFlight(
+        this.camera,
+        ball,
+        this.path,
+        this.cursor,
+        progress,
+        dt,
+      );
+    } else if (this.phase === "resolve" || this.phase === "results") {
+      const pullback =
+        this.phase === "resolve" ? 1 - Math.max(0, this.timer) / 1.65 : 1;
+      this.gsproCam.updateResolve(this.camera, ball, pullback, dt);
+    } else {
+      this.gsproCam.updateTee(
+        this.camera,
+        ball,
+        dt,
+        this.phase === "travel",
+      );
+    }
+    w.sky.position.copy(this.camera.position);
+  }
+}
+

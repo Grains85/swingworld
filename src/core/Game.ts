@@ -1,0 +1,700 @@
+import * as THREE from "three";
+import type { PlayableModeId } from "../catalog/types";
+import { WORLD_CATALOG } from "../catalog/world";
+import { MenuMode } from "../modes/menu/MenuMode";
+import { herd, type PonyChoice } from "../modes/pony/herd";
+import { PonyMode } from "../modes/pony/PonyMode";
+import { createRegisteredMode } from "../modes/registry";
+import type { ChoiceSpec, GameMode, ModeContext, ModeId } from "../modes/types";
+import { MenuNavigator, type MenuPick } from "../nav/MenuNavigator";
+import { pickChoiceIndexFromShot } from "../ui/menuBallFlight";
+import { Overlay } from "../ui/overlay";
+import { loadHorseAssets, type HorseAssets } from "./assets";
+import { GameAudio } from "./audio";
+import { sideFromShot, SwingBus, type ShotEvent, type ShotImpactEvent } from "./events";
+import { HardwareLink } from "./hardware";
+import { KeyboardControls } from "./input";
+import { createPostPipeline, type PostPipeline } from "./postPipeline";
+
+const TRANSITION_MS = 680;
+const PREVIEW_MS = 1600;
+
+export class Game {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly post: PostPipeline | null;
+  private inPostPass = false;
+  private readonly bus = new SwingBus();
+  private readonly audio = new GameAudio();
+  private readonly overlay: Overlay;
+  private readonly input: KeyboardControls;
+  private readonly hardware: HardwareLink;
+  private readonly navigator = new MenuNavigator(WORLD_CATALOG);
+  private assets: HorseAssets | null = null;
+  private mode: GameMode | null = null;
+  private last = performance.now();
+  private raf = 0;
+  private started = false;
+  private choice: ChoiceSpec | null = null;
+  private choiceLock = false;
+  private feedingChoice: ChoiceSpec | null = null;
+  private straightAtFeed = false;
+  private straightAtChoice = false;
+  private menuLock = false;
+  private menuToken = 0;
+  private menuTimer: number | null = null;
+  private previewTimer: number | null = null;
+  private inWorldMenu = false;
+
+  constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.post = createPostPipeline(this.renderer);
+    if (this.post) {
+      const rawRender = this.renderer.render.bind(this.renderer);
+      this.renderer.render = ((scene: THREE.Object3D, camera: THREE.Camera) => {
+        if (
+          this.inPostPass ||
+          !this.post ||
+          this.renderer.getRenderTarget() !== null ||
+          this.inWorldMenu ||
+          !this.mode ||
+          this.mode.id === "menu" ||
+          !(scene instanceof THREE.Scene)
+        ) {
+          rawRender(scene, camera);
+          return;
+        }
+        this.inPostPass = true;
+        try {
+          this.post.render(scene, camera);
+        } finally {
+          this.inPostPass = false;
+        }
+      }) as typeof this.renderer.render;
+    }
+
+    this.overlay = new Overlay(uiRoot, {
+      onStart: () => this.startPlay(),
+      onPony: () => undefined,
+      onTrain: () => undefined,
+      onFullscreen: () => this.toggleFullscreen(),
+      onRestart: () => this.restartMode(),
+      onBack: () => this.goBack(),
+      onWorld: () => this.enterWorld(),
+      onChoosePony: (id) => this.choosePony(id),
+      onTreat: (kind) => this.giveTreat(kind),
+      onReady: () => this.bus.emitBallReady("keyboard"),
+      onTest: (kind) => this.input.fireTestShot(kind),
+      onSide: (side) => this.input.fireSide(side),
+      onPlayAgain: () => this.restartMode(),
+      onPointer: (clientX, side) => this.firePointer(clientX, side),
+      onMenuChoice: (index) => this.selectMenuChoice(index),
+    });
+
+    this.input = new KeyboardControls(this.bus, {
+      onFullscreen: () => this.toggleFullscreen(),
+      onBack: () => this.goBack(),
+      onRestart: () => this.restartMode(),
+    });
+    this.hardware = new HardwareLink(this.bus);
+
+    this.bus.onBallReady((event) => this.mode?.onBallReady(event));
+    this.bus.onImpact((event) => this.onImpact(event));
+    this.bus.onShot((event) => this.onShot(event));
+
+    window.addEventListener("resize", this.resize);
+    window.addEventListener("pointerdown", () => this.audio.unlock(), { once: true });
+    canvas.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      if (this.started && !this.inWorldMenu && !this.choice && this.mode?.onCanvasPointer?.(event)) return;
+      this.firePointer(event.clientX);
+    });
+    this.resize();
+    if (new URLSearchParams(window.location.search).get("dev") === "1") {
+      (window as unknown as Record<string, unknown>).__swingworld = {
+        getDiagnostics: () => this.getDiagnostics(),
+        enterMode: (id: ModeId) => this.enter(id),
+        enterWorld: () => this.enterWorld(),
+        restart: () => this.restartMode(),
+        emitShot: (shot: Omit<ShotEvent, "at">) => this.bus.emitShot(shot),
+        selectMenuChoice: (index: number) => this.selectMenuChoice(index),
+        goBack: () => this.goBack(),
+      };
+    }
+  }
+
+  getDiagnostics() {
+    const gl = this.renderer.getContext();
+    const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    const webglRenderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+    return {
+      modeId: this.mode?.id ?? null,
+      inWorldMenu: this.inWorldMenu,
+      menuLock: this.menuLock,
+      choiceActive: Boolean(this.choice),
+      memory: {
+        geometries: this.renderer.info.memory.geometries,
+        textures: this.renderer.info.memory.textures,
+      },
+      render: {
+        calls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+      },
+      webglRenderer,
+    };
+  }
+
+  private firePointer(clientX: number, side?: "left" | "right"): void {
+    if (!this.started) return;
+    this.audio.unlock();
+    const kind = this.inWorldMenu || this.choice ? "menu" : this.mode?.id === "pony" ? "roll" : "aim";
+    this.input.firePointer(clientX, side, kind);
+  }
+
+  async boot(): Promise<void> {
+    this.overlay.setLoading(true);
+    try {
+      this.assets = await loadHorseAssets();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Kunde inte ladda hästarna";
+      this.overlay.setLoading(true, message);
+      return;
+    }
+    this.overlay.setLoading(false);
+    this.enterWorld(false);
+    this.overlay.showWorldMenu(this.navigator.view());
+    this.overlay.showStart();
+    this.hardware.start();
+    this.last = performance.now();
+    this.loop();
+  }
+
+  private startPlay(): void {
+    this.started = true;
+    this.audio.unlock();
+    this.audio.ui();
+    this.overlay.showPlay();
+    this.navigator.reset();
+    this.enterWorld();
+  }
+
+  private enterWorld(play = true): void {
+    this.clearMenuTimers();
+    this.navigator.reset();
+    this.inWorldMenu = true;
+    this.enter("menu");
+    if (play && this.started) this.showWorldMenu();
+  }
+
+  private goBack(): void {
+    if (!this.started) return;
+    if (this.menuLock) return;
+    if (this.navigator.currentGamePreview()) {
+      this.clearPreviewTimer();
+      this.navigator.closePreview();
+      this.showWorldMenu();
+      return;
+    }
+    if (this.inWorldMenu) {
+      if (this.navigator.isRoot()) return;
+      this.applyMenuPick(this.navigator.goBack(), "left");
+      return;
+    }
+    if (this.mode && this.mode.id !== "menu") {
+      this.clearMenuTimers();
+      this.inWorldMenu = true;
+      this.enter("menu");
+    }
+  }
+
+  private modeContext(): ModeContext {
+    return {
+      assets: this.assets!,
+      audio: this.audio,
+      renderer: this.renderer,
+      overlay: this.overlay,
+      setHint: (text) => this.overlay.setHint(text),
+      setChoice: (choice) => (choice ? this.setChoice(choice) : this.clearChoice()),
+      showResults: (show, text) => this.overlay.showResults(show, text),
+      showStats: (stats) => this.overlay.showStats?.(stats),
+      switchMode: (id) => this.enter(id),
+      enterWorld: () => this.enterWorld(),
+      onPonyReward: (show) => this.onReward(show),
+      onPonySelect: (show) => this.onPonySelect(show),
+      onTrainResults: (show, text) => this.onTrainResults(show, text),
+    };
+  }
+
+  private enter(id: ModeId): void {
+    if (!this.assets) return;
+    this.audio.stopAll?.();
+    this.mode?.dispose();
+    this.bus.resetLatch();
+    this.choice = null;
+    this.choiceLock = false;
+    this.straightAtFeed = false;
+    this.straightAtChoice = false;
+    this.overlay.showChoices(null);
+    this.overlay.showResults(false);
+    this.overlay.showStats?.(null);
+    this.audio.unlock();
+
+    if (id === "menu") {
+      this.overlay.hidePonyStage?.();
+      this.mode = new MenuMode();
+      this.overlay.setTheme("menu", "menu");
+      if (this.started) {
+        this.inWorldMenu = true;
+        this.overlay.hideWorldMenu();
+        this.showWorldMenu();
+      } else {
+        this.overlay.showStart();
+      }
+    } else {
+      this.inWorldMenu = false;
+      this.overlay.hideWorldMenu();
+      const created = createRegisteredMode(id as PlayableModeId, this.modeContext());
+      if (!created.usePonyStage) this.overlay.hidePonyStage?.();
+      this.mode = created.mode;
+      this.overlay.showPlay();
+      if (created.usePonyStage) this.overlay.showPonyPlay?.("Slå ut bollen!", "sol");
+      this.overlay.setTheme(created.theme, id);
+    }
+    this.mode.start();
+    this.resize();
+  }
+
+  private showWorldMenu(prompt = "Klicka på ett kort eller slå golfbollen mot det"): void {
+    const view = this.navigator.view();
+    this.inWorldMenu = true;
+    this.menuLock = false;
+    this.choiceLock = false;
+    this.choice = {
+      left: view.left.name,
+      right: view.right.name,
+      onLeft: () => this.applyMenuPick(this.navigator.onSide("left"), "left"),
+      onRight: () => this.applyMenuPick(this.navigator.onSide("right"), "right"),
+    };
+    this.input.setChoiceAim(true);
+    this.overlay.showWorldMenu(view, prompt);
+    this.bus.resetLatch();
+  }
+
+  private onPonySelect(show: boolean): void {
+    if (!show) {
+      this.clearChoice();
+      return;
+    }
+    this.overlay.showPonySelect(true);
+    this.ponyGroups(["sol", "havre", "fjord", "sno", "silver"], ["natt", "kanel", "domino", "prick", "kola"]);
+  }
+
+  private ponyGroups(left: PonyChoice[], right: PonyChoice[]): void {
+    if (!(this.mode instanceof PonyMode)) return;
+    this.mode.previewPonies(left, right);
+    const label = (group: PonyChoice[]) => {
+      if (group.length === 1) return herd[group[0]].name;
+      if (group.length === 2) return group.map((id) => herd[id].name).join(" & ");
+      if (group.length === 3) return group.includes("sol") ? "Gyllene" : "Fläckiga";
+      return group.includes("sol") ? "Ljusa" : "Fler färger";
+    };
+    const pick = (group: PonyChoice[]) => {
+      if (group.length === 1) return this.choosePony(group[0]);
+      const split = group.length === 5 && group.includes("sol") ? 3 : Math.floor(group.length / 2);
+      this.ponyGroups(group.slice(0, split), group.slice(split));
+    };
+    this.setChoice({ left: label(left), right: label(right), onLeft: () => pick(left), onRight: () => pick(right) });
+  }
+
+  private onReward(show: boolean): void {
+    if (!show) {
+      if (this.mode instanceof PonyMode && this.choice?.left === "Äpple") this.clearChoice();
+      return;
+    }
+    this.straightAtFeed = false;
+    this.feedingChoice = {
+      left: "Äpple",
+      right: "Morot",
+      onLeft: () => this.giveTreat("apple"),
+      onRight: () => this.giveTreat("carrot"),
+    };
+    this.setChoice(this.feedingChoice);
+  }
+
+  private onTrainResults(show: boolean, text = ""): void {
+    this.overlay.showResults(show, text);
+    if (!show) {
+      this.clearChoice();
+      return;
+    }
+    this.setChoice({
+      left: "Spela igen",
+      right: "Meny & fler spel",
+      prompt: "Vänster: Spela igen · Höger: Robotfältet, Zombietåget eller Meny",
+      onLeft: () => this.restartMode(),
+      onRight: () => this.openRobotSubmenu(),
+      onStraightDouble: () => this.enterWorld(),
+    });
+  }
+
+  private openRobotSubmenu(): void {
+    this.setChoice({
+      left: "Fler robotspel",
+      right: "Meny",
+      prompt: "Vänster: Robotfältet & Zombietåget · Höger: Meny",
+      onLeft: () => {
+        this.setChoice({
+          left: "Robotfältet",
+          right: "Zombietåget",
+          prompt: "Vänster: Robotfältet · Höger: Zombietåget",
+          onLeft: () => this.enter("robotfaltet"),
+          onRight: () => this.enter("zombietaget"),
+          onStraightDouble: () => this.enterWorld(),
+        });
+      },
+      onRight: () => this.enterWorld(),
+      onStraightDouble: () => this.enterWorld(),
+    });
+  }
+
+  private openPonySubmenu(): void {
+    this.setChoice({
+      left: "Byt ponny",
+      right: "Fler ponnyspel",
+      prompt: "Vänster: Byt ponny · Höger: Knattecupen & Runt hagen",
+      onLeft: () => {
+        if (this.mode instanceof PonyMode) this.mode.selectAgain();
+      },
+      onRight: () => {
+        this.setChoice({
+          left: "Knattecupen",
+          right: "Runt hagen",
+          prompt: "Vänster: Knattecupen · Höger: Runt hagen",
+          onLeft: () => this.enter("knattecupen"),
+          onRight: () => this.enter("runt-hagen"),
+          onStraightDouble: () => this.enterWorld(),
+        });
+      },
+      onStraightDouble: () => this.enterWorld(),
+    });
+  }
+
+  private setChoice(choice: ChoiceSpec): void {
+    this.choice = choice;
+    this.choiceLock = false;
+    this.straightAtChoice = false;
+    this.input.setChoiceAim(true);
+    this.overlay.showChoices({ left: choice.left, right: choice.right, prompt: choice.prompt });
+    this.overlay.setHint(choice.prompt ?? "Slå åt vänster eller höger");
+    this.bus.resetLatch();
+  }
+
+  private clearChoice(): void {
+    this.choice = null;
+    this.choiceLock = false;
+    this.straightAtChoice = false;
+    this.input.setChoiceAim(false);
+    this.overlay.showChoices(null);
+  }
+
+  private onImpact(event: ShotImpactEvent): void {
+    this.mode?.onImpact(event);
+    if (this.inWorldMenu) {
+      if (this.menuLock) return;
+      this.overlay.flashChoice("pending");
+      this.overlay.world?.playImpact?.();
+      this.overlay.setHint("Träff! Väntar på riktning");
+      this.audio.whoosh();
+      return;
+    }
+    if (!this.choice || this.choiceLock) return;
+    this.overlay.flashChoice("pending");
+    this.overlay.setHint("Träff! Väntar på riktning");
+    this.audio.whoosh();
+  }
+
+  private onShot(event: ShotEvent): void {
+    if (this.inWorldMenu) {
+      this.resolveMenuShot(event);
+      return;
+    }
+    if (this.choice) {
+      this.resolveChoice(event);
+      return;
+    }
+    this.mode?.onShot(event);
+  }
+
+  private selectMenuChoice(index: number): void {
+    if (!this.started || !this.inWorldMenu || this.menuLock) return;
+    const view = this.navigator.view();
+    const clamped = Math.max(0, Math.min(view.choices.length - 1, index));
+    const chosen = view.choices[clamped];
+    if (!chosen) return;
+    const pick = this.navigator.onChoice(clamped);
+    const side: "left" | "right" = clamped < view.choices.length / 2 ? "left" : "right";
+    this.menuLock = true;
+    this.choiceLock = true;
+    this.overlay.world?.flashChoiceIndex?.(clamped);
+    this.overlay.setHint(chosen.name);
+    this.audio.choose();
+    const token = ++this.menuToken;
+    this.clearMenuTimeout();
+    this.menuTimer = window.setTimeout(() => {
+      this.menuTimer = null;
+      if (token !== this.menuToken) return;
+      this.applyMenuPick(pick, side);
+    }, 180);
+  }
+
+  private resolveMenuShot(event: ShotEvent): void {
+    if (!this.started || this.menuLock) return;
+    const side = event.side ?? sideFromShot(event.direction);
+    if (side === "unknown") {
+      const pick = this.navigator.onUnknown();
+      this.overlay.flashChoice("pending");
+      this.overlay.setHint(pick.type === "ignore" ? pick.hint : "Kunde inte läsa riktningen. Slå igen");
+      this.audio.retry();
+      this.bus.resetLatch();
+      return;
+    }
+    const view = this.navigator.view();
+    const index = pickChoiceIndexFromShot(event, view.choices.length);
+    const chosen = view.choices[index];
+    const pick = this.navigator.onChoice(index);
+    const dirSide: "left" | "right" = index < view.choices.length / 2 ? "left" : "right";
+    this.beginMenuTransition(dirSide, pick, event, dirSide, index, chosen?.name);
+  }
+
+  private beginMenuTransition(
+    side: "left" | "right",
+    pick: MenuPick,
+    event?: ShotEvent,
+    ballSide: "left" | "right" | "straight" = side,
+    choiceIndex?: number,
+    explicitLabel?: string,
+  ): void {
+    if (this.menuLock) return;
+    this.menuLock = true;
+    this.choiceLock = true;
+    if (typeof choiceIndex === "number") {
+      this.overlay.world?.flashChoiceIndex?.(choiceIndex);
+    } else {
+      this.overlay.flashChoice(ballSide === "straight" ? "pending" : side);
+    }
+    const chosenLabel =
+      explicitLabel ??
+      (ballSide === "straight"
+        ? "Tillbaka"
+        : side === "left"
+          ? this.choice?.left
+          : this.choice?.right);
+    if (chosenLabel) this.overlay.setHint(chosenLabel);
+    if (typeof choiceIndex === "number" && this.overlay.world?.playShotToCard) {
+      this.overlay.world.playShotToCard(choiceIndex, event);
+    } else {
+      this.overlay.world?.playShot?.(ballSide, event);
+    }
+    void this.overlay.world?.playLeave?.(side);
+    this.audio.choose();
+    const token = ++this.menuToken;
+    this.clearMenuTimeout();
+    this.menuTimer = window.setTimeout(() => {
+      this.menuTimer = null;
+      if (token !== this.menuToken) return;
+      this.applyMenuPick(pick, side);
+    }, TRANSITION_MS);
+  }
+
+  private applyMenuPick(pick: MenuPick, side: "left" | "right"): void {
+    if (pick.type === "stay" || pick.type === "ignore") {
+      this.menuLock = false;
+      this.showWorldMenu(pick.hint);
+      return;
+    }
+    if (pick.type === "game") {
+      this.startRegisteredGame(pick.game.id);
+      return;
+    }
+    if (pick.type === "preview") {
+      this.menuLock = false;
+      this.showWorldMenu();
+      this.overlay.world?.showPreview?.(pick.game.name + " · Kommer snart");
+      this.overlay.setHint("Kommer snart · Slå för att gå tillbaka");
+      this.clearPreviewTimer();
+      const token = this.menuToken;
+      this.previewTimer = window.setTimeout(() => {
+        this.previewTimer = null;
+        if (token !== this.menuToken) return;
+        this.navigator.closePreview();
+        this.showWorldMenu();
+      }, PREVIEW_MS);
+      return;
+    }
+    this.menuLock = false;
+    this.showWorldMenu();
+    this.overlay.world?.playEnter?.();
+    void side;
+  }
+
+  private startRegisteredGame(id: string): void {
+    this.clearMenuTimers();
+    this.inWorldMenu = false;
+    this.menuLock = false;
+    this.choice = null;
+    const mode = WORLD_CATALOG.games[id]?.mode;
+    if (mode) {
+      this.enter(mode);
+      return;
+    }
+    this.enterWorld();
+  }
+
+  private resolveChoice(event: ShotEvent): void {
+    if (!this.choice || this.choiceLock) return;
+    const side = event.side ?? sideFromShot(event.direction);
+    if (this.choice === this.feedingChoice) {
+      if (side === "straight" && this.straightAtFeed) {
+        this.audio.choose();
+        this.setChoice({
+          left: "Ponnylekar",
+          right: "Meny",
+          prompt: "Vänster: Byt ponny eller fler ponnyspel · Höger: Meny",
+          onLeft: () => this.openPonySubmenu(),
+          onRight: () => this.enterWorld(),
+          onStraightDouble: () => this.enterWorld(),
+        });
+        return;
+      }
+      this.straightAtFeed = side === "straight";
+    } else if (this.choice.onStraightDouble) {
+      if (side === "straight" && this.straightAtChoice) {
+        this.audio.choose();
+        const cb = this.choice.onStraightDouble;
+        this.straightAtChoice = false;
+        cb();
+        return;
+      }
+      this.straightAtChoice = side === "straight";
+    }
+    if (side === "unknown") {
+      this.overlay.flashChoice("pending");
+      this.overlay.setHint("Kunde inte läsa riktningen. Slå igen");
+      this.audio.retry();
+      this.bus.resetLatch();
+      return;
+    }
+    if (side === "straight") {
+      this.overlay.flashChoice("pending");
+      this.overlay.setStraightWarn(Boolean(this.choice === this.feedingChoice || this.choice.onStraightDouble));
+      this.overlay.setHint(
+        this.choice === this.feedingChoice
+          ? "Sikta lite åt sidan för mat. Rakt igen för fler val."
+          : this.choice.onStraightDouble
+            ? "Sikta lite åt sidan · Rakt igen för Meny"
+            : "Sikta lite åt sidan",
+      );
+      this.audio.retry();
+      this.bus.resetLatch();
+      return;
+    }
+    this.choiceLock = true;
+    this.overlay.flashChoice(side);
+    this.overlay.setHint(side === "left" ? this.choice.left : this.choice.right);
+    this.audio.choose();
+    const action = side === "left" ? this.choice.onLeft : this.choice.onRight;
+    const selected = this.choice;
+    window.setTimeout(() => {
+      if (this.choice === selected) action();
+    }, 180);
+  }
+
+  private choosePony(id: PonyChoice): void {
+    this.clearChoice();
+    if (this.mode instanceof PonyMode) this.mode.choosePony(id);
+  }
+
+  private giveTreat(kind: "apple" | "carrot"): void {
+    this.clearChoice();
+    if (this.mode instanceof PonyMode) this.mode.giveTreat(kind);
+  }
+
+  private restartMode(): void {
+    if (!this.mode || this.mode.id === "menu") return;
+    this.audio.stopAll?.();
+    this.bus.resetLatch();
+    this.clearChoice();
+    this.overlay.showResults(false);
+    this.overlay.showStats?.(null);
+    this.mode.restart();
+  }
+
+  private toggleFullscreen(): void {
+    if (!document.fullscreenElement) void document.documentElement.requestFullscreen();
+    else void document.exitFullscreen();
+  }
+
+  private loop = (): void => {
+    this.raf = requestAnimationFrame(this.loop);
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.last = now;
+    if (!this.mode) return;
+    const gates = this.choice || this.inWorldMenu
+      ? { ready: true, shot: true }
+      : this.started
+        ? this.mode.gates()
+        : { ready: false, shot: false };
+    this.bus.setGates(gates.ready, gates.shot);
+    this.input.update(dt);
+    this.mode.update(dt);
+    this.mode.render(this.renderer);
+  };
+
+  private resize = (): void => {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    this.renderer.setSize(width, height, true);
+    this.post?.resize(width, height);
+    this.mode?.resize(width, height);
+  };
+
+  private clearMenuTimeout(): void {
+    if (this.menuTimer !== null) {
+      window.clearTimeout(this.menuTimer);
+      this.menuTimer = null;
+    }
+  }
+
+  private clearPreviewTimer(): void {
+    if (this.previewTimer !== null) {
+      window.clearTimeout(this.previewTimer);
+      this.previewTimer = null;
+    }
+  }
+
+  private clearMenuTimers(): void {
+    this.menuToken += 1;
+    this.menuLock = false;
+    this.clearMenuTimeout();
+    this.clearPreviewTimer();
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.raf);
+    this.clearMenuTimers();
+    this.audio.stopAll?.();
+    this.input.dispose();
+    this.hardware.dispose();
+    this.mode?.dispose();
+    this.overlay.world.dispose();
+    this.overlay.pony.dispose();
+    this.post?.dispose();
+    this.renderer.dispose();
+  }
+}

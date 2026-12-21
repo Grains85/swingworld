@@ -1,0 +1,568 @@
+import * as THREE from "three";
+import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
+import { getMeadowGrassTextures, getMowedTurfTextures } from "../shared/proceduralTextures";
+import { buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow } from "./ponyScenery";
+import type { HorseAssets } from "../../core/assets";
+import type { GameAudio } from "../../core/audio";
+import type { BallReadyEvent, ShotEvent } from "../../core/events";
+import { clamp } from "../../core/events";
+import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
+import { launchFromShot } from "../../physics/launch";
+import {
+  BallTrail,
+  createGolfBall,
+  createGolfTee,
+  createReadyRing,
+  createTeeMat,
+  disposeObject3D,
+} from "../shared/golfBallMesh";
+import type { GameMode, ModeContext } from "../types";
+import type { PonyChoice } from "./herd";
+import { HorseActor } from "./HorseActor";
+
+type Phase = "ready" | "gallop" | "finish" | "milestone";
+
+type Racer = {
+  actor: HorseActor;
+  laneX: number;
+  z: number;
+  startZ: number;
+  targetZ: number;
+  isPlayer: boolean;
+};
+
+type Spark = {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+};
+
+const FINISH_Z = -112;
+const LANE_X = [-3.9, -1.3, 1.3, 3.9];
+const RACER_IDS: PonyChoice[] = ["sno", "sol", "domino", "kanel"];
+
+export class GallopRaceMode implements GameMode {
+  readonly id = "galopplopp" as const;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 450);
+  private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
+  private readonly fx = new AaaFxSystem(90);
+  private countryside: CountrysideHandle | null = null;
+
+  private readonly assets: HorseAssets;
+  private readonly audio: GameAudio;
+  private readonly ctx: ModeContext;
+  private readonly ball = createGolfBall(0.095);
+  private readonly tee = createGolfTee(0.11);
+  private readonly teeMat = createTeeMat(0.45, 0x25743c);
+  private readonly readyRing = createReadyRing(0xffe46b, 0.32);
+  private readonly trail = new BallTrail(0xffe066, 80, 0.15);
+
+  private racers: Racer[] = [];
+  private sparks: Spark[] = [];
+  private ballState: BallState | null = null;
+
+  phase: Phase = "ready";
+  shots = 0;
+  racesWon = 0;
+  raceNumber = 1;
+
+  private clock = 0;
+  private moveTimer = 0;
+  private moveDuration = 1.45;
+  private finishTimer = 0;
+  private sparkAccum = 0;
+  private readonly camLook = new THREE.Vector3(0, 1.2, -10);
+
+  constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext) {
+    this.assets = assets;
+    this.audio = audio;
+    this.ctx = ctx;
+    this.buildTrack();
+  }
+
+  private buildTrack(): void {
+    this.scene.background = new THREE.Color(0x78c7f7);
+    this.scene.fog = new THREE.Fog(0xebd7bc, 68, 225);
+
+    this.scene.add(new THREE.HemisphereLight(0xf6fbff, 0x4f913d, 1.2));
+    const sun = new THREE.DirectionalLight(0xfff1cf, 1.55);
+    sun.position.set(22, 34, 18);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0005;
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 140;
+    const d = 46;
+    sun.shadow.camera.left = -d;
+    sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d;
+    sun.shadow.camera.bottom = -d;
+    this.scene.add(sun);
+    this.countryside = buildCountrysideBackdrop({ radius: 72 });
+    this.scene.add(this.countryside.group, this.fx.group);
+
+    // Wide meadow
+    const meadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(200, 260),
+      (() => {
+        const tex = getMeadowGrassTextures();
+        if (tex) {
+          tex.map.repeat.set(20, 26);
+          if (tex.bumpMap) tex.bumpMap.repeat.set(20, 26);
+        }
+        return new THREE.MeshStandardMaterial({
+          color: tex ? 0xffffff : 0x5aa643,
+          ...(tex ? { map: tex.map, bumpMap: tex.bumpMap, bumpScale: 0.04 } : {}),
+          roughness: 0.88,
+          metalness: 0.02,
+        });
+      })(),
+    );
+    meadow.rotation.x = -Math.PI / 2;
+    meadow.position.set(0, 0, -55);
+    meadow.receiveShadow = true;
+    this.scene.add(meadow);
+
+    // Four alternating mowed turf lanes with rich grass PBR grain
+    const turfTex = getMowedTurfTextures();
+    if (turfTex) {
+      turfTex.map.repeat.set(1, 28);
+      if (turfTex.bumpMap) turfTex.bumpMap.repeat.set(1, 28);
+    }
+    for (let i = 0; i < 4; i++) {
+      const lane = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 150),
+        new THREE.MeshStandardMaterial({
+          color: turfTex ? (i % 2 === 0 ? 0xf6ffec : 0xdff2d2) : i % 2 === 0 ? 0x6ec04c : 0x62b342,
+          ...(turfTex ? { map: turfTex.map, ...(turfTex.bumpMap ? { bumpMap: turfTex.bumpMap, bumpScale: 0.04 } : {}) } : {}),
+          roughness: 0.84,
+        }),
+      );
+      lane.rotation.x = -Math.PI / 2;
+      lane.position.set(LANE_X[i], 0.012, -58);
+      lane.receiveShadow = true;
+      this.scene.add(lane);
+    }
+
+    // White lane dividers + white side rails with bunting flags
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xfaf8f2, roughness: 0.55 });
+    const buntingColors = [0xff5964, 0xffd23f, 0x3bceac, 0x4ea8de, 0xf77fbe];
+    for (const side of [-1, 1]) {
+      const rx = side * 6.2;
+      for (let z = 12; z >= -130; z -= 6) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.1, 0.16), railMat);
+        post.position.set(rx, 0.55, z);
+        post.castShadow = true;
+        this.scene.add(post);
+
+        const pennant = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24, 0.45, 3),
+          new THREE.MeshStandardMaterial({
+            color: buntingColors[Math.abs(z) % buntingColors.length],
+            roughness: 0.45,
+          }),
+        );
+        pennant.rotation.z = side * 0.35;
+        pennant.position.set(rx, 1.32, z);
+        this.scene.add(pennant);
+      }
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 144), railMat);
+      topRail.position.set(rx, 0.98, -59);
+      const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 144), railMat);
+      midRail.position.set(rx, 0.54, -59);
+      this.scene.add(topRail, midRail);
+    }
+
+    this.scene.add(
+      buildWildflowerMeadow({
+        count: 160,
+        minX: -32,
+        maxX: 32,
+        minZ: -125,
+        maxZ: 14,
+        excludeRect: { minX: -6.8, maxX: 6.8, minZ: -135, maxZ: 16 },
+        seed: 55,
+      }),
+    );
+    // Checkered Finish Arch at FINISH_Z
+    const archGroup = new THREE.Group();
+    archGroup.position.set(0, 0, FINISH_Z);
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe84855, roughness: 0.5 });
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 5.2, 12), pillarMat);
+      pillar.position.set(side * 6.2, 2.6, 0);
+      pillar.castShadow = true;
+      archGroup.add(pillar);
+    }
+    // Checkered banner across the top
+    for (let c = 0; c < 12; c++) {
+      const sq = new THREE.Mesh(
+        new THREE.BoxGeometry(1.05, 0.95, 0.22),
+        new THREE.MeshStandardMaterial({
+          color: c % 2 === 0 ? 0xffffff : 0x222634,
+          roughness: 0.45,
+        }),
+      );
+      sq.position.set(-5.75 + c * 1.05, 4.75, 0);
+      archGroup.add(sq);
+    }
+    // White finish line on the grass
+    const finishLine = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.6, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 }),
+    );
+    finishLine.rotation.x = -Math.PI / 2;
+    finishLine.position.set(0, 0.025, 0);
+    archGroup.add(finishLine);
+    this.scene.add(archGroup);
+
+    // Distance marker gates along the way
+    for (const mz of [-28, -56, -84]) {
+      const stripe = new THREE.Mesh(
+        new THREE.PlaneGeometry(11.2, 0.28),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }),
+      );
+      stripe.rotation.x = -Math.PI / 2;
+      stripe.position.set(0, 0.02, mz);
+      this.scene.add(stripe);
+    }
+
+    // Organic Scandinavian oaks, birches & spruces along both sides of the gallop track
+    for (let i = 0; i < 28; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = side * (12.2 + (i % 4) * 3.8);
+      const z = 8 - i * 5.2;
+      const tree =
+        i % 3 === 0
+          ? buildOrganicDeciduousTree("birch", i * 7 + 2).group
+          : i % 3 === 1
+            ? buildOrganicDeciduousTree("oak", i * 11 + 5).group
+            : buildNordicSpruce(i * 13 + 3);
+      tree.position.set(x, 0, z);
+      tree.scale.setScalar(0.86 + (i % 3) * 0.14);
+      this.scene.add(tree);
+    }
+
+    this.scene.add(this.teeMat, this.readyRing, this.tee, this.ball, this.trail.line);
+  }
+
+  private spawnRacers(): void {
+    for (const r of this.racers) r.actor.dispose();
+    this.racers = [];
+
+    for (let i = 0; i < 4; i++) {
+      const id = RACER_IDS[i];
+      const actor = new HorseActor(this.assets.sol, id);
+      const isPlayer = i === 1;
+      if (isPlayer) actor.onHoof = () => this.audio.gallop();
+      const laneX = LANE_X[i];
+      actor.position.set(laneX, 0, 0);
+      actor.root.position.set(laneX, 0, 0);
+      actor.root.rotation.y = Math.PI;
+      actor.play("Idle");
+      this.scene.add(actor.root);
+      this.racers.push({
+        actor,
+        laneX,
+        z: 0,
+        startZ: 0,
+        targetZ: 0,
+        isPlayer,
+      });
+    }
+  }
+
+  private player(): Racer | undefined {
+    return this.racers.find((r) => r.isPlayer);
+  }
+
+  private setupTeeAtPlayer(): void {
+    const p = this.player();
+    const pz = p ? p.z : 0;
+    const px = p ? p.laneX : -1.3;
+    const teeZ = pz - 1.4;
+    this.teeMat.position.set(px, 0.015, teeZ);
+    this.readyRing.position.set(px, 0.03, teeZ);
+    this.readyRing.visible = true;
+    this.tee.position.set(px, 0.025, teeZ);
+    this.tee.visible = true;
+    this.ball.position.set(px, 0.15, teeZ);
+    this.ball.visible = true;
+    this.trail.clear();
+
+    this.camera.position.set(px + 0.6, 2.9, pz + 6.8);
+    this.camLook.set(0, 1.2, pz - 14);
+    this.camera.lookAt(this.camLook);
+  }
+
+  private spawnBurst(pos: THREE.Vector3, count = 18): void {
+    const palette = [0xffd23f, 0xfff3a8, 0xff5964, 0x3bceac, 0x4ea8de];
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.13, 0),
+        new THREE.MeshBasicMaterial({ color: palette[i % palette.length] }),
+      );
+      mesh.position.copy(pos);
+      this.scene.add(mesh);
+      this.sparks.push({
+        mesh,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * 4.5,
+          1.4 + Math.random() * 3.5,
+          (Math.random() - 0.5) * 4.5,
+        ),
+        life: 0,
+        maxLife: 0.75 + Math.random() * 0.55,
+      });
+    }
+  }
+
+  private clearSparks(): void {
+    for (const s of this.sparks) {
+      this.scene.remove(s.mesh);
+      s.mesh.geometry.dispose();
+      (s.mesh.material as THREE.Material).dispose();
+    }
+    this.sparks = [];
+  }
+
+  private resetLapPositions(): void {
+    for (const r of this.racers) {
+      r.z = 0;
+      r.startZ = 0;
+      r.targetZ = 0;
+      r.actor.position.set(r.laneX, 0, 0);
+      r.actor.root.position.set(r.laneX, 0, 0);
+      r.actor.root.rotation.y = Math.PI;
+      r.actor.play("Idle");
+    }
+    this.setupTeeAtPlayer();
+  }
+
+  start(): void {
+    this.restart();
+  }
+
+  restart(): void {
+    this.shots = 0;
+    this.racesWon = 0;
+    this.raceNumber = 1;
+    this.ballState = null;
+    this.trail.clear();
+    this.clearSparks();
+    this.ctx.setChoice(null);
+    this.ctx.showResults(false);
+    this.ctx.showStats(null);
+    this.spawnRacers();
+    this.setupTeeAtPlayer();
+    this.phase = "ready";
+    this.ctx.setHint("Galopplopp " + this.raceNumber + "! Slå bollen för turbofart!");
+  }
+
+  gates(): { ready: boolean; shot: boolean } {
+    const open = this.phase === "ready" || this.phase === "milestone";
+    return { ready: open, shot: open };
+  }
+
+  onBallReady(_event: BallReadyEvent): void {
+    if (this.phase !== "ready") return;
+    this.audio.nicker();
+  }
+
+  onImpact(): void {
+    if (this.phase === "ready") {
+      this.audio.hit();
+      for (const r of this.racers) r.actor.play("Gallop");
+    }
+  }
+
+  onShot(event: ShotEvent): void {
+    if (this.phase !== "ready") return;
+    const player = this.player();
+    if (!player) return;
+
+    this.shots += 1;
+    const launch = launchFromShot(event);
+    this.ballState = createBallState(
+      { x: this.ball.position.x, y: 0.15, z: this.ball.position.z },
+      clamp(launch.ballSpeedMs * 0.55, 8, 42),
+      clamp(launch.launchAngle, 0.05, 0.5),
+      clamp(launch.direction * 0.35, -0.35, 0.35),
+      launch.backspinRpm,
+      launch.sidespinRpm,
+    );
+    this.tee.visible = false;
+    this.readyRing.visible = false;
+
+    // Forgiving golden speed burst (24m..52m per shot)
+    const power = clamp(launch.ballSpeedMs / 40, 0.15, 1.25);
+    const playerAdvance = 24 + power * 24;
+    player.startZ = player.z;
+    player.targetZ = Math.max(FINISH_Z - 4, player.z - playerAdvance);
+
+    // Friendly rubber-band rivals stay right around the player for an exciting race!
+    for (let i = 0; i < this.racers.length; i++) {
+      const r = this.racers[i];
+      if (r.isPlayer) continue;
+      r.startZ = r.z;
+      const desiredOffset = (i === 0 ? 1.8 : i === 2 ? 3.2 : 4.8) + (Math.random() - 0.35) * 3.5;
+      const candidateZ = player.targetZ + desiredOffset;
+      // Never let rivals finish before the player crosses the finish line
+      r.targetZ = Math.max(FINISH_Z + 2.5, Math.min(r.z - 16, candidateZ));
+      r.actor.play("Gallop");
+    }
+    player.actor.play("Gallop");
+
+    this.moveDuration = 1.45;
+    this.moveTimer = 0;
+    this.sparkAccum = 0;
+    this.phase = "gallop";
+    this.audio.jump();
+    this.spawnBurst(new THREE.Vector3(player.laneX, 1.1, player.z), 14);
+
+    const remaining = Math.max(0, Math.round(player.targetZ - FINISH_Z));
+    this.ctx.setHint(
+      remaining <= 0
+        ? "Spurt mot mållinjen! Heja Sol!"
+        : power > 0.6
+          ? "Guldgalopp! " + remaining + " m kvar till mål!"
+          : "Bra fart framåt! " + remaining + " m kvar till mål!",
+    );
+
+    const estDist = event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1);
+    this.ctx.showStats({
+      shotLabel: "Lopp " + this.raceNumber + " · Slag " + this.shots,
+      measured: event.totalDistance !== undefined,
+      distanceM: estDist,
+      gameDistanceM: Math.round(playerAdvance),
+      ballSpeedMs: launch.ballSpeedMs,
+      launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
+      scoreLabel: "Målgångar",
+      scoreValue: String(this.racesWon),
+    });
+  }
+
+  update(dt: number): void {
+    this.countryside?.update(dt);
+    this.fx.update(dt);
+    this.clock += dt;
+    for (const r of this.racers) r.actor.update(dt);
+
+    // Update golden trail sparks
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const s = this.sparks[i];
+      s.life += dt;
+      s.vel.y -= 6.5 * dt;
+      s.mesh.position.addScaledVector(s.vel, dt);
+      s.mesh.rotation.y += 6 * dt;
+      s.mesh.scale.setScalar(Math.max(0.01, 1 - s.life / s.maxLife));
+      if (s.life >= s.maxLife) {
+        this.scene.remove(s.mesh);
+        s.mesh.geometry.dispose();
+        (s.mesh.material as THREE.Material).dispose();
+        this.sparks.splice(i, 1);
+      }
+    }
+
+    if (this.ballState) {
+      const step = stepBall(this.ballState, dt, 0.095);
+      this.ball.position.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
+      this.trail.push(this.ball.position.x, this.ball.position.y, this.ball.position.z);
+      if (step.stopped) this.ballState = null;
+    }
+
+    if (this.phase === "gallop") {
+      this.moveTimer += dt;
+      const t = clamp(this.moveTimer / this.moveDuration, 0, 1);
+      const ease = 1 - Math.pow(1 - t, 2.2);
+
+      for (const r of this.racers) {
+        r.z = r.startZ + (r.targetZ - r.startZ) * ease;
+        r.actor.position.set(r.laneX, 0, r.z);
+        r.actor.root.position.set(r.laneX, 0, r.z);
+        r.actor.root.rotation.y = Math.PI;
+      }
+
+      const p = this.player();
+      if (p) {
+        this.sparkAccum += dt;
+        if (this.sparkAccum > 0.09) {
+          this.sparkAccum = 0;
+          this.spawnBurst(new THREE.Vector3(p.laneX, 0.8, p.z + 1.1), 3);
+        }
+        const desiredCam = new THREE.Vector3(p.laneX + 1.8, 3.0, p.z + 7.2);
+        this.camera.position.lerp(desiredCam, 1 - Math.exp(-5.5 * dt));
+        this.camLook.lerp(new THREE.Vector3(0, 1.2, p.z - 10), 1 - Math.exp(-6 * dt));
+        this.camera.lookAt(this.camLook);
+      }
+
+      if (t >= 1) {
+        for (const r of this.racers) r.actor.play("Idle");
+        if (p && p.z <= FINISH_Z) {
+          this.racesWon += 1;
+          this.phase = "finish";
+          this.finishTimer = 0;
+          this.audio.cheer();
+          this.spawnBurst(new THREE.Vector3(p.laneX, 2.2, FINISH_Z), 36);
+          this.ctx.setHint("MÅLGÅNG! Sol vinner lopp " + this.raceNumber + "! 🎉");
+        } else {
+          this.afterMoveCheck();
+        }
+      }
+    } else if (this.phase === "finish") {
+      this.finishTimer += dt;
+      if (this.finishTimer >= 1.55) {
+        this.raceNumber += 1;
+        this.resetLapPositions();
+        this.afterMoveCheck();
+      }
+    } else if (this.phase === "ready") {
+      this.readyRing.scale.setScalar(0.92 + Math.sin(this.clock * 4) * 0.1);
+    }
+  }
+
+  private afterMoveCheck(): void {
+    if (this.shots > 0 && this.shots % 10 === 0) {
+      this.phase = "milestone";
+      this.ctx.setHint(this.racesWon + " målgångar på " + this.shots + " slag! Springa mer?");
+      this.ctx.setChoice({
+        left: "Fortsätt springa",
+        right: "Meny",
+        prompt: "Vänster: Fortsätt springa · Höger eller 2×rakt: Meny",
+        onLeft: () => {
+          this.setupTeeAtPlayer();
+          this.phase = "ready";
+          this.ctx.setChoice(null);
+          this.ctx.setHint("Galopplopp " + this.raceNumber + "! Slå bollen!");
+        },
+        onRight: () => this.ctx.enterWorld(),
+        onStraightDouble: () => this.ctx.enterWorld(),
+      });
+    } else {
+      this.setupTeeAtPlayer();
+      this.phase = "ready";
+      this.ctx.setHint("Galopplopp " + this.raceNumber + " · Slå bollen för mer fart!");
+    }
+  }
+
+  render(renderer: THREE.WebGLRenderer): void {
+    this.aaa.ensure(renderer);
+    renderer.render(this.scene, this.camera);
+  }
+
+  resize(width: number, height: number): void {
+    this.camera.aspect = width / Math.max(1, height);
+    this.camera.updateProjectionMatrix();
+  }
+
+  dispose(): void {
+    this.aaa.dispose();
+    this.fx.dispose();
+    this.clearSparks();
+    for (const r of this.racers) r.actor.dispose();
+    this.racers = [];
+    disposeObject3D(this.scene);
+  }
+}

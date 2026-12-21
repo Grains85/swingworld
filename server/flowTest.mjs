@@ -1,0 +1,728 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { registerHooks } from "node:module";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { SwingBus } from "../src/core/events.ts";
+import { parseRoundDocument } from "./gsproParse.ts";
+import { readDirection, speedFromShot } from "./direction.ts";
+import { launchFromPath } from "../src/physics/launch.ts";
+
+registerHooks({resolve(id, context, next) {
+  return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
+}});
+const { trajectory } = await import("../src/modes/train/trajectory.ts");
+const { Vector3 } = await import("three");
+const testLaunch={ballSpeedMs:42,launchAngle:.25,backspinRpm:3200,sidespinRpm:800,direction:0};
+const origin=new Vector3(0,.48,0);
+const flight=trajectory(testLaunch,origin);
+const opposite=trajectory({...testLaunch,sidespinRpm:-800},origin);
+assert.equal(flight.stats.measured,false);
+assert.equal(flight.stats.gameDistance,flight.stats.distance*10);
+assert(flight.path.at(-1).x*opposite.path.at(-1).x<0);
+assert(flight.path.some((p,i,a)=>i>1 && p.y>a[i-1].y && a[i-1].y<a[i-2].y),"visible bounce");
+assert(flight.path.at(-1).distanceTo(flight.path.at(-2))<flight.path[0].distanceTo(flight.path[1])*.05);
+const rolling=trajectory({...testLaunch,ballSpeedMs:4.2,launchAngle:0},origin);
+assert(rolling.path.every(p=>p.y===origin.y));
+assert(Math.abs(rolling.stats.distance-6.4)<.1);
+const { Swarm } = await import("../src/modes/train/Swarm.ts");
+const swarm=new Swarm();
+const effects=swarm.effects;
+let baseline;
+for(const kind of ["ice","fire","spikes","water"]){
+  swarm.reset(0,kind);
+  const target=new Vector3(0,.48,-6);
+  const hits=swarm.sweep(origin,target,14);
+  baseline??=hits;
+  assert(hits>0);
+  assert.equal(hits,baseline);
+  assert.equal(swarm.sweep(origin,target,14),0);
+  swarm.update(1/60);
+  if(kind==="ice"){
+    assert.equal(effects.shells.count,hits);
+    assert.equal(effects.shards.count,0);
+    for(let i=0;i<16;i++)swarm.update(1/60);
+    assert.equal(effects.shells.count,0);
+    assert.equal(effects.clouds.count,hits);
+    assert.equal(effects.shards.count + effects.clouds.count*effects.clouds.geometry.attributes.position.count/3,hits*1000);
+  }
+  if(kind==="fire") assert(effects.spheres.count && effects.shards.count);
+  if(kind==="spikes") assert(effects.metal.count && effects.shards.count);
+  if(kind==="water") assert(effects.rings.count && effects.spheres.count);
+  for(let i=0;i<30;i++)swarm.update(.05);
+  assert(effects.children.every(mesh=>mesh.count===0));
+}
+const scores=[];
+for(const distance of [5.5,25,100,200,300]){
+  const {path,stats}=trajectory({...testLaunch,sidespinRpm:0},origin,distance);
+  assert.equal(stats.gameDistance,distance*10);
+  swarm.reset(0,"fire");
+  let hits=0;
+  for(let i=1;i<path.length;i++) hits+=swarm.sweep(path[i-1],path[i],14);
+  assert(hits>(scores.at(-1)?.hits ?? 0));
+  scores.push({distance,hits});
+}
+assert(scores.at(-1).hits>=190);
+console.log("Robottåget",scores);
+
+const { Game } = await import("../src/core/Game.ts");
+const { MenuNavigator } = await import("../src/nav/MenuNavigator.ts");
+const { WORLD_CATALOG } = await import("../src/catalog/world.ts");
+
+const noop = () => {};
+const stub = new Proxy({}, {get: (obj, key) => obj[key] ?? noop});
+const timers = [];
+globalThis.window = {
+  innerWidth: 1920,
+  innerHeight: 1080,
+  setTimeout: (fn) => {
+    timers.push(fn);
+    return timers.length;
+  },
+  clearTimeout: (id) => {
+    if (id) timers[id - 1] = null;
+  },
+};
+globalThis.document = {createElement: () => ({getContext: () => stub})};
+
+function flushTimers() {
+  const queued = timers.splice(0);
+  for (const fn of queued) fn?.();
+}
+
+async function horse(name) {
+  const bytes = await readFile("public/models/" + name + ".glb");
+  return new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, "");
+}
+
+let lastStats, fed;
+const bus = new SwingBus();
+const game = Object.assign(Object.create(Game.prototype), {
+  assets:{sol:await horse("sol"), chestnut:await horse("horse"), white:await horse("white-horse")},
+  resize:noop, bus, overlay: Object.assign(stub, { showPonyFeed:id=>fed=id, train:{station:noop,stats:s=>lastStats=s,score:noop}, world: stub }), audio:stub, input:stub,
+  renderer:{getPixelRatio:()=>1,getSize:()=>({width:1920,height:1080})},
+  navigator: new MenuNavigator(WORLD_CATALOG),
+  started:false, choice:null, choiceLock:false, feedingChoice:null, straightAtFeed:false, straightAtChoice:false,
+  inWorldMenu:false, menuLock:false, menuToken:0, menuTimer:null, previewTimer:null,
+});
+bus.onBallReady(event => game.mode.onBallReady(event));
+bus.onImpact(event => game.onImpact(event));
+bus.onShot(event => game.onShot(event));
+game.startPlay();
+flushTimers();
+
+function until(check, maxFrames = 1800) {
+  for(let i=0;i<maxFrames;i++){
+    if(check()) return;
+    game.mode.update(1/60);
+  }
+  assert.fail("Timeout in mode " + game.mode?.id + " phase " + game.mode?.phase);
+}
+
+async function shot(name, {flush = true} = {}) {
+  until(() => game.choice || game.mode.gates().shot);
+  const gates = game.choice || game.inWorldMenu ? {ready:true,shot:true} : game.mode.gates();
+  bus.setGates(gates.ready,gates.shot);
+  const recorded = parseRoundDocument(await readFile("fixtures/recorded/short-"+name+".json","utf8")).at(-1);
+  const before = game.choice;
+  assert(bus.emitImpact("hardware"));
+  if (game.inWorldMenu) assert.equal(game.navigator.view().left.name, before.left);
+  else assert.equal(game.choice,before);
+  const reading = readDirection(recorded);
+  const launch = launchFromPath(recorded.path, recorded.ballSpeed ?? 12, reading.direction, {
+    totalDistance: recorded.totalDistance,
+  });
+  assert(bus.emitShot({
+    ...reading,
+    speed: speedFromShot(recorded),
+    loft: .04,
+    source: "hardware",
+    totalDistance: recorded.totalDistance,
+    ballSpeedMs: launch.ballSpeedMs,
+    launchAngle: launch.launchAngle,
+    backspinRpm: launch.backspinRpm,
+    sidespinRpm: launch.sidespinRpm,
+  }));
+  if (flush) {
+    flushTimers();
+    await Promise.resolve();
+    flushTimers();
+  }
+}
+
+async function simShot(opts) {
+  until(() => game.choice || game.mode.gates().shot);
+  const gates = game.choice || game.inWorldMenu ? {ready:true,shot:true} : game.mode.gates();
+  bus.setGates(gates.ready, gates.shot);
+  assert(bus.emitImpact("keyboard"));
+  assert(bus.emitShot({ speed: 0.65, direction: 0, loft: 0.25, source: "keyboard", ...opts }));
+  flushTimers();
+  await Promise.resolve();
+  flushTimers();
+}
+
+async function unknownShot() {
+  until(() => game.choice || game.inWorldMenu);
+  bus.setGates(true, true);
+  const before = game.navigator.view().groupId;
+  assert(bus.emitImpact("hardware"));
+  assert(bus.emitShot({speed:0.3, direction:0, loft:0.1, source:"hardware", side:"unknown"}));
+  flushTimers();
+  assert.equal(game.navigator.view().groupId, before);
+  assert.equal(game.mode.id, "menu");
+}
+
+async function menuPick(index) {
+  until(() => game.inWorldMenu && !game.menuLock);
+  game.selectMenuChoice(index);
+  flushTimers();
+  await Promise.resolve();
+  flushTimers();
+}
+
+// 0. Root menu checks (GSPro 5-card Home screen)
+assert.equal(game.navigator.view().groupId, "world");
+assert.equal(game.navigator.view().choices.length, 5);
+assert.equal(game.choice.left, "Häst & Ponny");
+await unknownShot();
+assert.equal(game.choice.left, "Häst & Ponny");
+
+// Transition lock check: far-left shot enters Häst & Ponny (pony-world)
+await shot("left", {flush:false});
+assert.equal(game.menuLock, true);
+bus.setGates(true, true);
+assert(bus.emitImpact("hardware"));
+assert(bus.emitShot({speed:0.3, direction:-0.5, loft:0.1, source:"hardware", side:"left"}));
+flushTimers();
+await Promise.resolve();
+flushTimers();
+assert.equal(game.choice.left, "Ponnyhagen");
+assert.equal(game.navigator.view().groupId, "pony-world");
+
+// Back to root and re-enter Häst & Ponny
+game.goBack();
+flushTimers();
+await Promise.resolve();
+flushTimers();
+assert.equal(game.navigator.view().groupId, "world");
+await menuPick(0);
+assert.equal(game.choice.left, "Ponnyhagen");
+
+// 1. PONNYHAGEN: 3 feedings, all 10 ponies fetch, submenu -> Havre -> Meny
+await menuPick(0);
+const pony = game.mode;
+assert.deepEqual(game.assets.sol.animations.map(c=>c.name), game.assets.chestnut.animations.map(c=>c.name));
+assert.equal(pony.horses.length,10);
+assert.equal(new Set(pony.horses.map(h=>h.id)).size,10);
+for(const h of pony.horses){
+  assert(h.blinkTargets.length>0);
+  assert(h.actions.has("Eating") && h.actions.has("Gallop"));
+}
+for(const h of pony.horses) assert.equal(pony.nearestHorse(h.position),h);
+assert.equal(pony.id, "pony");
+for(const food of ["right","left","right"]){
+  const starts = new Map(pony.horses.map(h=>[h,h.position.clone()]));
+  await shot("straight");
+  const runner = pony.fetcher;
+  const start = starts.get(runner);
+  until(()=>runner.current==="Gallop" && runner.position.distanceTo(start)>0.5);
+  assert.equal(pony.fetcher, runner);
+  until(()=>pony.phase==="fetch");
+  const ball = pony.world.ball.position;
+  for (const h of pony.horses) assert(pony.fetcher.position.distanceTo(ball)<=h.position.distanceTo(ball)+1e-6);
+  until(()=>pony.phase==="pickup");
+  assert.equal(runner.current, "Idle_Headlow");
+  until(()=>pony.phase==="return");
+  until(()=>game.choice?.right==="Morot");
+  assert.equal(fed,pony.fetcher.id);
+  await shot(food);
+  assert.equal(game.mode.phase,"eat");
+  until(()=>game.mode.phase==="idle");
+  assert.equal(game.choice,null);
+}
+for(const [id,path] of Object.entries({
+  sol:"lll",havre:"llrl",fjord:"llrr",sno:"lrl",silver:"lrr",
+  natt:"rll",kanel:"rlr",domino:"rrl",prick:"rrrl",kola:"rrrr"
+})){
+  pony.selectAgain();
+  for(const side of path)await shot(side==="l"?"left":"right");
+  assert.equal(pony.chosen.id,id);
+  pony.onBallReady({source:"test",at:0});
+  pony.onShot({source:"test",at:0,direction:-.66,ballSpeedMs:2.3,launchAngle:0,speed:.05,loft:0});
+  until(()=>pony.phase==="reward");
+  assert.equal(pony.fetcher.id,id);
+  assert.equal(fed,id);
+  await shot("right");
+  until(()=>pony.phase==="idle");
+}
+
+// 2. KNATTECUPEN reached from Ponnyhagen feeding submenu (both course & free jump)
+await shot("straight");
+until(()=>game.choice?.right==="Morot");
+await shot("straight");
+await shot("straight");
+assert.equal(game.choice.left, "Ponnylekar");
+assert.equal(game.choice.right, "Meny");
+await shot("left"); // Ponnylekar -> Byt ponny | Fler ponnyspel
+await shot("right"); // Fler ponnyspel -> Knattecupen | Runt hagen
+await shot("left"); // Knattecupen
+assert.equal(game.mode.id, "knattecupen");
+await shot("left"); // Hopprunda (5 hinder)
+for (let i = 0; i < 5; i++) {
+  await simShot({ speed: 0.7, direction: 0, loft: 0.25 });
+  until(() => game.mode.phase === "ready" || game.mode.phase === "results");
+}
+assert.equal(game.mode.phase, "results");
+assert.equal(game.mode.clearedCount, 5);
+await shot("left"); // Spela igen -> choose-course
+await shot("right"); // Fri hoppning
+for (let i = 0; i < 5; i++) {
+  await simShot({ speed: 0.5, direction: 0, loft: 0.15 });
+  until(() => game.mode.phase === "ready" || game.mode.phase === "milestone");
+}
+assert.equal(game.mode.phase, "milestone");
+await shot("right"); // Meny
+assert.equal(game.mode.id, "menu");
+
+// 3. RUNT HAGEN: 3 consecutive shots preserving ball position without reset
+await shot("left"); // Äventyr
+await shot("left"); // Ponnyhagen
+await shot("straight");
+until(()=>game.choice?.right==="Morot");
+await shot("straight");
+await shot("straight");
+await shot("left"); // Ponnylekar
+await shot("right"); // Fler ponnyspel
+await shot("right"); // Runt hagen
+assert.equal(game.mode.id, "runt-hagen");
+const rh = game.mode;
+const startZ0 = rh.ballPos.z;
+await simShot({ speed: 0.32, direction: 0, loft: 0.08 });
+until(() => rh.phase === "ready");
+const stopZ1 = rh.ballPos.z;
+assert(stopZ1 < startZ0 - 1, "Slag 1 ska flytta fram bollen");
+await simShot({ speed: 0.28, direction: 0, loft: 0.06 });
+until(() => rh.phase === "ready");
+const stopZ2 = rh.ballPos.z;
+assert(stopZ2 < stopZ1 - 1, "Slag 2 ska starta där slag 1 stannade");
+await simShot({ speed: 0.28, direction: 0, loft: 0.06 });
+until(() => rh.phase === "ready");
+const stopZ3 = rh.ballPos.z;
+assert(stopZ3 < stopZ2 - 1, "Slag 3 ska starta där slag 2 stannade");
+assert.equal(rh.shots, 3);
+game.enterWorld();
+assert.equal(game.mode.id, "menu");
+
+// 4. ROBOTTÅGET: 5 shots -> results -> Robotfältet & Zombietåget
+await menuPick(4); // Robotar & Zombies
+await menuPick(0); // Robottåget
+assert.equal(game.mode.id, "train");
+await shot("straight");
+const train=game.mode;
+assert.equal(train.phase,"shot");
+until(()=>train.phase==="resolve");
+assert.equal(lastStats.gameDistance,55);
+assert(train.hits>0 && train.hits<30);
+for(const side of ["left","right","left","right"]) {
+  await shot(side);
+  assert.equal(Math.sign(train.path.at(-1).x),side==="left" ? -1 : 1);
+}
+until(()=>game.choice?.left==="Spela igen");
+
+// 5. ROBOTFÄLTET: no double counting, 5 shots -> overview -> results -> replay resets
+await shot("right"); // Meny & fler spel
+await shot("left"); // Fler robotspel
+await shot("left"); // Robotfältet
+assert.equal(game.mode.id, "robotfaltet");
+const rf = game.mode;
+await simShot({ speed: 0.45, direction: 0, loft: 0.12 });
+until(() => rf.phase === "ready");
+const hits1 = rf.lastShotHits;
+assert(hits1 > 0, "Första slaget i Robotfältet ska röja robotar");
+const totalAfter1 = rf.clearedTotal;
+// Identical corridor shot should hit ZERO already-cleared robots (no double counting)
+await simShot({ speed: 0.35, direction: 0, loft: 0.08 });
+until(() => rf.phase === "ready");
+assert.equal(rf.clearedTotal, totalAfter1 + rf.lastShotHits);
+assert(rf.lastShotHits < hits1, "Redan röjd korridor ger inga dubbelräknade poäng");
+// Remaining 3 shots angled to clear new areas
+await simShot({ speed: 0.55, direction: -0.25, loft: 0.14 });
+until(() => rf.phase === "ready");
+await simShot({ speed: 0.55, direction: 0.25, loft: 0.14 });
+until(() => rf.phase === "ready");
+await simShot({ speed: 0.85, direction: 0, loft: 0.18 });
+until(() => rf.phase === "results");
+assert.equal(rf.shots, 5);
+assert(rf.clearedTotal > totalAfter1);
+await shot("left"); // Spela igen -> reset check
+assert.equal(rf.shots, 0);
+assert.equal(rf.clearedTotal, 0);
+game.enterWorld();
+
+// 6. ZOMBIETÅGET: dancing friends + combo + 5 shots -> Meny
+game.enter("zombietaget");
+const zt = game.mode;
+assert.equal(zt.id, "zombietaget");
+for (let i = 0; i < 5; i++) {
+  await simShot({ speed: 0.55, direction: (i - 2) * 0.12, loft: 0.15 });
+  until(() => zt.phase === "ready" || zt.phase === "results");
+}
+assert.equal(zt.phase, "results");
+assert(zt.dancingTotal > 0, "Zombietåget ska förvandla zombier till dansande vänner");
+assert(zt.bestCombo >= 1);
+await shot("right"); // Meny
+assert.equal(game.mode.id, "menu");
+
+// 7. BLOCKKAOS: 1-step direct from Home screen
+await menuPick(3); // Blockkaos
+assert.equal(game.mode.id, "blocks");
+const blk = game.mode;
+await simShot({ speed: 0.72, direction: 0.08, loft: 0.12 });
+until(() => blk.phase === "ready" || blk.phase === "milestone");
+const d1 = blk.destroyedCount;
+assert(d1 > 0, "Blockkaos ska slå bort block");
+if (blk.phase === "ready") {
+  await simShot({ speed: 0.72, direction: -0.08, loft: 0.12 });
+  until(() => blk.phase === "ready" || blk.phase === "milestone");
+  assert(blk.destroyedCount >= d1, "Skada ska sparas mellan slag");
+}
+blk.rebuild();
+assert.equal(blk.destroyedCount, 0);
+assert(blk.blocks.every(b => b.state === "intact"));
+game.enterWorld();
+
+function sampleFlight(mode, getPos) {
+  const pts = [];
+  for (let i = 0; i < 900; i++) {
+    if (mode.phase !== "flight" && mode.phase !== "glide") break;
+    mode.update(1 / 60);
+    const pos = getPos();
+    pts.push({ x: pos.x, y: pos.y, z: pos.z });
+  }
+  let maxJump = 0;
+  let yBounces = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y, pts[i].z - pts[i - 1].z);
+    if (d > maxJump) maxJump = d;
+    if (i >= 2 && pts[i - 1].y > pts[i - 2].y && pts[i].y < pts[i - 1].y && pts[i - 1].y > 0.24) {
+      yBounces += 1;
+    }
+  }
+  return {
+    pts,
+    maxJump,
+    yBounces,
+    maxY: Math.max(...pts.map(p => p.y)),
+    peakAbsX: Math.max(...pts.map(p => Math.abs(p.x))),
+    first: pts[0],
+    last: pts[pts.length - 1],
+  };
+}
+
+// 8. FOTBOLL: real struck flight + physical bounce/curve forgiveness + endless
+await menuPick(1); // Bollsport
+assert.equal(game.navigator.view().groupId, "sports");
+await menuPick(0); // Fotboll
+assert.equal(game.mode.id, "football");
+const fb = game.mode;
+
+// 8a. Left vs Right real directional flight
+await simShot({ speed: 0.72, direction: -0.45, loft: 0.14 });
+const fbLeft = sampleFlight(fb, () => fb.ball.position);
+until(() => fb.phase === "ready");
+assert(fbLeft.last.x < -1.5, "Vänsterslag ska flyga vänster, fick x=" + fbLeft.last.x.toFixed(2));
+assert.equal(fb.lastOutcome, "goal");
+assert.equal(fb.goals, 1, "Ett mål ska räknas exakt en gång");
+
+await simShot({ speed: 0.72, direction: 0.45, loft: 0.14 });
+const fbRight = sampleFlight(fb, () => fb.ball.position);
+until(() => fb.phase === "ready");
+assert(fbRight.last.x > 1.5, "Högerslag ska flyga höger, fick x=" + fbRight.last.x.toFixed(2));
+assert.equal(fb.lastOutcome, "goal");
+
+// 8b. Low vs High real vertical arc
+await simShot({ speed: 0.72, direction: 0.4, loft: 0.03 });
+const fbLow = sampleFlight(fb, () => fb.ball.position);
+until(() => fb.phase === "ready");
+await simShot({ speed: 0.72, direction: 0.4, loft: 0.55 });
+const fbHigh = sampleFlight(fb, () => fb.ball.position);
+until(() => fb.phase === "ready");
+assert(fbHigh.maxY > fbLow.maxY + 0.6, "Högt slag ska ha högre bollbana (" + fbHigh.maxY.toFixed(2) + " vs " + fbLow.maxY.toFixed(2) + ")");
+
+// 8c. Forgiven short shot: visibly bounces forward into goal (no teleport!)
+// Reset luck so next non-ideal shot is forgiven (first) and the one after is natural
+fb.luckFlip = false;
+await simShot({ speed: 0.05, direction: 0, loft: 0.02 });
+const fbShort = sampleFlight(fb, () => fb.ball.position);
+until(() => fb.phase === "ready");
+assert.equal(fb.lastOutcome, "goal", "Förlåtet kort slag ska studsa hela vägen in i mål");
+assert(fbShort.yBounces >= 2, "Kort slag ska synligt studsa framåt (fick " + fbShort.yBounces + " studsar)");
+assert(fbShort.maxJump < 0.7, "Ingen teleportering på kort slag (maxJump=" + fbShort.maxJump.toFixed(2) + ")");
+assert(fbShort.last.z <= -13.8, "Kort slag ska korsa mållinjen fysiskt (z=" + fbShort.last.z.toFixed(2) + ")");
+
+// Unforgiven short shot stops naturally short (50% rule)
+await simShot({ speed: 0.05, direction: 0, loft: 0.02 });
+const fbShortMiss = sampleFlight(fb, () => fb.ball.position);
+until(() => fb.phase === "ready");
+assert.equal(fb.lastOutcome, "miss", "Varannan kort boll ska stanna kort naturligt");
+assert(fbShortMiss.last.z > -13.5, "Naturligt kort slag ska stanna före mållinjen");
+
+// 8d. Forgiven crooked/wide shot: launches outward first, then curves smoothly into goal!
+await simShot({ speed: 0.72, direction: 0.92, loft: 0.14 });
+const fbCurve = sampleFlight(fb, () => fb.ball.position);
+until(() => fb.phase === "ready");
+const fbCurveEarlyX = fbCurve.pts[Math.floor(fbCurve.pts.length * 0.25)].x;
+assert.equal(fb.lastOutcome, "goal", "Förlåtet snett slag ska skruva in i mål");
+assert(fbCurveEarlyX > 0.7, "Snett slag ska först flyga utåt i slagen riktning (earlyX=" + fbCurveEarlyX.toFixed(2) + ")");
+assert(fbCurve.peakAbsX > Math.abs(fbCurve.last.x) + 0.3, "Snett slag ska skruva inåt från maxutslag (peak=" + fbCurve.peakAbsX.toFixed(2) + " -> end=" + fbCurve.last.x.toFixed(2) + ")");
+assert(fbCurve.maxJump < 0.9, "Ingen teleportering på skruvslag (maxJump=" + fbCurve.maxJump.toFixed(2) + ")");
+
+// Unforgiven wide shot flies naturally wide
+await simShot({ speed: 0.72, direction: 0.92, loft: 0.14 });
+const fbWideMiss = sampleFlight(fb, () => fb.ball.position);
+until(() => fb.phase === "ready");
+assert.equal(fb.lastOutcome, "miss", "Varannan sned boll ska gå utanför naturligt");
+assert(fbWideMiss.last.x > 4.0, "Naturligt snett slag ska gå utanför stolpen");
+
+// 8e. Endless flow past 5 kicks + soft check-in at 10 -> continue to 11 -> exit
+assert.equal(fb.kicks, 8, "Fotboll ska redan ha passerat 5 straffar utan vägg");
+assert.equal(fb.phase, "ready");
+await simShot({ speed: 0.72, direction: 0.45, loft: 0.14 }); // 9th
+until(() => fb.phase === "ready");
+await simShot({ speed: 0.72, direction: 0.45, loft: 0.14 }); // 10th -> soft check-in
+until(() => fb.phase === "results");
+await shot("left"); // Fortsätt skjuta
+assert.equal(game.mode.id, "football");
+assert.equal(fb.phase, "ready");
+assert.equal(fb.kicks, 10, "Fortsätt ska inte nollställa");
+await simShot({ speed: 0.72, direction: 0.45, loft: 0.14 }); // 11th
+until(() => fb.phase === "ready");
+assert.equal(fb.kicks, 11);
+game.enterWorld();
+assert.equal(game.mode.id, "menu");
+
+console.log("Fotboll-banor OK:", {
+  leftX: +fbLeft.last.x.toFixed(2),
+  rightX: +fbRight.last.x.toFixed(2),
+  lowMaxY: +fbLow.maxY.toFixed(2),
+  highMaxY: +fbHigh.maxY.toFixed(2),
+  shortBounces: fbShort.yBounces,
+  curvePeakX: +fbCurve.peakAbsX.toFixed(2),
+  curveEndX: +fbCurve.last.x.toFixed(2),
+});
+
+// 9. BANDY: gates + physical bounce/curve forgiveness + endless
+await menuPick(1); // Bollsport
+await menuPick(1); // Bandy
+assert.equal(game.mode.id, "bandy");
+const bd = game.mode;
+await simShot({ speed: 0.65, direction: 0, loft: 0.04 }); // straight through both gates into goal
+until(() => bd.phase === "ready");
+assert(bd.gatesPassedTotal >= 2, "Bandy ska registrera portpassager");
+assert.equal(bd.goals, 1, "Bandymål ska räknas exakt en gång");
+
+// Forgiven short Bandy shot visibly hops across the ice into goal
+bd.luckFlip = false;
+await simShot({ speed: 0.04, direction: 0, loft: 0.02 });
+const bdGoalsBeforeShort = bd.goals;
+const bdShort = sampleFlight(bd, () => bd.bandyBall.position);
+assert.equal(bd.lastShotScored, true, "Bandy: förlåtet kort slag ska studsa in");
+assert.equal(bd.goals, bdGoalsBeforeShort + 1);
+until(() => bd.phase === "ready");
+assert(bdShort.yBounces >= 2, "Bandy kort slag ska studsa framåt (fick " + bdShort.yBounces + ")");
+assert(bdShort.maxJump < 0.9, "Bandy: ingen teleportering på kort slag");
+
+// Forgiven crooked Bandy shot launches outward then curves in
+bd.luckFlip = false;
+await simShot({ speed: 0.65, direction: 0.95, loft: 0.04 });
+const bdGoalsBeforeCurve = bd.goals;
+const bdCurve = sampleFlight(bd, () => bd.bandyBall.position);
+assert.equal(bd.lastShotScored, true, "Bandy: förlåtet snett slag ska skruva in");
+assert.equal(bd.goals, bdGoalsBeforeCurve + 1);
+until(() => bd.phase === "ready");
+assert(bdCurve.peakAbsX > Math.abs(bdCurve.last.x) + 0.4, "Bandy snett slag ska skruva inåt (peak=" + bdCurve.peakAbsX.toFixed(2) + " -> end=" + bdCurve.last.x.toFixed(2) + ")");
+
+for (let i = 4; i <= 10; i++) {
+  await simShot({ speed: 0.6, direction: i % 3 === 0 ? 0.65 : 0, loft: 0.04 });
+  until(() => bd.phase === "ready" || bd.phase === "results");
+  if (i < 10) assert.equal(bd.phase, "ready", "Bandy: ingen 5-skottsvägg (skott " + i + ")");
+}
+assert.equal(bd.shots, 10);
+assert(bd.goals <= bd.shots && bd.goals >= 5, "Bandy förlåtande: minst hälften mål, max ett per skott");
+assert.equal(bd.phase, "results", "Mjuk avstämning efter 10 skott");
+await shot("right"); // Meny
+assert.equal(game.mode.id, "menu");
+
+// 10. HOCKEY: board bounce + physical bounce/curve forgiveness + endless
+await menuPick(1); // Bollsport
+await menuPick(2); // Ishockey
+assert.equal(game.mode.id, "hockey");
+const hk = game.mode;
+// Angled shot aimed at side board (RINK_HALF_W = 6.8, GOAL_Z = -18, start z = 1.5 -> dx/dz = 13.0/19.5 => atan = 0.588 rad -> dir ~ 0.69)
+await simShot({ speed: 0.72, direction: 0.92, loft: 0.02 });
+until(() => hk.phase === "ready");
+assert(hk.boardBounces > 0, "Hockey ska registrera sargstuds");
+assert.equal(hk.bankGoals, 1, "Sargstuds i mål ska räknas exakt en gång");
+
+// Forgiven short Hockey shot visibly hops across the ice into goal
+hk.luckFlip = false;
+await simShot({ speed: 0.02, direction: 0, loft: 0.02 });
+const hkGoalsBeforeShort = hk.goals;
+const hkShort = sampleFlight(hk, () => hk.puckGroup.position);
+assert.equal(hk.lastOutcome, "direct-goal", "Hockey: förlåtet kort skott ska studsa in");
+assert.equal(hk.goals, hkGoalsBeforeShort + 1);
+until(() => hk.phase === "ready");
+assert(hkShort.yBounces >= 2, "Hockey kort skott ska studsa framåt (fick " + hkShort.yBounces + ")");
+assert(hkShort.maxJump < 0.9, "Hockey: ingen teleportering på kort skott");
+
+// Forgiven crooked non-bank Hockey shot glides outward then curves in
+hk.luckFlip = false;
+await simShot({ speed: 0.65, direction: 0.48, loft: 0.02 });
+const hkGoalsBeforeCurve = hk.goals;
+const hkCurve = sampleFlight(hk, () => hk.puckGroup.position);
+assert.equal(hk.lastOutcome, "direct-goal", "Hockey: förlåtet snett skott ska skruva in");
+assert.equal(hk.goals, hkGoalsBeforeCurve + 1);
+until(() => hk.phase === "ready");
+assert(hkCurve.peakAbsX > Math.abs(hkCurve.last.x) + 0.25, "Hockey snett skott ska skruva inåt (peak=" + hkCurve.peakAbsX.toFixed(2) + " -> end=" + hkCurve.last.x.toFixed(2) + ")");
+
+for (let i = 4; i <= 10; i++) {
+  await simShot({ speed: 0.7, direction: i % 2 === 0 ? -0.92 : 0.08, loft: 0.02 });
+  until(() => hk.phase === "ready" || hk.phase === "results");
+  if (i < 10) assert.equal(hk.phase, "ready", "Hockey: ingen 5-skottsvägg (skott " + i + ")");
+}
+assert.equal(hk.shots, 10);
+assert(hk.bankGoals >= 1, "Sargstudsmål ska fortfarande fungera");
+assert(hk.goals <= hk.shots && hk.goals >= 5, "Hockey förlåtande: minst hälften mål, max ett per skott");
+assert.equal(hk.phase, "results", "Mjuk avstämning efter 10 skott");
+await shot("right"); // Meny
+assert.equal(game.mode.id, "menu");
+
+// 11. BOWLING: glowing side bumpers bounce + 50% default / 100% strike toggle + endless
+await menuPick(2); // Bowling
+assert.equal(game.mode.id, "bowling");
+const bw = game.mode;
+assert.equal(bw.strikeRate, 50, "Bowling ska börja i 50%-läge");
+
+// 11a. Angled shot genuinely bounces off the side bumpers and reaches pins
+bw.luckFlip = false;
+await simShot({ speed: 0.65, direction: 0.58, loft: 0.04 });
+const bwBounces = [];
+for (let i = 0; i < 900 && bw.phase === "roll"; i++) {
+  bw.update(1 / 60);
+  bwBounces.push(bw.ball.position.x);
+}
+const firstShotBounces = bw.bumperBounces;
+until(() => bw.phase === "ready");
+assert(firstShotBounces >= 1, "Snett bowingslag ska studsa på sidkanterna (fick " + firstShotBounces + ")");
+assert(bw.totalPins >= 6, "Bowlingklotet ska nå fram och välta käglor");
+
+// 11b. 50% strike mode over 4 angled shots scores >= 2 strikes (at least ~50%, not 0%)
+bw.luckFlip = false;
+const strikesBefore50 = bw.strikes;
+for (let i = 0; i < 4; i++) {
+  await simShot({ speed: 0.62, direction: i % 2 === 0 ? 0.56 : -0.56, loft: 0.05 });
+  until(() => bw.phase === "ready");
+}
+const strikesIn50 = bw.strikes - strikesBefore50;
+assert(strikesIn50 >= 2, "50%-läge ska ge minst hälften strikes på 4 sneda slag (fick " + strikesIn50 + ")");
+
+// 11c. Toggle to 100% strike mode -> every single angled shot is a STRIKE!
+bw.setStrikeRate(100);
+assert.equal(bw.strikeRate, 100);
+const strikesBefore100 = bw.strikes;
+for (let i = 0; i < 5; i++) {
+  await simShot({ speed: 0.55, direction: i % 2 === 0 ? 0.64 : -0.64, loft: 0.08 });
+  until(() => bw.phase === "ready" || bw.phase === "results");
+  assert.equal(bw.lastOutcome, "strike", "100%-läge ska alltid ge strike (slag " + (i + 1) + ")");
+}
+assert.equal(bw.strikes - strikesBefore100, 5, "Alla 5 slag i 100%-läge ska bli strikes");
+assert.equal(bw.shots, 10);
+assert.equal(bw.phase, "results", "Mjuk avstämning efter 10 klot i Bowling");
+await shot("right"); // Meny
+assert.equal(game.mode.id, "menu");
+console.log("Bowling OK:", {
+  firstShotBounces,
+  totalBumperBounces: bw.totalBumperBounces,
+  strikesIn50,
+  totalStrikes: bw.strikes,
+});
+
+// 12. HOPPTÄVLING: endless rolling show jumping with forgiving rosette awards + 10-shot milestone
+await menuPick(0); // Häst & Ponny
+await menuPick(3); // Hopptävling
+assert.equal(game.mode.id, "hopptavling");
+const sj = game.mode;
+for (let i = 0; i < 10; i++) {
+  await simShot({ speed: i % 3 === 0 ? 0.18 : 0.65, direction: i % 2 === 0 ? -0.08 : 0.08, loft: 0.22 });
+  until(() => sj.phase === "ready" || sj.phase === "milestone");
+  if (i < 9) assert.equal(sj.phase, "ready", "Hopptävling rullar på utan 5-skottsvägg");
+}
+assert.equal(sj.shots, 10);
+assert(sj.rosettes >= 8, "Hopptävling ska vara förlåtande med rosetter (fick " + sj.rosettes + ")");
+assert.equal(sj.phase, "milestone", "Mjuk avstämning efter 10 hopp");
+await shot("right"); // Meny
+assert.equal(game.mode.id, "menu");
+
+// 13. GALOPPLOPP: 4-pony meadow race with rubber-band rivals & rolling finish
+await menuPick(0); // Häst & Ponny
+await menuPick(4); // Galopplopp
+assert.equal(game.mode.id, "galopplopp");
+const gr = game.mode;
+for (let i = 0; i < 4; i++) {
+  await simShot({ speed: 0.72, direction: 0, loft: 0.18 });
+  until(() => gr.phase === "ready" || gr.phase === "milestone");
+}
+assert(gr.racesWon >= 1, "Galopplopp ska gå i mål efter några slag (fick " + gr.racesWon + ")");
+game.enterWorld();
+assert.equal(game.mode.id, "menu");
+
+// 14. GULDÄPPLEJAKT: orchard treasure hunt with pony trotting & munching
+await menuPick(0); // Häst & Ponny
+await menuPick(5); // Guldäpplejakt
+assert.equal(game.mode.id, "guldapplejakt");
+const ga = game.mode;
+for (const dir of [-0.25, 0, 0.28]) {
+  await simShot({ speed: 0.45, direction: dir, loft: 0.2 });
+  until(() => ga.phase === "ready");
+}
+assert.equal(ga.shots, 3);
+assert(ga.treasures >= 6, "Guldäpplejakt ska ge skatter på varje slag (fick " + ga.treasures + ")");
+game.enterWorld();
+assert.equal(game.mode.id, "menu");
+
+// 15. PONNYSPA: 4 grooming stations + flower crown + happiness hearts
+await menuPick(0); // Häst & Ponny
+await menuPick(6); // Ponnyspa
+assert.equal(game.mode.id, "ponnyspa");
+const spa = game.mode;
+const seenStations = new Set();
+for (const dir of [-0.6, -0.18, 0.18, 0.6]) {
+  await simShot({ speed: 0.35, direction: dir, loft: 0.12 });
+  until(() => spa.phase === "ready");
+  if (spa.lastStation) seenStations.add(spa.lastStation);
+}
+assert.equal(spa.happiness, 4, "Ponnyspa ska öka lyckan på varje slag");
+assert(seenStations.size >= 3, "Ponnyspa ska träffa olika spa-stationer (fick " + [...seenStations].join(",") + ")");
+game.enterWorld();
+assert.equal(game.mode.id, "menu");
+
+
+// 16. TRÄDGÅRDSKRIGET: Garden Warfare lawn defense, splash + power-ups + endless waves
+await menuPick(4); // Robotar & Zombies
+await menuPick(3); // Trädgårdskriget
+assert.equal(game.mode.id, "tradgardskriget");
+const gw = game.mode;
+assert.equal(gw.wave, 1);
+// Shoot toward the power-ups & zombie ranks until Wave 1 clears into Wave 2!
+const dirs = [0, -0.35, 0.35, -0.18, 0.18, 0, -0.3, 0.3];
+for (let i = 0; i < dirs.length && gw.wave === 1; i++) {
+  await simShot({ speed: 0.48 + (i % 3) * 0.12, direction: dirs[i], loft: 0.18 });
+  until(() => gw.phase === "ready" || gw.phase === "milestone");
+  if (gw.phase === "milestone") await shot("left");
+}
+assert(gw.zombiesKnocked >= 5, "Trädgårdskriget ska slå ner zombies (fick " + gw.zombiesKnocked + ")");
+assert(gw.powerUpsTriggered >= 1, "Trädgårdskriget ska utlösa trädgårdsbomber (fick " + gw.powerUpsTriggered + ")");
+assert(gw.wave >= 2 && gw.wavesCleared >= 1, "Trädgårdskriget ska rulla vidare till Våg 2 (fick våg " + gw.wave + ")");
+game.enterWorld();
+assert.equal(game.mode.id, "menu");
+
+console.log("Alla 16 spellägen (inkl. Trädgårdskriget) + världsmeny + hårdvaruflöde + fysik OK!");
