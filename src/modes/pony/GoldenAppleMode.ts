@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
-import { getMeadowGrassTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
-import { buildOrganicDeciduousTree, buildWildflowerMeadow } from "./ponyScenery";
+import { getRusticWoodTextures } from "../shared/proceduralTextures";
+import { buildOrganicDeciduousTree, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -52,7 +52,7 @@ const HOME_POS = new THREE.Vector3(-1.9, 0, 7.6);
 export class GoldenAppleMode implements GameMode {
   readonly id = "guldapplejakt" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 240);
+  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 650);
   private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
   private readonly fx = new AaaFxSystem(90);
   private countryside: CountrysideHandle | null = null;
@@ -94,7 +94,7 @@ export class GoldenAppleMode implements GameMode {
 
   private buildOrchard(): void {
     this.scene.background = new THREE.Color(0x80ccf9);
-    this.scene.fog = new THREE.Fog(0xebd7bc, 68, 225);
+    this.scene.fog = new THREE.Fog(0xdce6d4, 185, 540);
 
     this.scene.add(new THREE.HemisphereLight(0xfffdf2, 0x4f913d, 1.25));
     const sun = new THREE.DirectionalLight(0xfff0c8, 1.55);
@@ -110,25 +110,20 @@ export class GoldenAppleMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
-    this.countryside = buildCountrysideBackdrop({ radius: 58 });
+    this.countryside = buildCountrysideBackdrop({
+      radius: 60,
+      horizonVariant: "nordic-farm",
+      horizonRadius: 215,
+      horizonHeight: 168,
+      horizonBottomY: -40,
+      horizonCenterZ: -25,
+    });
     this.scene.add(this.countryside.group, this.fx.group);
 
-    // Sunlit pasture
+    // Sunlit photorealistic orchard pasture
     const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(180, 190),
-      (() => {
-        const tex = getMeadowGrassTextures();
-        if (tex) {
-          tex.map.repeat.set(18, 19);
-          if (tex.bumpMap) tex.bumpMap.repeat.set(18, 19);
-        }
-        return new THREE.MeshStandardMaterial({
-          color: tex ? 0xffffff : 0x5aa643,
-          ...(tex ? { map: tex.map, bumpMap: tex.bumpMap, bumpScale: 0.04 } : {}),
-          roughness: 0.88,
-          metalness: 0.02,
-        });
-      })(),
+      new THREE.PlaneGeometry(420, 420),
+      createPastureGroundMaterial(42, 42),
     );
     grass.rotation.x = -Math.PI / 2;
     grass.position.set(0, 0, -25);

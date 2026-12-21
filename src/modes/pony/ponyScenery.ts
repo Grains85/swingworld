@@ -1,11 +1,96 @@
 import * as THREE from "three";
+import { createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
 import {
+  getArenaSandTextures,
   getBirchBarkTextures,
   getFaluRedPlankTextures,
   getMeadowGrassTextures,
   getRusticWoodTextures,
   getSoftGlowTexture,
 } from "../shared/proceduralTextures";
+
+export type EquestrianHorizonVariant = "nordic-farm" | "equestrian-arena" | "gallop-meadow";
+
+const HORIZON_URLS: Record<EquestrianHorizonVariant, string> = {
+  "nordic-farm": "/assets/arenas/nordic-farm-horizon.webp",
+  "equestrian-arena": "/assets/arenas/equestrian-arena-horizon.webp",
+  "gallop-meadow": "/assets/arenas/gallop-meadow-horizon.webp",
+};
+
+/** Photorealistic 360° Nordic equestrian panorama mounted on a seamless mirrored cylinder. */
+export function createEquestrianHorizon(
+  variant: EquestrianHorizonVariant,
+  opts: {
+    radius?: number;
+    height?: number;
+    bottomY?: number;
+    centerX?: number;
+    centerZ?: number;
+    rotationY?: number;
+    repeatX?: number;
+  } = {},
+): THREE.Mesh {
+  return createHorizonCylinder({
+    url: HORIZON_URLS[variant],
+    radius: opts.radius ?? 215,
+    height: opts.height ?? 168,
+    bottomY: opts.bottomY ?? -34,
+    centerX: opts.centerX ?? 0,
+    centerZ: opts.centerZ ?? 0,
+    repeatX: opts.repeatX ?? 2,
+    fallbackColor: 0x9bc7e8,
+    fog: false,
+    rotationY: opts.rotationY ?? Math.PI * 0.5,
+  });
+}
+
+/** Photorealistic sunlit Scandinavian meadow grass PBR material (16x anisotropy, headless-Node safe). */
+export function createPastureGroundMaterial(
+  repeatX: number,
+  repeatY: number,
+  tint = 0xffffff,
+): THREE.MeshStandardMaterial {
+  const map = loadArenaTexture("/assets/arenas/pasture-grass-pro.webp", { repeatX, repeatY });
+  const proc = getMeadowGrassTextures();
+  let bumpMap: THREE.CanvasTexture | undefined;
+  if (proc?.bumpMap) {
+    bumpMap = proc.bumpMap.clone();
+    bumpMap.repeat.set(repeatX, repeatY);
+    bumpMap.needsUpdate = true;
+  }
+  return new THREE.MeshStandardMaterial({
+    color: map ? tint : 0x5aa643,
+    ...(map ? { map } : {}),
+    ...(bumpMap ? { bumpMap, bumpScale: 0.045 } : {}),
+    roughness: 0.9,
+    metalness: 0.02,
+    envMapIntensity: 0.55,
+  });
+}
+
+/** Photorealistic groomed quartz/fiber riding-arena sand PBR material (16x anisotropy, headless-Node safe). */
+export function createArenaSandMaterial(
+  repeatX: number,
+  repeatY: number,
+  tint = 0xffffff,
+): THREE.MeshStandardMaterial {
+  const map = loadArenaTexture("/assets/arenas/arena-sand-pro.webp", { repeatX, repeatY });
+  const proc = getArenaSandTextures();
+  let bumpMap: THREE.CanvasTexture | undefined;
+  if (proc?.bumpMap) {
+    bumpMap = proc.bumpMap.clone();
+    bumpMap.repeat.set(repeatX, repeatY);
+    bumpMap.needsUpdate = true;
+  }
+  return new THREE.MeshStandardMaterial({
+    color: map ? tint : 0xe4c792,
+    ...(map ? { map } : {}),
+    ...(bumpMap ? { bumpMap, bumpScale: 0.055 } : {}),
+    roughness: 0.92,
+    metalness: 0.01,
+    envMapIntensity: 0.45,
+  });
+}
 
 function seeded(seed: number): () => number {
   let a = (seed * 2654435761) >>> 0;
@@ -62,31 +147,35 @@ function getMaterials() {
     roughness: 0.92,
   });
 
+  const foliageMap = loadArenaTexture("/assets/arenas/pasture-grass-pro.webp", { repeatX: 2.5, repeatY: 2.5 });
   const grassBump = getMeadowGrassTextures()?.bumpMap;
-  const leafBump = grassBump ? { bumpMap: grassBump, bumpScale: 0.06 } : {};
+  const leafTex = {
+    ...(foliageMap ? { map: foliageMap } : {}),
+    ...(grassBump ? { bumpMap: grassBump, bumpScale: 0.16 } : {}),
+  };
   const oakLeaves = [
-    new THREE.MeshStandardMaterial({ color: 0x2f692b, roughness: 0.86, ...leafBump }), // deep shaded base
-    new THREE.MeshStandardMaterial({ color: 0x428234, roughness: 0.82, ...leafBump }), // lush mid
-    new THREE.MeshStandardMaterial({ color: 0x5c9e3d, roughness: 0.78, ...leafBump }), // sunlit golden-green crown
-    new THREE.MeshStandardMaterial({ color: 0x72ab42, roughness: 0.76, ...leafBump }), // warm golden rim tuft
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0x6e8c58 : 0x2c5c26, roughness: 0.92, envMapIntensity: 0.65, ...leafTex }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0x86a666 : 0x3e7430, roughness: 0.9, envMapIntensity: 0.7, ...leafTex }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0xa2bd74 : 0x548c38, roughness: 0.88, envMapIntensity: 0.75, ...leafTex }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0xb8cc82 : 0x6a9d40, roughness: 0.86, envMapIntensity: 0.78, ...leafTex }),
   ];
 
   const birchLeaves = [
-    new THREE.MeshStandardMaterial({ color: 0x4e943a, roughness: 0.82, ...leafBump }),
-    new THREE.MeshStandardMaterial({ color: 0x6db246, roughness: 0.78, ...leafBump }),
-    new THREE.MeshStandardMaterial({ color: 0x92c652, roughness: 0.74, ...leafBump }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0x8ead6c : 0x468436, roughness: 0.9, envMapIntensity: 0.7, ...leafTex }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0xa8c47a : 0x62a040, roughness: 0.88, envMapIntensity: 0.75, ...leafTex }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0xc4d88c : 0x82b44c, roughness: 0.85, envMapIntensity: 0.8, ...leafTex }),
   ];
 
   const appleLeaves = [
-    new THREE.MeshStandardMaterial({ color: 0x2d682a, roughness: 0.84, ...leafBump }),
-    new THREE.MeshStandardMaterial({ color: 0x458b35, roughness: 0.8, ...leafBump }),
-    new THREE.MeshStandardMaterial({ color: 0x63a640, roughness: 0.76, ...leafBump }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0x6a8d54 : 0x2c6028, roughness: 0.9, envMapIntensity: 0.68, ...leafTex }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0x86aa66 : 0x407e32, roughness: 0.88, envMapIntensity: 0.72, ...leafTex }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0xa2c074 : 0x5a963c, roughness: 0.85, envMapIntensity: 0.76, ...leafTex }),
   ];
 
   const spruceMats = [
-    new THREE.MeshStandardMaterial({ color: 0x1d4b29, roughness: 0.88 }),
-    new THREE.MeshStandardMaterial({ color: 0x265c32, roughness: 0.86 }),
-    new THREE.MeshStandardMaterial({ color: 0x316d3b, roughness: 0.82 }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0x4a6b48 : 0x1b4224, roughness: 0.93, envMapIntensity: 0.55, ...leafTex }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0x587a52 : 0x24502c, roughness: 0.91, envMapIntensity: 0.6, ...leafTex }),
+    new THREE.MeshStandardMaterial({ color: foliageMap ? 0x688c5e : 0x2e6036, roughness: 0.89, envMapIntensity: 0.65, ...leafTex }),
   ];
 
   const faluPlank = new THREE.MeshStandardMaterial({
@@ -268,8 +357,16 @@ export function buildOrganicDeciduousTree(
 
   for (let i = 0; i < clusterSpecs.length; i++) {
     const [cx, cy, cz, cr, matIdx] = clusterSpecs[i];
+    const puffGeo = new THREE.IcosahedronGeometry(cr, 2);
+    const pAttr = puffGeo.attributes.position as THREE.BufferAttribute;
+    for (let vi = 0; vi < pAttr.count; vi++) {
+      const vx = pAttr.getX(vi), vy = pAttr.getY(vi), vz = pAttr.getZ(vi);
+      const n = 0.86 + 0.28 * Math.abs(Math.sin(vx * 3.7 + vy * 2.9 + vz * 4.1 + i * 1.7));
+      pAttr.setXYZ(vi, vx * n, vy * (0.85 + 0.2 * n), vz * n);
+    }
+    puffGeo.computeVertexNormals();
     const puff = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(cr, 1),
+      puffGeo,
       leafPalette[matIdx % leafPalette.length],
     );
     puff.position.set(cx + (rand() - 0.5) * 0.22, cy + (rand() - 0.5) * 0.16, cz + (rand() - 0.5) * 0.22);

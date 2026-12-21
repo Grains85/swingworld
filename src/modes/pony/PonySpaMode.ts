@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
-import { getMeadowGrassTextures, getRusticWoodTextures, getSoftGlowTexture, getStoneCourtyardTextures } from "../shared/proceduralTextures";
-import { buildFaluBarn, buildFlowerBox, buildWildflowerMeadow, buildWoodFenceRun } from "./ponyScenery";
+import { getRusticWoodTextures, getSoftGlowTexture, getStoneCourtyardTextures } from "../shared/proceduralTextures";
+import { buildFaluBarn, buildFlowerBox, buildWildflowerMeadow, buildWoodFenceRun , createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -46,7 +46,7 @@ const PONY_POS = new THREE.Vector3(0, 0, -2.5);
 export class PonySpaMode implements GameMode {
   readonly id = "ponnyspa" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 450);
+  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 650);
   private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
   private readonly fx = new AaaFxSystem(90);
   private countryside: CountrysideHandle | null = null;
@@ -87,7 +87,7 @@ export class PonySpaMode implements GameMode {
 
   private buildPaddock(): void {
     this.scene.background = new THREE.Color(0x94d8fc);
-    this.scene.fog = new THREE.Fog(0xebd7bc, 68, 225);
+    this.scene.fog = new THREE.Fog(0xdce6d4, 185, 540);
 
     this.scene.add(new THREE.HemisphereLight(0xfffaf5, 0x5c9c4a, 1.25));
     const sun = new THREE.DirectionalLight(0xfff2da, 1.45);
@@ -103,29 +103,44 @@ export class PonySpaMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
-    this.countryside = buildCountrysideBackdrop({ radius: 56, includeBarn: false });
+    this.countryside = buildCountrysideBackdrop({
+      radius: 56,
+      includeBarn: false,
+      horizonVariant: "nordic-farm",
+      horizonRadius: 210,
+      horizonHeight: 165,
+      horizonBottomY: -38,
+      horizonCenterZ: -8,
+    });
     this.scene.add(this.countryside.group, this.fx.group);
 
-    // Meadow
+    // Photorealistic Scandinavian meadow
     const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(160, 160),
-      (() => {
-        const tex = getMeadowGrassTextures();
-        if (tex) {
-          tex.map.repeat.set(16, 16);
-          if (tex.bumpMap) tex.bumpMap.repeat.set(16, 16);
-        }
-        return new THREE.MeshStandardMaterial({
-          color: tex ? 0xffffff : 0x5aa643,
-          ...(tex ? { map: tex.map, bumpMap: tex.bumpMap, bumpScale: 0.04 } : {}),
-          roughness: 0.88,
-          metalness: 0.02,
-        });
-      })(),
+      new THREE.PlaneGeometry(400, 400),
+      createPastureGroundMaterial(40, 40),
     );
     grass.rotation.x = -Math.PI / 2;
+    grass.position.set(0, 0, -8);
     grass.receiveShadow = true;
     this.scene.add(grass);
+
+    // Groomed warm sand walkway connecting tee cleanly to cobblestone spa courtyard rim
+    const walkway = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 7.8),
+      createArenaSandMaterial(1.0, 2.5, 0xfaf2e2),
+    );
+    walkway.rotation.x = -Math.PI / 2;
+    walkway.position.set(0, 0.014, 3.55);
+    walkway.receiveShadow = true;
+    this.scene.add(walkway);
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0x6f4e32, roughness: 0.86 });
+    for (const sx of [-1.66, 1.66]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 7.8), curbMat);
+      curb.position.set(sx, 0.05, 3.55);
+      curb.castShadow = true;
+      curb.receiveShadow = true;
+      this.scene.add(curb);
+    }
 
     // Scandinavian cobblestone courtyard around the pony
     const stoneTex = getStoneCourtyardTextures();

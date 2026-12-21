@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
-import { getMeadowGrassTextures, getMowedTurfTextures } from "../shared/proceduralTextures";
-import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow } from "./ponyScenery";
+import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -26,7 +25,7 @@ type Obstacle = {
 export class KnattecupenMode implements GameMode {
   readonly id = "knattecupen" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 450);
+  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 650);
   private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
   private readonly fx = new AaaFxSystem(90);
   private countryside: CountrysideHandle | null = null;
@@ -71,7 +70,7 @@ export class KnattecupenMode implements GameMode {
 
   private buildArena(): void {
     this.scene.background = new THREE.Color(0x88c9f8);
-    this.scene.fog = new THREE.Fog(0xebd7bc, 68, 225);
+    this.scene.fog = new THREE.Fog(0xdce6d4, 185, 540);
 
     this.scene.add(new THREE.HemisphereLight(0xf6fbff, 0x4b873b, 1.15));
     const sun = new THREE.DirectionalLight(0xfff2d6, 1.5);
@@ -87,41 +86,28 @@ export class KnattecupenMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
-    this.countryside = buildCountrysideBackdrop({ radius: 52 });
+    this.countryside = buildCountrysideBackdrop({
+      radius: 56,
+      horizonVariant: "equestrian-arena",
+      horizonRadius: 215,
+      horizonHeight: 175,
+      horizonBottomY: -56,
+      horizonCenterZ: -35,
+    });
     this.scene.add(this.countryside.group, this.fx.group);
 
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(140, 180),
-      (() => {
-        const tex = getMeadowGrassTextures();
-        if (tex) {
-          tex.map.repeat.set(14, 18);
-          if (tex.bumpMap) tex.bumpMap.repeat.set(14, 18);
-        }
-        return new THREE.MeshStandardMaterial({
-          color: tex ? 0xffffff : 0x5aa643,
-          ...(tex ? { map: tex.map, bumpMap: tex.bumpMap, bumpScale: 0.04 } : {}),
-          roughness: 0.88,
-          metalness: 0.02,
-        });
-      })(),
+      new THREE.PlaneGeometry(420, 420),
+      createPastureGroundMaterial(42, 42),
     );
     ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, 0, -35);
     ground.receiveShadow = true;
     this.scene.add(ground);
 
-    const turfTex = getMowedTurfTextures();
-    if (turfTex) {
-      turfTex.map.repeat.set(2, 16);
-      if (turfTex.bumpMap) turfTex.bumpMap.repeat.set(2, 16);
-    }
     const lane = new THREE.Mesh(
       new THREE.PlaneGeometry(14, 110),
-      new THREE.MeshStandardMaterial({
-        color: turfTex ? 0xf2ffe8 : 0x73b84c,
-        ...(turfTex ? { map: turfTex.map, ...(turfTex.bumpMap ? { bumpMap: turfTex.bumpMap, bumpScale: 0.04 } : {}) } : {}),
-        roughness: 0.86,
-      }),
+      createArenaSandMaterial(2.5, 20, 0xfaf2e2),
     );
     lane.rotation.x = -Math.PI / 2;
     lane.position.set(0, 0.01, -36);

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
-import { getArenaSandTextures, getFaluRedPlankTextures, getMeadowGrassTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
-import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow } from "./ponyScenery";
+import { getFaluRedPlankTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
+import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -51,7 +51,7 @@ const OBSTACLE_CYCLE: { kind: ObstacleKind; label: string; height: number }[] = 
 export class ShowJumpingMode implements GameMode {
   readonly id = "hopptavling" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 240);
+  readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 650);
   private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
   private readonly fx = new AaaFxSystem(90);
   private countryside: CountrysideHandle | null = null;
@@ -95,7 +95,7 @@ export class ShowJumpingMode implements GameMode {
 
   private buildArena(): void {
     this.scene.background = new THREE.Color(0x7cc8f8);
-    this.scene.fog = new THREE.Fog(0xebd7bc, 68, 225);
+    this.scene.fog = new THREE.Fog(0xdce6d4, 195, 560);
 
     this.scene.add(new THREE.HemisphereLight(0xf8fcff, 0x569644, 1.2));
     const sun = new THREE.DirectionalLight(0xfff3d4, 1.55);
@@ -111,43 +111,30 @@ export class ShowJumpingMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
-    this.countryside = buildCountrysideBackdrop({ radius: 62 });
+    this.countryside = buildCountrysideBackdrop({
+      radius: 66,
+      horizonVariant: "equestrian-arena",
+      horizonRadius: 230,
+      horizonHeight: 185,
+      horizonBottomY: -60,
+      horizonCenterZ: -44,
+    });
     this.scene.add(this.countryside.group, this.fx.group);
 
-    // Outer meadow grass
+    // Outer photorealistic pasture meadow
     const meadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(180, 220),
-      (() => {
-        const tex = getMeadowGrassTextures();
-        if (tex) {
-          tex.map.repeat.set(18, 22);
-          if (tex.bumpMap) tex.bumpMap.repeat.set(18, 22);
-        }
-        return new THREE.MeshStandardMaterial({
-          color: tex ? 0xffffff : 0x5aa643,
-          ...(tex ? { map: tex.map, bumpMap: tex.bumpMap, bumpScale: 0.04 } : {}),
-          roughness: 0.88,
-          metalness: 0.02,
-        });
-      })(),
+      new THREE.PlaneGeometry(540, 540),
+      createPastureGroundMaterial(44, 44),
     );
     meadow.rotation.x = -Math.PI / 2;
+    meadow.position.set(0, 0, -44);
     meadow.receiveShadow = true;
     this.scene.add(meadow);
 
-    // Groomed Nordic show-jumping sand ring with PBR sand grain & raked grooves
-    const sandTex = getArenaSandTextures();
-    if (sandTex) {
-      sandTex.map.repeat.set(4, 28);
-      if (sandTex.bumpMap) sandTex.bumpMap.repeat.set(4, 28);
-    }
+    // Groomed Nordic show-jumping quartz/fiber sand ring
     const sand = new THREE.Mesh(
       new THREE.PlaneGeometry(18, 130),
-      new THREE.MeshStandardMaterial({
-        color: sandTex ? 0xf7ecd6 : 0xe6ca98,
-        ...(sandTex ? { map: sandTex.map, ...(sandTex.bumpMap ? { bumpMap: sandTex.bumpMap, bumpScale: 0.05 } : {}) } : {}),
-        roughness: 0.88,
-      }),
+      createArenaSandMaterial(3.5, 24, 0xfaf2e2),
     );
     const curbWoodTex = getRusticWoodTextures();
     const curbMat = new THREE.MeshStandardMaterial({

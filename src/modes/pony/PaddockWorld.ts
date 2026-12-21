@@ -6,9 +6,10 @@ import {
   buildFaluBarn,
   buildNordicSpruce,
   buildOrganicDeciduousTree,
-  buildSunlitHills,
   buildWildflowerMeadow,
   buildWoodFenceRun,
+  createEquestrianHorizon,
+  createPastureGroundMaterial,
 } from "./ponyScenery";
 
 export const TEE = new THREE.Vector3(0, 0, 8.4);
@@ -25,7 +26,7 @@ export class PaddockWorld {
   private dustLife = 0;
 
   constructor() {
-    this.scene.fog = new THREE.Fog(0xe8d4b4, 42, 145);
+    this.scene.fog = new THREE.Fog(0xdce6d4, 175, 520);
 
     const hemi = new THREE.HemisphereLight(0xfff1d2, 0x99a653, 1.65);
     this.scene.add(hemi);
@@ -53,7 +54,22 @@ export class PaddockWorld {
     this.scene.add(rim);
 
     // Build a full 3D Scandinavian golden-hour pasture framing the Meadow
-    this.scene.add(buildSunlitHills(46));
+    this.scene.add(
+      createEquestrianHorizon("nordic-farm", {
+        radius: 195,
+        height: 155,
+        bottomY: -34,
+        centerZ: -8,
+      }),
+    );
+    const outerPasture = new THREE.Mesh(
+      new THREE.PlaneGeometry(400, 400),
+      createPastureGroundMaterial(40, 40, 0xf6f6ea),
+    );
+    outerPasture.rotation.x = -Math.PI / 2;
+    outerPasture.position.set(0, -0.02, -8);
+    outerPasture.receiveShadow = true;
+    this.scene.add(outerPasture);
     this.scene.add(buildWoodFenceRun(-26, -24, 26, -24, "white", 3.8));
     this.scene.add(buildWoodFenceRun(-26, -24, -26, 12, "white", 3.8));
     this.scene.add(buildWoodFenceRun(26, -24, 26, 12, "white", 3.8));
@@ -72,7 +88,7 @@ export class PaddockWorld {
             : buildNordicSpruce(i * 11 + 1);
       const tx = Math.cos(ang) * dist;
       const tz = Math.sin(ang) * dist - 4;
-      if (Math.hypot(tx - -22, tz - -34) < 10.5) continue;
+      if (Math.hypot(tx - -22, tz - -34) < 10.5 || (Math.abs(tx) < 12 && tz < -18)) continue;
       tree.position.set(tx, 0, tz);
       tree.scale.setScalar(0.88 + (i % 4) * 0.14);
       this.scene.add(tree);

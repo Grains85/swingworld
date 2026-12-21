@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
-import { getMeadowGrassTextures, getMowedTurfTextures } from "../shared/proceduralTextures";
-import { buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow } from "./ponyScenery";
+import { buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -45,7 +44,7 @@ const RACER_IDS: PonyChoice[] = ["sno", "sol", "domino", "kanel"];
 export class GallopRaceMode implements GameMode {
   readonly id = "galopplopp" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 450);
+  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 700);
   private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
   private readonly fx = new AaaFxSystem(90);
   private countryside: CountrysideHandle | null = null;
@@ -84,7 +83,7 @@ export class GallopRaceMode implements GameMode {
 
   private buildTrack(): void {
     this.scene.background = new THREE.Color(0x78c7f7);
-    this.scene.fog = new THREE.Fog(0xebd7bc, 68, 225);
+    this.scene.fog = new THREE.Fog(0xdce6d4, 225, 620);
 
     this.scene.add(new THREE.HemisphereLight(0xf6fbff, 0x4f913d, 1.2));
     const sun = new THREE.DirectionalLight(0xfff1cf, 1.55);
@@ -100,45 +99,33 @@ export class GallopRaceMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
-    this.countryside = buildCountrysideBackdrop({ radius: 72 });
+    this.countryside = buildCountrysideBackdrop({
+      radius: 74,
+      horizonVariant: "gallop-meadow",
+      horizonRadius: 265,
+      horizonHeight: 205,
+      horizonBottomY: -46,
+      horizonCenterZ: -55,
+    });
     this.scene.add(this.countryside.group, this.fx.group);
 
-    // Wide meadow
+    // Wide photorealistic Scandinavian meadow
     const meadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(200, 260),
-      (() => {
-        const tex = getMeadowGrassTextures();
-        if (tex) {
-          tex.map.repeat.set(20, 26);
-          if (tex.bumpMap) tex.bumpMap.repeat.set(20, 26);
-        }
-        return new THREE.MeshStandardMaterial({
-          color: tex ? 0xffffff : 0x5aa643,
-          ...(tex ? { map: tex.map, bumpMap: tex.bumpMap, bumpScale: 0.04 } : {}),
-          roughness: 0.88,
-          metalness: 0.02,
-        });
-      })(),
+      new THREE.PlaneGeometry(520, 520),
+      createPastureGroundMaterial(50, 50),
     );
     meadow.rotation.x = -Math.PI / 2;
     meadow.position.set(0, 0, -55);
     meadow.receiveShadow = true;
     this.scene.add(meadow);
 
-    // Four alternating mowed turf lanes with rich grass PBR grain
-    const turfTex = getMowedTurfTextures();
-    if (turfTex) {
-      turfTex.map.repeat.set(1, 28);
-      if (turfTex.bumpMap) turfTex.bumpMap.repeat.set(1, 28);
-    }
+    // Four alternating sunlit mowed racing turf lanes
+    const laneMatLight = createPastureGroundMaterial(0.8, 36, 0xebf8d8);
+    const laneMatDark = createPastureGroundMaterial(0.8, 36, 0xd0e6bc);
     for (let i = 0; i < 4; i++) {
       const lane = new THREE.Mesh(
         new THREE.PlaneGeometry(2.6, 150),
-        new THREE.MeshStandardMaterial({
-          color: turfTex ? (i % 2 === 0 ? 0xf6ffec : 0xdff2d2) : i % 2 === 0 ? 0x6ec04c : 0x62b342,
-          ...(turfTex ? { map: turfTex.map, ...(turfTex.bumpMap ? { bumpMap: turfTex.bumpMap, bumpScale: 0.04 } : {}) } : {}),
-          roughness: 0.84,
-        }),
+        i % 2 === 0 ? laneMatLight : laneMatDark,
       );
       lane.rotation.x = -Math.PI / 2;
       lane.position.set(LANE_X[i], 0.012, -58);

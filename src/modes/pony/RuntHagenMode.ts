@@ -39,7 +39,7 @@ type Phase = "ready" | "flight" | "follow" | "milestone";
 export class RuntHagenMode implements GameMode {
   readonly id = "runt-hagen" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 320);
+  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 750);
 
   private readonly assets: HorseAssets;
   private readonly audio: GameAudio;

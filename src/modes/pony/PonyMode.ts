@@ -69,7 +69,7 @@ export class PonyMode implements GameMode {
     this.world = new PaddockWorld();
     this.scene = this.world.scene;
     this.aaa = createAaaSceneHandle(this.scene, "countryside-golden");
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 260);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
     this.camera.position.copy(this.camPos);
   }
 

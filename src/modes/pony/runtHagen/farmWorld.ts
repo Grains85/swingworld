@@ -1,9 +1,6 @@
 import * as THREE from "three";
-import {
-  getArenaSandTextures,
-  getMeadowGrassTextures,
-  getRusticWoodTextures,
-} from "../../shared/proceduralTextures";
+import { getRusticWoodTextures } from "../../shared/proceduralTextures";
+import { createArenaSandMaterial, createEquestrianHorizon, createPastureGroundMaterial } from "../ponyScenery";
 import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree } from "../ponyScenery";
 import {
   BRIDGE_CENTER,
@@ -173,7 +170,7 @@ export function createSaddleAndRosette(): THREE.Group {
 }
 
 export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
-  scene.fog = new THREE.Fog(0xe8d4b4, 95, 270);
+  scene.fog = new THREE.Fog(0xdce6d4, 260, 720);
 
   // Warm Nordic summer lighting
   const hemi = new THREE.HemisphereLight(0xfffcf2, 0x4b8738, 1.15);
@@ -215,71 +212,31 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   const pollenDummy = new THREE.Object3D();
   scene.add(pollenMesh);
 
-  // Procedural PBR textures (headless-Node safe)
-  const meadowTex = getMeadowGrassTextures();
-  const woodTex = getRusticWoodTextures();
-  const tileTex = (tex: THREE.CanvasTexture | undefined, rx: number, ry: number) => {
-    if (!tex) return undefined;
-    const c = tex.clone();
-    c.repeat.set(rx, ry);
-    c.needsUpdate = true;
-    return c;
-  };
+  // Photorealistic 360° Swedish farm countryside horizon
+  scene.add(
+    createEquestrianHorizon("nordic-farm", {
+      radius: 310,
+      height: 235,
+      bottomY: -46,
+      centerZ: -32,
+    }),
+  );
 
-  // Main sprawling meadow (260m x 260m)
-  const meadowMatParams: THREE.MeshStandardMaterialParameters = {
-    color: meadowTex ? 0xffffff : 0x5ca942,
-    roughness: 0.92,
-  };
-  if (meadowTex) {
-    meadowMatParams.map = tileTex(meadowTex.map, 32, 32);
-    if (meadowTex.bumpMap) {
-      meadowMatParams.bumpMap = tileTex(meadowTex.bumpMap, 32, 32);
-      meadowMatParams.bumpScale = 0.08;
-    }
-    if (meadowTex.roughnessMap) {
-      meadowMatParams.roughnessMap = tileTex(meadowTex.roughnessMap, 32, 32);
-    }
-  }
+  // Procedural PBR textures (headless-Node safe)
+  const woodTex = getRusticWoodTextures();
+
+  // Main sprawling photorealistic Scandinavian pasture meadow (620m x 620m)
   const meadow = new THREE.Mesh(
-    new THREE.PlaneGeometry(280, 280),
-    new THREE.MeshStandardMaterial(meadowMatParams),
+    new THREE.PlaneGeometry(620, 620),
+    createPastureGroundMaterial(52, 52),
   );
   meadow.rotation.x = -Math.PI / 2;
   meadow.position.set(0, 0, -32);
   meadow.receiveShadow = true;
   scene.add(meadow);
 
-  // Distant rolling Nordic hills framing the horizon
-  const hillMat = new THREE.MeshStandardMaterial({ color: 0x4a8f3a, roughness: 0.95 });
-  const hillCoords: [number, number, number, number][] = [
-    [-115, -125, 42, 16],
-    [-40, -145, 52, 20],
-    [45, -140, 48, 18],
-    [118, -110, 44, 17],
-    [125, -20, 46, 15],
-    [115, 65, 40, 14],
-    [-115, -45, 45, 16],
-    [-110, 45, 42, 15],
-  ];
-  for (const [hx, hz, hr, hh] of hillCoords) {
-    const hill = new THREE.Mesh(new THREE.SphereGeometry(hr, 14, 10), hillMat);
-    hill.scale.set(1.2, hh / hr, 1.0);
-    hill.position.set(hx, -2, hz);
-    scene.add(hill);
-  }
-
-  // Winding gravel/dirt riding trail connecting all route points
-  const sandTex = getArenaSandTextures();
-  if (sandTex) {
-    sandTex.map.repeat.set(3, 3);
-    if (sandTex.bumpMap) sandTex.bumpMap.repeat.set(3, 3);
-  }
-  const pathMat = new THREE.MeshStandardMaterial({
-    color: sandTex ? 0xf5e8cf : 0xcba974,
-    ...(sandTex ? { map: sandTex.map, ...(sandTex.bumpMap ? { bumpMap: sandTex.bumpMap, bumpScale: 0.05 } : {}) } : {}),
-    roughness: 0.88,
-  });
+  // Winding groomed sand riding trail connecting all route points
+  const pathMat = createArenaSandMaterial(2.5, 2.5, 0xf8efe0);
   for (let i = 0; i < ROUTE_POINTS.length - 1; i++) {
     const a = ROUTE_POINTS[i];
     const b = ROUTE_POINTS[i + 1];

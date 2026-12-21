@@ -5,6 +5,8 @@ import {
   buildNordicSpruce,
   buildOrganicDeciduousTree,
   buildSunlitHills,
+  createEquestrianHorizon,
+  type EquestrianHorizonVariant,
 } from "../pony/ponyScenery";
 import {
   getSoftGlowTexture,
@@ -975,23 +977,47 @@ export type CountrysideHandle = {
 };
 
 /** Golden-hour Scandinavian countryside backdrop: layered atmospheric hills, organic oaks/birches/spruces, Falu-red barn, & golden pollen motes. */
-export function buildCountrysideBackdrop(opts: { radius?: number; sunPos?: [number, number, number]; includeBarn?: boolean } = {}): CountrysideHandle {
+export function buildCountrysideBackdrop(opts: {
+  radius?: number;
+  sunPos?: [number, number, number];
+  includeBarn?: boolean;
+  includeHills?: boolean;
+  horizonVariant?: EquestrianHorizonVariant;
+  horizonRadius?: number;
+  horizonHeight?: number;
+  horizonBottomY?: number;
+  horizonCenterZ?: number;
+  horizonRotationY?: number;
+} = {}): CountrysideHandle {
   const group = new THREE.Group();
   const radius = opts.radius ?? 56;
   const glowTex = getSoftGlowTexture();
 
-  // Layered sunlit & distant atmospheric hills blending seamlessly into sky-countryside-golden.webp
-  group.add(buildSunlitHills(radius));
+  if (opts.horizonVariant) {
+    group.add(
+      createEquestrianHorizon(opts.horizonVariant, {
+        radius: opts.horizonRadius ?? 220,
+        height: opts.horizonHeight ?? 172,
+        bottomY: opts.horizonBottomY ?? -36,
+        centerZ: opts.horizonCenterZ ?? -12,
+        rotationY: opts.horizonRotationY,
+      }),
+    );
+  } else if (opts.includeHills) {
+    group.add(buildSunlitHills(radius));
+  }
 
-  // Organic multi-layered Nordic oaks, white-bark birches & 5-tiered spruces around the perimeter
-  for (let i = 0; i < 28; i++) {
-    const ang = -Math.PI * 0.96 + (i / 27) * Math.PI * 0.92;
-    const dist = radius * 0.64 + (i % 3) * 8.5;
+  // Organic multi-layered Nordic oaks, white-bark birches & 5-tiered spruces framing the sides
+  for (let i = 0; i < 22; i++) {
+    const ang = -Math.PI * 0.96 + (i / 21) * Math.PI * 0.92;
+    const dist = radius * 0.78 + (i % 3) * 9.5;
     const tx = Math.cos(ang) * dist;
-    const tz = Math.sin(ang) * dist - 8;
+    const tz = Math.sin(ang) * dist - 14;
+    // Keep center gameplay corridor & scenic vista clear (prevents trees on race/jump lanes!)
+    if (Math.abs(tx) < 17) continue;
     const barnX = -radius * 0.52;
     const barnZ = -radius * 0.62;
-    if (opts.includeBarn !== false && Math.hypot(tx - barnX, tz - barnZ) < 11.5) continue;
+    if (opts.includeBarn !== false && Math.hypot(tx - barnX, tz - barnZ) < 12.5) continue;
     let tree: THREE.Group;
     if (i % 4 === 0) {
       tree = buildOrganicDeciduousTree("birch", i * 7 + 3).group;

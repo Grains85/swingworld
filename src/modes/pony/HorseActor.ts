@@ -64,23 +64,51 @@ export class HorseActor {
       dress(obj, id);
       if (obj.material.name === "Sol_Fleece") this.fleece = obj;
       if (obj.material instanceof THREE.MeshStandardMaterial) {
-        const m = obj.material.clone();
+        const src = obj.material;
+        const m = new THREE.MeshPhysicalMaterial({
+          name: src.name,
+          color: src.color.clone(),
+          map: src.map,
+          normalMap: src.normalMap,
+          bumpMap: src.bumpMap,
+          bumpScale: src.bumpScale,
+          roughnessMap: src.roughnessMap,
+          metalnessMap: src.metalnessMap,
+          vertexColors: src.vertexColors,
+          side: src.side,
+          transparent: src.transparent,
+          opacity: src.opacity,
+          alphaTest: src.alphaTest,
+        });
         if (m.name === "Sol_Eyes") {
-          m.roughness = 0.12;
+          m.roughness = 0.08;
           m.metalness = 0.08;
-          m.envMapIntensity = 1.45;
+          m.clearcoat = 1.0;
+          m.clearcoatRoughness = 0.06;
+          m.envMapIntensity = 1.75;
         } else if (m.name === "Sol_Flax") {
-          m.roughness = 0.64;
+          m.roughness = 0.6;
           m.metalness = 0.02;
-          m.envMapIntensity = 1.05;
-        } else if (m.name === "Sol_Velvet") {
-          m.roughness = 0.72;
-          m.metalness = 0.02;
-          m.envMapIntensity = 0.9;
-        } else {
-          m.roughness = Math.min(m.roughness, 0.66);
-          m.metalness = 0.03;
+          m.sheen = 0.38;
+          m.sheenRoughness = 0.55;
+          m.sheenColor = new THREE.Color(0xfff4dc);
           m.envMapIntensity = 1.1;
+        } else if (m.name === "Sol_Velvet") {
+          m.roughness = 0.74;
+          m.metalness = 0.01;
+          m.sheen = 0.55;
+          m.sheenRoughness = 0.62;
+          m.sheenColor = new THREE.Color(0xffe9dc);
+          m.envMapIntensity = 0.92;
+        } else {
+          m.roughness = Math.min(src.roughness, 0.54);
+          m.metalness = 0.02;
+          m.sheen = 0.48;
+          m.sheenRoughness = 0.42;
+          m.sheenColor = new THREE.Color(0xfff1d6);
+          m.clearcoat = 0.14;
+          m.clearcoatRoughness = 0.38;
+          m.envMapIntensity = 1.2;
         }
         obj.material = m;
       }
@@ -112,7 +140,7 @@ export class HorseActor {
         color: 0x16220e,
         ...(glowTex ? { alphaMap: glowTex } : {}),
         transparent: true,
-        opacity: 0.34,
+        opacity: 0.42,
         depthWrite: false,
       }),
     );
