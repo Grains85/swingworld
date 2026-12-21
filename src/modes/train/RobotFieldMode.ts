@@ -11,7 +11,8 @@ import { GsproCamera } from "./gsproCamera";
 import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
 import { getBrushedMetalTextures, getSoftGlowTexture } from "../shared/proceduralTextures";
-import { addHorizonBackdrop } from "./trainScenery";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
 
 type Phase = "ready" | "shot" | "resolve" | "overview" | "results";
 
@@ -27,6 +28,48 @@ type FieldBot = {
 
 const TOTAL_SHOTS = 5;
 const CORE_POS = new THREE.Vector3(0, 1.5, -52);
+
+function createFieldRobotGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  function addPart(rawGeo: THREE.BufferGeometry, color: number, light = 1) {
+    const part = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
+    if (!part.attributes.normal) part.computeVertexNormals();
+    if (!part.attributes.uv) {
+      part.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(part.attributes.position.count * 2), 2));
+    }
+    const tint = new THREE.Color(color).multiplyScalar(light);
+    const colors = new THREE.BufferAttribute(new Float32Array(part.attributes.position.count * 3), 3);
+    for (let i = 0; i < colors.count; i++) colors.setXYZ(i, tint.r, tint.g, tint.b);
+    part.setAttribute("color", colors);
+    parts.push(part);
+  }
+
+  // Grounded dark contact shadow disc at foot level (y = -0.62 since bot stands at y = 0.65)
+  addPart(new THREE.CylinderGeometry(0.56, 0.56, 0.02, 12).translate(0, -0.63, 0), 0x060b14, 0.6);
+
+  // Domed futuristic head + matte obsidian faceplate + glowing HDR cyan visor
+  addPart(new THREE.SphereGeometry(0.32, 10, 8).scale(1.1, 0.9, 1.05).translate(0, 0.44, 0), 0x7c9ec4);
+  addPart(new THREE.CylinderGeometry(0.31, 0.29, 0.2, 10).translate(0, 0.36, 0.05), 0x101829);
+  addPart(new THREE.BoxGeometry(0.48, 0.1, 0.12).translate(0, 0.38, 0.3), 0x26e8ff, 2.3);
+  // Dual comms antennae
+  addPart(new THREE.CylinderGeometry(0.025, 0.035, 0.28, 6).rotateZ(-0.2).translate(-0.24, 0.68, -0.06), 0xff9130, 1.4);
+
+  // Tapered armored metallic chest chassis + glowing HDR orange power core
+  addPart(new THREE.CylinderGeometry(0.39, 0.27, 0.56, 8).scale(1.12, 1, 0.85).translate(0, -0.08, 0), 0x3b5d8a);
+  addPart(new THREE.BoxGeometry(0.52, 0.32, 0.22).translate(0, -0.04, 0.22), 0x9ec0e6);
+  addPart(new THREE.CylinderGeometry(0.12, 0.12, 0.08, 10).rotateX(Math.PI / 2).translate(0, -0.04, 0.33), 0xff7a1a, 2.2);
+  addPart(new THREE.BoxGeometry(0.42, 0.34, 0.2).translate(0, -0.06, -0.28), 0x1e2e47);
+
+  // Articulated pauldrons, arms & armored legs
+  for (const s of [-1, 1]) {
+    addPart(new THREE.SphereGeometry(0.18, 8, 6).translate(s * 0.48, 0.12, 0), 0xff8a24);
+    addPart(new THREE.CylinderGeometry(0.1, 0.085, 0.32, 7).rotateZ(s * 0.18).translate(s * 0.52, -0.08, 0.02), 0x273b59);
+    addPart(new THREE.CylinderGeometry(0.11, 0.09, 0.26, 7).rotateX(0.32).translate(s * 0.54, -0.26, 0.12), 0xb8d4f2);
+    addPart(new THREE.CylinderGeometry(0.12, 0.1, 0.34, 7).translate(s * 0.19, -0.46, 0), 0x23354f);
+    addPart(new THREE.BoxGeometry(0.24, 0.14, 0.38).translate(s * 0.19, -0.58, 0.06), 0x162236);
+  }
+  return mergeGeometries(parts, false);
+}
 
 export class RobotFieldMode implements GameMode {
   readonly id = "robotfaltet" as const;
@@ -81,50 +124,135 @@ export class RobotFieldMode implements GameMode {
   constructor(audio: GameAudio, ctx: ModeContext) {
     this.audio = audio;
     this.ctx = ctx;
-    const botGeo = new THREE.BoxGeometry(0.95, 1.25, 0.85);
+    const botGeo = createFieldRobotGeometry();
     const metalTex = getBrushedMetalTextures();
-    const botMat = new THREE.MeshStandardMaterial({ color: 0xc2e2ff, emissive: 0x0c3c6e, emissiveIntensity: 0.55, ...(metalTex ? { map: metalTex.map, bumpMap: metalTex.bumpMap, bumpScale: 0.025 } : {}), roughness: 0.26, metalness: 0.58 });
+    const botMat = new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      ...(metalTex ? { bumpMap: metalTex.bumpMap, bumpScale: 0.02 } : {}),
+      roughness: 0.24,
+      metalness: 0.74,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.18,
+    });
     this.botMesh = new THREE.InstancedMesh(botGeo, botMat, 1200);
     this.botMesh.frustumCulled = false;
     this.buildArena();
   }
 
   private buildArena(): void {
-    this.scene.background = new THREE.Color(0x0f1f38);
-    this.scene.fog = new THREE.Fog(0x0f1f38, 85, 290);
+    this.scene.background = new THREE.Color(0x0c1729);
+    this.scene.fog = new THREE.Fog(0x0e1c32, 130, 350);
 
-    this.scene.add(createSkyDome(0x0a1430, 0x1e3c72, 0x101c34));
-    this.scene.add(new THREE.HemisphereLight(0x9be7ff, 0x1a2740, 1.15));
-    const dir = new THREE.DirectionalLight(0xeef8ff, 1.35);
-    dir.position.set(16, 36, 18);
+    this.scene.add(createSkyDome(0x081326, 0x1a345c, 0x101c30));
+    this.scene.add(new THREE.HemisphereLight(0xa8e8ff, 0x263448, 1.25));
+    const dir = new THREE.DirectionalLight(0xfff0dd, 1.65);
+    dir.position.set(22, 40, 20);
     this.scene.add(dir);
+    const rim = new THREE.DirectionalLight(0x46d4ff, 0.95);
+    rim.position.set(-28, 22, -48);
+    this.scene.add(rim);
 
-    // Arena grid floor
+    // Photorealistic sci-fi industrial robotics proving ground horizon (zero seam!)
+    this.scene.add(
+      createHorizonCylinder({
+        url: "/assets/arenas/cyber-field-horizon.webp",
+        radius: 175,
+        height: 120,
+        bottomY: -15,
+        centerZ: -34,
+        repeatX: 2,
+        fallbackColor: 0x101d32,
+        fog: false,
+        rotationY: Math.PI * 0.5,
+      }),
+    );
+
+    // Photorealistic PBR industrial gravel/metallic proving ground floor (16x anisotropy)
+    const groundTex = loadArenaTexture("/assets/arenas/rail-gravel-pro.webp", {
+      repeatX: 26,
+      repeatY: 26,
+    });
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(130, 130),
-      new THREE.MeshStandardMaterial({ color: 0x162c4f, roughness: 0.32, metalness: 0.35 }),
+      new THREE.PlaneGeometry(260, 260),
+      new THREE.MeshStandardMaterial({
+        color: groundTex ? 0x4b5c72 : 0x1a2d4a,
+        ...(groundTex ? { map: groundTex } : {}),
+        roughness: 0.72,
+        metalness: 0.28,
+      }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, 0, -34);
     this.scene.add(floor);
 
-    const grid = new THREE.GridHelper(110, 44, 0x29c7ff, 0x1e436d);
-    grid.position.set(0, 0.02, -34);
+    // Subtle tactical range grid & glowing HDR distance arcs catching UnrealBloomPass
+    const grid = new THREE.GridHelper(112, 44, 0x25a8e0, 0x183454);
+    grid.position.set(0, 0.015, -34);
     this.scene.add(grid);
 
-    // Glowing energy core at far center with tall vertical beacon
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(2.6, 0), this.coreMat);
-    crystal.position.y = 1.4;
+    const arcCyan = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.22, 1.15, 1.65),
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide,
+    });
+    const arcAmber = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(2.0, 1.05, 0.25),
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+    });
+    for (const [idx, dist] of [18, 32, 46, 60].entries()) {
+      const arc = new THREE.Mesh(
+        new THREE.RingGeometry(dist - 0.16, dist + 0.16, 48, 1, Math.PI * 0.18, Math.PI * 0.64),
+        idx % 2 === 0 ? arcCyan : arcAmber,
+      );
+      arc.rotation.x = -Math.PI / 2;
+      arc.position.set(0, 0.025, 2.2);
+      this.scene.add(arc);
+    }
+
+    // Sleek metallic tee firing deck
+    const deckMat = new THREE.MeshPhysicalMaterial({
+      color: 0x22334a,
+      metalness: 0.78,
+      roughness: 0.26,
+      clearcoat: 0.5,
+    });
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.4, 0.12, 24), deckMat);
+    deck.position.set(0, 0.04, 2.2);
+    const deckRim = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.07, 8, 32), arcCyan);
+    deckRim.rotation.x = Math.PI / 2;
+    deckRim.position.set(0, 0.11, 2.2);
+    this.scene.add(deck, deckRim);
+
+    // Sculpted glowing energy core at far center with containment rings & tall beacon
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(2.6, 1), this.coreMat);
+    crystal.position.y = 2.0;
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(3.8, 0.22, 10, 32),
-      new THREE.MeshBasicMaterial({ color: 0x62f5ff }),
+      new THREE.TorusGeometry(3.9, 0.22, 12, 36),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.1, 2.6) }),
     );
     ring.rotation.x = Math.PI / 2;
-    const beacon = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 1.35, 22, 12, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x4ef2ff, transparent: true, opacity: 0.26, side: THREE.DoubleSide }),
+    ring.position.y = 1.6;
+    const outerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(4.6, 0.12, 10, 36),
+      new THREE.MeshStandardMaterial({ color: 0x3b5878, metalness: 0.85, roughness: 0.2 }),
     );
-    beacon.position.y = 11;
+    outerRing.rotation.x = Math.PI / 2;
+    outerRing.position.y = 0.45;
+    const beacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 1.4, 24, 14, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: 0x4ef2ff,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    beacon.position.y = 12;
     const coreGlow = getSoftGlowTexture();
     if (coreGlow) {
       const halo = new THREE.Sprite(
@@ -132,37 +260,49 @@ export class RobotFieldMode implements GameMode {
           map: coreGlow,
           color: 0x3ef0ff,
           transparent: true,
-          opacity: 0.72,
+          opacity: 0.78,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
         }),
       );
-      halo.position.y = 1.6;
-      halo.scale.set(11, 11, 1);
+      halo.position.y = 2.0;
+      halo.scale.set(12, 12, 1);
       this.coreGroup.add(halo);
     }
-    this.coreGroup.add(crystal, ring, beacon);
+    this.coreGroup.add(crystal, ring, outerRing, beacon);
     this.coreGroup.position.copy(CORE_POS);
     this.scene.add(this.coreGroup);
 
-    // Arena perimeter pylons
-    const pylonMat = new THREE.MeshStandardMaterial({ color: 0x243b61, emissive: 0x0a2540, roughness: 0.5 });
+    // Sculpted futuristic perimeter energy pylons
+    const pylonMat = new THREE.MeshPhysicalMaterial({
+      color: 0x263a56,
+      metalness: 0.8,
+      roughness: 0.26,
+      clearcoat: 0.45,
+    });
+    const pylonTrim = new THREE.MeshStandardMaterial({ color: 0x6c88ab, metalness: 0.85, roughness: 0.22 });
+    const pylonGlowCyan = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 1.9, 2.5) });
+    const pylonGlowAmber = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.2, 0.3) });
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 9, 8), pylonMat);
-      pylon.position.set(Math.cos(a) * 44, 4.5, -34 + Math.sin(a) * 44);
-      this.scene.add(pylon);
+      const pylonGroup = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.45, 1.2, 8), pylonMat);
+      base.position.y = 0.6;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.82, 8.6, 8), pylonMat);
+      shaft.position.y = 5.4;
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.11, 8, 16), i % 2 === 0 ? pylonGlowCyan : pylonGlowAmber);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 7.8;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.52, 0.9, 8), pylonTrim);
+      cap.position.y = 10.0;
+      const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), i % 2 === 0 ? pylonGlowCyan : pylonGlowAmber);
+      tip.position.y = 10.85;
+      pylonGroup.add(base, shaft, collar, cap, tip);
+      pylonGroup.position.set(Math.cos(a) * 46, 0, -34 + Math.sin(a) * 46);
+      this.scene.add(pylonGroup);
     }
 
-    this.readyRing.position.set(0, 0.032, 2.2);
-    addHorizonBackdrop(this.scene, {
-      centerZ: -34,
-      innerRadius: 56,
-      mountainColor: 0x193152,
-      snowColor: 0x9ec8eb,
-      pineColor: 0x1b4744,
-      cloudColor: 0x6f9cc4,
-    });
+    this.readyRing.position.set(0, 0.125, 2.2);
     this.scene.add(this.botMesh, this.impacts, this.fx.group, this.readyRing, this.tee, this.ball, this.trail.line);
   }
 
@@ -195,10 +335,18 @@ export class RobotFieldMode implements GameMode {
         this.dummy.scale.setScalar(s);
       }
       this.dummy.updateMatrix();
-      this.botMesh.setMatrixAt(count++, this.dummy.matrix);
+      this.botMesh.setMatrixAt(count, this.dummy.matrix);
+      const tint = new THREE.Color().setHSL(
+        0.57 + ((Math.abs(Math.round(bot.z)) % 3) * 0.03),
+        0.18,
+        0.84 + ((Math.abs(Math.round(bot.x)) % 2) * 0.1),
+      );
+      this.botMesh.setColorAt(count, tint);
+      count++;
     }
     this.botMesh.count = count;
     this.botMesh.instanceMatrix.needsUpdate = true;
+    if (this.botMesh.instanceColor) this.botMesh.instanceColor.needsUpdate = true;
   }
 
   coveragePercent(): number {

@@ -6,7 +6,9 @@ import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../ph
 import { launchFromShot } from "../../physics/launch";
 import { createSkyDome, makeCanvasTexture } from "../../render/sky";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
-import { getMeadowGrassTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
+import { getBrushedMetalTextures, getMeadowGrassTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
+import { createContactShadow, createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
+import { buildOrganicDeciduousTree } from "../pony/ponyScenery";
 import {
   BallTrail,
   createGolfTee,
@@ -184,14 +186,14 @@ export class GardenWarfareMode implements GameMode {
   }
 
   private buildGardenWorld(): void {
-    this.scene.background = new THREE.Color(0x7fd4ff);
-    this.scene.fog = new THREE.Fog(0x9ee2ff, 88, 235);
-    this.scene.add(createSkyDome(0x2392f7, 0x9fe4ff, 0x56b843));
+    this.scene.background = new THREE.Color(0x6ecbff);
+    this.scene.fog = new THREE.Fog(0x9bdcff, 128, 325);
+    this.scene.add(createSkyDome(0x1f8af0, 0x9ce2ff, 0x54b242));
 
-    // Cheerful sunny lighting with crisp 2048x2048 shadows
-    this.scene.add(new THREE.HemisphereLight(0xd8f5ff, 0x4aa338, 1.05));
-    const sunLight = new THREE.DirectionalLight(0xfff5d6, 1.55);
-    sunLight.position.set(26, 44, 18);
+    // Warm golden afternoon sunlight with crisp 2048x2048 shadows
+    this.scene.add(new THREE.HemisphereLight(0xdff5ff, 0x458e34, 1.15));
+    const sunLight = new THREE.DirectionalLight(0xfff1cc, 1.72);
+    sunLight.position.set(28, 46, 20);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(2048, 2048);
     sunLight.shadow.camera.near = 6;
@@ -204,78 +206,46 @@ export class GardenWarfareMode implements GameMode {
     sunLight.shadow.normalBias = 0.03;
     this.scene.add(sunLight);
 
-    // Cartoon sun + halo
-    const sunGroup = new THREE.Group();
-    const sunCore = new THREE.Mesh(
-      new THREE.SphereGeometry(6.4, 20, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfff078 }),
+    // Photorealistic sunny Pixar / Garden-Warfare-2 suburban neighborhood panorama (zero seam!)
+    this.scene.add(
+      createHorizonCylinder({
+        url: "/assets/arenas/garden-suburb-horizon.webp",
+        radius: 175,
+        height: 112,
+        bottomY: -10,
+        centerZ: -44,
+        repeatX: 2,
+        fallbackColor: 0x76c9ff,
+        fog: false,
+        rotationY: Math.PI * 0.5,
+      }),
     );
-    const sunHalo = new THREE.Mesh(
-      new THREE.SphereGeometry(9.5, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xffe46b, transparent: true, opacity: 0.24, depthWrite: false }),
-    );
-    sunGroup.add(sunCore, sunHalo);
-    sunGroup.position.set(46, 46, -118);
-    this.scene.add(sunGroup);
 
-    // Fluffy drifting cartoon clouds
-    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
-    const cloudPositions = [
-      [-48, 34, -95, 1.3],
-      [-14, 38, -115, 1.1],
-      [22, 32, -98, 1.25],
-      [58, 36, -108, 1.0],
-      [-62, 28, -68, 0.9],
-      [64, 30, -72, 0.95],
-    ];
-    for (const [cx, cy, cz, scale] of cloudPositions) {
-      const cloud = new THREE.Group();
-      const puffs = [
-        [0, 0, 0, 4.2],
-        [-3.5, -0.6, 0.5, 3.1],
-        [3.6, -0.4, -0.3, 3.4],
-        [1.2, 1.8, 0.2, 3.0],
-      ];
-      for (const [px, py, pz, r] of puffs) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), cloudMat);
-        puff.position.set(px, py, pz);
-        cloud.add(puff);
-      }
-      cloud.position.set(cx, cy, cz);
-      cloud.scale.setScalar(scale);
-      this.clouds.push(cloud);
-      this.scene.add(cloud);
-    }
+    const grassPbr = getMeadowGrassTextures();
+    const woodPbr = getRusticWoodTextures();
 
-    // Surrounding neighborhood grass hills
+    // Surrounding neighborhood lush lawn (16x anisotropy)
+    const outerLawnTex = loadArenaTexture("/assets/arenas/garden-lawn-pro.webp", {
+      repeatX: 26,
+      repeatY: 26,
+    });
     const outerGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(320, 320),
-      new THREE.MeshStandardMaterial({ color: 0x4db840, roughness: 0.95 }),
+      new THREE.PlaneGeometry(340, 340),
+      new THREE.MeshStandardMaterial({
+        color: outerLawnTex ? 0xc2dca8 : 0x4db840,
+        ...(outerLawnTex ? { map: outerLawnTex } : {}),
+        roughness: 0.92,
+      }),
     );
     outerGround.rotation.x = -Math.PI / 2;
     outerGround.position.set(0, -0.05, -60);
     this.scene.add(outerGround);
 
-    // Classic PvZ checkered lawn!
-    const lawnTex = makeCanvasTexture(512, (ctx, size) => {
-      const cells = 4;
-      const step = size / cells;
-      for (let y = 0; y < cells; y++) {
-        for (let x = 0; x < cells; x++) {
-          ctx.fillStyle = (x + y) % 2 === 0 ? "#49bd3f" : "#62d64f";
-          ctx.fillRect(x * step, y * step, step, step);
-          // Subtle playful grass blades
-          ctx.fillStyle = (x + y) % 2 === 0 ? "#3ea835" : "#56c444";
-          for (let i = 0; i < 24; i++) {
-            const gx = x * step + ((i * 37) % Math.floor(step));
-            const gy = y * step + ((i * 53) % Math.floor(step));
-            ctx.fillRect(gx, gy, 3, 10);
-          }
-        }
-      }
+    // Photorealistic manicured suburban lawn with iconic PvZ mowed checkered pattern
+    const mainLawnTex = loadArenaTexture("/assets/arenas/garden-lawn-pro.webp", {
+      repeatX: 4,
+      repeatY: 11,
     });
-    const grassPbr = getMeadowGrassTextures();
-    const woodPbr = getRusticWoodTextures();
     const lawnBump = grassPbr?.bumpMap ? grassPbr.bumpMap.clone() : undefined;
     const lawnRough = grassPbr?.roughnessMap ? grassPbr.roughnessMap.clone() : undefined;
     if (lawnBump) {
@@ -286,14 +256,14 @@ export class GardenWarfareMode implements GameMode {
       lawnRough.repeat.set(6, 16);
       lawnRough.needsUpdate = true;
     }
-    lawnTex.repeat.set(4, 11);
     const lawn = new THREE.Mesh(
       new THREE.PlaneGeometry(29, 86),
       new THREE.MeshStandardMaterial({
-        map: lawnTex,
-        ...(lawnBump ? { bumpMap: lawnBump, bumpScale: 0.06 } : {}),
+        color: mainLawnTex ? 0xeefce2 : 0x56c746,
+        ...(mainLawnTex ? { map: mainLawnTex } : {}),
+        ...(lawnBump ? { bumpMap: lawnBump, bumpScale: 0.055 } : {}),
         ...(lawnRough ? { roughnessMap: lawnRough } : {}),
-        roughness: 0.86,
+        roughness: 0.84,
       }),
     );
     lawn.rotation.x = -Math.PI / 2;
@@ -301,11 +271,36 @@ export class GardenWarfareMode implements GameMode {
     lawn.receiveShadow = true;
     this.scene.add(lawn);
 
+    // Subtle crisp alternating mowed-checker bands over the PBR grass
+    const checkerOverlayTex = makeCanvasTexture(256, (ctx, size) => {
+      const cells = 4;
+      const step = size / cells;
+      ctx.clearRect(0, 0, size, size);
+      for (let y = 0; y < cells; y++) {
+        for (let x = 0; x < cells; x++) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? "rgba(18, 65, 18, 0.16)" : "rgba(215, 255, 155, 0.11)";
+          ctx.fillRect(x * step, y * step, step, step);
+        }
+      }
+    });
+    checkerOverlayTex.repeat.set(2, 6);
+    const checkerPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(28.6, 85),
+      new THREE.MeshBasicMaterial({
+        map: checkerOverlayTex,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    checkerPlane.rotation.x = -Math.PI / 2;
+    checkerPlane.position.set(0, 0.005, -39);
+    this.scene.add(checkerPlane);
+
     // Cozy stone patio under the tee
     const patioTex = makeCanvasTexture(256, (ctx, size) => {
-      ctx.fillStyle = "#d9c6a3";
+      ctx.fillStyle = "#dfd0b2";
       ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = "#b59d78";
+      ctx.strokeStyle = "#b39a74";
       ctx.lineWidth = 4;
       for (let y = 0; y < 4; y++) {
         for (let x = 0; x < 4; x++) {
@@ -315,14 +310,27 @@ export class GardenWarfareMode implements GameMode {
       }
     });
     patioTex.repeat.set(3, 2);
+    const stoneTex = loadArenaTexture("/assets/arenas/rail-gravel-pro.webp", { repeatX: 5, repeatY: 3 });
     const patio = new THREE.Mesh(
-      new THREE.PlaneGeometry(16, 10),
-      new THREE.MeshStandardMaterial({ map: patioTex, roughness: 0.86 }),
+      new THREE.PlaneGeometry(16.4, 10.2),
+      new THREE.MeshStandardMaterial({
+        color: stoneTex ? 0xe5d3b5 : 0xd9c6a3,
+        map: stoneTex ?? patioTex,
+        bumpMap: patioTex,
+        bumpScale: 0.035,
+        roughness: 0.82,
+      }),
     );
     patio.rotation.x = -Math.PI / 2;
     patio.position.set(0, 0.01, 2.2);
     patio.receiveShadow = true;
-    this.scene.add(patio);
+    const patioCurb = new THREE.Mesh(
+      new THREE.BoxGeometry(16.6, 0.12, 0.28),
+      new THREE.MeshStandardMaterial({ color: 0xc2ae8e, roughness: 0.85 }),
+    );
+    patioCurb.position.set(0, 0.05, -2.9);
+    patioCurb.receiveShadow = true;
+    this.scene.add(patio, patioCurb);
 
     // Sunny garden shield line in front of plants
     this.shieldLineMat = new THREE.MeshBasicMaterial({
@@ -406,55 +414,28 @@ export class GardenWarfareMode implements GameMode {
     this.addGardenGnome(-12.4, -26, 0.4);
     this.addGardenGnome(12.4, -26, -0.4);
 
-    // Cozy cartoon suburban houses framing the sides & horizon
-    this.addSuburbanHouse(-24, -14, 0xfff0c2, 0xd9483b, Math.PI * 0.14);
-    this.addSuburbanHouse(24, -16, 0xd6f0ff, 0x3b6fd9, -Math.PI * 0.14);
-    this.addSuburbanHouse(-28, -58, 0xffe0d6, 0xe07a2f, Math.PI * 0.08);
-    this.addSuburbanHouse(29, -62, 0xe5ffd6, 0xb8408a, -Math.PI * 0.1);
-    this.addSuburbanHouse(0, -96, 0xfff4cc, 0xd6453a, 0);
+    // Photorealistic suburban houses are provided seamlessly by garden-suburb-horizon.webp!
 
-    // Rolling cartoon hills & lush trees in background
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x3da83a, roughness: 0.92 });
-    const hills = [
-      [-55, -8, -118, 38, 18, 28],
-      [0, -9, -135, 48, 22, 32],
-      [58, -8, -120, 40, 19, 28],
+    // Lush organic multi-canopy oak & apple trees framing the garden flanks
+    const treeSpots: [number, number, "oak" | "apple", number][] = [
+      [-18.5, -30, "oak", 1.15],
+      [-21.5, -48, "apple", 1.2],
+      [-20.0, -72, "oak", 1.3],
+      [-34.0, -36, "oak", 1.35],
+      [18.5, -32, "apple", 1.15],
+      [21.5, -50, "oak", 1.25],
+      [20.0, -74, "apple", 1.3],
+      [34.0, -38, "oak", 1.35],
+      [-15.5, -84, "oak", 1.25],
+      [15.5, -86, "oak", 1.25],
     ];
-    for (const [hx, hy, hz, sx, sy, sz] of hills) {
-      const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), hillMat);
-      hill.position.set(hx, hy, hz);
-      hill.scale.set(sx, sy, sz);
-      this.scene.add(hill);
-    }
-
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a4a24, roughness: 0.9 });
-    const leafMats = [
-      new THREE.MeshStandardMaterial({ color: 0x2ea63a, roughness: 0.8 }),
-      new THREE.MeshStandardMaterial({ color: 0x45bf3d, roughness: 0.8 }),
-      new THREE.MeshStandardMaterial({ color: 0x248f38, roughness: 0.8 }),
-    ];
-    const treeSpots = [
-      [-18, -32], [-21, -48], [-19, -72], [-34, -36],
-      [18, -34], [21, -50], [19, -74], [34, -38],
-      [-12, -84], [14, -86], [-28, -88], [28, -88],
-    ];
-    for (let i = 0; i < treeSpots.length; i++) {
-      const [tx, tz] = treeSpots[i];
-      const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 3.6, 8), trunkMat);
-      trunk.position.y = 1.8;
-      const crown1 = new THREE.Mesh(new THREE.SphereGeometry(2.3, 12, 10), leafMats[i % leafMats.length]);
-      crown1.position.set(0, 4.4, 0);
-      const crown2 = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), leafMats[(i + 1) % leafMats.length]);
-      crown2.position.set(1.1, 3.8, 0.6);
-      const crown3 = new THREE.Mesh(new THREE.SphereGeometry(1.5, 10, 8), leafMats[(i + 2) % leafMats.length]);
-      crown3.position.set(-1.1, 3.9, -0.5);
-      tree.add(trunk, crown1, crown2, crown3);
+    treeSpots.forEach(([tx, tz, kind, sc], idx) => {
+      const tree = buildOrganicDeciduousTree(kind, 500 + idx).group;
       tree.position.set(tx, 0, tz);
-      const s = 0.85 + (i % 3) * 0.22;
-      tree.scale.setScalar(s);
+      tree.scale.setScalar(sc);
+      tree.rotation.y = (idx * 1.37) % (Math.PI * 2);
       this.scene.add(tree);
-    }
+    });
   }
 
   private addGardenGnome(x: number, z: number, rotY: number): void {
@@ -486,36 +467,6 @@ export class GardenWarfareMode implements GameMode {
     this.scene.add(gnome);
   }
 
-  private addSuburbanHouse(x: number, z: number, wallColor: number, roofColor: number, rotY: number): void {
-    const house = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(10, 6.4, 8),
-      new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.82 }),
-    );
-    body.position.y = 3.2;
-    const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(7.8, 4.2, 4),
-      new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.72 }),
-    );
-    roof.rotation.y = Math.PI / 4;
-    roof.position.y = 8.4;
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(1.6, 2.9, 0.25),
-      new THREE.MeshStandardMaterial({ color: 0x8a4b24, roughness: 0.75 }),
-    );
-    door.position.set(0, 1.45, 4.05);
-    const winMat = new THREE.MeshStandardMaterial({ color: 0x9ce8ff, emissive: 0x3b7899, emissiveIntensity: 0.25 });
-    for (const wx of [-2.8, 2.8]) {
-      const win = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.6, 0.22), winMat);
-      win.position.set(wx, 3.8, 4.05);
-      house.add(win);
-    }
-    house.add(body, roof, door);
-    house.position.set(x, 0, z);
-    house.rotation.y = rotY;
-    this.scene.add(house);
-  }
-
   private buildDefendingPlants(): void {
     // 2 cheerful Sunflowers & 2 Peashooters flanking the tee!
     this.plants.push(this.createSunflower(-4.3, -3.7, 0));
@@ -532,107 +483,169 @@ export class GardenWarfareMode implements GameMode {
 
   private createSunflower(x: number, z: number, phase: number): PlantDefender {
     const group = new THREE.Group();
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0x37a832, roughness: 0.65 });
-    const pot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.55, 0.4, 0.5, 10),
-      new THREE.MeshStandardMaterial({ color: 0xc96532, roughness: 0.8 }),
-    );
-    pot.position.y = 0.25;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.2, 8), stemMat);
-    stem.position.y = 0.95;
+    group.add(createContactShadow(0.72, 0.45));
+
+    const stemMat = new THREE.MeshPhysicalMaterial({
+      color: 0x35ab30,
+      roughness: 0.42,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.3,
+    });
+    const leafMat = new THREE.MeshPhysicalMaterial({
+      color: 0x45c43a,
+      roughness: 0.38,
+      clearcoat: 0.5,
+    });
+    const potMat = new THREE.MeshStandardMaterial({ color: 0xc9622e, roughness: 0.78 });
+    const soilMat = new THREE.MeshStandardMaterial({ color: 0x4a2f1a, roughness: 0.95 });
+
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.38, 0.48, 14), potMat);
+    pot.position.y = 0.24;
+    const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.53, 0.06, 8, 18), potMat);
+    potRim.rotation.x = Math.PI / 2;
+    potRim.position.y = 0.47;
+    const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.06, 12), soilMat);
+    soil.position.y = 0.46;
+
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 1.24, 10), stemMat);
+    stem.position.y = 0.98;
 
     for (const side of [-1, 1]) {
-      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), stemMat);
-      leaf.scale.set(1.4, 0.3, 0.7);
-      leaf.position.set(side * 0.38, 0.72, 0);
-      leaf.rotation.z = side * 0.35;
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), leafMat);
+      leaf.scale.set(1.5, 0.24, 0.78);
+      leaf.position.set(side * 0.4, 0.76, 0.04);
+      leaf.rotation.z = side * 0.36;
       group.add(leaf);
     }
 
     const head = new THREE.Group();
-    head.position.set(0, 1.65, 0);
+    head.position.set(0, 1.68, 0);
     const face = new THREE.Mesh(
-      new THREE.SphereGeometry(0.52, 14, 12),
-      new THREE.MeshStandardMaterial({ color: 0x6b3e1a, roughness: 0.65 }),
+      new THREE.SphereGeometry(0.52, 16, 14),
+      new THREE.MeshPhysicalMaterial({ color: 0x6b3a16, roughness: 0.58, clearcoat: 0.25 }),
     );
-    face.scale.set(1, 1, 0.58);
+    face.scale.set(1, 1, 0.56);
     head.add(face);
 
-    const petalMat = new THREE.MeshStandardMaterial({
-      color: 0xffd52e,
-      emissive: 0x805500,
-      emissiveIntensity: 0.2,
-      roughness: 0.45,
+    const outerPetalMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffd426,
+      emissive: 0x804e00,
+      emissiveIntensity: 0.22,
+      roughness: 0.34,
+      clearcoat: 0.5,
     });
-    for (let i = 0; i < 12; i++) {
-      const angle = (i / 12) * Math.PI * 2;
-      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), petalMat);
-      petal.scale.set(0.75, 1.5, 0.35);
-      petal.position.set(Math.cos(angle) * 0.62, Math.sin(angle) * 0.62, -0.02);
+    const innerPetalMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffe65c,
+      emissive: 0x704800,
+      emissiveIntensity: 0.18,
+      roughness: 0.32,
+      clearcoat: 0.55,
+    });
+    for (let i = 0; i < 14; i++) {
+      const angle = (i / 14) * Math.PI * 2;
+      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.23, 10, 8), outerPetalMat);
+      petal.scale.set(0.68, 1.55, 0.3);
+      petal.position.set(Math.cos(angle) * 0.64, Math.sin(angle) * 0.64, -0.04);
+      petal.rotation.z = angle - Math.PI / 2;
+      head.add(petal);
+    }
+    for (let i = 0; i < 10; i++) {
+      const angle = ((i + 0.5) / 10) * Math.PI * 2;
+      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), innerPetalMat);
+      petal.scale.set(0.65, 1.3, 0.28);
+      petal.position.set(Math.cos(angle) * 0.52, Math.sin(angle) * 0.52, 0.04);
       petal.rotation.z = angle - Math.PI / 2;
       head.add(petal);
     }
 
-    // Cute eyes on both sides (so visible from tee and lawn!)
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a120a });
+    // Glossy expressive eyes & rosy cheeks
+    const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x160f08, roughness: 0.12, clearcoat: 1.0 });
     const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const cheekMat = new THREE.MeshStandardMaterial({ color: 0xff8a75, roughness: 0.55 });
     for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), eyeMat);
-      eye.position.set(s * 0.18, 0.12, 0.28);
-      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), shineMat);
-      shine.position.set(s * 0.16, 0.15, 0.35);
-      head.add(eye, shine);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), eyeMat);
+      eye.position.set(s * 0.18, 0.1, 0.27);
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), shineMat);
+      shine.position.set(s * 0.15, 0.13, 0.34);
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), cheekMat);
+      cheek.scale.set(1.2, 0.7, 0.4);
+      cheek.position.set(s * 0.26, -0.04, 0.26);
+      head.add(eye, shine, cheek);
     }
+    const sfSmile = new THREE.Mesh(
+      new THREE.TorusGeometry(0.14, 0.024, 6, 14, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0x261408 }),
+    );
+    sfSmile.rotation.z = Math.PI;
+    sfSmile.position.set(0, -0.06, 0.28);
+    head.add(sfSmile);
 
-    group.add(pot, stem, head);
+    group.add(pot, potRim, soil, stem, head);
     group.position.set(x, 0, z);
-    // Face slightly toward the lawn & tee
     group.rotation.y = x < 0 ? 0.35 : -0.35;
     return { kind: "sunflower", group, head, baseY: 0, phase, cheerTimer: 0 };
   }
 
   private createPeashooter(x: number, z: number, phase: number): PlantDefender {
     const group = new THREE.Group();
-    const greenMat = new THREE.MeshStandardMaterial({ color: 0x56d936, roughness: 0.5 });
-    const darkGreenMat = new THREE.MeshStandardMaterial({ color: 0x2f9924, roughness: 0.65 });
+    group.add(createContactShadow(0.7, 0.45));
 
-    // Base leaves
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), darkGreenMat);
-      leaf.scale.set(1.3, 0.28, 0.75);
-      leaf.position.set(Math.cos(a) * 0.42, 0.18, Math.sin(a) * 0.42);
+    const greenMat = new THREE.MeshPhysicalMaterial({
+      color: 0x56db34,
+      roughness: 0.34,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.22,
+    });
+    const darkGreenMat = new THREE.MeshPhysicalMaterial({
+      color: 0x2d9622,
+      roughness: 0.44,
+      clearcoat: 0.4,
+    });
+
+    // Lush 6-leaf rosette base
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3;
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), darkGreenMat);
+      leaf.scale.set(1.42, 0.24, 0.72);
+      leaf.position.set(Math.cos(a) * 0.42, 0.16, Math.sin(a) * 0.42);
       leaf.rotation.y = -a;
+      leaf.rotation.z = 0.16;
       group.add(leaf);
     }
 
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.05, 8), darkGreenMat);
-    stem.position.y = 0.65;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 1.08, 10), darkGreenMat);
+    stem.position.y = 0.66;
 
     const head = new THREE.Group();
     head.position.set(0, 1.38, 0);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 12), greenMat);
-    // Cannon snout pointing downrange (-Z)
-    const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.68, 12), greenMat);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.47, 16, 14), greenMat);
+    // Sculpted flared pea-cannon snout pointing downrange (-Z)
+    const snout = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.18, 0.68, 14), greenMat);
     snout.rotation.x = Math.PI / 2;
     snout.position.set(0, 0.02, -0.52);
+    const snoutLip = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.06, 10, 18), greenMat);
+    snoutLip.position.set(0, 0.02, -0.84);
     const mouthHole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.17, 0.17, 0.08, 10),
-      new THREE.MeshBasicMaterial({ color: 0x102e0b }),
+      new THREE.CylinderGeometry(0.19, 0.19, 0.08, 12),
+      new THREE.MeshBasicMaterial({ color: 0x0d2609 }),
     );
     mouthHole.rotation.x = Math.PI / 2;
-    mouthHole.position.set(0, 0.02, -0.84);
-    const backLeaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.45, 6), darkGreenMat);
-    backLeaf.rotation.x = 0.85;
-    backLeaf.position.set(0, 0.28, 0.45);
+    mouthHole.position.set(0, 0.02, -0.83);
+    const backLeaf = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), darkGreenMat);
+    backLeaf.scale.set(0.7, 0.35, 1.6);
+    backLeaf.rotation.x = 0.65;
+    backLeaf.position.set(0, 0.28, 0.46);
 
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+    const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.1, clearcoat: 1.0 });
+    const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), eyeMat);
-      eye.position.set(s * 0.26, 0.16, -0.28);
-      head.add(eye);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), eyeMat);
+      eye.position.set(s * 0.26, 0.16, -0.27);
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), shineMat);
+      shine.position.set(s * 0.29, 0.19, -0.34);
+      head.add(eye, shine);
     }
-    head.add(skull, snout, mouthHole, backLeaf);
+    head.add(skull, snout, snoutLip, mouthHole, backLeaf);
     group.add(stem, head);
     group.position.set(x, 0, z);
     return { kind: "peashooter", group, head, baseY: 0, phase, cheerTimer: 0 };
@@ -643,139 +656,206 @@ export class GardenWarfareMode implements GameMode {
     const isBoss = kind === "boss";
     const scale = isBoss ? 1.72 : 1.0;
 
+    // Grounded soft contact shadow
+    group.add(createContactShadow(0.74, 0.52));
+
     const skinMat = new THREE.MeshStandardMaterial({
-      color: isBoss ? 0x76c957 : 0x86e060,
-      roughness: 0.62,
+      color: isBoss ? 0x6fc452 : 0x82d85c,
+      roughness: 0.55,
+    });
+    const darkSkinMat = new THREE.MeshStandardMaterial({
+      color: isBoss ? 0x58a640 : 0x67b548,
+      roughness: 0.64,
     });
     const shirtColor = isBoss
-      ? 0x7b3fe4
+      ? 0x6c35d4
       : kind === "bucket"
-        ? 0x3a6cc9
+        ? 0x355eb3
         : kind === "cone"
-          ? 0x8c5630
+          ? 0x7d4c2c
           : index % 2 === 0
-            ? 0x7d4c2a
-            : 0x4b7040;
-    const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.78 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x324b7a, roughness: 0.85 });
+            ? 0x6d4226
+            : 0x43633c;
+    const jacketMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.76 });
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0xeee8d8, roughness: 0.72 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2c426b, roughness: 0.84 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x261d1a, roughness: 0.72 });
 
-    // Legs
+    // Sculpted trouser legs & worn shoes
     for (const s of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.82, 0.28), pantsMat);
-      leg.position.set(s * 0.2, 0.41, 0);
-      group.add(leg);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.78, 10), pantsMat);
+      leg.position.set(s * 0.2, 0.42, 0);
+      const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), shoeMat);
+      shoe.scale.set(0.85, 0.58, 1.45);
+      shoe.position.set(s * 0.2, 0.08, 0.07);
+      group.add(leg, shoe);
     }
 
-    // Torso + goofy red tie
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.96, 0.44), shirtMat);
-    torso.position.y = 1.28;
-    const tie = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.56, 0.08),
-      new THREE.MeshStandardMaterial({ color: isBoss ? 0xffd23f : 0xe83b3b, roughness: 0.5 }),
-    );
-    tie.position.set(0, 1.26, 0.25);
-    tie.rotation.z = 0.08;
-    group.add(torso, tie);
+    // Sculpted suit jacket torso, dress shirt V-neck, lapels & crooked tie
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.32, 0.94, 12), jacketMat);
+    torso.scale.set(1.12, 1.0, 0.72);
+    torso.position.set(0, 1.26, 0.02);
+    torso.rotation.x = 0.08;
 
-    // Outstretched wobbling arms
-    const armGeo = new THREE.BoxGeometry(0.22, 0.22, 0.86);
+    const shirtV = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.38, 4), collarMat);
+    shirtV.rotation.x = Math.PI;
+    shirtV.position.set(0, 1.5, 0.24);
+
+    const tie = new THREE.Mesh(
+      new THREE.BoxGeometry(0.13, 0.54, 0.06),
+      new THREE.MeshStandardMaterial({ color: isBoss ? 0xffd23f : 0xe03434, roughness: 0.46 }),
+    );
+    tie.position.set(0, 1.28, 0.28);
+    tie.rotation.z = 0.09;
+
+    for (const s of [-1, 1]) {
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), jacketMat);
+      shoulder.position.set(s * 0.46, 1.58, 0.02);
+      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.36, 0.06), jacketMat);
+      lapel.position.set(s * 0.14, 1.48, 0.26);
+      lapel.rotation.z = -s * 0.25;
+      group.add(shoulder, lapel);
+    }
+    group.add(torso, shirtV, tie);
+
+    // Outstretched wobbling cylindrical sleeves & sculpted green hands
+    const armGeo = new THREE.CylinderGeometry(0.11, 0.095, 0.82, 10).rotateX(Math.PI / 2);
     const leftArm = new THREE.Group();
-    leftArm.position.set(-0.5, 1.56, 0.05);
-    const leftArmMesh = new THREE.Mesh(armGeo, shirtMat);
+    leftArm.position.set(-0.48, 1.56, 0.05);
+    const leftArmMesh = new THREE.Mesh(armGeo, jacketMat);
     leftArmMesh.position.z = 0.4;
-    const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), skinMat);
+    const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.125, 10, 8), skinMat);
+    leftHand.scale.set(0.95, 0.85, 1.25);
     leftHand.position.z = 0.82;
     leftArm.add(leftArmMesh, leftHand);
 
     const rightArm = new THREE.Group();
-    rightArm.position.set(0.5, 1.56, 0.05);
-    const rightArmMesh = new THREE.Mesh(armGeo, shirtMat);
+    rightArm.position.set(0.48, 1.56, 0.05);
+    const rightArmMesh = new THREE.Mesh(armGeo, jacketMat);
     rightArmMesh.position.z = 0.4;
-    const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), skinMat);
+    const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.125, 10, 8), skinMat);
+    rightHand.scale.set(0.95, 0.85, 1.25);
     rightHand.position.z = 0.82;
     rightArm.add(rightArmMesh, rightHand);
     group.add(leftArm, rightArm);
 
-    // Big goofy head with uneven googly eyes & cheeky tooth grin!
+    // Rounded sculpted goofy Garden-Warfare head with underbite jaw, brow, ears & googly eyes!
     const head = new THREE.Group();
-    head.position.set(0, 2.08, 0.04);
-    const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.68, 0.64), skinMat);
-    head.add(cranium);
+    head.position.set(0, 2.08, 0.06);
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.38, 14, 12), skinMat);
+    cranium.scale.set(0.98, 1.06, 0.96);
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), darkSkinMat);
+    jaw.scale.set(1.05, 0.65, 0.98);
+    jaw.position.set(0, -0.24, 0.1);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.1, 0.18), darkSkinMat);
+    brow.position.set(0, 0.18, 0.28);
+    brow.rotation.z = index % 2 === 0 ? 0.08 : -0.08;
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), darkSkinMat);
+      ear.scale.set(0.55, 1.0, 0.8);
+      ear.position.set(s * 0.37, 0.0, 0.0);
+      head.add(ear);
+    }
+    head.add(cranium, jaw, brow);
 
-    const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const whiteMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.18, clearcoat: 0.8 });
     const pupilMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
     const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), whiteMat);
-    leftEye.position.set(-0.16, 0.08, 0.31);
+    leftEye.position.set(-0.15, 0.06, 0.31);
     const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), whiteMat);
-    rightEye.position.set(0.17, 0.11, 0.31);
-    const leftPupil = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), pupilMat);
-    leftPupil.position.set(-0.14, 0.06, 0.42);
-    const rightPupil = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), pupilMat);
-    rightPupil.position.set(0.19, 0.13, 0.39);
-    const smile = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.08), pupilMat);
-    smile.position.set(0, -0.16, 0.31);
-    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 0.09), whiteMat);
-    tooth.position.set(-0.07, -0.13, 0.33);
+    rightEye.position.set(0.16, 0.09, 0.31);
+    const leftPupil = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), pupilMat);
+    leftPupil.position.set(-0.13, 0.05, 0.42);
+    const rightPupil = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), pupilMat);
+    rightPupil.position.set(0.18, 0.11, 0.39);
+    const smile = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.11, 0.08), pupilMat);
+    smile.position.set(0, -0.18, 0.33);
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.09, 0.09), whiteMat);
+    tooth.position.set(-0.07, -0.15, 0.35);
     head.add(leftEye, rightEye, leftPupil, rightPupil, smile, tooth);
 
-    // Hats! Cone / Bucket / Boss Crown
+    // Hats! Sculpted Road Cone / Galvanized Metallic Bucket / Golden Boss Crown
     let hat: THREE.Object3D | null = null;
     if (kind === "cone") {
       const coneGroup = new THREE.Group();
-      const coneMat = new THREE.MeshStandardMaterial({ color: 0xff6b1a, roughness: 0.45 });
-      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
-      const base = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.09, 0.68), coneMat);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.86, 12), coneMat);
-      cone.position.y = 0.45;
-      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.21, 0.18, 12), stripeMat);
-      stripe.position.y = 0.34;
-      coneGroup.add(base, cone, stripe);
-      coneGroup.position.set(0.03, 0.36, 0);
+      const coneMat = new THREE.MeshPhysicalMaterial({
+        color: 0xff6214,
+        roughness: 0.38,
+        clearcoat: 0.55,
+      });
+      const stripeMat = new THREE.MeshStandardMaterial({
+        color: 0xf6f8fa,
+        emissive: 0x333840,
+        emissiveIntensity: 0.25,
+        roughness: 0.32,
+      });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.1, 0.72), coneMat);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.9, 16), coneMat);
+      cone.position.y = 0.47;
+      const stripe1 = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.16, 16), stripeMat);
+      stripe1.position.y = 0.36;
+      const stripe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.11, 16), stripeMat);
+      stripe2.position.y = 0.6;
+      coneGroup.add(base, cone, stripe1, stripe2);
+      coneGroup.position.set(0.03, 0.34, 0);
       coneGroup.rotation.z = -0.14;
       head.add(coneGroup);
       hat = coneGroup;
     } else if (kind === "bucket") {
       const bucketGroup = new THREE.Group();
-      const metalMat = new THREE.MeshStandardMaterial({
-        color: 0xc8daec,
-        metalness: 0.86,
-        roughness: 0.2,
+      const metalTex = getBrushedMetalTextures();
+      const metalMat = new THREE.MeshPhysicalMaterial({
+        color: 0xcce0f2,
+        ...(metalTex ? { map: metalTex.map, bumpMap: metalTex.bumpMap, bumpScale: 0.035 } : {}),
+        metalness: 0.92,
+        roughness: 0.18,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.2,
       });
-      const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.58, 14), metalMat);
-      bucket.position.y = 0.26;
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.04, 8, 16), metalMat);
+      const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.6, 18), metalMat);
+      bucket.position.y = 0.28;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.042, 10, 20), metalMat);
       rim.rotation.x = Math.PI / 2;
-      bucketGroup.add(bucket, rim);
-      bucketGroup.position.set(-0.04, 0.32, 0);
+      const topRib = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.025, 8, 18), metalMat);
+      topRib.rotation.x = Math.PI / 2;
+      topRib.position.y = 0.48;
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.018, 6, 18, Math.PI), metalMat);
+      handle.position.y = 0.18;
+      handle.rotation.x = 0.55;
+      bucketGroup.add(bucket, rim, topRib, handle);
+      bucketGroup.position.set(-0.04, 0.3, 0);
       bucketGroup.rotation.z = 0.18;
       head.add(bucketGroup);
       hat = bucketGroup;
     } else if (kind === "boss") {
       const crownGroup = new THREE.Group();
-      const goldMat = new THREE.MeshStandardMaterial({
-        color: 0xffdb4d,
+      const goldMat = new THREE.MeshPhysicalMaterial({
+        color: 0xffd942,
         emissive: 0x6b4800,
-        emissiveIntensity: 0.3,
-        metalness: 0.88,
-        roughness: 0.18,
+        emissiveIntensity: 0.32,
+        metalness: 0.92,
+        roughness: 0.15,
+        clearcoat: 0.7,
       });
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.26, 12), goldMat);
+      const rubyMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.25, 0.45) });
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.38, 0.28, 16), goldMat);
       band.position.y = 0.16;
       for (let p = 0; p < 5; p++) {
         const a = (p / 5) * Math.PI * 2;
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.28, 6), goldMat);
-        spike.position.set(Math.cos(a) * 0.28, 0.38, Math.sin(a) * 0.28);
-        crownGroup.add(spike);
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.3, 8), goldMat);
+        spike.position.set(Math.cos(a) * 0.29, 0.4, Math.sin(a) * 0.29);
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), rubyMat);
+        gem.position.set(Math.cos(a) * 0.37, 0.16, Math.sin(a) * 0.37);
+        crownGroup.add(spike, gem);
       }
       crownGroup.add(band);
-      crownGroup.position.set(0, 0.35, 0);
+      crownGroup.position.set(0, 0.34, 0);
       head.add(crownGroup);
       hat = crownGroup;
 
-      // Golden boss aura ring on ground
       const aura = new THREE.Mesh(
-        new THREE.RingGeometry(0.68, 0.95, 20),
-        new THREE.MeshBasicMaterial({ color: 0xffd740, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }),
+        new THREE.RingGeometry(0.7, 0.98, 24),
+        new THREE.MeshBasicMaterial({ color: 0xffd740, side: THREE.DoubleSide, transparent: true, opacity: 0.7 }),
       );
       aura.rotation.x = -Math.PI / 2;
       aura.position.y = 0.04;

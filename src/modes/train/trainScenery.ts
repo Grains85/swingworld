@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { makeCanvasTexture } from "../../render/sky";
+import { createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
+import { buildNordicSpruce, buildOrganicDeciduousTree } from "../pony/ponyScenery";
 
 function makeRng(seed: number): () => number {
   let s = seed >>> 0;
@@ -28,31 +29,17 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
   const rng = makeRng(20261221);
   const dummy = new THREE.Object3D();
 
-  // 1. Textured valley meadow floor
-  const meadowTex = makeCanvasTexture(256, (ctx, size) => {
-    ctx.fillStyle = "#1b333d";
-    ctx.fillRect(0, 0, size, size);
-    // Subtle organic meadow stripes & grain for depth without visual noise
-    for (let y = 0; y < size; y += 32) {
-      ctx.fillStyle = y % 64 === 0 ? "rgba(42, 86, 94, 0.22)" : "rgba(18, 40, 52, 0.18)";
-      ctx.fillRect(0, y, size, 16);
-    }
-    const r = makeRng(42);
-    for (let i = 0; i < 650; i++) {
-      const x = r() * size;
-      const y = r() * size;
-      const w = 2 + r() * 5;
-      const h = 1 + r() * 3;
-      ctx.fillStyle = r() > 0.5 ? "rgba(68, 125, 118, 0.14)" : "rgba(14, 28, 38, 0.16)";
-      ctx.fillRect(x, y, w, h);
-    }
+  // 1. Photorealistic crushed alpine gravel valley floor (16x anisotropy)
+  const valleyTex = loadArenaTexture("/assets/arenas/rail-gravel-pro.webp", {
+    repeatX: 44,
+    repeatY: 72,
   });
-  meadowTex.repeat.set(36, 64);
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(480, 760),
+    new THREE.PlaneGeometry(520, 820),
     new THREE.MeshStandardMaterial({
-      map: meadowTex,
-      roughness: 0.94,
+      color: valleyTex ? 0x5c6e7a : 0x263a45,
+      ...(valleyTex ? { map: valleyTex } : {}),
+      roughness: 0.93,
       metalness: 0.04,
     }),
   );
@@ -61,31 +48,47 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
   ground.receiveShadow = true;
   group.add(ground);
 
-  // 2. Raised gravel ballast embankment + instanced sleepers + rails
-  const ballastTex = makeCanvasTexture(128, (ctx, size) => {
-    ctx.fillStyle = "#3a404c";
-    ctx.fillRect(0, 0, size, size);
-    const r = makeRng(99);
-    for (let i = 0; i < 700; i++) {
-      const shade = 48 + Math.floor(r() * 44);
-      ctx.fillStyle = "rgb(" + shade + "," + (shade + 4) + "," + (shade + 10) + ")";
-      ctx.fillRect(r() * size, r() * size, 2 + r() * 3, 2 + r() * 3);
-    }
+  // Photorealistic golden-twilight Alpine/Nordic horizon cylinder (zero seam!)
+  const horizon = createHorizonCylinder({
+    url: "/assets/arenas/train-alpine-horizon.webp",
+    radius: 460,
+    height: 440,
+    bottomY: -34,
+    centerZ: -220,
+    repeatX: 2,
+    fallbackColor: 0x1e2c40,
+    fog: false,
+    rotationY: Math.PI * 0.5,
   });
-  ballastTex.repeat.set(2, 180);
-  const ballastGeo = new THREE.BoxGeometry(4.6, 0.14, 600);
+  group.add(horizon);
+
+  // 2. Raised crushed-stone railway ballast embankment + instanced sleepers + rails
+  const ballastTex = loadArenaTexture("/assets/arenas/rail-gravel-pro.webp", {
+    repeatX: 2.2,
+    repeatY: 165,
+  });
+  const ballastGeo = new THREE.BoxGeometry(4.8, 0.14, 600);
   const ballast = new THREE.Mesh(
     ballastGeo,
-    new THREE.MeshStandardMaterial({ map: ballastTex, roughness: 0.95, metalness: 0.05 }),
+    new THREE.MeshStandardMaterial({
+      color: ballastTex ? 0xb8c2cc : 0x454c58,
+      ...(ballastTex ? { map: ballastTex } : {}),
+      roughness: 0.92,
+      metalness: 0.06,
+    }),
   );
   ballast.position.set(0, 0.02, -245);
   group.add(ballast);
 
   // Sloped gravel shoulders
-  const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x2c3542, roughness: 0.95 });
+  const shoulderMat = new THREE.MeshStandardMaterial({
+    color: ballastTex ? 0x8b96a2 : 0x333c48,
+    ...(ballastTex ? { map: ballastTex } : {}),
+    roughness: 0.94,
+  });
   for (const s of [-1, 1]) {
-    const shoulder = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 600), shoulderMat);
-    shoulder.position.set(s * 2.8, 0.0, -245);
+    const shoulder = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 600), shoulderMat);
+    shoulder.position.set(s * 2.9, 0.0, -245);
     shoulder.rotation.z = -s * 0.16;
     group.add(shoulder);
   }
@@ -129,180 +132,38 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
   glowStrip.position.set(0, 0.11, -245);
   group.add(glowStrip);
 
-  // 3. Rolling layered hills along valley flanks (safely outside robot swarm corridor)
-  const hillMat = new THREE.MeshStandardMaterial({
-    color: 0x1d4047,
-    roughness: 0.92,
-    flatShading: true,
-  });
-  const hillGeo = new THREE.DodecahedronGeometry(1, 1);
-  const innerHillSpecs: { x: number; z: number; rx: number; ry: number; rz: number }[] = [];
-  for (let z = 50; z >= -550; z -= 34) {
-    for (const s of [-1, 1]) {
-      innerHillSpecs.push({
-        x: s * (88 + rng() * 34),
-        z: z + (rng() - 0.5) * 18,
-        rx: 28 + rng() * 22,
-        ry: 9 + rng() * 11,
-        rz: 26 + rng() * 22,
-      });
-    }
-  }
-  const innerHills = new THREE.InstancedMesh(hillGeo, hillMat, innerHillSpecs.length);
-  innerHillSpecs.forEach((h, i) => {
-    dummy.position.set(h.x, h.ry * 0.28, h.z);
-    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-    dummy.scale.set(h.rx, h.ry, h.rz);
-    dummy.updateMatrix();
-    innerHills.setMatrixAt(i, dummy.matrix);
-  });
-  innerHills.instanceMatrix.needsUpdate = true;
-  group.add(innerHills);
-
-  // 4. Towering distant alpine mountain silhouettes + snow caps
-  const mtnSpecs: { x: number; z: number; r: number; h: number; rot: number }[] = [];
-  for (let z = 70; z >= -580; z -= 42) {
-    for (const s of [-1, 1]) {
-      mtnSpecs.push({
-        x: s * (145 + rng() * 52),
-        z: z + (rng() - 0.5) * 24,
-        r: 34 + rng() * 28,
-        h: 46 + rng() * 54,
-        rot: rng() * Math.PI * 2,
-      });
-    }
-  }
-  // Far horizon alpine wall behind the track end (z = -545 .. -605)
-  for (let x = -190; x <= 190; x += 38) {
-    mtnSpecs.push({
-      x: x + (rng() - 0.5) * 14,
-      z: -565 - rng() * 38,
-      r: 38 + rng() * 24,
-      h: 55 + rng() * 55,
-      rot: rng() * Math.PI * 2,
-    });
-  }
-  const mtnMesh = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(1, 1, 7),
-    new THREE.MeshStandardMaterial({ color: 0x1e3554, roughness: 0.92, flatShading: true }),
-    mtnSpecs.length,
-  );
-  const snowMesh = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(0.36, 0.34, 7),
-    new THREE.MeshStandardMaterial({ color: 0xaad0f0, roughness: 0.72, flatShading: true }),
-    mtnSpecs.length,
-  );
-  mtnSpecs.forEach((m, i) => {
-    dummy.position.set(m.x, m.h * 0.48, m.z);
-    dummy.rotation.set(0, m.rot, 0);
-    dummy.scale.set(m.r, m.h, m.r * (0.85 + rng() * 0.3));
-    dummy.updateMatrix();
-    mtnMesh.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(m.x, m.h * 0.81, m.z);
-    dummy.scale.set(m.r, m.h, m.r * 0.95);
-    dummy.updateMatrix();
-    snowMesh.setMatrixAt(i, dummy.matrix);
-  });
-  mtnMesh.instanceMatrix.needsUpdate = true;
-  snowMesh.instanceMatrix.needsUpdate = true;
-  group.add(mtnMesh, snowMesh);
-
-  // 5. Instanced Nordic Pine & Birch Tree Clusters
-  const pinePositions: { x: number; z: number; s: number }[] = [];
-  const birchPositions: { x: number; z: number; s: number }[] = [];
-
-  // Valley ridge forest (outside fairway |x| = 62..120)
-  for (let z = 36; z >= -535; z -= 6.5) {
-    for (const side of [-1, 1]) {
-      const count = 2 + Math.floor(rng() * 3);
-      for (let k = 0; k < count; k++) {
-        const x = side * (62 + rng() * 58);
-        const tz = z + (rng() - 0.5) * 6;
-        const scale = 0.85 + rng() * 0.95;
-        if (rng() > 0.22) pinePositions.push({ x, z: tz, s: scale });
-        else birchPositions.push({ x, z: tz, s: scale * 0.95 });
-      }
-    }
-  }
-  // Station flank groves (safe zone behind/beside each station tee where robots never spawn)
+  // 3-5. Organic multi-canopy Nordic spruces & twilight deciduous trees along station flanks & valley edges
+  let treeSeed = 101;
   for (let st = 0; st < 5; st++) {
     const zTee = -st * 100 - 8;
     for (const side of [-1, 1]) {
-      for (let k = 0; k < 10; k++) {
-        const x = side * (19 + rng() * 36);
-        const tz = zTee + 2 + rng() * 20;
-        const scale = 0.8 + rng() * 0.7;
-        if (rng() > 0.35) pinePositions.push({ x, z: tz, s: scale });
-        else birchPositions.push({ x, z: tz, s: scale * 0.9 });
+      // Close framing trees outside the robot corridor
+      for (let k = 0; k < 5; k++) {
+        const x = side * (22 + rng() * 34);
+        const tz = zTee - 6 + rng() * 28;
+        const scale = 1.05 + rng() * 0.75;
+        const tree =
+          rng() > 0.32
+            ? buildNordicSpruce(treeSeed++)
+            : buildOrganicDeciduousTree("birch", treeSeed++).group;
+        tree.position.set(x, 0, tz);
+        tree.scale.setScalar(scale);
+        tree.rotation.y = rng() * Math.PI * 2;
+        group.add(tree);
+      }
+      // Mid-corridor outer ridge pines along the valley flanks
+      for (let k = 0; k < 3; k++) {
+        const x = side * (52 + rng() * 38);
+        const tz = zTee - 22 - k * 28 + (rng() - 0.5) * 12;
+        const scale = 1.35 + rng() * 0.9;
+        const tree = buildNordicSpruce(treeSeed++);
+        tree.position.set(x, 0, tz);
+        tree.scale.setScalar(scale);
+        tree.rotation.y = rng() * Math.PI * 2;
+        group.add(tree);
       }
     }
   }
-
-  // Build instanced pines (trunk + lower tier + upper tier)
-  const pineTrunk = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.18, 0.28, 1.8, 6),
-    new THREE.MeshStandardMaterial({ color: 0x4b3326, roughness: 0.95 }),
-    pinePositions.length,
-  );
-  const pineLow = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(1.55, 3.6, 7),
-    new THREE.MeshStandardMaterial({ color: 0x1b4d42, roughness: 0.88, flatShading: true }),
-    pinePositions.length,
-  );
-  const pineTop = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(1.12, 3.0, 7),
-    new THREE.MeshStandardMaterial({ color: 0x246352, roughness: 0.85, flatShading: true }),
-    pinePositions.length,
-  );
-  pinePositions.forEach((p, i) => {
-    const rot = rng() * Math.PI * 2;
-    dummy.position.set(p.x, 0.9 * p.s, p.z);
-    dummy.rotation.set(0, rot, 0);
-    dummy.scale.setScalar(p.s);
-    dummy.updateMatrix();
-    pineTrunk.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(p.x, 2.9 * p.s, p.z);
-    dummy.updateMatrix();
-    pineLow.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(p.x, 4.7 * p.s, p.z);
-    dummy.updateMatrix();
-    pineTop.setMatrixAt(i, dummy.matrix);
-  });
-  pineTrunk.instanceMatrix.needsUpdate = true;
-  pineLow.instanceMatrix.needsUpdate = true;
-  pineTop.instanceMatrix.needsUpdate = true;
-  group.add(pineTrunk, pineLow, pineTop);
-
-  // Build instanced birches (white trunk + golden-sage foliage crown)
-  const birchTrunk = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.12, 0.18, 3.2, 6),
-    new THREE.MeshStandardMaterial({ color: 0xdce4ea, roughness: 0.8 }),
-    birchPositions.length,
-  );
-  const birchCrown = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1.35, 0),
-    new THREE.MeshStandardMaterial({ color: 0x5c8f68, roughness: 0.82, flatShading: true }),
-    birchPositions.length,
-  );
-  birchPositions.forEach((b, i) => {
-    const rot = rng() * Math.PI * 2;
-    dummy.position.set(b.x, 1.6 * b.s, b.z);
-    dummy.rotation.set(0, rot, 0);
-    dummy.scale.setScalar(b.s);
-    dummy.updateMatrix();
-    birchTrunk.setMatrixAt(i, dummy.matrix);
-
-    dummy.position.set(b.x, 3.9 * b.s, b.z);
-    dummy.scale.set(b.s * 1.05, b.s * 1.25, b.s);
-    dummy.updateMatrix();
-    birchCrown.setMatrixAt(i, dummy.matrix);
-  });
-  birchTrunk.instanceMatrix.needsUpdate = true;
-  birchCrown.instanceMatrix.needsUpdate = true;
-  group.add(birchTrunk, birchCrown);
 
   // 6. Stone & Steel Tunnel Portals at track ends (z = -528 and z = +34)
   const buildTunnelPortal = (z: number) => {
@@ -497,55 +358,6 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
   lampBulbs.instanceMatrix.needsUpdate = true;
   group.add(lampPosts, lampBulbs);
 
-  // 8. Stylized Floating Clouds & Glowing Moon
-  const cloudGroup = new THREE.Group();
-  const cloudMat = new THREE.MeshStandardMaterial({
-    color: 0xd4e8fc,
-    emissive: 0x5d89b5,
-    emissiveIntensity: 0.78,
-    roughness: 0.95,
-    flatShading: true,
-  });
-  const cloudSpecs: { x: number; y: number; z: number; sx: number; sy: number; sz: number; speed: number }[] = [];
-  for (let i = 0; i < 42; i++) {
-    cloudSpecs.push({
-      x: (rng() - 0.5) * 320,
-      y: 44 + rng() * 28,
-      z: 20 - rng() * 580,
-      sx: 12 + rng() * 18,
-      sy: 3.2 + rng() * 3.4,
-      sz: 8 + rng() * 10,
-      speed: 0.4 + rng() * 0.7,
-    });
-  }
-  const clouds = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1, 1),
-    cloudMat,
-    cloudSpecs.length,
-  );
-  const syncClouds = (time: number) => {
-    cloudSpecs.forEach((c, i) => {
-      const driftX = ((c.x + time * c.speed + 180) % 360) - 180;
-      dummy.position.set(driftX, c.y, c.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(c.sx, c.sy, c.sz);
-      dummy.updateMatrix();
-      clouds.setMatrixAt(i, dummy.matrix);
-    });
-    clouds.instanceMatrix.needsUpdate = true;
-  };
-  syncClouds(0);
-  cloudGroup.add(clouds);
-  group.add(cloudGroup);
-
-  // Luminous moon high in the twilight sky
-  const moonMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(14, 24, 18),
-    new THREE.MeshBasicMaterial({ color: 0xe8f4ff }),
-  );
-  moonMesh.position.set(-85, 118, -340);
-  group.add(moonMesh);
-
   let clock = 0;
   const update = (dt: number) => {
     clock += dt;
@@ -556,7 +368,6 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
       blinkLeftMats[i].color.setHex(phaseA ? onColor : offColor);
       blinkRightMats[i].color.setHex(phaseA ? offColor : onColor);
     }
-    syncClouds(clock);
   };
 
   return { group, update };

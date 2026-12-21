@@ -67,19 +67,19 @@ export class TrainWorld {
   constructor() {
     this.sky.scale.setScalar(1.85);
     // Gentle atmospheric depth fog that reveals mountains & pine hills without hiding the train or ball.
-    this.scene.fog = new THREE.FogExp2(0x162c4d, 0.0042);
+    this.scene.fog = new THREE.FogExp2(0x1e2b3e, 0.0021);
 
-    const moon = new THREE.DirectionalLight(0xdff0ff, 2.2);
-    moon.position.set(-30, 48, 22);
-    const warmFill = new THREE.DirectionalLight(0xffd6a5, 0.55);
-    warmFill.position.set(35, 20, -40);
+    const moon = new THREE.DirectionalLight(0xcbe2ff, 1.35);
+    moon.position.set(-28, 48, 24);
+    const warmFill = new THREE.DirectionalLight(0xffa95e, 1.05);
+    warmFill.position.set(38, 22, -45);
 
     this.scenery = buildTrainWorldScenery();
     this.scene.add(
       this.sky,
       moon,
       warmFill,
-      new THREE.HemisphereLight(0xcbe2ff, 0x2b4156, 1.5),
+      new THREE.HemisphereLight(0xb8d4f5, 0x2b3642, 0.95),
       this.scenery.group,
       this.energy,
       this.trail,
@@ -238,93 +238,147 @@ export class TrainWorld {
 
   private buildTrain(): void {
     const metalTex = getBrushedMetalTextures();
-    const body = new THREE.MeshStandardMaterial({
-      color: 0x456688,
-      ...(metalTex ? { map: metalTex.map, bumpMap: metalTex.bumpMap, bumpScale: 0.025 } : {}),
-      metalness: 0.72,
-      roughness: 0.24,
+    const body = new THREE.MeshPhysicalMaterial({
+      color: 0x3b5d82,
+      ...(metalTex ? { map: metalTex.map, bumpMap: metalTex.bumpMap, bumpScale: 0.03 } : {}),
+      metalness: 0.8,
+      roughness: 0.22,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.16,
+    });
+    const steelTrim = new THREE.MeshPhysicalMaterial({
+      color: 0xaec4dc,
+      ...(metalTex ? { map: metalTex.map, bumpMap: metalTex.bumpMap, bumpScale: 0.02 } : {}),
+      metalness: 0.88,
+      roughness: 0.18,
+      clearcoat: 0.5,
     });
     const darkTrim = new THREE.MeshStandardMaterial({
-      color: 0x1e2c3d,
-      metalness: 0.65,
-      roughness: 0.4,
+      color: 0x1a2534,
+      metalness: 0.72,
+      roughness: 0.34,
     });
     const glow = new THREE.MeshStandardMaterial({
-      color: 0x67f0ff,
-      emissive: 0x2ad4ff,
-      emissiveIntensity: 1.85,
+      color: 0x7ef5ff,
+      emissive: 0x2ad8ff,
+      emissiveIntensity: 2.2,
+      roughness: 0.15,
     });
-    const headlightMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+    const warmWindow = new THREE.MeshStandardMaterial({
+      color: 0xffe4a8,
+      emissive: 0xffa63b,
+      emissiveIntensity: 2.0,
+      roughness: 0.12,
+    });
+    const headlightMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.0, 1.4) });
 
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.38, 5.2), darkTrim);
-    chassis.position.set(0, 0.48, -0.2);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.32, 4.4), body);
-    cabin.position.set(0, 1.25, 0);
+    // Heavy bogie chassis & armored side skirts
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.36, 5.8), darkTrim);
+    chassis.position.set(0, 0.46, -0.1);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.22, 1.24, 4.5), body);
+    cabin.position.set(0, 1.22, 0.05);
     cabin.castShadow = true;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.25, 3.6), darkTrim);
-    roof.position.set(0, 2.02, 0.2);
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.72, 1.25), glow);
-    nose.position.set(0, 0.92, -2.55);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.14, 4.25), glow);
-    stripe.position.set(0, 1.44, 0);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.42, 0.12), glow);
-    visor.position.set(0, 1.66, -2.22);
 
-    this.train.add(chassis, cabin, roof, nose, stripe, visor);
+    // Beveled aerodynamic roof cowling & vent housing (stays <= y=2.12 for clear camera sightline)
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.12, 4.2, 8).rotateX(Math.PI / 2), darkTrim);
+    roof.scale.set(1.0, 0.24, 1.0);
+    roof.position.set(0, 1.92, 0.15);
 
-    // Twin side steam exhaust stacks so the center sightline stays crystal clear
+    // Sculpted sloped nose cowling & chrome grille ribs
+    const noseMain = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.88, 1.45), body);
+    noseMain.position.set(0, 0.96, -2.55);
+    const noseSlope = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 1.02, 1.35, 8).rotateX(Math.PI / 2), steelTrim);
+    noseSlope.scale.set(1.05, 0.52, 1.0);
+    noseSlope.position.set(0, 1.18, -2.65);
+
+    // Front cowcatcher & buffer beam
+    const bufferBeam = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.24, 0.35), darkTrim);
+    bufferBeam.position.set(0, 0.52, -3.28);
+    const cowcatcher = new THREE.Mesh(new THREE.ConeGeometry(1.18, 0.85, 4).rotateY(Math.PI / 4).rotateX(-Math.PI / 2), steelTrim);
+    cowcatcher.scale.set(1.0, 0.45, 0.9);
+    cowcatcher.position.set(0, 0.34, -3.52);
+
+    // Glowing HDR plasma racing stripes & panoramic cab visor
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.11, 4.4), glow);
+    stripe.position.set(0, 1.36, 0.05);
+    const trimRail = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.07, 4.55), steelTrim);
+    trimRail.position.set(0, 0.88, 0.05);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.38, 0.14), warmWindow);
+    visor.position.set(0, 1.62, -2.22);
+
+    this.train.add(chassis, cabin, roof, noseMain, noseSlope, bufferBeam, cowcatcher, stripe, trimRail, visor);
+
+    // Warm lit passenger/engineer side windows along the flanks
     for (const s of [-1, 1]) {
-      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.45, 10), darkTrim);
-      stack.position.set(s * 0.98, 2.18, 0.9);
-      this.train.add(stack);
+      for (const wz of [-1.2, 0.1, 1.4]) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.82), warmWindow);
+        win.position.set(s * 1.12, 1.54, wz);
+        this.train.add(win);
+      }
+      // Twin side steam exhaust stacks so the center sightline stays crystal clear
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.46, 12), darkTrim);
+      stack.position.set(s * 0.98, 2.08, 0.9);
+      const stackRim = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 8, 16), steelTrim);
+      stackRim.rotation.x = Math.PI / 2;
+      stackRim.position.set(s * 0.98, 2.31, 0.9);
+      this.train.add(stack, stackRim);
+
+      // Front chrome buffers
+      const buf = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.28, 10).rotateX(Math.PI / 2), steelTrim);
+      buf.position.set(s * 0.82, 0.54, -3.52);
+      this.train.add(buf);
     }
 
-    // Volumetric headlight beams & halos + wheel bogies
+    // Volumetric headlight beams, chrome housings & flanged wheel bogies
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xfff3c4,
       transparent: true,
-      opacity: 0.068,
+      opacity: 0.075,
       depthWrite: false,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
     });
     const glowTex = getSoftGlowTexture();
     for (const s of [-1, 1]) {
-      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), headlightMat);
-      hl.position.set(s * 0.65, 0.92, -3.2);
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(1.35, 9.5, 14, 1, true), beamMat);
+      const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.21, 0.22, 14).rotateX(Math.PI / 2), steelTrim);
+      housing.position.set(s * 0.68, 0.96, -3.22);
+      const hl = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), headlightMat);
+      hl.position.set(s * 0.68, 0.96, -3.31);
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(1.4, 10.5, 16, 1, true), beamMat);
       beam.rotation.x = Math.PI / 2;
-      beam.position.set(s * 0.65, 0.78, -8.2);
-      this.train.add(hl, beam);
+      beam.position.set(s * 0.68, 0.8, -8.5);
+      this.train.add(housing, hl, beam);
       if (glowTex) {
         const halo = new THREE.Sprite(
           new THREE.SpriteMaterial({
             map: glowTex,
-            color: 0xfff0b8,
+            color: 0xffeeb4,
             transparent: true,
-            opacity: 0.72,
+            opacity: 0.78,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
           }),
         );
-        halo.position.set(s * 0.65, 0.92, -3.35);
-        halo.scale.set(1.8, 1.8, 1);
+        halo.position.set(s * 0.68, 0.96, -3.4);
+        halo.scale.set(2.0, 2.0, 1);
         this.train.add(halo);
       }
-      for (const wz of [-1.5, 0, 1.5]) {
-        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.2, 12), darkTrim);
+      for (const wz of [-1.8, -0.5, 0.9, 2.1]) {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.16, 16), steelTrim);
         wheel.rotation.z = Math.PI / 2;
-        wheel.position.set(s * 0.85, 0.34, wz);
-        this.train.add(wheel);
+        wheel.position.set(s * 0.92, 0.32, wz);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.2, 10), darkTrim);
+        hub.rotation.z = Math.PI / 2;
+        hub.position.set(s * 0.92, 0.32, wz);
+        this.train.add(wheel, hub);
       }
     }
 
     this.train.position.set(0, 0, 18);
     this.scene.add(this.train, this.fx.group);
 
-    const lamp = new THREE.PointLight(0x66e7ff, 9, 20);
-    lamp.position.set(0, 1.4, -2.4);
+    const lamp = new THREE.PointLight(0x66e7ff, 10, 22);
+    lamp.position.set(0, 1.4, -2.6);
     this.train.add(lamp);
   }
 }
-

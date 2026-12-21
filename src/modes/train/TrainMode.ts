@@ -67,11 +67,11 @@ export class TrainMode implements GameMode {
     this.scene = this.world.scene;
     this.rendererRef = renderer;
     this.aaa = createAaaSceneHandle(this.scene, "night-train");
-    this.camera = new THREE.PerspectiveCamera(56, 1, 0.1, 520);
+    this.camera = new THREE.PerspectiveCamera(56, 1, 0.1, 1250);
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.composer.addPass(
-      new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.3, 0.25, 0.94),
+      new UnrealBloomPass(new THREE.Vector2(1280, 720), 0.22, 0.28, 0.98),
     );
   }
 

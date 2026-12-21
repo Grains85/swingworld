@@ -10,7 +10,8 @@ import { GsproCamera } from "./gsproCamera";
 import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
 import { getSoftGlowTexture } from "../shared/proceduralTextures";
-import { addHorizonBackdrop } from "./trainScenery";
+import { createContactShadow, createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
+import { buildNordicSpruce, buildOrganicDeciduousTree } from "../pony/ponyScenery";
 
 type Phase = "ready" | "shot" | "resolve" | "results";
 
@@ -83,94 +84,197 @@ export class ZombieTrainMode implements GameMode {
   }
 
   private buildNightWorld(): void {
-    this.scene.background = new THREE.Color(0x1b1536);
-    this.scene.fog = new THREE.Fog(0x231b46, 65, 250);
+    this.scene.background = new THREE.Color(0x0c1724);
+    this.scene.fog = new THREE.Fog(0x132234, 98, 290);
 
-    this.scene.add(createSkyDome(0x120c2b, 0x35256b, 0x1a2634));
-    this.scene.add(new THREE.HemisphereLight(0xa494ff, 0x1e3838, 1.15));
-    const moonLight = new THREE.DirectionalLight(0xd9e8ff, 1.25);
-    moonLight.position.set(-18, 34, -22);
+    this.scene.add(createSkyDome(0x091124, 0x18384a, 0x111f2c));
+    this.scene.add(new THREE.HemisphereLight(0x88f0dc, 0x1c2b2f, 1.15));
+    const moonLight = new THREE.DirectionalLight(0xc2fff0, 1.55);
+    moonLight.position.set(22, 38, -26);
     this.scene.add(moonLight);
+    const fillLight = new THREE.DirectionalLight(0xa38cff, 0.7);
+    fillLight.position.set(-20, 18, 26);
+    this.scene.add(fillLight);
 
-    // Big friendly glowing cartoon moon
-    const moon = new THREE.Mesh(
-      new THREE.SphereGeometry(8.5, 20, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfff6c7 }),
-    );
-    moon.position.set(-28, 36, -95);
-    this.scene.add(moon, this.fx.group);
     const glowTex = getSoftGlowTexture();
-    if (glowTex) {
-      const moonHalo = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: glowTex,
-          color: 0xffeeb0,
-          transparent: true,
-          opacity: 0.55,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-        }),
-      );
-      moonHalo.position.copy(moon.position);
-      moonHalo.scale.set(34, 34, 1);
-      this.scene.add(moonHalo);
-    }
 
-    // Night-time grass & cobbled train lane
+    // Photorealistic moonlit spooky graveyard/ranch valley panorama (zero seam!)
+    this.scene.add(
+      createHorizonCylinder({
+        url: "/assets/arenas/zombie-night-horizon.webp",
+        radius: 185,
+        height: 118,
+        bottomY: -12,
+        centerZ: -45,
+        repeatX: 2,
+        fallbackColor: 0x122230,
+        fog: false,
+        rotationY: Math.PI * 0.5,
+      }),
+    );
+
+    // Photorealistic PBR moonlit crushed gravel & railway embankment (16x anisotropy)
+    const groundTex = loadArenaTexture("/assets/arenas/rail-gravel-pro.webp", {
+      repeatX: 26,
+      repeatY: 26,
+    });
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(160, 180),
-      new THREE.MeshStandardMaterial({ color: 0x203b3a, roughness: 0.92 }),
+      new THREE.PlaneGeometry(260, 260),
+      new THREE.MeshStandardMaterial({
+        color: groundTex ? 0x3b5752 : 0x1d3533,
+        ...(groundTex ? { map: groundTex } : {}),
+        roughness: 0.92,
+      }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, 0, -45);
     this.scene.add(ground);
 
+    const ballastTex = loadArenaTexture("/assets/arenas/rail-gravel-pro.webp", {
+      repeatX: 3.4,
+      repeatY: 24,
+    });
     const track = new THREE.Mesh(
-      new THREE.PlaneGeometry(18, 120),
-      new THREE.MeshStandardMaterial({ color: 0x2c274d, roughness: 0.85 }),
+      new THREE.BoxGeometry(17.5, 0.1, 126),
+      new THREE.MeshStandardMaterial({
+        color: ballastTex ? 0x6b7485 : 0x2c2e48,
+        ...(ballastTex ? { map: ballastTex } : {}),
+        roughness: 0.9,
+      }),
     );
-    track.rotation.x = -Math.PI / 2;
-    track.position.set(0, 0.02, -45);
+    track.position.set(0, -0.02, -45);
     this.scene.add(track);
 
-    // Crooked playful streetlamps along both sides
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b355c, roughness: 0.7 });
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0x56f5d5 });
-    const fenceMat = new THREE.MeshStandardMaterial({ color: 0x4b3f6b, roughness: 0.85 });
-    for (let i = 0; i < 10; i++) {
-      const z = -6 - i * 10;
+    // Wooden railway sleepers & weathered steel tracks along the zombie lane
+    const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x3a2d28, roughness: 0.92 });
+    const sleeperGeo = new THREE.BoxGeometry(10.8, 0.06, 0.34);
+    for (let z = 6; z >= -94; z -= 1.65) {
+      const sleeper = new THREE.Mesh(sleeperGeo, sleeperMat);
+      sleeper.position.set(0, 0.035, z);
+      this.scene.add(sleeper);
+    }
+    const steelRailMat = new THREE.MeshStandardMaterial({ color: 0x8da0b0, metalness: 0.82, roughness: 0.32 });
+    const spectralRailMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0.35, 1.9, 1.55),
+      transparent: true,
+      opacity: 0.72,
+    });
+    for (const sx of [-4.4, 4.4]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 102), steelRailMat);
+      rail.position.set(sx, 0.08, -44);
+      const glowStrip = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 100), spectralRailMat);
+      glowStrip.rotation.x = -Math.PI / 2;
+      glowStrip.position.set(sx * 0.92, 0.05, -44);
+      this.scene.add(rail, glowStrip);
+    }
+
+    // Weathered ghostly/rusted iron train carriages flanking the corridor on sidings
+    const rustHullMat = new THREE.MeshStandardMaterial({ color: 0x3c3442, metalness: 0.58, roughness: 0.62 });
+    const rustRoofMat = new THREE.MeshStandardMaterial({ color: 0x282330, metalness: 0.65, roughness: 0.55 });
+    const trimIronMat = new THREE.MeshStandardMaterial({ color: 0x5c4b44, metalness: 0.72, roughness: 0.45 });
+    const emeraldGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.24, 1.48, 1.12) });
+    const carriageSpecs = [
+      { x: -15.5, z: -22, rotY: 0.03 },
+      { x: -15.8, z: -48, rotY: -0.02 },
+      { x: 15.5, z: -28, rotY: -0.03 },
+      { x: 15.8, z: -56, rotY: 0.02 },
+    ];
+    for (const cs of carriageSpecs) {
+      const car = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.8, 12.2), rustHullMat);
+      body.position.y = 2.0;
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(1.72, 1.78, 12.4, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), rustRoofMat);
+      roof.scale.set(1.0, 0.42, 1.0);
+      roof.position.y = 3.4;
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.45, 13.0), trimIronMat);
+      chassis.position.y = 0.68;
+      car.add(body, roof, chassis);
+
+      // Glowing emerald carriage windows & hanging iron lanterns catching UnrealBloomPass
+      for (const wz of [-4.0, -1.35, 1.35, 4.0]) {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.06, 1.68), trimIronMat);
+        frame.position.set(0, 2.35, wz);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(3.54, 0.86, 1.44), emeraldGlowMat);
+        win.position.set(0, 2.35, wz);
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(3.58, 0.92, 0.1), trimIronMat);
+        mullion.position.set(0, 2.35, wz);
+        car.add(frame, win, mullion);
+      }
+      for (const wz of [-4.6, -2.6, 2.6, 4.6]) {
+        for (const ws of [-1.45, 1.45]) {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.22, 12), trimIronMat);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(ws, 0.45, wz);
+          car.add(wheel);
+        }
+      }
+      // Front & rear emerald lantern
+      const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), emeraldGlowMat);
+      lantern.position.set(cs.x < 0 ? 1.85 : -1.85, 2.75, 6.1);
+      car.add(lantern);
+
+      car.position.set(cs.x, 0, cs.z);
+      car.rotation.y = cs.rotY;
+      this.scene.add(car);
+    }
+
+    // Wrought-iron gothic lantern posts & weathered wooden fence along both sides
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x2a2d3d, metalness: 0.72, roughness: 0.42 });
+    const fenceMat = new THREE.MeshStandardMaterial({ color: 0x3b354a, roughness: 0.88 });
+    for (let i = 0; i < 9; i++) {
+      const z = -6 - i * 10.5;
       for (const s of [-1, 1]) {
         const lamp = new THREE.Group();
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 4.2, 6), poleMat);
-        post.position.y = 2.1;
-        post.rotation.z = s * 0.08;
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.38, 10, 8), bulbMat);
-        bulb.position.set(-s * 0.35, 4.2, 0);
-        lamp.add(post, bulb);
+        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.6, 6), ironMat);
+        plinth.position.y = 0.3;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.13, 4.3, 8), ironMat);
+        post.position.y = 2.4;
+        post.rotation.z = s * 0.05;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.09, 0.09), ironMat);
+        arm.position.set(-s * 0.45, 4.45, 0);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.32, 6), ironMat);
+        cap.position.set(-s * 0.82, 4.38, 0);
+        const lanternCore = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.44, 6), emeraldGlowMat);
+        lanternCore.position.set(-s * 0.82, 4.04, 0);
+        lamp.add(plinth, post, arm, cap, lanternCore);
         if (glowTex) {
           const lHalo = new THREE.Sprite(
             new THREE.SpriteMaterial({
               map: glowTex,
-              color: 0x56f5d5,
+              color: 0x4ef7d0,
               transparent: true,
-              opacity: 0.55,
+              opacity: 0.65,
               depthWrite: false,
               blending: THREE.AdditiveBlending,
             }),
           );
-          lHalo.position.set(-s * 0.35, 4.2, 0);
-          lHalo.scale.set(2.8, 2.8, 1);
+          lHalo.position.set(-s * 0.82, 4.04, 0);
+          lHalo.scale.set(3.2, 3.2, 1);
           lamp.add(lHalo);
         }
-        lamp.position.set(s * 11, 0, z);
+        lamp.position.set(s * 10.8, 0, z);
         this.scene.add(lamp);
 
-        const picket = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.3, 0.8), fenceMat);
-        picket.position.set(s * 10.2, 0.65, z + 3);
-        picket.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.12;
+        const picket = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.35, 0.28), fenceMat);
+        picket.position.set(s * 9.8, 0.68, z + 3.2);
+        picket.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.1;
         this.scene.add(picket);
       }
     }
+
+    // Flanking nocturnal organic trees outside the sidings
+    const treeCoords: [number, number, number][] = [
+      [-23, -12, 1.2], [23, -14, 1.15],
+      [-26, -34, 1.35], [25, -36, 1.3],
+      [-24, -62, 1.4], [24, -65, 1.35],
+      [-32, -82, 1.5], [32, -84, 1.5],
+    ];
+    treeCoords.forEach(([tx, tz, sc], idx) => {
+      const tree = idx % 2 === 0 ? buildNordicSpruce(300 + idx) : buildOrganicDeciduousTree("oak", 350 + idx).group;
+      tree.position.set(tx, 0, tz);
+      tree.scale.setScalar(sc);
+      this.scene.add(tree);
+    });
 
     // Confetti pool
     const maxConf = 260;
@@ -192,17 +296,9 @@ export class ZombieTrainMode implements GameMode {
     confGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     this.confetti = new THREE.Points(confGeo, new THREE.PointsMaterial({ size: 0.34, vertexColors: true }));
     this.confetti.frustumCulled = false;
-    const railMat = new THREE.MeshBasicMaterial({ color: 0x9b5cff, transparent: true, opacity: 0.55 });
-    for (const sx of [-4.2, 4.2]) {
-      const rail = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 96), railMat);
-      rail.rotation.x = -Math.PI / 2;
-      rail.position.set(sx, 0.03, -44);
-      this.scene.add(rail);
-    }
-    this.readyRing.position.set(0, 0.032, 2.2);
-    this.scene.add(this.readyRing);
-    addHorizonBackdrop(this.scene, { centerZ: -45, innerRadius: 58, mountainColor: 0x2a2054, snowColor: 0xb7a6f0, pineColor: 0x1d4048, cloudColor: 0x6f65a6 });
-    this.scene.add(this.confetti, this.tee, this.ball, this.trail.line);
+
+    this.readyRing.position.set(0, 0.055, 2.2);
+    this.scene.add(this.readyRing, this.confetti, this.tee, this.ball, this.trail.line);
   }
 
   private spawnZombies(): void {
@@ -212,8 +308,15 @@ export class ZombieTrainMode implements GameMode {
     }
     this.zombies.length = 0;
 
-    const headMat = new THREE.MeshStandardMaterial({ color: 0x7be07d, roughness: 0.55 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1d1633 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x76cc68, roughness: 0.56 });
+    const darkSkinMat = new THREE.MeshStandardMaterial({ color: 0x59a64f, roughness: 0.65 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2b3248, roughness: 0.85 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x1d1a24, roughness: 0.72 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xe6e0d2, roughness: 0.78 });
+    const tieMat = new THREE.MeshStandardMaterial({ color: 0xd9384a, roughness: 0.55 });
+    const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf4ffd6, emissive: 0x99ff33, emissiveIntensity: 0.65 });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x141022 });
+    const jacketColors = [0x4c3f6e, 0x3b4d63, 0x5c4238, 0x395449];
     const hatColors = [0xff6ad5, 0x56f5d5, 0xffe45e, 0x9b5de5];
 
     for (let row = 0; row < 12; row++) {
@@ -223,22 +326,75 @@ export class ZombieTrainMode implements GameMode {
         const group = new THREE.Group();
         group.position.set(xPos, 0, zPos);
 
-        const bodyMat = new THREE.MeshStandardMaterial({ color: 0x5d4c8c, roughness: 0.65 });
-        const body = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.0, 0.55), bodyMat);
-        body.position.y = 0.65;
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.68, 0.68), headMat);
-        head.position.y = 1.5;
-        for (const s of [-0.15, 0.15]) {
-          const eye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.05), eyeMat);
-          eye.position.set(s, 1.55, 0.35);
-          group.add(eye);
+        // Grounded contact shadow
+        group.add(createContactShadow(0.68, 0.58));
+
+        // Legs & clunky boots
+        for (const s of [-1, 1]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.58, 8), pantsMat);
+          leg.position.set(s * 0.18, 0.34, 0);
+          const boot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.34), bootMat);
+          boot.position.set(s * 0.18, 0.09, 0.06);
+          group.add(leg, boot);
         }
+
+        // Sculpted hunched tattered jacket torso + collar + tie
+        const bodyMat = new THREE.MeshStandardMaterial({
+          color: jacketColors[(row + col + 10) % jacketColors.length],
+          roughness: 0.72,
+        });
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.78, 10), bodyMat);
+        torso.scale.set(1.12, 1, 0.82);
+        torso.position.set(0, 0.96, 0.02);
+        torso.rotation.x = 0.1;
+
+        const shirtV = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4), shirtMat);
+        shirtV.rotation.x = Math.PI;
+        shirtV.position.set(0, 1.14, 0.25);
+
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.04), tieMat);
+        tie.position.set(0, 1.0, 0.29);
+        tie.rotation.z = 0.1;
+
+        // Hunched shoulders & outstretched goofy arms
+        for (const s of [-1, 1]) {
+          const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 8), bodyMat);
+          shoulder.position.set(s * 0.42, 1.24, 0.06);
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.085, 0.56, 8), bodyMat);
+          arm.rotation.x = Math.PI * 0.42;
+          arm.rotation.z = -s * 0.12;
+          arm.position.set(s * 0.44, 1.16, 0.34);
+          const hand = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skinMat);
+          hand.position.set(s * 0.45, 1.1, 0.62);
+          group.add(shoulder, arm, hand);
+        }
+
+        // Rounded sculpted expressive zombie head + underbite jaw + glowing eyes
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), skinMat);
+        head.scale.set(0.96, 1.08, 0.98);
+        head.position.set(0, 1.66, 0.08);
+        head.rotation.z = ((row + col) % 2 === 0 ? 1 : -1) * 0.12;
+        const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.32), darkSkinMat);
+        jaw.position.set(0, 1.38, 0.16);
+        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.09, 0.16), darkSkinMat);
+        brow.position.set(0, 1.79, 0.33);
+        brow.rotation.z = (col % 2 === 0 ? 1 : -1) * 0.08;
+
+        for (const [idx, s] of [-0.13, 0.13].entries()) {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(idx === 0 ? 0.095 : 0.08, 8, 8), scleraMat);
+          eye.position.set(s, 1.68 + (idx === 0 ? 0.02 : -0.01), 0.36);
+          const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), pupilMat);
+          pupil.position.set(s * 1.04, 1.68 + (idx === 0 ? 0.02 : -0.01), 0.43);
+          group.add(eye, pupil);
+        }
+
         const hat = new THREE.Mesh(
-          new THREE.ConeGeometry(0.38, 0.62, 8),
-          new THREE.MeshStandardMaterial({ color: hatColors[(row + col + 10) % hatColors.length], roughness: 0.4 }),
+          new THREE.ConeGeometry(0.28, 0.5, 10),
+          new THREE.MeshStandardMaterial({ color: hatColors[(row + col + 10) % hatColors.length], roughness: 0.38 }),
         );
-        hat.position.y = 2.15;
-        group.add(body, head, hat);
+        hat.position.set(0.04, 2.18, 0.06);
+        hat.rotation.z = -0.12;
+        group.add(torso, shirtV, tie, head, jaw, brow, hat);
         this.scene.add(group);
 
         this.zombies.push({

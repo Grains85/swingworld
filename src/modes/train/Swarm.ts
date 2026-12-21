@@ -4,42 +4,63 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 function robotGeometry() {
   const parts: THREE.BufferGeometry[] = [];
-  function box(
-    x: number,
-    y: number,
-    z: number,
-    w: number,
-    h: number,
-    d: number,
+  function addPart(
+    rawGeo: THREE.BufferGeometry,
     color: number,
     light = 1,
   ) {
-    const part = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+    const part = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo;
+    if (!part.attributes.normal) part.computeVertexNormals();
+    if (!part.attributes.uv) {
+      const uvs = new Float32Array(part.attributes.position.count * 2);
+      part.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    }
     const tint = new THREE.Color(color).multiplyScalar(light);
     const colors = new THREE.BufferAttribute(
       new Float32Array(part.attributes.position.count * 3),
       3,
     );
-    for (let i = 0; i < colors.count; i++)
+    for (let i = 0; i < colors.count; i++) {
       colors.setXYZ(i, tint.r, tint.g, tint.b);
-    parts.push(part.setAttribute("color", colors));
+    }
+    part.setAttribute("color", colors);
+    parts.push(part);
   }
-  box(0, 0.35, 0, 1.04, 0.68, 0.72, 0xc0dbf9);
-  box(0, 0.34, 0.36, 0.95, 0.4, 0.08, 0x101931);
-  box(0, -0.22, 0, 0.76, 0.53, 0.54, 0x50709d);
-  box(0, -0.21, 0.28, 0.26, 0.23, 0.06, 0xff842a, 3);
+
+  // Sculpted domed helmet + obsidian visor + twin HDR glowing optical sensors
+  addPart(new THREE.SphereGeometry(0.36, 10, 8).scale(1.12, 0.88, 1.02).translate(0, 0.42, 0), 0x5f7da3);
+  addPart(new THREE.CylinderGeometry(0.36, 0.34, 0.24, 10).scale(1.1, 1, 0.98).translate(0, 0.32, 0.04), 0x131d33);
+  addPart(new THREE.BoxGeometry(0.56, 0.11, 0.12).translate(0, 0.35, 0.34), 0x19d8ff, 2.1);
+  // Head crest antenna fin
+  addPart(new THREE.BoxGeometry(0.08, 0.22, 0.36).translate(0, 0.68, -0.04), 0xff8c2b, 1.4);
+
+  // Articulated neck & tapered armored torso
+  addPart(new THREE.CylinderGeometry(0.14, 0.18, 0.16, 8).translate(0, 0.12, 0), 0x26354d);
+  addPart(new THREE.CylinderGeometry(0.42, 0.28, 0.58, 8).scale(1.12, 1, 0.86).translate(0, -0.18, 0), 0x2a4263);
+  // Beveled chest plate & glowing HDR arc reactor
+  addPart(new THREE.BoxGeometry(0.58, 0.34, 0.22).translate(0, -0.12, 0.24), 0x4e7096);
+  addPart(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 10).rotateX(Math.PI / 2).translate(0, -0.12, 0.35), 0xff6e1a, 2.0);
+  // Rear thruster pack
+  addPart(new THREE.BoxGeometry(0.44, 0.38, 0.22).translate(0, -0.14, -0.32), 0x24344d);
+
+  // Shoulders, pauldrons, articulated arms & legs
   for (const s of [-1, 1]) {
-    box(s * 0.22, 0.36, 0.42, 0.23, 0.12, 0.04, 0xff3420, 5);
-    box(s * 0.53, -0.18, 0, 0.23, 0.54, 0.42, 0xff9a32);
-    box(s * 0.24, -0.63, 0.03, 0.33, 0.31, 0.52, 0x243650);
+    // Pauldron dome
+    addPart(new THREE.SphereGeometry(0.2, 8, 6).scale(1.05, 0.9, 1.05).translate(s * 0.52, 0.04, 0), 0xff8e2b);
+    // Upper arm + forearm gauntlet
+    addPart(new THREE.CylinderGeometry(0.11, 0.09, 0.34, 7).rotateZ(s * 0.16).translate(s * 0.56, -0.18, 0.02), 0x2d4261);
+    addPart(new THREE.CylinderGeometry(0.12, 0.1, 0.28, 7).rotateX(0.35).translate(s * 0.58, -0.38, 0.12), 0x6785a8);
+    // Hip & leg strut + armored boot
+    addPart(new THREE.CylinderGeometry(0.13, 0.11, 0.38, 7).translate(s * 0.21, -0.62, 0), 0x263854);
+    addPart(new THREE.BoxGeometry(0.26, 0.16, 0.42).translate(s * 0.21, -0.78, 0.06), 0x1a263b);
   }
-  return mergeGeometries(parts);
+  return mergeGeometries(parts, false);
 }
 
 export class Swarm {
   readonly bots = batch(
     robotGeometry(),
-    new THREE.MeshStandardMaterial({ vertexColors: true }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.34 }),
     7600,
   );
   readonly effects = new Impacts();
