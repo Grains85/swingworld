@@ -116,6 +116,20 @@ async function main(): Promise<void> {
     assert.ok(typeof launched.ballSpeedMs === "number" && Math.abs(Number(launched.ballSpeedMs) - mphToMs(25.4)) < 0.05);
     await writeFile(roundPath, await readFile(path.join(fixtures, "short-right.json"), "utf8"));
     await sleep(250);
+
+    // Reused GSPro shot id (e.g. after restarting a hole/range session) & no trailing newline must still fire instantly
+    const reusedLine = "LaunchExt Vars: sp 31,2, el 11,5, az 4,2, ts 3200,0, sa 2,0, cy 1, id 99";
+    await appendFile(playerPath, reusedLine);
+    const reusedLaunched = await waitFor(
+      events,
+      (event) =>
+        event.type === "shotRegistered" &&
+        event.method === "launch-log" &&
+        event.shotId !== launched.shotId,
+      1500,
+    );
+    assert.equal(reusedLaunched.side, "right");
+
     const after = await health();
     assert.equal(after.gspro, "active");
     assert.equal(after.vx, "active");
@@ -134,7 +148,7 @@ async function main(): Promise<void> {
       launchMs,
       launchSide: launched.side,
       launchBeforeBallStop: launchMs < 500,
-      oneShotOneEvent: events.filter((event) => event.type === "shotRegistered").length === 2,
+      oneShotOneEvent: events.filter((event) => event.type === "shotRegistered").length === 3,
     };
     source.close();
   } finally {

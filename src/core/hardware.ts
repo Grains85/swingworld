@@ -27,6 +27,7 @@ export class HardwareLink {
   private readonly vx = document.createElement("span");
   private lastGs: Signal = "offline";
   private lastVx: Signal = "offline";
+  private unsubLocale: (() => void) | null = null;
 
   private display(gs: Signal, vx: Signal): void {
     this.lastGs = gs;
@@ -52,7 +53,6 @@ export class HardwareLink {
         status.vx ?? (status.logPrimed ? "waiting" : "missing"));
     } catch {
       this.display("offline", "offline");
-    onLocaleChange(() => this.display(this.lastGs, this.lastVx));
     }
   }
 
@@ -69,6 +69,7 @@ export class HardwareLink {
     this.panel.append(this.gs, this.vx);
     document.body.append(this.panel);
     this.display("offline", "offline");
+    this.unsubLocale = onLocaleChange(() => this.display(this.lastGs, this.lastVx));
     try {
       this.source = new EventSource("http://127.0.0.1:8787/events");
     } catch {
@@ -115,6 +116,8 @@ export class HardwareLink {
   }
 
   dispose(): void {
+    this.unsubLocale?.();
+    this.unsubLocale = null;
     window.clearInterval(this.timer);
     this.panel.remove();
     this.source?.close();

@@ -1,5 +1,5 @@
 import { createServer, type ServerResponse } from "node:http";
-import { open, readFile, stat } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
 import { eventsFromProteeLine } from "./proteeParse.ts";
 import { parseRoundDocument, type RoundShot } from "./gsproParse.ts";
 import { launchFromPlayerLogLine, mphToMs, spinFromLaunch, type LaunchLogShot } from "./gsproLaunchParse.ts";
@@ -12,9 +12,10 @@ type Client = ServerResponse;
 const PORT = Number(process.env.SWINGWORLD_OBSERVER_PORT ?? 8787);
 const POLL_MS = 80;
 const ROUND_DUP_MS = 25000;
+const LAUNCH_DUP_MS = 1200;
 
 const clients = new Set<Client>();
-const seenShots = new Set<string>();
+const seenRoundShots = new Set<string>();
 let primedRound = false;
 let logOffset = 0;
 let logBuffer = "";
@@ -22,6 +23,11 @@ let logPrimed = false;
 let playerOffset = 0;
 let playerBuffer = "";
 let playerPrimed = false;
+let playerMissing = false;
+let launchSeq = 0;
+let lastLaunchSig = "";
+let lastLaunchAt = 0;
+let lastShotMethod: string | null = null;
 let lastHitAt: number | null = null;
 let lastReady = false;
 let roundReadAt = 0;
@@ -40,42 +46,54 @@ function send(event: Record<string, unknown>): void {
   for (const client of clients) client.write(payload);
 }
 
-async function readNewBytes(file: string, offset: number): Promise<{ size: number; chunk: string } | null> {
-  const info = await stat(file);
-  if (info.size === offset) return { size: info.size, chunk: "" };
-  if (info.size < offset) offset = 0;
+/**
+ * Open the file directly and inspect handle.stat() rather than bare fs.stat().
+ * On Windows NTFS, directory metadata size can lag behind active Unity/GSPro writes
+ * until a file handle is opened.
+ */
+async function readNewBytes(
+  file: string,
+  offset: number,
+  primeOnly: boolean,
+): Promise<{ size: number; chunk: string; truncated: boolean }> {
   const handle = await open(file, "r");
   try {
-    const length = info.size - offset;
+    const info = await handle.stat();
+    if (primeOnly) return { size: info.size, chunk: "", truncated: false };
+    let truncated = false;
+    let start = offset;
+    if (info.size < start) {
+      start = 0;
+      truncated = true;
+    }
+    if (info.size === start) return { size: info.size, chunk: "", truncated };
+    const length = info.size - start;
     const buf = Buffer.alloc(length);
-    await handle.read(buf, 0, length, offset);
-    return { size: info.size, chunk: buf.toString("utf8") };
+    const { bytesRead } = await handle.read(buf, 0, length, start);
+    return { size: start + bytesRead, chunk: buf.toString("utf8", 0, bytesRead), truncated };
   } finally {
     await handle.close();
   }
+}
+
+function errCode(err: unknown): string | undefined {
+  return err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code) : undefined;
 }
 
 async function pollLog(): Promise<void> {
   if (!proteeRoot) return;
   const file = todayLogPath(proteeRoot);
   try {
-    const info = await stat(file);
-    if (logPrimed && info.size === logOffset) logReadAt = Date.now();
-    if (info.size < logOffset) {
-      logOffset = 0;
-      logBuffer = "";
-    }
+    const next = await readNewBytes(file, logOffset, !logPrimed);
+    logReadAt = Date.now();
     if (!logPrimed) {
-      logReadAt = Date.now();
-      logOffset = info.size;
+      logOffset = next.size;
       logPrimed = true;
       return;
     }
-    if (info.size === logOffset) return;
-    const next = await readNewBytes(file, logOffset);
-    if (!next) return;
-    logReadAt = Date.now();
+    if (next.truncated) logBuffer = "";
     logOffset = next.size;
+    if (!next.chunk) return;
     logBuffer += next.chunk;
     const lines = logBuffer.split(/\r?\n/);
     logBuffer = lines.pop() ?? "";
@@ -94,45 +112,66 @@ async function pollLog(): Promise<void> {
         }
       }
     }
-  } catch {
-    logPrimed = false;
+  } catch (err) {
+    // Only unprime if file vanished (e.g. midnight rotation), never on transient Windows EBUSY/EACCES.
+    if (errCode(err) === "ENOENT") {
+      logPrimed = false;
+      logOffset = 0;
+      logBuffer = "";
+    }
   }
+}
+
+function processPlayerLine(line: string): void {
+  const launch = launchFromPlayerLogLine(line);
+  if (!launch) return;
+  const now = Date.now();
+  const sig = `${launch.rawId}:${launch.ballSpeedMph}:${launch.launchAngleDeg}:${launch.azimuthDeg}`;
+  // Deduplicate only accidental duplicate log lines for the same strike, never reused IDs across rounds/sessions.
+  if (sig === lastLaunchSig && now - lastLaunchAt < LAUNCH_DUP_MS) return;
+  lastLaunchSig = sig;
+  lastLaunchAt = now;
+  roundEventAt = now;
+  publishLaunch(launch);
 }
 
 async function pollPlayerLog(): Promise<void> {
   if (!playerLog) return;
   try {
-    const info = await stat(playerLog);
-    if (playerPrimed && info.size === playerOffset) playerReadAt = Date.now();
-    if (info.size < playerOffset) {
+    const primeOnly = !playerPrimed && !playerMissing;
+    const next = await readNewBytes(playerLog, playerOffset, primeOnly);
+    playerReadAt = Date.now();
+    roundReadAt = Date.now();
+    if (!playerPrimed) {
+      playerOffset = next.size;
+      playerPrimed = true;
+      playerMissing = false;
+      if (primeOnly) return;
+    }
+    if (next.truncated) {
+      playerBuffer = "";
+    }
+    playerOffset = next.size;
+    if (next.chunk) {
+      playerBuffer += next.chunk;
+      const lines = playerBuffer.split(/\r?\n/);
+      playerBuffer = lines.pop() ?? "";
+      for (const line of lines) processPlayerLine(line);
+    } else if (playerBuffer && launchFromPlayerLogLine(playerBuffer)) {
+      // Handle a complete LaunchExt line that was flushed without a trailing newline yet.
+      const pending = playerBuffer;
+      playerBuffer = "";
+      processPlayerLine(pending);
+    }
+  } catch (err) {
+    // If GSPro recreates Player.log (ENOENT), read the recreated file from offset 0.
+    // On transient Windows locks (EBUSY/EACCES), keep playerPrimed & playerOffset intact!
+    if (errCode(err) === "ENOENT") {
+      playerPrimed = false;
+      playerMissing = true;
       playerOffset = 0;
       playerBuffer = "";
     }
-    if (!playerPrimed) {
-      playerReadAt = Date.now();
-      playerOffset = info.size;
-      playerPrimed = true;
-      return;
-    }
-    if (info.size === playerOffset) return;
-    const next = await readNewBytes(playerLog, playerOffset);
-    if (!next) return;
-    playerReadAt = Date.now();
-    roundReadAt = Date.now();
-    playerOffset = next.size;
-    playerBuffer += next.chunk;
-    const lines = playerBuffer.split(/\r?\n/);
-    playerBuffer = lines.pop() ?? "";
-    for (const line of lines) {
-      const launch = launchFromPlayerLogLine(line);
-      if (!launch) continue;
-      if (seenShots.has(launch.shotId)) continue;
-      seenShots.add(launch.shotId);
-      roundEventAt = Date.now();
-      publishLaunch(launch);
-    }
-  } catch {
-    playerPrimed = false;
   }
 }
 
@@ -144,13 +183,13 @@ async function pollRound(): Promise<void> {
     if (!shots) return;
     roundReadAt = Date.now();
     if (!primedRound) {
-      for (const shot of shots) seenShots.add(shot.shotId);
+      for (const shot of shots) seenRoundShots.add(shot.shotId);
       primedRound = true;
       return;
     }
     for (const shot of shots) {
-      if (seenShots.has(shot.shotId)) continue;
-      seenShots.add(shot.shotId);
+      if (seenRoundShots.has(shot.shotId)) continue;
+      seenRoundShots.add(shot.shotId);
       if (isDuplicateOfLaunch()) continue;
       roundEventAt = Date.now();
       publishShot(shot);
@@ -184,11 +223,16 @@ function publishLaunch(shot: LaunchLogShot): void {
     backspinRpm: spin.backspinRpm ?? undefined,
     sidespinRpm: spin.sidespinRpm ?? undefined,
   });
-  pendingLaunches.push({ at: Date.now(), ballSpeedMph: shot.ballSpeedMph, shotId: shot.shotId });
+  const uniqueId = `launch-${shot.rawId}-${++launchSeq}`;
+  pendingLaunches.push({ at: Date.now(), ballSpeedMph: shot.ballSpeedMph, shotId: uniqueId });
+  lastShotMethod = "launch-log";
+  console.log(
+    `[observer] instant shot via Player.log (${uniqueId}, ${shot.ballSpeedMph.toFixed(1)} mph, az ${shot.azimuthDeg.toFixed(1)}°)`,
+  );
   send({
     type: "shotRegistered",
     source: "hardware",
-    shotId: shot.shotId,
+    shotId: uniqueId,
     speed: Math.min(1, Math.max(0.12, ballSpeedMs / 70)),
     direction: launch.direction,
     loft: launch.launchAngle < 0.08 ? 0.04 : 0.4,
@@ -221,6 +265,10 @@ function publishShot(shot: RoundShot): void {
     sidespinRpm: shot.sidespinRpm,
     totalDistance: shot.totalDistance,
   });
+  lastShotMethod = reading.method;
+  console.log(
+    `[observer] fallback shot via currentRound.dat (${shot.shotId}, method=${reading.method})`,
+  );
   send({
     type: "shotRegistered",
     source: "hardware",
@@ -259,6 +307,7 @@ const server = createServer((req, res) => {
         logPrimed,
         primedRound,
         playerPrimed,
+        lastShotMethod,
         clients: clients.size,
         gspro: signal(gsproReadAt, roundEventAt),
         vx: signal(logReadAt, vxEventAt),

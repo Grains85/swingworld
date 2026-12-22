@@ -2,6 +2,8 @@
 
 export type LaunchLogShot = {
   shotId: string;
+  /** Raw GSPro id field (may reset across rounds/sessions). */
+  rawId: string;
   /** GSPro LaunchExt `sp` is miles per hour. */
   ballSpeedMph: number;
   launchAngleDeg: number;
@@ -11,23 +13,37 @@ export type LaunchLogShot = {
   spinAxisDeg: number | null;
 };
 
-const LAUNCH =
-  /LaunchExt Vars:\s*sp\s+(-?[\d.]+),\s*el\s+(-?[\d.]+),\s*az\s+(-?[\d.]+),\s*ts\s+(-?[\d.]+),\s*sa\s+(-?[\d.]+)(?:,\s*cy\s+-?[\d.]+)?,\s*id\s+(\d+)/i;
-
 export const MPH_TO_MS = 0.44704;
 
+function parseNum(raw: string | undefined): number {
+  if (!raw) return Number.NaN;
+  return Number(raw.replace(",", "."));
+}
+
+function readField(body: string, key: string): string | undefined {
+  const re = new RegExp(`(?:^|[,;\\s])${key}\\s+(-?\\d+(?:[.,]\\d+)?)`, "i");
+  const m = re.exec(body);
+  return m?.[1];
+}
+
 export function launchFromPlayerLogLine(line: string): LaunchLogShot | null {
-  const match = LAUNCH.exec(line);
-  if (!match) return null;
-  const ballSpeedMph = Number(match[1]);
-  const launchAngleDeg = Number(match[2]);
-  const azimuthDeg = Number(match[3]);
-  const totalSpinRpm = Number(match[4]);
-  const spinAxisDeg = Number(match[5]);
-  const id = match[6];
-  if (![ballSpeedMph, launchAngleDeg, azimuthDeg].every(Number.isFinite) || !id) return null;
+  const idx = line.search(/LaunchExt\s+Vars:/i);
+  if (idx === -1) return null;
+  const body = line.slice(idx).replace(/^LaunchExt\s+Vars:\s*/i, "");
+
+  const ballSpeedMph = parseNum(readField(body, "sp"));
+  const launchAngleDeg = parseNum(readField(body, "el"));
+  const azimuthDeg = parseNum(readField(body, "az"));
+  if (![ballSpeedMph, launchAngleDeg, azimuthDeg].every(Number.isFinite)) return null;
+
+  const totalSpinRpm = parseNum(readField(body, "ts"));
+  const spinAxisDeg = parseNum(readField(body, "sa"));
+  const rawIdMatch = /(?:^|[,\s;])id\s+([A-Za-z0-9_-]+)/i.exec(body);
+  const rawId = rawIdMatch?.[1] ?? "0";
+
   return {
-    shotId: `launch-${id}`,
+    shotId: `launch-${rawId}`,
+    rawId,
     ballSpeedMph,
     launchAngleDeg,
     azimuthDeg,
