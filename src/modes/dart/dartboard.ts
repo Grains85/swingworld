@@ -3,9 +3,9 @@ import { loadArenaTexture } from "../arena/proArenaAssets";
 import { DART_RINGS, SECTOR_ORDER, type DartHit } from "./dartScoring";
 
 export const BOARD_Z = 0;
-export const BOARD_CENTER_Y = 3.25;
-export const BOARD_RADIUS = 1.7; // 10x official 170mm double-outer radius
-export const CATCH_RADIUS = BOARD_RADIUS * DART_RINGS.catchOuter; // 2.25m
+export const BOARD_CENTER_Y = 3.68;
+export const BOARD_RADIUS = 2.25; // Commanding big-screen simulator dartboard (~13.2x official 170mm)
+export const CATCH_RADIUS = BOARD_RADIUS * DART_RINGS.catchOuter; // ~2.98m
 
 const SISAL_COLORS = {
   black: "#111317",
@@ -395,8 +395,10 @@ export function buildChampionshipDartboard(): ChampionshipDartboard {
   group.add(ocheBar);
 
   // 2. Handcrafted Dark Oiled Walnut Cabinet + Open Wing Doors
+  const cabinetScale = BOARD_RADIUS / 1.7;
   const cabinet = new THREE.Group();
   cabinet.position.set(0, BOARD_CENTER_Y, BOARD_Z - 0.14);
+  cabinet.scale.setScalar(cabinetScale);
   group.add(cabinet);
 
   const feltBack = new THREE.Mesh(
@@ -537,7 +539,7 @@ export function buildChampionshipDartboard(): ChampionshipDartboard {
     spiderGroup.add(wire);
   }
 
-  const numberWire = new THREE.Mesh(new THREE.TorusGeometry(1.98, 0.012, 10, 96), chromeMat);
+  const numberWire = new THREE.Mesh(new THREE.TorusGeometry(BOARD_RADIUS * 1.165, 0.014, 10, 96), chromeMat);
   numberWire.position.z = 0.016;
   boardGroup.add(numberWire);
 

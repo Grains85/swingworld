@@ -580,7 +580,7 @@ export class BlocksMode implements GameMode {
     this.ballState = null;
     const x = this.liePos.x;
     const z = this.liePos.z;
-    const ground = this.world.groundHeight(x, z);
+    const ground = Math.max(0, this.world.groundHeight(x, z));
     this.liePos.y = ground;
 
     this.tee.position.set(x, ground, z);
@@ -664,6 +664,10 @@ export class BlocksMode implements GameMode {
     this.burstMesh.count = 0;
     this.wallMesh.count = 0;
     this.shake = 0;
+  }
+
+  getBallPosition(): THREE.Vector3 {
+    return this.ball.position.clone();
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -903,7 +907,7 @@ export class BlocksMode implements GameMode {
       if (this.playMode === "open") {
         this.world.streamAround(bp.x, bp.z, 3);
       }
-      const ground = this.world.groundHeight(bp.x, bp.z) + BALL_RADIUS;
+      const ground = Math.max(0, this.world.groundHeight(bp.x, bp.z)) + BALL_RADIUS;
       this.flightTimer += dt;
       const step = stepBall(this.ballState, dt, Math.max(BALL_RADIUS, ground));
       if (!this.ballState.airborne) {
@@ -913,6 +917,16 @@ export class BlocksMode implements GameMode {
       }
       const now = new THREE.Vector3(bp.x, bp.y, bp.z);
       this.carveAlong(this.lastBallPos, now);
+      // Re-sample ground AFTER step & crater carving so the ball never sinks below the terrain/voxel floor
+      const postSurfaceY = Math.max(0, this.world.groundHeight(bp.x, bp.z));
+      const minBallY = postSurfaceY + BALL_RADIUS;
+      if (!this.ballState.airborne) {
+        bp.y = minBallY;
+      } else if (bp.y < minBallY) {
+        bp.y = minBallY;
+        if (this.ballState.vel.y < 0) this.ballState.vel.y = 0;
+      }
+      now.y = bp.y;
       this.lastBallPos.copy(now);
       this.ball.position.set(bp.x, bp.y, bp.z);
       this.trail.push(bp.x, bp.y, bp.z);
@@ -947,6 +961,17 @@ export class BlocksMode implements GameMode {
       const horizSpeed = Math.hypot(this.ballState.vel.x, this.ballState.vel.z);
       const slowRoll = !this.ballState.airborne && horizSpeed < 0.55;
       if (step.stopped || slowRoll || this.flightTimer > 9.5 || outOfWorld) {
+        // Always snap the resting ball cleanly ON TOP of the final ground/crater surface
+        const restX = clamp(bp.x, this.world.minX + 1.5, this.world.maxX - 1.5);
+        const restZ = clamp(bp.z, this.world.minZ + 1.5, this.world.maxZ - 1.5);
+        if (this.playMode === "open") {
+          this.world.streamAround(restX, restZ, 6);
+        }
+        const restSurfaceY = Math.max(0, this.world.groundHeight(restX, restZ));
+        const restY = restSurfaceY + BALL_RADIUS;
+        this.lastBallPos.set(restX, restY, restZ);
+        this.ball.position.set(restX, restY, restZ);
+
         this.ballState = null;
         this.phase = "settle";
         this.settleTimer = 0;
@@ -959,10 +984,13 @@ export class BlocksMode implements GameMode {
       }
     } else if (this.phase === "settle") {
       this.settleTimer += dt;
+      const restSurfaceY = Math.max(0, this.world.groundHeight(this.lastBallPos.x, this.lastBallPos.z));
+      this.lastBallPos.y = restSurfaceY + BALL_RADIUS;
+      this.ball.position.set(this.lastBallPos.x, this.lastBallPos.y, this.lastBallPos.z);
       const fwdX = Math.sin(this.flightYaw);
       const fwdZ = -Math.cos(this.flightYaw);
       const baseY = Math.max(
-        this.world.groundHeight(this.lastBallPos.x, this.lastBallPos.z),
+        restSurfaceY,
         this.world.teeSurface * this.world.voxelSize,
       );
       this.camGoal.set(

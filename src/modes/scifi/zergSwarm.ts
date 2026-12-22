@@ -24,6 +24,7 @@ export type ZergUnit = {
   stepDist: number;
   baseDamage: number;
   hitRadius: number;
+  baseScale: number;
   flashTimer: number;
 };
 
@@ -50,6 +51,15 @@ export class ZergSwarm {
   private rushActive = false;
   private rushProgress = 1;
   private rushDuration = 1.05;
+
+  // Shared low-poly Zergling geometries so dense 60+ Zergling swarms stay silky 60fps
+  private readonly lingBodyGeo = new THREE.SphereGeometry(0.62, 8, 6);
+  private readonly lingCarapaceGeo = new THREE.ConeGeometry(0.55, 1.25, 5);
+  private readonly lingHeadGeo = new THREE.BoxGeometry(0.58, 0.42, 0.62);
+  private readonly lingEyeGeo = new THREE.SphereGeometry(0.08, 5, 5);
+  private readonly lingClawGeo = new THREE.ConeGeometry(0.11, 0.95, 4);
+  private readonly lingLegGeo = new THREE.BoxGeometry(0.14, 0.65, 0.16);
+  private readonly lingTailGeo = new THREE.ConeGeometry(0.14, 1.05, 4);
 
   // Shared materials for 60 fps instanced-like efficiency
   private readonly lingBodyMat = new THREE.MeshStandardMaterial({
@@ -134,32 +144,31 @@ export class ZergSwarm {
 
   private buildZerglingMesh(): { root: THREE.Group; legs: THREE.Object3D[]; claws: THREE.Object3D[] } {
     const root = new THREE.Group();
-    root.add(createContactShadow(0.95, 0.52));
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 12, 10), this.lingBodyMat);
+    root.add(createContactShadow(0.85, 0.48));
+    const body = new THREE.Mesh(this.lingBodyGeo, this.lingBodyMat);
     body.scale.set(0.95, 0.72, 1.55);
     body.position.set(0, 0.68, 0);
-    body.castShadow = true;
     root.add(body);
 
-    const carapace = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.25, 6), this.lingCarapaceMat);
+    const carapace = new THREE.Mesh(this.lingCarapaceGeo, this.lingCarapaceMat);
     carapace.rotation.x = Math.PI * 0.48;
     carapace.position.set(0, 0.98, -0.15);
     root.add(carapace);
 
     // Head facing +Z (toward Terran high ground)
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.42, 0.62), this.lingBodyMat);
+    const head = new THREE.Mesh(this.lingHeadGeo, this.lingBodyMat);
     head.position.set(0, 0.72, 0.98);
     root.add(head);
 
     for (const ex of [-0.17, 0.17]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), this.eyeAmberMat);
+      const eye = new THREE.Mesh(this.lingEyeGeo, this.eyeAmberMat);
       eye.position.set(ex, 0.82, 1.28);
       root.add(eye);
     }
 
     const claws: THREE.Object3D[] = [];
     for (const sx of [-1, 1]) {
-      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.95, 5), this.kaiserBladeMat);
+      const claw = new THREE.Mesh(this.lingClawGeo, this.kaiserBladeMat);
       claw.position.set(sx * 0.58, 0.78, 0.92);
       claw.rotation.x = Math.PI * 0.36;
       claw.rotation.z = -sx * 0.25;
@@ -170,7 +179,7 @@ export class ZergSwarm {
     const legs: THREE.Object3D[] = [];
     for (const sx of [-1, 1]) {
       for (const sz of [-0.45, 0.35]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.65, 0.16), this.lingCarapaceMat);
+        const leg = new THREE.Mesh(this.lingLegGeo, this.lingCarapaceMat);
         leg.position.set(sx * 0.62, 0.34, sz);
         leg.rotation.z = sx * 0.35;
         root.add(leg);
@@ -178,7 +187,7 @@ export class ZergSwarm {
       }
     }
 
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.05, 5), this.lingCarapaceMat);
+    const tail = new THREE.Mesh(this.lingTailGeo, this.lingCarapaceMat);
     tail.rotation.x = -Math.PI * 0.38;
     tail.position.set(0, 0.78, -1.05);
     root.add(tail);
@@ -319,6 +328,7 @@ export class ZergSwarm {
 
     const y = getLostTempleHeight(x, z);
     built.root.position.set(x, y, z);
+    built.root.scale.setScalar(kind === "zergling" ? 0.42 : 1.0);
     this.group.add(built.root);
 
     const maxHp = kind === "zergling" ? 1.0 : kind === "hydralisk" ? 2.0 : 4.5;
@@ -340,8 +350,9 @@ export class ZergSwarm {
       alive: true,
       phase: Math.random() * Math.PI * 2,
       stepDist: kind === "zergling" ? 24 : kind === "hydralisk" ? 18 : 14,
-      baseDamage: kind === "zergling" ? 4 : kind === "hydralisk" ? 8 : 18,
-      hitRadius: kind === "zergling" ? 1.3 : kind === "hydralisk" ? 1.7 : 3.2,
+      baseDamage: kind === "zergling" ? 2 : kind === "hydralisk" ? 8 : 18,
+      hitRadius: kind === "zergling" ? 0.8 : kind === "hydralisk" ? 1.7 : 3.2,
+      baseScale: kind === "zergling" ? 0.42 : 1.0,
       flashTimer: 0,
     };
     this.units.push(unit);
@@ -353,7 +364,8 @@ export class ZergSwarm {
     this.clear();
 
     const packCount = Math.min(4, 2 + Math.floor((wave - 1) / 2));
-    const lingsPerPack = Math.min(11, 5 + wave);
+    // Huge Brood War Zergling swarms: 18-28 tiny Zerglings per pack!
+    const lingsPerPack = Math.min(28, 16 + wave * 3);
     const hasHydras = wave >= 2;
     const hasUltralisk = wave % 3 === 0;
 
@@ -370,8 +382,8 @@ export class ZergSwarm {
       const jitterX = (Math.random() - 0.5) * 6;
       const jitterZ = (Math.random() - 0.5) * 8;
       for (let i = 0; i < lingsPerPack; i++) {
-        const angle = (i / lingsPerPack) * Math.PI * 2 + Math.random() * 0.4;
-        const rad = 1.6 + Math.random() * 4.4;
+        const angle = (i / lingsPerPack) * Math.PI * 2 + Math.random() * 0.7;
+        const rad = 0.8 + Math.sqrt(Math.random()) * 5.8;
         const ux = clamp(ax + jitterX + Math.cos(angle) * rad, -28, 28);
         const uz = clamp(az + jitterZ + Math.sin(angle) * rad, -156, -44);
         this.addUnit("zergling", ux, uz);
@@ -523,10 +535,10 @@ export class ZergSwarm {
 
       if (u.flashTimer > 0) {
         u.flashTimer = Math.max(0, u.flashTimer - dt);
-        const s = 1 + u.flashTimer * 0.35;
+        const s = u.baseScale * (1 + u.flashTimer * 0.35);
         u.mesh.scale.setScalar(s);
       } else {
-        u.mesh.scale.setScalar(1);
+        u.mesh.scale.setScalar(u.baseScale);
       }
     }
   }
@@ -535,6 +547,13 @@ export class ZergSwarm {
     this.clear();
     this.group.parent?.remove(this.group);
     this.lingBodyMat.dispose();
+    this.lingBodyGeo.dispose();
+    this.lingCarapaceGeo.dispose();
+    this.lingHeadGeo.dispose();
+    this.lingEyeGeo.dispose();
+    this.lingClawGeo.dispose();
+    this.lingLegGeo.dispose();
+    this.lingTailGeo.dispose();
     this.lingCarapaceMat.dispose();
     this.hydraBodyMat.dispose();
     this.hydraSpineMat.dispose();

@@ -26,6 +26,9 @@ const CHECKIN_EVERY = 10;
 const LANE_HALF_W = 2.65;
 const BALL_RADIUS = 0.28;
 const BUMPER_LIMIT_X = LANE_HALF_W - BALL_RADIUS - 0.08;
+const TEE_Z = 1.8;
+const READY_CAM_Y = 2.55;
+const READY_CAM_Z = 8.6;
 const PIN_HEAD_Z = -17.4;
 const BACK_WALL_Z = -20.6;
 const PIN_ROW_STEP = 0.66;
@@ -222,7 +225,7 @@ function saveStrikeRate(rate: StrikeRateMode): void {
 export class BowlingMode implements GameMode {
   readonly id = "bowling" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 180);
+  readonly camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 180);
 
   private readonly audio: GameAudio;
   private readonly ctx: ModeContext;
@@ -273,7 +276,7 @@ export class BowlingMode implements GameMode {
   score = 0;
   lastOutcome: BowlingOutcome | null = null;
 
-  private pos = new THREE.Vector3(0, BALL_RADIUS, 0);
+  private pos = new THREE.Vector3(0, BALL_RADIUS, TEE_Z);
   private vel = new THREE.Vector3();
   private sidespinAccel = 0;
   private shotResolved = false;
@@ -363,20 +366,20 @@ export class BowlingMode implements GameMode {
 
     // Dark polished lounge floor beneath the lanes
     const surround = new THREE.Mesh(
-      new THREE.PlaneGeometry(8.2, 25.4),
+      new THREE.PlaneGeometry(8.6, 34.0),
       new THREE.MeshStandardMaterial({ color: 0x1a120d, roughness: 0.42, metalness: 0.12 }),
     );
     surround.rotation.x = -Math.PI / 2;
-    surround.position.set(0, -0.06, -9);
+    surround.position.set(0, -0.06, -5.0);
     surround.receiveShadow = true;
     this.scene.add(surround);
 
     // Photorealistic glossy oiled maple bowling lane with high clearcoat mirror sheen
-    const proMaple = loadArenaTexture("/assets/arenas/maple-lane-pro.webp", { repeatX: 1, repeatY: 5 });
+    const proMaple = loadArenaTexture("/assets/arenas/maple-lane-pro.webp", { repeatX: 1, repeatY: 6.5 });
     const procMaple = getOiledMapleTextures();
     const laneTex = proMaple ?? procMaple?.map ?? createLaneTexture();
     const lane = new THREE.Mesh(
-      new THREE.BoxGeometry(LANE_HALF_W * 2, 0.14, 24.4),
+      new THREE.BoxGeometry(LANE_HALF_W * 2, 0.14, 32.0),
       new THREE.MeshPhysicalMaterial({
         color: proMaple ? 0xfff8ee : 0xffffff,
         map: laneTex,
@@ -389,7 +392,7 @@ export class BowlingMode implements GameMode {
         envMapIntensity: 1.4,
       }),
     );
-    lane.position.set(0, -0.07, -8.7);
+    lane.position.set(0, -0.07, -4.9);
     lane.receiveShadow = true;
     this.ball.castShadow = true;
     this.scene.add(lane, this.fx.group);
@@ -430,19 +433,19 @@ export class BowlingMode implements GameMode {
     });
     const brassTrimMat = new THREE.MeshStandardMaterial({ color: 0xc89b54, roughness: 0.28, metalness: 0.82 });
     for (const side of [-1, 1]) {
-      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 24.0), curbWalnutMat);
-      curb.position.set(side * (LANE_HALF_W + 0.94), 0.01, -9.0);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 32.0), curbWalnutMat);
+      curb.position.set(side * (LANE_HALF_W + 0.94), 0.01, -5.0);
       curb.receiveShadow = true;
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 24.0), brassTrimMat);
-      trim.position.set(side * (LANE_HALF_W + 0.72), 0.11, -9.0);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 32.0), brassTrimMat);
+      trim.position.set(side * (LANE_HALF_W + 0.72), 0.11, -5.0);
       this.scene.add(curb, trim);
     }
 
     // Recessed brushed-graphite gutters outside the lane
     const gutterMat = new THREE.MeshStandardMaterial({ color: 0x0c0e14, roughness: 0.42, metalness: 0.38 });
     for (const side of [-1, 1]) {
-      const gutter = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 23.0), gutterMat);
-      gutter.position.set(side * (LANE_HALF_W + 0.36), -0.1, -9.2);
+      const gutter = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 31.0), gutterMat);
+      gutter.position.set(side * (LANE_HALF_W + 0.36), -0.1, -5.2);
       this.scene.add(gutter);
     }
 
@@ -515,8 +518,8 @@ export class BowlingMode implements GameMode {
     this.teeMat.visible = false;
     this.tee.visible = false;
     (this.readyRing.material as THREE.MeshBasicMaterial).opacity = 0.32;
-    this.readyRing.position.set(0, 0.016, 0);
-    this.ballShadow.position.set(0, 0.012, 0);
+    this.readyRing.position.set(0, 0.016, TEE_Z);
+    this.ballShadow.position.set(0, 0.012, TEE_Z);
     this.scene.add(this.readyRing, this.ballShadow, this.ball, this.trail.line);
   }
 
@@ -790,7 +793,7 @@ export class BowlingMode implements GameMode {
     this.bumperBounces = 0;
     this.pinsDownThisShot = 0;
     this.strikeFlash = 0;
-    this.pos.set(0, BALL_RADIUS, 0);
+    this.pos.set(0, BALL_RADIUS, TEE_Z);
     this.vel.set(0, 0, 0);
     this.sidespinAccel = 0;
     this.ball.position.copy(this.pos);
@@ -801,8 +804,8 @@ export class BowlingMode implements GameMode {
     this.readyRing.visible = true;
     this.trail.clear();
     this.resetPins();
-    this.camera.position.set(0, 2.45, 4.1);
-    this.camera.lookAt(0, 0.72, -13.5);
+    this.camera.position.set(0, READY_CAM_Y, READY_CAM_Z);
+    this.camera.lookAt(0, 0.85, -14.5);
   }
 
   onShot(event: ShotEvent): void {
@@ -1129,18 +1132,17 @@ export class BowlingMode implements GameMode {
       // Visible ball roll rotation
       this.ball.position.copy(this.pos);
       this.ballShadow.position.set(this.pos.x, 0.012, this.pos.z);
-    this.ballShadow.position.set(this.pos.x, 0.012, this.pos.z);
       this.ball.rotation.x += (this.vel.z / BALL_RADIUS) * stepDt;
       this.ball.rotation.z -= (this.vel.x / BALL_RADIUS) * stepDt;
       this.trail.push(this.pos.x, this.pos.y, this.pos.z);
 
-      // Smooth dynamic camera following the ball down the lane
-      const progress = clamp(-this.pos.z / Math.abs(PIN_HEAD_Z), 0, 1);
-      const camZ = 4.1 - progress * 8.2;
-      const camY = 2.45 - progress * 0.45;
+      // Smooth dynamic camera following the ball down the lane from natural approach stance
+      const progress = clamp((TEE_Z - this.pos.z) / (TEE_Z - PIN_HEAD_Z), 0, 1);
+      const camZ = READY_CAM_Z - progress * 11.4;
+      const camY = READY_CAM_Y - progress * 0.50;
       const camX = this.pos.x * 0.22;
       this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, stepDt * 6));
-      this.camera.lookAt(this.pos.x * 0.25, 0.68, Math.min(this.pos.z - 6.0, PIN_HEAD_Z));
+      this.camera.lookAt(this.pos.x * 0.25, 0.78, Math.min(this.pos.z - 7.5, PIN_HEAD_Z));
 
       if (this.pos.z <= PIN_HEAD_Z + 0.45) {
         this.triggerPins();
@@ -1155,7 +1157,6 @@ export class BowlingMode implements GameMode {
         this.ball.position.copy(this.pos);
         this.ballShadow.position.set(this.pos.x, 0.012, this.pos.z);
       this.ballShadow.position.set(this.pos.x, 0.012, this.pos.z);
-    this.ballShadow.position.set(this.pos.x, 0.012, this.pos.z);
         this.ball.rotation.x += (this.vel.z / BALL_RADIUS) * stepDt;
       } else {
         this.ball.visible = false;

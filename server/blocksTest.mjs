@@ -124,6 +124,54 @@ mode.onShot({ speed: 0.55, direction: 0, loft: 0.16 });
 assert(stepUntil(mode, () => mode.phase === "ready" || mode.phase === "milestone"), "Aimed East shot should settle");
 assert(mode.liePos.x - beforeX > 25, "Straight shot should fly East along aimYaw (dx=" + (mode.liePos.x - beforeX).toFixed(1) + "m)");
 
+// 5. Verify ball ALWAYS rests cleanly ON TOP of ground/crater surface (never underground)
+const BALL_RADIUS = 0.16;
+mode.setPlayMode("range");
+for (const shot of [
+  { speed: 0.45, direction: 0, loft: 0.18 },
+  { speed: 0.65, direction: 0.12, loft: 0.24 },
+  { speed: 0.85, direction: -0.1, loft: 0.12 },
+]) {
+  mode.onShot(shot);
+  assert(stepUntil(mode, () => mode.phase === "settle"), "Range shot should enter settle phase");
+  const settlePos = mode.getBallPosition();
+  const settleSurfaceY = Math.max(0, mode.world.groundHeight(settlePos.x, settlePos.z));
+  assert(
+    settlePos.y >= settleSurfaceY + BALL_RADIUS - 1e-4,
+    "Range settle ball must rest on ground (y=" + settlePos.y.toFixed(3) + ", min=" + (settleSurfaceY + BALL_RADIUS).toFixed(3) + ")",
+  );
+  assert(stepUntil(mode, () => mode.phase === "ready" || mode.phase === "milestone"), "Range shot should finish settle");
+  const readyPos = mode.getBallPosition();
+  const readySurfaceY = Math.max(0, mode.world.groundHeight(readyPos.x, readyPos.z));
+  assert(
+    readyPos.y >= readySurfaceY + BALL_RADIUS - 1e-4,
+    "Range post-settle ball must rest on ground (y=" + readyPos.y.toFixed(3) + ", min=" + (readySurfaceY + BALL_RADIUS).toFixed(3) + ")",
+  );
+  if (mode.phase === "milestone") mode.rebuild();
+}
+
+mode.setPlayMode("open");
+for (const shot of [
+  { speed: 0.55, direction: 0.05, loft: 0.2 },
+  { speed: 0.78, direction: -0.15, loft: 0.14 },
+]) {
+  mode.onShot(shot);
+  assert(stepUntil(mode, () => mode.phase === "settle"), "Open-world shot should enter settle phase");
+  const settlePos = mode.getBallPosition();
+  const settleSurfaceY = Math.max(0, mode.world.groundHeight(settlePos.x, settlePos.z));
+  assert(
+    settlePos.y >= settleSurfaceY + BALL_RADIUS - 1e-4,
+    "Open-world settle ball must rest on ground (y=" + settlePos.y.toFixed(3) + ", min=" + (settleSurfaceY + BALL_RADIUS).toFixed(3) + ")",
+  );
+  assert(stepUntil(mode, () => mode.phase === "ready" || mode.phase === "milestone"), "Open-world shot should finish settle");
+  const nextPos = mode.getBallPosition();
+  const nextSurfaceY = Math.max(0, mode.world.groundHeight(nextPos.x, nextPos.z));
+  assert(
+    nextPos.y >= nextSurfaceY + BALL_RADIUS - 1e-4,
+    "Open-world next-tee ball must rest on ground (y=" + nextPos.y.toFixed(3) + ", min=" + (nextSurfaceY + BALL_RADIUS).toFixed(3) + ")",
+  );
+}
+
 // Cycle through all 4 worlds in Open-World mode
 for (const theme of WORLD_THEMES) {
   mode.setWorld(theme.id);

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { L, onLocaleChange } from "../../i18n/index";
+import { L, onLocaleChange, t } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
 import { createSkyDome } from "../../render/sky";
@@ -74,6 +74,11 @@ const HUD_STYLE = [
   ".d2-stat-val{font-size:20px;font-weight:800;color:#fff8ea;line-height:1.15;}",
   ".d2-stat-val.gold{color:#ffd43b;}",
   ".d2-controls-tip{background:rgba(14,18,24,0.72);border:1px solid rgba(255,255,255,0.14);border-radius:6px;padding:8px 14px;font-size:12px;font-weight:600;color:#d6cbb8;letter-spacing:0.02em;}",
+  ".d2-autoaim-btn{margin-top:10px;pointer-events:auto;appearance:none;display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(18,22,28,0.88);color:#d6cbb8;font-size:12px;font-weight:800;letter-spacing:0.07em;text-transform:uppercase;cursor:pointer;transition:all 0.16s ease;}",
+  ".d2-autoaim-btn:hover{border-color:rgba(255,212,59,0.65);color:#fff8ea;}",
+  ".d2-autoaim-btn.on{background:linear-gradient(135deg,rgba(16,185,129,0.28),rgba(5,150,105,0.34));border-color:rgba(52,211,153,0.82);color:#a7f3d0;box-shadow:0 0 16px rgba(16,185,129,0.32);}",
+  ".d2-autoaim-dot{width:8px;height:8px;border-radius:50%;background:#64748b;transition:all 0.16s ease;}",
+  ".d2-autoaim-btn.on .d2-autoaim-dot{background:#34d399;box-shadow:0 0 8px #34d399;}",
 ].join('');
 
 export class Dust2AwpMode implements GameMode {
@@ -106,6 +111,9 @@ export class Dust2AwpMode implements GameMode {
   hits = 0;
   streak = 0;
   bestStreak = 0;
+
+  /** Optional Auto-aim assist: when ON, every golf swing locks onto an active target and guarantees a hit. */
+  autoAim = false;
 
   /** GSPro click-to-aim scope zero in NDC (-0.78..0.78, -0.58..0.58). */
   aimOffsetX = 0;
@@ -143,6 +151,7 @@ export class Dust2AwpMode implements GameMode {
   private hsEl: HTMLDivElement | null = null;
   private accEl: HTMLDivElement | null = null;
   private streakEl: HTMLDivElement | null = null;
+  private autoAimBtn: HTMLButtonElement | null = null;
 
   constructor(ctx: ModeContext) {
     this.ctx = ctx;
@@ -203,7 +212,60 @@ export class Dust2AwpMode implements GameMode {
       }),
     );
 
+    try {
+      if (typeof localStorage !== "undefined") {
+        this.autoAim = localStorage.getItem("swingworld.dust2.autoAim") === "1";
+      }
+    } catch {
+      // ignore storage errors
+    }
     this.mountHud();
+  }
+
+  setAutoAim(enabled: boolean): void {
+    this.autoAim = Boolean(enabled);
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem("swingworld.dust2.autoAim", this.autoAim ? "1" : "0");
+      }
+    } catch {
+      // ignore storage errors
+    }
+    this.refreshHud();
+  }
+
+  toggleAutoAim(): boolean {
+    this.setAutoAim(!this.autoAim);
+    this.ctx.audio.ui();
+    this.ctx.setHint(
+      this.autoAim
+        ? L("Auto-sikte PÅ — varje golfslag låser på mål och träffar!", "Auto-aim ON — every golf swing locks onto a target and hits!")
+        : L("Auto-sikte AV — sikta med klick och träffa själv!", "Auto-aim OFF — click to aim manually!"),
+    );
+    return this.autoAim;
+  }
+
+  /** Picks the best alive target in the current sector and computes its projected NDC coordinates. */
+  private pickAutoAimTarget(): { bot: TacticalBot; ndcX: number; ndcY: number; isHeadshot: boolean } | null {
+    const alive = this.getActiveBots().filter((b) => b.alive);
+    if (alive.length === 0) return null;
+
+    this.camera.updateMatrixWorld(true);
+    let best: { bot: TacticalBot; ndcX: number; ndcY: number; isHeadshot: boolean; distSq: number } | null = null;
+    for (const bot of alive) {
+      bot.group.updateMatrixWorld(true);
+      const worldPt = bot.getHeadWorldPos();
+      const proj = worldPt.clone().project(this.camera);
+      const ndcX = clamp(proj.x, -0.92, 0.92);
+      const ndcY = clamp(proj.y, -0.82, 0.82);
+      const dx = ndcX - this.aimOffsetX;
+      const dy = ndcY - this.aimOffsetY;
+      const distSq = dx * dx + dy * dy;
+      if (!best || distSq < best.distSq) {
+        best = { bot, ndcX, ndcY, isHeadshot: true, distSq };
+      }
+    }
+    return best ? { bot: best.bot, ndcX: best.ndcX, ndcY: best.ndcY, isHeadshot: best.isHeadshot } : null;
   }
 
   getSectorCount(): number {
@@ -300,6 +362,8 @@ export class Dust2AwpMode implements GameMode {
 
   /** GSPro-style click-to-aim (plain click) + Shift+Click debug AWP shot. */
   onCanvasPointer(event: PointerEvent): boolean {
+    const target = event.target as HTMLElement | null;
+    if (target && target.closest("[data-d2-autoaim]")) return false;
     if (this.phase !== "aiming") return true;
     const canvas = this.ctx.renderer?.domElement;
     const rect = canvas?.getBoundingClientRect?.() ?? {
@@ -331,6 +395,18 @@ export class Dust2AwpMode implements GameMode {
   onShot(event: ShotEvent): void {
     if (this.phase !== "aiming") return;
 
+    if (this.autoAim) {
+      const lock = this.pickAutoAimTarget();
+      if (lock) {
+        this.aimOffsetX = clamp(lock.ndcX, -0.78, 0.78);
+        this.aimOffsetY = clamp(lock.ndcY, -0.58, 0.58);
+        this.aimTargetX = this.aimOffsetX;
+        this.aimTargetY = this.aimOffsetY;
+        this.fireAtNdc(lock.ndcX, lock.ndcY, event, lock.bot);
+        return;
+      }
+    }
+
     // Horizontal: event.direction in radians (neg = left, pos = right)
     const horizOffset = event.direction * 2.1;
 
@@ -352,7 +428,7 @@ export class Dust2AwpMode implements GameMode {
   }
 
   /** Fires the AWP at the exact NDC coordinate, resolves headshot/body/wallbang/miss, and updates HUD. */
-  fireAtNdc(ndcX: number, ndcY: number, shotEvent?: ShotEvent): ShotOutcome {
+  fireAtNdc(ndcX: number, ndcY: number, shotEvent?: ShotEvent, guaranteedTarget?: TacticalBot): ShotOutcome {
     const sec = this.getCurrentSector();
     this.scene.updateMatrixWorld(true);
     this.shotsFired += 1;
@@ -405,6 +481,12 @@ export class Dust2AwpMode implements GameMode {
     if (hitBot && !wallbang && nearestWallDist + 0.15 < bestBotDist) {
       hitBot = null;
       isHeadshot = false;
+    }
+    // Auto-aim guarantee: if a locked target was provided and partially occluded mid-peek, still land a clean hit
+    if (!hitBot && guaranteedTarget && guaranteedTarget.alive) {
+      hitBot = guaranteedTarget;
+      isHeadshot = true;
+      bestPoint.copy(guaranteedTarget.getHeadWorldPos());
     }
 
     // Determine final 3D impact point
@@ -718,6 +800,7 @@ export class Dust2AwpMode implements GameMode {
       '  <div class="d2-round" data-d2-round>RUNDA 1 · 1/5</div>',
       '  <div class="d2-sector" data-d2-sector>Mid Double Doors</div>',
       '  <div class="d2-targets-row"><span><span data-d2-tlabel>' + L("MÅL KVAR:", "TARGETS LEFT:") + '</span> <strong data-d2-tcount>3</strong></span><div class="d2-pips" data-d2-pips></div></div>',
+      '  <button type="button" class="d2-autoaim-btn" data-d2-autoaim><span class="d2-autoaim-dot"></span><span data-d2-autoaim-lbl>' + t("dust2.autoAimOff") + '</span></button>',
       '</div>',
       '<div class="d2-killfeed" data-d2-kf></div>',
       '<div class="d2-banner" data-d2-banner></div>',
@@ -747,6 +830,11 @@ export class Dust2AwpMode implements GameMode {
     this.hsEl = root.querySelector("[data-d2-hs]");
     this.accEl = root.querySelector("[data-d2-acc]");
     this.streakEl = root.querySelector("[data-d2-streak]");
+    this.autoAimBtn = root.querySelector("[data-d2-autoaim]");
+    this.autoAimBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.toggleAutoAim();
+    });
     this.unsubLocale = onLocaleChange(() => this.refreshHud());
   }
 
@@ -816,6 +904,11 @@ export class Dust2AwpMode implements GameMode {
       this.accEl.textContent = pct + "%";
     }
     if (this.streakEl) this.streakEl.textContent = String(this.streak);
+    if (this.autoAimBtn) {
+      this.autoAimBtn.classList.toggle("on", this.autoAim);
+      const lbl = this.autoAimBtn.querySelector("[data-d2-autoaim-lbl]");
+      if (lbl) lbl.textContent = this.autoAim ? t("dust2.autoAimOn") : t("dust2.autoAimOff");
+    }
     this.renderKillFeed();
   }
 

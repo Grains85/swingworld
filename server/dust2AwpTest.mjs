@@ -165,6 +165,17 @@ assert.equal(mode.round, 2, "Clearing all 5 sectors must loop into Round 2");
 assert.equal(mode.sectorIndex, 0, "Round 2 must return to Sector 1 (Mid Double Doors)");
 assert.equal(visitedSectors.length, 5);
 
+// 8b. Auto-aim toggle guarantees a clean hit even on a wildly off-center golf shot!
+assert.equal(mode.autoAim, false, "Auto-aim should default to off");
+mode.setAutoAim(true);
+assert.equal(mode.autoAim, true);
+const killsBeforeAuto = mode.kills;
+mode.aimOffsetX = -0.75;
+mode.aimOffsetY = -0.55;
+mode.onShot({ speed: 0.55, direction: 0.9, loft: 0.45 });
+assert.equal(mode.kills, killsBeforeAuto + 1, "Auto-aim must guarantee a hit/kill even on a wildly off-center golf shot");
+mode.setAutoAim(false);
+
 // 9. Clean dispose
 mode.dispose();
 

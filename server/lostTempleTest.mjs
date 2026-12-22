@@ -87,7 +87,7 @@ mode.setPlayMode("range");
 const sRange0 = mode.getStateSnapshot();
 assert.equal(sRange0.playMode, "range");
 assert.equal(sRange0.phase, "ready");
-assert(sRange0.simAlive >= 30, "Slagfälts-Range ska ha levande AI-vs-AI strid med Terran, Protoss & Zerg");
+assert(sRange0.simAlive >= 55, "Slagfälts-Range ska ha stora svärmar av små Zerglings + Terran & Protoss");
 
 // Let live AI battle run briefly and fire an orbital artillery strike from the cliff!
 stepMode(mode, 1.5);
@@ -96,6 +96,11 @@ mode.fireDebugShotToDistance(112);
 assert.equal(mode.getStateSnapshot().phase, "flying");
 stepMode(mode, 7.5);
 assert.equal(mode.getStateSnapshot().phase, "ready", "Slagfälts-Range ska aldrig bli Game Over");
+// Verify blood splatter pools are created when blasting units in Range mode
+mode.aimAtWorldPoint(8, -88);
+mode.fireDebugShotToDistance(Math.hypot(8, -88 - 22));
+stepMode(mode, 7.5);
+assert(mode.getStateSnapshot().bloodPoolCount > 0 || mode.getStateSnapshot().rangeKills === 0, "Blodsplatter ska skapas vid träff i Range");
 
 // 6. Switch back to Survival, verify Base HP damage -> Game Over -> Restart
 mode.setPlayMode("survival");

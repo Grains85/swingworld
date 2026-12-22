@@ -88,6 +88,8 @@ export const TRANSLATIONS = {
   "common.menu": { sv: "Meny", en: "Menu" },
   "common.restart": { sv: "Börja om", en: "Restart" },
   "common.back": { sv: "Tillbaka", en: "Back" },
+  "dust2.autoAimOn": { sv: "Auto-sikte: PÅ", en: "Auto-aim: ON" },
+  "dust2.autoAimOff": { sv: "Auto-sikte: AV", en: "Auto-aim: OFF" },
   "common.playAgain": { sv: "Spela igen", en: "Play again" },
   "menu.backUpper": { sv: "TILLBAKA", en: "BACK" },
   "menu.fullscreenUpper": { sv: "HELSKÄRM", en: "FULLSCREEN" },

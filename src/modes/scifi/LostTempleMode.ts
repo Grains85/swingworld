@@ -19,6 +19,56 @@ import { ZergSwarm } from "./zergSwarm";
 export type LostTemplePlayMode = "survival" | "range";
 type Phase = "ready" | "flying" | "impact" | "rush" | "gameover";
 
+type BloodDrop = {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  scale: number;
+  life: number;
+  maxLife: number;
+};
+
+const MAX_BLOOD_DROPS = 260;
+const MAX_BLOOD_POOLS = 220;
+
+function createBloodSplatterTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) return null;
+  const cx = 64;
+  const cy = 64;
+  if (typeof ctx.createRadialGradient === "function") {
+    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 46);
+    g.addColorStop(0, "rgba(135, 8, 18, 0.96)");
+    g.addColorStop(0.55, "rgba(165, 14, 24, 0.88)");
+    g.addColorStop(1, "rgba(95, 6, 12, 0)");
+    ctx.fillStyle = g;
+  } else {
+    ctx.fillStyle = "rgba(145, 12, 20, 0.9)";
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(150, 10, 18, 0.88)";
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + (i % 3) * 0.21;
+    const d = 28 + (i % 4) * 7.5;
+    const r = 3.5 + (i % 3) * 3.2;
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
 }
@@ -54,6 +104,16 @@ export class LostTempleMode implements GameMode {
   private readonly trailLine: THREE.Line;
   private readonly craters: THREE.Mesh[] = [];
   private craterCursor = 0;
+
+  // Crimson Zergling blood & gore bursts + persistent battlefield blood splatter decals
+  private readonly bloodDrops: BloodDrop[] = [];
+  private readonly bloodDropMesh: THREE.InstancedMesh;
+  private readonly bloodPoolMesh: THREE.InstancedMesh;
+  private readonly bloodSplatTex: THREE.CanvasTexture | null;
+  private readonly bloodDummy = new THREE.Object3D();
+  private readonly bloodColor = new THREE.Color();
+  private bloodPoolCount = 0;
+  private bloodPoolCursor = 0;
   private readonly boomSphere: THREE.Mesh;
   private readonly boomMat: THREE.MeshBasicMaterial;
   private boomTimer = 0;
@@ -166,6 +226,37 @@ export class LostTempleMode implements GameMode {
       this.craters.push(m);
     }
 
+    // Instanced crimson blood droplets/gore chunks + persistent ground splatter pools
+    const dropGeo = new THREE.SphereGeometry(0.16, 6, 5);
+    const dropMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.25,
+      metalness: 0.08,
+      emissive: new THREE.Color(0x450408),
+      emissiveIntensity: 0.35,
+    });
+    this.bloodDropMesh = new THREE.InstancedMesh(dropGeo, dropMat, MAX_BLOOD_DROPS);
+    this.bloodDropMesh.count = 0;
+    this.bloodDropMesh.frustumCulled = false;
+    this.scene.add(this.bloodDropMesh);
+
+    this.bloodSplatTex = createBloodSplatterTexture();
+    const poolGeo = new THREE.PlaneGeometry(1, 1);
+    poolGeo.rotateX(-Math.PI / 2);
+    const poolMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      ...(this.bloodSplatTex ? { map: this.bloodSplatTex } : {}),
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    this.bloodPoolMesh = new THREE.InstancedMesh(poolGeo, poolMat, MAX_BLOOD_POOLS);
+    this.bloodPoolMesh.count = 0;
+    this.bloodPoolMesh.frustumCulled = false;
+    this.scene.add(this.bloodPoolMesh);
+
     // Tactical glowing Siege Target Reticle
     const retMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
@@ -238,6 +329,7 @@ export class LostTempleMode implements GameMode {
       rank: tacticalRank(this.totalKills),
       aimYaw: this.aimYaw,
       aimDistanceM: this.aimDistanceM,
+      bloodPoolCount: this.bloodPoolCount,
     };
   }
 
@@ -266,6 +358,7 @@ export class LostTempleMode implements GameMode {
     this.aimLine.visible = false;
 
     for (const c of this.craters) c.visible = false;
+    this.clearBlood();
     this.craterCursor = 0;
 
     this.wave = 1;
@@ -553,8 +646,11 @@ export class LostTempleMode implements GameMode {
       this.fx.spawnShockwave(impactPos, 0xff9f1c, blastR * 1.15, false);
       this.fx.spawnShockwave(impactPos, 0x38bdf8, blastR * 0.72, false);
       this.fx.burstSparks(impactPos, 0xffae34, 42);
+      if (res.killedPositions.length > 0) {
+        this.spawnBloodSplatter(res.killedPositions);
+      }
       for (const kp of res.killedPositions.slice(0, 6)) {
-        this.fx.burstSparks(kp, 0xd946ef, 12);
+        this.fx.burstSparks(kp, 0xb91c1c, 10);
       }
       this.shake.kick(res.kills >= 4 ? 0.95 : 0.65);
       this.audio.explode();
@@ -584,8 +680,11 @@ export class LostTempleMode implements GameMode {
 
     this.fx.spawnShockwave(impactPos, isEmp ? 0x38bdf8 : 0xff9f1c, blastRadius * 1.1, false);
     this.fx.burstSparks(impactPos, isEmp ? 0x38bdf8 : 0xffae34, 38);
+    if (res.killedPositions.length > 0) {
+      this.spawnBloodSplatter(res.killedPositions);
+    }
     for (const kp of res.killedPositions.slice(0, 8)) {
-      this.fx.burstSparks(kp, 0xc026d3, 10);
+      this.fx.burstSparks(kp, 0xb91c1c, 10);
     }
 
     this.shake.kick(res.kills >= 5 || res.ultralisksKilled > 0 ? 1.0 : 0.65);
@@ -733,6 +832,7 @@ export class LostTempleMode implements GameMode {
       this.sim.update(step, this.elapsed);
     }
     this.fx.update(step);
+    this.updateBlood(step);
 
     // Phase state machine
     if (this.phase === "flying" && this.ballState) {
@@ -993,6 +1093,105 @@ export class LostTempleMode implements GameMode {
       empBadge;
   }
 
+  private clearBlood(): void {
+    this.bloodDrops.length = 0;
+    this.bloodDropMesh.count = 0;
+    this.bloodPoolCount = 0;
+    this.bloodPoolCursor = 0;
+    this.bloodPoolMesh.count = 0;
+  }
+
+  private addBloodPool(x: number, z: number, radius: number): void {
+    const idx = this.bloodPoolCursor;
+    this.bloodPoolCursor = (this.bloodPoolCursor + 1) % MAX_BLOOD_POOLS;
+    if (this.bloodPoolCount < MAX_BLOOD_POOLS) this.bloodPoolCount++;
+
+    const y = getLostTempleHeight(x, z) + 0.08 + (idx % 5) * 0.004;
+    this.bloodDummy.position.set(x, y, z);
+    this.bloodDummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
+    const sx = radius * (0.85 + Math.random() * 0.45);
+    const sz = radius * (0.85 + Math.random() * 0.45);
+    this.bloodDummy.scale.set(sx, 1, sz);
+    this.bloodDummy.updateMatrix();
+    this.bloodPoolMesh.setMatrixAt(idx, this.bloodDummy.matrix);
+
+    const shade = 0.55 + Math.random() * 0.45;
+    this.bloodColor.setRGB(0.68 * shade, 0.04 * shade, 0.07 * shade);
+    this.bloodPoolMesh.setColorAt(idx, this.bloodColor);
+    this.bloodPoolMesh.count = this.bloodPoolCount;
+    this.bloodPoolMesh.instanceMatrix.needsUpdate = true;
+    if (this.bloodPoolMesh.instanceColor) this.bloodPoolMesh.instanceColor.needsUpdate = true;
+  }
+
+  private spawnBloodSplatter(positions: THREE.Vector3[]): void {
+    const sample = positions.slice(0, 30);
+    for (const kp of sample) {
+      this.addBloodPool(kp.x, kp.z, 1.35 + Math.random() * 1.15);
+      this.addBloodPool(
+        kp.x + (Math.random() - 0.5) * 1.8,
+        kp.z + (Math.random() - 0.5) * 1.8,
+        0.75 + Math.random() * 0.85,
+      );
+
+      const dropsPerKill = sample.length > 12 ? 7 : 11;
+      for (let i = 0; i < dropsPerKill; i++) {
+        if (this.bloodDrops.length >= MAX_BLOOD_DROPS) this.bloodDrops.shift();
+        const a = Math.random() * Math.PI * 2;
+        const spd = 2.4 + Math.random() * 7.8;
+        const maxLife = 0.45 + Math.random() * 0.55;
+        this.bloodDrops.push({
+          x: kp.x + (Math.random() - 0.5) * 0.5,
+          y: kp.y + 0.25 + Math.random() * 0.4,
+          z: kp.z + (Math.random() - 0.5) * 0.5,
+          vx: Math.cos(a) * spd,
+          vy: 3.4 + Math.random() * 6.8,
+          vz: Math.sin(a) * spd,
+          scale: 0.65 + Math.random() * 1.15,
+          life: maxLife,
+          maxLife,
+        });
+      }
+    }
+  }
+
+  private updateBlood(dt: number): void {
+    if (this.bloodDrops.length === 0) {
+      if (this.bloodDropMesh.count !== 0) this.bloodDropMesh.count = 0;
+      return;
+    }
+    for (let i = this.bloodDrops.length - 1; i >= 0; i--) {
+      const d = this.bloodDrops[i];
+      d.vy -= 18.5 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.z += d.vz * dt;
+      d.life -= dt;
+      const floorY = getLostTempleHeight(d.x, d.z) + 0.08;
+      if (d.y <= floorY) {
+        this.addBloodPool(d.x, d.z, 0.55 + d.scale * 0.45);
+        this.bloodDrops.splice(i, 1);
+      } else if (d.life <= 0) {
+        this.bloodDrops.splice(i, 1);
+      }
+    }
+    this.bloodDropMesh.count = this.bloodDrops.length;
+    for (let i = 0; i < this.bloodDrops.length; i++) {
+      const d = this.bloodDrops[i];
+      const t = Math.max(0.15, d.life / d.maxLife);
+      this.bloodDummy.position.set(d.x, d.y, d.z);
+      this.bloodDummy.rotation.set(0, 0, 0);
+      this.bloodDummy.scale.set(d.scale * t, d.scale * t * 1.2, d.scale * t);
+      this.bloodDummy.updateMatrix();
+      this.bloodDropMesh.setMatrixAt(i, this.bloodDummy.matrix);
+      this.bloodColor.setRGB(0.75 + (i % 3) * 0.08, 0.04, 0.06);
+      this.bloodDropMesh.setColorAt(i, this.bloodColor);
+    }
+    if (this.bloodDrops.length > 0) {
+      this.bloodDropMesh.instanceMatrix.needsUpdate = true;
+      if (this.bloodDropMesh.instanceColor) this.bloodDropMesh.instanceColor.needsUpdate = true;
+    }
+  }
+
   dispose(): void {
     this.unsubLocale?.();
     this.unsubLocale = null;
@@ -1005,6 +1204,11 @@ export class LostTempleMode implements GameMode {
     this.swarm.dispose();
     this.sim.dispose();
     this.fx.dispose();
+    this.bloodDropMesh.geometry.dispose();
+    (this.bloodDropMesh.material as THREE.Material).dispose();
+    this.bloodPoolMesh.geometry.dispose();
+    (this.bloodPoolMesh.material as THREE.Material).dispose();
+    this.bloodSplatTex?.dispose();
     this.world.dispose();
     this.aaa.dispose();
   }

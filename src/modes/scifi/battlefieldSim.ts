@@ -57,6 +57,8 @@ export class BattlefieldSim {
   private readonly protossPsiMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   private readonly zergCarapaceMat = new THREE.MeshStandardMaterial({ color: 0x7e22ce, roughness: 0.5, metalness: 0.2 });
   private readonly zergBodyMat = new THREE.MeshStandardMaterial({ color: 0x7c3f2c, roughness: 0.6 });
+  private readonly lingBodyGeo = new THREE.SphereGeometry(0.28, 6, 5);
+  private readonly lingCrestGeo = new THREE.ConeGeometry(0.2, 0.46, 4);
 
   private readonly tracerGeo = new THREE.BoxGeometry(0.18, 0.18, 2.2);
   private readonly terranBoltMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
@@ -98,9 +100,26 @@ export class BattlefieldSim {
     for (let i = 0; i < 11; i++) {
       this.spawnUnit("protoss", i < 3 ? "heavy" : "infantry", 8 + Math.random() * 18, -68 - Math.random() * 42);
     }
-    // Zerg swarm pouring down from north Hatchery (0, -162)
-    for (let i = 0; i < 16; i++) {
-      this.spawnUnit("zerg", i < 4 ? "heavy" : "infantry", -18 + Math.random() * 36, -112 - Math.random() * 42);
+    // Massive swarm of tiny Zerglings + Hydralisks pouring down from north Hatchery (0, -162)
+    for (let i = 0; i < 4; i++) {
+      this.spawnUnit("zerg", "heavy", -16 + Math.random() * 32, -118 - Math.random() * 30);
+    }
+    const lingClusters: [number, number][] = [
+      [-10, -76],
+      [8, -88],
+      [-4, -108],
+      [12, -124],
+      [-12, -138],
+    ];
+    for (const [cx, cz] of lingClusters) {
+      for (let i = 0; i < 9; i++) {
+        this.spawnUnit(
+          "zerg",
+          "infantry",
+          clamp(cx + (Math.random() - 0.5) * 9, -28, 28),
+          clamp(cz + (Math.random() - 0.5) * 9, -158, -50),
+        );
+      }
     }
   }
 
@@ -145,15 +164,25 @@ export class BattlefieldSim {
           g.add(blade);
         }
       }
-    } else {
-      // Zergling or Hydralisk
-      const scale = role === "heavy" ? 1.45 : 1.0;
+    } else if (role === "heavy") {
+      // Hydralisk
+      const scale = 1.38;
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.62 * scale, 8, 6), this.zergBodyMat);
       body.scale.set(0.9, 0.8, 1.45);
       body.position.y = 0.65 * scale;
       g.add(body);
       const crest = new THREE.Mesh(new THREE.ConeGeometry(0.45 * scale, 1.1 * scale, 5), this.zergCarapaceMat);
       crest.position.set(0, 1.15 * scale, 0.1);
+      g.add(crest);
+    } else {
+      // Tiny fast-scurrying Zergling (shared geometry for huge 45+ swarms at 60fps!)
+      const body = new THREE.Mesh(this.lingBodyGeo, this.zergBodyMat);
+      body.scale.set(0.92, 0.72, 1.5);
+      body.position.y = 0.28;
+      g.add(body);
+      const crest = new THREE.Mesh(this.lingCrestGeo, this.zergCarapaceMat);
+      crest.rotation.x = Math.PI * 0.44;
+      crest.position.set(0, 0.44, -0.05);
       g.add(crest);
     }
     return g;
@@ -262,12 +291,19 @@ export class BattlefieldSim {
       if (counts.protoss < 12) {
         this.spawnUnit("protoss", Math.random() < 0.28 ? "heavy" : "infantry", 26 + (Math.random() - 0.5) * 6, -96 + (Math.random() - 0.5) * 10);
       }
-      if (counts.zerg < 18) {
-        this.spawnUnit("zerg", Math.random() < 0.24 ? "heavy" : "infantry", (Math.random() - 0.5) * 14, -152 + (Math.random() - 0.5) * 8);
+      if (counts.zerg < 46) {
+        // Spawn a tight brood of tiny Zerglings (plus occasional Hydralisk) from the Hatchery
+        const broodX = (Math.random() - 0.5) * 18;
+        const broodZ = -148 + (Math.random() - 0.5) * 12;
+        const burst = Math.min(5, 46 - counts.zerg);
+        for (let b = 0; b < burst; b++) {
+          const role = b === 0 && Math.random() < 0.14 ? "heavy" : "infantry";
+          this.spawnUnit("zerg", role, broodX + (Math.random() - 0.5) * 5, broodZ + (Math.random() - 0.5) * 5);
+        }
       }
 
       // Prune dead units cleanly
-      if (this.units.length > 72) {
+      if (this.units.length > 110) {
         for (let i = this.units.length - 1; i >= 0; i--) {
           if (!this.units[i].alive) {
             this.group.remove(this.units[i].mesh);
@@ -314,7 +350,7 @@ export class BattlefieldSim {
       const dz = tz - u.z;
       const dist = Math.hypot(dx, dz) || 1;
       if (moving) {
-        const speed = u.faction === "zerg" ? 6.4 : u.role === "heavy" ? 3.4 : 4.5;
+        const speed = u.faction === "zerg" ? (u.role === "infantry" ? 8.8 : 5.4) : u.role === "heavy" ? 3.4 : 4.5;
         u.x = clamp(u.x + (dx / dist) * speed * dt, -36, 36);
         u.z = clamp(u.z + (dz / dist) * speed * dt, -162, -38);
       }
@@ -362,6 +398,8 @@ export class BattlefieldSim {
     this.protossPsiMat.dispose();
     this.zergCarapaceMat.dispose();
     this.zergBodyMat.dispose();
+    this.lingBodyGeo.dispose();
+    this.lingCrestGeo.dispose();
     this.terranBoltMat.dispose();
     this.protossBoltMat.dispose();
     this.zergBoltMat.dispose();

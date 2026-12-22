@@ -122,8 +122,8 @@ export class DartMode implements GameMode {
   private readonly raycaster = new THREE.Raycaster();
   private readonly hitPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -BOARD_Z);
 
-  private readonly baseCamPos = new THREE.Vector3(0, 3.16, 11.35);
-  private readonly baseCamLook = new THREE.Vector3(0, BOARD_CENTER_Y - 0.04, BOARD_Z);
+  private readonly baseCamPos = new THREE.Vector3(0, 3.62, 10.75);
+  private readonly baseCamLook = new THREE.Vector3(0, BOARD_CENTER_Y - 0.03, BOARD_Z);
 
   match: DartMatchState = createDartMatch("501", true);
   phase: "ready" | "flying" = "ready";
@@ -172,8 +172,8 @@ export class DartMode implements GameMode {
     const hemi = new THREE.HemisphereLight(0xffe8c6, 0x1a1410, 0.34);
     this.scene.add(hemi);
 
-    const boardSpot = new THREE.SpotLight(0xfff1d6, 20, 24, Math.PI / 3.8, 0.68, 1.8);
-    boardSpot.position.set(0, 7.2, 5.2);
+    const boardSpot = new THREE.SpotLight(0xfff1d6, 22, 28, Math.PI / 3.2, 0.68, 1.65);
+    boardSpot.position.set(0, 8.2, 6.0);
     boardSpot.target.position.set(0, BOARD_CENTER_Y, BOARD_Z);
     boardSpot.castShadow = true;
     boardSpot.shadow.mapSize.set(1024, 1024);
