@@ -75,10 +75,13 @@ export class HorseActor {
           roughnessMap: src.roughnessMap,
           metalnessMap: src.metalnessMap,
           vertexColors: src.vertexColors,
-          side: src.side,
-          transparent: src.transparent,
-          opacity: src.opacity,
-          alphaTest: src.alphaTest,
+          // Solid body: GLB exports can flag opaque parts as transparent /
+          // back-faced, which makes the horse look hollow up close.
+          side: src.side === THREE.BackSide ? THREE.FrontSide : src.side,
+          transparent: false,
+          opacity: 1,
+          depthWrite: true,
+          alphaTest: src.transparent ? Math.max(src.alphaTest, 0.5) : src.alphaTest,
         });
         if (m.name === "Sol_Eyes") {
           m.roughness = 0.08;
@@ -197,26 +200,40 @@ export class HorseActor {
     this.root.rotation.y = this.yaw + this.facingOffset;
   }
 
-  moveToward(target: THREE.Vector3, speed: number, dt: number): number {
+  private moveSpeed = 0;
+  private gaitGallop = false;
+
+  /** Smoothly accelerates/decelerates toward target; never overshoots. */
+  moveToward(target: THREE.Vector3, speed: number, dt: number, arrive = 2.5): number {
     const dx = target.x - this.root.position.x;
     const dz = target.z - this.root.position.z;
     const dist = Math.hypot(dx, dz);
+    const desired = dist < 0.001 ? 0 : speed * Math.min(1, Math.max(0.18, dist / arrive));
+    this.moveSpeed = damp(this.moveSpeed, desired, 3.2, dt);
     if (dist < 0.001) return 0;
-    const step = Math.min(dist, speed * dt);
+    if (dist > 0.25) this.faceToward(target, dt, 4.5);
+    const step = Math.min(dist, this.moveSpeed * dt);
     this.root.position.x += (dx / dist) * step;
     this.root.position.z += (dz / dist) * step;
-    this.faceToward(target, dt, 8);
-    if (speed > 3.2) {
-      this.play("Gallop");
+    // Gait hysteresis so clips don't flicker between Walk and Gallop.
+    if (this.gaitGallop && this.moveSpeed < 2.6) this.gaitGallop = false;
+    else if (!this.gaitGallop && this.moveSpeed > 3.6) this.gaitGallop = true;
+    if (this.gaitGallop) {
+      this.play("Gallop", 0.35);
       this.gallopTimer += dt;
       if (this.gallopTimer > 0.28) {
         this.gallopTimer = 0;
         this.onHoof?.();
       }
     } else {
-      this.play("Walk");
+      this.play("Walk", 0.35);
     }
     return dist - step;
+  }
+
+  stopMoving(): void {
+    this.moveSpeed = 0;
+    this.gaitGallop = false;
   }
 
   mouthWorld(target: THREE.Vector3): THREE.Vector3 {

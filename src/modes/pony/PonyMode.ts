@@ -70,7 +70,7 @@ export class PonyMode implements GameMode {
     this.world = new PaddockWorld();
     this.scene = this.world.scene;
     this.aaa = createAaaSceneHandle(this.scene, "countryside-golden");
-    this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 0.08, 600);
     this.camera.position.copy(this.camPos);
   }
 
@@ -455,8 +455,9 @@ export class PonyMode implements GameMode {
     if (!horse) return;
     const ball = this.world.ball.position;
     const dist = horse.moveToward(ball, 5.4, dt);
-    if (dist < 0.85) {
-      horse.play("Idle_Headlow", 0.16);
+    if (dist < 1.05) {
+      horse.stopMoving();
+      horse.play("Idle_Headlow", 0.4);
       this.pickupTime = 0;
       this.phase = "pickup";
     }
@@ -485,8 +486,9 @@ export class PonyMode implements GameMode {
     const dist = horse.moveToward(this.look, 4.6, dt);
     horse.mouthWorld(this.world.ball.position);
     horse.setLookTarget(this.camera.position);
-    if (dist < 0.45) {
-      horse.play("Idle");
+    if (dist < 0.5) {
+      horse.stopMoving();
+      horse.play("Idle", 0.45);
       horse.faceToward(this.camera.position, dt, 8);
       this.phase = "reward";
       this.hud.setHint(t("choice.prompt"));
@@ -551,8 +553,15 @@ export class PonyMode implements GameMode {
     } else if (this.phase === "reward" || this.phase === "eat") {
       const p = this.fetcher?.position ?? this.chosen?.position ?? TEE;
       const scale = this.fetcher ? herd[this.fetcher.id].height / 1.72 : 1;
-      this.look.set(p.x, 1.3 * scale, p.z);
-      this.camPos.set(p.x, 1.48 * scale, p.z + 2.45 * scale);
+      // Warm 3/4 front-side close-up, kept well outside the body/head mesh.
+      const ang = 0.7; // ~40 deg off the horse->viewer axis
+      const r = 3.0 * scale;
+      this.look.set(p.x, 1.25 * scale, p.z + 0.35 * scale);
+      this.camPos.set(
+        p.x + Math.sin(ang) * r,
+        1.55 * scale,
+        p.z + Math.cos(ang) * r,
+      );
     } else if (this.phase === "ready" && this.chosen) {
       this.look.set(-0.4, 1.15, 0.4);
       this.camPos.set(0.2, 1.85, 12.6);
