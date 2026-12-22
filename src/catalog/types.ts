@@ -21,7 +21,9 @@ export type PlayableModeId =
   | "dust2-awp"
   | "dart"
   | "magic-golf"
-  | "dino-safari";
+  | "dino-safari"
+  | "pirate-island"
+  | "space-hop";
 
 export type GameDef = {
   id: string;

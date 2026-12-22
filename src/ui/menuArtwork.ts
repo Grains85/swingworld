@@ -57,6 +57,8 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "fantasy-golf": { id: "fantasy-golf", accent: "#facc15" },
   "magic-golf": { id: "magic-golf", accent: "#facc15" },
   "dino-safari": { id: "dino-safari", accent: "#4ade80" },
+  "pirate-island": { id: "pirate-island", accent: "#38bdf8" },
+  "space-hop": { id: "space-hop", accent: "#c084fc" },
   dart: { id: "dart", accent: "#d6a64f" },
 };
 

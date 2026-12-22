@@ -20,6 +20,8 @@ import { ZombieTrainMode } from "./train/ZombieTrainMode";
 import { DartMode } from "./dart/DartMode";
 import { MagicGolfMode } from "./fantasy/MagicGolfMode";
 import { DinoSafariMode } from "./fantasy/DinoSafariMode";
+import { PirateIslandMode } from "./fantasy/PirateIslandMode";
+import { SpaceHopMode } from "./fantasy/SpaceHopMode";
 import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
 import type { GameMode, ModeContext } from "./types";
 
@@ -128,6 +130,14 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "dino-safari": (ctx) => ({
     theme: "pony",
     mode: new DinoSafariMode(ctx.audio, ctx),
+  }),
+  "pirate-island": (ctx) => ({
+    theme: "arena",
+    mode: new PirateIslandMode(ctx.audio, ctx),
+  }),
+  "space-hop": (ctx) => ({
+    theme: "arena",
+    mode: new SpaceHopMode(ctx.audio, ctx),
   }),
   dart: (ctx) => ({
     theme: "arena",

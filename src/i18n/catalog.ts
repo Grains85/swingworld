@@ -106,6 +106,14 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Dino Safari",
     tagline: "9 Jurassic stages — feed Triceratops, hatch glowing dino eggs & reach T-Rex Volcano!",
   },
+  "pirate-island": {
+    name: "Pirate Island",
+    tagline: "9 Caribbean cannonball holes — water skips, rum barrel chains, Kraken & treasure!",
+  },
+  "space-hop": {
+    name: "Space Hop",
+    tagline: "9 low-gravity planetary holes — warp rings, asteroid pinball & hovering UFOs!",
+  },
   dart: {
     name: "Dart",
     tagline: "Competition dartboard in 501, 301, and free practice — razor-sharp precision on the big screen",
