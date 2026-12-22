@@ -250,8 +250,8 @@ export class CandyLandMode implements GameMode {
       onExitMenu: () => this.ctx.enterWorld(),
     });
 
-    this.camera.position.set(0, 5.3, 10.6);
-    this.camera.lookAt(0, 3.2, -32);
+    this.camera.position.set(0, 5.0, 9.4);
+    this.camera.lookAt(0, 2.5, -28);
   }
 
   private buildCandyKingdomBackdrop(): void {
@@ -382,7 +382,14 @@ export class CandyLandMode implements GameMode {
     earL.position.set(-0.9, 5.1, 0);
     const earR = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), mat);
     earR.position.set(0.9, 5.1, 0);
-    g.add(body, head, earL, earR);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), eyeMat);
+    eyeL.position.set(-0.42, 4.3, 1.15);
+    const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), eyeMat);
+    eyeR.position.set(0.42, 4.3, 1.15);
+    const snout = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+    snout.position.set(0, 3.9, 1.18);
+    g.add(body, head, earL, earR, eyeL, eyeR, snout);
     return g;
   }
 
@@ -701,8 +708,8 @@ export class CandyLandMode implements GameMode {
       if (this.shotSettleTimer > 1.2) this.finishShot();
     }
 
-    const teePos = new THREE.Vector3(0, 5.3, 10.6);
-    const teeLook = new THREE.Vector3(0, 3.6, -34);
+    const teePos = new THREE.Vector3(0, 5.0, 9.4);
+    const teeLook = new THREE.Vector3(0, 2.5, -28);
     if (this.ball) {
       const b = this.follow.blend;
       const followPos = new THREE.Vector3(this.ball.pos.x * 0.6, Math.max(4.8, this.ball.pos.y + 4.2), this.ball.pos.z + 14.5);

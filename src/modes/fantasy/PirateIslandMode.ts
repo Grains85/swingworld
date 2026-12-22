@@ -320,10 +320,21 @@ export class PirateIslandMode implements GameMode {
 
     // Ship railings & decorative side cannons
     const railMat = new THREE.MeshStandardMaterial({ color: 0x5c3317, roughness: 0.85 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.3 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.25 });
     for (const sx of [-5.8, 5.8]) {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.2, 9), railMat);
       rail.position.set(sx, 1.9, 2.2);
       this.scene.add(rail);
+      // Flanking deck cannons on wooden carriages!
+      const carriage = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 1.8), railMat);
+      carriage.position.set(sx * 0.72, 1.75, -0.8);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 2.6, 14), ironMat);
+      barrel.rotation.x = Math.PI / 2 - 0.1;
+      barrel.position.set(sx * 0.72, 2.2, -1.6);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 8, 16), brassMat);
+      band.position.set(sx * 0.72, 2.3, -2.5);
+      this.scene.add(carriage, barrel, band);
     }
 
     // Tropical palm islands framing the cove horizon

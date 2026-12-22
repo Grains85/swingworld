@@ -242,8 +242,8 @@ export class SpaceHopMode implements GameMode {
       onExitMenu: () => this.ctx.enterWorld(),
     });
 
-    this.camera.position.set(0, 5.4, 11.2);
-    this.camera.lookAt(0, 4.2, -38);
+    this.camera.position.set(0, 5.2, 9.6);
+    this.camera.lookAt(0, 2.8, -32);
   }
 
   private buildCosmicBackdrop(): void {
@@ -271,6 +271,17 @@ export class SpaceHopMode implements GameMode {
     );
     teePad.position.set(0, 0.08, 0);
     this.scene.add(teePad);
+
+    // Jagged lunar crater ridge mountains framing the horizon
+    const ridgeMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92, flatShading: true });
+    for (let m = 0; m < 16; m++) {
+      const ang = -Math.PI * 0.95 + (m / 15) * Math.PI * 0.9;
+      const dist = 122 + (m % 3) * 14;
+      const h = 14 + (m % 4) * 7;
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(16 + (m % 3) * 6, h, 7), ridgeMat);
+      peak.position.set(Math.cos(ang) * dist, h * 0.42, Math.sin(ang) * dist - 30);
+      this.scene.add(peak);
+    }
 
     // Giant ringed Saturn & colorful planets in the starry sky!
     const saturnTex = getSaturnBandTextures();
@@ -641,8 +652,8 @@ export class SpaceHopMode implements GameMode {
       if (this.shotSettleTimer > 1.25) this.finishShot();
     }
 
-    const teePos = new THREE.Vector3(0, 5.4, 11.2);
-    const teeLook = new THREE.Vector3(0, 4.5, -42);
+    const teePos = new THREE.Vector3(0, 5.2, 9.6);
+    const teeLook = new THREE.Vector3(0, 2.8, -34);
     if (this.ball) {
       const b = this.follow.blend;
       const followPos = new THREE.Vector3(this.ball.pos.x * 0.6, Math.max(5.0, this.ball.pos.y + 4.8), this.ball.pos.z + 16);

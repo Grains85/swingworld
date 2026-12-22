@@ -267,8 +267,8 @@ export class DinoSafariMode implements GameMode {
       onExitMenu: () => this.ctx.enterWorld(),
     });
 
-    this.camera.position.set(0, 5.4, 11.0);
-    this.camera.lookAt(0, 3.2, -32);
+    this.camera.position.set(0, 5.2, 9.6);
+    this.camera.lookAt(0, 2.2, -30);
   }
 
   private buildJurassicBackdrop(): void {
@@ -291,26 +291,51 @@ export class DinoSafariMode implements GameMode {
     // Towering smoking Jurassic Volcano on the horizon!
     const basaltTex = getVolcanoBasaltTextures(4, 3);
     const volcano = new THREE.Mesh(
-      new THREE.ConeGeometry(34, 42, 24, 1, true),
+      new THREE.CylinderGeometry(10.5, 40, 44, 24),
       new THREE.MeshStandardMaterial({
         color: basaltTex ? 0xffffff : 0x292524,
         map: basaltTex?.map ?? null,
         bumpMap: basaltTex?.bumpMap ?? null,
-        bumpScale: 0.3,
-        roughness: 0.86,
-        side: THREE.DoubleSide,
+        bumpScale: 0.34,
+        roughness: 0.84,
       }),
     );
-    volcano.position.set(0, 19, -112);
+    volcano.position.set(0, 20, -114);
     this.scene.add(volcano);
 
     const lavaGlow = new THREE.Mesh(
-      new THREE.CircleGeometry(9, 20),
+      new THREE.CircleGeometry(10.2, 24),
       new THREE.MeshBasicMaterial({ color: 0xff5500 }),
     );
     lavaGlow.rotation.x = -Math.PI / 2;
-    lavaGlow.position.set(0, 36, -112);
+    lavaGlow.position.set(0, 42.1, -114);
     this.scene.add(lavaGlow);
+
+    // Billowing volcano smoke puffs
+    const smokeMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.95, transparent: true, opacity: 0.72 });
+    for (let s = 0; s < 5; s++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(5.5 + s * 1.8, 12, 10), smokeMat);
+      puff.position.set((s - 2) * 3.8, 46 + s * 5.2, -114 - s * 2);
+      this.scene.add(puff);
+    }
+
+    // Lush rolling Jurassic hills framing the horizon
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.9 });
+    for (let h = 0; h < 12; h++) {
+      const side = h % 2 === 0 ? -1 : 1;
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(22 + (h % 3) * 8, 16, 12), hillMat);
+      hill.scale.set(1.8, 0.55, 1.1);
+      hill.position.set(side * (48 + (h % 3) * 18), -6, -34 - h * 11);
+      this.scene.add(hill);
+    }
+
+    // Wooden safari tee pad + glowing ring so ball pops clearly on 4x3m screen
+    const safariTee = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 0.16, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 }),
+    );
+    safariTee.position.set(0, 0.06, 0);
+    this.scene.add(safariTee);
 
     // Lush Jurassic palms & giant ferns framing the valley
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x713f12, roughness: 0.9 });
@@ -372,6 +397,16 @@ export class DinoSafariMode implements GameMode {
     noseHorn.position.set(0, 2.55, 3.7);
     g.add(noseHorn);
 
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+    for (const ex of [-0.55, 0.55]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), eyeMat);
+      eye.position.set(ex, 2.45, 3.65);
+      g.add(eye);
+    }
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.8, 8), mat);
+    tail.rotation.x = -Math.PI / 2.2;
+    tail.position.set(0, 1.85, -3.1);
+    g.add(tail);
     for (const [lx, lz] of [[-0.95, -1.3], [0.95, -1.3], [-0.95, 1.2], [0.95, 1.2]]) {
       const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 1.6, 8), mat);
       leg.position.set(lx, 0.8, lz);
@@ -575,6 +610,9 @@ export class DinoSafariMode implements GameMode {
         mesh = this.buildVolcanoTarget();
       }
       mesh.position.set(def.x, 0, def.z);
+      if (def.kind === "triceratops" || def.kind === "stego") {
+        mesh.rotation.y = def.x < 0 ? 0.55 : -0.55;
+      }
       this.stageGroup.add(mesh);
       this.targets.push({ def, mesh, hit: false, happyTimer: 0, babyMesh });
     }
@@ -772,8 +810,8 @@ export class DinoSafariMode implements GameMode {
       if (this.shotSettleTimer > 1.2) this.finishShot();
     }
 
-    const teePos = new THREE.Vector3(0, 5.4, 11.0);
-    const teeLook = new THREE.Vector3(0, 4.0, -38);
+    const teePos = new THREE.Vector3(0, 5.2, 9.6);
+    const teeLook = new THREE.Vector3(0, 2.2, -32);
     if (this.ball) {
       const b = this.follow.blend;
       const followPos = new THREE.Vector3(this.ball.pos.x * 0.6, Math.max(5.0, this.ball.pos.y + 4.5), this.ball.pos.z + 15);

@@ -60,7 +60,7 @@ const BASE_CSS = [
   ".fg-turn-banner.show{opacity:1;transform:translateX(-50%) scale(1);}",
   ".fg-callout{position:fixed;top:148px;left:50%;transform:translateX(-50%) translateY(8px);opacity:0;padding:10px 24px;border-radius:16px;background:linear-gradient(135deg,rgba(15,23,42,0.92),rgba(30,41,59,0.9));border:2px solid var(--fg-accent);box-shadow:0 14px 36px rgba(0,0,0,0.5);font-size:22px;font-weight:900;color:#fef08a;transition:opacity 0.22s,transform 0.22s;pointer-events:none;white-space:nowrap;}",
   ".fg-callout.show{opacity:1;transform:translateX(-50%) translateY(0);}",
-  ".fg-bottom{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:10px 20px;border-radius:20px;background:rgba(10,16,28,0.84);border:1.5px solid var(--fg-accent-soft);backdrop-filter:blur(12px);box-shadow:0 14px 34px rgba(0,0,0,0.48);pointer-events:auto;max-width:90vw;}",
+  ".fg-bottom{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 18px;border-radius:20px;background:rgba(10,16,28,0.84);border:1.5px solid var(--fg-accent-soft);backdrop-filter:blur(12px);box-shadow:0 14px 34px rgba(0,0,0,0.48);pointer-events:auto;max-width:90vw;}",
   ".fg-hole-info{display:flex;flex-direction:column;gap:2px;}",
   ".fg-hole-name{font-weight:900;font-size:18px;color:#fff;}",
   ".fg-hole-tip{font-weight:600;font-size:14px;color:rgba(241,245,249,0.84);}",
