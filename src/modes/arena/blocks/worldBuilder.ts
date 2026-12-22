@@ -121,7 +121,7 @@ function mod(n: number, m: number): number {
 export class BlockWorld {
   readonly group = new THREE.Group();
   theme: WorldTheme = getWorldTheme(0);
-  playMode: PlayMode = "range";
+  playMode: PlayMode = "open";
 
   voxelSize = 1;
   width = 60;
@@ -156,7 +156,7 @@ export class BlockWorld {
   private chunksZ = 3;
   private activeLandmarkIdx = -1;
 
-  constructor(worldId: WorldId = "gron-borg", playMode: PlayMode = "range") {
+  constructor(worldId: WorldId = "gron-borg", playMode: PlayMode = "open") {
     this.palette = createBlockMaterials();
     this.generate(worldId, playMode);
   }
@@ -481,19 +481,19 @@ export class BlockWorld {
       return;
     }
 
-    // Range mode
-    this.voxelSize = 1.0;
-    this.width = 60;
-    this.height = 24;
-    this.depth = 104;
-    this.originX = -30;
-    this.originZ = -82;
-    this.seaLevel = 5;
-    this.teeSurface = 5;
+    // Range mode: full-scale 180m x 300m driving range (276m ahead of tee)
+    this.voxelSize = 1.5;
+    this.width = 120;
+    this.height = 22;
+    this.depth = 200;
+    this.originX = -90;
+    this.originZ = -270;
+    this.seaLevel = 4;
+    this.teeSurface = 4;
     this.spawnX = 0;
-    this.spawnZ = 3.2;
-    this.chunksX = 2;
-    this.chunksZ = 3;
+    this.spawnZ = 6;
+    this.chunksX = 4;
+    this.chunksZ = 6;
 
     const total = this.width * this.height * this.depth;
     this.voxels = new Uint8Array(total);
@@ -1476,9 +1476,9 @@ export class BlockWorld {
 
   private inFluidChannel(wx: number, wz: number): boolean {
     if (this.playMode === "range") {
-      const along = (wz + 38) / 11;
-      const wave = Math.sin(wx * 0.09) * 2.5;
-      return Math.abs(along + wave * 0.08) < 1 && Math.abs(wx) < 26;
+      const along = (wz + 114) / 7.5;
+      const wave = Math.sin(wx * 0.045) * 2.2;
+      return Math.abs(along + wave * 0.14) < 1 && Math.abs(wx) < 76;
     }
     if (Math.hypot(wx - this.spawnX, wz - this.spawnZ) < 26) return false;
     if (this.theme.id === "oken-pyramider") {
@@ -1494,7 +1494,7 @@ export class BlockWorld {
 
   private nearFluid(wx: number, wz: number): boolean {
     if (this.playMode === "range") {
-      return Math.abs((wz + 38) / 14) < 1 && Math.abs(wx) < 28;
+      return Math.abs((wz + 114) / 11.5) < 1 && Math.abs(wx) < 80;
     }
     if (this.theme.id === "oken-pyramider") {
       return fbm(wx * 0.011 + 4, wz * 0.011 - 7) > 0.67;
@@ -1511,24 +1511,31 @@ export class BlockWorld {
     const ridge = fbm(wx * scale * 0.55 - 2, wz * scale * 0.55 + 11);
 
     let h = this.seaLevel - 0.6 + hills * 3.4 + ridge * 2.2;
-    if (this.playMode === "range" && wz < -20) {
-      h += Math.min(3.5, (-20 - wz) * 0.045);
-    }
     if (this.theme.id === "oken-pyramider") {
       h = this.seaLevel - 0.2 + Math.sin(wx * 0.038 + wz * 0.022) * 1.4 + hills * 2.4;
     } else if (this.theme.id === "lavaborg") {
       h = this.seaLevel - 0.3 + hills * 3.8 + ridge * 2.6;
     }
 
+    if (this.playMode === "range") {
+      // Wide, playable driving-range landing fairway with scenic framing berms & backstop ridge
+      const absX = Math.abs(wx - this.spawnX);
+      const sideFactor = THREE.MathUtils.clamp((absX - 46) / 26, 0, 1);
+      const backFactor = THREE.MathUtils.clamp((-236 - wz) / 26, 0, 1);
+      const berm = Math.max(sideFactor, backFactor);
+      const bermHeight = this.teeSurface + berm * (2.6 + hills * 3.4 + ridge * 1.8);
+      h = THREE.MathUtils.lerp(this.teeSurface, bermHeight, berm);
+    }
+
     if (this.inFluidChannel(wx, wz)) {
       h = Math.max(2, this.seaLevel - 2.2 + hills * 0.8);
     } else if (this.nearFluid(wx, wz)) {
-      h = Math.min(h, this.seaLevel + 0.4 + hills * 0.6);
+      h = Math.min(h, this.seaLevel + 0.2 + hills * 0.4);
     }
 
-    if (spawnDist < 12) h = this.teeSurface;
-    else if (spawnDist < 20) {
-      h = THREE.MathUtils.lerp(this.teeSurface, h, (spawnDist - 12) / 8);
+    if (spawnDist < 14) h = this.teeSurface;
+    else if (spawnDist < 22) {
+      h = THREE.MathUtils.lerp(this.teeSurface, h, (spawnDist - 14) / 8);
     }
 
     return Math.max(2, Math.min(this.height - 9, Math.round(h)));
@@ -1567,7 +1574,7 @@ export class BlockWorld {
     for (let iz = 0; iz < this.depth; iz++) {
       for (let ix = 0; ix < this.width; ix++) {
         const c = this.voxelCenter(ix, 0, iz);
-        if (Math.hypot(c.x - this.spawnX, c.z - this.spawnZ) > 9.5) continue;
+        if (Math.hypot(c.x - this.spawnX, c.z - this.spawnZ) > 16) continue;
         for (let iy = 0; iy < this.height; iy++) {
           const id = iy < this.teeSurface - 2 ? Block.STONE : iy < this.teeSurface - 1 ? subBlock : iy < this.teeSurface ? topBlock : Block.AIR;
           this.voxels[this.index(ix, iy, iz)] = id;
@@ -1677,13 +1684,14 @@ export class BlockWorld {
   }
 
   private plantRangeNature(): void {
-    for (let iz = 4; iz < this.depth - 4; iz += 1) {
-      for (let ix = 4; ix < this.width - 4; ix += 1) {
+    for (let iz = 4; iz < this.depth - 4; iz += 2) {
+      for (let ix = 4; ix < this.width - 4; ix += 2) {
         const c = this.voxelCenter(ix, 0, iz);
-        if (Math.hypot(c.x - this.spawnX, c.z - this.spawnZ) < 20) continue;
-        if (Math.abs(c.x) < 7 && c.z < this.spawnZ && c.z > -20) continue;
+        if (Math.hypot(c.x - this.spawnX, c.z - this.spawnZ) < 24) continue;
+        // Keep central driving-range fairway wide open for clean sightlines & distance signs
+        if (Math.abs(c.x - this.spawnX) < 50 && c.z > -238 && c.z < this.spawnZ + 12) continue;
         if (this.inFluidChannel(c.x, c.z)) continue;
-        if (hash2(ix * 1.7 + 3, iz * 2.3 + 5) < 0.968) continue;
+        if (hash2(ix * 1.7 + 3, iz * 2.3 + 5) < 0.945) continue;
         const gy = this.groundVoxelY(c.x, c.z);
         if (gy < 3 || gy > this.height - 7) continue;
         this.plantSingleTree(ix, gy, iz);
@@ -1691,78 +1699,160 @@ export class BlockWorld {
     }
   }
 
+  private buildTntBunker(wx: number, wz: number, wall: BlockId, accent: BlockId): void {
+    const o = this.worldToVoxel(wx, 0, wz);
+    const g = this.groundVoxelY(wx, wz);
+    // Wide bullseye target wall with exposed TNT core & gold trim
+    for (let y = 0; y < 5; y++) {
+      for (let dx = -3; dx <= 3; dx++) {
+        const isEdge = Math.abs(dx) === 3 || y === 4;
+        const isCenter = Math.abs(dx) <= 1 && y >= 1 && y <= 2;
+        const id = isCenter ? Block.TNT : isEdge ? accent : wall;
+        this.setBlock(o.ix + dx, g + y, o.iz, id);
+        if (Math.abs(dx) <= 2 && y < 3) {
+          this.setBlock(o.ix + dx, g + y, o.iz - 1, Math.abs(dx) === 0 && y === 1 ? Block.TNT : wall);
+        }
+      }
+    }
+    this.setBlock(o.ix, g + 5, o.iz, Block.GOLD);
+  }
+
   private buildRangeLandmarks(): void {
     const id = this.theme.id;
     if (id === "gron-borg") {
-      this.beginRangeLandmark("port", "Gyllene Porten", 0, -20, 10);
-      this.buildArchway(0, -20, Block.COBBLE, Block.GOLD);
+      // Short range (38–74 m): wedges, chips & kids
+      this.beginRangeLandmark("port", L("Gyllene Porten", "Golden Gate"), 0, -32, 14);
+      this.buildArchway(0, -32, Block.COBBLE, Block.GOLD);
       this.endRangeLandmark();
-      this.beginRangeLandmark("by", "Nordiska Byn", -15, -18, 12);
-      this.buildHouse(-18, -15, 5, 4, 4, Block.COBBLE, Block.PLANKS);
-      this.buildHouse(-12, -21, 4, 4, 5, Block.COBBLE, Block.GOLD);
+      this.beginRangeLandmark("by", L("Nordiska Byn", "Nordic Village"), -26, -48, 16);
+      this.buildHouse(-30, -45, 5, 4, 4, Block.COBBLE, Block.PLANKS);
+      this.buildHouse(-21, -52, 4, 4, 5, Block.COBBLE, Block.GOLD);
       this.endRangeLandmark();
-      this.beginRangeLandmark("kvarn", L("Väderkvarnen", "Windmill"), 16, -20, 10);
-      this.buildWindmill(16, -20, Block.COBBLE, Block.PLANKS);
+      this.beginRangeLandmark("kvarn", L("Väderkvarnen", "Windmill"), 28, -56, 14);
+      this.buildWindmill(28, -56, Block.COBBLE, Block.PLANKS);
       this.endRangeLandmark();
-      this.beginRangeLandmark("bro", "Stenbron", 0, -38, 12);
-      this.buildBridge(0, -38, Block.COBBLE, Block.GOLD, 12, "z");
+      this.beginRangeLandmark("tnt-75", L("TNT-bunkern", "TNT Bunker"), -8, -68, 12);
+      this.buildTntBunker(-8, -68, Block.COBBLE, Block.GOLD);
       this.endRangeLandmark();
-      this.beginRangeLandmark("torn", "Vakttornet", -17, -56, 9);
-      this.buildWatchtower(-17, -56, Block.COBBLE, Block.GOLD, 10);
+      // Mid range (100–135 m): irons
+      this.beginRangeLandmark("torn-mid", L("Östra Vakttornet", "East Watchtower"), 25, -96, 14);
+      this.buildWatchtower(25, -96, Block.COBBLE, Block.GOLD, 10);
       this.endRangeLandmark();
-      this.beginRangeLandmark("borg", "Stora Borgen", 0, -68, 15);
-      this.buildCastle(0, -68, Block.COBBLE, Block.GOLD, Block.PLANKS);
+      this.beginRangeLandmark("bro", L("Stenbron", "Stone Bridge"), 0, -114, 18);
+      this.buildBridge(0, -114, Block.COBBLE, Block.GOLD, 14, "z");
+      this.endRangeLandmark();
+      this.beginRangeLandmark("torn-v", L("Västra Tornet", "West Tower"), -32, -132, 14);
+      this.buildWatchtower(-32, -132, Block.COBBLE, Block.PLANKS, 11);
+      this.endRangeLandmark();
+      // Long range (165–235 m): woods & driver
+      this.beginRangeLandmark("kvarn-lang", L("Långdistanskvarnen", "Long-Range Windmill"), 32, -166, 15);
+      this.buildWindmill(32, -166, Block.COBBLE, Block.GOLD);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("borg", L("Stora Borgen", "Grand Castle"), 0, -196, 22);
+      this.buildCastle(0, -196, Block.COBBLE, Block.GOLD, Block.PLANKS);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("fort-230", L("TNT-fästningen", "TNT Fortress"), 18, -228, 16);
+      this.buildTntBunker(18, -228, Block.COBBLE, Block.GOLD);
+      this.buildWatchtower(-18, -228, Block.COBBLE, Block.GOLD, 11);
       this.endRangeLandmark();
     } else if (id === "oken-pyramider") {
-      this.beginRangeLandmark("valv", "Sandstensporten", 0, -20, 10);
-      this.buildArchway(0, -20, Block.SANDSTONE, Block.GOLD);
+      this.beginRangeLandmark("valv", L("Sandstensporten", "Sandstone Gate"), 0, -32, 14);
+      this.buildArchway(0, -32, Block.SANDSTONE, Block.GOLD);
       this.endRangeLandmark();
-      this.beginRangeLandmark("obelisker", "Tvillingobeliskerna", -16, -22, 10);
-      this.buildObelisk(-18, -20, Block.SANDSTONE, Block.GOLD, 9);
-      this.buildObelisk(-13, -24, Block.SANDSTONE, Block.GOLD, 8);
+      this.beginRangeLandmark("obelisker", L("Tvillingobeliskerna", "Twin Obelisks"), -26, -48, 15);
+      this.buildObelisk(-30, -45, Block.SANDSTONE, Block.GOLD, 9);
+      this.buildObelisk(-22, -52, Block.SANDSTONE, Block.GOLD, 8);
       this.endRangeLandmark();
-      this.beginRangeLandmark("tempel", "Sfinx-templet", 16, -22, 12);
-      this.buildTemple(16, -22, Block.SANDSTONE, Block.GOLD);
+      this.beginRangeLandmark("tempel", L("Sfinx-templet", "Sphinx Temple"), 28, -56, 16);
+      this.buildTemple(28, -56, Block.SANDSTONE, Block.GOLD);
       this.endRangeLandmark();
-      this.beginRangeLandmark("oasbro", "Oasbron", 0, -38, 12);
-      this.buildBridge(0, -38, Block.SANDSTONE, Block.GOLD, 12, "z");
+      this.beginRangeLandmark("tnt-75", L("TNT-valvet", "TNT Vault"), -8, -68, 12);
+      this.buildTntBunker(-8, -68, Block.SANDSTONE, Block.GOLD);
       this.endRangeLandmark();
-      this.beginRangeLandmark("pyramid", "Stora Pyramiden", 0, -66, 16);
-      this.buildPyramid(0, -66, Block.SANDSTONE, Block.GOLD, 7);
+      this.beginRangeLandmark("obelisk-mid", L("Solobelisken", "Sun Obelisk"), 25, -96, 14);
+      this.buildObelisk(25, -96, Block.SANDSTONE, Block.GOLD, 11);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("oasbro", L("Oasbron", "Oasis Bridge"), 0, -114, 18);
+      this.buildBridge(0, -114, Block.SANDSTONE, Block.GOLD, 14, "z");
+      this.endRangeLandmark();
+      this.beginRangeLandmark("tempel-v", L("Ökentemplet", "Desert Temple"), -32, -132, 16);
+      this.buildTemple(-32, -132, Block.SANDSTONE, Block.GOLD);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("pyr-sido", L("Sidopyramiden", "Side Pyramid"), 32, -166, 18);
+      this.buildPyramid(32, -166, Block.SANDSTONE, Block.GOLD, 6);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("pyramid", L("Stora Pyramiden", "Great Pyramid"), 0, -196, 24);
+      this.buildPyramid(0, -196, Block.SANDSTONE, Block.GOLD, 8);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("fort-230", L("Faraons TNT-mur", "Pharaoh TNT Wall"), 0, -228, 18);
+      this.buildTntBunker(16, -228, Block.SANDSTONE, Block.GOLD);
+      this.buildObelisk(-18, -228, Block.SANDSTONE, Block.GOLD, 11);
       this.endRangeLandmark();
     } else if (id === "isrike") {
-      this.beginRangeLandmark("isvalv", "Kristallporten", 0, -20, 10);
-      this.buildArchway(0, -20, Block.ICE, Block.CRYSTAL);
+      this.beginRangeLandmark("isvalv", L("Kristallporten", "Crystal Gate"), 0, -32, 14);
+      this.buildArchway(0, -32, Block.ICE, Block.CRYSTAL);
       this.endRangeLandmark();
-      this.beginRangeLandmark("igloo", L("Snöbyn", "Snow Village"), -16, -20, 12);
-      this.buildHouse(-18, -16, 5, 4, 4, Block.SNOW, Block.ICE);
-      this.buildHouse(-12, -22, 4, 4, 4, Block.ICE, Block.CRYSTAL);
+      this.beginRangeLandmark("igloo", L("Snöbyn", "Snow Village"), -26, -48, 16);
+      this.buildHouse(-30, -45, 5, 4, 4, Block.SNOW, Block.ICE);
+      this.buildHouse(-21, -52, 4, 4, 4, Block.ICE, Block.CRYSTAL);
       this.endRangeLandmark();
-      this.beginRangeLandmark("spira", "Isspiran", 16, -22, 10);
-      this.buildWatchtower(16, -22, Block.ICE, Block.CRYSTAL, 11);
+      this.beginRangeLandmark("spira", L("Isspiran", "Ice Spire"), 28, -56, 14);
+      this.buildWatchtower(28, -56, Block.ICE, Block.CRYSTAL, 11);
       this.endRangeLandmark();
-      this.beginRangeLandmark("isbro", "Frusna Bron", 0, -38, 12);
-      this.buildBridge(0, -38, Block.ICE, Block.CRYSTAL, 12, "z");
+      this.beginRangeLandmark("tnt-75", L("Is-TNT-bunkern", "Ice TNT Bunker"), -8, -68, 12);
+      this.buildTntBunker(-8, -68, Block.ICE, Block.CRYSTAL);
       this.endRangeLandmark();
-      this.beginRangeLandmark("slott", "Kristallslottet", 0, -68, 15);
-      this.buildCastle(0, -68, Block.ICE, Block.CRYSTAL, Block.SNOW);
+      this.beginRangeLandmark("spira-mid", L("Frosttornet", "Frost Tower"), 25, -96, 14);
+      this.buildWatchtower(25, -96, Block.SNOW, Block.CRYSTAL, 10);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("isbro", L("Frusna Bron", "Frozen Bridge"), 0, -114, 18);
+      this.buildBridge(0, -114, Block.ICE, Block.CRYSTAL, 14, "z");
+      this.endRangeLandmark();
+      this.beginRangeLandmark("is-tempel", L("Gletschertemplet", "Glacier Temple"), -32, -132, 16);
+      this.buildTemple(-32, -132, Block.ICE, Block.CRYSTAL);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("spira-lang", L("Polartornet", "Polar Tower"), 32, -166, 14);
+      this.buildWatchtower(32, -166, Block.ICE, Block.CRYSTAL, 12);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("slott", L("Kristallslottet", "Crystal Palace"), 0, -196, 22);
+      this.buildCastle(0, -196, Block.ICE, Block.CRYSTAL, Block.SNOW);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("fort-230", L("Isfästningen", "Ice Fortress"), 0, -228, 18);
+      this.buildTntBunker(16, -228, Block.ICE, Block.CRYSTAL);
+      this.buildWatchtower(-18, -228, Block.ICE, Block.CRYSTAL, 11);
       this.endRangeLandmark();
     } else {
-      this.beginRangeLandmark("eldport", "Basaltporten", 0, -20, 10);
-      this.buildArchway(0, -20, Block.OBSIDIAN, Block.CRYSTAL);
+      this.beginRangeLandmark("eldport", L("Basaltporten", "Basalt Gate"), 0, -32, 14);
+      this.buildArchway(0, -32, Block.OBSIDIAN, Block.CRYSTAL);
       this.endRangeLandmark();
-      this.beginRangeLandmark("pelare", "Basaltpelarna", -16, -22, 10);
-      this.buildObelisk(-18, -20, Block.OBSIDIAN, Block.GOLD, 9);
-      this.buildObelisk(-13, -24, Block.OBSIDIAN, Block.CRYSTAL, 10);
+      this.beginRangeLandmark("pelare", L("Basaltpelarna", "Basalt Pillars"), -26, -48, 15);
+      this.buildObelisk(-30, -45, Block.OBSIDIAN, Block.GOLD, 9);
+      this.buildObelisk(-22, -52, Block.OBSIDIAN, Block.CRYSTAL, 10);
       this.endRangeLandmark();
-      this.beginRangeLandmark("magmatorn", "Magmatornet", 16, -22, 10);
-      this.buildWatchtower(16, -22, Block.OBSIDIAN, Block.GOLD, 11);
+      this.beginRangeLandmark("magmatorn", L("Magmatornet", "Magma Tower"), 28, -56, 14);
+      this.buildWatchtower(28, -56, Block.OBSIDIAN, Block.GOLD, 11);
       this.endRangeLandmark();
-      this.beginRangeLandmark("lavabro", "Lavabron", 0, -38, 12);
-      this.buildBridge(0, -38, Block.OBSIDIAN, Block.GOLD, 12, "z");
+      this.beginRangeLandmark("tnt-75", L("Krutförrådet", "Powder Bunker"), -8, -68, 12);
+      this.buildTntBunker(-8, -68, Block.OBSIDIAN, Block.GOLD);
       this.endRangeLandmark();
-      this.beginRangeLandmark("citadell", "Obsidianborgen", 0, -68, 15);
-      this.buildCastle(0, -68, Block.OBSIDIAN, Block.CRYSTAL, Block.GOLD);
+      this.beginRangeLandmark("torn-mid", L("Eldtornet", "Fire Tower"), 25, -96, 14);
+      this.buildWatchtower(25, -96, Block.OBSIDIAN, Block.CRYSTAL, 11);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("lavabro", L("Lavabron", "Lava Bridge"), 0, -114, 18);
+      this.buildBridge(0, -114, Block.OBSIDIAN, Block.GOLD, 14, "z");
+      this.endRangeLandmark();
+      this.beginRangeLandmark("obs-tempel", L("Vulkantemplet", "Volcano Temple"), -32, -132, 16);
+      this.buildTemple(-32, -132, Block.OBSIDIAN, Block.GOLD);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("torn-lang", L("Obsidianspiran", "Obsidian Spire"), 32, -166, 14);
+      this.buildObelisk(32, -166, Block.OBSIDIAN, Block.CRYSTAL, 12);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("citadell", L("Obsidianborgen", "Obsidian Citadel"), 0, -196, 22);
+      this.buildCastle(0, -196, Block.OBSIDIAN, Block.CRYSTAL, Block.GOLD);
+      this.endRangeLandmark();
+      this.beginRangeLandmark("fort-230", L("Lavabunkern", "Lava Bunker"), 0, -228, 18);
+      this.buildTntBunker(16, -228, Block.OBSIDIAN, Block.GOLD);
+      this.buildWatchtower(-18, -228, Block.OBSIDIAN, Block.CRYSTAL, 11);
       this.endRangeLandmark();
     }
   }

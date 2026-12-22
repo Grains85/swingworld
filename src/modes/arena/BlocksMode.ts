@@ -25,6 +25,7 @@ import {
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 import { BlocksHud } from "./blocks/blocksHud";
+import { buildRangeProps, disposeRangeProps } from "./blocks/rangeProps";
 import { BlockWorld, type LandmarkInfo, type VoxelHit } from "./blocks/worldBuilder";
 import {
   BLOCK_COLORS,
@@ -106,7 +107,7 @@ const MAX_WALLS = 36;
 export class BlocksMode implements GameMode {
   readonly id = "blocks" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(58, 1, 0.1, 460);
+  readonly camera = new THREE.PerspectiveCamera(58, 1, 0.1, 760);
 
   private readonly audio: GameAudio;
   private readonly ctx: ModeContext;
@@ -115,7 +116,7 @@ export class BlocksMode implements GameMode {
   private readonly teeMat = createTeeMat(0.55, 0x2f6b32);
   private readonly readyRing = createReadyRing(0xffe46b, 0.42);
   private trail = new BallTrail(0xfff08a, 120, 0.16);
-  readonly world = new BlockWorld("gron-borg", "range");
+  readonly world = new BlockWorld("gron-borg", "open");
   private readonly hud: BlocksHud;
 
   private readonly debrisMesh: THREE.InstancedMesh;
@@ -142,6 +143,7 @@ export class BlocksMode implements GameMode {
   aimDistanceM: number | null = null;
 
   private skyDome: THREE.Mesh | null = null;
+  private rangeProps: THREE.Group | null = null;
   private horizonPanorama: THREE.Mesh | null = null;
   private readonly hemiLight = new THREE.HemisphereLight(0xfff8e8, 0x3f6e34, 1.15);
   private readonly sunLight = new THREE.DirectionalLight(0xfff1cc, 1.75);
@@ -163,7 +165,7 @@ export class BlocksMode implements GameMode {
 
   readonly blocks: { state: "intact" | "gone" }[] = [];
   phase: Phase = "ready";
-  playMode: PlayMode = "range";
+  playMode: PlayMode = "open";
   worldIndex = 0;
   shotsOnStructure = 0;
   destroyedCount = 0;
@@ -302,6 +304,7 @@ export class BlocksMode implements GameMode {
 
     this.setupScene();
     this.applyThemeAtmosphere();
+    this.syncRangeProps();
     this.syncBlockList();
     this.resetLieToSpawn(true);
     this.syncHud();
@@ -360,8 +363,8 @@ export class BlocksMode implements GameMode {
     delete this.scene.userData.__aaaSkyApplied;
     this.aaaHandle = createAaaSceneHandle(this.scene, this.presetForTheme(theme.id));
     this.scene.background = new THREE.Color(theme.bgColor);
-    const fogNear = this.playMode === "open" ? 128 : Math.max(115, theme.fogNear);
-    const fogFar = this.playMode === "open" ? 245 : Math.max(295, theme.fogFar);
+    const fogNear = this.playMode === "open" ? 128 : 195;
+    const fogFar = this.playMode === "open" ? 245 : 440;
     this.scene.fog = new THREE.Fog(theme.fogColor, fogNear, fogFar);
 
     if (this.skyDome) {
@@ -387,11 +390,13 @@ export class BlocksMode implements GameMode {
         : theme.id === "lavaborg"
           ? "/assets/arenas/lost-temple-horizon.webp"
           : "/assets/arenas/blocks-fantasy-horizon.webp";
+    const horizonRadius = this.playMode === "open" ? 245 : 365;
+    const horizonHeight = this.playMode === "open" ? 132 : 255;
     this.horizonPanorama = createHorizonCylinder({
       url: horizonUrl,
-      radius: 245,
-      height: 132,
-      bottomY: -28,
+      radius: horizonRadius,
+      height: horizonHeight,
+      bottomY: -34,
       repeatX: 2,
       fallbackColor: theme.fogColor,
       fog: false,
@@ -423,11 +428,33 @@ export class BlocksMode implements GameMode {
     this.scene.add(this.trail.line);
   }
 
+  private syncRangeProps(): void {
+    if (this.rangeProps) {
+      this.scene.remove(this.rangeProps);
+      disposeRangeProps(this.rangeProps);
+      this.rangeProps = null;
+    }
+    if (this.playMode === "range") {
+      this.rangeProps = buildRangeProps(this.world, this.world.theme);
+      this.scene.add(this.rangeProps);
+    }
+  }
+
   private syncSunToLie(): void {
     const theme = this.world.theme;
-    const cx = this.playMode === "open" ? this.liePos.x : 0;
-    const cz = this.playMode === "open" ? this.liePos.z : -36;
-    this.sunLight.position.set(cx + theme.sunPos[0], theme.sunPos[1], cz + theme.sunPos[2]);
+    const isOpen = this.playMode === "open";
+    const cx = isOpen ? this.liePos.x : 0;
+    const cz = isOpen ? this.liePos.z : -105;
+    const shadowHalf = isOpen ? 75 : 135;
+    if (this.sunLight.shadow.camera.right !== shadowHalf) {
+      this.sunLight.shadow.camera.left = -shadowHalf;
+      this.sunLight.shadow.camera.right = shadowHalf;
+      this.sunLight.shadow.camera.top = shadowHalf;
+      this.sunLight.shadow.camera.bottom = -shadowHalf;
+      this.sunLight.shadow.camera.far = isOpen ? 210 : 340;
+      this.sunLight.shadow.camera.updateProjectionMatrix();
+    }
+    this.sunLight.position.set(cx + theme.sunPos[0], theme.sunPos[1] * (isOpen ? 1 : 1.35), cz + theme.sunPos[2]);
     this.sunLight.target.position.set(cx, 4, cz);
     this.sunLight.target.updateMatrixWorld();
     if (this.horizonPanorama) { this.horizonPanorama.position.x = cx; this.horizonPanorama.position.z = cz; }
@@ -468,6 +495,7 @@ export class BlocksMode implements GameMode {
     const theme = getWorldTheme(this.worldIndex);
     this.world.generate(theme.id, this.playMode);
     this.applyThemeAtmosphere();
+    this.syncRangeProps();
     this.syncBlockList();
     this.clearFx();
     this.clearAimMarker();
@@ -625,7 +653,7 @@ export class BlocksMode implements GameMode {
     this.teeMat.position.set(x, ground + 0.02, z);
     this.readyRing.position.set(x, ground + 0.03, z);
     this.tee.visible = true;
-    this.teeMat.visible = true;
+    this.teeMat.visible = this.playMode === "open";
     this.readyRing.visible = true;
     this.ball.position.set(x, ground + BALL_RADIUS, z);
     this.ball.visible = true;
@@ -645,21 +673,24 @@ export class BlocksMode implements GameMode {
   private computeReadyCamera(): { camPos: THREE.Vector3; lookAt: THREE.Vector3 } {
     const fwdX = Math.sin(this.aimYaw);
     const fwdZ = -Math.cos(this.aimYaw);
-    const distBack = this.playMode === "open" ? 13.8 : 13.5;
-    const camHeight = this.playMode === "open" ? 8.0 : 7.2;
+    const isOpen = this.playMode === "open";
+    const distBack = isOpen ? 13.8 : 10.6;
+    const camHeight = isOpen ? 8.0 : 5.8;
+    const lookDist = isOpen ? 44 : 68;
+    const lookHeight = isOpen ? 4.2 : 5.4;
     const baseY = Math.max(this.liePos.y, this.world.teeSurface * this.world.voxelSize);
     const camX = this.liePos.x - fwdX * distBack;
     const camZ = this.liePos.z - fwdZ * distBack;
-    const camObstructionY = this.playMode === "open" ? this.world.groundHeight(camX, camZ) + 3.0 : 0;
+    const camObstructionY = isOpen ? this.world.groundHeight(camX, camZ) + 3.0 : 0;
     const camPos = new THREE.Vector3(
       camX,
       Math.max(baseY + camHeight, camObstructionY),
       camZ,
     );
     const lookAt = new THREE.Vector3(
-      this.liePos.x + fwdX * 44,
-      baseY + 4.2,
-      this.liePos.z + fwdZ * 44,
+      this.liePos.x + fwdX * lookDist,
+      baseY + lookHeight,
+      this.liePos.z + fwdZ * lookDist,
     );
     return { camPos, lookAt };
   }
@@ -1224,12 +1255,13 @@ export class BlocksMode implements GameMode {
         );
         this.chaseLook.set(bp.x + fwdX * 16, Math.max(ground + 1.2, bp.y - 1.2), bp.z + fwdZ * 16);
       } else {
+        const teeGroundY = this.world.teeSurface * this.world.voxelSize;
         this.chaseCamGoal.set(
-          bp.x * 0.45,
-          Math.max(this.world.teeSurface + 10.0, bp.y + 8.2, ground + 8.8),
-          bp.z + 18.5,
+          bp.x * 0.55,
+          Math.max(teeGroundY + 9.5, bp.y + 8.2, ground + 8.8),
+          bp.z + 19.5,
         );
-        this.chaseLook.set(bp.x * 0.25, Math.max(this.world.teeSurface + 1.4, bp.y - 1.2), bp.z - 14);
+        this.chaseLook.set(bp.x * 0.35, Math.max(teeGroundY + 1.6, bp.y - 1.2), bp.z - 18);
       }
       this.camGoal.lerpVectors(this.shotTeeCamPos, this.chaseCamGoal, followBlend);
       this.camGoal.y += Math.sin(followBlend * Math.PI) * 1.6;
@@ -1247,7 +1279,7 @@ export class BlocksMode implements GameMode {
 
       const horizSpeed = Math.hypot(this.ballState.vel.x, this.ballState.vel.z);
       const slowRoll = !this.ballState.airborne && horizSpeed < 0.55;
-      if (step.stopped || slowRoll || this.flightTimer > 9.5 || outOfWorld) {
+      if (step.stopped || slowRoll || this.flightTimer > 14.0 || outOfWorld) {
         // Always snap the resting ball cleanly ON TOP of the final ground/crater surface
         const restX = clamp(bp.x, this.world.minX + 1.5, this.world.maxX - 1.5);
         const restZ = clamp(bp.z, this.world.minZ + 1.5, this.world.maxZ - 1.5);
@@ -1526,6 +1558,11 @@ export class BlocksMode implements GameMode {
     this.aaaHandle.dispose();
     this.hud.dispose();
     this.trail.dispose();
+    if (this.rangeProps) {
+      this.scene.remove(this.rangeProps);
+      disposeRangeProps(this.rangeProps);
+      this.rangeProps = null;
+    }
     this.world.dispose();
     this.aimLineGeo.dispose();
     disposeObject3D(this.scene);

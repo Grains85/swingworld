@@ -26,7 +26,7 @@ const KIDS_FORGIVENESS: ProfileForgiveness = Object.freeze({
 });
 
 function detectInitialProfile(): PlayerProfile {
-  if (typeof window === "undefined") return "adult";
+  if (typeof window === "undefined") return "kids";
   try {
     const param = new URLSearchParams(window.location.search).get("profile");
     if (param === "kids" || param === "adult") return param;
@@ -39,7 +39,7 @@ function detectInitialProfile(): PlayerProfile {
   } catch {
     // ignore
   }
-  return "adult";
+  return "kids";
 }
 
 let currentProfile: PlayerProfile = detectInitialProfile();

@@ -17,9 +17,9 @@ const {
   applyPlayerProfileToShot,
 } = await import("../src/core/playerProfile.ts");
 
-// 1. Default is "adult"
-assert.equal(getPlayerProfile(), "adult", "Default player profile must be adult");
-assert.equal(isKidsMode(), false);
+// 1. Default is "kids" (Barn-läge)
+assert.equal(getPlayerProfile(), "kids", "Default player profile must be kids");
+assert.equal(isKidsMode(), true);
 
 // Adult forgiveness is 1:1
 const adultForgive = getProfileForgiveness("adult");
@@ -46,23 +46,30 @@ const adultOut = applyPlayerProfileToShot(softKidShot, "adult");
 assert.deepEqual(adultOut, softKidShot, "Adult mode must not modify shot event");
 
 // 2. Kids forgiveness & profile change notifications
-const events = [];
-const unsub = onPlayerProfileChange((p) => events.push(p));
-
-setPlayerProfile("kids");
-assert.equal(getPlayerProfile(), "kids");
-assert.equal(isKidsMode(), true);
-assert.deepEqual(events, ["kids"]);
-
-// Setting same profile does not fire duplicate notification
-setPlayerProfile("kids");
-assert.deepEqual(events, ["kids"]);
-
 const kidsForgive = getProfileForgiveness("kids");
 assert.equal(kidsForgive.isKids, true);
 assert.ok(kidsForgive.hitRadiusScale > 1.0, "Kids hitRadiusScale should be > 1.0");
 assert.ok(kidsForgive.directionScale < 1.0, "Kids directionScale should soften direction");
 assert.ok(kidsForgive.sidespinScale < 1.0, "Kids sidespinScale should soften sidespin");
+
+const events = [];
+const unsub = onPlayerProfileChange((p) => events.push(p));
+
+// Setting same profile ("kids") does not fire duplicate notification
+setPlayerProfile("kids");
+assert.deepEqual(events, []);
+
+// Switching to adult fires notification
+setPlayerProfile("adult");
+assert.equal(getPlayerProfile(), "adult");
+assert.equal(isKidsMode(), false);
+assert.deepEqual(events, ["adult"]);
+
+// Switching back to kids fires notification
+setPlayerProfile("kids");
+assert.equal(getPlayerProfile(), "kids");
+assert.equal(isKidsMode(), true);
+assert.deepEqual(events, ["adult", "kids"]);
 
 // 3. Kids shot scaling boosts soft ballSpeedMs, lifts topped launchAngle, softens direction & sidespin
 const kidsOut = applyPlayerProfileToShot(softKidShot);
@@ -85,16 +92,16 @@ const nearStraight = { ...softKidShot, direction: 0.08, side: "right" };
 const straightOut = applyPlayerProfileToShot(nearStraight, "kids");
 assert.equal(straightOut.side, "straight", "Side should become straight when direction scales inside deadzone");
 
-// 4. Toggle back to adult & unsubscribe
+// 4. Toggle to adult & unsubscribe
 const toggled = togglePlayerProfile();
 assert.equal(toggled, "adult");
-assert.deepEqual(events, ["kids", "adult"]);
+assert.deepEqual(events, ["adult", "kids", "adult"]);
 unsub();
 setPlayerProfile("kids");
-assert.deepEqual(events, ["kids", "adult"], "Unsubscribed listener must not fire");
-setPlayerProfile("adult");
+assert.deepEqual(events, ["adult", "kids", "adult"], "Unsubscribed listener must not fire");
 
 console.log("playerProfileTest OK:", {
+  defaultProfile: "kids",
   softBallSpeedBoost: `${softKidShot.ballSpeedMs} -> ${kidsOut.ballSpeedMs.toFixed(1)} m/s`,
   toppedLaunchLift: `${softKidShot.launchAngle} -> ${kidsOut.launchAngle.toFixed(3)} rad`,
   hitRadiusScale: kidsForgive.hitRadiusScale,

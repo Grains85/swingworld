@@ -10,6 +10,9 @@ import { launchFromPath } from "../src/physics/launch.ts";
 registerHooks({resolve(id, context, next) {
   return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
 }});
+const { getPlayerProfile, setPlayerProfile } = await import("../src/core/playerProfile.ts");
+assert.equal(getPlayerProfile(), "kids", "Global default player profile must be kids");
+setPlayerProfile("adult");
 const { trajectory } = await import("../src/modes/train/trajectory.ts");
 const { Vector3 } = await import("three");
 const testLaunch={ballSpeedMs:42,launchAngle:.25,backspinRpm:3200,sidespinRpm:800,direction:0};

@@ -128,8 +128,8 @@ export class BlocksHud {
     const modeGroup = document.createElement("div");
     modeGroup.className = "blocks-hud-group";
     const modes: { id: PlayMode; label: string }[] = [
-      { id: "range", label: "Range" },
       { id: "open", label: L("Öppen värld", "Open world") },
+      { id: "range", label: "Range" },
     ];
     for (const m of modes) {
       const btn = document.createElement("button");

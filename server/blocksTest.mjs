@@ -50,13 +50,30 @@ function stepUntil(mode, predicate, maxFrames = 900) {
 const mode = new BlocksMode(audio, ctx);
 mode.start();
 
-// 1. Range mode: starts ready, destroys blocks with tighter crater, persists & rebuilds
+// 0. Default playMode is Open World ("open")
 assert.equal(mode.id, "blocks");
+assert.equal(mode.playMode, "open", "Blockkaos default playMode must be open");
+assert.equal(mode.phase, "ready");
+assert.equal(mode.world.totalWorldSizeM, 1440);
+
+// 1. Expanded Range mode (180m wide x 300m deep, 276m ahead of tee)
+mode.setPlayMode("range");
 assert.equal(mode.playMode, "range");
 assert.equal(mode.phase, "ready");
+const rangeWidthM = mode.world.maxX - mode.world.minX;
+const rangeDepthM = mode.world.maxZ - mode.world.minZ;
+const rangeAheadM = mode.world.spawnZ - mode.world.minZ;
+assert(rangeWidthM >= 175, "Expanded Range width should be >= 175m (got " + rangeWidthM + "m)");
+assert(rangeDepthM >= 295, "Expanded Range depth should be >= 295m (got " + rangeDepthM + "m)");
+assert(rangeAheadM >= 270, "Expanded Range ahead of tee should be >= 270m (got " + rangeAheadM + "m)");
+const rangeDistances = mode.world.landmarks.map((lm) => Math.hypot(lm.x - mode.world.spawnX, lm.z - mode.world.spawnZ));
+assert(rangeDistances.some((d) => d >= 30 && d <= 80), "Range must have short-range landmarks (30-80m)");
+assert(rangeDistances.some((d) => d >= 90 && d <= 150), "Range must have mid-range landmarks (90-150m)");
+assert(rangeDistances.some((d) => d >= 180 && d <= 250), "Range must have long-range landmarks (180-250m)");
 assert(mode.blocks.length > 1000, "Range world should have solid blocks");
 
-mode.onShot({ speed: 0.65, direction: 0.04, loft: 0.14 });
+mode.aimAtWorldPoint(-8, -68);
+mode.onShot({ speed: 0.62, direction: 0, loft: 0.14 });
 assert.equal(mode.phase, "flight");
 assert(stepUntil(mode, () => mode.phase === "ready" || mode.phase === "milestone"), "Range shot 1 should settle");
 const d1 = mode.destroyedCount;
@@ -64,7 +81,8 @@ assert(d1 > 0, "Range shot 1 should destroy blocks");
 assert(d1 < mode.blocks.length * 0.25, "Tighter blast should not wipe >25% of world");
 
 if (mode.phase === "ready") {
-  mode.onShot({ speed: 0.65, direction: -0.04, loft: 0.14 });
+  mode.aimAtWorldPoint(28, -56);
+  mode.onShot({ speed: 0.58, direction: 0, loft: 0.14 });
   assert(stepUntil(mode, () => mode.phase === "ready" || mode.phase === "milestone"), "Range shot 2 should settle");
   assert(mode.destroyedCount >= d1, "Damage should persist across shots");
 }
@@ -193,7 +211,7 @@ mode.rebuild();
 let normalWallSolids = 0;
 {
   const tee = mode.liePos;
-  const g = Math.round(mode.world.groundHeight(tee.x, tee.z - 10));
+  const g = Math.round(mode.world.groundHeight(tee.x, tee.z - 10) / mode.world.voxelSize);
   for (let x = -4; x <= 4; x++) {
     for (let y = 0; y < 5; y++) {
       const v = mode.world.worldToVoxel(tee.x + x, (g + y) * mode.world.voxelSize + 0.1, tee.z - 10);
@@ -214,7 +232,7 @@ let normalWallSolids = 0;
 mode.rebuild();
 {
   const tee = mode.liePos;
-  const g = Math.round(mode.world.groundHeight(tee.x, tee.z - 8));
+  const g = Math.round(mode.world.groundHeight(tee.x, tee.z - 8) / mode.world.voxelSize);
   for (let x = -4; x <= 4; x++) {
     for (let y = 0; y < 5; y++) {
       const v = mode.world.worldToVoxel(tee.x + x, (g + y) * mode.world.voxelSize + 0.1, tee.z - 8);
@@ -234,7 +252,7 @@ let tntWallSolids = 0;
 let tntChained = 0;
 {
   const tee = mode.liePos;
-  const g = Math.round(mode.world.groundHeight(tee.x, tee.z - 10));
+  const g = Math.round(mode.world.groundHeight(tee.x, tee.z - 10) / mode.world.voxelSize);
   for (let x = -5; x <= 5; x++) {
     for (let y = 0; y < 6; y++) {
       for (let zOff = 0; zOff < 2; zOff++) {
@@ -243,8 +261,8 @@ let tntChained = 0;
       }
     }
   }
-  const vTnt1 = mode.world.worldToVoxel(tee.x, (g + 1) * mode.world.voxelSize + 0.1, tee.z - 10);
-  const vTnt2 = mode.world.worldToVoxel(tee.x + 3, (g + 1) * mode.world.voxelSize + 0.1, tee.z - 10);
+  const vTnt1 = mode.world.worldToVoxel(tee.x, g * mode.world.voxelSize + 0.1, tee.z - 10);
+  const vTnt2 = mode.world.worldToVoxel(tee.x + 3, g * mode.world.voxelSize + 0.1, tee.z - 10);
   mode.world.voxels[mode.world.index(vTnt1.ix, vTnt1.iy, vTnt1.iz)] = Block.TNT;
   mode.world.voxels[mode.world.index(vTnt2.ix, vTnt2.iy, vTnt2.iz)] = Block.TNT;
 
@@ -258,6 +276,14 @@ let tntChained = 0;
     m.solids >= Math.max(80, normalWallSolids * 5),
     "TNT explosion must destroy dramatically more blocks than a normal pass-through (tnt=" + m.solids + ", normal=" + normalWallSolids + ")",
   );
+}
+
+// Cycle through all 4 worlds in Range mode
+for (const theme of WORLD_THEMES) {
+  mode.setWorld(theme.id);
+  assert.equal(mode.playMode, "range");
+  assert.equal(mode.phase, "ready");
+  assert(mode.world.landmarks.length >= 8, "Each Range theme should have >= 8 landmarks (" + theme.id + ")");
 }
 
 mode.setPlayMode("open");
@@ -275,6 +301,10 @@ mode.dispose();
 console.log(JSON.stringify({
   ok: true,
   worldSizeM: 1440,
+  rangeWidthM,
+  rangeDepthM,
+  rangeAheadM,
+  rangeLandmarkCount: mode.world.landmarks.length,
   activeChunks: 49,
   farRegionLandmarksAt560m: farLandmarks,
   craterPersistedAfter560mRoundTrip: true,
