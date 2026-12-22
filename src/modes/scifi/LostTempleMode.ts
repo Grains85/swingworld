@@ -38,6 +38,7 @@ type BloodDrop = {
 type ShockwaveFx = {
   ring: THREE.Mesh;
   flash: THREE.Mesh;
+  nukeCloud?: THREE.Group;
   age: number;
   duration: number;
   maxScale: number;
@@ -531,6 +532,7 @@ export class LostTempleMode implements GameMode {
     this.shotFlightTime = 0;
     this.totalShots++;
     this.tankRecoil = 1.0;
+    this.world.triggerTankMuzzleFlash();
 
     this.shellMesh.visible = true;
     this.shellMesh.position.copy(this.shotStartPos);
@@ -580,7 +582,7 @@ export class LostTempleMode implements GameMode {
     }
 
     // Visual & Audio Blast FX
-    this.spawnShockwave(impactPos, this.shotIsNuke ? 34 : 14, this.shotIsNuke ? 0xef4444 : 0xf97316);
+    this.spawnShockwave(impactPos, this.shotIsNuke ? 36 : 14, this.shotIsNuke ? 0xef4444 : 0xf97316, this.shotIsNuke);
     this.fx.burstSparks(impactPos, this.shotIsNuke ? 0xef4444 : 0xf97316, this.shotIsNuke ? 46 : 24);
     this.audio.explode();
     if (this.shotIsNuke) {
@@ -658,23 +660,53 @@ export class LostTempleMode implements GameMode {
     this.syncHud();
   }
 
-  private spawnShockwave(pos: THREE.Vector3, maxScale: number, colorHex: number): void {
+  private spawnShockwave(pos: THREE.Vector3, maxScale: number, colorHex: number, isNuke = false): void {
+    const baseY = getLostTempleMapHeight(pos.x, pos.z);
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.6, 1.25, 32),
-      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.92, side: THREE.DoubleSide }),
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.set(pos.x, getLostTempleMapHeight(pos.x, pos.z) + 0.28, pos.z);
+    ring.position.set(pos.x, baseY + 0.28, pos.z);
     this.scene.add(ring);
 
     const flash = new THREE.Mesh(
-      new THREE.SphereGeometry(1.4, 12, 10),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.92 }),
+      new THREE.SphereGeometry(isNuke ? 2.6 : 1.4, 12, 10),
+      new THREE.MeshBasicMaterial({ color: isNuke ? 0xffffff : 0xfef08a, transparent: true, opacity: 0.96 }),
     );
     flash.position.set(pos.x, pos.y + 0.9, pos.z);
     this.scene.add(flash);
 
-    this.shockwaves.push({ ring, flash, age: 0, duration: 0.75, maxScale });
+    let nukeCloud: THREE.Group | undefined;
+    if (isNuke) {
+      nukeCloud = new THREE.Group();
+      nukeCloud.position.set(pos.x, baseY, pos.z);
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.2, 4.2, 16, 12),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 }),
+      );
+      stem.position.y = 8;
+      nukeCloud.add(stem);
+
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(8.5, 14, 10),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.9 }),
+      );
+      cap.scale.set(1.35, 0.72, 1.35);
+      cap.position.y = 17.5;
+      nukeCloud.add(cap);
+
+      const crown = new THREE.Mesh(
+        new THREE.TorusGeometry(6.8, 1.6, 8, 18),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.78 }),
+      );
+      crown.rotation.x = Math.PI / 2;
+      crown.position.y = 14.5;
+      nukeCloud.add(crown);
+      this.scene.add(nukeCloud);
+    }
+
+    this.shockwaves.push({ ring, flash, nukeCloud, age: 0, duration: isNuke ? 1.85 : 0.75, maxScale });
   }
 
   private spawnBloodSplatter(x: number, z: number): void {
@@ -874,9 +906,19 @@ export class LostTempleMode implements GameMode {
       const fs = 1 + p * (sw.maxScale * 0.28);
       sw.flash.scale.setScalar(fs);
       (sw.flash.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - p * 1.45);
+      if (sw.nukeCloud) {
+        const rise = 0.35 + p * 1.15;
+        sw.nukeCloud.scale.set(0.45 + p * 1.15, rise, 0.45 + p * 1.15);
+        sw.nukeCloud.traverse((obj) => {
+          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshBasicMaterial) {
+            obj.material.opacity = Math.max(0, (1 - p * 0.95) * 0.88);
+          }
+        });
+      }
       if (sw.age >= sw.duration) {
         this.scene.remove(sw.ring);
         this.scene.remove(sw.flash);
+        if (sw.nukeCloud) this.scene.remove(sw.nukeCloud);
         this.shockwaves.splice(i, 1);
       }
     }

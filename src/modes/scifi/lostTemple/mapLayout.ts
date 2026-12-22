@@ -4,6 +4,7 @@ export const MAP_HALF_SIZE = 140; // 280 m x 280 m playable Lost Temple
 export const BASE_ELEVATION = 5.0;
 export const TEMPLE_ELEVATION = 3.2;
 export const ISLAND_ELEVATION = 4.4;
+export const WATER_LEVEL = -1.6;
 
 export type BaseId = "south" | "north" | "west" | "east" | "center";
 
@@ -104,10 +105,10 @@ export const LOST_TEMPLE_BASES: Record<BaseId, BaseSite> = {
 };
 
 export const CORNER_ISLANDS: ReadonlyArray<{ x: number; z: number; radius: number }> = [
-  { x: -104, z: -104, radius: 22 },
-  { x: 104, z: -104, radius: 22 },
-  { x: -104, z: 104, radius: 22 },
-  { x: 104, z: 104, radius: 22 },
+  { x: -104, z: -104, radius: 20 },
+  { x: 104, z: -104, radius: 20 },
+  { x: -104, z: 104, radius: 20 },
+  { x: 104, z: 104, radius: 20 },
 ];
 
 export const RANGE_TEE_POS = new THREE.Vector3(0, BASE_ELEVATION, 102);
@@ -124,30 +125,69 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 /**
- * Evaluates one of the 4 clock-position elevated main bases + its inward-facing ramp.
- * localAlong > 0 is outward toward the map edge (base center at localAlong = 102);
- * localAcross is perpendicular to the ramp axis.
+ * Evaluates one of the 4 clock-position elevated main bases + its inward-facing Brood War ramp.
+ * Sharper stepped mesa cliff drop-offs for unmistakable StarCraft high-ground readability.
  */
 function basePlateauHeight(localAlong: number, localAcross: number): number {
-  // Base plateau sits around along in [80..124], |across| <= 26
-  const inMainAcross = 1 - smoothstep(23, 30, Math.abs(localAcross));
-  const inMainAlong = smoothstep(76, 84, localAlong) * (1 - smoothstep(122, 132, localAlong));
+  // Base plateau sits around along in [80..124], |across| <= 26 (sharp mesa cliff walls)
+  const inMainAcross = 1 - smoothstep(25.2, 28.4, Math.abs(localAcross));
+  const inMainAlong = smoothstep(78.2, 81.6, localAlong) * (1 - smoothstep(123.0, 128.0, localAlong));
   const plateau = inMainAcross * inMainAlong * BASE_ELEVATION;
 
-  // Narrow Brood War chokepoint ramp: along from 62 (low) -> 80 (high), |across| <= 8.5
-  const inRampAcross = 1 - smoothstep(7.2, 11.0, Math.abs(localAcross));
-  const rampSlope = smoothstep(61, 80, localAlong) * (1 - smoothstep(82, 86, localAlong));
+  // Distinct Brood War dirt chokepoint ramp: along from 61 (low) -> 80 (high), |across| <= 8.2
+  const inRampAcross = 1 - smoothstep(7.2, 9.6, Math.abs(localAcross));
+  const rampSlope = smoothstep(61, 80, localAlong) * (1 - smoothstep(82, 85, localAlong));
   const ramp = inRampAcross * rampSlope * BASE_ELEVATION;
 
   return Math.max(plateau, ramp);
 }
 
 /**
+ * Returns true if (x, z) lies on one of the 8 iconic Brood War dirt ramps
+ * (4 main-base chokes + 4 cardinal Central Temple ramps).
+ */
+export function isOnDirtRamp(x: number, z: number): boolean {
+  // 4 main-base inward ramps (along 60..81, |across| < 8.5)
+  if (Math.abs(x) < 8.6 && ((z > 60 && z < 81) || (z < -60 && z > -81))) return true;
+  if (Math.abs(z) < 8.6 && ((x > 60 && x < 81) || (x < -60 && x > -81))) return true;
+
+  // 4 cardinal Central Temple ramps (radius 19..33, |across| < 7.5)
+  const r = Math.hypot(x, z);
+  if (r > 18.5 && r < 33.5 && (Math.abs(x) < 7.4 || Math.abs(z) < 7.4)) return true;
+  return false;
+}
+
+/**
+ * Returns how deeply (0..1) a point sits in the ocean chasms surrounding the 4 corner mineral islands.
+ */
+export function getCornerWaterDepth(x: number, z: number): number {
+  const ax = Math.abs(x);
+  const az = Math.abs(z);
+  // Corner ocean basins sit where both |x| > 64 and |z| > 64
+  const inCornerQuadrant = smoothstep(62, 72, ax) * smoothstep(62, 72, az);
+  if (inCornerQuadrant <= 0.001) return 0;
+
+  let nearestIslandDist = 999;
+  for (let i = 0; i < CORNER_ISLANDS.length; i++) {
+    const isl = CORNER_ISLANDS[i];
+    const d = Math.hypot(x - isl.x, z - isl.z);
+    if (d < nearestIslandDist) nearestIslandDist = d;
+  }
+  // Cut water chasm around each corner island outside its cliff radius (20..23m)
+  const outsideIsland = smoothstep(20.5, 24.5, nearestIslandDist);
+  return inCornerQuadrant * outsideIsland;
+}
+
+export function isCornerWater(x: number, z: number): boolean {
+  return getCornerWaterDepth(x, z) > 0.35;
+}
+
+/**
  * Deterministic 280m x 280m Lost Temple heightfield:
- * - 4 elevated clock-position bases (6, 12, 9, 3 o'clock) at y = 5.0 m with inward ramps
+ * - 4 elevated clock-position bases (6, 12, 9, 3 o'clock) at y = 5.0 m with sharp mesa cliffs & dirt ramps
  * - Central elevated Lost Temple plateau at (0, 0), y = 3.2 m with 4 symmetrical ramps (N/S/E/W)
- * - 4 corner mineral cliff islands at (±104, ±104), y = 4.4 m
- * - Gentle mossy jungle basin (~0..0.45 m) in the corridors & natural expansions
+ * - 4 corner mineral cliff islands at (±104, ±104), y = 4.4 m surrounded by deep ocean water (-3.6 m)
+ * - Gentle mossy jungle basin (~0..0.42 m) in the corridors & natural expansions
  * - Outer jungle canyon rim beyond |x|,|z| > 128
  */
 export function getLostTempleMapHeight(x: number, z: number): number {
@@ -158,39 +198,44 @@ export function getLostTempleMapHeight(x: number, z: number): number {
   const hWest = basePlateauHeight(-x, z);
   let h = Math.max(hSouth, hNorth, hEast, hWest);
 
-  // Central elevated Lost Temple plateau (radius ~21 m) + 4 cardinal ramps (radius 21..33 m)
+  // Central elevated Lost Temple plateau (radius ~20.5 m) + 4 cardinal ramps (radius 20..33 m)
   const rCenter = Math.hypot(x, z);
-  const templeCore = (1 - smoothstep(19, 25, rCenter)) * TEMPLE_ELEVATION;
-  const onNSRamp = 1 - smoothstep(6.0, 9.2, Math.abs(x));
-  const onEWRamp = 1 - smoothstep(6.0, 9.2, Math.abs(z));
+  const templeCore = (1 - smoothstep(19.5, 22.8, rCenter)) * TEMPLE_ELEVATION;
+  const onNSRamp = 1 - smoothstep(6.2, 8.6, Math.abs(x));
+  const onEWRamp = 1 - smoothstep(6.2, 8.6, Math.abs(z));
   const cardinalRampMask = Math.max(onNSRamp, onEWRamp);
-  const templeRamp = (1 - smoothstep(20, 34, rCenter)) * cardinalRampMask * TEMPLE_ELEVATION;
+  const templeRamp = (1 - smoothstep(20, 33, rCenter)) * cardinalRampMask * TEMPLE_ELEVATION;
   h = Math.max(h, templeCore, templeRamp);
 
-  // 4 Corner mineral islands
+  // 4 Corner mineral islands (crisp stepped island cliffs)
   for (let i = 0; i < CORNER_ISLANDS.length; i++) {
     const isl = CORNER_ISLANDS[i];
     const d = Math.hypot(x - isl.x, z - isl.z);
-    const ih = (1 - smoothstep(isl.radius - 4, isl.radius + 4, d)) * ISLAND_ELEVATION;
+    const ih = (1 - smoothstep(isl.radius - 1.8, isl.radius + 1.8, d)) * ISLAND_ELEVATION;
     if (ih > h) h = ih;
   }
 
   // Subtle organic jungle floor undulation in the low basin
   const basinFactor = 1 - smoothstep(0.2, 1.5, h);
-  const undulation = (Math.sin(x * 0.055) * Math.cos(z * 0.055) * 0.22 + 0.18) * basinFactor;
+  const undulation = (Math.sin(x * 0.055) * Math.cos(z * 0.055) * 0.2 + 0.16) * basinFactor;
 
-  // Outer canyon rim beyond playable edges
+  // Deep ocean chasms around the 4 corner mineral islands (submerged below WATER_LEVEL = -1.6)
+  const waterMask = getCornerWaterDepth(x, z);
+  const waterCarve = waterMask * (1 - smoothstep(0.3, 1.4, h)) * -3.8;
+
+  // Outer canyon rim beyond playable edges (keep corner ocean bays open)
   const edge = Math.max(Math.abs(x), Math.abs(z));
-  const rim = smoothstep(126, 146, edge) * 9.5;
+  const rim = smoothstep(127, 145, edge) * 9.5 * (1 - waterMask * 0.65);
 
-  return Math.max(0, h + undulation + rim);
+  return h + undulation + waterCarve + rim;
 }
 
 /**
- * Returns true if (x, z) is on walkable/deployable ground (not deep inside a corner island or outside canyon walls).
+ * Returns true if (x, z) is on walkable/deployable ground (not inside a corner island/water or outside canyon walls).
  */
 export function isPlayableGround(x: number, z: number): boolean {
   if (Math.abs(x) > 120 || Math.abs(z) > 120) return false;
+  if (isCornerWater(x, z)) return false;
   for (let i = 0; i < CORNER_ISLANDS.length; i++) {
     const isl = CORNER_ISLANDS[i];
     if (Math.hypot(x - isl.x, z - isl.z) < isl.radius + 3) return false;
@@ -206,4 +251,3 @@ export function clampToPlayableMap(x: number, z: number): { x: number; z: number
   const cz = clamp(z, -118, 118);
   return { x: cx, z: cz };
 }
-

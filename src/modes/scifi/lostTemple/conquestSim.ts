@@ -18,6 +18,8 @@ export type EnemyUnit = {
   id: number;
   kind: EnemyUnitKind;
   mesh: THREE.Group;
+  hpFill?: THREE.Mesh;
+  hpWidth?: number;
   x: number;
   z: number;
   homeX: number;
@@ -41,6 +43,7 @@ export type EnemyStructure = {
   baseId?: BaseId;
   mesh: THREE.Group;
   hpFill: THREE.Mesh;
+  hpWidth: number;
   x: number;
   z: number;
   hp: number;
@@ -57,6 +60,10 @@ export type FriendlyUnit = {
   id: number;
   kind: FriendlyUnitKind;
   mesh: THREE.Group;
+  hpFill?: THREE.Mesh;
+  hpWidth?: number;
+  muzzleFlash?: THREE.Mesh;
+  flashTimer: number;
   x: number;
   z: number;
   hp: number;
@@ -70,6 +77,12 @@ type TracerBolt = {
   mesh: THREE.Mesh;
   start: THREE.Vector3;
   end: THREE.Vector3;
+  t: number;
+  duration: number;
+};
+
+type SunkenSpine = {
+  mesh: THREE.Mesh;
   t: number;
   duration: number;
 };
@@ -92,6 +105,26 @@ function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
 }
 
+function makeSegmentedBarTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 16;
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, 128, 16);
+  // Crisp StarCraft Brood War vertical segment dividers
+  ctx.fillStyle = "rgba(10,15,24,0.85)";
+  for (let x = 16; x < 128; x += 16) {
+    ctx.fillRect(x - 1, 0, 2, 16);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class ConquestSim {
   readonly group = new THREE.Group();
   readonly enemies: EnemyUnit[] = [];
@@ -99,34 +132,100 @@ export class ConquestSim {
   readonly friendlies: FriendlyUnit[] = [];
 
   private readonly tracers: TracerBolt[] = [];
+  private readonly sunkenSpines: SunkenSpine[] = [];
   private nextId = 1;
   private spawnTimer = 0;
   private rangeWave = 1;
   private modeKind: "conquest" | "range" = "conquest";
 
-  // Shared materials & geometries for 60fps performance with dense swarms
-  private readonly zergCarapaceMat = new THREE.MeshStandardMaterial({ color: 0x7e22ce, roughness: 0.55 });
+  // Shared materials & geometries for smooth 60fps with dense Brood War swarms
+  private readonly zergCarapaceMat = new THREE.MeshStandardMaterial({ color: 0x6b21a8, roughness: 0.52 });
+  private readonly zergBrownCarapaceMat = new THREE.MeshStandardMaterial({ color: 0x5c2d3e, roughness: 0.58 });
   private readonly zergFleshMat = new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.65 });
-  private readonly zergClawMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.45 });
-  private readonly zergHiveMat = new THREE.MeshStandardMaterial({ color: 0x581c87, roughness: 0.72 });
+  private readonly zergClawMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
+  private readonly zergHiveMat = new THREE.MeshStandardMaterial({ color: 0x4c1d6e, roughness: 0.72 });
   private readonly zergGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xe879f9,
-    emissive: 0xc026d3,
-    emissiveIntensity: 0.65,
+    color: 0xf59e0b,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.75,
   });
 
-  private readonly terranArmorMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, metalness: 0.6, roughness: 0.35 });
-  private readonly terranSteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.68, roughness: 0.35 });
+  private readonly terranArmorMat = new THREE.MeshStandardMaterial({
+    color: 0x2563eb,
+    emissive: 0x1d4ed8,
+    emissiveIntensity: 0.28,
+    metalness: 0.62,
+    roughness: 0.32,
+  });
+  private readonly terranSteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.72, roughness: 0.34 });
+  private readonly terranDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.78, roughness: 0.38 });
   private readonly terranVisorMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  private readonly muzzleFlashMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+  private readonly selTerranMat = new THREE.MeshBasicMaterial({
+    color: 0x22c55e,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+  });
+  private readonly selZergMat = new THREE.MeshBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+  });
 
   private readonly lingBodyGeo = new THREE.SphereGeometry(0.62, 7, 5);
-  private readonly lingHeadGeo = new THREE.BoxGeometry(0.48, 0.36, 0.58);
-  private readonly lingClawGeo = new THREE.ConeGeometry(0.14, 0.68, 4);
-  private readonly tracerGeo = new THREE.BoxGeometry(0.14, 0.14, 1.8);
+  private readonly lingHeadGeo = new THREE.BoxGeometry(0.50, 0.36, 0.62);
+  private readonly lingClawGeo = new THREE.ConeGeometry(0.14, 0.76, 4);
+  private readonly lingSpineGeo = new THREE.ConeGeometry(0.12, 0.42, 4);
+  private readonly tracerGeo = new THREE.BoxGeometry(0.14, 0.14, 2.0);
+  private readonly acidNeedleGeo = new THREE.ConeGeometry(0.11, 1.8, 5);
+  private readonly sunkenSpikeGeo = new THREE.ConeGeometry(0.45, 3.6, 5);
 
-  private readonly hpBgGeo = new THREE.PlaneGeometry(5.6, 0.55);
-  private readonly hpFgGeo = new THREE.PlaneGeometry(5.4, 0.42);
-  private readonly hpBgMat = new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide });
+  private readonly hpBgMat = new THREE.MeshBasicMaterial({ color: 0x050a14, side: THREE.DoubleSide });
+  private readonly hpSegTex: THREE.CanvasTexture | null;
+
+  constructor() {
+    this.hpSegTex = makeSegmentedBarTexture();
+    this.acidNeedleGeo.rotateX(Math.PI / 2);
+  }
+
+  private addSelectionCircle(parent: THREE.Group, radius: number, isTerran: boolean): void {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(radius * 0.85, radius, 24),
+      isTerran ? this.selTerranMat : this.selZergMat,
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.12;
+    parent.add(ring);
+  }
+
+  private addStarCraftHealthBar(parent: THREE.Group, y: number, width: number): THREE.Mesh {
+    const bg = new THREE.Mesh(new THREE.PlaneGeometry(width + 0.24, 0.62), this.hpBgMat);
+    bg.position.set(0, y, 0);
+    parent.add(bg);
+
+    const fillMat = new THREE.MeshBasicMaterial({
+      color: 0x22c55e,
+      ...(this.hpSegTex ? { map: this.hpSegTex } : {}),
+      side: THREE.DoubleSide,
+    });
+    const hpFill = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.44), fillMat);
+    hpFill.position.set(0, y, 0.04);
+    parent.add(hpFill);
+    return hpFill;
+  }
+
+  private updateHealthBarVisual(hpFill: THREE.Mesh | undefined, width: number, hp: number, maxHp: number): void {
+    if (!hpFill) return;
+    const ratio = clamp(hp / Math.max(1, maxHp), 0, 1);
+    hpFill.scale.x = Math.max(0.001, ratio);
+    hpFill.position.x = -(1 - ratio) * (width * 0.5);
+    const mat = hpFill.material as THREE.MeshBasicMaterial;
+    // Classic StarCraft green -> yellow -> red health bar progression
+    mat.color.setHex(ratio > 0.55 ? 0x22c55e : ratio > 0.25 ? 0xfacc15 : 0xef4444);
+  }
 
   resetConquest(): void {
     this.clearAll();
@@ -209,150 +308,304 @@ export class ConquestSim {
     for (const s of this.structures) this.group.remove(s.mesh);
     for (const f of this.friendlies) this.group.remove(f.mesh);
     for (const tr of this.tracers) this.group.remove(tr.mesh);
+    for (const sp of this.sunkenSpines) this.group.remove(sp.mesh);
     this.enemies.length = 0;
     this.structures.length = 0;
     this.friendlies.length = 0;
     this.tracers.length = 0;
+    this.sunkenSpines.length = 0;
   }
 
-  private buildEnemyMesh(kind: EnemyUnitKind): THREE.Group {
+  private buildEnemyMesh(kind: EnemyUnitKind): { mesh: THREE.Group; hpFill?: THREE.Mesh; hpWidth?: number } {
     const g = new THREE.Group();
     if (kind === "zergling") {
-      // Classic tiny 0.42x Zergling for satisfying dense swarms & crimson splatters!
-      const body = new THREE.Mesh(this.lingBodyGeo, this.zergCarapaceMat);
-      body.position.set(0, 0.52, 0);
-      body.scale.set(1.0, 0.72, 1.35);
-      g.add(body);
+      // Unmistakable low-slung quadrupedal Brood War Zergling at dense 0.42x swarm scale
+      const sub = new THREE.Group();
+      const body = new THREE.Mesh(this.lingBodyGeo, this.zergBrownCarapaceMat);
+      body.position.set(0, 0.56, 0);
+      body.scale.set(0.95, 0.68, 1.45);
+      sub.add(body);
+
+      const abdo = new THREE.Mesh(this.lingBodyGeo, this.zergCarapaceMat);
+      abdo.position.set(0, 0.50, -0.82);
+      abdo.scale.set(0.7, 0.55, 0.9);
+      sub.add(abdo);
+
+      // Spiked dorsal ridge
+      for (const sz of [-0.35, 0.15]) {
+        const spine = new THREE.Mesh(this.lingSpineGeo, this.zergClawMat);
+        spine.position.set(0, 0.98, sz);
+        spine.rotation.x = -0.35;
+        sub.add(spine);
+      }
 
       const head = new THREE.Mesh(this.lingHeadGeo, this.zergFleshMat);
-      head.position.set(0, 0.62, 0.72);
-      g.add(head);
+      head.position.set(0, 0.66, 0.85);
+      sub.add(head);
 
+      // Twin curved scythe arms
       for (const side of [-1, 1]) {
         const claw = new THREE.Mesh(this.lingClawGeo, this.zergClawMat);
-        claw.position.set(side * 0.42, 0.65, 0.72);
-        claw.rotation.x = Math.PI * 0.35;
-        g.add(claw);
+        claw.position.set(side * 0.52, 0.68, 0.88);
+        claw.rotation.x = Math.PI * 0.38;
+        claw.rotation.z = side * -0.22;
+        sub.add(claw);
       }
-      g.scale.setScalar(0.42);
+      sub.scale.setScalar(0.42);
+      g.add(sub);
+      this.addSelectionCircle(g, 0.85, false);
+      return { mesh: g };
     } else if (kind === "hydralisk") {
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 1.9, 7), this.zergCarapaceMat);
-      torso.position.y = 1.05;
+      // Sinuous upright serpentine cobra Brood War Hydralisk
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.78, 0.65, 8), this.zergBrownCarapaceMat);
+      tail.position.set(0, 0.32, -0.25);
+      g.add(tail);
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.58, 1.85, 8), this.zergCarapaceMat);
+      torso.position.set(0, 1.25, 0.1);
+      torso.rotation.x = 0.22;
+      torso.castShadow = true;
       g.add(torso);
-      const crest = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.0, 6), this.zergFleshMat);
-      crest.position.set(0, 2.05, 0.15);
-      crest.rotation.x = 0.35;
+
+      // Ribbed cobra armored head crest
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(0.92, 1.15, 6), this.zergBrownCarapaceMat);
+      crest.position.set(0, 2.25, 0.25);
+      crest.scale.set(1.25, 1.0, 0.65);
+      crest.rotation.x = 0.32;
       g.add(crest);
-      g.scale.setScalar(0.95);
+
+      const face = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.65), this.zergFleshMat);
+      face.position.set(0, 2.15, 0.55);
+      g.add(face);
+
+      // Twin curved bone scythe limbs
+      for (const side of [-1, 1]) {
+        const scythe = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.35, 5), this.zergClawMat);
+        scythe.position.set(side * 0.72, 1.55, 0.58);
+        scythe.rotation.x = Math.PI * 0.45;
+        scythe.rotation.z = side * -0.35;
+        g.add(scythe);
+      }
+
+      this.addSelectionCircle(g, 1.35, false);
+      return { mesh: g };
     } else {
-      // Massive Ultralisk with giant ivory Kaiser blades!
-      const body = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.1, 3.6), this.zergCarapaceMat);
-      body.position.y = 1.45;
+      // Massive hulking Brood War Ultralisk with giant ivory Kaiser Blades & segmented health bar!
+      const body = new THREE.Mesh(new THREE.BoxGeometry(3.1, 2.2, 4.0), this.zergBrownCarapaceMat);
+      body.position.set(0, 1.65, 0);
       body.castShadow = true;
       g.add(body);
-      for (const side of [-1, 1]) {
-        const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.38, 2.8, 5), this.zergClawMat);
-        tusk.position.set(side * 1.65, 1.35, 1.85);
-        tusk.rotation.x = Math.PI * 0.42;
-        tusk.rotation.z = side * -0.25;
-        g.add(tusk);
+
+      // Ribbed chitinous armor back plates
+      for (const bz of [-1.0, 0, 1.0]) {
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(3.35, 0.52, 0.8), this.zergCarapaceMat);
+        plate.position.set(0, 2.85, bz);
+        g.add(plate);
       }
+
+      // 4 heavy stomping legs
+      for (const lx of [-1.45, 1.45]) {
+        for (const lz of [-1.3, 1.3]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 1.35, 6), this.zergHiveMat);
+          leg.position.set(lx, 0.68, lz);
+          g.add(leg);
+        }
+      }
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.35, 1.45), this.zergFleshMat);
+      head.position.set(0, 1.55, 2.35);
+      g.add(head);
+
+      // Huge forward-curving ivory Kaiser Blades!
+      for (const side of [-1, 1]) {
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.45, 3.6, 5), this.zergClawMat);
+        blade.position.set(side * 1.95, 1.55, 2.65);
+        blade.rotation.x = Math.PI * 0.44;
+        blade.rotation.z = side * -0.28;
+        blade.castShadow = true;
+        g.add(blade);
+      }
+
+      this.addSelectionCircle(g, 3.3, false);
+      const hpWidth = 3.8;
+      const hpFill = this.addStarCraftHealthBar(g, 4.3, hpWidth);
+      return { mesh: g, hpFill, hpWidth };
     }
-    return g;
   }
 
-  private buildStructureMesh(kind: EnemyStructureKind): { mesh: THREE.Group; hpFill: THREE.Mesh } {
+  private buildStructureMesh(kind: EnemyStructureKind): { mesh: THREE.Group; hpFill: THREE.Mesh; hpWidth: number } {
     const g = new THREE.Group();
     if (kind === "hatchery" || kind === "hive") {
       const isHive = kind === "hive";
-      const s = isHive ? 1.32 : 1.0;
-      const mound = new THREE.Mesh(new THREE.CylinderGeometry(4.2 * s, 5.8 * s, 2.6 * s, 10), this.zergHiveMat);
-      mound.position.y = 1.3 * s;
+      const s = isHive ? 1.36 : 1.02;
+
+      // Ribbed chitinous purple-brown carapace shell
+      const mound = new THREE.Mesh(new THREE.CylinderGeometry(4.3 * s, 6.2 * s, 2.8 * s, 10), this.zergHiveMat);
+      mound.position.y = 1.4 * s;
       mound.castShadow = true;
       g.add(mound);
 
-      const core = new THREE.Mesh(new THREE.SphereGeometry(2.8 * s, 10, 8), this.zergFleshMat);
-      core.position.y = 2.6 * s;
-      core.scale.set(1.15, 0.72, 1.15);
+      // Fleshy crimson inner core
+      const core = new THREE.Mesh(new THREE.SphereGeometry(3.0 * s, 10, 8), this.zergFleshMat);
+      core.position.y = 2.65 * s;
+      core.scale.set(1.18, 0.72, 1.18);
       g.add(core);
 
-      for (let i = 0; i < (isHive ? 6 : 4); i++) {
-        const a = (i / (isHive ? 6 : 4)) * Math.PI * 2;
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.85 * s, 4.2 * s, 6), this.zergCarapaceMat);
-        spire.position.set(Math.cos(a) * 3.4 * s, 3.2 * s, Math.sin(a) * 3.4 * s);
-        spire.rotation.z = -Math.cos(a) * 0.25;
-        spire.rotation.x = Math.sin(a) * 0.25;
+      // Curved bone/chitin ribs wrapping the Hatchery / towering Hive!
+      const ribCount = isHive ? 8 : 5;
+      for (let i = 0; i < ribCount; i++) {
+        const a = (i / ribCount) * Math.PI * 2;
+        const spireH = isHive ? 6.2 * s : 4.2 * s;
+        const spire = new THREE.Mesh(
+          new THREE.ConeGeometry(0.85 * s, spireH, 6),
+          i % 2 === 0 ? this.zergBrownCarapaceMat : this.zergClawMat,
+        );
+        spire.position.set(Math.cos(a) * 3.5 * s, spireH * 0.45 + 1.2 * s, Math.sin(a) * 3.5 * s);
+        spire.rotation.z = Math.cos(a) * (isHive ? 0.34 : -0.26);
+        spire.rotation.x = -Math.sin(a) * (isHive ? 0.34 : -0.26);
+        spire.castShadow = true;
         g.add(spire);
       }
 
-      const sac = new THREE.Mesh(new THREE.SphereGeometry(1.35 * s, 8, 6), this.zergGlowMat);
-      sac.position.y = 4.2 * s;
+      // Pulsating glowing amber/magenta organic core sac
+      const sac = new THREE.Mesh(new THREE.SphereGeometry(1.45 * s, 8, 6), this.zergGlowMat);
+      sac.position.y = (isHive ? 5.1 : 4.1) * s;
+      sac.name = "pulse-core";
       g.add(sac);
+
+      this.addSelectionCircle(g, 6.8 * s, false);
     } else {
-      // Sunken Colony defensive turret
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.4, 1.4, 8), this.zergHiveMat);
-      base.position.y = 0.7;
+      // Sunken Colony defensive turret with curved fleshy spike tentacles
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.75, 1.5, 8), this.zergHiveMat);
+      base.position.y = 0.75;
+      base.castShadow = true;
       g.add(base);
-      const tentacle = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.9, 6), this.zergFleshMat);
-      tentacle.position.y = 2.3;
-      g.add(tentacle);
+
+      const core = new THREE.Mesh(new THREE.SphereGeometry(1.45, 8, 6), this.zergFleshMat);
+      core.position.y = 1.65;
+      g.add(core);
+
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const tent = new THREE.Mesh(new THREE.ConeGeometry(0.38, 2.6, 5), this.zergBrownCarapaceMat);
+        tent.position.set(Math.cos(a) * 1.15, 2.5, Math.sin(a) * 1.15);
+        tent.rotation.z = -Math.cos(a) * 0.45;
+        tent.rotation.x = Math.sin(a) * 0.45;
+        g.add(tent);
+      }
+
+      const centralSpike = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.4, 5), this.zergClawMat);
+      centralSpike.position.y = 2.85;
+      g.add(centralSpike);
+
+      this.addSelectionCircle(g, 3.1, false);
     }
 
-    // Floating Health Bar
-    const barY = kind === "hive" ? 8.6 : kind === "hatchery" ? 6.8 : 4.6;
-    const bg = new THREE.Mesh(this.hpBgGeo, this.hpBgMat);
-    bg.position.set(0, barY, 0);
-    g.add(bg);
+    // Crisp segmented StarCraft Health Bar
+    const barY = kind === "hive" ? 9.8 : kind === "hatchery" ? 7.2 : 5.0;
+    const hpWidth = kind === "sunken" ? 3.8 : 5.8;
+    const hpFill = this.addStarCraftHealthBar(g, barY, hpWidth);
 
-    const fillMat = new THREE.MeshBasicMaterial({ color: 0xe879f9, side: THREE.DoubleSide });
-    const hpFill = new THREE.Mesh(this.hpFgGeo, fillMat);
-    hpFill.position.set(0, barY, 0.04);
-    g.add(hpFill);
-
-    return { mesh: g, hpFill };
+    return { mesh: g, hpFill, hpWidth };
   }
 
-  private buildFriendlyMesh(kind: FriendlyUnitKind): THREE.Group {
+  private buildFriendlyMesh(kind: FriendlyUnitKind): {
+    mesh: THREE.Group;
+    hpFill?: THREE.Mesh;
+    hpWidth?: number;
+    muzzleFlash?: THREE.Mesh;
+  } {
     const g = new THREE.Group();
     if (kind === "marine") {
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 1.15, 7), this.terranArmorMat);
-      body.position.y = 0.75;
-      g.add(body);
-      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 6), this.terranArmorMat);
+      // Unmistakable chunky CMC-300 Powered Armor Space Marine!
+      // Armored boots / legs
+      for (const lx of [-0.22, 0.22]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.62, 6), this.terranArmorMat);
+        leg.position.set(lx, 0.31, 0);
+        g.add(leg);
+      }
+      // Bulky chest torso
+      const chest = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.72, 0.56), this.terranArmorMat);
+      chest.position.y = 0.94;
+      chest.castShadow = true;
+      g.add(chest);
+      // Iconic oversized curved CMC-300 shoulder pauldrons!
+      for (const sx of [-0.52, 0.52]) {
+        const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 6), this.terranArmorMat);
+        pauldron.position.set(sx, 1.18, 0.02);
+        pauldron.scale.set(1.05, 0.92, 1.15);
+        g.add(pauldron);
+      }
+      // Twin backpack thrusters
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.62, 0.32), this.terranSteelMat);
+      pack.position.set(0, 1.05, -0.38);
+      g.add(pack);
+      // Visored space-marine dome helmet
+      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.30, 8, 6), this.terranSteelMat);
       helm.position.y = 1.48;
       g.add(helm);
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.2), this.terranVisorMat);
-      visor.position.set(0, 1.5, 0.26);
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.18), this.terranVisorMat);
+      visor.position.set(0, 1.50, 0.24);
       g.add(visor);
-      const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.95), this.terranSteelMat);
-      rifle.position.set(0.32, 1.0, 0.35);
+      // C-14 Impaler Gauss Rifle + rapid yellow muzzle flash!
+      const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.20, 1.15), this.terranDarkMat);
+      rifle.position.set(0.38, 0.98, 0.45);
       g.add(rifle);
+
+      const muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 5), this.muzzleFlashMat);
+      muzzleFlash.position.set(0.38, 0.98, 1.12);
+      muzzleFlash.visible = false;
+      g.add(muzzleFlash);
+
+      this.addSelectionCircle(g, 0.95, true);
+      return { mesh: g, muzzleFlash };
     } else if (kind === "bunker") {
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 2.0, 8), this.terranSteelMat);
+      // Reinforced octagonal Terran Bunker with sloped armor ribs & glowing firing slits
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 3.4, 2.0, 8), this.terranSteelMat);
       base.position.y = 1.0;
       base.castShadow = true;
       g.add(base);
-      const roof = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.5, 0.75, 8), this.terranArmorMat);
-      roof.position.y = 2.2;
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.65, 0.8, 8), this.terranArmorMat);
+      roof.position.y = 2.3;
       g.add(roof);
-      const slit = new THREE.Mesh(new THREE.CylinderGeometry(2.68, 2.68, 0.32, 8), this.terranVisorMat);
-      slit.position.y = 1.4;
+      const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.28, 8), this.terranDarkMat);
+      hatch.position.y = 2.75;
+      g.add(hatch);
+      const slit = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 2.8, 0.34, 8), this.terranVisorMat);
+      slit.position.y = 1.48;
       g.add(slit);
+
+      this.addSelectionCircle(g, 3.8, true);
+      const hpWidth = 4.2;
+      const hpFill = this.addStarCraftHealthBar(g, 3.9, hpWidth);
+      return { mesh: g, hpFill, hpWidth };
     } else {
-      // Allied Siege Tank
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.95, 3.4), this.terranSteelMat);
-      hull.position.y = 0.65;
+      // Allied Arclite Siege Tank matching the player Command Tank silhouette!
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.95, 3.6), this.terranSteelMat);
+      hull.position.y = 0.72;
       hull.castShadow = true;
       g.add(hull);
-      const turret = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.85, 2.1), this.terranArmorMat);
-      turret.position.y = 1.35;
+      for (const sx of [-1.62, 1.62]) {
+        const tread = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.8, 3.9), this.terranDarkMat);
+        tread.position.set(sx, 0.42, 0);
+        g.add(tread);
+        const stab = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.32, 0.85), this.terranArmorMat);
+        stab.position.set(sx * 1.25, 0.22, -1.1);
+        g.add(stab);
+      }
+      const turret = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.85, 2.2), this.terranArmorMat);
+      turret.position.y = 1.45;
       g.add(turret);
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 3.2, 8), this.terranSteelMat);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.26, 3.5, 8), this.terranDarkMat);
       barrel.rotation.x = Math.PI / 2 - 0.15;
-      barrel.position.set(0, 1.6, -1.9);
+      barrel.position.set(0, 1.72, -2.05);
       g.add(barrel);
+
+      this.addSelectionCircle(g, 3.1, true);
+      const hpWidth = 3.8;
+      const hpFill = this.addStarCraftHealthBar(g, 3.3, hpWidth);
+      return { mesh: g, hpFill, hpWidth };
     }
-    return g;
   }
 
   private spawnPack(kind: EnemyUnitKind, cx: number, cz: number, count: number, spread: number): void {
@@ -361,9 +614,9 @@ export class ConquestSim {
       const r = count === 1 ? 0 : (0.28 + ((i * 37) % 100) / 135) * spread;
       const x = clamp(cx + Math.cos(a) * r, -118, 118);
       const z = clamp(cz + Math.sin(a) * r, -118, 118);
-      const mesh = this.buildEnemyMesh(kind);
-      mesh.position.set(x, getLostTempleMapHeight(x, z), z);
-      this.group.add(mesh);
+      const built = this.buildEnemyMesh(kind);
+      built.mesh.position.set(x, getLostTempleMapHeight(x, z), z);
+      this.group.add(built.mesh);
 
       const hp = kind === "zergling" ? 28 : kind === "hydralisk" ? 65 : 220;
       const hitRadius = kind === "zergling" ? 1.5 : kind === "hydralisk" ? 2.1 : 3.2;
@@ -373,7 +626,9 @@ export class ConquestSim {
       this.enemies.push({
         id: this.nextId++,
         kind,
-        mesh,
+        mesh: built.mesh,
+        hpFill: built.hpFill,
+        hpWidth: built.hpWidth,
         x,
         z,
         homeX: x,
@@ -394,7 +649,7 @@ export class ConquestSim {
   }
 
   private spawnStructure(kind: EnemyStructureKind, x: number, z: number, baseId?: BaseId): void {
-    const { mesh, hpFill } = this.buildStructureMesh(kind);
+    const { mesh, hpFill, hpWidth } = this.buildStructureMesh(kind);
     mesh.position.set(x, getLostTempleMapHeight(x, z), z);
     this.group.add(mesh);
 
@@ -409,6 +664,7 @@ export class ConquestSim {
       baseId,
       mesh,
       hpFill,
+      hpWidth,
       x,
       z,
       hp: maxHp,
@@ -425,21 +681,23 @@ export class ConquestSim {
   spawnMarineSquad(x: number, z: number): FriendlyUnit[] {
     const created: FriendlyUnit[] = [];
     const offsets: [number, number][] = [
-      [-3.2, -3.5],
-      [3.2, -3.5],
-      [-1.8, -6.0],
-      [1.8, -6.0],
+      [-3.4, -3.5],
+      [3.4, -3.5],
+      [-1.8, -6.2],
+      [1.8, -6.2],
     ];
     for (const [dx, dz] of offsets) {
       const fx = clamp(x + dx, -115, 115);
       const fz = clamp(z + dz, -115, 115);
-      const mesh = this.buildFriendlyMesh("marine");
-      mesh.position.set(fx, getLostTempleMapHeight(fx, fz), fz);
-      this.group.add(mesh);
+      const built = this.buildFriendlyMesh("marine");
+      built.mesh.position.set(fx, getLostTempleMapHeight(fx, fz), fz);
+      this.group.add(built.mesh);
       const unit: FriendlyUnit = {
         id: this.nextId++,
         kind: "marine",
-        mesh,
+        mesh: built.mesh,
+        muzzleFlash: built.muzzleFlash,
+        flashTimer: 0,
         x: fx,
         z: fz,
         hp: 65,
@@ -457,13 +715,16 @@ export class ConquestSim {
   spawnBunker(x: number, z: number): FriendlyUnit {
     const bx = clamp(x + ((this.friendlies.length % 2 === 0 ? -1 : 1) * 7.5), -114, 114);
     const bz = clamp(z - 6.5, -114, 114);
-    const mesh = this.buildFriendlyMesh("bunker");
-    mesh.position.set(bx, getLostTempleMapHeight(bx, bz), bz);
-    this.group.add(mesh);
+    const built = this.buildFriendlyMesh("bunker");
+    built.mesh.position.set(bx, getLostTempleMapHeight(bx, bz), bz);
+    this.group.add(built.mesh);
     const unit: FriendlyUnit = {
       id: this.nextId++,
       kind: "bunker",
-      mesh,
+      mesh: built.mesh,
+      hpFill: built.hpFill,
+      hpWidth: built.hpWidth,
+      flashTimer: 0,
       x: bx,
       z: bz,
       hp: 340,
@@ -481,13 +742,16 @@ export class ConquestSim {
     const side = count % 2 === 0 ? -1 : 1;
     const tx = clamp(x + side * (6.5 + Math.floor(count / 2) * 4.5), -114, 114);
     const tz = clamp(z + 2.5, -114, 114);
-    const mesh = this.buildFriendlyMesh("tank");
-    mesh.position.set(tx, getLostTempleMapHeight(tx, tz), tz);
-    this.group.add(mesh);
+    const built = this.buildFriendlyMesh("tank");
+    built.mesh.position.set(tx, getLostTempleMapHeight(tx, tz), tz);
+    this.group.add(built.mesh);
     const unit: FriendlyUnit = {
       id: this.nextId++,
       kind: "tank",
-      mesh,
+      mesh: built.mesh,
+      hpFill: built.hpFill,
+      hpWidth: built.hpWidth,
+      flashTimer: 0,
       x: tx,
       z: tz,
       hp: 260,
@@ -500,16 +764,24 @@ export class ConquestSim {
     return unit;
   }
 
-  private spawnTracer(start: THREE.Vector3, end: THREE.Vector3, colorHex: number): void {
-    if (this.tracers.length > 48) return;
+  private spawnTracer(start: THREE.Vector3, end: THREE.Vector3, colorHex: number, isAcidNeedle = false): void {
+    if (this.tracers.length > 56) return;
     const mesh = new THREE.Mesh(
-      this.tracerGeo,
+      isAcidNeedle ? this.acidNeedleGeo : this.tracerGeo,
       new THREE.MeshBasicMaterial({ color: colorHex }),
     );
     mesh.position.copy(start);
     mesh.lookAt(end);
     this.group.add(mesh);
-    this.tracers.push({ mesh, start: start.clone(), end: end.clone(), t: 0, duration: 0.22 });
+    this.tracers.push({ mesh, start: start.clone(), end: end.clone(), t: 0, duration: isAcidNeedle ? 0.3 : 0.2 });
+  }
+
+  private spawnSunkenSpineStrike(tx: number, tz: number): void {
+    if (this.sunkenSpines.length > 16) return;
+    const spike = new THREE.Mesh(this.sunkenSpikeGeo, this.zergClawMat);
+    spike.position.set(tx, getLostTempleMapHeight(tx, tz) + 0.4, tz);
+    this.group.add(spike);
+    this.sunkenSpines.push({ mesh: spike, t: 0, duration: 0.42 });
   }
 
   /**
@@ -545,6 +817,9 @@ export class ConquestSim {
         if (d <= u.hitRadius + 3.2) directHit = true;
         const falloff = isNuke ? 1.0 : clamp(1 - (d / (radius + u.hitRadius)) * 0.65, 0.35, 1.0);
         u.hp -= unitDamage * falloff;
+        if (u.hpFill && u.hpWidth) {
+          this.updateHealthBarVisual(u.hpFill, u.hpWidth, u.hp, u.maxHp);
+        }
         if (u.hp <= 0) {
           u.alive = false;
           u.mesh.visible = false;
@@ -641,11 +916,7 @@ export class ConquestSim {
   }
 
   private updateStructureHpBar(s: EnemyStructure): void {
-    const ratio = clamp(s.hp / s.maxHp, 0, 1);
-    s.hpFill.scale.x = Math.max(0.001, ratio);
-    s.hpFill.position.x = -(1 - ratio) * 2.7;
-    const mat = s.hpFill.material as THREE.MeshBasicMaterial;
-    mat.color.setHex(ratio > 0.55 ? 0xe879f9 : ratio > 0.25 ? 0xf59e0b : 0xef4444);
+    this.updateHealthBarVisual(s.hpFill, s.hpWidth, s.hp, s.maxHp);
   }
 
   isAreaCleared(x: number, z: number, radiusM = 18): boolean {
@@ -681,7 +952,7 @@ export class ConquestSim {
     let minerals = 0;
     let gas = 0;
 
-    // 1. Update tracers
+    // 1. Update tracers & Sunken Colony subterranean spines
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const tr = this.tracers[i];
       tr.t += dt;
@@ -692,11 +963,48 @@ export class ConquestSim {
         this.tracers.splice(i, 1);
       }
     }
+    for (let i = this.sunkenSpines.length - 1; i >= 0; i--) {
+      const sp = this.sunkenSpines[i];
+      sp.t += dt;
+      const p = clamp(sp.t / sp.duration, 0, 1);
+      const scaleY = Math.sin(p * Math.PI);
+      sp.mesh.scale.set(1, Math.max(0.05, scaleY), 1);
+      if (sp.t >= sp.duration) {
+        this.group.remove(sp.mesh);
+        this.sunkenSpines.splice(i, 1);
+      }
+    }
 
-    // 2. Periodic reinforcements
+    // 2. Organic Zerg structure heartbeat + Sunken Colony defense strikes
+    for (const s of this.structures) {
+      if (!s.alive) continue;
+      if (s.kind === "hatchery" || s.kind === "hive") {
+        const pulse = 1 + Math.sin(elapsed * 2.6 + s.id) * 0.035;
+        s.mesh.scale.set(pulse, 1 / Math.sqrt(pulse), pulse);
+      } else if (s.kind === "sunken" && this.modeKind === "conquest") {
+        s.fireCooldown = Math.max(0, s.fireCooldown - dt);
+        if (s.fireCooldown <= 0) {
+          for (const f of this.friendlies) {
+            if (!f.alive) continue;
+            if (Math.hypot(f.x - s.x, f.z - s.z) <= 22) {
+              s.fireCooldown = 1.65;
+              this.spawnSunkenSpineStrike(f.x, f.z);
+              f.hp -= 18;
+              if (f.hpFill && f.hpWidth) this.updateHealthBarVisual(f.hpFill, f.hpWidth, f.hp, f.maxHp);
+              if (f.hp <= 0) {
+                f.alive = false;
+                f.mesh.visible = false;
+              }
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Periodic reinforcements
     this.spawnTimer += dt;
     if (this.modeKind === "conquest") {
-      // Surviving Hatcheries periodically send small Zergling counter-attack squads
       if (this.spawnTimer >= 11.0 && this.aliveEnemyCount() < 95) {
         this.spawnTimer = 0;
         const aliveBases = this.structures.filter((s) => s.alive && (s.kind === "hatchery" || s.kind === "hive"));
@@ -709,7 +1017,6 @@ export class ConquestSim {
         }
       }
     } else {
-      // Range mode: keep Zergling waves & target Hatcheries continuously replenished
       for (const s of this.structures) {
         if (!s.alive && s.respawnTimer > 0) {
           s.respawnTimer -= dt;
@@ -734,12 +1041,15 @@ export class ConquestSim {
       }
     }
 
-    // 3. Friendly Marines & Bunkers fight nearby Zerg!
+    // 4. Friendly Marines, Bunkers & Allied Tanks fight nearby Zerg with bright yellow Gauss rifle tracers!
     for (const f of this.friendlies) {
       if (!f.alive) continue;
       f.fireCooldown = Math.max(0, f.fireCooldown - dt);
+      if (f.muzzleFlash) {
+        f.flashTimer = Math.max(0, f.flashTimer - dt);
+        f.muzzleFlash.visible = f.flashTimer > 0;
+      }
 
-      // Find nearest alive enemy unit or structure
       let bestUnit: EnemyUnit | null = null;
       let bestUnitDist = 9999;
       for (const u of this.enemies) {
@@ -767,11 +1077,16 @@ export class ConquestSim {
       if (bestUnit && bestUnitDist <= range) {
         f.mesh.rotation.y = Math.atan2(bestUnit.x - f.x, bestUnit.z - f.z);
         if (f.fireCooldown <= 0) {
-          f.fireCooldown = f.kind === "bunker" ? 0.32 : f.kind === "tank" ? 1.8 : 0.48;
-          const from = new THREE.Vector3(f.x, getLostTempleMapHeight(f.x, f.z) + 1.3, f.z);
+          f.fireCooldown = f.kind === "bunker" ? 0.28 : f.kind === "tank" ? 1.8 : 0.42;
+          f.flashTimer = 0.09;
+          const from = new THREE.Vector3(f.x, getLostTempleMapHeight(f.x, f.z) + 1.25, f.z);
           const to = new THREE.Vector3(bestUnit.x, getLostTempleMapHeight(bestUnit.x, bestUnit.z) + 0.6, bestUnit.z);
-          this.spawnTracer(from, to, f.kind === "tank" ? 0xfbbf24 : 0x38bdf8);
+          // Classic bright-yellow C-14 Impaler Gauss Rifle / Bunker / Siege Tank tracers!
+          this.spawnTracer(from, to, f.kind === "tank" ? 0xf97316 : 0xfef08a);
           bestUnit.hp -= f.kind === "bunker" ? 20 : f.kind === "tank" ? 45 : 14;
+          if (bestUnit.hpFill && bestUnit.hpWidth) {
+            this.updateHealthBarVisual(bestUnit.hpFill, bestUnit.hpWidth, bestUnit.hp, bestUnit.maxHp);
+          }
           if (bestUnit.hp <= 0) {
             bestUnit.alive = false;
             bestUnit.mesh.visible = false;
@@ -781,7 +1096,6 @@ export class ConquestSim {
           }
         }
       } else if (f.kind === "marine") {
-        // Marines march toward nearest enemy unit or enemy structure!
         const tx = bestUnit ? bestUnit.x : bestStruct ? bestStruct.x : 0;
         const tz = bestUnit ? bestUnit.z : bestStruct ? bestStruct.z : 0;
         const dx = tx - f.x;
@@ -794,10 +1108,11 @@ export class ConquestSim {
           f.mesh.position.set(f.x, getLostTempleMapHeight(f.x, f.z), f.z);
           f.mesh.rotation.y = Math.atan2(dx, dz);
         } else if (bestStruct && bestStructDist <= 24 && f.fireCooldown <= 0) {
-          f.fireCooldown = 0.55;
-          const from = new THREE.Vector3(f.x, getLostTempleMapHeight(f.x, f.z) + 1.3, f.z);
+          f.fireCooldown = 0.5;
+          f.flashTimer = 0.09;
+          const from = new THREE.Vector3(f.x, getLostTempleMapHeight(f.x, f.z) + 1.25, f.z);
           const to = new THREE.Vector3(bestStruct.x, getLostTempleMapHeight(bestStruct.x, bestStruct.z) + 1.8, bestStruct.z);
-          this.spawnTracer(from, to, 0x38bdf8);
+          this.spawnTracer(from, to, 0xfef08a);
           bestStruct.hp -= 12;
           this.updateStructureHpBar(bestStruct);
           if (bestStruct.hp <= 0) {
@@ -810,25 +1125,24 @@ export class ConquestSim {
       }
     }
 
-    // 4. Enemy Zerg organic movement & skirmish behavior
+    // 5. Enemy Zerg movement, Hydralisk neon-green acid needle spines & Ultralisk stomping!
     for (const u of this.enemies) {
       if (!u.alive) continue;
       u.fireCooldown = Math.max(0, u.fireCooldown - dt);
 
       if (this.modeKind === "range") {
-        // Patrol / swarm visibly inside their distance zone
         const orbitX = u.homeX + Math.sin(elapsed * 0.85 + u.phase) * 5.2;
         const orbitZ = u.homeZ + Math.cos(elapsed * 0.72 + u.phase) * 3.8;
         const dx = orbitX - u.x;
         const dz = orbitZ - u.z;
         u.x += dx * Math.min(1, dt * 1.8);
         u.z += dz * Math.min(1, dt * 1.8);
-        u.mesh.position.set(u.x, getLostTempleMapHeight(u.x, u.z) + Math.abs(Math.sin(elapsed * 9 + u.phase)) * 0.14, u.z);
+        const hop = u.kind === "zergling" ? Math.abs(Math.sin(elapsed * 10 + u.phase)) * 0.16 : 0;
+        u.mesh.position.set(u.x, getLostTempleMapHeight(u.x, u.z) + hop, u.z);
         u.mesh.rotation.y = Math.atan2(dx, dz);
         continue;
       }
 
-      // Conquest: look for nearby Terran Marines/Bunkers or aggro toward Central Temple / player
       let targetF: FriendlyUnit | null = null;
       let bestFDist = 28;
       for (const f of this.friendlies) {
@@ -848,9 +1162,19 @@ export class ConquestSim {
         gx = targetF.x;
         gz = targetF.z;
         spd *= 1.45;
-        if (bestFDist < 3.2 && u.fireCooldown <= 0) {
-          u.fireCooldown = 0.9;
+        const attackRange = u.kind === "hydralisk" ? 18.0 : u.kind === "ultralisk" ? 4.2 : 3.2;
+        if (bestFDist <= attackRange && u.fireCooldown <= 0) {
+          u.fireCooldown = u.kind === "hydralisk" ? 1.15 : 0.9;
+          if (u.kind === "hydralisk") {
+            // Iconic neon-green Hydralisk acid needle spine!
+            const from = new THREE.Vector3(u.x, getLostTempleMapHeight(u.x, u.z) + 1.8, u.z);
+            const to = new THREE.Vector3(targetF.x, getLostTempleMapHeight(targetF.x, targetF.z) + 1.0, targetF.z);
+            this.spawnTracer(from, to, 0x4ade80, true);
+          }
           targetF.hp -= u.kind === "ultralisk" ? 28 : u.kind === "hydralisk" ? 12 : 7;
+          if (targetF.hpFill && targetF.hpWidth) {
+            this.updateHealthBarVisual(targetF.hpFill, targetF.hpWidth, targetF.hp, targetF.maxHp);
+          }
           if (targetF.hp <= 0) {
             targetF.alive = false;
             targetF.mesh.visible = false;
@@ -865,16 +1189,23 @@ export class ConquestSim {
       const dx = gx - u.x;
       const dz = gz - u.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 1.2) {
+      const stopDist = targetF && u.kind === "hydralisk" ? 15.0 : 1.2;
+      if (dist > stopDist) {
         u.x = clamp(u.x + (dx / dist) * spd * dt, -118, 118);
         u.z = clamp(u.z + (dz / dist) * spd * dt, -118, 118);
         u.mesh.rotation.y = Math.atan2(dx, dz);
+      } else if (targetF) {
+        u.mesh.rotation.y = Math.atan2(dx, dz);
       }
-      const hop = u.kind === "zergling" ? Math.abs(Math.sin(elapsed * 10 + u.phase)) * 0.14 : 0;
-      u.mesh.position.set(u.x, getLostTempleMapHeight(u.x, u.z) + hop, u.z);
+      const stride =
+        u.kind === "zergling"
+          ? Math.abs(Math.sin(elapsed * 10.5 + u.phase)) * 0.16
+          : u.kind === "ultralisk"
+            ? Math.abs(Math.sin(elapsed * 4.5 + u.phase)) * 0.12
+            : 0;
+      u.mesh.position.set(u.x, getLostTempleMapHeight(u.x, u.z) + stride, u.z);
     }
 
     return { autoKills, minerals, gas };
   }
 }
-
