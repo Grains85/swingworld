@@ -7,6 +7,7 @@ import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../ph
 import { launchFromShot } from "../../physics/launch";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import type { GameMode, ModeContext } from "../types";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 import { BattlefieldSim } from "./battlefieldSim";
 import {
   BASE_ELEVATION,
@@ -141,6 +142,8 @@ export class LostTempleMode implements GameMode {
   private vespeneTimer = 0;
 
   private teePos = new THREE.Vector3(0, BASE_ELEVATION, 0);
+  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.longRange);
+  private readonly shotTeeCamPos = new THREE.Vector3();
   private aimYaw = 0;
   private aimDistanceM: number | null = null;
   private ballState: BallState | null = null;
@@ -568,6 +571,8 @@ export class LostTempleMode implements GameMode {
       launch.sidespinRpm,
     );
 
+    this.followTracker.reset();
+    this.shotTeeCamPos.copy(this.computeReadyCamera().camPos);
     this.phase = "flying";
     this.phaseTimer = 0;
     this.flightTime = 0;
@@ -886,14 +891,20 @@ export class LostTempleMode implements GameMode {
     let desiredPos: THREE.Vector3;
     let desiredLook: THREE.Vector3;
 
-    if (this.phase === "flying" && this.ballState && this.flightTime > 0.3) {
+    if (this.phase === "flying" && this.ballState) {
       const bp = this.ballState.pos;
-      desiredPos = new THREE.Vector3(
+      const distFromTee = Math.hypot(bp.x - this.teePos.x, bp.z - this.teePos.z);
+      const followBlend = this.followTracker.step(step, distFromTee);
+      const chasePos = new THREE.Vector3(
         bp.x * 0.55,
         Math.max(bp.y + 14, this.playMode === "range" ? 26 : 16),
         bp.z + 28,
       );
-      desiredLook = new THREE.Vector3(bp.x, Math.max(0.5, bp.y * 0.45), bp.z - 8);
+      desiredPos = new THREE.Vector3().lerpVectors(this.shotTeeCamPos, chasePos, followBlend);
+      desiredPos.y += Math.sin(followBlend * Math.PI) * 2.0;
+      const teeBallLook = new THREE.Vector3(bp.x, Math.max(1.0, bp.y), bp.z);
+      const chaseLook = new THREE.Vector3(bp.x, Math.max(0.5, bp.y * 0.45), bp.z - 8);
+      desiredLook = teeBallLook.lerp(chaseLook, followBlend);
     } else if (this.phase === "impact") {
       desiredPos = new THREE.Vector3(
         this.lastImpactPos.x * 0.65,

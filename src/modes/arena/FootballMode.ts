@@ -13,6 +13,7 @@ import { createBallState, stepBall, type BallState } from "../../physics/golfBal
 import { launchFromShot } from "../../physics/launch";
 import { BallTrail, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 
 type Phase = "ready" | "flight" | "resolve" | "results";
 export type PenaltyOutcome = "goal" | "save" | "post" | "miss";
@@ -44,6 +45,8 @@ export class FootballMode implements GameMode {
   private readonly aaa = createAaaSceneHandle(this.scene, "stadium-day");
   private readonly fx = new AaaFxSystem(130);
   private readonly shake = new CameraShake();
+  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.football);
+  private readonly camLook = new THREE.Vector3(0, CAMERA_LOOK_Y, GOAL_Z);
   private readonly netRig = new GoalNetRig(GOAL_HALF_W * 2, GOAL_H, 1.45, 0xf8fbff);
   private stadium: StadiumHandle | null = null;
   private readonly crowdMeshes: THREE.Mesh[] = [];
@@ -277,7 +280,8 @@ export class FootballMode implements GameMode {
     this.trail.clear();
     this.camera.fov = CAMERA_FOV;
     this.camera.position.set(0, CAMERA_READY_Y, CAMERA_READY_Z);
-    this.camera.lookAt(0, CAMERA_LOOK_Y, GOAL_Z);
+    this.camLook.set(0, CAMERA_LOOK_Y, GOAL_Z);
+    this.camera.lookAt(this.camLook);
     this.camera.updateProjectionMatrix();
     this.phase = "ready";
   }
@@ -300,6 +304,7 @@ export class FootballMode implements GameMode {
 
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
+    this.followTracker.reset();
     this.kicks += 1;
     this.shotResolved = false;
     this.lastOutcome = null;
@@ -539,11 +544,18 @@ export class FootballMode implements GameMode {
       this.keeper.position.x = this.keeperX;
       // Dive rotation handled smoothly by keeperRig.update()
 
-      this.camera.position.lerp(
+      const distFromTee = Math.hypot(bp.x, bp.z);
+      const followBlend = this.followTracker.step(dt, distFromTee);
+      const targetCam = new THREE.Vector3(0, CAMERA_READY_Y, CAMERA_READY_Z).lerp(
         new THREE.Vector3(bp.x * 0.28, 1.55, Math.max(GOAL_Z + 8.5, bp.z + 4.0)),
-        1 - Math.exp(-5 * dt),
+        followBlend,
       );
-      this.camera.lookAt(bp.x * 0.45, CAMERA_LOOK_Y, GOAL_Z);
+      this.camera.position.lerp(targetCam, 1 - Math.exp(-5 * dt));
+      this.camLook.lerp(
+        new THREE.Vector3(bp.x * 0.55, Math.max(CAMERA_LOOK_Y, bp.y * 0.65), Math.min(bp.z - 2, GOAL_Z)),
+        1 - Math.exp(-7 * dt),
+      );
+      this.camera.lookAt(this.camLook);
 
       if (!this.shotResolved && prevZ > GOAL_Z && bp.z <= GOAL_Z) {
         const t = clamp((GOAL_Z - prevZ) / Math.min(-1e-5, bp.z - prevZ), 0, 1);

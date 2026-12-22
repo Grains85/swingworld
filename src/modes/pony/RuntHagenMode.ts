@@ -15,6 +15,7 @@ import {
   disposeObject3D,
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 import { HorseActor } from "./HorseActor";
 import {
   buildFarmWorld,
@@ -76,6 +77,10 @@ export class RuntHagenMode implements GameMode {
   private horseDesiredPos = new THREE.Vector3();
   private camDesiredPos = new THREE.Vector3();
   private camLookTarget = new THREE.Vector3();
+  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.course);
+  private readonly shotTeeCamPos = new THREE.Vector3();
+  private readonly chaseCamPos = new THREE.Vector3();
+  private readonly desiredLook = new THREE.Vector3();
 
   constructor(assets: HorseAssets, audio: GameAudio, ctx: ModeContext) {
     this.assets = assets;
@@ -198,6 +203,7 @@ export class RuntHagenMode implements GameMode {
 
     this.world.moveBeaconTo(cp.x, groundHeightAt(cp.x, cp.z), cp.z);
     this.camera.position.copy(camPos);
+    this.camLookTarget.copy(lookAt);
     this.camera.lookAt(lookAt);
     this.horse?.setLookTarget(lookAt);
     this.horse?.faceToward(lookAt, 1, 20);
@@ -239,6 +245,8 @@ export class RuntHagenMode implements GameMode {
       launch.backspinRpm,
       launch.sidespinRpm,
     );
+    this.followTracker.reset();
+    this.shotTeeCamPos.copy(this.camera.position);
     this.phase = "flight";
     this.fx.burstTurfDivots(this.ballPos, 14);
     this.audio.whoosh();
@@ -376,16 +384,25 @@ export class RuntHagenMode implements GameMode {
       this.ball.position.copy(this.ballPos);
       this.trail.push(this.ballPos.x, this.ballPos.y, this.ballPos.z);
 
-      // Smoothly track ball in flight
+      // GSPro-style flight camera: hold calmly at tee watching launch, then smoothly glide into chase
+      const distFromTee = Math.hypot(
+        this.ballPos.x - this.shotStartPos.x,
+        this.ballPos.z - this.shotStartPos.z,
+      );
+      const followBlend = this.followTracker.step(safeDt, distFromTee);
       const backX = -Math.sin(this.aimHeading) * 6.4;
       const backZ = Math.cos(this.aimHeading) * 6.4;
-      this.camDesiredPos.set(
+      this.chaseCamPos.set(
         this.ballPos.x + backX,
         Math.max(groundY + 2.3, this.ballPos.y + 1.9),
         this.ballPos.z + backZ,
       );
-      this.camera.position.lerp(this.camDesiredPos, 1 - Math.exp(-5.2 * safeDt));
-      this.camera.lookAt(this.ballPos.x, Math.max(groundY + 0.5, this.ballPos.y), this.ballPos.z);
+      this.camDesiredPos.lerpVectors(this.shotTeeCamPos, this.chaseCamPos, followBlend);
+      this.camDesiredPos.y += Math.sin(followBlend * Math.PI) * 1.1;
+      this.camera.position.lerp(this.camDesiredPos, 1 - Math.exp(-5.0 * safeDt));
+      this.desiredLook.set(this.ballPos.x, Math.max(groundY + 0.5, this.ballPos.y), this.ballPos.z);
+      this.camLookTarget.lerp(this.desiredLook, 1 - Math.exp(-7.5 * safeDt));
+      this.camera.lookAt(this.camLookTarget);
 
       // Pony starts galloping along behind the ball
       if (this.horse) {

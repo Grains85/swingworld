@@ -18,6 +18,7 @@ import {
   disposeObject3D,
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 
 type Phase = "ready" | "shot" | "resolve" | "milestone";
 export type ZombieKind = "normal" | "cone" | "bucket" | "boss";
@@ -122,6 +123,11 @@ export class GardenWarfareMode implements GameMode {
   private readonly camLook = new THREE.Vector3(0, 1.5, -24);
   private readonly camTargetPos = new THREE.Vector3(0, 3.6, 6.6);
   private readonly camTargetLook = new THREE.Vector3(0, 1.5, -24);
+  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.midRange);
+  private readonly teeCamPos = new THREE.Vector3(0, 3.6, 6.6);
+  private readonly chaseCamTarget = new THREE.Vector3();
+  private readonly teeLookTarget = new THREE.Vector3();
+  private readonly chaseLookTarget = new THREE.Vector3();
 
   phase: Phase = "ready";
   shots = 0;
@@ -1414,6 +1420,7 @@ export class GardenWarfareMode implements GameMode {
       launch.backspinRpm * 0.55,
       launch.sidespinRpm * 0.55,
     );
+    this.followTracker.reset();
     this.shotTime = 0;
     this.shotBounces = 0;
     this.bonusHopDone = false;
@@ -1578,18 +1585,19 @@ export class GardenWarfareMode implements GameMode {
       this.peaCore.rotation.x -= step * 14;
       this.trail.push(peaPos.x, peaPos.y, peaPos.z);
 
-      // GSPro-inspired camera: stay briefly at tee, then smoothly chase toward impact
-      if (this.shotTime < 0.35) {
-        this.camTargetPos.set(0, 3.6, 6.6);
-        this.camTargetLook.set(peaPos.x * 0.5, Math.max(1.2, peaPos.y * 0.7), Math.min(-16, peaPos.z - 8));
-      } else {
-        this.camTargetPos.set(
-          clamp(peaPos.x * 0.5, -7, 7),
-          clamp(3.6 + peaPos.y * 0.25, 3.4, 7.0),
-          clamp(peaPos.z + 11.5, -36, 6.2),
-        );
-        this.camTargetLook.set(peaPos.x * 0.85, Math.max(1.1, peaPos.y * 0.5), peaPos.z - 8);
-      }
+      // GSPro-style camera: stay planted at tee watching launch, then smoothly glide into chase
+      const distFromTee = Math.hypot(peaPos.x - TEE_POS.x, peaPos.z - TEE_POS.z);
+      const followBlend = this.followTracker.step(step, distFromTee);
+      this.chaseCamTarget.set(
+        clamp(peaPos.x * 0.5, -7, 7),
+        clamp(3.6 + peaPos.y * 0.25, 3.4, 7.0),
+        clamp(peaPos.z + 11.5, -36, 6.2),
+      );
+      this.camTargetPos.lerpVectors(this.teeCamPos, this.chaseCamTarget, followBlend);
+      this.camTargetPos.y += Math.sin(followBlend * Math.PI) * 0.85;
+      this.teeLookTarget.set(peaPos.x * 0.65, Math.max(1.2, peaPos.y * 0.85), Math.min(-12, peaPos.z - 4));
+      this.chaseLookTarget.set(peaPos.x * 0.85, Math.max(1.1, peaPos.y * 0.5), peaPos.z - 8);
+      this.camTargetLook.lerpVectors(this.teeLookTarget, this.chaseLookTarget, followBlend);
 
       // Check direct hit against power-ups or zombies!
       let directHit = false;

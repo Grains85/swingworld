@@ -11,6 +11,7 @@ import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
 import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, createTeeMat, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 
 type Phase = "ready" | "glide" | "resolve" | "results";
 export type HockeyOutcome = "direct-goal" | "bank-goal" | "save" | "miss";
@@ -42,6 +43,8 @@ export class HockeyMode implements GameMode {
   private readonly aaa = createAaaSceneHandle(this.scene, "indoor-arena");
   private readonly fx = new AaaFxSystem(130);
   private readonly shake = new CameraShake();
+  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.hockey);
+  private readonly camLook = new THREE.Vector3(0, 0.64, GOAL_Z);
   private readonly netRig = new GoalNetRig(GOAL_HALF_W * 2, GOAL_H, 1.15, 0xf2f8ff);
   private stadium: StadiumHandle | null = null;
   private lampHalo: THREE.Sprite | null = null;
@@ -331,7 +334,8 @@ export class HockeyMode implements GameMode {
     this.puckShadow.visible = true;
     this.trail.clear();
     this.camera.position.set(0, 2.05, 7.65);
-    this.camera.lookAt(0, 0.64, GOAL_Z);
+    this.camLook.set(0, 0.64, GOAL_Z);
+    this.camera.lookAt(this.camLook);
     this.phase = "ready";
   }
 
@@ -350,6 +354,7 @@ export class HockeyMode implements GameMode {
 
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
+    this.followTracker.reset();
     this.shots += 1;
     this.shotResolved = false;
     this.bouncedThisShot = false;
@@ -534,8 +539,18 @@ export class HockeyMode implements GameMode {
       this.puckGroup.position.copy(this.pos);
       this.trail.push(this.pos.x, Math.max(0.08, this.pos.y + 0.03), this.pos.z);
 
-      this.camera.position.lerp(new THREE.Vector3(this.pos.x * 0.25, 2.9, Math.max(GOAL_Z + 8, this.pos.z + 6.5)), 1 - Math.exp(-6 * dt));
-      this.camera.lookAt(0, 0.7, GOAL_Z);
+      const distFromTee = Math.hypot(this.pos.x, 1.5 - this.pos.z);
+      const followBlend = this.followTracker.step(dt, distFromTee);
+      const targetCam = new THREE.Vector3(0, 2.05, 7.65).lerp(
+        new THREE.Vector3(this.pos.x * 0.25, 2.9, Math.max(GOAL_Z + 8, this.pos.z + 6.5)),
+        followBlend,
+      );
+      this.camera.position.lerp(targetCam, 1 - Math.exp(-5.5 * dt));
+      this.camLook.lerp(
+        new THREE.Vector3(this.pos.x * 0.45, Math.max(0.64, this.pos.y * 0.7), GOAL_Z),
+        1 - Math.exp(-7 * dt),
+      );
+      this.camera.lookAt(this.camLook);
 
       if (!this.shotResolved && prevZ > GOAL_Z && this.pos.z <= GOAL_Z) {
         const ax = Math.abs(this.pos.x);

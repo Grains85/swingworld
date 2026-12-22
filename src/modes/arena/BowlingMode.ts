@@ -16,6 +16,7 @@ import {
   disposeObject3D,
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 
 type Phase = "ready" | "roll" | "resolve" | "results";
 export type BowlingOutcome = "strike" | "pins";
@@ -261,6 +262,8 @@ export class BowlingMode implements GameMode {
   private readonly aaa = createAaaSceneHandle(this.scene, "bowling-neon");
   private readonly fx = new AaaFxSystem(80);
   private readonly shake = new CameraShake();
+  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.bowling);
+  private readonly camLook = new THREE.Vector3(0, 0.85, -14.5);
 
   private hudBtn: HTMLButtonElement | null = null;
   private unsubLocale: (() => void) | null = null;
@@ -811,11 +814,13 @@ export class BowlingMode implements GameMode {
     this.trail.clear();
     this.resetPins();
     this.camera.position.set(0, READY_CAM_Y, READY_CAM_Z);
-    this.camera.lookAt(0, 0.85, -14.5);
+    this.camLook.set(0, 0.85, -14.5);
+    this.camera.lookAt(this.camLook);
   }
 
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
+    this.followTracker.reset();
     this.phase = "roll";
     this.shots += 1;
     this.shotResolved = false;
@@ -1142,13 +1147,18 @@ export class BowlingMode implements GameMode {
       this.ball.rotation.z -= (this.vel.x / BALL_RADIUS) * stepDt;
       this.trail.push(this.pos.x, this.pos.y, this.pos.z);
 
-      // Smooth dynamic camera following the ball down the lane from natural approach stance
-      const progress = clamp((TEE_Z - this.pos.z) / (TEE_Z - PIN_HEAD_Z), 0, 1);
-      const camZ = READY_CAM_Z - progress * 11.4;
-      const camY = READY_CAM_Y - progress * 0.50;
-      const camX = this.pos.x * 0.22;
-      this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, stepDt * 6));
-      this.camera.lookAt(this.pos.x * 0.25, 0.78, Math.min(this.pos.z - 7.5, PIN_HEAD_Z));
+      // GSPro-style lane camera: hold calmly at approach while ball rolls out, then glide smoothly after it
+      const distFromTee = Math.hypot(this.pos.x, TEE_Z - this.pos.z);
+      const followBlend = this.followTracker.step(stepDt, distFromTee);
+      const camZ = READY_CAM_Z - followBlend * 11.4;
+      const camY = READY_CAM_Y - followBlend * 0.50;
+      const camX = this.pos.x * 0.22 * followBlend;
+      this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 1 - Math.exp(-5.5 * stepDt));
+      this.camLook.lerp(
+        new THREE.Vector3(this.pos.x * 0.4, Math.max(0.55, this.pos.y + 0.35), Math.min(this.pos.z - 6.5, PIN_HEAD_Z)),
+        1 - Math.exp(-7 * stepDt),
+      );
+      this.camera.lookAt(this.camLook);
 
       if (this.pos.z <= PIN_HEAD_Z + 0.45) {
         this.triggerPins();

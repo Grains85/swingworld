@@ -23,6 +23,7 @@ import {
   disposeObject3D,
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 import { BlocksHud } from "./blocks/blocksHud";
 import { BlockWorld, type LandmarkInfo, type VoxelHit } from "./blocks/worldBuilder";
 import {
@@ -153,6 +154,12 @@ export class BlocksMode implements GameMode {
   private readonly lookTarget = new THREE.Vector3();
   private readonly camGoal = new THREE.Vector3();
   private readonly readyCamGoal = new THREE.Vector3();
+  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.longRange);
+  private readonly shotTeeCamPos = new THREE.Vector3();
+  private readonly chaseCamGoal = new THREE.Vector3();
+  private readonly desiredLook = new THREE.Vector3();
+  private readonly chaseLook = new THREE.Vector3();
+  private readonly settleCamGoal = new THREE.Vector3();
 
   readonly blocks: { state: "intact" | "gone" }[] = [];
   phase: Phase = "ready";
@@ -775,6 +782,8 @@ export class BlocksMode implements GameMode {
       launch.sidespinRpm,
     );
     this.lastBallPos.set(this.liePos.x, startY, this.liePos.z);
+    this.followTracker.reset();
+    this.shotTeeCamPos.copy(this.computeReadyCamera().camPos);
     this.phase = "flight";
     this.flightTimer = 0;
     this.audio.whoosh();
@@ -1205,22 +1214,28 @@ export class BlocksMode implements GameMode {
 
       const fwdX = Math.sin(this.flightYaw);
       const fwdZ = -Math.cos(this.flightYaw);
+      const distFromTee = Math.hypot(bp.x - this.liePos.x, bp.z - this.liePos.z);
+      const followBlend = this.followTracker.step(dt, distFromTee);
       if (this.playMode === "open") {
-        this.camGoal.set(
+        this.chaseCamGoal.set(
           bp.x - fwdX * 18.5,
           Math.max(ground + 9.2, bp.y + 8.0, this.world.teeSurface * this.world.voxelSize + 8.5),
           bp.z - fwdZ * 18.5,
         );
-        this.lookTarget.set(bp.x + fwdX * 16, Math.max(ground + 1.2, bp.y - 1.2), bp.z + fwdZ * 16);
+        this.chaseLook.set(bp.x + fwdX * 16, Math.max(ground + 1.2, bp.y - 1.2), bp.z + fwdZ * 16);
       } else {
-        this.camGoal.set(
+        this.chaseCamGoal.set(
           bp.x * 0.45,
           Math.max(this.world.teeSurface + 10.0, bp.y + 8.2, ground + 8.8),
           bp.z + 18.5,
         );
-        this.lookTarget.set(bp.x * 0.25, Math.max(this.world.teeSurface + 1.4, bp.y - 1.2), bp.z - 14);
+        this.chaseLook.set(bp.x * 0.25, Math.max(this.world.teeSurface + 1.4, bp.y - 1.2), bp.z - 14);
       }
-      this.camera.position.lerp(this.camGoal, 1 - Math.exp(-3.4 * dt));
+      this.camGoal.lerpVectors(this.shotTeeCamPos, this.chaseCamGoal, followBlend);
+      this.camGoal.y += Math.sin(followBlend * Math.PI) * 1.6;
+      this.desiredLook.set(bp.x, Math.max(ground + 0.8, bp.y), bp.z).lerp(this.chaseLook, followBlend);
+      this.camera.position.lerp(this.camGoal, 1 - Math.exp(-3.8 * dt));
+      this.lookTarget.lerp(this.desiredLook, 1 - Math.exp(-6.5 * dt));
       this.camera.lookAt(this.lookTarget);
 
       const outOfWorld =
@@ -1265,13 +1280,20 @@ export class BlocksMode implements GameMode {
         restSurfaceY,
         this.world.teeSurface * this.world.voxelSize,
       );
-      this.camGoal.set(
+      this.settleCamGoal.set(
         this.lastBallPos.x - fwdX * 18,
         baseY + 14.5,
         this.lastBallPos.z - fwdZ * 18,
       );
+      const settleBlend = this.followTracker.blend;
+      this.camGoal.lerpVectors(this.shotTeeCamPos, this.settleCamGoal, settleBlend);
       this.camera.position.lerp(this.camGoal, 1 - Math.exp(-2.4 * dt));
-      this.lookTarget.set(this.lastBallPos.x + fwdX * 6, baseY + 1.5, this.lastBallPos.z + fwdZ * 6);
+      this.desiredLook.set(
+        this.lastBallPos.x + fwdX * 6 * settleBlend,
+        baseY + 1.5,
+        this.lastBallPos.z + fwdZ * 6 * settleBlend,
+      );
+      this.lookTarget.lerp(this.desiredLook, 1 - Math.exp(-4.5 * dt));
       this.camera.lookAt(this.lookTarget);
 
       if (this.settleTimer >= 1.2) {

@@ -12,6 +12,7 @@ import {
 } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import type { GameMode } from "../types";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 import { HorseActor } from "./HorseActor";
 import { PADDOCK, PaddockWorld, TEE } from "./PaddockWorld";
 
@@ -62,6 +63,11 @@ export class PonyMode implements GameMode {
   private readonly tmp = new THREE.Vector3();
   private readonly aaa: ReturnType<typeof createAaaSceneHandle>;
   private readonly look = new THREE.Vector3();
+  private readonly smoothLook = new THREE.Vector3(-0.2, 1.05, -0.4);
+  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.paddock);
+  private readonly shotTeeCamPos = new THREE.Vector3(0.2, 1.85, 12.6);
+  private readonly flightChaseCamPos = new THREE.Vector3();
+  private readonly flightChaseLook = new THREE.Vector3();
 
   constructor(assets: HorseAssets, audio: GameAudio, hud: PonyHud) {
     this.assets = assets;
@@ -171,6 +177,8 @@ export class PonyMode implements GameMode {
       horse.busy = horse === this.fetcher;
       horse.play("Idle");
     }
+    this.followTracker.reset();
+    this.shotTeeCamPos.copy(this.camera.position);
     this.flightTime = 0;
     this.syncBallMesh(0);
     for (const horse of this.horses)
@@ -534,13 +542,18 @@ export class PonyMode implements GameMode {
     } else if (this.phase === "flight") {
       const runner = this.fetcher!.position;
       const span = Math.hypot(ball.x - runner.x, ball.z - runner.z);
-      this.look.lerpVectors(runner, ball, 0.5);
-      this.look.y = 0.75 + ball.y * 0.45;
-      this.camPos.set(
-        this.look.x + 1.6,
+      const distFromTee = Math.hypot(ball.x - TEE.x, ball.z - TEE.z);
+      const followBlend = this.followTracker.step(dt, distFromTee);
+      this.flightChaseLook.lerpVectors(runner, ball, 0.5);
+      this.flightChaseLook.y = 0.75 + ball.y * 0.45;
+      this.flightChaseCamPos.set(
+        this.flightChaseLook.x + 1.6,
         2.6 + span * 0.12,
         Math.max(runner.z, ball.z) + 6 + span * 0.35 + ball.y,
       );
+      this.camPos.lerpVectors(this.shotTeeCamPos, this.flightChaseCamPos, followBlend);
+      this.camPos.y += Math.sin(followBlend * Math.PI) * 0.7;
+      this.look.set(ball.x, Math.max(0.65, ball.y), ball.z).lerp(this.flightChaseLook, followBlend);
     } else if (
       (this.phase === "fetch" ||
         this.phase === "pickup" ||
@@ -588,7 +601,13 @@ export class PonyMode implements GameMode {
       2.4,
       dt,
     );
-    this.camera.lookAt(this.look);
+    if (this.phase === "choose") {
+      this.smoothLook.copy(this.look);
+    } else {
+      const lookRate = this.phase === "flight" ? 6.5 : 5.5;
+      this.smoothLook.lerp(this.look, 1 - Math.exp(-lookRate * dt));
+    }
+    this.camera.lookAt(this.smoothLook);
     this.camera.updateMatrixWorld();
     this.world.frameLandscape(this.camera);
   }
