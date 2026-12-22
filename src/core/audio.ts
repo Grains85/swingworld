@@ -1371,4 +1371,88 @@ export class GameAudio {
   private clamp(value: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, value));
   }
+
+  // ---------------------------------------------------------------------------
+  // Dartboard Championship Audio
+  // ---------------------------------------------------------------------------
+
+  dartHit(ring: "inner-bull" | "outer-bull" | "triple" | "double" | "single" | "miss"): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    this.playOsc(ctx, {
+      type: "sine",
+      start: now,
+      dur: 0.09,
+      freqStart: ring === "miss" ? 115 : 155,
+      freqEnd: 52,
+      gain: ring === "miss" ? 0.16 : 0.26,
+      attack: 0.002,
+    });
+    this.playNoise(ctx, {
+      buffer: "pink",
+      start: now,
+      dur: 0.045,
+      gain: 0.14,
+      filterType: "bandpass",
+      freqStart: ring === "miss" ? 650 : 1250,
+      freqEnd: 500,
+      q: 1.4,
+    });
+
+    if (ring === "inner-bull") {
+      this.playOsc(ctx, { type: "triangle", start: now + 0.02, dur: 0.28, freqStart: 880, freqEnd: 880, gain: 0.14, attack: 0.004 });
+      this.playOsc(ctx, { type: "sine", start: now + 0.07, dur: 0.36, freqStart: 1318.5, freqEnd: 1318.5, gain: 0.13, attack: 0.004 });
+    } else if (ring === "triple") {
+      this.playOsc(ctx, { type: "triangle", start: now + 0.015, dur: 0.22, freqStart: 784, freqEnd: 784, gain: 0.11, attack: 0.004 });
+      this.playOsc(ctx, { type: "sine", start: now + 0.055, dur: 0.26, freqStart: 1174.7, freqEnd: 1174.7, gain: 0.1, attack: 0.004 });
+    } else if (ring === "double" || ring === "outer-bull") {
+      this.playOsc(ctx, { type: "triangle", start: now + 0.015, dur: 0.19, freqStart: 659.3, freqEnd: 659.3, gain: 0.095, attack: 0.004 });
+    }
+  }
+
+  dart180(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, i) => {
+      this.playOsc(ctx, {
+        type: "triangle",
+        start: now + i * 0.065,
+        dur: 0.42,
+        freqStart: f,
+        freqEnd: f,
+        gain: 0.13,
+        attack: 0.006,
+      });
+    });
+  }
+
+  dartCheckout(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [587.33, 739.99, 880, 1174.66];
+    notes.forEach((f, i) => {
+      this.playOsc(ctx, {
+        type: "triangle",
+        start: now + i * 0.075,
+        dur: 0.55,
+        freqStart: f,
+        freqEnd: f,
+        gain: 0.14,
+        attack: 0.008,
+      });
+    });
+  }
+
+  dartBust(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, { type: "sawtooth", start: now, dur: 0.18, freqStart: 190, freqEnd: 135, gain: 0.11, attack: 0.005 });
+    this.playOsc(ctx, { type: "sawtooth", start: now + 0.13, dur: 0.24, freqStart: 145, freqEnd: 98, gain: 0.11, attack: 0.005 });
+  }
 }

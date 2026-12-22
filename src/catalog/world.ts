@@ -11,7 +11,7 @@ export const WORLD_CATALOG: Catalog = {
       tagline: "Välj ditt äventyr — klicka på ett kort eller slå golfbollen rakt mot det",
       background: "/menu/world.jpg",
       blink: "/menu/world-blink.jpg",
-      children: ["pony-world", "sports", "bowling", "blocks", "robot-zombie"],
+      children: ["pony-world", "sports", "bowling", "blocks", "robot-zombie", "dart"],
     },
     "pony-world": {
       id: "pony-world",

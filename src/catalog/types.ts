@@ -18,7 +18,8 @@ export type PlayableModeId =
   | "football"
   | "bandy"
   | "hockey"
-  | "dust2-awp";
+  | "dust2-awp"
+  | "dart";
 
 export type GameDef = {
   id: string;

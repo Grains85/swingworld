@@ -21,7 +21,8 @@ export type AaaPreset =
   | "night-train"
   | "cyber-field"
   | "blocks-fantasy"
-  | "desert-sun";
+  | "desert-sun"
+  | "dart-lounge";
 
 type PresetConfig = {
   exposure: number;
@@ -116,6 +117,33 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       { pos: [0, 14, 8], scale: [14, 3, 2], color: 0xe6f4ff, intensity: 4.4 },
       { pos: [-14, 9, -6], scale: [3, 4, 14], color: 0x7cc8ff, intensity: 2.2 },
       { pos: [14, 9, -6], scale: [3, 4, 14], color: 0x7cc8ff, intensity: 2.2 },
+    ],
+  },
+  "dart-lounge": {
+    exposure: 0.94,
+    envIntensity: 0.65,
+    skyUrl: "/assets/skies/sky-bowling-lounge.webp",
+    applyBackground: false,
+    bgBlurriness: 0.08,
+    bgIntensity: 0.35,
+    zenith: 0x0f0b09,
+    horizon: 0x241a13,
+    ground: 0x140e0a,
+    post: {
+      bloomStrength: 0.14,
+      bloomRadius: 0.36,
+      bloomThreshold: 1.48,
+      vignetteStrength: 0.22,
+      contrast: 1.06,
+      saturation: 1.08,
+      warmHighlights: 0.22,
+      coolShadows: 0.12,
+    },
+    panels: [
+      { pos: [0, 10, 4], scale: [8, 2, 5], color: 0xfff0d6, intensity: 1.8 },
+      { pos: [-10, 6, 2], scale: [3, 4, 10], color: 0xffc67a, intensity: 1.4 },
+      { pos: [10, 6, 2], scale: [3, 4, 10], color: 0xffc67a, intensity: 1.4 },
+      { pos: [0, 4, -8], scale: [10, 4, 2], color: 0xffe4b8, intensity: 0.9 },
     ],
   },
   "bowling-neon": {

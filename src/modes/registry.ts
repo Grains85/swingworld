@@ -16,6 +16,7 @@ import { GardenWarfareMode } from "./train/GardenWarfareMode";
 import { RobotFieldMode } from "./train/RobotFieldMode";
 import { TrainMode } from "./train/TrainMode";
 import { ZombieTrainMode } from "./train/ZombieTrainMode";
+import { DartMode } from "./dart/DartMode";
 import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
 import type { GameMode, ModeContext } from "./types";
 
@@ -116,6 +117,10 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "dust2-awp": (ctx) => ({
     theme: "arena",
     mode: new Dust2AwpMode(ctx),
+  }),
+  dart: (ctx) => ({
+    theme: "arena",
+    mode: new DartMode(ctx),
   }),
 };
 

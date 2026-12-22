@@ -156,6 +156,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/menu/adventure.jpg",
     mode: "lost-temple",
   },
+  dart: {
+    id: "dart",
+    name: "Dart",
+    tagline: "Tävlingstavla i 501, 301 och fri träning — knivskarp precision på stor skärm",
+    group: "world",
+    status: "active",
+    preview: "/assets/menu/dart.webp",
+    mode: "dart",
+  },
   "dust2-awp": {
     id: "dust2-awp",
     name: "Dust 2 AWP",

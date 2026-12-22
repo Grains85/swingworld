@@ -181,7 +181,7 @@ async function menuPick(index) {
 
 // 0. Root menu checks (GSPro 5-card Home screen)
 assert.equal(game.navigator.view().groupId, "world");
-assert.equal(game.navigator.view().choices.length, 5);
+assert.equal(game.navigator.view().choices.length, 6);
 assert.equal(game.choice.left, "Häst & Ponny");
 await unknownShot();
 assert.equal(game.choice.left, "Häst & Ponny");
@@ -725,4 +725,15 @@ assert(gw.wave >= 2 && gw.wavesCleared >= 1, "Trädgårdskriget ska rulla vidare
 game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
-console.log("Alla 16 spellägen (inkl. Trädgårdskriget) + världsmeny + hårdvaruflöde + fysik OK!");
+// 17. DART: Championship 501, direct launch from Home screen (index 5)
+await menuPick(5); // Dart
+assert.equal(game.mode.id, "dart");
+const dart = game.mode;
+assert.equal(dart.match.remaining, 501);
+await simShot({ speed: 0.45, direction: 0, loft: 0.5 });
+until(() => dart.phase === "ready" && dart.match.totalDarts === 1);
+assert.equal(dart.match.totalDarts, 1, "Dart ska registrera träffen efter bollflykt");
+game.enterWorld();
+assert.equal(game.mode.id, "menu");
+
+console.log("Alla 17 spellägen (inkl. Dart) + världsmeny + hårdvaruflöde + fysik OK!");

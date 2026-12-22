@@ -28,6 +28,7 @@ const ART_IDS = new Set([
   "tradgardskriget",
   "lost-temple",
   "dust2-awp",
+  "dart",
 ]);
 
 const THEMES: Record<string, MenuThemeMeta> = {
@@ -53,6 +54,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   tradgardskriget: { id: "tradgardskriget", accent: "#84cc16" },
   "lost-temple": { id: "lost-temple", accent: "#38bdf8" },
   "dust2-awp": { id: "dust2-awp", accent: "#eab308" },
+  dart: { id: "dart", accent: "#d6a64f" },
 };
 
 function resolveAssetId(id: string): string {
