@@ -3,6 +3,7 @@ import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
+import { isKidsMode } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
 import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
@@ -72,7 +73,12 @@ export class BandyMode implements GameMode {
   private shotResolved = false;
   /** Deterministic 50% luck for non-ideal shots (alternates: first one goes in). */
   private luckFlip = false;
+  private kidsLuckCount = 0;
   private lucky(): boolean {
+    if (isKidsMode()) {
+      this.kidsLuckCount += 1;
+      return this.kidsLuckCount % 4 !== 0;
+    }
     this.luckFlip = !this.luckFlip;
     return this.luckFlip;
   }

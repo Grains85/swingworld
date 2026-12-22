@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { L, onLocaleChange, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
+import { getProfileForgiveness } from "../../core/playerProfile";
 import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
@@ -635,7 +636,7 @@ export class LostTempleMode implements GameMode {
 
     if (this.playMode === "range") {
       // Slagfälts-Range: orbital strike obliterates any faction units in blast zone!
-      const blastR = 13.0;
+      const blastR = 13.0 * getProfileForgiveness().hitRadiusScale;
       const res = this.sim.applyArtilleryStrike(impactPos.x, impactPos.z, blastR);
       this.rangeKills += res.kills;
       if (res.kills > 0) {
@@ -675,7 +676,7 @@ export class LostTempleMode implements GameMode {
 
     // Survival Mode: Precision Siege Artillery vs Zerg Swarm
     const isEmp = this.empReady;
-    const blastRadius = isEmp ? 13.8 : 9.8;
+    const blastRadius = (isEmp ? 13.8 : 9.8) * getProfileForgiveness().hitRadiusScale;
     const res = this.swarm.applyExplosion(impactPos.x, impactPos.z, blastRadius, isEmp);
 
     this.fx.spawnShockwave(impactPos, isEmp ? 0x38bdf8 : 0xff9f1c, blastRadius * 1.1, false);

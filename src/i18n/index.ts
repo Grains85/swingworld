@@ -119,6 +119,9 @@ export const TRANSLATIONS = {
   "hw.observerOffline": { sv: "Observer ej ansluten — starta med npm start", en: "Observer offline — start with npm start" },
   "hw.offline": { sv: "Observatören är frånkopplad", en: "Observer is disconnected" },
   "lang.aria": { sv: "Välj språk", en: "Choose language" },
+  "profile.kids": { sv: "Barn", en: "Kids" },
+  "profile.adult": { sv: "Vuxen", en: "Adult" },
+  "profile.aria": { sv: "Spelarprofil", en: "Player profile" },
 } as const;
 
 export type TranslationKey = keyof typeof TRANSLATIONS;

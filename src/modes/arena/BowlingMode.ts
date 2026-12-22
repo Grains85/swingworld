@@ -6,6 +6,7 @@ import { createContactShadow, createHorizonCylinder, loadArenaTexture } from "./
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
+import { getProfileForgiveness, isKidsMode } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
 import {
   BallTrail,
@@ -317,7 +318,12 @@ export class BowlingMode implements GameMode {
     this.drawBanner("BUMPER BOWLING", L("Slå bollen — studsa på sidkanterna!", "Hit the ball — bounce off the bumpers!"), false);
   }
 
+  private kidsLuckCount = 0;
   private lucky(): boolean {
+    if (isKidsMode()) {
+      this.kidsLuckCount += 1;
+      return this.kidsLuckCount % 4 !== 0;
+    }
     this.luckFlip = !this.luckFlip;
     return this.luckFlip;
   }
@@ -894,7 +900,7 @@ export class BowlingMode implements GameMode {
     this.phase = "resolve";
     this.timer = 0;
 
-    const cleanPocket = Math.abs(this.pos.x) <= 0.62;
+    const cleanPocket = Math.abs(this.pos.x) <= 0.62 * getProfileForgiveness().hitRadiusScale;
     const isStrike = this.strikeRate === 100 || cleanPocket || this.lucky();
 
     // Sort pins by distance from ball impact point for realistic chain-reaction wave
@@ -909,7 +915,7 @@ export class BowlingMode implements GameMode {
     if (!isStrike) {
       // Generous 6–9 pins knocked even when not a strike
       const proximityBonus = Math.round(clamp(1 - Math.abs(this.pos.x) / BUMPER_LIMIT_X, 0, 1) * 3);
-      countToKnock = clamp(6 + proximityBonus, 6, 9);
+      countToKnock = isKidsMode() ? clamp(8 + proximityBonus, 8, 9) : clamp(6 + proximityBonus, 6, 9);
     }
 
     const impactSpeed = Math.max(Math.hypot(this.vel.x, this.vel.z), 9.0);

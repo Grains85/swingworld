@@ -1,5 +1,6 @@
 import type { MenuChoice, MenuView } from "../catalog/types";
 import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
+import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
 import { getBackdropUrl, getCardArtUrl, getThemeMeta } from "./menuArtwork";
 import { MenuBallFlight, type MenuFlightSide, type MenuShotInput } from "./menuBallFlight";
 
@@ -26,7 +27,9 @@ export class WorldMenu {
   private readonly simStatusLabel: HTMLElement;
   private readonly fullBtn: HTMLElement;
   private readonly langBtns: HTMLButtonElement[];
+  private readonly profileBtns: HTMLButtonElement[];
   private readonly unsubLocale: () => void;
+  private readonly unsubProfile: () => void;
   private readonly flight: MenuBallFlight;
 
   private callbacks: WorldMenuCallbacks;
@@ -64,6 +67,10 @@ export class WorldMenu {
       '    </div>',
       '    <div class="gs-top-right">',
       '      <span class="gs-sim-status"><span class="gs-status-dot"></span><span data-sim-status-label>SLAGREDO</span></span>',
+      '      <div class="gs-lang-switch gs-profile-switch" data-profile-switch role="group" aria-label="Player profile">',
+      '        <button class="gs-lang-btn gs-profile-btn" data-profile="kids" type="button">BARN</button>',
+      '        <button class="gs-lang-btn gs-profile-btn" data-profile="adult" type="button">VUXEN</button>',
+      '      </div>',
       '      <div class="gs-lang-switch" data-lang-switch role="group" aria-label="Language">',
       '        <button class="gs-lang-btn" data-lang="sv" type="button">SV</button>',
       '        <button class="gs-lang-btn" data-lang="en" type="button">EN</button>',
@@ -118,8 +125,24 @@ export class WorldMenu {
         if (lang === "sv" || lang === "en") setLocale(lang);
       });
     }
+    this.profileBtns = Array.from(this.root.querySelectorAll<HTMLButtonElement>("[data-profile]"));
+    for (const btn of this.profileBtns) {
+      const handleProfile = (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const profile = btn.dataset.profile as PlayerProfile | undefined;
+        if (profile === "kids" || profile === "adult") setPlayerProfile(profile);
+      };
+      btn.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        handleProfile(event);
+      });
+      btn.addEventListener("click", handleProfile);
+    }
     this.applyLocale();
+    this.applyProfile();
     this.unsubLocale = onLocaleChange(() => this.applyLocale());
+    this.unsubProfile = onPlayerProfileChange(() => this.applyProfile());
 
     const flightCanvas = this.q("[data-flight]") as HTMLCanvasElement;
     this.flight = new MenuBallFlight(
@@ -198,6 +221,24 @@ export class WorldMenu {
     if (langGroup) langGroup.setAttribute("aria-label", t("lang.aria"));
     for (const btn of this.langBtns) {
       const active = btn.dataset.lang === loc;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    this.applyProfile();
+  }
+
+  private applyProfile(): void {
+    const profile = getPlayerProfile();
+    const profileGroup = this.root.querySelector("[data-profile-switch]");
+    if (profileGroup) {
+      profileGroup.setAttribute("aria-label", t("profile.aria"));
+      profileGroup.setAttribute("data-active-profile", profile);
+    }
+    for (const btn of this.profileBtns) {
+      const p = btn.dataset.profile as PlayerProfile | undefined;
+      if (p === "kids") btn.textContent = t("profile.kids");
+      else if (p === "adult") btn.textContent = t("profile.adult");
+      const active = p === profile;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     }
@@ -314,6 +355,7 @@ export class WorldMenu {
 
   dispose(): void {
     this.unsubLocale();
+    this.unsubProfile();
     window.removeEventListener("keydown", this.onKeyDown);
     this.clearTransitionTimers();
     this.flight.dispose();

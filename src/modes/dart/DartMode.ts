@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { L, onLocaleChange } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
+import { isKidsMode } from "../../core/playerProfile";
 import { GRAVITY } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
@@ -294,7 +295,9 @@ export class DartMode implements GameMode {
     const duration = clamp(impact.flightTimeSec * 1.45, VISUAL_FLIGHT_MIN_SEC, VISUAL_FLIGHT_MAX_SEC);
     const arcHeight = clamp(0.08 + 0.14 * Math.sin(launch.launchAngle) + 0.004 * GRAVITY * impact.flightTimeSec, 0.08, 0.38);
 
-    this.launchVisualFlight(boardPt.localX, boardPt.localY, duration, arcHeight, launch.ballSpeedMs);
+    const localX = isKidsMode() ? boardPt.localX * 0.72 : boardPt.localX;
+    const localY = isKidsMode() ? boardPt.localY * 0.72 : boardPt.localY;
+    this.launchVisualFlight(localX, localY, duration, arcHeight, launch.ballSpeedMs);
   }
 
   fireDebugShotAt(localX: number, localY: number): void {

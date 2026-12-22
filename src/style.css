@@ -1068,6 +1068,30 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
   border-color: rgba(255, 255, 255, 0.2);
 }
 
+/* Barn / Vuxen (Kids / Adult) player profile pill toggle */
+.gs-profile-switch[data-active-profile="kids"] {
+  border-color: rgba(52, 211, 153, 0.65);
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.34);
+}
+
+.gs-profile-btn {
+  padding: 4px 10px;
+}
+
+.gs-profile-btn[data-profile="kids"].active,
+.gs-profile-btn[data-overlay-profile="kids"].active {
+  background: linear-gradient(180deg, #34d399 0%, #059669 100%);
+  color: #052e16;
+  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.55);
+}
+
+.gs-profile-btn[data-profile="adult"].active,
+.gs-profile-btn[data-overlay-profile="adult"].active {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.42);
+}
+
 /* Ready-to-hit signal (ProTee sees the ball) & observer-offline warning */
 .ready-glow {
   position: fixed; inset: 0; pointer-events: none; z-index: 30;

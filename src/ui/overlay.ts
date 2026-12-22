@@ -1,4 +1,5 @@
 import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
+import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
 import { TrainPanel } from "./trainPanel";
 import type { MenuView } from "../catalog/types";
 import type { ShotStatsView } from "../modes/types";
@@ -68,6 +69,10 @@ export class Overlay {
         <button class="big pony" data-start-btn>Starta</button>
         <div class="menu-row">
           <button data-full>Helskärm</button>
+          <div class="gs-lang-switch gs-profile-switch start-lang-switch" data-profile-switch role="group" aria-label="Player profile">
+            <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="kids" type="button">Barn</button>
+            <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="adult" type="button">Vuxen</button>
+          </div>
           <div class="gs-lang-switch start-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
             <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
             <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
@@ -79,6 +84,10 @@ export class Overlay {
           <button data-back>Meny</button>
           <button data-restart>Börja om</button>
           <button data-full>Helskärm</button>
+          <div class="gs-lang-switch gs-profile-switch topbar-lang-switch" data-profile-switch role="group" aria-label="Player profile">
+            <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="kids" type="button">Barn</button>
+            <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="adult" type="button">Vuxen</button>
+          </div>
           <div class="gs-lang-switch topbar-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
             <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
             <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
@@ -176,8 +185,24 @@ export class Overlay {
 
     this.controlsEl.classList.toggle("hidden", !dev);
     this.topbarEl.classList.toggle("hidden", !dev);
+    this.root.querySelectorAll<HTMLButtonElement>("[data-overlay-profile]").forEach((btn) => {
+      const handleProfile = (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const profile = btn.dataset.overlayProfile as PlayerProfile | undefined;
+        if (profile === "kids" || profile === "adult") setPlayerProfile(profile);
+      };
+      btn.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        handleProfile(event);
+      });
+      btn.addEventListener("click", handleProfile);
+    });
+
     this.applyLocale();
+    this.applyProfile();
     onLocaleChange(() => this.applyLocale());
+    onPlayerProfileChange(() => this.applyProfile());
   }
 
   private applyLocale(): void {
@@ -206,9 +231,26 @@ export class Overlay {
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
+    this.applyProfile();
     if (this.lastStats) {
       this.showStats(this.lastStats);
     }
+  }
+
+  private applyProfile(): void {
+    const profile = getPlayerProfile();
+    this.root.querySelectorAll("[data-profile-switch]").forEach((el) => {
+      el.setAttribute("aria-label", t("profile.aria"));
+      el.setAttribute("data-active-profile", profile);
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-overlay-profile]").forEach((btn) => {
+      const p = btn.dataset.overlayProfile as PlayerProfile | undefined;
+      if (p === "kids") btn.textContent = t("profile.kids");
+      else if (p === "adult") btn.textContent = t("profile.adult");
+      const active = p === profile;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
   }
 
   private bindSideClick(

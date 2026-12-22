@@ -13,6 +13,7 @@ import { Overlay } from "../ui/overlay";
 import { loadHorseAssets, type HorseAssets } from "./assets";
 import { GameAudio } from "./audio";
 import { sideFromShot, SwingBus, type ShotEvent, type ShotImpactEvent } from "./events";
+import { applyPlayerProfileToShot, getPlayerProfile, setPlayerProfile, type PlayerProfile } from "./playerProfile";
 import { HardwareLink } from "./hardware";
 import { KeyboardControls } from "./input";
 import { createPostPipeline, type PostPipeline } from "./postPipeline";
@@ -137,6 +138,8 @@ export class Game {
         goBack: () => this.goBack(),
         getLocale: () => getLocale(),
         setLocale: (loc: Locale) => setLocale(loc),
+        getPlayerProfile: () => getPlayerProfile(),
+        setPlayerProfile: (profile: PlayerProfile) => setPlayerProfile(profile),
         setReadySignalPreview: (state: "ready" | "offline" | "idle" | null) => this.hardware.setReadySignalPreview(state),
       };
       const preview = new URLSearchParams(window.location.search).get("readySignal");
@@ -446,15 +449,16 @@ export class Game {
   }
 
   private onShot(event: ShotEvent): void {
+    const scaled = applyPlayerProfileToShot(event);
     if (this.inWorldMenu) {
-      this.resolveMenuShot(event);
+      this.resolveMenuShot({ ...scaled, direction: event.direction, side: event.side });
       return;
     }
     if (this.choice) {
-      this.resolveChoice(event);
+      this.resolveChoice({ ...scaled, direction: event.direction, side: event.side });
       return;
     }
-    this.mode?.onShot(event);
+    this.mode?.onShot(scaled);
   }
 
   private selectMenuChoice(index: number): void {

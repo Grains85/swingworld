@@ -8,6 +8,7 @@ import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
+import { isKidsMode } from "../../core/playerProfile";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { BallTrail, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
@@ -59,7 +60,12 @@ export class FootballMode implements GameMode {
   private shotResolved = false;
   /** Deterministic 50% luck for non-ideal shots (alternates: first one goes in). */
   private luckFlip = false;
+  private kidsLuckCount = 0;
   private lucky(): boolean {
+    if (isKidsMode()) {
+      this.kidsLuckCount += 1;
+      return this.kidsLuckCount % 4 !== 0;
+    }
     this.luckFlip = !this.luckFlip;
     return this.luckFlip;
   }

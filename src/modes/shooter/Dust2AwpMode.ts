@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { L, onLocaleChange, t } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
+import { getProfileForgiveness, isKidsMode } from "../../core/playerProfile";
 import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import type { GameMode, ModeContext } from "../types";
@@ -481,6 +482,28 @@ export class Dust2AwpMode implements GameMode {
     if (hitBot && !wallbang && nearestWallDist + 0.15 < bestBotDist) {
       hitBot = null;
       isHeadshot = false;
+    }
+    if (!hitBot && isKidsMode()) {
+      const forgiveRadius = 0.12 * getProfileForgiveness().hitRadiusScale;
+      let bestNdcDist = forgiveRadius;
+      for (const bot of this.getActiveBots()) {
+        if (!bot.alive) continue;
+        bot.group.updateMatrixWorld(true);
+        const headPos = bot.getHeadWorldPos();
+        const headProj = headPos.clone().project(this.camera);
+        const headDist = Math.hypot(headProj.x - ndcX, headProj.y - ndcY);
+        const bodyPos = headPos.clone();
+        bodyPos.y -= 0.45;
+        const bodyProj = bodyPos.clone().project(this.camera);
+        const bodyDist = Math.hypot(bodyProj.x - ndcX, bodyProj.y - ndcY);
+        const d = Math.min(headDist, bodyDist);
+        if (d < bestNdcDist) {
+          bestNdcDist = d;
+          hitBot = bot;
+          isHeadshot = headDist <= bodyDist * 1.05;
+          bestPoint.copy(isHeadshot ? headPos : bodyPos);
+        }
+      }
     }
     // Auto-aim guarantee: if a locked target was provided and partially occluded mid-peek, still land a clean hit
     if (!hitBot && guaranteedTarget && guaranteedTarget.alive) {
