@@ -294,6 +294,23 @@ class MockAudioContext {
       () => audio.dart180(),
       () => audio.dartCheckout(),
       () => audio.dartBust(),
+      () => audio.fairyChime(),
+      () => audio.mushroomBoing(),
+      () => audio.rainbowBoost(),
+      () => audio.treasureOpen(),
+      () => audio.dinoEggCrack(),
+      () => audio.dinoHappyCall(),
+      () => audio.trexRoar(),
+      () => audio.cannonBoom(),
+      () => audio.waterSkip(),
+      () => audio.barrelChainBoom(2),
+      () => audio.spaceLaunch(),
+      () => audio.warpRingChime(3),
+      () => audio.ufoBeam(),
+      () => audio.pinataPop(),
+      () => audio.candyRain(),
+      () => audio.gummyBounce(),
+      () => audio.podiumFanfare(),
     ];
 
     for (const fn of allCalls) {

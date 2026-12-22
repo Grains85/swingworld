@@ -2194,4 +2194,452 @@ export class GameAudio {
   private clamp(value: number, min: number, max: number): number {
     return Math.min(max, Math.max(min, value));
   }
+
+  // -------------------------------------------------------------------------
+  // FANTASY GOLF AAA SFX (5 Worlds + Podium)
+  // -------------------------------------------------------------------------
+
+  fairyChime(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("fairyChime", 55, 95)) return;
+    const now = ctx.currentTime;
+    const notes = [659.25, 783.99, 987.77, 1318.51, 1567.98];
+    notes.forEach((f, i) => {
+      const pan = -0.35 + i * 0.18;
+      this.playOsc(ctx, {
+        type: "sine",
+        start: now + i * 0.045,
+        dur: 0.34,
+        freqStart: this.jitter(f, 0.01),
+        gain: 0.068 - i * 0.006,
+        attack: 0.004,
+        pan,
+        reverb: 0.58,
+      });
+      this.playOsc(ctx, {
+        type: "triangle",
+        start: now + i * 0.045,
+        dur: 0.16,
+        freqStart: f * 2,
+        gain: 0.022,
+        attack: 0.003,
+        pan: -pan * 0.5,
+        reverb: 0.52,
+      });
+    });
+  }
+
+  mushroomBoing(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("mushroomBoing", 50, 95)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, {
+      type: "sine",
+      start: now,
+      dur: 0.28,
+      freqStart: this.jitter(165, 0.05),
+      freqEnd: 540,
+      gain: 0.17,
+      attack: 0.004,
+      pan: this.microPan(0.25),
+      reverb: 0.35,
+    });
+    this.playOsc(ctx, {
+      type: "triangle",
+      start: now + 0.04,
+      dur: 0.22,
+      freqStart: 320,
+      freqEnd: 760,
+      gain: 0.075,
+      attack: 0.005,
+      pan: this.microPan(0.25),
+      reverb: 0.42,
+    });
+  }
+
+  rainbowBoost(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("rainbowBoost", 65, 95)) return;
+    const now = ctx.currentTime;
+    this.playNoise(ctx, {
+      buffer: "pink",
+      start: now,
+      dur: 0.28,
+      gain: 0.095,
+      filterType: "bandpass",
+      freqStart: 600,
+      freqEnd: 3400,
+      q: 1.8,
+      attack: 0.015,
+      reverb: 0.48,
+    });
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this.playOsc(ctx, {
+        type: "triangle",
+        start: now + i * 0.038,
+        dur: 0.22,
+        freqStart: f,
+        freqEnd: f * 1.12,
+        gain: 0.062,
+        attack: 0.004,
+        pan: -0.3 + i * 0.2,
+        reverb: 0.5,
+      });
+    });
+  }
+
+  treasureOpen(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("treasureOpen", 80, 95)) return;
+    const now = ctx.currentTime;
+    // Wooden latch thump + golden coin cascade
+    this.playOsc(ctx, {
+      type: "triangle",
+      start: now,
+      dur: 0.12,
+      freqStart: 150,
+      freqEnd: 85,
+      gain: 0.13,
+      attack: 0.002,
+      reverb: 0.26,
+    });
+    const coins = [1396.91, 1760, 2093, 2637.02, 2349.32, 3135.96];
+    coins.forEach((f, i) => {
+      this.playOsc(ctx, {
+        type: "sine",
+        start: now + 0.06 + i * 0.048,
+        dur: 0.26,
+        freqStart: this.jitter(f, 0.02),
+        gain: 0.065,
+        attack: 0.002,
+        pan: -0.4 + (i % 4) * 0.26,
+        reverb: 0.55,
+      });
+    });
+  }
+
+  dinoEggCrack(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("dinoEggCrack", 55, 95)) return;
+    const now = ctx.currentTime;
+    // Crisp shell crack
+    this.playNoise(ctx, {
+      buffer: "white",
+      start: now,
+      dur: 0.06,
+      gain: 0.14,
+      filterType: "bandpass",
+      freqStart: 2800,
+      freqEnd: 1100,
+      q: 1.6,
+      attack: 0.001,
+      reverb: 0.25,
+    });
+    // Cute happy baby dino chirp-chirp!
+    [0.09, 0.21].forEach((offset, i) => {
+      this.playOsc(ctx, {
+        type: "sine",
+        start: now + offset,
+        dur: 0.11,
+        freqStart: 640 + i * 140,
+        freqEnd: 1180 + i * 180,
+        gain: 0.095,
+        attack: 0.005,
+        pan: this.microPan(0.2),
+        reverb: 0.38,
+      });
+    });
+  }
+
+  dinoHappyCall(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("dinoHappyCall", 75, 95)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, {
+      type: "sawtooth",
+      start: now,
+      dur: 0.36,
+      freqStart: 195,
+      freqEnd: 290,
+      gain: 0.08,
+      attack: 0.03,
+      reverb: 0.45,
+    });
+    this.playOsc(ctx, {
+      type: "triangle",
+      start: now + 0.04,
+      dur: 0.34,
+      freqStart: 390,
+      freqEnd: 520,
+      gain: 0.055,
+      attack: 0.02,
+      reverb: 0.45,
+    });
+  }
+
+  trexRoar(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("trexRoar", 140, 95)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, {
+      type: "sawtooth",
+      start: now,
+      dur: 0.68,
+      freqStart: 138,
+      freqEnd: 56,
+      gain: 0.16,
+      attack: 0.03,
+      reverb: 0.62,
+    });
+    this.playNoise(ctx, {
+      buffer: "brown",
+      start: now + 0.02,
+      dur: 0.62,
+      gain: 0.19,
+      filterType: "bandpass",
+      freqStart: 560,
+      freqEnd: 170,
+      q: 1.1,
+      attack: 0.035,
+      reverb: 0.58,
+    });
+  }
+
+  cannonBoom(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("cannonBoom", 65, 95)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, {
+      type: "sine",
+      start: now,
+      dur: 0.32,
+      freqStart: this.jitter(128, 0.06),
+      freqEnd: 34,
+      gain: 0.24,
+      attack: 0.002,
+      reverb: 0.44,
+    });
+    this.playNoise(ctx, {
+      buffer: "brown",
+      start: now,
+      dur: 0.34,
+      gain: 0.22,
+      filterType: "lowpass",
+      freqStart: 1600,
+      freqEnd: 220,
+      attack: 0.002,
+      reverb: 0.48,
+    });
+  }
+
+  waterSkip(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("waterSkip", 45, 95)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, {
+      type: "sine",
+      start: now,
+      dur: 0.11,
+      freqStart: this.jitter(290, 0.08),
+      freqEnd: 620,
+      gain: 0.12,
+      attack: 0.003,
+      pan: this.microPan(0.3),
+      reverb: 0.34,
+    });
+    this.playNoise(ctx, {
+      buffer: "pink",
+      start: now + 0.01,
+      dur: 0.14,
+      gain: 0.095,
+      filterType: "bandpass",
+      freqStart: 1800,
+      freqEnd: 750,
+      q: 1.2,
+      attack: 0.002,
+      reverb: 0.4,
+    });
+  }
+
+  barrelChainBoom(chainIndex = 0): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("barrelChainBoom", 35, 95)) return;
+    const now = ctx.currentTime;
+    const boost = 1 + Math.min(chainIndex, 5) * 0.08;
+    this.playOsc(ctx, {
+      type: "sine",
+      start: now,
+      dur: 0.26,
+      freqStart: 145 * boost,
+      freqEnd: 38,
+      gain: 0.21,
+      attack: 0.002,
+      pan: this.microPan(0.45),
+      reverb: 0.5,
+    });
+    this.playNoise(ctx, {
+      buffer: "white",
+      start: now,
+      dur: 0.22,
+      gain: 0.16,
+      filterType: "lowpass",
+      freqStart: 2400 * boost,
+      freqEnd: 320,
+      attack: 0.001,
+      pan: this.microPan(0.45),
+      reverb: 0.52,
+    });
+  }
+
+  spaceLaunch(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("spaceLaunch", 65, 95)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, {
+      type: "sine",
+      start: now,
+      dur: 0.42,
+      freqStart: 190,
+      freqEnd: 680,
+      gain: 0.12,
+      attack: 0.02,
+      reverb: 0.65,
+    });
+    this.playNoise(ctx, {
+      buffer: "pink",
+      start: now,
+      dur: 0.36,
+      gain: 0.08,
+      filterType: "bandpass",
+      freqStart: 500,
+      freqEnd: 2400,
+      q: 2.2,
+      attack: 0.02,
+      reverb: 0.65,
+    });
+  }
+
+  warpRingChime(combo = 1): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("warpRingChime", 45, 95)) return;
+    const now = ctx.currentTime;
+    const mult = Math.pow(1.06, Math.min(combo - 1, 8));
+    [587.33, 880, 1174.66].forEach((f, i) => {
+      this.playOsc(ctx, {
+        type: i === 0 ? "triangle" : "sine",
+        start: now + i * 0.032,
+        dur: 0.32,
+        freqStart: f * mult,
+        freqEnd: f * mult * 1.03,
+        gain: 0.075 - i * 0.012,
+        attack: 0.004,
+        pan: -0.25 + i * 0.25,
+        reverb: 0.64,
+      });
+    });
+  }
+
+  ufoBeam(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("ufoBeam", 70, 95)) return;
+    const now = ctx.currentTime;
+    const freqs = [520, 740, 560, 820, 620];
+    freqs.forEach((f, i) => {
+      this.playOsc(ctx, {
+        type: "sine",
+        start: now + i * 0.055,
+        dur: 0.08,
+        freqStart: f,
+        freqEnd: f * 1.15,
+        gain: 0.085,
+        attack: 0.004,
+        pan: (i % 2 === 0 ? -0.3 : 0.3),
+        reverb: 0.56,
+      });
+    });
+  }
+
+  pinataPop(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("pinataPop", 60, 95)) return;
+    const now = ctx.currentTime;
+    // Crisp balloon/piñata POP
+    this.playOsc(ctx, {
+      type: "sine",
+      start: now,
+      dur: 0.09,
+      freqStart: 420,
+      freqEnd: 95,
+      gain: 0.22,
+      attack: 0.001,
+      reverb: 0.36,
+    });
+    this.playNoise(ctx, {
+      buffer: "white",
+      start: now,
+      dur: 0.07,
+      gain: 0.17,
+      filterType: "highpass",
+      freqStart: 1200,
+      attack: 0.001,
+      reverb: 0.36,
+    });
+    this.candyRain();
+  }
+
+  candyRain(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("candyRain", 50, 95)) return;
+    const now = ctx.currentTime;
+    const notes = [880, 1046.5, 1318.51, 1567.98, 2093];
+    notes.forEach((f, i) => {
+      this.playOsc(ctx, {
+        type: "sine",
+        start: now + 0.03 + i * 0.042,
+        dur: 0.22,
+        freqStart: this.jitter(f, 0.02),
+        gain: 0.062,
+        attack: 0.002,
+        pan: -0.4 + i * 0.2,
+        reverb: 0.5,
+      });
+    });
+  }
+
+  gummyBounce(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("gummyBounce", 40, 95)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, {
+      type: "sine",
+      start: now,
+      dur: 0.19,
+      freqStart: this.jitter(220, 0.08),
+      freqEnd: 510,
+      gain: 0.15,
+      attack: 0.003,
+      pan: this.microPan(0.35),
+      reverb: 0.3,
+    });
+  }
+
+  podiumFanfare(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("podiumFanfare", 150, 95)) return;
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((f, i) => {
+      this.playOsc(ctx, {
+        type: "triangle",
+        start: now + i * 0.095,
+        dur: i === notes.length - 1 ? 0.65 : 0.24,
+        freqStart: f,
+        gain: 0.1,
+        attack: 0.008,
+        pan: -0.3 + i * 0.15,
+        reverb: 0.6,
+      });
+    });
+  }
+
 }
