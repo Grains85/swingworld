@@ -3,6 +3,7 @@ import type { SwingBus } from "./events";
 
 type HardwareMessage = {
   type?: string;
+  ballReady?: boolean;
   hitAt?: number | null;
   shotId?: string;
   method?: string;
@@ -18,7 +19,8 @@ type HardwareMessage = {
 };
 
 type Signal = "active" | "waiting" | "missing" | "offline";
-type Health = { gspro?: Signal; vx?: Signal; primedRound: boolean; logPrimed: boolean };
+export type ReadySignalState = "ready" | "offline" | "idle";
+type Health = { ballReady?: boolean; gspro?: Signal; vx?: Signal; primedRound: boolean; logPrimed: boolean };
 
 export class HardwareLink {
   private timer?: number;
@@ -28,6 +30,41 @@ export class HardwareLink {
   private lastGs: Signal = "offline";
   private lastVx: Signal = "offline";
   private unsubLocale: (() => void) | null = null;
+  private readonly glow = document.createElement("div");
+  private readonly pill = document.createElement("div");
+  private readonly pillText = document.createElement("span");
+  private ballReady = false;
+  private online = false;
+  private preview: ReadySignalState | null = null;
+  private offlineSince = 0;
+
+  /** Force a visual state (debug/screenshots); null returns to live state. */
+  setReadySignalPreview(state: ReadySignalState | null): void {
+    this.preview = state;
+    this.renderSignal();
+  }
+
+  private renderSignal(): void {
+    // Grace period so a page load / brief reconnect never flashes the warning.
+    const offline = !this.online && Date.now() - this.offlineSince > 2500;
+    const state: ReadySignalState = this.preview ?? (offline ? "offline" : this.online && this.ballReady ? "ready" : "idle");
+    this.glow.dataset.state = state;
+    this.pill.dataset.state = state;
+    document.body.dataset.readySignal = state;
+    this.pillText.textContent = state === "ready" ? t("hw.readyToHit") : state === "offline" ? t("hw.observerOffline") : "";
+  }
+
+  private setOnline(online: boolean): void {
+    if (online === this.online) return;
+    this.online = online;
+    if (!online) { this.offlineSince = Date.now(); this.ballReady = false; }
+    this.renderSignal();
+  }
+
+  private setBallReady(ready: boolean): void {
+    this.ballReady = ready;
+    this.renderSignal();
+  }
 
   private display(gs: Signal, vx: Signal): void {
     this.lastGs = gs;
@@ -49,11 +86,15 @@ export class HardwareLink {
       });
       if (!response.ok || !this.connected) throw new Error();
       const status: Health = await response.json();
+      this.setOnline(true);
+      if (typeof status.ballReady === "boolean") this.setBallReady(status.ballReady);
       this.display(status.gspro ?? (status.primedRound ? "waiting" : "missing"),
         status.vx ?? (status.logPrimed ? "waiting" : "missing"));
     } catch {
       this.display("offline", "offline");
+      this.setOnline(false);
     }
+    this.renderSignal();
   }
 
   private source: EventSource | null = null;
@@ -67,27 +108,41 @@ export class HardwareLink {
   start(): void {
     this.panel.className = "sim-status";
     this.panel.append(this.gs, this.vx);
-    document.body.append(this.panel);
+    this.glow.className = "ready-glow";
+    this.glow.setAttribute("aria-hidden", "true");
+    this.pill.className = "ready-pill";
+    this.pill.setAttribute("role", "status");
+    this.pill.setAttribute("aria-live", "polite");
+    const dot = document.createElement("i");
+    this.pill.append(dot, this.pillText);
+    document.body.append(this.panel, this.glow, this.pill);
+    this.offlineSince = Date.now();
     this.display("offline", "offline");
-    this.unsubLocale = onLocaleChange(() => this.display(this.lastGs, this.lastVx));
+    this.renderSignal();
+    this.unsubLocale = onLocaleChange(() => { this.display(this.lastGs, this.lastVx); this.renderSignal(); });
     try {
       this.source = new EventSource("http://127.0.0.1:8787/events");
     } catch {
       this.connected = false;
+      this.timer = window.setInterval(() => this.renderSignal(), 1000);
       return;
     }
     this.source.onopen = () => {
       this.connected = true;
+      this.setOnline(true);
       void this.refresh();
     };
     this.timer = window.setInterval(() => void this.refresh(), 3000);
     this.source.onerror = () => {
       this.display("offline", "offline");
       this.connected = false;
+      this.setOnline(false);
     };
     this.source.onmessage = (message) => {
       const data = JSON.parse(message.data) as HardwareMessage;
-      if (data.type === "ballReady") this.bus.emitBallReady("hardware");
+      if (data.type === "hello" && typeof data.ballReady === "boolean") this.setBallReady(data.ballReady);
+      if (data.type === "ballReady") { this.setBallReady(true); this.bus.emitBallReady("hardware"); }
+      if (data.type === "ballFinding" || data.type === "shotImpact" || data.type === "shotRegistered") this.setBallReady(false);
       const logFrame = () => {
         const hit = data.hitAt;
         if (!hit) return;
@@ -120,6 +175,9 @@ export class HardwareLink {
     this.unsubLocale = null;
     window.clearInterval(this.timer);
     this.panel.remove();
+    this.glow.remove();
+    this.pill.remove();
+    delete document.body.dataset.readySignal;
     this.source?.close();
     this.source = null;
   }

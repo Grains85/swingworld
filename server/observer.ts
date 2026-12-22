@@ -104,7 +104,10 @@ async function pollLog(): Promise<void> {
           lastReady = true;
           send({ type: "ballReady", source: "hardware" });
         }
-        if (event.kind === "finding") lastReady = false;
+        if (event.kind === "finding" && lastReady) {
+          lastReady = false;
+          send({ type: "ballFinding", source: "hardware" });
+        }
         if (event.kind === "hit") {
           lastReady = false;
           lastHitAt = Date.now();
@@ -309,6 +312,7 @@ const server = createServer((req, res) => {
         playerPrimed,
         lastShotMethod,
         clients: clients.size,
+        ballReady: lastReady,
         gspro: signal(gsproReadAt, roundEventAt),
         vx: signal(logReadAt, vxEventAt),
       }),
@@ -321,7 +325,7 @@ const server = createServer((req, res) => {
       "cache-control": "no-cache",
       connection: "keep-alive",
     });
-    res.write(`data: ${JSON.stringify({ type: "hello", at: Date.now() })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: "hello", at: Date.now(), ballReady: lastReady })}\n\n`);
     clients.add(res);
     req.on("close", () => clients.delete(res));
     return;

@@ -86,6 +86,18 @@ async function main(): Promise<void> {
 
     await appendFile(logPath, "2026-09-16 12:02:44.2200|INFO|33|VX status changed: READY FOR SHOT|\n");
     await waitFor(events, (event) => event.type === "ballReady", 1500);
+    assert.equal(before.ballReady, false);
+    assert.equal((await health()).ballReady, true);
+    const helloSeen: SseEvent[] = [];
+    const late = await openSse(8791, helloSeen);
+    const hello = await waitFor(helloSeen, (event) => event.type === "hello", 1500);
+    assert.equal(hello.ballReady, true);
+    late.close?.();
+    await appendFile(logPath, "2026-09-16 12:02:45.0000|INFO|33|VX status changed: FINDING BALL|\n");
+    await waitFor(events, (event) => event.type === "ballFinding", 1500);
+    assert.equal((await health()).ballReady, false);
+    await appendFile(logPath, "2026-09-16 12:02:46.0000|INFO|33|VX status changed: READY FOR SHOT|\n");
+    await waitFor(events, (event) => event.type === "ballReady" && events.filter((e) => e.type === "ballReady").length >= 2, 1500);
 
     const hitWriteAt = Date.now();
     await appendFile(
@@ -131,6 +143,7 @@ async function main(): Promise<void> {
     assert.equal(reusedLaunched.side, "right");
 
     const after = await health();
+    assert.equal(after.ballReady, false);
     assert.equal(after.gspro, "active");
     assert.equal(after.vx, "active");
     const hitToDirectionMs =

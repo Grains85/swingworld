@@ -115,6 +115,8 @@ export const TRANSLATIONS = {
   "hw.active": { sv: "Aktiv senaste minuten", en: "Active within the last minute" },
   "hw.waiting": { sv: "Fil hittad, väntar på signal", en: "File found, waiting for signal" },
   "hw.missing": { sv: "Ingen läsbar fil", en: "No readable file" },
+  "hw.readyToHit": { sv: "REDO ATT SLÅ", en: "READY TO HIT" },
+  "hw.observerOffline": { sv: "Observer ej ansluten — starta med npm start", en: "Observer offline — start with npm start" },
   "hw.offline": { sv: "Observatören är frånkopplad", en: "Observer is disconnected" },
   "lang.aria": { sv: "Välj språk", en: "Choose language" },
 } as const;

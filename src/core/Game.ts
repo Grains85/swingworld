@@ -137,7 +137,12 @@ export class Game {
         goBack: () => this.goBack(),
         getLocale: () => getLocale(),
         setLocale: (loc: Locale) => setLocale(loc),
+        setReadySignalPreview: (state: "ready" | "offline" | "idle" | null) => this.hardware.setReadySignalPreview(state),
       };
+      const preview = new URLSearchParams(window.location.search).get("readySignal");
+      if (preview === "ready" || preview === "offline" || preview === "idle") {
+        window.setTimeout(() => this.hardware.setReadySignalPreview(preview), 0);
+      }
     }
   }
 
