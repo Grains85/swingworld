@@ -24,14 +24,45 @@ import {
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { BlocksHud } from "./blocks/blocksHud";
-import { BlockWorld, type VoxelHit } from "./blocks/worldBuilder";
+import { BlockWorld, type LandmarkInfo, type VoxelHit } from "./blocks/worldBuilder";
 import {
   BLOCK_COLORS,
+  Block,
+  STRUCTURAL_BLOCKS,
   WORLD_THEMES,
   getWorldTheme,
+  type BlockId,
   type PlayMode,
   type WorldId,
 } from "./blocks/worlds";
+
+type MaterialPhysics = {
+  /** Minimum horizontal ball speed (m/s) required to punch through this block. */
+  minSpeed: number;
+  /** Fraction of horizontal speed retained after punching through one block. */
+  retention: number;
+};
+
+function getMaterialPhysics(id: BlockId): MaterialPhysics {
+  switch (id) {
+    case Block.TNT:
+      return { minSpeed: 2.0, retention: 0.72 };
+    case Block.LEAVES:
+    case Block.SNOW:
+      return { minSpeed: 3.5, retention: 0.95 };
+    case Block.WOOD:
+    case Block.PLANKS:
+    case Block.ICE:
+    case Block.CRYSTAL:
+      return { minSpeed: 6.0, retention: 0.88 };
+    case Block.GOLD:
+    case Block.OBSIDIAN:
+      return { minSpeed: 13.5, retention: 0.74 };
+    default:
+      // Stone, cobble, sandstone, dirt, grass, sand
+      return { minSpeed: 10.5, retention: 0.80 };
+  }
+}
 
 type Phase = "ready" | "flight" | "settle" | "milestone";
 
@@ -148,12 +179,12 @@ export class BlocksMode implements GameMode {
   private shotCollapsed = 0;
   private shotTnt = 0;
   private shotBonus = 0;
+  private shotBounces = 0;
   private shotDemolishedNames: string[] = [];
   private blastPower = 0.5;
-  private blastRadius = 2.4;
-  private fluidRadius = 5.0;
-  private travelSinceBurst = 0;
+  private fluidRadius = 2.2;
   private explodeCooldown = 0;
+  private hitSoundCooldown = 0;
   private lastBallPos = new THREE.Vector3();
   private intactTotal = 1;
 
@@ -670,6 +701,15 @@ export class BlocksMode implements GameMode {
     return this.ball.position.clone();
   }
 
+  getLastShotMetrics(): { solids: number; collapsed: number; tnt: number; bounces: number } {
+    return {
+      solids: this.shotSolids,
+      collapsed: this.shotCollapsed,
+      tnt: this.shotTnt,
+      bounces: this.shotBounces,
+    };
+  }
+
   gates(): { ready: boolean; shot: boolean } {
     const open = this.phase === "ready" || this.phase === "milestone";
     return { ready: open, shot: open };
@@ -705,7 +745,9 @@ export class BlocksMode implements GameMode {
     this.shotCollapsed = 0;
     this.shotTnt = 0;
     this.shotBonus = 0;
+    this.shotBounces = 0;
     this.shotDemolishedNames = [];
+    this.hitSoundCooldown = 0;
 
     this.tee.visible = false;
     this.teeMat.visible = false;
@@ -716,11 +758,7 @@ export class BlocksMode implements GameMode {
 
     const launch = launchFromShot(event);
     this.blastPower = clamp(launch.ballSpeedMs / 58, 0.18, 1);
-
-    const baseRadius = 1.35 + this.blastPower * 2.45;
-    this.blastRadius = this.playMode === "open" ? baseRadius * 1.15 : baseRadius;
-    this.fluidRadius = this.blastRadius + 2.4 + this.blastPower * 3.2;
-    this.travelSinceBurst = 0;
+    this.fluidRadius = 1.5 + this.blastPower * 1.4;
 
     // Real golf shots always launch relative to the player's chosen aimYaw!
     const worldDir = this.aimYaw + clamp(launch.direction, -0.85, 0.85);
@@ -754,75 +792,306 @@ export class BlocksMode implements GameMode {
     this.ctx.showStats(this.lastStats);
   }
 
+  private celebrateLandmarks(demolished: LandmarkInfo[]): void {
+    for (const lm of demolished) {
+      this.shotDemolishedNames.push(lm.name);
+      this.score += 120;
+      this.audio.cheer();
+      const lmY = this.world.groundHeight(lm.x, lm.z);
+      this.fx.spawnShockwave(new THREE.Vector3(lm.x, lmY + 0.6, lm.z), 0xffe45e, 9.5);
+      this.fx.burstConfetti(new THREE.Vector3(lm.x, lmY + 3.2, lm.z), 34);
+      this.camShake.kick(0.75);
+    }
+  }
+
+  private bounceOffVoxel(
+    prevX: number,
+    prevY: number,
+    prevZ: number,
+    voxelCenter: { x: number; y: number; z: number },
+  ): void {
+    if (!this.ballState) return;
+    const dx = prevX - voxelCenter.x;
+    const dy = prevY - voxelCenter.y;
+    const dz = prevZ - voxelCenter.z;
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    const az = Math.abs(dz);
+    const restitution = 0.48;
+    const tangentKeep = 0.88;
+
+    if (ax >= az && ax >= ay * 0.85) {
+      this.ballState.vel.x = Math.sign(dx || -this.ballState.vel.x || 1) * Math.abs(this.ballState.vel.x) * restitution;
+      this.ballState.vel.z *= tangentKeep;
+    } else if (az >= ax && az >= ay * 0.85) {
+      this.ballState.vel.z = Math.sign(dz || -this.ballState.vel.z || 1) * Math.abs(this.ballState.vel.z) * restitution;
+      this.ballState.vel.x *= tangentKeep;
+    } else {
+      this.ballState.vel.y = Math.sign(dy || 1) * Math.abs(this.ballState.vel.y) * restitution;
+      this.ballState.vel.x *= tangentKeep;
+      this.ballState.vel.z *= tangentKeep;
+    }
+
+    this.ballState.pos.x = prevX;
+    this.ballState.pos.y = prevY;
+    this.ballState.pos.z = prevZ;
+    this.shotBounces += 1;
+
+    if (this.hitSoundCooldown <= 0) {
+      this.audio.blockHit();
+      this.hitSoundCooldown = 0.08;
+    }
+    this.fx.burstSparks(new THREE.Vector3(prevX, prevY, prevZ), 0xffe8a3, 5);
+  }
+
   private carveAlong(from: THREE.Vector3, to: THREE.Vector3): void {
+    if (!this.ballState) return;
     const dist = from.distanceTo(to);
-    const stepSize = 0.65 * this.world.voxelSize;
+    const vs = this.world.voxelSize;
+    const stepSize = 0.35 * vs;
     const steps = Math.max(1, Math.ceil(dist / stepSize));
     const safePos = { x: this.liePos.x, z: this.liePos.z };
+    // Tight, ball-sized horizontal collision radius (clean hole, no missile plowing!)
+    const hitRadius = 0.62 * vs;
+    const hitR2 = hitRadius * hitRadius;
+    const fluidR2 = this.fluidRadius * this.fluidRadius;
+
+    let prevX = from.x;
+    let prevY = from.y;
+    let prevZ = from.z;
 
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       const x = from.x + (to.x - from.x) * t;
       const y = from.y + (to.y - from.y) * t;
       const z = from.z + (to.z - from.z) * t;
+
+      const vel = this.ballState.vel;
+      let horizSpeed = Math.hypot(vel.x, vel.z);
+      const totalSpeed = Math.hypot(vel.x, vel.y, vel.z);
+      if (totalSpeed < 0.2) break;
+
+      const searchR = Math.max(hitRadius, horizSpeed > 6 ? this.fluidRadius : hitRadius);
+      const minV = this.world.worldToVoxel(x - searchR, y - BALL_RADIUS, z - searchR);
+      const maxV = this.world.worldToVoxel(x + searchR, y + 0.55 * vs, z + searchR);
+      const ix0 = this.playMode === "open" ? minV.ix : Math.max(0, minV.ix);
+      const ix1 = this.playMode === "open" ? maxV.ix : Math.min(this.world.width - 1, maxV.ix);
+      const iy0 = Math.max(1, minV.iy);
+      const iy1 = Math.min(this.world.height - 1, maxV.iy);
+      const iz0 = this.playMode === "open" ? minV.iz : Math.max(0, minV.iz);
+      const iz1 = this.playMode === "open" ? maxV.iz : Math.min(this.world.depth - 1, maxV.iz);
+
+      type Candidate = {
+        ix: number;
+        iy: number;
+        iz: number;
+        id: BlockId;
+        cx: number;
+        cy: number;
+        cz: number;
+        d2: number;
+        isTerrainFloor: boolean;
+      };
+      const candidates: Candidate[] = [];
+      let stepFluid = 0;
+      const demolished: LandmarkInfo[] = [];
       this.hitScratch.length = 0;
 
-      const result = this.world.blast(
-        x,
-        y,
-        z,
-        this.ballState && !this.ballState.airborne ? this.blastRadius * 0.68 : this.blastRadius,
-        this.fluidRadius,
-        this.hitScratch,
-        safePos,
-      );
-      if (result.solids + result.fluid === 0) continue;
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const voxelTop = (iy + 1) * vs;
+        const voxelBottom = iy * vs;
+        // Skip floor voxels strictly underneath the ball so it rolls/bounces cleanly on top!
+        if (voxelTop <= y + 0.08) continue;
+        if (voxelBottom >= y + 0.58 * vs) continue;
 
-      this.shotSolids += result.solids;
-      this.shotFluid += result.fluid;
-      this.shotCollapsed += result.collapsed;
-      this.shotBonus += result.bonus;
-      this.shotTnt += result.tntPos.length;
-      this.destroyedCount += result.solids;
-      this.score += result.solids * 2 + result.fluid + result.bonus * 12 + result.tntPos.length * 25;
-      this.markDestroyed(result.solids);
-      this.spawnHits(x, z);
+        for (let iz = iz0; iz <= iz1; iz++) {
+          for (let ix = ix0; ix <= ix1; ix++) {
+            const id = this.world.get(ix, iy, iz);
+            if (id === Block.AIR) continue;
+            const c = this.world.voxelCenter(ix, iy, iz);
+            if (Math.hypot(c.x - safePos.x, c.z - safePos.z) < 2.6 * vs) continue;
 
-      for (const lm of result.newlyDemolished) {
-        this.shotDemolishedNames.push(lm.name);
-        this.score += 120;
-        this.audio.cheer();
-        const lmY = this.world.groundHeight(lm.x, lm.z);
-        this.fx.spawnShockwave(new THREE.Vector3(lm.x, lmY + 0.6, lm.z), 0xffe45e, 9.5);
-        this.fx.burstConfetti(new THREE.Vector3(lm.x, lmY + 3.2, lm.z), 34);
-        this.camShake.kick(0.75);
-      }
+            const dx = c.x - x;
+            const dz = c.z - z;
+            const horizD2 = dx * dx + dz * dz;
 
-      for (const tnt of result.tntPos) {
-        this.spawnBurst(tnt.x, tnt.y, tnt.z, 2.8 + this.blastPower * 1.6);
-        this.fx.spawnShockwave(new THREE.Vector3(tnt.x, tnt.y + 0.3, tnt.z), 0xff8c2b, 5.2 + this.blastPower * 2.4);
-        this.fx.burstSparks(new THREE.Vector3(tnt.x, tnt.y + 0.4, tnt.z), 0xffcc44, 18);
-        this.camShake.kick(0.55);
-        this.shake = Math.min(0.32, this.shake + 0.14);
-        this.audio.explode();
-      }
+            if (this.world.isFluid(id)) {
+              if (horizSpeed > 6 && horizD2 <= fluidR2) {
+                const rem = this.world.removeSingleVoxel(ix, iy, iz, this.hitScratch, demolished);
+                if (rem.removed) stepFluid += 1;
+              }
+              continue;
+            }
 
-      if (result.fluid > 0) this.raiseFluidWall(x, z);
+            if (horizD2 > hitR2) continue;
 
-      this.travelSinceBurst += dist / steps;
-      if (this.travelSinceBurst >= 2.2) {
-        this.travelSinceBurst = 0;
-        this.spawnBurst(x, y, z, 1.1 + this.blastPower * 1.1);
-        this.fx.spawnShockwave(new THREE.Vector3(x, Math.max(0.35, y), z), 0xffd266, 2.8 + this.blastPower * 1.8);
-        this.fx.burstSparks(new THREE.Vector3(x, y, z), 0xffe066, 10);
-        this.camShake.kick(0.24);
-        this.shake = Math.min(0.2, this.shake + 0.04 + this.blastPower * 0.04);
-        if (this.explodeCooldown <= 0) {
-          this.audio.explode();
-          this.explodeCooldown = 0.16;
+            const terrainH = this.world.terrainVoxelHeight(c.x, c.z);
+            const isTerrainFloor = !STRUCTURAL_BLOCKS.has(id) && iy < terrainH;
+            // If skimming just over natural terrain floor, never dig a trench!
+            if (isTerrainFloor && y >= voxelTop - 0.35 * vs) continue;
+
+            candidates.push({ ix, iy, iz, id, cx: c.x, cy: c.y, cz: c.z, d2: horizD2, isTerrainFloor });
+          }
         }
       }
+
+      if (stepFluid > 0) {
+        this.shotFluid += stepFluid;
+        this.score += stepFluid;
+        this.raiseFluidWall(x, z);
+      }
+
+      if (candidates.length === 0) {
+        prevX = x;
+        prevY = y;
+        prevZ = z;
+        continue;
+      }
+
+      // Prioritize TNT if touched, otherwise closest horizontal block first
+      candidates.sort((a, b) => {
+        if (a.id === Block.TNT && b.id !== Block.TNT) return -1;
+        if (b.id === Block.TNT && a.id !== Block.TNT) return 1;
+        return a.d2 - b.d2;
+      });
+
+      let bounced = false;
+      let penMinIx = Infinity;
+      let penMaxIx = -Infinity;
+      let penMinIz = Infinity;
+      let penMaxIz = -Infinity;
+      let penMinIy = this.world.height - 1;
+      let penetratedSolids = 0;
+      let penetratedBonus = 0;
+
+      for (const cand of candidates) {
+        // Re-check voxel in case an earlier TNT detonation already cleared it
+        const liveId = this.world.get(cand.ix, cand.iy, cand.iz);
+        if (liveId === Block.AIR) continue;
+
+        // 1. MASSIVE TNT EXPLOSION!
+        if (liveId === Block.TNT) {
+          const speedNow = Math.hypot(vel.x, vel.y, vel.z);
+          if (speedNow >= 2.0) {
+            const tntHits: VoxelHit[] = [];
+            const tntRes = this.world.detonateTnt(cand.cx, cand.cy, cand.cz, tntHits, safePos);
+            this.shotSolids += tntRes.solids;
+            this.shotFluid += tntRes.fluid;
+            this.shotCollapsed += tntRes.collapsed;
+            this.shotBonus += tntRes.bonus;
+            this.shotTnt += tntRes.tntPos.length;
+            this.destroyedCount += tntRes.solids;
+            this.score += tntRes.solids * 2 + tntRes.fluid + tntRes.bonus * 12 + tntRes.tntPos.length * 40;
+            this.markDestroyed(tntRes.solids);
+
+            for (const h of tntHits) this.hitScratch.push(h);
+            this.spawnHits(cand.cx, cand.cz, true);
+            this.celebrateLandmarks(tntRes.newlyDemolished);
+
+            for (const tnt of tntRes.tntPos) {
+              // Dramatic multi-layered fiery TNT blast!
+              this.spawnBurst(tnt.x, tnt.y, tnt.z, 4.6 + this.blastPower * 1.8);
+              this.spawnBurst(tnt.x + (Math.random() - 0.5) * 2.2, tnt.y + 1.2, tnt.z + (Math.random() - 0.5) * 2.2, 3.4);
+              this.fx.spawnShockwave(new THREE.Vector3(tnt.x, tnt.y + 0.4, tnt.z), 0xff4e11, 9.0 + this.blastPower * 3.5);
+              this.fx.spawnShockwave(new THREE.Vector3(tnt.x, tnt.y + 0.8, tnt.z), 0xffd633, 6.2 + this.blastPower * 2.4);
+              this.fx.burstSparks(new THREE.Vector3(tnt.x, tnt.y + 0.6, tnt.z), 0xff8822, 26);
+              this.fx.burstSparks(new THREE.Vector3(tnt.x, tnt.y + 1.0, tnt.z), 0xffe455, 16);
+              this.camShake.kick(0.95);
+              this.shake = Math.min(0.45, this.shake + 0.22);
+              this.audio.explode();
+            }
+
+            if (tntRes.fluid > 0) this.raiseFluidWall(cand.cx, cand.cz);
+
+            // Blast impulse slows horizontal momentum slightly and pops ball upward
+            vel.x *= 0.72;
+            vel.z *= 0.72;
+            vel.y = Math.max(vel.y, 3.5);
+            this.ballState.airborne = true;
+            horizSpeed = Math.hypot(vel.x, vel.z);
+            continue;
+          }
+        }
+
+        // 2. Natural terrain floor/hillside: NEVER plow through earth!
+        // Gentle 1-voxel grass/sand slopes let the golf ball roll/skip up the hill;
+        // only steep multi-voxel cliffs bounce the ball back.
+        if (cand.isTerrainFloor) {
+          const terrainTop = this.world.terrainVoxelHeight(cand.cx, cand.cz) * vs;
+          if (terrainTop - y <= 1.15 * vs) {
+            this.ballState.pos.y = Math.max(this.ballState.pos.y, terrainTop + BALL_RADIUS);
+            vel.x *= 0.94;
+            vel.z *= 0.94;
+            if (this.ballState.airborne && vel.y < 1.8) {
+              vel.y = Math.max(vel.y, Math.min(3.2, horizSpeed * 0.14));
+            }
+            continue;
+          }
+          this.bounceOffVoxel(prevX, prevY, prevZ, { x: cand.cx, y: cand.cy, z: cand.cz });
+          bounced = true;
+          break;
+        }
+
+        // 3. Upright/structure block: penetrate horizontally if fast enough, otherwise bounce!
+        const mat = getMaterialPhysics(liveId);
+        horizSpeed = Math.hypot(vel.x, vel.z);
+        if (horizSpeed >= mat.minSpeed) {
+          const rem = this.world.removeSingleVoxel(cand.ix, cand.iy, cand.iz, this.hitScratch, demolished);
+          if (rem.removed && !rem.fluid) {
+            penetratedSolids += 1;
+            if (rem.bonus) penetratedBonus += 1;
+            if (cand.ix < penMinIx) penMinIx = cand.ix;
+            if (cand.ix > penMaxIx) penMaxIx = cand.ix;
+            if (cand.iz < penMinIz) penMinIz = cand.iz;
+            if (cand.iz > penMaxIz) penMaxIz = cand.iz;
+            if (cand.iy < penMinIy) penMinIy = cand.iy;
+
+            // Realistic momentum loss per block broken
+            vel.x *= mat.retention;
+            vel.z *= mat.retention;
+            vel.y *= Math.min(1, mat.retention + 0.06);
+          }
+        } else {
+          this.bounceOffVoxel(prevX, prevY, prevZ, { x: cand.cx, y: cand.cy, z: cand.cz });
+          bounced = true;
+          break;
+        }
+      }
+
+      if (penetratedSolids > 0) {
+        const col = this.world.collapseUnsupportedAround(
+          penMinIx,
+          penMaxIx,
+          penMinIy,
+          penMinIz,
+          penMaxIz,
+          this.hitScratch,
+          demolished,
+        );
+        const totalSolids = penetratedSolids + col.collapsed;
+        const totalBonus = penetratedBonus + col.bonus;
+        this.shotSolids += totalSolids;
+        this.shotCollapsed += col.collapsed;
+        this.shotBonus += totalBonus;
+        this.destroyedCount += totalSolids;
+        this.score += totalSolids * 2 + totalBonus * 12;
+        this.markDestroyed(totalSolids);
+        this.spawnHits(x, z, false);
+        this.celebrateLandmarks(demolished);
+        this.fx.burstSparks(new THREE.Vector3(x, y, z), 0xffe484, 6);
+        this.camShake.kick(0.12);
+        if (this.hitSoundCooldown <= 0) {
+          this.audio.blockHit();
+          this.hitSoundCooldown = 0.09;
+        }
+      }
+
+      if (bounced) break;
+      prevX = x;
+      prevY = y;
+      prevZ = z;
     }
+
     this.world.rebuildIfDirty();
   }
 
@@ -835,24 +1104,26 @@ export class BlocksMode implements GameMode {
     }
   }
 
-  private spawnHits(x: number, z: number): void {
-    const stride = Math.max(1, Math.floor(this.hitScratch.length / 12));
+  private spawnHits(x: number, z: number, isTntBlast = false): void {
+    const cap = isTntBlast ? 28 : 10;
+    const stride = Math.max(1, Math.floor(this.hitScratch.length / cap));
     for (let i = 0; i < this.hitScratch.length; i += stride) {
       if (this.debris.length >= MAX_DEBRIS) break;
       const hit = this.hitScratch[i];
       const color = new THREE.Color(BLOCK_COLORS[hit.id] ?? 0x88aa66);
       const isCollapse = Boolean(hit.collapsed);
+      const blastMul = isTntBlast ? 1.85 : 1.0;
       this.debris.push({
         x: hit.x,
         y: hit.y,
         z: hit.z,
-        vx: isCollapse ? (Math.random() - 0.5) * 3.5 : (hit.x - x) * 3.2 + (Math.random() - 0.5) * 5.5,
-        vy: isCollapse ? 1.2 + Math.random() * 2.5 : 4.2 + Math.random() * 6.5 + this.blastPower * 3.5,
-        vz: isCollapse ? (Math.random() - 0.5) * 3.5 : (hit.z - z) * 3.2 + (Math.random() - 0.5) * 5.5,
-        rx: (Math.random() - 0.5) * 8,
-        ry: (Math.random() - 0.5) * 8,
-        rz: (Math.random() - 0.5) * 8,
-        life: 1.3 + Math.random() * 0.9,
+        vx: isCollapse ? (Math.random() - 0.5) * 3.5 : ((hit.x - x) * 2.8 + (Math.random() - 0.5) * 5.0) * blastMul,
+        vy: isCollapse ? 1.2 + Math.random() * 2.5 : (3.6 + Math.random() * 5.8 + this.blastPower * 3.0) * blastMul,
+        vz: isCollapse ? (Math.random() - 0.5) * 3.5 : ((hit.z - z) * 2.8 + (Math.random() - 0.5) * 5.0) * blastMul,
+        rx: (Math.random() - 0.5) * (isTntBlast ? 12 : 8),
+        ry: (Math.random() - 0.5) * (isTntBlast ? 12 : 8),
+        rz: (Math.random() - 0.5) * (isTntBlast ? 12 : 8),
+        life: (isTntBlast ? 1.6 : 1.1) + Math.random() * 0.9,
         color,
       });
     }
@@ -878,6 +1149,7 @@ export class BlocksMode implements GameMode {
   update(dt: number): void {
     this.clock += dt;
     this.explodeCooldown = Math.max(0, this.explodeCooldown - dt);
+    this.hitSoundCooldown = Math.max(0, this.hitSoundCooldown - dt);
     this.updateFx(dt);
 
     if (this.beaconGroup.visible) {
@@ -907,7 +1179,7 @@ export class BlocksMode implements GameMode {
       if (this.playMode === "open") {
         this.world.streamAround(bp.x, bp.z, 3);
       }
-      const ground = Math.max(0, this.world.groundHeight(bp.x, bp.z)) + BALL_RADIUS;
+      const ground = Math.max(0, this.world.surfaceBelow(bp.x, bp.y, bp.z)) + BALL_RADIUS;
       this.flightTimer += dt;
       const step = stepBall(this.ballState, dt, Math.max(BALL_RADIUS, ground));
       if (!this.ballState.airborne) {
@@ -917,8 +1189,8 @@ export class BlocksMode implements GameMode {
       }
       const now = new THREE.Vector3(bp.x, bp.y, bp.z);
       this.carveAlong(this.lastBallPos, now);
-      // Re-sample ground AFTER step & crater carving so the ball never sinks below the terrain/voxel floor
-      const postSurfaceY = Math.max(0, this.world.groundHeight(bp.x, bp.z));
+      // Re-sample supporting surface AFTER step & block collisions so the ball never sinks below the floor
+      const postSurfaceY = Math.max(0, this.world.surfaceBelow(bp.x, bp.y, bp.z));
       const minBallY = postSurfaceY + BALL_RADIUS;
       if (!this.ballState.airborne) {
         bp.y = minBallY;

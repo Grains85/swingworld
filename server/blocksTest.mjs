@@ -172,6 +172,96 @@ for (const shot of [
   );
 }
 
+// 6. Realistic golf-ball physics: NO ground plowing, tight horizontal penetration, slow bounce, and massive TNT chain reaction
+mode.setWorld("gron-borg");
+mode.setPlayMode("range");
+mode.rebuild();
+
+// 6a. Low shot over open grass (clear corridor between tee and archway) must NOT plow the ground floor
+{
+  const tee = mode.liePos;
+  const gBefore = mode.world.groundHeight(tee.x, tee.z - 8);
+  mode.onShot({ speed: 0.22, direction: 0, loft: 0.05 });
+  assert(stepUntil(mode, () => mode.phase === "ready" || mode.phase === "milestone"), "Low grass roll should settle");
+  const m = mode.getLastShotMetrics();
+  assert.equal(m.solids, 0, "Rolling/bouncing on open terrain must NOT plow ground blocks (got " + m.solids + ")");
+  assert.equal(mode.world.groundHeight(tee.x, tee.z - 8), gBefore, "Ground height must remain intact after ball rolls over it");
+}
+
+// 6b. Fast shot into a solid cobble wall punches a tight horizontal hole (NOT a giant missile tunnel)
+mode.rebuild();
+let normalWallSolids = 0;
+{
+  const tee = mode.liePos;
+  const g = Math.round(mode.world.groundHeight(tee.x, tee.z - 10));
+  for (let x = -4; x <= 4; x++) {
+    for (let y = 0; y < 5; y++) {
+      const v = mode.world.worldToVoxel(tee.x + x, (g + y) * mode.world.voxelSize + 0.1, tee.z - 10);
+      mode.world.voxels[mode.world.index(v.ix, v.iy, v.iz)] = Block.COBBLE;
+    }
+  }
+  mode.onShot({ speed: 0.55, direction: 0, loft: 0.10 });
+  assert(stepUntil(mode, () => mode.phase === "ready" || mode.phase === "milestone"), "Fast wall shot should settle");
+  const m = mode.getLastShotMetrics();
+  normalWallSolids = m.solids;
+  assert(m.solids >= 1 && m.solids <= 20, "Fast shot should punch a tight horizontal hole (got " + m.solids + " solids)");
+  const restPos = mode.getBallPosition();
+  const restG = Math.max(0, mode.world.groundHeight(restPos.x, restPos.z));
+  assert(restPos.y >= restG + BALL_RADIUS - 1e-4, "Ball must rest cleanly ON TOP of ground after wall penetration");
+}
+
+// 6c. Slow shot into a cobble wall bounces cleanly without breaking stone
+mode.rebuild();
+{
+  const tee = mode.liePos;
+  const g = Math.round(mode.world.groundHeight(tee.x, tee.z - 8));
+  for (let x = -4; x <= 4; x++) {
+    for (let y = 0; y < 5; y++) {
+      const v = mode.world.worldToVoxel(tee.x + x, (g + y) * mode.world.voxelSize + 0.1, tee.z - 8);
+      mode.world.voxels[mode.world.index(v.ix, v.iy, v.iz)] = Block.COBBLE;
+    }
+  }
+  mode.onShot({ speed: 0.12, direction: 0, loft: 0.04 });
+  assert(stepUntil(mode, () => mode.phase === "ready" || mode.phase === "milestone"), "Slow wall shot should settle");
+  const m = mode.getLastShotMetrics();
+  assert.equal(m.solids, 0, "Slow roll into stone wall must bounce instead of breaking stone (got " + m.solids + ")");
+  assert(m.bounces >= 1, "Slow roll into stone wall must register a bounce (got " + m.bounces + ")");
+}
+
+// 6d. Hitting a TNT block triggers a MASSIVE explosion and chain-reacts nearby TNT
+mode.rebuild();
+let tntWallSolids = 0;
+let tntChained = 0;
+{
+  const tee = mode.liePos;
+  const g = Math.round(mode.world.groundHeight(tee.x, tee.z - 10));
+  for (let x = -5; x <= 5; x++) {
+    for (let y = 0; y < 6; y++) {
+      for (let zOff = 0; zOff < 2; zOff++) {
+        const v = mode.world.worldToVoxel(tee.x + x, (g + y) * mode.world.voxelSize + 0.1, tee.z - 10 - zOff);
+        mode.world.voxels[mode.world.index(v.ix, v.iy, v.iz)] = Block.COBBLE;
+      }
+    }
+  }
+  const vTnt1 = mode.world.worldToVoxel(tee.x, (g + 1) * mode.world.voxelSize + 0.1, tee.z - 10);
+  const vTnt2 = mode.world.worldToVoxel(tee.x + 3, (g + 1) * mode.world.voxelSize + 0.1, tee.z - 10);
+  mode.world.voxels[mode.world.index(vTnt1.ix, vTnt1.iy, vTnt1.iz)] = Block.TNT;
+  mode.world.voxels[mode.world.index(vTnt2.ix, vTnt2.iy, vTnt2.iz)] = Block.TNT;
+
+  mode.onShot({ speed: 0.50, direction: 0, loft: 0.08 });
+  assert(stepUntil(mode, () => mode.phase === "ready" || mode.phase === "milestone"), "TNT shot should settle");
+  const m = mode.getLastShotMetrics();
+  tntWallSolids = m.solids;
+  tntChained = m.tnt;
+  assert(m.tnt >= 2, "TNT blast must chain-react nearby TNT (got " + m.tnt + ")");
+  assert(
+    m.solids >= Math.max(80, normalWallSolids * 5),
+    "TNT explosion must destroy dramatically more blocks than a normal pass-through (tnt=" + m.solids + ", normal=" + normalWallSolids + ")",
+  );
+}
+
+mode.setPlayMode("open");
+
 // Cycle through all 4 worlds in Open-World mode
 for (const theme of WORLD_THEMES) {
   mode.setWorld(theme.id);
@@ -190,6 +280,9 @@ console.log(JSON.stringify({
   craterPersistedAfter560mRoundTrip: true,
   eastAimedShotDxM: Number((mode.liePos.x - beforeX).toFixed(1)),
   rangeShot1Destroyed: d1,
+  normalWallSolids,
+  tntWallSolids,
+  tntChained,
   worlds: WORLD_THEMES.map((w) => w.name),
   lastHint,
   lastStats: lastStats?.shotLabel,

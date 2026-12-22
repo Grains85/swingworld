@@ -305,6 +305,38 @@ export class BlockWorld {
     return 0;
   }
 
+  terrainVoxelHeight(x: number, z: number): number {
+    return this.terrainHeight(x, z);
+  }
+
+  /** Highest solid surface at or below y (so horizontal flight into a tall wall doesn't snap onto its roof). */
+  surfaceBelow(x: number, y: number, z: number): number {
+    const startIy = Math.min(
+      this.height - 1,
+      Math.max(0, Math.floor((y + 0.35 * this.voxelSize) / this.voxelSize)),
+    );
+    if (this.playMode === "open") {
+      const { ix, iz } = this.worldToVoxel(x, 0, z);
+      const { cx, cz, lx, lz } = this.openVoxelToChunk(ix, iz);
+      const chunk = this.openChunks.get(chunkKey(cx, cz));
+      if (!chunk) {
+        return this.terrainHeight(x, z) * OPEN_VOXEL_SIZE;
+      }
+      for (let iy = Math.min(OPEN_HEIGHT - 1, startIy); iy >= 0; iy--) {
+        if (this.isSolid(chunk.voxels[this.openLocalIndex(lx, iy, lz)] as BlockId)) {
+          return (iy + 1) * OPEN_VOXEL_SIZE;
+        }
+      }
+      return OPEN_VOXEL_SIZE;
+    }
+    const { ix, iz } = this.worldToVoxel(x, 0, z);
+    if (ix < 0 || iz < 0 || ix >= this.width || iz >= this.depth) return this.teeSurface * this.voxelSize;
+    for (let iy = startIy; iy >= 0; iy--) {
+      if (this.isSolid(this.get(ix, iy, iz))) return (iy + 1) * this.voxelSize;
+    }
+    return 0;
+  }
+
   hasFluidAt(x: number, z: number): boolean {
     if (this.playMode === "open") {
       const { ix, iz } = this.worldToVoxel(x, 0, z);
@@ -932,7 +964,7 @@ export class BlockWorld {
         result.solids += 1;
         if (isCollapse) result.collapsed += 1;
         if (id === Block.GOLD || id === Block.CRYSTAL) result.bonus += 1;
-        if (!isCollapse && id === Block.TNT && result.tntPos.length + tntQueue.length < 6) {
+        if (!isCollapse && id === Block.TNT && result.tntPos.length + tntQueue.length < 12) {
           tntQueue.push({ x: c.x, y: c.y, z: c.z });
         }
       }
@@ -984,12 +1016,12 @@ export class BlockWorld {
 
     carveSphere(x, y, z, radius, fluidRadius);
 
-    // Chain-reaction TNT detonations
-    while (tntQueue.length > 0 && result.tntPos.length < 6) {
+    // Chain-reaction TNT detonations (massive blast radius!)
+    while (tntQueue.length > 0 && result.tntPos.length < 12) {
       const tnt = tntQueue.shift()!;
       result.tntPos.push(tnt);
-      const tntR = 3.5 * this.voxelSize;
-      carveSphere(tnt.x, tnt.y, tnt.z, tntR, tntR + 2.0 * this.voxelSize);
+      const tntR = 4.2 * this.voxelSize;
+      carveSphere(tnt.x, tnt.y, tnt.z, tntR, tntR + 2.2 * this.voxelSize);
     }
 
     // Cascading gravity collapse of unsupported structural blocks above the crater
@@ -1029,6 +1061,134 @@ export class BlockWorld {
     }
 
     return result;
+  }
+
+  /** Remove a single voxel (used for tight, realistic horizontal golf-ball penetration). */
+  removeSingleVoxel(
+    ix: number,
+    iy: number,
+    iz: number,
+    hits: VoxelHit[],
+    newlyDemolished: LandmarkInfo[],
+    isCollapse = false,
+  ): { removed: boolean; id: BlockId; bonus: boolean; fluid: boolean } {
+    const id = this.get(ix, iy, iz);
+    if (id === Block.AIR) return { removed: false, id: Block.AIR, bonus: false, fluid: false };
+    const c = this.voxelCenter(ix, iy, iz);
+    if (this.playMode === "open") {
+      const { cx, cz, lx, lz } = this.openVoxelToChunk(ix, iz);
+      const key = chunkKey(cx, cz);
+      const chunk = this.openChunks.get(key);
+      if (!chunk) return { removed: false, id: Block.AIR, bonus: false, fluid: false };
+      const localIdx = this.openLocalIndex(lx, iy, lz);
+      chunk.voxels[localIdx] = Block.AIR;
+      let diffSet = this.destroyedDiffs.get(key);
+      if (!diffSet) {
+        diffSet = new Set<number>();
+        this.destroyedDiffs.set(key, diffSet);
+      }
+      diffSet.add(localIdx);
+      if (chunk.landmarkMask[localIdx] === 1 && chunk.landmarkKey) {
+        chunk.landmarkMask[localIdx] = 0;
+        const lm = this.landmarkRegistry.get(chunk.landmarkKey);
+        if (lm) {
+          lm.remainingBlocks = Math.max(0, lm.remainingBlocks - 1);
+          if (!lm.demolished && lm.initialBlocks > 0 && lm.remainingBlocks / lm.initialBlocks <= 0.48) {
+            lm.demolished = true;
+            newlyDemolished.push(lm);
+          }
+        }
+      }
+      this.markOpenVoxelDirty(cx, cz, lx, lz);
+    } else {
+      if (!this.inBounds(ix, iy, iz)) return { removed: false, id: Block.AIR, bonus: false, fluid: false };
+      const idx = this.index(ix, iy, iz);
+      this.voxels[idx] = Block.AIR;
+      this.onRangeLandmarkVoxelRemoved(idx, newlyDemolished);
+      this.markRangeVoxelDirty(ix, iz);
+    }
+
+    const fluid = this.isFluid(id);
+    if (!fluid) {
+      this.solidCount = Math.max(0, this.solidCount - 1);
+    }
+    hits.push({ ix, iy, iz, id, x: c.x, y: c.y, z: c.z, collapsed: isCollapse || undefined });
+    return {
+      removed: true,
+      id,
+      bonus: id === Block.GOLD || id === Block.CRYSTAL,
+      fluid,
+    };
+  }
+
+  /** Collapse unsupported structural blocks above a tight penetration hole. */
+  collapseUnsupportedAround(
+    minIx: number,
+    maxIx: number,
+    minIy: number,
+    minIz: number,
+    maxIz: number,
+    hits: VoxelHit[],
+    newlyDemolished: LandmarkInfo[],
+  ): { collapsed: number; bonus: number } {
+    let collapsed = 0;
+    let bonus = 0;
+    if (minIx > maxIx || minIz > maxIz) return { collapsed, bonus };
+    const pad = 1;
+    const cx0 = this.playMode === "open" ? minIx - pad : Math.max(1, minIx - pad);
+    const cx1 = this.playMode === "open" ? maxIx + pad : Math.min(this.width - 2, maxIx + pad);
+    const cz0 = this.playMode === "open" ? minIz - pad : Math.max(1, minIz - pad);
+    const cz1 = this.playMode === "open" ? maxIz + pad : Math.min(this.depth - 2, maxIz + pad);
+    const cy0 = Math.max(1, minIy);
+
+    for (let pass = 0; pass < 3; pass++) {
+      let passCollapsed = 0;
+      for (let iy = cy0; iy < this.height; iy++) {
+        for (let iz = cz0; iz <= cz1; iz++) {
+          for (let ix = cx0; ix <= cx1; ix++) {
+            const id = this.get(ix, iy, iz);
+            if (!STRUCTURAL_BLOCKS.has(id)) continue;
+            const below = this.get(ix, iy - 1, iz);
+            if (this.isSolid(below)) continue;
+
+            let groundedNeighbors = 0;
+            for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              if (this.isSolid(this.get(ix + dx, iy, iz + dz)) && this.isSolid(this.get(ix + dx, iy - 1, iz + dz))) {
+                groundedNeighbors += 1;
+              }
+            }
+            if (groundedNeighbors >= 2) continue;
+
+            const rem = this.removeSingleVoxel(ix, iy, iz, hits, newlyDemolished, true);
+            if (rem.removed) {
+              collapsed += 1;
+              if (rem.bonus) bonus += 1;
+              passCollapsed += 1;
+            }
+          }
+        }
+      }
+      if (passCollapsed === 0) break;
+    }
+    return { collapsed, bonus };
+  }
+
+  /** Massive TNT detonation with cascading chain reactions to nearby TNT blocks. */
+  detonateTnt(
+    x: number,
+    y: number,
+    z: number,
+    hits: VoxelHit[],
+    safePos?: { x: number; z: number },
+  ): BlastResult {
+    const tntR = 4.2 * this.voxelSize;
+    const res = this.blast(x, y, z, tntR, tntR + 2.2 * this.voxelSize, hits, safePos);
+    // Ensure the initiating TNT position is always recorded even if blast already removed it
+    const alreadyRecorded = res.tntPos.some((p) => Math.hypot(p.x - x, p.y - y, p.z - z) < this.voxelSize * 0.8);
+    if (!alreadyRecorded) {
+      res.tntPos.unshift({ x, y, z });
+    }
+    return res;
   }
 
   rebuildIfDirty(): void {
@@ -1649,6 +1809,7 @@ export class BlockWorld {
       for (let x = 1; x < w - 1; x++) this.setBlock(o.ix + x, g + h, o.iz + z, roof);
     }
     this.setBlock(o.ix + Math.floor(w / 2), g + 1, o.iz + Math.floor(d / 2), Block.TNT);
+    this.setBlock(o.ix - 1, g, o.iz + d - 1, Block.TNT);
   }
 
   private buildWatchtower(wx: number, wz: number, wall: BlockId, roof: BlockId, h: number): void {
@@ -1674,6 +1835,7 @@ export class BlockWorld {
     this.setBlock(o.ix, g + h, o.iz, roof);
     this.setBlock(o.ix, g + h + 1, o.iz, roof);
     this.setBlock(o.ix, g + 1, o.iz, Block.TNT);
+    this.setBlock(o.ix, g + 1, o.iz + 1, Block.TNT);
   }
 
   private buildWindmill(wx: number, wz: number, wall: BlockId, sails: BlockId): void {
@@ -1699,6 +1861,7 @@ export class BlockWorld {
       this.setBlock(o.ix, hubY - k, hubZ, sails);
     }
     this.setBlock(o.ix, g + 2, o.iz, Block.TNT);
+    this.setBlock(o.ix, g + 1, o.iz + 2, Block.TNT);
   }
 
   private buildCastle(wx: number, wz: number, wall: BlockId, roof: BlockId, keep: BlockId): void {
@@ -1734,6 +1897,8 @@ export class BlockWorld {
     this.setBlock(o.ix, g + 3, o.iz, Block.TNT);
     this.setBlock(o.ix - half, g + 3, o.iz + half, Block.TNT);
     this.setBlock(o.ix + half, g + 3, o.iz + half, Block.TNT);
+    this.setBlock(o.ix - 3, g + 2, o.iz + half, Block.TNT);
+    this.setBlock(o.ix + 3, g + 2, o.iz + half, Block.TNT);
   }
 
   private buildPyramid(wx: number, wz: number, mat: BlockId, capstone: BlockId, levels: number): void {
@@ -1754,6 +1919,7 @@ export class BlockWorld {
     this.setBlock(o.ix, g + levels, o.iz, capstone);
     this.setBlock(o.ix, g + 1, o.iz, Block.TNT);
     this.setBlock(o.ix, g + 2, o.iz + 2, Block.TNT);
+    this.setBlock(o.ix + 2, g + 1, o.iz + levels - 1, Block.TNT);
   }
 
   private buildTemple(wx: number, wz: number, mat: BlockId, accent: BlockId): void {
@@ -1773,6 +1939,7 @@ export class BlockWorld {
     this.setBlock(o.ix, g + 7, o.iz, accent);
     this.setBlock(o.ix, g + 8, o.iz, accent);
     this.setBlock(o.ix, g + 2, o.iz, Block.TNT);
+    this.setBlock(o.ix, g + 1, o.iz + 3, Block.TNT);
   }
 
   private buildObelisk(wx: number, wz: number, mat: BlockId, tip: BlockId, h: number): void {
@@ -1792,6 +1959,7 @@ export class BlockWorld {
       }
     }
     this.setBlock(o.ix, g + 2, o.iz, Block.TNT);
+    this.setBlock(o.ix, g + 1, o.iz + 1, Block.TNT);
   }
 
   private buildBridge(wx: number, wz: number, mat: BlockId, rail: BlockId, length: number, axis: "x" | "z"): void {
@@ -1811,6 +1979,13 @@ export class BlockWorld {
       }
     }
     this.setBlock(o.ix, deckY + 1, o.iz, Block.TNT);
+    if (axis === "z") {
+      this.setBlock(o.ix, deckY + 1, o.iz - 3, Block.TNT);
+      this.setBlock(o.ix, deckY + 1, o.iz + 3, Block.TNT);
+    } else {
+      this.setBlock(o.ix - 3, deckY + 1, o.iz, Block.TNT);
+      this.setBlock(o.ix + 3, deckY + 1, o.iz, Block.TNT);
+    }
   }
 }
 
