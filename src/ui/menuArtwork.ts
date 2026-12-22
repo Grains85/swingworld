@@ -54,6 +54,9 @@ const THEMES: Record<string, MenuThemeMeta> = {
   tradgardskriget: { id: "tradgardskriget", accent: "#84cc16" },
   "lost-temple": { id: "lost-temple", accent: "#38bdf8" },
   "dust2-awp": { id: "dust2-awp", accent: "#eab308" },
+  "fantasy-golf": { id: "fantasy-golf", accent: "#facc15" },
+  "magic-golf": { id: "magic-golf", accent: "#facc15" },
+  "dino-safari": { id: "dino-safari", accent: "#4ade80" },
   dart: { id: "dart", accent: "#d6a64f" },
 };
 

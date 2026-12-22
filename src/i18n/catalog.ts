@@ -11,6 +11,10 @@ export const GROUP_EN: Record<string, LocalizedMeta> = {
     name: "Swingworld",
     tagline: "Choose your adventure — click a card or hit your golf ball straight at it",
   },
+  "fantasy-golf": {
+    name: "Fantasy Golf",
+    tagline: "Magical adventure worlds for kids & family — 9 holes per world and 1–4 players!",
+  },
   "pony-world": {
     name: "Horse & Pony",
     tagline: "Seven cozy and fast-paced pony games — from show jumping to pony spa",
@@ -93,6 +97,14 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   "lost-temple": {
     name: "Lost Temple",
     tagline: "Conquer the classic 4-base Lost Temple map, build Marines & Siege Tanks — or blast swarms in Range",
+  },
+  "magic-golf": {
+    name: "Magical Adventure Golf",
+    tagline: "9 fairy-tale holes with bouncy mushrooms, rainbow bridges, unicorns, dragon & treasure chests",
+  },
+  "dino-safari": {
+    name: "Dino Safari",
+    tagline: "9 Jurassic stages — feed Triceratops, hatch glowing dino eggs & reach T-Rex Volcano!",
   },
   dart: {
     name: "Dart",

@@ -11,7 +11,14 @@ export const WORLD_CATALOG: Catalog = {
       tagline: "Välj ditt äventyr — klicka på ett kort eller slå golfbollen rakt mot det",
       background: "/menu/world.jpg",
       blink: "/menu/world-blink.jpg",
-      children: ["pony-world", "sports", "bowling", "blocks", "robot-zombie", "dart"],
+      children: ["fantasy-golf", "pony-world", "sports", "bowling", "blocks", "robot-zombie", "dart"],
+    },
+    "fantasy-golf": {
+      id: "fantasy-golf",
+      name: "Fantasi-golf",
+      tagline: "Magiska äventyrsvärldar för barn och familj — 9 hål per värld och 1–4 spelare!",
+      background: "/menu/adventure.jpg",
+      children: ["magic-golf", "dino-safari"],
     },
     "pony-world": {
       id: "pony-world",

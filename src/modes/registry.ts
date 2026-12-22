@@ -18,6 +18,8 @@ import { RobotFieldMode } from "./train/RobotFieldMode";
 import { TrainMode } from "./train/TrainMode";
 import { ZombieTrainMode } from "./train/ZombieTrainMode";
 import { DartMode } from "./dart/DartMode";
+import { MagicGolfMode } from "./fantasy/MagicGolfMode";
+import { DinoSafariMode } from "./fantasy/DinoSafariMode";
 import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
 import type { GameMode, ModeContext } from "./types";
 
@@ -118,6 +120,14 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "dust2-awp": (ctx) => ({
     theme: "arena",
     mode: new Dust2AwpMode(ctx),
+  }),
+  "magic-golf": (ctx) => ({
+    theme: "pony",
+    mode: new MagicGolfMode(ctx.audio, ctx),
+  }),
+  "dino-safari": (ctx) => ({
+    theme: "pony",
+    mode: new DinoSafariMode(ctx.audio, ctx),
   }),
   dart: (ctx) => ({
     theme: "arena",
