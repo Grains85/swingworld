@@ -1006,7 +1006,7 @@ export class MagicGolfMode implements GameMode {
       this.ballMesh.position.set(this.ball.pos.x, this.ball.pos.y, this.ball.pos.z);
       this.trailPoints.push(this.ballMesh.position.clone());
       if (this.trailPoints.length > 90) this.trailPoints.shift();
-      this.trailLine.geometry.setFromPoints(this.trailPoints);
+      this.trailLine.geometry.dispose(); this.trailLine.geometry = new THREE.BufferGeometry().setFromPoints(this.trailPoints);
       this.follow.step(step, Math.hypot(this.ball.pos.x, this.ball.pos.z));
     } else if (this.ball && !this.ball.active) {
       this.shotSettleTimer += step;

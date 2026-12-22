@@ -192,6 +192,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/menu/adventure.jpg",
     mode: "space-hop",
   },
+  "candy-land": {
+    id: "candy-land",
+    name: "Godislandet",
+    tagline: "9 kalashål med jätte-piñator, polkagrisramper, gummibjörnar och godisregn!",
+    group: "fantasy-golf",
+    status: "active",
+    preview: "/menu/adventure.jpg",
+    mode: "candy-land",
+  },
   dart: {
     id: "dart",
     name: "Dart",

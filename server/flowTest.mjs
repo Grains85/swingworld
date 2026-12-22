@@ -184,10 +184,10 @@ async function menuPick(index) {
 
 // 0. Root menu checks (GSPro 5-card Home screen)
 assert.equal(game.navigator.view().groupId, "world");
-assert.equal(game.navigator.view().choices.length, 6);
-assert.equal(game.choice.left, "Häst & Ponny");
+assert.equal(game.navigator.view().choices.length, 7);
+assert.equal(game.choice.left, "Fantasi-golf");
 await unknownShot();
-assert.equal(game.choice.left, "Häst & Ponny");
+assert.equal(game.choice.left, "Fantasi-golf");
 
 // Transition lock check: far-left shot enters Häst & Ponny (pony-world)
 await shot("left", {flush:false});
@@ -198,8 +198,8 @@ assert(bus.emitShot({speed:0.3, direction:-0.5, loft:0.1, source:"hardware", sid
 flushTimers();
 await Promise.resolve();
 flushTimers();
-assert.equal(game.choice.left, "Ponnyhagen");
-assert.equal(game.navigator.view().groupId, "pony-world");
+assert.equal(game.choice.left, "Magiska Äventyrsgolfen");
+assert.equal(game.navigator.view().groupId, "fantasy-golf");
 
 // Back to root and re-enter Häst & Ponny
 game.goBack();
@@ -207,7 +207,7 @@ flushTimers();
 await Promise.resolve();
 flushTimers();
 assert.equal(game.navigator.view().groupId, "world");
-await menuPick(0);
+await menuPick(1);
 assert.equal(game.choice.left, "Ponnyhagen");
 
 // 1. PONNYHAGEN: 3 feedings, all 10 ponies fetch, submenu -> Havre -> Meny
@@ -287,8 +287,8 @@ await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
 // 3. RUNT HAGEN: 3 consecutive shots preserving ball position without reset
-await shot("left"); // Äventyr
-await shot("left"); // Ponnyhagen
+await menuPick(1); // Häst & Ponny
+await menuPick(0); // Ponnyhagen
 await shot("straight");
 until(()=>game.choice?.right==="Morot");
 await shot("straight");
@@ -316,7 +316,7 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 4. ROBOTTÅGET: 5 shots -> results -> Robotfältet & Zombietåget
-await menuPick(4); // Robotar & Zombies
+await menuPick(5); // Robotar & Zombies
 await menuPick(0); // Robottåget
 assert.equal(game.mode.id, "train");
 await shot("straight");
@@ -376,7 +376,7 @@ await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
 // 7. BLOCKKAOS: 1-step direct from Home screen
-await menuPick(3); // Blockkaos
+await menuPick(4); // Blockkaos
 assert.equal(game.mode.id, "blocks");
 const blk = game.mode;
 await simShot({ speed: 0.72, direction: 0.08, loft: 0.12 });
@@ -422,7 +422,7 @@ function sampleFlight(mode, getPos) {
 }
 
 // 8. FOTBOLL: real struck flight + physical bounce/curve forgiveness + endless
-await menuPick(1); // Bollsport
+await menuPick(2); // Bollsport
 assert.equal(game.navigator.view().groupId, "sports");
 await menuPick(0); // Fotboll
 assert.equal(game.mode.id, "football");
@@ -514,7 +514,7 @@ console.log("Fotboll-banor OK:", {
 });
 
 // 9. BANDY: gates + physical bounce/curve forgiveness + endless
-await menuPick(1); // Bollsport
+await menuPick(2); // Bollsport
 await menuPick(1); // Bandy
 assert.equal(game.mode.id, "bandy");
 const bd = game.mode;
@@ -556,7 +556,7 @@ await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
 // 10. HOCKEY: board bounce + physical bounce/curve forgiveness + endless
-await menuPick(1); // Bollsport
+await menuPick(2); // Bollsport
 await menuPick(2); // Ishockey
 assert.equal(game.mode.id, "hockey");
 const hk = game.mode;
@@ -600,7 +600,7 @@ await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
 // 11. BOWLING: glowing side bumpers bounce + 50% default / 100% strike toggle + endless
-await menuPick(2); // Bowling
+await menuPick(3); // Bowling
 assert.equal(game.mode.id, "bowling");
 const bw = game.mode;
 assert.equal(bw.strikeRate, 50, "Bowling ska börja i 50%-läge");
@@ -650,7 +650,7 @@ console.log("Bowling OK:", {
 });
 
 // 12. HOPPTÄVLING: endless rolling show jumping with forgiving rosette awards + 10-shot milestone
-await menuPick(0); // Häst & Ponny
+await menuPick(1); // Häst & Ponny
 await menuPick(3); // Hopptävling
 assert.equal(game.mode.id, "hopptavling");
 const sj = game.mode;
@@ -666,7 +666,7 @@ await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
 // 13. GALOPPLOPP: 4-pony meadow race with rubber-band rivals & rolling finish
-await menuPick(0); // Häst & Ponny
+await menuPick(1); // Häst & Ponny
 await menuPick(4); // Galopplopp
 assert.equal(game.mode.id, "galopplopp");
 const gr = game.mode;
@@ -679,7 +679,7 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 14. GULDÄPPLEJAKT: orchard treasure hunt with pony trotting & munching
-await menuPick(0); // Häst & Ponny
+await menuPick(1); // Häst & Ponny
 await menuPick(5); // Guldäpplejakt
 assert.equal(game.mode.id, "guldapplejakt");
 const ga = game.mode;
@@ -693,7 +693,7 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 15. PONNYSPA: 4 grooming stations + flower crown + happiness hearts
-await menuPick(0); // Häst & Ponny
+await menuPick(1); // Häst & Ponny
 await menuPick(6); // Ponnyspa
 assert.equal(game.mode.id, "ponnyspa");
 const spa = game.mode;
@@ -710,7 +710,7 @@ assert.equal(game.mode.id, "menu");
 
 
 // 16. TRÄDGÅRDSKRIGET: Garden Warfare lawn defense, splash + power-ups + endless waves
-await menuPick(4); // Robotar & Zombies
+await menuPick(5); // Robotar & Zombies
 await menuPick(3); // Trädgårdskriget
 assert.equal(game.mode.id, "tradgardskriget");
 const gw = game.mode;
@@ -729,7 +729,7 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 17. DART: Championship 501, direct launch from Home screen (index 5)
-await menuPick(5); // Dart
+await menuPick(6); // Dart
 assert.equal(game.mode.id, "dart");
 const dart = game.mode;
 assert.equal(dart.match.remaining, 501);

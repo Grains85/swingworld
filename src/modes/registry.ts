@@ -22,6 +22,7 @@ import { MagicGolfMode } from "./fantasy/MagicGolfMode";
 import { DinoSafariMode } from "./fantasy/DinoSafariMode";
 import { PirateIslandMode } from "./fantasy/PirateIslandMode";
 import { SpaceHopMode } from "./fantasy/SpaceHopMode";
+import { CandyLandMode } from "./fantasy/CandyLandMode";
 import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
 import type { GameMode, ModeContext } from "./types";
 
@@ -138,6 +139,10 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "space-hop": (ctx) => ({
     theme: "arena",
     mode: new SpaceHopMode(ctx.audio, ctx),
+  }),
+  "candy-land": (ctx) => ({
+    theme: "pony",
+    mode: new CandyLandMode(ctx.audio, ctx),
   }),
   dart: (ctx) => ({
     theme: "arena",

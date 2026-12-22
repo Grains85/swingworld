@@ -310,3 +310,47 @@ export class FantasyFxSystem {
     this.matCache.clear();
   }
 }
+
+export class FantasyTrail {
+  readonly line: THREE.Line;
+  private readonly positions: Float32Array;
+  private readonly maxPoints: number;
+  private count = 0;
+
+  constructor(color: number, maxPoints = 120) {
+    this.maxPoints = maxPoints;
+    this.positions = new Float32Array(maxPoints * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(this.positions, 3));
+    geo.setDrawRange(0, 0);
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 });
+    this.line = new THREE.Line(geo, mat);
+    this.line.frustumCulled = false;
+  }
+
+  reset(start?: THREE.Vector3): void {
+    this.count = 0;
+    if (start) this.push(start);
+    else this.line.geometry.setDrawRange(0, 0);
+  }
+
+  push(p: THREE.Vector3): void {
+    if (this.count >= this.maxPoints) {
+      this.positions.copyWithin(0, 3);
+      this.count = this.maxPoints - 1;
+    }
+    const i = this.count * 3;
+    this.positions[i] = p.x;
+    this.positions[i + 1] = p.y;
+    this.positions[i + 2] = p.z;
+    this.count += 1;
+    const attr = this.line.geometry.getAttribute("position") as THREE.BufferAttribute;
+    attr.needsUpdate = true;
+    this.line.geometry.setDrawRange(0, this.count);
+  }
+
+  dispose(): void {
+    this.line.geometry.dispose();
+    (this.line.material as THREE.Material).dispose();
+  }
+}

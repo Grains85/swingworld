@@ -29,6 +29,12 @@ const ART_IDS = new Set([
   "lost-temple",
   "dust2-awp",
   "dart",
+  "fantasy-golf",
+  "magic-golf",
+  "dino-safari",
+  "pirate-island",
+  "space-hop",
+  "candy-land",
 ]);
 
 const THEMES: Record<string, MenuThemeMeta> = {
@@ -59,6 +65,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "dino-safari": { id: "dino-safari", accent: "#4ade80" },
   "pirate-island": { id: "pirate-island", accent: "#38bdf8" },
   "space-hop": { id: "space-hop", accent: "#c084fc" },
+  "candy-land": { id: "candy-land", accent: "#f472b6" },
   dart: { id: "dart", accent: "#d6a64f" },
 };
 

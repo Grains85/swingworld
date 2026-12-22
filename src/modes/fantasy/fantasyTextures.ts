@@ -13,7 +13,7 @@ function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: Can
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext?.("2d");
-  if (!ctx) return null;
+  if (!ctx || typeof ctx.createLinearGradient !== "function" || !ctx.createLinearGradient(0, 0, 1, 1)) return null;
   return { canvas, ctx };
 }
 

@@ -112,7 +112,7 @@ export class FantasyHud {
       if (this.lastSession) this.sync(this.lastSession);
     });
 
-    if (typeof document === "undefined") return;
+    if (typeof document === "undefined" || typeof document.getElementById !== "function" || !document.body || !document.head) return;
 
     if (!document.getElementById(STYLE_ID)) {
       const style = document.createElement("style");
@@ -388,7 +388,7 @@ export class FantasyHud {
     this.unsubLocale();
     if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
-    if (typeof document !== "undefined") {
+    if (typeof document !== "undefined" && document.body?.classList) {
       document.body.classList.remove("fantasy-active", this.theme.worldClass);
     }
     this.root?.remove();

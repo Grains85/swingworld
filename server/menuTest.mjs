@@ -21,12 +21,12 @@ assert(
 
 // Home screen has 6 GSPro-style cards (including Dart)
 const world = presentGroup(createPresentState(WORLD_CATALOG), "world");
-assert.equal(world.choices.length, 6);
+assert.equal(world.choices.length, 7);
 assert.deepEqual(
   world.choices.map((c) => c.id),
-  ["pony-world", "sports", "bowling", "blocks", "robot-zombie", "dart"],
+  ["fantasy-golf", "pony-world", "sports", "bowling", "blocks", "robot-zombie", "dart"],
 );
-assert.equal(world.left.id, "pony-world");
+assert.equal(world.left.id, "fantasy-golf");
 assert.equal(world.right.id, "dart");
 
 // Every category screen shows ALL its games on a single page (max 2 steps to any game!)
@@ -57,12 +57,25 @@ assert.equal(nav.onUnknown().type, "ignore");
 assert.equal(nav.view().groupId, "world");
 
 // 1-step direct launches from Home
-assert.equal(nav.onChoice(2).game.id, "bowling");
-assert.equal(nav.onChoice(3).game.id, "blocks");
-assert.equal(nav.onChoice(5).game.id, "dart");
+assert.equal(nav.onChoice(3).game.id, "bowling");
+assert.equal(nav.onChoice(4).game.id, "blocks");
+assert.equal(nav.onChoice(6).game.id, "dart");
+
+// 2-step launches: Home -> Fantasi-golf -> all 5 fantasy worlds
+const fantasyGroup = presentGroup(createPresentState(WORLD_CATALOG), "fantasy-golf");
+assert.equal(fantasyGroup.choices.length, 5);
+assert.equal(nav.onChoice(0).type, "move");
+assert.equal(nav.view().groupId, "fantasy-golf");
+for (let i = 0; i < 5; i++) {
+  const pick = nav.onChoice(i);
+  assert.equal(pick.type, "game");
+  assert.equal(pick.game.id, fantasyGroup.choices[i].id);
+}
+assert.equal(nav.goBack().type, "back");
+assert.equal(nav.view().groupId, "world");
 
 // 2-step launches: Home -> Häst & Ponny -> all 7 games
-assert.equal(nav.onChoice(0).type, "move");
+assert.equal(nav.onChoice(1).type, "move");
 assert.equal(nav.view().groupId, "pony-world");
 for (let i = 0; i < 7; i++) {
   const pick = nav.onChoice(i);
@@ -73,7 +86,7 @@ assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 
 // 2-step launches: Home -> Bollsport -> Fotboll, Bandy, Hockey
-assert.equal(nav.onChoice(1).type, "move");
+assert.equal(nav.onChoice(2).type, "move");
 assert.equal(nav.view().groupId, "sports");
 assert.equal(nav.onChoice(0).game.id, "football");
 assert.equal(nav.onChoice(1).game.id, "bandy");
@@ -82,7 +95,7 @@ assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 
 // 2-step launches: Home -> Robotar & Zombies -> all 4 games
-assert.equal(nav.onChoice(4).type, "move");
+assert.equal(nav.onChoice(5).type, "move");
 assert.equal(nav.view().groupId, "robot-zombie");
 assert.equal(nav.onChoice(0).game.id, "train");
 assert.equal(nav.onChoice(1).game.id, "robotfaltet");

@@ -114,6 +114,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Space Hop",
     tagline: "9 low-gravity planetary holes — warp rings, asteroid pinball & hovering UFOs!",
   },
+  "candy-land": {
+    name: "Candy Land",
+    tagline: "9 party holes with giant piñatas, peppermint ramps, gummy bumpers & candy showers!",
+  },
   dart: {
     name: "Dart",
     tagline: "Competition dartboard in 501, 301, and free practice — razor-sharp precision on the big screen",
