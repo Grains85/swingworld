@@ -1,3 +1,5 @@
+import { createBallState, stepBall } from "../../physics/golfBall";
+
 /**
  * Pure regulation dartboard scoring, checkout calculator, trajectory plane
  * intersection, and 501 / 301 / Free-practice match state machine.
@@ -467,4 +469,85 @@ export function getThreeDartAverage(state: DartMatchState): number {
 export function getMeanDispersionRatio(state: DartMatchState): number {
   if (state.totalDarts === 0) return 0;
   return state.radiusSum / state.totalDarts;
+}
+
+
+/** Physical simulator impact screen calibration (default: 3.4 m ball-to-screen, 4.0 m × 3.0 m screen). */
+export const SIM_SCREEN_DISTANCE_M = 3.4;
+export const SIM_SCREEN_WIDTH_M = 4.0;
+export const SIM_SCREEN_HEIGHT_M = 3.0;
+export const SIM_TEE_HEIGHT_M = 0.04;
+
+export type PhysicalScreenImpact = {
+  /** Horizontal impact in meters from screen center (-2.0 left .. +2.0 right). */
+  screenX: number;
+  /** Vertical impact in meters from floor (0.0 bottom .. 3.0 top). */
+  screenY: number;
+  /** Normalized device coordinates on the physical screen (-1 .. +1). */
+  ndcX: number;
+  ndcY: number;
+  /** Real physical flight time from tee to impact screen in seconds. */
+  flightTimeSec: number;
+  /** Whether the ball physically reached the screen before stopping. */
+  reachedScreen: boolean;
+};
+
+/**
+ * Simulates the real golf ball from the tee (z = screenDistanceM) to the physical
+ * impact screen (z = 0) using full gravity, drag, and Magnus spin physics.
+ */
+export function simulatePhysicalScreenImpact(
+  ballSpeedMs: number,
+  launchAngleRad: number,
+  directionRad: number,
+  backspinRpm = 0,
+  sidespinRpm = 0,
+  screenDistanceM = SIM_SCREEN_DISTANCE_M,
+  screenWidthM = SIM_SCREEN_WIDTH_M,
+  screenHeightM = SIM_SCREEN_HEIGHT_M,
+): PhysicalScreenImpact {
+  const safeSpeed = Math.max(1.5, ballSpeedMs);
+  const state = createBallState(
+    { x: 0, y: SIM_TEE_HEIGHT_M, z: screenDistanceM },
+    safeSpeed,
+    launchAngleRad,
+    directionRad,
+    backspinRpm,
+    sidespinRpm,
+  );
+
+  const dt = 0.002;
+  let elapsed = 0;
+  let screenX = 0;
+  let screenY = SIM_TEE_HEIGHT_M;
+  let reachedScreen = false;
+
+  for (let i = 0; i < 1500; i++) {
+    const prev = { x: state.pos.x, y: state.pos.y, z: state.pos.z };
+    const step = stepBall(state, dt, 0.02);
+    const cur = state.pos;
+    const hit = intersectTrajectoryPlane(prev, cur, 0);
+    if (hit) {
+      screenX = hit.x;
+      screenY = Math.max(0, hit.y);
+      elapsed += hit.t * dt;
+      reachedScreen = true;
+      break;
+    }
+    elapsed += dt;
+    if (step.stopped || cur.z < -0.5) {
+      screenX = cur.x;
+      screenY = Math.max(0, cur.y);
+      break;
+    }
+  }
+
+  return {
+    screenX,
+    screenY,
+    ndcX: screenX / (screenWidthM * 0.5),
+    ndcY: (screenY - screenHeightM * 0.5) / (screenHeightM * 0.5),
+    flightTimeSec: elapsed,
+    reachedScreen,
+  };
 }

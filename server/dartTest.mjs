@@ -17,6 +17,10 @@ const {
   applyDartHit,
   getThreeDartAverage,
   getMeanDispersionRatio,
+  simulatePhysicalScreenImpact,
+  SIM_SCREEN_DISTANCE_M,
+  SIM_SCREEN_WIDTH_M,
+  SIM_SCREEN_HEIGHT_M,
 } = await import("../src/modes/dart/dartScoring.ts");
 
 const R = 1.7;
@@ -151,3 +155,31 @@ assert.equal(mFree.tripleCount, 1);
 assert(getMeanDispersionRatio(mFree) > 0 && getMeanDispersionRatio(mFree) < 0.5);
 
 console.log("Alla Dart-tester (20 sektorer, ringar, plan-korsning, 501/301, bust, checkout, fri träning) OK!");
+
+
+// 8. Physical simulator screen calibration (3.4 m distance, 4.0 m × 3.0 m screen)
+assert.equal(SIM_SCREEN_DISTANCE_M, 3.4);
+assert.equal(SIM_SCREEN_WIDTH_M, 4.0);
+assert.equal(SIM_SCREEN_HEIGHT_M, 3.0);
+
+// Center of 3.0 m tall screen (y = 1.50 m) at 3.4 m distance: ~24 deg launch, straight (0 deg)
+const centerLaunchRad = Math.atan2(1.50, 3.4);
+const centerHit = simulatePhysicalScreenImpact(35, centerLaunchRad, 0, 0, 0);
+assert.equal(centerHit.reachedScreen, true);
+assert(Math.abs(centerHit.screenX) < 0.02, "Straight shot must hit center X: " + centerHit.screenX);
+assert(Math.abs(centerHit.screenY - 1.50) < 0.12, "Center pitch must hit near 1.50m: " + centerHit.screenY);
+assert(Math.abs(centerHit.ndcX) < 0.02);
+assert(Math.abs(centerHit.ndcY) < 0.08);
+
+// Aiming 10 degrees right at 3.4 m should hit ~0.60 m right of center (ndcX ≈ +0.30)
+const rightRad = (10 * Math.PI) / 180;
+const rightHit = simulatePhysicalScreenImpact(35, centerLaunchRad, rightRad, 0, 0);
+assert(Math.abs(rightHit.screenX - 3.4 * Math.tan(rightRad)) < 0.05, "Right shot X mismatch: " + rightHit.screenX);
+assert(rightHit.ndcX > 0.27 && rightHit.ndcX < 0.33, "Right NDC X mismatch: " + rightHit.ndcX);
+
+// Higher wedge launch (~32 deg) should hit upper half (around T20, y ≈ 2.1 m)
+const highHit = simulatePhysicalScreenImpact(35, (32 * Math.PI) / 180, 0, 0, 0);
+assert(highHit.screenY > 1.95 && highHit.screenY < 2.25, "High wedge Y mismatch: " + highHit.screenY);
+assert(highHit.ndcY > 0.30 && highHit.ndcY < 0.50);
+
+console.log("Fysisk duk-kalibrering (3.4m -> 4x3m) OK!");

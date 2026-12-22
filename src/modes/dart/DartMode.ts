@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { L, onLocaleChange } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
-import { createBallState, GRAVITY, stepBall, type BallState } from "../../physics/golfBall";
+import { GRAVITY } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import { createGolfBall } from "../shared/golfBallMesh";
@@ -21,8 +21,8 @@ import {
   getCheckoutSuggestion,
   getMeanDispersionRatio,
   getThreeDartAverage,
-  intersectTrajectoryPlane,
   scoreDartHit,
+  simulatePhysicalScreenImpact,
   type DartGameFormat,
   type DartHit,
   type DartMatchState,
@@ -30,8 +30,8 @@ import {
 
 const TEE_Z = 10.6;
 const TEE_Y = 0.06;
-const NOMINAL_SPEED = 28.0;
-const NOMINAL_LAUNCH = 0.3;
+const VISUAL_FLIGHT_MIN_SEC = 0.16;
+const VISUAL_FLIGHT_MAX_SEC = 0.38;
 const MAX_TRAIL_POINTS = 64;
 
 const HUD_STYLE = [
@@ -78,18 +78,6 @@ const HUD_STYLE = [
   ".dt-footer-hint{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:rgba(10,12,16,0.72);border:1px solid rgba(255,255,255,0.1);font-weight:600;font-size:13px;line-height:1;color:rgba(245,241,232,0.68);letter-spacing:0.02em;backdrop-filter:blur(10px);white-space:nowrap;}",
 ].join("\n");
 
-function solveBallisticPitch(targetX: number, targetY: number, speed: number): number {
-  const horiz = Math.hypot(targetX, TEE_Z);
-  const dy = targetY - TEE_Y;
-  let theta = Math.atan2(dy, horiz);
-  for (let i = 0; i < 3; i++) {
-    const cosT = Math.max(0.2, Math.cos(theta));
-    const t = horiz / (speed * cosT);
-    theta = Math.atan2(dy + 0.5 * GRAVITY * t * t, horiz);
-  }
-  return clamp(theta, 0.04, 0.68);
-}
-
 function formatCallout(hit: DartHit): string {
   if (hit.ring === "inner-bull") return "BULLSEYE · 50";
   if (hit.ring === "outer-bull") return "YTTERBULL · 25";
@@ -133,8 +121,11 @@ export class DartMode implements GameMode {
   private targetAimX = 0;
   private targetAimY = 0;
 
-  private ballState: BallState | null = null;
   private flightElapsed = 0;
+  private flightDuration = 0.24;
+  private flightTargetLocalX = 0;
+  private flightTargetLocalY = 0;
+  private flightArcHeight = 0.22;
   private calloutTimer = 0;
 
   private styleEl: HTMLStyleElement | null = null;
@@ -231,7 +222,6 @@ export class DartMode implements GameMode {
   resetMatch(format: DartGameFormat = this.match.format, doubleOut = this.match.doubleOut): void {
     this.match = createDartMatch(format, doubleOut);
     this.phase = "ready";
-    this.ballState = null;
     this.board.clearDartPins();
     this.resetBallVisual();
     this.refreshHud();
@@ -272,6 +262,17 @@ export class DartMode implements GameMode {
     this.ctx.audio.hit(0.75);
   }
 
+  private projectScreenNdcToBoard(ndcX: number, ndcY: number): { localX: number; localY: number } {
+    this.camera.updateMatrixWorld();
+    this.camera.updateProjectionMatrix();
+    this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
+    const pt = new THREE.Vector3();
+    if (this.raycaster.ray.intersectPlane(this.hitPlane, pt)) {
+      return { localX: pt.x, localY: pt.y - BOARD_CENTER_Y };
+    }
+    return { localX: ndcX * CATCH_RADIUS * 1.4, localY: ndcY * CATCH_RADIUS * 1.4 };
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     if (this.match.visitComplete || this.match.checkedOut) {
@@ -279,20 +280,21 @@ export class DartMode implements GameMode {
     }
 
     const launch = launchFromShot(event);
-    const targetWorldY = BOARD_CENTER_Y + this.aimY;
-    const thetaRef = solveBallisticPitch(this.aimX, targetWorldY, NOMINAL_SPEED);
-    const aimYaw = Math.atan2(this.aimX, TEE_Z);
-
-    const totalYaw = clamp(aimYaw + launch.direction, -0.85, 0.85);
-    const totalPitch = clamp(thetaRef + (launch.launchAngle - NOMINAL_LAUNCH), 0.02, 0.72);
-
-    this.launchGolfBall(
+    // Exact 1:1 physical calibration: tee 3.4 m from a 4.0 m × 3.0 m impact screen.
+    // Wherever the real golf ball strikes the physical screen is mapped directly to that exact
+    // pixel on the projected 3D dartboard.
+    const impact = simulatePhysicalScreenImpact(
       launch.ballSpeedMs,
-      totalPitch,
-      totalYaw,
+      launch.launchAngle,
+      launch.direction,
       launch.backspinRpm,
       launch.sidespinRpm,
     );
+    const boardPt = this.projectScreenNdcToBoard(impact.ndcX, impact.ndcY);
+    const duration = clamp(impact.flightTimeSec * 1.45, VISUAL_FLIGHT_MIN_SEC, VISUAL_FLIGHT_MAX_SEC);
+    const arcHeight = clamp(0.08 + 0.14 * Math.sin(launch.launchAngle) + 0.004 * GRAVITY * impact.flightTimeSec, 0.08, 0.38);
+
+    this.launchVisualFlight(boardPt.localX, boardPt.localY, duration, arcHeight, launch.ballSpeedMs);
   }
 
   fireDebugShotAt(localX: number, localY: number): void {
@@ -306,28 +308,22 @@ export class DartMode implements GameMode {
     this.targetAimY = localY;
     this.board.setAimPoint(localX, localY);
 
-    const thetaRef = solveBallisticPitch(localX, BOARD_CENTER_Y + localY, NOMINAL_SPEED);
-    const yaw = Math.atan2(localX, TEE_Z);
-    this.launchGolfBall(NOMINAL_SPEED, thetaRef, yaw, 0, 0);
+    this.launchVisualFlight(localX, localY, 0.22, 0.18, 28);
   }
 
-  private launchGolfBall(
+  private launchVisualFlight(
+    targetLocalX: number,
+    targetLocalY: number,
+    durationSec: number,
+    arcHeight: number,
     ballSpeedMs: number,
-    launchAngle: number,
-    direction: number,
-    backspinRpm: number,
-    sidespinRpm: number,
   ): void {
     this.phase = "flying";
     this.flightElapsed = 0;
-    this.ballState = createBallState(
-      { x: 0, y: TEE_Y, z: TEE_Z },
-      ballSpeedMs,
-      launchAngle,
-      direction,
-      backspinRpm,
-      sidespinRpm,
-    );
+    this.flightDuration = durationSec;
+    this.flightTargetLocalX = targetLocalX;
+    this.flightTargetLocalY = targetLocalY;
+    this.flightArcHeight = arcHeight;
     this.ballMesh.visible = true;
     this.ballMesh.position.set(0, TEE_Y, TEE_Z);
     this.trailCount = 0;
@@ -373,21 +369,20 @@ export class DartMode implements GameMode {
     this.aimY = damp(this.aimY, this.targetAimY, 18, safeDt);
     this.board.setAimPoint(this.aimX, this.aimY);
 
-    if (this.phase === "flying" && this.ballState) {
+    if (this.phase === "flying") {
       this.flightElapsed += safeDt;
-      const prev = { ...this.ballState.pos };
-      const step = stepBall(this.ballState, safeDt, 0.02);
-      const cur = this.ballState.pos;
+      const t = clamp(this.flightElapsed / Math.max(0.05, this.flightDuration), 0, 1);
+      const targetWorldY = BOARD_CENTER_Y + this.flightTargetLocalY;
+      const curX = this.flightTargetLocalX * t;
+      const curY = TEE_Y + (targetWorldY - TEE_Y) * t + Math.sin(t * Math.PI) * this.flightArcHeight;
+      const curZ = TEE_Z + (BOARD_Z - TEE_Z) * t;
 
-      this.ballMesh.position.set(cur.x, cur.y, cur.z);
+      this.ballMesh.position.set(curX, curY, curZ);
       this.ballMesh.rotation.x -= safeDt * 18;
-      this.pushTrailPoint(cur.x, cur.y, cur.z);
+      this.pushTrailPoint(curX, curY, curZ);
 
-      const hitPlanePt = intersectTrajectoryPlane(prev, cur, BOARD_Z);
-      if (hitPlanePt) {
-        this.resolveBoardImpact(hitPlanePt.x, hitPlanePt.y - BOARD_CENTER_Y);
-      } else if (step.stopped || this.flightElapsed > 3.2 || cur.z < BOARD_Z - 1.5) {
-        this.resolveBoardImpact(cur.x, cur.y - BOARD_CENTER_Y);
+      if (t >= 1) {
+        this.resolveBoardImpact(this.flightTargetLocalX, this.flightTargetLocalY);
       }
     }
 
@@ -414,7 +409,6 @@ export class DartMode implements GameMode {
 
   private resolveBoardImpact(localX: number, localY: number): void {
     this.phase = "ready";
-    this.ballState = null;
     this.ballMesh.visible = false;
 
     const hit = scoreDartHit(localX, localY, BOARD_RADIUS);
