@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L } from "../../../i18n/index";
 import {
   Block,
   FLUID_BLOCKS,
@@ -713,20 +714,20 @@ export class BlockWorld {
         id === "oken-pyramider"
           ? "Tvillingobeliskerna"
           : id === "isrike"
-            ? "Snöbyn"
+            ? L("Snöbyn", "Snow Village")
             : id === "lavaborg"
               ? "Eldkristall-altaret"
-              : "Västra Byn";
+              : L("Västra Byn", "West Village");
     } else if (cx === 1 && cz === -1) {
       kind = id === "gron-borg" ? "windmill" : id === "oken-pyramider" ? "temple" : "tower";
       baseName =
         id === "oken-pyramider"
           ? "Sfinx-templet"
           : id === "isrike"
-            ? "Östra Isspiran"
+            ? L("Östra Isspiran", "East Ice Spire")
             : id === "lavaborg"
               ? "Magmatornet"
-              : "Väderkvarnen";
+              : L("Väderkvarnen", "The Windmill");
     } else {
       const salt = id === "oken-pyramider" ? 13 : id === "isrike" ? 29 : id === "lavaborg" ? 47 : 3;
       const roll = hash2(cx * 17.3 + salt, cz * 29.1 + salt * 0.7);
@@ -734,7 +735,7 @@ export class BlockWorld {
 
       const pick = Math.floor(hash2(cx * 31.7 + salt, cz * 13.9 + 5) * 7);
       const compassPrefix =
-        cz < -2 ? "Norra " : cz > 2 ? "Södra " : cx < -2 ? "Västra " : cx > 2 ? "Östra " : "Stora ";
+        cz < -2 ? L("Norra ", "North ") : cz > 2 ? L("Södra ", "South ") : cx < -2 ? L("Västra ", "West ") : cx > 2 ? L("Östra ", "East ") : L("Stora ", "Great ");
 
       if (this.inFluidChannel(centerX, centerZ)) {
         kind = "bridge";
@@ -757,7 +758,7 @@ export class BlockWorld {
           "village",
           "tower",
         ];
-        const names = ["Borgen", "Byn", "Väderkvarnen", "Vakttornet", "Gyllene Porten", "Gården", "Skogstornet"];
+        const names = [L("Borgen", "Castle"), L("Byn", "Village"), L("Väderkvarnen", "Windmill"), L("Vakttornet", "Watchtower"), L("Gyllene Porten", "Golden Gate"), L("Gården", "Farmstead"), L("Skogstornet", "Forest Tower")];
         kind = pool[pick];
         baseName = compassPrefix + names[pick];
       } else if (id === "oken-pyramider") {
@@ -770,7 +771,7 @@ export class BlockWorld {
           "pyramid",
           "temple",
         ];
-        const names = ["Pyramiden", "Templet", "Obeliskerna", "Ökentornet", "Sandstensporten", "Solpyramiden", "Sfinxen"];
+        const names = [L("Pyramiden", "Pyramid"), L("Templet", "Temple"), L("Obeliskerna", "Obelisks"), L("Ökentornet", "Desert Tower"), L("Sandstensporten", "Sandstone Gate"), L("Solpyramiden", "Sun Pyramid"), L("Sfinxen", "Sphinx")];
         kind = pool[pick];
         baseName = compassPrefix + names[pick];
       } else if (id === "isrike") {
@@ -783,7 +784,7 @@ export class BlockWorld {
           "tower",
           "village",
         ];
-        const names = ["Kristallslottet", "Snöbyn", "Isspiran", "Snöfästningen", "Kristallporten", "Norrskensfyren", "Igloobyn"];
+        const names = [L("Kristallslottet", "Crystal Palace"), L("Snöbyn", "Snow Village"), L("Isspiran", "Ice Spire"), L("Snöfästningen", "Snow Fortress"), L("Kristallporten", "Crystal Gate"), L("Norrskensfyren", "Aurora Beacon"), L("Igloobyn", "Igloo Village")];
         kind = pool[pick];
         baseName = compassPrefix + names[pick];
       } else {
@@ -1540,7 +1541,7 @@ export class BlockWorld {
       this.buildHouse(-18, -15, 5, 4, 4, Block.COBBLE, Block.PLANKS);
       this.buildHouse(-12, -21, 4, 4, 5, Block.COBBLE, Block.GOLD);
       this.endRangeLandmark();
-      this.beginRangeLandmark("kvarn", "Väderkvarnen", 16, -20, 10);
+      this.beginRangeLandmark("kvarn", L("Väderkvarnen", "Windmill"), 16, -20, 10);
       this.buildWindmill(16, -20, Block.COBBLE, Block.PLANKS);
       this.endRangeLandmark();
       this.beginRangeLandmark("bro", "Stenbron", 0, -38, 12);
@@ -1573,7 +1574,7 @@ export class BlockWorld {
       this.beginRangeLandmark("isvalv", "Kristallporten", 0, -20, 10);
       this.buildArchway(0, -20, Block.ICE, Block.CRYSTAL);
       this.endRangeLandmark();
-      this.beginRangeLandmark("igloo", "Snöbyn", -16, -20, 12);
+      this.beginRangeLandmark("igloo", L("Snöbyn", "Snow Village"), -16, -20, 12);
       this.buildHouse(-18, -16, 5, 4, 4, Block.SNOW, Block.ICE);
       this.buildHouse(-12, -22, 4, 4, 4, Block.ICE, Block.CRYSTAL);
       this.endRangeLandmark();

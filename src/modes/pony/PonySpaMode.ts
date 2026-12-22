@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { getRusticWoodTextures, getSoftGlowTexture, getStoneCourtyardTextures } from "../shared/proceduralTextures";
 import { buildFaluBarn, buildFlowerBox, buildWildflowerMeadow, buildWoodFenceRun , createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
@@ -210,10 +211,10 @@ export class PonySpaMode implements GameMode {
     );
 
     // Build 4 big, unmistakable colorful grooming stations in a wide arc!
-    this.addStation("brush", "Borsta", 0xff6b8b, new THREE.Vector3(-7.4, 0, -5.2));
-    this.addStation("bubbles", "Bubbelbad", 0x35c9f2, new THREE.Vector3(-2.8, 0, -7.4));
-    this.addStation("braid", "Fläta & Rosett", 0xb172f5, new THREE.Vector3(2.8, 0, -7.4));
-    this.addStation("sugar", "Sockerbit & Gos", 0xffc93c, new THREE.Vector3(7.4, 0, -5.2));
+    this.addStation("brush", L("Borsta", "Brush"), 0xff6b8b, new THREE.Vector3(-7.4, 0, -5.2));
+    this.addStation("bubbles", L("Bubbelbad", "Bubble Bath"), 0x35c9f2, new THREE.Vector3(-2.8, 0, -7.4));
+    this.addStation("braid", L("Fläta & Rosett", "Braid & Bow"), 0xb172f5, new THREE.Vector3(2.8, 0, -7.4));
+    this.addStation("sugar", L("Sockerbit & Gos", "Sugar Cube & Cuddles"), 0xffc93c, new THREE.Vector3(7.4, 0, -5.2));
 
     this.teeMat.position.set(TEE_POS.x, 0.015, TEE_POS.z);
     this.readyRing.position.set(TEE_POS.x, 0.03, TEE_POS.z);
@@ -491,7 +492,7 @@ export class PonySpaMode implements GameMode {
     this.spawnHorse();
     this.setupReady();
     this.phase = "ready";
-    this.ctx.setHint("Ponnyspa! Sikta på Borsta, Bubbelbad, Fläta & Rosett eller Sockerbit & Gos!");
+    this.ctx.setHint(L("Ponnyspa! Sikta på Borsta, Bubbelbad, Fläta & Rosett eller Sockerbit & Gos!", "Pony Spa! Aim for Brush, Bubble Bath, Braid & Bow, or Sugar Cube & Cuddles!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -528,7 +529,7 @@ export class PonySpaMode implements GameMode {
     this.activeStation = null;
     this.phase = "flight";
     this.audio.whoosh();
-    this.ctx.setHint("Bollen rullar mot spa-stationerna!");
+    this.ctx.setHint(L("Bollen rullar mot spa-stationerna!", "The ball rolls toward the spa stations!"));
   }
 
   private activateStation(station: SpaStation): void {
@@ -542,30 +543,30 @@ export class PonySpaMode implements GameMode {
     if (station.id === "brush") {
       this.audio.nicker();
       this.horse?.play("Idle_2");
-      this.ctx.setHint("Borsta! Snös päls glittrar som guld! ✨");
+      this.ctx.setHint(L("Borsta! Snös päls glittrar som guld! ✨", "Brush! Snö's coat sparkles like gold! ✨"));
     } else if (station.id === "bubbles") {
       this.audio.cheer();
       this.horse?.play("Idle_HitReact_Left");
-      this.ctx.setHint("Bubbelbad! Såpbubblor överallt! 🫧");
+      this.ctx.setHint(L("Bubbelbad! Såpbubblor överallt! 🫧", "Bubble Bath! Soap bubbles everywhere! 🫧"));
     } else if (station.id === "braid") {
       this.attachFlowerCrown();
       this.audio.cheer();
       this.horse?.play("Idle_2");
-      this.ctx.setHint("Fläta & Rosett! Snö fick en fin blomsterkrans! 🌸");
+      this.ctx.setHint(L("Fläta & Rosett! Snö fick en fin blomsterkrans! 🌸", "Braid & Bow! Snö got a lovely flower crown! 🌸"));
     } else {
       this.audio.eat();
       this.audio.nicker();
       this.horse?.play("Eating");
-      this.ctx.setHint("Sockerbit & Gos! Snö dansar av glädje! 💖");
+      this.ctx.setHint(L("Sockerbit & Gos! Snö dansar av glädje! 💖", "Sugar Cube & Cuddles! Snö dances with joy! 💖"));
     }
 
     this.ctx.showStats({
-      shotLabel: "Pyssel " + this.shots + " · " + station.label,
+      shotLabel: L("Pyssel ", "Pamper ") + this.shots + " · " + station.label,
       measured: false,
       distanceM: Math.round(station.pos.distanceTo(TEE_POS)),
       ballSpeedMs: 0,
       launchAngleDeg: 0,
-      scoreLabel: "Lycka",
+      scoreLabel: L("Lycka", "Happiness"),
       scoreValue: "❤️ " + this.happiness,
     });
   }
@@ -651,16 +652,16 @@ export class PonySpaMode implements GameMode {
         if (this.shots > 0 && this.shots % 10 === 0) {
           this.phase = "milestone";
           this.horse.play("Idle");
-          this.ctx.setHint("Snö har " + this.happiness + " lyckohjärtan! Pyssla mer?");
+          this.ctx.setHint("Snö " + L("har ", "has ") + this.happiness + L(" lyckohjärtan! Pyssla mer?", " happy hearts! Pamper more?"));
           this.ctx.setChoice({
-            left: "Fortsätt pyssla",
-            right: "Meny",
-            prompt: "Vänster: Fortsätt pyssla · Höger eller 2×rakt: Meny",
+            left: L("Fortsätt pyssla", "Keep pampering"),
+            right: t("common.menu"),
+            prompt: L("Vänster: Fortsätt pyssla · Höger eller 2×rakt: Meny", "Left: Keep pampering · Right or 2×straight: Menu"),
             onLeft: () => {
               this.setupReady();
               this.phase = "ready";
               this.ctx.setChoice(null);
-              this.ctx.setHint("Ponnyspa · Välj en station med golfbollen!");
+              this.ctx.setHint(L("Ponnyspa · Välj en station med golfbollen!", "Pony Spa · Pick a station with the golf ball!"));
             },
             onRight: () => this.ctx.enterWorld(),
             onStraightDouble: () => this.ctx.enterWorld(),
@@ -668,7 +669,7 @@ export class PonySpaMode implements GameMode {
         } else {
           this.setupReady();
           this.phase = "ready";
-          this.ctx.setHint("Ponnyspa · ❤️ " + this.happiness + " · Slå mot nästa station!");
+          this.ctx.setHint(L("Ponnyspa · ❤️ ", "Pony Spa · ❤️ ") + this.happiness + L(" · Slå mot nästa station!", " · Aim for the next station!"));
         }
       }
     } else if (this.phase === "ready") {

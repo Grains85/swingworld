@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import { L } from "../../../i18n/index";
+
 export type StageId = 1 | 2 | 3 | 4 | 5;
 
 export interface StageMeta {
@@ -24,33 +26,33 @@ export interface RouteCheckpoint {
 export const STAGES: Record<StageId, StageMeta> = {
   1: {
     id: 1,
-    name: "Stallet",
-    shortName: "Stallet",
-    introHint: "Etapp 1/5: Stallet · Slå genom Rykt & Sadel-porten för att sadla ponnyn!",
+    get name() { return L("Stallet", "The Stable"); },
+    get shortName() { return L("Stallet", "Stable"); },
+    get introHint() { return L("Etapp 1/5: Stallet · Slå genom Rykt & Sadel-porten för att sadla ponnyn!", "Stage 1/5: Stable · Hit through the Tack & Saddle gate to saddle up!"); },
   },
   2: {
     id: 2,
-    name: "Rodeon",
-    shortName: "Rodeon",
+    get name() { return L("Rodeon", "The Rodeo"); },
+    get shortName() { return L("Rodeon", "Rodeo"); },
     introHint: "Etapp 2/5: Rodeon · Rid ett helt varv runt tunnorna i paddocken!",
   },
   3: {
     id: 3,
-    name: "Sommarhagen & Träbron",
-    shortName: "Sommarhagen",
-    introHint: "Etapp 3/5: Sommarhagen · Ut genom grinden och över träbron!",
+    get name() { return L("Sommarhagen & Träbron", "Summer Meadow & Wooden Bridge"); },
+    get shortName() { return L("Sommarhagen", "Meadow"); },
+    get introHint() { return L("Etapp 3/5: Sommarhagen · Ut genom grinden och över träbron!", "Stage 3/5: Meadow · Out through the gate and over the wooden bridge!"); },
   },
   4: {
     id: 4,
-    name: "Äppelodlingen & Skogsgläntan",
-    shortName: "Äppelodlingen",
-    introHint: "Etapp 4/5: Äppelodlingen · Slå nära träden för guldäpplen till ponnyn!",
+    get name() { return L("Äppelodlingen & Skogsgläntan", "Apple Orchard & Forest Glade"); },
+    get shortName() { return L("Äppelodlingen", "Orchard"); },
+    get introHint() { return L("Etapp 4/5: Äppelodlingen · Slå nära träden för guldäpplen till ponnyn!", "Stage 4/5: Orchard · Hit near the trees for golden apples!"); },
   },
   5: {
     id: 5,
-    name: "Galoppsträckan hem",
-    shortName: "Hemåt",
-    introHint: "Etapp 5/5: Galoppsträckan · Full fart längs staketet mot Målportalen!",
+    get name() { return L("Galoppsträckan hem", "Home Gallop Stretch"); },
+    get shortName() { return L("Hemåt", "Homeward"); },
+    get introHint() { return L("Etapp 5/5: Galoppsträckan · Full fart längs staketet mot Målportalen!", "Stage 5/5: Home Stretch · Full speed along the fence to the Finish Arch!"); },
   },
 };
 

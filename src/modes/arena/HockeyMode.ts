@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -297,7 +298,7 @@ export class HockeyMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint("Hockey! Skjut direkt eller använd sargstuds för bonus!");
+    this.ctx.setHint(L("Hockey! Skjut direkt eller använd sargstuds för bonus!", "Ice Hockey! Shoot direct or bank off the boards for a bonus!"));
   }
 
   private resetShot(): void {
@@ -334,7 +335,7 @@ export class HockeyMode implements GameMode {
   }
 
   onBallReady(_event: BallReadyEvent): void {
-    if (this.phase === "ready") this.ctx.setHint("Puck " + (this.shots + 1) + " · Direkt eller via sargen!");
+    if (this.phase === "ready") this.ctx.setHint("Puck " + (this.shots + 1) + L(" · Direkt eller via sargen!", " · Direct or off the boards!"));
   }
 
   onImpact(): void {
@@ -374,18 +375,18 @@ export class HockeyMode implements GameMode {
       if (this.lucky()) {
         this.assist = "bounce";
         this.assistTargetX = clamp(predictedX, -GOAL_HALF_W * 0.55, GOAL_HALF_W * 0.55);
-        this.pendingLuckyHint = "MÅÅÅL! Pucken studsade hela vägen in!";
+        this.pendingLuckyHint = L("MÅÅÅL! Pucken studsade hela vägen in!", "GOAAAL! The puck bounced all the way in!");
       }
     } else if (isWide) {
       if (this.lucky()) {
         this.assist = "curve";
         this.assistTargetX = Math.sign(dir || 1) * (GOAL_HALF_W * 0.5);
-        this.pendingLuckyHint = "MÅÅÅL! Vilken skruv in i mål!";
+        this.pendingLuckyHint = L("MÅÅÅL! Vilken skruv in i mål!", "GOAAAL! What a wicked bend into the net!");
       }
     } else if (!willHitBoard && Math.abs(predictedX - this.goalieX) < 1.1) {
       if (this.lucky()) {
         this.assist = "keeper-miss";
-        this.pendingLuckyHint = "MÅÅÅL! Målvakten gled åt fel håll!";
+        this.pendingLuckyHint = L("MÅÅÅL! Målvakten gled åt fel håll!", "GOAAAL! The goalie slid the wrong way!");
       }
     }
     this.puckGroup.position.copy(this.pos);
@@ -397,7 +398,7 @@ export class HockeyMode implements GameMode {
       distanceM: event.totalDistance ?? Math.round(launch.ballSpeedMs * 1.9),
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Poäng",
+      scoreLabel: L("Poäng", "Score"),
       scoreValue: String(this.score),
     };
     this.ctx.showStats(this.lastStats);
@@ -425,7 +426,7 @@ export class HockeyMode implements GameMode {
       this.fx.spawnShockwave(new THREE.Vector3(this.pos.x, 0.08, GOAL_Z), 0xff2b3a, 2.8);
       this.shake.kick(0.45);
       this.audio.goal();
-      this.ctx.setHint(this.pendingLuckyHint ?? "SARG-MÅÅÅL! +100 bonuspoäng!");
+      this.ctx.setHint(this.pendingLuckyHint ?? L("SARG-MÅÅÅL! +100 bonuspoäng!", "BOARD BANK GOAL! +100 bonus points!"));
     } else if (outcome === "direct-goal") {
       this.goals += 1;
       this.score += 50;
@@ -440,13 +441,13 @@ export class HockeyMode implements GameMode {
       this.fx.spawnShockwave(new THREE.Vector3(this.pos.x, 0.08, GOAL_Z), 0xff2b3a, 2.8);
       this.shake.kick(0.45);
       this.audio.goal();
-      this.ctx.setHint(this.pendingLuckyHint ?? "DIREKTMÅL! +50 poäng!");
+      this.ctx.setHint(this.pendingLuckyHint ?? L("DIREKTMÅL! +50 poäng!", "DIRECT GOAL! +50 points!"));
     } else if (outcome === "save") {
       this.audio.save();
-      this.ctx.setHint("PLOCKAD! Målvakten stoppade pucken!");
+      this.ctx.setHint(L("PLOCKAD! Målvakten stoppade pucken!", "GLOVE SAVE! The goalie stopped the puck!"));
     } else {
       this.audio.retry();
-      this.ctx.setHint("Utanför! Testa en studspuck mot sargen!");
+      this.ctx.setHint(L("Utanför! Testa en studspuck mot sargen!", "Wide! Try banking it off the boards!"));
     }
     if (this.lastStats) {
       this.lastStats = { ...this.lastStats, scoreValue: String(this.score) };
@@ -554,19 +555,19 @@ export class HockeyMode implements GameMode {
           this.phase = "results";
           this.audio.cheer();
           this.ctx.setChoice({
-            left: "Fortsätt skjuta",
-            right: "Meny",
-            prompt: this.goals + " mål på " + this.shots + " skott! Vänster = fortsätt · Höger = meny",
+            left: L("Fortsätt skjuta", "Keep shooting"),
+            right: t("common.menu"),
+            prompt: this.goals + L(" mål på ", " goals in ") + this.shots + L(" skott! Vänster = fortsätt · Höger = meny", " shots! Left = continue · Right = menu"),
             onLeft: () => {
               this.ctx.setChoice(null);
               this.resetShot();
-              this.ctx.setHint("Kör på! Mål: " + this.goals);
+              this.ctx.setHint(L("Kör på! Mål: ", "Keep going! Goals: ") + this.goals);
             },
             onRight: () => this.ctx.enterWorld(),
             onStraightDouble: () => this.ctx.enterWorld(),
           });
         } else {
-          this.ctx.setHint("Puck " + (this.shots + 1) + " · Mål: " + this.goals);
+          this.ctx.setHint("Puck " + (this.shots + 1) + L(" · Mål: ", " · Goals: ") + this.goals);
         }
       }
     }

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L } from "../../i18n/index";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -103,13 +104,13 @@ export class TrainMode implements GameMode {
   }
 
   private prompt() {
-    this.hud.setHint("Slå golfbollen genom svärmen!");
+    this.hud.setHint(L("Slå golfbollen genom svärmen!", "Hit the golf ball through the swarm!"));
   }
 
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready" && this.phase !== "wait") return;
     if (event.side === "unknown") {
-      this.hud.setHint("Kunde inte läsa riktningen. Slå igen!");
+      this.hud.setHint(L("Kunde inte läsa riktningen. Slå igen!", "Could not read direction. Swing again!"));
       this.audio.retry();
       return;
     }
@@ -159,10 +160,10 @@ export class TrainMode implements GameMode {
       if (this.timer <= 0) {
         if (this.shots === 5) {
           this.phase = "results";
-          this.hud.setHint("Slå åt vänster eller höger");
+          this.hud.setHint(L("Slå åt vänster eller höger", "Hit left or right"));
           this.hud.showResults(
             true,
-            "Du slog ut " + this.knockedTotal + " robotar på 5 slag",
+            L("Du slog ut ", "You knocked out ") + this.knockedTotal + L(" robotar på 5 slag", " robots in 5 shots"),
           );
         } else this.nextStation();
       }
@@ -213,7 +214,7 @@ export class TrainMode implements GameMode {
       elements[this.element].color,
     );
     this.world.prepare(this.element, -this.shots * 100 - 8);
-    this.hud.setHint("Tåget rullar vidare");
+    this.hud.setHint(L("Tåget rullar vidare", "The train rolls on"));
   }
 
   private advance(dt: number) {
@@ -269,7 +270,7 @@ export class TrainMode implements GameMode {
           ? "Fantastiskt slag!"
           : this.hits
             ? "Bra slag!"
-            : "Prova lite längre!",
+            : L("Prova lite längre!", "Try a little longer!"),
       );
   }
 

@@ -1,4 +1,5 @@
 import type { MenuChoice, MenuView } from "../catalog/types";
+import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { getBackdropUrl, getCardArtUrl, getThemeMeta } from "./menuArtwork";
 import { MenuBallFlight, type MenuFlightSide, type MenuShotInput } from "./menuBallFlight";
 
@@ -21,7 +22,11 @@ export class WorldMenu {
   private readonly previewEl: HTMLElement;
   private readonly previewTitle: HTMLElement;
   private readonly backBtn: HTMLElement;
+  private readonly backLabel: HTMLElement;
+  private readonly simStatusLabel: HTMLElement;
   private readonly fullBtn: HTMLElement;
+  private readonly langBtns: HTMLButtonElement[];
+  private readonly unsubLocale: () => void;
   private readonly flight: MenuBallFlight;
 
   private callbacks: WorldMenuCallbacks;
@@ -49,7 +54,7 @@ export class WorldMenu {
       '    <div class="gs-top-left">',
       '      <button class="gs-top-btn hidden" data-back-sign type="button">',
       '        <span class="gs-btn-icon" aria-hidden="true">←</span>',
-      '        <span>TILLBAKA</span>',
+      '        <span data-back-label>TILLBAKA</span>',
       '      </button>',
       '      <span class="gs-top-tag" data-root-tag>GOLF SIMULATOR</span>',
       '    </div>',
@@ -58,7 +63,11 @@ export class WorldMenu {
       '      <span class="gs-brand-pill">WORLD</span>',
       '    </div>',
       '    <div class="gs-top-right">',
-      '      <span class="gs-sim-status"><span class="gs-status-dot"></span>SLAGREDO</span>',
+      '      <span class="gs-sim-status"><span class="gs-status-dot"></span><span data-sim-status-label>SLAGREDO</span></span>',
+      '      <div class="gs-lang-switch" data-lang-switch role="group" aria-label="Language">',
+      '        <button class="gs-lang-btn" data-lang="sv" type="button">SV</button>',
+      '        <button class="gs-lang-btn" data-lang="en" type="button">EN</button>',
+      '      </div>',
       '      <button class="gs-top-btn" data-menu-full type="button">HELSKÄRM</button>',
       '    </div>',
       '  </header>',
@@ -90,7 +99,27 @@ export class WorldMenu {
     this.previewEl = this.q("[data-preview]");
     this.previewTitle = this.q("[data-preview-title]");
     this.backBtn = this.q("[data-back-sign]");
+    this.backLabel = this.q("[data-back-label]");
+    this.simStatusLabel = this.q("[data-sim-status-label]");
     this.fullBtn = this.q("[data-menu-full]");
+    this.langBtns = Array.from(this.root.querySelectorAll<HTMLButtonElement>("[data-lang]"));
+    for (const btn of this.langBtns) {
+      btn.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const lang = btn.dataset.lang as Locale | undefined;
+        if (lang === "sv" || lang === "en") setLocale(lang);
+      });
+      btn.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const lang = btn.dataset.lang as Locale | undefined;
+        if (lang === "sv" || lang === "en") setLocale(lang);
+      });
+    }
+    this.applyLocale();
+    this.unsubLocale = onLocaleChange(() => this.applyLocale());
 
     const flightCanvas = this.q("[data-flight]") as HTMLCanvasElement;
     this.flight = new MenuBallFlight(
@@ -120,7 +149,7 @@ export class WorldMenu {
     this.callbacks = { ...this.callbacks, ...callbacks };
   }
 
-  show(view: MenuView, prompt = "Klicka på ett kort eller slå golfbollen mot det"): void {
+  show(view: MenuView, prompt = t("menu.prompt")): void {
     this.visible = true;
     this.currentView = view;
     this.focusedIndex = -1;
@@ -142,6 +171,36 @@ export class WorldMenu {
     this.applyViewHero(view);
     this.crossfadeBackdrop(view.groupId, true);
     this.scene.style.setProperty("--gs-accent", getThemeMeta(view.groupId).accent);
+  }
+
+  updateView(view: MenuView, prompt = t("menu.prompt")): void {
+    if (!this.visible) {
+      this.currentView = view;
+      return;
+    }
+    const prevFocus = this.focusedIndex;
+    this.currentView = view;
+    this.promptEl.textContent = prompt;
+    this.renderCards(view);
+    if (prevFocus >= 0 && prevFocus < view.choices.length) {
+      this.focusIndex(prevFocus, true);
+    } else {
+      this.applyViewHero(view);
+    }
+  }
+
+  private applyLocale(): void {
+    const loc = getLocale();
+    this.backLabel.textContent = t("menu.backUpper");
+    this.simStatusLabel.textContent = t("menu.readyUpper");
+    this.fullBtn.textContent = t("menu.fullscreenUpper");
+    const langGroup = this.root.querySelector("[data-lang-switch]");
+    if (langGroup) langGroup.setAttribute("aria-label", t("lang.aria"));
+    for (const btn of this.langBtns) {
+      const active = btn.dataset.lang === loc;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    }
   }
 
   hide(): void {
@@ -254,6 +313,7 @@ export class WorldMenu {
   }
 
   dispose(): void {
+    this.unsubLocale();
     window.removeEventListener("keydown", this.onKeyDown);
     this.clearTransitionTimers();
     this.flight.dispose();
@@ -275,7 +335,7 @@ export class WorldMenu {
       const artUrl = getCardArtUrl(choice.id);
       const subLabel =
         choice.kind === "group" && choice.gameCount
-          ? `<span class="gs-card-sub">${choice.gameCount} SPEL</span>`
+          ? `<span class="gs-card-sub">${t("menu.gamesCount", { count: choice.gameCount })}</span>`
           : "";
 
       btn.innerHTML = [

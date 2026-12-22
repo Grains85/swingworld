@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { getRusticWoodTextures } from "../shared/proceduralTextures";
 import { buildOrganicDeciduousTree, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
@@ -200,7 +201,7 @@ export class GoldenAppleMode implements GameMode {
     this.targets.push({
       group: g,
       kind: "tree",
-      label: "Guldäppelträd",
+      get label() { return L("Guldäppelträd", "Golden Apple Tree"); },
       pos: new THREE.Vector3(x, 0, z),
       radius: 3.4,
       shakeTimer: 0,
@@ -247,7 +248,7 @@ export class GoldenAppleMode implements GameMode {
     this.targets.push({
       group: g,
       kind: "hay",
-      label: "Höbal med morötter",
+      get label() { return L("Höbal med morötter", "Hay Bale with Carrots"); },
       pos: new THREE.Vector3(x, 0, z),
       radius: 2.6,
       shakeTimer: 0,
@@ -274,7 +275,7 @@ export class GoldenAppleMode implements GameMode {
     this.targets.push({
       group: g,
       kind: "ring",
-      label: "Gyllene ring",
+      get label() { return L("Gyllene ring", "Golden Ring"); },
       pos: new THREE.Vector3(x, 0, z),
       radius: 2.8,
       shakeTimer: 0,
@@ -431,7 +432,7 @@ export class GoldenAppleMode implements GameMode {
     this.spawnHorses();
     this.setupReady();
     this.phase = "ready";
-    this.ctx.setHint("Guldäpplejakt! Sikta på äppelträd, höbalar eller guldringar!");
+    this.ctx.setHint(L("Guldäpplejakt! Sikta på äppelträd, höbalar eller guldringar!", "Golden Apple Hunt! Aim for apple trees, hay bales, or golden rings!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -469,16 +470,16 @@ export class GoldenAppleMode implements GameMode {
     this.flightTimer = 0;
     this.phase = "flight";
     this.audio.whoosh();
-    this.ctx.setHint("Bollen flyger in i äppellunden!");
+    this.ctx.setHint(L("Bollen flyger in i äppellunden!", "The ball flies into the apple grove!"));
 
     const estDist = event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1);
     this.ctx.showStats({
-      shotLabel: "Slag " + this.shots,
+      shotLabel: L("Slag ", "Shot ") + this.shots,
       measured: event.totalDistance !== undefined,
       distanceM: estDist,
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Skatter",
+      scoreLabel: L("Skatter", "Treasures"),
       scoreValue: String(this.treasures),
     });
   }
@@ -494,14 +495,14 @@ export class GoldenAppleMode implements GameMode {
 
     this.munchSpot.set(target.pos.x, 0, target.pos.z + 1.8);
     this.phase = "trotting";
-    this.ctx.setHint("Träff på " + target.label + "! +" + reward + " skatter! Sol springer och smaskar!");
+    this.ctx.setHint(L("Träff på ", "Hit the ") + target.label + "! +" + reward + L(" skatter! Sol springer och smaskar!", " treasures! Sol trots over for a treat!"));
     this.ctx.showStats({
-      shotLabel: "Slag " + this.shots + " · " + target.label,
+      shotLabel: L("Slag ", "Shot ") + this.shots + " · " + target.label,
       measured: false,
       distanceM: Math.round(target.pos.distanceTo(TEE_POS)),
       ballSpeedMs: 0,
       launchAngleDeg: 0,
-      scoreLabel: "Skatter",
+      scoreLabel: L("Skatter", "Treasures"),
       scoreValue: String(this.treasures),
     });
   }
@@ -623,16 +624,16 @@ export class GoldenAppleMode implements GameMode {
         if (this.shots > 0 && this.shots % 10 === 0) {
           this.phase = "milestone";
           this.horse.play("Idle");
-          this.ctx.setHint(this.treasures + " skatter samlade på " + this.shots + " slag! Fortsätt?");
+          this.ctx.setHint(this.treasures + L(" skatter samlade på ", " treasures collected in ") + this.shots + L(" slag! Fortsätt?", " shots! Continue?"));
           this.ctx.setChoice({
-            left: "Fortsätt samla",
-            right: "Meny",
-            prompt: "Vänster: Fortsätt samla · Höger eller 2×rakt: Meny",
+            left: L("Fortsätt samla", "Keep collecting"),
+            right: t("common.menu"),
+            prompt: L("Vänster: Fortsätt samla · Höger eller 2×rakt: Meny", "Left: Keep collecting · Right or 2×straight: Menu"),
             onLeft: () => {
               this.setupReady();
               this.phase = "ready";
               this.ctx.setChoice(null);
-              this.ctx.setHint("Guldäpplejakt · Slag " + (this.shots + 1) + " · Slå bollen!");
+              this.ctx.setHint(L("Guldäpplejakt · Slag ", "Golden Apple Hunt · Shot ") + (this.shots + 1) + L(" · Slå bollen!", " · Hit the ball!"));
             },
             onRight: () => this.ctx.enterWorld(),
             onStraightDouble: () => this.ctx.enterWorld(),
@@ -640,7 +641,7 @@ export class GoldenAppleMode implements GameMode {
         } else {
           this.setupReady();
           this.phase = "ready";
-          this.ctx.setHint("Guldäpplejakt · " + this.treasures + " skatter · Slå bollen!");
+          this.ctx.setHint(L("Guldäpplejakt · ", "Golden Apple Hunt · ") + this.treasures + L(" skatter · Slå bollen!", " treasures · Hit the ball!"));
         }
       }
     } else if (this.phase === "ready") {

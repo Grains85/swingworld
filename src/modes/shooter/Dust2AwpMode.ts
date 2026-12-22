@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, onLocaleChange } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
 import { createSkyDome } from "../../render/sky";
@@ -128,6 +129,7 @@ export class Dust2AwpMode implements GameMode {
 
   // Optional DOM HUD (only created in browser, null in headless Node tests)
   private hudRoot: HTMLDivElement | null = null;
+  private unsubLocale: (() => void) | null = null;
   private scopeEl: HTMLDivElement | null = null;
   private hitmarkerEl: HTMLDivElement | null = null;
   private shotPipEl: HTMLDivElement | null = null;
@@ -239,11 +241,11 @@ export class Dust2AwpMode implements GameMode {
     this.bestStreak = 0;
     this.killFeed.length = 0;
     this.jumpToSector(0);
-    this.showBanner("DUST 2 AWP · REDO!", "clear", 1.8);
+    this.showBanner(L("DUST 2 AWP · REDO!", "DUST 2 AWP · READY!"), "clear", 1.8);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint("Sikta med klick, skjut golfbollen för AWP-skott!");
+    this.ctx.setHint(L("Sikta med klick, skjut golfbollen för AWP-skott!", "Click to aim, hit the golf ball to fire AWP!"));
   }
 
   /** Immediately snap camera & active targets to a sector (used on start, restart, and tests). */
@@ -288,7 +290,7 @@ export class Dust2AwpMode implements GameMode {
 
   onBallReady(_event: BallReadyEvent): void {
     if (this.phase === "aiming") {
-      this.ctx.setHint("Boll redo · Slå för att avlossa AWP!");
+      this.ctx.setHint(L("Boll redo · Slå för att avlossa AWP!", "Ball ready · Swing to fire AWP!"));
     }
   }
 
@@ -321,7 +323,7 @@ export class Dust2AwpMode implements GameMode {
     this.aimTargetX = clamp(ndcX, -0.78, 0.78);
     this.aimTargetY = clamp(ndcY, -0.58, 0.58);
     this.ctx.audio.ui();
-    this.ctx.setHint("Sikte inriktat · Slå golfbollen för att skjuta AWP!");
+    this.ctx.setHint(L("Sikte inriktat · Slå golfbollen för att skjuta AWP!", "Scope locked · Hit the golf ball to fire AWP!"));
     return true;
   }
 
@@ -465,7 +467,7 @@ export class Dust2AwpMode implements GameMode {
 
       const label = wallbang
         ? (isHeadshot ? "WALLBANG HEADSHOT! +" : "WALLBANG! +") + points
-        : (isHeadshot ? "HEADSHOT! +" : "ELIMINERAD! +") + points;
+        : (isHeadshot ? "HEADSHOT! +" : L("ELIMINERAD! +", "ELIMINATED! +")) + points;
       this.showBanner(label, "hit", 1.35);
       this.showHitmarker(isHeadshot ? "head" : "body");
 
@@ -483,11 +485,11 @@ export class Dust2AwpMode implements GameMode {
       const dx = ndcX - this.aimOffsetX;
       const dy = ndcY - this.aimOffsetY;
       const dirs: string[] = [];
-      if (dx < -0.08) dirs.push("Vänster");
-      else if (dx > 0.08) dirs.push("Höger");
-      if (dy > 0.08) dirs.push("Hög");
-      else if (dy < -0.08) dirs.push("Låg");
-      const missMsg = dirs.length > 0 ? "MISS · " + dirs.join(" / ") : "MISS · Justera sikte";
+      if (dx < -0.08) dirs.push(L("Vänster", "Left"));
+      else if (dx > 0.08) dirs.push(L("Höger", "Right"));
+      if (dy > 0.08) dirs.push(L("Hög", "High"));
+      else if (dy < -0.08) dirs.push(L("Låg", "Low"));
+      const missMsg = dirs.length > 0 ? "MISS · " + dirs.join(" / ") : L("MISS · Justera sikte", "MISS · Adjust aim");
       this.showBanner(missMsg, "miss", 1.05);
     }
 
@@ -497,12 +499,12 @@ export class Dust2AwpMode implements GameMode {
         ? (shotEvent.launchAngle * 180) / Math.PI
         : 6 + shotEvent.loft * 20;
       this.ctx.showStats({
-        shotLabel: hitBot ? (isHeadshot ? "HEADSHOT" : "AWP TRÄFF") : "AWP MISS",
+        shotLabel: hitBot ? (isHeadshot ? "HEADSHOT" : L("AWP TRÄFF", "AWP HIT")) : "AWP MISS",
         measured: shotEvent.ballSpeedMs !== undefined,
         distanceM: Math.round(impactPoint.distanceTo(this.camera.position)),
         ballSpeedMs: speedMs,
         launchAngleDeg: launchDeg,
-        scoreLabel: "Poäng",
+        scoreLabel: L("Poäng", "Score"),
         scoreValue: String(this.score),
       });
     }
@@ -529,11 +531,15 @@ export class Dust2AwpMode implements GameMode {
     const isRoundEnd = nextIdx === 0;
     const nextSec = this.map.sectors[nextIdx];
     if (isRoundEnd) {
-      this.showBanner("RUNDA " + this.round + " KLAR! → RUNDA " + (this.round + 1), "clear", 1.7);
-      this.ctx.setHint("Runda klar! Förflyttar till nästa runda…");
+      this.showBanner(
+        L("RUNDA ", "ROUND ") + this.round + L(" KLAR! → RUNDA ", " CLEAR! → ROUND ") + (this.round + 1),
+        "clear",
+        1.7,
+      );
+      this.ctx.setHint(L("Runda klar! Förflyttar till nästa runda…", "Round cleared! Moving to next round…"));
     } else {
-      this.showBanner("SEKTOR RENSAD! → " + nextSec.name, "clear", 1.55);
-      this.ctx.setHint("Sektor rensad! Rycker fram till " + nextSec.name + "…");
+      this.showBanner(L("SEKTOR RENSAD! → ", "SECTOR CLEARED! → ") + nextSec.name, "clear", 1.55);
+      this.ctx.setHint(L("Sektor rensad! Rycker fram till ", "Sector cleared! Advancing to ") + nextSec.name + "…");
     }
   }
 
@@ -623,7 +629,7 @@ export class Dust2AwpMode implements GameMode {
             for (const b of this.sectorBots[i]) b.group.visible = false;
           }
         }
-        this.ctx.setHint(sec.name + " · Sikta med klick, slå bollen för AWP!");
+        this.ctx.setHint(sec.name + L(" · Sikta med klick, slå bollen för AWP!", " · Click to aim, hit ball to fire AWP!"));
         this.refreshHud();
       }
     } else {
@@ -711,18 +717,18 @@ export class Dust2AwpMode implements GameMode {
       '<div class="d2-top-left">',
       '  <div class="d2-round" data-d2-round>RUNDA 1 · 1/5</div>',
       '  <div class="d2-sector" data-d2-sector>Mid Double Doors</div>',
-      '  <div class="d2-targets-row"><span>MÅL KVAR: <strong data-d2-tcount>3</strong></span><div class="d2-pips" data-d2-pips></div></div>',
+      '  <div class="d2-targets-row"><span><span data-d2-tlabel>' + L("MÅL KVAR:", "TARGETS LEFT:") + '</span> <strong data-d2-tcount>3</strong></span><div class="d2-pips" data-d2-pips></div></div>',
       '</div>',
       '<div class="d2-killfeed" data-d2-kf></div>',
       '<div class="d2-banner" data-d2-banner></div>',
       '<div class="d2-bottom">',
       '  <div class="d2-stats">',
-      '    <div class="d2-stat"><span class="d2-stat-lbl">Poäng</span><span class="d2-stat-val gold" data-d2-score>0</span></div>',
+      '    <div class="d2-stat"><span class="d2-stat-lbl" data-d2-lbl-score>' + L("Poäng", "Score") + '</span><span class="d2-stat-val gold" data-d2-score>0</span></div>',
       '    <div class="d2-stat"><span class="d2-stat-lbl">Headshots</span><span class="d2-stat-val" data-d2-hs>0</span></div>',
-      '    <div class="d2-stat"><span class="d2-stat-lbl">Träff %</span><span class="d2-stat-val" data-d2-acc>100%</span></div>',
-      '    <div class="d2-stat"><span class="d2-stat-lbl">Svit</span><span class="d2-stat-val" data-d2-streak>0</span></div>',
+      '    <div class="d2-stat"><span class="d2-stat-lbl" data-d2-lbl-acc>' + L("Träff %", "Acc %") + '</span><span class="d2-stat-val" data-d2-acc>100%</span></div>',
+      '    <div class="d2-stat"><span class="d2-stat-lbl" data-d2-lbl-streak>' + L("Svit", "Streak") + '</span><span class="d2-stat-val" data-d2-streak>0</span></div>',
       '  </div>',
-      '  <div class="d2-controls-tip">Klicka: sikta · Shift+klick: testskott · Golfslag: avlossa AWP</div>',
+      '  <div class="d2-controls-tip" data-d2-tip>' + L("Klicka: sikta · Shift+klick: testskott · Golfslag: avlossa AWP", "Click: aim · Shift+click: test shot · Golf swing: fire AWP") + '</div>',
       '</div>',
     ].join("");
 
@@ -741,6 +747,7 @@ export class Dust2AwpMode implements GameMode {
     this.hsEl = root.querySelector("[data-d2-hs]");
     this.accEl = root.querySelector("[data-d2-acc]");
     this.streakEl = root.querySelector("[data-d2-streak]");
+    this.unsubLocale = onLocaleChange(() => this.refreshHud());
   }
 
   private showBanner(text: string, kind: "hit" | "clear" | "miss", durationSec: number): void {
@@ -783,7 +790,17 @@ export class Dust2AwpMode implements GameMode {
     const bots = this.getActiveBots();
     const alive = this.getAliveCount();
     if (this.roundEl) {
-      this.roundEl.textContent = "RUNDA " + this.round + " · " + (this.sectorIndex + 1) + "/" + this.map.sectors.length + " · " + sec.callout;
+      this.roundEl.textContent = L("RUNDA ", "ROUND ") + this.round + " · " + (this.sectorIndex + 1) + "/" + this.map.sectors.length + " · " + sec.callout;
+    const tLabel = this.hudRoot?.querySelector("[data-d2-tlabel]");
+    if (tLabel) tLabel.textContent = L("MÅL KVAR:", "TARGETS LEFT:");
+    const lScore = this.hudRoot?.querySelector("[data-d2-lbl-score]");
+    if (lScore) lScore.textContent = L("Poäng", "Score");
+    const lAcc = this.hudRoot?.querySelector("[data-d2-lbl-acc]");
+    if (lAcc) lAcc.textContent = L("Träff %", "Acc %");
+    const lStreak = this.hudRoot?.querySelector("[data-d2-lbl-streak]");
+    if (lStreak) lStreak.textContent = L("Svit", "Streak");
+    const tip = this.hudRoot?.querySelector("[data-d2-tip]");
+    if (tip) tip.textContent = L("Klicka: sikta · Shift+klick: testskott · Golfslag: avlossa AWP", "Click: aim · Shift+click: test shot · Golf swing: fire AWP");
     }
     if (this.sectorEl) this.sectorEl.textContent = sec.name;
     if (this.targetsCountEl) this.targetsCountEl.textContent = String(alive);
@@ -803,6 +820,8 @@ export class Dust2AwpMode implements GameMode {
   }
 
   dispose(): void {
+    this.unsubLocale?.();
+    this.unsubLocale = null;
     if (this.hudRoot) {
       this.hudRoot.remove();
       this.hudRoot = null;

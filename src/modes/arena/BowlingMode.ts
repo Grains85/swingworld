@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, onLocaleChange, t } from "../../i18n/index";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
 import { getOiledMapleTextures } from "../shared/proceduralTextures";
 import { createContactShadow, createHorizonCylinder, loadArenaTexture } from "./proArenaAssets";
@@ -258,6 +259,7 @@ export class BowlingMode implements GameMode {
   private readonly shake = new CameraShake();
 
   private hudBtn: HTMLButtonElement | null = null;
+  private unsubLocale: (() => void) | null = null;
   private keyHandler: ((e: KeyboardEvent) => void) | null = null;
 
   phase: Phase = "ready";
@@ -309,7 +311,7 @@ export class BowlingMode implements GameMode {
     this.buildAlley();
     this.buildPins();
     this.buildParticles();
-    this.drawBanner("BUMPER BOWLING", "Slå bollen — studsa på sidkanterna!", false);
+    this.drawBanner("BUMPER BOWLING", L("Slå bollen — studsa på sidkanterna!", "Hit the ball — bounce off the bumpers!"), false);
   }
 
   private lucky(): boolean {
@@ -661,6 +663,7 @@ export class BowlingMode implements GameMode {
       btn.addEventListener("click", () => this.toggleStrikeRate());
       document.body.appendChild(btn);
       this.hudBtn = btn;
+      this.unsubLocale = onLocaleChange(() => this.updateHudButton());
     }
     this.updateHudButton();
 
@@ -677,6 +680,8 @@ export class BowlingMode implements GameMode {
   }
 
   private unmountHud(): void {
+    this.unsubLocale?.();
+    this.unsubLocale = null;
     if (this.hudBtn) {
       this.hudBtn.remove();
       this.hudBtn = null;
@@ -690,12 +695,12 @@ export class BowlingMode implements GameMode {
   private updateHudButton(): void {
     if (!this.hudBtn) return;
     if (this.strikeRate === 100) {
-      this.hudBtn.textContent = "Strike-läge: 100 % (S)";
+      this.hudBtn.textContent = L("Strike-läge: 100 % (S)", "Strike mode: 100% (S)");
       this.hudBtn.style.background = "linear-gradient(135deg, rgba(255, 79, 216, 0.92), rgba(255, 166, 43, 0.92))";
       this.hudBtn.style.color = "#180a26";
       this.hudBtn.style.border = "2px solid #ffe46b";
     } else {
-      this.hudBtn.textContent = "Strike-läge: 50 % (S)";
+      this.hudBtn.textContent = L("Strike-läge: 50 % (S)", "Strike mode: 50% (S)");
       this.hudBtn.style.background = "rgba(14, 24, 52, 0.86)";
       this.hudBtn.style.color = "#f2f8ff";
       this.hudBtn.style.border = "2px solid rgba(56, 232, 255, 0.72)";
@@ -709,11 +714,11 @@ export class BowlingMode implements GameMode {
     if (this.phase === "ready") {
       this.drawBanner(
         "BUMPER BOWLING",
-        rate === 100 ? "Strike-fest 100 % — alla slag blir strike!" : "Sidkanter PÅ · Strike-läge 50 %",
+        rate === 100 ? L("Strike-fest 100 % — alla slag blir strike!", "Strike party 100% — every shot is a strike!") : L("Sidkanter PÅ · Strike-läge 50 %", "Bumpers ON · Strike mode 50%"),
         false,
       );
       this.ctx.setHint(
-        "Klot " + (this.shots + 1) + " · Strikes: " + this.strikes + " · Strike-läge: " + this.strikeRate + " %",
+        L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-läge: ", " · Strike mode: ") + this.strikeRate + " %",
       );
     }
   }
@@ -737,10 +742,10 @@ export class BowlingMode implements GameMode {
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
-    this.ctx.setHint("Bowling med sidkanter! Strike-läge: " + this.strikeRate + " %");
+    this.ctx.setHint(L("Bowling med sidkanter! Strike-läge: ", "Bumper Bowling! Strike mode: ") + this.strikeRate + " %");
     this.drawBanner(
       "BUMPER BOWLING",
-      this.strikeRate === 100 ? "Strike-fest 100 % — slå iväg klotet!" : "Sidkanter PÅ · Strike-läge 50 %",
+      this.strikeRate === 100 ? L("Strike-fest 100 % — slå iväg klotet!", "Strike party 100% — roll the ball!") : L("Sidkanter PÅ · Strike-läge 50 %", "Bumpers ON · Strike mode 50%"),
       false,
     );
   }
@@ -825,7 +830,7 @@ export class BowlingMode implements GameMode {
 
     this.audio.whoosh();
     this.lastStats = {
-      shotLabel: "Bowling · Klot " + this.shots,
+      shotLabel: L("Bowling · Klot ", "Bowling · Ball ") + this.shots,
       measured: Boolean(event.ballSpeedMs),
       distanceM: 18,
       ballSpeedMs: launch.ballSpeedMs,
@@ -834,7 +839,7 @@ export class BowlingMode implements GameMode {
       scoreValue: String(this.strikes),
     };
     this.ctx.showStats(this.lastStats);
-    this.ctx.setHint("Klotet rullar mot käglorna…");
+    this.ctx.setHint(L("Klotet rullar mot käglorna…", "The ball rolls toward the pins…"));
   }
 
   private spawnSparks(x: number, y: number, z: number, bumperSide: -1 | 1): void {
@@ -942,19 +947,19 @@ export class BowlingMode implements GameMode {
       const bounceNote = this.bumperBounces > 0
         ? " efter " + this.bumperBounces + " kantstuds" + (this.bumperBounces > 1 ? "ar" : "") + "!"
         : "!";
-      this.drawBanner("STRIKE!", "Alla 10 käglor ner" + bounceNote, true);
-      this.ctx.setHint("STRIKE! Alla 10 käglor ner" + bounceNote + " · Strikes: " + this.strikes);
+      this.drawBanner("STRIKE!", L("Alla 10 käglor ner", "All 10 pins down") + bounceNote, true);
+      this.ctx.setHint(L("STRIKE! Alla 10 käglor ner", "STRIKE! All 10 pins down") + bounceNote + " · Strikes: " + this.strikes);
     } else {
       this.score += countToKnock * 15;
       this.lastOutcome = "pins";
       this.audio.blockHit();
       this.audio.collapse();
-      this.drawBanner(countToKnock + " / 10 KÄGLOR!", "Snyggt rull! Redo för nästa klot", false);
-      this.ctx.setHint(countToKnock + " av 10 käglor ner! · Strikes: " + this.strikes);
+      this.drawBanner(countToKnock + L(" / 10 KÄGLOR!", " / 10 PINS!"), L("Snyggt rull! Redo för nästa klot", "Nice roll! Ready for the next ball"), false);
+      this.ctx.setHint(countToKnock + L(" av 10 käglor ner! · Strikes: ", " of 10 pins down! · Strikes: ") + this.strikes);
     }
 
     if (this.lastStats) {
-      this.lastStats.scoreValue = this.strikes + " strikes · " + this.totalPins + " käglor";
+      this.lastStats.scoreValue = this.strikes + " strikes · " + this.totalPins + L(" käglor", " pins");
       this.ctx.showStats(this.lastStats);
     }
   }
@@ -1163,18 +1168,18 @@ export class BowlingMode implements GameMode {
           this.phase = "results";
           this.audio.cheer();
           this.ctx.setChoice({
-            left: "Fortsätt bowla",
-            right: "Meny",
+            left: L("Fortsätt bowla", "Keep bowling"),
+            right: t("common.menu"),
             prompt:
               this.strikes +
-              " strikes på " +
+              L(" strikes på ", " strikes in ") +
               this.shots +
-              " klot! Vänster = fortsätt · Höger = meny",
+              L(" klot! Vänster = fortsätt · Höger = meny", " balls! Left = continue · Right = menu"),
             onLeft: () => {
               this.ctx.setChoice(null);
               this.resetRoll();
               this.ctx.setHint(
-                "Klot " + (this.shots + 1) + " · Strikes: " + this.strikes + " · Strike-läge: " + this.strikeRate + " %",
+                L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-läge: ", " · Strike mode: ") + this.strikeRate + " %",
               );
             },
             onRight: () => this.ctx.enterWorld(),
@@ -1187,7 +1192,7 @@ export class BowlingMode implements GameMode {
             false,
           );
           this.ctx.setHint(
-            "Klot " + (this.shots + 1) + " · Strikes: " + this.strikes + " · Strike-läge: " + this.strikeRate + " %",
+            L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-läge: ", " · Strike mode: ") + this.strikeRate + " %",
           );
         }
       }

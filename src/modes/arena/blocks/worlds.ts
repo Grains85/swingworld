@@ -77,6 +77,8 @@ export const BLOCK_COLORS: Record<number, number> = {
   [Block.CRYSTAL]: 0x55f0ff,
 };
 
+import { L } from "../../../i18n/index";
+
 export type WorldId = "gron-borg" | "oken-pyramider" | "isrike" | "lavaborg";
 export type PlayMode = "range" | "open";
 
@@ -110,9 +112,9 @@ export type WorldTheme = {
 export const WORLD_THEMES: readonly WorldTheme[] = [
   {
     id: "gron-borg",
-    name: "Grön Borg",
-    shortName: "Grön Borg",
-    tagline: "Solig nordisk äng med borgar, stenbroar och väderkvarnar",
+    get name() { return L("Grön Borg", "Green Castle"); },
+    get shortName() { return L("Grön Borg", "Castle"); },
+    get tagline() { return L("Solig nordisk äng med borgar, stenbroar och väderkvarnar", "Sunny Nordic meadow with castles, stone bridges, and windmills"); },
     skyTop: 0x1b74d6,
     skyHorizon: 0xa8dfff,
     skyBottom: 0x6cb85b,
@@ -136,9 +138,9 @@ export const WORLD_THEMES: readonly WorldTheme[] = [
   },
   {
     id: "oken-pyramider",
-    name: "Öken & Pyramider",
-    shortName: "Öken",
-    tagline: "Gyllene sanddyner, trapppyramider, sfinx och oaser",
+    get name() { return L("Öken & Pyramider", "Desert & Pyramids"); },
+    get shortName() { return L("Öken", "Desert"); },
+    get tagline() { return L("Gyllene sanddyner, trapppyramider, sfinx och oaser", "Golden sand dunes, step pyramids, sphinx, and oases"); },
     skyTop: 0x1c79c8,
     skyHorizon: 0xf7d89c,
     skyBottom: 0xd9a85b,
@@ -162,9 +164,9 @@ export const WORLD_THEMES: readonly WorldTheme[] = [
   },
   {
     id: "isrike",
-    name: "Isrike",
-    shortName: "Isrike",
-    tagline: "Norrsken, kristallslott, frusna broar och snöborgar",
+    get name() { return L("Isrike", "Ice Kingdom"); },
+    get shortName() { return L("Isrike", "Ice"); },
+    get tagline() { return L("Norrsken, kristallslott, frusna broar och snöborgar", "Northern lights, crystal castles, frozen bridges, and snow forts"); },
     skyTop: 0x123e7a,
     skyHorizon: 0x9de2f7,
     skyBottom: 0xcbe8f5,
@@ -188,9 +190,9 @@ export const WORLD_THEMES: readonly WorldTheme[] = [
   },
   {
     id: "lavaborg",
-    name: "Lavaborg",
-    shortName: "Lavaborg",
-    tagline: "Vulkanskymning, obsidianborgar, lavafloder och eldkristaller",
+    get name() { return L("Lavaborg", "Lava Fortress"); },
+    get shortName() { return L("Lavaborg", "Lava"); },
+    get tagline() { return L("Vulkanskymning, obsidianborgar, lavafloder och eldkristaller", "Volcanic dusk, obsidian fortresses, lava rivers, and fire crystals"); },
     skyTop: 0x36173d,
     skyHorizon: 0xeb703d,
     skyBottom: 0x4f2218,

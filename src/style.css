@@ -1012,3 +1012,58 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
   display: none !important;
 }
 
+
+/* Sleek GSPro-style SV | EN language pill toggle */
+.gs-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  gap: 2px;
+}
+
+.gs-lang-btn {
+  padding: 4px 9px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  line-height: 1.1;
+  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.gs-lang-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.gs-lang-btn.active {
+  background: linear-gradient(180deg, #2799ff 0%, #0e72e3 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(14, 114, 227, 0.42);
+}
+
+.menu-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.start-lang-switch {
+  background: rgba(11, 16, 23, 0.72);
+  border-color: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+}
+
+.topbar-lang-switch {
+  background: rgba(11, 16, 23, 0.78);
+  border-color: rgba(255, 255, 255, 0.2);
+}

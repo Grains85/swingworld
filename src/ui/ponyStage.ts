@@ -1,3 +1,4 @@
+import { L, t } from "../i18n/index";
 import { herd,type PonyChoice } from "../modes/pony/herd";
 export type FeedPony=PonyChoice;
 
@@ -83,7 +84,7 @@ export class PonyStage {
     this.preload();
   }
 
-  showPlay(hint = "Slå ut bollen!", pony: FeedPony = this.chosen): void {
+  showPlay(hint = L("Slå ut bollen!", "Hit the ball out!"), pony: FeedPony = this.chosen): void {
     this.visible = true;
     this.chosen = pony;
     this.root.classList.remove("hidden");
@@ -100,7 +101,7 @@ export class PonyStage {
     this.play.classList.toggle("fetch", state === "fetch");
   }
 
-  showFeed(pony: FeedPony, hint = "Slå åt vänster eller höger"): void {
+  showFeed(pony: FeedPony, hint = t("choice.prompt")): void {
     this.visible = true;
     this.chosen = pony;
     this.root.classList.remove("hidden");
@@ -111,10 +112,10 @@ export class PonyStage {
     this.feed.dataset.pony=herd[pony].name;
     this.left.classList.remove("picked", "pending", "hidden");
     this.right.classList.remove("picked", "pending", "hidden");
-    this.setChoices("Äpple", "Morot");
+    this.setChoices(L("Äpple", "Apple"), L("Morot", "Carrot"));
   }
 
-  showSelect(left: string, right: string, hint = "Slå åt vänster eller höger"): void {
+  showSelect(left: string, right: string, hint = t("choice.prompt")): void {
     this.visible = true;
     this.root.classList.remove("hidden");
     this.play.classList.remove("hidden");
@@ -154,7 +155,7 @@ export class PonyStage {
     this.feed.classList.add("eating");
     this.left.classList.toggle("picked", kind === "apple");
     this.right.classList.toggle("picked", kind === "carrot");
-    this.feedHint.textContent = kind === "apple" ? "Äpple! Ponnyn blir glad" : "Morot! Ponnyn blir glad";
+    this.feedHint.textContent = kind === "apple" ? L("Äpple! Ponnyn blir glad", "Apple! The pony is happy") : L("Morot! Ponnyn blir glad", "Carrot! The pony is happy");
   }
 
   hide(): void {
@@ -190,11 +191,13 @@ export class PonyStage {
   }
 
   private applyTreatArt(card: HTMLElement, art: HTMLImageElement, label: string): void {
-    const treat = label === "Äpple" || label === "Morot";
+    const isApple = label === "Äpple" || label === "Apple";
+    const isCarrot = label === "Morot" || label === "Carrot";
+    const treat = isApple || isCarrot;
     card.classList.toggle("plain", !treat);
     art.classList.toggle("hidden", !treat);
-    if (label === "Äpple") art.src = "/pony/apple.png";
-    if (label === "Morot") art.src = "/pony/carrot.png";
+    if (isApple) art.src = "/pony/apple.png";
+    if (isCarrot) art.src = "/pony/carrot.png";
   }
 
   private preload(): void {

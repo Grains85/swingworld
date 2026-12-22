@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -377,7 +378,7 @@ export class RobotFieldMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint("Robotfältet! Röj en korridor mot den lysande kärnan (5 slag)");
+    this.ctx.setHint(L("Robotfältet! Röj en korridor mot den lysande kärnan (5 slag)", "Robot Field! Clear a corridor toward the glowing core (5 shots)"));
   }
 
   private resetBall(): void {
@@ -395,7 +396,7 @@ export class RobotFieldMode implements GameMode {
   }
 
   onBallReady(_event: BallReadyEvent): void {
-    if (this.phase === "ready") this.ctx.setHint("Slag " + (this.shots + 1) + " / " + TOTAL_SHOTS + " · Sikta på nya robotar!");
+    if (this.phase === "ready") this.ctx.setHint(L("Slag ", "Shot ") + (this.shots + 1) + " / " + TOTAL_SHOTS + L(" · Sikta på nya robotar!", " · Aim at new robots!"));
   }
 
   onImpact(): void {
@@ -429,7 +430,7 @@ export class RobotFieldMode implements GameMode {
         this.coreMat.color.setHex(0xffd23f);
         this.coreMat.emissive.setHex(0xff9a00);
         this.audio.coreHit();
-        this.ctx.setHint("KÄRNTRÄFF! +150 bonuspoäng!");
+        this.ctx.setHint(L("KÄRNTRÄFF! +150 bonuspoäng!", "CORE HIT! +150 bonus points!"));
       }
     }
     return newlyHit;
@@ -450,14 +451,14 @@ export class RobotFieldMode implements GameMode {
     this.audio.whoosh();
     this.gsproCam.beginShot(this.camera, this.ball.position, this.path, this.duration, launch.direction);
     this.ctx.showStats({
-      shotLabel: "Slag " + this.shots + " / " + TOTAL_SHOTS,
+      shotLabel: L("Slag ", "Shot ") + this.shots + " / " + TOTAL_SHOTS,
       measured: flight.stats.measured,
       distanceM: Math.round(flight.stats.distance * 10) / 10,
       gameDistanceM: Math.round(flight.stats.gameDistance),
       multiplierLabel: "×10",
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Täckning",
+      scoreLabel: L("Täckning", "Coverage"),
       scoreValue: this.coveragePercent() + "%",
     });
   }
@@ -507,7 +508,7 @@ export class RobotFieldMode implements GameMode {
         this.phase = "resolve";
         this.gsproCam.triggerImpact(0.2, 0.25);
         this.timer = 0;
-        this.ctx.setHint(this.lastShotHits > 0 ? this.lastShotHits + " nya robotar röjda! Täckning " + this.coveragePercent() + "%" : "Redan röjt område! Sikta åt ett nytt håll!");
+        this.ctx.setHint(this.lastShotHits > 0 ? this.lastShotHits + L(" nya robotar röjda! Täckning ", " new robots cleared! Coverage ") + this.coveragePercent() + "%" : L("Redan röjt område! Sikta åt ett nytt håll!", "Already cleared! Aim a new way!"));
       }
     } else if (this.phase === "resolve") {
       this.timer += dt;
@@ -517,11 +518,11 @@ export class RobotFieldMode implements GameMode {
           this.phase = "overview";
           this.overviewTimer = 0;
           this.audio.cheer();
-          this.ctx.setHint("Översikt över ditt röjda mönster!");
+          this.ctx.setHint(L("Översikt över ditt röjda mönster!", "Overview of your cleared pattern!"));
         } else {
           this.resetBall();
           this.phase = "ready";
-          this.ctx.setHint("Slag " + (this.shots + 1) + " / " + TOTAL_SHOTS + " · Täckning " + this.coveragePercent() + "%");
+          this.ctx.setHint(L("Slag ", "Shot ") + (this.shots + 1) + " / " + TOTAL_SHOTS + L(" · Täckning ", " · Coverage ") + this.coveragePercent() + "%");
         }
       }
     } else if (this.phase === "overview") {
@@ -530,12 +531,12 @@ export class RobotFieldMode implements GameMode {
       this.camera.lookAt(0, 0, -32);
       if (this.overviewTimer >= 1.8) {
         this.phase = "results";
-        const coreTxt = this.coreHit ? " · Kärnträff!" : "";
-        this.ctx.showResults(true, "Robotfältet: " + this.clearedTotal + " robotar (" + this.coveragePercent() + "%)" + coreTxt + " · " + this.score + " p");
+        const coreTxt = this.coreHit ? L(" · Kärnträff!", " · Core hit!") : "";
+        this.ctx.showResults(true, L("Robotfältet: ", "Robot Field: ") + this.clearedTotal + L(" robotar (", " robots (") + this.coveragePercent() + "%)" + coreTxt + " · " + this.score + L(" p", " pts"));
         this.ctx.setChoice({
-          left: "Spela igen",
-          right: "Meny",
-          prompt: "Vänster för att spela igen · Höger för meny",
+          left: t("common.playAgain"),
+          right: t("common.menu"),
+          prompt: L("Vänster för att spela igen · Höger för meny", "Left to play again · Right for menu"),
           onLeft: () => this.restart(),
           onRight: () => this.ctx.enterWorld(),
           onStraightDouble: () => this.ctx.enterWorld(),

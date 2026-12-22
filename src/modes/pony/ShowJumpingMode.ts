@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { getFaluRedPlankTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
 import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
@@ -42,10 +43,10 @@ type Sparkle = {
 };
 
 const OBSTACLE_CYCLE: { kind: ObstacleKind; label: string; height: number }[] = [
-  { kind: "oxer", label: "Blomster-oxer", height: 1.05 },
-  { kind: "water", label: "Vattengrav", height: 0.9 },
-  { kind: "rainbow", label: "Regnbågsmur", height: 1.15 },
-  { kind: "rose", label: "Rosenhäck", height: 1.0 },
+  { kind: "oxer", get label() { return L("Blomster-oxer", "Flower Oxer"); }, height: 1.05 },
+  { kind: "water", get label() { return L("Vattengrav", "Water Jump"); }, height: 0.9 },
+  { kind: "rainbow", get label() { return L("Regnbågsmur", "Rainbow Wall"); }, height: 1.15 },
+  { kind: "rose", get label() { return L("Rosenhäck", "Rose Hedge"); }, height: 1.0 },
 ];
 
 export class ShowJumpingMode implements GameMode {
@@ -502,7 +503,7 @@ export class ShowJumpingMode implements GameMode {
     this.spawnHorse();
     this.positionForObstacle(0);
     this.phase = "ready";
-    this.ctx.setHint("Hopptävling! Hinder 1: Blomster-oxer · Slå bollen!");
+    this.ctx.setHint(L("Hopptävling! Hinder 1: Blomster-oxer · Slå bollen!", "Show Jumping! Fence 1: Flower Oxer · Hit the ball!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -552,25 +553,25 @@ export class ShowJumpingMode implements GameMode {
       this.jumpHeight = obs.height + 1.45;
       this.score += 30;
       this.rosettes += 1;
-      this.ctx.setHint("Praktfullt språng över " + obs.label + "! Guldrosett!");
+      this.ctx.setHint(L("Praktfullt språng över ", "Magnificent leap over ") + obs.label + L("! Guldrosett!", "! Gold rosette!"));
     } else if (power >= 0.34) {
       this.jumpOutcome = "good";
       this.jumpHeight = obs.height + 0.95;
       this.score += 20;
       this.rosettes += 1;
-      this.ctx.setHint("Fint hopp över " + obs.label + "! Rosett!");
+      this.ctx.setHint(L("Fint hopp över ", "Great jump over ") + obs.label + L("! Rosett!", "! Rosette!"));
     } else if (this.shots % 5 !== 0) {
       // Very forgiving bounce-clear on gentle shots
       this.jumpOutcome = "bounce";
       this.jumpHeight = obs.height + 0.5;
       this.score += 15;
       this.rosettes += 1;
-      this.ctx.setHint("Gulligt studshopp! Ponnyn klarar " + obs.label + "!");
+      this.ctx.setHint(L("Gulligt studshopp! Ponnyn klarar ", "Cute bouncy hop! The pony clears ") + obs.label + "!");
     } else {
       this.jumpOutcome = "tap";
       this.jumpHeight = obs.height + 0.28;
       this.score += 10;
-      this.ctx.setHint("Liten petning — men ponnyn skuttar glatt vidare!");
+      this.ctx.setHint(L("Liten petning — men ponnyn skuttar glatt vidare!", "Light rail tap — the pony happily hops on!"));
     }
 
     this.jumpStart.copy(this.horse ? this.horse.position : this.ball.position);
@@ -582,12 +583,12 @@ export class ShowJumpingMode implements GameMode {
 
     const estDist = event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1);
     this.ctx.showStats({
-      shotLabel: "Hopp " + this.shots + " · " + obs.label,
+      shotLabel: L("Hopp ", "Jump ") + this.shots + " · " + obs.label,
       measured: event.totalDistance !== undefined,
       distanceM: estDist,
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Rosetter",
+      scoreLabel: L("Rosetter", "Rosettes"),
       scoreValue: String(this.rosettes),
     });
   }
@@ -679,17 +680,17 @@ export class ShowJumpingMode implements GameMode {
         }
         if (this.shots > 0 && this.shots % 10 === 0) {
           this.phase = "milestone";
-          this.ctx.setHint(this.rosettes + " rosetter efter " + this.shots + " hopp! Fortsätt?");
+          this.ctx.setHint(this.rosettes + L(" rosetter efter ", " rosettes in ") + this.shots + L(" hopp! Fortsätt?", " jumps! Continue?"));
           this.ctx.setChoice({
-            left: "Fortsätt hoppa",
-            right: "Meny",
-            prompt: "Vänster: Fortsätt hoppa · Höger eller 2×rakt: Meny",
+            left: L("Fortsätt hoppa", "Keep jumping"),
+            right: t("common.menu"),
+            prompt: L("Vänster: Fortsätt hoppa · Höger eller 2×rakt: Meny", "Left: Keep jumping · Right or 2×straight: Menu"),
             onLeft: () => {
               this.positionForObstacle(this.currentIndex);
               this.phase = "ready";
               this.ctx.setChoice(null);
               const next = this.obstacles[this.currentIndex];
-              this.ctx.setHint("Hopp " + (this.shots + 1) + ": " + next.label + " · Slå bollen!");
+              this.ctx.setHint(L("Hopp ", "Jump ") + (this.shots + 1) + ": " + next.label + L(" · Slå bollen!", " · Hit the ball!"));
             },
             onRight: () => this.ctx.enterWorld(),
             onStraightDouble: () => this.ctx.enterWorld(),
@@ -698,7 +699,7 @@ export class ShowJumpingMode implements GameMode {
           this.positionForObstacle(this.currentIndex);
           this.phase = "ready";
           const next = this.obstacles[this.currentIndex];
-          this.ctx.setHint("Hopp " + (this.shots + 1) + ": " + next.label + " · Slå bollen!");
+          this.ctx.setHint(L("Hopp ", "Jump ") + (this.shots + 1) + ": " + next.label + L(" · Slå bollen!", " · Hit the ball!"));
         }
       }
     } else if (this.phase === "ready") {

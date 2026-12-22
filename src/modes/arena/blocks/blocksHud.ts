@@ -1,3 +1,4 @@
+import { L } from "../../../i18n/index";
 import { WORLD_THEMES, type PlayMode, type WorldId } from "./worlds";
 
 export type BlocksHudCallbacks = {
@@ -128,7 +129,7 @@ export class BlocksHud {
     modeGroup.className = "blocks-hud-group";
     const modes: { id: PlayMode; label: string }[] = [
       { id: "range", label: "Range" },
-      { id: "open", label: "Öppen värld" },
+      { id: "open", label: L("Öppen värld", "Open world") },
     ];
     for (const m of modes) {
       const btn = document.createElement("button");
@@ -171,7 +172,7 @@ export class BlocksHud {
 
     const aimBadge = document.createElement("span");
     aimBadge.className = "blocks-hud-aim";
-    aimBadge.textContent = "Klicka: sikta · Shift+klick: testslag";
+    aimBadge.textContent = L("Klicka: sikta · Shift+klick: testslag", "Click: aim · Shift+click: test shot");
 
     root.append(modeGroup, worldGroup, compass, aimBadge);
     document.body.appendChild(root);
@@ -186,9 +187,13 @@ export class BlocksHud {
   sync(mode: PlayMode, worldId: WorldId, compass: CompassState): void {
     for (const [id, btn] of this.modeButtons) {
       btn.classList.toggle("active", id === mode);
+      if (id === "open") btn.textContent = L("Öppen värld", "Open world");
     }
+    if (this.aimBadgeEl) this.aimBadgeEl.textContent = L("Klicka: sikta · Shift+klick: testslag", "Click: aim · Shift+click: test shot");
     for (const [id, btn] of this.worldButtons) {
       btn.classList.toggle("active", id === worldId);
+      const theme = WORLD_THEMES.find((w) => w.id === id);
+      if (theme) btn.textContent = theme.shortName;
     }
     if (this.compassEl && this.compassLabelEl && this.compassProgEl) {
       this.compassEl.classList.toggle("hidden", !compass.visible);
@@ -196,9 +201,9 @@ export class BlocksHud {
         this.compassLabelEl.textContent =
           compass.landmarkName + " · " + Math.round(compass.distanceM) + " m";
         this.compassProgEl.textContent =
-          "Raserade: " +
+          L("Raserade: ", "Demolished: ") +
           compass.demolished +
-          " · Block: " +
+          L(" · Block: ", " · Blocks: ") +
           compass.blocksDestroyed;
       }
     }

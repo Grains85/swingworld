@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, onLocaleChange } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
 import { createBallState, GRAVITY, stepBall, type BallState } from "../../physics/golfBall";
@@ -92,9 +93,9 @@ function solveBallisticPitch(targetX: number, targetY: number, speed: number): n
 function formatCallout(hit: DartHit): string {
   if (hit.ring === "inner-bull") return "BULLSEYE · 50";
   if (hit.ring === "outer-bull") return "YTTERBULL · 25";
-  if (hit.ring === "triple") return "TRIPPEL " + hit.segment + " · " + hit.points;
-  if (hit.ring === "double") return "DUBBEL " + hit.segment + " · " + hit.points;
-  if (hit.ring === "single") return "SINGEL " + hit.segment + " · " + hit.points;
+  if (hit.ring === "triple") return L("TRIPPEL ", "TRIPLE ") + hit.segment + " · " + hit.points;
+  if (hit.ring === "double") return L("DUBBEL ", "DOUBLE ") + hit.segment + " · " + hit.points;
+  if (hit.ring === "single") return L("SINGEL ", "SINGLE ") + hit.segment + " · " + hit.points;
   return "MISS · 0";
 }
 
@@ -137,6 +138,9 @@ export class DartMode implements GameMode {
   private calloutTimer = 0;
 
   private styleEl: HTMLStyleElement | null = null;
+  private unsubLocale: (() => void) | null = null;
+  private resetBtnEl: HTMLButtonElement | null = null;
+  private footerHintEl: HTMLElement | null = null;
   private hudRoot: HTMLDivElement | null = null;
   private calloutEl: HTMLDivElement | null = null;
   private scoreBigEl: HTMLDivElement | null = null;
@@ -431,17 +435,17 @@ export class DartMode implements GameMode {
       this.shake.kick(0.32);
       this.fx.burstSparks(worldImpact, 0x34d399, 36);
       this.fx.spawnShockwave(worldImpact, 0xf3cd7a, 1.35, true);
-      this.showCallout("CHECKOUT! " + hit.label + " (" + this.match.totalDarts + " pilar)", "checkout", 3.6);
+      this.showCallout("CHECKOUT! " + hit.label + " (" + this.match.totalDarts + L(" pilar)", " darts)"), "checkout", 3.6);
     } else if (res.busted) {
       this.ctx.audio.dartBust();
       this.shake.kick(0.18);
-      this.showCallout("BUST! Återgår till " + this.match.remaining, "bust", 2.5);
+      this.showCallout(L("BUST! Återgår till ", "BUST! Back to ") + this.match.remaining, "bust", 2.5);
     } else if (res.is180) {
       this.ctx.audio.dart180();
       this.shake.kick(0.34);
       this.fx.burstSparks(worldImpact, 0xf3cd7a, 42);
       this.fx.spawnShockwave(worldImpact, 0xf3cd7a, 1.5, true);
-      this.showCallout("180! MAXPOÄNG!", "gold", 3.4);
+      this.showCallout(L("180! MAXPOÄNG!", "180! MAXIMUM!"), "gold", 3.4);
     } else {
       this.ctx.audio.dartHit(hit.ring);
       if (hit.ring === "inner-bull" || hit.ring === "triple") {
@@ -500,7 +504,7 @@ export class DartMode implements GameMode {
     const formats: Array<{ id: DartGameFormat; label: string }> = [
       { id: "501", label: "501" },
       { id: "301", label: "301" },
-      { id: "free", label: "Fri träning" },
+      { id: "free", label: L("Fri träning", "Free Practice") },
     ];
     for (const f of formats) {
       const btn = document.createElement("button");
@@ -531,7 +535,8 @@ export class DartMode implements GameMode {
     const resetBtn = document.createElement("button");
     resetBtn.type = "button";
     resetBtn.className = "dt-btn-subtle";
-    resetBtn.textContent = "Ny omgång";
+    resetBtn.textContent = L("Ny omgång", "New leg");
+    this.resetBtnEl = resetBtn;
     resetBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
     resetBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -541,7 +546,7 @@ export class DartMode implements GameMode {
 
     const aimChip = document.createElement("div");
     aimChip.className = "dt-aim-chip";
-    aimChip.innerHTML = "Sikte: <b>BULL</b>";
+    aimChip.innerHTML = L("Sikte: ", "Aim: ") + "<b>BULL</b>";
     topLeft.appendChild(aimChip);
     this.aimChipEl = aimChip;
 
@@ -623,15 +628,19 @@ export class DartMode implements GameMode {
 
     const footer = document.createElement("div");
     footer.className = "dt-footer-hint";
-    footer.textContent = "Klicka på tavlan för sikte · Shift+klick: testslag";
+    footer.textContent = L("Klicka på tavlan för sikte · Shift+klick: testslag", "Click board to aim · Shift+click: test shot");
+    this.footerHintEl = footer;
     root.appendChild(footer);
 
     document.body.classList.add("dart-active");
     document.body.appendChild(root);
     this.hudRoot = root;
+    this.unsubLocale = onLocaleChange(() => this.refreshHud());
   }
 
   private unmountHud(): void {
+    this.unsubLocale?.();
+    this.unsubLocale = null;
     if (typeof document !== "undefined") document.body?.classList.remove("dart-active");
     this.hudRoot?.remove();
     this.hudRoot = null;
@@ -650,7 +659,7 @@ export class DartMode implements GameMode {
   private refreshAimChip(localX: number, localY: number): void {
     if (!this.aimChipEl) return;
     const preview = scoreDartHit(localX, localY, BOARD_RADIUS);
-    this.aimChipEl.innerHTML = "Sikte: <b>" + preview.label + "</b>";
+    this.aimChipEl.innerHTML = L("Sikte: ", "Aim: ") + "<b>" + preview.label + "</b>";
   }
 
   private refreshHud(): void {
@@ -659,22 +668,34 @@ export class DartMode implements GameMode {
 
     for (const [id, btn] of this.formatBtns.entries()) {
       btn.classList.toggle("active", m.format === id);
+      if (id === "free") btn.textContent = L("Fri träning", "Free Practice");
+    }
+    if (this.resetBtnEl) {
+      this.resetBtnEl.textContent = L("Ny omgång", "New leg");
+    }
+    if (this.footerHintEl) {
+      this.footerHintEl.textContent = L(
+        "Klicka på tavlan för sikte · Shift+klick: testslag",
+        "Click board to aim · Shift+click: test shot",
+      );
     }
 
     if (this.doubleOutBtn) {
       this.doubleOutBtn.style.display = m.format === "free" ? "none" : "";
-      this.doubleOutBtn.textContent = m.doubleOut ? "Dubbel ut" : "Rak utgång";
+      this.doubleOutBtn.textContent = m.doubleOut
+        ? L("Dubbel ut", "Double Out")
+        : L("Rak utgång", "Straight Out");
       this.doubleOutBtn.classList.toggle("on", m.doubleOut);
     }
 
     if (this.kickerEl) {
       this.kickerEl.textContent =
         m.format === "free"
-          ? "FRI TRÄNING"
-          : m.format + " · " + (m.doubleOut ? "DUBBEL UT" : "RAK UTGÅNG");
+          ? L("FRI TRÄNING", "FREE PRACTICE")
+          : m.format + " · " + (m.doubleOut ? L("DUBBEL UT", "DOUBLE OUT") : L("RAK UTGÅNG", "STRAIGHT OUT"));
     }
     if (this.roundEl) {
-      this.roundEl.textContent = "Runda " + m.visitNumber;
+      this.roundEl.textContent = L("Runda ", "Round ") + m.visitNumber;
     }
 
     if (this.scoreBigEl) {
@@ -682,11 +703,11 @@ export class DartMode implements GameMode {
     }
     if (this.scoreSubEl) {
       if (m.checkedOut) {
-        this.scoreSubEl.textContent = "CHECKOUT · " + m.totalDarts + " pilar";
+        this.scoreSubEl.textContent = "CHECKOUT · " + m.totalDarts + L(" pilar", " darts");
       } else if (m.format === "free") {
-        this.scoreSubEl.textContent = "Totalpoäng";
+        this.scoreSubEl.textContent = L("Totalpoäng", "Total score");
       } else {
-        this.scoreSubEl.textContent = "Kvar";
+        this.scoreSubEl.textContent = L("Kvar", "Remaining");
       }
     }
 
@@ -711,7 +732,7 @@ export class DartMode implements GameMode {
       if (!d) {
         const isNext = !m.visitComplete && !m.checkedOut && i === m.visitDarts.length;
         slot.className = isNext ? "dt-slot next" : "dt-slot";
-        slot.textContent = isNext ? "Pil " + (i + 1) : "–";
+        slot.textContent = isNext ? L("Pil ", "Dart ") + (i + 1) : "–";
       } else {
         let cls = "dt-slot filled";
         if (d.ring === "triple") cls = "dt-slot triple";
@@ -730,13 +751,13 @@ export class DartMode implements GameMode {
     const avg = getThreeDartAverage(m);
     if (m.format === "free") {
       const dispPct = m.totalDarts > 0 ? Math.round(getMeanDispersionRatio(m) * 100) + "%" : "–";
-      this.setStat(0, "Snitt / 3", avg.toFixed(1));
+      this.setStat(0, L("Snitt / 3", "Avg / 3"), avg.toFixed(1));
       this.setStat(1, "Bull / Tri", m.bullCount + " / " + m.tripleCount);
-      this.setStat(2, "Spridning", dispPct);
+      this.setStat(2, L("Spridning", "Spread"), dispPct);
     } else {
-      this.setStat(0, "Snitt / 3", avg.toFixed(1));
-      this.setStat(1, "Bästa", String(m.bestVisit));
-      this.setStat(2, "Pilar", String(m.totalDarts));
+      this.setStat(0, L("Snitt / 3", "Avg / 3"), avg.toFixed(1));
+      this.setStat(1, L("Bästa", "Best"), String(m.bestVisit));
+      this.setStat(2, L("Pilar", "Darts"), String(m.totalDarts));
     }
 
     this.refreshAimChip(this.aimX, this.aimY);

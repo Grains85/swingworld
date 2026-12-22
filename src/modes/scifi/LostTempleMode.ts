@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, onLocaleChange, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
@@ -100,6 +101,7 @@ export class LostTempleMode implements GameMode {
 
   // Tactical Sci-Fi HUD DOM
   private hudRoot: HTMLDivElement | null = null;
+  private unsubLocale: (() => void) | null = null;
   private calloutEl: HTMLDivElement | null = null;
   private calloutTimer = 0;
   private gameOverEl: HTMLDivElement | null = null;
@@ -306,6 +308,7 @@ export class LostTempleMode implements GameMode {
     this.lookTarget.copy(lookAt);
     this.camera.lookAt(lookAt);
     this.syncHud();
+    this.unsubLocale = onLocaleChange(() => this.syncHud());
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -488,12 +491,12 @@ export class LostTempleMode implements GameMode {
     this.audio.tnt();
 
     this.ctx.showStats({
-      shotLabel: this.playMode === "range" ? "Orbital Artilleri" : "Siege Artilleri",
+      shotLabel: this.playMode === "range" ? L("Orbital Artilleri", "Orbital Artillery") : L("Siege Artilleri", "Siege Artillery"),
       measured: event.ballSpeedMs !== undefined,
       distanceM: Math.round(this.aimDistanceM ?? 0),
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: this.playMode === "range" ? "Eliminerade" : "Våg",
+      scoreLabel: this.playMode === "range" ? L("Eliminerade", "Eliminated") : L("Våg", "Wave"),
       scoreValue: this.playMode === "range" ? String(this.rangeKills) : String(this.wave),
     });
     this.syncHud();
@@ -563,12 +566,12 @@ export class LostTempleMode implements GameMode {
         if (res.byFaction.protoss > 0) parts.push(res.byFaction.protoss + " Protoss");
         if (res.byFaction.terran > 0) parts.push(res.byFaction.terran + " Terran");
         this.showCallout(
-          "ORBITAL TRÄFF! ×" + res.kills + " (" + carryDist + " m)",
+          L("ORBITAL TRÄFF! ×", "ORBITAL HIT! ×") + res.kills + " (" + carryDist + " m)",
           parts.join(" · "),
           "#fbbf24",
         );
       } else {
-        this.showCallout("NEDSLAG " + carryDist + " m", "Ingen enhet i sprängradien — justera siktet!", "#94a3b8");
+        this.showCallout(L("NEDSLAG ", "IMPACT ") + carryDist + " m", L("Ingen enhet i sprängradien — justera siktet!", "No units in blast radius — adjust your aim!"), "#94a3b8");
       }
       this.syncHud();
       return;
@@ -604,27 +607,27 @@ export class LostTempleMode implements GameMode {
 
       if (res.ultralisksKilled > 0) {
         this.audio.cheer();
-        this.showCallout("ULTRALISK ELIMINERAD! ×" + res.kills, "Direktträff på " + carryDist + " m!", "#facc15");
+        this.showCallout(L("ULTRALISK ELIMINERAD! ×", "ULTRALISK ELIMINATED! ×") + res.kills, L("Direktträff på ", "Direct hit at ") + carryDist + " m!", "#facc15");
       } else if (res.kills >= 4) {
         this.audio.cheer();
         this.showCallout(
-          (isEmp ? "EMP-DIREKTTRÄFF! ×" : "DIREKTTRÄFF! ×") + res.kills,
-          carryDist + " m · Svärm utplånad!",
+          (isEmp ? L("EMP-DIREKTTRÄFF! ×", "EMP DIRECT HIT! ×") : L("DIREKTTRÄFF! ×", "DIRECT HIT! ×")) + res.kills,
+          carryDist + L(" m · Svärm utplånad!", " m · Swarm obliterated!"),
           isEmp ? "#38bdf8" : "#fbbf24",
         );
       } else if (res.kills > 0) {
         this.showCallout(
-          "TRÄFF! ×" + res.kills + " (" + carryDist + " m)",
-          this.empReady ? "EMP ÖVERLADDAD på nästa skott!" : "Bra precision — håll svärmen borta!",
+          L("TRÄFF! ×", "HIT! ×") + res.kills + " (" + carryDist + " m)",
+          this.empReady ? L("EMP ÖVERLADDAD på nästa skott!", "EMP OVERCHARGED on next shot!") : L("Bra precision — håll svärmen borta!", "Great accuracy — hold back the swarm!"),
           "#4ade80",
         );
       } else {
-        this.showCallout("SKADA PÅ MÅL (" + carryDist + " m)", "Ultralisk/Hydralisk sårad — följ upp!", "#fb923c");
+        this.showCallout(L("SKADA PÅ MÅL (", "TARGET DAMAGED (") + carryDist + " m)", L("Ultralisk/Hydralisk sårad — följ upp!", "Ultralisk/Hydralisk wounded — follow up!"), "#fb923c");
       }
     } else {
       this.streak = 0;
       this.empReady = false;
-      this.showCallout("MISS (" + carryDist + " m)", "Zerg-svärmen avancerar uppför rampen!", "#f87171");
+      this.showCallout("MISS (" + carryDist + " m)", L("Zerg-svärmen avancerar uppför rampen!", "The Zerg swarm advances up the ramp!"), "#f87171");
     }
 
     this.syncHud();
@@ -645,10 +648,10 @@ export class LostTempleMode implements GameMode {
       const spawned = this.swarm.spawnWave(this.wave);
       this.audio.cheer();
       this.showCallout(
-        "VÅG " + (this.wave - 1) + " RENSAD! +10% BAS-HP",
+        L("VÅG ", "WAVE ") + (this.wave - 1) + L(" RENSAD! +10% BAS-HP", " CLEARED! +10% BASE HP"),
         spawned.hasUltralisk
-          ? "VARNING: ULTRALISK BOSS I VÅG " + this.wave + "!"
-          : "Våg " + this.wave + " anfaller (" + spawned.total + " Zerg)!",
+          ? L("VARNING: ULTRALISK BOSS I VÅG ", "WARNING: ULTRALISK BOSS IN WAVE ") + this.wave + "!"
+          : L("Våg ", "Wave ") + this.wave + L(" anfaller (", " incoming (") + spawned.total + " Zerg)!",
         spawned.hasUltralisk ? "#f87171" : "#38bdf8",
       );
       this.phase = "ready";
@@ -855,8 +858,8 @@ export class LostTempleMode implements GameMode {
     root.innerHTML =
       '<div id="lt-topbar" style="position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:rgba(7,13,24,0.86);border:1px solid rgba(56,189,248,0.45);border-radius:14px;padding:9px 18px;box-shadow:0 8px 28px rgba(0,0,0,0.55);backdrop-filter:blur(8px);pointer-events:auto;">' +
       '  <div style="display:flex;background:rgba(15,23,42,0.9);border-radius:9px;padding:3px;border:1px solid rgba(148,163,184,0.28);">' +
-      '    <button id="lt-mode-survival" style="border:none;border-radius:7px;padding:6px 13px;font-weight:800;font-size:13px;cursor:pointer;letter-spacing:0.4px;transition:all 0.15s;">Överlevnad</button>' +
-      '    <button id="lt-mode-range" style="border:none;border-radius:7px;padding:6px 13px;font-weight:800;font-size:13px;cursor:pointer;letter-spacing:0.4px;transition:all 0.15s;">Slagfälts-Range</button>' +
+      '    <button id="lt-mode-survival" style="border:none;border-radius:7px;padding:6px 13px;font-weight:800;font-size:13px;cursor:pointer;letter-spacing:0.4px;transition:all 0.15s;">' + L("Överlevnad", "Survival") + '</button>' +
+      '    <button id="lt-mode-range" style="border:none;border-radius:7px;padding:6px 13px;font-weight:800;font-size:13px;cursor:pointer;letter-spacing:0.4px;transition:all 0.15s;">' + L("Slagfälts-Range", "Battlefield Range") + '</button>' +
       '  </div>' +
       '  <div id="lt-stats" style="display:flex;align-items:center;gap:16px;font-size:13px;font-weight:700;white-space:nowrap;"></div>' +
       '</div>' +
@@ -864,16 +867,16 @@ export class LostTempleMode implements GameMode {
       '  <div id="lt-callout-title" style="font-size:38px;font-weight:900;letter-spacing:1.2px;"></div>' +
       '  <div id="lt-callout-sub" style="font-size:17px;font-weight:700;color:#e2e8f0;margin-top:4px;"></div>' +
       '</div>' +
-      '<div id="lt-footer" style="position:absolute;bottom:50px;left:50%;transform:translateX(-50%);background:rgba(7,13,24,0.72);border:1px solid rgba(56,189,248,0.28);border-radius:999px;padding:6px 16px;font-size:12px;font-weight:600;color:#94a3b8;letter-spacing:0.3px;">Klicka: sikta · Shift+klick: testslag · Esc: Meny</div>' +
+      '<div id="lt-footer" style="position:absolute;bottom:50px;left:50%;transform:translateX(-50%);background:rgba(7,13,24,0.72);border:1px solid rgba(56,189,248,0.28);border-radius:999px;padding:6px 16px;font-size:12px;font-weight:600;color:#94a3b8;letter-spacing:0.3px;">' + L("Klicka: sikta · Shift+klick: testslag · Esc: Meny", "Click: aim · Shift+click: test shot · Esc: Menu") + '</div>' +
       '<div id="lt-alarm" style="position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 48%,rgba(239,68,68,0.65) 100%);opacity:0;transition:opacity 0.15s;"></div>' +
       '<div id="lt-gameover" style="display:none;position:fixed;inset:0;background:rgba(4,8,16,0.82);backdrop-filter:blur(6px);align-items:center;justify-content:center;pointer-events:auto;">' +
       '  <div style="background:linear-gradient(160deg,#0f172a,#1e1b2e);border:2px solid #ef4444;border-radius:20px;padding:32px 42px;text-align:center;max-width:480px;box-shadow:0 20px 60px rgba(0,0,0,0.75);">' +
-      '    <div style="font-size:34px;font-weight:900;color:#f87171;letter-spacing:1.4px;">BASEN FALLER</div>' +
+      '    <div style="font-size:34px;font-weight:900;color:#f87171;letter-spacing:1.4px;">' + L("BASEN FALLER", "BASE FALLEN") + '</div>' +
       '    <div style="font-size:14px;color:#94a3b8;margin-top:4px;font-weight:700;">GAME OVER — LOST TEMPLE</div>' +
       '    <div id="lt-go-stats" style="margin:20px 0;display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left;font-size:14px;"></div>' +
       '    <div style="display:flex;gap:12px;justify-content:center;margin-top:20px;">' +
-      '      <button id="lt-btn-retry" style="background:#38bdf8;color:#081220;border:none;border-radius:10px;padding:11px 24px;font-weight:900;font-size:15px;cursor:pointer;">Spela igen</button>' +
-      '      <button id="lt-btn-menu" style="background:rgba(148,163,184,0.2);color:#e2e8f0;border:1px solid rgba(148,163,184,0.4);border-radius:10px;padding:11px 24px;font-weight:800;font-size:15px;cursor:pointer;">Meny</button>' +
+      '      <button id="lt-btn-retry" style="background:#38bdf8;color:#081220;border:none;border-radius:10px;padding:11px 24px;font-weight:900;font-size:15px;cursor:pointer;">' + t("common.playAgain") + '</button>' +
+      '      <button id="lt-btn-menu" style="background:rgba(148,163,184,0.2);color:#e2e8f0;border:1px solid rgba(148,163,184,0.4);border-radius:10px;padding:11px 24px;font-weight:800;font-size:15px;cursor:pointer;">' + t("common.menu") + '</button>' +
       '    </div>' +
       '  </div>' +
       '</div>';
@@ -923,10 +926,10 @@ export class LostTempleMode implements GameMode {
     const stats = this.gameOverEl.querySelector("#lt-go-stats");
     if (stats) {
       stats.innerHTML =
-        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">VÅG NÅDD</div><div style="font-size:20px;font-weight:900;color:#38bdf8;">' + this.wave + '</div></div>' +
-        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">ZERG ELIMINERADE</div><div style="font-size:20px;font-weight:900;color:#fbbf24;">' + this.totalKills + '</div></div>' +
-        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">PRECISION</div><div style="font-size:20px;font-weight:900;color:#4ade80;">' + prec + '%</div></div>' +
-        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">BÄSTA MULTI-KILL</div><div style="font-size:20px;font-weight:900;color:#f472b6;">×' + this.bestMultiKill + '</div></div>';
+        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">' + L("VÅG NÅDD", "WAVE REACHED") + '</div><div style="font-size:20px;font-weight:900;color:#38bdf8;">' + this.wave + '</div></div>' +
+        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">' + L("ZERG ELIMINERADE", "ZERG ELIMINATED") + '</div><div style="font-size:20px;font-weight:900;color:#fbbf24;">' + this.totalKills + '</div></div>' +
+        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">' + L("PRECISION", "ACCURACY") + '</div><div style="font-size:20px;font-weight:900;color:#4ade80;">' + prec + '%</div></div>' +
+        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">' + L("BÄSTA MULTI-KILL", "BEST MULTI-KILL") + '</div><div style="font-size:20px;font-weight:900;color:#f472b6;">×' + this.bestMultiKill + '</div></div>';
     }
     this.gameOverEl.style.display = "flex";
   }
@@ -941,6 +944,10 @@ export class LostTempleMode implements GameMode {
     const btnRange = this.hudRoot.querySelector("#lt-mode-range") as HTMLElement | null;
     if (btnSurv && btnRange) {
       const isSurv = this.playMode === "survival";
+      btnSurv.textContent = L("Överlevnad", "Survival");
+      btnRange.textContent = L("Slagfälts-Range", "Battlefield Range");
+      const footerEl = this.hudRoot.querySelector("#lt-footer");
+      if (footerEl) footerEl.textContent = L("Klicka: sikta · Shift+klick: testslag · Esc: Meny", "Click: aim · Shift+click: test shot · Esc: Menu");
       btnSurv.style.background = isSurv ? "#38bdf8" : "transparent";
       btnSurv.style.color = isSurv ? "#081220" : "#94a3b8";
       btnRange.style.background = !isSurv ? "#f59e0b" : "transparent";
@@ -954,10 +961,10 @@ export class LostTempleMode implements GameMode {
 
     if (this.playMode === "range") {
       statsEl.innerHTML =
-        '<span><span style="color:#94a3b8;">STRID:</span> <span style="color:#fbbf24;">Terran vs Protoss vs Zerg</span></span>' +
-        '<span><span style="color:#94a3b8;">ENHETER:</span> <span style="color:#38bdf8;">' + this.sim.aliveCount() + '</span></span>' +
-        '<span><span style="color:#94a3b8;">MÅL:</span> <span style="color:#facc15;">' + aimStr + '</span></span>' +
-        '<span><span style="color:#94a3b8;">ELIMINERADE:</span> <span style="color:#4ade80;">' + this.rangeKills + '</span></span>';
+        '<span><span style="color:#94a3b8;">' + L("STRID:", "BATTLE:") + '</span> <span style="color:#fbbf24;">Terran vs Protoss vs Zerg</span></span>' +
+        '<span><span style="color:#94a3b8;">' + L("ENHETER:", "UNITS:") + '</span> <span style="color:#38bdf8;">' + this.sim.aliveCount() + '</span></span>' +
+        '<span><span style="color:#94a3b8;">' + L("MÅL:", "TARGET:") + '</span> <span style="color:#facc15;">' + aimStr + '</span></span>' +
+        '<span><span style="color:#94a3b8;">' + L("ELIMINERADE:", "ELIMINATED:") + '</span> <span style="color:#4ade80;">' + this.rangeKills + '</span></span>';
       return;
     }
 
@@ -966,20 +973,20 @@ export class LostTempleMode implements GameMode {
     const nearStr = nearest !== null ? Math.round(nearest) + " m" : "—";
     const prec = this.totalShots > 0 ? Math.round((this.accurateShots / this.totalShots) * 100) : 100;
     const empBadge = this.empReady
-      ? '<span style="background:#0ea5e9;color:#081220;padding:2px 8px;border-radius:6px;font-weight:900;">EMP REDO</span>'
+      ? '<span style="background:#0ea5e9;color:#081220;padding:2px 8px;border-radius:6px;font-weight:900;">' + L("EMP REDO", "EMP READY") + '</span>'
       : "";
 
     statsEl.innerHTML =
-      '<span><span style="color:#94a3b8;">VÅG</span> <span style="color:#38bdf8;font-size:15px;">' + this.wave + '</span></span>' +
-      '<span style="display:flex;align-items:center;gap:6px;"><span style="color:#94a3b8;">BAS-HP</span>' +
+      '<span><span style="color:#94a3b8;">' + L("VÅG", "WAVE") + '</span> <span style="color:#38bdf8;font-size:15px;">' + this.wave + '</span></span>' +
+      '<span style="display:flex;align-items:center;gap:6px;"><span style="color:#94a3b8;">' + L("BAS-HP", "BASE HP") + '</span>' +
       '  <span style="width:74px;height:10px;background:#1e293b;border-radius:5px;overflow:hidden;display:inline-block;">' +
       '    <span style="display:block;height:100%;width:' + this.baseHp + '%;background:' + hpColor + ';"></span>' +
       '  </span>' +
       '  <span style="color:' + hpColor + ';">' + this.baseHp + '%</span>' +
       '</span>' +
       '<span><span style="color:#94a3b8;">ZERG:</span> <span style="color:#f472b6;">' + this.swarm.aliveCount() + '</span></span>' +
-      '<span><span style="color:#94a3b8;">NÄRMAST:</span> <span style="color:#fb923c;">' + nearStr + '</span></span>' +
-      '<span><span style="color:#94a3b8;">MÅL:</span> <span style="color:#facc15;">' + aimStr + '</span></span>' +
+      '<span><span style="color:#94a3b8;">' + L("NÄRMAST:", "NEAREST:") + '</span> <span style="color:#fb923c;">' + nearStr + '</span></span>' +
+      '<span><span style="color:#94a3b8;">' + L("MÅL:", "TARGET:") + '</span> <span style="color:#facc15;">' + aimStr + '</span></span>' +
       '<span><span style="color:#94a3b8;">KILLS:</span> <span style="color:#4ade80;">' + this.totalKills + '</span></span>' +
       '<span><span style="color:#94a3b8;">PREC:</span> ' + prec + '%</span>' +
       '<span style="color:#c084fc;">' + tacticalRank(this.totalKills) + '</span>' +
@@ -987,6 +994,8 @@ export class LostTempleMode implements GameMode {
   }
 
   dispose(): void {
+    this.unsubLocale?.();
+    this.unsubLocale = null;
     if (this.hudRoot) {
       this.hudRoot.remove();
       this.hudRoot = null;

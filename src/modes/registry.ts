@@ -1,3 +1,4 @@
+import { L } from "../i18n/index";
 import type { PlayableModeId } from "../catalog/types";
 import { BandyMode } from "./arena/BandyMode";
 import { BlocksMode } from "./arena/BlocksMode";
@@ -36,7 +37,7 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
       showPonySelect: (show) => ctx.onPonySelect(show),
       showFeed: (pony) => ctx.overlay.showPonyFeed?.(pony),
       showEat: (kind) => ctx.overlay.showPonyEat?.(kind),
-      showPlay: (pony) => ctx.overlay.showPonyPlay?.("Slå ut bollen!", pony),
+      showPlay: (pony) => ctx.overlay.showPonyPlay?.(L("Slå ut bollen!", "Hit the ball out!"), pony),
       showPlayState: (state) => ctx.overlay.showPonyPlayState?.(state),
     }),
   }),

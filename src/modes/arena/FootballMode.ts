@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getStadiumTurfTextures } from "../shared/proceduralTextures";
@@ -238,13 +239,13 @@ export class FootballMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint("Straffläggaren – Fotboll! Skjut hur många straffar du vill!");
+    this.ctx.setHint(L("Straffläggaren – Fotboll! Skjut hur många straffar du vill!", "Penalty Shootout – Football! Take as many penalties as you want!"));
   }
 
   private continueShooting(): void {
     this.ctx.setChoice(null);
     this.resetKick();
-    this.ctx.setHint("Straff " + (this.kicks + 1) + " · Mål: " + this.goals + " · Kör på!");
+    this.ctx.setHint(L("Straff ", "Penalty ") + (this.kicks + 1) + L(" · Mål: ", " · Goals: ") + this.goals + L(" · Kör på!", " · Let's go!"));
   }
 
   private resetKick(): void {
@@ -281,13 +282,13 @@ export class FootballMode implements GameMode {
   }
 
   onBallReady(_event: BallReadyEvent): void {
-    if (this.phase === "ready") this.ctx.setHint("Straff " + (this.kicks + 1) + " · Mål: " + this.goals + " · Sikta mot krysset eller hörnen!");
+    if (this.phase === "ready") this.ctx.setHint(L("Straff ", "Penalty ") + (this.kicks + 1) + L(" · Mål: ", " · Goals: ") + this.goals + L(" · Sikta mot krysset eller hörnen!", " · Aim for the top corner!"));
   }
 
   onImpact(): void {
     if (this.phase === "ready") {
       this.audio.hit();
-      this.ctx.setHint("Skott!");
+      this.ctx.setHint(L("Skott!", "Shot!"));
     }
   }
 
@@ -332,24 +333,24 @@ export class FootballMode implements GameMode {
       if (this.lucky()) {
         this.assist = "bounce";
         this.assistTargetX = clamp(predictedX, -GOAL_HALF_W * 0.6, GOAL_HALF_W * 0.6);
-        this.assistHint = "MÅÅÅL! Den studsade hela vägen in!";
+        this.assistHint = L("MÅÅÅL! Den studsade hela vägen in!", "GOAAAL! It bounced all the way in!");
       }
     } else if (isWide && Math.abs(predictedX) <= GOAL_HALF_W + 7.0) {
       if (this.lucky()) {
         this.assist = "curve";
         this.assistTargetX = Math.sign(dir || 1) * (GOAL_HALF_W * 0.52);
-        this.assistHint = "MÅÅÅL! Vilken skruv in i mål!";
+        this.assistHint = L("MÅÅÅL! Vilken skruv in i mål!", "GOAAAL! What a curler into the net!");
       }
     } else if (isHigh) {
       if (this.lucky()) {
         this.assist = "dip";
         this.assistTargetX = clamp(predictedX, -GOAL_HALF_W * 0.7, GOAL_HALF_W * 0.7);
-        this.assistHint = "MÅÅÅL! Den dök rakt in under ribban!";
+        this.assistHint = L("MÅÅÅL! Den dök rakt in under ribban!", "GOAAAL! Dipped right under the bar!");
       }
     } else if (isCenter) {
       if (this.lucky()) {
         this.assist = "keeper-miss";
-        this.assistHint = "MÅÅÅL! Målvakten slängde sig åt fel håll!";
+        this.assistHint = L("MÅÅÅL! Målvakten slängde sig åt fel håll!", "GOAAAL! Sent the keeper the wrong way!");
       }
     }
 
@@ -371,12 +372,12 @@ export class FootballMode implements GameMode {
     this.phase = "flight";
     this.audio.whoosh();
     this.lastStats = {
-      shotLabel: "Straff " + this.kicks,
+      shotLabel: L("Straff ", "Penalty ") + this.kicks,
       measured: event.source === "hardware" || event.totalDistance !== undefined,
       distanceM: event.totalDistance ?? Math.round(launch.ballSpeedMs * 1.8),
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Mål",
+      scoreLabel: L("Mål", "Goals"),
       scoreValue: this.goals + " / " + this.kicks,
     };
     this.ctx.showStats(this.lastStats);
@@ -409,7 +410,7 @@ export class FootballMode implements GameMode {
       this.misses += 1;
       (this.hitMarker.material as THREE.MeshBasicMaterial).color.setHex(0xff9800);
       this.audio.post();
-      this.ctx.setHint("KLANG! Stolpträff! Så nära!");
+      this.ctx.setHint(L("KLANG! Stolpträff! Så nära!", "CLANG! Off the post! So close!"));
       if (this.ballState) {
         this.ballState.vel.z = Math.abs(this.ballState.vel.z) * 0.55;
         this.ballState.vel.x *= -0.6;
@@ -419,7 +420,7 @@ export class FootballMode implements GameMode {
       this.saves += 1;
       (this.hitMarker.material as THREE.MeshBasicMaterial).color.setHex(0x42a5f5);
       this.audio.save();
-      this.ctx.setHint("RÄDDNING! Målvakten slänger sig och tar den!");
+      this.ctx.setHint(L("RÄDDNING! Målvakten slänger sig och tar den!", "SAVE! The keeper dives and stops it!"));
       if (this.ballState) {
         this.ballState.vel.z = Math.abs(this.ballState.vel.z) * 0.4;
         this.ballState.vel.x += this.keeperDiveDir * 4;
@@ -435,7 +436,7 @@ export class FootballMode implements GameMode {
       this.crowdCheer = 1.5;
       (this.hitMarker.material as THREE.MeshBasicMaterial).color.setHex(0x4caf50);
       this.audio.goal();
-      this.ctx.setHint(this.assistHint ?? "MÅÅÅL! " + this.goals + " mål!");
+      this.ctx.setHint(this.assistHint ?? L("MÅÅÅL! ", "GOAAAL! ") + this.goals + L(" mål!", " goals!"));
       if (this.ballState) {
         this.ballState.vel.x *= 0.25;
         this.ballState.vel.z *= 0.2;
@@ -445,8 +446,8 @@ export class FootballMode implements GameMode {
       this.misses += 1;
       (this.hitMarker.material as THREE.MeshBasicMaterial).color.setHex(0xef5350);
       this.audio.retry();
-      if (!reachedLine) this.ctx.setHint("Lite kort! Slå lite hårdare nästa gång!");
-      else this.ctx.setHint(y > GOAL_H ? "Över ribban! Lite lägre nästa gång!" : "Utanför stolpen! Sikta närmare mål!");
+      if (!reachedLine) this.ctx.setHint(L("Lite kort! Slå lite hårdare nästa gång!", "A bit short! Hit it harder next time!"));
+      else this.ctx.setHint(y > GOAL_H ? L("Över ribban! Lite lägre nästa gång!", "Over the bar! Keep it lower next time!") : L("Utanför stolpen! Sikta närmare mål!", "Wide of the post! Aim closer to goal!"));
     }
 
     if (this.lastStats) {
@@ -559,15 +560,15 @@ export class FootballMode implements GameMode {
           this.phase = "results";
           this.audio.cheer();
           this.ctx.setChoice({
-            left: "Fortsätt skjuta",
-            right: "Meny",
-            prompt: this.goals + " mål på " + this.kicks + " straffar! Vänster = fortsätt · Höger = meny",
+            left: L("Fortsätt skjuta", "Keep shooting"),
+            right: t("common.menu"),
+            prompt: this.goals + L(" mål på ", " goals from ") + this.kicks + L(" straffar! Vänster = fortsätt · Höger = meny", " penalties! Left = continue · Right = menu"),
             onLeft: () => this.continueShooting(),
             onRight: () => this.ctx.enterWorld(),
             onStraightDouble: () => this.ctx.enterWorld(),
           });
         } else {
-          this.ctx.setHint("Straff " + (this.kicks + 1) + " · Mål: " + this.goals);
+          this.ctx.setHint(L("Straff ", "Penalty ") + (this.kicks + 1) + L(" · Mål: ", " · Goals: ") + this.goals);
         }
       }
     }

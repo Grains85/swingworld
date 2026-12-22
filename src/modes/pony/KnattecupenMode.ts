@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
@@ -264,11 +265,11 @@ export class KnattecupenMode implements GameMode {
     this.spawnHorse();
     this.positionForObstacle(0);
     this.phase = "choose-course";
-    this.ctx.setHint("Välj hopprunda eller fri hoppning!");
+    this.ctx.setHint(L("Välj hopprunda eller fri hoppning!", "Choose a jump round or free jumping!"));
     this.ctx.setChoice({
-      left: "Hopprunda (5)",
-      right: "Fri hoppning",
-      prompt: "Slå vänster för 5 hinder eller höger för fri hoppning",
+      left: L("Hopprunda (5)", "Jump round (5)"),
+      right: L("Fri hoppning", "Free jump"),
+      prompt: L("Slå vänster för 5 hinder eller höger för fri hoppning", "Hit left for 5 fences or right for free jumping"),
       onLeft: () => this.beginCourse(false, 5),
       onRight: () => this.beginCourse(true, 6),
       onStraightDouble: () => this.ctx.enterWorld(),
@@ -285,7 +286,7 @@ export class KnattecupenMode implements GameMode {
     this.positionForObstacle(0);
     this.phase = "ready";
     this.ctx.setChoice(null);
-    this.ctx.setHint(free ? "Fri hoppning! Slå bollen för att hoppa!" : "Hinder 1 / " + this.totalObstacles + " · Slå bollen!");
+    this.ctx.setHint(free ? L("Fri hoppning! Slå bollen för att hoppa!", "Free jumping! Hit the ball to jump!") : L("Hinder 1 / ", "Fence 1 / ") + this.totalObstacles + L(" · Slå bollen!", " · Hit the ball!"));
   }
 
   private positionForObstacle(index: number): void {
@@ -356,17 +357,17 @@ export class KnattecupenMode implements GameMode {
       this.jumpQuality = "small";
       this.jumpHeight = obs.height + 0.35;
       this.score += 10;
-      this.ctx.setHint("Gulligt minihopp! Ponnyn skuttar över!");
+      this.ctx.setHint(L("Gulligt minihopp! Ponnyn skuttar över!", "Cute mini-hop! The pony skips right over!"));
     } else if (power > 0.65 && accuracy > 0.65) {
       this.jumpQuality = "great";
       this.jumpHeight = obs.height + 1.35;
       this.score += 30;
-      this.ctx.setHint("Superhopp! Rakt över hindret!");
+      this.ctx.setHint(L("Superhopp! Rakt över hindret!", "Super jump! Straight over the fence!"));
     } else {
       this.jumpQuality = "good";
       this.jumpHeight = obs.height + 0.85;
       this.score += 20;
-      this.ctx.setHint("Snyggt språng!");
+      this.ctx.setHint(L("Snyggt språng!", "Lovely leap!"));
     }
 
     this.jumpStart.copy(this.horse ? this.horse.position : this.ball.position);
@@ -378,12 +379,12 @@ export class KnattecupenMode implements GameMode {
 
     const estDist = event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1);
     this.ctx.showStats({
-      shotLabel: this.freeJump ? "Hopp " + (this.clearedCount + 1) : "Hinder " + (this.currentIndex + 1) + " / " + this.totalObstacles,
+      shotLabel: this.freeJump ? L("Hopp ", "Jump ") + (this.clearedCount + 1) : L("Hinder ", "Fence ") + (this.currentIndex + 1) + " / " + this.totalObstacles,
       measured: event.totalDistance !== undefined,
       distanceM: estDist,
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Poäng",
+      scoreLabel: L("Poäng", "Score"),
       scoreValue: String(this.score),
     });
   }
@@ -438,18 +439,18 @@ export class KnattecupenMode implements GameMode {
           this.victoryAngle = 0;
           this.victoryTimer = 0;
           this.audio.cheer();
-          this.ctx.setHint("Ärevarv! Alla hinder klarade!");
+          this.ctx.setHint(L("Ärevarv! Alla hinder klarade!", "Victory lap! All fences cleared!"));
           if (this.horse) {
             this.horse.play("Gallop");
             this.spawnConfetti(this.horse.position);
           }
         } else if (this.freeJump && this.clearedCount > 0 && this.clearedCount % 5 === 0) {
           this.phase = "milestone";
-          this.ctx.setHint(this.clearedCount + " hinder klarade! Vill du hoppa mer?");
+          this.ctx.setHint(this.clearedCount + L(" hinder klarade! Vill du hoppa mer?", " fences cleared! Want to jump more?"));
           this.ctx.setChoice({
-            left: "Hoppa mer",
-            right: "Meny",
-            prompt: "Vänster för att fortsätta · Höger för meny",
+            left: L("Hoppa mer", "Jump more"),
+            right: t("common.menu"),
+            prompt: L("Vänster för att fortsätta · Höger för meny", "Left to continue · Right for menu"),
             onLeft: () => {
               this.currentIndex = 0;
               for (const o of this.obstacles) {
@@ -459,7 +460,7 @@ export class KnattecupenMode implements GameMode {
               this.positionForObstacle(0);
               this.phase = "ready";
               this.ctx.setChoice(null);
-              this.ctx.setHint("Fri hoppning! Slå bollen!");
+              this.ctx.setHint(L("Fri hoppning! Slå bollen!", "Free jumping! Hit the ball!"));
             },
             onRight: () => this.ctx.enterWorld(),
             onStraightDouble: () => this.ctx.enterWorld(),
@@ -476,8 +477,8 @@ export class KnattecupenMode implements GameMode {
           this.phase = "ready";
           this.ctx.setHint(
             this.freeJump
-              ? "Hopp " + (this.clearedCount + 1) + " · Slå bollen!"
-              : "Hinder " + (this.currentIndex + 1) + " / " + this.totalObstacles + " · Slå bollen!",
+              ? L("Hopp ", "Jump ") + (this.clearedCount + 1) + L(" · Slå bollen!", " · Hit the ball!")
+              : L("Hinder ", "Fence ") + (this.currentIndex + 1) + " / " + this.totalObstacles + L(" · Slå bollen!", " · Hit the ball!"),
           );
         }
       }
@@ -509,11 +510,11 @@ export class KnattecupenMode implements GameMode {
 
       if (this.victoryTimer >= 1.9) {
         this.phase = "results";
-        this.ctx.showResults(true, "Knattecupen klar! " + this.clearedCount + " hinder · " + this.score + " poäng");
+        this.ctx.showResults(true, L("Knattecupen klar! ", "Junior Cup complete! ") + this.clearedCount + L(" hinder · ", " fences · ") + this.score + L(" poäng", " points"));
         this.ctx.setChoice({
-          left: "Spela igen",
-          right: "Meny",
-          prompt: "Vänster för att spela igen · Höger för meny",
+          left: t("common.playAgain"),
+          right: t("common.menu"),
+          prompt: L("Vänster för att spela igen · Höger för meny", "Left to play again · Right for menu"),
           onLeft: () => this.restart(),
           onRight: () => this.ctx.enterWorld(),
           onStraightDouble: () => this.ctx.enterWorld(),

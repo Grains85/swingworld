@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import { createAaaSceneHandle } from "../shared/aaaVisuals";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -95,7 +96,7 @@ export class PonyMode implements GameMode {
     this.hud.showPlayState?.("idle");
     this.world.setFeedView(false);
     this.phase = "idle";
-    this.hud.setHint("Slå ut bollen!");
+    this.hud.setHint(L("Slå ut bollen!", "Hit the ball out!"));
     this.resetBall();
   }
 
@@ -127,7 +128,7 @@ export class PonyMode implements GameMode {
     if (this.phase !== "idle") return;
     this.phase = "ready";
     this.resetBall();
-    this.hud.setHint("Slå ut bollen!");
+    this.hud.setHint(L("Slå ut bollen!", "Hit the ball out!"));
     for (const horse of this.horses) {
       horse.busy = horse === this.chosen;
       horse.setLookTarget(this.camera.position);
@@ -144,8 +145,8 @@ export class PonyMode implements GameMode {
     this.hud.showPlayState?.("flight");
     this.hud.setHint(
       event.speed < 0.28
-        ? "Kort rulle – ponnyn hämtar ändå"
-        : "Bollen är iväg!",
+        ? L("Kort rulle – ponnyn hämtar ändå", "Short roll – the pony fetches it anyway")
+        : L("Bollen är iväg!", "The ball is away!"),
     );
     this.audio.whoosh();
     const launch = launchFromShot(event);
@@ -233,7 +234,7 @@ export class PonyMode implements GameMode {
     this.hud.showReward(false);
     this.hud.showEat?.(kind);
     this.hud.setHint(
-      kind === "apple" ? "Äpple! Ponnyn blir glad" : "Morot! Ponnyn blir glad",
+      kind === "apple" ? L("Äpple! Ponnyn blir glad", "Apple! The pony is happy") : L("Morot! Ponnyn blir glad", "Carrot! The pony is happy"),
     );
     const mouth = this.fetcher.mouthWorld(this.tmp);
     this.world.showTreat(kind, mouth);
@@ -446,7 +447,7 @@ export class PonyMode implements GameMode {
     nearest.busy = true;
     this.phase = "fetch";
     this.hud.showPlayState?.("fetch");
-    this.hud.setHint(nearest.name + " hämtar bollen");
+    this.hud.setHint(nearest.name + L(" hämtar bollen", " is fetching the ball"));
   }
 
   private updateFetch(dt: number): void {
@@ -473,7 +474,7 @@ export class PonyMode implements GameMode {
     }
     if (this.pickupTime < 0.55) return;
     this.phase = "return";
-    this.hud.setHint(horse.name + " kommer tillbaka med bollen");
+    this.hud.setHint(horse.name + L(" kommer tillbaka med bollen", " is bringing the ball back"));
   }
 
   private updateReturn(dt: number): void {
@@ -488,7 +489,7 @@ export class PonyMode implements GameMode {
       horse.play("Idle");
       horse.faceToward(this.camera.position, dt, 8);
       this.phase = "reward";
-      this.hud.setHint("Slå åt vänster eller höger");
+      this.hud.setHint(t("choice.prompt"));
       this.world.setFeedView(true);
       this.hud.showFeed?.(horse.id);
       this.hud.showReward(true);
@@ -514,7 +515,7 @@ export class PonyMode implements GameMode {
       this.fetcher = null;
       this.phase = "idle";
       this.hud.showPlayState?.("idle");
-      this.hud.setHint("Slå ut bollen!");
+      this.hud.setHint(L("Slå ut bollen!", "Hit the ball out!"));
       for (const other of this.horses) {
         other.busy = false;
         other.setLookTarget(null);

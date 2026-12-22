@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
@@ -345,7 +346,7 @@ export class GallopRaceMode implements GameMode {
     this.spawnRacers();
     this.setupTeeAtPlayer();
     this.phase = "ready";
-    this.ctx.setHint("Galopplopp " + this.raceNumber + "! Slå bollen för turbofart!");
+    this.ctx.setHint(L("Galopplopp ", "Gallop Race ") + this.raceNumber + L("! Slå bollen för turbofart!", "! Hit the ball for turbo speed!"));
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -412,21 +413,21 @@ export class GallopRaceMode implements GameMode {
     const remaining = Math.max(0, Math.round(player.targetZ - FINISH_Z));
     this.ctx.setHint(
       remaining <= 0
-        ? "Spurt mot mållinjen! Heja Sol!"
+        ? L("Spurt mot mållinjen! Heja Sol!", "Sprint to the finish line! Go Sol!")
         : power > 0.6
-          ? "Guldgalopp! " + remaining + " m kvar till mål!"
-          : "Bra fart framåt! " + remaining + " m kvar till mål!",
+          ? L("Guldgalopp! ", "Golden gallop! ") + remaining + L(" m kvar till mål!", " m to the finish!")
+          : L("Bra fart framåt! ", "Great speed ahead! ") + remaining + L(" m kvar till mål!", " m to the finish!"),
     );
 
     const estDist = event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1);
     this.ctx.showStats({
-      shotLabel: "Lopp " + this.raceNumber + " · Slag " + this.shots,
+      shotLabel: L("Lopp ", "Race ") + this.raceNumber + L(" · Slag ", " · Shot ") + this.shots,
       measured: event.totalDistance !== undefined,
       distanceM: estDist,
       gameDistanceM: Math.round(playerAdvance),
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Målgångar",
+      scoreLabel: L("Målgångar", "Finishes"),
       scoreValue: String(this.racesWon),
     });
   }
@@ -493,7 +494,7 @@ export class GallopRaceMode implements GameMode {
           this.finishTimer = 0;
           this.audio.cheer();
           this.spawnBurst(new THREE.Vector3(p.laneX, 2.2, FINISH_Z), 36);
-          this.ctx.setHint("MÅLGÅNG! Sol vinner lopp " + this.raceNumber + "! 🎉");
+          this.ctx.setHint(L("MÅLGÅNG! Sol vinner lopp ", "FINISH! Sol wins race ") + this.raceNumber + "! 🎉");
         } else {
           this.afterMoveCheck();
         }
@@ -513,16 +514,16 @@ export class GallopRaceMode implements GameMode {
   private afterMoveCheck(): void {
     if (this.shots > 0 && this.shots % 10 === 0) {
       this.phase = "milestone";
-      this.ctx.setHint(this.racesWon + " målgångar på " + this.shots + " slag! Springa mer?");
+      this.ctx.setHint(this.racesWon + L(" målgångar på ", " finishes in ") + this.shots + L(" slag! Springa mer?", " shots! Race again?"));
       this.ctx.setChoice({
-        left: "Fortsätt springa",
-        right: "Meny",
-        prompt: "Vänster: Fortsätt springa · Höger eller 2×rakt: Meny",
+        left: L("Fortsätt springa", "Keep racing"),
+        right: t("common.menu"),
+        prompt: L("Vänster: Fortsätt springa · Höger eller 2×rakt: Meny", "Left: Keep racing · Right or 2×straight: Menu"),
         onLeft: () => {
           this.setupTeeAtPlayer();
           this.phase = "ready";
           this.ctx.setChoice(null);
-          this.ctx.setHint("Galopplopp " + this.raceNumber + "! Slå bollen!");
+          this.ctx.setHint(L("Galopplopp ", "Gallop Race ") + this.raceNumber + L("! Slå bollen!", "! Hit the ball!"));
         },
         onRight: () => this.ctx.enterWorld(),
         onStraightDouble: () => this.ctx.enterWorld(),
@@ -530,7 +531,7 @@ export class GallopRaceMode implements GameMode {
     } else {
       this.setupTeeAtPlayer();
       this.phase = "ready";
-      this.ctx.setHint("Galopplopp " + this.raceNumber + " · Slå bollen för mer fart!");
+      this.ctx.setHint(L("Galopplopp ", "Gallop Race ") + this.raceNumber + L(" · Slå bollen för mer fart!", " · Hit the ball for more speed!"));
     }
   }
 

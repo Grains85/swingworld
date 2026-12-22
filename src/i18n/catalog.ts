@@ -1,0 +1,121 @@
+import type { GameDef, GroupDef } from "../catalog/types";
+import { getLocale, type Locale } from "./index";
+
+type LocalizedMeta = {
+  name: string;
+  tagline?: string;
+};
+
+export const GROUP_EN: Record<string, LocalizedMeta> = {
+  world: {
+    name: "Swingworld",
+    tagline: "Choose your adventure — click a card or hit your golf ball straight at it",
+  },
+  "pony-world": {
+    name: "Horse & Pony",
+    tagline: "Seven cozy and fast-paced pony games — from show jumping to pony spa",
+  },
+  sports: {
+    name: "Ball Sports",
+    tagline: "Football, bandy, and ice hockey — put the goalkeeper under pressure in the arena",
+  },
+  "robot-zombie": {
+    name: "Robots & Zombies",
+    tagline: "Stop the robot train, clear the battlefield, and defend the garden from zombies",
+  },
+};
+
+export const GAME_EN: Record<string, LocalizedMeta> = {
+  pony: {
+    name: "Pony Paddock",
+    tagline: "Hit the ball out, feed your pony, and play freely in the sunny paddock",
+  },
+  "runt-hagen": {
+    name: "Around the Farm",
+    tagline: "Hit along the trail around the whole farm and collect golden stars",
+  },
+  knattecupen: {
+    name: "Junior Cup",
+    tagline: "Jump the obstacle course and clear all five fences in a row",
+  },
+  hopptavling: {
+    name: "Show Jumping",
+    tagline: "Time the height and swing your pony cleanly over the competition fences",
+  },
+  galopplopp: {
+    name: "Gallop Race",
+    tagline: "Full speed ahead! Hit fast shots and sprint first across the finish line",
+  },
+  guldapplejakt: {
+    name: "Golden Apple Hunt",
+    tagline: "Aim carefully and catch the shimmering golden apples in the paddock",
+  },
+  ponnyspa: {
+    name: "Pony Spa",
+    tagline: "Brush, shower, and pamper your favorite pony with bubbles",
+  },
+  football: {
+    name: "Football",
+    tagline: "Fire penalties past the keeper right into the top corner of the stadium",
+  },
+  bandy: {
+    name: "Bandy",
+    tagline: "Send the ball gliding across smooth ice toward the big red bandy goal",
+  },
+  hockey: {
+    name: "Ice Hockey",
+    tagline: "Pick the gaps past the goalie with blistering slapshots and board banks",
+  },
+  bowling: {
+    name: "Bowling",
+    tagline: "Roll straight into the pocket and knock down all ten pins for a perfect strike",
+  },
+  blocks: {
+    name: "Block Chaos",
+    tagline: "Blast castles, pyramids, and TNT chains in a huge open voxel world",
+  },
+  train: {
+    name: "Robot Train",
+    tagline: "Smash the robot cars on the rails before the train reaches the final station",
+  },
+  robotfaltet: {
+    name: "Robot Field",
+    tagline: "Take out the entire robot army across the battlefield with precision shots",
+  },
+  zombietaget: {
+    name: "Zombie Train",
+    tagline: "Stop the glowing green ghost train packed with rattling zombies",
+  },
+  tradgardskriget: {
+    name: "Garden Warfare",
+    tagline: "Plant defenses and keep endless waves of zombies away from the house",
+  },
+  "lost-temple": {
+    name: "Lost Temple",
+    tagline: "Defend the base against zerglings with precision artillery — or bomb the battlefield",
+  },
+  dart: {
+    name: "Dart",
+    tagline: "Competition dartboard in 501, 301, and free practice — razor-sharp precision on the big screen",
+  },
+  "dust2-awp": {
+    name: "Dust 2 AWP",
+    tagline: "Rail-shooter with an AWP — your golf ball fires the shot",
+  },
+};
+
+export function localizeGroup(group: GroupDef, locale: Locale = getLocale()): LocalizedMeta {
+  if (locale === "en") {
+    const en = GROUP_EN[group.id];
+    if (en) return en;
+  }
+  return { name: group.name, tagline: group.tagline };
+}
+
+export function localizeGame(game: GameDef, locale: Locale = getLocale()): LocalizedMeta {
+  if (locale === "en") {
+    const en = GAME_EN[game.id];
+    if (en) return en;
+  }
+  return { name: game.name, tagline: game.tagline };
+}

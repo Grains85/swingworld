@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -1260,25 +1261,25 @@ export class GardenWarfareMode implements GameMode {
     // Joyful kid-friendly combo callout
     let banner = "";
     if (bossHit) {
-      banner = "JÄTTE-ZOMBIE NERE! 💥 " + this.lastShotKnocked + " zombies flög!";
+      banner = L("JÄTTE-ZOMBIE NERE! 💥 ", "GIANT ZOMBIE DOWN! 💥 ") + this.lastShotKnocked + L(" zombies flög!", " zombies sent flying!");
     } else if (this.lastPowerUp === "chili") {
-      banner = "CHILIBOMB! 🔥 " + this.lastShotKnocked + " zombies flög i luften!";
+      banner = L("CHILIBOMB! 🔥 ", "CHILI BOMB! 🔥 ") + this.lastShotKnocked + L(" zombies flög i luften!", " zombies launched sky-high!");
     } else if (this.lastPowerUp === "ice") {
-      banner = "IS-ÄRTA! ❄️ " + this.lastShotKnocked + " nedslagna & resten frusna!";
+      banner = L("IS-ÄRTA! ❄️ ", "ICE PEA! ❄️ ") + this.lastShotKnocked + L(" nedslagna & resten frusna!", " knocked out & the rest frozen!");
     } else if (this.lastPowerUp === "cherry") {
-      banner = "KÖRSBÄRSBOMB! 🍒 " + this.lastShotKnocked + " zombies flög!";
+      banner = L("KÖRSBÄRSBOMB! 🍒 ", "CHERRY BOMB! 🍒 ") + this.lastShotKnocked + L(" zombies flög!", " zombies sent flying!");
     } else if (this.lastShotKnocked >= 4) {
-      banner = "SUPER-ÄRTA! " + this.lastShotKnocked + " zombies flög! 🌟";
+      banner = L("SUPER-ÄRTA! ", "SUPER PEA! ") + this.lastShotKnocked + L(" zombies flög! 🌟", " zombies sent flying! 🌟");
     } else if (this.lastShotKnocked > 0) {
-      banner = "TRÄFF! " + this.lastShotKnocked + (this.lastShotKnocked === 1 ? " zombie flög!" : " zombies flög!");
+      banner = L("TRÄFF! ", "HIT! ") + this.lastShotKnocked + (this.lastShotKnocked === 1 ? L(" zombie flög!", " zombie flew!") : L(" zombies flög!", " zombies flew!"));
     } else {
-      banner = "Snyggt försök! Sikta mot zombierna eller bomberna!";
+      banner = L("Snyggt försök! Sikta mot zombierna eller bomberna!", "Nice try! Aim at the zombies or the bombs!");
     }
     this.ctx.setHint(banner);
 
     const distM = Math.round(Math.max(4, Math.hypot(pos.x, pos.z)) * 10) / 10;
     const stats: ShotStatsView = {
-      shotLabel: "Våg " + this.wave + " · Slag " + this.shots,
+      shotLabel: L("Våg ", "Wave ") + this.wave + L(" · Slag ", " · Shot ") + this.shots,
       measured: this.shotMeasured,
       distanceM: distM,
       ballSpeedMs: this.shotLaunchSpeedMs,
@@ -1310,7 +1311,7 @@ export class GardenWarfareMode implements GameMode {
   private readyHint(): string {
     const alive = this.zombies.filter((z) => !z.knocked).length;
     return (
-      "Trädgårdskriget · Våg " +
+      L("Trädgårdskriget · Våg ", "Garden Warfare · Wave ") +
       this.wave +
       " · Zombies kvar: " +
       alive +
@@ -1321,11 +1322,11 @@ export class GardenWarfareMode implements GameMode {
 
   private openMilestoneCheckIn(): void {
     this.phase = "milestone";
-    this.ctx.setHint("Grymt försvar! " + this.zombiesKnocked + " zombies nedslagna i Våg " + this.wave + "!");
+    this.ctx.setHint(L("Grymt försvar! ", "Awesome defense! ") + this.zombiesKnocked + L(" zombies nedslagna i Våg ", " zombies knocked out in Wave ") + this.wave + "!");
     this.ctx.setChoice({
-      prompt: "Fortsätta försvara trädgården?",
-      left: "Fortsätt försvara",
-      right: "Meny",
+      prompt: L("Fortsätta försvara trädgården?", "Keep defending the garden?"),
+      left: L("Fortsätt försvara", "Keep defending"),
+      right: t("common.menu"),
       onLeft: () => {
         this.audio.choose();
         this.ctx.setChoice(null);
@@ -1426,7 +1427,7 @@ export class GardenWarfareMode implements GameMode {
     this.audio.hit(clamp(event.speed, 0.4, 1));
     this.audio.whoosh(clamp(event.speed, 0.4, 1));
     this.cheerPlants(0.8);
-    this.ctx.setHint("SUPER-ÄRTA PÅ VÄG! 🟢");
+    this.ctx.setHint(L("SUPER-ÄRTA PÅ VÄG! 🟢", "SUPER PEA INCOMING! 🟢"));
   }
 
   update(dt: number): void {
@@ -1535,7 +1536,7 @@ export class GardenWarfareMode implements GameMode {
         this.spawnBlastRing(new THREE.Vector3(z.x, 0.2, FENCE_LIMIT_Z), 0xffe45e, 4.5);
         this.spawnBurst(new THREE.Vector3(z.x, 1.2, FENCE_LIMIT_Z), [0xffe45e, 0xffffff, 0x9dff3b], 12, 7);
         if (this.phase === "ready") {
-          this.ctx.setHint("Solrosorna knuffade tillbaka en zombie! 🌻 Slå ut bollen!");
+          this.ctx.setHint(L("Solrosorna knuffade tillbaka en zombie! 🌻 Slå ut bollen!", "The sunflowers pushed back a zombie! 🌻 Hit the ball!"));
         }
       }
 
@@ -1636,7 +1637,7 @@ export class GardenWarfareMode implements GameMode {
           this.spawnWave(this.wave);
           this.waveClearDelay = 0.2;
           this.ctx.setHint(
-            "VÅG " + (this.wave - 1) + " KLAR! 🎉 Våg " + this.wave + (this.wave % 2 === 0 ? " (JÄTTE-ZOMBIE!)" : "") + " marscherar in!",
+            L("VÅG ", "WAVE ") + (this.wave - 1) + L(" KLAR! 🎉 Våg ", " CLEARED! 🎉 Wave ") + this.wave + (this.wave % 2 === 0 ? L(" (JÄTTE-ZOMBIE!)", " (GIANT ZOMBIE!)") : "") + L(" marscherar in!", " marching in!"),
           );
         }
 

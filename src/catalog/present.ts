@@ -1,3 +1,5 @@
+import { t } from "../i18n/index";
+import { localizeGame, localizeGroup } from "../i18n/catalog";
 import { DEFAULT_BACKGROUND } from "./world";
 import type { Catalog, GameDef, GroupDef, MenuChoice, MenuView } from "./types";
 
@@ -27,10 +29,11 @@ export function presentGroup(state: PresentState, groupId: string): MenuView {
   if (!group) throw new Error(`Okänd menygrupp: ${groupId}`);
   const children = visibleChildren(state, group);
   const choices = choicesFor(state, children);
+  const localized = localizeGroup(group);
   return {
     groupId: group.id,
-    name: group.name,
-    tagline: group.tagline,
+    name: localized.name,
+    tagline: localized.tagline,
     background: group.background || DEFAULT_BACKGROUND,
     blink: group.blink,
     choices,
@@ -60,10 +63,11 @@ function countGamesInGroup(state: PresentState, group: GroupDef, seen = new Set<
 function toChoice(state: PresentState, id: string): MenuChoice {
   const group = getGroup(state, id);
   if (group) {
+    const localized = localizeGroup(group);
     return {
       id,
-      name: group.name,
-      tagline: group.tagline,
+      name: localized.name,
+      tagline: localized.tagline,
       kind: "group",
       preview: previewForGroup(state, group),
       gameCount: countGamesInGroup(state, group),
@@ -75,14 +79,15 @@ function toChoice(state: PresentState, id: string): MenuChoice {
 }
 
 function gameChoice(game: GameDef): MenuChoice {
+  const localized = localizeGame(game);
   return {
     id: game.id,
-    name: game.name,
-    tagline: game.tagline,
+    name: localized.name,
+    tagline: localized.tagline,
     kind: "game",
     preview: game.preview || DEFAULT_BACKGROUND,
     status: game.status,
-    wide: game.name.length >= 12,
+    wide: localized.name.length >= 12,
   };
 }
 
@@ -98,7 +103,7 @@ function previewForGroup(state: PresentState, group: GroupDef): string {
 function backChoice(): MenuChoice {
   return {
     id: "back",
-    name: "Tillbaka",
+    name: t("common.back"),
     kind: "back",
     preview: DEFAULT_BACKGROUND,
   };

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -292,7 +293,7 @@ export class BandyMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint("Bandy! Sikta genom portarna på isen och sätt bollen i mål!");
+    this.ctx.setHint(L("Bandy! Sikta genom portarna på isen och sätt bollen i mål!", "Bandy! Aim through the ice gates and put the ball in the net!"));
   }
 
   private resetShot(): void {
@@ -326,7 +327,7 @@ export class BandyMode implements GameMode {
   }
 
   onBallReady(_event: BallReadyEvent): void {
-    if (this.phase === "ready") this.ctx.setHint("Skott " + (this.shots + 1) + " · Sikta genom isportarna!");
+    if (this.phase === "ready") this.ctx.setHint(L("Skott ", "Shot ") + (this.shots + 1) + L(" · Sikta genom isportarna!", " · Aim through the ice gates!"));
   }
 
   onImpact(): void {
@@ -365,13 +366,13 @@ export class BandyMode implements GameMode {
       if (this.lucky()) {
         this.assist = "bounce";
         this.assistTargetX = clamp(predictedX, -GOAL_HALF_W * 0.6, GOAL_HALF_W * 0.6);
-        this.assistHint = "MÅÅÅL! Den studsade hela vägen in!";
+        this.assistHint = L("MÅÅÅL! Den studsade hela vägen in!", "GOAAAL! It bounced all the way in!");
       }
     } else if (isWide && Math.abs(predictedX) <= GOAL_HALF_W + 12) {
       if (this.lucky()) {
         this.assist = "curve";
         this.assistTargetX = Math.sign(dir || 1) * (GOAL_HALF_W * 0.5);
-        this.assistHint = "MÅÅÅL! Vilken skruv in i mål!";
+        this.assistHint = L("MÅÅÅL! Vilken skruv in i mål!", "GOAAAL! What a curler into the net!");
       }
     }
     this.bandyBall.position.copy(this.pos);
@@ -383,7 +384,7 @@ export class BandyMode implements GameMode {
       distanceM: event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.4),
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Poäng",
+      scoreLabel: L("Poäng", "Score"),
       scoreValue: String(this.score),
     };
     this.ctx.showStats(this.lastStats);
@@ -405,10 +406,10 @@ export class BandyMode implements GameMode {
       const bonus = this.lastShotGates > 0 ? 100 : 50;
       this.score += bonus;
       this.audio.goal();
-      this.ctx.setHint(this.lastShotGates > 0 ? "PORT-MÅÅÅL! +" + bonus + " poäng!" : (luckyHint ?? "MÅÅÅL! Snyggt bandyskott!"));
+      this.ctx.setHint(this.lastShotGates > 0 ? L("PORT-MÅÅÅL! +", "GATE GOAL! +") + bonus + L(" poäng!", " points!") : (luckyHint ?? L("MÅÅÅL! Snyggt bandyskott!", "GOAAAL! Great bandy shot!")));
     } else {
       this.audio.retry();
-      this.ctx.setHint(this.lastShotGates > 0 ? "Snyggt genom porten! Lite närmare mål nästa gång!" : "Utanför mål! Sikta genom portarna!");
+      this.ctx.setHint(this.lastShotGates > 0 ? L("Snyggt genom porten! Lite närmare mål nästa gång!", "Nice through the gate! Aim closer to goal next time!") : L("Utanför mål! Sikta genom portarna!", "Wide of goal! Aim through the gates!"));
     }
     if (this.lastStats) {
       this.lastStats = { ...this.lastStats, scoreValue: String(this.score) };
@@ -531,19 +532,19 @@ export class BandyMode implements GameMode {
           this.phase = "results";
           this.audio.cheer();
           this.ctx.setChoice({
-            left: "Fortsätt skjuta",
-            right: "Meny",
-            prompt: this.goals + " mål på " + this.shots + " skott! Vänster = fortsätt · Höger = meny",
+            left: L("Fortsätt skjuta", "Keep shooting"),
+            right: t("common.menu"),
+            prompt: this.goals + L(" mål på ", " goals in ") + this.shots + L(" skott! Vänster = fortsätt · Höger = meny", " shots! Left = continue · Right = menu"),
             onLeft: () => {
               this.ctx.setChoice(null);
               this.resetShot();
-              this.ctx.setHint("Kör på! Mål: " + this.goals);
+              this.ctx.setHint(L("Kör på! Mål: ", "Keep going! Goals: ") + this.goals);
             },
             onRight: () => this.ctx.enterWorld(),
             onStraightDouble: () => this.ctx.enterWorld(),
           });
         } else {
-          this.ctx.setHint("Skott " + (this.shots + 1) + " · Mål: " + this.goals + " · Portar: " + this.gatesPassedTotal);
+          this.ctx.setHint(L("Skott ", "Shot ") + (this.shots + 1) + L(" · Mål: ", " · Goals: ") + this.goals + L(" · Portar: ", " · Gates: ") + this.gatesPassedTotal);
         }
       }
     }

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L } from "../../i18n/index";
 import { createSkyDome } from "../../render/sky";
 import { createHorizonCylinder } from "./proArenaAssets";
 import type { GameAudio } from "../../core/audio";
@@ -407,8 +408,8 @@ export class BlocksMode implements GameMode {
     this.rebuild();
     this.ctx.setHint(
       mode === "open"
-        ? "Öppen värld (" + this.world.theme.name + " · 1,4×1,4 km): Klicka för att sikta · Shift+klick: testslag!"
-        : "Range-läge (" + this.world.theme.name + "): Klicka för att sikta · Shift+klick: testslag!",
+        ? L("Öppen värld (", "Open world (") + this.world.theme.name + L(" · 1,4×1,4 km): Klicka för att sikta · Shift+klick: testslag!", " · 1.4×1.4 km): Click to aim · Shift+click: test shot!")
+        : L("Range-läge (", "Range mode (") + this.world.theme.name + L("): Klicka för att sikta · Shift+klick: testslag!", "): Click to aim · Shift+click: test shot!"),
     );
   }
 
@@ -441,8 +442,8 @@ export class BlocksMode implements GameMode {
     this.syncHud();
     this.ctx.setHint(
       this.playMode === "open"
-        ? "Öppen värld · " + theme.name + " (1,4×1,4 km) · Klicka för att sikta!"
-        : "Range · " + theme.name + " uppbyggd! Klicka för att sikta på torn & TNT!",
+        ? L("Öppen värld · ", "Open world · ") + theme.name + L(" (1,4×1,4 km) · Klicka för att sikta!", " (1.4×1.4 km) · Click to aim!")
+        : "Range · " + theme.name + L(" uppbyggd! Klicka för att sikta på torn & TNT!", " built! Click to aim at towers & TNT!"),
     );
   }
 
@@ -470,7 +471,7 @@ export class BlocksMode implements GameMode {
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
     this.syncHud();
-    this.ctx.setHint("Blockkaos (" + theme.name + "): Klicka för att sikta · Shift+klick: testslag!");
+    this.ctx.setHint(L("Blockkaos (", "Block Chaos (") + theme.name + L("): Klicka för att sikta · Shift+klick: testslag!", "): Click to aim · Shift+click: test shot!"));
   }
 
   /** GSPro-style click-to-aim: plain click aims without firing; Shift+click delegates to Game.ts for a debug shot. */
@@ -555,7 +556,7 @@ export class BlocksMode implements GameMode {
         break;
       }
     }
-    this.ctx.setHint("Sikte: " + Math.round(dist) + " m" + nearName + " · Slå eller Shift+klick för testslag");
+    this.ctx.setHint(L("Sikte: ", "Aim: ") + Math.round(dist) + " m" + nearName + L(" · Slå eller Shift+klick för testslag", " · Swing or Shift+click for test shot"));
     this.syncHud();
     return { yaw, distanceM: dist };
   }
@@ -680,12 +681,12 @@ export class BlocksMode implements GameMode {
             nearest.landmark.name +
             " (" +
             Math.round(nearest.distance) +
-            " m) · Klicka för att rikta om!",
+            L(" m) · Klicka för att rikta om!", " m) · Click to re-aim!"),
         );
         return;
       }
     }
-    this.ctx.setHint(this.world.theme.name + ": Klicka för att sikta · Shift+klick: testslag!");
+    this.ctx.setHint(this.world.theme.name + L(": Klicka för att sikta · Shift+klick: testslag!", ": Click to aim · Shift+click: test shot!"));
   }
 
   onImpact(): void {
@@ -736,14 +737,14 @@ export class BlocksMode implements GameMode {
     this.flightTimer = 0;
     this.audio.whoosh();
 
-    const modeTag = this.playMode === "open" ? "Öppen värld" : "Range";
+    const modeTag = this.playMode === "open" ? L("Öppen värld", "Open world") : "Range";
     this.lastStats = {
-      shotLabel: modeTag + " · " + this.world.theme.shortName + " · Slag " + this.shotsOnStructure,
+      shotLabel: modeTag + " · " + this.world.theme.shortName + L(" · Slag ", " · Shot ") + this.shotsOnStructure,
       measured: event.totalDistance !== undefined,
       distanceM: event.totalDistance ?? Math.round(launch.ballSpeedMs * 2.1),
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Poäng",
+      scoreLabel: L("Poäng", "Score"),
       scoreValue: String(this.score),
     };
     this.ctx.showStats(this.lastStats);
@@ -1014,21 +1015,21 @@ export class BlocksMode implements GameMode {
       this.ctx.setHint(
         "TNT-KEDJEREAKTION! " +
           this.shotSolids +
-          " block sprängda" +
-          (this.shotCollapsed > 6 ? " + " + this.shotCollapsed + " föll ihop!" : "!"),
+          L(" block sprängda", " blocks blasted") +
+          (this.shotCollapsed > 6 ? " + " + this.shotCollapsed + L(" föll ihop!", " collapsed!") : "!"),
       );
     } else if (this.shotFluid > 30) {
       this.audio.cheer();
       const fluidName = this.world.theme.id === "lavaborg" ? "LAVAN" : "HAVET";
-      this.ctx.setHint(fluidName + " DELAR SIG! " + this.shotSolids + " block sprängda!");
+      this.ctx.setHint(fluidName + L(" DELAR SIG! ", " SPLITS! ") + this.shotSolids + L(" block sprängda!", " blocks blasted!"));
     } else if (this.shotCollapsed >= 10) {
       this.audio.collapse();
-      this.ctx.setHint("RAS! " + this.shotSolids + " block krossade (" + this.shotCollapsed + " rasade ned)!");
+      this.ctx.setHint(L("RAS! ", "COLLAPSE! ") + this.shotSolids + L(" block krossade (", " blocks crushed (") + this.shotCollapsed + L(" rasade ned)!", " collapsed)!"));
     } else if (this.shotSolids > 0) {
       this.audio.blockHit();
-      this.ctx.setHint("Snygg träff! " + this.shotSolids + " block i kratern.");
+      this.ctx.setHint(L("Snygg träff! ", "Nice hit! ") + this.shotSolids + L(" block i kratern.", " blocks in the crater."));
     } else {
-      this.ctx.setHint("Klicka på en byggnad för att sikta – röd TNT ger kedjereaktion!");
+      this.ctx.setHint(L("Klicka på en byggnad för att sikta – röd TNT ger kedjereaktion!", "Click a building to aim – red TNT triggers a chain reaction!"));
     }
   }
 
@@ -1061,15 +1062,15 @@ export class BlocksMode implements GameMode {
             " p",
         );
         this.ctx.setChoice({
-          left: "Nästa värld",
-          right: "Fortsätt utforska",
-          prompt: "Vänster = Nästa värld · Höger = Fortsätt · 2×rakt = Meny",
+          left: L("Nästa värld", "Next world"),
+          right: L("Fortsätt utforska", "Keep exploring"),
+          prompt: L("Vänster = Nästa värld · Höger = Fortsätt · 2×rakt = Meny", "Left = Next world · Right = Continue · 2×straight = Menu"),
           onLeft: () => this.nextWorld(),
           onRight: () => {
             this.phase = "ready";
             this.ctx.setChoice(null);
             this.ctx.showResults(false);
-            this.ctx.setHint("Fortsätt utforska världen! Klicka för att sikta.");
+            this.ctx.setHint(L("Fortsätt utforska världen! Klicka för att sikta.", "Keep exploring the world! Click to aim."));
           },
           onStraightDouble: () => this.ctx.enterWorld(),
         });
@@ -1081,7 +1082,7 @@ export class BlocksMode implements GameMode {
         ? nearest.landmark.name + " · " + Math.round(nearest.distance) + " m"
         : "Utforska vidare!";
       this.ctx.setHint(
-        (safe.nudged ? "Bollen lades på fast mark! " : "Slå vidare härifrån! ") + targetStr,
+        (safe.nudged ? L("Bollen lades på fast mark! ", "Ball placed on solid ground! ") : L("Slå vidare härifrån! ", "Play on from here! ")) + targetStr,
       );
       return;
     }
@@ -1103,9 +1104,9 @@ export class BlocksMode implements GameMode {
           " p",
       );
       this.ctx.setChoice({
-        left: "Nästa värld",
-        right: "Öppen värld",
-        prompt: "Vänster = Nästa värld · Höger = Öppen värld · 2×rakt = Meny",
+        left: L("Nästa värld", "Next world"),
+        right: L("Öppen värld", "Open world"),
+        prompt: L("Vänster = Nästa värld · Höger = Öppen värld · 2×rakt = Meny", "Left = Next world · Right = Open world · 2×straight = Menu"),
         onLeft: () => this.nextWorld(),
         onRight: () => this.setPlayMode("open"),
         onStraightDouble: () => this.ctx.enterWorld(),
@@ -1113,7 +1114,7 @@ export class BlocksMode implements GameMode {
     } else {
       this.placeBallAtLie(false);
       this.phase = "ready";
-      this.ctx.setHint("Kratern ligger kvar! Klicka för att sikta eller slå igen!");
+      this.ctx.setHint(L("Kratern ligger kvar! Klicka för att sikta eller slå igen!", "The crater remains! Click to aim or swing again!"));
     }
   }
 

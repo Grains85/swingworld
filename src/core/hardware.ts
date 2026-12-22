@@ -1,3 +1,4 @@
+import { onLocaleChange, t } from "../i18n/index";
 import type { SwingBus } from "./events";
 
 type HardwareMessage = {
@@ -24,10 +25,14 @@ export class HardwareLink {
   private readonly panel = document.createElement("div");
   private readonly gs = document.createElement("span");
   private readonly vx = document.createElement("span");
+  private lastGs: Signal = "offline";
+  private lastVx: Signal = "offline";
 
   private display(gs: Signal, vx: Signal): void {
-    const labels = { active: "Aktiv senaste minuten", waiting: "Fil hittad, väntar på signal",
-      missing: "Ingen läsbar fil", offline: "Observatören är frånkopplad" };
+    this.lastGs = gs;
+    this.lastVx = vx;
+    const labels = { active: t("hw.active"), waiting: t("hw.waiting"),
+      missing: t("hw.missing"), offline: t("hw.offline") };
     for (const [el, name, state] of [[this.gs, "GSPro", gs], [this.vx, "ProTee VX", vx]] as const) {
       el.dataset.state = state;
       el.textContent = name;
@@ -47,6 +52,7 @@ export class HardwareLink {
         status.vx ?? (status.logPrimed ? "waiting" : "missing"));
     } catch {
       this.display("offline", "offline");
+    onLocaleChange(() => this.display(this.lastGs, this.lastVx));
     }
   }
 

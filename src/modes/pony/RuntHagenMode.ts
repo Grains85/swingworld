@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -160,7 +161,7 @@ export class RuntHagenMode implements GameMode {
     const stage = STAGES[cp.stage];
     const dist = Math.max(1, Math.round(remainingStageDistance(this.ballPos.x, this.ballPos.z, this.waypointIndex)));
     const lapTag = this.lap > 1 ? `Varv ${this.lap} · ` : "";
-    return `${lapTag}Etapp ${stage.id}/5: ${stage.shortName} · ${dist} m kvar · Slag ${this.shots} · Äpplen: ${this.apples}`;
+    return `${lapTag}${L("Etapp", "Stage")} ${stage.id}/5: ${stage.shortName} · ${dist} ${L("m kvar", "m left")} · ${L("Slag", "Shot")} ${this.shots} · ${L("Äpplen", "Apples")}: ${this.apples}`;
   }
 
   private computeAimAndTargets(): { cp: RouteCheckpoint; horseSide: THREE.Vector3; camPos: THREE.Vector3; lookAt: THREE.Vector3 } {
@@ -242,7 +243,7 @@ export class RuntHagenMode implements GameMode {
     this.fx.burstTurfDivots(this.ballPos, 14);
     this.audio.whoosh();
     this.horse?.play("Gallop");
-    this.ctx.setHint(event.speed < 0.25 ? "Fint rull längs stigen!" : "Bollen flyger framåt runt gården!");
+    this.ctx.setHint(event.speed < 0.25 ? L("Fint rull längs stigen!", "Nice roll along the trail!") : L("Bollen flyger framåt runt gården!", "The ball flies ahead around the farm!"));
   }
 
   private applyForgivingAssist(dt: number): void {
@@ -302,7 +303,7 @@ export class RuntHagenMode implements GameMode {
         );
         this.fx.spawnShockwave(new THREE.Vector3(cp.x, 0.25, cp.z), 0xffd24a, 5.5);
         this.fx.burstSparks(new THREE.Vector3(cp.x, 1.6, cp.z), 0xffe46b, 22);
-        this.pendingBanner = "Ponnyn är sadlad och redo! Ut mot Rodeon!";
+        this.pendingBanner = L("Ponnyn är sadlad och redo! Ut mot Rodeon!", "The pony is saddled and ready! Off to the Rodeo!");
       } else if (cp.isFinish) {
         completedLap = true;
         break;
@@ -342,13 +343,13 @@ export class RuntHagenMode implements GameMode {
     this.fx.spawnShockwave(new THREE.Vector3(finishCp.x, 0.25, finishCp.z), 0xffca3a, 7.5);
     this.fx.burstConfetti(new THREE.Vector3(finishCp.x, 2.6, finishCp.z), 48);
     this.phase = "milestone";
-    const summary = `Varv ${this.lap} klart på ${this.lapShots} slag · ${this.apples} äpplen!`;
+    const summary = `${L("Varv", "Lap")} ${this.lap} ${L("klart på", "finished in")} ${this.lapShots} ${L("slag", "shots")} · ${this.apples} ${L("äpplen", "apples")}!`;
     this.ctx.showResults(true, summary);
-    this.ctx.setHint(`Fantastisk runda! ${summary}`);
+    this.ctx.setHint(`${L("Fantastisk runda!", "Fantastic round!")} ${summary}`);
     this.ctx.setChoice({
-      left: "Fortsätt ett varv till",
-      right: "Meny",
-      prompt: "Vänster för Varv " + (this.lap + 1) + " · Höger för meny",
+      left: L("Fortsätt ett varv till", "One more lap"),
+      right: t("common.menu"),
+      prompt: L("Vänster för Varv ", "Left for Lap ") + (this.lap + 1) + L(" · Höger för meny", " · Right for menu"),
       onLeft: () => {
         this.lap += 1;
         this.startLap(false);
@@ -412,7 +413,7 @@ export class RuntHagenMode implements GameMode {
           const dry = nearestDryTrailPoint(this.ballPos.x, this.ballPos.z);
           this.ballPos.copy(dry);
           this.ball.position.copy(this.ballPos);
-          this.pendingBanner = "Plums! Ponnyn hjälper bollen upp på stigen!";
+          this.pendingBanner = L("Plums! Ponnyn hjälper bollen upp på stigen!", "Splash! The pony helps the ball back onto the trail!");
         }
 
         const shotDist = Math.hypot(
@@ -424,7 +425,7 @@ export class RuntHagenMode implements GameMode {
         // Shake golden apples from nearby orchard trees!
         const dropped = this.world.shakeNearbyApples(this.ballPos.x, this.ballPos.z);
         if (dropped.length > 0 && !this.pendingBanner) {
-          this.pendingBanner = "Guldäpple föll ner! Ponnyn springer dit och smaskar!";
+          this.pendingBanner = L("Guldäpple föll ner! Ponnyn springer dit och smaskar!", "A golden apple fell! The pony trots over to snack!");
         }
 
         const lapFinished = this.advanceCheckpoints(
@@ -437,13 +438,13 @@ export class RuntHagenMode implements GameMode {
         const cp = this.activeCheckpoint();
         const stage = STAGES[cp.stage];
         this.ctx.showStats({
-          shotLabel: `Slag ${this.shots}`,
+          shotLabel: `${L("Slag", "Shot")} ${this.shots}`,
           measured: false,
           distanceM: Math.round(shotDist * 10) / 10,
           ballSpeedMs: Math.max(4, shotDist * 0.9),
           launchAngleDeg: 14,
-          scoreLabel: `Etapp ${stage.id}/5`,
-          scoreValue: `${this.apples} äpplen`,
+          scoreLabel: `${L("Etapp", "Stage")} ${stage.id}/5`,
+          scoreValue: `${this.apples} ${L("äpplen", "apples")}`,
         });
 
         if (lapFinished) {

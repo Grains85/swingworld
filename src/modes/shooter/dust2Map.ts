@@ -552,7 +552,7 @@ export function buildDust2Map(tex: Dust2TextureBundle | null): Dust2MapResult {
     {
       id: "a-site",
       name: "A Site & Goose",
-      callout: "Bombplats A",
+      callout: "Bombsite A",
       cameraPos: new THREE.Vector3(s4X, 2.55, 15.5),
       lookTarget: new THREE.Vector3(s4X, 1.95, -10.5),
       fov: 42,
@@ -607,7 +607,7 @@ export function buildDust2Map(tex: Dust2TextureBundle | null): Dust2MapResult {
     {
       id: "b-tunnels",
       name: "B Tunnels → B Site",
-      callout: "Upper Tunnels → Bombplats B",
+      callout: "Upper Tunnels → Bombsite B",
       cameraPos: new THREE.Vector3(s5X, 2.25, 15.8),
       lookTarget: new THREE.Vector3(s5X, 1.75, -10.5),
       fov: 42,

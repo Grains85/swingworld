@@ -10,9 +10,14 @@ export type MenuPick =
   | { type: "back"; view: MenuView }
   | { type: "ignore"; hint: string };
 
-const ROOT_STRAIGHT = "Sikta på ett kort eller klicka för att välja";
-const SUB_STRAIGHT = "Sikta på ett kort · Slå rakt igen eller klicka Tillbaka";
-const UNKNOWN = "Kunde inte läsa riktningen. Slå igen";
+import { L } from "../i18n/index";
+
+const rootStraight = () =>
+  L("Sikta på ett kort eller klicka för att välja", "Aim at a card or click to choose");
+const subStraight = () =>
+  L("Sikta på ett kort · Slå rakt igen eller klicka Tillbaka", "Aim at a card · Hit straight again or click Back");
+const unknownDir = () =>
+  L("Kunde inte läsa riktningen. Slå igen", "Could not read direction. Swing again");
 
 export class MenuNavigator {
   readonly state: PresentState;
@@ -47,7 +52,7 @@ export class MenuNavigator {
   }
 
   onUnknown(): MenuPick {
-    return { type: "ignore", hint: UNKNOWN };
+    return { type: "ignore", hint: unknownDir() };
   }
 
   onStraight(): MenuPick {
@@ -58,14 +63,14 @@ export class MenuNavigator {
     }
     if (this.isRoot()) {
       this.straightCount = 0;
-      return { type: "stay", view: this.view(), hint: ROOT_STRAIGHT };
+      return { type: "stay", view: this.view(), hint: rootStraight() };
     }
     this.straightCount += 1;
     if (this.straightCount >= 2) {
       this.straightCount = 0;
       return this.goBack();
     }
-    return { type: "stay", view: this.view(), hint: SUB_STRAIGHT };
+    return { type: "stay", view: this.view(), hint: subStraight() };
   }
 
   onSide(side: "left" | "right"): MenuPick {
@@ -89,7 +94,7 @@ export class MenuNavigator {
     const view = this.view();
     const clamped = Math.max(0, Math.min(view.choices.length - 1, Math.floor(index)));
     const choice = view.choices[clamped];
-    if (!choice) return { type: "ignore", hint: UNKNOWN };
+    if (!choice) return { type: "ignore", hint: unknownDir() };
     const side: "left" | "right" = clamped < view.choices.length / 2 ? "left" : "right";
     return this.activate(choice, side, clamped);
   }
@@ -97,7 +102,7 @@ export class MenuNavigator {
   onChoiceId(id: string): MenuPick {
     const view = this.view();
     const idx = view.choices.findIndex((c) => c.id === id);
-    if (idx < 0) return { type: "ignore", hint: UNKNOWN };
+    if (idx < 0) return { type: "ignore", hint: unknownDir() };
     return this.onChoice(idx);
   }
 
@@ -106,7 +111,7 @@ export class MenuNavigator {
     this.preview = null;
     const previous = this.history.pop();
     if (!previous) {
-      return { type: "stay", view: this.view(), hint: ROOT_STRAIGHT };
+      return { type: "stay", view: this.view(), hint: rootStraight() };
     }
     this.currentId = previous;
     return { type: "back", view: this.view() };
@@ -132,7 +137,7 @@ export class MenuNavigator {
       return { type: "move", view: this.view(), side, index };
     }
     const game = this.state.catalog.games[choice.id];
-    if (!game) return { type: "ignore", hint: UNKNOWN };
+    if (!game) return { type: "ignore", hint: unknownDir() };
     if (game.status === "planned") {
       this.openPreview(game);
       return { type: "preview", game, side, view: this.view(), index };

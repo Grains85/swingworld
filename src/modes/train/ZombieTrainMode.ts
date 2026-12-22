@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -444,7 +445,7 @@ export class ZombieTrainMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint("Zombietåget! Väck sömniga zombier till dansfest (5 slag)");
+    this.ctx.setHint(L("Zombietåget! Väck sömniga zombier till dansfest (5 slag)", "Zombie Train! Wake up sleepy zombies for a dance party (5 shots)"));
   }
 
   private resetBall(): void {
@@ -462,7 +463,7 @@ export class ZombieTrainMode implements GameMode {
   }
 
   onBallReady(_event: BallReadyEvent): void {
-    if (this.phase === "ready") this.ctx.setHint("Slag " + (this.shots + 1) + " / " + TOTAL_SHOTS + " · Starta zombiedansen!");
+    if (this.phase === "ready") this.ctx.setHint(L("Slag ", "Shot ") + (this.shots + 1) + " / " + TOTAL_SHOTS + L(" · Starta zombiedansen!", " · Start the zombie dance!"));
   }
 
   onImpact(): void {
@@ -484,14 +485,14 @@ export class ZombieTrainMode implements GameMode {
     this.audio.whoosh();
     this.gsproCam.beginShot(this.camera, this.ball.position, this.path, this.duration, launch.direction);
     this.ctx.showStats({
-      shotLabel: "Slag " + this.shots + " / " + TOTAL_SHOTS,
+      shotLabel: L("Slag ", "Shot ") + this.shots + " / " + TOTAL_SHOTS,
       measured: flight.stats.measured,
       distanceM: Math.round(flight.stats.distance * 10) / 10,
       gameDistanceM: Math.round(flight.stats.gameDistance),
       multiplierLabel: "×10",
       ballSpeedMs: launch.ballSpeedMs,
       launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: "Danspoäng",
+      scoreLabel: L("Danspoäng", "Dance score"),
       scoreValue: String(this.score),
     });
   }
@@ -568,7 +569,7 @@ export class ZombieTrainMode implements GameMode {
         this.phase = "resolve";
         this.gsproCam.triggerImpact(0.18, 0.25);
         this.timer = 0;
-        this.ctx.setHint(this.currentCombo > 0 ? "Danskombo ×" + this.currentCombo + "! " + this.dancingTotal + " dansande vänner!" : "Prova rakt mot gänget nästa slag!");
+        this.ctx.setHint(this.currentCombo > 0 ? L("Danskombo ×", "Dance combo ×") + this.currentCombo + "! " + this.dancingTotal + L(" dansande vänner!", " dancing friends!") : L("Prova rakt mot gänget nästa slag!", "Try aiming straight at the crowd next shot!"));
       }
     } else if (this.phase === "resolve") {
       this.timer += dt;
@@ -577,11 +578,11 @@ export class ZombieTrainMode implements GameMode {
         if (this.shots >= TOTAL_SHOTS) {
           this.phase = "results";
           this.audio.cheer();
-          this.ctx.showResults(true, "Zombietåget: " + this.dancingTotal + " dansande vänner · Bästa kombo ×" + this.bestCombo + " · " + this.score + " p");
+          this.ctx.showResults(true, L("Zombietåget: ", "Zombie Train: ") + this.dancingTotal + L(" dansande vänner · Bästa kombo ×", " dancing friends · Best combo ×") + this.bestCombo + " · " + this.score + L(" p", " pts"));
           this.ctx.setChoice({
-            left: "Spela igen",
-            right: "Meny",
-            prompt: "Vänster för att spela igen · Höger för meny",
+            left: t("common.playAgain"),
+            right: t("common.menu"),
+            prompt: L("Vänster för att spela igen · Höger för meny", "Left to play again · Right for menu"),
             onLeft: () => this.restart(),
             onRight: () => this.ctx.enterWorld(),
             onStraightDouble: () => this.ctx.enterWorld(),
@@ -589,7 +590,7 @@ export class ZombieTrainMode implements GameMode {
         } else {
           this.resetBall();
           this.phase = "ready";
-          this.ctx.setHint("Slag " + (this.shots + 1) + " / " + TOTAL_SHOTS + " · Fler zombier vill dansa!");
+          this.ctx.setHint(L("Slag ", "Shot ") + (this.shots + 1) + " / " + TOTAL_SHOTS + L(" · Fler zombier vill dansa!", " · More zombies want to dance!"));
         }
       }
     }

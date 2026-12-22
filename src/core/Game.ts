@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { PlayableModeId } from "../catalog/types";
 import { WORLD_CATALOG } from "../catalog/world";
+import { getLocale, L, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { MenuMode } from "../modes/menu/MenuMode";
 import { herd, type PonyChoice } from "../modes/pony/herd";
 import { PonyMode } from "../modes/pony/PonyMode";
@@ -102,6 +103,16 @@ export class Game {
       onRestart: () => this.restartMode(),
     });
     this.hardware = new HardwareLink(this.bus);
+    onLocaleChange(() => {
+      if (this.inWorldMenu) {
+        const view = this.navigator.view();
+        if (this.choice) {
+          this.choice.left = view.left.name;
+          this.choice.right = view.right.name;
+        }
+        this.overlay.world?.updateView?.(view, t("menu.prompt"));
+      }
+    });
 
     this.bus.onBallReady((event) => this.mode?.onBallReady(event));
     this.bus.onImpact((event) => this.onImpact(event));
@@ -124,6 +135,8 @@ export class Game {
         emitShot: (shot: Omit<ShotEvent, "at">) => this.bus.emitShot(shot),
         selectMenuChoice: (index: number) => this.selectMenuChoice(index),
         goBack: () => this.goBack(),
+        getLocale: () => getLocale(),
+        setLocale: (loc: Locale) => setLocale(loc),
       };
     }
   }
@@ -161,7 +174,7 @@ export class Game {
     try {
       this.assets = await loadHorseAssets();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Kunde inte ladda hästarna";
+      const message = error instanceof Error ? error.message : L("Kunde inte ladda hästarna", "Could not load the horses");
       this.overlay.setLoading(true, message);
       return;
     }
@@ -262,14 +275,14 @@ export class Game {
       if (!created.usePonyStage) this.overlay.hidePonyStage?.();
       this.mode = created.mode;
       this.overlay.showPlay();
-      if (created.usePonyStage) this.overlay.showPonyPlay?.("Slå ut bollen!", "sol");
+      if (created.usePonyStage) this.overlay.showPonyPlay?.(L("Slå ut bollen!", "Hit the ball out!"), "sol");
       this.overlay.setTheme(created.theme, id);
     }
     this.mode.start();
     this.resize();
   }
 
-  private showWorldMenu(prompt = "Klicka på ett kort eller slå golfbollen mot det"): void {
+  private showWorldMenu(prompt = t("menu.prompt")): void {
     const view = this.navigator.view();
     this.inWorldMenu = true;
     this.menuLock = false;
@@ -300,8 +313,8 @@ export class Game {
     const label = (group: PonyChoice[]) => {
       if (group.length === 1) return herd[group[0]].name;
       if (group.length === 2) return group.map((id) => herd[id].name).join(" & ");
-      if (group.length === 3) return group.includes("sol") ? "Gyllene" : "Fläckiga";
-      return group.includes("sol") ? "Ljusa" : "Fler färger";
+      if (group.length === 3) return group.includes("sol") ? L("Gyllene", "Golden") : L("Fläckiga", "Spotted");
+      return group.includes("sol") ? L("Ljusa", "Light") : L("Fler färger", "More colors");
     };
     const pick = (group: PonyChoice[]) => {
       if (group.length === 1) return this.choosePony(group[0]);
@@ -313,13 +326,13 @@ export class Game {
 
   private onReward(show: boolean): void {
     if (!show) {
-      if (this.mode instanceof PonyMode && this.choice?.left === "Äpple") this.clearChoice();
+      if (this.mode instanceof PonyMode && (this.choice?.left === "Äpple" || this.choice?.left === "Apple")) this.clearChoice();
       return;
     }
     this.straightAtFeed = false;
     this.feedingChoice = {
-      left: "Äpple",
-      right: "Morot",
+      left: L("Äpple", "Apple"),
+      right: L("Morot", "Carrot"),
       onLeft: () => this.giveTreat("apple"),
       onRight: () => this.giveTreat("carrot"),
     };
@@ -333,9 +346,12 @@ export class Game {
       return;
     }
     this.setChoice({
-      left: "Spela igen",
-      right: "Meny & fler spel",
-      prompt: "Vänster: Spela igen · Höger: Robotfältet, Zombietåget eller Meny",
+      left: t("common.playAgain"),
+      right: L("Meny & fler spel", "Menu & more games"),
+      prompt: L(
+        "Vänster: Spela igen · Höger: Robotfältet, Zombietåget eller Meny",
+        "Left: Play again · Right: Robot Field, Zombie Train or Menu",
+      ),
       onLeft: () => this.restartMode(),
       onRight: () => this.openRobotSubmenu(),
       onStraightDouble: () => this.enterWorld(),
@@ -344,14 +360,17 @@ export class Game {
 
   private openRobotSubmenu(): void {
     this.setChoice({
-      left: "Fler robotspel",
-      right: "Meny",
-      prompt: "Vänster: Robotfältet & Zombietåget · Höger: Meny",
+      left: L("Fler robotspel", "More robot games"),
+      right: t("common.menu"),
+      prompt: L(
+        "Vänster: Robotfältet & Zombietåget · Höger: Meny",
+        "Left: Robot Field & Zombie Train · Right: Menu",
+      ),
       onLeft: () => {
         this.setChoice({
-          left: "Robotfältet",
-          right: "Zombietåget",
-          prompt: "Vänster: Robotfältet · Höger: Zombietåget",
+          left: L("Robotfältet", "Robot Field"),
+          right: L("Zombietåget", "Zombie Train"),
+          prompt: L("Vänster: Robotfältet · Höger: Zombietåget", "Left: Robot Field · Right: Zombie Train"),
           onLeft: () => this.enter("robotfaltet"),
           onRight: () => this.enter("zombietaget"),
           onStraightDouble: () => this.enterWorld(),
@@ -364,17 +383,20 @@ export class Game {
 
   private openPonySubmenu(): void {
     this.setChoice({
-      left: "Byt ponny",
-      right: "Fler ponnyspel",
-      prompt: "Vänster: Byt ponny · Höger: Knattecupen & Runt hagen",
+      left: L("Byt ponny", "Switch pony"),
+      right: L("Fler ponnyspel", "More pony games"),
+      prompt: L(
+        "Vänster: Byt ponny · Höger: Knattecupen & Runt hagen",
+        "Left: Switch pony · Right: Junior Cup & Around the Farm",
+      ),
       onLeft: () => {
         if (this.mode instanceof PonyMode) this.mode.selectAgain();
       },
       onRight: () => {
         this.setChoice({
-          left: "Knattecupen",
-          right: "Runt hagen",
-          prompt: "Vänster: Knattecupen · Höger: Runt hagen",
+          left: L("Knattecupen", "Junior Cup"),
+          right: L("Runt hagen", "Around the Farm"),
+          prompt: L("Vänster: Knattecupen · Höger: Runt hagen", "Left: Junior Cup · Right: Around the Farm"),
           onLeft: () => this.enter("knattecupen"),
           onRight: () => this.enter("runt-hagen"),
           onStraightDouble: () => this.enterWorld(),
@@ -390,7 +412,7 @@ export class Game {
     this.straightAtChoice = false;
     this.input.setChoiceAim(true);
     this.overlay.showChoices({ left: choice.left, right: choice.right, prompt: choice.prompt });
-    this.overlay.setHint(choice.prompt ?? "Slå åt vänster eller höger");
+    this.overlay.setHint(choice.prompt ?? t("choice.prompt"));
     this.bus.resetLatch();
   }
 
@@ -408,13 +430,13 @@ export class Game {
       if (this.menuLock) return;
       this.overlay.flashChoice("pending");
       this.overlay.world?.playImpact?.();
-      this.overlay.setHint("Träff! Väntar på riktning");
+      this.overlay.setHint(L("Träff! Väntar på riktning", "Hit! Waiting for direction"));
       this.audio.whoosh();
       return;
     }
     if (!this.choice || this.choiceLock) return;
     this.overlay.flashChoice("pending");
-    this.overlay.setHint("Träff! Väntar på riktning");
+    this.overlay.setHint(L("Träff! Väntar på riktning", "Hit! Waiting for direction"));
     this.audio.whoosh();
   }
 
@@ -458,7 +480,7 @@ export class Game {
     if (side === "unknown") {
       const pick = this.navigator.onUnknown();
       this.overlay.flashChoice("pending");
-      this.overlay.setHint(pick.type === "ignore" ? pick.hint : "Kunde inte läsa riktningen. Slå igen");
+      this.overlay.setHint(pick.type === "ignore" ? pick.hint : L("Kunde inte läsa riktningen. Slå igen", "Could not read direction. Swing again"));
       this.audio.retry();
       this.bus.resetLatch();
       return;
@@ -524,8 +546,8 @@ export class Game {
     if (pick.type === "preview") {
       this.menuLock = false;
       this.showWorldMenu();
-      this.overlay.world?.showPreview?.(pick.game.name + " · Kommer snart");
-      this.overlay.setHint("Kommer snart · Slå för att gå tillbaka");
+      this.overlay.world?.showPreview?.(pick.game.name + L(" · Kommer snart", " · Coming soon"));
+      this.overlay.setHint(L("Kommer snart · Slå för att gå tillbaka", "Coming soon · Swing to go back"));
       this.clearPreviewTimer();
       const token = this.menuToken;
       this.previewTimer = window.setTimeout(() => {
@@ -562,9 +584,12 @@ export class Game {
       if (side === "straight" && this.straightAtFeed) {
         this.audio.choose();
         this.setChoice({
-          left: "Ponnylekar",
-          right: "Meny",
-          prompt: "Vänster: Byt ponny eller fler ponnyspel · Höger: Meny",
+          left: L("Ponnylekar", "Pony games"),
+          right: t("common.menu"),
+          prompt: L(
+            "Vänster: Byt ponny eller fler ponnyspel · Höger: Meny",
+            "Left: Switch pony or more pony games · Right: Menu",
+          ),
           onLeft: () => this.openPonySubmenu(),
           onRight: () => this.enterWorld(),
           onStraightDouble: () => this.enterWorld(),
@@ -584,7 +609,7 @@ export class Game {
     }
     if (side === "unknown") {
       this.overlay.flashChoice("pending");
-      this.overlay.setHint("Kunde inte läsa riktningen. Slå igen");
+      this.overlay.setHint(L("Kunde inte läsa riktningen. Slå igen", "Could not read direction. Swing again"));
       this.audio.retry();
       this.bus.resetLatch();
       return;
@@ -594,10 +619,10 @@ export class Game {
       this.overlay.setStraightWarn(Boolean(this.choice === this.feedingChoice || this.choice.onStraightDouble));
       this.overlay.setHint(
         this.choice === this.feedingChoice
-          ? "Sikta lite åt sidan för mat. Rakt igen för fler val."
+          ? L("Sikta lite åt sidan för mat. Rakt igen för fler val.", "Aim slightly to the side for treats. Straight again for more options.")
           : this.choice.onStraightDouble
-            ? "Sikta lite åt sidan · Rakt igen för Meny"
-            : "Sikta lite åt sidan",
+            ? L("Sikta lite åt sidan · Rakt igen för Meny", "Aim slightly to the side · Straight again for Menu")
+            : L("Sikta lite åt sidan", "Aim slightly to the side"),
       );
       this.audio.retry();
       this.bus.resetLatch();

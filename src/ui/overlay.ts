@@ -1,3 +1,4 @@
+import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { TrainPanel } from "./trainPanel";
 import type { MenuView } from "../catalog/types";
 import type { ShotStatsView } from "../modes/types";
@@ -54,6 +55,7 @@ export class Overlay {
   private choicesActive = false;
   private leftBadgeEl!: HTMLElement;
   private rightBadgeEl!: HTMLElement;
+  private lastStats: ShotStatsView | null = null;
 
   constructor(root: HTMLElement, handlers: OverlayHandlers) {
     this.root = root;
@@ -62,15 +64,25 @@ export class Overlay {
     this.root.innerHTML = `
       <div class="load" data-load>Laddar Swingworld…</div>
       <section class="start" data-start>
-        <p class="lead">Lägg upp bollen och slå.</p>
+        <p class="lead" data-start-lead>Lägg upp bollen och slå.</p>
         <button class="big pony" data-start-btn>Starta</button>
-        <div class="menu-row"><button data-full>Helskärm</button></div>
+        <div class="menu-row">
+          <button data-full>Helskärm</button>
+          <div class="gs-lang-switch start-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
+            <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
+            <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
+          </div>
+        </div>
       </section>
       <section class="hud hidden" data-hud>
         <div class="topbar" data-topbar>
           <button data-back>Meny</button>
           <button data-restart>Börja om</button>
           <button data-full>Helskärm</button>
+          <div class="gs-lang-switch topbar-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
+            <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
+            <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
+          </div>
         </div>
         <p class="hint" data-hint></p>
         <div class="shot-stats hidden" data-shot-stats></div>
@@ -80,7 +92,7 @@ export class Overlay {
           <button data-right>Höger (3)</button>
           <button data-straight>Rakt (5)</button>
           <button data-roll>Kort rulle (1)</button>
-          <span>Mellanslag slår · testläge</span>
+          <span data-controls-space>Mellanslag slår · testläge</span>
         </div>
       </section>
       <section class="choices hidden" data-choices>
@@ -102,7 +114,7 @@ export class Overlay {
         <button class="world-back game-back hidden" data-game-back type="button">
           <img class="sign-art" src="/menu/sign-wood.png" alt="" />
           <img class="sign-arrow left" src="/menu/arrow-left.png" alt="" />
-          <span class="sign-label">Tillbaka</span>
+          <span class="sign-label" data-game-back-label>Tillbaka</span>
         </button>
     `;
 
@@ -153,8 +165,50 @@ export class Overlay {
     this.pony.root.addEventListener("pointerdown", (event) => this.onSurfacePointer(event, handlers.onPointer));
     this.choiceEl.addEventListener("pointerdown", (event) => this.onSurfacePointer(event, handlers.onPointer));
 
+    this.root.querySelectorAll<HTMLButtonElement>("[data-overlay-lang]").forEach((btn) => {
+      btn.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const lang = btn.dataset.overlayLang as Locale | undefined;
+        if (lang === "sv" || lang === "en") setLocale(lang);
+      });
+    });
+
     this.controlsEl.classList.toggle("hidden", !dev);
     this.topbarEl.classList.toggle("hidden", !dev);
+    this.applyLocale();
+    onLocaleChange(() => this.applyLocale());
+  }
+
+  private applyLocale(): void {
+    const loc = getLocale();
+    this.q("[data-start-lead]").textContent = t("start.lead");
+    this.q("[data-start-btn]").textContent = t("start.btn");
+    this.root.querySelectorAll("[data-full]").forEach((el) => {
+      el.textContent = t("common.fullscreen");
+    });
+    this.root.querySelectorAll("[data-back]").forEach((el) => {
+      el.textContent = t("common.menu");
+    });
+    this.q("[data-restart]").textContent = t("common.restart");
+    this.q("[data-ready]").textContent = t("controls.ready");
+    this.q("[data-left]").textContent = t("controls.left");
+    this.q("[data-right]").textContent = t("controls.right");
+    this.q("[data-straight]").textContent = t("controls.straight");
+    this.q("[data-roll]").textContent = t("controls.roll");
+    this.q("[data-controls-space]").textContent = t("controls.space");
+    this.q("[data-game-back-label]").textContent = t("common.back");
+    this.root.querySelectorAll("[data-overlay-lang-switch]").forEach((el) => {
+      el.setAttribute("aria-label", t("lang.aria"));
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-overlay-lang]").forEach((btn) => {
+      const active = btn.dataset.overlayLang === loc;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    if (this.lastStats) {
+      this.showStats(this.lastStats);
+    }
   }
 
   private bindSideClick(
@@ -184,11 +238,11 @@ export class Overlay {
   private onSurfacePointer(event: PointerEvent, onPointer: OverlayHandlers["onPointer"]): void {
     if (event.button !== 0) return;
     const target = event.target;
-    if (target instanceof Element && target.closest("button, .world-sign, .world-back, .pony-treat, .gs-card, .gs-top-btn")) return;
+    if (target instanceof Element && target.closest("button, .world-sign, .world-back, .pony-treat, .gs-card, .gs-top-btn, .gs-lang-switch")) return;
     onPointer(event.clientX);
   }
 
-  setLoading(show: boolean, text = "Laddar Swingworld…"): void {
+  setLoading(show: boolean, text = t("load.default")): void {
     this.loadEl.textContent = text;
     this.loadEl.classList.toggle("hidden", !show);
   }
@@ -229,7 +283,7 @@ export class Overlay {
     this.hintEl.textContent = text;
   }
 
-  showWorldMenu(view: MenuView, prompt = "Klicka på ett kort eller slå golfbollen mot det"): void {
+  showWorldMenu(view: MenuView, prompt = t("menu.prompt")): void {
     this.worldActive = true;
     this.showPlay();
     this.choiceEl.classList.add("hidden");
@@ -245,7 +299,7 @@ export class Overlay {
     this.hintEl.classList.remove("hidden");
   }
 
-  showPonyPlay(hint = "Slå ut bollen!", pony: FeedPony = "sol"): void {
+  showPonyPlay(hint = getLocale() === "en" ? "Hit the ball out!" : "Slå ut bollen!", pony: FeedPony = "sol"): void {
     this.ponyActive = true;
     this.ponyFeed = false;
     this.worldActive = false;
@@ -263,7 +317,7 @@ export class Overlay {
   showPonyFeed(pony: FeedPony | null): void {
     if (!pony) {
       this.ponyFeed = false;
-      if (this.ponyActive) this.pony.showPlay("Slå ut bollen!");
+      if (this.ponyActive) this.pony.showPlay(getLocale() === "en" ? "Hit the ball out!" : "Slå ut bollen!");
       return;
     }
     this.ponyActive = true;
@@ -301,7 +355,7 @@ export class Overlay {
     if (this.ponyActive) {
       this.choiceEl.classList.add("hidden");
       if (this.ponyFeed) this.pony.setChoices(view.left, view.right);
-      else this.pony.showSelect(view.left, view.right, view.prompt ?? "Slå åt vänster eller höger");
+      else this.pony.showSelect(view.left, view.right, view.prompt ?? t("choice.prompt"));
       return;
     }
     this.choicesActive = true;
@@ -313,7 +367,7 @@ export class Overlay {
     this.applyBadge(this.rightBadgeEl, view.right);
     this.leftEl.classList.toggle("wide", view.left.length >= 11);
     this.rightEl.classList.toggle("wide", view.right.length >= 11);
-    this.promptEl.textContent = view.prompt ?? "Slå åt vänster eller höger";
+    this.promptEl.textContent = view.prompt ?? t("choice.prompt");
     this.leftEl.classList.remove("picked");
     this.rightEl.classList.remove("picked");
   }
@@ -356,15 +410,16 @@ export class Overlay {
   }
 
   showStats(stats: ShotStatsView | null): void {
+    this.lastStats = stats;
     if (!stats) {
       this.statsEl.classList.add("hidden");
       this.statsEl.innerHTML = "";
       return;
     }
     this.statsEl.classList.remove("hidden");
-    const src = stats.measured ? "GSPro" : "Beräknat";
+    const src = stats.measured ? "GSPro" : t("stats.calculated");
     const gameRow = stats.gameDistanceM !== undefined
-      ? "<div><span>Spellängd " + (stats.multiplierLabel ?? "") + "</span><strong>" + stats.gameDistanceM + " m</strong></div>"
+      ? "<div><span>" + t("stats.gameDistance") + " " + (stats.multiplierLabel ?? "") + "</span><strong>" + stats.gameDistanceM + " m</strong></div>"
       : "";
     const scoreRow = stats.scoreLabel
       ? "<div class=\"stat-score\"><span>" + stats.scoreLabel + "</span><strong>" + (stats.scoreValue ?? "") + "</strong></div>"
@@ -383,10 +438,10 @@ export class Overlay {
       "<div class=\"stat-head\">" + stats.shotLabel + " · " + src + "</div>" +
       arcSvg +
       "<div class=\"stat-grid\">" +
-      "<div><span>Slaglängd</span><strong>" + stats.distanceM + " m</strong></div>" +
+      "<div><span>" + t("stats.distance") + "</span><strong>" + stats.distanceM + " m</strong></div>" +
       gameRow +
-      "<div><span>Bollfart</span><strong>" + stats.ballSpeedMs.toFixed(1) + " m/s</strong></div>" +
-      "<div><span>Vinkel</span><strong>" + stats.launchAngleDeg.toFixed(1) + "°</strong></div>" +
+      "<div><span>" + t("stats.ballSpeed") + "</span><strong>" + stats.ballSpeedMs.toFixed(1) + " m/s</strong></div>" +
+      "<div><span>" + t("stats.angle") + "</span><strong>" + stats.launchAngleDeg.toFixed(1) + "°</strong></div>" +
       scoreRow +
       "</div>";
   }
@@ -423,17 +478,17 @@ export class Overlay {
 
 function choiceIconFor(label: string): string {
   const l = label.toLowerCase();
-  if (l.includes("spela igen")) return "🔁";
-  if (l.includes("meny")) return "🗺️";
-  if (l.includes("hopprunda")) return "🏆";
-  if (l.includes("fri hoppning")) return "🐴";
-  if (l.includes("knattecupen")) return "🏆";
-  if (l.includes("runt hagen")) return "🌉";
-  if (l.includes("ponnylekar") || l.includes("ponny")) return "🐴";
-  if (l.includes("robotfältet")) return "⚡";
-  if (l.includes("zombietåget")) return "🧟";
+  if (l.includes("spela igen") || l.includes("play again")) return "🔁";
+  if (l.includes("meny") || l.includes("menu")) return "🗺️";
+  if (l.includes("hopprunda") || l.includes("jump round")) return "🏆";
+  if (l.includes("fri hoppning") || l.includes("free jump")) return "🐴";
+  if (l.includes("knattecupen") || l.includes("junior cup")) return "🏆";
+  if (l.includes("runt hagen") || l.includes("around the farm")) return "🌉";
+  if (l.includes("ponnylekar") || l.includes("ponny") || l.includes("pony")) return "🐴";
+  if (l.includes("robotfältet") || l.includes("robot field")) return "⚡";
+  if (l.includes("zombietåget") || l.includes("zombie train")) return "🧟";
   if (l.includes("robot")) return "🤖";
-  if (l.includes("bygg om")) return "🧱";
-  if (l.includes("nästa") || l.includes("fortsätt")) return "▶️";
+  if (l.includes("bygg om") || l.includes("rebuild")) return "🧱";
+  if (l.includes("nästa") || l.includes("fortsätt") || l.includes("next") || l.includes("continue") || l.includes("keep ")) return "▶️";
   return "";
 }
