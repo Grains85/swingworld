@@ -172,12 +172,16 @@ export class LostTempleMode implements GameMode {
 
     this.aaa = createAaaSceneHandle(this.scene, "cyber-field");
 
-    // Crisp sunlight + jungle hemisphere fill
-    const hemi = new THREE.HemisphereLight(0x93c5fd, 0x263a29, 0.95);
+    // Warm StarCraft jungle sunlight + crisp specular rim fill so riveted Terran steel & wet Zerg chitin pop
+    const hemi = new THREE.HemisphereLight(0xa5d8ff, 0x203524, 0.88);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff4d6, 2.3);
-    sun.position.set(78, 125, 68);
+    const sun = new THREE.DirectionalLight(0xffecc2, 2.65);
+    sun.position.set(88, 108, 62);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+    rimLight.position.set(-90, 55, -85);
+    this.scene.add(rimLight);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;

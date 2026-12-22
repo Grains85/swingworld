@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { getLostTempleMapHeight, LOST_TEMPLE_BASES, RANGE_TEE_POS, type BaseId } from "./mapLayout";
+import { getTerranHazardTexture, getTerranSteelTextures, getZergChitinTextures } from "./scTextures";
 
 export type BuildOptionId = "marines" | "bunker" | "tank" | "nuke";
 
@@ -138,27 +139,60 @@ export class ConquestSim {
   private rangeWave = 1;
   private modeKind: "conquest" | "range" = "conquest";
 
-  // Shared materials & geometries for smooth 60fps with dense Brood War swarms
-  private readonly zergCarapaceMat = new THREE.MeshStandardMaterial({ color: 0x6b21a8, roughness: 0.52 });
-  private readonly zergBrownCarapaceMat = new THREE.MeshStandardMaterial({ color: 0x5c2d3e, roughness: 0.58 });
-  private readonly zergFleshMat = new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.65 });
-  private readonly zergClawMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
-  private readonly zergHiveMat = new THREE.MeshStandardMaterial({ color: 0x4c1d6e, roughness: 0.72 });
+  // Shared procedural PBR materials for glossy wet Zerg chitin & riveted Terran steel
+  private readonly zergChitinTex = getZergChitinTextures();
+  private readonly terranSteelTex = getTerranSteelTextures();
+  private readonly terranHazardTex = getTerranHazardTexture();
+
+  private readonly zergCarapaceMat = new THREE.MeshStandardMaterial({
+    color: 0x7e22ce,
+    ...(this.zergChitinTex ? { map: this.zergChitinTex.map, bumpMap: this.zergChitinTex.bumpMap, bumpScale: 0.22 } : {}),
+    roughness: 0.32,
+    metalness: 0.14,
+  });
+  private readonly zergBrownCarapaceMat = new THREE.MeshStandardMaterial({
+    color: 0x6b2e46,
+    ...(this.zergChitinTex ? { map: this.zergChitinTex.map, bumpMap: this.zergChitinTex.bumpMap, bumpScale: 0.24 } : {}),
+    roughness: 0.36,
+    metalness: 0.12,
+  });
+  private readonly zergFleshMat = new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.44, metalness: 0.08 });
+  private readonly zergClawMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.34 });
+  private readonly zergHiveMat = new THREE.MeshStandardMaterial({
+    color: 0x581c87,
+    ...(this.zergChitinTex ? { map: this.zergChitinTex.map, bumpMap: this.zergChitinTex.bumpMap, bumpScale: 0.3 } : {}),
+    roughness: 0.38,
+    metalness: 0.14,
+  });
   private readonly zergGlowMat = new THREE.MeshStandardMaterial({
     color: 0xf59e0b,
     emissive: 0xd97706,
-    emissiveIntensity: 0.75,
+    emissiveIntensity: 0.85,
   });
+  private readonly zergEyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  private readonly zergRedEyeMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
   private readonly terranArmorMat = new THREE.MeshStandardMaterial({
     color: 0x2563eb,
     emissive: 0x1d4ed8,
     emissiveIntensity: 0.28,
-    metalness: 0.62,
-    roughness: 0.32,
+    metalness: 0.64,
+    roughness: 0.28,
   });
-  private readonly terranSteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.72, roughness: 0.34 });
-  private readonly terranDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.78, roughness: 0.38 });
+  private readonly terranSteelMat = new THREE.MeshStandardMaterial({
+    color: 0x94a3b8,
+    ...(this.terranSteelTex ? { map: this.terranSteelTex.map, bumpMap: this.terranSteelTex.bumpMap, bumpScale: 0.18 } : {}),
+    metalness: 0.74,
+    roughness: 0.30,
+  });
+  private readonly terranHazardMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    ...(this.terranHazardTex ? { map: this.terranHazardTex } : { color: 0xeab308 }),
+    metalness: 0.38,
+    roughness: 0.45,
+  });
+  private readonly terranInsigniaMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+  private readonly terranDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.34 });
   private readonly terranVisorMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
   private readonly muzzleFlashMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
 
@@ -377,6 +411,11 @@ export class ConquestSim {
       const face = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.65), this.zergFleshMat);
       face.position.set(0, 2.15, 0.55);
       g.add(face);
+      for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 5, 4), this.zergEyeMat);
+        eye.position.set(side * 0.22, 2.24, 0.84);
+        g.add(eye);
+      }
 
       // Twin curved bone scythe limbs
       for (const side of [-1, 1]) {
@@ -415,6 +454,11 @@ export class ConquestSim {
       const head = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.35, 1.45), this.zergFleshMat);
       head.position.set(0, 1.55, 2.35);
       g.add(head);
+      for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 6, 5), this.zergRedEyeMat);
+        eye.position.set(side * 0.52, 1.8, 3.05);
+        g.add(eye);
+      }
 
       // Huge forward-curving ivory Kaiser Blades!
       for (const side of [-1, 1]) {
@@ -529,12 +573,15 @@ export class ConquestSim {
       chest.position.y = 0.94;
       chest.castShadow = true;
       g.add(chest);
-      // Iconic oversized curved CMC-300 shoulder pauldrons!
-      for (const sx of [-0.52, 0.52]) {
-        const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 6), this.terranArmorMat);
+      // Iconic oversized curved CMC-300 shoulder pauldrons with white insignia trim!
+      for (const sx of [-0.54, 0.54]) {
+        const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), this.terranArmorMat);
         pauldron.position.set(sx, 1.18, 0.02);
-        pauldron.scale.set(1.05, 0.92, 1.15);
+        pauldron.scale.set(1.08, 0.92, 1.18);
         g.add(pauldron);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.34), this.terranInsigniaMat);
+        trim.position.set(sx * 1.48, 1.22, 0.02);
+        g.add(trim);
       }
       // Twin backpack thrusters
       const pack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.62, 0.32), this.terranSteelMat);
@@ -561,8 +608,11 @@ export class ConquestSim {
       return { mesh: g, muzzleFlash };
     } else if (kind === "bunker") {
       // Reinforced octagonal Terran Bunker with sloped armor ribs & glowing firing slits
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 3.4, 2.0, 8), this.terranSteelMat);
-      base.position.y = 1.0;
+      const hazBase = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.65, 0.45, 8), this.terranHazardMat);
+      hazBase.position.y = 0.22;
+      g.add(hazBase);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 3.35, 1.85, 8), this.terranSteelMat);
+      base.position.y = 1.2;
       base.castShadow = true;
       g.add(base);
       const roof = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.65, 0.8, 8), this.terranArmorMat);
@@ -589,7 +639,7 @@ export class ConquestSim {
         const tread = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.8, 3.9), this.terranDarkMat);
         tread.position.set(sx, 0.42, 0);
         g.add(tread);
-        const stab = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.32, 0.85), this.terranArmorMat);
+        const stab = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.34, 0.88), this.terranHazardMat);
         stab.position.set(sx * 1.25, 0.22, -1.1);
         g.add(stab);
       }
