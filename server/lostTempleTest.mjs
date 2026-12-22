@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import * as THREE from "three";
 
 registerHooks({
   resolve(id, context, next) {
@@ -9,7 +8,12 @@ registerHooks({
 });
 
 const { LostTempleMode } = await import("../src/modes/scifi/LostTempleMode.ts");
-const { getLostTempleHeight, BASE_ELEVATION } = await import("../src/modes/scifi/lostTempleTerrain.ts");
+const {
+  BASE_ELEVATION,
+  TEMPLE_ELEVATION,
+  LOST_TEMPLE_BASES,
+  getLostTempleMapHeight,
+} = await import("../src/modes/scifi/lostTemple/mapLayout.ts");
 
 function makeStubAudio() {
   return new Proxy(
@@ -49,82 +53,143 @@ function stepMode(mode, seconds, dt = 1 / 60) {
   for (let i = 0; i < steps; i++) mode.update(dt);
 }
 
-// 1. Verify Lost Temple heightfield geometry (High-ground base -> chokepoint ramp -> jungle basin)
-assert.equal(getLostTempleHeight(0, 0), BASE_ELEVATION, "Tee på höglägesbasen ska ligga på 5.0 m");
-assert(getLostTempleHeight(0, -25) > 0.8 && getLostTempleHeight(0, -25) < 4.5, "Rampen ska slutta ner mot Natural");
-assert(getLostTempleHeight(0, -70) < 1.2, "Natural Expansion / djungeltemplet ska ligga lågt");
+// 1. Canonical 4-base StarCraft Brood War Lost Temple heightfield
+assert(
+  Math.abs(getLostTempleMapHeight(LOST_TEMPLE_BASES.south.x, LOST_TEMPLE_BASES.south.z) - BASE_ELEVATION) < 0.25,
+  "6 o'clock Terran main base should sit at 5.0 m elevation",
+);
+assert(
+  Math.abs(getLostTempleMapHeight(LOST_TEMPLE_BASES.north.x, LOST_TEMPLE_BASES.north.z) - BASE_ELEVATION) < 0.25,
+  "12 o'clock Zerg Hive should sit at 5.0 m elevation",
+);
+assert(
+  Math.abs(getLostTempleMapHeight(LOST_TEMPLE_BASES.west.x, LOST_TEMPLE_BASES.west.z) - BASE_ELEVATION) < 0.25,
+  "9 o'clock West Zerg base should sit at 5.0 m elevation",
+);
+assert(
+  Math.abs(getLostTempleMapHeight(LOST_TEMPLE_BASES.east.x, LOST_TEMPLE_BASES.east.z) - BASE_ELEVATION) < 0.25,
+  "3 o'clock East Zerg base should sit at 5.0 m elevation",
+);
+assert(
+  Math.abs(getLostTempleMapHeight(0, 0) - TEMPLE_ELEVATION) < 0.25,
+  "Central Lost Temple plateau should sit at 3.2 m elevation",
+);
+const rampH = getLostTempleMapHeight(0, 72);
+assert(rampH > 0.8 && rampH < 4.5, "South ramp should slope smoothly from 5.0 m down to natural basin");
+assert(getLostTempleMapHeight(0, 52) < 0.9, "South Natural expansion should lie in the low jungle basin");
 
-// 2. Mode lifecycle & initial Survival wave
+// 2. Default mode is Conquest ("conquest") with 3 Zerg bases & units spread across the map
 const ctx = makeStubCtx();
 const mode = new LostTempleMode(ctx.audio, ctx);
 assert.equal(mode.id, "lost-temple");
 mode.start();
 
 const s0 = mode.getStateSnapshot();
-assert.equal(s0.playMode, "survival");
+assert.equal(s0.playMode, "conquest", "Default Lost Temple mode should be Conquest (Fälttåg)");
 assert.equal(s0.phase, "ready");
-assert.equal(s0.wave, 1);
-assert.equal(s0.baseHp, 100);
-assert(s0.zergAlive >= 10, "Våg 1 ska spawna zergling-svärmar");
+assert.equal(s0.zergBasesLeft, 3, "Conquest starts with 3 enemy Zerg bases (West, East, North Hive)");
+assert(s0.zergAlive >= 90, "Zerg packs should be spread across the entire Lost Temple map");
+assert.equal(s0.marinesAlive, 4, "Player starts with 4 Terran Marines defending South ramp");
+assert.equal(s0.minerals, 100);
+assert.equal(s0.gas, 25);
+assert.equal(s0.rangeOverlayVisible, false, "Range distance signs should be hidden in Conquest");
 
-// 3. GSPro click-to-aim (aimAtWorldPoint) aims WITHOUT firing
-const aimed = mode.aimAtWorldPoint(-10, -58);
-assert(aimed.distanceM > 50 && aimed.distanceM < 70, "Klick på första zerg-klustret ska mäta ~59 m");
-assert.equal(mode.getStateSnapshot().phase, "ready", "Vanligt sikte får INTE avlossa skottet");
+// 3. Click-to-aim aims WITHOUT firing
+const aimedNat = mode.aimAtWorldPoint(0, 50);
+assert(aimedNat.distanceM > 48 && aimedNat.distanceM < 56, "South Natural should be ~52m from South base");
+assert.equal(mode.getStateSnapshot().phase, "ready");
 assert.equal(mode.getStateSnapshot().totalShots, 0);
 
-// 4. Calibrated Shift+Click / real-physics shot lands and kills Zerglings with splash!
-mode.fireDebugShotToDistance(aimed.distanceM);
+// 4. Firing a shot kills Zerglings, creates blood splatters, and awards Minerals
+mode.fireDebugShotToDistance(aimedNat.distanceM);
 assert.equal(mode.getStateSnapshot().phase, "flying");
 stepMode(mode, 7.5);
-const sAfterShot1 = mode.getStateSnapshot();
-assert.equal(sAfterShot1.totalShots, 1);
-assert(sAfterShot1.totalKills >= 1, "Precisionsskott mot zergling-kluster ska ge kills");
-assert.equal(sAfterShot1.phase, "ready", "Efter nedslag + rush ska spelet återgå till ready");
+const sAfter1 = mode.getStateSnapshot();
+assert.equal(sAfter1.totalShots, 1);
+assert(sAfter1.totalKills >= 3, "Precision artillery into South Natural Zerg pack should score kills");
+assert(sAfter1.minerals > 100, "Killing Zerg should earn Minerals");
+assert(sAfter1.bloodPoolCount > 0, "Killing Zerglings should create crimson blood splatters");
+assert.equal(sAfter1.phase, "ready");
 
-// 5. Switch to Slagfälts-Range mode (2-mode toggle)
+// 5. Build System: Marines (50 Min), Bunker (100 Min), Siege Tank (125 Min / 50 Gas), Nuke (150 Min / 100 Gas)
+const beforeMarines = mode.getStateSnapshot().minerals;
+assert.equal(mode.buildOption("marines"), true, "Building Marines should succeed with >= 50 Minerals");
+assert.equal(mode.getStateSnapshot().minerals, beforeMarines - 50);
+assert(mode.getStateSnapshot().marinesAlive >= 4, "Marines squad should spawn");
+
+// Let passive income & skirmishes tick to test Bunker, Tank & Nuke
+stepMode(mode, 18.0);
+const beforeBunker = mode.getStateSnapshot().minerals;
+if (beforeBunker >= 100) {
+  assert.equal(mode.buildOption("bunker"), true, "Building Bunker should succeed");
+  assert.equal(mode.getStateSnapshot().bunkersAlive, 1);
+}
+
+// Clear Central Temple & verify front-line advance + Temple capture
+for (let i = 0; i < 3 && mode.getStateSnapshot().templeOwner !== "terran"; i++) {
+  const aimC = mode.aimAtWorldPoint(0, 0);
+  mode.fireDebugShotToDistance(aimC.distanceM);
+  stepMode(mode, 7.5);
+}
+const sAfterTemple = mode.getStateSnapshot();
+assert.equal(sAfterTemple.templeOwner, "terran", "Clearing Central Temple should capture it for Terran");
+assert(sAfterTemple.controlledBases.includes("center"), "Central Temple should become a controlled base");
+
+// Reposition to Central Temple to attack West, East, and North Hive!
+assert.equal(mode.repositionToBase("center"), true, "Player can reposition Command Tank to captured Central Temple");
+assert(Math.abs(mode.getStateSnapshot().playerZ) < 1, "Tank should reposition to Central Temple (0, 0)");
+
+// Accumulate enough resources for Siege Tank & Tactical Nuke, then test both!
+stepMode(mode, 45.0);
+assert.equal(mode.buildOption("tank"), true, "Building allied Siege Tank should succeed");
+assert(mode.getStateSnapshot().alliedTanksAlive >= 1);
+
+stepMode(mode, 45.0);
+assert.equal(mode.buildOption("nuke"), true, "Arming Tactical Nuke should succeed");
+assert.equal(mode.getStateSnapshot().nukeArmed, true);
+
+// Drop the Tactical Nuke on West Zerg Base (-102, 0)!
+const aimWest = mode.aimAtWorldPoint(LOST_TEMPLE_BASES.west.x, LOST_TEMPLE_BASES.west.z);
+mode.fireDebugShotToDistance(aimWest.distanceM);
+stepMode(mode, 8.5);
+const sAfterNuke = mode.getStateSnapshot();
+assert.equal(sAfterNuke.nukeArmed, false, "Nuke should be consumed on shot");
+assert(sAfterNuke.zergBasesLeft <= 2, "Tactical Nuke + allied tank volley should destroy West Hatchery");
+
+// Destroy East Base (+102, 0) and North Hive (0, -102) to verify Conquest Victory!
+for (const base of [LOST_TEMPLE_BASES.east, LOST_TEMPLE_BASES.north]) {
+  for (let shot = 0; shot < 4 && mode.getStateSnapshot().phase !== "victory"; shot++) {
+    if (mode.getStateSnapshot().phase === "ready") {
+      const aimB = mode.aimAtWorldPoint(base.x, base.z);
+      mode.fireDebugShotToDistance(aimB.distanceM);
+    }
+    stepMode(mode, 8.5);
+  }
+}
+const sVictory = mode.getStateSnapshot();
+assert.equal(sVictory.zergBasesLeft, 0, "All 3 Zerg bases should be destroyed");
+assert.equal(sVictory.phase, "victory", "Destroying all 3 Zerg bases triggers Conquest Victory");
+
+// 6. Switch to single polished Lost Temple Range mode
 mode.setPlayMode("range");
 const sRange0 = mode.getStateSnapshot();
 assert.equal(sRange0.playMode, "range");
 assert.equal(sRange0.phase, "ready");
-assert(sRange0.simAlive >= 55, "Slagfälts-Range ska ha stora svärmar av små Zerglings + Terran & Protoss");
+assert.equal(sRange0.rangeOverlayVisible, true, "Range distance markers (50/100/150/200m) must be visible in Range mode");
+assert(sRange0.zergAlive >= 60, "Range mode should spawn dense Zergling swarms across 50-200m");
 
-// Let live AI battle run briefly and fire an orbital artillery strike from the cliff!
-stepMode(mode, 1.5);
-mode.aimAtWorldPoint(0, -90);
-mode.fireDebugShotToDistance(112);
-assert.equal(mode.getStateSnapshot().phase, "flying");
+const aim100 = mode.aimAtWorldPoint(0, 2);
+mode.fireDebugShotToDistance(aim100.distanceM);
 stepMode(mode, 7.5);
-assert.equal(mode.getStateSnapshot().phase, "ready", "Slagfälts-Range ska aldrig bli Game Over");
-// Verify blood splatter pools are created when blasting units in Range mode
-mode.aimAtWorldPoint(8, -88);
-mode.fireDebugShotToDistance(Math.hypot(8, -88 - 22));
-stepMode(mode, 7.5);
-assert(mode.getStateSnapshot().bloodPoolCount > 0 || mode.getStateSnapshot().rangeKills === 0, "Blodsplatter ska skapas vid träff i Range");
+const sRange1 = mode.getStateSnapshot();
+assert.equal(sRange1.phase, "ready", "Range mode smoothly returns to ready after every shot");
+assert(sRange1.totalKills >= 1, "Range artillery shot should kill Zerglings at 100m");
+assert(sRange1.bloodPoolCount > 0, "Range kills should leave crimson blood splatters");
 
-// 6. Switch back to Survival, verify Base HP damage -> Game Over -> Restart
-mode.setPlayMode("survival");
-assert.equal(mode.getPlayMode(), "survival");
-// Fire intentionally short misses so surviving Zerg rush all the way up the ramp and destroy the base!
-for (let shot = 0; shot < 18 && mode.getStateSnapshot().phase !== "gameover"; shot++) {
-  if (mode.getStateSnapshot().phase === "ready") {
-    mode.aimAtWorldPoint(26, -155);
-    mode.fireDebugShotToDistance(160);
-  }
-  stepMode(mode, 7.5);
-}
-const sEnd = mode.getStateSnapshot();
-assert(sEnd.baseHp < 100, "Zerg som når rampen ska skada Bas-HP");
-assert.equal(sEnd.phase, "gameover", "När Bas-HP når 0% ska spelet gå in i Game Over");
-
-// Restart recovers cleanly to 100% HP and Wave 1
+// 7. Restart & clean dispose
 mode.restart();
-const sRestart = mode.getStateSnapshot();
-assert.equal(sRestart.phase, "ready");
-assert.equal(sRestart.baseHp, 100);
-assert.equal(sRestart.wave, 1);
-
-// 7. Clean dispose
+assert.equal(mode.getStateSnapshot().totalShots, 0);
 mode.dispose();
-console.log("Lost Temple (Överlevnad + Slagfälts-Range, klick-sikte, Zerg-splash, AI-strid, Game Over & restart) OK!");
+
+console.log("Lost Temple (Fälttåg 4-bas RTS + byggsystem + minimap + Nuke + seger & trimmad Range) OK!");
 

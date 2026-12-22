@@ -1,25 +1,27 @@
 import * as THREE from "three";
-import { L, onLocaleChange, t } from "../../i18n/index";
+import { L, onLocaleChange } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 import { getProfileForgiveness } from "../../core/playerProfile";
 import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import type { GameMode, ModeContext } from "../types";
-import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
-import { BattlefieldSim } from "./battlefieldSim";
+import { BUILD_COSTS, ConquestSim, type BuildOptionId, type ImpactOutcome } from "./lostTemple/conquestSim";
+import { LostTempleHud } from "./lostTemple/hud";
 import {
-  BASE_ELEVATION,
-  buildLostTempleWorld,
-  getLostTempleHeight,
-  RANGE_PLATFORM_POS,
-  type LostTempleWorldHandle,
-} from "./lostTempleTerrain";
-import { ZergSwarm } from "./zergSwarm";
+  clampToPlayableMap,
+  getLostTempleMapHeight,
+  isPlayableGround,
+  LOST_TEMPLE_BASES,
+  RANGE_TEE_POS,
+  type BaseId,
+} from "./lostTemple/mapLayout";
+import { buildLostTempleWorld, type LostTempleWorldHandle } from "./lostTemple/mapVisuals";
 
-export type LostTemplePlayMode = "survival" | "range";
-type Phase = "ready" | "flying" | "impact" | "rush" | "gameover";
+export type LostTemplePlayMode = "conquest" | "range";
+type Phase = "ready" | "flying" | "impact" | "victory";
 
 type BloodDrop = {
   x: number;
@@ -33,8 +35,20 @@ type BloodDrop = {
   maxLife: number;
 };
 
+type ShockwaveFx = {
+  ring: THREE.Mesh;
+  flash: THREE.Mesh;
+  age: number;
+  duration: number;
+  maxScale: number;
+};
+
 const MAX_BLOOD_DROPS = 260;
-const MAX_BLOOD_POOLS = 220;
+const MAX_BLOOD_POOLS = 200;
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}
 
 function createBloodSplatterTexture(): THREE.CanvasTexture | null {
   if (typeof document === "undefined") return null;
@@ -48,7 +62,7 @@ function createBloodSplatterTexture(): THREE.CanvasTexture | null {
   if (typeof ctx.createRadialGradient === "function") {
     const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 46);
     g.addColorStop(0, "rgba(135, 8, 18, 0.96)");
-    g.addColorStop(0.55, "rgba(165, 14, 24, 0.88)");
+    g.addColorStop(0.55, "rgba(165, 14, 24, 0.86)");
     g.addColorStop(1, "rgba(95, 6, 12, 0)");
     ctx.fillStyle = g;
   } else {
@@ -58,10 +72,10 @@ function createBloodSplatterTexture(): THREE.CanvasTexture | null {
   ctx.arc(cx, cy, 42, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "rgba(150, 10, 18, 0.88)";
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2 + (i % 3) * 0.21;
-    const d = 28 + (i % 4) * 7.5;
-    const r = 3.5 + (i % 3) * 3.2;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + (i % 3) * 0.21;
+    const d = 28 + (i % 4) * 7.2;
+    const r = 3.2 + (i % 3) * 3.0;
     ctx.beginPath();
     ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r, 0, Math.PI * 2);
     ctx.fill();
@@ -71,882 +85,185 @@ function createBloodSplatterTexture(): THREE.CanvasTexture | null {
   return tex;
 }
 
-function clamp(v: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, v));
-}
-
-function tacticalRank(kills: number): string {
-  if (kills >= 50) return "Brood War Legend";
-  if (kills >= 30) return "Battlecruiser";
-  if (kills >= 15) return "Siege Tank";
-  if (kills >= 5) return "Firebat";
-  return "Marine";
-}
-
 export class LostTempleMode implements GameMode {
   readonly id = "lost-temple" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.25, 520);
+  readonly camera = new THREE.PerspectiveCamera(56, 16 / 9, 0.2, 650);
 
   private readonly audio: GameAudio;
   private readonly ctx: ModeContext;
   private readonly aaa: AaaSceneHandle;
-  private readonly world: LostTempleWorldHandle;
-  private readonly swarm: ZergSwarm;
-  private readonly sim: BattlefieldSim;
   private readonly fx: AaaFxSystem;
   private readonly shake = new CameraShake();
+  private readonly follow = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.longRange);
+  private readonly world: LostTempleWorldHandle;
+  private readonly sim = new ConquestSim();
+  private readonly hud: LostTempleHud;
 
-  // Shell + tracer + craters
-  private readonly shellGroup = new THREE.Group();
-  private readonly shellLight = new THREE.PointLight(0xff8c1a, 4.5, 22);
-  private readonly trailPositions = new Float32Array(90 * 3);
-  private trailCount = 0;
-  private readonly trailGeo = new THREE.BufferGeometry();
-  private readonly trailLine: THREE.Line;
-  private readonly craters: THREE.Mesh[] = [];
-  private craterCursor = 0;
-
-  // Crimson Zergling blood & gore bursts + persistent battlefield blood splatter decals
-  private readonly bloodDrops: BloodDrop[] = [];
-  private readonly bloodDropMesh: THREE.InstancedMesh;
-  private readonly bloodPoolMesh: THREE.InstancedMesh;
-  private readonly bloodSplatTex: THREE.CanvasTexture | null;
-  private readonly bloodDummy = new THREE.Object3D();
-  private readonly bloodColor = new THREE.Color();
-  private bloodPoolCount = 0;
-  private bloodPoolCursor = 0;
-  private readonly boomSphere: THREE.Mesh;
-  private readonly boomMat: THREE.MeshBasicMaterial;
-  private boomTimer = 0;
-
-  // GSPro-style Siege Target Reticle + dotted aim line
-  private readonly reticleGroup = new THREE.Group();
-  private readonly reticleOuter: THREE.Mesh;
-  private readonly reticleInner: THREE.Mesh;
-  private readonly aimLineGeo = new THREE.BufferGeometry();
-  private readonly aimLine: THREE.Line;
-
-  // Raycasting helpers
-  private readonly raycaster = new THREE.Raycaster();
-  private readonly ndc = new THREE.Vector2();
-  private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private readonly planeHit = new THREE.Vector3();
-
-  // Game state
-  private playMode: LostTemplePlayMode = "survival";
+  // Game mode & state
+  private playMode: LostTemplePlayMode = "conquest";
   private phase: Phase = "ready";
   private elapsed = 0;
-  private phaseTimer = 0;
-  private flightTime = 0;
-  private vespeneTimer = 0;
+  private impactTimer = 0;
+  private passiveIncomeTimer = 0;
+  private hudThrottle = 0;
 
-  private teePos = new THREE.Vector3(0, BASE_ELEVATION, 0);
-  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.longRange);
-  private readonly shotTeeCamPos = new THREE.Vector3();
-  private aimYaw = 0;
-  private aimDistanceM: number | null = null;
-  private ballState: BallState | null = null;
-  private lastImpactPos = new THREE.Vector3(0, 0, -75);
+  // Player Tank position & smooth advance
+  private playerX = RANGE_TEE_POS.x;
+  private playerZ = RANGE_TEE_POS.z;
+  private targetPlayerX = RANGE_TEE_POS.x;
+  private targetPlayerZ = RANGE_TEE_POS.z;
+  private aimX = 0;
+  private aimZ = 50;
+  private tankRecoil = 0;
 
-  // Survival & tactical stats
-  private wave = 1;
-  private baseHp = 100;
+  // Economy & progression (Conquest)
+  private minerals = 100;
+  private gas = 25;
+  private nukeArmed = false;
+  private templeOwner: "terran" | "zerg" | "neutral" = "zerg";
+  private controlledBases: BaseId[] = ["south"];
   private totalKills = 0;
   private totalShots = 0;
-  private accurateShots = 0;
   private streak = 0;
-  private bestMultiKill = 0;
-  private rangeKills = 0;
-  private empReady = false;
+  private lastShotDistM: number | null = null;
 
-  // Camera tracking
-  private readonly lookTarget = new THREE.Vector3(0, 2, -75);
+  // Ball / Siege Tank shell physics
+  private ballState: BallState = createBallState({ x: 0, y: 5, z: 102 }, 0, 0, 0, 0, 0);
+  private readonly shellMesh: THREE.Mesh;
+  private readonly shellLight: THREE.PointLight;
+  private shotStartPos = new THREE.Vector3();
+  private shotAimDirX = 0;
+  private shotAimDirZ = -1;
+  private shotIsNuke = false;
+  private shotFlightTime = 0;
 
-  // Tactical Sci-Fi HUD DOM
-  private hudRoot: HTMLDivElement | null = null;
+  // Aim reticle + Nuke targeting laser
+  private readonly reticleGroup = new THREE.Group();
+  private readonly reticleRingMat: THREE.MeshBasicMaterial;
+  private readonly nukeLaserMesh: THREE.Mesh;
+
+  // Shockwaves & Blood Gore system
+  private readonly shockwaves: ShockwaveFx[] = [];
+  private readonly bloodDrops: BloodDrop[] = [];
+  private readonly bloodDropInstanced: THREE.InstancedMesh;
+  private readonly bloodPools: THREE.Mesh[] = [];
+  private bloodPoolCursor = 0;
+  private readonly bloodPoolTex: THREE.CanvasTexture | null;
+  private readonly dummyObj = new THREE.Object3D();
+
+  // Camera smoothing
+  private readonly camPos = new THREE.Vector3(0, 22, 124);
+  private readonly camLook = new THREE.Vector3(0, 3, 50);
+
+  // Input listeners
+  private readonly raycaster = new THREE.Raycaster();
+  private onPointerDownBound: ((ev: PointerEvent) => void) | null = null;
+  private onKeyDownBound: ((ev: KeyboardEvent) => void) | null = null;
   private unsubLocale: (() => void) | null = null;
-  private calloutEl: HTMLDivElement | null = null;
-  private calloutTimer = 0;
-  private gameOverEl: HTMLDivElement | null = null;
-  private alarmOverlayEl: HTMLDivElement | null = null;
-  private alarmTimer = 0;
 
   constructor(audio: GameAudio, ctx: ModeContext) {
     this.audio = audio;
     this.ctx = ctx;
 
+    this.scene.background = new THREE.Color(0x16242b);
+    this.scene.fog = new THREE.FogExp2(0x1c2d33, 0.0022);
+
     this.aaa = createAaaSceneHandle(this.scene, "cyber-field");
-    this.world = buildLostTempleWorld(this.scene);
-    this.swarm = new ZergSwarm(this.scene);
-    this.sim = new BattlefieldSim(this.scene);
-    this.fx = new AaaFxSystem(200);
+
+    // Crisp sunlight + jungle hemisphere fill
+    const hemi = new THREE.HemisphereLight(0x93c5fd, 0x263a29, 0.95);
+    this.scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xfff4d6, 2.3);
+    sun.position.set(78, 125, 68);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 360;
+    sun.shadow.camera.left = -155;
+    sun.shadow.camera.right = 155;
+    sun.shadow.camera.top = 155;
+    sun.shadow.camera.bottom = -155;
+    sun.shadow.bias = -0.0005;
+    this.scene.add(sun);
+
+    this.fx = new AaaFxSystem();
     this.scene.add(this.fx.group);
 
-    // Build blazing Arclite Siege Tank artillery shell
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 12, 10),
-      new THREE.MeshBasicMaterial({ color: 0xfff7cc }),
-    );
-    const halo = new THREE.Mesh(
-      new THREE.SphereGeometry(0.62, 12, 10),
-      new THREE.MeshBasicMaterial({ color: 0xff7b00, transparent: true, opacity: 0.65 }),
-    );
-    this.shellGroup.add(core, halo, this.shellLight);
-    this.shellGroup.visible = false;
-    this.scene.add(this.shellGroup);
+    this.world = buildLostTempleWorld(this.scene);
+    this.scene.add(this.sim.group);
 
-    // Glowing orange artillery tracer ribbon (pre-allocated buffer, zero GC)
-    this.trailGeo.setAttribute("position", new THREE.BufferAttribute(this.trailPositions, 3));
-    this.trailGeo.setDrawRange(0, 0);
-    const trailMat = new THREE.LineBasicMaterial({
-      color: 0xff9f1c,
-      transparent: true,
-      opacity: 0.88,
-    });
-    this.trailLine = new THREE.Line(this.trailGeo, trailMat);
-    this.trailLine.frustumCulled = false;
-    this.scene.add(this.trailLine);
-
-    // Cinematic expanding fiery plasma explosion fireball
-    this.boomMat = new THREE.MeshBasicMaterial({ color: 0xff9f1c, transparent: true, opacity: 0.9 });
-    this.boomSphere = new THREE.Mesh(new THREE.SphereGeometry(1.0, 18, 14), this.boomMat);
-    this.boomSphere.visible = false;
-    this.scene.add(this.boomSphere);
-
-    // Pool of 8 scorched impact craters
-    const craterGeo = new THREE.CircleGeometry(4.4, 20);
-    const craterMat = new THREE.MeshBasicMaterial({
-      color: 0x161113,
-      transparent: true,
-      opacity: 0.62,
-      depthWrite: false,
-    });
-    for (let i = 0; i < 8; i++) {
-      const m = new THREE.Mesh(craterGeo, craterMat);
-      m.rotation.x = -Math.PI / 2;
-      m.visible = false;
-      this.scene.add(m);
-      this.craters.push(m);
-    }
-
-    // Instanced crimson blood droplets/gore chunks + persistent ground splatter pools
-    const dropGeo = new THREE.SphereGeometry(0.16, 6, 5);
-    const dropMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.25,
-      metalness: 0.08,
-      emissive: new THREE.Color(0x450408),
-      emissiveIntensity: 0.35,
-    });
-    this.bloodDropMesh = new THREE.InstancedMesh(dropGeo, dropMat, MAX_BLOOD_DROPS);
-    this.bloodDropMesh.count = 0;
-    this.bloodDropMesh.frustumCulled = false;
-    this.scene.add(this.bloodDropMesh);
-
-    this.bloodSplatTex = createBloodSplatterTexture();
-    const poolGeo = new THREE.PlaneGeometry(1, 1);
-    poolGeo.rotateX(-Math.PI / 2);
-    const poolMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      ...(this.bloodSplatTex ? { map: this.bloodSplatTex } : {}),
-      transparent: true,
-      opacity: 0.88,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    });
-    this.bloodPoolMesh = new THREE.InstancedMesh(poolGeo, poolMat, MAX_BLOOD_POOLS);
-    this.bloodPoolMesh.count = 0;
-    this.bloodPoolMesh.frustumCulled = false;
-    this.scene.add(this.bloodPoolMesh);
-
-    // Tactical glowing Siege Target Reticle
-    const retMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.92,
-      depthWrite: false,
-    });
-    this.reticleOuter = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.15, 32), retMat);
-    this.reticleOuter.rotation.x = -Math.PI / 2;
-    this.reticleInner = new THREE.Mesh(
-      new THREE.RingGeometry(1.1, 1.55, 24),
-      new THREE.MeshBasicMaterial({
-        color: 0xfacc15,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.95,
-        depthWrite: false,
+    // Artillery Shell / Golf Ball visual
+    this.shellMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.45, 12, 10),
+      new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 1.4,
+        roughness: 0.2,
       }),
     );
-    this.reticleInner.rotation.x = -Math.PI / 2;
-    this.reticleGroup.add(this.reticleOuter, this.reticleInner);
+    this.shellMesh.visible = false;
+    this.scene.add(this.shellMesh);
 
-    // Crosshair ticks
-    const tickMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide });
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      const tick = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 2.4), tickMat);
-      tick.rotation.x = -Math.PI / 2;
-      tick.rotation.z = a;
-      tick.position.set(Math.sin(a) * 5.8, 0.04, Math.cos(a) * 5.8);
-      this.reticleGroup.add(tick);
-    }
-    this.reticleGroup.visible = false;
+    this.shellLight = new THREE.PointLight(0xfbbf24, 0, 28);
+    this.scene.add(this.shellLight);
+
+    // Aim Reticle & Nuke Laser
+    this.reticleRingMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+    });
+    const outerRing = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.3, 32), this.reticleRingMat);
+    outerRing.rotation.x = -Math.PI / 2;
+    this.reticleGroup.add(outerRing);
+
+    const innerDot = new THREE.Mesh(
+      new THREE.CircleGeometry(0.8, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
+    );
+    innerDot.rotation.x = -Math.PI / 2;
+    this.reticleGroup.add(innerDot);
+
+    this.nukeLaserMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.28, 70, 8),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.72 }),
+    );
+    this.nukeLaserMesh.position.y = 35;
+    this.nukeLaserMesh.visible = false;
+    this.reticleGroup.add(this.nukeLaserMesh);
     this.scene.add(this.reticleGroup);
 
-    const aimMat = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.72,
+    // Crimson Blood Gore Drops (InstancedMesh)
+    const dropGeo = new THREE.SphereGeometry(0.18, 5, 4);
+    const dropMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.35, metalness: 0.1 });
+    this.bloodDropInstanced = new THREE.InstancedMesh(dropGeo, dropMat, MAX_BLOOD_DROPS);
+    this.bloodDropInstanced.count = 0;
+    this.bloodDropInstanced.frustumCulled = false;
+    this.scene.add(this.bloodDropInstanced);
+
+    this.bloodPoolTex = createBloodSplatterTexture();
+
+    this.hud = new LostTempleHud({
+      onSwitchMode: (m) => this.setPlayMode(m),
+      onBuild: (opt) => this.buildOption(opt),
+      onMinimapAim: (wx, wz) => {
+        this.aimAtWorldPoint(wx, wz);
+        this.audio.ui();
+      },
+      onRepositionBase: (baseId) => this.repositionToBase(baseId),
+      onRestart: () => this.restart(),
     });
-    this.aimLine = new THREE.Line(this.aimLineGeo, aimMat);
-    this.aimLine.visible = false;
-    this.aimLine.frustumCulled = false;
-    this.scene.add(this.aimLine);
-
-    this.mountHud();
-  }
-
-  // Public getters for tests & diagnostics
-  getPlayMode(): LostTemplePlayMode {
-    return this.playMode;
-  }
-
-  getStateSnapshot() {
-    return {
-      playMode: this.playMode,
-      phase: this.phase,
-      wave: this.wave,
-      baseHp: this.baseHp,
-      zergAlive: this.swarm.aliveCount(),
-      simAlive: this.sim.aliveCount(),
-      totalKills: this.totalKills,
-      rangeKills: this.rangeKills,
-      totalShots: this.totalShots,
-      accurateShots: this.accurateShots,
-      precisionPct: this.totalShots > 0 ? Math.round((this.accurateShots / this.totalShots) * 100) : 100,
-      streak: this.streak,
-      empReady: this.empReady,
-      rank: tacticalRank(this.totalKills),
-      aimYaw: this.aimYaw,
-      aimDistanceM: this.aimDistanceM,
-      bloodPoolCount: this.bloodPoolCount,
-    };
-  }
-
-  setPlayMode(mode: LostTemplePlayMode): void {
-    if (this.playMode === mode && this.phase !== "gameover") return;
-    this.playMode = mode;
-    this.audio.ui();
-    this.restart();
   }
 
   start(): void {
-    this.restart();
-  }
-
-  restart(): void {
-    this.phase = "ready";
-    this.phaseTimer = 0;
-    this.flightTime = 0;
-    this.ballState = null;
-    this.shellGroup.visible = false;
-    this.trailCount = 0;
-    this.trailGeo.setDrawRange(0, 0);
-    this.aimYaw = 0;
-    this.aimDistanceM = null;
-    this.reticleGroup.visible = false;
-    this.aimLine.visible = false;
-
-    for (const c of this.craters) c.visible = false;
-    this.clearBlood();
-    this.craterCursor = 0;
-
-    this.wave = 1;
-    this.baseHp = 100;
-    this.totalKills = 0;
-    this.totalShots = 0;
-    this.accurateShots = 0;
-    this.streak = 0;
-    this.bestMultiKill = 0;
-    this.empReady = false;
-    this.rangeKills = 0;
-
-    if (this.playMode === "survival") {
-      this.teePos.set(0, BASE_ELEVATION, 0);
-      this.world.setRangeOverlayVisible(false);
-      this.sim.setVisible(false);
-      this.swarm.setVisible(true);
-      this.swarm.spawnWave(this.wave);
-      this.ctx.setHint("");
-    } else {
-      this.teePos.copy(RANGE_PLATFORM_POS);
-      this.world.setRangeOverlayVisible(true);
-      this.swarm.setVisible(false);
-      this.sim.setVisible(true);
-      this.sim.seedInitialBattle();
-      this.ctx.setHint("");
-    }
-
-    this.ctx.showResults(false);
-    this.ctx.showStats(null);
-    this.ctx.setChoice(null);
-    this.hideGameOver();
-    this.calloutTimer = 0;
-    if (this.calloutEl) this.calloutEl.style.opacity = "0";
-    this.boomTimer = 0;
-    this.boomSphere.visible = false;
-
-    const { camPos, lookAt } = this.computeReadyCamera();
-    this.camera.position.copy(camPos);
-    this.lookTarget.copy(lookAt);
-    this.camera.lookAt(lookAt);
-    this.syncHud();
+    this.hud.mount();
+    this.bindInputs();
     this.unsubLocale = onLocaleChange(() => this.syncHud());
-  }
-
-  gates(): { ready: boolean; shot: boolean } {
-    return {
-      ready: this.phase === "ready",
-      shot: this.phase === "ready",
-    };
-  }
-
-  onBallReady(_event: BallReadyEvent): void {
-    // Ready state is already live while waiting for the golfer's shot
-  }
-
-  onImpact(_event: ShotImpactEvent): void {
-    // Launch happens on full ShotEvent
-  }
-
-  /** GSPro-style click-to-aim: plain click aims Siege Reticle without firing; Shift+click fires calibrated physics test shot. */
-  onCanvasPointer(event: PointerEvent): boolean {
-    if (this.phase === "gameover") return true;
-    if (this.phase !== "ready") return true;
-
-    const el = event.currentTarget instanceof HTMLElement ? event.currentTarget : this.ctx.renderer?.domElement;
-    const rect = el?.getBoundingClientRect?.() ?? {
-      left: 0,
-      top: 0,
-      width: typeof window !== "undefined" ? window.innerWidth || 1280 : 1280,
-      height: typeof window !== "undefined" ? window.innerHeight || 720 : 720,
-    };
-    if (rect.width <= 0 || rect.height <= 0) return true;
-
-    this.ndc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    this.ndc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-
-    this.camera.updateMatrixWorld();
-    this.raycaster.setFromCamera(this.ndc, this.camera);
-
-    let hitX: number | null = null;
-    let hitZ: number | null = null;
-
-    const hits = this.raycaster.intersectObject(this.world.terrainMesh, false);
-    if (hits.length > 0 && hits[0].distance > 6) {
-      hitX = hits[0].point.x;
-      hitZ = hits[0].point.z;
-    } else {
-      this.groundPlane.constant = -0.4;
-      if (this.raycaster.ray.intersectPlane(this.groundPlane, this.planeHit)) {
-        hitX = this.planeHit.x;
-        hitZ = this.planeHit.z;
-      }
-    }
-
-    if (hitX !== null && hitZ !== null) {
-      const aimed = this.aimAtWorldPoint(hitX, hitZ);
-      if (event.shiftKey) {
-        this.fireDebugShotToDistance(aimed.distanceM);
-      }
-      return true;
-    }
-
-    if (event.shiftKey) {
-      this.fireDebugShotToDistance(this.aimDistanceM ?? 88);
-    }
-    return true;
-  }
-
-  aimAtWorldPoint(x: number, z: number): { yaw: number; distanceM: number } {
-    const dx = x - this.teePos.x;
-    const dz = z - this.teePos.z;
-    const dist = clamp(Math.hypot(dx, dz), 18, 195);
-    const yaw = clamp(Math.atan2(dx, -dz), -0.78, 0.78);
-    this.aimYaw = yaw;
-
-    const tx = this.teePos.x + Math.sin(yaw) * dist;
-    const tz = this.teePos.z - Math.cos(yaw) * dist;
-    const ty = getLostTempleHeight(tx, tz);
-
-    this.aimDistanceM = dist;
-
-    this.reticleGroup.position.set(tx, ty + 0.18, tz);
-    this.reticleGroup.visible = true;
-
-    // Draw glowing ballistic preview arc from tee to reticle
-    const pts: THREE.Vector3[] = [];
-    const segs = 24;
-    for (let i = 0; i <= segs; i++) {
-      const t = i / segs;
-      const lx = this.teePos.x + (tx - this.teePos.x) * t;
-      const lz = this.teePos.z + (tz - this.teePos.z) * t;
-      const gy = getLostTempleHeight(lx, lz);
-      const yLine = Math.max(gy + 0.35, this.teePos.y * (1 - t) + ty * t + Math.sin(t * Math.PI) * 1.6);
-      pts.push(new THREE.Vector3(lx, yLine, lz));
-    }
-    this.aimLineGeo.setFromPoints(pts);
-    this.aimLine.visible = true;
-
-    this.audio.ui();
-    this.ctx.setHint("");
-    this.syncHud();
-    return { yaw, distanceM: dist };
-  }
-
-  /** Solves exact ballSpeedMs via binary search on real stepBall physics so Shift+Click lands pinpoint on targetDistM. */
-  fireDebugShotToDistance(targetDistM: number): void {
-    if (this.phase !== "ready") return;
-    const launchAngle = targetDistM < 55 ? 0.44 : targetDistM < 110 ? 0.34 : 0.27;
-    const backspinRpm = targetDistM < 60 ? 5800 : targetDistM < 115 ? 4400 : 3000;
-    const targetX = this.teePos.x + Math.sin(this.aimYaw) * targetDistM;
-    const targetZ = this.teePos.z - Math.cos(this.aimYaw) * targetDistM;
-    const targetGroundY = getLostTempleHeight(targetX, targetZ);
-
-    let lo = 8;
-    let hi = 84;
-    let bestSpeed = 38;
-    for (let iter = 0; iter < 11; iter++) {
-      const mid = (lo + hi) * 0.5;
-      const sim = createBallState(
-        { x: this.teePos.x, y: this.teePos.y + BALL_RADIUS + 0.15, z: this.teePos.z },
-        mid,
-        launchAngle,
-        this.aimYaw,
-        backspinRpm,
-        0,
-      );
-      let dist = 0;
-      for (let t = 0; t < 420; t++) {
-        const r = stepBall(sim, 1 / 60, targetGroundY);
-        if ((r.bounced && t > 8) || r.stopped || sim.pos.y <= targetGroundY + 0.16) {
-          dist = Math.hypot(sim.pos.x - this.teePos.x, sim.pos.z - this.teePos.z);
-          break;
-        }
-      }
-      bestSpeed = mid;
-      if (dist < targetDistM) lo = mid;
-      else hi = mid;
-    }
-
-    this.onShot({
-      speed: clamp(bestSpeed / 65, 0.15, 1),
-      direction: 0,
-      loft: clamp(launchAngle / 0.48, 0.1, 1),
-      ballSpeedMs: bestSpeed,
-      launchAngle,
-      backspinRpm,
-      sidespinRpm: 0,
-      source: "test",
-      at: Date.now(),
-    });
-  }
-
-  onShot(event: ShotEvent): void {
-    if (this.phase !== "ready") return;
-
-    const launch = launchFromShot(event);
-    const totalDir = clamp(this.aimYaw + launch.direction, -1.15, 1.15);
-
-    this.ballState = createBallState(
-      { x: this.teePos.x, y: this.teePos.y + BALL_RADIUS + 0.15, z: this.teePos.z },
-      launch.ballSpeedMs,
-      launch.launchAngle,
-      totalDir,
-      launch.backspinRpm,
-      launch.sidespinRpm,
-    );
-
-    this.followTracker.reset();
-    this.shotTeeCamPos.copy(this.computeReadyCamera().camPos);
-    this.phase = "flying";
-    this.phaseTimer = 0;
-    this.flightTime = 0;
-    this.totalShots++;
-
-    this.shellGroup.position.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
-    this.shellGroup.visible = true;
-    this.trailCount = 0;
-    this.pushTrailPoint(this.shellGroup.position);
-
-    // Fire Siege Tank recoil + muzzle blast + audio!
-    this.world.triggerTankFire(this.playMode === "range");
-    this.shake.kick(0.32);
-    this.audio.hit(clamp(launch.ballSpeedMs / 60, 0.4, 1));
-    this.audio.tnt();
-
-    this.ctx.showStats({
-      shotLabel: this.playMode === "range" ? L("Orbital Artilleri", "Orbital Artillery") : L("Siege Artilleri", "Siege Artillery"),
-      measured: event.ballSpeedMs !== undefined,
-      distanceM: Math.round(this.aimDistanceM ?? 0),
-      ballSpeedMs: launch.ballSpeedMs,
-      launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
-      scoreLabel: this.playMode === "range" ? L("Eliminerade", "Eliminated") : L("Våg", "Wave"),
-      scoreValue: this.playMode === "range" ? String(this.rangeKills) : String(this.wave),
-    });
-    this.syncHud();
-  }
-
-  private pushTrailPoint(pt: THREE.Vector3): void {
-    if (this.trailCount >= 90) {
-      this.trailPositions.copyWithin(0, 3, 90 * 3);
-      this.trailCount = 89;
-    }
-    const i = this.trailCount * 3;
-    this.trailPositions[i] = pt.x;
-    this.trailPositions[i + 1] = pt.y;
-    this.trailPositions[i + 2] = pt.z;
-    this.trailCount++;
-    const attr = this.trailGeo.getAttribute("position") as THREE.BufferAttribute;
-    attr.needsUpdate = true;
-    this.trailGeo.setDrawRange(0, this.trailCount);
-  }
-
-  private detonateShell(impactPos: THREE.Vector3): void {
-    this.shellGroup.visible = false;
-    this.ballState = null;
-    this.lastImpactPos.copy(impactPos);
-    this.phase = "impact";
-    this.phaseTimer = 0;
-
-    // Trigger cinematic fiery plasma fireball
-    this.boomSphere.position.copy(impactPos);
-    this.boomSphere.scale.setScalar(1.2);
-    this.boomMat.color.setHex(this.empReady && this.playMode === "survival" ? 0x38bdf8 : 0xff9f1c);
-    this.boomMat.opacity = 0.92;
-    this.boomSphere.visible = true;
-    this.boomTimer = 0.55;
-
-    // Place charred crater on the battlefield
-    const crater = this.craters[this.craterCursor];
-    this.craterCursor = (this.craterCursor + 1) % this.craters.length;
-    crater.position.set(impactPos.x, getLostTempleHeight(impactPos.x, impactPos.z) + 0.1, impactPos.z);
-    crater.visible = true;
-
-    const carryDist = Math.round(Math.hypot(impactPos.x - this.teePos.x, impactPos.z - this.teePos.z));
-
-    if (this.playMode === "range") {
-      // Slagfälts-Range: orbital strike obliterates any faction units in blast zone!
-      const blastR = 13.0 * getProfileForgiveness().hitRadiusScale;
-      const res = this.sim.applyArtilleryStrike(impactPos.x, impactPos.z, blastR);
-      this.rangeKills += res.kills;
-      if (res.kills > 0) {
-        this.accurateShots++;
-        if (res.kills > this.bestMultiKill) this.bestMultiKill = res.kills;
-      }
-
-      this.fx.spawnShockwave(impactPos, 0xff9f1c, blastR * 1.15, false);
-      this.fx.spawnShockwave(impactPos, 0x38bdf8, blastR * 0.72, false);
-      this.fx.burstSparks(impactPos, 0xffae34, 42);
-      if (res.killedPositions.length > 0) {
-        this.spawnBloodSplatter(res.killedPositions);
-      }
-      for (const kp of res.killedPositions.slice(0, 6)) {
-        this.fx.burstSparks(kp, 0xb91c1c, 10);
-      }
-      this.shake.kick(res.kills >= 4 ? 0.95 : 0.65);
-      this.audio.explode();
-      if (res.kills >= 3) this.audio.cheer();
-
-      if (res.kills > 0) {
-        const parts: string[] = [];
-        if (res.byFaction.zerg > 0) parts.push(res.byFaction.zerg + " Zerg");
-        if (res.byFaction.protoss > 0) parts.push(res.byFaction.protoss + " Protoss");
-        if (res.byFaction.terran > 0) parts.push(res.byFaction.terran + " Terran");
-        this.showCallout(
-          L("ORBITAL TRÄFF! ×", "ORBITAL HIT! ×") + res.kills + " (" + carryDist + " m)",
-          parts.join(" · "),
-          "#fbbf24",
-        );
-      } else {
-        this.showCallout(L("NEDSLAG ", "IMPACT ") + carryDist + " m", L("Ingen enhet i sprängradien — justera siktet!", "No units in blast radius — adjust your aim!"), "#94a3b8");
-      }
-      this.syncHud();
-      return;
-    }
-
-    // Survival Mode: Precision Siege Artillery vs Zerg Swarm
-    const isEmp = this.empReady;
-    const blastRadius = (isEmp ? 13.8 : 9.8) * getProfileForgiveness().hitRadiusScale;
-    const res = this.swarm.applyExplosion(impactPos.x, impactPos.z, blastRadius, isEmp);
-
-    this.fx.spawnShockwave(impactPos, isEmp ? 0x38bdf8 : 0xff9f1c, blastRadius * 1.1, false);
-    this.fx.burstSparks(impactPos, isEmp ? 0x38bdf8 : 0xffae34, 38);
-    if (res.killedPositions.length > 0) {
-      this.spawnBloodSplatter(res.killedPositions);
-    }
-    for (const kp of res.killedPositions.slice(0, 8)) {
-      this.fx.burstSparks(kp, 0xb91c1c, 10);
-    }
-
-    this.shake.kick(res.kills >= 5 || res.ultralisksKilled > 0 ? 1.0 : 0.65);
-    this.audio.explode();
-    if (isEmp) this.audio.zap();
-
-    if (res.kills > 0 || res.damaged > 0) {
-      this.totalKills += res.kills;
-      this.accurateShots++;
-      this.streak++;
-      if (res.kills > this.bestMultiKill) this.bestMultiKill = res.kills;
-
-      // Consume EMP if used; recharge EMP when streak >= 2
-      if (isEmp) {
-        this.empReady = false;
-      } else if (this.streak >= 2) {
-        this.empReady = true;
-      }
-
-      if (res.ultralisksKilled > 0) {
-        this.audio.cheer();
-        this.showCallout(L("ULTRALISK ELIMINERAD! ×", "ULTRALISK ELIMINATED! ×") + res.kills, L("Direktträff på ", "Direct hit at ") + carryDist + " m!", "#facc15");
-      } else if (res.kills >= 4) {
-        this.audio.cheer();
-        this.showCallout(
-          (isEmp ? L("EMP-DIREKTTRÄFF! ×", "EMP DIRECT HIT! ×") : L("DIREKTTRÄFF! ×", "DIRECT HIT! ×")) + res.kills,
-          carryDist + L(" m · Svärm utplånad!", " m · Swarm obliterated!"),
-          isEmp ? "#38bdf8" : "#fbbf24",
-        );
-      } else if (res.kills > 0) {
-        this.showCallout(
-          L("TRÄFF! ×", "HIT! ×") + res.kills + " (" + carryDist + " m)",
-          this.empReady ? L("EMP ÖVERLADDAD på nästa skott!", "EMP OVERCHARGED on next shot!") : L("Bra precision — håll svärmen borta!", "Great accuracy — hold back the swarm!"),
-          "#4ade80",
-        );
-      } else {
-        this.showCallout(L("SKADA PÅ MÅL (", "TARGET DAMAGED (") + carryDist + " m)", L("Ultralisk/Hydralisk sårad — följ upp!", "Ultralisk/Hydralisk wounded — follow up!"), "#fb923c");
-      }
-    } else {
-      this.streak = 0;
-      this.empReady = false;
-      this.showCallout("MISS (" + carryDist + " m)", L("Zerg-svärmen avancerar uppför rampen!", "The Zerg swarm advances up the ramp!"), "#f87171");
-    }
-
-    this.syncHud();
-  }
-
-  private resolvePostImpact(): void {
-    if (this.playMode === "range") {
-      this.phase = "ready";
-      this.phaseTimer = 0;
-      this.syncHud();
-      return;
-    }
-
-    // Check if wave is completely cleared!
-    if (this.swarm.aliveCount() === 0) {
-      this.wave++;
-      this.baseHp = Math.min(100, this.baseHp + 10);
-      const spawned = this.swarm.spawnWave(this.wave);
-      this.audio.cheer();
-      this.showCallout(
-        L("VÅG ", "WAVE ") + (this.wave - 1) + L(" RENSAD! +10% BAS-HP", " CLEARED! +10% BASE HP"),
-        spawned.hasUltralisk
-          ? L("VARNING: ULTRALISK BOSS I VÅG ", "WARNING: ULTRALISK BOSS IN WAVE ") + this.wave + "!"
-          : L("Våg ", "Wave ") + this.wave + L(" anfaller (", " incoming (") + spawned.total + " Zerg)!",
-        spawned.hasUltralisk ? "#f87171" : "#38bdf8",
-      );
-      this.phase = "ready";
-      this.phaseTimer = 0;
-      this.syncHud();
-      return;
-    }
-
-    // Surviving Zerg rush closer toward the ramp & Bunkers!
-    const rush = this.swarm.triggerRushAdvance();
-    this.phase = "rush";
-    this.phaseTimer = 0;
-
-    if (rush.baseDamage > 0) {
-      this.baseHp = Math.max(0, this.baseHp - rush.baseDamage);
-      this.world.triggerBunkerFire();
-      this.audio.coreHit();
-      this.shake.kick(0.75);
-      this.alarmTimer = 1.2;
-      this.showCallout(
-        "VARNING: ZERG VID RAMPEN! -" + rush.baseDamage + "% BAS-HP",
-        rush.attackersAtRamp + " enheter angriper bunkrarna!",
-        "#ef4444",
-      );
-    }
-    this.syncHud();
-  }
-
-  private computeReadyCamera(): { camPos: THREE.Vector3; lookAt: THREE.Vector3 } {
-    if (this.playMode === "range") {
-      const panX = Math.sin(this.aimYaw) * 14;
-      return {
-        camPos: new THREE.Vector3(this.teePos.x - Math.sin(this.aimYaw) * 6, this.teePos.y + 11.5, this.teePos.z + 14.5),
-        lookAt: new THREE.Vector3(panX * 2.8, 1.5, -96),
-      };
-    }
-
-    const fwdX = Math.sin(this.aimYaw);
-    const fwdZ = -Math.cos(this.aimYaw);
-    return {
-      camPos: new THREE.Vector3(
-        this.teePos.x - fwdX * 14.5,
-        this.teePos.y + 8.6,
-        this.teePos.z - fwdZ * 14.5,
-      ),
-      lookAt: new THREE.Vector3(
-        this.teePos.x + fwdX * 76,
-        2.6,
-        this.teePos.z + fwdZ * 76,
-      ),
-    };
-  }
-
-  update(dt: number): void {
-    const step = Math.min(dt, 0.05);
-    this.elapsed += step;
-    this.phaseTimer += step;
-
-    // Continuous Vespene Geyser green gas puffs
-    this.vespeneTimer += step;
-    if (this.vespeneTimer >= 0.35) {
-      this.vespeneTimer = 0;
-      this.fx.emitSteam(this.world.vespenePos, 0x4ade80, 1);
-    }
-
-    // Rotate tactical Siege Target Reticle
-    if (this.reticleGroup.visible) {
-      this.reticleOuter.rotation.z += step * 1.4;
-      this.reticleInner.rotation.z -= step * 2.2;
-      const mat = this.reticleOuter.material as THREE.MeshBasicMaterial;
-      mat.color.setHex(this.empReady && this.playMode === "survival" ? 0x22d3ee : 0xfacc15);
-    }
-
-    // Update world, Zerg swarm, live 3-faction battlefield sim, and FX
-    this.world.update(step, this.elapsed, this.aimYaw, this.baseHp / 100);
-    if (this.playMode === "survival") {
-      this.swarm.update(step, this.elapsed);
-    } else {
-      this.sim.update(step, this.elapsed);
-    }
-    this.fx.update(step);
-    this.updateBlood(step);
-
-    // Phase state machine
-    if (this.phase === "flying" && this.ballState) {
-      this.flightTime += step;
-      const subSteps = 3;
-      const subDt = step / subSteps;
-      let detonated = false;
-
-      for (let i = 0; i < subSteps; i++) {
-        const groundY = getLostTempleHeight(this.ballState.pos.x, this.ballState.pos.z);
-        const res = stepBall(this.ballState, subDt, groundY);
-        if (
-          (res.bounced && this.flightTime > 0.16) ||
-          res.stopped ||
-          this.ballState.pos.y <= groundY + 0.16 ||
-          this.flightTime > 8.5
-        ) {
-          const impact = new THREE.Vector3(this.ballState.pos.x, groundY + 0.25, this.ballState.pos.z);
-          this.detonateShell(impact);
-          detonated = true;
-          break;
-        }
-      }
-
-      if (!detonated && this.ballState) {
-        this.shellGroup.position.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
-        this.pushTrailPoint(this.shellGroup.position);
-      }
-    } else if (this.phase === "impact") {
-      if (this.phaseTimer >= 1.15) {
-        this.resolvePostImpact();
-      }
-    } else if (this.phase === "rush") {
-      if (!this.swarm.isRushing() && this.phaseTimer >= 1.1) {
-        if (this.baseHp <= 0) {
-          this.phase = "gameover";
-          this.audio.coreHit();
-          this.showGameOver();
-          this.syncHud();
-        } else {
-          this.phase = "ready";
-          this.phaseTimer = 0;
-          this.syncHud();
-        }
-      }
-    }
-
-    // Dynamic GSPro-style camera framing
-    const shakeOff = this.shake.update(step);
-    let desiredPos: THREE.Vector3;
-    let desiredLook: THREE.Vector3;
-
-    if (this.phase === "flying" && this.ballState) {
-      const bp = this.ballState.pos;
-      const distFromTee = Math.hypot(bp.x - this.teePos.x, bp.z - this.teePos.z);
-      const followBlend = this.followTracker.step(step, distFromTee);
-      const chasePos = new THREE.Vector3(
-        bp.x * 0.55,
-        Math.max(bp.y + 14, this.playMode === "range" ? 26 : 16),
-        bp.z + 28,
-      );
-      desiredPos = new THREE.Vector3().lerpVectors(this.shotTeeCamPos, chasePos, followBlend);
-      desiredPos.y += Math.sin(followBlend * Math.PI) * 2.0;
-      const teeBallLook = new THREE.Vector3(bp.x, Math.max(1.0, bp.y), bp.z);
-      const chaseLook = new THREE.Vector3(bp.x, Math.max(0.5, bp.y * 0.45), bp.z - 8);
-      desiredLook = teeBallLook.lerp(chaseLook, followBlend);
-    } else if (this.phase === "impact") {
-      desiredPos = new THREE.Vector3(
-        this.lastImpactPos.x * 0.65,
-        Math.max(this.lastImpactPos.y + 18, 20),
-        this.lastImpactPos.z + 30,
-      );
-      desiredLook = this.lastImpactPos;
-    } else {
-      const readyCam = this.computeReadyCamera();
-      desiredPos = readyCam.camPos;
-      desiredLook = readyCam.lookAt;
-    }
-
-    const lerpRate = Math.min(1, step * 5.2);
-    this.camera.position.lerp(desiredPos, lerpRate);
-    this.lookTarget.lerp(desiredLook, lerpRate);
-    this.camera.position.add(shakeOff);
-    this.camera.lookAt(this.lookTarget);
-
-    // Animate fiery detonation fireball
-    if (this.boomTimer > 0) {
-      this.boomTimer = Math.max(0, this.boomTimer - step);
-      const prog = 1 - this.boomTimer / 0.55;
-      const radius = 1.4 + prog * 9.2;
-      this.boomSphere.scale.set(radius, radius * 0.65, radius);
-      this.boomMat.opacity = Math.max(0, (1 - prog) * 0.88);
-      if (this.boomTimer === 0) this.boomSphere.visible = false;
-    }
-
-    // Fade callout & alarm flash
-    if (this.calloutTimer > 0) {
-      this.calloutTimer = Math.max(0, this.calloutTimer - step);
-      if (this.calloutTimer === 0 && this.calloutEl) {
-        this.calloutEl.style.opacity = "0";
-      }
-    }
-    if (this.alarmTimer > 0) {
-      this.alarmTimer = Math.max(0, this.alarmTimer - step);
-      if (this.alarmOverlayEl) {
-        this.alarmOverlayEl.style.opacity = String(clamp(this.alarmTimer * 0.55, 0, 0.55));
-      }
-    }
+    this.resetModeState();
   }
 
   render(renderer: THREE.WebGLRenderer): void {
@@ -955,273 +272,757 @@ export class LostTempleMode implements GameMode {
   }
 
   resize(width: number, height: number): void {
-    this.camera.aspect = width / Math.max(1, height);
+    if (height <= 0) return;
+    this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
 
-  private mountHud(): void {
-    if (typeof document === "undefined") return;
+  gates(): { ready: boolean; shot: boolean } {
+    return { ready: this.phase === "ready", shot: this.phase === "ready" };
+  }
 
-    const root = document.createElement("div");
-    root.id = "lost-temple-hud";
-    root.style.cssText =
-      "position:fixed;inset:0;pointer-events:none;z-index:25;font-family:system-ui,-apple-system,sans-serif;color:#e2e8f0;";
+  getPlayMode(): LostTemplePlayMode {
+    return this.playMode;
+  }
 
-    root.innerHTML =
-      '<div id="lt-topbar" style="position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;background:rgba(7,13,24,0.86);border:1px solid rgba(56,189,248,0.45);border-radius:14px;padding:9px 18px;box-shadow:0 8px 28px rgba(0,0,0,0.55);backdrop-filter:blur(8px);pointer-events:auto;">' +
-      '  <div style="display:flex;background:rgba(15,23,42,0.9);border-radius:9px;padding:3px;border:1px solid rgba(148,163,184,0.28);">' +
-      '    <button id="lt-mode-survival" style="border:none;border-radius:7px;padding:6px 13px;font-weight:800;font-size:13px;cursor:pointer;letter-spacing:0.4px;transition:all 0.15s;">' + L("Överlevnad", "Survival") + '</button>' +
-      '    <button id="lt-mode-range" style="border:none;border-radius:7px;padding:6px 13px;font-weight:800;font-size:13px;cursor:pointer;letter-spacing:0.4px;transition:all 0.15s;">' + L("Slagfälts-Range", "Battlefield Range") + '</button>' +
-      '  </div>' +
-      '  <div id="lt-stats" style="display:flex;align-items:center;gap:16px;font-size:13px;font-weight:700;white-space:nowrap;"></div>' +
-      '</div>' +
-      '<div id="lt-callout" style="position:absolute;top:18%;left:50%;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity 0.25s;text-shadow:0 4px 18px rgba(0,0,0,0.85);">' +
-      '  <div id="lt-callout-title" style="font-size:38px;font-weight:900;letter-spacing:1.2px;"></div>' +
-      '  <div id="lt-callout-sub" style="font-size:17px;font-weight:700;color:#e2e8f0;margin-top:4px;"></div>' +
-      '</div>' +
-      '<div id="lt-footer" style="position:absolute;bottom:50px;left:50%;transform:translateX(-50%);background:rgba(7,13,24,0.72);border:1px solid rgba(56,189,248,0.28);border-radius:999px;padding:6px 16px;font-size:12px;font-weight:600;color:#94a3b8;letter-spacing:0.3px;">' + L("Klicka: sikta · Shift+klick: testslag · Esc: Meny", "Click: aim · Shift+click: test shot · Esc: Menu") + '</div>' +
-      '<div id="lt-alarm" style="position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 48%,rgba(239,68,68,0.65) 100%);opacity:0;transition:opacity 0.15s;"></div>' +
-      '<div id="lt-gameover" style="display:none;position:fixed;inset:0;background:rgba(4,8,16,0.82);backdrop-filter:blur(6px);align-items:center;justify-content:center;pointer-events:auto;">' +
-      '  <div style="background:linear-gradient(160deg,#0f172a,#1e1b2e);border:2px solid #ef4444;border-radius:20px;padding:32px 42px;text-align:center;max-width:480px;box-shadow:0 20px 60px rgba(0,0,0,0.75);">' +
-      '    <div style="font-size:34px;font-weight:900;color:#f87171;letter-spacing:1.4px;">' + L("BASEN FALLER", "BASE FALLEN") + '</div>' +
-      '    <div style="font-size:14px;color:#94a3b8;margin-top:4px;font-weight:700;">GAME OVER — LOST TEMPLE</div>' +
-      '    <div id="lt-go-stats" style="margin:20px 0;display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left;font-size:14px;"></div>' +
-      '    <div style="display:flex;gap:12px;justify-content:center;margin-top:20px;">' +
-      '      <button id="lt-btn-retry" style="background:#38bdf8;color:#081220;border:none;border-radius:10px;padding:11px 24px;font-weight:900;font-size:15px;cursor:pointer;">' + t("common.playAgain") + '</button>' +
-      '      <button id="lt-btn-menu" style="background:rgba(148,163,184,0.2);color:#e2e8f0;border:1px solid rgba(148,163,184,0.4);border-radius:10px;padding:11px 24px;font-weight:800;font-size:15px;cursor:pointer;">' + t("common.menu") + '</button>' +
-      '    </div>' +
-      '  </div>' +
-      '</div>';
+  setPlayMode(mode: LostTemplePlayMode): void {
+    if (this.playMode === mode) return;
+    this.playMode = mode;
+    this.audio.ui();
+    this.resetModeState();
+  }
 
-    document.body.appendChild(root);
-    this.hudRoot = root;
-    this.calloutEl = root.querySelector("#lt-callout");
-    this.gameOverEl = root.querySelector("#lt-gameover");
-    this.alarmOverlayEl = root.querySelector("#lt-alarm");
+  restart(): void {
+    this.audio.retry();
+    this.resetModeState();
+  }
 
-    root.querySelector("#lt-mode-survival")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.setPlayMode("survival");
-    });
-    root.querySelector("#lt-mode-range")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.setPlayMode("range");
-    });
-    root.querySelector("#lt-btn-retry")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.restart();
-    });
-    root.querySelector("#lt-btn-menu")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this.ctx.enterWorld();
-    });
+  private resetModeState(): void {
+    this.phase = "ready";
+    this.impactTimer = 0;
+    this.passiveIncomeTimer = 0;
+    this.totalKills = 0;
+    this.totalShots = 0;
+    this.streak = 0;
+    this.lastShotDistM = null;
+    this.nukeArmed = false;
+    this.tankRecoil = 0;
+    this.shellMesh.visible = false;
+    this.shellLight.intensity = 0;
+    this.clearBlood();
+    this.clearShockwaves();
+
+    this.playerX = RANGE_TEE_POS.x;
+    this.playerZ = RANGE_TEE_POS.z;
+    this.targetPlayerX = RANGE_TEE_POS.x;
+    this.targetPlayerZ = RANGE_TEE_POS.z;
+
+    if (this.playMode === "conquest") {
+      this.minerals = 100;
+      this.gas = 25;
+      this.templeOwner = "zerg";
+      this.controlledBases = ["south"];
+      this.sim.resetConquest();
+      this.world.setRangeOverlayVisible(false);
+      this.world.setTempleOwner("zerg");
+      this.world.setBaseOwner("south", "terran");
+      this.world.setBaseOwner("west", "zerg");
+      this.world.setBaseOwner("east", "zerg");
+      this.world.setBaseOwner("north", "zerg");
+      this.aimAtWorldPoint(0, 50);
+      this.ctx.setHint("");
+    } else {
+      this.sim.resetRange();
+      this.world.setRangeOverlayVisible(true);
+      this.world.setTempleOwner("neutral");
+      this.aimAtWorldPoint(0, RANGE_TEE_POS.z - 100);
+      this.ctx.setHint("");
+    }
+
+    this.snapCameraBehindTank();
+    this.syncHud();
+  }
+
+  private snapCameraBehindTank(): void {
+    const dx = this.aimX - this.playerX;
+    const dz = this.aimZ - this.playerZ;
+    const len = Math.max(0.01, Math.hypot(dx, dz));
+    const dirX = dx / len;
+    const dirZ = dz / len;
+    const py = getLostTempleMapHeight(this.playerX, this.playerZ);
+    const camHeight = this.playMode === "range" ? 13.5 : 15.0;
+    const camBack = this.playMode === "range" ? 16.5 : 18.5;
+    this.camPos.set(this.playerX - dirX * camBack, py + camHeight, this.playerZ - dirZ * camBack);
+    this.camLook.set(this.playerX + dirX * 42, py + 1.5, this.playerZ + dirZ * 42);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  aimAtWorldPoint(wx: number, wz: number): { x: number; z: number; distanceM: number } {
+    const clamped = clampToPlayableMap(wx, wz);
+    this.aimX = clamped.x;
+    this.aimZ = clamped.z;
+    const ay = getLostTempleMapHeight(this.aimX, this.aimZ);
+    this.reticleGroup.position.set(this.aimX, ay + 0.22, this.aimZ);
+
+    const dx = this.aimX - this.playerX;
+    const dz = this.aimZ - this.playerZ;
+    const dist = Math.hypot(dx, dz);
+    const yaw = Math.atan2(-dx, -dz);
+    this.world.setPlayerTankPose(this.playerX, this.playerZ, yaw, this.tankRecoil);
+    this.syncHud();
+    return { x: this.aimX, z: this.aimZ, distanceM: dist };
+  }
+
+  repositionToBase(baseId: BaseId): boolean {
+    if (this.playMode !== "conquest" || !this.controlledBases.includes(baseId)) return false;
+    const site = LOST_TEMPLE_BASES[baseId];
+    this.targetPlayerX = site.x;
+    this.targetPlayerZ = site.z;
+    this.playerX = site.x;
+    this.playerZ = site.z;
+    const nextTarget = this.findNearestZergBase(site.x, site.z);
+    if (nextTarget) {
+      this.aimAtWorldPoint(nextTarget.x, nextTarget.z);
+    } else {
+      this.aimAtWorldPoint(0, 0);
+    }
+    this.audio.choose();
+    this.hud.showToast(L("Förflyttad till " + site.nameSv, "Repositioned to " + site.nameEn), 2.0);
+    this.syncHud();
+    return true;
+  }
+
+  private findNearestZergBase(fromX: number, fromZ: number): { x: number; z: number } | null {
+    let best: { x: number; z: number } | null = null;
+    let bestDist = Infinity;
+    for (const s of this.sim.structures) {
+      if (!s.alive || (s.kind !== "hatchery" && s.kind !== "hive")) continue;
+      const d = Math.hypot(s.x - fromX, s.z - fromZ);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { x: s.x, z: s.z };
+      }
+    }
+    return best;
+  }
+
+  buildOption(option: BuildOptionId): boolean {
+    if (this.playMode !== "conquest" || this.phase === "victory") return false;
+    if (option === "nuke" && this.nukeArmed) return false;
+    const cost = BUILD_COSTS[option];
+    if (this.minerals < cost.minerals || this.gas < cost.gas) {
+      this.hud.showToast(L("För lite resurser!", "Not enough Minerals / Gas!"), 1.6);
+      return false;
+    }
+
+    this.minerals -= cost.minerals;
+    this.gas -= cost.gas;
+
+    if (option === "marines") {
+      this.sim.spawnMarineSquad(this.playerX, this.playerZ);
+      this.audio.choose();
+      this.hud.showToast(L("4 Terran Marines utskickade!", "4 Terran Marines deployed!"), 2.2);
+    } else if (option === "bunker") {
+      this.sim.spawnBunker(this.playerX, this.playerZ);
+      this.audio.blockHit();
+      this.hud.showToast(L("Terran Bunker byggd!", "Terran Bunker constructed!"), 2.2);
+    } else if (option === "tank") {
+      this.sim.spawnAlliedTank(this.playerX, this.playerZ);
+      this.audio.choose();
+      this.hud.showToast(L("Allierad Siege Tank redo för salva!", "Allied Siege Tank deployed!"), 2.4);
+    } else if (option === "nuke") {
+      this.nukeArmed = true;
+      this.audio.zap();
+      this.hud.showToast(L("☢ NUCLEAR LAUNCH DETECTED — Nästa slag är en Nuke!", "☢ NUCLEAR LAUNCH DETECTED — Next shot is a Nuke!"), 3.2);
+    }
+
+    this.syncHud();
+    return true;
+  }
+
+  onBallReady(_ev: BallReadyEvent): void {
+    // Ready indicator handled by HUD
+  }
+
+  onImpact(_ev: ShotImpactEvent): void {
+    // Launch handled by onShot
+  }
+
+  onShot(ev: ShotEvent): void {
+    if (this.phase !== "ready") return;
+    const launch = launchFromShot(ev);
+    const forgiveness = getProfileForgiveness();
+    this.fireShellWithLaunch(
+      launch.ballSpeedMs,
+      launch.launchAngle,
+      launch.direction * forgiveness.directionScale,
+      launch.backspinRpm,
+      launch.sidespinRpm * forgiveness.sidespinScale,
+    );
+  }
+
+  /**
+   * Fires a calibrated golf/artillery shot aimed at the current aim target for a given carry distance (used by Shift+Click & tests).
+   */
+  fireDebugShotToDistance(distanceM: number): void {
+    if (this.phase !== "ready") return;
+    const d = clamp(distanceM, 18, 235);
+    const vlaDeg = d < 65 ? 28 : d < 130 ? 22 : 16;
+    const launchAngleRad = (vlaDeg * Math.PI) / 180;
+    const dx = this.aimX - this.playerX;
+    const dz = this.aimZ - this.playerZ;
+    const len = Math.max(0.01, Math.hypot(dx, dz));
+    const baseDir = Math.atan2(dx / len, -(dz / len));
+    const startY = getLostTempleMapHeight(this.playerX, this.playerZ) + 2.2;
+    let lo = 12;
+    let hi = 92;
+    for (let iter = 0; iter < 10; iter++) {
+      const mid = (lo + hi) * 0.5;
+      const probe = createBallState({ x: this.playerX, y: startY, z: this.playerZ }, mid, launchAngleRad, baseDir, 2200, 0);
+      let t = 0;
+      while (t < 8.5) {
+        const gy = getLostTempleMapHeight(probe.pos.x, probe.pos.z);
+        stepBall(probe, 1 / 30, gy);
+        t += 1 / 30;
+        if (probe.pos.y <= getLostTempleMapHeight(probe.pos.x, probe.pos.z) + BALL_RADIUS + 0.15) break;
+      }
+      const landedDist = Math.hypot(probe.pos.x - this.playerX, probe.pos.z - this.playerZ);
+      if (landedDist < d) lo = mid;
+      else hi = mid;
+    }
+    this.fireShellWithLaunch((lo + hi) * 0.5, launchAngleRad, 0, 2200, 0);
+  }
+
+  private fireShellWithLaunch(
+    ballSpeedMs: number,
+    launchAngleRad: number,
+    directionOffsetRad: number,
+    backspinRpm: number,
+    sidespinRpm: number,
+  ): void {
+    const dx = this.aimX - this.playerX;
+    const dz = this.aimZ - this.playerZ;
+    const len = Math.max(0.01, Math.hypot(dx, dz));
+    this.shotAimDirX = dx / len;
+    this.shotAimDirZ = dz / len;
+
+    const py = getLostTempleMapHeight(this.playerX, this.playerZ);
+    this.shotStartPos.set(this.playerX, py + 2.2, this.playerZ);
+
+    // golfBall.ts launchVelocity uses sin(dir) for +X and -cos(dir) for -Z
+    const baseDir = Math.atan2(this.shotAimDirX, -this.shotAimDirZ);
+    const totalDir = baseDir + directionOffsetRad;
+    const safeLaunchAngle = clamp(launchAngleRad, 0.14, 0.85);
+
+    this.ballState = createBallState(
+      { x: this.shotStartPos.x, y: this.shotStartPos.y, z: this.shotStartPos.z },
+      ballSpeedMs,
+      safeLaunchAngle,
+      totalDir,
+      backspinRpm,
+      sidespinRpm,
+    );
+
+    this.shotIsNuke = this.playMode === "conquest" && this.nukeArmed;
+    if (this.shotIsNuke) this.nukeArmed = false;
+
+    this.phase = "flying";
+    this.shotFlightTime = 0;
+    this.totalShots++;
+    this.tankRecoil = 1.0;
+
+    this.shellMesh.visible = true;
+    this.shellMesh.position.copy(this.shotStartPos);
+    this.shellLight.intensity = this.shotIsNuke ? 4.5 : 2.2;
+    this.shellLight.color.setHex(this.shotIsNuke ? 0xef4444 : 0xfbbf24);
+
+    // Reset GSPro tee-hold camera tracker!
+    this.follow.reset();
+
+    this.audio.hit(clamp(ballSpeedMs / 60, 0.45, 1.0));
+    this.audio.tnt();
+    this.shake.kick(this.shotIsNuke ? 0.55 : 0.25);
+    this.syncHud();
+  }
+
+  private resolveImpact(impactPos: THREE.Vector3): void {
+    this.phase = "impact";
+    this.impactTimer = 1.15;
+    this.shellMesh.visible = false;
+    this.shellLight.intensity = 0;
+
+    const shotDist = Math.hypot(impactPos.x - this.playerX, impactPos.z - this.playerZ);
+    this.lastShotDistM = shotDist;
+
+    const forgiveness = getProfileForgiveness();
+    const baseRadius = 11.5 * forgiveness.hitRadiusScale;
+    const outcome = this.sim.applyArtilleryImpact(impactPos.x, impactPos.z, baseRadius, 1.0, this.shotIsNuke);
+
+    // Allied Siege Tanks fire synchronized extra artillery volley!
+    let volley: ImpactOutcome | null = null;
+    if (this.playMode === "conquest") {
+      volley = this.sim.fireAlliedTankVolley(impactPos.x, impactPos.z);
+    }
+
+    const totalKillsHere = outcome.kills + (volley?.kills ?? 0);
+    const totalMin = outcome.mineralsEarned + (volley?.mineralsEarned ?? 0);
+    const totalGas = outcome.gasEarned + (volley?.gasEarned ?? 0);
+    const capturedBases = [...outcome.basesCaptured, ...(volley?.basesCaptured ?? [])];
+    const killedPositions = [...outcome.killedPositions, ...(volley?.killedPositions ?? [])];
+    const structPositions = [...outcome.destroyedStructurePositions, ...(volley?.destroyedStructurePositions ?? [])];
+
+    this.totalKills += totalKillsHere;
+    if (totalKillsHere > 0 || outcome.structuresDestroyed > 0) {
+      this.streak++;
+    } else {
+      this.streak = 0;
+    }
+
+    // Visual & Audio Blast FX
+    this.spawnShockwave(impactPos, this.shotIsNuke ? 34 : 14, this.shotIsNuke ? 0xef4444 : 0xf97316);
+    this.fx.burstSparks(impactPos, this.shotIsNuke ? 0xef4444 : 0xf97316, this.shotIsNuke ? 46 : 24);
+    this.audio.explode();
+    if (this.shotIsNuke) {
+      this.audio.tnt();
+      this.shake.kick(1.1);
+    } else {
+      this.shake.kick(totalKillsHere >= 3 ? 0.65 : 0.38);
+    }
+
+    // Crimson blood splatter bursts + ground pools for every Zerg killed!
+    for (const kp of killedPositions) {
+      this.spawnBloodSplatter(kp.x, kp.z);
+    }
+    for (const sp of structPositions) {
+      this.spawnShockwave(sp, 20, 0xe879f9);
+      this.audio.collapse();
+    }
+
+    if (this.playMode === "conquest") {
+      this.minerals += totalMin;
+      this.gas += totalGas;
+
+      // Update captured Zerg bases
+      for (const bId of capturedBases) {
+        if (!this.controlledBases.includes(bId)) {
+          this.controlledBases.push(bId);
+          this.world.setBaseOwner(bId, "terran");
+          this.audio.cheer();
+          this.hud.showToast(
+            L("★ " + LOST_TEMPLE_BASES[bId].nameSv + " ERÖVRAD! (+120 💎 +60 🟢)", "★ " + LOST_TEMPLE_BASES[bId].nameEn + " CAPTURED!"),
+            3.2,
+          );
+        }
+      }
+
+      // Check Central Temple capture!
+      if (this.templeOwner !== "terran" && this.sim.isAreaCleared(0, 0, 24)) {
+        this.templeOwner = "terran";
+        this.world.setTempleOwner("terran");
+        if (!this.controlledBases.includes("center")) {
+          this.controlledBases.push("center");
+        }
+        this.minerals += 75;
+        this.gas += 40;
+        this.audio.gold();
+        this.hud.showToast(
+          L("★ MITTEMPLET ERÖVRAT! (+75 💎 +40 🟢)", "★ CENTRAL TEMPLE CAPTURED! (+75 💎 +40 🟢)"),
+          3.2,
+        );
+      }
+
+      // Advance Player Command Tank along cleared front line (golf-course progression across Lost Temple!)
+      const dest = clampToPlayableMap(impactPos.x, impactPos.z);
+      if (shotDist >= 16 && isPlayableGround(dest.x, dest.z) && this.sim.isAreaCleared(dest.x, dest.z, 17)) {
+        const stepDist = Math.min(shotDist, 62);
+        const nx = this.playerX + ((dest.x - this.playerX) / Math.max(1, shotDist)) * stepDist;
+        const nz = this.playerZ + ((dest.z - this.playerZ) / Math.max(1, shotDist)) * stepDist;
+        if (isPlayableGround(nx, nz)) {
+          this.targetPlayerX = nx;
+          this.targetPlayerZ = nz;
+        }
+      }
+
+      // Check Victory!
+      if (this.sim.remainingEnemyBases() === 0) {
+        this.phase = "victory";
+        this.audio.cheer();
+        this.audio.goal();
+        this.hud.showToast(L("★ SEGER! Alla 3 Zerg-baser krossade!", "★ VICTORY! All 3 Zerg bases destroyed!"), 5.0);
+      }
+    } else if (totalKillsHere >= 4) {
+      this.audio.cheer();
+    }
 
     this.syncHud();
   }
 
-  private showCallout(title: string, sub: string, color: string): void {
-    if (!this.calloutEl) return;
-    const t = this.calloutEl.querySelector("#lt-callout-title") as HTMLElement | null;
-    const s = this.calloutEl.querySelector("#lt-callout-sub") as HTMLElement | null;
-    if (t) {
-      t.textContent = title;
-      t.style.color = color;
-    }
-    if (s) s.textContent = sub;
-    this.calloutEl.style.opacity = "1";
-    this.calloutTimer = 2.6;
+  private spawnShockwave(pos: THREE.Vector3, maxScale: number, colorHex: number): void {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.6, 1.25, 32),
+      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(pos.x, getLostTempleMapHeight(pos.x, pos.z) + 0.28, pos.z);
+    this.scene.add(ring);
+
+    const flash = new THREE.Mesh(
+      new THREE.SphereGeometry(1.4, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.92 }),
+    );
+    flash.position.set(pos.x, pos.y + 0.9, pos.z);
+    this.scene.add(flash);
+
+    this.shockwaves.push({ ring, flash, age: 0, duration: 0.75, maxScale });
   }
 
-  private showGameOver(): void {
-    if (!this.gameOverEl) return;
-    const prec = this.totalShots > 0 ? Math.round((this.accurateShots / this.totalShots) * 100) : 0;
-    const stats = this.gameOverEl.querySelector("#lt-go-stats");
-    if (stats) {
-      stats.innerHTML =
-        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">' + L("VÅG NÅDD", "WAVE REACHED") + '</div><div style="font-size:20px;font-weight:900;color:#38bdf8;">' + this.wave + '</div></div>' +
-        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">' + L("ZERG ELIMINERADE", "ZERG ELIMINATED") + '</div><div style="font-size:20px;font-weight:900;color:#fbbf24;">' + this.totalKills + '</div></div>' +
-        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">' + L("PRECISION", "ACCURACY") + '</div><div style="font-size:20px;font-weight:900;color:#4ade80;">' + prec + '%</div></div>' +
-        '<div style="background:rgba(15,23,42,0.8);padding:10px 12px;border-radius:10px;"><div style="color:#94a3b8;font-size:11px;">' + L("BÄSTA MULTI-KILL", "BEST MULTI-KILL") + '</div><div style="font-size:20px;font-weight:900;color:#f472b6;">×' + this.bestMultiKill + '</div></div>';
-    }
-    this.gameOverEl.style.display = "flex";
-  }
-
-  private hideGameOver(): void {
-    if (this.gameOverEl) this.gameOverEl.style.display = "none";
-  }
-
-  private syncHud(): void {
-    if (!this.hudRoot) return;
-    const btnSurv = this.hudRoot.querySelector("#lt-mode-survival") as HTMLElement | null;
-    const btnRange = this.hudRoot.querySelector("#lt-mode-range") as HTMLElement | null;
-    if (btnSurv && btnRange) {
-      const isSurv = this.playMode === "survival";
-      btnSurv.textContent = L("Överlevnad", "Survival");
-      btnRange.textContent = L("Slagfälts-Range", "Battlefield Range");
-      const footerEl = this.hudRoot.querySelector("#lt-footer");
-      if (footerEl) footerEl.textContent = L("Klicka: sikta · Shift+klick: testslag · Esc: Meny", "Click: aim · Shift+click: test shot · Esc: Menu");
-      btnSurv.style.background = isSurv ? "#38bdf8" : "transparent";
-      btnSurv.style.color = isSurv ? "#081220" : "#94a3b8";
-      btnRange.style.background = !isSurv ? "#f59e0b" : "transparent";
-      btnRange.style.color = !isSurv ? "#081220" : "#94a3b8";
+  private spawnBloodSplatter(x: number, z: number): void {
+    const y = getLostTempleMapHeight(x, z) + 0.1;
+    for (let i = 0; i < 8; i++) {
+      if (this.bloodDrops.length >= MAX_BLOOD_DROPS) this.bloodDrops.shift();
+      const a = Math.random() * Math.PI * 2;
+      const spd = 2.2 + Math.random() * 5.2;
+      this.bloodDrops.push({
+        x,
+        y: y + 0.35,
+        z,
+        vx: Math.cos(a) * spd,
+        vy: 3.0 + Math.random() * 4.5,
+        vz: Math.sin(a) * spd,
+        scale: 0.55 + Math.random() * 0.95,
+        life: 0,
+        maxLife: 0.65 + Math.random() * 0.45,
+      });
     }
 
-    const statsEl = this.hudRoot.querySelector("#lt-stats");
-    if (!statsEl) return;
-
-    const aimStr = this.aimDistanceM !== null ? Math.round(this.aimDistanceM) + " m" : "—";
-
-    if (this.playMode === "range") {
-      statsEl.innerHTML =
-        '<span><span style="color:#94a3b8;">' + L("STRID:", "BATTLE:") + '</span> <span style="color:#fbbf24;">Terran vs Protoss vs Zerg</span></span>' +
-        '<span><span style="color:#94a3b8;">' + L("ENHETER:", "UNITS:") + '</span> <span style="color:#38bdf8;">' + this.sim.aliveCount() + '</span></span>' +
-        '<span><span style="color:#94a3b8;">' + L("MÅL:", "TARGET:") + '</span> <span style="color:#facc15;">' + aimStr + '</span></span>' +
-        '<span><span style="color:#94a3b8;">' + L("ELIMINERADE:", "ELIMINATED:") + '</span> <span style="color:#4ade80;">' + this.rangeKills + '</span></span>';
-      return;
+    let pool: THREE.Mesh;
+    if (this.bloodPools.length < MAX_BLOOD_POOLS) {
+      pool = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.6, 2.6),
+        new THREE.MeshBasicMaterial({
+          ...(this.bloodPoolTex ? { map: this.bloodPoolTex, color: 0xffffff } : { color: 0x991b1b }),
+          transparent: true,
+          opacity: 0.88,
+          depthWrite: false,
+        }),
+      );
+      pool.rotation.x = -Math.PI / 2;
+      this.scene.add(pool);
+      this.bloodPools.push(pool);
+    } else {
+      pool = this.bloodPools[this.bloodPoolCursor % MAX_BLOOD_POOLS];
+      this.bloodPoolCursor++;
     }
-
-    const hpColor = this.baseHp > 55 ? "#22c55e" : this.baseHp > 28 ? "#f59e0b" : "#ef4444";
-    const nearest = this.swarm.nearestDistanceM();
-    const nearStr = nearest !== null ? Math.round(nearest) + " m" : "—";
-    const prec = this.totalShots > 0 ? Math.round((this.accurateShots / this.totalShots) * 100) : 100;
-    const empBadge = this.empReady
-      ? '<span style="background:#0ea5e9;color:#081220;padding:2px 8px;border-radius:6px;font-weight:900;">' + L("EMP REDO", "EMP READY") + '</span>'
-      : "";
-
-    statsEl.innerHTML =
-      '<span><span style="color:#94a3b8;">' + L("VÅG", "WAVE") + '</span> <span style="color:#38bdf8;font-size:15px;">' + this.wave + '</span></span>' +
-      '<span style="display:flex;align-items:center;gap:6px;"><span style="color:#94a3b8;">' + L("BAS-HP", "BASE HP") + '</span>' +
-      '  <span style="width:74px;height:10px;background:#1e293b;border-radius:5px;overflow:hidden;display:inline-block;">' +
-      '    <span style="display:block;height:100%;width:' + this.baseHp + '%;background:' + hpColor + ';"></span>' +
-      '  </span>' +
-      '  <span style="color:' + hpColor + ';">' + this.baseHp + '%</span>' +
-      '</span>' +
-      '<span><span style="color:#94a3b8;">ZERG:</span> <span style="color:#f472b6;">' + this.swarm.aliveCount() + '</span></span>' +
-      '<span><span style="color:#94a3b8;">' + L("NÄRMAST:", "NEAREST:") + '</span> <span style="color:#fb923c;">' + nearStr + '</span></span>' +
-      '<span><span style="color:#94a3b8;">' + L("MÅL:", "TARGET:") + '</span> <span style="color:#facc15;">' + aimStr + '</span></span>' +
-      '<span><span style="color:#94a3b8;">KILLS:</span> <span style="color:#4ade80;">' + this.totalKills + '</span></span>' +
-      '<span><span style="color:#94a3b8;">PREC:</span> ' + prec + '%</span>' +
-      '<span style="color:#c084fc;">' + tacticalRank(this.totalKills) + '</span>' +
-      empBadge;
+    const s = 0.85 + Math.random() * 1.1;
+    pool.scale.set(s, s, 1);
+    pool.rotation.z = Math.random() * Math.PI * 2;
+    pool.position.set(x, y + 0.03 + (this.bloodPoolCursor % 5) * 0.003, z);
+    pool.visible = true;
   }
 
   private clearBlood(): void {
     this.bloodDrops.length = 0;
-    this.bloodDropMesh.count = 0;
-    this.bloodPoolCount = 0;
-    this.bloodPoolCursor = 0;
-    this.bloodPoolMesh.count = 0;
+    this.bloodDropInstanced.count = 0;
+    for (const p of this.bloodPools) p.visible = false;
   }
 
-  private addBloodPool(x: number, z: number, radius: number): void {
-    const idx = this.bloodPoolCursor;
-    this.bloodPoolCursor = (this.bloodPoolCursor + 1) % MAX_BLOOD_POOLS;
-    if (this.bloodPoolCount < MAX_BLOOD_POOLS) this.bloodPoolCount++;
-
-    const y = getLostTempleHeight(x, z) + 0.08 + (idx % 5) * 0.004;
-    this.bloodDummy.position.set(x, y, z);
-    this.bloodDummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
-    const sx = radius * (0.85 + Math.random() * 0.45);
-    const sz = radius * (0.85 + Math.random() * 0.45);
-    this.bloodDummy.scale.set(sx, 1, sz);
-    this.bloodDummy.updateMatrix();
-    this.bloodPoolMesh.setMatrixAt(idx, this.bloodDummy.matrix);
-
-    const shade = 0.55 + Math.random() * 0.45;
-    this.bloodColor.setRGB(0.68 * shade, 0.04 * shade, 0.07 * shade);
-    this.bloodPoolMesh.setColorAt(idx, this.bloodColor);
-    this.bloodPoolMesh.count = this.bloodPoolCount;
-    this.bloodPoolMesh.instanceMatrix.needsUpdate = true;
-    if (this.bloodPoolMesh.instanceColor) this.bloodPoolMesh.instanceColor.needsUpdate = true;
+  private clearShockwaves(): void {
+    for (const sw of this.shockwaves) {
+      this.scene.remove(sw.ring);
+      this.scene.remove(sw.flash);
+    }
+    this.shockwaves.length = 0;
   }
 
-  private spawnBloodSplatter(positions: THREE.Vector3[]): void {
-    const sample = positions.slice(0, 30);
-    for (const kp of sample) {
-      this.addBloodPool(kp.x, kp.z, 1.35 + Math.random() * 1.15);
-      this.addBloodPool(
-        kp.x + (Math.random() - 0.5) * 1.8,
-        kp.z + (Math.random() - 0.5) * 1.8,
-        0.75 + Math.random() * 0.85,
+  update(dt: number): void {
+    const safeDt = Math.min(dt, 0.05);
+    this.elapsed += safeDt;
+    this.tankRecoil = Math.max(0, this.tankRecoil - safeDt * 3.5);
+    this.hud.tickToast(safeDt);
+
+    // Smoothly advance Player Command Tank toward front-line target
+    this.playerX += (this.targetPlayerX - this.playerX) * Math.min(1, safeDt * 3.2);
+    this.playerZ += (this.targetPlayerZ - this.playerZ) * Math.min(1, safeDt * 3.2);
+    const aimYaw = Math.atan2(-(this.aimX - this.playerX), -(this.aimZ - this.playerZ));
+    this.world.setPlayerTankPose(this.playerX, this.playerZ, aimYaw, this.tankRecoil);
+    this.world.update(safeDt, this.elapsed);
+
+    // Animate reticle & nuke laser
+    const pulse = 1 + Math.sin(this.elapsed * 5.0) * 0.08;
+    this.reticleGroup.scale.set(pulse, 1, pulse);
+    const showNuke = this.playMode === "conquest" && this.nukeArmed;
+    this.reticleRingMat.color.setHex(showNuke ? 0xef4444 : 0xfacc15);
+    this.nukeLaserMesh.visible = showNuke;
+
+    // Step live RTS simulation (enemy Zerg + friendly Marines/Bunkers/Tanks)
+    const simRes = this.sim.update(safeDt, this.elapsed, this.playerX, this.playerZ);
+    if (simRes.autoKills > 0) {
+      this.totalKills += simRes.autoKills;
+      if (this.playMode === "conquest") {
+        this.minerals += simRes.minerals;
+        this.gas += simRes.gas;
+      }
+    }
+
+    // Passive income from controlled Terran bases in Conquest
+    if (this.playMode === "conquest" && this.phase !== "victory") {
+      this.passiveIncomeTimer += safeDt;
+      if (this.passiveIncomeTimer >= 3.0) {
+        this.passiveIncomeTimer = 0;
+        const baseCount = this.controlledBases.length;
+        const templeBonus = this.templeOwner === "terran" ? 8 : 0;
+        this.minerals += baseCount * 6 + templeBonus;
+        this.gas += baseCount * 3 + (this.templeOwner === "terran" ? 5 : 0);
+      }
+    }
+
+    // Step projectile flight
+    if (this.phase === "flying") {
+      this.shotFlightTime += safeDt;
+      const groundY = getLostTempleMapHeight(this.ballState.pos.x, this.ballState.pos.z);
+      stepBall(this.ballState, safeDt, groundY);
+      this.shellMesh.position.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
+      this.shellLight.position.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
+
+      const postGroundY = getLostTempleMapHeight(this.ballState.pos.x, this.ballState.pos.z);
+      if (this.ballState.pos.y <= postGroundY + BALL_RADIUS + 0.15 || this.shotFlightTime > 8.5) {
+        const hitPos = new THREE.Vector3(this.ballState.pos.x, postGroundY, this.ballState.pos.z);
+        this.resolveImpact(hitPos);
+      }
+    } else if (this.phase === "impact") {
+      this.impactTimer -= safeDt;
+      if (this.impactTimer <= 0) {
+        this.phase = this.playMode === "conquest" && this.sim.remainingEnemyBases() === 0 ? "victory" : "ready";
+        if (this.playMode === "conquest" && this.phase === "ready") {
+          const distToAim = Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ);
+          if (distToAim < 20) {
+            const nextBase = this.findNearestZergBase(this.playerX, this.playerZ);
+            if (nextBase) this.aimAtWorldPoint(nextBase.x, nextBase.z);
+          }
+        }
+        this.syncHud();
+      }
+    }
+
+    // Update camera (GSPro tee-hold during flight -> smooth follow -> back to Command Tank)
+    this.updateCamera(safeDt);
+
+    // Update shockwaves, blood drops, FX
+    this.updateShockwaves(safeDt);
+    this.updateBloodDrops(safeDt);
+    this.fx.update(safeDt);
+    this.shake.update(safeDt);
+
+    // Refresh HUD & Minimap smoothly (~10 Hz)
+    this.hudThrottle += safeDt;
+    if (this.hudThrottle >= 0.1) {
+      this.hudThrottle = 0;
+      this.syncHud();
+    }
+  }
+
+  private updateCamera(dt: number): void {
+    const dx = this.aimX - this.playerX;
+    const dz = this.aimZ - this.playerZ;
+    const len = Math.max(0.01, Math.hypot(dx, dz));
+    const dirX = dx / len;
+    const dirZ = dz / len;
+    const py = getLostTempleMapHeight(this.playerX, this.playerZ);
+
+    const camHeight = this.playMode === "range" ? 13.5 : 15.0;
+    const camBack = this.playMode === "range" ? 16.5 : 18.5;
+    const teeCam = new THREE.Vector3(this.playerX - dirX * camBack, py + camHeight, this.playerZ - dirZ * camBack);
+    const teeLook = new THREE.Vector3(this.playerX + dirX * 42, py + 1.5, this.playerZ + dirZ * 42);
+
+    if (this.phase === "flying") {
+      const distFromTee = Math.hypot(
+        this.ballState.pos.x - this.shotStartPos.x,
+        this.ballState.pos.z - this.shotStartPos.z,
       );
+      const blend = this.follow.step(dt, distFromTee);
+      const ballVec = new THREE.Vector3(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
+      const followCam = new THREE.Vector3(
+        this.ballState.pos.x - this.shotAimDirX * 22,
+        Math.max(this.ballState.pos.y + 10, getLostTempleMapHeight(this.ballState.pos.x, this.ballState.pos.z) + 12),
+        this.ballState.pos.z - this.shotAimDirZ * 22,
+      );
+      const desiredPos = teeCam.clone().lerp(followCam, blend);
+      const desiredLook = teeLook.clone().lerp(ballVec, 0.35 + blend * 0.65);
+      this.camPos.lerp(desiredPos, Math.min(1, dt * 6));
+      this.camLook.lerp(desiredLook, Math.min(1, dt * 8));
+    } else {
+      this.camPos.lerp(teeCam, Math.min(1, dt * 3.8));
+      this.camLook.lerp(teeLook, Math.min(1, dt * 4.5));
+    }
 
-      const dropsPerKill = sample.length > 12 ? 7 : 11;
-      for (let i = 0; i < dropsPerKill; i++) {
-        if (this.bloodDrops.length >= MAX_BLOOD_DROPS) this.bloodDrops.shift();
-        const a = Math.random() * Math.PI * 2;
-        const spd = 2.4 + Math.random() * 7.8;
-        const maxLife = 0.45 + Math.random() * 0.55;
-        this.bloodDrops.push({
-          x: kp.x + (Math.random() - 0.5) * 0.5,
-          y: kp.y + 0.25 + Math.random() * 0.4,
-          z: kp.z + (Math.random() - 0.5) * 0.5,
-          vx: Math.cos(a) * spd,
-          vy: 3.4 + Math.random() * 6.8,
-          vz: Math.sin(a) * spd,
-          scale: 0.65 + Math.random() * 1.15,
-          life: maxLife,
-          maxLife,
-        });
+    this.camera.position.copy(this.camPos);
+    if (this.shake.offset.lengthSq() > 0) {
+      this.camera.position.add(this.shake.offset);
+    }
+    this.camera.lookAt(this.camLook);
+  }
+
+  private updateShockwaves(dt: number): void {
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.age += dt;
+      const p = clamp(sw.age / sw.duration, 0, 1);
+      const s = 1 + p * sw.maxScale;
+      sw.ring.scale.set(s, s, 1);
+      (sw.ring.material as THREE.MeshBasicMaterial).opacity = (1 - p) * 0.85;
+      const fs = 1 + p * (sw.maxScale * 0.28);
+      sw.flash.scale.setScalar(fs);
+      (sw.flash.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - p * 1.45);
+      if (sw.age >= sw.duration) {
+        this.scene.remove(sw.ring);
+        this.scene.remove(sw.flash);
+        this.shockwaves.splice(i, 1);
       }
     }
   }
 
-  private updateBlood(dt: number): void {
-    if (this.bloodDrops.length === 0) {
-      if (this.bloodDropMesh.count !== 0) this.bloodDropMesh.count = 0;
-      return;
-    }
+  private updateBloodDrops(dt: number): void {
+    let alive = 0;
     for (let i = this.bloodDrops.length - 1; i >= 0; i--) {
       const d = this.bloodDrops[i];
-      d.vy -= 18.5 * dt;
+      d.life += dt;
+      if (d.life >= d.maxLife) {
+        this.bloodDrops.splice(i, 1);
+        continue;
+      }
+      d.vy -= 18 * dt;
       d.x += d.vx * dt;
       d.y += d.vy * dt;
       d.z += d.vz * dt;
-      d.life -= dt;
-      const floorY = getLostTempleHeight(d.x, d.z) + 0.08;
-      if (d.y <= floorY) {
-        this.addBloodPool(d.x, d.z, 0.55 + d.scale * 0.45);
-        this.bloodDrops.splice(i, 1);
-      } else if (d.life <= 0) {
-        this.bloodDrops.splice(i, 1);
+      const floorY = getLostTempleMapHeight(d.x, d.z) + 0.08;
+      if (d.y < floorY) {
+        d.y = floorY;
+        d.vx *= 0.35;
+        d.vz *= 0.35;
+        d.vy = 0;
       }
+      this.dummyObj.position.set(d.x, d.y, d.z);
+      this.dummyObj.scale.setScalar(d.scale * (1 - (d.life / d.maxLife) * 0.4));
+      this.dummyObj.updateMatrix();
+      this.bloodDropInstanced.setMatrixAt(alive++, this.dummyObj.matrix);
     }
-    this.bloodDropMesh.count = this.bloodDrops.length;
-    for (let i = 0; i < this.bloodDrops.length; i++) {
-      const d = this.bloodDrops[i];
-      const t = Math.max(0.15, d.life / d.maxLife);
-      this.bloodDummy.position.set(d.x, d.y, d.z);
-      this.bloodDummy.rotation.set(0, 0, 0);
-      this.bloodDummy.scale.set(d.scale * t, d.scale * t * 1.2, d.scale * t);
-      this.bloodDummy.updateMatrix();
-      this.bloodDropMesh.setMatrixAt(i, this.bloodDummy.matrix);
-      this.bloodColor.setRGB(0.75 + (i % 3) * 0.08, 0.04, 0.06);
-      this.bloodDropMesh.setColorAt(i, this.bloodColor);
+    this.bloodDropInstanced.count = alive;
+    if (alive > 0) this.bloodDropInstanced.instanceMatrix.needsUpdate = true;
+  }
+
+  private bindInputs(): void {
+    const dom = this.ctx.renderer?.domElement as HTMLElement | null;
+    if (dom && typeof dom.addEventListener === "function") {
+      this.onPointerDownBound = (ev: PointerEvent) => {
+        if (ev.button !== 0) return;
+        const rect = dom.getBoundingClientRect();
+        const ndc = new THREE.Vector2(
+          ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+          -((ev.clientY - rect.top) / rect.height) * 2 + 1,
+        );
+        this.raycaster.setFromCamera(ndc, this.camera);
+        const hits = this.raycaster.intersectObject(this.world.terrainMesh, false);
+        if (hits.length > 0) {
+          const p = hits[0].point;
+          const aimed = this.aimAtWorldPoint(p.x, p.z);
+          this.audio.ui();
+          if (ev.shiftKey && this.phase === "ready") {
+            this.fireDebugShotToDistance(aimed.distanceM);
+          }
+        }
+      };
+      dom.addEventListener("pointerdown", this.onPointerDownBound);
     }
-    if (this.bloodDrops.length > 0) {
-      this.bloodDropMesh.instanceMatrix.needsUpdate = true;
-      if (this.bloodDropMesh.instanceColor) this.bloodDropMesh.instanceColor.needsUpdate = true;
+
+    if (typeof window !== "undefined") {
+      this.onKeyDownBound = (ev: KeyboardEvent) => {
+        if (this.playMode !== "conquest") return;
+        if (ev.key === "1") this.buildOption("marines");
+        else if (ev.key === "2") this.buildOption("bunker");
+        else if (ev.key === "3") this.buildOption("tank");
+        else if (ev.key === "4") this.buildOption("nuke");
+      };
+      window.addEventListener("keydown", this.onKeyDownBound);
     }
   }
 
+  private syncHud(): void {
+    const aimDistM = Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ);
+    this.hud.render(
+      {
+        playMode: this.playMode,
+        minerals: this.minerals,
+        gas: this.gas,
+        kills: this.totalKills,
+        streak: this.streak,
+        lastShotDistM: this.lastShotDistM,
+        aimDistM,
+        zergBasesLeft: this.sim.remainingEnemyBases(),
+        zergBasesTotal: 3,
+        templeOwner: this.templeOwner,
+        controlledBases: this.controlledBases,
+        nukeArmed: this.nukeArmed,
+        victory: this.phase === "victory",
+        totalShots: this.totalShots,
+        rangeWave: this.sim.getRangeWave(),
+        playerX: this.playerX,
+        playerZ: this.playerZ,
+        aimX: this.aimX,
+        aimZ: this.aimZ,
+        alliedTanks: this.sim.aliveFriendlyCount("tank"),
+        marinesAlive: this.sim.aliveFriendlyCount("marine"),
+      },
+      this.sim,
+    );
+  }
+
+  getStateSnapshot() {
+    return {
+      playMode: this.playMode,
+      phase: this.phase,
+      minerals: this.minerals,
+      gas: this.gas,
+      totalKills: this.totalKills,
+      totalShots: this.totalShots,
+      streak: this.streak,
+      lastShotDistM: this.lastShotDistM,
+      zergBasesLeft: this.sim.remainingEnemyBases(),
+      zergAlive: this.sim.aliveEnemyCount(),
+      marinesAlive: this.sim.aliveFriendlyCount("marine"),
+      bunkersAlive: this.sim.aliveFriendlyCount("bunker"),
+      alliedTanksAlive: this.sim.aliveFriendlyCount("tank"),
+      nukeArmed: this.nukeArmed,
+      templeOwner: this.templeOwner,
+      controlledBases: [...this.controlledBases],
+      playerX: this.playerX,
+      playerZ: this.playerZ,
+      targetPlayerX: this.targetPlayerX,
+      targetPlayerZ: this.targetPlayerZ,
+      bloodPoolCount: this.bloodPools.filter((p) => p.visible).length,
+      rangeWave: this.sim.getRangeWave(),
+      rangeOverlayVisible: this.world.rangeOverlayGroup.visible,
+    };
+  }
+
   dispose(): void {
-    this.unsubLocale?.();
-    this.unsubLocale = null;
-    if (this.hudRoot) {
-      this.hudRoot.remove();
-      this.hudRoot = null;
+    this.hud.dispose();
+    if (this.unsubLocale) {
+      this.unsubLocale();
+      this.unsubLocale = null;
     }
-    this.trailGeo.dispose();
-    this.aimLineGeo.dispose();
-    this.swarm.dispose();
-    this.sim.dispose();
+    const dom = this.ctx.renderer?.domElement as HTMLElement | null;
+    if (dom && this.onPointerDownBound) {
+      dom.removeEventListener("pointerdown", this.onPointerDownBound);
+      this.onPointerDownBound = null;
+    }
+    if (typeof window !== "undefined" && this.onKeyDownBound) {
+      window.removeEventListener("keydown", this.onKeyDownBound);
+      this.onKeyDownBound = null;
+    }
+    this.clearBlood();
+    this.clearShockwaves();
     this.fx.dispose();
-    this.bloodDropMesh.geometry.dispose();
-    (this.bloodDropMesh.material as THREE.Material).dispose();
-    this.bloodPoolMesh.geometry.dispose();
-    (this.bloodPoolMesh.material as THREE.Material).dispose();
-    this.bloodSplatTex?.dispose();
-    this.world.dispose();
     this.aaa.dispose();
   }
 }

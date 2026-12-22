@@ -92,7 +92,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   "lost-temple": {
     name: "Lost Temple",
-    tagline: "Defend the base against zerglings with precision artillery — or bomb the battlefield",
+    tagline: "Conquer the classic 4-base Lost Temple map, build Marines & Siege Tanks — or blast swarms in Range",
   },
   dart: {
     name: "Dart",

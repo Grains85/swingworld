@@ -150,7 +150,7 @@ export const GAMES: Record<string, GameDef> = {
   "lost-temple": {
     id: "lost-temple",
     name: "Lost Temple",
-    tagline: "Försvara basen mot zerglings med precisionsartilleri — eller bomba slagfältet",
+    tagline: "Erövra klassiska 4-baskartan Lost Temple, bygg Marines & Siege Tanks — eller skjut loss i Range",
     group: "robot-zombie",
     status: "active",
     preview: "/menu/adventure.jpg",
