@@ -227,6 +227,7 @@ vec3 objectNormal;
   roughCol = mix(roughCol, vec3(0.24, 0.2, 0.07), step(0.86, r4) * (1.0 - mown) * 0.7 * uAutumn);
   vec3 col = mix(roughCol, mownCol, mown);
   col *= 0.88 + r2 * 0.3;
+  col *= 1.0 - 0.5 * sb.b;
   // root occlusion -> sunlit tips
   float tipLight = mix(0.62, 1.18, pow(t, 0.8));
   tipLight = mix(tipLight, 1.0, farBlade * 0.6);
@@ -294,7 +295,7 @@ function makeGrassMaterial(spec: RingSpec, ground: RealisticGroundData, shared: 
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v6-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v7-" + spec.segments;
   return mat;
 }
 

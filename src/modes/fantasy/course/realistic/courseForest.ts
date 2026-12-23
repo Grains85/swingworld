@@ -40,7 +40,7 @@ const AUTUMN: Record<"oak" | "maple" | "birch", THREE.Color[]> = {
   birch: [C(0.38, 0.28, 0.03), C(0.33, 0.21, 0.026), C(0.2, 0.2, 0.033), C(0.4, 0.3, 0.04)],
 };
 const SUMMER_GREEN = [C(0.04, 0.086, 0.018), C(0.052, 0.098, 0.02), C(0.034, 0.074, 0.02), C(0.06, 0.104, 0.02)];
-const SPRUCE_GREEN = [C(0.024, 0.05, 0.02), C(0.03, 0.058, 0.022), C(0.02, 0.043, 0.02)];
+const SPRUCE_GREEN = [C(0.026, 0.058, 0.018), C(0.034, 0.068, 0.02), C(0.022, 0.05, 0.018)];
 const SHRUB_AUTUMN = [C(0.2, 0.14, 0.025), C(0.19, 0.06, 0.018), C(0.09, 0.1, 0.026), C(0.15, 0.085, 0.022), C(0.24, 0.18, 0.03)];
 
 const SIZE: Record<SpeciesId, [number, number]> = {
@@ -83,7 +83,7 @@ export function populateRealisticForest(
     const height = h0 + (h1 - h0) * sizeT;
     const scale = height / speciesNativeHeight(species, variant);
     // the scanned broadleaf trees are low and wide: slim them so they read as tall Nordic parkland trees
-    const slim = species === "oak" ? 0.8 : species === "maple" ? 0.72 : species === "birch" ? 0.86 : species === "spruce" ? 0.95 : 1;
+    const slim = species === "oak" ? 0.8 : species === "maple" ? 0.72 : species === "birch" ? 0.86 : species === "spruce" ? 0.92 : 1;
     instances.push({ species, variant, x, y: y - 0.05 * scale, z, scale, slim: slim * (0.9 + rnd() * 0.22), rotY, lean, tint, tintAmount });
     if (species !== "shrub" && species !== "bush") cover.push({ x, z, radius: height * 0.3 });
   };

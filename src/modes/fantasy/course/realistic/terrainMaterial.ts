@@ -86,6 +86,18 @@ const FRAG_MAP = /* glsl */ `
   // grass tufts overhang the bunker lip in ~0.4 m scallops
   float bN = splA.b + (nMid - 0.5) * 0.07 + (nHi - 0.5) * 0.025 + (gTex(wxz * 2.7 + 9.1).r - 0.5) * 0.045;
   float wSand = 1.0 - smoothstep(0.975, 0.995, bN);
+  // The sand face climbs steeply to the turf lip and the turf rolls over it: tilt the shading normal
+  // towards the middle of the bunker there, so the sun models the edge as a real step.
+  vec3 lipTilt = vec3(0.0);
+  if (bN > 0.7 && bN < 1.08) {
+    vec2 le = uGroundRect.zw * 0.7;
+    vec2 bGrad = vec2(
+      texture2D(tSplatA, suv + vec2(le.x, 0.0)).b - texture2D(tSplatA, suv - vec2(le.x, 0.0)).b,
+      texture2D(tSplatA, suv + vec2(0.0, le.y)).b - texture2D(tSplatA, suv - vec2(0.0, le.y)).b);
+    vec2 lipOut = bGrad / max(length(bGrad), 1e-5);
+    float lipFace = smoothstep(0.76, 0.97, bN) * wSand + (1.0 - wSand) * (1.0 - smoothstep(1.0, 1.07, bN)) * 0.45;
+    lipTilt = vec3(-lipOut.x, 0.0, -lipOut.y) * (1.3 * lipFace);
+  }
   float mown = max(max(wFair, wFringe), max(wGreen, wTee));
   float hWater = vTerrainWPos.y - uWaterLevel;
   // shore, mud and wetness only belong to the carved lake basin, not to every dip below its level
@@ -223,9 +235,11 @@ const FRAG_MAP = /* glsl */ `
 
   // sky light is blocked under the tree canopies
   tAlb *= mix(1.0, 0.7, smoothstep(0.2, 0.85, forest));
+  // contact shade at the foot of every trunk
+  tAlb *= 1.0 - 0.55 * splB.b;
   diffuseColor.rgb = tAlb * mix(1.0, tAo, 0.75);
   float terrNormalFade = 1.0 - smoothstep(45.0, 170.0, camDist) * 0.75;
-  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.09 * lw[0] / wSum));
+  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.09 * lw[0] / wSum) + lipTilt);
   float terrRoughness = clamp(tRough, 0.12, 1.0);
 `;
 
@@ -279,7 +293,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData): Ter
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = terrRoughness;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v5";
+  material.customProgramCacheKey = () => "realistic-terrain-v6";
   return {
     material,
     dispose() {

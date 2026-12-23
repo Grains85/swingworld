@@ -178,6 +178,30 @@ export function buildGroundData(o: GroundDataOptions): RealisticGroundData {
           b[(j * res + i) * 4] = toHalf(Math.min(1, v));
         }
       }
+      // Soft contact shade around every trunk (blue channel): trees sit in the ground instead of on it.
+      const trunk = new Float32Array(res * res);
+      for (const t of trees) {
+        if (t.radius < 1.1) continue;
+        const rM = Math.min(1.7, 0.55 + t.radius * 0.25);
+        const cx = ((t.x - o.minX) / width) * res;
+        const cz = ((t.z - o.minZ) / depth) * res;
+        const rx = Math.max(1.5, (rM / width) * res);
+        const rz = Math.max(1.5, (rM / depth) * res);
+        const x0 = Math.max(0, Math.floor(cx - rx));
+        const x1 = Math.min(res - 1, Math.ceil(cx + rx));
+        const z0 = Math.max(0, Math.floor(cz - rz));
+        const z1 = Math.min(res - 1, Math.ceil(cz + rz));
+        for (let z = z0; z <= z1; z++) {
+          for (let x = x0; x <= x1; x++) {
+            const d = Math.hypot((x + 0.5 - cx) / rx, (z + 0.5 - cz) / rz);
+            if (d >= 1) continue;
+            const v = (1 - d * d) * (1 - d * d);
+            const i = z * res + x;
+            if (v > trunk[i]) trunk[i] = v;
+          }
+        }
+      }
+      for (let i = 0; i < trunk.length; i++) b[i * 4 + 2] = toHalf(trunk[i]);
       splatB.needsUpdate = true;
     },
     dispose() {

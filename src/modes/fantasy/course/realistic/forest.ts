@@ -85,6 +85,20 @@ function loadSpecies(id: SpeciesId): Promise<LoadedSpecies> {
                 geometry.setAttribute("aBake", bake);
                 geometry.deleteAttribute("color");
               }
+              if (id === "spruce") {
+                // The scanned fir is a young, columnar tree. A grown Nordic spruce is a cone: wide
+                // skirt, pointed leader. Taper every LOD here so meshes and impostors agree.
+                const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
+                const h = SPECIES.spruce.heights[v] ?? SPECIES.spruce.heights[0];
+                for (let i = 0; i < pos.count; i++) {
+                  const t = Math.min(1, Math.max(0, pos.getY(i) / h));
+                  const f = 1.05 + (0.07 - 1.05) * Math.pow(t, 0.95);
+                  pos.setXYZ(i, pos.getX(i) * f, pos.getY(i), pos.getZ(i) * f);
+                }
+                pos.needsUpdate = true;
+                geometry.computeBoundingBox();
+                geometry.computeBoundingSphere();
+              }
               const map = mat.map ?? null;
               if (map) {
                 map.anisotropy = 4;
@@ -248,7 +262,7 @@ function makeWoodMaterial(prim: LoadedPrim, shared: SharedUniforms, size: THREE.
 const IMPOSTOR_VIEWS = 8;
 const IMPOSTOR_TILE = 384;
 
-type ImpostorBake = { texture: THREE.Texture; halfWidth: number; height: number; yOffset: number; target: THREE.WebGLRenderTarget };
+type ImpostorBake = { texture: THREE.Texture; normalTexture: THREE.Texture; halfWidth: number; height: number; yOffset: number; target: THREE.WebGLRenderTarget };
 const impostorCache = new WeakMap<THREE.WebGLRenderer, Map<string, ImpostorBake>>();
 
 function bakeImpostor(renderer: THREE.WebGLRenderer, id: SpeciesId, variant: number, prims: LoadedPrim[], def: SpeciesDef): ImpostorBake {
@@ -343,12 +357,76 @@ function bakeImpostor(renderer: THREE.WebGLRenderer, id: SpeciesId, variant: num
     renderer.render(bakeScene, cam);
   }
   target.viewport.set(0, 0, IMPOSTOR_TILE * IMPOSTOR_VIEWS, IMPOSTOR_TILE);
+
+  // Second atlas: the shape of the crown as normals (in each view's right / up / towards-camera
+  // frame), taken from where every leaf sits around the trunk. The sun then models the tiers and
+  // clumps of the far trees instead of lighting a flat card.
+  const normalTarget = new THREE.WebGLRenderTarget(IMPOSTOR_TILE * IMPOSTOR_VIEWS, IMPOSTOR_TILE, { samples: 4, depthBuffer: true });
+  normalTarget.texture.generateMipmaps = true;
+  normalTarget.texture.minFilter = THREE.LinearMipmapLinearFilter;
+  normalTarget.texture.magFilter = THREE.LinearFilter;
+  normalTarget.texture.colorSpace = THREE.NoColorSpace;
+  normalTarget.texture.userData.shared = true;
+  const nShared = {
+    uRight: { value: new THREE.Vector3() },
+    uFwd: { value: new THREE.Vector3() },
+    uYMid: { value: yOffset + height * 0.45 },
+    uH: { value: height },
+  };
+  const nMats: THREE.ShaderMaterial[] = [];
+  bakeScene.children.forEach((child, i) => {
+    const p = prims[i];
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: p.map }, uLeaf: { value: p.kind === "leaf" ? 1 : 0 }, ...nShared },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv2;
+        varying vec3 vP;
+        void main() {
+          vUv2 = uv;
+          vP = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D map;
+        uniform float uLeaf;
+        uniform vec3 uRight;
+        uniform vec3 uFwd;
+        uniform float uYMid;
+        uniform float uH;
+        varying vec2 vUv2;
+        varying vec3 vP;
+        void main() {
+          if (uLeaf > 0.5 && texture2D(map, vUv2).a < 0.35) discard;
+          vec3 n = normalize(vec3(vP.x, 0.0, vP.z) / (uH * 0.3) + vec3(0.0, 0.35 + 1.4 * (vP.y - uYMid) / uH, 0.0));
+          gl_FragColor = vec4(vec3(dot(n, uRight), n.y, dot(n, uFwd)) * 0.5 + 0.5, 1.0);
+        }`,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    nMats.push(mat);
+    (child as THREE.Mesh).material = mat;
+  });
+  renderer.setRenderTarget(normalTarget);
+  renderer.clear();
+  for (let k = 0; k < IMPOSTOR_VIEWS; k++) {
+    const a = (k / IMPOSTOR_VIEWS) * Math.PI * 2;
+    cam.position.set(Math.sin(a) * halfWidth * 3, 0, Math.cos(a) * halfWidth * 3);
+    cam.lookAt(0, 0, 0);
+    cam.updateMatrixWorld();
+    nShared.uRight.value.set(Math.cos(a), 0, -Math.sin(a));
+    nShared.uFwd.value.set(Math.sin(a), 0, Math.cos(a));
+    normalTarget.viewport.set(k * IMPOSTOR_TILE, 0, IMPOSTOR_TILE, IMPOSTOR_TILE);
+    renderer.setRenderTarget(normalTarget);
+    renderer.render(bakeScene, cam);
+  }
+  normalTarget.viewport.set(0, 0, IMPOSTOR_TILE * IMPOSTOR_VIEWS, IMPOSTOR_TILE);
+  for (const m of nMats) m.dispose();
   renderer.setRenderTarget(prevTarget);
   renderer.setClearColor(prevColor, prevAlpha);
   renderer.autoClear = prevAutoClear;
   renderer.shadowMap.autoUpdate = prevShadowAuto;
   for (const m of mats) m.dispose();
-  const bake: ImpostorBake = { texture: target.texture, halfWidth, height, yOffset, target };
+  const bake: ImpostorBake = { texture: target.texture, normalTexture: normalTarget.texture, halfWidth, height, yOffset, target };
   perRenderer.set(key, bake);
   return bake;
 }
@@ -383,12 +461,13 @@ function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardM
   color.envMapIntensity = 0.9;
   color.onBeforeCompile = (shader) => {
     shader.uniforms.uImp = uImp;
+    shader.uniforms.tImpNormal = { value: bake.normalTexture };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\n" + IMPOSTOR_VERT_PARS)
       .replace("#include <project_vertex>", IMPOSTOR_PROJECT)
       .replace("#include <worldpos_vertex>", "vec4 worldPosition = vec4(impWorld, 1.0);");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vImpRight;\nvarying vec3 vImpToCam;")
+      .replace("#include <common>", "#include <common>\nuniform sampler2D tImpNormal;\nvarying vec3 vImpRight;\nvarying vec3 vImpToCam;")
       .replace(
         "#include <map_fragment>",
         /* glsl */ `
@@ -413,10 +492,10 @@ function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardM
         /* glsl */ `
         #include <normal_fragment_begin>
         {
-          // rounded crown normal reconstructed from the billboard coordinates
-          vec2 q = vec2(fract(vMapUv.x * 8.0) * 2.0 - 1.0, vMapUv.y * 2.0 - 1.1);
-          float qz = sqrt(max(0.06, 1.0 - q.x * q.x * 0.75));
-          vec3 nW = normalize(vImpRight * (q.x * 0.9) + vec3(0.0, 1.0, 0.0) * (q.y * 0.55 + 0.4) + vImpToCam * qz);
+          // crown shape baked per view (right / up / towards the camera)
+          vec4 impN4 = texture2D(tImpNormal, vMapUv);
+          vec3 impL = impN4.rgb / max(impN4.a, 0.05) * 2.0 - 1.0;
+          vec3 nW = normalize(vImpRight * impL.x + vec3(0.0, 1.0, 0.0) * impL.y + vImpToCam * (impL.z + 0.3));
           normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz);
         }
         `,
@@ -426,7 +505,7 @@ function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardM
         "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.25, 1.0, impAo * impAo);\nreflectedLight.indirectSpecular *= mix(0.25, 1.0, impAo * impAo);",
       );
   };
-  color.customProgramCacheKey = () => "realistic-impostor-v1";
+  color.customProgramCacheKey = () => "realistic-impostor-v2";
   const depth = new THREE.MeshDepthMaterial({ map: bake.texture, alphaTest: 0.38 });
   depth.onBeforeCompile = (shader) => {
     shader.uniforms.uImp = uImp;
