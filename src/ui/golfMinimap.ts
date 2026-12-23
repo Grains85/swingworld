@@ -18,7 +18,7 @@ export type MinimapState = {
 
 const STYLE_ID = "swingworld-golf-minimap-style";
 const MINIMAP_CSS = [
-  ".gmm-card{position:fixed;right:20px;bottom:104px;width:236px;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:18px;background:rgba(8,14,26,0.86);border:1.5px solid rgba(56,189,248,0.34);backdrop-filter:blur(14px);box-shadow:0 16px 40px rgba(0,0,0,0.52);pointer-events:auto;z-index:19;font-family:'SF Pro Display','Segoe UI',system-ui,sans-serif;color:#f8fafc;user-select:none;}",
+  ".gmm-card{position:fixed;right:20px;top:var(--fg-minimap-top,82px);width:236px;display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:12px;background:rgba(11,16,26,0.84);border:1px solid rgba(255,255,255,0.14);backdrop-filter:blur(14px);box-shadow:0 12px 32px rgba(0,0,0,0.48);pointer-events:auto;z-index:19;font-family:'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;color:#f8fafc;user-select:none;}",
   ".gmm-lie-badge{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;border-radius:11px;font-size:12px;font-weight:900;letter-spacing:0.04em;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);font-variant-numeric:tabular-nums;}",
   ".gmm-lie-badge.tee,.gmm-lie-badge.fairway,.gmm-lie-badge.green,.gmm-lie-badge.fringe{background:rgba(34,197,94,0.16);border-color:rgba(74,222,128,0.42);color:#bbf7d0;}",
   ".gmm-lie-badge.rough{background:rgba(234,179,8,0.16);border-color:rgba(250,204,21,0.42);color:#fef08a;}",

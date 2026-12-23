@@ -79,6 +79,7 @@ export class FantasyCourseMode implements GameMode {
   private shotStartSurface: CourseSurface = "tee";
   private shotLaunchDirDeg = 0;
   private shotLaunchDeg = 0;
+  private shotBackspinRpm = 0;
   private readonly sunDirVec = new THREE.Vector3(0.58, 0.44, 0.44).normalize();
   private visualStyle: VisualStyle;
   private readonly horizonPanorama: THREE.Mesh;
@@ -299,6 +300,7 @@ export class FantasyCourseMode implements GameMode {
       },
       onRestart: () => this.restart(),
       onExitMenu: () => this.ctx.enterWorld(),
+      onMulligan: () => this.takeMulligan(),
       onRangeMode: cfg.id === "robot-golf" ? () => this.ctx.switchMode("train") : undefined,
       onSetVisualStyle: (style) => this.switchVisualStyle(style),
       onSetSeason: (season) => this.switchSeason(season),
@@ -625,13 +627,16 @@ export class FantasyCourseMode implements GameMode {
     const surf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
     const playsLikeM = computePlaysLikeDistance(dist, elevDelta, this.wind, this.aimHeading);
     const lieCarryPct = Math.round(this.getLieCarryFactor(surf, isKidsMode()) * 100);
+    const lieSpinPct = surf === "bunker" ? 65 : surf === "rough" ? 80 : surf === "fringe" ? 95 : 100;
     this.hud.setCourseTelemetry({
       par: this.field.hole.par,
       stroke: lie.strokes + 1,
       distanceToPinM: dist,
       lie: surf,
       playsLikeM,
+      elevDeltaM: elevDelta,
       lieCarryPct,
+      lieSpinPct,
     });
     this.hud.setWind(this.wind, this.aimHeading);
     this.minimap.update({
@@ -698,6 +703,8 @@ export class FantasyCourseMode implements GameMode {
     this.shotStartSurface = currentSurf;
     this.shotLaunchDirDeg = (launch.direction * 180) / Math.PI;
     this.shotLaunchDeg = (launch.launchAngle * 180) / Math.PI;
+    const spinLieFactor = currentSurf === "bunker" ? 0.65 : currentSurf === "rough" ? 0.80 : currentSurf === "fringe" ? 0.95 : 1.0;
+    this.shotBackspinRpm = Math.round(launch.backspinRpm * spinLieFactor);
     {
       const activeNow = getActivePlayer(this.session);
       this.mulligan = {
@@ -1289,6 +1296,7 @@ export class FantasyCourseMode implements GameMode {
         shape: L(shape.sv, shape.en),
         toPinM,
         launchDeg: this.shotLaunchDeg,
+        backspinRpm: this.shotBackspinRpm,
       });
     }
     const lie = this.getActiveLie();
@@ -1345,22 +1353,6 @@ export class FantasyCourseMode implements GameMode {
 
   /** Round statistics pill (fairways hit, greens in regulation, putts, longest drive) + mulligan. */
   private renderRoundStats(): void {
-    if (typeof document === "undefined") return;
-    if (!this.statsEl) {
-      const el = document.createElement("div");
-      el.className = "fg-round-stats";
-      el.style.cssText =
-        "position:fixed;left:18px;bottom:118px;z-index:20;display:flex;flex-wrap:wrap;max-width:max(230px,calc(50vw - 345px));gap:6px 12px;align-items:center;padding:8px 14px;border-radius:14px;" +
-        "background:rgba(8,14,26,0.86);border:1.5px solid rgba(251,146,60,0.42);color:#e5eefb;font:700 13px system-ui,sans-serif;" +
-        "backdrop-filter:blur(14px);box-shadow:0 10px 28px rgba(0,0,0,0.45);pointer-events:auto;";
-      el.addEventListener("pointerdown", (e) => e.stopPropagation());
-      el.addEventListener("click", (e) => {
-        if ((e.target as HTMLElement).closest("[data-mulligan]")) this.takeMulligan();
-      });
-      document.body.appendChild(el);
-      this.statsEl = el;
-    }
-    const st = this.roundStats.summary(this.session.activePlayerIndex);
     const lie = this.playerLies[this.session.activePlayerIndex];
     const canMulligan =
       this.mulligan !== null &&
@@ -1370,18 +1362,7 @@ export class FantasyCourseMode implements GameMode {
       this.mulligan.hole === this.field.hole.holeNumber &&
       Boolean(lie) &&
       !lie.holed;
-    const item = (label: string, value: string): string => '<span><span style="color:#fdba74;font-weight:800;font-size:11px;letter-spacing:.05em">' + label + "</span> <b>" + value + "</b></span>";
-    // GSPro-style: round stats live in the scorecard; in-game only the compact mulligan button remains.
-    void st; void item;
-    this.statsEl.style.padding = "0";
-    this.statsEl.style.background = "none";
-    this.statsEl.style.border = "none";
-    this.statsEl.style.boxShadow = "none";
-    this.statsEl.innerHTML = canMulligan
-      ? '<button type="button" data-mulligan style="cursor:pointer;padding:6px 11px;border-radius:10px;border:1px solid rgba(251,146,60,0.6);background:rgba(8,12,22,0.72);color:#ffedd5;font:800 12.5px system-ui,sans-serif">↩ ' + L("Slå om", "Mulligan") + "</button>"
-      : "";
-    this.statsEl.style.display = canMulligan ? "flex" : "none";
-
+    this.hud.setCanMulligan(canMulligan);
   }
 
   /** Replay the last shot from where it was hit (single player rounds). */
