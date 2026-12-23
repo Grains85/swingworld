@@ -36,6 +36,15 @@ npm run observe    # Passiv hårdvaruobservatör för ProTee VX / GSPro
 - `R` — markera boll redo
 - `Esc` / klick på `Tillbaka` — gå tillbaka ett steg eller till världsmenyn
 
+### Koppla ProTee VX direkt utan GSPro (Open Connect :921)
+Swingworld har en inbyggd **Open Connect API v1**-server på TCP-port `921` (`server/openConnect.ts`), vilket innebär att **ProTee VX** (samt Uneekor, GC3/BLP, Mevo+, SkyTrak, Garmin R10, Square Golf m.fl.) kan kopplas rakt in i Swingworld helt utan att GSPro är installerat eller igång:
+
+1. **Starta Swingworld** (via `start-swingworld.bat` eller `npm start`) — statuspiller nere till höger visar `✓ Open Connect (:921)`.
+2. **Öppna ProTee Labs** → `Settings` → `Third Party` / `GSPro` / `Open Connect` → ange `127.0.0.1` och port `921` (eller datorns lokala LAN-IP om Swingworld körs på en annan dator) och anslut. Piller nere till höger lyser då smaragdgrönt med `✓ ProTee VX (Direkt)`.
+3. **Slå!** Boll-redo-signalen (`REDO ATT SLÅ`) tänds automatiskt när bollen ligger i zonen och all boll- och klubbdata (bollfart, launch, backspin, sidespin, klubbfart, path, face angle) strömmas direkt in i fysikmotorn — inga GSPro-fönster behövs.
+
+*(Om GSPro redan är igång och håller port `921` faller Swingworld automatiskt och tyst tillbaka till passiv `Player.log`-läsning, och tar över port `921` igen inom 10 sekunder om GSPro stängs.)*
+
 ### Passiv ProTee VX & GSPro-integration
 Swingworld lyssnar passivt på `HardwareLink` / observatören och låser varje slag så att ett fysiskt golfslag ger exakt en handling (`oneShotOneEvent`). Statuspiller nere till höger visar om `GSPro` och `ProTee VX` är anslutna. Slagdata läses från GSPro `Player.log` (`LaunchExt Vars`) så fort bollen är slagen. `currentRound.dat` används bara som reserv, eftersom den filen skrivs först när bollen har stannat.
 

@@ -431,7 +431,10 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
 .sim-status span::before { content: "×"; color: #ff9988; margin-right: .4em; }
 .sim-status [data-state="waiting"]::before { content: "◷"; color: #ffd466; }
 .sim-status [data-state="active"]::before { content: "✓"; color: #68f4ac; }
+.sim-status [data-state="listening"]::before { content: "✓"; color: #68f4ac; }
+.sim-status [data-direct="true"] { color: #9cfbd0; text-shadow: 0 0 10px rgba(72, 245, 160, 0.45); }
 .sim-status [data-state="offline"]::before { content: "–"; color: #c4cbd0; }
+.sim-status [hidden] { display: none; }
 
 .train-panel { display:none }
 [data-mode="train"] .train-panel {

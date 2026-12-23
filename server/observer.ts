@@ -6,10 +6,16 @@ import { launchFromPlayerLogLine, mphToMs, spinFromLaunch, type LaunchLogShot } 
 import { readDirection, sideFromDirection, speedFromShot } from "./direction.ts";
 import { launchFromPath, launchFromShot } from "../src/physics/launch.ts";
 import { defaultPlayerLog, defaultProteeRoot, defaultRoundFile, todayLogPath } from "./paths.ts";
+import { OpenConnectServer, type OpenConnectShot, type OpenConnectStatus } from "./openConnect.ts";
 
 type Client = ServerResponse;
 
 const PORT = Number(process.env.SWINGWORLD_OBSERVER_PORT ?? 8787);
+const OPENCONNECT_HOST = process.env.SWINGWORLD_OPENCONNECT_HOST ?? "0.0.0.0";
+const OPENCONNECT_PORT = Number(process.env.SWINGWORLD_OPENCONNECT_PORT ?? 921);
+const OPENCONNECT_DISABLED =
+  process.env.SWINGWORLD_OPENCONNECT_DISABLED === "1" ||
+  process.env.SWINGWORLD_OPENCONNECT_DISABLED === "true";
 const POLL_MS = 80;
 const ROUND_DUP_MS = 25000;
 const LAUNCH_DUP_MS = 1200;
@@ -210,6 +216,61 @@ function isDuplicateOfLaunch(): boolean {
   return true;
 }
 
+function publishOpenConnectShot(shot: OpenConnectShot): void {
+  const hitAt = lastHitAt;
+  lastHitAt = null;
+  lastReady = false;
+  const ballSpeedMs = mphToMs(shot.ballSpeedMph);
+  const direction = (shot.hlaDeg * Math.PI) / 180;
+  const launchAngle = (shot.vlaDeg * Math.PI) / 180;
+  const launch = launchFromShot({
+    speed: Math.min(1, Math.max(0.12, ballSpeedMs / 70)),
+    direction,
+    loft: Math.min(1, Math.max(0, launchAngle / 0.45)),
+    ballSpeedMs,
+    launchAngle,
+    backspinRpm: shot.backSpinRpm ?? undefined,
+    sidespinRpm: shot.sideSpinRpm ?? undefined,
+  });
+  const uniqueId = `oc-${shot.shotNumber ?? 0}-${++launchSeq}`;
+  pendingLaunches.push({ at: Date.now(), ballSpeedMph: shot.ballSpeedMph, shotId: uniqueId });
+  lastShotMethod = "openconnect";
+  console.log(
+    `[observer] instant shot via Open Connect (${shot.deviceId}, ${uniqueId}, ${shot.ballSpeedMph.toFixed(1)} mph, az ${shot.hlaDeg.toFixed(1)}°)`,
+  );
+  send({
+    type: "shotRegistered",
+    source: "hardware",
+    connector: "openconnect",
+    deviceId: shot.deviceId,
+    shotId: uniqueId,
+    speed: Math.min(1, Math.max(0.12, ballSpeedMs / 70)),
+    direction: launch.direction,
+    loft: launch.launchAngle < 0.08 ? 0.04 : 0.4,
+    ballSpeedMs: launch.ballSpeedMs,
+    ballSpeedMph: shot.ballSpeedMph,
+    launchAngle: launch.launchAngle,
+    vlaDeg: shot.vlaDeg,
+    hlaDeg: shot.hlaDeg,
+    backspinRpm: launch.backspinRpm,
+    sidespinRpm: launch.sidespinRpm,
+    backSpinRpm: shot.backSpinRpm,
+    sideSpinRpm: shot.sideSpinRpm,
+    totalSpinRpm: shot.totalSpinRpm,
+    spinAxisDeg: shot.spinAxisDeg,
+    carryDistanceM: shot.carryDistanceM,
+    clubSpeedMph: shot.clubSpeedMph,
+    clubPathDeg: shot.clubPathDeg,
+    faceAngleDeg: shot.faceAngleDeg,
+    attackAngleDeg: shot.attackAngleDeg,
+    side: sideFromDirection(direction),
+    method: "openconnect",
+    hitAt,
+    directionAt: Date.now(),
+    latencyMs: hitAt ? Date.now() - hitAt : null,
+  });
+}
+
 function publishLaunch(shot: LaunchLogShot): void {
   const hitAt = lastHitAt;
   lastHitAt = null;
@@ -297,11 +358,50 @@ function signal(readAt: number, eventAt: number) {
   return Date.now() - eventAt < 60000 ? "active" : "waiting";
 }
 
+const openConnect = OPENCONNECT_DISABLED
+  ? null
+  : new OpenConnectServer({
+      host: OPENCONNECT_HOST,
+      port: OPENCONNECT_PORT,
+      onBallReady: ({ deviceId }) => {
+        if (!lastReady) {
+          lastReady = true;
+          send({ type: "ballReady", source: "hardware", deviceId, method: "openconnect" });
+        }
+      },
+      onBallFinding: ({ deviceId }) => {
+        if (lastReady) {
+          lastReady = false;
+          send({ type: "ballFinding", source: "hardware", deviceId, method: "openconnect" });
+        }
+      },
+      onShot: (shot) => publishOpenConnectShot(shot),
+    });
+
+openConnect?.start();
+
+function getOpenConnectStatus(): OpenConnectStatus {
+  return (
+    openConnect?.getStatus() ?? {
+      listening: false,
+      host: OPENCONNECT_HOST,
+      port: OPENCONNECT_PORT,
+      connectedDevices: [],
+      lastDeviceId: null,
+      ballDetected: false,
+      ready: false,
+      shotCount: 0,
+      reason: "disabled",
+    }
+  );
+}
+
 const server = createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   if (req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
     const gsproReadAt = Math.max(roundReadAt, playerReadAt);
+    const oc = getOpenConnectStatus();
     res.end(
       JSON.stringify({
         proteeRoot,
@@ -312,9 +412,10 @@ const server = createServer((req, res) => {
         playerPrimed,
         lastShotMethod,
         clients: clients.size,
-        ballReady: lastReady,
+        ballReady: lastReady || oc.ballDetected,
         gspro: signal(gsproReadAt, roundEventAt),
         vx: signal(logReadAt, vxEventAt),
+        openConnect: oc,
       }),
     );
     return;
@@ -325,7 +426,8 @@ const server = createServer((req, res) => {
       "cache-control": "no-cache",
       connection: "keep-alive",
     });
-    res.write(`data: ${JSON.stringify({ type: "hello", at: Date.now(), ballReady: lastReady })}\n\n`);
+    const oc = getOpenConnectStatus();
+    res.write(`data: ${JSON.stringify({ type: "hello", at: Date.now(), ballReady: lastReady || oc.ballDetected })}\n\n`);
     clients.add(res);
     req.on("close", () => clients.delete(res));
     return;
@@ -336,9 +438,17 @@ const server = createServer((req, res) => {
 
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`Swingworld observer http://127.0.0.1:${PORT}`);
+  console.log(`Open Connect API v1: ${OPENCONNECT_DISABLED ? "(avstängd)" : `${OPENCONNECT_HOST}:${OPENCONNECT_PORT}`}`);
   console.log(`ProTee root: ${proteeRoot ?? "(saknas)"}`);
   console.log(`GSPro round: ${roundFile ?? "(saknas)"}`);
   console.log(`GSPro Player.log: ${playerLog ?? "(saknas)"}`);
+});
+
+process.on("SIGINT", () => {
+  void openConnect?.stop().finally(() => process.exit(0));
+});
+process.on("SIGTERM", () => {
+  void openConnect?.stop().finally(() => process.exit(0));
 });
 
 async function poll(): Promise<void> {

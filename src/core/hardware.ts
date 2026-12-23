@@ -7,6 +7,7 @@ type HardwareMessage = {
   hitAt?: number | null;
   shotId?: string;
   method?: string;
+  deviceId?: string;
   speed?: number;
   direction?: number;
   loft?: number;
@@ -15,20 +16,42 @@ type HardwareMessage = {
   totalDistance?: number;
   backspinRpm?: number;
   sidespinRpm?: number;
+  clubSpeedMph?: number | null;
+  clubPathDeg?: number | null;
+  faceAngleDeg?: number | null;
   side?: "left" | "right" | "straight" | "unknown";
 };
 
 type Signal = "active" | "waiting" | "missing" | "offline";
 export type ReadySignalState = "ready" | "offline" | "idle";
-type Health = { ballReady?: boolean; gspro?: Signal; vx?: Signal; primedRound: boolean; logPrimed: boolean };
+type OpenConnectHealth = {
+  listening: boolean;
+  port: number;
+  connectedDevices: string[];
+  lastDeviceId: string | null;
+  ballDetected: boolean;
+  ready: boolean;
+  shotCount: number;
+  reason: string | null;
+};
+type Health = {
+  ballReady?: boolean;
+  gspro?: Signal;
+  vx?: Signal;
+  primedRound: boolean;
+  logPrimed: boolean;
+  openConnect?: OpenConnectHealth;
+};
 
 export class HardwareLink {
   private timer?: number;
   private readonly panel = document.createElement("div");
+  private readonly oc = document.createElement("span");
   private readonly gs = document.createElement("span");
   private readonly vx = document.createElement("span");
   private lastGs: Signal = "offline";
   private lastVx: Signal = "offline";
+  private lastOc: OpenConnectHealth | null = null;
   private unsubLocale: (() => void) | null = null;
   private readonly glow = document.createElement("div");
   private readonly pill = document.createElement("div");
@@ -66,12 +89,42 @@ export class HardwareLink {
     this.renderSignal();
   }
 
-  private display(gs: Signal, vx: Signal): void {
+  private display(gs: Signal, vx: Signal, oc: OpenConnectHealth | null): void {
     this.lastGs = gs;
     this.lastVx = vx;
+    this.lastOc = oc;
     const labels = { active: t("hw.active"), waiting: t("hw.waiting"),
       missing: t("hw.missing"), offline: t("hw.offline") };
+
+    const directDevice = oc && oc.connectedDevices.length > 0 ? oc.connectedDevices[0]! : null;
+    const ocListening = Boolean(oc?.listening);
+
+    if (directDevice) {
+      this.oc.hidden = false;
+      this.oc.dataset.state = "active";
+      this.oc.dataset.direct = "true";
+      this.oc.textContent = `${directDevice} (${t("hw.direct")})`;
+      this.oc.title = `${directDevice} · ${t("hw.openConnectConnected", { port: oc!.port })}`;
+      this.oc.setAttribute("aria-label", this.oc.title);
+    } else if (ocListening && oc) {
+      this.oc.hidden = false;
+      this.oc.dataset.state = "listening";
+      delete this.oc.dataset.direct;
+      this.oc.textContent = `Open Connect (:${oc.port})`;
+      this.oc.title = t("hw.openConnectListening", { port: oc.port });
+      this.oc.setAttribute("aria-label", this.oc.title);
+    } else {
+      this.oc.hidden = true;
+      delete this.oc.dataset.direct;
+      this.oc.dataset.state = "offline";
+      this.oc.textContent = "";
+      this.oc.title = oc?.reason === "port_in_use" ? t("hw.openConnectBusy", { port: oc.port }) : "";
+    }
+
+    // When Open Connect is active/listening and passive files aren't present, avoid noisy red × indicators.
+    const hideMissingPassive = Boolean(directDevice || ocListening);
     for (const [el, name, state] of [[this.gs, "GSPro", gs], [this.vx, "ProTee VX", vx]] as const) {
+      el.hidden = hideMissingPassive && state === "missing";
       el.dataset.state = state;
       el.textContent = name;
       el.title = name + " · " + labels[state];
@@ -87,11 +140,15 @@ export class HardwareLink {
       if (!response.ok || !this.connected) throw new Error();
       const status: Health = await response.json();
       this.setOnline(true);
-      if (typeof status.ballReady === "boolean") this.setBallReady(status.ballReady);
-      this.display(status.gspro ?? (status.primedRound ? "waiting" : "missing"),
-        status.vx ?? (status.logPrimed ? "waiting" : "missing"));
+      const ballReady = Boolean(status.ballReady || status.openConnect?.ballDetected);
+      this.setBallReady(ballReady);
+      this.display(
+        status.gspro ?? (status.primedRound ? "waiting" : "missing"),
+        status.vx ?? (status.logPrimed ? "waiting" : "missing"),
+        status.openConnect ?? null,
+      );
     } catch {
-      this.display("offline", "offline");
+      this.display("offline", "offline", null);
       this.setOnline(false);
     }
     this.renderSignal();
@@ -107,7 +164,7 @@ export class HardwareLink {
 
   start(): void {
     this.panel.className = "sim-status";
-    this.panel.append(this.gs, this.vx);
+    this.panel.append(this.oc, this.gs, this.vx);
     this.glow.className = "ready-glow";
     this.glow.setAttribute("aria-hidden", "true");
     this.pill.className = "ready-pill";
@@ -117,9 +174,9 @@ export class HardwareLink {
     this.pill.append(dot, this.pillText);
     document.body.append(this.panel, this.glow, this.pill);
     this.offlineSince = Date.now();
-    this.display("offline", "offline");
+    this.display("offline", "offline", null);
     this.renderSignal();
-    this.unsubLocale = onLocaleChange(() => { this.display(this.lastGs, this.lastVx); this.renderSignal(); });
+    this.unsubLocale = onLocaleChange(() => { this.display(this.lastGs, this.lastVx, this.lastOc); this.renderSignal(); });
     try {
       this.source = new EventSource("http://127.0.0.1:8787/events");
     } catch {
@@ -134,7 +191,7 @@ export class HardwareLink {
     };
     this.timer = window.setInterval(() => void this.refresh(), 3000);
     this.source.onerror = () => {
-      this.display("offline", "offline");
+      this.display("offline", "offline", null);
       this.connected = false;
       this.setOnline(false);
     };
@@ -147,7 +204,7 @@ export class HardwareLink {
         const hit = data.hitAt;
         if (!hit) return;
         requestAnimationFrame(() => console.info("Swingworld", data.type, {
-          shotId: data.shotId, side: data.side, method: data.method,
+          shotId: data.shotId, side: data.side, method: data.method, deviceId: data.deviceId,
           msSinceObservedTrigger: Date.now() - hit,
         }));
       };
@@ -162,6 +219,10 @@ export class HardwareLink {
           launchAngle: data.launchAngle,
           backspinRpm: data.backspinRpm,
           sidespinRpm: data.sidespinRpm,
+          clubSpeedMph: data.clubSpeedMph ?? undefined,
+          clubPathDeg: data.clubPathDeg ?? undefined,
+          faceAngleDeg: data.faceAngleDeg ?? undefined,
+          deviceId: data.deviceId,
           source: "hardware",
           side: data.side,
         });

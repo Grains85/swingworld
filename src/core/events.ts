@@ -27,6 +27,10 @@ export type ShotEvent = {
   totalDistance?: number;
   backspinRpm?: number;
   sidespinRpm?: number;
+  clubSpeedMph?: number;
+  clubPathDeg?: number;
+  faceAngleDeg?: number;
+  deviceId?: string;
 };
 
 export type Side = "left" | "right" | "straight";
@@ -105,6 +109,10 @@ export class SwingBus {
       launchAngle: optionalClamp(partial.launchAngle, 0, 0.7),
       backspinRpm: optionalClamp(partial.backspinRpm, 0, 12000),
       sidespinRpm: optionalClamp(partial.sidespinRpm, -8000, 8000),
+      clubSpeedMph: optionalClamp(partial.clubSpeedMph, 10, 180),
+      clubPathDeg: optionalClamp(partial.clubPathDeg, -45, 45),
+      faceAngleDeg: optionalClamp(partial.faceAngleDeg, -45, 45),
+      deviceId: partial.deviceId,
     };
     for (const handler of this.shotHandlers) handler(event);
     return true;
