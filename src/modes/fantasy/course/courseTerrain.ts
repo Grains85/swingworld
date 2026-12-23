@@ -627,28 +627,28 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       // Real-time planar mirror reflection of autumn trees & daylight sky (GSPro lake look!)
       const reflGeo = new THREE.PlaneGeometry(width + 140, depth + 140);
       const reflector = new Reflector(reflGeo, {
-        clipBias: 0.006,
+        clipBias: 0.005,
         textureWidth: 1024,
         textureHeight: 1024,
-        color: 0x9fb0be,
+        color: 0xc2d5e6,
       });
       reflector.rotation.x = -Math.PI / 2;
       reflector.position.set(centerX, field.waterLevel, centerZ);
       group.add(reflector);
       disposables.push(reflGeo, reflector);
 
-      // Subtle translucent rippled pond tint overlay floating 2.5cm above the mirror plane
+      // Subtle translucent rippled pond tint overlay floating 2cm above the mirror plane
       const waterMat = new THREE.MeshStandardMaterial({
-        color: 0x162b21,
-        emissive: 0x050e0a,
-        emissiveIntensity: 0.06,
-        roughness: 0.07,
-        metalness: 0.18,
+        color: 0x142c34,
+        emissive: 0x040d12,
+        emissiveIntensity: 0.04,
+        roughness: 0.04,
+        metalness: 0.12,
         transparent: true,
-        opacity: 0.30,
+        opacity: 0.16,
         depthWrite: false,
         bumpMap: waterTex ?? undefined,
-        bumpScale: 0.09,
+        bumpScale: 0.06,
       });
       disposables.push(waterMat);
 
@@ -713,21 +713,6 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       teeGroup.add(cap);
     }
 
-    // Subtle forward tee pegs down the tee mound (just like the reference photograph)
-    const fwdDist = 11.5;
-    const fwdWorldX = hole.teePos[0] + Math.sin(field.teeHeading) * fwdDist;
-    const fwdWorldZ = hole.teePos[1] - Math.cos(field.teeHeading) * fwdDist;
-    const fwdGroundY = field.sampleHeight(fwdWorldX, fwdWorldZ);
-    if (fwdGroundY > field.waterLevel + 0.45) {
-      const fwdRelY = fwdGroundY - teeY;
-      for (const side of [-1.9, 1.9]) {
-        const peg = new THREE.Mesh(pegGeo, pegMat);
-        peg.position.set(side, fwdRelY + 0.12, -fwdDist);
-        peg.scale.setScalar(0.84);
-        peg.castShadow = true;
-        teeGroup.add(peg);
-      }
-    }
   } else {
     // GSPro-style crisp matte-white spherical tee markers on short tapered tees
     const markerGeo = new THREE.SphereGeometry(0.17, 18, 14);

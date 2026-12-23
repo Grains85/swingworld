@@ -13,14 +13,14 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     waypoints: [[0, 0], [5, -46], [2, -98], [-5, -146]],
     teeElevation: 3.6, greenElevation: 2.2, hillAmplitude: 11, waterLevel: -0.5,
     bunkers: [
-      { x: 7, z: -130, rx: 6.2, rz: 4.2, rot: 0.12 },
+      { x: 6.5, z: -126, rx: 7.4, rz: 5.0, rot: 0.14 },
       { x: -13, z: -153, rx: 5.4, rz: 3.8, rot: -0.18 },
     ],
     waterHazards: [
       { x: -24, z: -56, rx: 22, rz: 50, rot: 0.10, kind: "pond" },
     ],
     mounds: [
-      { x: -6, z: -206, radius: 74, height: 29 },
+      { x: -6, z: -202, radius: 80, height: 24 },
       { x: -56, z: -168, radius: 52, height: 18 },
       { x: 52, z: -164, radius: 48, height: 15 },
     ],

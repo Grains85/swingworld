@@ -292,13 +292,20 @@ export class FantasyCourseMode implements GameMode {
       onRestart: () => this.restart(),
       onExitMenu: () => this.ctx.enterWorld(),
       onRangeMode: cfg.id === "robot-golf" ? () => this.ctx.switchMode("train") : undefined,
+      onSetVisualStyle: (style) => this.switchVisualStyle(style),
     });
+    this.hud.setVisualStyle(this.visualStyle);
+    this.applyEnvironmentForVisualStyle();
   }
 
   start(): void {
     this.ctx.showStats(null);
     this.ctx.showResults(false);
     const launchOpts = getGolfLaunchOptions();
+    const desiredStyle = this.cfg.defaultVisualStyle && !hasExplicitVisualStyle() ? this.cfg.defaultVisualStyle : launchOpts.visualStyle;
+    this.visualStyle = desiredStyle;
+    this.hud.setVisualStyle(desiredStyle);
+    this.applyEnvironmentForVisualStyle();
     this.session = createFantasySession(launchOpts.playerCount, this.cfg.holes.length);
     const startIdx = Math.max(0, Math.min(this.cfg.holes.length - 1, launchOpts.startHole - 1));
     this.session.currentHole = startIdx;
@@ -319,6 +326,9 @@ export class FantasyCourseMode implements GameMode {
     this.scene.fog = new THREE.Fog(pal.fogColor, pal.fogNear, pal.fogFar);
     this.skyDome.visible = !isReal;
     this.realisticSkyDome.visible = isReal;
+    if (isReal) {
+      this.scene.background = new THREE.Color(pal.skyHorizon);
+    }
     // In realistic mode the dense 3D forested hillsides & cirrus sky form the horizon organically
     this.horizonPanorama.visible = !isReal;
 

@@ -55,6 +55,7 @@ const BASE_CSS = [
   "body.fantasy-active [data-hint]{display:none !important;}",
   // Global overlay topbar (Meny/Börja om/Helskärm/Barn-Vuxen) peeked out behind the fantasy top-left HUD; the fantasy HUD owns those controls.
   "body.fantasy-active [data-topbar]{display:none !important;}",
+  "body.fantasy-active [data-game-back]{display:none !important;}",
   "@media (max-width:1100px){.fg-top-left{top:12px;left:12px;gap:6px;max-width:calc(100vw - 260px);} .fg-pill{padding:5px 9px;} .fg-btn{padding:6px 9px;font-size:13px;}}",
   ".fg-hud{position:fixed;inset:0;pointer-events:none;z-index:16;font-family:'SF Pro Display','Segoe UI',system-ui,-apple-system,sans-serif;color:#f8fafc;user-select:none;}",
   ".fg-top-left{position:fixed;top:18px;left:20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;pointer-events:auto;max-width:66vw;}",
@@ -201,7 +202,17 @@ export class FantasyHud {
 
     const titlePill = document.createElement("div");
     titlePill.className = "fg-pill fg-title";
-    titlePill.innerHTML = `<span>${theme.badgeEmoji}</span><span data-title></span>`;
+    const backBtn = document.createElement("button");
+    backBtn.className = "fg-btn";
+    backBtn.dataset.fgBack = "1";
+    backBtn.textContent = "←";
+    backBtn.title = L("Tillbaka till banor", "Back to courses");
+    backBtn.onclick = () => this.callbacks.onExitMenu();
+    const badgeSpan = document.createElement("span");
+    badgeSpan.textContent = theme.badgeEmoji;
+    const titleSpan = document.createElement("span");
+    titleSpan.dataset.title = "";
+    titlePill.append(backBtn, badgeSpan, titleSpan);
     topLeft.appendChild(titlePill);
 
     // Hole nav pill

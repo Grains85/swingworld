@@ -1296,13 +1296,13 @@ export function getRealisticSkyTexture(): THREE.CanvasTexture | null {
 
   // Equirectangular sky dome: y=0 zenith, y=256 horizon, y=512 nadir
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, "#4c72a6");
-  grad.addColorStop(0.22, "#6c90bf");
-  grad.addColorStop(0.40, "#9ab6d8");
-  grad.addColorStop(0.49, "#c6d7ea");
-  grad.addColorStop(0.53, "#cfdce8");
-  grad.addColorStop(0.62, "#6b7958");
-  grad.addColorStop(1.0, "#354028");
+  grad.addColorStop(0.0, "#2f67b2");
+  grad.addColorStop(0.22, "#548fd1");
+  grad.addColorStop(0.40, "#8abbe6");
+  grad.addColorStop(0.49, "#c6dff5");
+  grad.addColorStop(0.53, "#dceaf6");
+  grad.addColorStop(0.62, "#566b42");
+  grad.addColorStop(1.0, "#2d3c20");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
 

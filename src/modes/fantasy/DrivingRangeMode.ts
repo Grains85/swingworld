@@ -868,8 +868,9 @@ export class DrivingRangeMode implements GameMode {
     const fInst = new THREE.InstancedMesh(fGeo, fMat, fCount);
     for (let i = 0; i < fCount; i++) {
       const side = i % 2 === 0 ? 1 : -1;
-      const z = 4 - rng() * 140;
-      const x = side * (i < 80 ? 3.5 + rng() * 14 : 36 + rng() * 16);
+      const isTeeFlank = i < 64;
+      const z = isTeeFlank ? 4 - rng() * 12 : -8 - rng() * 165;
+      const x = side * (isTeeFlank ? 9.5 + rng() * 16 : 44 + rng() * 18);
       dummy.position.set(x, this.sampleGroundY(x, z) - 0.05, z);
       dummy.rotation.set(0, rng() * Math.PI * 2, 0);
       const sc = 0.8 + rng() * 0.8;

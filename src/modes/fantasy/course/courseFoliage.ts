@@ -1647,31 +1647,35 @@ function buildRealisticCourseFoliage(
   const isAutumn = theme === "autumn-ridge";
 
   const trees: TreePlacement[] = [];
-  const isClearOfPlay = (x: number, z: number, minFwMargin = 3.2, minTeeDist = 14.5): boolean => {
+  const isClearOfPlay = (x: number, z: number, minFwMargin = 3.2, minTeeDist = 14.5, minWaterClear = 0.25): boolean => {
     const surf = field.sampleSurface(x, z);
-    if (surf !== "rough") return false;
+    if (surf !== "rough" && surf !== "cliff") return false;
     if (Math.hypot(x - teeX, z - teeZ) < minTeeDist) return false;
     const cl = field.closestOnCenterline(x, z);
     if (cl.dist < hole.fairwayWidth * 0.5 + minFwMargin) return false;
-    if (field.greenNormDist(x, z) < 1.32) return false;
+    if (field.greenNormDist(x, z) < 1.28) return false;
     const y = field.sampleHeight(x, z);
-    if (y < field.waterLevel + 0.35) return false;
+    if (y < field.waterLevel + minWaterClear) return false;
     return true;
   };
 
-  // Zone A: Dense lakeside reflection tree wall along outer banks of every water hazard
+  // Zone A: Dense lakeside reflection tree wall right down to the rocky water edge
   for (const wh of hole.waterHazards) {
-    const bankCount = isAutumn ? 78 : 48;
+    const bankCount = isAutumn ? 155 : 84;
     for (let i = 0; i < bankCount; i++) {
-      const ang = (i / bankCount) * Math.PI * 2 + (rng() - 0.5) * 0.16;
-      const distMult = 1.06 + rng() * 0.55;
+      const ang = (i / bankCount) * Math.PI * 2 + (rng() - 0.5) * 0.14;
+      const distMult = 1.01 + Math.pow(rng(), 0.75) * 0.62;
       const rot = wh.rot ?? 0;
       const lx = Math.cos(ang) * wh.rx * distMult;
       const lz = Math.sin(ang) * wh.rz * distMult;
       const x = wh.x + lx * Math.cos(rot) - lz * Math.sin(rot);
       const z = wh.z + lx * Math.sin(rot) + lz * Math.cos(rot);
-      if (x < bounds.minX + 4 || x > bounds.maxX - 4 || z < bounds.minZ + 4 || z > bounds.maxZ - 4) continue;
-      if (!isClearOfPlay(x, z, 2.8, 13.0)) continue;
+      if (x < bounds.minX + 2 || x > bounds.maxX - 2 || z < bounds.minZ + 2 || z > bounds.maxZ - 2) continue;
+      // Keep the fairway-facing near shore open so the mirror lake & its far-bank autumn reflections stay in full view!
+      const clBank = field.closestOnCenterline(x, z);
+      const clLake = field.closestOnCenterline(wh.x, wh.z);
+      if (clBank.dist < clLake.dist + wh.rx * 0.28) continue;
+      if (!isClearOfPlay(x, z, 2.4, 12.0, 0.08)) continue;
       const y = field.sampleHeight(x, z);
       trees.push({
         x,
@@ -1682,6 +1686,23 @@ function buildRealisticCourseFoliage(
         lean: (rng() - 0.5) * 0.12,
         tint: rng(),
       });
+    }
+  }
+
+  // Zone M: Dedicated dense multi-tone forest blanket across every mound/hillside (zero bald domes!)
+  if (hole.mounds) {
+    for (const m of hole.mounds) {
+      const moundTrees = isAutumn ? 190 : 110;
+      for (let i = 0; i < moundTrees; i++) {
+        const ang = rng() * Math.PI * 2;
+        const r = Math.sqrt(rng()) * m.radius * 0.96;
+        const x = m.x + Math.cos(ang) * r;
+        const z = m.z + Math.sin(ang) * r;
+        if (x < bounds.minX + 2 || x > bounds.maxX - 2 || z < bounds.minZ + 2 || z > bounds.maxZ - 2) continue;
+        if (!isClearOfPlay(x, z, 3.0, 14.0, 0.2)) continue;
+        const y = field.sampleHeight(x, z);
+        trees.push({ x, y, z, scale: 1.05 + rng() * 0.95, rotY: rng() * Math.PI * 2, lean: (rng() - 0.5) * 0.08, tint: rng() });
+      }
     }
   }
 
@@ -1754,7 +1775,7 @@ function buildRealisticBotanicalForest(
     metalness: 0.0,
   });
 
-  const trunkGeo = new THREE.CylinderGeometry(0.17, 0.42, 5.4, 7);
+  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.34, 5.2, 7);
   trunkGeo.translate(0, 2.7, 0);
   const limbGeo = new THREE.CylinderGeometry(0.08, 0.19, 3.1, 5);
   limbGeo.translate(0, 1.55, 0);
@@ -1828,6 +1849,8 @@ function buildRealisticBotanicalForest(
     [-0.45, 7.7, -0.35, 1.04, -0.14, 2.5],
     [1.95, 4.3, -0.65, 1.02, 0.34, 1.2],
     [-1.85, 4.4, 0.65, 1.02, -0.32, 3.8],
+    [1.25, 2.5, 0.75, 0.92, 0.22, 0.7],
+    [-1.25, 2.4, -0.75, 0.92, -0.22, 2.9],
   ];
   const cardsPerTree = cardOffsets.length;
 
