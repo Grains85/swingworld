@@ -50,6 +50,10 @@ uniform vec3 uFescueTint;
 uniform vec3 uSandColor;
 uniform float uRetintStrength;
 uniform float uFescueBoost;
+uniform float uSculptedLips;
+#ifdef REALISTIC_LIP
+varying vec2 vLip;
+#endif
 varying vec3 vTerrainWPos;
 varying vec3 vTerrainWNormal;
 ${GROUND_NOISE_TEX_GLSL}
@@ -91,8 +95,13 @@ const FRAG_MAP = /* glsl */ `
   float wGreen = 1.0 - smoothstep(0.996, 1.004, gN);
   float wFringe = 1.0 - smoothstep(1.0 + uFringeNorm - 0.006, 1.0 + uFringeNorm + 0.006, gN);
   float wTee = 1.0 - smoothstep(-0.05, 0.05, splA.a);
-  // grass tufts overhang the bunker lip in ~0.4 m scallops
-  float bN = splA.b + (nMid - 0.5) * 0.07 + (nHi - 0.5) * 0.025 + (gTex(wxz * 2.7 + 9.1).r - 0.5) * 0.045;
+  // grass tufts overhang the bunker lip in ~0.4 m scallops; with sculpted lip geometry the sand runs
+  // evenly up to (and under) the lip, which supplies the scallops itself
+  float bN = splA.b + ((nMid - 0.5) * 0.07 + (nHi - 0.5) * 0.025 + (gTex(wxz * 2.7 + 9.1).r - 0.5) * 0.045) * (1.0 - 0.8 * uSculptedLips);
+  #ifdef REALISTIC_LIP
+    // this is the lip ribbon itself: always turf, never sand
+    bN = 9.0;
+  #endif
   float wSand = 1.0 - smoothstep(0.975, 0.995, bN);
   // The sand face climbs steeply to the turf lip and the turf rolls over it: tilt the shading normal
   // towards the middle of the bunker there, so the sun models the edge as a real step.
@@ -103,7 +112,7 @@ const FRAG_MAP = /* glsl */ `
       texture2D(tSplatA, suv + vec2(le.x, 0.0)).b - texture2D(tSplatA, suv - vec2(le.x, 0.0)).b,
       texture2D(tSplatA, suv + vec2(0.0, le.y)).b - texture2D(tSplatA, suv - vec2(0.0, le.y)).b);
     vec2 lipOut = bGrad / max(length(bGrad), 1e-5);
-    float lipFace = smoothstep(0.76, 0.97, bN) * wSand + (1.0 - wSand) * (1.0 - smoothstep(1.0, 1.07, bN)) * 0.45;
+    float lipFace = smoothstep(0.76, 0.97, bN) * wSand * (1.0 - 0.45 * uSculptedLips) + (1.0 - wSand) * (1.0 - smoothstep(1.0, 1.07, bN)) * 0.45 * (1.0 - uSculptedLips);
     lipTilt = vec3(-lipOut.x, 0.0, -lipOut.y) * (1.3 * lipFace);
   }
   float mown = max(max(wFair, wFringe), max(wGreen, wTee));
@@ -250,6 +259,12 @@ const FRAG_MAP = /* glsl */ `
   // contact shade at the foot of every trunk
   tAlb *= 1.0 - 0.55 * splB.b;
   diffuseColor.rgb = tAlb * mix(1.0, tAo, 0.75);
+  #ifdef REALISTIC_LIP
+    // cut face of the sod: dark, damp soil with roots, grading into the shaded underside of the turf
+    vec3 lipSoil = vec3(0.058, 0.041, 0.026) * (0.55 + 0.9 * nHi) * (0.8 + 0.4 * nMid);
+    diffuseColor.rgb = mix(lipSoil, diffuseColor.rgb * mix(0.55, 1.0, smoothstep(0.5, 1.0, vLip.x)), smoothstep(0.0, 0.6, vLip.x));
+    diffuseColor.a = vLip.y;
+  #endif
   float terrNormalFade = 1.0 - smoothstep(45.0, 170.0, camDist) * 0.75;
   vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.09 * lw[0] / wSum) + lipTilt);
   float terrRoughness = clamp(tRough, 0.12, 1.0);
@@ -271,9 +286,24 @@ const LAYER_TILE_M: Record<(typeof TERRAIN_LAYERS)[number], number> = {
   mud: 2.6,
 };
 
-export function createRealisticTerrainMaterial(ground: RealisticGroundData, biome?: RealisticBiomeProfile): TerrainMaterialHandle {
+export type TerrainMaterialOptions = {
+  /** The hole has sculpted bunker lip geometry: keep the sand line even so it runs under the lips. */
+  sculptedLips?: boolean;
+  /** Build the variant drawn on the lip ribbon itself (turf everywhere, soil on the cut face, faded outer edge). */
+  lip?: boolean;
+};
+
+export function createRealisticTerrainMaterial(ground: RealisticGroundData, biome?: RealisticBiomeProfile, options: TerrainMaterialOptions = {}): TerrainMaterialHandle {
   const layers = getTerrainLayerTextures();
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0 });
+  if (options.lip) {
+    material.defines = { ...(material.defines ?? {}), REALISTIC_LIP: "" };
+    material.transparent = true;
+    // sits a few millimetres above the terrain where it fades out: never let it z-fight
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = -1;
+    material.polygonOffsetUnits = -2;
+  }
   material.envMapIntensity = 1.0;
   const uniforms = {
     tSplatA: { value: ground.splatA },
@@ -297,14 +327,15 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
     uSandColor: { value: new THREE.Vector3(...(biome?.terrain.sand ?? [0.5, 0.435, 0.315])) },
     uRetintStrength: { value: biome?.terrain.retintStrength ?? 0.42 },
     uFescueBoost: { value: biome?.terrain.fescueBoost ?? 0.0 },
+    uSculptedLips: { value: options.sculptedLips ? 1 : 0 },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vTerrainWPos;\nvarying vec3 vTerrainWNormal;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vTerrainWPos;\nvarying vec3 vTerrainWNormal;\n#ifdef REALISTIC_LIP\nattribute vec2 aLip;\nvarying vec2 vLip;\n#endif")
       .replace(
         "#include <worldpos_vertex>",
-        "#include <worldpos_vertex>\nvTerrainWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvTerrainWNormal = normalize(mat3(modelMatrix) * objectNormal);",
+        "#include <worldpos_vertex>\nvTerrainWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvTerrainWNormal = normalize(mat3(modelMatrix) * objectNormal);\n#ifdef REALISTIC_LIP\nvLip = aLip;\n#endif",
       );
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\n" + FRAG_PARS)
@@ -312,7 +343,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = terrRoughness;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v7";
+  material.customProgramCacheKey = () => "realistic-terrain-v8" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {

@@ -2,6 +2,7 @@ import { enhanceRealisticTerrainMaterial } from "./realisticPipeline";
 import { buildGroundData, type GroundMetrics, type RealisticGroundData } from "./realistic/groundData";
 import { getRealisticBiomeProfile } from "./realistic/biomeProfiles";
 import { createRealisticTerrainMaterial } from "./realistic/terrainMaterial";
+import { buildRealisticBunkerLips } from "./realistic/bunkerLips";
 import { buildRealisticWater, type RealisticWaterHandle } from "./realistic/water";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -764,13 +765,22 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   }
   disposables.push(terrainMat);
   const realisticBiome = isRealistic ? getRealisticBiomeProfile(theme) : undefined;
-  const realisticTerrain = realisticGround ? createRealisticTerrainMaterial(realisticGround, realisticBiome) : null;
+  const sculptedLips = realisticGround !== null && hole.bunkers.length > 0;
+  const realisticTerrain = realisticGround ? createRealisticTerrainMaterial(realisticGround, realisticBiome, { sculptedLips }) : null;
   if (realisticTerrain) disposables.push(realisticTerrain);
 
   const terrainMesh = new THREE.Mesh(geo, realisticTerrain ? realisticTerrain.material : terrainMat);
   terrainMesh.position.set(centerX, 0, centerZ);
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
+
+  if (realisticGround && sculptedLips) {
+    // Realistic only: a sod lip standing proud of the sand around every bunker (visual, no physics)
+    const lipMaterial = createRealisticTerrainMaterial(realisticGround, realisticBiome, { sculptedLips, lip: true });
+    const lips = buildRealisticBunkerLips(hole.bunkers, realisticGround, lipMaterial.material);
+    group.add(lips.mesh);
+    disposables.push(lipMaterial, lips);
+  }
 
   // -------------------------------------------------------------------------
   // Animated Water Plane (when hole has water hazards or coastal sea)

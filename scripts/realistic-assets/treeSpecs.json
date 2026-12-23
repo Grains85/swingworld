@@ -22,25 +22,25 @@
   "crownCenterY": 0.4,
   "lods": [
    {
-    "leaves": 7500,
-    "branchMinExtent": 0.9,
-    "branchTris": 14000,
-    "trunkTris": 6000,
-    "cardScale": 1
+    "leaves": 5000,
+    "branchMinExtent": 1.4,
+    "branchTris": 6000,
+    "trunkTris": 3000,
+    "cardScale": 1.18
    },
    {
-    "leaves": 3200,
-    "branchMinExtent": 2.5,
-    "branchTris": 2500,
-    "trunkTris": 1200,
-    "cardScale": 1.4
+    "leaves": 1500,
+    "branchMinExtent": 3,
+    "branchTris": 1200,
+    "trunkTris": 600,
+    "cardScale": 1.85
    },
    {
-    "leaves": 260,
-    "branchMinExtent": 8,
-    "branchTris": 300,
-    "trunkTris": 200,
-    "cardScale": 2.6
+    "leaves": 200,
+    "branchMinExtent": 9,
+    "branchTris": 200,
+    "trunkTris": 120,
+    "cardScale": 2.8
    }
   ],
   "strictBranchBudget": true
@@ -68,25 +68,25 @@
   "crownCenterY": 0.4,
   "lods": [
    {
-    "leaves": 7500,
-    "branchMinExtent": 0.9,
-    "branchTris": 14000,
-    "trunkTris": 6000,
-    "cardScale": 1
+    "leaves": 5000,
+    "branchMinExtent": 1.4,
+    "branchTris": 6000,
+    "trunkTris": 3000,
+    "cardScale": 1.18
    },
    {
-    "leaves": 3200,
-    "branchMinExtent": 2.5,
-    "branchTris": 2500,
-    "trunkTris": 1200,
-    "cardScale": 1.4
+    "leaves": 1500,
+    "branchMinExtent": 3,
+    "branchTris": 1200,
+    "trunkTris": 600,
+    "cardScale": 1.85
    },
    {
-    "leaves": 260,
-    "branchMinExtent": 8,
-    "branchTris": 300,
-    "trunkTris": 200,
-    "cardScale": 2.6
+    "leaves": 200,
+    "branchMinExtent": 9,
+    "branchTris": 200,
+    "trunkTris": 120,
+    "cardScale": 2.8
    }
   ],
   "strictBranchBudget": true
@@ -114,25 +114,25 @@
   "crownCenterY": 0.4,
   "lods": [
    {
-    "leaves": 7500,
-    "branchMinExtent": 0.9,
-    "branchTris": 14000,
-    "trunkTris": 6000,
-    "cardScale": 1
+    "leaves": 5000,
+    "branchMinExtent": 1.4,
+    "branchTris": 6000,
+    "trunkTris": 3000,
+    "cardScale": 1.18
    },
    {
-    "leaves": 3200,
-    "branchMinExtent": 2.5,
-    "branchTris": 2500,
-    "trunkTris": 1200,
-    "cardScale": 1.4
+    "leaves": 1500,
+    "branchMinExtent": 3,
+    "branchTris": 1200,
+    "trunkTris": 600,
+    "cardScale": 1.85
    },
    {
-    "leaves": 260,
-    "branchMinExtent": 8,
-    "branchTris": 300,
-    "trunkTris": 200,
-    "cardScale": 2.6
+    "leaves": 200,
+    "branchMinExtent": 9,
+    "branchTris": 200,
+    "trunkTris": 120,
+    "cardScale": 2.8
    }
   ],
   "strictBranchBudget": true,

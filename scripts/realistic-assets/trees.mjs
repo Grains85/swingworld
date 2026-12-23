@@ -33,7 +33,10 @@ function simplifyInto(out, d, tris, targetTris, kind, aoFn) {
   let n = 0; for (const t of tris) for (let k = 0; k < 3; k++) { const v = d.idx[t * 3 + k]; let r = remap.get(v); if (r === undefined) { r = pos.length / 3; remap.set(v, r); pos.push(d.pos[v * 3], d.pos[v * 3 + 1], d.pos[v * 3 + 2]); nor.push(d.nor[v * 3], d.nor[v * 3 + 1], d.nor[v * 3 + 2]); uv.push(d.uv[v * 2], d.uv[v * 2 + 1]); } idx[n++] = r; }
   let res = idx;
   if (tris.length > targetTris) { const [r1] = MeshoptSimplifier.simplify(idx, new Float32Array(pos), 3, Math.max(3, targetTris * 3), 0.05, []); res = r1;
-    if (res.length / 3 > targetTris * 1.6) { const [r2] = MeshoptSimplifier.simplify(idx, new Float32Array(pos), 3, Math.max(3, targetTris * 3), 0.2, ['Sparse']); if (r2.length < res.length) res = r2; } }
+    if (res.length / 3 > targetTris * 1.6) { const [r2] = MeshoptSimplifier.simplify(idx, new Float32Array(pos), 3, Math.max(3, targetTris * 3), 0.2, ['Sparse']); if (r2.length < res.length) res = r2; }
+    // far LODs of a big limb system: the budget matters more than the error bound
+    // (thin limbs keep the edge-collapse simplifier far above it, so fall back to vertex clustering)
+    if (simplifyInto.loose && res.length / 3 > targetTris * 1.3) { const [r3] = MeshoptSimplifier.simplifySloppy(idx, new Float32Array(pos), 3, null, Math.max(3, Math.round(targetTris * 1.15) * 3), 1.0); if (r3.length >= 3 && r3.length < res.length) res = r3; } }
   const used = new Map(); const base = out.nv;
   for (let i = 0; i < res.length; i++) { const v = res[i]; let r = used.get(v); if (r === undefined) { r = used.size; used.set(v, r); const p = [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]; out.pos.push(...p); out.nor.push(nor[v * 3], nor[v * 3 + 1], nor[v * 3 + 2]); out.uv.push(uv[v * 2], uv[v * 2 + 1]); out.col.push(Math.round(aoFn(p) * 255), 0, kind, 255); } out.idx.push(base + r); }
   return res.length / 3;
@@ -310,7 +313,7 @@ for (const [name, spec] of Object.entries(SPECS)) {
   for (const node of G.g.nodes) { if (node.mesh === undefined) continue; if (spec.nodes && !spec.nodes.includes(node.name)) continue; variants.push(node); }
   // collect prim data once
   const vdata = variants.map(node => G.g.meshes[node.mesh].primitives.map(p => { const mat = mats[p.material]; const part = partOf(mat.name); if (!part) return null; const d = primData(G, p); d.uv = applyUvTransform(d.uv, mat); return { part, matName: mat.name, d }; }).filter(Boolean));
-  const frond = spec.leafMode === 'frond';
+  const frond = spec.leafMode === 'frond'; simplifyInto.loose = !!spec.strictBranchBudget;
   if (spec.shape) for (const vd of vdata) applyShape(vd, spec.shape);
   for (const vd of vdata) for (const p of vd) if (p.part === 'leaf' && !frond) (uvSets[p.matName] ??= []).push({ uv: p.d.uv, idx: p.d.idx });
   for (const [matName, partRaw] of Object.entries(spec.parts)) {

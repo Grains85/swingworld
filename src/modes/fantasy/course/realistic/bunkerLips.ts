@@ -1,0 +1,148 @@
+import * as THREE from "three";
+import type { GroundMetrics, RealisticGroundData } from "./groundData";
+
+// ============================================================================
+// Sculpted bunker lips for the Realistic renderer.
+// The terrain height field models a bunker as a smooth bowl, so the turf used
+// to melt into the sand. A real bunker is cut into the ground: the sod ends in
+// a rounded nose that overhangs a short face of dark soil above the sand.
+// This builds that edge as a separate ribbon of geometry laid on top of the
+// terrain along the sand line. It is purely visual - heights, surface
+// classification and ball physics are untouched.
+// ============================================================================
+
+export type BunkerLipSource = { x: number; z: number; rx: number; rz: number };
+
+/** Normalised bunker distance at which the lip stands (the sand line of the terrain shader is ~0.99). */
+const LIP_NORM = 0.935;
+/** Cross-section, from the foot of the soil face to where the lip dissolves into the turf (metres from the edge). */
+const RINGS = [
+  { d: 0.018, grass: 0, alpha: 1 }, // foot of the soil face, buried in the sand
+  { d: -0.022, grass: 0, alpha: 1 }, // top of the soil face: undercut, leans out over the sand
+  { d: -0.034, grass: 0.55, alpha: 1 }, // underside of the sod nose
+  { d: -0.012, grass: 1, alpha: 1 }, // nose
+  { d: 0.06, grass: 1, alpha: 1 }, // crown
+  { d: 0.24, grass: 1, alpha: 1 },
+  { d: 0.5, grass: 1, alpha: 1 },
+  { d: 0.82, grass: 1, alpha: 0 }, // flush with the terrain, faded out
+] as const;
+
+export type BunkerLipHandle = { mesh: THREE.Mesh; dispose(): void };
+
+/**
+ * @param bunkers centres and rough radii of the bunkers (only used to start the contour search)
+ * @param ground the hole's ground data: the sand line and all heights are read from it
+ * @param material the terrain material variant made with `{ lip: true }`
+ */
+export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>, ground: RealisticGroundData, material: THREE.Material): BunkerLipHandle {
+  const pos: number[] = [];
+  const lip: number[] = [];
+  const idx: number[] = [];
+  const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
+  const norm = (x: number, z: number): number => ground.metricsAt(x, z, m).bunkerNorm;
+
+  for (const b of bunkers) {
+    if (norm(b.x, b.z) > LIP_NORM * 0.9) continue; // centre is not sand (bunker swallowed by something else)
+    const reach = Math.max(b.rx, b.rz) * 1.6 + 1;
+    const perimeter = Math.PI * 2 * Math.sqrt((b.rx * b.rx + b.rz * b.rz) / 2);
+    const n = Math.max(48, Math.min(420, Math.ceil(perimeter / 0.2)));
+    const s1 = b.x * 0.37 + b.z * 0.11;
+    const s2 = b.x * 0.05 - b.z * 0.29;
+    // 1. the cut line: where the bunker distance field crosses LIP_NORM, with hand-cut scallops
+    const ex = new Float32Array(n);
+    const ez = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const target = LIP_NORM + 0.011 * Math.sin(a * 5 + s1) + 0.008 * Math.sin(a * 11 + s2) + 0.005 * Math.sin(a * 23 - s1 * 2);
+      const cx = Math.cos(a);
+      const cz = Math.sin(a);
+      let lo = 0;
+      let hi = reach;
+      for (let k = 0; k < 18; k++) {
+        const mid = (lo + hi) * 0.5;
+        if (norm(b.x + cx * mid, b.z + cz * mid) < target) lo = mid;
+        else hi = mid;
+      }
+      ex[i] = b.x + cx * lo;
+      ez[i] = b.z + cz * lo;
+    }
+    // 2. sweep the cross-section along it
+    const base = pos.length / 3;
+    for (let i = 0; i < n; i++) {
+      const p = (i + n - 1) % n;
+      const q = (i + 1) % n;
+      let nx = ez[q] - ez[p];
+      let nz = -(ex[q] - ex[p]);
+      const nl = Math.hypot(nx, nz) || 1;
+      nx /= nl;
+      nz /= nl;
+      if (nx * (ex[i] - b.x) + nz * (ez[i] - b.z) < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      const a = (i / n) * Math.PI * 2;
+      // the sod is thicker in places: 9-15 cm of soil shows above the sand
+      const lipH = 0.115 + 0.03 * Math.sin(a * 3 + s2) + 0.018 * Math.sin(a * 13 + s1);
+      const hEdge = ground.heightAt(ex[i], ez[i]);
+      const hCrown = ground.heightAt(ex[i] + nx * 0.06, ez[i] + nz * 0.06);
+      const top = Math.max(hEdge, hCrown) + lipH;
+      const crownLift = top - hCrown;
+      for (let r = 0; r < RINGS.length; r++) {
+        const ring = RINGS[r];
+        const x = ex[i] + nx * ring.d;
+        const z = ez[i] + nz * ring.d;
+        let y: number;
+        if (r === 0) y = hEdge - 0.06;
+        else if (r === 1) y = top - 0.05;
+        else if (r === 2) y = top - 0.026;
+        else if (r === 3) y = top - 0.006;
+        else {
+          const t = Math.min(1, Math.max(0, (ring.d - 0.06) / (0.82 - 0.06)));
+          const ease = 1 - t * t * (3 - 2 * t);
+          y = ground.heightAt(x, z) + crownLift * ease + 0.008;
+        }
+        pos.push(x, y, z);
+        lip.push(ring.grass, ring.alpha);
+      }
+    }
+    const R = RINGS.length;
+    for (let i = 0; i < n; i++) {
+      const q = (i + 1) % n;
+      for (let r = 0; r < R - 1; r++) {
+        const a0 = base + i * R + r;
+        const a1 = base + q * R + r;
+        idx.push(a0, a0 + 1, a1, a1, a0 + 1, a1 + 1);
+      }
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute("aLip", new THREE.Float32BufferAttribute(lip, 2));
+  geometry.setIndex(idx);
+  geometry.computeVertexNormals();
+  // make sure the faces look up / out of the bunker whatever way the contour ran
+  const nor = geometry.getAttribute("normal") as THREE.BufferAttribute;
+  let up = 0;
+  for (let i = 0; i < nor.count; i++) up += nor.getY(i);
+  if (up < 0) {
+    for (let i = 0; i < idx.length; i += 3) {
+      const t = idx[i + 1];
+      idx[i + 1] = idx[i + 2];
+      idx[i + 2] = t;
+    }
+    geometry.setIndex(idx);
+    geometry.computeVertexNormals();
+  }
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "realistic-bunker-lips";
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.renderOrder = 1;
+  return {
+    mesh,
+    dispose() {
+      geometry.dispose();
+    },
+  };
+}
