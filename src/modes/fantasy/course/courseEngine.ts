@@ -78,6 +78,7 @@ export class FantasyCourseMode implements GameMode {
   private mulligan: { player: number; hole: number; pos: THREE.Vector3; strokes: number; bonus: number; shotsTaken: number; score: number } | null = null;
   private shotStartSurface: CourseSurface = "tee";
   private shotLaunchDirDeg = 0;
+  private shotLaunchDeg = 0;
   private readonly sunDirVec = new THREE.Vector3(0.58, 0.44, 0.44).normalize();
   private visualStyle: VisualStyle;
   private readonly horizonPanorama: THREE.Mesh;
@@ -629,6 +630,8 @@ export class FantasyCourseMode implements GameMode {
       stroke: lie.strokes + 1,
       distanceToPinM: dist,
       lie: surf,
+      playsLikeM,
+      lieCarryPct,
     });
     this.hud.setWind(this.wind, this.aimHeading);
     this.minimap.update({
@@ -694,6 +697,7 @@ export class FantasyCourseMode implements GameMode {
     this.shotStartPos.copy(this.ballPos);
     this.shotStartSurface = currentSurf;
     this.shotLaunchDirDeg = (launch.direction * 180) / Math.PI;
+    this.shotLaunchDeg = (launch.launchAngle * 180) / Math.PI;
     {
       const activeNow = getActivePlayer(this.session);
       this.mulligan = {
@@ -1284,6 +1288,7 @@ export class FantasyCourseMode implements GameMode {
         offlineM: this.shotOfflineM,
         shape: L(shape.sv, shape.en),
         toPinM,
+        launchDeg: this.shotLaunchDeg,
       });
     }
     const lie = this.getActiveLie();
@@ -1345,7 +1350,7 @@ export class FantasyCourseMode implements GameMode {
       const el = document.createElement("div");
       el.className = "fg-round-stats";
       el.style.cssText =
-        "position:fixed;left:18px;bottom:16px;z-index:20;display:flex;flex-wrap:wrap;max-width:max(230px,calc(50vw - 345px));gap:6px 12px;align-items:center;padding:8px 14px;border-radius:14px;" +
+        "position:fixed;left:18px;bottom:118px;z-index:20;display:flex;flex-wrap:wrap;max-width:max(230px,calc(50vw - 345px));gap:6px 12px;align-items:center;padding:8px 14px;border-radius:14px;" +
         "background:rgba(8,14,26,0.86);border:1.5px solid rgba(251,146,60,0.42);color:#e5eefb;font:700 13px system-ui,sans-serif;" +
         "backdrop-filter:blur(14px);box-shadow:0 10px 28px rgba(0,0,0,0.45);pointer-events:auto;";
       el.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -1366,18 +1371,17 @@ export class FantasyCourseMode implements GameMode {
       Boolean(lie) &&
       !lie.holed;
     const item = (label: string, value: string): string => '<span><span style="color:#fdba74;font-weight:800;font-size:11px;letter-spacing:.05em">' + label + "</span> <b>" + value + "</b></span>";
-    this.statsEl.innerHTML =
-      item("FIR", st.fairwaysHit + "/" + st.fairwaysPossible) +
-      item("GIR", st.greensInRegulation + "/" + st.holesPlayed) +
-      item(L("PUTTAR", "PUTTS"), String(st.putts)) +
-      item(L("LÄNGSTA", "LONGEST"), st.longestDriveM > 0 ? st.longestDriveM.toFixed(0) + " m" : "—") +
-      item(L("NÄRHET", "PROXIMITY"), st.avgApproachProximityM === null ? "—" : st.avgApproachProximityM.toFixed(1) + " m") +
-      (canMulligan
-        ? '<button type="button" data-mulligan style="cursor:pointer;padding:6px 11px;border-radius:10px;border:1px solid rgba(251,146,60,0.6);background:rgba(251,146,60,0.16);color:#ffedd5;font:800 12.5px system-ui,sans-serif">↩ ' +
-          L("Slå om", "Mulligan") +
-          "</button>"
-        : "");
-    this.statsEl.style.display = st.holesPlayed > 0 ? "flex" : "none";
+    // GSPro-style: round stats live in the scorecard; in-game only the compact mulligan button remains.
+    void st; void item;
+    this.statsEl.style.padding = "0";
+    this.statsEl.style.background = "none";
+    this.statsEl.style.border = "none";
+    this.statsEl.style.boxShadow = "none";
+    this.statsEl.innerHTML = canMulligan
+      ? '<button type="button" data-mulligan style="cursor:pointer;padding:6px 11px;border-radius:10px;border:1px solid rgba(251,146,60,0.6);background:rgba(8,12,22,0.72);color:#ffedd5;font:800 12.5px system-ui,sans-serif">↩ ' + L("Slå om", "Mulligan") + "</button>"
+      : "";
+    this.statsEl.style.display = canMulligan ? "flex" : "none";
+
   }
 
   /** Replay the last shot from where it was hit (single player rounds). */

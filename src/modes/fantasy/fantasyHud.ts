@@ -36,6 +36,8 @@ export type CourseTelemetry = {
   stroke: number;
   distanceToPinM: number;
   lie: CourseSurface;
+  playsLikeM?: number;
+  lieCarryPct?: number;
 };
 
 export type FantasyHudCallbacks = {
@@ -120,6 +122,36 @@ const BASE_CSS = [
   ".fg-sc-table th,.fg-sc-table td{padding:6px 5px;border:1px solid rgba(255,255,255,0.12);text-align:center;}",
   ".fg-sc-table th{background:rgba(255,255,255,0.08);color:#fef08a;font-weight:900;}",
   ".fg-sc-table td.name-col{text-align:left;padding-left:10px;font-weight:900;white-space:nowrap;}",
+  // GSPro-style minimal in-game HUD
+  ".fg-tl-row{display:flex;align-items:center;gap:10px;}",
+  ".fg-gs-hole{display:flex;align-items:center;gap:14px;height:52px;padding:0 18px;border-radius:16px;background:rgba(8,12,22,0.72);border:1px solid rgba(255,255,255,0.14);backdrop-filter:blur(12px);box-shadow:0 8px 22px rgba(0,0,0,0.38);font-variant-numeric:tabular-nums;white-space:nowrap;}",
+  ".fg-gs-holelbl{font-size:13px;font-weight:800;letter-spacing:0.08em;color:#cbd5e1;}",
+  ".fg-gs-dist{font-size:26px;font-weight:900;color:#fff;line-height:1;}",
+  ".fg-gs-pl{font-size:12px;font-weight:800;color:#93c5fd;}",
+  ".fg-gs-hole .fg-wind-pill{padding:0;background:none;border:none;box-shadow:none;backdrop-filter:none;gap:6px;}",
+  ".fg-gs-hole .fg-wind-arrow{width:20px;height:20px;font-size:12px;}",
+  ".fg-gs-hole .fg-wind-spd{font-size:13px;}",
+  ".fg-gs-hole .fg-wind-mode{display:none;}",
+  ".fg-hud .fg-top-right{min-width:0;align-items:flex-end;}",
+  ".fg-hud .fg-player-row{padding:6px 14px;border-radius:12px;background:rgba(8,12,22,0.72);border:1px solid rgba(255,255,255,0.12);box-shadow:0 6px 16px rgba(0,0,0,0.32);font-variant-numeric:tabular-nums;gap:14px;}",
+  ".fg-hud .fg-player-row.active{transform:none;border-color:var(--fg-accent);}",
+  ".fg-hud .fg-player-row:not(.active){opacity:0.72;padding:4px 12px;}",
+  ".fg-p-topar{font-size:17px;font-weight:950;min-width:26px;text-align:right;}",
+  ".fg-p-stroke{font-size:12px;font-weight:800;color:#94a3b8;letter-spacing:0.04em;}",
+  ".fg-hud .fg-telemetry{position:fixed;left:18px;bottom:18px;gap:6px;padding:0;background:none;font-size:12px;pointer-events:none;}",
+  ".fg-hud .fg-lie-badge{background:rgba(8,12,22,0.72);color:#e2e8f0;border:1px solid rgba(255,255,255,0.16);backdrop-filter:blur(10px);font-size:12px;padding:4px 11px;}",
+  ".fg-lie-pen{padding:4px 9px;border-radius:999px;background:rgba(251,146,60,0.2);color:#fdba74;font-size:12px;font-weight:900;}",
+  ".fg-hud .fg-bottom{padding:0;background:none;border:none;box-shadow:none;backdrop-filter:none;bottom:16px;}",
+  ".fg-hud .fg-hole-info{display:none;}",
+  ".fg-hud .fg-next-btn{padding:7px 14px;font-size:13px;border-radius:12px;background:rgba(8,12,22,0.72);color:#f8fafc;border:1px solid rgba(255,255,255,0.18);box-shadow:none;}",
+  ".fg-hud .fg-shot-bar{left:18px;bottom:52px;transform:translateY(10px);max-width:none;flex-wrap:nowrap;gap:2px;padding:6px 8px;border-radius:12px;background:rgba(6,10,20,0.8);border:1px solid rgba(255,255,255,0.14);font-variant-numeric:tabular-nums;}",
+  ".fg-hud .fg-shot-bar.show{transform:translateY(0);}",
+  ".fg-hud .fg-shot-item{min-width:68px;padding:1px 6px;}",
+  ".fg-hud .fg-shot-val{font-size:20px;}",
+  ".fg-hud .fg-bottom{bottom:60px;}",
+  "body.fantasy-active [data-controls]{opacity:0.14;transition:opacity 0.2s;}",
+  "body.fantasy-active [data-controls]:hover{opacity:1;}",
+  "body.fantasy-active .gmm-lie-badge,body.fantasy-active .gmm-plays-row,body.fantasy-active .gmm-hint{display:none !important;}",
 ].join("\n");
 
 function lieLabel(lie: CourseSurface): string {
@@ -145,6 +177,7 @@ export class FantasyHud {
   private readonly turnBanner: HTMLDivElement | null = null;
   private readonly calloutEl: HTMLDivElement | null = null;
   private readonly telemetryEl: HTMLDivElement | null = null;
+  private gsHoleEl: HTMLDivElement | null = null;
   private readonly holeNameEl: HTMLDivElement | null = null;
   private readonly holeTipEl: HTMLDivElement | null = null;
   private readonly nextHoleBtn: HTMLButtonElement | null = null;
@@ -242,7 +275,15 @@ export class FantasyHud {
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && menuPanel.classList.contains("open")) { setMenuOpen(false); e.stopPropagation(); }
     }, { signal: sig, capture: true });
-    topLeft.append(menuBtn, menuPanel);
+    const tlRow = document.createElement("div");
+    tlRow.className = "fg-tl-row";
+    const gsHole = document.createElement("div");
+    gsHole.className = "fg-gs-hole";
+    gsHole.dataset.fgHolePill = "1";
+    gsHole.style.display = "none";
+    this.gsHoleEl = gsHole;
+    tlRow.append(menuBtn, gsHole);
+    topLeft.append(tlRow, menuPanel);
 
     const titlePill = document.createElement("div");
     titlePill.className = "fg-pill fg-title";
@@ -415,6 +456,7 @@ export class FantasyHud {
     windPill.className = "fg-wind-pill";
     windPill.style.display = "none";
     this.windPillEl = windPill;
+    this.gsHoleEl?.appendChild(windPill);
     const shotBar = document.createElement("div");
     shotBar.className = "fg-shot-bar";
     this.shotBarEl = shotBar;
@@ -454,7 +496,8 @@ export class FantasyHud {
     nextHoleBtn.className = "fg-next-btn";
     nextHoleBtn.onclick = () => this.callbacks.onNextHole();
     this.nextHoleBtn = nextHoleBtn;
-    bottom.append(telemetryEl, info, nextHoleBtn);
+    bottom.append(info, nextHoleBtn);
+    root.appendChild(telemetryEl);
     root.appendChild(bottom);
 
     // End-of-round Podium modal
@@ -485,10 +528,27 @@ export class FantasyHud {
     this.lastTelemetry = info;
     if (!this.telemetryEl) return;
     this.telemetryEl.style.display = "flex";
-    const strokeTxt = L(`Slag ${info.stroke}`, `Stroke ${info.stroke}`);
-    const distTxt = `${Math.max(0, Math.round(info.distanceToPinM))} m`;
+    const pen = info.lieCarryPct !== undefined ? 100 - info.lieCarryPct : 0;
     this.telemetryEl.innerHTML =
-      `<span>PAR ${info.par}</span><span>·</span><span>${strokeTxt}</span><span>·</span><span>${distTxt}</span><span class="fg-lie-badge">${lieLabel(info.lie)}</span>`;
+      `<span class="fg-lie-badge">${lieLabel(info.lie)}</span>` + (pen > 0 ? `<span class="fg-lie-pen">−${pen}%</span>` : "");
+    if (this.gsHoleEl) {
+      const dist = Math.max(0, Math.round(info.distanceToPinM));
+      const pl = info.playsLikeM !== undefined ? Math.round(info.playsLikeM) : dist;
+      const holeNo = (this.lastSession?.currentHole ?? 0) + 1;
+      let main = this.gsHoleEl.querySelector<HTMLSpanElement>("[data-gs-main]");
+      if (!main) {
+        main = document.createElement("span");
+        main.dataset.gsMain = "1";
+        main.style.cssText = "display:flex;align-items:center;gap:14px";
+        this.gsHoleEl.insertBefore(main, this.gsHoleEl.firstChild);
+      }
+      main.innerHTML =
+        `<span class="fg-gs-holelbl">${L("HÅL", "HOLE")} ${holeNo} · PAR ${info.par}</span>` +
+        `<span class="fg-gs-dist">${dist} m</span>` +
+        (Math.abs(pl - dist) >= 2 ? `<span class="fg-gs-pl">${L("Spelas", "Plays")} ${pl} m</span>` : "");
+      this.gsHoleEl.style.display = "flex";
+    }
+    if (this.lastSession) this.renderScoreboard(this.lastSession);
   }
 
   sync(session: FantasySession): void {
@@ -544,30 +604,7 @@ export class FantasyHud {
         : L("Nästa hål →", "Next hole →");
     }
 
-    // Scoreboard rows
-    if (this.scoreboard) {
-      const pars = this.holes.map((h) => h.par ?? 4);
-      this.scoreboard.innerHTML = "";
-      session.players.forEach((p, idx) => {
-        const row = document.createElement("div");
-        row.className = "fg-player-row" + (idx === session.activePlayerIndex ? " active" : "");
-        const totalStrokes = getPlayerTotalStrokes(p);
-        const toPar = getPlayerToPar(p, pars);
-        const toParTxt = totalStrokes > 0 ? (toPar === 0 ? "E" : toPar > 0 ? `+${toPar}` : `${toPar}`) : "";
-        row.innerHTML = `
-          <div class="fg-p-left">
-            <span class="fg-p-dot" style="background:${p.color}"></span>
-            <span>${p.avatar} ${p.name}</span>
-          </div>
-          <div class="fg-p-right">
-            ${toParTxt ? `<span style="color:#93c5fd">${toParTxt}</span>` : ""}
-            <span class="fg-stars">★${p.totalStars}</span>
-            <span>${p.score}</span>
-          </div>
-        `;
-        this.scoreboard?.appendChild(row);
-      });
-    }
+    this.renderScoreboard(session);
 
     if (this.holePanel?.classList.contains("open")) {
       this.renderHoleGrid(session);
@@ -575,6 +612,25 @@ export class FantasyHud {
     if (this.pgaScorecard?.isOpen()) {
       this.pgaScorecard.render(L(this.theme.titleSv, this.theme.titleEn), this.holes, session);
     }
+  }
+
+  private renderScoreboard(session: FantasySession): void {
+    if (!this.scoreboard) return;
+    const pars = this.holes.map((h) => h.par ?? 4);
+    this.scoreboard.innerHTML = "";
+    session.players.forEach((p, idx) => {
+      const active = idx === session.activePlayerIndex;
+      const row = document.createElement("div");
+      row.className = "fg-player-row" + (active ? " active" : "");
+      const toPar = getPlayerTotalStrokes(p) > 0 ? getPlayerToPar(p, pars) : 0;
+      const toParTxt = toPar === 0 ? "E" : toPar > 0 ? `+${toPar}` : `${toPar}`;
+      const col = toPar < 0 ? "#f87171" : toPar > 0 ? "#93c5fd" : "#f8fafc";
+      const stroke = active && this.lastTelemetry ? `<span class="fg-p-stroke">${L("Slag", "Stroke")} ${this.lastTelemetry.stroke}</span>` : "";
+      row.innerHTML =
+        `<div class="fg-p-left"><span class="fg-p-dot" style="background:${p.color}"></span><span>${p.name}</span></div>` +
+        `<div class="fg-p-right">${stroke}<span class="fg-p-topar" style="color:${col}">${toParTxt}</span></div>`;
+      this.scoreboard?.appendChild(row);
+    });
   }
 
   private renderHoleGrid(session: FantasySession): void {
@@ -656,18 +712,16 @@ export class FantasyHud {
       '<span class="fg-wind-mode">' + getWindLabel(wind.mode, loc) + '</span>';
   }
 
-  showShotTelemetry(data: { carryM: number; totalM: number; ballSpeedMs: number; peakM: number; offlineM: number; shape?: string; toPinM?: number }): void {
+  showShotTelemetry(data: { carryM: number; totalM: number; ballSpeedMs: number; peakM: number; offlineM: number; shape?: string; toPinM?: number; launchDeg?: number }): void {
     if (!this.shotBarEl) return;
     const mph = data.ballSpeedMs * 2.236936;
     const sideDir = Math.abs(data.offlineM) < 0.2 ? "" : data.offlineM < 0 ? "L" : "R";
     this.shotBarEl.innerHTML = [
-      '<div class="fg-shot-item accent"><span class="fg-shot-lbl">CARRY</span><span class="fg-shot-val">' + data.carryM.toFixed(1) + 'm</span></div>',
-      '<div class="fg-shot-item"><span class="fg-shot-lbl">TOTAL</span><span class="fg-shot-val">' + data.totalM.toFixed(1) + 'm</span></div>',
+      '<div class="fg-shot-item accent"><span class="fg-shot-lbl">CARRY</span><span class="fg-shot-val">' + data.carryM.toFixed(0) + ' m</span></div>',
+      '<div class="fg-shot-item"><span class="fg-shot-lbl">TOTAL</span><span class="fg-shot-val">' + data.totalM.toFixed(0) + ' m</span></div>',
       '<div class="fg-shot-item"><span class="fg-shot-lbl">' + L("BOLLHAST.", "BALL SPD") + '</span><span class="fg-shot-val">' + mph.toFixed(0) + ' mph</span></div>',
-      '<div class="fg-shot-item"><span class="fg-shot-lbl">PEAK</span><span class="fg-shot-val">' + data.peakM.toFixed(1) + 'm</span></div>',
+      data.launchDeg !== undefined ? '<div class="fg-shot-item"><span class="fg-shot-lbl">LAUNCH</span><span class="fg-shot-val">' + data.launchDeg.toFixed(1) + '°</span></div>' : '',
       '<div class="fg-shot-item"><span class="fg-shot-lbl">' + L("SIDLED", "OFFLINE") + '</span><span class="fg-shot-val">' + Math.abs(data.offlineM).toFixed(1) + sideDir + '</span></div>',
-      data.shape ? '<div class="fg-shot-item"><span class="fg-shot-lbl">' + L("FORM", "SHAPE") + '</span><span class="fg-shot-val">' + data.shape + '</span></div>' : '',
-      data.toPinM !== undefined ? '<div class="fg-shot-item"><span class="fg-shot-lbl">' + L("TILL FLAGG", "TO PIN") + '</span><span class="fg-shot-val">' + data.toPinM.toFixed(data.toPinM < 20 ? 1 : 0) + 'm</span></div>' : '',
     ].join("");
     this.shotBarEl.classList.add("show");
     if (this.shotBarTimer) window.clearTimeout(this.shotBarTimer);
