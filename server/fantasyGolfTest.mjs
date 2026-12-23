@@ -75,13 +75,18 @@ for (const [id, holes] of allHoleSets) {
     const h = holes[i];
     assert.equal(h.holeNumber, i + 1, `${id} holeNumber sequence`);
     assert(h.par === 3 || h.par === 4 || h.par === 5, `${id} hole ${i + 1} valid par`);
-    assert(h.distanceM >= 65 && h.distanceM <= 260, `${id} hole ${i + 1} realistic golf distance`);
+    // Every course is built from a real course layout at full size: the par has to make sense for the length.
+    const [lo, hi] = h.par === 3 ? [90, 255] : h.par === 4 ? [215, 500] : [400, 620];
+    assert(h.distanceM >= lo && h.distanceM <= hi, `${id} hole ${i + 1}: par ${h.par} at ${h.distanceM} m is not a logical golf hole`);
     assert(h.nameSv.length > 0 && h.nameEn.length > 0, `${id} hole ${i + 1} bilingual names`);
     assert(h.tipSv.length > 0 && h.tipEn.length > 0, `${id} hole ${i + 1} bilingual tips`);
     assert(h.waypoints.length >= 3, `${id} hole ${i + 1} spline waypoints`);
     totalPar += h.par;
   }
-  assert.equal(totalPar, 72, `${id} must be a Par 72 championship 18-hole course`);
+  assert(totalPar >= 70 && totalPar <= 73, `${id} must be a championship 18-hole course (par 70-73, the real course's own par), got ${totalPar}`);
+  const lengths = holes.map((h) => h.distanceM);
+  assert(Math.max(...lengths) - Math.min(...lengths) > 250, `${id} must mix short and long holes like a real course`);
+  assert(holes.filter((h) => h.par === 3).length >= 3 && holes.filter((h) => h.par === 5).length >= 2, `${id} must have par 3s and par 5s`);
   totalHoles += holes.length;
 }
 assert.equal(totalHoles, 180, "Must have 90 handcrafted golf holes across 5 worlds");
@@ -97,14 +102,37 @@ for (const [id, holes] of allHoleSets) {
   const mid = field.samples[Math.floor(field.samples.length * 0.5)];
   assert.equal(field.sampleSurface(mid.x, mid.z), "fairway", `${id} mid-corridor must be fairway`);
 
-  // Bunkers must classify as bunker and be recessed below lip
-  const b0 = hole1.bunkers[0];
-  assert.equal(field.sampleSurface(b0.x, b0.z), "bunker", `${id} bunker classification`);
+  // Bunkers must classify as bunker and be recessed below lip (first hole of the course that has one)
+  const bunkerHole = holes.find((h) => h.bunkers.length > 0);
+  assert.ok(bunkerHole, `${id} must have bunkers`);
+  const bField = new CourseField(bunkerHole, id);
+  const b0 = bunkerHole.bunkers[0];
+  assert.equal(bField.sampleSurface(b0.x, b0.z), "bunker", `${id} bunker classification`);
 
-  // Water hazards must classify as water and be carved below waterLevel
-  const w0 = hole1.waterHazards[0];
-  assert.equal(field.sampleSurface(w0.x, w0.z), "water", `${id} water classification`);
-  assert(field.sampleHeight(w0.x, w0.z) < field.waterLevel, `${id} water basin below waterLevel`);
+  // Water hazards must classify as water and be carved below waterLevel (a course without water has none to check)
+  const waterHole = holes.find((h) => h.waterHazards.some((w) => w.kind !== "bay"));
+  if (waterHole) {
+    const wField = new CourseField(waterHole, id);
+    const w0 = waterHole.waterHazards.find((w) => w.kind !== "bay");
+    assert.equal(wField.sampleSurface(w0.x, w0.z), "water", `${id} water classification`);
+    assert(wField.sampleHeight(w0.x, w0.z) < wField.waterLevel, `${id} water basin below waterLevel`);
+  }
+
+  // Every hole of the course is playable: tee and green are what they say, and the middle of the
+  // line of play is never under water or in the sand unless the real hole has a forced carry there.
+  for (const h of holes) {
+    const f = new CourseField(h, id);
+    assert.equal(f.sampleSurface(h.teePos[0], h.teePos[1]), "tee", `${id} hole ${h.holeNumber} tee surface`);
+    assert.equal(f.sampleSurface(h.greenPos[0], h.greenPos[1]), "green", `${id} hole ${h.holeNumber} green surface`);
+    let dry = 0;
+    for (let k = 1; k <= 9; k++) {
+      const p = f.samples[Math.floor(f.samples.length * (k / 10))];
+      const surf = f.sampleSurface(p.x, p.z);
+      if (surf === "fairway" || surf === "fringe" || surf === "green" || surf === "tee") dry++;
+    }
+    // (a par 3 may be all carry, as the 16th at Augusta is)
+    assert(dry >= (h.par === 3 ? 2 : 6), `${id} hole ${h.holeNumber}: only ${dry}/9 of the line of play is short grass`);
+  }
 
   // Far flanking terrain (non-coastal) must be rough or cliff and have upward-pointing normal
   const n = field.sampleNormal(mid.x, mid.z);
