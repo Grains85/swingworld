@@ -207,7 +207,7 @@ function buildInstancedOrganicCanopyTrees(
   // Primary lush deciduous/tropical botanical leaf-cluster cards
   const primaryVariant = leafVariantForTheme(theme);
   const leafTex = getBotanicalLeafClusterTexture(primaryVariant);
-  const leafCardGeo = new THREE.PlaneGeometry(3.5, 3.5);
+  const leafCardGeo = new THREE.PlaneGeometry(3.95, 3.95);
   const leafMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: leafTex ?? undefined,
@@ -223,23 +223,28 @@ function buildInstancedOrganicCanopyTrees(
   const blossomTrees = useBlossomAccent ? trees.filter((t) => t.tint > 0.82) : [];
   const greenTrees = useBlossomAccent ? trees.filter((t) => t.tint <= 0.82) : trees;
 
-  const cardsPerTree = 14;
+  const cardsPerTree = 18;
   const cardOffsets: [number, number, number, number, number, number][] = [
-    // [ox, oy, oz, scale, rotX, rotY] — layered irregular natural crown
-    [0.0, 6.9, 0.0, 1.18, 0.12, 0.0],
-    [0.0, 6.8, 0.0, 1.14, -0.10, Math.PI * 0.52],
-    [-1.35, 5.9, 0.55, 1.04, 0.24, 0.45],
-    [-1.25, 5.7, 0.65, 0.98, -0.18, 2.02],
-    [1.42, 5.8, -0.45, 1.06, 0.22, 1.18],
-    [1.30, 5.6, -0.55, 0.96, -0.20, 2.74],
-    [0.35, 5.6, 1.42, 1.02, 0.28, 0.82],
-    [-0.45, 5.5, -1.38, 1.04, -0.26, 2.38],
-    [-1.75, 4.7, -0.75, 0.92, 0.34, 0.25],
-    [1.70, 4.8, 0.85, 0.90, -0.32, 1.85],
-    [0.85, 4.6, -1.55, 0.88, 0.26, 2.95],
-    [-0.88, 4.7, 1.55, 0.86, -0.28, 1.35],
-    [0.15, 7.8, -0.15, 0.86, 0.18, 0.65],
-    [-0.15, 7.7, 0.20, 0.84, -0.16, 2.22],
+    // [ox, oy, oz, scale, rotX, rotY] — full-bodied lush forest crown
+    [0.0, 6.8, 0.0, 1.22, 0.12, 0.0],
+    [0.0, 6.7, 0.0, 1.18, -0.10, Math.PI * 0.52],
+    [-1.4, 5.8, 0.55, 1.08, 0.24, 0.45],
+    [-1.3, 5.6, 0.65, 1.02, -0.18, 2.02],
+    [1.45, 5.7, -0.45, 1.10, 0.22, 1.18],
+    [1.35, 5.5, -0.55, 1.00, -0.20, 2.74],
+    [0.35, 5.5, 1.45, 1.06, 0.28, 0.82],
+    [-0.45, 5.4, -1.42, 1.08, -0.26, 2.38],
+    [-1.8, 4.5, -0.75, 0.98, 0.34, 0.25],
+    [1.75, 4.6, 0.85, 0.96, -0.32, 1.85],
+    [0.88, 4.4, -1.58, 0.94, 0.26, 2.95],
+    [-0.92, 4.5, 1.58, 0.92, -0.28, 1.35],
+    [0.15, 7.9, -0.15, 0.92, 0.18, 0.65],
+    [-0.15, 7.8, 0.20, 0.90, -0.16, 2.22],
+    // Extra lower-mid skirt leaves so trunks blend organically into dense foliage
+    [-1.15, 3.8, 1.1, 0.94, 0.22, 0.78],
+    [1.15, 3.9, -1.1, 0.94, -0.22, 2.35],
+    [1.1, 3.7, 1.05, 0.90, 0.18, 1.55],
+    [-1.1, 3.8, -1.05, 0.90, -0.18, 3.05],
   ];
 
   const dummy = new THREE.Object3D();
@@ -348,7 +353,7 @@ function buildInstancedTropicalPalms(
 
   // Curved ringed palm trunk (7 stacked tapered segments forming a graceful tropical arch)
   const barkTex = getBarkTexture();
-  const segGeo = new THREE.CylinderGeometry(0.19, 0.25, 1.32, 8);
+  const segGeo = new THREE.CylinderGeometry(0.21, 0.26, 1.48, 10);
   segGeo.translate(0, 0.66, 0);
   const trunkMat = new THREE.MeshStandardMaterial({
     color: theme === "pirate-island" ? 0x8f7454 : 0x7b6346,
@@ -358,7 +363,7 @@ function buildInstancedTropicalPalms(
 
   // Feathered alpha-cutout coconut palm frond card (arched along its length!)
   const frondTex = getPalmFrondTexture();
-  const frondGeo = new THREE.PlaneGeometry(2.3, 4.4, 2, 6);
+  const frondGeo = new THREE.PlaneGeometry(2.95, 4.7, 2, 6);
   const fPos = frondGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < fPos.count; i++) {
     const y = fPos.getY(i) + 2.2; // 0 at stem base .. 4.4 at tip
@@ -419,7 +424,7 @@ function buildInstancedTropicalPalms(
       const t = s / segsPerTree;
       const tilt = t * curveAmt * 4.2;
       const rad = (1.14 - t * 0.44) * tr.scale;
-      const segH = 1.24 * tr.scale;
+      const segH = 1.12 * tr.scale;
 
       dummy.position.set(cx, cy, cz);
       dummy.rotation.set(Math.sin(curveDir) * tilt, curveDir, -Math.cos(curveDir) * tilt);

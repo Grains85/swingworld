@@ -676,7 +676,7 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
       metalness: 0.02,
     });
     const frontBeamGeo = new THREE.BoxGeometry(9.6, 0.32, 0.34);
-    const lowerBeamGeo = new THREE.BoxGeometry(8.8, 0.28, 0.30);
+    const lowerBeamGeo = new THREE.BoxGeometry(8.8, 0.52, 0.32);
     const sideCurbGeo = new THREE.BoxGeometry(0.28, 0.24, 6.2);
     disposables.push(timberMat, frontBeamGeo, lowerBeamGeo, sideCurbGeo);
 
@@ -701,10 +701,16 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
     const fwdWorldX = hole.teePos[0] + Math.sin(field.teeHeading) * fwdDist;
     const fwdWorldZ = hole.teePos[1] - Math.cos(field.teeHeading) * fwdDist;
     const fwdGroundY = field.sampleHeight(fwdWorldX, fwdWorldZ);
-    if (fwdGroundY > field.waterLevel + 0.45) {
+    const beamDist = fwdDist + 2.6;
+    const beamWorldX = hole.teePos[0] + Math.sin(field.teeHeading) * beamDist;
+    const beamWorldZ = hole.teePos[1] - Math.cos(field.teeHeading) * beamDist;
+    const beamGroundY = field.sampleHeight(beamWorldX, beamWorldZ);
+    if (fwdGroundY > field.waterLevel + 0.45 && beamGroundY > field.waterLevel + 0.35) {
       const fwdRelY = fwdGroundY - teeY;
+      const beamRelY = beamGroundY - teeY;
       const lowerBeam = new THREE.Mesh(lowerBeamGeo, timberMat);
-      lowerBeam.position.set(0, fwdRelY + 0.02, -fwdDist - 2.6);
+      // Embedded firmly into the actual terrain height at beamDist (zero floating gap!)
+      lowerBeam.position.set(0, beamRelY - 0.08, -beamDist);
       lowerBeam.castShadow = true;
       lowerBeam.receiveShadow = true;
       teeGroup.add(lowerBeam);

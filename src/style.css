@@ -1516,7 +1516,7 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
 .gsp-sidebar {
   background: rgba(7, 27, 38, 0.94);
   border-left: 1px solid rgba(56, 189, 248, 0.16);
-  padding: 24px 24px 20px;
+  padding: 24px 24px 66px;
   display: flex;
   flex-direction: column;
   gap: 20px;

@@ -291,16 +291,16 @@ export class FantasyCourseMode implements GameMode {
 
     const dirX = Math.sin(this.aimHeading);
     const dirZ = -Math.cos(this.aimHeading);
-    const camX = this.ballPos.x - dirX * 7.2;
-    const camZ = this.ballPos.z - dirZ * 7.2;
+    const camX = this.ballPos.x - dirX * 8.4;
+    const camZ = this.ballPos.z - dirZ * 8.4;
     const groundAtCam = this.field.sampleHeight(camX, camZ);
-    const camY = Math.max(this.ballPos.y + 3.4, groundAtCam + 2.8);
+    const camY = Math.max(this.ballPos.y + 3.55, groundAtCam + 2.95);
 
     this.camTargetPos.set(camX, camY, camZ);
-    const lookDist = Math.min(55, Math.max(20, Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z) * 0.55));
+    const lookDist = Math.min(48, Math.max(18, Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z) * 0.45));
     const lookX = this.ballPos.x + dirX * lookDist;
     const lookZ = this.ballPos.z + dirZ * lookDist;
-    const lookY = this.field.sampleHeight(lookX, lookZ) + 2.2;
+    const lookY = this.field.sampleHeight(lookX, lookZ) + 0.45;
     this.camLookAt.set(lookX, lookY, lookZ);
 
     if (snapCamera) {
