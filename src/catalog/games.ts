@@ -159,7 +159,7 @@ export const GAMES: Record<string, GameDef> = {
   "magic-golf": {
     id: "magic-golf",
     name: "Magiska Äventyrsgolfen",
-    tagline: "9 sagohål med studssvampar, regnbågsbroar, enhörningar, drake och skattkistor",
+    tagline: "18 sagohål med studssvampar, regnbågsbroar, enhörningar, drake och skattkistor",
     group: "fantasy-golf",
     status: "active",
     preview: "/menu/adventure.jpg",
@@ -168,7 +168,7 @@ export const GAMES: Record<string, GameDef> = {
   "dino-safari": {
     id: "dino-safari",
     name: "Dino-Safari",
-    tagline: "9 jurassiska banor — mata Triceratops, kläck dino-ägg och nå T-Rex vulkan!",
+    tagline: "18 jurassiska golfhål — mata Triceratops, kläck dino-ägg och nå T-Rex vulkan!",
     group: "fantasy-golf",
     status: "active",
     preview: "/menu/adventure.jpg",
@@ -177,7 +177,7 @@ export const GAMES: Record<string, GameDef> = {
   "pirate-island": {
     id: "pirate-island",
     name: "Piratön",
-    tagline: "9 karibiska kanonhål — vattenstuds, kruttunne-kedjor, Kraken och skattkistor!",
+    tagline: "18 karibiska kusthål — vattenstuds, kruttunne-kedjor, Kraken och skattkistor!",
     group: "fantasy-golf",
     status: "active",
     preview: "/menu/adventure.jpg",
@@ -186,7 +186,7 @@ export const GAMES: Record<string, GameDef> = {
   "space-hop": {
     id: "space-hop",
     name: "Rymdhopp",
-    tagline: "9 planethål med låg gravitation — warp-ringar, asteroid-flipper och UFO:n!",
+    tagline: "18 planethål med låg gravitation — warp-ringar, asteroid-flipper och UFO:n!",
     group: "fantasy-golf",
     status: "active",
     preview: "/menu/adventure.jpg",
@@ -195,7 +195,7 @@ export const GAMES: Record<string, GameDef> = {
   "candy-land": {
     id: "candy-land",
     name: "Godislandet",
-    tagline: "9 kalashål med jätte-piñator, polkagrisramper, gummibjörnar och godisregn!",
+    tagline: "18 golfhål med jätte-piñator, polkagrisramper, gummibjörnar och godisregn!",
     group: "fantasy-golf",
     status: "active",
     preview: "/menu/adventure.jpg",

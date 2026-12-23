@@ -1,753 +1,354 @@
-import * as THREE from "three";
-import { L } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
-import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
-import { clamp } from "../../core/events";
-import { GsproFollowTracker } from "../../core/gsproFollow";
-import { isKidsMode } from "../../core/playerProfile";
-import { launchFromShot } from "../../physics/launch";
-import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
-import type { GameMode, ModeContext } from "../types";
-import { FantasyFxSystem } from "./fantasyFx";
-import { FantasyHud, type FantasyHoleMeta, type FantasyWorldTheme } from "./fantasyHud";
-import {
-  advanceFantasyHole,
-  advanceToNextPlayer,
-  createFantasySession,
-  recordFantasyShot,
-  selectFantasyHole,
-  setFantasyPlayerCount,
-  type FantasySession,
-} from "./fantasyMultiplayer";
-import {
-  computeFantasyLaunch,
-  createFantasyBall,
-  resolveBarrelChain,
-  stepFantasyBall,
-  type FantasyBallState,
-} from "./fantasyPhysics";
-import {
-  getCaribbeanWaterTextures,
-  getPirateDeckTextures,
-  getRumBarrelTextures,
-  getTreasureWoodTextures,
-  getTropicalSandTextures,
-} from "./fantasyTextures";
+import type { ModeContext } from "../types";
+import { FantasyCourseMode } from "./course/courseEngine";
+import type { GolfHoleSpec } from "./course/courseTypes";
 
-type PirateTargetDef = {
-  kind: "raft" | "duck" | "barrel" | "kraken" | "chest";
-  x: number;
-  z: number;
-  radius: number;
-  points: number;
-};
+export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
+  // ================= FRONT 9 (UT 1–9 · PAR 36) =================
+  {
+    holeNumber: 1, par: 4, distanceM: 144, coastal: true,
+    nameSv: "Karibiska Viken", nameEn: "Caribbean Cove",
+    tipSv: "Kusthål längs turkost hav — studsa kanonkulan över vattnet eller spela säkert på fairway!",
+    tipEn: "Coastal opener along turquoise waters — skip across the cove or play the fairway!",
+    teePos: [0, 0], greenPos: [8, -144], greenRadius: 11.5, fairwayWidth: 22,
+    waypoints: [[0, 0], [-2, -48], [4, -96], [8, -144]],
+    teeElevation: 4.5, greenElevation: 2.0, hillAmplitude: 12,
+    bunkers: [
+      { x: 12, z: -86, rx: 5.5, rz: 7.5, rot: 0.2 },
+      { x: -6, z: -138, rx: 5.0, rz: 4.8, rot: -0.25 },
+    ],
+    waterHazards: [{ x: -24, z: -76, rx: 14, rz: 22, kind: "bay" }],
+    features: [
+      { kind: "barrel", x: -8, z: -72, radius: 2.2 },
+      { kind: "treasure", x: 19, z: -136, radius: 2.2 },
+    ],
+    signatureLandmark: "galleon",
+  },
+  {
+    holeNumber: 2, par: 3, distanceM: 86, coastal: true,
+    nameSv: "Fyrklippan", nameEn: "Lighthouse Point",
+    tipSv: "Kort kust-par 3 över en turkos havsvik — håll linjen rakt mot flaggan!",
+    tipEn: "Scenic coastal par 3 across a turquoise inlet — carry it straight to the pin!",
+    teePos: [0, 0], greenPos: [-6, -86], greenRadius: 11.5, fairwayWidth: 18,
+    waypoints: [[0, 0], [-3, -43], [-6, -86]],
+    teeElevation: 6.0, greenElevation: 2.5, hillAmplitude: 13,
+    bunkers: [
+      { x: 6, z: -82, rx: 5.0, rz: 5.4, rot: 0.2 },
+      { x: -18, z: -88, rx: 4.6, rz: 5.8, rot: -0.2 },
+    ],
+    waterHazards: [{ x: -3, z: -52, rx: 32, rz: 11, rot: 0.08, kind: "bay" }],
+    hasBridge: true, bridgePos: [-3, -52],
+    features: [{ kind: "barrel", x: 8, z: -76, radius: 2.1 }],
+    signatureLandmark: "lighthouse",
+  },
+  {
+    holeNumber: 3, par: 5, distanceM: 220, coastal: true,
+    nameSv: "Galeonens Udde", nameEn: "Galleon Peninsula",
+    tipSv: "Svepande kust-par 5 som rundar bukten — skepp ohoj!",
+    tipEn: "Sweeping coastal par 5 hugging the bay — watch the pirate galleon!",
+    teePos: [0, 0], greenPos: [32, -216], greenRadius: 12, fairwayWidth: 22,
+    waypoints: [[0, 0], [-4, -70], [14, -144], [32, -216]],
+    teeElevation: 5.0, greenElevation: 3.0, hillAmplitude: 14,
+    bunkers: [
+      { x: 14, z: -96, rx: 5.8, rz: 8.0, rot: 0.3 },
+      { x: 20, z: -204, rx: 5.4, rz: 5.0, rot: -0.2 },
+      { x: 44, z: -212, rx: 5.0, rz: 6.4, rot: 0.15 },
+    ],
+    waterHazards: [{ x: -16, z: -150, rx: 16, rz: 24, kind: "bay" }],
+    features: [
+      { kind: "barrel", x: 12, z: -118, radius: 2.2 },
+      { kind: "barrel", x: 18, z: -124, radius: 2.2 },
+      { kind: "treasure", x: 42, z: -222, radius: 2.3 },
+    ],
+    signatureLandmark: "galleon",
+  },
+  {
+    holeNumber: 4, par: 4, distanceM: 156, coastal: true,
+    nameSv: "Palmstranden", nameEn: "Coconut Beach",
+    tipSv: "Mjuk vänstersväng mellan vit sand och vajande kokospalmer.",
+    tipEn: "Gentle dogleg left between white-sand bunkers and swaying coconut palms.",
+    teePos: [0, 0], greenPos: [-22, -154], greenRadius: 11, fairwayWidth: 20,
+    waypoints: [[0, 0], [4, -55], [-8, -108], [-22, -154]],
+    teeElevation: 3.5, greenElevation: 3.0, hillAmplitude: 12,
+    bunkers: [
+      { x: -16, z: -92, rx: 5.6, rz: 7.5, rot: -0.3 },
+      { x: -9, z: -148, rx: 5.0, rz: 4.8, rot: 0.2 },
+    ],
+    waterHazards: [],
+    features: [{ kind: "treasure", x: -32, z: -146, radius: 2.2 }],
+    signatureLandmark: "lighthouse",
+  },
+  {
+    holeNumber: 5, par: 4, distanceM: 168, coastal: true,
+    nameSv: "Kanonkullen", nameEn: "Cannon Bluff",
+    tipSv: "Högt utslag från klippan ner mot kustfairway — spräng tunnorna för bonus!",
+    tipEn: "Elevated cliffside tee overlooking the coast — blast the rum barrels for bonus!",
+    teePos: [0, 0], greenPos: [10, -168], greenRadius: 11.5, fairwayWidth: 21,
+    waypoints: [[0, 0], [2, -58], [6, -116], [10, -168]],
+    teeElevation: 9.5, greenElevation: 2.0, hillAmplitude: 15,
+    bunkers: [
+      { x: -8, z: -116, rx: 5.5, rz: 7.4, rot: -0.2 },
+      { x: 22, z: -164, rx: 5.2, rz: 6.0, rot: 0.25 },
+    ],
+    waterHazards: [{ x: 22, z: -90, rx: 14, rz: 22, kind: "bay" }],
+    features: [
+      { kind: "barrel", x: -4, z: -88, radius: 2.2 },
+      { kind: "barrel", x: 14, z: -138, radius: 2.2 },
+    ],
+    signatureLandmark: "galleon",
+  },
+  {
+    holeNumber: 6, par: 3, distanceM: 94, coastal: true,
+    nameSv: "Skattkammarön", nameEn: "Treasure Atoll",
+    tipSv: "Äkta karibisk ö-green! Ett mjukt slag rakt mot pinnen belönas stort.",
+    tipEn: "True Caribbean island green! A crisp shot straight at the pin reaps the treasure.",
+    teePos: [0, 0], greenPos: [0, -94], greenRadius: 12.5, fairwayWidth: 16,
+    waypoints: [[0, 0], [0, -47], [0, -94]],
+    teeElevation: 4.5, greenElevation: 1.2, hillAmplitude: 10,
+    bunkers: [{ x: -11, z: -96, rx: 4.4, rz: 5.6, rot: 0.15 }],
+    waterHazards: [
+      { x: 0, z: -60, rx: 34, rz: 14, kind: "bay" },
+      { x: -24, z: -94, rx: 12, rz: 20, kind: "bay" },
+      { x: 24, z: -94, rx: 12, rz: 20, kind: "bay" },
+    ],
+    hasBridge: true, bridgePos: [0, -60],
+    features: [{ kind: "treasure", x: 11, z: -90, radius: 2.2 }],
+    signatureLandmark: "lighthouse",
+  },
+  {
+    holeNumber: 7, par: 5, distanceM: 230, coastal: true,
+    nameSv: "Smugglarpasset", nameEn: "Smuggler's Passage",
+    tipSv: "Dubbelkurva över två smala näs — korta av med vattenstuds eller spela klokt!",
+    tipEn: "S-curve across two coastal headlands — dare a water skip or play smart!",
+    teePos: [0, 0], greenPos: [-12, -228], greenRadius: 12, fairwayWidth: 22,
+    waypoints: [[0, 0], [18, -76], [-18, -156], [-12, -228]],
+    teeElevation: 5.0, greenElevation: 4.5, hillAmplitude: 15,
+    bunkers: [
+      { x: 4, z: -84, rx: 5.5, rz: 7.5, rot: 0.25 },
+      { x: -2, z: -158, rx: 5.8, rz: 7.2, rot: -0.3 },
+      { x: -24, z: -222, rx: 5.2, rz: 6.0, rot: 0.1 },
+    ],
+    waterHazards: [{ x: 24, z: -165, rx: 16, rz: 24, kind: "bay" }],
+    features: [
+      { kind: "barrel", x: 16, z: -92, radius: 2.2 },
+      { kind: "treasure", x: -22, z: -182, radius: 2.2 },
+    ],
+    signatureLandmark: "galleon",
+  },
+  {
+    holeNumber: 8, par: 4, distanceM: 148, coastal: true,
+    nameSv: "Korallklippan", nameEn: "Coral Cliff",
+    tipSv: "Uppförs-inspel mot solig klippgreen vaktad av kritvita sandbunkrar.",
+    tipEn: "Uphill approach to a sunny cliffside green guarded by white-sand bunkers.",
+    teePos: [0, 0], greenPos: [14, -146], greenRadius: 11, fairwayWidth: 20,
+    waypoints: [[0, 0], [4, -52], [10, -100], [14, -146]],
+    teeElevation: 1.5, greenElevation: 7.5, hillAmplitude: 14,
+    bunkers: [
+      { x: 2, z: -136, rx: 5.0, rz: 4.5, rot: -0.25 },
+      { x: 26, z: -142, rx: 5.0, rz: 5.5, rot: 0.25 },
+    ],
+    waterHazards: [],
+    features: [{ kind: "barrel", x: -6, z: -84, radius: 2.2 }],
+    signatureLandmark: "lighthouse",
+  },
+  {
+    holeNumber: 9, par: 4, distanceM: 174, coastal: true,
+    nameSv: "Kaptenshamnen", nameEn: "Captain's Harbor",
+    tipSv: "Avslutning på första nio med piratskeppet för ankar i viken!",
+    tipEn: "Front-9 finale with the pirate galleon anchored just off the green!",
+    teePos: [0, 0], greenPos: [-6, -174], greenRadius: 12, fairwayWidth: 21,
+    waypoints: [[0, 0], [-4, -60], [-8, -118], [-6, -174]],
+    teeElevation: 3.5, greenElevation: 3.0, hillAmplitude: 13,
+    bunkers: [
+      { x: 10, z: -102, rx: 5.4, rz: 7.8, rot: 0.2 },
+      { x: -19, z: -168, rx: 5.2, rz: 6.0, rot: -0.2 },
+    ],
+    waterHazards: [{ x: 14, z: -146, rx: 14, rz: 18, kind: "bay" }],
+    features: [
+      { kind: "barrel", x: -10, z: -110, radius: 2.2 },
+      { kind: "treasure", x: -18, z: -180, radius: 2.2 },
+    ],
+    signatureLandmark: "galleon",
+  },
 
-type PirateHoleConfig = FantasyHoleMeta & {
-  targets: PirateTargetDef[];
-  hasIsland?: boolean;
-  hasGhostShip?: boolean;
-};
-
-export const PIRATE_ISLAND_HOLES: PirateHoleConfig[] = [
+  // ================= BACK 9 (IN 10–18 · PAR 36) =================
   {
-    nameSv: "Vikstudsen",
-    nameEn: "Cove Skim",
-    tipSv: "Skjut flacka kanonskott så kulan studsar på vattnet rakt in i piratflottarna!",
-    tipEn: "Fire low cannonballs to skip across the turquoise water into pirate rafts!",
-    distanceM: 40,
-    targets: [
-      { kind: "raft", x: -5, z: -26, radius: 4.0, points: 220 },
-      { kind: "barrel", x: 0, z: -32, radius: 3.4, points: 260 },
-      { kind: "chest", x: 0, z: -40, radius: 4.4, points: 450 },
+    holeNumber: 10, par: 4, distanceM: 162, coastal: true,
+    nameSv: "Skeppsbrottsviken", nameEn: "Shipwreck Cove",
+    tipSv: "Sista nio startar längs klippkanten — håll vänster om högervattnet!",
+    tipEn: "Back 9 opens along the sea cliffs — stay left of the right bay!",
+    teePos: [0, 0], greenPos: [-16, -160], greenRadius: 11, fairwayWidth: 19,
+    waypoints: [[0, 0], [-2, -55], [-10, -110], [-16, -160]],
+    teeElevation: 5.0, greenElevation: 2.5, hillAmplitude: 14,
+    bunkers: [
+      { x: -24, z: -102, rx: 5.5, rz: 7.2, rot: -0.25 },
+      { x: -4, z: -154, rx: 5.0, rz: 5.2, rot: 0.2 },
     ],
+    waterHazards: [{ x: 18, z: -92, rx: 14, rz: 20, kind: "bay" }],
+    features: [{ kind: "barrel", x: -14, z: -86, radius: 2.2 }],
+    signatureLandmark: "lighthouse",
   },
   {
-    nameSv: "Badanks-armadan",
-    nameEn: "Rubber Duck Armada",
-    tipSv: "Sänk jättebadankorna och spräng tunnorna i viken!",
-    tipEn: "Splash the giant rubber ducks and blast the floating barrels!",
-    distanceM: 45,
-    targets: [
-      { kind: "duck", x: -7, z: -28, radius: 4.2, points: 250 },
-      { kind: "duck", x: 7, z: -30, radius: 4.2, points: 250 },
-      { kind: "barrel", x: 0, z: -35, radius: 3.6, points: 260 },
-      { kind: "chest", x: 0, z: -45, radius: 4.4, points: 480 },
+    holeNumber: 11, par: 3, distanceM: 102, coastal: true,
+    nameSv: "Krakens Sund", nameEn: "Kraken Strait",
+    tipSv: "Dramatiskt par 3 över havssundet — ren bollträff tar dig rakt på green!",
+    tipEn: "Dramatic par 3 across the strait — pure contact carries right onto the green!",
+    teePos: [0, 0], greenPos: [8, -102], greenRadius: 11.5, fairwayWidth: 18,
+    waypoints: [[0, 0], [4, -51], [8, -102]],
+    teeElevation: 6.5, greenElevation: 2.0, hillAmplitude: 13,
+    bunkers: [
+      { x: -5, z: -98, rx: 5.0, rz: 5.5, rot: -0.2 },
+      { x: 20, z: -106, rx: 4.8, rz: 5.8, rot: 0.25 },
     ],
+    waterHazards: [{ x: 4, z: -70, rx: 32, rz: 11, rot: -0.1, kind: "bay" }],
+    hasBridge: true, bridgePos: [4, -70],
+    features: [{ kind: "treasure", x: -6, z: -90, radius: 2.2 }],
+    signatureLandmark: "galleon",
   },
   {
-    nameSv: "Tunn-kedjan",
-    nameEn: "Rum Barrel Chain",
-    tipSv: "Träffa EN kruttunna så utlöser du en gigantisk kedjereaktion!",
-    tipEn: "Hit ONE rum barrel to trigger a massive chain-reaction explosion!",
-    distanceM: 50,
-    targets: [
-      { kind: "barrel", x: -6, z: -30, radius: 3.6, points: 250 },
-      { kind: "barrel", x: 0, z: -34, radius: 3.6, points: 250 },
-      { kind: "barrel", x: 6, z: -38, radius: 3.6, points: 250 },
-      { kind: "barrel", x: 0, z: -43, radius: 3.6, points: 250 },
-      { kind: "chest", x: 0, z: -50, radius: 4.4, points: 500 },
+    holeNumber: 12, par: 5, distanceM: 226, coastal: true,
+    nameSv: "Guldstrandens Båge", nameEn: "Gold Coast Arc",
+    tipSv: "Högt utslag ner mot lång kustfairway — våga gå för green på två!",
+    tipEn: "Elevated tee dropping to a sweeping coastal fairway — go for it in two!",
+    teePos: [0, 0], greenPos: [26, -222], greenRadius: 12, fairwayWidth: 22,
+    waypoints: [[0, 0], [6, -74], [18, -148], [26, -222]],
+    teeElevation: 9.0, greenElevation: 2.0, hillAmplitude: 15,
+    bunkers: [
+      { x: -6, z: -96, rx: 5.5, rz: 8.0, rot: -0.2 },
+      { x: 28, z: -158, rx: 5.8, rz: 7.4, rot: 0.3 },
+      { x: 14, z: -216, rx: 5.2, rz: 5.0, rot: -0.15 },
     ],
+    waterHazards: [{ x: -12, z: -186, rx: 14, rz: 22, kind: "bay" }],
+    features: [
+      { kind: "barrel", x: 14, z: -116, radius: 2.2 },
+      { kind: "treasure", x: 38, z: -214, radius: 2.2 },
+    ],
+    signatureLandmark: "lighthouse",
   },
   {
-    nameSv: "Kraken-viken",
-    nameEn: "Kraken Bay",
-    tipSv: "Träffa Kraken-tentaklerna som guppar upp ur havet!",
-    tipEn: "Blast the giant Kraken tentacles rising from the waves!",
-    distanceM: 54,
-    targets: [
-      { kind: "kraken", x: -6, z: -32, radius: 4.4, points: 340 },
-      { kind: "kraken", x: 6, z: -38, radius: 4.4, points: 340 },
-      { kind: "barrel", x: 0, z: -44, radius: 3.6, points: 260 },
-      { kind: "chest", x: 0, z: -54, radius: 4.5, points: 500 },
+    holeNumber: 13, par: 4, distanceM: 152, coastal: true,
+    nameSv: "Lagunpromenaden", nameEn: "Lagoon Promenade",
+    tipSv: "Hav längs hela vänstersidan — Pebble Beach-känsla på varje sving!",
+    tipEn: "Ocean borders the entire left side — pure Pebble Beach drama!",
+    teePos: [0, 0], greenPos: [-10, -152], greenRadius: 11, fairwayWidth: 20,
+    waypoints: [[0, 0], [6, -54], [2, -106], [-10, -152]],
+    teeElevation: 3.5, greenElevation: 2.5, hillAmplitude: 12,
+    bunkers: [
+      { x: 14, z: -98, rx: 5.0, rz: 7.2, rot: 0.2 },
+      { x: 3, z: -150, rx: 5.2, rz: 4.8, rot: 0.15 },
     ],
+    waterHazards: [{ x: -19, z: -102, rx: 15, rz: 36, rot: 0.1, kind: "bay" }],
+    features: [{ kind: "barrel", x: 8, z: -118, radius: 2.2 }],
+    signatureLandmark: "galleon",
   },
   {
-    nameSv: "Skeppsvraksrevet",
-    nameEn: "Shipwreck Reef",
-    tipSv: "Studsa förbi skeppsvraket och spräng tunnorna på revet!",
-    tipEn: "Skip past the shipwreck and blast the barrels on the reef!",
-    distanceM: 56,
-    hasIsland: true,
-    targets: [
-      { kind: "raft", x: -8, z: -30, radius: 4.0, points: 240 },
-      { kind: "barrel", x: -2, z: -38, radius: 3.6, points: 260 },
-      { kind: "barrel", x: 5, z: -42, radius: 3.6, points: 260 },
-      { kind: "chest", x: 0, z: -56, radius: 4.6, points: 520 },
+    holeNumber: 14, par: 4, distanceM: 166, coastal: true,
+    nameSv: "Korsarens Klippa", nameEn: "Corsair Bluff",
+    tipSv: "Klättrande fairway mot vindpinad klippgreen med tre bunkrar.",
+    tipEn: "Climbing fairway to a breezy bluff green guarded by three bunkers.",
+    teePos: [0, 0], greenPos: [18, -164], greenRadius: 11, fairwayWidth: 19,
+    waypoints: [[0, 0], [-6, -56], [8, -112], [18, -164]],
+    teeElevation: 2.5, greenElevation: 8.5, hillAmplitude: 16,
+    bunkers: [
+      { x: -12, z: -78, rx: 5.2, rz: 6.8, rot: -0.25 },
+      { x: 6, z: -156, rx: 5.5, rz: 4.8, rot: -0.2 },
+      { x: 29, z: -168, rx: 5.0, rz: 5.8, rot: 0.25 },
     ],
+    waterHazards: [],
+    features: [{ kind: "treasure", x: 28, z: -154, radius: 2.2 }],
+    signatureLandmark: "lighthouse",
   },
   {
-    nameSv: "Palmatollen",
-    nameEn: "Palm Atoll",
-    tipSv: "Skimma över lagunen hela vägen upp på palmatollens skattstrand!",
-    tipEn: "Skim across the lagoon right onto the palm atoll's treasure beach!",
-    distanceM: 60,
-    hasIsland: true,
-    targets: [
-      { kind: "duck", x: -6, z: -32, radius: 4.2, points: 260 },
-      { kind: "kraken", x: 6, z: -40, radius: 4.4, points: 340 },
-      { kind: "barrel", x: 0, z: -48, radius: 3.6, points: 280 },
-      { kind: "chest", x: 0, z: -60, radius: 4.6, points: 540 },
+    holeNumber: 15, par: 3, distanceM: 78, coastal: true,
+    nameSv: "Kompassrosen", nameEn: "Compass Rose",
+    tipSv: "Kort, knivskarpt par 3 omgivet av vita sandbunkrar och palmer.",
+    tipEn: "Short, surgical par 3 framed by bright white bunkers and leaning palms.",
+    teePos: [0, 0], greenPos: [-4, -78], greenRadius: 11.5, fairwayWidth: 18,
+    waypoints: [[0, 0], [-2, -40], [-4, -78]],
+    teeElevation: 6.0, greenElevation: 1.5, hillAmplitude: 13,
+    bunkers: [
+      { x: -15, z: -74, rx: 4.8, rz: 5.4, rot: -0.2 },
+      { x: 8, z: -82, rx: 4.8, rz: 5.4, rot: 0.2 },
     ],
+    waterHazards: [],
+    features: [{ kind: "barrel", x: 10, z: -64, radius: 2.1 }],
+    signatureLandmark: "galleon",
   },
   {
-    nameSv: "Sjöfortet",
-    nameEn: "Sea Fort",
-    tipSv: "Krossa krutdepån vid sjöfortet i en enda kanonsalva!",
-    tipEn: "Demolish the sea fort powder depot in one mighty cannon blast!",
-    distanceM: 64,
-    hasIsland: true,
-    targets: [
-      { kind: "barrel", x: -7, z: -38, radius: 3.6, points: 260 },
-      { kind: "barrel", x: 0, z: -42, radius: 3.6, points: 260 },
-      { kind: "barrel", x: 7, z: -46, radius: 3.6, points: 260 },
-      { kind: "raft", x: 0, z: -52, radius: 4.2, points: 280 },
-      { kind: "chest", x: 0, z: -64, radius: 4.8, points: 560 },
+    holeNumber: 16, par: 4, distanceM: 172, coastal: true,
+    nameSv: "Skattkartans Krök", nameEn: "Treasure Map Bend",
+    tipSv: "Skarp dogleg vänster runt viken — smart utslag ger dröminspel!",
+    tipEn: "Sharp dogleg left around the cove — a smart drive unlocks the green!",
+    teePos: [0, 0], greenPos: [-30, -168], greenRadius: 11.5, fairwayWidth: 20,
+    waypoints: [[0, 0], [4, -64], [-12, -120], [-30, -168]],
+    teeElevation: 5.5, greenElevation: 3.0, hillAmplitude: 14,
+    bunkers: [
+      { x: -14, z: -96, rx: 5.8, rz: 7.4, rot: -0.35 },
+      { x: -18, z: -162, rx: 5.0, rz: 5.0, rot: 0.2 },
     ],
+    waterHazards: [{ x: 20, z: -128, rx: 14, rz: 22, kind: "bay" }],
+    features: [{ kind: "barrel", x: -14, z: -116, radius: 2.2 }],
+    signatureLandmark: "lighthouse",
   },
   {
-    nameSv: "Spökgaleonen",
-    nameEn: "Ghost Galleon",
-    tipSv: "Beskjut spökgaleonen och dess Kraken-vakt!",
-    tipEn: "Fire broadsides at the glowing ghost galleon and its Kraken guard!",
-    distanceM: 68,
-    hasGhostShip: true,
-    targets: [
-      { kind: "kraken", x: -7, z: -36, radius: 4.5, points: 360 },
-      { kind: "barrel", x: 0, z: -44, radius: 3.8, points: 280 },
-      { kind: "barrel", x: 6, z: -50, radius: 3.8, points: 280 },
-      { kind: "chest", x: 0, z: -68, radius: 4.8, points: 600 },
+    holeNumber: 17, par: 4, distanceM: 158, coastal: true,
+    nameSv: "Piratbron", nameEn: "Buccaneer Bridge",
+    tipSv: "Vattenkanal skär framför green — studsa över eller flyg hela vägen!",
+    tipEn: "A sea channel cuts across the approach — skip across or fly the flag!",
+    teePos: [0, 0], greenPos: [10, -158], greenRadius: 11, fairwayWidth: 20,
+    waypoints: [[0, 0], [2, -56], [6, -108], [10, -158]],
+    teeElevation: 3.5, greenElevation: 3.0, hillAmplitude: 13,
+    bunkers: [
+      { x: -8, z: -92, rx: 5.2, rz: 6.8, rot: -0.15 },
+      { x: 22, z: -158, rx: 5.2, rz: 6.0, rot: 0.2 },
     ],
+    waterHazards: [{ x: 8, z: -128, rx: 30, rz: 10, rot: 0.12, kind: "bay" }],
+    hasBridge: true, bridgePos: [8, -128],
+    features: [{ kind: "barrel", x: 14, z: -96, radius: 2.2 }],
+    signatureLandmark: "galleon",
   },
   {
-    nameSv: "Svartskäggs Skattö",
-    nameEn: "Blackbeard's Treasure Island",
-    tipSv: "Piratfinal! Kedjespräng tunnorna, besegra Kraken och ta Svartskäggs guld!",
-    tipEn: "Pirate finale! Chain-blast the barrels, beat the Kraken & claim Blackbeard's gold!",
-    distanceM: 75,
-    hasIsland: true,
-    hasGhostShip: true,
-    targets: [
-      { kind: "duck", x: -8, z: -32, radius: 4.3, points: 280 },
-      { kind: "barrel", x: -4, z: -42, radius: 3.8, points: 280 },
-      { kind: "barrel", x: 3, z: -46, radius: 3.8, points: 280 },
-      { kind: "barrel", x: 0, z: -54, radius: 3.8, points: 280 },
-      { kind: "kraken", x: 8, z: -58, radius: 4.6, points: 380 },
-      { kind: "chest", x: 0, z: -74, radius: 5.2, points: 750 },
+    holeNumber: 18, par: 5, distanceM: 238, coastal: true,
+    nameSv: "Kaptenens Final", nameEn: "Captain's Finale",
+    tipSv: "Magnifik kustfinal! Två långa slag och ett rent inspel mot skattkistan!",
+    tipEn: "Magnificent coastal par 5 finale! Two bold shots and a crisp approach for glory!",
+    teePos: [0, 0], greenPos: [0, -238], greenRadius: 13, fairwayWidth: 23,
+    waypoints: [[0, 0], [-10, -80], [10, -162], [0, -238]],
+    teeElevation: 5.0, greenElevation: 4.5, hillAmplitude: 15,
+    bunkers: [
+      { x: 12, z: -92, rx: 5.8, rz: 8.2, rot: 0.2 },
+      { x: -14, z: -168, rx: 5.8, rz: 8.0, rot: -0.2 },
+      { x: -14, z: -232, rx: 5.6, rz: 6.0, rot: -0.15 },
+      { x: 14, z: -232, rx: 5.6, rz: 6.0, rot: 0.15 },
     ],
+    waterHazards: [{ x: 24, z: -196, rx: 14, rz: 22, kind: "bay" }],
+    features: [
+      { kind: "barrel", x: -10, z: -116, radius: 2.2 },
+      { kind: "barrel", x: 12, z: -160, radius: 2.2 },
+      { kind: "treasure", x: 16, z: -242, radius: 2.4 },
+    ],
+    signatureLandmark: "galleon",
   },
 ];
 
-const THEME: FantasyWorldTheme = {
-  worldClass: "fantasy-pirate",
-  badgeEmoji: "🏴‍☠️",
-  titleSv: "Piratön",
-  titleEn: "Pirate Island",
-  accent: "#38bdf8",
-  accentSoft: "rgba(56, 189, 248, 0.34)",
-  bgTint: "#0c2d3d",
-};
-
-type LivePirateTarget = {
-  def: PirateTargetDef;
-  mesh: THREE.Group;
-  intact: boolean;
-  phase: number;
-};
-
-export class PirateIslandMode implements GameMode {
-  readonly id = "pirate-island" as const;
-  readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 460);
-
-  private readonly audio: GameAudio;
-  private readonly ctx: ModeContext;
-  private readonly aaa: AaaSceneHandle;
-  private readonly fx: FantasyFxSystem;
-  private readonly shake = new CameraShake();
-  private readonly follow = new GsproFollowTracker({
-    holdSeconds: 0.7,
-    rampSeconds: 0.85,
-    minDistance: 9,
-    fullFollowDistance: 30,
-  });
-
-  private readonly stageGroup = new THREE.Group();
-  private readonly cannonballMesh: THREE.Mesh;
-  private readonly trailPoints: THREE.Vector3[] = [];
-  private readonly trailLine: THREE.Line;
-  private readonly trailMat = new THREE.LineBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.88 });
-  private waterTexMap: THREE.CanvasTexture | null = null;
-
-  private session: FantasySession;
-  private readonly hud: FantasyHud;
-
-  private ball: FantasyBallState | null = null;
-  private targets: LivePirateTarget[] = [];
-  private shotPoints = 0;
-  private shotHits = 0;
-  private shotSettleTimer = 0;
-  private time = 0;
-
-  constructor(audio: GameAudio, ctx: ModeContext) {
-    this.audio = audio;
-    this.ctx = ctx;
-
-    this.scene.background = new THREE.Color(0x56ccf2);
-    this.scene.fog = new THREE.FogExp2(0x9be7ff, 0.004);
-
-    this.aaa = createAaaSceneHandle(this.scene, "stadium-day");
-    this.fx = new FantasyFxSystem(this.scene);
-
-    const hemi = new THREE.HemisphereLight(0xfffbeb, 0x0e7490, 1.05);
-    this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff5d6, 2.4);
-    sun.position.set(28, 48, 24);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    this.scene.add(sun);
-
-    this.buildCaribbeanCove();
-    this.scene.add(this.stageGroup);
-
-    // Smoking heavy iron pirate cannonball!
-    this.cannonballMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 18, 16),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.82, roughness: 0.28, emissive: 0x7c2d12, emissiveIntensity: 0.25 }),
-    );
-    this.cannonballMesh.castShadow = true;
-    this.cannonballMesh.position.set(0, 1.65, 0);
-    this.scene.add(this.cannonballMesh);
-
-    const trailGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 1.65, 0)]);
-    this.trailLine = new THREE.Line(trailGeo, this.trailMat);
-    this.scene.add(this.trailLine);
-
-    this.session = createFantasySession(1, PIRATE_ISLAND_HOLES.length);
-    this.hud = new FantasyHud(THEME, PIRATE_ISLAND_HOLES, {
-      onSelectHole: (idx) => this.loadHole(idx),
-      onNextHole: () => this.nextHole(),
-      onSetPlayerCount: (count) => {
-        this.session = setFantasyPlayerCount(this.session, count);
-        this.loadHole(0);
-        this.hud.showTurnBanner(this.session);
+export class PirateIslandMode extends FantasyCourseMode {
+  constructor(_audio: GameAudio, ctx: ModeContext) {
+    super(ctx, {
+      id: "pirate-island",
+      aaaPreset: "stadium-day",
+      hudTheme: {
+        worldClass: "fg-pirate",
+        badgeEmoji: "🏴‍☠️",
+        titleSv: "Piratön",
+        titleEn: "Pirate Island",
+        accent: "#38bdf8",
+        accentSoft: "rgba(56, 189, 248, 0.34)",
+        bgTint: "#0b2236",
       },
-      onNextPlayer: () => {
-        advanceToNextPlayer(this.session);
-        this.hud.sync(this.session);
-        this.hud.showTurnBanner(this.session);
-      },
-      onRestart: () => this.restart(),
-      onExitMenu: () => this.ctx.enterWorld(),
+      holes: PIRATE_ISLAND_HOLES,
+      waterSkipEnabled: true,
+      ballColor: 0x38bdf8,
     });
-
-    this.camera.position.set(0, 5.8, 10.2);
-    this.camera.lookAt(0, 1.5, -34);
-  }
-
-  private buildCaribbeanCove(): void {
-    // Sparkling turquoise Caribbean sea
-    const waterTex = getCaribbeanWaterTextures(20, 24);
-    this.waterTexMap = waterTex?.map ?? null;
-    const sea = new THREE.Mesh(
-      new THREE.PlaneGeometry(300, 300),
-      new THREE.MeshStandardMaterial({
-        color: waterTex ? 0xffffff : 0x06b6d4,
-        map: waterTex?.map ?? null,
-        bumpMap: waterTex?.bumpMap ?? null,
-        bumpScale: 0.22,
-        roughness: 0.18,
-        metalness: 0.25,
-      }),
-    );
-    sea.rotation.x = -Math.PI / 2;
-    sea.position.set(0, 0, -70);
-    sea.receiveShadow = true;
-    this.scene.add(sea);
-
-    // Weathered pirate ship deck at the tee!
-    const deckTex = getPirateDeckTextures(4, 3);
-    const deckMat = new THREE.MeshStandardMaterial({
-      color: deckTex ? 0xffffff : 0x854d27,
-      map: deckTex?.map ?? null,
-      bumpMap: deckTex?.bumpMap ?? null,
-      bumpScale: 0.2,
-      roughness: 0.78,
-    });
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(12, 1.4, 9), deckMat);
-    deck.position.set(0, 0.7, 2.2);
-    deck.receiveShadow = true;
-    this.scene.add(deck);
-
-    // Ship railings & decorative side cannons
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x5c3317, roughness: 0.85 });
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.3 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.25 });
-    for (const sx of [-5.8, 5.8]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.2, 9), railMat);
-      rail.position.set(sx, 1.9, 2.2);
-      this.scene.add(rail);
-      // Flanking deck cannons on wooden carriages!
-      const carriage = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 1.8), railMat);
-      carriage.position.set(sx * 0.72, 1.75, -0.8);
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 2.6, 14), ironMat);
-      barrel.rotation.x = Math.PI / 2 - 0.1;
-      barrel.position.set(sx * 0.72, 2.2, -1.6);
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 8, 16), brassMat);
-      band.position.set(sx * 0.72, 2.3, -2.5);
-      this.scene.add(carriage, barrel, band);
-    }
-
-    // Tropical palm islands framing the cove horizon
-    const sandTex = getTropicalSandTextures(4, 4);
-    const sandMat = new THREE.MeshStandardMaterial({
-      color: sandTex ? 0xffffff : 0xf4d38c,
-      map: sandTex?.map ?? null,
-      bumpMap: sandTex?.bumpMap ?? null,
-      bumpScale: 0.12,
-      roughness: 0.9,
-    });
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65, side: THREE.DoubleSide });
-
-    for (const [ix, iz, ir] of [[-32, -46, 13], [34, -54, 15], [0, -98, 26]]) {
-      const isl = new THREE.Mesh(new THREE.CylinderGeometry(ir * 0.7, ir, 3.2, 16), sandMat);
-      isl.position.set(ix, 0.6, iz);
-      this.scene.add(isl);
-      for (let p = 0; p < 3; p++) {
-        const palm = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.48, 8, 8), trunkMat);
-        trunk.position.y = 4;
-        trunk.rotation.z = (p - 1) * 0.18;
-        palm.add(trunk);
-        for (let f = 0; f < 5; f++) {
-          const frond = new THREE.Mesh(new THREE.ConeGeometry(0.95, 3.8, 5), leafMat);
-          frond.position.set((p - 1) * 0.7, 7.8, 0);
-          frond.rotation.z = 1.2;
-          frond.rotation.y = (f * Math.PI * 2) / 5;
-          palm.add(frond);
-        }
-        palm.position.set(ix + (p - 1) * 3.5, 1.8, iz + (p % 2) * 2.5);
-        this.scene.add(palm);
-      }
-    }
-  }
-
-  private buildTargetMesh(kind: PirateTargetDef["kind"]): THREE.Group {
-    const g = new THREE.Group();
-    if (kind === "raft") {
-      const deckTex = getPirateDeckTextures(2, 2);
-      const base = new THREE.Mesh(
-        new THREE.BoxGeometry(4.6, 0.65, 3.4),
-        new THREE.MeshStandardMaterial({ color: deckTex ? 0xffffff : 0x854d27, map: deckTex?.map ?? null, roughness: 0.8 }),
-      );
-      base.position.y = 0.25;
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 4.8, 8), new THREE.MeshStandardMaterial({ color: 0x451a03 }));
-      mast.position.y = 2.6;
-      const sail = new THREE.Mesh(
-        new THREE.BoxGeometry(2.8, 2.2, 0.14),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }),
-      );
-      sail.position.set(0, 3.2, 0.2);
-      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-      skull.position.set(0, 3.2, 0.34);
-      g.add(base, mast, sail, skull);
-    } else if (kind === "duck") {
-      const yellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, emissive: 0xeab308, emissiveIntensity: 0.15 });
-      const orange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35 });
-      const body = new THREE.Mesh(new THREE.SphereGeometry(1.75, 16, 14), yellow);
-      body.scale.set(1.0, 0.85, 1.3);
-      body.position.y = 1.1;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(1.1, 14, 12), yellow);
-      head.position.set(0, 2.75, 1.25);
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.1, 8), orange);
-      beak.rotation.x = Math.PI / 2;
-      beak.position.set(0, 2.6, 2.45);
-      g.add(body, head, beak);
-    } else if (kind === "barrel") {
-      const bTex = getRumBarrelTextures();
-      const barrel = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.2, 1.2, 2.5, 16),
-        new THREE.MeshStandardMaterial({
-          color: bTex ? 0xffffff : 0xdc2626,
-          map: bTex?.map ?? null,
-          bumpMap: bTex?.bumpMap ?? null,
-          bumpScale: 0.18,
-          roughness: 0.52,
-        }),
-      );
-      barrel.position.y = 1.1;
-      const fuse = new THREE.Mesh(
-        new THREE.SphereGeometry(0.32, 8, 8),
-        new THREE.MeshBasicMaterial({ color: 0xfef08a }),
-      );
-      fuse.position.y = 2.6;
-      g.add(barrel, fuse);
-    } else if (kind === "kraken") {
-      const tentMat = new THREE.MeshStandardMaterial({ color: 0x9333ea, emissive: 0x7e22ce, emissiveIntensity: 0.25, roughness: 0.35 });
-      const suckerMat = new THREE.MeshStandardMaterial({ color: 0xf9a8d4, roughness: 0.4 });
-      for (let i = 0; i < 4; i++) {
-        const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.55 - i * 0.1, 0.7 - i * 0.1, 1.6, 10), tentMat);
-        seg.position.set(Math.sin(i * 0.7) * 0.55, 0.8 + i * 1.4, 0);
-        seg.rotation.z = Math.cos(i * 0.7) * 0.24;
-        g.add(seg);
-        const sucker = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), suckerMat);
-        sucker.position.set(Math.sin(i * 0.7) * 0.55, 0.8 + i * 1.4, 0.5);
-        g.add(sucker);
-      }
-    } else {
-      const woodTex = getTreasureWoodTextures();
-      const chest = new THREE.Mesh(
-        new THREE.BoxGeometry(3.4, 1.9, 2.4),
-        new THREE.MeshStandardMaterial({
-          color: woodTex ? 0xffffff : 0x854d27,
-          map: woodTex?.map ?? null,
-          bumpMap: woodTex?.bumpMap ?? null,
-          bumpScale: 0.16,
-          roughness: 0.42,
-        }),
-      );
-      chest.position.y = 1.0;
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(2.6, 3.3, 32),
-        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide }),
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.08;
-      g.add(chest, ring);
-    }
-    return g;
-  }
-
-  private loadHole(index: number): void {
-    const holeIdx = selectFantasyHole(this.session, index);
-    const cfg = PIRATE_ISLAND_HOLES[holeIdx];
-
-    while (this.stageGroup.children.length > 0) {
-      this.stageGroup.remove(this.stageGroup.children[0]);
-    }
-    this.targets = [];
-
-    if (cfg.hasIsland) {
-      const sandTex = getTropicalSandTextures(4, 4);
-      const bank = new THREE.Mesh(
-        new THREE.CylinderGeometry(9.5, 12.5, 1.2, 20),
-        new THREE.MeshStandardMaterial({ color: sandTex ? 0xffffff : 0xf4d38c, map: sandTex?.map ?? null, roughness: 0.88 }),
-      );
-      bank.position.set(0, 0.1, -cfg.distanceM);
-      this.stageGroup.add(bank);
-    }
-
-    if (cfg.hasGhostShip) {
-      const ghostMat = new THREE.MeshStandardMaterial({
-        color: 0x34d399,
-        emissive: 0x10b981,
-        emissiveIntensity: 0.55,
-        transparent: true,
-        opacity: 0.62,
-      });
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(12, 3.6, 5.2), ghostMat);
-      hull.position.set(-14, 1.8, -cfg.distanceM + 8);
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 11, 8), ghostMat);
-      mast.position.set(-14, 8, -cfg.distanceM + 8);
-      this.stageGroup.add(hull, mast);
-    }
-
-    cfg.targets.forEach((def, idx) => {
-      const mesh = this.buildTargetMesh(def.kind);
-      mesh.position.set(def.x, 0, def.z);
-      this.stageGroup.add(mesh);
-      this.targets.push({ def, mesh, intact: true, phase: idx * 1.4 });
-    });
-
-    this.resetBallToTee();
-    this.hud.sync(this.session);
-  }
-
-  private resetBallToTee(): void {
-    this.ball = null;
-    this.cannonballMesh.position.set(0, 1.65, 0);
-    this.trailPoints.length = 0;
-    this.trailLine.geometry.setFromPoints([new THREE.Vector3(0, 1.65, 0)]);
-    this.follow.reset();
-    this.shotPoints = 0;
-    this.shotHits = 0;
-    this.shotSettleTimer = 0;
-  }
-
-  private nextHole(): void {
-    const res = advanceFantasyHole(this.session);
-    if (res.finished) {
-      this.audio.podiumFanfare();
-      this.fx.confettiBurst(new THREE.Vector3(0, 4, -15), 70, 1.5);
-      this.hud.sync(this.session);
-    } else {
-      this.loadHole(res.hole);
-      this.hud.showTurnBanner(this.session);
-    }
-  }
-
-  start(): void {
-    this.loadHole(0);
-    this.audio.cannonBoom();
-  }
-
-  restart(): void {
-    this.session = createFantasySession(this.session.players.length, PIRATE_ISLAND_HOLES.length);
-    this.loadHole(0);
-  }
-
-  onBallReady(_event: BallReadyEvent): void {
-    if (!this.ball) this.resetBallToTee();
-  }
-
-  onImpact(_event: ShotImpactEvent): void {
-    this.audio.cannonBoom();
-  }
-
-  onShot(event: ShotEvent): void {
-    if (this.session.roundFinished) return;
-    const raw = launchFromShot(event);
-    const kids = isKidsMode();
-    const launch = computeFantasyLaunch(raw.ballSpeedMs, raw.launchAngle, raw.direction, kids, 0.94);
-    this.ball = createFantasyBall({ x: 0, y: 1.65, z: 0 }, launch.speedMs, launch.launchAngleRad, launch.directionRad, 0.32);
-    this.trailPoints.length = 0;
-    this.trailPoints.push(new THREE.Vector3(0, 1.65, 0));
-    this.follow.reset();
-    this.shotPoints = 0;
-    this.shotHits = 0;
-    this.shotSettleTimer = 0;
-    this.audio.cannonBoom();
-    this.shake.kick(0.32);
-    this.fx.cannonExplosion(new THREE.Vector3(0, 1.6, -1.2), 0.7);
-  }
-
-  onCanvasPointer(event: PointerEvent): boolean {
-    if (!event.shiftKey) return false;
-    const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-    const ny = 1 - event.clientY / Math.max(1, window.innerHeight);
-    this.onShot({
-      speed: clamp(0.45 + ny * 0.45, 0.3, 0.95),
-      direction: clamp(nx * 0.6, -0.7, 0.7),
-      loft: clamp(0.08 + ny * 0.32, 0.06, 0.48),
-      ballSpeedMs: 24 + ny * 28,
-      launchAngle: 0.09 + ny * 0.22,
-      side: nx < -0.1 ? "left" : nx > 0.1 ? "right" : "straight",
-      source: "keyboard",
-      at: performance.now(),
-    });
-    return true;
-  }
-
-  private detonateTarget(target: LivePirateTarget): void {
-    if (!target.intact) return;
-    target.intact = false;
-    target.mesh.visible = false;
-    this.shotHits += 1;
-    this.shotPoints += target.def.points;
-
-    const pos = new THREE.Vector3(target.def.x, 1.2, target.def.z);
-    if (target.def.kind === "chest") {
-      this.audio.treasureOpen();
-      this.fx.goldCoinFountain(pos, 42);
-      this.fx.confettiBurst(pos, 34, 1.2);
-      this.hud.showCallout(L(`💰 PIRATSKATT SÄNKT! +${target.def.points}`, `💰 PIRATE TREASURE CLAIMED! +${target.def.points}`));
-    } else if (target.def.kind === "barrel") {
-      // Trigger cascading chain reaction across nearby barrels!
-      const barrels = this.targets.filter((t) => t.def.kind === "barrel");
-      const barrelCoords = barrels.map((b) => ({ x: b.def.x, z: b.def.z, intact: b === target ? true : b.intact }));
-      const startIdx = barrels.indexOf(target);
-      const chain = resolveBarrelChain(startIdx, barrelCoords, 13.5);
-      chain.forEach((bIdx, order) => {
-        const b = barrels[bIdx];
-        if (b !== target && b.intact) {
-          b.intact = false;
-          b.mesh.visible = false;
-          this.shotHits += 1;
-          this.shotPoints += b.def.points + order * 60;
-        }
-        const bp = new THREE.Vector3(b.def.x, 1.2, b.def.z);
-        this.audio.barrelChainBoom(order);
-        this.fx.cannonExplosion(bp, 1.25);
-      });
-      this.shake.kick(0.5);
-      if (chain.length > 1) {
-        this.hud.showCallout(L(`💥 TUNN-KEDJEREAKTION ×${chain.length}!`, `💥 BARREL CHAIN REACTION ×${chain.length}!`), 2600);
-      } else {
-        this.hud.showCallout(L(`💥 KRUTTUNNA SPRÄNGD! +${target.def.points}`, `💥 RUM BARREL BLASTED! +${target.def.points}`));
-      }
-    } else if (target.def.kind === "kraken") {
-      this.audio.barrelChainBoom(1);
-      this.fx.waterPlume(pos, 1.5);
-      this.fx.confettiBurst(pos, 26, 1.0);
-      this.hud.showCallout(L(`🐙 KRAKEN TRÄFFAD! +${target.def.points}`, `🐙 KRAKEN SPLASHED! +${target.def.points}`));
-    } else {
-      this.audio.waterSkip();
-      this.fx.waterPlume(pos, 1.3);
-      this.hud.showCallout(L(`🦆 FULLTRÄFF I VIKEN! +${target.def.points}`, `🦆 COVE DIRECT HIT! +${target.def.points}`));
-    }
-  }
-
-  private finishShot(): void {
-    const skips = this.ball?.waterSkips ?? 0;
-    if (skips > 0) {
-      this.shotPoints += skips * 50;
-    }
-    const destroyedCount = this.targets.filter((t) => !t.intact).length;
-    const stars = destroyedCount >= 3 || this.shotPoints >= 600 ? 3 : destroyedCount >= 2 || this.shotPoints >= 280 ? 2 : 1;
-    const cleared = destroyedCount >= Math.min(2, this.targets.length);
-
-    const res = recordFantasyShot(this.session, {
-      points: this.shotPoints,
-      starsEarned: stars,
-      holeCleared: cleared,
-      hitSomething: this.shotHits > 0 || skips > 0,
-    });
-    this.hud.sync(this.session);
-    if (res.turnChanged) this.hud.showTurnBanner(this.session);
-    this.ball = null;
-  }
-
-  update(dt: number): void {
-    const step = Math.min(dt, 0.05);
-    this.time += step;
-
-    if (this.waterTexMap) {
-      this.waterTexMap.offset.y -= step * 0.14;
-      this.waterTexMap.offset.x += Math.sin(this.time * 0.4) * step * 0.04;
-    }
-
-    for (const t of this.targets) {
-      if (!t.intact) continue;
-      if (t.def.kind === "kraken") {
-        t.mesh.position.y = Math.sin(this.time * 2.4 + t.phase) * 0.9;
-        t.mesh.rotation.y = Math.sin(this.time * 1.4 + t.phase) * 0.35;
-      } else {
-        t.mesh.position.y = Math.sin(this.time * 2.2 + t.phase) * 0.22;
-        t.mesh.rotation.z = Math.cos(this.time * 1.8 + t.phase) * 0.07;
-      }
-    }
-
-    if (this.ball && this.ball.active) {
-      const kids = isKidsMode();
-      const hitScale = kids ? 1.38 : 1.0;
-      const substeps = 3;
-      const subDt = step / substeps;
-
-      for (let s = 0; s < substeps; s++) {
-        if (!this.ball.active) break;
-        const ev = stepFantasyBall(this.ball, subDt, {
-          gravityScale: 0.94,
-          waterSurfaceY: 0,
-          maxWaterSkips: kids ? 6 : 4,
-        });
-
-        if (ev.waterSkipped) {
-          this.audio.waterSkip();
-          this.fx.waterPlume(new THREE.Vector3(this.ball.pos.x, 0.1, this.ball.pos.z), 0.9);
-          this.hud.showCallout(L(`🌊 VATTENSTUDS ×${this.ball.waterSkips}! +50`, `🌊 WATER SKIP ×${this.ball.waterSkips}! +50`), 1400);
-        } else if (ev.sankInWater) {
-          this.audio.waterSkip();
-          this.fx.waterPlume(new THREE.Vector3(this.ball.pos.x, 0.1, this.ball.pos.z), 1.3);
-        }
-
-        for (const t of this.targets) {
-          if (!t.intact) continue;
-          const d = Math.hypot(this.ball.pos.x - t.def.x, this.ball.pos.z - t.def.z);
-          if (d < t.def.radius * hitScale && this.ball.pos.y < 5.5) {
-            this.detonateTarget(t);
-          }
-        }
-
-        if (this.ball.pos.z < -118 || Math.abs(this.ball.pos.x) > 58 || this.ball.flightTime > 8.5) {
-          this.ball.active = false;
-        }
-      }
-
-      this.cannonballMesh.position.set(this.ball.pos.x, Math.max(0.1, this.ball.pos.y), this.ball.pos.z);
-      this.trailPoints.push(this.cannonballMesh.position.clone());
-      if (this.trailPoints.length > 90) this.trailPoints.shift();
-      this.trailLine.geometry.dispose(); this.trailLine.geometry = new THREE.BufferGeometry().setFromPoints(this.trailPoints);
-      this.follow.step(step, Math.hypot(this.ball.pos.x, this.ball.pos.z));
-    } else if (this.ball && !this.ball.active) {
-      this.shotSettleTimer += step;
-      if (this.shotSettleTimer > 1.2) this.finishShot();
-    }
-
-    const teePos = new THREE.Vector3(0, 5.8, 10.2);
-    const teeLook = new THREE.Vector3(0, 1.5, -36);
-    if (this.ball) {
-      const b = this.follow.blend;
-      const followPos = new THREE.Vector3(this.ball.pos.x * 0.6, Math.max(4.8, this.ball.pos.y + 4.2), this.ball.pos.z + 14);
-      this.camera.position.lerp(teePos.clone().lerp(followPos, b), 1 - Math.exp(-5.4 * step));
-      this.camera.lookAt(teeLook.clone().lerp(new THREE.Vector3(this.ball.pos.x, Math.max(1.2, this.ball.pos.y), this.ball.pos.z - 8), Math.max(0.35, b)));
-    } else {
-      this.camera.position.lerp(teePos, 1 - Math.exp(-4.0 * step));
-      this.camera.lookAt(teeLook);
-    }
-
-    this.camera.position.add(this.shake.update(step));
-    this.fx.update(step);
-  }
-
-  render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
-    renderer.render(this.scene, this.camera);
-  }
-
-  resize(width: number, height: number): void {
-    this.camera.aspect = width / Math.max(1, height);
-    this.camera.updateProjectionMatrix();
-  }
-
-  gates(): { ready: boolean; shot: boolean } {
-    return { ready: true, shot: !this.ball?.active && !this.session.roundFinished };
-  }
-
-  dispose(): void {
-    this.hud.dispose();
-    this.fx.dispose();
-    this.aaa.dispose();
-    this.trailLine.geometry.dispose();
-    this.trailMat.dispose();
   }
 }
+

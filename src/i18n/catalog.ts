@@ -13,7 +13,7 @@ export const GROUP_EN: Record<string, LocalizedMeta> = {
   },
   "fantasy-golf": {
     name: "Fantasy Golf",
-    tagline: "Magical adventure worlds for kids & family — 9 holes per world and 1–4 players!",
+    tagline: "Magical adventure worlds for kids & family — 18 holes per world and 1–4 players!",
   },
   "pony-world": {
     name: "Horse & Pony",
@@ -100,23 +100,23 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   "magic-golf": {
     name: "Magical Adventure Golf",
-    tagline: "9 fairy-tale holes with bouncy mushrooms, rainbow bridges, unicorns, dragon & treasure chests",
+    tagline: "18 fairy-tale golf holes with bouncy mushrooms, rainbow bridges, unicorns, dragon & treasure chests",
   },
   "dino-safari": {
     name: "Dino Safari",
-    tagline: "9 Jurassic stages — feed Triceratops, hatch glowing dino eggs & reach T-Rex Volcano!",
+    tagline: "18 Jurassic golf holes — feed Triceratops, hatch glowing dino eggs & reach T-Rex Volcano!",
   },
   "pirate-island": {
     name: "Pirate Island",
-    tagline: "9 Caribbean cannonball holes — water skips, rum barrel chains, Kraken & treasure!",
+    tagline: "18 Caribbean coastal golf holes — water skips, rum barrel chains, Kraken & treasure!",
   },
   "space-hop": {
     name: "Space Hop",
-    tagline: "9 low-gravity planetary holes — warp rings, asteroid pinball & hovering UFOs!",
+    tagline: "18 low-gravity planetary golf holes — warp rings, asteroid pinball & hovering UFOs!",
   },
   "candy-land": {
     name: "Candy Land",
-    tagline: "9 party holes with giant piñatas, peppermint ramps, gummy bumpers & candy showers!",
+    tagline: "18 sweet championship golf holes with giant piñatas, peppermint ramps, gummy bumpers & candy showers!",
   },
   dart: {
     name: "Dart",
