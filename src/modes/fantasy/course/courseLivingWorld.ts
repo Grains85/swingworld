@@ -45,15 +45,18 @@ export function buildCourseLivingWorld(
       { body: 0x5c3317, mane: 0x1c0f07 }, // Dark bay
     ];
 
-    const bodyGeo = new THREE.BoxGeometry(0.95, 0.88, 1.95);
-    const neckGeo = new THREE.BoxGeometry(0.46, 0.95, 0.52);
-    const headGeo = new THREE.BoxGeometry(0.44, 0.44, 0.86);
-    const earGeo = new THREE.ConeGeometry(0.1, 0.28, 6);
-    const legGeo = new THREE.BoxGeometry(0.22, 1.08, 0.24);
-    legGeo.translate(0, -0.54, 0);
-    const tailGeo = new THREE.BoxGeometry(0.16, 0.85, 0.18);
-    tailGeo.translate(0, -0.4, 0);
-    const maneGeo = new THREE.BoxGeometry(0.14, 0.95, 0.24);
+    const bodyGeo = new THREE.CapsuleGeometry(0.46, 1.05, 8, 14);
+    bodyGeo.rotateX(Math.PI / 2);
+    const neckGeo = new THREE.CylinderGeometry(0.20, 0.30, 0.96, 12);
+    const headGeo = new THREE.CapsuleGeometry(0.20, 0.46, 6, 10);
+    headGeo.rotateX(Math.PI / 2);
+    const earGeo = new THREE.ConeGeometry(0.08, 0.26, 6);
+    const legGeo = new THREE.CylinderGeometry(0.10, 0.08, 1.06, 10);
+    legGeo.translate(0, -0.53, 0);
+    const tailGeo = new THREE.ConeGeometry(0.13, 0.95, 8);
+    tailGeo.rotateX(Math.PI);
+    tailGeo.translate(0, -0.45, 0);
+    const maneGeo = new THREE.CapsuleGeometry(0.09, 0.72, 4, 8);
     disposables.push(bodyGeo, neckGeo, headGeo, earGeo, legGeo, tailGeo, maneGeo);
 
     for (let i = 0; i < 5; i++) {
@@ -358,8 +361,10 @@ export function buildCourseLivingWorld(
     const dHead = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.2, 8), dMat);
     dHead.rotation.x = Math.PI / 2;
     dHead.position.z = 3.2;
-    const wingGeo = new THREE.PlaneGeometry(5.8, 2.8);
-    wingGeo.translate(2.9, 0, 0);
+    const wingGeo = new THREE.ConeGeometry(1.3, 5.2, 4);
+    wingGeo.rotateZ(-Math.PI / 2);
+    wingGeo.scale(1, 0.15, 1.0);
+    wingGeo.translate(2.6, 0, 0);
     const wingL = new THREE.Mesh(wingGeo, wingMat);
     const wingR = new THREE.Mesh(wingGeo, wingMat);
     wingR.scale.x = -1;
@@ -410,8 +415,10 @@ export function buildCourseLivingWorld(
     const pMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.65, side: THREE.DoubleSide });
     const bodyGeo = new THREE.ConeGeometry(0.65, 3.2, 8);
     bodyGeo.rotateX(Math.PI / 2);
-    const wingGeo = new THREE.PlaneGeometry(5.2, 1.9);
-    wingGeo.translate(2.6, 0, 0);
+    const wingGeo = new THREE.ConeGeometry(0.85, 4.4, 4);
+    wingGeo.rotateZ(-Math.PI / 2);
+    wingGeo.scale(1, 0.16, 1.0);
+    wingGeo.translate(2.2, 0, 0);
     disposables.push(pMat, bodyGeo, wingGeo);
 
     for (let i = 0; i < 3; i++) {
@@ -428,7 +435,7 @@ export function buildCourseLivingWorld(
         const ang = t * spd + i * 2.1;
         const px = midX + Math.cos(ang) * rad;
         const pz = midZ + Math.sin(ang) * rad;
-        ptero.position.set(px, hole.greenElevation + 18 + i * 5 + Math.sin(t * 1.6 + i) * 1.8, pz);
+        ptero.position.set(px, hole.greenElevation + 26 + i * 5 + Math.sin(t * 1.6 + i) * 1.8, pz);
         ptero.rotation.y = Math.atan2(-Math.sin(ang), Math.cos(ang));
         const flap = Math.sin(t * 4.6 + i) * 0.48;
         wL.rotation.z = flap;

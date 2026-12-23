@@ -231,7 +231,7 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     skyTop: 0x2578b8,
     skyHorizon: 0xd8edd4,
     skyBottom: 0x2e5026,
-    horizonUrl: "/assets/arenas/lost-temple-horizon.webp",
+    horizonUrl: "/assets/arenas/blocks-fantasy-horizon.webp",
     horizonTint: 0xd8f2dc,
     sunColor: 0xffe4b3,
     sunIntensity: 3.3,

@@ -106,21 +106,43 @@ export class FantasyCourseMode implements GameMode {
     this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 780);
     this.aaa = createAaaSceneHandle(this.scene, cfg.aaaPreset);
 
-    // Rich SkyDome + 360-degree painted Horizon Panorama (Blockkaos visual DNA)
+    // Seamless AAA Skybox + Soft-Feathered 360-degree Horizon Panorama (zero upper rim seam!)
     this.skyDome = createSkyDome(palette.skyTop, palette.skyHorizon, palette.skyBottom);
+    this.skyDome.visible = false; // Let AAA high-res skybox shine cleanly with zero seam!
     this.scene.add(this.skyDome);
 
     this.horizonPanorama = createHorizonCylinder({
       url: palette.horizonUrl,
       radius: 345,
-      height: 185,
+      height: 145,
       bottomY: -36,
       repeatX: 2,
       fallbackColor: palette.fogColor,
       fog: false,
     });
+    const hMat = this.horizonPanorama.material as THREE.MeshBasicMaterial;
     if (palette.horizonTint !== undefined) {
-      (this.horizonPanorama.material as THREE.MeshBasicMaterial).color.setHex(palette.horizonTint);
+      hMat.color.setHex(palette.horizonTint);
+    }
+    if (typeof document !== "undefined") {
+      const alphaCanvas = document.createElement("canvas");
+      alphaCanvas.width = 4;
+      alphaCanvas.height = 128;
+      const actx = alphaCanvas.getContext("2d");
+      if (actx) {
+        const g = actx.createLinearGradient(0, 0, 0, 128);
+        g.addColorStop(0.0, "#000000");
+        g.addColorStop(0.32, "#000000");
+        g.addColorStop(0.62, "#ffffff");
+        g.addColorStop(1.0, "#ffffff");
+        actx.fillStyle = g;
+        actx.fillRect(0, 0, 4, 128);
+        const alphaTex = new THREE.CanvasTexture(alphaCanvas);
+        hMat.alphaMap = alphaTex;
+        hMat.transparent = true;
+        hMat.depthWrite = false;
+        hMat.needsUpdate = true;
+      }
     }
     this.scene.add(this.horizonPanorama);
 

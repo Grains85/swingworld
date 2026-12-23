@@ -230,7 +230,7 @@ export class GolfCourseSelector {
       '  </aside>',
       '</div>',
       '<footer class="gsp-footer" data-gsp-footer>',
-      '  Alla 5 golfbanor har 18 skulpterade 3D-hål (Par 72), förlåtande barnfysik och flerspelarläge i turordning.',
+      '  Alla 8 golfbanor har 18 skulpterade 3D-hål (Par 72), förlåtande barnfysik och flerspelarläge i turordning.',
       '</footer>',
     ].join("\n");
 
