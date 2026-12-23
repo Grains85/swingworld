@@ -238,6 +238,9 @@ export class HorseActor {
 
   mouthWorld(target: THREE.Vector3): THREE.Vector3 {
     if (this.head) {
+      // World matrices are only refreshed when the scene is drawn; without this the muzzle is where
+      // it was a frame ago, and a ball carried at a gallop judders against the mouth.
+      this.head.updateWorldMatrix(true, false);
       // The bundled GLBs have their muzzle at ~0.011 along Head's local Y.
       return this.head.localToWorld(target.set(0, 0.013, 0));
     }
@@ -247,12 +250,26 @@ export class HorseActor {
   }
 
   update(dt: number): void {
+    // Take last frame's head turn off again before the animation runs. The turn is added on top of
+    // the animated pose; a clip that does not drive the neck (eating, the idle reactions) leaves the
+    // bone as it was, and the turn then piled up frame after frame until the head spun right round.
+    if (this.lookApplied) {
+      if (this.neck) this.neck.quaternion.copy(this.neckBase);
+      if (this.head) this.head.quaternion.copy(this.headBase);
+      this.lookApplied = false;
+    }
     this.mixer.update(dt);
     this.updateIdleLife(dt);
     const wantLook = this.lookTarget ? 1 : 0;
     this.lookWeight = damp(this.lookWeight, wantLook, 5, dt);
     if (this.lookWeight > 0.01 && this.lookTarget) {
+      if (this.neck) this.neckBase.copy(this.neck.quaternion);
+      if (this.head) this.headBase.copy(this.head.quaternion);
+      this.lookApplied = true;
       this.applyLook(this.lookTarget, this.lookWeight, dt);
+    } else {
+      this.lookYaw = damp(this.lookYaw, 0, 7, dt);
+      this.lookPitch = damp(this.lookPitch, 0, 7, dt);
     }
   }
 
@@ -278,6 +295,9 @@ export class HorseActor {
 
   private lookYaw = 0;
   private lookPitch = 0;
+  private lookApplied = false;
+  private readonly neckBase = new THREE.Quaternion();
+  private readonly headBase = new THREE.Quaternion();
   private readonly lookFrom = new THREE.Vector3();
 
   private applyLook(target: THREE.Vector3, weight: number, dt: number): void {

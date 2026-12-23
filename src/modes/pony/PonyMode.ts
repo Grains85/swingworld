@@ -70,6 +70,7 @@ export class PonyMode implements GameMode {
   private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.paddock);
   private readonly shotTeeCamPos = new THREE.Vector3(0.2, 1.85, 12.6);
   private readonly flightChaseCamPos = new THREE.Vector3();
+  private flightWaiting = false;
   private readonly flightChaseLook = new THREE.Vector3();
 
   constructor(assets: HorseAssets, audio: GameAudio, hud: PonyHud) {
@@ -388,10 +389,16 @@ export class PonyMode implements GameMode {
         ball.x - horse.position.x,
         ball.z - horse.position.z,
       );
-      if (distance > 1.25) horse.moveToward(ball, 5.4, dt);
-      else {
+      // Run to the ball; stand and watch once it is at the pony's feet. Two distances, so a ball
+      // rolling about right at the limit cannot flip the pony between running and standing every frame.
+      if (distance > (this.flightWaiting ? 2.3 : 1.25)) {
+        this.flightWaiting = false;
+        horse.moveToward(ball, 5.4, dt);
+      } else {
+        if (!this.flightWaiting) horse.stopMoving();
+        this.flightWaiting = true;
         horse.faceToward(ball, dt);
-        horse.play("Idle");
+        horse.play("Idle", 0.35);
       }
     }
     if (result.bounced) this.world.burstDust(this.world.ball.position);
