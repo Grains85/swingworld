@@ -29,6 +29,12 @@ type SpeciesDef = {
   impostor: boolean;
   /** bake the billboards from this LOD (default 1) */
   impostorLod?: 0 | 1;
+  /**
+   * Opacity gained per mip level (default 0.3). Mip maps average the alpha of thin foliage away, so
+   * needles and fine sprigs fall under the alpha test a few metres out and the tree goes bare;
+   * this puts the lost coverage back.
+   */
+  alphaMip?: number;
 };
 
 const SPECIES: Record<SpeciesId, SpeciesDef> = {
@@ -38,7 +44,7 @@ const SPECIES: Record<SpeciesId, SpeciesDef> = {
   oak: { variants: 1, heights: [19.47], radius: [7.97], lodDist: [85, 215], maxDist: 2000, leafLum: 0.19, roughness: 0.62, leafAvg: [0.181, 0.22, 0.056], impostor: true, impostorLod: 0 },
   maple: { variants: 1, heights: [18.3], radius: [6.8], lodDist: [85, 215], maxDist: 2000, leafLum: 0.19, roughness: 0.62, leafAvg: [0.18, 0.22, 0.056], impostor: true, impostorLod: 0 },
   birch: { variants: 1, heights: [19.47], radius: [5.54], lodDist: [85, 215], maxDist: 2000, leafLum: 0.19, roughness: 0.6, leafAvg: [0.183, 0.221, 0.057], impostor: true, impostorLod: 0 },
-  spruce: { variants: 2, heights: [18.93, 14.06], radius: [3.27, 3.03], lodDist: [30, 72], maxDist: 2000, leafLum: 0.13, roughness: 0.7, leafAvg: [0.115, 0.16, 0.042], impostor: true },
+  spruce: { variants: 2, heights: [18.93, 14.06], radius: [3.27, 3.03], lodDist: [30, 72], maxDist: 2000, leafLum: 0.13, roughness: 0.7, leafAvg: [0.115, 0.16, 0.042], impostor: true, alphaMip: 1.0 },
   shrub: { variants: 3, heights: [2.34, 1.99, 1.68], radius: [0.98, 0.76, 0.75], lodDist: [20, 150], maxDist: 150, leafLum: 0.12, roughness: 0.65, leafAvg: [0.107, 0.124, 0.04], impostor: false },
   bush: { variants: 2, heights: [0.54, 0.54], radius: [0.42, 0.26], lodDist: [14, 80], maxDist: 80, leafLum: 0.09, roughness: 0.7, leafAvg: [0.108, 0.074, 0.014], impostor: false },
 };
@@ -188,7 +194,9 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
   });
   mat.envMapIntensity = 0.9;
   const leafLum = { value: def.leafLum };
+  const alphaMip = { value: def.alphaMip ?? 0.3 };
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uAlphaMip = alphaMip;
     shader.uniforms.uTime = shared.uTime;
     shader.uniforms.uWind = shared.uWind;
     shader.uniforms.uTreeSize = { value: size };
@@ -199,7 +207,7 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uLeafLum;\nvarying float vBakeAo;\nvarying float vLeafRand;\nvarying float vTintAmount;",
+        "#include <common>\nuniform float uLeafLum;\nuniform float uAlphaMip;\nvarying float vBakeAo;\nvarying float vLeafRand;\nvarying float vTintAmount;",
       )
       .replace("#include <uv_pars_fragment>", "#include <uv_pars_fragment>\n" + LEAF_FACET_PARS)
       .replace(
@@ -220,6 +228,14 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
           diffuseColor.rgb *= mix(0.5, 1.0, vBakeAo) * (1.0 + leafFacet.x * 0.28);
           // keep coverage of thin foliage in the distance (mip maps eat alpha)
           diffuseColor.a *= 1.0 + smoothstep(25.0, 240.0, length(vViewPosition)) * 1.4;
+          #ifdef USE_MAP
+          {
+            vec2 mapPx = vec2(textureSize(map, 0));
+            vec2 mdx = dFdx(vMapUv) * mapPx;
+            vec2 mdy = dFdy(vMapUv) * mapPx;
+            diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(max(dot(mdx, mdx), dot(mdy, mdy)))) * uAlphaMip;
+          }
+          #endif
         }
         `,
       )
@@ -246,7 +262,7 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-leaf-v2";
+  mat.customProgramCacheKey = () => "realistic-leaf-v3";
   return mat;
 }
 
@@ -331,8 +347,9 @@ function bakeImpostor(renderer: THREE.WebGLRenderer, id: SpeciesId, variant: num
         varying vec2 vUv2;
         varying float vAo;
         void main() {
-          vec4 t = texture2D(map, vUv2);
-          if (t.a < 0.35) discard;
+          // sharper mip: at one tree per tile the default mip has already averaged thin needles away
+          vec4 t = texture2D(map, vUv2, -2.5);
+          if (t.a < 0.3) discard;
           float l = dot(t.rgb, vec3(0.3, 0.59, 0.11)) / uLeafLum;
           gl_FragColor = vec4(clamp(l * 0.5, 0.0, 1.0), 0.0, vAo, 1.0);
         }`
@@ -424,7 +441,7 @@ function bakeImpostor(renderer: THREE.WebGLRenderer, id: SpeciesId, variant: num
         varying vec3 vP;
         varying vec3 vN;
         void main() {
-          if (uLeaf > 0.5 && texture2D(map, vUv2).a < 0.35) discard;
+          if (uLeaf > 0.5 && texture2D(map, vUv2, -2.5).a < 0.3) discard;
           // the overall crown shape, broken up by the facing of each leaf clump so the sun picks out
           // the billows of the crown instead of shading one smooth ball
           vec3 n = normalize(vec3(vP.x, 0.0, vP.z) / (uH * 0.3) + vec3(0.0, 0.35 + 1.4 * (vP.y - uYMid) / uH, 0.0));
