@@ -29,6 +29,7 @@ import { HorseGolfMode } from "./fantasy/HorseGolfMode";
 import { RobotGolfMode } from "./fantasy/RobotGolfMode";
 import { AutumnRidgeMode } from "./fantasy/AutumnRidgeMode";
 import { DrivingRangeMode } from "./fantasy/DrivingRangeMode";
+import { BossBattleMode } from "./fantasy/BossBattleMode";
 import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
 import type { GameMode, ModeContext } from "./types";
 
@@ -165,6 +166,10 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "driving-range": (ctx) => ({
     theme: "pony",
     mode: new DrivingRangeMode(ctx),
+  }),
+  "boss-battle": (ctx) => ({
+    theme: "arena",
+    mode: new BossBattleMode(ctx),
   }),
   "robot-golf": (ctx) => ({
     theme: "pony",

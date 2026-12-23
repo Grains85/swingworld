@@ -41,6 +41,7 @@ const ART_IDS = new Set([
   "robot-golf",
   "autumn-ridge",
   "driving-range",
+  "boss-battle",
 ]);
 
 const THEMES: Record<string, MenuThemeMeta> = {
@@ -78,6 +79,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "autumn-ridge": { id: "autumn-ridge", accent: "#d97706" },
   "robot-golf": { id: "robot-golf", accent: "#06b6d4" },
   "driving-range": { id: "driving-range", accent: "#38bdf8" },
+  "boss-battle": { id: "boss-battle", accent: "#f97316" },
   dart: { id: "dart", accent: "#d6a64f" },
 };
 

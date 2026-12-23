@@ -130,6 +130,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Driving Range",
     tagline: "300 m sculpted practice range with 8 target greens, glowing 3D shot tracers, launch telemetry & dispersion chart!",
   },
+  "boss-battle": {
+    name: "Boss Battle",
+    tagline: "Face 4 giant 3D bosses — smash glowing weak-spot zones across 3 escalating phases!",
+  },
   "autumn-ridge": {
     name: "Autumn Ridge",
     tagline: "Photorealistic 18-hole GSPro championship course — mirror-reflective autumn lake, dense foliage hills & golden fescue!",

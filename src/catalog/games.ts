@@ -228,6 +228,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/driving-range.webp",
     mode: "driving-range",
   },
+  "boss-battle": {
+    id: "boss-battle",
+    name: "Boss-läge",
+    tagline: "Möt 4 gigantiska 3D-bossar — träffa glödande svaghetszoner i 3 eskalerande faser!",
+    group: "fantasy-golf",
+    status: "active",
+    preview: "/assets/menu/boss-battle.webp",
+    mode: "boss-battle",
+  },
   "autumn-ridge": {
     id: "autumn-ridge",
     name: "Höstparken",

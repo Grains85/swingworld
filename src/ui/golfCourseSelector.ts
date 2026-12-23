@@ -194,6 +194,7 @@ export class GolfCourseSelector {
       '      <span data-gsp-back-label>TILLBAKA</span>',
       '    </button>',
       '    <button class="gsp-dr-btn" data-gsp-driving-range type="button">🎯 DRIVING RANGE</button>',
+      '    <button class="gsp-boss-btn" data-gsp-boss-battle type="button">🐉 BOSS-LÄGE</button>',
       '  </div>',
       '  <div class="gsp-logo" aria-label="Swingworld Golf">',
       '    <span class="gsp-logo-blue">SWINGWORLD</span>',
@@ -362,6 +363,7 @@ export class GolfCourseSelector {
 
     stopAndRun(this.q("[data-gsp-back]"), () => this.callbacks.onBack());
     stopAndRun(this.q("[data-gsp-driving-range]"), () => this.callbacks.onLaunchMode?.("driving-range"));
+    stopAndRun(this.q("[data-gsp-boss-battle]"), () => this.callbacks.onLaunchMode?.("boss-battle"));
     stopAndRun(this.q("[data-gsp-full]"), () => this.callbacks.onFullscreen?.());
 
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-lang]").forEach((btn) => {
@@ -482,6 +484,7 @@ export class GolfCourseSelector {
     this.q("[data-gsp-wind-label]").textContent = L("VIND", "WIND");
     this.q("[data-gsp-gimme-label]").textContent = L("GIMME-CIRKEL", "GIMME CIRCLE");
     this.q("[data-gsp-vstyle-label]").textContent = L("STIL", "STYLE");
+    this.q("[data-gsp-boss-battle]").textContent = L("🐉 BOSS-LÄGE", "🐉 BOSS BATTLE");
     this.q("[data-gsp-diff-label]").textContent = L("SVÅRIGHETSGRAD", "DIFFICULTY");
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-wind-opt]").forEach((btn) => {
       const w = btn.dataset.gspWindOpt;
@@ -579,7 +582,7 @@ export class GolfCourseSelector {
     if (!this.currentView) return [];
     const results: { choice: MenuChoice; originalIndex: number }[] = [];
     this.currentView.choices.forEach((choice, idx) => {
-      if (choice.id === "driving-range") return;
+      if (choice.id === "driving-range" || choice.id === "boss-battle") return;
       const meta = COURSE_META[choice.id];
       if (this.activeStyle !== "all" && meta && meta.style !== this.activeStyle) return;
       if (this.searchQuery) {

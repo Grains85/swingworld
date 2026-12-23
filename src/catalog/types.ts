@@ -30,7 +30,8 @@ export type PlayableModeId =
   | "horse-golf"
   | "robot-golf"
   | "autumn-ridge"
-  | "driving-range";
+  | "driving-range"
+  | "boss-battle";
 
 export type GameDef = {
   id: string;
