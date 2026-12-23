@@ -246,6 +246,13 @@ export class Dust2AwpMode implements GameMode {
     return this.autoAim;
   }
 
+  /** Auto-träff whiff gate: only near-zero taps or shanks far outside the 4x3 m screen (~±30° at 3.4 m) miss. */
+  static isAutoAimWhiff(event: ShotEvent): boolean {
+    if (!(event.speed > 0.03)) return true; // near-zero tap / sensor noise
+    if (Math.abs(event.direction ?? 0) > 1.15) return true; // >~66°, far outside the screen
+    return false;
+  }
+
   /** Picks the best alive target in the current sector and computes its projected NDC coordinates. */
   private pickAutoAimTarget(): { bot: TacticalBot; ndcX: number; ndcY: number; isHeadshot: boolean } | null {
     const alive = this.getActiveBots().filter((b) => b.alive);
@@ -261,7 +268,9 @@ export class Dust2AwpMode implements GameMode {
       const ndcY = clamp(proj.y, -0.82, 0.82);
       const dx = ndcX - this.aimOffsetX;
       const dy = ndcY - this.aimOffsetY;
-      const distSq = dx * dx + dy * dy;
+      // Prefer bots that are actually visible/peeking and in front of the camera
+      const hiddenPenalty = (proj.z > 1 ? 50 : 0) + (bot.getPeekFactor() < 0.25 ? 4 : 0);
+      const distSq = dx * dx + dy * dy + hiddenPenalty;
       if (!best || distSq < best.distSq) {
         best = { bot, ndcX, ndcY, isHeadshot: true, distSq };
       }
@@ -397,7 +406,9 @@ export class Dust2AwpMode implements GameMode {
     if (this.phase !== "aiming") return;
 
     if (this.autoAim) {
-      const lock = this.pickAutoAimTarget();
+      // Auto-träff: ultra-forgiving. Anything that reaches the impact screen (even soft kids' chips,
+      // toe/heel shots, tops and skies) snaps to the nearest live enemy. Only true whiffs miss.
+      const lock = Dust2AwpMode.isAutoAimWhiff(event) ? null : this.pickAutoAimTarget();
       if (lock) {
         this.aimOffsetX = clamp(lock.ndcX, -0.78, 0.78);
         this.aimOffsetY = clamp(lock.ndcY, -0.58, 0.58);

@@ -174,6 +174,23 @@ mode.aimOffsetX = -0.75;
 mode.aimOffsetY = -0.55;
 mode.onShot({ speed: 0.55, direction: 0.9, loft: 0.45 });
 assert.equal(mode.kills, killsBeforeAuto + 1, "Auto-aim must guarantee a hit/kill even on a wildly off-center golf shot");
+// 8c. Auto-träff sweep: any reasonable shot on the screen (wide direction, any loft, soft chips) = hit
+for (const shot of [
+  { speed: 0.08, direction: 0, loft: 0.9 },
+  { speed: 0.12, direction: -0.5, loft: 0.05, launchAngle: -0.05 },
+  { speed: 0.95, direction: 0.52, loft: 0.2, launchAngle: 0.75 },
+  { speed: 0.3, direction: -0.6, loft: 1.2 },
+]) {
+  if (mode.phase !== "aiming" || mode.getAliveCount() === 0) mode.jumpToSector(mode.sectorIndex + 1);
+  const k = mode.kills;
+  mode.onShot(shot);
+  assert.equal(mode.kills, k + 1, "Auto-träff must hit on shot " + JSON.stringify(shot));
+}
+// Only true whiffs miss
+if (mode.phase !== "aiming" || mode.getAliveCount() === 0) mode.jumpToSector(mode.sectorIndex + 1);
+assert.equal(Dust2AwpMode.isAutoAimWhiff({ speed: 0.01, direction: 0, loft: 0.3 }), true);
+assert.equal(Dust2AwpMode.isAutoAimWhiff({ speed: 0.5, direction: 1.4, loft: 0.3 }), true);
+assert.equal(Dust2AwpMode.isAutoAimWhiff({ speed: 0.1, direction: 0.55, loft: 1.0 }), false);
 mode.setAutoAim(false);
 
 // 9. Clean dispose
