@@ -30,6 +30,8 @@ export type PlayableModeId =
   | "horse-golf"
   | "robot-golf"
   | "autumn-ridge"
+  | "pebble-beach"
+  | "st-andrews"
   | "driving-range"
   | "boss-battle";
 

@@ -10,7 +10,7 @@ import { getCourseLookPreset, getGolfLaunchOptions, onSeasonChange, onVisualStyl
 import type { WindMode } from "../modes/fantasy/course/courseWind";
 import { getCardArtUrl } from "./menuArtwork";
 
-type CourseStyleKey = "all" | "realistic" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
+type CourseStyleKey = "all" | "real" | "realistic" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
 
 type CourseExtraMeta = {
   style: Exclude<CourseStyleKey, "all">;
@@ -27,6 +27,26 @@ type CourseExtraMeta = {
 };
 
 const COURSE_META: Record<string, CourseExtraMeta> = {
+  "pebble-beach": {
+    style: "real",
+    badgeSv: "🌍 VERKLIG BANA",
+    badgeEn: "🌍 REAL COURSE",
+    accent: "#0ea5e9",
+    lengthLabel: "18 HÅL · PAR 72 · 6 437 M",
+    kidRating: "★★★★★",
+    highlightSv: "Importerad från OpenStreetMap + höjddata (DEM): Kaliforniens ikoniska kustbana med 148 bunkrar, klippor & Carmel Bay",
+    highlightEn: "Imported from OpenStreetMap + DEM elevation: California's iconic coastal links with 148 bunkers, ocean cliffs & Carmel Bay",
+  },
+  "st-andrews": {
+    style: "real",
+    badgeSv: "🌍 VERKLIG BANA",
+    badgeEn: "🌍 REAL COURSE",
+    accent: "#10b981",
+    lengthLabel: "18 HÅL · PAR 72 · 6 362 M",
+    kidRating: "★★★★★",
+    highlightSv: "Importerad från OpenStreetMap + höjddata (DEM): Golfens hemvist i Skottland med 147 pot-bunkrar, dubbelgreener, Swilcan Burn & Road Hole",
+    highlightEn: "Imported from OpenStreetMap + DEM elevation: The Home of Golf in Scotland with 147 pot bunkers, double greens, Swilcan Burn & Road Hole",
+  },
   "autumn-ridge": {
     style: "realistic",
     badgeSv: "REALISTISK",
@@ -134,6 +154,7 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
 
 const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
   { key: "all", sv: "ALLA", en: "ALL" },
+  { key: "real", sv: "🌍 VERKLIGA", en: "🌍 REAL" },
   { key: "realistic", sv: "REALISTISK", en: "REALISTIC" },
   { key: "robot", sv: "ROBOT", en: "ROBOT" },
   { key: "voxel", sv: "VOXEL", en: "VOXEL" },

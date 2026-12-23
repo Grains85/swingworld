@@ -40,6 +40,8 @@ const ART_IDS = new Set([
   "horse-golf",
   "robot-golf",
   "autumn-ridge",
+  "pebble-beach",
+  "st-andrews",
   "driving-range",
   "boss-battle",
 ]);
@@ -77,6 +79,8 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "pvz-golf": { id: "pvz-golf", accent: "#a3e635" },
   "horse-golf": { id: "horse-golf", accent: "#fbbf24" },
   "autumn-ridge": { id: "autumn-ridge", accent: "#d97706" },
+  "pebble-beach": { id: "pebble-beach", accent: "#0ea5e9" },
+  "st-andrews": { id: "st-andrews", accent: "#10b981" },
   "robot-golf": { id: "robot-golf", accent: "#06b6d4" },
   "driving-range": { id: "driving-range", accent: "#38bdf8" },
   "boss-battle": { id: "boss-battle", accent: "#f97316" },

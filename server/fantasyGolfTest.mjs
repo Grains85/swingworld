@@ -18,6 +18,8 @@ const { PVZ_GOLF_HOLES } = await import("../src/modes/fantasy/PvzGolfMode.ts");
 const { HORSE_GOLF_HOLES } = await import("../src/modes/fantasy/HorseGolfMode.ts");
 const { ROBOT_GOLF_HOLES } = await import("../src/modes/fantasy/RobotGolfMode.ts");
 const { AUTUMN_RIDGE_HOLES } = await import("../src/modes/fantasy/AutumnRidgeMode.ts");
+const { PEBBLE_BEACH_HOLES } = await import("../src/modes/fantasy/PebbleBeachMode.ts");
+const { ST_ANDREWS_HOLES } = await import("../src/modes/fantasy/StAndrewsMode.ts");
 const { getGolfLaunchOptions, setVisualStyle } = await import("../src/modes/fantasy/course/golfLaunchOptions.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { COURSE_PALETTES } = await import("../src/modes/fantasy/course/courseTypes.ts");
@@ -173,7 +175,7 @@ assert(gBall.vel.x > 0, "Left gummy bumper must deflect ball back toward fairway
 
 // 5. Catalog & i18n completeness
 assert.ok(WORLD_CATALOG.groups["fantasy-golf"], "fantasy-golf group must exist");
-assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 12);
+assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 14);
 assert.ok(GROUP_EN["fantasy-golf"], "fantasy-golf EN translation");
 for (const [id] of allHoleSets) {
   assert.ok(GAME_EN[id], `${id} EN translation`);
@@ -195,6 +197,30 @@ const playsUp = computePlaysLikeDistance(150, 8, calmW, 0);
 assert.ok(playsUp > 155, "uphill plays longer");
 const playsDown = computePlaysLikeDistance(150, -8, calmW, 0);
 assert.ok(playsDown < 145, "downhill plays shorter");
+// Real OSM + DEM imported courses (championship lengths 80..620m)
+const realHoleSets = [
+  ["pebble-beach", PEBBLE_BEACH_HOLES],
+  ["st-andrews", ST_ANDREWS_HOLES],
+];
+for (const [id, holes] of realHoleSets) {
+  assert.equal(holes.length, 18, id + " must have 18 holes");
+  let totalPar = 0;
+  for (let i = 0; i < holes.length; i++) {
+    const h = holes[i];
+    assert.equal(h.holeNumber, i + 1, id + " hole numbering");
+    assert(h.par === 3 || h.par === 4 || h.par === 5, id + " hole " + (i + 1) + " valid par");
+    assert(h.distanceM >= 80 && h.distanceM <= 620, id + " hole " + (i + 1) + " championship distance");
+    assert(h.nameSv.length > 0 && h.nameEn.length > 0, id + " hole " + (i + 1) + " bilingual names");
+    assert(h.tipSv.length > 0 && h.tipEn.length > 0, id + " hole " + (i + 1) + " bilingual tips");
+    assert(h.waypoints.length >= 3, id + " hole " + (i + 1) + " spline waypoints");
+    totalPar += h.par;
+  }
+  assert.equal(totalPar, 72, id + " must be a Par 72 championship 18-hole course");
+  assert.ok(GAME_EN[id], id + " EN translation");
+  const field = new CourseField(holes[0], id);
+  assert.equal(field.sampleSurface(holes[0].teePos[0], holes[0].teePos[1]), "tee", id + " tee surface");
+  assert.equal(field.sampleSurface(holes[0].greenPos[0], holes[0].greenPos[1]), "green", id + " green surface");
+}
 console.log(`fantasyGolfTest OK: 10 AAA 18-hole courses, ${totalHoles} holes (all Par 72), 3D heightfield/surfaces, scorecard, physics & 1-4P multiplayer verified!`);
 
 

@@ -28,6 +28,8 @@ import { PvzGolfMode } from "./fantasy/PvzGolfMode";
 import { HorseGolfMode } from "./fantasy/HorseGolfMode";
 import { RobotGolfMode } from "./fantasy/RobotGolfMode";
 import { AutumnRidgeMode } from "./fantasy/AutumnRidgeMode";
+import { PebbleBeachMode } from "./fantasy/PebbleBeachMode";
+import { StAndrewsMode } from "./fantasy/StAndrewsMode";
 import { DrivingRangeMode } from "./fantasy/DrivingRangeMode";
 import { BossBattleMode } from "./fantasy/BossBattleMode";
 import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
@@ -178,6 +180,14 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "autumn-ridge": (ctx) => ({
     theme: "pony",
     mode: new AutumnRidgeMode(ctx.audio, ctx),
+  }),
+  "pebble-beach": (ctx) => ({
+    theme: "pony",
+    mode: new PebbleBeachMode(ctx.audio, ctx),
+  }),
+  "st-andrews": (ctx) => ({
+    theme: "pony",
+    mode: new StAndrewsMode(ctx.audio, ctx),
   }),
   dart: (ctx) => ({
     theme: "arena",

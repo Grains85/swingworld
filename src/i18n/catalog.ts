@@ -138,6 +138,14 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Autumn Ridge",
     tagline: "Photorealistic 18-hole GSPro championship course — mirror-reflective autumn lake, dense foliage hills & golden fescue!",
   },
+  "pebble-beach": {
+    name: "Pebble Beach Golf Links",
+    tagline: "Real championship course imported from OpenStreetMap + DEM — 18 holes along Carmel Bay, California (Par 72, 6,437 m)",
+  },
+  "st-andrews": {
+    name: "St Andrews — Old Course",
+    tagline: "The Home of Golf imported from OpenStreetMap + DEM — 18 holes with double greens, pot bunkers & the Road Hole (Par 72, 6,362 m)",
+  },
   "robot-golf": {
     name: "Robot Factory",
     tagline: "18 wacky robot holes — running robots that explode on hit, conveyor boosts & Robot Train Range mode!",
