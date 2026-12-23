@@ -201,6 +201,8 @@ console.log(`fantasyGolfTest OK: 10 AAA 18-hole courses, ${totalHoles} holes (al
 // VisualStyle toggle tests
 setVisualStyle("realistic");
 assert.equal(getGolfLaunchOptions().visualStyle, "realistic", "visualStyle should switch to realistic");
+setVisualStyle("block");
+assert.equal(getGolfLaunchOptions().visualStyle, "block", "visualStyle should switch to block");
 setVisualStyle("cartoon");
 assert.equal(getGolfLaunchOptions().visualStyle, "cartoon", "visualStyle should switch back to cartoon");
 console.log("VisualStyle toggle verified (cartoon <-> realistic) & 10 courses / 180 holes OK");

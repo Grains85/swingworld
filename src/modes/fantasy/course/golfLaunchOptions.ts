@@ -7,9 +7,11 @@ import type { WindMode } from "./courseWind";
  */
 
 export type GimmeDistanceM = 0 | 1.5 | 2.0 | 3.0;
-export type VisualStyle = "cartoon" | "realistic";
+export type VisualStyle = "cartoon" | "realistic" | "block";
 /** Season of the Realistic renderer (foliage colour, leaf litter, rough). */
 export type Season = "summer" | "autumn";
+/** Unified 4-way course visual preset shown in the Golf selector & HUD. */
+export type CourseLookPreset = "summer" | "autumn" | "cartoon" | "block";
 
 export type GolfLaunchOptions = {
   playerCount: number; // 1..4
@@ -25,7 +27,7 @@ function readStoredVisualStyle(): VisualStyle | null {
   try {
     if (typeof window === "undefined" || !window.localStorage) return null;
     const raw = window.localStorage.getItem(VISUAL_STYLE_STORAGE_KEY);
-    if (raw === "cartoon" || raw === "realistic") return raw;
+    if (raw === "cartoon" || raw === "realistic" || raw === "block") return raw;
   } catch {
     // ignore storage restrictions
   }
@@ -56,6 +58,7 @@ function readStoredSeason(): Season | null {
 }
 
 let seasonOverride: Season | null = readStoredSeason();
+const seasonListeners = new Set<(season: Season) => void>();
 
 /** The player's chosen season, or `fallback` (the course's natural season) when none was picked. */
 export function getSeason(fallback: Season = "autumn"): Season {
@@ -64,6 +67,7 @@ export function getSeason(fallback: Season = "autumn"): Season {
 
 export function setSeason(season: Season): Season {
   if (season !== "summer" && season !== "autumn") return getSeason();
+  const prev = seasonOverride;
   seasonOverride = season;
   try {
     if (typeof window !== "undefined" && window.localStorage) {
@@ -72,7 +76,15 @@ export function setSeason(season: Season): Season {
   } catch {
     // ignore storage restrictions
   }
+  if (prev !== season) {
+    seasonListeners.forEach((fn) => fn(season));
+  }
   return season;
+}
+
+export function onSeasonChange(fn: (season: Season) => void): () => void {
+  seasonListeners.add(fn);
+  return () => seasonListeners.delete(fn);
 }
 
 let windOverridden = false;
@@ -111,7 +123,7 @@ export function getVisualStyle(): VisualStyle {
 }
 
 export function setVisualStyle(style: VisualStyle): VisualStyle {
-  if (style !== "cartoon" && style !== "realistic") return getVisualStyle();
+  if (style !== "cartoon" && style !== "realistic" && style !== "block") return getVisualStyle();
   const prev = getVisualStyle();
   currentOptions.visualStyle = style;
   visualStyleOverridden = true;
@@ -120,6 +132,25 @@ export function setVisualStyle(style: VisualStyle): VisualStyle {
     visualStyleListeners.forEach((fn) => fn(style));
   }
   return style;
+}
+
+export function getCourseLookPreset(fallbackSeason: Season = "summer"): CourseLookPreset {
+  const style = getVisualStyle();
+  if (style === "block") return "block";
+  if (style === "cartoon") return "cartoon";
+  return getSeason(fallbackSeason);
+}
+
+export function setCourseLookPreset(preset: CourseLookPreset): CourseLookPreset {
+  if (preset === "summer" || preset === "autumn") {
+    setSeason(preset);
+    setVisualStyle("realistic");
+  } else if (preset === "block") {
+    setVisualStyle("block");
+  } else {
+    setVisualStyle("cartoon");
+  }
+  return preset;
 }
 
 export function onVisualStyleChange(fn: (style: VisualStyle) => void): () => void {
@@ -157,7 +188,7 @@ export function setGolfLaunchOptions(patch: Partial<GolfLaunchOptions>): GolfLau
     currentOptions.gimmeDistanceM = patch.gimmeDistanceM;
     gimmeOverridden = true;
   }
-  if (patch.visualStyle === "cartoon" || patch.visualStyle === "realistic") {
+  if (patch.visualStyle === "cartoon" || patch.visualStyle === "realistic" || patch.visualStyle === "block") {
     setVisualStyle(patch.visualStyle);
   }
   return getGolfLaunchOptions();

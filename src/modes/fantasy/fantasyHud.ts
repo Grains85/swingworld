@@ -148,7 +148,7 @@ export class FantasyHud {
   private readonly scorecardBtn: HTMLButtonElement | null = null;
   private cartoonBtn: HTMLButtonElement | null = null;
   private realisticBtn: HTMLButtonElement | null = null;
-  private seasonPill: HTMLDivElement | null = null;
+  private blockBtn: HTMLButtonElement | null = null;
   private summerBtn: HTMLButtonElement | null = null;
   private autumnBtn: HTMLButtonElement | null = null;
   private season: Season = "autumn";
@@ -294,46 +294,47 @@ export class FantasyHud {
     }
     topLeft.appendChild(mpPill);
 
-    // Visual style toggle pill (Tecknat / Realistiskt)
+    // Unified 4-way Course Style pill (Sommar / Höst / Tecknat / Block)
     if (this.callbacks.onSetVisualStyle) {
       const stylePill = document.createElement("div");
       stylePill.className = "fg-pill";
-      const cartoonBtn = document.createElement("button");
-      cartoonBtn.className = "fg-btn";
-      cartoonBtn.dataset.visualStyle = "cartoon";
-      cartoonBtn.textContent = L("Tecknat", "Cartoon");
-      cartoonBtn.onclick = () => this.callbacks.onSetVisualStyle?.("cartoon");
-      const realisticBtn = document.createElement("button");
-      realisticBtn.className = "fg-btn";
-      realisticBtn.dataset.visualStyle = "realistic";
-      realisticBtn.textContent = L("Realistiskt", "Realistic");
-      realisticBtn.onclick = () => this.callbacks.onSetVisualStyle?.("realistic");
-      this.cartoonBtn = cartoonBtn;
-      this.realisticBtn = realisticBtn;
-      stylePill.append(cartoonBtn, realisticBtn);
-      topLeft.appendChild(stylePill);
-    }
-
-    // Season toggle pill (Sommar / Höst) - only meaningful for the Realistic renderer
-    if (this.callbacks.onSetSeason) {
-      const seasonPill = document.createElement("div");
-      seasonPill.className = "fg-pill";
       const summerBtn = document.createElement("button");
       summerBtn.className = "fg-btn";
       summerBtn.dataset.season = "summer";
+      summerBtn.dataset.courseLook = "summer";
       summerBtn.textContent = L("Sommar", "Summer");
-      summerBtn.onclick = () => this.callbacks.onSetSeason?.("summer");
+      summerBtn.onclick = () => {
+        this.callbacks.onSetSeason?.("summer");
+        this.callbacks.onSetVisualStyle?.("realistic");
+      };
       const autumnBtn = document.createElement("button");
       autumnBtn.className = "fg-btn";
       autumnBtn.dataset.season = "autumn";
+      autumnBtn.dataset.courseLook = "autumn";
       autumnBtn.textContent = L("Höst", "Autumn");
-      autumnBtn.onclick = () => this.callbacks.onSetSeason?.("autumn");
-      this.seasonPill = seasonPill;
+      autumnBtn.onclick = () => {
+        this.callbacks.onSetSeason?.("autumn");
+        this.callbacks.onSetVisualStyle?.("realistic");
+      };
+      const cartoonBtn = document.createElement("button");
+      cartoonBtn.className = "fg-btn";
+      cartoonBtn.dataset.visualStyle = "cartoon";
+      cartoonBtn.dataset.courseLook = "cartoon";
+      cartoonBtn.textContent = L("Tecknat", "Cartoon");
+      cartoonBtn.onclick = () => this.callbacks.onSetVisualStyle?.("cartoon");
+      const blockBtn = document.createElement("button");
+      blockBtn.className = "fg-btn";
+      blockBtn.dataset.visualStyle = "block";
+      blockBtn.dataset.courseLook = "block";
+      blockBtn.textContent = L("Block", "Block");
+      blockBtn.onclick = () => this.callbacks.onSetVisualStyle?.("block");
       this.summerBtn = summerBtn;
       this.autumnBtn = autumnBtn;
-      seasonPill.append(summerBtn, autumnBtn);
-      seasonPill.style.display = "none";
-      topLeft.appendChild(seasonPill);
+      this.cartoonBtn = cartoonBtn;
+      this.blockBtn = blockBtn;
+      this.realisticBtn = null;
+      stylePill.append(summerBtn, autumnBtn, cartoonBtn, blockBtn);
+      topLeft.appendChild(stylePill);
     }
 
     root.appendChild(topLeft);
@@ -585,17 +586,22 @@ export class FantasyHud {
 
   getVisualStyle(): VisualStyle { return this.visualStyle; }
 
+  private syncLookButtons(): void {
+    const isReal = this.visualStyle === "realistic";
+    this.summerBtn?.classList.toggle("active", isReal && this.season === "summer");
+    this.autumnBtn?.classList.toggle("active", isReal && this.season === "autumn");
+    this.cartoonBtn?.classList.toggle("active", this.visualStyle === "cartoon");
+    this.blockBtn?.classList.toggle("active", this.visualStyle === "block");
+  }
+
   setVisualStyle(style: VisualStyle): void {
     this.visualStyle = style;
-    this.cartoonBtn?.classList.toggle("active", style === "cartoon");
-    this.realisticBtn?.classList.toggle("active", style === "realistic");
-    if (this.seasonPill) this.seasonPill.style.display = style === "realistic" ? "" : "none";
+    this.syncLookButtons();
   }
 
   setSeason(season: Season): void {
     this.season = season;
-    this.summerBtn?.classList.toggle("active", season === "summer");
-    this.autumnBtn?.classList.toggle("active", season === "autumn");
+    this.syncLookButtons();
   }
 
   getSeason(): Season { return this.season; }

@@ -472,9 +472,77 @@ export type BuiltCourseTerrain = {
   dispose(): void;
 };
 
+function createVoxelGroundAlbedoTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  // 4x4 tiled 16px pixel-art Minecraft-inspired block grid (multiplied by vertex colors)
+  const blockPx = 16;
+  const px = 4;
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let by = 0; by < size / blockPx; by++) {
+    for (let bx = 0; bx < size / blockPx; bx++) {
+      const tileTone = ((bx + by) % 2 === 0) ? 248 : 232;
+      for (let py = 0; py < blockPx; py += px) {
+        for (let px0 = 0; px0 < blockPx; px0 += px) {
+          const edge = px0 === 0 || py === 0;
+          const jitter = Math.round((rand() - 0.5) * 28);
+          const v = Math.max(185, Math.min(255, tileTone + jitter - (edge ? 16 : 0)));
+          ctx.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
+          ctx.fillRect(bx * blockPx + px0, by * blockPx + py, px, px);
+        }
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestMipmapLinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createVoxelWaterAlbedoTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const px = 4;
+  for (let y = 0; y < size; y += px) {
+    for (let x = 0; x < size; x += px) {
+      const wave = ((x / px + y / px) % 4 === 0) ? 1 : ((x / px + 2 * (y / px)) % 5 === 0 ? -1 : 0);
+      const r = wave > 0 ? 96 : wave < 0 ? 34 : 52;
+      const g = wave > 0 ? 196 : wave < 0 ? 124 : 158;
+      const b = wave > 0 ? 255 : wave < 0 ? 226 : 244;
+      ctx.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
+      ctx.fillRect(x, y, px, px);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestMipmapLinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visualStyle: VisualStyle = "cartoon"): BuiltCourseTerrain {
   const { hole, theme, bounds } = field;
   const isRealistic = visualStyle === "realistic";
+  const isBlock = visualStyle === "block";
   const palette = getEffectivePalette(theme, visualStyle);
   const group = new THREE.Group();
   const disposables: { dispose(): void }[] = [];
@@ -556,7 +624,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     if (fwBlend > 0.001) {
       let stripe: number;
       if (palette.fairwayPattern === "checker") {
-        const cell = theme === "minecraft-golf" ? 4.0 : 5.2;
+        const cell = isBlock || theme === "minecraft-golf" ? 3.8 : 5.2;
         const cx = Math.sin((crossCoord / cell) * Math.PI);
         const cz = Math.sin((stripeCoord / cell) * Math.PI);
         stripe = smoothstep(-0.18, 0.18, cx * cz);
@@ -619,15 +687,21 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   geo.computeVertexNormals();
   disposables.push(geo);
 
-  const baseGrassAlbedo = getPhotorealGrassAlbedoTexture();
-  const baseGrassBump = getPhotorealGrassBumpTexture();
+  const baseGrassAlbedo = isBlock ? null : getPhotorealGrassAlbedoTexture();
+  const baseGrassBump = isBlock ? null : getPhotorealGrassBumpTexture();
   const baseGrassNormal = isRealistic ? getPhotorealGrassNormalTexture() : null;
-  const tileX = Math.max(12, Math.round(width / (isRealistic ? 5.2 : 6.2)));
-  const tileZ = Math.max(16, Math.round(depth / (isRealistic ? 5.2 : 6.2)));
+  const tileX = Math.max(12, Math.round(width / (isBlock ? 4.0 : isRealistic ? 5.2 : 6.2)));
+  const tileZ = Math.max(16, Math.round(depth / (isBlock ? 4.0 : isRealistic ? 5.2 : 6.2)));
   let grassAlbedo: THREE.CanvasTexture | null = null;
   let grassBump: THREE.CanvasTexture | null = null;
   let grassNormal: THREE.CanvasTexture | null = null;
-  if (baseGrassAlbedo) {
+  if (isBlock) {
+    grassAlbedo = createVoxelGroundAlbedoTexture();
+    if (grassAlbedo) {
+      grassAlbedo.repeat.set(tileX, tileZ);
+      disposables.push(grassAlbedo);
+    }
+  } else if (baseGrassAlbedo) {
     grassAlbedo = baseGrassAlbedo.clone();
     grassAlbedo.needsUpdate = true;
     grassAlbedo.repeat.set(tileX, tileZ);
@@ -809,6 +883,28 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       group.add(reflector);
       disposables.push(reflGeo, reflector);
       waterMesh = reflector;
+    } else if (isBlock) {
+      // Crisp pixelated tiled Minecraft-style block water
+      const voxelWaterTex = createVoxelWaterAlbedoTexture();
+      if (voxelWaterTex) {
+        voxelWaterTex.repeat.set(Math.max(14, Math.round(width / 5.5)), Math.max(16, Math.round(depth / 5.5)));
+        disposables.push(voxelWaterTex);
+      }
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: voxelWaterTex ?? undefined,
+        emissive: palette.waterEmissive,
+        emissiveIntensity: 0.22,
+        roughness: 0.18,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.88,
+      });
+      disposables.push(waterMat);
+      waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.set(centerX, field.waterLevel, centerZ);
+      waterMesh.receiveShadow = true;
+      group.add(waterMesh);
     } else {
       // Stylized / cartoon animated pond water
       const waterMat = new THREE.MeshStandardMaterial({

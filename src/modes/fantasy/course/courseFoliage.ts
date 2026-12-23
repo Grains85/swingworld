@@ -124,7 +124,10 @@ export function buildCourseFoliage(
     });
   }
 
-  if (theme === "dino-safari" || theme === "pirate-island") {
+  const isBlockStyle = visualStyle === "block";
+  if (isBlockStyle || theme === "minecraft-golf") {
+    buildVoxelTreesAndClouds(group, treePositions, field, disposables, updaters);
+  } else if (theme === "dino-safari" || theme === "pirate-island") {
     // Rich tropical mix: ~62% feathered coconut palms + ~38% lush rainforest broadleaf trees
     const palms = treePositions.filter((_, i) => i % 5 !== 0 && i % 5 !== 3);
     const broadleaf = treePositions.filter((_, i) => i % 5 === 0 || i % 5 === 3);
@@ -132,8 +135,6 @@ export function buildCourseFoliage(
     buildInstancedOrganicCanopyTrees(group, broadleaf, theme, disposables);
   } else if (theme === "space-hop") {
     buildInstancedLunarPylonsAndSpires(group, treePositions, field, disposables);
-  } else if (theme === "minecraft-golf") {
-    buildVoxelTreesAndClouds(group, treePositions, field, disposables, updaters);
   } else {
     buildInstancedOrganicCanopyTrees(group, treePositions, theme, disposables);
     if (theme === "pvz-golf") {
@@ -144,12 +145,16 @@ export function buildCourseFoliage(
   // -------------------------------------------------------------------------
   // 2. Dense GSPro Rough Grass Tufts, Shoreline Reeds, Leafy Shrubs & Boulders
   // -------------------------------------------------------------------------
-  buildInstancedGroundDetails(group, field, rng, disposables);
+  if (!isBlockStyle) {
+    buildInstancedGroundDetails(group, field, rng, disposables);
+  }
 
   // -------------------------------------------------------------------------
   // 3. Signature Distant Landmark (Castle, Volcano, Galleon, Lighthouse, Saturn, Alpine Peaks)
   // -------------------------------------------------------------------------
-  const landmark = hole.signatureLandmark ?? defaultLandmarkForTheme(theme, hole.holeNumber);
+  const landmark = isBlockStyle
+    ? (hole.holeNumber % 3 === 0 ? "nether-portal" : "voxel-village")
+    : (hole.signatureLandmark ?? defaultLandmarkForTheme(theme, hole.holeNumber));
   buildAaaSignatureLandmark(group, field, landmark, disposables, updaters);
 
   // -------------------------------------------------------------------------

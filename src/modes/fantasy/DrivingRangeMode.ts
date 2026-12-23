@@ -1100,6 +1100,7 @@ export class DrivingRangeMode implements GameMode {
       '  </button>',
       '  <div class="dr-pill" data-dr-style-seg>',
       '    <button class="dr-btn" data-dr-style="cartoon" type="button">Tecknat</button>',
+      '    <button class="dr-btn" data-dr-style="block" type="button">Block</button>',
       '    <button class="dr-btn" data-dr-style="realistic" type="button">Realistiskt</button>',
       '  </div>',
       '  <div class="dr-pill" data-dr-season-seg>',
@@ -1178,7 +1179,7 @@ export class DrivingRangeMode implements GameMode {
     root.querySelectorAll<HTMLButtonElement>("[data-dr-style]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const s = btn.dataset.drStyle as VisualStyle;
-        if (s === "cartoon" || s === "realistic") this.switchVisualStyle(s);
+        if (s === "cartoon" || s === "realistic" || s === "block") this.switchVisualStyle(s);
       });
     });
     root.querySelectorAll<HTMLButtonElement>("[data-dr-season]").forEach((btn) => {
@@ -1210,7 +1211,7 @@ export class DrivingRangeMode implements GameMode {
       const active = s === this.visualStyle;
       btn.style.background = active ? "#38bdf8" : "";
       btn.style.color = active ? "#07111e" : "";
-      btn.textContent = s === "cartoon" ? L("Tecknat", "Cartoon") : L("Realistiskt", "Realistic");
+      btn.textContent = s === "block" ? L("Block", "Block") : s === "cartoon" ? L("Tecknat", "Cartoon") : L("Realistiskt", "Realistic");
     });
     const seasonSeg = this.hudRoot.querySelector<HTMLElement>("[data-dr-season-seg]");
     if (seasonSeg) seasonSeg.style.display = this.visualStyle === "realistic" ? "" : "none";

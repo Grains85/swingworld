@@ -389,24 +389,39 @@ export class WorldMenu {
     this.root.remove();
   }
 
-  private renderCards(view: MenuView): void {
-    this.cardsEl.innerHTML = "";
-    this.cardsEl.dataset.count = String(view.choices.length);
-    this.cardEls = [];
+  private createCardButton(choice: MenuChoice, index: number, featured = false): HTMLButtonElement {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = featured ? "gs-card gs-card-featured" : "gs-card";
+    btn.dataset.choiceId = choice.id;
+    btn.dataset.choiceIndex = String(index);
 
-    view.choices.forEach((choice, index) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "gs-card";
-      btn.dataset.choiceId = choice.id;
-      btn.dataset.choiceIndex = String(index);
+    const artUrl = getCardArtUrl(choice.id);
+    const subLabel =
+      choice.kind === "group" && choice.gameCount
+        ? `<span class="gs-card-sub">${t("menu.gamesCount", { count: choice.gameCount })}</span>`
+        : "";
 
-      const artUrl = getCardArtUrl(choice.id);
-      const subLabel =
-        choice.kind === "group" && choice.gameCount
-          ? `<span class="gs-card-sub">${t("menu.gamesCount", { count: choice.gameCount })}</span>`
-          : "";
-
+    if (featured) {
+      btn.innerHTML = [
+        `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" />`,
+        '<div class="gs-card-vignette gs-card-vignette-featured"></div>',
+        '<div class="gs-featured-top">',
+        `  <span class="gs-featured-badge">${choice.gameCount ? t("menu.gamesCount", { count: choice.gameCount }) : "GOLF"}</span>`,
+        '  <div class="gs-style-chips">',
+        '    <span class="gs-style-chip">Sommar</span>',
+        '    <span class="gs-style-chip">Höst</span>',
+        '    <span class="gs-style-chip">Tecknat</span>',
+        '    <span class="gs-style-chip gs-style-chip-block">Block</span>',
+        '  </div>',
+        '</div>',
+        '<div class="gs-card-footer gs-card-footer-featured">',
+        `  <span class="gs-card-title">${choice.name.toUpperCase()}</span>`,
+        `  <span class="gs-featured-desc">${t("menu.sectionGolfSub")}</span>`,
+        `  <span class="gs-featured-cta">${t("menu.golfOpenCta")}</span>`,
+        '</div>',
+      ].join("");
+    } else {
       btn.innerHTML = [
         `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" />`,
         '<div class="gs-card-vignette"></div>',
@@ -415,19 +430,71 @@ export class WorldMenu {
         subLabel,
         '</div>',
       ].join("");
+    }
 
-      btn.addEventListener("pointerenter", () => this.focusIndex(index));
-      btn.addEventListener("focus", () => this.focusIndex(index));
-      btn.addEventListener("pointerdown", (event) => {
-        if (event.button !== 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.focusIndex(index);
-        this.callbacks.onSelectChoice?.(index);
-      });
+    btn.addEventListener("pointerenter", () => this.focusIndex(index));
+    btn.addEventListener("focus", () => this.focusIndex(index));
+    btn.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.focusIndex(index);
+      this.callbacks.onSelectChoice?.(index);
+    });
+    return btn;
+  }
 
+  private renderCards(view: MenuView): void {
+    this.cardsEl.innerHTML = "";
+    this.cardsEl.dataset.count = String(view.choices.length);
+    this.cardEls = new Array(view.choices.length);
+
+    if (view.isRoot && view.choices.length >= 2 && view.choices[0].id === "fantasy-golf") {
+      this.cardsEl.classList.add("gs-cards-home");
+
+      const golfCol = document.createElement("div");
+      golfCol.className = "gs-section gs-section-golf";
+      golfCol.innerHTML = `<div class="gs-section-head"><span class="gs-section-kicker">${t("menu.sectionGolf")}</span></div>`;
+      const golfCard = this.createCardButton(view.choices[0], 0, true);
+      golfCol.append(golfCard);
+      this.cardEls[0] = golfCard;
+
+      const miniCol = document.createElement("div");
+      miniCol.className = "gs-section gs-section-mini";
+      miniCol.innerHTML = `<div class="gs-section-head"><span class="gs-section-kicker">${t("menu.sectionMinigames")}</span></div>`;
+      const miniGrid = document.createElement("div");
+      miniGrid.className = "gs-mini-grid";
+
+      const miniOrder = view.choices
+        .map((choice, index) => ({ choice, index }))
+        .slice(1)
+        .sort((a, b) => {
+          const prio = (id: string) =>
+            id === "pony-world" ? 0 :
+            id === "blocks" ? 1 :
+            id === "sports" ? 2 :
+            id === "bowling" ? 3 :
+            id === "robot-zombie" ? 4 :
+            id === "dart" ? 5 : 9;
+          return prio(a.choice.id) - prio(b.choice.id);
+        });
+
+      for (const { choice, index } of miniOrder) {
+        const card = this.createCardButton(choice, index, false);
+        miniGrid.append(card);
+        this.cardEls[index] = card;
+      }
+
+      miniCol.append(miniGrid);
+      this.cardsEl.append(golfCol, miniCol);
+      return;
+    }
+
+    this.cardsEl.classList.remove("gs-cards-home");
+    view.choices.forEach((choice, index) => {
+      const btn = this.createCardButton(choice, index, false);
       this.cardsEl.append(btn);
-      this.cardEls.push(btn);
+      this.cardEls[index] = btn;
     });
   }
 

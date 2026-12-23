@@ -1749,3 +1749,364 @@ body:has([data-mode="driving-range"]) .sim-status { bottom: 128px !important; }
 [data-mode="boss-battle"] .game-back { display: none !important; }
 body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 
+
+/* ============================================================================
+   Refined Start Menu (3.4m simulator legibility, frosted-glass hero card)
+   ============================================================================ */
+.start {
+  position: fixed;
+  inset: 0;
+  left: 0;
+  bottom: 0;
+  transform: none;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 32px clamp(36px, 5.5vh, 68px);
+  z-index: 8;
+}
+
+.start-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 85% 60% at 50% 42%, rgba(8, 16, 28, 0.04) 0%, rgba(6, 12, 22, 0.56) 100%),
+    linear-gradient(180deg, rgba(6, 12, 22, 0.34) 0%, rgba(6, 12, 22, 0.04) 38%, rgba(6, 12, 22, 0.78) 100%);
+}
+
+.start-panel {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(740px, 92vw);
+  padding: 32px 44px 28px;
+  border-radius: 28px;
+  background: linear-gradient(180deg, rgba(10, 19, 32, 0.72) 0%, rgba(7, 14, 24, 0.84) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 28px 64px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.start-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.86rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: rgba(226, 240, 255, 0.92);
+}
+
+.start-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.95);
+}
+
+.start-title {
+  margin: 2px 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  font-size: clamp(2.8rem, 4.4vw, 4.2rem);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+
+.start-title-main {
+  color: #ffffff;
+}
+
+.start-title-accent {
+  padding: 5px 18px 6px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(14, 165, 233, 0.35);
+}
+
+.start .lead {
+  margin: 2px 0 6px;
+  color: rgba(241, 245, 249, 0.92);
+  font-size: clamp(1.25rem, 1.7vw, 1.55rem);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+
+.start-cta-row {
+  margin: 4px 0 6px;
+}
+
+.start button.start-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-width: 280px;
+  padding: 18px 52px;
+  border-radius: 999px;
+  font-size: clamp(1.35rem, 1.9vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #052014;
+  background: linear-gradient(135deg, #4ade80 0%, #22c55e 48%, #10b981 100%);
+  box-shadow:
+    0 14px 32px rgba(34, 197, 94, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+
+.start button.start-primary-btn:hover {
+  transform: translateY(-2px) scale(1.02);
+  filter: brightness(1.05);
+  box-shadow:
+    0 18px 38px rgba(34, 197, 94, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.start-cta-arrow {
+  font-size: 1.3em;
+  line-height: 1;
+}
+
+.start-dock {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 14px;
+  width: 100%;
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.start-dock .start-lang-switch {
+  margin: 0;
+}
+
+.start button.start-full-btn {
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(248, 250, 252, 0.94);
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-shadow: none;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.start button.start-full-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* ============================================================================
+   Redesigned Home Mode Menu: GOLF (Featured Hero) + MINISPEL & BARN (3x2 Grid)
+   ============================================================================ */
+.gs-cards.gs-cards-home {
+  display: grid;
+  grid-template-columns: minmax(420px, 0.95fr) minmax(680px, 1.65fr);
+  gap: clamp(22px, 2.2vw, 36px);
+  width: min(1720px, 94vw);
+  max-width: 1720px;
+  align-items: stretch;
+}
+
+.gs-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gs-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 4px;
+}
+
+.gs-section-kicker {
+  font-size: clamp(0.95rem, 1.05vw, 1.12rem);
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: rgba(226, 240, 255, 0.92);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+}
+
+.gs-section-golf .gs-section-kicker {
+  color: #86efac;
+}
+
+.gs-section-mini .gs-section-kicker {
+  color: #93c5fd;
+}
+
+.gs-cards.gs-cards-home .gs-card-featured {
+  width: 100%;
+  max-width: none;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: clamp(390px, 46vh, 520px);
+  aspect-ratio: auto;
+  border-radius: 22px;
+  border: 2px solid rgba(134, 239, 172, 0.34);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.48);
+}
+
+.gs-cards.gs-cards-home .gs-card-featured:hover,
+.gs-cards.gs-cards-home .gs-card-featured.focused {
+  border-color: rgba(74, 222, 128, 0.92);
+  box-shadow: 0 24px 56px rgba(16, 185, 129, 0.28), 0 0 0 3px rgba(74, 222, 128, 0.35);
+}
+
+.gs-card-vignette-featured {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 14, 22, 0.48) 0%,
+    rgba(6, 14, 22, 0.08) 38%,
+    rgba(6, 14, 22, 0.88) 100%
+  );
+}
+
+.gs-featured-top {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  right: 18px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gs-featured-badge {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(8, 18, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #f8fafc;
+}
+
+.gs-style-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gs-style-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(8, 18, 28, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: rgba(241, 245, 249, 0.94);
+}
+
+.gs-style-chip-block {
+  background: rgba(34, 197, 94, 0.26);
+  border-color: rgba(134, 239, 172, 0.52);
+  color: #dcfce7;
+}
+
+.gs-card-footer-featured {
+  align-items: flex-start;
+  text-align: left;
+  padding: 22px 24px 24px;
+  gap: 6px;
+}
+
+.gs-card-footer-featured .gs-card-title {
+  font-size: clamp(2rem, 2.7vw, 2.75rem);
+  letter-spacing: 0.05em;
+}
+
+.gs-featured-desc {
+  font-size: clamp(0.95rem, 1.05vw, 1.08rem);
+  font-weight: 600;
+  color: rgba(226, 238, 248, 0.88);
+  line-height: 1.35;
+}
+
+.gs-featured-cta {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #4ade80, #10b981);
+  color: #052014;
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: 0 6px 18px rgba(16, 185, 129, 0.35);
+}
+
+.gs-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(14px, 1.35vw, 20px);
+  flex: 1;
+}
+
+.gs-cards.gs-cards-home .gs-mini-grid .gs-card {
+  width: 100%;
+  max-width: none;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 18px;
+}
+
+.gs-cards.gs-cards-home .gs-mini-grid .gs-card-title {
+  font-size: clamp(1.15rem, 1.35vw, 1.45rem);
+}
+
+/* ============================================================================
+   4-Style Course Selector (Sommar / Höst / Tecknat / Block)
+   ============================================================================ */
+.gsp-look-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gsp-look-grid .gsp-pill-btn {
+  width: 100%;
+  justify-content: center;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.gsp-seg-look .gsp-seg-btn {
+  padding-inline: 11px;
+}

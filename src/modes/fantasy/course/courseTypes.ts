@@ -601,8 +601,49 @@ export const REALISTIC_PARKLAND_PALETTE: CoursePalette = {
   bridgeStyle: "timber",
 };
 
+export const BLOCK_VOXEL_PALETTE: CoursePalette = {
+  fairwayLight: [0.38, 0.78, 0.23],
+  fairwayDark: [0.29, 0.64, 0.17],
+  greenLight: [0.46, 0.86, 0.28],
+  greenDark: [0.36, 0.74, 0.22],
+  fringe: [0.30, 0.65, 0.18],
+  teeLight: [0.40, 0.79, 0.24],
+  teeDark: [0.31, 0.67, 0.19],
+  roughLight: [0.21, 0.51, 0.15],
+  roughDark: [0.14, 0.38, 0.11],
+  bunkerLight: [0.95, 0.88, 0.64],
+  bunkerDark: [0.80, 0.72, 0.48],
+  cliff: [0.49, 0.51, 0.56],
+  shore: [0.86, 0.80, 0.57],
+  waterColor: 0x2284eb,
+  waterDeepColor: 0x1552a8,
+  waterEmissive: 0x0e3b82,
+  waterEmissiveIntensity: 0.18,
+  waterOpacity: 0.88,
+  waterRoughness: 0.14,
+  fogColor: 0xcbe9ff,
+  fogDensity: 0.0014,
+  fogNear: 165,
+  fogFar: 410,
+  skyTop: 0x2478eb,
+  skyHorizon: 0xd6f0ff,
+  skyBottom: 0x4b7d38,
+  horizonUrl: "/assets/arenas/blocks-fantasy-horizon.webp",
+  sunColor: 0xfff8e0,
+  sunIntensity: 3.4,
+  hemiSky: 0xb6e4ff,
+  hemiGround: 0x467035,
+  hemiIntensity: 0.98,
+  flagColor: 0xef4444,
+  flagStripeColor: 0xfef08a,
+  teeMarkerColor: 0x22c55e,
+  fairwayPattern: "checker",
+  bridgeStyle: "voxel",
+};
+
 export function getEffectivePalette(theme: CourseThemeId, visualStyle: VisualStyle): CoursePalette {
   const base = COURSE_PALETTES[theme];
+  if (visualStyle === "block") return BLOCK_VOXEL_PALETTE;
   if (visualStyle !== "realistic") return base;
   // Photorealistic GSPro parkland override for any course switched to Realistic mode
   return {

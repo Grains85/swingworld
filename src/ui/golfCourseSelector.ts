@@ -6,7 +6,7 @@ import {
   setPlayerProfile,
   type PlayerProfile,
 } from "../core/playerProfile";
-import { getGolfLaunchOptions, onVisualStyleChange, resetGolfLaunchDefaultsForProfile, setGolfLaunchOptions, setVisualStyle, type GimmeDistanceM, type VisualStyle } from "../modes/fantasy/course/golfLaunchOptions";
+import { getCourseLookPreset, getGolfLaunchOptions, onSeasonChange, onVisualStyleChange, resetGolfLaunchDefaultsForProfile, setCourseLookPreset, setGolfLaunchOptions, type CourseLookPreset, type GimmeDistanceM } from "../modes/fantasy/course/golfLaunchOptions";
 import type { WindMode } from "../modes/fantasy/course/courseWind";
 import { getCardArtUrl } from "./menuArtwork";
 
@@ -174,6 +174,7 @@ export class GolfCourseSelector {
   private readonly unsubLocale: () => void;
   private readonly unsubProfile: () => void;
   private readonly unsubVisualStyle: () => void;
+  private readonly unsubSeason: () => void;
 
   private currentView: MenuView | null = null;
   private visible = false;
@@ -202,9 +203,11 @@ export class GolfCourseSelector {
       '  </div>',
       '  <div class="gsp-top-right">',
       '    <span class="gsp-players-pill" data-gsp-players-pill>1 SPELARE</span>',
-      '    <div class="gsp-seg" data-gsp-vstyle-seg>',
-      '      <button class="gsp-seg-btn" data-gsp-vstyle="cartoon" type="button">TECKNAT</button>',
-      '      <button class="gsp-seg-btn" data-gsp-vstyle="realistic" type="button">REALISTISKT</button>',
+      '    <div class="gsp-seg gsp-seg-look" data-gsp-vstyle-seg>',
+      '      <button class="gsp-seg-btn" data-gsp-look="summer" type="button">SOMMAR</button>',
+      '      <button class="gsp-seg-btn" data-gsp-look="autumn" type="button">HÖST</button>',
+      '      <button class="gsp-seg-btn" data-gsp-look="cartoon" type="button">TECKNAT</button>',
+      '      <button class="gsp-seg-btn" data-gsp-look="block" type="button">BLOCK</button>',
       '    </div>',
       '    <div class="gsp-seg" data-gsp-profile-seg>',
       '      <button class="gsp-seg-btn" data-gsp-profile="kids" type="button">BARN</button>',
@@ -254,10 +257,12 @@ export class GolfCourseSelector {
       '      <select class="gsp-select" data-gsp-hole-select></select>',
       '    </div>',
       '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-vstyle-label>STIL</label>',
-      '      <div class="gsp-diff-row">',
-      '        <button class="gsp-pill-btn" data-gsp-vstyle-opt="cartoon" type="button">TECKNAT</button>',
-      '        <button class="gsp-pill-btn" data-gsp-vstyle-opt="realistic" type="button">REALISTISKT</button>',
+      '      <label class="gsp-side-label" data-gsp-vstyle-label>BANSTIL</label>',
+      '      <div class="gsp-look-grid">',
+      '        <button class="gsp-pill-btn" data-gsp-look-opt="summer" type="button">SOMMAR</button>',
+      '        <button class="gsp-pill-btn" data-gsp-look-opt="autumn" type="button">HÖST</button>',
+      '        <button class="gsp-pill-btn" data-gsp-look-opt="cartoon" type="button">TECKNAT</button>',
+      '        <button class="gsp-pill-btn" data-gsp-look-opt="block" type="button">BLOCK</button>',
       '      </div>',
       '    </div>',
       '    <div class="gsp-side-section">',
@@ -314,6 +319,7 @@ export class GolfCourseSelector {
     this.unsubLocale = onLocaleChange(() => this.applyLocaleAndState());
     this.unsubProfile = onPlayerProfileChange(() => this.applyLocaleAndState());
     this.unsubVisualStyle = onVisualStyleChange(() => this.syncLaunchControls());
+    this.unsubSeason = onSeasonChange(() => this.syncLaunchControls());
   }
 
   show(view: MenuView): void {
@@ -336,6 +342,7 @@ export class GolfCourseSelector {
     this.unsubLocale();
     this.unsubProfile();
     this.unsubVisualStyle();
+    this.unsubSeason();
     this.root.remove();
   }
 
@@ -405,11 +412,11 @@ export class GolfCourseSelector {
       });
     });
 
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-vstyle], [data-gsp-vstyle-opt]").forEach((btn) => {
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-look], [data-gsp-look-opt]").forEach((btn) => {
       stopAndRun(btn, () => {
-        const s = (btn.dataset.gspVstyle ?? btn.dataset.gspVstyleOpt) as VisualStyle | undefined;
-        if (s === "cartoon" || s === "realistic") {
-          setVisualStyle(s);
+        const preset = (btn.dataset.gspLook ?? btn.dataset.gspLookOpt) as CourseLookPreset | undefined;
+        if (preset === "summer" || preset === "autumn" || preset === "cartoon" || preset === "block") {
+          setCourseLookPreset(preset);
           this.syncLaunchControls();
         }
       });
@@ -483,7 +490,7 @@ export class GolfCourseSelector {
     this.q("[data-gsp-hole-label]").textContent = L("STARTHÅL", "STARTING HOLE");
     this.q("[data-gsp-wind-label]").textContent = L("VIND", "WIND");
     this.q("[data-gsp-gimme-label]").textContent = L("GIMME-CIRKEL", "GIMME CIRCLE");
-    this.q("[data-gsp-vstyle-label]").textContent = L("STIL", "STYLE");
+    this.q("[data-gsp-vstyle-label]").textContent = L("BANSTIL", "COURSE STYLE");
     this.q("[data-gsp-boss-battle]").textContent = L("🐉 BOSS-LÄGE", "🐉 BOSS BATTLE");
     this.q("[data-gsp-diff-label]").textContent = L("SVÅRIGHETSGRAD", "DIFFICULTY");
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-wind-opt]").forEach((btn) => {
@@ -497,7 +504,7 @@ export class GolfCourseSelector {
     this.q("[data-gsp-reset]").textContent = L("ÅTERSTÄLL FILTER", "RESET FILTERS");
     this.q("[data-gsp-random]").textContent = L("SLUMPA BANA", "PLAY RANDOM COURSE");
     this.q("[data-gsp-footer]").textContent = L(
-      "Alla 10 golfbanor har 18 skulpterade 3D-hål (Par 72), Tecknat/Realistiskt-läge och turbaserat flerspelarläge (1–4 spelare).",
+      "Alla 10 golfbanor har 18 skulpterade 3D-hål (Par 72), Sommar-, Höst-, Tecknat- och Block-läge och turbaserat flerspelarläge (1–4 spelare).",
       "All 10 golf courses feature 18 sculpted 3D holes (Par 72), Cartoon/Realistic mode, and 1–4 player turn-based multiplayer.",
     );
 
@@ -568,10 +575,14 @@ export class GolfCourseSelector {
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-wind-opt]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.gspWindOpt === launch.windMode);
     });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-vstyle], [data-gsp-vstyle-opt]").forEach((btn) => {
-      const s = (btn.dataset.gspVstyle ?? btn.dataset.gspVstyleOpt) as VisualStyle | undefined;
-      btn.textContent = s === "cartoon" ? L("TECKNAT", "CARTOON") : L("REALISTISKT", "REALISTIC");
-      btn.classList.toggle("active", s === launch.visualStyle);
+    const activeLook = getCourseLookPreset("summer");
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-look], [data-gsp-look-opt]").forEach((btn) => {
+      const preset = (btn.dataset.gspLook ?? btn.dataset.gspLookOpt) as CourseLookPreset | undefined;
+      if (preset === "summer") btn.textContent = L("SOMMAR", "SUMMER");
+      else if (preset === "autumn") btn.textContent = L("HÖST", "AUTUMN");
+      else if (preset === "cartoon") btn.textContent = L("TECKNAT", "CARTOON");
+      else if (preset === "block") btn.textContent = L("BLOCK", "BLOCK");
+      btn.classList.toggle("active", preset === activeLook);
     });
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gimme-opt]").forEach((btn) => {
       btn.classList.toggle("active", Number(btn.dataset.gspGimmeOpt) === launch.gimmeDistanceM);

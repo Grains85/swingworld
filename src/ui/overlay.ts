@@ -66,17 +66,32 @@ export class Overlay {
     this.root.innerHTML = `
       <div class="load" data-load>Laddar Swingworld…</div>
       <section class="start" data-start>
-        <p class="lead" data-start-lead>Lägg upp bollen och slå.</p>
-        <button class="big pony" data-start-btn>Starta</button>
-        <div class="menu-row">
-          <button data-full>Helskärm</button>
-          <div class="gs-lang-switch gs-profile-switch start-lang-switch" data-profile-switch role="group" aria-label="Player profile">
-            <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="kids" type="button">Barn</button>
-            <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="adult" type="button">Vuxen</button>
+        <div class="start-scrim" aria-hidden="true"></div>
+        <div class="start-panel">
+          <div class="start-eyebrow">
+            <span class="start-live-dot" aria-hidden="true"></span>
+            <span data-start-eyebrow>GOLF SIMULATOR</span>
           </div>
-          <div class="gs-lang-switch start-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
-            <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
-            <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
+          <h1 class="start-title" aria-label="Swingworld">
+            <span class="start-title-main">SWING</span><span class="start-title-accent">WORLD</span>
+          </h1>
+          <p class="lead" data-start-lead>Lägg upp bollen och slå.</p>
+          <div class="start-cta-row">
+            <button class="big start-primary-btn" data-start-btn>
+              <span data-start-btn-label>Starta</span>
+              <span class="start-cta-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+          <div class="menu-row start-dock">
+            <div class="gs-lang-switch gs-profile-switch start-lang-switch" data-profile-switch role="group" aria-label="Player profile">
+              <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="kids" type="button">Barn</button>
+              <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="adult" type="button">Vuxen</button>
+            </div>
+            <div class="gs-lang-switch start-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
+              <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
+              <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
+            </div>
+            <button class="start-full-btn" data-full type="button">Helskärm</button>
           </div>
         </div>
       </section>
@@ -209,8 +224,9 @@ export class Overlay {
 
   private applyLocale(): void {
     const loc = getLocale();
+    this.q("[data-start-eyebrow]").textContent = t("start.eyebrow");
     this.q("[data-start-lead]").textContent = t("start.lead");
-    this.q("[data-start-btn]").textContent = t("start.btn");
+    this.q("[data-start-btn-label]").textContent = t("start.btn");
     this.root.querySelectorAll("[data-full]").forEach((el) => {
       el.textContent = t("common.fullscreen");
     });

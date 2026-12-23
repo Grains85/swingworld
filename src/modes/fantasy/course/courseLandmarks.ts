@@ -1189,9 +1189,23 @@ export function buildVoxelTreesAndClouds(
     map: getVoxelBlockTexture("oak-log") ?? undefined,
     roughness: 0.88,
   });
+  const birchMat = new THREE.MeshStandardMaterial({
+    color: 0xf1f5f9,
+    map: getVoxelBlockTexture("oak-log") ?? undefined,
+    roughness: 0.82,
+  });
+  const spruceLogMat = new THREE.MeshStandardMaterial({
+    color: 0x6b4c35,
+    map: getVoxelBlockTexture("oak-log") ?? undefined,
+    roughness: 0.9,
+  });
   const leafMat = new THREE.MeshStandardMaterial({
     map: getVoxelBlockTexture("oak-leaves") ?? undefined,
     roughness: 0.86,
+  });
+  const stoneMat = new THREE.MeshStandardMaterial({
+    map: getVoxelBlockTexture("cobblestone") ?? undefined,
+    roughness: 0.92,
   });
   const trunkGeo = new THREE.BoxGeometry(1.15, 5.2, 1.15);
   trunkGeo.translate(0, 2.6, 0);
@@ -1199,32 +1213,50 @@ export function buildVoxelTreesAndClouds(
   crownLowGeo.translate(0, 5.4, 0);
   const crownTopGeo = new THREE.BoxGeometry(2.8, 1.8, 2.8);
   crownTopGeo.translate(0, 7.4, 0);
-  disposables.push(logMat, leafMat, trunkGeo, crownLowGeo, crownTopGeo);
+  const spruceTipGeo = new THREE.BoxGeometry(1.5, 1.6, 1.5);
+  spruceTipGeo.translate(0, 9.0, 0);
+  const boulderGeo = new THREE.BoxGeometry(1.6, 1.2, 1.6);
+  boulderGeo.translate(0, 0.55, 0);
+  disposables.push(logMat, birchMat, spruceLogMat, leafMat, stoneMat, trunkGeo, crownLowGeo, crownTopGeo, spruceTipGeo, boulderGeo);
 
-  if (trees.length > 0) {
-    const trunkInst = new THREE.InstancedMesh(trunkGeo, logMat, trees.length);
-    const lowInst = new THREE.InstancedMesh(crownLowGeo, leafMat, trees.length);
-    const topInst = new THREE.InstancedMesh(crownTopGeo, leafMat, trees.length);
+  const oakTrees = trees.filter((_, i) => i % 3 === 0);
+  const birchTrees = trees.filter((_, i) => i % 3 === 1);
+  const spruceTrees = trees.filter((_, i) => i % 3 === 2);
+
+  const buildVoxelBatch = (
+    list: VoxelTreePlacement[],
+    tMat: THREE.Material,
+    leafHexes: [number, number, number],
+    withSpruceTip: boolean,
+  ) => {
+    if (list.length === 0) return;
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, tMat, list.length);
+    const lowInst = new THREE.InstancedMesh(crownLowGeo, leafMat, list.length);
+    const topInst = new THREE.InstancedMesh(crownTopGeo, leafMat, list.length);
+    const tipInst = withSpruceTip ? new THREE.InstancedMesh(spruceTipGeo, leafMat, list.length) : null;
     trunkInst.castShadow = true;
     lowInst.castShadow = true;
     topInst.castShadow = true;
     lowInst.receiveShadow = true;
+    if (tipInst) tipInst.castShadow = true;
 
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
-    for (let i = 0; i < trees.length; i++) {
-      const tr = trees[i];
+    for (let i = 0; i < list.length; i++) {
+      const tr = list[i];
       dummy.position.set(tr.x, tr.y - 0.35, tr.z);
       dummy.rotation.set(0, Math.round(tr.rotY / (Math.PI / 2)) * (Math.PI / 2), 0);
-      dummy.scale.setScalar(tr.scale * 1.05);
+      dummy.scale.setScalar(tr.scale * (withSpruceTip ? 1.12 : 1.05));
       dummy.updateMatrix();
       trunkInst.setMatrixAt(i, dummy.matrix);
       lowInst.setMatrixAt(i, dummy.matrix);
       topInst.setMatrixAt(i, dummy.matrix);
+      if (tipInst) tipInst.setMatrixAt(i, dummy.matrix);
 
-      col.setHex(tr.tint > 0.65 ? 0xd9f99d : tr.tint > 0.32 ? 0xffffff : 0xbef264);
+      col.setHex(tr.tint > 0.65 ? leafHexes[0] : tr.tint > 0.32 ? leafHexes[1] : leafHexes[2]);
       lowInst.setColorAt(i, col);
       topInst.setColorAt(i, col);
+      if (tipInst) tipInst.setColorAt(i, col);
     }
     trunkInst.instanceMatrix.needsUpdate = true;
     lowInst.instanceMatrix.needsUpdate = true;
@@ -1232,6 +1264,38 @@ export function buildVoxelTreesAndClouds(
     if (lowInst.instanceColor) lowInst.instanceColor.needsUpdate = true;
     if (topInst.instanceColor) topInst.instanceColor.needsUpdate = true;
     parent.add(trunkInst, lowInst, topInst);
+    if (tipInst) {
+      tipInst.instanceMatrix.needsUpdate = true;
+      if (tipInst.instanceColor) tipInst.instanceColor.needsUpdate = true;
+      parent.add(tipInst);
+    }
+  };
+
+  buildVoxelBatch(oakTrees, logMat, [0xd9f99d, 0xffffff, 0xbef264], false);
+  buildVoxelBatch(birchTrees, birchMat, [0xecfccb, 0xd9f99d, 0xa3e635], false);
+  buildVoxelBatch(spruceTrees, spruceLogMat, [0x4ade80, 0x34d399, 0x22c55e], true);
+
+  // Blocky cobblestone/stone voxel boulders flanking the rough
+  const boulderSources = trees.filter((_, i) => i % 5 === 0);
+  if (boulderSources.length > 0) {
+    const boulderInst = new THREE.InstancedMesh(boulderGeo, stoneMat, boulderSources.length);
+    boulderInst.castShadow = true;
+    boulderInst.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < boulderSources.length; i++) {
+      const tr = boulderSources[i];
+      const offX = (i % 2 === 0 ? 1 : -1) * 2.4;
+      const offZ = (i % 3 === 0 ? 1 : -1) * 2.1;
+      const bx = tr.x + offX;
+      const bz = tr.z + offZ;
+      dummy.position.set(bx, field.sampleHeight(bx, bz) - 0.15, bz);
+      dummy.rotation.set(0, (i % 4) * (Math.PI / 2), 0);
+      dummy.scale.set(0.75 + (i % 3) * 0.35, 0.65 + (i % 2) * 0.45, 0.75 + ((i + 1) % 3) * 0.35);
+      dummy.updateMatrix();
+      boulderInst.setMatrixAt(i, dummy.matrix);
+    }
+    boulderInst.instanceMatrix.needsUpdate = true;
+    parent.add(boulderInst);
   }
 
   // Iconic Flat White Blocky Minecraft Sky Clouds!
