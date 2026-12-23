@@ -9,6 +9,7 @@ downloads laid out as:
 <raw>/textures/<id>/<id>_{diff,nor_gl,arm,disp}_2k.jpg
 <raw>/models/<id>/<id>_2k.gltf (+ .bin and textures/)
 <raw>/models/jacaranda_tree/textures/jacaranda_tree_leaves_alpha_2k.png   (separate download: "leaves_alpha")
+<raw>/models/fir_tree_01/textures/fir_tree_01_twig_alpha_2k.png           (separate download: "twig_alpha")
 ```
 
 ```
@@ -36,8 +37,12 @@ REALISTIC_RAW=<raw> node trees.mjs ../../public/assets/realistic/models [species
     Sprites are taken from the real UV bounds (the plane fit of a bent card leaves the 0..1 tile,
     which is why the default mode finds no sprites there), and the fronds of each branch tip are
     clumped into one card per grid cell so every LOD covers the whole crown.
+    With `leafAtlas` (`diff`, `alpha`, `leafLen`) the cluster tiles are composed from the leaves of
+    another scan instead (every blob of its opacity map is one leaf): the jacaranda skeleton carries
+    the ovate leaves of `island_tree_01` (needs `<raw>/models/island_tree_01/textures/
+    island_tree_01_leaves_{diff_2k.jpg,alpha_2k.png}`).
   `shape` re-centres the model on its trunk and narrows the crown (`core`, `squeeze`, `height`,
-  `pruneLeavesBelow`); `strictBranchBudget` keeps only the largest limbs until the budget fits;
+  `pruneLeavesBelow`, `mirror`, and for conifers `trunkCompress` and `cone`); `strictBranchBudget` keeps only the largest limbs until the budget fits;
   `bark` (`saturation`, `brightness`, `lightness`) re-tones the bark textures.
   Height, radius and the linear leaf colour printed to `<out>/models.json` go into `SPECIES` in
   `src/modes/fantasy/course/realistic/forest.ts`.

@@ -172,13 +172,13 @@ function dilateRgba(buf, W, H, passes) {
 }
 
 /** Compose branch-tip clusters (many leaves / sprigs per tile) from the single-leaf atlas: 2x2 tiles. */
-async function buildClusterAtlas(rgba, S, sprites, tileWorld, rand, K, T = 512) {
+async function buildClusterAtlas(rgba, S, sprites, tileWorld, rand, K, T = 512, spriteScale = 1) {
   const A = T * 2; const out = Buffer.alloc(A * A * 4);
   for (let t = 0; t < 4; t++) {
     const comps = [];
     for (let k = 0; k < K; k++) {
       const sp = sprites[Math.floor(rand() * sprites.length)];
-      const targetLong = Math.max(14, Math.min(T * 0.55, sp.len / tileWorld * T));
+      const targetLong = Math.max(14, Math.min(T * 0.55, sp.len * spriteScale / tileWorld * T));
       const sc = targetLong / Math.max(sp.w, sp.h); const w = Math.max(2, Math.round(sp.w * sc)), h = Math.max(2, Math.round(sp.h * sc));
       const img = await sharp(rgba, { raw: { width: S, height: S, channels: 4 } }).extract({ left: sp.x, top: sp.y, width: sp.w, height: sp.h }).resize(w, h).png().toBuffer();
       const rot = await sharp(img).rotate(rand() * 360, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer({ resolveWithObject: true });
@@ -230,6 +230,23 @@ function spritesFromFronds(cards, S) {
  * centroid of its fronds, takes the plane of one of them and grows a little with how many it replaces.
  * Every LOD therefore covers the whole crown evenly instead of keeping a random subset of leaves.
  */
+/**
+ * Leaf atlas mode: the crown is dressed with leaves from another scan (`leafAtlas` in the spec).
+ * Every connected blob of the opacity map is one leaf; `leafLen` is the real length of a typical leaf.
+ */
+function spritesFromAlpha(rgba, S, leafLen, region = [0, 0, 1, 1]) {
+  const lab = new Int32Array(S * S); const out = []; const stack = [];
+  for (let i0 = 0; i0 < S * S; i0++) { if (lab[i0] || rgba[i0 * 4 + 3] < 128) continue; let x0 = S, y0 = S, x1 = 0, y1 = 0, n = 0; stack.push(i0); lab[i0] = 1;
+    while (stack.length) { const i = stack.pop(); const x = i % S, y = (i - x) / S; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (x > 0 && !lab[i - 1] && rgba[(i - 1) * 4 + 3] >= 128) { lab[i - 1] = 1; stack.push(i - 1); } if (x < S - 1 && !lab[i + 1] && rgba[(i + 1) * 4 + 3] >= 128) { lab[i + 1] = 1; stack.push(i + 1); }
+      if (y > 0 && !lab[i - S] && rgba[(i - S) * 4 + 3] >= 128) { lab[i - S] = 1; stack.push(i - S); } if (y < S - 1 && !lab[i + S] && rgba[(i + S) * 4 + 3] >= 128) { lab[i + S] = 1; stack.push(i + S); } }
+    const w = x1 - x0 + 1, h = y1 - y0 + 1; if (n < S * S * 0.002 || n < w * h * 0.12) continue; // specks and stems are not leaves
+    if (x0 < region[0] * S || y0 < region[1] * S || x1 > region[2] * S || y1 > region[3] * S) continue; // outside the part of the atlas that holds the leaves
+    out.push({ x: Math.max(0, x0 - 2), y: Math.max(0, y0 - 2), w: Math.min(S - Math.max(0, x0 - 2), w + 4), h: Math.min(S - Math.max(0, y0 - 2), h + 4), long: Math.max(w, h) }); }
+  const longs = out.map(o => o.long).sort((a, b) => a - b); const med = longs[longs.length >> 1] || 1;
+  return out.map(o => ({ ...o, len: leafLen * o.long / med }));
+}
+
 function clumpFronds(cards, target, rand) {
   if (cards.length <= target) return cards.map(k => ({ ...k, size: 1 }));
   const bin = (g) => { const m = new Map(); for (const k of cards) { const key = Math.floor(k.c[0] / g) + ',' + Math.floor(k.c[1] / g) + ',' + Math.floor(k.c[2] / g); let a = m.get(key); if (!a) { a = []; m.set(key, a); } a.push(k); } return m; };
@@ -293,9 +310,20 @@ function emitClusterCards(out, cards, keep, scale, crown, sphere, tileWorld, ran
 function applyShape(vd, shape) {
   let ax = 0, az = 0, n = 0, y0 = 1e9; for (const p of vd) if (p.part === 'trunk') for (let i = 1; i < p.d.pos.length; i += 3) if (p.d.pos[i] < y0) y0 = p.d.pos[i];
   for (const p of vd) if (p.part === 'trunk') for (let i = 0; i < p.d.pos.length; i += 3) if (p.d.pos[i + 1] < y0 + 0.5) { ax += p.d.pos[i]; az += p.d.pos[i + 2]; n++; }
-  if (!n) return; ax /= n; az /= n; const core = shape.core ?? 1.5, sq = shape.squeeze ?? 1, hs = shape.height ?? 1;
+  if (!n) return; ax /= n; az /= n; const core = shape.core ?? 1.5, sq = shape.squeeze ?? 1, hs = shape.height ?? 1; const mx = shape.mirror ? -1 : 1;
+  // optional conifer shaping: `trunkCompress` shortens the bare lower trunk so the skirt hangs near the
+  // ground, `cone` tapers the crown from a wide skirt to a narrow leader
+  let yTop = -1e9; for (const p of vd) for (let i = 1; i < p.d.pos.length; i += 3) if (p.d.pos[i] > yTop) yTop = p.d.pos[i];
+  const tc = shape.trunkCompress, cone = shape.cone; const yBare = y0 + (yTop - y0) * (tc?.belowFrac ?? cone?.fromFrac ?? 0); const cut = tc ? (yBare - y0) * (1 - tc.factor) : 0;
+  const coneY0 = yBare - cut, coneH = Math.max(1e-3, yTop - cut - coneY0);
   for (const p of vd) { const P = p.d.pos = Float32Array.from(p.d.pos);
-    for (let i = 0; i < P.length; i += 3) { const x = P[i] - ax, z = P[i + 2] - az; const r = Math.hypot(x, z); const f = r > core ? (core + (r - core) * sq) / r : 1; P[i] = x * f; P[i + 2] = z * f; P[i + 1] *= hs; } }
+    for (let i = 0; i < P.length; i += 3) { let x = P[i] - ax, z = P[i + 2] - az, y = P[i + 1]; const r = Math.hypot(x, z); const f = r > core ? (core + (r - core) * sq) / r : 1; x *= f; z *= f;
+      if (tc) y = y < yBare ? y0 + (y - y0) * tc.factor : y - cut;
+      if (cone) { const t = Math.min(1, Math.max(0, (y - coneY0) / coneH)); const cf = cone.wide + (cone.tip - cone.wide) * Math.pow(t, cone.power ?? 1); const blend = y < coneY0 ? Math.max(0, 1 - (coneY0 - y) / 1.5) : 1; const k = 1 + (cf - 1) * blend; x *= k; z *= k; }
+      P[i] = x * mx; P[i + 2] = z; P[i + 1] = y * hs; }
+    if (shape.mirror) { // a mirrored tree is a different tree to the eye: flip the winding and the normals with it
+      const N = p.d.nor = Float32Array.from(p.d.nor); for (let i = 0; i < N.length; i += 3) N[i] = -N[i];
+      const I = p.d.idx = Uint32Array.from(p.d.idx); for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } } }
   console.log('  shape: trunk axis', ax.toFixed(2), az.toFixed(2), 'core', core, 'squeeze', sq, 'height', hs);
 }
 
@@ -319,14 +347,14 @@ for (const [name, spec] of Object.entries(SPECS)) {
   for (const [matName, partRaw] of Object.entries(spec.parts)) {
     const part = partRaw.split(':')[0];
     if (matIndex[matName] !== undefined) continue;
-    if (part === 'leaf') { const a0 = frond ? await buildAlphaFromMap(texOf(matName, 'c'), `${G.dir}/${spec.alphaTex}`, spec.leafTex || 1024) : await buildAlpha(texOf(matName, 'c'), uvSets[matName] || [], spec.leafTex || 1024, lumaOf(matName));
+    if (part === 'leaf') { const atlas = frond ? spec.leafAtlas : null; const a0 = atlas ? await buildAlphaFromMap(`${RAW}/${atlas.diff}`, `${RAW}/${atlas.alpha}`, spec.leafTex || 1024) : frond ? await buildAlphaFromMap(texOf(matName, 'c'), `${G.dir}/${spec.alphaTex}`, spec.leafTex || 1024) : await buildAlpha(texOf(matName, 'c'), uvSets[matName] || [], spec.leafTex || 1024, lumaOf(matName));
       // sample leaf / sprig sprites of this material and compose branch-tip cluster tiles
       const sample = []; const dummyCrown = { c: [0, 0, 0], r: [1, 1, 1] };
       for (const vd of vdata) for (const p of vd) if (p.matName === matName) { const isl = islands(p.d.pos, p.d.idx); const step = Math.max(1, Math.floor(isl.list.length / 500)); for (let i = 0; i < isl.list.length; i += step) { if (isl.list[i].length > 400) continue; const k = cardFromTris(p.d, isl.list[i], dummyCrown, rand); if (k) sample.push(k); } }
       const lens = sample.map(k => k.aMax - k.aMin).sort((x, y) => x - y); const med = lens[Math.floor(lens.length * 0.5)] || 0.05;
-      const tileWorld = (spec.clusterTile ?? 4.2) * med; const sprites = frond ? spritesFromFronds(sample, a0.S) : spritesFromCards(sample.filter(k => (k.aMax - k.aMin) < med * 2.5), a0.S);
+      const tileWorld = (spec.clusterTile ?? 4.2) * med; const sprites = atlas ? spritesFromAlpha(a0.rgba, a0.S, atlas.leafLen ?? 0.1, atlas.region) : frond ? spritesFromFronds(sample, a0.S) : spritesFromCards(sample.filter(k => (k.aMax - k.aMin) < med * 2.5), a0.S);
       if (!sprites.length) throw new Error(`${name}: no leaf sprites found for ${matName} - if the leaves are large bent alpha fronds set "leafMode": "frond" (and "alphaTex") in treeSpecs.json`);
-      const a = await buildClusterAtlas(a0.rgba, a0.S, sprites, tileWorld, rand, spec.clusterK ?? 30, spec.clusterTilePx ?? 512); clusterInfo[matName] = { tileWorld }; leafLinear[matName] = a.linear;
+      const a = await buildClusterAtlas(a0.rgba, a0.S, sprites, tileWorld, rand, spec.clusterK ?? 30, spec.clusterTilePx ?? 512, spec.spriteScale ?? 1); clusterInfo[matName] = { tileWorld }; leafLinear[matName] = a.linear;
       console.log('  cluster', matName, 'sprites', sprites.length, 'median', med.toFixed(3), 'tileWorld', tileWorld.toFixed(3));
       images.push({ buf: a.buf }); leafMeans[matName] = a.mean; console.log('  alpha', matName, 'coverage', a.coverage.toFixed(3), 'mean', a.mean.map(v => v.toFixed(2)).join(','));
       outMats.push({ name: 'leaf', doubleSided: true, alphaMode: 'MASK', alphaCutoff: 0.4, pbrMetallicRoughness: { baseColorTexture: { index: images.length - 1 }, metallicFactor: 0, roughnessFactor: 0.62 } }); }

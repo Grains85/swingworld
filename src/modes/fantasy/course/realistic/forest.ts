@@ -38,13 +38,14 @@ type SpeciesDef = {
 };
 
 const SPECIES: Record<SpeciesId, SpeciesDef> = {
-  // Full-grown broadleaf: all three are the Poly Haven jacaranda_tree with the crown narrowed by a
-  // different amount in the asset pipeline (the birch also gets pale bark). lodDist is multiplied by
+  // Full-grown broadleaf: all three are the Poly Haven jacaranda_tree skeleton, dressed with the
+  // plain ovate leaves of island_tree_01 and with the crown narrowed by a different amount in the
+  // asset pipeline (the maple is mirrored, the birch also gets pale bark and smaller leaves). lodDist is multiplied by
   // scale / 3.4 and these models are native size (scale ~ 1), hence the large numbers.
-  oak: { variants: 1, heights: [19.47], radius: [7.97], lodDist: [85, 215], maxDist: 2000, leafLum: 0.19, roughness: 0.62, leafAvg: [0.181, 0.22, 0.056], impostor: true, impostorLod: 0 },
-  maple: { variants: 1, heights: [18.3], radius: [6.8], lodDist: [85, 215], maxDist: 2000, leafLum: 0.19, roughness: 0.62, leafAvg: [0.18, 0.22, 0.056], impostor: true, impostorLod: 0 },
-  birch: { variants: 1, heights: [19.47], radius: [5.54], lodDist: [85, 215], maxDist: 2000, leafLum: 0.19, roughness: 0.6, leafAvg: [0.183, 0.221, 0.057], impostor: true, impostorLod: 0 },
-  spruce: { variants: 2, heights: [18.93, 14.06], radius: [3.27, 3.03], lodDist: [30, 72], maxDist: 2000, leafLum: 0.13, roughness: 0.7, leafAvg: [0.115, 0.16, 0.042], impostor: true, alphaMip: 1.0 },
+  oak: { variants: 1, heights: [19.47], radius: [7.97], lodDist: [85, 215], maxDist: 2000, leafLum: 0.117, roughness: 0.62, leafAvg: [0.119, 0.137, 0.017], impostor: true, impostorLod: 0 },
+  maple: { variants: 1, heights: [18.3], radius: [6.8], lodDist: [85, 215], maxDist: 2000, leafLum: 0.117, roughness: 0.62, leafAvg: [0.115, 0.133, 0.016], impostor: true, impostorLod: 0 },
+  birch: { variants: 1, heights: [19.47], radius: [5.54], lodDist: [85, 215], maxDist: 2000, leafLum: 0.117, roughness: 0.6, leafAvg: [0.114, 0.134, 0.016], impostor: true, impostorLod: 0 },
+  spruce: { variants: 2, heights: [15.86, 11.78], radius: [3.21, 2.51], lodDist: [45, 110], maxDist: 2000, leafLum: 0.085, roughness: 0.7, leafAvg: [0.074, 0.102, 0.025], impostor: true, impostorLod: 0 },
   shrub: { variants: 3, heights: [2.34, 1.99, 1.68], radius: [0.98, 0.76, 0.75], lodDist: [20, 150], maxDist: 150, leafLum: 0.12, roughness: 0.65, leafAvg: [0.107, 0.124, 0.04], impostor: false },
   bush: { variants: 2, heights: [0.54, 0.54], radius: [0.42, 0.26], lodDist: [14, 80], maxDist: 80, leafLum: 0.09, roughness: 0.7, leafAvg: [0.108, 0.074, 0.014], impostor: false },
 };
