@@ -1,4 +1,5 @@
 import { buildBranchingBotanicalForest, buildCourseInstancedGrassField } from "./realisticPipeline";
+import { getRealisticBiomeProfile } from "./realistic/biomeProfiles";
 import { populateRealisticForest } from "./realistic/courseForest";
 import * as THREE from "three";
 import { getRealisticGroundData, type CourseField } from "./courseTerrain";
@@ -75,11 +76,27 @@ export function buildCourseFoliage(
 
   if (visualStyle === "realistic") {
     buildRealisticCourseFoliage(group, field, rng, disposables, updaters);
+    // Keep EVERY course's signature landmark, atmosphere, living world & interactive features in Realistic mode!
+    const landmark =
+      theme === "galekin-minecraft"
+        ? (hole.signatureLandmark ?? "galekin-keep")
+        : (hole.signatureLandmark ?? defaultLandmarkForTheme(theme, hole.holeNumber));
+    buildAaaSignatureLandmark(group, field, landmark, disposables, updaters);
+    if (theme === "magic-golf" || theme === "space-hop" || theme === "candy-land") {
+      buildAmbientParticles(group, field, theme, rng, disposables, updaters);
+    }
+    buildCourseLivingWorld(group, field, rng, disposables, updaters);
+    for (const spec of hole.features) {
+      const built = buildCourseFeature(spec, field, disposables);
+      group.add(built.group);
+      features.push(built);
+    }
     return {
       group,
       features,
       update(t: number) {
         for (const fn of updaters) fn(t);
+        for (const f of features) f.update(t);
       },
       dispose() {
         for (const d of disposables) d.dispose();
@@ -202,6 +219,9 @@ function defaultLandmarkForTheme(theme: CourseThemeId, holeNumber: number): Sign
   if (theme === "pvz-golf") return holeNumber % 3 === 0 ? "zomboss-mansion" : "crazy-dave-house";
   if (theme === "horse-golf") return holeNumber % 4 === 0 ? "windmill" : "swedish-stable";
   if (theme === "robot-golf") return "robot-factory";
+  if (theme === "st-andrews") return "st-andrews-clubhouse";
+  if (theme === "pebble-beach") return "pebble-lighthouse";
+  if (theme === "autumn-ridge") return "windmill";
   return "cream-peaks";
 }
 
@@ -415,8 +435,8 @@ function buildInstancedTropicalPalms(
   const frondGeo = new THREE.PlaneGeometry(2.95, 4.7, 2, 6);
   const fPos = frondGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < fPos.count; i++) {
-    const y = fPos.getY(i) + 2.2; // 0 at stem base .. 4.4 at tip
-    const t = y / 4.4;
+    const y = Math.max(0, fPos.getY(i) + 2.35); // 0 at stem base .. 4.7 at tip
+    const t = Math.min(1, y / 4.7);
     // Graceful downward tropical arch + slight V-fold across width
     const droop = -Math.pow(t, 1.85) * 1.45;
     const vFold = -Math.abs(fPos.getX(i)) * 0.16;
@@ -1657,6 +1677,9 @@ function buildRealisticCourseFoliage(
   const { hole, theme, bounds } = field;
   const [teeX, teeZ] = hole.teePos;
   const [greenX, greenZ] = hole.greenPos;
+  const biome = getRealisticBiomeProfile(theme);
+  const foliageMode = biome.foliage.mode;
+  const density = biome.foliage.treeDensity;
   const isAutumn = theme === "autumn-ridge";
 
   const trees: TreePlacement[] = [];
@@ -1674,7 +1697,7 @@ function buildRealisticCourseFoliage(
 
   // Zone A: Dense lakeside reflection tree wall right down to the rocky water edge & up the far bank!
   for (const wh of hole.waterHazards) {
-    const bankCount = isAutumn ? 320 : 150;
+    const bankCount = Math.round((isAutumn ? 320 : 150) * density);
     for (let i = 0; i < bankCount; i++) {
       const ang = (i / bankCount) * Math.PI * 2 + (rng() - 0.5) * 0.12;
       // 3 dense bands: right at water's edge (1.03..1.16), mid-bank (1.16..1.45), upper slope (1.45..1.95)
@@ -1711,7 +1734,7 @@ function buildRealisticCourseFoliage(
   // Zone M: Dedicated dense multi-tone forest blanket across every mound/hillside (zero bald domes!)
   if (hole.mounds) {
     for (const m of hole.mounds) {
-      const moundTrees = isAutumn ? 190 : 110;
+      const moundTrees = Math.round((isAutumn ? 190 : 110) * density);
       for (let i = 0; i < moundTrees; i++) {
         const ang = rng() * Math.PI * 2;
         const r = Math.sqrt(rng()) * m.radius * 0.96;
@@ -1728,7 +1751,7 @@ function buildRealisticCourseFoliage(
   // Zone B: Dense forested hillside carpet behind the green and across elevated ridges
   const cosH = Math.cos(field.teeHeading);
   const sinH = Math.sin(field.teeHeading);
-  const hillTarget = isAutumn ? 440 : 290;
+  const hillTarget = Math.round((isAutumn ? 440 : 290) * density);
   let hillAdded = 0;
   for (let attempt = 0; attempt < hillTarget * 5 && hillAdded < hillTarget; attempt++) {
     const forward = -12 + rng() * (hole.distanceM + 95);
@@ -1754,7 +1777,7 @@ function buildRealisticCourseFoliage(
   }
 
   // Zone C: General parkland woods filling remaining outer rough
-  const totalTarget = isAutumn ? 760 : 520;
+  const totalTarget = Math.round((isAutumn ? 760 : 520) * density);
   for (let attempt = 0; attempt < totalTarget * 5 && trees.length < totalTarget; attempt++) {
     const x = bounds.minX + 6 + rng() * (bounds.maxX - bounds.minX - 12);
     const z = bounds.minZ + 6 + rng() * (bounds.maxZ - bounds.minZ - 12);
@@ -1771,18 +1794,103 @@ function buildRealisticCourseFoliage(
     });
   }
 
-  if (theme === "galekin-minecraft") {
-    buildAaaSignatureLandmark(parent, field, hole.signatureLandmark ?? "galekin-keep", disposables, updaters);
+  // Biome-specific flora for non-parkland courses (palms, lunar spires, candy lollipops, PvZ garden props)
+  if (foliageMode === "tropical-palms") {
+    const palms = trees.filter((_, i) => i % 4 !== 0);
+    const broadleaf = trees.filter((_, i) => i % 4 === 0);
+    buildInstancedTropicalPalms(parent, palms, theme, disposables);
+    buildInstancedOrganicCanopyTrees(parent, broadleaf, theme, disposables);
+  } else if (foliageMode === "lunar-spires") {
+    buildInstancedLunarPylonsAndSpires(parent, trees, field, disposables);
+  } else if (foliageMode === "candy-trees") {
+    const lollipops = trees.filter((_, i) => i % 2 === 0);
+    const blossoms = trees.filter((_, i) => i % 2 === 1);
+    buildInstancedCandyLollipops(parent, lollipops, disposables);
+    buildInstancedOrganicCanopyTrees(parent, blossoms, theme, disposables);
+  } else if (theme === "pvz-golf") {
+    buildPvzGardenProps(parent, field, disposables);
   }
+
   const ground = getRealisticGroundData(field);
   if (ground) {
-    // Photo-scanned CC0 trees + camera-centred 3D grass (next-gen Realistic renderer)
-    populateRealisticForest(parent, trees, ground, { autumn: getSeason(isAutumn ? "autumn" : "summer") === "autumn", seed: hole.holeNumber * 17 + 3, teePos: [teeX, teeZ] }, disposables, updaters);
+    // Photo-scanned CC0 trees (for parkland/links/coastal-cypress) + biome horizon + biome-tinted 3D grass
+    populateRealisticForest(
+      parent,
+      trees,
+      ground,
+      {
+        autumn: getSeason(biome.defaultSeason) === "autumn",
+        seed: hole.holeNumber * 17 + 3,
+        teePos: [teeX, teeZ],
+        biome,
+      },
+      disposables,
+      updaters,
+    );
     return;
   }
   buildBranchingBotanicalForest(parent, trees, isAutumn, disposables, updaters, true);
   buildCourseInstancedGrassField(parent, field, rng, disposables, updaters);
   buildRealisticGroundDetails(parent, field, rng, disposables, updaters);
+}
+
+function buildInstancedCandyLollipops(
+  parent: THREE.Group,
+  trees: TreePlacement[],
+  disposables: { dispose(): void }[],
+): void {
+  if (trees.length === 0) return;
+  const stickGeo = new THREE.CylinderGeometry(0.18, 0.22, 6.2, 8);
+  stickGeo.translate(0, 3.1, 0);
+  const stickMat = new THREE.MeshStandardMaterial({ color: 0xfff8f0, roughness: 0.45 });
+  const headGeo = new THREE.CylinderGeometry(2.15, 2.15, 0.72, 20);
+  headGeo.rotateX(Math.PI / 2);
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.08 });
+  const gumGeo = new THREE.SphereGeometry(1.15, 12, 10);
+  gumGeo.scale(1, 0.85, 1);
+  const gumMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32 });
+  disposables.push(stickGeo, stickMat, headGeo, headMat, gumGeo, gumMat);
+
+  const stickInst = new THREE.InstancedMesh(stickGeo, stickMat, trees.length);
+  const headInst = new THREE.InstancedMesh(headGeo, headMat, trees.length);
+  const gumInst = new THREE.InstancedMesh(gumGeo, gumMat, trees.length);
+  stickInst.castShadow = true;
+  headInst.castShadow = true;
+  gumInst.castShadow = true;
+  const palette = [0xff5ca8, 0x38bdf8, 0xfacc15, 0xa855f7, 0x34d399, 0xfb7185];
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  for (let i = 0; i < trees.length; i++) {
+    const tr = trees[i];
+    const s = tr.scale * 1.1;
+    dummy.position.set(tr.x, tr.y - 0.1, tr.z);
+    dummy.rotation.set(tr.lean * 0.4, tr.rotY, 0);
+    dummy.scale.set(s, s, s);
+    dummy.updateMatrix();
+    stickInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(tr.x, tr.y + 6.4 * s, tr.z);
+    dummy.rotation.set(0, tr.rotY, 0);
+    dummy.scale.setScalar(s);
+    dummy.updateMatrix();
+    headInst.setMatrixAt(i, dummy.matrix);
+    col.setHex(palette[i % palette.length]);
+    headInst.setColorAt(i, col);
+
+    dummy.position.set(tr.x + Math.cos(tr.rotY) * 1.6, tr.y + 0.55 * s, tr.z + Math.sin(tr.rotY) * 1.6);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(s * 0.85);
+    dummy.updateMatrix();
+    gumInst.setMatrixAt(i, dummy.matrix);
+    col.setHex(palette[(i + 2) % palette.length]);
+    gumInst.setColorAt(i, col);
+  }
+  stickInst.instanceMatrix.needsUpdate = true;
+  headInst.instanceMatrix.needsUpdate = true;
+  gumInst.instanceMatrix.needsUpdate = true;
+  if (headInst.instanceColor) headInst.instanceColor.needsUpdate = true;
+  if (gumInst.instanceColor) gumInst.instanceColor.needsUpdate = true;
+  parent.add(stickInst, headInst, gumInst);
 }
 
 export function _legacyBuildRealisticBotanicalForest(

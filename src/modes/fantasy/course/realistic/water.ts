@@ -146,7 +146,14 @@ export type RealisticWaterHandle = {
   dispose(): void;
 };
 
-export function buildRealisticWater(ground: RealisticGroundData, sizeX: number, sizeZ: number, centerX: number, centerZ: number): RealisticWaterHandle {
+export function buildRealisticWater(
+  ground: RealisticGroundData,
+  sizeX: number,
+  sizeZ: number,
+  centerX: number,
+  centerZ: number,
+  bodyColor: [number, number, number] = [0.03, 0.052, 0.046],
+): RealisticWaterHandle {
   const geo = new THREE.PlaneGeometry(sizeX, sizeZ, 1, 1);
   geo.rotateX(-Math.PI / 2);
   const rt = new THREE.WebGLRenderTarget(1024, 576, { type: THREE.HalfFloatType, depthBuffer: true });
@@ -165,7 +172,7 @@ export function buildRealisticWater(ground: RealisticGroundData, sizeX: number, 
       uTime: { value: 0 },
       uSunDir: { value: new THREE.Vector3(0.5, 0.6, 0.4) },
       uSunColor: { value: REALISTIC_SUN_COLOR.clone() },
-      uBodyColor: { value: new THREE.Color(0.03, 0.052, 0.046) },
+      uBodyColor: { value: new THREE.Color(bodyColor[0], bodyColor[1], bodyColor[2]) },
       uWindDir: { value: new THREE.Vector3(0.8, 0.6, 0.5) },
     },
     transparent: true,

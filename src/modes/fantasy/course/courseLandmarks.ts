@@ -1366,6 +1366,124 @@ export function buildAaaSignatureLandmark(
       crystal.position.y = 32.5 + bob; crystal.rotation.y = t * 1.4; crystal.rotation.x = t * 0.7;
       cage.position.y = 32.5 + bob; cage.rotation.y = -t * 1.1; cage.rotation.z = t * 0.5;
     });
+  } else if (kind === "st-andrews-clubhouse") {
+    // Classic Scottish Links: grey-stone R&A Clubhouse + iconic low stone dyke wall along the links
+    const hdg = field.teeHeading;
+    const fwdX = Math.sin(hdg);
+    const fwdZ = -Math.cos(hdg);
+    const rightX = Math.cos(hdg);
+    const rightZ = Math.sin(hdg);
+    const stoneTex = getStoneMasonryTexture();
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xbec4c9,
+      map: stoneTex ?? undefined,
+      roughness: 0.88,
+      metalness: 0.02,
+    });
+    const darkSlateMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.72, metalness: 0.08 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 });
+    const winMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.18, metalness: 0.45 });
+    const dykeMat = new THREE.MeshStandardMaterial({ color: 0x878b8e, map: stoneTex ?? undefined, roughness: 0.94 });
+    disposables.push(stoneMat, darkSlateMat, trimMat, winMat, dykeMat);
+
+    const g = new THREE.Group();
+    const lx = gx + fwdX * 52 + rightX * (side * 22);
+    const lz = gz + fwdZ * 52 + rightZ * (side * 22);
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation);
+    g.position.set(lx, ly - 0.8, lz);
+    g.rotation.y = -hdg;
+
+    const mainGeo = new THREE.BoxGeometry(34, 11.5, 14);
+    const main = new THREE.Mesh(mainGeo, stoneMat);
+    main.position.y = 5.75;
+    main.castShadow = true;
+    main.receiveShadow = true;
+    const roofGeo = new THREE.ConeGeometry(24, 5.5, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    roofGeo.scale(1.15, 1, 0.55);
+    const roof = new THREE.Mesh(roofGeo, darkSlateMat);
+    roof.position.y = 14.2;
+    const porticoGeo = new THREE.BoxGeometry(12, 8.5, 3.2);
+    const portico = new THREE.Mesh(porticoGeo, trimMat);
+    portico.position.set(0, 4.25, 8.0);
+    const pedimentGeo = new THREE.ConeGeometry(8.5, 3.4, 3);
+    pedimentGeo.rotateX(Math.PI / 2);
+    const pediment = new THREE.Mesh(pedimentGeo, trimMat);
+    pediment.position.set(0, 10.2, 8.2);
+    const colGeo = new THREE.CylinderGeometry(0.45, 0.52, 7.6, 10);
+    const winGeo = new THREE.BoxGeometry(2.1, 3.2, 0.4);
+    disposables.push(mainGeo, roofGeo, porticoGeo, pedimentGeo, colGeo, winGeo);
+    g.add(main, roof, portico, pediment);
+    for (const cx of [-4.6, -1.6, 1.6, 4.6]) {
+      const col = new THREE.Mesh(colGeo, trimMat);
+      col.position.set(cx, 4.1, 9.6);
+      g.add(col);
+    }
+    for (const wx of [-12.5, -8.5, 8.5, 12.5]) {
+      for (const wy of [3.6, 8.0]) {
+        const win = new THREE.Mesh(winGeo, winMat);
+        win.position.set(wx, wy, 7.1);
+        g.add(win);
+      }
+    }
+    // Iconic low Scottish stone dyke wall visible right beside the fairway from the tee
+    const wallGeo = new THREE.BoxGeometry(2.1, 1.35, 38);
+    disposables.push(wallGeo);
+    const wallX = field.hole.teePos[0] + fwdX * 62 + rightX * (side * (field.hole.fairwayWidth * 0.5 + 9.5));
+    const wallZ = field.hole.teePos[1] + fwdZ * 62 + rightZ * (side * (field.hole.fairwayWidth * 0.5 + 9.5));
+    const wall = new THREE.Mesh(wallGeo, dykeMat);
+    wall.position.set(wallX, field.sampleHeight(wallX, wallZ) + 0.55, wallZ);
+    wall.rotation.y = -hdg;
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    parent.add(g, wall);
+  } else if (kind === "pebble-lighthouse") {
+    // California Pacific Coastal Headland: dramatic cliff rock + white coastal lighthouse + Monterey cypress
+    const hdg = field.teeHeading;
+    const fwdX = Math.sin(hdg);
+    const fwdZ = -Math.cos(hdg);
+    const rightX = Math.cos(hdg);
+    const rightZ = Math.sin(hdg);
+    const g = new THREE.Group();
+    const lx = gx + fwdX * 48 + rightX * (side * 30);
+    const lz = gz + fwdZ * 48 + rightZ * (side * 30);
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation);
+    g.position.set(lx, ly - 1.4, lz);
+
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b675e, roughness: 0.94 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.42 });
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfbbf24, emissiveIntensity: 2.2, roughness: 0.15 });
+    const cottageMat = new THREE.MeshStandardMaterial({ color: 0xe7dfd1, roughness: 0.72 });
+    disposables.push(rockMat, whiteMat, redMat, beaconMat, cottageMat);
+
+    const rockGeo = new THREE.DodecahedronGeometry(13.5, 1);
+    rockGeo.scale(1.35, 0.52, 1.15);
+    const rock = new THREE.Mesh(rockGeo, rockMat);
+    rock.position.y = 3.2;
+    const towerGeo = new THREE.CylinderGeometry(2.2, 3.6, 21, 14);
+    const tower = new THREE.Mesh(towerGeo, whiteMat);
+    tower.position.y = 16.0;
+    tower.castShadow = true;
+    const bandGeo = new THREE.CylinderGeometry(2.65, 2.95, 4.2, 14);
+    const band = new THREE.Mesh(bandGeo, redMat);
+    band.position.y = 18.0;
+    const lanternGeo = new THREE.CylinderGeometry(1.9, 1.9, 3.2, 12);
+    const lantern = new THREE.Mesh(lanternGeo, beaconMat);
+    lantern.position.y = 28.0;
+    const capGeo = new THREE.ConeGeometry(2.5, 3.0, 12);
+    const cap = new THREE.Mesh(capGeo, redMat);
+    cap.position.y = 31.1;
+    const lodgeGeo = new THREE.BoxGeometry(11, 5.5, 7.5);
+    const lodge = new THREE.Mesh(lodgeGeo, cottageMat);
+    lodge.position.set(8.2, 8.2, 1.5);
+    const lRoofGeo = new THREE.ConeGeometry(8.2, 3.2, 4);
+    lRoofGeo.rotateY(Math.PI / 4);
+    const lRoof = new THREE.Mesh(lRoofGeo, redMat);
+    lRoof.position.set(8.2, 12.5, 1.5);
+    disposables.push(rockGeo, towerGeo, bandGeo, lanternGeo, capGeo, lodgeGeo, lRoofGeo);
+    g.add(rock, tower, band, lantern, cap, lodge, lRoof);
+    parent.add(g);
   }
 }
 

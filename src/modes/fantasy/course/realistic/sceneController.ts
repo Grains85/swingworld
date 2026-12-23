@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import type { CourseThemeId } from "../courseTypes";
+import { getRealisticBiomeProfile, type RealisticBiomeProfile } from "./biomeProfiles";
 import { DEFAULT_REALISTIC_FRAME, getRealisticPipeline, type RealisticFrameSettings } from "./renderPipeline";
 import {
   createRealisticHdriDome,
@@ -44,6 +46,7 @@ export class RealisticSceneController {
   private lastTime = 0;
   private dt = 1 / 60;
   private lastRenderer: THREE.WebGLRenderer | null = null;
+  private biome: RealisticBiomeProfile = getRealisticBiomeProfile("autumn-ridge");
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
     this.scene = scene;
@@ -96,6 +99,7 @@ export class RealisticSceneController {
       this.ballShade.visible = false;
       this.scene.add(this.ballShade);
       this.camera.layers.enable(REALISTIC_NO_REFLECT_LAYER);
+      this.applyBiome();
       this.applySun();
     } else {
       for (const s of this.savedLights) s.light.visible = s.visible;
@@ -145,10 +149,31 @@ export class RealisticSceneController {
     this.applySun();
   }
 
+  /** Apply per-course biome atmosphere (sky tint / space dome, fog, sun tint, bounce light). */
+  setTheme(theme: CourseThemeId): void {
+    this.biome = getRealisticBiomeProfile(theme);
+    this.applyBiome();
+    if (this.enabled) this.applySun();
+  }
+
+  private applyBiome(): void {
+    const s = this.biome.sky;
+    this.frame.fogColor.setRGB(s.fogColor[0], s.fogColor[1], s.fogColor[2]);
+    this.frame.fogDensity = s.fogDensity;
+    this.frame.fogSunColor.setRGB(s.fogSunColor[0], s.fogSunColor[1], s.fogSunColor[2]);
+    this.dome?.setBiome(s.tint, s.mode === "space");
+    if (this.bounce) {
+      this.bounce.color.setRGB(s.bounceSky[0], s.bounceSky[1], s.bounceSky[2]);
+      this.bounce.groundColor.setRGB(s.bounceGround[0], s.bounceGround[1], s.bounceGround[2]);
+      this.bounce.intensity = s.bounceIntensity;
+    }
+  }
+
   private applySun(): void {
     realisticView.sunDir.copy(this.sunDir);
-    // a touch more sun against a touch less sky fill gives the crisp light of a clear autumn day
-    this.shadows?.setSun(this.sunDir, REALISTIC_SUN_COLOR, 1.15);
+    const s = this.biome.sky;
+    const sunCol = REALISTIC_SUN_COLOR.clone().multiply(new THREE.Color(s.sunTint[0], s.sunTint[1], s.sunTint[2]));
+    this.shadows?.setSun(this.sunDir, sunCol, s.sunIntensity);
     this.scene.environmentRotation.set(0, this.rotationY, 0);
   }
 
@@ -169,8 +194,8 @@ export class RealisticSceneController {
       this.scene.environment = sky.envMap;
       this.scene.userData.__aaaSkyApplied = "realistic-hdri";
     }
-    // the blue sky supplies part of the fill; the warm bounce light supplies the rest
-    this.scene.environmentIntensity = 0.7 * REALISTIC_SKY_GAIN;
+    // the sky supplies part of the fill; the biome bounce light supplies the rest
+    this.scene.environmentIntensity = this.biome.sky.envIntensity * REALISTIC_SKY_GAIN;
     this.scene.environmentRotation.set(0, this.rotationY, 0);
     this.scene.fog = null;
     this.camera.updateMatrixWorld();

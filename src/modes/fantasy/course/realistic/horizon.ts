@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { RealisticBiomeProfile } from "./biomeProfiles";
 
 // ============================================================================
 // Soft forested ridges on the horizon for the Realistic renderer. Two rings of
@@ -10,6 +11,9 @@ import * as THREE from "three";
 const RIDGE_FRAG_PARS = /* glsl */ `
 varying vec3 vRidgeW;
 uniform float uAutumn;
+uniform float uBiomeMode;
+uniform vec3 uColorA;
+uniform vec3 uColorB;
 float rHash(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -55,7 +59,14 @@ const RIDGE_FRAG = /* glsl */ `
   vec3 broad = mix(green, autumn, uAutumn * step(0.12, r2));
   vec3 crown = mix(broad, conifer, smoothstep(0.52, 0.62, stand + (r - 0.5) * 0.25));
   float gap = 1.0 - smoothstep(0.22, 0.62, md) * 0.6;
-  diffuseColor.rgb = crown * gap * (0.78 + 0.3 * rNoise(vRidgeW.xz * 0.4));
+  if (uBiomeMode > 0.5) {
+    float band = rNoise(vRidgeW.xz * 0.018 + 2.3) * 0.6 + rNoise(vRidgeW.xz * 0.075) * 0.4;
+    float elev = clamp((vRidgeW.y + 4.0) / 55.0, 0.0, 1.0);
+    vec3 col = mix(uColorB, uColorA, clamp(band * 0.7 + elev * 0.45, 0.0, 1.0));
+    diffuseColor.rgb = col * (0.82 + 0.28 * rNoise(vRidgeW.xz * 0.16));
+  } else {
+    diffuseColor.rgb = crown * gap * (0.78 + 0.3 * rNoise(vRidgeW.xz * 0.4));
+  }
 }
 `;
 
@@ -72,14 +83,31 @@ function noise1(x: number): number {
   return hash1(i) * (1 - u) + hash1(i + 1) * u;
 }
 
-export function buildRealisticHorizon(centerX: number, centerZ: number, baseY: number, innerRadius: number, seed: number, autumn: boolean): RealisticHorizonHandle {
+export function buildRealisticHorizon(
+  centerX: number,
+  centerZ: number,
+  baseY: number,
+  innerRadius: number,
+  seed: number,
+  autumn: boolean,
+  horizonCfg?: RealisticBiomeProfile["horizon"],
+): RealisticHorizonHandle {
   const group = new THREE.Group();
   group.name = "realistic-horizon";
+  const mode = horizonCfg?.mode ?? "forest-ridges";
+  const hScale = horizonCfg?.heightScale ?? 1.0;
+  const isForest = mode === "forest-ridges";
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
-  mat.envMapIntensity = 0.9;
+  mat.envMapIntensity = mode === "lunar-craters" ? 0.35 : 0.9;
   const uAutumn = { value: autumn ? 1 : 0 };
+  const uBiomeMode = { value: isForest ? 0 : 1 };
+  const uColorA = { value: new THREE.Vector3(...(horizonCfg?.colorA ?? [0.05, 0.1, 0.028])) };
+  const uColorB = { value: new THREE.Vector3(...(horizonCfg?.colorB ?? [0.02, 0.042, 0.019])) };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uAutumn = uAutumn;
+    shader.uniforms.uBiomeMode = uBiomeMode;
+    shader.uniforms.uColorA = uColorA;
+    shader.uniforms.uColorB = uColorB;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vRidgeW;")
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvRidgeW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
@@ -87,12 +115,13 @@ export function buildRealisticHorizon(centerX: number, centerZ: number, baseY: n
       .replace("#include <common>", "#include <common>\n" + RIDGE_FRAG_PARS)
       .replace("#include <map_fragment>", RIDGE_FRAG);
   };
-  mat.customProgramCacheKey = () => "realistic-ridge-v1";
+  mat.customProgramCacheKey = () => "realistic-ridge-v2";
   const geos: THREE.BufferGeometry[] = [];
 
+  const treeJitter = isForest ? 1.0 : 0.08;
   const layers = [
-    { r0: innerRadius * 0.62, r1: Math.min(560, innerRadius + 120), hMin: 9, hMax: 30, freq: 2.6, tree: 3.2 },
-    { r0: Math.min(520, innerRadius + 70), r1: Math.min(690, innerRadius + 330), hMin: 34, hMax: 86, freq: 1.7, tree: 2.2 },
+    { r0: innerRadius * 0.62, r1: Math.min(560, innerRadius + 120), hMin: 9 * hScale, hMax: 30 * hScale, freq: 2.6, tree: 3.2 * treeJitter },
+    { r0: Math.min(520, innerRadius + 70), r1: Math.min(690, innerRadius + 330), hMin: 34 * hScale, hMax: 86 * hScale, freq: 1.7, tree: 2.2 * treeJitter },
   ];
   layers.forEach((L, li) => {
     const segs = 720;
@@ -136,12 +165,19 @@ export function buildRealisticHorizon(centerX: number, centerZ: number, baseY: n
     group.add(mesh);
   });
 
-  // forest-floor skirt so nothing but woodland shows beyond the playable terrain
-  const skirtGeo = new THREE.RingGeometry(innerRadius * 0.5, Math.min(700, innerRadius + 340), 96, 1);
+  // outer horizon skirt placed strictly beyond the playable terrain so it never cuts across flat links
+  const skirtGeo = new THREE.RingGeometry(innerRadius * 0.94, Math.min(700, innerRadius + 340), 96, 1);
   skirtGeo.rotateX(-Math.PI / 2);
   geos.push(skirtGeo);
-  const skirt = new THREE.Mesh(skirtGeo, mat);
-  skirt.position.set(centerX, baseY - 3.5, centerZ);
+  const skirtMat = horizonCfg?.oceanColor
+    ? new THREE.MeshStandardMaterial({
+        color: new THREE.Color(horizonCfg.oceanColor[0], horizonCfg.oceanColor[1], horizonCfg.oceanColor[2]),
+        roughness: 0.14,
+        metalness: 0.12,
+      })
+    : mat;
+  const skirt = new THREE.Mesh(skirtGeo, skirtMat);
+  skirt.position.set(centerX, baseY - 4.2, centerZ);
   skirt.receiveShadow = false;
   group.add(skirt);
 
@@ -150,6 +186,7 @@ export function buildRealisticHorizon(centerX: number, centerZ: number, baseY: n
     dispose() {
       for (const g of geos) g.dispose();
       mat.dispose();
+      if (skirtMat !== mat) skirtMat.dispose();
     },
   };
 }

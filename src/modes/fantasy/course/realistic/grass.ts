@@ -117,6 +117,8 @@ uniform float uAutumn;
 uniform float uTime;
 uniform vec3 uWind;
 uniform vec2 uStripeDir;
+uniform vec3 uGrassTint;
+uniform vec3 uDryGrassColor;
 varying vec3 vBladeCol;
 varying float vBladeT;
 ${GROUND_NOISE_GLSL}
@@ -220,7 +222,7 @@ vec3 objectNormal;
   mownCol = mix(mownCol, vec3(0.058, 0.118, 0.03), wTee);
   vec3 roughCol = mix(vec3(0.06, 0.09, 0.028), vec3(0.055, 0.1, 0.026), wSemi);
   roughCol *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
-  vec3 dryCol = vec3(0.21, 0.16, 0.075);
+  vec3 dryCol = uDryGrassColor;
   roughCol = mix(roughCol, dryCol, wFes * 0.85);
   roughCol = mix(roughCol, mix(vec3(0.11, 0.13, 0.04), dryCol, r3), shore * 0.7);
   // a few yellowed autumn blades
@@ -233,6 +235,7 @@ vec3 objectNormal;
   tipLight = mix(tipLight, 1.0, farBlade * 0.6);
   col *= mix(tipLight, 0.9 + 0.2 * t, mown);
   col = mix(col, col * vec3(1.18, 1.1, 0.72), t * (1.0 - mown) * 0.45);
+  col *= uGrassTint;
   vBladeCol = col;
   vBladeT = t;
 }
@@ -240,7 +243,14 @@ vec3 objectNormal;
 
 type GrassShared = { uTime: { value: number }; uWind: { value: THREE.Vector3 }; uTrueCam: { value: THREE.Vector3 }; uGrassAmbient: { value: THREE.Vector3 } };
 
-function makeGrassMaterial(spec: RingSpec, ground: RealisticGroundData, shared: GrassShared, center: { value: THREE.Vector3 }): THREE.MeshLambertMaterial {
+function makeGrassMaterial(
+  spec: RingSpec,
+  ground: RealisticGroundData,
+  shared: GrassShared,
+  center: { value: THREE.Vector3 },
+  grassTint: [number, number, number],
+  dryGrassColor: [number, number, number],
+): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
@@ -268,6 +278,8 @@ function makeGrassMaterial(spec: RingSpec, ground: RealisticGroundData, shared: 
       uFringeNorm: { value: ground.fringeNorm },
       uAutumn: { value: ground.autumn },
       uStripeDir: { value: ground.stripeDir },
+      uGrassTint: { value: new THREE.Vector3(grassTint[0], grassTint[1], grassTint[2]) },
+      uDryGrassColor: { value: new THREE.Vector3(dryGrassColor[0], dryGrassColor[1], dryGrassColor[2]) },
     });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\n" + VERT_PARS)
@@ -295,7 +307,7 @@ function makeGrassMaterial(spec: RingSpec, ground: RealisticGroundData, shared: 
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v7-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v8-" + spec.segments;
   return mat;
 }
 
@@ -307,7 +319,11 @@ export type RealisticGrassHandle = {
   dispose(): void;
 };
 
-export function buildRealisticGrass(ground: RealisticGroundData): RealisticGrassHandle {
+export function buildRealisticGrass(
+  ground: RealisticGroundData,
+  grassTint: [number, number, number] = [1, 1, 1],
+  dryGrassColor: [number, number, number] = [0.21, 0.16, 0.075],
+): RealisticGrassHandle {
   const group = new THREE.Group();
   group.name = "realistic-grass";
   const shared: GrassShared = {
@@ -323,7 +339,7 @@ export function buildRealisticGrass(ground: RealisticGroundData): RealisticGrass
     const geo = buildTuftGeometry(spec, spec === NEAR ? 1234567 : 7654321);
     const center = { spec, value: new THREE.Vector3() };
     centers.push(center);
-    const mat = makeGrassMaterial(spec, ground, shared, center);
+    const mat = makeGrassMaterial(spec, ground, shared, center, grassTint, dryGrassColor);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;

@@ -106,9 +106,52 @@ uniform float uRotation;
 uniform float uIntensity;
 uniform float uHasSky;
 uniform vec3 uFallback;
+uniform vec3 uTint;
+uniform float uSpaceMode;
 varying vec3 vDir;
+
+float sHash(vec3 p) {
+  p = fract(p * 0.3183099 + 0.1);
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+float sNoise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(sHash(i + vec3(0,0,0)), sHash(i + vec3(1,0,0)), f.x),
+        mix(sHash(i + vec3(0,1,0)), sHash(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(sHash(i + vec3(0,0,1)), sHash(i + vec3(1,0,1)), f.x),
+        mix(sHash(i + vec3(0,1,1)), sHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+
 void main() {
   vec3 d = normalize(vDir);
+  if (uSpaceMode > 0.5) {
+    // Deep starry space & glowing Milky Way nebula sky for Space Hop
+    float elev = clamp(d.y, 0.0, 1.0);
+    vec3 col = mix(vec3(0.04, 0.035, 0.12), vec3(0.006, 0.007, 0.024), pow(elev, 0.55));
+    // Nebula band tilted diagonally across the sky
+    float band = exp(-pow((d.y * 0.72 + d.x * 0.45 - d.z * 0.25) * 3.1, 2.0));
+    float n1 = sNoise(d * 5.2);
+    float n2 = sNoise(d * 12.5 + 3.1);
+    float neb = band * smoothstep(0.32, 0.78, n1 * 0.65 + n2 * 0.35);
+    col += vec3(0.28, 0.10, 0.46) * neb * 0.85;
+    col += vec3(0.06, 0.32, 0.48) * band * smoothstep(0.45, 0.85, n2) * 0.65;
+    // Crisp multi-scale starfield
+    vec3 cellA = floor(d * 190.0);
+    float starA = smoothstep(0.992, 0.9995, sHash(cellA));
+    vec3 cellB = floor(d * 95.0);
+    float starB = smoothstep(0.994, 0.9998, sHash(cellB + 17.3));
+    vec3 starCol = mix(vec3(0.85, 0.92, 1.25), vec3(1.25, 1.05, 0.82), sHash(cellA + 5.1));
+    col += starCol * (starA * 2.2 + starB * 3.5) * smoothstep(-0.02, 0.12, d.y);
+    // Soft cyan-violet lunar horizon glow
+    col += vec3(0.06, 0.09, 0.22) * exp(-abs(d.y) * 9.0);
+    gl_FragColor = vec4(col, 1.0);
+    return;
+  }
   float c = cos(uRotation);
   float s = sin(uRotation);
   // inverse of the world rotation applied to the HDRI
@@ -116,12 +159,13 @@ void main() {
   vec2 uv = vec2(atan(q.z, q.x) * 0.15915494309 + 0.5, asin(clamp(q.y, -1.0, 1.0)) * 0.31830988618 + 0.5);
   // avoid the derivative seam at the +/-PI wrap
   vec3 col = uHasSky > 0.5 ? textureGrad(tSky, uv, vec2(0.0003, 0.0), vec2(0.0, 0.0003)).rgb : uFallback;
-  gl_FragColor = vec4(col * uIntensity, 1.0);
+  gl_FragColor = vec4(col * uIntensity * uTint, 1.0);
 }
 `;
 
 export type RealisticSkyDome = {
   mesh: THREE.Mesh;
+  setBiome(tint: [number, number, number], spaceMode: boolean): void;
   /** Call every frame: keeps the dome centred on the camera and hooks up the HDRI when loaded. */
   update(renderer: THREE.WebGLRenderer, camera: THREE.Camera, rotationY: number): void;
   dispose(): void;
@@ -139,6 +183,8 @@ export function createRealisticHdriDome(): RealisticSkyDome {
       uIntensity: { value: REALISTIC_SKY.fillGain },
       uHasSky: { value: 0 },
       uFallback: { value: REALISTIC_HORIZON_COLOR.clone() },
+      uTint: { value: new THREE.Vector3(1, 1, 1) },
+      uSpaceMode: { value: 0 },
     },
     side: THREE.BackSide,
     depthWrite: false,
@@ -155,6 +201,10 @@ export function createRealisticHdriDome(): RealisticSkyDome {
   mesh.userData.realisticSkyDome = true;
   return {
     mesh,
+    setBiome(tint, spaceMode) {
+      (mat.uniforms.uTint.value as THREE.Vector3).set(tint[0], tint[1], tint[2]);
+      mat.uniforms.uSpaceMode.value = spaceMode ? 1 : 0;
+    },
     update(renderer, camera, rotationY) {
       const sky = getRealisticSky(renderer);
       if (sky.background && mat.uniforms.tSky.value !== sky.background) {

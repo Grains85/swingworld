@@ -367,6 +367,7 @@ export class FantasyCourseMode implements GameMode {
       this.ctx.renderer.toneMappingExposure = isReal ? 1.04 : 1.08;
     }
     // Photoreal renderer: HDRI image based lighting, cascaded sun shadows and its own HDR post chain
+    this.realistic.setTheme(this.cfg.id);
     this.realistic.setEnabled(isReal, [this.hemiLight, this.sunLight, this.rimLight]);
   }
 

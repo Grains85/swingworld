@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { TERRAIN_LAYERS, TERRAIN_LAYER_MEAN } from "./assetManifest";
 import type { RealisticGroundData } from "./groundData";
+import type { RealisticBiomeProfile } from "./biomeProfiles";
 import { getGroundNoiseTexture, GROUND_NOISE_TEX_GLSL } from "./groundNoise";
 import { getTerrainLayerTextures } from "./terrainTextures";
 
@@ -42,6 +43,13 @@ uniform float uAutumn;
 uniform vec2 uStripeDir;
 uniform vec3 uLayerMean[7];
 uniform float uLayerTile[7];
+uniform vec3 uFairwayColor;
+uniform vec3 uGreenColor;
+uniform vec3 uRoughColor;
+uniform vec3 uFescueTint;
+uniform vec3 uSandColor;
+uniform float uRetintStrength;
+uniform float uFescueBoost;
 varying vec3 vTerrainWPos;
 varying vec3 vTerrainWNormal;
 ${GROUND_NOISE_TEX_GLSL}
@@ -106,7 +114,7 @@ const FRAG_MAP = /* glsl */ `
   float wMud = hasW * (1.0 - smoothstep(-0.9, -0.2, hWater + (nMid - 0.5) * 0.35));
   float forest = splB.r;
   float wFor = smoothstep(0.4, 0.9, forest + (nMid - 0.5) * 0.6 + (nHi - 0.5) * 0.2) * mix(0.26, 0.62, uAutumn);
-  float wFes = smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gTex(wxz * 0.09 + 77.0).a) * 0.6;
+  float wFes = clamp(smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5 - uFescueBoost * 0.35, 0.68 - uFescueBoost * 0.2, gTex(wxz * 0.09 + 77.0).a) * (0.6 + uFescueBoost * 0.38), 0.0, 0.92);
 
   float lw[7];
   lw[1] = (1.0 - wFes) * (1.0 - wFor);
@@ -178,31 +186,35 @@ const FRAG_MAP = /* glsl */ `
     vec3 mean = uLayerMean[i];
     float nScale = 1.0;
     if (i == 0) {
-      // mown turf: fairway / fringe / green / tee share the scan but get their own cut colour
-      vec3 target = mix(vec3(0.05, 0.112, 0.02), vec3(0.058, 0.106, 0.019), uAutumn);
-      target = mix(target, vec3(0.06, 0.12, 0.03), wFringe * (1.0 - wFair));
-      target = mix(target, vec3(0.068, 0.135, 0.036), wGreen);
-      target = mix(target, vec3(0.058, 0.118, 0.03), wTee);
+      // mown turf: fairway / fringe / green / tee driven by course biome + season
+      vec3 fwAutumn = uFairwayColor * vec3(1.12, 0.95, 0.92);
+      vec3 target = mix(uFairwayColor, fwAutumn, uAutumn);
+      vec3 fringeCol = mix(uFairwayColor, uGreenColor, 0.45);
+      target = mix(target, fringeCol, wFringe * (1.0 - wFair));
+      target = mix(target, uGreenColor, wGreen);
+      target = mix(target, mix(uFairwayColor, uGreenColor, 0.35), wTee);
       target *= 1.0 + 0.07 * mowAway;
       target *= vec3(1.0 + (nMacro - 0.5) * 0.22, 1.0 + (nMacro - 0.5) * 0.1, 1.0);
-      alb = terrainRetint(alb, mean, target, 0.42);
+      alb = terrainRetint(alb, mean, target, uRetintStrength);
       nScale = mix(0.75, 0.35, max(wGreen, wTee));
       nr.b = mix(0.82, 0.72, mowAway * 0.5 + 0.5);
     } else if (i == 1) {
-      vec3 target = mix(vec3(0.056, 0.084, 0.026), vec3(0.052, 0.094, 0.025), wSemi);
+      vec3 semiCol = mix(uRoughColor, uFairwayColor, 0.35);
+      vec3 target = mix(uRoughColor, semiCol, wSemi);
       target *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
-      vec3 tinted = terrainRetint(alb, mean, target, 0.55);
+      vec3 tinted = terrainRetint(alb, mean, target, clamp(uRetintStrength + 0.12, 0.55, 0.94));
       // keep fallen leaves / dry blades of the scan showing through in the deeper rough
       float leafKeep = (1.0 - wSemi) * smoothstep(0.42, 0.7, nMid) * 0.55 * uAutumn;
       alb = mix(tinted, alb * 0.4, leafKeep);
       nr.b = min(1.0, nr.b + 0.18);
     } else if (i == 2) {
-      alb *= vec3(0.5, 0.48, 0.4) * (0.85 + nMacro * 0.3);
+      alb *= uFescueTint * (0.85 + nMacro * 0.3);
     } else if (i == 3) {
-      // summer: last year's litter has decayed into dark soil
-      alb *= mix(vec3(0.3, 0.29, 0.25), vec3(0.5, 0.45, 0.4), uAutumn) * (0.8 + nMacro * 0.4);
+      // summer: last year's litter has decayed into dark soil; tint slightly toward biome rough
+      vec3 soil = mix(vec3(0.3, 0.29, 0.25), vec3(0.5, 0.45, 0.4), uAutumn);
+      alb *= mix(soil, uRoughColor * 2.2, clamp((uRetintStrength - 0.5) * 1.4, 0.0, 0.85)) * (0.8 + nMacro * 0.4);
     } else if (i == 4) {
-      alb = terrainRetint(alb, mean, vec3(0.50, 0.435, 0.315), 0.6);
+      alb = terrainRetint(alb, mean, uSandColor, clamp(uRetintStrength + 0.15, 0.6, 0.92));
       nScale = 0.8;
     } else if (i == 5) {
       alb *= 0.86;
@@ -259,7 +271,7 @@ const LAYER_TILE_M: Record<(typeof TERRAIN_LAYERS)[number], number> = {
   mud: 2.6,
 };
 
-export function createRealisticTerrainMaterial(ground: RealisticGroundData): TerrainMaterialHandle {
+export function createRealisticTerrainMaterial(ground: RealisticGroundData, biome?: RealisticBiomeProfile): TerrainMaterialHandle {
   const layers = getTerrainLayerTextures();
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0 });
   material.envMapIntensity = 1.0;
@@ -278,6 +290,13 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData): Ter
     uStripeDir: { value: ground.stripeDir },
     uLayerMean: { value: TERRAIN_LAYERS.map((n) => new THREE.Vector3(...TERRAIN_LAYER_MEAN[n])) },
     uLayerTile: { value: TERRAIN_LAYERS.map((n) => LAYER_TILE_M[n]) },
+    uFairwayColor: { value: new THREE.Vector3(...(biome?.terrain.fairway ?? [0.05, 0.112, 0.02])) },
+    uGreenColor: { value: new THREE.Vector3(...(biome?.terrain.green ?? [0.068, 0.135, 0.036])) },
+    uRoughColor: { value: new THREE.Vector3(...(biome?.terrain.rough ?? [0.056, 0.084, 0.026])) },
+    uFescueTint: { value: new THREE.Vector3(...(biome?.terrain.fescueTint ?? [0.5, 0.48, 0.4])) },
+    uSandColor: { value: new THREE.Vector3(...(biome?.terrain.sand ?? [0.5, 0.435, 0.315])) },
+    uRetintStrength: { value: biome?.terrain.retintStrength ?? 0.42 },
+    uFescueBoost: { value: biome?.terrain.fescueBoost ?? 0.0 },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -293,7 +312,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData): Ter
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = terrRoughness;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v6";
+  material.customProgramCacheKey = () => "realistic-terrain-v7";
   return {
     material,
     dispose() {

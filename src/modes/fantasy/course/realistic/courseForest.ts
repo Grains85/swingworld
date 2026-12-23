@@ -3,6 +3,7 @@ import { buildRealisticForest, speciesNativeHeight, speciesVariantCount, type Fo
 import { buildRealisticGrass } from "./grass";
 import type { GroundMetrics, RealisticGroundData } from "./groundData";
 import { buildRealisticHorizon } from "./horizon";
+import type { RealisticBiomeProfile } from "./biomeProfiles";
 import { REALISTIC_NO_REFLECT_LAYER } from "./water";
 
 // ============================================================================
@@ -42,6 +43,8 @@ const AUTUMN: Record<"oak" | "maple" | "birch", THREE.Color[]> = {
 const SUMMER_GREEN = [C(0.04, 0.086, 0.018), C(0.052, 0.098, 0.02), C(0.034, 0.074, 0.02), C(0.06, 0.104, 0.02)];
 const SPRUCE_GREEN = [C(0.026, 0.058, 0.018), C(0.034, 0.068, 0.02), C(0.022, 0.05, 0.018)];
 const SHRUB_AUTUMN = [C(0.2, 0.14, 0.025), C(0.19, 0.06, 0.018), C(0.09, 0.1, 0.026), C(0.15, 0.085, 0.022), C(0.24, 0.18, 0.03)];
+const LINKS_GORSE = [C(0.32, 0.24, 0.035), C(0.22, 0.17, 0.045), C(0.15, 0.14, 0.05), C(0.24, 0.12, 0.16)];
+const CYPRESS_GREEN = [C(0.024, 0.064, 0.026), C(0.032, 0.078, 0.03), C(0.02, 0.052, 0.022)];
 
 const SIZE: Record<SpeciesId, [number, number]> = {
   oak: [15.5, 21.5],
@@ -57,6 +60,7 @@ export type RealisticCourseForestOptions = {
   seed: number;
   /** keep shrubs out of this radius around the tee */
   teePos: [number, number];
+  biome?: RealisticBiomeProfile;
 };
 
 export function populateRealisticForest(
@@ -88,7 +92,25 @@ export function populateRealisticForest(
     if (species !== "shrub" && species !== "bush") cover.push({ x, z, radius: height * 0.3 });
   };
 
-  for (const p of placements) {
+  const foliageMode = opts.biome?.foliage.mode ?? "parkland";
+  const useScannedForest = foliageMode === "parkland" || foliageMode === "links" || foliageMode === "coastal-cypress";
+
+  if (useScannedForest) for (const p of placements) {
+    if (foliageMode === "links") {
+      // Scottish coastal links (St Andrews): open windswept dunes with low golden gorse & heather shrubs, virtually no tall parkland trees!
+      const isLow = rnd() < 0.58;
+      const gorseTint = pick(LINKS_GORSE, rnd());
+      addTree(isLow ? "bush" : "shrub", p.x, p.y, p.z, rnd(), p.rotY, (rnd() - 0.5) * 0.12, gorseTint, 0.85);
+      continue;
+    }
+    if (foliageMode === "coastal-cypress") {
+      // California coastal links (Pebble Beach): sparse gnarled Monterey cypress & coastal pines
+      const species: SpeciesId = rnd() < 0.62 ? "spruce" : "oak";
+      const sizeT = Math.min(1, Math.max(0, (p.scale - 0.8) / 1.1)) * 0.65 + rnd() * 0.25;
+      const tint = pick(CYPRESS_GREEN, rnd());
+      addTree(species, p.x, p.y, p.z, sizeT, p.rotY, p.lean * 1.6 + 0.08, tint, 0.86);
+      continue;
+    }
     const stand = vnoise(p.x * 0.013 + 3.1, p.z * 0.013 + 7.7) * 0.7 + vnoise(p.x * 0.041, p.z * 0.041) * 0.3;
     const nearWater = ground.hasWater && p.y < ground.waterLevel + 2.6;
     const r = rnd();
@@ -131,10 +153,12 @@ export function populateRealisticForest(
 
   ground.setForestCover(cover);
 
-  const forest = buildRealisticForest(instances);
-  parent.add(forest.group);
-  disposables.push(forest);
-  updaters.push((t) => forest.update(t));
+  if (instances.length > 0) {
+    const forest = buildRealisticForest(instances);
+    parent.add(forest.group);
+    disposables.push(forest);
+    updaters.push((t) => forest.update(t));
+  }
 
   // rolling forested ridges beyond the terrain so the horizon never shows a gap
   const w = 1 / ground.rect.z;
@@ -145,13 +169,15 @@ export function populateRealisticForest(
   for (const [ex, ez] of [[0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98], [0.5, 0.02], [0.5, 0.98], [0.02, 0.5], [0.98, 0.5]]) {
     edgeY += ground.heightAt(ground.rect.x + w * ex, ground.rect.y + d * ez) / 8;
   }
-  const horizon = buildRealisticHorizon(cx, cz, edgeY - 1.5, Math.hypot(w, d) * 0.5, opts.seed, opts.autumn);
+  const horizon = buildRealisticHorizon(cx, cz, edgeY - 1.5, Math.hypot(w, d) * 0.5, opts.seed, opts.autumn, opts.biome?.horizon);
   parent.add(horizon.group);
   disposables.push(horizon);
 
-  const grass = buildRealisticGrass(ground);
-  grass.group.traverse((o) => o.layers.set(REALISTIC_NO_REFLECT_LAYER));
-  parent.add(grass.group);
-  disposables.push(grass);
-  updaters.push((t) => grass.update(t));
+  if (opts.biome?.foliage.grassEnabled ?? true) {
+    const grass = buildRealisticGrass(ground, opts.biome?.foliage.grassTint, opts.biome?.foliage.dryGrassColor);
+    grass.group.traverse((o) => o.layers.set(REALISTIC_NO_REFLECT_LAYER));
+    parent.add(grass.group);
+    disposables.push(grass);
+    updaters.push((t) => grass.update(t));
+  }
 }

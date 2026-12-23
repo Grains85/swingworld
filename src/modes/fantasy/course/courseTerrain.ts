@@ -1,5 +1,6 @@
 import { enhanceRealisticTerrainMaterial } from "./realisticPipeline";
 import { buildGroundData, type GroundMetrics, type RealisticGroundData } from "./realistic/groundData";
+import { getRealisticBiomeProfile } from "./realistic/biomeProfiles";
 import { createRealisticTerrainMaterial } from "./realistic/terrainMaterial";
 import { buildRealisticWater, type RealisticWaterHandle } from "./realistic/water";
 import * as THREE from "three";
@@ -762,7 +763,8 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     });
   }
   disposables.push(terrainMat);
-  const realisticTerrain = realisticGround ? createRealisticTerrainMaterial(realisticGround) : null;
+  const realisticBiome = isRealistic ? getRealisticBiomeProfile(theme) : undefined;
+  const realisticTerrain = realisticGround ? createRealisticTerrainMaterial(realisticGround, realisticBiome) : null;
   if (realisticTerrain) disposables.push(realisticTerrain);
 
   const terrainMesh = new THREE.Mesh(geo, realisticTerrain ? realisticTerrain.material : terrainMat);
@@ -790,7 +792,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       disposables.push(waterTex);
     }
     if (isRealistic && realisticGround) {
-      realisticWater = buildRealisticWater(realisticGround, width + 140, depth + 140, centerX, centerZ);
+      realisticWater = buildRealisticWater(realisticGround, width + 140, depth + 140, centerX, centerZ, realisticBiome?.water.bodyColor);
       group.add(realisticWater.mesh);
       disposables.push(realisticWater);
       waterMesh = realisticWater.mesh;

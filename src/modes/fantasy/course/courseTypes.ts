@@ -111,7 +111,9 @@ export type SignatureLandmarkKind =
   | "galekin-keep"
   | "galekin-bridge"
   | "desert-pyramid"
-  | "dragon-crag";
+  | "dragon-crag"
+  | "st-andrews-clubhouse"
+  | "pebble-lighthouse";
 
 export type GolfHoleSpec = FantasyHoleMeta & {
   holeNumber: number; // 1..18
