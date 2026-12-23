@@ -1,4 +1,6 @@
-import { L, onLocaleChange } from "../../i18n/index";
+import { getLocale, L, onLocaleChange } from "../../i18n/index";
+import { GolfScorecardModal } from "../../ui/golfScorecard";
+import { computeWindRelativeAngle, getWindLabel, type GolfWindState } from "./course/courseWind";
 import type { CourseSurface } from "./course/courseTypes";
 import {
   getActivePlayer,
@@ -66,6 +68,17 @@ const BASE_CSS = [
   ".fg-hole-card{appearance:none;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#f8fafc;border-radius:12px;padding:8px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;}",
   ".fg-hole-card:hover{background:rgba(255,255,255,0.14);}",
   ".fg-hole-card.current{border-color:var(--fg-accent);background:var(--fg-accent-soft);}",
+  ".fg-wind-pill{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 13px;border-radius:14px;background:rgba(8,14,26,0.86);border:1.5px solid rgba(56,189,248,0.38);backdrop-filter:blur(12px);box-shadow:0 8px 22px rgba(0,0,0,0.42);font-variant-numeric:tabular-nums;}",
+  ".fg-wind-left{display:flex;align-items:center;gap:8px;}",
+  ".fg-wind-arrow{width:24px;height:24px;border-radius:50%;background:rgba(56,189,248,0.2);color:#38bdf8;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;transition:transform 0.3s ease;}",
+  ".fg-wind-spd{font-size:14px;font-weight:900;color:#f8fafc;}",
+  ".fg-wind-mode{font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;}",
+  ".fg-shot-bar{position:fixed;left:50%;bottom:88px;transform:translateX(-50%) translateY(10px);display:flex;align-items:center;gap:10px;padding:8px 16px;border-radius:16px;background:rgba(7,12,24,0.9);border:1.5px solid rgba(56,189,248,0.4);backdrop-filter:blur(14px);box-shadow:0 14px 34px rgba(0,0,0,0.55);opacity:0;pointer-events:none;transition:opacity 0.25s,transform 0.25s;z-index:20;font-variant-numeric:tabular-nums;}",
+  ".fg-shot-bar.show{opacity:1;transform:translateX(-50%) translateY(0);}",
+  ".fg-shot-item{display:flex;flex-direction:column;align-items:center;min-width:74px;padding:2px 6px;}",
+  ".fg-shot-lbl{font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;}",
+  ".fg-shot-val{font-size:18px;font-weight:900;color:#f8fafc;}",
+  ".fg-shot-item.accent .fg-shot-val{color:#38bdf8;}",
   ".fg-top-right{position:fixed;top:18px;right:20px;display:flex;flex-direction:column;gap:6px;pointer-events:none;min-width:230px;}",
   ".fg-player-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 13px;border-radius:14px;background:rgba(10,16,28,0.82);border:1.5px solid rgba(255,255,255,0.16);backdrop-filter:blur(12px);box-shadow:0 8px 20px rgba(0,0,0,0.38);transition:transform 0.2s,border-color 0.2s;}",
   ".fg-player-row.active{transform:scale(1.04);border-color:var(--fg-accent);background:rgba(15,24,42,0.92);box-shadow:0 0 22px var(--fg-accent-soft);}",
@@ -133,8 +146,10 @@ export class FantasyHud {
   private readonly playerBtns: HTMLButtonElement[] = [];
   private readonly podiumBackdrop: HTMLDivElement | null = null;
   private readonly podiumCard: HTMLDivElement | null = null;
-  private readonly scorecardBackdrop: HTMLDivElement | null = null;
-  private readonly scorecardCard: HTMLDivElement | null = null;
+  private readonly pgaScorecard: GolfScorecardModal | null = null;
+  private readonly windPillEl: HTMLDivElement | null = null;
+  private readonly shotBarEl: HTMLDivElement | null = null;
+  private shotBarTimer = 0;
   private readonly unsubLocale: () => void;
 
   private theme: FantasyWorldTheme;
@@ -293,6 +308,15 @@ export class FantasyHud {
     scoreboard.className = "fg-top-right";
     this.scoreboard = scoreboard;
     root.appendChild(scoreboard);
+    const windPill = document.createElement("div");
+    windPill.className = "fg-wind-pill";
+    windPill.style.display = "none";
+    this.windPillEl = windPill;
+    const shotBar = document.createElement("div");
+    shotBar.className = "fg-shot-bar";
+    this.shotBarEl = shotBar;
+    root.appendChild(shotBar);
+    this.pgaScorecard = new GolfScorecardModal();
 
     // Center turn banner & callout
     const turnBanner = document.createElement("div");
@@ -349,8 +373,6 @@ export class FantasyHud {
     const scorecardCard = document.createElement("div");
     scorecardCard.className = "fg-scorecard-card";
     scorecardBackdrop.appendChild(scorecardCard);
-    this.scorecardBackdrop = scorecardBackdrop;
-    this.scorecardCard = scorecardCard;
     root.appendChild(scorecardBackdrop);
 
     document.body.appendChild(root);
@@ -443,8 +465,8 @@ export class FantasyHud {
     if (this.holePanel?.classList.contains("open")) {
       this.renderHoleGrid(session);
     }
-    if (this.scorecardBackdrop?.classList.contains("open")) {
-      this.renderScorecard(session);
+    if (this.pgaScorecard?.isOpen()) {
+      this.pgaScorecard.render(L(this.theme.titleSv, this.theme.titleEn), this.holes, session);
     }
   }
 
@@ -485,64 +507,45 @@ export class FantasyHud {
   }
 
   toggleScorecard(): void {
-    if (!this.scorecardBackdrop || !this.lastSession) return;
-    this.scorecardBackdrop.classList.toggle("open");
-    if (this.scorecardBackdrop.classList.contains("open")) {
-      this.renderScorecard(this.lastSession);
-    }
+    if (!this.lastSession || !this.pgaScorecard) return;
+    this.pgaScorecard.toggle(L(this.theme.titleSv, this.theme.titleEn), this.holes, this.lastSession);
   }
 
-  private renderScorecard(session: FantasySession): void {
-    if (!this.scorecardCard) return;
-    const pars = this.holes.map((h) => h.par ?? 4);
-    const renderNine = (start: number, count: number, label: string) => {
-      const end = Math.min(this.holes.length, start + count);
-      if (start >= end) return "";
-      let parSum = 0;
-      let headCells = "";
-      let parCells = "";
-      for (let i = start; i < end; i++) {
-        headCells += `<th>${i + 1}</th>`;
-        parCells += `<td>${pars[i]}</td>`;
-        parSum += pars[i];
-      }
-      const playerRows = session.players
-        .map((p) => {
-          let sum = 0;
-          let cells = "";
-          for (let i = start; i < end; i++) {
-            const s = p.strokesByHole[i] ?? 0;
-            sum += s;
-            const col = s === 0 ? "#64748b" : s < pars[i] ? "#4ade80" : s === pars[i] ? "#f8fafc" : "#fb923c";
-            cells += `<td style="color:${col}">${s > 0 ? s : "–"}</td>`;
-          }
-          return `<tr><td class="name-col">${p.avatar} ${p.name}</td>${cells}<td><strong>${sum > 0 ? sum : "–"}</strong></td></tr>`;
-        })
-        .join("");
-      return `
-        <table class="fg-sc-table">
-          <thead><tr><th class="name-col">${label}</th>${headCells}<th>TOT</th></tr></thead>
-          <tbody>
-            <tr><td class="name-col">PAR</td>${parCells}<td><strong>${parSum}</strong></td></tr>
-            ${playerRows}
-          </tbody>
-        </table>
-      `;
-    };
-
-    this.scorecardCard.innerHTML = `
-      <h2 class="fg-podium-title">📋 ${L(this.theme.titleSv, this.theme.titleEn)} — ${L("Scorekort", "Scorecard")}</h2>
-      ${renderNine(0, 9, L("UT (1–9)", "FRONT 9"))}
-      ${this.holes.length > 9 ? renderNine(9, 9, L("IN (10–18)", "BACK 9")) : ""}
-      <div class="fg-podium-actions">
-        <button class="fg-next-btn" data-close-sc>${L("Stäng", "Close")}</button>
-      </div>
-    `;
-    this.scorecardCard.querySelector("[data-close-sc]")?.addEventListener("click", () => {
-      this.scorecardBackdrop?.classList.remove("open");
-    });
+  openScorecard(): void {
+    if (!this.lastSession || !this.pgaScorecard) return;
+    this.pgaScorecard.open(L(this.theme.titleSv, this.theme.titleEn), this.holes, this.lastSession);
   }
 
+  setWind(wind: GolfWindState, aimHeading: number): void {
+    if (!this.windPillEl) return;
+    this.windPillEl.style.display = "flex";
+    const loc = getLocale();
+    const relDeg = (computeWindRelativeAngle(wind.dirRad, aimHeading) * 180) / Math.PI;
+    const arrowOp = wind.speedMs > 0.05 ? 1 : 0.38;
+    this.windPillEl.innerHTML =
+      '<div class="fg-wind-left"><span class="fg-wind-arrow" style="transform:rotate(' + relDeg.toFixed(1) + 'deg);opacity:' + arrowOp + '">↑</span><span class="fg-wind-spd">' + wind.speedMs.toFixed(1) + ' m/s</span></div>' +
+      '<span class="fg-wind-mode">' + getWindLabel(wind.mode, loc) + '</span>';
+  }
+
+  showShotTelemetry(data: { carryM: number; totalM: number; ballSpeedMs: number; peakM: number; offlineM: number }): void {
+    if (!this.shotBarEl) return;
+    const mph = data.ballSpeedMs * 2.236936;
+    const sideDir = Math.abs(data.offlineM) < 0.2 ? "" : data.offlineM < 0 ? "L" : "R";
+    this.shotBarEl.innerHTML = [
+      '<div class="fg-shot-item accent"><span class="fg-shot-lbl">CARRY</span><span class="fg-shot-val">' + data.carryM.toFixed(1) + 'm</span></div>',
+      '<div class="fg-shot-item"><span class="fg-shot-lbl">TOTAL</span><span class="fg-shot-val">' + data.totalM.toFixed(1) + 'm</span></div>',
+      '<div class="fg-shot-item"><span class="fg-shot-lbl">' + L("BOLLHAST.", "BALL SPD") + '</span><span class="fg-shot-val">' + mph.toFixed(0) + ' mph</span></div>',
+      '<div class="fg-shot-item"><span class="fg-shot-lbl">PEAK</span><span class="fg-shot-val">' + data.peakM.toFixed(1) + 'm</span></div>',
+      '<div class="fg-shot-item"><span class="fg-shot-lbl">' + L("SIDLED", "OFFLINE") + '</span><span class="fg-shot-val">' + Math.abs(data.offlineM).toFixed(1) + sideDir + '</span></div>',
+    ].join("");
+    this.shotBarEl.classList.add("show");
+    if (this.shotBarTimer) window.clearTimeout(this.shotBarTimer);
+    this.shotBarTimer = window.setTimeout(() => this.shotBarEl?.classList.remove("show"), 7500);
+  }
+
+  hideShotTelemetry(): void {
+    this.shotBarEl?.classList.remove("show");
+  }
   showTurnBanner(session: FantasySession): void {
     if (!this.turnBanner) return;
     const p = getActivePlayer(session);
@@ -618,6 +621,8 @@ export class FantasyHud {
     if (typeof document !== "undefined" && document.body) {
       document.body.classList.remove("fantasy-active", this.theme.worldClass);
     }
+    this.pgaScorecard?.dispose();
+    if (this.shotBarTimer) window.clearTimeout(this.shotBarTimer);
     this.root?.remove();
   }
 }

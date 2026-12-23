@@ -424,11 +424,11 @@ export type BuiltCourseTerrain = {
   waterMesh: THREE.Mesh | null;
   flagPennant: THREE.Mesh;
   updateBeacon(distanceM: number, elevDeltaM: number, cameraDist?: number): void;
-  update(t: number): void;
+  update(t: number, windDirRad?: number, windSpeedMs?: number): void;
   dispose(): void;
 };
 
-export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
+export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0): BuiltCourseTerrain {
   const { hole, theme, bounds } = field;
   const palette = COURSE_PALETTES[theme];
   const group = new THREE.Group();
@@ -512,7 +512,7 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
         const cz = Math.sin((stripeCoord / cell) * Math.PI);
         stripe = smoothstep(-0.18, 0.18, cx * cz);
       } else {
-        stripe = smoothstep(-0.22, 0.22, Math.sin((crossCoord / 4.6) * Math.PI));
+        stripe = smoothstep(-0.15, 0.15, Math.sin((crossCoord / 4.4) * Math.PI));
       }
       const micro = fbm2(wx * 0.9, wz * 0.9, 4.2) * 0.022;
       const fr = lerp(palette.fairwayDark[0], palette.fairwayLight[0], stripe) + micro;
@@ -800,6 +800,43 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
   pinGroup.add(liner, holeDisk);
   disposables.push(linerGeo, linerMat, holeGeo, holeMat);
 
+  // Subtle putting green contour elevation rings around the pin
+  for (const cr of [2.4, 4.8]) {
+    const cGeo = new THREE.RingGeometry(cr - 0.035, cr + 0.035, 48);
+    cGeo.rotateX(-Math.PI / 2);
+    const cMat = new THREE.MeshBasicMaterial({ color: 0xbbf7d0, transparent: true, opacity: 0.16, depthWrite: false });
+    const cMesh = new THREE.Mesh(cGeo, cMat);
+    cMesh.position.y = 0.032;
+    pinGroup.add(cMesh);
+    disposables.push(cGeo, cMat);
+  }
+
+  // Configurable glowing dashed 3D Gimme Ring around the cup
+  if (gimmeDistanceM > 0.2) {
+    const segs = 64;
+    const ringPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const gx = Math.cos(a) * gimmeDistanceM;
+      const gz = Math.sin(a) * gimmeDistanceM;
+      const gy = field.sampleHeight(pinX + gx, pinZ + gz) - pinY + 0.06;
+      ringPts.push(new THREE.Vector3(gx, gy, gz));
+    }
+    const gLineGeo = new THREE.BufferGeometry().setFromPoints(ringPts);
+    const gLineMat = new THREE.LineDashedMaterial({ color: 0xe0f2fe, dashSize: 0.38, gapSize: 0.24, transparent: true, opacity: 0.9 });
+    const gLine = new THREE.Line(gLineGeo, gLineMat);
+    gLine.computeLineDistances();
+    gLine.renderOrder = 6;
+    pinGroup.add(gLine);
+    const gGlowGeo = new THREE.RingGeometry(Math.max(0.25, gimmeDistanceM - 0.12), gimmeDistanceM + 0.08, 48);
+    gGlowGeo.rotateX(-Math.PI / 2);
+    const gGlowMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, depthWrite: false });
+    const gGlow = new THREE.Mesh(gGlowGeo, gGlowMat);
+    gGlow.position.y = 0.04;
+    pinGroup.add(gGlow);
+    disposables.push(gLineGeo, gLineMat, gGlowGeo, gGlowMat);
+  }
+
   // Tall slender flagstick (classic white/gold or candy-cane striped in Candy Land)
   const poleHeight = 4.6;
   const poleGeo = new THREE.CylinderGeometry(0.04, 0.05, poleHeight, 12);
@@ -918,17 +955,23 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
     waterMesh,
     flagPennant,
     updateBeacon,
-    update(t: number) {
+    update(t: number, windDirRad = 0, windSpeedMs = 0) {
       if (waterTex) {
         waterTex.offset.x = (t * 0.035) % 1;
         waterTex.offset.y = (t * 0.022) % 1;
       }
-      // Realistic cloth wave on flag pennant
+      // Orient flag pennant into live wind direction and scale cloth flutter with wind speed
+      const windAmp = Math.max(0.35, Math.min(2.2, 0.35 + windSpeedMs * 0.22));
+      const windFreq = 4.6 + windSpeedMs * 0.7;
+      if (windSpeedMs > 0.05) {
+        const flagYaw = Math.atan2(-Math.cos(windDirRad), Math.sin(windDirRad));
+        flagPennant.rotation.y = -flagYaw;
+      }
       const fpos = flagGeo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < fpos.count; i++) {
         const fx = flagBasePos[i * 3];
         const fy = flagBasePos[i * 3 + 1];
-        const wave = Math.sin(t * 5.2 - fx * 3.8 + fy * 1.4) * 0.14 * (fx / 1.45);
+        const wave = Math.sin(t * windFreq - fx * 3.8 + fy * 1.4) * 0.14 * windAmp * (fx / 1.45);
         fpos.setZ(i, wave);
       }
       fpos.needsUpdate = true;

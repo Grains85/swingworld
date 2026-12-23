@@ -1,5 +1,8 @@
 import * as THREE from "three";
 import { getGolfLaunchOptions } from "./golfLaunchOptions";
+import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
+import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
+import { GolfMinimap } from "../../../ui/golfMinimap";
 import { getGsproAimChevronTexture } from "./photorealTextures";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
@@ -65,6 +68,8 @@ export class FantasyCourseMode implements GameMode {
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly ballMesh: THREE.Mesh;
   private readonly trailLine: THREE.Line;
+  private readonly tracer: ShotTracer3D;
+  private readonly minimap: GolfMinimap;
   private readonly trailPts: THREE.Vector3[] = [];
   private readonly aimLine: THREE.Line;
   private readonly aimChevronMesh: THREE.Mesh;
@@ -86,6 +91,16 @@ export class FantasyCourseMode implements GameMode {
   private aimHeading = 0;
   private elapsed = 0;
   private shotBonusPoints = 0;
+  private wind: GolfWindState = { mode: "calm", speedMs: 0, dirRad: 0 };
+  private gimmeDistanceM = 3.0;
+  private aimTarget: { x: number; z: number } | null = null;
+  private tracerFadeTimer = 0;
+  private shotStartPos = new THREE.Vector3();
+  private shotBallSpeedMs = 0;
+  private shotPeakY = 0;
+  private shotCarryRecorded = false;
+  private shotCarryM = 0;
+  private shotOfflineM = 0;
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly tmpNormal = new THREE.Vector3();
@@ -194,7 +209,20 @@ export class FantasyCourseMode implements GameMode {
     });
     this.trailLine = new THREE.Line(trailGeo, trailMat);
     this.trailLine.frustumCulled = false;
+    this.trailLine.visible = false;
     this.scene.add(this.trailLine);
+    this.tracer = new ShotTracer3D(cfg.ballColor ?? TRACER_PALETTE[0]);
+    this.scene.add(this.tracer.group);
+    this.minimap = new GolfMinimap((wx, wz) => {
+      if (this.inFlight) return;
+      if (Math.hypot(wx - this.ballPos.x, wz - this.ballPos.z) > 2.5) {
+        this.aimTarget = { x: wx, z: wz };
+        this.aimHeading = Math.atan2(wx - this.ballPos.x, -(wz - this.ballPos.z));
+        this.updateAimLine();
+        this.syncCameraToAim();
+        this.updateTelemetry();
+      }
+    });
 
     // GSPro-style translucent white chevron aim arrows (<<< ● >>>) flat on the turf beside the ball
     const chevGeo = new THREE.PlaneGeometry(2.6, 0.65);
@@ -281,7 +309,13 @@ export class FantasyCourseMode implements GameMode {
     }
 
     this.field = new CourseField(hole, this.cfg.id);
-    this.builtTerrain = buildCourseTerrain(this.field);
+    const launchOpts = getGolfLaunchOptions();
+    this.wind = generateHoleWind(launchOpts.windMode, idx + 1);
+    this.gimmeDistanceM = launchOpts.gimmeDistanceM;
+    this.aimTarget = null;
+    this.builtTerrain = buildCourseTerrain(this.field, this.gimmeDistanceM);
+    this.minimap.setHole(this.field);
+    this.hud.hideShotTelemetry();
     this.scene.add(this.builtTerrain.group);
 
     this.builtFoliage = buildCourseFoliage(this.field);
@@ -365,6 +399,27 @@ export class FantasyCourseMode implements GameMode {
     }
   }
 
+  private syncCameraToAim(): void {
+    const dirX = Math.sin(this.aimHeading);
+    const dirZ = -Math.cos(this.aimHeading);
+    const camX = this.ballPos.x - dirX * 8.4;
+    const camZ = this.ballPos.z - dirZ * 8.4;
+    const groundAtCam = this.field.sampleHeight(camX, camZ);
+    const camY = Math.max(this.ballPos.y + 3.55, groundAtCam + 2.95);
+    this.camTargetPos.set(camX, camY, camZ);
+    const lookDist = Math.min(48, Math.max(18, Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z) * 0.45));
+    const lookX = this.ballPos.x + dirX * lookDist;
+    const lookZ = this.ballPos.z + dirZ * lookDist;
+    const lookY = this.field.sampleHeight(lookX, lookZ) + 0.45;
+    this.camLookAt.set(lookX, lookY, lookZ);
+  }
+
+  private getLieCarryFactor(surf: CourseSurface, kids: boolean): number {
+    if (surf === "bunker") return kids ? 0.88 : 0.75;
+    if (surf === "rough") return kids ? 0.94 : 0.86;
+    return 1.0;
+  }
+
   private updateAimLine(): void {
     const dirX = Math.sin(this.aimHeading);
     const dirZ = -Math.cos(this.aimHeading);
@@ -404,17 +459,34 @@ export class FantasyCourseMode implements GameMode {
 
     const lie = this.getActiveLie();
     const surf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+    const playsLikeM = computePlaysLikeDistance(dist, elevDelta, this.wind, this.aimHeading);
+    const lieCarryPct = Math.round(this.getLieCarryFactor(surf, isKidsMode()) * 100);
     this.hud.setCourseTelemetry({
       par: this.field.hole.par,
       stroke: lie.strokes + 1,
       distanceToPinM: dist,
       lie: surf,
     });
+    this.hud.setWind(this.wind, this.aimHeading);
+    this.minimap.update({
+      ballX: this.ballPos.x,
+      ballZ: this.ballPos.z,
+      aimHeading: this.aimHeading,
+      aimTarget: this.aimTarget,
+      distanceToPinM: dist,
+      playsLikeM,
+      elevDeltaM: elevDelta,
+      lie: surf,
+      lieCarryPct,
+    });
   }
 
   private clearTrail(): void {
     this.trailPts.length = 0;
     this.trailLine.visible = false;
+    this.tracer.clear();
+    this.tracer.setOpacity(1);
+    this.tracerFadeTimer = 0;
   }
 
   private goToNextHole(): void {
@@ -452,8 +524,17 @@ export class FantasyCourseMode implements GameMode {
     const kids = isKidsMode();
     const launch = launchFromShot(event);
     // Gentle distance assist in Barn-läge so kids reach greens cleanly on real golf courses
-    const speedBoost = kids ? 1.15 : 0.96;
-    const spd = Math.max(6, launch.ballSpeedMs * speedBoost);
+    const currentSurf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+    const lieFactor = this.getLieCarryFactor(currentSurf, kids);
+    const speedBoost = (kids ? 1.15 : 0.96) * lieFactor;
+    const spd = Math.max(5.5, launch.ballSpeedMs * speedBoost);
+    this.shotStartPos.copy(this.ballPos);
+    this.shotBallSpeedMs = launch.ballSpeedMs;
+    this.shotPeakY = this.ballPos.y;
+    this.shotCarryRecorded = false;
+    this.shotCarryM = 0;
+    this.shotOfflineM = 0;
+    this.aimTarget = null;
     const elev = Math.max(kids ? 0.24 : 0.14, launch.launchAngle);
     const horiz = Math.cos(elev) * spd;
     const localVx = Math.sin(launch.direction) * horiz;
@@ -477,7 +558,10 @@ export class FantasyCourseMode implements GameMode {
     this.aimLine.visible = false;
     this.trailPts.length = 0;
     this.trailPts.push(this.ballPos.clone());
-    this.trailLine.visible = true;
+    this.trailLine.visible = false;
+    this.tracer.clear();
+    this.tracer.setOpacity(1);
+    this.tracerFadeTimer = 0;
 
     this.follow.reset();
     this.shake.kick(0.18);
@@ -495,9 +579,11 @@ export class FantasyCourseMode implements GameMode {
     if (hits.length > 0) {
       const p = hits[0].point;
       if (Math.hypot(p.x - this.ballPos.x, p.z - this.ballPos.z) > 4) {
+        this.aimTarget = { x: p.x, z: p.z };
         this.aimHeading = Math.atan2(p.x - this.ballPos.x, -(p.z - this.ballPos.z));
         this.updateAimLine();
-        this.syncBallToActivePlayer(false);
+        this.syncCameraToAim();
+        this.updateTelemetry();
         return true;
       }
     }
@@ -512,7 +598,13 @@ export class FantasyCourseMode implements GameMode {
     const clampedDt = Math.min(dt, 0.05);
     this.elapsed += clampedDt;
 
-    this.builtTerrain?.update(this.elapsed);
+    this.builtTerrain?.update(this.elapsed, this.wind.dirRad, this.wind.speedMs);
+    if (!this.inFlight && this.tracerFadeTimer > 0) {
+      this.tracerFadeTimer -= clampedDt;
+      if (this.tracerFadeTimer < 1.2) {
+        this.tracer.setOpacity(Math.max(0, this.tracerFadeTimer / 1.2));
+      }
+    }
     this.builtFoliage?.update(this.elapsed);
     this.fx.update(clampedDt);
 
@@ -564,10 +656,16 @@ export class FantasyCourseMode implements GameMode {
     for (let s = 0; s < subSteps; s++) {
       this.flightTime += h;
       this.ballVel.y -= gravity * h;
-      // Gentle aerodynamic drag
+      // Gentle aerodynamic drag + live wind drift while airborne
       const drag = Math.exp(-0.08 * h);
       this.ballVel.x *= drag;
       this.ballVel.z *= drag;
+      if (this.ballPos.y > this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + 0.35 && this.wind.speedMs > 0.05) {
+        const wa = computeWindAccel(this.ballVel.x, this.ballVel.z, this.wind, isKidsMode());
+        this.ballVel.x += wa.ax * h;
+        this.ballVel.z += wa.az * h;
+      }
+      if (this.ballPos.y > this.shotPeakY) this.shotPeakY = this.ballPos.y;
 
       this.ballPos.addScaledVector(this.ballVel, h);
 
@@ -617,6 +715,14 @@ export class FantasyCourseMode implements GameMode {
         const n = this.field.sampleNormal(this.ballPos.x, this.ballPos.z, this.tmpNormal);
         const vn = this.ballVel.dot(n);
 
+        if (!this.shotCarryRecorded && this.flightTime > 0.12) {
+          this.shotCarryRecorded = true;
+          this.shotCarryM = Math.hypot(this.ballPos.x - this.shotStartPos.x, this.ballPos.z - this.shotStartPos.z);
+          const dx = this.ballPos.x - this.shotStartPos.x;
+          const dz = this.ballPos.z - this.shotStartPos.z;
+          // Lateral offset perpendicular to aimHeading (positive = right, negative = left)
+          this.shotOfflineM = dx * Math.cos(this.aimHeading) + dz * Math.sin(this.aimHeading);
+        }
         if (vn < -1.1) {
           const restitution =
             surf === "bunker" ? 0.14 :
@@ -649,7 +755,7 @@ export class FantasyCourseMode implements GameMode {
       const [pinX, pinZ] = this.field.pinPos;
       const distToPin = Math.hypot(this.ballPos.x - pinX, this.ballPos.z - pinZ);
       const speed = this.ballVel.length();
-      const captureR = isKidsMode() ? 3.5 : 1.25;
+      const captureR = isKidsMode() ? 0.95 : 0.48;
       if (distToPin <= captureR && this.ballPos.y <= this.field.sampleHeight(pinX, pinZ) + 1.4 && speed < (isKidsMode() ? 14 : 6.5)) {
         this.ballPos.set(pinX, this.field.sampleHeight(pinX, pinZ) + 0.08, pinZ);
         this.ballVel.set(0, 0, 0);
@@ -676,8 +782,11 @@ export class FantasyCourseMode implements GameMode {
 
     this.ballMesh.position.copy(this.ballPos);
     if (this.trailPts.length < 180) {
-      this.trailPts.push(this.ballPos.clone());
-      this.trailLine.geometry.setFromPoints(this.trailPts);
+      const last = this.trailPts[this.trailPts.length - 1];
+      if (!last || this.ballPos.distanceToSquared(last) > 0.25) {
+        this.trailPts.push(this.ballPos.clone());
+        this.tracer.updatePoints(this.trailPts, 0.085, 0.23);
+      }
     }
 
     // Check if ball has come to rest
@@ -922,7 +1031,7 @@ export class FantasyCourseMode implements GameMode {
     }
   }
 
-  private handleHoled(): void {
+  private handleHoled(viaGimme = false): void {
     this.inFlight = false;
     const lie = this.getActiveLie();
     lie.pos.copy(this.ballPos);
@@ -938,7 +1047,11 @@ export class FantasyCourseMode implements GameMode {
 
     this.ctx.audio.treasureOpen();
     this.fx.confettiBurst(this.ballPos.clone().add(new THREE.Vector3(0, 1.4, 0)), 56, 1.3);
-    this.hud.showCallout(scoreInfo.sv, scoreInfo.en);
+    if (viaGimme) {
+      this.hud.showCallout("GIMME! ✓ " + scoreInfo.sv, "GIMME! ✓ " + scoreInfo.en);
+    } else {
+      this.hud.showCallout(scoreInfo.sv, scoreInfo.en);
+    }
     this.hud.sync(this.session);
 
     // Check if all players have holed out on this hole
@@ -959,12 +1072,36 @@ export class FantasyCourseMode implements GameMode {
 
   private finishShot(): void {
     this.inFlight = false;
+    this.tracerFadeTimer = 4.5;
+    const totalM = Math.hypot(this.ballPos.x - this.shotStartPos.x, this.ballPos.z - this.shotStartPos.z);
+    const carryM = this.shotCarryRecorded ? this.shotCarryM : totalM;
+    const peakRel = Math.max(0.2, this.shotPeakY - this.shotStartPos.y);
+    if (totalM > 1.5) {
+      this.hud.showShotTelemetry({
+        carryM,
+        totalM,
+        ballSpeedMs: this.shotBallSpeedMs,
+        peakM: peakRel,
+        offlineM: this.shotOfflineM,
+      });
+    }
     const lie = this.getActiveLie();
     lie.pos.copy(this.ballPos);
     lie.bonusPoints += this.shotBonusPoints;
     const active = getActivePlayer(this.session);
     active.shotsTaken += 1;
     if (this.shotBonusPoints > 0) active.score += this.shotBonusPoints;
+
+    // Gimme Circle auto-complete (+1 stroke) when ball settles inside configured Gimme ring
+    const [gPinX, gPinZ] = this.field.pinPos;
+    const settledDistToPin = Math.hypot(this.ballPos.x - gPinX, this.ballPos.z - gPinZ);
+    if (this.gimmeDistanceM > 0.2 && settledDistToPin <= this.gimmeDistanceM) {
+      lie.strokes += 1;
+      this.ballPos.set(gPinX, this.field.sampleHeight(gPinX, gPinZ) + 0.08, gPinZ);
+      this.ballMesh.position.copy(this.ballPos);
+      this.handleHoled(true);
+      return;
+    }
 
     // Max stroke cap (par + 4 in Barn, par + 5 in Vuxen) so nobody ever gets stuck
     const maxStrokes = this.field.hole.par + (isKidsMode() ? 4 : 5);
@@ -999,6 +1136,8 @@ export class FantasyCourseMode implements GameMode {
   dispose(): void {
     this.builtTerrain?.dispose();
     this.builtFoliage?.dispose();
+    this.minimap.dispose();
+    this.tracer.dispose();
     this.hud.dispose();
     this.aaa.dispose();
   }
