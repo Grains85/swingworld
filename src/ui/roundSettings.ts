@@ -263,6 +263,9 @@ export class RoundSettingsScreen {
       case "chars":
         setRoundSetup({ characters: val === "1" });
         break;
+      case "ftees":
+        setRoundSetup({ familyTees: val === "1" });
+        break;
       case "gravity":
         setBallDynamics({ gravity: val as GravityPreset });
         // from now on this is the player's own choice for this course
@@ -364,6 +367,11 @@ export class RoundSettingsScreen {
           L("Karaktärer", "Characters"),
           seg("chars", [{ v: "1", label: L("Med", "On") }, { v: "0", label: L("Utan", "Off") }], setup.characters ? "1" : "0"),
           L("robotar, zombier, svampar, boostar m.m.", "robots, zombies, mushrooms, boosts and so on"),
+        ) +
+        row(
+          L("Barntee", "Junior tees"),
+          seg("ftees", [{ v: "1", label: L("På", "On") }, { v: "0", label: L("Av", "Off") }], setup.familyTees ? "1" : "0"),
+          L("spelare på nivå 3–5 slår ut närmare green", "players on levels 3–5 tee off closer to the green"),
         ) +
         row(L("Gravitation", "Gravity"), seg("gravity", GRAVITY_PRESETS.map((g) => ({ v: g, label: L(GRAVITY_LABEL[g][0], GRAVITY_LABEL[g][1]) })), dyn.gravity, "rs-seg-small rs-seg-wrap")) +
         `</div>`;

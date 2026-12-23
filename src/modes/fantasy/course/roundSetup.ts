@@ -35,6 +35,8 @@ export type RoundSetup = {
   timeOfDayPicked?: boolean;
   /** course characters and props in play: robots, zombies, mushrooms, boost pads ... */
   characters: boolean;
+  /** players on the family rules tee off from a forward tee, as juniors do on a real course */
+  familyTees: boolean;
 };
 
 const STORAGE_KEY = "swingworld.roundSetup";
@@ -47,6 +49,7 @@ function defaults(): RoundSetup {
     // golden hour: long shadows over the fairway are what make it look alive
     timeOfDay: "evening",
     characters: true,
+    familyTees: true,
   };
 }
 
@@ -72,6 +75,7 @@ function sanitize(raw: unknown): RoundSetup {
     d.timeOfDayPicked = true;
   }
   if (typeof r.characters === "boolean") d.characters = r.characters;
+  if (typeof r.familyTees === "boolean") d.familyTees = r.familyTees;
   return d;
 }
 
@@ -123,6 +127,17 @@ export function onRoundSetupChange(fn: (s: RoundSetup) => void): () => void {
 /** Forgiveness level of player `index`: their own if one was picked, otherwise the level set for everyone. */
 export function playerAssistLevel(index: number): AssistLevel {
   return current.players[index]?.assist ?? getBallDynamics().assist;
+}
+
+/**
+ * How far from the green a player on the family rules tees off, as a share of the hole (1 = the
+ * tee itself). A full-size par 4 is 400 m: eight shots for a seven-year-old from the back tee,
+ * three or four from the forward tee — the same idea as the red and junior tees of a real course.
+ */
+export function familyTeeShare(par: number, level: AssistLevel): number {
+  if (level < 3) return 1;
+  const base = par <= 3 ? 0.7 : par === 4 ? 0.5 : 0.45;
+  return base * (level === 3 ? 1 : level === 4 ? 0.85 : 0.7);
 }
 
 /** Name of player `index` as entered, or null to keep the default "Spelare N". */

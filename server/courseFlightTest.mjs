@@ -276,5 +276,15 @@ for (const [id, holes] of [["autumn-ridge", AUTUMN_RIDGE_HOLES], ["pebble-beach"
 }
 assert.ok(rested > played * 0.5, `${rested} of ${played} shots stopped on dry land`);
 
+// junior tees: the family rules start closer, more so the more help the level gives; levels 1-2 play the tee
+{
+  const { familyTeeShare } = await import("../src/modes/fantasy/course/roundSetup.ts");
+  for (const par of [3, 4, 5]) {
+    assert.equal(familyTeeShare(par, 1), 1);
+    assert.equal(familyTeeShare(par, 2), 1);
+    assert.ok(familyTeeShare(par, 3) < 0.75 && familyTeeShare(par, 4) < familyTeeShare(par, 3) && familyTeeShare(par, 5) < familyTeeShare(par, 4));
+  }
+  assert.ok(familyTeeShare(5, 3) * 520 < 250 && familyTeeShare(4, 3) * 400 <= 200, "a child plays a par 4 from 200 m or less");
+}
 assert.ok(longest < 22, `the slowest shot took ${longest.toFixed(0)} s to come to rest`);
 console.log(`courseFlightTest OK: ${table.length} launch-monitor shots within ${(worstCarry * 100).toFixed(1)} % in carry and ${(worstApex * 100).toFixed(0)} % in apex; tour drive ${drive.carry.toFixed(0)} m + ${drive.run.toFixed(0)} m run, tour wedge stops ${pw.run.toFixed(1)} m from its pitch mark; slice of 1500 rpm bends ${slice.x.toFixed(0)} m right; green stimp ${(stimp / 0.3048).toFixed(1)}; ${played} shots on real holes (${rested} at rest, ${wet} in water or lava, the rest out of bounds), longest ${longest.toFixed(0)} s`);

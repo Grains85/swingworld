@@ -14,7 +14,7 @@ import { realisticView } from "./realistic/viewState";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { getProfileForgiveness } from "../../../core/playerProfile";
-import { getRoundSetup, playerAssistLevel, playerName, strokeCapOverPar } from "./roundSetup";
+import { familyTeeShare, getRoundSetup, playerAssistLevel, playerName, strokeCapOverPar } from "./roundSetup";
 import { applyAssistToLaunch, assistProfile, getBallDynamics, GRAVITY_SCALE, onBallDynamicsChange, setBallDynamics, steerTowardsPin, type AssistProfile, type BallDynamics } from "./ballDynamics";
 import { launchFromShot } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
@@ -553,10 +553,9 @@ export class FantasyCourseMode implements GameMode {
     this.skyDome.position.set(midX, 0, midZ);
     this.realisticSky.mesh.position.set(midX, 0, midZ);
 
-    // Initialize every player's lie at the tee box
-    const teeY = this.field.sampleHeight(hole.teePos[0], hole.teePos[1]) + 0.16;
-    this.playerLies = this.session.players.map(() => ({
-      pos: new THREE.Vector3(hole.teePos[0], teeY, hole.teePos[1]),
+    // Every player starts at their tee: the tee box, or the forward tee for those on the family rules
+    this.playerLies = this.session.players.map((_p, i) => ({
+      pos: this.teeSpotFor(i),
       strokes: 0,
       holed: false,
       bonusPoints: 0,
@@ -569,6 +568,36 @@ export class FantasyCourseMode implements GameMode {
 
     this.syncBallToActivePlayer(true);
     this.hud.sync(this.session);
+  }
+
+  /**
+   * Where player `index` tees off on this hole. Players on the family rules start from a forward
+   * tee on the fairway (Round Settings: "Barntee"); a Block World tee tower is for everyone.
+   */
+  private teeSpotFor(index: number): THREE.Vector3 {
+    const hole = this.field.hole;
+    const tee = new THREE.Vector3(hole.teePos[0], this.field.sampleHeight(hole.teePos[0], hole.teePos[1]) + 0.16, hole.teePos[1]);
+    if (!getRoundSetup().familyTees || this.field.block) return tee;
+    const share = familyTeeShare(hole.par, playerAssistLevel(index));
+    const S = this.field.samples;
+    let total = 0;
+    for (let i = 1; i < S.length; i++) total += Math.hypot(S[i].x - S[i - 1].x, S[i].z - S[i - 1].z);
+    const want = Math.max(70, total * share);
+    if (share >= 1 || want >= total - 25) return tee;
+    // walk back from the green until `want` metres of the hole are left, then on to short grass
+    let left = 0;
+    for (let i = S.length - 1; i > 0; i--) {
+      const seg = Math.hypot(S[i].x - S[i - 1].x, S[i].z - S[i - 1].z);
+      if (left + seg >= want) {
+        for (let j = i; j < S.length - 2; j++) {
+          const surf = this.field.sampleSurface(S[j].x, S[j].z);
+          if (surf === "fairway" || surf === "fringe") return new THREE.Vector3(S[j].x, this.field.sampleHeight(S[j].x, S[j].z) + 0.16, S[j].z);
+        }
+        break;
+      }
+      left += seg;
+    }
+    return tee;
   }
 
   private getActiveLie(): PlayerLie {
@@ -1678,7 +1707,6 @@ export class FantasyCourseMode implements GameMode {
     }
     const lie = this.getActiveLie();
     if (lie.holed) return;
-    const hole = this.field.hole;
     const [pinX, pinZ] = this.field.pinPos;
     const playable = (x: number, z: number): boolean => {
       const b = this.field.bounds;
@@ -1700,7 +1728,10 @@ export class FantasyCourseMode implements GameMode {
     const bx = lie.pos.x;
     const bz = lie.pos.z;
     if (action === "tee") {
-      place(hole.teePos[0], hole.teePos[1], 0, "Bollen tillbaka på tee", "Ball back on the tee");
+      {
+        const myTee = this.teeSpotFor(this.session.activePlayerIndex);
+        place(myTee.x, myTee.z, 0, "Bollen tillbaka på tee", "Ball back on the tee");
+      }
     } else if (action === "fairway") {
       const here = this.field.sampleSurface(bx, bz);
       if (here === "fairway" || here === "green" || here === "fringe") {
@@ -1726,7 +1757,10 @@ export class FantasyCourseMode implements GameMode {
           break;
         }
       }
-      if (pick < 0) place(hole.teePos[0], hole.teePos[1], 0, "Bollen tillbaka på tee", "Ball back on the tee");
+      if (pick < 0) {
+        const myTee = this.teeSpotFor(this.session.activePlayerIndex);
+        place(myTee.x, myTee.z, 0, "Bollen tillbaka på tee", "Ball back on the tee");
+      }
       else place(S[pick].x, S[pick].z, 0, "Bollen flyttad till fairway", "Ball moved to the fairway");
     } else if (action === "drop-side") {
       // two club lengths to the side, towards the hole's centre line, never nearer the flag
