@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import {
   getCrimsonFabricTextures,
+  getDragonBellyScuteTextures,
+  getDragonHornTextures,
   getDragonScaleTextures,
+  getDragonWingMembraneTextures,
   getHammeredBronzeTextures,
   getKrakenSkinTextures,
   getPirateTimberTextures,
@@ -1502,254 +1505,906 @@ export function buildMegaRobotModel(bossRoot: THREE.Group, parts: BossAnimParts)
 }
 
 // ============================================================================
-// BOSS 4: ELDDRAKEN IGNIS (Colossal 64m-Wingspan Volcanic Wyrm-Dragon)
+// BOSS 4: ELDDRAKEN IGNIS (Colossal Epic Hovering Fantasy Dragon)
 // ============================================================================
+
+/**
+ * Builds a smooth watertight tapered elliptical tube along a 3D CatmullRomCurve3.
+ * Used for organic dragon torso, neck, tail, wing bones, limbs, talons & ribbed horns.
+ */
+function makeTaperedTube(
+  curve: THREE.CatmullRomCurve3,
+  tubularSegs: number,
+  radialSegs: number,
+  radiusXFn: (t: number) => number,
+  radiusYFn?: (t: number) => number,
+  ribAmp = 0,
+  ribFreq = 0,
+): THREE.BufferGeometry {
+  const frames = curve.computeFrenetFrames(tubularSegs, false);
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= tubularSegs; i++) {
+    const t = i / tubularSegs;
+    const p = curve.getPointAt(t);
+    const N = frames.normals[i];
+    const B = frames.binormals[i];
+    const rib = ribAmp > 0 ? 1 + Math.sin(t * Math.PI * 2 * ribFreq) * ribAmp : 1;
+    const rx = Math.max(0.02, radiusXFn(t) * rib);
+    const ry = Math.max(0.02, (radiusYFn ? radiusYFn(t) : radiusXFn(t)) * rib);
+
+    for (let j = 0; j <= radialSegs; j++) {
+      const v = (j / radialSegs) * Math.PI * 2;
+      const cos = Math.cos(v);
+      const sin = Math.sin(v);
+      const vx = p.x + rx * cos * N.x + ry * sin * B.x;
+      const vy = p.y + rx * cos * N.y + ry * sin * B.y;
+      const vz = p.z + rx * cos * N.z + ry * sin * B.z;
+      positions.push(vx, vy, vz);
+      uvs.push(j / radialSegs, t);
+    }
+  }
+
+  const stride = radialSegs + 1;
+  for (let i = 0; i < tubularSegs; i++) {
+    for (let j = 0; j < radialSegs; j++) {
+      const a = i * stride + j;
+      const b = (i + 1) * stride + j;
+      const c = (i + 1) * stride + (j + 1);
+      const d = i * stride + (j + 1);
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Builds a curved, scalloped, subtly battle-torn organic bat-wing membrane panel
+ * stretched smoothly between two curved wing-finger bones (curveA & curveB).
+ */
+function makeWingMembranePanel(
+  curveA: THREE.CatmullRomCurve3,
+  curveB: THREE.CatmullRomCurve3,
+  segsU: number,
+  segsV: number,
+  scallopDepth: number,
+  billowZ: number,
+  raggedSeed: number,
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const pA = new THREE.Vector3();
+  const pB = new THREE.Vector3();
+  const pt = new THREE.Vector3();
+
+  for (let iu = 0; iu <= segsU; iu++) {
+    const u = iu / segsU;
+    for (let iv = 0; iv <= segsV; iv++) {
+      const v = iv / segsV;
+      const arch = Math.sin(v * Math.PI);
+      const notch =
+        Math.sin(v * Math.PI * 5 + raggedSeed) * 0.025 +
+        Math.max(0, Math.sin(v * Math.PI * 9 + raggedSeed * 2.3) - 0.65) * 0.065;
+      const uEff = Math.min(1, Math.max(0, u * (1 - arch * scallopDepth - arch * notch)));
+
+      curveA.getPointAt(uEff, pA);
+      curveB.getPointAt(uEff, pB);
+      pt.lerpVectors(pA, pB, v);
+
+      const billow = Math.sin(u * Math.PI) * arch;
+      pt.z += billow * billowZ;
+      pt.y += billow * Math.abs(billowZ) * 0.25;
+
+      positions.push(pt.x, pt.y, pt.z);
+      uvs.push(v, u);
+    }
+  }
+
+  const stride = segsV + 1;
+  for (let iu = 0; iu < segsU; iu++) {
+    for (let iv = 0; iv < segsV; iv++) {
+      const a = iu * stride + iv;
+      const b = (iu + 1) * stride + iv;
+      const c = (iu + 1) * stride + (iv + 1);
+      const d = iu * stride + (iv + 1);
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
 
 export function buildDragonArena(
   envGroup: THREE.Group,
   parts: BossAnimParts,
   distanceM: number,
 ): void {
-  const rockTex = getWeatheredStoneTextures("#2c1e1d", 2, 3);
-  const rockMat = new THREE.MeshStandardMaterial({
-    map: rockTex?.map,
-    bumpMap: rockTex?.bumpMap,
-    bumpScale: 0.45,
-    color: rockTex ? 0xffffff : 0x2c1e1d,
-    roughness: 0.92,
+  // 1. Dramatic Stormy Overcast Sky & Warm Sunlit Horizon Mist behind the Dragon
+  const hazeCanvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
+  if (hazeCanvas) {
+    hazeCanvas.width = 512;
+    hazeCanvas.height = 256;
+    const ctx = hazeCanvas.getContext("2d");
+    if (ctx) {
+      const g = ctx.createRadialGradient(256, 190, 25, 256, 175, 270);
+      g.addColorStop(0, "rgba(214, 218, 206, 0.78)");
+      g.addColorStop(0.42, "rgba(148, 160, 166, 0.45)");
+      g.addColorStop(0.75, "rgba(52, 62, 74, 0.18)");
+      g.addColorStop(1, "rgba(20, 26, 34, 0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 512, 256);
+    }
+    const hazeTex = new THREE.CanvasTexture(hazeCanvas);
+    hazeTex.colorSpace = THREE.SRGBColorSpace;
+    const hazePlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(420, 135),
+      new THREE.MeshBasicMaterial({
+        map: hazeTex,
+        transparent: true,
+        depthWrite: false,
+        fog: false,
+      }),
+    );
+    hazePlane.position.set(0, 32, -distanceM - 165);
+    envGroup.add(hazePlane);
+  }
+
+  // Dark moody storm cloud banks overhead
+  const stormCloudMat = new THREE.MeshBasicMaterial({
+    color: 0x161b23,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+    fog: false,
   });
-  const lavaMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.72 });
-
-  // Flanking volcanic lava rivers
-  for (const side of [-1, 1]) {
-    const river = new THREE.Mesh(new THREE.PlaneGeometry(14, 195), lavaMat);
-    river.rotation.x = -Math.PI / 2;
-    river.position.set(side * 38, 0.04, -distanceM + 25);
-    envGroup.add(river);
+  for (let i = 0; i < 14; i++) {
+    const cloud = new THREE.Mesh(new THREE.SphereGeometry(32 + (i % 4) * 14, 12, 8), stormCloudMat);
+    cloud.scale.set(2.6, 0.34, 1.0);
+    cloud.position.set(-180 + i * 28, 78 + (i % 3) * 12, -distanceM - 115 - (i % 4) * 18);
+    envGroup.add(cloud);
   }
 
-  // Jagged obsidian canyon spires framing the dragon
-  for (let i = 0; i < 10; i++) {
-    const side = i % 2 === 0 ? -1 : 1;
-    const h = 32 + (i % 4) * 12;
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(8 + (i % 3) * 3, h, 6), rockMat);
-    spire.position.set(side * (44 + (i % 3) * 10), h * 0.48, -32 - i * 14);
-    spire.rotation.z = side * -0.09;
-    spire.castShadow = true;
-    envGroup.add(spire);
+  // 2. Procedural Rocky-Earth & Moss Texture for Mountain Ridges (eliminates smooth plastic look!)
+  let terrainMap: THREE.CanvasTexture | undefined;
+  let terrainBump: THREE.CanvasTexture | undefined;
+  if (typeof document !== "undefined") {
+    const tc = document.createElement("canvas");
+    tc.width = 512;
+    tc.height = 512;
+    const tctx = tc.getContext("2d");
+    const bc = document.createElement("canvas");
+    bc.width = 512;
+    bc.height = 512;
+    const bctx = bc.getContext("2d");
+    if (tctx && bctx) {
+      let s = 7123;
+      const r = () => {
+        s = (s * 1664525 + 1013904223) | 0;
+        return ((s >>> 0) % 10000) / 10000;
+      };
+      tctx.fillStyle = "#c8c2b4";
+      tctx.fillRect(0, 0, 512, 512);
+      bctx.fillStyle = "#808080";
+      bctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4200; i++) {
+        const x = r() * 512;
+        const y = r() * 512;
+        const w = 3 + r() * 18;
+        const h = 2 + r() * 12;
+        tctx.fillStyle = r() > 0.5 ? "rgba(255,244,218,0.12)" : "rgba(38,34,24,0.18)";
+        tctx.fillRect(x, y, w, h);
+        bctx.fillStyle = r() > 0.5 ? "rgba(225,225,225,0.22)" : "rgba(35,35,35,0.22)";
+        bctx.fillRect(x, y, w, h);
+      }
+      terrainMap = new THREE.CanvasTexture(tc);
+      terrainMap.wrapS = THREE.RepeatWrapping;
+      terrainMap.wrapT = THREE.RepeatWrapping;
+      terrainMap.repeat.set(14, 10);
+      terrainMap.colorSpace = THREE.SRGBColorSpace;
+      terrainBump = new THREE.CanvasTexture(bc);
+      terrainBump.wrapS = THREE.RepeatWrapping;
+      terrainBump.wrapT = THREE.RepeatWrapping;
+      terrainBump.repeat.set(14, 10);
+    }
   }
 
-  addEmberCloud(envGroup, parts, distanceM, 0xfb923c, 190);
+  // 3. Sculpted Rolling Sunlit Mountain Ridges & Coastal Hills BEHIND & BELOW the hovering dragon!
+  // Positioned at z = -distanceM - 22 .. -distanceM - 230 so ZERO terrain clips in front of the wings!
+  const terrainW = 460;
+  const terrainD = 215;
+  const terrainGeo = new THREE.PlaneGeometry(terrainW, terrainD, 96, 52);
+  terrainGeo.rotateX(-Math.PI / 2);
+  const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(posAttr.count * 3);
+  const col = new THREE.Color();
+
+  const terrainCenterZ = -distanceM - 122;
+  const ridgeHeight = (wx: number, wz: number): number => {
+    // Only rises behind z = -distanceM - 18 so wings at z = -distanceM stay 100% unobstructed!
+    const behindDragon = Math.max(0, -(wz + distanceM + 16));
+    const backFade = Math.min(1, behindDragon / 42);
+
+    // Sunlit warm ochre coastal ridge on left (matching reference image!)
+    const leftRidge =
+      Math.exp(-Math.pow((wx + 95) / 72, 2)) *
+      Math.exp(-Math.pow((wz + distanceM + 75) / 55, 2)) *
+      22;
+    // Mid-left rolling hill sloping down into sunlit central valley
+    const midValley =
+      (Math.sin(wx * 0.028 + 0.9) * Math.cos(wz * 0.026) * 0.5 + 0.5) * 11.5 * backFade;
+    // Right forested coastal headland overlooking misty blue sea
+    const rightHeadland =
+      wx > 10
+        ? Math.exp(-Math.pow((wx - 82) / 56, 2)) *
+          Math.exp(-Math.pow((wz + distanceM + 58) / 40, 2)) *
+          14.5
+        : 0;
+    // Crisp rocky crag micro-detail
+    const crags =
+      (Math.sin(wx * 0.13 + wz * 0.11) * 1.1 +
+        Math.cos(wx * 0.07 - wz * 0.16) * 1.5 +
+        Math.sin(wx * 0.27 - wz * 0.23) * 0.45) *
+      backFade;
+    // Open coastal sea bay on far right behind the headland
+    const seaCut = wx > 28 && wz < -distanceM - 98 ? -9.5 : 0;
+
+    return Math.max(-1.8, (leftRidge + midValley + rightHeadland + crags) * backFade + seaCut);
+  };
+
+  for (let i = 0; i < posAttr.count; i++) {
+    const lx = posAttr.getX(i);
+    const lz = posAttr.getZ(i);
+    const wz = lz + terrainCenterZ;
+    const h = ridgeHeight(lx, wz);
+    posAttr.setY(i, h);
+
+    if (h > 13.5) {
+      col.setHex(0x9e713e); // warm sunlit ochre ridge
+    } else if (h > 7.5) {
+      col.setHex(0x7c5f36); // earthy golden-brown hillside
+    } else if (h > 2.5) {
+      col.setHex(0x495331); // dark olive-moss slope
+    } else {
+      col.setHex(0x2c3426); // misty dark valley floor
+    }
+    const noise = Math.sin(lx * 0.23 + lz * 0.19) * 0.06;
+    col.offsetHSL(0, 0, noise);
+    colors[i * 3 + 0] = col.r;
+    colors[i * 3 + 1] = col.g;
+    colors[i * 3 + 2] = col.b;
+  }
+  terrainGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  terrainGeo.computeVertexNormals();
+
+  const terrainMesh = new THREE.Mesh(
+    terrainGeo,
+    new THREE.MeshStandardMaterial({
+      map: terrainMap,
+      bumpMap: terrainBump,
+      bumpScale: 0.45,
+      vertexColors: true,
+      roughness: 0.95,
+      metalness: 0.02,
+    }),
+  );
+  terrainMesh.position.set(0, -0.35, terrainCenterZ);
+  terrainMesh.receiveShadow = true;
+  envGroup.add(terrainMesh);
+
+  // 4. Misty Coastal Ocean Plane on the right horizon
+  const seaMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(280, 180),
+    new THREE.MeshStandardMaterial({
+      color: 0x3e5162,
+      roughness: 0.35,
+      metalness: 0.38,
+    }),
+  );
+  seaMesh.rotation.x = -Math.PI / 2;
+  seaMesh.position.set(95, 0.15, -distanceM - 155);
+  envGroup.add(seaMesh);
+
+  // 5. Dense Realistic Distant Woodland / Pine Forest Clusters along the sunlit ridges
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x2e2319, roughness: 0.95 });
+  const pineMats = [
+    new THREE.MeshStandardMaterial({ color: 0x25331d, roughness: 0.92 }),
+    new THREE.MeshStandardMaterial({ color: 0x314022, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0x1e2a18, roughness: 0.94 }),
+  ];
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.32, 2.2, 5);
+  const tier1Geo = new THREE.ConeGeometry(1.75, 3.2, 7);
+  const tier2Geo = new THREE.ConeGeometry(1.3, 2.8, 7);
+  const tier3Geo = new THREE.ConeGeometry(0.85, 2.2, 6);
+
+  let seed = 5531;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) | 0;
+    return ((seed >>> 0) % 10000) / 10000;
+  };
+
+  for (let t = 0; t < 185; t++) {
+    const tx = (rand() - 0.5) * 320;
+    const tz = -distanceM - 24 - rand() * 145;
+    const ty = ridgeHeight(tx, tz) - 0.35;
+    if (ty < 0.8) continue;
+
+    const scale = 0.55 + rand() * 0.75;
+    const tree = new THREE.Group();
+    tree.position.set(tx, ty, tz);
+
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+    trunk.position.y = 1.0 * scale;
+    trunk.scale.setScalar(scale);
+    tree.add(trunk);
+
+    const mat = pineMats[t % pineMats.length];
+    const b1 = new THREE.Mesh(tier1Geo, mat);
+    b1.position.y = 2.6 * scale;
+    b1.scale.setScalar(scale);
+    tree.add(b1);
+
+    const b2 = new THREE.Mesh(tier2Geo, mat);
+    b2.position.y = 4.2 * scale;
+    b2.scale.setScalar(scale);
+    tree.add(b2);
+
+    const b3 = new THREE.Mesh(tier3Geo, mat);
+    b3.position.y = 5.6 * scale;
+    b3.scale.setScalar(scale);
+    tree.add(b3);
+
+    envGroup.add(tree);
+  }
+
+  // 6. Cinematic Lighting: Warm golden sunset sun + dramatic fiery wing backlight + cool storm top fill
+  const warmSun = new THREE.DirectionalLight(0xffcb88, 2.0);
+  warmSun.position.set(-55, 34, 32);
+  envGroup.add(warmSun);
+
+  const wingBacklight = new THREE.DirectionalLight(0xff7728, 2.35);
+  wingBacklight.position.set(10, 26, -distanceM - 70);
+  envGroup.add(wingBacklight);
+
+  const bellyBounce = new THREE.PointLight(0xffae52, 7.0, 90, 1.45);
+  bellyBounce.position.set(0, 19, -distanceM + 22);
+  envGroup.add(bellyBounce);
+
+  addEmberCloud(envGroup, parts, distanceM, 0xffa94d, 75);
 }
 
 export function buildFireDragonModel(bossRoot: THREE.Group, parts: BossAnimParts): void {
-  const scaleTex = getDragonScaleTextures(3, 3);
-  const rockTex = getWeatheredStoneTextures("#2a1d1c", 2, 2);
+  const scaleTex = getDragonScaleTextures(3, 4);
+  const wingScaleTex = getDragonScaleTextures(2, 5);
+  const bellyTex = getDragonBellyScuteTextures(1, 2);
+  const wingMemTex = getDragonWingMembraneTextures();
+  const hornTex = getDragonHornTextures();
 
   const scaleMat = new THREE.MeshStandardMaterial({
     map: scaleTex?.map,
     bumpMap: scaleTex?.bumpMap,
-    bumpScale: 0.55,
-    color: scaleTex ? 0xffffff : 0x7c1d18,
-    roughness: 0.52,
+    bumpScale: 0.42,
+    color: scaleTex ? 0xdbe6ff : 0x455a8a,
+    roughness: 0.46,
+    metalness: 0.24,
+  });
+
+  const crimsonScaleMat = new THREE.MeshStandardMaterial({
+    map: wingScaleTex?.map,
+    bumpMap: wingScaleTex?.bumpMap,
+    bumpScale: 0.4,
+    color: 0xc97b9c,
+    roughness: 0.44,
     metalness: 0.22,
   });
-  const obsidianMat = new THREE.MeshStandardMaterial({
-    map: rockTex?.map,
-    bumpMap: rockTex?.bumpMap,
-    bumpScale: 0.4,
-    color: 0x261a1b,
-    roughness: 0.85,
+
+  const bellyMat = new THREE.MeshStandardMaterial({
+    map: bellyTex?.map,
+    bumpMap: bellyTex?.bumpMap,
+    bumpScale: 0.38,
+    color: 0xd9cd82,
+    roughness: 0.62,
+    metalness: 0.14,
   });
+
   const wingMembraneMat = new THREE.MeshStandardMaterial({
-    color: 0x7f1d1d,
-    emissive: 0xb91c1c,
-    emissiveIntensity: 0.55,
-    roughness: 0.68,
+    map: wingMemTex?.map,
+    bumpMap: wingMemTex?.bumpMap,
+    bumpScale: 0.32,
+    emissive: 0xe8590c,
+    emissiveMap: wingMemTex?.emissiveMap,
+    emissiveIntensity: 0.34,
+    roughness: 0.64,
+    metalness: 0.06,
     side: THREE.DoubleSide,
   });
-  const boneMat = new THREE.MeshStandardMaterial({ color: 0xe7dcc8, roughness: 0.55, metalness: 0.1 });
-  const magmaMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xf97316,
-    emissiveIntensity: 3.8,
-    roughness: 0.18,
-  });
-  parts.emissiveMats?.push(magmaMat);
 
-  // Volcanic rock perch & massive clawed hind feet
-  const perch = new THREE.Mesh(new THREE.CylinderGeometry(16, 21, 5.5, 9), obsidianMat);
-  perch.position.set(0, 2.75, -1);
-  perch.receiveShadow = true;
-  bossRoot.add(perch);
+  const hornMat = new THREE.MeshStandardMaterial({
+    map: hornTex?.map,
+    bumpMap: hornTex?.bumpMap,
+    bumpScale: 0.48,
+    color: 0xdccbb4,
+    roughness: 0.58,
+    metalness: 0.12,
+  });
+
+  const talonMat = new THREE.MeshStandardMaterial({
+    color: 0x261f24,
+    roughness: 0.32,
+    metalness: 0.38,
+  });
+
+  const fangMat = new THREE.MeshStandardMaterial({
+    color: 0xf5f0e6,
+    roughness: 0.3,
+    metalness: 0.08,
+  });
+
+  const eyeMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3b0,
+    emissive: 0xff8c00,
+    emissiveIntensity: 4.2,
+    roughness: 0.15,
+  });
+  const throatGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xd9480f,
+    emissive: 0xe8590c,
+    emissiveIntensity: 1.05,
+    roughness: 0.3,
+  });
+  parts.emissiveMats?.push(eyeMat, throatGlowMat);
+
+  // 1. HOVERING MUSCULAR VERTICAL-S TORSO & NECK (ZERO EGG SPHERES!)
+  const torsoCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 15.8, -1.5),
+    new THREE.Vector3(0, 21.8, -0.3),
+    new THREE.Vector3(0, 29.5, 2.0),
+    new THREE.Vector3(0, 34.8, 2.6),
+    new THREE.Vector3(0, 38.6, 4.8),
+  ]);
+  const torsoGeo = makeTaperedTube(
+    torsoCurve,
+    28,
+    18,
+    (t) => {
+      const chestBulge = Math.exp(-Math.pow((t - 0.56) / 0.22, 2)) * 2.55;
+      const pelvisTaper = t < 0.25 ? 2.65 + t * 1.4 : 2.85;
+      const neckTaper = t > 0.72 ? (t - 0.72) * 2.6 : 0;
+      return Math.max(2.1, pelvisTaper + chestBulge - neckTaper);
+    },
+    (t) => {
+      const chestDepth = Math.exp(-Math.pow((t - 0.56) / 0.24, 2)) * 1.95;
+      return Math.max(2.0, 2.45 + chestDepth - (t > 0.75 ? (t - 0.75) * 1.8 : 0));
+    },
+  );
+  const torsoMesh = new THREE.Mesh(torsoGeo, scaleMat);
+  torsoMesh.castShadow = true;
+  bossRoot.add(torsoMesh);
 
   for (const side of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.4, 12, 10), scaleMat);
-    leg.position.set(side * 10.5, 9.5, 2.5);
-    leg.rotation.z = side * -0.18;
-    bossRoot.add(leg);
-
-    for (let c = -1; c <= 1; c++) {
-      const talon = new THREE.Mesh(new THREE.ConeGeometry(0.95, 4.4, 7), boneMat);
-      talon.position.set(side * 10.5 + c * 2.1, 4.8, 6.8);
-      talon.rotation.x = Math.PI * 0.65;
-      bossRoot.add(talon);
-    }
+    const shoulderCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 1.8, 30.8, 2.2),
+      new THREE.Vector3(side * 4.4, 31.6, 1.8),
+      new THREE.Vector3(side * 6.0, 30.4, 1.4),
+    ]);
+    const shoulderPack = new THREE.Mesh(
+      makeTaperedTube(shoulderCurve, 10, 12, (t) => 2.55 - t * 0.45, (t) => 2.35 - t * 0.35),
+      crimsonScaleMat,
+    );
+    bossRoot.add(shoulderPack);
   }
 
-  // Sweeping spiked dragon tail coiling around the perch
-  const tailSegs: THREE.Object3D[] = [];
-  const tailCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 12, -8),
-    new THREE.Vector3(14, 10, -12),
-    new THREE.Vector3(24, 11, -3),
-    new THREE.Vector3(26, 15, 7),
-  ]);
-  const tailMesh = new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 22, 2.4, 10, false), scaleMat);
-  bossRoot.add(tailMesh);
-  for (let s = 1; s <= 7; s++) {
-    const pt = tailCurve.getPoint(s / 8);
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.8, 6), boneMat);
-    spike.position.set(pt.x, pt.y + 2.4, pt.z);
-    bossRoot.add(spike);
-    tailSegs.push(spike);
-  }
-  parts.tailSegments = tailSegs;
+  // 16 Overlapping Golden-Olive Armored Belly Scutes
+  for (let i = 0; i < 16; i++) {
+    const t = 0.05 + (i / 15) * 0.84;
+    const pt = torsoCurve.getPointAt(t);
+    const tangent = torsoCurve.getTangentAt(t);
+    const chestFactor = Math.exp(-Math.pow((t - 0.56) / 0.25, 2));
+    const plateWidth = 2.6 + chestFactor * 2.5 - (t > 0.75 ? (t - 0.75) * 2.4 : 0);
+    const plateDepth = 2.15 + chestFactor * 1.75;
 
-  // Sculpted massive dragon chest & blazing magma furnace core
-  const body = new THREE.Mesh(new THREE.DodecahedronGeometry(11.6, 1), scaleMat);
-  body.scale.set(1.16, 1.32, 0.95);
-  body.position.set(0, 20.5, 0);
-  body.castShadow = true;
-  bossRoot.add(body);
-
-  // Armored chest ribs parting around the molten heart
-  for (let r = 0; r < 5; r++) {
-    const plate = new THREE.Mesh(new THREE.TorusGeometry(6.4 - r * 0.5, 0.85, 8, 16, Math.PI), obsidianMat);
-    plate.position.set(0, 15.0 + r * 2.8, 8.8);
-    plate.rotation.x = Math.PI * 0.1;
-    bossRoot.add(plate);
+    const scuteGeo = new THREE.CylinderGeometry(
+      plateWidth * 0.94,
+      plateWidth * 1.04,
+      1.68,
+      12,
+      1,
+      false,
+      -Math.PI * 0.36,
+      Math.PI * 0.72,
+    );
+    const scute = new THREE.Mesh(scuteGeo, bellyMat);
+    scute.scale.set(1.0, 1.0, plateDepth / plateWidth);
+    scute.position.set(pt.x, pt.y, pt.z + 0.58);
+    scute.rotation.x = Math.atan2(tangent.z, tangent.y) - 0.14;
+    bossRoot.add(scute);
   }
 
-  const chestCore = new THREE.Mesh(new THREE.IcosahedronGeometry(5.2, 1), magmaMat);
-  chestCore.position.set(0, 20.5, 8.4);
-  bossRoot.add(chestCore);
-  parts.coreMesh = chestCore;
+  const chestEmber = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 1), throatGlowMat);
+  chestEmber.scale.set(1.3, 1.8, 0.35);
+  chestEmber.position.set(0, 29.0, 4.9);
+  bossRoot.add(chestEmber);
+  parts.coreMesh = chestEmber;
 
-  // Articulated S-curved neck with dorsal bone spines
-  const neckCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 29.5, 1.5),
-    new THREE.Vector3(0, 34.5, 3.2),
-    new THREE.Vector3(0, 39.2, 7.6),
-  ]);
-  const neck = new THREE.Mesh(new THREE.TubeGeometry(neckCurve, 14, 3.9, 10, false), scaleMat);
-  neck.castShadow = true;
-  bossRoot.add(neck);
-
-  for (let i = 0; i < 6; i++) {
-    const pt = neckCurve.getPoint(i / 5);
-    const spine = new THREE.Mesh(new THREE.ConeGeometry(0.85, 3.6, 5), boneMat);
-    spine.position.set(pt.x, pt.y + 1.8, pt.z - 3.6);
-    spine.rotation.x = -0.65;
+  for (let i = 0; i < 9; i++) {
+    const t = 0.2 + (i / 8) * 0.72;
+    const pt = torsoCurve.getPointAt(t);
+    const spine = new THREE.Mesh(new THREE.ConeGeometry(0.48, 2.3 + (i % 2) * 0.6, 5), crimsonScaleMat);
+    spine.position.set(0, pt.y + 0.3, pt.z - 3.6);
+    spine.rotation.x = -Math.PI * 0.42;
     bossRoot.add(spine);
   }
 
-  // Fiercely sculpted horned dragon skull & articulated magma-breathing jaw
-  const head = new THREE.Group();
-  head.position.set(0, 38.8, 10.2);
-  head.rotation.x = 0.24;
+  // 2. LONG SWEEPING ARMORED TAIL
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0, 16.2, -1.5);
+  const tailCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.6, 0),
+    new THREE.Vector3(0.35, -4.5, -1.0),
+    new THREE.Vector3(-0.35, -10.0, -1.8),
+    new THREE.Vector3(0.25, -15.4, -2.2),
+  ]);
+  const tailMesh = new THREE.Mesh(
+    makeTaperedTube(tailCurve, 22, 12, (t) => 2.55 * (1 - t * 0.74)),
+    scaleMat,
+  );
+  tailGroup.add(tailMesh);
 
-  const cranium = new THREE.Mesh(new THREE.BoxGeometry(7.8, 5.4, 9.2), scaleMat);
-  cranium.castShadow = true;
-  head.add(cranium);
+  for (let i = 0; i < 6; i++) {
+    const t = 0.08 + i * 0.13;
+    const pt = tailCurve.getPointAt(t);
+    const r = 2.4 * (1 - t * 0.72);
+    const tScute = new THREE.Mesh(
+      new THREE.CylinderGeometry(r * 0.88, r * 0.96, 1.35, 10, 1, false, -Math.PI * 0.32, Math.PI * 0.64),
+      bellyMat,
+    );
+    tScute.position.set(pt.x, pt.y, pt.z + 0.32);
+    tailGroup.add(tScute);
+  }
+  bossRoot.add(tailGroup);
+  parts.tailSegments = [tailGroup];
 
-  const snout = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.6, 8.6), scaleMat);
-  snout.position.set(0, -0.4, 6.8);
-  head.add(snout);
+  // 3. TUCKED MUSCULAR FORELIMBS & HANGING HINDLEGS WITH CURVED TALONS
+  const addCurvedTalon = (
+    parent: THREE.Object3D,
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    length: number,
+    baseRadius: number,
+  ) => {
+    const mid = origin.clone().addScaledVector(dir, length * 0.55);
+    mid.z += length * 0.22;
+    const tip = origin.clone().addScaledVector(dir, length);
+    tip.z -= length * 0.18;
+    const c = new THREE.CatmullRomCurve3([origin, mid, tip]);
+    const mesh = new THREE.Mesh(
+      makeTaperedTube(c, 8, 7, (t) => baseRadius * Math.pow(1 - t, 0.85)),
+      talonMat,
+    );
+    parent.add(mesh);
+  };
 
-  // Articulated fanged lower jaw with molten throat glow
+  for (const side of [-1, 1]) {
+    const foreArmCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 4.8, 30.2, 2.0),
+      new THREE.Vector3(side * 7.4, 26.2, 3.0),
+      new THREE.Vector3(side * 5.6, 22.8, 5.4),
+    ]);
+    const foreArm = new THREE.Mesh(
+      makeTaperedTube(foreArmCurve, 16, 12, (t) => 1.85 - t * 0.52 + Math.sin(t * Math.PI) * 0.22),
+      crimsonScaleMat,
+    );
+    bossRoot.add(foreArm);
+
+    const wrist = new THREE.Vector3(side * 5.6, 22.8, 5.4);
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(1.35, 10, 8), crimsonScaleMat);
+    palm.scale.set(1.05, 0.9, 1.15);
+    palm.position.copy(wrist);
+    bossRoot.add(palm);
+
+    for (let f = 0; f < 4; f++) {
+      const spread = (f - 1.5) * 0.34;
+      const origin = new THREE.Vector3(
+        wrist.x + side * (f - 1.5) * 0.52,
+        wrist.y - 0.5,
+        wrist.z + 0.55 - Math.abs(f - 1.5) * 0.2,
+      );
+      const dir = new THREE.Vector3(side * spread * 0.45, -1.0, 0.22).normalize();
+      addCurvedTalon(bossRoot, origin, dir, 3.1 + (f === 1 || f === 2 ? 0.45 : 0), 0.38);
+    }
+    addCurvedTalon(
+      bossRoot,
+      new THREE.Vector3(wrist.x - side * 0.85, wrist.y - 0.3, wrist.z + 0.45),
+      new THREE.Vector3(-side * 0.55, -0.82, 0.25).normalize(),
+      2.3,
+      0.34,
+    );
+
+    const hindLegCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 3.0, 18.8, -0.5),
+      new THREE.Vector3(side * 5.3, 15.2, 1.8),
+      new THREE.Vector3(side * 4.3, 10.6, 0.9),
+    ]);
+    const hindLeg = new THREE.Mesh(
+      makeTaperedTube(hindLegCurve, 16, 12, (t) => 1.95 - t * 0.72 + Math.sin(t * Math.PI) * 0.25),
+      scaleMat,
+    );
+    bossRoot.add(hindLeg);
+
+    const ankle = new THREE.Vector3(side * 4.3, 10.6, 0.9);
+    for (let f = 0; f < 4; f++) {
+      const origin = new THREE.Vector3(
+        ankle.x + side * (f - 1.5) * 0.46,
+        ankle.y - 0.3,
+        ankle.z + 0.35,
+      );
+      const dir = new THREE.Vector3(side * (f - 1.5) * 0.14, -1.0, 0.24).normalize();
+      addCurvedTalon(bossRoot, origin, dir, 3.0 + (f === 1 || f === 2 ? 0.4 : 0), 0.35);
+    }
+  }
+
+  // 4. FIERCE SCULPTED DRAGON HEAD, 4 MASSIVE RIBBED HORNS & CHEEK FRILLS
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 37.8, 6.2);
+  headGroup.scale.setScalar(1.38);
+
+  const snoutCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.9, -1.4),
+    new THREE.Vector3(0, 0.55, 1.8),
+    new THREE.Vector3(0, -0.25, 4.9),
+    new THREE.Vector3(0, -0.65, 7.1),
+  ]);
+  const snoutMesh = new THREE.Mesh(
+    makeTaperedTube(
+      snoutCurve,
+      16,
+      10,
+      (t) => 2.55 * (1 - t * 0.58),
+      (t) => 2.05 * (1 - t * 0.62),
+    ),
+    scaleMat,
+  );
+  headGroup.add(snoutMesh);
+
+  const noseSpike = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.65, 5), hornMat);
+  noseSpike.position.set(0, 0.25, 6.2);
+  noseSpike.rotation.x = 0.35;
+  headGroup.add(noseSpike);
+
+  for (const side of [-1, 1]) {
+    const browCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 0.45, 0.72, 4.1),
+      new THREE.Vector3(side * 1.65, 1.45, 2.3),
+      new THREE.Vector3(side * 2.45, 1.95, 0.2),
+    ]);
+    const brow = new THREE.Mesh(
+      makeTaperedTube(browCurve, 10, 8, (t) => 0.45 + Math.sin(t * Math.PI) * 0.25),
+      crimsonScaleMat,
+    );
+    headGroup.add(brow);
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), eyeMat);
+    eye.scale.set(1.15, 0.68, 0.85);
+    eye.position.set(side * 1.52, 0.72, 2.65);
+    headGroup.add(eye);
+
+    const pupil = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.52, 0.18),
+      new THREE.MeshBasicMaterial({ color: 0x090406 }),
+    );
+    pupil.position.set(side * 1.64, 0.72, 2.98);
+    headGroup.add(pupil);
+
+    for (let sp = 0; sp < 4; sp++) {
+      const sy = 0.35 - sp * 0.68;
+      const sz = 0.3 + sp * 0.42;
+      const frillCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 2.1, sy, sz),
+        new THREE.Vector3(side * (3.7 + sp * 0.35), sy - 0.15 + (sp === 0 ? 0.5 : 0), sz - 0.5),
+        new THREE.Vector3(side * (5.2 - sp * 0.25), sy - 0.3 + (sp === 0 ? 0.9 : 0), sz - 1.1),
+      ]);
+      const frill = new THREE.Mesh(
+        makeTaperedTube(frillCurve, 8, 6, (t) => (0.48 - sp * 0.05) * (1 - t * 0.88)),
+        crimsonScaleMat,
+      );
+      headGroup.add(frill);
+    }
+
+    for (let f = 0; f < 3; f++) {
+      const fang = new THREE.Mesh(new THREE.ConeGeometry(0.17, f === 0 ? 0.95 : 0.65, 5), fangMat);
+      fang.position.set(side * (1.05 - f * 0.16), -0.95, 5.5 - f * 1.15);
+      fang.rotation.x = Math.PI;
+      headGroup.add(fang);
+    }
+  }
+
   const jawPivot = new THREE.Group();
-  jawPivot.position.set(0, -2.4, 2.2);
-  const lowerJaw = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.8, 9.4), scaleMat);
-  lowerJaw.position.set(0, -0.6, 4.4);
-  jawPivot.add(lowerJaw);
+  jawPivot.position.set(0, -0.85, 0.2);
 
-  const throatFire = new THREE.Mesh(new THREE.SphereGeometry(2.4, 12, 10), magmaMat);
-  throatFire.position.set(0, 0.8, 3.2);
-  jawPivot.add(throatFire);
+  const jawCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, -0.4),
+    new THREE.Vector3(0, -0.55, 2.8),
+    new THREE.Vector3(0, -0.85, 6.2),
+  ]);
+  const jawMesh = new THREE.Mesh(
+    makeTaperedTube(jawCurve, 12, 8, (t) => 1.85 * (1 - t * 0.56), (t) => 0.88 * (1 - t * 0.45)),
+    scaleMat,
+  );
+  jawPivot.add(jawMesh);
+
+  const mouthFire = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), throatGlowMat);
+  mouthFire.scale.set(1.0, 0.52, 1.9);
+  mouthFire.position.set(0, 0.05, 2.6);
+  jawPivot.add(mouthFire);
 
   for (const side of [-1, 1]) {
     for (let f = 0; f < 3; f++) {
-      const fang = new THREE.Mesh(new THREE.ConeGeometry(0.38, 1.8, 5), boneMat);
-      fang.position.set(side * 2.0, 0.9, 3.5 + f * 2.2);
+      const fang = new THREE.Mesh(new THREE.ConeGeometry(0.15, f === 0 ? 0.82 : 0.56, 5), fangMat);
+      fang.position.set(side * (0.95 - f * 0.15), -0.05, 5.2 - f * 1.1);
       jawPivot.add(fang);
     }
   }
-  head.add(jawPivot);
+  headGroup.add(jawPivot);
   parts.jawPivot = jawPivot;
 
-  // Blazing golden eyes & sweeping curved horns
+  // 4 MASSIVE SWEEPING CURVED RIBBED HORNS + TALL CENTRAL CRANIAL CREST
+  const crestCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 1.7, -0.8),
+    new THREE.Vector3(0, 5.2, -1.5),
+    new THREE.Vector3(0, 8.2, -0.9),
+  ]);
+  headGroup.add(
+    new THREE.Mesh(makeTaperedTube(crestCurve, 14, 8, (t) => 0.62 * Math.pow(1 - t, 0.82), undefined, 0.06, 8), hornMat),
+  );
+
   for (const side of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(1.0, 10, 8), magmaMat);
-    eye.position.set(side * 3.1, 1.1, 4.8);
-    head.add(eye);
-
-    const hCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 2.6, 2.4, -1.2),
-      new THREE.Vector3(side * 6.8, 6.5, -4.8),
-      new THREE.Vector3(side * 9.8, 11.2, -3.0),
+    const upperHornCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 1.15, 1.75, -0.5),
+      new THREE.Vector3(side * 4.2, 5.6, -0.3),
+      new THREE.Vector3(side * 8.4, 8.4, 0.6),
+      new THREE.Vector3(side * 11.4, 7.1, 2.1),
     ]);
-    const horn = new THREE.Mesh(new THREE.TubeGeometry(hCurve, 14, 0.95, 8, false), boneMat);
-    head.add(horn);
-  }
-  bossRoot.add(head);
-  parts.headOrDome = head;
+    headGroup.add(
+      new THREE.Mesh(
+        makeTaperedTube(upperHornCurve, 24, 10, (t) => 1.18 * Math.pow(1 - t * 0.9, 0.88), undefined, 0.08, 12),
+        hornMat,
+      ),
+    );
 
-  // --- COLOSSAL 64m RIBBED LEATHERY BAT-WINGS ---
+    const lowerHornCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side * 1.9, 0.85, -1.1),
+      new THREE.Vector3(side * 5.8, 2.2, -1.4),
+      new THREE.Vector3(side * 10.6, 4.4, -0.5),
+    ]);
+    headGroup.add(
+      new THREE.Mesh(
+        makeTaperedTube(lowerHornCurve, 18, 9, (t) => 0.82 * Math.pow(1 - t * 0.9, 0.85), undefined, 0.07, 10),
+        hornMat,
+      ),
+    );
+  }
+
+  bossRoot.add(headGroup);
+  parts.headOrDome = headGroup;
+
+  // 5. COLOSSAL SWEEPING ORGANIC BAT-WINGS (SPANNING ~150m ACROSS 16:9 VIEWPORT!)
   const buildDragonWing = (side: number): THREE.Group => {
     const wing = new THREE.Group();
-    wing.position.set(side * 10.2, 29.5, -1.5);
+    wing.position.set(side * 4.8, 31.6, 1.2);
 
-    // Thick wing-arm spar
-    const sparCurve = new THREE.CatmullRomCurve3([
+    const wristPt = new THREE.Vector3(side * 34.0, 16.8, 1.8);
+    const armCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(side * 11, 8.5, 2.5),
-      new THREE.Vector3(side * 23, 12.2, 3.8),
+      new THREE.Vector3(side * 12.5, 1.2, -1.4),
+      new THREE.Vector3(side * 22.0, 7.6, -0.4),
+      wristPt,
     ]);
-    const spar = new THREE.Mesh(new THREE.TubeGeometry(sparCurve, 14, 1.35, 8, false), scaleMat);
-    spar.castShadow = true;
-    wing.add(spar);
+    const armMesh = new THREE.Mesh(
+      makeTaperedTube(armCurve, 22, 12, (t) => 1.85 - t * 0.45 + Math.sin(t * Math.PI) * 0.18),
+      scaleMat,
+    );
+    armMesh.castShadow = true;
+    wing.add(armMesh);
 
-    // Wing thumb claw at apex
-    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.95, 3.8, 6), boneMat);
-    claw.position.set(side * 11.2, 10.4, 3.2);
-    wing.add(claw);
+    const thumbCurve = new THREE.CatmullRomCurve3([
+      wristPt.clone(),
+      new THREE.Vector3(side * 33.0, 19.6, 2.5),
+      new THREE.Vector3(side * 30.8, 21.6, 3.2),
+    ]);
+    wing.add(
+      new THREE.Mesh(makeTaperedTube(thumbCurve, 10, 8, (t) => 0.72 * Math.pow(1 - t * 0.88, 0.85)), talonMat),
+    );
 
-    // 4 splayed bone wing-fingers + stretched leathery membrane panels
-    const fingerTips: [number, number, number][] = [
-      [side * 26.5, 5.5, 2.5],
-      [side * 23.0, -4.5, 1.8],
-      [side * 16.5, -11.5, 1.2],
-      [side * 8.5, -14.5, 0.6],
+    const fingerCurves = [
+      new THREE.CatmullRomCurve3([
+        wristPt.clone(),
+        new THREE.Vector3(side * 54.0, 13.8, 0.4),
+        new THREE.Vector3(side * 76.5, 6.5, -1.2),
+      ]),
+      new THREE.CatmullRomCurve3([
+        wristPt.clone(),
+        new THREE.Vector3(side * 52.5, 4.8, -0.9),
+        new THREE.Vector3(side * 70.5, -11.5, -2.4),
+      ]),
+      new THREE.CatmullRomCurve3([
+        wristPt.clone(),
+        new THREE.Vector3(side * 44.5, -0.8, -1.4),
+        new THREE.Vector3(side * 49.5, -19.2, -2.8),
+      ]),
+      new THREE.CatmullRomCurve3([
+        wristPt.clone(),
+        new THREE.Vector3(side * 34.5, -4.2, -1.6),
+        new THREE.Vector3(side * 31.0, -20.5, -2.2),
+      ]),
+      new THREE.CatmullRomCurve3([
+        wristPt.clone(),
+        new THREE.Vector3(side * 23.5, -4.8, -1.2),
+        new THREE.Vector3(side * 14.5, -17.8, -1.4),
+      ]),
     ];
-    for (let i = 0; i < fingerTips.length; i++) {
-      const [fx, fy, fz] = fingerTips[i];
-      const fCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * (11 + i * 2.5), 8.2 + (i === 0 ? 3.5 : 0), 2.5),
-        new THREE.Vector3(fx, fy, fz),
-      ]);
-      wing.add(new THREE.Mesh(new THREE.TubeGeometry(fCurve, 8, 0.55, 6, false), boneMat));
 
-      // Glowing magma vein & membrane triangle
-      const memShape = new THREE.Shape();
-      memShape.moveTo(0, 0);
-      memShape.lineTo(side * 11, 8.5);
-      memShape.lineTo(fx, fy);
-      memShape.closePath();
-      const mem = new THREE.Mesh(new THREE.ShapeGeometry(memShape), wingMembraneMat);
-      mem.position.z = 1.2;
-      wing.add(mem);
+    fingerCurves.forEach((fCurve, idx) => {
+      const baseR = idx === 0 ? 1.15 : 0.85 - idx * 0.06;
+      const fMesh = new THREE.Mesh(
+        makeTaperedTube(fCurve, 18, 9, (t) => baseR * (1 - t * 0.78)),
+        scaleMat,
+      );
+      fMesh.castShadow = true;
+      wing.add(fMesh);
+    });
+
+    const flankCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(side * 0.8, -7.2, -0.8),
+      new THREE.Vector3(side * 0.4, -14.8, -1.6),
+    ]);
+
+    const propInner = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.5, 0.1),
+      new THREE.Vector3(side * 14.0, 5.2, -0.3),
+      wristPt.clone(),
+    ]);
+    wing.add(
+      new THREE.Mesh(makeWingMembranePanel(propInner, armCurve, 10, 6, 0.04, -0.5, 1.1), wingMembraneMat),
+    );
+
+    for (let i = 0; i < fingerCurves.length - 1; i++) {
+      const panelGeo = makeWingMembranePanel(
+        fingerCurves[i],
+        fingerCurves[i + 1],
+        14,
+        10,
+        0.16 + i * 0.02,
+        -1.35,
+        i * 3.7 + (side > 0 ? 1.2 : 4.8),
+      );
+      wing.add(new THREE.Mesh(panelGeo, wingMembraneMat));
     }
+
+    const innerPanelGeo = makeWingMembranePanel(
+      fingerCurves[fingerCurves.length - 1],
+      flankCurve,
+      14,
+      10,
+      0.24,
+      -1.15,
+      side > 0 ? 9.1 : 2.6,
+    );
+    wing.add(new THREE.Mesh(innerPanelGeo, wingMembraneMat));
+
     return wing;
   };
 

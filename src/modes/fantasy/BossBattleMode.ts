@@ -155,25 +155,25 @@ export const BOSS_DEFS: BossDef[] = [
     shortEn: "Dragon",
     nameSv: "Elddraken Ignis",
     nameEn: "Fire Dragon Ignis",
-    subtitleSv: "Skymningens Drakborg",
-    subtitleEn: "Twilight Dragon Canyon",
-    distanceM: 100,
+    subtitleSv: "Stormens Drakdal",
+    subtitleEn: "Storm Dragon Valley",
+    distanceM: 92,
     hpKids: 1100,
     hpAdult: 1850,
     accentHex: "#f97316",
     accentColor: 0xf97316,
-    skyTop: 0x160921,
-    skyHorizon: 0x8c2818,
-    fogColor: 0x2d131a,
-    groundColor: 0x291e1c,
-    bodyCenterY: 23,
-    bodyMaxY: 52,
-    bodyRadius: 24,
+    skyTop: 0x161c24,
+    skyHorizon: 0x9aa4a6,
+    fogColor: 0x5c666b,
+    groundColor: 0x262c22,
+    bodyCenterY: 27,
+    bodyMaxY: 50,
+    bodyRadius: 28,
     zones: [
-      { key: "crown", labelSv: "Drakskalle & Horn", labelEn: "Dragon Skull & Horns", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 41.5, 11.5], radiusKids: 7.2, radiusAdult: 4.9 },
-      { key: "left", labelSv: "Vänster Vingfäste", labelEn: "Left Wing Joint", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-23.0, 32.0, 4.5], radiusKids: 7.0, radiusAdult: 4.8 },
-      { key: "right", labelSv: "Höger Vingfäste", labelEn: "Right Wing Joint", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [23.0, 32.0, 4.5], radiusKids: 7.0, radiusAdult: 4.8 },
-      { key: "core", labelSv: "Magmahjärta", labelEn: "Magma Heart Furnace", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 20.5, 10.2], radiusKids: 7.6, radiusAdult: 5.2 },
+      { key: "crown", labelSv: "Drakskalle & Horn", labelEn: "Dragon Skull & Horns", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 45.2, 6.5], radiusKids: 7.4, radiusAdult: 5.0 },
+      { key: "left", labelSv: "Vänster Vingknoge", labelEn: "Left Wing Knuckle", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-34.0, 45.5, 2.5], radiusKids: 7.4, radiusAdult: 5.0 },
+      { key: "right", labelSv: "Höger Vingknoge", labelEn: "Right Wing Knuckle", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [34.0, 45.5, 2.5], radiusKids: 7.4, radiusAdult: 5.0 },
+      { key: "core", labelSv: "Bröstpansar", labelEn: "Armored Chest", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 27.0, 5.2], radiusKids: 7.8, radiusAdult: 5.2 },
     ],
   },
   {
@@ -668,7 +668,7 @@ export class BossBattleMode implements GameMode {
     this.bossAnimParts = { emissiveMats: [] };
 
     // Sky dome + atmospheric fog
-    this.scene.fog = new THREE.FogExp2(def.fogColor, 0.0019);
+    this.scene.fog = new THREE.FogExp2(def.fogColor, def.id === "fire-dragon" ? 0.00155 : 0.0019);
     const skyTex = createSkyDomeTexture(def.skyTop, def.skyHorizon);
     const skyGeo = new THREE.SphereGeometry(420, 28, 18);
     const skyMat = new THREE.MeshBasicMaterial({
@@ -868,7 +868,7 @@ export class BossBattleMode implements GameMode {
       const color = z.isActiveWeakness ? 0xfacc15 : 0x38bdf8;
       (z.outerRing.material as THREE.MeshBasicMaterial).color.setHex(color);
       (z.glowDisc.material as THREE.MeshBasicMaterial).color.setHex(color);
-      (z.glowDisc.material as THREE.MeshBasicMaterial).opacity = z.isActiveWeakness ? 0.34 : 0.16;
+      (z.glowDisc.material as THREE.MeshBasicMaterial).opacity = z.isActiveWeakness ? 0.08 : 0.035;
 
       const hint = getLocale() === "en" ? z.def.hintEn : z.def.hintSv;
       const badgeText = z.isActiveWeakness ? `×2 ${hint} · ${def.distanceM}m` : hint;
@@ -1455,7 +1455,7 @@ export class BossBattleMode implements GameMode {
     const phaseSpeed = this.bossPhase === 1 ? 1.0 : this.bossPhase === 2 ? 1.65 : 2.3;
     const swayAmp = this.bossPhase === 1 ? 1.4 : this.bossPhase === 2 ? 3.2 : 4.8;
     const swayX = this.bossDefeated ? 0 : Math.sin(this.elapsed * 0.95 * phaseSpeed) * swayAmp;
-    const bobY = this.bossDefeated ? 0 : Math.sin(this.elapsed * 1.9 * phaseSpeed) * 0.65;
+    const bobY = this.bossDefeated ? 0 : def.id === "fire-dragon" ? Math.sin(this.elapsed * 1.45 * phaseSpeed - 0.85) * 1.15 : Math.sin(this.elapsed * 1.9 * phaseSpeed) * 0.65;
 
     if (this.bossFlinch > 0) this.bossFlinch = Math.max(0, this.bossFlinch - safeDt * 3.2);
     if (this.bossRoarTimer > 0) this.bossRoarTimer = Math.max(0, this.bossRoarTimer - safeDt);
@@ -1482,9 +1482,24 @@ export class BossBattleMode implements GameMode {
       this.bossAnimParts.crownSpinner.rotation.y += safeDt * 2.4 * phaseSpeed;
     }
     if (this.bossAnimParts.leftWingOrArm && this.bossAnimParts.rightWingOrArm) {
-      const flap = Math.sin(this.elapsed * 2.4 * phaseSpeed) * (def.id === "fire-dragon" ? 0.38 : 0.18);
-      this.bossAnimParts.leftWingOrArm.rotation.z = flap;
-      this.bossAnimParts.rightWingOrArm.rotation.z = -flap;
+      if (def.id === "fire-dragon") {
+        const beat = Math.sin(this.elapsed * 1.45 * phaseSpeed);
+        const sweep = Math.cos(this.elapsed * 1.45 * phaseSpeed);
+        this.bossAnimParts.leftWingOrArm.rotation.z = beat * 0.12;
+        this.bossAnimParts.rightWingOrArm.rotation.z = -beat * 0.12;
+        this.bossAnimParts.leftWingOrArm.rotation.y = sweep * 0.07;
+        this.bossAnimParts.rightWingOrArm.rotation.y = -sweep * 0.07;
+      } else {
+        const flap = Math.sin(this.elapsed * 2.4 * phaseSpeed) * 0.18;
+        this.bossAnimParts.leftWingOrArm.rotation.z = flap;
+        this.bossAnimParts.rightWingOrArm.rotation.z = -flap;
+      }
+    }
+    if (this.bossAnimParts.tailSegments) {
+      this.bossAnimParts.tailSegments.forEach((seg, i) => {
+        seg.rotation.z = Math.sin(this.elapsed * 1.2 * phaseSpeed + i * 0.6) * 0.08;
+        seg.rotation.x = Math.cos(this.elapsed * 0.9 * phaseSpeed + i * 0.5) * 0.05;
+      });
     }
     if (this.bossAnimParts.headOrDome) {
       this.bossAnimParts.headOrDome.rotation.y = Math.sin(this.elapsed * 1.1 * phaseSpeed) * 0.18;

@@ -4,6 +4,7 @@ export type PbrTextureSet = {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
   roughnessMap?: THREE.CanvasTexture;
+  emissiveMap?: THREE.CanvasTexture;
 };
 
 const cache = new Map<string, PbrTextureSet>();
@@ -403,10 +404,10 @@ export function getCrimsonFabricTextures(): PbrTextureSet | null {
 }
 
 /**
- * Overlapping obsidian-crimson dragon scales with glowing magma veins (Elddraken Ignis).
+ * Iridescent slate-blue, deep-violet & crimson-accented dragon scales (Elddraken Ignis).
  */
 export function getDragonScaleTextures(repeatX = 3, repeatY = 3): PbrTextureSet | null {
-  const key = `dragon:${repeatX}:${repeatY}`;
+  const key = `dragon:scales:${repeatX}:${repeatY}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
@@ -416,40 +417,62 @@ export function getDragonScaleTextures(repeatX = 3, repeatY = 3): PbrTextureSet 
 
   const [cCanvas, c] = colPair;
   const [bCanvas, b] = bumpPair;
+  const rand = seededRand(8821);
 
-  // Molten under-skin peeking between scales
-  c.fillStyle = "#5a1308";
+  // Dark slate-indigo crevices between scales
+  c.fillStyle = "#181d2d";
   c.fillRect(0, 0, 512, 512);
-  b.fillStyle = "#202020";
+  b.fillStyle = "#181818";
   b.fillRect(0, 0, 512, 512);
 
-  const scaleW = 44;
-  const scaleH = 38;
-  for (let row = -1; row < 16; row++) {
-    for (let col = -1; col < 14; col++) {
-      const cx = col * scaleW + (row % 2) * (scaleW / 2);
-      const cy = row * (scaleH * 0.78);
+  const scaleW = 36;
+  const scaleH = 34;
+  for (let row = -1; row < 20; row++) {
+    for (let col = -1; col < 17; col++) {
+      const cx = col * scaleW + (row % 2) * (scaleW / 2) + (rand() - 0.5) * 3;
+      const cy = row * (scaleH * 0.72) + (rand() - 0.5) * 2;
+      const r = rand();
 
-      const g = c.createRadialGradient(cx, cy - 6, 3, cx, cy, scaleW * 0.65);
-      g.addColorStop(0, "#7c1d18");
-      g.addColorStop(0.55, "#420f12");
-      g.addColorStop(1, "#1c090c");
+      // Iridescent slate-blue / violet / subtle crimson scale palette matching reference
+      const topCol = r > 0.72 ? "#7d3c64" : r > 0.35 ? "#5774a6" : "#4b5f94";
+      const midCol = r > 0.72 ? "#4a2448" : r > 0.35 ? "#354973" : "#2e395e";
+      const rimCol = r > 0.75 ? "rgba(196, 82, 92, 0.42)" : "rgba(148, 184, 232, 0.36)";
+
+      const g = c.createRadialGradient(cx, cy - 5, 2, cx, cy + 3, scaleW * 0.62);
+      g.addColorStop(0, topCol);
+      g.addColorStop(0.58, midCol);
+      g.addColorStop(1, "#141826");
       c.fillStyle = g;
       c.beginPath();
-      c.ellipse(cx, cy, scaleW * 0.48, scaleH * 0.56, 0, 0, Math.PI * 2);
+      c.moveTo(cx, cy - scaleH * 0.52);
+      c.quadraticCurveTo(cx + scaleW * 0.52, cy - scaleH * 0.08, cx, cy + scaleH * 0.55);
+      c.quadraticCurveTo(cx - scaleW * 0.52, cy - scaleH * 0.08, cx, cy - scaleH * 0.52);
+      c.closePath();
       c.fill();
 
-      c.strokeStyle = "rgba(251, 146, 60, 0.35)";
-      c.lineWidth = 1.6;
+      c.strokeStyle = rimCol;
+      c.lineWidth = 1.25;
       c.stroke();
 
-      const bg = b.createRadialGradient(cx, cy - 4, 2, cx, cy, scaleW * 0.55);
+      // Central keel ridge highlight on each scale
+      c.strokeStyle = "rgba(210, 225, 255, 0.16)";
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.moveTo(cx, cy - scaleH * 0.36);
+      c.lineTo(cx, cy + scaleH * 0.38);
+      c.stroke();
+
+      // High-relief bump map for crisp directional lighting
+      const bg = b.createRadialGradient(cx, cy - 3, 2, cx, cy + 2, scaleW * 0.56);
       bg.addColorStop(0, "#ffffff");
-      bg.addColorStop(0.7, "#909090");
-      bg.addColorStop(1, "#222222");
+      bg.addColorStop(0.65, "#9c9c9c");
+      bg.addColorStop(1, "#1c1c1c");
       b.fillStyle = bg;
       b.beginPath();
-      b.ellipse(cx, cy, scaleW * 0.46, scaleH * 0.54, 0, 0, Math.PI * 2);
+      b.moveTo(cx, cy - scaleH * 0.50);
+      b.quadraticCurveTo(cx + scaleW * 0.48, cy - scaleH * 0.08, cx, cy + scaleH * 0.52);
+      b.quadraticCurveTo(cx - scaleW * 0.48, cy - scaleH * 0.08, cx, cy - scaleH * 0.50);
+      b.closePath();
       b.fill();
     }
   }
@@ -457,6 +480,210 @@ export function getDragonScaleTextures(repeatX = 3, repeatY = 3): PbrTextureSet 
   const set: PbrTextureSet = {
     map: finalizeTex(cCanvas, repeatX, repeatY, true),
     bumpMap: finalizeTex(bCanvas, repeatX, repeatY, false),
+  };
+  cache.set(key, set);
+  return set;
+}
+
+/**
+ * Overlapping golden-olive & ochre armored dragon belly scutes (Elddraken Ignis).
+ */
+export function getDragonBellyScuteTextures(repeatX = 1, repeatY = 2): PbrTextureSet | null {
+  const key = `dragon:belly:${repeatX}:${repeatY}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+
+  const colPair = makeCanvas(512, 512);
+  const bumpPair = makeCanvas(512, 512);
+  if (!colPair || !bumpPair) return null;
+
+  const [cCanvas, c] = colPair;
+  const [bCanvas, b] = bumpPair;
+  const rand = seededRand(6409);
+
+  c.fillStyle = "#5a5730";
+  c.fillRect(0, 0, 512, 512);
+  b.fillStyle = "#303030";
+  b.fillRect(0, 0, 512, 512);
+
+  const plateH = 64;
+  for (let row = 0; row < 8; row++) {
+    const y = row * plateH;
+    const grad = c.createLinearGradient(0, y, 0, y + plateH);
+    grad.addColorStop(0, "#d8cc7e");
+    grad.addColorStop(0.32, "#beb262");
+    grad.addColorStop(0.78, "#8f8a48");
+    grad.addColorStop(1, "#3f4124");
+    c.fillStyle = grad;
+    c.fillRect(0, y + 2, 512, plateH - 4);
+
+    // Subtle vertical keratin grain
+    for (let i = 0; i < 60; i++) {
+      const x = rand() * 512;
+      c.fillStyle = rand() > 0.5 ? "rgba(255,248,196,0.10)" : "rgba(35,38,18,0.14)";
+      c.fillRect(x, y + 4, 2 + rand() * 4, plateH - 8);
+    }
+
+    // Dark recessed plate seam
+    c.fillStyle = "#262815";
+    c.fillRect(0, y + plateH - 5, 512, 5);
+
+    const bGrad = b.createLinearGradient(0, y, 0, y + plateH);
+    bGrad.addColorStop(0, "#f0f0f0");
+    bGrad.addColorStop(0.75, "#a0a0a0");
+    bGrad.addColorStop(0.92, "#242424");
+    bGrad.addColorStop(1, "#141414");
+    b.fillStyle = bGrad;
+    b.fillRect(0, y, 512, plateH);
+  }
+
+  const set: PbrTextureSet = {
+    map: finalizeTex(cCanvas, repeatX, repeatY, true),
+    bumpMap: finalizeTex(bCanvas, repeatX, repeatY, false),
+  };
+  cache.set(key, set);
+  return set;
+}
+
+/**
+ * Veined fiery burnt-orange & ember-crimson backlit leather wing membrane (Elddraken Ignis).
+ */
+export function getDragonWingMembraneTextures(): PbrTextureSet | null {
+  const key = "dragon:wing-membrane";
+  const hit = cache.get(key);
+  if (hit) return hit;
+
+  const colPair = makeCanvas(512, 512);
+  const bumpPair = makeCanvas(512, 512);
+  const emPair = makeCanvas(512, 512);
+  if (!colPair || !bumpPair || !emPair) return null;
+
+  const [cCanvas, c] = colPair;
+  const [bCanvas, b] = bumpPair;
+  const [eCanvas, e] = emPair;
+  const rand = seededRand(9137);
+
+  // Rich sunlit burnt-orange to deep ember-crimson leather gradient
+  const grad = c.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, "#9e300d");
+  grad.addColorStop(0.22, "#cf4711");
+  grad.addColorStop(0.62, "#e05b16");
+  grad.addColorStop(0.88, "#b83a0f");
+  grad.addColorStop(1, "#6b1f0b");
+  c.fillStyle = grad;
+  c.fillRect(0, 0, 512, 512);
+
+  b.fillStyle = "#7a7a7a";
+  b.fillRect(0, 0, 512, 512);
+
+  // Backlit subsurface-scattering glow map (brightest in thin central leather)
+  const eGrad = e.createRadialGradient(256, 256, 40, 256, 260, 310);
+  eGrad.addColorStop(0, "#ff7828");
+  eGrad.addColorStop(0.55, "#c43f0d");
+  eGrad.addColorStop(1, "#380d04");
+  e.fillStyle = eGrad;
+  e.fillRect(0, 0, 512, 512);
+
+  // Fine leathery stretch creases & mottled organic warmth
+  for (let i = 0; i < 650; i++) {
+    const x = rand() * 512;
+    const y = rand() * 512;
+    const w = 14 + rand() * 48;
+    const h = 2 + rand() * 6;
+    c.fillStyle = rand() > 0.45 ? "rgba(255, 165, 70, 0.08)" : "rgba(70, 14, 4, 0.12)";
+    c.fillRect(x, y, w, h);
+    b.fillStyle = rand() > 0.5 ? "rgba(185,185,185,0.12)" : "rgba(60,60,60,0.12)";
+    b.fillRect(x, y, w, h);
+  }
+
+  // Branching organic dark wing veins radiating through the membrane
+  for (let v = 0; v < 26; v++) {
+    let x = rand() * 512;
+    let y = rand() * 140;
+    const width = 1.6 + rand() * 2.4;
+    c.strokeStyle = "rgba(84, 20, 8, 0.58)";
+    c.lineWidth = width;
+    b.strokeStyle = "rgba(235, 235, 235, 0.55)";
+    b.lineWidth = width + 0.8;
+    e.strokeStyle = "rgba(20, 4, 2, 0.65)";
+    e.lineWidth = width + 0.6;
+
+    c.beginPath();
+    b.beginPath();
+    e.beginPath();
+    c.moveTo(x, y);
+    b.moveTo(x, y);
+    e.moveTo(x, y);
+    for (let seg = 0; seg < 9; seg++) {
+      x += (rand() - 0.5) * 62;
+      y += 32 + rand() * 34;
+      c.lineTo(x, y);
+      b.lineTo(x, y);
+      e.lineTo(x, y);
+    }
+    c.stroke();
+    b.stroke();
+    e.stroke();
+  }
+
+  const set: PbrTextureSet = {
+    map: finalizeTex(cCanvas, 1, 1, true),
+    bumpMap: finalizeTex(bCanvas, 1, 1, false),
+    emissiveMap: finalizeTex(eCanvas, 1, 1, true),
+  };
+  cache.set(key, set);
+  return set;
+}
+
+/**
+ * Weathered ribbed bone-bronze horn texture (Elddraken Ignis horns & claws).
+ */
+export function getDragonHornTextures(): PbrTextureSet | null {
+  const key = "dragon:horn";
+  const hit = cache.get(key);
+  if (hit) return hit;
+
+  const colPair = makeCanvas(512, 512);
+  const bumpPair = makeCanvas(512, 512);
+  if (!colPair || !bumpPair) return null;
+
+  const [cCanvas, c] = colPair;
+  const [bCanvas, b] = bumpPair;
+  const rand = seededRand(3317);
+
+  const grad = c.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, "#5c4a3c");
+  grad.addColorStop(0.5, "#8f755a");
+  grad.addColorStop(1, "#bfa482");
+  c.fillStyle = grad;
+  c.fillRect(0, 0, 512, 512);
+
+  b.fillStyle = "#808080";
+  b.fillRect(0, 0, 512, 512);
+
+  // Bold annular growth ribs
+  for (let y = 0; y < 512; y += 22) {
+    c.fillStyle = "rgba(32, 22, 16, 0.52)";
+    c.fillRect(0, y, 512, 5);
+    c.fillStyle = "rgba(235, 210, 178, 0.24)";
+    c.fillRect(0, y + 5, 512, 4);
+
+    b.fillStyle = "#1c1c1c";
+    b.fillRect(0, y, 512, 6);
+    b.fillStyle = "#f2f2f2";
+    b.fillRect(0, y + 6, 512, 7);
+  }
+
+  // Longitudinal bone striations
+  for (let i = 0; i < 140; i++) {
+    const x = rand() * 512;
+    c.fillStyle = rand() > 0.5 ? "rgba(255,240,220,0.08)" : "rgba(20,14,10,0.12)";
+    c.fillRect(x, 0, 1.5 + rand() * 2.5, 512);
+  }
+
+  const set: PbrTextureSet = {
+    map: finalizeTex(cCanvas, 1, 2, true),
+    bumpMap: finalizeTex(bCanvas, 1, 2, false),
   };
   cache.set(key, set);
   return set;
