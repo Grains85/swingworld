@@ -219,6 +219,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/menu/adventure.jpg",
     mode: "pvz-golf",
   },
+  "driving-range": {
+    id: "driving-range",
+    name: "Driving Range",
+    tagline: "300 m övningsrange med 8 målgreener, lysande 3D-bollflyktsspår, TrackMan-telemetri & spridningskarta!",
+    group: "fantasy-golf",
+    status: "active",
+    preview: "/assets/menu/driving-range.webp",
+    mode: "driving-range",
+  },
   "robot-golf": {
     id: "robot-golf",
     name: "Robotfabriken",

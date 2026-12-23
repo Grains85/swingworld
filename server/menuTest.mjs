@@ -63,7 +63,7 @@ assert.equal(nav.onChoice(6).game.id, "dart");
 
 // 2-step launches: Home -> Fantasi-golf -> all 5 fantasy worlds
 const fantasyGroup = presentGroup(createPresentState(WORLD_CATALOG), "fantasy-golf");
-assert.equal(fantasyGroup.choices.length, 9);
+assert.equal(fantasyGroup.choices.length, 10);
 assert.equal(nav.onChoice(0).type, "move");
 assert.equal(nav.view().groupId, "fantasy-golf");
 for (let i = 0; i < 5; i++) {

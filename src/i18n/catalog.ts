@@ -126,6 +126,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Garden Links",
     tagline: "18 sunny suburban garden holes — Sunflowers, Peashooters, Wall-nuts & goofy Zombies!",
   },
+  "driving-range": {
+    name: "Driving Range",
+    tagline: "300 m sculpted practice range with 8 target greens, glowing 3D shot tracers, launch telemetry & dispersion chart!",
+  },
   "robot-golf": {
     name: "Robot Factory",
     tagline: "18 wacky robot holes — running robots that explode on hit, conveyor boosts & Robot Train Range mode!",

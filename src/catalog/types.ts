@@ -28,7 +28,8 @@ export type PlayableModeId =
   | "minecraft-golf"
   | "pvz-golf"
   | "horse-golf"
-  | "robot-golf";
+  | "robot-golf"
+  | "driving-range";
 
 export type GameDef = {
   id: string;

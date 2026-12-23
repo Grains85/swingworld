@@ -1701,3 +1701,22 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
   color: #94a3b8;
   font-size: 15px;
 }
+
+.gsp-top-left { display: flex; align-items: center; gap: 10px; }
+.gsp-dr-btn {
+  appearance: none;
+  border: 1.5px solid rgba(56, 189, 248, 0.72);
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  color: #04101f;
+  font-weight: 900;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  padding: 8px 15px;
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+  transition: transform 0.14s, box-shadow 0.15s, filter 0.15s;
+}
+.gsp-dr-btn:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 0 24px rgba(56, 189, 248, 0.55); }
+.gsp-wind-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.gsp-gimme-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
