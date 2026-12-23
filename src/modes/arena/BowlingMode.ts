@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { L, onLocaleChange, t } from "../../i18n/index";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
 import { getOiledMapleTextures } from "../shared/proceduralTextures";
-import { createContactShadow, createHorizonCylinder, loadArenaTexture } from "./proArenaAssets";
+import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -20,7 +20,8 @@ import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow
 
 type Phase = "ready" | "roll" | "resolve" | "results";
 export type BowlingOutcome = "strike" | "pins";
-export type StrikeRateMode = 50 | 100;
+/** 0 = no help at all (real gutters, no bumpers), 50 / 100 = share of off-line balls that get hooked into the pocket. */
+export type StrikeRateMode = 0 | 50 | 100;
 
 const STORAGE_KEY = "swingworld.bowling.strikeRate";
 const CHECKIN_EVERY = 10;
@@ -35,6 +36,18 @@ const PIN_HEAD_Z = -17.4;
 const BACK_WALL_Z = -20.6;
 const PIN_ROW_STEP = 0.66;
 const PIN_COL_STEP = 0.82;
+/** Half-width of the pocket: a ball that reaches the head pin inside it takes all ten. */
+const POCKET_HALF_W = 0.62;
+/** How far to the side of the ball's line a pin still goes down (ball, pin and the pins it throws). */
+const PIN_REACH = 1.15;
+/** Seconds before the pins at which a helped ball starts to hook into the pocket. */
+const HOOK_LEAD_S = 1.15;
+const GUTTER_X = LANE_HALF_W + 0.36;
+/** Where the ball meets the head pin. */
+const PIN_CONTACT_Z = PIN_HEAD_Z + 0.45;
+const HALL_HALF_W = 19.4;
+const HALL_CEIL_Y = 6.6;
+const LANE_PITCH = (LANE_HALF_W + 0.94) * 2;
 
 type PinState = {
   mesh: THREE.Group;
@@ -180,6 +193,43 @@ function createBallTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** Overhead score screen of a neighbouring lane: lane number and a frame row with a made-up game in progress. */
+function createLaneScreenTexture(laneNo: number): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 120;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#0a1020";
+    ctx.fillRect(0, 0, 512, 120);
+    ctx.fillStyle = "#38e8ff";
+    ctx.font = "900 34px system-ui, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(laneNo), 18, 60);
+    const marks = ["7 /", "X", "9 -", "8 1", "X", "6 /", "", "", "", ""];
+    let total = 0;
+    for (let f = 0; f < 10; f++) {
+      const x = 58 + f * 44;
+      ctx.strokeStyle = "rgba(155, 231, 255, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, 22, 40, 76);
+      const mark = marks[(f + laneNo) % marks.length];
+      if (f < 4 + (laneNo % 3)) {
+        ctx.fillStyle = "#f2f8ff";
+        ctx.font = "700 17px system-ui, sans-serif";
+        ctx.fillText(mark || "8 -", x + 6, 40);
+        total += 11 + ((f * 7 + laneNo * 5) % 17);
+        ctx.fillStyle = "#ffe14d";
+        ctx.font = "800 19px system-ui, sans-serif";
+        ctx.fillText(String(total), x + 6, 76);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createPinGeometry(): THREE.LatheGeometry {
   // Classic USBC curved maple pin silhouette (~0.95 m tall for big-screen readability)
   const pts = [
@@ -206,6 +256,7 @@ function loadSavedStrikeRate(): StrikeRateMode {
     if (typeof window !== "undefined" && window.localStorage) {
       const saved = window.localStorage.getItem(STORAGE_KEY);
       if (saved === "100") return 100;
+      if (saved === "0") return 0;
       if (saved === "50") return 50;
     }
   } catch {
@@ -284,6 +335,12 @@ export class BowlingMode implements GameMode {
   private vel = new THREE.Vector3();
   private sidespinAccel = 0;
   private shotResolved = false;
+  /** True once this ball has either been given the hook or been refused it (50 %). */
+  private hookDecided = false;
+  /** Lateral target (m) the helped ball is curving to, or null when it rolls on its own line. */
+  hookTargetX: number | null = null;
+  inGutter = false;
+  private readonly bumperGroup = new THREE.Group();
   /** Deterministic alternating 50% strike luck on non-center hits. */
   luckFlip = false;
   private timer = 0;
@@ -319,6 +376,45 @@ export class BowlingMode implements GameMode {
     this.buildPins();
     this.buildParticles();
     this.drawBanner("BUMPER BOWLING", L("Slå bollen — studsa på sidkanterna!", "Hit the ball — bounce off the bumpers!"), false);
+  }
+
+  private pocketHalfWidth(): number {
+    return this.strikeRate === 0 ? POCKET_HALF_W * 0.75 : POCKET_HALF_W * getProfileForgiveness().hitRadiusScale;
+  }
+
+  /** Where the ball would cross the head pin if left alone (same stepping as the roll: friction and bumper bounces included). */
+  private predictImpactX(): number {
+    let x = this.pos.x;
+    let z = this.pos.z;
+    let vx = this.vel.x;
+    let vz = this.vel.z;
+    const h = 1 / 60;
+    for (let i = 0; i < 600 && z > PIN_CONTACT_Z; i++) {
+      vx += this.sidespinAccel * h;
+      vz = Math.min(vz * (1 - h * 0.08), -5.4);
+      x += vx * h;
+      z += vz * h;
+      if (x <= -BUMPER_LIMIT_X && vx < 0) { x = -BUMPER_LIMIT_X; vx = -vx * 0.92; vz = Math.min(vz, -5.8); }
+      else if (x >= BUMPER_LIMIT_X && vx > 0) { x = BUMPER_LIMIT_X; vx = -vx * 0.92; vz = Math.min(vz, -5.8); }
+    }
+    return x;
+  }
+
+  /**
+   * Strike help, looked at every frame of the last good second before the pins: a ball heading for the
+   * pocket is left alone; one that is not gets hooked in to the pocket — always at 100 %, every other
+   * such ball at 50 %. The ball curves there; it is never given a strike from where it is.
+   */
+  private updateHookHelp(timeToPins: number): void {
+    if (this.hookTargetX !== null || this.hookDecided || this.strikeRate === 0 || this.inGutter) return;
+    if (timeToPins > HOOK_LEAD_S || timeToPins < 0.05) return;
+    if (Math.abs(this.predictImpactX()) <= this.pocketHalfWidth() * 0.55) return;
+    this.hookDecided = true;
+    if (this.strikeRate === 100 || this.lucky()) {
+      // Come into the pocket from the side the ball is on, like a real hook.
+      this.hookTargetX = (this.pos.x >= 0 ? 1 : -1) * 0.2;
+      this.ctx.setHint(L("Klotet skruvar in mot mitten…", "The ball hooks in toward the middle…"));
+    }
   }
 
   private kidsLuckCount = 0;
@@ -359,20 +455,6 @@ export class BowlingMode implements GameMode {
     rightNeon.position.set(4.2, 2.2, -9);
     this.scene.add(leftNeon, rightNeon);
 
-    // Photorealistic luxury walnut boutique bowling hall curved surround (zero flat boxy walls!)
-    const hallBackdrop = createHorizonCylinder({
-      url: "/assets/arenas/bowling-hall-backdrop.webp",
-      radius: 26,
-      height: 13.2,
-      bottomY: -2.0,
-      centerZ: 3.5,
-      thetaStart: Math.PI - 1.62 / 2,
-      thetaLength: 1.62,
-      fallbackColor: 0x171422,
-      fog: false,
-    });
-    this.scene.add(hallBackdrop);
-
     // Dark polished lounge floor beneath the lanes
     const surround = new THREE.Mesh(
       new THREE.PlaneGeometry(8.6, 34.0),
@@ -405,6 +487,7 @@ export class BowlingMode implements GameMode {
     lane.receiveShadow = true;
     this.ball.castShadow = true;
     this.scene.add(lane, this.fx.group);
+    this.buildHall(lane.geometry, lane.material as THREE.Material);
 
     // Crisp USBC inlaid foul line, approach dots, and 7 dark walnut directional lane arrows
     const foulMat = new THREE.MeshStandardMaterial({ color: 0x18141e, roughness: 0.35, metalness: 0.25 });
@@ -466,7 +549,8 @@ export class BowlingMode implements GameMode {
     leftBumper.position.set(-LANE_HALF_W - 0.02, 0.17, -10.3);
     const rightBumper = new THREE.Mesh(bumperGeo, this.rightBumperMat);
     rightBumper.position.set(LANE_HALF_W + 0.02, 0.17, -10.3);
-    this.scene.add(leftBumper, rightBumper);
+    this.bumperGroup.add(leftBumper, rightBumper);
+    this.scene.add(this.bumperGroup);
 
     // Brushed titanium support stanchions & low architectural rail base
     const postMat = new THREE.MeshStandardMaterial({ color: 0xd5deeb, roughness: 0.2, metalness: 0.85 });
@@ -474,12 +558,12 @@ export class BowlingMode implements GameMode {
     for (const side of [-1, 1]) {
       const skirt = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 20.0), skirtMat);
       skirt.position.set(side * (LANE_HALF_W + 0.11), 0.08, -10.3);
-      this.scene.add(skirt);
+      this.bumperGroup.add(skirt);
 
       for (let z = -1.2; z >= -19.2; z -= 3.0) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.28, 12), postMat);
         post.position.set(side * (LANE_HALF_W + 0.12), 0.14, z);
-        this.scene.add(post);
+        this.bumperGroup.add(post);
       }
     }
 
@@ -530,6 +614,183 @@ export class BowlingMode implements GameMode {
     this.readyRing.position.set(0, 0.016, TEE_Z);
     this.ballShadow.position.set(0, 0.012, TEE_Z);
     this.scene.add(this.readyRing, this.ballShadow, this.ball, this.trail.line);
+  }
+
+  /**
+   * The room around the lane: two more lanes on each side with their own pins, gutters, ball
+   * returns and score screens, one masking unit running wall to wall, side walls, and a ceiling
+   * with light panels. All geometry — no backdrop picture.
+   */
+  private buildHall(laneGeo: THREE.BufferGeometry, laneMat: THREE.Material): void {
+    const hall = new THREE.Group();
+    const frontZ = 15;
+    const backZ = -22.6;
+    const depth = frontZ - backZ;
+    const midZ = (frontZ + backZ) / 2;
+
+    const subFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(HALL_HALF_W * 2, depth),
+      new THREE.MeshStandardMaterial({ color: 0x17110d, roughness: 0.5, metalness: 0.1 }),
+    );
+    subFloor.rotation.x = -Math.PI / 2;
+    subFloor.position.set(0, -0.065, midZ);
+    subFloor.receiveShadow = true;
+    hall.add(subFloor);
+
+    // The approach: one wooden floor in front of every foul line.
+    const approach = new THREE.Mesh(
+      new THREE.PlaneGeometry(HALL_HALF_W * 2, frontZ + 1.65),
+      new THREE.MeshPhysicalMaterial({ color: 0x8f6238, roughness: 0.32, metalness: 0.02, clearcoat: 0.5, clearcoatRoughness: 0.25 }),
+    );
+    approach.rotation.x = -Math.PI / 2;
+    approach.position.set(0, -0.012, (frontZ - 1.65) / 2);
+    approach.receiveShadow = true;
+    hall.add(approach);
+
+    const gutterMat = new THREE.MeshStandardMaterial({ color: 0x0c0e14, roughness: 0.42, metalness: 0.38 });
+    const curbMat = new THREE.MeshPhysicalMaterial({ color: 0x2a1a12, roughness: 0.34, metalness: 0.08, clearcoat: 0.65, clearcoatRoughness: 0.2 });
+    const hoodMat = new THREE.MeshStandardMaterial({ color: 0x171923, roughness: 0.36, metalness: 0.42 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x452b1c, roughness: 0.48, metalness: 0.1 });
+    const pitMat = new THREE.MeshStandardMaterial({ color: 0x0b0c12, roughness: 0.85, metalness: 0.1 });
+    const foulMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
+    const returnMat = new THREE.MeshStandardMaterial({ color: 0x20222c, roughness: 0.3, metalness: 0.6 });
+    const ballCols = [0x2d6cdf, 0xd9342b, 0x2fa866, 0xe0a020, 0x8a3fd0];
+    const ballGeo = new THREE.SphereGeometry(0.27, 20, 14);
+
+    const lanes = [-2, -1, 1, 2];
+    const pinMesh = new THREE.InstancedMesh(
+      createPinGeometry(),
+      new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.2, emissive: 0x2a2620 }),
+      lanes.length * 10,
+    );
+    const m4 = new THREE.Matrix4();
+    let pinIdx = 0;
+
+    for (const k of lanes) {
+      const x0 = k * LANE_PITCH;
+      const lane = new THREE.Mesh(laneGeo, laneMat);
+      lane.position.set(x0, -0.07, -4.9);
+      lane.receiveShadow = true;
+      hall.add(lane);
+
+      const foul = new THREE.Mesh(new THREE.PlaneGeometry(LANE_HALF_W * 2, 0.05), foulMat);
+      foul.rotation.x = -Math.PI / 2;
+      foul.position.set(x0, 0.006, -1.65);
+      hall.add(foul);
+
+      for (const side of [-1, 1]) {
+        const gutter = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, 31.0), gutterMat);
+        gutter.position.set(x0 + side * GUTTER_X, -0.1, -5.2);
+        hall.add(gutter);
+      }
+      // The curb on the far side of this lane (the near one is shared with its neighbour).
+      const outer = Math.sign(k);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 32.0), curbMat);
+      curb.position.set(x0 + outer * (LANE_HALF_W + 0.94), 0.01, -5.0);
+      hall.add(curb);
+
+      for (let row = 0; row < 4; row++) {
+        for (let col = 0; col <= row; col++) {
+          m4.makeTranslation(x0 + (col - row / 2) * PIN_COL_STEP, 0, PIN_HEAD_Z - row * PIN_ROW_STEP);
+          pinMesh.setMatrixAt(pinIdx++, m4);
+        }
+      }
+
+      const pit = new THREE.Mesh(new THREE.BoxGeometry(LANE_PITCH, 1.9, 0.35), pitMat);
+      pit.position.set(x0, 0.9, BACK_WALL_Z - 0.1);
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(LANE_PITCH, 2.35, 2.2), hoodMat);
+      hood.position.set(x0, 3.05, -19.65);
+      const hoodTrim = new THREE.Mesh(new THREE.BoxGeometry(LANE_PITCH, 0.11, 2.3), trimMat);
+      hoodTrim.position.set(x0, 1.9, -19.62);
+      hall.add(pit, hood, hoodTrim);
+
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.6, 1.32),
+        new THREE.MeshBasicMaterial({ map: createLaneScreenTexture(k + 3) }),
+      );
+      screen.position.set(x0, 2.84, -18.52);
+      hall.add(screen);
+    }
+    pinMesh.instanceMatrix.needsUpdate = true;
+    hall.add(pinMesh);
+
+    // Kickback boards between the pin decks and a ball return on every second curb.
+    for (let b = -2; b <= 2; b++) {
+      const bx = (b + (b < 0 ? 0.5 : -0.5)) * LANE_PITCH;
+      if (b === 0) continue;
+      const kick = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.9, 4.2), hoodMat);
+      kick.position.set(bx, 0.95, -18.7);
+      hall.add(kick);
+    }
+    for (const bx of [-0.5 * LANE_PITCH, 0.5 * LANE_PITCH, -1.5 * LANE_PITCH, 1.5 * LANE_PITCH]) {
+      const unit = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 2.3), returnMat);
+      unit.position.set(bx, 0.31, 1.2);
+      unit.castShadow = true;
+      const hoodCap = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), returnMat);
+      hoodCap.position.set(bx, 0.62, 0.35);
+      hall.add(unit, hoodCap);
+      for (let i = 0; i < 3; i++) {
+        const b = new THREE.Mesh(
+          ballGeo,
+          new THREE.MeshPhysicalMaterial({ color: ballCols[(i + Math.abs(Math.round(bx))) % ballCols.length], roughness: 0.12, clearcoat: 1 }),
+        );
+        b.position.set(bx, 0.62 + 0.25, 1.0 + i * 0.56);
+        b.castShadow = true;
+        hall.add(b);
+      }
+    }
+
+    // Wall above the masking units, side walls, and the ceiling.
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x251b2e, roughness: 0.82 });
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(HALL_HALF_W * 2, HALL_CEIL_Y - 4.2, 0.4), wallMat);
+    backWall.position.set(0, (HALL_CEIL_Y + 4.2) / 2, -20.4);
+    hall.add(backWall);
+    // The masking unit carries on to the side walls past the outer lanes.
+    const outerW = HALL_HALF_W - 2.5 * LANE_PITCH;
+    if (outerW > 0.05) {
+      for (const side of [-1, 1]) {
+        const filler = new THREE.Mesh(new THREE.BoxGeometry(outerW, 4.3, 2.2), hoodMat);
+        filler.position.set(side * (2.5 * LANE_PITCH + outerW / 2), 2.1, -19.65);
+        hall.add(filler);
+      }
+    }
+    const stripCols = [0x38d9ff, 0xffb454];
+    for (let s = 0; s < 2; s++) {
+      const side = s === 0 ? -1 : 1;
+      const wall = new THREE.Mesh(new THREE.PlaneGeometry(depth, HALL_CEIL_Y), wallMat);
+      wall.rotation.y = -side * Math.PI / 2;
+      wall.position.set(side * HALL_HALF_W, HALL_CEIL_Y / 2, midZ);
+      const wainscot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.3, depth), trimMat);
+      wainscot.position.set(side * (HALL_HALF_W - 0.06), 0.65, midZ);
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.07, depth),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(stripCols[s]).multiplyScalar(1.4), toneMapped: false }),
+      );
+      strip.position.set(side * (HALL_HALF_W - 0.1), 1.42, midZ);
+      hall.add(wall, wainscot, strip);
+    }
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(HALL_HALF_W * 2, depth),
+      new THREE.MeshStandardMaterial({ color: 0x14121a, roughness: 0.9 }),
+    );
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, HALL_CEIL_Y, midZ);
+    hall.add(ceiling);
+    const panelMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe9c4).multiplyScalar(1.25), toneMapped: false });
+    const beamMat = new THREE.MeshStandardMaterial({ color: 0x0d0c12, roughness: 0.7 });
+    for (let k = -2; k <= 2; k++) {
+      for (const z of [9, 2.5, -4, -10.5, -16.5]) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 2.6), panelMat);
+        panel.position.set(k * LANE_PITCH, HALL_CEIL_Y - 0.04, z);
+        hall.add(panel);
+      }
+      if (k < 2) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, depth), beamMat);
+        beam.position.set((k + 0.5) * LANE_PITCH, HALL_CEIL_Y - 0.2, midZ);
+        hall.add(beam);
+      }
+    }
+    this.scene.add(hall);
   }
 
   private buildPins(): void {
@@ -707,13 +968,18 @@ export class BowlingMode implements GameMode {
 
   private updateHudButton(): void {
     if (!this.hudBtn) return;
-    if (this.strikeRate === 100) {
-      this.hudBtn.textContent = L("Strike-läge: 100 % (S)", "Strike mode: 100% (S)");
+    if (this.strikeRate === 0) {
+      this.hudBtn.textContent = L("Strike-hjälp: Av (S)", "Strike help: Off (S)");
+      this.hudBtn.style.background = "rgba(20, 20, 24, 0.9)";
+      this.hudBtn.style.color = "#f2f8ff";
+      this.hudBtn.style.border = "2px solid rgba(255, 255, 255, 0.55)";
+    } else if (this.strikeRate === 100) {
+      this.hudBtn.textContent = L("Strike-hjälp: 100 % (S)", "Strike help: 100% (S)");
       this.hudBtn.style.background = "linear-gradient(135deg, rgba(255, 79, 216, 0.92), rgba(255, 166, 43, 0.92))";
       this.hudBtn.style.color = "#180a26";
       this.hudBtn.style.border = "2px solid #ffe46b";
     } else {
-      this.hudBtn.textContent = L("Strike-läge: 50 % (S)", "Strike mode: 50% (S)");
+      this.hudBtn.textContent = L("Strike-hjälp: 50 % (S)", "Strike help: 50% (S)");
       this.hudBtn.style.background = "rgba(14, 24, 52, 0.86)";
       this.hudBtn.style.color = "#f2f8ff";
       this.hudBtn.style.border = "2px solid rgba(56, 232, 255, 0.72)";
@@ -726,19 +992,33 @@ export class BowlingMode implements GameMode {
     this.updateHudButton();
     if (this.phase === "ready") {
       this.drawBanner(
-        "BUMPER BOWLING",
-        rate === 100 ? L("Strike-fest 100 % — alla slag blir strike!", "Strike party 100% — every shot is a strike!") : L("Sidkanter PÅ · Strike-läge 50 %", "Bumpers ON · Strike mode 50%"),
+        this.modeTitle(),
+        this.modeLine(),
         false,
       );
       this.ctx.setHint(
-        L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-läge: ", " · Strike mode: ") + this.strikeRate + " %",
+        L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-hjälp: ", " · Strike help: ") + this.modeShort(),
       );
     }
   }
 
   toggleStrikeRate(): void {
     this.audio.ui();
-    this.setStrikeRate(this.strikeRate === 50 ? 100 : 50);
+    this.setStrikeRate(this.strikeRate === 0 ? 50 : this.strikeRate === 50 ? 100 : 0);
+  }
+
+  private modeTitle(): string {
+    return this.strikeRate === 0 ? "BOWLING" : "BUMPER BOWLING";
+  }
+
+  private modeLine(): string {
+    if (this.strikeRate === 100) return L("Strike-hjälp 100 % — klotet skruvar alltid in i mitten", "Strike help 100% — the ball always hooks into the middle");
+    if (this.strikeRate === 50) return L("Sidkanter PÅ · Strike-hjälp 50 %", "Bumpers ON · Strike help 50%");
+    return L("Utan hjälp — rännor, inga sidkanter", "No help — gutters, no bumpers");
+  }
+
+  private modeShort(): string {
+    return this.strikeRate === 0 ? L("utan hjälp", "no help") : this.strikeRate + " %";
   }
 
   start(): void {
@@ -755,10 +1035,10 @@ export class BowlingMode implements GameMode {
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
-    this.ctx.setHint(L("Bowling med sidkanter! Strike-läge: ", "Bumper Bowling! Strike mode: ") + this.strikeRate + " %");
+    this.ctx.setHint(L("Bowling! Strike-hjälp: ", "Bowling! Strike help: ") + this.modeShort());
     this.drawBanner(
-      "BUMPER BOWLING",
-      this.strikeRate === 100 ? L("Strike-fest 100 % — slå iväg klotet!", "Strike party 100% — roll the ball!") : L("Sidkanter PÅ · Strike-läge 50 %", "Bumpers ON · Strike mode 50%"),
+      this.modeTitle(),
+      this.modeLine(),
       false,
     );
   }
@@ -806,6 +1086,10 @@ export class BowlingMode implements GameMode {
     this.pos.set(0, BALL_RADIUS, TEE_Z);
     this.vel.set(0, 0, 0);
     this.sidespinAccel = 0;
+    this.hookDecided = false;
+    this.hookTargetX = null;
+    this.inGutter = false;
+    this.bumperGroup.visible = this.strikeRate !== 0;
     this.ball.position.copy(this.pos);
     this.ballShadow.position.set(this.pos.x, 0.012, this.pos.z);
     this.ball.rotation.set(0, 0, 0);
@@ -825,6 +1109,9 @@ export class BowlingMode implements GameMode {
     this.phase = "roll";
     this.shots += 1;
     this.shotResolved = false;
+    this.hookDecided = false;
+    this.hookTargetX = null;
+    this.inGutter = false;
     this.bumperBounces = 0;
     this.pinsDownThisShot = 0;
     this.timer = 0;
@@ -906,22 +1193,25 @@ export class BowlingMode implements GameMode {
     this.phase = "resolve";
     this.timer = 0;
 
-    const cleanPocket = Math.abs(this.pos.x) <= 0.62 * getProfileForgiveness().hitRadiusScale;
-    const isStrike = this.strikeRate === 100 || cleanPocket || this.lucky();
+    // The result comes from where the ball actually meets the pins — no strikes from the edge.
+    // Help never changes the count: it bends the ball into the pocket on the way down the lane.
+    const isStrike = !this.inGutter && Math.abs(this.pos.x) <= this.pocketHalfWidth();
+    const reach = this.strikeRate === 0 ? PIN_REACH - 0.15 : isKidsMode() ? PIN_REACH + 0.2 : PIN_REACH;
 
     // Sort pins by distance from ball impact point for realistic chain-reaction wave
     const ranked = this.pins
       .map((pin) => ({
         pin,
         dist: Math.hypot(pin.home.x - this.pos.x, pin.home.z - this.pos.z),
+        off: Math.abs(pin.home.x - this.pos.x),
       }))
       .sort((a, b) => a.dist - b.dist);
 
     let countToKnock = 10;
     if (!isStrike) {
-      // Generous 6–9 pins knocked even when not a strike
-      const proximityBonus = Math.round(clamp(1 - Math.abs(this.pos.x) / BUMPER_LIMIT_X, 0, 1) * 3);
-      countToKnock = isKidsMode() ? clamp(8 + proximityBonus, 8, 9) : clamp(6 + proximityBonus, 6, 9);
+      // Pins on the ball's line go down, the ones it never came near stay up.
+      countToKnock = this.inGutter ? 0 : Math.min(9, ranked.filter((r) => r.off <= reach).length);
+      ranked.sort((a, b) => a.off - b.off || a.dist - b.dist);
     }
 
     const impactSpeed = Math.max(Math.hypot(this.vel.x, this.vel.z), 9.0);
@@ -964,6 +1254,15 @@ export class BowlingMode implements GameMode {
         : "!";
       this.drawBanner("STRIKE!", L("Alla 10 käglor ner", "All 10 pins down") + bounceNote, true);
       this.ctx.setHint(L("STRIKE! Alla 10 käglor ner", "STRIKE! All 10 pins down") + bounceNote + " · Strikes: " + this.strikes);
+    } else if (countToKnock === 0) {
+      this.lastOutcome = "pins";
+      this.audio.blockHit();
+      this.drawBanner(
+        this.inGutter ? L("RÄNNA!", "GUTTER!") : L("MISS!", "MISS!"),
+        this.inGutter ? L("Klotet gick i rännan — sikta mer mot mitten", "The ball went in the gutter — aim nearer the middle") : L("Klotet gick förbi käglorna", "The ball went past the pins"),
+        false,
+      );
+      this.ctx.setHint(L("0 av 10 käglor · Strikes: ", "0 of 10 pins · Strikes: ") + this.strikes);
     } else {
       this.score += countToKnock * 15;
       this.lastOutcome = "pins";
@@ -1092,8 +1391,21 @@ export class BowlingMode implements GameMode {
     }
 
     if (this.phase === "roll") {
-      // Sidespin lateral hook
-      this.vel.x += this.sidespinAccel * stepDt;
+      const timeToPins = (this.pos.z - PIN_CONTACT_Z) / Math.max(-this.vel.z, 0.1);
+      this.updateHookHelp(timeToPins);
+
+      if (this.inGutter) {
+        // In the gutter the ball just runs along it to the pit.
+        this.vel.x = 0;
+        this.pos.x += (Math.sign(this.pos.x) * GUTTER_X - this.pos.x) * Math.min(1, stepDt * 14);
+      } else if (this.hookTargetX !== null && timeToPins > 0.02) {
+        // The one sideways push that brings the ball to the pocket exactly at the head pin.
+        const need = (this.hookTargetX - this.pos.x - this.vel.x * timeToPins) * 2 / (timeToPins * timeToPins);
+        this.vel.x += clamp(need, -160, 160) * stepDt;
+      } else {
+        // Sidespin lateral hook
+        this.vel.x += this.sidespinAccel * stepDt;
+      }
 
       // Gravity for lofted shots bouncing onto the lane
       if (this.pos.y > BALL_RADIUS || this.vel.y > 0) {
@@ -1106,8 +1418,9 @@ export class BowlingMode implements GameMode {
       this.pos.addScaledVector(this.vel, stepDt);
 
       // Vertical floor bounce
-      if (this.pos.y <= BALL_RADIUS) {
-        this.pos.y = BALL_RADIUS;
+      const floorY = this.inGutter ? BALL_RADIUS - 0.1 : BALL_RADIUS;
+      if (this.pos.y <= floorY) {
+        this.pos.y = floorY;
         if (this.vel.y < -1.2) {
           this.vel.y = -this.vel.y * 0.46;
           this.audio.blockHit();
@@ -1116,6 +1429,14 @@ export class BowlingMode implements GameMode {
         }
       }
 
+      // Without help there are no bumpers: over the edge means the gutter.
+      if (this.strikeRate === 0) {
+        if (!this.inGutter && Math.abs(this.pos.x) >= BUMPER_LIMIT_X + 0.1 && this.pos.z < -1.65) {
+          this.inGutter = true;
+          this.audio.boardBounce();
+          this.ctx.setHint(L("I rännan!", "In the gutter!"));
+        }
+      } else
       // Side bumpers (sidkanter) — lively zigzag bounce back across the lane!
       if (this.pos.x <= -BUMPER_LIMIT_X && this.vel.x < 0) {
         this.pos.x = -BUMPER_LIMIT_X;
@@ -1161,7 +1482,7 @@ export class BowlingMode implements GameMode {
       );
       this.camera.lookAt(this.camLook);
 
-      if (this.pos.z <= PIN_HEAD_Z + 0.45) {
+      if (this.pos.z <= PIN_CONTACT_Z) {
         this.triggerPins();
       }
     } else if (this.phase === "resolve") {
@@ -1197,7 +1518,7 @@ export class BowlingMode implements GameMode {
               this.ctx.setChoice(null);
               this.resetRoll();
               this.ctx.setHint(
-                L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-läge: ", " · Strike mode: ") + this.strikeRate + " %",
+                L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-hjälp: ", " · Strike help: ") + this.modeShort(),
               );
             },
             onRight: () => this.ctx.enterWorld(),
@@ -1205,12 +1526,12 @@ export class BowlingMode implements GameMode {
           });
         } else {
           this.drawBanner(
-            "BUMPER BOWLING",
-            "Klot " + (this.shots + 1) + " · Strikes: " + this.strikes + " · " + this.strikeRate + " %",
+            this.modeTitle(),
+            L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + " · " + this.modeShort(),
             false,
           );
           this.ctx.setHint(
-            L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-läge: ", " · Strike mode: ") + this.strikeRate + " %",
+            L("Klot ", "Ball ") + (this.shots + 1) + " · Strikes: " + this.strikes + L(" · Strike-hjälp: ", " · Strike help: ") + this.modeShort(),
           );
         }
       }

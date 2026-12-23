@@ -640,9 +640,45 @@ for (let i = 0; i < 5; i++) {
 assert.equal(bw.strikes - strikesBefore100, 5, "Alla 5 slag i 100%-läge ska bli strikes");
 assert.equal(bw.shots, 10);
 assert.equal(bw.phase, "results", "Mjuk avstämning efter 10 klot i Bowling");
-await shot("right"); // Meny
-assert.equal(game.mode.id, "menu");
+await shot("left"); // Fortsätt bowla
+
+// 11d. A helped ball is never given a strike from the edge: it hooks in and meets the head pin in the pocket
+await simShot({ speed: 0.6, direction: 0.5, loft: 0.03 });
+let bwImpactX = null;
+for (let i = 0; i < 900 && bw.phase === "roll"; i++) {
+  bw.update(1 / 60);
+  if (bw.phase === "roll") bwImpactX = bw.ball.position.x;
+}
+assert.equal(bw.lastOutcome, "strike");
+assert(bw.hookTargetX !== null, "Hjälpt klot ska skruva mot mitten");
+assert(Math.abs(bwImpactX) < 0.7, "Strike ska bara ges när klotet träffar i mitten (x=" + bwImpactX + ")");
+until(() => bw.phase === "ready" || bw.phase === "results");
+
+// 11e. No help (0): gutters instead of bumpers, an angled ball takes no pins and a ball down the middle strikes
+bw.setStrikeRate(0);
+assert.equal(bw.strikeRate, 0);
+const pinsBeforeGutter = bw.totalPins;
+await simShot({ speed: 0.6, direction: 0.5, loft: 0.03 });
+until(() => bw.phase === "ready" || bw.phase === "results");
+assert.equal(bw.inGutter || bw.totalPins === pinsBeforeGutter, true);
+assert.equal(bw.totalPins, pinsBeforeGutter, "Utan hjälp ska ett snett klot gå i rännan (0 käglor)");
+assert.equal(bw.bumperBounces, 0, "Inga sidkanter utan hjälp");
+const strikesBeforeStraight = bw.strikes;
+await simShot({ speed: 0.6, direction: 0, loft: 0.03 });
+until(() => bw.phase === "ready" || bw.phase === "results");
+assert.equal(bw.strikes, strikesBeforeStraight + 1, "Rakt klot i mitten ska ge strike även utan hjälp");
+// A ball that reaches the pins well off the middle leaves pins standing
+const pinsBeforeOff = bw.totalPins;
+await simShot({ speed: 0.6, direction: 0.075, loft: 0.03 });
+until(() => bw.phase === "ready" || bw.phase === "results");
+const offPins = bw.totalPins - pinsBeforeOff;
+assert(offPins >= 1 && offPins <= 9, "Klot vid sidan av mitten ska ge 1-9 käglor, inte strike (fick " + offPins + ")");
+bw.setStrikeRate(50);
+bw.ctx.enterWorld();
+await new Promise((r) => setTimeout(r, 0));
 console.log("Bowling OK:", {
+  bwImpactX,
+  offPins,
   firstShotBounces,
   totalBumperBounces: bw.totalBumperBounces,
   strikesIn50,
