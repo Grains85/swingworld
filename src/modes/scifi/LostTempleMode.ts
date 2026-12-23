@@ -53,6 +53,8 @@ function clamp(v: number, min: number, max: number): number {
 
 type DistanceTag = { sprite: THREE.Sprite; set: (text: string) => void };
 
+const RANGE_RING_RADII = [50, 100, 150, 200];
+
 /** A small always-readable "132 m" tag that floats over a target, the same size on screen at any range. */
 function createDistanceTag(color: string, scaleX: number): DistanceTag | null {
   if (typeof document === "undefined") return null;
@@ -83,7 +85,12 @@ function createDistanceTag(color: string, scaleX: number): DistanceTag | null {
       ctx.lineWidth = 4;
       ctx.stroke();
       ctx.fillStyle = color;
-      ctx.font = "900 52px system-ui, sans-serif";
+      let px = 52;
+      ctx.font = "900 " + px + "px system-ui, sans-serif";
+      while (px > 26 && ctx.measureText(text).width > 224) {
+        px -= 2;
+        ctx.font = "900 " + px + "px system-ui, sans-serif";
+      }
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(text, 128, 50);
@@ -185,6 +192,8 @@ export class LostTempleMode implements GameMode {
   /** Distance tags (Conquest): one over the aim point, one over every Zerg base still standing. */
   private readonly aimTag = createDistanceTag("#facc15", 0.105);
   private readonly baseTags: DistanceTag[] = [];
+  private readonly rangeRings = new THREE.Group();
+  private readonly ringTags: DistanceTag[] = [];
   /** True while the aim point is one the player picked; false when the tank lined itself up. */
   private manualAim = false;
   private readonly reticleRingMat: THREE.MeshBasicMaterial;
@@ -287,13 +296,30 @@ export class LostTempleMode implements GameMode {
     this.reticleGroup.add(this.nukeLaserMesh);
     this.scene.add(this.reticleGroup);
     if (this.aimTag) this.scene.add(this.aimTag.sprite);
-    for (let i = 0; i < 3; i++) {
-      const tag = createDistanceTag("#f0abfc", 0.075);
+    for (let i = 0; i < 9; i++) {
+      const tag = createDistanceTag("#f0abfc", 0.082);
       if (!tag) break;
       tag.sprite.visible = false;
       this.baseTags.push(tag);
       this.scene.add(tag.sprite);
     }
+    // Range rings around the tank every 50 m, each with its distance written on it: how far anything
+    // on the map is can be read straight off the ground.
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthTest: false });
+    for (const r of RANGE_RING_RADII) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.45, r + 0.45, 96), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.renderOrder = 40;
+      this.rangeRings.add(ring);
+      const tag = createDistanceTag("#7dd3fc", 0.06);
+      if (tag) {
+        tag.set(r + " m");
+        this.ringTags.push(tag);
+        this.scene.add(tag.sprite);
+      }
+    }
+    this.rangeRings.visible = false;
+    this.scene.add(this.rangeRings);
 
     // Crimson Blood Gore Drops (InstancedMesh)
     const dropGeo = new THREE.SphereGeometry(0.18, 5, 4);
@@ -477,18 +503,53 @@ export class LostTempleMode implements GameMode {
         this.aimTag.sprite.position.set(this.aimX, getLostTempleMapHeight(this.aimX, this.aimZ) + 7.5, this.aimZ);
       }
     }
-    let i = 0;
+    // Rings and their labels follow the tank; the labels sit just off the aim line so they never cover the target.
+    this.rangeRings.visible = conquest;
+    const py = getLostTempleMapHeight(this.playerX, this.playerZ);
+    this.rangeRings.position.set(this.playerX, py + 0.35, this.playerZ);
+    const aimAng = Math.atan2(this.aimX - this.playerX, this.aimZ - this.playerZ) + 0.3;
+    this.ringTags.forEach((tag, k) => {
+      const r = RANGE_RING_RADII[k];
+      const x = this.playerX + Math.sin(aimAng) * r;
+      const z = this.playerZ + Math.cos(aimAng) * r;
+      tag.sprite.visible = conquest;
+      tag.sprite.position.set(x, getLostTempleMapHeight(x, z) + 2.2, z);
+    });
+
+    // Named tags: every base and defence still standing, the temple, and the nearest packs of Zerg.
+    type Mark = { x: number; z: number; up: number; label: string; rank: number };
+    const marks: Mark[] = [];
     if (conquest) {
+      const sv = L("sv", "en") === "sv";
       for (const st of this.sim.structures) {
-        if (i >= this.baseTags.length) break;
-        if (!st.alive || (st.kind !== "hatchery" && st.kind !== "hive")) continue;
-        // The aim tag already says it when the base is the thing aimed at.
-        if (Math.hypot(st.x - this.aimX, st.z - this.aimZ) < 14) continue;
-        const tag = this.baseTags[i++];
-        tag.set(Math.round(Math.hypot(st.x - this.playerX, st.z - this.playerZ)) + " m");
-        tag.sprite.position.set(st.x, getLostTempleMapHeight(st.x, st.z) + 15, st.z);
-        tag.sprite.visible = true;
+        if (!st.alive) continue;
+        const base = st.kind === "hatchery" || st.kind === "hive";
+        marks.push({ x: st.x, z: st.z, up: base ? 15 : 8, label: base ? (sv ? "Bas" : "Base") : sv ? "Försvar" : "Defence", rank: base ? 0 : 2 });
       }
+      if (this.templeOwner !== "terran") marks.push({ x: 0, z: 0, up: 16, label: sv ? "Tempel" : "Temple", rank: 1 });
+      // packs: one mark per group of units, nearest first
+      const seen: { x: number; z: number }[] = [];
+      const units = this.sim.enemies.filter((u) => u.alive).sort((a, b) => Math.hypot(a.x - this.playerX, a.z - this.playerZ) - Math.hypot(b.x - this.playerX, b.z - this.playerZ));
+      for (const u of units) {
+        if (seen.length >= 4) break;
+        if (seen.some((p) => Math.hypot(p.x - u.x, p.z - u.z) < 22)) continue;
+        seen.push({ x: u.x, z: u.z });
+        marks.push({ x: u.x, z: u.z, up: 6, label: "Zerg", rank: 3 });
+      }
+    }
+    marks.sort((a, b) => a.rank - b.rank);
+    let i = 0;
+    const placed: Mark[] = [];
+    for (const m of marks) {
+      if (i >= this.baseTags.length) break;
+      // The aim tag already says it for the thing aimed at; two tags on one spot would only overlap.
+      if (Math.hypot(m.x - this.aimX, m.z - this.aimZ) < 14) continue;
+      if (placed.some((o) => Math.hypot(o.x - m.x, o.z - m.z) < 14)) continue;
+      placed.push(m);
+      const tag = this.baseTags[i++];
+      tag.set(m.label + " " + Math.round(Math.hypot(m.x - this.playerX, m.z - this.playerZ)) + " m");
+      tag.sprite.position.set(m.x, getLostTempleMapHeight(m.x, m.z) + m.up, m.z);
+      tag.sprite.visible = true;
     }
     for (; i < this.baseTags.length; i++) this.baseTags[i].sprite.visible = false;
   }
