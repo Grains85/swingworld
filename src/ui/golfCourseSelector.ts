@@ -150,8 +150,8 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
     accent: "#818cf8",
     lengthLabel: "18 HÅL · PAR 72",
     kidRating: "★★★★★",
-    highlightSv: "Låg gravitation (0,30×), warp-ringar, månkrater-greener & Saturnus",
-    highlightEn: "Low gravity (0.30×), warp rings, lunar crater greens & Saturn horizon",
+    highlightSv: "Mångravitation förvald (0,45 g), warp-ringar, månkrater-greener & Saturnus",
+    highlightEn: "Moon gravity pre-selected (0.45 g), warp rings, lunar crater greens & Saturn horizon",
   },
   "candy-land": {
     style: "candy",

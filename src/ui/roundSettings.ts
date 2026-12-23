@@ -71,6 +71,27 @@ function esc(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 }
 
+const SPACE_GRAVITY_CHOSEN = "swingworld.spaceHop.gravity";
+const GRAVITY_BEFORE_SPACE = "swingworld.spaceHop.gravityBefore";
+
+function readFlag(key: string): string | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeFlag(key: string, value: string | null): void {
+  try {
+    if (typeof window === "undefined") return;
+    if (value === null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    // storage is optional
+  }
+}
+
 export class RoundSettingsScreen {
   private readonly root: HTMLDivElement;
   private readonly callbacks: RoundSettingsCallbacks;
@@ -135,8 +156,33 @@ export class RoundSettingsScreen {
     return this.open_;
   }
 
+  /**
+   * Space Hop is the low-gravity course, but the gravity that is set is the gravity you get: there
+   * is nothing hidden on top. So the course only pre-selects Moon — the player's last own choice for
+   * it if there is one — and going to any other course puts back what was set before.
+   */
+  private suggestCourseGravity(courseId: string): void {
+    const before = readFlag(GRAVITY_BEFORE_SPACE);
+    if (courseId === "space-hop") {
+      // Already on this course since the suggestion was made: whatever is set now (also from the
+      // in-round menu) is the player's doing and stays.
+      if (before !== null) return;
+      const own = readFlag(SPACE_GRAVITY_CHOSEN);
+      const want = (own && (GRAVITY_PRESETS as readonly string[]).includes(own) ? own : "moon") as GravityPreset;
+      const now = getBallDynamics().gravity;
+      if (now !== want) {
+        if (before === null) storeFlag(GRAVITY_BEFORE_SPACE, now);
+        setBallDynamics({ gravity: want });
+      }
+    } else if (before !== null) {
+      if ((GRAVITY_PRESETS as readonly string[]).includes(before)) setBallDynamics({ gravity: before as GravityPreset });
+      storeFlag(GRAVITY_BEFORE_SPACE, null);
+    }
+  }
+
   open(course: { id: string; name: string; accent?: string; hasRange?: boolean }): void {
     this.courseId = course.id;
+    this.suggestCourseGravity(course.id);
     this.courseName = course.name;
     this.hasRange = Boolean(course.hasRange);
     this.root.style.setProperty("--course-accent", course.accent ?? "#1d8cf8");
@@ -219,6 +265,9 @@ export class RoundSettingsScreen {
         break;
       case "gravity":
         setBallDynamics({ gravity: val as GravityPreset });
+        // from now on this is the player's own choice for this course
+        if (this.courseId === "space-hop") storeFlag(SPACE_GRAVITY_CHOSEN, val);
+        storeFlag(GRAVITY_BEFORE_SPACE, null);
         break;
       case "assist":
         // one level for everybody: clears the per-player picks

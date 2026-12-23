@@ -350,7 +350,8 @@ export class SpaceHopMode extends FantasyCourseMode {
         bgTint: "#0b1026",
       },
       holes: SPACE_HOP_HOLES,
-      gravityScale: 0.30,
+      // No hidden gravity of its own: the ball flies in the gravity that is set in the round settings.
+      // Moon gravity is what the course suggests (pre-selected the first time), not something it forces.
       ballColor: 0x38bdf8,
     });
   }

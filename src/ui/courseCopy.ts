@@ -73,8 +73,8 @@ export const COURSE_COPY: Record<string, CourseCopy> = {
   "space-hop": {
     pitchSv: "Golf på månen – bollen svävar i evigheter",
     pitchEn: "Golf on the moon – the ball hangs for ages",
-    sv: "Tyngdkraften är bara 30 %: varje slag hänger kvar länge över kratrarna. Sikta genom warpringar mot månkratergreener med Saturnus vid horisonten.",
-    en: "Gravity is just 30 %: every shot floats on and on above the craters. Aim through warp rings to lunar crater greens with Saturn on the horizon.",
+    sv: "Mångravitation är förvald (0,45 g, ändras i rundinställningarna): varje slag hänger kvar länge över kratrarna. Sikta genom warpringar mot månkratergreener med Saturnus vid horisonten.",
+    en: "Moon gravity is pre-selected (0.45 g, change it in the round settings): every shot floats on and on above the craters. Aim through warp rings to lunar crater greens with Saturn on the horizon.",
   },
   "candy-land": {
     pitchSv: "En bana gjord av godis",
