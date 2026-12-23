@@ -15,7 +15,12 @@ export function buildCourseLivingWorld(
   disposables: { dispose(): void }[],
   updaters: ((t: number) => void)[],
 ): void {
-  const { hole, theme } = field;
+  const { hole } = field;
+  // The real-look courses have no creatures of their own. With characters on they borrow a fitting
+  // cast, so every hole of every course has something alive on it: horses in the Swedish park, the
+  // pirates' world on the Pacific coast, the fairy folk on the links.
+  const borrowed: Partial<Record<string, string>> = { "autumn-ridge": "horse-golf", "pebble-beach": "pirate-island", "st-andrews": "magic-golf" };
+  const theme = borrowed[field.theme] ?? field.theme;
   const teeX = hole.teePos[0];
   const teeZ = hole.teePos[1];
   const gx = hole.greenPos[0];

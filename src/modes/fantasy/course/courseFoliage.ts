@@ -8,6 +8,59 @@ import type { CourseFeatureSpec, CourseThemeId, SignatureLandmarkKind } from "./
 import type { VisualStyle } from "./golfLaunchOptions";
 import { getSeason } from "./golfLaunchOptions";
 import { buildCourseLivingWorld } from "./courseLivingWorld";
+
+/** Props a course falls back on when a hole has none of its own (same kinds its sister course uses). */
+const FALLBACK_CAST: Partial<Record<CourseThemeId, CourseFeatureSpec[]>> = {
+  "autumn-ridge": [
+    { kind: "horse-friend", x: 0, z: 0, radius: 2.4 },
+    { kind: "golden-apple", x: 0, z: 0, radius: 2.3 },
+    { kind: "horse-jump", x: 0, z: 0, width: 5.6, rot: 0.2 },
+    { kind: "golden-apple", x: 0, z: 0, radius: 2.3 },
+  ],
+  "pebble-beach": [
+    { kind: "treasure", x: 0, z: 0, radius: 2.2 },
+    { kind: "barrel", x: 0, z: 0, radius: 2.2 },
+    { kind: "treasure", x: 0, z: 0, radius: 2.2 },
+  ],
+  "st-andrews": [
+    { kind: "mushroom", x: 0, z: 0, radius: 2.5, color: "#ef4444" },
+    { kind: "treasure", x: 0, z: 0, radius: 2.2 },
+    { kind: "rainbow", x: 0, z: 0, radius: 4 },
+  ],
+  "galekin-minecraft": [
+    { kind: "voxel-mob", x: 0, z: 0, radius: 2.2, color: "#4ade80" },
+    { kind: "slime-pad", x: 0, z: 0, radius: 2.5 },
+    { kind: "tnt-block", x: 0, z: 0, radius: 2.3 },
+    { kind: "voxel-mob", x: 0, z: 0, radius: 2.2, color: "#f472b6" },
+  ],
+};
+
+/**
+ * The characters and props of a hole when characters are on. Every hole of every course has some:
+ * a hole with fewer than three of its own gets the course's cast set out along it — beside the
+ * fairway at a third, a half and three quarters of the way, on alternating sides, clear of water
+ * and sand.
+ */
+export function holeCharacters(field: CourseField): CourseFeatureSpec[] {
+  const own = field.hole.features;
+  const cast = FALLBACK_CAST[field.theme] ?? (own.length ? own.map((f) => ({ ...f })) : undefined);
+  if (own.length >= 3 || !cast || cast.length === 0) return own;
+  const out = [...own];
+  const fractions = [0.34, 0.52, 0.72, 0.86];
+  for (let k = 0; out.length < 3 + (field.hole.par - 3) && k < fractions.length; k++) {
+    const s = field.samples[Math.min(field.samples.length - 1, Math.floor(field.samples.length * fractions[k]))];
+    const side = (k + field.hole.holeNumber) % 2 === 0 ? 1 : -1;
+    for (const off of [field.hole.fairwayWidth * 0.5 + 3.5, field.hole.fairwayWidth * 0.28, field.hole.fairwayWidth * 0.5 + 9]) {
+      const x = s.x + -s.tz * side * off;
+      const z = s.z + s.tx * side * off;
+      const surf = field.sampleSurface(x, z);
+      if (surf === "water" || surf === "bunker" || surf === "green" || surf === "cliff") continue;
+      out.push({ ...cast[(k + field.hole.holeNumber) % cast.length], x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
+      break;
+    }
+  }
+  return out;
+}
 import {
   buildAaaSignatureLandmark,
   buildExtendedCourseFeature,
@@ -165,7 +218,7 @@ export function buildCourseFoliage(
     // Round Settings "Karaktärer": the course's creatures and interactive props can be left out
     const withCharacters = getRoundSetup().characters;
     if (withCharacters) buildCourseLivingWorld(group, field, rng, disposables, updaters);
-    for (const spec of withCharacters ? hole.features : []) {
+    for (const spec of withCharacters ? holeCharacters(field) : []) {
       const built = buildCourseFeature(spec, field, disposables);
       group.add(built.group);
       features.push(built);
@@ -269,7 +322,7 @@ export function buildCourseFoliage(
 
   // 5. World-Specific Interactive Course Features
   // -------------------------------------------------------------------------
-  for (const spec of withCharacters ? hole.features : []) {
+  for (const spec of withCharacters ? holeCharacters(field) : []) {
     const built = buildCourseFeature(spec, field, disposables);
     group.add(built.group);
     features.push(built);

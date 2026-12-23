@@ -89,7 +89,25 @@ for (const [id, holes] of allHoleSets) {
   assert(holes.filter((h) => h.par === 3).length >= 3 && holes.filter((h) => h.par === 5).length >= 2, `${id} must have par 3s and par 5s`);
   totalHoles += holes.length;
 }
-assert.equal(totalHoles, 180, "Must have 90 handcrafted golf holes across 5 worlds");
+// Characters on = half the course is play: every hole of every course (the real-look ones too) has
+// at least three characters or props, none of them in water, sand or on the green.
+{
+  const { holeCharacters } = await import("../src/modes/fantasy/course/courseFoliage.ts");
+  const { PEBBLE_BEACH_HOLES } = await import("../src/modes/fantasy/course/realCourses/pebbleBeach.ts");
+  const { ST_ANDREWS_HOLES } = await import("../src/modes/fantasy/course/realCourses/stAndrews.ts");
+  const { GALEKIN_MINECRAFT_HOLES } = await import("../src/modes/fantasy/course/realCourses/galekinMinecraft.ts");
+  let cast = 0;
+  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+    for (const h of holes) {
+      const field = new CourseField(h, id);
+      const chars = holeCharacters(field);
+      assert(chars.length >= 3, `${id} hole ${h.holeNumber}: only ${chars.length} characters with characters on`);
+      cast += chars.length;
+    }
+  }
+  console.log("Characters on: " + cast + " characters and props across 13 courses, at least 3 on every hole");
+}
+assert.equal(totalHoles, 180, "Must have 180 holes across the 10 courses");
 
 // 2. Verify CourseField 3D heightfield & surface classification across all 5 themes
 for (const [id, holes] of allHoleSets) {
