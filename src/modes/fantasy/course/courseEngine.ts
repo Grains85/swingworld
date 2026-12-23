@@ -519,12 +519,15 @@ export class FantasyCourseMode implements GameMode {
   }
 
   /** Computes smart heading from ball toward pin (or dogleg corner if far from green). */
-  private computeAutoAimHeading(fromX: number, fromZ: number): number {
+  private computeAutoAimHeading(fromX: number, fromZ: number, fromTee = false): number {
     const [pinX, pinZ] = this.field.pinPos;
     const distToPin = Math.hypot(pinX - fromX, pinZ - fromZ);
-    // On doglegs from tee, aim toward the fairway bend ~45% down the hole
-    if (distToPin > 85 && this.field.hole.waypoints.length >= 3) {
-      const mid = this.field.samples[Math.floor(this.field.samples.length * 0.48)];
+    // GSPro-style: after any shot (and drops/mulligans away from the tee) always aim
+    // straight at the flag. Only the tee shot on a real dogleg aims at the fairway bend,
+    // and only when that bend is actually ahead of the ball (closer to the pin).
+    const mid = this.field.samples[Math.floor(this.field.samples.length * 0.48)];
+    if (fromTee && distToPin > 85 && this.field.hole.waypoints.length >= 3 && mid
+      && Math.hypot(pinX - mid.x, pinZ - mid.z) < distToPin - 25) {
       if (Math.hypot(mid.x - fromX, mid.z - fromZ) > 25) {
         return Math.atan2(mid.x - fromX, -(mid.z - fromZ));
       }
@@ -539,7 +542,8 @@ export class FantasyCourseMode implements GameMode {
     this.ballVel.set(0, 0, 0);
     this.ballMesh.position.copy(this.ballPos);
 
-    this.aimHeading = this.computeAutoAimHeading(this.ballPos.x, this.ballPos.z);
+    this.aimTarget = null;
+    this.aimHeading = this.computeAutoAimHeading(this.ballPos.x, this.ballPos.z, lie.strokes === 0);
     this.syncAimChevrons();
     this.updateAimLine();
     this.updateTelemetry();
