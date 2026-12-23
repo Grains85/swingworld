@@ -59,13 +59,18 @@ const BASE_CSS = [
   "body.fantasy-active [data-game-back]{display:none !important;}",
   "@media (max-width:1100px){.fg-top-left{top:12px;left:12px;gap:6px;max-width:calc(100vw - 260px);} .fg-pill{padding:5px 9px;} .fg-btn{padding:6px 9px;font-size:13px;}}",
   ".fg-hud{position:fixed;inset:0;pointer-events:none;z-index:16;font-family:'SF Pro Display','Segoe UI',system-ui,-apple-system,sans-serif;color:#f8fafc;user-select:none;}",
-  ".fg-top-left{position:fixed;top:18px;left:20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;pointer-events:auto;max-width:66vw;}",
+  ".fg-top-left{position:fixed;top:18px;left:20px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:auto;max-width:66vw;}",
+  ".fg-menu-btn{appearance:none;width:52px;height:52px;border-radius:16px;border:1.5px solid var(--fg-accent-soft,rgba(255,255,255,0.28));background:rgba(10,16,28,0.78);backdrop-filter:blur(12px);box-shadow:0 10px 26px rgba(0,0,0,0.42);color:#f8fafc;font-size:26px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background 0.15s,transform 0.12s;}",
+  ".fg-menu-btn:hover,.fg-menu-btn.active{background:rgba(20,32,56,0.95);transform:translateY(-1px);}",
+  ".fg-menu-panel{display:none;flex-direction:column;align-items:stretch;gap:8px;padding:12px;border-radius:18px;background:rgba(8,14,30,0.94);border:1.5px solid var(--fg-accent-soft,rgba(255,255,255,0.28));backdrop-filter:blur(16px);box-shadow:0 18px 44px rgba(0,0,0,0.6);width:max-content;max-width:min(560px,92vw);}",
+  ".fg-menu-panel.open{display:flex;}",
+  ".fg-menu-panel .fg-pill{flex-wrap:wrap;box-shadow:none;background:rgba(255,255,255,0.04);}",
   ".fg-pill{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:16px;background:rgba(10,16,28,0.82);border:1.5px solid var(--fg-accent-soft,rgba(255,255,255,0.28));backdrop-filter:blur(12px);box-shadow:0 10px 26px rgba(0,0,0,0.42);}",
   ".fg-title{font-weight:900;font-size:17px;letter-spacing:0.01em;display:flex;align-items:center;gap:7px;color:#fff;}",
   ".fg-btn{appearance:none;border:none;background:rgba(255,255,255,0.08);color:#f1f5f9;font-weight:800;font-size:14px;padding:7px 11px;border-radius:10px;cursor:pointer;transition:transform 0.12s,background 0.15s;}",
   ".fg-btn:hover{background:rgba(255,255,255,0.18);transform:translateY(-1px);}",
   ".fg-btn.active{background:var(--fg-accent,#38bdf8);color:#09101c;box-shadow:0 0 16px var(--fg-accent-soft,rgba(56,189,248,0.45));}",
-  ".fg-hole-panel{position:fixed;top:74px;left:20px;display:none;flex-direction:column;gap:10px;padding:14px;border-radius:18px;background:rgba(10,16,28,0.95);border:1.5px solid var(--fg-accent-soft);backdrop-filter:blur(14px);box-shadow:0 18px 40px rgba(0,0,0,0.65);pointer-events:auto;z-index:25;width:min(520px,92vw);}",
+  ".fg-hole-panel{position:fixed;top:78px;left:min(600px,40vw);display:none;flex-direction:column;gap:10px;padding:14px;border-radius:18px;background:rgba(10,16,28,0.95);border:1.5px solid var(--fg-accent-soft);backdrop-filter:blur(14px);box-shadow:0 18px 40px rgba(0,0,0,0.65);pointer-events:auto;z-index:25;width:min(520px,92vw);}",
   ".fg-hole-panel.open{display:flex;}",
   ".fg-hole-tabs{display:flex;gap:8px;}",
   ".fg-hole-grid{display:grid;grid-template-columns:repeat(3,minmax(130px,1fr));gap:8px;}",
@@ -162,6 +167,8 @@ export class FantasyHud {
   private readonly shotBarEl: HTMLDivElement | null = null;
   private shotBarTimer = 0;
   private readonly unsubLocale: () => void;
+  private readonly menuAbort = new AbortController();
+  private setMenuOpen: (open: boolean) => void = () => {};
 
   private theme: FantasyWorldTheme;
   private holes: FantasyHoleMeta[];
@@ -204,13 +211,45 @@ export class FantasyHud {
     // Top-left bar
     const topLeft = document.createElement("div");
     topLeft.className = "fg-top-left";
+    const menuBtn = document.createElement("button");
+    menuBtn.className = "fg-menu-btn";
+    menuBtn.dataset.fgMenu = "1";
+    menuBtn.textContent = "☰";
+    menuBtn.title = L("Meny", "Menu");
+    menuBtn.setAttribute("aria-label", L("Meny", "Menu"));
+    menuBtn.setAttribute("aria-expanded", "false");
+    const menuPanel = document.createElement("div");
+    menuPanel.className = "fg-menu-panel";
+    menuPanel.dataset.fgMenuPanel = "1";
+    const setMenuOpen = (open: boolean) => {
+      menuPanel.classList.toggle("open", open);
+      menuBtn.classList.toggle("active", open);
+      menuBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (!open) this.holePanel?.classList.remove("open");
+    };
+    this.setMenuOpen = setMenuOpen;
+    menuBtn.onclick = (e) => { e.stopPropagation(); setMenuOpen(!menuPanel.classList.contains("open")); };
+    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
+      topLeft.addEventListener(ev, (e) => e.stopPropagation());
+    }
+    const sig = this.menuAbort.signal;
+    document.addEventListener("pointerdown", (e) => {
+      const t = e.target as Node | null;
+      if (!menuPanel.classList.contains("open") || !t) return;
+      if (topLeft.contains(t) || this.holePanel?.contains(t)) return;
+      setMenuOpen(false);
+    }, { signal: sig, capture: true });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && menuPanel.classList.contains("open")) { setMenuOpen(false); e.stopPropagation(); }
+    }, { signal: sig, capture: true });
+    topLeft.append(menuBtn, menuPanel);
 
     const titlePill = document.createElement("div");
     titlePill.className = "fg-pill fg-title";
     const backBtn = document.createElement("button");
     backBtn.className = "fg-btn";
     backBtn.dataset.fgBack = "1";
-    backBtn.textContent = "←";
+    backBtn.textContent = L("← Meny", "← Menu");
     backBtn.title = L("Tillbaka till banor", "Back to courses");
     backBtn.onclick = () => this.callbacks.onExitMenu();
     const badgeSpan = document.createElement("span");
@@ -218,7 +257,7 @@ export class FantasyHud {
     const titleSpan = document.createElement("span");
     titleSpan.dataset.title = "";
     titlePill.append(backBtn, badgeSpan, titleSpan);
-    topLeft.appendChild(titlePill);
+    menuPanel.appendChild(titlePill);
 
     // Hole nav pill
     const holePill = document.createElement("div");
@@ -250,7 +289,7 @@ export class FantasyHud {
       }
     };
     holePill.append(prevBtn, holeLabelBtn, nextBtn);
-    topLeft.appendChild(holePill);
+    menuPanel.appendChild(holePill);
 
     // Multiplayer & Scorecard pill
     const mpPill = document.createElement("div");
@@ -272,14 +311,14 @@ export class FantasyHud {
 
     const scorecardBtn = document.createElement("button");
     scorecardBtn.className = "fg-btn";
-    scorecardBtn.textContent = "📋";
+    scorecardBtn.textContent = L("📋 Scorekort", "📋 Scorecard");
     scorecardBtn.onclick = () => this.toggleScorecard();
     this.scorecardBtn = scorecardBtn;
     mpPill.appendChild(scorecardBtn);
 
     const restartBtn = document.createElement("button");
     restartBtn.className = "fg-btn";
-    restartBtn.textContent = "↻";
+    restartBtn.textContent = L("↻ Börja om", "↻ Restart");
     restartBtn.onclick = () => this.callbacks.onRestart();
     mpPill.appendChild(restartBtn);
     if (this.callbacks.onRangeMode) {
@@ -292,7 +331,7 @@ export class FantasyHud {
       this.rangeModeBtn = rangeBtn;
       mpPill.appendChild(rangeBtn);
     }
-    topLeft.appendChild(mpPill);
+    menuPanel.appendChild(mpPill);
 
     // Unified 4-way Course Style pill (Sommar / Höst / Tecknat / Block)
     if (this.callbacks.onSetVisualStyle) {
@@ -334,7 +373,7 @@ export class FantasyHud {
       this.blockBtn = blockBtn;
       this.realisticBtn = null;
       stylePill.append(summerBtn, autumnBtn, cartoonBtn, blockBtn);
-      topLeft.appendChild(stylePill);
+      menuPanel.appendChild(stylePill);
     }
 
     root.appendChild(topLeft);
@@ -707,6 +746,8 @@ export class FantasyHud {
   }
 
   dispose(): void {
+    this.setMenuOpen(false);
+    this.menuAbort.abort();
     this.unsubLocale();
     if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
