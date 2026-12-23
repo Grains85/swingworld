@@ -4,6 +4,7 @@ import {
   drawGsproBeaconCanvas,
   getPhotorealGrassAlbedoTexture,
   getPhotorealGrassBumpTexture,
+  getPhotorealGrassNormalTexture,
   getRailroadTieTimberTexture,
   getWaterRippleBumpTexture,
 } from "./photorealTextures";
@@ -491,14 +492,16 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       b = lerp(b, palette.cliff[2] * rockVar, cliffBlend);
     }
 
-    // Sandy shoreline near water level
+    // Natural wet rocky/pebble shoreline bank near water level
     if (hole.coastal || hole.waterHazards.length > 0) {
-      const shoreBlend = 1 - smoothstep(field.waterLevel - 0.2, field.waterLevel + 1.05, wy);
+      const shoreTop = isRealistic ? field.waterLevel + 1.35 : field.waterLevel + 1.05;
+      const shoreBlend = 1 - smoothstep(field.waterLevel - 0.15, shoreTop, wy);
       if (shoreBlend > 0.001) {
-        const depthDark = clamp01((field.waterLevel - wy) / 1.6);
-        const sr = lerp(palette.shore[0], palette.shore[0] * 0.42, depthDark);
-        const sg = lerp(palette.shore[1], palette.shore[1] * 0.48, depthDark);
-        const sb = lerp(palette.shore[2], palette.shore[2] * 0.55, depthDark);
+        const depthDark = clamp01((field.waterLevel + 0.22 - wy) / 1.4);
+        const pebbleVar = 0.86 + fbm2(wx * 2.3, wz * 2.3, 14.3) * 0.28;
+        const sr = lerp(palette.shore[0] * pebbleVar, palette.shore[0] * 0.34, depthDark);
+        const sg = lerp(palette.shore[1] * pebbleVar, palette.shore[1] * 0.38, depthDark);
+        const sb = lerp(palette.shore[2] * pebbleVar, palette.shore[2] * 0.42, depthDark);
         r = lerp(r, sr, shoreBlend);
         g = lerp(g, sg, shoreBlend);
         b = lerp(b, sb, shoreBlend);
@@ -575,17 +578,24 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
 
   const baseGrassAlbedo = getPhotorealGrassAlbedoTexture();
   const baseGrassBump = getPhotorealGrassBumpTexture();
-  const tileX = Math.max(12, Math.round(width / 6.2));
-  const tileZ = Math.max(16, Math.round(depth / 6.2));
+  const baseGrassNormal = isRealistic ? getPhotorealGrassNormalTexture() : null;
+  const tileX = Math.max(12, Math.round(width / (isRealistic ? 5.2 : 6.2)));
+  const tileZ = Math.max(16, Math.round(depth / (isRealistic ? 5.2 : 6.2)));
   let grassAlbedo: THREE.CanvasTexture | null = null;
   let grassBump: THREE.CanvasTexture | null = null;
+  let grassNormal: THREE.CanvasTexture | null = null;
   if (baseGrassAlbedo) {
     grassAlbedo = baseGrassAlbedo.clone();
     grassAlbedo.needsUpdate = true;
     grassAlbedo.repeat.set(tileX, tileZ);
     disposables.push(grassAlbedo);
   }
-  if (baseGrassBump) {
+  if (baseGrassNormal) {
+    grassNormal = baseGrassNormal.clone();
+    grassNormal.needsUpdate = true;
+    grassNormal.repeat.set(tileX * 1.4, tileZ * 1.4);
+    disposables.push(grassNormal);
+  } else if (baseGrassBump) {
     grassBump = baseGrassBump.clone();
     grassBump.needsUpdate = true;
     grassBump.repeat.set(tileX, tileZ);
@@ -594,8 +604,10 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: grassAlbedo ?? undefined,
-    roughness: 0.88,
+    roughness: isRealistic ? 0.91 : 0.88,
     metalness: 0.01,
+    normalMap: grassNormal ?? undefined,
+    normalScale: grassNormal ? new THREE.Vector2(0.52, 0.52) : undefined,
     bumpMap: grassBump ?? undefined,
     bumpScale: 0.14,
   });
@@ -611,6 +623,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   // -------------------------------------------------------------------------
   let waterMesh: THREE.Mesh | null = null;
   let waterTex: THREE.CanvasTexture | null = null;
+  let waterTimeUniform: { value: number } | null = null;
   if (hole.coastal || hole.waterHazards.length > 0) {
     const waterGeo = new THREE.PlaneGeometry(width + 180, depth + 180, 1, 1);
     waterGeo.rotateX(-Math.PI / 2);
@@ -624,38 +637,94 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       disposables.push(waterTex);
     }
     if (isRealistic && typeof window !== "undefined") {
-      // Real-time planar mirror reflection of autumn trees & daylight sky (GSPro lake look!)
+      // GSPro-grade real-time reflective ripple lake: planar Reflector + animated dual-layer
+      // wave UV distortion + physical Schlick Fresnel + deep forest-navy water + sun glints!
       const reflGeo = new THREE.PlaneGeometry(width + 140, depth + 140);
       const reflector = new Reflector(reflGeo, {
-        clipBias: 0.005,
+        clipBias: 0.004,
         textureWidth: 1024,
         textureHeight: 1024,
-        color: 0xc2d5e6,
+        color: 0xffffff,
       });
+      const reflMat = reflector.material as THREE.ShaderMaterial;
+      waterTimeUniform = { value: 0 };
+      reflMat.uniforms.uTime = waterTimeUniform;
+      reflMat.uniforms.uSunDir = { value: new THREE.Vector3(0.62, 0.44, 0.42).normalize() };
+      reflMat.uniforms.uSunColor = { value: new THREE.Color(0xfff4de) };
+      reflMat.uniforms.uDeepColor = { value: new THREE.Color(0x0d1e2a) };
+      reflMat.uniforms.uShallowColor = { value: new THREE.Color(0x162e35) };
+      reflMat.uniforms.uFogColor = { value: new THREE.Color(palette.fogColor) };
+      reflMat.uniforms.uFogNear = { value: palette.fogNear };
+      reflMat.uniforms.uFogFar = { value: palette.fogFar };
+      reflMat.vertexShader = [
+        'uniform mat4 textureMatrix;',
+        'varying vec4 vUv;',
+        'varying vec3 vWorldPos;',
+        'varying float vFogDepth;',
+        'void main() {',
+        '  vUv = textureMatrix * vec4(position, 1.0);',
+        '  vec4 worldPos = modelMatrix * vec4(position, 1.0);',
+        '  vWorldPos = worldPos.xyz;',
+        '  vec4 mvPos = viewMatrix * worldPos;',
+        '  vFogDepth = -mvPos.z;',
+        '  gl_Position = projectionMatrix * mvPos;',
+        '}',
+      ].join('\n');
+      reflMat.fragmentShader = [
+        'uniform sampler2D tDiffuse;',
+        'uniform float uTime;',
+        'uniform vec3 uSunDir;',
+        'uniform vec3 uSunColor;',
+        'uniform vec3 uDeepColor;',
+        'uniform vec3 uShallowColor;',
+        'uniform vec3 uFogColor;',
+        'uniform float uFogNear;',
+        'uniform float uFogFar;',
+        'varying vec4 vUv;',
+        'varying vec3 vWorldPos;',
+        'varying float vFogDepth;',
+        'void main() {',
+        '  vec2 p = vWorldPos.xz;',
+        '  float t = uTime;',
+        '  // Dual-layer animated wave octaves + fine capillary shimmer',
+        '  float w1 = sin(p.x * 0.52 + p.y * 0.34 + t * 1.15);',
+        '  float w2 = cos(p.x * 0.31 - p.y * 0.68 + t * 0.92);',
+        '  float w3 = sin(p.x * 1.38 + p.y * 1.12 - t * 1.65) * 0.48;',
+        '  float w4 = cos(p.x * 1.95 - p.y * 1.62 + t * 1.38) * 0.32;',
+        '  float dx = (w1 * 0.52 - w2 * 0.31 + w3 * 1.38 - w4 * 1.95) * 0.015;',
+        '  float dz = (w1 * 0.34 + w2 * 0.68 + w3 * 1.12 + w4 * 1.62) * 0.015;',
+        '  vec3 N = normalize(vec3(dx, 1.0, dz));',
+        '  vec3 V = normalize(cameraPosition - vWorldPos);',
+        '  // Perturb planar reflection UVs gently so reflected autumn trees & blue sky shimmer cleanly',
+        '  vec2 uv = vUv.xy / max(0.0001, vUv.w);',
+        '  uv += N.xz * 0.095;',
+        '  uv = clamp(uv, vec2(0.004), vec2(0.996));',
+        '  vec3 refl = texture2D(tDiffuse, uv).rgb;',
+        '  // Physical Schlick Fresnel: steep = deep forest-navy, grazing = crisp mirror reflection',
+        '  float ndotv = clamp(dot(N, V), 0.0, 1.0);',
+        '  float fresnel = 0.05 + 0.95 * pow(1.0 - ndotv, 3.2);',
+        '  float reflWeight = clamp(0.32 + fresnel * 0.62, 0.32, 0.92);',
+        '  vec3 waterBody = mix(uDeepColor, uShallowColor, 0.35 + 0.22 * w2);',
+        '  vec3 col = mix(waterBody, refl * 1.08, reflWeight);',
+        '  // Subtle natural sun specular shimmer on wave crests (no harsh white bands)',
+        '  vec3 H = normalize(uSunDir + V);',
+        '  float spec = pow(max(dot(N, H), 0.0), 260.0) * 0.55;',
+        '  float specBroad = pow(max(dot(N, H), 0.0), 40.0) * 0.05;',
+        '  col += uSunColor * (spec + specBroad);',
+        '  // Match scene linear aerial-perspective fog',
+        '  float fogFactor = smoothstep(uFogNear, uFogFar, vFogDepth);',
+        '  col = mix(col, uFogColor, fogFactor);',
+        '  gl_FragColor = vec4(col, 1.0);',
+        '  #include <tonemapping_fragment>',
+        '  #include <colorspace_fragment>',
+        '}',
+      ].join('\n');
+      reflMat.needsUpdate = true;
       reflector.rotation.x = -Math.PI / 2;
       reflector.position.set(centerX, field.waterLevel, centerZ);
       group.add(reflector);
       disposables.push(reflGeo, reflector);
-
-      // Subtle translucent rippled pond tint overlay floating 2cm above the mirror plane
-      const waterMat = new THREE.MeshStandardMaterial({
-        color: 0x142c34,
-        emissive: 0x040d12,
-        emissiveIntensity: 0.04,
-        roughness: 0.04,
-        metalness: 0.12,
-        transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-        bumpMap: waterTex ?? undefined,
-        bumpScale: 0.06,
-      });
-      disposables.push(waterMat);
-
-      waterMesh = new THREE.Mesh(waterGeo, waterMat);
-      waterMesh.position.set(centerX, field.waterLevel + 0.025, centerZ);
-      waterMesh.receiveShadow = true;
-      group.add(waterMesh);
+      waterMesh = reflector;
     } else {
       // Stylized / cartoon animated pond water
       const waterMat = new THREE.MeshStandardMaterial({
@@ -1022,6 +1091,9 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     flagPennant,
     updateBeacon,
     update(t: number, windDirRad = 0, windSpeedMs = 0) {
+      if (waterTimeUniform) {
+        waterTimeUniform.value = t;
+      }
       if (waterTex) {
         waterTex.offset.x = (t * 0.035) % 1;
         waterTex.offset.y = (t * 0.022) % 1;

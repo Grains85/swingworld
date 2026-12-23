@@ -6,7 +6,7 @@ import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../ph
 import { launchFromShot } from "../../physics/launch";
 import { createHorizonCylinder } from "../arena/proArenaAssets";
 import { buildNordicSpruce, buildOrganicDeciduousTree } from "../pony/ponyScenery";
-import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
+import { CameraShake, createAaaSceneHandle, REALISTIC_GOLF_POST_CONFIG, type AaaSceneHandle } from "../shared/aaaVisuals";
 import { createGolfBall } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import {
@@ -18,7 +18,7 @@ import {
   type WindMode,
 } from "./course/courseWind";
 import { getGolfLaunchOptions, setGolfLaunchOptions, setVisualStyle, type VisualStyle } from "./course/golfLaunchOptions";
-import { getBarkTexture, getBotanicalLeafClusterTexture, getRealisticSkyTexture, getRoughGrassTuftTexture, type LeafClusterVariant } from "./course/photorealTextures";
+import { getBarkTexture, getBotanicalLeafClusterTexture, getPhotorealGrassNormalTexture, getRealisticSkyTexture, getRoughGrassTuftTexture, type LeafClusterVariant } from "./course/photorealTextures";
 import { ShotTracer3D, TRACER_HEX_CSS, TRACER_PALETTE } from "./course/shotTracer";
 import { FantasyFxSystem } from "./fantasyFx";
 
@@ -527,12 +527,15 @@ export class DrivingRangeMode implements GameMode {
     const isReal = this.visualStyle === "realistic";
     this.horizonMesh.visible = !isReal;
     this.realisticSkyDome.visible = isReal;
-    this.scene.fog = new THREE.Fog(isReal ? 0xbdcfe2 : 0xc6e2f7, isReal ? 175 : 210, isReal ? 460 : 560);
-    this.hemiLight.color.setHex(isReal ? 0x9ec0e6 : 0xcce8ff);
-    this.hemiLight.groundColor.setHex(isReal ? 0x3b4728 : 0x2d5a27);
-    this.hemiLight.intensity = isReal ? 0.92 : 0.88;
-    this.sunLight.color.setHex(isReal ? 0xfff5e4 : 0xfff1d6);
-    this.sunLight.intensity = isReal ? 2.55 : 1.95;
+    this.scene.fog = new THREE.Fog(isReal ? 0xb9cde2 : 0xc6e2f7, isReal ? 135 : 210, isReal ? 395 : 560);
+    this.hemiLight.color.setHex(isReal ? 0x9abbe0 : 0xcce8ff);
+    this.hemiLight.groundColor.setHex(isReal ? 0x344023 : 0x2d5a27);
+    this.hemiLight.intensity = isReal ? 0.84 : 0.88;
+    this.sunLight.color.setHex(isReal ? 0xfff3dd : 0xfff1d6);
+    this.sunLight.intensity = isReal ? 2.85 : 1.95;
+    if (isReal) {
+      this.sunLight.position.set(82, 54, -40);
+    }
     if (this.ctx.renderer) {
       this.ctx.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.ctx.renderer.toneMappingExposure = isReal ? 1.04 : 1.08;
@@ -563,8 +566,18 @@ export class DrivingRangeMode implements GameMode {
 
     const tex = createRealisticRangeTurfTexture();
     if (tex) this.envDisposables.push(tex);
+    const baseNorm = getPhotorealGrassNormalTexture();
+    let grassNorm: THREE.CanvasTexture | null = null;
+    if (baseNorm) {
+      grassNorm = baseNorm.clone();
+      grassNorm.needsUpdate = true;
+      grassNorm.repeat.set(28, 64);
+      this.envDisposables.push(grassNorm);
+    }
     const mat = new THREE.MeshStandardMaterial({
       map: tex ?? undefined,
+      normalMap: grassNorm ?? undefined,
+      normalScale: grassNorm ? new THREE.Vector2(0.46, 0.46) : undefined,
       color: tex ? 0xffffff : 0x3f5d29,
       roughness: 0.92,
       metalness: 0.01,
@@ -1813,6 +1826,10 @@ export class DrivingRangeMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
+    if (this.visualStyle === "realistic") {
+      this.scene.userData.__aaaPost = REALISTIC_GOLF_POST_CONFIG;
+      renderer.toneMappingExposure = 1.08;
+    }
     renderer.render(this.scene, this.camera);
   }
 

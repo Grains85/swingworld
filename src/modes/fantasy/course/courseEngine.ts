@@ -8,7 +8,7 @@ import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFol
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { isKidsMode } from "../../../core/playerProfile";
 import { launchFromShot } from "../../../physics/launch";
-import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
+import { CameraShake, createAaaSceneHandle, REALISTIC_GOLF_POST_CONFIG, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
 import { createSkyDome } from "../../../render/sky";
 import { createHorizonCylinder } from "../../arena/proArenaAssets";
 import { createGolfBall } from "../../shared/golfBallMesh";
@@ -370,7 +370,44 @@ export class FantasyCourseMode implements GameMode {
     this.scene.add(this.builtTerrain.group);
     this.builtFoliage = buildCourseFoliage(this.field, this.visualStyle);
     this.scene.add(this.builtFoliage.group);
+    const hole = this.field.hole;
+    this.positionSunForVisualStyle(
+      (hole.teePos[0] + hole.greenPos[0]) * 0.5,
+      (hole.teePos[1] + hole.greenPos[1]) * 0.5,
+      hole.greenElevation,
+    );
     this.updateTelemetry();
+  }
+
+  private positionSunForVisualStyle(midX: number, midZ: number, targetY: number): void {
+    const isReal = this.visualStyle === "realistic";
+    if (isReal && this.field) {
+      // Dramatic late-morning / golden-afternoon 3/4 cross-lighting (~48 deg off tee line, ~28 deg elev)
+      const az = this.field.teeHeading + 0.84;
+      const horiz = 104;
+      this.sunLight.position.set(midX + Math.sin(az) * horiz, 54, midZ + Math.cos(az) * horiz);
+      this.sunLight.shadow.camera.left = -58;
+      this.sunLight.shadow.camera.right = 58;
+      this.sunLight.shadow.camera.top = 76;
+      this.sunLight.shadow.camera.bottom = -76;
+      this.sunLight.shadow.camera.near = 10;
+      this.sunLight.shadow.camera.far = 250;
+      this.sunLight.shadow.bias = -0.0003;
+      this.sunLight.shadow.normalBias = 0.04;
+      this.sunLight.shadow.camera.updateProjectionMatrix();
+    } else {
+      this.sunLight.position.set(midX + 64, 70, midZ + 48);
+      this.sunLight.shadow.camera.left = -78;
+      this.sunLight.shadow.camera.right = 78;
+      this.sunLight.shadow.camera.top = 82;
+      this.sunLight.shadow.camera.bottom = -82;
+      this.sunLight.shadow.camera.near = 10;
+      this.sunLight.shadow.camera.far = 270;
+      this.sunLight.shadow.bias = -0.00035;
+      this.sunLight.shadow.camera.updateProjectionMatrix();
+    }
+    this.sunLight.target.position.set(midX, targetY, midZ);
+    this.sunLight.target.updateMatrixWorld();
   }
 
     private loadHole(holeIndex: number): void {
@@ -404,12 +441,10 @@ export class FantasyCourseMode implements GameMode {
     // Center shadow frustum over this hole's corridor
     const midX = (hole.teePos[0] + hole.greenPos[0]) * 0.5;
     const midZ = (hole.teePos[1] + hole.greenPos[1]) * 0.5;
-    this.sunLight.position.set(midX + 64, 70, midZ + 48);
+    this.positionSunForVisualStyle(midX, midZ, hole.greenElevation);
     this.horizonPanorama.position.set(midX, 0, midZ);
     this.skyDome.position.set(midX, 0, midZ);
     this.realisticSkyDome.position.set(midX, 0, midZ);
-    this.sunLight.target.position.set(midX, hole.greenElevation, midZ);
-    this.sunLight.target.updateMatrixWorld();
 
     // Initialize every player's lie at the tee box
     const teeY = this.field.sampleHeight(hole.teePos[0], hole.teePos[1]) + 0.16;
@@ -1206,6 +1241,10 @@ export class FantasyCourseMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
+    if (this.visualStyle === "realistic") {
+      this.scene.userData.__aaaPost = REALISTIC_GOLF_POST_CONFIG;
+      renderer.toneMappingExposure = 1.09;
+    }
     renderer.render(this.scene, this.camera);
   }
 

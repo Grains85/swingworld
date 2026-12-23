@@ -71,7 +71,7 @@ export function buildCourseFoliage(
   const rng = makeRng(hole.holeNumber * 31 + theme.charCodeAt(0) * 7);
 
   if (visualStyle === "realistic") {
-    buildRealisticCourseFoliage(group, field, rng, disposables);
+    buildRealisticCourseFoliage(group, field, rng, disposables, updaters);
     return {
       group,
       features,
@@ -1640,6 +1640,7 @@ function buildRealisticCourseFoliage(
   field: CourseField,
   rng: () => number,
   disposables: { dispose(): void }[],
+  updaters: ((t: number) => void)[],
 ): void {
   const { hole, theme, bounds } = field;
   const [teeX, teeZ] = hole.teePos;
@@ -1647,7 +1648,7 @@ function buildRealisticCourseFoliage(
   const isAutumn = theme === "autumn-ridge";
 
   const trees: TreePlacement[] = [];
-  const isClearOfPlay = (x: number, z: number, minFwMargin = 3.2, minTeeDist = 14.5, minWaterClear = 0.25): boolean => {
+  const isClearOfPlay = (x: number, z: number, minFwMargin = 3.2, minTeeDist = 17.5, minWaterClear = 0.22): boolean => {
     const surf = field.sampleSurface(x, z);
     if (surf !== "rough" && surf !== "cliff") return false;
     if (Math.hypot(x - teeX, z - teeZ) < minTeeDist) return false;
@@ -1659,31 +1660,37 @@ function buildRealisticCourseFoliage(
     return true;
   };
 
-  // Zone A: Dense lakeside reflection tree wall right down to the rocky water edge
+  // Zone A: Dense lakeside reflection tree wall right down to the rocky water edge & up the far bank!
   for (const wh of hole.waterHazards) {
-    const bankCount = isAutumn ? 155 : 84;
+    const bankCount = isAutumn ? 320 : 150;
     for (let i = 0; i < bankCount; i++) {
-      const ang = (i / bankCount) * Math.PI * 2 + (rng() - 0.5) * 0.14;
-      const distMult = 1.01 + Math.pow(rng(), 0.75) * 0.62;
+      const ang = (i / bankCount) * Math.PI * 2 + (rng() - 0.5) * 0.12;
+      // 3 dense bands: right at water's edge (1.03..1.16), mid-bank (1.16..1.45), upper slope (1.45..1.95)
+      const band = i % 3;
+      const distMult = band === 0 ? 1.03 + rng() * 0.13 : band === 1 ? 1.15 + rng() * 0.30 : 1.42 + rng() * 0.55;
       const rot = wh.rot ?? 0;
       const lx = Math.cos(ang) * wh.rx * distMult;
       const lz = Math.sin(ang) * wh.rz * distMult;
       const x = wh.x + lx * Math.cos(rot) - lz * Math.sin(rot);
       const z = wh.z + lx * Math.sin(rot) + lz * Math.cos(rot);
       if (x < bounds.minX + 2 || x > bounds.maxX - 2 || z < bounds.minZ + 2 || z > bounds.maxZ - 2) continue;
-      // Keep the fairway-facing near shore open so the mirror lake & its far-bank autumn reflections stay in full view!
+      // Keep ONLY the fairway-facing near shore open so the mirror lake & its lush far-bank autumn trees stay in full view!
       const clBank = field.closestOnCenterline(x, z);
       const clLake = field.closestOnCenterline(wh.x, wh.z);
-      if (clBank.dist < clLake.dist + wh.rx * 0.28) continue;
-      if (!isClearOfPlay(x, z, 2.4, 12.0, 0.08)) continue;
-      const y = field.sampleHeight(x, z);
+      if (clBank.dist < clLake.dist + 2.0) continue;
+      if (clBank.dist < hole.fairwayWidth * 0.5 + 2.4) continue;
+      if (Math.hypot(x - teeX, z - teeZ) < 13.0) continue;
+      if (field.greenNormDist(x, z) < 1.25) continue;
+      const rawY = field.sampleHeight(x, z);
+      if (rawY < field.waterLevel - 0.35) continue;
+      const y = Math.max(field.waterLevel + 0.06, rawY);
       trees.push({
         x,
         y,
         z,
-        scale: 0.92 + rng() * 0.85,
+        scale: band === 0 ? 0.80 + rng() * 0.65 : 0.96 + rng() * 0.92,
         rotY: rng() * Math.PI * 2,
-        lean: (rng() - 0.5) * 0.12,
+        lean: (rng() - 0.5) * 0.10,
         tint: rng(),
       });
     }
@@ -1753,7 +1760,7 @@ function buildRealisticCourseFoliage(
   }
 
   buildRealisticBotanicalForest(parent, trees, isAutumn, disposables);
-  buildRealisticGroundDetails(parent, field, rng, disposables);
+  buildRealisticGroundDetails(parent, field, rng, disposables, updaters);
 }
 
 function buildRealisticBotanicalForest(
@@ -1822,20 +1829,20 @@ function buildRealisticBotanicalForest(
   };
   for (const tr of trees) {
     if (isAutumn) {
-      if (tr.tint < 0.23) buckets["autumn-orange"].push(tr);
-      else if (tr.tint < 0.47) buckets["autumn-gold"].push(tr);
-      else if (tr.tint < 0.64) buckets["autumn-crimson"].push(tr);
+      if (tr.tint < 0.22) buckets["autumn-orange"].push(tr);
+      else if (tr.tint < 0.48) buckets["autumn-gold"].push(tr);
+      else if (tr.tint < 0.60) buckets["autumn-crimson"].push(tr);
       else if (tr.tint < 0.84) buckets["autumn-olive"].push(tr);
       else buckets.deciduous.push(tr);
     } else {
-      if (tr.tint < 0.42) buckets["autumn-olive"].push(tr);
-      else if (tr.tint < 0.74) buckets.deciduous.push(tr);
-      else if (tr.tint < 0.88) buckets["autumn-gold"].push(tr);
+      if (tr.tint < 0.44) buckets["autumn-olive"].push(tr);
+      else if (tr.tint < 0.78) buckets.deciduous.push(tr);
+      else if (tr.tint < 0.90) buckets["autumn-gold"].push(tr);
       else buckets["autumn-orange"].push(tr);
     }
   }
 
-  const leafCardGeo = new THREE.PlaneGeometry(4.85, 4.85);
+  const leafCardGeo = new THREE.PlaneGeometry(4.45, 4.45);
   disposables.push(leafCardGeo);
 
   const cardOffsets: [number, number, number, number, number, number][] = [
@@ -1916,20 +1923,43 @@ function buildRealisticGroundDetails(
   field: CourseField,
   rng: () => number,
   disposables: { dispose(): void }[],
+  updaters: ((t: number) => void)[],
 ): void {
   const { hole } = field;
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
 
-  // 1. Tall Golden Fescue & Wildflower Rough
+  // 1. Delicate Wispy Golden Fescue Rough with Gentle Wind Sway
   const fescueTex = getRoughGrassTuftTexture("fescue");
-  const fescueGeo = buildCrossedCardGeometry(1.45, 1.05);
+  const fescueGeo = buildCrossedCardGeometry(1.55, 0.92);
+  const fescueTime = { value: 0 };
   const fescueMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: fescueTex ?? undefined,
-    alphaTest: 0.34,
+    alphaTest: 0.24,
     side: THREE.DoubleSide,
     roughness: 0.92,
+  });
+  fescueMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = fescueTime;
+    shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      [
+        '#include <begin_vertex>',
+        'float swayMask = clamp(position.y, 0.0, 1.0);',
+        'float instPhase = 0.0;',
+        '#ifdef USE_INSTANCING',
+        'instPhase = instanceMatrix[3][0] * 0.23 + instanceMatrix[3][2] * 0.19;',
+        '#endif',
+        'float breeze = sin(uWindTime * 1.85 + instPhase) * 0.11 + cos(uWindTime * 2.9 + instPhase * 1.7) * 0.04;',
+        'transformed.x += breeze * swayMask * swayMask;',
+        'transformed.z += breeze * 0.45 * swayMask * swayMask;',
+      ].join('\n'),
+    );
+  };
+  updaters.push((t) => {
+    fescueTime.value = t;
   });
   disposables.push(fescueGeo, fescueMat);
 
@@ -1938,38 +1968,39 @@ function buildRealisticGroundDetails(
   const cosH = Math.cos(field.teeHeading);
   const sinH = Math.sin(field.teeHeading);
 
-  for (let i = 0; i < 950 && tufts.length < 420; i++) {
-    const side = rng() < 0.62 ? 1 : -1;
-    const localForward = -6 + rng() * 34;
-    const localSide = side * (3.2 + Math.pow(rng(), 0.85) * 16.5);
+  for (let i = 0; i < 950 && tufts.length < 390; i++) {
+    const side = rng() < 0.60 ? 1 : -1;
+    const localForward = -5 + rng() * 34;
+    const localSide = side * (3.6 + Math.pow(rng(), 0.85) * 16.5);
     const x = teeX + sinH * localForward + cosH * localSide;
     const z = teeZ - cosH * localForward + sinH * localSide;
     if (field.sampleSurface(x, z) !== "rough") continue;
     const y = field.sampleHeight(x, z);
     if (y < field.waterLevel + 0.18) continue;
-    tufts.push([x, y, z, 0.78 + rng() * 0.82, rng()]);
+    tufts.push([x, y, z, 0.64 + rng() * 0.62, rng()]);
   }
 
   for (let i = 0; i < 4200 && tufts.length < 1950; i++) {
     const s = field.samples[Math.floor(rng() * field.samples.length)];
     const side = rng() < 0.5 ? -1 : 1;
-    const offset = hole.fairwayWidth * 0.5 + 0.6 + Math.pow(rng(), 1.25) * 28;
+    const offset = hole.fairwayWidth * 0.5 + 0.7 + Math.pow(rng(), 1.25) * 28;
     const x = s.x + -s.tz * offset * side + (rng() - 0.5) * 5;
     const z = s.z + s.tx * offset * side + (rng() - 0.5) * 5;
     if (field.sampleSurface(x, z) !== "rough") continue;
     const y = field.sampleHeight(x, z);
     if (y < field.waterLevel + 0.18) continue;
-    tufts.push([x, y, z, 0.72 + rng() * 0.92, rng()]);
+    tufts.push([x, y, z, 0.68 + rng() * 0.72, rng()]);
   }
 
   if (tufts.length > 0) {
     const tuftInst = new THREE.InstancedMesh(fescueGeo, fescueMat, tufts.length);
-    const fescueTints = [0xf5ebd2, 0xe8d9b4, 0xdccaa0, 0xefe3c2, 0xd4c498];
+    tuftInst.receiveShadow = true;
+    const fescueTints = [0xebe0c4, 0xded0ad, 0xd4c39b, 0xe4d7b6, 0xcab990];
     for (let i = 0; i < tufts.length; i++) {
       const [x, y, z, sc, tint] = tufts[i];
       dummy.position.set(x, y - 0.08, z);
-      dummy.rotation.set(0, tint * Math.PI * 2, 0);
-      dummy.scale.set(sc * 1.22, sc, sc * 1.22);
+      dummy.rotation.set((tint - 0.5) * 0.16, tint * Math.PI * 2, ((tint * 7.3) % 1 - 0.5) * 0.16);
+      dummy.scale.set(sc * 1.18, sc * (0.88 + (tint * 3.1 % 0.34)), sc * 1.18);
       dummy.updateMatrix();
       tuftInst.setMatrixAt(i, dummy.matrix);
       color.setHex(fescueTints[Math.floor(tint * fescueTints.length) % fescueTints.length]);
@@ -1980,37 +2011,37 @@ function buildRealisticGroundDetails(
     parent.add(tuftInst);
   }
 
-  // 2. Dark Rocky / Cobblestone Shoreline Rim around Water Hazards
+  // 2. Dark Wet Pebble / Cobblestone Shoreline Bank around Water Hazards
   if (hole.waterHazards.length > 0) {
-    const rockGeo = new THREE.DodecahedronGeometry(0.48, 1);
+    const rockGeo = new THREE.DodecahedronGeometry(0.46, 1);
     const rockMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.94,
-      metalness: 0.04,
+      roughness: 0.64,
+      metalness: 0.06,
     });
     disposables.push(rockGeo, rockMat);
 
     const rocks: [number, number, number, number, number, number][] = [];
     for (const wh of hole.waterHazards) {
-      const count = 135;
+      const count = 230;
       for (let i = 0; i < count; i++) {
-        const ang = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.09;
-        const radScale = 0.94 + rng() * 0.14;
+        const ang = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.08;
+        const radScale = 0.93 + rng() * 0.15;
         const rot = wh.rot ?? 0;
         const lx = Math.cos(ang) * wh.rx * radScale;
         const lz = Math.sin(ang) * wh.rz * radScale;
         const x = wh.x + lx * Math.cos(rot) - lz * Math.sin(rot);
         const z = wh.z + lx * Math.sin(rot) + lz * Math.cos(rot);
         const y = field.sampleHeight(x, z);
-        if (y < field.waterLevel - 0.55 || y > field.waterLevel + 0.85) continue;
-        rocks.push([x, Math.max(field.waterLevel - 0.06, y - 0.05), z, 0.55 + rng() * 1.15, rng(), rng()]);
+        if (y < field.waterLevel - 0.65 || y > field.waterLevel + 0.95) continue;
+        rocks.push([x, Math.max(field.waterLevel - 0.05, y - 0.06), z, 0.45 + rng() * 1.18, rng(), rng()]);
       }
     }
 
     if (rocks.length > 0) {
       const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rocks.length);
       rockInst.receiveShadow = true;
-      const rockTints = [0x4c4842, 0x3b3833, 0x5c554c, 0x33312d, 0x665e54];
+      const rockTints = [0x2a2825, 0x35322d, 0x413c35, 0x22211e, 0x4d463e];
       for (let i = 0; i < rocks.length; i++) {
         const [x, y, z, sc, r1, r2] = rocks[i];
         dummy.position.set(x, y, z);

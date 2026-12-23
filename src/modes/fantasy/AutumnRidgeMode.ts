@@ -17,7 +17,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       { x: -13, z: -153, rx: 5.4, rz: 3.8, rot: -0.18 },
     ],
     waterHazards: [
-      { x: -24, z: -56, rx: 22, rz: 50, rot: 0.10, kind: "pond" },
+      { x: -24, z: -58, rx: 23, rz: 52, rot: 0.08, kind: "pond" },
     ],
     mounds: [
       { x: -6, z: -202, radius: 80, height: 24 },

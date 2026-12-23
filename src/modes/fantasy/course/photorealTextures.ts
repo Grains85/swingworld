@@ -154,6 +154,63 @@ export function getPhotorealGrassBumpTexture(): THREE.CanvasTexture | null {
   return finalizeTexture(key, c, { srgb: false, repeat: true, anisotropy: 8 });
 }
 
+/**
+ * Tangent-space micro-normal map for realistic golf turf & rough grass blades.
+ * Gives directional sunlight crisp micro-sheen and depth across undulating fairways.
+ */
+export function getPhotorealGrassNormalTexture(): THREE.CanvasTexture | null {
+  const key = "photoreal-grass-normal-v2";
+  if (cache.has(key)) return cache.get(key)!;
+  const pair = makeCanvas(512, 512);
+  if (!pair) return null;
+  const [c, ctx] = pair;
+  const rng = makeRng(9931);
+
+  const size = 512;
+  const h = new Float32Array(size * size);
+  for (let i = 0; i < 18000; i++) {
+    const x0 = Math.floor(rng() * size);
+    const y0 = Math.floor(rng() * size);
+    const len = 3 + Math.floor(rng() * 7);
+    const ang = -Math.PI * 0.5 + (rng() - 0.5) * 2.1;
+    const dx = Math.cos(ang);
+    const dy = Math.sin(ang);
+    const amp = 0.35 + rng() * 0.65;
+    for (let s = 0; s < len; s++) {
+      const px = ((Math.round(x0 + dx * s) % size) + size) % size;
+      const py = ((Math.round(y0 + dy * s) % size) + size) % size;
+      const t = 1 - s / len;
+      h[py * size + px] = Math.min(1.8, h[py * size + px] + amp * (0.4 + 0.6 * t));
+    }
+  }
+
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  const strength = 2.2;
+  for (let y = 0; y < size; y++) {
+    const ym = (y - 1 + size) % size;
+    const yp = (y + 1) % size;
+    for (let x = 0; x < size; x++) {
+      const xm = (x - 1 + size) % size;
+      const xp = (x + 1) % size;
+      const gx = (h[y * size + xp] - h[y * size + xm]) * strength;
+      const gy = (h[yp * size + x] - h[ym * size + x]) * strength;
+      let nx = -gx;
+      let ny = -gy;
+      let nz = 1.0;
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      nx *= inv; ny *= inv; nz *= inv;
+      const idx = (y * size + x) * 4;
+      d[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      d[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      d[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return finalizeTexture(key, c, { srgb: false, repeat: true, anisotropy: 8 });
+}
+
 // ---------------------------------------------------------------------------
 // 2. Alpha-Cutout Botanical Leaf-Cluster Card (512x512)
 //    Hundreds of layered organic leaves on woody twig forks — makes trees look
@@ -207,18 +264,23 @@ export function getBotanicalLeafClusterTexture(
     }
   }
 
-  // Palette per botanical variant: [deepShadow, midDark, midBright, sunlitHighlight, accent]
+  // Natural, desaturated photographic palettes (earthy New England / Nordic autumn woodland)
   const palettes: Record<LeafClusterVariant, string[]> = {
-    deciduous: ["#193a14", "#244f1c", "#326924", "#46832b", "#649e35", "#7cb63f"],
+    deciduous: ["#142411", "#1e3618", "#2a3e22", "#395228", "#4d6631", "#61793c"],
     blossom: ["#1f4b20", "#2f6b2c", "#448938", "#65aa48", "#f7b5d0", "#ffd9ea"],
     tropical: ["#113514", "#1b4f1b", "#266b22", "#388829", "#52a332", "#74bd42"],
     candy: ["#1f5c30", "#2d783d", "#44964d", "#67b863", "#f4a7cb", "#b8ebd4"],
-    "autumn-orange": ["#4a1e0c", "#7c3312", "#a84817", "#c95f1e", "#de7b2a", "#eba042"],
-    "autumn-gold": ["#594414", "#82641a", "#a88322", "#c7a02c", "#ddba3f", "#edd266"],
-    "autumn-crimson": ["#3d1212", "#691d19", "#8f271e", "#b03425", "#c9492e", "#de683e"],
-    "autumn-olive": ["#1a2b14", "#273f1b", "#355323", "#48682c", "#5e7d34", "#78913e"],
+    // Muted burnt sienna & warm russet (zero neon orange)
+    "autumn-orange": ["#27140b", "#442212", "#623218", "#7d401e", "#8e4822", "#a86034"],
+    // Weathered golden ochre & dusty bronze (zero lemon yellow)
+    "autumn-gold": ["#2d2310", "#4b3919", "#6e502c", "#8a6b2e", "#b38b38", "#c29e4c"],
+    // Deep russet & warm chestnut-umber (zero candy crimson)
+    "autumn-crimson": ["#24100c", "#3f1b13", "#5a271a", "#7a3b1e", "#8a4829", "#9c5938"],
+    // Muted olive-moss & deep forest pine
+    "autumn-olive": ["#142010", "#1f3018", "#2a3e22", "#3b4c25", "#4d5c2b", "#627038"],
   };
   const cols = palettes[variant];
+  const isAutumnVar = variant.startsWith("autumn-") || variant === "deciduous";
 
   const drawLeaf = (
     x: number,
@@ -228,61 +290,76 @@ export function getBotanicalLeafClusterTexture(
     ang: number,
     fill: string,
     vein: string,
+    lobed: boolean,
   ) => {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(ang);
     ctx.fillStyle = fill;
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(len * 0.28, -wid, len * 0.72, -wid * 0.78, len, 0);
-    ctx.bezierCurveTo(len * 0.72, wid * 0.78, len * 0.28, wid, 0, 0);
+    if (lobed) {
+      ctx.moveTo(0, 0);
+      ctx.lineTo(len * 0.25, -wid * 0.88);
+      ctx.lineTo(len * 0.42, -wid * 0.42);
+      ctx.lineTo(len * 0.68, -wid * 0.92);
+      ctx.lineTo(len * 0.78, -wid * 0.35);
+      ctx.lineTo(len, 0);
+      ctx.lineTo(len * 0.78, wid * 0.35);
+      ctx.lineTo(len * 0.68, wid * 0.92);
+      ctx.lineTo(len * 0.42, wid * 0.42);
+      ctx.lineTo(len * 0.25, wid * 0.88);
+    } else {
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(len * 0.28, -wid, len * 0.72, -wid * 0.74, len, 0);
+      ctx.bezierCurveTo(len * 0.72, wid * 0.74, len * 0.28, wid, 0, 0);
+    }
     ctx.closePath();
     ctx.fill();
 
-    // Subtle central midrib vein for botanical crispness
     ctx.strokeStyle = vein;
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 0.85;
     ctx.beginPath();
     ctx.moveTo(len * 0.08, 0);
-    ctx.lineTo(len * 0.86, 0);
+    ctx.lineTo(len * 0.84, 0);
     ctx.stroke();
     ctx.restore();
   };
 
-  // Pass 1: Deep interior shadowed leaves (creates rich volume & depth)
-  const leafCount = variant === "tropical" ? 290 : 340;
+  // Hundreds of smaller, crisp overlapping leaves with dark inner-canopy AO
+  const leafCount = variant === "tropical" ? 290 : isAutumnVar ? 560 : 380;
   for (let i = 0; i < leafCount; i++) {
-    const layer = i / leafCount; // 0 = deep interior, 1 = sunlit outer tips
-    // Cluster distribution with organic silhouette gaps
+    const layer = i / leafCount;
     const clusterAngle = rng() * Math.PI * 2;
-    const lobe = 0.78 + 0.22 * Math.sin(clusterAngle * 5 + 0.7);
-    const radius = Math.pow(rng(), 0.62) * 195 * lobe;
+    const lobe = 0.74 + 0.20 * Math.sin(clusterAngle * 5 + 0.7) + 0.08 * Math.cos(clusterAngle * 9 - 0.4);
+    const radius = Math.pow(rng(), 0.58) * 198 * lobe;
     const lx = cx + Math.cos(clusterAngle) * radius;
     const ly = cy + Math.sin(clusterAngle) * radius * 0.94;
 
-    const len = (variant === "tropical" ? 30 : 22) + rng() * (variant === "tropical" ? 28 : 22);
-    const wid = len * (variant === "tropical" ? 0.34 : 0.42);
-    const ang = clusterAngle + (rng() - 0.5) * 1.45;
+    const len = variant === "tropical"
+      ? 30 + rng() * 28
+      : isAutumnVar
+        ? 11 + rng() * 13
+        : 18 + rng() * 18;
+    const wid = len * (variant === "tropical" ? 0.34 : isAutumnVar ? 0.48 : 0.42);
+    const ang = clusterAngle + (rng() - 0.5) * 2.1;
 
     let colorIdx: number;
-    if (layer < 0.28) {
-      colorIdx = rng() < 0.55 ? 0 : 1;
-    } else if (layer < 0.65) {
+    if (layer < 0.30) {
+      colorIdx = rng() < 0.65 ? 0 : 1;
+    } else if (layer < 0.68) {
       colorIdx = rng() < 0.5 ? 1 : 2;
-    } else if (layer < 0.88) {
+    } else if (layer < 0.90) {
       colorIdx = rng() < 0.55 ? 3 : 4;
     } else {
-      // Sunlit outer rim & occasional blossom/highlight
-      colorIdx = rng() < 0.55 ? 4 : 5;
+      colorIdx = rng() < 0.6 ? 4 : 5;
     }
-    // Bias upper leaves brighter (sun from above)
-    if (ly < cy - 45 && colorIdx < 3 && rng() < 0.5) colorIdx++;
-    if (ly > cy + 55 && colorIdx > 1 && rng() < 0.5) colorIdx--;
+    if (ly < cy - 42 && colorIdx < 4 && rng() < 0.45) colorIdx++;
+    if (ly > cy + 48 && colorIdx > 0 && rng() < 0.52) colorIdx--;
+    if (radius < 78 && colorIdx > 1 && rng() < 0.55) colorIdx--;
 
     const fill = cols[Math.max(0, Math.min(cols.length - 1, colorIdx))];
-    const vein = colorIdx >= 4 ? "rgba(255,255,230,0.22)" : "rgba(15,35,12,0.28)";
-    drawLeaf(lx, ly, len, wid, ang, fill, vein);
+    const vein = colorIdx >= 4 ? "rgba(245,236,210,0.16)" : "rgba(12,18,8,0.28)";
+    drawLeaf(lx, ly, len, wid, ang, fill, vein, isAutumnVar && rng() < 0.62);
   }
 
   return finalizeTexture(key, c, { srgb: true, repeat: false, anisotropy: 8 });
@@ -367,14 +444,69 @@ export function getPalmFrondTexture(): THREE.CanvasTexture | null {
 export function getRoughGrassTuftTexture(
   variant: GrassTuftVariant = "grass",
 ): THREE.CanvasTexture | null {
-  const key = `rough-grass-tuft-${variant}`;
+  const key = `rough-grass-tuft-v2-${variant}`;
   if (cache.has(key)) return cache.get(key)!;
-  const pair = makeCanvas(256, 256);
+  const isFescue = variant === "fescue";
+  const W = isFescue ? 512 : 256;
+  const H = isFescue ? 512 : 256;
+  const pair = makeCanvas(W, H);
   if (!pair) return null;
   const [c, ctx] = pair;
-  const rng = makeRng(variant === "grass" ? 5111 : variant === "reeds" ? 6222 : variant === "pastel" ? 7333 : variant === "fescue" ? 9555 : 8444);
+  const rng = makeRng(variant === "grass" ? 5111 : variant === "reeds" ? 6222 : variant === "pastel" ? 7333 : isFescue ? 9557 : 8444);
 
-  ctx.clearRect(0, 0, 256, 256);
+  ctx.clearRect(0, 0, W, H);
+
+  if (isFescue) {
+    // 165 delicate, ultra-fine wispy arching dry-gold fescue blades (no thick broomsticks)
+    for (let i = 0; i < 165; i++) {
+      const bx = 56 + rng() * 400;
+      const by = 508;
+      const h = 140 + Math.pow(rng(), 0.78) * 310;
+      const outDir = (bx - 256) / 256;
+      const lean = outDir * (65 + rng() * 115) + (rng() - 0.5) * 95;
+      const droop = 18 + rng() * 48;
+      const baseW = 1.6 + rng() * 2.1;
+
+      const tipX = bx + lean;
+      const tipY = by - h + droop;
+      const c1x = bx + lean * 0.22;
+      const c1y = by - h * 0.58;
+      const c2x = bx + lean * 0.72;
+      const c2y = by - h * 1.04;
+
+      const warm = rng();
+      const grad = ctx.createLinearGradient(bx, by, tipX, tipY);
+      grad.addColorStop(0, "#242412");
+      grad.addColorStop(0.35, warm < 0.45 ? "#4a4322" : warm < 0.8 ? "#584f29" : "#3d4620");
+      grad.addColorStop(0.78, warm < 0.5 ? "#8b7a42" : "#9c894d");
+      grad.addColorStop(1, warm < 0.16 ? "#c7b996" : warm < 0.26 ? "#b89da3" : "#baa76a");
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(bx - baseW * 0.5, by);
+      ctx.bezierCurveTo(c1x - baseW * 0.36, c1y, c2x - baseW * 0.14, c2y, tipX, tipY);
+      ctx.bezierCurveTo(c2x + baseW * 0.14, c2y, c1x + baseW * 0.36, c1y, bx + baseW * 0.5, by);
+      ctx.closePath();
+      ctx.fill();
+
+      // Delicate feathery seed-plume wisps on tallest arching stems
+      if (h > 315 && rng() < 0.22) {
+        ctx.strokeStyle = rng() < 0.32 ? "rgba(186, 154, 164, 0.72)" : "rgba(218, 206, 174, 0.76)";
+        ctx.lineWidth = 1.1;
+        for (let p = 0; p < 5; p++) {
+          const t = 0.78 + p * 0.048;
+          const sx = bx + lean * t;
+          const sy = by - h * (0.94 + (1 - t) * 0.06) + droop * t * t;
+          const side = p % 2 === 0 ? 1 : -1;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + side * (4 + rng() * 6), sy - (2 + rng() * 4));
+          ctx.stroke();
+        }
+      }
+    }
+    return finalizeTexture(key, c, { srgb: true, repeat: false, anisotropy: 8 });
+  }
 
   const count = variant === "reeds" ? 54 : 68;
   for (let i = 0; i < count; i++) {
@@ -393,13 +525,6 @@ export function getRoughGrassTuftTexture(
       grad.addColorStop(0, "#1d522a");
       grad.addColorStop(0.6, "#3b8c48");
       grad.addColorStop(1, rng() < 0.25 ? "#f5b5d8" : "#7acc66");
-    } else if (variant === "fescue") {
-      // Natural golden-ochre tall fescue rough with occasional dusty-pink / cream wildflower tips
-      const warm = rng();
-      grad.addColorStop(0, "#2f2c15");
-      grad.addColorStop(0.45, warm < 0.5 ? "#5c5024" : "#6b5a28");
-      grad.addColorStop(0.82, warm < 0.4 ? "#8d7838" : "#a38c46");
-      grad.addColorStop(1, warm < 0.14 ? "#c996a8" : warm < 0.24 ? "#dfd4b8" : "#bca55a");
     } else if (variant === "reeds") {
       grad.addColorStop(0, "#1c3d18");
       grad.addColorStop(0.55, "#3b6c26");
@@ -418,18 +543,6 @@ export function getRoughGrassTuftTexture(
     ctx.closePath();
     ctx.fill();
 
-    // Delicate dusty-pink & cream wildflower tips on golden fescue (matching reference foreground!)
-    if (variant === "fescue" && h > 135 && rng() < 0.18) {
-      ctx.fillStyle = rng() < 0.65 ? "#c88ea3" : "#e6dac0";
-      const fx = bx + lean * 0.94;
-      const fy = by - h + 8;
-      for (let p = 0; p < 3; p++) {
-        ctx.beginPath();
-        ctx.arc(fx + (rng() - 0.5) * 9, fy + (rng() - 0.5) * 9, 2.8 + rng() * 2.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    // Occasional reed seed head on tall shoreline reeds
     if (variant === "reeds" && h > 195 && rng() < 0.22) {
       ctx.fillStyle = "#5c3b20";
       ctx.beginPath();
@@ -1287,44 +1400,78 @@ export function getStudioEnvTexture(): THREE.CanvasTexture | null {
 // ---------------------------------------------------------------------------
 
 export function getRealisticSkyTexture(): THREE.CanvasTexture | null {
-  const key = "realistic-daylight-cirrus-sky";
+  const key = "realistic-daylight-cirrus-sky-v2";
   if (cache.has(key)) return cache.get(key)!;
   const pair = makeCanvas(1024, 512);
   if (!pair) return null;
   const [c, ctx] = pair;
-  const rng = makeRng(88421);
+  const rng = makeRng(88427);
 
   // Equirectangular sky dome: y=0 zenith, y=256 horizon, y=512 nadir
   const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, "#2f67b2");
-  grad.addColorStop(0.22, "#548fd1");
-  grad.addColorStop(0.40, "#8abbe6");
-  grad.addColorStop(0.49, "#c6dff5");
-  grad.addColorStop(0.53, "#dceaf6");
-  grad.addColorStop(0.62, "#566b42");
-  grad.addColorStop(1.0, "#2d3c20");
+  grad.addColorStop(0.0, "#2c5ca4");
+  grad.addColorStop(0.18, "#4c7ec2");
+  grad.addColorStop(0.34, "#74a2d8");
+  grad.addColorStop(0.44, "#98bce2");
+  grad.addColorStop(0.495, "#cfe1f0");
+  grad.addColorStop(0.525, "#c0d3e4");
+  grad.addColorStop(0.60, "#465535");
+  grad.addColorStop(1.0, "#26331b");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
 
-  // Soft wispy high-altitude cirrus cloud streaks across upper hemisphere (y: 35..225)
-  for (let i = 0; i < 64; i++) {
+  // Layer 1: High-altitude silky cirrus bands
+  for (let i = 0; i < 72; i++) {
     const cx = rng() * 1024;
-    const cy = 48 + Math.pow(rng(), 0.72) * 185;
-    const rx = 55 + rng() * 165;
-    const ry = 4 + rng() * 18;
-    const alpha = 0.04 + rng() * 0.095;
-    const g = ctx.createRadialGradient(cx, cy, ry * 0.2, cx, cy, rx);
-    g.addColorStop(0, "rgba(246, 249, 255, " + alpha.toFixed(3) + ")");
-    g.addColorStop(0.45, "rgba(235, 242, 252, " + (alpha * 0.55).toFixed(3) + ")");
-    g.addColorStop(1, "rgba(235, 242, 252, 0)");
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(1, ry / rx);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(0, 0, rx, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    const cy = 62 + Math.pow(rng(), 0.78) * 168;
+    const rx = 68 + rng() * 190;
+    const ry = 5 + rng() * 19;
+    const alpha = 0.08 + rng() * 0.18;
+    const g = ctx.createRadialGradient(cx, cy, ry * 0.18, cx, cy, rx);
+    g.addColorStop(0, "rgba(248, 250, 255, " + alpha.toFixed(3) + ")");
+    g.addColorStop(0.5, "rgba(235, 242, 250, " + (alpha * 0.55).toFixed(3) + ")");
+    g.addColorStop(1, "rgba(235, 242, 250, 0)");
+    for (const ox of [-1024, 0, 1024]) {
+      ctx.save();
+      ctx.translate(cx + ox, cy);
+      ctx.scale(1, ry / rx);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Layer 2: Soft layered fair-weather cumulus banks along mid-to-low sky
+  for (let i = 0; i < 24; i++) {
+    const baseX = rng() * 1024;
+    const baseY = 166 + rng() * 72;
+    const puffs = 5 + Math.floor(rng() * 5);
+    const bankSpan = 42 + rng() * 88;
+    const bankAlpha = 0.22 + rng() * 0.24;
+    for (let p = 0; p < puffs; p++) {
+      const px = baseX + (p / (puffs - 1) - 0.5) * bankSpan + (rng() - 0.5) * 14;
+      const py = baseY - Math.sin((p / Math.max(1, puffs - 1)) * Math.PI) * (8 + rng() * 14);
+      const r = 14 + rng() * 24;
+      for (const ox of [-1024, 0, 1024]) {
+        const sg = ctx.createRadialGradient(px + ox, py + r * 0.28, r * 0.1, px + ox, py + r * 0.28, r * 1.05);
+        sg.addColorStop(0, "rgba(176, 194, 216, " + (bankAlpha * 0.55).toFixed(3) + ")");
+        sg.addColorStop(1, "rgba(176, 194, 216, 0)");
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(px + ox, py + r * 0.28, r * 1.05, 0, Math.PI * 2);
+        ctx.fill();
+        const lg = ctx.createRadialGradient(px + ox, py - r * 0.12, r * 0.1, px + ox, py, r);
+        lg.addColorStop(0, "rgba(252, 252, 255, " + bankAlpha.toFixed(3) + ")");
+        lg.addColorStop(0.55, "rgba(242, 246, 252, " + (bankAlpha * 0.55).toFixed(3) + ")");
+        lg.addColorStop(1, "rgba(242, 246, 252, 0)");
+        ctx.fillStyle = lg;
+        ctx.beginPath();
+        ctx.arc(px + ox, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   return finalizeTexture(key, c, { srgb: true, repeat: false, anisotropy: 4 });
