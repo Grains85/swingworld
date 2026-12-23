@@ -1509,8 +1509,45 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
   transform: translateY(-1px);
 }
 
+.gsp-course-action {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.gsp-course-list.grid-view .gsp-course-action {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.gsp-range-btn {
+  min-width: 136px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(34, 211, 238, 0.72);
+  background: rgba(6, 182, 212, 0.16);
+  color: #67e8f9;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  cursor: pointer;
+  transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.gsp-range-btn:hover {
+  background: rgba(6, 182, 212, 0.30);
+  border-color: #67e8f9;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.gsp-course-list.grid-view .gsp-range-btn {
+  flex: 1 1 120px;
+}
+
 .gsp-course-list.grid-view .gsp-play-btn {
-  width: 100%;
+  flex: 1 1 120px;
 }
 
 .gsp-sidebar {

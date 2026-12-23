@@ -96,6 +96,7 @@ export class Game {
       onPlayAgain: () => this.restartMode(),
       onPointer: (clientX, side) => this.firePointer(clientX, side),
       onMenuChoice: (index) => this.selectMenuChoice(index),
+      onLaunchMode: (modeId) => this.enter(modeId),
     });
 
     this.input = new KeyboardControls(this.bus, {

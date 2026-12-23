@@ -592,4 +592,63 @@ export function buildCourseLivingWorld(
       });
     }
   }
+
+  // =========================================================================
+  // 9. ROBOTFABRIKEN (robot-golf): Pulsing Charging Pylons & Hovering Factory Drones!
+  // =========================================================================
+  if (theme === "robot-golf") {
+    const pylonGeo = new THREE.CylinderGeometry(0.32, 0.52, 4.2, 8);
+    const capGeo = new THREE.SphereGeometry(0.55, 10, 8);
+    const droneBodyGeo = new THREE.BoxGeometry(1.6, 0.65, 1.2);
+    const rotorGeo = new THREE.BoxGeometry(1.4, 0.08, 0.18);
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.65 });
+    const cyanMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.0, roughness: 0.2 });
+    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35, metalness: 0.4 });
+    disposables.push(pylonGeo, capGeo, droneBodyGeo, rotorGeo, steelMat, cyanMat, orangeMat);
+
+    // Charging pylons framing the fairway
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const [px, pz] = sidePos(24 + i * 22, side * (hole.fairwayWidth * 0.5 + 5.2));
+      const py = field.sampleHeight(px, pz);
+      const pylon = new THREE.Group();
+      pylon.position.set(px, py, pz);
+      const post = new THREE.Mesh(pylonGeo, steelMat);
+      post.position.y = 2.1;
+      post.castShadow = true;
+      const orb = new THREE.Mesh(capGeo, cyanMat);
+      orb.position.y = 4.45;
+      pylon.add(post, orb);
+      parent.add(pylon);
+      updaters.push((t) => {
+        orb.scale.setScalar(0.88 + Math.sin(t * 3.8 + i) * 0.18);
+      });
+    }
+
+    // Zippy Hovering Delivery Drones soaring overhead!
+    for (let i = 0; i < 3; i++) {
+      const drone = new THREE.Group();
+      const body = new THREE.Mesh(droneBodyGeo, orangeMat);
+      const lens = new THREE.Mesh(capGeo, cyanMat);
+      lens.scale.setScalar(0.45);
+      lens.position.set(0, -0.15, 0.58);
+      const rotL = new THREE.Mesh(rotorGeo, steelMat);
+      rotL.position.set(-0.95, 0.45, 0);
+      const rotR = new THREE.Mesh(rotorGeo, steelMat);
+      rotR.position.set(0.95, 0.45, 0);
+      drone.add(body, lens, rotL, rotR);
+      parent.add(drone);
+      const ang0 = i * 2.1 + rng();
+      updaters.push((t) => {
+        const ang = t * (0.48 + i * 0.1) + ang0;
+        const r = 24 + i * 10;
+        const dx = midX + Math.cos(ang) * r;
+        const dz = midZ + Math.sin(ang) * r;
+        drone.position.set(dx, hole.greenElevation + 14 + i * 3.5 + Math.sin(t * 2.4 + i) * 1.4, dz);
+        drone.rotation.y = -ang;
+        rotL.rotation.y = t * 24;
+        rotR.rotation.y = -t * 24;
+      });
+    }
+  }
 }

@@ -27,7 +27,8 @@ export type PlayableModeId =
   | "candy-land"
   | "minecraft-golf"
   | "pvz-golf"
-  | "horse-golf";
+  | "horse-golf"
+  | "robot-golf";
 
 export type GameDef = {
   id: string;

@@ -223,6 +223,59 @@ export class FantasyFxSystem {
     this.warpRingFlash(pos, 0xfb923c, 1.0, 8.0 * intensity);
   }
 
+
+  /** Hilarious multi-layered 3D robot explosion: flying metal debris/gears, bright orange/cyan sparks, smoke puffs & shockwave! */
+  robotExplosion(pos: THREE.Vector3): void {
+    const sparkColors = [0xff6b00, 0xfacc15, 0x22d3ee, 0xff3b30, 0xffffff];
+    for (let i = 0; i < 34; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 4.5 + Math.random() * 11.5;
+      this.spawn(
+        this.octaGeo,
+        this.getMat(sparkColors[i % sparkColors.length], 1.15, 0.2, 0.2),
+        pos.clone(),
+        new THREE.Vector3(Math.cos(ang) * spd, 4.5 + Math.random() * 9.5, Math.sin(ang) * spd),
+        0.55 + Math.random() * 0.45,
+        15,
+        1.1,
+        0.05,
+      );
+    }
+    const partColors = [0xef4444, 0xfacc15, 0x06b6d4, 0x94a3b8, 0x334155, 0xf97316];
+    for (let i = 0; i < 18; i++) {
+      const ang = (i / 18) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const spd = 3.2 + Math.random() * 8.2;
+      const geo = i % 3 === 0 ? this.coinGeo : this.boxGeo;
+      this.spawn(
+        geo,
+        this.getMat(partColors[i % partColors.length], i % 4 === 0 ? 0.45 : 0.08, 0.35, 0.65),
+        pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.8, 0.3 + Math.random() * 0.8, (Math.random() - 0.5) * 0.8)),
+        new THREE.Vector3(Math.cos(ang) * spd, 6.5 + Math.random() * 8.5, Math.sin(ang) * spd),
+        1.15 + Math.random() * 0.65,
+        18,
+        1.85 + Math.random() * 0.9,
+        0.35,
+      );
+    }
+    const smokeColors = [0xe2e8f0, 0x94a3b8, 0xfef08a];
+    for (let i = 0; i < 10; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1.0 + Math.random() * 2.8;
+      this.spawn(
+        this.sphereGeo,
+        this.getMat(smokeColors[i % smokeColors.length], 0.15, 0.95, 0.0),
+        pos.clone().add(new THREE.Vector3(0, 0.4, 0)),
+        new THREE.Vector3(Math.cos(ang) * spd, 3.2 + Math.random() * 3.8, Math.sin(ang) * spd),
+        0.9 + Math.random() * 0.5,
+        -1.2,
+        1.4,
+        3.2,
+      );
+    }
+    this.warpRingFlash(pos, 0xff6b00, 0.8, 7.2);
+    this.warpRingFlash(pos, 0x22d3ee, 1.2, 9.8);
+  }
+
   heartBurst(pos: THREE.Vector3, count = 16): void {
     const colors = [0xf43f5e, 0xfb7185, 0xfde047, 0xf9a8d4];
     for (let i = 0; i < count; i++) {

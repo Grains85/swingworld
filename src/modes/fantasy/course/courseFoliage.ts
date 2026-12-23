@@ -171,6 +171,7 @@ function defaultLandmarkForTheme(theme: CourseThemeId, holeNumber: number): Sign
   if (theme === "minecraft-golf") return holeNumber % 3 === 0 ? "nether-portal" : "voxel-village";
   if (theme === "pvz-golf") return holeNumber % 3 === 0 ? "zomboss-mansion" : "crazy-dave-house";
   if (theme === "horse-golf") return holeNumber % 4 === 0 ? "windmill" : "swedish-stable";
+  if (theme === "robot-golf") return "robot-factory";
   return "cream-peaks";
 }
 
@@ -1591,18 +1592,22 @@ function buildCourseFeature(
     cushion.castShadow = true;
     g.add(cushion);
   } else {
-    const extUpdate = buildExtendedCourseFeature(spec, g, radius, disposables);
+    const extUpdate = buildExtendedCourseFeature(spec, g, radius, disposables, field);
     if (extUpdate) updateFn = extUpdate;
   }
 
+  const worldPos = new THREE.Vector3(spec.x, wy, spec.z);
   return {
     spec,
     group: g,
-    worldPos: new THREE.Vector3(spec.x, wy, spec.z),
+    worldPos,
     radius,
     triggered: false,
     hitCooldown: 0,
-    update: updateFn,
+    update: (t: number) => {
+      updateFn(t);
+      worldPos.copy(g.position);
+    },
   };
 }
 

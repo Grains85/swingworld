@@ -243,6 +243,7 @@ export class FantasyCourseMode implements GameMode {
       },
       onRestart: () => this.restart(),
       onExitMenu: () => this.ctx.enterWorld(),
+      onRangeMode: cfg.id === "robot-golf" ? () => this.ctx.switchMode("train") : undefined,
     });
   }
 
@@ -700,7 +701,7 @@ export class FantasyCourseMode implements GameMode {
       const dx = this.ballPos.x - f.worldPos.x;
       const dz = this.ballPos.z - f.worldPos.z;
       const horizD = Math.hypot(dx, dz);
-      const hitR = f.radius + 0.65;
+      const hitR = f.spec.kind === "wacky-robot" ? f.radius * (isKidsMode() ? 1.55 : 1.2) + 0.75 : f.radius + 0.65;
       if (horizD > hitR) continue;
 
       const kind = f.spec.kind;
@@ -885,6 +886,38 @@ export class FantasyCourseMode implements GameMode {
         this.fx.confettiBurst(f.worldPos.clone().add(new THREE.Vector3(0, 2.2, 0)), 38, 1.0);
         this.shotBonusPoints += 180;
         this.hud.showCallout("GLAD PONNY HEJAR! 🐴💛 +180", "HAPPY PONY CHEERS! 🐴💛 +180");
+      } else if (kind === "wacky-robot" && !f.triggered && dy < 4.8) {
+        f.triggered = true;
+        f.hitCooldown = 999;
+        f.group.visible = false;
+        const boomPos = f.worldPos.clone().add(new THREE.Vector3(0, 1.35, 0));
+        this.fx.robotExplosion(boomPos);
+        this.ctx.audio.explode();
+        this.ctx.audio.robotImpact("fire");
+        this.shake.kick(0.38);
+        const [px, pz] = this.field.pinPos;
+        const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
+        const spd = Math.max(15.5, Math.hypot(this.ballVel.x, this.ballVel.z) * 1.08);
+        this.ballVel.set(((px - this.ballPos.x) / toPinLen) * spd, Math.max(6.8, this.ballVel.y + 3.0), ((pz - this.ballPos.z) / toPinLen) * spd);
+        this.shotBonusPoints += 150;
+        this.hud.showCallout("ROBOT-SMÄLL! 🤖💥 +150", "ROBOT BOOM! 🤖💥 +150");
+      } else if (kind === "robot-booster" && dy < 3.4) {
+        f.hitCooldown = 0.6;
+        const [px, pz] = this.field.pinPos;
+        const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
+        const spd = Math.max(25, Math.hypot(this.ballVel.x, this.ballVel.z) * 1.42);
+        this.ballVel.set(((px - this.ballPos.x) / toPinLen) * spd, Math.max(5.5, this.ballVel.y + 2.5), ((pz - this.ballPos.z) / toPinLen) * spd);
+        this.ctx.audio.rainbowBoost();
+        this.fx.magicSparkles(this.ballPos.clone(), 0x22d3ee);
+        this.shotBonusPoints += 125;
+        this.hud.showCallout("TURBOBAND! ⚡ +125", "CONVEYOR BOOST! ⚡ +125");
+      } else if (kind === "robot-battery" && !f.triggered && dy < 4.0) {
+        f.triggered = true;
+        f.group.visible = false;
+        this.ctx.audio.gold();
+        this.fx.magicSparkles(f.worldPos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0x4ade80);
+        this.shotBonusPoints += 100;
+        this.hud.showCallout("BATTERI-BONUS! 🔋 +100", "BATTERY BONUS! 🔋 +100");
       }
     }
   }

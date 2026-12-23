@@ -1,7 +1,7 @@
 import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
 import { TrainPanel } from "./trainPanel";
-import type { MenuView } from "../catalog/types";
+import type { MenuView, PlayableModeId } from "../catalog/types";
 import type { ShotStatsView } from "../modes/types";
 import { PonyStage, type FeedPony } from "./ponyStage";
 import { WorldMenu } from "./worldMenu";
@@ -22,6 +22,7 @@ export type OverlayHandlers = {
   onPlayAgain: () => void;
   onPointer: (clientX: number, side?: "left" | "right") => void;
   onMenuChoice?: (index: number) => void;
+  onLaunchMode?: (modeId: PlayableModeId) => void;
 };
 
 export type ChoiceView = {
@@ -129,6 +130,7 @@ export class Overlay {
 
     this.world = new WorldMenu(this.root, {
       onSelectChoice: (index) => handlers.onMenuChoice?.(index),
+      onLaunchMode: (modeId) => handlers.onLaunchMode?.(modeId),
       onBack: handlers.onBack,
       onFullscreen: handlers.onFullscreen,
     });

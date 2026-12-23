@@ -1,4 +1,4 @@
-import type { MenuChoice, MenuView } from "../catalog/types";
+import type { MenuChoice, MenuView, PlayableModeId } from "../catalog/types";
 import { getLocale, L, onLocaleChange, setLocale, type Locale } from "../i18n/index";
 import {
   getPlayerProfile,
@@ -9,7 +9,7 @@ import {
 import { getGolfLaunchOptions, setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import { getCardArtUrl } from "./menuArtwork";
 
-type CourseStyleKey = "all" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
+type CourseStyleKey = "all" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
 
 type CourseExtraMeta = {
   style: Exclude<CourseStyleKey, "all">;
@@ -20,9 +20,25 @@ type CourseExtraMeta = {
   kidRating: string;
   highlightSv: string;
   highlightEn: string;
+  rangeModeId?: PlayableModeId;
+  rangeTitleSv?: string;
+  rangeTitleEn?: string;
 };
 
 const COURSE_META: Record<string, CourseExtraMeta> = {
+  "robot-golf": {
+    style: "robot",
+    badgeSv: "ROBOT",
+    badgeEn: "ROBOT",
+    accent: "#06b6d4",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★★",
+    highlightSv: "Tokiga springande robotar som sprängs vid träff, turboband, batterier & Robottåget som Range-läge",
+    highlightEn: "Goofy running robots that explode on impact, conveyor boosts, batteries & Robot Train Range mode",
+    rangeModeId: "train",
+    rangeTitleSv: "Robottåget — Range-läge",
+    rangeTitleEn: "Robot Train — Range Mode",
+  },
   "horse-golf": {
     style: "pony",
     badgeSv: "HÄST",
@@ -107,6 +123,7 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
 
 const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
   { key: "all", sv: "ALLA", en: "ALL" },
+  { key: "robot", sv: "ROBOT", en: "ROBOT" },
   { key: "voxel", sv: "VOXEL", en: "VOXEL" },
   { key: "garden", sv: "TRÄDGÅRD", en: "GARDEN" },
   { key: "pony", sv: "HÄST", en: "PONY" },
@@ -119,6 +136,7 @@ const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
 
 export type GolfCourseSelectorCallbacks = {
   onSelectChoice: (choiceIndex: number) => void;
+  onLaunchMode?: (modeId: PlayableModeId) => void;
   onBack: () => void;
   onFullscreen?: () => void;
 };
@@ -396,8 +414,8 @@ export class GolfCourseSelector {
     this.q("[data-gsp-reset]").textContent = L("ÅTERSTÄLL FILTER", "RESET FILTERS");
     this.q("[data-gsp-random]").textContent = L("SLUMPA BANA", "PLAY RANDOM COURSE");
     this.q("[data-gsp-footer]").textContent = L(
-      "Alla 5 golfbanor har 18 skulpterade 3D-hål (Par 72), förlåtande barnfysik och turbaserat flerspelarläge (1–4 spelare).",
-      "All 5 golf courses feature 18 sculpted 3D holes (Par 72), forgiving kids physics, and 1–4 player turn-based multiplayer.",
+      "Alla 9 golfbanor har 18 skulpterade 3D-hål (Par 72), förlåtande barnfysik och turbaserat flerspelarläge (1–4 spelare).",
+      "All 9 golf courses feature 18 sculpted 3D holes (Par 72), forgiving kids physics, and 1–4 player turn-based multiplayer.",
     );
 
     // Quick hole buttons
@@ -524,6 +542,11 @@ export class GolfCourseSelector {
       const desc = loc === "en" ? meta.highlightEn : meta.highlightSv;
       const holesLabel = loc === "en" ? "18 HOLES · PAR 72" : meta.lengthLabel;
       const playLabel = L("SPELA", "PLAY");
+      const rangeTitle = loc === "en" ? (meta.rangeTitleEn ?? "Range Mode") : (meta.rangeTitleSv ?? "Range-läge");
+      const rangeLabel = L("RANGE-LÄGE", "RANGE MODE");
+      const rangeBtnHtml = meta.rangeModeId
+        ? '  <button class="gsp-range-btn" type="button" title="' + rangeTitle + '">' + rangeLabel + "</button>"
+        : "";
 
       row.innerHTML = [
         '<div class="gsp-thumb-wrap">',
@@ -540,12 +563,19 @@ export class GolfCourseSelector {
         '</div>',
         '<div class="gsp-course-action">',
         `  <button class="gsp-play-btn" type="button">${playLabel}</button>`,
+        rangeBtnHtml,
         '</div>',
       ].join("\n");
 
       row.addEventListener("pointerdown", (e) => {
         if (e.button !== 0) return;
         const target = e.target as HTMLElement;
+        if (target.closest(".gsp-range-btn") && meta.rangeModeId) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.callbacks.onLaunchMode?.(meta.rangeModeId);
+          return;
+        }
         if (target.closest(".gsp-play-btn")) {
           e.preventDefault();
           e.stopPropagation();

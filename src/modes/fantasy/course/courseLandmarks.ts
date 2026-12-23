@@ -2,7 +2,9 @@ import * as THREE from "three";
 import type { CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, SignatureLandmarkKind } from "./courseTypes";
 import {
+  getBrushedMetalTexture,
   getCandyGingerbreadTexture,
+  getHazardStripeTexture,
   getPirateSailTexture,
   getSaturnRingTexture,
   getSaturnSurfaceTexture,
@@ -994,6 +996,154 @@ export function buildAaaSignatureLandmark(
     updaters.push((t) => {
       dish.rotation.y = t * 0.8;
     });
+  } else if (kind === "robot-factory") {
+    // Giant Retro-Futuristic Robot Factory Complex + Spinning Gears + Glowing Reactor + Waving Mega-Robot Statue!
+    const g = new THREE.Group();
+    const bx = gx + side * 30;
+    const bz = gz - 54;
+    const by = Math.max(field.sampleHeight(bx, bz), field.hole.greenElevation + 3.0);
+    g.position.set(bx, by - 1.2, bz);
+    g.rotation.y = Math.atan2(field.hole.teePos[0] - bx, field.hole.teePos[1] - bz);
+
+    const metalTex = getBrushedMetalTexture();
+    const hazardTex = getHazardStripeTexture();
+    if (metalTex) metalTex.repeat.set(3, 2);
+    if (hazardTex) hazardTex.repeat.set(6, 1);
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, map: metalTex ?? undefined, roughness: 0.34, metalness: 0.62 });
+    const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.68 });
+    const hazardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: hazardTex ?? undefined, roughness: 0.46, metalness: 0.22 });
+    const cyanGlowMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.05, roughness: 0.18 });
+    const amberGlowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.95, roughness: 0.22 });
+    const gearGoldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32, metalness: 0.72 });
+    const redBotMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.32, metalness: 0.45 });
+    const steamMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.78, roughness: 0.95 });
+    disposables.push(steelMat, darkSteelMat, hazardMat, cyanGlowMat, amberGlowMat, gearGoldMat, redBotMat, steamMat);
+
+    // Main factory hall + hazard-striped base plinth
+    const hallGeo = new THREE.BoxGeometry(28, 13, 14);
+    const trimGeo = new THREE.BoxGeometry(29.2, 2.2, 15.2);
+    const domeGeo = new THREE.SphereGeometry(5.6, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const stackGeo = new THREE.CylinderGeometry(1.5, 2.1, 16, 12);
+    const winGeo = new THREE.BoxGeometry(3.2, 2.8, 0.35);
+    const toothGeo = new THREE.BoxGeometry(1.0, 1.3, 0.9);
+    const gearRimGeo = new THREE.CylinderGeometry(3.4, 3.4, 0.85, 16);
+    const gearHubGeo = new THREE.CylinderGeometry(1.3, 1.3, 1.05, 12);
+    const steamGeo = new THREE.SphereGeometry(1.8, 10, 8);
+    disposables.push(hallGeo, trimGeo, domeGeo, stackGeo, winGeo, toothGeo, gearRimGeo, gearHubGeo, steamGeo);
+
+    const hall = new THREE.Mesh(hallGeo, steelMat);
+    hall.position.y = 7.5;
+    const trim = new THREE.Mesh(trimGeo, hazardMat);
+    trim.position.y = 1.4;
+    const roofTrim = new THREE.Mesh(trimGeo, hazardMat);
+    roofTrim.position.y = 14.3;
+    roofTrim.scale.set(1.0, 0.65, 1.0);
+    const dome = new THREE.Mesh(domeGeo, cyanGlowMat);
+    dome.position.set(0, 14.6, 0);
+    g.add(hall, trim, roofTrim, dome);
+
+    // Glowing factory windows
+    for (const wx of [-9.5, -3.5, 3.5, 9.5]) {
+      const win = new THREE.Mesh(winGeo, wx === -3.5 || wx === 3.5 ? cyanGlowMat : amberGlowMat);
+      win.position.set(wx, 8.2, 7.1);
+      g.add(win);
+    }
+
+    // Two giant spinning industrial gears on the facade!
+    const makeGear = (gx0: number, gy0: number, sc: number, mat: THREE.Material) => {
+      const gear = new THREE.Group();
+      gear.position.set(gx0, gy0, 7.45);
+      gear.scale.setScalar(sc);
+      const rim = new THREE.Mesh(gearRimGeo, mat);
+      rim.rotation.x = Math.PI / 2;
+      const hub = new THREE.Mesh(gearHubGeo, darkSteelMat);
+      hub.rotation.x = Math.PI / 2;
+      gear.add(rim, hub);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const tooth = new THREE.Mesh(toothGeo, mat);
+        tooth.position.set(Math.cos(a) * 3.7, Math.sin(a) * 3.7, 0);
+        tooth.rotation.z = a;
+        gear.add(tooth);
+      }
+      g.add(gear);
+      return gear;
+    };
+    const gearL = makeGear(-10.5, 11.2, 1.05, gearGoldMat);
+    const gearR = makeGear(10.5, 11.2, 0.85, cyanGlowMat);
+
+    // Twin smokestacks with rising harmless steam puffs
+    const puffs: { mesh: THREE.Mesh; sx: number; phase: number }[] = [];
+    for (const sx of [-9.5, 9.5]) {
+      const stack = new THREE.Mesh(stackGeo, darkSteelMat);
+      stack.position.set(sx, 20.5, -3.5);
+      g.add(stack);
+      for (let p = 0; p < 3; p++) {
+        const puff = new THREE.Mesh(steamGeo, steamMat);
+        g.add(puff);
+        puffs.push({ mesh: puff, sx, phase: p / 3 + (sx > 0 ? 0.17 : 0) });
+      }
+    }
+
+    // Blinking radio antenna tower on top of reactor dome
+    const mastGeo = new THREE.CylinderGeometry(0.28, 0.55, 8.5, 8);
+    const beaconGeo = new THREE.SphereGeometry(0.95, 12, 10);
+    disposables.push(mastGeo, beaconGeo);
+    const mast = new THREE.Mesh(mastGeo, darkSteelMat);
+    mast.position.set(0, 23.2, 0);
+    const beacon = new THREE.Mesh(beaconGeo, amberGlowMat);
+    beacon.position.set(0, 27.6, 0);
+    g.add(mast, beacon);
+
+    // Giant Friendly Waving Mega-Robot Statue beside the factory!
+    const mega = new THREE.Group();
+    mega.position.set(20.5, 0, 3.5);
+    mega.rotation.y = -0.35;
+    const mLegGeo = new THREE.BoxGeometry(2.1, 6.2, 2.2);
+    const mTorsoGeo = new THREE.BoxGeometry(6.8, 7.2, 4.4);
+    const mHeadGeo = new THREE.BoxGeometry(4.8, 4.0, 4.2);
+    const mEyeGeo = new THREE.SphereGeometry(0.75, 10, 8);
+    const mArmGeo = new THREE.BoxGeometry(1.7, 6.0, 1.8);
+    disposables.push(mLegGeo, mTorsoGeo, mHeadGeo, mEyeGeo, mArmGeo);
+    for (const lx of [-1.8, 1.8]) {
+      const leg = new THREE.Mesh(mLegGeo, darkSteelMat);
+      leg.position.set(lx, 3.1, 0);
+      mega.add(leg);
+    }
+    const mTorso = new THREE.Mesh(mTorsoGeo, redBotMat);
+    mTorso.position.y = 9.8;
+    const mChest = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.2, 0.4), hazardMat);
+    mChest.position.set(0, 9.8, 2.3);
+    const mHead = new THREE.Mesh(mHeadGeo, steelMat);
+    mHead.position.y = 15.6;
+    const mEyeL = new THREE.Mesh(mEyeGeo, cyanGlowMat);
+    mEyeL.position.set(-1.1, 15.9, 2.15);
+    const mEyeR = new THREE.Mesh(mEyeGeo, cyanGlowMat);
+    mEyeR.position.set(1.1, 15.9, 2.15);
+    const mArmL = new THREE.Mesh(mArmGeo, steelMat);
+    mArmL.position.set(-4.5, 9.5, 0);
+    const wavePivot = new THREE.Group();
+    wavePivot.position.set(4.5, 12.2, 0);
+    const mArmR = new THREE.Mesh(mArmGeo, steelMat);
+    mArmR.position.set(0, 2.6, 0);
+    wavePivot.add(mArmR);
+    disposables.push(mChest.geometry);
+    mega.add(mTorso, mChest, mHead, mEyeL, mEyeR, mArmL, wavePivot);
+    g.add(mega);
+
+    parent.add(g);
+    updaters.push((t) => {
+      gearL.rotation.z = t * 0.85;
+      gearR.rotation.z = -t * 1.15;
+      beacon.scale.setScalar(0.85 + Math.sin(t * 5.0) * 0.25);
+      wavePivot.rotation.z = -0.35 + Math.sin(t * 3.4) * 0.42;
+      for (const p of puffs) {
+        const u = (t * 0.22 + p.phase) % 1;
+        p.mesh.position.set(p.sx + Math.sin(u * 4 + p.phase * 6) * 1.6, 29.0 + u * 11.5, -3.5);
+        p.mesh.scale.setScalar(0.75 + u * 1.35);
+      }
+    });
   }
 }
 
@@ -1141,6 +1291,7 @@ export function buildExtendedCourseFeature(
   g: THREE.Group,
   radius: number,
   disposables: { dispose(): void }[],
+  field?: CourseField,
 ): ((t: number) => void) | null {
   if (spec.kind === "slime-pad") {
     // Glowing Translucent Emerald Voxel Slime Bounce Pad!
@@ -1494,6 +1645,270 @@ export function buildExtendedCourseFeature(
     return (t) => {
       neckPivot.rotation.x = Math.sin(t * 2.1 + spec.z) * 0.22;
       tail.rotation.z = Math.sin(t * 4.0) * 0.22;
+    };
+  }
+
+  if (spec.kind === "robot-booster") {
+    // Industrial Conveyor Turbo Pad with hazard-striped rails & animated glowing cyan chevrons!
+    const hazardTex = getHazardStripeTexture();
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: hazardTex ?? undefined, roughness: 0.42, metalness: 0.25 });
+    const beltMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62, metalness: 0.45 });
+    const chevMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.0, roughness: 0.18 });
+    const w = spec.width ?? 4.6;
+    const len = spec.length ?? 9.2;
+    const beltGeo = new THREE.BoxGeometry(w, 0.22, len);
+    const railGeo = new THREE.BoxGeometry(0.45, 0.46, len);
+    const chevGeo = new THREE.BoxGeometry(w * 0.68, 0.08, 0.42);
+    disposables.push(railMat, beltMat, chevMat, beltGeo, railGeo, chevGeo);
+
+    const belt = new THREE.Mesh(beltGeo, beltMat);
+    belt.position.y = 0.11;
+    belt.receiveShadow = true;
+    const railL = new THREE.Mesh(railGeo, railMat);
+    railL.position.set(-w * 0.5 - 0.18, 0.24, 0);
+    const railR = new THREE.Mesh(railGeo, railMat);
+    railR.position.set(w * 0.5 + 0.18, 0.24, 0);
+    g.add(belt, railL, railR);
+
+    const bars: THREE.Mesh[] = [];
+    for (let i = 0; i < 4; i++) {
+      const bar = new THREE.Mesh(chevGeo, chevMat);
+      bar.position.set(0, 0.25, -len * 0.36 + i * (len * 0.24));
+      g.add(bar);
+      bars.push(bar);
+    }
+    if (spec.rot) g.rotation.y = spec.rot;
+    return (t) => {
+      for (let i = 0; i < bars.length; i++) {
+        const u = ((t * 1.4 + i / bars.length) % 1);
+        bars[i].position.z = len * 0.42 - u * (len * 0.84);
+      }
+    };
+  }
+
+  if (spec.kind === "robot-battery") {
+    // Glowing Spinning Energy Battery Pickup (+100 bonus stars!)
+    const capMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.72 });
+    const cellMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 0.88, roughness: 0.2 });
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.9, roughness: 0.2 });
+    const cellGeo = new THREE.CylinderGeometry(0.68, 0.68, 1.55, 14);
+    const capGeo = new THREE.CylinderGeometry(0.74, 0.74, 0.26, 14);
+    const nubGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.22, 10);
+    const ringGeo = new THREE.TorusGeometry(1.15, 0.08, 8, 20);
+    disposables.push(capMat, cellMat, ringMat, cellGeo, capGeo, nubGeo, ringGeo);
+
+    const holder = new THREE.Group();
+    holder.position.y = 1.55;
+    const cell = new THREE.Mesh(cellGeo, cellMat);
+    const topCap = new THREE.Mesh(capGeo, capMat);
+    topCap.position.y = 0.82;
+    const botCap = new THREE.Mesh(capGeo, capMat);
+    botCap.position.y = -0.82;
+    const nub = new THREE.Mesh(nubGeo, ringMat);
+    nub.position.y = 1.02;
+    const halo = new THREE.Mesh(ringGeo, ringMat);
+    halo.rotation.x = Math.PI / 2;
+    holder.add(cell, topCap, botCap, nub, halo);
+    g.add(holder);
+    return (t) => {
+      holder.rotation.y = t * 2.1;
+      holder.position.y = 1.55 + Math.sin(t * 3.4 + spec.x) * 0.24;
+      halo.rotation.z = -t * 2.6;
+    };
+  }
+
+  if (spec.kind === "wacky-robot") {
+    // 3 Hilarious Goofy Articulated Running Robot Archetypes that EXPLODE when hit by the golf ball!
+    const seed = Math.abs(Math.round(spec.x * 13 + spec.z * 7));
+    const archetype = seed % 3; // 0 = Boxy Retro Panic-Bot, 1 = Unicycle Gyro-Bot, 2 = Clanky Tall Walker-Bot
+    const palette = [0xef4444, 0xfacc15, 0x06b6d4, 0xf97316, 0x84cc16, 0xa855f7];
+    const bodyHex = spec.color ? Number.parseInt(spec.color.replace('#', ''), 16) : palette[seed % palette.length];
+
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.30, metalness: 0.42 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.65 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.48, metalness: 0.55 });
+    const eyeGlowMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.15, roughness: 0.16 });
+    const cyanGlowMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.1, roughness: 0.16 });
+    const hazardTex = getHazardStripeTexture();
+    const hazardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: hazardTex ?? undefined, roughness: 0.42, metalness: 0.22 });
+    disposables.push(bodyMat, steelMat, darkMat, eyeGlowMat, cyanGlowMat, hazardMat);
+
+    const bot = new THREE.Group();
+    let armL: THREE.Object3D;
+    let armR: THREE.Object3D;
+    let legL: THREE.Object3D | null = null;
+    let legR: THREE.Object3D | null = null;
+    let wheel: THREE.Object3D | null = null;
+    let antenna: THREE.Object3D;
+    let headGroup: THREE.Object3D;
+
+    if (archetype === 0) {
+      // Archetype 0: Boxy Retro Panic-Bot with spinning spring antenna & big googly glowing eyes!
+      const torsoGeo = new THREE.BoxGeometry(1.35, 1.32, 0.96);
+      const headGeo = new THREE.BoxGeometry(1.12, 0.92, 0.92);
+      const eyeGeo = new THREE.SphereGeometry(0.24, 10, 8);
+      const pupilGeo = new THREE.SphereGeometry(0.11, 8, 8);
+      const limbGeo = new THREE.BoxGeometry(0.28, 0.98, 0.28);
+      const antGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.72, 6);
+      const bobGeo = new THREE.SphereGeometry(0.18, 10, 8);
+      disposables.push(torsoGeo, headGeo, eyeGeo, pupilGeo, limbGeo, antGeo, bobGeo);
+
+      const torso = new THREE.Mesh(torsoGeo, bodyMat);
+      torso.position.y = 1.65;
+      torso.castShadow = true;
+      const chestStripe = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.34, 0.08), hazardMat);
+      chestStripe.position.set(0, 1.62, 0.49);
+      disposables.push(chestStripe.geometry);
+
+      headGroup = new THREE.Group();
+      headGroup.position.set(0, 2.75, 0);
+      const head = new THREE.Mesh(headGeo, steelMat);
+      head.castShadow = true;
+      const eyeL = new THREE.Mesh(eyeGeo, eyeGlowMat);
+      eyeL.position.set(-0.27, 0.08, 0.45);
+      const eyeR = new THREE.Mesh(eyeGeo, eyeGlowMat);
+      eyeR.position.set(0.27, 0.14, 0.45); // slightly crooked goofy eyes!
+      const pupL = new THREE.Mesh(pupilGeo, darkMat);
+      pupL.position.set(-0.27, 0.08, 0.64);
+      const pupR = new THREE.Mesh(pupilGeo, darkMat);
+      pupR.position.set(0.27, 0.14, 0.64);
+      antenna = new THREE.Group();
+      antenna.position.set(0, 0.52, 0);
+      const stalk = new THREE.Mesh(antGeo, steelMat);
+      stalk.position.y = 0.34;
+      const bob = new THREE.Mesh(bobGeo, cyanGlowMat);
+      bob.position.y = 0.74;
+      antenna.add(stalk, bob);
+      headGroup.add(head, eyeL, eyeR, pupL, pupR, antenna);
+
+      const armLPivot = new THREE.Group(); armLPivot.position.set(-0.84, 2.1, 0);
+      const armLM = new THREE.Mesh(limbGeo, steelMat); armLM.position.y = -0.42; armLPivot.add(armLM);
+      const armRPivot = new THREE.Group(); armRPivot.position.set(0.84, 2.1, 0);
+      const armRM = new THREE.Mesh(limbGeo, steelMat); armRM.position.y = -0.42; armRPivot.add(armRM);
+      const legLPivot = new THREE.Group(); legLPivot.position.set(-0.38, 1.0, 0);
+      const legLM = new THREE.Mesh(limbGeo, darkMat); legLM.position.y = -0.48; legLPivot.add(legLM);
+      const legRPivot = new THREE.Group(); legRPivot.position.set(0.38, 1.0, 0);
+      const legRM = new THREE.Mesh(limbGeo, darkMat); legRM.position.y = -0.48; legRPivot.add(legRM);
+      armL = armLPivot; armR = armRPivot; legL = legLPivot; legR = legRPivot;
+      bot.add(torso, chestStripe, headGroup, armL, armR, legL, legR);
+    } else if (archetype === 1) {
+      // Archetype 1: One-Wheeled Unicycle Panic-Bot waving arms wildly!
+      const wheelGeo = new THREE.TorusGeometry(0.56, 0.22, 10, 18);
+      const hubGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.34, 12);
+      const bodyGeo = new THREE.CylinderGeometry(0.72, 0.52, 1.45, 14);
+      const visorGeo = new THREE.BoxGeometry(1.12, 0.38, 0.42);
+      const armGeo = new THREE.BoxGeometry(0.24, 1.05, 0.24);
+      const antGeo = new THREE.ConeGeometry(0.22, 0.62, 8);
+      disposables.push(wheelGeo, hubGeo, bodyGeo, visorGeo, armGeo, antGeo);
+
+      const wheelGrp = new THREE.Group();
+      wheelGrp.position.y = 0.72;
+      const tire = new THREE.Mesh(wheelGeo, darkMat);
+      tire.rotation.y = Math.PI / 2;
+      const hub = new THREE.Mesh(hubGeo, hazardMat);
+      hub.rotation.z = Math.PI / 2;
+      wheelGrp.add(tire, hub);
+      wheel = wheelGrp;
+
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      body.position.y = 1.95;
+      body.castShadow = true;
+      headGroup = new THREE.Group();
+      headGroup.position.set(0, 2.38, 0);
+      const visor = new THREE.Mesh(visorGeo, cyanGlowMat);
+      visor.position.set(0, 0.05, 0.56);
+      antenna = new THREE.Mesh(antGeo, eyeGlowMat);
+      antenna.position.set(0, 0.68, 0);
+      headGroup.add(visor, antenna);
+
+      const armLPivot = new THREE.Group(); armLPivot.position.set(-0.82, 2.25, 0);
+      const armLM = new THREE.Mesh(armGeo, steelMat); armLM.position.y = 0.38; armLPivot.add(armLM);
+      const armRPivot = new THREE.Group(); armRPivot.position.set(0.82, 2.25, 0);
+      const armRM = new THREE.Mesh(armGeo, steelMat); armRM.position.y = 0.38; armRPivot.add(armRM);
+      armL = armLPivot; armR = armRPivot;
+      bot.add(wheelGrp, body, headGroup, armL, armR);
+    } else {
+      // Archetype 2: Clanky Tall Walker-Bot with hazard-striped chest & oversized scissor-legs!
+      const legGeo = new THREE.BoxGeometry(0.28, 1.48, 0.32);
+      const torsoGeo = new THREE.BoxGeometry(1.18, 1.55, 0.92);
+      const headGeo = new THREE.CylinderGeometry(0.55, 0.58, 0.85, 12);
+      const eyeGeo = new THREE.BoxGeometry(0.85, 0.28, 0.22);
+      const armGeo = new THREE.BoxGeometry(0.26, 1.12, 0.26);
+      const antGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.68, 6);
+      disposables.push(legGeo, torsoGeo, headGeo, eyeGeo, armGeo, antGeo);
+
+      const torso = new THREE.Mesh(torsoGeo, hazardMat);
+      torso.position.y = 2.15;
+      torso.castShadow = true;
+      headGroup = new THREE.Group();
+      headGroup.position.set(0, 3.35, 0);
+      const head = new THREE.Mesh(headGeo, bodyMat);
+      head.castShadow = true;
+      const visor = new THREE.Mesh(eyeGeo, eyeGlowMat);
+      visor.position.set(0, 0.06, 0.48);
+      antenna = new THREE.Group();
+      antenna.position.y = 0.45;
+      const aL = new THREE.Mesh(antGeo, steelMat); aL.position.set(-0.24, 0.3, 0); aL.rotation.z = 0.22;
+      const aR = new THREE.Mesh(antGeo, steelMat); aR.position.set(0.24, 0.3, 0); aR.rotation.z = -0.22;
+      antenna.add(aL, aR);
+      headGroup.add(head, visor, antenna);
+
+      const armLPivot = new THREE.Group(); armLPivot.position.set(-0.76, 2.65, 0);
+      const armLM = new THREE.Mesh(armGeo, steelMat); armLM.position.y = -0.45; armLPivot.add(armLM);
+      const armRPivot = new THREE.Group(); armRPivot.position.set(0.76, 2.65, 0);
+      const armRM = new THREE.Mesh(armGeo, steelMat); armRM.position.y = -0.45; armRPivot.add(armRM);
+      const legLPivot = new THREE.Group(); legLPivot.position.set(-0.36, 1.42, 0);
+      const legLM = new THREE.Mesh(legGeo, darkMat); legLM.position.y = -0.7; legLPivot.add(legLM);
+      const legRPivot = new THREE.Group(); legRPivot.position.set(0.36, 1.42, 0);
+      const legRM = new THREE.Mesh(legGeo, darkMat); legRM.position.y = -0.7; legRPivot.add(legRM);
+      armL = armLPivot; armR = armRPivot; legL = legLPivot; legR = legRPivot;
+      bot.add(torso, headGroup, armL, armR, legL, legR);
+    }
+
+    // Scale slightly larger so goofy robots read super clearly right from the tee box!
+    bot.scale.setScalar(1.22);
+    g.add(bot);
+
+    // Live figure-8 / zig-zag running patrol across & beside the fairway!
+    const baseX = spec.x;
+    const baseZ = spec.z;
+    const patrolAmpX = spec.width ?? (5.5 + (seed % 5) * 1.1);
+    const patrolAmpZ = spec.length ?? (3.2 + (seed % 4) * 0.9);
+    const speed = 0.72 + (seed % 5) * 0.14;
+    const phase = (seed % 11) * 0.58;
+    let prevX = baseX;
+    let prevZ = baseZ;
+
+    return (t) => {
+      const ang = t * speed + phase;
+      const rx = baseX + Math.sin(ang) * patrolAmpX;
+      const rz = baseZ + Math.sin(ang * 2.0) * patrolAmpZ * 0.55;
+      const ry = field ? field.sampleHeight(rx, rz) : g.position.y;
+      g.position.set(rx, ry, rz);
+
+      const dx = rx - prevX;
+      const dz = rz - prevZ;
+      if (dx * dx + dz * dz > 1e-6) {
+        g.rotation.y = Math.atan2(dx, dz);
+      }
+      prevX = rx;
+      prevZ = rz;
+
+      const stride = t * (8.5 + (seed % 3) * 1.5) + phase;
+      bot.position.y = Math.abs(Math.sin(stride)) * (archetype === 1 ? 0.18 : 0.34);
+      bot.rotation.z = Math.sin(stride) * (archetype === 1 ? 0.22 : 0.12);
+      headGroup.rotation.y = Math.sin(t * 4.2 + phase) * 0.35;
+      antenna.rotation.z = Math.sin(t * 11.0 + phase) * 0.35;
+      if (legL && legR) {
+        legL.rotation.x = Math.sin(stride) * 0.85;
+        legR.rotation.x = -Math.sin(stride) * 0.85;
+        armL.rotation.x = -Math.sin(stride) * 0.95 - 0.35;
+        armR.rotation.x = Math.sin(stride) * 0.95 - 0.35;
+      } else if (wheel) {
+        wheel.rotation.x = t * 10.5;
+        armL.rotation.z = 0.55 + Math.sin(stride * 1.3) * 0.55;
+        armR.rotation.z = -0.55 - Math.sin(stride * 1.3) * 0.55;
+      }
     };
   }
 

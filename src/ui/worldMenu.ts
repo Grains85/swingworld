@@ -1,4 +1,4 @@
-import type { MenuChoice, MenuView } from "../catalog/types";
+import type { MenuChoice, MenuView, PlayableModeId } from "../catalog/types";
 import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
 import { getBackdropUrl, getCardArtUrl, getThemeMeta } from "./menuArtwork";
@@ -7,6 +7,7 @@ import { GolfCourseSelector } from "./golfCourseSelector";
 
 export type WorldMenuCallbacks = {
   onSelectChoice?: (index: number) => void;
+  onLaunchMode?: (modeId: PlayableModeId) => void;
   onBack?: () => void;
   onFullscreen?: () => void;
 };
@@ -169,6 +170,7 @@ export class WorldMenu {
 
     this.golfSelector = new GolfCourseSelector(this.root, {
       onSelectChoice: (index) => this.callbacks.onSelectChoice?.(index),
+      onLaunchMode: (modeId) => this.callbacks.onLaunchMode?.(modeId),
       onBack: () => this.callbacks.onBack?.(),
       onFullscreen: () => this.callbacks.onFullscreen?.(),
     });

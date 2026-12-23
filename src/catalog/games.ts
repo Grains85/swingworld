@@ -219,6 +219,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/menu/adventure.jpg",
     mode: "pvz-golf",
   },
+  "robot-golf": {
+    id: "robot-golf",
+    name: "Robotfabriken",
+    tagline: "18 tokiga robothål — springande robotar som sprängs vid träff, turboband & Robottåget som Range-läge!",
+    group: "fantasy-golf",
+    status: "active",
+    preview: "/menu/adventure.jpg",
+    mode: "robot-golf",
+  },
   "horse-golf": {
     id: "horse-golf",
     name: "Hästgården",

@@ -15,6 +15,7 @@ const { CANDY_LAND_HOLES } = await import("../src/modes/fantasy/CandyLandMode.ts
 const { MINECRAFT_GOLF_HOLES } = await import("../src/modes/fantasy/MinecraftGolfMode.ts");
 const { PVZ_GOLF_HOLES } = await import("../src/modes/fantasy/PvzGolfMode.ts");
 const { HORSE_GOLF_HOLES } = await import("../src/modes/fantasy/HorseGolfMode.ts");
+const { ROBOT_GOLF_HOLES } = await import("../src/modes/fantasy/RobotGolfMode.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { COURSE_PALETTES } = await import("../src/modes/fantasy/course/courseTypes.ts");
 const {
@@ -51,9 +52,14 @@ const allHoleSets = [
   ["minecraft-golf", MINECRAFT_GOLF_HOLES],
   ["pvz-golf", PVZ_GOLF_HOLES],
   ["horse-golf", HORSE_GOLF_HOLES],
+  ["robot-golf", ROBOT_GOLF_HOLES],
 ];
 
 let totalHoles = 0;
+for (const h of ROBOT_GOLF_HOLES) {
+  const botCount = h.features.filter((f) => f.kind === "wacky-robot").length;
+  assert(botCount >= 5, "robot-golf hole " + h.holeNumber + " must have at least 5 running wacky-robots (found " + botCount + ")");
+}
 for (const [id, holes] of allHoleSets) {
   assert.equal(holes.length, 18, `${id} must have exactly 18 holes`);
   assert.ok(COURSE_PALETTES[id], `${id} must have a CoursePalette`);
@@ -71,7 +77,7 @@ for (const [id, holes] of allHoleSets) {
   assert.equal(totalPar, 72, `${id} must be a Par 72 championship 18-hole course`);
   totalHoles += holes.length;
 }
-assert.equal(totalHoles, 144, "Must have 90 handcrafted golf holes across 5 worlds");
+assert.equal(totalHoles, 162, "Must have 90 handcrafted golf holes across 5 worlds");
 
 // 2. Verify CourseField 3D heightfield & surface classification across all 5 themes
 for (const [id, holes] of allHoleSets) {
@@ -163,11 +169,11 @@ assert(gBall.vel.x > 0, "Left gummy bumper must deflect ball back toward fairway
 
 // 5. Catalog & i18n completeness
 assert.ok(WORLD_CATALOG.groups["fantasy-golf"], "fantasy-golf group must exist");
-assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 8);
+assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 9);
 assert.ok(GROUP_EN["fantasy-golf"], "fantasy-golf EN translation");
 for (const [id] of allHoleSets) {
   assert.ok(GAME_EN[id], `${id} EN translation`);
 }
 
-console.log(`fantasyGolfTest OK: 8 AAA 18-hole courses, ${totalHoles} holes (all Par 72), 3D heightfield/surfaces, scorecard, physics & 1-4P multiplayer verified!`);
+console.log(`fantasyGolfTest OK: 9 AAA 18-hole courses, ${totalHoles} holes (all Par 72), 3D heightfield/surfaces, scorecard, physics & 1-4P multiplayer verified!`);
 

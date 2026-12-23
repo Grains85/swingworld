@@ -957,6 +957,7 @@ function buildCourseBridge(
     style === "energy" ? 0x38bdf8 :
     style === "voxel" ? 0xb88c52 :
     style === "picket" ? 0x9c6e46 :
+    style === "steel" ? 0x64748b :
     0x7c4d2b;
   const railColor =
     style === "stone" ? 0x64748b :
@@ -964,19 +965,20 @@ function buildCourseBridge(
     style === "energy" ? 0xc084fc :
     style === "voxel" ? 0x7f848a :
     style === "picket" ? 0xf8fafc :
+    style === "steel" ? 0xfacc15 :
     0x5c361c;
 
   const deckMat = new THREE.MeshStandardMaterial({
     color: deckColor,
-    roughness: style === "energy" ? 0.2 : 0.78,
-    metalness: style === "energy" ? 0.6 : 0.08,
+    roughness: style === "energy" ? 0.2 : style === "steel" ? 0.32 : 0.78,
+    metalness: style === "energy" ? 0.6 : style === "steel" ? 0.65 : 0.08,
     emissive: style === "energy" ? 0x1d4ed8 : 0x000000,
     emissiveIntensity: style === "energy" ? 0.45 : 0,
   });
   const railMat = new THREE.MeshStandardMaterial({
     color: railColor,
     roughness: 0.65,
-    metalness: style === "energy" ? 0.5 : 0.1,
+    metalness: style === "energy" ? 0.5 : style === "steel" ? 0.45 : 0.1,
   });
   disposables.push(deckMat, railMat);
 

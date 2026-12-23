@@ -18,7 +18,8 @@ export type CourseThemeId =
   | "candy-land"
   | "minecraft-golf"
   | "pvz-golf"
-  | "horse-golf";
+  | "horse-golf"
+  | "robot-golf";
 
 export type BunkerSpec = {
   x: number;
@@ -69,7 +70,10 @@ export type CourseFeatureKind =
   | "pvz-zombie"
   | "horse-jump"
   | "golden-apple"
-  | "horse-friend";
+  | "horse-friend"
+  | "wacky-robot"
+  | "robot-booster"
+  | "robot-battery";
 
 export type CourseFeatureSpec = {
   kind: CourseFeatureKind;
@@ -97,7 +101,8 @@ export type SignatureLandmarkKind =
   | "nether-portal"
   | "crazy-dave-house"
   | "zomboss-mansion"
-  | "swedish-stable";
+  | "swedish-stable"
+  | "robot-factory";
 
 export type GolfHoleSpec = FantasyHoleMeta & {
   holeNumber: number; // 1..18
@@ -163,7 +168,7 @@ export type CoursePalette = {
   flagStripeColor?: number;
   teeMarkerColor: number;
   fairwayPattern?: "stripes" | "checker";
-  bridgeStyle: "stone" | "timber" | "energy" | "wafer" | "voxel" | "picket";
+  bridgeStyle: "stone" | "timber" | "energy" | "wafer" | "voxel" | "picket" | "steel";
 };
 
 export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
@@ -474,5 +479,44 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     flagStripeColor: 0xfacc15,
     teeMarkerColor: 0xf59e0b,
     bridgeStyle: "picket",
+  },
+  "robot-golf": {
+    fairwayLight: [0.26, 0.75, 0.34],
+    fairwayDark: [0.18, 0.59, 0.25],
+    greenLight: [0.33, 0.83, 0.40],
+    greenDark: [0.25, 0.71, 0.31],
+    fringe: [0.20, 0.62, 0.27],
+    teeLight: [0.29, 0.77, 0.36],
+    teeDark: [0.21, 0.64, 0.28],
+    roughLight: [0.14, 0.46, 0.22],
+    roughDark: [0.09, 0.33, 0.16],
+    bunkerLight: [0.89, 0.84, 0.70],
+    bunkerDark: [0.71, 0.65, 0.50],
+    cliff: [0.36, 0.41, 0.48],
+    shore: [0.74, 0.72, 0.60],
+    waterColor: 0x06b6d4,
+    waterDeepColor: 0x0e5e7a,
+    waterEmissive: 0x083e54,
+    waterEmissiveIntensity: 0.18,
+    waterOpacity: 0.88,
+    waterRoughness: 0.08,
+    fogColor: 0xc4ebff,
+    fogDensity: 0.0014,
+    fogNear: 155,
+    fogFar: 390,
+    skyTop: 0x1674dc,
+    skyHorizon: 0xcceeff,
+    skyBottom: 0x326a3e,
+    horizonUrl: "/assets/arenas/train-alpine-horizon.webp",
+    sunColor: 0xfff5db,
+    sunIntensity: 3.3,
+    hemiSky: 0xa8e6ff,
+    hemiGround: 0x315f38,
+    hemiIntensity: 0.96,
+    flagColor: 0xff5722,
+    flagStripeColor: 0xfacc15,
+    teeMarkerColor: 0x06b6d4,
+    fairwayPattern: "stripes",
+    bridgeStyle: "steel",
   },
 };

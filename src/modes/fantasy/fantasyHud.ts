@@ -42,6 +42,7 @@ export type FantasyHudCallbacks = {
   onNextPlayer: () => void;
   onRestart: () => void;
   onExitMenu: () => void;
+  onRangeMode?: () => void;
 };
 
 const STYLE_ID = "fantasy-golf-hud-style";
@@ -125,6 +126,7 @@ export class FantasyHud {
   private readonly holeLabelBtn: HTMLButtonElement | null = null;
   private readonly nextPlayerBtn: HTMLButtonElement | null = null;
   private readonly scorecardBtn: HTMLButtonElement | null = null;
+  private readonly rangeModeBtn: HTMLButtonElement | null = null;
   private readonly playerBtns: HTMLButtonElement[] = [];
   private readonly podiumBackdrop: HTMLDivElement | null = null;
   private readonly podiumCard: HTMLDivElement | null = null;
@@ -241,6 +243,16 @@ export class FantasyHud {
     restartBtn.textContent = "↻";
     restartBtn.onclick = () => this.callbacks.onRestart();
     mpPill.appendChild(restartBtn);
+    if (this.callbacks.onRangeMode) {
+      const rangeBtn = document.createElement("button");
+      rangeBtn.className = "fg-btn active";
+      rangeBtn.dataset.rangeMode = "1";
+      rangeBtn.textContent = L("🤖 Range-läge", "🤖 Range Mode");
+      rangeBtn.title = L("Öppna Robottåget (Range-läge)", "Open Robot Train (Range Mode)");
+      rangeBtn.onclick = () => this.callbacks.onRangeMode?.();
+      this.rangeModeBtn = rangeBtn;
+      mpPill.appendChild(rangeBtn);
+    }
     topLeft.appendChild(mpPill);
 
     root.appendChild(topLeft);
@@ -375,6 +387,10 @@ export class FantasyHud {
       this.nextPlayerBtn.textContent = L("Nästa spelare ↻", "Next player ↻");
     }
 
+    if (this.rangeModeBtn) {
+      this.rangeModeBtn.textContent = L("🤖 Range-läge", "🤖 Range Mode");
+      this.rangeModeBtn.title = L("Öppna Robottåget (Range-läge)", "Open Robot Train (Range Mode)");
+    }
     if (this.scorecardBtn) {
       this.scorecardBtn.title = L("18-håls scorekort", "18-hole scorecard");
     }

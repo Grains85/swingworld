@@ -126,6 +126,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Garden Links",
     tagline: "18 sunny suburban garden holes — Sunflowers, Peashooters, Wall-nuts & goofy Zombies!",
   },
+  "robot-golf": {
+    name: "Robot Factory",
+    tagline: "18 wacky robot holes — running robots that explode on hit, conveyor boosts & Robot Train Range mode!",
+  },
   "horse-golf": {
     name: "Pony Meadow",
     tagline: "18 sunny Swedish horse-farm holes — trotting horses, red timber stables, riding hurdles & golden apples!",

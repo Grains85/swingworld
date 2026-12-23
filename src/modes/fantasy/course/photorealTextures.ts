@@ -1029,3 +1029,89 @@ export function getVoxelBlockTexture(kind: VoxelTexKind): THREE.CanvasTexture | 
   cache.set(key, tex);
   return tex;
 }
+
+/** Crisp industrial yellow-and-black diagonal hazard-stripe texture for Robotfabriken. */
+export function getHazardStripeTexture(): THREE.CanvasTexture | null {
+  const key = "hazard-stripe-v1";
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const made = makeCanvas(256, 256);
+  if (!made) return null;
+  const [c, ctx] = made;
+
+  ctx.fillStyle = "#facc15";
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = "#18181b";
+  for (let i = -256; i < 512; i += 48) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 24, 0);
+    ctx.lineTo(i - 256 + 24, 256);
+    ctx.lineTo(i - 256, 256);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const rng = makeRng(909);
+  for (let i = 0; i < 240; i++) {
+    ctx.fillStyle = rng() > 0.5 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.12)";
+    ctx.fillRect(rng() * 256, rng() * 256, 2 + rng() * 6, 1 + rng() * 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  cache.set(key, tex);
+  return tex;
+}
+
+/** Retro-futuristic brushed steel panel texture with rivets & subtle cyan circuit traces. */
+export function getBrushedMetalTexture(): THREE.CanvasTexture | null {
+  const key = "brushed-metal-v1";
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const made = makeCanvas(256, 256);
+  if (!made) return null;
+  const [c, ctx] = made;
+
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, "#cbd5e1");
+  grad.addColorStop(0.5, "#94a3b8");
+  grad.addColorStop(1, "#64748b");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  const rng = makeRng(707);
+  for (let y = 0; y < 256; y += 2) {
+    ctx.fillStyle = rng() > 0.5 ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.07)";
+    ctx.fillRect(0, y, 256, 1);
+  }
+  ctx.strokeStyle = "rgba(15,23,42,0.38)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(4, 4, 248, 120);
+  ctx.strokeRect(4, 132, 248, 120);
+
+  ctx.strokeStyle = "rgba(6,182,212,0.45)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(28, 64); ctx.lineTo(96, 64); ctx.lineTo(116, 44); ctx.lineTo(220, 44);
+  ctx.moveTo(36, 196); ctx.lineTo(140, 196); ctx.lineTo(160, 174); ctx.lineTo(228, 174);
+  ctx.stroke();
+
+  for (const [rx, ry] of [[16,16],[240,16],[16,112],[240,112],[16,144],[240,144],[16,240],[240,240]]) {
+    ctx.fillStyle = "#334155";
+    ctx.beginPath(); ctx.arc(rx, ry, 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#e2e8f0";
+    ctx.beginPath(); ctx.arc(rx - 1, ry - 1, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  cache.set(key, tex);
+  return tex;
+}
