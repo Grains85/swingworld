@@ -30,6 +30,8 @@ export type ShotEvent = {
   clubSpeedMph?: number;
   clubPathDeg?: number;
   faceAngleDeg?: number;
+  /** Ball speed exactly as measured, before the Barn profile's help (set by the game; for smash factor). */
+  rawBallSpeedMs?: number;
   deviceId?: string;
 };
 

@@ -84,6 +84,7 @@ export class FantasyCourseMode implements GameMode {
   private shotLaunchDirDeg = 0;
   private shotLaunchDeg = 0;
   private shotBackspinRpm = 0;
+  private shotClub: { speedMph?: number; pathDeg?: number; faceDeg?: number; ballMs?: number } = {};
   private shotSidespinRpm = 0;
   private shotLieFactor = 1.0;
   private cameraPresetIdx = 0;
@@ -819,6 +820,7 @@ export class FantasyCourseMode implements GameMode {
     this.shotStartSurface = currentSurf;
     this.shotLaunchDirDeg = (launch.direction * 180) / Math.PI;
     this.shotLaunchDeg = (launch.launchAngle * 180) / Math.PI;
+    this.shotClub = { speedMph: event.clubSpeedMph, pathDeg: event.clubPathDeg, faceDeg: event.faceAngleDeg, ballMs: event.rawBallSpeedMs ?? event.ballSpeedMs };
     const spinLieFactor = currentSurf === "bunker" ? 0.65 : currentSurf === "rough" ? 0.80 : currentSurf === "fringe" ? 0.95 : 1.0;
     this.shotBackspinRpm = Math.round(launch.backspinRpm * spinLieFactor);
     this.shotSidespinRpm = Math.round(launch.sidespinRpm * spinLieFactor);
@@ -1459,6 +1461,10 @@ export class FantasyCourseMode implements GameMode {
         sideSpinRpm: this.shotSidespinRpm,
         spinAxisDeg,
         totalSpinRpm,
+        clubSpeedMph: this.shotClub.speedMph,
+        clubPathDeg: this.shotClub.pathDeg,
+        faceAngleDeg: this.shotClub.faceDeg,
+        ballSpeedRawMs: this.shotClub.ballMs,
       });
     }
     const lie = this.getActiveLie();

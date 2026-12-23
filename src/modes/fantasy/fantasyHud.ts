@@ -50,6 +50,8 @@ export type ShotTelemetryData = {
   carryRawM?: number;
   totalM: number;
   ballSpeedMs: number;
+  /** Ball speed as measured, before any boost or lie factor (for smash factor). */
+  ballSpeedRawMs?: number;
   peakM: number;
   offlineM: number;
   shape?: string;
@@ -60,6 +62,10 @@ export type ShotTelemetryData = {
   sideSpinRpm?: number;
   spinAxisDeg?: number;
   totalSpinRpm?: number;
+  /** Club data from the launch monitor; left out when it was not measured. */
+  clubSpeedMph?: number;
+  clubPathDeg?: number;
+  faceAngleDeg?: number;
 };
 
 export type FantasyHudCallbacks = {
@@ -975,6 +981,14 @@ export class FantasyHud {
       ? Math.round(data.totalSpinRpm ?? Math.hypot(data.backspinRpm ?? 0, data.sideSpinRpm ?? 0)).toString()
       : "0";
 
+    // Club data: a dash when the launch monitor did not measure it (keyboard and test swings).
+    const hasClub = hasShot && data.clubSpeedMph !== undefined && data.clubSpeedMph > 0;
+    const clubSpeed = hasClub ? data.clubSpeedMph!.toFixed(1) : "—";
+    const clubPath = data?.clubPathDeg !== undefined ? data.clubPathDeg.toFixed(1) : "—";
+    const face = data?.faceAngleDeg !== undefined ? data.faceAngleDeg.toFixed(1) : "—";
+    const smash = hasClub ? (data.ballSpeedRawMs ?? data.ballSpeedMs) / (data.clubSpeedMph! * 0.44704) : 0;
+    const smashText = hasClub ? smash.toFixed(2) : "—";
+
     if (this.leftColEl) {
       this.leftColEl.innerHTML = [
         vtile("SIDE SPIN", sideSpin, !hasShot),
@@ -983,6 +997,8 @@ export class FantasyHud {
         vtile("HLA", hla, !hasShot),
         vtile("OFFLINE", offline, !hasShot),
         vtile("PEAK HEIGHT", peak, !hasShot),
+        vtile("CLUB SPEED", clubSpeed, !hasClub),
+        vtile("CLUB PATH", clubPath, data?.clubPathDeg === undefined),
       ].join("");
     }
     if (this.rightColEl) {
@@ -993,6 +1009,8 @@ export class FantasyHud {
         vtile("BALL SPEED", ballSpeedMph, !hasShot),
         vtile("SPIN AXIS", spinAxis, !hasShot),
         vtile("TOTAL SPIN", totalSpin, !hasShot),
+        vtile("FACE ANGLE", face, data?.faceAngleDeg === undefined),
+        vtile("SMASH", smashText, !hasClub),
       ].join("");
     }
   }

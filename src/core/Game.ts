@@ -466,7 +466,7 @@ export class Game {
   }
 
   private onShot(event: ShotEvent): void {
-    const scaled = applyPlayerProfileToShot(event);
+    const scaled: ShotEvent = { ...applyPlayerProfileToShot(event), rawBallSpeedMs: event.ballSpeedMs };
     if (this.inWorldMenu) {
       this.resolveMenuShot({ ...scaled, direction: event.direction, side: event.side });
       return;
