@@ -72,6 +72,8 @@ export type OpenConnectShot = {
 
 export type OpenConnectStatus = {
   listening: boolean;
+  connected: boolean;
+  clients: number;
   host: string;
   port: number;
   connectedDevices: string[];
@@ -79,6 +81,8 @@ export type OpenConnectStatus = {
   ballDetected: boolean;
   ready: boolean;
   shotCount: number;
+  lastHeartbeatAt: number | null;
+  lastShotAt: number | null;
   reason: string | null;
 };
 
@@ -93,6 +97,7 @@ export type OpenConnectOptions = {
   onBallFinding?: (info: { deviceId: string }) => void;
   onConnect?: (info: { remoteAddress: string }) => void;
   onDisconnect?: (info: { deviceId: string | null; remoteAddress: string }) => void;
+  onStatusChange?: (status: OpenConnectStatus) => void;
   logger?: (line: string) => void;
 };
 
@@ -285,6 +290,8 @@ export class OpenConnectServer {
   private lastLoggedError: string | null = null;
   private lastDeviceId: string | null = null;
   private shotCount = 0;
+  private lastHeartbeatAt: number | null = null;
+  private lastShotAt: number | null = null;
   private aggregateBallDetected = false;
 
   constructor(options: OpenConnectOptions = {}) {
@@ -332,6 +339,45 @@ export class OpenConnectServer {
     });
   }
 
+  async reset(): Promise<OpenConnectStatus> {
+    if (this.retryTimer) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+    }
+    for (const conn of this.connections) {
+      try {
+        conn.socket.destroy();
+      } catch {
+        // ignore
+      }
+    }
+    this.connections.clear();
+    this.listening = false;
+    this.aggregateBallDetected = false;
+    this.reason = null;
+    this.lastLoggedError = null;
+
+    const srv = this.server;
+    this.server = null;
+    if (srv) {
+      await new Promise<void>((resolve) => {
+        try {
+          srv.close(() => resolve());
+        } catch {
+          resolve();
+        }
+      });
+    }
+
+    this.stopped = false;
+    await new Promise<void>((resolve) => {
+      this.tryListen(resolve);
+    });
+    const status = this.getStatus();
+    this.opts.onStatusChange?.(status);
+    return status;
+  }
+
   getStatus(): OpenConnectStatus {
     const devices: string[] = [];
     let anyReady = false;
@@ -344,6 +390,8 @@ export class OpenConnectServer {
     }
     return {
       listening: this.listening,
+      connected: this.connections.size > 0,
+      clients: this.connections.size,
       host: this.host,
       port: this.actualPort,
       connectedDevices: devices,
@@ -351,12 +399,24 @@ export class OpenConnectServer {
       ballDetected: anyBallDetected,
       ready: anyReady,
       shotCount: this.shotCount,
+      lastHeartbeatAt: this.lastHeartbeatAt,
+      lastShotAt: this.lastShotAt,
       reason: this.reason,
     };
   }
 
-  private tryListen(): void {
-    if (this.stopped || this.listening) return;
+  private tryListen(onSettled?: () => void): void {
+    if (this.stopped || this.listening) {
+      onSettled?.();
+      return;
+    }
+
+    let settled = false;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      onSettled?.();
+    };
 
     const srv = createServer((socket) => this.handleConnection(socket));
     this.server = srv;
@@ -386,7 +446,9 @@ export class OpenConnectServer {
           this.log(`[openconnect] Kunde inte öppna port ${this.configuredPort} (${code}) – försöker igen`);
         }
       }
+      this.opts.onStatusChange?.(this.getStatus());
       this.scheduleRetry();
+      settle();
     });
 
     srv.listen(this.configuredPort, this.host, () => {
@@ -400,6 +462,8 @@ export class OpenConnectServer {
       this.log(
         `[openconnect] Open Connect API v1 lyssnar på ${this.host}:${this.actualPort} (redo för ProTee VX m.fl.)`,
       );
+      this.opts.onStatusChange?.(this.getStatus());
+      settle();
     });
   }
 
@@ -429,6 +493,7 @@ export class OpenConnectServer {
     };
     this.connections.add(conn);
     this.opts.onConnect?.({ remoteAddress });
+    this.opts.onStatusChange?.(this.getStatus());
 
     socket.on("data", (chunk: string) => {
       conn.buffer += chunk;
@@ -443,6 +508,7 @@ export class OpenConnectServer {
       if (!this.connections.delete(conn)) return;
       this.syncBallReadyState(conn.deviceId ?? "Open Connect");
       this.opts.onDisconnect?.({ deviceId: conn.deviceId, remoteAddress });
+      this.opts.onStatusChange?.(this.getStatus());
     };
 
     socket.on("close", cleanup);
@@ -491,6 +557,7 @@ export class OpenConnectServer {
         conn.deviceId = id;
         this.lastDeviceId = id;
         this.log(`[openconnect] Ansluten enhet: ${id} (${conn.remoteAddress})`);
+        this.opts.onStatusChange?.(this.getStatus());
       }
     }
     const deviceId = conn.deviceId ?? "Open Connect";
@@ -525,7 +592,10 @@ export class OpenConnectServer {
       conn.ballDetected = false;
       this.aggregateBallDetected = false;
       this.shotCount++;
+      this.lastShotAt = Date.now();
+      this.lastHeartbeatAt = this.lastShotAt;
       this.opts.onShot?.(shot);
+      this.opts.onStatusChange?.(this.getStatus());
       return;
     }
 
@@ -536,6 +606,7 @@ export class OpenConnectServer {
     }
 
     if (isHeartBeat) {
+      this.lastHeartbeatAt = Date.now();
       this.sendResponse(conn.socket, 200, "Heartbeat OK");
     }
   }

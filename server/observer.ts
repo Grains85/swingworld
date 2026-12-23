@@ -358,6 +358,30 @@ function signal(readAt: number, eventAt: number) {
   return Date.now() - eventAt < 60000 ? "active" : "waiting";
 }
 
+function buildHealth() {
+  const gsproReadAt = Math.max(roundReadAt, playerReadAt);
+  const oc = getOpenConnectStatus();
+  return {
+    proteeRoot,
+    roundFile,
+    playerLog,
+    logPrimed,
+    primedRound,
+    playerPrimed,
+    lastShotMethod,
+    lastHitAt,
+    clients: clients.size,
+    ballReady: lastReady || oc.ballDetected,
+    gspro: signal(gsproReadAt, roundEventAt),
+    vx: signal(logReadAt, vxEventAt),
+    openConnect: oc,
+  };
+}
+
+function broadcastStatus() {
+  send({ type: "status", at: Date.now(), health: buildHealth() });
+}
+
 const openConnect = OPENCONNECT_DISABLED
   ? null
   : new OpenConnectServer({
@@ -375,6 +399,9 @@ const openConnect = OPENCONNECT_DISABLED
           send({ type: "ballFinding", source: "hardware", deviceId, method: "openconnect" });
         }
       },
+      onStatusChange: () => {
+        broadcastStatus();
+      },
       onShot: (shot) => publishOpenConnectShot(shot),
     });
 
@@ -384,6 +411,8 @@ function getOpenConnectStatus(): OpenConnectStatus {
   return (
     openConnect?.getStatus() ?? {
       listening: false,
+      connected: false,
+      clients: 0,
       host: OPENCONNECT_HOST,
       port: OPENCONNECT_PORT,
       connectedDevices: [],
@@ -391,6 +420,8 @@ function getOpenConnectStatus(): OpenConnectStatus {
       ballDetected: false,
       ready: false,
       shotCount: 0,
+      lastHeartbeatAt: null,
+      lastShotAt: null,
       reason: "disabled",
     }
   );
@@ -398,36 +429,51 @@ function getOpenConnectStatus(): OpenConnectStatus {
 
 const server = createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  if (req.url === "/health") {
-    res.writeHead(200, { "content-type": "application/json" });
-    const gsproReadAt = Math.max(roundReadAt, playerReadAt);
-    const oc = getOpenConnectStatus();
-    res.end(
-      JSON.stringify({
-        proteeRoot,
-        roundFile,
-        playerLog,
-        logPrimed,
-        primedRound,
-        playerPrimed,
-        lastShotMethod,
-        clients: clients.size,
-        ballReady: lastReady || oc.ballDetected,
-        gspro: signal(gsproReadAt, roundEventAt),
-        vx: signal(logReadAt, vxEventAt),
-        openConnect: oc,
-      }),
-    );
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
     return;
   }
-  if (req.url === "/events") {
+
+  if (req.url === "/health" && req.method === "GET") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(buildHealth()));
+    return;
+  }
+
+  if (req.url === "/open-connect/reset" && req.method === "POST") {
+    void (async () => {
+      try {
+        if (!openConnect) {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ ok: false, reason: "disabled", openConnect: getOpenConnectStatus(), health: buildHealth() }));
+          return;
+        }
+        lastReady = false;
+        const oc = await openConnect.reset();
+        const health = buildHealth();
+        send({ type: "status", at: Date.now(), health });
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ ok: oc.listening, openConnect: oc, health }));
+      } catch (err) {
+        res.writeHead(500, { "content-type": "application/json" });
+        res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
+      }
+    })();
+    return;
+  }
+
+  if (req.url === "/events" && req.method === "GET") {
     res.writeHead(200, {
       "content-type": "text/event-stream",
       "cache-control": "no-cache",
       connection: "keep-alive",
     });
-    const oc = getOpenConnectStatus();
-    res.write(`data: ${JSON.stringify({ type: "hello", at: Date.now(), ballReady: lastReady || oc.ballDetected })}\n\n`);
+    const health = buildHealth();
+    res.write(`data: ${JSON.stringify({ type: "hello", at: Date.now(), ballReady: health.ballReady, health })}\n\n`);
     clients.add(res);
     req.on("close", () => clients.delete(res));
     return;

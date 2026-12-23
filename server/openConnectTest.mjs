@@ -225,4 +225,60 @@ function connectClient(port) {
   await server.stop();
 }
 
-console.log("openConnectTest PASS (BOM/chunking, ProTee VX heartbeat & shot, dedup, EADDRINUSE recovery)");
+// 5. Honest connection status (0 clients -> connected: false; connect -> 1; disconnect -> 0) & reset()
+{
+  const server = new OpenConnectServer({ host: "127.0.0.1", port: 0, logger: () => {} });
+  server.start();
+  await waitFor(() => server.getStatus().listening);
+  const port = server.getStatus().port;
+
+  // 0 clients connected must report connected: false / waiting state
+  const idle = server.getStatus();
+  assert.equal(idle.listening, true);
+  assert.equal(idle.connected, false, "0 clients must not report connected");
+  assert.equal(idle.clients, 0);
+  assert.deepEqual(idle.connectedDevices, []);
+
+  // Connect TCP client -> connected: true, clients: 1
+  const c1 = await connectClient(port);
+  await waitFor(() => server.getStatus().clients === 1);
+  assert.equal(server.getStatus().connected, true);
+  assert.equal(server.getStatus().clients, 1);
+
+  c1.socket.write(JSON.stringify({ DeviceID: "ProTee VX", ShotDataOptions: { IsHeartBeat: true } }));
+  await waitFor(() => c1.responses.length >= 1);
+  assert.ok(server.getStatus().lastHeartbeatAt > 0, "heartbeat timestamp recorded");
+
+  // Disconnect -> returns to connected: false, clients: 0
+  c1.socket.destroy();
+  await waitFor(() => server.getStatus().clients === 0);
+  assert.equal(server.getStatus().connected, false);
+  assert.equal(server.getStatus().clients, 0);
+
+  // Connect a stale client, then reset() -> drops stale socket & cleanly accepts a new client
+  const stale = await connectClient(port);
+  await waitFor(() => server.getStatus().clients === 1);
+  let staleClosed = false;
+  stale.socket.on("close", () => { staleClosed = true; });
+
+  const afterReset = await server.reset();
+  assert.equal(afterReset.listening, true, "listening after reset");
+  assert.equal(afterReset.connected, false, "no clients after reset");
+  assert.equal(afterReset.clients, 0);
+  await waitFor(() => staleClosed, 2000);
+
+  // Reconnect fresh client after reset on the bound port
+  const newPort = server.getStatus().port;
+  const fresh = await connectClient(newPort);
+  await waitFor(() => server.getStatus().clients === 1);
+  fresh.socket.write(JSON.stringify({ DeviceID: "ProTee VX", ShotDataOptions: { IsHeartBeat: true } }));
+  await waitFor(() => fresh.responses.length >= 1);
+  assert.equal(fresh.responses[0].Code, 200);
+  assert.equal(server.getStatus().connected, true);
+  assert.deepEqual(server.getStatus().connectedDevices, ["ProTee VX"]);
+
+  fresh.socket.destroy();
+  await server.stop();
+}
+
+console.log("openConnectTest PASS (BOM/chunking, ProTee VX heartbeat & shot, dedup, EADDRINUSE recovery, honest status & reset)");
