@@ -265,10 +265,16 @@ export class CourseField {
 
     // 1. Base elevation smoothly interpolated along the hole from tee to green
     const baseElev = lerp(this.hole.teeElevation, this.hole.greenElevation, smoothstep(0.0, 1.0, cl.t));
-    // Gentle rolling fairway contour
+    // A fairway that is alive: broad swells you walk up and over, swales and humps of a few tens of
+    // metres between them, and only a little fine texture on top. (On a full-size hole the one long
+    // roll from tee to green was a third of a kilometre from crest to crest — the fairway read as a
+    // flat ribbon.) How strongly it rolls follows the hole's own relief.
+    const rollAmp = Math.min(1.9, Math.max(0.65, this.hole.hillAmplitude / 8.5));
     const fairwayRoll =
       Math.sin(cl.t * Math.PI * 2.5 + this.seed * 0.4) * 0.85 * Math.sin(cl.t * Math.PI) +
-      fbm2(x * 0.55, z * 0.55, this.seed) * 0.65;
+      fbm2(x * 0.045, z * 0.045, this.seed + 7.7) * 1.55 * rollAmp +
+      fbm2(x * 0.115, z * 0.115, this.seed + 3.1) * 0.75 * rollAmp +
+      fbm2(x * 0.55, z * 0.55, this.seed) * 0.22;
 
     let h = baseElev + fairwayRoll;
 

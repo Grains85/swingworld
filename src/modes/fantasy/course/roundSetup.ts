@@ -31,6 +31,8 @@ export type RoundSetup = {
   mulligans: boolean;
   strokeCap: StrokeCap;
   timeOfDay: TimeOfDay;
+  /** true once the player has chosen the time of day themselves */
+  timeOfDayPicked?: boolean;
   /** course characters and props in play: robots, zombies, mushrooms, boost pads ... */
   characters: boolean;
 };
@@ -42,7 +44,8 @@ function defaults(): RoundSetup {
     players: [0, 1, 2, 3].map((i) => ({ name: "", color: PLAYER_COLORS[i], assist: null })),
     mulligans: true,
     strokeCap: "auto",
-    timeOfDay: "afternoon",
+    // golden hour: long shadows over the fairway are what make it look alive
+    timeOfDay: "evening",
     characters: true,
   };
 }
@@ -62,7 +65,12 @@ function sanitize(raw: unknown): RoundSetup {
   }
   if (typeof r.mulligans === "boolean") d.mulligans = r.mulligans;
   if (STROKE_CAPS.includes(r.strokeCap as StrokeCap)) d.strokeCap = r.strokeCap as StrokeCap;
-  if (TIMES_OF_DAY.includes(r.timeOfDay as TimeOfDay)) d.timeOfDay = r.timeOfDay as TimeOfDay;
+  // (a stored time of day counts only once the player has picked one since the golden-hour default
+  // came in; before that every stored value was just the old default)
+  if (r.timeOfDayPicked === true && TIMES_OF_DAY.includes(r.timeOfDay as TimeOfDay)) {
+    d.timeOfDay = r.timeOfDay as TimeOfDay;
+    d.timeOfDayPicked = true;
+  }
   if (typeof r.characters === "boolean") d.characters = r.characters;
   return d;
 }

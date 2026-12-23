@@ -255,7 +255,7 @@ export class RoundSettingsScreen {
         setCourseLookPreset(val as CourseLookPreset);
         break;
       case "time":
-        setRoundSetup({ timeOfDay: val as TimeOfDay });
+        setRoundSetup({ timeOfDay: val as TimeOfDay, timeOfDayPicked: true });
         break;
       case "wind":
         setGolfLaunchOptions({ windMode: val as WindMode });
@@ -356,7 +356,7 @@ export class RoundSettingsScreen {
         ) +
         row(
           L("Tid på dagen", "Time of day"),
-          seg("time", TIMES_OF_DAY.map((t) => ({ v: t, label: t === "morning" ? L("Morgon", "Morning") : t === "afternoon" ? L("Eftermiddag", "Afternoon") : L("Kväll", "Evening") })), setup.timeOfDay, "rs-seg-small"),
+          seg("time", TIMES_OF_DAY.map((t) => ({ v: t, label: t === "morning" ? L("Morgon", "Morning") : t === "afternoon" ? L("Eftermiddag", "Afternoon") : L("Gyllene kväll", "Golden hour") })), setup.timeOfDay, "rs-seg-small"),
           L("gäller Sommar och Höst", "applies to Summer and Autumn"),
         ) +
         row(L("Vind", "Wind"), seg("wind", [{ v: "calm", label: L("Lugnt", "Calm") }, { v: "breeze", label: L("Bris", "Breeze") }, { v: "windy", label: L("Blåsigt", "Windy") }], o.windMode)) +
