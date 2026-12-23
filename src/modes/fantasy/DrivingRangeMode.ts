@@ -26,6 +26,8 @@ import { RealisticSceneController } from "./course/realistic/sceneController";
 import { createRealisticTerrainMaterial } from "./course/realistic/terrainMaterial";
 import { realisticView } from "./course/realistic/viewState";
 import { FantasyFxSystem } from "./fantasyFx";
+import type { AnalyticsShot } from "./golfAnalytics";
+import { RangeAnalysisPanel } from "./rangeAnalysisPanel";
 
 type ClubId = "Driver" | "3W" | "5i" | "7i" | "9i" | "PW" | "SW";
 
@@ -88,6 +90,8 @@ export type RangeShotRecord = {
   sidespinRpm: number;
   descentDeg: number;
   targetProximity?: { label: string; distM: number };
+  /** Full launch-monitor data set for the analysis panel (club data, shape, practice score). */
+  analytics?: AnalyticsShot;
 };
 
 type FlagAnimEntry = {
@@ -334,6 +338,11 @@ export class DrivingRangeMode implements GameMode {
   private shotCarryX = 0;
   private shotCarryZ = 0;
   private shotDescentDeg = 0;
+  private shotLaunchDirDeg = 0;
+  private shotHangTimeS = 0;
+  private shotClubData: { clubSpeedMph?: number; clubPathDeg?: number; faceAngleDeg?: number } = {};
+  private analysis: RangeAnalysisPanel | null = null;
+  private shotCounter = 0;
 
   private readonly teeCamPos = new THREE.Vector3(0.45, 2.55, 6.4);
   private readonly teeCamLook = new THREE.Vector3(0, 4.2, -95);
@@ -1182,6 +1191,16 @@ export class DrivingRangeMode implements GameMode {
         if (s === "cartoon" || s === "realistic" || s === "block") this.switchVisualStyle(s);
       });
     });
+    // Launch-monitor analysis panel: full shot data, shot list, club gapping and practice games
+    this.analysis = new RangeAnalysisPanel(
+      root,
+      TARGET_GREENS.map((t) => ({ label: t.label, distanceM: t.distanceM, x: t.x, z: t.z })),
+      CLUBS.map((c) => c.id),
+      (sv, en) => L(sv, en),
+      (index) => this.deleteShot(index),
+    );
+    root.querySelector(".dr-top-left")?.appendChild(this.analysis.toggleButton);
+
     root.querySelectorAll<HTMLButtonElement>("[data-dr-season]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const s = btn.dataset.drSeason as Season;
@@ -1243,6 +1262,7 @@ export class DrivingRangeMode implements GameMode {
   }
 
   private refreshHudLabels(): void {
+    this.analysis?.refresh();
     if (!this.hudRoot) return;
     const loc = getLocale();
     const menuBtn = this.hudRoot.querySelector<HTMLElement>("[data-dr-menu]");
@@ -1277,6 +1297,29 @@ export class DrivingRangeMode implements GameMode {
     this.updateSessionSummary();
   }
 
+  private syncAnalysis(): void {
+    if (!this.analysis) return;
+    const colors = new Map<number, string>();
+    const list: AnalyticsShot[] = [];
+    for (const s of this.shots) {
+      if (!s.analytics) continue;
+      list.push(s.analytics);
+      colors.set(s.index, s.colorCss);
+    }
+    this.analysis.setShots(list, colors);
+  }
+
+  /** Remove one shot from the session (mis-hits should not skew the club averages). */
+  private deleteShot(index: number): void {
+    const i = this.shots.findIndex((s) => s.index === index);
+    if (i < 0) return;
+    this.shots.splice(i, 1);
+    this.updateTelemetryBar(this.shots[this.shots.length - 1] ?? null);
+    this.updateSessionSummary();
+    this.drawDispersionChart();
+    this.syncAnalysis();
+  }
+
   private clearSession(): void {
     for (const tr of this.tracers) {
       this.scene.remove(tr.group);
@@ -1284,6 +1327,7 @@ export class DrivingRangeMode implements GameMode {
     }
     this.tracers.length = 0;
     this.shots.length = 0;
+    this.shotCounter = 0;
     if (this.activeTracer) {
       this.scene.remove(this.activeTracer.group);
       this.activeTracer.dispose();
@@ -1292,6 +1336,7 @@ export class DrivingRangeMode implements GameMode {
     this.updateTelemetryBar(null);
     this.updateSessionSummary();
     this.drawDispersionChart();
+    this.syncAnalysis();
   }
 
   private showCallout(sv: string, en: string): void {
@@ -1556,6 +1601,9 @@ export class DrivingRangeMode implements GameMode {
     this.shotLaunchDeg = (launchAngle * 180) / Math.PI;
     this.shotBackspinRpm = backspinRpm;
     this.shotSidespinRpm = sidespinRpm;
+    this.shotLaunchDirDeg = (launch.direction * 180) / Math.PI;
+    this.shotHangTimeS = 0;
+    this.shotClubData = { clubSpeedMph: event.clubSpeedMph, clubPathDeg: event.clubPathDeg, faceAngleDeg: event.faceAngleDeg };
     this.shotPeakY = 0.14;
     this.shotCarryRecorded = false;
     this.shotCarryX = 0;
@@ -1686,6 +1734,7 @@ export class DrivingRangeMode implements GameMode {
       this.shotCarryX = this.ballState.pos.x;
       this.shotCarryZ = this.ballState.pos.z;
       this.shotDescentDeg = (Math.atan2(Math.abs(prevVy), Math.max(0.5, prevHoriz)) * 180) / Math.PI;
+      this.shotHangTimeS = this.flightTime;
       this.activeTracer?.setLandingMarker(this.shotCarryX, groundY, this.shotCarryZ, 1.35);
       this.fx.confettiBurst(new THREE.Vector3(this.shotCarryX, groundY + 0.4, this.shotCarryZ), 14, 0.55);
     }
@@ -1738,7 +1787,7 @@ export class DrivingRangeMode implements GameMode {
     }
 
     const rec: RangeShotRecord = {
-      index: this.shots.length + 1,
+      index: ++this.shotCounter,
       club: this.selectedClub,
       colorCss: TRACER_HEX_CSS[colorIdx],
       colorHex: TRACER_PALETTE[colorIdx],
@@ -1759,7 +1808,28 @@ export class DrivingRangeMode implements GameMode {
       targetProximity: bestProx,
     };
 
+    const analytics: AnalyticsShot = {
+      index: rec.index,
+      club: rec.club,
+      carryM: rec.carryM,
+      totalM: rec.totalM,
+      offlineM: rec.offlineM,
+      ballSpeedMs: rec.ballSpeedMs,
+      launchDeg: rec.launchDeg,
+      launchDirDeg: this.shotLaunchDirDeg,
+      peakHeightM: rec.peakHeightM,
+      backspinRpm: rec.backspinRpm,
+      sidespinRpm: rec.sidespinRpm,
+      descentDeg: rec.descentDeg,
+      hangTimeS: this.shotHangTimeS > 0 ? this.shotHangTimeS : this.flightTime,
+      ...this.shotClubData,
+    };
+    rec.analytics = analytics;
+    const practiceCallout = this.analysis?.scoreShot(analytics, { x: this.shotCarryX, z: this.shotCarryZ }) ?? null;
+
     this.shots.push(rec);
+    this.syncAnalysis();
+    if (practiceCallout && !(bestProx && bestProx.distM <= 5.0)) this.showCallout(practiceCallout.sv, practiceCallout.en);
     this.updateTelemetryBar(rec);
     this.updateSessionSummary();
     this.drawDispersionChart();

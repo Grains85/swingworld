@@ -6,6 +6,8 @@ import { GolfMinimap } from "../../../ui/golfMinimap";
 import { getGsproAimChevronTexture } from "./photorealTextures";
 import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realisticPipeline";
 import { RealisticSceneController } from "./realistic/sceneController";
+import { classifyShotShape, RoundStats } from "../golfAnalytics";
+import { L } from "../../../i18n/index";
 import { realisticView } from "./realistic/viewState";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
@@ -70,6 +72,12 @@ export class FantasyCourseMode implements GameMode {
   private readonly skyDome: THREE.Mesh;
   private readonly realisticSky: RealisticSkyDomeHandle;
   private readonly realistic: RealisticSceneController;
+  // Round statistics (fairways, greens, putts) and a one-shot mulligan, GSPro style
+  private readonly roundStats = new RoundStats();
+  private statsEl: HTMLDivElement | null = null;
+  private mulligan: { player: number; hole: number; pos: THREE.Vector3; strokes: number; bonus: number; shotsTaken: number; score: number } | null = null;
+  private shotStartSurface: CourseSurface = "tee";
+  private shotLaunchDirDeg = 0;
   private readonly sunDirVec = new THREE.Vector3(0.58, 0.44, 0.44).normalize();
   private visualStyle: VisualStyle;
   private readonly horizonPanorama: THREE.Mesh;
@@ -318,8 +326,11 @@ export class FantasyCourseMode implements GameMode {
   restart(): void {
     const count = this.session.players.length;
     this.session = createFantasySession(count, this.cfg.holes.length);
+    this.roundStats.reset();
+    this.mulligan = null;
     this.loadHole(0);
     this.hud.showTurnBanner(this.session);
+    this.renderRoundStats();
   }
 
   private applyEnvironmentForVisualStyle(): void {
@@ -681,6 +692,20 @@ export class FantasyCourseMode implements GameMode {
     const speedBoost = (kids ? 1.15 : 0.96) * lieFactor;
     const spd = Math.max(5.5, launch.ballSpeedMs * speedBoost);
     this.shotStartPos.copy(this.ballPos);
+    this.shotStartSurface = currentSurf;
+    this.shotLaunchDirDeg = (launch.direction * 180) / Math.PI;
+    {
+      const activeNow = getActivePlayer(this.session);
+      this.mulligan = {
+        player: this.session.activePlayerIndex,
+        hole: this.field.hole.holeNumber,
+        pos: lie.pos.clone(),
+        strokes: lie.strokes,
+        bonus: lie.bonusPoints,
+        shotsTaken: activeNow.shotsTaken,
+        score: activeNow.score,
+      };
+    }
     this.shotBallSpeedMs = launch.ballSpeedMs;
     this.shotPeakY = this.ballPos.y;
     this.shotCarryRecorded = false;
@@ -915,7 +940,22 @@ export class FantasyCourseMode implements GameMode {
       if (distToPin <= captureR && this.ballPos.y <= this.field.sampleHeight(pinX, pinZ) + 1.4 && speed < (isKidsMode() ? 14 : 6.5)) {
         this.ballPos.set(pinX, this.field.sampleHeight(pinX, pinZ) + 0.08, pinZ);
         this.ballVel.set(0, 0, 0);
+        {
+          const holedLie = this.getActiveLie();
+          this.roundStats.record({
+            player: this.session.activePlayerIndex,
+            hole: this.field.hole.holeNumber,
+            par: this.field.hole.par,
+            stroke: holedLie.strokes,
+            startSurface: this.shotStartSurface,
+            endSurface: "green",
+            totalM: Math.hypot(this.ballPos.x - this.shotStartPos.x, this.ballPos.z - this.shotStartPos.z),
+            distToPinAfterM: 0,
+          });
+          this.mulligan = null;
+        }
         this.handleHoled();
+        this.renderRoundStats();
         return;
       }
 
@@ -1232,16 +1272,31 @@ export class FantasyCourseMode implements GameMode {
     const totalM = Math.hypot(this.ballPos.x - this.shotStartPos.x, this.ballPos.z - this.shotStartPos.z);
     const carryM = this.shotCarryRecorded ? this.shotCarryM : totalM;
     const peakRel = Math.max(0.2, this.shotPeakY - this.shotStartPos.y);
+    const [statPinX, statPinZ] = this.field.pinPos;
+    const toPinM = Math.hypot(this.ballPos.x - statPinX, this.ballPos.z - statPinZ);
     if (totalM > 1.5) {
+      const shape = classifyShotShape({ carryM, offlineM: this.shotOfflineM, launchDirDeg: this.shotLaunchDirDeg });
       this.hud.showShotTelemetry({
         carryM,
         totalM,
         ballSpeedMs: this.shotBallSpeedMs,
         peakM: peakRel,
         offlineM: this.shotOfflineM,
+        shape: L(shape.sv, shape.en),
+        toPinM,
       });
     }
     const lie = this.getActiveLie();
+    this.roundStats.record({
+      player: this.session.activePlayerIndex,
+      hole: this.field.hole.holeNumber,
+      par: this.field.hole.par,
+      stroke: lie.strokes,
+      startSurface: this.shotStartSurface,
+      endSurface: this.field.sampleSurface(this.ballPos.x, this.ballPos.z),
+      totalM,
+      distToPinAfterM: toPinM,
+    });
     lie.pos.copy(this.ballPos);
     lie.bonusPoints += this.shotBonusPoints;
     const active = getActivePlayer(this.session);
@@ -1252,6 +1307,9 @@ export class FantasyCourseMode implements GameMode {
     const [gPinX, gPinZ] = this.field.pinPos;
     const settledDistToPin = Math.hypot(this.ballPos.x - gPinX, this.ballPos.z - gPinZ);
     if (this.gimmeDistanceM > 0.2 && settledDistToPin <= this.gimmeDistanceM) {
+      this.roundStats.addPutt(this.session.activePlayerIndex);
+      this.mulligan = null;
+      this.renderRoundStats();
       lie.strokes += 1;
       this.ballPos.set(gPinX, this.field.sampleHeight(gPinX, gPinZ) + 0.08, gPinZ);
       this.ballMesh.position.copy(this.ballPos);
@@ -1277,6 +1335,70 @@ export class FantasyCourseMode implements GameMode {
 
     this.syncBallToActivePlayer(false);
     this.hud.sync(this.session);
+    this.renderRoundStats();
+  }
+
+  /** Round statistics pill (fairways hit, greens in regulation, putts, longest drive) + mulligan. */
+  private renderRoundStats(): void {
+    if (typeof document === "undefined") return;
+    if (!this.statsEl) {
+      const el = document.createElement("div");
+      el.className = "fg-round-stats";
+      el.style.cssText =
+        "position:fixed;left:18px;bottom:16px;z-index:20;display:flex;flex-wrap:wrap;max-width:max(230px,calc(50vw - 345px));gap:6px 12px;align-items:center;padding:8px 14px;border-radius:14px;" +
+        "background:rgba(8,14,26,0.86);border:1.5px solid rgba(251,146,60,0.42);color:#e5eefb;font:700 13px system-ui,sans-serif;" +
+        "backdrop-filter:blur(14px);box-shadow:0 10px 28px rgba(0,0,0,0.45);pointer-events:auto;";
+      el.addEventListener("pointerdown", (e) => e.stopPropagation());
+      el.addEventListener("click", (e) => {
+        if ((e.target as HTMLElement).closest("[data-mulligan]")) this.takeMulligan();
+      });
+      document.body.appendChild(el);
+      this.statsEl = el;
+    }
+    const st = this.roundStats.summary(this.session.activePlayerIndex);
+    const lie = this.playerLies[this.session.activePlayerIndex];
+    const canMulligan =
+      this.mulligan !== null &&
+      !this.inFlight &&
+      !this.session.roundFinished &&
+      this.session.players.length === 1 &&
+      this.mulligan.hole === this.field.hole.holeNumber &&
+      Boolean(lie) &&
+      !lie.holed;
+    const item = (label: string, value: string): string => '<span><span style="color:#fdba74;font-weight:800;font-size:11px;letter-spacing:.05em">' + label + "</span> <b>" + value + "</b></span>";
+    this.statsEl.innerHTML =
+      item("FIR", st.fairwaysHit + "/" + st.fairwaysPossible) +
+      item("GIR", st.greensInRegulation + "/" + st.holesPlayed) +
+      item(L("PUTTAR", "PUTTS"), String(st.putts)) +
+      item(L("LÄNGSTA", "LONGEST"), st.longestDriveM > 0 ? st.longestDriveM.toFixed(0) + " m" : "—") +
+      item(L("NÄRHET", "PROXIMITY"), st.avgApproachProximityM === null ? "—" : st.avgApproachProximityM.toFixed(1) + " m") +
+      (canMulligan
+        ? '<button type="button" data-mulligan style="cursor:pointer;padding:6px 11px;border-radius:10px;border:1px solid rgba(251,146,60,0.6);background:rgba(251,146,60,0.16);color:#ffedd5;font:800 12.5px system-ui,sans-serif">↩ ' +
+          L("Slå om", "Mulligan") +
+          "</button>"
+        : "");
+    this.statsEl.style.display = st.holesPlayed > 0 ? "flex" : "none";
+  }
+
+  /** Replay the last shot from where it was hit (single player rounds). */
+  private takeMulligan(): void {
+    const m = this.mulligan;
+    if (!m || this.inFlight || this.session.players.length !== 1 || m.hole !== this.field.hole.holeNumber) return;
+    const lie = this.playerLies[m.player];
+    if (!lie || lie.holed) return;
+    lie.pos.copy(m.pos);
+    lie.strokes = m.strokes;
+    lie.bonusPoints = m.bonus;
+    const active = getActivePlayer(this.session);
+    active.shotsTaken = m.shotsTaken;
+    active.score = m.score;
+    this.roundStats.undoLast();
+    this.mulligan = null;
+    this.tracer.clear();
+    this.hud.hideShotTelemetry();
+    this.syncBallToActivePlayer(true);
+    this.hud.sync(this.session);
+    this.renderRoundStats();
   }
 
   render(renderer: THREE.WebGLRenderer): void {
@@ -1301,6 +1423,8 @@ export class FantasyCourseMode implements GameMode {
     this.tracer.dispose();
     this.hud.dispose();
     this.realisticSky.dispose();
+    this.statsEl?.remove();
+    this.statsEl = null;
     this.realistic.dispose();
     this.aaa.dispose();
   }

@@ -77,11 +77,11 @@ const BASE_CSS = [
   ".fg-wind-arrow{width:24px;height:24px;border-radius:50%;background:rgba(56,189,248,0.2);color:#38bdf8;display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;transition:transform 0.3s ease;}",
   ".fg-wind-spd{font-size:14px;font-weight:900;color:#f8fafc;}",
   ".fg-wind-mode{font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#94a3b8;}",
-  ".fg-shot-bar{position:fixed;left:50%;bottom:88px;transform:translateX(-50%) translateY(10px);display:flex;align-items:center;gap:10px;padding:8px 16px;border-radius:16px;background:rgba(7,12,24,0.9);border:1.5px solid rgba(56,189,248,0.4);backdrop-filter:blur(14px);box-shadow:0 14px 34px rgba(0,0,0,0.55);opacity:0;pointer-events:none;transition:opacity 0.25s,transform 0.25s;z-index:20;font-variant-numeric:tabular-nums;}",
+  ".fg-shot-bar{position:fixed;left:50%;bottom:88px;transform:translateX(-50%) translateY(10px);display:flex;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 640px);align-items:center;gap:6px 10px;padding:8px 16px;border-radius:16px;background:rgba(7,12,24,0.9);border:1.5px solid rgba(56,189,248,0.4);backdrop-filter:blur(14px);box-shadow:0 14px 34px rgba(0,0,0,0.55);opacity:0;pointer-events:none;transition:opacity 0.25s,transform 0.25s;z-index:20;font-variant-numeric:tabular-nums;}",
   ".fg-shot-bar.show{opacity:1;transform:translateX(-50%) translateY(0);}",
   ".fg-shot-item{display:flex;flex-direction:column;align-items:center;min-width:74px;padding:2px 6px;}",
   ".fg-shot-lbl{font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;}",
-  ".fg-shot-val{font-size:18px;font-weight:900;color:#f8fafc;}",
+  ".fg-shot-val{font-size:18px;font-weight:900;color:#f8fafc;white-space:nowrap;}",
   ".fg-shot-item.accent .fg-shot-val{color:#38bdf8;}",
   ".fg-top-right{position:fixed;top:18px;right:20px;display:flex;flex-direction:column;gap:6px;pointer-events:none;min-width:230px;}",
   ".fg-player-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 13px;border-radius:14px;background:rgba(10,16,28,0.82);border:1.5px solid rgba(255,255,255,0.16);backdrop-filter:blur(12px);box-shadow:0 8px 20px rgba(0,0,0,0.38);transition:transform 0.2s,border-color 0.2s;}",
@@ -617,7 +617,7 @@ export class FantasyHud {
       '<span class="fg-wind-mode">' + getWindLabel(wind.mode, loc) + '</span>';
   }
 
-  showShotTelemetry(data: { carryM: number; totalM: number; ballSpeedMs: number; peakM: number; offlineM: number }): void {
+  showShotTelemetry(data: { carryM: number; totalM: number; ballSpeedMs: number; peakM: number; offlineM: number; shape?: string; toPinM?: number }): void {
     if (!this.shotBarEl) return;
     const mph = data.ballSpeedMs * 2.236936;
     const sideDir = Math.abs(data.offlineM) < 0.2 ? "" : data.offlineM < 0 ? "L" : "R";
@@ -627,6 +627,8 @@ export class FantasyHud {
       '<div class="fg-shot-item"><span class="fg-shot-lbl">' + L("BOLLHAST.", "BALL SPD") + '</span><span class="fg-shot-val">' + mph.toFixed(0) + ' mph</span></div>',
       '<div class="fg-shot-item"><span class="fg-shot-lbl">PEAK</span><span class="fg-shot-val">' + data.peakM.toFixed(1) + 'm</span></div>',
       '<div class="fg-shot-item"><span class="fg-shot-lbl">' + L("SIDLED", "OFFLINE") + '</span><span class="fg-shot-val">' + Math.abs(data.offlineM).toFixed(1) + sideDir + '</span></div>',
+      data.shape ? '<div class="fg-shot-item"><span class="fg-shot-lbl">' + L("FORM", "SHAPE") + '</span><span class="fg-shot-val">' + data.shape + '</span></div>' : '',
+      data.toPinM !== undefined ? '<div class="fg-shot-item"><span class="fg-shot-lbl">' + L("TILL FLAGG", "TO PIN") + '</span><span class="fg-shot-val">' + data.toPinM.toFixed(data.toPinM < 20 ? 1 : 0) + 'm</span></div>' : '',
     ].join("");
     this.shotBarEl.classList.add("show");
     if (this.shotBarTimer) window.clearTimeout(this.shotBarTimer);
