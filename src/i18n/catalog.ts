@@ -12,8 +12,8 @@ export const GROUP_EN: Record<string, LocalizedMeta> = {
     tagline: "Choose your adventure — click a card or hit your golf ball straight at it",
   },
   "fantasy-golf": {
-    name: "Fantasy Golf",
-    tagline: "Magical adventure worlds for kids & family — 18 holes per world and 1–4 players!",
+    name: "Golf",
+    tagline: "Choose from 5 sculpted 18-hole GSPro-style courses — gorgeous, forgiving, and magical for the whole family!",
   },
   "pony-world": {
     name: "Horse & Pony",

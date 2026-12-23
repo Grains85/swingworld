@@ -3,6 +3,7 @@ import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/in
 import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
 import { getBackdropUrl, getCardArtUrl, getThemeMeta } from "./menuArtwork";
 import { MenuBallFlight, type MenuFlightSide, type MenuShotInput } from "./menuBallFlight";
+import { GolfCourseSelector } from "./golfCourseSelector";
 
 export type WorldMenuCallbacks = {
   onSelectChoice?: (index: number) => void;
@@ -31,6 +32,7 @@ export class WorldMenu {
   private readonly unsubLocale: () => void;
   private readonly unsubProfile: () => void;
   private readonly flight: MenuBallFlight;
+  private readonly golfSelector: GolfCourseSelector;
 
   private callbacks: WorldMenuCallbacks;
   private currentView: MenuView | null = null;
@@ -165,6 +167,12 @@ export class WorldMenu {
       this.callbacks.onFullscreen?.();
     });
 
+    this.golfSelector = new GolfCourseSelector(this.root, {
+      onSelectChoice: (index) => this.callbacks.onSelectChoice?.(index),
+      onBack: () => this.callbacks.onBack?.(),
+      onFullscreen: () => this.callbacks.onFullscreen?.(),
+    });
+
     window.addEventListener("keydown", this.onKeyDown);
   }
 
@@ -194,6 +202,13 @@ export class WorldMenu {
     this.applyViewHero(view);
     this.crossfadeBackdrop(view.groupId, true);
     this.scene.style.setProperty("--gs-accent", getThemeMeta(view.groupId).accent);
+    if (view.groupId === "fantasy-golf") {
+      this.scene.classList.add("gspro-golf-active");
+      this.golfSelector.show(view);
+    } else {
+      this.scene.classList.remove("gspro-golf-active");
+      this.golfSelector.hide();
+    }
   }
 
   updateView(view: MenuView, prompt = t("menu.prompt")): void {
@@ -209,6 +224,13 @@ export class WorldMenu {
       this.focusIndex(prevFocus, true);
     } else {
       this.applyViewHero(view);
+    }
+    if (view.groupId === "fantasy-golf") {
+      this.scene.classList.add("gspro-golf-active");
+      this.golfSelector.show(view);
+    } else {
+      this.scene.classList.remove("gspro-golf-active");
+      this.golfSelector.hide();
     }
   }
 
@@ -248,6 +270,8 @@ export class WorldMenu {
     this.visible = false;
     this.clearTransitionTimers();
     this.flight.stop();
+    this.scene.classList.remove("gspro-golf-active");
+    this.golfSelector.hide();
     this.root.classList.add("hidden");
   }
 
@@ -358,6 +382,7 @@ export class WorldMenu {
     this.unsubProfile();
     window.removeEventListener("keydown", this.onKeyDown);
     this.clearTransitionTimers();
+    this.golfSelector.dispose();
     this.flight.dispose();
     this.root.remove();
   }

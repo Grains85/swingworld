@@ -185,9 +185,9 @@ async function menuPick(index) {
 // 0. Root menu checks (GSPro 5-card Home screen)
 assert.equal(game.navigator.view().groupId, "world");
 assert.equal(game.navigator.view().choices.length, 7);
-assert.equal(game.choice.left, "Fantasi-golf");
+assert.equal(game.choice.left, "Golf");
 await unknownShot();
-assert.equal(game.choice.left, "Fantasi-golf");
+assert.equal(game.choice.left, "Golf");
 
 // Transition lock check: far-left shot enters Häst & Ponny (pony-world)
 await shot("left", {flush:false});

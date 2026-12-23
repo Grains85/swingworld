@@ -1,0 +1,537 @@
+import type { MenuChoice, MenuView } from "../catalog/types";
+import { getLocale, L, onLocaleChange, setLocale, type Locale } from "../i18n/index";
+import {
+  getPlayerProfile,
+  onPlayerProfileChange,
+  setPlayerProfile,
+  type PlayerProfile,
+} from "../core/playerProfile";
+import { getGolfLaunchOptions, setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
+import { getCardArtUrl } from "./menuArtwork";
+
+type CourseStyleKey = "all" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
+
+type CourseExtraMeta = {
+  style: Exclude<CourseStyleKey, "all">;
+  badgeSv: string;
+  badgeEn: string;
+  accent: string;
+  lengthLabel: string;
+  kidRating: string;
+  highlightSv: string;
+  highlightEn: string;
+};
+
+const COURSE_META: Record<string, CourseExtraMeta> = {
+  "magic-golf": {
+    style: "fantasy",
+    badgeSv: "SAGOLAND",
+    badgeEn: "FANTASY",
+    accent: "#4ade80",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★★",
+    highlightSv: "Gröna sagofairways, slott i horisonten, studssvampar & regnbågsboost",
+    highlightEn: "Lush storybook fairways, hilltop castle, bounce mushrooms & rainbow boosts",
+  },
+  "dino-safari": {
+    style: "jungle",
+    badgeSv: "DJUNGEL",
+    badgeEn: "JUNGLE",
+    accent: "#f59e0b",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★★",
+    highlightSv: "Tropisk parkbana med rykande vulkan, palmer, dino-ägg & vattenfall",
+    highlightEn: "Tropical jungle course with smoking volcano, palms, dino eggs & waterfalls",
+  },
+  "pirate-island": {
+    style: "coastal",
+    badgeSv: "KUST",
+    badgeEn: "COASTAL",
+    accent: "#38bdf8",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★★",
+    highlightSv: "Karibisk ö-golf med laguner, vattenstuds, kruttunnor & piratgaleon",
+    highlightEn: "Caribbean island golf with lagoons, water skips, powder kegs & pirate galleon",
+  },
+  "space-hop": {
+    style: "space",
+    badgeSv: "RYMD",
+    badgeEn: "SPACE",
+    accent: "#818cf8",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★★",
+    highlightSv: "Låg gravitation (0,30×), warp-ringar, månkrater-greener & Saturnus",
+    highlightEn: "Low gravity (0.30×), warp rings, lunar crater greens & Saturn horizon",
+  },
+  "candy-land": {
+    style: "candy",
+    badgeSv: "GODISLAND",
+    badgeEn: "CANDY",
+    accent: "#f472b6",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★★",
+    highlightSv: "Blommande sagobana med gräddalper, piñatas, polkagrisramper & gelébjörnar",
+    highlightEn: "Blossoming meadow course with cream peaks, piñatas, candy ramps & gummy bumpers",
+  },
+};
+
+const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
+  { key: "all", sv: "ALLA", en: "ALL" },
+  { key: "fantasy", sv: "SAGOLAND", en: "FANTASY" },
+  { key: "jungle", sv: "DJUNGEL", en: "JUNGLE" },
+  { key: "coastal", sv: "KUST", en: "COASTAL" },
+  { key: "space", sv: "RYMD", en: "SPACE" },
+  { key: "candy", sv: "GODIS", en: "CANDY" },
+];
+
+export type GolfCourseSelectorCallbacks = {
+  onSelectChoice: (choiceIndex: number) => void;
+  onBack: () => void;
+  onFullscreen?: () => void;
+};
+
+/**
+ * Authentic GSPro-inspired "SELECT COURSE / VÄLJ BANA" screen for Swingworld Golf.
+ * Dark navy/teal UI, course list/grid with large 16:9 photorealistic course images,
+ * search bar, style filters, 1–4 player selector, starting hole (1–18), Barn/Vuxen toggle,
+ * and Play Random Course button.
+ */
+export class GolfCourseSelector {
+  readonly root: HTMLElement;
+  private readonly callbacks: GolfCourseSelectorCallbacks;
+  private readonly searchInput: HTMLInputElement;
+  private readonly listEl: HTMLElement;
+  private readonly countEl: HTMLElement;
+  private readonly styleWrap: HTMLElement;
+  private readonly playerWrap: HTMLElement;
+  private readonly holeSelect: HTMLSelectElement;
+  private readonly holeQuickBtns: HTMLButtonElement[];
+  private readonly viewListBtn: HTMLButtonElement;
+  private readonly viewGridBtn: HTMLButtonElement;
+  private readonly unsubLocale: () => void;
+  private readonly unsubProfile: () => void;
+
+  private currentView: MenuView | null = null;
+  private visible = false;
+  private viewMode: "list" | "grid" = "list";
+  private activeStyle: CourseStyleKey = "all";
+  private searchQuery = "";
+  private selectedChoiceIndex = 0;
+
+  constructor(parent: HTMLElement, callbacks: GolfCourseSelectorCallbacks) {
+    this.callbacks = callbacks;
+    this.root = document.createElement("div");
+    this.root.className = "gspro-selector hidden";
+    this.root.innerHTML = [
+      '<header class="gsp-topbar">',
+      '  <div class="gsp-top-left">',
+      '    <button class="gsp-back-btn" data-gsp-back type="button">',
+      '      <span class="gsp-back-arrow" aria-hidden="true">←</span>',
+      '      <span data-gsp-back-label>TILLBAKA</span>',
+      '    </button>',
+      '  </div>',
+      '  <div class="gsp-logo" aria-label="Swingworld Golf">',
+      '    <span class="gsp-logo-blue">SWINGWORLD</span>',
+      '    <span class="gsp-logo-white">GOLF</span>',
+      '  </div>',
+      '  <div class="gsp-top-right">',
+      '    <span class="gsp-players-pill" data-gsp-players-pill>1 SPELARE</span>',
+      '    <div class="gsp-seg" data-gsp-profile-seg>',
+      '      <button class="gsp-seg-btn" data-gsp-profile="kids" type="button">BARN</button>',
+      '      <button class="gsp-seg-btn" data-gsp-profile="adult" type="button">VUXEN</button>',
+      '    </div>',
+      '    <div class="gsp-seg" data-gsp-lang-seg>',
+      '      <button class="gsp-seg-btn" data-gsp-lang="sv" type="button">SV</button>',
+      '      <button class="gsp-seg-btn" data-gsp-lang="en" type="button">EN</button>',
+      '    </div>',
+      '    <button class="gsp-icon-btn" data-gsp-full type="button" title="Helskärm">⛶</button>',
+      '  </div>',
+      '</header>',
+      '<div class="gsp-body">',
+      '  <main class="gsp-main">',
+      '    <div class="gsp-main-header">',
+      '      <h1 class="gsp-title" data-gsp-title>VÄLJ BANA</h1>',
+      '      <div class="gsp-search-wrap">',
+      '        <span class="gsp-search-icon" aria-hidden="true">🔍</span>',
+      '        <input class="gsp-search" data-gsp-search type="text" placeholder="Sök bana..." autocomplete="off" />',
+      '      </div>',
+      '      <div class="gsp-view-toggle" role="group" aria-label="View mode">',
+      '        <button class="gsp-view-btn active" data-gsp-view="list" type="button" title="Lista">☰</button>',
+      '        <button class="gsp-view-btn" data-gsp-view="grid" type="button" title="Rutnät">⊞</button>',
+      '      </div>',
+      '    </div>',
+      '    <div class="gsp-course-list" data-gsp-list></div>',
+      '  </main>',
+      '  <aside class="gsp-sidebar">',
+      '    <div class="gsp-side-head">',
+      '      <span class="gsp-side-title" data-gsp-filters-title>FILTER & INSTÄLLNINGAR</span>',
+      '      <span class="gsp-side-count" data-gsp-count>5 BANOR</span>',
+      '    </div>',
+      '    <div class="gsp-side-section">',
+      '      <label class="gsp-side-label" data-gsp-style-label>BANTYP</label>',
+      '      <div class="gsp-pill-grid" data-gsp-styles></div>',
+      '    </div>',
+      '    <div class="gsp-side-section">',
+      '      <label class="gsp-side-label" data-gsp-players-label>ANTAL SPELARE</label>',
+      '      <div class="gsp-player-row" data-gsp-players></div>',
+      '    </div>',
+      '    <div class="gsp-side-section">',
+      '      <label class="gsp-side-label" data-gsp-hole-label>STARTHÅL</label>',
+      '      <div class="gsp-hole-quick">',
+      '        <button class="gsp-pill-btn active" data-gsp-hole-quick="1" type="button">HÅL 1 (FRAM 9)</button>',
+      '        <button class="gsp-pill-btn" data-gsp-hole-quick="10" type="button">HÅL 10 (BAK 9)</button>',
+      '      </div>',
+      '      <select class="gsp-select" data-gsp-hole-select></select>',
+      '    </div>',
+      '    <div class="gsp-side-section">',
+      '      <label class="gsp-side-label" data-gsp-diff-label>SPELKÄNSLA</label>',
+      '      <div class="gsp-diff-row">',
+      '        <button class="gsp-pill-btn" data-gsp-diff="kids" type="button">BARN · FÖRLÅTANDE</button>',
+      '        <button class="gsp-pill-btn" data-gsp-diff="adult" type="button">VUXEN · STANDARD</button>',
+      '      </div>',
+      '    </div>',
+      '    <div class="gsp-side-actions">',
+      '      <button class="gsp-reset-btn" data-gsp-reset type="button">ÅTERSTÄLL FILTER</button>',
+      '      <button class="gsp-random-btn" data-gsp-random type="button">SLUMPA BANA</button>',
+      '    </div>',
+      '  </aside>',
+      '</div>',
+      '<footer class="gsp-footer" data-gsp-footer>',
+      '  Alla 5 golfbanor har 18 skulpterade 3D-hål (Par 72), förlåtande barnfysik och flerspelarläge i turordning.',
+      '</footer>',
+    ].join("\n");
+
+    parent.append(this.root);
+
+    this.searchInput = this.q("[data-gsp-search]") as HTMLInputElement;
+    this.listEl = this.q("[data-gsp-list]");
+    this.countEl = this.q("[data-gsp-count]");
+    this.styleWrap = this.q("[data-gsp-styles]");
+    this.playerWrap = this.q("[data-gsp-players]");
+    this.holeSelect = this.q("[data-gsp-hole-select]") as HTMLSelectElement;
+    this.holeQuickBtns = Array.from(this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-hole-quick]"));
+    this.viewListBtn = this.q('[data-gsp-view="list"]') as HTMLButtonElement;
+    this.viewGridBtn = this.q('[data-gsp-view="grid"]') as HTMLButtonElement;
+
+    this.bindEvents();
+    this.buildStaticControls();
+    this.applyLocaleAndState();
+
+    this.unsubLocale = onLocaleChange(() => this.applyLocaleAndState());
+    this.unsubProfile = onPlayerProfileChange(() => this.applyLocaleAndState());
+  }
+
+  show(view: MenuView): void {
+    this.currentView = view;
+    this.visible = true;
+    this.root.classList.remove("hidden");
+    this.applyLocaleAndState();
+  }
+
+  hide(): void {
+    this.visible = false;
+    this.root.classList.add("hidden");
+  }
+
+  isVisible(): boolean {
+    return this.visible;
+  }
+
+  dispose(): void {
+    this.unsubLocale();
+    this.unsubProfile();
+    this.root.remove();
+  }
+
+  private q(selector: string): HTMLElement {
+    const el = this.root.querySelector(selector);
+    if (!(el instanceof HTMLElement)) {
+      throw new Error(`GolfCourseSelector missing element: ${selector}`);
+    }
+    return el;
+  }
+
+  private bindEvents(): void {
+    const stopAndRun = (el: Element, fn: () => void) => {
+      el.addEventListener("pointerdown", (e) => {
+        if ((e as PointerEvent).button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        fn();
+      });
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+    };
+
+    stopAndRun(this.q("[data-gsp-back]"), () => this.callbacks.onBack());
+    stopAndRun(this.q("[data-gsp-full]"), () => this.callbacks.onFullscreen?.());
+
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-lang]").forEach((btn) => {
+      stopAndRun(btn, () => {
+        const lang = btn.dataset.gspLang as Locale | undefined;
+        if (lang === "sv" || lang === "en") setLocale(lang);
+      });
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-profile], [data-gsp-diff]").forEach((btn) => {
+      stopAndRun(btn, () => {
+        const p = (btn.dataset.gspProfile ?? btn.dataset.gspDiff) as PlayerProfile | undefined;
+        if (p === "kids" || p === "adult") setPlayerProfile(p);
+      });
+    });
+
+    stopAndRun(this.viewListBtn, () => {
+      this.viewMode = "list";
+      this.renderCourses();
+    });
+    stopAndRun(this.viewGridBtn, () => {
+      this.viewMode = "grid";
+      this.renderCourses();
+    });
+
+    this.searchInput.addEventListener("input", () => {
+      this.searchQuery = this.searchInput.value.trim().toLowerCase();
+      this.renderCourses();
+    });
+    this.searchInput.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+    });
+
+    this.holeQuickBtns.forEach((btn) => {
+      stopAndRun(btn, () => {
+        const h = Number(btn.dataset.gspHoleQuick || "1");
+        setGolfLaunchOptions({ startHole: h });
+        this.syncLaunchControls();
+      });
+    });
+
+    this.holeSelect.addEventListener("change", () => {
+      setGolfLaunchOptions({ startHole: Number(this.holeSelect.value || "1") });
+      this.syncLaunchControls();
+    });
+
+    stopAndRun(this.q("[data-gsp-reset]"), () => {
+      this.activeStyle = "all";
+      this.searchQuery = "";
+      this.searchInput.value = "";
+      setGolfLaunchOptions({ playerCount: 1, startHole: 1 });
+      this.applyLocaleAndState();
+    });
+
+    stopAndRun(this.q("[data-gsp-random]"), () => {
+      const filtered = this.getFilteredChoices();
+      if (filtered.length === 0) return;
+      const pick = filtered[Math.floor(Math.random() * filtered.length)];
+      this.callbacks.onSelectChoice(pick.originalIndex);
+    });
+  }
+
+  private buildStaticControls(): void {
+    // 1P..4P player pills
+    this.playerWrap.innerHTML = "";
+    for (let n = 1; n <= 4; n++) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "gsp-pill-btn";
+      btn.dataset.gspPcount = String(n);
+      btn.textContent = `${n}P`;
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setGolfLaunchOptions({ playerCount: n });
+        this.syncLaunchControls();
+      });
+      this.playerWrap.append(btn);
+    }
+  }
+
+  private applyLocaleAndState(): void {
+    const loc = getLocale();
+    const profile = getPlayerProfile();
+
+    this.q("[data-gsp-back-label]").textContent = L("TILLBAKA", "BACK");
+    this.q("[data-gsp-title]").textContent = L("VÄLJ BANA", "SELECT COURSE");
+    this.searchInput.placeholder = L("Sök bana...", "Search courses...");
+    this.q("[data-gsp-filters-title]").textContent = L("FILTER & INSTÄLLNINGAR", "FILTERS");
+    this.q("[data-gsp-style-label]").textContent = L("BANTYP", "COURSE STYLE");
+    this.q("[data-gsp-players-label]").textContent = L("ANTAL SPELARE", "PLAYERS");
+    this.q("[data-gsp-hole-label]").textContent = L("STARTHÅL", "STARTING HOLE");
+    this.q("[data-gsp-diff-label]").textContent = L("SVÅRIGHETSGRAD", "DIFFICULTY");
+    this.q("[data-gsp-reset]").textContent = L("ÅTERSTÄLL FILTER", "RESET FILTERS");
+    this.q("[data-gsp-random]").textContent = L("SLUMPA BANA", "PLAY RANDOM COURSE");
+    this.q("[data-gsp-footer]").textContent = L(
+      "Alla 5 golfbanor har 18 skulpterade 3D-hål (Par 72), förlåtande barnfysik och turbaserat flerspelarläge (1–4 spelare).",
+      "All 5 golf courses feature 18 sculpted 3D holes (Par 72), forgiving kids physics, and 1–4 player turn-based multiplayer.",
+    );
+
+    // Quick hole buttons
+    if (this.holeQuickBtns[0]) this.holeQuickBtns[0].textContent = L("HÅL 1 (FRAM 9)", "HOLE 1 (FRONT 9)");
+    if (this.holeQuickBtns[1]) this.holeQuickBtns[1].textContent = L("HÅL 10 (BAK 9)", "HOLE 10 (BACK 9)");
+
+    // Rebuild 1..18 hole options in current language
+    const launch = getGolfLaunchOptions();
+    this.holeSelect.innerHTML = "";
+    for (let h = 1; h <= 18; h++) {
+      const opt = document.createElement("option");
+      opt.value = String(h);
+      opt.textContent = L(`Starta på Hål ${h}`, `Start on Hole ${h}`);
+      if (h === launch.startHole) opt.selected = true;
+      this.holeSelect.append(opt);
+    }
+
+    // Style filter pills
+    this.styleWrap.innerHTML = "";
+    for (const sf of STYLE_FILTERS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "gsp-pill-btn" + (this.activeStyle === sf.key ? " active" : "");
+      btn.textContent = loc === "en" ? sf.en : sf.sv;
+      btn.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.activeStyle = sf.key;
+        this.applyLocaleAndState();
+      });
+      this.styleWrap.append(btn);
+    }
+
+    // Topbar language & profile toggles
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-lang]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.gspLang === loc);
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-profile]").forEach((btn) => {
+      const p = btn.dataset.gspProfile;
+      btn.textContent = p === "kids" ? L("BARN", "KIDS") : L("VUXEN", "ADULT");
+      btn.classList.toggle("active", p === profile);
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-diff]").forEach((btn) => {
+      const p = btn.dataset.gspDiff;
+      btn.textContent = p === "kids" ? L("BARN · FÖRLÅTANDE", "KIDS · FORGIVING") : L("VUXEN · STANDARD", "ADULT · STANDARD");
+      btn.classList.toggle("active", p === profile);
+    });
+
+    this.syncLaunchControls();
+    this.renderCourses();
+  }
+
+  private syncLaunchControls(): void {
+    const launch = getGolfLaunchOptions();
+    this.q("[data-gsp-players-pill]").textContent = L(
+      `${launch.playerCount} ${launch.playerCount === 1 ? "SPELARE" : "SPELARE"}`,
+      `${launch.playerCount} ${launch.playerCount === 1 ? "PLAYER" : "PLAYERS"}`,
+    );
+    this.playerWrap.querySelectorAll<HTMLButtonElement>("[data-gsp-pcount]").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.gspPcount) === launch.playerCount);
+    });
+    this.holeQuickBtns.forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.gspHoleQuick) === launch.startHole);
+    });
+    this.holeSelect.value = String(launch.startHole);
+  }
+
+  private getFilteredChoices(): { choice: MenuChoice; originalIndex: number }[] {
+    if (!this.currentView) return [];
+    const results: { choice: MenuChoice; originalIndex: number }[] = [];
+    this.currentView.choices.forEach((choice, idx) => {
+      const meta = COURSE_META[choice.id];
+      if (this.activeStyle !== "all" && meta && meta.style !== this.activeStyle) return;
+      if (this.searchQuery) {
+        const hay = `${choice.name} ${choice.tagline ?? ""} ${meta?.badgeSv ?? ""} ${meta?.badgeEn ?? ""} ${meta?.highlightSv ?? ""} ${meta?.highlightEn ?? ""}`.toLowerCase();
+        if (!hay.includes(this.searchQuery)) return;
+      }
+      results.push({ choice, originalIndex: idx });
+    });
+    return results;
+  }
+
+  private renderCourses(): void {
+    this.viewListBtn.classList.toggle("active", this.viewMode === "list");
+    this.viewGridBtn.classList.toggle("active", this.viewMode === "grid");
+    this.listEl.classList.toggle("grid-view", this.viewMode === "grid");
+
+    const items = this.getFilteredChoices();
+    const loc = getLocale();
+    this.countEl.textContent = L(
+      `${items.length} ${items.length === 1 ? "BANA" : "BANOR"}`,
+      `${items.length} ${items.length === 1 ? "COURSE" : "COURSES"}`,
+    );
+
+    this.listEl.innerHTML = "";
+    if (items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "gsp-empty";
+      empty.textContent = L("Inga banor matchar ditt filter.", "No courses match your filter.");
+      this.listEl.append(empty);
+      return;
+    }
+
+    for (const { choice, originalIndex } of items) {
+      const meta = COURSE_META[choice.id] ?? {
+        style: "fantasy",
+        badgeSv: "GOLF",
+        badgeEn: "GOLF",
+        accent: "#1d8cf8",
+        lengthLabel: "18 HÅL · PAR 72",
+        kidRating: "★★★★★",
+        highlightSv: choice.tagline ?? "",
+        highlightEn: choice.tagline ?? "",
+      };
+
+      const row = document.createElement("div");
+      row.className = "gsp-course-row" + (this.selectedChoiceIndex === originalIndex ? " selected" : "");
+      row.dataset.courseId = choice.id;
+      row.style.setProperty("--course-accent", meta.accent);
+
+      const artUrl = getCardArtUrl(choice.id);
+      const badge = loc === "en" ? meta.badgeEn : meta.badgeSv;
+      const desc = loc === "en" ? meta.highlightEn : meta.highlightSv;
+      const holesLabel = loc === "en" ? "18 HOLES · PAR 72" : meta.lengthLabel;
+      const playLabel = L("SPELA", "PLAY");
+
+      row.innerHTML = [
+        '<div class="gsp-thumb-wrap">',
+        `  <img class="gsp-thumb" src="${artUrl}" alt="${choice.name}" draggable="false" />`,
+        `  <span class="gsp-thumb-badge">${badge}</span>`,
+        '</div>',
+        '<div class="gsp-course-info">',
+        '  <div class="gsp-course-top">',
+        `    <h2 class="gsp-course-name">${choice.name}</h2>`,
+        `    <span class="gsp-course-stars" aria-label="Kid-friendly rating">${meta.kidRating}</span>`,
+        '  </div>',
+        `  <div class="gsp-course-meta">${holesLabel}</div>`,
+        `  <p class="gsp-course-desc">${desc}</p>`,
+        '</div>',
+        '<div class="gsp-course-action">',
+        `  <button class="gsp-play-btn" type="button">${playLabel}</button>`,
+        '</div>',
+      ].join("\n");
+
+      row.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        const target = e.target as HTMLElement;
+        if (target.closest(".gsp-play-btn")) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.callbacks.onSelectChoice(originalIndex);
+          return;
+        }
+        this.selectedChoiceIndex = originalIndex;
+        this.listEl.querySelectorAll(".gsp-course-row").forEach((el) => {
+          el.classList.toggle("selected", el === row);
+        });
+      });
+
+      row.addEventListener("dblclick", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.callbacks.onSelectChoice(originalIndex);
+      });
+
+      this.listEl.append(row);
+    }
+  }
+}

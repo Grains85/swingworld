@@ -15,8 +15,8 @@ export const WORLD_CATALOG: Catalog = {
     },
     "fantasy-golf": {
       id: "fantasy-golf",
-      name: "Fantasi-golf",
-      tagline: "Magiska äventyrsvärldar för barn och familj — 18 hål per värld och 1–4 spelare!",
+      name: "Golf",
+      tagline: "Välj bland 5 skulpterade 18-hålsbanor i GSPro-stil — snyggt, förlåtande och magiskt för hela familjen!",
       background: "/menu/adventure.jpg",
       children: ["magic-golf", "dino-safari", "pirate-island", "space-hop", "candy-land"],
     },
