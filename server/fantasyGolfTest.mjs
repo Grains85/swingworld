@@ -17,6 +17,8 @@ const { MINECRAFT_GOLF_HOLES } = await import("../src/modes/fantasy/MinecraftGol
 const { PVZ_GOLF_HOLES } = await import("../src/modes/fantasy/PvzGolfMode.ts");
 const { HORSE_GOLF_HOLES } = await import("../src/modes/fantasy/HorseGolfMode.ts");
 const { ROBOT_GOLF_HOLES } = await import("../src/modes/fantasy/RobotGolfMode.ts");
+const { AUTUMN_RIDGE_HOLES } = await import("../src/modes/fantasy/AutumnRidgeMode.ts");
+const { getGolfLaunchOptions, setVisualStyle } = await import("../src/modes/fantasy/course/golfLaunchOptions.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { COURSE_PALETTES } = await import("../src/modes/fantasy/course/courseTypes.ts");
 const {
@@ -54,6 +56,7 @@ const allHoleSets = [
   ["pvz-golf", PVZ_GOLF_HOLES],
   ["horse-golf", HORSE_GOLF_HOLES],
   ["robot-golf", ROBOT_GOLF_HOLES],
+  ["autumn-ridge", AUTUMN_RIDGE_HOLES],
 ];
 
 let totalHoles = 0;
@@ -78,7 +81,7 @@ for (const [id, holes] of allHoleSets) {
   assert.equal(totalPar, 72, `${id} must be a Par 72 championship 18-hole course`);
   totalHoles += holes.length;
 }
-assert.equal(totalHoles, 162, "Must have 90 handcrafted golf holes across 5 worlds");
+assert.equal(totalHoles, 180, "Must have 90 handcrafted golf holes across 5 worlds");
 
 // 2. Verify CourseField 3D heightfield & surface classification across all 5 themes
 for (const [id, holes] of allHoleSets) {
@@ -170,7 +173,7 @@ assert(gBall.vel.x > 0, "Left gummy bumper must deflect ball back toward fairway
 
 // 5. Catalog & i18n completeness
 assert.ok(WORLD_CATALOG.groups["fantasy-golf"], "fantasy-golf group must exist");
-assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 10);
+assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 11);
 assert.ok(GROUP_EN["fantasy-golf"], "fantasy-golf EN translation");
 for (const [id] of allHoleSets) {
   assert.ok(GAME_EN[id], `${id} EN translation`);
@@ -190,5 +193,12 @@ const playsUp = computePlaysLikeDistance(150, 8, calmW, 0);
 assert.ok(playsUp > 155, "uphill plays longer");
 const playsDown = computePlaysLikeDistance(150, -8, calmW, 0);
 assert.ok(playsDown < 145, "downhill plays shorter");
-console.log(`fantasyGolfTest OK: 9 AAA 18-hole courses, ${totalHoles} holes (all Par 72), 3D heightfield/surfaces, scorecard, physics & 1-4P multiplayer verified!`);
+console.log(`fantasyGolfTest OK: 10 AAA 18-hole courses, ${totalHoles} holes (all Par 72), 3D heightfield/surfaces, scorecard, physics & 1-4P multiplayer verified!`);
 
+
+// VisualStyle toggle tests
+setVisualStyle("realistic");
+assert.equal(getGolfLaunchOptions().visualStyle, "realistic", "visualStyle should switch to realistic");
+setVisualStyle("cartoon");
+assert.equal(getGolfLaunchOptions().visualStyle, "cartoon", "visualStyle should switch back to cartoon");
+console.log("VisualStyle toggle verified (cartoon <-> realistic) & 10 courses / 180 holes OK");

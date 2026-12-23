@@ -39,6 +39,7 @@ const ART_IDS = new Set([
   "pvz-golf",
   "horse-golf",
   "robot-golf",
+  "autumn-ridge",
   "driving-range",
 ]);
 
@@ -74,6 +75,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "minecraft-golf": { id: "minecraft-golf", accent: "#4ade80" },
   "pvz-golf": { id: "pvz-golf", accent: "#a3e635" },
   "horse-golf": { id: "horse-golf", accent: "#fbbf24" },
+  "autumn-ridge": { id: "autumn-ridge", accent: "#d97706" },
   "robot-golf": { id: "robot-golf", accent: "#06b6d4" },
   "driving-range": { id: "driving-range", accent: "#38bdf8" },
   dart: { id: "dart", accent: "#d6a64f" },

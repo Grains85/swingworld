@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { getGolfLaunchOptions } from "./golfLaunchOptions";
+import { getGolfLaunchOptions, hasExplicitVisualStyle, setVisualStyle, type VisualStyle } from "./golfLaunchOptions";
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
 import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
 import { GolfMinimap } from "../../../ui/golfMinimap";
-import { getGsproAimChevronTexture } from "./photorealTextures";
+import { getGsproAimChevronTexture, getRealisticSkyTexture } from "./photorealTextures";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { isKidsMode } from "../../../core/playerProfile";
@@ -27,7 +27,7 @@ import {
 } from "../fantasyMultiplayer";
 import { buildCourseFoliage, type BuiltCourseFoliage } from "./courseFoliage";
 import { buildCourseTerrain, CourseField, type BuiltCourseTerrain } from "./courseTerrain";
-import { COURSE_PALETTES, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
+import { COURSE_PALETTES, getEffectivePalette, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
 
 export type FantasyCourseConfig = {
   id: CourseThemeId;
@@ -37,6 +37,7 @@ export type FantasyCourseConfig = {
   gravityScale?: number; // 0.30 for Space Hop, 1.0 default
   waterSkipEnabled?: boolean; // true for Pirate Island
   ballColor?: number;
+  defaultVisualStyle?: VisualStyle;
 };
 
 type PlayerLie = {
@@ -64,6 +65,8 @@ export class FantasyCourseMode implements GameMode {
   private readonly sunLight: THREE.DirectionalLight;
   private readonly rimLight: THREE.DirectionalLight;
   private readonly skyDome: THREE.Mesh;
+  private readonly realisticSkyDome: THREE.Mesh;
+  private visualStyle: VisualStyle;
   private readonly horizonPanorama: THREE.Mesh;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly ballMesh: THREE.Mesh;
@@ -124,7 +127,24 @@ export class FantasyCourseMode implements GameMode {
     // Seamless AAA Skybox + Soft-Feathered 360-degree Horizon Panorama (zero upper rim seam!)
     this.skyDome = createSkyDome(palette.skyTop, palette.skyHorizon, palette.skyBottom);
     this.skyDome.visible = false; // Let AAA high-res skybox shine cleanly with zero seam!
+    this.visualStyle =
+      cfg.defaultVisualStyle && !hasExplicitVisualStyle()
+        ? cfg.defaultVisualStyle
+        : getGolfLaunchOptions().visualStyle;
     this.scene.add(this.skyDome);
+
+    const realSkyGeo = new THREE.SphereGeometry(515, 32, 20);
+    const realSkyTex = getRealisticSkyTexture();
+    const realSkyMat = new THREE.MeshBasicMaterial({
+      map: realSkyTex ?? undefined,
+      color: 0xffffff,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+    this.realisticSkyDome = new THREE.Mesh(realSkyGeo, realSkyMat);
+    this.realisticSkyDome.visible = false;
+    this.scene.add(this.realisticSkyDome);
 
     this.horizonPanorama = createHorizonCylinder({
       url: palette.horizonUrl,
@@ -293,7 +313,57 @@ export class FantasyCourseMode implements GameMode {
     this.hud.showTurnBanner(this.session);
   }
 
-  private loadHole(holeIndex: number): void {
+  private applyEnvironmentForVisualStyle(): void {
+    const isReal = this.visualStyle === "realistic";
+    const pal = getEffectivePalette(this.cfg.id, this.visualStyle);
+    this.scene.fog = new THREE.Fog(pal.fogColor, pal.fogNear, pal.fogFar);
+    this.skyDome.visible = !isReal;
+    this.realisticSkyDome.visible = isReal;
+    // In realistic mode the dense 3D forested hillsides & cirrus sky form the horizon organically
+    this.horizonPanorama.visible = !isReal;
+
+    this.hemiLight.color.setHex(pal.hemiSky);
+    this.hemiLight.groundColor.setHex(pal.hemiGround);
+    this.hemiLight.intensity = pal.hemiIntensity;
+
+    this.sunLight.color.setHex(pal.sunColor);
+    this.sunLight.intensity = pal.sunIntensity;
+
+    this.rimLight.color.setHex(isReal ? 0xd0e2f5 : this.cfg.id === "space-hop" ? 0x60a5fa : 0xdbeafe);
+    this.rimLight.intensity = isReal ? 0.42 : this.cfg.id === "space-hop" ? 0.85 : 0.55;
+
+    if (this.ctx.renderer) {
+      this.ctx.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.ctx.renderer.toneMappingExposure = isReal ? 1.04 : 1.08;
+    }
+  }
+
+  public switchVisualStyle(style: VisualStyle): void {
+    if (this.visualStyle === style) return;
+    this.visualStyle = style;
+    setVisualStyle(style);
+    this.hud.setVisualStyle(style);
+    this.applyEnvironmentForVisualStyle();
+
+    // Rebuild ONLY the hole's visual terrain & foliage without resetting score, strokes, or ball lie!
+    if (this.builtTerrain) {
+      this.scene.remove(this.builtTerrain.group);
+      this.builtTerrain.dispose();
+      this.builtTerrain = null;
+    }
+    if (this.builtFoliage) {
+      this.scene.remove(this.builtFoliage.group);
+      this.builtFoliage.dispose();
+      this.builtFoliage = null;
+    }
+    this.builtTerrain = buildCourseTerrain(this.field, this.gimmeDistanceM, this.visualStyle);
+    this.scene.add(this.builtTerrain.group);
+    this.builtFoliage = buildCourseFoliage(this.field, this.visualStyle);
+    this.scene.add(this.builtFoliage.group);
+    this.updateTelemetry();
+  }
+
+    private loadHole(holeIndex: number): void {
     const idx = selectFantasyHole(this.session, holeIndex);
     const hole = this.cfg.holes[idx] ?? this.cfg.holes[0];
 
@@ -313,12 +383,12 @@ export class FantasyCourseMode implements GameMode {
     this.wind = generateHoleWind(launchOpts.windMode, idx + 1);
     this.gimmeDistanceM = launchOpts.gimmeDistanceM;
     this.aimTarget = null;
-    this.builtTerrain = buildCourseTerrain(this.field, this.gimmeDistanceM);
+    this.builtTerrain = buildCourseTerrain(this.field, this.gimmeDistanceM, this.visualStyle);
     this.minimap.setHole(this.field);
     this.hud.hideShotTelemetry();
     this.scene.add(this.builtTerrain.group);
 
-    this.builtFoliage = buildCourseFoliage(this.field);
+    this.builtFoliage = buildCourseFoliage(this.field, this.visualStyle);
     this.scene.add(this.builtFoliage.group);
 
     // Center shadow frustum over this hole's corridor
@@ -327,6 +397,7 @@ export class FantasyCourseMode implements GameMode {
     this.sunLight.position.set(midX + 64, 70, midZ + 48);
     this.horizonPanorama.position.set(midX, 0, midZ);
     this.skyDome.position.set(midX, 0, midZ);
+    this.realisticSkyDome.position.set(midX, 0, midZ);
     this.sunLight.target.position.set(midX, hole.greenElevation, midZ);
     this.sunLight.target.updateMatrixWorld();
 
@@ -1139,6 +1210,8 @@ export class FantasyCourseMode implements GameMode {
     this.minimap.dispose();
     this.tracer.dispose();
     this.hud.dispose();
+    this.realisticSkyDome.geometry.dispose();
+    (this.realisticSkyDome.material as THREE.Material).dispose();
     this.aaa.dispose();
   }
 }

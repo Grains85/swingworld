@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import {
   drawGsproBeaconCanvas,
   getPhotorealGrassAlbedoTexture,
@@ -7,12 +8,13 @@ import {
   getWaterRippleBumpTexture,
 } from "./photorealTextures";
 import {
-  COURSE_PALETTES,
+  getEffectivePalette,
   type CoursePalette,
   type CourseSurface,
   type CourseThemeId,
   type GolfHoleSpec,
 } from "./courseTypes";
+import type { VisualStyle } from "./golfLaunchOptions";
 
 type SegSample = {
   x: number;
@@ -428,9 +430,10 @@ export type BuiltCourseTerrain = {
   dispose(): void;
 };
 
-export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0): BuiltCourseTerrain {
+export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visualStyle: VisualStyle = "cartoon"): BuiltCourseTerrain {
   const { hole, theme, bounds } = field;
-  const palette = COURSE_PALETTES[theme];
+  const isRealistic = visualStyle === "realistic";
+  const palette = getEffectivePalette(theme, visualStyle);
   const group = new THREE.Group();
   const disposables: { dispose(): void }[] = [];
 
@@ -481,7 +484,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0): Buil
       Math.max(hole.teeElevation, hole.greenElevation) + 16.5,
       wy,
     );
-    if (cliffBlend > 0.001) {
+    if (!isRealistic && cliffBlend > 0.001) {
       const rockVar = 0.86 + 0.22 * fbm2(wx * 1.2, wz * 1.2, 17.3);
       r = lerp(r, palette.cliff[0] * rockVar, cliffBlend);
       g = lerp(g, palette.cliff[1] * rockVar, cliffBlend);
@@ -620,24 +623,59 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0): Buil
       waterTex.repeat.set(Math.max(10, Math.round(width / 15)), Math.max(12, Math.round(depth / 15)));
       disposables.push(waterTex);
     }
-    // Deep reflective organic pond water (matching GSPro Image 2)
-    const waterMat = new THREE.MeshStandardMaterial({
-      color: theme === "magic-golf" || theme === "dino-safari" ? 0x1b463d : palette.waterColor,
-      emissive: palette.waterEmissive,
-      emissiveIntensity: palette.waterEmissiveIntensity * 0.7,
-      roughness: Math.min(0.11, palette.waterRoughness),
-      metalness: theme === "candy-land" ? 0.24 : 0.42,
-      transparent: palette.waterOpacity < 0.99,
-      opacity: Math.max(0.88, palette.waterOpacity),
-      bumpMap: waterTex ?? undefined,
-      bumpScale: 0.16,
-    });
-    disposables.push(waterMat);
+    if (isRealistic && typeof window !== "undefined") {
+      // Real-time planar mirror reflection of autumn trees & daylight sky (GSPro lake look!)
+      const reflGeo = new THREE.PlaneGeometry(width + 140, depth + 140);
+      const reflector = new Reflector(reflGeo, {
+        clipBias: 0.006,
+        textureWidth: 1024,
+        textureHeight: 1024,
+        color: 0x9fb0be,
+      });
+      reflector.rotation.x = -Math.PI / 2;
+      reflector.position.set(centerX, field.waterLevel, centerZ);
+      group.add(reflector);
+      disposables.push(reflGeo, reflector);
 
-    waterMesh = new THREE.Mesh(waterGeo, waterMat);
-    waterMesh.position.set(centerX, field.waterLevel, centerZ);
-    waterMesh.receiveShadow = true;
-    group.add(waterMesh);
+      // Subtle translucent rippled pond tint overlay floating 2.5cm above the mirror plane
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: 0x162b21,
+        emissive: 0x050e0a,
+        emissiveIntensity: 0.06,
+        roughness: 0.07,
+        metalness: 0.18,
+        transparent: true,
+        opacity: 0.30,
+        depthWrite: false,
+        bumpMap: waterTex ?? undefined,
+        bumpScale: 0.09,
+      });
+      disposables.push(waterMat);
+
+      waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.set(centerX, field.waterLevel + 0.025, centerZ);
+      waterMesh.receiveShadow = true;
+      group.add(waterMesh);
+    } else {
+      // Stylized / cartoon animated pond water
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: theme === "magic-golf" || theme === "dino-safari" ? 0x1b463d : palette.waterColor,
+        emissive: palette.waterEmissive,
+        emissiveIntensity: palette.waterEmissiveIntensity * 0.7,
+        roughness: Math.min(0.11, palette.waterRoughness),
+        metalness: theme === "candy-land" ? 0.24 : 0.42,
+        transparent: palette.waterOpacity < 0.99,
+        opacity: Math.max(0.88, palette.waterOpacity),
+        bumpMap: waterTex ?? undefined,
+        bumpScale: 0.16,
+      });
+      disposables.push(waterMat);
+
+      waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.set(centerX, field.waterLevel, centerZ);
+      waterMesh.receiveShadow = true;
+      group.add(waterMesh);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -649,133 +687,176 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0): Buil
   teeGroup.rotation.y = -field.teeHeading;
   group.add(teeGroup);
 
-  // GSPro-style crisp matte-white spherical tee markers on short tapered tees
-  const markerGeo = new THREE.SphereGeometry(0.17, 18, 14);
-  const markerStemGeo = new THREE.CylinderGeometry(0.032, 0.048, 0.14, 10);
-  const markerBaseGeo = new THREE.CylinderGeometry(0.085, 0.095, 0.035, 12);
-  const markerMat = new THREE.MeshStandardMaterial({
-    color: theme === "space-hop" ? 0x38bdf8 : 0xf4f6f8,
-    roughness: 0.36,
-    metalness: theme === "space-hop" ? 0.55 : 0.08,
-  });
-  disposables.push(markerGeo, markerStemGeo, markerBaseGeo, markerMat);
-
-  for (const side of [-2.25, 2.25]) {
-    const m = new THREE.Mesh(markerGeo, markerMat);
-    m.position.set(side, 0.20, 0.12);
-    m.castShadow = true;
-    teeGroup.add(m);
-    const stem = new THREE.Mesh(markerStemGeo, markerMat);
-    stem.position.set(side, 0.07, 0.12);
-    teeGroup.add(stem);
-    const base = new THREE.Mesh(markerBaseGeo, markerMat);
-    base.position.set(side, 0.015, 0.12);
-    teeGroup.add(base);
-  }
-
-  // GSPro-style weathered horizontal railroad-tie timber retaining wall along tee box front!
-  if (theme !== "space-hop") {
-    const baseTieTex = getRailroadTieTimberTexture();
-    let tieTex: THREE.CanvasTexture | null = null;
-    if (baseTieTex) {
-      tieTex = baseTieTex.clone();
-      tieTex.needsUpdate = true;
-      tieTex.repeat.set(3.2, 1);
-      disposables.push(tieTex);
-    }
-    const timberMat = new THREE.MeshStandardMaterial({
-      color: theme === "candy-land" ? 0xd4b296 : 0xffffff,
-      map: tieTex ?? undefined,
-      roughness: 0.90,
-      metalness: 0.02,
+  if (isRealistic) {
+    // Organic grass-mounded tee box with subtle dark bronze/wood tee pegs (NO timber sandbox or wooden sign!)
+    const pegGeo = new THREE.CylinderGeometry(0.055, 0.068, 0.30, 12);
+    const capGeo = new THREE.SphereGeometry(0.062, 12, 10);
+    const pegMat = new THREE.MeshStandardMaterial({
+      color: 0x3b2f24,
+      roughness: 0.62,
+      metalness: 0.22,
     });
-    const frontBeamGeo = new THREE.BoxGeometry(9.6, 0.32, 0.34);
-    const lowerBeamGeo = new THREE.BoxGeometry(8.8, 0.52, 0.32);
-    const sideCurbGeo = new THREE.BoxGeometry(0.28, 0.24, 6.2);
-    disposables.push(timberMat, frontBeamGeo, lowerBeamGeo, sideCurbGeo);
+    const capMat = new THREE.MeshStandardMaterial({
+      color: 0x7c6548,
+      roughness: 0.38,
+      metalness: 0.45,
+    });
+    disposables.push(pegGeo, capGeo, pegMat, capMat);
 
-    // Primary tee retaining timber beam right in front of the tee mat (just like GSPro Image 2!)
-    const frontBeam = new THREE.Mesh(frontBeamGeo, timberMat);
-    frontBeam.position.set(0, 0.04, -3.55);
-    frontBeam.castShadow = true;
-    frontBeam.receiveShadow = true;
-    teeGroup.add(frontBeam);
-
-    // Subtle weathered side curb timbers framing the tee box
-    for (const sx of [-4.65, 4.65]) {
-      const curb = new THREE.Mesh(sideCurbGeo, timberMat);
-      curb.position.set(sx, 0.02, -0.55);
-      curb.castShadow = true;
-      curb.receiveShadow = true;
-      teeGroup.add(curb);
+    for (const side of [-2.25, 2.25]) {
+      const peg = new THREE.Mesh(pegGeo, pegMat);
+      peg.position.set(side, 0.14, 0.12);
+      peg.castShadow = true;
+      teeGroup.add(peg);
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.set(side, 0.29, 0.12);
+      teeGroup.add(cap);
     }
 
-    // Forward junior/green tee markers & second stepped timber wall 6.8m ahead
-    const fwdDist = 6.8;
+    // Subtle forward tee pegs down the tee mound (just like the reference photograph)
+    const fwdDist = 11.5;
     const fwdWorldX = hole.teePos[0] + Math.sin(field.teeHeading) * fwdDist;
     const fwdWorldZ = hole.teePos[1] - Math.cos(field.teeHeading) * fwdDist;
     const fwdGroundY = field.sampleHeight(fwdWorldX, fwdWorldZ);
-    const beamDist = fwdDist + 2.6;
-    const beamWorldX = hole.teePos[0] + Math.sin(field.teeHeading) * beamDist;
-    const beamWorldZ = hole.teePos[1] - Math.cos(field.teeHeading) * beamDist;
-    const beamGroundY = field.sampleHeight(beamWorldX, beamWorldZ);
-    if (fwdGroundY > field.waterLevel + 0.45 && beamGroundY > field.waterLevel + 0.35) {
+    if (fwdGroundY > field.waterLevel + 0.45) {
       const fwdRelY = fwdGroundY - teeY;
-      const beamRelY = beamGroundY - teeY;
-      const lowerBeam = new THREE.Mesh(lowerBeamGeo, timberMat);
-      // Embedded firmly into the actual terrain height at beamDist (zero floating gap!)
-      lowerBeam.position.set(0, beamRelY - 0.08, -beamDist);
-      lowerBeam.castShadow = true;
-      lowerBeam.receiveShadow = true;
-      teeGroup.add(lowerBeam);
-
-      const fwdMarkerMat = new THREE.MeshStandardMaterial({
-        color: 0x166534,
-        roughness: 0.34,
-        metalness: 0.12,
-      });
-      disposables.push(fwdMarkerMat);
-      for (const side of [-1.75, 1.75]) {
-        const fm = new THREE.Mesh(markerGeo, fwdMarkerMat);
-        fm.position.set(side, fwdRelY + 0.14, -fwdDist);
-        fm.scale.setScalar(0.76);
-        fm.castShadow = true;
-        teeGroup.add(fm);
+      for (const side of [-1.9, 1.9]) {
+        const peg = new THREE.Mesh(pegGeo, pegMat);
+        peg.position.set(side, fwdRelY + 0.12, -fwdDist);
+        peg.scale.setScalar(0.84);
+        peg.castShadow = true;
+        teeGroup.add(peg);
       }
     }
+  } else {
+    // GSPro-style crisp matte-white spherical tee markers on short tapered tees
+    const markerGeo = new THREE.SphereGeometry(0.17, 18, 14);
+    const markerStemGeo = new THREE.CylinderGeometry(0.032, 0.048, 0.14, 10);
+    const markerBaseGeo = new THREE.CylinderGeometry(0.085, 0.095, 0.035, 12);
+    const markerMat = new THREE.MeshStandardMaterial({
+      color: theme === "space-hop" ? 0x38bdf8 : 0xf4f6f8,
+      roughness: 0.36,
+      metalness: theme === "space-hop" ? 0.55 : 0.08,
+    });
+    disposables.push(markerGeo, markerStemGeo, markerBaseGeo, markerMat);
+  
+    for (const side of [-2.25, 2.25]) {
+      const m = new THREE.Mesh(markerGeo, markerMat);
+      m.position.set(side, 0.20, 0.12);
+      m.castShadow = true;
+      teeGroup.add(m);
+      const stem = new THREE.Mesh(markerStemGeo, markerMat);
+      stem.position.set(side, 0.07, 0.12);
+      teeGroup.add(stem);
+      const base = new THREE.Mesh(markerBaseGeo, markerMat);
+      base.position.set(side, 0.015, 0.12);
+      teeGroup.add(base);
+    }
+  
+    // GSPro-style weathered horizontal railroad-tie timber retaining wall along tee box front!
+    if (theme !== "space-hop") {
+      const baseTieTex = getRailroadTieTimberTexture();
+      let tieTex: THREE.CanvasTexture | null = null;
+      if (baseTieTex) {
+        tieTex = baseTieTex.clone();
+        tieTex.needsUpdate = true;
+        tieTex.repeat.set(3.2, 1);
+        disposables.push(tieTex);
+      }
+      const timberMat = new THREE.MeshStandardMaterial({
+        color: theme === "candy-land" ? 0xd4b296 : 0xffffff,
+        map: tieTex ?? undefined,
+        roughness: 0.90,
+        metalness: 0.02,
+      });
+      const frontBeamGeo = new THREE.BoxGeometry(9.6, 0.32, 0.34);
+      const lowerBeamGeo = new THREE.BoxGeometry(8.8, 0.52, 0.32);
+      const sideCurbGeo = new THREE.BoxGeometry(0.28, 0.24, 6.2);
+      disposables.push(timberMat, frontBeamGeo, lowerBeamGeo, sideCurbGeo);
+  
+      // Primary tee retaining timber beam right in front of the tee mat (just like GSPro Image 2!)
+      const frontBeam = new THREE.Mesh(frontBeamGeo, timberMat);
+      frontBeam.position.set(0, 0.04, -3.55);
+      frontBeam.castShadow = true;
+      frontBeam.receiveShadow = true;
+      teeGroup.add(frontBeam);
+  
+      // Subtle weathered side curb timbers framing the tee box
+      for (const sx of [-4.65, 4.65]) {
+        const curb = new THREE.Mesh(sideCurbGeo, timberMat);
+        curb.position.set(sx, 0.02, -0.55);
+        curb.castShadow = true;
+        curb.receiveShadow = true;
+        teeGroup.add(curb);
+      }
+  
+      // Forward junior/green tee markers & second stepped timber wall 6.8m ahead
+      const fwdDist = 6.8;
+      const fwdWorldX = hole.teePos[0] + Math.sin(field.teeHeading) * fwdDist;
+      const fwdWorldZ = hole.teePos[1] - Math.cos(field.teeHeading) * fwdDist;
+      const fwdGroundY = field.sampleHeight(fwdWorldX, fwdWorldZ);
+      const beamDist = fwdDist + 2.6;
+      const beamWorldX = hole.teePos[0] + Math.sin(field.teeHeading) * beamDist;
+      const beamWorldZ = hole.teePos[1] - Math.cos(field.teeHeading) * beamDist;
+      const beamGroundY = field.sampleHeight(beamWorldX, beamWorldZ);
+      if (fwdGroundY > field.waterLevel + 0.45 && beamGroundY > field.waterLevel + 0.35) {
+        const fwdRelY = fwdGroundY - teeY;
+        const beamRelY = beamGroundY - teeY;
+        const lowerBeam = new THREE.Mesh(lowerBeamGeo, timberMat);
+        // Embedded firmly into the actual terrain height at beamDist (zero floating gap!)
+        lowerBeam.position.set(0, beamRelY - 0.08, -beamDist);
+        lowerBeam.castShadow = true;
+        lowerBeam.receiveShadow = true;
+        teeGroup.add(lowerBeam);
+  
+        const fwdMarkerMat = new THREE.MeshStandardMaterial({
+          color: 0x166534,
+          roughness: 0.34,
+          metalness: 0.12,
+        });
+        disposables.push(fwdMarkerMat);
+        for (const side of [-1.75, 1.75]) {
+          const fm = new THREE.Mesh(markerGeo, fwdMarkerMat);
+          fm.position.set(side, fwdRelY + 0.14, -fwdDist);
+          fm.scale.setScalar(0.76);
+          fm.castShadow = true;
+          teeGroup.add(fm);
+        }
+      }
+    }
+  
+    // Yardage sign beside tee box (left side)
+    const postMat = new THREE.MeshStandardMaterial({
+      color: theme === "space-hop" ? 0x334155 : 0x5c3a21,
+      roughness: 0.72,
+      metalness: theme === "space-hop" ? 0.6 : 0.08,
+    });
+    const postGeo = new THREE.CylinderGeometry(0.07, 0.09, 1.35, 10);
+    const signGeo = new THREE.BoxGeometry(1.55, 0.82, 0.1);
+    const signTex = createYardageSignTexture(hole, theme);
+    const signFaceMat = new THREE.MeshStandardMaterial({
+      map: signTex ?? undefined,
+      color: 0xffffff,
+      roughness: 0.45,
+    });
+    disposables.push(postMat, postGeo, signGeo, signFaceMat);
+    if (signTex) disposables.push(signTex);
+  
+    const signHolder = new THREE.Group();
+    signHolder.position.set(-4.1, 0, -1.8);
+    signHolder.rotation.y = 0.38;
+    const postL = new THREE.Mesh(postGeo, postMat);
+    postL.position.set(-0.52, 0.62, -0.11);
+    postL.castShadow = true;
+    const postR = new THREE.Mesh(postGeo, postMat);
+    postR.position.set(0.52, 0.62, -0.11);
+    postR.castShadow = true;
+    const plaque = new THREE.Mesh(signGeo, [postMat, postMat, postMat, postMat, signFaceMat, postMat]);
+    plaque.position.set(0, 1.05, 0);
+    plaque.castShadow = true;
+    signHolder.add(postL, postR, plaque);
+    teeGroup.add(signHolder);
   }
-
-  // Yardage sign beside tee box (left side)
-  const postMat = new THREE.MeshStandardMaterial({
-    color: theme === "space-hop" ? 0x334155 : 0x5c3a21,
-    roughness: 0.72,
-    metalness: theme === "space-hop" ? 0.6 : 0.08,
-  });
-  const postGeo = new THREE.CylinderGeometry(0.07, 0.09, 1.35, 10);
-  const signGeo = new THREE.BoxGeometry(1.55, 0.82, 0.1);
-  const signTex = createYardageSignTexture(hole, theme);
-  const signFaceMat = new THREE.MeshStandardMaterial({
-    map: signTex ?? undefined,
-    color: 0xffffff,
-    roughness: 0.45,
-  });
-  disposables.push(postMat, postGeo, signGeo, signFaceMat);
-  if (signTex) disposables.push(signTex);
-
-  const signHolder = new THREE.Group();
-  signHolder.position.set(-4.1, 0, -1.8);
-  signHolder.rotation.y = 0.38;
-  const postL = new THREE.Mesh(postGeo, postMat);
-  postL.position.set(-0.52, 0.62, -0.11);
-  postL.castShadow = true;
-  const postR = new THREE.Mesh(postGeo, postMat);
-  postR.position.set(0.52, 0.62, -0.11);
-  postR.castShadow = true;
-  const plaque = new THREE.Mesh(signGeo, [postMat, postMat, postMat, postMat, signFaceMat, postMat]);
-  plaque.position.set(0, 1.05, 0);
-  plaque.castShadow = true;
-  signHolder.add(postL, postR, plaque);
-  teeGroup.add(signHolder);
 
   // -------------------------------------------------------------------------
   // Putting Green Furniture: Recessed Cup + White Liner + Waving Flagstick
@@ -804,7 +885,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0): Buil
   for (const cr of [2.4, 4.8]) {
     const cGeo = new THREE.RingGeometry(cr - 0.035, cr + 0.035, 48);
     cGeo.rotateX(-Math.PI / 2);
-    const cMat = new THREE.MeshBasicMaterial({ color: 0xbbf7d0, transparent: true, opacity: 0.16, depthWrite: false });
+    const cMat = new THREE.MeshBasicMaterial({ color: isRealistic ? 0xd9f99d : 0xbbf7d0, transparent: true, opacity: isRealistic ? 0.05 : 0.16, depthWrite: false });
     const cMesh = new THREE.Mesh(cGeo, cMat);
     cMesh.position.y = 0.032;
     pinGroup.add(cMesh);

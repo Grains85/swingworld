@@ -2,6 +2,7 @@ import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { GolfScorecardModal } from "../../ui/golfScorecard";
 import { computeWindRelativeAngle, getWindLabel, type GolfWindState } from "./course/courseWind";
 import type { CourseSurface } from "./course/courseTypes";
+import type { VisualStyle } from "./course/golfLaunchOptions";
 import {
   getActivePlayer,
   getBestStarsForHole,
@@ -45,6 +46,7 @@ export type FantasyHudCallbacks = {
   onRestart: () => void;
   onExitMenu: () => void;
   onRangeMode?: () => void;
+  onSetVisualStyle?: (style: VisualStyle) => void;
 };
 
 const STYLE_ID = "fantasy-golf-hud-style";
@@ -142,6 +144,9 @@ export class FantasyHud {
   private readonly holeLabelBtn: HTMLButtonElement | null = null;
   private readonly nextPlayerBtn: HTMLButtonElement | null = null;
   private readonly scorecardBtn: HTMLButtonElement | null = null;
+  private cartoonBtn: HTMLButtonElement | null = null;
+  private realisticBtn: HTMLButtonElement | null = null;
+  private visualStyle: VisualStyle = "cartoon";
   private readonly rangeModeBtn: HTMLButtonElement | null = null;
   private readonly playerBtns: HTMLButtonElement[] = [];
   private readonly podiumBackdrop: HTMLDivElement | null = null;
@@ -272,6 +277,26 @@ export class FantasyHud {
       mpPill.appendChild(rangeBtn);
     }
     topLeft.appendChild(mpPill);
+
+    // Visual style toggle pill (Tecknat / Realistiskt)
+    if (this.callbacks.onSetVisualStyle) {
+      const stylePill = document.createElement("div");
+      stylePill.className = "fg-pill";
+      const cartoonBtn = document.createElement("button");
+      cartoonBtn.className = "fg-btn";
+      cartoonBtn.dataset.visualStyle = "cartoon";
+      cartoonBtn.textContent = L("Tecknat", "Cartoon");
+      cartoonBtn.onclick = () => this.callbacks.onSetVisualStyle?.("cartoon");
+      const realisticBtn = document.createElement("button");
+      realisticBtn.className = "fg-btn";
+      realisticBtn.dataset.visualStyle = "realistic";
+      realisticBtn.textContent = L("Realistiskt", "Realistic");
+      realisticBtn.onclick = () => this.callbacks.onSetVisualStyle?.("realistic");
+      this.cartoonBtn = cartoonBtn;
+      this.realisticBtn = realisticBtn;
+      stylePill.append(cartoonBtn, realisticBtn);
+      topLeft.appendChild(stylePill);
+    }
 
     root.appendChild(topLeft);
 
@@ -412,7 +437,9 @@ export class FantasyHud {
       this.nextPlayerBtn.textContent = L("Nästa spelare ↻", "Next player ↻");
     }
 
-    if (this.rangeModeBtn) {
+    if (this.cartoonBtn) this.cartoonBtn.textContent = L("Tecknat", "Cartoon");
+    if (this.realisticBtn) this.realisticBtn.textContent = L("Realistiskt", "Realistic");
+        if (this.rangeModeBtn) {
       this.rangeModeBtn.textContent = L("🤖 Range-läge", "🤖 Range Mode");
       this.rangeModeBtn.title = L("Öppna Robottåget (Range-läge)", "Open Robot Train (Range Mode)");
     }
@@ -516,7 +543,15 @@ export class FantasyHud {
     this.pgaScorecard.open(L(this.theme.titleSv, this.theme.titleEn), this.holes, this.lastSession);
   }
 
-  setWind(wind: GolfWindState, aimHeading: number): void {
+  getVisualStyle(): VisualStyle { return this.visualStyle; }
+
+  setVisualStyle(style: VisualStyle): void {
+    this.visualStyle = style;
+    this.cartoonBtn?.classList.toggle("active", style === "cartoon");
+    this.realisticBtn?.classList.toggle("active", style === "realistic");
+  }
+
+    setWind(wind: GolfWindState, aimHeading: number): void {
     if (!this.windPillEl) return;
     this.windPillEl.style.display = "flex";
     const loc = getLocale();

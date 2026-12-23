@@ -198,7 +198,7 @@ assert(bus.emitShot({speed:0.3, direction:-0.5, loft:0.1, source:"hardware", sid
 flushTimers();
 await Promise.resolve();
 flushTimers();
-assert.equal(game.choice.left, "Magiska Äventyrsgolfen");
+assert.equal(game.choice.left, "Höstparken");
 assert.equal(game.navigator.view().groupId, "fantasy-golf");
 
 // Back to root and re-enter Häst & Ponny

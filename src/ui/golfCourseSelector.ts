@@ -6,11 +6,11 @@ import {
   setPlayerProfile,
   type PlayerProfile,
 } from "../core/playerProfile";
-import { getGolfLaunchOptions, resetGolfLaunchDefaultsForProfile, setGolfLaunchOptions, type GimmeDistanceM } from "../modes/fantasy/course/golfLaunchOptions";
+import { getGolfLaunchOptions, onVisualStyleChange, resetGolfLaunchDefaultsForProfile, setGolfLaunchOptions, setVisualStyle, type GimmeDistanceM, type VisualStyle } from "../modes/fantasy/course/golfLaunchOptions";
 import type { WindMode } from "../modes/fantasy/course/courseWind";
 import { getCardArtUrl } from "./menuArtwork";
 
-type CourseStyleKey = "all" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
+type CourseStyleKey = "all" | "realistic" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
 
 type CourseExtraMeta = {
   style: Exclude<CourseStyleKey, "all">;
@@ -27,6 +27,16 @@ type CourseExtraMeta = {
 };
 
 const COURSE_META: Record<string, CourseExtraMeta> = {
+  "autumn-ridge": {
+    style: "realistic",
+    badgeSv: "REALISTISK",
+    badgeEn: "REALISTIC",
+    accent: "#d97706",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★★",
+    highlightSv: "Fotorealistisk mästerskapsbana med spegelblank höstsjö, tät höstskog på kullarna & gyllene fescue-ruff",
+    highlightEn: "Photorealistic championship course with mirror-reflective autumn lake, dense foliage hills & golden fescue rough",
+  },
   "robot-golf": {
     style: "robot",
     badgeSv: "ROBOT",
@@ -124,6 +134,7 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
 
 const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
   { key: "all", sv: "ALLA", en: "ALL" },
+  { key: "realistic", sv: "REALISTISK", en: "REALISTIC" },
   { key: "robot", sv: "ROBOT", en: "ROBOT" },
   { key: "voxel", sv: "VOXEL", en: "VOXEL" },
   { key: "garden", sv: "TRÄDGÅRD", en: "GARDEN" },
@@ -162,6 +173,7 @@ export class GolfCourseSelector {
   private readonly viewGridBtn: HTMLButtonElement;
   private readonly unsubLocale: () => void;
   private readonly unsubProfile: () => void;
+  private readonly unsubVisualStyle: () => void;
 
   private currentView: MenuView | null = null;
   private visible = false;
@@ -189,6 +201,10 @@ export class GolfCourseSelector {
       '  </div>',
       '  <div class="gsp-top-right">',
       '    <span class="gsp-players-pill" data-gsp-players-pill>1 SPELARE</span>',
+      '    <div class="gsp-seg" data-gsp-vstyle-seg>',
+      '      <button class="gsp-seg-btn" data-gsp-vstyle="cartoon" type="button">TECKNAT</button>',
+      '      <button class="gsp-seg-btn" data-gsp-vstyle="realistic" type="button">REALISTISKT</button>',
+      '    </div>',
       '    <div class="gsp-seg" data-gsp-profile-seg>',
       '      <button class="gsp-seg-btn" data-gsp-profile="kids" type="button">BARN</button>',
       '      <button class="gsp-seg-btn" data-gsp-profile="adult" type="button">VUXEN</button>',
@@ -235,6 +251,13 @@ export class GolfCourseSelector {
       '        <button class="gsp-pill-btn" data-gsp-hole-quick="10" type="button">HÅL 10 (BAK 9)</button>',
       '      </div>',
       '      <select class="gsp-select" data-gsp-hole-select></select>',
+      '    </div>',
+      '    <div class="gsp-side-section">',
+      '      <label class="gsp-side-label" data-gsp-vstyle-label>STIL</label>',
+      '      <div class="gsp-diff-row">',
+      '        <button class="gsp-pill-btn" data-gsp-vstyle-opt="cartoon" type="button">TECKNAT</button>',
+      '        <button class="gsp-pill-btn" data-gsp-vstyle-opt="realistic" type="button">REALISTISKT</button>',
+      '      </div>',
       '    </div>',
       '    <div class="gsp-side-section">',
       '      <label class="gsp-side-label" data-gsp-diff-label>SPELKÄNSLA</label>',
@@ -289,6 +312,7 @@ export class GolfCourseSelector {
 
     this.unsubLocale = onLocaleChange(() => this.applyLocaleAndState());
     this.unsubProfile = onPlayerProfileChange(() => this.applyLocaleAndState());
+    this.unsubVisualStyle = onVisualStyleChange(() => this.syncLaunchControls());
   }
 
   show(view: MenuView): void {
@@ -310,6 +334,7 @@ export class GolfCourseSelector {
   dispose(): void {
     this.unsubLocale();
     this.unsubProfile();
+    this.unsubVisualStyle();
     this.root.remove();
   }
 
@@ -375,6 +400,16 @@ export class GolfCourseSelector {
         const h = Number(btn.dataset.gspHoleQuick || "1");
         setGolfLaunchOptions({ startHole: h });
         this.syncLaunchControls();
+      });
+    });
+
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-vstyle], [data-gsp-vstyle-opt]").forEach((btn) => {
+      stopAndRun(btn, () => {
+        const s = (btn.dataset.gspVstyle ?? btn.dataset.gspVstyleOpt) as VisualStyle | undefined;
+        if (s === "cartoon" || s === "realistic") {
+          setVisualStyle(s);
+          this.syncLaunchControls();
+        }
       });
     });
 
@@ -446,6 +481,7 @@ export class GolfCourseSelector {
     this.q("[data-gsp-hole-label]").textContent = L("STARTHÅL", "STARTING HOLE");
     this.q("[data-gsp-wind-label]").textContent = L("VIND", "WIND");
     this.q("[data-gsp-gimme-label]").textContent = L("GIMME-CIRKEL", "GIMME CIRCLE");
+    this.q("[data-gsp-vstyle-label]").textContent = L("STIL", "STYLE");
     this.q("[data-gsp-diff-label]").textContent = L("SVÅRIGHETSGRAD", "DIFFICULTY");
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-wind-opt]").forEach((btn) => {
       const w = btn.dataset.gspWindOpt;
@@ -458,8 +494,8 @@ export class GolfCourseSelector {
     this.q("[data-gsp-reset]").textContent = L("ÅTERSTÄLL FILTER", "RESET FILTERS");
     this.q("[data-gsp-random]").textContent = L("SLUMPA BANA", "PLAY RANDOM COURSE");
     this.q("[data-gsp-footer]").textContent = L(
-      "Alla 9 golfbanor har 18 skulpterade 3D-hål (Par 72), förlåtande barnfysik och turbaserat flerspelarläge (1–4 spelare).",
-      "All 9 golf courses feature 18 sculpted 3D holes (Par 72), forgiving kids physics, and 1–4 player turn-based multiplayer.",
+      "Alla 10 golfbanor har 18 skulpterade 3D-hål (Par 72), Tecknat/Realistiskt-läge och turbaserat flerspelarläge (1–4 spelare).",
+      "All 10 golf courses feature 18 sculpted 3D holes (Par 72), Cartoon/Realistic mode, and 1–4 player turn-based multiplayer.",
     );
 
     // Quick hole buttons
@@ -528,6 +564,11 @@ export class GolfCourseSelector {
     this.holeSelect.value = String(launch.startHole);
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-wind-opt]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.gspWindOpt === launch.windMode);
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-vstyle], [data-gsp-vstyle-opt]").forEach((btn) => {
+      const s = (btn.dataset.gspVstyle ?? btn.dataset.gspVstyleOpt) as VisualStyle | undefined;
+      btn.textContent = s === "cartoon" ? L("TECKNAT", "CARTOON") : L("REALISTISKT", "REALISTIC");
+      btn.classList.toggle("active", s === launch.visualStyle);
     });
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gimme-opt]").forEach((btn) => {
       btn.classList.toggle("active", Number(btn.dataset.gspGimmeOpt) === launch.gimmeDistanceM);

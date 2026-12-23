@@ -228,6 +228,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/driving-range.webp",
     mode: "driving-range",
   },
+  "autumn-ridge": {
+    id: "autumn-ridge",
+    name: "Höstparken",
+    tagline: "Fotorealistisk 18-håls mästerskapsbana i GSPro-stil — spegelblank höstsjö, täta höstskogar & gyllene fescue!",
+    group: "fantasy-golf",
+    status: "active",
+    preview: "/assets/menu/autumn-ridge.webp",
+    mode: "autumn-ridge",
+  },
   "robot-golf": {
     id: "robot-golf",
     name: "Robotfabriken",

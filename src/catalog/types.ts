@@ -29,6 +29,7 @@ export type PlayableModeId =
   | "pvz-golf"
   | "horse-golf"
   | "robot-golf"
+  | "autumn-ridge"
   | "driving-range";
 
 export type GameDef = {

@@ -27,6 +27,7 @@ import { MinecraftGolfMode } from "./fantasy/MinecraftGolfMode";
 import { PvzGolfMode } from "./fantasy/PvzGolfMode";
 import { HorseGolfMode } from "./fantasy/HorseGolfMode";
 import { RobotGolfMode } from "./fantasy/RobotGolfMode";
+import { AutumnRidgeMode } from "./fantasy/AutumnRidgeMode";
 import { DrivingRangeMode } from "./fantasy/DrivingRangeMode";
 import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
 import type { GameMode, ModeContext } from "./types";
@@ -168,6 +169,10 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "robot-golf": (ctx) => ({
     theme: "pony",
     mode: new RobotGolfMode(ctx.audio, ctx),
+  }),
+  "autumn-ridge": (ctx) => ({
+    theme: "pony",
+    mode: new AutumnRidgeMode(ctx.audio, ctx),
   }),
   dart: (ctx) => ({
     theme: "arena",

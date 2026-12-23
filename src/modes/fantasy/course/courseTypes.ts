@@ -1,4 +1,5 @@
 import type { FantasyHoleMeta } from "../fantasyHud";
+import type { VisualStyle } from "./golfLaunchOptions";
 
 export type CourseSurface =
   | "tee"
@@ -19,7 +20,8 @@ export type CourseThemeId =
   | "minecraft-golf"
   | "pvz-golf"
   | "horse-golf"
-  | "robot-golf";
+  | "robot-golf"
+  | "autumn-ridge";
 
 export type BunkerSpec = {
   x: number;
@@ -519,4 +521,55 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     fairwayPattern: "stripes",
     bridgeStyle: "steel",
   },
+  "autumn-ridge": {
+    fairwayLight: [0.31, 0.44, 0.21],
+    fairwayDark: [0.24, 0.36, 0.16],
+    greenLight: [0.35, 0.49, 0.23],
+    greenDark: [0.29, 0.42, 0.19],
+    fringe: [0.26, 0.38, 0.17],
+    teeLight: [0.29, 0.42, 0.19],
+    teeDark: [0.23, 0.35, 0.15],
+    roughLight: [0.36, 0.37, 0.18],
+    roughDark: [0.24, 0.28, 0.13],
+    bunkerLight: [0.85, 0.79, 0.65],
+    bunkerDark: [0.66, 0.59, 0.45],
+    cliff: [0.37, 0.36, 0.33],
+    shore: [0.30, 0.27, 0.22],
+    waterColor: 0x1b3328,
+    waterDeepColor: 0x0e1f19,
+    waterEmissive: 0x06100d,
+    waterEmissiveIntensity: 0.04,
+    waterOpacity: 0.92,
+    waterRoughness: 0.06,
+    fogColor: 0xbdcfe2,
+    fogDensity: 0.0014,
+    fogNear: 150,
+    fogFar: 410,
+    skyTop: 0x5c82b5,
+    skyHorizon: 0xcadbee,
+    skyBottom: 0x455336,
+    horizonUrl: "/assets/arenas/train-alpine-horizon.webp",
+    sunColor: 0xfff5e4,
+    sunIntensity: 2.75,
+    hemiSky: 0x9ec0e6,
+    hemiGround: 0x3b4728,
+    hemiIntensity: 0.92,
+    flagColor: 0xdc2626,
+    teeMarkerColor: 0x5a4632,
+    bridgeStyle: "timber",
+  },
 };
+
+export const REALISTIC_PARKLAND_PALETTE: CoursePalette = COURSE_PALETTES["autumn-ridge"];
+
+export function getEffectivePalette(theme: CourseThemeId, visualStyle: VisualStyle): CoursePalette {
+  const base = COURSE_PALETTES[theme];
+  if (visualStyle !== "realistic") return base;
+  if (theme === "autumn-ridge") return base;
+  // Photorealistic GSPro parkland override for any course switched to Realistic mode
+  return {
+    ...REALISTIC_PARKLAND_PALETTE,
+    flagColor: base.flagColor === 0xec4899 ? 0xdc2626 : base.flagColor,
+    bridgeStyle: base.bridgeStyle === "wafer" || base.bridgeStyle === "energy" ? "timber" : base.bridgeStyle,
+  };
+}

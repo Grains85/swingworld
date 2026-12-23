@@ -7,22 +7,52 @@ import type { WindMode } from "./courseWind";
  */
 
 export type GimmeDistanceM = 0 | 1.5 | 2.0 | 3.0;
+export type VisualStyle = "cartoon" | "realistic";
 
 export type GolfLaunchOptions = {
   playerCount: number; // 1..4
   startHole: number; // 1..18
   windMode: WindMode;
   gimmeDistanceM: GimmeDistanceM;
+  visualStyle: VisualStyle;
 };
+
+const VISUAL_STYLE_STORAGE_KEY = "swingworld.visualStyle";
+
+function readStoredVisualStyle(): VisualStyle | null {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(VISUAL_STYLE_STORAGE_KEY);
+    if (raw === "cartoon" || raw === "realistic") return raw;
+  } catch {
+    // ignore storage restrictions
+  }
+  return null;
+}
+
+function writeStoredVisualStyle(style: VisualStyle): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(VISUAL_STYLE_STORAGE_KEY, style);
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+}
 
 let windOverridden = false;
 let gimmeOverridden = false;
+const storedStyle = readStoredVisualStyle();
+let visualStyleOverridden = storedStyle !== null;
+
+const visualStyleListeners = new Set<(style: VisualStyle) => void>();
 
 let currentOptions: GolfLaunchOptions = {
   playerCount: 1,
   startHole: 1,
   windMode: "calm",
   gimmeDistanceM: 3.0,
+  visualStyle: storedStyle ?? "cartoon",
 };
 
 export function getDefaultWindMode(): WindMode {
@@ -33,12 +63,42 @@ export function getDefaultGimmeDistance(): GimmeDistanceM {
   return isKidsMode() ? 3.0 : 2.0;
 }
 
+export function getDefaultVisualStyle(): VisualStyle {
+  return isKidsMode() ? "cartoon" : "realistic";
+}
+
+export function hasExplicitVisualStyle(): boolean {
+  return visualStyleOverridden;
+}
+
+export function getVisualStyle(): VisualStyle {
+  return visualStyleOverridden ? currentOptions.visualStyle : getDefaultVisualStyle();
+}
+
+export function setVisualStyle(style: VisualStyle): VisualStyle {
+  if (style !== "cartoon" && style !== "realistic") return getVisualStyle();
+  const prev = getVisualStyle();
+  currentOptions.visualStyle = style;
+  visualStyleOverridden = true;
+  writeStoredVisualStyle(style);
+  if (prev !== style) {
+    visualStyleListeners.forEach((fn) => fn(style));
+  }
+  return style;
+}
+
+export function onVisualStyleChange(fn: (style: VisualStyle) => void): () => void {
+  visualStyleListeners.add(fn);
+  return () => visualStyleListeners.delete(fn);
+}
+
 export function getGolfLaunchOptions(): GolfLaunchOptions {
   return {
     playerCount: currentOptions.playerCount,
     startHole: currentOptions.startHole,
     windMode: windOverridden ? currentOptions.windMode : getDefaultWindMode(),
     gimmeDistanceM: gimmeOverridden ? currentOptions.gimmeDistanceM : getDefaultGimmeDistance(),
+    visualStyle: getVisualStyle(),
   };
 }
 
@@ -61,6 +121,9 @@ export function setGolfLaunchOptions(patch: Partial<GolfLaunchOptions>): GolfLau
   ) {
     currentOptions.gimmeDistanceM = patch.gimmeDistanceM;
     gimmeOverridden = true;
+  }
+  if (patch.visualStyle === "cartoon" || patch.visualStyle === "realistic") {
+    setVisualStyle(patch.visualStyle);
   }
   return getGolfLaunchOptions();
 }

@@ -130,6 +130,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Driving Range",
     tagline: "300 m sculpted practice range with 8 target greens, glowing 3D shot tracers, launch telemetry & dispersion chart!",
   },
+  "autumn-ridge": {
+    name: "Autumn Ridge",
+    tagline: "Photorealistic 18-hole GSPro championship course — mirror-reflective autumn lake, dense foliage hills & golden fescue!",
+  },
   "robot-golf": {
     name: "Robot Factory",
     tagline: "18 wacky robot holes — running robots that explode on hit, conveyor boosts & Robot Train Range mode!",

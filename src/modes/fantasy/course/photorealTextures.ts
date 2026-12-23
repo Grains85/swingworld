@@ -6,8 +6,8 @@ import * as THREE from "three";
  * and cached for instant hole-to-hole transitions at 60 FPS.
  */
 
-export type LeafClusterVariant = "deciduous" | "blossom" | "tropical" | "candy";
-export type GrassTuftVariant = "grass" | "reeds" | "pastel" | "lunar";
+export type LeafClusterVariant = "deciduous" | "blossom" | "tropical" | "candy" | "autumn-orange" | "autumn-gold" | "autumn-crimson" | "autumn-olive";
+export type GrassTuftVariant = "grass" | "reeds" | "pastel" | "lunar" | "fescue";
 
 const cache = new Map<string, THREE.CanvasTexture>();
 
@@ -168,7 +168,7 @@ export function getBotanicalLeafClusterTexture(
   const pair = makeCanvas(512, 512);
   if (!pair) return null;
   const [c, ctx] = pair;
-  const rng = makeRng(variant === "deciduous" ? 1337 : variant === "blossom" ? 2441 : variant === "tropical" ? 3557 : 4663);
+  const rng = makeRng(variant.split("").reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 1337));
 
   ctx.clearRect(0, 0, 512, 512);
 
@@ -213,6 +213,10 @@ export function getBotanicalLeafClusterTexture(
     blossom: ["#1f4b20", "#2f6b2c", "#448938", "#65aa48", "#f7b5d0", "#ffd9ea"],
     tropical: ["#113514", "#1b4f1b", "#266b22", "#388829", "#52a332", "#74bd42"],
     candy: ["#1f5c30", "#2d783d", "#44964d", "#67b863", "#f4a7cb", "#b8ebd4"],
+    "autumn-orange": ["#4a1e0c", "#7c3312", "#a84817", "#c95f1e", "#de7b2a", "#eba042"],
+    "autumn-gold": ["#594414", "#82641a", "#a88322", "#c7a02c", "#ddba3f", "#edd266"],
+    "autumn-crimson": ["#3d1212", "#691d19", "#8f271e", "#b03425", "#c9492e", "#de683e"],
+    "autumn-olive": ["#1a2b14", "#273f1b", "#355323", "#48682c", "#5e7d34", "#78913e"],
   };
   const cols = palettes[variant];
 
@@ -368,7 +372,7 @@ export function getRoughGrassTuftTexture(
   const pair = makeCanvas(256, 256);
   if (!pair) return null;
   const [c, ctx] = pair;
-  const rng = makeRng(variant === "grass" ? 5111 : variant === "reeds" ? 6222 : variant === "pastel" ? 7333 : 8444);
+  const rng = makeRng(variant === "grass" ? 5111 : variant === "reeds" ? 6222 : variant === "pastel" ? 7333 : variant === "fescue" ? 9555 : 8444);
 
   ctx.clearRect(0, 0, 256, 256);
 
@@ -389,6 +393,13 @@ export function getRoughGrassTuftTexture(
       grad.addColorStop(0, "#1d522a");
       grad.addColorStop(0.6, "#3b8c48");
       grad.addColorStop(1, rng() < 0.25 ? "#f5b5d8" : "#7acc66");
+    } else if (variant === "fescue") {
+      // Natural golden-ochre tall fescue rough with occasional dusty-pink / cream wildflower tips
+      const warm = rng();
+      grad.addColorStop(0, "#2f2c15");
+      grad.addColorStop(0.45, warm < 0.5 ? "#5c5024" : "#6b5a28");
+      grad.addColorStop(0.82, warm < 0.4 ? "#8d7838" : "#a38c46");
+      grad.addColorStop(1, warm < 0.14 ? "#c996a8" : warm < 0.24 ? "#dfd4b8" : "#bca55a");
     } else if (variant === "reeds") {
       grad.addColorStop(0, "#1c3d18");
       grad.addColorStop(0.55, "#3b6c26");
@@ -407,6 +418,17 @@ export function getRoughGrassTuftTexture(
     ctx.closePath();
     ctx.fill();
 
+    // Delicate dusty-pink & cream wildflower tips on golden fescue (matching reference foreground!)
+    if (variant === "fescue" && h > 135 && rng() < 0.18) {
+      ctx.fillStyle = rng() < 0.65 ? "#c88ea3" : "#e6dac0";
+      const fx = bx + lean * 0.94;
+      const fy = by - h + 8;
+      for (let p = 0; p < 3; p++) {
+        ctx.beginPath();
+        ctx.arc(fx + (rng() - 0.5) * 9, fy + (rng() - 0.5) * 9, 2.8 + rng() * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     // Occasional reed seed head on tall shoreline reeds
     if (variant === "reeds" && h > 195 && rng() < 0.22) {
       ctx.fillStyle = "#5c3b20";
@@ -1257,4 +1279,53 @@ export function getStudioEnvTexture(): THREE.CanvasTexture | null {
   tex.needsUpdate = true;
   cache.set(key, tex);
   return tex;
+}
+
+
+// ---------------------------------------------------------------------------
+// 9. Photorealistic Daylight Blue Sky with Wispy High Cirrus Clouds (1024x512)
+// ---------------------------------------------------------------------------
+
+export function getRealisticSkyTexture(): THREE.CanvasTexture | null {
+  const key = "realistic-daylight-cirrus-sky";
+  if (cache.has(key)) return cache.get(key)!;
+  const pair = makeCanvas(1024, 512);
+  if (!pair) return null;
+  const [c, ctx] = pair;
+  const rng = makeRng(88421);
+
+  // Equirectangular sky dome: y=0 zenith, y=256 horizon, y=512 nadir
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, "#4c72a6");
+  grad.addColorStop(0.22, "#6c90bf");
+  grad.addColorStop(0.40, "#9ab6d8");
+  grad.addColorStop(0.49, "#c6d7ea");
+  grad.addColorStop(0.53, "#cfdce8");
+  grad.addColorStop(0.62, "#6b7958");
+  grad.addColorStop(1.0, "#354028");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Soft wispy high-altitude cirrus cloud streaks across upper hemisphere (y: 35..225)
+  for (let i = 0; i < 64; i++) {
+    const cx = rng() * 1024;
+    const cy = 48 + Math.pow(rng(), 0.72) * 185;
+    const rx = 55 + rng() * 165;
+    const ry = 4 + rng() * 18;
+    const alpha = 0.04 + rng() * 0.095;
+    const g = ctx.createRadialGradient(cx, cy, ry * 0.2, cx, cy, rx);
+    g.addColorStop(0, "rgba(246, 249, 255, " + alpha.toFixed(3) + ")");
+    g.addColorStop(0.45, "rgba(235, 242, 252, " + (alpha * 0.55).toFixed(3) + ")");
+    g.addColorStop(1, "rgba(235, 242, 252, 0)");
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  return finalizeTexture(key, c, { srgb: true, repeat: false, anisotropy: 4 });
 }
