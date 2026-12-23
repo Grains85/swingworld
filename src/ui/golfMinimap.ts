@@ -23,7 +23,7 @@ const ICO_FLAG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" st
 const ICO_CHEV = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
 
 const MINIMAP_CSS = [
-  ".gmm-card{position:fixed;right:12px;bottom:12px;width:196px;display:flex;flex-direction:column;padding:0;border-radius:2px;background:rgba(22,34,46,0.88);border:1px solid rgba(255,255,255,0.14);box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:auto;z-index:19;font-family:'Segoe UI','Inter',system-ui,sans-serif;color:#ffffff;user-select:none;overflow:hidden;}",
+  ".gmm-card{position:fixed;right:12px;bottom:12px;width:236px;display:flex;flex-direction:column;padding:0;border-radius:2px;background:rgba(22,34,46,0.88);border:1px solid rgba(255,255,255,0.14);box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:auto;z-index:19;font-family:'Segoe UI','Inter',system-ui,sans-serif;color:#ffffff;user-select:none;overflow:hidden;}",
   ".gmm-header{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 9px;background:rgba(16,27,38,0.95);border-bottom:1px solid rgba(255,255,255,0.12);}",
   ".gmm-header-ico{display:inline-flex;align-items:center;color:#e2e8f0;opacity:0.92;width:18px;}",
   ".gmm-header-lie{flex:1;text-align:center;font-size:13px;font-weight:700;letter-spacing:0.02em;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
@@ -33,7 +33,7 @@ const MINIMAP_CSS = [
   ".gmm-toggle{all:unset;cursor:pointer;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;color:#1e88e5;transition:transform 140ms ease,color 120ms ease;}",
   ".gmm-toggle:hover{color:#60a5fa;}",
   ".gmm-card.collapsed .gmm-toggle{transform:rotate(180deg);}",
-  ".gmm-canvas-wrap{position:relative;width:100%;height:288px;background:#0a1918;cursor:crosshair;overflow:hidden;}",
+  ".gmm-canvas-wrap{position:relative;width:100%;height:347px;background:#0a1918;cursor:crosshair;overflow:hidden;}",
   ".gmm-card.collapsed .gmm-canvas-wrap{display:none;}",
   ".gmm-canvas{width:100%;height:100%;display:block;}",
   ".gmm-split{position:absolute;top:6px;left:6px;right:6px;display:flex;justify-content:space-between;gap:4px;font-size:10px;font-weight:800;color:#ffffff;padding:3px 6px;border-radius:2px;background:rgba(16,27,38,0.88);border:1px solid rgba(30,136,229,0.55);font-variant-numeric:tabular-nums;pointer-events:none;}",
@@ -80,7 +80,12 @@ export class GolfMinimap {
 
   private field: CourseField | null = null;
   private state: MinimapState | null = null;
-  private mapTransform = { cx: 0, cz: 0, rot: 0, scale: 1, w: 392, h: 576 };
+  private mapTransform = { cx: 0, cz: 0, rot: 0, scale: 1, w: 472, h: 694 };
+  /** The ground as it really is (surfaces, relief, water), painted once per hole and view. */
+  private terrainLayer: HTMLCanvasElement | null = null;
+  private trees: { x: number; z: number }[] = [];
+  /** Ball position the current view was framed for; a ball outside it re-frames the map. */
+  private framedForBall: { x: number; z: number } | null = null;
 
   constructor(onAim: MinimapAimCallback) {
     this.onAim = onAim;
@@ -97,7 +102,7 @@ export class GolfMinimap {
       '  <button type="button" class="gmm-toggle" data-gmm-toggle aria-label="Toggle minimap">' + ICO_CHEV + "</button>",
       "</div>",
       '<div class="gmm-canvas-wrap">',
-      '  <canvas class="gmm-canvas" data-gmm-canvas width="392" height="576"></canvas>',
+      '  <canvas class="gmm-canvas" data-gmm-canvas width="472" height="694"></canvas>',
       '  <div class="gmm-split" data-gmm-split style="display:none"></div>',
       "</div>",
       '<div class="gmm-slope-bar">',
@@ -138,8 +143,75 @@ export class GolfMinimap {
 
   setHole(field: CourseField): void {
     this.field = field;
+    this.trees = [];
+    this.framedForBall = null;
     this.computeTransform();
+    this.paintTerrain();
     this.render();
+  }
+
+  /** Where the trees of the hole stand; drawn on the map so the woods beside the fairway can be seen. */
+  setTrees(trees: { x: number; z: number }[]): void {
+    this.trees = trees;
+    this.render();
+  }
+
+  /**
+   * Paints the surroundings from the same ground the ball is played on: rough, fairway, fringe,
+   * green, sand, water and cliffs, shaded by the lie of the land so hills and hollows show.
+   * Done at a quarter of the canvas size (it is only a backdrop) and scaled up when drawn.
+   */
+  private paintTerrain(): void {
+    if (!this.field || !this.canvas || typeof document === "undefined") return;
+    const W = Math.round(this.canvas.width / 4);
+    const H = Math.round(this.canvas.height / 4);
+    const layer = this.terrainLayer ?? document.createElement("canvas");
+    layer.width = W;
+    layer.height = H;
+    const ctx = layer.getContext("2d");
+    if (!ctx) return;
+    const img = ctx.createImageData(W, H);
+    const field = this.field;
+    const b = field.bounds;
+    const base: Record<string, [number, number, number]> = {
+      rough: [44, 78, 42],
+      fairway: [74, 136, 62],
+      fringe: [86, 150, 70],
+      green: [104, 176, 84],
+      tee: [96, 150, 96],
+      bunker: [224, 208, 164],
+      water: [38, 112, 172],
+      cliff: [98, 92, 82],
+    };
+    const heights = new Float32Array(W * H);
+    const kinds: string[] = new Array(W * H);
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        const w = this.canvasToWorld((i + 0.5) * 4, (j + 0.5) * 4);
+        const inside = w.x > b.minX && w.x < b.maxX && w.z > b.minZ && w.z < b.maxZ;
+        const x = Math.min(b.maxX - 0.5, Math.max(b.minX + 0.5, w.x));
+        const z = Math.min(b.maxZ - 0.5, Math.max(b.minZ + 0.5, w.z));
+        heights[j * W + i] = field.sampleHeight(x, z);
+        kinds[j * W + i] = inside ? field.sampleSurface(x, z) : heights[j * W + i] < field.waterLevel ? "water" : "rough";
+      }
+    }
+    const metresPerCell = 4 / this.mapTransform.scale;
+    for (let j = 0; j < H; j++) {
+      for (let i = 0; i < W; i++) {
+        const k = j * W + i;
+        const col = field.hole.waterHazards.some((wh) => wh.kind === "lava") && kinds[k] === "water" ? [200, 70, 40] : (base[kinds[k]] ?? base.rough);
+        // light from the upper left: slopes facing it are lighter, those facing away darker
+        const hl = heights[j * W + Math.max(0, i - 1)], hr = heights[j * W + Math.min(W - 1, i + 1)];
+        const hu = heights[Math.max(0, j - 1) * W + i], hd = heights[Math.min(H - 1, j + 1) * W + i];
+        const shade = kinds[k] === "water" ? 1 : Math.max(0.62, Math.min(1.38, 1 + ((hr - hl) + (hd - hu)) / metresPerCell * -0.9));
+        img.data[k * 4] = Math.min(255, col[0] * shade);
+        img.data[k * 4 + 1] = Math.min(255, col[1] * shade);
+        img.data[k * 4 + 2] = Math.min(255, col[2] * shade);
+        img.data[k * 4 + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    this.terrainLayer = layer;
   }
 
   update(state: MinimapState): void {
@@ -201,17 +273,20 @@ export class GolfMinimap {
       if (p.v - pad < minV) minV = p.v - pad;
       if (p.v + pad > maxV) maxV = p.v + pad;
     };
-    include(tx, tz, 18);
-    include(gx, gz, hole.greenRadius + 16);
-    for (const s of this.field.samples) include(s.x, s.z, hole.fairwayWidth * 0.6 + 12);
-    for (const b of hole.bunkers) include(b.x, b.z, Math.max(b.rx, b.rz) + 8);
-    for (const wh of hole.waterHazards) include(wh.x, wh.z, Math.max(wh.rx, wh.rz) + 8);
+    // A wide margin all round: what lies beside the hole (woods, water, the next hill) is what the
+    // map is for. A ball that has strayed outside it is taken into the frame as well.
+    include(tx, tz, 45);
+    include(gx, gz, hole.greenRadius + 55);
+    for (const s of this.field.samples) include(s.x, s.z, hole.fairwayWidth * 0.5 + 58);
+    for (const b of hole.bunkers) include(b.x, b.z, Math.max(b.rx, b.rz) + 14);
+    for (const wh of hole.waterHazards) include(wh.x, wh.z, Math.min(60, Math.max(wh.rx, wh.rz)) + 10);
+    if (this.framedForBall) include(this.framedForBall.x, this.framedForBall.z, 30);
 
     const spanU = Math.max(40, maxU - minU);
     const spanV = Math.max(60, maxV - minV);
     const w = this.canvas.width;
     const h = this.canvas.height;
-    const scale = Math.min((w - 36) / spanU, (h - 36) / spanV);
+    const scale = Math.min((w - 8) / spanU, (h - 8) / spanV);
     const midU = (minU + maxU) * 0.5;
     const midV = (minV + maxV) * 0.5;
     const cx = midU * cosR - midV * sinR;
@@ -252,12 +327,63 @@ export class GolfMinimap {
     const sc = this.mapTransform.scale;
 
     ctx.clearRect(0, 0, w, h);
-    // Natural GSPro-style overhead terrain backdrop
+    // A ball outside the frame (a wild slice, a shot through the green) re-frames the map around it.
+    if (this.state) {
+      const bp0 = this.worldToCanvas(this.state.ballX, this.state.ballZ);
+      if (bp0.px < 14 || bp0.px > w - 14 || bp0.py < 14 || bp0.py > h - 14) {
+        this.framedForBall = { x: this.state.ballX, z: this.state.ballZ };
+        this.computeTransform();
+        this.paintTerrain();
+      }
+    }
     const bg = ctx.createLinearGradient(0, 0, 0, h);
     bg.addColorStop(0, "#1c2a1b");
     bg.addColorStop(1, "#182419");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+    if (this.terrainLayer) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(this.terrainLayer, 0, 0, w, h);
+    }
+    // Trees: the woods along the hole
+    if (this.trees.length) {
+      const r = Math.max(2.2, 3.4 * sc);
+      ctx.fillStyle = "rgba(18,52,24,0.9)";
+      for (const t of this.trees) {
+        const p = this.worldToCanvas(t.x, t.z);
+        if (p.px < -4 || p.px > w + 4 || p.py < -4 || p.py > h + 4) continue;
+        ctx.beginPath();
+        ctx.arc(p.px, p.py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(60,112,52,0.85)";
+      for (const t of this.trees) {
+        const p = this.worldToCanvas(t.x, t.z);
+        if (p.px < -4 || p.px > w + 4 || p.py < -4 || p.py > h + 4) continue;
+        ctx.beginPath();
+        ctx.arc(p.px - r * 0.25, p.py - r * 0.25, r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Range arcs from the ball, every 50 m, toward the hole
+    if (this.state) {
+      const bp1 = this.worldToCanvas(this.state.ballX, this.state.ballZ);
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,255,255,0.28)";
+      ctx.fillStyle = "rgba(255,255,255,0.75)";
+      ctx.lineWidth = 1.5;
+      ctx.font = "700 15px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "left";
+      for (let d = 50; d <= 300; d += 50) {
+        if (d > this.state.distanceToPinM + 60) break;
+        ctx.beginPath();
+        ctx.arc(bp1.px, bp1.py, d * sc, 0, Math.PI * 2);
+        ctx.stroke();
+        const ly = bp1.py - d * sc;
+        if (ly > 16 && ly < h - 6) ctx.fillText(String(d), Math.min(w - 34, bp1.px + 6), ly - 3);
+      }
+      ctx.restore();
+    }
 
     // Water hazards
     for (const wh of hole.waterHazards) {
@@ -265,8 +391,8 @@ export class GolfMinimap {
       ctx.save();
       ctx.translate(p.px, p.py);
       ctx.rotate((wh.rot ?? 0) - this.mapTransform.rot);
-      ctx.fillStyle = wh.kind === "lava" ? "rgba(239,68,68,0.72)" : "rgba(30,115,175,0.72)";
-      ctx.strokeStyle = "rgba(147,197,253,0.45)";
+      ctx.fillStyle = this.terrainLayer ? "rgba(0,0,0,0)" : wh.kind === "lava" ? "rgba(239,68,68,0.72)" : "rgba(30,115,175,0.72)";
+      ctx.strokeStyle = this.terrainLayer ? "rgba(0,0,0,0)" : "rgba(147,197,253,0.45)";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(0, 0, Math.max(6, wh.rx * sc), Math.max(6, wh.rz * sc), 0, 0, Math.PI * 2);
@@ -280,7 +406,7 @@ export class GolfMinimap {
       ctx.save();
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      ctx.strokeStyle = "#3a6b31";
+      ctx.strokeStyle = this.terrainLayer ? "rgba(90,160,74,0.18)" : "#3a6b31";
       ctx.lineWidth = Math.max(14, hole.fairwayWidth * sc);
       ctx.beginPath();
       this.field.samples.forEach((s, idx) => {

@@ -89,6 +89,8 @@ export type BuiltCourseFeature = {
 export type BuiltCourseFoliage = {
   group: THREE.Group;
   features: BuiltCourseFeature[];
+  /** Where the trees stand (for the hole map). */
+  trees: { x: number; z: number }[];
   update(t: number): void;
   dispose(): void;
 };
@@ -205,7 +207,7 @@ export function buildCourseFoliage(
   const rng = makeRng(hole.holeNumber * 31 + theme.charCodeAt(0) * 7);
 
   if (visualStyle === "realistic") {
-    buildRealisticCourseFoliage(group, field, rng, disposables, updaters);
+    const realisticTrees = buildRealisticCourseFoliage(group, field, rng, disposables, updaters);
     // Keep EVERY course's signature landmark, atmosphere, living world & interactive features in Realistic mode!
     const landmark =
       theme === "galekin-minecraft"
@@ -226,6 +228,7 @@ export function buildCourseFoliage(
     return {
       group,
       features,
+      trees: realisticTrees,
       update(t: number) {
         for (const fn of updaters) fn(t);
         for (const f of features) f.update(t);
@@ -331,6 +334,7 @@ export function buildCourseFoliage(
   return {
     group,
     features,
+    trees: treePositions.map((t) => ({ x: t.x, z: t.z })),
     update(t: number) {
       for (const fn of updaters) fn(t);
       for (const f of features) f.update(t);
@@ -1805,7 +1809,7 @@ function buildRealisticCourseFoliage(
   rng: () => number,
   disposables: { dispose(): void }[],
   updaters: ((t: number) => void)[],
-): void {
+): { x: number; z: number }[] {
   const { hole, theme, bounds } = field;
   const [teeX, teeZ] = hole.teePos;
   const [greenX, greenZ] = hole.greenPos;
@@ -1960,11 +1964,12 @@ function buildRealisticCourseFoliage(
       disposables,
       updaters,
     );
-    return;
+    return trees.map((t) => ({ x: t.x, z: t.z }));
   }
   buildBranchingBotanicalForest(parent, trees, isAutumn, disposables, updaters, true);
   buildCourseInstancedGrassField(parent, field, rng, disposables, updaters);
   buildRealisticGroundDetails(parent, field, rng, disposables, updaters);
+  return trees.map((t) => ({ x: t.x, z: t.z }));
 }
 
 function buildInstancedCandyLollipops(

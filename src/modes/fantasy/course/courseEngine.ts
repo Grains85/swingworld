@@ -436,6 +436,7 @@ export class FantasyCourseMode implements GameMode {
     this.builtTerrain = buildCourseTerrain(this.field, this.gimmeDistanceM, this.visualStyle);
     this.scene.add(this.builtTerrain.group);
     this.builtFoliage = buildCourseFoliage(this.field, this.visualStyle);
+    this.minimap.setTrees(this.builtFoliage.trees);
     this.scene.add(this.builtFoliage.group);
     const hole = this.field.hole;
     this.positionSunForVisualStyle(
@@ -516,6 +517,7 @@ export class FantasyCourseMode implements GameMode {
     this.scene.add(this.builtTerrain.group);
 
     this.builtFoliage = buildCourseFoliage(this.field, this.visualStyle);
+    this.minimap.setTrees(this.builtFoliage.trees);
     this.scene.add(this.builtFoliage.group);
 
     // Center shadow frustum over this hole's corridor
