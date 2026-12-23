@@ -264,6 +264,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/autumn-ridge.webp",
     mode: "st-andrews",
   },
+  "galekin-minecraft": {
+    id: "galekin-minecraft",
+    name: "Kingdom of Galekin — Minecraft",
+    tagline: "18 hål genom den ikoniska Minecraft-kartan Kingdom of Galekin — borg, fyr, ökentempel, stenbro & Netherportal (Par 72, 6 197 m) · Välj fritt mellan Block, Sommar, Höst & Tecknat!",
+    group: "fantasy-golf",
+    status: "active",
+    preview: "/assets/menu/galekin-minecraft.webp",
+    mode: "galekin-minecraft",
+  },
   "robot-golf": {
     id: "robot-golf",
     name: "Robotfabriken",

@@ -23,7 +23,8 @@ export type CourseThemeId =
   | "robot-golf"
   | "autumn-ridge"
   | "pebble-beach"
-  | "st-andrews";
+  | "st-andrews"
+  | "galekin-minecraft";
 
 export type BunkerSpec = {
   x: number;
@@ -106,7 +107,11 @@ export type SignatureLandmarkKind =
   | "crazy-dave-house"
   | "zomboss-mansion"
   | "swedish-stable"
-  | "robot-factory";
+  | "robot-factory"
+  | "galekin-keep"
+  | "galekin-bridge"
+  | "desert-pyramid"
+  | "dragon-crag";
 
 export type GolfHoleSpec = FantasyHoleMeta & {
   holeNumber: number; // 1..18
@@ -638,6 +643,45 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     flagColor: 0xdc2626,
     flagStripeColor: 0xffffff,
     teeMarkerColor: 0x15803d,
+    fairwayPattern: "stripes",
+    bridgeStyle: "stone",
+  },
+  "galekin-minecraft": {
+    fairwayLight: [0.32, 0.67, 0.22],
+    fairwayDark: [0.25, 0.56, 0.17],
+    greenLight: [0.39, 0.76, 0.27],
+    greenDark: [0.31, 0.65, 0.22],
+    fringe: [0.27, 0.59, 0.19],
+    teeLight: [0.34, 0.70, 0.24],
+    teeDark: [0.27, 0.59, 0.19],
+    roughLight: [0.22, 0.48, 0.15],
+    roughDark: [0.15, 0.36, 0.11],
+    bunkerLight: [0.91, 0.85, 0.65],
+    bunkerDark: [0.76, 0.68, 0.48],
+    cliff: [0.46, 0.48, 0.52],
+    shore: [0.80, 0.74, 0.55],
+    waterColor: 0x2278d4,
+    waterDeepColor: 0x124486,
+    waterEmissive: 0x0b2c5c,
+    waterEmissiveIntensity: 0.12,
+    waterOpacity: 0.88,
+    waterRoughness: 0.11,
+    fogColor: 0xcbe4fa,
+    fogDensity: 0.0011,
+    fogNear: 220,
+    fogFar: 640,
+    skyTop: 0x2d74d6,
+    skyHorizon: 0xd6ecff,
+    skyBottom: 0x466e38,
+    horizonUrl: "/assets/arenas/blocks-fantasy-horizon.webp",
+    sunColor: 0xfff5db,
+    sunIntensity: 3.3,
+    hemiSky: 0xb6e1ff,
+    hemiGround: 0x456934,
+    hemiIntensity: 0.96,
+    flagColor: 0x10b981,
+    flagStripeColor: 0xfacc15,
+    teeMarkerColor: 0x10b981,
     fairwayPattern: "stripes",
     bridgeStyle: "stone",
   },

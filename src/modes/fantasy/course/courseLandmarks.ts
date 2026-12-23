@@ -1171,6 +1171,201 @@ export function buildAaaSignatureLandmark(
         p.mat.rotation = p.phase * 6 + t * 0.15;
       }
     });
+  } else if (kind === "galekin-keep") {
+    // Iconic Minecraft Kingdom of Galekin Royal Citadel: Stone-Brick Keep, Twin Gate Towers,
+    // Crenellated Curtain Walls, Warm Lantern Windows & Emerald-Gold Royal Banners!
+    const g = new THREE.Group();
+    const lx = gx + side * 34;
+    const lz = gz - 56;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 2.5);
+    g.position.set(lx, ly - 1.2, lz);
+    g.rotation.y = Math.atan2(field.hole.teePos[0] - lx, field.hole.teePos[1] - lz);
+    const brickMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("stone-bricks") ?? undefined, roughness: 0.84 });
+    const cobbleMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("cobblestone") ?? undefined, roughness: 0.9 });
+    const oakMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("oak-planks") ?? undefined, roughness: 0.82 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.55, metalness: 0.12 });
+    const glowMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("glowstone") ?? undefined, emissive: 0xfbbf24, emissiveIntensity: 1.5, roughness: 0.28 });
+    const bannerMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.52, side: THREE.DoubleSide });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.78, roughness: 0.22 });
+    const gateMat = new THREE.MeshStandardMaterial({ color: 0x1f1914, roughness: 0.92 });
+    disposables.push(brickMat, cobbleMat, oakMat, roofMat, glowMat, bannerMat, goldMat, gateMat);
+    const plinthGeo = new THREE.BoxGeometry(30, 5.5, 20);
+    const wallGeo = new THREE.BoxGeometry(26, 11, 15);
+    const keepGeo = new THREE.BoxGeometry(12, 22, 12);
+    const towerGeo = new THREE.BoxGeometry(6.4, 18.5, 6.4);
+    const battGeo = new THREE.BoxGeometry(2.0, 2.0, 2.0);
+    const gateGeo = new THREE.BoxGeometry(5.6, 7.2, 1.2);
+    const winGeo = new THREE.BoxGeometry(1.8, 2.4, 0.4);
+    const bannerGeo = new THREE.PlaneGeometry(2.2, 6.0);
+    const finialGeo = new THREE.BoxGeometry(1.4, 3.2, 1.4);
+    disposables.push(plinthGeo, wallGeo, keepGeo, towerGeo, battGeo, gateGeo, winGeo, bannerGeo, finialGeo);
+    const plinth = new THREE.Mesh(plinthGeo, cobbleMat);
+    plinth.position.y = 2.2; plinth.receiveShadow = true;
+    const wall = new THREE.Mesh(wallGeo, brickMat);
+    wall.position.y = 9.5; wall.castShadow = true;
+    const keep = new THREE.Mesh(keepGeo, brickMat);
+    keep.position.set(0, 16.5, -1.5); keep.castShadow = true;
+    const gate = new THREE.Mesh(gateGeo, gateMat);
+    gate.position.set(0, 7.6, 7.6);
+    g.add(plinth, wall, keep, gate);
+    for (let s = 0; s < 5; s++) {
+      const rGeo = new THREE.BoxGeometry(13.6 - s * 2.4, 1.5, 13.6 - s * 2.4);
+      disposables.push(rGeo);
+      const rMesh = new THREE.Mesh(rGeo, roofMat);
+      rMesh.position.set(0, 28.0 + s * 1.45, -1.5); rMesh.castShadow = true;
+      g.add(rMesh);
+    }
+    const finial = new THREE.Mesh(finialGeo, goldMat);
+    finial.position.set(0, 35.8, -1.5);
+    g.add(finial);
+    const banners: THREE.Mesh[] = [];
+    for (const [tx, tz] of [[-12.5, 6.5], [12.5, 6.5], [-12.5, -6.5], [12.5, -6.5]]) {
+      const tw = new THREE.Mesh(towerGeo, brickMat);
+      tw.position.set(tx, 13.5, tz); tw.castShadow = true;
+      g.add(tw);
+      for (let s = 0; s < 3; s++) {
+        const srGeo = new THREE.BoxGeometry(7.6 - s * 2.0, 1.4, 7.6 - s * 2.0);
+        disposables.push(srGeo);
+        const sr = new THREE.Mesh(srGeo, roofMat);
+        sr.position.set(tx, 23.2 + s * 1.35, tz);
+        g.add(sr);
+      }
+      const w = new THREE.Mesh(winGeo, glowMat);
+      w.position.set(tx, 16.5, tz + (tz > 0 ? 3.3 : -3.3));
+      g.add(w);
+      if (tz > 0) {
+        const bn = new THREE.Mesh(bannerGeo, bannerMat);
+        bn.position.set(tx, 11.2, tz + 3.45);
+        g.add(bn);
+        banners.push(bn);
+      }
+    }
+    for (const wx of [-3.2, 0, 3.2]) {
+      const kw = new THREE.Mesh(winGeo, glowMat);
+      kw.position.set(wx, 21.5, 4.65);
+      g.add(kw);
+    }
+    for (let bx = -10; bx <= 10; bx += 4) {
+      const b = new THREE.Mesh(battGeo, cobbleMat);
+      b.position.set(bx, 16.0, 7.0);
+      g.add(b);
+    }
+    parent.add(g);
+    updaters.push((t) => {
+      for (let i = 0; i < banners.length; i++) {
+        banners[i].rotation.x = Math.sin(t * 2.4 + i) * 0.08;
+      }
+    });
+  } else if (kind === "galekin-bridge") {
+    // Grand Minecraft Stone-Brick Arch Bridge with Cobblestone Piers, Battlements & Torch Lanterns!
+    const g = new THREE.Group();
+    const lx = gx + side * 26;
+    const lz = gz - 36;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.waterLevel + 1.2);
+    g.position.set(lx, ly - 1.0, lz);
+    g.rotation.y = side * 0.25;
+    const brickMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("stone-bricks") ?? undefined, roughness: 0.85 });
+    const cobbleMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("cobblestone") ?? undefined, roughness: 0.9 });
+    const oakMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("oak-planks") ?? undefined, roughness: 0.82 });
+    const glowMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("glowstone") ?? undefined, emissive: 0xfbbf24, emissiveIntensity: 1.55, roughness: 0.25 });
+    disposables.push(brickMat, cobbleMat, oakMat, glowMat);
+    const deckGeo = new THREE.BoxGeometry(36, 2.2, 7.6);
+    const pierGeo = new THREE.BoxGeometry(4.0, 12, 8.2);
+    const paraGeo = new THREE.BoxGeometry(36, 1.8, 1.0);
+    const gateHouseGeo = new THREE.BoxGeometry(6.8, 11, 8.4);
+    const lampGeo = new THREE.BoxGeometry(1.3, 1.3, 1.3);
+    disposables.push(deckGeo, pierGeo, paraGeo, gateHouseGeo, lampGeo);
+    const deck = new THREE.Mesh(deckGeo, oakMat); deck.position.y = 7.2; deck.castShadow = true;
+    const paraF = new THREE.Mesh(paraGeo, brickMat); paraF.position.set(0, 9.0, 3.3);
+    const paraB = new THREE.Mesh(paraGeo, brickMat); paraB.position.set(0, 9.0, -3.3);
+    g.add(deck, paraF, paraB);
+    for (const px of [-14, -5, 5, 14]) {
+      const pier = new THREE.Mesh(pierGeo, cobbleMat); pier.position.set(px, 2.2, 0); pier.castShadow = true;
+      const post = new THREE.Mesh(lampGeo, glowMat); post.position.set(px, 10.6, 3.3);
+      g.add(pier, post);
+    }
+    for (const gx0 of [-16, 16]) {
+      const gh = new THREE.Mesh(gateHouseGeo, brickMat); gh.position.set(gx0, 11.5, 0); gh.castShadow = true;
+      g.add(gh);
+    }
+    parent.add(g);
+  } else if (kind === "desert-pyramid") {
+    // Classic Minecraft Sandstone Desert Temple with Stepped Pyramid, Twin Towers & Glowing Beacon!
+    const g = new THREE.Group();
+    const lx = gx + side * 32;
+    const lz = gz - 52;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 1.8);
+    g.position.set(lx, ly - 1.0, lz);
+    g.rotation.y = Math.atan2(field.hole.teePos[0] - lx, field.hole.teePos[1] - lz);
+    const sandMat = new THREE.MeshStandardMaterial({ color: 0xe6cf9a, roughness: 0.88 });
+    const cutSandMat = new THREE.MeshStandardMaterial({ color: 0xd6ba7c, roughness: 0.84 });
+    const orangeClayMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.78 });
+    const blueClayMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.72 });
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x22d3ee, emissiveIntensity: 1.9, transparent: true, opacity: 0.65 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x241c13, roughness: 0.95 });
+    disposables.push(sandMat, cutSandMat, orangeClayMat, blueClayMat, beaconMat, doorMat);
+    for (let tier = 0; tier < 7; tier++) {
+      const w = 24 - tier * 3.0;
+      const tGeo = new THREE.BoxGeometry(w, 2.2, w);
+      disposables.push(tGeo);
+      const tMesh = new THREE.Mesh(tGeo, tier % 2 === 0 ? sandMat : cutSandMat);
+      tMesh.position.y = 1.1 + tier * 2.15; tMesh.castShadow = true;
+      g.add(tMesh);
+    }
+    const twGeo = new THREE.BoxGeometry(6.4, 15.5, 6.4);
+    const bandGeo = new THREE.BoxGeometry(6.6, 1.5, 6.6);
+    const crossVGeo = new THREE.BoxGeometry(1.5, 5.5, 0.35);
+    const crossHGeo = new THREE.BoxGeometry(4.2, 1.5, 0.35);
+    const doorGeo = new THREE.BoxGeometry(4.2, 6.2, 1.0);
+    const emblemGeo = new THREE.BoxGeometry(2.4, 2.4, 0.4);
+    const beamGeo = new THREE.CylinderGeometry(0.9, 0.9, 36, 8);
+    disposables.push(twGeo, bandGeo, crossVGeo, crossHGeo, doorGeo, emblemGeo, beamGeo);
+    for (const tx of [-9.5, 9.5]) {
+      const tw = new THREE.Mesh(twGeo, sandMat); tw.position.set(tx, 7.75, 11.2); tw.castShadow = true;
+      const band = new THREE.Mesh(bandGeo, orangeClayMat); band.position.set(tx, 13.8, 11.2);
+      const cv = new THREE.Mesh(crossVGeo, orangeClayMat); cv.position.set(tx, 8.2, 14.45);
+      const ch = new THREE.Mesh(crossHGeo, orangeClayMat); ch.position.set(tx, 8.6, 14.45);
+      g.add(tw, band, cv, ch);
+    }
+    const door = new THREE.Mesh(doorGeo, doorMat); door.position.set(0, 3.6, 12.1);
+    const emblem = new THREE.Mesh(emblemGeo, blueClayMat); emblem.position.set(0, 8.5, 12.1);
+    const beam = new THREE.Mesh(beamGeo, beaconMat); beam.position.set(0, 34, 0);
+    g.add(door, emblem, beam);
+    parent.add(g);
+    updaters.push((t) => {
+      beaconMat.emissiveIntensity = 1.6 + Math.sin(t * 3.0) * 0.45;
+    });
+  } else if (kind === "dragon-crag") {
+    // Dramatic Obsidian Dragon Crag Spire with Levitating Rotating End-Crystal Beacon!
+    const g = new THREE.Group();
+    const lx = gx + side * 30;
+    const lz = gz - 50;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 2.0);
+    g.position.set(lx, ly - 1.5, lz);
+    const obsMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("obsidian") ?? undefined, roughness: 0.42, metalness: 0.28 });
+    const basaltMat = new THREE.MeshStandardMaterial({ map: getVolcanicBasaltTexture() ?? undefined, color: 0x3b3348, roughness: 0.85 });
+    const crystalMat = new THREE.MeshStandardMaterial({ color: 0xf0abfc, emissive: 0xc026d3, emissiveIntensity: 2.0, roughness: 0.12, metalness: 0.35 });
+    const cageMat = new THREE.MeshStandardMaterial({ color: 0xe9d5ff, emissive: 0xa855f7, emissiveIntensity: 0.8, wireframe: true });
+    disposables.push(obsMat, basaltMat, crystalMat, cageMat);
+    const baseGeo = new THREE.BoxGeometry(16, 6, 16);
+    const pillarGeo = new THREE.BoxGeometry(7.2, 26, 7.2);
+    const sidePillarGeo = new THREE.BoxGeometry(4.6, 15, 4.6);
+    const crystalGeo = new THREE.OctahedronGeometry(2.6, 0);
+    const cageGeo = new THREE.BoxGeometry(4.4, 4.4, 4.4);
+    disposables.push(baseGeo, pillarGeo, sidePillarGeo, crystalGeo, cageGeo);
+    const base = new THREE.Mesh(baseGeo, basaltMat); base.position.y = 3;
+    const pillar = new THREE.Mesh(pillarGeo, obsMat); pillar.position.y = 15; pillar.castShadow = true;
+    const spL = new THREE.Mesh(sidePillarGeo, obsMat); spL.position.set(-7.5, 9.5, 2.5);
+    const spR = new THREE.Mesh(sidePillarGeo, obsMat); spR.position.set(7.5, 8.5, -2.0);
+    const crystal = new THREE.Mesh(crystalGeo, crystalMat); crystal.position.y = 32.5;
+    const cage = new THREE.Mesh(cageGeo, cageMat); cage.position.y = 32.5;
+    g.add(base, pillar, spL, spR, crystal, cage);
+    parent.add(g);
+    updaters.push((t) => {
+      const bob = Math.sin(t * 2.5) * 1.1;
+      crystal.position.y = 32.5 + bob; crystal.rotation.y = t * 1.4; crystal.rotation.x = t * 0.7;
+      cage.position.y = 32.5 + bob; cage.rotation.y = -t * 1.1; cage.rotation.z = t * 0.5;
+    });
   }
 }
 

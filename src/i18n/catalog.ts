@@ -146,6 +146,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "St Andrews — Old Course",
     tagline: "The Home of Golf imported from OpenStreetMap + DEM — 18 holes with double greens, pot bunkers & the Road Hole (Par 72, 6,362 m)",
   },
+  "galekin-minecraft": {
+    name: "Kingdom of Galekin — Minecraft",
+    tagline: "18 holes across the iconic Kingdom of Galekin Minecraft map — royal keep, lighthouse, desert temple, stone bridge & Nether Portal (Par 72, 6,197 m) · Play in Block, Summer, Autumn or Cartoon style!",
+  },
   "robot-golf": {
     name: "Robot Factory",
     tagline: "18 wacky robot holes — running robots that explode on hit, conveyor boosts & Robot Train Range mode!",

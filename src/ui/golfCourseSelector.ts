@@ -37,6 +37,16 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
     highlightSv: "Importerad från OpenStreetMap + höjddata (DEM): Kaliforniens ikoniska kustbana med 148 bunkrar, klippor & Carmel Bay",
     highlightEn: "Imported from OpenStreetMap + DEM elevation: California's iconic coastal links with 148 bunkers, ocean cliffs & Carmel Bay",
   },
+  "galekin-minecraft": {
+    style: "voxel",
+    badgeSv: "⛏️ MINECRAFT-KARTA",
+    badgeEn: "⛏️ MINECRAFT MAP",
+    accent: "#10b981",
+    lengthLabel: "18 HÅL · PAR 72 · 6 197 M",
+    kidRating: "★★★★★",
+    highlightSv: "Klassiska Minecraft-kartan Kingdom of Galekin som 18-håls mästerskapsbana: Borgen Galekin, stenbro, fyr, ökentempel, oas-ögreen & Netherportal — byt utförande fritt (Block / Sommar / Höst / Tecknat)",
+    highlightEn: "Iconic Kingdom of Galekin Minecraft map as an 18-hole championship course: Galekin Keep, stone bridge, lighthouse, desert temple, oasis island green & Nether Portal — switch look freely (Block / Summer / Autumn / Cartoon)",
+  },
   "st-andrews": {
     style: "real",
     badgeSv: "🌍 VERKLIG BANA",

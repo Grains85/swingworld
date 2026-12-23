@@ -20,6 +20,7 @@ const { ROBOT_GOLF_HOLES } = await import("../src/modes/fantasy/RobotGolfMode.ts
 const { AUTUMN_RIDGE_HOLES } = await import("../src/modes/fantasy/AutumnRidgeMode.ts");
 const { PEBBLE_BEACH_HOLES } = await import("../src/modes/fantasy/PebbleBeachMode.ts");
 const { ST_ANDREWS_HOLES } = await import("../src/modes/fantasy/StAndrewsMode.ts");
+const { GALEKIN_MINECRAFT_HOLES } = await import("../src/modes/fantasy/GalekinMinecraftMode.ts");
 const { getGolfLaunchOptions, setVisualStyle } = await import("../src/modes/fantasy/course/golfLaunchOptions.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { COURSE_PALETTES } = await import("../src/modes/fantasy/course/courseTypes.ts");
@@ -175,7 +176,7 @@ assert(gBall.vel.x > 0, "Left gummy bumper must deflect ball back toward fairway
 
 // 5. Catalog & i18n completeness
 assert.ok(WORLD_CATALOG.groups["fantasy-golf"], "fantasy-golf group must exist");
-assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 14);
+assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 15);
 assert.ok(GROUP_EN["fantasy-golf"], "fantasy-golf EN translation");
 for (const [id] of allHoleSets) {
   assert.ok(GAME_EN[id], `${id} EN translation`);
@@ -201,6 +202,7 @@ assert.ok(playsDown < 145, "downhill plays shorter");
 const realHoleSets = [
   ["pebble-beach", PEBBLE_BEACH_HOLES],
   ["st-andrews", ST_ANDREWS_HOLES],
+  ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES],
 ];
 for (const [id, holes] of realHoleSets) {
   assert.equal(holes.length, 18, id + " must have 18 holes");

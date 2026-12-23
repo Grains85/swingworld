@@ -42,6 +42,7 @@ const ART_IDS = new Set([
   "autumn-ridge",
   "pebble-beach",
   "st-andrews",
+  "galekin-minecraft",
   "driving-range",
   "boss-battle",
 ]);
@@ -81,6 +82,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "autumn-ridge": { id: "autumn-ridge", accent: "#d97706" },
   "pebble-beach": { id: "pebble-beach", accent: "#0ea5e9" },
   "st-andrews": { id: "st-andrews", accent: "#10b981" },
+  "galekin-minecraft": { id: "galekin-minecraft", accent: "#10b981" },
   "robot-golf": { id: "robot-golf", accent: "#06b6d4" },
   "driving-range": { id: "driving-range", accent: "#38bdf8" },
   "boss-battle": { id: "boss-battle", accent: "#f97316" },

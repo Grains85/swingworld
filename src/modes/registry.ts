@@ -30,6 +30,7 @@ import { RobotGolfMode } from "./fantasy/RobotGolfMode";
 import { AutumnRidgeMode } from "./fantasy/AutumnRidgeMode";
 import { PebbleBeachMode } from "./fantasy/PebbleBeachMode";
 import { StAndrewsMode } from "./fantasy/StAndrewsMode";
+import { GalekinMinecraftMode } from "./fantasy/GalekinMinecraftMode";
 import { DrivingRangeMode } from "./fantasy/DrivingRangeMode";
 import { BossBattleMode } from "./fantasy/BossBattleMode";
 import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
@@ -188,6 +189,10 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "st-andrews": (ctx) => ({
     theme: "pony",
     mode: new StAndrewsMode(ctx.audio, ctx),
+  }),
+  "galekin-minecraft": (ctx) => ({
+    theme: "pony",
+    mode: new GalekinMinecraftMode(ctx.audio, ctx),
   }),
   dart: (ctx) => ({
     theme: "arena",

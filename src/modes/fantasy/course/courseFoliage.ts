@@ -152,9 +152,12 @@ export function buildCourseFoliage(
   // -------------------------------------------------------------------------
   // 3. Signature Distant Landmark (Castle, Volcano, Galleon, Lighthouse, Saturn, Alpine Peaks)
   // -------------------------------------------------------------------------
-  const landmark = isBlockStyle
-    ? (hole.holeNumber % 3 === 0 ? "nether-portal" : "voxel-village")
-    : (hole.signatureLandmark ?? defaultLandmarkForTheme(theme, hole.holeNumber));
+  const landmark =
+    theme === "galekin-minecraft"
+      ? (hole.signatureLandmark ?? "galekin-keep")
+      : isBlockStyle
+        ? (hole.holeNumber % 3 === 0 ? "nether-portal" : "voxel-village")
+        : (hole.signatureLandmark ?? defaultLandmarkForTheme(theme, hole.holeNumber));
   buildAaaSignatureLandmark(group, field, landmark, disposables, updaters);
 
   // -------------------------------------------------------------------------
@@ -195,6 +198,7 @@ function defaultLandmarkForTheme(theme: CourseThemeId, holeNumber: number): Sign
   if (theme === "pirate-island") return holeNumber % 2 === 0 ? "lighthouse" : "galleon";
   if (theme === "space-hop") return "saturn-dome";
   if (theme === "minecraft-golf") return holeNumber % 3 === 0 ? "nether-portal" : "voxel-village";
+  if (theme === "galekin-minecraft") return "galekin-keep";
   if (theme === "pvz-golf") return holeNumber % 3 === 0 ? "zomboss-mansion" : "crazy-dave-house";
   if (theme === "horse-golf") return holeNumber % 4 === 0 ? "windmill" : "swedish-stable";
   if (theme === "robot-golf") return "robot-factory";
@@ -1767,6 +1771,9 @@ function buildRealisticCourseFoliage(
     });
   }
 
+  if (theme === "galekin-minecraft") {
+    buildAaaSignatureLandmark(parent, field, hole.signatureLandmark ?? "galekin-keep", disposables, updaters);
+  }
   const ground = getRealisticGroundData(field);
   if (ground) {
     // Photo-scanned CC0 trees + camera-centred 3D grass (next-gen Realistic renderer)

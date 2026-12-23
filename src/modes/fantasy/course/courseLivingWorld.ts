@@ -278,7 +278,7 @@ export function buildCourseLivingWorld(
   // =========================================================================
   // 3. BLOCKVÄRLDEN (minecraft-golf): Wandering Voxel Sheep, Pigs, Creepers & Spinning Emeralds!
   // =========================================================================
-  if (theme === "minecraft-golf") {
+  if (theme === "minecraft-golf" || theme === "galekin-minecraft") {
     const mobColors = [0xf8fafc, 0xf472b6, 0x4ade80, 0xf8fafc, 0xf472b6]; // Sheep, Pig, Creeper!
     const bodyGeo = new THREE.BoxGeometry(1.15, 0.95, 1.55);
     const headGeo = new THREE.BoxGeometry(0.92, 0.92, 0.92);

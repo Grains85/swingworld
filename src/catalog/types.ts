@@ -32,6 +32,7 @@ export type PlayableModeId =
   | "autumn-ridge"
   | "pebble-beach"
   | "st-andrews"
+  | "galekin-minecraft"
   | "driving-range"
   | "boss-battle";
 
