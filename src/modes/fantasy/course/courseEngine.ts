@@ -314,7 +314,8 @@ export class FantasyCourseMode implements GameMode {
         this.hud.showTurnBanner(this.session);
       },
       onRestart: () => this.restart(),
-      onExitMenu: () => this.ctx.enterWorld(),
+      // back to the list of courses, through the same door as the back key (it asks before a round is thrown away)
+      onExitMenu: () => (this.ctx.leave ? this.ctx.leave() : this.ctx.enterWorld()),
       onMulligan: () => this.takeMulligan(),
       onRangeMode: cfg.id === "robot-golf" ? () => this.ctx.switchMode("train") : undefined,
       onSetVisualStyle: (style) => this.switchVisualStyle(style),
@@ -911,6 +912,13 @@ export class FantasyCourseMode implements GameMode {
       });
     }
     return true;
+  }
+
+  /** A round is under way once a shot has been played, until the last hole is finished. */
+  hasUnfinishedPlay(): boolean {
+    if (this.session.roundFinished) return false;
+    if (this.playerLies.some((lie) => lie.strokes > 0)) return true;
+    return this.session.players.some((p) => p.strokesByHole.some((n) => n > 0));
   }
 
   gates(): { ready: boolean; shot: boolean } {

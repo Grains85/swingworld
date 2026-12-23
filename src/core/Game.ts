@@ -18,6 +18,7 @@ import { HardwareLink } from "./hardware";
 import { KeyboardControls } from "./input";
 import { createPostPipeline, type PostPipeline } from "./postPipeline";
 import { launchFromShot } from "../physics/launch";
+import { askConfirm, isConfirmOpen } from "../ui/confirmDialog";
 
 /** Modes with no shot panel of their own: they get the plain one, so club data shows in every game. */
 const GENERIC_STATS_MODES = new Set<string>(["pony"]);
@@ -229,7 +230,7 @@ export class Game {
     if (play && this.started) this.showWorldMenu();
   }
 
-  private goBack(): void {
+  private goBack(confirmed = false): void {
     if (!this.started) return;
     if (this.menuLock) return;
     if (this.navigator.currentGamePreview()) {
@@ -244,6 +245,19 @@ export class Game {
       return;
     }
     if (this.mode && this.mode.id !== "menu") {
+      // Leaving a round that is being played is asked about first; a stray press must not throw it away.
+      if (!confirmed && this.mode.hasUnfinishedPlay?.()) {
+        if (isConfirmOpen()) return;
+        void askConfirm({
+          title: L("Avbryta rundan?", "Leave the round?"),
+          text: L("Rundan är inte färdigspelad. Om du går tillbaka till banlistan försvinner den.", "The round is not finished. Going back to the course list throws it away."),
+          yes: L("Avbryt rundan", "Leave the round"),
+          no: L("Fortsätt spela", "Keep playing"),
+        }).then((yes) => {
+          if (yes) this.goBack(true);
+        });
+        return;
+      }
       this.clearMenuTimers();
       this.inWorldMenu = true;
       this.enter("menu");
@@ -262,6 +276,7 @@ export class Game {
       showStats: (stats) => this.overlay.showStats?.(stats),
       switchMode: (id) => this.enter(id),
       enterWorld: () => this.enterWorld(),
+      leave: () => this.goBack(),
       onPonyReward: (show) => this.onReward(show),
       onPonySelect: (show) => this.onPonySelect(show),
       onTrainResults: (show, text) => this.onTrainResults(show, text),

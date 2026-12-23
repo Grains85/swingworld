@@ -269,7 +269,8 @@ async function buildCourse(id, cfg) {
   const mCoast = (raw.coast || []).map((w) => simplify(w.geometry.map(M), 6));
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const l of [...holeLines, ...mFair, ...mGreen]) for (const [x, y] of l) { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); }
-  const pad = 40; minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+  // room for the hole numbers, which sit just behind each tee
+  const pad = Math.max(70, Math.max(maxX - minX, maxY - minY) * 0.05); minX -= pad; minY -= pad; maxX += pad; maxY += pad;
   const q = (pts) => pts.map(([x, y]) => [Math.round(x - minX), Math.round(maxY - y)]);
   const inBox = (pts) => pts.some(([x, y]) => x > minX - 200 && x < maxX + 200 && y > minY - 200 && y < maxY + 200);
   const map = {

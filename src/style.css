@@ -1607,7 +1607,8 @@ body.fantasy-active .sim-status {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 390px;
+  /* the selected course gets room for its map and scorecard */
+  grid-template-columns: minmax(0, 1fr) clamp(390px, 30vw, 620px);
 }
 
 .gsp-main {
@@ -2442,10 +2443,41 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 .gsp-hole-tile svg { width:100%; height:auto; display:block; }
 .gsp-hole-tile:hover { border-color:rgba(255,255,255,.55); }
 .gsp-hole-tile.signature { border-color:#fbbf24; box-shadow:0 0 0 1px #fbbf24 inset; }
-.gsp-hole-tile.start { border-color:var(--course-accent,#1d8cf8); box-shadow:0 0 0 2px var(--course-accent,#1d8cf8) inset; }
+.gsp-hole-tile.is-start { border-color:var(--course-accent,#1d8cf8); box-shadow:0 0 0 2px var(--course-accent,#1d8cf8) inset; }
 .gsp-hole-tile-no { position:absolute; top:2px; left:3px; font-size:10px; font-weight:900; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.8); }
 .gsp-hole-tile-meta { width:100%; text-align:center; font-size:8.5px; font-weight:700; padding:1px 0 2px; color:rgba(255,255,255,.82); background:rgba(0,0,0,.35); white-space:nowrap; }
 .gsp-layout-note { font-size:10.5px; color:rgba(255,255,255,.55); }
+.gsp-map-wrap { border-radius:10px; overflow:hidden; background:#0d2415; border:1px solid rgba(255,255,255,.12); }
+.gsp-course-map { display:block; width:100%; height:auto; max-height:46vh; background:#17351f; }
+.gsp-map-hole { cursor:pointer; }
+.gsp-map-line { stroke:rgba(255,255,255,.85); }
+.gsp-map-pin { fill:#ef4444; stroke:#fff; stroke-width:1.5; }
+.gsp-map-badge { fill:#0b1622; stroke:rgba(255,255,255,.85); stroke-width:2; }
+.gsp-map-no { fill:#fff; font-weight:800; font-family:inherit; pointer-events:none; }
+.gsp-map-hole:hover .gsp-map-badge { fill:#1d8cf8; }
+.gsp-map-hole:hover .gsp-map-line { stroke:#fff; stroke-dasharray:none; }
+.gsp-map-hole.signature .gsp-map-badge { stroke:#fbbf24; stroke-width:4; }
+.gsp-map-hole.is-start .gsp-map-badge { fill:#22c55e; stroke:#fff; }
+.gsp-map-north path { fill:rgba(255,255,255,.9); }
+.gsp-map-northlbl { fill:rgba(255,255,255,.9); font-weight:800; font-family:inherit; }
+.gsp-layout-origin { font-size:11px; font-weight:700; color:rgba(255,255,255,.72); }
+.gsp-card-wrap { display:flex; flex-direction:column; gap:4px; margin-top:2px; }
+.gsp-card { width:100%; border-collapse:collapse; table-layout:fixed; font-size:11px; font-variant-numeric:tabular-nums; }
+.gsp-card th, .gsp-card td { padding:3px 1px; text-align:center; border:1px solid rgba(255,255,255,.1); color:rgba(255,255,255,.92); font-weight:700; }
+.gsp-card th { width:44px; font-size:10px; letter-spacing:.04em; text-transform:uppercase; color:rgba(255,255,255,.62); background:rgba(255,255,255,.05); }
+.gsp-card-holes td { background:rgba(255,255,255,.08); font-weight:800; }
+.gsp-card td[data-gsp-hole-tile] { cursor:pointer; }
+.gsp-card td[data-gsp-hole-tile]:hover { background:rgba(29,140,248,.35); }
+.gsp-card td.is-start { box-shadow:inset 0 0 0 2px var(--course-accent,#1d8cf8); }
+.gsp-card td.par3 { color:#7dd3fc; }
+.gsp-card td.par5 { color:#fde68a; }
+.gsp-card td.sum { background:rgba(255,255,255,.06); font-weight:800; }
+.gsp-card td.tot { color:#86efac; }
+.rs-holes .gsp-card { font-size:15px; }
+.rs-holes .gsp-card th { width:70px; font-size:12px; }
+.rs-holes .gsp-card th, .rs-holes .gsp-card td { padding:6px 2px; }
+.rs-holes .gsp-course-map { max-height:52vh; }
+.rs-holes .gsp-layout-origin { font-size:13px; }
 
 /* ── Select Course: decluttered layout (minimal top bar + Options drawer) ── */
 .gsp-topbar-min .gsp-top-center { display:flex; align-items:center; gap:18px; }
@@ -2524,3 +2556,14 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 .rs-play { all:unset; cursor:pointer; padding:18px 38px; border-radius:6px; font-size:19px; font-weight:900; letter-spacing:.04em; color:#fff; background:#1d8cf8; box-shadow:0 8px 22px rgba(29,140,248,.35); }
 .rs-play:hover { filter:brightness(1.12); }
 @media (max-width: 1100px) { .rs-body-match { grid-template-columns:1fr; } .rs-player { grid-template-columns:44px 1fr; } }
+
+/* Yes / no question (leaving a round under way) */
+.sw-confirm { position:fixed; inset:0; z-index:200; display:grid; place-items:center; background:rgba(3,8,14,.62); backdrop-filter:blur(4px); }
+.sw-confirm-card { width:min(520px, 86vw); padding:26px 28px 22px; border-radius:16px; background:rgba(14,26,38,.97); border:1px solid rgba(255,255,255,.16); box-shadow:0 24px 60px rgba(0,0,0,.55); color:#f8fbff; font-family:'Avenir Next', system-ui, sans-serif; }
+.sw-confirm-title { margin:0 0 8px; font-size:26px; font-weight:800; letter-spacing:.01em; }
+.sw-confirm-text { margin:0 0 20px; font-size:16px; line-height:1.45; color:rgba(255,255,255,.82); }
+.sw-confirm-actions { display:flex; gap:12px; justify-content:flex-end; }
+.sw-confirm-actions button { padding:12px 22px; border-radius:10px; font-size:16px; font-weight:800; cursor:pointer; border:1px solid rgba(255,255,255,.22); }
+.sw-confirm-no { background:#1d8cf8; color:#fff; border-color:#1d8cf8 !important; }
+.sw-confirm-yes { background:rgba(255,255,255,.06); color:#fecaca; }
+.sw-confirm-actions button:focus-visible { outline:3px solid #fde68a; outline-offset:2px; }

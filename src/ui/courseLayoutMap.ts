@@ -13,6 +13,7 @@ import { ROBOT_GOLF_HOLES } from "../modes/fantasy/RobotGolfMode";
 import { SPACE_HOP_HOLES } from "../modes/fantasy/SpaceHopMode";
 import { PEBBLE_BEACH_HOLES } from "../modes/fantasy/course/realCourses/pebbleBeach";
 import { ST_ANDREWS_HOLES } from "../modes/fantasy/course/realCourses/stAndrews";
+import { courseOriginLabel, renderCourseMapSvg } from "./courseMapView";
 
 // ============================================================================
 // Course layout for the Select Course screen: every hole of a course drawn to
@@ -230,6 +231,54 @@ export function courseLengthLabel(id: string, sv: boolean): string | null {
   return sv ? `${c.holes.length} HÅL · PAR ${c.par} · ${thousands(c.totalM)} M` : `${c.holes.length} HOLES · PAR ${c.par} · ${thousands(c.totalM)} M`;
 }
 
+/**
+ * Stroke index (1 = hardest hole) the way a club sets it: the holes are ranked by how hard they play
+ * — length for their par, sand, water, a climb, a bend — and the odd indexes go to the first nine,
+ * the even ones to the second, so the strokes a player is given are spread over the round.
+ */
+export function strokeIndexes(holes: HoleLayout[]): number[] {
+  const typical: Record<number, number> = { 3: 165, 4: 370, 5: 500 };
+  const hardness = (h: HoleLayout) =>
+    h.lengthM / (typical[h.par] ?? 370) + h.bunkers * 0.018 + (h.water ? 0.07 : 0) + (h.sea ? 0.04 : 0) + Math.max(0, h.elevM) * 0.006 + Math.min(40, h.doglegM) * 0.0015 + (h.par === 4 ? 0.05 : 0);
+  const out = new Array<number>(holes.length).fill(0);
+  const half = Math.ceil(holes.length / 2);
+  const rank = (from: number, to: number, first: number) => {
+    const ids = holes.map((_, i) => i).slice(from, to).sort((a, b) => hardness(holes[b]) - hardness(holes[a]) || a - b);
+    ids.forEach((holeIdx, k) => (out[holeIdx] = first + k * 2));
+  };
+  rank(0, half, 1);
+  rank(half, holes.length, 2);
+  return out;
+}
+
+/** Scorecard for the details panel: hole, par, metres and index, with out / in / total. */
+export function renderScorecardHtml(id: string, sv: boolean, startHole: number): string {
+  const c = getCourseLayout(id);
+  if (!c) return "";
+  const idx = strokeIndexes(c.holes);
+  const half = Math.ceil(c.holes.length / 2);
+  const block = (from: number, to: number, sumLabel: string, withTotal: boolean) => {
+    const hs = c.holes.slice(from, to);
+    const sum = (f: (h: HoleLayout) => number) => hs.reduce((a, h) => a + f(h), 0);
+    const cell = (h: HoleLayout, v: string | number, extra = "") => `<td class="${h.number === startHole ? "is-start" : ""}${extra}" data-gsp-hole-tile="${h.number}">${v}</td>`;
+    const tot = withTotal ? [c.par, thousands(c.totalM)] : null;
+    return (
+      `<table class="gsp-card"><tbody>` +
+      `<tr class="gsp-card-holes"><th>${sv ? "Hål" : "Hole"}</th>${hs.map((h) => cell(h, h.number)).join("")}<th>${sumLabel}</th>${tot ? `<th>TOT</th>` : ""}</tr>` +
+      `<tr><th>Par</th>${hs.map((h) => cell(h, h.par, " par" + h.par)).join("")}<td class="sum">${sum((h) => h.par)}</td>${tot ? `<td class="sum tot">${tot[0]}</td>` : ""}</tr>` +
+      `<tr><th>${sv ? "Meter" : "Metres"}</th>${hs.map((h) => cell(h, h.lengthM)).join("")}<td class="sum">${thousands(sum((h) => h.lengthM))}</td>${tot ? `<td class="sum tot">${tot[1]}</td>` : ""}</tr>` +
+      `<tr><th>Index</th>${hs.map((h) => cell(h, idx[h.number - 1])).join("")}<td class="sum"></td>${tot ? `<td class="sum tot"></td>` : ""}</tr>` +
+      `</tbody></table>`
+    );
+  };
+  return (
+    `<div class="gsp-card-wrap"><div class="gsp-layout-head"><span>${sv ? "SCOREKORT" : "SCORECARD"}</span><span class="gsp-layout-sig">${sv ? "Index 1 = svåraste hålet" : "Index 1 = hardest hole"}</span></div>` +
+    block(0, half, sv ? "UT" : "OUT", false) +
+    block(half, c.holes.length, sv ? "IN" : "IN", true) +
+    `</div>`
+  );
+}
+
 /** Facts and the 18 hole tiles for the details panel. `startHole` is marked; tiles carry data-gsp-hole-tile. */
 export function renderCourseLayoutHtml(id: string, sv: boolean, startHole: number): string {
   const c = getCourseLayout(id);
@@ -252,9 +301,11 @@ export function renderCourseLayoutHtml(id: string, sv: boolean, startHole: numbe
       ? `Signaturhål: nr ${sig.number} · par ${sig.par} · ${sig.lengthM} m`
       : `Signature hole: No. ${sig.number} · par ${sig.par} · ${sig.lengthM} m`
     : "";
+  const mapSvg = renderCourseMapSvg(id, sv, startHole, c.signature);
+  const origin = courseOriginLabel(id, sv);
   const tiles = c.holes
     .map((h) => {
-      const cls = "gsp-hole-tile" + (h.number === c.signature ? " signature" : "") + (h.number === startHole ? " start" : "");
+      const cls = "gsp-hole-tile" + (h.number === c.signature ? " signature" : "") + (h.number === startHole ? " is-start" : "");
       const tip = sv
         ? `Hål ${h.number}: par ${h.par}, ${h.lengthM} m${h.elevM <= -3 ? `, ${-h.elevM} m nedför` : h.elevM >= 3 ? `, ${h.elevM} m uppför` : ""}${h.bunkers ? `, ${h.bunkers} bunkrar` : ""}${h.sea ? ", vid havet" : h.water ? ", vatten" : ""} — klicka för att starta här`
         : `Hole ${h.number}: par ${h.par}, ${h.lengthM} m${h.elevM <= -3 ? `, ${-h.elevM} m downhill` : h.elevM >= 3 ? `, ${h.elevM} m uphill` : ""}${h.bunkers ? `, ${h.bunkers} bunkers` : ""}${h.sea ? ", on the sea" : h.water ? ", water" : ""} — click to start here`;
@@ -269,8 +320,10 @@ export function renderCourseLayoutHtml(id: string, sv: boolean, startHole: numbe
     `<div class="gsp-layout" data-gsp-layout>` +
     `<div class="gsp-layout-head"><span>${sv ? "BANLAYOUT" : "COURSE LAYOUT"}</span><span class="gsp-layout-sig">${sigText}</span></div>` +
     `<div class="gsp-layout-facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>` +
+    (mapSvg ? `<div class="gsp-map-wrap">${mapSvg}</div><div class="gsp-layout-origin">${origin ?? ""} · © OpenStreetMap contributors</div>` : "") +
+    renderScorecardHtml(id, sv, startHole) +
     `<div class="gsp-layout-grid">${tiles}</div>` +
-    `<div class="gsp-layout-note">${sv ? "Alla hål i samma skala. Klicka på ett hål för att starta där." : "All holes to the same scale. Click a hole to start there."}</div>` +
+    `<div class="gsp-layout-note">${sv ? "Kartan visar hela banan med hålen där de ligger. Raden under: varje hål i samma skala. Klicka på ett hål för att starta där." : "The map shows the whole course with every hole where it lies. Below: each hole to the same scale. Click a hole to start there."}</div>` +
     `</div>`
   );
 }

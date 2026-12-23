@@ -39,6 +39,8 @@ export type ModeContext = {
   showStats: (stats: ShotStatsView | null) => void;
   switchMode: (id: PlayableModeId) => void;
   enterWorld: () => void;
+  /** Back one step, as the back button does: from a golf course to the list of courses (asks first if a round is being played). */
+  leave?: () => void;
   onPonyReward: (show: boolean) => void;
   onPonySelect: (show: boolean) => void;
   onTrainResults: (show: boolean, text?: string) => void;
@@ -59,4 +61,6 @@ export interface GameMode {
   restart(): void;
   dispose(): void;
   gates(): { ready: boolean; shot: boolean };
+  /** True while something is being played that leaving would throw away (a golf round under way). */
+  hasUnfinishedPlay?(): boolean;
 }
