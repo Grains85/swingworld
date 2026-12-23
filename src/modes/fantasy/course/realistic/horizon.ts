@@ -56,16 +56,18 @@ const RIDGE_FRAG = /* glsl */ `
   vec3 a3 = vec3(0.2, 0.085, 0.022);
   vec3 a4 = vec3(0.11, 0.118, 0.03);
   vec3 autumn = r < 0.28 ? a1 : r < 0.58 ? a2 : r < 0.8 ? a3 : a4;
-  vec3 broad = mix(green, autumn, uAutumn * step(0.12, r2));
-  vec3 crown = mix(broad, conifer, smoothstep(0.52, 0.62, stand + (r - 0.5) * 0.25));
-  float gap = 1.0 - smoothstep(0.22, 0.62, md) * 0.6;
+  vec3 broad = mix(green, autumn, uAutumn * step(0.42, r2));
+  // far hills are mostly dark conifer with stands of broadleaf: at this distance a hillside of pure
+  // autumn crowns in low sun read as bare sand dunes
+  vec3 crown = mix(broad, conifer, smoothstep(0.36, 0.5, stand + (r - 0.5) * 0.25));
+  float gap = 1.0 - smoothstep(0.22, 0.62, md) * 0.72;
   if (uBiomeMode > 0.5) {
     float band = rNoise(vRidgeW.xz * 0.018 + 2.3) * 0.6 + rNoise(vRidgeW.xz * 0.075) * 0.4;
     float elev = clamp((vRidgeW.y + 4.0) / 55.0, 0.0, 1.0);
     vec3 col = mix(uColorB, uColorA, clamp(band * 0.7 + elev * 0.45, 0.0, 1.0));
     diffuseColor.rgb = col * (0.82 + 0.28 * rNoise(vRidgeW.xz * 0.16));
   } else {
-    diffuseColor.rgb = crown * gap * (0.78 + 0.3 * rNoise(vRidgeW.xz * 0.4));
+    diffuseColor.rgb = crown * gap * (0.6 + 0.26 * rNoise(vRidgeW.xz * 0.4));
   }
 }
 `;
@@ -115,13 +117,13 @@ export function buildRealisticHorizon(
       .replace("#include <common>", "#include <common>\n" + RIDGE_FRAG_PARS)
       .replace("#include <map_fragment>", RIDGE_FRAG);
   };
-  mat.customProgramCacheKey = () => "realistic-ridge-v2";
+  mat.customProgramCacheKey = () => "realistic-ridge-v3";
   const geos: THREE.BufferGeometry[] = [];
 
   const treeJitter = isForest ? 1.0 : 0.08;
   const layers = [
-    { r0: innerRadius * 0.96, r1: Math.min(560, innerRadius + 120), hMin: 9 * hScale, hMax: 30 * hScale, freq: 2.6, tree: 3.2 * treeJitter },
-    { r0: Math.min(520, innerRadius + 70), r1: Math.min(690, innerRadius + 330), hMin: 34 * hScale, hMax: 86 * hScale, freq: 1.7, tree: 2.2 * treeJitter },
+    { r0: innerRadius * 0.96, r1: Math.min(560, innerRadius + 120), hMin: 9 * hScale, hMax: 30 * hScale, freq: 2.6, tree: 4.2 * treeJitter },
+    { r0: Math.min(520, innerRadius + 70), r1: Math.min(690, innerRadius + 330), hMin: 34 * hScale, hMax: 86 * hScale, freq: 1.7, tree: 3.4 * treeJitter },
   ];
   layers.forEach((L, li) => {
     const segs = 720;

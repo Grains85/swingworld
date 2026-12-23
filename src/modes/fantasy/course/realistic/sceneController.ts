@@ -227,7 +227,7 @@ export class RealisticSceneController {
     if (golden) {
       // warm haze hanging in the distance, a sky that has begun to turn, and cooler, weaker fill light
       // so the shaded side of a hill stays shaded
-      this.frame.fogColor.lerp(GOLDEN_HAZE, 0.55);
+      this.frame.fogColor.lerp(GOLDEN_HAZE, 0.28);
       this.frame.fogSunColor.setRGB(1.0, 0.78, 0.5);
       this.frame.fogDensity = s.fogDensity * 1.3;
       this.dome?.setBiome([s.tint[0] * 1.0, s.tint[1] * 0.86, s.tint[2] * 0.7], false);
