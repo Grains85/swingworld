@@ -3,6 +3,7 @@ import { buildGroundData, type GroundMetrics, type RealisticGroundData } from ".
 import { getRealisticBiomeProfile } from "./realistic/biomeProfiles";
 import { createRealisticTerrainMaterial } from "./realistic/terrainMaterial";
 import { buildRealisticBunkerLips } from "./realistic/bunkerLips";
+import { buildRealisticTerrainApron } from "./realistic/terrainApron";
 import { buildRealisticTeeDetails } from "./realistic/teeDetails";
 import { buildRealisticWater, type RealisticWaterHandle } from "./realistic/water";
 import * as THREE from "three";
@@ -277,6 +278,13 @@ export class CourseField {
     const hillWave = 0.5 + 0.5 * fbm2(x * 0.38, z * 0.38, this.seed + 2.1);
     const ridgeBoost = smoothstep(halfFw + 18, halfFw + 68, cl.dist) * this.hole.hillAmplitude * 0.85;
     const tl = this.layout.terrain;
+    // Layouts that treat the two flanks of the hole differently used to switch flank exactly on the
+    // extended centre line. Beside the fairway that is harmless (both flanks start from zero at its
+    // edge), but behind the tee and beyond the green the two shapes met in a sheer wall several metres
+    // high. Cross-fade them across a strip narrower than the fairway itself: nothing changes beside
+    // the hole, and the wall becomes a slope.
+    const sideSoft = Math.min(8, halfFw * 0.8);
+    const flank = (sgnSide: number): number => smoothstep(-sideSoft, sideSoft, sgnSide);
 
     if (tl === "open-links") {
       // Authentic wide-open Scottish links: low rolling coastal dunes, zero corridor walls
@@ -294,15 +302,13 @@ export class CourseField {
     } else if (tl === "coastal-right" || tl === "coastal-left") {
       // Dramatic ocean cliff on the sea flank, scenic coastal headland on the inland flank
       const seaSide = tl === "coastal-right" ? side : -side;
-      if (seaSide > 0) {
-        const cliffDrop = smoothstep(halfFw + 6, halfFw + 24, seaSide);
-        const seaStack = Math.max(0, fbm2(x * 0.55, z * 0.55, this.seed + 9.2) - 0.44) * 11;
-        h += roughBlend * (hillWave * 2.2 - cliffDrop * (baseElev + 5.2)) + seaStack * smoothstep(halfFw + 30, halfFw + 52, seaSide);
-      } else {
-        const inlandDist = -seaSide;
-        const headland = smoothstep(halfFw + 14, halfFw + 65, inlandDist) * Math.min(13, this.hole.hillAmplitude * 0.72);
-        h += roughBlend * (hillWave * Math.min(5.5, this.hole.hillAmplitude * 0.35) + headland);
-      }
+      const cliffDrop = smoothstep(halfFw + 6, halfFw + 24, seaSide);
+      const seaStack = Math.max(0, fbm2(x * 0.55, z * 0.55, this.seed + 9.2) - 0.44) * 11;
+      const seaH = roughBlend * (hillWave * 2.2 - cliffDrop * (baseElev + 5.2)) + seaStack * smoothstep(halfFw + 30, halfFw + 52, seaSide);
+      const inlandDist = -seaSide;
+      const headland = smoothstep(halfFw + 14, halfFw + 65, inlandDist) * Math.min(13, this.hole.hillAmplitude * 0.72);
+      const inlandH = roughBlend * (hillWave * Math.min(5.5, this.hole.hillAmplitude * 0.35) + headland);
+      h += lerp(inlandH, seaH, flank(seaSide));
     } else if (tl === "island-atoll" || this.hole.coastal) {
       // Tropical archipelago / peninsula surrounded by sparkling sea & occasional sea stacks
       const beachDrop = smoothstep(halfFw + 8, halfFw + 26, cl.dist);
@@ -320,26 +326,21 @@ export class CourseField {
     } else if (tl === "ridge-drop") {
       // Elevated ridge: one side drops into an open scenic valley/lake, opposite side rises into a forested mountain ridge
       const ridgeSide = this.hole.holeNumber % 2 === 1 ? side : -side; // odd holes: ridge right, open left
-      if (ridgeSide > 0) {
-        h += roughBlend * (hillWave * this.hole.hillAmplitude * 0.78 + ridgeBoost * 0.82);
-      } else {
-        const drop = smoothstep(halfFw + 8, halfFw + 48, -ridgeSide) * 4.8;
-        h += roughBlend * (hillWave * 2.4 - drop);
-      }
+      const ridgeH = roughBlend * (hillWave * this.hole.hillAmplitude * 0.78 + ridgeBoost * 0.82);
+      const drop = smoothstep(halfFw + 8, halfFw + 48, -ridgeSide) * 4.8;
+      const valleyH = roughBlend * (hillWave * 2.4 - drop);
+      h += lerp(valleyH, ridgeH, flank(ridgeSide));
     } else if (tl === "asymmetric-left" || tl === "asymmetric-right") {
       const hillSide = tl === "asymmetric-left" ? -side : side;
-      if (hillSide > 0) {
-        let outerH = hillWave * this.hole.hillAmplitude * 0.75 + ridgeBoost * 0.75;
-        if (this.theme === "minecraft-golf" || this.theme === "galekin-minecraft") {
-          outerH = lerp(outerH, Math.round(outerH / 1.8) * 1.8, 0.65);
-        }
-        h += roughBlend * outerH;
-      } else {
-        h += roughBlend * (hillWave * 2.8 - smoothstep(halfFw + 16, halfFw + 58, -hillSide) * 2.6);
+      let outerH = hillWave * this.hole.hillAmplitude * 0.75 + ridgeBoost * 0.75;
+      if (this.theme === "minecraft-golf" || this.theme === "galekin-minecraft") {
+        outerH = lerp(outerH, Math.round(outerH / 1.8) * 1.8, 0.65);
       }
+      const openH = roughBlend * (hillWave * 2.8 - smoothstep(halfFw + 16, halfFw + 58, -hillSide) * 2.6);
+      h += lerp(openH, roughBlend * outerH, flank(hillSide));
     } else {
       // Organic valley with natural breaks (not a symmetric corridor wall)
-      const gapMask = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(cl.t * Math.PI * 3.0 + (side > 0 ? 0.5 : 2.8) + this.seed));
+      const gapMask = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(cl.t * Math.PI * 3.0 + lerp(2.8, 0.5, flank(side)) + this.seed));
       let outerH = (hillWave * this.hole.hillAmplitude * 0.78 + ridgeBoost * 0.72) * gapMask;
       if (this.theme === "minecraft-golf" && roughBlend > 0.35) {
         const terraced = Math.round(outerH / 1.8) * 1.8;
@@ -842,6 +843,16 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   terrainMesh.position.set(centerX, 0, centerZ);
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
+
+  if (realisticGround && realisticTerrain) {
+    // Realistic only: the ground carries on past the edge of the playable height field (visual, no collider)
+    const apron = buildRealisticTerrainApron(
+      { minX: bounds.minX, maxX: bounds.maxX, minZ: bounds.minZ, maxZ: bounds.maxZ, heightAt: realisticGround.heightAt, waterLevel: realisticGround.waterLevel, hasWater: realisticGround.hasWater },
+      realisticTerrain.material,
+    );
+    group.add(apron.mesh);
+    disposables.push(apron);
+  }
 
   if (realisticGround && sculptedLips) {
     // Realistic only: a sod lip standing proud of the sand around every bunker (visual, no physics)

@@ -28,7 +28,10 @@ const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.
 const { buildRealisticBunkerLips } = await import("../src/modes/fantasy/course/realistic/bunkerLips.ts");
 const { buildRealisticTeeDetails } = await import("../src/modes/fantasy/course/realistic/teeDetails.ts");
 
-let holes = 0, bunkers = 0, lipVerts = 0, items = 0, holesWithAllThree = 0;
+const { buildRealisticTerrainApron } = await import("../src/modes/fantasy/course/realistic/terrainApron.ts");
+const THREE = await import("three");
+
+let holes = 0, bunkers = 0, lipVerts = 0, items = 0, holesWithAllThree = 0, wallProbes = 0, worstStep = 0, apronVerts = 0;
 const short = [];
 for (const [id, file, name] of sets) {
   const mod = await import(`../src/modes/fantasy/${file}.ts`);
@@ -44,6 +47,48 @@ for (const [id, file, name] of sets) {
       hasWater,
     };
     const m = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
+
+    // ---- no sheer wall behind the tee or beyond the green ----
+    // The two flanks of a hole are shaped differently; on the extended centre line they must meet
+    // in a slope, not in a wall (it used to stand up to 26 m high right behind some tees).
+    {
+      const fx = Math.sin(field.teeHeading), fz = -Math.cos(field.teeHeading);
+      for (const [ox, oz, dir] of [[hole.teePos[0], hole.teePos[1], -1], [hole.greenPos[0], hole.greenPos[1], 1]]) {
+        for (let d = 14; d <= 42; d += 2) {
+          for (let s = -9; s <= 9; s += 1) {
+            const x = ox + fx * d * dir + -fz * s, z = oz + fz * d * dir + fx * s;
+            const x2 = x + -fz, z2 = z + fx;
+            if (x < field.bounds.minX + 2 || x > field.bounds.maxX - 2 || z < field.bounds.minZ + 2 || z > field.bounds.maxZ - 2) continue;
+            const s1 = field.sampleSurface(x, z), s2 = field.sampleSurface(x2, z2);
+            if (s1 === "bunker" || s2 === "bunker" || s1 === "water" || s2 === "water") continue;
+            const step = Math.abs(field.sampleHeight(x2, z2) - field.sampleHeight(x, z));
+            wallProbes++;
+            if (step > worstStep) worstStep = step;
+            assert.ok(step < 2.2, `${id} #${hole.holeNumber}: ${step.toFixed(1)} m step within one metre ${dir < 0 ? "behind the tee" : "beyond the green"}`);
+          }
+        }
+      }
+    }
+
+    // ---- terrain apron: leaves the edge of the height field at the terrain's own height ----
+    {
+      const b = field.bounds;
+      const apron = buildRealisticTerrainApron({ minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, heightAt: ground.heightAt, waterLevel: field.waterLevel, hasWater }, new THREE.MeshBasicMaterial());
+      const pos = apron.mesh.geometry.getAttribute("position");
+      const nrm = apron.mesh.geometry.getAttribute("normal");
+      apronVerts += pos.count;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        assert.ok(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z), `${id} #${hole.holeNumber}: apron vertex is not finite`);
+        assert.ok(nrm.getY(i) > 0.2, `${id} #${hole.holeNumber}: apron face is turned over or near vertical`);
+        const onEdge = x >= b.minX - 1e-6 && x <= b.maxX + 1e-6 && z >= b.minZ - 1e-6 && z <= b.maxZ + 1e-6;
+        if (onEdge) {
+          const h = field.sampleHeight(Math.min(b.maxX - 0.05, Math.max(b.minX + 0.05, x)), Math.min(b.maxZ - 0.05, Math.max(b.minZ + 0.05, z)));
+          assert.ok(Math.abs(y - h) < 1e-3, `${id} #${hole.holeNumber}: apron leaves the terrain edge ${(y - h).toFixed(2)} m off its height`);
+        }
+      }
+      apron.dispose();
+    }
 
     // ---- bunker lips ----
     if (hole.bunkers.length) {
@@ -98,6 +143,8 @@ for (const [id, file, name] of sets) {
 assert.ok(holesWithAllThree >= holes * 0.85, `tee furniture missing on too many holes: ${short.join(", ")}`);
 console.log(
   `realisticDetailTest OK: ${holes} holes, ${bunkers} bunkers with lips (${lipVerts} vertices hug the sand line), ` +
+    `no wall behind any tee or beyond any green (${wallProbes} probes, steepest step ${worstStep.toFixed(2)} m per metre), ` +
+    `${apronVerts} apron vertices continue the terrain past its edge, ` +
     `${items} tee furniture pieces clear of water, sand, greens and the line of play (${holesWithAllThree}/${holes} tees fully furnished` +
     (short.length ? `; partial: ${short.join(", ")}` : "") + ")",
 );

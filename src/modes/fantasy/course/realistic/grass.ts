@@ -142,7 +142,9 @@ vec3 objectNormal;
   vec2 suv = (tuftC - uGroundRect.xy) * uGroundRect.zw;
   vec4 sa = texture2D(tSplatA, suv);
   vec4 sb = texture2D(tSplatB, suv);
-  float inside = step(0.0, suv.x) * step(suv.x, 1.0) * step(0.0, suv.y) * step(suv.y, 1.0);
+  // the blades thin out over the last 3 m before the edge of the height field instead of ending in a wall
+  vec2 edgeM = min(suv, 1.0 - suv) / (uGroundRect.zw * 3.0);
+  float inside = clamp(min(edgeM.x, edgeM.y), 0.0, 1.0);
 
   float nLow = gTex(tuftC * 0.17).r;
   float nMid = gTex(tuftC * 1.1 + 31.7).g;
@@ -307,7 +309,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v8-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v9-" + spec.segments;
   return mat;
 }
 

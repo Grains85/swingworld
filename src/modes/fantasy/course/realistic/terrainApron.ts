@@ -1,0 +1,154 @@
+import * as THREE from "three";
+
+// ============================================================================
+// Terrain apron for the Realistic renderer. The playable height field is a
+// rectangle; seen from inside it, a hill that runs up to the edge used to end
+// in a sheer drop (most visibly the bank behind a tee, looking back towards the
+// sun). The apron carries the ground on past every edge: it leaves the edge at
+// the height and slope the terrain has there, lets the slope die out and then
+// eases down under the horizon ridges. Purely visual: no collider, and the
+// playable terrain itself is untouched.
+// ============================================================================
+
+export type TerrainApronOptions = {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  heightAt(x: number, z: number): number;
+  waterLevel: number;
+  hasWater: boolean;
+};
+
+export type TerrainApronHandle = { mesh: THREE.Mesh; dispose(): void };
+
+/** Distance of each row of the apron from the terrain edge (m). */
+const ROWS = [0, 3, 8, 16, 28, 46, 72, 105, 145];
+const STEP_M = 3.2;
+const CORNER_STEPS = 6;
+
+function hash1(n: number): number {
+  const s = Math.sin(n * 127.1 + 31.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function noise1(x: number): number {
+  const i = Math.floor(x);
+  const f = x - i;
+  const u = f * f * (3 - 2 * f);
+  return hash1(i) * (1 - u) + hash1(i + 1) * u;
+}
+function smooth(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+export function buildRealisticTerrainApron(o: TerrainApronOptions, material: THREE.Material): TerrainApronHandle {
+  // ---- walk the perimeter: edge points with their outward direction, corners fanned ----
+  const ring: { x: number; z: number; nx: number; nz: number }[] = [];
+  const corners: [number, number][] = [
+    [o.minX, o.minZ],
+    [o.maxX, o.minZ],
+    [o.maxX, o.maxZ],
+    [o.minX, o.maxZ],
+  ];
+  // outward normal of the edge that starts at corner i (running to corner i + 1)
+  const normals: [number, number][] = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ];
+  for (let c = 0; c < 4; c++) {
+    const [ax, az] = corners[c];
+    const [bx, bz] = corners[(c + 1) % 4];
+    const [nx, nz] = normals[c];
+    const [px, pz] = normals[(c + 3) % 4];
+    // fan around the corner from the previous edge's normal to this one
+    for (let k = 1; k < CORNER_STEPS; k++) {
+      const t = k / CORNER_STEPS;
+      const fx = px * (1 - t) + nx * t;
+      const fz = pz * (1 - t) + nz * t;
+      const l = Math.hypot(fx, fz);
+      ring.push({ x: ax, z: az, nx: fx / l, nz: fz / l });
+    }
+    const len = Math.hypot(bx - ax, bz - az);
+    const n = Math.max(2, Math.round(len / STEP_M));
+    for (let k = 0; k < n; k++) {
+      const t = k / n;
+      ring.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t, nx, nz });
+    }
+  }
+
+  // heights are read a hair inside the rectangle (the height lookup clamps outside it)
+  const inset = (p: { x: number; z: number }, d: number, q: { nx: number; nz: number }): number =>
+    o.heightAt(Math.min(o.maxX - 0.05, Math.max(o.minX + 0.05, p.x - q.nx * d)), Math.min(o.maxZ - 0.05, Math.max(o.minZ + 0.05, p.z - q.nz * d)));
+  let edgeMean = 0;
+  for (const p of ring) edgeMean += inset(p, 0, p) / ring.length;
+  // where the apron ends up: below the horizon skirt, but never dipping under a lake's water plane
+  let settle = edgeMean - 6.5;
+  if (o.hasWater) settle = Math.max(settle, o.waterLevel + 1.2);
+
+  const count = ring.length;
+  const rows = ROWS.length;
+  const pos = new Float32Array(count * rows * 3);
+  for (let i = 0; i < count; i++) {
+    const p = ring[i];
+    const hEdge = inset(p, 0, p);
+    // outward slope of the terrain at the edge, kept within what a grassed bank holds
+    const slope = Math.max(-0.45, Math.min(0.45, (hEdge - inset(p, 4, p)) / 4));
+    const sea = o.hasWater && hEdge < o.waterLevel + 0.25;
+    const wrap = i / count;
+    for (let r = 0; r < rows; r++) {
+      const d = ROWS[r];
+      // the slope carries on and dies out over ~14 m ...
+      let h = hEdge + slope * 14 * (1 - Math.exp(-d / 14));
+      // ... then the ground eases down to its resting level under the horizon
+      h += (settle - h) * smooth(12, 130, d);
+      // gentle swells so the rim is not a ruled surface (none at the seam itself)
+      const swell = (noise1(wrap * 37 + r * 0.6) - 0.5) * 2.6 + (noise1(wrap * 113 + r * 1.7) - 0.5) * 1.1;
+      h += swell * smooth(2, 40, d) * (1 - 0.6 * smooth(90, 145, d));
+      // sea bed stays sea bed
+      if (sea) h = Math.min(h, hEdge - d * 0.04);
+      const k = (r * count + i) * 3;
+      pos[k] = p.x + p.nx * d;
+      pos[k + 1] = h;
+      pos[k + 2] = p.z + p.nz * d;
+    }
+  }
+  const index: number[] = [];
+  for (let r = 0; r < rows - 1; r++) {
+    for (let i = 0; i < count; i++) {
+      const a = r * count + i;
+      const b = r * count + ((i + 1) % count);
+      const c = a + count;
+      const d = b + count;
+      // counter-clockwise seen from above, so the face normals point up
+      index.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  // the first row shares the terrain's own edge: keep the lighting continuous across the seam
+  const nrm = geo.getAttribute("normal") as THREE.BufferAttribute;
+  for (let i = 0; i < count; i++) {
+    const p = ring[i];
+    const dx = inset(p, 0, { nx: 1, nz: 0 }) - inset({ x: p.x - 1.5, z: p.z }, 0, p);
+    const dz = inset(p, 0, { nx: 0, nz: 1 }) - inset({ x: p.x, z: p.z - 1.5 }, 0, p);
+    const n = new THREE.Vector3(-dx / 1.5, 1, -dz / 1.5).normalize();
+    const cur = new THREE.Vector3(nrm.getX(i), nrm.getY(i), nrm.getZ(i));
+    cur.lerp(n, 0.7).normalize();
+    nrm.setXYZ(i, cur.x, cur.y, cur.z);
+  }
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = "realistic-terrain-apron";
+  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  return {
+    mesh,
+    dispose() {
+      geo.dispose();
+    },
+  };
+}

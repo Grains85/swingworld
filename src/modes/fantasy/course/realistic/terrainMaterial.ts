@@ -247,6 +247,19 @@ const FRAG_MAP = /* glsl */ `
   float wSum = lw[0] + lw[1] + lw[2] + lw[3] + lw[4] + lw[5] + lw[6];
   tAlb /= wSum; tNrm /= wSum; tRough /= wSum; tAo /= wSum;
 
+  // Un-mown ground is never one even carpet: tussocks, flattened patches and drier, longer stands a
+  // few metres across. Vary brightness, hue and the facing of the surface at those scales, so a bare
+  // slope seen from afar (beyond the reach of the 3D grass) still reads as rough ground instead of
+  // an even grey sheet. Unlike the scanned detail normals this does not fade with distance.
+  float terrWild = (lw[1] + lw[2]) / wSum;
+  vec4 tusA = gTex(wxz * 0.41 + 17.0);
+  vec4 tusB = gTex(wxz * 0.093 + 41.0);
+  float tus = tusA.r * 0.6 + tusB.g * 0.4;
+  tAlb *= mix(1.0, mix(0.76, 1.17, smoothstep(0.3, 0.7, tus)), terrWild);
+  tAlb = mix(tAlb, tAlb * vec3(1.18, 1.02, 0.68), terrWild * smoothstep(0.52, 0.78, tusB.a) * 0.6);
+  tRough = mix(tRough, 1.0, terrWild * 0.5);
+  vec2 tusN = ((tusA.ga - 0.5) * 0.62 + (tusB.rb - 0.5) * 0.34) * terrWild;
+
   // cut line: the taller first cut / rough shades the edge of the lower mown turf
   float cutShade = (1.0 - mown) * exp(-pow(max(fwSd, 0.0) / 0.22, 2.0)) * (1.0 - wSand);
   cutShade = max(cutShade, wSemi * (1.0 - mown) * exp(-pow(max(semiSd + 2.3, 0.0) / 0.22, 2.0)) * 0.0);
@@ -292,7 +305,7 @@ const FRAG_MAP = /* glsl */ `
     diffuseColor.a = vLip.y;
   #endif
   float terrNormalFade = 1.0 - smoothstep(45.0, 170.0, camDist) * 0.75;
-  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.09 * lw[0] / wSum) + lipTilt);
+  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(tusN.x, 0.0, tusN.y) + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.09 * lw[0] / wSum) + lipTilt);
   float terrRoughness = clamp(tRough, 0.12, 1.0);
   // share of living grass in this pixel (mown turf, rough, fescue): it is lit like foliage, not like a solid
   float terrTurf = (lw[0] + lw[1] + lw[2]) / wSum;
@@ -307,10 +320,19 @@ const FRAG_TURF_LIGHT = /* glsl */ `
   #if NUM_DIR_LIGHTS > 0
     float towardSun = saturate(dot(-normalize(vViewPosition), directionalLights[0].direction));
     // the grazing mirror sheen only goes when looking into the light; front-lit turf keeps its soft gloss
-    float turfMatte = 1.0 - 0.75 * terrTurf * smoothstep(0.0, 0.7, towardSun);
-    reflectedLight.directSpecular *= turfMatte;
-    reflectedLight.indirectSpecular *= turfMatte;
+    float turfMatte = 1.0 - terrTurf * mix(0.75, 0.93, terrWild) * smoothstep(0.0, 0.7, towardSun);
+    // A sward seen at a low angle shows blade tips and the dark gaps between them, never a mirror of
+    // the sky: the Fresnel rim of the smooth-surface model is what paints a far slope pale grey.
+    // Take it off progressively (no hard edge) the lower the eye and the wilder the grass.
+    float turfGraze = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+    float turfRim = 1.0 - terrTurf * mix(0.45, 0.9, terrWild) * smoothstep(0.35, 0.95, turfGraze);
+    reflectedLight.directSpecular *= turfMatte * turfRim;
+    reflectedLight.indirectSpecular *= turfMatte * turfRim;
     reflectedLight.directDiffuse *= 1.0 + terrTurf * towardSun * towardSun * vec3(1.5, 1.3, 0.45);
+    // Sky light that reaches the eye from a sward has bounced between the blades first and picked up
+    // their colour, and against the sun some of it has come through them: shaded turf stays green
+    // (warmer towards the light) instead of taking on the blue-grey of the open sky.
+    reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.1, 1.02, 0.7) + towardSun * towardSun * vec3(0.5, 0.42, 0.06), terrTurf);
   #endif
 }
 `;
@@ -395,7 +417,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <lights_fragment_end>", FRAG_TURF_LIGHT)
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v14" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v15" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {
