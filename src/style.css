@@ -13,7 +13,9 @@ body { font-family: "Avenir Next", "Segoe UI", sans-serif; color: var(--ink); }
 #view { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
 
 #ui { position: fixed; inset: 0; pointer-events: none; }
-#ui button, #ui .start, #ui .world-menu, #ui .pony-stage, #ui .choices, #ui .world-back { pointer-events: auto; }
+#ui button, #ui .start, #ui .world-menu, #ui .choices, #ui .world-back, #ui .game-back { pointer-events: auto; }
+#ui .pony-stage { pointer-events: none; }
+#ui .pony-stage button, #ui .pony-stage .pony-treat, #ui .pony-stage .play-sign { pointer-events: auto; }
 #view { cursor: crosshair; }
 
 .hidden { display: none !important; }
@@ -66,7 +68,7 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
 .hud { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
 .hud button, .hud .controls { pointer-events: auto; }
 .topbar {
-  position: absolute; top: 14px; left: 14px; display: flex; gap: 8px;
+  position: absolute; top: auto; bottom: 56px; left: 14px; display: flex; gap: 8px;
 }
 .hint {
   position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
@@ -284,17 +286,58 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.09); }
 }
-.game-back {
-  position: fixed; left: 2.8%; top: auto;
-  bottom: calc((100vh - min(100vh, calc(100vw * 9 / 16))) / 2 + 3.2%);
-  width: min(14.5vw, 210px);
-  z-index: 7;
-}
-#ui:has(.pony-stage:not(.hidden) .pony-feed:not(.hidden)) .game-back {
-  top: calc((100vh - min(100vh, calc(100vw * 9 / 16))) / 2 + 3.2%);
+.game-back,
+.gs-game-back {
+  position: fixed;
+  top: 12px;
+  left: 12px;
   bottom: auto;
-  left: 2.8%;
+  height: 42px;
+  width: auto;
+  min-width: 108px;
+  padding: 0 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 8px;
+  background: rgba(15, 24, 36, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(241, 245, 249, 0.94);
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  cursor: pointer;
+  z-index: 26;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
+.game-back:hover,
+.gs-game-back:hover {
+  background: rgba(28, 46, 68, 0.95);
+  border-color: rgba(56, 189, 248, 0.58);
+  color: #ffffff;
+  filter: none;
+}
+.game-back .sign-label,
+.gs-game-back .sign-label {
+  position: static;
+  transform: none;
+  font: inherit;
+  color: inherit;
+  text-shadow: none;
+}
+.game-back .gs-btn-icon,
+.gs-game-back .gs-btn-icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+/* Golf courses have their own GSPro top-left toolbar (with <- Back at top:12px left:12px) */
+body:has(.fg-hud) .game-back { display: none !important; }
 .world-prompt {
   position: absolute; left: 50%; bottom: 3.4%;
   transform: translateX(-50%);
@@ -469,10 +512,7 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
 [data-theme=train] .hint:empty { display:none }
 [data-theme=train][data-dev="1"] .train-panel { top:64px }
 [data-theme=train][data-dev="1"] .hint { bottom:92px }
-[data-theme=train] .game-back { background:#091b32eb; border:1px solid #ffffff44; border-radius:2em; height:2.6em; width:8em; bottom:3% }
-[data-theme=train] .game-back img { display:none }
-[data-theme=train] .game-back .sign-label { inset:0; transform:none; font:700 1rem/1 "Avenir Next",sans-serif; display:grid; place-items:center }
-[data-theme=train] .game-back .sign-label::before { content:none }
+/* Train theme inherits unified top-left GSPro .game-back */
 @media(max-width:720px),(max-height:460px){
   [data-theme=train] .train-panel { font-size:clamp(9px,1.6vw,11px) }
   .train-panel > div { padding:.65em }

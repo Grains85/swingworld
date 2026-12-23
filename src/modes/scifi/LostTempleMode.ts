@@ -159,7 +159,6 @@ export class LostTempleMode implements GameMode {
 
   // Input listeners
   private readonly raycaster = new THREE.Raycaster();
-  private onPointerDownBound: ((ev: PointerEvent) => void) | null = null;
   private onKeyDownBound: ((ev: KeyboardEvent) => void) | null = null;
   private unsubLocale: (() => void) | null = null;
 
@@ -957,29 +956,28 @@ export class LostTempleMode implements GameMode {
     if (alive > 0) this.bloodDropInstanced.instanceMatrix.needsUpdate = true;
   }
 
-  private bindInputs(): void {
+  onCanvasPointer(ev: PointerEvent): boolean {
     const dom = this.ctx.renderer?.domElement as HTMLElement | null;
-    if (dom && typeof dom.addEventListener === "function") {
-      this.onPointerDownBound = (ev: PointerEvent) => {
-        if (ev.button !== 0) return;
-        const rect = dom.getBoundingClientRect();
-        const ndc = new THREE.Vector2(
-          ((ev.clientX - rect.left) / rect.width) * 2 - 1,
-          -((ev.clientY - rect.top) / rect.height) * 2 + 1,
-        );
-        this.raycaster.setFromCamera(ndc, this.camera);
-        const hits = this.raycaster.intersectObject(this.world.terrainMesh, false);
-        if (hits.length > 0) {
-          const p = hits[0].point;
-          const aimed = this.aimAtWorldPoint(p.x, p.z);
-          this.audio.ui();
-          if (ev.shiftKey && this.phase === "ready") {
-            this.fireDebugShotToDistance(aimed.distanceM);
-          }
-        }
-      };
-      dom.addEventListener("pointerdown", this.onPointerDownBound);
+    const rect = dom?.getBoundingClientRect?.() ?? { left: 0, top: 0, width: window.innerWidth || 1920, height: window.innerHeight || 1080 };
+    if (rect.width <= 0 || rect.height <= 0) return true;
+    const ndc = new THREE.Vector2(
+      ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+      -((ev.clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObject(this.world.terrainMesh, false);
+    if (hits.length > 0) {
+      const p = hits[0].point;
+      const aimed = this.aimAtWorldPoint(p.x, p.z);
+      this.audio.ui();
+      if (ev.shiftKey && this.phase === "ready") {
+        this.fireDebugShotToDistance(aimed.distanceM);
+      }
     }
+    return true;
+  }
+
+  private bindInputs(): void {
 
     if (typeof window !== "undefined") {
       this.onKeyDownBound = (ev: KeyboardEvent) => {
@@ -1056,11 +1054,6 @@ export class LostTempleMode implements GameMode {
     if (this.unsubLocale) {
       this.unsubLocale();
       this.unsubLocale = null;
-    }
-    const dom = this.ctx.renderer?.domElement as HTMLElement | null;
-    if (dom && this.onPointerDownBound) {
-      dom.removeEventListener("pointerdown", this.onPointerDownBound);
-      this.onPointerDownBound = null;
     }
     if (typeof window !== "undefined" && this.onKeyDownBound) {
       window.removeEventListener("keydown", this.onKeyDownBound);

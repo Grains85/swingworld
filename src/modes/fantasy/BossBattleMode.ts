@@ -260,10 +260,12 @@ const STYLE_ID = "swingworld-boss-battle-style";
 const BOSS_CSS = [
   "body.bb-active [data-hint], body.bb-active [data-topbar]{display:none !important;}",
   ".bb-hud{position:fixed;inset:0;pointer-events:none;z-index:19;font-family:'SF Pro Display','Segoe UI',system-ui,-apple-system,sans-serif;color:#f8fafc;user-select:none;}",
-  ".bb-top-left{position:fixed;top:14px;left:16px;display:flex;flex-direction:column;gap:8px;pointer-events:auto;max-width:410px;}",
+  ".bb-top-left{position:fixed;top:12px;left:12px;display:flex;flex-direction:column;gap:8px;pointer-events:auto;max-width:410px;}",
   ".bb-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}",
   ".bb-btn{appearance:none;border:1px solid rgba(255,255,255,0.16);background:rgba(8,14,26,0.86);color:#f1f5f9;font-weight:800;font-size:12px;padding:7px 12px;border-radius:10px;cursor:pointer;backdrop-filter:blur(12px);transition:transform 0.12s,background 0.15s,border-color 0.15s;box-shadow:0 6px 18px rgba(0,0,0,0.42);}",
   ".bb-btn:hover{background:rgba(255,255,255,0.16);transform:translateY(-1px);}",
+  ".bb-menu-btn{height:42px;min-width:108px;padding:0 15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;background:rgba(15,24,36,0.88);border:1px solid rgba(148,163,184,0.28);backdrop-filter:blur(12px);color:rgba(241,245,249,0.94);font-size:0.84rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;box-shadow:0 6px 20px rgba(0,0,0,0.42);}",
+  ".bb-menu-btn:hover{background:rgba(28,46,68,0.95);border-color:rgba(56,189,248,0.58);color:#fff;transform:none;}",
   ".bb-boss-tabs{display:flex;gap:5px;padding:4px;border-radius:12px;background:rgba(8,14,26,0.84);border:1px solid rgba(255,255,255,0.14);backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,0,0,0.45);}",
   ".bb-boss-tab{appearance:none;border:1px solid transparent;background:transparent;color:#cbd5e1;font-weight:800;font-size:12px;padding:5px 9px;border-radius:8px;cursor:pointer;transition:all 0.14s;white-space:nowrap;}",
   ".bb-boss-tab:hover{background:rgba(255,255,255,0.1);color:#fff;}",
@@ -288,7 +290,7 @@ const BOSS_CSS = [
   ".bb-weak-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font-size:12px;font-weight:800;}",
   ".bb-weak-pill{display:inline-flex;align-items:center;gap:6px;color:#fde047;letter-spacing:0.02em;white-space:nowrap;}",
   ".bb-dist-pill{color:#94a3b8;font-variant-numeric:tabular-nums;white-space:nowrap;}",
-  ".bb-top-right{position:fixed;top:14px;right:16px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto;}",
+  ".bb-top-right{position:fixed;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto;}",
   ".bb-zone-card{width:248px;padding:10px 12px;border-radius:16px;background:rgba(8,13,24,0.84);border:1.5px solid rgba(56,189,248,0.28);backdrop-filter:blur(14px);box-shadow:0 12px 32px rgba(0,0,0,0.48);}",
   ".bb-zone-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:11px;font-weight:900;letter-spacing:0.09em;text-transform:uppercase;color:#94a3b8;}",
   ".bb-zone-list{display:flex;flex-direction:column;gap:4px;}",
@@ -460,6 +462,7 @@ export class BossBattleMode implements GameMode {
   private ballState: BallState | null = null;
   private readonly prevBallPos = new THREE.Vector3();
   private inFlight = false;
+  private aimHeading = 0;
   private flightTime = 0;
   private resetTimer = 0;
 
@@ -931,7 +934,7 @@ export class BossBattleMode implements GameMode {
     root.innerHTML = [
       '<div class="bb-top-left">',
       '  <div class="bb-row">',
-      '    <button class="bb-btn" data-bb-menu type="button">← Meny</button>',
+      '    <button class="bb-btn bb-menu-btn" data-bb-menu type="button">← Meny</button>',
       '    <div class="bb-boss-tabs" data-bb-tabs></div>',
       '  </div>',
       '  <div class="bb-player-bar">',
@@ -1016,6 +1019,9 @@ export class BossBattleMode implements GameMode {
       });
     };
 
+    for (const sel of [".bb-top-left", ".bb-top-right", ".bb-telemetry", ".bb-victory"]) {
+      root.querySelector(sel)?.addEventListener("pointerdown", (e) => e.stopPropagation());
+    }
     bindClick("[data-bb-menu]", () => this.ctx.enterWorld());
     bindClick("[data-bb-restart]", () => this.loadBoss(this.activeBossIdx));
     bindClick("[data-bb-vnext]", () => this.loadBoss(this.activeBossIdx + 1));
@@ -1235,7 +1241,7 @@ export class BossBattleMode implements GameMode {
 
     let ballSpeedMs = launch.ballSpeedMs;
     let launchAngle = launch.launchAngle;
-    let direction = launch.direction;
+    let direction = launch.direction + this.aimHeading;
     const backspinRpm = launch.backspinRpm;
     const sidespinRpm = launch.sidespinRpm;
     this.magnetTargetZone = null;
@@ -1692,6 +1698,26 @@ export class BossBattleMode implements GameMode {
   resize(width: number, height: number): void {
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
+  }
+
+  onCanvasPointer(event: PointerEvent): boolean {
+    if (this.inFlight || this.bossDefeated) return true;
+    const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    this.aimHeading = Math.max(-0.45, Math.min(0.45, nx * 0.38));
+    if (event.shiftKey) {
+      this.onShot({
+        speed: 0.78,
+        direction: 0,
+        loft: 0.34,
+        source: "test",
+        at: performance.now(),
+        ballSpeedMs: 52,
+        launchAngle: 0.26,
+      });
+    } else {
+      this.ctx.audio.ui();
+    }
+    return true;
   }
 
   gates(): { ready: boolean; shot: boolean } {

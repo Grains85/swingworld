@@ -395,6 +395,7 @@ export class GolfCourseSelector {
 
   /** Launch exactly the highlighted course (Play / Spela, Enter). */
   launchSelected(): void {
+    if (this.optionsOpen) return;
     const view = this.currentView;
     if (!view) return;
     const choice = view.choices[this.selectedChoiceIndex];

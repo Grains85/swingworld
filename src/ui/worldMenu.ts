@@ -559,6 +559,7 @@ export class WorldMenu {
   private onKeyDown = (event: KeyboardEvent): void => {
     if (!this.visible || !this.currentView) return;
     if (this.golfSelector.isVisible()) {
+      if (this.golfSelector.isOptionsOpen()) return;
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
       if (event.key === "ArrowDown" || event.key === "ArrowRight") {

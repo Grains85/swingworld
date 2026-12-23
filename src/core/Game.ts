@@ -125,8 +125,16 @@ export class Game {
     window.addEventListener("keydown", () => this.audio.unlock(), { once: true });
     canvas.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
-      if (this.started && !this.inWorldMenu && !this.choice && this.mode?.onCanvasPointer?.(event)) return;
-      this.firePointer(event.clientX);
+      if (!this.started) return;
+      // In menus and choice overlays, mouse clicks on empty space MUST do nothing.
+      // Real golf shots still go through bus.onShot -> resolveMenuShot (nearest target).
+      if (this.inWorldMenu || this.choice) return;
+      if (this.mode?.onCanvasPointer?.(event)) return;
+      if (event.shiftKey) {
+        this.firePointer(event.clientX);
+      } else {
+        this.input.setAimFromClientX(event.clientX);
+      }
     });
     this.resize();
     if (new URLSearchParams(window.location.search).get("dev") === "1") {

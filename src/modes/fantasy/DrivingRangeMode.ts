@@ -107,16 +107,18 @@ const STYLE_ID = "swingworld-driving-range-style";
 const RANGE_CSS = [
   "body.dr-active [data-hint], body.dr-active [data-topbar]{display:none !important;}",
   ".dr-hud{position:fixed;inset:0;pointer-events:none;z-index:18;font-family:'SF Pro Display','Segoe UI',system-ui,-apple-system,sans-serif;color:#f8fafc;user-select:none;}",
-  ".dr-top-left{position:fixed;top:16px;left:18px;display:flex;align-items:center;gap:8px;pointer-events:auto;}",
+  ".dr-top-left{position:fixed;top:12px;left:12px;display:flex;align-items:center;gap:8px;pointer-events:auto;}",
   ".dr-pill{display:flex;align-items:center;gap:8px;padding:7px 13px;border-radius:14px;background:rgba(8,14,26,0.84);border:1.5px solid rgba(56,189,248,0.34);backdrop-filter:blur(14px);box-shadow:0 10px 28px rgba(0,0,0,0.45);}",
   ".dr-brand{font-weight:900;font-size:16px;letter-spacing:0.06em;display:flex;align-items:center;gap:7px;color:#fff;}",
   ".dr-brand-accent{color:#38bdf8;}",
   ".dr-btn{appearance:none;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.08);color:#f1f5f9;font-weight:800;font-size:13px;padding:7px 12px;border-radius:10px;cursor:pointer;transition:transform 0.12s,background 0.15s,border-color 0.15s;}",
   ".dr-btn:hover{background:rgba(255,255,255,0.18);transform:translateY(-1px);}",
+  ".dr-menu-btn{height:42px;min-width:108px;padding:0 15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;background:rgba(15,24,36,0.88);border:1px solid rgba(148,163,184,0.28);backdrop-filter:blur(12px);color:rgba(241,245,249,0.94);font-size:0.84rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;box-shadow:0 6px 20px rgba(0,0,0,0.42);}",
+  ".dr-menu-btn:hover{background:rgba(28,46,68,0.95);border-color:rgba(56,189,248,0.58);color:#fff;transform:none;}",
   ".dr-wind-pill{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:14px;background:rgba(8,14,26,0.84);border:1.5px solid rgba(56,189,248,0.32);backdrop-filter:blur(14px);cursor:pointer;}",
   ".dr-wind-arrow{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(56,189,248,0.18);color:#38bdf8;font-size:13px;font-weight:900;transition:transform 0.35s ease;}",
   ".dr-wind-text{font-size:13px;font-weight:800;color:#e2e8f0;font-variant-numeric:tabular-nums;}",
-  ".dr-right-panel{position:fixed;top:16px;right:18px;width:292px;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:18px;background:rgba(8,14,26,0.86);border:1.5px solid rgba(56,189,248,0.30);backdrop-filter:blur(16px);box-shadow:0 16px 40px rgba(0,0,0,0.52);pointer-events:auto;}",
+  ".dr-right-panel{position:fixed;top:12px;right:12px;width:292px;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:18px;background:rgba(8,14,26,0.86);border:1.5px solid rgba(56,189,248,0.30);backdrop-filter:blur(16px);box-shadow:0 16px 40px rgba(0,0,0,0.52);pointer-events:auto;}",
   ".dr-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}",
   ".dr-panel-title{font-size:12px;font-weight:900;letter-spacing:0.1em;text-transform:uppercase;color:#94a3b8;}",
   ".dr-panel-count{font-size:12px;font-weight:800;color:#38bdf8;font-variant-numeric:tabular-nums;}",
@@ -1099,8 +1101,8 @@ export class DrivingRangeMode implements GameMode {
     root.className = "dr-hud";
     root.innerHTML = [
       '<div class="dr-top-left">',
+      '  <button class="dr-btn dr-menu-btn" data-dr-menu type="button">← Meny</button>',
       '  <div class="dr-pill">',
-      '    <button class="dr-btn" data-dr-menu type="button">← Meny</button>',
       '    <div class="dr-brand"><span>🎯</span><span>DRIVING <span class="dr-brand-accent">RANGE</span></span></div>',
       '  </div>',
       '  <button class="dr-wind-pill" data-dr-wind-cycle type="button">',
@@ -1171,6 +1173,9 @@ export class DrivingRangeMode implements GameMode {
       }
     }
 
+    for (const sel of [".dr-top-left", ".dr-right-panel", ".dr-telemetry-bar"]) {
+      root.querySelector(sel)?.addEventListener("pointerdown", (e) => e.stopPropagation());
+    }
     root.querySelector("[data-dr-menu]")?.addEventListener("click", () => this.ctx.enterWorld());
     root.querySelector("[data-dr-clear]")?.addEventListener("click", () => this.clearSession());
     root.querySelector("[data-dr-wind-cycle]")?.addEventListener("click", () => {
@@ -1634,10 +1639,19 @@ export class DrivingRangeMode implements GameMode {
   }
 
   onCanvasPointer(event: PointerEvent): boolean {
-    if (this.inFlight) return false;
+    if (this.inFlight) return true;
     const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
     this.aimHeading = Math.max(-0.42, Math.min(0.42, nx * 0.35));
     this.syncWindUi();
+    if (event.shiftKey) {
+      this.onShot({
+        speed: 0.76,
+        direction: 0,
+        loft: 0.38,
+        source: "test",
+        at: performance.now(),
+      });
+    }
     return true;
   }
 

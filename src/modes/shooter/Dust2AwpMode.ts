@@ -50,7 +50,7 @@ const HUD_STYLE = [
   ".d2-shot-pip{position:absolute;width:16px;height:16px;margin-left:-8px;margin-top:-8px;border-radius:50%;border:2px solid #ffd43b;box-shadow:0 0 10px rgba(255,212,59,0.85);opacity:0;transition:opacity 0.2s ease;}",
   ".d2-shot-pip.show{opacity:0.95;}",
   ".d2-shot-pip.miss{border-color:#ff7b4a;box-shadow:0 0 8px rgba(255,123,74,0.85);}",
-  ".d2-top-left{position:absolute;top:64px;left:24px;background:rgba(14,18,24,0.78);border:1px solid rgba(235,198,128,0.34);border-left:4px solid #e6a93c;border-radius:6px;padding:10px 16px;backdrop-filter:blur(6px);min-width:270px;box-shadow:0 8px 24px rgba(0,0,0,0.35);}",
+  ".d2-top-left{position:absolute;top:64px;left:12px;background:rgba(14,18,24,0.78);border:1px solid rgba(235,198,128,0.34);border-left:4px solid #e6a93c;border-radius:6px;padding:10px 16px;backdrop-filter:blur(6px);min-width:270px;box-shadow:0 8px 24px rgba(0,0,0,0.35);}",
   ".d2-round{font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#e6b65c;}",
   ".d2-sector{font-size:20px;font-weight:800;letter-spacing:0.03em;margin-top:2px;color:#fff8ea;}",
   ".d2-targets-row{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:13px;font-weight:600;color:#d6cbb8;}",
@@ -865,6 +865,8 @@ export class Dust2AwpMode implements GameMode {
     this.accEl = root.querySelector("[data-d2-acc]");
     this.streakEl = root.querySelector("[data-d2-streak]");
     this.autoAimBtn = root.querySelector("[data-d2-autoaim]");
+    root.querySelector(".d2-top-left")?.addEventListener("pointerdown", (e) => e.stopPropagation());
+    this.autoAimBtn?.addEventListener("pointerdown", (e) => e.stopPropagation());
     this.autoAimBtn?.addEventListener("click", (e) => {
       e.stopPropagation();
       this.toggleAutoAim();

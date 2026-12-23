@@ -359,6 +359,13 @@ export class FantasyHud {
       return b;
     };
 
+    const tbBack = mkTb(
+      '<span style="font-size:17px;font-weight:800;line-height:1">←</span>',
+      L("Tillbaka till meny", "Back to Menu"),
+      () => this.callbacks.onExitMenu(),
+    );
+    tbBack.dataset.fgBack = "1";
+
     const tbScorecard = mkTb(ICO_CLIPBOARD, L("Scorekort", "Scorecard"), () => this.toggleScorecard());
     tbScorecard.dataset.fgScorecard = "1";
 
@@ -395,7 +402,7 @@ export class FantasyHud {
     tbStyle.dataset.fgQuickStyle = "1";
     this.tbQuickStyleBtn = tbStyle;
 
-    topLeft.append(tbScorecard, tbAimPin, tbHolePick, tbCamera, tbMulligan, tbStyle);
+    topLeft.append(tbBack, tbScorecard, tbAimPin, tbHolePick, tbCamera, tbMulligan, tbStyle);
     root.appendChild(topLeft);
 
     // ── 2. TOP-CENTER: GSPro Wind Widget ──

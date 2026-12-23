@@ -131,6 +131,7 @@ export class LostTempleHud {
     const statsEl = document.createElement("div");
     statsEl.style.cssText = "display:flex;align-items:center;gap:13px;font-size:12.5px;font-weight:800;white-space:nowrap;";
 
+    topBar.addEventListener("pointerdown", (e) => e.stopPropagation());
     topBar.append(toggleWrap, statsEl);
     root.appendChild(topBar);
 
@@ -142,10 +143,12 @@ export class LostTempleHud {
       "border:1.5px solid #475569;outline:1px solid rgba(56,189,248,0.48);" +
       "box-shadow:inset 0 1px 0 rgba(226,232,240,0.24),0 8px 24px rgba(0,0,0,0.62);" +
       "border-radius:7px;padding:7px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;font-weight:900;pointer-events:auto;";
+    resourceBarEl.addEventListener("pointerdown", (e) => e.stopPropagation());
     root.appendChild(resourceBarEl);
 
     // ── Bottom-Left Riveted Brood War Minimap Console (Conquest only) ──
     const minimapWrap = document.createElement("div");
+    minimapWrap.addEventListener("pointerdown", (e) => e.stopPropagation());
     minimapWrap.style.cssText =
       "position:absolute;bottom:118px;left:16px;display:flex;flex-direction:column;gap:6px;" +
       "background:linear-gradient(180deg,rgba(30,43,62,0.96),rgba(10,16,28,0.98));" +

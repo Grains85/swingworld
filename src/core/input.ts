@@ -30,6 +30,11 @@ export class KeyboardControls {
     this.choiceAim = enabled;
   }
 
+  setAimFromClientX(clientX: number): void {
+    const nx = (clientX / Math.max(window.innerWidth, 1)) * 2 - 1;
+    this.aim = clamp(nx * 0.85, -0.9, 0.9);
+  }
+
   dispose(): void {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);

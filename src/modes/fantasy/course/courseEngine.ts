@@ -838,25 +838,40 @@ export class FantasyCourseMode implements GameMode {
   }
 
   onCanvasPointer(event: PointerEvent): boolean {
-    if (this.inFlight || !this.builtTerrain) return false;
+    if (this.inFlight || !this.builtTerrain) return true;
     const ndc = new THREE.Vector2(
       (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
       -(event.clientY / Math.max(1, window.innerHeight)) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
     const hits = this.raycaster.intersectObject(this.builtTerrain.terrainMesh, false);
+    let aimedPoint: THREE.Vector3 | null = null;
     if (hits.length > 0) {
-      const p = hits[0].point;
-      if (Math.hypot(p.x - this.ballPos.x, p.z - this.ballPos.z) > 4) {
-        this.aimTarget = { x: p.x, z: p.z };
-        this.aimHeading = Math.atan2(p.x - this.ballPos.x, -(p.z - this.ballPos.z));
-        this.updateAimLine();
-        this.syncCameraToAim();
-        this.updateTelemetry();
-        return true;
-      }
+      aimedPoint = hits[0].point;
+    } else {
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.ballPos.y);
+      const hit = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(plane, hit)) aimedPoint = hit;
     }
-    return false;
+    if (aimedPoint && Math.hypot(aimedPoint.x - this.ballPos.x, aimedPoint.z - this.ballPos.z) > 4) {
+      this.aimTarget = { x: aimedPoint.x, z: aimedPoint.z };
+      this.aimHeading = Math.atan2(aimedPoint.x - this.ballPos.x, -(aimedPoint.z - this.ballPos.z));
+      this.updateAimLine();
+      this.syncCameraToAim();
+      this.updateTelemetry();
+    }
+    if (event.shiftKey) {
+      this.onShot({
+        speed: 0.72,
+        direction: 0,
+        loft: 0.36,
+        source: "test",
+        at: performance.now(),
+        ballSpeedMs: 44,
+        launchAngle: 0.24,
+      });
+    }
+    return true;
   }
 
   gates(): { ready: boolean; shot: boolean } {

@@ -136,10 +136,9 @@ export class Overlay {
         <p class="choice-prompt world-prompt" data-prompt>Slå åt vänster eller höger</p>
       </section>
         <p class="results-line hidden" data-results-text></p>
-        <button class="world-back game-back hidden" data-game-back type="button">
-          <img class="sign-art" src="/menu/sign-wood.png" alt="" />
-          <img class="sign-arrow left" src="/menu/arrow-left.png" alt="" />
-          <span class="sign-label" data-game-back-label>Tillbaka</span>
+        <button class="game-back gs-game-back hidden" data-game-back type="button">
+          <span class="gs-btn-icon" aria-hidden="true">←</span>
+          <span class="sign-label" data-game-back-label>Meny</span>
         </button>
     `;
 
@@ -187,9 +186,11 @@ export class Overlay {
     this.bindSideClick(this.pony.root.querySelector("[data-treat-right]"), "right", handlers.onPointer);
     this.bindSideClick(this.pony.root.querySelector("[data-play-left]"), "left", handlers.onPointer);
     this.bindSideClick(this.pony.root.querySelector("[data-play-right]"), "right", handlers.onPointer);
-    this.world.root.addEventListener("pointerdown", (event) => this.onSurfacePointer(event, handlers.onPointer));
-    this.pony.root.addEventListener("pointerdown", (event) => this.onSurfacePointer(event, handlers.onPointer));
-    this.choiceEl.addEventListener("pointerdown", (event) => this.onSurfacePointer(event, handlers.onPointer));
+    // Empty-space mouse clicks in menus/choices must NEVER fire a shot or pick a nearest card.
+    this.world.root.addEventListener("pointerdown", (event) => event.stopPropagation());
+    this.choiceEl.addEventListener("pointerdown", (event) => event.stopPropagation());
+    this.topbarEl.addEventListener("pointerdown", (event) => event.stopPropagation());
+    this.controlsEl.addEventListener("pointerdown", (event) => event.stopPropagation());
 
     this.root.querySelectorAll<HTMLButtonElement>("[data-overlay-lang]").forEach((btn) => {
       btn.addEventListener("click", (event) => {
@@ -240,7 +241,7 @@ export class Overlay {
     this.q("[data-straight]").textContent = t("controls.straight");
     this.q("[data-roll]").textContent = t("controls.roll");
     this.q("[data-controls-space]").textContent = t("controls.space");
-    this.q("[data-game-back-label]").textContent = t("common.back");
+    this.q("[data-game-back-label]").textContent = t("common.menu");
     this.root.querySelectorAll("[data-overlay-lang-switch]").forEach((el) => {
       el.setAttribute("aria-label", t("lang.aria"));
     });
@@ -293,13 +294,6 @@ export class Overlay {
       event.stopPropagation();
       onBack();
     });
-  }
-
-  private onSurfacePointer(event: PointerEvent, onPointer: OverlayHandlers["onPointer"]): void {
-    if (event.button !== 0) return;
-    const target = event.target;
-    if (target instanceof Element && target.closest("button, .world-sign, .world-back, .pony-treat, .gs-card, .gs-top-btn, .gs-lang-switch, .gspro-selector")) return;
-    onPointer(event.clientX);
   }
 
   setLoading(show: boolean, text = t("load.default")): void {

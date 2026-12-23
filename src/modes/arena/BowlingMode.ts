@@ -672,7 +672,8 @@ export class BowlingMode implements GameMode {
       btn.style.backdropFilter = "blur(8px)";
       btn.style.boxShadow = "0 8px 24px rgba(0, 0, 0, 0.38)";
       btn.style.transition = "transform 120ms ease, background 150ms ease, border-color 150ms ease";
-      btn.addEventListener("click", () => this.toggleStrikeRate());
+      btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+      btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggleStrikeRate(); });
       document.body.appendChild(btn);
       this.hudBtn = btn;
       this.unsubLocale = onLocaleChange(() => this.updateHudButton());
