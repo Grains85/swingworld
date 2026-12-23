@@ -94,6 +94,23 @@ assert.equal(s0.minerals, 100);
 assert.equal(s0.gas, 25);
 assert.equal(s0.rangeOverlayVisible, false, "Range distance signs should be hidden in Conquest");
 
+// 2b. Conquest lines the tank up by itself: the aim sits on something to hit, in reach, and is not a manual aim
+assert.equal(s0.manualAim, false, "Conquest should start lined up automatically");
+assert(s0.aimDistM >= 20 && s0.aimDistM <= 235, "Auto line-up should pick a target in reach (got " + s0.aimDistM + ")");
+assert.equal(mode.sim.isAreaCleared(s0.aimX, s0.aimZ, 16), false, "Auto line-up should aim at something to hit");
+// A spot the player picks is a manual aim; once that spot is empty the tank lines itself up again after the shot
+const emptySpot = mode.aimAtWorldPoint(60, 60);
+assert.equal(mode.getStateSnapshot().manualAim, true);
+if (mode.sim.isAreaCleared(60, 60, 16)) {
+  mode.fireDebugShotToDistance(emptySpot.distanceM);
+  for (let i = 0; i < 900 && mode.getStateSnapshot().phase !== "ready"; i++) mode.update(1 / 60);
+  const relined = mode.getStateSnapshot();
+  assert.equal(relined.manualAim, false, "After a shot at an empty spot the tank should line itself up again");
+  assert.equal(mode.sim.isAreaCleared(relined.aimX, relined.aimZ, 16), false, "Re-line-up should aim at something to hit");
+}
+mode.restart();
+assert.equal(mode.getStateSnapshot().totalShots, 0);
+
 // 3. Click-to-aim aims WITHOUT firing
 const aimedNat = mode.aimAtWorldPoint(0, 50);
 assert(aimedNat.distanceM > 48 && aimedNat.distanceM < 56, "South Natural should be ~52m from South base");

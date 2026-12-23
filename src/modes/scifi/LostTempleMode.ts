@@ -51,6 +51,47 @@ function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
 }
 
+type DistanceTag = { sprite: THREE.Sprite; set: (text: string) => void };
+
+/** A small always-readable "132 m" tag that floats over a target, the same size on screen at any range. */
+function createDistanceTag(color: string, scaleX: number): DistanceTag | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 96;
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx) return null;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false }),
+  );
+  sprite.scale.set(scaleX, scaleX * (96 / 256), 1);
+  sprite.renderOrder = 50;
+  let shown = "";
+  return {
+    sprite,
+    set: (text: string) => {
+      if (text === shown) return;
+      shown = text;
+      ctx.clearRect(0, 0, 256, 96);
+      ctx.fillStyle = "rgba(6, 10, 22, 0.78)";
+      ctx.beginPath();
+      ctx.roundRect?.(6, 10, 244, 76, 22);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.font = "900 52px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 128, 50);
+      tex.needsUpdate = true;
+    },
+  };
+}
+
 function createBloodSplatterTexture(): THREE.CanvasTexture | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -141,6 +182,11 @@ export class LostTempleMode implements GameMode {
 
   // Aim reticle + Nuke targeting laser
   private readonly reticleGroup = new THREE.Group();
+  /** Distance tags (Conquest): one over the aim point, one over every Zerg base still standing. */
+  private readonly aimTag = createDistanceTag("#facc15", 0.105);
+  private readonly baseTags: DistanceTag[] = [];
+  /** True while the aim point is one the player picked; false when the tank lined itself up. */
+  private manualAim = false;
   private readonly reticleRingMat: THREE.MeshBasicMaterial;
   private readonly nukeLaserMesh: THREE.Mesh;
 
@@ -240,6 +286,14 @@ export class LostTempleMode implements GameMode {
     this.nukeLaserMesh.visible = false;
     this.reticleGroup.add(this.nukeLaserMesh);
     this.scene.add(this.reticleGroup);
+    if (this.aimTag) this.scene.add(this.aimTag.sprite);
+    for (let i = 0; i < 3; i++) {
+      const tag = createDistanceTag("#f0abfc", 0.075);
+      if (!tag) break;
+      tag.sprite.visible = false;
+      this.baseTags.push(tag);
+      this.scene.add(tag.sprite);
+    }
 
     // Crimson Blood Gore Drops (InstancedMesh)
     const dropGeo = new THREE.SphereGeometry(0.18, 5, 4);
@@ -333,7 +387,8 @@ export class LostTempleMode implements GameMode {
       this.world.setBaseOwner("west", "zerg");
       this.world.setBaseOwner("east", "zerg");
       this.world.setBaseOwner("north", "zerg");
-      this.aimAtWorldPoint(0, 50);
+      this.aimAtWorldPoint(0, 50, false);
+      this.autoLineUp(false);
       this.ctx.setHint("");
     } else {
       this.sim.resetRange();
@@ -362,7 +417,84 @@ export class LostTempleMode implements GameMode {
     this.camera.lookAt(this.camLook);
   }
 
-  aimAtWorldPoint(wx: number, wz: number): { x: number; z: number; distanceM: number } {
+  /**
+   * Conquest auto line-up: turns the tank to the best next target so the player only has to hit the
+   * distance shown. Nearest pack of Zerg first (a bigger or attacking pack wins a tie), then defences
+   * and bases. Returns false when nothing is in reach.
+   */
+  autoLineUp(announce: boolean): boolean {
+    if (this.playMode !== "conquest") return false;
+    let bestX = 0;
+    let bestZ = 0;
+    let bestScore = -Infinity;
+    const enemies = this.sim.enemies;
+    for (const u of enemies) {
+      if (!u.alive) continue;
+      const d = Math.hypot(u.x - this.playerX, u.z - this.playerZ);
+      if (d < 20 || d > 235) continue;
+      let n = 0;
+      let cx = 0;
+      let cz = 0;
+      for (const o of enemies) {
+        if (!o.alive || Math.hypot(o.x - u.x, o.z - u.z) > 9) continue;
+        n += 1;
+        cx += o.x;
+        cz += o.z;
+      }
+      const score = Math.min(n, 4) * 6 + (u.aggro ? 15 : 0) - d * 0.5;
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = cx / n;
+        bestZ = cz / n;
+      }
+    }
+    for (const st of this.sim.structures) {
+      if (!st.alive) continue;
+      const d = Math.hypot(st.x - this.playerX, st.z - this.playerZ);
+      if (d < 20 || d > 235) continue;
+      const score = (st.kind === "sunken" ? 6 : 10) - d * 0.5;
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = st.x;
+        bestZ = st.z;
+      }
+    }
+    if (bestScore === -Infinity) return false;
+    const aimed = this.aimAtWorldPoint(bestX, bestZ, false);
+    if (announce) {
+      this.hud.showToast(L("Uppställd mot nästa mål · ", "Lined up on the next target · ") + Math.round(aimed.distanceM) + " m", 2.0);
+    }
+    return true;
+  }
+
+  private updateDistanceTags(): void {
+    const conquest = this.playMode === "conquest" && this.phase !== "victory";
+    if (this.aimTag) {
+      this.aimTag.sprite.visible = conquest;
+      if (conquest) {
+        const d = Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ);
+        this.aimTag.set(Math.round(d) + " m");
+        this.aimTag.sprite.position.set(this.aimX, getLostTempleMapHeight(this.aimX, this.aimZ) + 7.5, this.aimZ);
+      }
+    }
+    let i = 0;
+    if (conquest) {
+      for (const st of this.sim.structures) {
+        if (i >= this.baseTags.length) break;
+        if (!st.alive || (st.kind !== "hatchery" && st.kind !== "hive")) continue;
+        // The aim tag already says it when the base is the thing aimed at.
+        if (Math.hypot(st.x - this.aimX, st.z - this.aimZ) < 14) continue;
+        const tag = this.baseTags[i++];
+        tag.set(Math.round(Math.hypot(st.x - this.playerX, st.z - this.playerZ)) + " m");
+        tag.sprite.position.set(st.x, getLostTempleMapHeight(st.x, st.z) + 15, st.z);
+        tag.sprite.visible = true;
+      }
+    }
+    for (; i < this.baseTags.length; i++) this.baseTags[i].sprite.visible = false;
+  }
+
+  aimAtWorldPoint(wx: number, wz: number, manual = true): { x: number; z: number; distanceM: number } {
+    this.manualAim = manual;
     const clamped = clampToPlayableMap(wx, wz);
     this.aimX = clamped.x;
     this.aimZ = clamped.z;
@@ -386,10 +518,9 @@ export class LostTempleMode implements GameMode {
     this.playerX = site.x;
     this.playerZ = site.z;
     const nextTarget = this.findNearestZergBase(site.x, site.z);
-    if (nextTarget) {
-      this.aimAtWorldPoint(nextTarget.x, nextTarget.z);
-    } else {
-      this.aimAtWorldPoint(0, 0);
+    if (!this.autoLineUp(false)) {
+      if (nextTarget) this.aimAtWorldPoint(nextTarget.x, nextTarget.z, false);
+      else this.aimAtWorldPoint(0, 0, false);
     }
     this.audio.choose();
     this.hud.showToast(L("Förflyttad till " + site.nameSv, "Repositioned to " + site.nameEn), 2.0);
@@ -788,6 +919,7 @@ export class LostTempleMode implements GameMode {
     this.reticleGroup.scale.set(pulse, 1, pulse);
     const showNuke = this.playMode === "conquest" && this.nukeArmed;
     this.reticleRingMat.color.setHex(showNuke ? 0xef4444 : 0xfacc15);
+    this.updateDistanceTags();
     this.nukeLaserMesh.visible = showNuke;
 
     // Step live RTS simulation (enemy Zerg + friendly Marines/Bunkers/Tanks)
@@ -830,10 +962,13 @@ export class LostTempleMode implements GameMode {
       if (this.impactTimer <= 0) {
         this.phase = this.playMode === "conquest" && this.sim.remainingEnemyBases() === 0 ? "victory" : "ready";
         if (this.playMode === "conquest" && this.phase === "ready") {
+          // Auto line-up for the next ball. A spot the player picked is kept for as long as there is
+          // still something to hit there; otherwise the tank turns to the best next target.
           const distToAim = Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ);
-          if (distToAim < 20) {
+          const keepManual = this.manualAim && distToAim >= 20 && !this.sim.isAreaCleared(this.aimX, this.aimZ, 16);
+          if (!keepManual && !this.autoLineUp(true) && distToAim < 20) {
             const nextBase = this.findNearestZergBase(this.playerX, this.playerZ);
-            if (nextBase) this.aimAtWorldPoint(nextBase.x, nextBase.z);
+            if (nextBase) this.aimAtWorldPoint(nextBase.x, nextBase.z, false);
           }
         }
         this.syncHud();
@@ -1031,6 +1166,10 @@ export class LostTempleMode implements GameMode {
       totalShots: this.totalShots,
       streak: this.streak,
       lastShotDistM: this.lastShotDistM,
+      aimX: this.aimX,
+      aimZ: this.aimZ,
+      aimDistM: Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ),
+      manualAim: this.manualAim,
       zergBasesLeft: this.sim.remainingEnemyBases(),
       zergAlive: this.sim.aliveEnemyCount(),
       marinesAlive: this.sim.aliveFriendlyCount("marine"),
