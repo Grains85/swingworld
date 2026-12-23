@@ -2026,21 +2026,6 @@ body.fantasy-active .sim-status {
   transition: transform 0.14s, box-shadow 0.15s, filter 0.15s;
 }
 .gsp-dr-btn:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 0 24px rgba(56, 189, 248, 0.55); }
-.gsp-boss-btn {
-  appearance: none;
-  border: 1px solid rgba(251, 146, 60, 0.55);
-  background: linear-gradient(135deg, #ea580c, #dc2626);
-  color: #fff7ed;
-  font-weight: 900;
-  font-size: 13px;
-  letter-spacing: 0.06em;
-  padding: 8px 15px;
-  border-radius: 10px;
-  cursor: pointer;
-  box-shadow: 0 0 18px rgba(249, 115, 22, 0.38);
-  transition: transform 0.14s, box-shadow 0.15s, filter 0.15s;
-}
-.gsp-boss-btn:hover { transform: translateY(-1px); filter: brightness(1.1); box-shadow: 0 0 24px rgba(249, 115, 22, 0.6); }
 .gsp-wind-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .gsp-gimme-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 

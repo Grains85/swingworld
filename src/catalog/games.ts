@@ -232,7 +232,7 @@ export const GAMES: Record<string, GameDef> = {
     id: "boss-battle",
     name: "Boss-läge",
     tagline: "Möt 4 gigantiska 3D-bossar — träffa glödande svaghetszoner i 3 eskalerande faser!",
-    group: "fantasy-golf",
+    group: "robot-zombie",
     status: "active",
     preview: "/assets/menu/boss-battle.webp",
     mode: "boss-battle",

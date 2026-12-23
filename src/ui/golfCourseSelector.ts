@@ -321,7 +321,6 @@ export class GolfCourseSelector {
       '      <label class="gsp-side-label" data-gsp-modes-label>ANDRA LÄGEN</label>',
       '      <div class="gsp-diff-row">',
       '        <button class="gsp-pill-btn gsp-dr-btn" data-gsp-driving-range type="button">🎯 DRIVING RANGE</button>',
-      '        <button class="gsp-pill-btn gsp-boss-btn" data-gsp-boss-battle type="button">🐉 BOSS-LÄGE</button>',
       '      </div>',
       '    </div>',
       '    <div class="gsp-view-toggle" role="group" aria-label="View mode" hidden>',
@@ -526,7 +525,6 @@ export class GolfCourseSelector {
 
     stopAndRun(this.q("[data-gsp-back]"), () => this.callbacks.onBack());
     stopAndRun(this.q("[data-gsp-driving-range]"), () => this.callbacks.onLaunchMode?.("driving-range"));
-    stopAndRun(this.q("[data-gsp-boss-battle]"), () => this.callbacks.onLaunchMode?.("boss-battle"));
     stopAndRun(this.q("[data-gsp-full]"), () => this.callbacks.onFullscreen?.());
     stopAndRun(this.q("[data-gsp-options-open]"), () => this.setOptionsOpen(!this.optionsOpen));
     stopAndRun(this.q("[data-gsp-options-close]"), () => this.setOptionsOpen(false));
@@ -654,7 +652,6 @@ export class GolfCourseSelector {
     this.q("[data-gsp-wind-label]").textContent = L("VIND", "WIND");
     this.q("[data-gsp-gimme-label]").textContent = L("GIMME-CIRKEL", "GIMME CIRCLE");
     this.q("[data-gsp-vstyle-label]").textContent = L("UTFÖRANDE", "STYLE");
-    this.q("[data-gsp-boss-battle]").textContent = L("🐉 BOSS-LÄGE", "🐉 BOSS BATTLE");
     this.q("[data-gsp-diff-label]").textContent = L("SPELKÄNSLA", "DIFFICULTY");
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-wind-opt]").forEach((btn) => {
       const w = btn.dataset.gspWindOpt;

@@ -176,7 +176,7 @@ assert(gBall.vel.x > 0, "Left gummy bumper must deflect ball back toward fairway
 
 // 5. Catalog & i18n completeness
 assert.ok(WORLD_CATALOG.groups["fantasy-golf"], "fantasy-golf group must exist");
-assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 15);
+assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 14);
 assert.ok(GROUP_EN["fantasy-golf"], "fantasy-golf EN translation");
 for (const [id] of allHoleSets) {
   assert.ok(GAME_EN[id], `${id} EN translation`);
@@ -186,6 +186,8 @@ for (const [id] of allHoleSets) {
 assert.ok(WORLD_CATALOG.games["driving-range"], "driving-range should be registered in WORLD_CATALOG.games");
 assert.ok(WORLD_CATALOG.games["boss-battle"], "boss-battle should be registered in WORLD_CATALOG.games");
 assert.ok(GAME_EN["boss-battle"], "boss-battle EN translation");
+assert.ok(WORLD_CATALOG.groups["robot-zombie"].children.includes("boss-battle"), "boss-battle should be a card in Robotar & Zombies");
+assert.ok(!WORLD_CATALOG.groups["fantasy-golf"].children.includes("boss-battle"), "boss-battle should no longer be listed under Golf");
 const calmW = generateHoleWind("calm", 1);
 assert.equal(calmW.speedMs, 0);
 const breezeW = generateHoleWind("breeze", 3);

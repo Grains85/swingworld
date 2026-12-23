@@ -18,7 +18,7 @@ export const WORLD_CATALOG: Catalog = {
       name: "Golf",
       tagline: "Välj bland 10 levande 18-hålsbanor i GSPro-stil — Robotfabriken, Blockvärlden, Zombieträdgården, Hästgården & 5 sagobanor!",
       background: "/menu/adventure.jpg",
-      children: ["autumn-ridge", "pebble-beach", "st-andrews", "galekin-minecraft", "magic-golf", "robot-golf", "minecraft-golf", "pvz-golf", "horse-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "driving-range", "boss-battle"],
+      children: ["autumn-ridge", "pebble-beach", "st-andrews", "galekin-minecraft", "magic-golf", "robot-golf", "minecraft-golf", "pvz-golf", "horse-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "driving-range"],
     },
     "pony-world": {
       id: "pony-world",
@@ -46,9 +46,9 @@ export const WORLD_CATALOG: Catalog = {
     "robot-zombie": {
       id: "robot-zombie",
       name: "Robotar & Zombies",
-      tagline: "Stoppa robottåget, rensa slagfältet och försvara trädgården mot zombies",
+      tagline: "Besegra jättebossarna, stoppa robottåget, rensa slagfältet och försvara trädgården mot zombies",
       background: "/menu/adventure.jpg",
-      children: ["train", "robotfaltet", "zombietaget", "tradgardskriget", "lost-temple", "dust2-awp"],
+      children: ["boss-battle", "train", "robotfaltet", "zombietaget", "tradgardskriget", "lost-temple", "dust2-awp"],
     },
   },
 };

@@ -317,7 +317,7 @@ assert.equal(game.mode.id, "menu");
 
 // 4. ROBOTTÅGET: 5 shots -> results -> Robotfältet & Zombietåget
 await menuPick(5); // Robotar & Zombies
-await menuPick(0); // Robottåget
+await menuPick(1); // Robottåget (index 0 is now Boss-läge)
 assert.equal(game.mode.id, "train");
 await shot("straight");
 const train=game.mode;
@@ -711,7 +711,7 @@ assert.equal(game.mode.id, "menu");
 
 // 16. TRÄDGÅRDSKRIGET: Garden Warfare lawn defense, splash + power-ups + endless waves
 await menuPick(5); // Robotar & Zombies
-await menuPick(3); // Trädgårdskriget
+await menuPick(4); // Trädgårdskriget (shifted by Boss-läge at index 0)
 assert.equal(game.mode.id, "tradgardskriget");
 const gw = game.mode;
 assert.equal(gw.wave, 1);

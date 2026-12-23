@@ -1022,11 +1022,11 @@ export class BossBattleMode implements GameMode {
     for (const sel of [".bb-top-left", ".bb-top-right", ".bb-telemetry", ".bb-victory"]) {
       root.querySelector(sel)?.addEventListener("pointerdown", (e) => e.stopPropagation());
     }
-    bindClick("[data-bb-menu]", () => this.ctx.enterWorld());
+    bindClick("[data-bb-menu]", () => this.returnToMenu());
     bindClick("[data-bb-restart]", () => this.loadBoss(this.activeBossIdx));
     bindClick("[data-bb-vnext]", () => this.loadBoss(this.activeBossIdx + 1));
     bindClick("[data-bb-vreplay]", () => this.loadBoss(this.activeBossIdx));
-    bindClick("[data-bb-vmenu]", () => this.ctx.enterWorld());
+    bindClick("[data-bb-vmenu]", () => this.returnToMenu());
 
     root.querySelectorAll<HTMLButtonElement>("[data-bb-pcount] button").forEach((btn) => {
       btn.addEventListener("pointerdown", (e) => {
@@ -1722,6 +1722,20 @@ export class BossBattleMode implements GameMode {
 
   gates(): { ready: boolean; shot: boolean } {
     return { ready: !this.inFlight && !this.bossDefeated, shot: !this.inFlight && !this.bossDefeated };
+  }
+
+  /**
+   * ← MENY: leave Boss Battle the same way the other Robotar & Zombies games do —
+   * via the shared overlay back button (Game.goBack), which returns to the menu the
+   * game was launched from (Robotar & Zombies) instead of resetting to the main menu.
+   */
+  private returnToMenu(): void {
+    const back = document.querySelector<HTMLElement>("#ui [data-game-back]");
+    if (back) {
+      back.dispatchEvent(new PointerEvent("pointerdown", { button: 0, bubbles: true, cancelable: true }));
+      return;
+    }
+    this.ctx.enterWorld();
   }
 
   dispose(): void {

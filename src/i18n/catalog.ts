@@ -25,7 +25,7 @@ export const GROUP_EN: Record<string, LocalizedMeta> = {
   },
   "robot-zombie": {
     name: "Robots & Zombies",
-    tagline: "Stop the robot train, clear the battlefield, and defend the garden from zombies",
+    tagline: "Beat the giant bosses, stop the robot train, clear the battlefield, and defend the garden from zombies",
   },
 };
 
