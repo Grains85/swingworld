@@ -2,6 +2,12 @@ import * as THREE from "three";
 import type { CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, CourseThemeId, SignatureLandmarkKind } from "./courseTypes";
 import {
+  buildAaaSignatureLandmark,
+  buildExtendedCourseFeature,
+  buildPvzGardenProps,
+  buildVoxelTreesAndClouds,
+} from "./courseLandmarks";
+import {
   getBarkBumpTexture,
   getBarkTexture,
   getBotanicalLeafClusterTexture,
@@ -104,8 +110,13 @@ export function buildCourseFoliage(field: CourseField): BuiltCourseFoliage {
     buildInstancedOrganicCanopyTrees(group, broadleaf, theme, disposables);
   } else if (theme === "space-hop") {
     buildInstancedLunarPylonsAndSpires(group, treePositions, field, disposables);
+  } else if (theme === "minecraft-golf") {
+    buildVoxelTreesAndClouds(group, treePositions, field, disposables, updaters);
   } else {
     buildInstancedOrganicCanopyTrees(group, treePositions, theme, disposables);
+    if (theme === "pvz-golf") {
+      buildPvzGardenProps(group, field, disposables);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -117,7 +128,7 @@ export function buildCourseFoliage(field: CourseField): BuiltCourseFoliage {
   // 3. Signature Distant Landmark (Castle, Volcano, Galleon, Lighthouse, Saturn, Alpine Peaks)
   // -------------------------------------------------------------------------
   const landmark = hole.signatureLandmark ?? defaultLandmarkForTheme(theme, hole.holeNumber);
-  buildSignatureLandmark(group, field, landmark, disposables, updaters);
+  buildAaaSignatureLandmark(group, field, landmark, disposables, updaters);
 
   // -------------------------------------------------------------------------
   // 4. Floating Atmosphere (Fireflies in Magic, Starfield in Space, Petals in Candy)
@@ -153,6 +164,8 @@ function defaultLandmarkForTheme(theme: CourseThemeId, holeNumber: number): Sign
   if (theme === "dino-safari") return holeNumber % 4 === 0 ? "waterfall" : "volcano";
   if (theme === "pirate-island") return holeNumber % 2 === 0 ? "lighthouse" : "galleon";
   if (theme === "space-hop") return "saturn-dome";
+  if (theme === "minecraft-golf") return holeNumber % 3 === 0 ? "nether-portal" : "voxel-village";
+  if (theme === "pvz-golf") return holeNumber % 3 === 0 ? "zomboss-mansion" : "crazy-dave-house";
   return "cream-peaks";
 }
 
@@ -791,7 +804,7 @@ function buildInstancedGroundDetails(
 // Signature Distant Landmarks (Framing the Horizon like PGA Tour / Everybody's Golf)
 // ---------------------------------------------------------------------------
 
-function buildSignatureLandmark(
+export function _legacyBuildSignatureLandmark(
   parent: THREE.Group,
   field: CourseField,
   kind: SignatureLandmarkKind,
@@ -1572,6 +1585,9 @@ function buildCourseFeature(
     cushion.position.y = 0.72;
     cushion.castShadow = true;
     g.add(cushion);
+  } else {
+    const extUpdate = buildExtendedCourseFeature(spec, g, radius, disposables);
+    if (extUpdate) updateFn = extUpdate;
   }
 
   return {

@@ -1,0 +1,1322 @@
+import * as THREE from "three";
+import type { CourseField } from "./courseTerrain";
+import type { CourseFeatureSpec, SignatureLandmarkKind } from "./courseTypes";
+import {
+  getCandyGingerbreadTexture,
+  getPirateSailTexture,
+  getSaturnRingTexture,
+  getSaturnSurfaceTexture,
+  getStoneMasonryTexture,
+  getSuburbanBrickTexture,
+  getVolcanicBasaltTexture,
+  getVoxelBlockTexture,
+} from "./photorealTextures";
+
+export type VoxelTreePlacement = {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  rotY: number;
+  tint: number;
+};
+
+// ---------------------------------------------------------------------------
+// 1. Handcrafted Multi-Part AAA Signature Landmarks (All 7 Courses!)
+// ---------------------------------------------------------------------------
+
+export function buildAaaSignatureLandmark(
+  parent: THREE.Group,
+  field: CourseField,
+  kind: SignatureLandmarkKind,
+  disposables: { dispose(): void }[],
+  updaters: ((t: number) => void)[],
+): void {
+  const gx = field.hole.greenPos[0];
+  const gz = field.hole.greenPos[1];
+  const side = field.hole.holeNumber % 2 === 0 ? 1 : -1;
+
+  if (kind === "castle") {
+    // AAA Multi-Tower Medieval Stone Castle with stone masonry, battlements, gatehouse, lit windows & pennants
+    const g = new THREE.Group();
+    const lx = gx + side * 32;
+    const lz = gz - 52;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 3.5);
+    g.position.set(lx, ly - 1.2, lz);
+    g.rotation.y = -side * 0.28;
+
+    const stoneTex = getStoneMasonryTexture();
+    if (stoneTex) {
+      stoneTex.repeat.set(3, 3);
+    }
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0xe6ecf5,
+      map: stoneTex ?? undefined,
+      roughness: 0.78,
+      metalness: 0.04,
+    });
+    const darkStoneMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      map: stoneTex ?? undefined,
+      roughness: 0.85,
+    });
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8,
+      roughness: 0.36,
+      metalness: 0.28,
+    });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      metalness: 0.82,
+      roughness: 0.18,
+    });
+    const windowMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.4,
+      roughness: 0.2,
+    });
+    const bannerMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      roughness: 0.5,
+      side: THREE.DoubleSide,
+    });
+    const gateMat = new THREE.MeshStandardMaterial({ color: 0x27201c, roughness: 0.9 });
+    disposables.push(wallMat, darkStoneMat, roofMat, goldMat, windowMat, bannerMat, gateMat);
+
+    // Stone foundation plinth so castle is always solidly grounded on hillside
+    const plinthGeo = new THREE.BoxGeometry(24, 6, 18);
+    const plinth = new THREE.Mesh(plinthGeo, darkStoneMat);
+    plinth.position.y = 1.0;
+    plinth.receiveShadow = true;
+    g.add(plinth);
+    disposables.push(plinthGeo);
+
+    // Central great keep
+    const keepGeo = new THREE.BoxGeometry(13, 14, 11);
+    const keep = new THREE.Mesh(keepGeo, wallMat);
+    keep.position.y = 10;
+    keep.castShadow = true;
+    g.add(keep);
+    disposables.push(keepGeo);
+
+    // Curtain walls with crenellated battlements
+    const curtainGeo = new THREE.BoxGeometry(19, 8.5, 13);
+    const curtain = new THREE.Mesh(curtainGeo, wallMat);
+    curtain.position.y = 7.2;
+    curtain.castShadow = true;
+    g.add(curtain);
+    disposables.push(curtainGeo);
+
+    const merlonGeo = new THREE.BoxGeometry(1.4, 1.5, 1.4);
+    disposables.push(merlonGeo);
+    for (let mx = -8.4; mx <= 8.4; mx += 2.8) {
+      const mFront = new THREE.Mesh(merlonGeo, darkStoneMat);
+      mFront.position.set(mx, 12.1, 6.1);
+      const mBack = new THREE.Mesh(merlonGeo, darkStoneMat);
+      mBack.position.set(mx, 12.1, -6.1);
+      g.add(mFront, mBack);
+    }
+
+    // Arched Gatehouse on front wall
+    const gateGeo = new THREE.BoxGeometry(4.2, 5.4, 1.2);
+    const gate = new THREE.Mesh(gateGeo, gateMat);
+    gate.position.set(0, 6.2, 6.3);
+    g.add(gate);
+    disposables.push(gateGeo);
+
+    // Warm lit arched windows on keep
+    const winGeo = new THREE.BoxGeometry(1.3, 2.4, 0.4);
+    disposables.push(winGeo);
+    for (const wx of [-3.4, 0, 3.4]) {
+      const win = new THREE.Mesh(winGeo, windowMat);
+      win.position.set(wx, 14.2, 5.6);
+      g.add(win);
+    }
+
+    // 5 Towers (4 corner + 1 towering central spire) with golden finials & waving pennants
+    const towerGeo = new THREE.CylinderGeometry(2.3, 2.6, 17, 14);
+    const spireGeo = new THREE.ConeGeometry(3.0, 8.5, 14);
+    const finialGeo = new THREE.SphereGeometry(0.48, 10, 8);
+    const pennantGeo = new THREE.PlaneGeometry(3.2, 1.0);
+    disposables.push(towerGeo, spireGeo, finialGeo, pennantGeo);
+
+    const pennants: THREE.Mesh[] = [];
+    const towers: [number, number, number][] = [
+      [-9.2, -6.2, 1.0],
+      [9.2, -6.2, 1.0],
+      [-9.2, 6.2, 0.96],
+      [9.2, 6.2, 0.96],
+      [0, -1.0, 1.42],
+    ];
+    for (const [tx, tz, sc] of towers) {
+      const tMesh = new THREE.Mesh(towerGeo, wallMat);
+      tMesh.position.set(tx, 3.5 + 8.5 * sc, tz);
+      tMesh.scale.set(sc * 0.88, sc, sc * 0.88);
+      tMesh.castShadow = true;
+
+      const sMesh = new THREE.Mesh(spireGeo, roofMat);
+      sMesh.position.set(tx, 3.5 + 17 * sc + 3.8 * sc, tz);
+      sMesh.scale.setScalar(sc * 0.95);
+      sMesh.castShadow = true;
+
+      const fin = new THREE.Mesh(finialGeo, goldMat);
+      fin.position.set(tx, 3.5 + 17 * sc + 8.2 * sc, tz);
+
+      const pen = new THREE.Mesh(pennantGeo, bannerMat);
+      pen.position.set(tx + 1.6, 3.5 + 17 * sc + 7.5 * sc, tz);
+      pennants.push(pen);
+
+      g.add(tMesh, sMesh, fin, pen);
+    }
+    parent.add(g);
+    updaters.push((t) => {
+      for (let i = 0; i < pennants.length; i++) {
+        pennants[i].rotation.y = Math.sin(t * 3.2 + i) * 0.25;
+      }
+    });
+    return;
+  }
+
+  if (kind === "windmill") {
+    const g = new THREE.Group();
+    const lx = gx + side * 28;
+    const lz = gz - 36;
+    const ly = field.sampleHeight(lx, lz);
+    g.position.set(lx, ly - 0.8, lz);
+    g.rotation.y = -side * 0.42;
+
+    const stoneTex = getStoneMasonryTexture();
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: 0xe7e5e4,
+      map: stoneTex ?? undefined,
+      roughness: 0.82,
+    });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.76 });
+    const sailMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6, side: THREE.DoubleSide });
+    const winMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 1.2 });
+    const bodyGeo = new THREE.CylinderGeometry(2.4, 4.0, 14, 14);
+    const deckGeo = new THREE.CylinderGeometry(4.4, 4.4, 0.5, 14);
+    const capGeo = new THREE.ConeGeometry(3.2, 3.8, 14);
+    const sparGeo = new THREE.BoxGeometry(0.28, 8.2, 0.28);
+    const bladeGeo = new THREE.BoxGeometry(1.4, 6.8, 0.12);
+    const winGeo = new THREE.BoxGeometry(1.1, 1.5, 0.3);
+    disposables.push(stoneMat, woodMat, sailMat, winMat, bodyGeo, deckGeo, capGeo, sparGeo, bladeGeo, winGeo);
+
+    const body = new THREE.Mesh(bodyGeo, stoneMat);
+    body.position.y = 7;
+    body.castShadow = true;
+    const deck = new THREE.Mesh(deckGeo, woodMat);
+    deck.position.y = 4.5;
+    const cap = new THREE.Mesh(capGeo, woodMat);
+    cap.position.y = 15.8;
+    const win = new THREE.Mesh(winGeo, winMat);
+    win.position.set(0, 7.6, 3.2);
+
+    const rotor = new THREE.Group();
+    rotor.position.set(0, 12.2, 2.8);
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2;
+      const arm = new THREE.Group();
+      arm.rotation.z = ang;
+      const spar = new THREE.Mesh(sparGeo, woodMat);
+      spar.position.y = 4.1;
+      const sail = new THREE.Mesh(bladeGeo, sailMat);
+      sail.position.set(0.75, 4.6, 0.08);
+      arm.add(spar, sail);
+      rotor.add(arm);
+    }
+    g.add(body, deck, cap, win, rotor);
+    parent.add(g);
+    updaters.push((t) => {
+      rotor.rotation.z = t * 0.55;
+    });
+    return;
+  }
+
+  if (kind === "volcano" || kind === "waterfall") {
+    // Dramatic Craggy Dark-Basalt Volcanic Caldera with Glowing Magma Veins & Volumetric Smoke Plumes
+    const g = new THREE.Group();
+    const lx = gx + side * 40;
+    const lz = gz - 74;
+    g.position.set(lx, field.hole.greenElevation - 3.5, lz);
+
+    const basaltTex = getVolcanicBasaltTexture();
+    if (basaltTex) basaltTex.repeat.set(3, 2);
+    const rockMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: basaltTex ?? undefined,
+      roughness: 0.92,
+    });
+    const lavaMat = new THREE.MeshStandardMaterial({
+      color: 0xff6a00,
+      emissive: 0xff4500,
+      emissiveIntensity: 2.2,
+      roughness: 0.3,
+    });
+    const peakGeo = new THREE.CylinderGeometry(9.2, 42, 48, 22, 6);
+    const vp = peakGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < vp.count; i++) {
+      const vx = vp.getX(i);
+      const vy = vp.getY(i);
+      const vz = vp.getZ(i);
+      const ang = Math.atan2(vz, vx);
+      const ridge = 1 + 0.16 * Math.sin(ang * 5) + 0.09 * Math.cos(ang * 9 + vy * 0.18);
+      vp.setXYZ(i, vx * ridge, vy, vz * ridge);
+    }
+    peakGeo.computeVertexNormals();
+    const calderaGeo = new THREE.CircleGeometry(8.8, 18);
+    calderaGeo.rotateX(-Math.PI / 2);
+    const puffGeo = new THREE.IcosahedronGeometry(4.6, 1);
+    const puffMat = new THREE.MeshStandardMaterial({
+      color: 0xdbe4ee,
+      transparent: true,
+      opacity: 0.44,
+      roughness: 1.0,
+    });
+    disposables.push(rockMat, lavaMat, peakGeo, calderaGeo, puffGeo, puffMat);
+
+    const peak = new THREE.Mesh(peakGeo, rockMat);
+    peak.position.y = 23;
+    const caldera = new THREE.Mesh(calderaGeo, lavaMat);
+    caldera.position.y = 46.5;
+    g.add(peak, caldera);
+
+    // Secondary jagged basalt crag beside volcano
+    const cragGeo = new THREE.ConeGeometry(16, 26, 7);
+    const crag = new THREE.Mesh(cragGeo, rockMat);
+    crag.position.set(-side * 24, 12, 10);
+    g.add(crag);
+    disposables.push(cragGeo);
+
+    // Rising animated volcanic smoke plumes
+    const puffs: THREE.Mesh[] = [];
+    for (let i = 0; i < 6; i++) {
+      const pf = new THREE.Mesh(puffGeo, puffMat);
+      pf.position.set((i - 2.5) * 1.4, 48 + i * 5.2, (i % 2) * 1.6);
+      pf.scale.setScalar(0.75 + i * 0.24);
+      g.add(pf);
+      puffs.push(pf);
+    }
+
+    // Optional sparkling waterfall cascade on the flank for "waterfall" holes
+    if (kind === "waterfall") {
+      const wfGeo = new THREE.PlaneGeometry(7.5, 28);
+      const wfMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: 0.85,
+        roughness: 0.15,
+        side: THREE.DoubleSide,
+      });
+      const wf = new THREE.Mesh(wfGeo, wfMat);
+      wf.position.set(-side * 12, 14, 24);
+      wf.rotation.x = -0.32;
+      g.add(wf);
+      disposables.push(wfGeo, wfMat);
+    }
+
+    parent.add(g);
+    updaters.push((t) => {
+      for (let i = 0; i < puffs.length; i++) {
+        const phase = (t * 0.26 + i * 0.18) % 1;
+        puffs[i].position.y = 48 + phase * 26;
+        puffs[i].position.x = Math.sin(t * 0.6 + i) * 3.2 + phase * 6;
+        puffs[i].scale.setScalar(0.65 + phase * 1.35);
+      }
+    });
+    return;
+  }
+
+  if (kind === "galleon") {
+    // Detailed Multi-Deck Wooden Pirate Galleon with Captain's Cabin, Lanterns, 3 Masts & Striped Sails
+    const g = new THREE.Group();
+    const lx = gx + side * 42;
+    const lz = gz - 34;
+    g.position.set(lx, field.waterLevel + 0.1, lz);
+    g.rotation.y = side > 0 ? -0.78 : 0.78;
+
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0x5c361c, roughness: 0.8 });
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x8f5b34, roughness: 0.76 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.75, roughness: 0.24 });
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.8,
+    });
+    const sailTex = getPirateSailTexture();
+    const sailMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: sailTex ?? undefined,
+      roughness: 0.65,
+      side: THREE.DoubleSide,
+    });
+    const hullGeo = new THREE.BoxGeometry(7.2, 4.4, 21);
+    const sternGeo = new THREE.BoxGeometry(6.8, 4.8, 6.2);
+    const bowGeo = new THREE.ConeGeometry(3.5, 6.5, 4);
+    bowGeo.rotateX(-Math.PI / 2);
+    const bowspritGeo = new THREE.CylinderGeometry(0.18, 0.34, 9.5, 8);
+    bowspritGeo.rotateX(Math.PI * 0.38);
+    const mastGeo = new THREE.CylinderGeometry(0.28, 0.42, 20, 10);
+    const yardGeo = new THREE.CylinderGeometry(0.14, 0.14, 9.6, 8);
+    yardGeo.rotateZ(Math.PI / 2);
+    const sailGeo = new THREE.PlaneGeometry(8.2, 6.2, 8, 6);
+    const sp = sailGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < sp.count; i++) {
+      const sy = sp.getY(i);
+      const sx = sp.getX(i);
+      sp.setZ(i, Math.cos((sy / 6.2) * Math.PI) * Math.cos((sx / 8.2) * Math.PI) * 1.45);
+    }
+    sailGeo.computeVertexNormals();
+    const winGeo = new THREE.BoxGeometry(1.1, 1.4, 0.3);
+    disposables.push(hullMat, deckMat, trimMat, lanternMat, sailMat, hullGeo, sternGeo, bowGeo, bowspritGeo, mastGeo, yardGeo, sailGeo, winGeo);
+
+    const hull = new THREE.Mesh(hullGeo, hullMat);
+    hull.position.y = 1.9;
+    hull.castShadow = true;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.4, 19.6), deckMat);
+    deck.position.y = 4.2;
+    const stern = new THREE.Mesh(sternGeo, hullMat);
+    stern.position.set(0, 5.8, 7.2);
+    const bow = new THREE.Mesh(bowGeo, hullMat);
+    bow.position.set(0, 2.2, -12.6);
+    const bowsprit = new THREE.Mesh(bowspritGeo, hullMat);
+    bowsprit.position.set(0, 5.4, -14.2);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.5, 21.3), trimMat);
+    trim.position.y = 4.1;
+    disposables.push(deck.geometry, trim.geometry);
+    g.add(hull, deck, stern, bow, bowsprit, trim);
+
+    // Glowing stern captain's cabin windows
+    for (const wx of [-1.8, 0, 1.8]) {
+      const w = new THREE.Mesh(winGeo, lanternMat);
+      w.position.set(wx, 6.2, 10.4);
+      g.add(w);
+    }
+
+    for (const mz of [-5.2, 1.2, 6.6]) {
+      const mast = new THREE.Mesh(mastGeo, hullMat);
+      mast.position.set(0, 11.8, mz);
+      const yard1 = new THREE.Mesh(yardGeo, hullMat);
+      yard1.position.set(0, 14.5, mz - 0.3);
+      const sail = new THREE.Mesh(sailGeo, sailMat);
+      sail.position.set(0, 11.5, mz - 0.5);
+      const sailTop = new THREE.Mesh(sailGeo, sailMat);
+      sailTop.scale.setScalar(0.68);
+      sailTop.position.set(0, 17.0, mz - 0.4);
+      g.add(mast, yard1, sail, sailTop);
+    }
+    parent.add(g);
+    updaters.push((t) => {
+      g.rotation.z = Math.sin(t * 0.9) * 0.04;
+      g.position.y = field.waterLevel + 0.1 + Math.sin(t * 1.2) * 0.22;
+    });
+    return;
+  }
+
+  if (kind === "lighthouse") {
+    const g = new THREE.Group();
+    const lx = gx + side * 36;
+    const lz = gz - 44;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.waterLevel + 1.5);
+    g.position.set(lx, ly - 0.8, lz);
+
+    const stoneTex = getStoneMasonryTexture();
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, map: stoneTex ?? undefined, roughness: 0.65 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 });
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfacc15,
+      emissiveIntensity: 2.5,
+    });
+    const baseGeo = new THREE.CylinderGeometry(2.2, 3.6, 18, 16);
+    const band1Geo = new THREE.CylinderGeometry(2.65, 2.95, 3.6, 16);
+    const band2Geo = new THREE.CylinderGeometry(3.05, 3.35, 3.6, 16);
+    const galleryGeo = new THREE.CylinderGeometry(3.1, 2.6, 0.8, 16);
+    const lanternGeo = new THREE.CylinderGeometry(1.7, 1.7, 3.0, 14);
+    const capGeo = new THREE.ConeGeometry(2.5, 2.8, 14);
+    const beamGeo = new THREE.ConeGeometry(3.2, 24, 14, 1, true);
+    beamGeo.rotateZ(Math.PI / 2);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    disposables.push(whiteMat, redMat, darkMat, lanternMat, baseGeo, band1Geo, band2Geo, galleryGeo, lanternGeo, capGeo, beamGeo, beamMat);
+
+    const base = new THREE.Mesh(baseGeo, whiteMat);
+    base.position.y = 9;
+    base.castShadow = true;
+    const band1 = new THREE.Mesh(band1Geo, redMat);
+    band1.position.y = 12.2;
+    const band2 = new THREE.Mesh(band2Geo, redMat);
+    band2.position.y = 5.4;
+    const gallery = new THREE.Mesh(galleryGeo, darkMat);
+    gallery.position.y = 18.2;
+    const lantern = new THREE.Mesh(lanternGeo, lanternMat);
+    lantern.position.y = 20.1;
+    const cap = new THREE.Mesh(capGeo, redMat);
+    cap.position.y = 22.8;
+    const beamPivot = new THREE.Group();
+    beamPivot.position.y = 20.1;
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.position.x = 12;
+    beamPivot.add(beam);
+
+    g.add(base, band1, band2, gallery, lantern, cap, beamPivot);
+    parent.add(g);
+    updaters.push((t) => {
+      beamPivot.rotation.y = t * 0.65;
+    });
+    return;
+  }
+
+  if (kind === "saturn-dome") {
+    // High-Detail Banded Saturn with Translucent Multi-Ring System + Ribbed Sci-Fi Lunar Geodesic Dome
+    const planetG = new THREE.Group();
+    planetG.position.set(gx + side * 62, 56, gz - 135);
+    planetG.rotation.z = 0.36;
+
+    const satTex = getSaturnSurfaceTexture();
+    const ringTex = getSaturnRingTexture();
+    const pGeo = new THREE.SphereGeometry(24, 32, 24);
+    const pMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: satTex ?? undefined,
+      emissive: 0x3b2614,
+      emissiveIntensity: 0.35,
+      roughness: 0.68,
+    });
+    const rGeo = new THREE.RingGeometry(29, 52, 64);
+    // Remap ring UVs radially so getSaturnRingTexture creates concentric bands + Cassini division!
+    const rPos = rGeo.attributes.position as THREE.BufferAttribute;
+    const rUv = rGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < rPos.count; i++) {
+      const rx = rPos.getX(i);
+      const ry = rPos.getY(i);
+      const dist = Math.hypot(rx, ry);
+      const u = (dist - 29) / (52 - 29);
+      rUv.setXY(i, u, 0.5);
+    }
+    rGeo.rotateX(Math.PI * 0.43);
+    const rMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3d8,
+      map: ringTex ?? undefined,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    });
+    disposables.push(pGeo, pMat, rGeo, rMat);
+    const planet = new THREE.Mesh(pGeo, pMat);
+    const rings = new THREE.Mesh(rGeo, rMat);
+    planetG.add(planet, rings);
+    parent.add(planetG);
+
+    // Sci-Fi Geodesic Lunar Bio-Dome with metallic ribs & twin solar wings
+    const domeG = new THREE.Group();
+    const dx = gx - side * 30;
+    const dz = gz - 36;
+    const dy = field.sampleHeight(dx, dz);
+    domeG.position.set(dx, dy - 0.5, dz);
+
+    const baseGeo = new THREE.CylinderGeometry(10.5, 11.5, 2.2, 16);
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.32 });
+    const glassGeo = new THREE.SphereGeometry(9.6, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.42,
+      roughness: 0.14,
+      metalness: 0.35,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const ribGeo = new THREE.TorusGeometry(9.7, 0.28, 8, 28, Math.PI);
+    const ribMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.25 });
+    const solarGeo = new THREE.BoxGeometry(10.5, 0.25, 3.6);
+    const solarMat = new THREE.MeshStandardMaterial({
+      color: 0x1e3a8a,
+      emissive: 0x1d4ed8,
+      emissiveIntensity: 0.35,
+      metalness: 0.7,
+      roughness: 0.2,
+    });
+    disposables.push(baseGeo, baseMat, glassGeo, glassMat, ribGeo, ribMat, solarGeo, solarMat);
+
+    const baseM = new THREE.Mesh(baseGeo, baseMat);
+    baseM.position.y = 1.1;
+    const glassM = new THREE.Mesh(glassGeo, glassMat);
+    glassM.position.y = 2.0;
+    domeG.add(baseM, glassM);
+    for (let i = 0; i < 4; i++) {
+      const rib = new THREE.Mesh(ribGeo, ribMat);
+      rib.position.y = 2.0;
+      rib.rotation.y = (i * Math.PI) / 4;
+      domeG.add(rib);
+    }
+    for (const sSide of [-1, 1]) {
+      const wing = new THREE.Mesh(solarGeo, solarMat);
+      wing.position.set(sSide * 15.5, 4.2, 0);
+      wing.rotation.z = sSide * 0.18;
+      domeG.add(wing);
+    }
+    parent.add(domeG);
+    updaters.push((t) => {
+      planet.rotation.y = t * 0.04;
+    });
+    return;
+  }
+
+  if (kind === "cream-peaks") {
+    // Fairytale Gingerbread & Frosted Sugar Chateau + Shaded Alpine Cream Peaks & Giant Lollipops
+    const g = new THREE.Group();
+    const lx = gx + side * 30;
+    const lz = gz - 50;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 2.5);
+    g.position.set(lx, ly - 1.0, lz);
+    g.rotation.y = -side * 0.24;
+
+    const gbTex = getCandyGingerbreadTexture();
+    if (gbTex) gbTex.repeat.set(3, 2);
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: gbTex ?? undefined,
+      roughness: 0.68,
+    });
+    const frostMat = new THREE.MeshStandardMaterial({ color: 0xfff5fa, roughness: 0.35 });
+    const pinkRoofMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.38 });
+    const mintMat = new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.35 });
+    const winMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfbbf24, emissiveIntensity: 1.3 });
+    disposables.push(wallMat, frostMat, pinkRoofMat, mintMat, winMat);
+
+    // Gingerbread chateau main hall
+    const hallGeo = new THREE.BoxGeometry(15, 10, 11);
+    const hall = new THREE.Mesh(hallGeo, wallMat);
+    hall.position.y = 5.5;
+    hall.castShadow = true;
+    const roofGeo = new THREE.ConeGeometry(11.5, 6.8, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    const roof = new THREE.Mesh(roofGeo, pinkRoofMat);
+    roof.position.y = 13.8;
+    const frostTrimGeo = new THREE.BoxGeometry(15.8, 1.1, 11.8);
+    const frostTrim = new THREE.Mesh(frostTrimGeo, frostMat);
+    frostTrim.position.y = 10.6;
+    disposables.push(hallGeo, roofGeo, frostTrimGeo);
+    g.add(hall, roof, frostTrim);
+
+    // Twin sugar towers with mint frosted spires
+    const tGeo = new THREE.CylinderGeometry(2.4, 2.7, 13, 12);
+    const sGeo = new THREE.ConeGeometry(3.2, 6.5, 12);
+    disposables.push(tGeo, sGeo);
+    for (const tx of [-8.8, 8.8]) {
+      const tw = new THREE.Mesh(tGeo, wallMat);
+      tw.position.set(tx, 6.5, 3.2);
+      const sp = new THREE.Mesh(sGeo, mintMat);
+      sp.position.set(tx, 16.0, 3.2);
+      g.add(tw, sp);
+    }
+
+    // Glowing candy windows
+    const wGeo = new THREE.BoxGeometry(1.6, 2.2, 0.3);
+    disposables.push(wGeo);
+    for (const wx of [-4, 0, 4]) {
+      const w = new THREE.Mesh(wGeo, winMat);
+      w.position.set(wx, 6.2, 5.6);
+      g.add(w);
+    }
+
+    // Giant colorful swirled lollipops framing the chateau
+    const stickGeo = new THREE.CylinderGeometry(0.24, 0.24, 9, 8);
+    const popGeo = new THREE.CylinderGeometry(2.6, 2.6, 0.65, 20);
+    popGeo.rotateX(Math.PI / 2);
+    disposables.push(stickGeo, popGeo);
+    const popColors = [0xf43f5e, 0x38bdf8, 0xa855f7, 0xfacc15];
+    for (let i = 0; i < 4; i++) {
+      const px = (i - 1.5) * 9.5;
+      const pz = 9.5 + (i % 2) * 3;
+      const stick = new THREE.Mesh(stickGeo, frostMat);
+      stick.position.set(px, 4.5, pz);
+      const pMat = new THREE.MeshStandardMaterial({ color: popColors[i], roughness: 0.25 });
+      disposables.push(pMat);
+      const pop = new THREE.Mesh(popGeo, pMat);
+      pop.position.set(px, 9.6, pz);
+      g.add(stick, pop);
+    }
+    parent.add(g);
+    return;
+  }
+
+  if (kind === "voxel-village") {
+    // Authentic Handcrafted Minecraft Village House + Stone Watchtower with Pixel-Crisp Block Textures!
+    const g = new THREE.Group();
+    const lx = gx + side * 28;
+    const lz = gz - 42;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 1.5);
+    g.position.set(lx, ly - 0.5, lz);
+    g.rotation.y = -side * 0.35;
+
+    const cobbleMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("cobblestone") ?? undefined, roughness: 0.9 });
+    const plankMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("oak-planks") ?? undefined, roughness: 0.82 });
+    const logMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("oak-log") ?? undefined, roughness: 0.86 });
+    const brickMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("stone-bricks") ?? undefined, roughness: 0.85 });
+    const glowMat = new THREE.MeshStandardMaterial({
+      map: getVoxelBlockTexture("glowstone") ?? undefined,
+      emissive: 0xfacc15,
+      emissiveIntensity: 1.35,
+      roughness: 0.3,
+    });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, map: getVoxelBlockTexture("oak-planks") ?? undefined, roughness: 0.84 });
+    disposables.push(cobbleMat, plankMat, logMat, brickMat, glowMat, roofMat);
+
+    // Village House (Cobblestone base + Oak plank walls + Corner oak logs + Stepped voxel roof)
+    const baseGeo = new THREE.BoxGeometry(11, 2.5, 9);
+    const wallsGeo = new THREE.BoxGeometry(10.6, 5.5, 8.6);
+    const pillarGeo = new THREE.BoxGeometry(1.3, 8.2, 1.3);
+    const winGeo = new THREE.BoxGeometry(2.0, 2.0, 0.3);
+    disposables.push(baseGeo, wallsGeo, pillarGeo, winGeo);
+
+    const base = new THREE.Mesh(baseGeo, cobbleMat);
+    base.position.y = 1.25;
+    base.castShadow = true;
+    const walls = new THREE.Mesh(wallsGeo, plankMat);
+    walls.position.y = 5.25;
+    walls.castShadow = true;
+    g.add(base, walls);
+
+    for (const [px, pz] of [[-5.1, -4.1], [5.1, -4.1], [-5.1, 4.1], [5.1, 4.1]]) {
+      const p = new THREE.Mesh(pillarGeo, logMat);
+      p.position.set(px, 4.1, pz);
+      g.add(p);
+    }
+    // Stepped Minecraft pitched roof
+    for (let step = 0; step < 4; step++) {
+      const rGeo = new THREE.BoxGeometry(12.2 - step * 2.2, 1.2, 10.2 - step * 0.4);
+      disposables.push(rGeo);
+      const rMesh = new THREE.Mesh(rGeo, roofMat);
+      rMesh.position.y = 8.4 + step * 1.15;
+      rMesh.castShadow = true;
+      g.add(rMesh);
+    }
+    // Glowing torchlight windows
+    for (const wx of [-2.4, 2.4]) {
+      const w = new THREE.Mesh(winGeo, glowMat);
+      w.position.set(wx, 5.4, 4.35);
+      g.add(w);
+    }
+
+    // Companion Stone-Brick Watchtower with Battlements & Glowstone Beacon
+    const twGeo = new THREE.BoxGeometry(5.6, 15, 5.6);
+    const twTopGeo = new THREE.BoxGeometry(6.8, 1.8, 6.8);
+    const lanternGeo = new THREE.BoxGeometry(1.6, 1.6, 1.6);
+    disposables.push(twGeo, twTopGeo, lanternGeo);
+    const tw = new THREE.Mesh(twGeo, brickMat);
+    tw.position.set(-side * 10.5, 7.5, -3.5);
+    tw.castShadow = true;
+    const twTop = new THREE.Mesh(twTopGeo, cobbleMat);
+    twTop.position.set(-side * 10.5, 15.6, -3.5);
+    const twLantern = new THREE.Mesh(lanternGeo, glowMat);
+    twLantern.position.set(-side * 10.5, 17.5, -3.5);
+    g.add(tw, twTop, twLantern);
+
+    parent.add(g);
+    return;
+  }
+
+  if (kind === "nether-portal") {
+    // Iconic Giant Glowing Obsidian Nether Portal with Swirling Magenta Vortex + Glowstone Pillars
+    const g = new THREE.Group();
+    const lx = gx + side * 26;
+    const lz = gz - 38;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 1.0);
+    g.position.set(lx, ly - 0.5, lz);
+    g.rotation.y = -side * 0.35;
+
+    const obsMat = new THREE.MeshStandardMaterial({
+      map: getVoxelBlockTexture("obsidian") ?? undefined,
+      roughness: 0.45,
+      metalness: 0.25,
+    });
+    const glowMat = new THREE.MeshStandardMaterial({
+      map: getVoxelBlockTexture("glowstone") ?? undefined,
+      emissive: 0xfacc15,
+      emissiveIntensity: 1.6,
+    });
+    const portalMat = new THREE.MeshStandardMaterial({
+      color: 0xc026d3,
+      emissive: 0xa855f7,
+      emissiveIntensity: 2.1,
+      transparent: true,
+      opacity: 0.86,
+      side: THREE.DoubleSide,
+    });
+    const blockGeo = new THREE.BoxGeometry(2.2, 2.2, 2.2);
+    const vortexGeo = new THREE.PlaneGeometry(6.8, 11.2);
+    disposables.push(obsMat, glowMat, portalMat, blockGeo, vortexGeo);
+
+    // Build authentic 5x7 obsidian block frame
+    for (let x = -2; x <= 2; x++) {
+      for (let y = 0; y <= 6; y++) {
+        if (x === -2 || x === 2 || y === 0 || y === 6) {
+          const b = new THREE.Mesh(blockGeo, obsMat);
+          b.position.set(x * 2.2, 1.1 + y * 2.2, 0);
+          b.castShadow = true;
+          g.add(b);
+        }
+      }
+    }
+    const vortex = new THREE.Mesh(vortexGeo, portalMat);
+    vortex.position.set(0, 7.7, 0);
+    g.add(vortex);
+
+    // Flanking glowstone torches
+    for (const sx of [-7.5, 7.5]) {
+      const post = new THREE.Mesh(blockGeo, obsMat);
+      post.position.set(sx, 1.1, 2.0);
+      const lamp = new THREE.Mesh(blockGeo, glowMat);
+      lamp.position.set(sx, 3.3, 2.0);
+      g.add(post, lamp);
+    }
+
+    parent.add(g);
+    updaters.push((t) => {
+      portalMat.emissiveIntensity = 1.7 + Math.sin(t * 3.8) * 0.55;
+    });
+    return;
+  }
+
+  if (kind === "crazy-dave-house") {
+    // Crazy Dave's Sunny Suburban House with Front Porch, White Picket Fence & Turquoise Van!
+    const g = new THREE.Group();
+    const lx = gx + side * 30;
+    const lz = gz - 44;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 1.0);
+    g.position.set(lx, ly - 0.5, lz);
+    g.rotation.y = -side * 0.34;
+
+    const sidingMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.72 });
+    const brickMat = new THREE.MeshStandardMaterial({ map: getSuburbanBrickTexture() ?? undefined, roughness: 0.85 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.65 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+    const winMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0x38bdf8, emissiveIntensity: 0.45, roughness: 0.18 });
+    const vanMat = new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.35, metalness: 0.28 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.9 });
+    disposables.push(sidingMat, brickMat, roofMat, trimMat, winMat, vanMat, tireMat);
+
+    // Main suburban house
+    const houseGeo = new THREE.BoxGeometry(15, 9.5, 11);
+    const house = new THREE.Mesh(houseGeo, sidingMat);
+    house.position.y = 5.2;
+    house.castShadow = true;
+    const roofGeo = new THREE.ConeGeometry(12.2, 6.2, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    const roof = new THREE.Mesh(roofGeo, roofMat);
+    roof.position.y = 13.0;
+    const chimneyGeo = new THREE.BoxGeometry(2.2, 5.5, 2.2);
+    const chimney = new THREE.Mesh(chimneyGeo, brickMat);
+    chimney.position.set(4.5, 13.2, -2.0);
+    const porchGeo = new THREE.BoxGeometry(11, 0.7, 3.6);
+    const porch = new THREE.Mesh(porchGeo, trimMat);
+    porch.position.set(0, 0.7, 7.0);
+    const wGeo = new THREE.BoxGeometry(2.4, 2.4, 0.3);
+    disposables.push(houseGeo, roofGeo, chimneyGeo, porchGeo, wGeo);
+    g.add(house, roof, chimney, porch);
+
+    for (const wx of [-4.2, 0, 4.2]) {
+      const w = new THREE.Mesh(wGeo, winMat);
+      w.position.set(wx, 6.0, 5.6);
+      g.add(w);
+    }
+
+    // Crazy Dave's Turquoise RV / Van parked out front!
+    const vanBodyGeo = new THREE.BoxGeometry(6.8, 3.4, 3.2);
+    const vanRoofGeo = new THREE.BoxGeometry(5.8, 0.6, 2.9);
+    const wheelGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.5, 12);
+    wheelGeo.rotateX(Math.PI / 2);
+    disposables.push(vanBodyGeo, vanRoofGeo, wheelGeo);
+    const vanG = new THREE.Group();
+    vanG.position.set(-side * 10.5, 0, 6.5);
+    vanG.rotation.y = 0.25;
+    const vanBody = new THREE.Mesh(vanBodyGeo, vanMat);
+    vanBody.position.y = 2.3;
+    vanBody.castShadow = true;
+    const vanRoof = new THREE.Mesh(vanRoofGeo, trimMat);
+    vanRoof.position.y = 4.2;
+    vanG.add(vanBody, vanRoof);
+    for (const [wx, wz] of [[-2.1, 1.5], [2.1, 1.5], [-2.1, -1.5], [2.1, -1.5]]) {
+      const wh = new THREE.Mesh(wheelGeo, tireMat);
+      wh.position.set(wx, 0.68, wz);
+      vanG.add(wh);
+    }
+    g.add(vanG);
+    parent.add(g);
+    return;
+  }
+
+  if (kind === "zomboss-mansion") {
+    // Dr. Zomboss's Spooky Purple-Lit Hilltop Mansion with Gothic Towers & Glowing Purple Windows!
+    const g = new THREE.Group();
+    const lx = gx + side * 32;
+    const lz = gz - 50;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 3.0);
+    g.position.set(lx, ly - 1.0, lz);
+    g.rotation.y = -side * 0.28;
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x3b2f4d, roughness: 0.8 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e162b, roughness: 0.55 });
+    const purpleGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xe879f9,
+      emissive: 0xa855f7,
+      emissiveIntensity: 2.0,
+    });
+    const dishMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.78, roughness: 0.25 });
+    disposables.push(wallMat, roofMat, purpleGlowMat, dishMat);
+
+    const bodyGeo = new THREE.BoxGeometry(16, 12, 11);
+    const body = new THREE.Mesh(bodyGeo, wallMat);
+    body.position.y = 6.5;
+    body.castShadow = true;
+    const roofGeo = new THREE.ConeGeometry(12.8, 7.2, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    const roof = new THREE.Mesh(roofGeo, roofMat);
+    roof.position.y = 16.0;
+    const tGeo = new THREE.CylinderGeometry(2.2, 2.5, 16, 10);
+    const sGeo = new THREE.ConeGeometry(3.0, 7.5, 10);
+    const wGeo = new THREE.BoxGeometry(1.6, 2.8, 0.3);
+    disposables.push(bodyGeo, roofGeo, tGeo, sGeo, wGeo);
+    g.add(body, roof);
+
+    for (const tx of [-9.2, 9.2]) {
+      const tw = new THREE.Mesh(tGeo, wallMat);
+      tw.position.set(tx, 8.5, 3.0);
+      const sp = new THREE.Mesh(sGeo, roofMat);
+      sp.position.set(tx, 20.0, 3.0);
+      g.add(tw, sp);
+    }
+    for (const wx of [-4.5, 0, 4.5]) {
+      const w = new THREE.Mesh(wGeo, purpleGlowMat);
+      w.position.set(wx, 7.5, 5.6);
+      g.add(w);
+    }
+
+    // Zomboss rotating radar dish on top
+    const dishGeo = new THREE.ConeGeometry(3.2, 1.4, 14, 1, true);
+    const dish = new THREE.Mesh(dishGeo, dishMat);
+    dish.position.set(0, 20.5, 0);
+    dish.rotation.x = 0.7;
+    g.add(dish);
+    disposables.push(dishGeo);
+
+    parent.add(g);
+    updaters.push((t) => {
+      dish.rotation.y = t * 0.8;
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Minecraft Voxel Oak/Birch Trees + Drifting Blocky Sky Clouds
+// ---------------------------------------------------------------------------
+
+export function buildVoxelTreesAndClouds(
+  parent: THREE.Group,
+  trees: VoxelTreePlacement[],
+  field: CourseField,
+  disposables: { dispose(): void }[],
+  updaters: ((t: number) => void)[],
+): void {
+  const logMat = new THREE.MeshStandardMaterial({
+    map: getVoxelBlockTexture("oak-log") ?? undefined,
+    roughness: 0.88,
+  });
+  const leafMat = new THREE.MeshStandardMaterial({
+    map: getVoxelBlockTexture("oak-leaves") ?? undefined,
+    roughness: 0.86,
+  });
+  const trunkGeo = new THREE.BoxGeometry(1.15, 5.2, 1.15);
+  trunkGeo.translate(0, 2.6, 0);
+  const crownLowGeo = new THREE.BoxGeometry(4.4, 2.4, 4.4);
+  crownLowGeo.translate(0, 5.4, 0);
+  const crownTopGeo = new THREE.BoxGeometry(2.8, 1.8, 2.8);
+  crownTopGeo.translate(0, 7.4, 0);
+  disposables.push(logMat, leafMat, trunkGeo, crownLowGeo, crownTopGeo);
+
+  if (trees.length > 0) {
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, logMat, trees.length);
+    const lowInst = new THREE.InstancedMesh(crownLowGeo, leafMat, trees.length);
+    const topInst = new THREE.InstancedMesh(crownTopGeo, leafMat, trees.length);
+    trunkInst.castShadow = true;
+    lowInst.castShadow = true;
+    topInst.castShadow = true;
+    lowInst.receiveShadow = true;
+
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    for (let i = 0; i < trees.length; i++) {
+      const tr = trees[i];
+      dummy.position.set(tr.x, tr.y - 0.35, tr.z);
+      dummy.rotation.set(0, Math.round(tr.rotY / (Math.PI / 2)) * (Math.PI / 2), 0);
+      dummy.scale.setScalar(tr.scale * 1.05);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(i, dummy.matrix);
+      lowInst.setMatrixAt(i, dummy.matrix);
+      topInst.setMatrixAt(i, dummy.matrix);
+
+      col.setHex(tr.tint > 0.65 ? 0xd9f99d : tr.tint > 0.32 ? 0xffffff : 0xbef264);
+      lowInst.setColorAt(i, col);
+      topInst.setColorAt(i, col);
+    }
+    trunkInst.instanceMatrix.needsUpdate = true;
+    lowInst.instanceMatrix.needsUpdate = true;
+    topInst.instanceMatrix.needsUpdate = true;
+    if (lowInst.instanceColor) lowInst.instanceColor.needsUpdate = true;
+    if (topInst.instanceColor) topInst.instanceColor.needsUpdate = true;
+    parent.add(trunkInst, lowInst, topInst);
+  }
+
+  // Iconic Flat White Blocky Minecraft Sky Clouds!
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xe2e8f0,
+    emissiveIntensity: 0.25,
+    roughness: 0.95,
+  });
+  const cloudGeo = new THREE.BoxGeometry(18, 2.8, 10);
+  disposables.push(cloudMat, cloudGeo);
+  const cloudGroup = new THREE.Group();
+  const { bounds } = field;
+  const cxMid = (bounds.minX + bounds.maxX) * 0.5;
+  const czMid = (bounds.minZ + bounds.maxZ) * 0.5;
+  for (let i = 0; i < 14; i++) {
+    const cm = new THREE.Mesh(cloudGeo, cloudMat);
+    const ang = (i / 14) * Math.PI * 2;
+    const rad = 45 + (i % 3) * 48;
+    cm.position.set(cxMid + Math.cos(ang) * rad, 56 + (i % 3) * 8, czMid + Math.sin(ang) * rad);
+    cm.scale.set(0.8 + (i % 4) * 0.45, 1, 0.7 + ((i + 1) % 3) * 0.4);
+    cloudGroup.add(cm);
+  }
+  parent.add(cloudGroup);
+  updaters.push((t) => {
+    cloudGroup.position.x = Math.sin(t * 0.04) * 18;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 3. PvZ Suburban White Picket Fences & Colorful Flowerbeds
+// ---------------------------------------------------------------------------
+
+export function buildPvzGardenProps(
+  parent: THREE.Group,
+  field: CourseField,
+  disposables: { dispose(): void }[],
+): void {
+  const { hole } = field;
+  const picketMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+  const postGeo = new THREE.BoxGeometry(0.22, 1.35, 0.14);
+  const railGeo = new THREE.BoxGeometry(4.2, 0.16, 0.1);
+  disposables.push(picketMat, postGeo, railGeo);
+
+  // Place crisp white garden picket fence segments flanking the tee box & green apron
+  const teeX = hole.teePos[0];
+  const teeZ = hole.teePos[1];
+  const hdg = field.teeHeading;
+  const rightX = Math.cos(hdg);
+  const rightZ = Math.sin(hdg);
+  const fwdX = Math.sin(hdg);
+  const fwdZ = -Math.cos(hdg);
+
+  for (const side of [-1, 1]) {
+    for (let seg = 0; seg < 4; seg++) {
+      const fx = teeX + rightX * (side * (hole.fairwayWidth * 0.5 + 3.2)) + fwdX * (8 + seg * 16);
+      const fz = teeZ + rightZ * (side * (hole.fairwayWidth * 0.5 + 3.2)) + fwdZ * (8 + seg * 16);
+      const fy = field.sampleHeight(fx, fz);
+      const fg = new THREE.Group();
+      fg.position.set(fx, fy, fz);
+      fg.rotation.y = -hdg + Math.PI * 0.5;
+      for (let p = -2; p <= 2; p++) {
+        const post = new THREE.Mesh(postGeo, picketMat);
+        post.position.set(p * 0.85, 0.68, 0);
+        post.castShadow = true;
+        fg.add(post);
+      }
+      const railTop = new THREE.Mesh(railGeo, picketMat);
+      railTop.position.set(0, 1.0, 0.05);
+      const railBot = new THREE.Mesh(railGeo, picketMat);
+      railBot.position.set(0, 0.42, 0.05);
+      fg.add(railTop, railBot);
+      parent.add(fg);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Extended Interactive Features for Minecraft Golf & PvZ Golf
+// ---------------------------------------------------------------------------
+
+export function buildExtendedCourseFeature(
+  spec: CourseFeatureSpec,
+  g: THREE.Group,
+  radius: number,
+  disposables: { dispose(): void }[],
+): ((t: number) => void) | null {
+  if (spec.kind === "slime-pad") {
+    // Glowing Translucent Emerald Voxel Slime Bounce Pad!
+    const outerGeo = new THREE.BoxGeometry(radius * 1.45, 1.35, radius * 1.45);
+    const innerGeo = new THREE.BoxGeometry(radius * 0.9, 0.82, radius * 0.9);
+    const outerMat = new THREE.MeshStandardMaterial({
+      color: 0x4ade80,
+      map: getVoxelBlockTexture("slime") ?? undefined,
+      emissive: 0x16a34a,
+      emissiveIntensity: 0.3,
+      transparent: true,
+      opacity: 0.82,
+      roughness: 0.22,
+    });
+    const innerMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.4 });
+    disposables.push(outerGeo, innerGeo, outerMat, innerMat);
+    const outer = new THREE.Mesh(outerGeo, outerMat);
+    outer.position.y = 0.68;
+    outer.castShadow = true;
+    const inner = new THREE.Mesh(innerGeo, innerMat);
+    inner.position.y = 0.68;
+    g.add(outer, inner);
+    return (t) => {
+      outer.scale.y = 1 + Math.sin(t * 4.5 + spec.x) * 0.08;
+    };
+  }
+
+  if (spec.kind === "tnt-block") {
+    // Crisp Pixel-Art Minecraft TNT Block!
+    const geo = new THREE.BoxGeometry(2.2, 2.2, 2.2);
+    const mat = new THREE.MeshStandardMaterial({
+      map: getVoxelBlockTexture("tnt") ?? undefined,
+      emissive: 0x7f1d1d,
+      emissiveIntensity: 0.16,
+      roughness: 0.65,
+    });
+    disposables.push(geo, mat);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.y = 1.1;
+    mesh.castShadow = true;
+    g.add(mesh);
+    return (t) => {
+      mesh.rotation.y = Math.sin(t * 1.8 + spec.z) * 0.12;
+    };
+  }
+
+  if (spec.kind === "redstone-boost") {
+    // Glowing Redstone Booster Track Pad!
+    const padGeo = new THREE.BoxGeometry(spec.width ?? 4.8, 0.42, spec.length ?? 6.4);
+    const padMat = new THREE.MeshStandardMaterial({
+      map: getVoxelBlockTexture("redstone") ?? undefined,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.72,
+      roughness: 0.3,
+    });
+    const railGeo = new THREE.BoxGeometry(0.45, 0.56, spec.length ?? 6.4);
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.8, roughness: 0.25 });
+    disposables.push(padGeo, padMat, railGeo, railMat);
+    const pad = new THREE.Mesh(padGeo, padMat);
+    pad.position.y = 0.22;
+    const rL = new THREE.Mesh(railGeo, railMat);
+    rL.position.set(-(spec.width ?? 4.8) * 0.38, 0.3, 0);
+    const rR = new THREE.Mesh(railGeo, railMat);
+    rR.position.set((spec.width ?? 4.8) * 0.38, 0.3, 0);
+    g.add(pad, rL, rR);
+    return (t) => {
+      padMat.emissiveIntensity = 0.55 + Math.sin(t * 5.0) * 0.25;
+    };
+  }
+
+  if (spec.kind === "voxel-mob") {
+    // Cute Blocky Minecraft Creeper or Sheep along the fairway!
+    const isCreeper = spec.color !== "#ffffff";
+    const bodyCol = isCreeper ? 0x4ade80 : 0xf8fafc;
+    const mat = new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.75 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+    const bodyGeo = new THREE.BoxGeometry(1.1, 1.7, 0.8);
+    const headGeo = new THREE.BoxGeometry(1.15, 1.15, 1.15);
+    const legGeo = new THREE.BoxGeometry(0.45, 0.8, 0.45);
+    const eyeGeo = new THREE.BoxGeometry(0.24, 0.24, 0.1);
+    disposables.push(mat, darkMat, bodyGeo, headGeo, legGeo, eyeGeo);
+
+    const body = new THREE.Mesh(bodyGeo, mat);
+    body.position.y = 1.65;
+    body.castShadow = true;
+    const head = new THREE.Mesh(headGeo, mat);
+    head.position.y = 3.05;
+    head.castShadow = true;
+    for (const [lx, lz] of [[-0.32, 0.3], [0.32, 0.3], [-0.32, -0.3], [0.32, -0.3]]) {
+      const leg = new THREE.Mesh(legGeo, mat);
+      leg.position.set(lx, 0.4, lz);
+      g.add(leg);
+    }
+    const eyeL = new THREE.Mesh(eyeGeo, darkMat);
+    eyeL.position.set(-0.26, 3.18, 0.56);
+    const eyeR = new THREE.Mesh(eyeGeo, darkMat);
+    eyeR.position.set(0.26, 3.18, 0.56);
+    g.add(body, head, eyeL, eyeR);
+    return (t) => {
+      head.rotation.y = Math.sin(t * 2.2 + spec.x) * 0.35;
+      g.position.y += Math.sin(t * 3.0 + spec.z) * 0.002;
+    };
+  }
+
+  if (spec.kind === "sunflower") {
+    // Cheerful Smiling PvZ Sunflower with Golden Petals!
+    const stemMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65 });
+    const faceMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.72 });
+    const petalMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xeab308,
+      emissiveIntensity: 0.35,
+      roughness: 0.4,
+    });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.3 });
+    const stemGeo = new THREE.CylinderGeometry(0.18, 0.24, 2.2, 8);
+    const faceGeo = new THREE.CylinderGeometry(0.88, 0.88, 0.36, 16);
+    faceGeo.rotateX(Math.PI / 2);
+    const petalGeo = new THREE.SphereGeometry(0.38, 8, 8);
+    const eyeGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    disposables.push(stemMat, faceMat, petalMat, eyeMat, stemGeo, faceGeo, petalGeo, eyeGeo);
+
+    const stem = new THREE.Mesh(stemGeo, stemMat);
+    stem.position.y = 1.1;
+    const head = new THREE.Group();
+    head.position.set(0, 2.55, 0);
+    const face = new THREE.Mesh(faceGeo, faceMat);
+    head.add(face);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const p = new THREE.Mesh(petalGeo, petalMat);
+      p.position.set(Math.cos(a) * 1.08, Math.sin(a) * 1.08, -0.05);
+      p.scale.set(1.1, 0.68, 0.45);
+      p.rotation.z = a;
+      head.add(p);
+    }
+    const eL = new THREE.Mesh(eyeGeo, eyeMat);
+    eL.position.set(-0.28, 0.18, 0.2);
+    const eR = new THREE.Mesh(eyeGeo, eyeMat);
+    eR.position.set(0.28, 0.18, 0.2);
+    head.add(eL, eR);
+    g.add(stem, head);
+    return (t) => {
+      head.rotation.z = Math.sin(t * 2.6 + spec.x) * 0.18;
+    };
+  }
+
+  if (spec.kind === "peashooter") {
+    // Classic Bright Green PvZ Peashooter cheering along the fairway!
+    const greenMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.45 });
+    const darkGreenMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.55 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.25 });
+    const stemGeo = new THREE.CylinderGeometry(0.18, 0.24, 1.9, 8);
+    const headGeo = new THREE.SphereGeometry(0.85, 14, 12);
+    const snoutGeo = new THREE.CylinderGeometry(0.42, 0.28, 0.95, 12);
+    snoutGeo.rotateX(Math.PI / 2);
+    const eyeGeo = new THREE.SphereGeometry(0.14, 8, 8);
+    disposables.push(greenMat, darkGreenMat, eyeMat, stemGeo, headGeo, snoutGeo, eyeGeo);
+
+    const stem = new THREE.Mesh(stemGeo, darkGreenMat);
+    stem.position.y = 0.95;
+    const head = new THREE.Group();
+    head.position.set(0, 2.2, 0);
+    const skull = new THREE.Mesh(headGeo, greenMat);
+    skull.castShadow = true;
+    const snout = new THREE.Mesh(snoutGeo, greenMat);
+    snout.position.set(0, -0.05, 0.92);
+    const eL = new THREE.Mesh(eyeGeo, eyeMat);
+    eL.position.set(-0.32, 0.28, 0.72);
+    const eR = new THREE.Mesh(eyeGeo, eyeMat);
+    eR.position.set(0.32, 0.28, 0.72);
+    head.add(skull, snout, eL, eR);
+    g.add(stem, head);
+    return (t) => {
+      head.rotation.x = Math.sin(t * 3.4 + spec.z) * 0.14;
+    };
+  }
+
+  if (spec.kind === "wallnut") {
+    // Friendly Bouncy Armored PvZ Wall-nut Bumper!
+    const nutMat = new THREE.MeshStandardMaterial({ color: 0xb47438, roughness: 0.72 });
+    const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+    const pupilMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.2 });
+    const nutGeo = new THREE.SphereGeometry(1.35, 16, 14);
+    const eyeGeo = new THREE.SphereGeometry(0.24, 10, 8);
+    const pupilGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    disposables.push(nutMat, eyeWhiteMat, pupilMat, nutGeo, eyeGeo, pupilGeo);
+
+    const nut = new THREE.Mesh(nutGeo, nutMat);
+    nut.scale.set(0.92, 1.24, 0.85);
+    nut.position.y = 1.55;
+    nut.castShadow = true;
+    const eL = new THREE.Mesh(eyeGeo, eyeWhiteMat);
+    eL.position.set(-0.42, 1.85, 1.02);
+    const eR = new THREE.Mesh(eyeGeo, eyeWhiteMat);
+    eR.position.set(0.42, 1.85, 1.02);
+    const pL = new THREE.Mesh(pupilGeo, pupilMat);
+    pL.position.set(-0.42, 1.85, 1.22);
+    const pR = new THREE.Mesh(pupilGeo, pupilMat);
+    pR.position.set(0.42, 1.85, 1.22);
+    g.add(nut, eL, eR, pL, pR);
+    return (t) => {
+      nut.rotation.z = Math.sin(t * 2.2 + spec.x) * 0.06;
+    };
+  }
+
+  if (spec.kind === "pvz-zombie") {
+    // Goofy PvZ Zombie (Conehead or Buckethead) wobbling on fairway shortcuts!
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x84a97c, roughness: 0.78 });
+    const coatMat = new THREE.MeshStandardMaterial({ color: 0x5c4738, roughness: 0.84 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+    const tieMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+    const isBucket = spec.color === "#94a3b8";
+    const hatMat = new THREE.MeshStandardMaterial({
+      color: isBucket ? 0x94a3b8 : 0xf97316,
+      metalness: isBucket ? 0.75 : 0.1,
+      roughness: isBucket ? 0.3 : 0.55,
+    });
+    const torsoGeo = new THREE.BoxGeometry(0.95, 1.25, 0.55);
+    const headGeo = new THREE.SphereGeometry(0.48, 12, 10);
+    const armGeo = new THREE.BoxGeometry(0.28, 0.28, 1.15);
+    const legGeo = new THREE.BoxGeometry(0.32, 1.1, 0.32);
+    const hatGeo = isBucket ? new THREE.CylinderGeometry(0.46, 0.42, 0.72, 12) : new THREE.ConeGeometry(0.48, 1.05, 12);
+    disposables.push(skinMat, coatMat, pantsMat, tieMat, hatMat, torsoGeo, headGeo, armGeo, legGeo, hatGeo);
+
+    const body = new THREE.Group();
+    const torso = new THREE.Mesh(torsoGeo, coatMat);
+    torso.position.y = 1.75;
+    torso.castShadow = true;
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.7, 0.08), tieMat);
+    tie.position.set(0, 1.72, 0.3);
+    disposables.push(tie.geometry);
+    const head = new THREE.Mesh(headGeo, skinMat);
+    head.position.y = 2.75;
+    head.castShadow = true;
+    const hat = new THREE.Mesh(hatGeo, hatMat);
+    hat.position.set(0, 3.35, 0);
+    hat.rotation.z = 0.14;
+    const armL = new THREE.Mesh(armGeo, coatMat);
+    armL.position.set(-0.62, 2.05, 0.55);
+    const armR = new THREE.Mesh(armGeo, coatMat);
+    armR.position.set(0.62, 2.05, 0.55);
+    const legL = new THREE.Mesh(legGeo, pantsMat);
+    legL.position.set(-0.26, 0.55, 0);
+    const legR = new THREE.Mesh(legGeo, pantsMat);
+    legR.position.set(0.26, 0.55, 0);
+    body.add(torso, tie, head, hat, armL, armR, legL, legR);
+    g.add(body);
+    return (t) => {
+      body.rotation.z = Math.sin(t * 2.8 + spec.x) * 0.12;
+      armL.rotation.x = Math.sin(t * 3.1) * 0.18;
+      armR.rotation.x = -Math.sin(t * 3.1) * 0.18;
+    };
+  }
+
+  return null;
+}

@@ -9,7 +9,7 @@ import {
 import { getGolfLaunchOptions, setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import { getCardArtUrl } from "./menuArtwork";
 
-type CourseStyleKey = "all" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
+type CourseStyleKey = "all" | "voxel" | "garden" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
 
 type CourseExtraMeta = {
   style: Exclude<CourseStyleKey, "all">;
@@ -23,6 +23,26 @@ type CourseExtraMeta = {
 };
 
 const COURSE_META: Record<string, CourseExtraMeta> = {
+  "minecraft-golf": {
+    style: "voxel",
+    badgeSv: "VOXEL",
+    badgeEn: "VOXEL",
+    accent: "#4ade80",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★★",
+    highlightSv: "Pixel-skarp Minecraft-värld med slime-studs, TNT-boost, byar & Netherportal",
+    highlightEn: "Crisp voxel world with slime pads, TNT boosts, villages & Nether Portal",
+  },
+  "pvz-golf": {
+    style: "garden",
+    badgeSv: "TRÄDGÅRD",
+    badgeEn: "GARDEN",
+    accent: "#a3e635",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★★",
+    highlightSv: "Rutig trädgårdsfairway med solrosor, ärtskjutare, valnötter & busiga zombies",
+    highlightEn: "Checkered suburban lawn with Sunflowers, Peashooters, Wall-nuts & goofy Zombies",
+  },
   "magic-golf": {
     style: "fantasy",
     badgeSv: "SAGOLAND",
@@ -77,6 +97,8 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
 
 const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
   { key: "all", sv: "ALLA", en: "ALL" },
+  { key: "voxel", sv: "VOXEL", en: "VOXEL" },
+  { key: "garden", sv: "TRÄDGÅRD", en: "GARDEN" },
   { key: "fantasy", sv: "SAGOLAND", en: "FANTASY" },
   { key: "jungle", sv: "DJUNGEL", en: "JUNGLE" },
   { key: "coastal", sv: "KUST", en: "COASTAL" },

@@ -260,7 +260,13 @@ export class CourseField {
       const seaStack = Math.max(0, fbm2(x * 0.55, z * 0.55, this.seed + 9.2) - 0.38) * 18;
       h += roughBlend * (hillWave * 3.8 - beachDrop * (baseElev + 3.6)) + seaStack * smoothstep(halfFw + 24, halfFw + 42, cl.dist);
     } else {
-      h += roughBlend * (hillWave * this.hole.hillAmplitude + ridgeBoost);
+      let outerH = hillWave * this.hole.hillAmplitude + ridgeBoost;
+      if (this.theme === "minecraft-golf" && roughBlend > 0.35) {
+        // Authentic stepped Minecraft voxel terrain terraces on outer hills while fairway stays silky smooth!
+        const terraced = Math.round(outerH / 1.8) * 1.8;
+        outerH = lerp(outerH, terraced, smoothstep(0.35, 0.85, roughBlend) * 0.72);
+      }
+      h += roughBlend * outerH;
     }
 
     // 3. Extra custom mounds / elevation features
@@ -496,10 +502,18 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
       }
     }
 
-    // 2. Smooth anti-aliased Fairway mowed stripes (2.6m soft transition band — zero jagged pixels!)
+    // 2. Smooth anti-aliased Fairway mowed stripes or crisp suburban/voxel checkerboard!
     const fwBlend = 1 - smoothstep(localHalfFw - 1.3, localHalfFw + 1.3, cl.dist);
     if (fwBlend > 0.001) {
-      const stripe = smoothstep(-0.28, 0.28, Math.sin((crossCoord / 4.8) * Math.PI));
+      let stripe: number;
+      if (palette.fairwayPattern === "checker") {
+        const cell = theme === "minecraft-golf" ? 4.0 : 5.2;
+        const cx = Math.sin((crossCoord / cell) * Math.PI);
+        const cz = Math.sin((stripeCoord / cell) * Math.PI);
+        stripe = smoothstep(-0.18, 0.18, cx * cz);
+      } else {
+        stripe = smoothstep(-0.22, 0.22, Math.sin((crossCoord / 4.6) * Math.PI));
+      }
       const micro = fbm2(wx * 0.9, wz * 0.9, 4.2) * 0.022;
       const fr = lerp(palette.fairwayDark[0], palette.fairwayLight[0], stripe) + micro;
       const fg = lerp(palette.fairwayDark[1], palette.fairwayLight[1], stripe) + micro;
@@ -834,7 +848,11 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
       ? "#38bdf8"
       : theme === "candy-land"
         ? "#f472b6"
-        : "#ff6b2b";
+        : theme === "minecraft-golf"
+          ? "#4ade80"
+          : theme === "pvz-golf"
+            ? "#a3e635"
+            : "#ff6b2b";
 
   if (typeof document !== "undefined") {
     beaconCanvas = document.createElement("canvas");
@@ -937,11 +955,15 @@ function buildCourseBridge(
     style === "stone" ? 0x94a3b8 :
     style === "wafer" ? 0xd99b52 :
     style === "energy" ? 0x38bdf8 :
+    style === "voxel" ? 0xb88c52 :
+    style === "picket" ? 0x9c6e46 :
     0x7c4d2b;
   const railColor =
     style === "stone" ? 0x64748b :
     style === "wafer" ? 0xf472b6 :
     style === "energy" ? 0xc084fc :
+    style === "voxel" ? 0x7f848a :
+    style === "picket" ? 0xf8fafc :
     0x5c361c;
 
   const deckMat = new THREE.MeshStandardMaterial({

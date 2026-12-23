@@ -676,3 +676,356 @@ export function getGsproAimChevronTexture(): THREE.CanvasTexture | null {
 
   return finalizeTexture(key, c, { srgb: true, repeat: false, anisotropy: 8 });
 }
+
+// ---------------------------------------------------------------------------
+// 8. AAA Architectural & Biome Textures (Castle Masonry, Volcanic Basalt,
+//    Saturn Bands/Rings, Pirate Sails, Gingerbread, Suburban Brick & Voxel PBR)
+// ---------------------------------------------------------------------------
+
+export function getStoneMasonryTexture(): THREE.CanvasTexture | null {
+  const key = "stone-masonry";
+  if (cache.has(key)) return cache.get(key)!;
+  const pair = makeCanvas(256, 256);
+  if (!pair) return null;
+  const [c, ctx] = pair;
+  const rng = makeRng(44101);
+
+  ctx.fillStyle = "#6c7582";
+  ctx.fillRect(0, 0, 256, 256);
+
+  const rows = 8;
+  const rowH = 256 / rows;
+  for (let row = 0; row < rows; row++) {
+    const y = row * rowH;
+    const cols = 4;
+    const offset = (row % 2) * 32;
+    for (let col = -1; col <= cols; col++) {
+      const w = 64;
+      const x = col * w + offset;
+      const lum = Math.floor(172 + (rng() - 0.5) * 44);
+      const warm = Math.floor((rng() - 0.4) * 14);
+      ctx.fillStyle = `rgb(${lum + warm}, ${lum + Math.floor(warm * 0.5)}, ${lum - 4})`;
+      ctx.fillRect(x + 2, y + 2, w - 4, rowH - 4);
+      // Top bevel highlight
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(x + 2, y + 2, w - 4, 3);
+      // Bottom shadow edge
+      ctx.fillStyle = "rgba(24,30,40,0.32)";
+      ctx.fillRect(x + 2, y + rowH - 5, w - 4, 3);
+      // Subtle stone grain speckles
+      for (let s = 0; s < 14; s++) {
+        ctx.fillStyle = rng() > 0.5 ? "rgba(255,255,255,0.12)" : "rgba(30,36,46,0.14)";
+        ctx.fillRect(x + 4 + rng() * (w - 8), y + 4 + rng() * (rowH - 8), 3, 2);
+      }
+    }
+  }
+  return finalizeTexture(key, c, { srgb: true, repeat: true, anisotropy: 8 });
+}
+
+export function getVolcanicBasaltTexture(): THREE.CanvasTexture | null {
+  const key = "volcanic-basalt";
+  if (cache.has(key)) return cache.get(key)!;
+  const pair = makeCanvas(256, 256);
+  if (!pair) return null;
+  const [c, ctx] = pair;
+  const rng = makeRng(99213);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, "#2f2422");
+  grad.addColorStop(0.55, "#231f20");
+  grad.addColorStop(1, "#1c1a1c");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Craggy basalt facets
+  for (let i = 0; i < 420; i++) {
+    const x = rng() * 256;
+    const y = rng() * 256;
+    const shade = Math.floor(24 + rng() * 38);
+    ctx.fillStyle = `rgba(${shade + 6}, ${shade}, ${shade}, 0.55)`;
+    ctx.fillRect(x, y, 4 + rng() * 14, 6 + rng() * 20);
+  }
+  // Glowing magma veins streaking downward from caldera
+  for (let v = 0; v < 5; v++) {
+    let x = 25 + v * 48 + rng() * 14;
+    ctx.strokeStyle = "rgba(255, 94, 0, 0.85)";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    for (let y = 16; y <= 210; y += 18) {
+      x += (rng() - 0.5) * 16;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255, 224, 102, 0.78)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+  return finalizeTexture(key, c, { srgb: true, repeat: true, anisotropy: 8 });
+}
+
+export function getSaturnSurfaceTexture(): THREE.CanvasTexture | null {
+  const key = "saturn-surface";
+  if (cache.has(key)) return cache.get(key)!;
+  const pair = makeCanvas(512, 256);
+  if (!pair) return null;
+  const [c, ctx] = pair;
+
+  const bands: [number, string][] = [
+    [0.0, "#7c6b58"],
+    [0.12, "#c8a97e"],
+    [0.24, "#e6cfa8"],
+    [0.34, "#d4a86e"],
+    [0.44, "#f4e1ba"],
+    [0.54, "#e2be89"],
+    [0.65, "#c59762"],
+    [0.76, "#e8d2ac"],
+    [0.88, "#ad8c67"],
+    [1.0, "#6c5d4e"],
+  ];
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  for (const [stop, col] of bands) g.addColorStop(stop, col);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Subtle atmospheric swirl streaks
+  const rng = makeRng(77331);
+  for (let i = 0; i < 60; i++) {
+    const y = rng() * 256;
+    ctx.fillStyle = rng() > 0.5 ? "rgba(255,248,230,0.16)" : "rgba(120,76,34,0.14)";
+    ctx.fillRect(0, y, 512, 2 + rng() * 4);
+  }
+  return finalizeTexture(key, c, { srgb: true, repeat: true, anisotropy: 8 });
+}
+
+export function getSaturnRingTexture(): THREE.CanvasTexture | null {
+  const key = "saturn-rings";
+  if (cache.has(key)) return cache.get(key)!;
+  const pair = makeCanvas(512, 32);
+  if (!pair) return null;
+  const [c, ctx] = pair;
+
+  ctx.clearRect(0, 0, 512, 32);
+  for (let x = 0; x < 512; x++) {
+    const u = x / 512;
+    // Cassini division gap around 0.60..0.67
+    let alpha = 0;
+    if (u > 0.06 && u < 0.58) alpha = 0.78 * (0.65 + 0.35 * Math.sin(u * 95));
+    else if (u >= 0.67 && u < 0.96) alpha = 0.68 * (0.6 + 0.4 * Math.cos(u * 110));
+    const warm = Math.floor(215 + 32 * Math.sin(u * 40));
+    ctx.fillStyle = `rgba(${warm}, ${Math.floor(warm * 0.89)}, ${Math.floor(warm * 0.70)}, ${alpha.toFixed(3)})`;
+    ctx.fillRect(x, 0, 1, 32);
+  }
+  return finalizeTexture(key, c, { srgb: true, repeat: false, anisotropy: 8 });
+}
+
+export function getPirateSailTexture(): THREE.CanvasTexture | null {
+  const key = "pirate-sail";
+  if (cache.has(key)) return cache.get(key)!;
+  const pair = makeCanvas(256, 256);
+  if (!pair) return null;
+  const [c, ctx] = pair;
+
+  // Cream & crimson bold striped canvas
+  const stripes = 8;
+  const h = 256 / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "#f8f0dc" : "#b91c1c";
+    ctx.fillRect(0, i * h, 256, h);
+  }
+  // Subtle stitched cloth lines
+  ctx.strokeStyle = "rgba(40,26,18,0.18)";
+  ctx.lineWidth = 2;
+  for (let x = 32; x < 256; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 256);
+    ctx.stroke();
+  }
+  return finalizeTexture(key, c, { srgb: true, repeat: false, anisotropy: 8 });
+}
+
+export function getCandyGingerbreadTexture(): THREE.CanvasTexture | null {
+  const key = "candy-gingerbread";
+  if (cache.has(key)) return cache.get(key)!;
+  const pair = makeCanvas(256, 256);
+  if (!pair) return null;
+  const [c, ctx] = pair;
+
+  ctx.fillStyle = "#c97a3d";
+  ctx.fillRect(0, 0, 256, 256);
+  // Wafer biscuit grid
+  ctx.strokeStyle = "#9e5722";
+  ctx.lineWidth = 4;
+  for (let i = 0; i <= 256; i += 32) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 256);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(256, i);
+    ctx.stroke();
+  }
+  // White frosting border & colorful sugar dots
+  ctx.fillStyle = "#fff5fa";
+  ctx.fillRect(0, 0, 256, 18);
+  const dotColors = ["#f43f5e", "#38bdf8", "#facc15", "#4ade80"];
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = dotColors[i % dotColors.length];
+    ctx.beginPath();
+    ctx.arc(16 + i * 32, 9, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return finalizeTexture(key, c, { srgb: true, repeat: true, anisotropy: 8 });
+}
+
+export function getSuburbanBrickTexture(): THREE.CanvasTexture | null {
+  const key = "suburban-brick";
+  if (cache.has(key)) return cache.get(key)!;
+  const pair = makeCanvas(256, 256);
+  if (!pair) return null;
+  const [c, ctx] = pair;
+  const rng = makeRng(61231);
+
+  ctx.fillStyle = "#e2ddd3";
+  ctx.fillRect(0, 0, 256, 256);
+  const rows = 10;
+  const rowH = 256 / rows;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * 28;
+    for (let col = -1; col < 6; col++) {
+      const x = col * 56 + off;
+      const y = r * rowH;
+      const red = Math.floor(168 + (rng() - 0.5) * 34);
+      const grn = Math.floor(72 + (rng() - 0.5) * 22);
+      const blu = Math.floor(58 + (rng() - 0.5) * 18);
+      ctx.fillStyle = `rgb(${red}, ${grn}, ${blu})`;
+      ctx.fillRect(x + 2, y + 2, 52, rowH - 4);
+    }
+  }
+  return finalizeTexture(key, c, { srgb: true, repeat: true, anisotropy: 8 });
+}
+
+export type VoxelTexKind =
+  | "grass-top"
+  | "grass-side"
+  | "dirt"
+  | "oak-planks"
+  | "oak-log"
+  | "oak-leaves"
+  | "cobblestone"
+  | "stone-bricks"
+  | "tnt"
+  | "slime"
+  | "obsidian"
+  | "glowstone"
+  | "redstone"
+  | "diamond-ore";
+
+/**
+ * Pixel-crisp 16x16 Minecraft-inspired procedural block textures with NearestFilter
+ * so Blockvärlden looks authentically sharp like Blockkaos with shaders on!
+ */
+export function getVoxelBlockTexture(kind: VoxelTexKind): THREE.CanvasTexture | null {
+  const key = `voxel-block-${kind}`;
+  if (cache.has(key)) return cache.get(key)!;
+  const pair = makeCanvas(64, 64);
+  if (!pair) return null;
+  const [c, ctx] = pair;
+  const rng = makeRng(kind.length * 997 + kind.charCodeAt(0) * 131 + kind.charCodeAt(kind.length - 1) * 37);
+
+  const px = 4; // 16x16 grid at 4px per texel
+  const fillGrid = (fn: (gx: number, gy: number) => string) => {
+    for (let gy = 0; gy < 16; gy++) {
+      for (let gx = 0; gx < 16; gx++) {
+        ctx.fillStyle = fn(gx, gy);
+        ctx.fillRect(gx * px, gy * px, px, px);
+      }
+    }
+  };
+
+  if (kind === "grass-top") {
+    const greens = ["#59a832", "#4e9a2a", "#65b83b", "#458c24", "#6ec442"];
+    fillGrid(() => greens[Math.floor(rng() * greens.length)]);
+  } else if (kind === "dirt") {
+    const browns = ["#865c3b", "#785032", "#946844", "#6b462b"];
+    fillGrid(() => browns[Math.floor(rng() * browns.length)]);
+  } else if (kind === "grass-side") {
+    const greens = ["#59a832", "#4e9a2a", "#65b83b"];
+    const browns = ["#865c3b", "#785032", "#946844", "#6b462b"];
+    fillGrid((gx, gy) => {
+      const grassDepth = 3 + ((gx * 7 + 3) % 3);
+      return gy < grassDepth ? greens[Math.floor(rng() * greens.length)] : browns[Math.floor(rng() * browns.length)];
+    });
+  } else if (kind === "oak-planks") {
+    const woods = ["#b88c52", "#aa7e46", "#c4985e", "#9c723e"];
+    fillGrid((gx, gy) => {
+      if (gy % 4 === 0) return "#7c582d";
+      if ((gx + Math.floor(gy / 4) * 7) % 16 === 0) return "#876134";
+      return woods[Math.floor(rng() * woods.length)];
+    });
+  } else if (kind === "oak-log") {
+    const barks = ["#684c2e", "#5a4025", "#765836", "#4e361e"];
+    fillGrid((gx) => (gx % 3 === 0 ? "#4a331c" : barks[Math.floor(rng() * barks.length)]));
+  } else if (kind === "oak-leaves") {
+    const leaves = ["#3a7f24", "#2e6b1b", "#48962e", "#255915", "#52a836"];
+    fillGrid(() => leaves[Math.floor(rng() * leaves.length)]);
+  } else if (kind === "cobblestone") {
+    const grays = ["#7f848a", "#6b7076", "#93989e", "#5c6168", "#a2a7ad"];
+    fillGrid((gx, gy) => ((gx + gy * 3) % 7 === 0 ? "#4c5056" : grays[Math.floor(rng() * grays.length)]));
+  } else if (kind === "stone-bricks") {
+    const stones = ["#8a9099", "#7e848d", "#959ba4", "#727881"];
+    fillGrid((gx, gy) => {
+      if (gy === 0 || gy === 8) return "#565b63";
+      if ((gy < 8 && gx === 0) || (gy >= 8 && gx === 8)) return "#565b63";
+      return stones[Math.floor(rng() * stones.length)];
+    });
+  } else if (kind === "tnt") {
+    fillGrid((gx, gy) => {
+      if (gy >= 5 && gy <= 10) return "#f5f5f4";
+      return (gx % 2 === 0 ? "#dc2626" : "#b91c1c");
+    });
+    ctx.fillStyle = "#18181b";
+    ctx.font = "900 18px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("TNT", 32, 33);
+  } else if (kind === "slime") {
+    const slimes = ["#59d850", "#48c440", "#6fe866", "#39ad32"];
+    fillGrid((gx, gy) => {
+      if (gx === 0 || gx === 15 || gy === 0 || gy === 15) return "#7ef576";
+      if (gx >= 4 && gx <= 11 && gy >= 4 && gy <= 11) return "#2f9e28";
+      return slimes[Math.floor(rng() * slimes.length)];
+    });
+  } else if (kind === "obsidian") {
+    const obs = ["#1a1026", "#231434", "#120a1c", "#2d1a45"];
+    fillGrid(() => obs[Math.floor(rng() * obs.length)]);
+  } else if (kind === "glowstone") {
+    const glows = ["#fde047", "#facc15", "#fef08a", "#eab308", "#ca8a04"];
+    fillGrid(() => glows[Math.floor(rng() * glows.length)]);
+  } else if (kind === "redstone") {
+    const reds = ["#dc2626", "#ef4444", "#b91c1c", "#f87171"];
+    fillGrid((gx, gy) => (gx === 0 || gy === 0 || gx === 15 || gy === 15 ? "#7f1d1d" : reds[Math.floor(rng() * reds.length)]));
+  } else {
+    // diamond-ore
+    const stones = ["#7e848d", "#727881", "#8a9099"];
+    fillGrid((gx, gy) => {
+      if ((gx === 4 && gy === 4) || (gx === 5 && gy === 4) || (gx === 10 && gy === 6) || (gx === 11 && gy === 7) || (gx === 6 && gy === 11) || (gx === 7 && gy === 11)) {
+        return "#38f2ff";
+      }
+      return stones[Math.floor(rng() * stones.length)];
+    });
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestMipmapLinearFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  cache.set(key, tex);
+  return tex;
+}

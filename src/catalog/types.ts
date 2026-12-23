@@ -24,7 +24,9 @@ export type PlayableModeId =
   | "dino-safari"
   | "pirate-island"
   | "space-hop"
-  | "candy-land";
+  | "candy-land"
+  | "minecraft-golf"
+  | "pvz-golf";
 
 export type GameDef = {
   id: string;

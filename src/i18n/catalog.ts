@@ -118,6 +118,14 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Candy Land",
     tagline: "18 sweet championship golf holes with giant piñatas, peppermint ramps, gummy bumpers & candy showers!",
   },
+  "minecraft-golf": {
+    name: "Block World",
+    tagline: "18 crisp voxel holes — slime bounces, TNT blasts, redstone tracks, villages & Nether Portal!",
+  },
+  "pvz-golf": {
+    name: "Garden Links",
+    tagline: "18 sunny suburban garden holes — Sunflowers, Peashooters, Wall-nuts & goofy Zombies!",
+  },
   dart: {
     name: "Dart",
     tagline: "Competition dartboard in 501, 301, and free practice — razor-sharp precision on the big screen",

@@ -6,6 +6,8 @@ import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/e
 import { isKidsMode } from "../../../core/playerProfile";
 import { launchFromShot } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
+import { createSkyDome } from "../../../render/sky";
+import { createHorizonCylinder } from "../../arena/proArenaAssets";
 import { createGolfBall } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
@@ -57,6 +59,9 @@ export class FantasyCourseMode implements GameMode {
   private readonly follow = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.course);
 
   private readonly sunLight: THREE.DirectionalLight;
+  private readonly rimLight: THREE.DirectionalLight;
+  private readonly skyDome: THREE.Mesh;
+  private readonly horizonPanorama: THREE.Mesh;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly ballMesh: THREE.Mesh;
   private readonly trailLine: THREE.Line;
@@ -95,10 +100,29 @@ export class FantasyCourseMode implements GameMode {
 
     this.scene = new THREE.Scene();
     const palette = COURSE_PALETTES[cfg.id];
-    this.scene.fog = new THREE.FogExp2(palette.fogColor, palette.fogDensity);
+    // Crisp Blockkaos-style linear fog: zero foreground haze, vivid contrast from tee to green!
+    this.scene.fog = new THREE.Fog(palette.fogColor, palette.fogNear, palette.fogFar);
 
-    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 650);
+    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 780);
     this.aaa = createAaaSceneHandle(this.scene, cfg.aaaPreset);
+
+    // Rich SkyDome + 360-degree painted Horizon Panorama (Blockkaos visual DNA)
+    this.skyDome = createSkyDome(palette.skyTop, palette.skyHorizon, palette.skyBottom);
+    this.scene.add(this.skyDome);
+
+    this.horizonPanorama = createHorizonCylinder({
+      url: palette.horizonUrl,
+      radius: 345,
+      height: 185,
+      bottomY: -36,
+      repeatX: 2,
+      fallbackColor: palette.fogColor,
+      fog: false,
+    });
+    if (palette.horizonTint !== undefined) {
+      (this.horizonPanorama.material as THREE.MeshBasicMaterial).color.setHex(palette.horizonTint);
+    }
+    this.scene.add(this.horizonPanorama);
 
     // Enable crisp real-time directional sun shadows
     if (ctx.renderer?.shadowMap) {
@@ -110,18 +134,24 @@ export class FantasyCourseMode implements GameMode {
     this.scene.add(this.hemiLight);
 
     this.sunLight = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
-    this.sunLight.position.set(55, 88, 36);
+    this.sunLight.position.set(62, 72, 46);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 10;
-    this.sunLight.shadow.camera.far = 280;
-    this.sunLight.shadow.camera.left = -90;
-    this.sunLight.shadow.camera.right = 90;
-    this.sunLight.shadow.camera.top = 95;
-    this.sunLight.shadow.camera.bottom = -95;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.camera.far = 270;
+    this.sunLight.shadow.camera.left = -78;
+    this.sunLight.shadow.camera.right = 78;
+    this.sunLight.shadow.camera.top = 82;
+    this.sunLight.shadow.camera.bottom = -82;
+    this.sunLight.shadow.bias = -0.00035;
+    this.sunLight.shadow.normalBias = 0.04;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
+
+    // Crisp cool rim/back light for sculptural 3D separation on trees, castles & characters
+    this.rimLight = new THREE.DirectionalLight(cfg.id === "space-hop" ? 0x60a5fa : 0xdbeafe, cfg.id === "space-hop" ? 0.85 : 0.55);
+    this.rimLight.position.set(-55, 42, -60);
+    this.scene.add(this.rimLight);
 
     this.fx = new FantasyFxSystem(this.scene);
 
@@ -237,7 +267,9 @@ export class FantasyCourseMode implements GameMode {
     // Center shadow frustum over this hole's corridor
     const midX = (hole.teePos[0] + hole.greenPos[0]) * 0.5;
     const midZ = (hole.teePos[1] + hole.greenPos[1]) * 0.5;
-    this.sunLight.position.set(midX + 58, 92, midZ + 44);
+    this.sunLight.position.set(midX + 64, 70, midZ + 48);
+    this.horizonPanorama.position.set(midX, 0, midZ);
+    this.skyDome.position.set(midX, 0, midZ);
     this.sunLight.target.position.set(midX, hole.greenElevation, midZ);
     this.sunLight.target.updateMatrixWorld();
 
@@ -736,6 +768,80 @@ export class FantasyCourseMode implements GameMode {
         this.fx.magicSparkles(this.ballPos.clone(), 0x34d399);
         this.shotBonusPoints += 250;
         this.hud.showCallout("UFO-TRÄFF! 🛸 +250", "UFO BONUS! 🛸 +250");
+      } else if (kind === "slime-pad" && dy < 3.4) {
+        f.hitCooldown = 0.6;
+        const [px, pz] = this.field.pinPos;
+        const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
+        const spd = Math.max(19, Math.hypot(this.ballVel.x, this.ballVel.z) * 1.24);
+        this.ballVel.set(((px - this.ballPos.x) / toPinLen) * spd, 13.5, ((pz - this.ballPos.z) / toPinLen) * spd);
+        this.ctx.audio.mushroomBoing();
+        this.fx.magicSparkles(f.worldPos.clone().add(new THREE.Vector3(0, 1.8, 0)), 0x4ade80);
+        this.shotBonusPoints += 140;
+        this.hud.showCallout("SLIME-STUDS! 🟩 +140", "SLIME BOUNCE! 🟩 +140");
+      } else if (kind === "tnt-block" && dy < 3.2) {
+        f.hitCooldown = 2.0;
+        f.group.visible = false;
+        const [px, pz] = this.field.pinPos;
+        const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
+        const spd = Math.max(18, Math.hypot(this.ballVel.x, this.ballVel.z) * 1.22);
+        this.ballVel.set(((px - this.ballPos.x) / toPinLen) * spd, Math.max(9.5, this.ballVel.y + 6.0), ((pz - this.ballPos.z) / toPinLen) * spd);
+        this.ctx.audio.barrelChainBoom(0);
+        this.fx.cannonExplosion(f.worldPos.clone().add(new THREE.Vector3(0, 1.2, 0)));
+        this.shake.kick(0.5);
+        this.shotBonusPoints += 200;
+        this.hud.showCallout("TNT-BOOST! 🧨 +200", "TNT BLAST BOOST! 🧨 +200");
+      } else if (kind === "redstone-boost" && dy < 3.0) {
+        f.hitCooldown = 0.85;
+        this.ballVel.x *= 1.42;
+        this.ballVel.z *= 1.42;
+        this.ballVel.y = Math.max(this.ballVel.y + 3.5, 6.0);
+        this.ctx.audio.rainbowBoost();
+        this.fx.magicSparkles(this.ballPos.clone(), 0xef4444);
+        this.shotBonusPoints += 140;
+        this.hud.showCallout("REDSTONE-TURBO! ⚡ +140", "REDSTONE TURBO! ⚡ +140");
+      } else if (kind === "voxel-mob" && dy < 3.5) {
+        f.hitCooldown = 2.0;
+        this.ctx.audio.pinataPop();
+        this.fx.confettiBurst(f.worldPos.clone().add(new THREE.Vector3(0, 1.8, 0)), 36, 1.0);
+        this.shotBonusPoints += 180;
+        this.hud.showCallout("BLOCK-BONUS! 🧱 +180", "VOXEL MOB BONUS! 🧱 +180");
+      } else if (kind === "sunflower" && dy < 3.6) {
+        f.hitCooldown = 1.8;
+        this.ctx.audio.treasureOpen();
+        this.fx.goldCoinFountain(f.worldPos.clone().add(new THREE.Vector3(0, 2.0, 0)));
+        this.shotBonusPoints += 180;
+        this.hud.showCallout("SOLROS-SOLPOÄNG! 🌻 +180", "SUNFLOWER SUN BONUS! 🌻 +180");
+      } else if (kind === "peashooter" && dy < 3.6) {
+        f.hitCooldown = 1.0;
+        this.ballVel.x *= 1.34;
+        this.ballVel.z *= 1.34;
+        this.ballVel.y = Math.max(this.ballVel.y + 4.0, 7.2);
+        this.ctx.audio.rainbowBoost();
+        this.fx.magicSparkles(this.ballPos.clone(), 0x4ade80);
+        this.shotBonusPoints += 150;
+        this.hud.showCallout("ÄRTSKJUTAR-BOOST! 🌱 +150", "PEASHOOTER BOOST! 🌱 +150");
+      } else if (kind === "wallnut" && dy < 3.4) {
+        f.hitCooldown = 0.55;
+        const [px, pz] = this.field.pinPos;
+        const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
+        const spd = Math.max(13, Math.hypot(this.ballVel.x, this.ballVel.z) * 1.08);
+        this.ballVel.set(((px - this.ballPos.x) / toPinLen) * spd, Math.max(4.5, this.ballVel.y), ((pz - this.ballPos.z) / toPinLen) * spd);
+        this.ctx.audio.gummyBounce();
+        this.fx.magicSparkles(this.ballPos.clone(), 0xd97706);
+        this.shotBonusPoints += 100;
+        this.hud.showCallout("VALNÖTS-STUDS! 🥜 +100", "WALL-NUT BOUNCE! 🥜 +100");
+      } else if (kind === "pvz-zombie" && dy < 4.0) {
+        f.hitCooldown = 2.0;
+        f.group.visible = false;
+        const [px, pz] = this.field.pinPos;
+        const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
+        const spd = Math.max(16, Math.hypot(this.ballVel.x, this.ballVel.z) * 1.16);
+        this.ballVel.set(((px - this.ballPos.x) / toPinLen) * spd, Math.max(6.5, this.ballVel.y + 3.5), ((pz - this.ballPos.z) / toPinLen) * spd);
+        this.ctx.audio.pinataPop();
+        this.fx.confettiBurst(f.worldPos.clone().add(new THREE.Vector3(0, 1.8, 0)), 44, 1.1);
+        this.shake.kick(0.35);
+        this.shotBonusPoints += 220;
+        this.hud.showCallout("ZOMBIE BORTKNUFFAD! 🧟 +220", "ZOMBIE KNOCKED OUT! 🧟 +220");
       }
     }
   }
