@@ -122,6 +122,7 @@ export class Game {
 
     window.addEventListener("resize", this.resize);
     window.addEventListener("pointerdown", () => this.audio.unlock(), { once: true });
+    window.addEventListener("keydown", () => this.audio.unlock(), { once: true });
     canvas.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       if (this.started && !this.inWorldMenu && !this.choice && this.mode?.onCanvasPointer?.(event)) return;
@@ -188,9 +189,11 @@ export class Game {
       return;
     }
     this.overlay.setLoading(false);
-    this.enterWorld(false);
-    this.overlay.showWorldMenu(this.navigator.view());
-    this.overlay.showStart();
+    // Open directly on the main mode-selection menu (no separate splash page).
+    // Audio unlocks on the first pointer/key gesture via the window listeners.
+    this.started = true;
+    this.overlay.showPlay();
+    this.enterWorld();
     this.hardware.start();
     this.last = performance.now();
     this.loop();
