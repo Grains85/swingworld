@@ -17,7 +17,7 @@ published under **CC0 1.0** (public domain). Processed with `scripts/realistic-a
 | `models/oak.glb` | model `island_tree_01` |
 | `models/maple.glb` | model `island_tree_02` |
 | `models/birch.glb` | model `tree_small_02` |
-| `models/spruce.glb` | model `fir_sapling_medium` (three variants) |
+| `models/spruce.glb` | model `fir_tree_01` (two variants, full-grown fir) |
 | `models/shrub.glb` | model `searsia_lucida` (three variants) |
 | `models/bush.glb` | model `wild_rooibos_bush` (two variants) |
 

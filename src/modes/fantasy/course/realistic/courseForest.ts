@@ -83,7 +83,7 @@ export function populateRealisticForest(
     const height = h0 + (h1 - h0) * sizeT;
     const scale = height / speciesNativeHeight(species, variant);
     // the scanned broadleaf trees are low and wide: slim them so they read as tall Nordic parkland trees
-    const slim = species === "oak" ? 0.8 : species === "maple" ? 0.72 : species === "birch" ? 0.86 : species === "spruce" ? 0.92 : 1;
+    const slim = species === "oak" ? 0.8 : species === "maple" ? 0.72 : species === "birch" ? 0.86 : species === "spruce" ? 1.0 : 1;
     instances.push({ species, variant, x, y: y - 0.05 * scale, z, scale, slim: slim * (0.9 + rnd() * 0.22), rotY, lean, tint, tintAmount });
     if (species !== "shrub" && species !== "bush") cover.push({ x, z, radius: height * 0.3 });
   };

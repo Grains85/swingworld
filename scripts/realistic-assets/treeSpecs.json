@@ -93,35 +93,42 @@
   ]
  },
  "spruce": {
-  "src": "fir_sapling_medium",
+  "src": "fir_tree_01",
   "seed": 41,
   "crownCenterY": 0.3,
   "sphere": 0.55,
+  "nodes": [
+   "fir_tree_01_a_LOD0",
+   "fir_tree_01_b_LOD0"
+  ],
   "parts": {
-   "fir_sapling_medium_branches": "branch",
-   "fir_sapling_medium_twigs": "leaf:luma",
-   "fir_sapling_medium_branches_dead": "branch"
+   "fir_tree_01_bark": "branch",
+   "fir_tree_01_twig": "leaf:luma",
+   "fir_tree_01_dead_branches": "branch",
+   "fir_tree_01_trunk_a": "trunk",
+   "fir_tree_01_trunk_b": "trunk",
+   "fir_tree_01_trunk_c": "trunk"
   },
   "lods": [
    {
-    "leaves": 7000,
+    "leaves": 9000,
     "branchMinExtent": 0.0,
-    "branchTris": 6000,
-    "trunkTris": 0,
+    "branchTris": 7000,
+    "trunkTris": 2400,
     "cardScale": 1.5
    },
    {
-    "leaves": 2200,
-    "branchMinExtent": 1.25,
+    "leaves": 2600,
+    "branchMinExtent": 2.0,
     "branchTris": 900,
-    "trunkTris": 0,
+    "trunkTris": 500,
     "cardScale": 2.0
    },
    {
-    "leaves": 200,
-    "branchMinExtent": 4.0,
+    "leaves": 220,
+    "branchMinExtent": 6.0,
     "branchTris": 160,
-    "trunkTris": 0,
+    "trunkTris": 120,
     "cardScale": 2.4
    }
   ],

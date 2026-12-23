@@ -33,7 +33,7 @@ const SPECIES: Record<SpeciesId, SpeciesDef> = {
   oak: { variants: 1, heights: [5.03], radius: [2.41], lodDist: [27, 68], maxDist: 2000, leafLum: 0.085, roughness: 0.62, leafAvg: [0.073, 0.089, 0.012], impostor: true },
   maple: { variants: 1, heights: [3.41], radius: [2.1], lodDist: [27, 68], maxDist: 2000, leafLum: 0.085, roughness: 0.62, leafAvg: [0.073, 0.089, 0.012], impostor: true },
   birch: { variants: 1, heights: [4.56], radius: [2.15], lodDist: [27, 68], maxDist: 2000, leafLum: 0.15, roughness: 0.6, leafAvg: [0.114, 0.162, 0.04], impostor: true },
-  spruce: { variants: 3, heights: [8.83, 7.8, 5.91], radius: [2.64, 2.13, 2.15], lodDist: [27, 66], maxDist: 2000, leafLum: 0.075, roughness: 0.7, leafAvg: [0.1, 0.078, 0.034], impostor: true },
+  spruce: { variants: 2, heights: [18.93, 14.06], radius: [3.27, 3.03], lodDist: [30, 72], maxDist: 2000, leafLum: 0.13, roughness: 0.7, leafAvg: [0.115, 0.16, 0.042], impostor: true },
   shrub: { variants: 3, heights: [2.34, 1.99, 1.68], radius: [0.98, 0.76, 0.75], lodDist: [20, 150], maxDist: 150, leafLum: 0.12, roughness: 0.65, leafAvg: [0.107, 0.124, 0.04], impostor: false },
   bush: { variants: 2, heights: [0.54, 0.54], radius: [0.42, 0.26], lodDist: [14, 80], maxDist: 80, leafLum: 0.09, roughness: 0.7, leafAvg: [0.108, 0.074, 0.014], impostor: false },
 };
@@ -84,20 +84,6 @@ function loadSpecies(id: SpeciesId): Promise<LoadedSpecies> {
               if (bake) {
                 geometry.setAttribute("aBake", bake);
                 geometry.deleteAttribute("color");
-              }
-              if (id === "spruce") {
-                // The scanned fir is a young, columnar tree. A grown Nordic spruce is a cone: wide
-                // skirt, pointed leader. Taper every LOD here so meshes and impostors agree.
-                const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
-                const h = SPECIES.spruce.heights[v] ?? SPECIES.spruce.heights[0];
-                for (let i = 0; i < pos.count; i++) {
-                  const t = Math.min(1, Math.max(0, pos.getY(i) / h));
-                  const f = 1.05 + (0.07 - 1.05) * Math.pow(t, 0.95);
-                  pos.setXYZ(i, pos.getX(i) * f, pos.getY(i), pos.getZ(i) * f);
-                }
-                pos.needsUpdate = true;
-                geometry.computeBoundingBox();
-                geometry.computeBoundingSphere();
               }
               const map = mat.map ?? null;
               if (map) {
