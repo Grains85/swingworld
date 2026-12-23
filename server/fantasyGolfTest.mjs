@@ -1,3 +1,4 @@
+import { computePlaysLikeDistance, computeWindAccel, generateHoleWind } from "../src/modes/fantasy/course/courseWind.ts";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
@@ -175,5 +176,19 @@ for (const [id] of allHoleSets) {
   assert.ok(GAME_EN[id], `${id} EN translation`);
 }
 
+// Verify Driving Range + Wind + Gimme launch options
+assert.ok(WORLD_CATALOG.games["driving-range"], "driving-range should be registered in WORLD_CATALOG.games");
+const calmW = generateHoleWind("calm", 1);
+assert.equal(calmW.speedMs, 0);
+const breezeW = generateHoleWind("breeze", 3);
+assert.ok(breezeW.speedMs >= 3.0 && breezeW.speedMs <= 5.0, "breeze wind should be 3-5 m/s");
+const windyW = generateHoleWind("windy", 5);
+assert.ok(windyW.speedMs >= 7.0 && windyW.speedMs <= 10.0, "windy wind should be 7-10 m/s");
+const wa = computeWindAccel(0, -40, windyW, false);
+assert.ok(Math.hypot(wa.ax, wa.az) > 0, "wind should apply aerodynamic force");
+const playsUp = computePlaysLikeDistance(150, 8, calmW, 0);
+assert.ok(playsUp > 155, "uphill plays longer");
+const playsDown = computePlaysLikeDistance(150, -8, calmW, 0);
+assert.ok(playsDown < 145, "downhill plays shorter");
 console.log(`fantasyGolfTest OK: 9 AAA 18-hole courses, ${totalHoles} holes (all Par 72), 3D heightfield/surfaces, scorecard, physics & 1-4P multiplayer verified!`);
 

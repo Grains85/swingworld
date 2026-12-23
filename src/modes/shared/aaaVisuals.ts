@@ -40,7 +40,7 @@ type PresetConfig = {
 
 const PRESETS: Record<AaaPreset, PresetConfig> = {
   "stadium-day": {
-    exposure: 1.04,
+    exposure: 1.10,
     envIntensity: 0.95,
     skyUrl: "/assets/skies/sky-stadium-day.webp",
     applyBackground: true,
@@ -174,7 +174,7 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
     ],
   },
   "countryside-golden": {
-    exposure: 1.03,
+    exposure: 1.11,
     envIntensity: 0.92,
     skyUrl: "/assets/skies/sky-countryside-golden.webp",
     applyBackground: true,
