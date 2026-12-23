@@ -47,9 +47,10 @@ const LINKS_GORSE = [C(0.32, 0.24, 0.035), C(0.22, 0.17, 0.045), C(0.15, 0.14, 0
 const CYPRESS_GREEN = [C(0.024, 0.064, 0.026), C(0.032, 0.078, 0.03), C(0.02, 0.052, 0.022)];
 
 const SIZE: Record<SpeciesId, [number, number]> = {
-  oak: [15.5, 21.5],
+  // oak: a low, broad dome; birch: the tallest and slimmest of the three
+  oak: [12.5, 17.5],
   maple: [12.5, 17],
-  birch: [14, 19.5],
+  birch: [15, 21.5],
   spruce: [16, 25],
   shrub: [2.6, 4.6],
   bush: [1.0, 1.9],

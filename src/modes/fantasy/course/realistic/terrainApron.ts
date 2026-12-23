@@ -18,6 +18,8 @@ export type TerrainApronOptions = {
   heightAt(x: number, z: number): number;
   waterLevel: number;
   hasWater: boolean;
+  /** The water of this hole is the open sea: low ground at the edge sinks back under it instead of forming a rim of land. */
+  openSea?: boolean;
 };
 
 export type TerrainApronHandle = { mesh: THREE.Mesh; dispose(): void };
@@ -90,6 +92,22 @@ export function buildRealisticTerrainApron(o: TerrainApronOptions, material: THR
 
   const count = ring.length;
   const rows = ROWS.length;
+  // Every stretch of the edge gets its own resting level: dry land settles under the horizon, a sea
+  // or low coastal edge sinks below the water. Blurred along the edge so the two meet in a shore.
+  const lowCoast: boolean[] = [];
+  const rest = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const hEdge = inset(ring[i], 0, ring[i]);
+    lowCoast[i] = o.hasWater && hEdge < o.waterLevel + (o.openSea ? 2.5 : 0.25);
+    rest[i] = lowCoast[i] ? o.waterLevel - 4 : settle;
+  }
+  const restSmooth = new Float32Array(count);
+  const BLUR = 9;
+  for (let i = 0; i < count; i++) {
+    let sum = 0;
+    for (let k = -BLUR; k <= BLUR; k++) sum += rest[(i + k + count) % count];
+    restSmooth[i] = sum / (BLUR * 2 + 1);
+  }
   const pos = new Float32Array(count * rows * 3);
   for (let i = 0; i < count; i++) {
     const p = ring[i];
@@ -102,13 +120,13 @@ export function buildRealisticTerrainApron(o: TerrainApronOptions, material: THR
       const d = ROWS[r];
       // the slope carries on and dies out over ~14 m ...
       let h = hEdge + slope * 14 * (1 - Math.exp(-d / 14));
-      // ... then the ground eases down to its resting level under the horizon
-      h += (settle - h) * smooth(12, 130, d);
+      // ... then the ground eases down to its resting level (quickly where that is under the sea)
+      h += (restSmooth[i] - h) * (lowCoast[i] ? smooth(1, 40, d) : smooth(12, 130, d));
       // gentle swells so the rim is not a ruled surface (none at the seam itself)
       const swell = (noise1(wrap * 37 + r * 0.6) - 0.5) * 2.6 + (noise1(wrap * 113 + r * 1.7) - 0.5) * 1.1;
       h += swell * smooth(2, 40, d) * (1 - 0.6 * smooth(90, 145, d));
       // sea bed stays sea bed
-      if (sea) h = Math.min(h, hEdge - d * 0.04);
+      if (sea) h = Math.min(h, hEdge - d * 0.06);
       const k = (r * count + i) * 3;
       pos[k] = p.x + p.nx * d;
       pos[k + 1] = h;

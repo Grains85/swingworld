@@ -40,6 +40,16 @@ export class RealisticSceneController {
   private fpsFrames = 0;
   private guardMs = 16.7;
   private guardSlowFrames = 0;
+  /** Cost of one whole frame (ms, CPU + GPU) above which 60 fps cannot be held. Public for live tuning and tests. */
+  guardBudgetMs = 15.5;
+  /** Frames left in the running cost probe (0 = not probing) and the cheapest frame it has seen. */
+  private guardProbe = 0;
+  private guardProbeMin = Infinity;
+  /** Frames to wait before the guard looks again. */
+  private guardHold = 0;
+  /** Result of the last probe (ms), -1 before the first one. */
+  guardLastCostMs = -1;
+  private readonly guardPx = new Uint8Array(4);
   private savedLights: SavedLight[] = [];
   private savedFog: THREE.Scene["fog"] = null;
   private savedEnvironment: THREE.Texture | null = null;
@@ -72,6 +82,11 @@ export class RealisticSceneController {
     return this.enabled;
   }
 
+  /** Current scale on the tree LOD distances (1 = as authored; lowered by the frame-time guard). */
+  get treeLodScale(): number {
+    return realisticView.lodScale;
+  }
+
   /** Switch the photoreal renderer on or off. `ownLights` are the stylised scene lights to mute. */
   setEnabled(enabled: boolean, ownLights: THREE.Light[]): void {
     if (enabled === this.enabled) {
@@ -87,6 +102,9 @@ export class RealisticSceneController {
     realisticView.ball.set(0, -1e4, 0);
     this.guardMs = 16.7;
     this.guardSlowFrames = 0;
+    this.guardProbe = 0;
+    this.guardHold = 0;
+    this.guardLastCostMs = -1;
     if (enabled) {
       if (realisticView.renderer) usePcfShadowType(realisticView.renderer);
       this.savedLights = ownLights.map((light) => ({ light, visible: light.visible }));
@@ -214,26 +232,59 @@ export class RealisticSceneController {
     this.dome?.update(renderer, this.camera, this.rotationY);
     this.shadows?.update(this.dt);
     this.frame.fogBaseY = realisticView.position.y - 6;
+    const probing = this.guardProbe > 0;
+    const t0 = probing ? now : 0;
     getRealisticPipeline(renderer).render(this.scene, this.camera, this.frame, this.dt);
+    if (probing) this.finishGuardProbe(renderer, t0);
   }
 
   /**
    * Frame-time guard. The interval between displayed frames is watched; if it stays above the 60 fps
-   * budget for two seconds the tree LOD distances are pulled in by 12 % (down to 55 %). It never goes
-   * back up within a scene, so the picture cannot pump. Intervals of 45 ms or more are a throttled or
-   * stepped page, not a slow GPU, and are ignored.
+   * budget for two seconds, the guard first measures what a frame really costs (see finishGuardProbe)
+   * and only if the frame itself is over budget pulls the tree LOD distances in by 12 % (down to
+   * 55 %; the trees cross-fade to their new LOD). It never goes back up within a scene, so the
+   * picture cannot pump. Intervals of 45 ms or more are a stepped or stalled page and are ignored.
    */
   private guardFrameTime(intervalMs: number): void {
     if (intervalMs <= 0 || intervalMs >= 45) return;
     this.guardMs += (intervalMs - this.guardMs) * 0.03;
+    if (this.guardHold > 0) {
+      this.guardHold--;
+      return;
+    }
     if (this.guardMs <= 18.6) {
       this.guardSlowFrames = 0;
       return;
     }
-    if (++this.guardSlowFrames < 120 || realisticView.lodScale <= 0.551) return;
-    realisticView.lodScale = Math.max(0.55, realisticView.lodScale * 0.88);
+    if (++this.guardSlowFrames < 120 || realisticView.lodScale <= 0.551 || this.guardProbe > 0) return;
+    this.guardProbe = 4;
+    this.guardProbeMin = Infinity;
+  }
+
+  /**
+   * Long intervals between frames do not prove a slow frame: a window in the background, a browser
+   * saving power or a 30 / 50 Hz screen all show the same thing while the GPU idles, and giving up
+   * tree detail would not buy one frame back. So before acting the guard times four frames from the
+   * start of rendering until the GPU has finished them (a one-pixel read-back makes it finish). The
+   * first also pays for work still queued and is dropped; the cheapest of the other three is the cost
+   * of a frame. Over budget: step the tree LOD down. Under budget: the display is the limit; leave
+   * the picture alone and look again in ten seconds.
+   */
+  private finishGuardProbe(renderer: THREE.WebGLRenderer, t0: number): void {
+    const gl = renderer.getContext();
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.guardPx);
+    const cost = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
+    if (this.guardProbe < 4) this.guardProbeMin = Math.min(this.guardProbeMin, cost);
+    if (--this.guardProbe > 0) return;
+    this.guardLastCostMs = this.guardProbeMin;
     this.guardSlowFrames = 0;
     this.guardMs = 16.7;
+    if (this.guardProbeMin > this.guardBudgetMs) {
+      realisticView.lodScale = Math.max(0.55, realisticView.lodScale * 0.88);
+      this.guardHold = 60;
+    } else {
+      this.guardHold = 600;
+    }
   }
 
   /**
@@ -266,7 +317,15 @@ export class RealisticSceneController {
     if (++this.fpsFrames % 20 === 0 && this.lastRenderer) {
       const c = this.lastRenderer.domElement;
       this.fpsEl.textContent =
-        this.fpsMs.toFixed(1) + " ms  " + (1000 / this.fpsMs).toFixed(0) + " fps  " + c.width + "x" + c.height + (realisticView.lodScale < 1 ? "  tree LOD " + Math.round(realisticView.lodScale * 100) + "%" : "");
+        this.fpsMs.toFixed(1) +
+        " ms  " +
+        (1000 / this.fpsMs).toFixed(0) +
+        " fps  " +
+        c.width +
+        "x" +
+        c.height +
+        (this.guardLastCostMs >= 0 ? "  frame " + this.guardLastCostMs.toFixed(1) + " ms" : "") +
+        (realisticView.lodScale < 1 ? "  tree LOD " + Math.round(realisticView.lodScale * 100) + "%" : "");
     }
   }
 
@@ -314,8 +373,11 @@ function createBallShade(): THREE.Mesh {
       varying vec2 vP;
       void main() {
         float r = length(vP);
-        float a = 1.0 - smoothstep(0.18, 1.0, r);
-        gl_FragColor = vec4(0.0, 0.0, 0.0, a * a * 0.62);
+        // where the ball touches the turf no light gets in at all: a small, crisp, near-black patch
+        // (about two thirds of the ball's radius) inside the wide soft shade of the sky it blocks
+        float contact = 1.0 - smoothstep(0.24, 0.31, r);
+        float soft = 1.0 - smoothstep(0.18, 1.0, r);
+        gl_FragColor = vec4(0.0, 0.0, 0.0, max(contact * 0.8, soft * soft * 0.6));
       }`,
   });
   const mesh = new THREE.Mesh(geo, mat);

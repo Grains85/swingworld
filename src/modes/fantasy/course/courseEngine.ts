@@ -53,6 +53,8 @@ type PlayerLie = {
 };
 
 const BASE_GRAVITY = 9.81;
+/** Radius of the drawn golf ball (m). */
+const BALL_RADIUS_M = 0.14;
 
 export class FantasyCourseMode implements GameMode {
   readonly id: CourseThemeId;
@@ -1494,6 +1496,7 @@ export class FantasyCourseMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     if (this.visualStyle === "realistic") {
+      this.seatBallOnSlope();
       this.realistic.setBall(this.ballMesh.position, 0.14, !this.inFlight);
       this.realistic.render(renderer);
       return;
@@ -1501,6 +1504,24 @@ export class FantasyCourseMode implements GameMode {
     this.aaa.ensure(renderer);
     renderer.toneMappingExposure = 1.12;
     renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Realistic only, drawing only. The simulation carries the ball a fixed 15 cm above the height
+   * field, which is right on level ground; on a slope the nearest point of the ground is closer than
+   * that, so on a steep bunker face or lip the 14 cm ball was drawn sunk a few centimetres into the
+   * turf. Raise the drawn ball until it just touches the slope. `ballPos`, and with it every bit of
+   * physics, scoring and lie, is left exactly as it was.
+   */
+  private seatBallOnSlope(): void {
+    this.ballMesh.position.copy(this.ballPos);
+    if (!this.field) return;
+    const off = this.ballPos.y - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
+    // only a ball lying or rolling on the ground (not in the air, not down in the cup)
+    if (off < 0.12 || off > 0.2) return;
+    const n = this.field.sampleNormal(this.ballPos.x, this.ballPos.z, this.tmpNormal);
+    const seated = BALL_RADIUS_M / Math.max(0.55, n.y) + 0.004;
+    if (seated > off) this.ballMesh.position.y = this.ballPos.y + (seated - off);
   }
 
   resize(width: number, height: number): void {

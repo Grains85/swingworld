@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { RealisticGroundData } from "./groundData";
 import { realisticPrePasses } from "./renderPipeline";
 import { REALISTIC_SUN_COLOR } from "./sky";
+import { REALISTIC_SKY } from "./assetManifest";
 import { realisticView, usePcfShadowType } from "./viewState";
 
 // ============================================================================
@@ -10,6 +11,11 @@ import { realisticView, usePcfShadowType } from "./viewState";
 //  - Schlick Fresnel, dual-layer scrolling ripple normals, sun glitter path
 //  - depth based absorption from the ground height map: clear shallows over the
 //    stony bed -> dark, humic Nordic lake water in the deep, soft shore contact
+//  - a living waterline: the edge breathes in and out and leaves lacy foam; on
+//    the sea (uSurf = 1) swell rolls in and breaks into foam lines over the shallows
+//  - Fresnel and sun glitter that hold up in a low sun: wave slopes keep distant
+//    water from turning into a perfect mirror, and the glitter path widens away
+//    from the eye instead of thinning out
 // ============================================================================
 
 /** Layer used by objects that are skipped in the mirrored reflection pass (3D grass). */
@@ -96,6 +102,8 @@ uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uBodyColor;
 uniform vec3 uWindDir;
+uniform vec3 uSkyLight;
+uniform float uSurf;
 varying vec4 vReflUv;
 varying vec3 vWPos;
 void main() {
@@ -107,8 +115,12 @@ void main() {
   vec2 uv2 = vWPos.xz / 3.1 + vec2(-wind.y, wind.x) * uTime * 0.011 + wind * uTime * 0.02;
   vec2 r1 = texture2D(tRipple, uv1).rg * 2.0 - 1.0;
   vec2 r2 = texture2D(tRipple, uv2).rg * 2.0 - 1.0;
-  float calm = mix(1.0, 0.4, smoothstep(40.0, 260.0, dist));
+  float far = smoothstep(40.0, 260.0, dist);
+  float calm = mix(1.0, 0.4, far);
   vec2 n2 = (r1 * 0.62 + r2 * 0.38) * (0.1 + 0.16 * uWindDir.z) * calm;
+  // open sea: long swell under the ripples
+  vec2 r0 = texture2D(tRipple, vWPos.xz / 43.0 + wind * uTime * 0.006).rg * 2.0 - 1.0;
+  n2 += r0 * (0.1 * uSurf) * mix(1.0, 0.55, far);
   vec3 N = normalize(vec3(n2.x, 1.0, n2.y));
 
   float bed = texture2D(tHeight, vWPos.xz * uHeightUv.xy + uHeightUv.zw).r + uHeightBase;
@@ -116,6 +128,11 @@ void main() {
 
   float cosT = max(dot(N, V), 0.0);
   float fres = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
+  // Far away each pixel holds many wave facets, most of them tilted towards the eye: the average
+  // Fresnel of a ruffled surface never reaches the 100 % of a flat mirror. Without this the water
+  // near the horizon is a strip of pure sky, and in a low sun a strip of pure glare.
+  float fresCap = mix(1.0, mix(0.72, 0.56, uSurf), far * (0.5 + 0.5 * uWindDir.z));
+  fres = min(fres, fresCap);
 
   vec4 ruv = vReflUv;
   ruv.xy += N.xz * 0.55 * ruv.w * clamp(8.0 / dist, 0.05, 1.0);
@@ -124,7 +141,8 @@ void main() {
   // sun glitter path (tight lobe broken up by the ripples)
   vec3 H = normalize(V + uSunDir);
   float nh = max(dot(N, H), 0.0);
-  float glint = pow(nh, 1400.0) * 60.0 + pow(nh, 220.0) * 1.2;
+  // near the eye single facets flash; further out thousands of them merge into a broad, softer road of light
+  float glint = pow(nh, mix(1400.0, 420.0, far)) * mix(60.0, 16.0, far) + pow(nh, mix(220.0, 70.0, far)) * mix(1.2, 2.2, far);
   vec3 sun = uSunColor * min(glint, 40.0) * fres;
 
   // optical path through the water down to the bed and back
@@ -132,9 +150,27 @@ void main() {
   float trans = exp(-path * 1.35);
   vec3 body = uBodyColor * (1.0 - exp(-path * 2.2));
 
+  // ---- the waterline ----
+  float shoreN = texture2D(tRipple, vWPos.xz / 6.1 + wind * uTime * 0.008).r;
+  // the edge runs up the shore and falls back (slow on the sea, a quick lap on a lake)
+  float swash = 0.5 + 0.5 * sin(uTime * mix(1.1, 0.6, uSurf) + shoreN * 5.0 + vWPos.x * 0.06 + vWPos.z * 0.045);
+  float zone = mix(0.07, 0.5, uSurf) * (0.4 + 0.6 * swash);
+  float edge = 1.0 - smoothstep(0.0, zone, depth);
+  float lace = texture2D(tRipple, vWPos.xz / 1.9 + wind * uTime * 0.025).g * 0.6 + texture2D(tRipple, vWPos.xz / 0.67 - wind * uTime * 0.018).r * 0.4;
+  float foam = edge * smoothstep(0.34, 0.62, lace + edge * 0.5) * mix(0.3, 0.95, uSurf);
+  // breakers: crests roll in over the shallows and tip into foam before they reach the shore
+  float crestPhase = depth * 2.4 + uTime * 0.45 + shoreN * 3.0;
+  float crest = pow(max(0.0, sin(crestPhase)), 7.0);
+  foam += crest * smoothstep(2.6, 0.7, depth) * smoothstep(0.08, 0.45, depth) * smoothstep(0.3, 0.58, lace) * 0.85 * uSurf;
+  foam = clamp(foam, 0.0, 1.0);
+  // foam is a white diffuser lit by the sun and the sky
+  vec3 foamCol = (uSunColor * max(uSunDir.y, 0.08) + uSkyLight) * (0.8 * 0.3183);
+
   float shore = smoothstep(0.0, 0.05, depth);
   vec3 col = refl * fres + sun + body * (1.0 - fres);
   float alpha = 1.0 - (1.0 - fres) * trans;
+  col = mix(col, foamCol, foam);
+  alpha = max(alpha, foam);
   alpha *= shore;
   gl_FragColor = vec4(col * shore, alpha);
 }
@@ -153,6 +189,8 @@ export function buildRealisticWater(
   centerX: number,
   centerZ: number,
   bodyColor: [number, number, number] = [0.03, 0.052, 0.046],
+  /** 0 = still lake, 1 = open sea (swell, surf and foam lines over the shallows) */
+  surf = 0,
 ): RealisticWaterHandle {
   const geo = new THREE.PlaneGeometry(sizeX, sizeZ, 1, 1);
   geo.rotateX(-Math.PI / 2);
@@ -174,6 +212,8 @@ export function buildRealisticWater(
       uSunColor: { value: REALISTIC_SUN_COLOR.clone() },
       uBodyColor: { value: new THREE.Color(bodyColor[0], bodyColor[1], bodyColor[2]) },
       uWindDir: { value: new THREE.Vector3(0.8, 0.6, 0.5) },
+      uSkyLight: { value: new THREE.Vector3(REALISTIC_SKY.skyIrradiance[0], REALISTIC_SKY.skyIrradiance[1], REALISTIC_SKY.skyIrradiance[2]).multiplyScalar(REALISTIC_SKY.fillGain) },
+      uSurf: { value: surf },
     },
     transparent: true,
     depthWrite: true,

@@ -40,12 +40,12 @@ type SpeciesDef = {
 const SPECIES: Record<SpeciesId, SpeciesDef> = {
   // Full-grown broadleaf: all three are the Poly Haven jacaranda_tree skeleton, dressed with the
   // leaf shapes of each species (outline drawn in the asset pipeline, filled with a scanned leaf
-  // surface) and with the crown narrowed by a different amount (the maple is mirrored, the birch
-  // also gets pale bark). lodDist is multiplied by
+  // surface; the birch also gets pale bark) and given its own build by CROWN_SHAPES below; heights
+  // and radius here are measured after that shaping. lodDist is multiplied by
   // scale / 3.4 and these models are native size (scale ~ 1), hence the large numbers.
-  oak: { variants: 1, heights: [19.47], radius: [7.97], lodDist: [85, 215], maxDist: 2000, leafLum: 0.127, roughness: 0.62, leafAvg: [0.125, 0.148, 0.021], impostor: true, impostorLod: 0 },
-  maple: { variants: 1, heights: [18.3], radius: [6.8], lodDist: [85, 215], maxDist: 2000, leafLum: 0.122, roughness: 0.62, leafAvg: [0.119, 0.142, 0.019], impostor: true, impostorLod: 0 },
-  birch: { variants: 1, heights: [19.47], radius: [5.54], lodDist: [85, 215], maxDist: 2000, leafLum: 0.122, roughness: 0.6, leafAvg: [0.119, 0.143, 0.019], impostor: true, impostorLod: 0 },
+  oak: { variants: 1, heights: [16.6], radius: [9.4], lodDist: [85, 215], maxDist: 2000, leafLum: 0.127, roughness: 0.62, leafAvg: [0.125, 0.148, 0.021], impostor: true, impostorLod: 0 },
+  maple: { variants: 1, heights: [17.4], radius: [7.3], lodDist: [85, 215], maxDist: 2000, leafLum: 0.122, roughness: 0.62, leafAvg: [0.119, 0.142, 0.019], impostor: true, impostorLod: 0 },
+  birch: { variants: 1, heights: [23.3], radius: [4.6], lodDist: [85, 215], maxDist: 2000, leafLum: 0.122, roughness: 0.6, leafAvg: [0.119, 0.143, 0.019], impostor: true, impostorLod: 0 },
   spruce: { variants: 2, heights: [17, 17], radius: [3.44, 3.62], lodDist: [48, 118], maxDist: 2000, leafLum: 0.085, roughness: 0.7, leafAvg: [0.074, 0.102, 0.025], impostor: true, impostorLod: 0 },
   shrub: { variants: 3, heights: [2.34, 1.99, 1.68], radius: [0.98, 0.76, 0.75], lodDist: [20, 150], maxDist: 150, leafLum: 0.12, roughness: 0.65, leafAvg: [0.107, 0.124, 0.04], impostor: false },
   bush: { variants: 2, heights: [0.54, 0.54], radius: [0.42, 0.26], lodDist: [14, 80], maxDist: 80, leafLum: 0.09, roughness: 0.7, leafAvg: [0.108, 0.074, 0.014], impostor: false },
@@ -68,6 +68,103 @@ export type ForestInstance = {
   /** 0 = keep the scanned green, 1 = fully recoloured */
   tintAmount: number;
 };
+
+// ---------------------------------------------------------------------------
+// Species architecture. Oak, maple and birch are dressed scans of one skeleton
+// (Poly Haven has a single CC0 full-grown broadleaf); with only the leaves and a
+// mirror between them, a stand of the three read as one tree repeated. Each
+// species now gets its own build, applied as a space warp to every LOD when the
+// model loads (trunk, limbs and leaf cards move together, so the LODs, the far
+// billboards baked from them and the shadows all agree):
+//   oak   - stout and wide, a low dome as broad as it is tall; heavy kinked
+//           limbs that reach out level and sag at the ends
+//   maple - upswept limbs under a dense egg-shaped crown, turned a third of a
+//           turn and wound the other way so its forks never line up with the oak's
+//   birch - tall and narrow on drawn-together, sinuous stems, with pendulous
+//           twig ends hanging from an airy crown
+// ---------------------------------------------------------------------------
+const SKELETON_HEIGHT = 19.5;
+export type CrownShape = (p: THREE.Vector3, n: THREE.Vector3) => void;
+
+function turnY(v: THREE.Vector3, a: number): void {
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  const x = v.x * c + v.z * s;
+  v.z = -v.x * s + v.z * c;
+  v.x = x;
+}
+function sstep(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+export const CROWN_SHAPES: Partial<Record<SpeciesId, CrownShape>> = {
+  oak(p, n) {
+    const hn = Math.min(1.1, Math.max(0, p.y / SKELETON_HEIGHT));
+    const twist = 0.9 * hn;
+    turnY(p, twist);
+    turnY(n, twist);
+    const kink = sstep(0.12, 0.5, hn);
+    p.x += 0.45 * Math.sin(p.y * 0.85 + 1.3) * kink;
+    p.z += 0.4 * Math.sin(p.y * 0.7 + 4.0) * kink;
+    const out = Math.max(0, Math.hypot(p.x, p.z) - 2.2);
+    const sxz = 1.08 + 0.12 * sstep(0.15, 0.45, hn);
+    const sy = 0.84;
+    p.x *= sxz;
+    p.z *= sxz;
+    p.y = p.y * sy - 0.1 * Math.pow(out, 1.35) * (1 - 0.5 * hn);
+    n.set(n.x / sxz, n.y / sy, n.z / sxz).normalize();
+  },
+  maple(p, n) {
+    const hn = Math.min(1.1, Math.max(0, p.y / SKELETON_HEIGHT));
+    const twist = 2.2 - 1.5 * hn;
+    turnY(p, twist);
+    turnY(n, twist);
+    const r = Math.hypot(p.x, p.z);
+    const egg = 0.72 + 0.36 * Math.sin(Math.PI * Math.min(1, Math.max(0, (hn - 0.08) / 0.98)));
+    const sy = 0.9;
+    p.x *= egg;
+    p.z *= egg;
+    p.y = (p.y + 0.2 * r * sstep(0.15, 0.4, hn)) * sy;
+    n.set(n.x / egg, n.y / sy + 0.15, n.z / egg).normalize();
+  },
+  birch(p, n) {
+    const hn = Math.min(1.1, Math.max(0, p.y / SKELETON_HEIGHT));
+    const twist = 4.0 + 2.4 * hn;
+    turnY(p, twist);
+    turnY(n, twist);
+    const narrow = 0.54 + 0.2 * sstep(0.15, 0.5, hn);
+    p.x *= narrow;
+    p.z *= narrow;
+    const out = Math.max(0, Math.hypot(p.x, p.z) - 0.9);
+    const sy = 1.16;
+    p.y = p.y * sy - 0.34 * Math.pow(out, 1.5) * sstep(0.2, 0.45, hn);
+    p.x += 0.7 * Math.sin(hn * 3.6 + 0.4) * hn;
+    p.z += 0.5 * Math.sin(hn * 2.7 + 2.0) * hn;
+    n.set(n.x / narrow, n.y / sy - 0.12 * Math.min(1, out), n.z / narrow).normalize();
+  },
+};
+
+function shapeGeometry(geometry: THREE.BufferGeometry, shape: CrownShape): void {
+  if (geometry.userData.crownShaped) return;
+  geometry.userData.crownShaped = true;
+  const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
+  const nrm = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    if (nrm) n.fromBufferAttribute(nrm, i);
+    else n.set(0, 1, 0);
+    shape(p, n);
+    pos.setXYZ(i, p.x, p.y, p.z);
+    if (nrm) nrm.setXYZ(i, n.x, n.y, n.z);
+  }
+  pos.needsUpdate = true;
+  if (nrm) nrm.needsUpdate = true;
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+}
 
 type LoadedPrim = { geometry: THREE.BufferGeometry; kind: "leaf" | "wood"; map: THREE.Texture | null; normalMap: THREE.Texture | null };
 type LoadedSpecies = { lods: LoadedPrim[][][] }; // [variant][lod][prim]
@@ -93,6 +190,8 @@ function loadSpecies(id: SpeciesId): Promise<LoadedSpecies> {
               if (!mesh.isMesh) return;
               const mat = mesh.material as THREE.MeshStandardMaterial;
               const geometry = mesh.geometry;
+              const shape = CROWN_SHAPES[id];
+              if (shape) shapeGeometry(geometry, shape);
               const bake = geometry.getAttribute("color");
               if (bake) {
                 geometry.setAttribute("aBake", bake);
@@ -119,7 +218,31 @@ function loadSpecies(id: SpeciesId): Promise<LoadedSpecies> {
   return p;
 }
 
+// LOD changes are cross-faded, never swapped: for the length of the fade the tree is drawn in both
+// LODs through complementary screen-door masks (one keeps the pixels the other drops), so at no
+// moment is there a hole or a doubled crown. aFade > 0 : coming in (1 = fully there), < 0 : going out.
+const FADE_FRAG = /* glsl */ `
+{
+  float fadeNoise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  if (vFade >= 0.0 ? fadeNoise >= vFade : fadeNoise < -vFade) discard;
+}
+`;
+const FADE_VERT_PARS = /* glsl */ `
+#ifdef USE_INSTANCING
+attribute float aFade;
+#endif
+varying float vFade;
+`;
+const FADE_VERT = /* glsl */ `
+#ifdef USE_INSTANCING
+vFade = aFade;
+#else
+vFade = 1.0;
+#endif
+`;
+
 const WIND_VERT_PARS = /* glsl */ `
+${FADE_VERT_PARS}
 attribute vec4 aBake;
 uniform float uTime;
 uniform vec3 uWind; // xz direction, strength
@@ -130,6 +253,7 @@ varying float vLeafRand;
 
 const WIND_VERT = /* glsl */ `
 #include <begin_vertex>
+${FADE_VERT}
 vBakeAo = aBake.r;
 vLeafRand = aBake.g;
 {
@@ -209,8 +333,9 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform float uLeafLum;\nuniform float uAlphaMip;\nvarying float vBakeAo;\nvarying float vLeafRand;\nvarying float vTintAmount;",
+        "#include <common>\nuniform float uLeafLum;\nuniform float uAlphaMip;\nvarying float vBakeAo;\nvarying float vLeafRand;\nvarying float vTintAmount;\nvarying float vFade;",
       )
+      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n" + FADE_FRAG)
       .replace("#include <uv_pars_fragment>", "#include <uv_pars_fragment>\n" + LEAF_FACET_PARS)
       .replace(
         "#include <color_fragment>",
@@ -264,7 +389,7 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-leaf-v3";
+  mat.customProgramCacheKey = () => "realistic-leaf-v4";
   return mat;
 }
 
@@ -284,14 +409,15 @@ function makeWoodMaterial(prim: LoadedPrim, shared: SharedUniforms, size: THREE.
       .replace("#include <common>", "#include <common>\n" + WIND_VERT_PARS)
       .replace("#include <begin_vertex>", WIND_VERT);
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vBakeAo;\nvarying float vLeafRand;")
+      .replace("#include <common>", "#include <common>\nvarying float vBakeAo;\nvarying float vLeafRand;\nvarying float vFade;")
+      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n" + FADE_FRAG)
       .replace("#include <color_fragment>", "diffuseColor.rgb *= mix(0.75, 1.0, vBakeAo) * 1.25;")
       .replace(
         "#include <lights_fragment_end>",
         "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.7, 1.0, vBakeAo);\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vBakeAo);",
       );
   };
-  mat.customProgramCacheKey = () => "realistic-wood-v1" + (prim.normalMap ? "n" : "");
+  mat.customProgramCacheKey = () => "realistic-wood-v2" + (prim.normalMap ? "n" : "");
   return mat;
 }
 
@@ -302,6 +428,13 @@ function makeWoodMaterial(prim: LoadedPrim, shared: SharedUniforms, size: THREE.
 // The quad faces whichever camera renders it, so the shadow cascades and the
 // water mirror get a correct silhouette for free.
 // ---------------------------------------------------------------------------
+/** Seconds a tree takes to cross-fade from one LOD to the next. */
+const FADE_SECONDS = 0.45;
+/** A tree moves to a coarser LOD only beyond 106 % of the switch distance and back inside 94 %. */
+const LOD_OUT = 1.06;
+const LOD_IN = 0.94;
+/** A camera move of more than this in one frame is a cut. */
+const CAMERA_CUT_M = 18;
 const IMPOSTOR_VIEWS = 8;
 const IMPOSTOR_TILE = 384;
 
@@ -482,6 +615,7 @@ function bakeImpostor(renderer: THREE.WebGLRenderer, id: SpeciesId, variant: num
 }
 
 const IMPOSTOR_VERT_PARS = /* glsl */ `
+${FADE_VERT_PARS}
 attribute float aYaw;
 uniform vec3 uImp; // half width, height, y offset (native units)
 varying vec3 vImpRight;
@@ -503,6 +637,7 @@ const IMPOSTOR_PROJECT = /* glsl */ `
   #endif
   vec4 mvPosition = viewMatrix * vec4(impWorld, 1.0);
   gl_Position = projectionMatrix * mvPosition;
+  ${FADE_VERT}
 `;
 
 function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardMaterial; depth: THREE.MeshDepthMaterial } {
@@ -517,7 +652,8 @@ function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardM
       .replace("#include <project_vertex>", IMPOSTOR_PROJECT)
       .replace("#include <worldpos_vertex>", "vec4 worldPosition = vec4(impWorld, 1.0);");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D tImpNormal;\nvarying vec3 vImpRight;\nvarying vec3 vImpToCam;")
+      .replace("#include <common>", "#include <common>\nuniform sampler2D tImpNormal;\nvarying vec3 vImpRight;\nvarying vec3 vImpToCam;\nvarying float vFade;")
+      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n" + FADE_FRAG)
       .replace(
         "#include <map_fragment>",
         /* glsl */ `
@@ -555,7 +691,7 @@ function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardM
         "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.25, 1.0, impAo * impAo);\nreflectedLight.indirectSpecular *= mix(0.25, 1.0, impAo * impAo);",
       );
   };
-  color.customProgramCacheKey = () => "realistic-impostor-v2";
+  color.customProgramCacheKey = () => "realistic-impostor-v3";
   const depth = new THREE.MeshDepthMaterial({ map: bake.texture, alphaTest: 0.38 });
   depth.onBeforeCompile = (shader) => {
     shader.uniforms.uImp = uImp;
@@ -563,7 +699,7 @@ function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardM
       .replace("#include <common>", "#include <common>\n" + IMPOSTOR_VERT_PARS)
       .replace("#include <project_vertex>", IMPOSTOR_PROJECT);
   };
-  depth.customProgramCacheKey = () => "realistic-impostor-depth-v1";
+  depth.customProgramCacheKey = () => "realistic-impostor-depth-v2";
   return { color, depth };
 }
 
@@ -579,11 +715,15 @@ function getImpostorQuad(): THREE.BufferGeometry {
   return g;
 }
 
-type LodMesh = { mesh: THREE.InstancedMesh; isLeaf: boolean; tintAmount: THREE.InstancedBufferAttribute | null; yaw: THREE.InstancedBufferAttribute | null };
+type LodMesh = { mesh: THREE.InstancedMesh; isLeaf: boolean; tintAmount: THREE.InstancedBufferAttribute | null; yaw: THREE.InstancedBufferAttribute | null; fade: THREE.InstancedBufferAttribute };
 type VariantGroup = {
   species: SpeciesId;
   instances: ForestInstance[];
   matrices: THREE.Matrix4[];
+  /** LOD each tree is drawn in (-1 = out of range), the one it is fading from, and the fade 0..1 (1 = settled). */
+  lod: Int8Array;
+  prev: Int8Array;
+  fade: Float32Array;
   lods: LodMesh[][]; // [lod][prim]; lods[2] holds the impostor billboard once baked
   impostorSource?: { prims: LoadedPrim[]; variant: number } | null;
 };
@@ -634,7 +774,7 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
               dummy.updateMatrix();
               return dummy.matrix.clone();
             });
-            const vg: VariantGroup = { species, instances: mine, matrices, lods: [] };
+            const vg: VariantGroup = { species, instances: mine, matrices, lods: [], lod: new Int8Array(mine.length).fill(-1), prev: new Int8Array(mine.length).fill(-1), fade: new Float32Array(mine.length).fill(1) };
             for (let l = 0; l < 2; l++) {
               const prims = loaded.lods[v][l] ?? [];
               vg.lods[l] = prims.map((prim) => {
@@ -658,8 +798,11 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
                   mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
                 }
                 mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+                const fade = new THREE.InstancedBufferAttribute(new Float32Array(mine.length).fill(1), 1);
+                fade.setUsage(THREE.DynamicDrawUsage);
+                geometry.setAttribute("aFade", fade);
                 group.add(mesh);
-                return { mesh, isLeaf, tintAmount, yaw: null };
+                return { mesh, isLeaf, tintAmount, yaw: null, fade };
               });
             }
             vg.lods[2] = [];
@@ -673,6 +816,10 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
   }
 
   const counts = [0, 0, 0];
+  let anyFading = false;
+  let firstAssign = true;
+  let lastT = -1;
+  const lastCam = new THREE.Vector3(1e9, 1e9, 1e9);
   const ensureImpostor = (vg: VariantGroup): void => {
     const src = vg.impostorSource;
     const renderer = realisticView.renderer;
@@ -692,31 +839,79 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(vg.instances.length * 3), 3);
     const yaw = new THREE.InstancedBufferAttribute(new Float32Array(vg.instances.length), 1);
     geometry.setAttribute("aYaw", yaw);
+    const fade = new THREE.InstancedBufferAttribute(new Float32Array(vg.instances.length).fill(1), 1);
+    fade.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute("aFade", fade);
     group.add(mesh);
-    vg.lods[2] = [{ mesh, isLeaf: true, tintAmount: null, yaw }];
+    vg.lods[2] = [{ mesh, isLeaf: true, tintAmount: null, yaw, fade }];
   };
-  const assignLods = (cam: THREE.Vector3): void => {
+  /** Draw tree `i` of the group in LOD `lod` with the given fade value (see FADE_FRAG). */
+  const emit = (vg: VariantGroup, def: SpeciesDef, i: number, lod: number, fade: number): void => {
+    if (lod < 0) return;
+    const inst = vg.instances[i];
+    const slot = counts[lod]++;
+    for (const lm of vg.lods[lod]) {
+      lm.mesh.setMatrixAt(slot, vg.matrices[i]);
+      lm.fade.setX(slot, fade);
+      if (lm.yaw && lm.mesh.instanceColor) {
+        const a = inst.tintAmount;
+        lm.mesh.instanceColor.setXYZ(slot, def.leafAvg[0] * (1 - a) + inst.tint.r * a, def.leafAvg[1] * (1 - a) + inst.tint.g * a, def.leafAvg[2] * (1 - a) + inst.tint.b * a);
+        lm.yaw.setX(slot, inst.rotY);
+      } else if (lm.isLeaf && lm.mesh.instanceColor && lm.tintAmount) {
+        lm.mesh.instanceColor.setXYZ(slot, inst.tint.r, inst.tint.g, inst.tint.b);
+        lm.tintAmount.setX(slot, inst.tintAmount);
+      }
+    }
+  };
+  /**
+   * Decide every tree's LOD. A tree changes LOD only once it is clearly past the switch distance
+   * (6 % either side, so a tree sitting on the line does not flicker) and then cross-fades over
+   * FADE_SECONDS. `snap` skips the fades: the first frame, and after a camera cut.
+   */
+  const assignLods = (cam: THREE.Vector3, dt: number, snap: boolean): void => {
+    anyFading = false;
+    const step = dt / FADE_SECONDS;
     for (const vg of groups) {
       const def = SPECIES[vg.species];
       ensureImpostor(vg);
+      const hasImpostor = vg.lods[2].length > 0;
       counts[0] = counts[1] = counts[2] = 0;
       for (let i = 0; i < vg.instances.length; i++) {
         const inst = vg.instances[i];
         const d = Math.hypot(inst.x - cam.x, inst.z - cam.z, inst.y - cam.y);
-        if (d > def.maxDist) continue;
+        if (d > def.maxDist) {
+          vg.lod[i] = -1;
+          vg.fade[i] = 1;
+          continue;
+        }
         const sizeBias = (inst.scale / 3.4) * realisticView.lodScale;
-        const lod = d < def.lodDist[0] * sizeBias ? 0 : d < def.lodDist[1] * sizeBias ? 1 : 2;
-        const slot = counts[lod]++;
-        for (const lm of vg.lods[lod]) {
-          lm.mesh.setMatrixAt(slot, vg.matrices[i]);
-          if (lm.yaw && lm.mesh.instanceColor) {
-            const a = inst.tintAmount;
-            lm.mesh.instanceColor.setXYZ(slot, def.leafAvg[0] * (1 - a) + inst.tint.r * a, def.leafAvg[1] * (1 - a) + inst.tint.g * a, def.leafAvg[2] * (1 - a) + inst.tint.b * a);
-            lm.yaw.setX(slot, inst.rotY);
-          } else if (lm.isLeaf && lm.mesh.instanceColor && lm.tintAmount) {
-            lm.mesh.instanceColor.setXYZ(slot, inst.tint.r, inst.tint.g, inst.tint.b);
-            lm.tintAmount.setX(slot, inst.tintAmount);
-          }
+        const t0 = def.lodDist[0] * sizeBias;
+        const t1 = def.lodDist[1] * sizeBias;
+        const cur = vg.lod[i];
+        let want: number;
+        if (cur < 0 || snap) want = d < t0 ? 0 : d < t1 ? 1 : 2;
+        else if (cur === 0) want = d > t0 * LOD_OUT ? (d > t1 * LOD_OUT ? 2 : 1) : 0;
+        else if (cur === 1) want = d < t0 * LOD_IN ? 0 : d > t1 * LOD_OUT ? 2 : 1;
+        else want = d < t1 * LOD_IN ? (d < t0 * LOD_IN ? 0 : 1) : 2;
+        if (snap) {
+          vg.lod[i] = want;
+          vg.fade[i] = 1;
+        } else if (vg.fade[i] < 1) {
+          vg.fade[i] = Math.min(1, vg.fade[i] + step);
+        } else if (want !== cur) {
+          // both ends of a cross-fade must be drawable (the far billboards are baked a frame or two in)
+          const canFade = cur >= 0 && (hasImpostor || (want !== 2 && cur !== 2));
+          vg.prev[i] = cur;
+          vg.lod[i] = want;
+          vg.fade[i] = canFade ? Math.min(1, step) : 1;
+        }
+        const f = vg.fade[i];
+        if (f < 1) {
+          anyFading = true;
+          emit(vg, def, i, vg.lod[i], Math.max(0.002, f));
+          emit(vg, def, i, vg.prev[i], -Math.max(0.002, f));
+        } else {
+          emit(vg, def, i, vg.lod[i], 1);
         }
       }
       for (let l = 0; l < 3; l++) {
@@ -724,6 +919,7 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
           lm.mesh.count = counts[l];
           lm.mesh.visible = counts[l] > 0;
           lm.mesh.instanceMatrix.needsUpdate = true;
+          lm.fade.needsUpdate = true;
           if (lm.mesh.instanceColor) lm.mesh.instanceColor.needsUpdate = true;
           if (lm.tintAmount) lm.tintAmount.needsUpdate = true;
           if (lm.yaw) lm.yaw.needsUpdate = true;
@@ -735,13 +931,19 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
   return {
     group,
     update(t: number) {
+      const dt = lastT < 0 ? 0 : Math.min(0.1, Math.max(0, t - lastT));
+      lastT = t;
       shared.uTime.value = t;
       shared.uWind.value.set(realisticView.windDir.x, realisticView.windDir.y, realisticView.wind);
       const cam = realisticView.position;
-      if (forceLod || cam.distanceToSquared(lastLodPos) > 4 || lastLodScale !== realisticView.lodScale) {
+      // a camera cut (tee view -> green view, next shot) is not a move: no fades across it
+      const cut = cam.distanceToSquared(lastCam) > CAMERA_CUT_M * CAMERA_CUT_M;
+      lastCam.copy(cam);
+      if (forceLod || anyFading || cut || cam.distanceToSquared(lastLodPos) > 4 || lastLodScale !== realisticView.lodScale) {
         lastLodScale = realisticView.lodScale;
         lastLodPos.copy(cam);
-        assignLods(cam);
+        assignLods(cam, dt, cut || firstAssign);
+        firstAssign = false;
         // keep retrying until the far-tree impostors could be baked (needs the renderer)
         forceLod = groups.some((vg) => vg.impostorSource && vg.lods[2].length === 0);
       }

@@ -844,10 +844,12 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
+  // open sea on the coastal holes (swell and surf), a gently lapping edge on burns, ponds and lakes
+  const openSea = Boolean(hole.coastal) || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll";
   if (realisticGround && realisticTerrain) {
     // Realistic only: the ground carries on past the edge of the playable height field (visual, no collider)
     const apron = buildRealisticTerrainApron(
-      { minX: bounds.minX, maxX: bounds.maxX, minZ: bounds.minZ, maxZ: bounds.maxZ, heightAt: realisticGround.heightAt, waterLevel: realisticGround.waterLevel, hasWater: realisticGround.hasWater },
+      { minX: bounds.minX, maxX: bounds.maxX, minZ: bounds.minZ, maxZ: bounds.maxZ, heightAt: realisticGround.heightAt, waterLevel: realisticGround.waterLevel, hasWater: realisticGround.hasWater, openSea },
       realisticTerrain.material,
     );
     group.add(apron.mesh);
@@ -888,7 +890,9 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       disposables.push(waterTex);
     }
     if (isRealistic && realisticGround) {
-      realisticWater = buildRealisticWater(realisticGround, width + 140, depth + 140, centerX, centerZ, realisticBiome?.water.bodyColor);
+      // the open sea runs on to the horizon; a lake only needs to cover its own basin
+      const reach = openSea ? 1700 : 140;
+      realisticWater = buildRealisticWater(realisticGround, width + reach, depth + reach, centerX, centerZ, realisticBiome?.water.bodyColor, openSea ? 1 : 0.12);
       group.add(realisticWater.mesh);
       disposables.push(realisticWater);
       waterMesh = realisticWater.mesh;
