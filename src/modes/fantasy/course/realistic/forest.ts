@@ -27,12 +27,17 @@ type SpeciesDef = {
   leafAvg: [number, number, number];
   /** far trees are drawn as baked 8-view billboards beyond lodDist[1] */
   impostor: boolean;
+  /** bake the billboards from this LOD (default 1) */
+  impostorLod?: 0 | 1;
 };
 
 const SPECIES: Record<SpeciesId, SpeciesDef> = {
-  oak: { variants: 1, heights: [5.03], radius: [2.41], lodDist: [27, 68], maxDist: 2000, leafLum: 0.085, roughness: 0.62, leafAvg: [0.073, 0.089, 0.012], impostor: true },
-  maple: { variants: 1, heights: [3.41], radius: [2.1], lodDist: [27, 68], maxDist: 2000, leafLum: 0.085, roughness: 0.62, leafAvg: [0.073, 0.089, 0.012], impostor: true },
-  birch: { variants: 1, heights: [4.56], radius: [2.15], lodDist: [27, 68], maxDist: 2000, leafLum: 0.15, roughness: 0.6, leafAvg: [0.114, 0.162, 0.04], impostor: true },
+  // Full-grown broadleaf: all three are the Poly Haven jacaranda_tree with the crown narrowed by a
+  // different amount in the asset pipeline (the birch also gets pale bark). lodDist is multiplied by
+  // scale / 3.4 and these models are native size (scale ~ 1), hence the large numbers.
+  oak: { variants: 1, heights: [19.47], radius: [7.97], lodDist: [150, 300], maxDist: 2000, leafLum: 0.19, roughness: 0.62, leafAvg: [0.181, 0.22, 0.056], impostor: true, impostorLod: 0 },
+  maple: { variants: 1, heights: [18.3], radius: [6.8], lodDist: [150, 300], maxDist: 2000, leafLum: 0.19, roughness: 0.62, leafAvg: [0.18, 0.22, 0.056], impostor: true, impostorLod: 0 },
+  birch: { variants: 1, heights: [19.47], radius: [5.54], lodDist: [150, 300], maxDist: 2000, leafLum: 0.19, roughness: 0.6, leafAvg: [0.183, 0.221, 0.057], impostor: true, impostorLod: 0 },
   spruce: { variants: 2, heights: [18.93, 14.06], radius: [3.27, 3.03], lodDist: [30, 72], maxDist: 2000, leafLum: 0.13, roughness: 0.7, leafAvg: [0.115, 0.16, 0.042], impostor: true },
   shrub: { variants: 3, heights: [2.34, 1.99, 1.68], radius: [0.98, 0.76, 0.75], lodDist: [20, 150], maxDist: 150, leafLum: 0.12, roughness: 0.65, leafAvg: [0.107, 0.124, 0.04], impostor: false },
   bush: { variants: 2, heights: [0.54, 0.54], radius: [0.42, 0.26], lodDist: [14, 80], maxDist: 80, leafLum: 0.09, roughness: 0.7, leafAvg: [0.108, 0.074, 0.014], impostor: false },
@@ -141,6 +146,35 @@ vLeafRand = aBake.g;
 }
 `;
 
+// A leaf card is one flat quad, but the leaves on it all face slightly different ways - that is what
+// gives real foliage its sparkle of lit and dull leaves. Tilt the normal (and nudge the brightness)
+// with leaf-sized noise across the card; it fades out before the cells shrink below a pixel.
+const LEAF_FACET_PARS = /* glsl */ `
+vec3 leafFacet = vec3(0.0);
+float leafHash(vec2 p) {
+  p = fract(p * vec2(0.3183099, 0.3678794));
+  p += dot(p, p.yx + 19.19);
+  return fract((p.x + p.y) * p.x * 7.0);
+}
+vec3 leafFacetAt() {
+  #ifdef USE_MAP
+    vec2 lp = vMapUv * 46.0;
+    float cellsPerPixel = max(fwidth(lp.x), fwidth(lp.y));
+    float fade = 1.0 - smoothstep(0.4, 1.2, cellsPerPixel);
+    if (fade <= 0.0) return vec3(0.0);
+    vec2 i = floor(lp);
+    vec2 f = fract(lp);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = mix(mix(leafHash(i), leafHash(i + vec2(1.0, 0.0)), f.x), mix(leafHash(i + vec2(0.0, 1.0)), leafHash(i + vec2(1.0, 1.0)), f.x), f.y);
+    vec2 j = i + 37.0;
+    float b = mix(mix(leafHash(j), leafHash(j + vec2(1.0, 0.0)), f.x), mix(leafHash(j + vec2(0.0, 1.0)), leafHash(j + vec2(1.0, 1.0)), f.x), f.y);
+    return vec3((vec2(a, b) - 0.5) * 2.0 * fade, fade);
+  #else
+    return vec3(0.0);
+  #endif
+}
+`;
+
 type SharedUniforms = { uTime: { value: number }; uWind: { value: THREE.Vector3 } };
 
 function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: SharedUniforms, size: THREE.Vector2): THREE.MeshStandardMaterial {
@@ -167,11 +201,13 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
         "#include <common>",
         "#include <common>\nuniform float uLeafLum;\nvarying float vBakeAo;\nvarying float vLeafRand;\nvarying float vTintAmount;",
       )
+      .replace("#include <uv_pars_fragment>", "#include <uv_pars_fragment>\n" + LEAF_FACET_PARS)
       .replace(
         "#include <color_fragment>",
         /* glsl */ `
         {
           float leafL = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+          leafFacet = leafFacetAt();
           #ifdef USE_COLOR
             vec3 tintTarget = vColor.rgb;
           #else
@@ -181,13 +217,16 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
           vec3 hueJit = mix(vec3(0.82, 0.94, 0.8), vec3(1.2, 1.04, 0.86), vLeafRand);
           vec3 tinted = tintTarget * hueJit * clamp(leafL / uLeafLum, 0.25, 2.6);
           diffuseColor.rgb = mix(diffuseColor.rgb, tinted, vTintAmount);
-          diffuseColor.rgb *= mix(0.5, 1.0, vBakeAo);
+          diffuseColor.rgb *= mix(0.5, 1.0, vBakeAo) * (1.0 + leafFacet.x * 0.28);
           // keep coverage of thin foliage in the distance (mip maps eat alpha)
           diffuseColor.a *= 1.0 + smoothstep(25.0, 240.0, length(vViewPosition)) * 1.4;
         }
         `,
       )
-      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif")
+      .replace(
+        "#include <normal_fragment_begin>",
+        "#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif\nnormal = normalize(normal + vec3(leafFacet.xy, 0.0) * 0.9);",
+      )
       .replace(
         "#include <lights_fragment_end>",
         /* glsl */ `
@@ -207,7 +246,7 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-leaf-v1";
+  mat.customProgramCacheKey = () => "realistic-leaf-v2";
   return mat;
 }
 
@@ -367,9 +406,11 @@ function bakeImpostor(renderer: THREE.WebGLRenderer, id: SpeciesId, variant: num
       vertexShader: /* glsl */ `
         varying vec2 vUv2;
         varying vec3 vP;
+        varying vec3 vN;
         void main() {
           vUv2 = uv;
           vP = position;
+          vN = normal;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -381,9 +422,13 @@ function bakeImpostor(renderer: THREE.WebGLRenderer, id: SpeciesId, variant: num
         uniform float uH;
         varying vec2 vUv2;
         varying vec3 vP;
+        varying vec3 vN;
         void main() {
           if (uLeaf > 0.5 && texture2D(map, vUv2).a < 0.35) discard;
+          // the overall crown shape, broken up by the facing of each leaf clump so the sun picks out
+          // the billows of the crown instead of shading one smooth ball
           vec3 n = normalize(vec3(vP.x, 0.0, vP.z) / (uH * 0.3) + vec3(0.0, 0.35 + 1.4 * (vP.y - uYMid) / uH, 0.0));
+          n = normalize(n + normalize(vN) * 0.85);
           gl_FragColor = vec4(vec3(dot(n, uRight), n.y, dot(n, uFwd)) * 0.5 + 0.5, 1.0);
         }`,
       side: THREE.DoubleSide,
@@ -579,6 +624,7 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
                 // every LOD mesh gets its own geometry wrapper so per-instance attributes don't collide
                 const geometry = prim.geometry.clone();
                 const mesh = new THREE.InstancedMesh(geometry, material, mine.length);
+                mesh.name = `${species}_${v}_LOD${l}_${prim.kind}`;
                 mesh.count = 0;
                 mesh.frustumCulled = false;
                 mesh.castShadow = true;
@@ -597,7 +643,7 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
               });
             }
             vg.lods[2] = [];
-            vg.impostorSource = def.impostor ? { prims: loaded.lods[v][1] ?? [], variant: v } : null;
+            vg.impostorSource = def.impostor ? { prims: loaded.lods[v][def.impostorLod ?? 1] ?? [], variant: v } : null;
             groups.push(vg);
           }
           forceLod = true;
@@ -616,6 +662,7 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
     ownedMaterials.push(mats.color, mats.depth);
     const geometry = getImpostorQuad().clone();
     const mesh = new THREE.InstancedMesh(geometry, mats.color, vg.instances.length);
+    mesh.name = `${vg.species}_${src.variant}_impostor`;
     mesh.customDepthMaterial = mats.depth;
     mesh.count = 0;
     mesh.frustumCulled = false;

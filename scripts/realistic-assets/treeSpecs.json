@@ -1,96 +1,146 @@
 {
  "oak": {
-  "src": "island_tree_01",
+  "src": "jacaranda_tree",
   "seed": 11,
-  "parts": {
-   "island_tree_01": "trunk",
-   "island_tree_01_leaves": "leaf",
-   "island_tree_01_branches": "branch"
+  "leafMode": "frond",
+  "alphaTex": "textures/jacaranda_tree_leaves_alpha_2k.png",
+  "shape": {
+   "core": 1.6,
+   "squeeze": 0.6,
+   "height": 1,
+   "pruneLeavesBelow": 3
   },
+  "parts": {
+   "jacaranda_tree_trunk": "trunk",
+   "jacaranda_tree_branches": "branch",
+   "jacaranda_tree_leaves": "leaf"
+  },
+  "clusterK": 60,
+  "clusterTile": 5,
+  "clusterTilePx": 768,
+  "sphere": 0.6,
+  "crownCenterY": 0.4,
   "lods": [
    {
-    "leaves": 4200,
-    "branchMinExtent": 0.16,
-    "branchTris": 9000,
+    "leaves": 7500,
+    "branchMinExtent": 0.9,
+    "branchTris": 14000,
     "trunkTris": 6000,
-    "cardScale": 1.0
+    "cardScale": 1
    },
    {
-    "leaves": 1300,
-    "branchMinExtent": 0.38,
-    "branchTris": 1200,
-    "trunkTris": 900,
-    "cardScale": 1.55
+    "leaves": 3200,
+    "branchMinExtent": 2.5,
+    "branchTris": 2500,
+    "trunkTris": 1200,
+    "cardScale": 1.4
    },
    {
-    "leaves": 200,
-    "branchTris": 0,
-    "trunkTris": 160,
-    "cardScale": 2.4
+    "leaves": 260,
+    "branchMinExtent": 8,
+    "branchTris": 300,
+    "trunkTris": 200,
+    "cardScale": 2.6
    }
-  ]
+  ],
+  "strictBranchBudget": true
  },
  "maple": {
-  "src": "island_tree_02",
+  "src": "jacaranda_tree",
   "seed": 23,
-  "parts": {
-   "island_tree_02": "trunk",
-   "island_tree_02_leaves": "leaf",
-   "island_tree_02_branches": "branch"
+  "leafMode": "frond",
+  "alphaTex": "textures/jacaranda_tree_leaves_alpha_2k.png",
+  "shape": {
+   "core": 1.4,
+   "squeeze": 0.5,
+   "height": 0.94,
+   "pruneLeavesBelow": 3
   },
+  "parts": {
+   "jacaranda_tree_trunk": "trunk",
+   "jacaranda_tree_branches": "branch",
+   "jacaranda_tree_leaves": "leaf"
+  },
+  "clusterK": 60,
+  "clusterTile": 5,
+  "clusterTilePx": 768,
+  "sphere": 0.6,
+  "crownCenterY": 0.4,
   "lods": [
    {
-    "leaves": 4200,
-    "branchMinExtent": 0.16,
-    "branchTris": 8000,
-    "trunkTris": 5000,
-    "cardScale": 1.0
+    "leaves": 7500,
+    "branchMinExtent": 0.9,
+    "branchTris": 14000,
+    "trunkTris": 6000,
+    "cardScale": 1
    },
    {
-    "leaves": 1300,
-    "branchMinExtent": 0.38,
-    "branchTris": 1100,
-    "trunkTris": 800,
-    "cardScale": 1.55
+    "leaves": 3200,
+    "branchMinExtent": 2.5,
+    "branchTris": 2500,
+    "trunkTris": 1200,
+    "cardScale": 1.4
    },
    {
-    "leaves": 200,
-    "branchTris": 0,
-    "trunkTris": 160,
-    "cardScale": 2.4
+    "leaves": 260,
+    "branchMinExtent": 8,
+    "branchTris": 300,
+    "trunkTris": 200,
+    "cardScale": 2.6
    }
-  ]
+  ],
+  "strictBranchBudget": true
  },
  "birch": {
-  "src": "tree_small_02",
+  "src": "jacaranda_tree",
   "seed": 37,
-  "parts": {
-   "tree_small_02_trunk": "trunk",
-   "tree_small_02_leaves": "leaf",
-   "tree_small_02_branches": "branch"
+  "leafMode": "frond",
+  "alphaTex": "textures/jacaranda_tree_leaves_alpha_2k.png",
+  "shape": {
+   "core": 1.1,
+   "squeeze": 0.4,
+   "height": 1,
+   "pruneLeavesBelow": 4
   },
+  "parts": {
+   "jacaranda_tree_trunk": "trunk",
+   "jacaranda_tree_branches": "branch",
+   "jacaranda_tree_leaves": "leaf"
+  },
+  "clusterK": 60,
+  "clusterTile": 5,
+  "clusterTilePx": 768,
+  "sphere": 0.6,
+  "crownCenterY": 0.4,
   "lods": [
    {
-    "leaves": 4200,
-    "branchMinExtent": 0.2,
-    "branchTris": 7000,
-    "trunkTris": 5000,
-    "cardScale": 1.0
+    "leaves": 7500,
+    "branchMinExtent": 0.9,
+    "branchTris": 14000,
+    "trunkTris": 6000,
+    "cardScale": 1
    },
    {
-    "leaves": 1300,
-    "branchMinExtent": 0.5,
-    "branchTris": 900,
-    "trunkTris": 800,
-    "cardScale": 1.55
+    "leaves": 3200,
+    "branchMinExtent": 2.5,
+    "branchTris": 2500,
+    "trunkTris": 1200,
+    "cardScale": 1.4
    },
    {
-    "leaves": 200,
-    "branchTris": 0,
-    "trunkTris": 160,
-    "cardScale": 2.4
+    "leaves": 260,
+    "branchMinExtent": 8,
+    "branchTris": 300,
+    "trunkTris": 200,
+    "cardScale": 2.6
    }
-  ]
+  ],
+  "strictBranchBudget": true,
+  "bark": {
+   "saturation": 0.25,
+   "brightness": 1.45,
+   "lightness": 14
+  }
  },
  "spruce": {
   "src": "fir_tree_01",
@@ -112,28 +162,28 @@
   "lods": [
    {
     "leaves": 9000,
-    "branchMinExtent": 0.0,
+    "branchMinExtent": 0,
     "branchTris": 7000,
     "trunkTris": 2400,
     "cardScale": 1.5
    },
    {
     "leaves": 2600,
-    "branchMinExtent": 2.0,
+    "branchMinExtent": 2,
     "branchTris": 900,
     "trunkTris": 500,
-    "cardScale": 2.0
+    "cardScale": 2
    },
    {
     "leaves": 220,
-    "branchMinExtent": 6.0,
+    "branchMinExtent": 6,
     "branchTris": 160,
     "trunkTris": 120,
     "cardScale": 2.4
    }
   ],
   "clusterK": 64,
-  "clusterTile": 4.0
+  "clusterTile": 4
  },
  "shrub": {
   "src": "searsia_lucida",
@@ -154,7 +204,7 @@
     "branchMinExtent": 0.12,
     "branchTris": 2500,
     "trunkTris": 0,
-    "cardScale": 1.0
+    "cardScale": 1
    },
    {
     "leaves": 300,
@@ -190,7 +240,7 @@
     "branchMinExtent": 0.1,
     "branchTris": 1200,
     "trunkTris": 0,
-    "cardScale": 1.0
+    "cardScale": 1
    },
    {
     "leaves": 150,
@@ -203,7 +253,7 @@
     "leaves": 60,
     "branchTris": 0,
     "trunkTris": 0,
-    "cardScale": 2.0
+    "cardScale": 2
    }
   ],
   "clusterK": 64

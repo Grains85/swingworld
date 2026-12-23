@@ -8,6 +8,7 @@ downloads laid out as:
 <raw>/hdri/rustig_koppie_puresky_4k.hdr
 <raw>/textures/<id>/<id>_{diff,nor_gl,arm,disp}_2k.jpg
 <raw>/models/<id>/<id>_2k.gltf (+ .bin and textures/)
+<raw>/models/jacaranda_tree/textures/jacaranda_tree_leaves_alpha_2k.png   (separate download: "leaves_alpha")
 ```
 
 ```
@@ -27,3 +28,16 @@ REALISTIC_RAW=<raw> node trees.mjs ../../public/assets/realistic/models [species
   from the original UV layout), cards are thinned towards the outer shell and enlarged to
   keep the crown volume, branches and trunks are simplified with meshoptimizer, and canopy
   occlusion + per-leaf randoms are baked into vertex colours.
+  Two leaf modes (`leafMode` in `treeSpecs.json`):
+  * default - every island is one small leaf or sprig; its sprite is cut out of the atlas and
+    composed into branch-tip cluster tiles.
+  * `"frond"` - the leaves are large, bent alpha cards (a whole compound leaf per island) that share
+    a few atlas sprites and come with a separate opacity map (`alphaTex`), e.g. `jacaranda_tree`.
+    Sprites are taken from the real UV bounds (the plane fit of a bent card leaves the 0..1 tile,
+    which is why the default mode finds no sprites there), and the fronds of each branch tip are
+    clumped into one card per grid cell so every LOD covers the whole crown.
+  `shape` re-centres the model on its trunk and narrows the crown (`core`, `squeeze`, `height`,
+  `pruneLeavesBelow`); `strictBranchBudget` keeps only the largest limbs until the budget fits;
+  `bark` (`saturation`, `brightness`, `lightness`) re-tones the bark textures.
+  Height, radius and the linear leaf colour printed to `<out>/models.json` go into `SPECIES` in
+  `src/modes/fantasy/course/realistic/forest.ts`.
