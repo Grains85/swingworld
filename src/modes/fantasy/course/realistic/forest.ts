@@ -30,10 +30,10 @@ type SpeciesDef = {
 };
 
 const SPECIES: Record<SpeciesId, SpeciesDef> = {
-  oak: { variants: 1, heights: [5.03], radius: [2.41], lodDist: [30, 78], maxDist: 2000, leafLum: 0.085, roughness: 0.62, leafAvg: [0.073, 0.089, 0.012], impostor: true },
-  maple: { variants: 1, heights: [3.41], radius: [2.1], lodDist: [30, 78], maxDist: 2000, leafLum: 0.085, roughness: 0.62, leafAvg: [0.073, 0.089, 0.012], impostor: true },
-  birch: { variants: 1, heights: [4.56], radius: [2.15], lodDist: [30, 78], maxDist: 2000, leafLum: 0.15, roughness: 0.6, leafAvg: [0.114, 0.162, 0.04], impostor: true },
-  spruce: { variants: 3, heights: [8.83, 7.8, 5.91], radius: [2.64, 2.13, 2.15], lodDist: [30, 76], maxDist: 2000, leafLum: 0.075, roughness: 0.7, leafAvg: [0.1, 0.078, 0.034], impostor: true },
+  oak: { variants: 1, heights: [5.03], radius: [2.41], lodDist: [27, 68], maxDist: 2000, leafLum: 0.085, roughness: 0.62, leafAvg: [0.073, 0.089, 0.012], impostor: true },
+  maple: { variants: 1, heights: [3.41], radius: [2.1], lodDist: [27, 68], maxDist: 2000, leafLum: 0.085, roughness: 0.62, leafAvg: [0.073, 0.089, 0.012], impostor: true },
+  birch: { variants: 1, heights: [4.56], radius: [2.15], lodDist: [27, 68], maxDist: 2000, leafLum: 0.15, roughness: 0.6, leafAvg: [0.114, 0.162, 0.04], impostor: true },
+  spruce: { variants: 3, heights: [8.83, 7.8, 5.91], radius: [2.64, 2.13, 2.15], lodDist: [27, 66], maxDist: 2000, leafLum: 0.075, roughness: 0.7, leafAvg: [0.1, 0.078, 0.034], impostor: true },
   shrub: { variants: 3, heights: [2.34, 1.99, 1.68], radius: [0.98, 0.76, 0.75], lodDist: [20, 150], maxDist: 150, leafLum: 0.12, roughness: 0.65, leafAvg: [0.107, 0.124, 0.04], impostor: false },
   bush: { variants: 2, heights: [0.54, 0.54], radius: [0.42, 0.26], lodDist: [14, 80], maxDist: 80, leafLum: 0.09, roughness: 0.7, leafAvg: [0.108, 0.074, 0.014], impostor: false },
 };
@@ -228,10 +228,10 @@ function makeWoodMaterial(prim: LoadedPrim, shared: SharedUniforms, size: THREE.
       .replace("#include <begin_vertex>", WIND_VERT);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vBakeAo;\nvarying float vLeafRand;")
-      .replace("#include <color_fragment>", "diffuseColor.rgb *= mix(0.7, 1.0, vBakeAo) * 0.92;")
+      .replace("#include <color_fragment>", "diffuseColor.rgb *= mix(0.75, 1.0, vBakeAo) * 1.25;")
       .replace(
         "#include <lights_fragment_end>",
-        "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.6, 1.0, vBakeAo);\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vBakeAo);",
+        "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.7, 1.0, vBakeAo);\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vBakeAo);",
       );
   };
   mat.customProgramCacheKey = () => "realistic-wood-v1" + (prim.normalMap ? "n" : "");
@@ -246,7 +246,7 @@ function makeWoodMaterial(prim: LoadedPrim, shared: SharedUniforms, size: THREE.
 // water mirror get a correct silhouette for free.
 // ---------------------------------------------------------------------------
 const IMPOSTOR_VIEWS = 8;
-const IMPOSTOR_TILE = 256;
+const IMPOSTOR_TILE = 384;
 
 type ImpostorBake = { texture: THREE.Texture; halfWidth: number; height: number; yOffset: number; target: THREE.WebGLRenderTarget };
 const impostorCache = new WeakMap<THREE.WebGLRenderer, Map<string, ImpostorBake>>();
@@ -400,9 +400,10 @@ function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardM
         #endif
         // un-premultiply the coverage-weighted bake
         vec3 impRaw = impTex.rgb / max(impTex.a, 0.05);
-        vec3 impAlb = impTint * (impRaw.r * 2.0) + vec3(0.42, 0.36, 0.3) * (impRaw.g * 0.4);
+        vec3 impAlb = impTint * (impRaw.r * 2.0) + vec3(0.5, 0.43, 0.36) * (impRaw.g * 0.5);
         float impAo = impRaw.b;
-        diffuseColor.rgb = impAlb * mix(0.5, 1.0, impAo);
+        // the flat card cannot shadow itself like the real crown does: fold that into the albedo
+        diffuseColor.rgb = impAlb * mix(0.28, 0.8, impAo * impAo);
         `,
       )
       .replace("#include <color_fragment>", "")

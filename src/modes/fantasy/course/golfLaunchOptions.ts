@@ -8,6 +8,8 @@ import type { WindMode } from "./courseWind";
 
 export type GimmeDistanceM = 0 | 1.5 | 2.0 | 3.0;
 export type VisualStyle = "cartoon" | "realistic";
+/** Season of the Realistic renderer (foliage colour, leaf litter, rough). */
+export type Season = "summer" | "autumn";
 
 export type GolfLaunchOptions = {
   playerCount: number; // 1..4
@@ -38,6 +40,39 @@ function writeStoredVisualStyle(style: VisualStyle): void {
   } catch {
     // ignore storage restrictions
   }
+}
+
+const SEASON_STORAGE_KEY = "swingworld.season";
+
+function readStoredSeason(): Season | null {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(SEASON_STORAGE_KEY);
+    if (raw === "summer" || raw === "autumn") return raw;
+  } catch {
+    // ignore storage restrictions
+  }
+  return null;
+}
+
+let seasonOverride: Season | null = readStoredSeason();
+
+/** The player's chosen season, or `fallback` (the course's natural season) when none was picked. */
+export function getSeason(fallback: Season = "autumn"): Season {
+  return seasonOverride ?? fallback;
+}
+
+export function setSeason(season: Season): Season {
+  if (season !== "summer" && season !== "autumn") return getSeason();
+  seasonOverride = season;
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(SEASON_STORAGE_KEY, season);
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+  return season;
 }
 
 let windOverridden = false;

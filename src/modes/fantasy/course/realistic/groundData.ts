@@ -31,6 +31,8 @@ export type RealisticGroundData = {
   waterLevel: number;
   hasWater: boolean;
   fringeNorm: number;
+  /** 1 = autumn (leaf litter, yellowed blades), 0 = summer */
+  autumn: number;
   stripeDir: THREE.Vector2;
   /** CPU height lookup (bilinear on the same grid the mesh uses). */
   heightAt(x: number, z: number): number;
@@ -55,6 +57,7 @@ export type GroundDataOptions = {
   fringeNorm: number;
   stripeHeading: number;
   heightBase: number;
+  autumn?: boolean;
   splatRes?: number;
 };
 
@@ -135,6 +138,7 @@ export function buildGroundData(o: GroundDataOptions): RealisticGroundData {
     waterLevel: o.waterLevel,
     hasWater: o.hasWater,
     fringeNorm: o.fringeNorm,
+    autumn: o.autumn === false ? 0 : 1,
     // mowing bands run along the line of play: the pattern varies across the fairway
     stripeDir: new THREE.Vector2(Math.cos(o.stripeHeading), Math.sin(o.stripeHeading)),
     heightAt,

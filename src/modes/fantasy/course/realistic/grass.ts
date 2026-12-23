@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { RealisticGroundData } from "./groundData";
+import { getGroundNoiseTexture, GROUND_NOISE_TEX_GLSL } from "./groundNoise";
 import { GROUND_NOISE_GLSL } from "./terrainMaterial";
 import { REALISTIC_SKY } from "./assetManifest";
 import { realisticView } from "./viewState";
@@ -31,7 +32,7 @@ type RingSpec = {
 };
 
 const NEAR: RingSpec = { patch: 12.0, spacing: 0.075, blades: 5, segments: 3, bladeWidth: 0.0062, tuftRadius: 0.045, heightMul: 1.0, mownFar: 7.0, innerFade: 0.0 };
-const MID: RingSpec = { patch: 44.0, spacing: 0.2, blades: 4, segments: 2, bladeWidth: 0.012, tuftRadius: 0.12, heightMul: 1.12, mownFar: 0.0, innerFade: 4.5 };
+const MID: RingSpec = { patch: 44.0, spacing: 0.2, blades: 3, segments: 2, bladeWidth: 0.012, tuftRadius: 0.12, heightMul: 1.12, mownFar: 0.0, innerFade: 4.5 };
 
 function buildTuftGeometry(spec: RingSpec, seed: number): THREE.InstancedBufferGeometry {
   let s = seed;
@@ -112,12 +113,14 @@ uniform vec4 uGroundRect;
 uniform float uWaterLevel;
 uniform float uHasWater;
 uniform float uFringeNorm;
+uniform float uAutumn;
 uniform float uTime;
 uniform vec3 uWind;
 uniform vec2 uStripeDir;
 varying vec3 vBladeCol;
 varying float vBladeT;
 ${GROUND_NOISE_GLSL}
+${GROUND_NOISE_TEX_GLSL}
 `;
 
 const VERT_MAIN = /* glsl */ `
@@ -139,9 +142,9 @@ vec3 objectNormal;
   vec4 sb = texture2D(tSplatB, suv);
   float inside = step(0.0, suv.x) * step(suv.x, 1.0) * step(0.0, suv.y) * step(suv.y, 1.0);
 
-  float nLow = gFbm(tuftC * 0.17);
-  float nMid = gFbm(tuftC * 1.1 + 31.7);
-  float nMacro = gFbm(tuftC * 0.031 + 11.0);
+  float nLow = gTex(tuftC * 0.17).r;
+  float nMid = gTex(tuftC * 1.1 + 31.7).g;
+  float nMacro = gTex(tuftC * 0.031 + 11.0).b;
   float fwSd = sa.r + (nLow - 0.5) * 1.5 + (nMid - 0.5) * 0.4;
   float wFair = 1.0 - smoothstep(-0.02, 0.06, fwSd);
   float semiSd = fwSd - 2.3 - (nLow - 0.5) * 1.2;
@@ -155,7 +158,7 @@ vec3 objectNormal;
   float hWater = h - uWaterLevel;
   float shore = uHasWater * (1.0 - smoothstep(0.5, 1.5, hWater)) * step(0.1, hWater);
   float forest = sb.r;
-  float wFes = smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gFbm(tuftC * 0.09 + 77.0)) * 0.6;
+  float wFes = smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gTex(tuftC * 0.09 + 77.0).a) * 0.6;
 
   float ringD = length(rel);
   float camD = length(tuftC - uTrueCam.xz);
@@ -186,11 +189,15 @@ vec3 objectNormal;
   vec3 side = vec3(cos(yaw), 0.0, sin(yaw));
   vec3 fwd = vec3(-side.z, 0.0, side.x);
   float curve = (0.25 + r4 * 0.55) * mix(1.0, 0.45, mown);
-  float widthScale = mix(1.0, 1.0 + camD * 0.035, 1.0) * (1.0 - pow(t, 1.6));
-  float w = uBladeWidth * widthScale * mix(1.0, 1.5, wFes) * step(0.0005, bladeH);
+  // Distant blades are kept at least ~1.4 px wide with blunter tips and stand still:
+  // sub-pixel blades that wave in the wind are what makes far grass sparkle and flicker.
+  float farBlade = smoothstep(4.0, 16.0, camD);
+  float taper = mix(1.0 - pow(t, 1.6), 1.0 - 0.62 * t, farBlade);
+  float w = max(uBladeWidth * mix(1.0, 1.5, wFes), camD * 0.0012) * taper * step(0.0005, bladeH);
   float phase = root.x * 0.9 + root.y * 1.3;
-  float gust = gNoise(root * 0.07 - vec2(uTime * 0.55, uTime * 0.31));
-  float sway = (sin(uTime * 2.3 + phase) * 0.35 + (gust - 0.35) * 1.4) * uWind.z;
+  float gust = gNoise(root * 0.05 - vec2(uTime * 0.2, uTime * 0.11));
+  float windFade = 1.0 - smoothstep(5.0, 17.0, camD) * 0.92;
+  float sway = (sin(uTime * 1.3 + phase) * 0.28 + (gust - 0.4) * 0.9) * uWind.z * windFade;
   vec3 bendDir = fwd * curve + vec3(uWind.x, 0.0, uWind.y) * sway * 0.55;
   vec3 p = vec3(root.x, h - 0.004, root.y);
   p += side * (aShape.x * w);
@@ -211,11 +218,12 @@ vec3 objectNormal;
   roughCol = mix(roughCol, dryCol, wFes * 0.85);
   roughCol = mix(roughCol, mix(vec3(0.11, 0.13, 0.04), dryCol, r3), shore * 0.7);
   // a few yellowed autumn blades
-  roughCol = mix(roughCol, vec3(0.24, 0.2, 0.07), step(0.86, r4) * (1.0 - mown) * 0.7);
+  roughCol = mix(roughCol, vec3(0.24, 0.2, 0.07), step(0.86, r4) * (1.0 - mown) * 0.7 * uAutumn);
   vec3 col = mix(roughCol, mownCol, mown);
   col *= 0.88 + r2 * 0.3;
   // root occlusion -> sunlit tips
   float tipLight = mix(0.62, 1.18, pow(t, 0.8));
+  tipLight = mix(tipLight, 1.0, farBlade * 0.6);
   col *= mix(tipLight, 0.9 + 0.2 * t, mown);
   col = mix(col, col * vec3(1.18, 1.1, 0.72), t * (1.0 - mown) * 0.45);
   vBladeCol = col;
@@ -246,10 +254,12 @@ function makeGrassMaterial(spec: RingSpec, ground: RealisticGroundData, shared: 
       uHeightBase: { value: ground.heightBase },
       tSplatA: { value: ground.splatA },
       tSplatB: { value: ground.splatB },
+      tGroundNoise: { value: getGroundNoiseTexture() },
       uGroundRect: { value: ground.rect },
       uWaterLevel: { value: ground.waterLevel },
       uHasWater: { value: ground.hasWater ? 1 : 0 },
       uFringeNorm: { value: ground.fringeNorm },
+      uAutumn: { value: ground.autumn },
       uStripeDir: { value: ground.stripeDir },
     });
     shader.vertexShader = shader.vertexShader
@@ -259,6 +269,8 @@ function makeGrassMaterial(spec: RingSpec, ground: RealisticGroundData, shared: 
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform vec3 uGrassAmbient;\nvarying vec3 vBladeCol;\nvarying float vBladeT;")
       .replace("#include <map_fragment>", "diffuseColor.rgb = vBladeCol;")
+      // alpha marks grass for the post pipeline: screen-space AO on thin moving blades only adds noise
+      .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a = 0.25;")
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif")
       .replace(
         "#include <lights_fragment_end>",
@@ -276,7 +288,7 @@ function makeGrassMaterial(spec: RingSpec, ground: RealisticGroundData, shared: 
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v1-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v3-" + spec.segments;
   return mat;
 }
 

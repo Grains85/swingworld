@@ -104,18 +104,18 @@
   },
   "lods": [
    {
-    "leaves": 4200,
+    "leaves": 7000,
     "branchMinExtent": 0.0,
     "branchTris": 6000,
     "trunkTris": 0,
-    "cardScale": 1.0
+    "cardScale": 1.5
    },
    {
-    "leaves": 1300,
+    "leaves": 2200,
     "branchMinExtent": 1.25,
     "branchTris": 900,
     "trunkTris": 0,
-    "cardScale": 1.55
+    "cardScale": 2.0
    },
    {
     "leaves": 200,

@@ -17,7 +17,7 @@ import {
   type GolfWindState,
   type WindMode,
 } from "./course/courseWind";
-import { getGolfLaunchOptions, setGolfLaunchOptions, setVisualStyle, type VisualStyle } from "./course/golfLaunchOptions";
+import { getGolfLaunchOptions, getSeason, setGolfLaunchOptions, setSeason, setVisualStyle, type Season, type VisualStyle } from "./course/golfLaunchOptions";
 import { buildBranchingBotanicalForest, buildDrivingRangeInstancedGrass, createRealisticSkyDome, type BranchingTreePlacement, type RealisticSkyDomeHandle } from "./course/realisticPipeline";
 import { ShotTracer3D, TRACER_HEX_CSS, TRACER_PALETTE } from "./course/shotTracer";
 import { populateRealisticForest } from "./course/realistic/courseForest";
@@ -594,6 +594,7 @@ export class DrivingRangeMode implements GameMode {
       fringeNorm: 1.9 / 8,
       stripeHeading: 0,
       heightBase: 0,
+      autumn: getSeason("autumn") === "autumn",
     });
     this.realisticGround = ground;
     const terrain = createRealisticTerrainMaterial(ground);
@@ -808,7 +809,7 @@ export class DrivingRangeMode implements GameMode {
         const z = back ? -322 - rng() * 46 : 36 - rng() * 400;
         placements.push({ x, y: this.sampleGroundY(x, z), z, scale: 0.9 + rng() * 1.0, rotY: rng() * Math.PI * 2, lean: (rng() - 0.5) * 0.08, tint: rng() });
       }
-      populateRealisticForest(this.envGroup, placements, this.realisticGround, { autumn: true, seed: 7331, teePos: [0, 0] }, this.envDisposables, this.envUpdaters);
+      populateRealisticForest(this.envGroup, placements, this.realisticGround, { autumn: getSeason("autumn") === "autumn", seed: 7331, teePos: [0, 0] }, this.envDisposables, this.envUpdaters);
       return;
     }
     buildBranchingBotanicalForest(this.envGroup, placements, true, this.envDisposables, this.envUpdaters, true);
@@ -1101,6 +1102,10 @@ export class DrivingRangeMode implements GameMode {
       '    <button class="dr-btn" data-dr-style="cartoon" type="button">Tecknat</button>',
       '    <button class="dr-btn" data-dr-style="realistic" type="button">Realistiskt</button>',
       '  </div>',
+      '  <div class="dr-pill" data-dr-season-seg>',
+      '    <button class="dr-btn" data-dr-season="summer" type="button">Sommar</button>',
+      '    <button class="dr-btn" data-dr-season="autumn" type="button">Höst</button>',
+      '  </div>',
       '</div>',
       '<div class="dr-callout" data-dr-callout></div>',
       '<aside class="dr-right-panel">',
@@ -1176,6 +1181,16 @@ export class DrivingRangeMode implements GameMode {
         if (s === "cartoon" || s === "realistic") this.switchVisualStyle(s);
       });
     });
+    root.querySelectorAll<HTMLButtonElement>("[data-dr-season]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const s = btn.dataset.drSeason as Season;
+        if ((s === "summer" || s === "autumn") && getSeason("autumn") !== s) {
+          setSeason(s);
+          if (this.visualStyle === "realistic") this.rebuildEnvironment();
+        }
+        this.syncStyleUi();
+      });
+    });
     this.refreshHudLabels();
     this.syncWindUi();
     this.syncStyleUi();
@@ -1196,6 +1211,15 @@ export class DrivingRangeMode implements GameMode {
       btn.style.background = active ? "#38bdf8" : "";
       btn.style.color = active ? "#07111e" : "";
       btn.textContent = s === "cartoon" ? L("Tecknat", "Cartoon") : L("Realistiskt", "Realistic");
+    });
+    const seasonSeg = this.hudRoot.querySelector<HTMLElement>("[data-dr-season-seg]");
+    if (seasonSeg) seasonSeg.style.display = this.visualStyle === "realistic" ? "" : "none";
+    this.hudRoot.querySelectorAll<HTMLButtonElement>("[data-dr-season]").forEach((btn) => {
+      const s = btn.dataset.drSeason as Season;
+      const active = s === getSeason("autumn");
+      btn.style.background = active ? "#38bdf8" : "";
+      btn.style.color = active ? "#07111e" : "";
+      btn.textContent = s === "summer" ? L("Sommar", "Summer") : L("Höst", "Autumn");
     });
   }
 

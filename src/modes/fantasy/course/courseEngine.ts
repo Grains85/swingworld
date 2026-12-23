@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { getGolfLaunchOptions, hasExplicitVisualStyle, setVisualStyle, type VisualStyle } from "./golfLaunchOptions";
+import { getGolfLaunchOptions, getSeason, hasExplicitVisualStyle, setSeason, setVisualStyle, type Season, type VisualStyle } from "./golfLaunchOptions";
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
 import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
 import { GolfMinimap } from "../../../ui/golfMinimap";
@@ -292,8 +292,10 @@ export class FantasyCourseMode implements GameMode {
       onExitMenu: () => this.ctx.enterWorld(),
       onRangeMode: cfg.id === "robot-golf" ? () => this.ctx.switchMode("train") : undefined,
       onSetVisualStyle: (style) => this.switchVisualStyle(style),
+      onSetSeason: (season) => this.switchSeason(season),
     });
     this.hud.setVisualStyle(this.visualStyle);
+    this.hud.setSeason(getSeason(this.defaultSeason()));
     this.applyEnvironmentForVisualStyle();
   }
 
@@ -304,6 +306,7 @@ export class FantasyCourseMode implements GameMode {
     const desiredStyle = this.cfg.defaultVisualStyle && !hasExplicitVisualStyle() ? this.cfg.defaultVisualStyle : launchOpts.visualStyle;
     this.visualStyle = desiredStyle;
     this.hud.setVisualStyle(desiredStyle);
+    this.hud.setSeason(getSeason(this.defaultSeason()));
     this.applyEnvironmentForVisualStyle();
     this.session = createFantasySession(launchOpts.playerCount, this.cfg.holes.length);
     const startIdx = Math.max(0, Math.min(this.cfg.holes.length - 1, launchOpts.startHole - 1));
@@ -347,12 +350,33 @@ export class FantasyCourseMode implements GameMode {
     this.realistic.setEnabled(isReal, [this.hemiLight, this.sunLight, this.rimLight]);
   }
 
+  /** Natural season of this course when the player has not picked one. */
+  private defaultSeason(): Season {
+    return this.cfg.id === "autumn-ridge" ? "autumn" : "summer";
+  }
+
+  /** Change the season of the Realistic renderer (visual only: score, lie and physics are untouched). */
+  public switchSeason(season: Season): void {
+    if (getSeason(this.defaultSeason()) === season) {
+      this.hud.setSeason(season);
+      return;
+    }
+    setSeason(season);
+    this.hud.setSeason(season);
+    if (this.visualStyle === "realistic") this.rebuildHoleVisuals();
+  }
+
   public switchVisualStyle(style: VisualStyle): void {
     if (this.visualStyle === style) return;
     this.visualStyle = style;
     setVisualStyle(style);
     this.hud.setVisualStyle(style);
+    this.hud.setSeason(getSeason(this.defaultSeason()));
     this.applyEnvironmentForVisualStyle();
+    this.rebuildHoleVisuals();
+  }
+
+  private rebuildHoleVisuals(): void {
 
     // Rebuild ONLY the hole's visual terrain & foliage without resetting score, strokes, or ball lie!
     if (this.builtTerrain) {

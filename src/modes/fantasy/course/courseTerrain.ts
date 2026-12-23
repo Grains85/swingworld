@@ -20,6 +20,7 @@ import {
   type GolfHoleSpec,
 } from "./courseTypes";
 import type { VisualStyle } from "./golfLaunchOptions";
+import { getSeason } from "./golfLaunchOptions";
 
 type SegSample = {
   x: number;
@@ -661,6 +662,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       fringeNorm: 2.3 / hole.greenRadius,
       stripeHeading: field.teeHeading,
       heightBase: hole.teeElevation,
+      autumn: getSeason(theme === "autumn-ridge" ? "autumn" : "summer") === "autumn",
     });
     realisticGroundByField.set(field, realisticGround);
     disposables.push(realisticGround);

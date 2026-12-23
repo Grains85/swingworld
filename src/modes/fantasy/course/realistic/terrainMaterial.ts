@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { TERRAIN_LAYERS, TERRAIN_LAYER_MEAN } from "./assetManifest";
 import type { RealisticGroundData } from "./groundData";
+import { getGroundNoiseTexture, GROUND_NOISE_TEX_GLSL } from "./groundNoise";
 import { getTerrainLayerTextures } from "./terrainTextures";
 
 // ============================================================================
@@ -37,12 +38,13 @@ uniform vec4 uGroundRect;
 uniform float uWaterLevel;
 uniform float uHasWater;
 uniform float uFringeNorm;
+uniform float uAutumn;
 uniform vec2 uStripeDir;
 uniform vec3 uLayerMean[7];
 uniform float uLayerTile[7];
 varying vec3 vTerrainWPos;
 varying vec3 vTerrainWNormal;
-${GROUND_NOISE_GLSL}
+${GROUND_NOISE_TEX_GLSL}
 vec3 terrainRetint(vec3 tex, vec3 mean, vec3 target, float keepHue) {
   float l = dot(tex, vec3(0.3, 0.59, 0.11));
   float lm = dot(mean, vec3(0.3, 0.59, 0.11));
@@ -58,10 +60,10 @@ const FRAG_MAP = /* glsl */ `
   vec2 suv = (wxz - uGroundRect.xy) * uGroundRect.zw;
   vec4 splA = texture2D(tSplatA, suv);
   vec4 splB = texture2D(tSplatB, suv);
-  float nLow = gFbm(wxz * 0.17);
-  float nMid = gFbm(wxz * 1.1 + 31.7);
-  float nHi = gNoise(wxz * 7.0 + 3.3);
-  float nMacro = gFbm(wxz * 0.031 + 11.0);
+  float nLow = gTex(wxz * 0.17).r;
+  float nMid = gTex(wxz * 1.1 + 31.7).g;
+  float nHi = gTex(wxz * 7.0 + 3.3).b;
+  float nMacro = gTex(wxz * 0.031 + 11.0).b;
 
   // ---- surface classification from continuous fields (crisp, organically broken edges) ----
   float fwSd = splA.r + (nLow - 0.5) * 1.5 + (nMid - 0.5) * 0.4 + (nHi - 0.5) * 0.07;
@@ -79,8 +81,8 @@ const FRAG_MAP = /* glsl */ `
   float wPeb = uHasWater * (1.0 - smoothstep(0.12, 0.85, hWater + (nMid - 0.5) * 0.5 + (nHi - 0.5) * 0.12));
   float wMud = uHasWater * (1.0 - smoothstep(-0.9, -0.2, hWater + (nMid - 0.5) * 0.35));
   float forest = splB.r;
-  float wFor = smoothstep(0.4, 0.85, forest + (nMid - 0.5) * 0.5 + (nHi - 0.5) * 0.14) * 0.8;
-  float wFes = smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gFbm(wxz * 0.09 + 77.0)) * 0.6;
+  float wFor = smoothstep(0.4, 0.9, forest + (nMid - 0.5) * 0.6 + (nHi - 0.5) * 0.2) * mix(0.26, 0.62, uAutumn);
+  float wFes = smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gTex(wxz * 0.09 + 77.0).a) * 0.6;
 
   float lw[7];
   lw[1] = (1.0 - wFes) * (1.0 - wFor);
@@ -132,7 +134,7 @@ const FRAG_MAP = /* glsl */ `
     float nScale = 1.0;
     if (i == 0) {
       // mown turf: fairway / fringe / green / tee share the scan but get their own cut colour
-      vec3 target = vec3(0.058, 0.106, 0.019);
+      vec3 target = mix(vec3(0.05, 0.112, 0.02), vec3(0.058, 0.106, 0.019), uAutumn);
       target = mix(target, vec3(0.06, 0.12, 0.03), wFringe * (1.0 - wFair));
       target = mix(target, vec3(0.068, 0.135, 0.036), wGreen);
       target = mix(target, vec3(0.058, 0.118, 0.03), wTee);
@@ -146,13 +148,14 @@ const FRAG_MAP = /* glsl */ `
       target *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
       vec3 tinted = terrainRetint(alb, mean, target, 0.55);
       // keep fallen leaves / dry blades of the scan showing through in the deeper rough
-      float leafKeep = (1.0 - wSemi) * smoothstep(0.42, 0.7, nMid) * 0.55;
+      float leafKeep = (1.0 - wSemi) * smoothstep(0.42, 0.7, nMid) * 0.55 * uAutumn;
       alb = mix(tinted, alb * 0.4, leafKeep);
       nr.b = min(1.0, nr.b + 0.18);
     } else if (i == 2) {
       alb *= vec3(0.5, 0.48, 0.4) * (0.85 + nMacro * 0.3);
     } else if (i == 3) {
-      alb *= vec3(0.6, 0.54, 0.48) * (0.8 + nMacro * 0.4);
+      // summer: last year's litter has decayed into dark soil
+      alb *= mix(vec3(0.3, 0.29, 0.25), vec3(0.5, 0.45, 0.4), uAutumn) * (0.8 + nMacro * 0.4);
     } else if (i == 4) {
       alb = terrainRetint(alb, mean, vec3(0.50, 0.435, 0.315), 0.6);
       nScale = 0.8;
@@ -214,6 +217,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData): Ter
   const uniforms = {
     tSplatA: { value: ground.splatA },
     tSplatB: { value: ground.splatB },
+    tGroundNoise: { value: getGroundNoiseTexture() },
     tLayerAlbedo: { value: layers.albedo },
     tLayerNR: { value: layers.nr },
     tLayerAOH: { value: layers.aoh },
@@ -221,6 +225,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData): Ter
     uWaterLevel: { value: ground.waterLevel },
     uHasWater: { value: ground.hasWater ? 1 : 0 },
     uFringeNorm: { value: ground.fringeNorm },
+    uAutumn: { value: ground.autumn },
     uStripeDir: { value: ground.stripeDir },
     uLayerMean: { value: TERRAIN_LAYERS.map((n) => new THREE.Vector3(...TERRAIN_LAYER_MEAN[n])) },
     uLayerTile: { value: TERRAIN_LAYERS.map((n) => LAYER_TILE_M[n]) },
@@ -239,7 +244,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData): Ter
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = terrRoughness;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v1";
+  material.customProgramCacheKey = () => "realistic-terrain-v2";
   return {
     material,
     dispose() {

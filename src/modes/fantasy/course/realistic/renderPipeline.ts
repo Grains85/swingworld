@@ -53,6 +53,9 @@ export const DEFAULT_REALISTIC_FRAME: RealisticFrameSettings = {
   whiteBalance: new THREE.Color(1.0, 1.0, 1.0),
 };
 
+/** Pixel budget of the HDR scene target (a little above 1920x1080). */
+const MAX_SCENE_PIXELS = 2_304_000;
+
 const FS_VERT = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -173,7 +176,9 @@ void main() {
     float ao = texture2D(tAo, vUv).r;
     // Ambient occlusion mostly removes sky light: keep strongly sunlit pixels a little brighter
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    float aoMix = uAoStrength * (1.0 - 0.35 * smoothstep(0.35, 1.6, lum));
+    vec4 src = texture2D(tColor, vUv);
+    // scene alpha < 1 marks thin animated geometry (3D grass) that should receive little AO
+    float aoMix = uAoStrength * (1.0 - 0.35 * smoothstep(0.35, 1.6, lum)) * clamp(src.a, 0.0, 1.0);
     vec3 aoTint = mix(vec3(1.0), vec3(ao * 0.96, ao, ao * 1.03), aoMix);
     col *= aoTint;
 
@@ -352,8 +357,14 @@ export class RealisticRenderPipeline {
 
   private ensureSize(): void {
     this.renderer.getDrawingBufferSize(this.tmpSize);
-    const w = Math.max(2, Math.floor(this.tmpSize.x));
-    const h = Math.max(2, Math.floor(this.tmpSize.y));
+    // The scene is rendered at full resolution up to roughly 1080p (the simulator projector);
+    // denser displays (Retina / 4K) render at that pixel budget and are upscaled in the final pass,
+    // so the frame rate does not collapse on a laptop screen.
+    const fullW = Math.max(2, Math.floor(this.tmpSize.x));
+    const fullH = Math.max(2, Math.floor(this.tmpSize.y));
+    const scale = Math.min(1, Math.sqrt(MAX_SCENE_PIXELS / (fullW * fullH)));
+    const w = Math.max(2, Math.round(fullW * scale));
+    const h = Math.max(2, Math.round(fullH * scale));
     if (w === this.width && h === this.height) return;
     this.width = w;
     this.height = h;

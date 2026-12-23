@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { getRealisticGroundData, type CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, CourseThemeId, SignatureLandmarkKind } from "./courseTypes";
 import type { VisualStyle } from "./golfLaunchOptions";
+import { getSeason } from "./golfLaunchOptions";
 import { buildCourseLivingWorld } from "./courseLivingWorld";
 import {
   buildAaaSignatureLandmark,
@@ -1764,7 +1765,7 @@ function buildRealisticCourseFoliage(
   const ground = getRealisticGroundData(field);
   if (ground) {
     // Photo-scanned CC0 trees + camera-centred 3D grass (next-gen Realistic renderer)
-    populateRealisticForest(parent, trees, ground, { autumn: isAutumn, seed: hole.holeNumber * 17 + 3, teePos: [teeX, teeZ] }, disposables, updaters);
+    populateRealisticForest(parent, trees, ground, { autumn: getSeason(isAutumn ? "autumn" : "summer") === "autumn", seed: hole.holeNumber * 17 + 3, teePos: [teeX, teeZ] }, disposables, updaters);
     return;
   }
   buildBranchingBotanicalForest(parent, trees, isAutumn, disposables, updaters, true);

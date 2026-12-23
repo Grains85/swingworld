@@ -2,7 +2,7 @@ import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { GolfScorecardModal } from "../../ui/golfScorecard";
 import { computeWindRelativeAngle, getWindLabel, type GolfWindState } from "./course/courseWind";
 import type { CourseSurface } from "./course/courseTypes";
-import type { VisualStyle } from "./course/golfLaunchOptions";
+import type { Season, VisualStyle } from "./course/golfLaunchOptions";
 import {
   getActivePlayer,
   getBestStarsForHole,
@@ -47,6 +47,7 @@ export type FantasyHudCallbacks = {
   onExitMenu: () => void;
   onRangeMode?: () => void;
   onSetVisualStyle?: (style: VisualStyle) => void;
+  onSetSeason?: (season: Season) => void;
 };
 
 const STYLE_ID = "fantasy-golf-hud-style";
@@ -147,6 +148,10 @@ export class FantasyHud {
   private readonly scorecardBtn: HTMLButtonElement | null = null;
   private cartoonBtn: HTMLButtonElement | null = null;
   private realisticBtn: HTMLButtonElement | null = null;
+  private seasonPill: HTMLDivElement | null = null;
+  private summerBtn: HTMLButtonElement | null = null;
+  private autumnBtn: HTMLButtonElement | null = null;
+  private season: Season = "autumn";
   private visualStyle: VisualStyle = "cartoon";
   private readonly rangeModeBtn: HTMLButtonElement | null = null;
   private readonly playerBtns: HTMLButtonElement[] = [];
@@ -309,6 +314,28 @@ export class FantasyHud {
       topLeft.appendChild(stylePill);
     }
 
+    // Season toggle pill (Sommar / Höst) - only meaningful for the Realistic renderer
+    if (this.callbacks.onSetSeason) {
+      const seasonPill = document.createElement("div");
+      seasonPill.className = "fg-pill";
+      const summerBtn = document.createElement("button");
+      summerBtn.className = "fg-btn";
+      summerBtn.dataset.season = "summer";
+      summerBtn.textContent = L("Sommar", "Summer");
+      summerBtn.onclick = () => this.callbacks.onSetSeason?.("summer");
+      const autumnBtn = document.createElement("button");
+      autumnBtn.className = "fg-btn";
+      autumnBtn.dataset.season = "autumn";
+      autumnBtn.textContent = L("Höst", "Autumn");
+      autumnBtn.onclick = () => this.callbacks.onSetSeason?.("autumn");
+      this.seasonPill = seasonPill;
+      this.summerBtn = summerBtn;
+      this.autumnBtn = autumnBtn;
+      seasonPill.append(summerBtn, autumnBtn);
+      seasonPill.style.display = "none";
+      topLeft.appendChild(seasonPill);
+    }
+
     root.appendChild(topLeft);
 
     // 18-hole Front 9 / Back 9 picker panel
@@ -450,6 +477,8 @@ export class FantasyHud {
 
     if (this.cartoonBtn) this.cartoonBtn.textContent = L("Tecknat", "Cartoon");
     if (this.realisticBtn) this.realisticBtn.textContent = L("Realistiskt", "Realistic");
+    if (this.summerBtn) this.summerBtn.textContent = L("Sommar", "Summer");
+    if (this.autumnBtn) this.autumnBtn.textContent = L("Höst", "Autumn");
         if (this.rangeModeBtn) {
       this.rangeModeBtn.textContent = L("🤖 Range-läge", "🤖 Range Mode");
       this.rangeModeBtn.title = L("Öppna Robottåget (Range-läge)", "Open Robot Train (Range Mode)");
@@ -560,7 +589,16 @@ export class FantasyHud {
     this.visualStyle = style;
     this.cartoonBtn?.classList.toggle("active", style === "cartoon");
     this.realisticBtn?.classList.toggle("active", style === "realistic");
+    if (this.seasonPill) this.seasonPill.style.display = style === "realistic" ? "" : "none";
   }
+
+  setSeason(season: Season): void {
+    this.season = season;
+    this.summerBtn?.classList.toggle("active", season === "summer");
+    this.autumnBtn?.classList.toggle("active", season === "autumn");
+  }
+
+  getSeason(): Season { return this.season; }
 
     setWind(wind: GolfWindState, aimHeading: number): void {
     if (!this.windPillEl) return;

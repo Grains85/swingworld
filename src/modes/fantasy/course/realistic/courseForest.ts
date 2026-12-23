@@ -39,9 +39,9 @@ const AUTUMN: Record<"oak" | "maple" | "birch", THREE.Color[]> = {
   maple: [C(0.33, 0.12, 0.016), C(0.26, 0.055, 0.018), C(0.36, 0.22, 0.026), C(0.31, 0.1, 0.016), C(0.3, 0.17, 0.024), C(0.17, 0.15, 0.028)],
   birch: [C(0.38, 0.28, 0.03), C(0.33, 0.21, 0.026), C(0.2, 0.2, 0.033), C(0.4, 0.3, 0.04)],
 };
-const SUMMER_GREEN = [C(0.06, 0.115, 0.026), C(0.075, 0.13, 0.03), C(0.05, 0.1, 0.03), C(0.085, 0.135, 0.028)];
+const SUMMER_GREEN = [C(0.04, 0.086, 0.018), C(0.052, 0.098, 0.02), C(0.034, 0.074, 0.02), C(0.06, 0.104, 0.02)];
 const SPRUCE_GREEN = [C(0.024, 0.05, 0.02), C(0.03, 0.058, 0.022), C(0.02, 0.043, 0.02)];
-const SHRUB_AUTUMN = [C(0.3, 0.2, 0.03), C(0.26, 0.07, 0.02), C(0.12, 0.13, 0.03), C(0.2, 0.11, 0.025), C(0.36, 0.27, 0.04)];
+const SHRUB_AUTUMN = [C(0.2, 0.14, 0.025), C(0.19, 0.06, 0.018), C(0.09, 0.1, 0.026), C(0.15, 0.085, 0.022), C(0.24, 0.18, 0.03)];
 
 const SIZE: Record<SpeciesId, [number, number]> = {
   oak: [15.5, 21.5],
@@ -107,7 +107,7 @@ export function populateRealisticForest(
       amount = 0.82 + rnd() * 0.16;
     } else {
       tint = pick(SUMMER_GREEN, rnd());
-      amount = 0.7;
+      amount = 0.85;
     }
     addTree(species, p.x, p.y, p.z, sizeT, p.rotY, species === "spruce" ? p.lean * 0.3 : p.lean * 1.3 + (rnd() - 0.5) * 0.08, tint, amount);
 
