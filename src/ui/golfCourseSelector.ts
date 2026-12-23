@@ -236,6 +236,7 @@ export class GolfCourseSelector {
       '    <div class="gsp-course-list" data-gsp-list></div>',
       '  </main>',
       '  <aside class="gsp-sidebar">',
+      '    <section class="gsp-details" data-gsp-details aria-live="polite"></section>',
       '    <div class="gsp-side-head">',
       '      <span class="gsp-side-title" data-gsp-filters-title>FILTER & INSTÄLLNINGAR</span>',
       '      <span class="gsp-side-count" data-gsp-count>5 BANOR</span>',
@@ -354,7 +355,86 @@ export class GolfCourseSelector {
     return el;
   }
 
+  /** Index (in the current view's choices) of the course highlighted in the list. */
+  getSelectedChoiceIndex(): number {
+    return this.selectedChoiceIndex;
+  }
+
+  /** Launch exactly the highlighted course (Play / Spela, Enter). */
+  launchSelected(): void {
+    const view = this.currentView;
+    if (!view) return;
+    const choice = view.choices[this.selectedChoiceIndex];
+    if (!choice || choice.id === "driving-range" || choice.id === "boss-battle") return;
+    this.callbacks.onSelectChoice(this.selectedChoiceIndex);
+  }
+
+  /** Move the highlight by +/-1 within the filtered list (keyboard arrows). */
+  moveSelection(delta: number): void {
+    const items = this.getFilteredChoices();
+    if (items.length === 0) return;
+    const cur = items.findIndex((i) => i.originalIndex === this.selectedChoiceIndex);
+    const next = items[(Math.max(0, cur) + delta + items.length) % items.length];
+    this.selectCourse(next.originalIndex);
+  }
+
+  private selectCourse(originalIndex: number): void {
+    this.selectedChoiceIndex = originalIndex;
+    this.listEl.querySelectorAll<HTMLElement>(".gsp-course-row").forEach((el) => {
+      el.classList.toggle("selected", Number(el.dataset.choiceIndex) === originalIndex);
+    });
+    this.listEl.querySelector<HTMLElement>(".gsp-course-row.selected")?.scrollIntoView({ block: "nearest" });
+    this.renderDetails();
+  }
+
+  private ensureValidSelection(): void {
+    const items = this.getFilteredChoices();
+    if (items.length === 0) return;
+    if (!items.some((i) => i.originalIndex === this.selectedChoiceIndex)) {
+      this.selectedChoiceIndex = items[0].originalIndex;
+    }
+  }
+
+  private renderDetails(): void {
+    const el = this.q("[data-gsp-details]");
+    const choice = this.currentView?.choices[this.selectedChoiceIndex];
+    if (!choice) {
+      el.innerHTML = "";
+      return;
+    }
+    const loc = getLocale();
+    const meta = COURSE_META[choice.id];
+    const badge = meta ? (loc === "en" ? meta.badgeEn : meta.badgeSv) : "GOLF";
+    const desc = meta ? (loc === "en" ? meta.highlightEn : meta.highlightSv) : (choice.tagline ?? "");
+    const holes = loc === "en" ? "18 HOLES · PAR 72" : (meta?.lengthLabel ?? "18 HÅL · PAR 72");
+    const playLabel = L(`▶ SPELA ${choice.name.toUpperCase()}`, `▶ PLAY ${choice.name.toUpperCase()}`);
+    el.style.setProperty("--course-accent", meta?.accent ?? "#1d8cf8");
+    el.dataset.courseId = choice.id;
+    el.innerHTML = [
+      '<div class="gsp-details-art">',
+      `  <img src="${getCardArtUrl(choice.id)}" alt="${choice.name}" draggable="false" />`,
+      `  <span class="gsp-thumb-badge">${badge}</span>`,
+      '</div>',
+      `<div class="gsp-details-kicker">${L("VALD BANA", "SELECTED COURSE")}</div>`,
+      `<h2 class="gsp-details-name" data-gsp-details-name>${choice.name}</h2>`,
+      `<div class="gsp-details-meta">${holes} · <span aria-label="Kid-friendly rating">${meta?.kidRating ?? "★★★★★"}</span></div>`,
+      choice.tagline ? `<div class="gsp-details-tagline">${choice.tagline}</div>` : "",
+      `<p class="gsp-details-desc">${desc}</p>`,
+      `<button class="gsp-details-play" data-gsp-details-play type="button">${playLabel}</button>`,
+    ].join("");
+    el.querySelector("[data-gsp-details-play]")?.addEventListener("pointerdown", (e) => {
+      if ((e as PointerEvent).button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.launchSelected();
+    });
+  }
+
   private bindEvents(): void {
+    // Never let pointer events inside the selector bubble to the world-menu surface:
+    // that surface treats any tap as a virtual "shot" picked by screen-x, which used to
+    // launch choice #0 (Autumn Ridge) whenever a course card was clicked.
+    this.root.addEventListener("pointerdown", (e) => e.stopPropagation());
     const stopAndRun = (el: Element, fn: () => void) => {
       el.addEventListener("pointerdown", (e) => {
         if ((e as PointerEvent).button !== 0) return;
@@ -610,8 +690,10 @@ export class GolfCourseSelector {
     this.viewGridBtn.classList.toggle("active", this.viewMode === "grid");
     this.listEl.classList.toggle("grid-view", this.viewMode === "grid");
 
+    this.ensureValidSelection();
     const items = this.getFilteredChoices();
     const loc = getLocale();
+    this.renderDetails();
     this.countEl.textContent = L(
       `${items.length} ${items.length === 1 ? "BANA" : "BANOR"}`,
       `${items.length} ${items.length === 1 ? "COURSE" : "COURSES"}`,
@@ -641,6 +723,7 @@ export class GolfCourseSelector {
       const row = document.createElement("div");
       row.className = "gsp-course-row" + (this.selectedChoiceIndex === originalIndex ? " selected" : "");
       row.dataset.courseId = choice.id;
+      row.dataset.choiceIndex = String(originalIndex);
       row.style.setProperty("--course-accent", meta.accent);
 
       const artUrl = getCardArtUrl(choice.id);
@@ -685,19 +768,12 @@ export class GolfCourseSelector {
         if (target.closest(".gsp-play-btn")) {
           e.preventDefault();
           e.stopPropagation();
-          this.callbacks.onSelectChoice(originalIndex);
+          this.selectCourse(originalIndex);
+          this.launchSelected();
           return;
         }
-        this.selectedChoiceIndex = originalIndex;
-        this.listEl.querySelectorAll(".gsp-course-row").forEach((el) => {
-          el.classList.toggle("selected", el === row);
-        });
-      });
-
-      row.addEventListener("dblclick", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        this.callbacks.onSelectChoice(originalIndex);
+        // Clicking a course only selects it and shows its details — Play launches.
+        this.selectCourse(originalIndex);
       });
 
       this.listEl.append(row);

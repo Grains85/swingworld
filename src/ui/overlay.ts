@@ -298,7 +298,7 @@ export class Overlay {
   private onSurfacePointer(event: PointerEvent, onPointer: OverlayHandlers["onPointer"]): void {
     if (event.button !== 0) return;
     const target = event.target;
-    if (target instanceof Element && target.closest("button, .world-sign, .world-back, .pony-treat, .gs-card, .gs-top-btn, .gs-lang-switch")) return;
+    if (target instanceof Element && target.closest("button, .world-sign, .world-back, .pony-treat, .gs-card, .gs-top-btn, .gs-lang-switch, .gspro-selector")) return;
     onPointer(event.clientX);
   }
 

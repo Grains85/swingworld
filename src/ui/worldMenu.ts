@@ -558,6 +558,26 @@ export class WorldMenu {
 
   private onKeyDown = (event: KeyboardEvent): void => {
     if (!this.visible || !this.currentView) return;
+    if (this.golfSelector.isVisible()) {
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+        event.preventDefault();
+        this.golfSelector.moveSelection(1);
+        return;
+      }
+      if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        this.golfSelector.moveSelection(-1);
+        return;
+      }
+      if (event.key === "Enter" || event.key === " ") {
+        // Launch exactly the highlighted course (previously launched choice #0 = Autumn Ridge).
+        event.preventDefault();
+        this.golfSelector.launchSelected();
+        return;
+      }
+    }
     if (event.key === "ArrowRight") {
       event.preventDefault();
       const next = this.focusedIndex < 0 ? 0 : (this.focusedIndex + 1) % this.cardEls.length;
