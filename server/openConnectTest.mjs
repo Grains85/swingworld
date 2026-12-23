@@ -219,7 +219,7 @@ function connectClient(port) {
   socket.write(JSON.stringify({ DeviceID: "Uneekor EYE XO", ShotDataOptions: { IsHeartBeat: true } }));
   await waitFor(() => responses.length >= 1);
   assert.equal(responses[0].Code, 200);
-  assert.deepEqual(server.getStatus().connectedDevices, ["Uneekor EYE XO"]);
+  assert.deepEqual(server.getStatus().connectedDevices, ["Uneekor Eye XO"]);
 
   socket.destroy();
   await server.stop();

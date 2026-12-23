@@ -1,5 +1,6 @@
 import { createServer, type ServerResponse } from "node:http";
 import { open, readFile } from "node:fs/promises";
+import { networkInterfaces } from "node:os";
 import { eventsFromProteeLine } from "./proteeParse.ts";
 import { parseRoundDocument, type RoundShot } from "./gsproParse.ts";
 import { launchFromPlayerLogLine, mphToMs, spinFromLaunch, type LaunchLogShot } from "./gsproLaunchParse.ts";
@@ -7,6 +8,7 @@ import { readDirection, sideFromDirection, speedFromShot } from "./direction.ts"
 import { launchFromPath, launchFromShot } from "../src/physics/launch.ts";
 import { defaultPlayerLog, defaultProteeRoot, defaultRoundFile, todayLogPath } from "./paths.ts";
 import { OpenConnectServer, type OpenConnectShot, type OpenConnectStatus } from "./openConnect.ts";
+import { E6ConnectServer, type E6ConnectStatus } from "./e6Connect.ts";
 
 type Client = ServerResponse;
 
@@ -16,6 +18,13 @@ const OPENCONNECT_PORT = Number(process.env.SWINGWORLD_OPENCONNECT_PORT ?? 921);
 const OPENCONNECT_DISABLED =
   process.env.SWINGWORLD_OPENCONNECT_DISABLED === "1" ||
   process.env.SWINGWORLD_OPENCONNECT_DISABLED === "true";
+const E6_HOST = process.env.SWINGWORLD_E6_HOST ?? process.env.E6_HOST ?? "0.0.0.0";
+const E6_PORT = Number(process.env.SWINGWORLD_E6_PORT ?? process.env.E6_PORT ?? 2483);
+const E6_DISABLED =
+  process.env.E6_DISABLE === "1" ||
+  process.env.E6_DISABLE === "true" ||
+  process.env.SWINGWORLD_E6_DISABLED === "1" ||
+  process.env.SWINGWORLD_E6_DISABLED === "true";
 const POLL_MS = 80;
 const ROUND_DUP_MS = 25000;
 const LAUNCH_DUP_MS = 1200;
@@ -46,6 +55,37 @@ const pendingLaunches: { at: number; ballSpeedMph: number; shotId: string }[] = 
 const proteeRoot = process.env.SWINGWORLD_PROTEE_ROOT ?? defaultProteeRoot();
 const roundFile = process.env.SWINGWORLD_ROUND_FILE ?? defaultRoundFile();
 const playerLog = process.env.SWINGWORLD_PLAYER_LOG ?? defaultPlayerLog();
+
+function ipPriority(ip: string): number {
+  if (ip.startsWith("192.168.")) return 0;
+  if (ip.startsWith("10.")) return 1;
+  const m = /^172\.(\d+)\./.exec(ip);
+  if (m) {
+    const second = Number(m[1]);
+    if (second >= 16 && second <= 31) return 2;
+  }
+  return 3;
+}
+
+function getLanIps(): string[] {
+  const ifaces = networkInterfaces();
+  const seen = new Set<string>();
+  const ips: string[] = [];
+  for (const entries of Object.values(ifaces)) {
+    if (!entries) continue;
+    for (const entry of entries) {
+      if (entry.internal) continue;
+      if (entry.family !== "IPv4" && entry.family !== (4 as unknown as string)) continue;
+      if (!entry.address || entry.address.startsWith("169.254.")) continue;
+      if (!seen.has(entry.address)) {
+        seen.add(entry.address);
+        ips.push(entry.address);
+      }
+    }
+  }
+  ips.sort((a, b) => ipPriority(a) - ipPriority(b) || a.localeCompare(b));
+  return ips;
+}
 
 function send(event: Record<string, unknown>): void {
   const payload = `data: ${JSON.stringify({ ...event, at: Date.now() })}\n\n`;
@@ -216,7 +256,7 @@ function isDuplicateOfLaunch(): boolean {
   return true;
 }
 
-function publishOpenConnectShot(shot: OpenConnectShot): void {
+function publishDirectShot(shot: OpenConnectShot, connector: "openconnect" | "e6connect"): void {
   const hitAt = lastHitAt;
   lastHitAt = null;
   lastReady = false;
@@ -232,16 +272,18 @@ function publishOpenConnectShot(shot: OpenConnectShot): void {
     backspinRpm: shot.backSpinRpm ?? undefined,
     sidespinRpm: shot.sideSpinRpm ?? undefined,
   });
-  const uniqueId = `oc-${shot.shotNumber ?? 0}-${++launchSeq}`;
+  const prefix = connector === "e6connect" ? "e6" : "oc";
+  const uniqueId = `${prefix}-${shot.shotNumber ?? 0}-${++launchSeq}`;
   pendingLaunches.push({ at: Date.now(), ballSpeedMph: shot.ballSpeedMph, shotId: uniqueId });
-  lastShotMethod = "openconnect";
+  lastShotMethod = connector;
+  const label = connector === "e6connect" ? "E6 Connect" : "Open Connect";
   console.log(
-    `[observer] instant shot via Open Connect (${shot.deviceId}, ${uniqueId}, ${shot.ballSpeedMph.toFixed(1)} mph, az ${shot.hlaDeg.toFixed(1)}°)`,
+    `[observer] instant shot via ${label} (${shot.deviceId}, ${uniqueId}, ${shot.ballSpeedMph.toFixed(1)} mph, az ${shot.hlaDeg.toFixed(1)}°)`,
   );
   send({
     type: "shotRegistered",
     source: "hardware",
-    connector: "openconnect",
+    connector,
     deviceId: shot.deviceId,
     shotId: uniqueId,
     speed: Math.min(1, Math.max(0.12, ballSpeedMs / 70)),
@@ -264,7 +306,7 @@ function publishOpenConnectShot(shot: OpenConnectShot): void {
     faceAngleDeg: shot.faceAngleDeg,
     attackAngleDeg: shot.attackAngleDeg,
     side: sideFromDirection(direction),
-    method: "openconnect",
+    method: connector,
     hitAt,
     directionAt: Date.now(),
     latencyMs: hitAt ? Date.now() - hitAt : null,
@@ -361,6 +403,7 @@ function signal(readAt: number, eventAt: number) {
 function buildHealth() {
   const gsproReadAt = Math.max(roundReadAt, playerReadAt);
   const oc = getOpenConnectStatus();
+  const e6 = getE6ConnectStatus();
   return {
     proteeRoot,
     roundFile,
@@ -371,10 +414,12 @@ function buildHealth() {
     lastShotMethod,
     lastHitAt,
     clients: clients.size,
-    ballReady: lastReady || oc.ballDetected,
+    ballReady: lastReady || oc.ballDetected || e6.ballDetected,
     gspro: signal(gsproReadAt, roundEventAt),
     vx: signal(logReadAt, vxEventAt),
+    lanIps: getLanIps(),
     openConnect: oc,
+    e6Connect: e6,
   };
 }
 
@@ -402,10 +447,34 @@ const openConnect = OPENCONNECT_DISABLED
       onStatusChange: () => {
         broadcastStatus();
       },
-      onShot: (shot) => publishOpenConnectShot(shot),
+      onShot: (shot) => publishDirectShot(shot, "openconnect"),
+    });
+
+const e6Connect = E6_DISABLED
+  ? null
+  : new E6ConnectServer({
+      host: E6_HOST,
+      port: E6_PORT,
+      onBallReady: ({ deviceId }) => {
+        if (!lastReady) {
+          lastReady = true;
+          send({ type: "ballReady", source: "hardware", deviceId, method: "e6connect" });
+        }
+      },
+      onBallFinding: ({ deviceId }) => {
+        if (lastReady) {
+          lastReady = false;
+          send({ type: "ballFinding", source: "hardware", deviceId, method: "e6connect" });
+        }
+      },
+      onStatusChange: () => {
+        broadcastStatus();
+      },
+      onShot: (shot) => publishDirectShot(shot, "e6connect"),
     });
 
 openConnect?.start();
+e6Connect?.start();
 
 function getOpenConnectStatus(): OpenConnectStatus {
   return (
@@ -415,6 +484,26 @@ function getOpenConnectStatus(): OpenConnectStatus {
       clients: 0,
       host: OPENCONNECT_HOST,
       port: OPENCONNECT_PORT,
+      connectedDevices: [],
+      lastDeviceId: null,
+      ballDetected: false,
+      ready: false,
+      shotCount: 0,
+      lastHeartbeatAt: null,
+      lastShotAt: null,
+      reason: "disabled",
+    }
+  );
+}
+
+function getE6ConnectStatus(): E6ConnectStatus {
+  return (
+    e6Connect?.getStatus() ?? {
+      listening: false,
+      connected: false,
+      clients: 0,
+      host: E6_HOST,
+      port: E6_PORT,
       connectedDevices: [],
       lastDeviceId: null,
       ballDetected: false,
@@ -444,20 +533,25 @@ const server = createServer((req, res) => {
     return;
   }
 
-  if (req.url === "/open-connect/reset" && req.method === "POST") {
+  if ((req.url === "/open-connect/reset" || req.url === "/launch-monitor/reset") && req.method === "POST") {
     void (async () => {
       try {
-        if (!openConnect) {
-          res.writeHead(200, { "content-type": "application/json" });
-          res.end(JSON.stringify({ ok: false, reason: "disabled", openConnect: getOpenConnectStatus(), health: buildHealth() }));
-          return;
-        }
         lastReady = false;
-        const oc = await openConnect.reset();
+        const [oc, e6] = await Promise.all([
+          openConnect ? openConnect.reset() : Promise.resolve(getOpenConnectStatus()),
+          e6Connect ? e6Connect.reset() : Promise.resolve(getE6ConnectStatus()),
+        ]);
         const health = buildHealth();
         send({ type: "status", at: Date.now(), health });
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ ok: oc.listening, openConnect: oc, health }));
+        res.end(
+          JSON.stringify({
+            ok: oc.listening || e6.listening,
+            openConnect: oc,
+            e6Connect: e6,
+            health,
+          }),
+        );
       } catch (err) {
         res.writeHead(500, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : String(err) }));
@@ -483,19 +577,22 @@ const server = createServer((req, res) => {
 });
 
 server.listen(PORT, "127.0.0.1", () => {
+  const lanIps = getLanIps();
   console.log(`Swingworld observer http://127.0.0.1:${PORT}`);
+  console.log(`LAN IP: ${lanIps.length ? lanIps.join(", ") : "(lokal / 127.0.0.1)"}`);
   console.log(`Open Connect API v1: ${OPENCONNECT_DISABLED ? "(avstängd)" : `${OPENCONNECT_HOST}:${OPENCONNECT_PORT}`}`);
+  console.log(`E6 Connect: ${E6_DISABLED ? "(avstängd)" : `${E6_HOST}:${E6_PORT}`}`);
   console.log(`ProTee root: ${proteeRoot ?? "(saknas)"}`);
   console.log(`GSPro round: ${roundFile ?? "(saknas)"}`);
   console.log(`GSPro Player.log: ${playerLog ?? "(saknas)"}`);
 });
 
-process.on("SIGINT", () => {
-  void openConnect?.stop().finally(() => process.exit(0));
-});
-process.on("SIGTERM", () => {
-  void openConnect?.stop().finally(() => process.exit(0));
-});
+function shutdown() {
+  void Promise.allSettled([openConnect?.stop(), e6Connect?.stop()]).finally(() => process.exit(0));
+}
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
 
 async function poll(): Promise<void> {
   await pollLog();

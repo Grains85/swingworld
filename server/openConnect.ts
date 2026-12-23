@@ -3,30 +3,69 @@ import { createServer, type Server, type Socket } from "node:net";
 /**
  * Native GSPro Open Connect API v1 TCP server (default port 921).
  *
- * Allows ProTee VX (via ProTee Labs), Uneekor, Foresight GC3/BLP, Mevo+,
- * SkyTrak, Garmin R10, Square Golf, and any Open Connect v1 launch monitor
- * to connect directly to Swingworld with zero GSPro installation required.
+ * Allows ProTee VX, Uneekor (Eye XO / Eye Mini / QED), Foresight / Bushnell
+ * (GC3 / BLP / GCQuad / GCHawk), FlightScope (Mevo+ / X3), Garmin (R10 / R50),
+ * SkyTrak / SkyTrak+, Rapsodo MLM2PRO, Square Golf, TrackMan, TruGolf Apogee,
+ * Full Swing KIT, and any Open Connect v1 launch monitor to connect directly
+ * to Swingworld with zero GSPro installation required.
  */
 
 export type OpenConnectBallData = {
   Speed?: number;
+  speed?: number;
+  BallSpeed?: number;
+  ballSpeed?: number;
   SpinAxis?: number;
+  spinAxis?: number;
   TotalSpin?: number;
+  totalSpin?: number;
   BackSpin?: number;
+  backSpin?: number;
   SideSpin?: number;
+  sideSpin?: number;
   HLA?: number;
+  hla?: number;
+  LaunchDirection?: number;
+  launchDirection?: number;
+  Azimuth?: number;
+  azimuth?: number;
   VLA?: number;
+  vla?: number;
+  LaunchAngle?: number;
+  launchAngle?: number;
   CarryDistance?: number;
+  carryDistance?: number;
+  SpeedUnits?: string;
+  speedUnits?: string;
+  SpeedUnit?: string;
+  speedUnit?: string;
 };
 
 export type OpenConnectClubData = {
   Speed?: number;
+  speed?: number;
+  ClubSpeed?: number;
+  clubSpeed?: number;
+  ClubHeadSpeed?: number;
+  clubHeadSpeed?: number;
   AngleOfAttack?: number;
+  angleOfAttack?: number;
+  AttackAngle?: number;
+  attackAngle?: number;
   FaceToTarget?: number;
+  faceToTarget?: number;
+  FaceAngle?: number;
+  faceAngle?: number;
   Lie?: number;
+  lie?: number;
   Loft?: number;
+  loft?: number;
   Path?: number;
+  path?: number;
+  ClubPath?: number;
+  clubPath?: number;
   SpeedAtImpact?: number;
+  speedAtImpact?: number;
   VerticalFaceImpact?: number;
   HorizontalFaceImpact?: number;
   ClosureRate?: number;
@@ -34,20 +73,39 @@ export type OpenConnectClubData = {
 
 export type OpenConnectShotDataOptions = {
   ContainsBallData?: boolean;
+  containsBallData?: boolean;
   ContainsClubData?: boolean;
+  containsClubData?: boolean;
   LaunchMonitorIsReady?: boolean;
+  launchMonitorIsReady?: boolean;
   LaunchMonitorBallDetected?: boolean;
+  launchMonitorBallDetected?: boolean;
   IsHeartBeat?: boolean;
+  isHeartBeat?: boolean;
+  isHeartbeat?: boolean;
 };
 
 export type OpenConnectMessage = {
   DeviceID?: string;
+  DeviceId?: string;
+  deviceId?: string;
+  deviceID?: string;
   Units?: string;
+  units?: string;
+  SpeedUnits?: string;
+  speedUnits?: string;
+  SpeedUnit?: string;
+  speedUnit?: string;
+  BallSpeedUnit?: string;
   ShotNumber?: number;
+  shotNumber?: number;
   APIversion?: string;
   BallData?: OpenConnectBallData;
+  ballData?: OpenConnectBallData;
   ClubData?: OpenConnectClubData;
+  clubData?: OpenConnectClubData;
   ShotDataOptions?: OpenConnectShotDataOptions;
+  shotDataOptions?: OpenConnectShotDataOptions;
 };
 
 export type OpenConnectShot = {
@@ -103,10 +161,114 @@ export type OpenConnectOptions = {
 
 const MAX_BUFFER_BYTES = 256 * 1024;
 const YARDS_TO_METERS = 0.9144;
+const MPS_TO_MPH = 2.2369362920544;
+const KPH_TO_MPH = 0.62137119223733;
 const ZERO_SHOT_DUP_MS = 1200;
 
-function finiteNum(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+type DeviceRule = {
+  pattern: RegExp;
+  name: string;
+};
+
+const DEVICE_CATALOG: readonly DeviceRule[] = [
+  { pattern: /protee.*vx|vx.*protee/i, name: "ProTee VX" },
+  { pattern: /\bprotee\b/i, name: "ProTee VX" },
+  { pattern: /eye\s*xo\s*2|eyexo2/i, name: "Uneekor Eye XO2" },
+  { pattern: /eye\s*xo|eyexo/i, name: "Uneekor Eye XO" },
+  { pattern: /eye\s*mini\s*lite|eyeminilite|\beml\b/i, name: "Uneekor Eye Mini Lite" },
+  { pattern: /eye\s*mini|eyemini/i, name: "Uneekor Eye Mini" },
+  { pattern: /uneekor.*qed|\bqed\b/i, name: "Uneekor QED" },
+  { pattern: /uneekor/i, name: "Uneekor" },
+  { pattern: /gc\s*quad|gcquad/i, name: "Foresight GCQuad" },
+  { pattern: /gc\s*hawk|gchawk/i, name: "Foresight GCHawk" },
+  { pattern: /gc\s*4|gc4/i, name: "Foresight GC4" },
+  { pattern: /gc\s*3|gc3|bushnell|\bblp\b|launch\s*pro/i, name: "Foresight GC3 / BLP" },
+  { pattern: /gc\s*2|gc2/i, name: "Foresight GC2" },
+  { pattern: /foresight|fsx/i, name: "Foresight" },
+  { pattern: /mevo\s*\+|mevo\s*plus|mevoplus/i, name: "FlightScope Mevo+" },
+  { pattern: /flightscope.*x3|\bx3\b.*flightscope/i, name: "FlightScope X3" },
+  { pattern: /mevo/i, name: "FlightScope Mevo+" },
+  { pattern: /flightscope/i, name: "FlightScope" },
+  { pattern: /approach\s*r50|\br50\b/i, name: "Garmin Approach R50" },
+  { pattern: /approach\s*r10|\br10\b|garmin/i, name: "Garmin Approach R10" },
+  { pattern: /skytrak\s*\+|skytrak\s*plus|skytrakplus|\bst\+/i, name: "SkyTrak+" },
+  { pattern: /skytrak/i, name: "SkyTrak" },
+  { pattern: /mlm2\s*pro|mlm2pro|\bmlm2\b|rapsodo/i, name: "Rapsodo MLM2PRO" },
+  { pattern: /square\s*golf|\bsquare\b/i, name: "Square Golf" },
+  { pattern: /trackman|\btm4\b/i, name: "TrackMan" },
+  { pattern: /apogee|trugolf/i, name: "TruGolf Apogee" },
+  { pattern: /full\s*swing|fskit/i, name: "Full Swing KIT" },
+];
+
+/**
+ * Map a raw launch monitor DeviceID string to a clean friendly display name.
+ * Falls back cleanly to the trimmed raw DeviceID (or defaultName) when unknown.
+ */
+export function recognizeDeviceName(
+  rawDeviceId: string | null | undefined,
+  defaultName = "Open Connect",
+): string {
+  if (typeof rawDeviceId !== "string") return defaultName;
+  const trimmed = rawDeviceId.trim();
+  if (!trimmed) return defaultName;
+  for (const rule of DEVICE_CATALOG) {
+    if (rule.pattern.test(trimmed)) return rule.name;
+  }
+  return trimmed;
+}
+
+export function finiteNum(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const n = Number(value);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+function firstNum(...values: unknown[]): number | null {
+  for (const v of values) {
+    const n = finiteNum(v);
+    if (n !== null) return n;
+  }
+  return null;
+}
+
+export function normalizeSpeedToMph(value: number, speedUnit?: string | null): number {
+  if (!speedUnit) return value;
+  const u = speedUnit.trim().toLowerCase();
+  if (u === "m/s" || u === "mps" || u === "ms" || u === "meters/s" || u === "meterspersecond") {
+    return value * MPS_TO_MPH;
+  }
+  if (u === "km/h" || u === "kph" || u === "kmh" || u === "km/hr") {
+    return value * KPH_TO_MPH;
+  }
+  return value;
+}
+
+function extractSpeedUnit(msg: OpenConnectMessage, ball?: OpenConnectBallData): string | null {
+  const candidates = [
+    ball?.SpeedUnits,
+    ball?.speedUnits,
+    ball?.SpeedUnit,
+    ball?.speedUnit,
+    msg.SpeedUnits,
+    msg.speedUnits,
+    msg.SpeedUnit,
+    msg.speedUnit,
+    msg.BallSpeedUnit,
+  ];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim()) return c.trim();
+  }
+  const units = msg.Units ?? msg.units;
+  if (typeof units === "string") {
+    const u = units.trim().toLowerCase();
+    if (u === "m/s" || u === "mps" || u === "km/h" || u === "kph" || u === "kmh") {
+      return u;
+    }
+  }
+  return null;
 }
 
 /**
@@ -182,25 +344,21 @@ export function extractJsonObjects(raw: string): { objects: unknown[]; rest: str
 }
 
 /**
- * Normalize an Open Connect v1 BallData + ClubData payload into an OpenConnectShot.
- * Returns null if the message does not contain valid ball speed > 0.
+ * Derive missing BackSpin/SideSpin from TotalSpin+SpinAxis, or vice versa.
  */
-export function parseOpenConnectShot(msg: OpenConnectMessage): OpenConnectShot | null {
-  const ball = msg.BallData;
-  if (!ball || typeof ball !== "object") return null;
+export function normalizeSpinData(input: {
+  backSpinRpm: number | null;
+  sideSpinRpm: number | null;
+  totalSpinRpm: number | null;
+  spinAxisDeg: number | null;
+}): {
+  backSpinRpm: number | null;
+  sideSpinRpm: number | null;
+  totalSpinRpm: number | null;
+  spinAxisDeg: number | null;
+} {
+  let { backSpinRpm, sideSpinRpm, totalSpinRpm, spinAxisDeg } = input;
 
-  const speedMph = finiteNum(ball.Speed);
-  if (speedMph === null || speedMph <= 0) return null;
-
-  const vlaDeg = finiteNum(ball.VLA) ?? 0;
-  const hlaDeg = finiteNum(ball.HLA) ?? 0;
-
-  let backSpinRpm = finiteNum(ball.BackSpin);
-  let sideSpinRpm = finiteNum(ball.SideSpin);
-  let totalSpinRpm = finiteNum(ball.TotalSpin);
-  let spinAxisDeg = finiteNum(ball.SpinAxis);
-
-  // Some launch monitors populate TotalSpin + SpinAxis while leaving BackSpin/SideSpin 0 or omitted
   const hasExplicitComponents =
     (backSpinRpm !== null && Math.abs(backSpinRpm) > 0.1) ||
     (sideSpinRpm !== null && Math.abs(sideSpinRpm) > 0.1);
@@ -220,10 +378,38 @@ export function parseOpenConnectShot(msg: OpenConnectMessage): OpenConnectShot |
     }
   }
 
-  const units: "Yards" | "Meters" =
-    typeof msg.Units === "string" && msg.Units.toLowerCase().startsWith("m") ? "Meters" : "Yards";
+  return { backSpinRpm, sideSpinRpm, totalSpinRpm, spinAxisDeg };
+}
 
-  const rawCarry = finiteNum(ball.CarryDistance);
+/**
+ * Normalize an Open Connect v1 BallData + ClubData payload into an OpenConnectShot.
+ * Returns null if the message does not contain valid ball speed > 0.
+ */
+export function parseOpenConnectShot(msg: OpenConnectMessage): OpenConnectShot | null {
+  const ball = msg.BallData ?? msg.ballData;
+  if (!ball || typeof ball !== "object") return null;
+
+  const rawSpeed = firstNum(ball.Speed, ball.speed, ball.BallSpeed, ball.ballSpeed);
+  if (rawSpeed === null || rawSpeed <= 0) return null;
+
+  const speedUnit = extractSpeedUnit(msg, ball);
+  const speedMph = normalizeSpeedToMph(rawSpeed, speedUnit);
+
+  const vlaDeg = firstNum(ball.VLA, ball.vla, ball.LaunchAngle, ball.launchAngle) ?? 0;
+  const hlaDeg = firstNum(ball.HLA, ball.hla, ball.LaunchDirection, ball.launchDirection, ball.Azimuth, ball.azimuth) ?? 0;
+
+  const spin = normalizeSpinData({
+    backSpinRpm: firstNum(ball.BackSpin, ball.backSpin),
+    sideSpinRpm: firstNum(ball.SideSpin, ball.sideSpin),
+    totalSpinRpm: firstNum(ball.TotalSpin, ball.totalSpin),
+    spinAxisDeg: firstNum(ball.SpinAxis, ball.spinAxis),
+  });
+
+  const rawUnits = msg.Units ?? msg.units;
+  const units: "Yards" | "Meters" =
+    typeof rawUnits === "string" && rawUnits.toLowerCase().startsWith("m") ? "Meters" : "Yards";
+
+  const rawCarry = firstNum(ball.CarryDistance, ball.carryDistance);
   const carryDistanceM =
     rawCarry !== null && rawCarry > 0
       ? units === "Meters"
@@ -231,30 +417,35 @@ export function parseOpenConnectShot(msg: OpenConnectMessage): OpenConnectShot |
         : rawCarry * YARDS_TO_METERS
       : null;
 
-  const club = msg.ClubData && typeof msg.ClubData === "object" ? msg.ClubData : undefined;
-  const clubSpeedMph = club ? (finiteNum(club.Speed) ?? finiteNum(club.SpeedAtImpact)) : null;
+  const club = (msg.ClubData ?? msg.clubData) && typeof (msg.ClubData ?? msg.clubData) === "object"
+    ? (msg.ClubData ?? msg.clubData)
+    : undefined;
+  const rawClubSpeed = club
+    ? firstNum(club.Speed, club.speed, club.ClubSpeed, club.clubSpeed, club.ClubHeadSpeed, club.clubHeadSpeed, club.SpeedAtImpact, club.speedAtImpact)
+    : null;
+  const clubSpeedMph = rawClubSpeed !== null ? normalizeSpeedToMph(rawClubSpeed, speedUnit) : null;
 
-  const deviceId =
-    typeof msg.DeviceID === "string" && msg.DeviceID.trim() ? msg.DeviceID.trim() : "Open Connect";
+  const rawDeviceId = msg.DeviceID ?? msg.DeviceId ?? msg.deviceId ?? msg.deviceID;
+  const deviceId = recognizeDeviceName(rawDeviceId, "Open Connect");
 
   return {
     deviceId,
-    shotNumber: finiteNum(msg.ShotNumber),
+    shotNumber: firstNum(msg.ShotNumber, msg.shotNumber),
     units,
     ballSpeedMph: speedMph,
     vlaDeg,
     hlaDeg,
-    backSpinRpm,
-    sideSpinRpm,
-    totalSpinRpm,
-    spinAxisDeg,
+    backSpinRpm: spin.backSpinRpm,
+    sideSpinRpm: spin.sideSpinRpm,
+    totalSpinRpm: spin.totalSpinRpm,
+    spinAxisDeg: spin.spinAxisDeg,
     carryDistanceM,
     clubSpeedMph,
-    clubPathDeg: club ? finiteNum(club.Path) : null,
-    faceAngleDeg: club ? finiteNum(club.FaceToTarget) : null,
-    attackAngleDeg: club ? finiteNum(club.AngleOfAttack) : null,
-    clubLieDeg: club ? finiteNum(club.Lie) : null,
-    clubLoftDeg: club ? finiteNum(club.Loft) : null,
+    clubPathDeg: club ? firstNum(club.Path, club.path, club.ClubPath, club.clubPath) : null,
+    faceAngleDeg: club ? firstNum(club.FaceToTarget, club.faceToTarget, club.FaceAngle, club.faceAngle) : null,
+    attackAngleDeg: club ? firstNum(club.AngleOfAttack, club.angleOfAttack, club.AttackAngle, club.attackAngle) : null,
+    clubLieDeg: club ? firstNum(club.Lie, club.lie) : null,
+    clubLoftDeg: club ? firstNum(club.Loft, club.loft) : null,
   };
 }
 
@@ -460,7 +651,7 @@ export class OpenConnectServer {
       this.reason = null;
       this.lastLoggedError = null;
       this.log(
-        `[openconnect] Open Connect API v1 lyssnar på ${this.host}:${this.actualPort} (redo för ProTee VX m.fl.)`,
+        `[openconnect] Open Connect API v1 lyssnar på ${this.host}:${this.actualPort} (redo för ProTee VX, Uneekor, Foresight, Garmin m.fl.)`,
       );
       this.opts.onStatusChange?.(this.getStatus());
       settle();
@@ -551,8 +742,9 @@ export class OpenConnectServer {
   }
 
   private handleMessage(conn: ConnectionState, msg: OpenConnectMessage): void {
-    if (typeof msg.DeviceID === "string" && msg.DeviceID.trim()) {
-      const id = msg.DeviceID.trim();
+    const rawId = msg.DeviceID ?? msg.DeviceId ?? msg.deviceId ?? msg.deviceID;
+    if (typeof rawId === "string" && rawId.trim()) {
+      const id = recognizeDeviceName(rawId, "Open Connect");
       if (conn.deviceId !== id) {
         conn.deviceId = id;
         this.lastDeviceId = id;
@@ -561,20 +753,32 @@ export class OpenConnectServer {
       }
     }
     const deviceId = conn.deviceId ?? "Open Connect";
-    const options = msg.ShotDataOptions ?? {};
+    const options = msg.ShotDataOptions ?? msg.shotDataOptions ?? {};
+    const ballData = msg.BallData ?? msg.ballData;
 
-    if (typeof options.LaunchMonitorIsReady === "boolean") {
-      conn.ready = options.LaunchMonitorIsReady;
+    const isReadyOpt = options.LaunchMonitorIsReady ?? options.launchMonitorIsReady;
+    if (typeof isReadyOpt === "boolean") {
+      conn.ready = isReadyOpt;
     }
 
-    const containsBallData = Boolean(options.ContainsBallData) && Boolean(msg.BallData);
-    const isHeartBeat = Boolean(options.IsHeartBeat) || !containsBallData;
+    const explicitContainsBall = options.ContainsBallData ?? options.containsBallData;
+    const inferredBall =
+      explicitContainsBall === undefined &&
+      Boolean(ballData && firstNum(ballData.Speed, ballData.speed, ballData.BallSpeed, ballData.ballSpeed));
+    const containsBallData = (Boolean(explicitContainsBall) || inferredBall) && Boolean(ballData);
+    const isHeartBeat =
+      Boolean(options.IsHeartBeat ?? options.isHeartBeat ?? options.isHeartbeat) || !containsBallData;
 
     if (containsBallData) {
       const shot = parseOpenConnectShot(msg);
       this.sendResponse(conn.socket, 200, "Shot received successfully");
 
       if (!shot) return;
+
+      // Use connection's friendly deviceId if the shot frame omitted DeviceID
+      if (shot.deviceId === "Open Connect" && conn.deviceId) {
+        shot.deviceId = conn.deviceId;
+      }
 
       // Deduplicate repeated ShotNumber from the same connection
       if (shot.shotNumber !== null && shot.shotNumber > 0) {
@@ -599,9 +803,10 @@ export class OpenConnectServer {
       return;
     }
 
-    if (typeof options.LaunchMonitorBallDetected === "boolean") {
-      const isReady = options.LaunchMonitorIsReady ?? true;
-      conn.ballDetected = options.LaunchMonitorBallDetected && isReady;
+    const ballDetectedOpt = options.LaunchMonitorBallDetected ?? options.launchMonitorBallDetected;
+    if (typeof ballDetectedOpt === "boolean") {
+      const isReady = isReadyOpt ?? true;
+      conn.ballDetected = ballDetectedOpt && isReady;
       this.syncBallReadyState(deviceId);
     }
 

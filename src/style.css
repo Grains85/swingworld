@@ -533,7 +533,7 @@ body:has(.fg-hud) .game-back { display: none !important; }
   position: absolute;
   bottom: calc(100% + 10px);
   right: 0;
-  width: min(300px, 86vw);
+  width: min(348px, 90vw);
   padding: 14px 15px;
   border-radius: 8px;
   background: rgba(12, 22, 34, 0.96);
@@ -656,6 +656,92 @@ body.fantasy-active .sim-status {
   color: #fca5a5;
   border: 1px solid rgba(239, 83, 80, 0.3);
 }
+
+.sim-popover-v[data-tone="ok"] { color: #68f4ac; }
+.sim-popover-v[data-tone="wait"] { color: #e2ecf6; }
+.sim-popover-v[data-tone="warn"] { color: #fcd37d; }
+.sim-popover-v[data-tone="off"] { color: #8ea6be; }
+.sim-popover-ip-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+}
+.sim-popover-ip {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #cbe7ff;
+  letter-spacing: 0.01em;
+}
+.sim-popover-copy {
+  appearance: none;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 184, 218, 0.3);
+  background: rgba(30, 52, 76, 0.65);
+  color: #d8e8f8;
+  font: 700 10.5px/1.2 "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.sim-popover-copy:hover {
+  background: rgba(45, 82, 118, 0.85);
+  border-color: rgba(148, 184, 218, 0.55);
+  color: #ffffff;
+}
+.sim-popover-copy[data-copied="true"] {
+  background: rgba(74, 222, 128, 0.18);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+}
+.sim-popover-setup {
+  margin: 0 0 10px;
+  padding: 9px 10px;
+  border-radius: 6px;
+  background: rgba(19, 34, 52, 0.72);
+  border: 1px solid rgba(148, 184, 218, 0.16);
+}
+.sim-popover-setup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.sim-popover-setup-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #9cb6d0;
+  flex: none;
+}
+.sim-popover-brand {
+  flex: 1;
+  min-width: 0;
+  max-width: 215px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 184, 218, 0.28);
+  background: rgba(10, 19, 30, 0.9);
+  color: #f1f5f9;
+  font: 600 11.5px/1.25 "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  cursor: pointer;
+}
+.sim-popover-brand:focus-visible {
+  outline: 2px solid #56b4ff;
+  outline-offset: 1px;
+}
+.sim-popover-guide {
+  margin: 0;
+  font-size: 11.5px;
+  color: #bfd2e4;
+  line-height: 1.42;
+}
+
 .sim-status [hidden] { display: none; }
 
 .train-panel { display:none }
