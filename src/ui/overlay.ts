@@ -540,7 +540,7 @@ function choiceIconFor(label: string): string {
   if (l.includes("runt hagen") || l.includes("around the farm")) return "🌉";
   if (l.includes("ponnylekar") || l.includes("ponny") || l.includes("pony")) return "🐴";
   if (l.includes("robotfältet") || l.includes("robot field")) return "⚡";
-  if (l.includes("zombietåget") || l.includes("zombie train")) return "🧟";
+  if (l.includes("zombiefältet") || l.includes("zombie field") || l.includes("zombietåget") || l.includes("zombie train")) return "🧟";
   if (l.includes("robot")) return "🤖";
   if (l.includes("bygg om") || l.includes("rebuild")) return "🧱";
   if (l.includes("nästa") || l.includes("fortsätt") || l.includes("next") || l.includes("continue") || l.includes("keep ")) return "▶️";

@@ -445,7 +445,7 @@ export class ZombieTrainMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(L("Zombietåget! Väck sömniga zombier till dansfest (5 slag)", "Zombie Train! Wake up sleepy zombies for a dance party (5 shots)"));
+    this.ctx.setHint(L("Zombiefältet! Väck sömniga zombier till dansfest (5 slag)", "Zombie Field! Wake up sleepy zombies for a dance party (5 shots)"));
   }
 
   private resetBall(): void {
@@ -578,7 +578,7 @@ export class ZombieTrainMode implements GameMode {
         if (this.shots >= TOTAL_SHOTS) {
           this.phase = "results";
           this.audio.cheer();
-          this.ctx.showResults(true, L("Zombietåget: ", "Zombie Train: ") + this.dancingTotal + L(" dansande vänner · Bästa kombo ×", " dancing friends · Best combo ×") + this.bestCombo + " · " + this.score + L(" p", " pts"));
+          this.ctx.showResults(true, L("Zombiefältet: ", "Zombie Field: ") + this.dancingTotal + L(" dansande vänner · Bästa kombo ×", " dancing friends · Best combo ×") + this.bestCombo + " · " + this.score + L(" p", " pts"));
           this.ctx.setChoice({
             left: t("common.playAgain"),
             right: t("common.menu"),

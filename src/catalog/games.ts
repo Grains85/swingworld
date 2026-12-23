@@ -131,8 +131,8 @@ export const GAMES: Record<string, GameDef> = {
   },
   zombietaget: {
     id: "zombietaget",
-    name: "Zombietåget",
-    tagline: "Stoppa det grönlysande spöktåget fullt av skramlande zombies",
+    name: "Zombiefältet",
+    tagline: "Väck de sömniga zombierna ute på fältet till dansfest — träffar i rad ger kombo",
     group: "robot-zombie",
     status: "active",
     preview: "/menu/adventure.jpg",

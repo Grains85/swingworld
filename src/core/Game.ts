@@ -370,8 +370,8 @@ export class Game {
       left: t("common.playAgain"),
       right: L("Meny & fler spel", "Menu & more games"),
       prompt: L(
-        "Vänster: Spela igen · Höger: Robotfältet, Zombietåget eller Meny",
-        "Left: Play again · Right: Robot Field, Zombie Train or Menu",
+        "Vänster: Spela igen · Höger: Robotfältet, Zombiefältet eller Meny",
+        "Left: Play again · Right: Robot Field, Zombie Field or Menu",
       ),
       onLeft: () => this.restartMode(),
       onRight: () => this.openRobotSubmenu(),
@@ -384,14 +384,14 @@ export class Game {
       left: L("Fler robotspel", "More robot games"),
       right: t("common.menu"),
       prompt: L(
-        "Vänster: Robotfältet & Zombietåget · Höger: Meny",
-        "Left: Robot Field & Zombie Train · Right: Menu",
+        "Vänster: Robotfältet & Zombiefältet · Höger: Meny",
+        "Left: Robot Field & Zombie Field · Right: Menu",
       ),
       onLeft: () => {
         this.setChoice({
           left: L("Robotfältet", "Robot Field"),
-          right: L("Zombietåget", "Zombie Train"),
-          prompt: L("Vänster: Robotfältet · Höger: Zombietåget", "Left: Robot Field · Right: Zombie Train"),
+          right: L("Zombiefältet", "Zombie Field"),
+          prompt: L("Vänster: Robotfältet · Höger: Zombiefältet", "Left: Robot Field · Right: Zombie Field"),
           onLeft: () => this.enter("robotfaltet"),
           onRight: () => this.enter("zombietaget"),
           onStraightDouble: () => this.enterWorld(),

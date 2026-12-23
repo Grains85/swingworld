@@ -87,8 +87,8 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     tagline: "Take out the entire robot army across the battlefield with precision shots",
   },
   zombietaget: {
-    name: "Zombie Train",
-    tagline: "Stop the glowing green ghost train packed with rattling zombies",
+    name: "Zombie Field",
+    tagline: "Wake the sleepy zombies out on the field for a dance party — hits in a row build a combo",
   },
   tradgardskriget: {
     name: "Garden Warfare",
