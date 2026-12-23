@@ -1684,6 +1684,128 @@ export function buildPvzGardenProps(
       parent.add(fg);
     }
   }
+
+  // The lawn's defenders line the whole hole, lane by lane as on the lawn in the game: sunflowers,
+  // peashooters and wall-nuts in two rows down both sides of the fairway, all facing the line of play.
+  type Spot = { x: number; y: number; z: number; rot: number; kind: 0 | 1 | 2; s: number };
+  const spots: Spot[] = [];
+  const S = field.samples;
+  const halfFw = hole.fairwayWidth * 0.5;
+  let walked = 0;
+  let nextAt = 14;
+  let n = 0;
+  for (let i = 1; i < S.length; i++) {
+    const a = S[i - 1];
+    const b = S[i];
+    const seg = Math.hypot(b.x - a.x, b.z - a.z);
+    while (walked + seg >= nextAt) {
+      const f = (nextAt - walked) / seg;
+      const px = a.x + (b.x - a.x) * f;
+      const pz = a.z + (b.z - a.z) * f;
+      for (const side of [-1, 1]) {
+        for (let row = 0; row < 2; row++) {
+          const lat = side * (halfFw + 4 + row * 2.6);
+          const x = px + -a.tz * lat;
+          const z = pz + a.tx * lat;
+          if (field.sampleSurface(x, z) !== "rough" || field.greenNormDist(x, z) < 1.5) continue;
+          const y = field.sampleHeight(x, z);
+          if (y < field.waterLevel + 0.4) continue;
+          const kind = ((n + row + (side > 0 ? 1 : 0)) % 4 === 3 ? 2 : (n + row) % 2 === 0 ? 0 : 1) as 0 | 1 | 2;
+          spots.push({ x, y, z, rot: Math.atan2(-a.tz * -side, a.tx * -side), kind, s: 1.5 + ((n * 7 + row * 3) % 5) * 0.08 });
+        }
+      }
+      n++;
+      nextAt += 11;
+    }
+    walked += seg;
+  }
+  if (spots.length === 0) return;
+
+  const mat = (color: number, emissive = 0): THREE.MeshStandardMaterial => {
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, emissive, emissiveIntensity: emissive ? 0.25 : 0 });
+    disposables.push(m);
+    return m;
+  };
+  const geo = <T extends THREE.BufferGeometry>(g: T): T => {
+    disposables.push(g);
+    return g;
+  };
+  const stemGeo = geo(new THREE.CylinderGeometry(0.07, 0.1, 1.3, 7));
+  stemGeo.translate(0, 0.65, 0);
+  const leafGeo = geo(new THREE.SphereGeometry(0.3, 8, 6));
+  leafGeo.scale(1.5, 0.25, 0.7);
+  leafGeo.translate(0, 0.45, 0);
+  const petalGeo = geo(new THREE.CylinderGeometry(0.62, 0.62, 0.1, 14));
+  petalGeo.rotateX(Math.PI / 2);
+  petalGeo.translate(0, 1.5, 0.05);
+  const faceGeo = geo(new THREE.CylinderGeometry(0.36, 0.36, 0.16, 14));
+  faceGeo.rotateX(Math.PI / 2);
+  faceGeo.translate(0, 1.5, 0.1);
+  const headGeo = geo(new THREE.SphereGeometry(0.42, 12, 10));
+  headGeo.translate(0, 1.45, 0);
+  const snoutGeo = geo(new THREE.CylinderGeometry(0.24, 0.19, 0.42, 10));
+  snoutGeo.rotateX(Math.PI / 2);
+  snoutGeo.translate(0, 1.45, 0.5);
+  const nutGeo = geo(new THREE.SphereGeometry(0.62, 12, 10));
+  nutGeo.scale(1, 1.22, 0.9);
+  nutGeo.translate(0, 0.74, 0);
+  const eyeGeo = geo(new THREE.SphereGeometry(0.09, 6, 5));
+  const eyesGeo = (y: number, zf: number, dx: number): THREE.BufferGeometry => {
+    const l = eyeGeo.clone();
+    l.translate(-dx, y, zf);
+    const r = eyeGeo.clone();
+    r.translate(dx, y, zf);
+    // two tiny spheres as one geometry
+    const merged = new THREE.BufferGeometry();
+    const lp = l.getAttribute("position");
+    const rp = r.getAttribute("position");
+    const pos = new Float32Array((lp.count + rp.count) * 3);
+    pos.set(lp.array as Float32Array, 0);
+    pos.set(rp.array as Float32Array, lp.count * 3);
+    merged.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const li = l.getIndex()!;
+    const ri = r.getIndex()!;
+    const idx = new Uint16Array(li.count + ri.count);
+    idx.set(li.array as Uint16Array, 0);
+    for (let k = 0; k < ri.count; k++) idx[li.count + k] = ri.array[k] + lp.count;
+    merged.setIndex(new THREE.BufferAttribute(idx, 1));
+    merged.computeVertexNormals();
+    l.dispose();
+    r.dispose();
+    return geo(merged);
+  };
+  const green = mat(0x3fae3a);
+  const dark = mat(0x111827);
+  const parts: [THREE.BufferGeometry, THREE.Material, (k: number) => boolean][] = [
+    [stemGeo, green, (k) => k !== 2],
+    [leafGeo, green, (k) => k !== 2],
+    [petalGeo, mat(0xfbbf24, 0xfbbf24), (k) => k === 0],
+    [faceGeo, mat(0x8a5a2b), (k) => k === 0],
+    [eyesGeo(1.55, 0.2, 0.13), dark, (k) => k === 0],
+    [headGeo, mat(0x5fd35a), (k) => k === 1],
+    [snoutGeo, mat(0x4fbf4a), (k) => k === 1],
+    [eyesGeo(1.62, 0.36, 0.17), dark, (k) => k === 1],
+    [nutGeo, mat(0xb07a3f), (k) => k === 2],
+    [eyesGeo(0.95, 0.52, 0.2), dark, (k) => k === 2],
+  ];
+  const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const v = new THREE.Vector3();
+  const sc = new THREE.Vector3();
+  for (const [g, m, use] of parts) {
+    const list = spots.filter((sp) => use(sp.kind));
+    if (list.length === 0) continue;
+    const inst = new THREE.InstancedMesh(g, m, list.length);
+    inst.castShadow = true;
+    list.forEach((sp, i) => {
+      q.setFromAxisAngle(up, sp.rot);
+      m4.compose(v.set(sp.x, sp.y, sp.z), q, sc.setScalar(sp.s));
+      inst.setMatrixAt(i, m4);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    parent.add(inst);
+  }
 }
 
 // ---------------------------------------------------------------------------

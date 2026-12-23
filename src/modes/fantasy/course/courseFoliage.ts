@@ -174,13 +174,20 @@ function allowsTreeAt(
 }
 
 function targetCartoonTreeCount(field: CourseField): number {
+  // the counts below were set for holes of about 150 m; a full-size hole has two or three times the
+  // ground to plant, so the trees grow in number with the hole instead of thinning out
+  const sizeK = Math.min(3, Math.max(1, (field.hole.distanceM + 120) / 270));
+  return Math.round(baseCartoonTreeCount(field) * sizeK);
+}
+
+function baseCartoonTreeCount(field: CourseField): number {
   switch (field.layout.foliage) {
     case "open-links":
       return 0;
     case "industrial-yard":
       return 34;
     case "open-meadow":
-      return 48;
+      return 72;
     case "orbital-void":
       return 46;
     case "island-archipelago":

@@ -9,22 +9,22 @@ type RGB = readonly [number, number, number];
 
 const C_DIRT: RGB = [0.45, 0.31, 0.19];
 const C_DIRT_TOP: RGB = [0.4, 0.37, 0.2];
-const C_STONE: RGB = [0.4, 0.4, 0.43];
-const C_COBBLE: RGB = [0.34, 0.34, 0.36];
+const C_STONE: RGB = [0.5, 0.5, 0.52];
+const C_COBBLE: RGB = [0.42, 0.42, 0.44];
 const C_PLANK: RGB = [0.72, 0.55, 0.32];
 const C_LOG: RGB = [0.36, 0.25, 0.13];
 const C_DARK_LOG: RGB = [0.24, 0.16, 0.09];
-const C_LEAF: RGB = [0.15, 0.4, 0.11];
+const C_LEAF: RGB = [0.25, 0.5, 0.17];
 const C_SNOW: RGB = [0.95, 0.97, 1.0];
 const C_GLOW: RGB = [1.0, 0.86, 0.45];
 const TERRA_BANDS: RGB[] = [
-  [0.62, 0.3, 0.11],
-  [0.5, 0.16, 0.1],
-  [0.7, 0.56, 0.46],
-  [0.68, 0.46, 0.13],
-  [0.36, 0.2, 0.14],
-  [0.58, 0.25, 0.12],
-  [0.44, 0.3, 0.26],
+  [0.74, 0.43, 0.2],
+  [0.62, 0.27, 0.18],
+  [0.84, 0.72, 0.64],
+  [0.8, 0.6, 0.24],
+  [0.47, 0.3, 0.22],
+  [0.69, 0.36, 0.2],
+  [0.58, 0.46, 0.42],
 ];
 
 function terraBand(y: number): RGB {
@@ -60,7 +60,11 @@ class Buf {
     const i = this.pos.length / 3;
     this.pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
     this.nor.push(nx, ny, nz, nx, ny, nz, nx, ny, nz, nx, ny, nz);
-    this.col.push(c[0], c[1], c[2], c[0], c[1], c[2], c[0], c[1], c[2], c[0], c[1], c[2]);
+    // colours in this file are written as they should look on screen; the renderer wants them linear
+    const r = Math.pow(c[0], 2.2);
+    const g = Math.pow(c[1], 2.2);
+    const b = Math.pow(c[2], 2.2);
+    this.col.push(r, g, b, r, g, b, r, g, b, r, g, b);
     this.uv.push(u0, v0, u1, v1, u2, v2, u3, v3);
     this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
@@ -171,15 +175,15 @@ function topColor(type: BlockType, y: number, r: number): RGB {
     case BlockType.Stone: return shade(C_STONE, k);
     case BlockType.Snow: return shade(C_SNOW, 0.96 + r * 0.04);
     case BlockType.Sand: return shade([0.86, 0.8, 0.56], k);
-    case BlockType.Basalt: return shade([0.13, 0.125, 0.15], k);
-    case BlockType.Netherrack: return shade([0.3, 0.085, 0.075], k);
+    case BlockType.Basalt: return shade([0.24, 0.23, 0.27], k);
+    case BlockType.Netherrack: return shade([0.45, 0.17, 0.15], k);
     case BlockType.Terracotta: return shade(terraBand(y - 0.01), k);
     case BlockType.Farmland: return shade([0.33, 0.21, 0.12], k);
     case BlockType.Wheat: return shade([0.84, 0.7, 0.24], k);
     case BlockType.Path: return shade([0.63, 0.54, 0.34], k);
-    case BlockType.RedSand: return shade([0.66, 0.33, 0.12], k);
-    case BlockType.Jungle: return shade([0.14, 0.43, 0.1], k);
-    default: return shade([0.23, 0.49, 0.14], k);
+    case BlockType.RedSand: return shade([0.76, 0.44, 0.2], k);
+    case BlockType.Jungle: return shade([0.24, 0.55, 0.16], k);
+    default: return shade([0.36, 0.6, 0.2], k);
   }
 }
 
@@ -195,7 +199,7 @@ function wall(type: BlockType, yTop: number, yBot: number, emit: (y0: number, y1
     return;
   }
   if (type === BlockType.Basalt || type === BlockType.Netherrack) {
-    emit(yBot, yTop, type === BlockType.Basalt ? [0.12, 0.115, 0.14] : [0.27, 0.08, 0.07]);
+    emit(yBot, yTop, type === BlockType.Basalt ? [0.21, 0.2, 0.24] : [0.4, 0.15, 0.13]);
     return;
   }
   if (type === BlockType.Stone) {
@@ -205,7 +209,7 @@ function wall(type: BlockType, yTop: number, yBot: number, emit: (y0: number, y1
   const cap: RGB =
     type === BlockType.Snow ? C_SNOW
     : type === BlockType.Sand ? [0.82, 0.76, 0.52]
-    : type === BlockType.RedSand ? [0.6, 0.3, 0.11]
+    : type === BlockType.RedSand ? [0.7, 0.4, 0.18]
     : C_DIRT_TOP;
   const y1 = Math.max(yBot, yTop - 1);
   emit(y1, yTop, cap);
@@ -272,7 +276,7 @@ function addTree(b: Buf, kind: TreeKind, x: number, y: number, z: number, r: num
   }
   const birch = kind === "birch";
   const hgt = (4 + Math.floor(r * 3)) * u;
-  const leaf: RGB = birch ? [0.27, 0.5, 0.17] : shade(C_LEAF, 0.9 + r * 0.25);
+  const leaf: RGB = birch ? [0.42, 0.62, 0.26] : shade(C_LEAF, 0.9 + r * 0.25);
   b.box(x, y, z, u * 0.9, hgt, u * 0.9, birch ? [0.86, 0.86, 0.8] : C_LOG);
   b.box(x, y + hgt - u, z, u * 5, u * 2, u * 5, leaf, shade(leaf, 1.12), true);
   b.box(x, y + hgt + u, z, u * 3, u * 1.6, u * 3, leaf, shade(leaf, 1.15));
@@ -329,7 +333,7 @@ function addLamp(b: Buf, glow: Buf, x: number, y: number, z: number): void {
 /** A stack of shrinking slabs that reads as an island hanging in the air. */
 function addIsland(b: Buf, x: number, y: number, z: number, r: number, seed: number, mesa = false): void {
   const e = 0.75 + blockHash(seed, 1, 3) * 0.5;
-  const grass: RGB = mesa ? [0.66, 0.33, 0.12] : [0.23, 0.49, 0.14];
+  const grass: RGB = mesa ? [0.76, 0.44, 0.2] : [0.36, 0.6, 0.2];
   b.box(x, y - 2, z, r * 2, 2, r * 2 * e, mesa ? terraBand(y) : C_DIRT_TOP, grass, true);
   let rr = r * 0.82;
   let yy = y - 2;

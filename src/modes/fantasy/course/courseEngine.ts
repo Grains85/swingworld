@@ -369,10 +369,24 @@ export class FantasyCourseMode implements GameMode {
     this.renderRoundStats();
   }
 
+  /**
+   * The haze of the drawn looks was set for holes of 150–250 m. On a full-size hole it has to stand
+   * further off, or the green and the landmark behind it are lost in white from the tee.
+   */
+  private fitFogToHole(): void {
+    const fog = this.scene.fog;
+    if (!(fog instanceof THREE.Fog) || !this.field) return;
+    const pal = getEffectivePalette(this.cfg.id, this.visualStyle);
+    const k = Math.min(2.1, Math.max(1, this.field.hole.distanceM / 230));
+    fog.near = pal.fogNear * k;
+    fog.far = Math.min(770, pal.fogFar * k);
+  }
+
   private applyEnvironmentForVisualStyle(): void {
     const isReal = this.visualStyle === "realistic";
     const pal = getEffectivePalette(this.cfg.id, this.visualStyle);
     this.scene.fog = new THREE.Fog(pal.fogColor, pal.fogNear, pal.fogFar);
+    this.fitFogToHole();
     this.skyDome.visible = !isReal;
     // Realistic uses the photographic HDRI dome owned by the realistic scene controller
     this.realisticSky.mesh.visible = false;
@@ -513,6 +527,7 @@ export class FantasyCourseMode implements GameMode {
     }
 
     this.field = new CourseField(hole, this.cfg.id);
+    this.fitFogToHole();
     const launchOpts = getGolfLaunchOptions();
     this.wind = generateHoleWind(launchOpts.windMode, idx + 1);
     this.gimmeDistanceM = launchOpts.gimmeDistanceM;
