@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { getGolfLaunchOptions } from "./golfLaunchOptions";
+import { getGsproAimChevronTexture } from "./photorealTextures";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { isKidsMode } from "../../../core/playerProfile";
@@ -60,6 +62,7 @@ export class FantasyCourseMode implements GameMode {
   private readonly trailLine: THREE.Line;
   private readonly trailPts: THREE.Vector3[] = [];
   private readonly aimLine: THREE.Line;
+  private readonly aimChevronMesh: THREE.Mesh;
 
   private session: FantasySession;
   private field: CourseField;
@@ -141,6 +144,21 @@ export class FantasyCourseMode implements GameMode {
     this.trailLine.frustumCulled = false;
     this.scene.add(this.trailLine);
 
+    // GSPro-style translucent white chevron aim arrows (<<< ● >>>) flat on the turf beside the ball
+    const chevGeo = new THREE.PlaneGeometry(2.6, 0.65);
+    chevGeo.rotateX(-Math.PI / 2);
+    const chevTex = getGsproAimChevronTexture();
+    const chevMat = new THREE.MeshBasicMaterial({
+      map: chevTex ?? undefined,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.aimChevronMesh = new THREE.Mesh(chevGeo, chevMat);
+    this.aimChevronMesh.renderOrder = 8;
+    this.scene.add(this.aimChevronMesh);
+
     // Subtle fairway aim indicator
     const aimGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
     const aimMat = new THREE.LineDashedMaterial({
@@ -179,7 +197,11 @@ export class FantasyCourseMode implements GameMode {
   start(): void {
     this.ctx.showStats(null);
     this.ctx.showResults(false);
-    this.loadHole(0);
+    const launchOpts = getGolfLaunchOptions();
+    this.session = createFantasySession(launchOpts.playerCount, this.cfg.holes.length);
+    const startIdx = Math.max(0, Math.min(this.cfg.holes.length - 1, launchOpts.startHole - 1));
+    this.session.currentHole = startIdx;
+    this.loadHole(startIdx);
     this.hud.showTurnBanner(this.session);
   }
 
@@ -263,6 +285,7 @@ export class FantasyCourseMode implements GameMode {
     this.ballMesh.position.copy(this.ballPos);
 
     this.aimHeading = this.computeAutoAimHeading(this.ballPos.x, this.ballPos.z);
+    this.syncAimChevrons();
     this.updateAimLine();
     this.updateTelemetry();
 
@@ -301,12 +324,30 @@ export class FantasyCourseMode implements GameMode {
     this.aimLine.geometry.setFromPoints(pts);
     this.aimLine.computeLineDistances();
     this.aimLine.visible = !this.inFlight;
+    this.syncAimChevrons();
+  }
+
+  private syncAimChevrons(): void {
+    if (!this.field) return;
+    this.aimChevronMesh.visible = !this.inFlight && !this.session.roundFinished;
+    if (this.aimChevronMesh.visible) {
+      const groundY = this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
+      this.aimChevronMesh.position.set(this.ballPos.x, groundY + 0.045, this.ballPos.z);
+      this.aimChevronMesh.rotation.y = -this.aimHeading;
+    }
   }
 
   private updateTelemetry(): void {
-    const lie = this.getActiveLie();
+    if (!this.field) return;
     const [pinX, pinZ] = this.field.pinPos;
+    const pinY = this.field.sampleHeight(pinX, pinZ);
     const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
+    const elevDelta = pinY - (this.ballPos.y - 0.14);
+    const camDist = Math.hypot(pinX - this.camera.position.x, pinZ - this.camera.position.z);
+    this.builtTerrain?.updateBeacon(dist, elevDelta, camDist);
+    this.syncAimChevrons();
+
+    const lie = this.getActiveLie();
     const surf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
     this.hud.setCourseTelemetry({
       par: this.field.hole.par,

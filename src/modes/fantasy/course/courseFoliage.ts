@@ -1,6 +1,14 @@
 import * as THREE from "three";
 import type { CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, CourseThemeId, SignatureLandmarkKind } from "./courseTypes";
+import {
+  getBarkBumpTexture,
+  getBarkTexture,
+  getBotanicalLeafClusterTexture,
+  getPalmFrondTexture,
+  getRoughGrassTuftTexture,
+  type LeafClusterVariant,
+} from "./photorealTextures";
 
 export type BuiltCourseFeature = {
   spec: CourseFeatureSpec;
@@ -28,9 +36,20 @@ function makeRng(seed: number): () => number {
   };
 }
 
+type TreePlacement = {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  rotY: number;
+  lean: number;
+  tint: number;
+};
+
 /**
- * Builds dense, high-FPS AAA instanced organic trees, ground tufts/boulders,
- * dramatic distant landmarks, and sculpted interactive fantasy course features.
+ * Builds GSPro-photorealistic instanced branching trees with alpha-cutout botanical
+ * leaf-cluster cards, feathered coconut palms, dense 3D rough grass tufts & shoreline
+ * reeds, distant landmarks, and sculpted interactive fantasy course features.
  */
 export function buildCourseFoliage(field: CourseField): BuiltCourseFoliage {
   const { hole, theme, bounds } = field;
@@ -41,14 +60,14 @@ export function buildCourseFoliage(field: CourseField): BuiltCourseFoliage {
   const rng = makeRng(hole.holeNumber * 31 + theme.charCodeAt(0) * 7);
 
   // -------------------------------------------------------------------------
-  // 1. Instanced Organic Trees & Environment Framing (180–220 per hole!)
+  // 1. Instanced Photorealistic Trees & Environment Framing
   // -------------------------------------------------------------------------
-  const treePositions: { x: number; y: number; z: number; scale: number; rotY: number; lean: number; tint: number }[] = [];
-  const targetTrees = theme === "space-hop" ? 68 : 210;
+  const treePositions: TreePlacement[] = [];
+  const targetTrees = theme === "space-hop" ? 68 : 175;
   const teeX = hole.teePos[0];
   const teeZ = hole.teePos[1];
 
-  for (let attempt = 0; attempt < targetTrees * 8 && treePositions.length < targetTrees; attempt++) {
+  for (let attempt = 0; attempt < targetTrees * 9 && treePositions.length < targetTrees; attempt++) {
     const x = bounds.minX + 10 + rng() * (bounds.maxX - bounds.minX - 20);
     const z = bounds.minZ + 12 + rng() * (bounds.maxZ - bounds.minZ - 24);
     const surf = field.sampleSurface(x, z);
@@ -60,7 +79,7 @@ export function buildCourseFoliage(field: CourseField): BuiltCourseFoliage {
 
     // Keep clear margin from fairway edge so trees frame nicely without blocking shots
     const cl = field.closestOnCenterline(x, z);
-    if (cl.dist < hole.fairwayWidth * 0.5 + 3.2) continue;
+    if (cl.dist < hole.fairwayWidth * 0.5 + 3.4) continue;
     if (field.greenNormDist(x, z) < 1.38) continue;
 
     const y = field.sampleHeight(x, z);
@@ -70,15 +89,19 @@ export function buildCourseFoliage(field: CourseField): BuiltCourseFoliage {
       x,
       y,
       z,
-      scale: 0.78 + rng() * 0.78,
+      scale: 0.82 + rng() * 0.82,
       rotY: rng() * Math.PI * 2,
-      lean: (rng() - 0.5) * 0.16,
+      lean: (rng() - 0.5) * 0.14,
       tint: rng(),
     });
   }
 
   if (theme === "dino-safari" || theme === "pirate-island") {
-    buildInstancedTropicalPalms(group, treePositions, theme, disposables);
+    // Rich tropical mix: ~62% feathered coconut palms + ~38% lush rainforest broadleaf trees
+    const palms = treePositions.filter((_, i) => i % 5 !== 0 && i % 5 !== 3);
+    const broadleaf = treePositions.filter((_, i) => i % 5 === 0 || i % 5 === 3);
+    buildInstancedTropicalPalms(group, palms, theme, disposables);
+    buildInstancedOrganicCanopyTrees(group, broadleaf, theme, disposables);
   } else if (theme === "space-hop") {
     buildInstancedLunarPylonsAndSpires(group, treePositions, field, disposables);
   } else {
@@ -86,7 +109,7 @@ export function buildCourseFoliage(field: CourseField): BuiltCourseFoliage {
   }
 
   // -------------------------------------------------------------------------
-  // 2. Instanced Ground Details: Boulders, Grass Tufts & Wildflowers
+  // 2. Dense GSPro Rough Grass Tufts, Shoreline Reeds, Leafy Shrubs & Boulders
   // -------------------------------------------------------------------------
   buildInstancedGroundDetails(group, field, rng, disposables);
 
@@ -104,7 +127,7 @@ export function buildCourseFoliage(field: CourseField): BuiltCourseFoliage {
   }
 
   // -------------------------------------------------------------------------
-  // 5. World-Specific Interactive Course Features (Sculpted, Organic, Zero Toy Primitives)
+  // 5. World-Specific Interactive Course Features
   // -------------------------------------------------------------------------
   for (const spec of hole.features) {
     const built = buildCourseFeature(spec, field, disposables);
@@ -134,293 +157,415 @@ function defaultLandmarkForTheme(theme: CourseThemeId, holeNumber: number): Sign
 }
 
 // ---------------------------------------------------------------------------
-// Instanced Multi-Tier Organic Canopy Trees (Magic Golf & Candy Land)
+// Photorealistic Branching Trees with Alpha-Cutout Botanical Leaf-Cluster Cards
+// (Zero low-poly blobs — real bark trunks, angled limbs & layered leaf clusters!)
 // ---------------------------------------------------------------------------
+
+function leafVariantForTheme(theme: CourseThemeId): LeafClusterVariant {
+  if (theme === "dino-safari" || theme === "pirate-island") return "tropical";
+  if (theme === "candy-land") return "candy";
+  return "deciduous";
+}
 
 function buildInstancedOrganicCanopyTrees(
   parent: THREE.Group,
-  trees: { x: number; y: number; z: number; scale: number; rotY: number; lean: number; tint: number }[],
+  trees: TreePlacement[],
   theme: CourseThemeId,
   disposables: { dispose(): void }[],
 ): void {
   if (trees.length === 0) return;
 
-  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.48, 4.4, 8);
-  trunkGeo.translate(0, 2.2, 0);
+  const barkTex = getBarkTexture();
+  const barkBump = getBarkBumpTexture();
   const trunkMat = new THREE.MeshStandardMaterial({
-    color: theme === "candy-land" ? 0x7c4a32 : 0x563925,
-    roughness: 0.9,
+    color: theme === "candy-land" ? 0x7b5c48 : 0x6b5340,
+    map: barkTex ?? undefined,
+    bumpMap: barkBump ?? undefined,
+    bumpScale: 0.14,
+    roughness: 0.94,
+    metalness: 0.0,
   });
 
-  // 3 overlapping organic irregular foliage crown clusters per tree!
-  const crownGeo = new THREE.SphereGeometry(2.15, 14, 10);
-  // Subtle organic displacement so canopies look like sculpted foliage, never smooth spheres
-  const cpos = crownGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < cpos.count; i++) {
-    const vx = cpos.getX(i);
-    const vy = cpos.getY(i);
-    const vz = cpos.getZ(i);
-    const n = 1 + 0.16 * Math.sin(vx * 2.1 + vy * 1.7) * Math.cos(vz * 2.3);
-    cpos.setXYZ(i, vx * n, vy * n * 0.82, vz * n);
-  }
-  crownGeo.computeVertexNormals();
+  // Tapered main trunk with natural root flare
+  const trunkGeo = new THREE.CylinderGeometry(0.18, 0.44, 5.2, 8);
+  trunkGeo.translate(0, 2.6, 0);
 
-  const crownMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.82,
-    metalness: 0.02,
-  });
-  disposables.push(trunkGeo, trunkMat, crownGeo, crownMat);
+  // Angled primary branch limb
+  const limbGeo = new THREE.CylinderGeometry(0.08, 0.21, 3.2, 6);
+  limbGeo.translate(0, 1.6, 0);
+
+  disposables.push(trunkGeo, limbGeo, trunkMat);
 
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, trees.length);
   trunkInst.castShadow = true;
   trunkInst.receiveShadow = true;
 
-  const crownCount = trees.length * 3;
-  const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, crownCount);
-  crownInst.castShadow = true;
-  crownInst.receiveShadow = true;
+  const limbsPerTree = 3;
+  const limbInst = new THREE.InstancedMesh(limbGeo, trunkMat, trees.length * limbsPerTree);
+  limbInst.castShadow = true;
+
+  // Primary lush deciduous/tropical botanical leaf-cluster cards
+  const primaryVariant = leafVariantForTheme(theme);
+  const leafTex = getBotanicalLeafClusterTexture(primaryVariant);
+  const leafCardGeo = new THREE.PlaneGeometry(3.5, 3.5);
+  const leafMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: leafTex ?? undefined,
+    alphaTest: 0.42,
+    side: THREE.DoubleSide,
+    roughness: 0.84,
+    metalness: 0.0,
+  });
+  disposables.push(leafCardGeo, leafMat);
+
+  // Optional secondary blossom accent cards (~18% of Magic/Candy trees have soft fairy-tale blossoms)
+  const useBlossomAccent = theme === "magic-golf" || theme === "candy-land";
+  const blossomTrees = useBlossomAccent ? trees.filter((t) => t.tint > 0.82) : [];
+  const greenTrees = useBlossomAccent ? trees.filter((t) => t.tint <= 0.82) : trees;
+
+  const cardsPerTree = 14;
+  const cardOffsets: [number, number, number, number, number, number][] = [
+    // [ox, oy, oz, scale, rotX, rotY] — layered irregular natural crown
+    [0.0, 6.9, 0.0, 1.18, 0.12, 0.0],
+    [0.0, 6.8, 0.0, 1.14, -0.10, Math.PI * 0.52],
+    [-1.35, 5.9, 0.55, 1.04, 0.24, 0.45],
+    [-1.25, 5.7, 0.65, 0.98, -0.18, 2.02],
+    [1.42, 5.8, -0.45, 1.06, 0.22, 1.18],
+    [1.30, 5.6, -0.55, 0.96, -0.20, 2.74],
+    [0.35, 5.6, 1.42, 1.02, 0.28, 0.82],
+    [-0.45, 5.5, -1.38, 1.04, -0.26, 2.38],
+    [-1.75, 4.7, -0.75, 0.92, 0.34, 0.25],
+    [1.70, 4.8, 0.85, 0.90, -0.32, 1.85],
+    [0.85, 4.6, -1.55, 0.88, 0.26, 2.95],
+    [-0.88, 4.7, 1.55, 0.86, -0.28, 1.35],
+    [0.15, 7.8, -0.15, 0.86, 0.18, 0.65],
+    [-0.15, 7.7, 0.20, 0.84, -0.16, 2.22],
+  ];
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
 
-  const magicColors = [0x226b2a, 0x2d8234, 0x3b943a, 0x1e5c26, 0x52a341, 0xf4a6c8]; // emerald oaks + cherry blossom accents
-  const candyColors = [0x389c62, 0x4bb574, 0x7bd39a, 0xf7a8c9, 0xfbcfe8, 0xa7f3d0]; // lush pastel-mint & blossom Augusta trees
-
-  const palette = theme === "candy-land" ? candyColors : magicColors;
-
-  let cIdx = 0;
+  // Populate trunks & limbs for all trees
+  let limbIdx = 0;
   for (let i = 0; i < trees.length; i++) {
-    const t = trees[i];
-    dummy.position.set(t.x, t.y - 0.2, t.z);
-    dummy.rotation.set(t.lean, t.rotY, t.lean * 0.6);
-    dummy.scale.setScalar(t.scale);
+    const tr = trees[i];
+    dummy.position.set(tr.x, tr.y - 0.22, tr.z);
+    dummy.rotation.set(tr.lean, tr.rotY, tr.lean * 0.6);
+    dummy.scale.set(tr.scale, tr.scale * (0.94 + tr.tint * 0.24), tr.scale);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
 
-    const baseHex = palette[Math.floor(t.tint * palette.length) % palette.length];
-    const offsets: [number, number, number, number][] = [
-      [0, 5.2, 0, 1.15],
-      [1.2, 4.1, 0.7, 0.86],
-      [-1.15, 4.3, -0.8, 0.82],
-    ];
-    for (const [ox, oy, oz, sc] of offsets) {
-      const cosR = Math.cos(t.rotY);
-      const sinR = Math.sin(t.rotY);
-      dummy.position.set(
-        t.x + (ox * cosR - oz * sinR) * t.scale,
-        t.y + oy * t.scale,
-        t.z + (ox * sinR + oz * cosR) * t.scale,
-      );
-      dummy.rotation.set(0, t.rotY + cIdx * 0.7, 0);
-      dummy.scale.setScalar(t.scale * sc);
+    const cosR = Math.cos(tr.rotY);
+    const sinR = Math.sin(tr.rotY);
+    for (let l = 0; l < limbsPerTree; l++) {
+      const lang = tr.rotY + (l / limbsPerTree) * Math.PI * 2 + 0.4;
+      const ly = tr.y + (3.2 + l * 0.48) * tr.scale;
+      dummy.position.set(tr.x, ly, tr.z);
+      dummy.rotation.set(0.55 + (l % 2) * 0.12, lang, 0.18);
+      dummy.scale.set(tr.scale * 0.85, tr.scale * (0.78 + l * 0.08), tr.scale * 0.85);
       dummy.updateMatrix();
-      crownInst.setMatrixAt(cIdx, dummy.matrix);
-
-      color.setHex(baseHex).offsetHSL((t.tint - 0.5) * 0.03, 0, (sc - 0.9) * 0.08);
-      crownInst.setColorAt(cIdx, color);
-      cIdx++;
+      limbInst.setMatrixAt(limbIdx++, dummy.matrix);
     }
+    void cosR;
+    void sinR;
   }
-
   trunkInst.instanceMatrix.needsUpdate = true;
-  crownInst.instanceMatrix.needsUpdate = true;
-  if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-  parent.add(trunkInst, crownInst);
+  limbInst.instanceMatrix.needsUpdate = true;
+  parent.add(trunkInst, limbInst);
+
+  const populateLeafInst = (
+    list: TreePlacement[],
+    mat: THREE.MeshStandardMaterial,
+    tints: number[],
+  ) => {
+    if (list.length === 0) return;
+    const inst = new THREE.InstancedMesh(leafCardGeo, mat, list.length * cardsPerTree);
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    let idx = 0;
+    for (const tr of list) {
+      const cosR = Math.cos(tr.rotY);
+      const sinR = Math.sin(tr.rotY);
+      const hScale = tr.scale * (0.94 + tr.tint * 0.22);
+      for (let c = 0; c < cardsPerTree; c++) {
+        const [ox, oy, oz, cScale, rx, ry] = cardOffsets[c];
+        const wx = tr.x + (ox * cosR - oz * sinR) * tr.scale;
+        const wz = tr.z + (ox * sinR + oz * cosR) * tr.scale;
+        const wy = tr.y + oy * hScale;
+        dummy.position.set(wx, wy, wz);
+        dummy.rotation.set(rx + tr.lean * 0.4, tr.rotY + ry, (c % 2 === 0 ? 1 : -1) * 0.14);
+        dummy.scale.setScalar(tr.scale * cScale);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx, dummy.matrix);
+
+        // Natural sunlit top / deeper interior canopy tint
+        const baseHex = tints[(Math.floor(tr.tint * 100) + c) % tints.length];
+        color.setHex(baseHex);
+        if (oy >= 6.8) color.multiplyScalar(1.09); // sunlit crown highlight
+        else if (oy <= 4.9) color.multiplyScalar(0.84); // deeper lower canopy shade
+        inst.setColorAt(idx, color);
+        idx++;
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+    parent.add(inst);
+  };
+
+  // Subtle natural multiplier tints over our rich botanical leaf texture
+  const greenTints =
+    theme === "dino-safari" || theme === "pirate-island"
+      ? [0xdfebd8, 0xcde3c2, 0xe8f2d8, 0xc0d9b4, 0xd8ead0]
+      : [0xe6f0dc, 0xd4e6c8, 0xf0f4da, 0xc5ddb8, 0xdcebd0];
+  populateLeafInst(greenTrees, leafMat, greenTints);
+
+  if (blossomTrees.length > 0) {
+    const blossomTex = getBotanicalLeafClusterTexture("blossom");
+    const blossomMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: blossomTex ?? undefined,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.80,
+      metalness: 0.0,
+    });
+    disposables.push(blossomMat);
+    populateLeafInst(blossomTrees, blossomMat, [0xffffff, 0xffeef6, 0xf5f9ee]);
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Instanced Curved Tropical Palms (Dino-Safari & Pirate Island)
+// Photorealistic Multi-Leaflet Tropical Palms (Dino-Safari & Pirate Island)
 // ---------------------------------------------------------------------------
 
 function buildInstancedTropicalPalms(
   parent: THREE.Group,
-  trees: { x: number; y: number; z: number; scale: number; rotY: number; lean: number; tint: number }[],
+  trees: TreePlacement[],
   theme: CourseThemeId,
   disposables: { dispose(): void }[],
 ): void {
   if (trees.length === 0) return;
 
-  // Curved tapered palm trunk via TubeGeometry
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0.45, 2.4, 0.15),
-    new THREE.Vector3(1.15, 4.9, 0.25),
-    new THREE.Vector3(1.6, 6.8, 0.2),
-  ]);
-  const trunkGeo = new THREE.TubeGeometry(curve, 10, 0.24, 7, false);
+  // Curved ringed palm trunk (7 stacked tapered segments forming a graceful tropical arch)
+  const barkTex = getBarkTexture();
+  const segGeo = new THREE.CylinderGeometry(0.19, 0.25, 1.32, 8);
+  segGeo.translate(0, 0.66, 0);
   const trunkMat = new THREE.MeshStandardMaterial({
-    color: theme === "pirate-island" ? 0x7c5b3e : 0x5c422c,
+    color: theme === "pirate-island" ? 0x8f7454 : 0x7b6346,
+    map: barkTex ?? undefined,
     roughness: 0.92,
   });
 
-  // Real arching outward-drooping tropical palm frond (extends along +Z, curves gracefully down!)
-  const frondGeo = new THREE.PlaneGeometry(1.15, 4.4, 2, 8);
-  frondGeo.rotateX(-Math.PI / 2); // now lies flat in XZ with length along -Z..+Z
-  frondGeo.translate(0, 0, 2.2);  // pivot at stem (0,0,0), extends outward to z = +4.4
-  const fp = frondGeo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < fp.count; i++) {
-    const fx = fp.getX(i);
-    const fz = fp.getZ(i);
-    const u = Math.max(0, Math.min(1, fz / 4.4));
-    // Graceful upward lift near crown, then sweeping outward and drooping downward at tip!
-    const widthScale = Math.sin(Math.pow(u, 0.72) * Math.PI) * 1.15 + 0.08;
-    const archY = Math.sin(u * Math.PI * 0.78) * 1.05 - u * u * 1.75;
-    const vFold = Math.abs(fx) * widthScale * 0.24;
-    fp.setXYZ(i, fx * widthScale, archY - vFold, fz);
+  // Feathered alpha-cutout coconut palm frond card (arched along its length!)
+  const frondTex = getPalmFrondTexture();
+  const frondGeo = new THREE.PlaneGeometry(2.3, 4.4, 2, 6);
+  const fPos = frondGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < fPos.count; i++) {
+    const y = fPos.getY(i) + 2.2; // 0 at stem base .. 4.4 at tip
+    const t = y / 4.4;
+    // Graceful downward tropical arch + slight V-fold across width
+    const droop = -Math.pow(t, 1.85) * 1.45;
+    const vFold = -Math.abs(fPos.getX(i)) * 0.16;
+    fPos.setY(i, y * 0.24 + droop);
+    fPos.setZ(i, y * 0.94);
+    fPos.setY(i, fPos.getY(i) + vFold);
   }
   frondGeo.computeVertexNormals();
 
   const frondMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    map: frondTex ?? undefined,
+    alphaTest: 0.36,
     side: THREE.DoubleSide,
     roughness: 0.72,
+    metalness: 0.0,
   });
-  disposables.push(trunkGeo, trunkMat, frondGeo, frondMat);
 
-  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, trees.length);
-  trunkInst.castShadow = true;
-  trunkInst.receiveShadow = true;
+  // Coconut cluster at crown
+  const nutGeo = new THREE.SphereGeometry(0.22, 7, 6);
+  const nutMat = new THREE.MeshStandardMaterial({ color: 0x5c3a1e, roughness: 0.88 });
 
-  const frondsPerPalm = 8;
-  const frondInst = new THREE.InstancedMesh(frondGeo, frondMat, trees.length * frondsPerPalm);
+  disposables.push(segGeo, trunkMat, frondGeo, frondMat, nutGeo, nutMat);
+
+  const segsPerTree = 7;
+  const frondsPerTree = 10;
+  const nutsPerTree = 3;
+
+  const segInst = new THREE.InstancedMesh(segGeo, trunkMat, trees.length * segsPerTree);
+  segInst.castShadow = true;
+  segInst.receiveShadow = true;
+
+  const frondInst = new THREE.InstancedMesh(frondGeo, frondMat, trees.length * frondsPerTree);
   frondInst.castShadow = true;
+
+  const nutInst = new THREE.InstancedMesh(nutGeo, nutMat, trees.length * nutsPerTree);
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
-  const palmGreens = theme === "pirate-island" ? [0x2e8b3c, 0x3da147, 0x4fb34e] : [0x216b2c, 0x2a7d32, 0x368f38];
+  const frondTints = [0xe8f5dc, 0xd4ebb8, 0xf2f8d8, 0xc8e4b0];
 
-  let fIdx = 0;
-  for (let i = 0; i < trees.length; i++) {
-    const t = trees[i];
-    dummy.position.set(t.x, t.y - 0.25, t.z);
-    dummy.rotation.set(0, t.rotY, 0);
-    dummy.scale.setScalar(t.scale);
-    dummy.updateMatrix();
-    trunkInst.setMatrixAt(i, dummy.matrix);
+  let segIdx = 0;
+  let frondIdx = 0;
+  let nutIdx = 0;
 
-    const cosR = Math.cos(t.rotY);
-    const sinR = Math.sin(t.rotY);
-    const topX = t.x + (1.6 * cosR + 0.2 * sinR) * t.scale;
-    const topY = t.y + 6.65 * t.scale;
-    const topZ = t.z + (-1.6 * sinR + 0.2 * cosR) * t.scale;
+  for (const tr of trees) {
+    const curveDir = tr.rotY;
+    const curveAmt = 0.065 + tr.tint * 0.075;
+    let cx = tr.x;
+    let cy = tr.y - 0.25;
+    let cz = tr.z;
 
-    const hex = palmGreens[Math.floor(t.tint * palmGreens.length) % palmGreens.length];
-    for (let k = 0; k < frondsPerPalm; k++) {
-      const ang = t.rotY + (k / frondsPerPalm) * Math.PI * 2 + (t.tint - 0.5) * 0.4;
-      dummy.position.set(topX, topY, topZ);
-      dummy.rotation.set(-0.18 + (k % 2) * 0.22, ang, 0);
-      dummy.scale.setScalar(t.scale * (0.9 + (k % 3) * 0.1));
+    for (let s = 0; s < segsPerTree; s++) {
+      const t = s / segsPerTree;
+      const tilt = t * curveAmt * 4.2;
+      const rad = (1.14 - t * 0.44) * tr.scale;
+      const segH = 1.24 * tr.scale;
+
+      dummy.position.set(cx, cy, cz);
+      dummy.rotation.set(Math.sin(curveDir) * tilt, curveDir, -Math.cos(curveDir) * tilt);
+      dummy.scale.set(rad, tr.scale, rad);
       dummy.updateMatrix();
-      frondInst.setMatrixAt(fIdx, dummy.matrix);
-      color.setHex(hex).offsetHSL(0, 0, ((k % 3) - 1) * 0.04);
-      frondInst.setColorAt(fIdx, color);
-      fIdx++;
+      segInst.setMatrixAt(segIdx++, dummy.matrix);
+
+      cx += Math.cos(curveDir) * Math.sin(tilt) * segH;
+      cz += Math.sin(curveDir) * Math.sin(tilt) * segH;
+      cy += Math.cos(tilt) * segH;
+    }
+
+    // Crown coconuts
+    for (let n = 0; n < nutsPerTree; n++) {
+      const na = curveDir + (n / nutsPerTree) * Math.PI * 2;
+      dummy.position.set(cx + Math.cos(na) * 0.28 * tr.scale, cy - 0.25 * tr.scale, cz + Math.sin(na) * 0.28 * tr.scale);
+      dummy.rotation.set(0, na, 0);
+      dummy.scale.setScalar(tr.scale);
+      dummy.updateMatrix();
+      nutInst.setMatrixAt(nutIdx++, dummy.matrix);
+    }
+
+    // 10 arching feathered palm fronds in two natural tiers
+    for (let f = 0; f < frondsPerTree; f++) {
+      const tier = f < 5 ? 0 : 1;
+      const ang = tr.rotY + (f / frondsPerTree) * Math.PI * 2 + tier * 0.31;
+      const pitch = tier === 0 ? -0.34 : 0.14;
+      dummy.position.set(cx, cy - 0.08 * tr.scale, cz);
+      dummy.rotation.set(pitch, ang, 0);
+      dummy.scale.setScalar(tr.scale * (tier === 0 ? 0.94 : 1.08));
+      dummy.updateMatrix();
+      frondInst.setMatrixAt(frondIdx, dummy.matrix);
+      color.setHex(frondTints[(f + Math.floor(tr.tint * 10)) % frondTints.length]);
+      if (tier === 0) color.multiplyScalar(1.08);
+      frondInst.setColorAt(frondIdx, color);
+      frondIdx++;
     }
   }
 
-  trunkInst.instanceMatrix.needsUpdate = true;
+  segInst.instanceMatrix.needsUpdate = true;
   frondInst.instanceMatrix.needsUpdate = true;
   if (frondInst.instanceColor) frondInst.instanceColor.needsUpdate = true;
-  parent.add(trunkInst, frondInst);
+  nutInst.instanceMatrix.needsUpdate = true;
+  parent.add(segInst, frondInst, nutInst);
 }
 
 // ---------------------------------------------------------------------------
-// Instanced Lunar Rock Spires & Glowing Fairway Guide Pylons (Space Hop)
+// Instanced Sci-Fi Lunar Crystal Spires & Solar Beacons (Space Hop)
 // ---------------------------------------------------------------------------
 
 function buildInstancedLunarPylonsAndSpires(
   parent: THREE.Group,
-  spots: { x: number; y: number; z: number; scale: number; rotY: number; lean: number; tint: number }[],
-  field: CourseField,
+  trees: TreePlacement[],
+  _field: CourseField,
   disposables: { dispose(): void }[],
 ): void {
-  // Sculpted jagged lunar basalt spires in rough
-  if (spots.length > 0) {
-    const spireGeo = new THREE.IcosahedronGeometry(1.85, 2);
-    const sp = spireGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < sp.count; i++) {
-      const vx = sp.getX(i);
-      const vy = sp.getY(i);
-      const vz = sp.getZ(i);
-      const tall = vy > 0 ? 1.85 : 0.7;
-      sp.setXYZ(i, vx * 0.85, vy * tall, vz * 0.85);
-    }
-    spireGeo.computeVertexNormals();
-    const spireMat = new THREE.MeshStandardMaterial({
-      color: 0x3b4261,
-      roughness: 0.85,
-      metalness: 0.22,
-    });
-    disposables.push(spireGeo, spireMat);
+  if (trees.length === 0) return;
 
-    const spireInst = new THREE.InstancedMesh(spireGeo, spireMat, spots.length);
-    spireInst.castShadow = true;
-    spireInst.receiveShadow = true;
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < spots.length; i++) {
-      const s = spots[i];
-      dummy.position.set(s.x, s.y + 0.5, s.z);
-      dummy.rotation.set(s.lean, s.rotY, s.lean * 0.5);
-      dummy.scale.set(s.scale, s.scale * (0.9 + s.tint * 1.1), s.scale);
-      dummy.updateMatrix();
-      spireInst.setMatrixAt(i, dummy.matrix);
-    }
-    spireInst.instanceMatrix.needsUpdate = true;
-    parent.add(spireInst);
-  }
-
-  // Sleek glowing perimeter fairway beacons lining the bio-turf corridor
-  const pylonGeo = new THREE.CylinderGeometry(0.12, 0.2, 1.5, 8);
-  pylonGeo.translate(0, 0.75, 0);
-  const beaconGeo = new THREE.SphereGeometry(0.18, 10, 8);
-  const pylonMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.75, roughness: 0.25 });
-  const beaconMat = new THREE.MeshStandardMaterial({
+  const spireGeo = new THREE.ConeGeometry(0.92, 6.2, 6);
+  spireGeo.translate(0, 3.1, 0);
+  const spireMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 1.4,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.48,
     roughness: 0.2,
+    metalness: 0.52,
   });
-  disposables.push(pylonGeo, beaconGeo, pylonMat, beaconMat);
 
-  const step = 4;
-  const halfFw = field.hole.fairwayWidth * 0.5 + 1.4;
-  const pylonPts: [number, number, number][] = [];
-  for (let i = 3; i < field.samples.length - 2; i += step) {
-    const s = field.samples[i];
-    const nx = -s.tz;
-    const nz = s.tx;
-    for (const side of [-1, 1]) {
-      const px = s.x + nx * halfFw * side;
-      const pz = s.z + nz * halfFw * side;
-      const py = field.sampleHeight(px, pz);
-      if (py > field.waterLevel + 0.3) pylonPts.push([px, py, pz]);
-    }
+  const rockGeo = new THREE.DodecahedronGeometry(1.5, 1);
+  const rockMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.92,
+  });
+  disposables.push(spireGeo, spireMat, rockGeo, rockMat);
+
+  const spireInst = new THREE.InstancedMesh(spireGeo, spireMat, trees.length);
+  const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, trees.length);
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  const crystalColors = [0x38bdf8, 0x818cf8, 0xc084fc, 0x22d3ee];
+
+  for (let i = 0; i < trees.length; i++) {
+    const tr = trees[i];
+    dummy.position.set(tr.x, tr.y - 0.35, tr.z);
+    dummy.rotation.set(tr.lean * 2, tr.rotY, tr.lean);
+    dummy.scale.set(tr.scale * 0.9, tr.scale * (0.85 + tr.tint * 0.9), tr.scale * 0.9);
+    dummy.updateMatrix();
+    spireInst.setMatrixAt(i, dummy.matrix);
+    color.setHex(crystalColors[i % crystalColors.length]);
+    spireInst.setColorAt(i, color);
+
+    dummy.position.set(tr.x + Math.cos(tr.rotY) * 1.1, tr.y - 0.4, tr.z + Math.sin(tr.rotY) * 1.1);
+    dummy.rotation.set(tr.tint, tr.rotY, 0);
+    dummy.scale.set(tr.scale * 1.1, tr.scale * 0.55, tr.scale * 0.95);
+    dummy.updateMatrix();
+    rockInst.setMatrixAt(i, dummy.matrix);
   }
-  if (pylonPts.length > 0) {
-    const pInst = new THREE.InstancedMesh(pylonGeo, pylonMat, pylonPts.length);
-    const bInst = new THREE.InstancedMesh(beaconGeo, beaconMat, pylonPts.length);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < pylonPts.length; i++) {
-      const [px, py, pz] = pylonPts[i];
-      dummy.position.set(px, py, pz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.setScalar(1);
-      dummy.updateMatrix();
-      pInst.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(px, py + 1.58, pz);
-      dummy.updateMatrix();
-      bInst.setMatrixAt(i, dummy.matrix);
-    }
-    pInst.instanceMatrix.needsUpdate = true;
-    bInst.instanceMatrix.needsUpdate = true;
-    parent.add(pInst, bInst);
-  }
+  spireInst.instanceMatrix.needsUpdate = true;
+  if (spireInst.instanceColor) spireInst.instanceColor.needsUpdate = true;
+  rockInst.instanceMatrix.needsUpdate = true;
+  parent.add(spireInst, rockInst);
 }
 
 // ---------------------------------------------------------------------------
-// Instanced Ground Detail: Boulders, Grass Tufts, Ferns & Wildflowers
+// Dense GSPro Rough Grass Tufts, Shoreline Reeds, Leafy Shrubs & Boulders
 // ---------------------------------------------------------------------------
+
+function buildCrossedCardGeometry(width: number, height: number): THREE.BufferGeometry {
+  // Two intersecting vertical planes (60° cross) merged into a single instanced tuft
+  const p1 = new THREE.PlaneGeometry(width, height);
+  p1.translate(0, height * 0.5, 0);
+  const p2 = new THREE.PlaneGeometry(width, height);
+  p2.translate(0, height * 0.5, 0);
+  p2.rotateY(Math.PI * 0.5);
+
+  const pos1 = p1.attributes.position as THREE.BufferAttribute;
+  const pos2 = p2.attributes.position as THREE.BufferAttribute;
+  const uv1 = p1.attributes.uv as THREE.BufferAttribute;
+  const uv2 = p2.attributes.uv as THREE.BufferAttribute;
+  const idx1 = p1.index!;
+  const idx2 = p2.index!;
+
+  const positions = new Float32Array((pos1.count + pos2.count) * 3);
+  positions.set(pos1.array as Float32Array, 0);
+  positions.set(pos2.array as Float32Array, pos1.count * 3);
+
+  const uvs = new Float32Array((uv1.count + uv2.count) * 2);
+  uvs.set(uv1.array as Float32Array, 0);
+  uvs.set(uv2.array as Float32Array, uv1.count * 2);
+
+  const indices = new Uint16Array(idx1.count + idx2.count);
+  indices.set(idx1.array as Uint16Array, 0);
+  for (let i = 0; i < idx2.count; i++) {
+    indices[idx1.count + i] = idx2.getX(i) + pos1.count;
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  merged.setIndex(new THREE.BufferAttribute(indices, 1));
+  merged.computeVertexNormals();
+
+  p1.dispose();
+  p2.dispose();
+  return merged;
+}
 
 function buildInstancedGroundDetails(
   parent: THREE.Group,
@@ -428,89 +573,211 @@ function buildInstancedGroundDetails(
   rng: () => number,
   disposables: { dispose(): void }[],
 ): void {
-  const { bounds, theme, hole } = field;
+  const { hole, theme, bounds } = field;
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
 
-  // 1. Sculpted mossy/coastal/lunar boulders along rough & water edges
-  const rockGeo = new THREE.DodecahedronGeometry(0.95, 1);
-  const rockMat = new THREE.MeshStandardMaterial({
-    color: theme === "candy-land" ? 0xd9a679 : theme === "space-hop" ? 0x4b5575 : 0x6b7280,
-    roughness: 0.88,
-    metalness: theme === "space-hop" ? 0.25 : 0.04,
+  // 1. Natural weathered boulders along rough slopes & shorelines
+  const boulderGeo = new THREE.DodecahedronGeometry(0.95, 1);
+  const boulderMat = new THREE.MeshStandardMaterial({
+    color: theme === "space-hop" ? 0x475569 : theme === "candy-land" ? 0xcbd5e1 : 0x7c7a72,
+    roughness: 0.92,
   });
-  disposables.push(rockGeo, rockMat);
+  disposables.push(boulderGeo, boulderMat);
 
-  const rocks: [number, number, number, number, number][] = [];
-  for (let i = 0; i < 420 && rocks.length < 95; i++) {
-    const x = bounds.minX + 16 + rng() * (bounds.maxX - bounds.minX - 32);
-    const z = bounds.minZ + 18 + rng() * (bounds.maxZ - bounds.minZ - 32);
-    const surf = field.sampleSurface(x, z);
-    if (surf !== "rough" && surf !== "cliff") continue;
+  const boulders: [number, number, number, number, number][] = [];
+  for (let i = 0; i < 240 && boulders.length < 52; i++) {
+    const x = bounds.minX + 12 + rng() * (bounds.maxX - bounds.minX - 24);
+    const z = bounds.minZ + 12 + rng() * (bounds.maxZ - bounds.minZ - 24);
+    if (field.sampleSurface(x, z) !== "rough") continue;
     const cl = field.closestOnCenterline(x, z);
-    if (cl.dist < hole.fairwayWidth * 0.5 + 1.8) continue;
+    if (cl.dist < hole.fairwayWidth * 0.5 + 3.2) continue;
     const y = field.sampleHeight(x, z);
     if (y < field.waterLevel - 0.1) continue;
-    rocks.push([x, y, z, 0.55 + rng() * 1.4, rng() * Math.PI * 2]);
+    boulders.push([x, y, z, 0.55 + rng() * 1.15, rng() * Math.PI * 2]);
   }
-  if (rocks.length > 0) {
-    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rocks.length);
-    rockInst.castShadow = true;
-    rockInst.receiveShadow = true;
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < rocks.length; i++) {
-      const [x, y, z, sc, r] = rocks[i];
-      dummy.position.set(x, y + sc * 0.22, z);
-      dummy.rotation.set(r * 0.3, r, r * 0.2);
-      dummy.scale.set(sc * 1.25, sc * 0.68, sc * 1.05);
+  if (boulders.length > 0) {
+    const bInst = new THREE.InstancedMesh(boulderGeo, boulderMat, boulders.length);
+    bInst.castShadow = true;
+    bInst.receiveShadow = true;
+    for (let i = 0; i < boulders.length; i++) {
+      const [x, y, z, sc, rot] = boulders[i];
+      dummy.position.set(x, y - 0.25 * sc, z);
+      dummy.rotation.set(rot * 0.3, rot, rot * 0.2);
+      dummy.scale.set(sc * 1.25, sc * 0.72, sc);
       dummy.updateMatrix();
-      rockInst.setMatrixAt(i, dummy.matrix);
+      bInst.setMatrixAt(i, dummy.matrix);
     }
-    rockInst.instanceMatrix.needsUpdate = true;
-    parent.add(rockInst);
+    bInst.instanceMatrix.needsUpdate = true;
+    parent.add(bInst);
   }
 
-  // 2. Wildflower / fern / grass tufts along rough borders (skip in Space Hop)
-  if (theme !== "space-hop") {
-    const tuftGeo = new THREE.SphereGeometry(0.42, 8, 6);
-    tuftGeo.scale(1.1, 0.82, 1.05);
-    tuftGeo.translate(0, 0.28, 0);
-    const tuftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
-    disposables.push(tuftGeo, tuftMat);
+  // 2. Dense 3D Alpha-Cutout Rough Grass Tufts (1,600+ framing tee box, rough edges & hillsides!)
+  const tuftVariant =
+    theme === "space-hop" ? "lunar" : theme === "candy-land" ? "pastel" : "grass";
+  const tuftTex = getRoughGrassTuftTexture(tuftVariant);
+  const tuftGeo = buildCrossedCardGeometry(0.95, 0.72);
+  const tuftMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: tuftTex ?? undefined,
+    alphaTest: 0.38,
+    side: THREE.DoubleSide,
+    roughness: 0.90,
+  });
+  disposables.push(tuftGeo, tuftMat);
 
-    const tufts: [number, number, number, number, number][] = [];
-    for (let i = 0; i < 650 && tufts.length < 220; i++) {
-      const s = field.samples[Math.floor(rng() * field.samples.length)];
-      const side = rng() < 0.5 ? -1 : 1;
-      const offset = hole.fairwayWidth * 0.5 + 1.4 + rng() * 18;
-      const x = s.x + (-s.tz) * offset * side + (rng() - 0.5) * 6;
-      const z = s.z + s.tx * offset * side + (rng() - 0.5) * 6;
-      if (field.sampleSurface(x, z) !== "rough") continue;
-      const y = field.sampleHeight(x, z);
-      if (y < field.waterLevel + 0.3) continue;
-      tufts.push([x, y, z, 0.65 + rng() * 0.9, rng()]);
+  const tufts: [number, number, number, number, number][] = [];
+  const [teeX, teeZ] = hole.teePos;
+
+  // Extra dense foreground rough grass right around the tee box edges (like GSPro Image 2!)
+  for (let i = 0; i < 620 && tufts.length < 240; i++) {
+    const side = rng() < 0.5 ? -1 : 1;
+    const localForward = -4 + rng() * 24;
+    const localSide = side * (3.6 + rng() * 14.5);
+    const cosH = Math.cos(field.teeHeading);
+    const sinH = Math.sin(field.teeHeading);
+    const x = teeX + sinH * localForward + cosH * localSide;
+    const z = teeZ - cosH * localForward + sinH * localSide;
+    const surf = field.sampleSurface(x, z);
+    if (surf !== "rough") continue;
+    const y = field.sampleHeight(x, z);
+    if (y < field.waterLevel + 0.25) continue;
+    tufts.push([x, y, z, 0.68 + rng() * 0.68, rng()]);
+  }
+
+  // Rough grass framing the entire hole along fairway edges & hillsides
+  for (let i = 0; i < 3600 && tufts.length < 1550; i++) {
+    const s = field.samples[Math.floor(rng() * field.samples.length)];
+    const side = rng() < 0.5 ? -1 : 1;
+    const offset = hole.fairwayWidth * 0.5 + 0.8 + Math.pow(rng(), 1.35) * 26;
+    const x = s.x + -s.tz * offset * side + (rng() - 0.5) * 5;
+    const z = s.z + s.tx * offset * side + (rng() - 0.5) * 5;
+    if (field.sampleSurface(x, z) !== "rough") continue;
+    const y = field.sampleHeight(x, z);
+    if (y < field.waterLevel + 0.25) continue;
+    tufts.push([x, y, z, 0.72 + rng() * 0.95, rng()]);
+  }
+
+  if (tufts.length > 0) {
+    const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tufts.length);
+    const tuftTints =
+      theme === "space-hop"
+        ? [0xb8f0ff, 0x93d8ff, 0xd8c8ff]
+        : [0xe6f2d8, 0xd2e6be, 0xf2f0cf, 0xc4dca8];
+    for (let i = 0; i < tufts.length; i++) {
+      const [x, y, z, sc, tint] = tufts[i];
+      dummy.position.set(x, y - 0.06, z);
+      dummy.rotation.set(0, tint * Math.PI * 2, 0);
+      dummy.scale.set(sc * 1.15, sc, sc * 1.15);
+      dummy.updateMatrix();
+      tuftInst.setMatrixAt(i, dummy.matrix);
+      color.setHex(tuftTints[Math.floor(tint * tuftTints.length) % tuftTints.length]);
+      tuftInst.setColorAt(i, color);
     }
-    if (tufts.length > 0) {
-      const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tufts.length);
-      const dummy = new THREE.Object3D();
-      const color = new THREE.Color();
-      const colors =
-        theme === "candy-land"
-          ? [0x2d8a56, 0x3da368, 0x4fb57a, 0xd98ab5]
-          : theme === "magic-golf"
-            ? [0x1f6327, 0x2c7a34, 0x3a8c3c, 0x4e9c44]
-            : [0x246b2b, 0x328235, 0x43963f];
-      for (let i = 0; i < tufts.length; i++) {
-        const [x, y, z, sc, tint] = tufts[i];
-        dummy.position.set(x, y - 0.05, z);
-        dummy.rotation.set(0, tint * Math.PI * 2, 0);
-        dummy.scale.set(sc * 1.2, sc, sc * 1.2);
-        dummy.updateMatrix();
-        tuftInst.setMatrixAt(i, dummy.matrix);
-        color.setHex(colors[Math.floor(tint * colors.length) % colors.length]);
-        tuftInst.setColorAt(i, color);
+    tuftInst.instanceMatrix.needsUpdate = true;
+    if (tuftInst.instanceColor) tuftInst.instanceColor.needsUpdate = true;
+    parent.add(tuftInst);
+  }
+
+  // 3. Tall Shoreline Reeds & Leafy Bank Bushes around Water Hazards (GSPro pond bank look!)
+  if (theme !== "space-hop" && (hole.waterHazards.length > 0 || hole.coastal)) {
+    const reedTex = getRoughGrassTuftTexture("reeds");
+    const reedGeo = buildCrossedCardGeometry(1.35, 1.45);
+    const reedMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: reedTex ?? undefined,
+      alphaTest: 0.36,
+      side: THREE.DoubleSide,
+      roughness: 0.88,
+    });
+    disposables.push(reedGeo, reedMat);
+
+    const reeds: [number, number, number, number, number][] = [];
+    // Sample densely around each pond/stream/bay shoreline
+    for (const wh of hole.waterHazards) {
+      const perHazard = 95;
+      for (let i = 0; i < perHazard; i++) {
+        const ang = (i / perHazard) * Math.PI * 2 + (rng() - 0.5) * 0.14;
+        const radScale = 0.96 + rng() * 0.24;
+        const rx = wh.rx * radScale;
+        const rz = wh.rz * radScale;
+        const rot = wh.rot ?? 0;
+        const lx = Math.cos(ang) * rx;
+        const lz = Math.sin(ang) * rz;
+        const x = wh.x + lx * Math.cos(rot) - lz * Math.sin(rot);
+        const z = wh.z + lx * Math.sin(rot) + lz * Math.cos(rot);
+        const y = field.sampleHeight(x, z);
+        if (y < field.waterLevel - 0.35 || y > field.waterLevel + 1.35) continue;
+        // Don't block tee box or green
+        if (Math.hypot(x - teeX, z - teeZ) < 5.5) continue;
+        if (field.greenNormDist(x, z) < 1.1) continue;
+        reeds.push([x, Math.max(y, field.waterLevel - 0.12), z, 0.78 + rng() * 0.72, rng()]);
       }
-      tuftInst.instanceMatrix.needsUpdate = true;
-      if (tuftInst.instanceColor) tuftInst.instanceColor.needsUpdate = true;
-      parent.add(tuftInst);
+    }
+
+    if (reeds.length > 0) {
+      const reedInst = new THREE.InstancedMesh(reedGeo, reedMat, reeds.length);
+      for (let i = 0; i < reeds.length; i++) {
+        const [x, y, z, sc, tint] = reeds[i];
+        dummy.position.set(x, y - 0.08, z);
+        dummy.rotation.set(0, tint * Math.PI * 2, 0);
+        dummy.scale.set(sc * 1.1, sc, sc * 1.1);
+        dummy.updateMatrix();
+        reedInst.setMatrixAt(i, dummy.matrix);
+        color.setHex(tint > 0.5 ? 0xe4eed2 : 0xcce0b8);
+        reedInst.setColorAt(i, color);
+      }
+      reedInst.instanceMatrix.needsUpdate = true;
+      if (reedInst.instanceColor) reedInst.instanceColor.needsUpdate = true;
+      parent.add(reedInst);
+    }
+
+    // Lush leafy botanical shoreline shrubs framing the far banks
+    const shrubTex = getBotanicalLeafClusterTexture(leafVariantForTheme(theme));
+    const shrubGeo = buildCrossedCardGeometry(2.6, 2.0);
+    const shrubMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: shrubTex ?? undefined,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.86,
+    });
+    disposables.push(shrubGeo, shrubMat);
+
+    const shrubs: [number, number, number, number, number][] = [];
+    for (const wh of hole.waterHazards) {
+      for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * Math.PI * 2 + rng() * 0.25;
+        const radScale = 1.08 + rng() * 0.22;
+        const rot = wh.rot ?? 0;
+        const lx = Math.cos(ang) * wh.rx * radScale;
+        const lz = Math.sin(ang) * wh.rz * radScale;
+        const x = wh.x + lx * Math.cos(rot) - lz * Math.sin(rot);
+        const z = wh.z + lx * Math.sin(rot) + lz * Math.cos(rot);
+        if (field.sampleSurface(x, z) !== "rough") continue;
+        const y = field.sampleHeight(x, z);
+        if (y < field.waterLevel + 0.1 || y > field.waterLevel + 2.5) continue;
+        if (Math.hypot(x - teeX, z - teeZ) < 9) continue;
+        shrubs.push([x, y, z, 0.72 + rng() * 0.65, rng()]);
+      }
+    }
+    if (shrubs.length > 0) {
+      const shrubInst = new THREE.InstancedMesh(shrubGeo, shrubMat, shrubs.length);
+      shrubInst.castShadow = true;
+      shrubInst.receiveShadow = true;
+      for (let i = 0; i < shrubs.length; i++) {
+        const [x, y, z, sc, tint] = shrubs[i];
+        dummy.position.set(x, y - 0.18, z);
+        dummy.rotation.set(0, tint * Math.PI * 2, 0);
+        dummy.scale.set(sc * 1.15, sc * 0.9, sc * 1.15);
+        dummy.updateMatrix();
+        shrubInst.setMatrixAt(i, dummy.matrix);
+        color.setHex(tint > 0.5 ? 0xd8e8c8 : 0xc4dab4);
+        shrubInst.setColorAt(i, color);
+      }
+      shrubInst.instanceMatrix.needsUpdate = true;
+      if (shrubInst.instanceColor) shrubInst.instanceColor.needsUpdate = true;
+      parent.add(shrubInst);
     }
   }
 }

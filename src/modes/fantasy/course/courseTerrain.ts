@@ -1,5 +1,12 @@
 import * as THREE from "three";
 import {
+  drawGsproBeaconCanvas,
+  getPhotorealGrassAlbedoTexture,
+  getPhotorealGrassBumpTexture,
+  getRailroadTieTimberTexture,
+  getWaterRippleBumpTexture,
+} from "./photorealTextures";
+import {
   COURSE_PALETTES,
   type CoursePalette,
   type CourseSurface,
@@ -332,81 +339,6 @@ export class CourseField {
 // Procedural PBR Textures (Grass Grain Bump + Water Ripples + Yardage Sign)
 // ---------------------------------------------------------------------------
 
-let cachedGrassBump: THREE.CanvasTexture | null = null;
-let cachedWaterBump: THREE.CanvasTexture | null = null;
-
-function getGrassBumpTexture(): THREE.CanvasTexture | null {
-  if (typeof document === "undefined") return null;
-  if (cachedGrassBump) return cachedGrassBump;
-  const size = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-
-  ctx.fillStyle = "#808080";
-  ctx.fillRect(0, 0, size, size);
-  // Crisp grass-blade micro-grain
-  let rng = 1337;
-  const next = () => {
-    rng = (rng * 16807) % 2147483647;
-    return rng / 2147483647;
-  };
-  for (let i = 0; i < 6500; i++) {
-    const x = next() * size;
-    const y = next() * size;
-    const v = Math.floor(92 + next() * 78);
-    ctx.fillStyle = `rgb(${v},${v},${v})`;
-    ctx.fillRect(x, y, 1.5, 3.2);
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(36, 48);
-  tex.anisotropy = 8;
-  cachedGrassBump = tex;
-  return tex;
-}
-
-function getWaterBumpTexture(): THREE.CanvasTexture | null {
-  if (typeof document === "undefined") return null;
-  if (cachedWaterBump) return cachedWaterBump;
-  const size = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-
-  const img = ctx.createImageData(size, size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = (x / size) * Math.PI * 2;
-      const v = (y / size) * Math.PI * 2;
-      const wave =
-        Math.sin(u * 4 + v * 2) * 0.45 +
-        Math.cos(u * 3 - v * 5) * 0.35 +
-        Math.sin(u * 8 + v * 6) * 0.2;
-      const c = Math.floor(128 + wave * 95);
-      const idx = (y * size + x) * 4;
-      img.data[idx] = c;
-      img.data[idx + 1] = c;
-      img.data[idx + 2] = c;
-      img.data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(18, 24);
-  tex.anisotropy = 8;
-  cachedWaterBump = tex;
-  return tex;
-}
-
 function createYardageSignTexture(hole: GolfHoleSpec, theme: CourseThemeId): THREE.CanvasTexture | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -485,6 +417,7 @@ export type BuiltCourseTerrain = {
   terrainMesh: THREE.Mesh;
   waterMesh: THREE.Mesh | null;
   flagPennant: THREE.Mesh;
+  updateBeacon(distanceM: number, elevDeltaM: number, cameraDist?: number): void;
   update(t: number): void;
   dispose(): void;
 };
@@ -501,8 +434,8 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
   const centerZ = (bounds.minZ + bounds.maxZ) * 0.5;
 
   // High-resolution sculpted terrain mesh (140 x 180 = 25,200 quads)
-  const segX = 140;
-  const segZ = 180;
+  const segX = 156;
+  const segZ = 200;
   const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
   geo.rotateX(-Math.PI / 2);
 
@@ -623,13 +556,31 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
   geo.computeVertexNormals();
   disposables.push(geo);
 
-  const grassBump = getGrassBumpTexture();
+  const baseGrassAlbedo = getPhotorealGrassAlbedoTexture();
+  const baseGrassBump = getPhotorealGrassBumpTexture();
+  const tileX = Math.max(12, Math.round(width / 6.2));
+  const tileZ = Math.max(16, Math.round(depth / 6.2));
+  let grassAlbedo: THREE.CanvasTexture | null = null;
+  let grassBump: THREE.CanvasTexture | null = null;
+  if (baseGrassAlbedo) {
+    grassAlbedo = baseGrassAlbedo.clone();
+    grassAlbedo.needsUpdate = true;
+    grassAlbedo.repeat.set(tileX, tileZ);
+    disposables.push(grassAlbedo);
+  }
+  if (baseGrassBump) {
+    grassBump = baseGrassBump.clone();
+    grassBump.needsUpdate = true;
+    grassBump.repeat.set(tileX, tileZ);
+    disposables.push(grassBump);
+  }
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.84,
-    metalness: 0.02,
+    map: grassAlbedo ?? undefined,
+    roughness: 0.88,
+    metalness: 0.01,
     bumpMap: grassBump ?? undefined,
-    bumpScale: 0.22,
+    bumpScale: 0.14,
   });
   disposables.push(terrainMat);
 
@@ -648,17 +599,24 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
     waterGeo.rotateX(-Math.PI / 2);
     disposables.push(waterGeo);
 
-    waterTex = getWaterBumpTexture();
+    const baseWater = getWaterRippleBumpTexture();
+    if (baseWater) {
+      waterTex = baseWater.clone();
+      waterTex.needsUpdate = true;
+      waterTex.repeat.set(Math.max(10, Math.round(width / 15)), Math.max(12, Math.round(depth / 15)));
+      disposables.push(waterTex);
+    }
+    // Deep reflective organic pond water (matching GSPro Image 2)
     const waterMat = new THREE.MeshStandardMaterial({
-      color: palette.waterColor,
+      color: theme === "magic-golf" || theme === "dino-safari" ? 0x1b463d : palette.waterColor,
       emissive: palette.waterEmissive,
-      emissiveIntensity: palette.waterEmissiveIntensity,
-      roughness: palette.waterRoughness,
-      metalness: theme === "candy-land" ? 0.18 : 0.28,
+      emissiveIntensity: palette.waterEmissiveIntensity * 0.7,
+      roughness: Math.min(0.11, palette.waterRoughness),
+      metalness: theme === "candy-land" ? 0.24 : 0.42,
       transparent: palette.waterOpacity < 0.99,
-      opacity: palette.waterOpacity,
+      opacity: Math.max(0.88, palette.waterOpacity),
       bumpMap: waterTex ?? undefined,
-      bumpScale: 0.18,
+      bumpScale: 0.16,
     });
     disposables.push(waterMat);
 
@@ -677,23 +635,94 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
   teeGroup.rotation.y = -field.teeHeading;
   group.add(teeGroup);
 
-  const markerGeo = new THREE.SphereGeometry(0.22, 16, 12);
-  const markerStemGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.22, 10);
+  // GSPro-style crisp matte-white spherical tee markers on short tapered tees
+  const markerGeo = new THREE.SphereGeometry(0.17, 18, 14);
+  const markerStemGeo = new THREE.CylinderGeometry(0.032, 0.048, 0.14, 10);
+  const markerBaseGeo = new THREE.CylinderGeometry(0.085, 0.095, 0.035, 12);
   const markerMat = new THREE.MeshStandardMaterial({
-    color: palette.teeMarkerColor,
-    roughness: 0.28,
-    metalness: 0.35,
+    color: theme === "space-hop" ? 0x38bdf8 : 0xf4f6f8,
+    roughness: 0.36,
+    metalness: theme === "space-hop" ? 0.55 : 0.08,
   });
-  disposables.push(markerGeo, markerStemGeo, markerMat);
+  disposables.push(markerGeo, markerStemGeo, markerBaseGeo, markerMat);
 
-  for (const side of [-2.4, 2.4]) {
+  for (const side of [-2.25, 2.25]) {
     const m = new THREE.Mesh(markerGeo, markerMat);
-    m.position.set(side, 0.22, 0.2);
+    m.position.set(side, 0.20, 0.12);
     m.castShadow = true;
     teeGroup.add(m);
     const stem = new THREE.Mesh(markerStemGeo, markerMat);
-    stem.position.set(side, 0.08, 0.2);
+    stem.position.set(side, 0.07, 0.12);
     teeGroup.add(stem);
+    const base = new THREE.Mesh(markerBaseGeo, markerMat);
+    base.position.set(side, 0.015, 0.12);
+    teeGroup.add(base);
+  }
+
+  // GSPro-style weathered horizontal railroad-tie timber retaining wall along tee box front!
+  if (theme !== "space-hop") {
+    const baseTieTex = getRailroadTieTimberTexture();
+    let tieTex: THREE.CanvasTexture | null = null;
+    if (baseTieTex) {
+      tieTex = baseTieTex.clone();
+      tieTex.needsUpdate = true;
+      tieTex.repeat.set(3.2, 1);
+      disposables.push(tieTex);
+    }
+    const timberMat = new THREE.MeshStandardMaterial({
+      color: theme === "candy-land" ? 0xd4b296 : 0xffffff,
+      map: tieTex ?? undefined,
+      roughness: 0.90,
+      metalness: 0.02,
+    });
+    const frontBeamGeo = new THREE.BoxGeometry(9.6, 0.32, 0.34);
+    const lowerBeamGeo = new THREE.BoxGeometry(8.8, 0.28, 0.30);
+    const sideCurbGeo = new THREE.BoxGeometry(0.28, 0.24, 6.2);
+    disposables.push(timberMat, frontBeamGeo, lowerBeamGeo, sideCurbGeo);
+
+    // Primary tee retaining timber beam right in front of the tee mat (just like GSPro Image 2!)
+    const frontBeam = new THREE.Mesh(frontBeamGeo, timberMat);
+    frontBeam.position.set(0, 0.04, -3.55);
+    frontBeam.castShadow = true;
+    frontBeam.receiveShadow = true;
+    teeGroup.add(frontBeam);
+
+    // Subtle weathered side curb timbers framing the tee box
+    for (const sx of [-4.65, 4.65]) {
+      const curb = new THREE.Mesh(sideCurbGeo, timberMat);
+      curb.position.set(sx, 0.02, -0.55);
+      curb.castShadow = true;
+      curb.receiveShadow = true;
+      teeGroup.add(curb);
+    }
+
+    // Forward junior/green tee markers & second stepped timber wall 6.8m ahead
+    const fwdDist = 6.8;
+    const fwdWorldX = hole.teePos[0] + Math.sin(field.teeHeading) * fwdDist;
+    const fwdWorldZ = hole.teePos[1] - Math.cos(field.teeHeading) * fwdDist;
+    const fwdGroundY = field.sampleHeight(fwdWorldX, fwdWorldZ);
+    if (fwdGroundY > field.waterLevel + 0.45) {
+      const fwdRelY = fwdGroundY - teeY;
+      const lowerBeam = new THREE.Mesh(lowerBeamGeo, timberMat);
+      lowerBeam.position.set(0, fwdRelY + 0.02, -fwdDist - 2.6);
+      lowerBeam.castShadow = true;
+      lowerBeam.receiveShadow = true;
+      teeGroup.add(lowerBeam);
+
+      const fwdMarkerMat = new THREE.MeshStandardMaterial({
+        color: 0x166534,
+        roughness: 0.34,
+        metalness: 0.12,
+      });
+      disposables.push(fwdMarkerMat);
+      for (const side of [-1.75, 1.75]) {
+        const fm = new THREE.Mesh(markerGeo, fwdMarkerMat);
+        fm.position.set(side, fwdRelY + 0.14, -fwdDist);
+        fm.scale.setScalar(0.76);
+        fm.castShadow = true;
+        teeGroup.add(fm);
+      }
+    }
   }
 
   // Yardage sign beside tee box (left side)
@@ -790,6 +819,66 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
   disposables.push(flagGeo, flagMat);
   if (flagTex) disposables.push(flagTex);
 
+  // GSPro-Style Floating Yardage & Elevation Beacon above the Pin
+  let beaconCanvas: HTMLCanvasElement | null = null;
+  let beaconTex: THREE.CanvasTexture | null = null;
+  let beaconSprite: THREE.Sprite | null = null;
+  const beaconAccent =
+    theme === "space-hop"
+      ? "#38bdf8"
+      : theme === "candy-land"
+        ? "#f472b6"
+        : "#ff6b2b";
+
+  if (typeof document !== "undefined") {
+    beaconCanvas = document.createElement("canvas");
+    beaconCanvas.width = 512;
+    beaconCanvas.height = 640;
+    const initDist = Math.hypot(pinX - hole.teePos[0], pinZ - hole.teePos[1]);
+    const initElev = pinY - teeY;
+    drawGsproBeaconCanvas(beaconCanvas, initDist, initElev, beaconAccent);
+
+    beaconTex = new THREE.CanvasTexture(beaconCanvas);
+    beaconTex.colorSpace = THREE.SRGBColorSpace;
+    beaconTex.needsUpdate = true;
+    const beaconMat = new THREE.SpriteMaterial({
+      map: beaconTex,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    beaconSprite = new THREE.Sprite(beaconMat);
+    beaconSprite.renderOrder = 25;
+    beaconSprite.position.set(0, poleHeight + 6.2, 0);
+    const baseScale = Math.max(4.5, Math.min(18, initDist * 0.105));
+    beaconSprite.scale.set(baseScale * 0.8, baseScale, 1);
+    pinGroup.add(beaconSprite);
+    disposables.push(beaconTex, beaconMat);
+  }
+
+  let lastBeaconDist = -1;
+  let lastBeaconElev = -999;
+  const updateBeacon = (distanceM: number, elevDeltaM: number, cameraDist?: number) => {
+    if (!beaconSprite) return;
+    if (distanceM < 3.5) {
+      beaconSprite.visible = false;
+      return;
+    }
+    beaconSprite.visible = true;
+    const dRound = Math.max(1, Math.round(distanceM));
+    const eRound = Math.round(elevDeltaM);
+    if (beaconCanvas && beaconTex && (dRound !== lastBeaconDist || eRound !== lastBeaconElev)) {
+      lastBeaconDist = dRound;
+      lastBeaconElev = eRound;
+      drawGsproBeaconCanvas(beaconCanvas, dRound, eRound, beaconAccent);
+      beaconTex.needsUpdate = true;
+    }
+    const viewDist = cameraDist ?? distanceM;
+    const h = Math.max(3.4, Math.min(17.5, viewDist * 0.108));
+    beaconSprite.scale.set(h * 0.8, h, 1);
+    beaconSprite.position.y = poleHeight + h * 0.54 + 0.75;
+  };
+
   // Optional bridge across fairway water hazard
   if (hole.hasBridge && hole.bridgePos) {
     const [bx, bz] = hole.bridgePos;
@@ -804,6 +893,7 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
     terrainMesh,
     waterMesh,
     flagPennant,
+    updateBeacon,
     update(t: number) {
       if (waterTex) {
         waterTex.offset.x = (t * 0.035) % 1;
