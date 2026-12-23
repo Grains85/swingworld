@@ -23,6 +23,17 @@ import {
   buildZombotModel,
   type BossAnimParts,
 } from "./bossModels";
+import {
+  computeBossPose,
+  createInitialBossAi,
+  getPatrolAmplitude,
+  getProwlDuration,
+  getStaggerDuration,
+  getTelegraphDuration,
+  pickNextBossAttack,
+  type BossAiSnapshot,
+  type BossAttackDef,
+} from "./bossAi";
 
 export type BossId = "bell-titan" | "zombot" | "mega-robot" | "fire-dragon" | "kraken-ship";
 
@@ -234,6 +245,16 @@ type DebrisEntry = {
   maxAge: number;
 };
 
+type BossProjectile = {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  gravity: number;
+  colorHex: number;
+  age: number;
+  maxAge: number;
+  isRing?: boolean;
+};
+
 type BossShotStats = {
   damage: number;
   hitType: "crit" | "zone" | "body" | "miss";
@@ -298,10 +319,21 @@ const BOSS_CSS = [
   ".bb-zone-item.active{background:rgba(250,204,21,0.16);border-color:rgba(250,204,21,0.65);color:#fef08a;box-shadow:0 0 12px rgba(250,204,21,0.22);}",
   ".bb-zone-tag{font-size:10px;font-weight:900;padding:2px 6px;border-radius:6px;background:rgba(56,189,248,0.18);color:#7dd3fc;}",
   ".bb-zone-item.active .bb-zone-tag{background:#facc15;color:#0a0f1a;}",
-  ".bb-callout{position:fixed;top:138px;left:50%;transform:translateX(-50%) scale(0.9);padding:11px 26px;border-radius:999px;background:rgba(8,14,26,0.92);border:2px solid #facc15;color:#fff;font-weight:900;font-size:22px;letter-spacing:0.03em;box-shadow:0 16px 40px rgba(0,0,0,0.6);opacity:0;transition:opacity 0.2s,transform 0.22s;pointer-events:none;white-space:nowrap;}",
+  ".bb-callout{position:fixed;top:162px;left:50%;transform:translateX(-50%) scale(0.9);padding:11px 26px;border-radius:999px;background:rgba(8,14,26,0.92);border:2px solid #facc15;color:#fff;font-weight:900;font-size:22px;letter-spacing:0.03em;box-shadow:0 16px 40px rgba(0,0,0,0.6);opacity:0;transition:opacity 0.2s,transform 0.22s;pointer-events:none;white-space:nowrap;}",
   ".bb-callout.show{opacity:1;transform:translateX(-50%) scale(1);}",
   ".bb-callout.crit{border-color:#facc15;color:#fef08a;box-shadow:0 0 32px rgba(250,204,21,0.5);}",
   ".bb-callout.phase{border-color:#f97316;color:#fed7aa;box-shadow:0 0 34px rgba(249,115,22,0.55);}",
+  ".bb-callout.counter{border-color:#38bdf8;color:#fef08a;background:rgba(12,24,44,0.95);box-shadow:0 0 38px rgba(56,189,248,0.62);}",
+  ".bb-callout.danger{border-color:#ef4444;color:#fecaca;background:rgba(36,10,14,0.92);box-shadow:0 0 34px rgba(239,68,68,0.55);}",
+  ".bb-boss-bar.p2{border-color:rgba(249,115,22,0.78);box-shadow:0 16px 46px rgba(249,115,22,0.22);}",
+  ".bb-boss-bar.p3{border-color:rgba(239,68,68,0.88);box-shadow:0 16px 52px rgba(239,68,68,0.34);}",
+  ".bb-ai-banner{display:none;margin-top:7px;padding:5px 12px;border-radius:10px;font-size:12px;font-weight:900;letter-spacing:0.06em;text-transform:uppercase;text-align:center;}",
+  ".bb-ai-banner.show{display:block;}",
+  ".bb-ai-banner.telegraph{background:linear-gradient(90deg,rgba(220,38,38,0.34),rgba(249,115,22,0.38),rgba(220,38,38,0.34));border:1px solid rgba(251,146,60,0.85);color:#fef08a;animation:bbPulse 0.55s infinite;}",
+  ".bb-ai-banner.stagger{background:rgba(250,204,21,0.24);border:1px solid rgba(250,204,21,0.85);color:#fef08a;box-shadow:0 0 18px rgba(250,204,21,0.32);}",
+  ".bb-ai-banner.phase{background:rgba(239,68,68,0.28);border:1px solid rgba(248,113,113,0.85);color:#fecaca;}",
+  ".bb-impact-flash{position:fixed;inset:0;pointer-events:none;z-index:18;opacity:0;background:radial-gradient(ellipse at center,transparent 48%,rgba(239,68,68,0.52) 100%);transition:opacity 0.14s ease-out;}",
+  ".bb-impact-flash.show{opacity:1;}",
   ".bb-telemetry{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;width:min(1120px,calc(100vw - 36px));display:grid;grid-template-columns:1.35fr repeat(6,1fr);gap:8px;padding:10px 14px;border-radius:18px;background:rgba(7,12,24,0.88);border:1.5px solid rgba(249,115,22,0.34);backdrop-filter:blur(16px);box-shadow:0 16px 40px rgba(0,0,0,0.58);pointer-events:auto;align-items:center;}",
   ".bb-metric{display:flex;flex-direction:column;gap:2px;padding:5px 9px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);}",
   ".bb-metric.primary{background:rgba(249,115,22,0.16);border-color:rgba(251,146,60,0.45);}",
@@ -483,6 +515,20 @@ export class BossBattleMode implements GameMode {
   private activeTracerPts: THREE.Vector3[] = [];
   private shockwaves: ShockwaveEntry[] = [];
   private debris: DebrisEntry[] = [];
+  private projectiles: BossProjectile[] = [];
+
+  // Multi-phase Boss AI & dynamic arena VFX
+  private bossAi: BossAiSnapshot = createInitialBossAi();
+  private rimLight: THREE.DirectionalLight | null = null;
+  private bossGlowLight: THREE.PointLight | null = null;
+  private arenaFog: THREE.FogExp2 | null = null;
+  private telegraphRing: THREE.Mesh | null = null;
+  private shieldMesh: THREE.Mesh | null = null;
+  private beamMesh: THREE.Mesh | null = null;
+  private baseEmissiveIntensities: number[] = [];
+  private impactFlashTimer = 0;
+  private defeatStageTwoFired = false;
+  private readonly tmpZoneLocal = new THREE.Vector3();
 
   // Animated boss sub-parts references
   private bossAnimParts: BossAnimParts = {};
@@ -510,8 +556,11 @@ export class BossBattleMode implements GameMode {
   private hpFillEl: HTMLDivElement | null = null;
   private hpTrailEl: HTMLDivElement | null = null;
   private hpNumEl: HTMLSpanElement | null = null;
+  private bossBarEl: HTMLDivElement | null = null;
   private bossNameEl: HTMLSpanElement | null = null;
   private phaseBadgeEl: HTMLSpanElement | null = null;
+  private aiBannerEl: HTMLDivElement | null = null;
+  private impactFlashEl: HTMLDivElement | null = null;
   private weakPillEl: HTMLSpanElement | null = null;
   private distPillEl: HTMLSpanElement | null = null;
   private zoneListEl: HTMLDivElement | null = null;
@@ -603,8 +652,11 @@ export class BossBattleMode implements GameMode {
     this.bossPhase = 1;
     this.bossDefeated = false;
     this.defeatTimer = 0;
+    this.defeatStageTwoFired = false;
     this.bossFlinch = 0;
     this.bossRoarTimer = 0;
+    this.impactFlashTimer = 0;
+    this.bossAi = createInitialBossAi();
     this.activeZoneIndex = 0;
 
     this.totalShots = 0;
@@ -663,6 +715,12 @@ export class BossBattleMode implements GameMode {
       (d.mesh.material as THREE.Material).dispose();
     }
     this.debris = [];
+    for (const p of this.projectiles) {
+      this.effectsGroup.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      (p.mesh.material as THREE.Material).dispose();
+    }
+    this.projectiles = [];
   }
 
   private rebuildArenaAndBoss(def: BossDef): void {
@@ -671,7 +729,8 @@ export class BossBattleMode implements GameMode {
     this.bossAnimParts = { emissiveMats: [] };
 
     // Sky dome + atmospheric fog
-    this.scene.fog = new THREE.FogExp2(def.fogColor, def.id === "fire-dragon" ? 0.00155 : 0.0019);
+    this.arenaFog = new THREE.FogExp2(def.fogColor, def.id === "fire-dragon" ? 0.00155 : 0.0019);
+    this.scene.fog = this.arenaFog;
     const skyTex = createSkyDomeTexture(def.skyTop, def.skyHorizon);
     const skyGeo = new THREE.SphereGeometry(420, 28, 18);
     const skyMat = new THREE.MeshBasicMaterial({
@@ -702,10 +761,12 @@ export class BossBattleMode implements GameMode {
     const rimLight = new THREE.DirectionalLight(def.accentColor, 1.35);
     rimLight.position.set(-40, 42, -def.distanceM - 40);
     this.envGroup.add(rimLight);
+    this.rimLight = rimLight;
 
     const bossGlow = new THREE.PointLight(def.accentColor, 11.5, 120, 1.35);
     bossGlow.position.set(0, 24, -def.distanceM + 20);
     this.envGroup.add(bossGlow);
+    this.bossGlowLight = bossGlow;
 
     // Tee deck & hitting mat
     this.buildTeeBay();
@@ -760,6 +821,57 @@ export class BossBattleMode implements GameMode {
       buildKrakenArena(this.envGroup, this.bossAnimParts, def.distanceM);
       buildKrakenShipModel(this.bossRoot, this.bossAnimParts);
     }
+
+    // Record baseline emissive intensities so phase/telegraph flares scale naturally
+    this.baseEmissiveIntensities = (this.bossAnimParts.emissiveMats ?? []).map((m) => m.emissiveIntensity || 1.0);
+
+    // 3D Telegraph Charge Ring mounted on bossRoot (glows during attack wind-up)
+    const teleGeo = new THREE.RingGeometry(def.bodyRadius * 0.65, def.bodyRadius * 0.85, 48);
+    const teleMat = new THREE.MeshBasicMaterial({
+      color: 0xff3b30,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.telegraphRing = new THREE.Mesh(teleGeo, teleMat);
+    this.telegraphRing.position.set(0, def.bodyCenterY, 10.5);
+    this.telegraphRing.visible = false;
+    this.bossRoot.add(this.telegraphRing);
+
+    // 3D Phase 2/3 Energy Shield Sphere mounted on bossRoot
+    const shieldGeo = new THREE.IcosahedronGeometry(def.bodyRadius * 1.15, 1);
+    const shieldMat = new THREE.MeshBasicMaterial({
+      color: def.accentColor,
+      transparent: true,
+      opacity: 0.22,
+      wireframe: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.shieldMesh = new THREE.Mesh(shieldGeo, shieldMat);
+    this.shieldMesh.position.set(0, def.bodyCenterY, 1.5);
+    this.shieldMesh.visible = false;
+    this.bossRoot.add(this.shieldMesh);
+
+    // 3D Sweeping Laser / Flame-Breath Cone mounted on bossRoot
+    const beamLen = def.distanceM + 8;
+    const beamGeo = new THREE.ConeGeometry(def.id === "fire-dragon" ? 9.5 : 3.2, beamLen, 20, 1, true);
+    beamGeo.rotateX(Math.PI / 2);
+    beamGeo.translate(0, 0, beamLen * 0.5);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: def.id === "fire-dragon" ? 0xf97316 : 0x38bdf8,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.beamMesh = new THREE.Mesh(beamGeo, beamMat);
+    this.beamMesh.position.set(0, def.bodyCenterY + 5, 7);
+    this.beamMesh.visible = false;
+    this.bossRoot.add(this.beamMesh);
   }
 
   private buildTeeBay(): void {
@@ -948,7 +1060,8 @@ export class BossBattleMode implements GameMode {
       '  </div>',
       '</div>',
 
-      '<div class="bb-boss-bar">',
+      '<div class="bb-impact-flash" data-bb-impact-flash></div>',
+      '<div class="bb-boss-bar" data-bb-boss-bar>',
       '  <div class="bb-boss-head">',
       '    <div class="bb-boss-title-wrap">',
       '      <span class="bb-boss-name" data-bb-name>Mega-Roboten MK-IX</span>',
@@ -964,6 +1077,7 @@ export class BossBattleMode implements GameMode {
       '    <span class="bb-weak-pill" data-bb-weak>🎯 AKTIV SVAGHET: Antennkrona (HÖG LOBB) · ×2 SKADA!</span>',
       '    <span class="bb-dist-pill" data-bb-dist>110 m</span>',
       '  </div>',
+      '  <div class="bb-ai-banner" data-bb-ai-banner></div>',
       '</div>',
 
       '<div class="bb-top-right">',
@@ -1002,8 +1116,11 @@ export class BossBattleMode implements GameMode {
     this.hpFillEl = root.querySelector("[data-bb-hp-fill]");
     this.hpTrailEl = root.querySelector("[data-bb-hp-trail]");
     this.hpNumEl = root.querySelector("[data-bb-hp-num]");
+    this.bossBarEl = root.querySelector("[data-bb-boss-bar]");
     this.bossNameEl = root.querySelector("[data-bb-name]");
     this.phaseBadgeEl = root.querySelector("[data-bb-phase]");
+    this.aiBannerEl = root.querySelector("[data-bb-ai-banner]");
+    this.impactFlashEl = root.querySelector("[data-bb-impact-flash]");
     this.weakPillEl = root.querySelector("[data-bb-weak]");
     this.distPillEl = root.querySelector("[data-bb-dist]");
     this.zoneListEl = root.querySelector("[data-bb-zlist]");
@@ -1090,12 +1207,16 @@ export class BossBattleMode implements GameMode {
     if (this.hpTrailEl) this.hpTrailEl.style.width = `${pct.toFixed(1)}%`;
     if (this.hpNumEl) this.hpNumEl.textContent = `${Math.ceil(this.bossHp)} / ${this.bossMaxHp} HP`;
 
+    if (this.bossBarEl) {
+      this.bossBarEl.className = "bb-boss-bar" + (this.bossPhase === 2 ? " p2" : this.bossPhase === 3 ? " p3" : "");
+    }
     if (this.phaseBadgeEl) {
       this.phaseBadgeEl.className = "bb-phase-badge" + (this.bossPhase === 2 ? " p2" : this.bossPhase === 3 ? " p3" : "");
       if (this.bossPhase === 1) this.phaseBadgeEl.textContent = L("FAS 1", "PHASE 1");
-      else if (this.bossPhase === 2) this.phaseBadgeEl.textContent = L("FAS 2 · RASANDE!", "PHASE 2 · ENRAGED!");
-      else this.phaseBadgeEl.textContent = L("FAS 3 · SLUTSTRID!", "PHASE 3 · FINAL STAND!");
+      else if (this.bossPhase === 2) this.phaseBadgeEl.textContent = L("FAS 2 · RASANDE", "PHASE 2 · ENRAGED");
+      else this.phaseBadgeEl.textContent = L("FAS 3 · SLUTFAS", "PHASE 3 · FINAL STAND");
     }
+    this.syncAiBannerUi();
 
     const activeZone = this.zones[this.activeZoneIndex]?.def ?? def.zones[0];
     if (this.weakPillEl && activeZone) {
@@ -1157,11 +1278,175 @@ export class BossBattleMode implements GameMode {
     ].join("");
   }
 
-  private showCallout(text: string, style: "normal" | "crit" | "phase" = "normal", duration = 2.6): void {
+  private syncAiBannerUi(): void {
+    if (!this.aiBannerEl) return;
+    if (this.bossDefeated) {
+      this.aiBannerEl.className = "bb-ai-banner";
+      this.aiBannerEl.textContent = "";
+      return;
+    }
+    const en = getLocale() === "en";
+    if (this.bossAi.state === "telegraph" && this.bossAi.currentAttack) {
+      this.aiBannerEl.className = "bb-ai-banner show telegraph";
+      this.aiBannerEl.textContent = en ? this.bossAi.currentAttack.telegraphEn : this.bossAi.currentAttack.telegraphSv;
+    } else if (this.bossAi.state === "stagger") {
+      this.aiBannerEl.className = "bb-ai-banner show stagger";
+      this.aiBannerEl.textContent = L("⭐ VACKLAR! EXPONERAD SVAGPUNKT — +45% SKADA!", "⭐ STAGGERED! EXPOSED WEAK SPOT — +45% DMG!");
+    } else if (this.bossAi.state === "phaseTransition") {
+      this.aiBannerEl.className = "bb-ai-banner show phase";
+      this.aiBannerEl.textContent = this.bossPhase === 3
+        ? L("🔥 FAS 3: SLUTFAS — BOSSEN GÅR ALL-IN!", "🔥 PHASE 3: FINAL STAND — BOSS UNLEASHED!")
+        : L("⚡ FAS 2: RASANDE — NYA ATTACKER!", "⚡ PHASE 2: ENRAGED — NEW ATTACKS!");
+    } else {
+      this.aiBannerEl.className = "bb-ai-banner";
+      this.aiBannerEl.textContent = "";
+    }
+  }
+
+  private showCallout(text: string, style: "normal" | "crit" | "phase" | "counter" | "danger" = "normal", duration = 2.6): void {
     if (!this.calloutEl) return;
     this.calloutEl.textContent = text;
-    this.calloutEl.className = "bb-callout show" + (style === "crit" ? " crit" : style === "phase" ? " phase" : "");
+    this.calloutEl.className = "bb-callout show" + (style !== "normal" ? " " + style : "");
     this.calloutTimer = duration;
+  }
+
+  private triggerImpactFlash(): void {
+    this.impactFlashTimer = 0.45;
+    if (this.impactFlashEl) this.impactFlashEl.classList.add("show");
+  }
+
+  private applyPhaseAtmosphere(): void {
+    const def = this.bossDef;
+    if (this.bossPhase === 1) {
+      if (this.arenaFog) {
+        this.arenaFog.color.setHex(def.fogColor);
+        this.arenaFog.density = def.id === "fire-dragon" ? 0.00155 : 0.0019;
+      }
+      if (this.rimLight) {
+        this.rimLight.color.setHex(def.accentColor);
+        this.rimLight.intensity = 1.35;
+      }
+      if (this.bossGlowLight) {
+        this.bossGlowLight.color.setHex(def.accentColor);
+        this.bossGlowLight.intensity = 11.5;
+      }
+    } else if (this.bossPhase === 2) {
+      if (this.arenaFog) {
+        this.arenaFog.color.setHex(def.fogColor).lerp(new THREE.Color(0x4a1d0b), 0.35);
+        this.arenaFog.density = 0.0022;
+      }
+      if (this.rimLight) {
+        this.rimLight.color.setHex(0xf97316);
+        this.rimLight.intensity = 2.0;
+      }
+      if (this.bossGlowLight) {
+        this.bossGlowLight.color.setHex(0xf97316);
+        this.bossGlowLight.intensity = 17.5;
+      }
+    } else {
+      if (this.arenaFog) {
+        this.arenaFog.color.setHex(def.fogColor).lerp(new THREE.Color(0x4f0a12), 0.52);
+        this.arenaFog.density = 0.00255;
+      }
+      if (this.rimLight) {
+        this.rimLight.color.setHex(0xef4444);
+        this.rimLight.intensity = 2.75;
+      }
+      if (this.bossGlowLight) {
+        this.bossGlowLight.color.setHex(0xef4444);
+        this.bossGlowLight.intensity = 24.0;
+      }
+    }
+  }
+
+  private spawnBossAttackVfx(atk: BossAttackDef): void {
+    const def = this.bossDef;
+    const origin = this.bossRoot.position.clone().add(new THREE.Vector3(0, def.bodyCenterY * 0.72, 10));
+
+    if (atk.kind === "lunge") {
+      const slamPos = new THREE.Vector3(this.bossRoot.position.x, 1.2, this.bossRoot.position.z + 12);
+      this.spawnShockwave(slamPos, atk.projectileColor, 34, 0.85);
+      this.spawnShockwave(slamPos.clone().add(new THREE.Vector3(0, 1.5, 2)), 0xfacc15, 22, 0.65);
+      this.spawnDebrisBurst(slamPos, atk.projectileColor, 28, 28);
+      this.shake.kick(0.78);
+      this.triggerImpactFlash();
+      this.ctx.audio.cannonBoom();
+      this.ctx.audio.explode();
+    } else if (atk.kind === "sonic") {
+      for (let i = 0; i < atk.projectileCount; i++) {
+        const ringGeo = new THREE.RingGeometry(4.5, 6.2, 32);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: atk.projectileColor,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const mesh = new THREE.Mesh(ringGeo, ringMat);
+        mesh.position.copy(origin).add(new THREE.Vector3(0, 0, i * 6));
+        this.effectsGroup.add(mesh);
+        this.projectiles.push({
+          mesh,
+          vel: new THREE.Vector3((i - 1) * 2.4, -2.2, 68 + i * 8),
+          gravity: 0,
+          colorHex: atk.projectileColor,
+          age: 0,
+          maxAge: 2.2,
+          isRing: true,
+        });
+      }
+      this.shake.kick(0.5);
+      this.ctx.audio.cannonBoom();
+      this.ctx.audio.ufoBeam();
+    } else if (atk.kind === "beam" || atk.kind === "breath") {
+      this.shake.kick(0.62);
+      this.triggerImpactFlash();
+      if (atk.kind === "breath") this.ctx.audio.trexRoar();
+      else this.ctx.audio.ufoBeam();
+      this.spawnProjectiles(origin, atk);
+    } else {
+      this.spawnProjectiles(origin, atk);
+      this.spawnShockwave(origin, atk.projectileColor, 20, 0.6);
+      this.shake.kick(0.45);
+      if (def.id === "kraken-ship") this.ctx.audio.cannonBoom();
+      else if (def.id === "mega-robot") this.ctx.audio.spaceLaunch();
+      else this.ctx.audio.explode();
+    }
+  }
+
+  private spawnProjectiles(origin: THREE.Vector3, atk: BossAttackDef): void {
+    const count = atk.projectileCount;
+    if (count <= 0) return;
+    const flightSec = 1.25;
+    for (let i = 0; i < count; i++) {
+      const spread = count === 1 ? 0 : (i / (count - 1) - 0.5) * 14;
+      const target = new THREE.Vector3(spread, 1.4, 2.0);
+      const start = origin.clone().add(new THREE.Vector3(spread * 0.35, (i % 2) * 3.0, 0));
+      const grav = 16;
+      const vx = (target.x - start.x) / flightSec;
+      const vz = (target.z - start.z) / flightSec;
+      const vy = (target.y - start.y + 0.5 * grav * flightSec * flightSec) / flightSec;
+
+      const geo = new THREE.DodecahedronGeometry(1.65, 1);
+      const mat = new THREE.MeshStandardMaterial({
+        color: atk.projectileColor,
+        emissive: atk.projectileColor,
+        emissiveIntensity: 1.8,
+        roughness: 0.25,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.copy(start);
+      this.effectsGroup.add(mesh);
+      this.projectiles.push({
+        mesh,
+        vel: new THREE.Vector3(vx, vy, vz),
+        gravity: grav,
+        colorHex: atk.projectileColor,
+        age: 0,
+        maxAge: flightSec + 0.45,
+      });
+    }
   }
 
   private showVictory(): void {
@@ -1344,19 +1629,54 @@ export class BossBattleMode implements GameMode {
     this.magnetTargetZone = null;
     if (damage > 0) {
       this.missStreak = 0;
+
+      // Check Counter-Hit Interrupt (hitting boss while telegraphing an attack!)
+      const wasCounter = this.bossAi.state === "telegraph";
+      const wasStaggerBonus = this.bossAi.state === "stagger";
+      const brokeShield = this.bossAi.shieldActive;
+
+      if (wasCounter) {
+        damage = Math.round(damage * 1.5);
+        this.bossAi.state = "stagger";
+        this.bossAi.stateTime = 0;
+        this.bossAi.stateDuration = getStaggerDuration(kids);
+        this.bossAi.currentAttack = null;
+        this.bossAi.attackImpactFired = false;
+        if (this.beamMesh) this.beamMesh.visible = false;
+      } else if (wasStaggerBonus) {
+        damage = Math.round(damage * 1.45);
+      }
+
+      if (brokeShield) {
+        this.bossAi.shieldActive = false;
+        this.bossAi.shieldTimer = 0;
+        this.spawnDebrisBurst(impactPos, 0x38bdf8, 18, 24);
+        this.ctx.audio.blockHit();
+        this.ctx.audio.zap();
+      }
+
       this.bossHp = Math.max(0, this.bossHp - damage);
-      this.bossFlinch = hitType === "crit" ? 1.0 : 0.65;
+      this.bossFlinch = wasCounter ? 1.35 : hitType === "crit" ? 1.0 : 0.72;
       if (damage > this.bestShotDmg) this.bestShotDmg = damage;
       if (player) player.damage += damage;
 
       // Visual & audio impact explosion
-      const burstCol = hitType === "crit" ? 0xfacc15 : hitType === "zone" ? 0x38bdf8 : def.accentColor;
-      this.spawnShockwave(impactPos, burstCol, hitType === "crit" ? 19 : 12, 0.55);
-      this.spawnDebrisBurst(impactPos, burstCol, hitType === "crit" ? 28 : 14, hitType === "crit" ? 26 : 16);
-      this.fx.confettiBurst(impactPos, hitType === "crit" ? 36 : 18, 1.3);
-      this.shake.kick(hitType === "crit" ? 0.55 : 0.28);
+      const burstCol = wasCounter ? 0x38bdf8 : hitType === "crit" || wasStaggerBonus ? 0xfacc15 : hitType === "zone" ? 0x38bdf8 : def.accentColor;
+      this.spawnShockwave(impactPos, burstCol, wasCounter ? 28 : hitType === "crit" ? 19 : 13, wasCounter ? 0.75 : 0.55);
+      this.spawnDebrisBurst(impactPos, burstCol, wasCounter ? 36 : hitType === "crit" ? 28 : 16, wasCounter ? 30 : hitType === "crit" ? 26 : 18);
+      this.fx.confettiBurst(impactPos, wasCounter ? 48 : hitType === "crit" ? 36 : 18, 1.35);
+      this.shake.kick(wasCounter ? 0.85 : hitType === "crit" ? 0.55 : 0.3);
 
-      if (hitType === "crit") {
+      if (wasCounter) {
+        this.ctx.audio.coreHit();
+        this.ctx.audio.cheer();
+        this.ctx.audio.sparkle();
+        this.showCallout(L(`⚡ KONTRING! BOSSEN VACKLAR! -${damage} HP`, `⚡ COUNTER! BOSS STAGGERED! -${damage} HP`), "counter", 3.2);
+      } else if (wasStaggerBonus) {
+        this.ctx.audio.gold();
+        this.ctx.audio.sparkle();
+        this.showCallout(L(`⭐ STAGGER-BONUS! -${damage} HP`, `⭐ STAGGER BONUS! -${damage} HP`), "crit", 2.8);
+      } else if (hitType === "crit") {
         this.ctx.audio.cheer();
         this.ctx.audio.sparkle();
         this.showCallout(L(`💥 KRITISK TRÄFF! -${damage} HP`, `💥 CRITICAL HIT! -${damage} HP`), "crit", 2.8);
@@ -1364,7 +1684,7 @@ export class BossBattleMode implements GameMode {
         this.ctx.audio.sparkle();
         this.showCallout(L(`🎯 ZONTRÄFF! -${damage} HP`, `🎯 ZONE HIT! -${damage} HP`), "normal", 2.3);
       } else {
-        this.ctx.audio.bounce(0.95);
+        this.ctx.audio.blockHit();
         this.showCallout(L(`⚡ TRÄFF! -${damage} HP`, `⚡ HIT! -${damage} HP`), "normal", 2.0);
       }
 
@@ -1374,16 +1694,40 @@ export class BossBattleMode implements GameMode {
         this.triggerBossDefeat();
       } else if (hpFrac <= 0.3 && this.bossPhase < 3) {
         this.bossPhase = 3;
-        this.bossRoarTimer = 1.6;
-        this.shake.kick(0.75);
-        this.spawnShockwave(new THREE.Vector3(0, 15, -def.distanceM + 5), 0xef4444, 34, 0.85);
-        this.showCallout(L("🔥 FAS 3 — SLUTSTRID!", "🔥 PHASE 3 — FINAL STAND!"), "phase", 3.0);
+        this.bossRoarTimer = 1.65;
+        this.bossAi.state = "phaseTransition";
+        this.bossAi.stateTime = 0;
+        this.bossAi.stateDuration = 1.65;
+        this.bossAi.currentAttack = null;
+        this.bossAi.shieldActive = true;
+        this.bossAi.shieldTimer = 5.5;
+        if (this.beamMesh) this.beamMesh.visible = false;
+        this.applyPhaseAtmosphere();
+        this.shake.kick(0.9);
+        this.ctx.audio.trexRoar();
+        this.ctx.audio.explode();
+        const burstCenter = this.bossRoot.position.clone().add(new THREE.Vector3(0, def.bodyCenterY * 0.7, 6));
+        this.spawnShockwave(burstCenter, 0xef4444, 40, 0.95);
+        this.spawnDebrisBurst(burstCenter, 0xef4444, 34, 32);
+        this.showCallout(L("🔥 FAS 3 — SLUTFAS!", "🔥 PHASE 3 — FINAL STAND!"), "phase", 3.2);
       } else if (hpFrac <= 0.65 && this.bossPhase < 2) {
         this.bossPhase = 2;
-        this.bossRoarTimer = 1.3;
-        this.shake.kick(0.55);
-        this.spawnShockwave(new THREE.Vector3(0, 15, -def.distanceM + 5), 0xf97316, 28, 0.75);
-        this.showCallout(L("⚡ FAS 2 — RASANDE!", "⚡ PHASE 2 — ENRAGED!"), "phase", 2.8);
+        this.bossRoarTimer = 1.55;
+        this.bossAi.state = "phaseTransition";
+        this.bossAi.stateTime = 0;
+        this.bossAi.stateDuration = 1.55;
+        this.bossAi.currentAttack = null;
+        this.bossAi.shieldActive = true;
+        this.bossAi.shieldTimer = 4.5;
+        if (this.beamMesh) this.beamMesh.visible = false;
+        this.applyPhaseAtmosphere();
+        this.shake.kick(0.7);
+        this.ctx.audio.trexRoar();
+        this.ctx.audio.explode();
+        const burstCenter = this.bossRoot.position.clone().add(new THREE.Vector3(0, def.bodyCenterY * 0.7, 6));
+        this.spawnShockwave(burstCenter, 0xf97316, 34, 0.85);
+        this.spawnDebrisBurst(burstCenter, 0xf97316, 26, 26);
+        this.showCallout(L("⚡ FAS 2 — RASANDE!", "⚡ PHASE 2 — ENRAGED!"), "phase", 3.0);
       }
     } else {
       this.missStreak++;
@@ -1423,18 +1767,28 @@ export class BossBattleMode implements GameMode {
   private triggerBossDefeat(): void {
     this.bossDefeated = true;
     this.defeatTimer = 0;
-    const center = new THREE.Vector3(0, this.bossDef.bodyCenterY, -this.bossDef.distanceM);
+    this.defeatStageTwoFired = false;
+    this.bossAi.state = "defeat";
+    this.bossAi.stateTime = 0;
+    this.bossAi.currentAttack = null;
+    this.bossAi.shieldActive = false;
+    if (this.telegraphRing) this.telegraphRing.visible = false;
+    if (this.shieldMesh) this.shieldMesh.visible = false;
+    if (this.beamMesh) this.beamMesh.visible = false;
+    const center = this.bossRoot.position.clone().add(new THREE.Vector3(0, this.bossDef.bodyCenterY, 2));
 
-    // Massive multi-wave 3D explosion
-    this.shake.kick(1.1);
-    this.spawnShockwave(center, 0xfacc15, 42, 1.05);
+    // Stage 1 multi-wave 3D explosion
+    this.shake.kick(1.2);
+    this.spawnShockwave(center, 0xfacc15, 44, 1.05);
     this.spawnShockwave(center.clone().add(new THREE.Vector3(0, 6, 4)), 0xf97316, 36, 0.9);
     this.spawnDebrisBurst(center, this.bossDef.accentColor, 48, 34);
     this.spawnDebrisBurst(center.clone().add(new THREE.Vector3(0, 8, 2)), 0xfacc15, 32, 28);
     this.fx.confettiBurst(center, 80, 2.2);
     this.fx.goldCoinFountain(center, 45);
+    this.ctx.audio.explode();
+    this.ctx.audio.collapse();
+    this.ctx.audio.podiumFanfare();
     this.ctx.audio.cheer();
-    this.ctx.audio.sparkle();
 
     this.showCallout(L("🏆 BOSS BESEGRAD!", "🏆 BOSS DEFEATED!"), "crit", 3.5);
     setTimeout(() => {
@@ -1457,127 +1811,313 @@ export class BossBattleMode implements GameMode {
       }
     }
 
-    // Animate Boss & Phase Behavior
-    const phaseSpeed = this.bossPhase === 1 ? 1.0 : this.bossPhase === 2 ? 1.65 : 2.3;
-    const swayAmp = this.bossPhase === 1 ? 1.4 : this.bossPhase === 2 ? 3.2 : 4.8;
-    const swayX = this.bossDefeated ? 0 : Math.sin(this.elapsed * 0.95 * phaseSpeed) * swayAmp;
-    const bobY = this.bossDefeated ? 0 : def.id === "fire-dragon" ? Math.sin(this.elapsed * 1.45 * phaseSpeed - 0.85) * 1.15 : Math.sin(this.elapsed * 1.9 * phaseSpeed) * 0.65;
+    // Impact screen-edge flash fade
+    if (this.impactFlashTimer > 0) {
+      this.impactFlashTimer = Math.max(0, this.impactFlashTimer - safeDt);
+      if (this.impactFlashTimer <= 0 && this.impactFlashEl) {
+        this.impactFlashEl.classList.remove("show");
+      }
+    }
 
-    if (this.bossFlinch > 0) this.bossFlinch = Math.max(0, this.bossFlinch - safeDt * 3.2);
+    const kids = isKidsMode();
+    const en = getLocale() === "en";
+    const phaseSpeed = this.bossPhase === 1 ? 1.0 : this.bossPhase === 2 ? 1.55 : 2.15;
+
+    if (this.bossFlinch > 0) this.bossFlinch = Math.max(0, this.bossFlinch - safeDt * 2.8);
     if (this.bossRoarTimer > 0) this.bossRoarTimer = Math.max(0, this.bossRoarTimer - safeDt);
 
+    // Step Multi-Phase Boss AI State Machine
     if (this.bossDefeated) {
       this.defeatTimer += safeDt;
-      this.bossRoot.position.y = Math.max(-28, -this.defeatTimer * 9.5);
-      this.bossRoot.rotation.z = Math.min(0.6, this.defeatTimer * 0.35);
-      this.bossRoot.rotation.x = Math.min(0.35, this.defeatTimer * 0.22);
-      if (this.defeatTimer < 1.2 && Math.random() < safeDt * 8) {
-        const rx = (Math.random() - 0.5) * 20;
-        const ry = 6 + Math.random() * 18;
-        this.spawnShockwave(new THREE.Vector3(rx, ry, -def.distanceM + 3), 0xf97316, 16, 0.55);
+      if (this.defeatTimer < 0.72) {
+        const shakeX = Math.sin(this.elapsed * 42) * 1.4;
+        this.bossRoot.position.x = this.bossAi.patrolX + shakeX;
+        this.bossRoot.rotation.z = Math.sin(this.elapsed * 26) * 0.16;
+        this.bossRoot.rotation.x = 0.25;
+      } else {
+        if (!this.defeatStageTwoFired) {
+          this.defeatStageTwoFired = true;
+          const boomPos = this.bossRoot.position.clone().add(new THREE.Vector3(0, def.bodyCenterY * 0.75, 4));
+          this.spawnShockwave(boomPos, 0xfacc15, 48, 1.1);
+          this.spawnDebrisBurst(boomPos, 0xf97316, 42, 36);
+          this.shake.kick(1.0);
+          this.ctx.audio.explode();
+        }
+        const fallT = this.defeatTimer - 0.72;
+        this.bossRoot.position.y = Math.max(-32, -fallT * 13.5);
+        this.bossRoot.rotation.z = Math.min(0.85, fallT * 0.55);
+        this.bossRoot.rotation.x = Math.min(0.55, 0.25 + fallT * 0.35);
+      }
+      if (this.defeatTimer < 1.5 && Math.random() < safeDt * 9) {
+        const rx = this.bossRoot.position.x + (Math.random() - 0.5) * 24;
+        const ry = Math.max(2, this.bossRoot.position.y + 6 + Math.random() * 20);
+        this.spawnShockwave(new THREE.Vector3(rx, ry, this.bossRoot.position.z + 4), 0xf97316, 18, 0.55);
       }
     } else {
-      const flinchZ = -this.bossFlinch * 2.4;
-      this.bossRoot.position.set(swayX, bobY, -def.distanceM + flinchZ);
-      this.bossRoot.rotation.x = -this.bossFlinch * 0.14;
-      this.bossRoot.rotation.z = Math.sin(this.elapsed * 0.7 * phaseSpeed) * 0.04;
-    }
+      const ai = this.bossAi;
+      const prevState = ai.state;
+      ai.stateTime += safeDt;
 
-    // Animate individual boss parts
-    if (this.bossAnimParts.crownSpinner) {
-      this.bossAnimParts.crownSpinner.rotation.y += safeDt * 2.4 * phaseSpeed;
-    }
-    if (this.bossAnimParts.leftWingOrArm && this.bossAnimParts.rightWingOrArm) {
-      if (def.id === "fire-dragon") {
-        const beat = Math.sin(this.elapsed * 1.45 * phaseSpeed);
-        const sweep = Math.cos(this.elapsed * 1.45 * phaseSpeed);
-        this.bossAnimParts.leftWingOrArm.rotation.z = beat * 0.12;
-        this.bossAnimParts.rightWingOrArm.rotation.z = -beat * 0.12;
-        this.bossAnimParts.leftWingOrArm.rotation.y = sweep * 0.07;
-        this.bossAnimParts.rightWingOrArm.rotation.y = -sweep * 0.07;
-      } else {
-        const flap = Math.sin(this.elapsed * 2.4 * phaseSpeed) * 0.18;
-        this.bossAnimParts.leftWingOrArm.rotation.z = flap;
-        this.bossAnimParts.rightWingOrArm.rotation.z = -flap;
+      if (ai.shieldActive) {
+        ai.shieldTimer -= safeDt;
+        if (ai.shieldTimer <= 0) ai.shieldActive = false;
+      }
+
+      if (ai.state === "intro") {
+        if (!ai.introSlamFired && ai.stateTime >= ai.stateDuration * 0.62) {
+          ai.introSlamFired = true;
+          const slamPos = new THREE.Vector3(0, 2.5, -def.distanceM + 6);
+          this.spawnShockwave(slamPos, def.accentColor, 32, 0.85);
+          this.spawnDebrisBurst(slamPos, def.accentColor, 20, 22);
+          this.shake.kick(0.65);
+          this.ctx.audio.trexRoar();
+          if (def.id === "bell-titan" || def.id === "kraken-ship") this.ctx.audio.cannonBoom();
+          else if (def.id === "mega-robot") this.ctx.audio.spaceLaunch();
+        }
+        if (ai.stateTime >= ai.stateDuration) {
+          ai.state = "prowl";
+          ai.stateTime = 0;
+          ai.stateDuration = getProwlDuration(this.bossPhase, kids);
+          const amp = getPatrolAmplitude(this.bossPhase, kids);
+          ai.patrolTargetX = (Math.random() > 0.5 ? 1 : -1) * amp * (0.65 + Math.random() * 0.35);
+        }
+      } else if (ai.state === "prowl") {
+        const amp = getPatrolAmplitude(this.bossPhase, kids);
+        const speed = (this.bossPhase === 1 ? 5.0 : this.bossPhase === 2 ? 7.8 : 10.5) * (kids ? 0.78 : 1.0);
+        const diff = ai.patrolTargetX - ai.patrolX;
+        if (Math.abs(diff) < 1.0) {
+          ai.patrolTargetX = -Math.sign(ai.patrolTargetX || 1) * amp * (0.55 + Math.random() * 0.45);
+        } else {
+          ai.patrolX += Math.sign(diff) * Math.min(Math.abs(diff), speed * safeDt);
+        }
+
+        if (ai.stateTime >= ai.stateDuration) {
+          const atk = pickNextBossAttack(def.id, this.bossPhase, ai.attackIndex++);
+          ai.currentAttack = atk;
+          ai.attackImpactFired = false;
+          ai.state = "telegraph";
+          ai.stateTime = 0;
+          ai.stateDuration = getTelegraphDuration(this.bossPhase, kids);
+          if (atk.kind === "beam" || atk.kind === "sonic") this.ctx.audio.ufoBeam();
+          else if (atk.kind === "breath" || def.id === "fire-dragon") this.ctx.audio.trexRoar();
+          else this.ctx.audio.zap();
+        }
+      } else if (ai.state === "telegraph") {
+        if (ai.stateTime >= ai.stateDuration && ai.currentAttack) {
+          ai.state = "attack";
+          ai.stateTime = 0;
+          ai.stateDuration = ai.currentAttack.attackDuration;
+          ai.attackImpactFired = false;
+          if (this.beamMesh && (ai.currentAttack.kind === "beam" || ai.currentAttack.kind === "breath")) {
+            this.beamMesh.visible = true;
+            (this.beamMesh.material as THREE.MeshBasicMaterial).color.setHex(ai.currentAttack.beamColor ?? def.accentColor);
+          }
+        }
+      } else if (ai.state === "attack" && ai.currentAttack) {
+        const frac = ai.stateTime / Math.max(0.001, ai.stateDuration);
+        if (!ai.attackImpactFired && frac >= ai.currentAttack.impactAtFrac) {
+          ai.attackImpactFired = true;
+          this.spawnBossAttackVfx(ai.currentAttack);
+          this.showCallout(en ? ai.currentAttack.impactEn : ai.currentAttack.impactSv, "danger", 2.1);
+        }
+        if (this.beamMesh && this.beamMesh.visible) {
+          const sweepAng = Math.sin((frac - 0.5) * Math.PI) * 0.42;
+          this.beamMesh.rotation.y = sweepAng;
+          this.beamMesh.rotation.x = 0.2;
+          (this.beamMesh.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(this.elapsed * 32) * 0.22;
+        }
+        if (ai.stateTime >= ai.stateDuration) {
+          if (this.beamMesh) this.beamMesh.visible = false;
+          ai.state = "recover";
+          ai.stateTime = 0;
+          ai.stateDuration = 1.05;
+        }
+      } else if (ai.state === "recover") {
+        if (ai.stateTime >= ai.stateDuration) {
+          ai.currentAttack = null;
+          ai.state = "prowl";
+          ai.stateTime = 0;
+          ai.stateDuration = getProwlDuration(this.bossPhase, kids);
+          if (this.bossPhase >= 2 && !ai.shieldActive && Math.random() < (this.bossPhase === 3 ? 0.6 : 0.38)) {
+            ai.shieldActive = true;
+            ai.shieldTimer = 4.2;
+          }
+        }
+      } else if (ai.state === "stagger") {
+        if (Math.random() < safeDt * 5) {
+          const sparkPos = this.bossRoot.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 16, def.bodyCenterY * 0.7, 6));
+          this.spawnDebrisBurst(sparkPos, 0xfacc15, 3, 12);
+        }
+        if (ai.stateTime >= ai.stateDuration) {
+          ai.state = "prowl";
+          ai.stateTime = 0;
+          ai.stateDuration = getProwlDuration(this.bossPhase, kids) * 0.85;
+        }
+      } else if (ai.state === "phaseTransition") {
+        if (Math.random() < safeDt * 6) {
+          const pPos = this.bossRoot.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 18, def.bodyCenterY * 0.8, 5));
+          this.spawnShockwave(pPos, this.bossPhase === 3 ? 0xef4444 : 0xf97316, 22, 0.55);
+        }
+        if (ai.stateTime >= ai.stateDuration) {
+          ai.state = "prowl";
+          ai.stateTime = 0;
+          ai.stateDuration = this.bossPhase === 3 ? 1.5 : getProwlDuration(this.bossPhase, kids) * 0.7;
+        }
+      }
+
+      if (ai.state !== prevState) {
+        this.syncAiBannerUi();
+      }
+
+      // Compute full articulated pose for this frame
+      const pose = computeBossPose(def.id, ai, this.bossPhase, this.elapsed, this.bossFlinch, this.aimHeading, kids);
+      this.bossRoot.position.set(pose.offsetX, pose.offsetY, -def.distanceM + pose.offsetZ);
+      this.bossRoot.rotation.set(pose.rotX, pose.rotY, pose.rotZ);
+
+      // Animate individual boss rig parts with pose
+      if (this.bossAnimParts.crownSpinner) {
+        this.bossAnimParts.crownSpinner.rotation.y += safeDt * 2.6 * phaseSpeed * (ai.state === "telegraph" ? 2.5 : 1.0);
+      }
+      if (this.bossAnimParts.leftWingOrArm && this.bossAnimParts.rightWingOrArm) {
+        if (def.id === "fire-dragon") {
+          this.bossAnimParts.leftWingOrArm.rotation.z = pose.leftArmZ;
+          this.bossAnimParts.rightWingOrArm.rotation.z = pose.rightArmZ;
+          this.bossAnimParts.leftWingOrArm.rotation.y = pose.wingSweepY;
+          this.bossAnimParts.rightWingOrArm.rotation.y = -pose.wingSweepY;
+        } else {
+          this.bossAnimParts.leftWingOrArm.rotation.z = pose.leftArmZ;
+          this.bossAnimParts.rightWingOrArm.rotation.z = pose.rightArmZ;
+          this.bossAnimParts.leftWingOrArm.rotation.x = pose.leftArmX;
+          this.bossAnimParts.rightWingOrArm.rotation.x = pose.rightArmX;
+        }
+      }
+      if (this.bossAnimParts.tailSegments) {
+        this.bossAnimParts.tailSegments.forEach((seg, i) => {
+          seg.rotation.z = Math.sin(this.elapsed * 1.5 * phaseSpeed + i * 0.6) * (ai.state === "attack" ? 0.24 : 0.12);
+          seg.rotation.x = Math.cos(this.elapsed * 1.1 * phaseSpeed + i * 0.5) * 0.08;
+        });
+      }
+      if (this.bossAnimParts.headOrDome) {
+        this.bossAnimParts.headOrDome.rotation.y = pose.headYaw;
+        this.bossAnimParts.headOrDome.rotation.x = pose.headPitch;
+      }
+      if (this.bossAnimParts.coreMesh) {
+        this.bossAnimParts.coreMesh.scale.setScalar(pose.corePulseScale);
+      }
+      if (this.bossAnimParts.hullGroup) {
+        this.bossAnimParts.hullGroup.rotation.z = pose.hullRoll;
+        this.bossAnimParts.hullGroup.rotation.x = pose.hullPitch;
+      }
+      if (this.bossAnimParts.tentacles) {
+        this.bossAnimParts.tentacles.forEach((t, i) => {
+          t.rotation.z = Math.sin(this.elapsed * 2.4 * phaseSpeed * pose.tentacleBoost + i * Math.PI) * (0.2 * Math.min(2.2, pose.tentacleBoost));
+          t.rotation.x = Math.cos(this.elapsed * 1.9 * phaseSpeed + i) * 0.15 * Math.min(2.0, pose.tentacleBoost);
+        });
+      }
+      if (this.bossAnimParts.minions) {
+        this.bossAnimParts.minions.forEach((m, i) => {
+          const hop = ai.state === "attack" || ai.state === "telegraph" ? 3.2 : 1.8;
+          m.position.y = Math.abs(Math.sin(this.elapsed * 4.4 * phaseSpeed + i * 1.1)) * hop;
+        });
+      }
+      if (this.bossAnimParts.bellClapper) {
+        this.bossAnimParts.bellClapper.rotation.z = pose.clapperSwing;
+      }
+      if (this.bossAnimParts.flailGroup) {
+        this.bossAnimParts.flailGroup.rotation.z = pose.flailSwing;
+        this.bossAnimParts.flailGroup.rotation.x = Math.cos(this.elapsed * 1.8 * phaseSpeed) * 0.24;
+      }
+      if (this.bossAnimParts.joysticks) {
+        this.bossAnimParts.joysticks.forEach((stick, i) => {
+          const frenzy = ai.state === "telegraph" || ai.state === "attack" ? 2.0 : 1.0;
+          stick.rotation.x = Math.sin(this.elapsed * 4.8 * phaseSpeed * frenzy + i * 1.7) * 0.36;
+          stick.rotation.z = Math.cos(this.elapsed * 3.8 * phaseSpeed * frenzy + i) * 0.22;
+        });
+      }
+      if (this.bossAnimParts.zombossPilot) {
+        this.bossAnimParts.zombossPilot.rotation.z = Math.sin(this.elapsed * 3.8 * phaseSpeed) * 0.14;
+        this.bossAnimParts.zombossPilot.position.y = 4.0 + Math.sin(this.elapsed * 7.2 * phaseSpeed) * 0.32;
+      }
+      if (this.bossAnimParts.jawPivot) {
+        this.bossAnimParts.jawPivot.rotation.x = pose.jawOpen;
+      }
+      if (this.bossAnimParts.emissiveMats) {
+        this.bossAnimParts.emissiveMats.forEach((mat, i) => {
+          const base = this.baseEmissiveIntensities[i] ?? 1.0;
+          mat.emissiveIntensity = base * pose.emissiveBoost;
+        });
+      }
+
+      // Update 3D Telegraph Charge Ring
+      if (this.telegraphRing) {
+        const showTele = ai.state === "telegraph";
+        this.telegraphRing.visible = showTele;
+        if (showTele) {
+          const frac = ai.stateTime / Math.max(0.001, ai.stateDuration);
+          const pulse = 1.15 - frac * 0.35 + Math.sin(this.elapsed * 26) * 0.08;
+          this.telegraphRing.scale.setScalar(pulse);
+          this.telegraphRing.rotation.z += safeDt * 4.5;
+          const tMat = this.telegraphRing.material as THREE.MeshBasicMaterial;
+          tMat.opacity = 0.45 + Math.sin(this.elapsed * 24) * 0.35;
+          tMat.color.setHex(Math.sin(this.elapsed * 20) > 0 ? 0xff3b30 : 0xfacc15);
+        }
+      }
+
+      // Update 3D Energy Shield Mesh
+      if (this.shieldMesh) {
+        this.shieldMesh.visible = ai.shieldActive;
+        if (ai.shieldActive) {
+          this.shieldMesh.rotation.y += safeDt * 1.4;
+          this.shieldMesh.rotation.x += safeDt * 0.6;
+          const sMat = this.shieldMesh.material as THREE.MeshBasicMaterial;
+          sMat.opacity = 0.16 + Math.sin(this.elapsed * 8) * 0.07;
+        }
+      }
+
+      // Track dynamic boss glow light with moving boss
+      if (this.bossGlowLight) {
+        this.bossGlowLight.position.set(
+          this.bossRoot.position.x,
+          Math.max(10, this.bossRoot.position.y + 24),
+          this.bossRoot.position.z + 20,
+        );
       }
     }
-    if (this.bossAnimParts.tailSegments) {
-      this.bossAnimParts.tailSegments.forEach((seg, i) => {
-        seg.rotation.z = Math.sin(this.elapsed * 1.2 * phaseSpeed + i * 0.6) * 0.08;
-        seg.rotation.x = Math.cos(this.elapsed * 0.9 * phaseSpeed + i * 0.5) * 0.05;
-      });
-    }
-    if (this.bossAnimParts.headOrDome) {
-      this.bossAnimParts.headOrDome.rotation.y = Math.sin(this.elapsed * 1.1 * phaseSpeed) * 0.18;
-    }
-    if (this.bossAnimParts.coreMesh) {
-      const pulse = 1 + Math.sin(this.elapsed * 5.0 * phaseSpeed) * 0.12;
-      this.bossAnimParts.coreMesh.scale.setScalar(pulse);
-    }
-    if (this.bossAnimParts.hullGroup) {
-      this.bossAnimParts.hullGroup.rotation.z = Math.sin(this.elapsed * 1.3 * phaseSpeed) * 0.06;
-    }
-    if (this.bossAnimParts.tentacles) {
-      this.bossAnimParts.tentacles.forEach((t, i) => {
-        t.rotation.z = Math.sin(this.elapsed * 2.2 * phaseSpeed + i * Math.PI) * 0.18;
-      });
-    }
-    if (this.bossAnimParts.minions) {
-      this.bossAnimParts.minions.forEach((m, i) => {
-        m.position.y = Math.abs(Math.sin(this.elapsed * 3.8 + i * 1.1)) * 1.8;
-      });
-    }
-    if (this.bossAnimParts.bellClapper) {
-      this.bossAnimParts.bellClapper.rotation.z = Math.sin(this.elapsed * 2.1 * phaseSpeed) * 0.28;
-    }
-    if (this.bossAnimParts.flailGroup) {
-      this.bossAnimParts.flailGroup.rotation.z = Math.sin(this.elapsed * 1.8 * phaseSpeed) * 0.34;
-      this.bossAnimParts.flailGroup.rotation.x = Math.cos(this.elapsed * 1.4 * phaseSpeed) * 0.16;
-    }
-    if (this.bossAnimParts.joysticks) {
-      this.bossAnimParts.joysticks.forEach((stick, i) => {
-        stick.rotation.x = Math.sin(this.elapsed * 4.5 * phaseSpeed + i * 1.7) * 0.32;
-        stick.rotation.z = Math.cos(this.elapsed * 3.6 * phaseSpeed + i) * 0.18;
-      });
-    }
-    if (this.bossAnimParts.zombossPilot) {
-      this.bossAnimParts.zombossPilot.rotation.z = Math.sin(this.elapsed * 3.2 * phaseSpeed) * 0.1;
-      this.bossAnimParts.zombossPilot.position.y = 4.0 + Math.sin(this.elapsed * 6.4 * phaseSpeed) * 0.25;
-    }
-    if (this.bossAnimParts.jawPivot) {
-      const chomp = Math.max(0, Math.sin(this.elapsed * 2.4 * phaseSpeed)) * 0.28 + this.bossFlinch * 0.35;
-      this.bossAnimParts.jawPivot.rotation.x = chomp;
-    }
+
     if (this.bossAnimParts.floatingEmbers) {
       const posAttr = this.bossAnimParts.floatingEmbers.geometry.getAttribute("position") as THREE.BufferAttribute;
       for (let i = 0; i < posAttr.count; i++) {
-        let y = posAttr.getY(i) + safeDt * (3.2 + (i % 5) * 0.65);
+        let y = posAttr.getY(i) + safeDt * (3.2 + (i % 5) * 0.65) * (this.bossPhase === 3 ? 1.6 : 1.0);
         if (y > 55) y = 1.0;
         posAttr.setY(i, y);
       }
       posAttr.needsUpdate = true;
     }
 
-    // Update weak-spot target zones (synced with boss sway + Phase 3 orbital drift on active weakness)
-    const kids = isKidsMode();
+    // Update weak-spot target zones synced in real-time to bossRoot's world transform!
+    this.bossRoot.updateMatrixWorld(true);
+    const isStaggered = this.bossAi.state === "stagger";
+    const isTelegraphing = this.bossAi.state === "telegraph";
     for (const z of this.zones) {
       z.group.visible = !this.bossDefeated;
       if (this.bossDefeated) continue;
-      let ox = z.baseLocal.x + swayX;
-      let oy = z.baseLocal.y + bobY;
-      if (this.bossPhase === 3 && z.isActiveWeakness) {
-        ox += Math.sin(this.elapsed * 2.4) * 3.6;
-        oy += Math.cos(this.elapsed * 1.9) * 1.8;
+      this.tmpZoneLocal.copy(z.baseLocal);
+      if (this.bossPhase === 3 && z.isActiveWeakness && !isStaggered) {
+        this.tmpZoneLocal.x += Math.sin(this.elapsed * 2.4) * (kids ? 2.2 : 3.6);
+        this.tmpZoneLocal.y += Math.cos(this.elapsed * 1.9) * (kids ? 1.1 : 1.8);
       }
-      z.worldPos.set(ox, oy, -def.distanceM + z.baseLocal.z + 3.6);
+      this.tmpZoneLocal.z += 3.6;
+      this.tmpZoneLocal.applyMatrix4(this.bossRoot.matrixWorld);
+      z.worldPos.copy(this.tmpZoneLocal);
       z.group.position.copy(z.worldPos);
-      z.outerRing.rotation.z += safeDt * (z.isActiveWeakness ? 1.8 : 0.7) * phaseSpeed;
+      z.outerRing.rotation.z += safeDt * (z.isActiveWeakness ? 2.1 : 0.8) * phaseSpeed * (isTelegraphing ? 1.8 : 1.0);
 
+      const staggerBoost = isStaggered && z.isActiveWeakness ? 1.32 : 1.0;
       const pulse = z.isActiveWeakness ? 1.0 + Math.sin(this.elapsed * 6.5) * 0.1 : 1.0 + Math.sin(this.elapsed * 3.2) * 0.04;
       const hitBoost = z.flashTimer > 0 ? 1.32 : 1.0;
       if (z.flashTimer > 0) z.flashTimer = Math.max(0, z.flashTimer - safeDt);
-      z.outerRing.scale.setScalar(pulse * hitBoost);
-      z.innerRing.scale.setScalar(pulse * hitBoost);
+      z.outerRing.scale.setScalar(pulse * hitBoost * staggerBoost);
+      z.innerRing.scale.setScalar(pulse * hitBoost * staggerBoost);
     }
 
     // Step golf ball flight & check 3D zone / boss collisions
@@ -1594,7 +2134,7 @@ export class BossBattleMode implements GameMode {
         const dist = Math.hypot(toX, toY, toZ);
         if (dist > 0.5) {
           const spd = Math.max(40, Math.hypot(this.ballState.vel.x, this.ballState.vel.y, this.ballState.vel.z));
-          const blend = Math.min(1, safeDt * (dist < 45 ? 7.5 : 3.4));
+          const blend = Math.min(1, safeDt * (dist < 45 ? 7.8 : 3.6));
           this.ballState.vel.x += ((toX / dist) * spd - this.ballState.vel.x) * blend;
           this.ballState.vel.y += ((toY / dist) * spd - this.ballState.vel.y) * blend;
           this.ballState.vel.z += ((toZ / dist) * spd - this.ballState.vel.z) * blend;
@@ -1614,7 +2154,8 @@ export class BossBattleMode implements GameMode {
       let hitResolved = false;
       const orderedZones = [...this.zones].sort((a, b) => Number(b.isActiveWeakness) - Number(a.isActiveWeakness));
       for (const z of orderedZones) {
-        const hitR = kids ? z.def.radiusKids * 1.52 + 0.8 : z.def.radiusAdult + 0.65;
+        const staggerBonusR = isStaggered && z.isActiveWeakness ? 1.22 : 1.0;
+        const hitR = (kids ? z.def.radiusKids * 1.56 + 0.9 : z.def.radiusAdult + 0.75) * staggerBonusR;
         const { distSq, closest } = segmentToPointDistSq(this.prevBallPos, currPos, z.worldPos);
         if (distSq <= hitR * hitR) {
           this.resolveImpact(z.isActiveWeakness ? "crit" : "zone", closest, z);
@@ -1623,27 +2164,60 @@ export class BossBattleMode implements GameMode {
         }
       }
 
-      // Check collision against full-height boss body (y = 0..30m so stingers hitting legs/torso always register)
+      // Check collision against full-height moving/lunging boss body
       if (!hitResolved) {
-        const bodyZ = -def.distanceM;
-        const bodyR = kids ? def.bodyRadius * 1.55 + 3.5 : def.bodyRadius + 1.0;
-        const crossedBossPlane = (this.prevBallPos.z >= bodyZ - bodyR * 0.5 && currPos.z <= bodyZ + bodyR * 0.5);
-        const dx = currPos.x - swayX;
+        const bodyX = this.bossRoot.position.x;
+        const bodyYBase = Math.max(0, this.bossRoot.position.y);
+        const bodyZ = this.bossRoot.position.z;
+        const bodyR = kids ? def.bodyRadius * 1.58 + 3.8 : def.bodyRadius + 1.4;
+        const crossedBossPlane = this.prevBallPos.z >= bodyZ - bodyR * 0.65 && currPos.z <= bodyZ + bodyR * 0.65;
+        const dx = currPos.x - bodyX;
         const dz = currPos.z - bodyZ;
-        if ((crossedBossPlane && Math.abs(dx) <= bodyR && currPos.y >= 0 && currPos.y <= def.bodyMaxY) || (dx * dx + dz * dz <= bodyR * bodyR && currPos.y >= 0 && currPos.y <= def.bodyMaxY)) {
+        const maxY = bodyYBase + def.bodyMaxY + 4;
+        if (
+          (crossedBossPlane && Math.abs(dx) <= bodyR && currPos.y >= 0 && currPos.y <= maxY) ||
+          (dx * dx + dz * dz <= bodyR * bodyR && currPos.y >= 0 && currPos.y <= maxY)
+        ) {
           this.resolveImpact("body", currPos.clone());
           hitResolved = true;
         }
       }
 
       // Miss condition: flew past boss or stopped on ground
-      if (!hitResolved && (currPos.z < -def.distanceM - 28 || res.stopped || this.flightTime > 8.5)) {
+      if (!hitResolved && (currPos.z < this.bossRoot.position.z - 28 || res.stopped || this.flightTime > 8.5)) {
         this.resolveImpact("miss", currPos);
       }
     } else if (this.resetTimer > 0) {
       this.resetTimer -= safeDt;
       if (this.resetTimer <= 0 && !this.bossDefeated) {
         this.resetBallToTee();
+      }
+    }
+
+    // Step boss projectiles flying toward the tee
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.age += safeDt;
+      p.vel.y -= p.gravity * safeDt;
+      p.mesh.position.addScaledVector(p.vel, safeDt);
+      if (p.isRing) {
+        p.mesh.scale.setScalar(1 + p.age * 1.8);
+      } else {
+        p.mesh.rotation.x += safeDt * 6.5;
+        p.mesh.rotation.y += safeDt * 5.0;
+      }
+      const reachedTee = p.mesh.position.z >= -1.5 || p.mesh.position.y <= 0.4;
+      if (reachedTee || p.age >= p.maxAge) {
+        if (reachedTee) {
+          this.spawnShockwave(new THREE.Vector3(p.mesh.position.x, 1.2, -3.5), p.colorHex, 14, 0.5);
+          this.shake.kick(0.42);
+          this.triggerImpactFlash();
+          this.ctx.audio.explode();
+        }
+        this.effectsGroup.remove(p.mesh);
+        p.mesh.geometry.dispose();
+        (p.mesh.material as THREE.Material).dispose();
+        this.projectiles.splice(i, 1);
       }
     }
 
