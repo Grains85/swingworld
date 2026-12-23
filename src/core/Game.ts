@@ -17,6 +17,10 @@ import { applyPlayerProfileToShot, getPlayerProfile, setPlayerProfile, type Play
 import { HardwareLink } from "./hardware";
 import { KeyboardControls } from "./input";
 import { createPostPipeline, type PostPipeline } from "./postPipeline";
+import { launchFromShot } from "../physics/launch";
+
+/** Modes with no shot panel of their own: they get the plain one, so club data shows in every game. */
+const GENERIC_STATS_MODES = new Set<string>(["pony"]);
 
 const TRANSITION_MS = 680;
 const PREVIEW_MS = 1600;
@@ -471,7 +475,22 @@ export class Game {
       this.resolveChoice({ ...scaled, direction: event.direction, side: event.side });
       return;
     }
+    // Club data is shown the same way in every game: the overlay gets the swing first, so whatever
+    // stats panel the mode shows carries it; a mode with no panel of its own gets the plain one.
+    this.overlay.setShotData?.(event);
+    const shownBefore = this.overlay.statsShown ?? 0;
     this.mode?.onShot(scaled);
+    if (this.mode && GENERIC_STATS_MODES.has(this.mode.id) && (this.overlay.statsShown ?? 0) === shownBefore) {
+      const launch = launchFromShot(scaled);
+      const carry = scaled.totalDistance ?? (launch.ballSpeedMs * launch.ballSpeedMs * Math.sin(2 * Math.max(launch.launchAngle, 0.05))) / 9.81 * 0.72;
+      this.overlay.showStats?.({
+        shotLabel: L("Slag", "Shot"),
+        measured: Boolean(event.ballSpeedMs),
+        distanceM: Math.round(carry),
+        ballSpeedMs: launch.ballSpeedMs,
+        launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
+      });
+    }
   }
 
   private selectMenuChoice(index: number): void {

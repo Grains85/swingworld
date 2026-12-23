@@ -838,6 +838,19 @@ body.fantasy-active .sim-status {
 .shot-stats .stat-score strong {
   color: #ffd859;
 }
+.shot-stats .stat-club-head {
+  margin: 0.55rem 0 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(130, 210, 255, 0.28);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9be7ff;
+}
+.shot-stats .stat-club strong {
+  font-size: 0.92rem;
+}
 
 
 

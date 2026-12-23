@@ -3,6 +3,7 @@ import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerP
 import { TrainPanel } from "./trainPanel";
 import type { MenuView, PlayableModeId } from "../catalog/types";
 import type { ShotStatsView } from "../modes/types";
+import type { ShotEvent } from "../core/events";
 import { PonyStage, type FeedPony } from "./ponyStage";
 import { WorldMenu } from "./worldMenu";
 
@@ -58,6 +59,10 @@ export class Overlay {
   private leftBadgeEl!: HTMLElement;
   private rightBadgeEl!: HTMLElement;
   private lastStats: ShotStatsView | null = null;
+  /** The swing behind the stats on screen: where the club data rows come from, in every game. */
+  private lastShot: ShotEvent | null = null;
+  /** Counts stats panels shown, so the game can tell whether a mode showed one for a shot. */
+  statsShown = 0;
 
   constructor(root: HTMLElement, handlers: OverlayHandlers) {
     this.root = root;
@@ -463,8 +468,52 @@ export class Overlay {
     this.resultsText.textContent = text;
   }
 
+  /** Called by the game for every swing, before the mode gets it. */
+  setShotData(shot: ShotEvent | null): void {
+    this.lastShot = shot;
+  }
+
+  /**
+   * Club and spin data for the last swing, the same rows in every game. Rows the launch monitor did
+   * not measure are left out rather than shown as zero.
+   */
+  private clubDataRows(): string {
+    const shot = this.lastShot;
+    if (!shot) return "";
+    const sv = getLocale() === "sv";
+    const row = (label: string, value: string) => "<div><span>" + label + "</span><strong>" + value + "</strong></div>";
+    const sided = (deg: number, pos: string, neg: string) =>
+      Math.abs(deg) < 0.05 ? "0.0°" : Math.abs(deg).toFixed(1) + "° " + (deg > 0 ? pos : neg);
+    const rows: string[] = [];
+    const dirDeg = (shot.direction * 180) / Math.PI;
+    rows.push(row(sv ? "Riktning" : "Direction", sided(dirDeg, sv ? "höger" : "right", sv ? "vänster" : "left")));
+    if (shot.backspinRpm !== undefined) rows.push(row("Backspin", Math.round(shot.backspinRpm) + " rpm"));
+    if (shot.sidespinRpm !== undefined) {
+      const side = shot.sidespinRpm;
+      rows.push(
+        row(
+          sv ? "Sidspinn" : "Sidespin",
+          Math.round(Math.abs(side)) + " rpm" + (Math.abs(side) < 1 ? "" : " " + (side > 0 ? (sv ? "höger" : "right") : sv ? "vänster" : "left")),
+        ),
+      );
+    }
+    if (shot.clubSpeedMph !== undefined && shot.clubSpeedMph > 0) {
+      const clubMs = shot.clubSpeedMph * 0.44704;
+      rows.push(row(sv ? "Klubbfart" : "Club speed", clubMs.toFixed(1) + " m/s"));
+      if (shot.ballSpeedMs !== undefined && shot.ballSpeedMs > 0) rows.push(row("Smash", (shot.ballSpeedMs / clubMs).toFixed(2)));
+    }
+    if (shot.clubPathDeg !== undefined) {
+      rows.push(row(sv ? "Klubbana" : "Club path", sided(shot.clubPathDeg, sv ? "inifrån" : "in-to-out", sv ? "utifrån" : "out-to-in")));
+    }
+    if (shot.faceAngleDeg !== undefined) {
+      rows.push(row(sv ? "Klubblad" : "Face", sided(shot.faceAngleDeg, sv ? "öppet" : "open", sv ? "stängt" : "closed")));
+    }
+    return '<div class="stat-club-head">' + (sv ? "Klubbdata" : "Club data") + '</div><div class="stat-grid stat-club">' + rows.join("") + "</div>";
+  }
+
   showStats(stats: ShotStatsView | null): void {
     this.lastStats = stats;
+    if (stats) this.statsShown += 1;
     if (!stats) {
       this.statsEl.classList.add("hidden");
       this.statsEl.innerHTML = "";
@@ -497,7 +546,8 @@ export class Overlay {
       "<div><span>" + t("stats.ballSpeed") + "</span><strong>" + stats.ballSpeedMs.toFixed(1) + " m/s</strong></div>" +
       "<div><span>" + t("stats.angle") + "</span><strong>" + stats.launchAngleDeg.toFixed(1) + "°</strong></div>" +
       scoreRow +
-      "</div>";
+      "</div>" +
+      this.clubDataRows();
   }
 
   setTheme(mode: "menu" | "pony" | "train" | "arena", modeId?: string): void {
