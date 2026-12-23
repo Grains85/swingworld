@@ -51,9 +51,12 @@ export function launchSpin(velocity: Vec3, backspinRpm: number, sidespinRpm: num
   const axisZ = horiz > 1e-6 ? velocity.x / horiz : 0;
   const back = rpmToRad(backspinRpm);
   const side = rpmToRad(sidespinRpm);
+  // Side spin is positive for a ball that bends to the right (spin axis tilted right, as launch
+  // monitors report a fade or slice). Seen from above such a ball turns clockwise, so its spin
+  // vector points down. (It pointed up here: every slice in the minigames bent left.)
   return {
     x: axisX * back,
-    y: side,
+    y: -side,
     z: axisZ * back,
   };
 }

@@ -1,3 +1,4 @@
+import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
 import { isBlockTheme } from "./blockField";
 import * as THREE from "three";
 import { getGolfLaunchOptions, getSeason, hasExplicitVisualStyle, setSeason, setVisualStyle, type Season, type VisualStyle } from "./golfLaunchOptions";
@@ -84,6 +85,9 @@ export class FantasyCourseMode implements GameMode {
   private shotStartSurface: CourseSurface = "tee";
   private shotLaunchDirDeg = 0;
   private shotLaunchDeg = 0;
+  /** Spin of the ball in flight, rad/s (see physics/flight.ts). */
+  private ballSpin = { x: 0, y: 0, z: 0 };
+  private flightAcc = { x: 0, y: 0, z: 0 };
   private shotBackspinRpm = 0;
   private shotClub: { speedMph?: number; pathDeg?: number; faceDeg?: number; ballMs?: number } = {};
   private shotSidespinRpm = 0;
@@ -842,7 +846,8 @@ export class FantasyCourseMode implements GameMode {
     // Gentle distance assist in Barn-läge so kids reach greens cleanly on real golf courses
     const currentSurf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
     const lieFactor = this.getLieCarryFactor(currentSurf, kids);
-    const speedBoost = (kids ? 1.15 : 0.96) * lieFactor;
+    // (real flight: the measured ball speed is what flies; the family rules keep their gentle lift)
+    const speedBoost = (kids ? 1.15 : 1.0) * lieFactor;
     const spd = Math.max(5.5, launch.ballSpeedMs * speedBoost);
     this.shotStartPos.copy(this.ballPos);
     this.shotStartSurface = currentSurf;
@@ -871,7 +876,11 @@ export class FantasyCourseMode implements GameMode {
     this.shotCarryM = 0;
     this.shotOfflineM = 0;
     this.aimTarget = null;
-    const elev = Math.max(kids ? 0.24 : 0.14, launch.launchAngle);
+    // A putt rolls: on the green a ball struck along the ground stays on the ground. Elsewhere the
+    // family rules still get every shot airborne; with real flight an adult's thin shot runs low.
+    const onGreen = currentSurf === "green" || currentSurf === "fringe";
+    const putt = onGreen && launch.launchAngle < 0.09;
+    const elev = putt ? Math.max(0, launch.launchAngle) : Math.max(kids ? 0.24 : 0.035, launch.launchAngle);
     const horiz = Math.cos(elev) * spd;
     const localVx = Math.sin(launch.direction) * horiz;
     const localVy = Math.sin(elev) * spd;
@@ -884,6 +893,16 @@ export class FantasyCourseMode implements GameMode {
     const wz = localVx * sinH + localVz * cosH;
 
     this.ballVel.set(wx, localVy, wz);
+    if (putt) {
+      // rolling from the first centimetre
+      this.ballVel.y = 0;
+      const sp = Math.hypot(wx, wz) || 1;
+      this.ballSpin.x = (wz / sp) * (sp / 0.021335);
+      this.ballSpin.y = 0;
+      this.ballSpin.z = (-wx / sp) * (sp / 0.021335);
+    } else {
+      spinFromLaunch(this.ballVel, this.shotBackspinRpm, this.shotSidespinRpm, this.ballSpin);
+    }
     this.safeDropPos.copy(this.ballPos);
     lie.strokes += 1;
     this.inFlight = true;
@@ -1022,11 +1041,11 @@ export class FantasyCourseMode implements GameMode {
 
     for (let s = 0; s < subSteps; s++) {
       this.flightTime += h;
-      this.ballVel.y -= gravity * h;
-      // Gentle aerodynamic drag + live wind drift while airborne
-      const drag = Math.exp(-0.08 * h);
-      this.ballVel.x *= drag;
-      this.ballVel.z *= drag;
+      // In the air: gravity, drag and the lift of the ball's spin (thinner air where gravity is
+      // weaker, so a Moon shot keeps its shape and simply goes further). On the ground: gravity
+      // only — the contact with the turf below does the rest.
+      const aloft = this.ballPos.y > this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + 0.2;
+      stepVelocity(this.ballVel, this.ballSpin, aloft, gravity, h, this.flightAcc);
       if (this.ballPos.y > this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + 0.35 && this.wind.speedMs > 0.05) {
         const wa = computeWindAccel(this.ballVel.x, this.ballVel.z, this.wind, this.kidsRules());
         this.ballVel.x += wa.ax * h;
@@ -1082,10 +1101,11 @@ export class FantasyCourseMode implements GameMode {
 
       // Terrain heightfield collision & sloped bounce/roll
       const groundY = this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + 0.15;
-      if (this.ballPos.y <= groundY) {
+      const above = this.ballPos.y - groundY;
+      const n = above <= 0.04 ? this.field.sampleNormal(this.ballPos.x, this.ballPos.z, this.tmpNormal) : null;
+      // (a ball within a few centimetres of the turf and not on its way up is running along it)
+      if (n && touchesGround(above, this.ballVel, n)) {
         this.ballPos.y = groundY;
-        const n = this.field.sampleNormal(this.ballPos.x, this.ballPos.z, this.tmpNormal);
-        const vn = this.ballVel.dot(n);
 
         if (!this.shotCarryRecorded && this.flightTime > 0.12) {
           this.shotCarryRecorded = true;
@@ -1095,32 +1115,7 @@ export class FantasyCourseMode implements GameMode {
           // Lateral offset perpendicular to aimHeading (positive = right, negative = left)
           this.shotOfflineM = dx * Math.cos(this.aimHeading) + dz * Math.sin(this.aimHeading);
         }
-        if (vn < -1.1) {
-          const restitution =
-            surf === "bunker" ? 0.14 :
-            surf === "rough" ? 0.24 :
-            surf === "green" || surf === "fringe" ? 0.30 :
-            0.44;
-          this.ballVel.addScaledVector(n, -(1 + restitution) * vn);
-          const tangDamp = surf === "bunker" ? 0.48 : surf === "rough" ? 0.74 : 0.88;
-          this.ballVel.x *= tangDamp;
-          this.ballVel.z *= tangDamp;
-        } else {
-          // Rolling smoothly along terrain slope
-          if (vn < 0) this.ballVel.addScaledVector(n, -vn);
-          // Slope gravity acceleration
-          this.ballVel.x += n.x * gravity * 0.65 * h;
-          this.ballVel.z += n.z * gravity * 0.65 * h;
-          const friction =
-            surf === "bunker" ? 5.2 :
-            surf === "rough" ? 2.6 :
-            surf === "green" || surf === "fringe" ? 0.92 :
-            1.35;
-          const rollDamp = Math.exp(-friction * h);
-          this.ballVel.x *= rollDamp;
-          this.ballVel.z *= rollDamp;
-          this.ballVel.y = 0;
-        }
+        contactTurf(this.ballVel, this.ballSpin, n, surf, gravity, h);
       }
 
       // Check cup / gimme capture
@@ -1158,7 +1153,8 @@ export class FantasyCourseMode implements GameMode {
         this.ballPos.z < b.minZ + 4 ||
         this.ballPos.z > b.maxZ - 4 ||
         // a ball on its way to the flag under the magnet is not lost, however long it takes
-        this.flightTime > (this.shotAssist.magnet > 0 ? 40 : 16)
+        // (a drive flies seven seconds and runs six more; under weak gravity everything takes longer)
+        this.flightTime > (this.shotAssist.magnet > 0 ? 40 : 24) / Math.min(1, gravity / BASE_GRAVITY)
       ) {
         this.ballPos.copy(this.safeDropPos);
         this.ballVel.set(0, 0, 0);
