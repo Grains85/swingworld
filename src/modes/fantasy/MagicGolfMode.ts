@@ -1,1062 +1,377 @@
-import * as THREE from "three";
-import { L } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
-import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
-import { clamp, damp } from "../../core/events";
-import { GsproFollowTracker } from "../../core/gsproFollow";
-import { isKidsMode } from "../../core/playerProfile";
-import { launchFromShot } from "../../physics/launch";
-import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
-import { createGolfBall } from "../shared/golfBallMesh";
-import type { GameMode, ModeContext } from "../types";
-import { FantasyFxSystem } from "./fantasyFx";
-import { FantasyHud, type FantasyHoleMeta, type FantasyWorldTheme } from "./fantasyHud";
-import {
-  advanceFantasyHole,
-  advanceToNextPlayer,
-  createFantasySession,
-  recordFantasyShot,
-  selectFantasyHole,
-  setFantasyPlayerCount,
-  type FantasySession,
-} from "./fantasyMultiplayer";
-import {
-  applyBoostPad,
-  applyMushroomTrampoline,
-  computeFantasyLaunch,
-  createFantasyBall,
-  stepFantasyBall,
-  type FantasyBallState,
-} from "./fantasyPhysics";
-import {
-  getFairyCobbleTextures,
-  getFairyGrassTextures,
-  getMushroomCapTextures,
-  getRainbowBridgeTextures,
-  getTreasureWoodTextures,
-} from "./fantasyTextures";
+import type { ModeContext } from "../types";
+import { FantasyCourseMode } from "./course/courseEngine";
+import type { GolfHoleSpec } from "./course/courseTypes";
 
-type MagicHoleConfig = FantasyHoleMeta & {
-  chestPos: [number, number]; // x, z
-  mushrooms: [number, number, number, string][]; // x, z, radius, color
-  rainbows: [number, number, number, number][]; // x, z, width, length
-  hasDragon?: boolean;
-  hasUnicorns?: boolean;
-  hasWaterfall?: boolean;
-  hasWindmill?: boolean;
-  hasTreehouse?: boolean;
-  hasCastle?: boolean;
-  starRings?: [number, number, number][]; // x, y, z
-};
+export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
+  // ================= FRONT 9 (UT 1–9 · PAR 36) =================
+  {
+    holeNumber: 1, par: 4, distanceM: 142,
+    nameSv: "Älvdalens Öppning", nameEn: "Fairy Valley Opening",
+    tipSv: "Rak, bred fairway mot slottsberget — sikta förbi högerbunkern mot flaggan!",
+    tipEn: "Wide welcoming fairway toward Castle Hill — play past the right bunker to the pin!",
+    teePos: [0, 0], greenPos: [4, -142], greenRadius: 11.5, fairwayWidth: 22,
+    waypoints: [[0, 0], [-2, -48], [2, -96], [4, -142]],
+    teeElevation: 3.5, greenElevation: 1.5, hillAmplitude: 13,
+    bunkers: [
+      { x: 11, z: -86, rx: 5.2, rz: 7.5, rot: 0.2 },
+      { x: -11, z: -134, rx: 5.5, rz: 4.5, rot: -0.3 },
+      { x: 12, z: -146, rx: 4.8, rz: 5.8, rot: 0.4 },
+    ],
+    waterHazards: [{ x: -24, z: -68, rx: 12, rz: 18, rot: 0.15, kind: "pond" }],
+    features: [
+      { kind: "mushroom", x: -10, z: -62, radius: 2.5, color: "#ef4444" },
+      { kind: "treasure", x: 15, z: -132, radius: 2.2 },
+    ],
+    signatureLandmark: "castle",
+  },
+  {
+    holeNumber: 2, par: 3, distanceM: 84,
+    nameSv: "Krystalbäcken", nameEn: "Crystal Brook",
+    tipSv: "Vackert par 3-hål över bäcken — landa mjukt på den upphöjda greenen!",
+    tipEn: "Scenic par 3 over the brook — land softly on the elevated green!",
+    teePos: [0, 0], greenPos: [-6, -84], greenRadius: 11, fairwayWidth: 18,
+    waypoints: [[0, 0], [-3, -42], [-6, -84]],
+    teeElevation: 5.5, greenElevation: 2.5, hillAmplitude: 15,
+    bunkers: [
+      { x: 6, z: -78, rx: 5.4, rz: 4.2, rot: -0.2 },
+      { x: -17, z: -88, rx: 4.6, rz: 6.2, rot: 0.25 },
+    ],
+    waterHazards: [{ x: -2, z: -52, rx: 28, rz: 9.5, rot: 0.08, kind: "stream" }],
+    hasBridge: true, bridgePos: [-2, -52],
+    features: [
+      { kind: "rainbow", x: -2, z: -52, width: 7.2, radius: 3.6 },
+    ],
+    signatureLandmark: "castle",
+  },
+  {
+    holeNumber: 3, par: 5, distanceM: 218,
+    nameSv: "Väderkvarnens Dogleg", nameEn: "Windmill Dogleg",
+    tipSv: "Långt par 5 som svänger höger — studssvamparna till höger ger drömgenväg!",
+    tipEn: "Sweeping par 5 dogleg right — bounce off the right mushrooms for a shortcut!",
+    teePos: [0, 0], greenPos: [34, -214], greenRadius: 12, fairwayWidth: 22,
+    waypoints: [[0, 0], [-4, -68], [14, -140], [34, -214]],
+    teeElevation: 2.0, greenElevation: 5.0, hillAmplitude: 16,
+    bunkers: [
+      { x: 14, z: -96, rx: 6.0, rz: 8.0, rot: 0.35 },
+      { x: 20, z: -198, rx: 5.5, rz: 5.0, rot: -0.2 },
+      { x: 46, z: -210, rx: 5.0, rz: 6.8, rot: 0.15 },
+    ],
+    waterHazards: [{ x: -16, z: -145, rx: 14, rz: 22, rot: -0.2, kind: "pond" }],
+    features: [
+      { kind: "mushroom", x: 16, z: -116, radius: 2.6, color: "#ec4899" },
+      { kind: "mushroom", x: 24, z: -164, radius: 2.5, color: "#f59e0b" },
+    ],
+    signatureLandmark: "windmill",
+  },
+  {
+    holeNumber: 4, par: 4, distanceM: 156,
+    nameSv: "Körsbärslunden", nameEn: "Blossom Grove",
+    tipSv: "Mjuk vänstersväng mellan blommande ekar och vaktande bunkrar.",
+    tipEn: "Gentle dogleg left framed by cherry-blossom oaks and sculpted bunkers.",
+    teePos: [0, 0], greenPos: [-22, -154], greenRadius: 11, fairwayWidth: 20,
+    waypoints: [[0, 0], [3, -55], [-8, -108], [-22, -154]],
+    teeElevation: 4.0, greenElevation: 3.0, hillAmplitude: 14,
+    bunkers: [
+      { x: -16, z: -92, rx: 5.4, rz: 7.4, rot: -0.35 },
+      { x: -9, z: -148, rx: 5.2, rz: 4.6, rot: 0.2 },
+      { x: -34, z: -158, rx: 4.8, rz: 5.8, rot: -0.15 },
+    ],
+    waterHazards: [],
+    features: [
+      { kind: "rainbow", x: -8, z: -102, width: 6.8, radius: 3.5 },
+      { kind: "treasure", x: -31, z: -144, radius: 2.2 },
+    ],
+    signatureLandmark: "castle",
+  },
+  {
+    holeNumber: 5, par: 4, distanceM: 168,
+    nameSv: "Regnbågspasset", nameEn: "Rainbow Pass",
+    tipSv: "Utslag från hög kulle över spegelblank damm — sikta på regnbågsbron!",
+    tipEn: "Elevated tee shot over a glassy pond — aim for the rainbow arch!",
+    teePos: [0, 0], greenPos: [8, -168], greenRadius: 11.5, fairwayWidth: 21,
+    waypoints: [[0, 0], [2, -58], [6, -116], [8, -168]],
+    teeElevation: 8.5, greenElevation: 2.0, hillAmplitude: 17,
+    bunkers: [
+      { x: -8, z: -124, rx: 5.5, rz: 7.0, rot: -0.2 },
+      { x: 20, z: -164, rx: 5.4, rz: 6.0, rot: 0.25 },
+    ],
+    waterHazards: [{ x: 18, z: -86, rx: 14, rz: 20, rot: 0.1, kind: "pond" }],
+    features: [
+      { kind: "rainbow", x: 3, z: -84, width: 7.4, radius: 3.8 },
+      { kind: "mushroom", x: -6, z: -138, radius: 2.4, color: "#ef4444" },
+    ],
+    signatureLandmark: "castle",
+  },
+  {
+    holeNumber: 6, par: 3, distanceM: 96,
+    nameSv: "Smaragdön", nameEn: "Emerald Island",
+    tipSv: "Klassisk ö-green omgiven av kristallblått vatten — håll nerverna i styr!",
+    tipEn: "Classic island green surrounded by crystal-clear water — stay calm!",
+    teePos: [0, 0], greenPos: [0, -96], greenRadius: 12.5, fairwayWidth: 16,
+    waypoints: [[0, 0], [0, -48], [0, -96]],
+    teeElevation: 4.5, greenElevation: 0.8, hillAmplitude: 12,
+    bunkers: [{ x: -11, z: -98, rx: 4.2, rz: 5.6, rot: 0.15 }],
+    waterHazards: [
+      { x: 0, z: -64, rx: 32, rz: 14, kind: "pond" },
+      { x: -24, z: -96, rx: 12, rz: 20, kind: "pond" },
+      { x: 24, z: -96, rx: 12, rz: 20, kind: "pond" },
+    ],
+    hasBridge: true, bridgePos: [0, -64],
+    features: [{ kind: "treasure", x: 11, z: -92, radius: 2.1 }],
+    signatureLandmark: "windmill",
+  },
+  {
+    holeNumber: 7, par: 5, distanceM: 232,
+    nameSv: "Sagoåsen", nameEn: "Storybook Ridge",
+    tipSv: "Dramatisk S-kurva med två breda landningszoner och svampstuds mot green.",
+    tipEn: "Dramatic S-curve with generous landing zones and mushroom bounce to the green.",
+    teePos: [0, 0], greenPos: [-12, -230], greenRadius: 12, fairwayWidth: 22,
+    waypoints: [[0, 0], [18, -76], [-18, -158], [-12, -230]],
+    teeElevation: 5.0, greenElevation: 6.5, hillAmplitude: 18,
+    bunkers: [
+      { x: 4, z: -84, rx: 5.5, rz: 7.5, rot: 0.3 },
+      { x: -2, z: -158, rx: 6.0, rz: 7.0, rot: -0.3 },
+      { x: -24, z: -222, rx: 5.4, rz: 6.0, rot: 0.1 },
+    ],
+    waterHazards: [{ x: 24, z: -165, rx: 15, rz: 24, kind: "pond" }],
+    features: [
+      { kind: "mushroom", x: 16, z: -88, radius: 2.5, color: "#f59e0b" },
+      { kind: "rainbow", x: -14, z: -178, width: 7.0, radius: 3.6 },
+    ],
+    signatureLandmark: "castle",
+  },
+  {
+    holeNumber: 8, par: 4, distanceM: 148,
+    nameSv: "Guldgläntan", nameEn: "Golden Glade",
+    tipSv: "Uppförshål mot solbelyst green vaktad av tre djupa sandbunkrar.",
+    tipEn: "Uphill approach to a sunlit green guarded by three sculpted bunkers.",
+    teePos: [0, 0], greenPos: [14, -146], greenRadius: 11, fairwayWidth: 20,
+    waypoints: [[0, 0], [4, -52], [10, -100], [14, -146]],
+    teeElevation: 1.0, greenElevation: 7.5, hillAmplitude: 15,
+    bunkers: [
+      { x: 3, z: -136, rx: 5.0, rz: 4.4, rot: -0.25 },
+      { x: 25, z: -140, rx: 5.0, rz: 5.4, rot: 0.3 },
+      { x: 14, z: -160, rx: 6.2, rz: 4.0, rot: 0 },
+    ],
+    waterHazards: [],
+    features: [
+      { kind: "mushroom", x: -6, z: -76, radius: 2.5, color: "#ec4899" },
+      { kind: "treasure", x: 24, z: -152, radius: 2.2 },
+    ],
+    signatureLandmark: "castle",
+  },
+  {
+    holeNumber: 9, par: 4, distanceM: 174,
+    nameSv: "Slottsporten", nameEn: "Castle Gate",
+    tipSv: "Avslutning på första nio! Passera dammen och sikta mitt på slottsgreenen.",
+    tipEn: "Front-9 finale! Clear the moat pond and aim dead center on the Castle Green.",
+    teePos: [0, 0], greenPos: [-6, -174], greenRadius: 12, fairwayWidth: 21,
+    waypoints: [[0, 0], [-4, -60], [-8, -118], [-6, -174]],
+    teeElevation: 3.0, greenElevation: 4.0, hillAmplitude: 16,
+    bunkers: [
+      { x: 10, z: -102, rx: 5.4, rz: 7.8, rot: 0.2 },
+      { x: -19, z: -168, rx: 5.2, rz: 6.0, rot: -0.2 },
+    ],
+    waterHazards: [{ x: 14, z: -146, rx: 14, rz: 16, rot: 0.2, kind: "pond" }],
+    features: [
+      { kind: "rainbow", x: -6, z: -112, width: 7.2, radius: 3.6 },
+      { kind: "treasure", x: -18, z: -180, radius: 2.2 },
+    ],
+    signatureLandmark: "windmill",
+  },
 
-export const MAGIC_GOLF_HOLES: MagicHoleConfig[] = [
+  // ================= BACK 9 (IN 10–18 · PAR 36) =================
   {
-    nameSv: "Svampängen",
-    nameEn: "Mushroom Meadow",
-    tipSv: "Studsa på jättesvamparna för extra kraft mot skattkistan!",
-    tipEn: "Bounce off the giant mushrooms for extra power toward the treasure chest!",
-    distanceM: 35,
-    chestPos: [0, -35],
-    mushrooms: [[-4.5, -16, 2.3, "#ef4444"], [4.5, -18, 2.3, "#ec4899"], [0, -24, 2.1, "#f59e0b"]],
-    rainbows: [],
-    hasUnicorns: true,
+    holeNumber: 10, par: 4, distanceM: 162,
+    nameSv: "Trollskogens Port", nameEn: "Enchanted Woods Gate",
+    tipSv: "Start på sista nio! Håll mitten mellan höga ekar och djupa ruffkullar.",
+    tipEn: "Back-9 opener! Thread the center between ancient oaks and rolling rough hills.",
+    teePos: [0, 0], greenPos: [-16, -160], greenRadius: 11, fairwayWidth: 19,
+    waypoints: [[0, 0], [-2, -55], [-10, -110], [-16, -160]],
+    teeElevation: 4.5, greenElevation: 2.5, hillAmplitude: 18,
+    bunkers: [
+      { x: -24, z: -102, rx: 5.5, rz: 7.2, rot: -0.25 },
+      { x: -4, z: -154, rx: 5.0, rz: 5.2, rot: 0.2 },
+    ],
+    waterHazards: [{ x: 18, z: -92, rx: 12, rz: 18, kind: "pond" }],
+    features: [
+      { kind: "mushroom", x: -16, z: -84, radius: 2.5, color: "#ef4444" },
+    ],
+    signatureLandmark: "castle",
   },
   {
-    nameSv: "Regnbågsbron",
-    nameEn: "Rainbow Crossing",
-    tipSv: "Rulla över regnbågsbron för turbo-boost hela vägen till skatten!",
-    tipEn: "Roll onto the rainbow bridge for a turbo boost all the way to the treasure!",
-    distanceM: 48,
-    chestPos: [0, -48],
-    mushrooms: [[-6, -30, 2.2, "#ec4899"], [6, -30, 2.2, "#ef4444"]],
-    rainbows: [[0, -20, 6.2, 16]],
+    holeNumber: 11, par: 3, distanceM: 104,
+    nameSv: "Älvabron", nameEn: "Elven Bridge",
+    tipSv: "Långt par 3 med bäck framför green — ett rent järnslag bär hela vägen!",
+    tipEn: "Testing par 3 with a brook short of the green — a crisp iron carries it all!",
+    teePos: [0, 0], greenPos: [8, -104], greenRadius: 11.5, fairwayWidth: 18,
+    waypoints: [[0, 0], [4, -52], [8, -104]],
+    teeElevation: 6.5, greenElevation: 2.0, hillAmplitude: 15,
+    bunkers: [
+      { x: -5, z: -100, rx: 5.0, rz: 5.5, rot: -0.2 },
+      { x: 20, z: -108, rx: 4.8, rz: 5.8, rot: 0.25 },
+    ],
+    waterHazards: [{ x: 4, z: -72, rx: 28, rz: 10, rot: -0.1, kind: "stream" }],
+    hasBridge: true, bridgePos: [4, -72],
+    features: [{ kind: "rainbow", x: 5, z: -72, width: 7.0, radius: 3.6 }],
+    signatureLandmark: "castle",
   },
   {
-    nameSv: "Drakgrottan",
-    nameEn: "Sleeping Dragon Cave",
-    tipSv: "Skjut förbi den snälla draken och väck kristallglittret!",
-    tipEn: "Shoot past the friendly sleeping dragon to wake the crystal sparkles!",
-    distanceM: 52,
-    chestPos: [2.5, -52],
-    mushrooms: [[-3.5, -22, 2.3, "#a855f7"], [3.5, -34, 2.2, "#ef4444"]],
-    rainbows: [[0, -14, 5.4, 10]],
-    hasDragon: true,
+    holeNumber: 12, par: 5, distanceM: 226,
+    nameSv: "Enhörningens Dal", nameEn: "Unicorn Valley",
+    tipSv: "Bred dalgång med dubbelbunkrar — använd svampstuds för att nå på två slag!",
+    tipEn: "Sweeping valley par 5 — ride the mushroom shortcut to reach in two!",
+    teePos: [0, 0], greenPos: [26, -222], greenRadius: 12, fairwayWidth: 22,
+    waypoints: [[0, 0], [6, -74], [18, -148], [26, -222]],
+    teeElevation: 9.0, greenElevation: 1.5, hillAmplitude: 19,
+    bunkers: [
+      { x: -6, z: -96, rx: 5.5, rz: 8.0, rot: -0.2 },
+      { x: 28, z: -158, rx: 5.8, rz: 7.4, rot: 0.3 },
+      { x: 14, z: -216, rx: 5.2, rz: 5.0, rot: -0.15 },
+    ],
+    waterHazards: [{ x: -12, z: -186, rx: 14, rz: 20, kind: "pond" }],
+    features: [
+      { kind: "mushroom", x: 16, z: -116, radius: 2.6, color: "#ec4899" },
+      { kind: "treasure", x: 38, z: -214, radius: 2.2 },
+    ],
+    signatureLandmark: "windmill",
   },
   {
-    nameSv: "Enhörningsgläntan",
-    nameEn: "Unicorn Glade",
-    tipSv: "Passera enhörningarna för glittrande bonuspoäng på väg till kistan!",
-    tipEn: "Pass near the unicorns for sparkling bonus points on your way to the chest!",
-    distanceM: 44,
-    chestPos: [-2, -44],
-    mushrooms: [[3, -18, 2.1, "#ec4899"], [-4.5, -29, 2.2, "#f59e0b"]],
-    rainbows: [[0, -24, 5.2, 11]],
-    hasUnicorns: true,
+    holeNumber: 13, par: 4, distanceM: 152,
+    nameSv: "Stjärndammen", nameEn: "Starlight Pond",
+    tipSv: "Vatten längs hela vänstersidan — spela tryggt till höger och attackera pinnen!",
+    tipEn: "Water hugs the left side — favor the right fairway and attack the flag!",
+    teePos: [0, 0], greenPos: [-10, -152], greenRadius: 11, fairwayWidth: 20,
+    waypoints: [[0, 0], [6, -54], [2, -106], [-10, -152]],
+    teeElevation: 3.0, greenElevation: 2.5, hillAmplitude: 14,
+    bunkers: [
+      { x: 14, z: -98, rx: 5.0, rz: 7.2, rot: 0.2 },
+      { x: 3, z: -150, rx: 5.2, rz: 4.8, rot: 0.15 },
+    ],
+    waterHazards: [{ x: -19, z: -102, rx: 14, rz: 36, rot: 0.1, kind: "pond" }],
+    features: [
+      { kind: "rainbow", x: 4, z: -86, width: 6.8, radius: 3.5 },
+    ],
+    signatureLandmark: "castle",
   },
   {
-    nameSv: "Kristallfallet",
-    nameEn: "Crystal Waterfall",
-    tipSv: "Använd svamparna för att hoppa över bäcken mot kristallskatten!",
-    tipEn: "Use the mushrooms to leap across the stream toward the crystal treasure!",
-    distanceM: 58,
-    chestPos: [0, -58],
-    mushrooms: [[0, -22, 2.5, "#ef4444"], [-5.5, -38, 2.2, "#a855f7"], [5.5, -38, 2.2, "#ec4899"]],
-    rainbows: [[0, -34, 5.6, 12]],
-    hasWaterfall: true,
+    holeNumber: 14, par: 4, distanceM: 166,
+    nameSv: "Drakryggen", nameEn: "Dragon's Spine",
+    tipSv: "Kuperad fairway som klättrar upp mot en vaktad platågreen.",
+    tipEn: "Undulating fairway climbing toward a guarded plateau green.",
+    teePos: [0, 0], greenPos: [18, -164], greenRadius: 11, fairwayWidth: 19,
+    waypoints: [[0, 0], [-6, -56], [8, -112], [18, -164]],
+    teeElevation: 2.5, greenElevation: 8.5, hillAmplitude: 19,
+    bunkers: [
+      { x: -12, z: -78, rx: 5.2, rz: 6.8, rot: -0.25 },
+      { x: 6, z: -156, rx: 5.5, rz: 4.8, rot: -0.2 },
+      { x: 29, z: -168, rx: 5.0, rz: 5.8, rot: 0.25 },
+    ],
+    waterHazards: [],
+    features: [
+      { kind: "mushroom", x: 8, z: -104, radius: 2.5, color: "#f59e0b" },
+      { kind: "treasure", x: 28, z: -154, radius: 2.2 },
+    ],
+    signatureLandmark: "castle",
   },
   {
-    nameSv: "Förtrollade Väderkvarnen",
-    nameEn: "Enchanted Windmill",
-    tipSv: "Tajma väderkvarnens vingar eller studsa runt på sidan!",
-    tipEn: "Time the spinning windmill sails or bounce around the sides!",
-    distanceM: 50,
-    chestPos: [0, -50],
-    mushrooms: [[-6.5, -24, 2.3, "#f59e0b"], [6.5, -24, 2.3, "#ef4444"]],
-    rainbows: [[-5.5, -36, 4.4, 11], [5.5, -36, 4.4, 11]],
-    hasWindmill: true,
+    holeNumber: 15, par: 3, distanceM: 78,
+    nameSv: "Svampcirkeln", nameEn: "Fairy Ring",
+    tipSv: "Kort, precist par 3 där greenen ligger som en smaragd i en kulle.",
+    tipEn: "Short, delicate par 3 where the green nestles inside an emerald amphitheater.",
+    teePos: [0, 0], greenPos: [-4, -78], greenRadius: 11.5, fairwayWidth: 18,
+    waypoints: [[0, 0], [-2, -40], [-4, -78]],
+    teeElevation: 6.0, greenElevation: 1.5, hillAmplitude: 17,
+    bunkers: [
+      { x: -15, z: -74, rx: 4.8, rz: 5.4, rot: -0.2 },
+      { x: 8, z: -82, rx: 4.8, rz: 5.4, rot: 0.2 },
+    ],
+    waterHazards: [],
+    features: [
+      { kind: "mushroom", x: -11, z: -48, radius: 2.3, color: "#ef4444" },
+      { kind: "mushroom", x: 9, z: -50, radius: 2.3, color: "#ec4899" },
+    ],
+    signatureLandmark: "windmill",
   },
   {
-    nameSv: "Älvornas Trädkoja",
-    nameEn: "Fairy Treehouse",
-    tipSv: "Flyg genom stjärnringarna upp mot älvornas magiska skatt!",
-    tipEn: "Fly through the star rings toward the fairies' magical treasure!",
-    distanceM: 62,
-    chestPos: [1.5, -62],
-    mushrooms: [[0, -18, 2.4, "#ec4899"], [-4, -40, 2.3, "#a855f7"]],
-    rainbows: [[0, -30, 5.5, 13]],
-    hasTreehouse: true,
-    starRings: [[0, 6.5, -28], [1, 7.5, -46]],
+    holeNumber: 16, par: 4, distanceM: 172,
+    nameSv: "Månstensravinen", nameEn: "Moonstone Ravine",
+    tipSv: "Skarp dogleg vänster — håll dig på fairwayplatån före nedslaget mot green.",
+    tipEn: "Sharp dogleg left — hold the upper fairway before attacking the green.",
+    teePos: [0, 0], greenPos: [-30, -168], greenRadius: 11.5, fairwayWidth: 20,
+    waypoints: [[0, 0], [4, -64], [-12, -120], [-30, -168]],
+    teeElevation: 5.5, greenElevation: 3.0, hillAmplitude: 18,
+    bunkers: [
+      { x: -14, z: -96, rx: 5.8, rz: 7.4, rot: -0.35 },
+      { x: -18, z: -162, rx: 5.0, rz: 5.0, rot: 0.2 },
+    ],
+    waterHazards: [{ x: 20, z: -128, rx: 14, rz: 20, kind: "pond" }],
+    features: [
+      { kind: "rainbow", x: -12, z: -116, width: 7.0, radius: 3.6 },
+    ],
+    signatureLandmark: "castle",
   },
   {
-    nameSv: "Stjärnljusbron",
-    nameEn: "Starlight Bridge",
-    tipSv: "Kedja dubbla regnbågsboostar genom stjärnringarna!",
-    tipEn: "Chain double rainbow boosts straight through the star rings!",
-    distanceM: 68,
-    chestPos: [0, -68],
-    mushrooms: [[-5.5, -36, 2.3, "#ef4444"], [5.5, -36, 2.3, "#f59e0b"]],
-    rainbows: [[0, -18, 5.8, 14], [0, -44, 5.8, 14]],
-    starRings: [[0, 6, -32], [0, 7, -54]],
-    hasUnicorns: true,
+    holeNumber: 17, par: 4, distanceM: 158,
+    nameSv: "Kvarndammen", nameEn: "Mill Pond",
+    tipSv: "Bäcken slingrar sig in framför green — perfekta inspelsläget belönas med birdie!",
+    tipEn: "The brook winds across the approach — a crisp approach sets up birdie!",
+    teePos: [0, 0], greenPos: [10, -158], greenRadius: 11, fairwayWidth: 20,
+    waypoints: [[0, 0], [2, -56], [6, -108], [10, -158]],
+    teeElevation: 3.5, greenElevation: 3.0, hillAmplitude: 15,
+    bunkers: [
+      { x: -8, z: -92, rx: 5.2, rz: 6.8, rot: -0.15 },
+      { x: 22, z: -158, rx: 5.2, rz: 6.0, rot: 0.2 },
+    ],
+    waterHazards: [{ x: 8, z: -128, rx: 28, rz: 9.5, rot: 0.12, kind: "stream" }],
+    hasBridge: true, bridgePos: [8, -128],
+    features: [
+      { kind: "mushroom", x: 14, z: -96, radius: 2.5, color: "#ec4899" },
+    ],
+    signatureLandmark: "windmill",
   },
   {
-    nameSv: "Stora Drakskatten",
-    nameEn: "Grand Dragon Treasury",
-    tipSv: "Finalhålet! Studsa, boosta och öppna den gyllene drakskatten!",
-    tipEn: "The grand finale! Bounce, boost, and unlock the golden dragon treasury!",
-    distanceM: 74,
-    chestPos: [0, -74],
-    mushrooms: [[0, -20, 2.6, "#ef4444"], [-5.5, -40, 2.4, "#ec4899"], [5.5, -40, 2.4, "#a855f7"]],
-    rainbows: [[0, -32, 6.4, 14], [0, -54, 5.8, 12]],
-    hasDragon: true,
-    hasCastle: true,
-    starRings: [[0, 7, -48]],
+    holeNumber: 18, par: 5, distanceM: 238,
+    nameSv: "Kungliga Finalen", nameEn: "Royal Castle Finale",
+    tipSv: "Storslagen par 5-final rakt upp mot Sagoslottet — avsluta med eagle!",
+    tipEn: "Grand par 5 finale straight toward the Fairy Castle — finish with an eagle!",
+    teePos: [0, 0], greenPos: [0, -238], greenRadius: 13, fairwayWidth: 23,
+    waypoints: [[0, 0], [-10, -80], [10, -162], [0, -238]],
+    teeElevation: 4.5, greenElevation: 6.0, hillAmplitude: 18,
+    bunkers: [
+      { x: 12, z: -92, rx: 5.8, rz: 8.2, rot: 0.2 },
+      { x: -14, z: -168, rx: 5.8, rz: 8.0, rot: -0.2 },
+      { x: -14, z: -232, rx: 5.6, rz: 6.0, rot: -0.15 },
+      { x: 14, z: -232, rx: 5.6, rz: 6.0, rot: 0.15 },
+    ],
+    waterHazards: [{ x: 24, z: -196, rx: 14, rz: 22, kind: "pond" }],
+    features: [
+      { kind: "rainbow", x: 6, z: -142, width: 7.5, radius: 3.8 },
+      { kind: "mushroom", x: -10, z: -192, radius: 2.6, color: "#f59e0b" },
+      { kind: "treasure", x: 16, z: -242, radius: 2.4 },
+    ],
+    signatureLandmark: "castle",
   },
 ];
 
-const THEME: FantasyWorldTheme = {
-  worldClass: "fantasy-magic",
-  badgeEmoji: "🍄",
-  titleSv: "Magiska Äventyrsgolfen",
-  titleEn: "Magical Adventure Golf",
-  accent: "#facc15",
-  accentSoft: "rgba(250, 204, 21, 0.32)",
-  bgTint: "#1a2e22",
-};
-
-type MushroomObj = {
-  x: number;
-  z: number;
-  radius: number;
-  mesh: THREE.Group;
-  squish: number;
-  cooldown: number;
-};
-
-type RainbowObj = {
-  x: number;
-  z: number;
-  w: number;
-  len: number;
-  cooldown: number;
-};
-
-type StarRingObj = {
-  pos: THREE.Vector3;
-  mesh: THREE.Mesh;
-  hit: boolean;
-};
-
-export class MagicGolfMode implements GameMode {
-  readonly id = "magic-golf" as const;
-  readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.2, 420);
-
-  private readonly audio: GameAudio;
-  private readonly ctx: ModeContext;
-  private readonly aaa: AaaSceneHandle;
-  private readonly fx: FantasyFxSystem;
-  private readonly shake = new CameraShake();
-  private readonly follow = new GsproFollowTracker({
-    holdSeconds: 0.72,
-    rampSeconds: 0.85,
-    minDistance: 9,
-    fullFollowDistance: 28,
-  });
-
-  private readonly holeGroup = new THREE.Group();
-  private readonly ballMesh = createGolfBall(0.24);
-  private readonly trailPoints: THREE.Vector3[] = [];
-  private readonly trailLine: THREE.Line;
-  private readonly trailMat = new THREE.LineBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.88 });
-
-  private session: FantasySession;
-  private readonly hud: FantasyHud;
-
-  private ball: FantasyBallState | null = null;
-  private shotPoints = 0;
-  private shotHitSomething = false;
-  private shotHoled = false;
-  private shotSettleTimer = 0;
-  private time = 0;
-
-  private mushrooms: MushroomObj[] = [];
-  private rainbows: RainbowObj[] = [];
-  private starRings: StarRingObj[] = [];
-  private chestPos = new THREE.Vector3(0, 0, -35);
-  private chestLid: THREE.Object3D | null = null;
-  private chestOpenProgress = 0;
-  private windmillBlades: THREE.Object3D | null = null;
-  private dragonGroup: THREE.Object3D | null = null;
-  private unicorns: THREE.Object3D[] = [];
-  private butterflies: { mesh: THREE.Object3D; base: THREE.Vector3; phase: number }[] = [];
-  private unicornBonusAwarded = false;
-  private dragonBonusAwarded = false;
-
-  constructor(audio: GameAudio, ctx: ModeContext) {
-    this.audio = audio;
-    this.ctx = ctx;
-
-    this.scene.background = new THREE.Color(0x88d4ff);
-    this.scene.fog = new THREE.FogExp2(0xa7e8ff, 0.0046);
-
-    this.aaa = createAaaSceneHandle(this.scene, "blocks-fantasy");
-    this.fx = new FantasyFxSystem(this.scene);
-
-    // Warm golden fairytale lighting
-    const hemi = new THREE.HemisphereLight(0xfffbeb, 0x2f855a, 0.95);
-    this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff4d6, 2.2);
-    sun.position.set(28, 46, 22);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -45;
-    sun.shadow.camera.right = 45;
-    sun.shadow.camera.top = 45;
-    sun.shadow.camera.bottom = -85;
-    this.scene.add(sun);
-
-    this.buildStaticFairytaleBackdrop();
-    this.scene.add(this.holeGroup);
-
-    this.ballMesh.position.set(0, 0.24, 0);
-    this.scene.add(this.ballMesh);
-
-    const trailGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.24, 0)]);
-    this.trailLine = new THREE.Line(trailGeo, this.trailMat);
-    this.scene.add(this.trailLine);
-
-    this.session = createFantasySession(1, MAGIC_GOLF_HOLES.length);
-    this.hud = new FantasyHud(THEME, MAGIC_GOLF_HOLES, {
-      onSelectHole: (idx) => this.loadHole(idx),
-      onNextHole: () => this.nextHole(),
-      onSetPlayerCount: (count) => {
-        this.session = setFantasyPlayerCount(this.session, count);
-        this.loadHole(0);
-        this.hud.showTurnBanner(this.session);
+export class MagicGolfMode extends FantasyCourseMode {
+  constructor(_audio: GameAudio, ctx: ModeContext) {
+    super(ctx, {
+      id: "magic-golf",
+      aaaPreset: "countryside-golden",
+      hudTheme: {
+        worldClass: "fg-magic",
+        badgeEmoji: "🏰",
+        titleSv: "Magiska Äventyrsgolfen",
+        titleEn: "Magical Adventure Golf",
+        accent: "#facc15",
+        accentSoft: "rgba(250, 204, 21, 0.34)",
+        bgTint: "#132a1b",
       },
-      onNextPlayer: () => {
-        advanceToNextPlayer(this.session);
-        this.hud.sync(this.session);
-        this.hud.showTurnBanner(this.session);
-      },
-      onRestart: () => this.restart(),
-      onExitMenu: () => this.ctx.enterWorld(),
+      holes: MAGIC_GOLF_HOLES,
+      ballColor: 0xfef08a,
     });
-
-    this.camera.position.set(0, 5.2, 10.5);
-    this.camera.lookAt(0, 1.8, -22);
-  }
-
-  private buildStaticFairytaleBackdrop(): void {
-    const grassTex = getFairyGrassTextures(16, 24);
-    const groundMat = new THREE.MeshStandardMaterial({
-      color: grassTex ? 0xffffff : 0x3ca55c,
-      map: grassTex?.map ?? null,
-      bumpMap: grassTex?.bumpMap ?? null,
-      bumpScale: 0.14,
-      roughness: 0.85,
-    });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 260), groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, 0, -55);
-    ground.receiveShadow = true;
-    this.scene.add(ground);
-
-    // Fairy cobblestone tee mat
-    const cobbleTex = getFairyCobbleTextures(2, 2);
-    const teeMat = new THREE.MeshStandardMaterial({
-      color: cobbleTex ? 0xffffff : 0xd6d3d1,
-      map: cobbleTex?.map ?? null,
-      bumpMap: cobbleTex?.bumpMap ?? null,
-      bumpScale: 0.18,
-      roughness: 0.72,
-    });
-    const tee = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 4.4), teeMat);
-    tee.position.set(0, 0.05, 0);
-    tee.receiveShadow = true;
-    this.scene.add(tee);
-
-    // Rolling pastel hills & enchanted pine/blossom trees framing the horizon
-    const hillColors = [0x4ade80, 0x22c55e, 0x34d399, 0x16a34a];
-    for (let i = 0; i < 16; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const x = side * (24 + (i % 4) * 14);
-      const z = -10 - i * 8.5;
-      const r = 10 + (i % 3) * 6;
-      const hill = new THREE.Mesh(
-        new THREE.SphereGeometry(r, 18, 12),
-        new THREE.MeshStandardMaterial({ color: hillColors[i % hillColors.length], roughness: 0.9 }),
-      );
-      hill.scale.set(1.4, 0.55, 1.2);
-      hill.position.set(x, -r * 0.25, z);
-      hill.receiveShadow = true;
-      this.scene.add(hill);
-
-      // Blossom / fairy tree on each hill
-      const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.45, 0.75, 4.6, 8),
-        new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.9 }),
-      );
-      trunk.position.y = 2.3;
-      const canopyColor = i % 3 === 0 ? 0xf9a8d4 : i % 3 === 1 ? 0x4ade80 : 0xa7f3d0;
-      const canopy = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(3.2, 1),
-        new THREE.MeshStandardMaterial({ color: canopyColor, roughness: 0.75 }),
-      );
-      canopy.position.y = 5.6;
-      canopy.castShadow = true;
-      tree.add(trunk, canopy);
-      tree.position.set(side * (16 + (i % 3) * 6), 0, -6 - i * 6.8);
-      this.scene.add(tree);
-    }
-
-    // Fluffy sunlit clouds & giant fairy rainbow arc in the sky
-    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, emissive: 0xfffbeb, emissiveIntensity: 0.15 });
-    for (let i = 0; i < 10; i++) {
-      const c = new THREE.Group();
-      for (let j = 0; j < 3; j++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(3.5 + j * 0.8, 12, 10), cloudMat);
-        puff.position.set((j - 1) * 3.4, (j === 1 ? 1.1 : 0), 0);
-        c.add(puff);
-      }
-      c.position.set(-48 + i * 11.5, 28 + (i % 3) * 4, -95 - (i % 4) * 14);
-      this.scene.add(c);
-    }
-
-    // Giant sky rainbow framing the background
-    const rainbowColors = [0xff4d6d, 0xff9e00, 0xffd60a, 0x38b000, 0x00bbf9, 0x8338ec];
-    rainbowColors.forEach((col, i) => {
-      const arc = new THREE.Mesh(
-        new THREE.TorusGeometry(54 - i * 1.6, 0.75, 10, 48, Math.PI),
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.48 }),
-      );
-      arc.position.set(0, -4, -108);
-      this.scene.add(arc);
-    });
-  }
-
-  private clearHole(): void {
-    while (this.holeGroup.children.length > 0) {
-      this.holeGroup.remove(this.holeGroup.children[0]);
-    }
-    this.mushrooms = [];
-    this.rainbows = [];
-    this.starRings = [];
-    this.chestLid = null;
-    this.chestOpenProgress = 0;
-    this.windmillBlades = null;
-    this.dragonGroup = null;
-    this.unicorns = [];
-    this.butterflies = [];
-    this.unicornBonusAwarded = false;
-    this.dragonBonusAwarded = false;
-  }
-
-  private buildMushroom(x: number, z: number, radius: number, color: string): MushroomObj {
-    const g = new THREE.Group();
-    const stem = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.34, radius * 0.48, 1.9, 14),
-      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }),
-    );
-    stem.position.y = 0.95;
-    stem.castShadow = true;
-
-    const capTex = getMushroomCapTextures(color);
-    const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(radius, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
-      new THREE.MeshStandardMaterial({
-        color: capTex ? 0xffffff : color,
-        map: capTex?.map ?? null,
-        bumpMap: capTex?.bumpMap ?? null,
-        bumpScale: 0.16,
-        roughness: 0.38,
-        emissive: new THREE.Color(color),
-        emissiveIntensity: 0.14,
-      }),
-    );
-    cap.position.y = 1.45;
-    cap.castShadow = true;
-    g.add(stem, cap);
-    g.position.set(x, 0, z);
-    this.holeGroup.add(g);
-    return { x, z, radius, mesh: g, squish: 0, cooldown: 0 };
-  }
-
-  private buildTreasureChest(x: number, z: number): void {
-    this.chestPos.set(x, 0, z);
-    const g = new THREE.Group();
-
-    // Glowing golden target ring around the chest
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(2.6, 3.3, 36),
-      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.06;
-    g.add(ring);
-
-    const woodTex = getTreasureWoodTextures();
-    const chestMat = new THREE.MeshStandardMaterial({
-      color: woodTex ? 0xffffff : 0x8c4a22,
-      map: woodTex?.map ?? null,
-      bumpMap: woodTex?.bumpMap ?? null,
-      bumpScale: 0.15,
-      roughness: 0.45,
-      metalness: 0.25,
-    });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.5, 2.2), chestMat);
-    base.position.y = 0.75;
-    base.castShadow = true;
-    g.add(base);
-
-    // Gold coin mound inside
-    const gold = new THREE.Mesh(
-      new THREE.SphereGeometry(1.15, 14, 10),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.55, metalness: 0.85, roughness: 0.2 }),
-    );
-    gold.scale.set(1.2, 0.55, 0.85);
-    gold.position.y = 1.4;
-    g.add(gold);
-
-    // Hinged lid
-    const lidPivot = new THREE.Group();
-    lidPivot.position.set(0, 1.5, -1.1);
-    const lid = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 1.1, 3.2, 16, 1, false, 0, Math.PI),
-      chestMat,
-    );
-    lid.rotation.z = Math.PI / 2;
-    lid.position.set(0, 0, 1.1);
-    lid.castShadow = true;
-    lidPivot.add(lid);
-    g.add(lidPivot);
-    this.chestLid = lidPivot;
-
-    // Beacon beam so kids spot the hole instantly on 4x3m screen
-    const beacon = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 1.4, 14, 16, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }),
-    );
-    beacon.position.y = 7.5;
-    g.add(beacon);
-
-    g.position.set(x, 0, z);
-    this.holeGroup.add(g);
-  }
-
-  private buildUnicorn(x: number, z: number, facing: number): void {
-    const u = new THREE.Group();
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
-    const maneMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.25, roughness: 0.4 });
-    const hornMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfde047, emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.2 });
-
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.75, 1.7, 8, 14), whiteMat);
-    body.rotation.z = Math.PI / 2;
-    body.position.y = 1.85;
-    body.castShadow = true;
-    u.add(body);
-
-    for (const [lx, lz] of [[-0.65, -0.35], [0.65, -0.35], [-0.65, 0.35], [0.65, 0.35]]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 1.5, 8), whiteMat);
-      leg.position.set(lx, 0.75, lz);
-      u.add(leg);
-    }
-
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.44, 1.35, 10), whiteMat);
-    neck.position.set(1.05, 2.55, 0);
-    neck.rotation.z = -0.35;
-    u.add(neck);
-
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10), whiteMat);
-    head.scale.set(1.3, 0.9, 0.85);
-    head.position.set(1.48, 3.1, 0);
-    u.add(head);
-
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.95, 10), hornMat);
-    horn.position.set(1.78, 3.65, 0);
-    horn.rotation.z = -0.55;
-    u.add(horn);
-
-    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.25, 0.25), maneMat);
-    mane.position.set(0.8, 2.65, 0);
-    mane.rotation.z = -0.35;
-    u.add(mane);
-
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.2, 8), maneMat);
-    tail.position.set(-1.35, 1.65, 0);
-    tail.rotation.z = 0.65;
-    u.add(tail);
-
-    u.position.set(x, 0, z);
-    u.rotation.y = facing;
-    this.holeGroup.add(u);
-    this.unicorns.push(u);
-  }
-
-  private buildFriendlyDragon(x: number, z: number): void {
-    const d = new THREE.Group();
-    const scaleMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.42, metalness: 0.12 });
-    const bellyMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.55 });
-    const wingMat = new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.5, side: THREE.DoubleSide });
-
-    const body = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 14), scaleMat);
-    body.scale.set(1.4, 0.85, 1.0);
-    body.position.y = 1.8;
-    body.castShadow = true;
-    d.add(body);
-
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(1.9, 14, 12), bellyMat);
-    belly.scale.set(1.2, 0.6, 0.9);
-    belly.position.set(0.2, 1.4, 0.5);
-    d.add(belly);
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.3, 1.4), scaleMat);
-    head.position.set(3.2, 2.7, 0.3);
-    d.add(head);
-
-    // Friendly glowing eyes & crystal
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    for (const ez of [-0.35, 0.35]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), eyeMat);
-      eye.position.set(4.0, 2.95, 0.3 + ez);
-      d.add(eye);
-    }
-
-    for (const side of [-1, 1]) {
-      const wing = new THREE.Mesh(new THREE.ConeGeometry(2.2, 3.6, 4), wingMat);
-      wing.position.set(0, 3.4, side * 2.2);
-      wing.rotation.x = side * 0.7;
-      wing.rotation.z = -0.35;
-      d.add(wing);
-    }
-
-    // Glowing crystal orb beside dragon
-    const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(1.1, 0),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.85, roughness: 0.15 }),
-    );
-    crystal.position.set(4.5, 1.3, 1.8);
-    d.add(crystal);
-
-    d.position.set(x, 0, z);
-    d.rotation.y = -0.45;
-    this.holeGroup.add(d);
-    this.dragonGroup = d;
-  }
-
-  private buildWindmill(z: number): void {
-    const g = new THREE.Group();
-    const tower = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.6, 2.5, 9.5, 12),
-      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 }),
-    );
-    tower.position.y = 4.75;
-    tower.castShadow = true;
-    const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(2.3, 3.2, 12),
-      new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.45 }),
-    );
-    roof.position.y = 11.0;
-    g.add(tower, roof);
-
-    const hub = new THREE.Group();
-    hub.position.set(0, 7.2, 2.0);
-    const sailMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.15, roughness: 0.45 });
-    for (let i = 0; i < 4; i++) {
-      const sail = new THREE.Mesh(new THREE.BoxGeometry(0.95, 5.4, 0.16), sailMat);
-      sail.position.y = 2.7;
-      const arm = new THREE.Group();
-      arm.rotation.z = (i * Math.PI) / 2;
-      arm.add(sail);
-      hub.add(arm);
-    }
-    g.add(hub);
-    this.windmillBlades = hub;
-    g.position.set(0, 0, z);
-    this.holeGroup.add(g);
-  }
-
-  private loadHole(index: number): void {
-    const holeIdx = selectFantasyHole(this.session, index);
-    const cfg = MAGIC_GOLF_HOLES[holeIdx];
-    this.clearHole();
-
-    // Fairway path leading to chest
-    const cobbleTex = getFairyCobbleTextures(3, Math.max(6, Math.round(cfg.distanceM / 6)));
-    const fairway = new THREE.Mesh(
-      new THREE.PlaneGeometry(14, cfg.distanceM + 8),
-      new THREE.MeshStandardMaterial({
-        color: cobbleTex ? 0xd9f99d : 0x4ade80,
-        map: cobbleTex?.map ?? null,
-        bumpMap: cobbleTex?.bumpMap ?? null,
-        bumpScale: 0.08,
-        roughness: 0.78,
-      }),
-    );
-    fairway.rotation.x = -Math.PI / 2;
-    fairway.position.set(cfg.chestPos[0] * 0.4, 0.02, -cfg.distanceM * 0.5);
-    fairway.receiveShadow = true;
-    this.holeGroup.add(fairway);
-
-    // Mushrooms
-    for (const [mx, mz, mr, mc] of cfg.mushrooms) {
-      this.mushrooms.push(this.buildMushroom(mx, mz, mr, mc));
-    }
-
-    // Rainbow boost pads
-    const rbTex = getRainbowBridgeTextures();
-    for (const [rx, rz, rw, rl] of cfg.rainbows) {
-      const pad = new THREE.Mesh(
-        new THREE.BoxGeometry(rw, 0.16, rl),
-        new THREE.MeshStandardMaterial({
-          color: rbTex ? 0xffffff : 0x38bdf8,
-          map: rbTex?.map ?? null,
-          bumpMap: rbTex?.bumpMap ?? null,
-          bumpScale: 0.12,
-          emissive: 0xffffff,
-          emissiveIntensity: 0.18,
-          roughness: 0.25,
-        }),
-      );
-      pad.position.set(rx, 0.1, rz);
-      this.holeGroup.add(pad);
-      this.rainbows.push({ x: rx, z: rz, w: rw, len: rl, cooldown: 0 });
-    }
-
-    // Star rings
-    for (const [sx, sy, sz] of cfg.starRings ?? []) {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(2.8, 0.26, 12, 32),
-        new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xfacc15, emissiveIntensity: 0.75, metalness: 0.6, roughness: 0.2 }),
-      );
-      ring.position.set(sx, sy, sz);
-      this.holeGroup.add(ring);
-      this.starRings.push({ pos: new THREE.Vector3(sx, sy, sz), mesh: ring, hit: false });
-    }
-
-    if (cfg.hasUnicorns) {
-      this.buildUnicorn(-9.5, -cfg.distanceM * 0.45, 0.85);
-      this.buildUnicorn(9.5, -cfg.distanceM * 0.62, -2.25);
-    }
-    if (cfg.hasDragon) {
-      this.buildFriendlyDragon(-8.5, -cfg.distanceM * 0.55);
-    }
-    if (cfg.hasWindmill) {
-      this.buildWindmill(-27);
-    }
-    if (cfg.hasWaterfall) {
-      const wf = new THREE.Mesh(
-        new THREE.BoxGeometry(16, 14, 1.5),
-        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.45, transparent: true, opacity: 0.78 }),
-      );
-      wf.position.set(0, 7, -cfg.distanceM - 10);
-      this.holeGroup.add(wf);
-    }
-    if (cfg.hasTreehouse) {
-      const trunk = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.4, 3.2, 14, 12),
-        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 }),
-      );
-      trunk.position.set(11, 7, -cfg.distanceM + 4);
-      const house = new THREE.Mesh(
-        new THREE.BoxGeometry(6.5, 4.2, 5.2),
-        new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.22 }),
-      );
-      house.position.set(11, 13.5, -cfg.distanceM + 4);
-      this.holeGroup.add(trunk, house);
-    }
-    if (cfg.hasCastle) {
-      const wallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6 });
-      const spireMat = new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.35 });
-      for (const sx of [-11, 11]) {
-        const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, 16, 12), wallMat);
-        tower.position.set(sx, 8, -cfg.distanceM - 8);
-        const spire = new THREE.Mesh(new THREE.ConeGeometry(2.9, 5.5, 12), spireMat);
-        spire.position.set(sx, 18.5, -cfg.distanceM - 8);
-        this.holeGroup.add(tower, spire);
-      }
-    }
-
-    // Glowing fluttering butterflies around the meadow
-    const bfColors = [0xf472b6, 0x38bdf8, 0xfacc15, 0xa855f7];
-    for (let i = 0; i < 8; i++) {
-      const bf = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.32, 0),
-        new THREE.MeshBasicMaterial({ color: bfColors[i % bfColors.length] }),
-      );
-      const base = new THREE.Vector3((i % 2 === 0 ? -1 : 1) * (5 + (i % 4) * 2.5), 2.5 + (i % 3) * 1.4, -10 - i * 6);
-      bf.position.copy(base);
-      this.holeGroup.add(bf);
-      this.butterflies.push({ mesh: bf, base, phase: i * 1.3 });
-    }
-
-    this.buildTreasureChest(cfg.chestPos[0], cfg.chestPos[1]);
-    this.resetBallToTee();
-    this.hud.sync(this.session);
-  }
-
-  private resetBallToTee(): void {
-    this.ball = null;
-    this.ballMesh.position.set(0, 0.24, 0);
-    this.trailPoints.length = 0;
-    this.trailLine.geometry.setFromPoints([new THREE.Vector3(0, 0.24, 0)]);
-    this.follow.reset();
-    this.shotPoints = 0;
-    this.shotHitSomething = false;
-    this.shotHoled = false;
-    this.shotSettleTimer = 0;
-  }
-
-  private nextHole(): void {
-    const res = advanceFantasyHole(this.session);
-    if (res.finished) {
-      this.audio.podiumFanfare();
-      this.fx.confettiBurst(new THREE.Vector3(0, 3, -12), 70, 1.5);
-      this.hud.sync(this.session);
-    } else {
-      this.loadHole(res.hole);
-      this.hud.showTurnBanner(this.session);
-    }
-  }
-
-  start(): void {
-    this.loadHole(0);
-    this.audio.fairyChime();
-  }
-
-  restart(): void {
-    this.session = createFantasySession(this.session.players.length, MAGIC_GOLF_HOLES.length);
-    this.loadHole(0);
-    this.audio.fairyChime();
-  }
-
-  onBallReady(_event: BallReadyEvent): void {
-    if (!this.ball) this.resetBallToTee();
-  }
-
-  onImpact(_event: ShotImpactEvent): void {
-    this.audio.fairyChime();
-  }
-
-  onShot(event: ShotEvent): void {
-    if (this.session.roundFinished) return;
-    const raw = launchFromShot(event);
-    const kids = isKidsMode();
-    const launch = computeFantasyLaunch(raw.ballSpeedMs, raw.launchAngle, raw.direction, kids, 0.85);
-    this.ball = createFantasyBall({ x: 0, y: 0.28, z: 0 }, launch.speedMs, launch.launchAngleRad, launch.directionRad, 0.24);
-    this.trailPoints.length = 0;
-    this.trailPoints.push(new THREE.Vector3(0, 0.28, 0));
-    this.follow.reset();
-    this.shotPoints = 0;
-    this.shotHitSomething = false;
-    this.shotHoled = false;
-    this.shotSettleTimer = 0;
-    this.unicornBonusAwarded = false;
-    this.dragonBonusAwarded = false;
-    this.audio.hit(0.85);
-    this.fx.magicSparkles(new THREE.Vector3(0, 0.4, 0), 0xfef08a, 14);
-  }
-
-  onCanvasPointer(event: PointerEvent): boolean {
-    if (!event.shiftKey) return false;
-    const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-    const ny = 1 - event.clientY / Math.max(1, window.innerHeight);
-    this.onShot({
-      speed: clamp(0.45 + ny * 0.45, 0.3, 0.95),
-      direction: clamp(nx * 0.6, -0.7, 0.7),
-      loft: clamp(0.2 + ny * 0.45, 0.1, 0.75),
-      ballSpeedMs: 22 + ny * 26,
-      launchAngle: 0.18 + ny * 0.3,
-      side: nx < -0.1 ? "left" : nx > 0.1 ? "right" : "straight",
-      source: "keyboard",
-      at: performance.now(),
-    });
-    return true;
-  }
-
-  private finishShot(): void {
-    const kids = isKidsMode();
-    const distToChest = this.ball
-      ? Math.hypot(this.ball.pos.x - this.chestPos.x, this.ball.pos.z - this.chestPos.z)
-      : 99;
-
-    // Proximity points even if not directly holed so kids ALWAYS feel rewarded!
-    let stars = 0;
-    if (this.shotHoled) {
-      stars = 3;
-    } else if (distToChest < (kids ? 9.5 : 5.5)) {
-      this.shotPoints += 180;
-      stars = 2;
-      this.hud.showCallout(L("✨ NÄRA SKATTEN! +180", "✨ SO CLOSE TO THE TREASURE! +180"));
-    } else if (distToChest < (kids ? 18 : 11)) {
-      this.shotPoints += 90;
-      stars = 1;
-    } else if (this.shotPoints > 0) {
-      stars = 1;
-    }
-
-    const res = recordFantasyShot(this.session, {
-      points: this.shotPoints,
-      starsEarned: stars,
-      holeCleared: this.shotHoled,
-      hitSomething: this.shotHitSomething || stars > 0,
-    });
-    this.hud.sync(this.session);
-    if (res.turnChanged) {
-      this.hud.showTurnBanner(this.session);
-    }
-    this.ball = null;
-  }
-
-  update(dt: number): void {
-    const step = Math.min(dt, 0.05);
-    this.time += step;
-
-    // Animate fairy world props
-    if (this.windmillBlades) this.windmillBlades.rotation.z -= step * 1.15;
-    if (this.dragonGroup) {
-      this.dragonGroup.scale.y = 1 + Math.sin(this.time * 2.2) * 0.04;
-    }
-    this.unicorns.forEach((u, i) => {
-      u.position.y = Math.abs(Math.sin(this.time * 2.5 + i)) * 0.32;
-    });
-    for (const bf of this.butterflies) {
-      bf.mesh.position.x = bf.base.x + Math.sin(this.time * 2.4 + bf.phase) * 1.6;
-      bf.mesh.position.y = bf.base.y + Math.cos(this.time * 3.1 + bf.phase) * 0.7;
-      bf.mesh.rotation.y += step * 4;
-    }
-    if (this.chestLid && this.chestOpenProgress > 0) {
-      this.chestLid.rotation.x = damp(this.chestLid.rotation.x, -1.35 * this.chestOpenProgress, 6, step);
-    }
-
-    for (const m of this.mushrooms) {
-      if (m.cooldown > 0) m.cooldown -= step;
-      if (m.squish > 0) {
-        m.squish = Math.max(0, m.squish - step * 3.5);
-        const s = 1 + Math.sin(m.squish * Math.PI) * 0.25;
-        m.mesh.scale.set(s, 1 / s, s);
-      } else {
-        m.mesh.scale.set(1, 1, 1);
-      }
-    }
-    for (const r of this.rainbows) {
-      if (r.cooldown > 0) r.cooldown -= step;
-    }
-
-    // Step ball physics
-    if (this.ball && this.ball.active) {
-      const substeps = 3;
-      const subDt = step / substeps;
-      const kids = isKidsMode();
-
-      for (let s = 0; s < substeps; s++) {
-        if (!this.ball.active) break;
-        const ev = stepFantasyBall(this.ball, subDt, {
-          gravityScale: 0.92,
-          restitution: 0.52,
-          rollingFriction: 0.985,
-        });
-        if (ev.bouncedGround) {
-          this.fx.magicSparkles(new THREE.Vector3(this.ball.pos.x, 0.25, this.ball.pos.z), 0x86efac, 6);
-        }
-
-        // Mushroom trampoline bounce!
-        for (const m of this.mushrooms) {
-          if (m.cooldown > 0) continue;
-          const d = Math.hypot(this.ball.pos.x - m.x, this.ball.pos.z - m.z);
-          if (d < m.radius + 0.65 && this.ball.pos.y < 3.4) {
-            applyMushroomTrampoline(this.ball, kids ? 1.32 : 1.2, kids ? 14.5 : 13.0);
-            m.squish = 1;
-            m.cooldown = 0.45;
-            this.shotPoints += 150;
-            this.shotHitSomething = true;
-            this.audio.mushroomBoing();
-            this.shake.kick(0.22);
-            this.fx.magicSparkles(new THREE.Vector3(m.x, 2.2, m.z), 0xf472b6, 20);
-            this.hud.showCallout(L("🍄 SVAMP-STUDS! +150", "🍄 MUSHROOM BOUNCE! +150"));
-          }
-        }
-
-        // Rainbow boost pads!
-        for (const r of this.rainbows) {
-          if (r.cooldown > 0) continue;
-          if (
-            Math.abs(this.ball.pos.x - r.x) < r.w * 0.55 &&
-            Math.abs(this.ball.pos.z - r.z) < r.len * 0.5 &&
-            this.ball.pos.y < 2.2
-          ) {
-            applyBoostPad(this.ball, kids ? 16 : 13, 6.2);
-            r.cooldown = 0.6;
-            this.shotPoints += 200;
-            this.shotHitSomething = true;
-            this.audio.rainbowBoost();
-            this.fx.confettiBurst(new THREE.Vector3(this.ball.pos.x, 0.8, this.ball.pos.z), 20, 0.8);
-            this.hud.showCallout(L("🌈 REGNBÅGS-BOOST! +200", "🌈 RAINBOW BOOST! +200"));
-          }
-        }
-
-        // Star rings!
-        for (const ring of this.starRings) {
-          if (ring.hit) continue;
-          const d = Math.hypot(this.ball.pos.x - ring.pos.x, this.ball.pos.y - ring.pos.y);
-          if (Math.abs(this.ball.pos.z - ring.pos.z) < 2.2 && d < (kids ? 4.2 : 3.1)) {
-            ring.hit = true;
-            this.shotPoints += 300;
-            this.shotHitSomething = true;
-            this.audio.fairyChime();
-            this.fx.magicSparkles(ring.pos, 0xfde047, 28);
-            this.hud.showCallout(L("⭐ STJÄRNRING! +300", "⭐ STAR RING! +300"));
-          }
-        }
-
-        // Unicorn proximity delight!
-        if (!this.unicornBonusAwarded && this.unicorns.length > 0) {
-          for (const u of this.unicorns) {
-            const d = Math.hypot(this.ball.pos.x - u.position.x, this.ball.pos.z - u.position.z);
-            if (d < 8.5) {
-              this.unicornBonusAwarded = true;
-              this.shotPoints += 120;
-              this.shotHitSomething = true;
-              this.audio.fairyChime();
-              this.fx.heartBurst(u.position, 18);
-              this.hud.showCallout(L("🦄 ENHÖRNINGSBONUS! +120", "🦄 UNICORN BONUS! +120"));
-              break;
-            }
-          }
-        }
-
-        // Dragon sparkle bonus!
-        if (!this.dragonBonusAwarded && this.dragonGroup) {
-          const d = Math.hypot(this.ball.pos.x - this.dragonGroup.position.x, this.ball.pos.z - this.dragonGroup.position.z);
-          if (d < 9.5) {
-            this.dragonBonusAwarded = true;
-            this.shotPoints += 220;
-            this.shotHitSomething = true;
-            this.audio.fairyChime();
-            this.fx.magicSparkles(this.dragonGroup.position.clone().add(new THREE.Vector3(3, 2, 1)), 0x38bdf8, 28);
-            this.hud.showCallout(L("🐉 DRAKGLITTER! +220", "🐉 DRAGON SPARKLE! +220"));
-          }
-        }
-
-        // Treasure Chest Hole capture!
-        const captureR = kids ? 4.4 : 2.8;
-        const distChest = Math.hypot(this.ball.pos.x - this.chestPos.x, this.ball.pos.z - this.chestPos.z);
-        if (distChest < captureR && this.ball.pos.y < 3.4) {
-          this.shotHoled = true;
-          this.shotPoints += 500;
-          this.shotHitSomething = true;
-          this.ball.active = false;
-          this.chestOpenProgress = 1;
-          this.audio.treasureOpen();
-          this.shake.kick(0.35);
-          this.fx.goldCoinFountain(this.chestPos, 42);
-          this.fx.confettiBurst(this.chestPos, 36, 1.1);
-          this.hud.showCallout(L("💰 SKATTKISTAN ÖPPNAD! +500 ★★★", "💰 TREASURE CHEST UNLOCKED! +500 ★★★"), 3000);
-          break;
-        }
-
-        // Out-of-bounds safety cap
-        if (this.ball.pos.z < -115 || Math.abs(this.ball.pos.x) > 55 || this.ball.flightTime > 9.5) {
-          this.ball.active = false;
-        }
-      }
-
-      this.ballMesh.position.set(this.ball.pos.x, this.ball.pos.y, this.ball.pos.z);
-      this.trailPoints.push(this.ballMesh.position.clone());
-      if (this.trailPoints.length > 90) this.trailPoints.shift();
-      this.trailLine.geometry.dispose(); this.trailLine.geometry = new THREE.BufferGeometry().setFromPoints(this.trailPoints);
-      this.follow.step(step, Math.hypot(this.ball.pos.x, this.ball.pos.z));
-    } else if (this.ball && !this.ball.active) {
-      this.shotSettleTimer += step;
-      if (this.shotSettleTimer > 1.25) {
-        this.finishShot();
-      }
-    }
-
-    // Smooth GSPro tee-hold camera
-    const teePos = new THREE.Vector3(0, 5.2, 10.5);
-    const teeLook = new THREE.Vector3(this.chestPos.x * 0.35, 1.8, this.chestPos.z * 0.65);
-    if (this.ball) {
-      const b = this.follow.blend;
-      const followPos = new THREE.Vector3(
-        this.ball.pos.x * 0.65,
-        Math.max(4.6, this.ball.pos.y + 4.2),
-        this.ball.pos.z + 13.5,
-      );
-      const targetPos = teePos.clone().lerp(followPos, b);
-      this.camera.position.lerp(targetPos, 1 - Math.exp(-5.5 * step));
-      const lookTarget = teeLook.clone().lerp(new THREE.Vector3(this.ball.pos.x, Math.max(1.2, this.ball.pos.y), this.ball.pos.z - 6), Math.max(0.35, b));
-      this.camera.lookAt(lookTarget);
-    } else {
-      this.camera.position.lerp(teePos, 1 - Math.exp(-4.0 * step));
-      this.camera.lookAt(teeLook);
-    }
-
-    this.camera.position.add(this.shake.update(step));
-    this.fx.update(step);
-  }
-
-  render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
-    renderer.render(this.scene, this.camera);
-  }
-
-  resize(width: number, height: number): void {
-    this.camera.aspect = width / Math.max(1, height);
-    this.camera.updateProjectionMatrix();
-  }
-
-  gates(): { ready: boolean; shot: boolean } {
-    return { ready: true, shot: !this.ball?.active && !this.session.roundFinished };
-  }
-
-  dispose(): void {
-    this.hud.dispose();
-    this.fx.dispose();
-    this.aaa.dispose();
-    this.trailLine.geometry.dispose();
-    this.trailMat.dispose();
   }
 }
+
