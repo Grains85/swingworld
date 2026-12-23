@@ -2432,15 +2432,47 @@ export function buildKrakenArena(
     color: 0x1e2c3d,
     roughness: 0.9,
   });
-  const foamMat = new THREE.MeshBasicMaterial({ color: 0x99f6e4, transparent: true, opacity: 0.32 });
-
-  // Swirling white/teal sea-foam rings around the Kraken's emergence
-  for (const r of [24, 34, 46]) {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(r - 1.2, r + 1.2, 42), foamMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(0, 0.08, -distanceM + 2);
-    envGroup.add(ring);
-  }
+  // A heaving storm sea around the ship: faceted swells that roll toward the tee and flatten out
+  // before they reach it, with pale crests. Moved on the GPU-free cheap way: ~3 000 vertices a frame.
+  const seaW = 200;
+  const seaD = 150;
+  const seaGeo = new THREE.PlaneGeometry(seaW, seaD, 64, 48);
+  seaGeo.rotateX(-Math.PI / 2);
+  const seaPos = seaGeo.attributes.position as THREE.BufferAttribute;
+  const seaCol = new THREE.BufferAttribute(new Float32Array(seaPos.count * 3), 3);
+  seaGeo.setAttribute("color", seaCol);
+  const sea = new THREE.Mesh(
+    seaGeo,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.1, flatShading: true }),
+  );
+  sea.position.set(0, 0.12, -distanceM - 5);
+  sea.receiveShadow = true;
+  const deep = new THREE.Color(0x05202d);
+  const crest = new THREE.Color(0xa9e2da);
+  const tmpCol = new THREE.Color();
+  const waveSea = (time: number): void => {
+    for (let i = 0; i < seaPos.count; i++) {
+      const x = seaPos.getX(i);
+      const z = seaPos.getZ(i);
+      // 0 at the edge nearest the tee, 1 out at the ship
+      const calm = THREE.MathUtils.smoothstep(seaD / 2 - z, 0, 34);
+      const swell =
+        Math.sin(x * 0.11 + time * 1.15) * 0.75 +
+        Math.sin(z * 0.19 - time * 1.6 + x * 0.04) * 0.6 +
+        Math.sin((x + z) * 0.31 + time * 2.3) * 0.28;
+      const h = swell * calm * 1.15;
+      seaPos.setY(i, h);
+      const foam = THREE.MathUtils.smoothstep(swell, 0.95, 1.5) * calm;
+      tmpCol.copy(deep).lerp(crest, foam * 0.85);
+      seaCol.setXYZ(i, tmpCol.r, tmpCol.g, tmpCol.b);
+    }
+    seaPos.needsUpdate = true;
+    seaCol.needsUpdate = true;
+  };
+  waveSea(0);
+  const seaClock = typeof performance !== "undefined" ? () => performance.now() / 1000 : () => 0;
+  sea.onBeforeRender = () => waveSea(seaClock());
+  envGroup.add(sea);
 
   // Jagged stormy sea cliffs on the horizon
   for (let i = -4; i <= 4; i++) {
@@ -2482,7 +2514,6 @@ export function buildKrakenShipModel(bossRoot: THREE.Group, parts: BossAnimParts
     roughness: 0.38,
     metalness: 0.2,
   });
-  const suckerMat = new THREE.MeshStandardMaterial({ color: 0xd8b4fe, roughness: 0.55 });
   const glowGoldMat = new THREE.MeshStandardMaterial({
     color: 0xfef08a,
     emissive: 0xf59e0b,
@@ -2552,17 +2583,6 @@ export function buildKrakenShipModel(bossRoot: THREE.Group, parts: BossAnimParts
   hullGroup.add(skullCore);
   parts.coreMesh = skullCore;
 
-  // Giant Abyssal Kraken Eye peering beneath the ship bow
-  const eyeSocket = new THREE.Mesh(new THREE.SphereGeometry(4.8, 16, 14), krakenMat);
-  eyeSocket.position.set(0, 7.6, 9.6);
-  hullGroup.add(eyeSocket);
-  const krakenEye = new THREE.Mesh(new THREE.SphereGeometry(3.1, 14, 12), glowTealMat);
-  krakenEye.position.set(0, 7.6, 11.6);
-  hullGroup.add(krakenEye);
-  const slit = new THREE.Mesh(new THREE.BoxGeometry(0.7, 4.4, 0.8), ironMat);
-  slit.position.set(0, 7.6, 14.4);
-  hullGroup.add(slit);
-
   // --- 3 TALL MASTS, BILLOWING TATTERED SAILS & FLAMING CROW'S NEST BEACON ---
   const addMast = (mx: number, mz: number, h: number, sailW: number, hasBeacon: boolean) => {
     const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.35, h, 10), oakTrimMat);
@@ -2610,69 +2630,196 @@ export function buildKrakenShipModel(bossRoot: THREE.Group, parts: BossAnimParts
   bossRoot.add(hullGroup);
   parts.hullGroup = hullGroup;
 
-  // --- 8 COLOSSAL WRITHING SUCKERED KRAKEN TENTACLES ---
+  // --- THE KRAKEN ITSELF: a colossal head rising out of the sea behind the ship ---
+  const eyeGlowMat = new THREE.MeshStandardMaterial({ color: 0xffc46b, emissive: 0xff5a0a, emissiveIntensity: 3.6 });
+  const socketMat = new THREE.MeshStandardMaterial({ color: 0x160a26, roughness: 0.6 });
+  const cupMat = new THREE.MeshStandardMaterial({ color: 0xe7b59c, roughness: 0.5 });
+  const cupCoreMat = new THREE.MeshStandardMaterial({ color: 0x7a3f52, roughness: 0.6 });
+  const foamCollarMat = new THREE.MeshStandardMaterial({ color: 0xe6fbf7, roughness: 0.7, emissive: 0x3a5f5c, emissiveIntensity: 0.5 });
+  parts.emissiveMats?.push(eyeGlowMat);
+
+  const head = new THREE.Group();
+  head.position.set(0, 41, -36);
+  const mantleGeo = new THREE.SphereGeometry(1, 48, 36);
+  const mp = mantleGeo.attributes.position as THREE.BufferAttribute;
+  const bump = (d2: number, w: number) => Math.exp(-d2 / w);
+  for (let i = 0; i < mp.count; i++) {
+    let x = mp.getX(i);
+    const y = mp.getY(i);
+    let z = mp.getZ(i);
+    const ax = Math.abs(x);
+    const front = Math.max(0, z);
+    let out = 1;
+    // heavy brow over each eye, deep socket under it, and a ridge down the middle of the face
+    out += 0.16 * bump((ax - 0.4) ** 2 / 1.6 + (y - 0.3) ** 2, 0.012) * front;
+    out -= 0.13 * bump((ax - 0.4) ** 2 + (y - 0.13) ** 2, 0.016) * front;
+    out += 0.07 * bump(x * x, 0.02) * bump((y - 0.05) ** 2, 0.12) * front;
+    // forehead furrows and a lumpy crown
+    out += 0.022 * Math.sin(y * 34 + ax * 5) * THREE.MathUtils.smoothstep(y, 0.3, 0.55) * front;
+    out += 0.05 * Math.sin(x * 7 + 1.3) * Math.sin(y * 6 + z * 5) * THREE.MathUtils.smoothstep(y, 0.2, 0.8);
+    // bulging crown that leans back, a face that narrows toward the arms
+    const crown = Math.max(0, y);
+    const jaw = THREE.MathUtils.clamp(-y - 0.05, 0, 1);
+    const wide = (1 + 0.16 * crown) * (1 - 0.38 * jaw);
+    x *= out * wide;
+    z = z * out * wide - 0.3 * crown * crown;
+    mp.setXYZ(i, x * 31, y * out * 27, z * 24);
+  }
+  mantleGeo.computeVertexNormals();
+  const mantle = new THREE.Mesh(mantleGeo, krakenMat);
+  mantle.castShadow = true;
+  head.add(mantle);
+
+  for (const side of [-1, 1]) {
+    const socket = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), socketMat);
+    socket.scale.set(7.0, 4.2, 2.6);
+    socket.position.set(side * 12.6, 3.6, 21.0);
+    socket.rotation.z = side * -0.3;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), eyeGlowMat);
+    eye.scale.set(4.6, 2.5, 1.8);
+    eye.position.set(side * 12.4, 3.2, 22.3);
+    eye.rotation.z = side * -0.3;
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), socketMat);
+    pupil.scale.set(2.4, 0.24, 0.3);
+    pupil.position.set(side * 12.2, 3.1, 23.8);
+    pupil.rotation.z = side * -0.3;
+    // the lid that makes it scowl: lower toward the middle of the face
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), krakenMat);
+    lid.scale.set(9.2, 3.0, 3.8);
+    lid.position.set(side * 12.9, 7.4, 21.2);
+    lid.rotation.z = side * -0.42;
+    head.add(socket, eye, pupil, lid);
+  }
+  bossRoot.add(head);
+  parts.headOrDome = head;
+
+  // --- EIGHT ARMS: tapered, with two rows of suckers on the inside of the curl, curling at the tip ---
   const tentacles: THREE.Object3D[] = [];
-  const tentConfigs: [number, number, number, number][] = [
-    [-21.5, 5.5, 34, 1.0],
-    [21.5, 5.5, 34, -1.0],
-    [-27.5, -1.0, 29, 0.85],
-    [27.5, -1.0, 29, -0.85],
-    [-16.0, 10.5, 25, 0.6],
-    [16.0, 10.5, 25, -0.6],
-    [-24.0, -8.5, 26, 0.7],
-    [24.0, -8.5, 26, -0.7],
-  ];
+  const cupGeo = new THREE.CylinderGeometry(1, 0.8, 0.5, 12);
+  const cupCoreGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.56, 10);
+  const yAxis = new THREE.Vector3(0, 1, 0);
 
-  tentConfigs.forEach(([tx, tz, height, curl], idx) => {
-    const tGroup = new THREE.Group();
-    tGroup.position.set(tx, 0, tz);
-    const side = tx < 0 ? -1 : 1;
+  type ArmSpec = {
+    x: number; z: number;
+    /** stem height, outward lean at the top of the stem, radius of the curl, +1 curls away from the ship / -1 toward it */
+    h: number; lean: number; curl: number; dir: 1 | -1;
+    radius: number;
+    /** horizontal direction the arm leans in (unit), in boss space */
+    ox: number; oz: number;
+    weakSpotY?: number;
+  };
+  const arms: ArmSpec[] = [];
+  for (const side of [-1, 1] as const) {
+    arms.push({ x: side * 22, z: 5.5, h: 31, lean: 1.6, curl: 6.2, dir: -1, radius: 3.5, ox: side, oz: 0, weakSpotY: 22 });
+    arms.push({ x: side * 32, z: -5, h: 40, lean: 7, curl: 8.5, dir: 1, radius: 4.2, ox: side * 0.97, oz: 0.24 });
+    arms.push({ x: side * 25, z: -24, h: 50, lean: 9, curl: 7.5, dir: 1, radius: 4.4, ox: side * 0.92, oz: -0.39 });
+    arms.push({ x: side * 14.5, z: 16, h: 13, lean: 4.5, curl: 4.2, dir: 1, radius: 2.5, ox: side * 0.8, oz: 0.6 });
+  }
 
+  const buildArm = (spec: ArmSpec, into: THREE.Object3D): void => {
+    const out = new THREE.Vector3(spec.ox, 0, spec.oz).normalize();
     const pts: THREE.Vector3[] = [];
-    for (let s = 0; s <= 7; s++) {
-      const f = s / 7;
-      pts.push(
-        new THREE.Vector3(
-          side * Math.sin(f * Math.PI * 1.15) * 5.2 * curl,
-          f * height,
-          Math.cos(f * Math.PI * 0.9) * 3.4,
-        ),
-      );
+    const at = (u: number, v: number) => new THREE.Vector3(out.x * u, v, out.z * u);
+    pts.push(at(-0.6, -5));
+    for (let k = 0; k <= 8; k++) {
+      const f = k / 8;
+      pts.push(at(spec.lean * f * f + Math.sin(f * Math.PI * 2) * 0.9, spec.h * f));
     }
-    const curve = new THREE.CatmullRomCurve3(pts);
-
-    // Tapered overlapping tentacle segments + pale suction cups
-    for (let s = 0; s < 7; s++) {
-      const f0 = s / 7;
-      const f1 = (s + 1) / 7;
-      const p0 = curve.getPoint(f0);
-      const p1 = curve.getPoint(f1);
-      const mid = p0.clone().lerp(p1, 0.5);
-      const len = p0.distanceTo(p1) * 1.15;
-      const rBot = 3.2 * (1 - f0 * 0.72);
-      const rTop = 3.2 * (1 - f1 * 0.72);
-
-      const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, 10), krakenMat);
-      seg.position.copy(mid);
-      seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize());
-      seg.castShadow = true;
-      tGroup.add(seg);
-
-      // Pair of pale suction cups on the inner face
-      const cup = new THREE.Mesh(new THREE.SphereGeometry(rBot * 0.42, 8, 6), suckerMat);
-      cup.position.set(mid.x - side * rBot * 0.65, mid.y, mid.z + rBot * 0.55);
-      tGroup.add(cup);
-
-      if (s === 4 && idx < 2) {
-        const orb = new THREE.Mesh(new THREE.SphereGeometry(2.1, 12, 10), glowTealMat);
-        orb.position.set(mid.x, mid.y, mid.z + 2.2);
-        tGroup.add(orb);
+    const cu = spec.lean + spec.dir * spec.curl;
+    for (let k = 1; k <= 14; k++) {
+      const th = (k / 14) * Math.PI * 1.75;
+      const r = spec.curl * Math.exp(-0.3 * th);
+      pts.push(at(cu - spec.dir * Math.cos(th) * r, spec.h + Math.sin(th) * r));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal");
+    const segs = 54;
+    const radial = 12;
+    const radiusAt = (t: number) => spec.radius * (0.14 + 0.86 * Math.pow(1 - t, 0.8));
+    // The arm lies in one vertical plane, so its cross-sections are built from that plane's own
+    // axes (no twisting frames): "inner" always points to the inside of the curl.
+    const side = new THREE.Vector3().crossVectors(out, yAxis).normalize();
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    const tan = new THREE.Vector3();
+    const inner = new THREE.Vector3();
+    const point = new THREE.Vector3();
+    const cupMatrices: THREE.Matrix4[] = [];
+    const q = new THREE.Quaternion();
+    const m4 = new THREE.Matrix4();
+    const scl = new THREE.Vector3();
+    const cupDir = new THREE.Vector3();
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      curve.getPointAt(t, point);
+      curve.getTangentAt(t, tan);
+      inner.crossVectors(side, tan).normalize().multiplyScalar(spec.dir);
+      const r = radiusAt(t);
+      for (let j = 0; j <= radial; j++) {
+        const a = (j / radial) * Math.PI * 2;
+        const c = Math.cos(a) * r;
+        const d = Math.sin(a) * r;
+        pos.push(point.x + inner.x * c + side.x * d, point.y + inner.y * c + side.y * d, point.z + inner.z * c + side.z * d);
+        uv.push((j / radial) * 2, t * 7);
+      }
+      if (i < segs) {
+        for (let j = 0; j < radial; j++) {
+          const a0 = i * (radial + 1) + j;
+          const b0 = a0 + radial + 1;
+          idx.push(a0, b0, a0 + 1, b0, b0 + 1, a0 + 1);
+        }
+      }
+      // two rows of suckers along the inside, from just above the water to near the tip
+      if (i > 5 && i < segs - 2 && i % 2 === 0) {
+        for (const row of [-1, 1]) {
+          cupDir.copy(inner).multiplyScalar(0.9).addScaledVector(side, row * 0.42).normalize();
+          q.setFromUnitVectors(yAxis, cupDir);
+          const cr = r * 0.3;
+          scl.set(cr, cr, cr);
+          m4.compose(point.clone().addScaledVector(cupDir, r * 0.97), q, scl);
+          cupMatrices.push(m4.clone());
+        }
       }
     }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const arm = new THREE.Mesh(geo, krakenMat);
+    arm.castShadow = true;
+    into.add(arm);
 
+    const cups = new THREE.InstancedMesh(cupGeo, cupMat, cupMatrices.length);
+    const cores = new THREE.InstancedMesh(cupCoreGeo, cupCoreMat, cupMatrices.length);
+    cupMatrices.forEach((m, i) => {
+      cups.setMatrixAt(i, m);
+      cores.setMatrixAt(i, m);
+    });
+    into.add(cups, cores);
+
+    // white water where the arm breaks the surface
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(spec.radius * 1.35, spec.radius * 0.32, 6, 18), foamCollarMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 0.9;
+    into.add(collar);
+
+    if (spec.weakSpotY !== undefined) {
+      const f = spec.weakSpotY / spec.h;
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(2.3, 14, 12), glowTealMat);
+      orb.position.set(out.x * spec.lean * f * f, spec.weakSpotY, radiusAt(f * 0.45) * 0.75 + 0.6);
+      into.add(orb);
+    }
+  };
+
+  for (const spec of arms) {
+    const tGroup = new THREE.Group();
+    tGroup.position.set(spec.x, 0, spec.z);
+    buildArm(spec, tGroup);
     bossRoot.add(tGroup);
-    tentacles.push(tGroup);
-  });
+    // The two arms that carry a weak spot stand still, so the glowing spot stays inside its target ring.
+    if (spec.weakSpotY === undefined) tentacles.push(tGroup);
+  }
 
   parts.tentacles = tentacles;
 }

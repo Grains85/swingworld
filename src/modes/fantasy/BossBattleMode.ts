@@ -212,7 +212,7 @@ export const BOSS_DEFS: BossDef[] = [
       { key: "crown", labelSv: "Mastkorgens Fyr", labelEn: "Crow's Nest Beacon", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 45.5, 2.5], radiusKids: 7.0, radiusAdult: 4.7 },
       { key: "left", labelSv: "Vänster Tentakel", labelEn: "Left Kraken Tentacle", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-22.0, 22.0, 7.5], radiusKids: 6.9, radiusAdult: 4.7 },
       { key: "right", labelSv: "Höger Tentakel", labelEn: "Right Kraken Tentacle", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [22.0, 22.0, 7.5], radiusKids: 6.9, radiusAdult: 4.7 },
-      { key: "core", labelSv: "Dödskalle & Krakenöga", labelEn: "Cursed Skull & Eye", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 15.5, 13.0], radiusKids: 7.5, radiusAdult: 5.1 },
+      { key: "core", labelSv: "Förbannad Galjonsskalle", labelEn: "Cursed Skull Figurehead", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 15.5, 13.0], radiusKids: 7.5, radiusAdult: 5.1 },
     ],
   },
 ];
