@@ -18,7 +18,8 @@ import {
   type WindMode,
 } from "./course/courseWind";
 import { getGolfLaunchOptions, setGolfLaunchOptions, setVisualStyle, type VisualStyle } from "./course/golfLaunchOptions";
-import { getBarkTexture, getBotanicalLeafClusterTexture, getPhotorealGrassNormalTexture, getRealisticSkyTexture, getRoughGrassTuftTexture, type LeafClusterVariant } from "./course/photorealTextures";
+import { getPhotorealGrassNormalTexture } from "./course/photorealTextures";
+import { buildBranchingBotanicalForest, buildDrivingRangeInstancedGrass, createRealisticSkyDome, enhanceRealisticTerrainMaterial, getOrCreateRealisticEnvironment, type BranchingTreePlacement, type RealisticSkyDomeHandle } from "./course/realisticPipeline";
 import { ShotTracer3D, TRACER_HEX_CSS, TRACER_PALETTE } from "./course/shotTracer";
 import { FantasyFxSystem } from "./fantasyFx";
 
@@ -337,7 +338,8 @@ export class DrivingRangeMode implements GameMode {
   private envDisposables: { dispose(): void }[] = [];
   private visualStyle: VisualStyle;
   private readonly horizonMesh: THREE.Mesh;
-  private readonly realisticSkyDome: THREE.Mesh;
+  private readonly realisticSky: RealisticSkyDomeHandle;
+  private envUpdaters: ((t: number) => void)[] = [];
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly sunLight: THREE.DirectionalLight;
   private readonly flags: FlagAnimEntry[] = [];
@@ -457,19 +459,10 @@ export class DrivingRangeMode implements GameMode {
     this.horizonMesh = horizon;
     this.scene.add(horizon);
 
-    const rSkyGeo = new THREE.SphereGeometry(540, 32, 20);
-    const rSkyTex = getRealisticSkyTexture();
-    const rSkyMat = new THREE.MeshBasicMaterial({
-      map: rSkyTex ?? undefined,
-      color: 0xffffff,
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-    });
-    this.realisticSkyDome = new THREE.Mesh(rSkyGeo, rSkyMat);
-    this.realisticSkyDome.position.set(0, 0, -135);
-    this.scene.add(this.realisticSkyDome);
-    this.disposables.push(rSkyGeo, rSkyMat);
+    this.realisticSky = createRealisticSkyDome(540);
+    this.realisticSky.mesh.position.set(0, 0, -135);
+    this.scene.add(this.realisticSky.mesh);
+    this.disposables.push(this.realisticSky);
     this.scene.add(this.envGroup);
 
     this.rebuildEnvironment();
@@ -522,19 +515,31 @@ export class DrivingRangeMode implements GameMode {
     }
     for (const d of this.envDisposables) d.dispose();
     this.envDisposables = [];
+    this.envUpdaters = [];
     this.flags.length = 0;
 
     const isReal = this.visualStyle === "realistic";
     this.horizonMesh.visible = !isReal;
-    this.realisticSkyDome.visible = isReal;
+    this.realisticSky.mesh.visible = isReal;
     this.scene.fog = new THREE.Fog(isReal ? 0xb9cde2 : 0xc6e2f7, isReal ? 135 : 210, isReal ? 395 : 560);
     this.hemiLight.color.setHex(isReal ? 0x9abbe0 : 0xcce8ff);
     this.hemiLight.groundColor.setHex(isReal ? 0x344023 : 0x2d5a27);
     this.hemiLight.intensity = isReal ? 0.84 : 0.88;
     this.sunLight.color.setHex(isReal ? 0xfff3dd : 0xfff1d6);
     this.sunLight.intensity = isReal ? 2.85 : 1.95;
+    const desiredShadowSize = isReal ? 4096 : 2048;
+    if (this.sunLight.shadow.mapSize.width !== desiredShadowSize) {
+      this.sunLight.shadow.mapSize.set(desiredShadowSize, desiredShadowSize);
+      if (this.sunLight.shadow.map) {
+        this.sunLight.shadow.map.dispose();
+        this.sunLight.shadow.map = null;
+      }
+    }
     if (isReal) {
-      this.sunLight.position.set(82, 54, -40);
+      this.sunLight.position.set(82, 56, -40);
+      this.sunLight.shadow.bias = -0.00028;
+      this.sunLight.shadow.normalBias = 0.032;
+      this.realisticSky.update(this.elapsed, new THREE.Vector3(82, 56, -40).normalize());
     }
     if (this.ctx.renderer) {
       this.ctx.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -579,8 +584,16 @@ export class DrivingRangeMode implements GameMode {
       normalMap: grassNorm ?? undefined,
       normalScale: grassNorm ? new THREE.Vector2(0.46, 0.46) : undefined,
       color: tex ? 0xffffff : 0x3f5d29,
-      roughness: 0.92,
+      roughness: 0.90,
       metalness: 0.01,
+      envMapIntensity: 0.85,
+    });
+    enhanceRealisticTerrainMaterial(mat, {
+      teeHeading: 0,
+      waterLevel: -999,
+      hasWater: false,
+      stripeWidth: 5.5,
+      stripeStrength: 0.055,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
@@ -783,117 +796,23 @@ export class DrivingRangeMode implements GameMode {
       }
     }
 
-    const barkTex = getBarkTexture();
-    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.42, 5.5, 7);
-    trunkGeo.translate(0, 2.75, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x5c4a3b,
-      map: barkTex ?? undefined,
-      roughness: 0.95,
-    });
-    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, trees.length);
-    trunkInst.castShadow = true;
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < trees.length; i++) {
-      const t = trees[i];
-      dummy.position.set(t.x, t.y - 0.3, t.z);
-      dummy.rotation.set(0, t.rot, 0);
-      dummy.scale.setScalar(t.sc);
-      dummy.updateMatrix();
-      trunkInst.setMatrixAt(i, dummy.matrix);
-    }
-    trunkInst.instanceMatrix.needsUpdate = true;
-    this.envGroup.add(trunkInst);
-    this.envDisposables.push(trunkGeo, trunkMat);
-
-    const buckets: Record<string, RangeTree[]> = {
-      "autumn-olive": [],
-      deciduous: [],
-      "autumn-gold": [],
-      "autumn-orange": [],
-    };
-    for (const t of trees) {
-      if (t.tint < 0.36) buckets["autumn-olive"].push(t);
-      else if (t.tint < 0.68) buckets.deciduous.push(t);
-      else if (t.tint < 0.85) buckets["autumn-gold"].push(t);
-      else buckets["autumn-orange"].push(t);
-    }
-
-    const cardGeo = new THREE.PlaneGeometry(5.0, 5.0);
-    this.envDisposables.push(cardGeo);
-    const offsets: [number, number, number, number, number][] = [
-      [0, 6.4, 0, 1.32, 0],
-      [0, 6.4, 0, 1.30, Math.PI * 0.5],
-      [1.7, 5.5, 0.9, 1.15, 0.6],
-      [-1.7, 5.5, 0.8, 1.15, 2.0],
-      [0.9, 5.4, -1.7, 1.14, 3.2],
-      [-1.1, 5.6, -1.5, 1.14, 4.6],
-      [0.4, 7.8, 0.3, 1.05, 1.1],
-      [-0.4, 7.8, -0.3, 1.05, 2.7],
-    ];
-    for (const variant of Object.keys(buckets) as LeafClusterVariant[]) {
-      const list = buckets[variant];
-      if (list.length === 0) continue;
-      const tex = getBotanicalLeafClusterTexture(variant);
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: tex ?? undefined,
-        alphaTest: 0.38,
-        side: THREE.DoubleSide,
-        roughness: 0.88,
-      });
-      this.envDisposables.push(mat);
-      const inst = new THREE.InstancedMesh(cardGeo, mat, list.length * offsets.length);
-      inst.castShadow = true;
-      inst.receiveShadow = true;
-      let idx = 0;
-      for (const tr of list) {
-        const cosR = Math.cos(tr.rot);
-        const sinR = Math.sin(tr.rot);
-        for (const [ox, oy, oz, cs, ry] of offsets) {
-          dummy.position.set(
-            tr.x + (ox * cosR - oz * sinR) * tr.sc,
-            tr.y + oy * tr.sc,
-            tr.z + (ox * sinR + oz * cosR) * tr.sc,
-          );
-          dummy.rotation.set(0.14, tr.rot + ry, 0);
-          dummy.scale.setScalar(tr.sc * cs);
-          dummy.updateMatrix();
-          inst.setMatrixAt(idx++, dummy.matrix);
-        }
-      }
-      inst.instanceMatrix.needsUpdate = true;
-      this.envGroup.add(inst);
-    }
-
-    // Golden fescue tufts framing outer range flanks and tee box edges
-    const fescueTex = getRoughGrassTuftTexture("fescue");
-    const fGeo = new THREE.PlaneGeometry(1.4, 1.0);
-    fGeo.translate(0, 0.5, 0);
-    const fMat = new THREE.MeshStandardMaterial({
-      color: 0xf0e4c8,
-      map: fescueTex ?? undefined,
-      alphaTest: 0.34,
-      side: THREE.DoubleSide,
-      roughness: 0.92,
-    });
-    const fCount = 320;
-    const fInst = new THREE.InstancedMesh(fGeo, fMat, fCount);
-    for (let i = 0; i < fCount; i++) {
-      const side = i % 2 === 0 ? 1 : -1;
-      const isTeeFlank = i < 64;
-      const z = isTeeFlank ? 4 - rng() * 12 : -8 - rng() * 165;
-      const x = side * (isTeeFlank ? 9.5 + rng() * 16 : 44 + rng() * 18);
-      dummy.position.set(x, this.sampleGroundY(x, z) - 0.05, z);
-      dummy.rotation.set(0, rng() * Math.PI * 2, 0);
-      const sc = 0.8 + rng() * 0.8;
-      dummy.scale.set(sc, sc, sc);
-      dummy.updateMatrix();
-      fInst.setMatrixAt(i, dummy.matrix);
-    }
-    fInst.instanceMatrix.needsUpdate = true;
-    this.envGroup.add(fInst);
-    this.envDisposables.push(fGeo, fMat);
+    const placements: BranchingTreePlacement[] = trees.map((t) => ({
+      x: t.x,
+      y: t.y,
+      z: t.z,
+      scale: t.sc,
+      rotY: t.rot,
+      lean: (rng() - 0.5) * 0.08,
+      tint: t.tint,
+    }));
+    buildBranchingBotanicalForest(this.envGroup, placements, true, this.envDisposables, this.envUpdaters, true);
+    const grassField = buildDrivingRangeInstancedGrass(
+      this.envGroup,
+      (x, z) => this.sampleGroundY(x, z),
+      rng,
+      this.envDisposables,
+    );
+    this.envUpdaters.push(grassField.update);
   }
 
   private buildRangeGround(): void {
@@ -1827,8 +1746,18 @@ export class DrivingRangeMode implements GameMode {
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
     if (this.visualStyle === "realistic") {
+      const realEnv = getOrCreateRealisticEnvironment(renderer, new THREE.Vector3(82, 56, -40).normalize());
+      if (this.scene.environment !== realEnv.envMap) {
+        this.scene.environment = realEnv.envMap;
+        this.scene.userData.__aaaSkyApplied = null;
+      }
+      if ("environmentIntensity" in this.scene) {
+        (this.scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 1.06;
+      }
       this.scene.userData.__aaaPost = REALISTIC_GOLF_POST_CONFIG;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.06;
+    } else {
+      renderer.toneMappingExposure = 1.10;
     }
     renderer.render(this.scene, this.camera);
   }

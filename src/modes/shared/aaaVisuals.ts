@@ -473,13 +473,13 @@ export function configureAaaScene(
 /** Filmic, natural photographic color grading for Realistic golf mode (zero neon / zero over-bloom). */
 export const REALISTIC_GOLF_POST_CONFIG: AaaPostConfig = {
   bloomStrength: 0.08,
-  bloomRadius: 0.35,
-  bloomThreshold: 1.25,
-  vignetteStrength: 0.14,
-  contrast: 1.06,
-  saturation: 0.96,
-  warmHighlights: 0.18,
-  coolShadows: 0.22,
+  bloomRadius: 0.32,
+  bloomThreshold: 1.28,
+  vignetteStrength: 0.12,
+  contrast: 1.08,
+  saturation: 1.03,
+  warmHighlights: 0.15,
+  coolShadows: 0.24,
 };
 
 export type AaaSceneHandle = {

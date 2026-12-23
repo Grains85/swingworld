@@ -1,3 +1,4 @@
+import { buildBranchingBotanicalForest, buildCourseInstancedGrassField } from "./realisticPipeline";
 import * as THREE from "three";
 import type { CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, CourseThemeId, SignatureLandmarkKind } from "./courseTypes";
@@ -1759,11 +1760,12 @@ function buildRealisticCourseFoliage(
     });
   }
 
-  buildRealisticBotanicalForest(parent, trees, isAutumn, disposables);
+  buildBranchingBotanicalForest(parent, trees, isAutumn, disposables, updaters, true);
+  buildCourseInstancedGrassField(parent, field, rng, disposables, updaters);
   buildRealisticGroundDetails(parent, field, rng, disposables, updaters);
 }
 
-function buildRealisticBotanicalForest(
+export function _legacyBuildRealisticBotanicalForest(
   parent: THREE.Group,
   trees: TreePlacement[],
   isAutumn: boolean,

@@ -1,3 +1,4 @@
+import { enhanceRealisticTerrainMaterial } from "./realisticPipeline";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import {
@@ -509,7 +510,8 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     }
 
     // 2. Smooth anti-aliased Fairway mowed stripes or crisp suburban/voxel checkerboard!
-    const fwBlend = 1 - smoothstep(localHalfFw - 1.3, localHalfFw + 1.3, cl.dist);
+    const raggedFw = isRealistic ? localHalfFw + fbm2(wx * 0.28, wz * 0.28, 7.3) * 1.15 : localHalfFw;
+    const fwBlend = 1 - smoothstep(raggedFw - 1.25, raggedFw + 1.25, cl.dist);
     if (fwBlend > 0.001) {
       let stripe: number;
       if (palette.fairwayPattern === "checker") {
@@ -610,7 +612,17 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     normalScale: grassNormal ? new THREE.Vector2(0.52, 0.52) : undefined,
     bumpMap: grassBump ?? undefined,
     bumpScale: 0.14,
+    envMapIntensity: isRealistic ? 0.82 : 1.0,
   });
+  if (isRealistic) {
+    enhanceRealisticTerrainMaterial(terrainMat, {
+      teeHeading: field.teeHeading,
+      waterLevel: field.waterLevel,
+      hasWater: hole.coastal || hole.waterHazards.length > 0,
+      stripeWidth: 4.5,
+      stripeStrength: 0.068,
+    });
+  }
   disposables.push(terrainMat);
 
   const terrainMesh = new THREE.Mesh(geo, terrainMat);
