@@ -10,8 +10,21 @@ import type { GameMode, ModeContext } from "../types";
 import { getGolfLaunchOptions } from "./course/golfLaunchOptions";
 import { ShotTracer3D, TRACER_PALETTE } from "./course/shotTracer";
 import { FantasyFxSystem } from "./fantasyFx";
+import {
+  buildBellTitanArena,
+  buildBellTitanModel,
+  buildDragonArena,
+  buildFireDragonModel,
+  buildKrakenArena,
+  buildKrakenShipModel,
+  buildMegaRobotModel,
+  buildRobotArena,
+  buildZombotArena,
+  buildZombotModel,
+  type BossAnimParts,
+} from "./bossModels";
 
-export type BossId = "mega-robot" | "fire-dragon" | "zombot" | "kraken-ship";
+export type BossId = "bell-titan" | "zombot" | "mega-robot" | "fire-dragon" | "kraken-ship";
 
 type ZoneKey = "crown" | "left" | "right" | "core";
 
@@ -45,11 +58,68 @@ type BossDef = {
   fogColor: number;
   groundColor: number;
   bodyCenterY: number;
+  bodyMaxY: number;
   bodyRadius: number;
   zones: WeakZoneDef[];
 };
 
 export const BOSS_DEFS: BossDef[] = [
+  {
+    id: "bell-titan",
+    icon: "🔔",
+    shortSv: "Klock-Titan",
+    shortEn: "Bell-Titan",
+    nameSv: "Klock-Titanen",
+    nameEn: "Cathedral Bell-Titan",
+    subtitleSv: "Förstörd Katedralgård",
+    subtitleEn: "Ruined Cathedral Courtyard",
+    distanceM: 94,
+    hpKids: 1050,
+    hpAdult: 1750,
+    accentHex: "#f97316",
+    accentColor: 0xf97316,
+    skyTop: 0x07171f,
+    skyHorizon: 0x1c424a,
+    fogColor: 0x11272e,
+    groundColor: 0x262d36,
+    bodyCenterY: 23,
+    bodyMaxY: 53,
+    bodyRadius: 23,
+    zones: [
+      { key: "core", labelSv: "Katedralsklockan", labelEn: "Cathedral Bell Core", hintSv: "MITT I KLOCKAN", hintEn: "BELL CORE", localOffset: [0, 19.5, 9.2], radiusKids: 7.4, radiusAdult: 5.0 },
+      { key: "crown", labelSv: "Hornkrona & Mask", labelEn: "Horned Skull Crown", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 36.5, 6.2], radiusKids: 7.0, radiusAdult: 4.7 },
+      { key: "left", labelSv: "Krossande Stenklo", labelEn: "Crushing Stone Claw", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-19.5, 13.5, 10.5], radiusKids: 6.8, radiusAdult: 4.6 },
+      { key: "right", labelSv: "Flammande Rökelsekar", labelEn: "Flaming Censer Flail", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [21.0, 12.5, 10.5], radiusKids: 6.8, radiusAdult: 4.6 },
+    ],
+  },
+  {
+    id: "zombot",
+    icon: "🧟",
+    shortSv: "Zombot",
+    shortEn: "Zombot",
+    nameSv: "Dr. Zomboss Zombot",
+    nameEn: "Dr. Zomboss Zombot",
+    subtitleSv: "Månbelyst Zombiegård",
+    subtitleEn: "Moonlit Zombie Courtyard",
+    distanceM: 96,
+    hpKids: 1050,
+    hpAdult: 1750,
+    accentHex: "#a3e635",
+    accentColor: 0xa3e635,
+    skyTop: 0x0f0b24,
+    skyHorizon: 0x3b1d5e,
+    fogColor: 0x1e1533,
+    groundColor: 0x20321e,
+    bodyCenterY: 24,
+    bodyMaxY: 50,
+    bodyRadius: 21,
+    zones: [
+      { key: "crown", labelSv: "Dr. Zomboss Cockpit", labelEn: "Dr. Zomboss Cockpit", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 42.5, 5.2], radiusKids: 7.2, radiusAdult: 4.8 },
+      { key: "left", labelSv: "Vänster Kabel-Axel", labelEn: "Left Cable Shoulder", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-19.0, 29.0, 5.0], radiusKids: 6.8, radiusAdult: 4.6 },
+      { key: "right", labelSv: "Höger Kabel-Axel", labelEn: "Right Cable Shoulder", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [19.0, 29.0, 5.0], radiusKids: 6.8, radiusAdult: 4.6 },
+      { key: "core", labelSv: "Zombot Bröstreaktor", labelEn: "Zombot Chest Core", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 24.4, 8.8], radiusKids: 7.4, radiusAdult: 5.0 },
+    ],
+  },
   {
     id: "mega-robot",
     icon: "🤖",
@@ -59,22 +129,23 @@ export const BOSS_DEFS: BossDef[] = [
     nameEn: "Mega-Robot MK-IX",
     subtitleSv: "Vulkanisk Reaktorarena",
     subtitleEn: "Volcanic Reactor Arena",
-    distanceM: 110,
+    distanceM: 96,
     hpKids: 1000,
-    hpAdult: 1600,
+    hpAdult: 1650,
     accentHex: "#38bdf8",
     accentColor: 0x38bdf8,
     skyTop: 0x0b1528,
     skyHorizon: 0x6b2d1a,
     fogColor: 0x26181c,
     groundColor: 0x272a33,
-    bodyCenterY: 16,
-    bodyRadius: 11.5,
+    bodyCenterY: 24,
+    bodyMaxY: 51,
+    bodyRadius: 21,
     zones: [
-      { key: "crown", labelSv: "Antennkrona", labelEn: "Antenna Crown", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 26.5, 1.5], radiusKids: 5.5, radiusAdult: 3.6 },
-      { key: "left", labelSv: "Vänster Sköldkanon", labelEn: "Left Shield Cannon", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-14.2, 16.5, 2.2], radiusKids: 5.3, radiusAdult: 3.5 },
-      { key: "right", labelSv: "Höger Sköldkanon", labelEn: "Right Shield Cannon", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [14.2, 16.5, 2.2], radiusKids: 5.3, radiusAdult: 3.5 },
-      { key: "core", labelSv: "Plasmakärna", labelEn: "Plasma Core", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 9.8, 4.2], radiusKids: 6.2, radiusAdult: 4.2 },
+      { key: "crown", labelSv: "Radarkrona & Visir", labelEn: "Radar & Visor Crown", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 44.0, 4.5], radiusKids: 7.0, radiusAdult: 4.7 },
+      { key: "left", labelSv: "Vänster Robotkanon", labelEn: "Left Siege Cannon", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-21.0, 23.5, 9.5], radiusKids: 6.8, radiusAdult: 4.6 },
+      { key: "right", labelSv: "Höger Robotkanon", labelEn: "Right Siege Cannon", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [21.0, 23.5, 9.5], radiusKids: 6.8, radiusAdult: 4.6 },
+      { key: "core", labelSv: "Plasmakärna", labelEn: "Plasma Turbine Core", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 28.8, 8.8], radiusKids: 7.4, radiusAdult: 5.0 },
     ],
   },
   {
@@ -86,49 +157,23 @@ export const BOSS_DEFS: BossDef[] = [
     nameEn: "Fire Dragon Ignis",
     subtitleSv: "Skymningens Drakborg",
     subtitleEn: "Twilight Dragon Canyon",
-    distanceM: 125,
+    distanceM: 100,
     hpKids: 1100,
-    hpAdult: 1800,
+    hpAdult: 1850,
     accentHex: "#f97316",
     accentColor: 0xf97316,
     skyTop: 0x160921,
     skyHorizon: 0x8c2818,
     fogColor: 0x2d131a,
     groundColor: 0x291e1c,
-    bodyCenterY: 16.5,
-    bodyRadius: 12.0,
+    bodyCenterY: 23,
+    bodyMaxY: 52,
+    bodyRadius: 24,
     zones: [
-      { key: "crown", labelSv: "Drakhorn & Huvud", labelEn: "Dragon Crown", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 27.0, 3.5], radiusKids: 5.7, radiusAdult: 3.8 },
-      { key: "left", labelSv: "Vänster Vingfäste", labelEn: "Left Wing Joint", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-15.8, 17.5, 1.5], radiusKids: 5.5, radiusAdult: 3.7 },
-      { key: "right", labelSv: "Höger Vingfäste", labelEn: "Right Wing Joint", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [15.8, 17.5, 1.5], radiusKids: 5.5, radiusAdult: 3.7 },
-      { key: "core", labelSv: "Magmahjärta", labelEn: "Magma Heart", hintSv: "RAK KRAFT", hintEn: "POWER CORE", localOffset: [0, 11.8, 4.6], radiusKids: 5.6, radiusAdult: 3.7 },
-    ],
-  },
-  {
-    id: "zombot",
-    icon: "🧠",
-    shortSv: "Zombot",
-    shortEn: "Zombot",
-    nameSv: "Dr. Zomboss Zombot",
-    nameEn: "Dr. Zomboss Zombot",
-    subtitleSv: "Månbelyst Trädgårdsborg",
-    subtitleEn: "Moonlit Backyard Fortress",
-    distanceM: 100,
-    hpKids: 950,
-    hpAdult: 1500,
-    accentHex: "#84cc16",
-    accentColor: 0x84cc16,
-    skyTop: 0x071024,
-    skyHorizon: 0x1e3a4c,
-    fogColor: 0x132631,
-    groundColor: 0x1d4724,
-    bodyCenterY: 14.5,
-    bodyRadius: 11.0,
-    zones: [
-      { key: "crown", labelSv: "Hjärnkupol", labelEn: "Brain Dome", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 24.5, 1.2], radiusKids: 5.4, radiusAdult: 3.5 },
-      { key: "left", labelSv: "Vänster Järnnäve", labelEn: "Left Iron Fist", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-13.2, 14.5, 3.0], radiusKids: 5.2, radiusAdult: 3.4 },
-      { key: "right", labelSv: "Höger Järnnäve", labelEn: "Right Iron Fist", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [13.2, 14.5, 3.0], radiusKids: 5.2, radiusAdult: 3.4 },
-      { key: "core", labelSv: "Slime-Kärna", labelEn: "Slime Core", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 10.2, 4.0], radiusKids: 5.3, radiusAdult: 3.5 },
+      { key: "crown", labelSv: "Drakskalle & Horn", labelEn: "Dragon Skull & Horns", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 41.5, 11.5], radiusKids: 7.2, radiusAdult: 4.9 },
+      { key: "left", labelSv: "Vänster Vingfäste", labelEn: "Left Wing Joint", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-23.0, 32.0, 4.5], radiusKids: 7.0, radiusAdult: 4.8 },
+      { key: "right", labelSv: "Höger Vingfäste", labelEn: "Right Wing Joint", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [23.0, 32.0, 4.5], radiusKids: 7.0, radiusAdult: 4.8 },
+      { key: "core", labelSv: "Magmahjärta", labelEn: "Magma Heart Furnace", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 20.5, 10.2], radiusKids: 7.6, radiusAdult: 5.2 },
     ],
   },
   {
@@ -137,25 +182,26 @@ export const BOSS_DEFS: BossDef[] = [
     shortSv: "Kraken",
     shortEn: "Kraken",
     nameSv: "Kraken-Skeppet",
-    nameEn: "The Kraken Galleon",
-    subtitleSv: "Stormig Piratvik",
-    subtitleEn: "Stormy Pirate Cove",
-    distanceM: 115,
-    hpKids: 1050,
-    hpAdult: 1700,
-    accentHex: "#a855f7",
-    accentColor: 0xa855f7,
-    skyTop: 0x071226,
-    skyHorizon: 0x1c4768,
-    fogColor: 0x112b40,
-    groundColor: 0x0e2a42,
-    bodyCenterY: 15.0,
-    bodyRadius: 12.0,
+    nameEn: "Kraken Galleon",
+    subtitleSv: "Stormens Djuphav",
+    subtitleEn: "Abyssal Storm Sea",
+    distanceM: 98,
+    hpKids: 1150,
+    hpAdult: 1900,
+    accentHex: "#2dd4bf",
+    accentColor: 0x2dd4bf,
+    skyTop: 0x061326,
+    skyHorizon: 0x134e4a,
+    fogColor: 0x0a2530,
+    groundColor: 0x092438,
+    bodyCenterY: 22,
+    bodyMaxY: 51,
+    bodyRadius: 23,
     zones: [
-      { key: "crown", labelSv: "Utkikskorg & Mast", labelEn: "Crow's Nest", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 26.8, 1.0], radiusKids: 5.6, radiusAdult: 3.6 },
-      { key: "left", labelSv: "Vänster Tentakel", labelEn: "Left Tentacle", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-15.2, 14.5, 3.5], radiusKids: 5.4, radiusAdult: 3.5 },
-      { key: "right", labelSv: "Höger Tentakel", labelEn: "Right Tentacle", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [15.2, 14.5, 3.5], radiusKids: 5.4, radiusAdult: 3.5 },
-      { key: "core", labelSv: "Dödskalle-Kärna", labelEn: "Skull Core", hintSv: "RAK TRÄFF", hintEn: "DIRECT HIT", localOffset: [0, 10.5, 5.2], radiusKids: 5.5, radiusAdult: 3.6 },
+      { key: "crown", labelSv: "Mastkorgens Fyr", labelEn: "Crow's Nest Beacon", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 45.5, 2.5], radiusKids: 7.0, radiusAdult: 4.7 },
+      { key: "left", labelSv: "Vänster Tentakel", labelEn: "Left Kraken Tentacle", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-22.0, 22.0, 7.5], radiusKids: 6.9, radiusAdult: 4.7 },
+      { key: "right", labelSv: "Höger Tentakel", labelEn: "Right Kraken Tentacle", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [22.0, 22.0, 7.5], radiusKids: 6.9, radiusAdult: 4.7 },
+      { key: "core", labelSv: "Dödskalle & Krakenöga", labelEn: "Cursed Skull & Eye", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 15.5, 13.0], radiusKids: 7.5, radiusAdult: 5.1 },
     ],
   },
 ];
@@ -436,17 +482,7 @@ export class BossBattleMode implements GameMode {
   private debris: DebrisEntry[] = [];
 
   // Animated boss sub-parts references
-  private bossAnimParts: {
-    leftWingOrArm?: THREE.Object3D;
-    rightWingOrArm?: THREE.Object3D;
-    headOrDome?: THREE.Object3D;
-    coreMesh?: THREE.Mesh;
-    crownSpinner?: THREE.Object3D;
-    tentacles?: THREE.Object3D[];
-    minions?: THREE.Object3D[];
-    hullGroup?: THREE.Object3D;
-    emissiveMats?: THREE.MeshStandardMaterial[];
-  } = {};
+  private bossAnimParts: BossAnimParts = {};
 
   // Shot & multiplayer stats
   private playerCount = 1;
@@ -487,9 +523,9 @@ export class BossBattleMode implements GameMode {
   constructor(ctx: ModeContext) {
     this.ctx = ctx;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.2, 650);
-    this.camera.position.set(0, 3.1, 7.2);
-    this.camera.lookAt(0, 14.5, -110);
+    this.camera = new THREE.PerspectiveCamera(46, 16 / 9, 0.2, 650);
+    this.camera.position.set(0, 2.8, 10.4);
+    this.camera.lookAt(0, 21.8, -94);
 
     this.aaa = createAaaSceneHandle(this.scene, "stadium-twilight");
     this.fx = new FantasyFxSystem(this.scene);
@@ -524,6 +560,7 @@ export class BossBattleMode implements GameMode {
         else if (e.key === "2") this.loadBoss(1);
         else if (e.key === "3") this.loadBoss(2);
         else if (e.key === "4") this.loadBoss(3);
+        else if (e.key === "5") this.loadBoss(4);
       };
       window.addEventListener("keydown", this.keyHandler);
     }
@@ -588,8 +625,8 @@ export class BossBattleMode implements GameMode {
     this.syncTelemetryUi();
     this.syncPlayerUi();
 
-    this.camera.position.set(0, 3.1, 7.2);
-    this.camera.lookAt(0, 14.5, -def.distanceM);
+    this.camera.position.set(0, 2.8, 10.4);
+    this.camera.lookAt(0, 21.8, -def.distanceM);
   }
 
   private clearGroup(g: THREE.Group): void {
@@ -631,7 +668,7 @@ export class BossBattleMode implements GameMode {
     this.bossAnimParts = { emissiveMats: [] };
 
     // Sky dome + atmospheric fog
-    this.scene.fog = new THREE.FogExp2(def.fogColor, 0.0024);
+    this.scene.fog = new THREE.FogExp2(def.fogColor, 0.0019);
     const skyTex = createSkyDomeTexture(def.skyTop, def.skyHorizon);
     const skyGeo = new THREE.SphereGeometry(420, 28, 18);
     const skyMat = new THREE.MeshBasicMaterial({
@@ -663,8 +700,8 @@ export class BossBattleMode implements GameMode {
     rimLight.position.set(-40, 42, -def.distanceM - 40);
     this.envGroup.add(rimLight);
 
-    const bossGlow = new THREE.PointLight(def.accentColor, 6.5, 95, 1.4);
-    bossGlow.position.set(0, 18, -def.distanceM + 14);
+    const bossGlow = new THREE.PointLight(def.accentColor, 11.5, 120, 1.35);
+    bossGlow.position.set(0, 24, -def.distanceM + 20);
     this.envGroup.add(bossGlow);
 
     // Tee deck & hitting mat
@@ -678,8 +715,8 @@ export class BossBattleMode implements GameMode {
     const floorMat = new THREE.MeshStandardMaterial({
       map: floorTex ?? undefined,
       color: floorTex ? 0xffffff : def.groundColor,
-      roughness: def.id === "kraken-ship" ? 0.25 : 0.86,
-      metalness: def.id === "kraken-ship" ? 0.45 : 0.08,
+      roughness: def.id === "kraken-ship" ? 0.42 : 0.86,
+      metalness: def.id === "kraken-ship" ? 0.28 : 0.08,
     });
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.position.set(0, -0.05, -105);
@@ -704,18 +741,21 @@ export class BossBattleMode implements GameMode {
     this.bossRoot.position.set(0, 0, -def.distanceM);
     this.bossRoot.rotation.set(0, 0, 0);
 
-    if (def.id === "mega-robot") {
-      this.buildRobotArenaProps(def);
-      this.buildMegaRobotModel();
-    } else if (def.id === "fire-dragon") {
-      this.buildDragonArenaProps(def);
-      this.buildFireDragonModel();
+    if (def.id === "bell-titan") {
+      buildBellTitanArena(this.envGroup, this.bossAnimParts, def.distanceM);
+      buildBellTitanModel(this.bossRoot, this.bossAnimParts);
     } else if (def.id === "zombot") {
-      this.buildZombotArenaProps(def);
-      this.buildZombotModel();
+      buildZombotArena(this.envGroup, this.bossAnimParts, def.distanceM);
+      buildZombotModel(this.bossRoot, this.bossAnimParts);
+    } else if (def.id === "mega-robot") {
+      buildRobotArena(this.envGroup, this.bossAnimParts, def.distanceM);
+      buildMegaRobotModel(this.bossRoot, this.bossAnimParts);
+    } else if (def.id === "fire-dragon") {
+      buildDragonArena(this.envGroup, this.bossAnimParts, def.distanceM);
+      buildFireDragonModel(this.bossRoot, this.bossAnimParts);
     } else {
-      this.buildKrakenArenaProps(def);
-      this.buildKrakenShipModel();
+      buildKrakenArena(this.envGroup, this.bossAnimParts, def.distanceM);
+      buildKrakenShipModel(this.bossRoot, this.bossAnimParts);
     }
   }
 
@@ -755,518 +795,13 @@ export class BossBattleMode implements GameMode {
     this.envGroup.add(bay);
   }
 
-  private buildRobotArenaProps(def: BossDef): void {
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x1f2430, roughness: 0.9 });
-    const lavaMat = new THREE.MeshStandardMaterial({ color: 0xff5a1f, emissive: 0xff4500, emissiveIntensity: 1.8, roughness: 0.35 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.72 });
-    const cyanGlow = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.8 });
-
-    // Flanking glowing magma rivers
-    for (const side of [-1, 1]) {
-      const river = new THREE.Mesh(new THREE.PlaneGeometry(10, 180), lavaMat);
-      river.rotation.x = -Math.PI / 2;
-      river.position.set(side * 34, 0.02, -90);
-      this.envGroup.add(river);
-
-      // Reactor towers
-      for (const z of [-48, -88, -126]) {
-        const tower = new THREE.Group();
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.4, 24, 10), steelMat);
-        body.position.y = 12;
-        tower.add(body);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(3.8, 0.45, 8, 20), cyanGlow);
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = 18;
-        tower.add(ring);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(3.5, 4.5, 10), rockMat);
-        cap.position.y = 26;
-        tower.add(cap);
-        tower.position.set(side * 46, 0, z);
-        this.envGroup.add(tower);
-      }
-    }
-
-    // Volcanic backdrop ridge behind boss
-    for (let i = -4; i <= 4; i++) {
-      const h = 36 + Math.abs(Math.sin(i * 1.7)) * 28;
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(24, h, 7), rockMat);
-      peak.position.set(i * 26, h * 0.45, -def.distanceM - 45 - Math.abs(i) * 4);
-      this.envGroup.add(peak);
-    }
-  }
-
-  private buildMegaRobotModel(): void {
-    const steelDark = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.36, metalness: 0.78 });
-    const steelMid = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.32, metalness: 0.82 });
-    const armorRed = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.35, metalness: 0.55 });
-    const hazardYellow = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45, metalness: 0.35 });
-    const plasmaMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 2.2, roughness: 0.15 });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf97316, emissiveIntensity: 2.4 });
-    this.bossAnimParts.emissiveMats?.push(plasmaMat, eyeMat);
-
-    // Armored legs
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Group();
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.2, 8.2), steelDark);
-      foot.position.set(0, 1.1, 1.0);
-      leg.add(foot);
-      const shin = new THREE.Mesh(new THREE.BoxGeometry(4.2, 8.0, 4.6), steelMid);
-      shin.position.y = 5.6;
-      leg.add(shin);
-      const knee = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 4.8, 12), hazardYellow);
-      knee.rotation.z = Math.PI / 2;
-      knee.position.y = 9.4;
-      leg.add(knee);
-      leg.position.set(side * 5.8, 0, 0);
-      this.bossRoot.add(leg);
-    }
-
-    // Massive chest torso
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(17.5, 13.5, 10.5), steelDark);
-    torso.position.set(0, 15.2, 0);
-    torso.castShadow = true;
-    this.bossRoot.add(torso);
-
-    const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(15.2, 9.5, 2.2), armorRed);
-    chestPlate.position.set(0, 15.6, 4.9);
-    this.bossRoot.add(chestPlate);
-
-    // Glowing plasma reactor core
-    const coreRing = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.7, 10, 24), steelMid);
-    coreRing.position.set(0, 11.2, 5.4);
-    this.bossRoot.add(coreRing);
-    const coreMesh = new THREE.Mesh(new THREE.SphereGeometry(2.8, 20, 16), plasmaMat);
-    coreMesh.position.set(0, 11.2, 5.0);
-    this.bossRoot.add(coreMesh);
-    this.bossAnimParts.coreMesh = coreMesh;
-
-    // Twin shoulder cannons (Left & Right weak spots)
-    const buildArm = (side: number) => {
-      const arm = new THREE.Group();
-      arm.position.set(side * 12.2, 18.2, 0);
-      const pauldron = new THREE.Mesh(new THREE.BoxGeometry(6.2, 5.8, 7.2), armorRed);
-      arm.add(pauldron);
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.2, 9.5, 14), steelMid);
-      barrel.rotation.x = Math.PI / 2;
-      barrel.position.set(side * 2.0, -1.6, 3.2);
-      arm.add(barrel);
-      const muzzle = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.35, 8, 18), plasmaMat);
-      muzzle.position.set(side * 2.0, -1.6, 8.0);
-      arm.add(muzzle);
-      const forearm = new THREE.Mesh(new THREE.BoxGeometry(3.6, 9.0, 3.8), steelDark);
-      forearm.position.set(side * 1.4, -7.2, 0.6);
-      arm.add(forearm);
-      return arm;
-    };
-    const leftArm = buildArm(-1);
-    const rightArm = buildArm(1);
-    this.bossRoot.add(leftArm, rightArm);
-    this.bossAnimParts.leftWingOrArm = leftArm;
-    this.bossAnimParts.rightWingOrArm = rightArm;
-
-    // Head & glowing visor
-    const head = new THREE.Group();
-    head.position.set(0, 24.4, 0.6);
-    const skull = new THREE.Mesh(new THREE.BoxGeometry(8.4, 5.8, 7.0), steelMid);
-    head.add(skull);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.8, 1.0), eyeMat);
-    visor.position.set(0, 0.4, 3.4);
-    head.add(visor);
-    this.bossRoot.add(head);
-    this.bossAnimParts.headOrDome = head;
-
-    // Spinning twin-coil antenna crown
-    const spinner = new THREE.Group();
-    spinner.position.set(0, 28.4, 0.6);
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.9, 4.2, 10), hazardYellow);
-    spinner.add(mast);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.42, 8, 22), plasmaMat);
-    halo.rotation.x = Math.PI / 2;
-    halo.position.y = 1.4;
-    spinner.add(halo);
-    for (const s of [-1, 1]) {
-      const orb = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 10), eyeMat);
-      orb.position.set(s * 3.6, 1.4, 0);
-      spinner.add(orb);
-    }
-    this.bossRoot.add(spinner);
-    this.bossAnimParts.crownSpinner = spinner;
-  }
-
-  private buildDragonArenaProps(def: BossDef): void {
-    const obsidian = new THREE.MeshStandardMaterial({ color: 0x1c141d, roughness: 0.92 });
-    const magma = new THREE.MeshStandardMaterial({ color: 0xff6b1a, emissive: 0xff3d00, emissiveIntensity: 2.0 });
-    const stone = new THREE.MeshStandardMaterial({ color: 0x3b2f2f, roughness: 0.88 });
-
-    for (const side of [-1, 1]) {
-      // Glowing lava pools along canyon walls
-      const lava = new THREE.Mesh(new THREE.PlaneGeometry(14, 175), magma);
-      lava.rotation.x = -Math.PI / 2;
-      lava.position.set(side * 36, 0.03, -95);
-      this.envGroup.add(lava);
-
-      // Ancient stone fortress pillars with flaming braziers
-      for (const z of [-45, -82, -118]) {
-        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.7, 16, 8), stone);
-        pillar.position.set(side * 30, 8, z);
-        this.envGroup.add(pillar);
-        const fire = new THREE.Mesh(new THREE.ConeGeometry(2.4, 5.2, 8), magma);
-        fire.position.set(side * 30, 18.2, z);
-        this.envGroup.add(fire);
-      }
-    }
-
-    // Jagged obsidian canyon peaks
-    for (let i = -5; i <= 5; i++) {
-      const h = 38 + Math.abs(Math.cos(i * 1.4)) * 30;
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(22, h, 6), obsidian);
-      peak.position.set(i * 25, h * 0.45, -def.distanceM - 42 - Math.abs(i) * 5);
-      this.envGroup.add(peak);
-    }
-  }
-
-  private buildFireDragonModel(): void {
-    const scaleRed = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.48, metalness: 0.25 });
-    const scaleDark = new THREE.MeshStandardMaterial({ color: 0x450a0a, roughness: 0.58, metalness: 0.2 });
-    const bellyGold = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.42, metalness: 0.35 });
-    const magmaMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf97316, emissiveIntensity: 2.3, roughness: 0.2 });
-    const hornMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.45 });
-    this.bossAnimParts.emissiveMats?.push(magmaMat);
-
-    // Muscular dragon torso
-    const body = new THREE.Mesh(new THREE.SphereGeometry(9.2, 20, 16), scaleRed);
-    body.scale.set(1.05, 1.35, 0.95);
-    body.position.set(0, 12.5, 0);
-    body.castShadow = true;
-    this.bossRoot.add(body);
-
-    // Golden armored chest plates + glowing magma heart
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(6.8, 16, 14), bellyGold);
-    belly.scale.set(0.95, 1.2, 0.65);
-    belly.position.set(0, 11.8, 4.4);
-    this.bossRoot.add(belly);
-
-    const heart = new THREE.Mesh(new THREE.OctahedronGeometry(3.3, 1), magmaMat);
-    heart.position.set(0, 11.8, 6.2);
-    this.bossRoot.add(heart);
-    this.bossAnimParts.coreMesh = heart;
-
-    // Claws & coiled tail
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.6, 9.5, 10), scaleDark);
-      leg.position.set(side * 7.2, 4.5, 1.8);
-      this.bossRoot.add(leg);
-    }
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(4.2, 22, 10), scaleDark);
-    tail.rotation.x = -Math.PI * 0.42;
-    tail.rotation.z = 0.25;
-    tail.position.set(6.5, 6.5, -10.5);
-    this.bossRoot.add(tail);
-
-    // Giant flapping dragon wings
-    const buildWing = (side: number) => {
-      const wing = new THREE.Group();
-      wing.position.set(side * 7.5, 17.8, -1.2);
-      const spar = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.4, 21, 8), scaleDark);
-      spar.rotation.z = side * -1.18;
-      spar.position.set(side * 9.5, 4.2, 0);
-      wing.add(spar);
-
-      const memShape = new THREE.Shape();
-      memShape.moveTo(0, 0);
-      memShape.lineTo(side * 21, 7.5);
-      memShape.lineTo(side * 16.5, -8.5);
-      memShape.lineTo(side * 8.0, -5.2);
-      memShape.lineTo(0, -10.5);
-      memShape.closePath();
-      const memGeo = new THREE.ShapeGeometry(memShape);
-      const memMat = new THREE.MeshStandardMaterial({
-        color: 0x7f1d1d,
-        emissive: 0x7c2d12,
-        emissiveIntensity: 0.45,
-        side: THREE.DoubleSide,
-        roughness: 0.65,
-      });
-      const membrane = new THREE.Mesh(memGeo, memMat);
-      membrane.position.set(0, 1.5, -0.4);
-      wing.add(membrane);
-
-      const jointGlow = new THREE.Mesh(new THREE.SphereGeometry(2.1, 14, 12), magmaMat);
-      jointGlow.position.set(side * 8.2, 0.2, 1.6);
-      wing.add(jointGlow);
-      return wing;
-    };
-    const leftWing = buildWing(-1);
-    const rightWing = buildWing(1);
-    this.bossRoot.add(leftWing, rightWing);
-    this.bossAnimParts.leftWingOrArm = leftWing;
-    this.bossAnimParts.rightWingOrArm = rightWing;
-
-    // Long neck & horned dragon head
-    const headGroup = new THREE.Group();
-    headGroup.position.set(0, 23.2, 2.5);
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 4.5, 8.5, 12), scaleRed);
-    neck.rotation.x = 0.28;
-    neck.position.set(0, -2.5, -1.2);
-    headGroup.add(neck);
-
-    const skull = new THREE.Mesh(new THREE.BoxGeometry(6.8, 5.2, 9.2), scaleRed);
-    skull.position.set(0, 2.5, 1.5);
-    headGroup.add(skull);
-
-    const maw = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.0, 4.2), magmaMat);
-    maw.position.set(0, 0.8, 4.6);
-    headGroup.add(maw);
-
-    for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), magmaMat);
-      eye.position.set(s * 2.5, 3.6, 5.6);
-      headGroup.add(eye);
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(1.1, 6.8, 8), hornMat);
-      horn.position.set(s * 3.1, 6.6, -0.5);
-      horn.rotation.z = s * -0.35;
-      horn.rotation.x = -0.3;
-      headGroup.add(horn);
-    }
-    this.bossRoot.add(headGroup);
-    this.bossAnimParts.headOrDome = headGroup;
-  }
-
-  private buildZombotArenaProps(def: BossDef): void {
-    // Giant glowing full moon in night sky
-    const moon = new THREE.Mesh(
-      new THREE.SphereGeometry(18, 22, 18),
-      new THREE.MeshBasicMaterial({ color: 0xfef9c3, fog: false }),
-    );
-    moon.position.set(48, 72, -230);
-    this.envGroup.add(moon);
-
-    const fenceMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
-    const slimeMat = new THREE.MeshStandardMaterial({ color: 0x84cc16, emissive: 0x65a30d, emissiveIntensity: 1.5 });
-    const zSkin = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.7 });
-    const zCoat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.85 });
-
-    // Backyard picket fences & glowing slime puddles
-    for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3.2, 130), fenceMat);
-      rail.position.set(side * 28, 1.6, -65);
-      this.envGroup.add(rail);
-
-      for (const z of [-38, -72]) {
-        const puddle = new THREE.Mesh(new THREE.CircleGeometry(5.5, 16), slimeMat);
-        puddle.rotation.x = -Math.PI / 2;
-        puddle.position.set(side * 18, 0.04, z);
-        this.envGroup.add(puddle);
-      }
-    }
-
-    // Bouncing zombie minions flanking the arena
-    const minions: THREE.Object3D[] = [];
-    for (let i = 0; i < 6; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const m = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.4, 1.1), zCoat);
-      body.position.y = 1.6;
-      m.add(body);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 10), zSkin);
-      head.position.y = 3.5;
-      m.add(head);
-      m.position.set(side * (20 + (i % 3) * 3.5), 0, -42 - i * 11);
-      this.envGroup.add(m);
-      minions.push(m);
-    }
-    this.bossAnimParts.minions = minions;
-
-    // Dark spooky hedge wall behind Zombot
-    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x14331d, roughness: 0.95 });
-    const hedge = new THREE.Mesh(new THREE.BoxGeometry(180, 18, 14), hedgeMat);
-    hedge.position.set(0, 9, -def.distanceM - 28);
-    this.envGroup.add(hedge);
-  }
-
-  private buildZombotModel(): void {
-    const mechMetal = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.42, metalness: 0.72 });
-    const mechPurple = new THREE.MeshStandardMaterial({ color: 0x581c87, roughness: 0.4, metalness: 0.45 });
-    const slimeGlow = new THREE.MeshStandardMaterial({ color: 0xa3e635, emissive: 0x84cc16, emissiveIntensity: 2.2 });
-    const brainPink = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xec4899, emissiveIntensity: 0.9, roughness: 0.35 });
-    const domeGlass = new THREE.MeshStandardMaterial({ color: 0xd9f99d, transparent: true, opacity: 0.36, roughness: 0.1, metalness: 0.2 });
-    this.bossAnimParts.emissiveMats?.push(slimeGlow);
-
-    // Legs
-    for (const s of [-1, 1]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(4.8, 9.0, 5.2), mechMetal);
-      leg.position.set(s * 5.6, 4.5, 0);
-      this.bossRoot.add(leg);
-    }
-
-    // Hulking Zombot torso
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(16.0, 12.0, 9.8), mechMetal);
-    torso.position.set(0, 13.8, 0);
-    torso.castShadow = true;
-    this.bossRoot.add(torso);
-
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(16.6, 2.6, 10.4), mechPurple);
-    trim.position.set(0, 18.8, 0);
-    this.bossRoot.add(trim);
-
-    // Slime battery core
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.0, 5.2, 16), slimeGlow);
-    core.rotation.x = Math.PI / 2;
-    core.position.set(0, 10.2, 4.6);
-    this.bossRoot.add(core);
-    this.bossAnimParts.coreMesh = core;
-
-    // Giant armored pounding fists
-    const buildFist = (side: number) => {
-      const arm = new THREE.Group();
-      arm.position.set(side * 12.6, 15.2, 1.5);
-      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(3.4, 14, 12), mechPurple);
-      arm.add(shoulder);
-      const fist = new THREE.Mesh(new THREE.BoxGeometry(5.6, 6.2, 6.4), mechMetal);
-      fist.position.set(side * 0.8, -1.5, 2.8);
-      arm.add(fist);
-      const knuckle = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.6, 1.0), slimeGlow);
-      knuckle.position.set(side * 0.8, -1.5, 6.1);
-      arm.add(knuckle);
-      return arm;
-    };
-    const leftArm = buildFist(-1);
-    const rightArm = buildFist(1);
-    this.bossRoot.add(leftArm, rightArm);
-    this.bossAnimParts.leftWingOrArm = leftArm;
-    this.bossAnimParts.rightWingOrArm = rightArm;
-
-    // Glass brain dome cockpit + glowing green eyes
-    const head = new THREE.Group();
-    head.position.set(0, 22.8, 0.5);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 6.2, 3.2, 16), mechPurple);
-    head.add(collar);
-    const brain = new THREE.Mesh(new THREE.SphereGeometry(3.5, 16, 14), brainPink);
-    brain.scale.set(1.15, 0.88, 1.0);
-    brain.position.y = 2.6;
-    head.add(brain);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(5.2, 20, 16), domeGlass);
-    dome.position.y = 2.4;
-    head.add(dome);
-    for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 10), slimeGlow);
-      eye.position.set(s * 2.4, -0.4, 5.2);
-      head.add(eye);
-    }
-    this.bossRoot.add(head);
-    this.bossAnimParts.headOrDome = head;
-  }
-
-  private buildKrakenArenaProps(def: BossDef): void {
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
-    const lanternMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 2.2 });
-
-    // Jagged coastal sea stacks flanking the cove
-    for (const side of [-1, 1]) {
-      for (const z of [-55, -105, -148]) {
-        const stack = new THREE.Mesh(new THREE.ConeGeometry(16, 36, 7), rockMat);
-        stack.position.set(side * (44 + (z === -105 ? 6 : 0)), 16, z);
-        this.envGroup.add(stack);
-      }
-      // Wooden pier posts near tee
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 4.2, 8), new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 }));
-      post.position.set(side * 6.5, 1.6, -5);
-      this.envGroup.add(post);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), lanternMat);
-      lamp.position.set(side * 6.5, 4.0, -5);
-      this.envGroup.add(lamp);
-    }
-
-    // Horizon storm cliffs
-    for (let i = -3; i <= 3; i++) {
-      const cliff = new THREE.Mesh(new THREE.ConeGeometry(28, 34, 6), rockMat);
-      cliff.position.set(i * 34, 14, -def.distanceM - 55);
-      this.envGroup.add(cliff);
-    }
-  }
-
-  private buildKrakenShipModel(): void {
-    const oakDark = new THREE.MeshStandardMaterial({ color: 0x452715, roughness: 0.78 });
-    const oakTrim = new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.65 });
-    const sailMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.9, side: THREE.DoubleSide });
-    const krakenMat = new THREE.MeshStandardMaterial({ color: 0x6b21a8, roughness: 0.42, metalness: 0.18 });
-    const glowGold = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 2.2 });
-    const glowTeal = new THREE.MeshStandardMaterial({ color: 0x2dd4bf, emissive: 0x14b8a6, emissiveIntensity: 2.0 });
-    this.bossAnimParts.emissiveMats?.push(glowGold, glowTeal);
-
-    const hullGroup = new THREE.Group();
-
-    // Pirate galleon hull
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(22, 10.5, 13), oakDark);
-    hull.position.set(0, 5.2, 0);
-    hull.castShadow = true;
-    hullGroup.add(hull);
-
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(24, 2.2, 14), oakTrim);
-    deck.position.set(0, 11.2, 0);
-    hullGroup.add(deck);
-
-    // Glowing skull figurehead core on the bow
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(3.4, 16, 14), glowGold);
-    skull.position.set(0, 10.5, 6.8);
-    hullGroup.add(skull);
-    this.bossAnimParts.coreMesh = skull;
-
-    // Tall central mast, tattered sails & glowing crow's nest
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, 27, 10), oakTrim);
-    mast.position.set(0, 21, 0);
-    hullGroup.add(mast);
-
-    const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 20, 8), oakTrim);
-    yard.rotation.z = Math.PI / 2;
-    yard.position.set(0, 21.5, 1.0);
-    hullGroup.add(yard);
-
-    const sail = new THREE.Mesh(new THREE.PlaneGeometry(18, 11), sailMat);
-    sail.position.set(0, 17.5, 1.3);
-    hullGroup.add(sail);
-
-    const nest = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 2.6, 3.4, 12), oakDark);
-    nest.position.set(0, 26.8, 0.5);
-    hullGroup.add(nest);
-
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(2.1, 14, 12), glowGold);
-    beacon.position.set(0, 29.0, 0.5);
-    hullGroup.add(beacon);
-
-    this.bossRoot.add(hullGroup);
-    this.bossAnimParts.hullGroup = hullGroup;
-
-    // Writhing giant kraken tentacles on left & right
-    const tentacles: THREE.Object3D[] = [];
-    for (const side of [-1, 1]) {
-      const tent = new THREE.Group();
-      tent.position.set(side * 14.5, 0, 2.5);
-      for (let seg = 0; seg < 6; seg++) {
-        const r = 2.6 - seg * 0.34;
-        const piece = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, 4.2, 10), krakenMat);
-        piece.position.set(side * Math.sin(seg * 0.65) * 2.4, seg * 3.6 + 2.0, Math.cos(seg * 0.5) * 1.4);
-        piece.rotation.z = side * (0.28 - seg * 0.14);
-        tent.add(piece);
-        if (seg === 3) {
-          const orb = new THREE.Mesh(new THREE.SphereGeometry(1.9, 12, 10), glowTeal);
-          orb.position.set(piece.position.x, piece.position.y, piece.position.z + 1.5);
-          tent.add(orb);
-        }
-      }
-      this.bossRoot.add(tent);
-      tentacles.push(tent);
-    }
-    this.bossAnimParts.tentacles = tentacles;
-  }
-
   private rebuildTargetZones(def: BossDef): void {
     this.clearGroup(this.zonesGroup);
     this.zones = [];
     const kids = isKidsMode();
 
     def.zones.forEach((zDef, idx) => {
-      const r = kids ? zDef.radiusKids : zDef.radiusAdult;
+      const r = (kids ? zDef.radiusKids : zDef.radiusAdult) * 0.62;
       const g = new THREE.Group();
       const baseLocal = new THREE.Vector3(zDef.localOffset[0], zDef.localOffset[1], zDef.localOffset[2]);
       g.position.set(baseLocal.x, baseLocal.y, -def.distanceM + baseLocal.z + 3.6);
@@ -1274,38 +809,38 @@ export class BossBattleMode implements GameMode {
       const outerMat = new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.72,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
-      const outerRing = new THREE.Mesh(new THREE.RingGeometry(r * 0.82, r * 1.02, 32), outerMat);
+      const outerRing = new THREE.Mesh(new THREE.RingGeometry(r * 0.88, r * 1.0, 36), outerMat);
       g.add(outerRing);
 
       const innerMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.42,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
-      const innerRing = new THREE.Mesh(new THREE.RingGeometry(r * 0.36, r * 0.48, 24), innerMat);
+      const innerRing = new THREE.Mesh(new THREE.RingGeometry(r * 0.42, r * 0.49, 28), innerMat);
       g.add(innerRing);
 
       const glowMat = new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.05,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       });
-      const glowDisc = new THREE.Mesh(new THREE.CircleGeometry(r * 0.92, 28), glowMat);
+      const glowDisc = new THREE.Mesh(new THREE.CircleGeometry(r * 0.9, 28), glowMat);
       g.add(glowDisc);
 
-      const badgeMat = new THREE.SpriteMaterial({ transparent: true, depthTest: false });
+      const badgeMat = new THREE.SpriteMaterial({ transparent: true, depthTest: false, opacity: 0.92 });
       const badgeSprite = new THREE.Sprite(badgeMat);
-      badgeSprite.scale.set(11.5, 3.0, 1);
-      badgeSprite.position.set(0, r + 2.1, 0);
+      badgeSprite.scale.set(11.0, 2.7, 1);
+      badgeSprite.position.set(0, r + 1.85, 0);
       g.add(badgeSprite);
 
       this.zonesGroup.add(g);
@@ -1882,7 +1417,7 @@ export class BossBattleMode implements GameMode {
   private triggerBossDefeat(): void {
     this.bossDefeated = true;
     this.defeatTimer = 0;
-    const center = new THREE.Vector3(0, 15, -this.bossDef.distanceM);
+    const center = new THREE.Vector3(0, this.bossDef.bodyCenterY, -this.bossDef.distanceM);
 
     // Massive multi-wave 3D explosion
     this.shake.kick(1.1);
@@ -1968,8 +1503,38 @@ export class BossBattleMode implements GameMode {
     }
     if (this.bossAnimParts.minions) {
       this.bossAnimParts.minions.forEach((m, i) => {
-        m.position.y = Math.abs(Math.sin(this.elapsed * 3.8 + i * 1.1)) * 1.6;
+        m.position.y = Math.abs(Math.sin(this.elapsed * 3.8 + i * 1.1)) * 1.8;
       });
+    }
+    if (this.bossAnimParts.bellClapper) {
+      this.bossAnimParts.bellClapper.rotation.z = Math.sin(this.elapsed * 2.1 * phaseSpeed) * 0.28;
+    }
+    if (this.bossAnimParts.flailGroup) {
+      this.bossAnimParts.flailGroup.rotation.z = Math.sin(this.elapsed * 1.8 * phaseSpeed) * 0.34;
+      this.bossAnimParts.flailGroup.rotation.x = Math.cos(this.elapsed * 1.4 * phaseSpeed) * 0.16;
+    }
+    if (this.bossAnimParts.joysticks) {
+      this.bossAnimParts.joysticks.forEach((stick, i) => {
+        stick.rotation.x = Math.sin(this.elapsed * 4.5 * phaseSpeed + i * 1.7) * 0.32;
+        stick.rotation.z = Math.cos(this.elapsed * 3.6 * phaseSpeed + i) * 0.18;
+      });
+    }
+    if (this.bossAnimParts.zombossPilot) {
+      this.bossAnimParts.zombossPilot.rotation.z = Math.sin(this.elapsed * 3.2 * phaseSpeed) * 0.1;
+      this.bossAnimParts.zombossPilot.position.y = 4.0 + Math.sin(this.elapsed * 6.4 * phaseSpeed) * 0.25;
+    }
+    if (this.bossAnimParts.jawPivot) {
+      const chomp = Math.max(0, Math.sin(this.elapsed * 2.4 * phaseSpeed)) * 0.28 + this.bossFlinch * 0.35;
+      this.bossAnimParts.jawPivot.rotation.x = chomp;
+    }
+    if (this.bossAnimParts.floatingEmbers) {
+      const posAttr = this.bossAnimParts.floatingEmbers.geometry.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < posAttr.count; i++) {
+        let y = posAttr.getY(i) + safeDt * (3.2 + (i % 5) * 0.65);
+        if (y > 55) y = 1.0;
+        posAttr.setY(i, y);
+      }
+      posAttr.needsUpdate = true;
     }
 
     // Update weak-spot target zones (synced with boss sway + Phase 3 orbital drift on active weakness)
@@ -2044,7 +1609,7 @@ export class BossBattleMode implements GameMode {
         const crossedBossPlane = (this.prevBallPos.z >= bodyZ - bodyR * 0.5 && currPos.z <= bodyZ + bodyR * 0.5);
         const dx = currPos.x - swayX;
         const dz = currPos.z - bodyZ;
-        if ((crossedBossPlane && Math.abs(dx) <= bodyR && currPos.y >= 0 && currPos.y <= 30) || (dx * dx + dz * dz <= bodyR * bodyR && currPos.y >= 0 && currPos.y <= 30)) {
+        if ((crossedBossPlane && Math.abs(dx) <= bodyR && currPos.y >= 0 && currPos.y <= def.bodyMaxY) || (dx * dx + dz * dz <= bodyR * bodyR && currPos.y >= 0 && currPos.y <= def.bodyMaxY)) {
           this.resolveImpact("body", currPos.clone());
           hitResolved = true;
         }
@@ -2100,8 +1665,8 @@ export class BossBattleMode implements GameMode {
     this.fx.update(safeDt);
     this.shake.update(safeDt);
     const shakeOff = this.shake.offset;
-    this.camera.position.set(shakeOff.x, 3.1 + shakeOff.y, 7.2 + shakeOff.z);
-    this.camera.lookAt(0, 14.5, -def.distanceM);
+    this.camera.position.set(shakeOff.x, 2.8 + shakeOff.y, 10.4 + shakeOff.z);
+    this.camera.lookAt(0, 21.8, -def.distanceM);
   }
 
   render(renderer: THREE.WebGLRenderer): void {
