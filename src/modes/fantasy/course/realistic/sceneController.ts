@@ -229,7 +229,7 @@ export class RealisticSceneController {
       // so the shaded side of a hill stays shaded
       this.frame.fogColor.lerp(GOLDEN_HAZE, 0.55);
       this.frame.fogSunColor.setRGB(1.0, 0.78, 0.5);
-      this.frame.fogDensity = s.fogDensity * 2.1;
+      this.frame.fogDensity = s.fogDensity * 1.3;
       this.dome?.setBiome([s.tint[0] * 1.0, s.tint[1] * 0.86, s.tint[2] * 0.7], false);
     } else {
       this.dome?.setBiome(s.tint, s.mode === "space");

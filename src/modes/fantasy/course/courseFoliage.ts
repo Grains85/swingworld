@@ -152,10 +152,12 @@ function allowsTreeAt(
       if (side < 2 && cl.t < 0.92) return false; // keep left ocean cliff 100% open
       return cl.dist > halfFw + 8.5 && cluster > 0.44;
     case "asymmetric-left":
-      if (side > 3 && cl.t < 0.88) return false; // open right vista
+      // open right vista — in the realistic look a clearing, with the woods standing at the back of it
+      // (a whole bare hillside beside a full-size hole read as an unfinished course)
+      if (side > 3 && cl.t < 0.88) return isRealistic && cl.dist > halfFw + 44 && cluster > 0.42;
       return cl.dist > halfFw + 5.0 && cluster > 0.36;
     case "asymmetric-right":
-      if (side < -3 && cl.t < 0.88) return false; // open left vista (lake/ravine)
+      if (side < -3 && cl.t < 0.88) return isRealistic && cl.dist > halfFw + 44 && cluster > 0.42; // open left vista (lake/ravine)
       return cl.dist > halfFw + 5.0 && cluster > 0.36;
     case "island-archipelago":
       return cl.dist > halfFw + 5.5 && cl.dist < halfFw + 22 && cluster > 0.46;
@@ -1888,7 +1890,10 @@ function buildRealisticCourseFoliage(
   // Zone B: Dense forested hillside carpet behind the green and across elevated ridges
   const cosH = Math.cos(field.teeHeading);
   const sinH = Math.sin(field.teeHeading);
-  const hillTarget = Math.round((isAutumn ? 440 : 290) * density);
+  // The counts were set for holes of about 150 m; a full-size hole has two or three times the ground
+  // to wooded, so the woods grow with the hole instead of thinning out.
+  const sizeK = Math.min(2.5, Math.max(1, (hole.distanceM + 120) / 290));
+  const hillTarget = Math.round((isAutumn ? 440 : 290) * density * sizeK);
   let hillAdded = 0;
   for (let attempt = 0; attempt < hillTarget * 5 && hillAdded < hillTarget; attempt++) {
     const forward = -12 + rng() * (hole.distanceM + 95);
@@ -1914,7 +1919,7 @@ function buildRealisticCourseFoliage(
   }
 
   // Zone C: General parkland woods filling remaining outer rough
-  const totalTarget = Math.round((isAutumn ? 760 : 520) * density);
+  const totalTarget = Math.round((isAutumn ? 760 : 520) * density * sizeK);
   for (let attempt = 0; attempt < totalTarget * 5 && trees.length < totalTarget; attempt++) {
     const x = bounds.minX + 6 + rng() * (bounds.maxX - bounds.minX - 12);
     const z = bounds.minZ + 6 + rng() * (bounds.maxZ - bounds.minZ - 12);
