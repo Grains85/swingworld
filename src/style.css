@@ -2395,6 +2395,15 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
   font-size: clamp(1.15rem, 1.35vw, 1.45rem);
 }
 
+/* four categories sit as two rows of two beside the golf card, not three and a stray one */
+.gs-mini-grid:has(> .gs-card:nth-child(4):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.gs-cards.gs-cards-home .gs-mini-grid:has(> .gs-card:nth-child(4):last-child) .gs-card {
+  aspect-ratio: 16 / 8.6;
+}
+
 /* ============================================================================
    4-Style Course Selector (Sommar / Höst / Tecknat / Block)
    ============================================================================ */

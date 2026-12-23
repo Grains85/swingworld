@@ -11,7 +11,7 @@ export const WORLD_CATALOG: Catalog = {
       tagline: "Välj ditt äventyr — klicka på ett kort eller slå golfbollen rakt mot det",
       background: "/menu/world.jpg",
       blink: "/menu/world-blink.jpg",
-      children: ["fantasy-golf", "pony-world", "sports", "bowling", "blocks", "robot-zombie", "dart"],
+      children: ["fantasy-golf", "pony-world", "sports", "blocks", "robot-zombie"],
     },
     "fantasy-golf": {
       id: "fantasy-golf",
@@ -38,10 +38,10 @@ export const WORLD_CATALOG: Catalog = {
     },
     sports: {
       id: "sports",
-      name: "Bollsport",
-      tagline: "Fotboll, bandy och ishockey — sätt press på målvakten i arenan",
+      name: "Sport",
+      tagline: "Fotboll, bandy, ishockey, bowling och dart — fem sporter, samma klubba",
       background: "/menu/arena.jpg",
-      children: ["football", "bandy", "hockey"],
+      children: ["football", "bandy", "hockey", "bowling", "dart"],
     },
     "robot-zombie": {
       id: "robot-zombie",

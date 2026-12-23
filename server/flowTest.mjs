@@ -184,7 +184,7 @@ async function menuPick(index) {
 
 // 0. Root menu checks (GSPro 5-card Home screen)
 assert.equal(game.navigator.view().groupId, "world");
-assert.equal(game.navigator.view().choices.length, 7);
+assert.equal(game.navigator.view().choices.length, 5);
 assert.equal(game.choice.left, "Golf");
 await unknownShot();
 assert.equal(game.choice.left, "Golf");
@@ -316,7 +316,7 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 4. ROBOTTÅGET: 5 shots -> results -> Robotfältet & Zombietåget
-await menuPick(5); // Robotar & Zombies
+await menuPick(4); // Robotar & Zombies
 await menuPick(1); // Robottåget (index 0 is now Boss-läge)
 assert.equal(game.mode.id, "train");
 await shot("straight");
@@ -376,7 +376,7 @@ await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
 // 7. BLOCKKAOS: 1-step direct from Home screen
-await menuPick(4); // Blockkaos
+await menuPick(3); // Blockkaos
 assert.equal(game.mode.id, "blocks");
 const blk = game.mode;
 await simShot({ speed: 0.72, direction: 0.08, loft: 0.12 });
@@ -422,7 +422,7 @@ function sampleFlight(mode, getPos) {
 }
 
 // 8. FOTBOLL: real struck flight + physical bounce/curve forgiveness + endless
-await menuPick(2); // Bollsport
+await menuPick(2); // Sport
 assert.equal(game.navigator.view().groupId, "sports");
 await menuPick(0); // Fotboll
 assert.equal(game.mode.id, "football");
@@ -514,7 +514,7 @@ console.log("Fotboll-banor OK:", {
 });
 
 // 9. BANDY: gates + physical bounce/curve forgiveness + endless
-await menuPick(2); // Bollsport
+await menuPick(2); // Sport
 await menuPick(1); // Bandy
 assert.equal(game.mode.id, "bandy");
 const bd = game.mode;
@@ -556,7 +556,7 @@ await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
 // 10. HOCKEY: board bounce + physical bounce/curve forgiveness + endless
-await menuPick(2); // Bollsport
+await menuPick(2); // Sport
 await menuPick(2); // Ishockey
 assert.equal(game.mode.id, "hockey");
 const hk = game.mode;
@@ -600,6 +600,7 @@ await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
 // 11. BOWLING: glowing side bumpers bounce + 50% default / 100% strike toggle + endless
+await menuPick(2); // Sport
 await menuPick(3); // Bowling
 assert.equal(game.mode.id, "bowling");
 const bw = game.mode;
@@ -746,7 +747,7 @@ assert.equal(game.mode.id, "menu");
 
 
 // 16. TRÄDGÅRDSKRIGET: Garden Warfare lawn defense, splash + power-ups + endless waves
-await menuPick(5); // Robotar & Zombies
+await menuPick(4); // Robotar & Zombies
 await menuPick(4); // Trädgårdskriget (shifted by Boss-läge at index 0)
 assert.equal(game.mode.id, "tradgardskriget");
 const gw = game.mode;
@@ -765,7 +766,8 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 17. DART: Championship 501, direct launch from Home screen (index 5)
-await menuPick(6); // Dart
+await menuPick(2); // Sport
+await menuPick(4); // Dart
 assert.equal(game.mode.id, "dart");
 const dart = game.mode;
 assert.equal(dart.match.remaining, 501);

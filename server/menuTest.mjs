@@ -21,13 +21,13 @@ assert(
 
 // Home screen has 6 GSPro-style cards (including Dart)
 const world = presentGroup(createPresentState(WORLD_CATALOG), "world");
-assert.equal(world.choices.length, 7);
+assert.equal(world.choices.length, 5);
 assert.deepEqual(
   world.choices.map((c) => c.id),
-  ["fantasy-golf", "pony-world", "sports", "bowling", "blocks", "robot-zombie", "dart"],
+  ["fantasy-golf", "pony-world", "sports", "blocks", "robot-zombie"],
 );
 assert.equal(world.left.id, "fantasy-golf");
-assert.equal(world.right.id, "dart");
+assert.equal(world.right.id, "robot-zombie");
 
 // Every category screen shows ALL its games on a single page (max 2 steps to any game!)
 const ponyWorld = presentGroup(createPresentState(WORLD_CATALOG), "pony-world");
@@ -38,10 +38,10 @@ assert.deepEqual(
 );
 
 const sports = presentGroup(createPresentState(WORLD_CATALOG), "sports");
-assert.equal(sports.choices.length, 3);
+assert.equal(sports.choices.length, 5);
 assert.deepEqual(
   sports.choices.map((c) => c.id),
-  ["football", "bandy", "hockey"],
+  ["football", "bandy", "hockey", "bowling", "dart"],
 );
 
 const robotZombie = presentGroup(createPresentState(WORLD_CATALOG), "robot-zombie");
@@ -57,9 +57,7 @@ assert.equal(nav.onUnknown().type, "ignore");
 assert.equal(nav.view().groupId, "world");
 
 // 1-step direct launches from Home
-assert.equal(nav.onChoice(3).game.id, "bowling");
-assert.equal(nav.onChoice(4).game.id, "blocks");
-assert.equal(nav.onChoice(6).game.id, "dart");
+assert.equal(nav.onChoice(3).game.id, "blocks");
 
 // 2-step launches: Home -> Fantasi-golf -> all 5 fantasy worlds
 const fantasyGroup = presentGroup(createPresentState(WORLD_CATALOG), "fantasy-golf");
@@ -85,12 +83,14 @@ for (let i = 0; i < 7; i++) {
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 
-// 2-step launches: Home -> Bollsport -> Fotboll, Bandy, Hockey
+// 2-step launches: Home -> Sport -> Fotboll, Bandy, Hockey
 assert.equal(nav.onChoice(2).type, "move");
 assert.equal(nav.view().groupId, "sports");
 assert.equal(nav.onChoice(0).game.id, "football");
 assert.equal(nav.onChoice(1).game.id, "bandy");
 assert.equal(nav.onChoice(2).game.id, "hockey");
+assert.equal(nav.onChoice(3).game.id, "bowling");
+assert.equal(nav.onChoice(4).game.id, "dart");
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 

@@ -47,10 +47,10 @@ assert.equal(rootEn.name, "Swingworld");
 assert.ok(rootEn.tagline.includes("Choose your adventure"), "Root tagline should be English");
 const rootChoicesEn = new Map(rootEn.choices.map((c) => [c.id, c]));
 assert.equal(rootChoicesEn.get("pony-world")?.name, "Horse & Pony");
-assert.equal(rootChoicesEn.get("sports")?.name, "Ball Sports");
+assert.equal(rootChoicesEn.get("sports")?.name, "Sports");
 assert.equal(rootChoicesEn.get("blocks")?.name, "Block Chaos");
 assert.equal(rootChoicesEn.get("robot-zombie")?.name, "Robots & Zombies");
-assert.equal(rootChoicesEn.get("dart")?.name, "Dart");
+assert.equal(new Map(presentGroup(present, "sports").choices.map((c) => [c.id, c])).get("dart")?.name, "Dart");
 
 const ponyEn = presentGroup(present, "pony-world");
 assert.equal(ponyEn.name, "Horse & Pony");
@@ -90,7 +90,7 @@ assert.deepEqual(events, ["en", "sv"]);
 const rootSv = presentGroup(present, "world");
 const rootChoicesSv = new Map(rootSv.choices.map((c) => [c.id, c]));
 assert.equal(rootChoicesSv.get("pony-world")?.name, "Häst & Ponny");
-assert.equal(rootChoicesSv.get("sports")?.name, "Bollsport");
+assert.equal(rootChoicesSv.get("sports")?.name, "Sport");
 assert.equal(rootChoicesSv.get("blocks")?.name, "Blockkaos");
 
 unsub();

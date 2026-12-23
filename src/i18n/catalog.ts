@@ -20,8 +20,8 @@ export const GROUP_EN: Record<string, LocalizedMeta> = {
     tagline: "Seven cozy and fast-paced pony games — from show jumping to pony spa",
   },
   sports: {
-    name: "Ball Sports",
-    tagline: "Football, bandy, and ice hockey — put the goalkeeper under pressure in the arena",
+    name: "Sports",
+    tagline: "Football, bandy, ice hockey, bowling and darts — five sports, one club",
   },
   "robot-zombie": {
     name: "Robots & Zombies",
