@@ -1,0 +1,129 @@
+import { ASSIST_LEVELS, getBallDynamics, type AssistLevel } from "./ballDynamics";
+
+// ============================================================================
+// Round setup: what the Round Settings screen (shown before every round) lets
+// the players decide beyond the launch options and ball dynamics that already
+// exist - who is playing (name, colour, forgiveness level per player, so a
+// grown-up on Pro and a child on Magnet can share a round), mulligans, the
+// stroke cap, the time of day and whether the course characters are out.
+// Pure state with persistence; the course engine reads it when a round starts.
+// ============================================================================
+
+export type TimeOfDay = "morning" | "afternoon" | "evening";
+export const TIMES_OF_DAY: readonly TimeOfDay[] = ["morning", "afternoon", "evening"];
+
+/** Strokes over par at which a hole is conceded; "auto" = par + 4 with the family rules, par + 5 without. */
+export type StrokeCap = "auto" | 3 | 4 | 5 | 6;
+export const STROKE_CAPS: readonly StrokeCap[] = ["auto", 3, 4, 5, 6];
+
+export const PLAYER_COLORS: readonly string[] = ["#f472b6", "#4ade80", "#38bdf8", "#facc15", "#fb923c", "#a78bfa", "#f87171", "#e2e8f0"];
+
+export type RoundPlayer = {
+  /** empty = "Spelare N" */
+  name: string;
+  color: string;
+  /** null = the level picked for everyone (ball dynamics) */
+  assist: AssistLevel | null;
+};
+
+export type RoundSetup = {
+  players: RoundPlayer[];
+  mulligans: boolean;
+  strokeCap: StrokeCap;
+  timeOfDay: TimeOfDay;
+  /** course characters and props in play: robots, zombies, mushrooms, boost pads ... */
+  characters: boolean;
+};
+
+const STORAGE_KEY = "swingworld.roundSetup";
+
+function defaults(): RoundSetup {
+  return {
+    players: [0, 1, 2, 3].map((i) => ({ name: "", color: PLAYER_COLORS[i], assist: null })),
+    mulligans: true,
+    strokeCap: "auto",
+    timeOfDay: "afternoon",
+    characters: true,
+  };
+}
+
+function sanitize(raw: unknown): RoundSetup {
+  const d = defaults();
+  if (typeof raw !== "object" || raw === null) return d;
+  const r = raw as Partial<RoundSetup>;
+  if (Array.isArray(r.players)) {
+    for (let i = 0; i < 4; i++) {
+      const p = r.players[i] as Partial<RoundPlayer> | undefined;
+      if (!p) continue;
+      if (typeof p.name === "string") d.players[i].name = p.name.slice(0, 16);
+      if (typeof p.color === "string" && /^#[0-9a-fA-F]{6}$/.test(p.color)) d.players[i].color = p.color;
+      if (p.assist === null || ASSIST_LEVELS.includes(p.assist as AssistLevel)) d.players[i].assist = (p.assist as AssistLevel | null) ?? null;
+    }
+  }
+  if (typeof r.mulligans === "boolean") d.mulligans = r.mulligans;
+  if (STROKE_CAPS.includes(r.strokeCap as StrokeCap)) d.strokeCap = r.strokeCap as StrokeCap;
+  if (TIMES_OF_DAY.includes(r.timeOfDay as TimeOfDay)) d.timeOfDay = r.timeOfDay as TimeOfDay;
+  if (typeof r.characters === "boolean") d.characters = r.characters;
+  return d;
+}
+
+function load(): RoundSetup {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return defaults();
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    return raw ? sanitize(JSON.parse(raw)) : defaults();
+  } catch {
+    return defaults();
+  }
+}
+
+let current = load();
+const listeners = new Set<(s: RoundSetup) => void>();
+
+export function getRoundSetup(): RoundSetup {
+  return current;
+}
+
+export function setRoundSetup(patch: Partial<Omit<RoundSetup, "players">>): RoundSetup {
+  current = sanitize({ ...current, ...patch });
+  save();
+  return current;
+}
+
+export function setRoundPlayer(index: number, patch: Partial<RoundPlayer>): RoundSetup {
+  if (index < 0 || index > 3) return current;
+  const players = current.players.map((p, i) => (i === index ? { ...p, ...patch } : p));
+  current = sanitize({ ...current, players });
+  save();
+  return current;
+}
+
+function save(): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) window.localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+  } catch {
+    // ignore storage restrictions
+  }
+  listeners.forEach((fn) => fn(current));
+}
+
+export function onRoundSetupChange(fn: (s: RoundSetup) => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** Forgiveness level of player `index`: their own if one was picked, otherwise the level set for everyone. */
+export function playerAssistLevel(index: number): AssistLevel {
+  return current.players[index]?.assist ?? getBallDynamics().assist;
+}
+
+/** Name of player `index` as entered, or null to keep the default "Spelare N". */
+export function playerName(index: number): string | null {
+  const n = current.players[index]?.name.trim();
+  return n ? n : null;
+}
+
+/** Strokes over par at which a hole is conceded. */
+export function strokeCapOverPar(familyRules: boolean): number {
+  return current.strokeCap === "auto" ? (familyRules ? 4 : 5) : current.strokeCap;
+}

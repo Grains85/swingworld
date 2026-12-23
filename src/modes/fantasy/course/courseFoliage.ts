@@ -1,6 +1,7 @@
 import { buildBranchingBotanicalForest, buildCourseInstancedGrassField } from "./realisticPipeline";
 import { getRealisticBiomeProfile } from "./realistic/biomeProfiles";
 import { populateRealisticForest } from "./realistic/courseForest";
+import { getRoundSetup } from "./roundSetup";
 import * as THREE from "three";
 import { getRealisticGroundData, type CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, CourseThemeId, SignatureLandmarkKind } from "./courseTypes";
@@ -161,8 +162,10 @@ export function buildCourseFoliage(
     if (theme === "magic-golf" || theme === "space-hop" || theme === "candy-land") {
       buildAmbientParticles(group, field, theme, rng, disposables, updaters);
     }
-    buildCourseLivingWorld(group, field, rng, disposables, updaters);
-    for (const spec of hole.features) {
+    // Round Settings "Karaktärer": the course's creatures and interactive props can be left out
+    const withCharacters = getRoundSetup().characters;
+    if (withCharacters) buildCourseLivingWorld(group, field, rng, disposables, updaters);
+    for (const spec of withCharacters ? hole.features : []) {
       const built = buildCourseFeature(spec, field, disposables);
       group.add(built.group);
       features.push(built);
@@ -261,11 +264,12 @@ export function buildCourseFoliage(
 
   // -------------------------------------------------------------------------
   // 4b. Living Animated World Actors on EVERY Course (Horses, Zombies, Voxel Mobs, Dragons, Pterodactyls, Seagulls, UFOs, Gummy Bears!)
-  buildCourseLivingWorld(group, field, rng, disposables, updaters);
+  const withCharacters = getRoundSetup().characters;
+  if (withCharacters) buildCourseLivingWorld(group, field, rng, disposables, updaters);
 
   // 5. World-Specific Interactive Course Features
   // -------------------------------------------------------------------------
-  for (const spec of hole.features) {
+  for (const spec of withCharacters ? hole.features : []) {
     const built = buildCourseFeature(spec, field, disposables);
     group.add(built.group);
     features.push(built);

@@ -12,6 +12,7 @@ import { realisticView } from "./realistic/viewState";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { getProfileForgiveness } from "../../../core/playerProfile";
+import { getRoundSetup, playerAssistLevel, playerName, strokeCapOverPar } from "./roundSetup";
 import { applyAssistToLaunch, assistProfile, getBallDynamics, GRAVITY_SCALE, onBallDynamicsChange, setBallDynamics, steerTowardsPin, type AssistProfile, type BallDynamics } from "./ballDynamics";
 import { launchFromShot } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
@@ -301,6 +302,7 @@ export class FantasyCourseMode implements GameMode {
       onNextHole: () => this.goToNextHole(),
       onSetPlayerCount: (count) => {
         this.session = setFantasyPlayerCount(this.session, count);
+        this.applyRoster();
         this.loadHole(this.session.currentHole);
         this.hud.showTurnBanner(this.session);
       },
@@ -340,6 +342,7 @@ export class FantasyCourseMode implements GameMode {
     this.hud.setSeason(getSeason(this.defaultSeason()));
     this.applyEnvironmentForVisualStyle();
     this.session = createFantasySession(launchOpts.playerCount, this.cfg.holes.length);
+    this.applyRoster();
     const startIdx = Math.max(0, Math.min(this.cfg.holes.length - 1, launchOpts.startHole - 1));
     this.session.currentHole = startIdx;
     this.loadHole(startIdx);
@@ -349,6 +352,7 @@ export class FantasyCourseMode implements GameMode {
   restart(): void {
     const count = this.session.players.length;
     this.session = createFantasySession(count, this.cfg.holes.length);
+    this.applyRoster();
     this.roundStats.reset();
     this.mulligan = null;
     this.mulligansTaken = 0;
@@ -384,6 +388,7 @@ export class FantasyCourseMode implements GameMode {
     }
     // Photoreal renderer: HDRI image based lighting, cascaded sun shadows and its own HDR post chain
     this.realistic.setTheme(this.cfg.id);
+    this.realistic.setTimeOfDay(getRoundSetup().timeOfDay);
     this.realistic.setEnabled(isReal, [this.hemiLight, this.sunLight, this.rimLight]);
   }
 
@@ -790,7 +795,8 @@ export class FantasyCourseMode implements GameMode {
     if (this.flyover) this.stopFlyover();
     // forgiveness level, boost and gravity picked in the in-round menu (see ballDynamics.ts)
     const dyn = getBallDynamics();
-    const assist = assistProfile(dyn.assist);
+    // each player plays on their own level (Round Settings): dad on Pro, the children on Magnet
+    const assist = assistProfile(playerAssistLevel(this.session.activePlayerIndex));
     this.shotAssist = assist;
     const kids = assist.kidsRules;
     const rawLaunch = launchFromShot(event);
@@ -1511,6 +1517,7 @@ export class FantasyCourseMode implements GameMode {
   private renderRoundStats(): void {
     const lie = this.playerLies[this.session.activePlayerIndex];
     const canMulligan =
+      getRoundSetup().mulligans &&
       this.mulligan !== null &&
       !this.inFlight &&
       !this.session.roundFinished &&
@@ -1521,14 +1528,23 @@ export class FantasyCourseMode implements GameMode {
     this.hud.setCanMulligan(canMulligan);
   }
 
+  /** Names and colours from Round Settings onto the players of this round. */
+  private applyRoster(): void {
+    const roster = getRoundSetup().players;
+    this.session.players.forEach((p, i) => {
+      p.name = playerName(i) ?? p.name;
+      if (roster[i]) p.color = roster[i].color;
+    });
+  }
+
   /** The family rules of the old Barn mode apply from forgiveness level 3 (Familj / Barn) upwards. */
   private kidsRules(): boolean {
-    return assistProfile(getBallDynamics().assist).kidsRules;
+    return assistProfile(playerAssistLevel(this.session?.activePlayerIndex ?? 0)).kidsRules;
   }
 
   /** Stroke cap on a hole (par + 4 with the family rules, par + 5 without), so nobody ever gets stuck. */
   private maxStrokes(): number {
-    return this.field.hole.par + (this.kidsRules() ? 4 : 5);
+    return this.field.hole.par + strokeCapOverPar(this.kidsRules());
   }
 
   // ---------------------------------------------------------------------------
@@ -1730,6 +1746,7 @@ export class FantasyCourseMode implements GameMode {
   /** Replay the last shot from where it was hit (single player rounds). */
   private takeMulligan(): void {
     const m = this.mulligan;
+    if (!getRoundSetup().mulligans) return;
     if (!m || this.inFlight || this.session.players.length !== 1 || m.hole !== this.field.hole.holeNumber) return;
     const lie = this.playerLies[m.player];
     if (!lie || lie.holed) return;

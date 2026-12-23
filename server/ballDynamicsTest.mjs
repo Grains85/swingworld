@@ -116,6 +116,32 @@ const v2 = { x: 0, y: 0, z: 0 };
 D.steerTowardsPin(v2, 30, -40, 0, 1 / 60, true);
 assert.deepEqual(v2, { x: 0, y: 0, z: 0 }, "no magnet, no pull");
 
+// ---- round setup: per-player levels, names, stroke cap (Round Settings screen) ----
+const R = await import("../src/modes/fantasy/course/roundSetup.ts");
+assert.equal(R.getRoundSetup().players.length, 4);
+assert.equal(R.getRoundSetup().mulligans, true);
+assert.equal(R.getRoundSetup().characters, true);
+assert.equal(R.getRoundSetup().timeOfDay, "afternoon");
+assert.equal(R.playerName(0), null, "an empty name keeps the default Spelare 1");
+D.setBallDynamics({ assist: 2 });
+assert.equal(R.playerAssistLevel(0), 2, "a player without a level of their own follows the level set for everyone");
+R.setRoundPlayer(0, { name: "  Pappa ", assist: 1 });
+R.setRoundPlayer(1, { name: "Ella", assist: 5 });
+assert.equal(R.playerName(0), "Pappa");
+assert.deepEqual([R.playerAssistLevel(0), R.playerAssistLevel(1), R.playerAssistLevel(2)], [1, 5, 2], "dad on Pro, Ella on Magnet, the third on the common level");
+assert.ok(!D.assistProfile(R.playerAssistLevel(0)).kidsRules && D.assistProfile(R.playerAssistLevel(1)).kidsRules);
+assert.equal(R.strokeCapOverPar(true), 4);
+assert.equal(R.strokeCapOverPar(false), 5);
+R.setRoundSetup({ strokeCap: 3, mulligans: false, characters: false, timeOfDay: "evening" });
+assert.equal(R.strokeCapOverPar(false), 3);
+assert.deepEqual([R.getRoundSetup().mulligans, R.getRoundSetup().characters, R.getRoundSetup().timeOfDay], [false, false, "evening"]);
+R.setRoundSetup({ strokeCap: 99, timeOfDay: "midnight" });
+assert.equal(R.getRoundSetup().strokeCap, "auto", "an unknown stroke cap falls back to auto");
+assert.equal(R.getRoundSetup().timeOfDay, "afternoon");
+R.setRoundPlayer(2, { name: "x".repeat(40), color: "red" });
+assert.equal(R.getRoundSetup().players[2].name.length, 16, "names are capped at 16 characters");
+assert.match(R.getRoundSetup().players[2].color, /^#[0-9a-f]{6}$/i, "a colour that is not #rrggbb is refused");
+
 console.log(
   `ballDynamicsTest OK: 4 gravity presets (carry ${D.GRAVITY_PRESETS.map((g) => g + " " + carryAt[g].carry.toFixed(0) + " m").join(", ")}), 5 forgiveness levels ` +
     `(a 20 degree slice at a flag 120 m away finishes ${res.map((r, i) => `L${i + 1} ${r.holed ? "in the hole" : r.miss.toFixed(0) + " m off"}`).join(", ")}), boost 100-160 %, magnet holed ${holed}/${tries} shots from all directions`,

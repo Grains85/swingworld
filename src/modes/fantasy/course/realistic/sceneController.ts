@@ -55,6 +55,8 @@ export class RealisticSceneController {
   private savedEnvironment: THREE.Texture | null = null;
   private savedBackground: THREE.Scene["background"] = null;
   private rotationY = 0;
+  /** Angle between the line of play and the sun (see setSunFromHeading); set by the time of day. */
+  private sunOffAxis = 2.5;
   private lastTime = 0;
   private dt = 1 / 60;
   private lastRenderer: THREE.WebGLRenderer | null = null;
@@ -161,7 +163,7 @@ export class RealisticSceneController {
    *   The default puts the low sun behind the player's shoulder: the hole is front-lit and the tree
    *   shadows rake across the fairway instead of burying the whole corridor in shade.
    */
-  setSunFromHeading(heading: number, offAxis = 2.5): void {
+  setSunFromHeading(heading: number, offAxis = this.sunOffAxis): void {
     const vx = Math.sin(heading);
     const vz = -Math.cos(heading);
     const rx = Math.cos(heading);
@@ -171,6 +173,22 @@ export class RealisticSceneController {
     this.rotationY = skyRotationForSunAzimuth(Math.atan2(sz, sx));
     sunDirectionForRotation(this.rotationY, this.sunDir);
     this.applySun();
+  }
+
+  /**
+   * Time of day (Round Settings). The sky is one captured afternoon, so this moves the sun around
+   * the hole and grades the picture rather than changing the hour of the sky itself:
+   *   morning   - sun to the side and a little ahead, cool clear light
+   *   afternoon - sun over the player's shoulder, the hole front-lit (the default)
+   *   evening   - sun low ahead of the player, the hole against the light in warm colour
+   * Call before setSunFromHeading.
+   */
+  setTimeOfDay(time: "morning" | "afternoon" | "evening"): void {
+    this.sunOffAxis = time === "morning" ? 1.5 : time === "evening" ? 0.6 : 2.5;
+    if (time === "morning") this.frame.whiteBalance.setRGB(0.97, 1.0, 1.07);
+    else if (time === "evening") this.frame.whiteBalance.setRGB(1.1, 0.98, 0.82);
+    else this.frame.whiteBalance.setRGB(1, 1, 1);
+    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (time === "evening" ? 0.93 : 1);
   }
 
   /** Apply per-course biome atmosphere (sky tint / space dome, fog, sun tint, bounce light). */

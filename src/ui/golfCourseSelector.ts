@@ -1,5 +1,6 @@
 import type { MenuChoice, MenuView, PlayableModeId } from "../catalog/types";
 import { COURSE_COPY } from "./courseCopy";
+import { RoundSettingsScreen } from "./roundSettings";
 import { courseLengthLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { getLocale, L, onLocaleChange, setLocale, type Locale } from "../i18n/index";
 import {
@@ -209,6 +210,7 @@ export class GolfCourseSelector {
   private readonly unsubVisualStyle: () => void;
   private readonly unsubSeason: () => void;
 
+  private readonly roundSettings: RoundSettingsScreen;
   private currentView: MenuView | null = null;
   private visible = false;
   private viewMode: "list" | "grid" = "list";
@@ -346,6 +348,15 @@ export class GolfCourseSelector {
     this.viewListBtn = this.q('[data-gsp-view="list"]') as HTMLButtonElement;
     this.viewGridBtn = this.q('[data-gsp-view="grid"]') as HTMLButtonElement;
 
+    this.roundSettings = new RoundSettingsScreen(this.root, {
+      onPlay: () => this.callbacks.onSelectChoice(this.selectedChoiceIndex),
+      onClose: () => {
+        this.syncLaunchControls();
+        this.renderDetails();
+      },
+      onRange: () => this.callbacks.onLaunchMode?.("driving-range"),
+    });
+
     this.bindEvents();
     this.buildStaticControls();
     this.applyLocaleAndState();
@@ -395,13 +406,14 @@ export class GolfCourseSelector {
   }
 
   /** Launch exactly the highlighted course (Play / Spela, Enter). */
+  /** A course was picked: show Round Settings; the round starts from its PLAY button. */
   launchSelected(): void {
-    if (this.optionsOpen) return;
+    if (this.optionsOpen || this.roundSettings.isOpen()) return;
     const view = this.currentView;
     if (!view) return;
     const choice = view.choices[this.selectedChoiceIndex];
     if (!choice || choice.id === "driving-range" || choice.id === "boss-battle") return;
-    this.callbacks.onSelectChoice(this.selectedChoiceIndex);
+    this.roundSettings.open({ id: choice.id, name: choice.name, accent: COURSE_META[choice.id]?.accent });
   }
 
   /** Move the highlight by +/-1 within the filtered list (keyboard arrows). */
@@ -506,7 +518,7 @@ export class GolfCourseSelector {
   private optionsOpen = false;
 
   isOptionsOpen(): boolean {
-    return this.optionsOpen;
+    return this.optionsOpen || this.roundSettings.isOpen();
   }
 
   setOptionsOpen(open: boolean): void {
