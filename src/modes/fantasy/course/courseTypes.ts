@@ -143,6 +143,10 @@ export type GolfHoleSpec = FantasyHoleMeta & {
   terrainLayout?: TerrainLayoutMode;
   /** Optional vegetation distribution style overriding the course default. */
   foliageLayout?: FoliageLayoutMode;
+  /** Block World courses: what kind of block landscape surrounds the hole (see blockField.ts). */
+  blockBiome?: import("./blockField").BlockBiome;
+  /** Block World courses: how far the tee stands above the start of the fairway, on its own tower. */
+  blockTower?: number;
 };
 
 export type TerrainLayoutMode =
@@ -859,8 +863,8 @@ export const BLOCK_VOXEL_PALETTE: CoursePalette = {
   waterRoughness: 0.14,
   fogColor: 0xcbe9ff,
   fogDensity: 0.0014,
-  fogNear: 165,
-  fogFar: 410,
+  fogNear: 250,
+  fogFar: 770,
   skyTop: 0x2478eb,
   skyHorizon: 0xd6f0ff,
   skyBottom: 0x4b7d38,

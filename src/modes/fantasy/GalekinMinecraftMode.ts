@@ -1,7 +1,8 @@
 import type { GameAudio } from "../../core/audio";
 import type { ModeContext } from "../types";
 import { FantasyCourseMode } from "./course/courseEngine";
-import { GALEKIN_MINECRAFT_HOLES } from "./course/realCourses/galekinMinecraft";
+import { GALEKIN_MINECRAFT_HOLES as REAL_LAYOUT_HOLES } from "./course/realCourses/galekinMinecraft";
+import { withBlockWorld } from "./course/blockField";
 
 /**
  * Kingdom of Galekin — Minecraft (18 Holes · Par 72 · 6,197 m)
@@ -19,7 +20,8 @@ import { GALEKIN_MINECRAFT_HOLES } from "./course/realCourses/galekinMinecraft";
  *   - Tecknat (vibrant stylized storybook look + wandering voxel wildlife)
  */
 // The 18 holes are built from a real course layout by scripts/import-real-layouts.mjs.
-export { GALEKIN_MINECRAFT_HOLES };
+// ...and each hole is then set in a Block World of its own: a biome, a tee on a tower (blockField.ts).
+export const GALEKIN_MINECRAFT_HOLES = withBlockWorld(REAL_LAYOUT_HOLES, "galekin-minecraft");
 
 
 export class GalekinMinecraftMode extends FantasyCourseMode {

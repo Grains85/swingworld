@@ -1,3 +1,4 @@
+import { isBlockTheme } from "./blockField";
 import * as THREE from "three";
 import { getGolfLaunchOptions, getSeason, hasExplicitVisualStyle, setSeason, setVisualStyle, type Season, type VisualStyle } from "./golfLaunchOptions";
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
@@ -156,8 +157,9 @@ export class FantasyCourseMode implements GameMode {
     // Seamless AAA Skybox + Soft-Feathered 360-degree Horizon Panorama (zero upper rim seam!)
     this.skyDome = createSkyDome(palette.skyTop, palette.skyHorizon, palette.skyBottom);
     this.skyDome.visible = false; // Let AAA high-res skybox shine cleanly with zero seam!
-    this.visualStyle =
-      cfg.defaultVisualStyle && !hasExplicitVisualStyle()
+    this.visualStyle = isBlockTheme(cfg.id)
+      ? "block"
+      : cfg.defaultVisualStyle && !hasExplicitVisualStyle()
         ? cfg.defaultVisualStyle
         : getGolfLaunchOptions().visualStyle;
     this.scene.add(this.skyDome);
@@ -338,7 +340,10 @@ export class FantasyCourseMode implements GameMode {
     this.ctx.showStats(null);
     this.ctx.showResults(false);
     const launchOpts = getGolfLaunchOptions();
-    const desiredStyle = this.cfg.defaultVisualStyle && !hasExplicitVisualStyle() ? this.cfg.defaultVisualStyle : launchOpts.visualStyle;
+    // the Block World courses are made of blocks whatever look is chosen for the others
+    const desiredStyle = isBlockTheme(this.cfg.id)
+      ? "block"
+      : this.cfg.defaultVisualStyle && !hasExplicitVisualStyle() ? this.cfg.defaultVisualStyle : launchOpts.visualStyle;
     this.visualStyle = desiredStyle;
     this.hud.setVisualStyle(desiredStyle);
     this.hud.setSeason(getSeason(this.defaultSeason()));
@@ -411,6 +416,7 @@ export class FantasyCourseMode implements GameMode {
   }
 
   public switchVisualStyle(style: VisualStyle): void {
+    if (isBlockTheme(this.cfg.id)) return;
     if (this.visualStyle === style) return;
     this.visualStyle = style;
     setVisualStyle(style);
@@ -591,7 +597,9 @@ export class FantasyCourseMode implements GameMode {
     const lookDist = Math.min(48, Math.max(18, Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z) * 0.45));
     const lookX = this.ballPos.x + dirX * lookDist;
     const lookZ = this.ballPos.z + dirZ * lookDist;
-    const lookY = this.field.sampleHeight(lookX, lookZ) + 0.45;
+    // look at the ground ahead, but never more steeply down than a glance: from a tee high on a cliff
+    // the view should take in the hole below, not the turf at your feet
+    const lookY = Math.max(this.field.sampleHeight(lookX, lookZ) + 0.45, this.ballPos.y - lookDist * 0.17);
     this.camLookAt.set(lookX, lookY, lookZ);
 
     if (snapCamera) {
@@ -618,7 +626,9 @@ export class FantasyCourseMode implements GameMode {
     const lookDist = Math.min(68, Math.max(16, Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z) * preset.lookMult));
     const lookX = this.ballPos.x + dirX * lookDist;
     const lookZ = this.ballPos.z + dirZ * lookDist;
-    const lookY = this.field.sampleHeight(lookX, lookZ) + 0.45;
+    // look at the ground ahead, but never more steeply down than a glance: from a tee high on a cliff
+    // the view should take in the hole below, not the turf at your feet
+    const lookY = Math.max(this.field.sampleHeight(lookX, lookZ) + 0.45, this.ballPos.y - lookDist * 0.17);
     this.camLookAt.set(lookX, lookY, lookZ);
   }
 

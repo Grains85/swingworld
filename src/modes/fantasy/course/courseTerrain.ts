@@ -26,6 +26,8 @@ import {
   type GolfHoleSpec,
 } from "./courseTypes";
 import type { VisualStyle } from "./golfLaunchOptions";
+import { BlockField, BlockType, isBlockTheme, type BlockClosest } from "./blockField";
+import { buildBlockWorld, type BuiltBlockWorld } from "./blockWorld";
 import { getSeason } from "./golfLaunchOptions";
 
 type SegSample = {
@@ -71,6 +73,8 @@ export class CourseField {
   readonly teeHeading: number; // radians, angle of initial fairway direction
   readonly pinPos: [number, number];
   readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** The Block World around the hole (Minecraft-style courses only). */
+  readonly block: BlockField | null;
   private readonly seed: number;
 
   constructor(hole: GolfHoleSpec, theme: CourseThemeId) {
@@ -119,6 +123,51 @@ export class CourseField {
       minZ: minZ - 110,
       maxZ: maxZ + 44,
     };
+
+    this.block =
+      isBlockTheme(theme) && hole.blockBiome
+        ? new BlockField({
+            hole,
+            bounds: this.bounds,
+            waterLevel: this.waterLevel,
+            seed: this.seed,
+            closest: (x, z) => this.closestOnCenterline(x, z),
+            ground0: (x, z, cl) => this.corridorGround(x, z, cl),
+            greenNorm: (x, z) => this.greenNormDist(x, z),
+            bunkerNorm: (x, z) => {
+              let m = 9;
+              for (const b of hole.bunkers) m = Math.min(m, this.bunkerNormDist(x, z, b));
+              return m;
+            },
+            waterNorm: (x, z) => {
+              let m = 9;
+              for (const w of hole.waterHazards) m = Math.min(m, this.waterNormDist(x, z, w));
+              return m;
+            },
+            pointAt: (t) => samples[Math.max(0, Math.min(samples.length - 1, Math.round(t * (samples.length - 1))))],
+          })
+        : null;
+  }
+
+  /** Elevation of the fairway line itself at parameter t (a Block World tee stands above it on a tower). */
+  private baseElevation(t: number): number {
+    return lerp(this.hole.teeElevation - (this.hole.blockTower ?? 0), this.hole.greenElevation, smoothstep(0.0, 1.0, t));
+  }
+
+  /** The smooth ground of the playing corridor: base elevation plus the fairway's own roll. */
+  private corridorGround(x: number, z: number, cl: BlockClosest): number {
+    // A fairway that is alive: broad swells you walk up and over, swales and humps of a few tens of
+    // metres between them, and only a little fine texture on top. (On a full-size hole the one long
+    // roll from tee to green was a third of a kilometre from crest to crest — the fairway read as a
+    // flat ribbon.) How strongly it rolls follows the hole's own relief.
+    const rollAmp = Math.min(1.9, Math.max(0.65, this.hole.hillAmplitude / 8.5));
+    return (
+      this.baseElevation(cl.t) +
+      Math.sin(cl.t * Math.PI * 2.5 + this.seed * 0.4) * 0.85 * Math.sin(cl.t * Math.PI) +
+      fbm2(x * 0.045, z * 0.045, this.seed + 7.7) * 1.55 * rollAmp +
+      fbm2(x * 0.115, z * 0.115, this.seed + 3.1) * 0.75 * rollAmp +
+      fbm2(x * 0.55, z * 0.55, this.seed) * 0.22
+    );
   }
 
   /** Closest point on the fairway centerline spline. */
@@ -239,6 +288,12 @@ export class CourseField {
 
     if (cl.dist <= localHalfFw) return "fairway";
 
+    if (this.block && this.block.blend(x, z, cl) > 0.5) {
+      // lava, the void under an island in the sky, and anything under the sea all cost a stroke
+      const c = this.block.at(x, z);
+      if (c.type === BlockType.Lava || c.type === BlockType.Void || c.h < this.waterLevel + 0.2) return "water";
+    }
+
     // Architectural coastal / island / chasm outer drop-offs
     const side = (x - cl.alongX) * (-cl.tz) + (z - cl.alongZ) * cl.tx;
     const coastWobble = 6 * fbm2(x * 0.6, z * 0.6, this.seed + 5);
@@ -263,20 +318,9 @@ export class CourseField {
     const cl = this.closestOnCenterline(x, z);
     const halfFw = this.hole.fairwayWidth * 0.5;
 
-    // 1. Base elevation smoothly interpolated along the hole from tee to green
-    const baseElev = lerp(this.hole.teeElevation, this.hole.greenElevation, smoothstep(0.0, 1.0, cl.t));
-    // A fairway that is alive: broad swells you walk up and over, swales and humps of a few tens of
-    // metres between them, and only a little fine texture on top. (On a full-size hole the one long
-    // roll from tee to green was a third of a kilometre from crest to crest — the fairway read as a
-    // flat ribbon.) How strongly it rolls follows the hole's own relief.
-    const rollAmp = Math.min(1.9, Math.max(0.65, this.hole.hillAmplitude / 8.5));
-    const fairwayRoll =
-      Math.sin(cl.t * Math.PI * 2.5 + this.seed * 0.4) * 0.85 * Math.sin(cl.t * Math.PI) +
-      fbm2(x * 0.045, z * 0.045, this.seed + 7.7) * 1.55 * rollAmp +
-      fbm2(x * 0.115, z * 0.115, this.seed + 3.1) * 0.75 * rollAmp +
-      fbm2(x * 0.55, z * 0.55, this.seed) * 0.22;
-
-    let h = baseElev + fairwayRoll;
+    // 1. Base elevation smoothly interpolated along the hole from tee to green, and the fairway's roll
+    const baseElev = this.baseElevation(cl.t);
+    let h = this.corridorGround(x, z, cl);
 
     // 2. Architectural outer terrain sculpting per course/hole layout (no uniform corridors!)
     const roughBlend = smoothstep(halfFw * 0.85, halfFw + 26, cl.dist);
@@ -292,7 +336,11 @@ export class CourseField {
     const sideSoft = Math.min(8, halfFw * 0.8);
     const flank = (sgnSide: number): number => smoothstep(-sideSoft, sideSoft, sgnSide);
 
-    if (tl === "open-links") {
+    if (this.block) {
+      // Block World: outside the corridor the ground is columns of whole blocks
+      const k = this.block.blend(x, z, cl);
+      if (k > 0) h = lerp(h, this.block.at(x, z).h, k);
+    } else if (tl === "open-links") {
       // Authentic wide-open Scottish links: low rolling coastal dunes, zero corridor walls
       const duneWave = 0.5 + 0.5 * fbm2(x * 0.28, z * 0.28, this.seed + 4.3);
       h += roughBlend * (duneWave * Math.min(4.2, this.hole.hillAmplitude * 0.42) + smoothstep(halfFw + 45, halfFw + 95, cl.dist) * 2.4);
@@ -641,12 +689,20 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
 
   const cosH = Math.cos(field.teeHeading);
   const sinH = Math.sin(field.teeHeading);
+  // Block World: where the ground is drawn as columns of blocks the smooth mesh steps aside
+  const underBlocks = field.block ? new Uint8Array(pos.count) : null;
 
   for (let i = 0; i < pos.count; i++) {
     const wx = pos.getX(i) + centerX;
     const wz = pos.getZ(i) + centerZ;
     const wy = field.sampleHeight(wx, wz);
-    pos.setY(i, wy);
+    if (field.block && underBlocks) {
+      const hy = field.block.hiddenMeshHeight(wx, wz, wy);
+      pos.setY(i, hy);
+      if (hy !== wy) underBlocks[i] = 1;
+    } else {
+      pos.setY(i, wy);
+    }
     if (isRealistic) continue; // photo-PBR splat shader colours the Realistic terrain per pixel
 
     const cl = field.closestOnCenterline(wx, wz);
@@ -762,6 +818,16 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   }
 
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  if (underBlocks && geo.index) {
+    // drop the triangles that lie wholly under the columns: they would only be drawn to be hidden
+    const src = geo.index.array;
+    const kept: number[] = [];
+    for (let i = 0; i < src.length; i += 3) {
+      if (underBlocks[src[i]] && underBlocks[src[i + 1]] && underBlocks[src[i + 2]]) continue;
+      kept.push(src[i], src[i + 1], src[i + 2]);
+    }
+    geo.setIndex(kept);
+  }
   geo.computeVertexNormals();
   disposables.push(geo);
 
@@ -1372,6 +1438,13 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
 
   const flagBasePos = (flagGeo.attributes.position as THREE.BufferAttribute).array.slice();
 
+  let blockWorld: BuiltBlockWorld | null = null;
+  if (field.block) {
+    blockWorld = buildBlockWorld(field);
+    group.add(blockWorld.group);
+    disposables.push(blockWorld);
+  }
+
   return {
     group,
     terrainMesh,
@@ -1383,6 +1456,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
         waterTimeUniform.value = t;
       }
       if (realisticWater) realisticWater.update(t);
+      if (blockWorld) blockWorld.update(t);
       if (waterTex) {
         waterTex.offset.x = (t * 0.035) % 1;
         waterTex.offset.y = (t * 0.022) % 1;

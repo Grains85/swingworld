@@ -1,10 +1,12 @@
 import type { GameAudio } from "../../core/audio";
 import type { ModeContext } from "../types";
 import { FantasyCourseMode } from "./course/courseEngine";
-import { MINECRAFT_GOLF_HOLES } from "./course/realCourses/minecraftGolf";
+import { MINECRAFT_GOLF_HOLES as REAL_LAYOUT_HOLES } from "./course/realCourses/minecraftGolf";
+import { withBlockWorld } from "./course/blockField";
 
 // The 18 holes are built from a real course layout by scripts/import-real-layouts.mjs.
-export { MINECRAFT_GOLF_HOLES };
+// ...and each hole is then set in a Block World of its own: a biome, a tee on a tower (blockField.ts).
+export const MINECRAFT_GOLF_HOLES = withBlockWorld(REAL_LAYOUT_HOLES, "minecraft-golf");
 
 
 export class MinecraftGolfMode extends FantasyCourseMode {

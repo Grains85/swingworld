@@ -92,6 +92,12 @@ export class SwingBus {
 
   emitShot(partial: Omit<ShotEvent, "at">): boolean {
     if (!this.shotOpen) return false;
+    // a shot without real numbers (a garbled reading from a launch monitor, a half-filled test shot)
+    // is no shot: let through, the NaN reached the ball's position and the screen went black
+    if (!Number.isFinite(partial.speed) || !Number.isFinite(partial.direction) || !Number.isFinite(partial.loft)) return false;
+    for (const v of [partial.ballSpeedMs, partial.launchAngle, partial.backspinRpm, partial.sidespinRpm]) {
+      if (v !== undefined && !Number.isFinite(v)) return false;
+    }
     if (!this.ballReadyLatched) {
       if (!this.emitBallReady(partial.source)) return false;
     }

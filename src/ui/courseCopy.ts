@@ -23,10 +23,10 @@ export const COURSE_COPY: Record<string, CourseCopy> = {
     en: "A photoreal parkland course in blazing autumn colour. Tee off from the ridge over a mirror-still lake, between oak, maple and birch, to greens tucked into spruce forest – with golden rough for anyone who misses the fairway.",
   },
   "galekin-minecraft": {
-    pitchSv: "Ett helt kungarike som golfbana",
-    pitchEn: "A whole kingdom as a golf course",
-    sv: "Minecraft-kartan Kingdom of Galekin förvandlad till 18 mästerskapshål: slå förbi borgen, över stenbron, runt fyren och ökentemplet, till oasens ögreen och Netherportalen. Byt utseende när du vill – Block, Sommar, Höst eller Tecknat.",
-    en: "The Minecraft map Kingdom of Galekin turned into 18 championship holes: play past the keep, over the stone bridge, round the lighthouse and the desert temple, to the oasis island green and the Nether Portal. Switch the look whenever you like – Block, Summer, Autumn or Cartoon.",
+    pitchSv: "Ett helt kungarike av block",
+    pitchEn: "A whole kingdom of blocks",
+    sv: "Minecraft-kartan Kingdom of Galekin som 18 mästerskapshål i en riktig blockvärld: slå ut från torn 50 meter upp, genom grottor med glowstone i taket, mellan snöklädda berg, förbi vulkaner med rinnande lava, över öar som svävar i himlen och genom byar med bybor, mulor och järngolem. Aldrig platt.",
+    en: "The Minecraft map Kingdom of Galekin as 18 championship holes in a true block world: tee off from towers 50 metres up, through caves with glowstone in the roof, between snow-capped mountains, past volcanoes running with lava, across islands hanging in the sky and through villages of villagers, mules and iron golems. Never flat.",
   },
   "robot-golf": {
     pitchSv: "Träffa en robot – se den explodera",
@@ -41,10 +41,10 @@ export const COURSE_COPY: Record<string, CourseCopy> = {
     en: "A Swedish summer meadow with red stables, horses trotting past and riding fences to clear. Collect golden apples on the way to the green – the course for everyone who loves ponies.",
   },
   "minecraft-golf": {
-    pitchSv: "Slimeblock, TNT och Netherportal",
-    pitchEn: "Slime blocks, TNT and a Nether Portal",
-    sv: "Kantig blockvärld där slimeplattor studsar bollen, TNT skjuter den vidare och byar kantar fairway. Sista utmaningen: Netherportalen.",
-    en: "A crisp block world where slime pads bounce the ball, TNT blasts it onwards and villages line the fairway. The final challenge: the Nether Portal.",
+    pitchSv: "Utslag från himlen, hål i grottor, lava",
+    pitchEn: "Tee off from the sky, play through caves, mind the lava",
+    sv: "En blockvärld på riktigt: varje hål har sin egen miljö – jättehöga utslagstorn, bergspass, vulkaner med lavafall, grottor, byar, öar i himlen, klippkust och randiga mesaberg. Grisar, får, kor, creepers och mulor vandrar längs fairway, och en fyrstråle visar vägen till varje green.",
+    en: "A true block world: every hole has a place of its own – towering tees, mountain passes, volcanoes with lava falls, caves, villages, islands in the sky, sea cliffs and striped mesas. Pigs, sheep, cows, creepers and mules wander beside the fairway, and a beacon marks the way to every green.",
   },
   "pvz-golf": {
     pitchSv: "Försvara gräsmattan – med en golfklubba",

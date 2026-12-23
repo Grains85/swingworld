@@ -14,7 +14,8 @@ const sets = [
   ["magic-golf", "MagicGolfMode", "MAGIC_GOLF_HOLES"],
   ["dino-safari", "DinoSafariMode", "DINO_SAFARI_HOLES"],
   ["pirate-island", "PirateIslandMode", "PIRATE_ISLAND_HOLES"],
-  ["minecraft-golf", "MinecraftGolfMode", "MINECRAFT_GOLF_HOLES"],
+  // (the Block World courses are not here: they are built of whole blocks — walls and steps are the
+  //  point — and are never drawn by the Realistic renderer; server/blockWorldTest.mjs covers them)
   ["pvz-golf", "PvzGolfMode", "PVZ_GOLF_HOLES"],
   ["horse-golf", "HorseGolfMode", "HORSE_GOLF_HOLES"],
   ["robot-golf", "RobotGolfMode", "ROBOT_GOLF_HOLES"],

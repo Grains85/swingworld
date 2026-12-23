@@ -47,8 +47,8 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
     accent: "#10b981",
     lengthLabel: "18 HÅL · PAR 72 · 6 197 M",
     kidRating: "★★★★★",
-    highlightSv: "Klassiska Minecraft-kartan Kingdom of Galekin som 18-håls mästerskapsbana: Borgen Galekin, stenbro, fyr, ökentempel, oas-ögreen & Netherportal — byt utförande fritt (Block / Sommar / Höst / Tecknat)",
-    highlightEn: "Iconic Kingdom of Galekin Minecraft map as an 18-hole championship course: Galekin Keep, stone bridge, lighthouse, desert temple, oasis island green & Nether Portal — switch look freely (Block / Summer / Autumn / Cartoon)",
+    highlightSv: "Minecraft-kartan Kingdom of Galekin som 18-håls mästerskapsbana i en riktig blockvärld: utslagstorn, grottor, vulkaner, svävande öar, byar och mobbar — och Borgen Galekin vid horisonten.",
+    highlightEn: "The Kingdom of Galekin Minecraft map as an 18-hole championship course in a true block world: tee towers, caves, volcanoes, floating islands, villages and mobs — and Galekin Keep on the horizon.",
   },
   "st-andrews": {
     style: "real",
@@ -100,8 +100,8 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
     accent: "#4ade80",
     lengthLabel: "18 HÅL · PAR 72",
     kidRating: "★★★★★",
-    highlightSv: "Pixel-skarp Minecraft-värld med slime-studs, TNT-boost, byar & Netherportal",
-    highlightEn: "Crisp voxel world with slime pads, TNT boosts, villages & Nether Portal",
+    highlightSv: "Riktig blockvärld: skyhöga utslagstorn, grottor, vulkaner med lava, svävande öar, byar och mobbar — plus slime-studs och TNT-boost",
+    highlightEn: "A true block world: sky-high tee towers, caves, volcanoes with lava, floating islands, villages and mobs — plus slime pads and TNT boosts",
   },
   "pvz-golf": {
     style: "garden",

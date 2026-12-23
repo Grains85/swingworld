@@ -279,7 +279,8 @@ export function buildCourseFoliage(
 
   const isBlockStyle = visualStyle === "block";
   if (isBlockStyle || theme === "minecraft-golf" || theme === "galekin-minecraft") {
-    buildVoxelTreesAndClouds(group, treePositions, field, disposables, updaters);
+    // a Block World hole grows its own trees (blockWorld.ts); only the clouds come from here
+    buildVoxelTreesAndClouds(group, field.block ? [] : treePositions, field, disposables, updaters);
   } else if (theme === "dino-safari" || theme === "pirate-island") {
     // Rich tropical mix: ~62% feathered coconut palms + ~38% lush rainforest broadleaf trees
     const palms = treePositions.filter((_, i) => i % 5 !== 0 && i % 5 !== 3);
