@@ -13,8 +13,10 @@ import type { GroundMetrics, RealisticGroundData } from "./groundData";
 
 export type BunkerLipSource = { x: number; z: number; rx: number; rz: number };
 
-/** Normalised bunker distance at which the lip stands (the sand line of the terrain shader is ~0.99). */
-const LIP_NORM = 0.935;
+/** Normalised bunker distance of the sand line drawn by the terrain shader. */
+const SAND_NORM = 0.985;
+/** The sod is cut this far inside the sand line (metres), so the sand always runs in under the lip. */
+const LIP_INSET = 0.1;
 /** Cross-section, from the foot of the soil face to where the lip dissolves into the turf (metres from the edge). */
 const RINGS = [
   { d: 0.018, grass: 0, alpha: 1 }, // foot of the soil face, buried in the sand
@@ -42,20 +44,22 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
   const norm = (x: number, z: number): number => ground.metricsAt(x, z, m).bunkerNorm;
 
   for (const b of bunkers) {
-    if (norm(b.x, b.z) > LIP_NORM * 0.9) continue; // centre is not sand (bunker swallowed by something else)
+    if (norm(b.x, b.z) > SAND_NORM * 0.85) continue; // centre is not sand (bunker swallowed by something else)
     const reach = Math.max(b.rx, b.rz) * 1.6 + 1;
     const perimeter = Math.PI * 2 * Math.sqrt((b.rx * b.rx + b.rz * b.rz) / 2);
     const n = Math.max(48, Math.min(420, Math.ceil(perimeter / 0.2)));
     const s1 = b.x * 0.37 + b.z * 0.11;
     const s2 = b.x * 0.05 - b.z * 0.29;
-    // 1. the cut line: where the bunker distance field crosses LIP_NORM, with hand-cut scallops
+    // 1. the cut line: just inside the sand line of the bunker distance field, with hand-cut scallops
     const ex = new Float32Array(n);
     const ez = new Float32Array(n);
     // false where the sand runs on into an overlapping bunker: there is no edge to dress there
     const edge = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      const target = LIP_NORM + 0.011 * Math.sin(a * 5 + s1) + 0.008 * Math.sin(a * 11 + s2) + 0.005 * Math.sin(a * 23 - s1 * 2);
+      const target = SAND_NORM;
+      // hand-cut scallops, in metres so big and small bunkers get the same edge
+      const inset = LIP_INSET + 0.03 * Math.sin(a * 5 + s1) + 0.02 * Math.sin(a * 11 + s2) + 0.01 * Math.sin(a * 23 - s1 * 2);
       const cx = Math.cos(a);
       const cz = Math.sin(a);
       // walk out from the centre to the first crossing (a neighbouring bunker may lie further along the
@@ -75,6 +79,7 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
         if (norm(b.x + cx * mid, b.z + cz * mid) < target) lo = mid;
         else hi = mid;
       }
+      lo = Math.max(0.05, lo - inset);
       ex[i] = b.x + cx * lo;
       ez[i] = b.z + cz * lo;
     }

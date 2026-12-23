@@ -97,7 +97,7 @@ const FRAG_MAP = /* glsl */ `
   float wTee = 1.0 - smoothstep(-0.05, 0.05, splA.a);
   // grass tufts overhang the bunker lip in ~0.4 m scallops; with sculpted lip geometry the sand runs
   // evenly up to (and under) the lip, which supplies the scallops itself
-  float bN = splA.b + ((nMid - 0.5) * 0.07 + (nHi - 0.5) * 0.025 + (gTex(wxz * 2.7 + 9.1).r - 0.5) * 0.045) * (1.0 - 0.8 * uSculptedLips);
+  float bN = splA.b + ((nMid - 0.5) * 0.07 + (nHi - 0.5) * 0.025 + (gTex(wxz * 2.7 + 9.1).r - 0.5) * 0.045) * (1.0 - 0.95 * uSculptedLips);
   #ifdef REALISTIC_LIP
     // this is the lip ribbon itself: always turf, never sand
     bN = 9.0;
@@ -125,6 +125,10 @@ const FRAG_MAP = /* glsl */ `
   float wFor = smoothstep(0.4, 0.9, forest + (nMid - 0.5) * 0.6 + (nHi - 0.5) * 0.2) * mix(0.26, 0.62, uAutumn);
   float wFes = clamp(smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5 - uFescueBoost * 0.35, 0.68 - uFescueBoost * 0.2, gTex(wxz * 0.09 + 77.0).a) * (0.6 + uFescueBoost * 0.38), 0.0, 0.92);
 
+  #ifdef REALISTIC_LIP
+    // the sod of the lip is living grass whatever lies around it (dune fescue, forest litter, shore)
+    wFes = 0.0; wFor = 0.0; wPeb = 0.0; wMud = 0.0;
+  #endif
   float lw[7];
   lw[1] = (1.0 - wFes) * (1.0 - wFor);
   lw[2] = wFes * (1.0 - wFor);
@@ -210,6 +214,10 @@ const FRAG_MAP = /* glsl */ `
     } else if (i == 1) {
       vec3 semiCol = mix(uRoughColor, uFairwayColor, 0.35);
       vec3 target = mix(uRoughColor, semiCol, wSemi);
+      #ifdef REALISTIC_LIP
+        // bunker edges are kept as a trimmed collar: closer to the mown turf than to the wild rough
+        target = mix(uRoughColor, uFairwayColor, 0.75);
+      #endif
       target *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
       vec3 tinted = terrainRetint(alb, mean, target, clamp(uRetintStrength + 0.12, 0.55, 0.94));
       // keep fallen leaves / dry blades of the scan showing through in the deeper rough
@@ -380,7 +388,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <lights_fragment_end>", FRAG_TURF_LIGHT)
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v10" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v13" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {
