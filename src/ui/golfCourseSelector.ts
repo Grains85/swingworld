@@ -1,4 +1,6 @@
 import type { MenuChoice, MenuView, PlayableModeId } from "../catalog/types";
+import { COURSE_COPY } from "./courseCopy";
+import { courseLengthLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { getLocale, L, onLocaleChange, setLocale, type Locale } from "../i18n/index";
 import {
   getPlayerProfile,
@@ -438,8 +440,11 @@ export class GolfCourseSelector {
     const loc = getLocale();
     const meta = COURSE_META[choice.id];
     const badge = meta ? (loc === "en" ? meta.badgeEn : meta.badgeSv) : "GOLF";
-    const desc = meta ? (loc === "en" ? meta.highlightEn : meta.highlightSv) : (choice.tagline ?? "");
-    const holes = loc === "en" ? "18 HOLES · PAR 72" : (meta?.lengthLabel ?? "18 HÅL · PAR 72");
+    const copy = COURSE_COPY[choice.id];
+    const desc = copy ? (loc === "en" ? copy.en : copy.sv) : meta ? (loc === "en" ? meta.highlightEn : meta.highlightSv) : (choice.tagline ?? "");
+    const pitch = copy ? (loc === "en" ? copy.pitchEn : copy.pitchSv) : "";
+    const holes = courseLengthLabel(choice.id, loc !== "en") ?? (loc === "en" ? "18 HOLES · PAR 72" : (meta?.lengthLabel ?? "18 HÅL · PAR 72"));
+    const layoutHtml = renderCourseLayoutHtml(choice.id, loc !== "en", getGolfLaunchOptions().startHole);
     const playLabel = L(`▶ SPELA ${choice.name.toUpperCase()}`, `▶ PLAY ${choice.name.toUpperCase()}`);
     el.style.setProperty("--course-accent", meta?.accent ?? "#1d8cf8");
     el.dataset.courseId = choice.id;
@@ -451,7 +456,9 @@ export class GolfCourseSelector {
       `<div class="gsp-details-kicker">${L("VALD BANA", "SELECTED COURSE")}</div>`,
       `<h2 class="gsp-details-name" data-gsp-details-name>${choice.name}</h2>`,
       `<div class="gsp-details-meta">${holes} · <span aria-label="Kid-friendly rating">${meta?.kidRating ?? "★★★★★"}</span></div>`,
+      pitch ? `<div class="gsp-details-pitch" data-gsp-details-pitch>${pitch}</div>` : "",
       `<p class="gsp-details-desc">${desc}</p>`,
+      layoutHtml,
       `<button class="gsp-settings-chip" data-gsp-settings-chip type="button">${this.settingsSummary()} <span class="gsp-chip-edit">${L("⚙ Ändra", "⚙ Edit")}</span></button>`,
       `<button class="gsp-details-play" data-gsp-details-play type="button">${playLabel}</button>`,
       meta?.rangeModeId ? `<button class="gsp-details-range" data-gsp-details-range type="button">${loc === "en" ? (meta.rangeTitleEn ?? "Range Mode") : (meta.rangeTitleSv ?? "Range-läge")}</button>` : "",
@@ -461,6 +468,17 @@ export class GolfCourseSelector {
       e.preventDefault();
       e.stopPropagation();
       this.launchSelected();
+    });
+    // a hole of the layout: start the round there
+    el.querySelectorAll<HTMLButtonElement>("[data-gsp-hole-tile]").forEach((tile) => {
+      tile.addEventListener("pointerdown", (e) => {
+        if ((e as PointerEvent).button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setGolfLaunchOptions({ startHole: Number(tile.dataset.gspHoleTile || "1") });
+        this.syncLaunchControls();
+        this.renderDetails();
+      });
     });
     el.querySelector("[data-gsp-settings-chip]")?.addEventListener("pointerdown", (e) => {
       if ((e as PointerEvent).button !== 0) return;
@@ -806,8 +824,10 @@ export class GolfCourseSelector {
 
       const artUrl = getCardArtUrl(choice.id);
       const badge = loc === "en" ? meta.badgeEn : meta.badgeSv;
-      const desc = loc === "en" ? meta.highlightEn : meta.highlightSv;
-      const holesLabel = loc === "en" ? "18 HOLES · PAR 72" : meta.lengthLabel;
+      const copy = COURSE_COPY[choice.id];
+      const desc = copy ? (loc === "en" ? copy.en : copy.sv) : loc === "en" ? meta.highlightEn : meta.highlightSv;
+      const pitch = copy ? (loc === "en" ? copy.pitchEn : copy.pitchSv) : "";
+      const holesLabel = courseLengthLabel(choice.id, loc !== "en") ?? (loc === "en" ? "18 HOLES · PAR 72" : meta.lengthLabel);
 
       row.innerHTML = [
         '<div class="gsp-thumb-wrap">',
@@ -820,6 +840,7 @@ export class GolfCourseSelector {
         `    <span class="gsp-course-stars" aria-label="Kid-friendly rating">${meta.kidRating}</span>`,
         '  </div>',
         `  <div class="gsp-course-meta">${holesLabel}</div>`,
+        pitch ? `  <div class="gsp-course-pitch">${pitch}</div>` : "",
         `  <p class="gsp-course-desc">${desc}</p>`,
         '</div>',
       ].join("\n");

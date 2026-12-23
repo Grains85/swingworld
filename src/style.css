@@ -2416,6 +2416,24 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
   letter-spacing:.04em; color:#fff; background:var(--course-accent,#1d8cf8); box-shadow:0 6px 18px rgba(0,0,0,.35); }
 .gsp-details-play:hover { filter:brightness(1.12); }
 
+/* Select Course: selling pitch + layout of all 18 holes */
+.gsp-details-pitch { font-size:17px; font-weight:800; line-height:1.2; color:#fff; }
+.gsp-course-pitch { font-size:15px; font-weight:800; color:#fff; margin:2px 0 1px; }
+.gsp-layout { display:flex; flex-direction:column; gap:6px; margin-top:4px; padding:10px; border-radius:12px; background:rgba(4,14,24,.55); border:1px solid rgba(255,255,255,.1); }
+.gsp-layout-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:11px; font-weight:800; letter-spacing:.12em; color:var(--course-accent,#1d8cf8); }
+.gsp-layout-sig { font-size:11px; letter-spacing:.02em; font-weight:700; color:#fde68a; text-align:right; }
+.gsp-layout-facts { display:flex; flex-wrap:wrap; gap:4px; }
+.gsp-layout-facts span { font-size:11px; font-weight:700; padding:2px 7px; border-radius:999px; color:rgba(255,255,255,.88); background:rgba(255,255,255,.09); white-space:nowrap; }
+.gsp-layout-grid { display:grid; grid-template-columns:repeat(6, 1fr); gap:4px; }
+.gsp-hole-tile { all:unset; cursor:pointer; position:relative; display:flex; flex-direction:column; align-items:center; border-radius:7px; background:#0f2a1c; border:1px solid rgba(255,255,255,.1); overflow:hidden; }
+.gsp-hole-tile svg { width:100%; height:auto; display:block; }
+.gsp-hole-tile:hover { border-color:rgba(255,255,255,.55); }
+.gsp-hole-tile.signature { border-color:#fbbf24; box-shadow:0 0 0 1px #fbbf24 inset; }
+.gsp-hole-tile.start { border-color:var(--course-accent,#1d8cf8); box-shadow:0 0 0 2px var(--course-accent,#1d8cf8) inset; }
+.gsp-hole-tile-no { position:absolute; top:2px; left:3px; font-size:10px; font-weight:900; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.8); }
+.gsp-hole-tile-meta { width:100%; text-align:center; font-size:8.5px; font-weight:700; padding:1px 0 2px; color:rgba(255,255,255,.82); background:rgba(0,0,0,.35); white-space:nowrap; }
+.gsp-layout-note { font-size:10.5px; color:rgba(255,255,255,.55); }
+
 /* ── Select Course: decluttered layout (minimal top bar + Options drawer) ── */
 .gsp-topbar-min .gsp-top-center { display:flex; align-items:center; gap:18px; }
 .gsp-topbar-min .gsp-title { margin:0; font-size:24px; letter-spacing:0.1em; white-space:nowrap; }
@@ -2424,7 +2442,7 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 .gsp-options-btn:hover, .gsp-options-btn[aria-expanded="true"] { background:rgba(29,140,248,0.25); border-color:#38bdf8; }
 .gsp-course-row { grid-template-columns: 208px 1fr !important; }
 .gsp-thumb-wrap { aspect-ratio:16/10; }
-.gsp-course-desc { display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; }
+.gsp-course-desc { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 .gsp-course-stars { display:none; }
 .gsp-sidebar { padding:24px; }
 .gsp-details-desc { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }

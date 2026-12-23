@@ -1,0 +1,276 @@
+import { CourseField } from "../modes/fantasy/course/courseTerrain";
+import type { CourseThemeId, GolfHoleSpec } from "../modes/fantasy/course/courseTypes";
+import { AUTUMN_RIDGE_HOLES } from "../modes/fantasy/AutumnRidgeMode";
+import { CANDY_LAND_HOLES } from "../modes/fantasy/CandyLandMode";
+import { DINO_SAFARI_HOLES } from "../modes/fantasy/DinoSafariMode";
+import { GALEKIN_MINECRAFT_HOLES } from "../modes/fantasy/GalekinMinecraftMode";
+import { HORSE_GOLF_HOLES } from "../modes/fantasy/HorseGolfMode";
+import { MAGIC_GOLF_HOLES } from "../modes/fantasy/MagicGolfMode";
+import { MINECRAFT_GOLF_HOLES } from "../modes/fantasy/MinecraftGolfMode";
+import { PIRATE_ISLAND_HOLES } from "../modes/fantasy/PirateIslandMode";
+import { PVZ_GOLF_HOLES } from "../modes/fantasy/PvzGolfMode";
+import { ROBOT_GOLF_HOLES } from "../modes/fantasy/RobotGolfMode";
+import { SPACE_HOP_HOLES } from "../modes/fantasy/SpaceHopMode";
+import { PEBBLE_BEACH_HOLES } from "../modes/fantasy/course/realCourses/pebbleBeach";
+import { ST_ANDREWS_HOLES } from "../modes/fantasy/course/realCourses/stAndrews";
+
+// ============================================================================
+// Course layout for the Select Course screen: every hole of a course drawn to
+// one common scale from the same data the game plays on (centre line, fairway
+// width, green, bunkers, water, sea side), so the character of a course - tight
+// or open, straight or dog-legged, wet or dry, long or short - can be read at a
+// glance before it is chosen. Also the facts shown next to it.
+// ============================================================================
+
+const COURSE_HOLES: Record<string, GolfHoleSpec[]> = {
+  "autumn-ridge": AUTUMN_RIDGE_HOLES,
+  "pebble-beach": PEBBLE_BEACH_HOLES,
+  "st-andrews": ST_ANDREWS_HOLES,
+  "galekin-minecraft": GALEKIN_MINECRAFT_HOLES,
+  "magic-golf": MAGIC_GOLF_HOLES,
+  "dino-safari": DINO_SAFARI_HOLES,
+  "pirate-island": PIRATE_ISLAND_HOLES,
+  "minecraft-golf": MINECRAFT_GOLF_HOLES,
+  "pvz-golf": PVZ_GOLF_HOLES,
+  "horse-golf": HORSE_GOLF_HOLES,
+  "robot-golf": ROBOT_GOLF_HOLES,
+  "space-hop": SPACE_HOP_HOLES,
+  "candy-land": CANDY_LAND_HOLES,
+};
+
+export type HoleLayout = {
+  number: number;
+  par: number;
+  lengthM: number;
+  bunkers: number;
+  /** water in play: a pond, burn or lake at the hole, or the sea along it */
+  water: boolean;
+  sea: boolean;
+  /** green minus tee (m): negative plays downhill */
+  elevM: number;
+  /** how far the hole bends away from the straight line tee - green (m) */
+  doglegM: number;
+  /** drawing in metres, tee at (0, 0), green straight "up" (negative y) */
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  body: (scale: number) => string;
+};
+
+export type CourseLayout = {
+  id: string;
+  holes: HoleLayout[];
+  par: number;
+  totalM: number;
+  bunkers: number;
+  waterHoles: number;
+  seaHoles: number;
+  doglegs: number;
+  biggestDropM: number;
+  biggestClimbM: number;
+  longest: number;
+  shortest: number;
+  /** the hole that shows the course at its best (water, sea, height, sand) */
+  signature: number;
+};
+
+const cache = new Map<string, CourseLayout>();
+
+function ellipse(cx: number, cz: number, rx: number, rz: number, rot: number): [number, number][] {
+  const pts: [number, number][] = [];
+  const c = Math.cos(rot);
+  const s = Math.sin(rot);
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const lx = Math.cos(a) * rx;
+    const lz = Math.sin(a) * rz;
+    pts.push([cx + lx * c - lz * s, cz + lx * s + lz * c]);
+  }
+  return pts;
+}
+
+function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
+  const field = new CourseField(hole, id as CourseThemeId);
+  const [tx, tz] = hole.teePos;
+  const [gx, gz] = hole.greenPos;
+  // turn the hole so the green lies straight up from the tee
+  const ang = Math.atan2(gx - tx, -(gz - tz));
+  const ca = Math.cos(ang);
+  const sa = Math.sin(ang);
+  const turn = (x: number, z: number): [number, number] => {
+    const dx = x - tx;
+    const dz = z - tz;
+    return [dx * ca + dz * sa, -dx * sa + dz * ca];
+  };
+  const line = field.samples.map((p) => turn(p.x, p.z));
+  const halfFw = hole.fairwayWidth * 0.5;
+  let minX = -halfFw;
+  let maxX = halfFw;
+  let minY = 0;
+  let maxY = 0;
+  let dogleg = 0;
+  for (const [x, y] of line) {
+    minX = Math.min(minX, x - halfFw);
+    maxX = Math.max(maxX, x + halfFw);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+    dogleg = Math.max(dogleg, Math.abs(x));
+  }
+  minY -= hole.greenRadius + 4;
+  maxY += 6;
+  // hazards that belong to this hole: within reach of its line of play
+  const nearLine = (x: number, z: number, reach: number): boolean => field.closestOnCenterline(x, z).dist < reach;
+  const bunkers = hole.bunkers.filter((b) => nearLine(b.x, b.z, halfFw + 28)).map((b) => ellipse(b.x, b.z, b.rx, b.rz, b.rot ?? 0).map(([x, z]) => turn(x, z)));
+  const waters = hole.waterHazards.filter((w) => nearLine(w.x, w.z, halfFw + Math.max(w.rx, w.rz) + 12)).map((w) => ellipse(w.x, w.z, w.rx, w.rz, w.rot ?? 0).map(([x, z]) => turn(x, z)));
+  for (const poly of [...bunkers, ...waters]) {
+    for (const [x] of poly) {
+      minX = Math.min(minX, Math.max(x, -halfFw - 34));
+      maxX = Math.max(maxX, Math.min(x, halfFw + 34));
+    }
+  }
+  const terrain = field.layout.terrain;
+  const seaSide = terrain === "coastal-right" ? 1 : terrain === "coastal-left" ? -1 : 0;
+  const island = Boolean(hole.coastal) && seaSide === 0;
+  // the sea: a band beyond the rough on the sea side (both sides of an island hole)
+  const seaLine = (side: number): [number, number][] =>
+    field.samples.map((p) => turn(p.x + -p.tz * side * (halfFw + 24 + 30), p.z + p.tx * side * (halfFw + 24 + 30)));
+  const seas = seaSide !== 0 ? [seaLine(seaSide)] : island ? [seaLine(1), seaLine(-1)] : [];
+  if (seaSide > 0 || island) maxX = Math.max(maxX, halfFw + 30);
+  if (seaSide < 0 || island) minX = Math.min(minX, -halfFw - 30);
+  const green = turn(field.pinPos[0], field.pinPos[1]);
+  const greenC = turn(gx, gz);
+
+  const body = (k: number): string => {
+    const P = (pts: [number, number][]): string => pts.map(([x, y]) => `${(x * k).toFixed(1)},${(y * k).toFixed(1)}`).join(" ");
+    const fw = Math.max(2.4, hole.fairwayWidth * k);
+    const out: string[] = [];
+    for (const s of seas) out.push(`<polyline points="${P(s)}" fill="none" stroke="#2f7fc4" stroke-width="${(60 * k).toFixed(1)}" stroke-linecap="butt" opacity="0.9"/>`);
+    // rough corridor, then the mown fairway from the tee box to the apron
+    out.push(`<polyline points="${P(line)}" fill="none" stroke="#1f5a34" stroke-width="${(fw + 40 * k).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>`);
+    for (const w of waters) out.push(`<polygon points="${P(w)}" fill="#3b9be0"/>`);
+    out.push(`<polyline points="${P(line.slice(Math.floor(line.length * 0.07)))}" fill="none" stroke="#58b85c" stroke-width="${fw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    out.push(`<circle cx="${(greenC[0] * k).toFixed(1)}" cy="${(greenC[1] * k).toFixed(1)}" r="${Math.max(2.6, hole.greenRadius * k).toFixed(1)}" fill="#a6ee9a"/>`);
+    for (const b of bunkers) out.push(`<polygon points="${P(b)}" fill="#f3e3b3" stroke="#bfa56a" stroke-width="0.3"/>`);
+    out.push(`<rect x="-1.6" y="-1" width="3.2" height="2" rx="0.5" fill="#ffffff"/>`);
+    out.push(`<circle cx="${(green[0] * k).toFixed(1)}" cy="${(green[1] * k).toFixed(1)}" r="1.1" fill="#ef4444"/>`);
+    return out.join("");
+  };
+  return {
+    number: hole.holeNumber,
+    par: hole.par,
+    lengthM: Math.round(hole.distanceM),
+    bunkers: hole.bunkers.length,
+    water: hole.waterHazards.length > 0 || seaSide !== 0 || island,
+    sea: seaSide !== 0 || island,
+    elevM: Math.round(hole.greenElevation - hole.teeElevation),
+    doglegM: Math.round(dogleg),
+    minX,
+    maxX,
+    minY,
+    maxY,
+    body,
+  };
+}
+
+export function getCourseLayout(id: string): CourseLayout | null {
+  const cached = cache.get(id);
+  if (cached) return cached;
+  const specs = COURSE_HOLES[id];
+  if (!specs) return null;
+  const holes = specs.map((h) => buildHole(id, h));
+  let signature = holes[0]?.number ?? 1;
+  let best = -1;
+  for (const h of holes) {
+    const score = (h.sea ? 3 : 0) + (h.water ? 2 : 0) + Math.abs(h.elevM) / 3 + h.bunkers * 0.25 + Math.min(2, h.doglegM / 20) + (h.par === 3 ? 0.6 : 0);
+    if (score > best) {
+      best = score;
+      signature = h.number;
+    }
+  }
+  const layout: CourseLayout = {
+    id,
+    holes,
+    par: holes.reduce((s, h) => s + h.par, 0),
+    totalM: holes.reduce((s, h) => s + h.lengthM, 0),
+    bunkers: holes.reduce((s, h) => s + h.bunkers, 0),
+    waterHoles: holes.filter((h) => h.water).length,
+    seaHoles: holes.filter((h) => h.sea).length,
+    doglegs: holes.filter((h) => h.doglegM >= 18).length,
+    biggestDropM: Math.max(0, ...holes.map((h) => -h.elevM)),
+    biggestClimbM: Math.max(0, ...holes.map((h) => h.elevM)),
+    longest: holes.reduce((a, h) => (h.lengthM > a.lengthM ? h : a), holes[0]).number,
+    shortest: holes.reduce((a, h) => (h.lengthM < a.lengthM ? h : a), holes[0]).number,
+    signature,
+  };
+  cache.set(id, layout);
+  return layout;
+}
+
+const TILE_W = 52;
+const TILE_H = 92;
+
+/** One hole as an SVG tile; `scale` is shared by all holes of the course (px per metre). */
+function tileSvg(h: HoleLayout, scale: number): string {
+  const w = (h.maxX - h.minX) * scale;
+  // centred sideways, standing on the bottom edge
+  const ox = TILE_W / 2 - (h.minX * scale + w / 2);
+  const oy = TILE_H - 5 - h.maxY * scale;
+  return `<svg viewBox="0 0 ${TILE_W} ${TILE_H}" width="${TILE_W}" height="${TILE_H}" aria-hidden="true"><g transform="translate(${ox.toFixed(1)} ${oy.toFixed(1)})">${h.body(scale)}</g></svg>`;
+}
+
+function thousands(n: number): string {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+}
+
+/** "18 HÅL · PAR 72 · 6 437 M" from the course's own holes. */
+export function courseLengthLabel(id: string, sv: boolean): string | null {
+  const c = getCourseLayout(id);
+  if (!c) return null;
+  return sv ? `${c.holes.length} HÅL · PAR ${c.par} · ${thousands(c.totalM)} M` : `${c.holes.length} HOLES · PAR ${c.par} · ${thousands(c.totalM)} M`;
+}
+
+/** Facts and the 18 hole tiles for the details panel. `startHole` is marked; tiles carry data-gsp-hole-tile. */
+export function renderCourseLayoutHtml(id: string, sv: boolean, startHole: number): string {
+  const c = getCourseLayout(id);
+  if (!c) return "";
+  let scale = Infinity;
+  for (const h of c.holes) {
+    scale = Math.min(scale, (TILE_H - 12) / (h.maxY - h.minY), (TILE_W - 4) / (h.maxX - h.minX));
+  }
+  const facts: string[] = [];
+  facts.push(sv ? `${thousands(c.totalM)} m` : `${thousands(c.totalM)} m`);
+  facts.push(sv ? `${c.bunkers} bunkrar` : `${c.bunkers} bunkers`);
+  if (c.seaHoles > 0) facts.push(sv ? `${c.seaHoles} hål vid havet` : `${c.seaHoles} holes on the sea`);
+  if (c.waterHoles - c.seaHoles > 0) facts.push(sv ? `vatten på ${c.waterHoles - c.seaHoles} hål` : `water on ${c.waterHoles - c.seaHoles} holes`);
+  if (c.doglegs > 0) facts.push(sv ? `${c.doglegs} doglegs` : `${c.doglegs} doglegs`);
+  if (c.biggestDropM >= 4) facts.push(sv ? `störst fall ${c.biggestDropM} m` : `biggest drop ${c.biggestDropM} m`);
+  if (c.biggestClimbM >= 4) facts.push(sv ? `brantaste stigning ${c.biggestClimbM} m` : `steepest climb ${c.biggestClimbM} m`);
+  const sig = c.holes.find((h) => h.number === c.signature);
+  const sigText = sig
+    ? sv
+      ? `Signaturhål: nr ${sig.number} · par ${sig.par} · ${sig.lengthM} m`
+      : `Signature hole: No. ${sig.number} · par ${sig.par} · ${sig.lengthM} m`
+    : "";
+  const tiles = c.holes
+    .map((h) => {
+      const cls = "gsp-hole-tile" + (h.number === c.signature ? " signature" : "") + (h.number === startHole ? " start" : "");
+      const tip = sv
+        ? `Hål ${h.number}: par ${h.par}, ${h.lengthM} m${h.elevM <= -3 ? `, ${-h.elevM} m nedför` : h.elevM >= 3 ? `, ${h.elevM} m uppför` : ""}${h.bunkers ? `, ${h.bunkers} bunkrar` : ""}${h.sea ? ", vid havet" : h.water ? ", vatten" : ""} — klicka för att starta här`
+        : `Hole ${h.number}: par ${h.par}, ${h.lengthM} m${h.elevM <= -3 ? `, ${-h.elevM} m downhill` : h.elevM >= 3 ? `, ${h.elevM} m uphill` : ""}${h.bunkers ? `, ${h.bunkers} bunkers` : ""}${h.sea ? ", on the sea" : h.water ? ", water" : ""} — click to start here`;
+      return (
+        `<button type="button" class="${cls}" data-gsp-hole-tile="${h.number}" title="${tip}">` +
+        `<span class="gsp-hole-tile-no">${h.number}</span>${tileSvg(h, scale)}` +
+        `<span class="gsp-hole-tile-meta">P${h.par} · ${h.lengthM}</span></button>`
+      );
+    })
+    .join("");
+  return (
+    `<div class="gsp-layout" data-gsp-layout>` +
+    `<div class="gsp-layout-head"><span>${sv ? "BANLAYOUT" : "COURSE LAYOUT"}</span><span class="gsp-layout-sig">${sigText}</span></div>` +
+    `<div class="gsp-layout-facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>` +
+    `<div class="gsp-layout-grid">${tiles}</div>` +
+    `<div class="gsp-layout-note">${sv ? "Alla hål i samma skala. Klicka på ett hål för att starta där." : "All holes to the same scale. Click a hole to start there."}</div>` +
+    `</div>`
+  );
+}
