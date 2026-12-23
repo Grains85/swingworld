@@ -218,9 +218,9 @@ vec3 objectNormal;
   // --- colour (same targets as the terrain splat) ---
   vec2 toCamXZ = uTrueCam.xz - tuftC;
   float mowAway = -mowLay * dot(toCamXZ / max(length(toCamXZ), 1e-3), mowDir);
-  vec3 mownCol = vec3(0.058, 0.106, 0.019) * (1.0 + 0.07 * mowAway);
-  mownCol = mix(mownCol, vec3(0.058, 0.118, 0.03), wTee);
-  vec3 roughCol = mix(vec3(0.06, 0.09, 0.028), vec3(0.055, 0.1, 0.026), wSemi);
+  vec3 mownCol = vec3(0.064, 0.103, 0.023) * (1.0 + 0.07 * mowAway);
+  mownCol = mix(mownCol, vec3(0.067, 0.112, 0.028), wTee);
+  vec3 roughCol = mix(vec3(0.044, 0.064, 0.021), vec3(0.052, 0.08, 0.023), wSemi);
   roughCol *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
   vec3 dryCol = uDryGrassColor;
   roughCol = mix(roughCol, dryCol, wFes * 0.85);

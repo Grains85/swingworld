@@ -3,6 +3,7 @@ import { buildGroundData, type GroundMetrics, type RealisticGroundData } from ".
 import { getRealisticBiomeProfile } from "./realistic/biomeProfiles";
 import { createRealisticTerrainMaterial } from "./realistic/terrainMaterial";
 import { buildRealisticBunkerLips } from "./realistic/bunkerLips";
+import { buildRealisticTeeDetails } from "./realistic/teeDetails";
 import { buildRealisticWater, type RealisticWaterHandle } from "./realistic/water";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -780,6 +781,12 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     const lips = buildRealisticBunkerLips(hole.bunkers, realisticGround, lipMaterial.material);
     group.add(lips.mesh);
     disposables.push(lipMaterial, lips);
+  }
+  if (realisticGround && (!realisticBiome || ["parkland", "links", "coastal-cypress"].includes(realisticBiome.foliage.mode))) {
+    // Realistic only: hole sign, bench and ball washer beside the tee (visual, no colliders)
+    const teeDetails = buildRealisticTeeDetails(realisticGround, { teePos: hole.teePos, heading: field.teeHeading, holeNumber: hole.holeNumber, par: hole.par });
+    group.add(teeDetails.group);
+    disposables.push(teeDetails);
   }
 
   // -------------------------------------------------------------------------

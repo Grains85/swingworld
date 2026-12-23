@@ -247,6 +247,23 @@ const FRAG_MAP = /* glsl */ `
   // ... and the overhanging turf shades the sand right under the lip
   tAo *= 1.0 - 0.5 * wSand * smoothstep(0.9, 0.99, bN);
 
+  // tee box wear: divots along the line of play, fresh ones filled with sand and soil, older ones
+  // healing back to a dull green
+  if (wTee > 0.5 && camDist < 60.0) {
+    vec2 dv = vec2(dot(wxz, uStripeDir) / 0.46, dot(wxz, mowDir) / 0.62);
+    vec2 dId = floor(dv);
+    vec2 dRnd = fract(sin(vec2(dot(dId, vec2(127.1, 311.7)), dot(dId, vec2(269.5, 183.3)))) * 43758.5453);
+    float dAge = fract(dRnd.x * 7.31 + dRnd.y * 3.17);
+    vec2 dF = fract(dv) - 0.5 - (dRnd - 0.5) * 0.5;
+    float dShape = length(vec2(dF.x * 0.46 / 0.042, dF.y * 0.62 / (0.085 + 0.05 * dAge)));
+    float dWorn = smoothstep(0.42, 0.62, gTex(wxz * 0.21 + 5.0).g) * smoothstep(0.35, 1.0, -splA.a);
+    float dMask = (1.0 - smoothstep(0.6, 1.0, dShape + (nHi - 0.5) * 0.5)) * step(dRnd.x, 0.34 * dWorn) * (1.0 - smoothstep(35.0, 60.0, camDist));
+    vec3 dCol = mix(vec3(0.2, 0.16, 0.095), tAlb * vec3(0.95, 0.8, 0.6), smoothstep(0.35, 0.8, dAge));
+    tAlb = mix(tAlb, dCol, dMask * 0.85);
+    tRough = mix(tRough, 0.95, dMask);
+    tAo *= 1.0 - 0.25 * dMask;
+  }
+
   // wet shoreline & lake bed
   float wet = hasW * (1.0 - smoothstep(0.03, 0.6, hWater + (nMid - 0.5) * 0.2));
   tAlb *= mix(1.0, 0.46, wet);
@@ -320,9 +337,9 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
     uStripeDir: { value: ground.stripeDir },
     uLayerMean: { value: TERRAIN_LAYERS.map((n) => new THREE.Vector3(...TERRAIN_LAYER_MEAN[n])) },
     uLayerTile: { value: TERRAIN_LAYERS.map((n) => LAYER_TILE_M[n]) },
-    uFairwayColor: { value: new THREE.Vector3(...(biome?.terrain.fairway ?? [0.05, 0.112, 0.02])) },
-    uGreenColor: { value: new THREE.Vector3(...(biome?.terrain.green ?? [0.068, 0.135, 0.036])) },
-    uRoughColor: { value: new THREE.Vector3(...(biome?.terrain.rough ?? [0.056, 0.084, 0.026])) },
+    uFairwayColor: { value: new THREE.Vector3(...(biome?.terrain.fairway ?? [0.064, 0.105, 0.024])) },
+    uGreenColor: { value: new THREE.Vector3(...(biome?.terrain.green ?? [0.072, 0.125, 0.034])) },
+    uRoughColor: { value: new THREE.Vector3(...(biome?.terrain.rough ?? [0.041, 0.06, 0.02])) },
     uFescueTint: { value: new THREE.Vector3(...(biome?.terrain.fescueTint ?? [0.5, 0.48, 0.4])) },
     uSandColor: { value: new THREE.Vector3(...(biome?.terrain.sand ?? [0.5, 0.435, 0.315])) },
     uRetintStrength: { value: biome?.terrain.retintStrength ?? 0.42 },
@@ -343,7 +360,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = terrRoughness;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v8" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v9" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {

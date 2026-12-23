@@ -87,9 +87,11 @@ export type RealisticBiomeProfile = {
 const PARKLAND_BASE: RealisticBiomeProfile = {
   defaultSeason: "summer",
   terrain: {
-    fairway: [0.05, 0.112, 0.02],
-    green: [0.068, 0.135, 0.036],
-    rough: [0.056, 0.084, 0.026],
+    // calibrated against photographs of parkland courses in low sun: turf is a muted olive green,
+    // not emerald, and the rough is clearly darker than the mown grass
+    fairway: [0.064, 0.105, 0.024],
+    green: [0.072, 0.125, 0.034],
+    rough: [0.041, 0.06, 0.02],
     fescueTint: [0.5, 0.48, 0.4],
     sand: [0.5, 0.435, 0.315],
     retintStrength: 0.44,
