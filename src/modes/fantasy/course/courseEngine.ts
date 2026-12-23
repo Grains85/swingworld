@@ -1,0 +1,783 @@
+import * as THREE from "three";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
+import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
+import { isKidsMode } from "../../../core/playerProfile";
+import { launchFromShot } from "../../../physics/launch";
+import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
+import { createGolfBall } from "../../shared/golfBallMesh";
+import type { GameMode, ModeContext } from "../../types";
+import { FantasyFxSystem } from "../fantasyFx";
+import { FantasyHud, type FantasyWorldTheme } from "../fantasyHud";
+import {
+  advanceFantasyHole,
+  advanceToNextPlayer,
+  createFantasySession,
+  getActivePlayer,
+  recordGolfHoleScore,
+  selectFantasyHole,
+  setFantasyPlayerCount,
+  type FantasySession,
+} from "../fantasyMultiplayer";
+import { buildCourseFoliage, type BuiltCourseFoliage } from "./courseFoliage";
+import { buildCourseTerrain, CourseField, type BuiltCourseTerrain } from "./courseTerrain";
+import { COURSE_PALETTES, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
+
+export type FantasyCourseConfig = {
+  id: CourseThemeId;
+  aaaPreset: AaaPreset;
+  hudTheme: FantasyWorldTheme;
+  holes: GolfHoleSpec[];
+  gravityScale?: number; // 0.30 for Space Hop, 1.0 default
+  waterSkipEnabled?: boolean; // true for Pirate Island
+  ballColor?: number;
+};
+
+type PlayerLie = {
+  pos: THREE.Vector3;
+  strokes: number;
+  holed: boolean;
+  bonusPoints: number;
+};
+
+const BASE_GRAVITY = 9.81;
+
+export class FantasyCourseMode implements GameMode {
+  readonly id: CourseThemeId;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+
+  private readonly ctx: ModeContext;
+  private readonly cfg: FantasyCourseConfig;
+  private readonly aaa: AaaSceneHandle;
+  private readonly fx: FantasyFxSystem;
+  private readonly hud: FantasyHud;
+  private readonly shake = new CameraShake();
+  private readonly follow = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.course);
+
+  private readonly sunLight: THREE.DirectionalLight;
+  private readonly hemiLight: THREE.HemisphereLight;
+  private readonly ballMesh: THREE.Mesh;
+  private readonly trailLine: THREE.Line;
+  private readonly trailPts: THREE.Vector3[] = [];
+  private readonly aimLine: THREE.Line;
+
+  private session: FantasySession;
+  private field: CourseField;
+  private builtTerrain: BuiltCourseTerrain | null = null;
+  private builtFoliage: BuiltCourseFoliage | null = null;
+
+  private playerLies: PlayerLie[] = [];
+  private ballPos = new THREE.Vector3();
+  private ballVel = new THREE.Vector3();
+  private safeDropPos = new THREE.Vector3();
+  private inFlight = false;
+  private flightTime = 0;
+  private settleTimer = 0;
+  private nextHoleTimer = 0;
+  private waterSkips = 0;
+  private aimHeading = 0;
+  private elapsed = 0;
+  private shotBonusPoints = 0;
+
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly tmpNormal = new THREE.Vector3();
+  private readonly camTargetPos = new THREE.Vector3();
+  private readonly camLookAt = new THREE.Vector3();
+  private readonly camCurrentLook = new THREE.Vector3();
+
+  constructor(ctx: ModeContext, cfg: FantasyCourseConfig) {
+    this.ctx = ctx;
+    this.cfg = cfg;
+    this.id = cfg.id;
+
+    this.scene = new THREE.Scene();
+    const palette = COURSE_PALETTES[cfg.id];
+    this.scene.fog = new THREE.FogExp2(palette.fogColor, palette.fogDensity);
+
+    this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 650);
+    this.aaa = createAaaSceneHandle(this.scene, cfg.aaaPreset);
+
+    // Enable crisp real-time directional sun shadows
+    if (ctx.renderer?.shadowMap) {
+      ctx.renderer.shadowMap.enabled = true;
+      ctx.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    }
+
+    this.hemiLight = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiIntensity);
+    this.scene.add(this.hemiLight);
+
+    this.sunLight = new THREE.DirectionalLight(palette.sunColor, palette.sunIntensity);
+    this.sunLight.position.set(55, 88, 36);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 10;
+    this.sunLight.shadow.camera.far = 280;
+    this.sunLight.shadow.camera.left = -90;
+    this.sunLight.shadow.camera.right = 90;
+    this.sunLight.shadow.camera.top = 95;
+    this.sunLight.shadow.camera.bottom = -95;
+    this.sunLight.shadow.bias = -0.0005;
+    this.scene.add(this.sunLight);
+    this.scene.add(this.sunLight.target);
+
+    this.fx = new FantasyFxSystem(this.scene);
+
+    // Golf ball mesh (slightly scaled for crisp visibility on 4x3m simulator impact screen)
+    this.ballMesh = createGolfBall(0.14);
+    this.ballMesh.castShadow = true;
+    this.ballMesh.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) obj.castShadow = true;
+    });
+    this.scene.add(this.ballMesh);
+
+    // Shot tracer arc line
+    const trailGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const trailMat = new THREE.LineBasicMaterial({
+      color: cfg.ballColor ?? 0xfef08a,
+      transparent: true,
+      opacity: 0.85,
+    });
+    this.trailLine = new THREE.Line(trailGeo, trailMat);
+    this.trailLine.frustumCulled = false;
+    this.scene.add(this.trailLine);
+
+    // Subtle fairway aim indicator
+    const aimGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const aimMat = new THREE.LineDashedMaterial({
+      color: 0xffffff,
+      dashSize: 1.2,
+      gapSize: 0.9,
+      transparent: true,
+      opacity: 0.55,
+    });
+    this.aimLine = new THREE.Line(aimGeo, aimMat);
+    this.aimLine.frustumCulled = false;
+    this.scene.add(this.aimLine);
+
+    this.session = createFantasySession(1, cfg.holes.length);
+    this.field = new CourseField(cfg.holes[0], cfg.id);
+
+    this.hud = new FantasyHud(cfg.hudTheme, cfg.holes, {
+      onSelectHole: (idx) => this.loadHole(idx),
+      onNextHole: () => this.goToNextHole(),
+      onSetPlayerCount: (count) => {
+        this.session = setFantasyPlayerCount(this.session, count);
+        this.loadHole(this.session.currentHole);
+        this.hud.showTurnBanner(this.session);
+      },
+      onNextPlayer: () => {
+        advanceToNextPlayer(this.session);
+        this.syncBallToActivePlayer(true);
+        this.hud.sync(this.session);
+        this.hud.showTurnBanner(this.session);
+      },
+      onRestart: () => this.restart(),
+      onExitMenu: () => this.ctx.enterWorld(),
+    });
+  }
+
+  start(): void {
+    this.ctx.showStats(null);
+    this.ctx.showResults(false);
+    this.loadHole(0);
+    this.hud.showTurnBanner(this.session);
+  }
+
+  restart(): void {
+    const count = this.session.players.length;
+    this.session = createFantasySession(count, this.cfg.holes.length);
+    this.loadHole(0);
+    this.hud.showTurnBanner(this.session);
+  }
+
+  private loadHole(holeIndex: number): void {
+    const idx = selectFantasyHole(this.session, holeIndex);
+    const hole = this.cfg.holes[idx] ?? this.cfg.holes[0];
+
+    if (this.builtTerrain) {
+      this.scene.remove(this.builtTerrain.group);
+      this.builtTerrain.dispose();
+      this.builtTerrain = null;
+    }
+    if (this.builtFoliage) {
+      this.scene.remove(this.builtFoliage.group);
+      this.builtFoliage.dispose();
+      this.builtFoliage = null;
+    }
+
+    this.field = new CourseField(hole, this.cfg.id);
+    this.builtTerrain = buildCourseTerrain(this.field);
+    this.scene.add(this.builtTerrain.group);
+
+    this.builtFoliage = buildCourseFoliage(this.field);
+    this.scene.add(this.builtFoliage.group);
+
+    // Center shadow frustum over this hole's corridor
+    const midX = (hole.teePos[0] + hole.greenPos[0]) * 0.5;
+    const midZ = (hole.teePos[1] + hole.greenPos[1]) * 0.5;
+    this.sunLight.position.set(midX + 58, 92, midZ + 44);
+    this.sunLight.target.position.set(midX, hole.greenElevation, midZ);
+    this.sunLight.target.updateMatrixWorld();
+
+    // Initialize every player's lie at the tee box
+    const teeY = this.field.sampleHeight(hole.teePos[0], hole.teePos[1]) + 0.16;
+    this.playerLies = this.session.players.map(() => ({
+      pos: new THREE.Vector3(hole.teePos[0], teeY, hole.teePos[1]),
+      strokes: 0,
+      holed: false,
+      bonusPoints: 0,
+    }));
+
+    this.inFlight = false;
+    this.nextHoleTimer = 0;
+    this.settleTimer = 0;
+    this.clearTrail();
+
+    this.syncBallToActivePlayer(true);
+    this.hud.sync(this.session);
+  }
+
+  private getActiveLie(): PlayerLie {
+    return this.playerLies[this.session.activePlayerIndex] ?? this.playerLies[0];
+  }
+
+  /** Computes smart heading from ball toward pin (or dogleg corner if far from green). */
+  private computeAutoAimHeading(fromX: number, fromZ: number): number {
+    const [pinX, pinZ] = this.field.pinPos;
+    const distToPin = Math.hypot(pinX - fromX, pinZ - fromZ);
+    // On doglegs from tee, aim toward the fairway bend ~45% down the hole
+    if (distToPin > 85 && this.field.hole.waypoints.length >= 3) {
+      const mid = this.field.samples[Math.floor(this.field.samples.length * 0.48)];
+      if (Math.hypot(mid.x - fromX, mid.z - fromZ) > 25) {
+        return Math.atan2(mid.x - fromX, -(mid.z - fromZ));
+      }
+    }
+    return Math.atan2(pinX - fromX, -(pinZ - fromZ));
+  }
+
+  private syncBallToActivePlayer(snapCamera: boolean): void {
+    const lie = this.getActiveLie();
+    this.ballPos.copy(lie.pos);
+    this.safeDropPos.copy(lie.pos);
+    this.ballVel.set(0, 0, 0);
+    this.ballMesh.position.copy(this.ballPos);
+
+    this.aimHeading = this.computeAutoAimHeading(this.ballPos.x, this.ballPos.z);
+    this.updateAimLine();
+    this.updateTelemetry();
+
+    const dirX = Math.sin(this.aimHeading);
+    const dirZ = -Math.cos(this.aimHeading);
+    const camX = this.ballPos.x - dirX * 7.2;
+    const camZ = this.ballPos.z - dirZ * 7.2;
+    const groundAtCam = this.field.sampleHeight(camX, camZ);
+    const camY = Math.max(this.ballPos.y + 3.4, groundAtCam + 2.8);
+
+    this.camTargetPos.set(camX, camY, camZ);
+    const lookDist = Math.min(55, Math.max(20, Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z) * 0.55));
+    const lookX = this.ballPos.x + dirX * lookDist;
+    const lookZ = this.ballPos.z + dirZ * lookDist;
+    const lookY = this.field.sampleHeight(lookX, lookZ) + 2.2;
+    this.camLookAt.set(lookX, lookY, lookZ);
+
+    if (snapCamera) {
+      this.camera.position.copy(this.camTargetPos);
+      this.camCurrentLook.copy(this.camLookAt);
+      this.camera.lookAt(this.camCurrentLook);
+    }
+  }
+
+  private updateAimLine(): void {
+    const dirX = Math.sin(this.aimHeading);
+    const dirZ = -Math.cos(this.aimHeading);
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 14; i++) {
+      const d = 1.5 + i * 2.2;
+      const ax = this.ballPos.x + dirX * d;
+      const az = this.ballPos.z + dirZ * d;
+      const ay = this.field.sampleHeight(ax, az) + 0.24;
+      pts.push(new THREE.Vector3(ax, ay, az));
+    }
+    this.aimLine.geometry.setFromPoints(pts);
+    this.aimLine.computeLineDistances();
+    this.aimLine.visible = !this.inFlight;
+  }
+
+  private updateTelemetry(): void {
+    const lie = this.getActiveLie();
+    const [pinX, pinZ] = this.field.pinPos;
+    const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
+    const surf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+    this.hud.setCourseTelemetry({
+      par: this.field.hole.par,
+      stroke: lie.strokes + 1,
+      distanceToPinM: dist,
+      lie: surf,
+    });
+  }
+
+  private clearTrail(): void {
+    this.trailPts.length = 0;
+    this.trailLine.visible = false;
+  }
+
+  private goToNextHole(): void {
+    this.nextHoleTimer = 0;
+    const res = advanceFantasyHole(this.session);
+    if (res.finished) {
+      this.ctx.audio.podiumFanfare();
+      this.hud.openPodium(this.session);
+    } else {
+      this.loadHole(res.hole);
+      this.hud.showTurnBanner(this.session);
+    }
+  }
+
+  onBallReady(_event: BallReadyEvent): void {
+    if (!this.inFlight) {
+      this.syncBallToActivePlayer(false);
+    }
+  }
+
+  onImpact(_event: ShotImpactEvent): void {
+    if (this.cfg.id === "pirate-island") this.ctx.audio.cannonBoom();
+    else if (this.cfg.id === "space-hop") this.ctx.audio.spaceLaunch();
+    else this.ctx.audio.ui();
+  }
+
+  onShot(event: ShotEvent): void {
+    if (this.inFlight || this.session.roundFinished) return;
+    const lie = this.getActiveLie();
+    if (lie.holed) {
+      this.goToNextHole();
+      return;
+    }
+
+    const kids = isKidsMode();
+    const launch = launchFromShot(event);
+    // Gentle distance assist in Barn-läge so kids reach greens cleanly on real golf courses
+    const speedBoost = kids ? 1.15 : 0.96;
+    const spd = Math.max(6, launch.ballSpeedMs * speedBoost);
+    const elev = Math.max(kids ? 0.24 : 0.14, launch.launchAngle);
+    const horiz = Math.cos(elev) * spd;
+    const localVx = Math.sin(launch.direction) * horiz;
+    const localVy = Math.sin(elev) * spd;
+    const localVz = -Math.cos(launch.direction) * horiz;
+
+    // Rotate launch velocity by current aimHeading
+    const cosH = Math.cos(this.aimHeading);
+    const sinH = Math.sin(this.aimHeading);
+    const wx = localVx * cosH - localVz * sinH;
+    const wz = localVx * sinH + localVz * cosH;
+
+    this.ballVel.set(wx, localVy, wz);
+    this.safeDropPos.copy(this.ballPos);
+    lie.strokes += 1;
+    this.inFlight = true;
+    this.flightTime = 0;
+    this.settleTimer = 0;
+    this.waterSkips = 0;
+    this.shotBonusPoints = 0;
+    this.aimLine.visible = false;
+    this.trailPts.length = 0;
+    this.trailPts.push(this.ballPos.clone());
+    this.trailLine.visible = true;
+
+    this.follow.reset();
+    this.shake.kick(0.18);
+    this.updateTelemetry();
+  }
+
+  onCanvasPointer(event: PointerEvent): boolean {
+    if (this.inFlight || !this.builtTerrain) return false;
+    const ndc = new THREE.Vector2(
+      (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
+      -(event.clientY / Math.max(1, window.innerHeight)) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hits = this.raycaster.intersectObject(this.builtTerrain.terrainMesh, false);
+    if (hits.length > 0) {
+      const p = hits[0].point;
+      if (Math.hypot(p.x - this.ballPos.x, p.z - this.ballPos.z) > 4) {
+        this.aimHeading = Math.atan2(p.x - this.ballPos.x, -(p.z - this.ballPos.z));
+        this.updateAimLine();
+        this.syncBallToActivePlayer(false);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  gates(): { ready: boolean; shot: boolean } {
+    return { ready: !this.inFlight, shot: !this.inFlight };
+  }
+
+  update(dt: number): void {
+    const clampedDt = Math.min(dt, 0.05);
+    this.elapsed += clampedDt;
+
+    this.builtTerrain?.update(this.elapsed);
+    this.builtFoliage?.update(this.elapsed);
+    this.fx.update(clampedDt);
+
+    if (this.nextHoleTimer > 0) {
+      this.nextHoleTimer -= clampedDt;
+      if (this.nextHoleTimer <= 0) {
+        this.goToNextHole();
+      }
+    }
+
+    if (this.inFlight) {
+      this.stepFlight(clampedDt);
+    }
+
+    // Smooth camera tracking
+    if (this.inFlight) {
+      const distFromStart = Math.hypot(
+        this.ballPos.x - this.safeDropPos.x,
+        this.ballPos.z - this.safeDropPos.z,
+      );
+      const blend = this.follow.step(clampedDt, distFromStart);
+      const dirX = Math.sin(this.aimHeading);
+      const dirZ = -Math.cos(this.aimHeading);
+      const chasePos = new THREE.Vector3(
+        this.ballPos.x - dirX * 10.5,
+        Math.max(this.ballPos.y + 4.4, this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + 3.8),
+        this.ballPos.z - dirZ * 10.5,
+      );
+      const desired = this.camTargetPos.clone().lerp(chasePos, blend);
+      this.camera.position.lerp(desired, 1 - Math.exp(-5.5 * clampedDt));
+      this.camCurrentLook.lerp(this.ballPos, 1 - Math.exp(-7.5 * clampedDt));
+    } else {
+      this.camera.position.lerp(this.camTargetPos, 1 - Math.exp(-3.8 * clampedDt));
+      this.camCurrentLook.lerp(this.camLookAt, 1 - Math.exp(-4.2 * clampedDt));
+    }
+
+    this.shake.update(clampedDt);
+    const sh = this.shake.offset;
+    this.camera.position.add(sh);
+    this.camera.lookAt(this.camCurrentLook);
+    this.camera.position.sub(sh);
+  }
+
+  private stepFlight(dt: number): void {
+    const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0);
+    const subSteps = 4;
+    const h = dt / subSteps;
+
+    for (let s = 0; s < subSteps; s++) {
+      this.flightTime += h;
+      this.ballVel.y -= gravity * h;
+      // Gentle aerodynamic drag
+      const drag = Math.exp(-0.08 * h);
+      this.ballVel.x *= drag;
+      this.ballVel.z *= drag;
+
+      this.ballPos.addScaledVector(this.ballVel, h);
+
+      // Check interactive fantasy course features
+      this.checkFeatureCollisions(h);
+
+      // Check water surface
+      const surf = this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+      if (surf === "water" && this.ballPos.y <= this.field.waterLevel + 0.16) {
+        const horizSpeed = Math.hypot(this.ballVel.x, this.ballVel.z);
+        if (this.cfg.waterSkipEnabled && horizSpeed > 10.5 && this.waterSkips < 3 && this.ballVel.y < 0) {
+          // Exciting Pirate Cannonball water skip!
+          this.waterSkips++;
+          this.ballPos.y = this.field.waterLevel + 0.18;
+          this.ballVel.y = Math.abs(this.ballVel.y) * 0.56 + 2.8;
+          this.ballVel.x *= 0.86;
+          this.ballVel.z *= 0.86;
+          this.ctx.audio.waterSkip();
+          this.fx.waterPlume(this.ballPos.clone());
+          this.shotBonusPoints += 75;
+          this.hud.showCallout(`VATTENSTUDS ×${this.waterSkips}! 🌊`, `WATER SKIP ×${this.waterSkips}! 🌊`);
+        } else {
+          // Water hazard splash + clean drop
+          this.fx.waterPlume(this.ballPos.clone());
+          this.ctx.audio.waterSkip();
+          const kids = isKidsMode();
+          if (!kids) {
+            this.getActiveLie().strokes += 1;
+            this.hud.showCallout("Vattenhinder! Dropp +1 slag 🌊", "Water hazard! Drop +1 stroke 🌊");
+          } else {
+            this.hud.showCallout("Plask! Fri dropp på fairway 🌊", "Splash! Free drop on fairway 🌊");
+          }
+          // Drop safely back on nearest fairway centerline before water
+          const cl = this.field.closestOnCenterline(this.safeDropPos.x, this.safeDropPos.z);
+          const dropY = this.field.sampleHeight(cl.alongX, cl.alongZ) + 0.16;
+          this.ballPos.set(cl.alongX, dropY, cl.alongZ);
+          this.ballVel.set(0, 0, 0);
+          this.finishShot();
+          return;
+        }
+      }
+
+      // Terrain heightfield collision & sloped bounce/roll
+      const groundY = this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + 0.15;
+      if (this.ballPos.y <= groundY) {
+        this.ballPos.y = groundY;
+        const n = this.field.sampleNormal(this.ballPos.x, this.ballPos.z, this.tmpNormal);
+        const vn = this.ballVel.dot(n);
+
+        if (vn < -1.1) {
+          const restitution =
+            surf === "bunker" ? 0.14 :
+            surf === "rough" ? 0.24 :
+            surf === "green" || surf === "fringe" ? 0.30 :
+            0.44;
+          this.ballVel.addScaledVector(n, -(1 + restitution) * vn);
+          const tangDamp = surf === "bunker" ? 0.48 : surf === "rough" ? 0.74 : 0.88;
+          this.ballVel.x *= tangDamp;
+          this.ballVel.z *= tangDamp;
+        } else {
+          // Rolling smoothly along terrain slope
+          if (vn < 0) this.ballVel.addScaledVector(n, -vn);
+          // Slope gravity acceleration
+          this.ballVel.x += n.x * gravity * 0.65 * h;
+          this.ballVel.z += n.z * gravity * 0.65 * h;
+          const friction =
+            surf === "bunker" ? 5.2 :
+            surf === "rough" ? 2.6 :
+            surf === "green" || surf === "fringe" ? 0.92 :
+            1.35;
+          const rollDamp = Math.exp(-friction * h);
+          this.ballVel.x *= rollDamp;
+          this.ballVel.z *= rollDamp;
+          this.ballVel.y = 0;
+        }
+      }
+
+      // Check cup / gimme capture
+      const [pinX, pinZ] = this.field.pinPos;
+      const distToPin = Math.hypot(this.ballPos.x - pinX, this.ballPos.z - pinZ);
+      const speed = this.ballVel.length();
+      const captureR = isKidsMode() ? 3.5 : 1.25;
+      if (distToPin <= captureR && this.ballPos.y <= this.field.sampleHeight(pinX, pinZ) + 1.4 && speed < (isKidsMode() ? 14 : 6.5)) {
+        this.ballPos.set(pinX, this.field.sampleHeight(pinX, pinZ) + 0.08, pinZ);
+        this.ballVel.set(0, 0, 0);
+        this.handleHoled();
+        return;
+      }
+
+      // Out-of-bounds clamp
+      const b = this.field.bounds;
+      if (
+        this.ballPos.x < b.minX + 4 ||
+        this.ballPos.x > b.maxX - 4 ||
+        this.ballPos.z < b.minZ + 4 ||
+        this.ballPos.z > b.maxZ - 4 ||
+        this.flightTime > 16
+      ) {
+        this.ballPos.copy(this.safeDropPos);
+        this.ballVel.set(0, 0, 0);
+        this.hud.showCallout("Utanför banan — droppar tillbaka!", "Out of bounds — dropping back!");
+        this.finishShot();
+        return;
+      }
+    }
+
+    this.ballMesh.position.copy(this.ballPos);
+    if (this.trailPts.length < 180) {
+      this.trailPts.push(this.ballPos.clone());
+      this.trailLine.geometry.setFromPoints(this.trailPts);
+    }
+
+    // Check if ball has come to rest
+    if (this.ballVel.length() < 0.45 && this.flightTime > 0.45) {
+      this.settleTimer += dt;
+      if (this.settleTimer > 0.55) {
+        this.finishShot();
+      }
+    } else {
+      this.settleTimer = 0;
+    }
+  }
+
+  private checkFeatureCollisions(dt: number): void {
+    if (!this.builtFoliage) return;
+    for (const f of this.builtFoliage.features) {
+      if (f.hitCooldown > 0) {
+        f.hitCooldown -= dt;
+        continue;
+      }
+      const dx = this.ballPos.x - f.worldPos.x;
+      const dz = this.ballPos.z - f.worldPos.z;
+      const horizD = Math.hypot(dx, dz);
+      const hitR = f.radius + 0.65;
+      if (horizD > hitR) continue;
+
+      const kind = f.spec.kind;
+      const dy = this.ballPos.y - f.worldPos.y;
+
+      if (kind === "mushroom" && dy < 3.6) {
+        f.hitCooldown = 0.6;
+        // Trampoline bounce toward the green!
+        const [px, pz] = this.field.pinPos;
+        const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
+        const spd = Math.max(18, Math.hypot(this.ballVel.x, this.ballVel.z) * 1.18);
+        this.ballVel.set(((px - this.ballPos.x) / toPinLen) * spd, 12.5, ((pz - this.ballPos.z) / toPinLen) * spd);
+        this.ctx.audio.mushroomBoing();
+        this.fx.magicSparkles(f.worldPos.clone().add(new THREE.Vector3(0, 2.2, 0)));
+        this.shotBonusPoints += 120;
+        this.hud.showCallout("SVAMPSTUDS! 🍄 +120", "MUSHROOM BOUNCE! 🍄 +120");
+      } else if ((kind === "rainbow" || kind === "candy-ramp") && dy < 5.0) {
+        f.hitCooldown = 0.9;
+        this.ballVel.x *= 1.38;
+        this.ballVel.z *= 1.38;
+        this.ballVel.y = Math.max(this.ballVel.y + 4.5, 7.5);
+        this.ctx.audio.rainbowBoost();
+        this.fx.magicSparkles(this.ballPos.clone());
+        this.shotBonusPoints += 120;
+        this.hud.showCallout(
+          kind === "rainbow" ? "REGNBÅGSBOOST! 🌈 +120" : "POLKAGRISBOOST! 🍬 +120",
+          kind === "rainbow" ? "RAINBOW BOOST! 🌈 +120" : "PEPPERMINT BOOST! 🍬 +120",
+        );
+      } else if (kind === "warp-ring" && dy > 0.5 && dy < f.radius * 2.4) {
+        f.hitCooldown = 1.0;
+        this.ballVel.x *= 1.42;
+        this.ballVel.z *= 1.42;
+        this.ballVel.y += 2.6;
+        this.ctx.audio.warpRingChime(1);
+        this.fx.magicSparkles(this.ballPos.clone(), 0x38bdf8);
+        this.shotBonusPoints += 180;
+        this.hud.showCallout("WARP-RING BOOST! 🚀 +180", "WARP RING BOOST! 🚀 +180");
+      } else if ((kind === "asteroid" || kind === "gummy-bumper") && dy < 4.5) {
+        f.hitCooldown = 0.55;
+        const [px, pz] = this.field.pinPos;
+        const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
+        const spd = Math.max(12, Math.hypot(this.ballVel.x, this.ballVel.z) * 1.05);
+        this.ballVel.set(((px - this.ballPos.x) / toPinLen) * spd, Math.max(4, this.ballVel.y), ((pz - this.ballPos.z) / toPinLen) * spd);
+        this.ctx.audio.gummyBounce();
+        this.fx.magicSparkles(this.ballPos.clone());
+        this.shotBonusPoints += 90;
+      } else if (kind === "barrel" && dy < 3.0) {
+        f.hitCooldown = 2.0;
+        f.group.visible = false;
+        this.ctx.audio.barrelChainBoom(0);
+        this.fx.cannonExplosion(f.worldPos.clone().add(new THREE.Vector3(0, 1.2, 0)));
+        this.shake.kick(0.45);
+        this.shotBonusPoints += 150;
+        this.hud.showCallout("KRUTTUNNA SPRÄNGD! 💥 +150", "RUM BARREL BOOM! 💥 +150");
+      } else if (kind === "pinata" && dy > 0.8 && dy < 7.0) {
+        f.hitCooldown = 2.5;
+        this.ctx.audio.pinataPop();
+        this.ctx.audio.candyRain();
+        this.fx.confettiBurst(f.worldPos.clone().add(new THREE.Vector3(0, 3.6, 0)), 52, 1.25);
+        this.shotBonusPoints += 220;
+        this.hud.showCallout("PIÑATA-KONFETTI! 🎉 +220", "PIÑATA CONFETTI! 🎉 +220");
+      } else if (kind === "dino-egg" && dy < 3.0) {
+        f.hitCooldown = 2.0;
+        this.ctx.audio.dinoEggCrack();
+        this.fx.confettiBurst(f.worldPos.clone().add(new THREE.Vector3(0, 1.2, 0)), 34, 0.9);
+        this.shotBonusPoints += 180;
+        this.hud.showCallout("DINO-ÄGG KLÄCKT! 🥚 +180", "DINO EGG HATCHED! 🥚 +180");
+      } else if ((kind === "dino-grazer" || kind === "dino-tall") && dy < (kind === "dino-tall" ? 11.0 : 4.2)) {
+        f.hitCooldown = 2.0;
+        if (kind === "dino-tall") this.ctx.audio.trexRoar();
+        else this.ctx.audio.dinoHappyCall();
+        this.fx.magicSparkles(this.ballPos.clone());
+        this.shotBonusPoints += 180;
+        this.hud.showCallout(
+          kind === "dino-tall" ? "HÖJD-BONUS BRACHIOSAURUS! 🦕 +180" : "GLAD TRICERATOPS! 🦖 +180",
+          kind === "dino-tall" ? "LOFT BONUS BRACHIOSAURUS! 🦕 +180" : "HAPPY TRICERATOPS! 🦖 +180",
+        );
+      } else if (kind === "treasure" && dy < 3.0) {
+        f.hitCooldown = 2.5;
+        this.ctx.audio.treasureOpen();
+        this.fx.goldCoinFountain(f.worldPos.clone().add(new THREE.Vector3(0, 1.2, 0)));
+        this.shotBonusPoints += 200;
+        this.hud.showCallout("SKATTKISTA ÖPPNAD! 💎 +200", "TREASURE CHEST OPENED! 💎 +200");
+      } else if (kind === "ufo" && dy > 2.5 && dy < 13.0) {
+        f.hitCooldown = 2.5;
+        this.ctx.audio.ufoBeam();
+        this.fx.magicSparkles(this.ballPos.clone(), 0x34d399);
+        this.shotBonusPoints += 250;
+        this.hud.showCallout("UFO-TRÄFF! 🛸 +250", "UFO BONUS! 🛸 +250");
+      }
+    }
+  }
+
+  private handleHoled(): void {
+    this.inFlight = false;
+    const lie = this.getActiveLie();
+    lie.pos.copy(this.ballPos);
+    lie.holed = true;
+    lie.bonusPoints += this.shotBonusPoints;
+
+    const scoreInfo = recordGolfHoleScore(
+      this.session,
+      Math.max(1, lie.strokes),
+      this.field.hole.par,
+      lie.bonusPoints,
+    );
+
+    this.ctx.audio.treasureOpen();
+    this.fx.confettiBurst(this.ballPos.clone().add(new THREE.Vector3(0, 1.4, 0)), 56, 1.3);
+    this.hud.showCallout(scoreInfo.sv, scoreInfo.en);
+    this.hud.sync(this.session);
+
+    // Check if all players have holed out on this hole
+    const allHoled = this.playerLies.every((p) => p.holed);
+    if (allHoled) {
+      this.nextHoleTimer = 2.8;
+    } else {
+      // Advance to next unfinished player
+      for (let i = 0; i < this.session.players.length; i++) {
+        advanceToNextPlayer(this.session);
+        if (!this.getActiveLie().holed) break;
+      }
+      this.syncBallToActivePlayer(false);
+      this.hud.sync(this.session);
+      this.hud.showTurnBanner(this.session);
+    }
+  }
+
+  private finishShot(): void {
+    this.inFlight = false;
+    const lie = this.getActiveLie();
+    lie.pos.copy(this.ballPos);
+    lie.bonusPoints += this.shotBonusPoints;
+    const active = getActivePlayer(this.session);
+    active.shotsTaken += 1;
+    if (this.shotBonusPoints > 0) active.score += this.shotBonusPoints;
+
+    // Max stroke cap (par + 4 in Barn, par + 5 in Vuxen) so nobody ever gets stuck
+    const maxStrokes = this.field.hole.par + (isKidsMode() ? 4 : 5);
+    if (lie.strokes >= maxStrokes) {
+      this.handleHoled();
+      return;
+    }
+
+    // Rotate turn in multiplayer to next unfinished player
+    if (this.session.players.length > 1) {
+      for (let i = 0; i < this.session.players.length; i++) {
+        advanceToNextPlayer(this.session);
+        if (!this.getActiveLie().holed) break;
+      }
+      this.hud.showTurnBanner(this.session);
+    }
+
+    this.syncBallToActivePlayer(false);
+    this.hud.sync(this.session);
+  }
+
+  render(renderer: THREE.WebGLRenderer): void {
+    this.aaa.ensure(renderer);
+    renderer.render(this.scene, this.camera);
+  }
+
+  resize(width: number, height: number): void {
+    this.camera.aspect = width / Math.max(1, height);
+    this.camera.updateProjectionMatrix();
+  }
+
+  dispose(): void {
+    this.builtTerrain?.dispose();
+    this.builtFoliage?.dispose();
+    this.hud.dispose();
+    this.aaa.dispose();
+  }
+}
+

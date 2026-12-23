@@ -7,6 +7,7 @@ export type FantasyPlayer = {
   color: string;
   score: number;
   starsByHole: number[];
+  strokesByHole: number[];
   totalStars: number;
   shotsTaken: number;
   bestShotPoints: number;
@@ -30,12 +31,20 @@ export type PodiumEntry = {
   awardEn: string;
 };
 
+export type GolfScoreInfo = {
+  sv: string;
+  en: string;
+  diff: number;
+  stars: number;
+  points: number;
+};
+
 const DEFAULT_AVATARS = ["🦄", "🦖", "🏴‍☠️", "🚀"];
 const DEFAULT_COLORS = ["#f472b6", "#4ade80", "#38bdf8", "#facc15"];
 
 export function createFantasySession(
   playerCount = 1,
-  totalHoles = 9,
+  totalHoles = 18,
   customNames?: string[],
 ): FantasySession {
   const count = Math.max(1, Math.min(4, Math.round(playerCount)));
@@ -49,6 +58,7 @@ export function createFantasySession(
       color: DEFAULT_COLORS[i % DEFAULT_COLORS.length],
       score: 0,
       starsByHole: new Array(totalHoles).fill(0),
+      strokesByHole: new Array(totalHoles).fill(0),
       totalStars: 0,
       shotsTaken: 0,
       bestShotPoints: 0,
@@ -68,6 +78,56 @@ export function createFantasySession(
 
 export function getActivePlayer(session: FantasySession): FantasyPlayer {
   return session.players[session.activePlayerIndex] ?? session.players[0];
+}
+
+export function getGolfScoreName(strokes: number, par: number): GolfScoreInfo {
+  const s = Math.max(1, Math.round(strokes));
+  const diff = s - par;
+  if (s === 1) return { sv: "HOLE-IN-ONE! 🏆", en: "HOLE-IN-ONE! 🏆", diff, stars: 3, points: 1000 };
+  if (diff <= -3) return { sv: "ALBATROSS! 🦅", en: "ALBATROSS! 🦅", diff, stars: 3, points: 850 };
+  if (diff === -2) return { sv: "EAGLE! 🦅", en: "EAGLE! 🦅", diff, stars: 3, points: 700 };
+  if (diff === -1) return { sv: "BIRDIE! 🐦", en: "BIRDIE! 🐦", diff, stars: 3, points: 500 };
+  if (diff === 0) return { sv: "PAR! ⛳", en: "PAR! ⛳", diff, stars: 2, points: 350 };
+  if (diff === 1) return { sv: "BOGEY", en: "BOGEY", diff, stars: 2, points: 220 };
+  if (diff === 2) return { sv: "DUBBELBOGEY", en: "DOUBLE BOGEY", diff, stars: 1, points: 150 };
+  return { sv: `+${diff} ÖVER PAR`, en: `+${diff} OVER PAR`, diff, stars: 1, points: 100 };
+}
+
+export function recordGolfHoleScore(
+  session: FantasySession,
+  strokes: number,
+  par: number,
+  bonusPoints = 0,
+): GolfScoreInfo {
+  const player = getActivePlayer(session);
+  const info = getGolfScoreName(strokes, par);
+  const prev = player.strokesByHole[session.currentHole] ?? 0;
+  if (prev === 0 || strokes < prev) {
+    player.strokesByHole[session.currentHole] = strokes;
+  }
+  const totalPts = info.points + Math.max(0, Math.round(bonusPoints));
+  player.score += totalPts;
+  if (totalPts > player.bestShotPoints) player.bestShotPoints = totalPts;
+  const prevStars = player.starsByHole[session.currentHole] ?? 0;
+  if (info.stars > prevStars) {
+    player.starsByHole[session.currentHole] = info.stars;
+    player.totalStars = player.starsByHole.reduce((a, b) => a + b, 0);
+  }
+  session.holeCleared = true;
+  return info;
+}
+
+export function getPlayerTotalStrokes(player: FantasyPlayer): number {
+  return player.strokesByHole.reduce((a, b) => a + b, 0);
+}
+
+export function getPlayerToPar(player: FantasyPlayer, pars: number[]): number {
+  let diff = 0;
+  for (let i = 0; i < player.strokesByHole.length; i++) {
+    const s = player.strokesByHole[i];
+    if (s > 0 && pars[i]) diff += s - pars[i];
+  }
+  return diff;
 }
 
 export function recordFantasyShot(
@@ -169,7 +229,7 @@ export function getFantasyPodium(session: FantasySession): PodiumEntry[] {
   });
 
   const awards: [string, string][] = [
-    ["🏆 Fantasi-Mästare!", "🏆 Fantasy Champion!"],
+    ["🏆 Banans Mästare!", "🏆 Course Champion!"],
     ["⭐ Stjärnsamlare!", "⭐ Star Collector!"],
     ["⚡ Superkraft!", "⚡ Super Power!"],
     ["🌈 Modig Äventyrare!", "🌈 Brave Adventurer!"],
@@ -182,3 +242,4 @@ export function getFantasyPodium(session: FantasySession): PodiumEntry[] {
     awardEn: awards[idx % awards.length][1],
   }));
 }
+

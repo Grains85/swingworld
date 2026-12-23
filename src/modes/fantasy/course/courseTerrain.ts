@@ -1,0 +1,857 @@
+import * as THREE from "three";
+import {
+  COURSE_PALETTES,
+  type CoursePalette,
+  type CourseSurface,
+  type CourseThemeId,
+  type GolfHoleSpec,
+} from "./courseTypes";
+
+type SegSample = {
+  x: number;
+  z: number;
+  t: number; // 0 at tee, 1 at green
+  tx: number; // unit tangent x
+  tz: number; // unit tangent z
+};
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = clamp01((x - e0) / Math.max(1e-5, e1 - e0));
+  return t * t * (3 - 2 * t);
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+/** Deterministic smooth 2D trigonometric FBM noise in [-1, 1]. */
+function fbm2(x: number, z: number, seed: number): number {
+  const s1 = Math.sin(x * 0.037 + seed * 1.7) * Math.cos(z * 0.033 - seed * 0.9);
+  const s2 = Math.sin((x * 0.071 - z * 0.059) + seed * 2.3) * 0.5;
+  const s3 = Math.cos((x * 0.131 + z * 0.117) - seed * 3.1) * 0.25;
+  return (s1 + s2 + s3) / 1.75;
+}
+
+/**
+ * Analytical 3D golf course heightfield & surface classifier.
+ * Used identically by the high-res terrain mesh, foliage placement, and ball physics.
+ */
+export class CourseField {
+  readonly hole: GolfHoleSpec;
+  readonly theme: CourseThemeId;
+  readonly waterLevel: number;
+  readonly samples: SegSample[];
+  readonly teeHeading: number; // radians, angle of initial fairway direction
+  readonly pinPos: [number, number];
+  readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  private readonly seed: number;
+
+  constructor(hole: GolfHoleSpec, theme: CourseThemeId) {
+    this.hole = hole;
+    this.theme = theme;
+    this.waterLevel = hole.waterLevel ?? -1.35;
+    this.seed = hole.holeNumber * 13.7 + (theme.charCodeAt(0) % 17);
+
+    // Build smooth Catmull-Rom spline along hole waypoints
+    const pts = hole.waypoints.map(([x, z]) => new THREE.Vector3(x, 0, z));
+    const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal", 0.5);
+    const count = 36;
+    const samples: SegSample[] = [];
+    for (let i = 0; i <= count; i++) {
+      const t = i / count;
+      const p = curve.getPoint(t);
+      const tan = curve.getTangent(t);
+      const len = Math.hypot(tan.x, tan.z) || 1;
+      samples.push({ x: p.x, z: p.z, t, tx: tan.x / len, tz: tan.z / len });
+    }
+    this.samples = samples;
+
+    // Initial tee heading
+    const s0 = samples[0];
+    const s1 = samples[Math.min(3, samples.length - 1)];
+    this.teeHeading = Math.atan2(s1.x - s0.x, -(s1.z - s0.z));
+
+    const off = hole.pinOffset ?? [0, 0];
+    this.pinPos = [hole.greenPos[0] + off[0], hole.greenPos[1] + off[1]];
+
+    // Compute generous terrain bounds covering the entire hole + framing hills
+    let minX = hole.teePos[0];
+    let maxX = hole.teePos[0];
+    let minZ = hole.teePos[1];
+    let maxZ = hole.teePos[1];
+    for (const s of samples) {
+      if (s.x < minX) minX = s.x;
+      if (s.x > maxX) maxX = s.x;
+      if (s.z < minZ) minZ = s.z;
+      if (s.z > maxZ) maxZ = s.z;
+    }
+    this.bounds = {
+      minX: minX - 96,
+      maxX: maxX + 96,
+      minZ: minZ - 110,
+      maxZ: maxZ + 44,
+    };
+  }
+
+  /** Closest point on the fairway centerline spline. */
+  closestOnCenterline(x: number, z: number): {
+    dist: number;
+    t: number;
+    alongX: number;
+    alongZ: number;
+    tx: number;
+    tz: number;
+  } {
+    let bestD2 = Infinity;
+    let bestT = 0;
+    let bestX = this.samples[0].x;
+    let bestZ = this.samples[0].z;
+    let bestTx = this.samples[0].tx;
+    let bestTz = this.samples[0].tz;
+
+    for (let i = 0; i < this.samples.length - 1; i++) {
+      const a = this.samples[i];
+      const b = this.samples[i + 1];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const l2 = dx * dx + dz * dz;
+      const u = l2 > 1e-6 ? clamp01(((x - a.x) * dx + (z - a.z) * dz) / l2) : 0;
+      const px = a.x + dx * u;
+      const pz = a.z + dz * u;
+      const d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestT = a.t + (b.t - a.t) * u;
+        bestX = px;
+        bestZ = pz;
+        bestTx = lerp(a.tx, b.tx, u);
+        bestTz = lerp(a.tz, b.tz, u);
+      }
+    }
+    return {
+      dist: Math.sqrt(bestD2),
+      t: bestT,
+      alongX: bestX,
+      alongZ: bestZ,
+      tx: bestTx,
+      tz: bestTz,
+    };
+  }
+
+  /** Normalized distance inside organic kidney-shaped green (<= 1 is on green). */
+  greenNormDist(x: number, z: number): number {
+    const dx = x - this.hole.greenPos[0];
+    const dz = z - this.hole.greenPos[1];
+    const ang = Math.atan2(dz, dx);
+    const organic = 1 + 0.13 * Math.sin(ang * 2 + this.seed) + 0.07 * Math.cos(ang * 3 - this.seed * 0.7);
+    const r = Math.hypot(dx, dz);
+    return r / (this.hole.greenRadius * organic);
+  }
+
+  /** Normalized distance inside a rotated organic bunker (<= 1 is in sand). */
+  private bunkerNormDist(x: number, z: number, b: { x: number; z: number; rx: number; rz: number; rot?: number }): number {
+    const dx = x - b.x;
+    const dz = z - b.z;
+    const c = Math.cos(-(b.rot ?? 0));
+    const s = Math.sin(-(b.rot ?? 0));
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    const ang = Math.atan2(lz, lx);
+    const wobble = 1 + 0.14 * Math.sin(ang * 2 + b.x * 0.3) + 0.08 * Math.cos(ang * 3 - b.z * 0.2);
+    return Math.hypot(lx / (b.rx * wobble), lz / (b.rz * wobble));
+  }
+
+  /** Normalized distance inside a water hazard (<= 1 is in water). */
+  private waterNormDist(x: number, z: number, w: { x: number; z: number; rx: number; rz: number; rot?: number }): number {
+    const dx = x - w.x;
+    const dz = z - w.z;
+    const c = Math.cos(-(w.rot ?? 0));
+    const s = Math.sin(-(w.rot ?? 0));
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    const ang = Math.atan2(lz, lx);
+    const wobble = 1 + 0.12 * Math.sin(ang * 2 + w.z * 0.17) + 0.07 * Math.sin(ang * 3 - w.x * 0.13);
+    return Math.hypot(lx / (w.rx * wobble), lz / (w.rz * wobble));
+  }
+
+  /** True if (x, z) lies on the sculpted raised tee box pad. */
+  isOnTeeBox(x: number, z: number): boolean {
+    const dx = x - this.hole.teePos[0];
+    const dz = z - this.hole.teePos[1];
+    const c = Math.cos(-this.teeHeading);
+    const s = Math.sin(-this.teeHeading);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    return Math.abs(lx) <= 4.4 && Math.abs(lz) <= 5.6;
+  }
+
+  /** Classify the golf surface at (x, z). */
+  sampleSurface(x: number, z: number): CourseSurface {
+    if (this.isOnTeeBox(x, z)) return "tee";
+
+    const gNorm = this.greenNormDist(x, z);
+    if (gNorm <= 1.0) return "green";
+    if (gNorm <= 1.0 + 2.3 / this.hole.greenRadius) return "fringe";
+
+    for (const b of this.hole.bunkers) {
+      if (this.bunkerNormDist(x, z, b) <= 1.0) return "bunker";
+    }
+
+    for (const w of this.hole.waterHazards) {
+      if (this.waterNormDist(x, z, w) <= 1.0) return "water";
+    }
+
+    const cl = this.closestOnCenterline(x, z);
+    const halfFw = this.hole.fairwayWidth * 0.5;
+    const edgeWobble = 1.6 * Math.sin(cl.t * 14 + this.seed) + 0.9 * Math.cos(cl.t * 25 - this.seed);
+    // Taper fairway smoothly near tee and green
+    const teeFade = smoothstep(0.02, 0.11, cl.t);
+    const greenFade = smoothstep(0.99, 0.88, cl.t);
+    const localHalfFw = Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
+
+    if (cl.dist <= localHalfFw) return "fairway";
+
+    // Coastal island / canyon chasm drop-off outside the playing corridor
+    if (this.hole.coastal && cl.dist > localHalfFw + 18) {
+      const coastWobble = 6 * fbm2(x * 0.6, z * 0.6, this.seed + 5);
+      if (cl.dist + coastWobble > localHalfFw + 25) return "water";
+    }
+
+    const h = this.sampleHeight(x, z);
+    if (h > Math.max(this.hole.teeElevation, this.hole.greenElevation) + 12.5) {
+      return "cliff";
+    }
+    return "rough";
+  }
+
+  /** Analytical smooth 3D terrain elevation at (x, z). */
+  sampleHeight(x: number, z: number): number {
+    const cl = this.closestOnCenterline(x, z);
+    const halfFw = this.hole.fairwayWidth * 0.5;
+
+    // 1. Base elevation smoothly interpolated along the hole from tee to green
+    const baseElev = lerp(this.hole.teeElevation, this.hole.greenElevation, smoothstep(0.0, 1.0, cl.t));
+    // Gentle rolling fairway contour
+    const fairwayRoll =
+      Math.sin(cl.t * Math.PI * 2.5 + this.seed * 0.4) * 0.85 * Math.sin(cl.t * Math.PI) +
+      fbm2(x * 0.55, z * 0.55, this.seed) * 0.65;
+
+    let h = baseElev + fairwayRoll;
+
+    // 2. Sculpted outer framing hills & valleys (gives real PGA Tour depth & horizon)
+    const roughBlend = smoothstep(halfFw * 0.85, halfFw + 26, cl.dist);
+    const hillWave = 0.5 + 0.5 * fbm2(x * 0.38, z * 0.38, this.seed + 2.1);
+    const ridgeBoost = smoothstep(halfFw + 18, halfFw + 68, cl.dist) * this.hole.hillAmplitude * 0.85;
+    if (this.hole.coastal) {
+      // Coastal islands have scenic cliffs on one side and gentle beaches sloping to turquoise sea
+      const beachDrop = smoothstep(halfFw + 10, halfFw + 30, cl.dist);
+      const seaStack = Math.max(0, fbm2(x * 0.55, z * 0.55, this.seed + 9.2) - 0.38) * 18;
+      h += roughBlend * (hillWave * 3.8 - beachDrop * (baseElev + 3.6)) + seaStack * smoothstep(halfFw + 24, halfFw + 42, cl.dist);
+    } else {
+      h += roughBlend * (hillWave * this.hole.hillAmplitude + ridgeBoost);
+    }
+
+    // 3. Extra custom mounds / elevation features
+    if (this.hole.mounds) {
+      for (const m of this.hole.mounds) {
+        const d = Math.hypot(x - m.x, z - m.z);
+        if (d < m.radius) {
+          const k = 1 - smoothstep(0, m.radius, d);
+          h += m.height * k * k;
+        }
+      }
+    }
+
+    // 4. Sculpted Tee Box pad (flat, slightly elevated +0.35m)
+    const teeDx = x - this.hole.teePos[0];
+    const teeDz = z - this.hole.teePos[1];
+    const teeD = Math.hypot(teeDx, teeDz);
+    if (teeD < 11) {
+      const teeBlend = 1 - smoothstep(4.5, 10.5, teeD);
+      h = lerp(h, this.hole.teeElevation + 0.38, teeBlend);
+    }
+
+    // 5. Sculpted Putting Green (subtle putting undulation + slightly raised apron)
+    const gNorm = this.greenNormDist(x, z);
+    if (gNorm < 1.65) {
+      const gBlend = 1 - smoothstep(0.92, 1.6, gNorm);
+      const greenUndul =
+        Math.sin((x - this.hole.greenPos[0]) * 0.24 + this.seed) * 0.16 +
+        Math.cos((z - this.hole.greenPos[1]) * 0.22 - this.seed) * 0.14;
+      const greenH = this.hole.greenElevation + 0.32 + greenUndul;
+      h = lerp(h, greenH, gBlend);
+    }
+
+    // 6. Recessed Sand Bunkers with raised sunlit grass lip
+    for (const b of this.hole.bunkers) {
+      const bn = this.bunkerNormDist(x, z, b);
+      if (bn < 1.45) {
+        const depth = b.depth ?? 0.92;
+        if (bn < 1.0) {
+          // Smooth bowl recess
+          const bowl = Math.cos(bn * Math.PI * 0.5);
+          h -= depth * bowl;
+        } else {
+          // Raised grass lip around bunker rim
+          const lip = Math.sin(((bn - 1.0) / 0.45) * Math.PI);
+          h += 0.28 * lip;
+        }
+      }
+    }
+
+    // 7. Carved Water Hazard Basins
+    for (const w of this.hole.waterHazards) {
+      const wn = this.waterNormDist(x, z, w);
+      if (wn < 1.38) {
+        const carve = 1 - smoothstep(0.75, 1.35, wn);
+        h = lerp(h, this.waterLevel - 1.65, carve);
+      }
+    }
+
+    return h;
+  }
+
+  /** Analytical surface normal via central finite differences. */
+  sampleNormal(x: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const eps = 0.35;
+    const hL = this.sampleHeight(x - eps, z);
+    const hR = this.sampleHeight(x + eps, z);
+    const hD = this.sampleHeight(x, z - eps);
+    const hU = this.sampleHeight(x, z + eps);
+    out.set(hL - hR, 2 * eps, hD - hU).normalize();
+    return out;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Procedural PBR Textures (Grass Grain Bump + Water Ripples + Yardage Sign)
+// ---------------------------------------------------------------------------
+
+let cachedGrassBump: THREE.CanvasTexture | null = null;
+let cachedWaterBump: THREE.CanvasTexture | null = null;
+
+function getGrassBumpTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  if (cachedGrassBump) return cachedGrassBump;
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.fillStyle = "#808080";
+  ctx.fillRect(0, 0, size, size);
+  // Crisp grass-blade micro-grain
+  let rng = 1337;
+  const next = () => {
+    rng = (rng * 16807) % 2147483647;
+    return rng / 2147483647;
+  };
+  for (let i = 0; i < 6500; i++) {
+    const x = next() * size;
+    const y = next() * size;
+    const v = Math.floor(92 + next() * 78);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 1.5, 3.2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(36, 48);
+  tex.anisotropy = 8;
+  cachedGrassBump = tex;
+  return tex;
+}
+
+function getWaterBumpTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  if (cachedWaterBump) return cachedWaterBump;
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * Math.PI * 2;
+      const v = (y / size) * Math.PI * 2;
+      const wave =
+        Math.sin(u * 4 + v * 2) * 0.45 +
+        Math.cos(u * 3 - v * 5) * 0.35 +
+        Math.sin(u * 8 + v * 6) * 0.2;
+      const c = Math.floor(128 + wave * 95);
+      const idx = (y * size + x) * 4;
+      img.data[idx] = c;
+      img.data[idx + 1] = c;
+      img.data[idx + 2] = c;
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(18, 24);
+  tex.anisotropy = 8;
+  cachedWaterBump = tex;
+  return tex;
+}
+
+function createYardageSignTexture(hole: GolfHoleSpec, theme: CourseThemeId): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const bg = theme === "space-hop" ? "#0f172a" : theme === "candy-land" ? "#3b1d2e" : "#1f2e1f";
+  const border = theme === "space-hop" ? "#38bdf8" : theme === "candy-land" ? "#f472b6" : "#d4af37";
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(12, 12, 488, 232);
+
+  ctx.fillStyle = border;
+  ctx.font = "900 44px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(`HÅL ${hole.holeNumber}  ·  PAR ${hole.par}`, 256, 82);
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 38px system-ui, sans-serif";
+  ctx.fillText(hole.nameSv.toUpperCase(), 256, 146);
+
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "700 34px system-ui, sans-serif";
+  ctx.fillText(`${hole.distanceM} m`, 256, 206);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createFlagTexture(holeNumber: number, palette: CoursePalette): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 160;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const c = new THREE.Color(palette.flagColor);
+  ctx.fillStyle = `#${c.getHexString()}`;
+  ctx.fillRect(0, 0, 256, 160);
+
+  if (palette.flagStripeColor !== undefined) {
+    const s = new THREE.Color(palette.flagStripeColor);
+    ctx.fillStyle = `#${s.getHexString()}`;
+    ctx.fillRect(0, 58, 256, 44);
+  }
+
+  // Crisp circle badge with hole number
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(96, 80, 44, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#0f172a";
+  ctx.font = "900 54px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(holeNumber), 96, 82);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// ---------------------------------------------------------------------------
+// High-Resolution Terrain Mesh + Water + Tee Box + Green Cup & Flagstick
+// ---------------------------------------------------------------------------
+
+export type BuiltCourseTerrain = {
+  group: THREE.Group;
+  terrainMesh: THREE.Mesh;
+  waterMesh: THREE.Mesh | null;
+  flagPennant: THREE.Mesh;
+  update(t: number): void;
+  dispose(): void;
+};
+
+export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
+  const { hole, theme, bounds } = field;
+  const palette = COURSE_PALETTES[theme];
+  const group = new THREE.Group();
+  const disposables: { dispose(): void }[] = [];
+
+  const width = bounds.maxX - bounds.minX;
+  const depth = bounds.maxZ - bounds.minZ;
+  const centerX = (bounds.minX + bounds.maxX) * 0.5;
+  const centerZ = (bounds.minZ + bounds.maxZ) * 0.5;
+
+  // High-resolution sculpted terrain mesh (140 x 180 = 25,200 quads)
+  const segX = 140;
+  const segZ = 180;
+  const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
+  geo.rotateX(-Math.PI / 2);
+
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+
+  const cosH = Math.cos(field.teeHeading);
+  const sinH = Math.sin(field.teeHeading);
+
+  for (let i = 0; i < pos.count; i++) {
+    const wx = pos.getX(i) + centerX;
+    const wz = pos.getZ(i) + centerZ;
+    const wy = field.sampleHeight(wx, wz);
+    pos.setY(i, wy);
+
+    const surf = field.sampleSurface(wx, wz);
+    // Mowed stripe coordinate rotated along fairway heading
+    const stripeCoord = wx * cosH - wz * sinH;
+    const crossCoord = wx * sinH + wz * cosH;
+
+    let r = 0.2;
+    let g = 0.5;
+    let b = 0.2;
+
+    if (surf === "fairway") {
+      // Crisp alternating light/dark championship mowed stripes (every 4.6 m)
+      const stripe = smoothstep(-0.22, 0.22, Math.sin((crossCoord / 4.6) * Math.PI));
+      const micro = fbm2(wx * 0.9, wz * 0.9, 4.2) * 0.025;
+      r = lerp(palette.fairwayDark[0], palette.fairwayLight[0], stripe) + micro;
+      g = lerp(palette.fairwayDark[1], palette.fairwayLight[1], stripe) + micro;
+      b = lerp(palette.fairwayDark[2], palette.fairwayLight[2], stripe) + micro;
+    } else if (surf === "green") {
+      // Finer velvet putting green mowed stripes (every 1.85 m)
+      const stripe = smoothstep(-0.25, 0.25, Math.sin((stripeCoord / 1.85) * Math.PI));
+      r = lerp(palette.greenDark[0], palette.greenLight[0], stripe);
+      g = lerp(palette.greenDark[1], palette.greenLight[1], stripe);
+      b = lerp(palette.greenDark[2], palette.greenLight[2], stripe);
+    } else if (surf === "fringe") {
+      r = palette.fringe[0];
+      g = palette.fringe[1];
+      b = palette.fringe[2];
+    } else if (surf === "tee") {
+      const stripe = smoothstep(-0.2, 0.2, Math.sin((crossCoord / 1.6) * Math.PI));
+      r = lerp(palette.teeDark[0], palette.teeLight[0], stripe);
+      g = lerp(palette.teeDark[1], palette.teeLight[1], stripe);
+      b = lerp(palette.teeDark[2], palette.teeLight[2], stripe);
+    } else if (surf === "bunker") {
+      // Darker sand in deep recessed basin, bright warm sand near sunlit rim
+      const shade = clamp01(0.5 + fbm2(wx * 1.4, wz * 1.4, 9.1) * 0.28 + (wy - hole.greenElevation) * 0.14);
+      r = lerp(palette.bunkerDark[0], palette.bunkerLight[0], shade);
+      g = lerp(palette.bunkerDark[1], palette.bunkerLight[1], shade);
+      b = lerp(palette.bunkerDark[2], palette.bunkerLight[2], shade);
+    } else if (surf === "water") {
+      // Sandy/wet shoreline floor beneath translucent water plane
+      const depthFactor = clamp01((field.waterLevel - wy) / 1.6);
+      r = lerp(palette.shore[0], palette.shore[0] * 0.42, depthFactor);
+      g = lerp(palette.shore[1], palette.shore[1] * 0.48, depthFactor);
+      b = lerp(palette.shore[2], palette.shore[2] * 0.55, depthFactor);
+    } else if (surf === "cliff") {
+      const rockVar = 0.85 + 0.25 * fbm2(wx * 1.2, wz * 1.2, 17.3);
+      r = palette.cliff[0] * rockVar;
+      g = palette.cliff[1] * rockVar;
+      b = palette.cliff[2] * rockVar;
+    } else {
+      // Lush textured rough & sunlit hillside variation
+      const roughVar = clamp01(0.5 + 0.5 * fbm2(wx * 0.45, wz * 0.45, 7.7));
+      // Blend sandy shore near water level
+      const shoreBlend = hole.coastal || hole.waterHazards.length > 0
+        ? 1 - smoothstep(field.waterLevel - 0.1, field.waterLevel + 0.95, wy)
+        : 0;
+      r = lerp(lerp(palette.roughDark[0], palette.roughLight[0], roughVar), palette.shore[0], shoreBlend);
+      g = lerp(lerp(palette.roughDark[1], palette.roughLight[1], roughVar), palette.shore[1], shoreBlend);
+      b = lerp(lerp(palette.roughDark[2], palette.roughLight[2], roughVar), palette.shore[2], shoreBlend);
+    }
+
+    colors[i * 3] = clamp01(r);
+    colors[i * 3 + 1] = clamp01(g);
+    colors[i * 3 + 2] = clamp01(b);
+  }
+
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  disposables.push(geo);
+
+  const grassBump = getGrassBumpTexture();
+  const terrainMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.84,
+    metalness: 0.02,
+    bumpMap: grassBump ?? undefined,
+    bumpScale: 0.14,
+  });
+  disposables.push(terrainMat);
+
+  const terrainMesh = new THREE.Mesh(geo, terrainMat);
+  terrainMesh.position.set(centerX, 0, centerZ);
+  terrainMesh.receiveShadow = true;
+  group.add(terrainMesh);
+
+  // -------------------------------------------------------------------------
+  // Animated Water Plane (when hole has water hazards or coastal sea)
+  // -------------------------------------------------------------------------
+  let waterMesh: THREE.Mesh | null = null;
+  let waterTex: THREE.CanvasTexture | null = null;
+  if (hole.coastal || hole.waterHazards.length > 0) {
+    const waterGeo = new THREE.PlaneGeometry(width + 180, depth + 180, 1, 1);
+    waterGeo.rotateX(-Math.PI / 2);
+    disposables.push(waterGeo);
+
+    waterTex = getWaterBumpTexture();
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: palette.waterColor,
+      emissive: palette.waterEmissive,
+      emissiveIntensity: palette.waterEmissiveIntensity,
+      roughness: palette.waterRoughness,
+      metalness: theme === "candy-land" ? 0.18 : 0.28,
+      transparent: palette.waterOpacity < 0.99,
+      opacity: palette.waterOpacity,
+      bumpMap: waterTex ?? undefined,
+      bumpScale: 0.18,
+    });
+    disposables.push(waterMat);
+
+    waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.position.set(centerX, field.waterLevel, centerZ);
+    waterMesh.receiveShadow = true;
+    group.add(waterMesh);
+  }
+
+  // -------------------------------------------------------------------------
+  // Tee Box Furniture: Twin Tee Markers + Sculpted Yardage Plaque
+  // -------------------------------------------------------------------------
+  const teeY = field.sampleHeight(hole.teePos[0], hole.teePos[1]);
+  const teeGroup = new THREE.Group();
+  teeGroup.position.set(hole.teePos[0], teeY, hole.teePos[1]);
+  teeGroup.rotation.y = -field.teeHeading;
+  group.add(teeGroup);
+
+  const markerGeo = new THREE.SphereGeometry(0.22, 16, 12);
+  const markerStemGeo = new THREE.CylinderGeometry(0.05, 0.06, 0.22, 10);
+  const markerMat = new THREE.MeshStandardMaterial({
+    color: palette.teeMarkerColor,
+    roughness: 0.28,
+    metalness: 0.35,
+  });
+  disposables.push(markerGeo, markerStemGeo, markerMat);
+
+  for (const side of [-2.4, 2.4]) {
+    const m = new THREE.Mesh(markerGeo, markerMat);
+    m.position.set(side, 0.22, 0.2);
+    m.castShadow = true;
+    teeGroup.add(m);
+    const stem = new THREE.Mesh(markerStemGeo, markerMat);
+    stem.position.set(side, 0.08, 0.2);
+    teeGroup.add(stem);
+  }
+
+  // Yardage sign beside tee box (left side)
+  const postMat = new THREE.MeshStandardMaterial({
+    color: theme === "space-hop" ? 0x334155 : 0x5c3a21,
+    roughness: 0.72,
+    metalness: theme === "space-hop" ? 0.6 : 0.08,
+  });
+  const postGeo = new THREE.CylinderGeometry(0.07, 0.09, 1.35, 10);
+  const signGeo = new THREE.BoxGeometry(1.55, 0.82, 0.1);
+  const signTex = createYardageSignTexture(hole, theme);
+  const signFaceMat = new THREE.MeshStandardMaterial({
+    map: signTex ?? undefined,
+    color: 0xffffff,
+    roughness: 0.45,
+  });
+  disposables.push(postMat, postGeo, signGeo, signFaceMat);
+  if (signTex) disposables.push(signTex);
+
+  const signHolder = new THREE.Group();
+  signHolder.position.set(-4.1, 0, -1.8);
+  signHolder.rotation.y = 0.38;
+  const postL = new THREE.Mesh(postGeo, postMat);
+  postL.position.set(-0.52, 0.62, 0);
+  postL.castShadow = true;
+  const postR = new THREE.Mesh(postGeo, postMat);
+  postR.position.set(0.52, 0.62, 0);
+  postR.castShadow = true;
+  const plaque = new THREE.Mesh(signGeo, [postMat, postMat, postMat, postMat, signFaceMat, postMat]);
+  plaque.position.set(0, 1.05, 0);
+  plaque.castShadow = true;
+  signHolder.add(postL, postR, plaque);
+  teeGroup.add(signHolder);
+
+  // -------------------------------------------------------------------------
+  // Putting Green Furniture: Recessed Cup + White Liner + Waving Flagstick
+  // -------------------------------------------------------------------------
+  const [pinX, pinZ] = field.pinPos;
+  const pinY = field.sampleHeight(pinX, pinZ);
+  const pinGroup = new THREE.Group();
+  pinGroup.position.set(pinX, pinY, pinZ);
+  group.add(pinGroup);
+
+  // White cup liner ring + dark recessed interior
+  const linerGeo = new THREE.RingGeometry(0.16, 0.24, 28);
+  linerGeo.rotateX(-Math.PI / 2);
+  const linerMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 });
+  const holeGeo = new THREE.CircleGeometry(0.16, 24);
+  holeGeo.rotateX(-Math.PI / 2);
+  const holeMat = new THREE.MeshBasicMaterial({ color: 0x05080d });
+  const liner = new THREE.Mesh(linerGeo, linerMat);
+  liner.position.y = 0.025;
+  const holeDisk = new THREE.Mesh(holeGeo, holeMat);
+  holeDisk.position.y = 0.028;
+  pinGroup.add(liner, holeDisk);
+  disposables.push(linerGeo, linerMat, holeGeo, holeMat);
+
+  // Tall slender flagstick (classic white/gold or candy-cane striped in Candy Land)
+  const poleHeight = 4.6;
+  const poleGeo = new THREE.CylinderGeometry(0.04, 0.05, poleHeight, 12);
+  const poleMat = new THREE.MeshStandardMaterial({
+    color: theme === "candy-land" ? 0xfef2f2 : 0xf8fafc,
+    roughness: 0.25,
+    metalness: 0.35,
+  });
+  const pole = new THREE.Mesh(poleGeo, poleMat);
+  pole.position.y = poleHeight * 0.5;
+  pole.castShadow = true;
+  pinGroup.add(pole);
+  disposables.push(poleGeo, poleMat);
+
+  // Finial topper
+  const finialGeo = new THREE.SphereGeometry(0.1, 12, 10);
+  const finialMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.22 });
+  const finial = new THREE.Mesh(finialGeo, finialMat);
+  finial.position.y = poleHeight + 0.06;
+  pinGroup.add(finial);
+  disposables.push(finialGeo, finialMat);
+
+  // Waving numbered flag pennant
+  const flagGeo = new THREE.PlaneGeometry(1.45, 0.9, 10, 4);
+  flagGeo.translate(0.74, 0, 0);
+  const flagTex = createFlagTexture(hole.holeNumber, palette);
+  const flagMat = new THREE.MeshStandardMaterial({
+    map: flagTex ?? undefined,
+    color: 0xffffff,
+    side: THREE.DoubleSide,
+    roughness: 0.55,
+  });
+  const flagPennant = new THREE.Mesh(flagGeo, flagMat);
+  flagPennant.position.set(0.03, poleHeight - 0.52, 0);
+  flagPennant.castShadow = true;
+  pinGroup.add(flagPennant);
+  disposables.push(flagGeo, flagMat);
+  if (flagTex) disposables.push(flagTex);
+
+  // Optional bridge across fairway water hazard
+  if (hole.hasBridge && hole.bridgePos) {
+    const [bx, bz] = hole.bridgePos;
+    const bridgeGroup = buildCourseBridge(palette.bridgeStyle, bx, field.waterLevel + 0.85, bz, -field.teeHeading, disposables);
+    group.add(bridgeGroup);
+  }
+
+  const flagBasePos = (flagGeo.attributes.position as THREE.BufferAttribute).array.slice();
+
+  return {
+    group,
+    terrainMesh,
+    waterMesh,
+    flagPennant,
+    update(t: number) {
+      if (waterTex) {
+        waterTex.offset.x = (t * 0.035) % 1;
+        waterTex.offset.y = (t * 0.022) % 1;
+      }
+      // Realistic cloth wave on flag pennant
+      const fpos = flagGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < fpos.count; i++) {
+        const fx = flagBasePos[i * 3];
+        const fy = flagBasePos[i * 3 + 1];
+        const wave = Math.sin(t * 5.2 - fx * 3.8 + fy * 1.4) * 0.14 * (fx / 1.45);
+        fpos.setZ(i, wave);
+      }
+      fpos.needsUpdate = true;
+    },
+    dispose() {
+      for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+function buildCourseBridge(
+  style: CoursePalette["bridgeStyle"],
+  x: number,
+  y: number,
+  z: number,
+  rotY: number,
+  disposables: { dispose(): void }[],
+): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+
+  const deckColor =
+    style === "stone" ? 0x94a3b8 :
+    style === "wafer" ? 0xd99b52 :
+    style === "energy" ? 0x38bdf8 :
+    0x7c4d2b;
+  const railColor =
+    style === "stone" ? 0x64748b :
+    style === "wafer" ? 0xf472b6 :
+    style === "energy" ? 0xc084fc :
+    0x5c361c;
+
+  const deckMat = new THREE.MeshStandardMaterial({
+    color: deckColor,
+    roughness: style === "energy" ? 0.2 : 0.78,
+    metalness: style === "energy" ? 0.6 : 0.08,
+    emissive: style === "energy" ? 0x1d4ed8 : 0x000000,
+    emissiveIntensity: style === "energy" ? 0.45 : 0,
+  });
+  const railMat = new THREE.MeshStandardMaterial({
+    color: railColor,
+    roughness: 0.65,
+    metalness: style === "energy" ? 0.5 : 0.1,
+  });
+  disposables.push(deckMat, railMat);
+
+  // Curved arched plank/stone segments
+  const plankGeo = new THREE.BoxGeometry(5.6, 0.32, 1.35);
+  const postGeo = new THREE.CylinderGeometry(0.11, 0.13, 1.25, 8);
+  disposables.push(plankGeo, postGeo);
+
+  const segs = 11;
+  for (let i = 0; i < segs; i++) {
+    const u = i / (segs - 1) - 0.5; // -0.5..0.5
+    const pz = u * 14.5;
+    const py = Math.cos(u * Math.PI) * 1.35;
+    const pitch = -Math.sin(u * Math.PI) * 0.26;
+    const plank = new THREE.Mesh(plankGeo, deckMat);
+    plank.position.set(0, py, pz);
+    plank.rotation.x = pitch;
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    g.add(plank);
+
+    if (i % 2 === 0) {
+      for (const sx of [-2.6, 2.6]) {
+        const post = new THREE.Mesh(postGeo, railMat);
+        post.position.set(sx, py + 0.68, pz);
+        post.castShadow = true;
+        g.add(post);
+      }
+    }
+  }
+  return g;
+}
+

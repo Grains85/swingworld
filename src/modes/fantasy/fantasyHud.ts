@@ -1,8 +1,11 @@
 import { L, onLocaleChange } from "../../i18n/index";
+import type { CourseSurface } from "./course/courseTypes";
 import {
   getActivePlayer,
   getBestStarsForHole,
   getFantasyPodium,
+  getPlayerToPar,
+  getPlayerTotalStrokes,
   type FantasySession,
 } from "./fantasyMultiplayer";
 
@@ -22,6 +25,14 @@ export type FantasyHoleMeta = {
   tipSv: string;
   tipEn: string;
   distanceM: number;
+  par?: 3 | 4 | 5;
+};
+
+export type CourseTelemetry = {
+  par: number;
+  stroke: number;
+  distanceToPinM: number;
+  lie: CourseSurface;
 };
 
 export type FantasyHudCallbacks = {
@@ -38,18 +49,20 @@ const STYLE_ID = "fantasy-golf-hud-style";
 const BASE_CSS = [
   "body.fantasy-active [data-hint]{display:none !important;}",
   ".fg-hud{position:fixed;inset:0;pointer-events:none;z-index:16;font-family:'SF Pro Display','Segoe UI',system-ui,-apple-system,sans-serif;color:#f8fafc;user-select:none;}",
-  ".fg-top-left{position:fixed;top:18px;left:20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;pointer-events:auto;max-width:62vw;}",
+  ".fg-top-left{position:fixed;top:18px;left:20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;pointer-events:auto;max-width:66vw;}",
   ".fg-pill{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:16px;background:rgba(10,16,28,0.82);border:1.5px solid var(--fg-accent-soft,rgba(255,255,255,0.28));backdrop-filter:blur(12px);box-shadow:0 10px 26px rgba(0,0,0,0.42);}",
   ".fg-title{font-weight:900;font-size:17px;letter-spacing:0.01em;display:flex;align-items:center;gap:7px;color:#fff;}",
   ".fg-btn{appearance:none;border:none;background:rgba(255,255,255,0.08);color:#f1f5f9;font-weight:800;font-size:14px;padding:7px 11px;border-radius:10px;cursor:pointer;transition:transform 0.12s,background 0.15s;}",
   ".fg-btn:hover{background:rgba(255,255,255,0.18);transform:translateY(-1px);}",
   ".fg-btn.active{background:var(--fg-accent,#38bdf8);color:#09101c;box-shadow:0 0 16px var(--fg-accent-soft,rgba(56,189,248,0.45));}",
-  ".fg-hole-grid{position:fixed;top:74px;left:20px;display:none;grid-template-columns:repeat(3,minmax(136px,1fr));gap:8px;padding:12px;border-radius:18px;background:rgba(10,16,28,0.94);border:1.5px solid var(--fg-accent-soft);backdrop-filter:blur(14px);box-shadow:0 18px 40px rgba(0,0,0,0.62);pointer-events:auto;z-index:25;}",
-  ".fg-hole-grid.open{display:grid;}",
-  ".fg-hole-card{appearance:none;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#f8fafc;border-radius:12px;padding:9px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;}",
+  ".fg-hole-panel{position:fixed;top:74px;left:20px;display:none;flex-direction:column;gap:10px;padding:14px;border-radius:18px;background:rgba(10,16,28,0.95);border:1.5px solid var(--fg-accent-soft);backdrop-filter:blur(14px);box-shadow:0 18px 40px rgba(0,0,0,0.65);pointer-events:auto;z-index:25;width:min(520px,92vw);}",
+  ".fg-hole-panel.open{display:flex;}",
+  ".fg-hole-tabs{display:flex;gap:8px;}",
+  ".fg-hole-grid{display:grid;grid-template-columns:repeat(3,minmax(130px,1fr));gap:8px;}",
+  ".fg-hole-card{appearance:none;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);color:#f8fafc;border-radius:12px;padding:8px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px;}",
   ".fg-hole-card:hover{background:rgba(255,255,255,0.14);}",
   ".fg-hole-card.current{border-color:var(--fg-accent);background:var(--fg-accent-soft);}",
-  ".fg-top-right{position:fixed;top:18px;right:20px;display:flex;flex-direction:column;gap:6px;pointer-events:none;min-width:220px;}",
+  ".fg-top-right{position:fixed;top:18px;right:20px;display:flex;flex-direction:column;gap:6px;pointer-events:none;min-width:230px;}",
   ".fg-player-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 13px;border-radius:14px;background:rgba(10,16,28,0.82);border:1.5px solid rgba(255,255,255,0.16);backdrop-filter:blur(12px);box-shadow:0 8px 20px rgba(0,0,0,0.38);transition:transform 0.2s,border-color 0.2s;}",
   ".fg-player-row.active{transform:scale(1.04);border-color:var(--fg-accent);background:rgba(15,24,42,0.92);box-shadow:0 0 22px var(--fg-accent-soft);}",
   ".fg-p-left{display:flex;align-items:center;gap:8px;font-weight:800;font-size:15px;}",
@@ -60,43 +73,71 @@ const BASE_CSS = [
   ".fg-turn-banner.show{opacity:1;transform:translateX(-50%) scale(1);}",
   ".fg-callout{position:fixed;top:148px;left:50%;transform:translateX(-50%) translateY(8px);opacity:0;padding:10px 24px;border-radius:16px;background:linear-gradient(135deg,rgba(15,23,42,0.92),rgba(30,41,59,0.9));border:2px solid var(--fg-accent);box-shadow:0 14px 36px rgba(0,0,0,0.5);font-size:22px;font-weight:900;color:#fef08a;transition:opacity 0.22s,transform 0.22s;pointer-events:none;white-space:nowrap;}",
   ".fg-callout.show{opacity:1;transform:translateX(-50%) translateY(0);}",
-  ".fg-bottom{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 18px;border-radius:20px;background:rgba(10,16,28,0.84);border:1.5px solid var(--fg-accent-soft);backdrop-filter:blur(12px);box-shadow:0 14px 34px rgba(0,0,0,0.48);pointer-events:auto;max-width:90vw;}",
+  ".fg-bottom{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:9px 18px;border-radius:20px;background:rgba(10,16,28,0.86);border:1.5px solid var(--fg-accent-soft);backdrop-filter:blur(12px);box-shadow:0 14px 34px rgba(0,0,0,0.48);pointer-events:auto;max-width:92vw;}",
+  ".fg-telemetry{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,0.08);font-weight:900;font-size:14px;color:#fef08a;white-space:nowrap;}",
+  ".fg-lie-badge{padding:3px 9px;border-radius:999px;background:var(--fg-accent,#38bdf8);color:#09101c;font-size:12px;font-weight:950;text-transform:uppercase;letter-spacing:0.04em;}",
   ".fg-hole-info{display:flex;flex-direction:column;gap:2px;}",
-  ".fg-hole-name{font-weight:900;font-size:18px;color:#fff;}",
-  ".fg-hole-tip{font-weight:600;font-size:14px;color:rgba(241,245,249,0.84);}",
-  ".fg-next-btn{appearance:none;border:none;border-radius:14px;padding:11px 20px;font-size:16px;font-weight:900;cursor:pointer;background:var(--fg-accent,#38bdf8);color:#09101c;box-shadow:0 8px 24px var(--fg-accent-soft);transition:transform 0.14s;}",
+  ".fg-hole-name{font-weight:900;font-size:17px;color:#fff;}",
+  ".fg-hole-tip{font-weight:600;font-size:13px;color:rgba(241,245,249,0.84);}",
+  ".fg-next-btn{appearance:none;border:none;border-radius:14px;padding:10px 18px;font-size:15px;font-weight:900;cursor:pointer;background:var(--fg-accent,#38bdf8);color:#09101c;box-shadow:0 8px 24px var(--fg-accent-soft);transition:transform 0.14s;white-space:nowrap;}",
   ".fg-next-btn:hover{transform:scale(1.05);}",
-  ".fg-podium-backdrop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(6,10,20,0.78);backdrop-filter:blur(10px);pointer-events:auto;z-index:30;}",
-  ".fg-podium-backdrop.open{display:flex;}",
-  ".fg-podium-card{width:min(680px,92vw);padding:28px 32px;border-radius:26px;background:linear-gradient(160deg,rgba(15,23,42,0.97),rgba(30,41,59,0.95));border:2.5px solid var(--fg-accent);box-shadow:0 28px 70px rgba(0,0,0,0.7),0 0 50px var(--fg-accent-soft);text-align:center;}",
-  ".fg-podium-title{font-size:32px;font-weight:950;margin:0 0 6px;color:#fef08a;}",
-  ".fg-podium-sub{font-size:16px;color:rgba(241,245,249,0.85);margin:0 0 20px;}",
-  ".fg-podium-list{display:flex;flex-direction:column;gap:10px;margin-bottom:22px;}",
-  ".fg-podium-row{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:16px;background:rgba(255,255,255,0.07);border:1.5px solid rgba(255,255,255,0.14);font-size:18px;font-weight:800;}",
+  ".fg-podium-backdrop,.fg-scorecard-backdrop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(6,10,20,0.80);backdrop-filter:blur(10px);pointer-events:auto;z-index:30;}",
+  ".fg-podium-backdrop.open,.fg-scorecard-backdrop.open{display:flex;}",
+  ".fg-podium-card,.fg-scorecard-card{width:min(860px,94vw);padding:24px 28px;border-radius:24px;background:linear-gradient(160deg,rgba(15,23,42,0.97),rgba(30,41,59,0.95));border:2px solid var(--fg-accent);box-shadow:0 28px 70px rgba(0,0,0,0.7),0 0 50px var(--fg-accent-soft);text-align:center;}",
+  ".fg-podium-title{font-size:30px;font-weight:950;margin:0 0 6px;color:#fef08a;}",
+  ".fg-podium-sub{font-size:15px;color:rgba(241,245,249,0.85);margin:0 0 18px;}",
+  ".fg-podium-list{display:flex;flex-direction:column;gap:10px;margin-bottom:20px;}",
+  ".fg-podium-row{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:16px;background:rgba(255,255,255,0.07);border:1.5px solid rgba(255,255,255,0.14);font-size:17px;font-weight:800;}",
   ".fg-podium-row.first{background:rgba(250,204,21,0.16);border-color:#facc15;}",
   ".fg-podium-actions{display:flex;justify-content:center;gap:12px;}",
+  ".fg-sc-table{width:100%;border-collapse:collapse;margin:10px 0 16px;font-size:13px;font-weight:700;}",
+  ".fg-sc-table th,.fg-sc-table td{padding:6px 5px;border:1px solid rgba(255,255,255,0.12);text-align:center;}",
+  ".fg-sc-table th{background:rgba(255,255,255,0.08);color:#fef08a;font-weight:900;}",
+  ".fg-sc-table td.name-col{text-align:left;padding-left:10px;font-weight:900;white-space:nowrap;}",
 ].join("\n");
+
+function lieLabel(lie: CourseSurface): string {
+  switch (lie) {
+    case "tee": return L("Tee", "Tee");
+    case "fairway": return L("Fairway", "Fairway");
+    case "fringe": return L("Foregreen", "Fringe");
+    case "green": return L("Green", "Green");
+    case "bunker": return L("Bunker", "Bunker");
+    case "water": return L("Vatten", "Water");
+    case "cliff": return L("Klippa", "Cliff");
+    default: return L("Ruff", "Rough");
+  }
+}
 
 export class FantasyHud {
   private readonly root: HTMLDivElement | null = null;
+  private readonly holePanel: HTMLDivElement | null = null;
   private readonly holeGrid: HTMLDivElement | null = null;
+  private readonly frontTabBtn: HTMLButtonElement | null = null;
+  private readonly backTabBtn: HTMLButtonElement | null = null;
   private readonly scoreboard: HTMLDivElement | null = null;
   private readonly turnBanner: HTMLDivElement | null = null;
   private readonly calloutEl: HTMLDivElement | null = null;
+  private readonly telemetryEl: HTMLDivElement | null = null;
   private readonly holeNameEl: HTMLDivElement | null = null;
   private readonly holeTipEl: HTMLDivElement | null = null;
   private readonly nextHoleBtn: HTMLButtonElement | null = null;
   private readonly holeLabelBtn: HTMLButtonElement | null = null;
   private readonly nextPlayerBtn: HTMLButtonElement | null = null;
+  private readonly scorecardBtn: HTMLButtonElement | null = null;
   private readonly playerBtns: HTMLButtonElement[] = [];
   private readonly podiumBackdrop: HTMLDivElement | null = null;
   private readonly podiumCard: HTMLDivElement | null = null;
+  private readonly scorecardBackdrop: HTMLDivElement | null = null;
+  private readonly scorecardCard: HTMLDivElement | null = null;
   private readonly unsubLocale: () => void;
 
   private theme: FantasyWorldTheme;
   private holes: FantasyHoleMeta[];
   private callbacks: FantasyHudCallbacks;
   private lastSession: FantasySession | null = null;
+  private lastTelemetry: CourseTelemetry | null = null;
+  private pickerPage: 0 | 1 = 0; // 0 = Front 9, 1 = Back 9
   private turnTimer: number | null = null;
   private calloutTimer: number | null = null;
 
@@ -110,6 +151,7 @@ export class FantasyHud {
     this.callbacks = callbacks;
     this.unsubLocale = onLocaleChange(() => {
       if (this.lastSession) this.sync(this.lastSession);
+      if (this.lastTelemetry) this.setCourseTelemetry(this.lastTelemetry);
     });
 
     if (typeof document === "undefined" || typeof document.getElementById !== "function" || !document.body || !document.head) return;
@@ -151,7 +193,11 @@ export class FantasyHud {
     };
     const holeLabelBtn = document.createElement("button");
     holeLabelBtn.className = "fg-btn active";
-    holeLabelBtn.onclick = () => this.holeGrid?.classList.toggle("open");
+    holeLabelBtn.onclick = () => {
+      if (this.lastSession) this.pickerPage = this.lastSession.currentHole >= 9 ? 1 : 0;
+      this.holePanel?.classList.toggle("open");
+      if (this.lastSession) this.renderHoleGrid(this.lastSession);
+    };
     this.holeLabelBtn = holeLabelBtn;
     const nextBtn = document.createElement("button");
     nextBtn.className = "fg-btn";
@@ -165,38 +211,67 @@ export class FantasyHud {
     holePill.append(prevBtn, holeLabelBtn, nextBtn);
     topLeft.appendChild(holePill);
 
-    // Multiplayer 1P-4P pill
+    // Multiplayer & Scorecard pill
     const mpPill = document.createElement("div");
     mpPill.className = "fg-pill";
-    for (let c = 1; c <= 4; c++) {
-      const b = document.createElement("button");
-      b.className = "fg-btn";
-      b.textContent = `${c}P`;
-      b.onclick = () => this.callbacks.onSetPlayerCount(c);
-      this.playerBtns.push(b);
-      mpPill.appendChild(b);
+    for (let n = 1; n <= 4; n++) {
+      const btn = document.createElement("button");
+      btn.className = "fg-btn";
+      btn.textContent = `${n}P`;
+      btn.onclick = () => this.callbacks.onSetPlayerCount(n);
+      this.playerBtns.push(btn);
+      mpPill.appendChild(btn);
     }
     const nextPlayerBtn = document.createElement("button");
     nextPlayerBtn.className = "fg-btn";
+    nextPlayerBtn.style.display = "none";
     nextPlayerBtn.onclick = () => this.callbacks.onNextPlayer();
     this.nextPlayerBtn = nextPlayerBtn;
     mpPill.appendChild(nextPlayerBtn);
 
+    const scorecardBtn = document.createElement("button");
+    scorecardBtn.className = "fg-btn";
+    scorecardBtn.textContent = "📋";
+    scorecardBtn.onclick = () => this.toggleScorecard();
+    this.scorecardBtn = scorecardBtn;
+    mpPill.appendChild(scorecardBtn);
+
     const restartBtn = document.createElement("button");
     restartBtn.className = "fg-btn";
     restartBtn.textContent = "↻";
-    restartBtn.title = "Restart";
     restartBtn.onclick = () => this.callbacks.onRestart();
     mpPill.appendChild(restartBtn);
     topLeft.appendChild(mpPill);
 
     root.appendChild(topLeft);
 
-    // Expandable 9-hole picker grid
+    // 18-hole Front 9 / Back 9 picker panel
+    const holePanel = document.createElement("div");
+    holePanel.className = "fg-hole-panel";
+    const tabs = document.createElement("div");
+    tabs.className = "fg-hole-tabs";
+    const frontTabBtn = document.createElement("button");
+    frontTabBtn.className = "fg-btn active";
+    frontTabBtn.onclick = () => {
+      this.pickerPage = 0;
+      if (this.lastSession) this.renderHoleGrid(this.lastSession);
+    };
+    const backTabBtn = document.createElement("button");
+    backTabBtn.className = "fg-btn";
+    backTabBtn.onclick = () => {
+      this.pickerPage = 1;
+      if (this.lastSession) this.renderHoleGrid(this.lastSession);
+    };
+    this.frontTabBtn = frontTabBtn;
+    this.backTabBtn = backTabBtn;
+    tabs.append(frontTabBtn, backTabBtn);
+
     const holeGrid = document.createElement("div");
     holeGrid.className = "fg-hole-grid";
+    holePanel.append(tabs, holeGrid);
+    this.holePanel = holePanel;
     this.holeGrid = holeGrid;
-    root.appendChild(holeGrid);
+    root.appendChild(holePanel);
 
     // Top-right player scoreboard
     const scoreboard = document.createElement("div");
@@ -204,38 +279,43 @@ export class FantasyHud {
     this.scoreboard = scoreboard;
     root.appendChild(scoreboard);
 
-    // Turn banner & hit callout
+    // Center turn banner & callout
     const turnBanner = document.createElement("div");
     turnBanner.className = "fg-turn-banner";
     this.turnBanner = turnBanner;
     root.appendChild(turnBanner);
 
-    const callout = document.createElement("div");
-    callout.className = "fg-callout";
-    this.calloutEl = callout;
-    root.appendChild(callout);
+    const calloutEl = document.createElement("div");
+    calloutEl.className = "fg-callout";
+    this.calloutEl = calloutEl;
+    root.appendChild(calloutEl);
 
-    // Bottom hole bar
+    // Bottom championship bar
     const bottom = document.createElement("div");
     bottom.className = "fg-bottom";
+    const telemetryEl = document.createElement("div");
+    telemetryEl.className = "fg-telemetry";
+    telemetryEl.style.display = "none";
+    this.telemetryEl = telemetryEl;
+
     const info = document.createElement("div");
     info.className = "fg-hole-info";
     const holeNameEl = document.createElement("div");
     holeNameEl.className = "fg-hole-name";
     const holeTipEl = document.createElement("div");
     holeTipEl.className = "fg-hole-tip";
+    info.append(holeNameEl, holeTipEl);
     this.holeNameEl = holeNameEl;
     this.holeTipEl = holeTipEl;
-    info.append(holeNameEl, holeTipEl);
 
     const nextHoleBtn = document.createElement("button");
     nextHoleBtn.className = "fg-next-btn";
     nextHoleBtn.onclick = () => this.callbacks.onNextHole();
     this.nextHoleBtn = nextHoleBtn;
-    bottom.append(info, nextHoleBtn);
+    bottom.append(telemetryEl, info, nextHoleBtn);
     root.appendChild(bottom);
 
-    // Podium modal
+    // End-of-round Podium modal
     const podiumBackdrop = document.createElement("div");
     podiumBackdrop.className = "fg-podium-backdrop";
     const podiumCard = document.createElement("div");
@@ -245,7 +325,30 @@ export class FantasyHud {
     this.podiumCard = podiumCard;
     root.appendChild(podiumBackdrop);
 
+    // 18-hole Scorecard modal
+    const scorecardBackdrop = document.createElement("div");
+    scorecardBackdrop.className = "fg-scorecard-backdrop";
+    scorecardBackdrop.onclick = (e) => {
+      if (e.target === scorecardBackdrop) scorecardBackdrop.classList.remove("open");
+    };
+    const scorecardCard = document.createElement("div");
+    scorecardCard.className = "fg-scorecard-card";
+    scorecardBackdrop.appendChild(scorecardCard);
+    this.scorecardBackdrop = scorecardBackdrop;
+    this.scorecardCard = scorecardCard;
+    root.appendChild(scorecardBackdrop);
+
     document.body.appendChild(root);
+  }
+
+  setCourseTelemetry(info: CourseTelemetry): void {
+    this.lastTelemetry = info;
+    if (!this.telemetryEl) return;
+    this.telemetryEl.style.display = "flex";
+    const strokeTxt = L(`Slag ${info.stroke}`, `Stroke ${info.stroke}`);
+    const distTxt = `${Math.max(0, Math.round(info.distanceToPinM))} m`;
+    this.telemetryEl.innerHTML =
+      `<span>PAR ${info.par}</span><span>·</span><span>${strokeTxt}</span><span>·</span><span>${distTxt}</span><span class="fg-lie-badge">${lieLabel(info.lie)}</span>`;
   }
 
   sync(session: FantasySession): void {
@@ -255,52 +358,61 @@ export class FantasyHud {
     const titleSpan = this.root.querySelector("[data-title]");
     if (titleSpan) titleSpan.textContent = L(this.theme.titleSv, this.theme.titleEn);
 
+    const hole = this.holes[session.currentHole] ?? this.holes[0];
     if (this.holeLabelBtn) {
       this.holeLabelBtn.textContent = L(
-        `Hål ${session.currentHole + 1}/${session.totalHoles}`,
-        `Hole ${session.currentHole + 1}/${session.totalHoles}`,
+        `Hål ${session.currentHole + 1}/${this.holes.length}`,
+        `Hole ${session.currentHole + 1}/${this.holes.length}`,
       );
     }
 
-    this.playerBtns.forEach((b, i) => {
-      b.classList.toggle("active", session.players.length === i + 1);
+    this.playerBtns.forEach((btn, idx) => {
+      btn.classList.toggle("active", session.players.length === idx + 1);
     });
 
     if (this.nextPlayerBtn) {
       this.nextPlayerBtn.style.display = session.players.length > 1 ? "inline-flex" : "none";
-      this.nextPlayerBtn.textContent = L("Nästa spelare →", "Next Player →");
+      this.nextPlayerBtn.textContent = L("Nästa spelare ↻", "Next player ↻");
     }
 
-    // Update 9-hole picker cards
-    if (this.holeGrid) {
-      this.holeGrid.innerHTML = "";
-      this.holes.forEach((h, idx) => {
-        const card = document.createElement("button");
-        card.className = `fg-hole-card${idx === session.currentHole ? " current" : ""}`;
-        const stars = getBestStarsForHole(session, idx);
-        const starStr = "★".repeat(stars) + "☆".repeat(3 - stars);
-        card.innerHTML = `<span style="font-weight:900;font-size:13px;">${idx + 1}. ${L(h.nameSv, h.nameEn)}</span><span style="font-size:12px;color:#facc15;">${starStr} · ${h.distanceM} m</span>`;
-        card.onclick = () => {
-          this.holeGrid?.classList.remove("open");
-          this.callbacks.onSelectHole(idx);
-        };
-        this.holeGrid?.appendChild(card);
-      });
+    if (this.scorecardBtn) {
+      this.scorecardBtn.title = L("18-håls scorekort", "18-hole scorecard");
     }
 
-    // Update scoreboard
+    if (this.holeNameEl && hole) {
+      const parTxt = hole.par ? ` · Par ${hole.par}` : "";
+      this.holeNameEl.textContent = L(
+        `Hål ${session.currentHole + 1}: ${hole.nameSv}${parTxt} · ${hole.distanceM} m`,
+        `Hole ${session.currentHole + 1}: ${hole.nameEn}${parTxt} · ${hole.distanceM} m`,
+      );
+    }
+    if (this.holeTipEl && hole) {
+      this.holeTipEl.textContent = L(hole.tipSv, hole.tipEn);
+    }
+    if (this.nextHoleBtn) {
+      const isLast = session.currentHole + 1 >= this.holes.length;
+      this.nextHoleBtn.textContent = isLast
+        ? L("Prispall 🏆", "Podium 🏆")
+        : L("Nästa hål →", "Next hole →");
+    }
+
+    // Scoreboard rows
     if (this.scoreboard) {
+      const pars = this.holes.map((h) => h.par ?? 4);
       this.scoreboard.innerHTML = "";
       session.players.forEach((p, idx) => {
         const row = document.createElement("div");
-        const isActive = idx === session.activePlayerIndex;
-        row.className = `fg-player-row${isActive ? " active" : ""}`;
+        row.className = "fg-player-row" + (idx === session.activePlayerIndex ? " active" : "");
+        const totalStrokes = getPlayerTotalStrokes(p);
+        const toPar = getPlayerToPar(p, pars);
+        const toParTxt = totalStrokes > 0 ? (toPar === 0 ? "E" : toPar > 0 ? `+${toPar}` : `${toPar}`) : "";
         row.innerHTML = `
           <div class="fg-p-left">
-            <span class="fg-p-dot" style="background:${p.color};box-shadow:0 0 8px ${p.color};"></span>
+            <span class="fg-p-dot" style="background:${p.color}"></span>
             <span>${p.avatar} ${p.name}</span>
           </div>
           <div class="fg-p-right">
+            ${toParTxt ? `<span style="color:#93c5fd">${toParTxt}</span>` : ""}
             <span class="fg-stars">★${p.totalStars}</span>
             <span>${p.score}</span>
           </div>
@@ -309,62 +421,115 @@ export class FantasyHud {
       });
     }
 
-    // Bottom hole bar
-    const meta = this.holes[session.currentHole] ?? this.holes[0];
-    if (this.holeNameEl && meta) {
-      this.holeNameEl.textContent = `${L("Hål", "Hole")} ${session.currentHole + 1}: ${L(meta.nameSv, meta.nameEn)} · ${meta.distanceM} m`;
+    if (this.holePanel?.classList.contains("open")) {
+      this.renderHoleGrid(session);
     }
-    if (this.holeTipEl && meta) {
-      const active = getActivePlayer(session);
-      const turnPrefix = session.players.length > 1 ? `${active.avatar} ${active.name}: ` : "";
-      this.holeTipEl.textContent = turnPrefix + L(meta.tipSv, meta.tipEn);
-    }
-    if (this.nextHoleBtn) {
-      const isLast = session.currentHole + 1 >= session.totalHoles;
-      this.nextHoleBtn.textContent = isLast
-        ? L("Prispall 🏆", "Podium 🏆")
-        : L("Nästa hål →", "Next Hole →");
-      this.nextHoleBtn.style.opacity = session.holeCleared ? "1" : "0.86";
-    }
-
-    // Podium modal
-    if (this.podiumBackdrop && this.podiumCard) {
-      this.podiumBackdrop.classList.toggle("open", session.roundFinished);
-      if (session.roundFinished) {
-        const entries = getFantasyPodium(session);
-        const rowsHtml = entries
-          .map(
-            (e) => `
-            <div class="fg-podium-row${e.rank === 1 ? " first" : ""}">
-              <span>#${e.rank} ${e.player.avatar} ${e.player.name}</span>
-              <span style="font-size:14px;color:#fde047;">${L(e.awardSv, e.awardEn)}</span>
-              <span>★${e.player.totalStars}/${session.totalHoles * 3} · ${e.player.score} p</span>
-            </div>`,
-          )
-          .join("");
-        this.podiumCard.innerHTML = `
-          <h2 class="fg-podium-title">${this.theme.badgeEmoji} ${L("Prispall!", "Victory Podium!")}</h2>
-          <p class="fg-podium-sub">${L("Alla 9 hål klara i", "All 9 holes completed in")} ${L(this.theme.titleSv, this.theme.titleEn)}!</p>
-          <div class="fg-podium-list">${rowsHtml}</div>
-          <div class="fg-podium-actions">
-            <button class="fg-next-btn" data-play-again>${L("Spela igen ↻", "Play Again ↻")}</button>
-            <button class="fg-btn" style="padding:11px 18px;font-size:16px;" data-go-menu>${L("Till menyn", "Back to Menu")}</button>
-          </div>
-        `;
-        const playAgain = this.podiumCard.querySelector("[data-play-again]") as HTMLButtonElement | null;
-        if (playAgain) playAgain.onclick = () => this.callbacks.onRestart();
-        const goMenu = this.podiumCard.querySelector("[data-go-menu]") as HTMLButtonElement | null;
-        if (goMenu) goMenu.onclick = () => this.callbacks.onExitMenu();
-      }
+    if (this.scorecardBackdrop?.classList.contains("open")) {
+      this.renderScorecard(session);
     }
   }
 
+  private renderHoleGrid(session: FantasySession): void {
+    if (!this.holeGrid) return;
+    const hasBack9 = this.holes.length > 9;
+    if (this.frontTabBtn) {
+      this.frontTabBtn.textContent = L("Ut 1–9", "Front 9");
+      this.frontTabBtn.classList.toggle("active", this.pickerPage === 0);
+    }
+    if (this.backTabBtn) {
+      this.backTabBtn.style.display = hasBack9 ? "inline-flex" : "none";
+      this.backTabBtn.textContent = L("In 10–18", "Back 9");
+      this.backTabBtn.classList.toggle("active", this.pickerPage === 1);
+    }
+
+    const start = this.pickerPage === 1 && hasBack9 ? 9 : 0;
+    const end = Math.min(this.holes.length, start + 9);
+
+    this.holeGrid.innerHTML = "";
+    for (let idx = start; idx < end; idx++) {
+      const h = this.holes[idx];
+      const card = document.createElement("button");
+      card.className = "fg-hole-card" + (idx === session.currentHole ? " current" : "");
+      const stars = getBestStarsForHole(session, idx);
+      const starStr = "★".repeat(stars) + "☆".repeat(Math.max(0, 3 - stars));
+      const parTxt = h.par ? `Par ${h.par} · ` : "";
+      card.innerHTML = `
+        <strong style="font-size:13px">${idx + 1}. ${L(h.nameSv, h.nameEn)}</strong>
+        <span style="font-size:11px;opacity:0.82">${parTxt}${h.distanceM} m · <span style="color:#facc15">${starStr}</span></span>
+      `;
+      card.onclick = () => {
+        this.holePanel?.classList.remove("open");
+        this.callbacks.onSelectHole(idx);
+      };
+      this.holeGrid.appendChild(card);
+    }
+  }
+
+  toggleScorecard(): void {
+    if (!this.scorecardBackdrop || !this.lastSession) return;
+    this.scorecardBackdrop.classList.toggle("open");
+    if (this.scorecardBackdrop.classList.contains("open")) {
+      this.renderScorecard(this.lastSession);
+    }
+  }
+
+  private renderScorecard(session: FantasySession): void {
+    if (!this.scorecardCard) return;
+    const pars = this.holes.map((h) => h.par ?? 4);
+    const renderNine = (start: number, count: number, label: string) => {
+      const end = Math.min(this.holes.length, start + count);
+      if (start >= end) return "";
+      let parSum = 0;
+      let headCells = "";
+      let parCells = "";
+      for (let i = start; i < end; i++) {
+        headCells += `<th>${i + 1}</th>`;
+        parCells += `<td>${pars[i]}</td>`;
+        parSum += pars[i];
+      }
+      const playerRows = session.players
+        .map((p) => {
+          let sum = 0;
+          let cells = "";
+          for (let i = start; i < end; i++) {
+            const s = p.strokesByHole[i] ?? 0;
+            sum += s;
+            const col = s === 0 ? "#64748b" : s < pars[i] ? "#4ade80" : s === pars[i] ? "#f8fafc" : "#fb923c";
+            cells += `<td style="color:${col}">${s > 0 ? s : "–"}</td>`;
+          }
+          return `<tr><td class="name-col">${p.avatar} ${p.name}</td>${cells}<td><strong>${sum > 0 ? sum : "–"}</strong></td></tr>`;
+        })
+        .join("");
+      return `
+        <table class="fg-sc-table">
+          <thead><tr><th class="name-col">${label}</th>${headCells}<th>TOT</th></tr></thead>
+          <tbody>
+            <tr><td class="name-col">PAR</td>${parCells}<td><strong>${parSum}</strong></td></tr>
+            ${playerRows}
+          </tbody>
+        </table>
+      `;
+    };
+
+    this.scorecardCard.innerHTML = `
+      <h2 class="fg-podium-title">📋 ${L(this.theme.titleSv, this.theme.titleEn)} — ${L("Scorekort", "Scorecard")}</h2>
+      ${renderNine(0, 9, L("UT (1–9)", "FRONT 9"))}
+      ${this.holes.length > 9 ? renderNine(9, 9, L("IN (10–18)", "BACK 9")) : ""}
+      <div class="fg-podium-actions">
+        <button class="fg-next-btn" data-close-sc>${L("Stäng", "Close")}</button>
+      </div>
+    `;
+    this.scorecardCard.querySelector("[data-close-sc]")?.addEventListener("click", () => {
+      this.scorecardBackdrop?.classList.remove("open");
+    });
+  }
+
   showTurnBanner(session: FantasySession): void {
-    if (!this.turnBanner || session.players.length <= 1) return;
+    if (!this.turnBanner) return;
     const p = getActivePlayer(session);
     this.turnBanner.textContent = L(
-      `DIN TUR: ${p.avatar} ${p.name}!`,
-      `YOUR TURN: ${p.avatar} ${p.name}!`,
+      `${p.avatar} ${p.name} — DIN TUR!`,
+      `${p.avatar} ${p.name} — YOUR TURN!`,
     );
     this.turnBanner.style.borderColor = p.color;
     this.turnBanner.classList.add("show");
@@ -374,23 +539,67 @@ export class FantasyHud {
     }, 2400);
   }
 
-  showCallout(text: string, durationMs = 2200): void {
+  showCallout(textSv: string, textEnOrDuration?: string | number): void {
     if (!this.calloutEl) return;
-    this.calloutEl.textContent = text;
+    const isEn = typeof textEnOrDuration === "string";
+    const duration = typeof textEnOrDuration === "number" ? textEnOrDuration : 2500;
+    this.calloutEl.textContent = isEn ? L(textSv, textEnOrDuration) : textSv;
     this.calloutEl.classList.add("show");
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
     this.calloutTimer = window.setTimeout(() => {
       this.calloutEl?.classList.remove("show");
-    }, durationMs);
+    }, duration);
+  }
+
+  openPodium(session: FantasySession): void {
+    if (!this.podiumBackdrop || !this.podiumCard) return;
+    const podium = getFantasyPodium(session);
+    const pars = this.holes.map((h) => h.par ?? 4);
+    const medals = ["🥇", "🥈", "🥉", "🌟"];
+    const rows = podium
+      .map((entry, idx) => {
+        const total = getPlayerTotalStrokes(entry.player);
+        const toPar = getPlayerToPar(entry.player, pars);
+        const scoreStr = total > 0 ? `${total} (${toPar === 0 ? "E" : toPar > 0 ? `+${toPar}` : toPar})` : `${entry.player.score} p`;
+        return `
+          <div class="fg-podium-row ${idx === 0 ? "first" : ""}">
+            <span>${medals[idx] ?? "⭐"} ${entry.player.avatar} ${entry.player.name}</span>
+            <span style="font-size:14px;opacity:0.9">${L(entry.awardSv, entry.awardEn)}</span>
+            <span><span style="color:#facc15">★${entry.player.totalStars}</span> · ${scoreStr}</span>
+          </div>
+        `;
+      })
+      .join("");
+
+    this.podiumCard.innerHTML = `
+      <h2 class="fg-podium-title">🏆 ${L("18 hål klara!", "18 Holes Complete!")}</h2>
+      <p class="fg-podium-sub">${L(this.theme.titleSv, this.theme.titleEn)}</p>
+      <div class="fg-podium-list">${rows}</div>
+      <div class="fg-podium-actions">
+        <button class="fg-next-btn" data-play-again>${L("Spela igen ↻", "Play again ↻")}</button>
+        <button class="fg-btn" data-exit-menu style="padding:11px 18px;font-size:15px">${L("Till menyn", "Back to menu")}</button>
+      </div>
+    `;
+
+    this.podiumCard.querySelector("[data-play-again]")?.addEventListener("click", () => {
+      this.podiumBackdrop?.classList.remove("open");
+      this.callbacks.onRestart();
+    });
+    this.podiumCard.querySelector("[data-exit-menu]")?.addEventListener("click", () => {
+      this.podiumBackdrop?.classList.remove("open");
+      this.callbacks.onExitMenu();
+    });
+    this.podiumBackdrop.classList.add("open");
   }
 
   dispose(): void {
     this.unsubLocale();
     if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
-    if (typeof document !== "undefined" && document.body?.classList) {
+    if (typeof document !== "undefined" && document.body) {
       document.body.classList.remove("fantasy-active", this.theme.worldClass);
     }
     this.root?.remove();
   }
 }
+
