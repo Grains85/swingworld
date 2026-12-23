@@ -5,24 +5,25 @@ import type { GolfHoleSpec } from "./course/courseTypes";
 
 export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
   {
-    holeNumber: 1, par: 4, distanceM: 146,
+    holeNumber: 1, par: 4, distanceM: 152,
     nameSv: "Höstsjön", nameEn: "Autumn Lake",
-    tipSv: "Spegelblank höstsjö till vänster och skogsklädd höstkulle bakom greenen — sikta lugnt till höger om vattnet!",
-    tipEn: "Mirror-calm autumn lake on the left and a dense forested hill behind the green — favor the right side of the fairway!",
-    teePos: [0, 0], greenPos: [-5, -146], greenRadius: 11.0, fairwayWidth: 20,
-    waypoints: [[0, 0], [5, -46], [2, -98], [-5, -146]],
-    teeElevation: 3.6, greenElevation: 2.2, hillAmplitude: 11, waterLevel: -0.5,
+    tipSv: "Högt utslag ner mot den spegelblanka höstsjön till vänster — dogleg höger längs skogskanten mot höstkullen!",
+    tipEn: "Elevated ridge tee plunging toward mirror-calm Autumn Lake on the left — sweeping dogleg right along the forest edge!",
+    teePos: [0, 0], greenPos: [26, -148], greenRadius: 11.0, fairwayWidth: 20,
+    waypoints: [[0, 0], [-4, -44], [10, -98], [26, -148]],
+    teeElevation: 7.8, greenElevation: 2.2, hillAmplitude: 13, waterLevel: -0.5,
+    terrainLayout: "ridge-drop", foliageLayout: "asymmetric-right",
     bunkers: [
-      { x: 6.5, z: -126, rx: 7.4, rz: 5.0, rot: 0.14 },
-      { x: -13, z: -153, rx: 5.4, rz: 3.8, rot: -0.18 },
+      { x: 18, z: -124, rx: 7.4, rz: 5.0, rot: 0.24 },
+      { x: 14, z: -154, rx: 5.4, rz: 3.8, rot: -0.18 },
     ],
     waterHazards: [
-      { x: -24, z: -58, rx: 23, rz: 52, rot: 0.08, kind: "pond" },
+      { x: -30, z: -64, rx: 22, rz: 52, rot: 0.08, kind: "pond" },
     ],
     mounds: [
-      { x: -6, z: -202, radius: 80, height: 24 },
-      { x: -56, z: -168, radius: 52, height: 18 },
-      { x: 52, z: -164, radius: 48, height: 15 },
+      { x: 28, z: -202, radius: 80, height: 24 },
+      { x: -42, z: -172, radius: 52, height: 18 },
+      { x: 76, z: -146, radius: 50, height: 18 },
     ],
     features: [],
   },

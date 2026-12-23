@@ -120,7 +120,7 @@ export function buildRealisticHorizon(
 
   const treeJitter = isForest ? 1.0 : 0.08;
   const layers = [
-    { r0: innerRadius * 0.62, r1: Math.min(560, innerRadius + 120), hMin: 9 * hScale, hMax: 30 * hScale, freq: 2.6, tree: 3.2 * treeJitter },
+    { r0: innerRadius * 0.96, r1: Math.min(560, innerRadius + 120), hMin: 9 * hScale, hMax: 30 * hScale, freq: 2.6, tree: 3.2 * treeJitter },
     { r0: Math.min(520, innerRadius + 70), r1: Math.min(690, innerRadius + 330), hMin: 34 * hScale, hMax: 86 * hScale, freq: 1.7, tree: 2.2 * treeJitter },
   ];
   layers.forEach((L, li) => {

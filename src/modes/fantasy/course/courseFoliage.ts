@@ -63,6 +63,82 @@ type TreePlacement = {
  * leaf-cluster cards, feathered coconut palms, dense 3D rough grass tufts & shoreline
  * reeds, distant landmarks, and sculpted interactive fantasy course features.
  */
+/**
+ * Architectural vegetation layout gate so courses never collapse into
+ * identical symmetric tree-lined corridors.
+ */
+function allowsTreeAt(
+  x: number,
+  z: number,
+  field: CourseField,
+  isRealistic: boolean,
+): boolean {
+  const layout = field.layout.foliage;
+  const cl = field.closestOnCenterline(x, z);
+  const halfFw = field.hole.fairwayWidth * 0.5;
+  const side = (x - cl.alongX) * (-cl.tz) + (z - cl.alongZ) * cl.tx; // <0 left, >0 right
+  const seed = field.hole.holeNumber * 1.7 + field.theme.charCodeAt(0) * 0.3;
+  const cluster =
+    0.5 +
+    0.5 *
+      Math.sin(x * 0.043 + z * 0.029 + seed) *
+      Math.cos(x * 0.027 - z * 0.049 - seed * 0.7);
+
+  switch (layout) {
+    case "open-links":
+      // Treeless Scottish links in cartoon mode; only sparse far-out gorse in realistic mode
+      if (!isRealistic) return false;
+      return cl.dist > halfFw + 14 && cluster > 0.56;
+    case "coastal-cliff-right":
+      if (side > -2 && cl.t < 0.92) return false; // keep right ocean cliff 100% open
+      return cl.dist > halfFw + 8.5 && cluster > 0.44;
+    case "coastal-cliff-left":
+      if (side < 2 && cl.t < 0.92) return false; // keep left ocean cliff 100% open
+      return cl.dist > halfFw + 8.5 && cluster > 0.44;
+    case "asymmetric-left":
+      if (side > 3 && cl.t < 0.88) return false; // open right vista
+      return cl.dist > halfFw + 5.0 && cluster > 0.36;
+    case "asymmetric-right":
+      if (side < -3 && cl.t < 0.88) return false; // open left vista (lake/ravine)
+      return cl.dist > halfFw + 5.0 && cluster > 0.36;
+    case "island-archipelago":
+      return cl.dist > halfFw + 5.5 && cl.dist < halfFw + 22 && cluster > 0.46;
+    case "open-meadow":
+      return cl.dist > halfFw + 15.0 && cluster > 0.54;
+    case "industrial-yard":
+      return cl.dist > halfFw + 21.0 && cluster > 0.52;
+    case "orbital-void":
+      return cl.dist > halfFw + 13.0 && cluster > 0.42;
+    case "clustered-parkland":
+    default:
+      return cl.dist > halfFw + 5.2 && cluster > 0.38;
+  }
+}
+
+function targetCartoonTreeCount(field: CourseField): number {
+  switch (field.layout.foliage) {
+    case "open-links":
+      return 0;
+    case "industrial-yard":
+      return 34;
+    case "open-meadow":
+      return 48;
+    case "orbital-void":
+      return 46;
+    case "island-archipelago":
+      return 62;
+    case "coastal-cliff-left":
+    case "coastal-cliff-right":
+      return 68;
+    case "asymmetric-left":
+    case "asymmetric-right":
+      return 96;
+    case "clustered-parkland":
+    default:
+      return 118;
+  }
+}
+
 export function buildCourseFoliage(
   field: CourseField,
   visualStyle: VisualStyle = "cartoon",
@@ -108,11 +184,11 @@ export function buildCourseFoliage(
   // 1. Instanced Photorealistic Trees & Environment Framing
   // -------------------------------------------------------------------------
   const treePositions: TreePlacement[] = [];
-  const targetTrees = theme === "space-hop" ? 68 : 175;
+  const targetTrees = targetCartoonTreeCount(field);
   const teeX = hole.teePos[0];
   const teeZ = hole.teePos[1];
 
-  for (let attempt = 0; attempt < targetTrees * 9 && treePositions.length < targetTrees; attempt++) {
+  for (let attempt = 0; attempt < targetTrees * 14 && treePositions.length < targetTrees; attempt++) {
     const x = bounds.minX + 10 + rng() * (bounds.maxX - bounds.minX - 20);
     const z = bounds.minZ + 12 + rng() * (bounds.maxZ - bounds.minZ - 24);
     const surf = field.sampleSurface(x, z);
@@ -120,11 +196,10 @@ export function buildCourseFoliage(
 
     // Keep clear sightline immediately around tee box
     const distFromTee = Math.hypot(x - teeX, z - teeZ);
-    if (distFromTee < 16) continue;
+    if (distFromTee < 17) continue;
 
-    // Keep clear margin from fairway edge so trees frame nicely without blocking shots
-    const cl = field.closestOnCenterline(x, z);
-    if (cl.dist < hole.fairwayWidth * 0.5 + 3.4) continue;
+    // Respect per-course architectural foliage layout (no uniform side walls!)
+    if (!allowsTreeAt(x, z, field, false)) continue;
     if (field.greenNormDist(x, z) < 1.38) continue;
 
     const y = field.sampleHeight(x, z);
@@ -142,7 +217,7 @@ export function buildCourseFoliage(
   }
 
   const isBlockStyle = visualStyle === "block";
-  if (isBlockStyle || theme === "minecraft-golf") {
+  if (isBlockStyle || theme === "minecraft-golf" || theme === "galekin-minecraft") {
     buildVoxelTreesAndClouds(group, treePositions, field, disposables, updaters);
   } else if (theme === "dino-safari" || theme === "pirate-island") {
     // Rich tropical mix: ~62% feathered coconut palms + ~38% lush rainforest broadleaf trees
@@ -1690,6 +1765,7 @@ function buildRealisticCourseFoliage(
     const cl = field.closestOnCenterline(x, z);
     if (cl.dist < hole.fairwayWidth * 0.5 + minFwMargin) return false;
     if (field.greenNormDist(x, z) < 1.28) return false;
+    if (!allowsTreeAt(x, z, field, true)) return false;
     const y = field.sampleHeight(x, z);
     if (y < field.waterLevel + minWaterClear) return false;
     return true;

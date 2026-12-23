@@ -17,6 +17,8 @@ import {
 } from "./photorealTextures";
 import {
   getEffectivePalette,
+  resolveCourseLayout,
+  type CourseLayoutProfile,
   type CoursePalette,
   type CourseSurface,
   type CourseThemeId,
@@ -62,6 +64,7 @@ function fbm2(x: number, z: number, seed: number): number {
 export class CourseField {
   readonly hole: GolfHoleSpec;
   readonly theme: CourseThemeId;
+  readonly layout: CourseLayoutProfile;
   readonly waterLevel: number;
   readonly samples: SegSample[];
   readonly teeHeading: number; // radians, angle of initial fairway direction
@@ -72,6 +75,7 @@ export class CourseField {
   constructor(hole: GolfHoleSpec, theme: CourseThemeId) {
     this.hole = hole;
     this.theme = theme;
+    this.layout = resolveCourseLayout(theme, hole);
     this.waterLevel = hole.waterLevel ?? -1.35;
     this.seed = hole.holeNumber * 13.7 + (theme.charCodeAt(0) % 17);
 
@@ -234,10 +238,16 @@ export class CourseField {
 
     if (cl.dist <= localHalfFw) return "fairway";
 
-    // Coastal island / canyon chasm drop-off outside the playing corridor
-    if (this.hole.coastal && cl.dist > localHalfFw + 18) {
-      const coastWobble = 6 * fbm2(x * 0.6, z * 0.6, this.seed + 5);
-      if (cl.dist + coastWobble > localHalfFw + 25) return "water";
+    // Architectural coastal / island / chasm outer drop-offs
+    const side = (x - cl.alongX) * (-cl.tz) + (z - cl.alongZ) * cl.tx;
+    const coastWobble = 6 * fbm2(x * 0.6, z * 0.6, this.seed + 5);
+    const tl = this.layout.terrain;
+    if (tl === "coastal-right" && side > localHalfFw + 12) {
+      if (side + coastWobble > localHalfFw + 18) return "water";
+    } else if (tl === "coastal-left" && -side > localHalfFw + 12) {
+      if (-side + coastWobble > localHalfFw + 18) return "water";
+    } else if ((tl === "island-atoll" || this.hole.coastal) && cl.dist > localHalfFw + 16) {
+      if (cl.dist + coastWobble > localHalfFw + 23) return "water";
     }
 
     const h = this.sampleHeight(x, z);
@@ -261,19 +271,77 @@ export class CourseField {
 
     let h = baseElev + fairwayRoll;
 
-    // 2. Sculpted outer framing hills & valleys (gives real PGA Tour depth & horizon)
+    // 2. Architectural outer terrain sculpting per course/hole layout (no uniform corridors!)
     const roughBlend = smoothstep(halfFw * 0.85, halfFw + 26, cl.dist);
+    const side = (x - cl.alongX) * (-cl.tz) + (z - cl.alongZ) * cl.tx; // <0 left, >0 right
     const hillWave = 0.5 + 0.5 * fbm2(x * 0.38, z * 0.38, this.seed + 2.1);
     const ridgeBoost = smoothstep(halfFw + 18, halfFw + 68, cl.dist) * this.hole.hillAmplitude * 0.85;
-    if (this.hole.coastal) {
-      // Coastal islands have scenic cliffs on one side and gentle beaches sloping to turquoise sea
-      const beachDrop = smoothstep(halfFw + 10, halfFw + 30, cl.dist);
-      const seaStack = Math.max(0, fbm2(x * 0.55, z * 0.55, this.seed + 9.2) - 0.38) * 18;
-      h += roughBlend * (hillWave * 3.8 - beachDrop * (baseElev + 3.6)) + seaStack * smoothstep(halfFw + 24, halfFw + 42, cl.dist);
+    const tl = this.layout.terrain;
+
+    if (tl === "open-links") {
+      // Authentic wide-open Scottish links: low rolling coastal dunes, zero corridor walls
+      const duneWave = 0.5 + 0.5 * fbm2(x * 0.28, z * 0.28, this.seed + 4.3);
+      h += roughBlend * (duneWave * Math.min(4.2, this.hole.hillAmplitude * 0.42) + smoothstep(halfFw + 45, halfFw + 95, cl.dist) * 2.4);
+    } else if (tl === "open-meadow") {
+      // Wide sunlit Swedish pasture / suburban lawn: open sky, soft distant rolling hills
+      const gentle = 0.5 + 0.5 * fbm2(x * 0.22, z * 0.22, this.seed + 1.9);
+      h += roughBlend * (gentle * 2.6 + smoothstep(halfFw + 42, halfFw + 92, cl.dist) * 3.8);
+    } else if (tl === "courtyard") {
+      // Industrial factory yard: flat playable courtyard with low stepped perimeter berms far back
+      const berm = smoothstep(halfFw + 32, halfFw + 68, cl.dist) * 4.5;
+      const stepped = Math.round(berm / 1.5) * 1.5;
+      h += roughBlend * (hillWave * 1.4 + stepped);
+    } else if (tl === "coastal-right" || tl === "coastal-left") {
+      // Dramatic ocean cliff on the sea flank, scenic coastal headland on the inland flank
+      const seaSide = tl === "coastal-right" ? side : -side;
+      if (seaSide > 0) {
+        const cliffDrop = smoothstep(halfFw + 6, halfFw + 24, seaSide);
+        const seaStack = Math.max(0, fbm2(x * 0.55, z * 0.55, this.seed + 9.2) - 0.44) * 11;
+        h += roughBlend * (hillWave * 2.2 - cliffDrop * (baseElev + 5.2)) + seaStack * smoothstep(halfFw + 30, halfFw + 52, seaSide);
+      } else {
+        const inlandDist = -seaSide;
+        const headland = smoothstep(halfFw + 14, halfFw + 65, inlandDist) * Math.min(13, this.hole.hillAmplitude * 0.72);
+        h += roughBlend * (hillWave * Math.min(5.5, this.hole.hillAmplitude * 0.35) + headland);
+      }
+    } else if (tl === "island-atoll" || this.hole.coastal) {
+      // Tropical archipelago / peninsula surrounded by sparkling sea & occasional sea stacks
+      const beachDrop = smoothstep(halfFw + 8, halfFw + 26, cl.dist);
+      const seaStack = Math.max(0, fbm2(x * 0.55, z * 0.55, this.seed + 9.2) - 0.42) * 15;
+      h += roughBlend * (hillWave * 3.0 - beachDrop * (baseElev + 4.2)) + seaStack * smoothstep(halfFw + 26, halfFw + 44, cl.dist);
+    } else if (tl === "canyon-chasm") {
+      // Dramatic stepped voxel/lunar canyon drop-off with distant rim spires
+      const chasmDrop = smoothstep(halfFw + 10, halfFw + 28, cl.dist);
+      const farRim = smoothstep(halfFw + 42, halfFw + 78, cl.dist) * (this.hole.hillAmplitude * 0.85);
+      let canyonH = -chasmDrop * (baseElev + 6.5) + farRim * (0.45 + 0.55 * hillWave);
+      if (this.theme === "minecraft-golf" || this.theme === "galekin-minecraft") {
+        canyonH = lerp(canyonH, Math.round(canyonH / 1.8) * 1.8, 0.75);
+      }
+      h += roughBlend * canyonH;
+    } else if (tl === "ridge-drop") {
+      // Elevated ridge: one side drops into an open scenic valley/lake, opposite side rises into a forested mountain ridge
+      const ridgeSide = this.hole.holeNumber % 2 === 1 ? side : -side; // odd holes: ridge right, open left
+      if (ridgeSide > 0) {
+        h += roughBlend * (hillWave * this.hole.hillAmplitude * 0.78 + ridgeBoost * 0.82);
+      } else {
+        const drop = smoothstep(halfFw + 8, halfFw + 48, -ridgeSide) * 4.8;
+        h += roughBlend * (hillWave * 2.4 - drop);
+      }
+    } else if (tl === "asymmetric-left" || tl === "asymmetric-right") {
+      const hillSide = tl === "asymmetric-left" ? -side : side;
+      if (hillSide > 0) {
+        let outerH = hillWave * this.hole.hillAmplitude * 0.75 + ridgeBoost * 0.75;
+        if (this.theme === "minecraft-golf" || this.theme === "galekin-minecraft") {
+          outerH = lerp(outerH, Math.round(outerH / 1.8) * 1.8, 0.65);
+        }
+        h += roughBlend * outerH;
+      } else {
+        h += roughBlend * (hillWave * 2.8 - smoothstep(halfFw + 16, halfFw + 58, -hillSide) * 2.6);
+      }
     } else {
-      let outerH = hillWave * this.hole.hillAmplitude + ridgeBoost;
+      // Organic valley with natural breaks (not a symmetric corridor wall)
+      const gapMask = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(cl.t * Math.PI * 3.0 + (side > 0 ? 0.5 : 2.8) + this.seed));
+      let outerH = (hillWave * this.hole.hillAmplitude * 0.78 + ridgeBoost * 0.72) * gapMask;
       if (this.theme === "minecraft-golf" && roughBlend > 0.35) {
-        // Authentic stepped Minecraft voxel terrain terraces on outer hills while fairway stays silky smooth!
         const terraced = Math.round(outerH / 1.8) * 1.8;
         outerH = lerp(outerH, terraced, smoothstep(0.35, 0.85, roughBlend) * 0.72);
       }
@@ -606,7 +674,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     }
 
     // Natural wet rocky/pebble shoreline bank near water level
-    if (hole.coastal || hole.waterHazards.length > 0) {
+    if ((hole.coastal || hole.waterHazards.length > 0 || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll")) {
       const shoreTop = isRealistic ? field.waterLevel + 1.35 : field.waterLevel + 1.05;
       const shoreBlend = 1 - smoothstep(field.waterLevel - 0.15, shoreTop, wy);
       if (shoreBlend > 0.001) {
@@ -735,7 +803,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       gridH: segZ + 1,
       metrics: (x, z, out) => field.surfaceMetrics(x, z, out),
       waterLevel: field.waterLevel,
-      hasWater: hole.coastal || hole.waterHazards.length > 0,
+      hasWater: (hole.coastal || hole.waterHazards.length > 0 || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll"),
       fringeNorm: 2.3 / hole.greenRadius,
       stripeHeading: field.teeHeading,
       heightBase: hole.teeElevation,
@@ -759,7 +827,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     enhanceRealisticTerrainMaterial(terrainMat, {
       teeHeading: field.teeHeading,
       waterLevel: field.waterLevel,
-      hasWater: hole.coastal || hole.waterHazards.length > 0,
+      hasWater: (hole.coastal || hole.waterHazards.length > 0 || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll"),
       stripeWidth: 4.5,
       stripeStrength: 0.068,
     });
@@ -796,7 +864,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   let waterTex: THREE.CanvasTexture | null = null;
   let waterTimeUniform: { value: number } | null = null;
   let realisticWater: RealisticWaterHandle | null = null;
-  if (hole.coastal || hole.waterHazards.length > 0) {
+  if ((hole.coastal || hole.waterHazards.length > 0 || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll")) {
     const waterGeo = new THREE.PlaneGeometry(width + 180, depth + 180, 1, 1);
     waterGeo.rotateX(-Math.PI / 2);
     disposables.push(waterGeo);

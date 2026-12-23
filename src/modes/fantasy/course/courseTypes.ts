@@ -139,7 +139,117 @@ export type GolfHoleSpec = FantasyHoleMeta & {
   coastal?: boolean;
   /** Water surface elevation (defaults to -1.2). */
   waterLevel?: number;
+  /** Optional architectural terrain silhouette overriding the course default. */
+  terrainLayout?: TerrainLayoutMode;
+  /** Optional vegetation distribution style overriding the course default. */
+  foliageLayout?: FoliageLayoutMode;
 };
+
+export type TerrainLayoutMode =
+  | "valley"
+  | "open-links"
+  | "open-meadow"
+  | "coastal-left"
+  | "coastal-right"
+  | "ridge-drop"
+  | "island-atoll"
+  | "canyon-chasm"
+  | "courtyard"
+  | "asymmetric-left"
+  | "asymmetric-right";
+
+export type FoliageLayoutMode =
+  | "clustered-parkland"
+  | "open-links"
+  | "open-meadow"
+  | "coastal-cliff-left"
+  | "coastal-cliff-right"
+  | "asymmetric-left"
+  | "asymmetric-right"
+  | "island-archipelago"
+  | "orbital-void"
+  | "industrial-yard";
+
+export type CourseLayoutProfile = {
+  terrain: TerrainLayoutMode;
+  foliage: FoliageLayoutMode;
+};
+
+/** Resolve the architectural terrain + foliage layout for a given course & hole. */
+export function resolveCourseLayout(theme: CourseThemeId, hole: GolfHoleSpec): CourseLayoutProfile {
+  let terrain: TerrainLayoutMode = "valley";
+  let foliage: FoliageLayoutMode = "clustered-parkland";
+
+  switch (theme) {
+    case "st-andrews":
+      terrain = "open-links";
+      foliage = "open-links";
+      break;
+    case "pebble-beach": {
+      if (hole.coastal) {
+        const avgWaterX = hole.waterHazards.length > 0
+          ? hole.waterHazards.reduce((s, w) => s + w.x, 0) / hole.waterHazards.length
+          : 20;
+        const leftSea = avgWaterX < 0;
+        terrain = leftSea ? "coastal-left" : "coastal-right";
+        foliage = leftSea ? "coastal-cliff-left" : "coastal-cliff-right";
+      } else {
+        terrain = hole.holeNumber % 2 === 1 ? "asymmetric-right" : "asymmetric-left";
+        foliage = hole.holeNumber % 2 === 1 ? "asymmetric-right" : "asymmetric-left";
+      }
+      break;
+    }
+    case "autumn-ridge":
+      terrain = "ridge-drop";
+      foliage = hole.holeNumber % 2 === 1 ? "asymmetric-right" : "clustered-parkland";
+      break;
+    case "pirate-island":
+      terrain = "island-atoll";
+      foliage = "island-archipelago";
+      break;
+    case "space-hop":
+      terrain = "canyon-chasm";
+      foliage = "orbital-void";
+      break;
+    case "galekin-minecraft":
+      terrain = hole.coastal ? "coastal-right" : (hole.holeNumber % 2 === 1 ? "asymmetric-left" : "asymmetric-right");
+      foliage = hole.holeNumber % 2 === 1 ? "asymmetric-left" : "asymmetric-right";
+      break;
+    case "minecraft-golf":
+      terrain = "canyon-chasm";
+      foliage = hole.holeNumber % 2 === 1 ? "asymmetric-right" : "asymmetric-left";
+      break;
+    case "dino-safari":
+      terrain = "ridge-drop";
+      foliage = hole.holeNumber % 2 === 1 ? "asymmetric-left" : "asymmetric-right";
+      break;
+    case "magic-golf":
+      terrain = "valley";
+      foliage = "clustered-parkland";
+      break;
+    case "candy-land":
+      terrain = "island-atoll";
+      foliage = "clustered-parkland";
+      break;
+    case "pvz-golf":
+      terrain = "open-meadow";
+      foliage = "open-meadow";
+      break;
+    case "horse-golf":
+      terrain = "open-meadow";
+      foliage = "open-meadow";
+      break;
+    case "robot-golf":
+      terrain = "courtyard";
+      foliage = "industrial-yard";
+      break;
+  }
+
+  return {
+    terrain: hole.terrainLayout ?? terrain,
+    foliage: hole.foliageLayout ?? foliage,
+  };
+}
 
 export type CoursePalette = {
   fairwayLight: [number, number, number];
