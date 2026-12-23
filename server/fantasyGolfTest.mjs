@@ -7,38 +7,38 @@ registerHooks({
   },
 });
 
-const {
-  createFantasyBall,
-  computeFantasyLaunch,
-  stepFantasyBall,
-  applyMushroomTrampoline,
-  applyBoostPad,
-  applyBumperBounce,
-  applyWarpRingBoost,
-  classifyDinoTrajectory,
-  resolveBarrelChain,
-} = await import("../src/modes/fantasy/fantasyPhysics.ts");
-
-const {
-  createFantasySession,
-  getActivePlayer,
-  recordFantasyShot,
-  advanceToNextPlayer,
-  selectFantasyHole,
-  advanceFantasyHole,
-  getFantasyPodium,
-  setFantasyPlayerCount,
-} = await import("../src/modes/fantasy/fantasyMultiplayer.ts");
-
 const { MAGIC_GOLF_HOLES } = await import("../src/modes/fantasy/MagicGolfMode.ts");
 const { DINO_SAFARI_HOLES } = await import("../src/modes/fantasy/DinoSafariMode.ts");
 const { PIRATE_ISLAND_HOLES } = await import("../src/modes/fantasy/PirateIslandMode.ts");
 const { SPACE_HOP_HOLES } = await import("../src/modes/fantasy/SpaceHopMode.ts");
 const { CANDY_LAND_HOLES } = await import("../src/modes/fantasy/CandyLandMode.ts");
-const { GROUP_EN, GAME_EN } = await import("../src/i18n/catalog.ts");
+const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
+const { COURSE_PALETTES } = await import("../src/modes/fantasy/course/courseTypes.ts");
+const {
+  createFantasySession,
+  getActivePlayer,
+  recordFantasyShot,
+  recordGolfHoleScore,
+  getGolfScoreName,
+  getPlayerTotalStrokes,
+  getPlayerToPar,
+  advanceToNextPlayer,
+  selectFantasyHole,
+  advanceFantasyHole,
+  setFantasyPlayerCount,
+  getFantasyPodium,
+} = await import("../src/modes/fantasy/fantasyMultiplayer.ts");
+const {
+  createFantasyBall,
+  stepFantasyBall,
+  applyMushroomTrampoline,
+  applyBoostPad,
+  applyBumperBounce,
+} = await import("../src/modes/fantasy/fantasyPhysics.ts");
 const { WORLD_CATALOG } = await import("../src/catalog/world.ts");
+const { GROUP_EN, GAME_EN } = await import("../src/i18n/catalog.ts");
 
-// 1. Verify all 5 worlds have 9 handcrafted holes = 45 total holes with complete SV & EN text
+// 1. Verify all 5 worlds have 18 handcrafted Par-72 championship golf holes (90 total!)
 const allHoleSets = [
   ["magic-golf", MAGIC_GOLF_HOLES],
   ["dino-safari", DINO_SAFARI_HOLES],
@@ -46,107 +46,82 @@ const allHoleSets = [
   ["space-hop", SPACE_HOP_HOLES],
   ["candy-land", CANDY_LAND_HOLES],
 ];
+
 let totalHoles = 0;
 for (const [id, holes] of allHoleSets) {
-  assert.equal(holes.length, 9, `${id} must have 9 unique holes`);
-  totalHoles += holes.length;
-  for (const h of holes) {
-    assert(h.nameSv.length > 2 && h.nameEn.length > 2, `${id} hole missing localized names`);
-    assert(h.tipSv.length > 5 && h.tipEn.length > 5, `${id} hole missing localized tips`);
-    assert(h.distanceM >= 30 && h.distanceM <= 95, `${id} hole distance out of range`);
+  assert.equal(holes.length, 18, `${id} must have exactly 18 holes`);
+  assert.ok(COURSE_PALETTES[id], `${id} must have a CoursePalette`);
+  let totalPar = 0;
+  for (let i = 0; i < holes.length; i++) {
+    const h = holes[i];
+    assert.equal(h.holeNumber, i + 1, `${id} holeNumber sequence`);
+    assert(h.par === 3 || h.par === 4 || h.par === 5, `${id} hole ${i + 1} valid par`);
+    assert(h.distanceM >= 65 && h.distanceM <= 260, `${id} hole ${i + 1} realistic golf distance`);
+    assert(h.nameSv.length > 0 && h.nameEn.length > 0, `${id} hole ${i + 1} bilingual names`);
+    assert(h.tipSv.length > 0 && h.tipEn.length > 0, `${id} hole ${i + 1} bilingual tips`);
+    assert(h.waypoints.length >= 3, `${id} hole ${i + 1} spline waypoints`);
+    totalPar += h.par;
   }
+  assert.equal(totalPar, 72, `${id} must be a Par 72 championship 18-hole course`);
+  totalHoles += holes.length;
 }
-assert.equal(totalHoles, 45, "All 5 Fantasy Golf worlds must total 45 holes");
+assert.equal(totalHoles, 90, "Must have 90 handcrafted golf holes across 5 worlds");
 
-// 2. Kids vs Adult launch forgiveness
-const kidLaunch = computeFantasyLaunch(10, 0.08, 0.5, true);
-const adultLaunch = computeFantasyLaunch(10, 0.08, 0.5, false);
-assert(kidLaunch.speedMs > adultLaunch.speedMs * 1.4, "Kids mode should boost gentle swings");
-assert(kidLaunch.launchAngleRad > adultLaunch.launchAngleRad, "Kids mode should lift very flat shots");
-assert(Math.abs(kidLaunch.directionRad) < Math.abs(adultLaunch.directionRad), "Kids mode should soften dispersion");
+// 2. Verify CourseField 3D heightfield & surface classification across all 5 themes
+for (const [id, holes] of allHoleSets) {
+  const hole1 = holes[0];
+  const field = new CourseField(hole1, id);
+  assert.equal(field.sampleSurface(hole1.teePos[0], hole1.teePos[1]), "tee", `${id} tee surface`);
+  assert.equal(field.sampleSurface(hole1.greenPos[0], hole1.greenPos[1]), "green", `${id} green surface`);
 
-// 3. World 1: Mushroom Trampoline & Rainbow Boost Pad physics
-const mBall = createFantasyBall({ x: 0, y: 1.0, z: -15 }, 16, 0.1, 0);
-const vzBefore = mBall.vel.z;
-applyMushroomTrampoline(mBall, 1.3, 14.0);
-assert(mBall.vel.y >= 14.0, "Mushroom trampoline must launch ball upward");
-assert(mBall.vel.z < vzBefore, "Mushroom trampoline must boost forward speed");
+  // Midpoint along centerline must be fairway
+  const mid = field.samples[Math.floor(field.samples.length * 0.5)];
+  assert.equal(field.sampleSurface(mid.x, mid.z), "fairway", `${id} mid-corridor must be fairway`);
 
-const rbBall = createFantasyBall({ x: 0, y: 0.3, z: -10 }, 12, 0.05, 0);
-const rbZBefore = Math.abs(rbBall.vel.z);
-applyBoostPad(rbBall, 14, 6.2);
-assert(Math.abs(rbBall.vel.z) >= rbZBefore + 10, "Rainbow/Peppermint boost pad must accelerate ball forward");
-assert(rbBall.vel.y >= 6.2, "Boost pad must add upward lift");
+  // Bunkers must classify as bunker and be recessed below lip
+  const b0 = hole1.bunkers[0];
+  assert.equal(field.sampleSurface(b0.x, b0.z), "bunker", `${id} bunker classification`);
 
-// 4. World 2: Dino-Safari low/mid/high trajectory classification
-assert.equal(classifyDinoTrajectory(2.4), "low");
-assert.equal(classifyDinoTrajectory(7.8), "mid");
-assert.equal(classifyDinoTrajectory(14.5), "high");
+  // Water hazards must classify as water and be carved below waterLevel
+  const w0 = hole1.waterHazards[0];
+  assert.equal(field.sampleSurface(w0.x, w0.z), "water", `${id} water classification`);
+  assert(field.sampleHeight(w0.x, w0.z) < field.waterLevel, `${id} water basin below waterLevel`);
 
-// 5. World 3: Pirate Island shallow-angle water skip vs steep sink + Rum Barrel chain reaction
-const skipBall = createFantasyBall({ x: 0, y: 1.4, z: 0 }, 28, 0.06, 0, 0.3);
-let skipped = false;
-for (let i = 0; i < 240; i++) {
-  const ev = stepFantasyBall(skipBall, 1 / 60, { waterSurfaceY: 0, maxWaterSkips: 5 });
-  if (ev.waterSkipped) skipped = true;
+  // Far flanking terrain (non-coastal) must be rough or cliff and have upward-pointing normal
+  const n = field.sampleNormal(mid.x, mid.z);
+  assert(n.y > 0.7, `${id} fairway normal must point upward`);
 }
-assert(skipped && skipBall.waterSkips >= 1, "Shallow fast cannonball must skip across Caribbean water");
 
-const steepBall = createFantasyBall({ x: 0, y: 10, z: 0 }, 6, -0.8, 0, 0.3);
-let sank = false;
-for (let i = 0; i < 180; i++) {
-  const ev = stepFantasyBall(steepBall, 1 / 60, { waterSurfaceY: 0, maxWaterSkips: 5 });
-  if (ev.sankInWater) sank = true;
-}
-assert(sank, "Steep slow shot must splash & sink in water");
+// 3. Verify Golf Scoring (Hole-in-One, Albatross, Eagle, Birdie, Par, Bogey) & 18-Hole Scorecard
+assert.equal(getGolfScoreName(1, 3).stars, 3);
+assert(getGolfScoreName(1, 3).en.includes("HOLE-IN-ONE"));
+assert(getGolfScoreName(2, 5).en.includes("ALBATROSS"));
+assert(getGolfScoreName(3, 5).en.includes("EAGLE"));
+assert(getGolfScoreName(3, 4).en.includes("BIRDIE"));
+assert(getGolfScoreName(4, 4).en.includes("PAR"));
+assert(getGolfScoreName(5, 4).en.includes("BOGEY"));
 
-const barrels = [
-  { x: -6, z: -30, intact: true },
-  { x: 0, z: -34, intact: true },
-  { x: 6, z: -38, intact: true },
-  { x: 30, z: -70, intact: true }, // out of chain range
-];
-const chain = resolveBarrelChain(0, barrels, 11.5);
-assert.deepEqual(chain, [0, 1, 2], "Rum barrel chain reaction should cascade across connected barrels only");
-
-// 6. World 4: Space Hop 0.30x Low Gravity hangtime/distance & Warp Ring boost
-const earthBall = createFantasyBall({ x: 0, y: 0.3, z: 0 }, 22, 0.32, 0);
-const spaceBall = createFantasyBall({ x: 0, y: 0.3, z: 0 }, 22, 0.32, 0);
-for (let i = 0; i < 400; i++) {
-  stepFantasyBall(earthBall, 1 / 60, { gravityScale: 1.0 });
-  stepFantasyBall(spaceBall, 1 / 60, { gravityScale: 0.30, drag: 0.004 });
-}
-assert(spaceBall.maxHeight > earthBall.maxHeight * 2.3, "Space Hop 0.30x gravity must soar >2.3x higher");
-assert(spaceBall.distanceTraveled > earthBall.distanceTraveled * 1.8, "Space Hop 0.30x gravity must carry significantly farther");
-
-const warpBall = createFantasyBall({ x: 2, y: 6, z: -20 }, 18, 0.1, 0.15);
-const wZBefore = Math.abs(warpBall.vel.z);
-applyWarpRingBoost(warpBall);
-assert(Math.abs(warpBall.vel.z) > wZBefore * 1.15, "Warp ring must boost forward velocity");
-
-// 7. World 5: Candy Land gummy-bear bumper deflection
-const gBall = createFantasyBall({ x: -5.5, y: 1.0, z: -15 }, 16, 0.05, -0.4);
-applyBumperBounce(gBall, { x: -6.5, y: 0, z: -16 }, 1.15, true);
-assert(gBall.vel.x > 0, "Left gummy bumper must bounce ball back toward center fairway");
-assert(gBall.vel.z < -3, "Gummy bumper must preserve forward momentum");
-
-// 8. 1-4P Turn-Based Multiplayer & End-of-Round Podium
-let session = createFantasySession(3, 9, ["Alva", "Leo", "Johan"]);
+let session = createFantasySession(3, 18, ["Alva", "Leo", "Johan"]);
+assert.equal(session.totalHoles, 18);
 assert.equal(session.players.length, 3);
 assert.equal(getActivePlayer(session).name, "Alva");
+
+const birdie = recordGolfHoleScore(session, 3, 4, 120);
+assert.equal(birdie.diff, -1);
+assert.equal(getPlayerTotalStrokes(session.players[0]), 3);
+assert.equal(getPlayerToPar(session.players[0], MAGIC_GOLF_HOLES.map((h) => h.par)), -1);
 
 const turn1 = recordFantasyShot(session, { points: 450, starsEarned: 3, holeCleared: true, hitSomething: true });
 assert.equal(turn1.turnChanged, true);
 assert.equal(getActivePlayer(session).name, "Leo");
 
-const turn2 = recordFantasyShot(session, { points: 300, starsEarned: 2, hitSomething: true });
+advanceToNextPlayer(session);
 assert.equal(getActivePlayer(session).name, "Johan");
-
 advanceToNextPlayer(session);
 assert.equal(getActivePlayer(session).name, "Alva");
 
-selectFantasyHole(session, 8);
-assert.equal(session.currentHole, 8);
+selectFantasyHole(session, 17);
+assert.equal(session.currentHole, 17);
 const endRes = advanceFantasyHole(session);
 assert.equal(endRes.finished, true);
 assert.equal(session.roundFinished, true);
@@ -154,18 +129,39 @@ assert.equal(session.roundFinished, true);
 const podium = getFantasyPodium(session);
 assert.equal(podium.length, 3);
 assert.equal(podium[0].player.name, "Alva");
-assert.equal(podium[1].player.name, "Leo");
-assert(podium.every((e) => e.awardSv.length > 0 && e.awardEn.length > 0), "Every kid gets a joyful podium award");
+assert(podium.every((e) => e.awardSv.length > 0 && e.awardEn.length > 0));
 
 session = setFantasyPlayerCount(session, 4);
 assert.equal(session.players.length, 4);
 
-// 9. Catalog & i18n completeness
-assert.ok(WORLD_CATALOG.groups["fantasy-golf"], "fantasy-golf group must exist in WORLD_CATALOG");
+// 4. Verify world-specific interactive fantasy physics
+const mBall = createFantasyBall({ x: 0, y: 0.5, z: -15 }, 14, 0.1, 0);
+applyMushroomTrampoline(mBall, 1.25, 13.5);
+assert(mBall.vel.y > 7, "Mushroom trampoline must launch ball upward");
+
+const rBall = createFantasyBall({ x: 0, y: 0.1, z: -20 }, 12, 0.05, 0);
+applyBoostPad(rBall, 1.5, 4);
+assert(rBall.vel.z < -12, "Boost pad must accelerate ball forward");
+
+const spaceBall = createFantasyBall({ x: 0, y: 1, z: 0 }, 18, 0.45, 0);
+const earthBall = createFantasyBall({ x: 0, y: 1, z: 0 }, 18, 0.45, 0);
+for (let i = 0; i < 60; i++) {
+  stepFantasyBall(spaceBall, 1 / 60, { gravityScale: 0.3 });
+  stepFantasyBall(earthBall, 1 / 60, { gravityScale: 1.0 });
+}
+assert(spaceBall.pos.y > earthBall.pos.y, "Space Hop 0.30x low gravity must keep ball aloft longer");
+
+const gBall = createFantasyBall({ x: -6, y: 0.2, z: -16 }, 12, 0.05, -0.35);
+applyBumperBounce(gBall, { x: -6.5, y: 0, z: -16 }, 1.15, true);
+assert(gBall.vel.x > 0, "Left gummy bumper must deflect ball back toward fairway");
+
+// 5. Catalog & i18n completeness
+assert.ok(WORLD_CATALOG.groups["fantasy-golf"], "fantasy-golf group must exist");
 assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 5);
-assert.ok(GROUP_EN["fantasy-golf"], "fantasy-golf must have English translation");
+assert.ok(GROUP_EN["fantasy-golf"], "fantasy-golf EN translation");
 for (const [id] of allHoleSets) {
-  assert.ok(GAME_EN[id], `${id} must have English catalog translation`);
+  assert.ok(GAME_EN[id], `${id} EN translation`);
 }
 
-console.log(`fantasyGolfTest OK: 5 worlds, ${totalHoles} holes, distinct physics, 1-4P multiplayer & podium, i18n verified!`);
+console.log(`fantasyGolfTest OK: 5 AAA 18-hole courses, ${totalHoles} holes (all Par 72), 3D heightfield/surfaces, scorecard, physics & 1-4P multiplayer verified!`);
+

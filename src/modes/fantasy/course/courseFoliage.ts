@@ -153,7 +153,7 @@ function buildInstancedOrganicCanopyTrees(
   });
 
   // 3 overlapping organic irregular foliage crown clusters per tree!
-  const crownGeo = new THREE.IcosahedronGeometry(2.15, 2);
+  const crownGeo = new THREE.SphereGeometry(2.15, 14, 10);
   // Subtle organic displacement so canopies look like sculpted foliage, never smooth spheres
   const cpos = crownGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < cpos.count; i++) {
@@ -254,22 +254,22 @@ function buildInstancedTropicalPalms(
     roughness: 0.92,
   });
 
-  // Arched palm frond blade
-  const frondGeo = new THREE.PlaneGeometry(0.95, 3.6, 2, 6);
-  frondGeo.translate(0, 1.8, 0);
+  // Real arching outward-drooping tropical palm frond (extends along +Z, curves gracefully down!)
+  const frondGeo = new THREE.PlaneGeometry(1.15, 4.4, 2, 8);
+  frondGeo.rotateX(-Math.PI / 2); // now lies flat in XZ with length along -Z..+Z
+  frondGeo.translate(0, 0, 2.2);  // pivot at stem (0,0,0), extends outward to z = +4.4
   const fp = frondGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < fp.count; i++) {
     const fx = fp.getX(i);
-    const fy = fp.getY(i);
-    const u = fy / 3.6;
-    // Taper tip & arch downward gracefully
-    const widthScale = Math.sin(u * Math.PI * 0.92) + 0.15;
-    const droop = -u * u * 1.45;
-    const vFold = Math.abs(fx) * 0.18;
-    fp.setXYZ(i, fx * widthScale, fy * 0.78, droop - vFold);
+    const fz = fp.getZ(i);
+    const u = Math.max(0, Math.min(1, fz / 4.4));
+    // Graceful upward lift near crown, then sweeping outward and drooping downward at tip!
+    const widthScale = Math.sin(Math.pow(u, 0.72) * Math.PI) * 1.15 + 0.08;
+    const archY = Math.sin(u * Math.PI * 0.78) * 1.05 - u * u * 1.75;
+    const vFold = Math.abs(fx) * widthScale * 0.24;
+    fp.setXYZ(i, fx * widthScale, archY - vFold, fz);
   }
   frondGeo.computeVertexNormals();
-  frondGeo.rotateX(Math.PI * 0.34);
 
   const frondMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -282,7 +282,7 @@ function buildInstancedTropicalPalms(
   trunkInst.castShadow = true;
   trunkInst.receiveShadow = true;
 
-  const frondsPerPalm = 6;
+  const frondsPerPalm = 8;
   const frondInst = new THREE.InstancedMesh(frondGeo, frondMat, trees.length * frondsPerPalm);
   frondInst.castShadow = true;
 
@@ -309,7 +309,7 @@ function buildInstancedTropicalPalms(
     for (let k = 0; k < frondsPerPalm; k++) {
       const ang = t.rotY + (k / frondsPerPalm) * Math.PI * 2 + (t.tint - 0.5) * 0.4;
       dummy.position.set(topX, topY, topZ);
-      dummy.rotation.set(0.12 + (k % 2) * 0.14, ang, 0);
+      dummy.rotation.set(-0.18 + (k % 2) * 0.22, ang, 0);
       dummy.scale.setScalar(t.scale * (0.9 + (k % 3) * 0.1));
       dummy.updateMatrix();
       frondInst.setMatrixAt(fIdx, dummy.matrix);
@@ -337,7 +337,7 @@ function buildInstancedLunarPylonsAndSpires(
 ): void {
   // Sculpted jagged lunar basalt spires in rough
   if (spots.length > 0) {
-    const spireGeo = new THREE.DodecahedronGeometry(1.9, 1);
+    const spireGeo = new THREE.IcosahedronGeometry(1.85, 2);
     const sp = spireGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < sp.count; i++) {
       const vx = sp.getX(i);
@@ -470,8 +470,9 @@ function buildInstancedGroundDetails(
 
   // 2. Wildflower / fern / grass tufts along rough borders (skip in Space Hop)
   if (theme !== "space-hop") {
-    const tuftGeo = new THREE.ConeGeometry(0.42, 0.72, 5);
-    tuftGeo.translate(0, 0.34, 0);
+    const tuftGeo = new THREE.SphereGeometry(0.42, 8, 6);
+    tuftGeo.scale(1.1, 0.82, 1.05);
+    tuftGeo.translate(0, 0.28, 0);
     const tuftMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
     disposables.push(tuftGeo, tuftMat);
 
@@ -493,9 +494,9 @@ function buildInstancedGroundDetails(
       const color = new THREE.Color();
       const colors =
         theme === "candy-land"
-          ? [0x34a867, 0x52c484, 0xf9a8d4, 0xfde047]
+          ? [0x2d8a56, 0x3da368, 0x4fb57a, 0xd98ab5]
           : theme === "magic-golf"
-            ? [0x2c7a34, 0x3f9642, 0xfde047, 0xf472b6]
+            ? [0x1f6327, 0x2c7a34, 0x3a8c3c, 0x4e9c44]
             : [0x246b2b, 0x328235, 0x43963f];
       for (let i = 0; i < tufts.length; i++) {
         const [x, y, z, sc, tint] = tufts[i];
@@ -796,9 +797,9 @@ function buildSignatureLandmark(
   } else if (kind === "cream-peaks") {
     // Swirled whipped-cream & berry alpine mountain range framing the Candy Land horizon
     const range = new THREE.Group();
-    const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff5f7, roughness: 0.65 });
-    const berryMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.55 });
-    const mtnGeo = new THREE.ConeGeometry(28, 38, 16, 4);
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xe6d2dc, roughness: 0.94 });
+    const berryMat = new THREE.MeshStandardMaterial({ color: 0xd975a6, roughness: 0.88 });
+    const mtnGeo = new THREE.SphereGeometry(32, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.52);
     const mp = mtnGeo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < mp.count; i++) {
       const vx = mp.getX(i);
@@ -809,7 +810,7 @@ function buildSignatureLandmark(
       mp.setXYZ(i, Math.cos(ang) * r, vy, Math.sin(ang) * r);
     }
     mtnGeo.computeVertexNormals();
-    const capGeo = new THREE.ConeGeometry(10, 12, 12);
+    const capGeo = new THREE.SphereGeometry(14, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.45);
     disposables.push(creamMat, berryMat, mtnGeo, capGeo);
 
     const peaks: [number, number, number][] = [
@@ -819,10 +820,11 @@ function buildSignatureLandmark(
     ];
     for (const [px, pz, sc] of peaks) {
       const m = new THREE.Mesh(mtnGeo, creamMat);
-      m.position.set(px, field.hole.greenElevation + 15 * sc, pz);
-      m.scale.setScalar(sc);
+      m.position.set(px, field.hole.greenElevation - 4, pz);
+      m.scale.set(sc * 1.15, sc * 1.35, sc * 1.15);
+      
       const cap = new THREE.Mesh(capGeo, berryMat);
-      cap.position.set(px, field.hole.greenElevation + 30 * sc, pz);
+      cap.position.set(px, field.hole.greenElevation + 27 * sc, pz);
       cap.scale.setScalar(sc * 0.9);
       range.add(m, cap);
     }

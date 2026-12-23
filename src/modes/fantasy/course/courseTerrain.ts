@@ -24,6 +24,7 @@ function smoothstep(e0: number, e1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+function srgb(c: number): number { return Math.pow(clamp01(c), 2.2); }
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
@@ -517,69 +518,105 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
     const wy = field.sampleHeight(wx, wz);
     pos.setY(i, wy);
 
-    const surf = field.sampleSurface(wx, wz);
+    const cl = field.closestOnCenterline(wx, wz);
+    const halfFw = hole.fairwayWidth * 0.5;
+    const edgeWobble = 1.6 * Math.sin(cl.t * 14 + hole.holeNumber * 13.7) + 0.9 * Math.cos(cl.t * 25 - hole.holeNumber * 13.7);
+    const teeFade = smoothstep(0.02, 0.11, cl.t);
+    const greenFade = smoothstep(0.99, 0.88, cl.t);
+    const localHalfFw = Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
+
     // Mowed stripe coordinate rotated along fairway heading
     const stripeCoord = wx * cosH - wz * sinH;
     const crossCoord = wx * sinH + wz * cosH;
 
-    let r = 0.2;
-    let g = 0.5;
-    let b = 0.2;
+    // 1. Base rough & hillside color (rich sunlit/shaded variation)
+    const roughVar = clamp01(0.5 + 0.5 * fbm2(wx * 0.45, wz * 0.45, 7.7));
+    const slopeShade = clamp01(0.82 + (wy - hole.greenElevation) * 0.014);
+    let r = lerp(palette.roughDark[0], palette.roughLight[0], roughVar) * slopeShade;
+    let g = lerp(palette.roughDark[1], palette.roughLight[1], roughVar) * slopeShade;
+    let b = lerp(palette.roughDark[2], palette.roughLight[2], roughVar) * slopeShade;
 
-    if (surf === "fairway") {
-      // Crisp alternating light/dark championship mowed stripes (every 4.6 m)
-      const stripe = smoothstep(-0.22, 0.22, Math.sin((crossCoord / 4.6) * Math.PI));
-      const micro = fbm2(wx * 0.9, wz * 0.9, 4.2) * 0.025;
-      r = lerp(palette.fairwayDark[0], palette.fairwayLight[0], stripe) + micro;
-      g = lerp(palette.fairwayDark[1], palette.fairwayLight[1], stripe) + micro;
-      b = lerp(palette.fairwayDark[2], palette.fairwayLight[2], stripe) + micro;
-    } else if (surf === "green") {
-      // Finer velvet putting green mowed stripes (every 1.85 m)
-      const stripe = smoothstep(-0.25, 0.25, Math.sin((stripeCoord / 1.85) * Math.PI));
-      r = lerp(palette.greenDark[0], palette.greenLight[0], stripe);
-      g = lerp(palette.greenDark[1], palette.greenLight[1], stripe);
-      b = lerp(palette.greenDark[2], palette.greenLight[2], stripe);
-    } else if (surf === "fringe") {
-      r = palette.fringe[0];
-      g = palette.fringe[1];
-      b = palette.fringe[2];
-    } else if (surf === "tee") {
-      const stripe = smoothstep(-0.2, 0.2, Math.sin((crossCoord / 1.6) * Math.PI));
-      r = lerp(palette.teeDark[0], palette.teeLight[0], stripe);
-      g = lerp(palette.teeDark[1], palette.teeLight[1], stripe);
-      b = lerp(palette.teeDark[2], palette.teeLight[2], stripe);
-    } else if (surf === "bunker") {
-      // Darker sand in deep recessed basin, bright warm sand near sunlit rim
-      const shade = clamp01(0.5 + fbm2(wx * 1.4, wz * 1.4, 9.1) * 0.28 + (wy - hole.greenElevation) * 0.14);
+    // Cliff rock tint on high ridges
+    const cliffBlend = smoothstep(
+      Math.max(hole.teeElevation, hole.greenElevation) + 9.5,
+      Math.max(hole.teeElevation, hole.greenElevation) + 16.5,
+      wy,
+    );
+    if (cliffBlend > 0.001) {
+      const rockVar = 0.86 + 0.22 * fbm2(wx * 1.2, wz * 1.2, 17.3);
+      r = lerp(r, palette.cliff[0] * rockVar, cliffBlend);
+      g = lerp(g, palette.cliff[1] * rockVar, cliffBlend);
+      b = lerp(b, palette.cliff[2] * rockVar, cliffBlend);
+    }
+
+    // Sandy shoreline near water level
+    if (hole.coastal || hole.waterHazards.length > 0) {
+      const shoreBlend = 1 - smoothstep(field.waterLevel - 0.2, field.waterLevel + 1.05, wy);
+      if (shoreBlend > 0.001) {
+        const depthDark = clamp01((field.waterLevel - wy) / 1.6);
+        const sr = lerp(palette.shore[0], palette.shore[0] * 0.42, depthDark);
+        const sg = lerp(palette.shore[1], palette.shore[1] * 0.48, depthDark);
+        const sb = lerp(palette.shore[2], palette.shore[2] * 0.55, depthDark);
+        r = lerp(r, sr, shoreBlend);
+        g = lerp(g, sg, shoreBlend);
+        b = lerp(b, sb, shoreBlend);
+      }
+    }
+
+    // 2. Smooth anti-aliased Fairway mowed stripes (2.6m soft transition band — zero jagged pixels!)
+    const fwBlend = 1 - smoothstep(localHalfFw - 1.3, localHalfFw + 1.3, cl.dist);
+    if (fwBlend > 0.001) {
+      const stripe = smoothstep(-0.28, 0.28, Math.sin((crossCoord / 4.8) * Math.PI));
+      const micro = fbm2(wx * 0.9, wz * 0.9, 4.2) * 0.022;
+      const fr = lerp(palette.fairwayDark[0], palette.fairwayLight[0], stripe) + micro;
+      const fg = lerp(palette.fairwayDark[1], palette.fairwayLight[1], stripe) + micro;
+      const fb = lerp(palette.fairwayDark[2], palette.fairwayLight[2], stripe) + micro;
+      r = lerp(r, fr, fwBlend);
+      g = lerp(g, fg, fwBlend);
+      b = lerp(b, fb, fwBlend);
+    }
+
+    // 3. Smooth Fringe & Velvet Putting Green
+    const gNorm = field.greenNormDist(wx, wz);
+    if (gNorm < 1.35) {
+      const fringeBlend = 1 - smoothstep(1.0 + 1.6 / hole.greenRadius, 1.0 + 3.0 / hole.greenRadius, gNorm);
+      r = lerp(r, palette.fringe[0], fringeBlend);
+      g = lerp(g, palette.fringe[1], fringeBlend);
+      b = lerp(b, palette.fringe[2], fringeBlend);
+
+      const greenBlend = 1 - smoothstep(0.94, 1.04, gNorm);
+      if (greenBlend > 0.001) {
+        const gStripe = smoothstep(-0.25, 0.25, Math.sin((stripeCoord / 1.9) * Math.PI));
+        const gr = lerp(palette.greenDark[0], palette.greenLight[0], gStripe);
+        const gg = lerp(palette.greenDark[1], palette.greenLight[1], gStripe);
+        const gb = lerp(palette.greenDark[2], palette.greenLight[2], gStripe);
+        r = lerp(r, gr, greenBlend);
+        g = lerp(g, gg, greenBlend);
+        b = lerp(b, gb, greenBlend);
+      }
+    }
+
+    // 4. Sculpted Tee Box pad
+    if (field.isOnTeeBox(wx, wz)) {
+      const tStripe = smoothstep(-0.2, 0.2, Math.sin((crossCoord / 1.6) * Math.PI));
+      r = lerp(palette.teeDark[0], palette.teeLight[0], tStripe);
+      g = lerp(palette.teeDark[1], palette.teeLight[1], tStripe);
+      b = lerp(palette.teeDark[2], palette.teeLight[2], tStripe);
+    }
+
+    // 5. Recessed Sand Bunkers (smooth sandy transition)
+    const surf = field.sampleSurface(wx, wz);
+    if (surf === "bunker") {
+      const shade = clamp01(0.55 + fbm2(wx * 1.4, wz * 1.4, 9.1) * 0.25 + (wy - hole.greenElevation) * 0.14);
       r = lerp(palette.bunkerDark[0], palette.bunkerLight[0], shade);
       g = lerp(palette.bunkerDark[1], palette.bunkerLight[1], shade);
       b = lerp(palette.bunkerDark[2], palette.bunkerLight[2], shade);
-    } else if (surf === "water") {
-      // Sandy/wet shoreline floor beneath translucent water plane
-      const depthFactor = clamp01((field.waterLevel - wy) / 1.6);
-      r = lerp(palette.shore[0], palette.shore[0] * 0.42, depthFactor);
-      g = lerp(palette.shore[1], palette.shore[1] * 0.48, depthFactor);
-      b = lerp(palette.shore[2], palette.shore[2] * 0.55, depthFactor);
-    } else if (surf === "cliff") {
-      const rockVar = 0.85 + 0.25 * fbm2(wx * 1.2, wz * 1.2, 17.3);
-      r = palette.cliff[0] * rockVar;
-      g = palette.cliff[1] * rockVar;
-      b = palette.cliff[2] * rockVar;
-    } else {
-      // Lush textured rough & sunlit hillside variation
-      const roughVar = clamp01(0.5 + 0.5 * fbm2(wx * 0.45, wz * 0.45, 7.7));
-      // Blend sandy shore near water level
-      const shoreBlend = hole.coastal || hole.waterHazards.length > 0
-        ? 1 - smoothstep(field.waterLevel - 0.1, field.waterLevel + 0.95, wy)
-        : 0;
-      r = lerp(lerp(palette.roughDark[0], palette.roughLight[0], roughVar), palette.shore[0], shoreBlend);
-      g = lerp(lerp(palette.roughDark[1], palette.roughLight[1], roughVar), palette.shore[1], shoreBlend);
-      b = lerp(lerp(palette.roughDark[2], palette.roughLight[2], roughVar), palette.shore[2], shoreBlend);
     }
 
-    colors[i * 3] = clamp01(r);
-    colors[i * 3 + 1] = clamp01(g);
-    colors[i * 3 + 2] = clamp01(b);
+    // Convert rich sRGB palette values into true Three.js linear vertex colors!
+    colors[i * 3] = srgb(r);
+    colors[i * 3 + 1] = srgb(g);
+    colors[i * 3 + 2] = srgb(b);
   }
 
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -592,7 +629,7 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
     roughness: 0.84,
     metalness: 0.02,
     bumpMap: grassBump ?? undefined,
-    bumpScale: 0.14,
+    bumpScale: 0.22,
   });
   disposables.push(terrainMat);
 
@@ -680,10 +717,10 @@ export function buildCourseTerrain(field: CourseField): BuiltCourseTerrain {
   signHolder.position.set(-4.1, 0, -1.8);
   signHolder.rotation.y = 0.38;
   const postL = new THREE.Mesh(postGeo, postMat);
-  postL.position.set(-0.52, 0.62, 0);
+  postL.position.set(-0.52, 0.62, -0.11);
   postL.castShadow = true;
   const postR = new THREE.Mesh(postGeo, postMat);
-  postR.position.set(0.52, 0.62, 0);
+  postR.position.set(0.52, 0.62, -0.11);
   postR.castShadow = true;
   const plaque = new THREE.Mesh(signGeo, [postMat, postMat, postMat, postMat, signFaceMat, postMat]);
   plaque.position.set(0, 1.05, 0);
