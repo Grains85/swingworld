@@ -39,10 +39,14 @@ export type CourseTelemetry = {
   elevDeltaM?: number;
   lieCarryPct?: number;
   lieSpinPct?: number;
+  suggestedClub?: string;
+  slopeUpDeg?: number;
+  slopeRightDeg?: number;
 };
 
 export type ShotTelemetryData = {
   carryM: number;
+  carryRawM?: number;
   totalM: number;
   ballSpeedMs: number;
   peakM: number;
@@ -50,7 +54,11 @@ export type ShotTelemetryData = {
   shape?: string;
   toPinM?: number;
   launchDeg?: number;
+  hlaDeg?: number;
   backspinRpm?: number;
+  sideSpinRpm?: number;
+  spinAxisDeg?: number;
+  totalSpinRpm?: number;
 };
 
 export type FantasyHudCallbacks = {
@@ -64,195 +72,145 @@ export type FantasyHudCallbacks = {
   onRangeMode?: () => void;
   onSetVisualStyle?: (style: VisualStyle) => void;
   onSetSeason?: (season: Season) => void;
+  onNudgeAim?: (dir: -1 | 1) => void;
+  onAimToPin?: () => void;
+  onCycleCamera?: () => void;
 };
 
 const STYLE_ID = "fantasy-golf-hud-style";
 
-// Clean minimal GSPro-style SVG icons (16x16 / 18x18 stroke icons)
-const ICO_MENU = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>';
-const ICO_SCORECARD = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/></svg>';
-const ICO_MULLIGAN = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>';
-const ICO_PLAY = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>';
-const ICO_FLAG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/></svg>';
-const ICO_USERS = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
-const ICO_PALETTE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.1" fill="currentColor"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor"/><circle cx="15.5" cy="10" r="1.1" fill="currentColor"/><circle cx="15" cy="14" r="1.1" fill="currentColor"/></svg>';
-const ICO_RESTART = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
-const ICO_TARGET = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>';
-const ICO_EXIT = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
-const ICO_CHEV_L = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
-const ICO_CHEV_R = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
-const ICO_WIND_ARROW = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L5.5 19.5 12 16l6.5 3.5L12 2z"/></svg>';
+// Authentic GSPro crisp monochrome SVG icons
+const ICO_GRID_MENU = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>';
+const ICO_CLIPBOARD = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>';
+const ICO_TARGET_RINGS = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>';
+const ICO_PIN_FLAG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 19V4"/><path d="M10 4l8 3.2L10 10.4"/><ellipse cx="10" cy="19.5" rx="5.5" ry="1.8"/></svg>';
+const ICO_CAMERA = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="13" height="10" rx="2"/><polygon points="16,10 21,7.5 21,16.5 16,14"/></svg>';
+const ICO_UNDO = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h10a5.5 5.5 0 1 1 0 11H9"/><polyline points="7 6 3 10 7 14"/></svg>';
+const ICO_WIND_DART = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L19 20L12 15.8L5 20L12 2Z"/></svg>';
+const ICO_PLAY = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg>';
+const ICO_FLAG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
+const ICO_USERS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+const ICO_PALETTE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.1" fill="currentColor"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor"/><circle cx="15.5" cy="10" r="1.1" fill="currentColor"/><circle cx="15" cy="14" r="1.1" fill="currentColor"/></svg>';
+const ICO_RESTART = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+const ICO_EXIT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
+const ICO_CHEV_L = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
+const ICO_CHEV_R = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
 
 const BASE_CSS = [
-  "body.fantasy-active [data-hint]{display:none !important;}",
-  "body.fantasy-active [data-topbar]{display:none !important;}",
-  "body.fantasy-active [data-game-back]{display:none !important;}",
-  "body.fantasy-active [data-controls]{opacity:0.12;transition:opacity 0.2s;}",
-  "body.fantasy-active [data-controls]:hover{opacity:1;}",
-  "body.fantasy-active .gmm-lie-badge,body.fantasy-active .gmm-plays-row,body.fantasy-active .gmm-hint{display:none !important;}",
-  "body.fantasy-active .gmm-card{top:var(--fg-minimap-top,82px) !important;right:20px !important;bottom:auto !important;width:236px !important;padding:8px !important;border-radius:12px !important;background:rgba(11,16,26,0.84) !important;border:1px solid rgba(255,255,255,0.14) !important;backdrop-filter:blur(14px) !important;box-shadow:0 12px 32px rgba(0,0,0,0.48) !important;}",
-  "body.fantasy-active .gmm-canvas-wrap{height:232px !important;border-radius:8px !important;border:1px solid rgba(255,255,255,0.10) !important;}",
+  "body.fantasy-active .ui-layer,body.fantasy-active .world-back{display:none !important;}",
+  "body.fantasy-active .sim-status{left:114px !important;bottom:12px !important;right:auto !important;top:auto !important;font-size:11px !important;padding:4px 10px !important;border-radius:2px !important;background:rgba(22,34,46,0.80) !important;border:1px solid rgba(255,255,255,0.12) !important;opacity:0.78;z-index:19;}",
+  ".fg-hud{position:fixed;inset:0;pointer-events:none;z-index:20;font-family:'Segoe UI','Inter',system-ui,-apple-system,sans-serif;color:#ffffff;user-select:none;font-variant-numeric:tabular-nums;}",
+  ".fg-hud *{box-sizing:border-box;}",
 
-  ".fg-hud{position:fixed;inset:0;pointer-events:none;z-index:16;font-family:'SF Pro Display','Inter','Segoe UI',system-ui,-apple-system,sans-serif;color:#f8fafc;user-select:none;font-variant-numeric:tabular-nums;}",
+  // ── TOP-LEFT: Horizontal 6-Icon GSPro Toolbar ──
+  ".fg-top-left{position:fixed;top:12px;left:12px;display:flex;align-items:stretch;height:44px;background:rgba(22,34,46,0.84);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 4px 16px rgba(0,0,0,0.35);pointer-events:auto;z-index:24;}",
+  ".fg-tb-btn{all:unset;cursor:pointer;width:44px;height:42px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;color:#e2e8f0;border-right:1px solid rgba(255,255,255,0.09);transition:background 110ms ease,color 110ms ease;}",
+  ".fg-tb-btn:last-child{border-right:none;}",
+  ".fg-tb-btn:hover:not(:disabled){background:rgba(30,136,229,0.28);color:#ffffff;}",
+  ".fg-tb-btn.active{background:rgba(30,136,229,0.42);color:#ffffff;}",
+  ".fg-tb-btn:disabled{opacity:0.34;cursor:default;}",
+  ".fg-tb-btn.wide{width:54px;font-size:9px;font-weight:800;letter-spacing:0.05em;line-height:1.15;text-align:center;text-transform:uppercase;}",
 
-  // ── TOP-LEFT: GSPro Menu Button + Hole / Distance / Elevation / Plays Like / Wind Card ──
-  ".fg-top-left{position:fixed;top:18px;left:20px;display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:auto;z-index:22;}",
-  ".fg-tl-row{display:flex;align-items:flex-start;gap:8px;}",
-  ".fg-menu-btn{appearance:none;width:44px;height:44px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(11,16,26,0.84);backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,0,0,0.44);color:#e2e8f0;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background 0.14s,border-color 0.14s,color 0.14s;flex-shrink:0;}",
-  ".fg-menu-btn:hover,.fg-menu-btn.active{background:rgba(22,32,48,0.96);border-color:rgba(74,222,128,0.6);color:#ffffff;}",
+  // ── TOP-CENTER: GSPro Wind Widget ──
+  ".fg-top-center{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;pointer-events:none;z-index:22;}",
+  ".fg-wind-box{height:34px;min-width:74px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;background:rgba(22,34,46,0.84);border:1px solid rgba(255,255,255,0.14);font-size:13px;font-weight:700;letter-spacing:0.03em;color:#ffffff;box-shadow:0 4px 14px rgba(0,0,0,0.32);}",
+  ".fg-wind-box.left{border-radius:2px 0 0 2px;border-right:none;padding-right:16px;}",
+  ".fg-wind-box.right{border-radius:0 2px 2px 0;border-left:none;padding-left:16px;min-width:64px;}",
+  ".fg-wind-circle{width:46px;height:46px;border-radius:50%;background:#1e88e5;border:2px solid rgba(255,255,255,0.22);display:inline-flex;align-items:center;justify-content:center;color:#ffffff;margin:0 -8px;z-index:2;box-shadow:0 4px 14px rgba(0,0,0,0.42);}",
+  ".fg-wind-arrow{display:inline-flex;align-items:center;justify-content:center;transition:transform 260ms ease;}",
 
-  ".fg-gs-hole{display:flex;flex-direction:column;gap:4px;min-width:236px;padding:9px 14px 10px;border-radius:12px;background:rgba(11,16,26,0.84);border:1px solid rgba(255,255,255,0.14);backdrop-filter:blur(14px);box-shadow:0 10px 28px rgba(0,0,0,0.45);white-space:nowrap;}",
-  ".fg-gs-row1{display:flex;align-items:center;justify-content:space-between;gap:12px;}",
-  ".fg-gs-holelbl{font-size:11px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#94a3b8;}",
-  ".fg-gs-parbadge{font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#cbd5e1;padding:1px 7px;border-radius:5px;background:rgba(255,255,255,0.07);}",
-  ".fg-gs-row2{display:flex;align-items:baseline;gap:10px;margin-top:1px;}",
-  ".fg-gs-dist{font-size:30px;font-weight:900;color:#ffffff;line-height:1;letter-spacing:-0.02em;}",
-  ".fg-gs-dist-u{font-size:14px;font-weight:700;color:#94a3b8;margin-left:2px;}",
-  ".fg-gs-elev{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:800;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,0.06);color:#94a3b8;line-height:1.2;}",
-  ".fg-gs-elev.up{color:#fb923c;background:rgba(251,146,60,0.14);}",
-  ".fg-gs-elev.down{color:#4ade80;background:rgba(74,222,128,0.14);}",
-  ".fg-gs-row3{display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:5px;margin-top:2px;border-top:1px solid rgba(255,255,255,0.08);}",
-  ".fg-gs-pl{font-size:12px;font-weight:800;color:#38bdf8;letter-spacing:0.02em;}",
-  ".fg-gs-pl span{color:#94a3b8;font-weight:700;margin-right:4px;font-size:10.5px;text-transform:uppercase;letter-spacing:0.06em;}",
-  ".fg-wind-pill{display:flex;align-items:center;gap:7px;}",
-  ".fg-wind-compass{width:24px;height:24px;border-radius:50%;border:1.5px solid rgba(56,189,248,0.45);background:rgba(56,189,248,0.10);color:#38bdf8;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}",
-  ".fg-wind-arrow{display:inline-flex;align-items:center;justify-content:center;transition:transform 0.3s ease;}",
-  ".fg-wind-spd{font-size:12px;font-weight:800;color:#e2e8f0;}",
+  // ── TOP-RIGHT: White Hole Square + Course/Par/Dist Card + 4-Dot Grid Menu ──
+  ".fg-top-right{position:fixed;top:12px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:auto;z-index:25;}",
+  ".fg-tr-row{display:flex;align-items:stretch;height:48px;gap:6px;}",
+  ".fg-hole-card{display:flex;align-items:stretch;height:48px;border:1px solid rgba(255,255,255,0.16);border-radius:2px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.38);}",
+  ".fg-hole-num{width:48px;height:100%;background:#ffffff;color:#16222e;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800;line-height:1;}",
+  ".fg-hole-meta{min-width:180px;max-width:240px;background:rgba(22,34,46,0.86);display:flex;flex-direction:column;justify-content:space-between;}",
+  ".fg-hole-course{height:27px;padding:0 12px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid rgba(255,255,255,0.12);}",
+  ".fg-hole-sub{height:19px;padding:0 12px;background:rgba(14,23,32,0.72);display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:11px;font-weight:700;letter-spacing:0.04em;color:#cbd5e1;text-transform:uppercase;}",
+  ".fg-menu-btn{all:unset;box-sizing:border-box;cursor:pointer;width:48px;height:48px;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;color:#ffffff;background:rgba(22,34,46,0.86);border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 16px rgba(0,0,0,0.38);transition:background 120ms ease,border-color 120ms ease;}",
+  ".fg-menu-btn:hover,.fg-menu-btn.active{background:rgba(30,136,229,0.55);border-color:rgba(96,165,250,0.75);}",
 
-  // ── GSPro Pause / Options Drawer (☰ panel) ──
-  ".fg-menu-panel{display:none;flex-direction:column;align-items:stretch;gap:6px;padding:12px;border-radius:12px;background:rgba(11,16,26,0.96);border:1px solid rgba(255,255,255,0.16);backdrop-filter:blur(18px);box-shadow:0 20px 54px rgba(0,0,0,0.68);width:304px;max-width:92vw;}",
+  // Slim active player strip directly beneath top-right hole card
+  ".fg-player-strip{display:flex;align-items:center;gap:6px;align-self:flex-end;margin-right:54px;}",
+  ".fg-player-chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:2px;background:rgba(16,27,38,0.82);border:1px solid rgba(255,255,255,0.13);font-size:11px;font-weight:700;color:#e2e8f0;cursor:pointer;transition:background 110ms ease;}",
+  ".fg-player-chip:hover{background:rgba(30,136,229,0.32);}",
+  ".fg-player-chip.active{border-color:rgba(30,136,229,0.65);color:#ffffff;}",
+  ".fg-p-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;}",
+
+  // ── LEFT & RIGHT VERTICAL TELEMETRY COLUMNS (6 stacked GSPro tiles each) ──
+  ".fg-col{position:fixed;display:flex;flex-direction:column;background:rgba(22,34,46,0.82);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 6px 20px rgba(0,0,0,0.36);pointer-events:none;z-index:20;overflow:hidden;}",
+  ".fg-col-left{top:68px;left:12px;width:92px;}",
+  ".fg-col-right{top:94px;right:12px;width:98px;}",
+  ".fg-vtile{height:50px;padding:5px 6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-bottom:1px solid rgba(255,255,255,0.13);}",
+  ".fg-vtile:last-child{border-bottom:none;}",
+  ".fg-vtile-lbl{font-size:8.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:rgba(226,232,240,0.84);line-height:1.1;text-align:center;white-space:nowrap;}",
+  ".fg-vtile-val{font-size:18px;font-weight:700;color:#ffffff;line-height:1.08;letter-spacing:-0.01em;}",
+  ".fg-vtile-val.muted{color:rgba(255,255,255,0.55);}",
+
+  // ── BOTTOM-LEFT: Stacked DR/CLUB & RH/HAND Box ──
+  ".fg-bottom-left{position:fixed;left:12px;bottom:12px;width:92px;display:flex;flex-direction:column;background:rgba(22,34,46,0.84);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 6px 20px rgba(0,0,0,0.38);pointer-events:none;z-index:20;overflow:hidden;}",
+  ".fg-bl-tile{height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-bottom:1px solid rgba(255,255,255,0.13);}",
+  ".fg-bl-tile:last-child{border-bottom:none;}",
+  ".fg-bl-val{font-size:18px;font-weight:800;color:#ffffff;line-height:1.05;letter-spacing:0.02em;}",
+  ".fg-bl-lbl{font-size:9px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:rgba(203,213,225,0.82);}",
+
+  // ── BOTTOM-CENTER: Translucent Circular Aim Arrows (< >) ──
+  ".fg-aim-arrows{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:114px;pointer-events:none;z-index:21;}",
+  ".fg-aim-btn{all:unset;pointer-events:auto;cursor:pointer;width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#ffffff;background:rgba(22,34,46,0.62);border:1px solid rgba(255,255,255,0.20);box-shadow:0 4px 14px rgba(0,0,0,0.32);transition:background 120ms ease,transform 100ms ease;}",
+  ".fg-aim-btn:hover{background:rgba(30,136,229,0.70);border-color:rgba(255,255,255,0.45);}",
+  ".fg-aim-btn:active{transform:scale(0.94);}",
+
+  // ── GSPRO PAUSE MENU DROPDOWN (anchored under top-right 4-dot grid button) ──
+  ".fg-menu-panel{display:none;position:fixed;top:66px;right:12px;width:276px;max-height:calc(100vh - 90px);overflow-y:auto;padding:10px;border-radius:2px;background:rgba(16,27,38,0.96);border:1px solid rgba(255,255,255,0.18);box-shadow:0 18px 46px rgba(0,0,0,0.65);backdrop-filter:blur(14px);flex-direction:column;gap:5px;z-index:30;pointer-events:auto;}",
   ".fg-menu-panel.open{display:flex;}",
-  ".fg-menu-header{padding:2px 4px 8px;border-bottom:1px solid rgba(255,255,255,0.10);margin-bottom:2px;}",
-  ".fg-menu-course{font-size:15px;font-weight:800;color:#ffffff;letter-spacing:-0.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
-  ".fg-menu-sub{font-size:11.5px;font-weight:600;color:#94a3b8;margin-top:2px;}",
-  ".fg-menu-item{appearance:none;width:100%;display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:8px;border:1px solid transparent;background:rgba(255,255,255,0.03);color:#e2e8f0;font-size:13.5px;font-weight:700;cursor:pointer;text-align:left;transition:background 0.12s,border-color 0.12s,color 0.12s;}",
-  ".fg-menu-item:hover{background:rgba(255,255,255,0.10);color:#ffffff;}",
-  ".fg-menu-item.primary{background:rgba(34,197,94,0.16);border-color:rgba(74,222,128,0.38);color:#bbf7d0;}",
-  ".fg-menu-item.primary:hover{background:rgba(34,197,94,0.26);color:#ffffff;}",
-  ".fg-menu-item.warn{background:rgba(245,158,11,0.12);border-color:rgba(251,191,36,0.32);color:#fde68a;}",
-  ".fg-menu-item.warn:hover{background:rgba(245,158,11,0.22);color:#ffffff;}",
+  ".fg-menu-header{padding:4px 6px 8px;border-bottom:1px solid rgba(255,255,255,0.12);margin-bottom:2px;}",
+  ".fg-menu-course{font-size:14px;font-weight:800;color:#ffffff;}",
+  ".fg-menu-sub{font-size:11px;font-weight:600;color:#94a3b8;margin-top:2px;}",
+  ".fg-menu-item{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:2px;font-size:12.5px;font-weight:700;color:#e2e8f0;background:rgba(255,255,255,0.04);border:1px solid transparent;transition:background 110ms ease,border-color 110ms ease,color 110ms ease;}",
+  ".fg-menu-item:hover{background:rgba(30,136,229,0.22);border-color:rgba(30,136,229,0.45);color:#ffffff;}",
+  ".fg-menu-item.primary{background:rgba(30,136,229,0.30);border-color:rgba(30,136,229,0.62);color:#ffffff;}",
+  ".fg-menu-item.primary:hover{background:rgba(30,136,229,0.46);}",
+  ".fg-menu-item.warn{background:rgba(245,158,11,0.16);border-color:rgba(251,191,36,0.38);color:#fde68a;}",
   ".fg-menu-item.danger{color:#fca5a5;}",
-  ".fg-menu-item.danger:hover{background:rgba(239,68,68,0.16);border-color:rgba(248,113,113,0.32);color:#fecaca;}",
-  ".fg-menu-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;opacity:0.88;flex-shrink:0;}",
-  ".fg-menu-div{height:1px;background:rgba(255,255,255,0.09);margin:3px 0;}",
+  ".fg-menu-item.danger:hover{background:rgba(239,68,68,0.20);border-color:rgba(239,68,68,0.45);color:#fecaca;}",
+  ".fg-menu-ico{display:inline-flex;align-items:center;justify-content:center;width:18px;opacity:0.92;flex:0 0 auto;}",
+  ".fg-menu-div{height:1px;background:rgba(255,255,255,0.10);margin:3px 0;}",
   ".fg-menu-sec{display:flex;flex-direction:column;gap:5px;padding:3px 2px;}",
-  ".fg-menu-seclbl{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#64748b;padding:0 2px;}",
-  ".fg-seg-row{display:flex;gap:5px;align-items:center;}",
-  ".fg-btn{appearance:none;border:1px solid rgba(255,255,255,0.10);background:rgba(255,255,255,0.05);color:#cbd5e1;font-weight:700;font-size:12.5px;padding:6px 10px;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;transition:background 0.12s,border-color 0.12s,color 0.12s;flex:1;}",
+  ".fg-menu-seclbl{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;padding:0 4px;}",
+  ".fg-seg-row{display:flex;gap:4px;}",
+  ".fg-btn{all:unset;cursor:pointer;flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:7px 8px;border-radius:2px;font-size:11.5px;font-weight:700;color:#cbd5e1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.10);transition:background 110ms ease,color 110ms ease,border-color 110ms ease;}",
   ".fg-btn:hover{background:rgba(255,255,255,0.13);color:#ffffff;}",
-  ".fg-btn.active{background:rgba(34,197,94,0.22);border-color:rgba(74,222,128,0.58);color:#ffffff;}",
-  ".fg-btn.icon-sq{flex:0 0 34px;padding:6px 0;}",
+  ".fg-btn.active{background:#1e88e5;border-color:#60a5fa;color:#ffffff;}",
+  ".fg-btn.icon-sq{flex:0 0 32px;padding:7px 0;}",
 
-  // ── 18-Hole Picker Panel (opens cleanly beside the menu drawer) ──
-  ".fg-hole-panel{position:fixed;top:70px;left:336px;display:none;flex-direction:column;gap:10px;padding:14px;border-radius:12px;background:rgba(11,16,26,0.96);border:1px solid rgba(255,255,255,0.16);backdrop-filter:blur(16px);box-shadow:0 20px 50px rgba(0,0,0,0.68);pointer-events:auto;z-index:25;width:min(490px,calc(100vw - 360px));}",
+  // ── 18-HOLE PICKER PANEL ──
+  ".fg-hole-panel{position:fixed;top:64px;left:12px;display:none;flex-direction:column;gap:8px;padding:10px;width:min(350px,calc(100vw - 24px));border-radius:2px;background:rgba(16,27,38,0.96);border:1px solid rgba(255,255,255,0.18);box-shadow:0 18px 44px rgba(0,0,0,0.62);pointer-events:auto;z-index:31;}",
   ".fg-hole-panel.open{display:flex;}",
-  ".fg-hole-tabs{display:flex;gap:6px;}",
-  ".fg-hole-grid{display:grid;grid-template-columns:repeat(3,minmax(120px,1fr));gap:7px;}",
-  ".fg-hole-card{appearance:none;border:1px solid rgba(255,255,255,0.11);background:rgba(255,255,255,0.04);color:#f8fafc;border-radius:8px;padding:8px 10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;transition:background 0.12s,border-color 0.12s;}",
-  ".fg-hole-card:hover{background:rgba(255,255,255,0.12);}",
-  ".fg-hole-card.current{border-color:#4ade80;background:rgba(34,197,94,0.18);}",
+  ".fg-hole-tabs{display:flex;gap:5px;}",
+  ".fg-hole-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;}",
+  ".fg-hole-opt{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:7px 8px;border-radius:2px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.10);color:#e2e8f0;transition:background 110ms ease;}",
+  ".fg-hole-opt:hover{background:rgba(30,136,229,0.28);border-color:rgba(96,165,250,0.55);}",
+  ".fg-hole-opt.current{background:#1e88e5;border-color:#93c5fd;color:#ffffff;}",
 
-  // ── TOP-RIGHT: GSPro Player Strip + Scorecard Button ──
-  ".fg-top-right{position:fixed;top:18px;right:20px;width:236px;display:flex;flex-direction:column;gap:5px;pointer-events:auto;z-index:21;}",
-  ".fg-player-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px 7px 0;border-radius:10px;background:rgba(11,16,26,0.84);border:1px solid rgba(255,255,255,0.14);backdrop-filter:blur(14px);box-shadow:0 8px 22px rgba(0,0,0,0.4);overflow:hidden;position:relative;}",
-  ".fg-player-row.active{border-color:rgba(255,255,255,0.26);background:rgba(15,23,38,0.92);}",
-  ".fg-player-row:not(.active){opacity:0.72;padding:5px 10px 5px 0;}",
-  ".fg-p-bar{width:4px;align-self:stretch;border-radius:0 3px 3px 0;flex-shrink:0;}",
-  ".fg-p-info{display:flex;flex-direction:column;min-width:0;flex:1;padding-left:6px;}",
-  ".fg-p-name{font-size:13.5px;font-weight:800;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;}",
-  ".fg-p-stroke{font-size:10.5px;font-weight:700;color:#94a3b8;letter-spacing:0.04em;text-transform:uppercase;margin-top:1px;}",
-  ".fg-p-right{display:flex;align-items:center;gap:8px;flex-shrink:0;}",
-  ".fg-p-topar{font-size:18px;font-weight:900;min-width:26px;text-align:right;letter-spacing:-0.01em;}",
-  ".fg-sc-icon-btn{appearance:none;width:30px;height:30px;border-radius:7px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.09);color:#f1f5f9;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background 0.12s,color 0.12s,border-color 0.12s;flex-shrink:0;}",
-  ".fg-sc-icon-btn:hover{background:rgba(255,255,255,0.16);color:#ffffff;border-color:rgba(255,255,255,0.3);}",
+  // ── TURN BANNER & CALLOUT ──
+  ".fg-turn-banner{position:fixed;left:50%;top:72px;transform:translate(-50%,-8px);opacity:0;padding:8px 20px;border-radius:2px;background:rgba(16,27,38,0.92);border:1px solid rgba(30,136,229,0.7);font-size:15px;font-weight:800;letter-spacing:0.04em;color:#ffffff;box-shadow:0 10px 28px rgba(0,0,0,0.48);transition:opacity 180ms ease,transform 180ms ease;pointer-events:none;z-index:26;}",
+  ".fg-turn-banner.show{opacity:1;transform:translate(-50%,0);}",
+  ".fg-callout{position:fixed;left:50%;top:22%;transform:translate(-50%,10px) scale(0.95);opacity:0;padding:10px 22px;border-radius:2px;background:rgba(16,27,38,0.92);border:1px solid rgba(255,255,255,0.24);font-size:clamp(18px,2.1vw,26px);font-weight:800;color:#ffffff;text-shadow:0 2px 10px rgba(0,0,0,0.6);box-shadow:0 14px 36px rgba(0,0,0,0.55);transition:opacity 180ms ease,transform 180ms ease;pointer-events:none;z-index:26;}",
+  ".fg-callout.show{opacity:1;transform:translate(-50%,0) scale(1);}",
 
-  // ── BOTTOM-LEFT: GSPro Lie & Conditions Tile + Quick Mulligan ──
-  ".fg-bottom-left{position:fixed;left:20px;bottom:18px;display:flex;align-items:stretch;gap:8px;pointer-events:auto;z-index:20;}",
-  ".fg-telemetry{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:138px;padding:7px 13px 8px 12px;border-radius:10px;background:rgba(11,16,26,0.84);border:1px solid rgba(255,255,255,0.14);border-left:4px solid #22c55e;backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,0,0,0.44);}",
-  ".fg-telemetry[data-lie='rough']{border-left-color:#eab308;}",
-  ".fg-telemetry[data-lie='bunker']{border-left-color:#f59e0b;}",
-  ".fg-telemetry[data-lie='water']{border-left-color:#38bdf8;}",
-  ".fg-telemetry[data-lie='cliff']{border-left-color:#f87171;}",
-  ".fg-lie-top{display:flex;align-items:center;gap:6px;}",
-  ".fg-lie-dot{width:7px;height:7px;border-radius:50%;background:#22c55e;flex-shrink:0;}",
-  ".fg-telemetry[data-lie='rough'] .fg-lie-dot{background:#eab308;}",
-  ".fg-telemetry[data-lie='bunker'] .fg-lie-dot{background:#f59e0b;}",
-  ".fg-telemetry[data-lie='water'] .fg-lie-dot{background:#38bdf8;}",
-  ".fg-telemetry[data-lie='cliff'] .fg-lie-dot{background:#f87171;}",
-  ".fg-lie-badge{font-size:12px;font-weight:900;letter-spacing:0.08em;text-transform:uppercase;color:#f8fafc;}",
-  ".fg-lie-metrics{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:800;color:#94a3b8;margin-top:1px;}",
-  ".fg-lie-metrics b{color:#e2e8f0;font-weight:900;}",
-  ".fg-lie-metrics b.pen{color:#fbbf24;}",
-  ".fg-mulligan-btn{appearance:none;display:none;align-items:center;gap:6px;padding:0 13px;border-radius:10px;border:1px solid rgba(251,146,60,0.52);background:rgba(11,16,26,0.84);backdrop-filter:blur(14px);box-shadow:0 8px 24px rgba(0,0,0,0.44);color:#fed7aa;font-size:12px;font-weight:800;letter-spacing:0.03em;cursor:pointer;transition:background 0.14s,border-color 0.14s,color 0.14s;}",
-  ".fg-mulligan-btn:hover{background:rgba(251,146,60,0.22);border-color:rgba(251,146,60,0.82);color:#ffffff;}",
-  ".fg-mulligan-btn.visible{display:inline-flex;}",
-
-  // ── BOTTOM-CENTER: Signature GSPro Horizontal Shot Data Tiles ──
-  ".fg-shot-bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:stretch;gap:5px;pointer-events:none;z-index:20;opacity:0.86;transition:opacity 0.2s;}",
-  ".fg-shot-bar.show{opacity:1;}",
-  ".fg-shot-item{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:82px;padding:7px 10px 8px;border-radius:9px;background:rgba(11,16,26,0.84);border:1px solid rgba(255,255,255,0.13);backdrop-filter:blur(14px);box-shadow:0 8px 22px rgba(0,0,0,0.42);}",
-  ".fg-shot-item.accent{border-color:rgba(74,222,128,0.42);background:rgba(12,24,22,0.88);}",
-  ".fg-shot-lbl{font-size:9.5px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#94a3b8;line-height:1.1;margin-bottom:3px;white-space:nowrap;}",
-  ".fg-shot-val{font-size:18px;font-weight:900;color:#f8fafc;line-height:1.05;white-space:nowrap;}",
-  ".fg-shot-val.empty{color:#475569;font-weight:700;}",
-  ".fg-shot-unit{font-size:10.5px;font-weight:700;color:#94a3b8;margin-left:2px;}",
-  ".fg-shot-item.accent .fg-shot-val:not(.empty){color:#4ade80;}",
-
-  // ── BOTTOM-RIGHT: Compact Next Hole button ──
-  ".fg-bottom{position:fixed;right:20px;bottom:64px;display:flex;align-items:center;pointer-events:auto;z-index:20;}",
-  ".fg-hole-info{display:none;}",
-  ".fg-next-btn{appearance:none;border:1px solid rgba(255,255,255,0.16);border-radius:10px;padding:10px 15px;font-size:12.5px;font-weight:800;letter-spacing:0.02em;cursor:pointer;background:rgba(11,16,26,0.84);backdrop-filter:blur(14px);color:#e2e8f0;box-shadow:0 8px 22px rgba(0,0,0,0.42);transition:background 0.14s,border-color 0.14s,color 0.14s;white-space:nowrap;}",
-  ".fg-next-btn:hover{background:rgba(34,197,94,0.22);border-color:rgba(74,222,128,0.55);color:#ffffff;}",
-
-  // ── Center Turn Banner & Callout ──
-  ".fg-turn-banner{position:fixed;top:82px;left:50%;transform:translateX(-50%) scale(0.94);opacity:0;padding:10px 26px;border-radius:12px;background:rgba(11,16,26,0.92);border:1.5px solid rgba(74,222,128,0.6);box-shadow:0 14px 36px rgba(0,0,0,0.55);font-size:20px;font-weight:900;letter-spacing:0.02em;color:#ffffff;transition:opacity 0.22s,transform 0.22s;pointer-events:none;white-space:nowrap;}",
-  ".fg-turn-banner.show{opacity:1;transform:translateX(-50%) scale(1);}",
-  ".fg-callout{position:fixed;top:140px;left:50%;transform:translateX(-50%) translateY(8px);opacity:0;padding:10px 22px;border-radius:12px;background:rgba(11,16,26,0.92);border:1.5px solid rgba(250,204,21,0.55);box-shadow:0 14px 36px rgba(0,0,0,0.5);font-size:20px;font-weight:900;color:#fef08a;transition:opacity 0.22s,transform 0.22s;pointer-events:none;white-space:nowrap;}",
-  ".fg-callout.show{opacity:1;transform:translateX(-50%) translateY(0);}",
-
-  // ── Podium & Scorecard Backdrops ──
-  ".fg-podium-backdrop,.fg-scorecard-backdrop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(6,10,20,0.80);backdrop-filter:blur(10px);pointer-events:auto;z-index:30;}",
-  ".fg-podium-backdrop.open,.fg-scorecard-backdrop.open{display:flex;}",
-  ".fg-podium-card,.fg-scorecard-card{width:min(860px,94vw);padding:24px 28px;border-radius:18px;background:linear-gradient(160deg,rgba(15,23,42,0.97),rgba(24,35,54,0.96));border:1.5px solid rgba(74,222,128,0.45);box-shadow:0 28px 70px rgba(0,0,0,0.7);text-align:center;}",
-  ".fg-podium-title{font-size:28px;font-weight:900;margin:0 0 6px;color:#fef08a;}",
-  ".fg-podium-sub{font-size:15px;color:rgba(241,245,249,0.85);margin:0 0 18px;}",
-  ".fg-podium-list{display:flex;flex-direction:column;gap:10px;margin-bottom:20px;}",
-  ".fg-podium-row{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:12px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);font-size:16px;font-weight:800;}",
-  ".fg-podium-row.first{background:rgba(250,204,21,0.14);border-color:#facc15;}",
-  ".fg-podium-actions{display:flex;justify-content:center;gap:12px;}",
-
-  // ── Responsive safeguard for narrower viewports ──
-  "@media (max-width:1360px){.fg-shot-item{min-width:66px;padding:6px 7px;}.fg-shot-val{font-size:15px;}.fg-shot-lbl{font-size:8.5px;}}",
-  "@media (max-width:1100px){.fg-shot-bar{gap:3px;}.fg-shot-item{min-width:54px;padding:5px 5px;}.fg-hole-panel{left:20px;top:380px;width:min(490px,92vw);}}",
+  // ── PODIUM MODAL ──
+  ".fg-podium-backdrop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,15,24,0.82);backdrop-filter:blur(10px);pointer-events:auto;z-index:40;}",
+  ".fg-podium-backdrop.open{display:flex;}",
+  ".fg-podium-card{width:min(540px,calc(100vw - 32px));padding:24px;border-radius:4px;background:rgba(16,27,38,0.97);border:1px solid rgba(255,255,255,0.20);box-shadow:0 24px 64px rgba(0,0,0,0.7);text-align:center;}",
+  ".fg-podium-title{font-size:26px;font-weight:800;margin:0 0 6px;color:#ffffff;}",
+  ".fg-podium-sub{font-size:13px;color:#94a3b8;margin:0 0 18px;}",
+  ".fg-podium-list{display:flex;flex-direction:column;gap:8px;margin-bottom:20px;}",
+  ".fg-podium-row{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-radius:2px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);font-size:15px;font-weight:700;}",
+  ".fg-podium-row.first{background:rgba(30,136,229,0.26);border-color:rgba(96,165,250,0.65);}",
+  ".fg-podium-actions{display:flex;justify-content:center;gap:10px;}",
+  ".fg-next-btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:2px;font-size:13.5px;font-weight:800;color:#ffffff;background:#1e88e5;border:1px solid #60a5fa;}",
+  ".fg-next-btn:hover{background:#1976d2;}",
 ].join("\n");
-
-function lieLabel(lie: CourseSurface): string {
-  switch (lie) {
-    case "tee": return "TEE";
-    case "fairway": return "FAIRWAY";
-    case "fringe": return L("FOREGREEN", "FRINGE");
-    case "green": return "GREEN";
-    case "bunker": return "BUNKER";
-    case "water": return L("VATTEN", "WATER");
-    case "cliff": return L("KLIPPA", "CLIFF");
-    default: return L("RUFF", "ROUGH");
-  }
-}
-
-function defaultSpinPct(lie: CourseSurface): number {
-  switch (lie) {
-    case "tee":
-    case "fairway":
-    case "green":
-      return 100;
-    case "fringe":
-      return 95;
-    case "bunker":
-      return 65;
-    default:
-      return 80;
-  }
-}
 
 function ensureStyle(): void {
   if (typeof document === "undefined") return;
@@ -267,6 +225,12 @@ function ensureStyle(): void {
   document.head.appendChild(style);
 }
 
+function compassDirection(rad: number): string {
+  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  const deg = (((rad * 180) / Math.PI) % 360 + 360) % 360;
+  return dirs[Math.round(deg / 45) % 8] ?? "N";
+}
+
 export class FantasyHud {
   private root: HTMLDivElement | null = null;
   private holeLabelBtn: HTMLButtonElement | null = null;
@@ -276,11 +240,11 @@ export class FantasyHud {
   private backTabBtn: HTMLButtonElement | null = null;
   private playerBtns: HTMLButtonElement[] = [];
   private nextPlayerBtn: HTMLButtonElement | null = null;
-  private scoreboard: HTMLDivElement | null = null;
+  private playerStripEl: HTMLDivElement | null = null;
   private turnBanner: HTMLDivElement | null = null;
   private calloutEl: HTMLDivElement | null = null;
-  private telemetryEl: HTMLDivElement | null = null;
-  private mulliganTileBtn: HTMLButtonElement | null = null;
+  private tbMulliganBtn: HTMLButtonElement | null = null;
+  private tbQuickStyleBtn: HTMLButtonElement | null = null;
   private menuMulliganBtn: HTMLButtonElement | null = null;
   private resumeBtn: HTMLButtonElement | null = null;
   private restartBtn: HTMLButtonElement | null = null;
@@ -290,19 +254,22 @@ export class FantasyHud {
   private holeSecLbl: HTMLDivElement | null = null;
   private playerSecLbl: HTMLDivElement | null = null;
   private styleSecLbl: HTMLDivElement | null = null;
-  private gsHoleEl: HTMLDivElement | null = null;
-  private gsMainEl: HTMLDivElement | null = null;
-  private gsPlaysLikeEl: HTMLSpanElement | null = null;
-  private windPillEl: HTMLDivElement | null = null;
-  private shotBarEl: HTMLDivElement | null = null;
-  private holeNameEl: HTMLDivElement | null = null;
-  private holeTipEl: HTMLDivElement | null = null;
-  private nextHoleBtn: HTMLButtonElement | null = null;
+  private holeNumEl: HTMLDivElement | null = null;
+  private holeCourseEl: HTMLDivElement | null = null;
+  private holeParEl: HTMLSpanElement | null = null;
+  private holeDistEl: HTMLSpanElement | null = null;
+  private windSpeedEl: HTMLDivElement | null = null;
+  private windArrowEl: HTMLSpanElement | null = null;
+  private windDirEl: HTMLDivElement | null = null;
+  private leftColEl: HTMLDivElement | null = null;
+  private rightColEl: HTMLDivElement | null = null;
+  private clubValEl: HTMLDivElement | null = null;
+  private clubLblEl: HTMLDivElement | null = null;
+  private handValEl: HTMLDivElement | null = null;
   private rangeModeBtn: HTMLButtonElement | null = null;
   private scorecardBtn: HTMLButtonElement | null = null;
   private pgaScorecard: GolfScorecardModal | null = null;
   private cartoonBtn: HTMLButtonElement | null = null;
-  private realisticBtn: HTMLButtonElement | null = null;
   private summerBtn: HTMLButtonElement | null = null;
   private autumnBtn: HTMLButtonElement | null = null;
   private blockBtn: HTMLButtonElement | null = null;
@@ -338,9 +305,24 @@ export class FantasyHud {
       if (this.lastSession) this.sync(this.lastSession);
       if (this.lastTelemetry) this.setCourseTelemetry(this.lastTelemetry);
       if (this.lastWind) this.setWind(this.lastWind.wind, this.lastWind.aimHeading);
-      this.renderShotTiles(this.lastShot);
+      this.renderTelemetryColumns(this.lastShot);
       this.syncMenuLabels();
     });
+  }
+
+  private cycleQuickStyle(): void {
+    if (!this.callbacks.onSetVisualStyle) return;
+    if (this.visualStyle === "realistic" && this.season === "summer") {
+      this.callbacks.onSetSeason?.("autumn");
+      this.callbacks.onSetVisualStyle("realistic");
+    } else if (this.visualStyle === "realistic" && this.season === "autumn") {
+      this.callbacks.onSetVisualStyle("cartoon");
+    } else if (this.visualStyle === "cartoon") {
+      this.callbacks.onSetVisualStyle("block");
+    } else {
+      this.callbacks.onSetSeason?.("summer");
+      this.callbacks.onSetVisualStyle("realistic");
+    }
   }
 
   private mount(): void {
@@ -355,15 +337,134 @@ export class FantasyHud {
     root.style.setProperty("--fg-accent-soft", this.theme.accentSoft);
     this.root = root;
 
-    // ── TOP-LEFT: Menu Button + GSPro Hole Card + Pause Drawer ──
+    // ── 1. TOP-LEFT: Horizontal 6-Icon GSPro Toolbar ──
     const topLeft = document.createElement("div");
     topLeft.className = "fg-top-left";
+    topLeft.dataset.fgToolbar = "1";
+    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
+      topLeft.addEventListener(ev, (e) => e.stopPropagation());
+    }
+
+    const mkTb = (ico: string, title: string, onClick: () => void, extraCls = ""): HTMLButtonElement => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "fg-tb-btn" + (extraCls ? " " + extraCls : "");
+      b.innerHTML = ico;
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.onclick = (e) => {
+        e.stopPropagation();
+        onClick();
+      };
+      return b;
+    };
+
+    const tbScorecard = mkTb(ICO_CLIPBOARD, L("Scorekort", "Scorecard"), () => this.toggleScorecard());
+    tbScorecard.dataset.fgScorecard = "1";
+
+    const tbAimPin = mkTb(ICO_TARGET_RINGS, L("Sikta mot flagga", "Aim at Pin"), () => {
+      this.callbacks.onAimToPin?.();
+    });
+    tbAimPin.dataset.fgAimPin = "1";
+
+    const tbHolePick = mkTb(ICO_PIN_FLAG, L("Välj hål", "Hole Select"), () => {
+      if (this.lastSession) this.pickerPage = this.lastSession.currentHole >= 9 ? 1 : 0;
+      this.holePanel?.classList.toggle("open");
+      if (this.lastSession) this.renderHoleGrid(this.lastSession);
+    });
+    tbHolePick.dataset.fgHolePicker = "1";
+
+    const tbCamera = mkTb(ICO_CAMERA, L("Byt kamera", "Cycle Camera"), () => {
+      this.callbacks.onCycleCamera?.();
+    });
+    tbCamera.dataset.fgCamera = "1";
+
+    const tbMulligan = mkTb(ICO_UNDO, L("Mulligan (Slå om)", "Mulligan"), () => {
+      this.callbacks.onMulligan?.();
+    });
+    tbMulligan.dataset.mulligan = "1";
+    tbMulligan.disabled = true;
+    this.tbMulliganBtn = tbMulligan;
+
+    const tbStyle = mkTb(
+      L("BYT<br>STIL", "QUICK<br>STYLE"),
+      L("Byt grafikstil", "Cycle Course Style"),
+      () => this.cycleQuickStyle(),
+      "wide",
+    );
+    tbStyle.dataset.fgQuickStyle = "1";
+    this.tbQuickStyleBtn = tbStyle;
+
+    topLeft.append(tbScorecard, tbAimPin, tbHolePick, tbCamera, tbMulligan, tbStyle);
+    root.appendChild(topLeft);
+
+    // ── 2. TOP-CENTER: GSPro Wind Widget ──
+    const topCenter = document.createElement("div");
+    topCenter.className = "fg-top-center";
+    topCenter.dataset.fgWind = "1";
+
+    const windSpeedEl = document.createElement("div");
+    windSpeedEl.className = "fg-wind-box left";
+    windSpeedEl.textContent = "0.0 m/s";
+
+    const windCircle = document.createElement("div");
+    windCircle.className = "fg-wind-circle";
+    const windArrowEl = document.createElement("span");
+    windArrowEl.className = "fg-wind-arrow";
+    windArrowEl.innerHTML = ICO_WIND_DART;
+    windCircle.appendChild(windArrowEl);
+
+    const windDirEl = document.createElement("div");
+    windDirEl.className = "fg-wind-box right";
+    windDirEl.textContent = "—";
+
+    topCenter.append(windSpeedEl, windCircle, windDirEl);
+    this.windSpeedEl = windSpeedEl;
+    this.windArrowEl = windArrowEl;
+    this.windDirEl = windDirEl;
+    root.appendChild(topCenter);
+
+    // ── 3. TOP-RIGHT: White Hole Square + Course Card + 4-Dot Grid Menu ──
+    const topRight = document.createElement("div");
+    topRight.className = "fg-top-right";
+    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
+      topRight.addEventListener(ev, (e) => e.stopPropagation());
+    }
+
+    const trRow = document.createElement("div");
+    trRow.className = "fg-tr-row";
+
+    const holeCard = document.createElement("div");
+    holeCard.className = "fg-hole-card";
+    holeCard.dataset.fgHolePill = "1";
+
+    const holeNumEl = document.createElement("div");
+    holeNumEl.className = "fg-hole-num";
+    holeNumEl.textContent = "1";
+
+    const holeMeta = document.createElement("div");
+    holeMeta.className = "fg-hole-meta";
+
+    const holeCourseEl = document.createElement("div");
+    holeCourseEl.className = "fg-hole-course";
+    holeCourseEl.textContent = L(this.theme.titleSv, this.theme.titleEn);
+
+    const holeSub = document.createElement("div");
+    holeSub.className = "fg-hole-sub";
+    const holeParEl = document.createElement("span");
+    holeParEl.textContent = "PAR 4";
+    const holeDistEl = document.createElement("span");
+    holeDistEl.textContent = "0 M";
+    holeSub.append(holeParEl, holeDistEl);
+
+    holeMeta.append(holeCourseEl, holeSub);
+    holeCard.append(holeNumEl, holeMeta);
 
     const menuBtn = document.createElement("button");
     menuBtn.type = "button";
     menuBtn.className = "fg-menu-btn";
     menuBtn.dataset.fgMenu = "1";
-    menuBtn.innerHTML = ICO_MENU;
+    menuBtn.innerHTML = ICO_GRID_MENU;
     menuBtn.title = L("Meny", "Menu");
     menuBtn.setAttribute("aria-label", L("Meny", "Menu"));
     menuBtn.setAttribute("aria-expanded", "false");
@@ -371,6 +472,9 @@ export class FantasyHud {
     const menuPanel = document.createElement("div");
     menuPanel.className = "fg-menu-panel";
     menuPanel.dataset.fgMenuPanel = "1";
+    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
+      menuPanel.addEventListener(ev, (e) => e.stopPropagation());
+    }
 
     const setMenuOpen = (open: boolean) => {
       menuPanel.classList.toggle("open", open);
@@ -384,69 +488,53 @@ export class FantasyHud {
       e.stopPropagation();
       setMenuOpen(!menuPanel.classList.contains("open"));
     };
-    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
-      topLeft.addEventListener(ev, (e) => e.stopPropagation());
-    }
 
     const sig = this.menuAbort.signal;
     document.addEventListener(
       "pointerdown",
       (e) => {
         const t = e.target as Node | null;
-        if (!menuPanel.classList.contains("open") || !t) return;
-        if (topLeft.contains(t) || this.holePanel?.contains(t)) return;
-        setMenuOpen(false);
+        if (!t) return;
+        if (menuPanel.classList.contains("open") && !topRight.contains(t) && !menuPanel.contains(t) && !this.holePanel?.contains(t)) {
+          setMenuOpen(false);
+        }
+        if (this.holePanel?.classList.contains("open") && !this.holePanel.contains(t) && !topLeft.contains(t) && !menuPanel.contains(t)) {
+          this.holePanel.classList.remove("open");
+        }
       },
       { signal: sig, capture: true },
     );
     document.addEventListener(
       "keydown",
       (e) => {
-        if (e.key === "Escape" && menuPanel.classList.contains("open")) {
-          setMenuOpen(false);
-          e.stopPropagation();
+        if (e.key === "Escape") {
+          if (menuPanel.classList.contains("open") || this.holePanel?.classList.contains("open")) {
+            setMenuOpen(false);
+            this.holePanel?.classList.remove("open");
+            e.stopPropagation();
+          }
         }
       },
       { signal: sig, capture: true },
     );
 
-    const tlRow = document.createElement("div");
-    tlRow.className = "fg-tl-row";
+    const playerStripEl = document.createElement("div");
+    playerStripEl.className = "fg-player-strip";
+    this.playerStripEl = playerStripEl;
 
-    // GSPro 3-row Hole Header Card
-    const gsHole = document.createElement("div");
-    gsHole.className = "fg-gs-hole";
-    gsHole.dataset.fgHolePill = "1";
-    gsHole.style.display = "none";
-
-    const gsMain = document.createElement("div");
-    gsMain.dataset.gsMain = "1";
-
-    const gsRow3 = document.createElement("div");
-    gsRow3.className = "fg-gs-row3";
-    const gsPlaysLike = document.createElement("span");
-    gsPlaysLike.className = "fg-gs-pl";
-    const windPill = document.createElement("div");
-    windPill.className = "fg-wind-pill";
-    windPill.style.display = "none";
-
-    gsRow3.append(gsPlaysLike, windPill);
-    gsHole.append(gsMain, gsRow3);
-
-    this.gsHoleEl = gsHole;
-    this.gsMainEl = gsMain;
-    this.gsPlaysLikeEl = gsPlaysLike;
-    this.windPillEl = windPill;
-
-    tlRow.append(menuBtn, gsHole);
-    topLeft.append(tlRow, menuPanel);
+    trRow.append(holeCard, menuBtn);
+    topRight.append(trRow, playerStripEl);
+    this.holeNumEl = holeNumEl;
+    this.holeCourseEl = holeCourseEl;
+    this.holeParEl = holeParEl;
+    this.holeDistEl = holeDistEl;
+    root.append(topRight, menuPanel);
 
     // ── GSPro Pause Menu Drawer Contents ──
     const menuHeader = document.createElement("div");
     menuHeader.className = "fg-menu-header";
     const menuCourse = document.createElement("div");
     menuCourse.className = "fg-menu-course";
-    menuCourse.dataset.title = "";
     menuCourse.textContent = L(this.theme.titleSv, this.theme.titleEn);
     const menuSub = document.createElement("div");
     menuSub.className = "fg-menu-sub";
@@ -468,14 +556,14 @@ export class FantasyHud {
     this.resumeBtn = resumeBtn;
     menuPanel.appendChild(resumeBtn);
 
-    const scorecardBtn = makeMenuBtn(ICO_SCORECARD, L("Scorekort", "Scorecard"), "", () => {
+    const scorecardBtn = makeMenuBtn(ICO_CLIPBOARD, L("Scorekort", "Scorecard"), "", () => {
       setMenuOpen(false);
       this.toggleScorecard();
     });
     this.scorecardBtn = scorecardBtn;
     menuPanel.appendChild(scorecardBtn);
 
-    const menuMulliganBtn = makeMenuBtn(ICO_MULLIGAN, L("Mulligan (Slå om)", "Mulligan"), "warn", () => {
+    const menuMulliganBtn = makeMenuBtn(ICO_UNDO, L("Mulligan (Slå om)", "Mulligan"), "warn", () => {
       setMenuOpen(false);
       this.callbacks.onMulligan?.();
     });
@@ -561,7 +649,7 @@ export class FantasyHud {
     playerSec.append(playerSecLbl, playerRow, nextPlayerBtn);
     menuPanel.appendChild(playerSec);
 
-    // Course Style section (Sommar / Höst / Tecknat / Block)
+    // Course Style section
     if (this.callbacks.onSetVisualStyle) {
       const styleSec = document.createElement("div");
       styleSec.className = "fg-menu-sec";
@@ -615,7 +703,6 @@ export class FantasyHud {
       this.autumnBtn = autumnBtn;
       this.cartoonBtn = cartoonBtn;
       this.blockBtn = blockBtn;
-      this.realisticBtn = null;
       styleRow.append(summerBtn, autumnBtn, cartoonBtn, blockBtn);
       styleSec.append(styleSecLbl, styleRow);
       menuPanel.appendChild(styleSec);
@@ -633,7 +720,7 @@ export class FantasyHud {
     menuPanel.appendChild(restartBtn);
 
     if (this.callbacks.onRangeMode) {
-      const rangeBtn = makeMenuBtn(ICO_TARGET, L("Range-läge", "Driving Range"), "", () => {
+      const rangeBtn = makeMenuBtn(ICO_TARGET_RINGS, L("Range-läge", "Driving Range"), "", () => {
         setMenuOpen(false);
         this.callbacks.onRangeMode?.();
       });
@@ -650,9 +737,7 @@ export class FantasyHud {
     this.backBtn = backBtn;
     menuPanel.appendChild(backBtn);
 
-    root.appendChild(topLeft);
-
-    // ── 18-hole Front 9 / Back 9 Picker Panel ──
+    // ── 4. 18-HOLE PICKER PANEL ──
     const holePanel = document.createElement("div");
     holePanel.className = "fg-hole-panel";
     for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
@@ -685,48 +770,88 @@ export class FantasyHud {
     this.holeGrid = holeGrid;
     root.appendChild(holePanel);
 
-    // ── TOP-RIGHT: GSPro Player Strip ──
-    const scoreboard = document.createElement("div");
-    scoreboard.className = "fg-top-right";
-    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
-      scoreboard.addEventListener(ev, (e) => e.stopPropagation());
-    }
-    this.scoreboard = scoreboard;
-    root.appendChild(scoreboard);
+    // ── 5 & 6. LEFT & RIGHT VERTICAL TELEMETRY COLUMNS ──
+    const leftCol = document.createElement("div");
+    leftCol.className = "fg-col fg-col-left";
+    leftCol.dataset.fgLeftCol = "1";
+    this.leftColEl = leftCol;
 
-    // ── BOTTOM-LEFT: GSPro Lie & Conditions Tile + Quick Mulligan ──
+    const rightCol = document.createElement("div");
+    rightCol.className = "fg-col fg-col-right";
+    rightCol.dataset.fgRightCol = "1";
+    this.rightColEl = rightCol;
+
+    this.renderTelemetryColumns(null);
+    root.append(leftCol, rightCol);
+
+    // ── 7. BOTTOM-LEFT: Stacked DR/CLUB & RH/HAND Box ──
     const bottomLeft = document.createElement("div");
     bottomLeft.className = "fg-bottom-left";
-    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
-      bottomLeft.addEventListener(ev, (e) => e.stopPropagation());
-    }
-    const telemetryEl = document.createElement("div");
-    telemetryEl.className = "fg-telemetry";
-    telemetryEl.dataset.fgLieTile = "1";
-    telemetryEl.style.display = "none";
-    this.telemetryEl = telemetryEl;
+    bottomLeft.dataset.fgClubBox = "1";
 
-    const mulliganTileBtn = document.createElement("button");
-    mulliganTileBtn.type = "button";
-    mulliganTileBtn.className = "fg-mulligan-btn";
-    mulliganTileBtn.dataset.mulligan = "1";
-    mulliganTileBtn.innerHTML = ICO_MULLIGAN + "<span>" + L("Mulligan", "Mulligan") + "</span>";
-    mulliganTileBtn.title = L("Slå om senaste slaget", "Replay last shot");
-    mulliganTileBtn.onclick = () => this.callbacks.onMulligan?.();
-    this.mulliganTileBtn = mulliganTileBtn;
+    const clubTile = document.createElement("div");
+    clubTile.className = "fg-bl-tile";
+    const clubValEl = document.createElement("div");
+    clubValEl.className = "fg-bl-val";
+    clubValEl.textContent = "DR";
+    const clubLblEl = document.createElement("div");
+    clubLblEl.className = "fg-bl-lbl";
+    clubLblEl.textContent = L("KLUBBA", "CLUB");
+    clubTile.append(clubValEl, clubLblEl);
 
-    bottomLeft.append(telemetryEl, mulliganTileBtn);
+    const handTile = document.createElement("div");
+    handTile.className = "fg-bl-tile";
+    const handValEl = document.createElement("div");
+    handValEl.className = "fg-bl-val";
+    handValEl.textContent = "RH";
+    const handLblEl = document.createElement("div");
+    handLblEl.className = "fg-bl-lbl";
+    handLblEl.textContent = "HAND";
+    handTile.append(handValEl, handLblEl);
+
+    bottomLeft.append(clubTile, handTile);
+    this.clubValEl = clubValEl;
+    this.clubLblEl = clubLblEl;
+    this.handValEl = handValEl;
     root.appendChild(bottomLeft);
 
-    // ── BOTTOM-CENTER: GSPro 8-Tile Shot Data Strip ──
-    const shotBar = document.createElement("div");
-    shotBar.className = "fg-shot-bar";
-    shotBar.dataset.fgShotTiles = "1";
-    this.shotBarEl = shotBar;
-    this.renderShotTiles(null);
-    root.appendChild(shotBar);
+    // ── 8. BOTTOM-CENTER: Translucent Circular Aim Arrows (< >) ──
+    const aimArrows = document.createElement("div");
+    aimArrows.className = "fg-aim-arrows";
+    aimArrows.dataset.fgAimArrows = "1";
 
-    this.pgaScorecard = new GolfScorecardModal();
+    const aimLeftBtn = document.createElement("button");
+    aimLeftBtn.type = "button";
+    aimLeftBtn.className = "fg-aim-btn";
+    aimLeftBtn.dataset.fgAimLeft = "1";
+    aimLeftBtn.innerHTML = ICO_CHEV_L;
+    aimLeftBtn.title = L("Sikta vänster", "Aim Left");
+    aimLeftBtn.setAttribute("aria-label", L("Sikta vänster", "Aim Left"));
+    aimLeftBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.callbacks.onNudgeAim?.(-1);
+    };
+
+    const aimRightBtn = document.createElement("button");
+    aimRightBtn.type = "button";
+    aimRightBtn.className = "fg-aim-btn";
+    aimRightBtn.dataset.fgAimRight = "1";
+    aimRightBtn.innerHTML = ICO_CHEV_R;
+    aimRightBtn.title = L("Sikta höger", "Aim Right");
+    aimRightBtn.setAttribute("aria-label", L("Sikta höger", "Aim Right"));
+    aimRightBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.callbacks.onNudgeAim?.(1);
+    };
+
+    for (const btn of [aimLeftBtn, aimRightBtn]) {
+      for (const ev of ["pointerdown", "mousedown", "touchstart"]) {
+        btn.addEventListener(ev, (e) => e.stopPropagation());
+      }
+    }
+
+    aimArrows.append(aimLeftBtn, aimRightBtn);
+    root.appendChild(aimArrows);
 
     // ── Center Turn Banner & Callout ──
     const turnBanner = document.createElement("div");
@@ -739,30 +864,6 @@ export class FantasyHud {
     this.calloutEl = calloutEl;
     root.appendChild(calloutEl);
 
-    // ── BOTTOM-RIGHT: Compact Next Hole button ──
-    const bottom = document.createElement("div");
-    bottom.className = "fg-bottom";
-    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
-      bottom.addEventListener(ev, (e) => e.stopPropagation());
-    }
-    const info = document.createElement("div");
-    info.className = "fg-hole-info";
-    const holeNameEl = document.createElement("div");
-    holeNameEl.className = "fg-hole-name";
-    const holeTipEl = document.createElement("div");
-    holeTipEl.className = "fg-hole-tip";
-    info.append(holeNameEl, holeTipEl);
-    this.holeNameEl = holeNameEl;
-    this.holeTipEl = holeTipEl;
-
-    const nextHoleBtn = document.createElement("button");
-    nextHoleBtn.type = "button";
-    nextHoleBtn.className = "fg-next-btn";
-    nextHoleBtn.onclick = () => this.callbacks.onNextHole();
-    this.nextHoleBtn = nextHoleBtn;
-    bottom.append(info, nextHoleBtn);
-    root.appendChild(bottom);
-
     // ── End-of-round Podium Modal ──
     const podiumBackdrop = document.createElement("div");
     podiumBackdrop.className = "fg-podium-backdrop";
@@ -773,23 +874,68 @@ export class FantasyHud {
     this.podiumCard = podiumCard;
     root.appendChild(podiumBackdrop);
 
-    // ── 18-hole Scorecard Modal Backdrop ──
-    const scorecardBackdrop = document.createElement("div");
-    scorecardBackdrop.className = "fg-scorecard-backdrop";
-    scorecardBackdrop.onclick = (e) => {
-      if (e.target === scorecardBackdrop) scorecardBackdrop.classList.remove("open");
-    };
-    const scorecardCard = document.createElement("div");
-    scorecardCard.className = "fg-scorecard-card";
-    scorecardBackdrop.appendChild(scorecardCard);
-    root.appendChild(scorecardBackdrop);
-
+    this.pgaScorecard = new GolfScorecardModal();
     document.body.appendChild(root);
+  }
+
+  private renderTelemetryColumns(data: ShotTelemetryData | null): void {
+    const vtile = (label: string, val: string, muted = false) =>
+      '<div class="fg-vtile">' +
+      '<div class="fg-vtile-lbl">' + label + "</div>" +
+      '<div class="fg-vtile-val' + (muted ? " muted" : "") + '">' + val + "</div>" +
+      "</div>";
+
+    const hasShot = data !== null;
+    const sideSpin = hasShot ? Math.round(data.sideSpinRpm ?? 0).toString() : "0";
+    const backSpin = hasShot ? Math.round(data.backspinRpm ?? 0).toString() : "0";
+    const vla = hasShot && data.launchDeg !== undefined ? data.launchDeg.toFixed(1) : "0.0";
+    const hla = hasShot && data.hlaDeg !== undefined ? data.hlaDeg.toFixed(1) : "0.0";
+    const offline = hasShot ? data.offlineM.toFixed(1) : "0.0";
+    const peak = hasShot ? data.peakM.toFixed(1) : "0.0";
+
+    const carryGame = hasShot ? data.carryM.toFixed(1) : "0.0";
+    const carryRaw = hasShot ? (data.carryRawM ?? data.carryM).toFixed(1) : "0.0";
+    const totalLen = hasShot ? data.totalM.toFixed(1) : "0.0";
+    const ballSpeedMph = hasShot ? (data.ballSpeedMs * 2.236936).toFixed(1) : "0.0";
+    const spinAxis = hasShot && data.spinAxisDeg !== undefined ? data.spinAxisDeg.toFixed(1) : "0.0";
+    const totalSpin = hasShot
+      ? Math.round(data.totalSpinRpm ?? Math.hypot(data.backspinRpm ?? 0, data.sideSpinRpm ?? 0)).toString()
+      : "0";
+
+    if (this.leftColEl) {
+      this.leftColEl.innerHTML = [
+        vtile("SIDE SPIN", sideSpin, !hasShot),
+        vtile("BACK SPIN", backSpin, !hasShot),
+        vtile("VLA", vla, !hasShot),
+        vtile("HLA", hla, !hasShot),
+        vtile("OFFLINE", offline, !hasShot),
+        vtile("PEAK HEIGHT", peak, !hasShot),
+      ].join("");
+    }
+    if (this.rightColEl) {
+      this.rightColEl.innerHTML = [
+        vtile("CARRY (game)", carryGame, !hasShot),
+        vtile("CARRY (raw)", carryRaw, !hasShot),
+        vtile("TOTAL LENGTH", totalLen, !hasShot),
+        vtile("BALL SPEED", ballSpeedMph, !hasShot),
+        vtile("SPIN AXIS", spinAxis, !hasShot),
+        vtile("TOTAL SPIN", totalSpin, !hasShot),
+      ].join("");
+    }
+  }
+
+  private toggleScorecard(): void {
+    if (!this.pgaScorecard || !this.lastSession) return;
+    if (this.pgaScorecard.isOpen()) {
+      this.pgaScorecard.close();
+      return;
+    }
+    this.pgaScorecard.open(L(this.theme.titleSv, this.theme.titleEn), this.holes, this.lastSession);
   }
 
   private syncMenuLabels(): void {
     const setLbl = (btn: HTMLButtonElement | null, text: string) => {
-      const span = btn?.querySelector<HTMLSpanElement>("[data-lbl]");
+      const span = btn?.querySelector("[data-lbl]");
       if (span) span.textContent = text;
     };
     setLbl(this.resumeBtn, L("Fortsätt", "Resume"));
@@ -798,102 +944,93 @@ export class FantasyHud {
     setLbl(this.restartBtn, L("Börja om runda", "Restart Round"));
     setLbl(this.rangeModeBtn, L("Range-läge", "Driving Range"));
     setLbl(this.backBtn, L("Avsluta till meny", "Exit to Menu"));
-    if (this.holeSecLbl) {
-      const s = this.holeSecLbl.querySelector("span");
-      if (s) s.textContent = L("Byt hål", "Hole Select");
+    if (this.tbQuickStyleBtn) {
+      this.tbQuickStyleBtn.innerHTML = L("BYT<br>STIL", "QUICK<br>STYLE");
     }
-    if (this.playerSecLbl) {
-      const s = this.playerSecLbl.querySelector("span");
-      if (s) s.textContent = L("Spelare", "Players");
+    if (this.clubLblEl) this.clubLblEl.textContent = L("KLUBBA", "CLUB");
+    if (this.holeSecLbl) this.holeSecLbl.innerHTML = ICO_FLAG + "<span>" + L("Byt hål", "Hole Select") + "</span>";
+    if (this.playerSecLbl) this.playerSecLbl.innerHTML = ICO_USERS + "<span>" + L("Spelare", "Players") + "</span>";
+    if (this.styleSecLbl) this.styleSecLbl.innerHTML = ICO_PALETTE + "<span>" + L("Grafikstil", "Course Style") + "</span>";
+  }
+
+  setVisualStyle(style: VisualStyle): void {
+    this.visualStyle = style;
+    this.syncStyleButtons();
+  }
+
+  setSeason(season: Season): void {
+    this.season = season;
+    this.syncStyleButtons();
+  }
+
+  private syncStyleButtons(): void {
+    this.summerBtn?.classList.toggle("active", this.visualStyle === "realistic" && this.season === "summer");
+    this.autumnBtn?.classList.toggle("active", this.visualStyle === "realistic" && this.season === "autumn");
+    this.cartoonBtn?.classList.toggle("active", this.visualStyle === "cartoon");
+    this.blockBtn?.classList.toggle("active", this.visualStyle === "block");
+  }
+
+  setCourseTelemetry(info: CourseTelemetry): void {
+    this.lastTelemetry = info;
+    const dist = Math.max(0, Math.round(info.distanceToPinM));
+    if (this.holeParEl) this.holeParEl.textContent = `PAR ${info.par}`;
+    if (this.holeDistEl) {
+      const pl = info.playsLikeM !== undefined ? Math.round(info.playsLikeM) : dist;
+      this.holeDistEl.textContent = pl !== dist ? `${dist} M (${pl}M)` : `${dist} M`;
     }
-    if (this.styleSecLbl) {
-      const s = this.styleSecLbl.querySelector("span");
-      if (s) s.textContent = L("Grafikstil", "Course Style");
+    if (this.clubValEl) {
+      this.clubValEl.textContent = info.suggestedClub ?? "DR";
     }
-    if (this.mulliganTileBtn) {
-      const s = this.mulliganTileBtn.querySelector("span");
-      if (s) s.textContent = L("Mulligan", "Mulligan");
+    if (this.handValEl) {
+      const carryPct = info.lieCarryPct ?? 100;
+      this.handValEl.textContent = carryPct < 100 ? `RH · ${carryPct}%` : "RH";
+    }
+    if (this.lastSession) {
+      this.renderPlayerStrip(this.lastSession);
+    }
+  }
+
+  setWind(wind: GolfWindState, aimHeading: number): void {
+    this.lastWind = { wind, aimHeading };
+    const calm = wind.speedMs <= 0.15;
+    if (this.windSpeedEl) {
+      this.windSpeedEl.textContent = `${wind.speedMs.toFixed(1)} m/s`;
+    }
+    if (this.windArrowEl) {
+      const relRad = computeWindRelativeAngle(wind.dirRad, aimHeading);
+      const deg = (relRad * 180) / Math.PI;
+      this.windArrowEl.style.transform = `rotate(${deg.toFixed(0)}deg)`;
+      this.windArrowEl.style.opacity = calm ? "0.45" : "1";
+    }
+    if (this.windDirEl) {
+      this.windDirEl.textContent = calm ? "—" : compassDirection(wind.dirRad);
     }
   }
 
   setCanMulligan(can: boolean): void {
-    this.mulliganTileBtn?.classList.toggle("visible", can);
+    if (this.tbMulliganBtn) {
+      this.tbMulliganBtn.disabled = !can;
+      this.tbMulliganBtn.classList.toggle("active", can);
+    }
     if (this.menuMulliganBtn) {
       this.menuMulliganBtn.style.display = can ? "flex" : "none";
     }
   }
 
-  setCourseTelemetry(info: CourseTelemetry): void {
-    this.lastTelemetry = info;
-
-    // Bottom-Left: GSPro Lie & Conditions Tile
-    if (this.telemetryEl) {
-      this.telemetryEl.style.display = "flex";
-      this.telemetryEl.dataset.lie = info.lie;
-      const distPct = info.lieCarryPct ?? 100;
-      const spinPct = info.lieSpinPct ?? defaultSpinPct(info.lie);
-      const distCls = distPct < 98 ? ' class="pen"' : "";
-      const spinCls = spinPct < 98 ? ' class="pen"' : "";
-      this.telemetryEl.innerHTML =
-        '<div class="fg-lie-top"><span class="fg-lie-dot"></span><span class="fg-lie-badge">' +
-        lieLabel(info.lie) +
-        "</span></div>" +
-        '<div class="fg-lie-metrics">' +
-        "<span>" + L("DIST", "DIST") + " <b" + distCls + ">" + distPct + "%</b></span>" +
-        "<span>" + L("SPINN", "SPIN") + " <b" + spinCls + ">" + spinPct + "%</b></span>" +
-        "</div>";
-    }
-
-    // Top-Left: GSPro 3-Row Hole, Distance, Elevation, Plays Like & Wind Card
-    if (this.gsHoleEl && this.gsMainEl && this.gsPlaysLikeEl) {
-      const dist = Math.max(0, Math.round(info.distanceToPinM));
-      const pl = info.playsLikeM !== undefined ? Math.round(info.playsLikeM) : dist;
-      const elev = info.elevDeltaM ?? 0;
-      const holeNo = (this.lastSession?.currentHole ?? 0) + 1;
-
-      let elevCls = "";
-      let elevText = "0 m";
-      if (elev >= 0.5) {
-        elevCls = " up";
-        elevText = `▲ +${Math.round(elev)} m`;
-      } else if (elev <= -0.5) {
-        elevCls = " down";
-        elevText = `▼ ${Math.round(elev)} m`;
-      }
-
-      this.gsMainEl.innerHTML =
-        '<div class="fg-gs-row1">' +
-        `<span class="fg-gs-holelbl">${L("HÅL", "HOLE")} ${holeNo}</span>` +
-        `<span class="fg-gs-parbadge">PAR ${info.par}</span>` +
-        "</div>" +
-        '<div class="fg-gs-row2">' +
-        `<span class="fg-gs-dist">${dist}<span class="fg-gs-dist-u">m</span></span>` +
-        `<span class="fg-gs-elev${elevCls}">${elevText}</span>` +
-        "</div>";
-
-      this.gsPlaysLikeEl.innerHTML = `<span>${L("Spelas", "Plays Like")}</span>${pl} m`;
-      this.gsHoleEl.style.display = "flex";
-    }
-
-    if (this.lastSession) this.renderScoreboard(this.lastSession);
-  }
-
   sync(session: FantasySession): void {
     this.lastSession = session;
-    if (!this.root) return;
-
+    const hole = this.holes[session.currentHole];
     const courseName = L(this.theme.titleSv, this.theme.titleEn);
-    if (this.menuCourseEl) this.menuCourseEl.textContent = courseName;
 
-    const hole = this.holes[session.currentHole] ?? this.holes[0];
+    if (this.holeNumEl) this.holeNumEl.textContent = String(session.currentHole + 1);
+    if (this.holeCourseEl) this.holeCourseEl.textContent = courseName;
+    if (this.menuCourseEl) this.menuCourseEl.textContent = courseName;
     if (this.menuSubEl && hole) {
-      const parTxt = hole.par ? ` · Par ${hole.par}` : "";
       this.menuSubEl.textContent = L(
-        `Hål ${session.currentHole + 1}/${this.holes.length}${parTxt} · ${hole.distanceM} m`,
-        `Hole ${session.currentHole + 1}/${this.holes.length}${parTxt} · ${hole.distanceM} m`,
+        `Hål ${session.currentHole + 1}/${this.holes.length} · Par ${hole.par ?? 4} · ${hole.distanceM} m`,
+        `Hole ${session.currentHole + 1}/${this.holes.length} · Par ${hole.par ?? 4} · ${hole.distanceM} m`,
       );
     }
-
     if (this.holeLabelBtn) {
       this.holeLabelBtn.textContent = L(
         `Hål ${session.currentHole + 1}/${this.holes.length}`,
@@ -904,36 +1041,16 @@ export class FantasyHud {
     this.playerBtns.forEach((btn, idx) => {
       btn.classList.toggle("active", session.players.length === idx + 1);
     });
-
     if (this.nextPlayerBtn) {
       this.nextPlayerBtn.style.display = session.players.length > 1 ? "inline-flex" : "none";
       this.nextPlayerBtn.textContent = L("Nästa spelare", "Next player");
     }
 
     if (this.cartoonBtn) this.cartoonBtn.textContent = L("Tecknat", "Cartoon");
-    if (this.realisticBtn) this.realisticBtn.textContent = L("Realistiskt", "Realistic");
     if (this.summerBtn) this.summerBtn.textContent = L("Sommar", "Summer");
     if (this.autumnBtn) this.autumnBtn.textContent = L("Höst", "Autumn");
     this.syncMenuLabels();
-
-    if (this.holeNameEl && hole) {
-      const parTxt = hole.par ? ` · Par ${hole.par}` : "";
-      this.holeNameEl.textContent = L(
-        `Hål ${session.currentHole + 1}: ${hole.nameSv}${parTxt} · ${hole.distanceM} m`,
-        `Hole ${session.currentHole + 1}: ${hole.nameEn}${parTxt} · ${hole.distanceM} m`,
-      );
-    }
-    if (this.holeTipEl && hole) {
-      this.holeTipEl.textContent = L(hole.tipSv, hole.tipEn);
-    }
-    if (this.nextHoleBtn) {
-      const isLast = session.currentHole + 1 >= this.holes.length;
-      this.nextHoleBtn.textContent = isLast
-        ? L("Resultat →", "Results →")
-        : L("Nästa hål →", "Next Hole →");
-    }
-
-    this.renderScoreboard(session);
+    this.renderPlayerStrip(session);
 
     if (this.holePanel?.classList.contains("open")) {
       this.renderHoleGrid(session);
@@ -943,52 +1060,29 @@ export class FantasyHud {
     }
   }
 
-  private renderScoreboard(session: FantasySession): void {
-    if (!this.scoreboard) return;
+  private renderPlayerStrip(session: FantasySession): void {
+    if (!this.playerStripEl) return;
     const pars = this.holes.map((h) => h.par ?? 4);
-    this.scoreboard.innerHTML = "";
+    this.playerStripEl.innerHTML = "";
 
     session.players.forEach((p, idx) => {
       const active = idx === session.activePlayerIndex;
-      const row = document.createElement("div");
-      row.className = "fg-player-row" + (active ? " active" : "");
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "fg-player-chip" + (active ? " active" : "");
       const toPar = getPlayerTotalStrokes(p) > 0 ? getPlayerToPar(p, pars) : 0;
       const toParTxt = toPar === 0 ? "E" : toPar > 0 ? `+${toPar}` : `${toPar}`;
-      const col = toPar < 0 ? "#f87171" : toPar > 0 ? "#93c5fd" : "#f8fafc";
-      const strokeHtml =
-        active && this.lastTelemetry
-          ? `<span class="fg-p-stroke">${L("Slag", "Shot")} ${this.lastTelemetry.stroke}</span>`
-          : "";
-
-      row.innerHTML =
-        `<span class="fg-p-bar" style="background:${p.color}"></span>` +
-        `<div class="fg-p-info"><span class="fg-p-name">${p.name}</span>${strokeHtml}</div>` +
-        `<div class="fg-p-right"><span class="fg-p-topar" style="color:${col}">${toParTxt}</span></div>`;
-
-      // Attach compact GSPro Scorecard grid icon button on the first player row
-      if (idx === 0) {
-        const scBtn = document.createElement("button");
-        scBtn.type = "button";
-        scBtn.className = "fg-sc-icon-btn";
-        scBtn.dataset.fgScorecard = "1";
-        scBtn.innerHTML = ICO_SCORECARD;
-        scBtn.title = L("Scorekort", "Scorecard");
-        scBtn.setAttribute("aria-label", L("Scorekort", "Scorecard"));
-        scBtn.onclick = (e) => {
-          e.stopPropagation();
-          this.toggleScorecard();
-        };
-        row.querySelector(".fg-p-right")?.appendChild(scBtn);
-      }
-
-      this.scoreboard?.appendChild(row);
+      const strokeTxt = active && this.lastTelemetry ? ` · ${L("Slag", "Shot")} ${this.lastTelemetry.stroke}` : "";
+      chip.innerHTML =
+        `<span class="fg-p-dot" style="background:${p.color}"></span>` +
+        `<span>${p.name}${strokeTxt}</span>` +
+        `<span style="color:#93c5fd">${toParTxt}</span>`;
+      chip.onclick = (e) => {
+        e.stopPropagation();
+        this.toggleScorecard();
+      };
+      this.playerStripEl?.appendChild(chip);
     });
-
-    // Keep the vertical right-edge minimap tucked cleanly below the player strip (1P–4P)
-    if (typeof document !== "undefined" && document.body) {
-      const stripHeight = session.players.length === 1 ? 52 : 52 + (session.players.length - 1) * 38;
-      document.body.style.setProperty("--fg-minimap-top", `${18 + stripHeight + 10}px`);
-    }
   }
 
   private renderHoleGrid(session: FantasySession): void {
@@ -1012,11 +1106,11 @@ export class FantasyHud {
       const h = this.holes[idx];
       const card = document.createElement("button");
       card.type = "button";
-      card.className = "fg-hole-card" + (idx === session.currentHole ? " current" : "");
+      card.className = "fg-hole-opt" + (idx === session.currentHole ? " current" : "");
       const parTxt = h.par ? `Par ${h.par} · ` : "";
       card.innerHTML = `
-        <strong style="font-size:12.5px">${idx + 1}. ${L(h.nameSv, h.nameEn)}</strong>
-        <span style="font-size:11px;color:#94a3b8">${parTxt}${h.distanceM} m</span>
+        <strong style="font-size:12px">${idx + 1}. ${L(h.nameSv, h.nameEn)}</strong>
+        <span style="font-size:10.5px;color:#cbd5e1">${parTxt}${h.distanceM} m</span>
       `;
       card.onclick = () => {
         this.holePanel?.classList.remove("open");
@@ -1027,120 +1121,26 @@ export class FantasyHud {
     }
   }
 
-  toggleScorecard(): void {
-    if (!this.lastSession || !this.pgaScorecard) return;
-    this.pgaScorecard.toggle(L(this.theme.titleSv, this.theme.titleEn), this.holes, this.lastSession);
-  }
-
-  openScorecard(): void {
-    if (!this.lastSession || !this.pgaScorecard) return;
-    this.pgaScorecard.open(L(this.theme.titleSv, this.theme.titleEn), this.holes, this.lastSession);
-  }
-
-  getVisualStyle(): VisualStyle {
-    return this.visualStyle;
-  }
-
-  private syncLookButtons(): void {
-    const isReal = this.visualStyle === "realistic";
-    this.summerBtn?.classList.toggle("active", isReal && this.season === "summer");
-    this.autumnBtn?.classList.toggle("active", isReal && this.season === "autumn");
-    this.cartoonBtn?.classList.toggle("active", this.visualStyle === "cartoon");
-    this.blockBtn?.classList.toggle("active", this.visualStyle === "block");
-  }
-
-  setVisualStyle(style: VisualStyle): void {
-    this.visualStyle = style;
-    this.syncLookButtons();
-  }
-
-  setSeason(season: Season): void {
-    this.season = season;
-    this.syncLookButtons();
-  }
-
-  getSeason(): Season {
-    return this.season;
-  }
-
-  setWind(wind: GolfWindState, aimHeading: number): void {
-    this.lastWind = { wind, aimHeading };
-    if (!this.windPillEl) return;
-    this.windPillEl.style.display = "flex";
-    const relDeg = (computeWindRelativeAngle(wind.dirRad, aimHeading) * 180) / Math.PI;
-    const arrowOp = wind.speedMs > 0.05 ? 1 : 0.38;
-    this.windPillEl.innerHTML =
-      `<span class="fg-wind-compass"><span class="fg-wind-arrow" style="transform:rotate(${relDeg.toFixed(1)}deg);opacity:${arrowOp}">${ICO_WIND_ARROW}</span></span>` +
-      `<span class="fg-wind-spd">${wind.speedMs.toFixed(1)} m/s</span>`;
-  }
-
-  private renderShotTiles(data: ShotTelemetryData | null): void {
-    if (!this.shotBarEl) return;
-    const tile = (lbl: string, val: string | null, unit = "", accent = false): string => {
-      const cls = "fg-shot-item" + (accent ? " accent" : "");
-      if (val === null) {
-        return `<div class="${cls}"><span class="fg-shot-lbl">${lbl}</span><span class="fg-shot-val empty">—</span></div>`;
-      }
-      const unitHtml = unit ? `<span class="fg-shot-unit">${unit}</span>` : "";
-      return `<div class="${cls}"><span class="fg-shot-lbl">${lbl}</span><span class="fg-shot-val">${val}${unitHtml}</span></div>`;
-    };
-
-    if (!data) {
-      this.shotBarEl.innerHTML = [
-        tile("CARRY", null, "", true),
-        tile("TOTAL", null),
-        tile(L("BOLLHAST.", "BALL SPD"), null),
-        tile(L("VLA", "VLA"), null),
-        tile(L("SIDLED", "OFFLINE"), null),
-        tile(L("SPINN", "BACKSPIN"), null),
-        tile(L("MAXHÖJD", "APEX"), null),
-        tile(L("TILL FLAGG", "TO PIN"), null),
-      ].join("");
-      this.shotBarEl.classList.remove("show");
-      return;
-    }
-
-    const mph = data.ballSpeedMs * 2.236936;
-    const sideDir = Math.abs(data.offlineM) < 0.2 ? "" : data.offlineM < 0 ? " L" : " R";
-    const spinStr = data.backspinRpm !== undefined && data.backspinRpm > 0 ? Math.round(data.backspinRpm).toString() : null;
-    const toPinStr = data.toPinM !== undefined ? Math.max(0, data.toPinM).toFixed(data.toPinM < 10 ? 1 : 0) : null;
-
-    this.shotBarEl.innerHTML = [
-      tile("CARRY", data.carryM.toFixed(0), "m", true),
-      tile("TOTAL", data.totalM.toFixed(0), "m"),
-      tile(L("BOLLHAST.", "BALL SPD"), mph.toFixed(0), "mph"),
-      tile(L("VLA", "VLA"), data.launchDeg !== undefined ? data.launchDeg.toFixed(1) : null, "°"),
-      tile(L("SIDLED", "OFFLINE"), Math.abs(data.offlineM).toFixed(1), `m${sideDir}`),
-      tile(L("SPINN", "BACKSPIN"), spinStr, "rpm"),
-      tile(L("MAXHÖJD", "APEX"), data.peakM.toFixed(1), "m"),
-      tile(L("TILL FLAGG", "TO PIN"), toPinStr, "m"),
-    ].join("");
-    this.shotBarEl.classList.add("show");
-  }
-
   showShotTelemetry(data: ShotTelemetryData): void {
     this.lastShot = data;
-    this.renderShotTiles(data);
+    this.renderTelemetryColumns(data);
   }
 
   hideShotTelemetry(): void {
     this.lastShot = null;
-    this.renderShotTiles(null);
+    this.renderTelemetryColumns(null);
   }
 
   showTurnBanner(session: FantasySession): void {
     if (!this.turnBanner) return;
     const p = getActivePlayer(session);
-    this.turnBanner.textContent = L(
-      `${p.name} — DIN TUR`,
-      `${p.name} — YOUR TURN`,
-    );
+    this.turnBanner.textContent = L(`${p.name} — DIN TUR`, `${p.name} — YOUR TURN`);
     this.turnBanner.style.borderColor = p.color;
     this.turnBanner.classList.add("show");
     if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
     this.turnTimer = window.setTimeout(() => {
       this.turnBanner?.classList.remove("show");
-    }, 2200);
+    }, 2000);
   }
 
   showCallout(textSv: string, textEnOrDuration?: string | number): void {
@@ -1157,19 +1157,20 @@ export class FantasyHud {
 
   openPodium(session: FantasySession): void {
     if (!this.podiumBackdrop || !this.podiumCard) return;
-    const pars = this.holes.map((h) => h.par ?? 4);
     const podium = getFantasyPodium(session);
-    const medals = ["1.", "2.", "3.", "4."];
+    const pars = this.holes.map((h) => h.par ?? 4);
+    const medals = ["🥇", "🥈", "🥉", "🏅"];
+
     const rows = podium
       .map((entry, idx) => {
+        const total = getPlayerTotalStrokes(entry.player);
         const toPar = getPlayerToPar(entry.player, pars);
         const toParTxt = toPar === 0 ? "E" : toPar > 0 ? `+${toPar}` : `${toPar}`;
-        const total = getPlayerTotalStrokes(entry.player);
         const scoreStr = total > 0 ? `${total} (${toParTxt})` : `${entry.player.score} p`;
         return `
           <div class="fg-podium-row${idx === 0 ? " first" : ""}">
             <span>${medals[idx] ?? ""} ${entry.player.name}</span>
-            <span style="font-size:14px;opacity:0.85">${L(entry.awardSv, entry.awardEn)}</span>
+            <span style="font-size:13.5px;opacity:0.85">${L(entry.awardSv, entry.awardEn)}</span>
             <span>${scoreStr}</span>
           </div>
         `;
@@ -1205,9 +1206,9 @@ export class FantasyHud {
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
     if (typeof document !== "undefined" && document.body) {
       document.body.classList.remove("fantasy-active", this.theme.worldClass);
-      document.body.style.removeProperty("--fg-minimap-top");
     }
     this.pgaScorecard?.dispose();
     this.root?.remove();
   }
 }
+

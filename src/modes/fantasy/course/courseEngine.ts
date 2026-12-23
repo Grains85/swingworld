@@ -80,6 +80,9 @@ export class FantasyCourseMode implements GameMode {
   private shotLaunchDirDeg = 0;
   private shotLaunchDeg = 0;
   private shotBackspinRpm = 0;
+  private shotSidespinRpm = 0;
+  private shotLieFactor = 1.0;
+  private cameraPresetIdx = 0;
   private readonly sunDirVec = new THREE.Vector3(0.58, 0.44, 0.44).normalize();
   private visualStyle: VisualStyle;
   private readonly horizonPanorama: THREE.Mesh;
@@ -304,6 +307,9 @@ export class FantasyCourseMode implements GameMode {
       onRangeMode: cfg.id === "robot-golf" ? () => this.ctx.switchMode("train") : undefined,
       onSetVisualStyle: (style) => this.switchVisualStyle(style),
       onSetSeason: (season) => this.switchSeason(season),
+      onNudgeAim: (dir) => this.nudgeAim(dir),
+      onAimToPin: () => this.resetAimToPin(),
+      onCycleCamera: () => this.cycleCameraView(),
     });
     this.hud.setVisualStyle(this.visualStyle);
     this.hud.setSeason(getSeason(this.defaultSeason()));
@@ -572,16 +578,63 @@ export class FantasyCourseMode implements GameMode {
   private syncCameraToAim(): void {
     const dirX = Math.sin(this.aimHeading);
     const dirZ = -Math.cos(this.aimHeading);
-    const camX = this.ballPos.x - dirX * 8.4;
-    const camZ = this.ballPos.z - dirZ * 8.4;
+    const presets = [
+      { back: 8.4, up: 3.55, minGround: 2.95, lookMult: 0.45 },
+      { back: 16.0, up: 10.5, minGround: 8.5, lookMult: 0.65 },
+      { back: 5.8, up: 2.25, minGround: 1.9, lookMult: 0.35 },
+    ];
+    const preset = presets[this.cameraPresetIdx % presets.length] ?? presets[0];
+    const camX = this.ballPos.x - dirX * preset.back;
+    const camZ = this.ballPos.z - dirZ * preset.back;
     const groundAtCam = this.field.sampleHeight(camX, camZ);
-    const camY = Math.max(this.ballPos.y + 3.55, groundAtCam + 2.95);
+    const camY = Math.max(this.ballPos.y + preset.up, groundAtCam + preset.minGround);
     this.camTargetPos.set(camX, camY, camZ);
-    const lookDist = Math.min(48, Math.max(18, Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z) * 0.45));
+    const lookDist = Math.min(68, Math.max(16, Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z) * preset.lookMult));
     const lookX = this.ballPos.x + dirX * lookDist;
     const lookZ = this.ballPos.z + dirZ * lookDist;
     const lookY = this.field.sampleHeight(lookX, lookZ) + 0.45;
     this.camLookAt.set(lookX, lookY, lookZ);
+  }
+
+  private nudgeAim(dir: -1 | 1): void {
+    if (this.inFlight) return;
+    this.aimTarget = null;
+    this.aimHeading += dir * ((2.5 * Math.PI) / 180);
+    this.updateAimLine();
+    this.syncCameraToAim();
+    this.updateTelemetry();
+  }
+
+  private resetAimToPin(): void {
+    if (this.inFlight || !this.field) return;
+    this.aimTarget = null;
+    const [pinX, pinZ] = this.field.pinPos;
+    this.aimHeading = Math.atan2(pinX - this.ballPos.x, -(pinZ - this.ballPos.z));
+    this.updateAimLine();
+    this.syncCameraToAim();
+    this.updateTelemetry();
+  }
+
+  private cycleCameraView(): void {
+    if (this.inFlight) return;
+    this.cameraPresetIdx = (this.cameraPresetIdx + 1) % 3;
+    this.syncCameraToAim();
+  }
+
+  private suggestClub(playsLikeM: number, distM: number, surf: CourseSurface): string {
+    if (surf === "green" || distM < 14) return "PT";
+    if (surf === "bunker" && distM < 38) return "SW";
+    if (playsLikeM >= 205) return "DR";
+    if (playsLikeM >= 180) return "3W";
+    if (playsLikeM >= 165) return "5I";
+    if (playsLikeM >= 150) return "6I";
+    if (playsLikeM >= 136) return "7I";
+    if (playsLikeM >= 122) return "8I";
+    if (playsLikeM >= 108) return "9I";
+    if (playsLikeM >= 92) return "PW";
+    if (playsLikeM >= 72) return "GW";
+    if (playsLikeM >= 45) return "SW";
+    return "LW";
   }
 
   private getLieCarryFactor(surf: CourseSurface, kids: boolean): number {
@@ -632,6 +685,22 @@ export class FantasyCourseMode implements GameMode {
     const playsLikeM = computePlaysLikeDistance(dist, elevDelta, this.wind, this.aimHeading);
     const lieCarryPct = Math.round(this.getLieCarryFactor(surf, isKidsMode()) * 100);
     const lieSpinPct = surf === "bunker" ? 65 : surf === "rough" ? 80 : surf === "fringe" ? 95 : 100;
+    let slopeUpDeg = 0;
+    let slopeRightDeg = 0;
+    if (surf !== "tee") {
+      const dirX = Math.sin(this.aimHeading);
+      const dirZ = -Math.cos(this.aimHeading);
+      const rightX = Math.cos(this.aimHeading);
+      const rightZ = Math.sin(this.aimHeading);
+      const step = 0.6;
+      const hFwd = this.field.sampleHeight(this.ballPos.x + dirX * step, this.ballPos.z + dirZ * step);
+      const hBack = this.field.sampleHeight(this.ballPos.x - dirX * step, this.ballPos.z - dirZ * step);
+      const hRight = this.field.sampleHeight(this.ballPos.x + rightX * step, this.ballPos.z + rightZ * step);
+      const hLeft = this.field.sampleHeight(this.ballPos.x - rightX * step, this.ballPos.z - rightZ * step);
+      slopeUpDeg = (Math.atan2(hFwd - hBack, step * 2) * 180) / Math.PI;
+      slopeRightDeg = (Math.atan2(hRight - hLeft, step * 2) * 180) / Math.PI;
+    }
+    const suggestedClub = this.suggestClub(playsLikeM, dist, surf);
     this.hud.setCourseTelemetry({
       par: this.field.hole.par,
       stroke: lie.strokes + 1,
@@ -641,6 +710,9 @@ export class FantasyCourseMode implements GameMode {
       elevDeltaM: elevDelta,
       lieCarryPct,
       lieSpinPct,
+      suggestedClub,
+      slopeUpDeg,
+      slopeRightDeg,
     });
     this.hud.setWind(this.wind, this.aimHeading);
     this.minimap.update({
@@ -653,6 +725,8 @@ export class FantasyCourseMode implements GameMode {
       elevDeltaM: elevDelta,
       lie: surf,
       lieCarryPct,
+      slopeUpDeg,
+      slopeRightDeg,
     });
   }
 
@@ -709,6 +783,8 @@ export class FantasyCourseMode implements GameMode {
     this.shotLaunchDeg = (launch.launchAngle * 180) / Math.PI;
     const spinLieFactor = currentSurf === "bunker" ? 0.65 : currentSurf === "rough" ? 0.80 : currentSurf === "fringe" ? 0.95 : 1.0;
     this.shotBackspinRpm = Math.round(launch.backspinRpm * spinLieFactor);
+    this.shotSidespinRpm = Math.round(launch.sidespinRpm * spinLieFactor);
+    this.shotLieFactor = lieFactor;
     {
       const activeNow = getActivePlayer(this.session);
       this.mulligan = {
@@ -1291,8 +1367,14 @@ export class FantasyCourseMode implements GameMode {
     const toPinM = Math.hypot(this.ballPos.x - statPinX, this.ballPos.z - statPinZ);
     if (totalM > 1.5) {
       const shape = classifyShotShape({ carryM, offlineM: this.shotOfflineM, launchDirDeg: this.shotLaunchDirDeg });
+      const totalSpinRpm = Math.round(Math.hypot(this.shotBackspinRpm, this.shotSidespinRpm));
+      const spinAxisDeg = totalSpinRpm > 10
+        ? (Math.atan2(this.shotSidespinRpm, Math.max(1, this.shotBackspinRpm)) * 180) / Math.PI
+        : 0;
+      const carryRawM = carryM / Math.max(0.55, this.shotLieFactor);
       this.hud.showShotTelemetry({
         carryM,
+        carryRawM,
         totalM,
         ballSpeedMs: this.shotBallSpeedMs,
         peakM: peakRel,
@@ -1300,7 +1382,11 @@ export class FantasyCourseMode implements GameMode {
         shape: L(shape.sv, shape.en),
         toPinM,
         launchDeg: this.shotLaunchDeg,
+        hlaDeg: this.shotLaunchDirDeg,
         backspinRpm: this.shotBackspinRpm,
+        sideSpinRpm: this.shotSidespinRpm,
+        spinAxisDeg,
+        totalSpinRpm,
       });
     }
     const lie = this.getActiveLie();

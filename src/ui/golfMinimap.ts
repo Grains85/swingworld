@@ -14,26 +14,42 @@ export type MinimapState = {
   elevDeltaM: number;
   lie: CourseSurface;
   lieCarryPct: number;
+  slopeUpDeg?: number;
+  slopeRightDeg?: number;
 };
 
 const STYLE_ID = "swingworld-golf-minimap-style";
+const ICO_FLAG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2.2 4L16 12H5"/></svg>';
+const ICO_CHEV = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+
 const MINIMAP_CSS = [
-  ".gmm-card{position:fixed;right:20px;top:var(--fg-minimap-top,82px);width:236px;display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:12px;background:rgba(11,16,26,0.84);border:1px solid rgba(255,255,255,0.14);backdrop-filter:blur(14px);box-shadow:0 12px 32px rgba(0,0,0,0.48);pointer-events:auto;z-index:19;font-family:'SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;color:#f8fafc;user-select:none;}",
-  ".gmm-lie-badge{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;border-radius:11px;font-size:12px;font-weight:900;letter-spacing:0.04em;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.06);font-variant-numeric:tabular-nums;}",
-  ".gmm-lie-badge.tee,.gmm-lie-badge.fairway,.gmm-lie-badge.green,.gmm-lie-badge.fringe{background:rgba(34,197,94,0.16);border-color:rgba(74,222,128,0.42);color:#bbf7d0;}",
-  ".gmm-lie-badge.rough{background:rgba(234,179,8,0.16);border-color:rgba(250,204,21,0.42);color:#fef08a;}",
-  ".gmm-lie-badge.bunker{background:rgba(245,158,11,0.20);border-color:rgba(251,191,36,0.52);color:#fde68a;}",
-  ".gmm-plays-row{display:flex;align-items:baseline;justify-content:space-between;padding:0 3px;font-size:12px;font-weight:800;color:#cbd5e1;font-variant-numeric:tabular-nums;}",
-  ".gmm-plays-big{font-size:15px;font-weight:900;color:#38bdf8;}",
-  ".gmm-canvas-wrap{position:relative;width:100%;height:238px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,0.12);background:#071222;cursor:crosshair;}",
+  ".gmm-card{position:fixed;right:12px;bottom:12px;width:196px;display:flex;flex-direction:column;padding:0;border-radius:2px;background:rgba(22,34,46,0.88);border:1px solid rgba(255,255,255,0.14);box-shadow:0 8px 24px rgba(0,0,0,0.45);pointer-events:auto;z-index:19;font-family:'Segoe UI','Inter',system-ui,sans-serif;color:#ffffff;user-select:none;overflow:hidden;}",
+  ".gmm-header{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 9px;background:rgba(16,27,38,0.95);border-bottom:1px solid rgba(255,255,255,0.12);}",
+  ".gmm-header-ico{display:inline-flex;align-items:center;color:#e2e8f0;opacity:0.92;width:18px;}",
+  ".gmm-header-lie{flex:1;text-align:center;font-size:13px;font-weight:700;letter-spacing:0.02em;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+  ".gmm-header-lie.rough{color:#fde047;}",
+  ".gmm-header-lie.bunker{color:#fcd34d;}",
+  ".gmm-header-lie.green{color:#86efac;}",
+  ".gmm-toggle{all:unset;cursor:pointer;width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;color:#1e88e5;transition:transform 140ms ease,color 120ms ease;}",
+  ".gmm-toggle:hover{color:#60a5fa;}",
+  ".gmm-card.collapsed .gmm-toggle{transform:rotate(180deg);}",
+  ".gmm-canvas-wrap{position:relative;width:100%;height:288px;background:#0a1918;cursor:crosshair;overflow:hidden;}",
+  ".gmm-card.collapsed .gmm-canvas-wrap{display:none;}",
   ".gmm-canvas{width:100%;height:100%;display:block;}",
-  ".gmm-hint{font-size:11px;font-weight:700;color:#94a3b8;text-align:center;line-height:1.25;}",
-  ".gmm-split{display:flex;justify-content:space-between;gap:6px;font-size:11px;font-weight:800;color:#e2e8f0;padding:4px 8px;border-radius:8px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.32);font-variant-numeric:tabular-nums;}",
+  ".gmm-split{position:absolute;top:6px;left:6px;right:6px;display:flex;justify-content:space-between;gap:4px;font-size:10px;font-weight:800;color:#ffffff;padding:3px 6px;border-radius:2px;background:rgba(16,27,38,0.88);border:1px solid rgba(30,136,229,0.55);font-variant-numeric:tabular-nums;pointer-events:none;}",
+  ".gmm-slope-bar{height:28px;display:grid;grid-template-columns:1fr 1fr;background:rgba(14,23,32,0.95);border-top:1px solid rgba(255,255,255,0.12);font-variant-numeric:tabular-nums;}",
+  ".gmm-slope-cell{display:flex;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:700;color:#f8fafc;letter-spacing:0.02em;}",
+  ".gmm-slope-cell:first-child{border-right:1px solid rgba(255,255,255,0.12);}",
+  ".gmm-slope-lbl{font-size:9px;font-weight:700;color:#94a3b8;letter-spacing:0.05em;}",
 ].join("\n");
 
 function ensureMinimapStyle(): void {
   if (typeof document === "undefined") return;
-  if (document.getElementById(STYLE_ID)) return;
+  const existing = document.getElementById(STYLE_ID);
+  if (existing) {
+    existing.textContent = MINIMAP_CSS;
+    return;
+  }
   const s = document.createElement("style");
   s.id = STYLE_ID;
   s.textContent = MINIMAP_CSS;
@@ -42,29 +58,29 @@ function ensureMinimapStyle(): void {
 
 function lieLabel(surf: CourseSurface): string {
   switch (surf) {
-    case "tee": return "TEE";
-    case "fairway": return "FAIRWAY";
-    case "green": return "GREEN";
-    case "fringe": return L("KANT", "FRINGE");
-    case "bunker": return "BUNKER";
-    case "rough": return "ROUGH";
-    case "water": return L("VATTEN", "WATER");
-    default: return "ROUGH";
+    case "tee": return "Tee";
+    case "fairway": return "Fairway";
+    case "green": return "Green";
+    case "fringe": return L("Kant", "Fringe");
+    case "bunker": return "Bunker";
+    case "rough": return "Rough";
+    case "water": return L("Vatten", "Water");
+    default: return "Rough";
   }
 }
 
 export class GolfMinimap {
   private readonly root: HTMLDivElement | null = null;
   private readonly canvas: HTMLCanvasElement | null = null;
-  private readonly lieEl: HTMLDivElement | null = null;
-  private readonly playsEl: HTMLDivElement | null = null;
+  private readonly lieEl: HTMLSpanElement | null = null;
   private readonly splitEl: HTMLDivElement | null = null;
-  private readonly hintEl: HTMLDivElement | null = null;
+  private readonly slopeUpEl: HTMLDivElement | null = null;
+  private readonly slopeRightEl: HTMLDivElement | null = null;
   private readonly onAim: MinimapAimCallback;
 
   private field: CourseField | null = null;
   private state: MinimapState | null = null;
-  private mapTransform = { cx: 0, cz: 0, rot: 0, scale: 1, w: 432, h: 476 };
+  private mapTransform = { cx: 0, cz: 0, rot: 0, scale: 1, w: 392, h: 576 };
 
   constructor(onAim: MinimapAimCallback) {
     this.onAim = onAim;
@@ -73,21 +89,40 @@ export class GolfMinimap {
 
     const root = document.createElement("div");
     root.className = "gmm-card";
+    root.dataset.fgMinimap = "1";
     root.innerHTML = [
-      '<div class="gmm-lie-badge tee" data-gmm-lie><span>TEE</span><span>100%</span></div>',
-      '<div class="gmm-plays-row" data-gmm-plays><span>140m</span><span class="gmm-plays-big">Spelas 140m</span></div>',
-      '<div class="gmm-canvas-wrap"><canvas class="gmm-canvas" data-gmm-canvas width="432" height="476"></canvas></div>',
-      '<div class="gmm-split" data-gmm-split style="display:none"></div>',
-      '<div class="gmm-hint" data-gmm-hint>Klicka på kartan för att sikta</div>',
+      '<div class="gmm-header">',
+      '  <span class="gmm-header-ico">' + ICO_FLAG + "</span>",
+      '  <span class="gmm-header-lie tee" data-gmm-lie>Tee</span>',
+      '  <button type="button" class="gmm-toggle" data-gmm-toggle aria-label="Toggle minimap">' + ICO_CHEV + "</button>",
+      "</div>",
+      '<div class="gmm-canvas-wrap">',
+      '  <canvas class="gmm-canvas" data-gmm-canvas width="392" height="576"></canvas>',
+      '  <div class="gmm-split" data-gmm-split style="display:none"></div>',
+      "</div>",
+      '<div class="gmm-slope-bar">',
+      '  <div class="gmm-slope-cell" data-gmm-slope-up>0.0° <span class="gmm-slope-lbl">UP</span></div>',
+      '  <div class="gmm-slope-cell" data-gmm-slope-right>0.0° <span class="gmm-slope-lbl">RIGHT</span></div>',
+      "</div>",
     ].join("\n");
     document.body.appendChild(root);
 
+    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
+      root.addEventListener(ev, (e) => e.stopPropagation());
+    }
+
     this.root = root;
     this.canvas = root.querySelector<HTMLCanvasElement>("[data-gmm-canvas]");
-    this.lieEl = root.querySelector<HTMLDivElement>("[data-gmm-lie]");
-    this.playsEl = root.querySelector<HTMLDivElement>("[data-gmm-plays]");
+    this.lieEl = root.querySelector<HTMLSpanElement>("[data-gmm-lie]");
     this.splitEl = root.querySelector<HTMLDivElement>("[data-gmm-split]");
-    this.hintEl = root.querySelector<HTMLDivElement>("[data-gmm-hint]");
+    this.slopeUpEl = root.querySelector<HTMLDivElement>("[data-gmm-slope-up]");
+    this.slopeRightEl = root.querySelector<HTMLDivElement>("[data-gmm-slope-right]");
+
+    const toggleBtn = root.querySelector<HTMLButtonElement>("[data-gmm-toggle]");
+    toggleBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      root.classList.toggle("collapsed");
+    });
 
     this.canvas?.addEventListener("pointerdown", (e) => {
       if (e.button !== 0 || !this.canvas || !this.field) return;
@@ -110,19 +145,21 @@ export class GolfMinimap {
   update(state: MinimapState): void {
     this.state = state;
     if (this.lieEl) {
-      this.lieEl.className = "gmm-lie-badge " + state.lie;
-      const carryTxt = state.lieCarryPct < 100 ? state.lieCarryPct + "% carry" : "100%";
-      this.lieEl.innerHTML = "<span>" + lieLabel(state.lie) + "</span><span>" + carryTxt + "</span>";
+      this.lieEl.className = "gmm-header-lie " + state.lie;
+      const pctSuffix = state.lieCarryPct < 100 ? " · " + state.lieCarryPct + "%" : "";
+      this.lieEl.textContent = lieLabel(state.lie) + pctSuffix;
     }
-    if (this.playsEl) {
-      const elevRounded = Math.round(state.elevDeltaM);
-      const elevTxt = elevRounded === 0 ? "±0m" : elevRounded > 0 ? "▲" + elevRounded + "m" : "▼" + Math.abs(elevRounded) + "m";
-      this.playsEl.innerHTML =
-        "<span>" + Math.round(state.distanceToPinM) + "m · " + elevTxt + "</span>" +
-        '<span class="gmm-plays-big">' + L("Spelas", "Plays") + " " + state.playsLikeM + "m</span>";
+    if (this.slopeUpEl) {
+      const up = state.slopeUpDeg ?? 0;
+      const absUp = Math.abs(up) < 0.05 ? 0 : Math.abs(up);
+      const dirUp = up < -0.05 ? L("NED", "DOWN") : L("UPP", "UP");
+      this.slopeUpEl.innerHTML = absUp.toFixed(1) + '° <span class="gmm-slope-lbl">' + dirUp + "</span>";
     }
-    if (this.hintEl) {
-      this.hintEl.textContent = L("Klicka på kartan för att sikta", "Click map to aim");
+    if (this.slopeRightEl) {
+      const rt = state.slopeRightDeg ?? 0;
+      const absRt = Math.abs(rt) < 0.05 ? 0 : Math.abs(rt);
+      const dirRt = rt < -0.05 ? L("VÄN", "LEFT") : L("HÖG", "RIGHT");
+      this.slopeRightEl.innerHTML = absRt.toFixed(1) + '° <span class="gmm-slope-lbl">' + dirRt + "</span>";
     }
     if (this.splitEl && this.field) {
       if (state.aimTarget) {
@@ -131,8 +168,8 @@ export class GolfMinimap {
         const d2 = Math.round(Math.hypot(px - state.aimTarget.x, pz - state.aimTarget.z));
         this.splitEl.style.display = "flex";
         this.splitEl.innerHTML =
-          "<span>🎯 " + d1 + "m " + L("till mål", "to aim") + "</span>" +
-          "<span>⛳ " + d2 + "m " + L("kvar", "left") + "</span>";
+          "<span>" + d1 + "m " + L("mål", "aim") + "</span>" +
+          "<span>" + d2 + "m " + L("kvar", "left") + "</span>";
       } else {
         this.splitEl.style.display = "none";
       }
@@ -177,7 +214,6 @@ export class GolfMinimap {
     const scale = Math.min((w - 36) / spanU, (h - 36) / spanV);
     const midU = (minU + maxU) * 0.5;
     const midV = (minV + maxV) * 0.5;
-    // Invert midU/midV back to world center
     const cx = midU * cosR - midV * sinR;
     const cz = midU * sinR + midV * cosR;
     this.mapTransform = { cx, cz, rot, scale, w, h };
@@ -216,10 +252,10 @@ export class GolfMinimap {
     const sc = this.mapTransform.scale;
 
     ctx.clearRect(0, 0, w, h);
-    // Dark rough backdrop
+    // Natural GSPro-style overhead terrain backdrop
     const bg = ctx.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, "#0b1e1b");
-    bg.addColorStop(1, "#091722");
+    bg.addColorStop(0, "#1c2a1b");
+    bg.addColorStop(1, "#182419");
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
@@ -229,8 +265,8 @@ export class GolfMinimap {
       ctx.save();
       ctx.translate(p.px, p.py);
       ctx.rotate((wh.rot ?? 0) - this.mapTransform.rot);
-      ctx.fillStyle = wh.kind === "lava" ? "rgba(239,68,68,0.68)" : "rgba(14,165,233,0.58)";
-      ctx.strokeStyle = "rgba(125,211,252,0.5)";
+      ctx.fillStyle = wh.kind === "lava" ? "rgba(239,68,68,0.72)" : "rgba(30,115,175,0.72)";
+      ctx.strokeStyle = "rgba(147,197,253,0.45)";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(0, 0, Math.max(6, wh.rx * sc), Math.max(6, wh.rz * sc), 0, 0, Math.PI * 2);
@@ -244,7 +280,7 @@ export class GolfMinimap {
       ctx.save();
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      ctx.strokeStyle = "#2f8540";
+      ctx.strokeStyle = "#3a6b31";
       ctx.lineWidth = Math.max(14, hole.fairwayWidth * sc);
       ctx.beginPath();
       this.field.samples.forEach((s, idx) => {
@@ -262,7 +298,7 @@ export class GolfMinimap {
       ctx.save();
       ctx.translate(p.px, p.py);
       ctx.rotate((b.rot ?? 0) - this.mapTransform.rot);
-      ctx.fillStyle = "#e7d3a1";
+      ctx.fillStyle = "#dfd0a6";
       ctx.beginPath();
       ctx.ellipse(0, 0, Math.max(4, b.rx * sc), Math.max(4, b.rz * sc), 0, 0, Math.PI * 2);
       ctx.fill();
@@ -271,8 +307,8 @@ export class GolfMinimap {
 
     // Putting green
     const gp = this.worldToCanvas(hole.greenPos[0], hole.greenPos[1]);
-    ctx.fillStyle = "#4ade80";
-    ctx.strokeStyle = "rgba(187,247,208,0.65)";
+    ctx.fillStyle = "#52a347";
+    ctx.strokeStyle = "rgba(220,252,231,0.55)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(gp.px, gp.py, Math.max(10, hole.greenRadius * sc), 0, Math.PI * 2);
@@ -284,18 +320,35 @@ export class GolfMinimap {
     ctx.fillStyle = "#94a3b8";
     ctx.fillRect(tp.px - 8, tp.py - 5, 16, 10);
 
-    // Pin flag
+    // Subtle GSPro distance dots along fairway (midpoint marker on Par 4 / Par 5)
+    if (this.state && this.field.samples.length >= 4 && hole.distanceM >= 260) {
+      const midSample = this.field.samples[Math.floor(this.field.samples.length * 0.52)];
+      if (midSample) {
+        const mp = this.worldToCanvas(midSample.x, midSample.z);
+        const dMid = Math.round(Math.hypot(midSample.x - this.state.ballX, midSample.z - this.state.ballZ));
+        if (dMid > 45 && dMid < this.state.distanceToPinM - 45) {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(mp.px, mp.py, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = "700 18px 'Segoe UI', system-ui, sans-serif";
+          ctx.fillStyle = "rgba(255,255,255,0.92)";
+          ctx.textAlign = "left";
+          ctx.fillText(String(dMid), mp.px + 8, mp.py + 6);
+        }
+      }
+    }
+
+    // Pin flag dot
     const [pinX, pinZ] = this.field.pinPos;
     const pinP = this.worldToCanvas(pinX, pinZ);
-    ctx.strokeStyle = "rgba(250,204,21,0.55)";
-    ctx.lineWidth = 3;
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "rgba(0,0,0,0.45)";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(pinP.px, pinP.py, 11, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = "#ef4444";
-    ctx.beginPath();
-    ctx.arc(pinP.px, pinP.py, 5, 0, Math.PI * 2);
+    ctx.arc(pinP.px, pinP.py, 5.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
 
     if (this.state) {
       const bp = this.worldToCanvas(this.state.ballX, this.state.ballZ);
@@ -303,25 +356,23 @@ export class GolfMinimap {
 
       // Aim line
       ctx.save();
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 3;
-      ctx.setLineDash([9, 7]);
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
       ctx.beginPath();
       ctx.moveTo(bp.px, bp.py);
       if (aimTarget) {
         const ap = this.worldToCanvas(aimTarget.x, aimTarget.z);
         ctx.lineTo(ap.px, ap.py);
         ctx.stroke();
-        // Secondary line from aim point to pin
         ctx.strokeStyle = "rgba(250,204,21,0.75)";
         ctx.beginPath();
         ctx.moveTo(ap.px, ap.py);
         ctx.lineTo(pinP.px, pinP.py);
         ctx.stroke();
         ctx.setLineDash([]);
-        // Aim target reticle
         ctx.strokeStyle = "#38bdf8";
-        ctx.fillStyle = "rgba(56,189,248,0.28)";
+        ctx.fillStyle = "rgba(56,189,248,0.32)";
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.arc(ap.px, ap.py, 9, 0, Math.PI * 2);
@@ -337,12 +388,12 @@ export class GolfMinimap {
       }
       ctx.restore();
 
-      // Current golf ball dot
-      ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "#0ea5e9";
-      ctx.lineWidth = 3;
+      // Current golf ball dot (GSPro red marker dot on tee/fairway)
+      ctx.fillStyle = "#ef4444";
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(bp.px, bp.py, 7, 0, Math.PI * 2);
+      ctx.arc(bp.px, bp.py, 6.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -352,3 +403,4 @@ export class GolfMinimap {
     this.root?.remove();
   }
 }
+
