@@ -858,6 +858,84 @@ export function buildAaaSignatureLandmark(
     return;
   }
 
+
+  if (kind === "swedish-stable") {
+    // Classic Swedish Faluröd Timber Stable with White Corner Trim, Cupola, Paddock & Fluttering Pennants!
+    const g = new THREE.Group();
+    const lx = gx + side * 30;
+    const lz = gz - 46;
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 1.0);
+    g.position.set(lx, ly - 0.8, lz);
+    g.rotation.y = -side * 0.3;
+
+    const faluMat = new THREE.MeshStandardMaterial({ color: 0x9b2226, roughness: 0.78 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.85 });
+    const winMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfbbf24, emissiveIntensity: 1.1 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.2 });
+    const blueMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5, side: THREE.DoubleSide });
+    disposables.push(faluMat, trimMat, roofMat, doorMat, winMat, goldMat, blueMat);
+
+    // Main red barn hall
+    const barnGeo = new THREE.BoxGeometry(20, 8.8, 12);
+    const barn = new THREE.Mesh(barnGeo, faluMat);
+    barn.position.y = 4.6;
+    barn.castShadow = true;
+    // Pitched dark slate roof
+    const roofGeo = new THREE.ConeGeometry(15.2, 6.2, 4);
+    roofGeo.rotateY(Math.PI / 4);
+    roofGeo.scale(1.15, 1, 0.82);
+    const roof = new THREE.Mesh(roofGeo, roofMat);
+    roof.position.y = 11.8;
+    // White corner boards
+    const cornerGeo = new THREE.BoxGeometry(0.65, 9.2, 0.65);
+    disposables.push(barnGeo, roofGeo, cornerGeo);
+    g.add(barn, roof);
+    for (const [cx, cz] of [[-10, -6], [10, -6], [-10, 6], [10, 6]]) {
+      const c = new THREE.Mesh(cornerGeo, trimMat);
+      c.position.set(cx, 4.6, cz);
+      g.add(c);
+    }
+    // Classic white-framed barn doors & warm lit windows
+    const doorGeo = new THREE.BoxGeometry(4.4, 5.2, 0.4);
+    const door = new THREE.Mesh(doorGeo, doorMat);
+    door.position.set(0, 2.8, 6.05);
+    const frameGeo = new THREE.BoxGeometry(5.0, 5.6, 0.25);
+    const frame = new THREE.Mesh(frameGeo, trimMat);
+    frame.position.set(0, 2.8, 5.95);
+    const wGeo = new THREE.BoxGeometry(2.0, 2.0, 0.3);
+    disposables.push(doorGeo, frameGeo, wGeo);
+    g.add(frame, door);
+    for (const wx of [-6.0, 6.0]) {
+      const w = new THREE.Mesh(wGeo, winMat);
+      w.position.set(wx, 5.2, 6.05);
+      g.add(w);
+    }
+    // Roof cupola + fluttering Swedish pennant
+    const cupGeo = new THREE.BoxGeometry(2.8, 2.6, 2.8);
+    const cup = new THREE.Mesh(cupGeo, trimMat);
+    cup.position.y = 15.2;
+    const cupRoofGeo = new THREE.ConeGeometry(2.3, 2.0, 4);
+    cupRoofGeo.rotateY(Math.PI / 4);
+    const cupRoof = new THREE.Mesh(cupRoofGeo, roofMat);
+    cupRoof.position.y = 17.4;
+    const poleGeo = new THREE.CylinderGeometry(0.1, 0.1, 4.0, 8);
+    const pole = new THREE.Mesh(poleGeo, goldMat);
+    pole.position.y = 19.4;
+    const penGeo = new THREE.PlaneGeometry(3.4, 1.1);
+    const pen = new THREE.Mesh(penGeo, blueMat);
+    pen.position.set(1.7, 20.6, 0);
+    disposables.push(cupGeo, cupRoofGeo, poleGeo, penGeo);
+    g.add(cup, cupRoof, pole, pen);
+
+    parent.add(g);
+    updaters.push((t) => {
+      pen.rotation.y = Math.sin(t * 3.4) * 0.28;
+    });
+    return;
+  }
+
   if (kind === "zomboss-mansion") {
     // Dr. Zomboss's Spooky Purple-Lit Hilltop Mansion with Gothic Towers & Glowing Purple Windows!
     const g = new THREE.Group();
@@ -1315,6 +1393,107 @@ export function buildExtendedCourseFeature(
       body.rotation.z = Math.sin(t * 2.8 + spec.x) * 0.12;
       armL.rotation.x = Math.sin(t * 3.1) * 0.18;
       armR.rotation.x = -Math.sin(t * 3.1) * 0.18;
+    };
+  }
+
+
+  if (spec.kind === "horse-jump") {
+    // Classic Red & White Striped Equestrian Show-Jumping Hurdle!
+    const w = spec.width ?? 5.6;
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 });
+    const wingGeo = new THREE.BoxGeometry(0.45, 2.4, 0.9);
+    const poleGeo = new THREE.CylinderGeometry(0.12, 0.12, w, 10);
+    poleGeo.rotateZ(Math.PI / 2);
+    const stripeGeo = new THREE.CylinderGeometry(0.13, 0.13, w * 0.22, 10);
+    stripeGeo.rotateZ(Math.PI / 2);
+    disposables.push(whiteMat, redMat, wingGeo, poleGeo, stripeGeo);
+
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Mesh(wingGeo, whiteMat);
+      wing.position.set(side * (w * 0.5 + 0.2), 1.2, 0);
+      wing.castShadow = true;
+      g.add(wing);
+    }
+    for (const py of [0.8, 1.55]) {
+      const pole = new THREE.Mesh(poleGeo, whiteMat);
+      pole.position.y = py;
+      pole.castShadow = true;
+      g.add(pole);
+      for (const sx of [-w * 0.28, w * 0.28]) {
+        const st = new THREE.Mesh(stripeGeo, redMat);
+        st.position.set(sx, py, 0);
+        g.add(st);
+      }
+    }
+    return () => {};
+  }
+
+  if (spec.kind === "golden-apple") {
+    // Sparkling Golden Apple Basket for Bonus Stars!
+    const basketMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 });
+    const appleMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xeab308,
+      emissiveIntensity: 0.65,
+      metalness: 0.65,
+      roughness: 0.2,
+    });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.5 });
+    const basketGeo = new THREE.CylinderGeometry(1.1, 0.85, 0.95, 12);
+    const appleGeo = new THREE.SphereGeometry(0.62, 12, 10);
+    const leafGeo = new THREE.BoxGeometry(0.35, 0.14, 0.22);
+    disposables.push(basketMat, appleMat, leafMat, basketGeo, appleGeo, leafGeo);
+
+    const basket = new THREE.Mesh(basketGeo, basketMat);
+    basket.position.y = 0.48;
+    basket.castShadow = true;
+    const apple = new THREE.Mesh(appleGeo, appleMat);
+    apple.position.y = 1.45;
+    const leaf = new THREE.Mesh(leafGeo, leafMat);
+    leaf.position.set(0.18, 2.08, 0);
+    leaf.rotation.z = 0.4;
+    g.add(basket, apple, leaf);
+    return (t) => {
+      apple.rotation.y = t * 1.8;
+      apple.position.y = 1.45 + Math.sin(t * 3.0 + spec.x) * 0.18;
+    };
+  }
+
+  if (spec.kind === "horse-friend") {
+    // Friendly Grazing Pony cheering beside the fairway!
+    const coatMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.68 });
+    const maneMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.78 });
+    const bodyGeo = new THREE.BoxGeometry(0.9, 0.82, 1.85);
+    const neckGeo = new THREE.BoxGeometry(0.42, 0.88, 0.48);
+    const headGeo = new THREE.BoxGeometry(0.4, 0.4, 0.78);
+    const legGeo = new THREE.BoxGeometry(0.2, 1.0, 0.22);
+    disposables.push(coatMat, maneMat, bodyGeo, neckGeo, headGeo, legGeo);
+
+    const torso = new THREE.Mesh(bodyGeo, coatMat);
+    torso.position.y = 1.4;
+    torso.castShadow = true;
+    const neckPivot = new THREE.Group();
+    neckPivot.position.set(0, 1.65, 0.75);
+    const neck = new THREE.Mesh(neckGeo, coatMat);
+    neck.position.set(0, 0.35, 0.15);
+    neck.rotation.x = 0.45;
+    const head = new THREE.Mesh(headGeo, coatMat);
+    head.position.set(0, 0.72, 0.48);
+    neckPivot.add(neck, head);
+    for (const [lx, lz] of [[-0.28, 0.68], [0.28, 0.68], [-0.28, -0.68], [0.28, -0.68]]) {
+      const leg = new THREE.Mesh(legGeo, coatMat);
+      leg.position.set(lx, 0.5, lz);
+      leg.castShadow = true;
+      g.add(leg);
+    }
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.75, 0.16), maneMat);
+    tail.position.set(0, 1.25, -1.0);
+    disposables.push(tail.geometry);
+    g.add(torso, neckPivot, tail);
+    return (t) => {
+      neckPivot.rotation.x = Math.sin(t * 2.1 + spec.z) * 0.22;
+      tail.rotation.z = Math.sin(t * 4.0) * 0.22;
     };
   }
 

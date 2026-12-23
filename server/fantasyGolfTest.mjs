@@ -14,6 +14,7 @@ const { SPACE_HOP_HOLES } = await import("../src/modes/fantasy/SpaceHopMode.ts")
 const { CANDY_LAND_HOLES } = await import("../src/modes/fantasy/CandyLandMode.ts");
 const { MINECRAFT_GOLF_HOLES } = await import("../src/modes/fantasy/MinecraftGolfMode.ts");
 const { PVZ_GOLF_HOLES } = await import("../src/modes/fantasy/PvzGolfMode.ts");
+const { HORSE_GOLF_HOLES } = await import("../src/modes/fantasy/HorseGolfMode.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { COURSE_PALETTES } = await import("../src/modes/fantasy/course/courseTypes.ts");
 const {
@@ -49,6 +50,7 @@ const allHoleSets = [
   ["candy-land", CANDY_LAND_HOLES],
   ["minecraft-golf", MINECRAFT_GOLF_HOLES],
   ["pvz-golf", PVZ_GOLF_HOLES],
+  ["horse-golf", HORSE_GOLF_HOLES],
 ];
 
 let totalHoles = 0;
@@ -69,7 +71,7 @@ for (const [id, holes] of allHoleSets) {
   assert.equal(totalPar, 72, `${id} must be a Par 72 championship 18-hole course`);
   totalHoles += holes.length;
 }
-assert.equal(totalHoles, 126, "Must have 90 handcrafted golf holes across 5 worlds");
+assert.equal(totalHoles, 144, "Must have 90 handcrafted golf holes across 5 worlds");
 
 // 2. Verify CourseField 3D heightfield & surface classification across all 5 themes
 for (const [id, holes] of allHoleSets) {
@@ -161,11 +163,11 @@ assert(gBall.vel.x > 0, "Left gummy bumper must deflect ball back toward fairway
 
 // 5. Catalog & i18n completeness
 assert.ok(WORLD_CATALOG.groups["fantasy-golf"], "fantasy-golf group must exist");
-assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 7);
+assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 8);
 assert.ok(GROUP_EN["fantasy-golf"], "fantasy-golf EN translation");
 for (const [id] of allHoleSets) {
   assert.ok(GAME_EN[id], `${id} EN translation`);
 }
 
-console.log(`fantasyGolfTest OK: 7 AAA 18-hole courses, ${totalHoles} holes (all Par 72), 3D heightfield/surfaces, scorecard, physics & 1-4P multiplayer verified!`);
+console.log(`fantasyGolfTest OK: 8 AAA 18-hole courses, ${totalHoles} holes (all Par 72), 3D heightfield/surfaces, scorecard, physics & 1-4P multiplayer verified!`);
 

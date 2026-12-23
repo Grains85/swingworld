@@ -126,6 +126,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Garden Links",
     tagline: "18 sunny suburban garden holes — Sunflowers, Peashooters, Wall-nuts & goofy Zombies!",
   },
+  "horse-golf": {
+    name: "Pony Meadow",
+    tagline: "18 sunny Swedish horse-farm holes — trotting horses, red timber stables, riding hurdles & golden apples!",
+  },
   dart: {
     name: "Dart",
     tagline: "Competition dartboard in 501, 301, and free practice — razor-sharp precision on the big screen",

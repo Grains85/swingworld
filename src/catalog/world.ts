@@ -16,9 +16,9 @@ export const WORLD_CATALOG: Catalog = {
     "fantasy-golf": {
       id: "fantasy-golf",
       name: "Golf",
-      tagline: "Välj bland 7 skulpterade 18-hålsbanor i GSPro-stil — inklusive Blockvärlden & Zombieträdgården!",
+      tagline: "Välj bland 8 levande 18-hålsbanor i GSPro-stil — Blockvärlden, Zombieträdgården, Hästgården & 5 sagobanor!",
       background: "/menu/adventure.jpg",
-      children: ["magic-golf", "minecraft-golf", "pvz-golf", "dino-safari", "pirate-island", "space-hop", "candy-land"],
+      children: ["magic-golf", "minecraft-golf", "pvz-golf", "horse-golf", "dino-safari", "pirate-island", "space-hop", "candy-land"],
     },
     "pony-world": {
       id: "pony-world",

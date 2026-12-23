@@ -25,6 +25,7 @@ import { SpaceHopMode } from "./fantasy/SpaceHopMode";
 import { CandyLandMode } from "./fantasy/CandyLandMode";
 import { MinecraftGolfMode } from "./fantasy/MinecraftGolfMode";
 import { PvzGolfMode } from "./fantasy/PvzGolfMode";
+import { HorseGolfMode } from "./fantasy/HorseGolfMode";
 import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
 import type { GameMode, ModeContext } from "./types";
 
@@ -153,6 +154,10 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "pvz-golf": (ctx) => ({
     theme: "pony",
     mode: new PvzGolfMode(ctx.audio, ctx),
+  }),
+  "horse-golf": (ctx) => ({
+    theme: "pony",
+    mode: new HorseGolfMode(ctx.audio, ctx),
   }),
   dart: (ctx) => ({
     theme: "arena",

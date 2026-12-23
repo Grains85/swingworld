@@ -17,7 +17,8 @@ export type CourseThemeId =
   | "space-hop"
   | "candy-land"
   | "minecraft-golf"
-  | "pvz-golf";
+  | "pvz-golf"
+  | "horse-golf";
 
 export type BunkerSpec = {
   x: number;
@@ -65,7 +66,10 @@ export type CourseFeatureKind =
   | "sunflower"
   | "peashooter"
   | "wallnut"
-  | "pvz-zombie";
+  | "pvz-zombie"
+  | "horse-jump"
+  | "golden-apple"
+  | "horse-friend";
 
 export type CourseFeatureSpec = {
   kind: CourseFeatureKind;
@@ -92,7 +96,8 @@ export type SignatureLandmarkKind =
   | "voxel-village"
   | "nether-portal"
   | "crazy-dave-house"
-  | "zomboss-mansion";
+  | "zomboss-mansion"
+  | "swedish-stable";
 
 export type GolfHoleSpec = FantasyHoleMeta & {
   holeNumber: number; // 1..18
@@ -430,6 +435,44 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     flagStripeColor: 0x16a34a,
     teeMarkerColor: 0xf97316,
     fairwayPattern: "checker",
+    bridgeStyle: "picket",
+  },
+  "horse-golf": {
+    fairwayLight: [0.33, 0.76, 0.24],
+    fairwayDark: [0.23, 0.61, 0.18],
+    greenLight: [0.40, 0.82, 0.29],
+    greenDark: [0.30, 0.70, 0.23],
+    fringe: [0.24, 0.62, 0.19],
+    teeLight: [0.35, 0.77, 0.25],
+    teeDark: [0.26, 0.64, 0.20],
+    roughLight: [0.19, 0.50, 0.16],
+    roughDark: [0.12, 0.37, 0.12],
+    bunkerLight: [0.93, 0.86, 0.68],
+    bunkerDark: [0.76, 0.66, 0.48],
+    cliff: [0.46, 0.44, 0.42],
+    shore: [0.80, 0.74, 0.58],
+    waterColor: 0x22a8d4,
+    waterDeepColor: 0x0e628c,
+    waterEmissive: 0x083e5c,
+    waterEmissiveIntensity: 0.12,
+    waterOpacity: 0.88,
+    waterRoughness: 0.1,
+    fogColor: 0xd4ecff,
+    fogDensity: 0.0014,
+    fogNear: 160,
+    fogFar: 400,
+    skyTop: 0x1e7be0,
+    skyHorizon: 0xdcf2ff,
+    skyBottom: 0x457a36,
+    horizonUrl: "/assets/arenas/nordic-farm-horizon.webp",
+    sunColor: 0xfff3cc,
+    sunIntensity: 3.3,
+    hemiSky: 0xb2e2ff,
+    hemiGround: 0x3f6e30,
+    hemiIntensity: 0.96,
+    flagColor: 0x2563eb,
+    flagStripeColor: 0xfacc15,
+    teeMarkerColor: 0xf59e0b,
     bridgeStyle: "picket",
   },
 };

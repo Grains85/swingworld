@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, CourseThemeId, SignatureLandmarkKind } from "./courseTypes";
+import { buildCourseLivingWorld } from "./courseLivingWorld";
 import {
   buildAaaSignatureLandmark,
   buildExtendedCourseFeature,
@@ -138,6 +139,9 @@ export function buildCourseFoliage(field: CourseField): BuiltCourseFoliage {
   }
 
   // -------------------------------------------------------------------------
+  // 4b. Living Animated World Actors on EVERY Course (Horses, Zombies, Voxel Mobs, Dragons, Pterodactyls, Seagulls, UFOs, Gummy Bears!)
+  buildCourseLivingWorld(group, field, rng, disposables, updaters);
+
   // 5. World-Specific Interactive Course Features
   // -------------------------------------------------------------------------
   for (const spec of hole.features) {
@@ -166,6 +170,7 @@ function defaultLandmarkForTheme(theme: CourseThemeId, holeNumber: number): Sign
   if (theme === "space-hop") return "saturn-dome";
   if (theme === "minecraft-golf") return holeNumber % 3 === 0 ? "nether-portal" : "voxel-village";
   if (theme === "pvz-golf") return holeNumber % 3 === 0 ? "zomboss-mansion" : "crazy-dave-house";
+  if (theme === "horse-golf") return holeNumber % 4 === 0 ? "windmill" : "swedish-stable";
   return "cream-peaks";
 }
 

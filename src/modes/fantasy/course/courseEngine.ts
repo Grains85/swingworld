@@ -842,6 +842,27 @@ export class FantasyCourseMode implements GameMode {
         this.shake.kick(0.35);
         this.shotBonusPoints += 220;
         this.hud.showCallout("ZOMBIE BORTKNUFFAD! 🧟 +220", "ZOMBIE KNOCKED OUT! 🧟 +220");
+      } else if (kind === "horse-jump" && dy < 4.5) {
+        f.hitCooldown = 0.85;
+        this.ballVel.x *= 1.36;
+        this.ballVel.z *= 1.36;
+        this.ballVel.y = Math.max(this.ballVel.y + 4.8, 8.2);
+        this.ctx.audio.rainbowBoost();
+        this.fx.magicSparkles(this.ballPos.clone(), 0xfbbf24);
+        this.shotBonusPoints += 150;
+        this.hud.showCallout("HOPPHINDER-GALOPP! 🐴 +150", "SHOW JUMP GALLOP! 🐴 +150");
+      } else if (kind === "golden-apple" && dy < 3.4) {
+        f.hitCooldown = 2.0;
+        this.ctx.audio.treasureOpen();
+        this.fx.goldCoinFountain(f.worldPos.clone().add(new THREE.Vector3(0, 1.6, 0)));
+        this.shotBonusPoints += 200;
+        this.hud.showCallout("GULDÄPPLE! 🍎 +200", "GOLDEN APPLE! 🍎 +200");
+      } else if (kind === "horse-friend" && dy < 4.0) {
+        f.hitCooldown = 2.0;
+        this.ctx.audio.dinoHappyCall();
+        this.fx.confettiBurst(f.worldPos.clone().add(new THREE.Vector3(0, 2.2, 0)), 38, 1.0);
+        this.shotBonusPoints += 180;
+        this.hud.showCallout("GLAD PONNY HEJAR! 🐴💛 +180", "HAPPY PONY CHEERS! 🐴💛 +180");
       }
     }
   }

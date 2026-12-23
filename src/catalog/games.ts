@@ -219,6 +219,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/menu/adventure.jpg",
     mode: "pvz-golf",
   },
+  "horse-golf": {
+    id: "horse-golf",
+    name: "Hästgården",
+    tagline: "18 soliga svenska hästhål — travande hästar, faluröda stall, ridhinder och guldäpplen!",
+    group: "fantasy-golf",
+    status: "active",
+    preview: "/menu/adventure.jpg",
+    mode: "horse-golf",
+  },
   dart: {
     id: "dart",
     name: "Dart",

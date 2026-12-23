@@ -37,6 +37,7 @@ const ART_IDS = new Set([
   "candy-land",
   "minecraft-golf",
   "pvz-golf",
+  "horse-golf",
 ]);
 
 const THEMES: Record<string, MenuThemeMeta> = {
@@ -70,6 +71,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "candy-land": { id: "candy-land", accent: "#f472b6" },
   "minecraft-golf": { id: "minecraft-golf", accent: "#4ade80" },
   "pvz-golf": { id: "pvz-golf", accent: "#a3e635" },
+  "horse-golf": { id: "horse-golf", accent: "#fbbf24" },
   dart: { id: "dart", accent: "#d6a64f" },
 };
 

@@ -9,7 +9,7 @@ import {
 import { getGolfLaunchOptions, setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import { getCardArtUrl } from "./menuArtwork";
 
-type CourseStyleKey = "all" | "voxel" | "garden" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
+type CourseStyleKey = "all" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
 
 type CourseExtraMeta = {
   style: Exclude<CourseStyleKey, "all">;
@@ -23,6 +23,16 @@ type CourseExtraMeta = {
 };
 
 const COURSE_META: Record<string, CourseExtraMeta> = {
+  "horse-golf": {
+    style: "pony",
+    badgeSv: "HÄST",
+    badgeEn: "PONY",
+    accent: "#fbbf24",
+    lengthLabel: "18 HÅL · PAR 72",
+    kidRating: "★★★★★",
+    highlightSv: "Travande hästar i hagen, faluröda stall, ridhinder & glittrande guldäpplen",
+    highlightEn: "Trotting pasture horses, red Swedish stables, riding hurdles & golden apples",
+  },
   "minecraft-golf": {
     style: "voxel",
     badgeSv: "VOXEL",
@@ -99,6 +109,7 @@ const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
   { key: "all", sv: "ALLA", en: "ALL" },
   { key: "voxel", sv: "VOXEL", en: "VOXEL" },
   { key: "garden", sv: "TRÄDGÅRD", en: "GARDEN" },
+  { key: "pony", sv: "HÄST", en: "PONY" },
   { key: "fantasy", sv: "SAGOLAND", en: "FANTASY" },
   { key: "jungle", sv: "DJUNGEL", en: "JUNGLE" },
   { key: "coastal", sv: "KUST", en: "COASTAL" },
