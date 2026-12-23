@@ -140,6 +140,7 @@ export class Game {
     if (new URLSearchParams(window.location.search).get("dev") === "1") {
       (window as unknown as Record<string, unknown>).__swingworld = {
         getDiagnostics: () => this.getDiagnostics(),
+        getMode: () => this.mode,
         enterMode: (id: ModeId) => this.enter(id),
         enterWorld: () => this.enterWorld(),
         restart: () => this.restartMode(),

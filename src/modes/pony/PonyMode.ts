@@ -17,6 +17,9 @@ import { HorseActor } from "./HorseActor";
 import { PADDOCK, PaddockWorld, TEE } from "./PaddockWorld";
 
 import { herd, ponyIds, type PonyChoice } from "./herd";
+
+/** Where the player stands as far as the ponies are concerned: they turn this way to be fed. */
+const FEED_VIEWER = new THREE.Vector3(0, 1.4, 16);
 export type { PonyChoice } from "./herd";
 
 const BALL_REST_Y = 0.09;
@@ -201,7 +204,7 @@ export class PonyMode implements GameMode {
     else if (this.phase === "pickup") this.updatePickup(dt);
     else if (this.phase === "return") this.updateReturn(dt);
     if (this.phase === "reward")
-      this.fetcher?.faceToward(this.camera.position, dt, 5);
+      this.fetcher?.faceToward(FEED_VIEWER, dt, 5);
     if (this.phase === "eat") this.updateEat(dt);
 
     this.world.meadow.advance(
@@ -497,7 +500,7 @@ export class PonyMode implements GameMode {
     if (dist < 0.5) {
       horse.stopMoving();
       horse.play("Idle", 0.45);
-      horse.faceToward(this.camera.position, dt, 8);
+      horse.faceToward(FEED_VIEWER, dt, 8);
       this.phase = "reward";
       this.hud.setHint(t("choice.prompt"));
       this.world.setFeedView(true);
@@ -511,7 +514,7 @@ export class PonyMode implements GameMode {
     const horse = this.fetcher;
     if (!horse) return;
     this.eatTimer -= dt;
-    horse.faceToward(this.camera.position, dt, 5);
+    horse.faceToward(FEED_VIEWER, dt, 5);
     const mouth = horse.mouthWorld(this.tmp);
     this.world.treat.position.lerp(mouth, 0.2);
     this.world.ball.position.set(TEE.x, BALL_REST_Y, TEE.z);
@@ -566,15 +569,19 @@ export class PonyMode implements GameMode {
     } else if (this.phase === "reward" || this.phase === "eat") {
       const p = this.fetcher?.position ?? this.chosen?.position ?? TEE;
       const scale = this.fetcher ? herd[this.fetcher.id].height / 1.72 : 1;
-      // Warm 3/4 front-side close-up, kept well outside the body/head mesh.
-      const ang = 0.7; // ~40 deg off the horse->viewer axis
-      const r = 3.0 * scale;
-      this.look.set(p.x, 1.25 * scale, p.z + 0.35 * scale);
-      this.camPos.set(
-        p.x + Math.sin(ang) * r,
-        1.55 * scale,
-        p.z + Math.cos(ang) * r,
-      );
+      // Three-quarter view from in front of the pony. The pony stands facing the player's side of the
+      // paddock (not the lens), and the camera keeps its distance from the whole animal — measured from
+      // the body plus the reach of the head, which a small pony has almost as much of as a big one — so
+      // the head can never come through the lens while it eats.
+      const fx = FEED_VIEWER.x - p.x;
+      const fz = FEED_VIEWER.z - p.z;
+      const fl = Math.hypot(fx, fz) || 1;
+      const ux = fx / fl;
+      const uz = fz / fl;
+      const ahead = 2.2 + 1.4 * scale;
+      const aside = 1.7;
+      this.look.set(p.x + ux * 0.7 * scale, 1.0 * scale, p.z + uz * 0.7 * scale);
+      this.camPos.set(p.x + ux * ahead + uz * aside, 1.2 + 0.45 * scale, p.z + uz * ahead - ux * aside);
     } else if (this.phase === "ready" && this.chosen) {
       this.look.set(-0.4, 1.15, 0.4);
       this.camPos.set(0.2, 1.85, 12.6);

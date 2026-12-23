@@ -252,7 +252,7 @@ export class HorseActor {
     const wantLook = this.lookTarget ? 1 : 0;
     this.lookWeight = damp(this.lookWeight, wantLook, 5, dt);
     if (this.lookWeight > 0.01 && this.lookTarget) {
-      this.applyLook(this.lookTarget, this.lookWeight);
+      this.applyLook(this.lookTarget, this.lookWeight, dt);
     }
   }
 
@@ -276,21 +276,32 @@ export class HorseActor {
     if (this.rightEar) this.rightEar.rotation.z = -twitch;
   }
 
-  private applyLook(target: THREE.Vector3, weight: number): void {
+  private lookYaw = 0;
+  private lookPitch = 0;
+  private readonly lookFrom = new THREE.Vector3();
+
+  private applyLook(target: THREE.Vector3, weight: number, dt: number): void {
     const bone = this.neck ?? this.head;
     if (!bone) return;
-    const world = new THREE.Vector3();
-    bone.getWorldPosition(world);
-    const to = target.clone().sub(world);
-    const localYaw = Math.atan2(to.x, to.z) - this.yaw;
+    const world = bone.getWorldPosition(this.lookFrom);
+    const toX = target.x - world.x;
+    const toY = target.y - world.y;
+    const toZ = target.z - world.z;
+    const localYaw = Math.atan2(toX, toZ) - this.yaw;
     const wrapped = Math.atan2(Math.sin(localYaw), Math.cos(localYaw));
-    const pitch = THREE.MathUtils.clamp(-to.y * 0.15 + 0.12, -0.25, 0.45);
-    bone.rotateY(THREE.MathUtils.clamp(wrapped, -0.7, 0.7) * 0.35 * weight);
+    // A horse does not look at what is behind it. Straight behind, the turn flips between hard left and
+    // hard right on the smallest change of heading (the head shook while galloping away from the viewer),
+    // so the turn fades to nothing past the shoulder and what is left is eased in over a few frames.
+    const side = Math.abs(wrapped);
+    const ahead = 1 - THREE.MathUtils.smoothstep(side, 1.2, 2.2);
+    this.lookYaw = damp(this.lookYaw, THREE.MathUtils.clamp(wrapped, -0.7, 0.7) * ahead, 7, dt);
+    this.lookPitch = damp(this.lookPitch, THREE.MathUtils.clamp(-toY * 0.15 + 0.12, -0.25, 0.45) * ahead, 7, dt);
+    const yaw = this.lookYaw;
+    const pitch = this.lookPitch;
+    bone.rotateY(yaw * 0.35 * weight);
     bone.rotateX(-pitch * 0.25 * weight);
     if (this.head && this.head !== bone) {
-      this.head.rotateY(
-        THREE.MathUtils.clamp(wrapped, -0.5, 0.5) * 0.25 * weight,
-      );
+      this.head.rotateY(THREE.MathUtils.clamp(yaw, -0.5, 0.5) * 0.25 * weight);
       this.head.rotateX(-pitch * 0.2 * weight);
     }
   }
