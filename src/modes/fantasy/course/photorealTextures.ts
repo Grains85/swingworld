@@ -1115,3 +1115,146 @@ export function getBrushedMetalTexture(): THREE.CanvasTexture | null {
   cache.set(key, tex);
   return tex;
 }
+
+
+/** Painted-steel robot armour panels: seams, rivets, scuffed edges & wear (tinted by material colour). */
+export function getRobotPanelTexture(): THREE.CanvasTexture | null {
+  const key = "robot-panel-v1";
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const made = makeCanvas(512, 512);
+  if (!made) return null;
+  const [c, ctx] = made;
+  const rng = makeRng(4242);
+  ctx.fillStyle = "#f2f2f2";
+  ctx.fillRect(0, 0, 512, 512);
+  // subtle paint mottling
+  for (let i = 0; i < 900; i++) {
+    const v = 225 + Math.floor(rng() * 30);
+    ctx.fillStyle = "rgba(" + v + "," + v + "," + v + ",0.35)";
+    ctx.fillRect(rng() * 512, rng() * 512, 3 + rng() * 10, 2 + rng() * 6);
+  }
+  // panel seams
+  const seams = [0, 170, 341];
+  ctx.lineWidth = 5;
+  for (const sPos of seams) {
+    ctx.strokeStyle = "rgba(40,40,48,0.85)";
+    ctx.beginPath(); ctx.moveTo(sPos + 2, 0); ctx.lineTo(sPos + 2, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, sPos + 2); ctx.lineTo(512, sPos + 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(sPos + 6, 0); ctx.lineTo(sPos + 6, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, sPos + 6); ctx.lineTo(512, sPos + 6); ctx.stroke();
+    ctx.lineWidth = 5;
+  }
+  // rivets along seams
+  for (const sPos of seams) {
+    for (let k = 14; k < 512; k += 28) {
+      for (const [rx, ry] of [[sPos + 16, k], [k, sPos + 16]]) {
+        const grd = ctx.createRadialGradient(rx - 1.5, ry - 1.5, 0.5, rx, ry, 5);
+        grd.addColorStop(0, "#ffffff");
+        grd.addColorStop(0.55, "#a3a3a3");
+        grd.addColorStop(1, "rgba(30,30,36,0.9)");
+        ctx.fillStyle = grd;
+        ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+  // scratches & edge wear
+  for (let i = 0; i < 140; i++) {
+    const x = rng() * 512, y = rng() * 512, l = 6 + rng() * 26, a = rng() * Math.PI;
+    ctx.strokeStyle = rng() > 0.5 ? "rgba(255,255,255,0.55)" : "rgba(60,60,70,0.35)";
+    ctx.lineWidth = 1 + rng();
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+  }
+  for (let i = 0; i < 60; i++) {
+    ctx.fillStyle = "rgba(90,80,70," + (0.08 + rng() * 0.12) + ")";
+    ctx.beginPath(); ctx.arc(rng() * 512, rng() * 512, 4 + rng() * 14, 0, Math.PI * 2); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  cache.set(key, tex);
+  return tex;
+}
+
+/** Soft radial contact-shadow blob (black centre fading to transparent) for grounding actors. */
+export function getContactShadowTexture(): THREE.CanvasTexture | null {
+  const key = "contact-shadow-v1";
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const made = makeCanvas(128, 128);
+  if (!made) return null;
+  const [c, ctx] = made;
+  const grd = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grd.addColorStop(0, "rgba(0,0,0,0.9)");
+  grd.addColorStop(0.35, "rgba(0,0,0,0.62)");
+  grd.addColorStop(0.7, "rgba(0,0,0,0.2)");
+  grd.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  cache.set(key, tex);
+  return tex;
+}
+
+/** Billowing translucent steam/cloud puff sprite. */
+export function getSoftPuffTexture(): THREE.CanvasTexture | null {
+  const key = "soft-puff-v1";
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const made = makeCanvas(256, 256);
+  if (!made) return null;
+  const [c, ctx] = made;
+  const rng = makeRng(77);
+  for (let i = 0; i < 14; i++) {
+    const a = rng() * Math.PI * 2, d = rng() * 46;
+    const x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d * 0.8;
+    const r = 52 + rng() * 34;
+    const grd = ctx.createRadialGradient(x, y - r * 0.2, 0, x, y, r);
+    grd.addColorStop(0, "rgba(255,255,255,0.42)");
+    grd.addColorStop(0.55, "rgba(241,245,249,0.22)");
+    grd.addColorStop(1, "rgba(226,232,240,0)");
+    ctx.fillStyle = grd;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cache.set(key, tex);
+  return tex;
+}
+
+/** Studio-style equirect reflection environment: bright sky softbox + warm horizon + dark ground, for crisp metal specular/rim. */
+export function getStudioEnvTexture(): THREE.CanvasTexture | null {
+  const key = "studio-env-v1";
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const made = makeCanvas(512, 256);
+  if (!made) return null;
+  const [c, ctx] = made;
+  const grd = ctx.createLinearGradient(0, 0, 0, 256);
+  grd.addColorStop(0, "#dbeafe");
+  grd.addColorStop(0.38, "#93c5fd");
+  grd.addColorStop(0.49, "#fff7ed");
+  grd.addColorStop(0.53, "#4b5563");
+  grd.addColorStop(1, "#1f2937");
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, 512, 256);
+  // softbox strips for punchy rim highlights
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.fillRect(60, 40, 90, 26);
+  ctx.fillRect(300, 28, 140, 18);
+  ctx.fillStyle = "rgba(255,237,213,0.9)";
+  ctx.fillRect(200, 96, 60, 14);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.needsUpdate = true;
+  cache.set(key, tex);
+  return tex;
+}

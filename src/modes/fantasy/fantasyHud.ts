@@ -49,6 +49,9 @@ const STYLE_ID = "fantasy-golf-hud-style";
 
 const BASE_CSS = [
   "body.fantasy-active [data-hint]{display:none !important;}",
+  // Global overlay topbar (Meny/Börja om/Helskärm/Barn-Vuxen) peeked out behind the fantasy top-left HUD; the fantasy HUD owns those controls.
+  "body.fantasy-active [data-topbar]{display:none !important;}",
+  "@media (max-width:1100px){.fg-top-left{top:12px;left:12px;gap:6px;max-width:calc(100vw - 260px);} .fg-pill{padding:5px 9px;} .fg-btn{padding:6px 9px;font-size:13px;}}",
   ".fg-hud{position:fixed;inset:0;pointer-events:none;z-index:16;font-family:'SF Pro Display','Segoe UI',system-ui,-apple-system,sans-serif;color:#f8fafc;user-select:none;}",
   ".fg-top-left{position:fixed;top:18px;left:20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;pointer-events:auto;max-width:66vw;}",
   ".fg-pill{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:16px;background:rgba(10,16,28,0.82);border:1.5px solid var(--fg-accent-soft,rgba(255,255,255,0.28));backdrop-filter:blur(12px);box-shadow:0 10px 26px rgba(0,0,0,0.42);}",

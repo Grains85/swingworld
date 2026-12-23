@@ -5,6 +5,10 @@ import {
   getBrushedMetalTexture,
   getCandyGingerbreadTexture,
   getHazardStripeTexture,
+  getRobotPanelTexture,
+  getContactShadowTexture,
+  getSoftPuffTexture,
+  getStudioEnvTexture,
   getPirateSailTexture,
   getSaturnRingTexture,
   getSaturnSurfaceTexture,
@@ -1010,15 +1014,18 @@ export function buildAaaSignatureLandmark(
     if (metalTex) metalTex.repeat.set(3, 2);
     if (hazardTex) hazardTex.repeat.set(6, 1);
 
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, map: metalTex ?? undefined, roughness: 0.34, metalness: 0.62 });
-    const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.68 });
+    const studioEnv = getStudioEnvTexture();
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, map: metalTex ?? undefined, roughness: 0.26, metalness: 0.78, envMap: studioEnv ?? undefined, envMapIntensity: 1.15 });
+    const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.82, envMap: studioEnv ?? undefined, envMapIntensity: 1.0 });
     const hazardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: hazardTex ?? undefined, roughness: 0.46, metalness: 0.22 });
     const cyanGlowMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.05, roughness: 0.18 });
     const amberGlowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.95, roughness: 0.22 });
-    const gearGoldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32, metalness: 0.72 });
-    const redBotMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.32, metalness: 0.45 });
-    const steamMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.78, roughness: 0.95 });
-    disposables.push(steelMat, darkSteelMat, hazardMat, cyanGlowMat, amberGlowMat, gearGoldMat, redBotMat, steamMat);
+    const gearGoldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.2, metalness: 0.92, envMap: studioEnv ?? undefined, envMapIntensity: 1.3 });
+    const redBotMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.24, metalness: 0.5, envMap: studioEnv ?? undefined, envMapIntensity: 0.9 });
+    const domeMat = new THREE.MeshPhysicalMaterial({ color: 0x67e8f9, emissive: 0x0891b2, emissiveIntensity: 0.55, roughness: 0.08, metalness: 0.55, clearcoat: 1.0, clearcoatRoughness: 0.06, envMap: studioEnv ?? undefined, envMapIntensity: 1.6 });
+    const gearCyanMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0e7490, emissiveIntensity: 0.55, roughness: 0.18, metalness: 0.85, envMap: studioEnv ?? undefined, envMapIntensity: 1.3 });
+    const puffTex = getSoftPuffTexture();
+    disposables.push(steelMat, darkSteelMat, hazardMat, cyanGlowMat, amberGlowMat, gearGoldMat, redBotMat, domeMat, gearCyanMat);
 
     // Main factory hall + hazard-striped base plinth
     const hallGeo = new THREE.BoxGeometry(28, 13, 14);
@@ -1039,7 +1046,7 @@ export function buildAaaSignatureLandmark(
     const roofTrim = new THREE.Mesh(trimGeo, hazardMat);
     roofTrim.position.y = 14.3;
     roofTrim.scale.set(1.0, 0.65, 1.0);
-    const dome = new THREE.Mesh(domeGeo, cyanGlowMat);
+    const dome = new THREE.Mesh(domeGeo, domeMat);
     dome.position.set(0, 14.6, 0);
     g.add(hall, trim, roofTrim, dome);
 
@@ -1071,18 +1078,20 @@ export function buildAaaSignatureLandmark(
       return gear;
     };
     const gearL = makeGear(-10.5, 11.2, 1.05, gearGoldMat);
-    const gearR = makeGear(10.5, 11.2, 0.85, cyanGlowMat);
+    const gearR = makeGear(10.5, 11.2, 0.85, gearCyanMat);
 
     // Twin smokestacks with rising harmless steam puffs
-    const puffs: { mesh: THREE.Mesh; sx: number; phase: number }[] = [];
+    const puffs: { mesh: THREE.Sprite; mat: THREE.SpriteMaterial; sx: number; phase: number }[] = [];
     for (const sx of [-9.5, 9.5]) {
       const stack = new THREE.Mesh(stackGeo, darkSteelMat);
       stack.position.set(sx, 20.5, -3.5);
       g.add(stack);
-      for (let p = 0; p < 3; p++) {
-        const puff = new THREE.Mesh(steamGeo, steamMat);
+      for (let p = 0; p < 7; p++) {
+        const mat = new THREE.SpriteMaterial({ map: puffTex ?? undefined, color: 0xf8fafc, transparent: true, depthWrite: false, opacity: 0.5, rotation: p * 1.3 });
+        disposables.push(mat);
+        const puff = new THREE.Sprite(mat);
         g.add(puff);
-        puffs.push({ mesh: puff, sx, phase: p / 3 + (sx > 0 ? 0.17 : 0) });
+        puffs.push({ mesh: puff, mat, sx, phase: p / 7 + (sx > 0 ? 0.09 : 0) });
       }
     }
 
@@ -1131,6 +1140,21 @@ export function buildAaaSignatureLandmark(
     disposables.push(mChest.geometry);
     mega.add(mTorso, mChest, mHead, mEyeL, mEyeR, mArmL, wavePivot);
     g.add(mega);
+    {
+      const shTex = getContactShadowTexture();
+      const shMat = new THREE.MeshBasicMaterial({ map: shTex ?? undefined, transparent: true, depthWrite: false, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -2 });
+      const shGeo = new THREE.PlaneGeometry(1, 1);
+      disposables.push(shMat, shGeo);
+      const megaSh = new THREE.Mesh(shGeo, shMat);
+      megaSh.rotation.x = -Math.PI / 2;
+      megaSh.scale.set(11, 9, 1);
+      megaSh.position.set(20.5, 1.28, 3.5);
+      const hallSh = new THREE.Mesh(shGeo, shMat);
+      hallSh.rotation.x = -Math.PI / 2;
+      hallSh.scale.set(34, 22, 1);
+      hallSh.position.set(0, 1.26, 0.5);
+      g.add(megaSh, hallSh);
+    }
 
     parent.add(g);
     updaters.push((t) => {
@@ -1140,8 +1164,11 @@ export function buildAaaSignatureLandmark(
       wavePivot.rotation.z = -0.35 + Math.sin(t * 3.4) * 0.42;
       for (const p of puffs) {
         const u = (t * 0.22 + p.phase) % 1;
-        p.mesh.position.set(p.sx + Math.sin(u * 4 + p.phase * 6) * 1.6, 29.0 + u * 11.5, -3.5);
-        p.mesh.scale.setScalar(0.75 + u * 1.35);
+        p.mesh.position.set(p.sx + Math.sin(u * 4 + p.phase * 6) * 1.6 + u * 3.0, 27.5 + u * 13.5, -3.5);
+        const sc = 4.2 * (0.7 + u * 1.9);
+        p.mesh.scale.set(sc, sc, 1);
+        p.mat.opacity = Math.min(1, u * 6) * (1 - u) * 0.72;
+        p.mat.rotation = p.phase * 6 + t * 0.15;
       }
     });
   }
@@ -1724,9 +1751,11 @@ export function buildExtendedCourseFeature(
     const palette = [0xef4444, 0xfacc15, 0x06b6d4, 0xf97316, 0x84cc16, 0xa855f7];
     const bodyHex = spec.color ? Number.parseInt(spec.color.replace('#', ''), 16) : palette[seed % palette.length];
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.30, metalness: 0.42 });
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.65 });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.48, metalness: 0.55 });
+    const panelTex = getRobotPanelTexture();
+    const robotEnv = getStudioEnvTexture();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, map: panelTex ?? undefined, bumpMap: panelTex ?? undefined, bumpScale: 0.9, roughness: 0.28, metalness: 0.38, envMap: robotEnv ?? undefined, envMapIntensity: 1.0 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xd4dbe4, map: getBrushedMetalTexture() ?? undefined, roughness: 0.22, metalness: 0.85, envMap: robotEnv ?? undefined, envMapIntensity: 1.25 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.36, metalness: 0.7, envMap: robotEnv ?? undefined, envMapIntensity: 0.9 });
     const eyeGlowMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 1.15, roughness: 0.16 });
     const cyanGlowMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.1, roughness: 0.16 });
     const hazardTex = getHazardStripeTexture();
@@ -1741,6 +1770,96 @@ export function buildExtendedCourseFeature(
     let wheel: THREE.Object3D | null = null;
     let antenna: THREE.Object3D;
     let headGroup: THREE.Object3D;
+
+    // ---- AAA detail kit: chrome joints, pressure gauges, blinking LEDs, spring antennas, bolted boots ----
+    const jointGeo = new THREE.SphereGeometry(0.21, 16, 12);
+    const rivetGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.05, 8);
+    const gaugeGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.05, 24);
+    const gaugeRimGeo = new THREE.TorusGeometry(0.205, 0.04, 8, 24);
+    const needleGeo = new THREE.BoxGeometry(0.03, 0.17, 0.02);
+    const ledGeo = new THREE.SphereGeometry(0.065, 12, 8);
+    const coilGeo = new THREE.TorusGeometry(0.08, 0.024, 6, 16);
+    const tipGeo = new THREE.SphereGeometry(0.15, 16, 12);
+    const bootGeo = new THREE.BoxGeometry(0.5, 0.28, 0.68);
+    const bootToeGeo = new THREE.SphereGeometry(0.25, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+    const pupilGeo2 = new THREE.SphereGeometry(0.1, 12, 10);
+    const treadGeo = new THREE.BoxGeometry(0.5, 0.1, 0.16);
+    const hubcapGeo = new THREE.CylinderGeometry(0.36, 0.3, 0.08, 20);
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.1, metalness: 1.0, envMap: robotEnv ?? undefined, envMapIntensity: 1.6 });
+    const gaugeFaceMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, emissive: 0xfef9c3, emissiveIntensity: 0.35, roughness: 0.35 });
+    const needleMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.88, metalness: 0.05 });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0b1220 });
+    const ledMats = [0xef4444, 0x22c55e, 0x38bdf8].map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.5, roughness: 0.2 }));
+    const tipMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfde047, emissiveIntensity: 1.6, roughness: 0.15 });
+    disposables.push(jointGeo, rivetGeo, gaugeGeo, gaugeRimGeo, needleGeo, ledGeo, coilGeo, tipGeo, bootGeo, bootToeGeo, pupilGeo2, treadGeo, hubcapGeo, chromeMat, gaugeFaceMat, needleMat, rubberMat, pupilMat, tipMat, ...ledMats);
+    const needles: THREE.Object3D[] = [];
+    const tips: THREE.Object3D[] = [];
+    const addJoint = (pivot: THREE.Object3D, s = 1): void => {
+      const j = new THREE.Mesh(jointGeo, chromeMat);
+      j.scale.setScalar(s);
+      j.castShadow = true;
+      pivot.add(j);
+    };
+    const addChestKit = (parent: THREE.Object3D, x: number, y: number, z: number, ledX: number, ledY: number): void => {
+      const gauge = new THREE.Group();
+      gauge.position.set(x, y, z);
+      const face = new THREE.Mesh(gaugeGeo, gaugeFaceMat);
+      face.rotation.x = Math.PI / 2;
+      const rim = new THREE.Mesh(gaugeRimGeo, chromeMat);
+      const needlePivot = new THREE.Group();
+      needlePivot.position.z = 0.04;
+      const needle = new THREE.Mesh(needleGeo, needleMat);
+      needle.position.y = 0.07;
+      needlePivot.add(needle);
+      needles.push(needlePivot);
+      gauge.add(face, rim, needlePivot);
+      parent.add(gauge);
+      for (let k = 0; k < 3; k++) {
+        const led = new THREE.Mesh(ledGeo, ledMats[k]);
+        led.position.set(ledX + (k - 1) * 0.17, ledY, z);
+        parent.add(led);
+      }
+    };
+    const addRivets = (parent: THREE.Object3D, cx: number, cy: number, z: number, hw: number, hh: number): void => {
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const r = new THREE.Mesh(rivetGeo, chromeMat);
+        r.rotation.x = Math.PI / 2;
+        r.position.set(cx + sx * hw, cy + sy * hh, z);
+        parent.add(r);
+      }
+    };
+    const addCoil = (parent: THREE.Object3D, y0: number, turns: number): THREE.Object3D => {
+      for (let k = 0; k < turns; k++) {
+        const c = new THREE.Mesh(coilGeo, chromeMat);
+        c.rotation.x = Math.PI / 2 + (k % 2 ? 0.12 : -0.12);
+        c.position.y = y0 + k * 0.065;
+        parent.add(c);
+      }
+      const tip = new THREE.Mesh(tipGeo, tipMat);
+      tip.position.y = y0 + turns * 0.065 + 0.1;
+      parent.add(tip);
+      tips.push(tip);
+      return tip;
+    };
+    const addBoot = (legPivot: THREE.Object3D, y: number): void => {
+      const boot = new THREE.Mesh(bootGeo, darkMat);
+      boot.position.set(0, y, 0.1);
+      boot.castShadow = true;
+      const toe = new THREE.Mesh(bootToeGeo, darkMat);
+      toe.scale.set(1, 0.55, 0.9);
+      toe.position.set(0, y - 0.14, 0.42);
+      const sole = new THREE.Mesh(bootGeo, rubberMat);
+      sole.scale.set(1.06, 0.28, 1.08);
+      sole.position.set(0, y - 0.16, 0.12);
+      legPivot.add(boot, toe, sole);
+      for (const bx of [-0.16, 0.16]) {
+        const bolt = new THREE.Mesh(rivetGeo, chromeMat);
+        bolt.rotation.x = Math.PI / 2;
+        bolt.position.set(bx, y + 0.02, 0.45);
+        legPivot.add(bolt);
+      }
+    };
 
     if (archetype === 0) {
       // Archetype 0: Boxy Retro Panic-Bot with spinning spring antenna & big googly glowing eyes!
@@ -1790,6 +1909,13 @@ export function buildExtendedCourseFeature(
       const legRPivot = new THREE.Group(); legRPivot.position.set(0.38, 1.0, 0);
       const legRM = new THREE.Mesh(limbGeo, darkMat); legRM.position.y = -0.48; legRPivot.add(legRM);
       armL = armLPivot; armR = armRPivot; legL = legLPivot; legR = legRPivot;
+      stalk.visible = false;
+      addCoil(antenna, 0.02, 9);
+      bob.visible = false;
+      addJoint(armLPivot); addJoint(armRPivot); addJoint(legLPivot, 0.95); addJoint(legRPivot, 0.95);
+      addBoot(legLPivot, -0.9); addBoot(legRPivot, -0.9);
+      addChestKit(bot, -0.3, 2.04, 0.5, 0.3, 2.04);
+      addRivets(bot, 0, 1.65, 0.49, 0.58, 0.56);
       bot.add(torso, chestStripe, headGroup, armL, armR, legL, legR);
     } else if (archetype === 1) {
       // Archetype 1: One-Wheeled Unicycle Panic-Bot waving arms wildly!
@@ -1826,6 +1952,29 @@ export function buildExtendedCourseFeature(
       const armRPivot = new THREE.Group(); armRPivot.position.set(0.82, 2.25, 0);
       const armRM = new THREE.Mesh(armGeo, steelMat); armRM.position.y = 0.38; armRPivot.add(armRM);
       armL = armLPivot; armR = armRPivot;
+      antenna.position.y = 0.95;
+      addCoil(headGroup, 0.3, 5);
+      for (const px of [-0.26, 0.26]) {
+        const pup = new THREE.Mesh(pupilGeo2, pupilMat);
+        pup.scale.set(1, 1, 0.45);
+        pup.position.set(px, 0.05, 0.78);
+        headGroup.add(pup);
+      }
+      for (const hx of [-0.2, 0.2]) {
+        const cap = new THREE.Mesh(hubcapGeo, chromeMat);
+        cap.rotation.z = Math.PI / 2;
+        cap.position.x = hx;
+        wheelGrp.add(cap);
+      }
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2;
+        const tread = new THREE.Mesh(treadGeo, rubberMat);
+        tread.position.set(0, Math.sin(a) * 0.76, Math.cos(a) * 0.76);
+        tread.rotation.x = -a;
+        wheelGrp.add(tread);
+      }
+      addJoint(armLPivot); addJoint(armRPivot);
+      addChestKit(bot, 0, 2.25, 0.67, 0, 1.86);
       bot.add(wheelGrp, body, headGroup, armL, armR);
     } else {
       // Archetype 2: Clanky Tall Walker-Bot with hazard-striped chest & oversized scissor-legs!
@@ -1862,12 +2011,39 @@ export function buildExtendedCourseFeature(
       const legRPivot = new THREE.Group(); legRPivot.position.set(0.36, 1.42, 0);
       const legRM = new THREE.Mesh(legGeo, darkMat); legRM.position.y = -0.7; legRPivot.add(legRM);
       armL = armLPivot; armR = armRPivot; legL = legLPivot; legR = legRPivot;
+      for (const a of [aL, aR]) {
+        const tip = new THREE.Mesh(tipGeo, tipMat);
+        tip.position.y = 0.4;
+        a.add(tip);
+        tips.push(tip);
+      }
+      for (const px of [-0.2, 0.2]) {
+        const pup = new THREE.Mesh(pupilGeo2, pupilMat);
+        pup.scale.set(1, 1, 0.45);
+        pup.position.set(px, 0.06, 0.6);
+        headGroup.add(pup);
+      }
+      addJoint(armLPivot, 1.05); addJoint(armRPivot, 1.05); addJoint(legLPivot, 1.1); addJoint(legRPivot, 1.1);
+      addBoot(legLPivot, -1.34); addBoot(legRPivot, -1.34);
+      addChestKit(bot, -0.28, 2.58, 0.47, 0.22, 2.58);
+      addRivets(bot, 0, 2.15, 0.47, 0.52, 0.7);
       bot.add(torso, headGroup, armL, armR, legL, legR);
     }
 
     // Scale slightly larger so goofy robots read super clearly right from the tee box!
     bot.scale.setScalar(1.22);
     g.add(bot);
+
+    // Soft grounded contact shadow that follows the robot and reacts to its bounce
+    const cShTex = getContactShadowTexture();
+    const cShMat = new THREE.MeshBasicMaterial({ map: cShTex ?? undefined, transparent: true, depthWrite: false, opacity: 0.7, polygonOffset: true, polygonOffsetFactor: -2 });
+    const cShGeo = new THREE.PlaneGeometry(3.3, 3.3);
+    disposables.push(cShMat, cShGeo);
+    const contactShadow = new THREE.Mesh(cShGeo, cShMat);
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.06;
+    contactShadow.renderOrder = 1;
+    g.add(contactShadow);
 
     // Live figure-8 / zig-zag running patrol across & beside the fairway!
     const baseX = spec.x;
@@ -1898,6 +2074,12 @@ export function buildExtendedCourseFeature(
       bot.position.y = Math.abs(Math.sin(stride)) * (archetype === 1 ? 0.18 : 0.34);
       bot.rotation.z = Math.sin(stride) * (archetype === 1 ? 0.22 : 0.12);
       headGroup.rotation.y = Math.sin(t * 4.2 + phase) * 0.35;
+      const lift = bot.position.y;
+      contactShadow.scale.setScalar(1 - lift * 0.55);
+      cShMat.opacity = 0.72 - lift * 0.9;
+      for (let k = 0; k < ledMats.length; k++) ledMats[k].emissiveIntensity = Math.sin(t * 7.0 + k * 2.1 + phase) > 0.1 ? 2.2 : 0.25;
+      for (let k = 0; k < needles.length; k++) needles[k].rotation.z = Math.sin(t * 2.6 + phase + k) * 1.1 + Math.sin(t * 17 + phase) * 0.08;
+      for (let k = 0; k < tips.length; k++) tips[k].scale.setScalar(0.9 + Math.sin(t * 6 + k + phase) * 0.18);
       antenna.rotation.z = Math.sin(t * 11.0 + phase) * 0.35;
       if (legL && legR) {
         legL.rotation.x = Math.sin(stride) * 0.85;

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { CourseField } from "./courseTerrain";
+import { getBrushedMetalTexture, getContactShadowTexture, getStudioEnvTexture } from "./photorealTextures";
 
 /**
  * Populates EVERY hole across ALL 8 courses with living, animated actors & props
@@ -597,11 +598,16 @@ export function buildCourseLivingWorld(
   // 9. ROBOTFABRIKEN (robot-golf): Pulsing Charging Pylons & Hovering Factory Drones!
   // =========================================================================
   if (theme === "robot-golf") {
-    const pylonGeo = new THREE.CylinderGeometry(0.32, 0.52, 4.2, 8);
+    const pylonGeo = new THREE.CylinderGeometry(0.32, 0.52, 4.2, 20);
+    const collarGeo = new THREE.TorusGeometry(0.5, 0.09, 10, 28);
+    const pShGeo = new THREE.PlaneGeometry(2.6, 2.6);
+    const pShMat = new THREE.MeshBasicMaterial({ map: getContactShadowTexture() ?? undefined, transparent: true, depthWrite: false, opacity: 0.6, polygonOffset: true, polygonOffsetFactor: -2 });
+    const chromeRing = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.1, metalness: 1.0, envMap: getStudioEnvTexture() ?? undefined, envMapIntensity: 1.5 });
+    disposables.push(collarGeo, pShGeo, pShMat, chromeRing);
     const capGeo = new THREE.SphereGeometry(0.55, 10, 8);
     const droneBodyGeo = new THREE.BoxGeometry(1.6, 0.65, 1.2);
     const rotorGeo = new THREE.BoxGeometry(1.4, 0.08, 0.18);
-    const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.35, metalness: 0.65 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, map: getBrushedMetalTexture() ?? undefined, roughness: 0.24, metalness: 0.85, envMap: getStudioEnvTexture() ?? undefined, envMapIntensity: 1.2 });
     const cyanMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.0, roughness: 0.2 });
     const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35, metalness: 0.4 });
     disposables.push(pylonGeo, capGeo, droneBodyGeo, rotorGeo, steelMat, cyanMat, orangeMat);
@@ -618,7 +624,17 @@ export function buildCourseLivingWorld(
       post.castShadow = true;
       const orb = new THREE.Mesh(capGeo, cyanMat);
       orb.position.y = 4.45;
-      pylon.add(post, orb);
+      const collarLo = new THREE.Mesh(collarGeo, chromeRing);
+      collarLo.rotation.x = Math.PI / 2;
+      collarLo.position.y = 0.25;
+      const collarHi = new THREE.Mesh(collarGeo, chromeRing);
+      collarHi.rotation.x = Math.PI / 2;
+      collarHi.scale.setScalar(0.72);
+      collarHi.position.y = 4.0;
+      const psh = new THREE.Mesh(pShGeo, pShMat);
+      psh.rotation.x = -Math.PI / 2;
+      psh.position.y = 0.06;
+      pylon.add(post, orb, collarLo, collarHi, psh);
       parent.add(pylon);
       updaters.push((t) => {
         orb.scale.setScalar(0.88 + Math.sin(t * 3.8 + i) * 0.18);
