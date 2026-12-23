@@ -111,7 +111,8 @@ export function buildRealisticTeeDetails(ground: RealisticGroundData, o: TeeDeta
     box(sign, wood, 0.085, 1.25, 0.085, 0.5, 0.6, 0);
     const tex = signTexture(o.holeNumber, o.par);
     if (tex) textures.push(tex);
-    const boardMat = new THREE.MeshStandardMaterial({ map: tex ?? undefined, color: tex ? 0xffffff : 0x2c2118, roughness: 0.7, metalness: 0 });
+    const boardMat = new THREE.MeshStandardMaterial({ color: tex ? 0xffffff : 0x2c2118, roughness: 0.7, metalness: 0 });
+    if (tex) boardMat.map = tex;
     materials.push(boardMat);
     const board = box(sign, woodDark, 1.02, 0.5, 0.045, 0, 0.92, 0);
     const faceGeo = new THREE.PlaneGeometry(1.0, 0.48);

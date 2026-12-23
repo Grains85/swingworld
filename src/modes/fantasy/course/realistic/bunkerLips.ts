@@ -51,14 +51,26 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
     // 1. the cut line: where the bunker distance field crosses LIP_NORM, with hand-cut scallops
     const ex = new Float32Array(n);
     const ez = new Float32Array(n);
+    // false where the sand runs on into an overlapping bunker: there is no edge to dress there
+    const edge = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
       const target = LIP_NORM + 0.011 * Math.sin(a * 5 + s1) + 0.008 * Math.sin(a * 11 + s2) + 0.005 * Math.sin(a * 23 - s1 * 2);
       const cx = Math.cos(a);
       const cz = Math.sin(a);
+      // walk out from the centre to the first crossing (a neighbouring bunker may lie further along the
+      // same ray), then refine it
       let lo = 0;
       let hi = reach;
-      for (let k = 0; k < 18; k++) {
+      for (let d = 0.2; d <= reach; d += 0.2) {
+        if (norm(b.x + cx * d, b.z + cz * d) >= target) {
+          hi = d;
+          edge[i] = 1;
+          break;
+        }
+        lo = d;
+      }
+      for (let k = 0; k < 14; k++) {
         const mid = (lo + hi) * 0.5;
         if (norm(b.x + cx * mid, b.z + cz * mid) < target) lo = mid;
         else hi = mid;
@@ -87,10 +99,20 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
       const hCrown = ground.heightAt(ex[i] + nx * 0.06, ez[i] + nz * 0.06);
       const top = Math.max(hEdge, hCrown) + lipH;
       const crownLift = top - hCrown;
+      // a second bunker close by: the turf between them is narrow, so the lip has to die out sooner
+      let room = 0.82;
+      for (let d = 0.12; d < 0.82; d += 0.07) {
+        if (norm(ex[i] + nx * d, ez[i] + nz * d) < 1.0) {
+          room = Math.max(0.07, d - 0.06);
+          break;
+        }
+      }
+      const squeeze = Math.min(1, (room - 0.06) / (0.82 - 0.06));
       for (let r = 0; r < RINGS.length; r++) {
         const ring = RINGS[r];
-        const x = ex[i] + nx * ring.d;
-        const z = ez[i] + nz * ring.d;
+        const dist = r > 4 ? 0.06 + (ring.d - 0.06) * squeeze : ring.d;
+        const x = ex[i] + nx * dist;
+        const z = ez[i] + nz * dist;
         let y: number;
         if (r === 0) y = hEdge - 0.06;
         else if (r === 1) y = top - 0.05;
@@ -108,6 +130,7 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
     const R = RINGS.length;
     for (let i = 0; i < n; i++) {
       const q = (i + 1) % n;
+      if (!edge[i] || !edge[q] || Math.hypot(ex[q] - ex[i], ez[q] - ez[i]) > 1.2) continue;
       for (let r = 0; r < R - 1; r++) {
         const a0 = base + i * R + r;
         const a1 = base + q * R + r;
