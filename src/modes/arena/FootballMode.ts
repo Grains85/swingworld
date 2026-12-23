@@ -11,6 +11,7 @@ import { clamp } from "../../core/events";
 import { isKidsMode } from "../../core/playerProfile";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { arenaStrikeSpeed, strikeBlend } from "./strikeSpeed";
 import { BallTrail, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
@@ -316,8 +317,11 @@ export class FootballMode implements GameMode {
 
     const launch = launchFromShot(event);
     // Real struck ball flight: preserve speed (including soft/short shots), loft, direction, and spin
-    const speed = clamp(launch.ballSpeedMs * 0.58, 3.8, 34);
-    const loft = clamp(launch.launchAngle * 0.78, 0.005, 0.42);
+    // A real swing arrives as a real shot (about 0.4 s to the goal); a soft touch keeps its gentle pace.
+    // The faster ball drops less on the way, so a full swing keeps a little less of its loft.
+    const full = strikeBlend(launch.ballSpeedMs, 16, 26);
+    const speed = arenaStrikeSpeed(launch.ballSpeedMs, 0.58, 0.9, 16, 26, 3.8, 42);
+    const loft = clamp(launch.launchAngle * (0.78 - 0.2 * full), 0.005, 0.42);
     const dir = clamp(launch.direction * 0.42, -0.56, 0.56);
     this.ballState = createBallState(
       { x: 0, y: 0.2, z: 0 },
@@ -504,7 +508,7 @@ export class FootballMode implements GameMode {
         const vz = Math.max(-this.ballState.vel.z, 4.0);
         const tRem = Math.max(0.08, (prevZ - GOAL_Z) / vz);
         const projX = prevX + this.ballState.vel.x * tRem;
-        const ax = clamp((2 * (this.assistTargetX - projX)) / (tRem * tRem), -65, 65);
+        const ax = clamp((2 * (this.assistTargetX - projX)) / (tRem * tRem), -160, 160);
         this.ballState.vel.x += ax * dt;
       } else if (this.assist === "dip" && progress > 0.3) {
         const vz = Math.max(-this.ballState.vel.z, 4.0);

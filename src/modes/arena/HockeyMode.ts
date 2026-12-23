@@ -5,6 +5,7 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { isKidsMode } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
+import { arenaStrikeSpeed } from "./strikeSpeed";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getIceRinkTextures, getSoftGlowTexture } from "../shared/proceduralTextures";
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
@@ -367,7 +368,7 @@ export class HockeyMode implements GameMode {
 
     const launch = launchFromShot(event);
     // Real struck shot: preserve soft/short speeds, loft pop, direction, and spin; angled shots hit boards!
-    const speed = clamp(launch.ballSpeedMs * 0.78, 4.2, 46);
+    const speed = arenaStrikeSpeed(launch.ballSpeedMs, 0.78, 0.98, 10, 24, 4.2, 50);
     const dir = clamp(launch.direction * 0.85, -0.78, 0.78);
     const vy = launch.launchAngle > 0.08 ? clamp(Math.sin(launch.launchAngle) * speed * 0.32, 0, 4.2) : 0;
     this.pos.set(0, 0.05, 1.5);
@@ -499,7 +500,7 @@ export class HockeyMode implements GameMode {
         const vz = Math.max(-this.vel.z, 4.5);
         const tRem = Math.max(0.08, (prevZ - GOAL_Z) / vz);
         const projX = prevX + this.vel.x * tRem;
-        const ax = clamp((2 * (this.assistTargetX - projX)) / (tRem * tRem), -55, 55);
+        const ax = clamp((2 * (this.assistTargetX - projX)) / (tRem * tRem), -170, 170);
         this.vel.x += ax * dt;
       }
 

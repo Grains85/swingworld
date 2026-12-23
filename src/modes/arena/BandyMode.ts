@@ -5,6 +5,7 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { isKidsMode } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
+import { arenaStrikeSpeed } from "./strikeSpeed";
 import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getIceRinkTextures, getSnowflakeTexture } from "../shared/proceduralTextures";
@@ -359,7 +360,7 @@ export class BandyMode implements GameMode {
 
     const launch = launchFromShot(event);
     // Real struck shot: preserve soft/short speeds, loft, direction, and sidespin
-    const speed = clamp(launch.ballSpeedMs * 0.72, 4.8, 44);
+    const speed = arenaStrikeSpeed(launch.ballSpeedMs, 0.72, 0.95, 14, 26, 4.8, 48);
     const dir = clamp(launch.direction * 0.36, -0.48, 0.48);
     const vy = clamp(Math.sin(launch.launchAngle) * speed * 0.42, 0, 5.2);
     this.pos.set(0, 0.16, 2.5);
@@ -471,7 +472,7 @@ export class BandyMode implements GameMode {
         const vz = Math.max(-this.vel.z, 5.0);
         const tRem = Math.max(0.1, (prevZ - GOAL_Z) / vz);
         const projX = prevX + this.vel.x * tRem;
-        const ax = clamp((2 * (this.assistTargetX - projX)) / (tRem * tRem), -55, 55);
+        const ax = clamp((2 * (this.assistTargetX - projX)) / (tRem * tRem), -150, 150);
         this.vel.x += ax * dt;
       }
 

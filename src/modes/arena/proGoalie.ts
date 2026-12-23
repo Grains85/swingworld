@@ -343,8 +343,9 @@ function buildFootballGoalkeeper(): ProGoalieHandle {
   upperBody.add(neck);
 
   const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.78, 0.025);
+  headGroup.position.set(0, 0.79, 0.025);
   headGroup.rotation.x = -0.14; // eyes locked forward on the penalty taker!
+  headGroup.scale.setScalar(1.14); // reads as a face from the penalty spot
   upperBody.add(headGroup);
 
   const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.122, 20, 16), skinMat);
@@ -358,29 +359,46 @@ function buildFootballGoalkeeper(): ProGoalieHandle {
   nose.position.set(0, -0.005, 0.115);
 
   // Sculpted modern short athletic hair
+  // (the cap used to reach below the eyes and hid the whole face: it now sits on the crown and the
+  // back of the head, with a short fringe at the hairline)
   const hairTop = new THREE.Mesh(
-    new THREE.SphereGeometry(0.128, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.58),
+    new THREE.SphereGeometry(0.128, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.44),
     hairMat,
   );
-  hairTop.scale.set(0.88, 1.02, 0.98);
-  hairTop.position.set(0, 0.018, -0.01);
-  const hairFront = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.045, 0.08), hairMat);
-  hairFront.position.set(0, 0.095, 0.06);
-  hairFront.rotation.x = -0.18;
+  hairTop.scale.set(0.9, 1.04, 1.0);
+  hairTop.position.set(0, 0.016, -0.012);
+  hairTop.rotation.x = -0.42;
+  const hairFront = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.03, 0.05), hairMat);
+  hairFront.position.set(0, 0.098, 0.07);
+  hairFront.rotation.x = -0.5;
 
   // Subtle brow & eyes for natural presence at distance
   const browMat = new THREE.MeshStandardMaterial({ color: 0x2c1e16, roughness: 0.9 });
+  const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf6f3ee, roughness: 0.4 });
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x8a4a3e, roughness: 0.7 });
   for (const s of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), skinMat);
     ear.scale.set(0.5, 1.1, 0.8);
     ear.position.set(s * 0.104, -0.005, 0);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.009, 0.012), browMat);
-    brow.position.set(s * 0.036, 0.024, 0.104);
-    headGroup.add(ear, brow);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.012, 0.014), browMat);
+    brow.position.set(s * 0.04, 0.04, 0.1);
+    brow.rotation.z = -s * 0.12;
+    const eyeWhite = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), eyeWhiteMat);
+    eyeWhite.scale.set(1.25, 0.85, 0.55);
+    eyeWhite.position.set(s * 0.04, 0.016, 0.096);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 8, 8), browMat);
+    iris.scale.set(1, 1, 0.5);
+    iris.position.set(s * 0.04, 0.015, 0.105);
+    headGroup.add(ear, brow, eyeWhite, iris);
   }
-  headGroup.add(cranium, jaw, nose, hairTop, hairFront);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.007, 0.01), mouthMat);
+  mouth.position.set(0, -0.062, 0.098);
+  headGroup.add(cranium, jaw, nose, hairTop, hairFront, mouth);
 
   // Articulated arms in athletic ready crouch (bent elbows, hands poised forward!)
+  const READY_ARM_Z = 1.05;
+  const READY_ELBOW_Z = 0.95;
+  const forearms: THREE.Group[] = [];
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
   const arms = [
@@ -390,9 +408,9 @@ function buildFootballGoalkeeper(): ProGoalieHandle {
 
   for (const { group: shoulderGroup, s } of arms) {
     shoulderGroup.position.set(s * 0.245, 0.52, 0.01);
-    // Natural ready angle: out slightly and down, elbows bent forward
-    shoulderGroup.rotation.z = s * 0.56;
-    shoulderGroup.rotation.x = -0.42;
+    // Penalty stance: arms spread wide to make the goal look small, palms to the shooter
+    shoulderGroup.rotation.z = s * READY_ARM_Z;
+    shoulderGroup.rotation.x = -0.2;
     upperBody.add(shoulderGroup);
 
     const deltoid = new THREE.Mesh(new THREE.SphereGeometry(0.072, 14, 12), sleeveMat);
@@ -406,9 +424,10 @@ function buildFootballGoalkeeper(): ProGoalieHandle {
     // Elbow + Forearm angled forward and slightly inward toward ready catch zone
     const forearmGroup = new THREE.Group();
     forearmGroup.position.set(0, -0.28, 0);
-    forearmGroup.rotation.x = -1.32; // elbows bent forward in alert pro catch stance!
-    forearmGroup.rotation.z = -s * 0.34;
+    forearmGroup.rotation.x = -0.22;
+    forearmGroup.rotation.z = s * READY_ELBOW_Z; // forearms up: hands at head height
     shoulderGroup.add(forearmGroup);
+    forearms.push(forearmGroup);
 
     const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 10), sleeveMat);
     const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.038, 0.24, 12), sleeveMat);
@@ -419,7 +438,7 @@ function buildFootballGoalkeeper(): ProGoalieHandle {
     // Sculpted pro padded goalkeeper glove (wrist strap + palm + thumb + fingers)
     const gloveGroup = new THREE.Group();
     gloveGroup.position.set(0, -0.25, 0);
-    gloveGroup.rotation.y = s * 0.35;
+    gloveGroup.scale.setScalar(1.28); // big keeper gloves
     forearmGroup.add(gloveGroup);
 
     const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.044, 0.055, 12), gloveStrapMat);
@@ -443,22 +462,31 @@ function buildFootballGoalkeeper(): ProGoalieHandle {
       const diveAmt = THREE.MathUtils.clamp(state.diveAmount ?? 0, 0, 1);
       const diveDir = state.diveDir ?? 0;
 
-      // Athletic idle ready bounce (breathing + weight shift)
-      const idleBounce = Math.sin(state.clock * 4.2) * 0.024 * (1 - diveAmt);
-      const idleSway = Math.sin(state.clock * 2.1) * 0.03 * (1 - diveAmt);
-      pelvis.position.y = 0.84 + idleBounce - diveAmt * 0.16;
+      // On the line before the kick: bouncing on the toes, shuffling side to side, arms waving
+      const idle = 1 - diveAmt;
+      const idleBounce = Math.abs(Math.sin(state.clock * 4.6)) * 0.045 * idle;
+      const idleSway = Math.sin(state.clock * 2.3) * 0.11 * idle;
+      const wave = Math.sin(state.clock * 3.4) * 0.1 * idle;
+
+      // The dive: the whole body goes over on its side and off the ground, flat out at full stretch
+      const launch = Math.sin(diveAmt * Math.PI * 0.5);
+      pelvis.position.y = 0.84 + idleBounce - 0.1 * launch;
       pelvis.position.x = idleSway;
+      body.rotation.z = -diveDir * launch * 1.22;
+      body.position.y = launch * 0.34;
+      upperBody.rotation.x = 0.18 * idle + 0.04 * diveAmt;
 
-      // Dive body extension
-      body.rotation.z = -diveDir * diveAmt * 0.88;
-      upperBody.rotation.x = 0.18 * (1 - diveAmt) + 0.06 * diveAmt;
-
-      // Arms reach out dynamically during dive, poised in ready stance when idle
-      const reach = diveAmt;
-      leftArm.rotation.z = -0.56 - reach * (diveDir < 0 ? 1.65 : 0.55);
-      leftArm.rotation.x = -0.42 - reach * 0.35;
-      rightArm.rotation.z = 0.56 + reach * (diveDir > 0 ? 1.65 : 0.55);
-      rightArm.rotation.x = -0.42 - reach * 0.35;
+      // Arms: spread wide when ready; in the dive both go for the ball, the leading arm straight over the head
+      const lead = diveDir < 0 ? 0 : 1;
+      const armZ = [READY_ARM_Z + wave, READY_ARM_Z - wave];
+      for (let a = 0; a < 2; a++) {
+        const sgn = a === 0 ? -1 : 1;
+        const reachZ = a === lead ? 2.75 : 1.9;
+        const shoulder = a === 0 ? leftArm : rightArm;
+        shoulder.rotation.z = sgn * (armZ[a] + (reachZ - armZ[a]) * launch);
+        shoulder.rotation.x = -0.2 - launch * 0.15;
+        forearms[a].rotation.z = sgn * READY_ELBOW_Z * (1 - launch * 0.9);
+      }
     },
   };
 }
