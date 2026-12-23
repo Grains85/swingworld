@@ -39,6 +39,8 @@ export type BunkerLipHandle = { mesh: THREE.Mesh; dispose(): void };
 export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>, ground: RealisticGroundData, material: THREE.Material): BunkerLipHandle {
   const pos: number[] = [];
   const lip: number[] = [];
+  /** how far each vertex stands above the terrain: the lip sinks by this much where the ball passes */
+  const lift: number[] = [];
   const idx: number[] = [];
   const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
   const norm = (x: number, z: number): number => ground.metricsAt(x, z, m).bunkerNorm;
@@ -130,6 +132,7 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
         }
         pos.push(x, y, z);
         lip.push(ring.grass, ring.alpha);
+        lift.push(Math.max(0, y - ground.heightAt(x, z) - 0.004));
       }
     }
     const R = RINGS.length;
@@ -147,6 +150,7 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geometry.setAttribute("aLip", new THREE.Float32BufferAttribute(lip, 2));
+  geometry.setAttribute("aLipLift", new THREE.Float32BufferAttribute(lift, 1));
   geometry.setIndex(idx);
   geometry.computeVertexNormals();
   // make sure the faces look up / out of the bunker whatever way the contour ran

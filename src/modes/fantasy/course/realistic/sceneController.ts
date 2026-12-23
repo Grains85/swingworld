@@ -38,6 +38,8 @@ export class RealisticSceneController {
   private fpsEl: HTMLDivElement | null = null;
   private fpsMs = 16.7;
   private fpsFrames = 0;
+  private guardMs = 16.7;
+  private guardSlowFrames = 0;
   private savedLights: SavedLight[] = [];
   private savedFog: THREE.Scene["fog"] = null;
   private savedEnvironment: THREE.Texture | null = null;
@@ -81,6 +83,10 @@ export class RealisticSceneController {
       return;
     }
     this.enabled = enabled;
+    realisticView.lodScale = 1;
+    realisticView.ball.set(0, -1e4, 0);
+    this.guardMs = 16.7;
+    this.guardSlowFrames = 0;
     if (enabled) {
       if (realisticView.renderer) usePcfShadowType(realisticView.renderer);
       this.savedLights = ownLights.map((light) => ({ light, visible: light.visible }));
@@ -180,6 +186,7 @@ export class RealisticSceneController {
   render(renderer: THREE.WebGLRenderer): void {
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (this.enabled) this.updateFps(now);
+    if (this.enabled && this.lastTime > 0) this.guardFrameTime(now - this.lastTime);
     this.dt = this.lastTime > 0 ? Math.min(0.1, Math.max(0.001, (now - this.lastTime) / 1000)) : 1 / 60;
     this.lastTime = now;
     if (!this.enabled) {
@@ -211,10 +218,30 @@ export class RealisticSceneController {
   }
 
   /**
+   * Frame-time guard. The interval between displayed frames is watched; if it stays above the 60 fps
+   * budget for two seconds the tree LOD distances are pulled in by 12 % (down to 55 %). It never goes
+   * back up within a scene, so the picture cannot pump. Intervals of 45 ms or more are a throttled or
+   * stepped page, not a slow GPU, and are ignored.
+   */
+  private guardFrameTime(intervalMs: number): void {
+    if (intervalMs <= 0 || intervalMs >= 45) return;
+    this.guardMs += (intervalMs - this.guardMs) * 0.03;
+    if (this.guardMs <= 18.6) {
+      this.guardSlowFrames = 0;
+      return;
+    }
+    if (++this.guardSlowFrames < 120 || realisticView.lodScale <= 0.551) return;
+    realisticView.lodScale = Math.max(0.55, realisticView.lodScale * 0.88);
+    this.guardSlowFrames = 0;
+    this.guardMs = 16.7;
+  }
+
+  /**
    * Tell the renderer where the ball is. While it rests on the ground a soft dark disc is drawn
    * under it, so it reads as sitting in the grass instead of floating on top of it.
    */
   setBall(position: THREE.Vector3, radius: number, grounded: boolean): void {
+    realisticView.ball.copy(position);
     const shade = this.ballShade;
     if (!shade) return;
     shade.visible = grounded;
@@ -238,7 +265,8 @@ export class RealisticSceneController {
     if (this.lastTime > 0) this.fpsMs += (Math.min(250, now - this.lastTime) - this.fpsMs) * 0.05;
     if (++this.fpsFrames % 20 === 0 && this.lastRenderer) {
       const c = this.lastRenderer.domElement;
-      this.fpsEl.textContent = this.fpsMs.toFixed(1) + " ms  " + (1000 / this.fpsMs).toFixed(0) + " fps  " + c.width + "x" + c.height;
+      this.fpsEl.textContent =
+        this.fpsMs.toFixed(1) + " ms  " + (1000 / this.fpsMs).toFixed(0) + " fps  " + c.width + "x" + c.height + (realisticView.lodScale < 1 ? "  tree LOD " + Math.round(realisticView.lodScale * 100) + "%" : "");
     }
   }
 

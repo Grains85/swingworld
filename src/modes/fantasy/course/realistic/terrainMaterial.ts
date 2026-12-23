@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { realisticView } from "./viewState";
 import { TERRAIN_LAYERS, TERRAIN_LAYER_MEAN } from "./assetManifest";
 import type { RealisticGroundData } from "./groundData";
 import type { RealisticBiomeProfile } from "./biomeProfiles";
@@ -372,11 +373,17 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
     uRetintStrength: { value: biome?.terrain.retintStrength ?? 0.42 },
     uFescueBoost: { value: biome?.terrain.fescueBoost ?? 0.0 },
     uSculptedLips: { value: options.sculptedLips ? 1 : 0 },
+    uBallPos: { value: realisticView.ball },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vTerrainWPos;\nvarying vec3 vTerrainWNormal;\n#ifdef REALISTIC_LIP\nattribute vec2 aLip;\nvarying vec2 vLip;\n#endif")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vTerrainWPos;\nvarying vec3 vTerrainWNormal;\n#ifdef REALISTIC_LIP\nattribute vec2 aLip;\nattribute float aLipLift;\nuniform vec3 uBallPos;\nvarying vec2 vLip;\n#endif")
+      .replace(
+        "#include <begin_vertex>",
+        // the sod parts around the ball: the lip is only a picture, the ball rolls on the terrain under it
+        "#include <begin_vertex>\n#ifdef REALISTIC_LIP\ntransformed.y -= aLipLift * (1.0 - smoothstep(0.24, 0.8, length(transformed.xz - uBallPos.xz) + abs(transformed.y - uBallPos.y) * 0.5));\n#endif",
+      )
       .replace(
         "#include <worldpos_vertex>",
         "#include <worldpos_vertex>\nvTerrainWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvTerrainWNormal = normalize(mat3(modelMatrix) * objectNormal);\n#ifdef REALISTIC_LIP\nvLip = aLip;\n#endif",
@@ -388,7 +395,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <lights_fragment_end>", FRAG_TURF_LIGHT)
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v13" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v14" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {

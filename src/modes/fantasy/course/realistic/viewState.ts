@@ -12,6 +12,13 @@ export const realisticView = {
   /** Global wind strength 0..1 used by foliage and grass. */
   wind: 0.5,
   windDir: new THREE.Vector2(0.8, 0.6),
+  /** World position of the ball (far away when there is none); the bunker lips part around it. */
+  ball: new THREE.Vector3(0, -1e4, 0),
+  /**
+   * Scale on the tree LOD distances, 1 = as authored. The scene controller lowers it step by step if
+   * the displayed frame time stays above budget, so a slower GPU loses distant tree detail, not frames.
+   */
+  lodScale: 1,
 };
 
 /**

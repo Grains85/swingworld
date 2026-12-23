@@ -247,6 +247,52 @@ function spritesFromAlpha(rgba, S, leafLen, region = [0, 0, 1, 1]) {
   return out.map(o => ({ ...o, len: leafLen * o.long / med }));
 }
 
+/**
+ * Species leaves. Poly Haven has no CC0 scan of an oak, maple or birch leaf, so the outline is drawn
+ * here (lobed oak, five-pointed maple, toothed birch) and filled with the surface of a scanned leaf
+ * from `leafAtlas.diff`; veins are laid on top. 16 slightly different leaves per atlas.
+ */
+async function synthLeafAtlas(diffFile, alphaFile, kind, rand) {
+  const S = 2048, C = 512, G = 4;
+  const srcRgb = await sharp(diffFile).resize(S, S).removeAlpha().raw().toBuffer();
+  const srcA = await sharp(alphaFile).resize(S, S).removeAlpha().greyscale().raw().toBuffer();
+  const srcRgba = Buffer.alloc(S * S * 4); for (let i = 0; i < S * S; i++) { srcRgba[i * 4] = srcRgb[i * 3]; srcRgba[i * 4 + 1] = srcRgb[i * 3 + 1]; srcRgba[i * 4 + 2] = srcRgb[i * 3 + 2]; srcRgba[i * 4 + 3] = srcA[i]; }
+  const scans = spritesFromAlpha(srcRgba, S, 0.1); if (!scans.length) throw new Error('synthLeafAtlas: no scanned leaves in ' + alphaFile);
+  const f = (v) => v.toFixed(1);
+  const outline = () => { // returns { pts: [[x, y]...], veins: [[x0, y0, x1, y1, width]...] } in a 512 cell, leaf base at the bottom
+    const pts = [], veins = []; const bx = 256, by = 470;
+    if (kind === 'maple') {
+      const R = 330 * (0.93 + rand() * 0.1), B = [bx, by - 78]; const lobes = [[0, 1], [52, 0.88], [-52, 0.88], [108, 0.56], [-108, 0.56]].map(([a, l]) => [a + (rand() - 0.5) * 7, l * (0.94 + rand() * 0.12)]);
+      const tri = (d, hw, p) => Math.pow(Math.max(0, 1 - Math.abs(d) / hw), p);
+      for (let a = -180; a <= 180; a += 1.5) { let r = Math.abs(a) < 125 ? 0.44 : 0.44 - 0.26 * (Math.abs(a) - 125) / 55;
+        for (const [la, ll] of lobes) { r = Math.max(r, ll * tri(a - la, 33, 0.85)); r = Math.max(r, ll * 0.74 * tri(a - la - 21, 13, 0.9), ll * 0.74 * tri(a - la + 21, 13, 0.9)); }
+        const th = a * Math.PI / 180; pts.push([B[0] + Math.sin(th) * r * R, B[1] - Math.cos(th) * r * R]); }
+      for (const [la, ll] of lobes) { const th = la * Math.PI / 180; veins.push([B[0], B[1], B[0] + Math.sin(th) * ll * R * 0.93, B[1] - Math.cos(th) * ll * R * 0.93, 4]); }
+      veins.push([bx, by + 30, B[0], B[1], 5]);
+    } else {
+      const L = 430 * (0.95 + rand() * 0.07), oak = kind === 'oak'; const n = oak ? 4 + Math.floor(rand() * 2) + 0.5 : 0; const ph = [rand() * 0.25, rand() * 0.25]; const wide = (oak ? 0.31 : 0.37) * (0.92 + rand() * 0.16);
+      const half = (t, side) => { t = Math.min(1, Math.max(0, t)); if (oak) { const env = Math.pow(Math.sin(Math.PI * Math.pow(t, 0.85)), 0.75) * (0.55 + 0.45 * t); return wide * L * env * (0.6 + 0.4 * Math.pow(Math.abs(Math.sin(Math.PI * (n * t + ph[side]))), 0.8)); }
+        const env = t < 0.28 ? Math.pow(Math.sin(Math.PI / 2 * t / 0.28), 0.8) : Math.pow(1 - (t - 0.28) / 0.72, 0.9); const saw = (x) => x - Math.floor(x); return wide * L * env * (1 + 0.075 * saw(t * 17 + ph[side]) + 0.03 * saw(t * 51)); };
+      const bend = (rand() - 0.5) * 26; const cx = (t) => bx + bend * Math.sin(Math.PI * t);
+      for (let t = 0; t <= 1.0001; t += 0.004) pts.push([cx(t) + half(t, 0), by - t * L]);
+      for (let t = 1; t >= -0.0001; t -= 0.004) pts.push([cx(t) - half(t, 1), by - t * L]);
+      veins.push([bx, by + 34, cx(0.5), by - 0.5 * L, 5], [cx(0.5), by - 0.5 * L, cx(1), by - 0.97 * L, 3.5]);
+      const pairs = oak ? Math.round(n) : 7; for (let k = 1; k <= pairs; k++) { const t0 = (k - 0.6) / (pairs + 0.6), t1 = Math.min(0.98, t0 + (oak ? 0.1 : 0.13)); for (const side of [0, 1]) veins.push([cx(t0), by - t0 * L, cx(t1) + (side ? -1 : 1) * half(t1, side) * 0.86, by - t1 * L, 2.4]); }
+    }
+    return { pts, veins, stem: [bx, by + 36, bx, by - 6] };
+  };
+  const diff = [], alpha = [];
+  for (let k = 0; k < G * G; k++) { const o = outline(); const sc = scans[k % scans.length];
+    // the middle of a scanned leaf is all leaf: stretch it over the cell, then cut the species outline out of it
+    const cw = Math.max(8, Math.floor(sc.w * 0.32)), ch = Math.max(8, Math.floor(sc.h * 0.4)); const fill = await sharp(srcRgb, { raw: { width: S, height: S, channels: 3 } }).extract({ left: sc.x + Math.floor((sc.w - cw) / 2), top: sc.y + Math.floor((sc.h - ch) / 2), width: cw, height: ch }).resize(C, C, { fit: 'fill' }).blur(1.2).png().toBuffer();
+    const veinSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${C}" height="${C}">` + o.veins.map(([x0, y0, x1, y1, w]) => `<line x1="${f(x0)}" y1="${f(y0)}" x2="${f(x1)}" y2="${f(y1)}" stroke="rgb(214,222,150)" stroke-opacity="0.34" stroke-width="${w}" stroke-linecap="round"/>`).join('') + `</svg>`;
+    const maskSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${C}" height="${C}"><rect width="${C}" height="${C}" fill="black"/><polygon points="${o.pts.map(([x, y]) => f(x) + ',' + f(y)).join(' ')}" fill="white"/><line x1="${o.stem[0]}" y1="${o.stem[1]}" x2="${o.stem[2]}" y2="${o.stem[3]}" stroke="white" stroke-width="7" stroke-linecap="round"/></svg>`;
+    const left = (k % G) * C, top = Math.floor(k / G) * C;
+    diff.push({ input: await sharp(fill).composite([{ input: Buffer.from(veinSvg) }]).png().toBuffer(), left, top });
+    alpha.push({ input: await sharp(Buffer.from(maskSvg)).png().toBuffer(), left, top }); }
+  return { diff: await sharp({ create: { width: S, height: S, channels: 3, background: { r: 60, g: 80, b: 30 } } }).composite(diff).png().toBuffer(), alpha: await sharp({ create: { width: S, height: S, channels: 3, background: { r: 0, g: 0, b: 0 } } }).composite(alpha).png().toBuffer() };
+}
+
 function clumpFronds(cards, target, rand) {
   if (cards.length <= target) return cards.map(k => ({ ...k, size: 1 }));
   const bin = (g) => { const m = new Map(); for (const k of cards) { const key = Math.floor(k.c[0] / g) + ',' + Math.floor(k.c[1] / g) + ',' + Math.floor(k.c[2] / g); let a = m.get(key); if (!a) { a = []; m.set(key, a); } a.push(k); } return m; };
@@ -314,13 +360,16 @@ function applyShape(vd, shape) {
   // optional conifer shaping: `trunkCompress` shortens the bare lower trunk so the skirt hangs near the
   // ground, `cone` tapers the crown from a wide skirt to a narrow leader
   let yTop = -1e9; for (const p of vd) for (let i = 1; i < p.d.pos.length; i += 3) if (p.d.pos[i] > yTop) yTop = p.d.pos[i];
+  // `targetHeight` grows every variant to the same full height here, so the game never has to stretch a
+  // small scan (and its leaf cards) to double size
+  const grow = shape.targetHeight ? shape.targetHeight / ((yTop - y0) - ((yTop - y0) * (shape.trunkCompress?.belowFrac ?? 0)) * (1 - (shape.trunkCompress?.factor ?? 1))) : 1;
   const tc = shape.trunkCompress, cone = shape.cone; const yBare = y0 + (yTop - y0) * (tc?.belowFrac ?? cone?.fromFrac ?? 0); const cut = tc ? (yBare - y0) * (1 - tc.factor) : 0;
   const coneY0 = yBare - cut, coneH = Math.max(1e-3, yTop - cut - coneY0);
   for (const p of vd) { const P = p.d.pos = Float32Array.from(p.d.pos);
     for (let i = 0; i < P.length; i += 3) { let x = P[i] - ax, z = P[i + 2] - az, y = P[i + 1]; const r = Math.hypot(x, z); const f = r > core ? (core + (r - core) * sq) / r : 1; x *= f; z *= f;
       if (tc) y = y < yBare ? y0 + (y - y0) * tc.factor : y - cut;
       if (cone) { const t = Math.min(1, Math.max(0, (y - coneY0) / coneH)); const cf = cone.wide + (cone.tip - cone.wide) * Math.pow(t, cone.power ?? 1); const blend = y < coneY0 ? Math.max(0, 1 - (coneY0 - y) / 1.5) : 1; const k = 1 + (cf - 1) * blend; x *= k; z *= k; }
-      P[i] = x * mx; P[i + 2] = z; P[i + 1] = y * hs; }
+      P[i] = x * mx * grow; P[i + 2] = z * grow; P[i + 1] = (y0 + (y - y0) * grow) * hs; }
     if (shape.mirror) { // a mirrored tree is a different tree to the eye: flip the winding and the normals with it
       const N = p.d.nor = Float32Array.from(p.d.nor); for (let i = 0; i < N.length; i += 3) N[i] = -N[i];
       const I = p.d.idx = Uint32Array.from(p.d.idx); for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } } }
@@ -347,7 +396,8 @@ for (const [name, spec] of Object.entries(SPECS)) {
   for (const [matName, partRaw] of Object.entries(spec.parts)) {
     const part = partRaw.split(':')[0];
     if (matIndex[matName] !== undefined) continue;
-    if (part === 'leaf') { const atlas = frond ? spec.leafAtlas : null; const a0 = atlas ? await buildAlphaFromMap(`${RAW}/${atlas.diff}`, `${RAW}/${atlas.alpha}`, spec.leafTex || 1024) : frond ? await buildAlphaFromMap(texOf(matName, 'c'), `${G.dir}/${spec.alphaTex}`, spec.leafTex || 1024) : await buildAlpha(texOf(matName, 'c'), uvSets[matName] || [], spec.leafTex || 1024, lumaOf(matName));
+    if (part === 'leaf') { const atlas = frond ? spec.leafAtlas : null; const synth = atlas?.synth ? await synthLeafAtlas(`${RAW}/${atlas.diff}`, `${RAW}/${atlas.alpha}`, atlas.synth, rand) : null; if (synth && process.env.LEAF_DEBUG) { fs.writeFileSync(`${process.env.LEAF_DEBUG}/${name}_leaf_diff.png`, synth.diff); fs.writeFileSync(`${process.env.LEAF_DEBUG}/${name}_leaf_alpha.png`, synth.alpha); }
+      const a0 = synth ? await buildAlphaFromMap(synth.diff, synth.alpha, spec.leafTex || 1024) : atlas ? await buildAlphaFromMap(`${RAW}/${atlas.diff}`, `${RAW}/${atlas.alpha}`, spec.leafTex || 1024) : frond ? await buildAlphaFromMap(texOf(matName, 'c'), `${G.dir}/${spec.alphaTex}`, spec.leafTex || 1024) : await buildAlpha(texOf(matName, 'c'), uvSets[matName] || [], spec.leafTex || 1024, lumaOf(matName));
       // sample leaf / sprig sprites of this material and compose branch-tip cluster tiles
       const sample = []; const dummyCrown = { c: [0, 0, 0], r: [1, 1, 1] };
       for (const vd of vdata) for (const p of vd) if (p.matName === matName) { const isl = islands(p.d.pos, p.d.idx); const step = Math.max(1, Math.floor(isl.list.length / 500)); for (let i = 0; i < isl.list.length; i += step) { if (isl.list[i].length > 400) continue; const k = cardFromTris(p.d, isl.list[i], dummyCrown, rand); if (k) sample.push(k); } }
@@ -373,7 +423,10 @@ for (const [name, spec] of Object.entries(SPECS)) {
     let woodVis = null; const woodAo = (p) => { if (woodVis && p[1] >= lmn[1]) return Math.max(0.3, Math.min(1, 0.25 + 0.8 * Math.pow(woodVis(p), 0.6))); const o = [(p[0] - crown.c[0]) / crown.r[0], (p[1] - crown.c[1]) / crown.r[1], (p[2] - crown.c[2]) / crown.r[2]]; const rn = Math.hypot(...o); return p[1] < lmn[1] ? Math.min(1, 0.55 + 0.45 * (1 - (p[1] - mn[1]) / Math.max(1e-3, lmn[1] - mn[1])) ) : Math.max(0.3, Math.min(1, 0.3 + 0.7 * rn)); };
     const leafSets = prims.filter(p => p.part === 'leaf').map(p => ({ p, isl: islands(p.d.pos, p.d.idx) })).map(x => ({ p: x.p, cards: frond ? x.isl.list.map(tris => cardFromTris(x.p.d, tris, crown, rand)).filter(k => k && k.c[1] >= (spec.shape?.pruneLeavesBelow ?? -1e9)) : cardsFromIslands(x.p.d, x.isl, crown, rand) }));
     const branchSets = prims.filter(p => p.part === 'branch').map(p => { const isl = islands(p.d.pos, p.d.idx); const ext = isl.list.map(l => { let a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (const t of l) for (let k = 0; k < 3; k++) { const v = p.d.idx[t * 3 + k]; for (let c = 0; c < 3; c++) { const x = p.d.pos[v * 3 + c]; if (x < a[c]) a[c] = x; if (x > b[c]) b[c] = x; } } return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); }); return { p, isl, ext }; });
-    const soft = frond ? { visibility: woodVis = frondSkyVisibility(leafSets.flatMap(x => x.cards)), ...(spec.soft || {}) } : null;
+    // small sprigs block less light each than big fronds: scale the extinction with their area, or a crown
+    // made of hundreds of thousands of needle sprigs comes out black inside
+    const frondLens = frond ? leafSets.flatMap(x => x.cards).filter((_, i) => i % 37 === 0).map(k => k.aMax - k.aMin).sort((a, b) => a - b) : []; const frondMed = frondLens[frondLens.length >> 1] || 0.2;
+    const soft = frond ? { visibility: woodVis = frondSkyVisibility(leafSets.flatMap(x => x.cards), 0.6, 0.008 * Math.min(1, Math.pow(frondMed / 0.16, 2))), ...(spec.soft || {}) } : null;
     const totalCards = leafSets.reduce((s, x) => s + x.cards.length, 0); const vinfo = { name: node.name, height: +(mx[1] - mn[1]).toFixed(3), radius: +Math.max(mx[0] - mn[0], mx[2] - mn[2]).toFixed(3) / 2, crownCenter: crown.c.map(v => +v.toFixed(3)), lods: [] };
     spec.lods.forEach((L, li) => {
       const byMat = new Map(); const get = (matName) => { let m = byMat.get(matName); if (!m) { m = new MeshOut(); byMat.set(matName, m); } return m; };

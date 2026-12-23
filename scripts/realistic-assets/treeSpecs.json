@@ -15,7 +15,7 @@
    "jacaranda_tree_branches": "branch",
    "jacaranda_tree_leaves": "leaf"
   },
-  "clusterK": 230,
+  "clusterK": 200,
   "clusterTile": 5,
   "clusterTilePx": 768,
   "sphere": 0.6,
@@ -47,7 +47,8 @@
   "leafAtlas": {
    "diff": "island_tree_01/textures/island_tree_01_leaves_diff_2k.jpg",
    "alpha": "island_tree_01/textures/island_tree_01_leaves_alpha_2k.png",
-   "leafLen": 0.105
+   "leafLen": 0.115,
+   "synth": "oak"
   }
  },
  "maple": {
@@ -67,7 +68,7 @@
    "jacaranda_tree_branches": "branch",
    "jacaranda_tree_leaves": "leaf"
   },
-  "clusterK": 260,
+  "clusterK": 150,
   "clusterTile": 5.7,
   "clusterTilePx": 768,
   "sphere": 0.6,
@@ -99,7 +100,8 @@
   "leafAtlas": {
    "diff": "island_tree_01/textures/island_tree_01_leaves_diff_2k.jpg",
    "alpha": "island_tree_01/textures/island_tree_01_leaves_alpha_2k.png",
-   "leafLen": 0.12
+   "leafLen": 0.125,
+   "synth": "maple"
   }
  },
  "birch": {
@@ -118,7 +120,7 @@
    "jacaranda_tree_branches": "branch",
    "jacaranda_tree_leaves": "leaf"
   },
-  "clusterK": 540,
+  "clusterK": 520,
   "clusterTile": 6.5,
   "clusterTilePx": 768,
   "sphere": 0.6,
@@ -155,7 +157,8 @@
   "leafAtlas": {
    "diff": "island_tree_01/textures/island_tree_01_leaves_diff_2k.jpg",
    "alpha": "island_tree_01/textures/island_tree_01_leaves_alpha_2k.png",
-   "leafLen": 0.075
+   "leafLen": 0.065,
+   "synth": "birch"
   }
  },
  "spruce": {
@@ -183,18 +186,18 @@
   "clusterTilePx": 768,
   "lods": [
    {
-    "leaves": 6000,
+    "leaves": 4200,
     "branchMinExtent": 0,
-    "branchTris": 5000,
-    "trunkTris": 2400,
-    "cardScale": 1.15
+    "branchTris": 3000,
+    "trunkTris": 1500,
+    "cardScale": 1.3
    },
    {
-    "leaves": 1800,
+    "leaves": 1300,
     "branchMinExtent": 2,
-    "branchTris": 900,
-    "trunkTris": 500,
-    "cardScale": 1.9
+    "branchTris": 700,
+    "trunkTris": 400,
+    "cardScale": 2.1
    },
    {
     "leaves": 220,
@@ -225,7 +228,8 @@
     "wide": 1.3,
     "tip": 0.2,
     "power": 0.9
-   }
+   },
+   "targetHeight": 17
   }
  },
  "shrub": {

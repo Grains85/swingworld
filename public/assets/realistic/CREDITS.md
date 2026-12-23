@@ -14,9 +14,9 @@ published under **CC0 1.0** (public domain). Processed with `scripts/realistic-a
 | `tex/pebbles_*` | texture `ganges_river_pebbles` |
 | `tex/mud_*` | texture `mud_forest` |
 | `tex/bark_oak_*`, `tex/bark_pine_*` | textures `bark_brown_02`, `pine_bark` |
-| `models/oak.glb` | model `jacaranda_tree` (trunk and limbs, crown narrowed to 60 %) + leaves of model `island_tree_01` |
-| `models/maple.glb` | model `jacaranda_tree` (mirrored, crown narrowed to 50 %, 6 % lower) + leaves of `island_tree_01` |
-| `models/birch.glb` | model `jacaranda_tree` (crown narrowed to 40 %, bark re-toned pale grey) + smaller leaves of `island_tree_01` |
+| `models/oak.glb` | model `jacaranda_tree` (trunk and limbs, crown narrowed to 60 %) + drawn oak leaves filled with the leaf surface of model `island_tree_01` |
+| `models/maple.glb` | model `jacaranda_tree` (mirrored, crown narrowed to 50 %, 6 % lower) + drawn maple leaves, same leaf surface |
+| `models/birch.glb` | model `jacaranda_tree` (crown narrowed to 40 %, bark re-toned pale grey) + drawn birch leaves, same leaf surface |
 | `models/spruce.glb` | model `fir_tree_01` (two variants; bare lower trunk shortened and crown tapered to a spruce cone) |
 | `models/shrub.glb` | model `searsia_lucida` (three variants) |
 | `models/bush.glb` | model `wild_rooibos_bush` (two variants) |
@@ -25,6 +25,7 @@ The file names describe the role a model plays in the Nordic autumn forest, not 
 species: Poly Haven has no CC0 scans of oak, maple, birch or Norway spruce, so the closest
 broadleaf and conifer scans are used and recoloured per tree in the shader. Oak, maple and birch
 all stand on the skeleton of the jacaranda (the only full-grown CC0 broadleaf). Its own feathery
-fronds are replaced by the plain ovate leaves of `island_tree_01`, which read as an ordinary
-broadleaf crown; they are still not lobed oak or maple leaves, and the three share one limb
-structure (mirrored for the maple).
+fronds are replaced by species leaves: the outline (lobed oak, five-pointed maple, toothed birch) is
+drawn by the asset pipeline and filled with the photographed surface of an `island_tree_01` leaf.
+The three still share one limb structure (mirrored for the maple). The spruce is the fir scan with
+the bare lower trunk shortened, the crown tapered to a cone and both variants grown to 17 m.

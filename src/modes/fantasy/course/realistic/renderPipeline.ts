@@ -198,8 +198,11 @@ void main() {
     float integ = abs(k) > 1e-5 ? (1.0 - exp(-dist * k)) / k : dist;
     float amt = uFogDensity * exp(-(uCamPos.y - uFogBaseY) * uFogHeightFalloff) * integ;
     float fog = clamp(1.0 - exp(-amt), 0.0, uFogMax);
-    float sunAmt = pow(max(dot(rd, uSunDir), 0.0), 7.0);
-    vec3 fogCol = mix(uFogColor, uFogSunColor, sunAmt * 0.55);
+    // haze glows towards the sun: a tight core around the disc plus a broad warm lobe, so the far
+    // ridges melt into light instead of standing as a grey bank
+    float sunCos = max(dot(rd, uSunDir), 0.0);
+    float sunAmt = 0.55 * pow(sunCos, 7.0) + 0.3 * sunCos * sunCos;
+    vec3 fogCol = mix(uFogColor, uFogSunColor, sunAmt);
     col = mix(col, fogCol, fog);
   }
   gl_FragColor = vec4(col, 1.0);
