@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { REALISTIC_ASSET_BASE } from "./assetManifest";
-import { realisticView } from "./viewState";
+import { realisticView, usePcfShadowType } from "./viewState";
 
 // ============================================================================
 // Botanical forest for the Realistic renderer.
@@ -324,6 +324,7 @@ function bakeImpostor(renderer: THREE.WebGLRenderer, id: SpeciesId, variant: num
   renderer.getClearColor(prevColor);
   const prevAlpha = renderer.getClearAlpha();
   const prevShadowAuto = renderer.shadowMap.autoUpdate;
+  usePcfShadowType(renderer);
   renderer.shadowMap.autoUpdate = false;
   renderer.setRenderTarget(target);
   renderer.setClearColor(0x000000, 0);

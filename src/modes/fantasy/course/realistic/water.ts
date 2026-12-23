@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { RealisticGroundData } from "./groundData";
 import { realisticPrePasses } from "./renderPipeline";
 import { REALISTIC_SUN_COLOR } from "./sky";
-import { realisticView } from "./viewState";
+import { realisticView, usePcfShadowType } from "./viewState";
 
 // ============================================================================
 // Physical lake water for the Realistic renderer.
@@ -250,6 +250,7 @@ export function buildRealisticWater(ground: RealisticGroundData, sizeX: number, 
     const prevTarget = renderer.getRenderTarget();
     const prevShadowAuto = renderer.shadowMap.autoUpdate;
     mesh.visible = false;
+    usePcfShadowType(renderer);
     renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(rt);
     renderer.clear();

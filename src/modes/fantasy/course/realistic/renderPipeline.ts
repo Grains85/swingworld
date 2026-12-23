@@ -26,6 +26,10 @@ export type RealisticFrameSettings = {
   aoIntensity: number;
   aoRadius: number;
   bloomStrength: number;
+  /** Scene-linear radiance above which highlights bloom (only sun glints and the solar disc). */
+  bloomThreshold: number;
+  /** Film response: ACES filmic (punchy, for projector screens) or AgX (softer highlights). */
+  toneMapping: "aces" | "agx";
   contrast: number;
   saturation: number;
   vignette: number;
@@ -42,12 +46,14 @@ export const DEFAULT_REALISTIC_FRAME: RealisticFrameSettings = {
   fogHeightFalloff: 0.012,
   fogBaseY: 0,
   fogMax: 0.86,
-  exposure: 0.5,
+  exposure: 0.62,
   aoIntensity: 0.75,
   aoRadius: 0.55,
-  bloomStrength: 0,
-  contrast: 1.26,
-  saturation: 1.26,
+  bloomStrength: 0.1,
+  bloomThreshold: 6,
+  toneMapping: "aces",
+  contrast: 1.06,
+  saturation: 1.0,
   vignette: 0.14,
   grain: 0.012,
   whiteBalance: new THREE.Color(1.0, 1.0, 1.0),
@@ -210,7 +216,22 @@ uniform float uVignette;
 uniform float uGrain;
 uniform float uTime;
 uniform vec3 uWhiteBalance;
+uniform float uToneMap;
 varying vec2 vUv;
+
+// ACES filmic (Stephen Hill's RRT + ODT fit, as in three.js)
+vec3 acesRrtOdtFit(vec3 v) {
+  vec3 a = v * (v + 0.0245786) - 0.000090537;
+  vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+  return a / b;
+}
+vec3 acesFilmic(vec3 color) {
+  const mat3 ACESInputMat = mat3(vec3(0.59719, 0.07600, 0.02840), vec3(0.35458, 0.90834, 0.13383), vec3(0.04823, 0.01566, 0.83777));
+  const mat3 ACESOutputMat = mat3(vec3(1.60475, -0.10208, -0.00327), vec3(-0.53108, 1.10813, -0.07276), vec3(-0.07367, -0.00605, 1.07602));
+  color = ACESInputMat * (color / 0.6);
+  color = acesRrtOdtFit(color);
+  return clamp(ACESOutputMat * color, 0.0, 1.0);
+}
 
 // AgX (Troy Sobotka) as used by three.js / Blender 4
 vec3 agxDefaultContrastApprox(vec3 x) {
@@ -252,7 +273,7 @@ float hash12(vec2 p) {
 }
 void main() {
   vec3 col = texture2D(tColor, vUv).rgb * uWhiteBalance * uExposure;
-  col = agx(col);
+  col = uToneMap > 0.5 ? acesFilmic(col) : agx(col);
   // display-linear -> sRGB
   col = mix(col * 12.92, 1.055 * pow(col, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
   // gentle camera response: contrast around mid grey + natural saturation
@@ -350,6 +371,7 @@ export class RealisticRenderPipeline {
       uGrain: { value: 0.012 },
       uTime: { value: 0 },
       uWhiteBalance: { value: new THREE.Color(1, 1, 1) },
+      uToneMap: { value: 1 },
     });
     this.quad = new FullScreenQuad(this.aoMat);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.05, 0.4, 1.0);
@@ -445,7 +467,7 @@ export class RealisticRenderPipeline {
     if (s.bloomStrength > 0.001) {
       this.bloom.strength = s.bloomStrength;
       this.bloom.radius = 0.35;
-      this.bloom.threshold = 1.6;
+      this.bloom.threshold = s.bloomThreshold;
       this.bloom.render(renderer, this.compRT, this.compRT, dt, false);
     }
 
@@ -454,6 +476,7 @@ export class RealisticRenderPipeline {
     fu.tColor.value = this.compRT.texture;
     fu.uExposure.value = s.exposure;
     fu.uContrast.value = s.contrast;
+    fu.uToneMap.value = s.toneMapping === "aces" ? 1 : 0;
     fu.uSaturation.value = s.saturation;
     fu.uVignette.value = s.vignette;
     fu.uGrain.value = s.grain;

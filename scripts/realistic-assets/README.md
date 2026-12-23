@@ -5,13 +5,13 @@ Rebuilds everything under `public/assets/realistic/` from the original CC0 downl
 downloads laid out as:
 
 ```
-<raw>/hdri/kloofendal_38d_partly_cloudy_puresky_4k.hdr
+<raw>/hdri/rustig_koppie_puresky_4k.hdr
 <raw>/textures/<id>/<id>_{diff,nor_gl,arm,disp}_2k.jpg
 <raw>/models/<id>/<id>_2k.gltf (+ .bin and textures/)
 ```
 
 ```
-node sky.mjs   <raw>/hdri/kloofendal_38d_partly_cloudy_puresky_4k.hdr ../../public/assets/realistic/sky
+node sky.mjs   <raw>/hdri/rustig_koppie_puresky_4k.hdr ../../public/assets/realistic/sky
 node tex.mjs   <raw>/textures ../../public/assets/realistic/tex
 REALISTIC_RAW=<raw> node trees.mjs ../../public/assets/realistic/models [species]
 ```

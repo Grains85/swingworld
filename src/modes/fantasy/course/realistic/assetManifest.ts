@@ -7,12 +7,22 @@ export const REALISTIC_SKY = {
   background: "sky/sky_bg_4k.hdr",
   ibl: "sky/sky_ibl_1k.hdr",
   /** Direction towards the sun in the HDRI's own equirect frame. */
-  sunDir: [0.63844, 0.61502, 0.46275] as [number, number, number],
+  sunDir: [0.72107, 0.474, 0.50535] as [number, number, number],
   /** Irradiance of the solar disc on a surface facing the sun (scene-linear, HDRI units). */
-  sunIrradiance: [10.5296, 9.9521, 8.9149] as [number, number, number],
-  skyIrradiance: [4.2187, 4.6733, 5.4742] as [number, number, number],
-  horizonColor: [1.0578, 1.1227, 1.1937] as [number, number, number],
-  zenithColor: [0.3892, 0.5263, 0.7779] as [number, number, number],
+  sunIrradiance: [10.4012, 9.9981, 8.8377] as [number, number, number],
+  skyIrradiance: [0.2596, 0.4063, 0.7882] as [number, number, number],
+  horizonColor: [0.1929, 0.2611, 0.3603] as [number, number, number],
+  zenithColor: [0.028, 0.0513, 0.1202] as [number, number, number],
+  /**
+   * Sky light relative to the measured sun. The capture is a very clear, deep blue sky; the gain
+   * stands in for the light that real surroundings bounce back into the shade (ground, trees, haze).
+   */
+  fillGain: 2.8,
+  /**
+   * Elevation of the shadow-casting sun light (degrees). The HDRI sun sits at 28 deg; the light is
+   * placed a little lower for the long shadows of a golden late afternoon.
+   */
+  lightElevationDeg: 23,
 };
 
 /** Order of the layers inside the terrain texture arrays. */

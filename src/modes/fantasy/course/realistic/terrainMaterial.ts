@@ -51,6 +51,15 @@ vec3 terrainRetint(vec3 tex, vec3 mean, vec3 target, float keepHue) {
   vec3 ratio = mix(vec3(l / lm), tex / mean, keepHue);
   return target * ratio;
 }
+// Stochastic tiling (after Inigo Quilez, "texture repetition"): a low frequency noise picks two of
+// eight random tile offsets and cross-fades them, so a scan never lines up into a visible grid.
+void terrainStoch(vec2 wxz, float tile, float seed, out vec2 offA, out vec2 offB, out float f) {
+  float idx = gTex(wxz / (tile * 4.7) + seed).a * 8.0;
+  float i = floor(idx);
+  f = fract(idx);
+  offA = sin(vec2(3.0, 7.0) * i);
+  offB = sin(vec2(3.0, 7.0) * (i + 1.0));
+}
 `;
 
 const FRAG_MAP = /* glsl */ `
@@ -74,12 +83,15 @@ const FRAG_MAP = /* glsl */ `
   float wGreen = 1.0 - smoothstep(0.996, 1.004, gN);
   float wFringe = 1.0 - smoothstep(1.0 + uFringeNorm - 0.006, 1.0 + uFringeNorm + 0.006, gN);
   float wTee = 1.0 - smoothstep(-0.05, 0.05, splA.a);
-  float bN = splA.b + (nMid - 0.5) * 0.07 + (nHi - 0.5) * 0.025;
+  // grass tufts overhang the bunker lip in ~0.4 m scallops
+  float bN = splA.b + (nMid - 0.5) * 0.07 + (nHi - 0.5) * 0.025 + (gTex(wxz * 2.7 + 9.1).r - 0.5) * 0.045;
   float wSand = 1.0 - smoothstep(0.975, 0.995, bN);
   float mown = max(max(wFair, wFringe), max(wGreen, wTee));
   float hWater = vTerrainWPos.y - uWaterLevel;
-  float wPeb = uHasWater * (1.0 - smoothstep(0.12, 0.85, hWater + (nMid - 0.5) * 0.5 + (nHi - 0.5) * 0.12));
-  float wMud = uHasWater * (1.0 - smoothstep(-0.9, -0.2, hWater + (nMid - 0.5) * 0.35));
+  // shore, mud and wetness only belong to the carved lake basin, not to every dip below its level
+  float hasW = uHasWater * (1.0 - smoothstep(1.32, 1.5, splB.g));
+  float wPeb = hasW * (1.0 - smoothstep(0.12, 0.85, hWater + (nMid - 0.5) * 0.5 + (nHi - 0.5) * 0.12));
+  float wMud = hasW * (1.0 - smoothstep(-0.9, -0.2, hWater + (nMid - 0.5) * 0.35));
   float forest = splB.r;
   float wFor = smoothstep(0.4, 0.9, forest + (nMid - 0.5) * 0.6 + (nHi - 0.5) * 0.2) * mix(0.26, 0.62, uAutumn);
   float wFes = smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gTex(wxz * 0.09 + 77.0).a) * 0.6;
@@ -103,9 +115,16 @@ const FRAG_MAP = /* glsl */ `
 
   // ---- mowing pattern ----
   float stripeC = dot(wxz, uStripeDir);
-  float stripeFair = smoothstep(-0.16, 0.16, sin(stripeC * 0.698));          // ~4.5 m bands
-  float stripeGreen = smoothstep(-0.2, 0.2, sin(stripeC * 1.75));            // ~1.8 m bands
+  float stripeFair = smoothstep(-0.16, 0.16, sin(stripeC * 1.122));          // ~2.8 m bands (a fairway five-plex)
+  float stripeGreen = smoothstep(-0.2, 0.2, sin(stripeC * 2.62));            // ~1.2 m bands
   float stripe = mix(stripeFair, stripeGreen, max(wGreen, wTee));
+  // Stripes are a light effect, not paint: the mower lays the blades over, alternately along and
+  // against its line of travel. Blades laid away from the eye show their long glossy side (lighter,
+  // smoother); blades laid towards it show tips and the shadow between them (darker, rougher).
+  vec2 mowDir = vec2(-uStripeDir.y, uStripeDir.x);
+  float mowLay = stripe * 2.0 - 1.0;
+  vec2 toCamXZ = cameraPosition.xz - wxz;
+  float mowAway = -mowLay * dot(toCamXZ / max(length(toCamXZ), 1e-3), mowDir);
 
   // ---- sample the active layers ----
   vec3 tAlb = vec3(0.0);
@@ -122,14 +141,28 @@ const FRAG_MAP = /* glsl */ `
     vec2 ddx = dFdx(uv);
     vec2 ddy = dFdy(uv);
     float fl = float(i);
-    vec3 alb = textureGrad(tLayerAlbedo, vec3(uv, fl), ddx, ddy).rgb;
+    vec2 offA, offB;
+    float sf;
+    terrainStoch(wxz, tile, fl * 13.7, offA, offB, sf);
+    vec3 alb = textureGrad(tLayerAlbedo, vec3(uv + offA, fl), ddx, ddy).rgb;
+    float sBlend = 0.0;
+    if (camDist < 170.0) {
+      vec3 albB = textureGrad(tLayerAlbedo, vec3(uv + offB, fl), ddx, ddy).rgb;
+      sBlend = smoothstep(0.2, 0.8, sf - 0.1 * ((alb.r + alb.g + alb.b) - (albB.r + albB.g + albB.b)));
+      sBlend *= 1.0 - smoothstep(120.0, 170.0, camDist);
+      alb = mix(alb, albB, sBlend);
+    }
     vec2 uv2 = mat2(0.7986, -0.6018, 0.6018, 0.7986) * uv * 0.37 + 0.37;
     if (farMix > 0.01) {
       vec3 alb2 = textureGrad(tLayerAlbedo, vec3(uv2, fl), ddx * 0.37, ddy * 0.37).rgb;
       alb = mix(alb, alb2, farMix);
     }
-    vec3 nr = textureGrad(tLayerNR, vec3(uv, fl), ddx, ddy).rgb;
-    vec2 aoh = textureGrad(tLayerAOH, vec3(uv, fl), ddx, ddy).rg;
+    vec3 nr = textureGrad(tLayerNR, vec3(uv + offA, fl), ddx, ddy).rgb;
+    vec2 aoh = textureGrad(tLayerAOH, vec3(uv + offA, fl), ddx, ddy).rg;
+    if (sBlend > 0.003) {
+      nr = mix(nr, textureGrad(tLayerNR, vec3(uv + offB, fl), ddx, ddy).rgb, sBlend);
+      aoh = mix(aoh, textureGrad(tLayerAOH, vec3(uv + offB, fl), ddx, ddy).rg, sBlend);
+    }
     vec3 mean = uLayerMean[i];
     float nScale = 1.0;
     if (i == 0) {
@@ -138,11 +171,11 @@ const FRAG_MAP = /* glsl */ `
       target = mix(target, vec3(0.06, 0.12, 0.03), wFringe * (1.0 - wFair));
       target = mix(target, vec3(0.068, 0.135, 0.036), wGreen);
       target = mix(target, vec3(0.058, 0.118, 0.03), wTee);
-      target *= mix(0.85, 1.15, stripe);
+      target *= 1.0 + 0.07 * mowAway;
       target *= vec3(1.0 + (nMacro - 0.5) * 0.22, 1.0 + (nMacro - 0.5) * 0.1, 1.0);
       alb = terrainRetint(alb, mean, target, 0.42);
       nScale = mix(0.75, 0.35, max(wGreen, wTee));
-      nr.b = mix(0.74, 0.82, stripe);
+      nr.b = mix(0.82, 0.72, mowAway * 0.5 + 0.5);
     } else if (i == 1) {
       vec3 target = mix(vec3(0.056, 0.084, 0.026), vec3(0.052, 0.094, 0.025), wSemi);
       target *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
@@ -178,19 +211,21 @@ const FRAG_MAP = /* glsl */ `
   tAo *= 1.0 - 0.3 * cutShade;
   // bunker lip contact shadow
   tAo *= 1.0 - 0.35 * (1.0 - wSand) * (1.0 - smoothstep(0.995, 1.06, bN));
+  // ... and the overhanging turf shades the sand right under the lip
+  tAo *= 1.0 - 0.5 * wSand * smoothstep(0.9, 0.99, bN);
 
   // wet shoreline & lake bed
-  float wet = uHasWater * (1.0 - smoothstep(0.03, 0.6, hWater + (nMid - 0.5) * 0.2));
+  float wet = hasW * (1.0 - smoothstep(0.03, 0.6, hWater + (nMid - 0.5) * 0.2));
   tAlb *= mix(1.0, 0.46, wet);
   tRough = mix(tRough, 0.2, wet * 0.85);
-  float under = uHasWater * clamp(-hWater, 0.0, 6.0);
+  float under = hasW * clamp(-hWater, 0.0, 6.0);
   tAlb *= exp(-under * vec3(0.55, 0.3, 0.26));
 
   // sky light is blocked under the tree canopies
   tAlb *= mix(1.0, 0.7, smoothstep(0.2, 0.85, forest));
   diffuseColor.rgb = tAlb * mix(1.0, tAo, 0.75);
   float terrNormalFade = 1.0 - smoothstep(45.0, 170.0, camDist) * 0.75;
-  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade);
+  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.09 * lw[0] / wSum));
   float terrRoughness = clamp(tRough, 0.12, 1.0);
 `;
 
@@ -244,7 +279,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData): Ter
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = terrRoughness;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v2";
+  material.customProgramCacheKey = () => "realistic-terrain-v5";
   return {
     material,
     dispose() {

@@ -4,13 +4,14 @@ import {
   createRealisticHdriDome,
   getRealisticSky,
   REALISTIC_HORIZON_COLOR,
+  REALISTIC_SKY_GAIN,
   REALISTIC_SUN_COLOR,
   skyRotationForSunAzimuth,
   sunDirectionForRotation,
   type RealisticSkyDome,
 } from "./sky";
 import { RealisticSunShadows } from "./sunShadows";
-import { realisticView } from "./viewState";
+import { realisticView, usePcfShadowType } from "./viewState";
 import { REALISTIC_NO_REFLECT_LAYER } from "./water";
 
 // ============================================================================
@@ -44,7 +45,7 @@ export class RealisticSceneController {
       ...DEFAULT_REALISTIC_FRAME,
       sunDir: this.sunDir,
       fogColor: REALISTIC_HORIZON_COLOR.clone().multiplyScalar(0.82),
-      fogSunColor: new THREE.Color(1.5, 1.32, 1.02),
+      fogSunColor: new THREE.Color(1.25, 1.05, 0.78),
       whiteBalance: new THREE.Color(1, 1, 1),
     };
     if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("dev") === "1") {
@@ -69,6 +70,7 @@ export class RealisticSceneController {
     }
     this.enabled = enabled;
     if (enabled) {
+      if (realisticView.renderer) usePcfShadowType(realisticView.renderer);
       this.savedLights = ownLights.map((light) => ({ light, visible: light.visible }));
       for (const l of ownLights) l.visible = false;
       this.savedFog = this.scene.fog;
@@ -102,9 +104,11 @@ export class RealisticSceneController {
   /**
    * Place the sun relative to the direction of play.
    * @param heading tee heading (radians, 0 = towards -Z, positive towards +X)
-   * @param offAxis angle between the view direction and the sun (0 = straight ahead, PI = behind the player)
+   * @param offAxis angle between the view direction and the sun (0 = straight ahead, PI = behind the player).
+   *   The default puts the low sun behind the player's shoulder: the hole is front-lit and the tree
+   *   shadows rake across the fairway instead of burying the whole corridor in shade.
    */
-  setSunFromHeading(heading: number, offAxis = 1.35): void {
+  setSunFromHeading(heading: number, offAxis = 2.5): void {
     const vx = Math.sin(heading);
     const vz = -Math.cos(heading);
     const rx = Math.cos(heading);
@@ -133,12 +137,14 @@ export class RealisticSceneController {
     }
     this.lastRenderer = renderer;
     realisticView.renderer = renderer;
+    usePcfShadowType(renderer);
     const sky = getRealisticSky(renderer);
     if (sky.envMap && this.scene.environment !== sky.envMap) {
       this.scene.environment = sky.envMap;
       this.scene.userData.__aaaSkyApplied = "realistic-hdri";
     }
-    this.scene.environmentIntensity = 0.8;
+    // a little above the measured sky: stands in for sunlit turf bouncing light into the shade
+    this.scene.environmentIntensity = 1.2 * REALISTIC_SKY_GAIN;
     this.scene.environmentRotation.set(0, this.rotationY, 0);
     this.scene.fog = null;
     this.camera.updateMatrixWorld();

@@ -50,8 +50,17 @@ export function getRealisticSky(renderer: THREE.WebGLRenderer): RealisticSkyStat
 
 const HDR_SUN = new THREE.Vector3(REALISTIC_SKY.sunDir[0], REALISTIC_SKY.sunDir[1], REALISTIC_SKY.sunDir[2]).normalize();
 
-/** Elevation of the HDRI sun above the horizon (radians). */
-export const REALISTIC_SUN_ELEVATION = Math.asin(HDR_SUN.y);
+/** Elevation of the shadow-casting sun above the horizon (radians). */
+export const REALISTIC_SUN_ELEVATION = (REALISTIC_SKY.lightElevationDeg * Math.PI) / 180;
+/** Sky brightness (dome, image based light, haze) relative to the measured sun. */
+export const REALISTIC_SKY_GAIN = REALISTIC_SKY.fillGain;
+const HDR_SUN_H = Math.hypot(HDR_SUN.x, HDR_SUN.z);
+/** Light direction: the HDRI sun's azimuth at the chosen elevation. */
+const LIGHT_SUN = new THREE.Vector3(
+  (HDR_SUN.x / HDR_SUN_H) * Math.cos(REALISTIC_SUN_ELEVATION),
+  Math.sin(REALISTIC_SUN_ELEVATION),
+  (HDR_SUN.z / HDR_SUN_H) * Math.cos(REALISTIC_SUN_ELEVATION),
+);
 
 /**
  * Y rotation (radians) that turns the HDRI so that its sun sits at the given
@@ -65,7 +74,7 @@ export function skyRotationForSunAzimuth(azimuth: number): number {
 export function sunDirectionForRotation(rotationY: number, out = new THREE.Vector3()): THREE.Vector3 {
   const c = Math.cos(rotationY);
   const s = Math.sin(rotationY);
-  return out.set(c * HDR_SUN.x + s * HDR_SUN.z, HDR_SUN.y, -s * HDR_SUN.x + c * HDR_SUN.z).normalize();
+  return out.set(c * LIGHT_SUN.x + s * LIGHT_SUN.z, LIGHT_SUN.y, -s * LIGHT_SUN.x + c * LIGHT_SUN.z).normalize();
 }
 
 export const REALISTIC_SUN_COLOR = new THREE.Color(
@@ -77,7 +86,7 @@ export const REALISTIC_HORIZON_COLOR = new THREE.Color(
   REALISTIC_SKY.horizonColor[0],
   REALISTIC_SKY.horizonColor[1],
   REALISTIC_SKY.horizonColor[2],
-);
+).multiplyScalar(REALISTIC_SKY.fillGain);
 
 const SKY_VERT = /* glsl */ `
 varying vec3 vDir;
@@ -127,7 +136,7 @@ export function createRealisticHdriDome(): RealisticSkyDome {
     uniforms: {
       tSky: { value: null },
       uRotation: { value: 0 },
-      uIntensity: { value: 1 },
+      uIntensity: { value: REALISTIC_SKY.fillGain },
       uHasSky: { value: 0 },
       uFallback: { value: REALISTIC_HORIZON_COLOR.clone() },
     },

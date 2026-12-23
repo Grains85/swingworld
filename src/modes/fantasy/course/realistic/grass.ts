@@ -156,7 +156,8 @@ vec3 objectNormal;
   float bN = sa.b + (nMid - 0.5) * 0.07;
   float mown = max(max(wFair, wFringe), wTee);
   float hWater = h - uWaterLevel;
-  float shore = uHasWater * (1.0 - smoothstep(0.5, 1.5, hWater)) * step(0.1, hWater);
+  float hasW = uHasWater * (1.0 - smoothstep(1.32, 1.5, sb.g));
+  float shore = hasW * (1.0 - smoothstep(0.5, 1.5, hWater)) * step(0.1, hWater);
   float forest = sb.r;
   float wFes = smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gTex(tuftC * 0.09 + 77.0).a) * 0.6;
 
@@ -167,15 +168,17 @@ vec3 objectNormal;
   roughH = mix(roughH, mix(0.3, 0.56, r4), wFes);
   roughH = mix(roughH, 0.068 + r3 * 0.03, wSemi);
   float lip = (1.0 - smoothstep(1.0, 1.16, bN)) * step(0.995, bN);
-  roughH = mix(roughH, 0.17 + r3 * 0.1, lip);
-  roughH = mix(roughH, mix(0.32, 0.78, r4), shore * step(0.35, r1));
+  // taller, ragged tufts along bunker lips, where the first cut meets the rough, and at the water's edge
+  roughH = mix(roughH, 0.2 + r4 * 0.2, lip);
+  roughH *= 1.0 + 0.4 * (1.0 - wSemi) * exp(-semiSd * semiSd / 0.6);
+  roughH = mix(roughH, mix(0.32, 0.78, r4), shore * step(0.2, r1));
   roughH *= mix(1.0, 0.7, smoothstep(0.3, 0.8, forest));
   float mownH = (0.026 + r3 * 0.014) * (1.0 - smoothstep(uMownFar * 0.45, uMownFar, camD)) * step(0.5, uMownFar);
   float bladeH = mix(roughH, mownH, mown);
   // remove blades on greens, sand, water and thin them on the forest floor
   bladeH *= 1.0 - wGreen;
   bladeH *= smoothstep(0.985, 1.02, bN);
-  bladeH *= uHasWater > 0.5 ? smoothstep(0.02, 0.22, hWater) : 1.0;
+  bladeH *= mix(1.0, smoothstep(0.02, 0.22, hWater), hasW);
   bladeH *= step(r2, 1.0 - 0.6 * smoothstep(0.3, 0.75, forest));
   bladeH *= inside;
   // ring fades
@@ -183,6 +186,9 @@ vec3 objectNormal;
   float innerF = uInnerFade > 0.0 ? smoothstep(uInnerFade * 0.35, uInnerFade, camD) * 0.75 + 0.25 : 1.0;
   bladeH *= edge * uHeightMul * aBlade.w * mix(1.0, innerF, 1.0 - mown);
 
+  // mown blades are laid over by the mower, alternately along and against its line of travel
+  vec2 mowDir = vec2(-uStripeDir.y, uStripeDir.x);
+  float mowLay = smoothstep(-0.16, 0.16, sin(dot(tuftC, uStripeDir) * 1.122)) * 2.0 - 1.0;
   // --- blade geometry ---
   float t = aShape.y;
   float yaw = aBlade.z + r1 * 6.2831;
@@ -198,7 +204,7 @@ vec3 objectNormal;
   float gust = gNoise(root * 0.05 - vec2(uTime * 0.2, uTime * 0.11));
   float windFade = 1.0 - smoothstep(5.0, 17.0, camD) * 0.92;
   float sway = (sin(uTime * 1.3 + phase) * 0.28 + (gust - 0.4) * 0.9) * uWind.z * windFade;
-  vec3 bendDir = fwd * curve + vec3(uWind.x, 0.0, uWind.y) * sway * 0.55;
+  vec3 bendDir = fwd * curve + vec3(uWind.x, 0.0, uWind.y) * sway * 0.55 + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.55 * mown);
   vec3 p = vec3(root.x, h - 0.004, root.y);
   p += side * (aShape.x * w);
   p += bendDir * (t * t * bladeH);
@@ -208,9 +214,9 @@ vec3 objectNormal;
   objectNormal = normalize(vec3(0.0, 1.0, 0.0) + fwd * 0.32 * (1.0 - t * 0.4) + side * aShape.x * 0.12);
 
   // --- colour (same targets as the terrain splat) ---
-  float stripeC = dot(tuftC, uStripeDir);
-  float stripe = smoothstep(-0.16, 0.16, sin(stripeC * 0.698));
-  vec3 mownCol = vec3(0.058, 0.106, 0.019) * mix(0.85, 1.15, stripe);
+  vec2 toCamXZ = uTrueCam.xz - tuftC;
+  float mowAway = -mowLay * dot(toCamXZ / max(length(toCamXZ), 1e-3), mowDir);
+  vec3 mownCol = vec3(0.058, 0.106, 0.019) * (1.0 + 0.07 * mowAway);
   mownCol = mix(mownCol, vec3(0.058, 0.118, 0.03), wTee);
   vec3 roughCol = mix(vec3(0.06, 0.09, 0.028), vec3(0.055, 0.1, 0.026), wSemi);
   roughCol *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
@@ -282,13 +288,13 @@ function makeGrassMaterial(spec: RingSpec, ground: RealisticGroundData, shared: 
         {
           // thin blades glow when the sun is behind them
           float toward = saturate(dot(-normalize(vViewPosition), directionalLights[0].direction));
-          reflectedLight.directDiffuse += vBladeCol * vec3(1.2, 1.1, 0.6) * directionalLights[0].color * (pow(toward, 3.0) * 0.1 * vBladeT * RECIPROCAL_PI);
+          reflectedLight.directDiffuse += vBladeCol * vec3(1.2, 1.1, 0.6) * directionalLights[0].color * (pow(toward, 2.5) * 0.24 * vBladeT * RECIPROCAL_PI);
         }
         #endif
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v3-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v6-" + spec.segments;
   return mat;
 }
 
@@ -307,7 +313,7 @@ export function buildRealisticGrass(ground: RealisticGroundData): RealisticGrass
     uTime: { value: 0 },
     uWind: { value: new THREE.Vector3(0.8, 0.6, 0.5) },
     uTrueCam: { value: new THREE.Vector3() },
-    uGrassAmbient: { value: new THREE.Vector3(REALISTIC_SKY.skyIrradiance[0], REALISTIC_SKY.skyIrradiance[1], REALISTIC_SKY.skyIrradiance[2]).multiplyScalar(0.8) },
+    uGrassAmbient: { value: new THREE.Vector3(REALISTIC_SKY.skyIrradiance[0], REALISTIC_SKY.skyIrradiance[1], REALISTIC_SKY.skyIrradiance[2]).multiplyScalar(1.2 * REALISTIC_SKY.fillGain) },
   };
   const centers: { spec: RingSpec; value: THREE.Vector3 }[] = [];
   const disposables: { dispose(): void }[] = [];

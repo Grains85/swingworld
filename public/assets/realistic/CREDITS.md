@@ -5,7 +5,7 @@ published under **CC0 1.0** (public domain). Processed with `scripts/realistic-a
 
 | Output | Poly Haven asset |
 | --- | --- |
-| `sky/sky_bg_4k.hdr`, `sky/sky_ibl_1k.hdr` | HDRI `kloofendal_38d_partly_cloudy_puresky` |
+| `sky/sky_bg_4k.hdr`, `sky/sky_ibl_1k.hdr` | HDRI `rustig_koppie_puresky` |
 | `tex/fairway_*` | texture `sparse_grass` |
 | `tex/rough_*` | texture `leafy_grass` |
 | `tex/fescue_*` | texture `withered_grass` |

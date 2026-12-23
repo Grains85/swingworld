@@ -13,3 +13,14 @@ export const realisticView = {
   wind: 0.5,
   windDir: new THREE.Vector2(0.8, 0.6),
 };
+
+/**
+ * three r188 has no soft PCF any more: the renderer quietly turns `PCFSoftShadowMap` into
+ * `PCFShadowMap` during its first shadow pass. Anything compiled before that pass (an impostor
+ * bake or a reflection pre-pass on the first frame of a mode) would get a plain depth sampler
+ * while the cascades are comparison textures; the GPU then rejects every draw with that program
+ * and the ground simply disappears. Call this before rendering outside the normal frame.
+ */
+export function usePcfShadowType(renderer: THREE.WebGLRenderer): void {
+  if (renderer.shadowMap.type !== THREE.PCFShadowMap) renderer.shadowMap.type = THREE.PCFShadowMap;
+}

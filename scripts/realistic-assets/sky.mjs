@@ -46,5 +46,5 @@ writeHdr(`${outDir}/sky_ibl_1k.hdr`, IW, IH, ibl);
 const discMax = clampS * 14;
 for (let i = 0; i < W * H; i++) { const o = i * 3; const l = 0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]; if (l > discMax) { const f = discMax / l; data[o] *= f; data[o + 1] *= f; data[o + 2] *= f; } }
 writeHdr(`${outDir}/sky_bg_4k.hdr`, W, H, data);
-const info = { background: 'sky/sky_bg_4k.hdr', ibl: 'sky/sky_ibl_1k.hdr', sunDir: sun.map(v => +v.toFixed(5)), sunIrradiance: sunIrr.map(v => +v.toFixed(4)), skyIrradiance: Esky.map(v => +v.toFixed(4)), horizonColor: horizon.map(v => +v.toFixed(4)), zenithColor: zenith.map(v => +v.toFixed(4)), source: 'Poly Haven kloofendal_38d_partly_cloudy_puresky (CC0)' };
+const info = { background: 'sky/sky_bg_4k.hdr', ibl: 'sky/sky_ibl_1k.hdr', sunDir: sun.map(v => +v.toFixed(5)), sunIrradiance: sunIrr.map(v => +v.toFixed(4)), skyIrradiance: Esky.map(v => +v.toFixed(4)), horizonColor: horizon.map(v => +v.toFixed(4)), zenithColor: zenith.map(v => +v.toFixed(4)), source: 'Poly Haven ' + src.split('/').pop().replace(/_\dk\.hdr$/, '') + ' (CC0)' };
 fs.writeFileSync(`${outDir}/sky.json`, JSON.stringify(info, null, 2)); console.log(info, { clampS, discMax, ground });
