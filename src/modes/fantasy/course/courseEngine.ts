@@ -1478,6 +1478,7 @@ export class FantasyCourseMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     if (this.visualStyle === "realistic") {
+      this.realistic.setBall(this.ballMesh.position, 0.14, !this.inFlight);
       this.realistic.render(renderer);
       return;
     }

@@ -314,7 +314,7 @@ export function buildRealisticGrass(ground: RealisticGroundData): RealisticGrass
     uTime: { value: 0 },
     uWind: { value: new THREE.Vector3(0.8, 0.6, 0.5) },
     uTrueCam: { value: new THREE.Vector3() },
-    uGrassAmbient: { value: new THREE.Vector3(REALISTIC_SKY.skyIrradiance[0], REALISTIC_SKY.skyIrradiance[1], REALISTIC_SKY.skyIrradiance[2]).multiplyScalar(1.2 * REALISTIC_SKY.fillGain) },
+    uGrassAmbient: { value: new THREE.Vector3(REALISTIC_SKY.skyIrradiance[0], REALISTIC_SKY.skyIrradiance[1], REALISTIC_SKY.skyIrradiance[2]).multiplyScalar(0.7 * REALISTIC_SKY.fillGain) },
   };
   const centers: { spec: RingSpec; value: THREE.Vector3 }[] = [];
   const disposables: { dispose(): void }[] = [];

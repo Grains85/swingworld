@@ -29,6 +29,13 @@ export class RealisticSceneController {
   private enabled = false;
   private shadows: RealisticSunShadows | null = null;
   private dome: RealisticSkyDome | null = null;
+  /** Warm light bounced off sunlit turf and soil: keeps the shade from going cold blue. */
+  private bounce: THREE.HemisphereLight | null = null;
+  /** Soft contact shade that anchors the ball in the grass. */
+  private ballShade: THREE.Mesh | null = null;
+  private fpsEl: HTMLDivElement | null = null;
+  private fpsMs = 16.7;
+  private fpsFrames = 0;
   private savedLights: SavedLight[] = [];
   private savedFog: THREE.Scene["fog"] = null;
   private savedEnvironment: THREE.Texture | null = null;
@@ -44,7 +51,9 @@ export class RealisticSceneController {
     this.frame = {
       ...DEFAULT_REALISTIC_FRAME,
       sunDir: this.sunDir,
-      fogColor: REALISTIC_HORIZON_COLOR.clone().multiplyScalar(0.82),
+      // warm, sunlit haze rather than the cold blue of the open sky
+      fogColor: REALISTIC_HORIZON_COLOR.clone().multiplyScalar(0.82).lerp(new THREE.Color(0.95, 0.8, 0.6), 0.42),
+      fogDensity: 0.00065,
       fogSunColor: new THREE.Color(1.25, 1.05, 0.78),
       whiteBalance: new THREE.Color(1, 1, 1),
     };
@@ -81,6 +90,11 @@ export class RealisticSceneController {
       this.shadows = new RealisticSunShadows(this.scene, this.camera);
       this.dome = createRealisticHdriDome();
       this.scene.add(this.dome.mesh);
+      this.bounce = new THREE.HemisphereLight(new THREE.Color(0.9, 0.6, 0.25), new THREE.Color(0.75, 0.62, 0.3), 1);
+      this.scene.add(this.bounce);
+      this.ballShade = createBallShade();
+      this.ballShade.visible = false;
+      this.scene.add(this.ballShade);
       this.camera.layers.enable(REALISTIC_NO_REFLECT_LAYER);
       this.applySun();
     } else {
@@ -88,6 +102,17 @@ export class RealisticSceneController {
       this.savedLights = [];
       this.shadows?.dispose();
       this.shadows = null;
+      if (this.bounce) {
+        this.scene.remove(this.bounce);
+        this.bounce.dispose();
+        this.bounce = null;
+      }
+      if (this.ballShade) {
+        this.scene.remove(this.ballShade);
+        this.ballShade.geometry.dispose();
+        (this.ballShade.material as THREE.Material).dispose();
+        this.ballShade = null;
+      }
       if (this.dome) {
         this.scene.remove(this.dome.mesh);
         this.dome.dispose();
@@ -129,6 +154,7 @@ export class RealisticSceneController {
 
   render(renderer: THREE.WebGLRenderer): void {
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (this.enabled) this.updateFps(now);
     this.dt = this.lastTime > 0 ? Math.min(0.1, Math.max(0.001, (now - this.lastTime) / 1000)) : 1 / 60;
     this.lastTime = now;
     if (!this.enabled) {
@@ -143,8 +169,8 @@ export class RealisticSceneController {
       this.scene.environment = sky.envMap;
       this.scene.userData.__aaaSkyApplied = "realistic-hdri";
     }
-    // a little above the measured sky: stands in for sunlit turf bouncing light into the shade
-    this.scene.environmentIntensity = 1.2 * REALISTIC_SKY_GAIN;
+    // the blue sky supplies part of the fill; the warm bounce light supplies the rest
+    this.scene.environmentIntensity = 0.7 * REALISTIC_SKY_GAIN;
     this.scene.environmentRotation.set(0, this.rotationY, 0);
     this.scene.fog = null;
     this.camera.updateMatrixWorld();
@@ -157,6 +183,38 @@ export class RealisticSceneController {
     this.shadows?.update(this.dt);
     this.frame.fogBaseY = realisticView.position.y - 6;
     getRealisticPipeline(renderer).render(this.scene, this.camera, this.frame, this.dt);
+  }
+
+  /**
+   * Tell the renderer where the ball is. While it rests on the ground a soft dark disc is drawn
+   * under it, so it reads as sitting in the grass instead of floating on top of it.
+   */
+  setBall(position: THREE.Vector3, radius: number, grounded: boolean): void {
+    const shade = this.ballShade;
+    if (!shade) return;
+    shade.visible = grounded;
+    if (!grounded) return;
+    shade.position.set(position.x, position.y - radius + 0.035, position.z);
+    shade.scale.setScalar(radius * 2.4);
+  }
+
+  /** Real frame time on screen: add `?fps=1` to the address (measured between displayed frames). */
+  private updateFps(now: number): void {
+    if (typeof document === "undefined") return;
+    if (this.fpsEl === null) {
+      if (new URLSearchParams(window.location.search).get("fps") !== "1") return;
+      const el = document.createElement("div");
+      el.style.cssText =
+        "position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:9999;padding:4px 10px;border-radius:8px;" +
+        "background:rgba(0,0,0,0.72);color:#d9f99d;font:700 13px ui-monospace,monospace;pointer-events:none;";
+      document.body.appendChild(el);
+      this.fpsEl = el;
+    }
+    if (this.lastTime > 0) this.fpsMs += (Math.min(250, now - this.lastTime) - this.fpsMs) * 0.05;
+    if (++this.fpsFrames % 20 === 0 && this.lastRenderer) {
+      const c = this.lastRenderer.domElement;
+      this.fpsEl.textContent = this.fpsMs.toFixed(1) + " ms  " + (1000 / this.fpsMs).toFixed(0) + " fps  " + c.width + "x" + c.height;
+    }
   }
 
   /** Dev helper: average cost of one full frame in milliseconds (CPU + GPU, waits for the GPU). */
@@ -177,6 +235,39 @@ export class RealisticSceneController {
   }
 
   dispose(): void {
+    this.fpsEl?.remove();
+    this.fpsEl = null;
     if (this.enabled) this.setEnabled(false, []);
   }
+}
+
+function createBallShade(): THREE.Mesh {
+  const geo = new THREE.CircleGeometry(1, 28);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+    toneMapped: false,
+    vertexShader: /* glsl */ `
+      varying vec2 vP;
+      void main() {
+        vP = position.xz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vP;
+      void main() {
+        float r = length(vP);
+        float a = 1.0 - smoothstep(0.18, 1.0, r);
+        gl_FragColor = vec4(0.0, 0.0, 0.0, a * a * 0.62);
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = 5;
+  mesh.frustumCulled = false;
+  mesh.layers.set(REALISTIC_NO_REFLECT_LAYER);
+  return mesh;
 }

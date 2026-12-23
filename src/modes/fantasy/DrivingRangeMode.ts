@@ -1849,6 +1849,7 @@ export class DrivingRangeMode implements GameMode {
     if (this.visualStyle === "realistic" && this.realistic) {
       realisticView.wind = Math.max(0.25, Math.min(1.1, 0.3 + this.wind.speedMs * 0.09));
       realisticView.windDir.set(Math.sin(this.wind.dirRad), -Math.cos(this.wind.dirRad));
+      this.realistic.setBall(this.ballMesh.position, 0.11, !this.inFlight);
       this.realistic.render(renderer);
       return;
     }
