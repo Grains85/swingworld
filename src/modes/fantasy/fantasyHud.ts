@@ -1,4 +1,5 @@
 import { L, onLocaleChange } from "../../i18n/index";
+import { ASSIST_LEVELS, BOOST_STEPS, GRAVITY_PRESETS, type AssistLevel, type BallDynamics, type GravityPreset } from "./course/ballDynamics";
 import { GolfScorecardModal } from "../../ui/golfScorecard";
 import { computeWindRelativeAngle, type GolfWindState } from "./course/courseWind";
 import type { CourseSurface } from "./course/courseTypes";
@@ -75,7 +76,37 @@ export type FantasyHudCallbacks = {
   onNudgeAim?: (dir: -1 | 1) => void;
   onAimToPin?: () => void;
   onCycleCamera?: () => void;
+  /** Start / stop the hole flyover (also bound to the O key). */
+  onFlyover?: () => void;
+  onBallAction?: (action: BallAction) => void;
+  onSetBallDynamics?: (patch: Partial<BallDynamics>) => void;
 };
+
+/** What the "Boll" section of the menu can do with the ball in play. */
+export type BallAction = "mulligan" | "drop-side" | "drop-back" | "fairway" | "tee" | "pickup";
+
+const ASSIST_NAMES: Record<AssistLevel, [string, string]> = {
+  1: ["Pro / Original", "Pro / Original"],
+  2: ["Klubbspelare", "Club player"],
+  3: ["Familj / Barn", "Family / Kids"],
+  4: ["Superhjälp", "Super assist"],
+  5: ["Hole-in-One / Magnet", "Hole-in-One / Magnet"],
+};
+const ASSIST_BLURBS: Record<AssistLevel, [string, string]> = {
+  1: ["100 % rå launch monitor-fysik, ingen hjälp", "100 % raw launch-monitor physics, no help"],
+  2: ["Lätt riktningshjälp, mjukare slice och hook", "A little help with direction, softer slice and hook"],
+  3: ["Generös sikthjälp, fria droppar, större kopp", "Generous aim help, free drops, a wider cup"],
+  4: ["Stark riktningskorrigering och extra carry mot green", "Strong direction correction and extra carry towards the green"],
+  5: ["Bollen dras magnetiskt mot flaggan", "The ball is drawn to the flag like a magnet"],
+};
+const GRAVITY_NAMES: Record<GravityPreset, [string, string]> = {
+  normal: ["Normal 1.0g", "Normal 1.0g"],
+  arcade: ["Arkad 0.75g", "Arcade 0.75g"],
+  moon: ["Måne 0.45g", "Moon 0.45g"],
+  heavy: ["Tung 1.2g", "Heavy 1.2g"],
+};
+const ICO_FLYOVER = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-6 6-9 9-9s6 3 9 9"/><path d="M12 8V4"/><path d="M9.5 5.5 12 3l2.5 2.5"/><circle cx="12" cy="17" r="1.6"/></svg>';
+const ICO_BALL = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="6"/><path d="M10 19h4"/><path d="M12 16v3"/><circle cx="10.5" cy="8.5" r="0.6"/><circle cx="13.5" cy="9.5" r="0.6"/><circle cx="11.5" cy="11.5" r="0.6"/></svg>';
 
 const STYLE_ID = "fantasy-golf-hud-style";
 
@@ -244,6 +275,12 @@ export class FantasyHud {
   private turnBanner: HTMLDivElement | null = null;
   private calloutEl: HTMLDivElement | null = null;
   private tbMulliganBtn: HTMLButtonElement | null = null;
+  private tbFlyoverBtn: HTMLButtonElement | null = null;
+  private extraMenuEl: HTMLDivElement | null = null;
+  private dynamics: BallDynamics = { gravity: "normal", assist: 1, boostPct: 100 };
+  private flyoverActive = false;
+  private canMulligan = false;
+  private mulliganCount = 0;
   private tbQuickStyleBtn: HTMLButtonElement | null = null;
   private menuMulliganBtn: HTMLButtonElement | null = null;
   private resumeBtn: HTMLButtonElement | null = null;
@@ -386,6 +423,18 @@ export class FantasyHud {
     });
     tbCamera.dataset.fgCamera = "1";
 
+    const tbFlyover = mkTb(ICO_FLYOVER, L("Överflygning (O)", "Flyover (O)"), () => {
+      this.callbacks.onFlyover?.();
+    });
+    tbFlyover.dataset.fgFlyover = "1";
+    this.tbFlyoverBtn = tbFlyover;
+
+    const tbBall = mkTb(ICO_BALL, L("Boll: slå om, droppa, flytta, plocka upp", "Ball: mulligan, drop, move, pick up"), () => {
+      this.setMenuOpen?.(true);
+      this.extraMenuEl?.querySelector('[data-fg-sec="ball"]')?.scrollIntoView({ block: "nearest" });
+    });
+    tbBall.dataset.fgBall = "1";
+
     const tbMulligan = mkTb(ICO_UNDO, L("Mulligan (Slå om)", "Mulligan"), () => {
       this.callbacks.onMulligan?.();
     });
@@ -402,7 +451,10 @@ export class FantasyHud {
     tbStyle.dataset.fgQuickStyle = "1";
     this.tbQuickStyleBtn = tbStyle;
 
-    topLeft.append(tbBack, tbScorecard, tbAimPin, tbHolePick, tbCamera, tbMulligan, tbStyle);
+    topLeft.append(tbBack, tbScorecard, tbAimPin, tbHolePick, tbCamera);
+    if (this.callbacks.onFlyover) topLeft.append(tbFlyover);
+    if (this.callbacks.onBallAction) topLeft.append(tbBall);
+    topLeft.append(tbMulligan, tbStyle);
     root.appendChild(topLeft);
 
     // ── 2. TOP-CENTER: GSPro Wind Widget ──
@@ -514,6 +566,13 @@ export class FantasyHud {
     document.addEventListener(
       "keydown",
       (e) => {
+        if ((e.key === "o" || e.key === "O") && !e.metaKey && !e.ctrlKey && !e.altKey && this.callbacks.onFlyover) {
+          const el = e.target as HTMLElement | null;
+          if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+          this.callbacks.onFlyover();
+          e.stopPropagation();
+          return;
+        }
         if (e.key === "Escape") {
           if (menuPanel.classList.contains("open") || this.holePanel?.classList.contains("open")) {
             setMenuOpen(false);
@@ -714,6 +773,13 @@ export class FantasyHud {
       styleSec.append(styleSecLbl, styleRow);
       menuPanel.appendChild(styleSec);
     }
+
+    // Camera / Ball / Ball dynamics sections (rebuilt when the language or a setting changes)
+    const extra = document.createElement("div");
+    extra.style.cssText = "display:flex;flex-direction:column;gap:8px;";
+    this.extraMenuEl = extra;
+    menuPanel.appendChild(extra);
+    this.renderExtraMenu();
 
     const div2 = document.createElement("div");
     div2.className = "fg-menu-div";
@@ -958,6 +1024,138 @@ export class FantasyHud {
     if (this.holeSecLbl) this.holeSecLbl.innerHTML = ICO_FLAG + "<span>" + L("Byt hål", "Hole Select") + "</span>";
     if (this.playerSecLbl) this.playerSecLbl.innerHTML = ICO_USERS + "<span>" + L("Spelare", "Players") + "</span>";
     if (this.styleSecLbl) this.styleSecLbl.innerHTML = ICO_PALETTE + "<span>" + L("Grafikstil", "Course Style") + "</span>";
+    this.renderExtraMenu();
+  }
+
+  /** Camera, Ball and Ball dynamics sections of the menu. */
+  private renderExtraMenu(): void {
+    const host = this.extraMenuEl;
+    if (!host) return;
+    host.textContent = "";
+    const sec = (ico: string, label: string, id: string): HTMLDivElement => {
+      const el = document.createElement("div");
+      el.className = "fg-menu-sec";
+      el.dataset.fgSec = id;
+      const lbl = document.createElement("div");
+      lbl.className = "fg-menu-seclbl";
+      lbl.innerHTML = ico + "<span>" + label + "</span>";
+      el.appendChild(lbl);
+      host.appendChild(el);
+      return el;
+    };
+    const row = (parent: HTMLElement): HTMLDivElement => {
+      const r = document.createElement("div");
+      r.className = "fg-seg-row";
+      parent.appendChild(r);
+      return r;
+    };
+    const note = (parent: HTMLElement, text: string): HTMLDivElement => {
+      const n = document.createElement("div");
+      n.style.cssText = "font-size:10.5px;line-height:1.3;color:#94a3b8;padding:0 4px;";
+      n.textContent = text;
+      parent.appendChild(n);
+      return n;
+    };
+    const btn = (parent: HTMLElement, label: string, onClick: () => void, opts: { active?: boolean; disabled?: boolean; title?: string; data?: [string, string] } = {}): HTMLButtonElement => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "fg-btn" + (opts.active ? " active" : "");
+      b.textContent = label;
+      if (opts.title) b.title = opts.title;
+      if (opts.data) b.dataset[opts.data[0]] = opts.data[1];
+      if (opts.disabled) {
+        b.disabled = true;
+        b.style.opacity = "0.4";
+        b.style.pointerEvents = "none";
+      }
+      b.onclick = (e) => {
+        e.stopPropagation();
+        onClick();
+      };
+      parent.appendChild(b);
+      return b;
+    };
+
+    if (this.callbacks.onCycleCamera || this.callbacks.onFlyover) {
+      const s = sec(ICO_CAMERA, L("Kamera", "Camera"), "camera");
+      const r = row(s);
+      if (this.callbacks.onCycleCamera) btn(r, L("Byt vy", "Next view"), () => this.callbacks.onCycleCamera?.());
+      if (this.callbacks.onFlyover) {
+        btn(
+          r,
+          this.flyoverActive ? L("Till tee-vyn (O)", "Back to tee view (O)") : L("Överflygning (O)", "Flyover (O)"),
+          () => {
+            this.setMenuOpen?.(false);
+            this.callbacks.onFlyover?.();
+          },
+          { active: this.flyoverActive, data: ["fgFlyoverMenu", "1"] },
+        );
+      }
+    }
+
+    const act = this.callbacks.onBallAction;
+    if (act) {
+      const s = sec(ICO_BALL, L("Boll", "Ball"), "ball");
+      const run = (a: BallAction) => () => {
+        this.setMenuOpen?.(false);
+        act(a);
+      };
+      const r1 = row(s);
+      btn(r1, L("Slå om", "Mulligan") + (this.mulliganCount > 0 ? ` (${this.mulliganCount})` : ""), run("mulligan"), {
+        disabled: !this.canMulligan,
+        title: L("Slå om senaste slaget", "Replay the last shot"),
+        data: ["fgBallAction", "mulligan"],
+      });
+      btn(r1, L("Till fairway", "To fairway"), run("fairway"), { title: L("Flytta bollen till fairway utan plikt", "Move the ball to the fairway, no penalty"), data: ["fgBallAction", "fairway"] });
+      btn(r1, L("Till tee", "To tee"), run("tee"), { title: L("Flytta bollen tillbaka till tee", "Move the ball back to the tee"), data: ["fgBallAction", "tee"] });
+      const r2 = row(s);
+      btn(r2, L("Sidodropp +1", "Side drop +1"), run("drop-side"), { title: L("Två klubblängder åt sidan, inte närmare hål, +1 slag", "Two club lengths to the side, no nearer the hole, +1 stroke"), data: ["fgBallAction", "drop-side"] });
+      btn(r2, L("Dropp bakåt +1", "Drop back +1"), run("drop-back"), { title: L("Bakåt på flagglinjen, +1 slag", "Back on the flag line, +1 stroke"), data: ["fgBallAction", "drop-back"] });
+      const r3 = row(s);
+      btn(r3, L("Plocka upp → nästa", "Pick up → next"), run("pickup"), { title: L("Plocka upp bollen: max-score på hålet och vidare", "Pick up: the hole scores the stroke cap and play moves on"), data: ["fgBallAction", "pickup"] });
+    }
+
+    const setDyn = this.callbacks.onSetBallDynamics;
+    if (setDyn) {
+      const d = this.dynamics;
+      const s = sec(ICO_TARGET_RINGS, L("Bolldynamik", "Ball dynamics"), "dynamics");
+      note(s, L("Gravitation", "Gravity"));
+      // two rows of two: four presets with their g value do not fit the drawer side by side
+      let rg = row(s);
+      GRAVITY_PRESETS.forEach((g, i) => {
+        if (i === 2) rg = row(s);
+        btn(rg, L(GRAVITY_NAMES[g][0], GRAVITY_NAMES[g][1]).replace(" ", "\u00a0"), () => setDyn({ gravity: g }), { active: d.gravity === g, data: ["fgGravity", g] });
+      });
+      note(s, L("Förlåtelse & auto-hjälp", "Forgiveness & auto assist"));
+      const ra = row(s);
+      for (const lv of ASSIST_LEVELS) {
+        btn(ra, String(lv), () => setDyn({ assist: lv }), { active: d.assist === lv, title: L(ASSIST_NAMES[lv][0], ASSIST_NAMES[lv][1]), data: ["fgAssist", String(lv)] });
+      }
+      const blurb = note(s, L(ASSIST_NAMES[d.assist][0], ASSIST_NAMES[d.assist][1]) + " — " + L(ASSIST_BLURBS[d.assist][0], ASSIST_BLURBS[d.assist][1]));
+      blurb.style.color = "#e2e8f0";
+      blurb.dataset.fgAssistBlurb = "1";
+      note(s, L("Extra skjutkraft (% av bollfarten)", "Extra ball speed (% of measured speed)"));
+      const rb = row(s);
+      for (const pct of BOOST_STEPS) {
+        btn(rb, String(pct), () => setDyn({ boostPct: pct }), { active: d.boostPct === pct, title: pct + " %", data: ["fgBoost", String(pct)] });
+      }
+    }
+  }
+
+  setBallDynamics(d: BallDynamics): void {
+    this.dynamics = d;
+    this.renderExtraMenu();
+  }
+
+  setFlyoverActive(active: boolean): void {
+    this.flyoverActive = active;
+    this.tbFlyoverBtn?.classList.toggle("active", active);
+    this.renderExtraMenu();
+  }
+
+  setMulliganCount(count: number): void {
+    this.mulliganCount = count;
+    this.renderExtraMenu();
   }
 
   setVisualStyle(style: VisualStyle): void {
@@ -1021,6 +1219,10 @@ export class FantasyHud {
     }
     if (this.menuMulliganBtn) {
       this.menuMulliganBtn.style.display = can ? "flex" : "none";
+    }
+    if (can !== this.canMulligan) {
+      this.canMulligan = can;
+      this.renderExtraMenu();
     }
   }
 

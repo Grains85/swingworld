@@ -11,7 +11,8 @@ import { L } from "../../../i18n/index";
 import { realisticView } from "./realistic/viewState";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
-import { isKidsMode } from "../../../core/playerProfile";
+import { getProfileForgiveness } from "../../../core/playerProfile";
+import { applyAssistToLaunch, assistProfile, getBallDynamics, GRAVITY_SCALE, onBallDynamicsChange, setBallDynamics, steerTowardsPin, type AssistProfile, type BallDynamics } from "./ballDynamics";
 import { launchFromShot } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
 import { createSkyDome } from "../../../render/sky";
@@ -19,7 +20,7 @@ import { createHorizonCylinder } from "../../arena/proArenaAssets";
 import { createGolfBall } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
-import { FantasyHud, type FantasyWorldTheme } from "../fantasyHud";
+import { FantasyHud, type BallAction, type FantasyWorldTheme } from "../fantasyHud";
 import {
   advanceFantasyHole,
   advanceToNextPlayer,
@@ -85,6 +86,12 @@ export class FantasyCourseMode implements GameMode {
   private shotSidespinRpm = 0;
   private shotLieFactor = 1.0;
   private cameraPresetIdx = 0;
+  /** Forgiveness the shot in flight was struck with (levels can differ between players). */
+  private shotAssist: AssistProfile = assistProfile(1);
+  /** Running hole flyover (key O): seconds elapsed, length, and how long the last frame has been held. */
+  private flyover: { t: number; duration: number; hold: number } | null = null;
+  private mulligansTaken = 0;
+  private unsubDynamics: (() => void) | null = null;
   private readonly sunDirVec = new THREE.Vector3(0.58, 0.44, 0.44).normalize();
   private visualStyle: VisualStyle;
   private readonly horizonPanorama: THREE.Mesh;
@@ -312,7 +319,12 @@ export class FantasyCourseMode implements GameMode {
       onNudgeAim: (dir) => this.nudgeAim(dir),
       onAimToPin: () => this.resetAimToPin(),
       onCycleCamera: () => this.cycleCameraView(),
+      onFlyover: () => this.toggleFlyover(),
+      onBallAction: (action) => this.ballAction(action),
+      onSetBallDynamics: (patch) => setBallDynamics(patch),
     });
+    this.hud.setBallDynamics(getBallDynamics());
+    this.unsubDynamics = onBallDynamicsChange((d: BallDynamics) => this.hud.setBallDynamics(d));
     this.hud.setVisualStyle(this.visualStyle);
     this.hud.setSeason(getSeason(this.defaultSeason()));
     this.applyEnvironmentForVisualStyle();
@@ -339,6 +351,8 @@ export class FantasyCourseMode implements GameMode {
     this.session = createFantasySession(count, this.cfg.holes.length);
     this.roundStats.reset();
     this.mulligan = null;
+    this.mulligansTaken = 0;
+    this.hud.setMulliganCount(0);
     this.loadHole(0);
     this.hud.showTurnBanner(this.session);
     this.renderRoundStats();
@@ -686,7 +700,7 @@ export class FantasyCourseMode implements GameMode {
     const lie = this.getActiveLie();
     const surf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
     const playsLikeM = computePlaysLikeDistance(dist, elevDelta, this.wind, this.aimHeading);
-    const lieCarryPct = Math.round(this.getLieCarryFactor(surf, isKidsMode()) * 100);
+    const lieCarryPct = Math.round(this.getLieCarryFactor(surf, this.kidsRules()) * 100);
     const lieSpinPct = surf === "bunker" ? 65 : surf === "rough" ? 80 : surf === "fringe" ? 95 : 100;
     let slopeUpDeg = 0;
     let slopeRightDeg = 0;
@@ -773,8 +787,23 @@ export class FantasyCourseMode implements GameMode {
       return;
     }
 
-    const kids = isKidsMode();
-    const launch = launchFromShot(event);
+    if (this.flyover) this.stopFlyover();
+    // forgiveness level, boost and gravity picked in the in-round menu (see ballDynamics.ts)
+    const dyn = getBallDynamics();
+    const assist = assistProfile(dyn.assist);
+    this.shotAssist = assist;
+    const kids = assist.kidsRules;
+    const rawLaunch = launchFromShot(event);
+    const forgiven = getProfileForgiveness();
+    const assisted = applyAssistToLaunch(
+      rawLaunch,
+      assist,
+      dyn.boostPct,
+      GRAVITY_SCALE[dyn.gravity] * (this.cfg.gravityScale ?? 1.0),
+      Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z),
+      { direction: forgiven.directionScale, sidespin: forgiven.sidespinScale },
+    );
+    const launch = { ...rawLaunch, ballSpeedMs: assisted.ballSpeedMs, direction: assisted.direction, sidespinRpm: assisted.sidespinRpm };
     // Gentle distance assist in Barn-läge so kids reach greens cleanly on real golf courses
     const currentSurf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
     const lieFactor = this.getLieCarryFactor(currentSurf, kids);
@@ -909,6 +938,11 @@ export class FantasyCourseMode implements GameMode {
       this.stepFlight(clampedDt);
     }
 
+    if (this.flyover && !this.inFlight) {
+      this.stepFlyover(clampedDt);
+      return;
+    }
+
     // Smooth camera tracking
     if (this.inFlight) {
       const distFromStart = Math.hypot(
@@ -939,7 +973,7 @@ export class FantasyCourseMode implements GameMode {
   }
 
   private stepFlight(dt: number): void {
-    const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0);
+    const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity];
     const subSteps = 4;
     const h = dt / subSteps;
 
@@ -951,12 +985,17 @@ export class FantasyCourseMode implements GameMode {
       this.ballVel.x *= drag;
       this.ballVel.z *= drag;
       if (this.ballPos.y > this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + 0.35 && this.wind.speedMs > 0.05) {
-        const wa = computeWindAccel(this.ballVel.x, this.ballVel.z, this.wind, isKidsMode());
+        const wa = computeWindAccel(this.ballVel.x, this.ballVel.z, this.wind, this.kidsRules());
         this.ballVel.x += wa.ax * h;
         this.ballVel.z += wa.az * h;
       }
       if (this.ballPos.y > this.shotPeakY) this.shotPeakY = this.ballPos.y;
 
+      // Magnet mode: the ball is drawn towards the flag, in the air and on the ground
+      if (this.shotAssist.magnet > 0) {
+        const onGround = this.ballPos.y <= this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + 0.2;
+        steerTowardsPin(this.ballVel, this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z, this.shotAssist.magnet, h, onGround);
+      }
       this.ballPos.addScaledVector(this.ballVel, h);
 
       // Check interactive fantasy course features
@@ -981,7 +1020,7 @@ export class FantasyCourseMode implements GameMode {
           // Water hazard splash + clean drop
           this.fx.waterPlume(this.ballPos.clone());
           this.ctx.audio.waterSkip();
-          const kids = isKidsMode();
+          const kids = this.kidsRules();
           if (!kids) {
             this.getActiveLie().strokes += 1;
             this.hud.showCallout("Vattenhinder! Dropp +1 slag 🌊", "Water hazard! Drop +1 stroke 🌊");
@@ -1045,8 +1084,8 @@ export class FantasyCourseMode implements GameMode {
       const [pinX, pinZ] = this.field.pinPos;
       const distToPin = Math.hypot(this.ballPos.x - pinX, this.ballPos.z - pinZ);
       const speed = this.ballVel.length();
-      const captureR = isKidsMode() ? 0.95 : 0.48;
-      if (distToPin <= captureR && this.ballPos.y <= this.field.sampleHeight(pinX, pinZ) + 1.4 && speed < (isKidsMode() ? 14 : 6.5)) {
+      const captureR = Math.max(this.kidsRules() ? 0.95 : 0.48, this.shotAssist.captureRadiusM);
+      if (distToPin <= captureR && this.ballPos.y <= this.field.sampleHeight(pinX, pinZ) + 1.4 && speed < (this.kidsRules() ? 14 : 6.5)) {
         this.ballPos.set(pinX, this.field.sampleHeight(pinX, pinZ) + 0.08, pinZ);
         this.ballVel.set(0, 0, 0);
         {
@@ -1075,7 +1114,8 @@ export class FantasyCourseMode implements GameMode {
         this.ballPos.x > b.maxX - 4 ||
         this.ballPos.z < b.minZ + 4 ||
         this.ballPos.z > b.maxZ - 4 ||
-        this.flightTime > 16
+        // a ball on its way to the flag under the magnet is not lost, however long it takes
+        this.flightTime > (this.shotAssist.magnet > 0 ? 40 : 16)
       ) {
         this.ballPos.copy(this.safeDropPos);
         this.ballVel.set(0, 0, 0);
@@ -1115,7 +1155,7 @@ export class FantasyCourseMode implements GameMode {
       const dx = this.ballPos.x - f.worldPos.x;
       const dz = this.ballPos.z - f.worldPos.z;
       const horizD = Math.hypot(dx, dz);
-      const hitR = f.spec.kind === "wacky-robot" ? f.radius * (isKidsMode() ? 1.55 : 1.2) + 0.75 : f.radius + 0.65;
+      const hitR = f.spec.kind === "wacky-robot" ? f.radius * (this.kidsRules() ? 1.55 : 1.2) + 0.75 : f.radius + 0.65;
       if (horizD > hitR) continue;
 
       const kind = f.spec.kind;
@@ -1336,7 +1376,7 @@ export class FantasyCourseMode implements GameMode {
     }
   }
 
-  private handleHoled(viaGimme = false): void {
+  private handleHoled(viaGimme = false, pickedUp = false): void {
     this.inFlight = false;
     const lie = this.getActiveLie();
     lie.pos.copy(this.ballPos);
@@ -1350,9 +1390,17 @@ export class FantasyCourseMode implements GameMode {
       lie.bonusPoints,
     );
 
-    this.ctx.audio.treasureOpen();
-    this.fx.confettiBurst(this.ballPos.clone().add(new THREE.Vector3(0, 1.4, 0)), 56, 1.3);
-    if (viaGimme) {
+    if (pickedUp) {
+      // no fanfare for a ball that was picked up
+      this.ctx.audio.ui();
+      this.hud.showCallout(`Bollen upplockad: ${lie.strokes} slag`, `Picked up: ${lie.strokes} strokes`);
+    } else {
+      this.ctx.audio.treasureOpen();
+      this.fx.confettiBurst(this.ballPos.clone().add(new THREE.Vector3(0, 1.4, 0)), 56, 1.3);
+    }
+    if (pickedUp) {
+      // callout shown above
+    } else if (viaGimme) {
       this.hud.showCallout("GIMME! ✓ " + scoreInfo.sv, "GIMME! ✓ " + scoreInfo.en);
     } else {
       this.hud.showCallout(scoreInfo.sv, scoreInfo.en);
@@ -1439,7 +1487,7 @@ export class FantasyCourseMode implements GameMode {
     }
 
     // Max stroke cap (par + 4 in Barn, par + 5 in Vuxen) so nobody ever gets stuck
-    const maxStrokes = this.field.hole.par + (isKidsMode() ? 4 : 5);
+    const maxStrokes = this.maxStrokes();
     if (lie.strokes >= maxStrokes) {
       this.handleHoled();
       return;
@@ -1473,6 +1521,212 @@ export class FantasyCourseMode implements GameMode {
     this.hud.setCanMulligan(canMulligan);
   }
 
+  /** The family rules of the old Barn mode apply from forgiveness level 3 (Familj / Barn) upwards. */
+  private kidsRules(): boolean {
+    return assistProfile(getBallDynamics().assist).kidsRules;
+  }
+
+  /** Stroke cap on a hole (par + 4 with the family rules, par + 5 without), so nobody ever gets stuck. */
+  private maxStrokes(): number {
+    return this.field.hole.par + (this.kidsRules() ? 4 : 5);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hole flyover (GSPro "Overview"): O, or the button in the toolbar / menu
+  // ---------------------------------------------------------------------------
+
+  private toggleFlyover(): void {
+    if (this.flyover) this.stopFlyover();
+    else this.startFlyover();
+  }
+
+  private startFlyover(): void {
+    if (this.inFlight || !this.field || this.session.roundFinished) return;
+    this.flyover = { t: 0, duration: Math.min(14, Math.max(7.5, 5.5 + this.field.hole.distanceM / 42)), hold: 0 };
+    this.aimLine.visible = false;
+    this.aimChevronMesh.visible = false;
+    this.hud.setFlyoverActive(true);
+    this.hud.showCallout("Överflygning — tryck O för tee-vyn", "Flyover — press O for the tee view");
+  }
+
+  /** Straight back to the view over the ball. */
+  private stopFlyover(): void {
+    if (!this.flyover) return;
+    this.flyover = null;
+    this.hud.setFlyoverActive(false);
+    this.syncCameraToAim();
+    this.camera.position.copy(this.camTargetPos);
+    this.camCurrentLook.copy(this.camLookAt);
+    this.camera.lookAt(this.camCurrentLook);
+    this.aimChevronMesh.visible = true;
+    this.updateAimLine();
+  }
+
+  /**
+   * One frame of the flyover: the camera lifts off behind the tee, follows the centre line of the
+   * hole high over fairway, hazards and water with a slow drift from side to side, and comes down
+   * towards the green with the flag in the middle of the picture; it holds there a moment and
+   * returns to the ball.
+   */
+  private stepFlyover(dt: number): void {
+    const fo = this.flyover;
+    if (!fo) return;
+    const first = fo.t === 0;
+    fo.t += dt;
+    const u = Math.min(1, fo.t / fo.duration);
+    const e = u * u * u * (u * (u * 6 - 15) + 10);
+    const S = this.field.samples;
+    const n = S.length - 1;
+    const at = (s: number): { x: number; z: number; tx: number; tz: number } => {
+      const f = Math.min(1, Math.max(0, s)) * n;
+      const i = Math.min(n - 1, Math.floor(f));
+      const k = f - i;
+      return { x: S[i].x + (S[i + 1].x - S[i].x) * k, z: S[i].z + (S[i + 1].z - S[i].z) * k, tx: S[i].tx, tz: S[i].tz };
+    };
+    const sm = (a: number, b: number, x: number): number => {
+      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    const p = at(e * 0.84);
+    const back = 15 * (1 - sm(0, 0.3, u));
+    const drift = Math.sin(u * Math.PI * 2) * Math.min(9, this.field.hole.fairwayWidth * 0.3);
+    const cx = p.x - p.tx * back - p.tz * drift;
+    const cz = p.z - p.tz * back + p.tx * drift;
+    // high over the middle of the hole, low at both ends; always clear of the ground ahead
+    const lift = 7 + 15 * Math.sin(Math.PI * u) * Math.min(1, this.field.hole.distanceM / 180 + 0.35);
+    const ground = Math.max(this.field.sampleHeight(cx, cz), this.field.sampleHeight(cx + p.tx * 12, cz + p.tz * 12));
+    const ahead = at(Math.min(1, e * 0.84 + 0.27));
+    const [pinX, pinZ] = this.field.pinPos;
+    const toPin = sm(0.5, 0.95, u);
+    const lx = ahead.x + (pinX - ahead.x) * toPin;
+    const lz = ahead.z + (pinZ - ahead.z) * toPin;
+    const k = first ? 1 : 1 - Math.exp(-5 * dt);
+    this.camTargetPos.set(cx, ground + lift, cz);
+    this.camLookAt.set(lx, this.field.sampleHeight(lx, lz) + 1.2, lz);
+    this.camera.position.lerp(this.camTargetPos, k);
+    this.camCurrentLook.lerp(this.camLookAt, k);
+    this.camera.lookAt(this.camCurrentLook);
+    if (u >= 1) {
+      fo.hold += dt;
+      if (fo.hold > 1.6) this.stopFlyover();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ball actions (menu section "Boll")
+  // ---------------------------------------------------------------------------
+
+  private ballAction(action: BallAction): void {
+    if (this.inFlight || this.session.roundFinished || !this.field) return;
+    if (this.flyover) this.stopFlyover();
+    if (action === "mulligan") {
+      this.takeMulligan();
+      return;
+    }
+    const lie = this.getActiveLie();
+    if (lie.holed) return;
+    const hole = this.field.hole;
+    const [pinX, pinZ] = this.field.pinPos;
+    const playable = (x: number, z: number): boolean => {
+      const b = this.field.bounds;
+      if (x < b.minX + 6 || x > b.maxX - 6 || z < b.minZ + 6 || z > b.maxZ - 6) return false;
+      const surf = this.field.sampleSurface(x, z);
+      return surf !== "water" && surf !== "bunker" && surf !== "cliff";
+    };
+    const place = (x: number, z: number, penalty: number, sv: string, en: string): void => {
+      lie.pos.set(x, this.field.sampleHeight(x, z) + 0.16, z);
+      lie.strokes += penalty;
+      this.mulligan = null;
+      this.tracer.clear();
+      this.hud.hideShotTelemetry();
+      this.syncBallToActivePlayer(true);
+      this.hud.sync(this.session);
+      this.renderRoundStats();
+      this.hud.showCallout(sv, en);
+    };
+    const bx = lie.pos.x;
+    const bz = lie.pos.z;
+    if (action === "tee") {
+      place(hole.teePos[0], hole.teePos[1], 0, "Bollen tillbaka på tee", "Ball back on the tee");
+    } else if (action === "fairway") {
+      const here = this.field.sampleSurface(bx, bz);
+      if (here === "fairway" || here === "green" || here === "fringe") {
+        this.hud.showCallout("Bollen ligger redan på klippt gräs", "The ball already lies on mown grass");
+        return;
+      }
+      // the nearest point of the centre line that is fairway: start abreast of the ball and walk
+      // back towards the tee past greens, sand and water
+      const S = this.field.samples;
+      let near = 0;
+      let best = Infinity;
+      for (let i = 0; i < S.length; i++) {
+        const d = (S[i].x - bx) * (S[i].x - bx) + (S[i].z - bz) * (S[i].z - bz);
+        if (d < best) {
+          best = d;
+          near = i;
+        }
+      }
+      let pick = -1;
+      for (let i = near; i >= 0; i--) {
+        if (this.field.sampleSurface(S[i].x, S[i].z) === "fairway") {
+          pick = i;
+          break;
+        }
+      }
+      if (pick < 0) place(hole.teePos[0], hole.teePos[1], 0, "Bollen tillbaka på tee", "Ball back on the tee");
+      else place(S[pick].x, S[pick].z, 0, "Bollen flyttad till fairway", "Ball moved to the fairway");
+    } else if (action === "drop-side") {
+      // two club lengths to the side, towards the hole's centre line, never nearer the flag
+      const cl = this.field.closestOnCenterline(bx, bz);
+      let dx = cl.alongX - bx;
+      let dz = cl.alongZ - bz;
+      const toPinL = Math.hypot(pinX - bx, pinZ - bz) || 1;
+      const px = (pinX - bx) / toPinL;
+      const pz = (pinZ - bz) / toPinL;
+      const along = dx * px + dz * pz;
+      dx -= px * along;
+      dz -= pz * along;
+      let l = Math.hypot(dx, dz);
+      if (l < 0.2) {
+        dx = -pz;
+        dz = px;
+        l = 1;
+      }
+      dx /= l;
+      dz /= l;
+      let x = bx + dx * 2;
+      let z = bz + dz * 2;
+      for (let i = 0; i < 12 && !playable(x, z); i++) {
+        x += dx * 2;
+        z += dz * 2;
+      }
+      if (!playable(x, z)) return;
+      place(x, z, 1, "Sidodropp: +1 slag", "Side drop: +1 stroke");
+    } else if (action === "drop-back") {
+      // back on the line from the flag through the ball
+      const l = Math.hypot(bx - pinX, bz - pinZ) || 1;
+      const dx = (bx - pinX) / l;
+      const dz = (bz - pinZ) / l;
+      let x = bx + dx * 10;
+      let z = bz + dz * 10;
+      for (let i = 0; i < 16 && !playable(x, z); i++) {
+        x += dx * 5;
+        z += dz * 5;
+      }
+      if (!playable(x, z)) return;
+      place(x, z, 1, "Dropp bakåt på flagglinjen: +1 slag", "Drop back on the flag line: +1 stroke");
+    } else if (action === "pickup") {
+      // pick up: the hole goes down as the stroke cap and play moves on
+      lie.strokes = Math.max(lie.strokes, this.maxStrokes());
+      this.shotBonusPoints = 0;
+      this.ballPos.copy(lie.pos);
+      this.mulligan = null;
+      this.hud.hideShotTelemetry();
+      this.handleHoled(false, true);
+      this.renderRoundStats();
+    }
+  }
+
   /** Replay the last shot from where it was hit (single player rounds). */
   private takeMulligan(): void {
     const m = this.mulligan;
@@ -1487,6 +1741,8 @@ export class FantasyCourseMode implements GameMode {
     active.score = m.score;
     this.roundStats.undoLast();
     this.mulligan = null;
+    this.mulligansTaken++;
+    this.hud.setMulliganCount(this.mulligansTaken);
     this.tracer.clear();
     this.hud.hideShotTelemetry();
     this.syncBallToActivePlayer(true);
@@ -1536,6 +1792,8 @@ export class FantasyCourseMode implements GameMode {
     this.tracer.dispose();
     this.hud.dispose();
     this.realisticSky.dispose();
+    this.unsubDynamics?.();
+    this.unsubDynamics = null;
     this.statsEl?.remove();
     this.statsEl = null;
     this.realistic.dispose();
