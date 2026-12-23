@@ -456,6 +456,8 @@ export class BossBattleMode implements GameMode {
   private totalHits = 0;
   private totalCrits = 0;
   private bestShotDmg = 0;
+  private missStreak = 0;
+  private magnetTargetZone: ZoneRuntime | null = null;
   private lastShotStats: BossShotStats | null = null;
   private shotPeakY = 0;
   private shotBallSpeedMs = 0;
@@ -569,6 +571,8 @@ export class BossBattleMode implements GameMode {
     this.totalHits = 0;
     this.totalCrits = 0;
     this.bestShotDmg = 0;
+    this.missStreak = 0;
+    this.magnetTargetZone = null;
     this.lastShotStats = null;
     this.initPlayers();
 
@@ -1678,6 +1682,7 @@ export class BossBattleMode implements GameMode {
     this.resetTimer = 0;
     this.ballMesh.position.set(0, 0.14, 0);
     this.ballMesh.visible = true;
+    this.magnetTargetZone = null;
   }
 
   onBallReady(_event: BallReadyEvent): void {
@@ -1695,20 +1700,36 @@ export class BossBattleMode implements GameMode {
 
     let ballSpeedMs = launch.ballSpeedMs;
     let launchAngle = launch.launchAngle;
+    let direction = launch.direction;
     const backspinRpm = launch.backspinRpm;
     const sidespinRpm = launch.sidespinRpm;
+    this.magnetTargetZone = null;
 
-    // Gentle distance assist in Kids mode so young golfers can comfortably reach the 100-125m boss
-    if (kids && ballSpeedMs < 46) {
-      ballSpeedMs = Math.min(54, ballSpeedMs * 1.28 + 10);
-      launchAngle = Math.max(launchAngle, 0.28);
+    if (kids) {
+      // Very forgiving Kids mode (~52% off-center dampening + carry assist so young players reach the boss)
+      direction *= 0.48;
+      if (ballSpeedMs < 48) {
+        ballSpeedMs = Math.min(56, ballSpeedMs * 1.32 + 12);
+        launchAngle = Math.max(launchAngle, 0.28);
+      }
+      // Miss-streak pity/magnet assist: after 2 consecutive misses, smoothly curve next shot into active weak spot!
+      if (this.missStreak >= 2) {
+        const target = this.zones[this.activeZoneIndex] ?? this.zones[0] ?? null;
+        if (target) {
+          this.magnetTargetZone = target;
+          const targetDir = Math.atan2(target.worldPos.x, Math.max(10, -target.worldPos.z));
+          direction = direction * 0.35 + targetDir * 0.65;
+          ballSpeedMs = Math.max(ballSpeedMs, 52);
+          launchAngle = Math.max(launchAngle, 0.30);
+        }
+      }
     }
 
     this.ballState = createBallState(
       { x: 0, y: 0.14, z: 0 },
       ballSpeedMs,
       launchAngle,
-      launch.direction,
+      direction,
       backspinRpm,
       sidespinRpm,
     );
@@ -1779,7 +1800,9 @@ export class BossBattleMode implements GameMode {
       if (player) player.hits++;
     }
 
+    this.magnetTargetZone = null;
     if (damage > 0) {
+      this.missStreak = 0;
       this.bossHp = Math.max(0, this.bossHp - damage);
       this.bossFlinch = hitType === "crit" ? 1.0 : 0.65;
       if (damage > this.bestShotDmg) this.bestShotDmg = damage;
@@ -1822,6 +1845,7 @@ export class BossBattleMode implements GameMode {
         this.showCallout(L("⚡ FAS 2 — RASANDE!", "⚡ PHASE 2 — ENRAGED!"), "phase", 2.8);
       }
     } else {
+      this.missStreak++;
       this.ctx.audio.bounce(0.5);
       this.showCallout(L("Sikte nästa! Sikta mot gul ×2-ring", "Close! Aim for the gold ×2 ring"), "normal", 2.0);
     }
@@ -1976,6 +2000,21 @@ export class BossBattleMode implements GameMode {
       this.prevBallPos.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
 
       const res = stepBall(this.ballState, safeDt, 0.03);
+      if (kids && this.magnetTargetZone && this.ballState) {
+        const tz = this.magnetTargetZone.worldPos;
+        const toX = tz.x - this.ballState.pos.x;
+        const toY = tz.y - this.ballState.pos.y;
+        const toZ = tz.z - this.ballState.pos.z;
+        const dist = Math.hypot(toX, toY, toZ);
+        if (dist > 0.5) {
+          const spd = Math.max(40, Math.hypot(this.ballState.vel.x, this.ballState.vel.y, this.ballState.vel.z));
+          const blend = Math.min(1, safeDt * (dist < 45 ? 7.5 : 3.4));
+          this.ballState.vel.x += ((toX / dist) * spd - this.ballState.vel.x) * blend;
+          this.ballState.vel.y += ((toY / dist) * spd - this.ballState.vel.y) * blend;
+          this.ballState.vel.z += ((toZ / dist) * spd - this.ballState.vel.z) * blend;
+          this.ballState.airborne = true;
+        }
+      }
       const currPos = new THREE.Vector3(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
       this.ballMesh.position.copy(currPos);
       if (currPos.y > this.shotPeakY) this.shotPeakY = currPos.y;
@@ -1989,7 +2028,7 @@ export class BossBattleMode implements GameMode {
       let hitResolved = false;
       const orderedZones = [...this.zones].sort((a, b) => Number(b.isActiveWeakness) - Number(a.isActiveWeakness));
       for (const z of orderedZones) {
-        const hitR = (kids ? z.def.radiusKids : z.def.radiusAdult) + 0.65;
+        const hitR = kids ? z.def.radiusKids * 1.52 + 0.8 : z.def.radiusAdult + 0.65;
         const { distSq, closest } = segmentToPointDistSq(this.prevBallPos, currPos, z.worldPos);
         if (distSq <= hitR * hitR) {
           this.resolveImpact(z.isActiveWeakness ? "crit" : "zone", closest, z);
@@ -2001,7 +2040,7 @@ export class BossBattleMode implements GameMode {
       // Check collision against full-height boss body (y = 0..30m so stingers hitting legs/torso always register)
       if (!hitResolved) {
         const bodyZ = -def.distanceM;
-        const bodyR = def.bodyRadius + (kids ? 2.5 : 1.0);
+        const bodyR = kids ? def.bodyRadius * 1.55 + 3.5 : def.bodyRadius + 1.0;
         const crossedBossPlane = (this.prevBallPos.z >= bodyZ - bodyR * 0.5 && currPos.z <= bodyZ + bodyR * 0.5);
         const dx = currPos.x - swayX;
         const dz = currPos.z - bodyZ;
