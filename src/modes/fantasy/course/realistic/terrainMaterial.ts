@@ -1,0 +1,249 @@
+import * as THREE from "three";
+import { TERRAIN_LAYERS, TERRAIN_LAYER_MEAN } from "./assetManifest";
+import type { RealisticGroundData } from "./groundData";
+import { getTerrainLayerTextures } from "./terrainTextures";
+
+// ============================================================================
+// Multi-layer photo-PBR terrain splatting for the Realistic renderer.
+// Seven scanned materials are blended per pixel from continuous surface fields:
+// mown fairway / fringe / green / tee, first cut, leafy rough, dry fescue,
+// autumn forest floor, bunker sand, wet shoreline pebbles and dark lake mud.
+// ============================================================================
+
+export const GROUND_NOISE_GLSL = /* glsl */ `
+float gHash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float gNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), u.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float gFbm(vec2 p) {
+  return gNoise(p) * 0.55 + gNoise(p * 2.13 + 17.3) * 0.3 + gNoise(p * 4.37 + 5.1) * 0.15;
+}
+`;
+
+const FRAG_PARS = /* glsl */ `
+uniform sampler2D tSplatA;
+uniform sampler2D tSplatB;
+uniform highp sampler2DArray tLayerAlbedo;
+uniform highp sampler2DArray tLayerNR;
+uniform highp sampler2DArray tLayerAOH;
+uniform vec4 uGroundRect;
+uniform float uWaterLevel;
+uniform float uHasWater;
+uniform float uFringeNorm;
+uniform vec2 uStripeDir;
+uniform vec3 uLayerMean[7];
+uniform float uLayerTile[7];
+varying vec3 vTerrainWPos;
+varying vec3 vTerrainWNormal;
+${GROUND_NOISE_GLSL}
+vec3 terrainRetint(vec3 tex, vec3 mean, vec3 target, float keepHue) {
+  float l = dot(tex, vec3(0.3, 0.59, 0.11));
+  float lm = dot(mean, vec3(0.3, 0.59, 0.11));
+  vec3 ratio = mix(vec3(l / lm), tex / mean, keepHue);
+  return target * ratio;
+}
+`;
+
+const FRAG_MAP = /* glsl */ `
+  vec3 terrN = normalize(vTerrainWNormal);
+  vec2 wxz = vTerrainWPos.xz;
+  float camDist = length(vViewPosition);
+  vec2 suv = (wxz - uGroundRect.xy) * uGroundRect.zw;
+  vec4 splA = texture2D(tSplatA, suv);
+  vec4 splB = texture2D(tSplatB, suv);
+  float nLow = gFbm(wxz * 0.17);
+  float nMid = gFbm(wxz * 1.1 + 31.7);
+  float nHi = gNoise(wxz * 7.0 + 3.3);
+  float nMacro = gFbm(wxz * 0.031 + 11.0);
+
+  // ---- surface classification from continuous fields (crisp, organically broken edges) ----
+  float fwSd = splA.r + (nLow - 0.5) * 1.5 + (nMid - 0.5) * 0.4 + (nHi - 0.5) * 0.07;
+  float wFair = 1.0 - smoothstep(-0.045, 0.045, fwSd);
+  float semiSd = fwSd - 2.3 - (nLow - 0.5) * 1.2;
+  float wSemi = 1.0 - smoothstep(-0.07, 0.07, semiSd);
+  float gN = splA.g + (nMid - 0.5) * 0.012;
+  float wGreen = 1.0 - smoothstep(0.996, 1.004, gN);
+  float wFringe = 1.0 - smoothstep(1.0 + uFringeNorm - 0.006, 1.0 + uFringeNorm + 0.006, gN);
+  float wTee = 1.0 - smoothstep(-0.05, 0.05, splA.a);
+  float bN = splA.b + (nMid - 0.5) * 0.07 + (nHi - 0.5) * 0.025;
+  float wSand = 1.0 - smoothstep(0.975, 0.995, bN);
+  float mown = max(max(wFair, wFringe), max(wGreen, wTee));
+  float hWater = vTerrainWPos.y - uWaterLevel;
+  float wPeb = uHasWater * (1.0 - smoothstep(0.12, 0.85, hWater + (nMid - 0.5) * 0.5 + (nHi - 0.5) * 0.12));
+  float wMud = uHasWater * (1.0 - smoothstep(-0.9, -0.2, hWater + (nMid - 0.5) * 0.35));
+  float forest = splB.r;
+  float wFor = smoothstep(0.4, 0.85, forest + (nMid - 0.5) * 0.5 + (nHi - 0.5) * 0.14) * 0.8;
+  float wFes = smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gFbm(wxz * 0.09 + 77.0)) * 0.6;
+
+  float lw[7];
+  lw[1] = (1.0 - wFes) * (1.0 - wFor);
+  lw[2] = wFes * (1.0 - wFor);
+  lw[3] = wFor;
+  lw[0] = mown;
+  float keep = 1.0 - mown;
+  lw[1] *= keep; lw[2] *= keep; lw[3] *= keep;
+  keep = 1.0 - wSand;
+  lw[0] *= keep; lw[1] *= keep; lw[2] *= keep; lw[3] *= keep;
+  lw[4] = wSand;
+  keep = 1.0 - wPeb;
+  lw[0] *= keep; lw[1] *= keep; lw[2] *= keep; lw[3] *= keep; lw[4] *= keep;
+  lw[5] = wPeb;
+  keep = 1.0 - wMud;
+  lw[0] *= keep; lw[1] *= keep; lw[2] *= keep; lw[3] *= keep; lw[4] *= keep; lw[5] *= keep;
+  lw[6] = wMud;
+
+  // ---- mowing pattern ----
+  float stripeC = dot(wxz, uStripeDir);
+  float stripeFair = smoothstep(-0.16, 0.16, sin(stripeC * 0.698));          // ~4.5 m bands
+  float stripeGreen = smoothstep(-0.2, 0.2, sin(stripeC * 1.75));            // ~1.8 m bands
+  float stripe = mix(stripeFair, stripeGreen, max(wGreen, wTee));
+
+  // ---- sample the active layers ----
+  vec3 tAlb = vec3(0.0);
+  vec2 tNrm = vec2(0.0);
+  float tRough = 0.0;
+  float tAo = 0.0;
+  float farMix = smoothstep(14.0, 70.0, camDist) * 0.5;
+  for (int i = 0; i < 7; i++) {
+    float w = lw[i];
+    if (w < 0.004) continue;
+    float tile = uLayerTile[i];
+    if (i == 0) tile *= mix(1.0, 0.62, max(wGreen, wTee));
+    vec2 uv = wxz / tile;
+    vec2 ddx = dFdx(uv);
+    vec2 ddy = dFdy(uv);
+    float fl = float(i);
+    vec3 alb = textureGrad(tLayerAlbedo, vec3(uv, fl), ddx, ddy).rgb;
+    vec2 uv2 = mat2(0.7986, -0.6018, 0.6018, 0.7986) * uv * 0.37 + 0.37;
+    if (farMix > 0.01) {
+      vec3 alb2 = textureGrad(tLayerAlbedo, vec3(uv2, fl), ddx * 0.37, ddy * 0.37).rgb;
+      alb = mix(alb, alb2, farMix);
+    }
+    vec3 nr = textureGrad(tLayerNR, vec3(uv, fl), ddx, ddy).rgb;
+    vec2 aoh = textureGrad(tLayerAOH, vec3(uv, fl), ddx, ddy).rg;
+    vec3 mean = uLayerMean[i];
+    float nScale = 1.0;
+    if (i == 0) {
+      // mown turf: fairway / fringe / green / tee share the scan but get their own cut colour
+      vec3 target = vec3(0.058, 0.106, 0.019);
+      target = mix(target, vec3(0.06, 0.12, 0.03), wFringe * (1.0 - wFair));
+      target = mix(target, vec3(0.068, 0.135, 0.036), wGreen);
+      target = mix(target, vec3(0.058, 0.118, 0.03), wTee);
+      target *= mix(0.85, 1.15, stripe);
+      target *= vec3(1.0 + (nMacro - 0.5) * 0.22, 1.0 + (nMacro - 0.5) * 0.1, 1.0);
+      alb = terrainRetint(alb, mean, target, 0.42);
+      nScale = mix(0.75, 0.35, max(wGreen, wTee));
+      nr.b = mix(0.74, 0.82, stripe);
+    } else if (i == 1) {
+      vec3 target = mix(vec3(0.056, 0.084, 0.026), vec3(0.052, 0.094, 0.025), wSemi);
+      target *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
+      vec3 tinted = terrainRetint(alb, mean, target, 0.55);
+      // keep fallen leaves / dry blades of the scan showing through in the deeper rough
+      float leafKeep = (1.0 - wSemi) * smoothstep(0.42, 0.7, nMid) * 0.55;
+      alb = mix(tinted, alb * 0.4, leafKeep);
+      nr.b = min(1.0, nr.b + 0.18);
+    } else if (i == 2) {
+      alb *= vec3(0.5, 0.48, 0.4) * (0.85 + nMacro * 0.3);
+    } else if (i == 3) {
+      alb *= vec3(0.6, 0.54, 0.48) * (0.8 + nMacro * 0.4);
+    } else if (i == 4) {
+      alb = terrainRetint(alb, mean, vec3(0.50, 0.435, 0.315), 0.6);
+      nScale = 0.8;
+    } else if (i == 5) {
+      alb *= 0.86;
+    } else {
+      alb *= 1.5;
+    }
+    tAlb += alb * w;
+    tNrm += (nr.rg * 2.0 - 1.0) * nScale * w;
+    tRough += nr.b * w;
+    tAo += aoh.r * w;
+  }
+  float wSum = lw[0] + lw[1] + lw[2] + lw[3] + lw[4] + lw[5] + lw[6];
+  tAlb /= wSum; tNrm /= wSum; tRough /= wSum; tAo /= wSum;
+
+  // cut line: the taller first cut / rough shades the edge of the lower mown turf
+  float cutShade = (1.0 - mown) * exp(-pow(max(fwSd, 0.0) / 0.22, 2.0)) * (1.0 - wSand);
+  cutShade = max(cutShade, wSemi * (1.0 - mown) * exp(-pow(max(semiSd + 2.3, 0.0) / 0.22, 2.0)) * 0.0);
+  tAo *= 1.0 - 0.3 * cutShade;
+  // bunker lip contact shadow
+  tAo *= 1.0 - 0.35 * (1.0 - wSand) * (1.0 - smoothstep(0.995, 1.06, bN));
+
+  // wet shoreline & lake bed
+  float wet = uHasWater * (1.0 - smoothstep(0.03, 0.6, hWater + (nMid - 0.5) * 0.2));
+  tAlb *= mix(1.0, 0.46, wet);
+  tRough = mix(tRough, 0.2, wet * 0.85);
+  float under = uHasWater * clamp(-hWater, 0.0, 6.0);
+  tAlb *= exp(-under * vec3(0.55, 0.3, 0.26));
+
+  // sky light is blocked under the tree canopies
+  tAlb *= mix(1.0, 0.7, smoothstep(0.2, 0.85, forest));
+  diffuseColor.rgb = tAlb * mix(1.0, tAo, 0.75);
+  float terrNormalFade = 1.0 - smoothstep(45.0, 170.0, camDist) * 0.75;
+  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade);
+  float terrRoughness = clamp(tRough, 0.12, 1.0);
+`;
+
+export type TerrainMaterialHandle = {
+  material: THREE.MeshStandardMaterial;
+  dispose(): void;
+};
+
+/** Tile size (metres) of each photo material, tuned to the real footprint of the scans. */
+const LAYER_TILE_M: Record<(typeof TERRAIN_LAYERS)[number], number> = {
+  fairway: 1.15,
+  rough: 2.1,
+  fescue: 2.4,
+  forest: 2.6,
+  sand: 2.3,
+  pebbles: 2.2,
+  mud: 2.6,
+};
+
+export function createRealisticTerrainMaterial(ground: RealisticGroundData): TerrainMaterialHandle {
+  const layers = getTerrainLayerTextures();
+  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0 });
+  material.envMapIntensity = 1.0;
+  const uniforms = {
+    tSplatA: { value: ground.splatA },
+    tSplatB: { value: ground.splatB },
+    tLayerAlbedo: { value: layers.albedo },
+    tLayerNR: { value: layers.nr },
+    tLayerAOH: { value: layers.aoh },
+    uGroundRect: { value: ground.rect },
+    uWaterLevel: { value: ground.waterLevel },
+    uHasWater: { value: ground.hasWater ? 1 : 0 },
+    uFringeNorm: { value: ground.fringeNorm },
+    uStripeDir: { value: ground.stripeDir },
+    uLayerMean: { value: TERRAIN_LAYERS.map((n) => new THREE.Vector3(...TERRAIN_LAYER_MEAN[n])) },
+    uLayerTile: { value: TERRAIN_LAYERS.map((n) => LAYER_TILE_M[n]) },
+  };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vTerrainWPos;\nvarying vec3 vTerrainWNormal;")
+      .replace(
+        "#include <worldpos_vertex>",
+        "#include <worldpos_vertex>\nvTerrainWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvTerrainWNormal = normalize(mat3(modelMatrix) * objectNormal);",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\n" + FRAG_PARS)
+      .replace("#include <map_fragment>", FRAG_MAP)
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = terrRoughness;")
+      .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
+  };
+  material.customProgramCacheKey = () => "realistic-terrain-v1";
+  return {
+    material,
+    dispose() {
+      material.dispose();
+    },
+  };
+}

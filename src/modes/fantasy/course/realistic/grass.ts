@@ -1,0 +1,330 @@
+import * as THREE from "three";
+import type { RealisticGroundData } from "./groundData";
+import { GROUND_NOISE_GLSL } from "./terrainMaterial";
+import { REALISTIC_SKY } from "./assetManifest";
+import { realisticView } from "./viewState";
+
+// ============================================================================
+// Camera-centred instanced 3D grass for the Realistic renderer.
+// Two wrap-around rings of tufts (74 000 instances, every blade real geometry)
+// follow the camera so any lie on the course is surrounded by grass:
+//   near ring : fine blades, 7.5 cm lattice, out to ~10 m ahead
+//   mid ring  : coarser tufts, 20 cm lattice, out to ~35 m ahead
+// The rings are pushed forward along the view direction so the instances are spent where
+// the camera is looking instead of behind it.
+// Blade height / colour / density are read in the vertex shader from the same
+// ground fields as the terrain shader, so the mown fairway edge, first cut,
+// rough, fescue, bunker lips and the lake shore all line up exactly.
+// ============================================================================
+
+type RingSpec = {
+  patch: number;
+  spacing: number;
+  blades: number;
+  segments: number;
+  bladeWidth: number;
+  tuftRadius: number;
+  heightMul: number;
+  /** fade the mown-turf micro blades out at this distance */
+  mownFar: number;
+  innerFade: number;
+};
+
+const NEAR: RingSpec = { patch: 12.0, spacing: 0.075, blades: 5, segments: 3, bladeWidth: 0.0062, tuftRadius: 0.045, heightMul: 1.0, mownFar: 7.0, innerFade: 0.0 };
+const MID: RingSpec = { patch: 44.0, spacing: 0.2, blades: 4, segments: 2, bladeWidth: 0.012, tuftRadius: 0.12, heightMul: 1.12, mownFar: 0.0, innerFade: 4.5 };
+
+function buildTuftGeometry(spec: RingSpec, seed: number): THREE.InstancedBufferGeometry {
+  let s = seed;
+  const rnd = (): number => {
+    s = (s * 16807) % 2147483647;
+    return s / 2147483647;
+  };
+  const shape: number[] = [];
+  const blade: number[] = [];
+  const index: number[] = [];
+  const position: number[] = [];
+  for (let b = 0; b < spec.blades; b++) {
+    const ang = rnd() * Math.PI * 2;
+    const rad = Math.sqrt(rnd());
+    const ox = Math.cos(ang) * rad;
+    const oz = Math.sin(ang) * rad;
+    const yaw = rnd() * Math.PI * 2;
+    const hMul = 0.62 + rnd() * 0.6;
+    const base = shape.length / 2;
+    for (let i = 0; i <= spec.segments; i++) {
+      const t = i / spec.segments;
+      if (i === spec.segments) {
+        shape.push(0, 1);
+        blade.push(ox, oz, yaw, hMul);
+        position.push(0, 0, 0);
+      } else {
+        shape.push(-1, t, 1, t);
+        blade.push(ox, oz, yaw, hMul, ox, oz, yaw, hMul);
+        position.push(0, 0, 0, 0, 0, 0);
+      }
+    }
+    for (let i = 0; i < spec.segments - 1; i++) {
+      const a = base + i * 2;
+      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const last = base + (spec.segments - 1) * 2;
+    index.push(last, last + 1, last + 2);
+  }
+  const n = Math.round(spec.patch / spec.spacing);
+  const cells = new Float32Array(n * n * 2);
+  let k = 0;
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      cells[k++] = (i + 0.5) * spec.spacing;
+      cells[k++] = (j + 0.5) * spec.spacing;
+    }
+  }
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geo.setAttribute("aShape", new THREE.Float32BufferAttribute(shape, 2));
+  geo.setAttribute("aBlade", new THREE.Float32BufferAttribute(blade, 4));
+  geo.setAttribute("aCell", new THREE.InstancedBufferAttribute(cells, 2));
+  geo.setIndex(index);
+  geo.instanceCount = n * n;
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+  return geo;
+}
+
+const VERT_PARS = /* glsl */ `
+attribute vec2 aShape;
+attribute vec4 aBlade;
+attribute vec2 aCell;
+uniform vec3 uGrassCam;
+uniform vec3 uTrueCam;
+uniform float uPatch;
+uniform float uSpacing;
+uniform float uBladeWidth;
+uniform float uTuftRadius;
+uniform float uHeightMul;
+uniform float uMownFar;
+uniform float uInnerFade;
+uniform sampler2D tHeight;
+uniform vec4 uHeightUv;
+uniform float uHeightBase;
+uniform sampler2D tSplatA;
+uniform sampler2D tSplatB;
+uniform vec4 uGroundRect;
+uniform float uWaterLevel;
+uniform float uHasWater;
+uniform float uFringeNorm;
+uniform float uTime;
+uniform vec3 uWind;
+uniform vec2 uStripeDir;
+varying vec3 vBladeCol;
+varying float vBladeT;
+${GROUND_NOISE_GLSL}
+`;
+
+const VERT_MAIN = /* glsl */ `
+vec3 grassPos;
+vec3 objectNormal;
+{
+  vec2 rel = mod(aCell - uGrassCam.xz + uPatch * 0.5, uPatch) - uPatch * 0.5;
+  vec2 cellW = uGrassCam.xz + rel;
+  vec2 cellId = floor(cellW / uSpacing + 0.5);
+  float r1 = gHash(cellId);
+  float r2 = gHash(cellId + 17.13);
+  float r3 = gHash(cellId + 39.71);
+  float r4 = gHash(cellId + 71.37);
+  vec2 tuftC = cellW + (vec2(r1, r2) - 0.5) * uSpacing * 0.96;
+  vec2 root = tuftC + aBlade.xy * uTuftRadius;
+  float h = texture2D(tHeight, root * uHeightUv.xy + uHeightUv.zw).r + uHeightBase;
+  vec2 suv = (tuftC - uGroundRect.xy) * uGroundRect.zw;
+  vec4 sa = texture2D(tSplatA, suv);
+  vec4 sb = texture2D(tSplatB, suv);
+  float inside = step(0.0, suv.x) * step(suv.x, 1.0) * step(0.0, suv.y) * step(suv.y, 1.0);
+
+  float nLow = gFbm(tuftC * 0.17);
+  float nMid = gFbm(tuftC * 1.1 + 31.7);
+  float nMacro = gFbm(tuftC * 0.031 + 11.0);
+  float fwSd = sa.r + (nLow - 0.5) * 1.5 + (nMid - 0.5) * 0.4;
+  float wFair = 1.0 - smoothstep(-0.02, 0.06, fwSd);
+  float semiSd = fwSd - 2.3 - (nLow - 0.5) * 1.2;
+  float wSemi = 1.0 - smoothstep(-0.05, 0.12, semiSd);
+  float gN = sa.g;
+  float wGreen = 1.0 - smoothstep(0.99, 1.01, gN);
+  float wFringe = 1.0 - smoothstep(1.0 + uFringeNorm - 0.01, 1.0 + uFringeNorm + 0.01, gN);
+  float wTee = 1.0 - smoothstep(-0.05, 0.08, sa.a);
+  float bN = sa.b + (nMid - 0.5) * 0.07;
+  float mown = max(max(wFair, wFringe), wTee);
+  float hWater = h - uWaterLevel;
+  float shore = uHasWater * (1.0 - smoothstep(0.5, 1.5, hWater)) * step(0.1, hWater);
+  float forest = sb.r;
+  float wFes = smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gFbm(tuftC * 0.09 + 77.0)) * 0.6;
+
+  float ringD = length(rel);
+  float camD = length(tuftC - uTrueCam.xz);
+  // --- blade height by surface ---
+  float roughH = mix(0.085, 0.19, r3) * mix(0.75, 1.25, nMid);
+  roughH = mix(roughH, mix(0.3, 0.56, r4), wFes);
+  roughH = mix(roughH, 0.068 + r3 * 0.03, wSemi);
+  float lip = (1.0 - smoothstep(1.0, 1.16, bN)) * step(0.995, bN);
+  roughH = mix(roughH, 0.17 + r3 * 0.1, lip);
+  roughH = mix(roughH, mix(0.32, 0.78, r4), shore * step(0.35, r1));
+  roughH *= mix(1.0, 0.7, smoothstep(0.3, 0.8, forest));
+  float mownH = (0.026 + r3 * 0.014) * (1.0 - smoothstep(uMownFar * 0.45, uMownFar, camD)) * step(0.5, uMownFar);
+  float bladeH = mix(roughH, mownH, mown);
+  // remove blades on greens, sand, water and thin them on the forest floor
+  bladeH *= 1.0 - wGreen;
+  bladeH *= smoothstep(0.985, 1.02, bN);
+  bladeH *= uHasWater > 0.5 ? smoothstep(0.02, 0.22, hWater) : 1.0;
+  bladeH *= step(r2, 1.0 - 0.6 * smoothstep(0.3, 0.75, forest));
+  bladeH *= inside;
+  // ring fades
+  float edge = 1.0 - smoothstep(0.72, 0.97, ringD / (uPatch * 0.5));
+  float innerF = uInnerFade > 0.0 ? smoothstep(uInnerFade * 0.35, uInnerFade, camD) * 0.75 + 0.25 : 1.0;
+  bladeH *= edge * uHeightMul * aBlade.w * mix(1.0, innerF, 1.0 - mown);
+
+  // --- blade geometry ---
+  float t = aShape.y;
+  float yaw = aBlade.z + r1 * 6.2831;
+  vec3 side = vec3(cos(yaw), 0.0, sin(yaw));
+  vec3 fwd = vec3(-side.z, 0.0, side.x);
+  float curve = (0.25 + r4 * 0.55) * mix(1.0, 0.45, mown);
+  float widthScale = mix(1.0, 1.0 + camD * 0.035, 1.0) * (1.0 - pow(t, 1.6));
+  float w = uBladeWidth * widthScale * mix(1.0, 1.5, wFes) * step(0.0005, bladeH);
+  float phase = root.x * 0.9 + root.y * 1.3;
+  float gust = gNoise(root * 0.07 - vec2(uTime * 0.55, uTime * 0.31));
+  float sway = (sin(uTime * 2.3 + phase) * 0.35 + (gust - 0.35) * 1.4) * uWind.z;
+  vec3 bendDir = fwd * curve + vec3(uWind.x, 0.0, uWind.y) * sway * 0.55;
+  vec3 p = vec3(root.x, h - 0.004, root.y);
+  p += side * (aShape.x * w);
+  p += bendDir * (t * t * bladeH);
+  p.y += bladeH * t * (1.0 - 0.22 * curve * t);
+  grassPos = p;
+  // soft, mostly upward normal (matches the turf below) with a hint of the blade face
+  objectNormal = normalize(vec3(0.0, 1.0, 0.0) + fwd * 0.32 * (1.0 - t * 0.4) + side * aShape.x * 0.12);
+
+  // --- colour (same targets as the terrain splat) ---
+  float stripeC = dot(tuftC, uStripeDir);
+  float stripe = smoothstep(-0.16, 0.16, sin(stripeC * 0.698));
+  vec3 mownCol = vec3(0.058, 0.106, 0.019) * mix(0.85, 1.15, stripe);
+  mownCol = mix(mownCol, vec3(0.058, 0.118, 0.03), wTee);
+  vec3 roughCol = mix(vec3(0.06, 0.09, 0.028), vec3(0.055, 0.1, 0.026), wSemi);
+  roughCol *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
+  vec3 dryCol = vec3(0.21, 0.16, 0.075);
+  roughCol = mix(roughCol, dryCol, wFes * 0.85);
+  roughCol = mix(roughCol, mix(vec3(0.11, 0.13, 0.04), dryCol, r3), shore * 0.7);
+  // a few yellowed autumn blades
+  roughCol = mix(roughCol, vec3(0.24, 0.2, 0.07), step(0.86, r4) * (1.0 - mown) * 0.7);
+  vec3 col = mix(roughCol, mownCol, mown);
+  col *= 0.88 + r2 * 0.3;
+  // root occlusion -> sunlit tips
+  float tipLight = mix(0.62, 1.18, pow(t, 0.8));
+  col *= mix(tipLight, 0.9 + 0.2 * t, mown);
+  col = mix(col, col * vec3(1.18, 1.1, 0.72), t * (1.0 - mown) * 0.45);
+  vBladeCol = col;
+  vBladeT = t;
+}
+`;
+
+type GrassShared = { uTime: { value: number }; uWind: { value: THREE.Vector3 }; uTrueCam: { value: THREE.Vector3 }; uGrassAmbient: { value: THREE.Vector3 } };
+
+function makeGrassMaterial(spec: RingSpec, ground: RealisticGroundData, shared: GrassShared, center: { value: THREE.Vector3 }): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, {
+      uGrassCam: center,
+      uTrueCam: shared.uTrueCam,
+      uGrassAmbient: shared.uGrassAmbient,
+      uTime: shared.uTime,
+      uWind: shared.uWind,
+      uPatch: { value: spec.patch },
+      uSpacing: { value: spec.spacing },
+      uBladeWidth: { value: spec.bladeWidth },
+      uTuftRadius: { value: spec.tuftRadius },
+      uHeightMul: { value: spec.heightMul },
+      uMownFar: { value: spec.mownFar },
+      uInnerFade: { value: spec.innerFade },
+      tHeight: { value: ground.heightTex },
+      uHeightUv: { value: ground.heightUv },
+      uHeightBase: { value: ground.heightBase },
+      tSplatA: { value: ground.splatA },
+      tSplatB: { value: ground.splatB },
+      uGroundRect: { value: ground.rect },
+      uWaterLevel: { value: ground.waterLevel },
+      uHasWater: { value: ground.hasWater ? 1 : 0 },
+      uFringeNorm: { value: ground.fringeNorm },
+      uStripeDir: { value: ground.stripeDir },
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\n" + VERT_PARS)
+      .replace("#include <beginnormal_vertex>", VERT_MAIN)
+      .replace("#include <begin_vertex>", "vec3 transformed = grassPos;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uGrassAmbient;\nvarying vec3 vBladeCol;\nvarying float vBladeT;")
+      .replace("#include <map_fragment>", "diffuseColor.rgb = vBladeCol;")
+      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif")
+      .replace(
+        "#include <lights_fragment_end>",
+        /* glsl */ `
+        #include <lights_fragment_end>
+        // sky light (Lambert materials do not sample the HDRI): darker towards the roots
+        reflectedLight.indirectDiffuse += vBladeCol * uGrassAmbient * (RECIPROCAL_PI * mix(0.45, 1.0, vBladeT));
+        #if NUM_DIR_LIGHTS > 0
+        {
+          // thin blades glow when the sun is behind them
+          float toward = saturate(dot(-normalize(vViewPosition), directionalLights[0].direction));
+          reflectedLight.directDiffuse += vBladeCol * vec3(1.2, 1.1, 0.6) * directionalLights[0].color * (pow(toward, 3.0) * 0.1 * vBladeT * RECIPROCAL_PI);
+        }
+        #endif
+        `,
+      );
+  };
+  mat.customProgramCacheKey = () => "realistic-grass-v1-" + spec.segments;
+  return mat;
+}
+
+export type RealisticGrassHandle = {
+  group: THREE.Group;
+  /** number of instanced tufts across both rings */
+  instanceCount: number;
+  update(t: number): void;
+  dispose(): void;
+};
+
+export function buildRealisticGrass(ground: RealisticGroundData): RealisticGrassHandle {
+  const group = new THREE.Group();
+  group.name = "realistic-grass";
+  const shared: GrassShared = {
+    uTime: { value: 0 },
+    uWind: { value: new THREE.Vector3(0.8, 0.6, 0.5) },
+    uTrueCam: { value: new THREE.Vector3() },
+    uGrassAmbient: { value: new THREE.Vector3(REALISTIC_SKY.skyIrradiance[0], REALISTIC_SKY.skyIrradiance[1], REALISTIC_SKY.skyIrradiance[2]).multiplyScalar(0.8) },
+  };
+  const centers: { spec: RingSpec; value: THREE.Vector3 }[] = [];
+  const disposables: { dispose(): void }[] = [];
+  let instanceCount = 0;
+  for (const spec of [NEAR, MID]) {
+    const geo = buildTuftGeometry(spec, spec === NEAR ? 1234567 : 7654321);
+    const center = { spec, value: new THREE.Vector3() };
+    centers.push(center);
+    const mat = makeGrassMaterial(spec, ground, shared, center);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    mesh.userData.realisticGrass = true;
+    group.add(mesh);
+    disposables.push(geo, mat);
+    instanceCount += geo.instanceCount;
+  }
+  return {
+    group,
+    instanceCount,
+    update(t: number) {
+      shared.uTime.value = t;
+      shared.uWind.value.set(realisticView.windDir.x, realisticView.windDir.y, realisticView.wind);
+      shared.uTrueCam.value.copy(realisticView.position);
+      for (const c of centers) c.value.copy(realisticView.position).addScaledVector(realisticView.forward, c.spec.patch * 0.3);
+    },
+    dispose() {
+      for (const d of disposables) d.dispose();
+    },
+  };
+}

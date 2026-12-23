@@ -1,0 +1,157 @@
+import * as THREE from "three";
+import { buildRealisticForest, speciesNativeHeight, speciesVariantCount, type ForestInstance, type SpeciesId } from "./forest";
+import { buildRealisticGrass } from "./grass";
+import type { GroundMetrics, RealisticGroundData } from "./groundData";
+import { buildRealisticHorizon } from "./horizon";
+import { REALISTIC_NO_REFLECT_LAYER } from "./water";
+
+// ============================================================================
+// Turns tree placements into a mixed Nordic autumn forest: oak, maple, birch
+// and spruce stands with shrub understory right down to the shoreline, plus the
+// camera-centred 3D grass.
+// ============================================================================
+
+export type TreePlacementLike = { x: number; y: number; z: number; scale: number; rotY: number; lean: number; tint: number };
+
+function hash2(x: number, y: number): number {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+function vnoise(x: number, y: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy);
+  const b = hash2(ix + 1, iy);
+  const c = hash2(ix, iy + 1);
+  const d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+const C = (r: number, g: number, b: number): THREE.Color => new THREE.Color(r, g, b);
+
+// linear-space leaf colour targets measured against photos of Scandinavian parkland in October
+const AUTUMN: Record<"oak" | "maple" | "birch", THREE.Color[]> = {
+  oak: [C(0.19, 0.085, 0.02), C(0.25, 0.14, 0.026), C(0.1, 0.105, 0.026), C(0.16, 0.085, 0.024), C(0.27, 0.17, 0.03), C(0.22, 0.12, 0.024)],
+  maple: [C(0.33, 0.12, 0.016), C(0.26, 0.055, 0.018), C(0.36, 0.22, 0.026), C(0.31, 0.1, 0.016), C(0.3, 0.17, 0.024), C(0.17, 0.15, 0.028)],
+  birch: [C(0.38, 0.28, 0.03), C(0.33, 0.21, 0.026), C(0.2, 0.2, 0.033), C(0.4, 0.3, 0.04)],
+};
+const SUMMER_GREEN = [C(0.06, 0.115, 0.026), C(0.075, 0.13, 0.03), C(0.05, 0.1, 0.03), C(0.085, 0.135, 0.028)];
+const SPRUCE_GREEN = [C(0.024, 0.05, 0.02), C(0.03, 0.058, 0.022), C(0.02, 0.043, 0.02)];
+const SHRUB_AUTUMN = [C(0.3, 0.2, 0.03), C(0.26, 0.07, 0.02), C(0.12, 0.13, 0.03), C(0.2, 0.11, 0.025), C(0.36, 0.27, 0.04)];
+
+const SIZE: Record<SpeciesId, [number, number]> = {
+  oak: [15.5, 21.5],
+  maple: [12.5, 17],
+  birch: [14, 19.5],
+  spruce: [16, 25],
+  shrub: [2.6, 4.6],
+  bush: [1.0, 1.9],
+};
+
+export type RealisticCourseForestOptions = {
+  autumn: boolean;
+  seed: number;
+  /** keep shrubs out of this radius around the tee */
+  teePos: [number, number];
+};
+
+export function populateRealisticForest(
+  parent: THREE.Group,
+  placements: TreePlacementLike[],
+  ground: RealisticGroundData,
+  opts: RealisticCourseForestOptions,
+  disposables: { dispose(): void }[],
+  updaters: ((t: number) => void)[],
+): void {
+  let s = Math.max(1, Math.floor(opts.seed * 7919) % 2147483647);
+  const rnd = (): number => {
+    s = (s * 16807) % 2147483647;
+    return s / 2147483647;
+  };
+  const pick = <T>(arr: T[], r: number): T => arr[Math.min(arr.length - 1, Math.floor(r * arr.length))];
+  const instances: ForestInstance[] = [];
+  const cover: { x: number; z: number; radius: number }[] = [];
+  const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
+
+  const addTree = (species: SpeciesId, x: number, y: number, z: number, sizeT: number, rotY: number, lean: number, tint: THREE.Color, tintAmount: number): void => {
+    const variant = Math.floor(rnd() * speciesVariantCount(species));
+    const [h0, h1] = SIZE[species];
+    const height = h0 + (h1 - h0) * sizeT;
+    const scale = height / speciesNativeHeight(species, variant);
+    // the scanned broadleaf trees are low and wide: slim them so they read as tall Nordic parkland trees
+    const slim = species === "oak" ? 0.8 : species === "maple" ? 0.72 : species === "birch" ? 0.86 : species === "spruce" ? 0.95 : 1;
+    instances.push({ species, variant, x, y: y - 0.05 * scale, z, scale, slim: slim * (0.9 + rnd() * 0.22), rotY, lean, tint, tintAmount });
+    if (species !== "shrub" && species !== "bush") cover.push({ x, z, radius: height * 0.3 });
+  };
+
+  for (const p of placements) {
+    const stand = vnoise(p.x * 0.013 + 3.1, p.z * 0.013 + 7.7) * 0.7 + vnoise(p.x * 0.041, p.z * 0.041) * 0.3;
+    const nearWater = ground.hasWater && p.y < ground.waterLevel + 2.6;
+    const r = rnd();
+    let species: SpeciesId;
+    if (stand > 0.6 && !nearWater) species = r < 0.82 ? "spruce" : "birch";
+    else if (nearWater) species = r < 0.5 ? "birch" : r < 0.75 ? "maple" : r < 0.9 ? "oak" : "spruce";
+    else species = r < 0.36 ? "oak" : r < 0.66 ? "maple" : r < 0.9 ? "birch" : "spruce";
+    const sizeT = Math.min(1, Math.max(0, (p.scale - 0.8) / 1.1)) * 0.75 + rnd() * 0.25;
+    let tint: THREE.Color;
+    let amount: number;
+    if (species === "spruce") {
+      tint = pick(SPRUCE_GREEN, rnd());
+      amount = 0.8;
+    } else if (opts.autumn && rnd() > 0.1) {
+      tint = pick(AUTUMN[species as "oak" | "maple" | "birch"], p.tint);
+      amount = 0.82 + rnd() * 0.16;
+    } else {
+      tint = pick(SUMMER_GREEN, rnd());
+      amount = 0.7;
+    }
+    addTree(species, p.x, p.y, p.z, sizeT, p.rotY, species === "spruce" ? p.lean * 0.3 : p.lean * 1.3 + (rnd() - 0.5) * 0.08, tint, amount);
+
+    // understory: shrubs and low bushes around the trunks, densest at the forest edge
+    const shrubs = rnd() < 0.55 ? 1 + Math.floor(rnd() * 2) : 0;
+    for (let i = 0; i < shrubs; i++) {
+      const ang = rnd() * Math.PI * 2;
+      const d = 2.2 + rnd() * 5.5;
+      const x = p.x + Math.cos(ang) * d;
+      const z = p.z + Math.sin(ang) * d;
+      ground.metricsAt(x, z, m);
+      if (m.fairwaySd < 4.2 || m.greenNorm < 1.32 || m.bunkerNorm < 1.2) continue;
+      if (Math.hypot(x - opts.teePos[0], z - opts.teePos[1]) < 9) continue;
+      const y = ground.heightAt(x, z);
+      if (ground.hasWater && y < ground.waterLevel + 0.12) continue;
+      const low = rnd() < 0.4;
+      const tintS = opts.autumn ? pick(SHRUB_AUTUMN, rnd()) : pick(SUMMER_GREEN, rnd());
+      addTree(low ? "bush" : "shrub", x, y, z, rnd(), rnd() * Math.PI * 2, 0, tintS, low ? 0.55 : 0.8);
+    }
+  }
+
+  ground.setForestCover(cover);
+
+  const forest = buildRealisticForest(instances);
+  parent.add(forest.group);
+  disposables.push(forest);
+  updaters.push((t) => forest.update(t));
+
+  // rolling forested ridges beyond the terrain so the horizon never shows a gap
+  const w = 1 / ground.rect.z;
+  const d = 1 / ground.rect.w;
+  const cx = ground.rect.x + w * 0.5;
+  const cz = ground.rect.y + d * 0.5;
+  let edgeY = 0;
+  for (const [ex, ez] of [[0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98], [0.5, 0.02], [0.5, 0.98], [0.02, 0.5], [0.98, 0.5]]) {
+    edgeY += ground.heightAt(ground.rect.x + w * ex, ground.rect.y + d * ez) / 8;
+  }
+  const horizon = buildRealisticHorizon(cx, cz, edgeY - 1.5, Math.hypot(w, d) * 0.5, opts.seed, opts.autumn);
+  parent.add(horizon.group);
+  disposables.push(horizon);
+
+  const grass = buildRealisticGrass(ground);
+  grass.group.traverse((o) => o.layers.set(REALISTIC_NO_REFLECT_LAYER));
+  parent.add(grass.group);
+  disposables.push(grass);
+  updaters.push((t) => grass.update(t));
+}

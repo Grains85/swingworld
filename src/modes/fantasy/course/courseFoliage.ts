@@ -1,6 +1,7 @@
 import { buildBranchingBotanicalForest, buildCourseInstancedGrassField } from "./realisticPipeline";
+import { populateRealisticForest } from "./realistic/courseForest";
 import * as THREE from "three";
-import type { CourseField } from "./courseTerrain";
+import { getRealisticGroundData, type CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, CourseThemeId, SignatureLandmarkKind } from "./courseTypes";
 import type { VisualStyle } from "./golfLaunchOptions";
 import { buildCourseLivingWorld } from "./courseLivingWorld";
@@ -1760,6 +1761,12 @@ function buildRealisticCourseFoliage(
     });
   }
 
+  const ground = getRealisticGroundData(field);
+  if (ground) {
+    // Photo-scanned CC0 trees + camera-centred 3D grass (next-gen Realistic renderer)
+    populateRealisticForest(parent, trees, ground, { autumn: isAutumn, seed: hole.holeNumber * 17 + 3, teePos: [teeX, teeZ] }, disposables, updaters);
+    return;
+  }
   buildBranchingBotanicalForest(parent, trees, isAutumn, disposables, updaters, true);
   buildCourseInstancedGrassField(parent, field, rng, disposables, updaters);
   buildRealisticGroundDetails(parent, field, rng, disposables, updaters);

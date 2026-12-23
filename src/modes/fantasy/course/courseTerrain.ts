@@ -1,4 +1,7 @@
 import { enhanceRealisticTerrainMaterial } from "./realisticPipeline";
+import { buildGroundData, type GroundMetrics, type RealisticGroundData } from "./realistic/groundData";
+import { createRealisticTerrainMaterial } from "./realistic/terrainMaterial";
+import { buildRealisticWater, type RealisticWaterHandle } from "./realistic/water";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import {
@@ -333,6 +336,35 @@ export class CourseField {
     return h;
   }
 
+  /**
+   * Continuous surface fields for the Realistic renderer (signed distances instead of the
+   * discrete classification of sampleSurface). Purely visual - gameplay never reads this.
+   */
+  surfaceMetrics(x: number, z: number, out: GroundMetrics): GroundMetrics {
+    const cl = this.closestOnCenterline(x, z);
+    const halfFw = this.hole.fairwayWidth * 0.5;
+    const edgeWobble = 1.6 * Math.sin(cl.t * 14 + this.seed) + 0.9 * Math.cos(cl.t * 25 - this.seed);
+    const teeFade = smoothstep(0.02, 0.11, cl.t);
+    const greenFade = smoothstep(0.99, 0.88, cl.t);
+    const localHalfFw = Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
+    out.fairwaySd = cl.dist - localHalfFw;
+    out.greenNorm = this.greenNormDist(x, z);
+    let bMin = 9;
+    for (const b of this.hole.bunkers) bMin = Math.min(bMin, this.bunkerNormDist(x, z, b));
+    out.bunkerNorm = bMin;
+    let wMin = 9;
+    for (const w of this.hole.waterHazards) wMin = Math.min(wMin, this.waterNormDist(x, z, w));
+    out.waterNorm = wMin;
+    const dx = x - this.hole.teePos[0];
+    const dz = z - this.hole.teePos[1];
+    const c = Math.cos(-this.teeHeading);
+    const sn = Math.sin(-this.teeHeading);
+    const lx = dx * c - dz * sn;
+    const lz = dx * sn + dz * c;
+    out.teeSd = Math.max(Math.abs(lx) - 4.4, Math.abs(lz) - 5.6);
+    return out;
+  }
+
   /** Analytical surface normal via central finite differences. */
   sampleNormal(x: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
     const eps = 0.35;
@@ -422,6 +454,13 @@ function createFlagTexture(holeNumber: number, palette: CoursePalette): THREE.Ca
 // High-Resolution Terrain Mesh + Water + Tee Box + Green Cup & Flagstick
 // ---------------------------------------------------------------------------
 
+const realisticGroundByField = new WeakMap<CourseField, RealisticGroundData>();
+
+/** Ground height / surface fields of the currently built Realistic terrain for this hole. */
+export function getRealisticGroundData(field: CourseField): RealisticGroundData | null {
+  return realisticGroundByField.get(field) ?? null;
+}
+
 export type BuiltCourseTerrain = {
   group: THREE.Group;
   terrainMesh: THREE.Mesh;
@@ -445,8 +484,8 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   const centerZ = (bounds.minZ + bounds.maxZ) * 0.5;
 
   // High-resolution sculpted terrain mesh (140 x 180 = 25,200 quads)
-  const segX = 156;
-  const segZ = 200;
+  const segX = isRealistic ? 312 : 156;
+  const segZ = isRealistic ? 400 : 200;
   const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
   geo.rotateX(-Math.PI / 2);
 
@@ -461,6 +500,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     const wz = pos.getZ(i) + centerZ;
     const wy = field.sampleHeight(wx, wz);
     pos.setY(i, wy);
+    if (isRealistic) continue; // photo-PBR splat shader colours the Realistic terrain per pixel
 
     const cl = field.closestOnCenterline(wx, wz);
     const halfFw = hole.fairwayWidth * 0.5;
@@ -603,6 +643,28 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     grassBump.repeat.set(tileX, tileZ);
     disposables.push(grassBump);
   }
+  let realisticGround: RealisticGroundData | null = null;
+  if (isRealistic) {
+    const heights = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) heights[i] = pos.getY(i);
+    realisticGround = buildGroundData({
+      minX: bounds.minX,
+      maxX: bounds.maxX,
+      minZ: bounds.minZ,
+      maxZ: bounds.maxZ,
+      heights,
+      gridW: segX + 1,
+      gridH: segZ + 1,
+      metrics: (x, z, out) => field.surfaceMetrics(x, z, out),
+      waterLevel: field.waterLevel,
+      hasWater: hole.coastal || hole.waterHazards.length > 0,
+      fringeNorm: 2.3 / hole.greenRadius,
+      stripeHeading: field.teeHeading,
+      heightBase: hole.teeElevation,
+    });
+    realisticGroundByField.set(field, realisticGround);
+    disposables.push(realisticGround);
+  }
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: grassAlbedo ?? undefined,
@@ -624,8 +686,10 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     });
   }
   disposables.push(terrainMat);
+  const realisticTerrain = realisticGround ? createRealisticTerrainMaterial(realisticGround) : null;
+  if (realisticTerrain) disposables.push(realisticTerrain);
 
-  const terrainMesh = new THREE.Mesh(geo, terrainMat);
+  const terrainMesh = new THREE.Mesh(geo, realisticTerrain ? realisticTerrain.material : terrainMat);
   terrainMesh.position.set(centerX, 0, centerZ);
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
@@ -636,6 +700,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   let waterMesh: THREE.Mesh | null = null;
   let waterTex: THREE.CanvasTexture | null = null;
   let waterTimeUniform: { value: number } | null = null;
+  let realisticWater: RealisticWaterHandle | null = null;
   if (hole.coastal || hole.waterHazards.length > 0) {
     const waterGeo = new THREE.PlaneGeometry(width + 180, depth + 180, 1, 1);
     waterGeo.rotateX(-Math.PI / 2);
@@ -648,7 +713,12 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       waterTex.repeat.set(Math.max(10, Math.round(width / 15)), Math.max(12, Math.round(depth / 15)));
       disposables.push(waterTex);
     }
-    if (isRealistic && typeof window !== "undefined") {
+    if (isRealistic && realisticGround) {
+      realisticWater = buildRealisticWater(realisticGround, width + 140, depth + 140, centerX, centerZ);
+      group.add(realisticWater.mesh);
+      disposables.push(realisticWater);
+      waterMesh = realisticWater.mesh;
+    } else if (isRealistic && typeof window !== "undefined") {
       // GSPro-grade real-time reflective ripple lake: planar Reflector + animated dual-layer
       // wave UV distortion + physical Schlick Fresnel + deep forest-navy water + sun glints!
       const reflGeo = new THREE.PlaneGeometry(width + 140, depth + 140);
@@ -1106,6 +1176,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       if (waterTimeUniform) {
         waterTimeUniform.value = t;
       }
+      if (realisticWater) realisticWater.update(t);
       if (waterTex) {
         waterTex.offset.x = (t * 0.035) % 1;
         waterTex.offset.y = (t * 0.022) % 1;

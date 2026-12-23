@@ -4,12 +4,14 @@ import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type Golf
 import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
 import { GolfMinimap } from "../../../ui/golfMinimap";
 import { getGsproAimChevronTexture } from "./photorealTextures";
-import { createRealisticSkyDome, getOrCreateRealisticEnvironment, type RealisticSkyDomeHandle } from "./realisticPipeline";
+import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realisticPipeline";
+import { RealisticSceneController } from "./realistic/sceneController";
+import { realisticView } from "./realistic/viewState";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { isKidsMode } from "../../../core/playerProfile";
 import { launchFromShot } from "../../../physics/launch";
-import { CameraShake, createAaaSceneHandle, REALISTIC_GOLF_POST_CONFIG, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
+import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
 import { createSkyDome } from "../../../render/sky";
 import { createHorizonCylinder } from "../../arena/proArenaAssets";
 import { createGolfBall } from "../../shared/golfBallMesh";
@@ -67,6 +69,7 @@ export class FantasyCourseMode implements GameMode {
   private readonly rimLight: THREE.DirectionalLight;
   private readonly skyDome: THREE.Mesh;
   private readonly realisticSky: RealisticSkyDomeHandle;
+  private readonly realistic: RealisticSceneController;
   private readonly sunDirVec = new THREE.Vector3(0.58, 0.44, 0.44).normalize();
   private visualStyle: VisualStyle;
   private readonly horizonPanorama: THREE.Mesh;
@@ -204,6 +207,8 @@ export class FantasyCourseMode implements GameMode {
     this.rimLight.position.set(-55, 42, -60);
     this.scene.add(this.rimLight);
 
+    this.realistic = new RealisticSceneController(this.scene, this.camera);
+
     this.fx = new FantasyFxSystem(this.scene);
 
     // Golf ball mesh (slightly scaled for crisp visibility on 4x3m simulator impact screen)
@@ -319,10 +324,8 @@ export class FantasyCourseMode implements GameMode {
     const pal = getEffectivePalette(this.cfg.id, this.visualStyle);
     this.scene.fog = new THREE.Fog(pal.fogColor, pal.fogNear, pal.fogFar);
     this.skyDome.visible = !isReal;
-    this.realisticSky.mesh.visible = isReal;
-    if (isReal) {
-      this.scene.background = new THREE.Color(pal.skyHorizon);
-    }
+    // Realistic uses the photographic HDRI dome owned by the realistic scene controller
+    this.realisticSky.mesh.visible = false;
     // In realistic mode the dense 3D forested hillsides & cirrus sky form the horizon organically
     this.horizonPanorama.visible = !isReal;
 
@@ -340,6 +343,8 @@ export class FantasyCourseMode implements GameMode {
       this.ctx.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.ctx.renderer.toneMappingExposure = isReal ? 1.04 : 1.08;
     }
+    // Photoreal renderer: HDRI image based lighting, cascaded sun shadows and its own HDR post chain
+    this.realistic.setEnabled(isReal, [this.hemiLight, this.sunLight, this.rimLight]);
   }
 
   public switchVisualStyle(style: VisualStyle): void {
@@ -391,8 +396,8 @@ export class FantasyCourseMode implements GameMode {
       const sy = 56;
       const sz = Math.cos(az) * horiz;
       this.sunLight.position.set(midX + sx, sy, midZ + sz);
-      this.sunDirVec.set(sx, sy, sz).normalize();
-      this.realisticSky.update(this.elapsed, this.sunDirVec);
+      this.realistic.setSunFromHeading(this.field.teeHeading);
+      this.sunDirVec.copy(this.realistic.sunDir);
       this.sunLight.shadow.camera.left = -60;
       this.sunLight.shadow.camera.right = 60;
       this.sunLight.shadow.camera.top = 80;
@@ -729,7 +734,10 @@ export class FantasyCourseMode implements GameMode {
       }
     }
     this.builtFoliage?.update(this.elapsed);
-    if (this.visualStyle === "realistic") this.realisticSky.update(this.elapsed);
+    if (this.visualStyle === "realistic") {
+      realisticView.wind = Math.max(0.25, Math.min(1.1, 0.3 + this.wind.speedMs * 0.09));
+      realisticView.windDir.set(Math.sin(this.wind.dirRad), -Math.cos(this.wind.dirRad));
+    }
     this.fx.update(clampedDt);
 
     if (this.nextHoleTimer > 0) {
@@ -1248,21 +1256,12 @@ export class FantasyCourseMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
     if (this.visualStyle === "realistic") {
-      const realEnv = getOrCreateRealisticEnvironment(renderer, this.sunDirVec);
-      if (this.scene.environment !== realEnv.envMap) {
-        this.scene.environment = realEnv.envMap;
-        this.scene.userData.__aaaSkyApplied = null;
-      }
-      if ("environmentIntensity" in this.scene) {
-        (this.scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 1.08;
-      }
-      this.scene.userData.__aaaPost = REALISTIC_GOLF_POST_CONFIG;
-      renderer.toneMappingExposure = 1.06;
-    } else {
-      renderer.toneMappingExposure = 1.12;
+      this.realistic.render(renderer);
+      return;
     }
+    this.aaa.ensure(renderer);
+    renderer.toneMappingExposure = 1.12;
     renderer.render(this.scene, this.camera);
   }
 
@@ -1278,6 +1277,7 @@ export class FantasyCourseMode implements GameMode {
     this.tracer.dispose();
     this.hud.dispose();
     this.realisticSky.dispose();
+    this.realistic.dispose();
     this.aaa.dispose();
   }
 }

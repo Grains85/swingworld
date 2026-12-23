@@ -6,7 +6,7 @@ import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../ph
 import { launchFromShot } from "../../physics/launch";
 import { createHorizonCylinder } from "../arena/proArenaAssets";
 import { buildNordicSpruce, buildOrganicDeciduousTree } from "../pony/ponyScenery";
-import { CameraShake, createAaaSceneHandle, REALISTIC_GOLF_POST_CONFIG, type AaaSceneHandle } from "../shared/aaaVisuals";
+import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import { createGolfBall } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import {
@@ -18,9 +18,13 @@ import {
   type WindMode,
 } from "./course/courseWind";
 import { getGolfLaunchOptions, setGolfLaunchOptions, setVisualStyle, type VisualStyle } from "./course/golfLaunchOptions";
-import { getPhotorealGrassNormalTexture } from "./course/photorealTextures";
-import { buildBranchingBotanicalForest, buildDrivingRangeInstancedGrass, createRealisticSkyDome, enhanceRealisticTerrainMaterial, getOrCreateRealisticEnvironment, type BranchingTreePlacement, type RealisticSkyDomeHandle } from "./course/realisticPipeline";
+import { buildBranchingBotanicalForest, buildDrivingRangeInstancedGrass, createRealisticSkyDome, type BranchingTreePlacement, type RealisticSkyDomeHandle } from "./course/realisticPipeline";
 import { ShotTracer3D, TRACER_HEX_CSS, TRACER_PALETTE } from "./course/shotTracer";
+import { populateRealisticForest } from "./course/realistic/courseForest";
+import { buildGroundData, type RealisticGroundData } from "./course/realistic/groundData";
+import { RealisticSceneController } from "./course/realistic/sceneController";
+import { createRealisticTerrainMaterial } from "./course/realistic/terrainMaterial";
+import { realisticView } from "./course/realistic/viewState";
 import { FantasyFxSystem } from "./fantasyFx";
 
 type ClubId = "Driver" | "3W" | "5i" | "7i" | "9i" | "PW" | "SW";
@@ -257,46 +261,6 @@ function createFlagPennantTexture(label: string, colorHex: number): THREE.Canvas
   return tex;
 }
 
-function createRealisticRangeTurfTexture(): THREE.CanvasTexture | null {
-  if (typeof document === "undefined") return null;
-  const c = document.createElement("canvas");
-  c.width = 512;
-  c.height = 1024;
-  const ctx = c.getContext("2d");
-  if (!ctx) return null;
-
-  // Natural olive-emerald GSPro fairway mowing bands (zero neon lime!)
-  const bands = 24;
-  const bandH = c.height / bands;
-  for (let i = 0; i < bands; i++) {
-    ctx.fillStyle = i % 2 === 0 ? "#3f5d29" : "#4b6c32";
-    ctx.fillRect(0, i * bandH, c.width, bandH + 1);
-  }
-  // Subtle organic turf grain
-  for (let i = 0; i < 6500; i++) {
-    const x = (Math.sin(i * 12.9898) * 43758.5453) % 1;
-    const y = (Math.sin(i * 78.233) * 43758.5453) % 1;
-    const px = Math.abs(x) * c.width;
-    const py = Math.abs(y) * c.height;
-    ctx.fillStyle = i % 3 === 0 ? "rgba(255,248,220,0.05)" : "rgba(18,30,12,0.07)";
-    ctx.fillRect(px, py, 2, 4);
-  }
-  // Subtle clean white distance lines every 50m
-  ctx.strokeStyle = "rgba(245, 245, 240, 0.20)";
-  ctx.lineWidth = 2;
-  for (const dist of [50, 100, 150, 200, 250]) {
-    const y = c.height * (1 - dist / 300);
-    ctx.beginPath();
-    ctx.moveTo(40, y);
-    ctx.lineTo(c.width - 40, y);
-    ctx.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
-}
-
 function createRealisticDistanceBoardTexture(label: string): THREE.CanvasTexture | null {
   if (typeof document === "undefined") return null;
   const c = document.createElement("canvas");
@@ -340,6 +304,9 @@ export class DrivingRangeMode implements GameMode {
   private readonly horizonMesh: THREE.Mesh;
   private readonly realisticSky: RealisticSkyDomeHandle;
   private envUpdaters: ((t: number) => void)[] = [];
+  private realistic: RealisticSceneController | null = null;
+  private realisticGround: RealisticGroundData | null = null;
+  private rimLight: THREE.DirectionalLight | null = null;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly sunLight: THREE.DirectionalLight;
   private readonly flags: FlagAnimEntry[] = [];
@@ -424,6 +391,8 @@ export class DrivingRangeMode implements GameMode {
     const rim = new THREE.DirectionalLight(0xcfe8ff, 0.55);
     rim.position.set(-65, 44, -140);
     this.scene.add(rim);
+    this.rimLight = rim;
+    this.realistic = new RealisticSceneController(this.scene, this.camera);
 
     const horizon = createHorizonCylinder({
       url: "/assets/arenas/train-alpine-horizon.webp",
@@ -520,7 +489,9 @@ export class DrivingRangeMode implements GameMode {
 
     const isReal = this.visualStyle === "realistic";
     this.horizonMesh.visible = !isReal;
-    this.realisticSky.mesh.visible = isReal;
+    // Realistic: photographic HDRI dome + IBL + cascaded sun shadows from the realistic scene controller
+    this.realisticSky.mesh.visible = false;
+    this.realisticGround = null;
     this.scene.fog = new THREE.Fog(isReal ? 0xb9cde2 : 0xc6e2f7, isReal ? 135 : 210, isReal ? 395 : 560);
     this.hemiLight.color.setHex(isReal ? 0x9abbe0 : 0xcce8ff);
     this.hemiLight.groundColor.setHex(isReal ? 0x344023 : 0x2d5a27);
@@ -546,6 +517,11 @@ export class DrivingRangeMode implements GameMode {
       this.ctx.renderer.toneMappingExposure = isReal ? 1.04 : 1.08;
     }
 
+    if (this.realistic) {
+      this.realistic.setEnabled(isReal, this.rimLight ? [this.hemiLight, this.sunLight, this.rimLight] : [this.hemiLight, this.sunLight]);
+      if (isReal) this.realistic.setSunFromHeading(0, 1.25);
+    }
+
     if (isReal) {
       this.buildRealisticRangeGround();
       this.buildRealisticTeeBay();
@@ -560,54 +536,71 @@ export class DrivingRangeMode implements GameMode {
   }
 
   private buildRealisticRangeGround(): void {
-    const geo = new THREE.PlaneGeometry(140, 320, 70, 140);
+    // Photo-PBR splat terrain: mown range fairway, target greens with collars and bunkers,
+    // first cut, rough and autumn forest floor out to the tree lines.
+    const minX = -130;
+    const maxX = 130;
+    const minZ = -372;
+    const maxZ = 44;
+    const segX = 260;
+    const segZ = 416;
+    const geo = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, segX, segZ);
     geo.rotateX(-Math.PI / 2);
-    geo.translate(0, 0, -140);
+    geo.translate((minX + maxX) * 0.5, 0, (minZ + maxZ) * 0.5);
     const pos = geo.attributes.position;
+    const heights = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) {
-      pos.setY(i, this.sampleGroundY(pos.getX(i), pos.getZ(i)));
+      const y = this.sampleGroundY(pos.getX(i), pos.getZ(i));
+      pos.setY(i, y);
+      heights[i] = y;
     }
     geo.computeVertexNormals();
 
-    const tex = createRealisticRangeTurfTexture();
-    if (tex) this.envDisposables.push(tex);
-    const baseNorm = getPhotorealGrassNormalTexture();
-    let grassNorm: THREE.CanvasTexture | null = null;
-    if (baseNorm) {
-      grassNorm = baseNorm.clone();
-      grassNorm.needsUpdate = true;
-      grassNorm.repeat.set(28, 64);
-      this.envDisposables.push(grassNorm);
-    }
-    const mat = new THREE.MeshStandardMaterial({
-      map: tex ?? undefined,
-      normalMap: grassNorm ?? undefined,
-      normalScale: grassNorm ? new THREE.Vector2(0.46, 0.46) : undefined,
-      color: tex ? 0xffffff : 0x3f5d29,
-      roughness: 0.90,
-      metalness: 0.01,
-      envMapIntensity: 0.85,
-    });
-    enhanceRealisticTerrainMaterial(mat, {
-      teeHeading: 0,
+    const ground = buildGroundData({
+      minX,
+      maxX,
+      minZ,
+      maxZ,
+      heights,
+      gridW: segX + 1,
+      gridH: segZ + 1,
+      metrics: (x, z, out) => {
+        const wobble = Math.sin(z * 0.045) * 2.6 + Math.sin(z * 0.11 + 1.7) * 1.1;
+        out.fairwaySd = Math.max(Math.abs(x) - 39 - wobble, z - 9, -z - 298);
+        let gMin = 9;
+        let bMin = 9;
+        for (let idx = 0; idx < TARGET_GREENS.length; idx++) {
+          const tg = TARGET_GREENS[idx];
+          const dx = x - tg.x;
+          const dz = z - tg.z;
+          const ang = Math.atan2(dz, dx);
+          const organic = 1 + 0.09 * Math.sin(ang * 2 + idx * 1.3) + 0.05 * Math.cos(ang * 3 - idx);
+          gMin = Math.min(gMin, 1 + (Math.hypot(dx, dz) / (tg.radius * organic) - 1) * (tg.radius / 8));
+          const bSide = idx % 2 === 0 ? 1 : -1;
+          const bx = x - (tg.x + bSide * (tg.radius + 2.8));
+          const bz = z - (tg.z + 2.2);
+          const bang = Math.atan2(bz, bx);
+          const bw = 1 + 0.12 * Math.sin(bang * 2 + idx) + 0.07 * Math.cos(bang * 3);
+          bMin = Math.min(bMin, Math.hypot(bx / (tg.radius * 0.62 * bw), bz / (tg.radius * 0.38 * bw)));
+        }
+        out.greenNorm = gMin;
+        out.bunkerNorm = bMin;
+        out.teeSd = Math.max(Math.abs(x) - 3.4, Math.abs(z + 0.2) - 2.6);
+        out.waterNorm = 9;
+        return out;
+      },
       waterLevel: -999,
       hasWater: false,
-      stripeWidth: 5.5,
-      stripeStrength: 0.055,
+      fringeNorm: 1.9 / 8,
+      stripeHeading: 0,
+      heightBase: 0,
     });
-    const mesh = new THREE.Mesh(geo, mat);
+    this.realisticGround = ground;
+    const terrain = createRealisticTerrainMaterial(ground);
+    const mesh = new THREE.Mesh(geo, terrain.material);
     mesh.receiveShadow = true;
     this.envGroup.add(mesh);
-    this.envDisposables.push(geo, mat);
-
-    const outerGeo = new THREE.PlaneGeometry(720, 720);
-    outerGeo.rotateX(-Math.PI / 2);
-    const outerMat = new THREE.MeshStandardMaterial({ color: 0x3b4823, roughness: 0.96 });
-    const outerMesh = new THREE.Mesh(outerGeo, outerMat);
-    outerMesh.position.set(0, -0.45, -140);
-    outerMesh.receiveShadow = true;
-    this.envGroup.add(outerMesh);
-    this.envDisposables.push(outerGeo, outerMat);
+    this.envDisposables.push(geo, terrain, ground);
   }
 
   private buildRealisticTeeBay(): void {
@@ -662,18 +655,19 @@ export class DrivingRangeMode implements GameMode {
       const tg = TARGET_GREENS[idx];
       const gy = this.sampleGroundY(tg.x, tg.z);
 
+      const splat = this.realisticGround !== null;
       const collarGeo = new THREE.CylinderGeometry(tg.radius + 1.8, tg.radius + 2.4, 0.18, 32);
       const collar = new THREE.Mesh(collarGeo, collarMat);
       collar.position.set(tg.x, gy - 0.02, tg.z);
       collar.receiveShadow = true;
-      this.envGroup.add(collar);
+      if (!splat) this.envGroup.add(collar);
       this.envDisposables.push(collarGeo);
 
       const gGeo = new THREE.CylinderGeometry(tg.radius, tg.radius + 0.4, 0.15, 32);
       const green = new THREE.Mesh(gGeo, greenMat);
       green.position.set(tg.x, gy + 0.03, tg.z);
       green.receiveShadow = true;
-      this.envGroup.add(green);
+      if (!splat) this.envGroup.add(green);
       this.envDisposables.push(gGeo);
 
       const bSide = idx % 2 === 0 ? 1 : -1;
@@ -684,13 +678,13 @@ export class DrivingRangeMode implements GameMode {
       const bz = tg.z + 2.2;
       bunker.position.set(bx, this.sampleGroundY(bx, bz) + 0.02, bz);
       bunker.receiveShadow = true;
-      this.envGroup.add(bunker);
+      if (!splat) this.envGroup.add(bunker);
       this.envDisposables.push(bGeo);
 
       const cupGeo = new THREE.RingGeometry(0.11, 0.22, 18);
       cupGeo.rotateX(-Math.PI / 2);
       const cup = new THREE.Mesh(cupGeo, cupMat);
-      cup.position.set(tg.x, gy + 0.12, tg.z);
+      cup.position.set(tg.x, gy + (splat ? 0.012 : 0.12), tg.z);
       this.envGroup.add(cup);
       this.envDisposables.push(cupGeo);
 
@@ -805,6 +799,18 @@ export class DrivingRangeMode implements GameMode {
       lean: (rng() - 0.5) * 0.08,
       tint: t.tint,
     }));
+    if (this.realisticGround) {
+      // extra depth behind the first belts so the range sits inside real woodland
+      for (let i = 0; i < 520; i++) {
+        const side = rng() < 0.5 ? -1 : 1;
+        const back = rng() < 0.3;
+        const x = back ? (rng() - 0.5) * 240 : side * (76 + rng() * 50);
+        const z = back ? -322 - rng() * 46 : 36 - rng() * 400;
+        placements.push({ x, y: this.sampleGroundY(x, z), z, scale: 0.9 + rng() * 1.0, rotY: rng() * Math.PI * 2, lean: (rng() - 0.5) * 0.08, tint: rng() });
+      }
+      populateRealisticForest(this.envGroup, placements, this.realisticGround, { autumn: true, seed: 7331, teePos: [0, 0] }, this.envDisposables, this.envUpdaters);
+      return;
+    }
     buildBranchingBotanicalForest(this.envGroup, placements, true, this.envDisposables, this.envUpdaters, true);
     const grassField = buildDrivingRangeInstancedGrass(
       this.envGroup,
@@ -1569,6 +1575,7 @@ export class DrivingRangeMode implements GameMode {
   update(dt: number): void {
     const clampedDt = Math.min(dt, 0.05);
     this.elapsed += clampedDt;
+    for (const update of this.envUpdaters) update(this.elapsed);
 
     this.fx.update(clampedDt);
     this.animateFlags();
@@ -1744,21 +1751,14 @@ export class DrivingRangeMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
-    if (this.visualStyle === "realistic") {
-      const realEnv = getOrCreateRealisticEnvironment(renderer, new THREE.Vector3(82, 56, -40).normalize());
-      if (this.scene.environment !== realEnv.envMap) {
-        this.scene.environment = realEnv.envMap;
-        this.scene.userData.__aaaSkyApplied = null;
-      }
-      if ("environmentIntensity" in this.scene) {
-        (this.scene as THREE.Scene & { environmentIntensity: number }).environmentIntensity = 1.06;
-      }
-      this.scene.userData.__aaaPost = REALISTIC_GOLF_POST_CONFIG;
-      renderer.toneMappingExposure = 1.06;
-    } else {
-      renderer.toneMappingExposure = 1.10;
+    if (this.visualStyle === "realistic" && this.realistic) {
+      realisticView.wind = Math.max(0.25, Math.min(1.1, 0.3 + this.wind.speedMs * 0.09));
+      realisticView.windDir.set(Math.sin(this.wind.dirRad), -Math.cos(this.wind.dirRad));
+      this.realistic.render(renderer);
+      return;
     }
+    this.aaa.ensure(renderer);
+    renderer.toneMappingExposure = 1.10;
     renderer.render(this.scene, this.camera);
   }
 
@@ -1784,6 +1784,7 @@ export class DrivingRangeMode implements GameMode {
     this.tracers.length = 0;
     for (const d of this.envDisposables) d.dispose();
     for (const d of this.disposables) d.dispose();
+    this.realistic?.dispose();
     this.aaa.dispose();
   }
 }

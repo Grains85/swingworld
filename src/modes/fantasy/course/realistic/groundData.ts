@@ -1,0 +1,185 @@
+import * as THREE from "three";
+
+// ============================================================================
+// Per-hole ground data shared by the terrain splat shader, the 3D grass and the
+// water: a height map plus continuous surface fields (signed distances rather
+// than masks, so edges stay razor sharp at any distance).
+// ============================================================================
+
+export type GroundMetrics = {
+  /** Signed distance (m) to the mown fairway edge. Negative inside. */
+  fairwaySd: number;
+  /** Normalised distance to the green (<= 1 is on the putting surface). */
+  greenNorm: number;
+  /** Smallest normalised bunker distance (<= 1 is sand). */
+  bunkerNorm: number;
+  /** Signed distance (m) to the tee box rectangle. Negative inside. */
+  teeSd: number;
+  /** Smallest normalised water hazard distance (<= 1 is water). */
+  waterNorm: number;
+};
+
+export type RealisticGroundData = {
+  /** minX, minZ, 1/width, 1/depth */
+  rect: THREE.Vector4;
+  /** uv = world.xz * xy + zw gives height map uv aligned with the terrain vertices */
+  heightUv: THREE.Vector4;
+  heightTex: THREE.DataTexture;
+  heightBase: number;
+  splatA: THREE.DataTexture;
+  splatB: THREE.DataTexture;
+  waterLevel: number;
+  hasWater: boolean;
+  fringeNorm: number;
+  stripeDir: THREE.Vector2;
+  /** CPU height lookup (bilinear on the same grid the mesh uses). */
+  heightAt(x: number, z: number): number;
+  metricsAt(x: number, z: number, out: GroundMetrics): GroundMetrics;
+  /** Rasterise tree canopies into the forest-cover channel (leaf litter under trees). */
+  setForestCover(trees: ReadonlyArray<{ x: number; z: number; radius: number }>): void;
+  dispose(): void;
+};
+
+export type GroundDataOptions = {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  /** Row-major heights, gridW x gridH, covering the rect edge to edge. */
+  heights: Float32Array;
+  gridW: number;
+  gridH: number;
+  metrics: (x: number, z: number, out: GroundMetrics) => GroundMetrics;
+  waterLevel: number;
+  hasWater: boolean;
+  fringeNorm: number;
+  stripeHeading: number;
+  heightBase: number;
+  splatRes?: number;
+};
+
+const toHalf = THREE.DataUtils.toHalfFloat;
+
+export function buildGroundData(o: GroundDataOptions): RealisticGroundData {
+  const width = o.maxX - o.minX;
+  const depth = o.maxZ - o.minZ;
+  const { gridW, gridH } = o;
+
+  const hData = new Uint16Array(gridW * gridH);
+  for (let i = 0; i < hData.length; i++) hData[i] = toHalf(o.heights[i] - o.heightBase);
+  const heightTex = new THREE.DataTexture(hData, gridW, gridH, THREE.RedFormat, THREE.HalfFloatType);
+  heightTex.minFilter = THREE.LinearFilter;
+  heightTex.magFilter = THREE.LinearFilter;
+  heightTex.wrapS = THREE.ClampToEdgeWrapping;
+  heightTex.wrapT = THREE.ClampToEdgeWrapping;
+  heightTex.needsUpdate = true;
+
+  const res = o.splatRes ?? 1024;
+  const a = new Uint16Array(res * res * 4);
+  const b = new Uint16Array(res * res * 4);
+  const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
+  for (let j = 0; j < res; j++) {
+    const z = o.minZ + ((j + 0.5) / res) * depth;
+    for (let i = 0; i < res; i++) {
+      const x = o.minX + ((i + 0.5) / res) * width;
+      o.metrics(x, z, m);
+      const k = (j * res + i) * 4;
+      a[k] = toHalf(Math.max(-60, Math.min(60, m.fairwaySd)));
+      a[k + 1] = toHalf(Math.min(8, m.greenNorm));
+      a[k + 2] = toHalf(Math.min(8, m.bunkerNorm));
+      a[k + 3] = toHalf(Math.max(-20, Math.min(20, m.teeSd)));
+      b[k] = 0;
+      b[k + 1] = toHalf(Math.min(8, m.waterNorm));
+      b[k + 2] = 0;
+      b[k + 3] = toHalf(1);
+    }
+  }
+  const mk = (data: Uint16Array): THREE.DataTexture => {
+    const t = new THREE.DataTexture(data, res, res, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.minFilter = THREE.LinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.wrapS = THREE.ClampToEdgeWrapping;
+    t.wrapT = THREE.ClampToEdgeWrapping;
+    t.needsUpdate = true;
+    return t;
+  };
+  const splatA = mk(a);
+  const splatB = mk(b);
+
+  const heightAt = (x: number, z: number): number => {
+    const fx = Math.max(0, Math.min(gridW - 1.001, ((x - o.minX) / width) * (gridW - 1)));
+    const fz = Math.max(0, Math.min(gridH - 1.001, ((z - o.minZ) / depth) * (gridH - 1)));
+    const ix = Math.floor(fx);
+    const iz = Math.floor(fz);
+    const tx = fx - ix;
+    const tz = fz - iz;
+    const h00 = o.heights[iz * gridW + ix];
+    const h10 = o.heights[iz * gridW + ix + 1];
+    const h01 = o.heights[(iz + 1) * gridW + ix];
+    const h11 = o.heights[(iz + 1) * gridW + ix + 1];
+    return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+  };
+
+  return {
+    rect: new THREE.Vector4(o.minX, o.minZ, 1 / width, 1 / depth),
+    heightUv: new THREE.Vector4(
+      (gridW - 1) / gridW / width,
+      (gridH - 1) / gridH / depth,
+      0.5 / gridW - (o.minX * (gridW - 1)) / gridW / width,
+      0.5 / gridH - (o.minZ * (gridH - 1)) / gridH / depth,
+    ),
+    heightTex,
+    heightBase: o.heightBase,
+    splatA,
+    splatB,
+    waterLevel: o.waterLevel,
+    hasWater: o.hasWater,
+    fringeNorm: o.fringeNorm,
+    // mowing bands run along the line of play: the pattern varies across the fairway
+    stripeDir: new THREE.Vector2(Math.cos(o.stripeHeading), Math.sin(o.stripeHeading)),
+    heightAt,
+    metricsAt: o.metrics,
+    setForestCover(trees) {
+      const g = 256;
+      const grid = new Float32Array(g * g);
+      for (const t of trees) {
+        const cx = ((t.x - o.minX) / width) * g;
+        const cz = ((t.z - o.minZ) / depth) * g;
+        const rx = Math.max(1.2, (t.radius / width) * g);
+        const rz = Math.max(1.2, (t.radius / depth) * g);
+        const x0 = Math.max(0, Math.floor(cx - rx * 1.6));
+        const x1 = Math.min(g - 1, Math.ceil(cx + rx * 1.6));
+        const z0 = Math.max(0, Math.floor(cz - rz * 1.6));
+        const z1 = Math.min(g - 1, Math.ceil(cz + rz * 1.6));
+        for (let z = z0; z <= z1; z++) {
+          for (let x = x0; x <= x1; x++) {
+            const d = Math.hypot((x + 0.5 - cx) / rx, (z + 0.5 - cz) / rz);
+            const v = Math.max(0, 1 - d / 1.6);
+            const i = z * g + x;
+            grid[i] = Math.min(1.5, grid[i] + v * v * 0.9);
+          }
+        }
+      }
+      for (let j = 0; j < res; j++) {
+        const gz = Math.min(g - 1.001, Math.max(0, ((j + 0.5) / res) * g - 0.5));
+        const iz = Math.floor(gz);
+        const tz = gz - iz;
+        for (let i = 0; i < res; i++) {
+          const gx = Math.min(g - 1.001, Math.max(0, ((i + 0.5) / res) * g - 0.5));
+          const ix = Math.floor(gx);
+          const tx = gx - ix;
+          const v =
+            (grid[iz * g + ix] * (1 - tx) + grid[iz * g + ix + 1] * tx) * (1 - tz) +
+            (grid[(iz + 1) * g + ix] * (1 - tx) + grid[(iz + 1) * g + ix + 1] * tx) * tz;
+          b[(j * res + i) * 4] = toHalf(Math.min(1, v));
+        }
+      }
+      splatB.needsUpdate = true;
+    },
+    dispose() {
+      heightTex.dispose();
+      splatA.dispose();
+      splatB.dispose();
+    },
+  };
+}

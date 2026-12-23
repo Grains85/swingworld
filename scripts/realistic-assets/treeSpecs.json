@@ -1,0 +1,204 @@
+{
+ "oak": {
+  "src": "island_tree_01",
+  "seed": 11,
+  "parts": {
+   "island_tree_01": "trunk",
+   "island_tree_01_leaves": "leaf",
+   "island_tree_01_branches": "branch"
+  },
+  "lods": [
+   {
+    "leaves": 4200,
+    "branchMinExtent": 0.16,
+    "branchTris": 9000,
+    "trunkTris": 6000,
+    "cardScale": 1.0
+   },
+   {
+    "leaves": 1300,
+    "branchMinExtent": 0.38,
+    "branchTris": 1200,
+    "trunkTris": 900,
+    "cardScale": 1.55
+   },
+   {
+    "leaves": 200,
+    "branchTris": 0,
+    "trunkTris": 160,
+    "cardScale": 2.4
+   }
+  ]
+ },
+ "maple": {
+  "src": "island_tree_02",
+  "seed": 23,
+  "parts": {
+   "island_tree_02": "trunk",
+   "island_tree_02_leaves": "leaf",
+   "island_tree_02_branches": "branch"
+  },
+  "lods": [
+   {
+    "leaves": 4200,
+    "branchMinExtent": 0.16,
+    "branchTris": 8000,
+    "trunkTris": 5000,
+    "cardScale": 1.0
+   },
+   {
+    "leaves": 1300,
+    "branchMinExtent": 0.38,
+    "branchTris": 1100,
+    "trunkTris": 800,
+    "cardScale": 1.55
+   },
+   {
+    "leaves": 200,
+    "branchTris": 0,
+    "trunkTris": 160,
+    "cardScale": 2.4
+   }
+  ]
+ },
+ "birch": {
+  "src": "tree_small_02",
+  "seed": 37,
+  "parts": {
+   "tree_small_02_trunk": "trunk",
+   "tree_small_02_leaves": "leaf",
+   "tree_small_02_branches": "branch"
+  },
+  "lods": [
+   {
+    "leaves": 4200,
+    "branchMinExtent": 0.2,
+    "branchTris": 7000,
+    "trunkTris": 5000,
+    "cardScale": 1.0
+   },
+   {
+    "leaves": 1300,
+    "branchMinExtent": 0.5,
+    "branchTris": 900,
+    "trunkTris": 800,
+    "cardScale": 1.55
+   },
+   {
+    "leaves": 200,
+    "branchTris": 0,
+    "trunkTris": 160,
+    "cardScale": 2.4
+   }
+  ]
+ },
+ "spruce": {
+  "src": "fir_sapling_medium",
+  "seed": 41,
+  "crownCenterY": 0.3,
+  "sphere": 0.55,
+  "parts": {
+   "fir_sapling_medium_branches": "branch",
+   "fir_sapling_medium_twigs": "leaf:luma",
+   "fir_sapling_medium_branches_dead": "branch"
+  },
+  "lods": [
+   {
+    "leaves": 4200,
+    "branchMinExtent": 0.0,
+    "branchTris": 6000,
+    "trunkTris": 0,
+    "cardScale": 1.0
+   },
+   {
+    "leaves": 1300,
+    "branchMinExtent": 1.25,
+    "branchTris": 900,
+    "trunkTris": 0,
+    "cardScale": 1.55
+   },
+   {
+    "leaves": 200,
+    "branchMinExtent": 4.0,
+    "branchTris": 160,
+    "trunkTris": 0,
+    "cardScale": 2.4
+   }
+  ],
+  "clusterK": 64,
+  "clusterTile": 4.0
+ },
+ "shrub": {
+  "src": "searsia_lucida",
+  "seed": 53,
+  "nodes": [
+   "searsia_lucida_a_LOD0",
+   "searsia_lucida_b_LOD0",
+   "searsia_lucida_c_LOD0"
+  ],
+  "parts": {
+   "searsia_lucida": "branch",
+   "searsia_lucida_leaves": "leaf",
+   "searsia_lucida_twigs": "leaf:luma"
+  },
+  "lods": [
+   {
+    "leaves": 900,
+    "branchMinExtent": 0.12,
+    "branchTris": 2500,
+    "trunkTris": 0,
+    "cardScale": 1.0
+   },
+   {
+    "leaves": 300,
+    "branchMinExtent": 0.3,
+    "branchTris": 500,
+    "trunkTris": 0,
+    "cardScale": 1.5
+   },
+   {
+    "leaves": 90,
+    "branchTris": 0,
+    "trunkTris": 0,
+    "cardScale": 2.2
+   }
+  ],
+  "clusterK": 34
+ },
+ "bush": {
+  "src": "wild_rooibos_bush",
+  "seed": 67,
+  "nodes": [
+   "wild_rooibos_bush_a",
+   "wild_rooibos_bush_b"
+  ],
+  "parts": {
+   "wild_rooibos_bush": "branch",
+   "wild_rooibos_bush_leaves": "leaf:luma",
+   "wild_rooibos_bush_twigs": "leaf:luma"
+  },
+  "lods": [
+   {
+    "leaves": 420,
+    "branchMinExtent": 0.1,
+    "branchTris": 1200,
+    "trunkTris": 0,
+    "cardScale": 1.0
+   },
+   {
+    "leaves": 150,
+    "branchMinExtent": 0.25,
+    "branchTris": 250,
+    "trunkTris": 0,
+    "cardScale": 1.4
+   },
+   {
+    "leaves": 60,
+    "branchTris": 0,
+    "trunkTris": 0,
+    "cardScale": 2.0
+   }
+  ],
+  "clusterK": 64
+ }
+}
