@@ -285,6 +285,25 @@ const FRAG_MAP = /* glsl */ `
   float terrNormalFade = 1.0 - smoothstep(45.0, 170.0, camDist) * 0.75;
   vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.09 * lw[0] / wSum) + lipTilt);
   float terrRoughness = clamp(tRough, 0.12, 1.0);
+  // share of living grass in this pixel (mown turf, rough, fescue): it is lit like foliage, not like a solid
+  float terrTurf = (lw[0] + lw[1] + lw[2]) / wSum;
+`;
+
+// Grass is a volume of thin translucent blades. Seen against a low sun the light comes through the
+// blades (bright, saturated yellow-green); it does not bounce off them like a mirror. Without this the
+// turf turns grey-white whenever the camera looks towards the sun.
+const FRAG_TURF_LIGHT = /* glsl */ `
+#include <lights_fragment_end>
+{
+  #if NUM_DIR_LIGHTS > 0
+    float towardSun = saturate(dot(-normalize(vViewPosition), directionalLights[0].direction));
+    // the grazing mirror sheen only goes when looking into the light; front-lit turf keeps its soft gloss
+    float turfMatte = 1.0 - 0.75 * terrTurf * smoothstep(0.0, 0.7, towardSun);
+    reflectedLight.directSpecular *= turfMatte;
+    reflectedLight.indirectSpecular *= turfMatte;
+    reflectedLight.directDiffuse *= 1.0 + terrTurf * towardSun * towardSun * vec3(1.5, 1.3, 0.45);
+  #endif
+}
 `;
 
 export type TerrainMaterialHandle = {
@@ -358,9 +377,10 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <common>", "#include <common>\n" + FRAG_PARS)
       .replace("#include <map_fragment>", FRAG_MAP)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = terrRoughness;")
+      .replace("#include <lights_fragment_end>", FRAG_TURF_LIGHT)
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v9" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v10" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {

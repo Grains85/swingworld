@@ -24,6 +24,7 @@ import { populateRealisticForest } from "./course/realistic/courseForest";
 import { buildGroundData, type RealisticGroundData } from "./course/realistic/groundData";
 import { RealisticSceneController } from "./course/realistic/sceneController";
 import { createRealisticTerrainMaterial } from "./course/realistic/terrainMaterial";
+import { buildRealisticBunkerLips } from "./course/realistic/bunkerLips";
 import { realisticView } from "./course/realistic/viewState";
 import { FantasyFxSystem } from "./fantasyFx";
 import type { AnalyticsShot } from "./golfAnalytics";
@@ -608,11 +609,20 @@ export class DrivingRangeMode implements GameMode {
       autumn: getSeason("autumn") === "autumn",
     });
     this.realisticGround = ground;
-    const terrain = createRealisticTerrainMaterial(ground);
+    const terrain = createRealisticTerrainMaterial(ground, undefined, { sculptedLips: true });
     const mesh = new THREE.Mesh(geo, terrain.material);
     mesh.receiveShadow = true;
     this.envGroup.add(mesh);
     this.envDisposables.push(geo, terrain, ground);
+    // sod lips around the target-green bunkers (same centres and radii as the metrics above; visual only)
+    const lipMaterial = createRealisticTerrainMaterial(ground, undefined, { sculptedLips: true, lip: true });
+    const lips = buildRealisticBunkerLips(
+      TARGET_GREENS.map((tg, idx) => ({ x: tg.x + (idx % 2 === 0 ? 1 : -1) * (tg.radius + 2.8), z: tg.z + 2.2, rx: tg.radius * 0.62, rz: tg.radius * 0.38 })),
+      ground,
+      lipMaterial.material,
+    );
+    this.envGroup.add(lips.mesh);
+    this.envDisposables.push(lipMaterial, lips);
   }
 
   private buildRealisticTeeBay(): void {
