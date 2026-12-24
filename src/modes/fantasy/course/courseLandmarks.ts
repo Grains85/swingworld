@@ -220,6 +220,380 @@ function buildRealisticClubhouse(g: THREE.Group, disposables: { dispose(): void 
   mergeLandmarkParts(g, disposables);
 }
 
+/** A drawn surface for a landmark of the Realistic look (none without a canvas, as under Node). */
+function landmarkCanvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D, rnd: () => number) => void, seed: number): THREE.CanvasTexture | null {
+  if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
+  const c = document.createElement("canvas");
+  if (!c || typeof c.getContext !== "function") return null;
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  let a = seed >>> 0;
+  const rnd = (): number => {
+    a = (a * 1664525 + 1013904223) >>> 0;
+    return a / 4294967296;
+  };
+  draw(ctx, rnd);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * The stable behind the green as one stands on a Swedish farm: a long timber building on a granite
+ * footing, its upright boards painted Falu red and weathered, white corner boards, bargeboards and
+ * window frames with glazing bars, double doors with white bracing, a loft hatch in the gable under
+ * its hoist beam, a roof of red clay tiles with a ventilation lantern and weather vane on the ridge,
+ * and a flagpole with the long blue and yellow pennant beside it.
+ * Built into `g` (front towards +z), for the Realistic look; returns the pennant, which moves.
+ */
+function buildRealisticStable(g: THREE.Group, disposables: { dispose(): void }[]): THREE.Object3D {
+  const L = 24; // along x
+  const D = 11; // along z
+  const FOOT = 1.4; // top of the stone footing (0.8 of it is in the ground)
+  const WALL = 4.6;
+  const RISE = 4.9;
+  const eave = FOOT + WALL;
+  // upright boards: each a little different in its red, a dark seam between, the paint thin and
+  // greyed where rain runs down it
+  const boardTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const v = 0.86 + rnd() * 0.26;
+      ctx.fillStyle = `rgb(${Math.round(132 * v)},${Math.round(40 * v)},${Math.round(32 * v)})`;
+      ctx.fillRect((i * 256) / n, 0, 256 / n, 256);
+      for (let k = 0; k < 26; k++) {
+        const x = (i * 256) / n + 2 + rnd() * (256 / n - 4);
+        const y = rnd() * 256;
+        ctx.strokeStyle = rnd() < 0.5 ? "rgba(40,10,8,0.22)" : "rgba(196,120,104,0.16)";
+        ctx.lineWidth = 0.6 + rnd();
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + (rnd() - 0.5) * 1.5, y + 20 + rnd() * 70);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(20,6,5,0.75)";
+      ctx.fillRect((i * 256) / n - 1, 0, 2.2, 256);
+      ctx.fillStyle = "rgba(190,110,96,0.25)";
+      ctx.fillRect((i * 256) / n + 1.4, 0, 1.2, 256);
+    }
+  }, 811);
+  // clay pantiles: courses lapped one over the next (shaded under the lap, lit along the lower
+  // edge), each tile a roll and a trough, no two burnt quite the same
+  const tileTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    const rows = 8;
+    const cols = 10;
+    const rh = 256 / rows;
+    const cw = 256 / cols;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const v = 0.8 + rnd() * 0.32;
+        const moss = rnd() < 0.07;
+        ctx.fillStyle = moss ? `rgb(${Math.round(104 * v)},${Math.round(84 * v)},${Math.round(60 * v)})` : `rgb(${Math.round(150 * v)},${Math.round(76 * v)},${Math.round(52 * v)})`;
+        ctx.fillRect(c * cw, r * rh, cw, rh);
+        const roll = ctx.createLinearGradient(c * cw, 0, (c + 1) * cw, 0);
+        roll.addColorStop(0, "rgba(0,0,0,0.34)");
+        roll.addColorStop(0.3, "rgba(255,220,200,0.14)");
+        roll.addColorStop(0.62, "rgba(0,0,0,0.0)");
+        roll.addColorStop(1, "rgba(0,0,0,0.3)");
+        ctx.fillStyle = roll;
+        ctx.fillRect(c * cw, r * rh, cw, rh);
+      }
+      const lap = ctx.createLinearGradient(0, r * rh, 0, (r + 1) * rh);
+      lap.addColorStop(0, "rgba(0,0,0,0.5)");
+      lap.addColorStop(0.3, "rgba(0,0,0,0.08)");
+      lap.addColorStop(0.86, "rgba(255,230,210,0.12)");
+      lap.addColorStop(1, "rgba(0,0,0,0.55)");
+      ctx.fillStyle = lap;
+      ctx.fillRect(0, r * rh, 256, rh);
+    }
+  }, 4409);
+  // the footing: granite blocks laid in courses, grey and a little red, the joints dark
+  const footTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    ctx.fillStyle = "#3a3632";
+    ctx.fillRect(0, 0, 256, 256);
+    const rows = 4;
+    const rh = 256 / rows;
+    for (let r = 0; r < rows; r++) {
+      let x = -rnd() * 40;
+      while (x < 256) {
+        const w = 44 + rnd() * 62;
+        const v = 104 + rnd() * 52;
+        const pink = rnd() < 0.3 ? 10 : 0;
+        ctx.fillStyle = `rgb(${Math.round(v + pink)},${Math.round(v * 0.98)},${Math.round(v * 0.95)})`;
+        // (drawn again a tile to the left, so a block cut by the right edge carries on at the left one)
+        for (const off of [0, -256]) ctx.fillRect(x + off + 2, r * rh + 2, w - 4, rh - 4);
+        for (let k = 0; k < w * 0.9; k++) {
+          const sx = x + 3 + rnd() * (w - 6);
+          const sy = r * rh + 3 + rnd() * (rh - 6);
+          ctx.fillStyle = rnd() < 0.5 ? "rgba(30,28,26,0.35)" : "rgba(230,226,218,0.3)";
+          for (const off of [0, -256]) ctx.fillRect(sx + off, sy, 1.6, 1.6);
+        }
+        x += w;
+      }
+    }
+  }, 2203);
+  const boardMat = new THREE.MeshStandardMaterial({ color: boardTex ? 0xffffff : 0x84281f, map: boardTex ?? undefined, vertexColors: true, roughness: 0.9 });
+  const tileMat = new THREE.MeshStandardMaterial({ color: tileTex ? 0xf2ece6 : 0x8b4a34, map: tileTex ?? undefined, roughness: 0.86 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xd2cfc5, roughness: 0.72 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: footTex ? 0xb4b0a8 : 0x5d5a55, map: footTex ?? undefined, roughness: 0.95 });
+  const gravelMat = new THREE.MeshStandardMaterial({ color: 0x5c5448, roughness: 1 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x141a20, roughness: 0.14 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x232527, roughness: 0.6, metalness: 0.3 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b1512, roughness: 0.95 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb08a3a, roughness: 0.35, metalness: 0.8 });
+  const flagMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
+  disposables.push(boardMat, tileMat, whiteMat, stoneMat, gravelMat, glassMat, ironMat, darkMat, brassMat, flagMat);
+  if (boardTex) disposables.push(boardTex);
+  if (tileTex) disposables.push(tileTex);
+  if (footTex) disposables.push(footTex);
+  const own = <T extends THREE.BufferGeometry>(geo: T): T => {
+    disposables.push(geo);
+    return geo;
+  };
+  const BOARD_W = 1.2; // a tile of eight boards
+  const BOARD_H = 2.4;
+  /** A boarded wall panel w x h facing +z, lower edge at y = 0: boards upright, darker with damp at the foot and bleached under the eaves. */
+  const boarded = (w: number, h: number, gableRise = 0): THREE.BufferGeometry => {
+    const nx = Math.max(2, Math.round(w / 1.5));
+    const ny = 4;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    for (let j = 0; j <= ny + (gableRise > 0 ? 1 : 0); j++) {
+      for (let i = 0; i <= nx; i++) {
+        const fx = i / nx - 0.5;
+        let x = fx * w;
+        let y = (Math.min(j, ny) / ny) * h;
+        if (j > ny) {
+          // the gable: the top row is drawn in to the ridge
+          x = 0;
+          y = h + gableRise;
+        }
+        pos.push(x, y, 0);
+        uv.push(x / BOARD_W, y / BOARD_H);
+        const up = Math.min(1, y / h);
+        const v = 1 - 0.3 * Math.pow(1 - up, 3) + (j > ny ? 0.06 : 0) - 0.08 * Math.pow(up, 6);
+        col.push(v, v * 0.97, v * 0.95);
+      }
+    }
+    const rowsN = ny + (gableRise > 0 ? 1 : 0);
+    for (let j = 0; j < rowsN; j++) {
+      for (let i = 0; i < nx; i++) {
+        const q = j * (nx + 1) + i;
+        idx.push(q, q + 1, q + nx + 1, q + 1, q + nx + 2, q + nx + 1);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return own(geo);
+  };
+  /** A wall of granite blocks: the courses run level round it, a block a good metre long. */
+  const granite = (w: number, h: number, d: number): THREE.BufferGeometry => {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    const nor = geo.attributes.normal as THREE.BufferAttribute;
+    const uvA = geo.attributes.uv as THREE.BufferAttribute;
+    const T = 1.9; // metres a tile of four courses covers
+    for (let i = 0; i < uvA.count; i++) {
+      const across = Math.abs(nor.getX(i)) > 0.5 ? d : w;
+      const up = Math.abs(nor.getY(i)) > 0.5 ? d : h;
+      uvA.setXY(i, (uvA.getX(i) * across) / T, (uvA.getY(i) * up) / T);
+    }
+    return own(geo);
+  };
+  /** A ramp of rammed gravel up to a door: w wide, level with the sill at the wall and falling away from it. */
+  const ramp = (w: number, top: number, run: number, fall: number, bottom: number): THREE.BufferGeometry => {
+    const hw = w / 2;
+    const a = [-hw, top, 0], b = [hw, top, 0], c = [hw + 0.8, top - fall, run], e = [-hw - 0.8, top - fall, run];
+    const a0 = [-hw, bottom, 0], b0 = [hw, bottom, 0], c0 = [hw + 0.8, bottom, run], e0 = [-hw - 0.8, bottom, run];
+    const tris = [a, e, c, a, c, b, e, e0, c0, e, c0, c, b, c, c0, b, c0, b0, a, a0, e0, a, e0, e];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(tris.flat(), 3));
+    geo.computeVertexNormals();
+    return own(geo);
+  };
+  const box = (w: number, h: number, d: number): THREE.BoxGeometry => own(new THREE.BoxGeometry(w, h, d));
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0, parent: THREE.Object3D = g): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = ry;
+    parent.add(mesh);
+    return mesh;
+  };
+
+  // footing: carried well down, so that on falling ground the low side stands on a wall of stone, not on air
+  const DEEP = 4;
+  add(granite(L + 0.3, FOOT + DEEP, D + 0.3), stoneMat, 0, (FOOT - DEEP) / 2, 0);
+  // walls
+  const longWall = boarded(L, WALL);
+  const gableWall = boarded(D, WALL, RISE);
+  add(longWall, boardMat, 0, FOOT, D / 2, 0);
+  add(longWall, boardMat, 0, FOOT, -D / 2, Math.PI);
+  add(gableWall, boardMat, L / 2, FOOT, 0, Math.PI / 2);
+  add(gableWall, boardMat, -L / 2, FOOT, 0, -Math.PI / 2);
+  // white corner boards and the board along the foot of the wall
+  const cornerGeo = box(0.3, WALL, 0.3);
+  for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(cornerGeo, whiteMat, (cx * L) / 2, FOOT + WALL / 2, (cz * D) / 2);
+  const skirtLong = box(L + 0.2, 0.2, 0.08);
+  const skirtShort = box(D + 0.2, 0.2, 0.08);
+  for (const sgn of [-1, 1]) {
+    add(skirtLong, whiteMat, 0, FOOT + 0.1, sgn * (D / 2 + 0.04));
+    add(skirtShort, whiteMat, sgn * (L / 2 + 0.04), FOOT + 0.1, 0, Math.PI / 2);
+  }
+
+  // roof: two slopes with an overhang, a ridge of half-round tiles, white bargeboards on the gables
+  const pitch = Math.atan2(RISE, D / 2);
+  const over = 0.75;
+  const slopeLen = Math.hypot(D / 2, RISE) + over;
+  const roofLen = L + 1.5;
+  const slopeGeo = box(roofLen, 0.16, slopeLen);
+  {
+    const uvA = slopeGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * (roofLen / 2.6), uvA.getY(i) * (slopeLen / 2.9));
+  }
+  const bargeGeo = box(0.1, 0.34, slopeLen + 0.1);
+  const ridgeY = eave + RISE;
+  for (const turn of [0, Math.PI]) {
+    const pivot = new THREE.Group();
+    pivot.rotation.y = turn;
+    g.add(pivot);
+    const cy = ridgeY + 0.14 - Math.sin(pitch) * (slopeLen / 2);
+    const cz = Math.cos(pitch) * (slopeLen / 2);
+    add(slopeGeo, tileMat, 0, cy, cz, 0, pivot).rotation.x = pitch;
+    for (const sgn of [-1, 1]) add(bargeGeo, whiteMat, sgn * (roofLen / 2 - 0.02), cy - 0.1, cz, 0, pivot).rotation.x = pitch;
+  }
+  const ridgeGeo = own(new THREE.CylinderGeometry(0.2, 0.2, roofLen, 8, 1, false, 0, Math.PI));
+  ridgeGeo.rotateZ(Math.PI / 2);
+  add(ridgeGeo, tileMat, 0, ridgeY + 0.1, 0);
+
+  // a window: white frame and sill, dark glass behind glazing bars; on a wall whose face is at (x, z) turned by ry
+  const frameGeo = box(1.36, 1.56, 0.12);
+  const paneGeo = box(1.08, 1.28, 0.06);
+  const barVGeo = box(0.06, 1.28, 0.1);
+  const barHGeo = box(1.08, 0.05, 0.1);
+  const sillGeo = box(1.56, 0.08, 0.26);
+  const windowAt = (x: number, y: number, z: number, ry: number): void => {
+    const ox = Math.sin(ry);
+    const oz = Math.cos(ry);
+    add(frameGeo, whiteMat, x + ox * 0.03, y, z + oz * 0.03, ry);
+    add(paneGeo, glassMat, x + ox * 0.08, y, z + oz * 0.08, ry);
+    add(barVGeo, whiteMat, x + ox * 0.08, y, z + oz * 0.08, ry);
+    for (const dy of [-0.22, 0.22]) add(barHGeo, whiteMat, x + ox * 0.08, y + dy, z + oz * 0.08, ry);
+    add(sillGeo, whiteMat, x + ox * 0.1, y - 0.8, z + oz * 0.1, ry);
+  };
+  const winY = FOOT + 2.7;
+  for (const x of [-10.2, -1.6, 1.6, 10.2]) windowAt(x, winY, D / 2, 0);
+  for (const x of [-9.6, -5.8, -1.9, 1.9, 5.8, 9.6]) windowAt(x, winY + 0.3, -D / 2, Math.PI);
+  for (const sgn of [-1, 1]) windowAt((sgn * L) / 2, winY, 2.6 * sgn, (sgn * Math.PI) / 2);
+
+  // double doors: two boarded leaves in a white frame, each braced with a white Z
+  const leafGeo = boarded(1.5, 3.3);
+  const doorFrameV = box(0.2, 3.5, 0.14);
+  const doorFrameH = box(3.6, 0.2, 0.14);
+  const braceH = box(1.34, 0.14, 0.05);
+  const braceD = box(3.0, 0.14, 0.05);
+  const hingeGeo = box(0.5, 0.07, 0.04);
+  const latchGeo = box(0.08, 0.5, 0.06);
+  const rampGeo = ramp(3.9, FOOT - 0.03, 7, 2.4, -DEEP);
+  for (const dx of [-5.9, 5.9]) {
+    const z = D / 2;
+    for (const sgn of [-1, 1]) {
+      const lx = dx + sgn * 0.76;
+      add(leafGeo, boardMat, lx, FOOT + 0.05, z + 0.06);
+      add(braceH, whiteMat, lx, FOOT + 0.5, z + 0.1);
+      add(braceH, whiteMat, lx, FOOT + 2.95, z + 0.1);
+      add(braceD, whiteMat, lx, FOOT + 1.72, z + 0.1).rotation.z = sgn * 1.07;
+      for (const hy of [0.5, 2.95]) add(hingeGeo, ironMat, lx + sgn * 0.5, FOOT + hy, z + 0.13);
+      add(doorFrameV, whiteMat, dx + sgn * 1.7, FOOT + 1.75, z + 0.05);
+    }
+    add(doorFrameH, whiteMat, dx, FOOT + 3.5, z + 0.05);
+    add(latchGeo, ironMat, dx, FOOT + 1.6, z + 0.14);
+    add(rampGeo, gravelMat, dx, 0, z + 0.15);
+  }
+  // loft hatch in each gable, the hoist beam over the one towards the yard
+  const hatchGeo = boarded(1.5, 1.7);
+  const hatchFrameV = box(0.14, 1.9, 0.1);
+  const hatchFrameH = box(1.78, 0.14, 0.1);
+  const beamGeo = box(0.2, 0.22, 1.9);
+  for (const sgn of [-1, 1]) {
+    const x = (sgn * L) / 2;
+    const ry = (sgn * Math.PI) / 2;
+    add(hatchGeo, boardMat, x + sgn * 0.05, eave + 0.5, 0, ry);
+    for (const s2 of [-1, 1]) add(hatchFrameV, whiteMat, x + sgn * 0.07, eave + 1.4, s2 * 0.82, ry);
+    add(hatchFrameH, whiteMat, x + sgn * 0.07, eave + 2.3, 0, ry);
+    add(hatchFrameH, whiteMat, x + sgn * 0.07, eave + 0.5, 0, ry);
+  }
+  add(beamGeo, darkMat, L / 2 + 0.9, eave + 2.75, 0, Math.PI / 2);
+
+  // ventilation lantern on the ridge: boarded, with slats, under its own little tiled roof and a weather vane
+  const lanternGeo = boarded(1.7, 1.5);
+  const lanternY = ridgeY - 0.35;
+  for (let k = 0; k < 4; k++) {
+    const ry = (k * Math.PI) / 2;
+    add(lanternGeo, boardMat, Math.sin(ry) * 0.85, lanternY, Math.cos(ry) * 0.85, ry);
+    add(box(1.0, 0.7, 0.05), darkMat, Math.sin(ry) * 0.87, lanternY + 0.85, Math.cos(ry) * 0.87, ry);
+  }
+  const lanternCorner = box(0.16, 1.5, 0.16);
+  for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(lanternCorner, whiteMat, cx * 0.85, lanternY + 0.75, cz * 0.85);
+  const capGeo = own(new THREE.ConeGeometry(1.75, 1.3, 4));
+  capGeo.rotateY(Math.PI / 4);
+  add(capGeo, tileMat, 0, lanternY + 2.15, 0);
+  add(own(new THREE.CylinderGeometry(0.035, 0.035, 1.5, 6)), ironMat, 0, lanternY + 3.5, 0);
+  add(box(1.1, 0.05, 0.03), ironMat, 0, lanternY + 3.9, 0);
+  add(box(0.3, 0.26, 0.03), ironMat, -0.5, lanternY + 3.9, 0);
+  add(own(new THREE.SphereGeometry(0.09, 8, 6)), brassMat, 0, lanternY + 4.3, 0);
+
+  // flagpole beside the yard, white with a brass knob
+  const poleX = L / 2 + 4.5;
+  const poleZ = D / 2 + 3.5;
+  add(own(new THREE.CylinderGeometry(0.06, 0.1, 11.5, 8)), whiteMat, poleX, FOOT - 0.6 + 5.75, poleZ);
+  add(own(new THREE.SphereGeometry(0.14, 10, 8)), brassMat, poleX, FOOT + 10.8, poleZ);
+  mergeLandmarkParts(g, disposables);
+
+  // the pennant: long and pointed, blue with a yellow band along it; it hangs out on a light wind
+  const pen = new THREE.BufferGeometry();
+  const P = 4.6;
+  const ys = [0.3, 0.1, -0.1, -0.3];
+  const blue = [0.0, 0.13, 0.4];
+  const yellow = [0.9, 0.62, 0.02];
+  const pp: number[] = [];
+  const pc: number[] = [];
+  const SEGS = 6;
+  for (let b = 0; b < 3; b++) {
+    const c = b === 1 ? yellow : blue;
+    for (let k = 0; k < SEGS; k++) {
+      const t0 = k / SEGS;
+      const t1 = (k + 1) / SEGS;
+      const sag = (t: number): number => -t * t * 1.1;
+      const a0 = [t0 * P, ys[b] * (1 - t0) + sag(t0), 0];
+      const b0 = [t0 * P, ys[b + 1] * (1 - t0) + sag(t0), 0];
+      const a1 = [t1 * P, ys[b] * (1 - t1) + sag(t1), 0];
+      const b1 = [t1 * P, ys[b + 1] * (1 - t1) + sag(t1), 0];
+      pp.push(...a0, ...b0, ...a1, ...b0, ...b1, ...a1);
+      for (let q = 0; q < 6; q++) pc.push(c[0], c[1], c[2]);
+    }
+  }
+  pen.setAttribute("position", new THREE.Float32BufferAttribute(pp, 3));
+  pen.setAttribute("color", new THREE.Float32BufferAttribute(pc, 3));
+  pen.computeVertexNormals();
+  own(pen);
+  const pennant = new THREE.Mesh(pen, flagMat);
+  pennant.position.set(poleX, FOOT + 10.2, poleZ);
+  pennant.castShadow = true;
+  g.add(pennant);
+  return pennant;
+}
+
 // ---------------------------------------------------------------------------
 // 1. Handcrafted Multi-Part AAA Signature Landmarks (All 7 Courses!)
 // ---------------------------------------------------------------------------
@@ -1198,6 +1572,14 @@ export function buildAaaSignatureLandmark(
     const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 1.0);
     g.position.set(lx, ly - 0.8, lz);
     g.rotation.y = -side * 0.3;
+    if (realisticLook) {
+      const pennant = buildRealisticStable(g, disposables);
+      parent.add(g);
+      updaters.push((t) => {
+        pennant.rotation.y = 0.5 + Math.sin(t * 0.9) * 0.22 + Math.sin(t * 2.3) * 0.07;
+      });
+      return;
+    }
 
     const faluMat = new THREE.MeshStandardMaterial({ color: 0x9b2226, roughness: 0.78 });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
