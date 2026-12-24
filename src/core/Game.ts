@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { PlayableModeId } from "../catalog/types";
 import { WORLD_CATALOG } from "../catalog/world";
+import { localizeGame, localizeGroup } from "../i18n/catalog";
 import { getLocale, L, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { MenuMode } from "../modes/menu/MenuMode";
 import { herd, type PonyChoice } from "../modes/pony/herd";
@@ -301,6 +302,7 @@ export class Game {
       this.overlay.hidePonyStage?.();
       this.mode = new MenuMode();
       this.overlay.setTheme("menu", "menu");
+      this.overlay.setGameFrame?.(null);
       if (this.started) {
         this.inWorldMenu = true;
         this.overlay.hideWorldMenu();
@@ -317,6 +319,16 @@ export class Game {
       this.overlay.showPlay();
       if (created.usePonyStage) this.overlay.showPonyPlay?.(L("Slå ut bollen!", "Hit the ball out!"), "sol");
       this.overlay.setTheme(created.theme, id);
+      // every game outside golf shares one frame: the game's card, whose turn it is, the tally
+      const def = WORLD_CATALOG.games[id];
+      // (golf has its own card, and so do the three games whose own read-out fills that corner)
+      const golf = !def || def.group === "fantasy-golf" || id === "dart" || id === "boss-battle" || id === "lost-temple";
+      const group = def ? WORLD_CATALOG.groups[def.group] : undefined;
+      this.overlay.setGameFrame?.(golf || !def ? null : {
+        title: localizeGame(def).name,
+        sub: group && group.id !== "world" ? localizeGroup(group).name : "Swingworld",
+        mark: localizeGame(def).name.trim().charAt(0).toUpperCase(),
+      });
     }
     this.mode.start();
     this.resize();
@@ -494,7 +506,9 @@ export class Game {
     // stats panel the mode shows carries it; a mode with no panel of its own gets the plain one.
     this.overlay.setShotData?.(event);
     const shownBefore = this.overlay.statsShown ?? 0;
+    this.overlay.notePartyShot?.();
     this.mode?.onShot(scaled);
+    this.overlay.partyShotDelivered?.();
     if (this.mode && GENERIC_STATS_MODES.has(this.mode.id) && (this.overlay.statsShown ?? 0) === shownBefore) {
       const launch = launchFromShot(scaled);
       const carry = scaled.totalDistance ?? (launch.ballSpeedMs * launch.ballSpeedMs * Math.sin(2 * Math.max(launch.launchAngle, 0.05))) / 9.81 * 0.72;

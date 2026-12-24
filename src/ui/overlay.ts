@@ -1,3 +1,4 @@
+import { getParty, partyScore, partyShot, partyShotDelivered, resetParty, setPartyCount } from "../core/party";
 import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
 import { TrainPanel } from "./trainPanel";
@@ -109,13 +110,27 @@ export class Overlay {
             <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="kids" type="button">Barn</button>
             <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="adult" type="button">Vuxen</button>
           </div>
+          <div class="gs-lang-switch topbar-lang-switch gf-party-switch hidden" data-party-switch role="group" aria-label="Players">
+            <button class="gs-lang-btn" data-party-count="1" type="button">1P</button>
+            <button class="gs-lang-btn" data-party-count="2" type="button">2P</button>
+            <button class="gs-lang-btn" data-party-count="3" type="button">3P</button>
+            <button class="gs-lang-btn" data-party-count="4" type="button">4P</button>
+          </div>
           <div class="gs-lang-switch topbar-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
             <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
             <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
           </div>
         </div>
         <p class="hint" data-hint></p>
-        <div class="shot-stats hidden" data-shot-stats></div>
+        <div class="gf-frame hidden" data-game-frame>
+          <div class="gf-card">
+            <div class="gf-card-mark" data-gf-mark></div>
+            <div class="gf-card-meta"><div class="gf-card-title" data-gf-title></div><div class="gf-card-sub" data-gf-sub></div></div>
+          </div>
+          <div class="gf-players" data-gf-players></div>
+          <div class="shot-stats hidden" data-shot-stats></div>
+        </div>
+        <div class="gf-turn" data-gf-turn></div>
         <div class="controls" data-controls>
           <button data-ready>Boll redo (R)</button>
           <button data-left>Vänster (2)</button>
@@ -176,6 +191,13 @@ export class Overlay {
     this.q("[data-start-btn]").addEventListener("click", handlers.onStart);
     this.root.querySelectorAll("[data-full]").forEach((el) => el.addEventListener("click", handlers.onFullscreen));
     this.root.querySelectorAll("[data-back]").forEach((el) => el.addEventListener("click", handlers.onWorld));
+    this.root.querySelectorAll<HTMLElement>("[data-party-count]").forEach((el) =>
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setPartyCount(Number(el.dataset.partyCount));
+        this.renderParty();
+      }),
+    );
     // WorldMenu binds its own topbar back button via callbacks
     this.bindBackClick(this.gameBackEl, handlers.onBack);
     this.q("[data-restart]").addEventListener("click", handlers.onRestart);
@@ -473,6 +495,66 @@ export class Overlay {
     this.lastShot = shot;
   }
 
+  // -------------------------------------------------------------------------
+  // The frame every game outside golf shares: what is being played (the same card the golf HUD
+  // shows a hole on), whose turn it is, and the players' tally.
+  // -------------------------------------------------------------------------
+  private frame: { title: string; sub: string; mark: string } | null = null;
+  private turnTimer: number | null = null;
+
+  /** Show the shared frame for a game (null: the game has its own, as golf does). */
+  setGameFrame(frame: { title: string; sub: string; mark: string } | null): void {
+    this.frame = frame;
+    const el = this.q("[data-game-frame]");
+    el.classList.toggle("hidden", !frame);
+    this.q("[data-party-switch]").classList.toggle("hidden", !frame);
+    if (!frame) return;
+    resetParty();
+    this.q("[data-gf-title]").textContent = frame.title;
+    this.q("[data-gf-sub]").textContent = frame.sub;
+    this.q("[data-gf-mark]").textContent = frame.mark;
+    this.renderParty();
+  }
+
+  /** A swing has gone to the game: it is counted for the player whose turn it was, and the turn passes on. */
+  notePartyShot(): void {
+    if (!this.frame) return;
+    const before = getParty(getLocale() === "sv");
+    const next = partyShot();
+    this.renderParty();
+    if (before.count < 2) return;
+    // the name of who is up next comes once the shot has been seen
+    const after = getParty(getLocale() === "sv");
+    const banner = this.q("[data-gf-turn]");
+    if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
+    this.turnTimer = window.setTimeout(() => {
+      banner.textContent = (getLocale() === "sv" ? "Nästa spelare: " : "Next player: ") + after.players[next].name;
+      banner.style.borderColor = after.players[next].color;
+      banner.classList.add("show");
+      this.turnTimer = window.setTimeout(() => banner.classList.remove("show"), 2600);
+    }, 2400);
+  }
+
+  /** The game has taken the swing (see partyScore: what it shows next is this shot's result). */
+  partyShotDelivered(): void {
+    partyShotDelivered();
+  }
+
+  private renderParty(): void {
+    const host = this.q("[data-gf-players]");
+    const party = getParty(getLocale() === "sv");
+    this.root.querySelectorAll<HTMLElement>("[data-party-count]").forEach((b) => b.classList.toggle("active", Number(b.dataset.partyCount) === party.count));
+    const sv = getLocale() === "sv";
+    host.innerHTML = party.players
+      .map((p, i) => {
+        const on = i === party.active;
+        const tally = (sv ? "Slag " : "Shots ") + p.shots + (party.scored ? " · " + (Math.round(p.points * 10) / 10) + " p" : "");
+        return `<div class="gf-player${on ? " on" : ""}"><i style="background:${p.color}"></i><b>${escapeHtml(p.name)}</b><span>${tally}</span></div>`;
+      })
+      .join("");
+    host.classList.toggle("single", party.count < 2);
+  }
+
   /**
    * Club and spin data for the last swing, the same rows in every game. Rows the launch monitor did
    * not measure are left out rather than shown as zero.
@@ -514,6 +596,10 @@ export class Overlay {
   showStats(stats: ShotStatsView | null): void {
     this.lastStats = stats;
     if (stats) this.statsShown += 1;
+    if (stats && this.frame) {
+      partyScore(stats.scoreValue);
+      this.renderParty();
+    }
     if (!stats) {
       this.statsEl.classList.add("hidden");
       this.statsEl.innerHTML = "";
@@ -595,4 +681,8 @@ function choiceIconFor(label: string): string {
   if (l.includes("bygg om") || l.includes("rebuild")) return "🧱";
   if (l.includes("nästa") || l.includes("fortsätt") || l.includes("next") || l.includes("continue") || l.includes("keep ")) return "▶️";
   return "";
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 }

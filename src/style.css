@@ -2649,3 +2649,196 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
   font-weight: 800;
   font-size: clamp(0.95rem, 1.1vw, 1.25rem);
 }
+
+/* ============================================================================
+   The frame every game outside golf shares, in the golf HUD's own language: square slate panels,
+   a white mark, small caps. What is being played, whose turn it is, the players' tally, and the
+   shot data under it.
+   ============================================================================ */
+.gf-frame {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.gf-card {
+  display: flex;
+  align-items: stretch;
+  height: 48px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+}
+
+.gf-card-mark {
+  width: 48px;
+  background: #ffffff;
+  color: #16222e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.gf-card-meta {
+  min-width: 180px;
+  max-width: 260px;
+  background: rgba(22, 34, 46, 0.86);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.gf-card-title {
+  height: 27px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.gf-card-sub {
+  height: 19px;
+  padding: 0 12px;
+  background: rgba(14, 23, 32, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #cbd5e1;
+  text-transform: uppercase;
+}
+
+.gf-players {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 228px;
+}
+
+.gf-player {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 9px;
+  background: rgba(22, 34, 46, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.gf-player i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.gf-player b {
+  font-weight: 700;
+  color: #ffffff;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gf-player span {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.gf-player.on {
+  border-color: rgba(30, 136, 229, 0.85);
+  background: rgba(20, 42, 68, 0.9);
+}
+
+/* alone, the tally is one quiet line */
+.gf-players.single .gf-player {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(22, 34, 46, 0.78);
+}
+
+.gf-frame .shot-stats {
+  position: static;
+  min-width: 228px;
+  padding: 8px 10px;
+  background: rgba(22, 34, 46, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 2px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
+  backdrop-filter: none;
+  font-size: 0.92rem;
+}
+
+.gf-frame .shot-stats .stat-head,
+.gf-frame .shot-stats .stat-club-head {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(226, 232, 240, 0.84);
+}
+
+.gf-frame .shot-stats .stat-grid span {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.84;
+}
+
+.gf-frame .shot-stats .stat-grid strong {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.gf-turn {
+  position: fixed;
+  left: 50%;
+  top: 72px;
+  transform: translate(-50%, -8px);
+  opacity: 0;
+  padding: 8px 20px;
+  border-radius: 2px;
+  background: rgba(16, 27, 38, 0.92);
+  border: 2px solid rgba(30, 136, 229, 0.7);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  transition: opacity 180ms ease, transform 180ms ease;
+  pointer-events: none;
+  z-index: 26;
+}
+
+.gf-turn.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* the hint speaks with the same voice as the golf HUD's call-outs */
+[data-theme="arena"] .hint,
+[data-theme="train"] .hint {
+  border-radius: 2px;
+  background: rgba(16, 27, 38, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: none;
+}
