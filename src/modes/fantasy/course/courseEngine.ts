@@ -1,3 +1,4 @@
+import { describeLandform } from "./courseLandform";
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
 import { CartoonBlades } from "./cartoonTurf";
 import * as THREE from "three";
@@ -631,6 +632,11 @@ export class FantasyCourseMode implements GameMode {
 
     this.syncBallToActivePlayer(true);
     this.hud.sync(this.session);
+    // what kind of land this hole lies over, said once on the tee
+    if (this.field.landform) {
+      const land = describeLandform(this.field.landform);
+      this.hud.showCallout(land.sv, land.en);
+    }
   }
 
   /**

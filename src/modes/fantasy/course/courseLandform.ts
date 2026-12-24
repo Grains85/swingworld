@@ -355,3 +355,33 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
 
   return { kind, teeY, greenY, profile, broad, mean, flank };
 }
+
+/** The hole's land in a line, for the player standing on the tee. */
+export function describeLandform(land: Landform): { sv: string; en: string } {
+  const fall = Math.round(land.teeY - land.greenY);
+  const m = Math.abs(fall);
+  switch (land.kind) {
+    case "drop":
+      return { sv: `Utslag från en höjd — ${m} m ner till green`, en: `A tee high above its green — ${m} m down` };
+    case "knob":
+      return { sv: "Green på en kulle på andra sidan sänkan", en: "A green on a knob across the hollow" };
+    case "ravine":
+      return { sv: "Slå över ravinen", en: "A carry over the ravine" };
+    case "downhill":
+      return { sv: `Nedför från höjden — ${m} m ner till green`, en: `Down from the bluff — ${m} m to the green` };
+    case "valley":
+      return { sv: "Ner i dalen och upp på andra sidan", en: "Down into the valley and up the far side" };
+    case "uphill":
+      return { sv: `Uppför — green ligger ${m} m över tee`, en: `Uphill — the green stands ${m} m above the tee` };
+    case "hogback":
+      return { sv: "Fairway längs åsens krön — det faller åt båda sidor", en: "Along the top of the ridge — it falls away on both sides" };
+    case "bowl":
+      return { sv: "Ner i dalgången mellan två höga sidor", en: "Down a valley between two high flanks" };
+    case "saddle":
+      return { sv: "Över krönet — green ligger på andra sidan", en: "Over the crest — the green lies beyond it" };
+    case "clifftop":
+      return { sv: "Högt över havet", en: "High above the sea" };
+    default:
+      return { sv: "Dyner och sänkor — läs marken", en: "Dunes and hollows — read the ground" };
+  }
+}
