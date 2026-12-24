@@ -313,6 +313,21 @@ const FRAG_MAP = /* glsl */ `
   tAo *= 1.0 - 0.35 * (1.0 - wSand) * (1.0 - smoothstep(0.995, 1.06, bN));
   // ... and the overhanging turf shades the sand right under the lip
   tAo *= 1.0 - 0.5 * wSand * smoothstep(0.9, 0.99, bN);
+  // A bunker is not one flat pale shape. Its floor lies deeper and damper than its faces, so it is
+  // a shade darker in the middle (which is what shows its bowl from the far end of a hole), and it
+  // is raked: furrows a hand apart in long, slightly wandering passes, each with a side to the sun
+  // and a side away from it. (Drawn only where a pixel is finer than a furrow.)
+  vec3 rakeTilt = vec3(0.0);
+  if (wSand > 0.01) {
+    tAlb *= mix(1.0, mix(0.88, 1.0, smoothstep(0.25, 0.95, bN)) * (0.95 + 0.1 * nMacro), wSand);
+    float rFade = wSand * (1.0 - smoothstep(0.25, 0.6, pxM / 0.055)) * (1.0 - 0.8 * smoothstep(0.9, 0.99, bN)) * (0.5 + 0.9 * nMid);
+    if (rFade > 0.004) {
+      vec2 rDir = normalize(uStripeDir * 0.8 + mowDir * 0.6);
+      float rPhase = fract((dot(wxz, rDir) + (gTex(wxz * 0.11 + 3.0).r - 0.5) * 1.6) / 0.055) * 6.2831853;
+      rakeTilt = vec3(rDir.x, 0.0, rDir.y) * (cos(rPhase) * 0.17 * rFade);
+      tAlb *= 1.0 - 0.05 * rFade * (0.5 - 0.5 * sin(rPhase));
+    }
+  }
 
   // tee box wear: divots along the line of play, fresh ones filled with sand and soil, older ones
   // healing back to a dull green
@@ -324,8 +339,13 @@ const FRAG_MAP = /* glsl */ `
     vec2 dF = fract(dv) - 0.5 - (dRnd - 0.5) * 0.5;
     float dShape = length(vec2(dF.x * 0.46 / 0.042, dF.y * 0.62 / (0.085 + 0.05 * dAge)));
     float dWorn = smoothstep(0.42, 0.62, gTex(wxz * 0.21 + 5.0).g) * smoothstep(0.35, 1.0, -splA.a);
-    float dMask = (1.0 - smoothstep(0.6, 1.0, dShape + (nHi - 0.5) * 0.5)) * step(dRnd.x, 0.34 * dWorn) * (1.0 - smoothstep(35.0, 60.0, camDist));
-    vec3 dCol = mix(vec3(0.2, 0.16, 0.095), tAlb * vec3(0.95, 0.8, 0.6), smoothstep(0.35, 0.8, dAge));
+    float dMask = (1.0 - smoothstep(0.6, 1.0, dShape + (nHi - 0.5) * 0.5)) * step(dRnd.x, 0.24 * dWorn) * (1.0 - smoothstep(35.0, 60.0, camDist));
+    // A divot on a tee is a strip the club has cut, and it is filled with sand and seed: pale, the
+    // torn edge of the turf dark at its far end; an old one has grown over to a dull green. (As
+    // dark brown ovals they lay on the tee as stains.)
+    float dAlong = dF.y * 0.62 / (0.085 + 0.05 * dAge);
+    vec3 dFill = mix(vec3(0.36, 0.31, 0.2) * (0.85 + 0.3 * nHi), vec3(0.11, 0.085, 0.05), smoothstep(0.3, 0.9, dAlong));
+    vec3 dCol = mix(dFill, tAlb * vec3(0.95, 0.86, 0.66), smoothstep(0.3, 0.75, dAge));
     tAlb = mix(tAlb, dCol, dMask * 0.85);
     tRough = mix(tRough, 0.95, dMask);
     tAo *= 1.0 - 0.25 * dMask;
@@ -350,7 +370,7 @@ const FRAG_MAP = /* glsl */ `
     diffuseColor.a = vLip.y;
   #endif
   float terrNormalFade = 1.0 - smoothstep(45.0, 170.0, camDist) * 0.75;
-  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(tusN.x, 0.0, tusN.y) + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.09 * lw[0] / wSum) + lipTilt);
+  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(tusN.x, 0.0, tusN.y) + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.09 * lw[0] / wSum) + lipTilt + rakeTilt);
   float terrRoughness = clamp(tRough, 0.12, 1.0);
   // share of living grass in this pixel (mown turf, rough, fescue): it is lit like foliage, not like a solid
   float terrTurf = (lw[0] + lw[1] + lw[2]) / wSum;
@@ -475,7 +495,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#ifndef REALISTIC_LIP\ngl_FragColor.a = 1.0 - 0.72 * terrUnderGrass;\n#endif")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v17" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v18" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {
