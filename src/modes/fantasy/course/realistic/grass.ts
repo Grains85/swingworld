@@ -82,6 +82,9 @@ function buildTuftGeometry(spec: RingSpec, seed: number): THREE.InstancedBufferG
   }
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  // (never read: the vertex shader makes each blade's normal. But a geometry without normals is drawn
+  //  flat shaded by three, which lit every blade by its own face instead of by that normal.)
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(new Float32Array(position.length), 3));
   geo.setAttribute("aShape", new THREE.Float32BufferAttribute(shape, 2));
   geo.setAttribute("aBlade", new THREE.Float32BufferAttribute(blade, 4));
   geo.setAttribute("aCell", new THREE.InstancedBufferAttribute(cells, 2));
@@ -289,10 +292,16 @@ function makeGrassMaterial(
       .replace("#include <begin_vertex>", "vec3 transformed = grassPos;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform vec3 uGrassAmbient;\nvarying vec3 vBladeCol;\nvarying float vBladeT;")
-      .replace("#include <map_fragment>", "diffuseColor.rgb = vBladeCol;")
+      // (the far side of a blade is a shade darker: light comes through it, a little is lost on the way)
+      .replace("#include <map_fragment>", "diffuseColor.rgb = vBladeCol * (gl_FrontFacing ? 1.0 : 0.86);")
       // alpha marks grass for the post pipeline: screen-space AO on thin moving blades only adds noise
       .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a = 0.25;")
-      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif")
+      // A blade is lit as the sward it stands in, from either side: its normal is the soft, mostly
+      // upward one the vertex shader gives it, and it is not turned over for the back of the blade.
+      // (Blades used to be lit by their own flat faces, and a face seen from behind was turned away
+      // from the sun: every such blade stood black among the lit ones, and long grass was a field
+      // of dark and pale stripes.)
+      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(vNormal);")
       .replace(
         "#include <lights_fragment_end>",
         /* glsl */ `
@@ -309,7 +318,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v9-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v10-" + spec.segments;
   return mat;
 }
 
