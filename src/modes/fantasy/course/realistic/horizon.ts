@@ -34,8 +34,8 @@ float rNoise(vec2 p) {
 
 const RIDGE_FRAG = /* glsl */ `
 {
-  // tree crowns as a jittered cellular pattern (~9 m crowns), each with its own autumn colour
-  vec2 p = vRidgeW.xz * 0.115 + vec2(vRidgeW.y * 0.05);
+  // tree crowns as a jittered cellular pattern (~6.5 m crowns), each with its own autumn colour
+  vec2 p = vRidgeW.xz * 0.155 + vec2(vRidgeW.y * 0.07);
   vec2 cell = floor(p);
   vec2 f = fract(p);
   float md = 9.0;
@@ -63,15 +63,18 @@ const RIDGE_FRAG = /* glsl */ `
   // far hills are mostly dark conifer with stands of broadleaf: at this distance a hillside of pure
   // autumn crowns in low sun read as bare sand dunes
   vec3 crown = mix(broad, conifer, smoothstep(0.36, 0.5, stand + (r - 0.5) * 0.25));
-  float gap = 1.0 - smoothstep(0.22, 0.62, md) * 0.72;
+  // (the shade between crowns is a soft seam: drawn dark and wide, with every crown a full dome, a
+  //  far hillside was a wall of cobbles)
+  float gap = 1.0 - smoothstep(0.3, 0.66, md) * 0.42;
   if (uBiomeMode > 0.5) {
     float band = rNoise(vRidgeW.xz * 0.018 + 2.3) * 0.6 + rNoise(vRidgeW.xz * 0.075) * 0.4;
     float elev = clamp((vRidgeW.y + 4.0) / 55.0, 0.0, 1.0);
     vec3 col = mix(uColorB, uColorA, clamp(band * 0.7 + elev * 0.45, 0.0, 1.0));
     diffuseColor.rgb = col * (0.82 + 0.28 * rNoise(vRidgeW.xz * 0.16));
   } else {
-    // a canopy shades itself: seen from afar it is about half as bright as its leaves laid flat
-    diffuseColor.rgb = crown * gap * (0.4 + 0.2 * rNoise(vRidgeW.xz * 0.4));
+    // (kept as light and as green as the leaves themselves: the haze between lays its grey over a
+    //  far hillside, and a canopy drawn as dark as it truly is came through it as bare stone)
+    diffuseColor.rgb = crown * vec3(0.92, 1.12, 0.86) * gap * (0.62 + 0.26 * rNoise(vRidgeW.xz * 0.4));
     // every crown is a dome with a sunlit and a shaded side (faded out where a crown is under two pixels)
     float crownPx = max(fwidth(p.x), fwidth(p.y));
     ridgeBump = vec3(-toCentre.x, 0.0, -toCentre.y) * (1.0 - smoothstep(0.22, 0.6, crownPx));
@@ -138,12 +141,12 @@ export function buildRealisticHorizon(
         `#include <normal_fragment_maps>
         {
           vec3 ridgeWn = inverseTransformDirection(normal, viewMatrix);
-          ridgeWn = normalize(ridgeWn + ridgeBump * 1.15);
+          ridgeWn = normalize(ridgeWn + ridgeBump * 0.75);
           normal = normalize((viewMatrix * vec4(ridgeWn, 0.0)).xyz);
         }`,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-ridge-v4";
+  mat.customProgramCacheKey = () => "realistic-ridge-v6";
   const geos: THREE.BufferGeometry[] = [];
 
   const treeJitter = isForest ? 1.0 : 0.08;
@@ -178,7 +181,8 @@ export function buildRealisticHorizon(
         if (j === rows) {
           y += (noise1(wrap * 760 + li * 3) - 0.3) * L.tree + (noise1(wrap * 2300) - 0.5) * L.tree * 0.6;
           // the skyline of a wood is its tree tops: every vertex stands a tree's uneven height above the ridge
-          if (isForest) y += hash1(i * 3.31 + li * 17.7 + seed) * L.tree * 1.7;
+          // (every one of them, none much above its neighbours: a few tall ones alone stood as tents)
+          if (isForest) y += (0.45 + 0.55 * hash1(i * 3.31 + li * 17.7 + seed)) * L.tree * 1.1;
         }
         // (toward the open sea the ridges go down under it: the sea runs out to the sky, it is not ringed by hills)
         const out = seaAt(a);
