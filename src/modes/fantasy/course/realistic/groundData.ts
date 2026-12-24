@@ -39,6 +39,11 @@ export type RealisticGroundData = {
   metricsAt(x: number, z: number, out: GroundMetrics): GroundMetrics;
   /** Rasterise tree canopies into the forest-cover channel (leaf litter under trees). */
   setForestCover(trees: ReadonlyArray<{ x: number; z: number; radius: number }>): void;
+  /**
+   * Points on the land that carries on past the edge of the playable ground (the apron), once it is
+   * built: where the woods beyond the hole can stand. `out` is how far outside the edge a point is.
+   */
+  outerLand?: (count: number, rnd: () => number) => { x: number; y: number; z: number; out: number }[];
   dispose(): void;
 };
 

@@ -1199,6 +1199,8 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     );
     group.add(apron.mesh);
     disposables.push(apron);
+    // (the woods carry on past the edge too: courseForest plants the apron)
+    realisticGround.outerLand = (n, rnd) => apron.scatter(n, rnd);
   }
 
   if (realisticGround && sculptedLips) {

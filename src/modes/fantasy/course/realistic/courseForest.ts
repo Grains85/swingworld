@@ -101,7 +101,7 @@ export function populateRealisticForest(
       // Scottish coastal links (St Andrews): open windswept dunes with low golden gorse & heather shrubs, virtually no tall parkland trees!
       // Gorse grows in banks, not as single bushes: each stand is a clump of a handful, low ones
       // round taller ones, most of it dark green and some in yellow flower.
-      const n = 4 + Math.floor(rnd() * 6);
+      const n = 3 + Math.floor(rnd() * 4);
       for (let k = 0; k < n; k++) {
         const ang = rnd() * Math.PI * 2;
         const d = k === 0 ? 0 : Math.sqrt(rnd()) * 7.5;
@@ -113,7 +113,7 @@ export function populateRealisticForest(
         const y = ground.heightAt(x, z);
         if (ground.hasWater && y < ground.waterLevel + 0.2) continue;
         const isLow = d > 4 || rnd() < 0.45;
-        addTree(isLow ? "bush" : "shrub", x, y, z, rnd() * (isLow ? 1 : 0.45), rnd() * Math.PI * 2, (rnd() - 0.5) * 0.12, pick(LINKS_GORSE, rnd()), 0.85, isLow ? 5 : 3);
+        addTree(isLow ? "bush" : "shrub", x, y, z, isLow ? 0.5 + rnd() * 0.5 : rnd() * 0.5, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.12, pick(LINKS_GORSE, rnd()), 0.85, isLow ? 4 : 2.6);
       }
       continue;
     }
@@ -164,6 +164,51 @@ export function populateRealisticForest(
       const low = rnd() < 0.4;
       const tintS = opts.autumn ? pick(SHRUB_AUTUMN, rnd()) : pick(SUMMER_GREEN, rnd());
       addTree(low ? "bush" : "shrub", x, y, z, rnd(), rnd() * Math.PI * 2, 0, tintS, low ? 0.55 : 0.8);
+    }
+  }
+
+  // The land carries on past the edge of the playable ground, and so do the woods: seen from above
+  // (the flyover, a high tee) a hole's trees used to stand as an island on a bare plain. Stands and
+  // clearings out there, thinning toward the far rim; on a links, banks of gorse.
+  if (useScannedForest && ground.outerLand) {
+    const linksLand = foliageMode === "links";
+    const density = opts.biome?.foliage.treeDensity ?? 1;
+    const tries = Math.round((linksLand ? 330 : foliageMode === "coastal-cypress" ? 700 : 2600) * (linksLand ? 1 : Math.max(0.35, density)));
+    for (const p of ground.outerLand(tries, rnd)) {
+      if (ground.hasWater && p.y < ground.waterLevel + 0.7) continue;
+      const stand = vnoise(p.x * 0.013 + 3.1, p.z * 0.013 + 7.7) * 0.7 + vnoise(p.x * 0.041, p.z * 0.041) * 0.3;
+      // (woods close to the hole, opening out into clearings farther off)
+      if (stand < 0.34 + 0.2 * (p.out / 140)) continue;
+      const r = rnd();
+      if (linksLand) {
+        const n = 3 + Math.floor(rnd() * 5);
+        for (let k = 0; k < n; k++) {
+          const ang = rnd() * Math.PI * 2;
+          const d = k === 0 ? 0 : Math.sqrt(rnd()) * 7;
+          const low = d > 4 || rnd() < 0.45;
+          addTree(low ? "bush" : "shrub", p.x + Math.cos(ang) * d, p.y, p.z + Math.sin(ang) * d, rnd() * (low ? 1 : 0.45), rnd() * Math.PI * 2, 0, pick(LINKS_GORSE, rnd()), 0.85, low ? 5 : 3);
+        }
+        continue;
+      }
+      let species: SpeciesId;
+      let tint: THREE.Color;
+      let amount = 0.85;
+      if (foliageMode === "coastal-cypress") {
+        species = r < 0.62 ? "spruce" : "oak";
+        tint = pick(CYPRESS_GREEN, rnd());
+      } else {
+        species = stand > 0.62 ? (r < 0.8 ? "spruce" : "birch") : r < 0.36 ? "oak" : r < 0.66 ? "maple" : r < 0.9 ? "birch" : "spruce";
+        if (species === "spruce") {
+          tint = pick(SPRUCE_GREEN, rnd());
+          amount = 0.8;
+        } else if (opts.autumn && rnd() > 0.1) {
+          tint = pick(AUTUMN[species as "oak" | "maple" | "birch"], rnd());
+          amount = 0.82 + rnd() * 0.16;
+        } else {
+          tint = pick(SUMMER_GREEN, rnd());
+        }
+      }
+      addTree(species, p.x, p.y, p.z, 0.3 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.1, tint, amount);
     }
   }
 

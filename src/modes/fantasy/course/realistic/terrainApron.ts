@@ -22,7 +22,12 @@ export type TerrainApronOptions = {
   openSea?: boolean;
 };
 
-export type TerrainApronHandle = { mesh: THREE.Mesh; dispose(): void };
+export type TerrainApronHandle = {
+  mesh: THREE.Mesh;
+  /** Random points on the apron (on its surface), from a few metres outside the edge to its far rim. */
+  scatter(count: number, rnd: () => number): { x: number; y: number; z: number; out: number }[];
+  dispose(): void;
+};
 
 /** Distance of each row of the apron from the terrain edge (m). */
 const ROWS = [0, 3, 8, 16, 28, 46, 72, 105, 145];
@@ -165,6 +170,24 @@ export function buildRealisticTerrainApron(o: TerrainApronOptions, material: THR
   mesh.castShadow = false;
   return {
     mesh,
+    scatter(n, rnd) {
+      const out: { x: number; y: number; z: number; out: number }[] = [];
+      const far = ROWS[rows - 1];
+      for (let k = 0; k < n; k++) {
+        const f = rnd() * count;
+        const i = Math.floor(f) % count;
+        const j = (i + 1) % count;
+        const t = f - Math.floor(f);
+        const d = 5 + rnd() * (far - 8);
+        let r = 0;
+        while (r < rows - 2 && ROWS[r + 1] < d) r++;
+        const v = (d - ROWS[r]) / (ROWS[r + 1] - ROWS[r]);
+        const at = (row: number, col: number, c: number): number => pos[(row * count + col) * 3 + c];
+        const mix = (c: number): number => (at(r, i, c) * (1 - t) + at(r, j, c) * t) * (1 - v) + (at(r + 1, i, c) * (1 - t) + at(r + 1, j, c) * t) * v;
+        out.push({ x: mix(0), y: mix(1), z: mix(2), out: d });
+      }
+      return out;
+    },
     dispose() {
       geo.dispose();
     },

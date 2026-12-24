@@ -58,6 +58,19 @@ varying vec2 vLip;
 varying vec3 vTerrainWPos;
 varying vec3 vTerrainWNormal;
 ${GROUND_NOISE_TEX_GLSL}
+// Fine grain without a texture: value noise on a hashed grid (the shared ground noise is smooth at
+// every scale; this is what gives un-mown ground its speckle).
+float terrHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float terrGrain(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(terrHash(i), terrHash(i + vec2(1.0, 0.0)), f.x), mix(terrHash(i + vec2(0.0, 1.0)), terrHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 vec3 terrainRetint(vec3 tex, vec3 mean, vec3 target, float keepHue) {
   float l = dot(tex, vec3(0.3, 0.59, 0.11));
   float lm = dot(mean, vec3(0.3, 0.59, 0.11));
@@ -178,10 +191,14 @@ const FRAG_MAP = /* glsl */ `
     vec2 offA, offB;
     float sf;
     terrainStoch(wxz, tile, fl * 13.7, offA, offB, sf);
-    vec3 alb = textureGrad(tLayerAlbedo, vec3(uv + offA, fl), ddx, ddy).rgb;
+    // Un-mown ground keeps its grain farther out: its colour is read one step sharper than the
+    // pixel's footprint asks for (the wild layers are busy enough to hide the extra sparkle, and
+    // without it a slope seen from a height smears into streaks).
+    float crisp = (i >= 1 && i <= 3) ? 0.55 : 1.0;
+    vec3 alb = textureGrad(tLayerAlbedo, vec3(uv + offA, fl), ddx * crisp, ddy * crisp).rgb;
     float sBlend = 0.0;
     if (camDist < 170.0) {
-      vec3 albB = textureGrad(tLayerAlbedo, vec3(uv + offB, fl), ddx, ddy).rgb;
+      vec3 albB = textureGrad(tLayerAlbedo, vec3(uv + offB, fl), ddx * crisp, ddy * crisp).rgb;
       sBlend = smoothstep(0.2, 0.8, sf - 0.1 * ((alb.r + alb.g + alb.b) - (albB.r + albB.g + albB.b)));
       sBlend *= 1.0 - smoothstep(120.0, 170.0, camDist);
       alb = mix(alb, albB, sBlend);
@@ -259,6 +276,15 @@ const FRAG_MAP = /* glsl */ `
   tAlb *= mix(1.0, mix(0.76, 1.17, smoothstep(0.3, 0.7, tus)), terrWild);
   tAlb = mix(tAlb, tAlb * vec3(1.18, 1.02, 0.68), terrWild * smoothstep(0.52, 0.78, tusB.a) * 0.6);
   tRough = mix(tRough, 1.0, terrWild * 0.5);
+  // ... and it has grain. Beyond the reach of the 3D blades, and above all seen from a height (the
+  // flyover, a high tee), the scanned detail averages away and rough ground smeared into soft
+  // streaks. Tufts of a few decimetres and clumps of blades under them, each drawn only while a
+  // pixel is smaller than it is (so nothing shimmers far off).
+  float pxM = max(length(dFdx(wxz)), length(dFdy(wxz)));
+  float grain = (terrGrain(wxz * 1.7) - 0.5) * (1.0 - smoothstep(0.2, 0.6, pxM)) * 0.36
+    + (terrGrain(wxz * 5.3 + 17.0) - 0.5) * (1.0 - smoothstep(0.065, 0.19, pxM)) * 0.44
+    + (terrGrain(wxz * 16.0 + 5.0) - 0.5) * (1.0 - smoothstep(0.02, 0.062, pxM)) * 0.4;
+  tAlb *= 1.0 + grain * terrWild;
   vec2 tusN = ((tusA.ga - 0.5) * 0.62 + (tusB.rb - 0.5) * 0.34) * terrWild;
 
   // cut line: the taller first cut / rough shades the edge of the lower mown turf

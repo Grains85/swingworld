@@ -170,7 +170,7 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
     foliage: {
       // Classic treeless Scottish links: low golden gorse/heather shrubs, wide-open horizon
       mode: "links",
-      treeDensity: 1.0,
+      treeDensity: 0.8,
       grassEnabled: true,
       grassTint: [1.35, 1.12, 0.68],
       dryGrassColor: [0.34, 0.25, 0.09],
