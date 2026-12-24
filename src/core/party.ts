@@ -97,6 +97,16 @@ export function partyScore(text: string | undefined): void {
     // time was the previous player's doing.
     tallies[dispatching ? prevShooter : shooter].points += v - lastScore;
     scored = true;
+  } else if (v === 0 && lastScore > 0) {
+    // The game's score is back at nothing: a new game has begun (many games start over by
+    // themselves from their own result screen). The tally starts over with it; the shot that
+    // has just been taken is the new game's first.
+    for (const t of tallies) {
+      t.shots = 0;
+      t.points = 0;
+    }
+    if (dispatching) tallies[shooter].shots = 1;
+    scored = false;
   }
   lastScore = v;
 }

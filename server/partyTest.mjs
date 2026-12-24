@@ -53,6 +53,22 @@ before.forEach((r) => {
 s = P.getParty();
 assert.deepEqual(s.players.map((p) => p.points), [25, 0, 15], "a total shown with the next shot is credited to the shot before");
 
+// a game that starts over by itself (its score is back at 0): the tally starts over with it, and the
+// shot just taken is the new game's first
+P.resetParty();
+for (const r of ["40", "90"]) {
+  P.partyShot();
+  P.partyShotDelivered();
+  P.partyScore(r);
+}
+P.partyShot(); // player 3 hits the first ball of the new game ...
+P.partyScore("0"); // ... which the game shows with its score back at nothing
+P.partyShotDelivered();
+P.partyScore("15");
+s = P.getParty();
+assert.deepEqual(s.players.map((p) => p.shots), [0, 0, 1], "a new game: only its own shots are counted");
+assert.deepEqual(s.players.map((p) => p.points), [0, 0, 15], "a new game: only its own points are counted");
+
 // fewer players: whoever was up beyond the new count hands over to the first
 P.partyShot();
 P.partyShotDelivered();

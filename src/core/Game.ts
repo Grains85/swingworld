@@ -726,6 +726,7 @@ export class Game {
     this.clearChoice();
     this.overlay.showResults(false);
     this.overlay.showStats?.(null);
+    this.overlay.restartParty?.();
     this.mode.restart();
   }
 

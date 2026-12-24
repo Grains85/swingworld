@@ -516,6 +516,13 @@ export class Overlay {
     this.renderParty();
   }
 
+  /** The game starts over: so does the players' tally, with the first player up. */
+  restartParty(): void {
+    if (!this.frame) return;
+    resetParty();
+    this.renderParty();
+  }
+
   /** A swing has gone to the game: it is counted for the player whose turn it was, and the turn passes on. */
   notePartyShot(): void {
     if (!this.frame) return;
