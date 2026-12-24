@@ -107,6 +107,8 @@ export class FairwayShape {
   readonly start: number;
   /** Half the width of the mown walk from the tee to the fairway's nose (first cut). */
   readonly walkHalf: number;
+  /** How far along the hole the walk runs: to the fairway's nose, or on a short hole a pitch from the tee (not a road to the green). */
+  readonly walkEnd: number;
   private readonly half0: number;
   private readonly length: number;
   private readonly par3: boolean;
@@ -128,6 +130,7 @@ export class FairwayShape {
     this.greenHalf = hole.greenRadius + 6;
     this.start = this.par3 ? 0.56 + rand() * 0.08 : clamp((40 + rand() * 18) / this.length, 0.07, 0.14);
     this.walkHalf = this.par3 ? 3 : 3.4; // a mown path a few metres wide, not a second fairway
+    this.walkEnd = this.par3 ? 32 / this.length : this.start + 0.05;
     const drive = clamp((205 + rand() * 40) / this.length, 0.34, 0.72);
     this.landings = hole.par === 5 ? [drive, clamp(drive + (175 + rand() * 30) / this.length, 0.6, 0.86)] : [drive];
     const scalloped = rand() < 0.5 ? 0 : 1;
@@ -171,7 +174,7 @@ export class FairwayShape {
   /** Which way the hole is bending at u, and how hard (+ right, about −1..1). */
   private bend(u: number): number {
     let b = 0;
-    for (const [at, turn] of this.bends) b += turn * Math.exp(-(((u - at) / 0.11) ** 2));
+    for (const [at, turn] of this.bends) b += turn * Math.exp(-(((u - at) / 0.17) ** 2));
     return clamp(b, -1, 1);
   }
 
@@ -194,16 +197,18 @@ export class FairwayShape {
     let h = this.half0 * (0.7 + side * this.lean + 0.25 * land + w.a1 * Math.sin(u * 6.283 * w.f1 + w.p1) + w.a2 * Math.sin(u * 6.283 * w.f2 + w.p2));
     // the whole fairway wanders a little from side to side of the line of play
     h += side * this.half0 * this.meander.a * Math.sin(u * 6.283 * this.meander.f + this.meander.p);
-    h += w.a3 * Math.sin(u * 6.283 * w.f3 + w.p3);
     // a dogleg is generous on the outside of its corner, where a straight drive runs through, and
     // tight on the inside, where the corner is cut
     const b = this.bend(u) * side;
-    h *= b < 0 ? 1 - 0.3 * b : 1 - 0.16 * b;
+    h *= b < 0 ? 1 - 0.22 * b : 1 - 0.14 * b;
     // the corridor's floor holds the fairway and its first cut both: the fairway eases off as it nears
     // the floor's edge and stops short of it, so there is never a straight edge ruled along a cliff
-    const most = this.half0 - SEMI_WIDTH - 1;
-    const ease = most * 0.86;
+    // (the mower's bays and capes are cut after that, so even a fairway that fills its floor has an
+    // edge that wanders: never two straight lines parallel to the line of play)
+    const most = this.half0 - SEMI_WIDTH - 1 - w.a3;
+    const ease = most * 0.84;
     if (h > ease) h = ease + (most - ease) * (1 - Math.exp(-(h - ease) / (most - ease)));
+    h += w.a3 * Math.sin(u * 6.283 * w.f3 + w.p3);
     h = Math.max(h, this.half0 * 0.36);
     // it necks into the green, and runs on round it as an apron
     // (late and gently: forty metres short of the green the approach is still most of a fairway wide)

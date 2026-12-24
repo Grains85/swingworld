@@ -115,7 +115,7 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
   const halfFw = shaped.fairwayWidth * 0.5;
   // the fairway as it is mown: for every stretch of the line that is fairway, its two edges
   const fairways: [number, number][][] = [];
-  if (field.landform) {
+  {
     let left: [number, number][] = [];
     let right: [number, number][] = [];
     const close = () => {

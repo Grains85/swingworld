@@ -1431,16 +1431,38 @@ export function buildAaaSignatureLandmark(
         g.add(win);
       }
     }
-    // Iconic low Scottish stone dyke wall visible right beside the fairway from the tee
-    const wallGeo = new THREE.BoxGeometry(2.1, 1.35, 38);
+    // A low drystone dyke beside the hole, a pitch out from the tee: built in short lengths that each
+    // sit on the ground and lean with it (one long box laid over rumpled links land floated here and
+    // was buried there, and from a height read as a dark plank), standing just beyond the first cut.
+    const pieces = 16;
+    const pieceLen = 2.4;
+    const wallGeo = new THREE.BoxGeometry(0.75, 1.05, pieceLen + 0.12);
     disposables.push(wallGeo);
-    const wallX = field.hole.teePos[0] + fwdX * 62 + rightX * (side * (field.hole.fairwayWidth * 0.5 + 9.5));
-    const wallZ = field.hole.teePos[1] + fwdZ * 62 + rightZ * (side * (field.hole.fairwayWidth * 0.5 + 9.5));
-    const wall = new THREE.Mesh(wallGeo, dykeMat);
-    wall.position.set(wallX, field.sampleHeight(wallX, wallZ) + 0.55, wallZ);
-    wall.rotation.y = -hdg;
-    wall.castShadow = true;
-    wall.receiveShadow = true;
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xb7b3a8, map: stoneTex ?? undefined, roughness: 0.95 });
+    disposables.push(wallMat);
+    const lineX = field.hole.teePos[0] + fwdX * 62;
+    const lineZ = field.hole.teePos[1] + fwdZ * 62;
+    let off = 8;
+    while (off < field.hole.fairwayWidth * 0.5 + 9.5 && field.fairwaySd(lineX + rightX * side * off, lineZ + rightZ * side * off) < 14) off += 2;
+    const wall = new THREE.Group();
+    for (let k = 0; k < pieces; k++) {
+      const along = (k - (pieces - 1) / 2) * pieceLen;
+      const ax = lineX + rightX * side * off + fwdX * (along - pieceLen / 2);
+      const az = lineZ + rightZ * side * off + fwdZ * (along - pieceLen / 2);
+      const bx = ax + fwdX * pieceLen;
+      const bz = az + fwdZ * pieceLen;
+      const ya = field.sampleHeight(ax, az);
+      const yb = field.sampleHeight(bx, bz);
+      const piece = new THREE.Mesh(wallGeo, wallMat);
+      piece.position.set((ax + bx) / 2, (ya + yb) / 2 + 0.36, (az + bz) / 2);
+      piece.rotation.order = "YXZ";
+      piece.rotation.y = -hdg;
+      // (the box's long side runs back toward the tee: tip it so each end meets the ground)
+      piece.rotation.x = Math.atan2(yb - ya, pieceLen);
+      piece.castShadow = true;
+      piece.receiveShadow = true;
+      wall.add(piece);
+    }
     parent.add(g, wall);
   } else if (kind === "pebble-lighthouse") {
     // California Pacific Coastal Headland: dramatic cliff rock + white coastal lighthouse + Monterey cypress

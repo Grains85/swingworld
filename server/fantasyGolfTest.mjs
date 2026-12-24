@@ -240,8 +240,9 @@ for (const [id, holes] of allHoleSets) {
       const surf = f.sampleSurface(p.x, p.z);
       if (surf === "fairway" || surf === "semi" || surf === "fringe" || surf === "green" || surf === "tee") dry++;
     }
-    // (a par 3 may be all carry, as the 16th at Augusta is)
-    assert(dry >= (h.par === 3 ? 2 : 6), `${id} hole ${h.holeNumber}: only ${dry}/9 of the line of play is short grass`);
+    // (a par 3 may be all carry, as the 16th at Augusta is; and the mown walk from its tee is a
+    // pitch long, not a road to the green: what is short grass on its line is the approach and the green)
+    assert(dry >= (h.par === 3 ? 1 : 6), `${id} hole ${h.holeNumber}: only ${dry}/9 of the line of play is short grass`);
   }
 
   // Far flanking terrain (non-coastal) must be rough or cliff and have upward-pointing normal

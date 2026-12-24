@@ -140,11 +140,12 @@ void main() {
     float neb = band * smoothstep(0.32, 0.78, n1 * 0.65 + n2 * 0.35);
     col += vec3(0.28, 0.10, 0.46) * neb * 0.85;
     col += vec3(0.06, 0.32, 0.48) * band * smoothstep(0.45, 0.85, n2) * 0.65;
-    // Crisp multi-scale starfield
+    // Multi-scale starfield. A star is a round point of light at the middle of its cell, fading to
+    // its rim (lighting the whole cell drew every star as a square shard of the grid).
     vec3 cellA = floor(d * 190.0);
-    float starA = smoothstep(0.992, 0.9995, sHash(cellA));
+    float starA = smoothstep(0.985, 0.9995, sHash(cellA)) * (1.0 - smoothstep(0.05, 0.42, length(fract(d * 190.0) - 0.5)));
     vec3 cellB = floor(d * 95.0);
-    float starB = smoothstep(0.994, 0.9998, sHash(cellB + 17.3));
+    float starB = smoothstep(0.989, 0.9998, sHash(cellB + 17.3)) * (1.0 - smoothstep(0.04, 0.34, length(fract(d * 95.0) - 0.5)));
     vec3 starCol = mix(vec3(0.85, 0.92, 1.25), vec3(1.25, 1.05, 0.82), sHash(cellA + 5.1));
     col += starCol * (starA * 2.2 + starB * 3.5) * smoothstep(-0.02, 0.12, d.y);
     // Soft cyan-violet lunar horizon glow

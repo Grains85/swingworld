@@ -246,6 +246,12 @@ export class CourseField {
           for (let i = 0; i < n; i++) b[i] = Math.max(a[i], 0.7 * (a[i - 1] ?? 0), 0.7 * (a[i + 1] ?? 0));
           a = b;
         }
+        // (and rounded: the bulge has no corners)
+        for (let r = 0; r < 2; r++) {
+          const b = new Float32Array(n);
+          for (let i = 0; i < n; i++) b[i] = 0.25 * (a[i - 1] ?? a[i]) + 0.5 * a[i] + 0.25 * (a[i + 1] ?? a[i]);
+          a = b;
+        }
         for (let i = 0; i < n; i++) extra[k][i] += a[i];
       }
     }
@@ -465,7 +471,7 @@ export class CourseField {
     // (short of the fairway's nose the distance is to its tip, so the first cut rounds the nose)
     let sd = half > 0 ? cl.dist - half : Math.hypot(cl.dist, Math.max(0, shape.start - u) * this.hole.distanceM);
     // the walk from the tee to where the fairway begins
-    if (sd > 0 && u < shape.start + 0.05 && cl.dist < shape.walkHalf) sd = Math.min(sd, 2 + (4 * cl.dist) / shape.walkHalf);
+    if (sd > 0 && u < shape.walkEnd && cl.dist < shape.walkHalf) sd = Math.min(sd, 2 + (4 * cl.dist) / shape.walkHalf);
     // collars of longer grass round the sand and the water the fairway passes
     if (sd < SEMI_WIDTH - 0.5) {
       for (const b of this.hole.bunkers) {

@@ -161,9 +161,11 @@ function allowsTreeAt(
 ): boolean {
   const layout = field.layout.foliage;
   const cl = field.closestOnCenterline(x, z);
-  const halfFw = field.hole.fairwayWidth * 0.5;
   const side = (x - cl.alongX) * (-cl.tz) + (z - cl.alongZ) * cl.tx; // <0 left, >0 right
   const seed = field.hole.holeNumber * 1.7 + field.theme.charCodeAt(0) * 0.3;
+  // (the edge of the trees stands back from the corridor by an amount that wanders: a wood's edge
+  // has bays and points, it is not planted along a line parallel to the hole)
+  const halfFw = field.hole.fairwayWidth * 0.5 + (0.5 + 0.5 * Math.sin(x * 0.057 + z * 0.041 + seed * 2.3) * Math.cos(x * 0.036 - z * 0.063 + seed)) * 15;
   const cluster =
     0.5 +
     0.5 *
@@ -1360,6 +1362,28 @@ export function _legacyBuildSignatureLandmark(
 // Ambient Floating Particles (Fireflies, Starfield, Soft Petals)
 // ---------------------------------------------------------------------------
 
+let softDot: THREE.DataTexture | null = null;
+/** A round dot that fades out toward its rim (for points of light). */
+function softDotTexture(): THREE.DataTexture {
+  if (softDot) return softDot;
+  const n = 32;
+  const data = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const d = Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2);
+      const a = Math.max(0, 1 - d);
+      const i = (y * n + x) * 4;
+      data[i] = data[i + 1] = data[i + 2] = 255;
+      data[i + 3] = Math.round(255 * Math.min(1, a * a * 2.2));
+    }
+  }
+  softDot = new THREE.DataTexture(data, n, n);
+  softDot.magFilter = THREE.LinearFilter;
+  softDot.minFilter = THREE.LinearFilter;
+  softDot.needsUpdate = true;
+  return softDot;
+}
+
 function buildAmbientParticles(
   parent: THREE.Group,
   field: CourseField,
@@ -1389,11 +1413,14 @@ function buildAmbientParticles(
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  // (a star or a firefly is a soft round point of light, not a square)
   const mat = new THREE.PointsMaterial({
     color: theme === "space-hop" ? 0xe0f2fe : theme === "candy-land" ? 0xf9a8d4 : 0xfef08a,
-    size: theme === "space-hop" ? 1.4 : 0.42,
+    size: theme === "space-hop" ? 2.0 : 0.6,
+    map: softDotTexture(),
     transparent: true,
-    opacity: theme === "space-hop" ? 0.9 : 0.78,
+    depthWrite: false,
+    opacity: theme === "space-hop" ? 0.95 : 0.85,
   });
   disposables.push(geo, mat);
   const pts = new THREE.Points(geo, mat);
