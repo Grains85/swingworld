@@ -223,3 +223,12 @@ Sim Clash (`docs/launch-monitors.md`) anger att ProTee Labs slutade skicka slag 
 3. Reserven är oförändrad: med GSPro igång läses slagen ur `Player.log`.
 
 Servern svarar numera med `DistanceToTarget` i varje svar, skickar spelarmeddelandet (201) en gång per anslutning, skriver ett svar per paket med minst 75 ms emellan, och spelar inte ett slag två gånger när det skickas om på en ny anslutning.
+
+## 15. Träd, specialbollar och tangenter i golfen
+
+- **Träd stoppar bollen** i utseendet Realistiskt. Stammen är solid och bollen studsar mot barken. Kronan släpper igenom bollen med en viss chans: för varje meter inne i lövverket kan den möta en gren och falla ner. Träden har samma höjd och kronbredd som de ritas med (ek, lönn, björk, gran). Samma slag slutar alltid på samma ställe. En spelare på familjeregler (hjälpnivå 3–5) flyger igenom träden. De tecknade utseendena och blockvärlden har inga trädkollisioner än.
+- **Specialbollar** vinns med varje nytt klistermärke och varje ny nivå, i tur och ordning: Raket, Fjäder, Laser, Stenstuds, Magnet, Spöke, Klister, Guld. En väska rymmer fem. Bollen spelas av sig själv på spelarens nästa fulla slag i en golfrunda (inte på eller vid green, inte närmare flaggan än 60 m).
+- **Tangenter i en golfrunda:** `M` tar om senaste slaget (mulligan), `C` visar scorekortet, `O` flyger över hålet.
+- Trädmodellen och specialbollarna följer Sim Clash (MIT), `lib/tree-obstacles.js` och `docs/arcade.md`.
+
+Test: `npm run test:players` (sparade spelare, röst, specialbollar, träd).

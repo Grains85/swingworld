@@ -614,6 +614,15 @@ export class FantasyHud {
           e.stopPropagation();
           return;
         }
+        // For whoever is at the keyboard: M takes the last shot again (a mulligan), C shows the scorecard
+        if ((e.key === "m" || e.key === "M" || e.key === "c" || e.key === "C") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          const el = e.target as HTMLElement | null;
+          if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+          if (e.key === "m" || e.key === "M") this.callbacks.onMulligan?.();
+          else this.toggleScorecard();
+          e.stopPropagation();
+          return;
+        }
         if (e.key === "Escape") {
           if (menuPanel.classList.contains("open") || this.holePanel?.classList.contains("open")) {
             setMenuOpen(false);
