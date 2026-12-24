@@ -29,6 +29,8 @@ const ART_IDS = new Set([
   "lost-temple",
   "dust2-awp",
   "dart",
+  "bullseye",
+  "tre-i-rad",
   "fantasy-golf",
   "magic-golf",
   "dino-safari",
@@ -89,6 +91,8 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "driving-range": { id: "driving-range", accent: "#38bdf8" },
   "boss-battle": { id: "boss-battle", accent: "#f97316" },
   dart: { id: "dart", accent: "#d6a64f" },
+  bullseye: { id: "bullseye", accent: "#e53935" },
+  "tre-i-rad": { id: "tre-i-rad", accent: "#4fc3f7" },
 };
 
 function resolveAssetId(id: string): string {
