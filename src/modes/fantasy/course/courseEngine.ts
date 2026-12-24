@@ -1,5 +1,6 @@
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
 import { isBlockTheme } from "./blockField";
+import { CartoonBlades } from "./cartoonTurf";
 import * as THREE from "three";
 import { getGolfLaunchOptions, getSeason, hasExplicitVisualStyle, setSeason, setVisualStyle, type Season, type VisualStyle, setGolfLaunchOptions } from "./golfLaunchOptions";
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
@@ -85,6 +86,8 @@ export class FantasyCourseMode implements GameMode {
   private shotStartSurface: CourseSurface = "tee";
   private shotLaunchDirDeg = 0;
   private shotLaunchDeg = 0;
+  /** Blades of grass round the ball in the drawn look. */
+  private readonly blades = new CartoonBlades();
   /** Spin of the ball in flight, rad/s (see physics/flight.ts). */
   private ballSpin = { x: 0, y: 0, z: 0 };
   private flightAcc = { x: 0, y: 0, z: 0 };
@@ -501,6 +504,7 @@ export class FantasyCourseMode implements GameMode {
     this.builtTerrain = look.terrain;
     this.builtFoliage = look.foliage;
     this.minimap.setTrees(this.builtFoliage.trees);
+    this.refreshBlades();
     const hole = this.field.hole;
     this.positionSunForVisualStyle(
       (hole.teePos[0] + hole.greenPos[0]) * 0.5,
@@ -508,6 +512,18 @@ export class FantasyCourseMode implements GameMode {
       hole.greenElevation,
     );
     this.updateTelemetry();
+  }
+
+  /** In the drawn look real blades of grass stand round the ball; the other looks have their own turf. */
+  private refreshBlades(): void {
+    if (this.visualStyle !== "cartoon" || !this.field) {
+      this.blades.clear();
+      return;
+    }
+    if (!this.blades.group.parent) this.scene.add(this.blades.group);
+    const pal = getEffectivePalette(this.cfg.id, this.visualStyle);
+    const lin = (c: readonly number[]): [number, number, number] => [Math.pow(c[0], 2.2), Math.pow(c[1], 2.2), Math.pow(c[2], 2.2)];
+    this.blades.rebuild(this.field, this.ballPos.x, this.ballPos.z, this.aimHeading, { rough: lin(pal.roughLight), fairway: lin(pal.fairwayLight) });
   }
 
   /** Build the look the player switches to and from ahead of time, hidden, and compile its shaders. */
@@ -681,6 +697,7 @@ export class FantasyCourseMode implements GameMode {
 
     // the view the player has picked (behind the ball, high, low or from the green)
     this.syncCameraToAim();
+    this.refreshBlades();
 
     if (snapCamera) {
       this.camera.position.copy(this.camTargetPos);
@@ -1099,6 +1116,7 @@ export class FantasyCourseMode implements GameMode {
       }
     }
     this.builtFoliage?.update(this.elapsed);
+    this.blades.update(this.elapsed);
     if (this.visualStyle === "realistic") {
       realisticView.wind = Math.max(0.25, Math.min(1.1, 0.3 + this.wind.speedMs * 0.09));
       realisticView.windDir.set(Math.sin(this.wind.dirRad), -Math.cos(this.wind.dirRad));
@@ -1962,6 +1980,7 @@ export class FantasyCourseMode implements GameMode {
 
   dispose(): void {
     this.dropAllLooks();
+    this.blades.dispose();
     this.minimap.dispose();
     this.tracer.dispose();
     this.hud.dispose();

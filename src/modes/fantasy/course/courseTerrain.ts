@@ -28,6 +28,7 @@ import {
 import type { VisualStyle } from "./golfLaunchOptions";
 import { BlockField, BlockType, isBlockTheme, type BlockClosest } from "./blockField";
 import { buildBlockWorld, type BuiltBlockWorld } from "./blockWorld";
+import { applyCartoonTurf } from "./cartoonTurf";
 import { getSeason } from "./golfLaunchOptions";
 
 type SegSample = {
@@ -905,6 +906,8 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       stripeStrength: 0.068,
     });
   }
+  // the drawn look gets the paddock's living turf: mottled, grained, per pixel
+  if (!isRealistic && !isBlock) applyCartoonTurf(terrainMat);
   disposables.push(terrainMat);
   const realisticBiome = isRealistic ? getRealisticBiomeProfile(theme) : undefined;
   const sculptedLips = realisticGround !== null && hole.bunkers.length > 0;

@@ -1,0 +1,213 @@
+// Turf for the drawn (Tecknat) look of the golf courses, with the tricks that make the pony
+// paddock's grass look alive (modes/pony/Meadow.ts): colour that changes patch by patch in the
+// pixel shader — sunlit yellow-green, cooler shade — over a grain of brush strokes at three scales,
+// and real blades of grass in the foreground, moving in the wind.
+import * as THREE from "three";
+import type { CourseField } from "./courseTerrain";
+
+let grainTexture: THREE.DataTexture | null = null;
+
+/** Grain with overlapping tapered strokes, so the turf has direction even where there are no blades. */
+function turfGrain(): THREE.DataTexture {
+  if (grainTexture) return grainTexture;
+  let seed = 739;
+  const random = (): number => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  const size = 512;
+  const pixels = new Uint8Array(size * size * 4);
+  for (let i = 0; i < pixels.length; i += 4) {
+    const grain = 48 + random() * 206;
+    pixels[i] = pixels[i + 1] = pixels[i + 2] = grain;
+    pixels[i + 3] = 255;
+  }
+  for (let i = 0; i < 27000; i++) {
+    const x = random() * size;
+    const y = random() * size;
+    const dx = random() * 6 - 3;
+    const light = 80 + random() * 170;
+    for (let k = 0; k < 6; k++) {
+      const at = (((Math.floor(y + k) & 511) * size) + (Math.floor(x + (k * dx) / 6) & 511)) * 4;
+      pixels[at] = pixels[at + 1] = pixels[at + 2] = light * (0.64 + 0.07 * k);
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, size, size);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  grainTexture = texture;
+  return texture;
+}
+
+/**
+ * Per-pixel life for the grass of the drawn terrain. The terrain's own colours come from its
+ * vertices, 3 m apart — smooth and flat; this lays the paddock's mottling and grain over the grass
+ * (sand, rock and shore are left as they are).
+ */
+export function applyCartoonTurf(mat: THREE.MeshStandardMaterial): void {
+  const grain = { value: turfGrain() };
+  mat.customProgramCacheKey = () => "cartoon-turf-v1";
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.turfGrain = grain;
+    shader.vertexShader = "varying vec3 vTurfW;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nvTurfW = (modelMatrix * vec4(position, 1.0)).xyz;",
+    );
+    shader.fragmentShader = "varying vec3 vTurfW;\nuniform sampler2D turfGrain;\n" + shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      /* glsl */ `#include <color_fragment>
+      {
+        vec2 p = vTurfW.xz;
+        // grass is where the vertex colour is green
+        float isGrass = smoothstep(0.01, 0.07, vColor.g - max(vColor.r, vColor.b));
+        float broad = sin(p.x * 0.19 + sin(p.y * 0.27)) * cos(p.y * 0.23 + p.x * 0.09);
+        float mottling = sin(p.x * 0.93 + p.y * 0.2) * sin(p.y * 0.81 + sin(p.x * 0.7));
+        float fine = sin(p.y * 2.3 + p.x * 2.9);
+        float sun = clamp(0.5 + 0.3 * broad + 0.16 * mottling + 0.06 * fine, 0.0, 1.0);
+        vec3 tint = mix(vec3(0.72, 0.83, 0.74), vec3(1.24, 1.15, 0.74), sun);
+        float grain = texture2D(turfGrain, p * 0.21).r;
+        float patches = texture2D(turfGrain, p * 0.0095).r;
+        float leaves = texture2D(turfGrain, p * 0.034).r;
+        // strokes close up, cool shade in patches further out; the grain fades with distance so
+        // the far hills do not shimmer
+        float near = 1.0 - smoothstep(18.0, 70.0, distance(cameraPosition, vTurfW));
+        tint *= mix(1.0, 0.55 + 0.82 * grain, near);
+        tint *= mix(vec3(1.0), vec3(0.72, 0.86, 0.9), 0.55 * smoothstep(0.35, 0.76, patches * 0.68 + leaves * 0.32));
+        diffuseColor.rgb *= mix(vec3(1.0), tint, isGrass);
+      }`,
+    );
+  };
+}
+
+/** Blades of grass around the ball: short on the fairway, long in the rough, none on sand or the green. */
+export class CartoonBlades {
+  readonly group = new THREE.Group();
+  private readonly time = { value: 0 };
+  private readonly material: THREE.MeshLambertMaterial;
+  private mesh: THREE.Mesh | null = null;
+
+  constructor() {
+    this.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    this.material.customProgramCacheKey = () => "cartoon-blades-v1";
+    this.material.onBeforeCompile = (shader) => {
+      shader.uniforms.windTime = this.time;
+      shader.vertexShader = "uniform float windTime;\n" + shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        /* glsl */ `vec3 transformed = position;
+        // uv.y is 1 at the tip of a blade and uv.x its height: only the tip moves
+        float bend = uv.y * uv.x;
+        transformed.x += bend * (0.34 * sin(2.4 * position.x + position.z + windTime * 1.6) + 0.2 * sin(position.x + 3.1 * position.z + windTime * 2.7));
+        transformed.z += bend * 0.18 * sin(1.7 * position.z + windTime * 2.1);`,
+      );
+    };
+  }
+
+  /** Grow the blades round (cx, cz); `heading` is the way the player looks. */
+  rebuild(
+    field: CourseField,
+    cx: number,
+    cz: number,
+    heading: number,
+    tints: { rough: readonly [number, number, number]; fairway: readonly [number, number, number] },
+  ): void {
+    this.clear();
+    const R = 17;
+    // the patch sits a little ahead of the ball: that is where the camera looks
+    const ox = cx + Math.sin(heading) * 4;
+    const oz = cz - Math.cos(heading) * 4;
+    // heights and surfaces on a 1 m grid; every blade reads from it
+    const N = R * 2 + 2;
+    const heights = new Float32Array(N * N);
+    const kinds = new Uint8Array(N * N);
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) {
+        const x = ox - R - 1 + i;
+        const z = oz - R - 1 + j;
+        heights[j * N + i] = field.sampleHeight(x, z);
+        const s = field.sampleSurface(x, z);
+        kinds[j * N + i] = s === "rough" ? 2 : s === "fairway" || s === "tee" || s === "fringe" ? 1 : 0;
+      }
+    }
+    let seed = 20231 + Math.round(cx * 7 + cz * 13);
+    const random = (): number => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+    const count = 70000;
+    const positions = new Float32Array(count * 9);
+    const colors = new Float32Array(count * 9);
+    const uvs = new Float32Array(count * 6);
+    const normals = new Float32Array(count * 9);
+    let n = 0;
+    for (let b = 0; b < count; b++) {
+      // denser towards the middle
+      const r = R * Math.pow(random(), 0.75);
+      const a = random() * Math.PI * 2;
+      const x = ox + Math.cos(a) * r;
+      const z = oz + Math.sin(a) * r;
+      const gx = x - (ox - R - 1);
+      const gz = z - (oz - R - 1);
+      const i0 = Math.floor(gx);
+      const j0 = Math.floor(gz);
+      const kind = kinds[Math.round(gz) * N + Math.round(gx)];
+      if (kind === 0) continue;
+      const fx = gx - i0;
+      const fz = gz - j0;
+      const h00 = heights[j0 * N + i0];
+      const h10 = heights[j0 * N + i0 + 1];
+      const h01 = heights[(j0 + 1) * N + i0];
+      const h11 = heights[(j0 + 1) * N + i0 + 1];
+      // (the Block World's ground is in steps: no blades across a step)
+      if (Math.max(h00, h10, h01, h11) - Math.min(h00, h10, h01, h11) > 0.7) continue;
+      const y = h00 + (h10 - h00) * fx + (h01 - h00) * fz + (h00 - h10 - h01 + h11) * fx * fz;
+      const edge = 1 - Math.min(1, Math.max(0, (r - R * 0.62) / (R * 0.38)));
+      const h = (kind === 2 ? 0.1 + random() * 0.16 : 0.035 + random() * 0.035) * (0.8 + 0.2 * Math.sin(x * 4 + z)) * edge;
+      if (h < 0.01) continue;
+      const w = (kind === 2 ? 0.012 : 0.008) + 0.014 * random();
+      const shade = 0.7 + random() * 0.7;
+      const tint = kind === 2 ? tints.rough : tints.fairway;
+      const lean = (random() - 0.5) * h;
+      const o = n * 9;
+      positions[o] = x - w; positions[o + 1] = y; positions[o + 2] = z;
+      positions[o + 3] = x + w; positions[o + 4] = y; positions[o + 5] = z;
+      positions[o + 6] = x + lean; positions[o + 7] = y + h; positions[o + 8] = z + h * 0.26;
+      // dark at the root, sunlit at the tip
+      colors[o] = tint[0] * 0.5; colors[o + 1] = tint[1] * 0.55; colors[o + 2] = tint[2] * 0.5;
+      colors[o + 3] = tint[0] * 0.5; colors[o + 4] = tint[1] * 0.55; colors[o + 5] = tint[2] * 0.5;
+      colors[o + 6] = Math.min(1, tint[0] * shade * 1.5 + 0.05); colors[o + 7] = Math.min(1, tint[1] * shade * 1.3 + 0.04); colors[o + 8] = tint[2] * shade * 0.8;
+      for (let k = 0; k < 3; k++) normals[o + k * 3 + 1] = 1;
+      const u = n * 6;
+      uvs[u] = h; uvs[u + 1] = 0; uvs[u + 2] = h; uvs[u + 3] = 0; uvs[u + 4] = h; uvs[u + 5] = 1;
+      n++;
+    }
+    if (n === 0) return;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions.subarray(0, n * 9), 3));
+    geometry.setAttribute("color", new THREE.BufferAttribute(colors.subarray(0, n * 9), 3));
+    geometry.setAttribute("normal", new THREE.BufferAttribute(normals.subarray(0, n * 9), 3));
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uvs.subarray(0, n * 6), 2));
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(ox, heights[Math.floor((N * N) / 2)], oz), R + 4);
+    this.mesh = new THREE.Mesh(geometry, this.material);
+    this.mesh.receiveShadow = true;
+    this.group.add(this.mesh);
+  }
+
+  /** Number of blades standing (for tests and the performance read-out). */
+  get blades(): number {
+    return this.mesh ? this.mesh.geometry.getAttribute("position").count / 3 : 0;
+  }
+
+  update(t: number): void {
+    this.time.value = t;
+  }
+
+  clear(): void {
+    if (!this.mesh) return;
+    this.group.remove(this.mesh);
+    this.mesh.geometry.dispose();
+    this.mesh = null;
+  }
+
+  dispose(): void {
+    this.clear();
+    this.material.dispose();
+  }
+}
