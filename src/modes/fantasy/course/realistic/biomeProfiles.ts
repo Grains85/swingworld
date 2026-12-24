@@ -55,6 +55,12 @@ export type RealisticBiomeProfile = {
     fogColor: [number, number, number];
     fogDensity: number;
     fogSunColor: [number, number, number];
+    /**
+     * How much sooner red, green and blue are scattered than the haze as a whole (see
+     * RealisticFrameSettings.hazeSpectrum). Left out: clear air, which scatters blue first.
+     * [1, 1, 1]: one even veil of the fog colour, for air that has a colour of its own.
+     */
+    hazeSpectrum?: [number, number, number];
     /** Multiplier on REALISTIC_SUN_COLOR. */
     sunTint: [number, number, number];
     sunIntensity: number;
@@ -298,6 +304,7 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
       fogColor: [0.86, 0.68, 0.48],
       fogDensity: 0.00062,
       fogSunColor: [1.4, 1.02, 0.62],
+      hazeSpectrum: [1, 1, 1],
       sunTint: [1.12, 0.96, 0.78],
       sunIntensity: 1.26,
       bounceSky: [1.0, 0.72, 0.42],
@@ -343,6 +350,7 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
       fogColor: [0.035, 0.03, 0.085],
       fogDensity: 0.00055,
       fogSunColor: [0.35, 0.52, 0.95],
+      hazeSpectrum: [1, 1, 1],
       sunTint: [0.78, 0.88, 1.18],
       sunIntensity: 1.12,
       bounceSky: [0.32, 0.42, 0.85],
@@ -388,6 +396,7 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
       fogColor: [0.92, 0.78, 0.88],
       fogDensity: 0.00052,
       fogSunColor: [1.32, 1.05, 1.15],
+      hazeSpectrum: [1, 1, 1],
       sunTint: [1.08, 0.96, 1.04],
       sunIntensity: 1.2,
       bounceSky: [0.98, 0.76, 0.92],

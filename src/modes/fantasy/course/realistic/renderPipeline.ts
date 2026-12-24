@@ -7,9 +7,11 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 //   scene (HDR, MSAA, depth texture)
 //     -> half-res ground-truth-style ambient occlusion from depth (contact shadows)
 //     -> depth-aware blur
-//     -> composite: AO + physically motivated distance / height haze with sun in-scatter
+//     -> composite: AO + the shade of drifting clouds + distance / height haze (blue first, as air
+//        scatters it) with sun in-scatter
 //     -> subtle bloom
-//     -> AgX filmic tone mapping + neutral camera grade (white balance, contrast, vignette, grain)
+//     -> light sharpening + filmic tone mapping + neutral camera grade (white balance, contrast,
+//        vignette, grain)
 // ============================================================================
 
 export type RealisticFrameSettings = {
@@ -22,6 +24,20 @@ export type RealisticFrameSettings = {
   fogHeightFalloff: number;
   fogBaseY: number;
   fogMax: number;
+  /**
+   * How much sooner each colour (r, g, b) is scattered than the haze as a whole. Air scatters blue
+   * light first: at a few hundred metres its veil is thin and blue and the trees behind it keep
+   * their own greens and their shade, and only far off does it close to the haze colour. With one
+   * even veil of that (pale) colour at every distance, (1, 1, 1), a wood two hundred metres away
+   * stood milky and grey.
+   */
+  hazeSpectrum: THREE.Vector3;
+  /** Depth of the shade under a drifting cloud on sunlit ground, 0..1 (0 = no cloud shade). */
+  cloudShade: number;
+  /** How much of the ground lies under cloud, 0..1 (about a third of it at 0.4). */
+  cloudCover: number;
+  /** The clouds' drift over the ground (m/s along x and z). */
+  cloudWind: THREE.Vector2;
   exposure: number;
   aoIntensity: number;
   aoRadius: number;
@@ -32,6 +48,8 @@ export type RealisticFrameSettings = {
   toneMapping: "aces" | "agx";
   contrast: number;
   saturation: number;
+  /** Fine detail lifted against its surroundings (an unsharp mask on luminance), 0 = none. */
+  sharpen: number;
   vignette: number;
   grain: number;
   /** Multiplies the final colour for white balance (linear, applied before tone mapping). */
@@ -46,14 +64,19 @@ export const DEFAULT_REALISTIC_FRAME: RealisticFrameSettings = {
   fogHeightFalloff: 0.012,
   fogBaseY: 0,
   fogMax: 0.86,
+  hazeSpectrum: new THREE.Vector3(0.5, 0.72, 1.1),
+  cloudShade: 0.5,
+  cloudCover: 0.34,
+  cloudWind: new THREE.Vector2(7, 3),
   exposure: 0.62,
   aoIntensity: 0.75,
   aoRadius: 0.55,
   bloomStrength: 0.1,
   bloomThreshold: 6,
   toneMapping: "aces",
-  contrast: 1.06,
-  saturation: 1.0,
+  contrast: 1.09,
+  saturation: 1.08,
+  sharpen: 0.5,
   vignette: 0.14,
   grain: 0.012,
   whiteBalance: new THREE.Color(1.0, 1.0, 1.0),
@@ -173,8 +196,23 @@ uniform float uFogDensity;
 uniform float uFogHeightFalloff;
 uniform float uFogBaseY;
 uniform float uFogMax;
+uniform vec3 uHazeSpectrum;
+uniform float uCloudShade;
+uniform float uCloudCover;
+uniform vec2 uCloudOffset;
 uniform float uAoStrength;
 varying vec2 vUv;
+float cHash(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float cNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return mix(mix(cHash(i), cHash(i + vec2(1.0, 0.0)), f.x), mix(cHash(i + vec2(0.0, 1.0)), cHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   vec3 col = texture2D(tColor, vUv).rgb;
   float d = texture2D(tDepth, vUv).x;
@@ -194,10 +232,21 @@ void main() {
     vec3 rd = world - uCamPos;
     float dist = length(rd);
     rd /= max(dist, 1e-4);
+    // The shade of clouds drifting over the land: patches a few hundred metres across, cast along
+    // the sun from a deck 900 m up. Under one a sunlit surface loses the sun's share of its light
+    // and keeps the blue of the sky; what already stands in shade has no sun to lose. (Which it is
+    // is read from how bright the pixel is: the composite does not know what lit it.)
+    if (uCloudShade > 0.001) {
+      vec2 cp = (world.xz + uSunDir.xz * ((900.0 - world.y) / max(uSunDir.y, 0.15)) + uCloudOffset) / 380.0;
+      float n = cNoise(cp) * 0.58 + cNoise(cp * 2.13 + 17.3) * 0.29 + cNoise(cp * 4.7 + 5.1) * 0.13;
+      float under = smoothstep(0.87 - uCloudCover, 1.13 - uCloudCover, n);
+      float sunlit = smoothstep(0.015, 0.2, dot(col, vec3(0.2126, 0.7152, 0.0722)));
+      col *= mix(vec3(1.0), vec3(0.46, 0.52, 0.62), under * sunlit * uCloudShade);
+    }
     float k = rd.y * uFogHeightFalloff;
     float integ = abs(k) > 1e-5 ? (1.0 - exp(-dist * k)) / k : dist;
     float amt = uFogDensity * exp(-(uCamPos.y - uFogBaseY) * uFogHeightFalloff) * integ;
-    float fog = clamp(1.0 - exp(-amt), 0.0, uFogMax);
+    vec3 fog = clamp(1.0 - exp(-amt * uHazeSpectrum), 0.0, uFogMax);
     // haze glows towards the sun: a tight core around the disc plus a broad warm lobe, so the far
     // ridges melt into light instead of standing as a grey bank
     float sunCos = max(dot(rd, uSunDir), 0.0);
@@ -220,7 +269,12 @@ uniform float uGrain;
 uniform float uTime;
 uniform vec3 uWhiteBalance;
 uniform float uToneMap;
+uniform vec2 uTexel;
+uniform float uSharpen;
 varying vec2 vUv;
+float lumOf(vec3 c) {
+  return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
 
 // ACES filmic (Stephen Hill's RRT + ODT fit, as in three.js)
 vec3 acesRrtOdtFit(vec3 v) {
@@ -275,7 +329,17 @@ float hash12(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 void main() {
-  vec3 col = texture2D(tColor, vUv).rgb * uWhiteBalance * uExposure;
+  vec3 src = texture2D(tColor, vUv).rgb;
+  // Fine detail (blades, leaves, the grain of sand) is lifted a little against what surrounds it,
+  // as a lens and a camera's own sharpening do. Worked on the ratio of luminances before tone
+  // mapping, so a glint beside deep shade gets no halo.
+  if (uSharpen > 0.001) {
+    float l0 = lumOf(src);
+    float ln = 0.25 * (lumOf(texture2D(tColor, vUv + vec2(uTexel.x, 0.0)).rgb) + lumOf(texture2D(tColor, vUv - vec2(uTexel.x, 0.0)).rgb)
+      + lumOf(texture2D(tColor, vUv + vec2(0.0, uTexel.y)).rgb) + lumOf(texture2D(tColor, vUv - vec2(0.0, uTexel.y)).rgb));
+    src *= clamp(1.0 + uSharpen * (l0 - ln) / max(max(l0, ln), 1e-4), 0.7, 1.35);
+  }
+  vec3 col = src * uWhiteBalance * uExposure;
   col = uToneMap > 0.5 ? acesFilmic(col) : agx(col);
   // display-linear -> sRGB
   col = mix(col * 12.92, 1.055 * pow(col, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
@@ -318,6 +382,8 @@ export class RealisticRenderPipeline {
   private height = 0;
   private readonly tmpSize = new THREE.Vector2();
   private readonly invViewProj = new THREE.Matrix4();
+  /** How far the clouds have drifted (m). */
+  private readonly cloudOffset = new THREE.Vector2();
   private time = 0;
 
   constructor(renderer: THREE.WebGLRenderer) {
@@ -363,6 +429,10 @@ export class RealisticRenderPipeline {
       uFogHeightFalloff: { value: 0.02 },
       uFogBaseY: { value: 0 },
       uFogMax: { value: 0.9 },
+      uHazeSpectrum: { value: new THREE.Vector3(1, 1, 1) },
+      uCloudShade: { value: 0 },
+      uCloudCover: { value: 0.34 },
+      uCloudOffset: { value: this.cloudOffset },
       uAoStrength: { value: 1 },
     });
     this.finalMat = makeMat(FINAL_FRAG, {
@@ -375,6 +445,8 @@ export class RealisticRenderPipeline {
       uTime: { value: 0 },
       uWhiteBalance: { value: new THREE.Color(1, 1, 1) },
       uToneMap: { value: 1 },
+      uTexel: { value: new THREE.Vector2() },
+      uSharpen: { value: 0 },
     });
     this.quad = new FullScreenQuad(this.aoMat);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.05, 0.4, 1.0);
@@ -461,6 +533,10 @@ export class RealisticRenderPipeline {
     cu.uFogHeightFalloff.value = s.fogHeightFalloff;
     cu.uFogBaseY.value = s.fogBaseY;
     cu.uFogMax.value = s.fogMax;
+    (cu.uHazeSpectrum.value as THREE.Vector3).copy(s.hazeSpectrum);
+    this.cloudOffset.addScaledVector(s.cloudWind, dt);
+    cu.uCloudShade.value = s.cloudShade;
+    cu.uCloudCover.value = s.cloudCover;
     cu.uAoStrength.value = 1;
     this.quad.material = this.compMat;
     renderer.setRenderTarget(this.compRT);
@@ -481,6 +557,8 @@ export class RealisticRenderPipeline {
     fu.uContrast.value = s.contrast;
     fu.uToneMap.value = s.toneMapping === "aces" ? 1 : 0;
     fu.uSaturation.value = s.saturation;
+    fu.uSharpen.value = s.sharpen;
+    (fu.uTexel.value as THREE.Vector2).set(1 / this.width, 1 / this.height);
     fu.uVignette.value = s.vignette;
     fu.uGrain.value = s.grain;
     fu.uTime.value = this.time;

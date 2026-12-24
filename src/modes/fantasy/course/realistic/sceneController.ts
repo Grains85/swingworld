@@ -86,6 +86,8 @@ export class RealisticSceneController {
       fogColor: REALISTIC_HORIZON_COLOR.clone().multiplyScalar(0.82).lerp(new THREE.Color(0.95, 0.8, 0.6), 0.42),
       fogDensity: 0.00065,
       fogSunColor: new THREE.Color(1.25, 1.05, 0.78),
+      hazeSpectrum: DEFAULT_REALISTIC_FRAME.hazeSpectrum.clone(),
+      cloudWind: DEFAULT_REALISTIC_FRAME.cloudWind.clone(),
       whiteBalance: new THREE.Color(1, 1, 1),
     };
     if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("dev") === "1") {
@@ -250,6 +252,14 @@ export class RealisticSceneController {
     this.frame.fogColor.setRGB(s.fogColor[0], s.fogColor[1], s.fogColor[2]);
     this.frame.fogDensity = s.fogDensity;
     this.frame.fogSunColor.setRGB(s.fogSunColor[0], s.fogSunColor[1], s.fogSunColor[2]);
+    // (a biome whose air is a colour of its own, dust or sugar or none at all, keeps one even veil of it)
+    if (s.hazeSpectrum) this.frame.hazeSpectrum.set(s.hazeSpectrum[0], s.hazeSpectrum[1], s.hazeSpectrum[2]);
+    else this.frame.hazeSpectrum.copy(DEFAULT_REALISTIC_FRAME.hazeSpectrum);
+    // The shade of clouds drifts over the land: most and deepest under the morning's cumulus, a
+    // little on the clear afternoon and under the evening's high cloud. (Space has none.)
+    const morning = this.timeOfDay === "morning";
+    this.frame.cloudCover = morning ? 0.45 : DEFAULT_REALISTIC_FRAME.cloudCover;
+    this.frame.cloudShade = s.mode === "space" ? 0 : morning ? 0.7 : this.timeOfDay === "evening" ? 0.55 : DEFAULT_REALISTIC_FRAME.cloudShade;
     if (golden) {
       // warm haze hanging in the distance, a sky that has begun to turn, and cooler, weaker fill light
       // so the shaded side of a hill stays shaded
