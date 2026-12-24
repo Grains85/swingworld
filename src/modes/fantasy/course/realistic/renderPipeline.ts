@@ -471,7 +471,9 @@ export class RealisticRenderPipeline {
     const hh = Math.max(1, Math.floor(h / 2));
     this.aoRT.setSize(hw, hh);
     this.aoBlurRT.setSize(hw, hh);
-    this.bloom.setSize(Math.floor(w / 2), Math.floor(h / 2));
+    // (a quarter of the scene's size each way: the glow is only the soft halo of sun glints and the
+    //  solar disc, and at half size its five blurred levels cost most of a millisecond)
+    this.bloom.setSize(Math.max(1, Math.floor(w / 4)), Math.max(1, Math.floor(h / 4)));
   }
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, s: RealisticFrameSettings, dt = 1 / 60): void {
