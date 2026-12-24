@@ -1,5 +1,6 @@
 import { buildGiantGardenLandmark, isGiantGardenLandmark } from "./giantGarden";
 import * as THREE from "three";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, SignatureLandmarkKind } from "./courseTypes";
 import {
@@ -1590,6 +1591,151 @@ export function buildAaaSignatureLandmark(
       wall.add(piece);
     }
     parent.add(g, wall);
+  } else if (kind === "pebble-lighthouse" && realisticLook) {
+    // The headland light as it stands on the coast: a craggy outcrop of weathered rock, a rendered
+    // tower stained by the weather with one day-mark band, a black gallery and lantern with its
+    // glazing bars and dome, and the keeper's house under a hipped shingle roof. (The toy light of
+    // the drawn looks - plain cylinders on a smooth grey lump - stood out of the Realistic picture.)
+    const hdg = field.teeHeading;
+    const fwdX = Math.sin(hdg);
+    const fwdZ = -Math.cos(hdg);
+    const rightX = Math.cos(hdg);
+    const rightZ = Math.sin(hdg);
+    const g = new THREE.Group();
+    const lx = gx + fwdX * 48 + rightX * (side * 30);
+    const lz = gz + fwdZ * 48 + rightZ * (side * 30);
+    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation);
+    g.position.set(lx, ly - 1.4, lz);
+
+    const h3 = (x: number, y: number, z: number): number => {
+      const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    const n3 = (x: number, y: number, z: number): number => {
+      const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+      const fx = x - ix, fy = y - iy, fz = z - iz;
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
+      const l = (a: number, b: number, t: number): number => a + (b - a) * t;
+      return l(
+        l(l(h3(ix, iy, iz), h3(ix + 1, iy, iz), ux), l(h3(ix, iy + 1, iz), h3(ix + 1, iy + 1, iz), ux), uy),
+        l(l(h3(ix, iy, iz + 1), h3(ix + 1, iy, iz + 1), ux), l(h3(ix, iy + 1, iz + 1), h3(ix + 1, iy + 1, iz + 1), ux), uy),
+        uz,
+      );
+    };
+    // outcrop: a lump broken into ledges and clefts, darker in the clefts, paler and lichened on top
+    // (welded, so the rock is shaded as one surface and not facet by facet)
+    const rockRaw = new THREE.IcosahedronGeometry(13.5, 16);
+    rockRaw.deleteAttribute("normal");
+    rockRaw.deleteAttribute("uv");
+    const rockGeo = mergeVertices(rockRaw);
+    rockRaw.dispose();
+    {
+      const pos = rockGeo.attributes.position as THREE.BufferAttribute;
+      const col = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const big = n3(x * 0.16 + 3, y * 0.16, z * 0.16 + 9);
+        const mid = n3(x * 0.42, y * 0.9 + 5, z * 0.42);
+        const fine = n3(x * 1.3 + 7, y * 2.2, z * 1.3);
+        const ridge = 1 - Math.abs(mid * 2 - 1);
+        const k = 1 + (big - 0.5) * 0.42 + (ridge - 0.5) * 0.16 + (fine - 0.5) * 0.05;
+        // (the crown is left broad and level enough to build on)
+        const top = Math.max(0, y / 13.5);
+        const kk = 1 + (k - 1) * (1 - 0.75 * top * top);
+        pos.setXYZ(i, x * kk * 1.35, y * kk * 0.52, z * kk * 1.15);
+        const shade = 0.085 + ridge * 0.06 + (fine - 0.5) * 0.04 + top * 0.035;
+        col[i * 3] = shade * 1.04;
+        col[i * 3 + 1] = shade * 0.98;
+        col[i * 3 + 2] = shade * 0.88;
+      }
+      rockGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      rockGeo.computeVertexNormals();
+    }
+    const towerGeo = new THREE.CylinderGeometry(2.15, 3.5, 21, 28, 16, true);
+    {
+      const pos = towerGeo.attributes.position as THREE.BufferAttribute;
+      const col = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i) / 21 + 0.5;
+        const ang = Math.atan2(pos.getZ(i), pos.getX(i));
+        const streak = h3(Math.round(ang * 9), 1, 0) * 0.5 + h3(Math.round(ang * 23), 2, 0) * 0.5;
+        const v = 0.6 - Math.pow(1 - y, 3) * 0.2 - Math.pow(y, 7) * 0.1 - streak * 0.08 * (0.4 + 0.6 * (1 - y));
+        col[i * 3] = v;
+        col[i * 3 + 1] = v * 0.985;
+        col[i * 3 + 2] = v * 0.94;
+      }
+      towerGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    }
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.96 });
+    const renderMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9 });
+    const bandMat = new THREE.MeshStandardMaterial({ color: 0x8f2f26, roughness: 0.82 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x1c1d1f, roughness: 0.55, metalness: 0.35 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x27323b, roughness: 0.08, metalness: 0.0, emissive: 0xffd58a, emissiveIntensity: 0.22 });
+    const houseMat = new THREE.MeshStandardMaterial({ color: 0xc9c4b8, roughness: 0.88 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x5c3a31, roughness: 0.9 });
+    const paneMat = new THREE.MeshStandardMaterial({ color: 0x1a2129, roughness: 0.18 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0x3f4a44, roughness: 0.8 });
+    const bandGeo = new THREE.CylinderGeometry(2.62, 2.9, 4.2, 28, 1, true);
+    const galleryGeo = new THREE.CylinderGeometry(3.0, 2.5, 0.4, 24);
+    const railGeo = new THREE.TorusGeometry(2.9, 0.045, 6, 32);
+    const postGeo = new THREE.BoxGeometry(0.07, 1.0, 0.07);
+    const lanternGeo = new THREE.CylinderGeometry(1.75, 1.75, 2.6, 16, 1, true);
+    const barGeo = new THREE.BoxGeometry(0.09, 2.6, 0.09);
+    const domeGeo = new THREE.SphereGeometry(1.95, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    domeGeo.scale(1, 0.72, 1);
+    const eaveGeo = new THREE.CylinderGeometry(2.0, 2.0, 0.22, 18);
+    const ventGeo = new THREE.SphereGeometry(0.34, 10, 8);
+    const rodGeo = new THREE.CylinderGeometry(0.03, 0.03, 1.5, 5);
+    const lodgeGeo = new THREE.BoxGeometry(11, 5.2, 7.5);
+    const lRoofGeo = new THREE.ConeGeometry(8.4, 3.0, 4);
+    lRoofGeo.rotateY(Math.PI / 4);
+    lRoofGeo.scale(1, 1, 0.72);
+    const chimneyGeo = new THREE.BoxGeometry(0.9, 2.4, 0.9);
+    const paneGeo = new THREE.BoxGeometry(1.0, 1.4, 0.12);
+    const doorGeo = new THREE.BoxGeometry(1.2, 2.3, 0.12);
+    disposables.push(
+      rockMat, renderMat, bandMat, ironMat, glassMat, houseMat, roofMat, paneMat, doorMat,
+      rockGeo, towerGeo, bandGeo, galleryGeo, railGeo, postGeo, lanternGeo, barGeo, domeGeo, eaveGeo, ventGeo, rodGeo, lodgeGeo, lRoofGeo, chimneyGeo, paneGeo, doorGeo,
+    );
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+      return mesh;
+    };
+    add(rockGeo, rockMat, 0, 3.2, 0);
+    add(towerGeo, renderMat, 0, 16.0, 0);
+    add(bandGeo, bandMat, 0, 18.0, 0);
+    add(galleryGeo, ironMat, 0, 26.6, 0);
+    const rail = add(railGeo, ironMat, 0, 27.8, 0);
+    rail.rotation.x = Math.PI / 2;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      add(postGeo, ironMat, Math.cos(a) * 2.9, 27.3, Math.sin(a) * 2.9);
+    }
+    add(lanternGeo, glassMat, 0, 28.1, 0);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      add(barGeo, ironMat, Math.cos(a) * 1.76, 28.1, Math.sin(a) * 1.76);
+    }
+    add(eaveGeo, ironMat, 0, 29.5, 0);
+    add(domeGeo, ironMat, 0, 29.6, 0);
+    add(ventGeo, ironMat, 0, 31.1, 0);
+    add(rodGeo, ironMat, 0, 32.0, 0);
+    // keeper's house beside the tower
+    // (it stands on the crown of the rock, which rises to about 9.5 m here)
+    add(lodgeGeo, houseMat, 8.2, 11.6, 1.5);
+    add(lRoofGeo, roofMat, 8.2, 15.7, 1.5);
+    add(chimneyGeo, houseMat, 11.2, 16.2, 1.5);
+    for (const wx of [-3.4, 3.4]) add(paneGeo, paneMat, 8.2 + wx, 12.3, 1.5 + 3.76);
+    add(doorGeo, doorMat, 8.2, 10.6, 1.5 + 3.76);
+    for (const wz of [-1.9, 1.9]) {
+      const pane = add(paneGeo, paneMat, 8.2 + 5.51, 12.3, 1.5 + wz);
+      pane.rotation.y = Math.PI / 2;
+    }
+    parent.add(g);
   } else if (kind === "pebble-lighthouse") {
     // California Pacific Coastal Headland: dramatic cliff rock + white coastal lighthouse + Monterey cypress
     const hdg = field.teeHeading;

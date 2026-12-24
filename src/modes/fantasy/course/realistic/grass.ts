@@ -338,13 +338,17 @@ function makeGrassMaterial(
         {
           // thin blades glow when the sun is behind them
           float toward = saturate(dot(-normalize(vViewPosition), directionalLights[0].direction));
+          // Looking towards the sun the ground under the blades is lit as a sward the light comes
+          // through (terrainMaterial.ts): the blades standing on it get the same, or they stand as
+          // dark strokes on a bright bank.
+          reflectedLight.directDiffuse *= 1.0 + toward * toward * vec3(1.5, 1.3, 0.45);
           reflectedLight.directDiffuse += vBladeCol * vec3(1.2, 1.1, 0.6) * directionalLights[0].color * (pow(toward, 2.5) * 0.24 * vBladeT * RECIPROCAL_PI);
         }
         #endif
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v14-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v15-" + spec.segments;
   return mat;
 }
 
