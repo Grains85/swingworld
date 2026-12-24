@@ -60,7 +60,7 @@ export class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; // (three r188 has no soft PCF: asking for it only logs a warning and gives this)
     this.post = createPostPipeline(this.renderer);
     if (this.post) {
       const rawRender = this.renderer.render.bind(this.renderer);

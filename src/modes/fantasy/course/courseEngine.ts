@@ -61,6 +61,9 @@ const BASE_GRAVITY = 9.81;
 /** Radius of the drawn golf ball (m). */
 const BALL_RADIUS_M = 0.14;
 
+/** The dashed line from the ball along the aim: this many points, 2.2 m apart. */
+const AIM_LINE_POINTS = 15;
+
 export class FantasyCourseMode implements GameMode {
   readonly id: CourseThemeId;
   readonly scene: THREE.Scene;
@@ -214,7 +217,7 @@ export class FantasyCourseMode implements GameMode {
     // Enable crisp real-time directional sun shadows
     if (ctx.renderer?.shadowMap) {
       ctx.renderer.shadowMap.enabled = true;
-      ctx.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      ctx.renderer.shadowMap.type = THREE.PCFShadowMap; // (three r188 has no soft PCF: asking for it only logs a warning and gives this)
     }
 
     this.hemiLight = new THREE.HemisphereLight(palette.hemiSky, palette.hemiGround, palette.hemiIntensity);
@@ -292,13 +295,15 @@ export class FantasyCourseMode implements GameMode {
     this.scene.add(this.aimChevronMesh);
 
     // Subtle fairway aim indicator
-    const aimGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    // (room for every point of the line from the start: three no longer grows a geometry in
+    // setFromPoints, so one born with two points stayed a two-metre stub at the ball)
+    const aimGeo = new THREE.BufferGeometry().setFromPoints(Array.from({ length: AIM_LINE_POINTS }, () => new THREE.Vector3()));
     const aimMat = new THREE.LineDashedMaterial({
       color: 0xffffff,
       dashSize: 1.2,
       gapSize: 0.9,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.8,
     });
     this.aimLine = new THREE.Line(aimGeo, aimMat);
     this.aimLine.frustumCulled = false;
@@ -834,7 +839,7 @@ export class FantasyCourseMode implements GameMode {
     const dirX = Math.sin(this.aimHeading);
     const dirZ = -Math.cos(this.aimHeading);
     const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 14; i++) {
+    for (let i = 0; i < AIM_LINE_POINTS; i++) {
       const d = 1.5 + i * 2.2;
       const ax = this.ballPos.x + dirX * d;
       const az = this.ballPos.z + dirZ * d;

@@ -451,7 +451,7 @@ export function configureAaaScene(
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   if (renderer.shadowMap) {
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap; // (three r188 has no soft PCF: asking for it only logs a warning and gives this)
   }
   scene.userData.__aaaPost = cfg.post;
 

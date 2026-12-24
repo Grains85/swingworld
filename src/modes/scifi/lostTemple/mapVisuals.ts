@@ -1254,7 +1254,8 @@ export function buildLostTempleWorld(scene: THREE.Scene): LostTempleWorldHandle 
   });
   const concreteMat = new THREE.MeshStandardMaterial({
     color: 0x78716c,
-    ...(concreteTex ? { map: concreteTex.map, roughnessMap: concreteTex.roughnessMap } : {}),
+    ...(concreteTex ? { map: concreteTex.map } : {}),
+    ...(concreteTex?.roughnessMap ? { roughnessMap: concreteTex.roughnessMap } : {}),
     roughness: 0.85,
   });
   const stoneMat = new THREE.MeshStandardMaterial({
