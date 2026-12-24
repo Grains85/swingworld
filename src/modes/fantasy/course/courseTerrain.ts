@@ -81,8 +81,10 @@ export class CourseField {
   /** The shape of the land the hole is laid over (not in a Block World, whose land is its blocks). */
   readonly landform: Landform | null;
   private readonly along: Float32Array;
-  /** The mown shape of the hole (not in a Block World, whose fairway is a strip of blocks). */
+  /** The mown shape of the hole. */
   private readonly shape: FairwayShape | null;
+  /** How much wider than its drawn shape the fairway is cut on each side (left, right) at each sample of the line: see fitFairway. */
+  private fwExtra: [Float32Array, Float32Array] | null = null;
   private readonly seed: number;
 
   constructor(hole: GolfHoleSpec, theme: CourseThemeId) {
@@ -90,7 +92,7 @@ export class CourseField {
     // reads those heights from the hole reads the shaped ones.
     // (the corridor first: three times the real fairway's width, and what stood beside it moved out with it)
     const seed = hole.holeNumber * 13.7 + (theme.charCodeAt(0) % 17);
-    const wide = isBlockTheme(theme) ? null : widenHole(hole, seed);
+    const wide = widenHole(hole, seed);
     if (wide) hole = wide.hole;
     this.shape = wide ? wide.shape : null;
     this.landform = isBlockTheme(theme) ? null : designLandform(hole, theme);
@@ -179,6 +181,74 @@ export class CourseField {
             pointAt: (t) => samples[Math.max(0, Math.min(samples.length - 1, Math.round(t * (samples.length - 1))))],
           })
         : null;
+    this.fitFairway();
+  }
+
+  /**
+   * No stretch of a hole is a neck. Where sand or water takes the middle of the fairway, or a pond
+   * or the sea takes one side of it, the fairway is cut wider on the side that has room, until
+   * there is a fair width of it to play to (or the corridor's floor ends).
+   */
+  private fitFairway(): void {
+    const shape = this.shape;
+    if (!shape) return;
+    const S = this.samples;
+    const n = S.length;
+    const hole = this.hole;
+    const par3 = hole.par === 3;
+    const hw = hole.fairwayWidth * 0.5;
+    const target = par3 ? Math.min(36, hw * 0.85) : Math.max(50, hw * 1.1);
+    const extra: [Float32Array, Float32Array] = [new Float32Array(n), new Float32Array(n)];
+    this.fwExtra = extra;
+    for (let pass = 0; pass < 3; pass++) {
+      const add = [new Float32Array(n), new Float32Array(n)];
+      let any = false;
+      for (let i = 0; i < n; i++) {
+        const u = this.along[i];
+        const toGreen = (1 - u) * hole.distanceM;
+        if (u < shape.start + (par3 ? 12 : 46) / hole.distanceM || toGreen < hole.greenRadius + 12) continue;
+        // (toward the green the fairway necks in of itself: ask less of it there)
+        const want = target * (0.72 + 0.28 * smoothstep(hole.greenRadius + 14, hole.greenRadius + 60, toGreen));
+        const s = S[i];
+        const got = [0, 0];
+        const room: number[][] = [[], []];
+        for (let k = 0; k < 2; k++) {
+          const sg = k === 0 ? -1 : 1;
+          const edge = shape.half(u, sg) + extra[k][i];
+          let gain = 0;
+          for (let d = 1; d <= hw + 12; d += 2) {
+            const surf = this.sampleSurface(s.x - s.tz * d * sg, s.z + s.tx * d * sg);
+            if (surf === "fairway") got[k] += 2;
+            else if (d > edge && d <= hw + 3 && (surf === "semi" || surf === "rough")) gain += 2;
+            if (d > edge) room[k].push(gain);
+          }
+        }
+        const short = want - got[0] - got[1];
+        if (short <= 1) continue;
+        const max0 = room[0][room[0].length - 1] ?? 0;
+        const max1 = room[1][room[1].length - 1] ?? 0;
+        if (max0 + max1 <= 0) continue;
+        for (let k = 0; k < 2; k++) {
+          const need = (short * (k === 0 ? max0 : max1)) / (max0 + max1);
+          if (need <= 0) continue;
+          let e = 0;
+          while (e < room[k].length - 1 && room[k][e] < need) e++;
+          add[k][i] = (e + 1) * 2;
+          any = true;
+        }
+      }
+      if (!any) break;
+      // a bay in the fairway's edge, not a notch: carried along the hole and eased off
+      for (let k = 0; k < 2; k++) {
+        let a = add[k];
+        for (let r = 0; r < 2; r++) {
+          const b = new Float32Array(n);
+          for (let i = 0; i < n; i++) b[i] = Math.max(a[i], 0.7 * (a[i - 1] ?? 0), 0.7 * (a[i + 1] ?? 0));
+          a = b;
+        }
+        for (let i = 0; i < n; i++) extra[k][i] += a[i];
+      }
+    }
   }
 
   /** Elevation of the fairway line itself at parameter t (a Block World tee stands above it on a tower). */
@@ -385,7 +455,13 @@ export class CourseField {
     }
     const u = this.alongOf(cl.t);
     const side = (x - cl.alongX) * -cl.tz + (z - cl.alongZ) * cl.tx;
-    const half = shape.half(u, side < 0 ? -1 : 1);
+    let half = shape.half(u, side < 0 ? -1 : 1);
+    if (half > 0 && this.fwExtra) {
+      const e = this.fwExtra[side < 0 ? 0 : 1];
+      const f = Math.max(0, Math.min(1, cl.t)) * (e.length - 1);
+      const i = Math.min(e.length - 2, Math.floor(f));
+      half += e[i] + (e[i + 1] - e[i]) * (f - i);
+    }
     // (short of the fairway's nose the distance is to its tip, so the first cut rounds the nose)
     let sd = half > 0 ? cl.dist - half : Math.hypot(cl.dist, Math.max(0, shape.start - u) * this.hole.distanceM);
     // the walk from the tee to where the fairway begins
@@ -810,6 +886,9 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
 
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
+  // for the pixel shader of the drawn looks: how far outside the fairway each vertex is, and whether it is plain turf
+  const fwEdge = isRealistic ? null : new Float32Array(pos.count);
+  const turfMask = isRealistic ? null : new Float32Array(pos.count);
 
   const cosH = Math.cos(field.teeHeading);
   const sinH = Math.sin(field.teeHeading);
@@ -855,11 +934,13 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       b = lerp(b, palette.cliff[2] * rockVar, cliffBlend);
     }
 
+    let notTurf = cliffBlend;
     // Natural wet rocky/pebble shoreline bank near water level
     if ((hole.coastal || hole.waterHazards.length > 0 || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll")) {
       const shoreTop = isRealistic ? field.waterLevel + 1.35 : field.waterLevel + 1.05;
       const shoreBlend = 1 - smoothstep(field.waterLevel - 0.15, shoreTop, wy);
       if (shoreBlend > 0.001) {
+        notTurf = Math.max(notTurf, shoreBlend);
         const depthDark = clamp01((field.waterLevel + 0.22 - wy) / 1.4);
         const pebbleVar = 0.86 + fbm2(wx * 2.3, wz * 2.3, 14.3) * 0.28;
         const sr = lerp(palette.shore[0] * pebbleVar, palette.shore[0] * 0.34, depthDark);
@@ -873,14 +954,8 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
 
     // 2. Smooth anti-aliased Fairway mowed stripes or crisp suburban/voxel checkerboard!
     const fwSd = field.fairwaySd(wx, wz, cl) - (isRealistic ? fbm2(wx * 0.28, wz * 0.28, 7.3) * 1.15 : 0);
-    // the first cut: a band between rough and fairway in colour, unstriped
-    const semiBlend = isBlockTheme(field.theme) ? 0 : 1 - smoothstep(SEMI_WIDTH - 1.2, SEMI_WIDTH + 1.2, fwSd);
-    if (semiBlend > 0.001) {
-      const tuft = 0.94 + 0.1 * fbm2(wx * 0.9, wz * 0.9, 3.3);
-      r = lerp(r, (r * 0.45 + (palette.fairwayDark[0] + palette.fairwayLight[0]) * 0.275) * tuft, semiBlend);
-      g = lerp(g, (g * 0.45 + (palette.fairwayDark[1] + palette.fairwayLight[1]) * 0.275) * tuft, semiBlend);
-      b = lerp(b, (b * 0.45 + (palette.fairwayDark[2] + palette.fairwayLight[2]) * 0.275) * tuft, semiBlend);
-    }
+    // (the first cut, and the fairway's own edge, are drawn per pixel: cartoonTurf.ts)
+    if (fwEdge) fwEdge[i] = Math.max(-16, Math.min(26, fwSd));
     const fwBlend = 1 - smoothstep(-1.25, 1.25, fwSd);
     if (fwBlend > 0.001) {
       let stripe: number;
@@ -931,6 +1006,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
 
     // 5. Recessed Sand Bunkers (smooth sandy transition)
     const surf = field.sampleSurface(wx, wz);
+    if (turfMask) turfMask[i] = (surf === "fairway" || surf === "semi" || surf === "rough") && notTurf < 0.25 ? 1 : 0;
     if (surf === "bunker") {
       const shade = clamp01(0.55 + fbm2(wx * 1.4, wz * 1.4, 9.1) * 0.25 + (wy - hole.greenElevation) * 0.14);
       r = lerp(palette.bunkerDark[0], palette.bunkerLight[0], shade);
@@ -945,6 +1021,10 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   }
 
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  if (fwEdge && turfMask) {
+    geo.setAttribute("fwEdge", new THREE.BufferAttribute(fwEdge, 1));
+    geo.setAttribute("turfMask", new THREE.BufferAttribute(turfMask, 1));
+  }
   if (underBlocks && geo.index) {
     // drop the triangles that lie wholly under the columns: they would only be drawn to be hidden
     const src = geo.index.array;
@@ -1033,7 +1113,19 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     });
   }
   // the drawn look gets the paddock's living turf: mottled, grained, per pixel
-  if (!isRealistic && !isBlock) applyCartoonTurf(terrainMat);
+  // ... and both drawn looks get the fairway and its first cut cut along a clean line
+  if (!isRealistic) {
+    const lin = (c: readonly number[], k = 1): [number, number, number] => [srgb(c[0] * k), srgb(c[1] * k), srgb(c[2] * k)];
+    const semi = [0, 1, 2].map((k) => (palette.roughDark[k] + palette.roughLight[k]) * 0.5 * 0.42 + (palette.fairwayDark[k] + palette.fairwayLight[k]) * 0.29);
+    applyCartoonTurf(terrainMat, {
+      fairwayDark: lin(palette.fairwayDark),
+      fairwayLight: lin(palette.fairwayLight),
+      semi: lin(semi),
+      heading: [sinH, cosH],
+      checker: palette.fairwayPattern === "checker" ? (isBlock || theme === "minecraft-golf" ? 3.8 : 5.2) : 0,
+      mottle: !isBlock,
+    });
+  }
   disposables.push(terrainMat);
   const realisticBiome = isRealistic ? getRealisticBiomeProfile(theme) : undefined;
   const sculptedLips = realisticGround !== null && hole.bunkers.length > 0;

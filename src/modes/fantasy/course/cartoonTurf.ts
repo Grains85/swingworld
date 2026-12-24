@@ -40,27 +40,79 @@ function turfGrain(): THREE.DataTexture {
   return texture;
 }
 
+/** What the pixel shader needs to cut the fairway and its first cut along a clean line (colours linear). */
+export interface TurfEdge {
+  fairwayDark: [number, number, number];
+  fairwayLight: [number, number, number];
+  semi: [number, number, number];
+  /** sin and cos of the tee's heading: the mower's stripes run along the hole. */
+  heading: [number, number];
+  /** Mown in stripes, or in squares of this size (m). */
+  checker: number;
+  /** The paddock's mottling and grain over the grass (the drawn look; a Block World's turf is flat). */
+  mottle: boolean;
+}
+
 /**
  * Per-pixel life for the grass of the drawn terrain. The terrain's own colours come from its
  * vertices, 3 m apart — smooth and flat; this lays the paddock's mottling and grain over the grass
- * (sand, rock and shore are left as they are).
+ * (sand, rock and shore are left as they are), and it draws the edge of the fairway and of the
+ * first cut where they are, to the pixel: the terrain carries how far each vertex is outside the
+ * fairway (`fwEdge`) and whether it is plain turf (`turfMask`).
  */
-export function applyCartoonTurf(mat: THREE.MeshStandardMaterial): void {
+export function applyCartoonTurf(mat: THREE.MeshStandardMaterial, edge: TurfEdge): void {
   const grain = { value: turfGrain() };
-  mat.customProgramCacheKey = () => "cartoon-turf-v1";
+  mat.customProgramCacheKey = () => `cartoon-turf-v2-${edge.mottle ? 1 : 0}-${edge.checker > 0 ? 1 : 0}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.turfGrain = grain;
-    shader.vertexShader = "varying vec3 vTurfW;\n" + shader.vertexShader.replace(
+    shader.uniforms.uFwDark = { value: new THREE.Vector3(...edge.fairwayDark) };
+    shader.uniforms.uFwLight = { value: new THREE.Vector3(...edge.fairwayLight) };
+    shader.uniforms.uSemi = { value: new THREE.Vector3(...edge.semi) };
+    shader.uniforms.uHeading = { value: new THREE.Vector2(...edge.heading) };
+    shader.uniforms.uChecker = { value: edge.checker };
+    shader.vertexShader = "attribute float fwEdge;\nattribute float turfMask;\nvarying float vFwEdge;\nvarying float vTurfMask;\nvarying vec3 vTurfW;\n" + shader.vertexShader.replace(
       "#include <begin_vertex>",
-      "#include <begin_vertex>\nvTurfW = (modelMatrix * vec4(position, 1.0)).xyz;",
+      "#include <begin_vertex>\nvTurfW = (modelMatrix * vec4(position, 1.0)).xyz;\nvFwEdge = fwEdge;\nvTurfMask = turfMask;",
     );
-    shader.fragmentShader = "varying vec3 vTurfW;\nuniform sampler2D turfGrain;\n" + shader.fragmentShader.replace(
+    shader.fragmentShader = "varying float vFwEdge;\nvarying float vTurfMask;\nvarying vec3 vTurfW;\nuniform sampler2D turfGrain;\nuniform vec3 uFwDark;\nuniform vec3 uFwLight;\nuniform vec3 uSemi;\nuniform vec2 uHeading;\nuniform float uChecker;\n" + shader.fragmentShader.replace(
       "#include <color_fragment>",
       /* glsl */ `#include <color_fragment>
+      float inFairway = 0.0;
       {
         vec2 p = vTurfW.xz;
+        // the mown line, a pixel wide however far away it is
+        float aa = clamp(fwidth(vFwEdge), 0.03, 2.0);
+        float mask = smoothstep(0.35, 0.65, vTurfMask);
+        inFairway = (1.0 - smoothstep(-aa, aa, vFwEdge)) * mask;
+        float inSemi = (1.0 - smoothstep(${SEMI_EDGE} - aa, ${SEMI_EDGE} + aa, vFwEdge)) * mask;
+        float alongC = p.x * uHeading.y - p.y * uHeading.x;
+        float crossC = p.x * uHeading.x + p.y * uHeading.y;
+        float stripe = uChecker > 0.0
+          ? smoothstep(-0.18, 0.18, sin(crossC / uChecker * 3.14159) * sin(alongC / uChecker * 3.14159))
+          : smoothstep(-0.15, 0.15, sin(crossC / 4.4 * 3.14159));
+        // (far away the stripes melt into their mean: no shimmer)
+        float sw = clamp(fwidth(crossC) / 4.4, 0.0, 1.0);
+        stripe = mix(stripe, 0.5, smoothstep(0.35, 0.9, sw));
+        vec3 c = diffuseColor.rgb;
+        c = mix(c, uSemi, inSemi);
+        c = mix(c, mix(uFwDark, uFwLight, stripe), inFairway);
+        // the taller cut shades the edge of the lower one
+        float lip = (1.0 - inFairway) * mask * exp(-pow(max(vFwEdge, 0.0) / 0.35, 2.0));
+        lip = max(lip, 0.6 * mask * (1.0 - inSemi) * exp(-pow(max(vFwEdge - ${SEMI_EDGE}, 0.0) / 0.4, 2.0)));
+        c *= 1.0 - 0.22 * lip * (1.0 - smoothstep(40.0, 160.0, distance(cameraPosition, vTurfW)));
+        diffuseColor.rgb = c;
+      }
+      ${edge.mottle ? MOTTLE : ""}`,
+    );
+  };
+}
+
+const SEMI_EDGE = "8.0"; // courseFairway.ts SEMI_WIDTH
+
+const MOTTLE = /* glsl */ `{
+        vec2 p = vTurfW.xz;
         // grass is where the vertex colour is green
-        float isGrass = smoothstep(0.01, 0.07, vColor.g - max(vColor.r, vColor.b));
+        float isGrass = max(inFairway, smoothstep(0.01, 0.07, vColor.g - max(vColor.r, vColor.b)));
         float broad = sin(p.x * 0.19 + sin(p.y * 0.27)) * cos(p.y * 0.23 + p.x * 0.09);
         float mottling = sin(p.x * 0.93 + p.y * 0.2) * sin(p.y * 0.81 + sin(p.x * 0.7));
         float fine = sin(p.y * 2.3 + p.x * 2.9);
@@ -74,11 +126,9 @@ export function applyCartoonTurf(mat: THREE.MeshStandardMaterial): void {
         float near = 1.0 - smoothstep(18.0, 70.0, distance(cameraPosition, vTurfW));
         tint *= mix(1.0, 0.55 + 0.82 * grain, near);
         tint *= mix(vec3(1.0), vec3(0.72, 0.86, 0.9), 0.55 * smoothstep(0.35, 0.76, patches * 0.68 + leaves * 0.32));
-        diffuseColor.rgb *= mix(vec3(1.0), tint, isGrass);
-      }`,
-    );
-  };
-}
+        // (a mown fairway is even: it takes a third of the wild grass's mottling)
+        diffuseColor.rgb *= mix(vec3(1.0), tint, isGrass * (1.0 - 0.62 * inFairway));
+      }`;
 
 /** Blades of grass around the ball: short on the fairway, long in the rough, none on sand or the green. */
 export class CartoonBlades {

@@ -175,7 +175,10 @@ export class FairwayShape {
     if (h > ease) h = ease + (most - ease) * (1 - Math.exp(-(h - ease) / (most - ease)));
     h = Math.max(h, this.half0 * 0.36);
     // it necks into the green, and runs on round it as an apron
-    h += (Math.min(h, this.greenHalf) - h) * smooth(0.84, 0.975, u);
+    // (late and gently: forty metres short of the green the approach is still most of a fairway wide)
+    const toGreen = (1 - u) * this.length;
+    const neck = 1 - smooth(this.greenHalf, this.greenHalf + 58, toGreen);
+    h += (Math.min(h, this.greenHalf + 9) - h) * neck * neck;
     h *= nose;
     return h < 0.5 ? 0 : h;
   }

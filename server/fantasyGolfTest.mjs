@@ -374,3 +374,37 @@ assert.equal(getGolfLaunchOptions().visualStyle, "block", "visualStyle should sw
 setVisualStyle("cartoon");
 assert.equal(getGolfLaunchOptions().visualStyle, "cartoon", "visualStyle should switch back to cartoon");
 console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 198 holes OK");
+
+// No stretch of any hole is a neck: on every course (the Block Worlds too) there is a fair width of
+// fairway to play to all the way from where drives land to short of the green, unless water lies
+// right across the hole there (a carry).
+{
+  let narrowest = Infinity;
+  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+    let sum = 0;
+    let count = 0;
+    for (const h of holes) {
+      if (h.par === 3) continue;
+      const f = new CourseField(h, id);
+      for (let i = 0; i < f.samples.length; i++) {
+        const s = f.samples[i];
+        const u = f.along[i];
+        if (u * h.distanceM < 125 || (1 - u) * h.distanceM < 40) continue;
+        let fairway = 0;
+        let water = 0;
+        for (let d = -70; d <= 70; d += 2) {
+          const surf = f.sampleSurface(s.x - s.tz * d, s.z + s.tx * d);
+          if (surf === "fairway") fairway += 2;
+          else if (surf === "water") water += 2;
+        }
+        if (water >= 34) continue;
+        sum += fairway;
+        count++;
+        narrowest = Math.min(narrowest, fairway);
+        assert(fairway >= 34, `${id} hole ${h.holeNumber}: only ${fairway} m of fairway ${Math.round(u * h.distanceM)} m out`);
+      }
+    }
+    assert(sum / count >= 52, `${id}: its fairways are ${Math.round(sum / count)} m wide on average`);
+  }
+  console.log(`Fairway width verified on all 14 courses: never under ${narrowest} m between the landing area and the green`);
+}
