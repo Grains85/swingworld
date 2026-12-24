@@ -10,6 +10,7 @@ import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, 
 import { getIceRinkTextures, getSoftGlowTexture } from "../shared/proceduralTextures";
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
 import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
+import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, createTeeMat, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
@@ -48,6 +49,7 @@ export class HockeyMode implements GameMode {
   private readonly camLook = new THREE.Vector3(0, 0.64, GOAL_Z);
   private readonly netRig = new GoalNetRig(GOAL_HALF_W * 2, GOAL_H, 1.15, 0xf2f8ff);
   private stadium: StadiumHandle | null = null;
+  private trophies: FindBoard | null = null;
   private lampHalo: THREE.Sprite | null = null;
   private cheerTimer = 0;
 
@@ -264,6 +266,14 @@ export class HockeyMode implements GameMode {
       indoor: true,
     });
     this.scene.add(this.stadium.group);
+
+    // The trophies the players have found, on a board in the corner beside the goal
+    this.trophies = buildFindBoard("trophies", { width: 2.1 });
+    if (this.trophies) {
+      this.trophies.group.position.set(-4.9, 0, GOAL_Z - 0.9);
+      this.trophies.group.rotation.y = 0.32;
+      this.scene.add(this.trophies.group);
+    }
 
     // Sculpted pro NHL hockey goalie in crouching butterfly ready stance
     this.goalie.position.set(0, 0, GOAL_Z + 0.85);
@@ -633,6 +643,7 @@ export class HockeyMode implements GameMode {
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();
+    this.trophies?.dispose();
     disposeObject3D(this.scene);
   }
 }

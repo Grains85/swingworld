@@ -2,6 +2,7 @@ import { describeLandform } from "./courseLandform";
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
 import { CartoonBlades } from "./cartoonTurf";
 import * as THREE from "three";
+import { buildFindBoardForGame, type FindBoard } from "../../shared/findBoard";
 import { getGolfLaunchOptions, getSeason, hasExplicitVisualStyle, setSeason, setVisualStyle, type Season, type VisualStyle, setGolfLaunchOptions } from "./golfLaunchOptions";
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
 import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
@@ -144,6 +145,7 @@ export class FantasyCourseMode implements GameMode {
 
   private session: FantasySession;
   private field: CourseField;
+  private findBoard: FindBoard | null = null;
   private builtTerrain: BuiltCourseTerrain | null = null;
   private builtFoliage: BuiltCourseFoliage | null = null;
   /** The trees of the look being shown, as a ball meets them; null where the look's trees are not measured. */
@@ -346,6 +348,11 @@ export class FantasyCourseMode implements GameMode {
 
     this.session = createFantasySession(1, cfg.holes.length);
     this.field = new CourseField(cfg.holes[0], cfg.id);
+
+    // What the players have found in this course's world (the safari book on the animal courses, the
+    // stable on the horse course ...), on a board beside the fairway; a course outside the worlds has none
+    this.findBoard = buildFindBoardForGame(cfg.id, { width: 3.4, seats: () => this.session.players.length });
+    if (this.findBoard) this.scene.add(this.findBoard.group);
 
     this.hud = new FantasyHud(cfg.hudTheme, cfg.holes, {
       onSelectHole: (idx) => this.loadHole(idx),
@@ -550,6 +557,7 @@ export class FantasyCourseMode implements GameMode {
     this.treeField = look.foliage.obstacles?.length ? new TreeField(look.foliage.obstacles, (x, z) => this.field.sampleHeight(x, z)) : null;
     this.minimap.setTrees(this.builtFoliage.trees);
     this.refreshBlades();
+    this.placeFindBoard();
     const hole = this.field.hole;
     this.positionSunForVisualStyle(
       (hole.teePos[0] + hole.greenPos[0]) * 0.5,
@@ -673,6 +681,7 @@ export class FantasyCourseMode implements GameMode {
     this.settleTimer = 0;
     this.clearTrail();
 
+    this.placeFindBoard();
     this.syncBallToActivePlayer(true);
     this.hud.sync(this.session);
     // what kind of land this hole lies over, said once on the tee
@@ -714,6 +723,42 @@ export class FantasyCourseMode implements GameMode {
 
   private getActiveLie(): PlayerLie {
     return this.playerLies[this.session.activePlayerIndex] ?? this.playerLies[0];
+  }
+
+  /**
+   * Stands the board of finds beside the start of the hole: a little ahead of the tee that is nearest
+   * the green (a forward tee, when someone plays from one), to one side of the line, turned back to
+   * the player, on the ground as it lies there and out of sand, water and the green. The drawn looks
+   * only: the Realistic look has no signs on the course.
+   */
+  private placeFindBoard(): void {
+    const board = this.findBoard;
+    if (!board) return;
+    board.group.visible = false;
+    if (this.visualStyle === "realistic" || this.playerLies.length === 0) return;
+    const [pinX, pinZ] = this.field.pinPos;
+    let tee = this.playerLies[0].pos;
+    for (const lie of this.playerLies) {
+      if (Math.hypot(pinX - lie.pos.x, pinZ - lie.pos.z) < Math.hypot(pinX - tee.x, pinZ - tee.z)) tee = lie.pos;
+    }
+    const heading = this.computeAutoAimHeading(tee.x, tee.z, true);
+    const fx = Math.sin(heading);
+    const fz = -Math.cos(heading);
+    const toPin = Math.hypot(pinX - tee.x, pinZ - tee.z);
+    let spot: [number, number] | null = null;
+    for (const [side, ahead] of [[-9, 20], [9, 20], [-11, 27], [11, 27], [-8, 14], [8, 14]] as const) {
+      if (ahead > toPin - 12) continue;
+      const x = tee.x + fx * ahead - fz * side;
+      const z = tee.z + fz * ahead + fx * side;
+      const surface = this.field.sampleSurface(x, z);
+      if (surface === "water" || surface === "bunker" || surface === "cliff" || surface === "green" || surface === "fringe") continue;
+      spot = [x, z];
+      if (surface === "rough") break;
+    }
+    if (!spot) return;
+    board.group.position.set(spot[0], this.field.sampleHeight(spot[0], spot[1]), spot[1]);
+    board.group.rotation.y = Math.atan2(tee.x - spot[0], tee.z - spot[1]);
+    board.group.visible = true;
   }
 
   /** Computes smart heading from ball toward pin (or dogleg corner if far from green). */
@@ -2562,6 +2607,7 @@ export class FantasyCourseMode implements GameMode {
     window.removeEventListener("pointerup", this.onFreeDragEnd);
     window.removeEventListener("pointercancel", this.onFreeDragEnd);
     this.dropAllLooks();
+    this.findBoard?.dispose();
     this.blades.dispose();
     this.minimap.dispose();
     this.tracer.dispose();

@@ -1,10 +1,13 @@
 import * as THREE from "three";
-import { L, t } from "../../i18n/index";
+import { getLocale, L, t } from "../../i18n/index";
 import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getStadiumTurfTextures } from "../shared/proceduralTextures";
 import { createContactShadow, createProSoccerBall, loadArenaTexture } from "./proArenaAssets";
 import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
+import { CupScoreboard } from "./cupScoreboard";
+import { FootballCup } from "./footballCup";
+import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -50,6 +53,11 @@ export class FootballMode implements GameMode {
   private readonly camLook = new THREE.Vector3(0, CAMERA_LOOK_Y, GOAL_Z);
   private readonly netRig = new GoalNetRig(GOAL_HALF_W * 2, GOAL_H, 1.45, 0xf8fbff);
   private stadium: StadiumHandle | null = null;
+  /** The penalties are a cup: three matches of five penalties against a team that takes its own (footballCup.ts). */
+  private readonly cup = new FootballCup();
+  private readonly scoreboard = new CupScoreboard();
+  /** The trophies the players have found, on a board beside the goal. */
+  private trophies: FindBoard | null = null;
   private readonly crowdMeshes: THREE.Mesh[] = [];
   private readonly hitMarker: THREE.Mesh;
 
@@ -232,6 +240,17 @@ export class FootballMode implements GameMode {
     this.readyRing.position.set(0, 0.016, 0);
     this.ballShadow.position.set(0, 0.015, 0);
     this.scene.add(this.readyRing, this.ballShadow, this.hitMarker, this.ball, this.trail.line);
+
+    // The cup's scoreboard over the stand behind the goal, and the trophy cabinet beside the goal
+    this.scoreboard.group.position.set(0, 4.5, GOAL_Z - 6.4);
+    this.scoreboard.group.rotation.x = 0.06;
+    this.scene.add(this.scoreboard.group);
+    this.trophies = buildFindBoard("trophies", { width: 2.5 });
+    if (this.trophies) {
+      this.trophies.group.position.set(-6.1, 0, GOAL_Z + 0.4);
+      this.trophies.group.rotation.y = 0.3;
+      this.scene.add(this.trophies.group);
+    }
   }
 
   start(): void {
@@ -245,17 +264,19 @@ export class FootballMode implements GameMode {
     this.misses = 0;
     this.lastOutcome = null;
     this.luckFlip = false;
+    this.cup.newCup();
+    this.scoreboard.show(this.cup);
     this.resetKick();
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(L("Straffläggaren – Fotboll! Skjut hur många straffar du vill!", "Penalty Shootout – Football! Take as many penalties as you want!"));
+    this.ctx.setHint(L("Fotbollscupen · ", "The Football Cup · ") + this.cup.line(getLocale() === "sv"));
   }
 
   private continueShooting(): void {
     this.ctx.setChoice(null);
     this.resetKick();
-    this.ctx.setHint(L("Straff ", "Penalty ") + (this.kicks + 1) + L(" · Mål: ", " · Goals: ") + this.goals + L(" · Kör på!", " · Let's go!"));
+    this.ctx.setHint(this.cup.line(getLocale() === "sv"));
   }
 
   private resetKick(): void {
@@ -293,7 +314,7 @@ export class FootballMode implements GameMode {
   }
 
   onBallReady(_event: BallReadyEvent): void {
-    if (this.phase === "ready") this.ctx.setHint(L("Straff ", "Penalty ") + (this.kicks + 1) + L(" · Mål: ", " · Goals: ") + this.goals + L(" · Sikta mot krysset eller hörnen!", " · Aim for the top corner!"));
+    if (this.phase === "ready") this.ctx.setHint(this.cup.line(getLocale() === "sv") + (this.cup.ended ? "" : L(" · Sikta mot krysset!", " · Aim for the top corner!")));
   }
 
   onImpact(): void {
@@ -469,6 +490,16 @@ export class FootballMode implements GameMode {
       this.lastStats = { ...this.lastStats, scoreValue: this.goals + " / " + this.kicks };
       this.ctx.showStats(this.lastStats);
     }
+    // The penalty counts in the cup, and the other team takes theirs; a match won pays coins, the cup more
+    const cup = this.cup.kick(outcome === "goal", isKidsMode());
+    this.scoreboard.show(this.cup);
+    if (cup.kind === "match-won") this.ctx.reward?.({ coins: 3 });
+    else if (cup.kind === "champion") {
+      this.ctx.reward?.({ coins: 10 });
+      this.audio.cheer();
+      this.crowdCheer = 2.4;
+      this.fx.burstConfetti(new THREE.Vector3(0, GOAL_H, GOAL_Z), 90);
+    }
     this.phase = "resolve";
     this.timer = 0;
   }
@@ -590,7 +621,7 @@ export class FootballMode implements GameMode {
             onStraightDouble: () => this.ctx.enterWorld(),
           });
         } else {
-          this.ctx.setHint(L("Straff ", "Penalty ") + (this.kicks + 1) + L(" · Mål: ", " · Goals: ") + this.goals);
+          this.ctx.setHint(this.cup.line(getLocale() === "sv"));
         }
       }
     }
@@ -613,6 +644,8 @@ export class FootballMode implements GameMode {
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();
+    this.scoreboard.dispose();
+    this.trophies?.dispose();
     disposeObject3D(this.scene);
   }
 }

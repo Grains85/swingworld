@@ -11,6 +11,7 @@ import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, 
 import { getIceRinkTextures, getSnowflakeTexture } from "../shared/proceduralTextures";
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
 import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
+import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, createTeeMat, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
@@ -63,6 +64,7 @@ export class BandyMode implements GameMode {
   private readonly camLook = new THREE.Vector3(0, 0.76, GOAL_Z);
   private readonly netRig = new GoalNetRig(GOAL_HALF_W * 2, GOAL_H, 1.65, 0xf2f8ff);
   private stadium: StadiumHandle | null = null;
+  private trophies: FindBoard | null = null;
   private snowPoints: THREE.Points | null = null;
   private cheerTimer = 0;
 
@@ -218,6 +220,14 @@ export class BandyMode implements GameMode {
     // Photorealistic Nordic outdoor winter bandy stadium surround (zero Lego pegs, zero cone pines!)
     this.stadium = buildStadiumEnclosure({ variant: "bandy", halfWidth: 17.5, backZ: GOAL_Z - 6.5, frontZ: 8 });
     this.scene.add(this.stadium.group);
+
+    // The trophies the players have found, on a board beside the goal
+    this.trophies = buildFindBoard("trophies", { width: 2.7 });
+    if (this.trophies) {
+      this.trophies.group.position.set(-6.6, 0, GOAL_Z - 0.3);
+      this.trophies.group.rotation.y = 0.3;
+      this.scene.add(this.trophies.group);
+    }
 
     // Soft alpine snow flurries
     const snowCount = 150;
@@ -607,6 +617,7 @@ export class BandyMode implements GameMode {
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();
+    this.trophies?.dispose();
     disposeObject3D(this.scene);
   }
 }

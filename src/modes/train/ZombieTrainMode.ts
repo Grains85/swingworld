@@ -3,6 +3,7 @@ import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
+import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import { launchFromShot } from "../../physics/launch";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
@@ -57,6 +58,7 @@ export class ZombieTrainMode implements GameMode {
   private readonly zombies: Zombie[] = [];
   private readonly aaa = createAaaSceneHandle(this.scene, "night-train");
   private readonly fx = new AaaFxSystem(110);
+  private garden: FindBoard | null = null;
   private readonly shake = new CameraShake();
   private confetti: THREE.Points | null = null;
   private confettiPos = new Float32Array(0);
@@ -300,6 +302,14 @@ export class ZombieTrainMode implements GameMode {
 
     this.readyRing.position.set(0, 0.055, 2.2);
     this.scene.add(this.readyRing, this.confetti, this.tee, this.ball, this.trail.line);
+
+    // The plants the players have found for the garden patch, on a board beside the track
+    this.garden = buildFindBoard("garden", { width: 3.4 });
+    if (this.garden) {
+      this.garden.group.position.set(-9.1, 0, -8.5);
+      this.garden.group.rotation.y = 0.42;
+      this.scene.add(this.garden.group);
+    }
   }
 
   private spawnZombies(): void {
@@ -613,6 +623,7 @@ export class ZombieTrainMode implements GameMode {
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();
+    this.garden?.dispose();
     disposeObject3D(this.scene);
   }
 }
