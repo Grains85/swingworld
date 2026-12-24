@@ -77,8 +77,8 @@ export function commentOnShot(s: ShotForComment, pick: number): { sv: string; en
     lines = [["I bunkern. {d} m kvar till flaggan.", "In the bunker. {d} m to the flag."], ["Sand! {d} m kvar.", "Sand! {d} m left."]];
   } else if (s.toPinM > s.toPinBeforeM + 5) {
     lines = [["Åt fel håll – {d} m kvar.", "The wrong way – {d} m left."]];
-  } else if (s.stroke === 1 && s.par >= 4) {
-    // the drive
+  } else if (s.stroke === 1 && s.par >= 4 && s.totalM >= 150) {
+    // the drive (a tee shot that went a drive's length: a lay-up or a duff is just a shot)
     if (s.to === "fairway" && s.totalM >= 250) lines = [["Vilken smäll – {t} meter, mitt i fairway!", "What a hit – {t} metres, middle of the fairway!"], ["{t} meter och klippt gräs. Den satt!", "{t} metres and short grass. Flushed!"]];
     else if (s.to === "fairway") lines = [["Mitt i fairway, {t} meter.", "Middle of the fairway, {t} metres."], ["Fin drive – {t} meter och klippt gräs.", "Good drive – {t} metres and short grass."], ["Rakt och bra: {t} meter.", "Straight and true: {t} metres."]];
     else if (s.to === "semi") lines = [["I första klippningen, {t} meter ut.", "In the first cut, {t} metres out."]];
@@ -110,6 +110,21 @@ export function speakComment(text: string, locale: "sv" | "en"): void {
   if (!plain) return;
   const u = new SpeechSynthesisUtterance(plain.replace(/(\d) m\b/g, locale === "sv" ? "$1 meter" : "$1 metres"));
   u.lang = locale === "sv" ? "sv-SE" : "en-GB";
+  // A voice of the language, and a plain one: left to itself a browser may read English with the
+  // first English voice it has (on a Mac those are the novelty voices), or Swedish with an English
+  // voice where there is no Swedish one. With no voice of the language the line stays a caption.
+  const voices = synth.getVoices().filter((v) => v.lang.toLowerCase().startsWith(locale));
+  if (synth.getVoices().length > 0 && voices.length === 0) return;
+  const liked = locale === "sv" ? ["Alva", "Klara", "Oskar", "Google svenska", "Microsoft"] : ["Daniel", "Serena", "Kate", "Oliver", "Samantha", "Karen", "Moira", "Tessa", "Alex", "Google UK English", "Google US English", "Microsoft"];
+  let voice: SpeechSynthesisVoice | undefined;
+  for (const name of liked) {
+    voice = voices.find((v) => v.name.startsWith(name));
+    if (voice) break;
+  }
+  if (voice) {
+    u.voice = voice;
+    u.lang = voice.lang;
+  }
   u.rate = 1.05;
   u.volume = 0.9;
   synth.cancel();

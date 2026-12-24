@@ -110,7 +110,7 @@ export const TRANSLATIONS = {
   "controls.right": { sv: "Höger (3)", en: "Right (3)" },
   "controls.straight": { sv: "Rakt (5)", en: "Straight (5)" },
   "controls.roll": { sv: "Kort rulle (1)", en: "Short roll (1)" },
-  "controls.space": { sv: "Mellanslag slår · testläge", en: "Space swings · test mode" },
+  "controls.space": { sv: "Mellanslag slår · Skift+klick slår dit du klickar · testläge", en: "Space swings · Shift+click plays to where you click · test mode" },
   "choice.prompt": { sv: "Slå åt vänster eller höger", en: "Hit left or right" },
   "stats.calculated": { sv: "Beräknat", en: "Calculated" },
   "stats.distance": { sv: "Slaglängd", en: "Carry" },

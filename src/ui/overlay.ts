@@ -139,7 +139,7 @@ export class Overlay {
           <button data-right>Höger (3)</button>
           <button data-straight>Rakt (5)</button>
           <button data-roll>Kort rulle (1)</button>
-          <span data-controls-space>Mellanslag slår · testläge</span>
+          <span data-controls-space>Mellanslag slår · Skift+klick slår dit du klickar · testläge</span>
         </div>
       </section>
       <section class="choices hidden" data-choices>

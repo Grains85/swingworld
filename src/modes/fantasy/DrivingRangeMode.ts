@@ -295,6 +295,11 @@ function createRealisticDistanceBoardTexture(label: string): THREE.CanvasTexture
   return tex;
 }
 
+/** The longest a shot on the range is followed (s). */
+const RANGE_SHOT_MAX_S = 20;
+/** The length of one step of a ball's flight and run on the range (s). */
+const RANGE_STEP_S = 1 / 240;
+
 export class DrivingRangeMode implements GameMode {
   readonly id = "driving-range" as const;
   readonly scene: THREE.Scene;
@@ -325,6 +330,8 @@ export class DrivingRangeMode implements GameMode {
   private activeTracer: ShotTracer3D | null = null;
   private activeTrailPts: THREE.Vector3[] = [];
   private ballState: BallState | null = null;
+  /** Frame time not yet turned into steps of the flight. */
+  private flightStepLeft = 0;
   private inFlight = false;
   private flightTime = 0;
   private settleTimer = 0;
@@ -1649,6 +1656,7 @@ export class DrivingRangeMode implements GameMode {
     this.activeTrailPts = [new THREE.Vector3(0, 0.14, 0)];
     this.inFlight = true;
     this.flightTime = 0;
+    this.flightStepLeft = 0;
     this.settleTimer = 0;
     this.resetTimer = 0;
     this.shake.kick(kids ? 0.12 : 0.18);
@@ -1693,15 +1701,109 @@ export class DrivingRangeMode implements GameMode {
     this.aimHeading = Math.max(-0.42, Math.min(0.42, nx * 0.35));
     this.syncWindUi();
     if (event.shiftKey) {
-      this.onShot({
-        speed: 0.76,
-        direction: 0,
-        loft: 0.38,
-        source: "test",
-        at: performance.now(),
-      });
+      // shift + click plays a shot: the ball comes to rest where the mouse clicked on the range
+      const spot = this.rangeSpotUnder(event);
+      const shot = spot ? this.shotToReach(spot.x, spot.z) : null;
+      if (shot) {
+        this.aimHeading = shot.heading;
+        this.syncWindUi();
+        this.onShot({
+          speed: Math.min(1, shot.ballSpeedMs / 70),
+          direction: 0,
+          loft: Math.min(1, shot.launchAngle / 0.45),
+          source: "test",
+          at: performance.now(),
+          ballSpeedMs: shot.ballSpeedMs,
+          launchAngle: shot.launchAngle,
+        });
+      } else {
+        this.onShot({
+          speed: 0.76,
+          direction: 0,
+          loft: 0.38,
+          source: "test",
+          at: performance.now(),
+        });
+      }
     }
     return true;
+  }
+
+  /** The spot on the range under the pointer (null if it points at the sky, behind the tee or off the range). */
+  private rangeSpotUnder(event: PointerEvent): { x: number; z: number } | null {
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(
+      new THREE.Vector2((event.clientX / Math.max(1, window.innerWidth)) * 2 - 1, -(event.clientY / Math.max(1, window.innerHeight)) * 2 + 1),
+      this.camera,
+    );
+    const o = ray.ray.origin;
+    const d = ray.ray.direction;
+    if (d.y > -1e-4) return null;
+    // the range rolls a little: meet the level of the ground where the ray comes down, twice over
+    let x = 0;
+    let z = 0;
+    let y = 0;
+    for (let i = 0; i < 3; i++) {
+      const k = (y - o.y) / d.y;
+      x = o.x + d.x * k;
+      z = o.z + d.z * k;
+      y = this.sampleGroundY(x, z);
+    }
+    if (z > -1.5 || z < -296 || Math.abs(x) > 64) return null;
+    return { x, z };
+  }
+
+  /**
+   * The shot from the tee that comes to rest at a spot on the range: the club for the distance, and
+   * the ball speed and line found by trying shots out over this ground and in this wind.
+   */
+  private shotToReach(tx: number, tz: number): { ballSpeedMs: number; launchAngle: number; heading: number } | null {
+    const dist = Math.hypot(tx, tz);
+    if (dist < 1) return null;
+    const ux = tx / dist;
+    const uz = tz / dist;
+    const launchAngle = dist < 70 ? 0.5 : dist < 230 ? 0.5 - ((dist - 70) / 160) * 0.29 : 0.21;
+    const kids = isKidsMode();
+    let heading = Math.atan2(tx, -tz);
+    const tryShot = (ballSpeedMs: number): { along: number; side: number } => {
+      const spin = launchFromShot({ speed: 0, direction: 0, loft: 0, ballSpeedMs, launchAngle }).backspinRpm;
+      const ball = createBallState({ x: 0, y: 0.14, z: 0 }, ballSpeedMs, launchAngle, heading, spin, 0);
+      const dt = RANGE_STEP_S;
+      let settle = 0;
+      for (let t = dt; ; t += dt) {
+        if (ball.airborne && this.wind.speedMs > 0.05) {
+          const wa = computeWindAccel(ball.vel.x, ball.vel.z, this.wind, kids);
+          ball.vel.x += wa.ax * dt;
+          ball.vel.z += wa.az * dt;
+        }
+        const res = stepBall(ball, dt, this.sampleGroundY(ball.pos.x, ball.pos.z) + BALL_RADIUS + 0.05);
+        // (off the range, or still running when the clock stops it: the shot is over where the ball is)
+        if (res.stopped || Math.abs(ball.pos.x) > 66 || ball.pos.z < -298 || t > RANGE_SHOT_MAX_S) break;
+        if (!ball.airborne && Math.hypot(ball.vel.x, ball.vel.z) < 0.45) {
+          settle += dt;
+          if (settle > 0.45) break;
+        }
+      }
+      return { along: ball.pos.x * ux + ball.pos.z * uz, side: ball.pos.x * -uz + ball.pos.z * ux };
+    };
+    let best = { speed: 82, miss: Infinity, side: 0 };
+    const search = (lo: number, hi: number, steps: number): void => {
+      for (let i = 0; i < steps; i++) {
+        const mid = (lo + hi) / 2;
+        const r = tryShot(mid);
+        const miss = Math.hypot(r.along - dist, r.side);
+        if (miss < best.miss) best = { speed: mid, miss, side: r.side };
+        if (Math.abs(r.along - dist) < 0.12) return;
+        if (r.along > dist) hi = mid;
+        else lo = mid;
+      }
+    };
+    search(0.6, 90, 15);
+    for (let round = 0; round < 3 && Math.abs(best.side) > 0.25; round++) {
+      heading -= Math.atan2(best.side, dist);
+      search(Math.max(0.6, best.speed * 0.9), Math.min(90, best.speed * 1.1), 8);
+    }
+    return { ballSpeedMs: best.speed, launchAngle, heading };
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -1777,16 +1879,30 @@ export class DrivingRangeMode implements GameMode {
     if (!this.ballState) return;
     this.flightTime += dt;
 
-    if (this.ballState.airborne && this.wind.speedMs > 0.05) {
-      const wa = computeWindAccel(this.ballState.vel.x, this.ballState.vel.z, this.wind, isKidsMode());
-      this.ballState.vel.x += wa.ax * dt;
-      this.ballState.vel.z += wa.az * dt;
+    // The ball is moved in steps of one length whatever the frame rate: a shot flies and runs the
+    // same on any screen, and one tried out beforehand (shotToReach) rests where the played one does.
+    this.flightStepLeft += dt;
+    let prevVy = this.ballState.vel.y;
+    let prevHoriz = Math.hypot(this.ballState.vel.x, this.ballState.vel.z);
+    let groundY = this.sampleGroundY(this.ballState.pos.x, this.ballState.pos.z) + BALL_RADIUS + 0.05;
+    const stepRes = { bounced: false, stopped: false };
+    for (let i = 0; i < 16 && this.flightStepLeft >= RANGE_STEP_S && !stepRes.stopped; i++) {
+      this.flightStepLeft -= RANGE_STEP_S;
+      if (this.ballState.airborne && this.wind.speedMs > 0.05) {
+        const wa = computeWindAccel(this.ballState.vel.x, this.ballState.vel.z, this.wind, isKidsMode());
+        this.ballState.vel.x += wa.ax * RANGE_STEP_S;
+        this.ballState.vel.z += wa.az * RANGE_STEP_S;
+      }
+      if (!stepRes.bounced) {
+        // (how the ball was moving before the step in which it came down)
+        prevVy = this.ballState.vel.y;
+        prevHoriz = Math.hypot(this.ballState.vel.x, this.ballState.vel.z);
+      }
+      groundY = this.sampleGroundY(this.ballState.pos.x, this.ballState.pos.z) + BALL_RADIUS + 0.05;
+      const res = stepBall(this.ballState, RANGE_STEP_S, groundY);
+      stepRes.bounced = stepRes.bounced || res.bounced;
+      stepRes.stopped = res.stopped;
     }
-
-    const prevVy = this.ballState.vel.y;
-    const prevHoriz = Math.hypot(this.ballState.vel.x, this.ballState.vel.z);
-    const groundY = this.sampleGroundY(this.ballState.pos.x, this.ballState.pos.z) + BALL_RADIUS + 0.05;
-    const stepRes = stepBall(this.ballState, dt, groundY);
 
     if (this.ballState.pos.y > this.shotPeakY) {
       this.shotPeakY = this.ballState.pos.y;
@@ -1818,7 +1934,8 @@ export class DrivingRangeMode implements GameMode {
       }
     }
 
-    const outOfRange = Math.abs(this.ballState.pos.x) > 66 || this.ballState.pos.z < -298 || this.flightTime > 11.5;
+    // (a drive flies seven seconds and runs five more: the clock only stops a ball that never would)
+    const outOfRange = Math.abs(this.ballState.pos.x) > 66 || this.ballState.pos.z < -298 || this.flightTime > RANGE_SHOT_MAX_S;
     if (stepRes.stopped || outOfRange) {
       this.finishShot();
     } else if (!this.ballState.airborne) {

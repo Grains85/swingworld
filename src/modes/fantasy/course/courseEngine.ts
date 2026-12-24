@@ -17,7 +17,7 @@ import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/e
 import { getProfileForgiveness } from "../../../core/playerProfile";
 import { familyTeeShare, getRoundSetup, playerAssistLevel, playerName, strokeCapOverPar } from "./roundSetup";
 import { applyAssistToLaunch, assistProfile, getBallDynamics, GRAVITY_SCALE, onBallDynamicsChange, setBallDynamics, steerTowardsPin, type AssistProfile, type BallDynamics } from "./ballDynamics";
-import { launchFromShot } from "../../../physics/launch";
+import { launchFromShot, type LaunchSource } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
 import { createSkyDome } from "../../../render/sky";
 import { createHorizonCylinder } from "../../arena/proArenaAssets";
@@ -62,6 +62,8 @@ type PlayerLie = {
 };
 
 const BASE_GRAVITY = 9.81;
+/** The length of one step of a ball's flight and run (s). */
+const FLIGHT_STEP = 1 / 240;
 /** Radius of the drawn golf ball (m). */
 const BALL_RADIUS_M = 0.14;
 
@@ -93,6 +95,10 @@ export class FantasyCourseMode implements GameMode {
   private shotStartSurface: CourseSurface = "tee";
   /** The shot in flight ended in a drop (water, out of bounds): its call-out has said so, the commentator stays quiet. */
   private shotDropped = false;
+  /** The shot being played is one aimed at a spot (see shootAt). */
+  private exactShot = false;
+  /** Frame time not yet turned into steps of the flight. */
+  private flightStepLeft = 0;
   private shotLaunchDirDeg = 0;
   private shotLaunchDeg = 0;
   /** Blades of grass round the ball in the drawn look. */
@@ -1105,8 +1111,20 @@ export class FantasyCourseMode implements GameMode {
   }
 
   onBallReady(_event: BallReadyEvent): void {
-    if (!this.inFlight) {
-      this.syncBallToActivePlayer(false);
+    if (this.inFlight) return;
+    // A ball put down does not undo the aim. (Every shot is preceded by a "ball ready", a keyboard
+    // shot by its own: the aim the player had set by clicking or with the arrows was thrown away and
+    // the shot went at the flag.)
+    const target = this.aimTarget;
+    const heading = this.aimHeading;
+    this.syncBallToActivePlayer(false);
+    if (target !== this.aimTarget || heading !== this.aimHeading) {
+      this.aimTarget = target;
+      this.aimHeading = heading;
+      this.syncAimChevrons();
+      this.updateAimLine();
+      this.updateTelemetry();
+      this.syncCameraToAim();
     }
   }
 
@@ -1116,20 +1134,18 @@ export class FantasyCourseMode implements GameMode {
     else this.ctx.audio.ui();
   }
 
-  onShot(event: ShotEvent): void {
-    if (this.inFlight || this.session.roundFinished) return;
-    const lie = this.getActiveLie();
-    if (lie.holed) {
-      this.goToNextHole();
-      return;
-    }
-
-    if (this.flyover) this.stopFlyover();
+  /**
+   * What a shot does to the ball before it moves: the velocity and spin it leaves with, once the
+   * player's assist level, the boost and the lie have had their say. Nothing is changed here, so a
+   * shot can be tried out before it is played (see shotToReach). `exact` is a shot aimed at a spot:
+   * the magnet does not drag it off to the flag, and it may be a tap.
+   */
+  private launchOf(event: LaunchSource, exact: boolean) {
     // forgiveness level, boost and gravity picked in the in-round menu (see ballDynamics.ts)
     const dyn = getBallDynamics();
     // each player plays on their own level (Round Settings): dad on Pro, the children on Magnet
-    const assist = assistProfile(playerAssistLevel(this.session.activePlayerIndex));
-    this.shotAssist = assist;
+    let assist = assistProfile(playerAssistLevel(this.session.activePlayerIndex));
+    if (exact && assist.magnet > 0) assist = { ...assist, magnet: 0 };
     const kids = assist.kidsRules;
     const rawLaunch = launchFromShot(event);
     const forgiven = getProfileForgiveness();
@@ -1143,11 +1159,226 @@ export class FantasyCourseMode implements GameMode {
     );
     const launch = { ...rawLaunch, ballSpeedMs: assisted.ballSpeedMs, direction: assisted.direction, sidespinRpm: assisted.sidespinRpm };
     // Gentle distance assist in Barn-läge so kids reach greens cleanly on real golf courses
-    const currentSurf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
-    const lieFactor = this.getLieCarryFactor(currentSurf, kids);
+    const surface: CourseSurface = this.getActiveLie().strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+    const lieFactor = this.getLieCarryFactor(surface, kids);
     // (real flight: the measured ball speed is what flies; the family rules keep their gentle lift)
     const speedBoost = (kids ? 1.15 : 1.0) * lieFactor;
-    const spd = Math.max(5.5, launch.ballSpeedMs * speedBoost);
+    const spd = Math.max(exact ? 0.4 : 5.5, launch.ballSpeedMs * speedBoost);
+    const spinLieFactor = surface === "bunker" ? 0.65 : surface === "rough" ? 0.80 : surface === "semi" ? 0.90 : surface === "fringe" ? 0.95 : 1.0;
+    const backspinRpm = Math.round(launch.backspinRpm * spinLieFactor);
+    const sidespinRpm = Math.round(launch.sidespinRpm * spinLieFactor);
+    // A putt rolls: on the green a ball struck along the ground stays on the ground. Elsewhere the
+    // family rules still get every shot airborne; with real flight an adult's thin shot runs low.
+    const onGreen = surface === "green" || surface === "fringe";
+    const putt = onGreen && launch.launchAngle < 0.09;
+    const elev = putt ? Math.max(0, launch.launchAngle) : Math.max(kids ? 0.24 : 0.035, launch.launchAngle);
+    const horiz = Math.cos(elev) * spd;
+    const localVx = Math.sin(launch.direction) * horiz;
+    const localVy = Math.sin(elev) * spd;
+    const localVz = -Math.cos(launch.direction) * horiz;
+    // Rotate launch velocity by current aimHeading
+    const cosH = Math.cos(this.aimHeading);
+    const sinH = Math.sin(this.aimHeading);
+    const vel = { x: localVx * cosH - localVz * sinH, y: localVy, z: localVx * sinH + localVz * cosH };
+    const spin = { x: 0, y: 0, z: 0 };
+    if (putt) {
+      // rolling from the first centimetre
+      vel.y = 0;
+      const sp = Math.hypot(vel.x, vel.z) || 1;
+      spin.x = (vel.z / sp) * (sp / 0.021335);
+      spin.z = (-vel.x / sp) * (sp / 0.021335);
+    } else {
+      spinFromLaunch(vel, backspinRpm, sidespinRpm, spin);
+    }
+    return { assist, launch, surface, lieFactor, backspinRpm, sidespinRpm, vel, spin };
+  }
+
+  /**
+   * Where a ball leaving with this velocity and spin comes to rest: the flight and the run of
+   * stepFlight, without the game round it (no score, no sound, no bonus features; a ball that
+   * finds water or leaves the course stops there, and is `lost`).
+   */
+  private predictRest(vel0: { x: number; y: number; z: number }, spin0: { x: number; y: number; z: number }, assist: AssistProfile): { x: number; z: number; lost: boolean } {
+    const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity];
+    const h = FLIGHT_STEP;
+    const pos = { x: this.ballPos.x, y: this.ballPos.y, z: this.ballPos.z };
+    const vel = { ...vel0 };
+    const spin = { ...spin0 };
+    const acc = { x: 0, y: 0, z: 0 };
+    const n = new THREE.Vector3();
+    const kids = assist.kidsRules;
+    const b = this.field.bounds;
+    const limit = (assist.magnet > 0 ? 40 : 24) / Math.min(1, gravity / BASE_GRAVITY);
+    let settle = 0;
+    let lost = false;
+    for (let t = h; t < limit; t += h) {
+      const ground = this.field.sampleHeight(pos.x, pos.z);
+      stepVelocity(vel, spin, pos.y > ground + 0.2, gravity, h, acc);
+      if (pos.y > ground + 0.35 && this.wind.speedMs > 0.05) {
+        const wa = computeWindAccel(vel.x, vel.z, this.wind, kids);
+        vel.x += wa.ax * h;
+        vel.z += wa.az * h;
+      }
+      if (assist.magnet > 0) {
+        steerTowardsPin(vel, this.field.pinPos[0] - pos.x, this.field.pinPos[1] - pos.z, assist.magnet, h, pos.y <= ground + 0.2);
+      }
+      pos.x += vel.x * h;
+      pos.y += vel.y * h;
+      pos.z += vel.z * h;
+      const groundY = this.field.sampleHeight(pos.x, pos.z) + 0.15;
+      const above = pos.y - groundY;
+      // (high in the air nothing below matters: the surface is only asked for near the ground)
+      if (above < 3) {
+        const surf = this.field.sampleSurface(pos.x, pos.z);
+        if (surf === "water" && pos.y <= this.field.waterLevel + 0.16) {
+          lost = true;
+          break;
+        }
+        if (above <= 0.04) {
+          this.field.sampleNormal(pos.x, pos.z, n);
+          if (touchesGround(above, vel, n)) {
+            pos.y = groundY;
+            contactTurf(vel, spin, n, surf, gravity, h);
+          }
+        }
+      }
+      if (pos.x < b.minX + 4 || pos.x > b.maxX - 4 || pos.z < b.minZ + 4 || pos.z > b.maxZ - 4) {
+        lost = true;
+        break;
+      }
+      if (t > 0.45 && Math.hypot(vel.x, vel.y, vel.z) < 0.45) {
+        settle += h;
+        if (settle > 0.55) break;
+      } else {
+        settle = 0;
+      }
+    }
+    return { x: pos.x, z: pos.z, lost };
+  }
+
+  /**
+   * The shot that comes to rest at a spot: the club for the distance (a putt along the ground on the
+   * green, a pitch for the short ones, lower and longer with distance), and the ball speed and line
+   * found by trying shots out against this hole's ground, wind and the ball's lie. Where that club
+   * cannot stop the ball there (water short of the spot, a bank it runs off), a higher and a lower
+   * shot are tried as well, and the one that finishes nearest is played.
+   */
+  private shotToReach(tx: number, tz: number): { ballSpeedMs: number; launchAngle: number; heading: number; missM: number } {
+    const dx = tx - this.ballPos.x;
+    const dz = tz - this.ballPos.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const ux = dx / dist;
+    const uz = dz / dist;
+    const onGreen = (surf: CourseSurface): boolean => surf === "green" || surf === "fringe";
+    const from: CourseSurface = this.getActiveLie().strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+    const putt = onGreen(from) && onGreen(this.field.sampleSurface(tx, tz));
+    const club = putt ? 0.02 : dist < 70 ? 0.5 : dist < 230 ? 0.5 - ((dist - 70) / 160) * 0.29 : 0.21;
+    const keepHeading = this.aimHeading;
+    const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity];
+    type Tried = { ballSpeedMs: number; launchAngle: number; heading: number; missM: number; along: number; side: number; lost: boolean };
+
+    const solve = (launchAngle: number): Tried => {
+      let heading = Math.atan2(dx, -dz);
+      const tryShot = (ballSpeedMs: number): Tried => {
+        this.aimHeading = heading;
+        const prep = this.launchOf({ speed: 0, direction: 0, loft: 0, ballSpeedMs, launchAngle }, true);
+        const rest = this.predictRest(prep.vel, prep.spin, prep.assist);
+        const rx = rest.x - this.ballPos.x;
+        const rz = rest.z - this.ballPos.z;
+        const along = rx * ux + rz * uz;
+        const side = rx * -uz + rz * ux;
+        // (a ball in the water or off the course has not reached anything)
+        return { ballSpeedMs, launchAngle, heading, along, side, lost: rest.lost, missM: rest.lost ? 1e6 + Math.abs(along - dist) : Math.hypot(along - dist, side) };
+      };
+      let best: Tried | null = null;
+      const search = (lo: number, hi: number, steps: number): void => {
+        for (let i = 0; i < steps; i++) {
+          const mid = (lo + hi) / 2;
+          const r = tryShot(mid);
+          if (!best || r.missM < best.missM) best = r;
+          if (!r.lost && Math.abs(r.along - dist) < 0.12) return;
+          if (r.along > dist) hi = mid;
+          else lo = mid;
+        }
+      };
+      // where to look: round the speed a shot without air would need, wider if that is not enough
+      const guess = putt ? Math.sqrt(dist * 2.2) + 0.6 : Math.sqrt((dist * gravity) / Math.sin(2 * Math.max(0.24, launchAngle))) * 1.2;
+      let hi = Math.min(90, guess * 2);
+      let top = tryShot(hi);
+      if (top.along < dist && hi < 90) {
+        hi = 90;
+        top = tryShot(90);
+      }
+      best = top;
+      // (out of reach even struck as hard as a ball can be: that shot)
+      if (top.along > dist) search(0.4, hi, 15);
+      // the wind and the slope carry the ball off the line: aim off by as much, and find the speed again
+      for (let round = 0; round < 2; round++) {
+        const b: Tried = best;
+        if (b.lost || Math.abs(b.side) < 0.25) break;
+        heading = b.heading - Math.atan2(b.side, dist);
+        search(Math.max(0.4, b.ballSpeedMs * 0.9), Math.min(90, b.ballSpeedMs * 1.1), 8);
+      }
+      return best;
+    };
+
+    try {
+      let best = solve(club);
+      if (!putt && best.missM > Math.max(1, dist * 0.015)) {
+        for (const other of [0.68, 0.34]) {
+          const tried = solve(other);
+          if (tried.missM < best.missM) best = tried;
+          if (best.missM < 1) break;
+        }
+      }
+      return { ballSpeedMs: best.ballSpeedMs, launchAngle: best.launchAngle, heading: best.heading, missM: best.missM };
+    } finally {
+      this.aimHeading = keepHeading;
+    }
+  }
+
+  /** Play a shot that comes to rest at a spot on the course (a click with the mouse, or a keyboard shot at a clicked spot). */
+  private shootAt(tx: number, tz: number): void {
+    if (this.inFlight || Math.hypot(tx - this.ballPos.x, tz - this.ballPos.z) < 0.3) return;
+    const shot = this.shotToReach(tx, tz);
+    this.aimHeading = shot.heading;
+    this.exactShot = true;
+    try {
+      this.onShot({
+        speed: Math.min(1, shot.ballSpeedMs / 70),
+        direction: 0,
+        loft: Math.min(1, shot.launchAngle / 0.45),
+        source: "test",
+        at: performance.now(),
+        ballSpeedMs: shot.ballSpeedMs,
+        launchAngle: shot.launchAngle,
+      });
+    } finally {
+      this.exactShot = false;
+    }
+  }
+
+  onShot(event: ShotEvent): void {
+    if (this.inFlight || this.session.roundFinished) return;
+    const lie = this.getActiveLie();
+    if (lie.holed) {
+      this.goToNextHole();
+      return;
+    }
+
+    // A shot from the keyboard at a spot the player has clicked goes to that spot (as a click with
+    // the mouse does: see shootAt). What a launch monitor measured is always played as measured.
+    if (!this.exactShot && this.aimTarget && event.source === "keyboard") {
+      this.shootAt(this.aimTarget.x, this.aimTarget.z);
+      return;
+    }
+
+    if (this.flyover) this.stopFlyover();
+    const prep = this.launchOf(event, this.exactShot);
+    this.shotAssist = prep.assist;
+    const launch = prep.launch;
+    const currentSurf = prep.surface;
+    const lieFactor = prep.lieFactor;
     this.shotStartPos.copy(this.ballPos);
     this.shotStartSurface = currentSurf;
     this.shotDropped = false;
@@ -1155,9 +1386,8 @@ export class FantasyCourseMode implements GameMode {
     this.shotLaunchDirDeg = (launch.direction * 180) / Math.PI;
     this.shotLaunchDeg = (launch.launchAngle * 180) / Math.PI;
     this.shotClub = { speedMph: event.clubSpeedMph, pathDeg: event.clubPathDeg, faceDeg: event.faceAngleDeg, ballMs: event.rawBallSpeedMs ?? event.ballSpeedMs };
-    const spinLieFactor = currentSurf === "bunker" ? 0.65 : currentSurf === "rough" ? 0.80 : currentSurf === "semi" ? 0.90 : currentSurf === "fringe" ? 0.95 : 1.0;
-    this.shotBackspinRpm = Math.round(launch.backspinRpm * spinLieFactor);
-    this.shotSidespinRpm = Math.round(launch.sidespinRpm * spinLieFactor);
+    this.shotBackspinRpm = prep.backspinRpm;
+    this.shotSidespinRpm = prep.sidespinRpm;
     this.shotLieFactor = lieFactor;
     {
       const activeNow = getActivePlayer(this.session);
@@ -1177,37 +1407,15 @@ export class FantasyCourseMode implements GameMode {
     this.shotCarryM = 0;
     this.shotOfflineM = 0;
     this.aimTarget = null;
-    // A putt rolls: on the green a ball struck along the ground stays on the ground. Elsewhere the
-    // family rules still get every shot airborne; with real flight an adult's thin shot runs low.
-    const onGreen = currentSurf === "green" || currentSurf === "fringe";
-    const putt = onGreen && launch.launchAngle < 0.09;
-    const elev = putt ? Math.max(0, launch.launchAngle) : Math.max(kids ? 0.24 : 0.035, launch.launchAngle);
-    const horiz = Math.cos(elev) * spd;
-    const localVx = Math.sin(launch.direction) * horiz;
-    const localVy = Math.sin(elev) * spd;
-    const localVz = -Math.cos(launch.direction) * horiz;
-
-    // Rotate launch velocity by current aimHeading
-    const cosH = Math.cos(this.aimHeading);
-    const sinH = Math.sin(this.aimHeading);
-    const wx = localVx * cosH - localVz * sinH;
-    const wz = localVx * sinH + localVz * cosH;
-
-    this.ballVel.set(wx, localVy, wz);
-    if (putt) {
-      // rolling from the first centimetre
-      this.ballVel.y = 0;
-      const sp = Math.hypot(wx, wz) || 1;
-      this.ballSpin.x = (wz / sp) * (sp / 0.021335);
-      this.ballSpin.y = 0;
-      this.ballSpin.z = (-wx / sp) * (sp / 0.021335);
-    } else {
-      spinFromLaunch(this.ballVel, this.shotBackspinRpm, this.shotSidespinRpm, this.ballSpin);
-    }
+    this.ballVel.set(prep.vel.x, prep.vel.y, prep.vel.z);
+    this.ballSpin.x = prep.spin.x;
+    this.ballSpin.y = prep.spin.y;
+    this.ballSpin.z = prep.spin.z;
     this.safeDropPos.copy(this.ballPos);
     lie.strokes += 1;
     this.inFlight = true;
     this.flightTime = 0;
+    this.flightStepLeft = 0;
     this.settleTimer = 0;
     this.waterSkips = 0;
     this.shotBonusPoints = 0;
@@ -1301,17 +1509,8 @@ export class FantasyCourseMode implements GameMode {
       this.syncCameraToAim();
       this.updateTelemetry();
     }
-    if (event.shiftKey) {
-      this.onShot({
-        speed: 0.72,
-        direction: 0,
-        loft: 0.36,
-        source: "test",
-        at: performance.now(),
-        ballSpeedMs: 44,
-        launchAngle: 0.24,
-      });
-    }
+    // shift + click plays the shot: the ball comes to rest where the mouse clicked
+    if (event.shiftKey && aimedPoint) this.shootAt(aimedPoint.x, aimedPoint.z);
     return true;
   }
 
@@ -1399,8 +1598,13 @@ export class FantasyCourseMode implements GameMode {
 
   private stepFlight(dt: number): void {
     const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity];
-    const subSteps = 4;
-    const h = dt / subSteps;
+    // The ball is moved in steps of one length whatever the frame rate (four to a frame at 60 Hz, as
+    // before): a shot flies and runs the same on any screen, and a shot tried out beforehand
+    // (predictRest) comes to rest where the played one does.
+    const h = FLIGHT_STEP;
+    this.flightStepLeft += dt;
+    const subSteps = Math.min(16, Math.floor(this.flightStepLeft / h + 1e-6));
+    this.flightStepLeft -= subSteps * h;
 
     for (let s = 0; s < subSteps; s++) {
       this.flightTime += h;

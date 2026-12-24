@@ -1642,7 +1642,7 @@ export function buildVoxelTreesAndClouds(
   const cloudMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xe2e8f0,
-    emissiveIntensity: 0.25,
+    emissiveIntensity: 0.12,
     roughness: 0.95,
   });
   const cloudGeo = new THREE.BoxGeometry(18, 2.8, 10);
@@ -1651,11 +1651,17 @@ export function buildVoxelTreesAndClouds(
   const { bounds } = field;
   const cxMid = (bounds.minX + bounds.maxX) * 0.5;
   const czMid = (bounds.minZ + bounds.maxZ) * 0.5;
+  // The clouds drift well above the hole, wherever the hole lies. (They hung at one height for every
+  // hole: over a hole laid high up, with its tee on a tower, they stood at eye level - white slabs
+  // across the view from the tee and the fairway.)
+  let top = field.sampleHeight(field.hole.teePos[0], field.hole.teePos[1]);
+  for (const sm of field.samples) top = Math.max(top, field.sampleHeight(sm.x, sm.z));
+  const cloudBase = Math.max(56, top + 34);
   for (let i = 0; i < 14; i++) {
     const cm = new THREE.Mesh(cloudGeo, cloudMat);
     const ang = (i / 14) * Math.PI * 2;
     const rad = 45 + (i % 3) * 48;
-    cm.position.set(cxMid + Math.cos(ang) * rad, 56 + (i % 3) * 8, czMid + Math.sin(ang) * rad);
+    cm.position.set(cxMid + Math.cos(ang) * rad, cloudBase + (i % 3) * 8, czMid + Math.sin(ang) * rad);
     cm.scale.set(0.8 + (i % 4) * 0.45, 1, 0.7 + ((i + 1) % 3) * 0.4);
     cloudGroup.add(cm);
   }

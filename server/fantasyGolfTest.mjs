@@ -566,7 +566,54 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
   assert(drive.sv.includes("231") && /fairway/i.test(drive.sv) && drive.en.includes("231"), `the drive: ${drive.sv}`);
   const close = commentOnShot({ stroke: 2, par: 4, from: "fairway", to: "green", totalM: 140, toPinBeforeM: 142, toPinM: 3.44 }, 0);
   assert(close.sv.includes("3,4 m") && close.en.includes("3.4 m"), `the approach: ${close.sv} / ${close.en}`);
+  const duff = commentOnShot({ stroke: 1, par: 5, from: "tee", to: "fairway", totalM: 61, toPinBeforeM: 450, toPinM: 389 }, 2);
+  assert(duff.sv.includes("389") && !duff.sv.includes("61"), `a sixty-metre tee shot is not praised as a drive: ${duff.sv}`);
   const sand = commentOnShot({ stroke: 2, par: 5, from: "fairway", to: "bunker", totalM: 180, toPinBeforeM: 300, toPinM: 121 }, 1);
   assert(/bunker|sand/i.test(sand.sv) && sand.sv.includes("121"), `into the sand: ${sand.sv}`);
   console.log(`Commentator verified: ${lines} shots all get a finished line in Swedish and English (${said.size} different lines)`);
+}
+
+// What stands on a hole stands on turf: no treasure chest in a pond, no robot in a bunker, no
+// piñata frame on the green or across the bridge. (The layouts placed them beside the fairway they
+// knew; the holes have been widened and their water shaped since. What hangs in the air may hang
+// over anything.)
+{
+  const { courseBridgeSpan } = await import("../src/modes/fantasy/course/courseBridge.ts");
+  let stand = 0, moved = 0, furthest = 0;
+  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+    for (const h of holes) {
+      const f = new CourseField(h, id);
+      const span = courseBridgeSpan(f);
+      assert.equal(f.hole.features.length, h.features.length, `${id} hole ${h.holeNumber}: a feature went missing`);
+      f.hole.features.forEach((ft, i) => {
+        if (["rainbow", "warp-ring", "asteroid", "ufo"].includes(ft.kind)) return;
+        stand++;
+        const surf = f.sampleSurface(ft.x, ft.z);
+        assert(surf === "fairway" || surf === "semi" || surf === "rough", `${id} hole ${h.holeNumber}: a ${ft.kind} stands on ${surf}`);
+        assert(f.sampleHeight(ft.x, ft.z) > f.waterLevel + 0.4, `${id} hole ${h.holeNumber}: a ${ft.kind} stands in the water`);
+        if (span) {
+          const dx = span.bx - span.ax, dz = span.bz - span.az;
+          const u = Math.max(0, Math.min(1, ((ft.x - span.ax) * dx + (ft.z - span.az) * dz) / (dx * dx + dz * dz)));
+          assert(Math.hypot(ft.x - (span.ax + dx * u), ft.z - (span.az + dz * u)) > 6, `${id} hole ${h.holeNumber}: a ${ft.kind} stands across the bridge`);
+        }
+      });
+    }
+  }
+  // (how many the shaping of the holes had left somewhere they could not stand, and how far they went)
+  for (const [id, holes] of allHoleSets) {
+    const { widenHole } = await import("../src/modes/fantasy/course/courseFairway.ts");
+    for (const h of holes) {
+      const f = new CourseField(h, id);
+      const before = widenHole(h, h.holeNumber * 13.7 + (id.charCodeAt(0) % 17)).hole.features;
+      f.hole.features.forEach((ft, i) => {
+        const d = Math.hypot(ft.x - before[i].x, ft.z - before[i].z);
+        if (d > 0.5) {
+          moved++;
+          furthest = Math.max(furthest, d);
+        }
+      });
+    }
+  }
+  assert(furthest <= 50, `a feature was moved ${Math.round(furthest)} m`);
+  console.log(`Features verified: ${stand} standing features all on turf, clear of water, sand, greens and bridges (${moved} moved, at most ${Math.round(furthest)} m)`);
 }

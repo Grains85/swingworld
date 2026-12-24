@@ -191,6 +191,51 @@ export class CourseField {
           })
         : null;
     this.fitFairway();
+    this.hole = { ...this.hole, features: this.featuresOnTurf() };
+  }
+
+  /**
+   * The hole's features where they can stand. The layout put them beside the fairway it knew; the
+   * hole has since been widened and its water shaped, and a treasure chest, a robot or a piñata's
+   * frame could find itself in a pond, in a bunker, on the green or across the bridge. Such a one
+   * moves to the nearest turf. (What hangs in the air - a rainbow, a warp ring, an asteroid, a UFO -
+   * may hang over anything: it stays.)
+   */
+  private featuresOnTurf(): GolfHoleSpec["features"] {
+    const own = this.hole.features;
+    if (own.length === 0) return own;
+    const span = courseBridgeSpan(this);
+    const offBridge = (x: number, z: number): boolean => {
+      if (!span) return true;
+      const dx = span.bx - span.ax;
+      const dz = span.bz - span.az;
+      const u = Math.max(0, Math.min(1, ((x - span.ax) * dx + (z - span.az) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(x - (span.ax + dx * u), z - (span.az + dz * u)) > 6;
+    };
+    const standable = (x: number, z: number): boolean => {
+      const surf = this.sampleSurface(x, z);
+      return (surf === "fairway" || surf === "semi" || surf === "rough") && this.sampleHeight(x, z) > this.waterLevel + 0.4 && offBridge(x, z);
+    };
+    const placed: { x: number; z: number }[] = [];
+    return own.map((f) => {
+      let spot = { x: f.x, z: f.z };
+      const aloft = f.kind === "rainbow" || f.kind === "warp-ring" || f.kind === "asteroid" || f.kind === "ufo";
+      if (!aloft && !standable(f.x, f.z)) {
+        search: for (let r = 3; r <= 48; r += 3) {
+          for (let k = 0; k < 16; k++) {
+            const x = f.x + Math.cos((k * Math.PI) / 8) * r;
+            const z = f.z + Math.sin((k * Math.PI) / 8) * r;
+            // (with a little room round it: not on the very edge of the water, nor on top of another feature)
+            if (!standable(x, z) || !standable(x + 1.5, z) || !standable(x - 1.5, z) || !standable(x, z + 1.5) || !standable(x, z - 1.5)) continue;
+            if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 4)) continue;
+            spot = { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 };
+            break search;
+          }
+        }
+      }
+      placed.push(spot);
+      return spot.x === f.x && spot.z === f.z ? f : { ...f, x: spot.x, z: spot.z };
+    });
   }
 
   /**
