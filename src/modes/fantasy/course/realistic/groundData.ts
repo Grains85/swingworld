@@ -64,6 +64,8 @@ export type GroundDataOptions = {
   heightBase: number;
   autumn?: boolean;
   splatRes?: number;
+  /** The smallest radius (m) of any bunker or water on the hole. Given, the open ground far from everything is measured coarsely. */
+  smallestHazard?: number;
 };
 
 const toHalf = THREE.DataUtils.toHalfFloat;
@@ -86,20 +88,89 @@ export function buildGroundData(o: GroundDataOptions): RealisticGroundData {
   const a = new Uint16Array(res * res * 4);
   const b = new Uint16Array(res * res * 4);
   const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
-  for (let j = 0; j < res; j++) {
-    const z = o.minZ + ((j + 0.5) / res) * depth;
-    for (let i = 0; i < res; i++) {
-      const x = o.minX + ((i + 0.5) / res) * width;
-      o.metrics(x, z, m);
-      const k = (j * res + i) * 4;
-      a[k] = toHalf(Math.max(-60, Math.min(60, m.fairwaySd)));
-      a[k + 1] = toHalf(Math.min(8, m.greenNorm));
-      a[k + 2] = toHalf(Math.min(8, m.bunkerNorm));
-      a[k + 3] = toHalf(Math.max(-20, Math.min(20, m.teeSd)));
-      b[k] = 0;
-      b[k + 1] = toHalf(Math.min(8, m.waterNorm));
-      b[k + 2] = 0;
-      b[k + 3] = toHalf(1);
+  const one = toHalf(1);
+  const put = (k: number, fairwaySd: number, greenNorm: number, bunkerNorm: number, teeSd: number, waterNorm: number): void => {
+    a[k] = toHalf(Math.max(-60, Math.min(60, fairwaySd)));
+    a[k + 1] = toHalf(Math.min(8, greenNorm));
+    a[k + 2] = toHalf(Math.min(8, bunkerNorm));
+    a[k + 3] = toHalf(Math.max(-20, Math.min(20, teeSd)));
+    b[k + 1] = toHalf(Math.min(8, waterNorm));
+    b[k + 3] = one;
+  };
+  // Most of a hole's ground is nowhere near anything: deep rough well outside the first cut, or the
+  // middle of the fairway, with no green, sand, water or tee within reach. Out there the fields are
+  // plain distances that nothing in the picture reads closely, so they are measured at every fourth
+  // texel and filled in between; wherever any corner of such a block is near something, every texel
+  // of it is measured as before. (A million measurements a hole was most of the wait between holes.)
+  const STEP = 4;
+  const cellM = (STEP * Math.SQRT2 * Math.max(width, depth)) / res;
+  // a hazard smaller than a block could sit between its corners: "near" reaches far enough to see it
+  const nearHazard = o.smallestHazard === undefined ? Infinity : 3 + cellM / (0.78 * Math.max(0.5, o.smallestHazard));
+  if (res % STEP === 0 && nearHazard < 8 && cellM < 6) {
+    const cres = res / STEP + 1;
+    const field = new Float32Array(cres * cres * 5);
+    const open = new Uint8Array(cres * cres);
+    for (let cj = 0; cj < cres; cj++) {
+      const z = o.minZ + ((cj * STEP + 0.5) / res) * depth;
+      for (let ci = 0; ci < cres; ci++) {
+        const x = o.minX + ((ci * STEP + 0.5) / res) * width;
+        o.metrics(x, z, m);
+        const n = cj * cres + ci;
+        field[n * 5] = m.fairwaySd;
+        field[n * 5 + 1] = m.greenNorm;
+        field[n * 5 + 2] = m.bunkerNorm;
+        field[n * 5 + 3] = m.teeSd;
+        field[n * 5 + 4] = m.waterNorm;
+        // 1: open rough, 2: open fairway (a block is filled in only if its corners are all the one or all the other)
+        const clear = m.greenNorm > 3 && m.bunkerNorm > nearHazard && m.waterNorm > nearHazard && m.teeSd > 8;
+        open[n] = !clear ? 0 : m.fairwaySd > 34 ? 1 : m.fairwaySd < -12 ? 2 : 0;
+      }
+    }
+    for (let cj = 0; cj < cres - 1; cj++) {
+      for (let ci = 0; ci < cres - 1; ci++) {
+        const n00 = cj * cres + ci;
+        const n10 = n00 + 1;
+        const n01 = n00 + cres;
+        const n11 = n01 + 1;
+        const filled = open[n00] !== 0 && open[n00] === open[n10] && open[n00] === open[n01] && open[n00] === open[n11];
+        for (let dj = 0; dj < STEP; dj++) {
+          const j = cj * STEP + dj;
+          const fy = dj / STEP;
+          for (let di = 0; di < STEP; di++) {
+            const i = ci * STEP + di;
+            const k = (j * res + i) * 4;
+            if (filled) {
+              const fx = di / STEP;
+              const w00 = (1 - fx) * (1 - fy);
+              const w10 = fx * (1 - fy);
+              const w01 = (1 - fx) * fy;
+              const w11 = fx * fy;
+              put(
+                k,
+                field[n00 * 5] * w00 + field[n10 * 5] * w10 + field[n01 * 5] * w01 + field[n11 * 5] * w11,
+                field[n00 * 5 + 1] * w00 + field[n10 * 5 + 1] * w10 + field[n01 * 5 + 1] * w01 + field[n11 * 5 + 1] * w11,
+                field[n00 * 5 + 2] * w00 + field[n10 * 5 + 2] * w10 + field[n01 * 5 + 2] * w01 + field[n11 * 5 + 2] * w11,
+                field[n00 * 5 + 3] * w00 + field[n10 * 5 + 3] * w10 + field[n01 * 5 + 3] * w01 + field[n11 * 5 + 3] * w11,
+                field[n00 * 5 + 4] * w00 + field[n10 * 5 + 4] * w10 + field[n01 * 5 + 4] * w01 + field[n11 * 5 + 4] * w11,
+              );
+            } else if (di === 0 && dj === 0) {
+              put(k, field[n00 * 5], field[n00 * 5 + 1], field[n00 * 5 + 2], field[n00 * 5 + 3], field[n00 * 5 + 4]);
+            } else {
+              o.metrics(o.minX + ((i + 0.5) / res) * width, o.minZ + ((j + 0.5) / res) * depth, m);
+              put(k, m.fairwaySd, m.greenNorm, m.bunkerNorm, m.teeSd, m.waterNorm);
+            }
+          }
+        }
+      }
+    }
+  } else {
+    for (let j = 0; j < res; j++) {
+      const z = o.minZ + ((j + 0.5) / res) * depth;
+      for (let i = 0; i < res; i++) {
+        const x = o.minX + ((i + 0.5) / res) * width;
+        o.metrics(x, z, m);
+        put((j * res + i) * 4, m.fairwaySd, m.greenNorm, m.bunkerNorm, m.teeSd, m.waterNorm);
+      }
     }
   }
   const mk = (data: Uint16Array): THREE.DataTexture => {

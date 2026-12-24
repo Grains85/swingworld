@@ -95,13 +95,14 @@ export type FantasyHudCallbacks = {
 };
 
 /** The camera views of the in-round menu: behind the ball, high above it, low down, and from the green back. */
-export type CameraView = "tee" | "high" | "low" | "green";
-export const CAMERA_VIEWS: readonly CameraView[] = ["tee", "high", "low", "green"];
+export type CameraView = "tee" | "high" | "low" | "green" | "free";
+export const CAMERA_VIEWS: readonly CameraView[] = ["tee", "high", "low", "green", "free"];
 const CAMERA_NAMES: Record<CameraView, [string, string]> = {
   tee: ["Bakom bollen", "Behind the ball"],
   high: ["Högt", "High"],
   low: ["Lågt", "Low"],
   green: ["Från green", "From the green"],
+  free: ["Fri", "Free"],
 };
 
 export type RoundOptions = { wind: "calm" | "breeze" | "windy"; gimmeM: 0 | 1.5 | 2.0 | 3.0; sound: boolean; locale: "sv" | "en" };
@@ -1138,10 +1139,10 @@ export class FantasyHud {
       const s = sec(ICO_CAMERA, L("Kamera", "Camera"), "camera");
       const setView = this.callbacks.onSetCameraView;
       if (setView) {
-        // two rows of two: the four views by name
+        // rows of two: the views by name
         let rv = row(s);
         CAMERA_VIEWS.forEach((v, i) => {
-          if (i === 2) rv = row(s);
+          if (i > 0 && i % 2 === 0) rv = row(s);
           btn(rv, L(CAMERA_NAMES[v][0], CAMERA_NAMES[v][1]), () => setView(v), { active: this.cameraView === v, data: ["fgCamera", v] });
         });
       }

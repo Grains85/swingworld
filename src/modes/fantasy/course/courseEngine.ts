@@ -24,7 +24,10 @@ import { createHorizonCylinder } from "../../arena/proArenaAssets";
 import { createGolfBall } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
-import { FantasyHud, type BallAction, type FantasyWorldTheme, type ShotTelemetryData } from "../fantasyHud";
+import { CAMERA_VIEWS, FantasyHud, type BallAction, type CameraView, type FantasyWorldTheme, type ShotTelemetryData } from "../fantasyHud";
+
+/** The index of the free view among the camera views. */
+const FREE_VIEW = CAMERA_VIEWS.indexOf("free");
 import {
   advanceFantasyHole,
   advanceToNextPlayer,
@@ -99,6 +102,12 @@ export class FantasyCourseMode implements GameMode {
   private shotSidespinRpm = 0;
   private shotLieFactor = 1.0;
   private cameraPresetIdx = 0;
+  /**
+   * The free view (the fifth camera): the player turns the camera round the ball by dragging and
+   * moves it in and out with the wheel. Kept from shot to shot, so the view chosen stays chosen.
+   */
+  private readonly freeCam = { yaw: 0, pitch: 0.32, dist: 20, ref: 0 };
+  private freeDrag: { x: number; y: number; moved: boolean; down: PointerEvent } | null = null;
   /** Forgiveness the shot in flight was struck with (levels can differ between players). */
   private shotAssist: AssistProfile = assistProfile(1);
   /** Running hole flyover (key O): seconds elapsed, length, and how long the last frame has been held. */
@@ -351,6 +360,7 @@ export class FantasyCourseMode implements GameMode {
   }
 
   start(): void {
+    this.ctx.renderer?.domElement.addEventListener("wheel", this.onFreeWheel, { passive: false });
     this.ctx.showStats(null);
     this.ctx.showResults(false);
     const launchOpts = getGolfLaunchOptions();
@@ -700,6 +710,7 @@ export class FantasyCourseMode implements GameMode {
 
     this.aimTarget = null;
     this.aimHeading = this.computeAutoAimHeading(this.ballPos.x, this.ballPos.z, lie.strokes === 0);
+    this.freeCam.ref = this.aimHeading;
     this.syncAimChevrons();
     this.updateAimLine();
     this.updateTelemetry();
@@ -719,6 +730,10 @@ export class FantasyCourseMode implements GameMode {
     const dirX = Math.sin(this.aimHeading);
     const dirZ = -Math.cos(this.aimHeading);
     if (this.cameraPresetIdx === 3 && this.syncGreenCamera()) return;
+    if (this.cameraPresetIdx === FREE_VIEW) {
+      this.syncFreeCamera();
+      return;
+    }
     const presets = [
       { back: 8.4, up: 3.55, minGround: 2.95, lookMult: 0.45 },
       { back: 16.0, up: 10.5, minGround: 8.5, lookMult: 0.65 },
@@ -818,16 +833,82 @@ export class FantasyCourseMode implements GameMode {
 
   private cycleCameraView(): void {
     if (this.inFlight) return;
-    this.cameraPresetIdx = (this.cameraPresetIdx + 1) % 4;
-    this.hud.setCameraView((["tee", "high", "low", "green"] as const)[this.cameraPresetIdx]);
-    this.syncCameraToAim();
+    this.setCameraView(CAMERA_VIEWS[(this.cameraPresetIdx + 1) % CAMERA_VIEWS.length]);
   }
 
-  private setCameraView(view: "tee" | "high" | "low" | "green"): void {
-    this.cameraPresetIdx = view === "tee" ? 0 : view === "high" ? 1 : view === "low" ? 2 : 3;
+  private setCameraView(view: CameraView): void {
+    const was = this.cameraPresetIdx;
+    this.cameraPresetIdx = Math.max(0, CAMERA_VIEWS.indexOf(view));
     this.hud.setCameraView(view);
+    if (view === "free" && was !== this.cameraPresetIdx) {
+      this.freeCam.ref = this.aimHeading;
+      this.hud.showCallout("Fri kamera: dra för att se dig om, scrolla för att zooma", "Free camera: drag to look around, scroll to zoom");
+    }
     if (!this.inFlight) this.syncCameraToAim();
   }
+
+  /**
+   * The free view: the camera stands where the player has turned it to, on a sphere round the ball
+   * (yaw 0 is behind the ball, looking down the line of aim), and never under the ground.
+   */
+  private syncFreeCamera(): void {
+    const f = this.freeCam;
+    // (measured from the line the ball was first aimed on at this lie: turning the aim afterwards
+    //  moves the aim line in the picture, not the camera the player has placed)
+    const a = f.ref + Math.PI + f.yaw;
+    const flat = Math.cos(f.pitch) * f.dist;
+    const camX = this.ballPos.x + Math.sin(a) * flat;
+    const camZ = this.ballPos.z - Math.cos(a) * flat;
+    const camY = Math.max(this.ballPos.y + Math.sin(f.pitch) * f.dist, this.field.sampleHeight(camX, camZ) + 0.9);
+    this.camTargetPos.set(camX, camY, camZ);
+    // from close by the eye rests on the ball; from far off, a little beyond it down the line of
+    // aim, so the hole ahead is in the picture
+    const ahead = Math.min(30, Math.max(0, f.dist - 12) * 0.6) * Math.max(0, Math.cos(f.ref + f.yaw - this.aimHeading));
+    const lookX = this.ballPos.x + Math.sin(this.aimHeading) * ahead;
+    const lookZ = this.ballPos.z - Math.cos(this.aimHeading) * ahead;
+    this.camLookAt.set(lookX, Math.max(this.ballPos.y, this.field.sampleHeight(lookX, lookZ)) + 0.8, lookZ);
+  }
+
+  /** Turn the free camera by a drag of (dx, dy) pixels, or move it in and out (zoom > 1 is further off). */
+  private moveFreeCamera(dx: number, dy: number, zoom = 1): void {
+    const f = this.freeCam;
+    f.yaw = Math.atan2(Math.sin(f.yaw - dx * 0.0055), Math.cos(f.yaw - dx * 0.0055));
+    f.pitch = Math.min(1.45, Math.max(0.03, f.pitch + dy * 0.004));
+    f.dist = Math.min(220, Math.max(3.5, f.dist * zoom));
+    this.syncFreeCamera();
+    // the camera is in the player's hand: it goes where it is put, without easing after
+    this.camera.position.copy(this.camTargetPos);
+    this.camCurrentLook.copy(this.camLookAt);
+    this.camera.lookAt(this.camCurrentLook);
+  }
+
+  private readonly onFreeDragMove = (e: PointerEvent): void => {
+    const d = this.freeDrag;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    if (!d.moved && Math.hypot(e.clientX - d.down.clientX, e.clientY - d.down.clientY) < 6) return;
+    d.moved = true;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    if (!this.inFlight && this.cameraPresetIdx === FREE_VIEW) this.moveFreeCamera(dx, dy);
+  };
+
+  private readonly onFreeDragEnd = (): void => {
+    const d = this.freeDrag;
+    this.freeDrag = null;
+    window.removeEventListener("pointermove", this.onFreeDragMove);
+    window.removeEventListener("pointerup", this.onFreeDragEnd);
+    window.removeEventListener("pointercancel", this.onFreeDragEnd);
+    // a press that did not turn the camera is a click: it aims, as in every other view
+    if (d && !d.moved) this.aimAtPointer(d.down);
+  };
+
+  private readonly onFreeWheel = (e: WheelEvent): void => {
+    if (this.cameraPresetIdx !== FREE_VIEW || this.inFlight || this.flyover) return;
+    e.preventDefault();
+    this.moveFreeCamera(0, 0, Math.exp(Math.max(-240, Math.min(240, e.deltaY)) * 0.0014));
+  };
 
   /**
    * The view from the green: the camera stands behind the flag, high enough to see the shot come
@@ -1164,6 +1245,20 @@ export class FantasyCourseMode implements GameMode {
   }
 
   onCanvasPointer(event: PointerEvent): boolean {
+    if (this.inFlight || !this.builtTerrain) return true;
+    if (this.cameraPresetIdx === FREE_VIEW && !this.flyover && !event.shiftKey) {
+      // the free view: a drag turns the camera (and a plain click still aims, when the press ends)
+      this.freeDrag = { x: event.clientX, y: event.clientY, moved: false, down: event };
+      window.addEventListener("pointermove", this.onFreeDragMove);
+      window.addEventListener("pointerup", this.onFreeDragEnd);
+      window.addEventListener("pointercancel", this.onFreeDragEnd);
+      return true;
+    }
+    return this.aimAtPointer(event);
+  }
+
+  /** Aim at the spot on the course under the pointer (shift: play a test shot at it). */
+  private aimAtPointer(event: PointerEvent): boolean {
     if (this.inFlight || !this.builtTerrain) return true;
     const ndc = new THREE.Vector2(
       (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
@@ -2098,6 +2193,11 @@ export class FantasyCourseMode implements GameMode {
   }
 
   dispose(): void {
+    this.ctx.renderer?.domElement.removeEventListener("wheel", this.onFreeWheel);
+    this.freeDrag = null;
+    window.removeEventListener("pointermove", this.onFreeDragMove);
+    window.removeEventListener("pointerup", this.onFreeDragEnd);
+    window.removeEventListener("pointercancel", this.onFreeDragEnd);
     this.dropAllLooks();
     this.blades.dispose();
     this.minimap.dispose();

@@ -64,6 +64,11 @@ function fbm2(x: number, z: number, seed: number): number {
   return (s1 + s2 + s3) / 1.75;
 }
 
+/** Whether the offset (dx, dz) is longer than r. */
+function beyond(dx: number, dz: number, r: number): boolean {
+  return dx * dx + dz * dz > r * r;
+}
+
 /**
  * Analytical 3D golf course heightfield & surface classifier.
  * Used identically by the high-res terrain mesh, foliage placement, and ball physics.
@@ -74,6 +79,9 @@ export class CourseField {
   readonly layout: CourseLayoutProfile;
   readonly waterLevel: number;
   readonly samples: SegSample[];
+  /** The centre line's segments in runs of eight, each with a circle round it (see closestOnCenterline). */
+  private segRuns: { from: number; to: number; cx: number; cz: number; r: number }[] | null = null;
+  private segLast = 0;
   readonly teeHeading: number; // radians, angle of initial fairway direction
   readonly pinPos: [number, number];
   readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -315,39 +323,72 @@ export class CourseField {
     tx: number;
     tz: number;
   } {
+    // Asked of every texel of the ground maps and every step of a ball: the segments are kept in
+    // runs of eight with a circle round each, a run that cannot hold anything nearer than the best
+    // so far is passed over whole, and the run that held the answer last time is looked at first
+    // (the next question is nearly always about a spot close by). The answer is the one a walk
+    // along every segment gives: the nearest point, and of equally near ones the first.
+    const S = this.samples;
+    let runs = this.segRuns;
+    if (!runs) {
+      runs = [];
+      for (let from = 0; from < S.length - 1; from += 8) {
+        const to = Math.min(S.length - 1, from + 8);
+        let cx = 0;
+        let cz = 0;
+        for (let k = from; k <= to; k++) {
+          cx += S[k].x;
+          cz += S[k].z;
+        }
+        cx /= to - from + 1;
+        cz /= to - from + 1;
+        let r = 0;
+        for (let k = from; k <= to; k++) r = Math.max(r, Math.hypot(S[k].x - cx, S[k].z - cz));
+        runs.push({ from, to, cx, cz, r });
+      }
+      this.segRuns = runs;
+    }
     let bestD2 = Infinity;
-    let bestT = 0;
-    let bestX = this.samples[0].x;
-    let bestZ = this.samples[0].z;
-    let bestTx = this.samples[0].tx;
-    let bestTz = this.samples[0].tz;
-
-    for (let i = 0; i < this.samples.length - 1; i++) {
-      const a = this.samples[i];
-      const b = this.samples[i + 1];
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const l2 = dx * dx + dz * dz;
-      const u = l2 > 1e-6 ? clamp01(((x - a.x) * dx + (z - a.z) * dz) / l2) : 0;
-      const px = a.x + dx * u;
-      const pz = a.z + dz * u;
-      const d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        bestT = a.t + (b.t - a.t) * u;
-        bestX = px;
-        bestZ = pz;
-        bestTx = lerp(a.tx, b.tx, u);
-        bestTz = lerp(a.tz, b.tz, u);
+    let bestI = 0;
+    let bestU = 0;
+    const first = this.segLast < runs.length ? this.segLast : 0;
+    let bestRun = first;
+    for (let q = -1; q < runs.length; q++) {
+      if (q === first) continue;
+      const g = q < 0 ? first : q;
+      const run = runs[g];
+      if (q >= 0) {
+        const out = Math.hypot(x - run.cx, z - run.cz) - run.r - 1e-6;
+        if (out > 0 && out * out > bestD2) continue;
+      }
+      for (let i = run.from; i < run.to; i++) {
+        const a = S[i];
+        const b = S[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const l2 = dx * dx + dz * dz;
+        const u = l2 > 1e-6 ? clamp01(((x - a.x) * dx + (z - a.z) * dz) / l2) : 0;
+        const px = a.x + dx * u;
+        const pz = a.z + dz * u;
+        const d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
+        if (d2 < bestD2 || (d2 === bestD2 && i < bestI)) {
+          bestD2 = d2;
+          bestI = i;
+          bestU = u;
+          bestRun = g;
+        }
       }
     }
+    this.segLast = bestRun;
+    const a = S[bestI];
+    const b = S[Math.min(S.length - 1, bestI + 1)];
     return {
       dist: Math.sqrt(bestD2),
-      t: bestT,
-      alongX: bestX,
-      alongZ: bestZ,
-      tx: bestTx,
-      tz: bestTz,
+      t: a.t + (b.t - a.t) * bestU,
+      alongX: a.x + (b.x - a.x) * bestU,
+      alongZ: a.z + (b.z - a.z) * bestU,
+      tx: lerp(a.tx, b.tx, bestU),
+      tz: lerp(a.tz, b.tz, bestU),
     };
   }
 
@@ -475,12 +516,16 @@ export class CourseField {
     if (sd > 0 && u < shape.walkEnd && cl.dist < shape.walkHalf) sd = Math.min(sd, 2 + (4 * cl.dist) / shape.walkHalf);
     // collars of longer grass round the sand and the water the fairway passes
     if (sd < SEMI_WIDTH - 0.5) {
+      // (a hazard further off than its collar reaches is passed over unmeasured: this is asked of
+      //  every texel of the ground maps, a million times a hole)
       for (const b of this.hole.bunkers) {
+        if (beyond(x - b.x, z - b.z, 1.9 * Math.max(b.rx, b.rz))) continue;
         const bn = this.bunkerNormDist(x, z, b);
         if (bn < 1.55) sd = Math.max(sd, Math.min(SEMI_WIDTH - 0.5, 1 + (1.55 - bn) * 7));
       }
       for (const w of this.hole.waterHazards) {
         if (w.kind === "bay") continue;
+        if (beyond(x - w.x, z - w.z, 1.56 * Math.max(w.rx, w.rz))) continue;
         const wn = this.waterNormDist(x, z, w);
         if (wn < 1.28) sd = Math.max(sd, Math.min(SEMI_WIDTH - 0.5, 1 + (1.28 - wn) * 9));
       }
@@ -746,11 +791,19 @@ export class CourseField {
     const cl = this.closestOnCenterline(x, z);
     out.fairwaySd = this.fairwaySd(x, z, cl);
     out.greenNorm = this.greenNormDist(x, z);
+    // (9 is "nowhere near"; a hazard more than eleven of its radii away is at least that far off
+    //  whichever way its outline wobbles, so it is not measured)
     let bMin = 9;
-    for (const b of this.hole.bunkers) bMin = Math.min(bMin, this.bunkerNormDist(x, z, b));
+    for (const b of this.hole.bunkers) {
+      if (beyond(x - b.x, z - b.z, 11 * Math.max(b.rx, b.rz))) continue;
+      bMin = Math.min(bMin, this.bunkerNormDist(x, z, b));
+    }
     out.bunkerNorm = bMin;
     let wMin = 9;
-    for (const w of this.hole.waterHazards) wMin = Math.min(wMin, this.waterNormDist(x, z, w));
+    for (const w of this.hole.waterHazards) {
+      if (beyond(x - w.x, z - w.z, 11 * Math.max(w.rx, w.rz))) continue;
+      wMin = Math.min(wMin, this.waterNormDist(x, z, w));
+    }
     out.waterNorm = wMin;
     const dx = x - this.hole.teePos[0];
     const dz = z - this.hole.teePos[1];
@@ -1152,6 +1205,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       gridW: segX + 1,
       gridH: segZ + 1,
       metrics: (x, z, out) => field.surfaceMetrics(x, z, out),
+      smallestHazard: [...hole.bunkers, ...hole.waterHazards].reduce((r, h) => Math.min(r, h.rx, h.rz), 40),
       waterLevel: field.waterLevel,
       hasWater: (hole.coastal || hole.waterHazards.length > 0 || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll"),
       fringeNorm: 2.3 / hole.greenRadius,

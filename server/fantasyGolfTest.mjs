@@ -456,3 +456,91 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
   assert(bridges + jetties >= 9, "the holes with a bridge have one");
   console.log(`Tees and bridges verified: no sand within 30 m of a tee (${sandDropped} bunkers dropped, ${sandKept} kept), ${bridges} bridges bank to bank (longest ${Math.round(longest)} m), ${jetties} jetty`);
 }
+
+// The nearest point on a hole's centre line is found by passing over runs of segments that cannot
+// hold it, and the ground maps pass over hazards too far off to matter. Both are short cuts only:
+// the answers are the ones a walk along every segment, and a measure of every hazard, give.
+{
+  let asked = 0;
+  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES]]) {
+    for (const h of [holes[0], holes[6], holes[13], holes[17]]) {
+      const f = new CourseField(h, id);
+      const S = f.samples;
+      let seed = h.holeNumber * 7919 + id.length;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const s of S) { minX = Math.min(minX, s.x); maxX = Math.max(maxX, s.x); minZ = Math.min(minZ, s.z); maxZ = Math.max(maxZ, s.z); }
+      const m = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
+      for (let k = 0; k < 1500; k++) {
+        // (a few in a row close together, then a jump: the way the maps and a rolling ball ask)
+        const x = k % 5 ? minX - 150 + rnd() * (maxX - minX + 300) : Math.round(minX - 150 + rnd() * (maxX - minX + 300));
+        const z = minZ - 150 + rnd() * (maxZ - minZ + 300);
+        let bestD2 = Infinity, bestT = 0;
+        for (let i = 0; i < S.length - 1; i++) {
+          const a = S[i], b = S[i + 1];
+          const dx = b.x - a.x, dz = b.z - a.z;
+          const l2 = dx * dx + dz * dz;
+          const u = l2 > 1e-6 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2)) : 0;
+          const px = a.x + dx * u, pz = a.z + dz * u;
+          const d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
+          if (d2 < bestD2) { bestD2 = d2; bestT = a.t + (b.t - a.t) * u; }
+        }
+        const cl = f.closestOnCenterline(x, z);
+        assert(cl.dist === Math.sqrt(bestD2) && cl.t === bestT, `${id} hole ${h.holeNumber}: nearest point on the centre line at (${x.toFixed(1)}, ${z.toFixed(1)}) is ${cl.dist} m off at ${cl.t}, a full walk says ${Math.sqrt(bestD2)} at ${bestT}`);
+        f.surfaceMetrics(x, z, m);
+        let bMin = 9, wMin = 9;
+        for (const b of f.hole.bunkers) bMin = Math.min(bMin, f.bunkerNormDist(x, z, b));
+        for (const w of f.hole.waterHazards) wMin = Math.min(wMin, f.waterNormDist(x, z, w));
+        assert(m.bunkerNorm === bMin && m.waterNorm === wMin, `${id} hole ${h.holeNumber}: hazard distances at (${x.toFixed(1)}, ${z.toFixed(1)}) ${m.bunkerNorm}/${m.waterNorm}, measured in full ${bMin}/${wMin}`);
+        asked++;
+      }
+    }
+  }
+  console.log(`Short cuts verified: ${asked} spots give the same nearest centre-line point and hazard distances as a full search`);
+}
+
+// The ground maps of the Realistic look measure open ground (far from fairway edge, green, sand,
+// water and tee) at every fourth texel and fill in between. Wherever anything is near, the map is
+// texel for texel what a full measure gives; out in the open it differs by less than anything reads.
+{
+  const { buildGroundData } = await import("../src/modes/fantasy/course/realistic/groundData.ts");
+  const THREE = await import("three");
+  const half = THREE.DataUtils.fromHalfFloat;
+  let texels = 0, filled = 0, worstSd = 0, worstNorm = 0, measured = 0, measuredQuick = 0;
+  for (const [id, hole] of [["st-andrews", ST_ANDREWS_HOLES[10]], ["pebble-beach", PEBBLE_BEACH_HOLES[6]], ["autumn-ridge", allHoleSets.find(([k]) => k === "autumn-ridge")[1][3]]]) {
+    const f = new CourseField(hole, id);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const s of f.samples) { minX = Math.min(minX, s.x); maxX = Math.max(maxX, s.x); minZ = Math.min(minZ, s.z); maxZ = Math.max(maxZ, s.z); }
+    const o = {
+      minX: minX - 110, maxX: maxX + 110, minZ: minZ - 110, maxZ: maxZ + 110,
+      heights: new Float32Array(4), gridW: 2, gridH: 2,
+      metrics: (x, z, out) => (measured++, f.surfaceMetrics(x, z, out)),
+      waterLevel: f.waterLevel, hasWater: true, fringeNorm: 0.2, stripeHeading: 0, heightBase: 0,
+    };
+    const full = buildGroundData(o);
+    const quick = buildGroundData({ ...o, metrics: (x, z, out) => (measuredQuick++, f.surfaceMetrics(x, z, out)), smallestHazard: [...f.hole.bunkers, ...f.hole.waterHazards].reduce((r, h) => Math.min(r, h.rx, h.rz), 40) });
+    const A = full.splatA.image.data, B = full.splatB.image.data, qA = quick.splatA.image.data, qB = quick.splatB.image.data;
+    for (let k = 0; k < A.length; k += 4) {
+      texels++;
+      const sd = half(A[k]), green = half(A[k + 1]), sand = half(A[k + 2]), tee = half(A[k + 3]), water = half(B[k + 1]);
+      const same = A[k] === qA[k] && A[k + 1] === qA[k + 1] && A[k + 2] === qA[k + 2] && A[k + 3] === qA[k + 3] && B[k + 1] === qB[k + 1];
+      const near = (sd > -10 && sd < 32) || green < 2.8 || sand < 2.8 || water < 2.8 || tee < 7;
+      assert(same || !near, `${id} hole ${hole.holeNumber}: the quick ground map differs from the full one near something (fairway edge ${sd.toFixed(1)} m, green ${green.toFixed(2)}, sand ${sand.toFixed(2)}, water ${water.toFixed(2)}, tee ${tee.toFixed(1)} m)`);
+      if (!same) {
+        filled++;
+        // (the distance to the fairway edge steps where the nearer side of an uneven fairway changes -
+        //  down its middle and far out beyond its ends; filled in, such a step is a short ramp, still
+        //  deep in the fairway or far out in the rough)
+        const qsd = half(qA[k]);
+        assert((sd > 32 && qsd > 32) || (sd < -10 && qsd < -10), `${id} hole ${hole.holeNumber}: filled-in ground ${qsd.toFixed(1)} m from the fairway edge where it is ${sd.toFixed(1)} m`);
+        worstSd = Math.max(worstSd, Math.abs(tee - half(qA[k + 3])));
+        worstNorm = Math.max(worstNorm, Math.abs(green - half(qA[k + 1])), Math.abs(sand - half(qA[k + 2])), Math.abs(water - half(qB[k + 1])));
+      }
+    }
+    full.dispose();
+    quick.dispose();
+  }
+  assert(measuredQuick < measured * 0.75, `the quick ground map still takes ${Math.round((100 * measuredQuick) / measured)} % of the measurements: the short cut saves nothing`);
+  assert(worstSd < 1.5 && worstNorm < 0.4, `filled-in ground is off by ${worstSd.toFixed(2)} m / ${worstNorm.toFixed(2)} radii`);
+  console.log(`Ground maps verified: ${Math.round((100 * measuredQuick) / measured)} % of the measurements of a full map; ${filled} of ${texels} texels differ (the tee at most ${worstSd.toFixed(2)} m and hazards ${worstNorm.toFixed(2)} radii further or nearer, all in open ground), everything near a fairway edge, green, bunker, water or tee is identical`);
+}
