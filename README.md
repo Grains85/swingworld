@@ -178,3 +178,48 @@ Ett nytt spelläge läggs till utan att skriva om `Game.ts` eller menynavigering
   - Provköra `npm run observe` mot riktig ProTee VX och aktiv GSPro-session (bekräfta verklig fördröjning, boll-redo-cykel och att `GSPro TotalDistance` ersätter `Beräknat`).
   - Kontrollera ljusstyrka, kontrast, projektormarginaler och läsbarhet på den faktiska golfduken i golflokalens belysning.
   - Kontrollmäta 1080p-bildtider på simulator-PC:n om den har svagare GPU än testdatorn (Apple M4 Pro).
+
+---
+
+## 11. Sparade spelare, mynt och klistermärken
+
+Varje spelare sparas under namnet i sin plats i Rundinställningar (en plats utan namn sparas som `Spelare N`). Sparat per spelare: mynt, nivå, klistermärken, antal slag per spel och hur hårt spelaren brukar svinga. Allt ligger i webbläsarens `localStorage` (`swingworld.players`); rensas webbläsarens data försvinner det.
+
+- **Svingen mäts av sig själv.** De tre första uppmätta slagen sätter spelarens referensfart, och den följer sedan spelarens senaste fulla slag. Lätta slag med flit räknas inte, sex lätta slag i rad gör det (då var referensen någon annans).
+- **Barn-läget spelar efter spelarens egen måttstock.** En uppmätt spelares vanliga slag går lika långt som det hårdaste slagarens vid skärmen (minst 50 m/s). En femåring som slår 12 m/s bredvid en vuxen på 61 m/s spelas i 61 m/s. Ett pet förblir ett pet, och Vuxen-läget spelar alltid exakt det som mättes.
+- **Mynt:** 1 per slag, 2 till för en träff (spelets poäng steg), 5 per klistermärke, och i golf 3–9 för ett färdigspelat hål. Mynten ger nivåer (Nybörjare → Swingworld-legend).
+- **Kortet** med namn, nivå och mynt visas några sekunder efter varje slag. Klick på kortet öppnar klistermärkesboken; ett slag eller ett klick stänger den.
+- Idén med referensfart kommer från Sim Clash (MIT), `lib/kid-assist.js`.
+
+Test: `npm run test:players`.
+
+## 12. Berättarröst
+
+Rösten reagerar på träffar, nya klistermärken, nya nivåer och spelarbyten (`src/core/voiceLines.ts`, svenska och engelska, flera tagningar per replik). Finns inspelade klipp i `public/voice/` spelas de; annars talar webbläsarens egen röst, om den har en för språket. Stäng av med ljudknappen eller `localStorage["swingworld.narrator"] = "off"`.
+
+```bash
+npm run voice                 # spelar in alla repliker (på Mac: say + afconvert, rösten Alva)
+npm run voice -- --dry-run    # visar vad som skulle spelas in
+npm run voice -- --check      # kontrollerar manifestet mot replikkatalogen
+```
+
+Med `ELEVENLABS_API_KEY` och `ELEVENLABS_VOICE_ID` satta används ElevenLabs i stället (skrivet efter dokumentationen, ännu inte kört mot tjänsten). Simulatordatorn behöver klippen: en Windows-webbläsare har oftast ingen svensk röst.
+
+## 13. Banlistan och Rundinställningar med bollen
+
+Listor går inte att välja i genom att sikta. Där flyttar slagen en markör (guldring):
+
+- **Slag åt vänster** — nästa bana, och efter den sista `Tillbaka`.
+- **Slag åt höger** — väljer. I banlistan öppnas Rundinställningar med markören på `Spela`, så ett slag till åt höger startar rundan.
+- I Rundinställningar går markören genom alla reglage. En lista stegar till nästa värde, och ett namnfält stegar mellan färdiga namn (Räven, Ugglan …) så att ett barn utan tangentbord får en egen sparad spelare.
+- Ett rakt slag gör inget; ledtexten säger vad man ska göra.
+
+## 14. Att testa på simulatorn: ProTee VX och Open API
+
+Sim Clash (`docs/launch-monitors.md`) anger att ProTee Labs slutade skicka slag över GSPro Open API under 2026 och hänvisar till det inofficiella programmet VX Connector. Uppgiften är obekräftad. Testa så snart som möjligt:
+
+1. Starta Swingworld utan GSPro och anslut ProTee Labs mot `127.0.0.1:921` enligt avsnitt 2. Lyser `✓ ProTee VX (Direkt)` och kommer slagen fram?
+2. Om inte: kontrollera Labs-versionen och ändringsloggen, och prova VX Connector i läget "OpenAPI Compatible".
+3. Reserven är oförändrad: med GSPro igång läses slagen ur `Player.log`.
+
+Servern svarar numera med `DistanceToTarget` i varje svar, skickar spelarmeddelandet (201) en gång per anslutning, skriver ett svar per paket med minst 75 ms emellan, och spelar inte ett slag två gånger när det skickas om på en ny anslutning.
