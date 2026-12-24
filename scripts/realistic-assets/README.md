@@ -23,7 +23,8 @@ REALISTIC_RAW=<raw> node trees.mjs ../../public/assets/realistic/models [species
   background with a clamped solar disc. The printed values go into
   `src/modes/fantasy/course/realistic/assetManifest.ts`. Run once per sky (morning, afternoon,
   evening: `REALISTIC_SKIES`); the two files it writes are renamed `sky_<hour>_bg_4k.hdr` and
-  `sky_<hour>_ibl_1k.hdr` for the morning and evening skies.
+  `sky_<hour>_ibl_1k.hdr` for the morning, afternoon and evening skies (the unnamed pair is the
+  cloudless `rustig_koppie_puresky`, kept for a world without a sky).
 * `tex.mjs` - packs each ground material into `*_albedo.webp`, `*_nr.webp`
   (normal.xy + roughness) and `*_aoh.webp` (ambient occlusion + height).
 * `trees.mjs` - turns the multi-million triangle scans into three LODs per variant

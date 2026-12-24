@@ -39,14 +39,17 @@ export type RealisticSkyAsset = {
   /** Camera exposure for this sky relative to the afternoon's. */
   exposure: number;
 };
-export type RealisticSkyId = "morning" | "afternoon" | "evening";
+export type RealisticSkyId = "morning" | "afternoon" | "evening" | "clear";
 
 /**
  * The sky of each time of day (Round Settings). Every capture is rescaled so that its sun delivers
  * 10 units of irradiance; `fillGain` then sets the sky against that sun.
  *   morning   - kloofendal_48d_partly_cloudy_puresky: fair-weather cumulus in a deep blue sky
- *   afternoon - rustig_koppie_puresky: the clear afternoon the renderer was built on
+ *   afternoon - sunflowers_puresky: a field of cumulus from overhead out to the horizon, the sun
+ *               among them (the clear sky this hour had was a bare blue half of the picture)
  *   evening   - table_mountain_2_puresky: a low golden sun (7 deg) under lit cloud
+ *   clear     - rustig_koppie_puresky: the cloudless sky the renderer was built on; no hour shows
+ *               it now, but the light of a world without a sky (Space Hop) is still measured from it
  */
 export const REALISTIC_SKIES: Record<RealisticSkyId, RealisticSkyAsset> = {
   morning: {
@@ -62,7 +65,23 @@ export const REALISTIC_SKIES: Record<RealisticSkyId, RealisticSkyAsset> = {
     lightElevationDeg: 24,
     exposure: 1,
   },
-  afternoon: { ...REALISTIC_SKY, exposure: 1 },
+  afternoon: {
+    background: "sky/sky_afternoon_bg_4k.hdr",
+    ibl: "sky/sky_afternoon_ibl_1k.hdr",
+    sunDir: [0.59049, 0.68205, 0.43144],
+    // (the capture's sun stands in thin cloud and measures as orange as a setting one,
+    //  [12.42, 9.74, 5.48]; at this height it is the warm white of the afternoon)
+    sunIrradiance: [10.5, 10.0, 8.7],
+    skyIrradiance: [3.0889, 3.3767, 3.386],
+    horizonColor: [0.9159, 1.022, 0.9516],
+    zenithColor: [0.3767, 0.4836, 0.5744],
+    // (a sky full of lit cloud measures bright against its veiled sun: the gain brings it back)
+    fillGain: 0.6,
+    lightElevationDeg: 34,
+    // (under so much bright cloud the land read dark at the clear sky's exposure)
+    exposure: 1.16,
+  },
+  clear: { ...REALISTIC_SKY, exposure: 1 },
   evening: {
     background: "sky/sky_evening_bg_4k.hdr",
     ibl: "sky/sky_evening_ibl_1k.hdr",

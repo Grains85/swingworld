@@ -7,6 +7,7 @@ published under **CC0 1.0** (public domain). Processed with `scripts/realistic-a
 | --- | --- |
 | `sky/sky_bg_4k.hdr`, `sky/sky_ibl_1k.hdr` | HDRI `rustig_koppie_puresky` |
 | `sky/sky_morning_bg_4k.hdr`, `sky/sky_morning_ibl_1k.hdr` | HDRI `kloofendal_48d_partly_cloudy_puresky` |
+| `sky/sky_afternoon_bg_4k.hdr`, `sky/sky_afternoon_ibl_1k.hdr` | HDRI `sunflowers_puresky` |
 | `sky/sky_evening_bg_4k.hdr`, `sky/sky_evening_ibl_1k.hdr` | HDRI `table_mountain_2_puresky` |
 | `tex/fairway_*` | texture `sparse_grass` |
 | `tex/rough_*` | texture `leafy_grass` |

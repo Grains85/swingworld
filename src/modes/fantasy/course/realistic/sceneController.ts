@@ -211,7 +211,7 @@ export class RealisticSceneController {
    * Time of day (Round Settings). Each hour has a captured sky of its own (see REALISTIC_SKIES);
    * this puts that sky up, with its own sun and sky light, and moves the sun around the hole:
    *   morning   - fair-weather cumulus, sun to the side and a little ahead, cool clear light
-   *   afternoon - a clear sky, sun behind the player and well to the side: the hole is lit, and
+   *   afternoon - cumulus over the whole sky, sun behind the player and well to the side: the hole is lit, and
    *               every tree and every swell in the ground has a lit side and a shaded one
    *   evening   - a low golden sun under lit cloud, over the player's shoulder
    * Call before setSunFromHeading.
@@ -229,7 +229,6 @@ export class RealisticSceneController {
     if (time === "morning") this.frame.whiteBalance.setRGB(0.99, 1.0, 1.03);
     else if (time === "evening") this.frame.whiteBalance.setRGB(1.07, 1.0, 0.9);
     else this.frame.whiteBalance.setRGB(1, 1, 1);
-    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (time === "evening" ? 1.08 : 1) * realisticSkyExposure(this.skyId);
     this.frame.contrast = DEFAULT_REALISTIC_FRAME.contrast * (time === "evening" ? 1.05 : 1);
     this.applyBiome();
   }
@@ -242,9 +241,9 @@ export class RealisticSceneController {
   }
 
   private timeOfDay: "morning" | "afternoon" | "evening" = "afternoon";
-  /** The sky that is up: the hour's own. (Space has no sky; its light is measured from the afternoon's.) */
+  /** The sky that is up: the hour's own. (Space has no sky; its light is measured from the cloudless one.) */
   private get skyId(): RealisticSkyId {
-    return this.biome.sky.mode === "space" ? "afternoon" : this.timeOfDay;
+    return this.biome.sky.mode === "space" ? "clear" : this.timeOfDay;
   }
   /** Height of the sun above the horizon (radians) when the hour sets it; null = as in the captured sky. */
   private sunElevation: number | null = null;
@@ -252,17 +251,20 @@ export class RealisticSceneController {
   private applyBiome(): void {
     const s = this.biome.sky;
     const golden = this.timeOfDay === "evening" && s.mode !== "space";
+    // (set here, not only when the hour is chosen: a round that starts on the hour the controller
+    //  was made with never chooses one, and the sky depends on the biome too)
+    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (this.timeOfDay === "evening" ? 1.08 : 1) * realisticSkyExposure(this.skyId);
     this.frame.fogColor.setRGB(s.fogColor[0], s.fogColor[1], s.fogColor[2]);
     this.frame.fogDensity = s.fogDensity;
     this.frame.fogSunColor.setRGB(s.fogSunColor[0], s.fogSunColor[1], s.fogSunColor[2]);
     // (a biome whose air is a colour of its own, dust or sugar or none at all, keeps one even veil of it)
     if (s.hazeSpectrum) this.frame.hazeSpectrum.set(s.hazeSpectrum[0], s.hazeSpectrum[1], s.hazeSpectrum[2]);
     else this.frame.hazeSpectrum.copy(DEFAULT_REALISTIC_FRAME.hazeSpectrum);
-    // The shade of clouds drifts over the land: most and deepest under the morning's cumulus, a
-    // little on the clear afternoon and under the evening's high cloud. (Space has none.)
-    const morning = this.timeOfDay === "morning";
-    this.frame.cloudCover = morning ? 0.45 : DEFAULT_REALISTIC_FRAME.cloudCover;
-    this.frame.cloudShade = s.mode === "space" ? 0 : morning ? 0.7 : this.timeOfDay === "evening" ? 0.3 : DEFAULT_REALISTIC_FRAME.cloudShade;
+    // The shade of clouds drifts over the land: most and deepest under the cumulus of the morning
+    // and of the afternoon, a little under the evening's high cloud. (Space has none.)
+    const cumulus = this.timeOfDay === "morning" || this.timeOfDay === "afternoon";
+    this.frame.cloudCover = cumulus ? 0.45 : DEFAULT_REALISTIC_FRAME.cloudCover;
+    this.frame.cloudShade = s.mode === "space" ? 0 : cumulus ? 0.7 : this.timeOfDay === "evening" ? 0.3 : DEFAULT_REALISTIC_FRAME.cloudShade;
     if (golden) {
       // The golden hour is golden through and through: the low sun lights the air itself, so the
       // veil between the eye and a wood is warm too, not the thin blue of midday air.
