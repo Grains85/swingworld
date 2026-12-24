@@ -677,8 +677,37 @@ export class CourseField {
       h = lerp(h, this.hole.teeElevation + 0.38, teeBlend);
     }
 
-    // 5. Sculpted Putting Green (subtle putting undulation + slightly raised apron)
+    // 4b. A green sits in a setting: low mounds behind and beside it and a hollow to one side (the
+    // front, where the ball comes in, is left open). They die out at the putting surface itself.
     const gNorm = this.greenNormDist(x, z);
+    if (this.landform && gNorm > 1.1 && gNorm < 4.6) {
+      const gr = this.hole.greenRadius;
+      const last = this.samples[this.samples.length - 1];
+      const gx = x - this.hole.greenPos[0];
+      const gz = z - this.hole.greenPos[1];
+      const keep = smoothstep(1.12, 1.7, gNorm);
+      const sd = this.seed * 3.7;
+      // [how far round from straight behind (rad), how far out (green radii), height (m), radius (m)]
+      const forms: [number, number, number, number][] = [
+        [0.25 + 0.5 * Math.sin(sd), 2.05, 1.25 + 0.4 * Math.sin(sd * 1.3), gr * 1.05],
+        [-1.25 + 0.3 * Math.cos(sd * 0.7), 1.9, 0.95 + 0.35 * Math.cos(sd), gr * 0.9],
+        [1.45 + 0.3 * Math.sin(sd * 1.9), 1.95, Math.sin(sd * 2.3) > 0 ? -0.85 : 1.0, gr * 0.95],
+      ];
+      for (const [ang, out, height, radius] of forms) {
+        const c = Math.cos(ang);
+        const sn = Math.sin(ang);
+        // (straight behind the green is the way the hole was played in)
+        const dx = last.tx * c - last.tz * sn;
+        const dz = last.tz * c + last.tx * sn;
+        const d = Math.hypot(gx - dx * gr * out, gz - dz * gr * out);
+        if (d < radius) {
+          const k = 1 - smoothstep(0, radius, d);
+          h += height * k * k * keep;
+        }
+      }
+    }
+
+    // 5. Sculpted Putting Green (subtle putting undulation + slightly raised apron)
     if (gNorm < 1.65) {
       const gBlend = 1 - smoothstep(0.92, 1.6, gNorm);
       const greenUndul =

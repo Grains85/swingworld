@@ -117,6 +117,8 @@ export class FairwayShape {
   private readonly wave: { f1: number; p1: number; a1: number; f2: number; p2: number; a2: number; f3: number; p3: number; a3: number; late: number }[];
   private readonly meander: { f: number; p: number; a: number };
   private readonly lean: number;
+  /** Where the hole bends: [how far along, which way and how much (+ to the right, about −1..1)]. */
+  private readonly bends: [number, number][] = [];
 
   constructor(hole: GolfHoleSpec, seed: number) {
     const rand = rngOf(Math.round(seed * 1000) + hole.holeNumber * 7919);
@@ -146,6 +148,31 @@ export class FairwayShape {
     this.meander = { f: 0.6 + rand() * 0.6, p: rand() * 6.283, a: 0.08 + rand() * 0.06 };
     // and the fairway lies more to one side of the line of play than the other
     this.lean = (rand() < 0.5 ? -1 : 1) * (0.05 + rand() * 0.06);
+    // the corners of the line of play
+    const w = hole.waypoints;
+    const lens: number[] = [];
+    let total = 0;
+    for (let i = 0; i < w.length - 1; i++) {
+      lens.push(Math.hypot(w[i + 1][0] - w[i][0], w[i + 1][1] - w[i][1]));
+      total += lens[i];
+    }
+    let run = 0;
+    for (let i = 1; i < w.length - 1; i++) {
+      run += lens[i - 1];
+      const ax = w[i][0] - w[i - 1][0];
+      const az = w[i][1] - w[i - 1][1];
+      const bx = w[i + 1][0] - w[i][0];
+      const bz = w[i + 1][1] - w[i][1];
+      const turn = Math.atan2(ax * bz - az * bx, ax * bx + az * bz); // + turns to the right
+      if (Math.abs(turn) > 0.04) this.bends.push([run / (total || 1), clamp(turn / 0.55, -1.6, 1.6)]);
+    }
+  }
+
+  /** Which way the hole is bending at u, and how hard (+ right, about −1..1). */
+  private bend(u: number): number {
+    let b = 0;
+    for (const [at, turn] of this.bends) b += turn * Math.exp(-(((u - at) / 0.11) ** 2));
+    return clamp(b, -1, 1);
   }
 
   /** Half the fairway's width on one side (−1 left, +1 right) at u along the hole; 0 where there is no fairway. */
@@ -168,6 +195,10 @@ export class FairwayShape {
     // the whole fairway wanders a little from side to side of the line of play
     h += side * this.half0 * this.meander.a * Math.sin(u * 6.283 * this.meander.f + this.meander.p);
     h += w.a3 * Math.sin(u * 6.283 * w.f3 + w.p3);
+    // a dogleg is generous on the outside of its corner, where a straight drive runs through, and
+    // tight on the inside, where the corner is cut
+    const b = this.bend(u) * side;
+    h *= b < 0 ? 1 - 0.3 * b : 1 - 0.16 * b;
     // the corridor's floor holds the fairway and its first cut both: the fairway eases off as it nears
     // the floor's edge and stops short of it, so there is never a straight edge ruled along a cliff
     const most = this.half0 - SEMI_WIDTH - 1;
