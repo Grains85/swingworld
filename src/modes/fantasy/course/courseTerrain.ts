@@ -540,6 +540,9 @@ export class CourseField {
     // edge), but behind the tee and beyond the green the two shapes met in a sheer wall several metres
     // high. Cross-fade them across a strip narrower than the fairway itself: nothing changes beside
     // the hole, and the wall becomes a slope.
+    // A cliff's edge, a shore and a chasm's rim are not ruled parallel to the line of play: they
+    // stand back from the corridor by an amount that wanders (headlands and bays), never nearer.
+    const rimOut = (0.5 + 0.5 * fbm2(x * 0.021, z * 0.021, this.seed + 11.3)) * 20 + (0.5 + 0.5 * fbm2(x * 0.075, z * 0.075, this.seed + 2.9)) * 6;
     const sideSoft = Math.min(8, halfFw * 0.8);
     const flank = (sgnSide: number): number => smoothstep(-sideSoft, sideSoft, sgnSide);
 
@@ -563,7 +566,7 @@ export class CourseField {
     } else if (tl === "coastal-right" || tl === "coastal-left") {
       // Dramatic ocean cliff on the sea flank, scenic coastal headland on the inland flank
       const seaSide = tl === "coastal-right" ? side : -side;
-      const cliffDrop = smoothstep(halfFw + 6, halfFw + 24, seaSide);
+      const cliffDrop = smoothstep(halfFw + 6, halfFw + 24, seaSide - rimOut);
       const seaStack = Math.max(0, fbm2(x * 0.55, z * 0.55, this.seed + 9.2) - 0.44) * 11;
       const seaH = roughBlend * (hillWave * 2.2 - cliffDrop * (baseElev + 5.2)) + seaStack * smoothstep(halfFw + 30, halfFw + 52, seaSide);
       const inlandDist = -seaSide;
@@ -572,12 +575,12 @@ export class CourseField {
       h += lerp(inlandH, seaH, flank(seaSide));
     } else if (tl === "island-atoll" || this.hole.coastal) {
       // Tropical archipelago / peninsula surrounded by sparkling sea & occasional sea stacks
-      const beachDrop = smoothstep(halfFw + 8, halfFw + 26, cl.dist);
+      const beachDrop = smoothstep(halfFw + 8, halfFw + 26, cl.dist - rimOut);
       const seaStack = Math.max(0, fbm2(x * 0.55, z * 0.55, this.seed + 9.2) - 0.42) * 15;
       h += roughBlend * (hillWave * 3.0 - beachDrop * (baseElev + 4.2)) + seaStack * smoothstep(halfFw + 26, halfFw + 44, cl.dist);
     } else if (tl === "canyon-chasm") {
       // Dramatic stepped voxel/lunar canyon drop-off with distant rim spires
-      const chasmDrop = smoothstep(halfFw + 10, halfFw + 28, cl.dist);
+      const chasmDrop = smoothstep(halfFw + 10, halfFw + 28, cl.dist - rimOut);
       const farRim = smoothstep(halfFw + 42, halfFw + 78, cl.dist) * (this.hole.hillAmplitude * 0.85);
       let canyonH = -chasmDrop * (baseElev + 6.5) + farRim * (0.45 + 0.55 * hillWave);
       if (this.theme === "minecraft-golf" || this.theme === "galekin-minecraft") {
@@ -625,6 +628,16 @@ export class CourseField {
         h = Math.min(h, bank) - k * k * 1.25;
       }
       if (!seaward) h = Math.max(h, this.waterLevel + 0.9);
+      // The land is a rectangle with an edge. High ground that ran up to the edge ended there in a
+      // ruler-straight crest (the ground beyond falls away): well before the edge the far hills come
+      // down to the hole's own level, so what meets the edge is a plain. (Never beside the tee,
+      // and never ground that is already low: the sea, a chasm.)
+      const b = this.bounds;
+      const toEdge = Math.min(x - b.minX, b.maxX - x, z - b.minZ, b.maxZ - z);
+      if (toEdge < 52) {
+        const rest = this.landform.mean - 2 + fbm2(x * 0.03, z * 0.03, this.seed + 5.5) * 3;
+        if (h > rest) h = lerp(h, rest, (1 - smoothstep(6, 52, toEdge)) * smoothstep(halfFw + 8, halfFw + 36, cl.dist));
+      }
     }
 
     // 3. Extra custom mounds / elevation features

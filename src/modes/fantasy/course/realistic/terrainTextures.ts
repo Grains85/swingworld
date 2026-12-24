@@ -43,7 +43,7 @@ function makeArray(size: number, fill: (layer: number) => [number, number, numbe
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
-  tex.anisotropy = 8;
+  tex.anisotropy = 16; // the ground is seen at a glancing angle nearly always
   tex.userData.shared = true;
   tex.needsUpdate = true;
   return tex;
