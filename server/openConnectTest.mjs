@@ -17,17 +17,22 @@ async function waitFor(predicate, timeoutMs = 3000, stepMs = 15) {
 
 function connectClient(port) {
   return new Promise((resolve, reject) => {
+    // responses: the acknowledgements (code 200), in order. playerInfo: the player messages (code 201).
+    // arrivals: when each data chunk came in and how many JSON objects it held.
     const responses = [];
+    const playerInfo = [];
+    const arrivals = [];
     let buf = "";
     const socket = createConnection({ host: "127.0.0.1", port }, () => {
-      resolve({ socket, responses });
+      resolve({ socket, responses, playerInfo, arrivals });
     });
     socket.setEncoding("utf8");
     socket.on("data", (chunk) => {
       buf += chunk;
       const { objects, rest } = extractJsonObjects(buf);
       buf = rest;
-      responses.push(...objects);
+      arrivals.push({ at: Date.now(), objects: objects.length });
+      for (const obj of objects) (obj.Code === 201 ? playerInfo : responses).push(obj);
     });
     socket.on("error", reject);
   });
@@ -73,7 +78,7 @@ function connectClient(port) {
   const { port } = server.getStatus();
   assert.ok(port > 0, "bound to ephemeral port");
 
-  const { socket, responses } = await connectClient(port);
+  const { socket, responses, playerInfo, arrivals } = await connectClient(port);
 
   // Test 1: ProTee VX heartbeat + ball detected
   socket.write(
@@ -93,6 +98,12 @@ function connectClient(port) {
   await waitFor(() => responses.length >= 1);
   assert.equal(responses[0].Code, 200);
   assert.equal(responses[0].Player.Handed, "RH");
+  assert.ok(responses[0].Player.DistanceToTarget > 0, "every reply carries a DistanceToTarget above zero");
+  // the player message follows the first acknowledgement, once, in a packet of its own
+  await waitFor(() => playerInfo.length >= 1);
+  assert.equal(playerInfo[0].Message, "GSPro Player Information");
+  assert.equal(playerInfo[0].Player.Handed, "RH");
+  assert.ok(Number.isInteger(playerInfo[0].Player.DistanceToTarget) && playerInfo[0].Player.DistanceToTarget > 0);
   assert.equal(readyEvents.length, 1, "ball_ready callback fired");
   assert.equal(readyEvents[0].deviceId, "ProTee VX");
   const st1 = server.getStatus();
@@ -183,7 +194,32 @@ function connectClient(port) {
   assert.equal(shots.length, 1, "duplicate ShotNumber ignored");
   assert.equal(server.getStatus().shotCount, 1);
 
+  assert.equal(playerInfo.length, 1, "the player message is sent once per connection");
+  assert.ok(arrivals.every((a) => a.objects <= 1), "never two replies in one packet");
+  for (let i = 1; i < arrivals.length; i++) {
+    assert.ok(arrivals[i].at - arrivals[i - 1].at >= 50, "replies are spaced out (" + (arrivals[i].at - arrivals[i - 1].at) + " ms)");
+  }
+
+  // The link drops and the launch monitor sends the same shot again on a new connection: not played twice
   socket.destroy();
+  const second = await connectClient(port);
+  second.socket.write(JSON.stringify(shotPayload));
+  await waitFor(() => second.responses.length >= 1);
+  assert.equal(second.responses[0].Code, 200, "a resend is still acknowledged");
+  await sleep(30);
+  assert.equal(shots.length, 1, "a shot resent on a new connection is not played again");
+  // ... but a new swing that happens to carry the same number (a restarted launch monitor) is played
+  second.socket.write(JSON.stringify({ ...shotPayload, BallData: { ...shotPayload.BallData, Speed: 98.6, VLA: 21.2 } }));
+  await waitFor(() => shots.length >= 2 || second.responses.length >= 2);
+  await sleep(30);
+  assert.equal(shots.length, 1, "same number on the same connection is still one shot");
+  second.socket.destroy();
+  const third = await connectClient(port);
+  third.socket.write(JSON.stringify({ ...shotPayload, BallData: { ...shotPayload.BallData, Speed: 98.6, VLA: 21.2 } }));
+  await waitFor(() => shots.length >= 2);
+  assert.equal(shots[1].ballSpeedMph, 98.6, "a different ball with a reused number is a new shot");
+  third.socket.destroy();
+
   await server.stop();
 }
 
@@ -281,4 +317,4 @@ function connectClient(port) {
   await server.stop();
 }
 
-console.log("openConnectTest PASS (BOM/chunking, ProTee VX heartbeat & shot, dedup, EADDRINUSE recovery, honest status & reset)");
+console.log("openConnectTest PASS (BOM/chunking, ProTee VX heartbeat & shot, dedup, resend on a new link, player message, reply spacing, EADDRINUSE recovery, honest status & reset)");

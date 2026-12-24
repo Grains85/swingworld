@@ -164,6 +164,16 @@ const YARDS_TO_METERS = 0.9144;
 const MPS_TO_MPH = 2.2369362920544;
 const KPH_TO_MPH = 0.62137119223733;
 const ZERO_SHOT_DUP_MS = 1200;
+// A launch monitor that loses its link just after sending a shot cannot know whether it arrived, so
+// it sends it again on the new link (seen in OpenFlight and the MLM2PRO connector). The same numbered
+// shot with the same ball data inside this window is that resend: acknowledged, never played twice.
+const RESEND_WINDOW_MS = 60_000;
+// Several connectors read one JSON object per packet: two replies written in the same instant are
+// both lost to them. Replies to one connection are therefore never written closer together than this.
+const SEND_GAP_MS = 75;
+// Some connectors arm the launch monitor only on a player message whose DistanceToTarget is above
+// zero (they read zero as "the simulator is in its menus"). Swingworld is always ready for a swing.
+const DEFAULT_DISTANCE_TO_TARGET = 150;
 
 type DeviceRule = {
   pattern: RegExp;
@@ -459,6 +469,12 @@ type ConnectionState = {
   lastShotNumber: number | null;
   lastZeroShotSig: string;
   lastZeroShotAt: number;
+  /** Replies waiting for their turn (see SEND_GAP_MS). */
+  sendQueue: string[];
+  sendTimer: ReturnType<typeof setTimeout> | null;
+  lastSendAt: number;
+  /** The player message (code 201) has been sent to this connection. */
+  greeted: boolean;
 };
 
 export class OpenConnectServer {
@@ -484,6 +500,8 @@ export class OpenConnectServer {
   private lastHeartbeatAt: number | null = null;
   private lastShotAt: number | null = null;
   private aggregateBallDetected = false;
+  /** Shots played lately, by device, number and ball data: what a resend on a new link is recognised by. */
+  private readonly recentShots = new Map<string, number>();
 
   constructor(options: OpenConnectOptions = {}) {
     this.host = options.host ?? "0.0.0.0";
@@ -681,6 +699,10 @@ export class OpenConnectServer {
       lastShotNumber: null,
       lastZeroShotSig: "",
       lastZeroShotAt: 0,
+      sendQueue: [],
+      sendTimer: null,
+      lastSendAt: 0,
+      greeted: false,
     };
     this.connections.add(conn);
     this.opts.onConnect?.({ remoteAddress });
@@ -692,11 +714,20 @@ export class OpenConnectServer {
       conn.buffer = rest;
       for (const obj of objects) {
         this.handleMessage(conn, obj as OpenConnectMessage);
+        // Once per connection, after the first thing the launch monitor says: who is playing, as
+        // GSPro does. Connectors that wait for it before arming would otherwise never arm.
+        if (!conn.greeted) {
+          conn.greeted = true;
+          this.sendResponse(conn, 201, "GSPro Player Information");
+        }
       }
     });
 
     const cleanup = () => {
       if (!this.connections.delete(conn)) return;
+      if (conn.sendTimer) clearTimeout(conn.sendTimer);
+      conn.sendTimer = null;
+      conn.sendQueue.length = 0;
       this.syncBallReadyState(conn.deviceId ?? "Open Connect");
       this.opts.onDisconnect?.({ deviceId: conn.deviceId, remoteAddress });
       this.opts.onStatusChange?.(this.getStatus());
@@ -708,21 +739,60 @@ export class OpenConnectServer {
     });
   }
 
-  private sendResponse(socket: Socket, code: number, message: string): void {
-    if (socket.destroyed || !socket.writable) return;
-    const payload = JSON.stringify({
-      Code: code,
-      Message: message,
-      Player: {
-        Handed: this.handed,
-        Club: this.club,
-      },
-    });
+  private sendResponse(conn: ConnectionState, code: number, message: string): void {
+    conn.sendQueue.push(
+      JSON.stringify({
+        Code: code,
+        Message: message,
+        Player: {
+          Handed: this.handed,
+          Club: this.club,
+          DistanceToTarget: DEFAULT_DISTANCE_TO_TARGET,
+        },
+      }),
+    );
+    this.pumpSendQueue(conn);
+  }
+
+  /** Writes the next waiting reply, one JSON object per write and never two inside SEND_GAP_MS. */
+  private pumpSendQueue(conn: ConnectionState): void {
+    if (conn.sendTimer) return;
+    const socket = conn.socket;
+    if (socket.destroyed || !socket.writable) {
+      conn.sendQueue.length = 0;
+      return;
+    }
+    const wait = conn.lastSendAt + SEND_GAP_MS - Date.now();
+    if (wait > 0) {
+      conn.sendTimer = setTimeout(() => {
+        conn.sendTimer = null;
+        this.pumpSendQueue(conn);
+      }, wait);
+      conn.sendTimer.unref?.();
+      return;
+    }
+    const next = conn.sendQueue.shift();
+    if (next === undefined) return;
     try {
-      socket.write(payload + "\n");
+      socket.write(next + "\n");
     } catch {
       // ignore broken pipe
     }
+    conn.lastSendAt = Date.now();
+    if (conn.sendQueue.length > 0) this.pumpSendQueue(conn);
+  }
+
+  /** True when this numbered shot with this ball data was played inside RESEND_WINDOW_MS (on any connection). */
+  private isResend(key: string, now: number): boolean {
+    const seen = this.recentShots.get(key);
+    return seen !== undefined && now - seen < RESEND_WINDOW_MS;
+  }
+
+  private rememberShot(key: string, now: number): void {
+    for (const [k, at] of this.recentShots) {
+      if (now - at >= RESEND_WINDOW_MS) this.recentShots.delete(k);
+    }
+    this.recentShots.set(key, now);
   }
 
   private syncBallReadyState(deviceId: string): void {
@@ -771,7 +841,7 @@ export class OpenConnectServer {
 
     if (containsBallData) {
       const shot = parseOpenConnectShot(msg);
-      this.sendResponse(conn.socket, 200, "Shot received successfully");
+      this.sendResponse(conn, 200, "Shot received successfully");
 
       if (!shot) return;
 
@@ -781,12 +851,16 @@ export class OpenConnectServer {
       }
 
       // Deduplicate repeated ShotNumber from the same connection
+      const now = Date.now();
+      const sig = `${shot.ballSpeedMph}:${shot.vlaDeg}:${shot.hlaDeg}:${shot.totalSpinRpm}`;
       if (shot.shotNumber !== null && shot.shotNumber > 0) {
         if (conn.lastShotNumber === shot.shotNumber) return;
         conn.lastShotNumber = shot.shotNumber;
+        // ... and the same shot sent again on a new connection after the link dropped
+        const resendKey = `${shot.deviceId}|${shot.shotNumber}|${sig}`;
+        if (this.isResend(resendKey, now)) return;
+        this.rememberShot(resendKey, now);
       } else {
-        const now = Date.now();
-        const sig = `${shot.ballSpeedMph}:${shot.vlaDeg}:${shot.hlaDeg}:${shot.totalSpinRpm}`;
         if (sig === conn.lastZeroShotSig && now - conn.lastZeroShotAt < ZERO_SHOT_DUP_MS) return;
         conn.lastZeroShotSig = sig;
         conn.lastZeroShotAt = now;
@@ -812,7 +886,7 @@ export class OpenConnectServer {
 
     if (isHeartBeat) {
       this.lastHeartbeatAt = Date.now();
-      this.sendResponse(conn.socket, 200, "Heartbeat OK");
+      this.sendResponse(conn, 200, "Heartbeat OK");
     }
   }
 }
