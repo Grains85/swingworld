@@ -90,7 +90,7 @@ const FRAG_MAP = /* glsl */ `
   // ---- surface classification from continuous fields (crisp, organically broken edges) ----
   float fwSd = splA.r + (nLow - 0.5) * 1.5 + (nMid - 0.5) * 0.4 + (nHi - 0.5) * 0.07;
   float wFair = 1.0 - smoothstep(-0.045, 0.045, fwSd);
-  float semiSd = fwSd - 2.3 - (nLow - 0.5) * 1.2;
+  float semiSd = fwSd - 8.0 - (nLow - 0.5) * 1.2; // the first cut is 8 m wide (courseFairway.ts SEMI_WIDTH)
   float wSemi = 1.0 - smoothstep(-0.07, 0.07, semiSd);
   float gN = splA.g + (nMid - 0.5) * 0.012;
   float wGreen = 1.0 - smoothstep(0.996, 1.004, gN);
@@ -124,7 +124,7 @@ const FRAG_MAP = /* glsl */ `
   float wMud = hasW * (1.0 - smoothstep(-0.9, -0.2, hWater + (nMid - 0.5) * 0.35));
   float forest = splB.r;
   float wFor = smoothstep(0.4, 0.9, forest + (nMid - 0.5) * 0.6 + (nHi - 0.5) * 0.2) * mix(0.26, 0.62, uAutumn);
-  float wFes = clamp(smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5 - uFescueBoost * 0.35, 0.68 - uFescueBoost * 0.2, gTex(wxz * 0.09 + 77.0).a) * (0.6 + uFescueBoost * 0.38), 0.0, 0.92);
+  float wFes = clamp(smoothstep(12.0, 22.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5 - uFescueBoost * 0.35, 0.68 - uFescueBoost * 0.2, gTex(wxz * 0.09 + 77.0).a) * (0.6 + uFescueBoost * 0.38), 0.0, 0.92);
 
   #ifdef REALISTIC_LIP
     // the sod of the lip is living grass whatever lies around it (dune fescue, forest litter, shore)
@@ -213,7 +213,7 @@ const FRAG_MAP = /* glsl */ `
       nScale = mix(0.75, 0.35, max(wGreen, wTee));
       nr.b = mix(0.82, 0.72, mowAway * 0.5 + 0.5);
     } else if (i == 1) {
-      vec3 semiCol = mix(uRoughColor, uFairwayColor, 0.35);
+      vec3 semiCol = mix(uRoughColor, uFairwayColor, 0.58); // the first cut: nearer the fairway's green than the rough's
       vec3 target = mix(uRoughColor, semiCol, wSemi);
       #ifdef REALISTIC_LIP
         // bunker edges are kept as a trimmed collar: closer to the mown turf than to the wild rough
@@ -262,7 +262,7 @@ const FRAG_MAP = /* glsl */ `
 
   // cut line: the taller first cut / rough shades the edge of the lower mown turf
   float cutShade = (1.0 - mown) * exp(-pow(max(fwSd, 0.0) / 0.22, 2.0)) * (1.0 - wSand);
-  cutShade = max(cutShade, wSemi * (1.0 - mown) * exp(-pow(max(semiSd + 2.3, 0.0) / 0.22, 2.0)) * 0.0);
+  cutShade = max(cutShade, wSemi * (1.0 - mown) * exp(-pow(max(semiSd + 8.0, 0.0) / 0.22, 2.0)) * 0.0);
   tAo *= 1.0 - 0.3 * cutShade;
   // bunker lip contact shadow
   tAo *= 1.0 - 0.35 * (1.0 - wSand) * (1.0 - smoothstep(0.995, 1.06, bN));

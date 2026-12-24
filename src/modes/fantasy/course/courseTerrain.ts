@@ -1,3 +1,4 @@
+import { type FairwayShape, SEMI_WIDTH, widenHole } from "./courseFairway";
 import { BANK_SLOPE, designLandform, type Landform } from "./courseLandform";
 import { enhanceRealisticTerrainMaterial } from "./realisticPipeline";
 import { buildGroundData, type GroundMetrics, type RealisticGroundData } from "./realistic/groundData";
@@ -80,18 +81,25 @@ export class CourseField {
   /** The shape of the land the hole is laid over (not in a Block World, whose land is its blocks). */
   readonly landform: Landform | null;
   private readonly along: Float32Array;
+  /** The mown shape of the hole (not in a Block World, whose fairway is a strip of blocks). */
+  private readonly shape: FairwayShape | null;
   private readonly seed: number;
 
   constructor(hole: GolfHoleSpec, theme: CourseThemeId) {
     // The land comes first: it decides how high the tee and the green stand, and everything that
     // reads those heights from the hole reads the shaped ones.
+    // (the corridor first: three times the real fairway's width, and what stood beside it moved out with it)
+    const seed = hole.holeNumber * 13.7 + (theme.charCodeAt(0) % 17);
+    const wide = isBlockTheme(theme) ? null : widenHole(hole, seed);
+    if (wide) hole = wide.hole;
+    this.shape = wide ? wide.shape : null;
     this.landform = isBlockTheme(theme) ? null : designLandform(hole, theme);
     if (this.landform) hole = { ...hole, teeElevation: this.landform.teeY, greenElevation: this.landform.greenY };
     this.hole = hole;
     this.theme = theme;
     this.layout = resolveCourseLayout(theme, hole);
     this.waterLevel = hole.waterLevel ?? -1.35;
-    this.seed = hole.holeNumber * 13.7 + (theme.charCodeAt(0) % 17);
+    this.seed = seed;
 
     // Build smooth Catmull-Rom spline along hole waypoints
     const pts = hole.waypoints.map(([x, z]) => new THREE.Vector3(x, 0, z));
@@ -132,12 +140,21 @@ export class CourseField {
       if (s.z < minZ) minZ = s.z;
       if (s.z > maxZ) maxZ = s.z;
     }
-    this.bounds = {
-      minX: minX - 96,
-      maxX: maxX + 96,
-      minZ: minZ - 110,
-      maxZ: maxZ + 44,
-    };
+    // (room beside the corridor for the land that frames it)
+    const beside = Math.max(96, hole.fairwayWidth * 0.5 + 64);
+    const bounds = { minX: minX - beside, maxX: maxX + beside, minZ: minZ - 110, maxZ: maxZ + 44 };
+    // a pond is whole, with its banks: never cut through by the edge of the land
+    if (!isBlockTheme(theme)) {
+      for (const w of hole.waterHazards) {
+        if (w.kind === "bay") continue;
+        const r = Math.max(w.rx, w.rz) * 1.3 + 26;
+        bounds.minX = Math.min(bounds.minX, w.x - r);
+        bounds.maxX = Math.max(bounds.maxX, w.x + r);
+        bounds.minZ = Math.min(bounds.minZ, w.z - r);
+        bounds.maxZ = Math.max(bounds.maxZ, w.z + r);
+      }
+    }
+    this.bounds = bounds;
 
     this.block =
       isBlockTheme(theme) && hole.blockBiome
@@ -321,14 +338,11 @@ export class CourseField {
     }
 
     const cl = this.closestOnCenterline(x, z);
-    const halfFw = this.hole.fairwayWidth * 0.5;
-    const edgeWobble = 1.6 * Math.sin(cl.t * 14 + this.seed) + 0.9 * Math.cos(cl.t * 25 - this.seed);
-    // Taper fairway smoothly near tee and green
-    const teeFade = smoothstep(0.02, 0.11, cl.t);
-    const greenFade = smoothstep(0.99, 0.88, cl.t);
-    const localHalfFw = Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
-
-    if (cl.dist <= localHalfFw) return "fairway";
+    // the fairway, and the first cut round it; where the land drops to sea or chasm that begins at the corridor's edge
+    const localHalfFw = this.hole.fairwayWidth * 0.5;
+    const sd = this.fairwaySd(x, z, cl);
+    if (sd <= 0) return "fairway";
+    if (this.shape && sd <= SEMI_WIDTH) return "semi";
 
     if (this.block && this.block.blend(x, z, cl) > 0.5) {
       // lava, the void under an island in the sky, and anything under the sea all cost a stroke
@@ -353,6 +367,41 @@ export class CourseField {
       return "cliff";
     }
     return "rough";
+  }
+
+  /**
+   * How far a point is outside the fairway (m; negative inside it). Up to `SEMI_WIDTH` outside is
+   * the first cut — and so are the mown walk from the tee to the fairway's nose and the collars the
+   * fairway leaves round its bunkers and ponds, which this returns as distances within that band.
+   */
+  fairwaySd(x: number, z: number, cl = this.closestOnCenterline(x, z)): number {
+    const shape = this.shape;
+    if (!shape) {
+      const halfFw = this.hole.fairwayWidth * 0.5;
+      const edgeWobble = 1.6 * Math.sin(cl.t * 14 + this.seed) + 0.9 * Math.cos(cl.t * 25 - this.seed);
+      const teeFade = smoothstep(0.02, 0.11, cl.t);
+      const greenFade = smoothstep(0.99, 0.88, cl.t);
+      return cl.dist - Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
+    }
+    const u = this.alongOf(cl.t);
+    const side = (x - cl.alongX) * -cl.tz + (z - cl.alongZ) * cl.tx;
+    const half = shape.half(u, side < 0 ? -1 : 1);
+    let sd = half > 0 ? cl.dist - half : 60 + cl.dist;
+    // the walk from the tee to where the fairway begins
+    if (sd > 0 && u < shape.start + 0.05 && cl.dist < shape.walkHalf) sd = Math.min(sd, 2 + (4 * cl.dist) / shape.walkHalf);
+    // collars of longer grass round the sand and the water the fairway passes
+    if (sd < SEMI_WIDTH - 0.5) {
+      for (const b of this.hole.bunkers) {
+        const bn = this.bunkerNormDist(x, z, b);
+        if (bn < 1.55) sd = Math.max(sd, Math.min(SEMI_WIDTH - 0.5, 1 + (1.55 - bn) * 7));
+      }
+      for (const w of this.hole.waterHazards) {
+        if (w.kind === "bay") continue;
+        const wn = this.waterNormDist(x, z, w);
+        if (wn < 1.28) sd = Math.max(sd, Math.min(SEMI_WIDTH - 0.5, 1 + (1.28 - wn) * 9));
+      }
+    }
+    return sd;
   }
 
   /** Analytical smooth 3D terrain elevation at (x, z). */
@@ -548,12 +597,7 @@ export class CourseField {
    */
   surfaceMetrics(x: number, z: number, out: GroundMetrics): GroundMetrics {
     const cl = this.closestOnCenterline(x, z);
-    const halfFw = this.hole.fairwayWidth * 0.5;
-    const edgeWobble = 1.6 * Math.sin(cl.t * 14 + this.seed) + 0.9 * Math.cos(cl.t * 25 - this.seed);
-    const teeFade = smoothstep(0.02, 0.11, cl.t);
-    const greenFade = smoothstep(0.99, 0.88, cl.t);
-    const localHalfFw = Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
-    out.fairwaySd = cl.dist - localHalfFw;
+    out.fairwaySd = this.fairwaySd(x, z, cl);
     out.greenNorm = this.greenNormDist(x, z);
     let bMin = 9;
     for (const b of this.hole.bunkers) bMin = Math.min(bMin, this.bunkerNormDist(x, z, b));
@@ -785,11 +829,6 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     if (isRealistic) continue; // photo-PBR splat shader colours the Realistic terrain per pixel
 
     const cl = field.closestOnCenterline(wx, wz);
-    const halfFw = hole.fairwayWidth * 0.5;
-    const edgeWobble = 1.6 * Math.sin(cl.t * 14 + hole.holeNumber * 13.7) + 0.9 * Math.cos(cl.t * 25 - hole.holeNumber * 13.7);
-    const teeFade = smoothstep(0.02, 0.11, cl.t);
-    const greenFade = smoothstep(0.99, 0.88, cl.t);
-    const localHalfFw = Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
 
     // Mowed stripe coordinate rotated along fairway heading
     const stripeCoord = wx * cosH - wz * sinH;
@@ -832,8 +871,16 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     }
 
     // 2. Smooth anti-aliased Fairway mowed stripes or crisp suburban/voxel checkerboard!
-    const raggedFw = isRealistic ? localHalfFw + fbm2(wx * 0.28, wz * 0.28, 7.3) * 1.15 : localHalfFw;
-    const fwBlend = 1 - smoothstep(raggedFw - 1.25, raggedFw + 1.25, cl.dist);
+    const fwSd = field.fairwaySd(wx, wz, cl) - (isRealistic ? fbm2(wx * 0.28, wz * 0.28, 7.3) * 1.15 : 0);
+    // the first cut: a band between rough and fairway in colour, unstriped
+    const semiBlend = isBlockTheme(field.theme) ? 0 : 1 - smoothstep(SEMI_WIDTH - 1.2, SEMI_WIDTH + 1.2, fwSd);
+    if (semiBlend > 0.001) {
+      const tuft = 0.94 + 0.1 * fbm2(wx * 0.9, wz * 0.9, 3.3);
+      r = lerp(r, (r * 0.45 + (palette.fairwayDark[0] + palette.fairwayLight[0]) * 0.275) * tuft, semiBlend);
+      g = lerp(g, (g * 0.45 + (palette.fairwayDark[1] + palette.fairwayLight[1]) * 0.275) * tuft, semiBlend);
+      b = lerp(b, (b * 0.45 + (palette.fairwayDark[2] + palette.fairwayLight[2]) * 0.275) * tuft, semiBlend);
+    }
+    const fwBlend = 1 - smoothstep(-1.25, 1.25, fwSd);
     if (fwBlend > 0.001) {
       let stripe: number;
       if (palette.fairwayPattern === "checker") {

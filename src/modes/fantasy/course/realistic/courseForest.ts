@@ -142,7 +142,8 @@ export function populateRealisticForest(
       const x = p.x + Math.cos(ang) * d;
       const z = p.z + Math.sin(ang) * d;
       ground.metricsAt(x, z, m);
-      if (m.fairwaySd < 4.2 || m.greenNorm < 1.32 || m.bunkerNorm < 1.2) continue;
+      // (no tree in the fairway or the first cut, nor crowding its edge)
+      if (m.fairwaySd < 12.5 || m.greenNorm < 1.32 || m.bunkerNorm < 1.2) continue;
       if (Math.hypot(x - opts.teePos[0], z - opts.teePos[1]) < 9) continue;
       const y = ground.heightAt(x, z);
       if (ground.hasWater && y < ground.waterLevel + 0.12) continue;

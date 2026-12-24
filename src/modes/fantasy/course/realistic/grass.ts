@@ -151,7 +151,7 @@ vec3 objectNormal;
   float nMacro = gTex(tuftC * 0.031 + 11.0).b;
   float fwSd = sa.r + (nLow - 0.5) * 1.5 + (nMid - 0.5) * 0.4;
   float wFair = 1.0 - smoothstep(-0.02, 0.06, fwSd);
-  float semiSd = fwSd - 2.3 - (nLow - 0.5) * 1.2;
+  float semiSd = fwSd - 8.0 - (nLow - 0.5) * 1.2; // the first cut is 8 m wide (courseFairway.ts SEMI_WIDTH)
   float wSemi = 1.0 - smoothstep(-0.05, 0.12, semiSd);
   float gN = sa.g;
   float wGreen = 1.0 - smoothstep(0.99, 1.01, gN);
@@ -163,7 +163,7 @@ vec3 objectNormal;
   float hasW = uHasWater * (1.0 - smoothstep(1.32, 1.5, sb.g));
   float shore = hasW * (1.0 - smoothstep(0.5, 1.5, hWater)) * step(0.1, hWater);
   float forest = sb.r;
-  float wFes = smoothstep(6.0, 15.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gTex(tuftC * 0.09 + 77.0).a) * 0.6;
+  float wFes = smoothstep(12.0, 22.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gTex(tuftC * 0.09 + 77.0).a) * 0.6;
 
   float ringD = length(rel);
   float camD = length(tuftC - uTrueCam.xz);

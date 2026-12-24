@@ -132,6 +132,55 @@ for (const [id, holes] of allHoleSets) {
   }
 }
 
+// Every hole has a fairway with a shape, and a first cut round it. The fairway is far wider than the
+// real course's strip (about three times at its widest), begins a carry from the tee, is not the
+// same on its two sides, and on a long hole is wider where drives land than where it runs on; a
+// short hole has an approach in front of its green.
+{
+  const { CourseField: Field } = await import("../src/modes/fantasy/course/courseTerrain.ts");
+  for (const [id, holes] of allHoleSets) {
+    if (id === "minecraft-golf") continue;
+    let lopsided = 0, long = 0;
+    for (const h of holes) {
+      const f = new Field(h, id);
+      assert.equal(f.hole.fairwayWidth, Math.max(66, Math.min(108, h.fairwayWidth * 3)), `${id} hole ${h.holeNumber}: corridor width`);
+      // across the hole at each sample: where the fairway and the first cut end on each side
+      const widths = [], semis = [];
+      let differs = 0, counted = 0, firstFairway = -1;
+      for (let i = 2; i < f.samples.length - 2; i++) {
+        const s = f.samples[i];
+        const edge = (sgn, want) => { let d = 0; while (d < 90 && want.includes(f.sampleSurface(s.x - s.tz * sgn * d, s.z + s.tx * sgn * d))) d += 1; return d; };
+        const here = f.sampleSurface(s.x, s.z);
+        if (here !== "fairway") continue;
+        if (firstFairway < 0) firstFairway = i;
+        const L = edge(-1, ["fairway"]), R = edge(1, ["fairway"]);
+        widths.push(L + R);
+        counted++;
+        if (Math.abs(L - R) >= 4) differs++;
+        // beyond the fairway's edge, the first cut (or sand or water in its collar), before any rough
+        for (const sgn of [-1, 1]) {
+          const d = sgn < 0 ? L : R;
+          const just = f.sampleSurface(s.x - s.tz * sgn * (d + 2), s.z + s.tx * sgn * (d + 2));
+          semis.push(just !== "rough" && just !== "cliff");
+        }
+      }
+      // (a short hole over water may have no approach at all)
+      if (h.par > 3) assert(counted >= 14, `${id} hole ${h.holeNumber}: only ${counted} samples of the line are fairway`);
+      if (counted) assert(firstFairway >= 2, `${id} hole ${h.holeNumber}: the fairway begins at the tee`);
+      assert(semis.filter(Boolean).length >= semis.length * 0.85, `${id} hole ${h.holeNumber}: the fairway has no first cut along ${semis.length - semis.filter(Boolean).length} of ${semis.length} edges`);
+      if (h.par > 3) {
+        long++;
+        const widest = Math.max(...widths), mean = widths.reduce((a, b) => a + b, 0) / widths.length;
+        assert(widest >= h.fairwayWidth * 2.2 || widest >= 100, `${id} hole ${h.holeNumber}: the fairway is at most ${widest} m wide (the real strip was ${h.fairwayWidth} m)`);
+        assert(mean >= h.fairwayWidth * 1.7 || mean >= 80, `${id} hole ${h.holeNumber}: the fairway is ${mean.toFixed(0)} m wide on average`);
+        assert(widest - Math.min(...widths.slice(3, -3)) >= 10, `${id} hole ${h.holeNumber}: the fairway is the same width all the way`);
+        if (differs >= counted * 0.4) lopsided++;
+      }
+    }
+    assert(lopsided >= long * 0.7, `${id}: only ${lopsided} of ${long} long holes have a fairway that differs left from right`);
+  }
+}
+
 // Characters on = half the course is play: every hole of every course (the real-look ones too) has
 // at least three characters or props, none of them in water, sand or on the green.
 {
@@ -167,14 +216,14 @@ for (const [id, holes] of allHoleSets) {
   const bunkerHole = holes.find((h) => h.bunkers.length > 0);
   assert.ok(bunkerHole, `${id} must have bunkers`);
   const bField = new CourseField(bunkerHole, id);
-  const b0 = bunkerHole.bunkers[0];
+  const b0 = bField.hole.bunkers[0]; // (as the field has it: what stood beside the fairway has moved out with the fairway's edge)
   assert.equal(bField.sampleSurface(b0.x, b0.z), "bunker", `${id} bunker classification`);
 
   // Water hazards must classify as water and be carved below waterLevel (a course without water has none to check)
   const waterHole = holes.find((h) => h.waterHazards.some((w) => w.kind !== "bay"));
   if (waterHole) {
     const wField = new CourseField(waterHole, id);
-    const w0 = waterHole.waterHazards.find((w) => w.kind !== "bay");
+    const w0 = wField.hole.waterHazards.find((w) => w.kind !== "bay");
     assert.equal(wField.sampleSurface(w0.x, w0.z), "water", `${id} water classification`);
     assert(wField.sampleHeight(w0.x, w0.z) < wField.waterLevel, `${id} water basin below waterLevel`);
   }
@@ -189,7 +238,7 @@ for (const [id, holes] of allHoleSets) {
     for (let k = 1; k <= 9; k++) {
       const p = f.samples[Math.floor(f.samples.length * (k / 10))];
       const surf = f.sampleSurface(p.x, p.z);
-      if (surf === "fairway" || surf === "fringe" || surf === "green" || surf === "tee") dry++;
+      if (surf === "fairway" || surf === "semi" || surf === "fringe" || surf === "green" || surf === "tee") dry++;
     }
     // (a par 3 may be all carry, as the 16th at Augusta is)
     assert(dry >= (h.par === 3 ? 2 : 6), `${id} hole ${h.holeNumber}: only ${dry}/9 of the line of play is short grass`);

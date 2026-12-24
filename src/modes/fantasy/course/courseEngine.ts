@@ -893,6 +893,7 @@ export class FantasyCourseMode implements GameMode {
   private getLieCarryFactor(surf: CourseSurface, kids: boolean): number {
     if (surf === "bunker") return kids ? 0.88 : 0.75;
     if (surf === "rough") return kids ? 0.94 : 0.86;
+    if (surf === "semi") return kids ? 0.98 : 0.95; // the first cut costs a little
     return 1.0;
   }
 
@@ -937,7 +938,7 @@ export class FantasyCourseMode implements GameMode {
     const surf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
     const playsLikeM = computePlaysLikeDistance(dist, elevDelta, this.wind, this.aimHeading);
     const lieCarryPct = Math.round(this.getLieCarryFactor(surf, this.kidsRules()) * 100);
-    const lieSpinPct = surf === "bunker" ? 65 : surf === "rough" ? 80 : surf === "fringe" ? 95 : 100;
+    const lieSpinPct = surf === "bunker" ? 65 : surf === "rough" ? 80 : surf === "semi" ? 90 : surf === "fringe" ? 95 : 100;
     let slopeUpDeg = 0;
     let slopeRightDeg = 0;
     if (surf !== "tee") {
@@ -1052,7 +1053,7 @@ export class FantasyCourseMode implements GameMode {
     this.shotLaunchDirDeg = (launch.direction * 180) / Math.PI;
     this.shotLaunchDeg = (launch.launchAngle * 180) / Math.PI;
     this.shotClub = { speedMph: event.clubSpeedMph, pathDeg: event.clubPathDeg, faceDeg: event.faceAngleDeg, ballMs: event.rawBallSpeedMs ?? event.ballSpeedMs };
-    const spinLieFactor = currentSurf === "bunker" ? 0.65 : currentSurf === "rough" ? 0.80 : currentSurf === "fringe" ? 0.95 : 1.0;
+    const spinLieFactor = currentSurf === "bunker" ? 0.65 : currentSurf === "rough" ? 0.80 : currentSurf === "semi" ? 0.90 : currentSurf === "fringe" ? 0.95 : 1.0;
     this.shotBackspinRpm = Math.round(launch.backspinRpm * spinLieFactor);
     this.shotSidespinRpm = Math.round(launch.sidespinRpm * spinLieFactor);
     this.shotLieFactor = lieFactor;

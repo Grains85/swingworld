@@ -164,12 +164,13 @@ for (const [id, file, name] of sets) {
     }
 
     // ---- bunker lips ----
-    if (hole.bunkers.length) {
-      const lips = buildRealisticBunkerLips(hole.bunkers, ground, null);
+    const sand = field.hole.bunkers; // (as the field has them: moved out with the fairway's edge)
+    if (sand.length) {
+      const lips = buildRealisticBunkerLips(sand, ground, null);
       const pos = lips.mesh.geometry.getAttribute("position");
       const lip = lips.mesh.geometry.getAttribute("aLip");
       assert.ok(pos.count > 0, `${id} #${hole.holeNumber}: bunkers but no lip geometry`);
-      bunkers += hole.bunkers.length;
+      bunkers += sand.length;
       lipVerts += pos.count;
       // only the vertices that triangles use: where the sand runs on into an overlapping bunker the
       // ribbon is cut and its vertices there are left unreferenced
@@ -193,7 +194,7 @@ for (const [id, file, name] of sets) {
       // ball as it is drawn there (seated on the slope) must not cut into the lip, which parts
       // around it exactly as the vertex shader does.
       {
-        const bk = hole.bunkers[hole.holeNumber % hole.bunkers.length];
+        const bk = sand[hole.holeNumber % sand.length];
         const liftAttr = lips.mesh.geometry.getAttribute("aLipLift");
         const index = lips.mesh.geometry.getIndex().array;
         const starts = [];
@@ -264,7 +265,7 @@ for (const [id, file, name] of sets) {
       const side = Math.abs(dx * -fz + dz * fx);
       assert.ok(side >= 4, `${id} #${hole.holeNumber}: tee furniture ${side.toFixed(1)} m from the line of play`);
       // and not standing inside one of the hole's own features
-      for (const f of hole.features) assert.ok(Math.hypot(x - f.x, z - f.z) >= 2, `${id} #${hole.holeNumber}: tee furniture inside a ${f.kind}`);
+      for (const f of field.hole.features) assert.ok(Math.hypot(x - f.x, z - f.z) >= 2, `${id} #${hole.holeNumber}: tee furniture inside a ${f.kind}`);
     }
     if (tee.group.children.length === 3) holesWithAllThree++;
     else short.push(`${id} #${hole.holeNumber}: ${tee.group.children.length}/3`);

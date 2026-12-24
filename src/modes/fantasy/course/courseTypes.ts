@@ -4,6 +4,8 @@ import type { VisualStyle } from "./golfLaunchOptions";
 export type CourseSurface =
   | "tee"
   | "fairway"
+  /** The first cut (semiruff): the band of slightly longer grass between fairway and rough. */
+  | "semi"
   | "fringe"
   | "green"
   | "bunker"

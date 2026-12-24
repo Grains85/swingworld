@@ -126,7 +126,7 @@ export class CartoonBlades {
         const z = oz - R - 1 + j;
         heights[j * N + i] = field.sampleHeight(x, z);
         const s = field.sampleSurface(x, z);
-        kinds[j * N + i] = s === "rough" ? 2 : s === "fairway" || s === "tee" || s === "fringe" ? 1 : 0;
+        kinds[j * N + i] = s === "rough" ? 2 : s === "fairway" || s === "semi" || s === "tee" || s === "fringe" ? 1 : 0;
       }
     }
     let seed = 20231 + Math.round(cx * 7 + cz * 13);

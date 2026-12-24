@@ -63,6 +63,7 @@ function lieLabel(surf: CourseSurface): string {
     case "fairway": return "Fairway";
     case "green": return "Green";
     case "fringe": return L("Kant", "Fringe");
+    case "semi": return L("Semiruff", "First cut");
     case "bunker": return "Bunker";
     case "rough": return "Rough";
     case "water": return L("Vatten", "Water");
@@ -194,6 +195,7 @@ export class GolfMinimap {
     const base: Record<string, [number, number, number]> = {
       rough: [44, 78, 42],
       fairway: [74, 136, 62],
+      semi: [62, 118, 54],
       fringe: [86, 150, 70],
       green: [104, 176, 84],
       tee: [96, 150, 96],
