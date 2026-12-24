@@ -1,6 +1,6 @@
 import { buildGiantGardenLandmark, isGiantGardenLandmark } from "./giantGarden";
 import * as THREE from "three";
-import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, SignatureLandmarkKind } from "./courseTypes";
 import {
@@ -28,6 +28,45 @@ export type VoxelTreePlacement = {
   rotY: number;
   tint: number;
 };
+
+/**
+ * Draws a landmark built of many small parts as a few meshes: one for each material (and set of
+ * vertex attributes). A rail's posts and a sail's bars are a hundred meshes otherwise, each drawn
+ * again in every shadow cascade and in the water's mirror.
+ */
+function mergeLandmarkParts(root: THREE.Object3D, disposables: { dispose(): void }[]): void {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[] }>();
+  const meshes: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && !Array.isArray(m.material)) meshes.push(m);
+  });
+  for (const m of meshes) {
+    const geo = m.geometry.clone();
+    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+    const mat = m.material as THREE.Material;
+    const key = mat.uuid + "|" + Object.keys(geo.attributes).sort().join(",") + "|" + (geo.index ? "i" : "n");
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { mat, geos: [] };
+      buckets.set(key, bucket);
+    }
+    bucket.geos.push(geo);
+    m.removeFromParent();
+  }
+  for (const b of buckets.values()) {
+    const merged = mergeGeometries(b.geos, false);
+    for (const geo of b.geos) geo.dispose();
+    if (!merged) continue;
+    disposables.push(merged);
+    const mesh = new THREE.Mesh(merged, b.mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // 1. Handcrafted Multi-Part AAA Signature Landmarks (All 7 Courses!)
@@ -308,6 +347,8 @@ export function buildAaaSignatureLandmark(
       for (let k = 0; k < 11; k++) add(sailBarGeo, sailMat, 0.88, 1.75 + k * 0.63, 0.02, arm);
       rotor.add(arm);
     }
+    mergeLandmarkParts(rotor, disposables);
+    mergeLandmarkParts(g, disposables);
     g.add(rotor);
     parent.add(g);
     updaters.push((t) => {
@@ -1735,6 +1776,7 @@ export function buildAaaSignatureLandmark(
       const pane = add(paneGeo, paneMat, 8.2 + 5.51, 12.3, 1.5 + wz);
       pane.rotation.y = Math.PI / 2;
     }
+    mergeLandmarkParts(g, disposables);
     parent.add(g);
   } else if (kind === "pebble-lighthouse") {
     // California Pacific Coastal Headland: dramatic cliff rock + white coastal lighthouse + Monterey cypress

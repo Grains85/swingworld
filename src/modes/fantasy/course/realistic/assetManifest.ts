@@ -73,9 +73,9 @@ export const REALISTIC_SKIES: Record<RealisticSkyId, RealisticSkyAsset> = {
     zenithColor: [0.2652, 0.3017, 0.412],
     // (a low sun lights level ground weakly: the camera opens up for it, and the sky is held back
     //  so the lit cloud does not burn out)
-    fillGain: 0.62,
+    fillGain: 0.72,
     lightElevationDeg: 11.5,
-    exposure: 1.35,
+    exposure: 1.3,
   },
 };
 

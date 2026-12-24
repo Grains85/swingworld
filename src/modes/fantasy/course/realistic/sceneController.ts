@@ -266,7 +266,10 @@ export class RealisticSceneController {
     if (this.bounce) {
       this.bounce.color.setRGB(s.bounceSky[0], s.bounceSky[1], s.bounceSky[2]);
       this.bounce.groundColor.setRGB(s.bounceGround[0], s.bounceGround[1], s.bounceGround[2]);
-      this.bounce.intensity = s.bounceIntensity * (golden ? 0.8 : 1);
+      // (under the evening's low sun most of what reaches the shade has come off lit ground and
+      //  trees: with the bounce turned down, as it was for the tinted afternoon sky, a fairway in
+      //  shadow went black)
+      this.bounce.intensity = s.bounceIntensity * (golden ? 1.3 : 1);
     }
   }
 
