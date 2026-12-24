@@ -493,6 +493,20 @@ export function buildBlockWorld(field: CourseField): BuiltBlockWorld {
   const halfFw = hole.fairwayWidth * 0.5;
   const biome = bf.biome;
 
+  // The landscape is cut into tiles of 64 m, each its own mesh, so that only what is in view (and
+  // what the sun's shadow map covers) is drawn — as one mesh the whole world was drawn every frame.
+  const TILE = 64;
+  const tiles = new Map<string, Buf>();
+  const tileAt = (x: number, z: number): Buf => {
+    const key = `${Math.floor(x / TILE)}|${Math.floor(z / TILE)}`;
+    let b = tiles.get(key);
+    if (!b) {
+      b = new Buf();
+      tiles.set(key, b);
+    }
+    return b;
+  };
+  /** Features that are not tied to one spot (and small ones) share this buffer. */
   const solid = new Buf();
   const glow = new Buf();
   const lava = new Buf();
@@ -532,8 +546,9 @@ export function buildBlockWorld(field: CourseField): BuiltBlockWorld {
       const z1 = z0 + C;
       const r = blockHash(ix, iz, seed + 60);
       const isLava = type === BlockType.Lava;
+      const tile = tileAt(x0 + 1, z0 + 1);
       if (isLava) lava.top(x0, z0, x1, z1, y, [1, 1, 1]);
-      else solid.top(x0, z0, x1, z1, y, topColor(type, y, r));
+      else tile.top(x0, z0, x1, z1, y, topColor(type, y, r));
 
       for (let k = 0; k < 4; k++) {
         const dx = k === 0 ? 1 : k === 1 ? -1 : 0;
@@ -561,7 +576,7 @@ export function buildBlockWorld(field: CourseField): BuiltBlockWorld {
         }
         if (yb >= y - 0.001) continue;
         const emit = (ya: number, ybb: number, c: RGB): void => {
-          const b = lavaFall ? lava : solid;
+          const b = lavaFall ? lava : tile;
           const cc: RGB = lavaFall ? [1, 1, 1] : c;
           if (k === 0) b.sideX(x1, z0, z1, ya, ybb, 1, cc);
           else if (k === 1) b.sideX(x0, z0, z1, ya, ybb, -1, shade(cc, lavaFall ? 1 : 0.86));
@@ -618,17 +633,18 @@ export function buildBlockWorld(field: CourseField): BuiltBlockWorld {
         const type = FT[i] as BlockType;
         const x0 = (fx0 + ix) * F;
         const z0 = (fz0 + iz) * F;
-        solid.top(x0, z0, x0 + F, z0 + F, y, topColor(type, y, blockHash(ix, iz, seed + 62)));
+        const far = tileAt(x0 + 1, z0 + 1);
+        far.top(x0, z0, x0 + F, z0 + F, y, topColor(type, y, blockHash(ix, iz, seed + 62)));
         for (let k = 0; k < 4; k++) {
           const jx = ix + (k === 0 ? 1 : k === 1 ? -1 : 0);
           const jz = iz + (k === 2 ? 1 : k === 3 ? -1 : 0);
           const yb = jx < 0 || jz < 0 || jx >= fnx || jz >= fnz ? sea - 1 : Math.max(sea - 1, FH[jz * fnx + jx]);
           if (yb >= y) continue;
           wall(type, y, yb, (ya, ybb, c) => {
-            if (k === 0) solid.sideX(x0 + F, z0, z0 + F, ya, ybb, 1, c);
-            else if (k === 1) solid.sideX(x0, z0, z0 + F, ya, ybb, -1, shade(c, 0.86));
-            else if (k === 2) solid.sideZ(z0 + F, x0, x0 + F, ya, ybb, 1, shade(c, 0.93));
-            else solid.sideZ(z0, x0, x0 + F, ya, ybb, -1, shade(c, 0.8));
+            if (k === 0) far.sideX(x0 + F, z0, z0 + F, ya, ybb, 1, c);
+            else if (k === 1) far.sideX(x0, z0, z0 + F, ya, ybb, -1, shade(c, 0.86));
+            else if (k === 2) far.sideZ(z0 + F, x0, x0 + F, ya, ybb, 1, shade(c, 0.93));
+            else far.sideZ(z0, x0, x0 + F, ya, ybb, -1, shade(c, 0.8));
           });
         }
       }
@@ -663,7 +679,7 @@ export function buildBlockWorld(field: CourseField): BuiltBlockWorld {
       default: kind = null;
     }
     if (!kind) continue;
-    addTree(solid, kind, s.x, s.y, s.z, blockHash(Math.round(s.x), Math.round(s.z), seed + 79));
+    addTree(tileAt(s.x, s.z), kind, s.x, s.y, s.z, blockHash(Math.round(s.x), Math.round(s.z), seed + 79));
     treeCount++;
   }
 
@@ -803,7 +819,7 @@ export function buildBlockWorld(field: CourseField): BuiltBlockWorld {
           const under = g0 + 34 - 7 * q * q + (1 - edgeIn) * 4;
           const n = blockFbm(x / 10, z / 10, seed + 33);
           const th = 5 + n * 5;
-          solid.box(x, under, z, 4.3, th, 4.3, shade(C_STONE, 0.78 + n * 0.3), n > 0.55 ? [0.33, 0.58, 0.2] : C_STONE, true);
+          tileAt(x, z).box(x, under, z, 4.3, th, 4.3, shade(C_STONE, 0.78 + n * 0.3), n > 0.55 ? [0.36, 0.6, 0.2] : C_STONE, true);
           const hsh = blockHash(Math.round(x), Math.round(z), seed + 34);
           if (hsh < 0.16) {
             const len = 2 + blockHash(Math.round(x), Math.round(z), seed + 35) * 8;
@@ -1008,6 +1024,7 @@ export function buildBlockWorld(field: CourseField): BuiltBlockWorld {
   const addMesh = (buf: Buf, mat: THREE.Material, parent: THREE.Object3D, shadows: boolean): void => {
     if (buf.empty) return;
     const geo = buf.build();
+    geo.computeBoundingSphere();
     disposables.push(geo);
     triangles += buf.idx.length / 3;
     const mesh = new THREE.Mesh(geo, mat);
@@ -1016,6 +1033,7 @@ export function buildBlockWorld(field: CourseField): BuiltBlockWorld {
     parent.add(mesh);
   };
   addMesh(solid, solidMat, group, true);
+  for (const tile of tiles.values()) addMesh(tile, solidMat, group, true);
   addMesh(glow, glowMat, group, false);
   addMesh(lava, lavaMat, group, false);
   addMesh(water, waterMat, group, false);
