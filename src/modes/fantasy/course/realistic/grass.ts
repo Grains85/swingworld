@@ -237,9 +237,11 @@ vec3 objectNormal;
   col *= 1.0 - 0.5 * sb.b;
   // root occlusion -> sunlit tips
   float tipLight = mix(0.62, 1.18, pow(t, 0.8));
-  tipLight = mix(tipLight, 1.0, farBlade * 0.6);
+  // (a dozen metres off a tuft is a few pixels: dark at the root and sun-yellow at the tip, each one
+  //  stood out as a dot and the lattice they stand on showed as rows; there they are one even green)
+  tipLight = mix(tipLight, 1.0, farBlade * 0.88);
   col *= mix(tipLight, 0.9 + 0.2 * t, mown);
-  col = mix(col, col * vec3(1.18, 1.1, 0.72), t * (1.0 - mown) * 0.45);
+  col = mix(col, col * vec3(1.18, 1.1, 0.72), t * (1.0 - mown) * 0.45 * (1.0 - 0.55 * farBlade));
   col *= uGrassTint;
   vBladeCol = col;
   vBladeT = t;
@@ -318,7 +320,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v10-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v11-" + spec.segments;
   return mat;
 }
 

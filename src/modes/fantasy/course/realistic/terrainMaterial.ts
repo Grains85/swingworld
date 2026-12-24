@@ -354,6 +354,8 @@ const FRAG_MAP = /* glsl */ `
   float terrRoughness = clamp(tRough, 0.12, 1.0);
   // share of living grass in this pixel (mown turf, rough, fescue): it is lit like foliage, not like a solid
   float terrTurf = (lw[0] + lw[1] + lw[2]) / wSum;
+  // un-mown ground within reach of the 3D grass: what shows between the blades (see the alpha below)
+  float terrUnderGrass = ((lw[1] + lw[2]) / wSum) * (1.0 - smoothstep(30.0, 46.0, camDist));
 `;
 
 // Grass is a volume of thin translucent blades. Seen against a low sun the light comes through the
@@ -463,9 +465,13 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <map_fragment>", FRAG_MAP)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = terrRoughness;")
       .replace("#include <lights_fragment_end>", FRAG_TURF_LIGHT)
+      // Scene alpha below 1 asks the post pipeline to spare a pixel its ambient occlusion (as the 3D
+      // grass does). The ground seen between standing blades needs the same: the blades around it
+      // are read as walls and every gap went black, which drew the tufts' lattice as rows of dots.
+      .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#ifndef REALISTIC_LIP\ngl_FragColor.a = 1.0 - 0.72 * terrUnderGrass;\n#endif")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v15" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v16" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {
