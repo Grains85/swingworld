@@ -360,6 +360,11 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
 export function describeLandform(land: Landform): { sv: string; en: string } {
   const fall = Math.round(land.teeY - land.greenY);
   const m = Math.abs(fall);
+  // (water and banks can hold a hole lower than its shape meant: say what the land is, not what was meant)
+  const meantUp = land.kind === "knob" || land.kind === "uphill";
+  const meantDown = land.kind === "drop" || land.kind === "downhill";
+  if (meantUp && fall >= 6) return { sv: `Utslag från en höjd — ${m} m ner till green`, en: `A tee high above its green — ${m} m down` };
+  if ((meantUp && fall > -4) || (meantDown && fall < 6)) return { sv: "Låg mark vid vattnet — böljande hela vägen", en: "Low ground by the water — rolling all the way" };
   switch (land.kind) {
     case "drop":
       return { sv: `Utslag från en höjd — ${m} m ner till green`, en: `A tee high above its green — ${m} m down` };
