@@ -720,9 +720,17 @@ export class FantasyCourseMode implements GameMode {
       { back: 16.0, up: 10.5, minGround: 8.5, lookMult: 0.65 },
       { back: 5.8, up: 2.25, minGround: 1.9, lookMult: 0.35 },
     ];
-    const preset = presets[this.cameraPresetIdx % presets.length] ?? presets[0];
-    const camX = this.ballPos.x - dirX * preset.back;
-    const camZ = this.ballPos.z - dirZ * preset.back;
+    let preset = presets[this.cameraPresetIdx % presets.length] ?? presets[0];
+    // Under the trees the camera gets down below the crowns, close behind the ball: the view
+    // you have when punching out of the woods, instead of a face full of leaves.
+    if (this.cameraPresetIdx !== 1 && this.underCanopy(this.ballPos.x - dirX * preset.back, this.ballPos.z - dirZ * preset.back)) {
+      preset = { back: 5.0, up: 1.7, minGround: 1.5, lookMult: 0.35 };
+    }
+    // Step in toward the ball when a tree stands where the camera would: it must not sit in a
+    // crown, nor look at the ball through a trunk.
+    const back = this.clearCameraBack(dirX, dirZ, preset.back);
+    const camX = this.ballPos.x - dirX * back;
+    const camZ = this.ballPos.z - dirZ * back;
     const groundAtCam = this.field.sampleHeight(camX, camZ);
     const camY = Math.max(this.ballPos.y + preset.up, groundAtCam + preset.minGround);
     this.camTargetPos.set(camX, camY, camZ);
@@ -733,6 +741,56 @@ export class FantasyCourseMode implements GameMode {
     // the view should take in the hole below, not the turf at your feet
     const lookY = Math.max(this.field.sampleHeight(lookX, lookZ) + 0.45, this.ballPos.y - lookDist * 0.17);
     this.camLookAt.set(lookX, lookY, lookZ);
+  }
+
+  /** Whether a spot is under the trees: one standing right by it, or a few close round it. */
+  private underCanopy(x: number, z: number): boolean {
+    const trees = this.builtFoliage?.trees;
+    if (!trees) return false;
+    let close = 0;
+    for (const t of trees) {
+      const dx = t.x - x;
+      const dz = t.z - z;
+      if (Math.abs(dx) > 8 || Math.abs(dz) > 8) continue;
+      const d = Math.hypot(dx, dz);
+      if (d < 4.2) return true;
+      if (d < 8) close++;
+    }
+    return close >= 2;
+  }
+
+  /**
+   * How far behind the ball the camera can stand: the distance asked for, or the longest shorter
+   * one that keeps it out of the trees (clear of every crown, no trunk between it and the ball).
+   */
+  private clearCameraBack(dirX: number, dirZ: number, want: number): number {
+    const trees = this.builtFoliage?.trees;
+    if (!trees || trees.length === 0) return want;
+    const bx = this.ballPos.x;
+    const bz = this.ballPos.z;
+    // only the trees near enough to matter
+    const near = trees.filter((t) => Math.abs(t.x - bx) < want + 5 && Math.abs(t.z - bz) < want + 5);
+    if (near.length === 0) return want;
+    const CROWN = 3.2;
+    const TRUNK = 0.9;
+    const blocked = (back: number): boolean => {
+      const cx = bx - dirX * back;
+      const cz = bz - dirZ * back;
+      for (const t of near) {
+        if (Math.hypot(t.x - cx, t.z - cz) < CROWN) return true;
+        // distance from the trunk to the sight line camera -> ball
+        const along = (t.x - bx) * -dirX + (t.z - bz) * -dirZ;
+        if (along > 0.6 && along < back) {
+          const off = Math.abs((t.x - bx) * dirZ - (t.z - bz) * dirX);
+          if (off < TRUNK) return true;
+        }
+      }
+      return false;
+    };
+    for (const k of [1, 0.82, 0.66, 0.52, 0.4, 0.3]) {
+      if (!blocked(want * k)) return want * k;
+    }
+    return want * 0.3;
   }
 
   private nudgeAim(dir: -1 | 1): void {

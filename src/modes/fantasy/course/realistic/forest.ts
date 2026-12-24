@@ -363,6 +363,9 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
             diffuseColor.a *= 1.0 + max(0.0, 0.5 * log2(max(dot(mdx, mdx), dot(mdy, mdy)))) * uAlphaMip;
           }
           #endif
+          // a clearing round the camera: leaves that would sit in the lens thin out and vanish,
+          // so a ball played from under the trees is still seen
+          diffuseColor.a *= smoothstep(2.0, 8.0, length(vViewPosition));
         }
         `,
       )
