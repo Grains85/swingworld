@@ -4,6 +4,7 @@ import type { TreeObstacleSpec } from "../treeObstacles";
 import { buildRealisticGrass } from "./grass";
 import type { GroundMetrics, RealisticGroundData } from "./groundData";
 import { buildRealisticHorizon } from "./horizon";
+import { buildRealisticPalms, type PalmPlacement } from "./palms";
 import type { RealisticBiomeProfile } from "./biomeProfiles";
 import { REALISTIC_NO_REFLECT_LAYER } from "./water";
 
@@ -46,6 +47,8 @@ const SPRUCE_GREEN = [C(0.026, 0.058, 0.018), C(0.034, 0.068, 0.02), C(0.022, 0.
 const SHRUB_AUTUMN = [C(0.2, 0.14, 0.025), C(0.19, 0.06, 0.018), C(0.09, 0.1, 0.026), C(0.15, 0.085, 0.022), C(0.24, 0.18, 0.03)];
 const LINKS_GORSE = [C(0.05, 0.1, 0.025), C(0.07, 0.12, 0.03), C(0.045, 0.085, 0.03), C(0.06, 0.1, 0.03), C(0.4, 0.31, 0.02), C(0.34, 0.28, 0.03), C(0.42, 0.33, 0.025), C(0.2, 0.1, 0.13)];
 const CYPRESS_GREEN = [C(0.024, 0.064, 0.026), C(0.032, 0.078, 0.03), C(0.02, 0.052, 0.022)];
+// the broadleaf of a tropical shore: a full, rather yellow green the year round
+const TROPIC_GREEN = [C(0.046, 0.115, 0.02), C(0.06, 0.13, 0.024), C(0.036, 0.096, 0.022), C(0.07, 0.135, 0.02), C(0.04, 0.105, 0.03)];
 
 const SIZE: Record<SpeciesId, [number, number]> = {
   // oak: a low, broad dome; birch: the tallest and slimmest of the three
@@ -103,9 +106,41 @@ export function populateRealisticForest(
   };
 
   const foliageMode = opts.biome?.foliage.mode ?? "parkland";
-  const useScannedForest = foliageMode === "parkland" || foliageMode === "links" || foliageMode === "coastal-cypress";
+  const tropical = foliageMode === "tropical-palms";
+  const useScannedForest = foliageMode === "parkland" || foliageMode === "links" || foliageMode === "coastal-cypress" || tropical;
+  const palms: PalmPlacement[] = [];
+  // low growth of a tropical shore round the foot of a tree: broad-leaved bushes, none in the way of play
+  const tropicalUnderstory = (px: number, pz: number, n: number): void => {
+    for (let i = 0; i < n; i++) {
+      const ang = rnd() * Math.PI * 2;
+      const d = 1.6 + rnd() * 5;
+      const x = px + Math.cos(ang) * d;
+      const z = pz + Math.sin(ang) * d;
+      ground.metricsAt(x, z, m);
+      if (m.fairwaySd < 12.5 || m.greenNorm < 1.32 || m.bunkerNorm < 1.2 || m.waterNorm < 1.2) continue;
+      if (Math.hypot(x - opts.teePos[0], z - opts.teePos[1]) < 9) continue;
+      const y = ground.heightAt(x, z);
+      if (ground.hasWater && y < ground.waterLevel + 0.12) continue;
+      const low = rnd() < 0.5;
+      addTree(low ? "bush" : "shrub", x, y, z, rnd(), rnd() * Math.PI * 2, 0, pick(TROPIC_GREEN, rnd()), low ? 0.7 : 0.85);
+    }
+  };
 
-  if (useScannedForest) for (const p of placements) {
+  if (useScannedForest) for (let pi = 0; pi < placements.length; pi++) {
+    const p = placements[pi];
+    if (tropical) {
+      // A tropical shore (Pirate Island, Dino Safari): coconut palms, three in four, and between them
+      // broad-crowned evergreen trees with bushes round their feet.
+      if (pi % 4 !== 0) {
+        palms.push(p);
+        if (rnd() < 0.3) tropicalUnderstory(p.x, p.z, 1 + Math.floor(rnd() * 2));
+        continue;
+      }
+      const sizeT = Math.min(1, Math.max(0, (p.scale - 0.8) / 1.1)) * 0.6 + rnd() * 0.3;
+      addTree(rnd() < 0.6 ? "oak" : "maple", p.x, p.y, p.z, sizeT, p.rotY, p.lean * 1.3 + (rnd() - 0.5) * 0.08, pick(TROPIC_GREEN, rnd()), 0.88);
+      tropicalUnderstory(p.x, p.z, 1 + Math.floor(rnd() * 3));
+      continue;
+    }
     if (foliageMode === "links") {
       // Scottish coastal links (St Andrews): open windswept dunes with low golden gorse & heather shrubs, virtually no tall parkland trees!
       // Gorse grows in banks, not as single bushes: each stand is a clump of a handful, low ones
@@ -182,13 +217,18 @@ export function populateRealisticForest(
   if (useScannedForest && ground.outerLand) {
     const linksLand = foliageMode === "links";
     const density = opts.biome?.foliage.treeDensity ?? 1;
-    const tries = Math.round((linksLand ? 330 : foliageMode === "coastal-cypress" ? 700 : 2600) * (linksLand ? 1 : Math.max(0.35, density)));
+    const tries = Math.round((linksLand ? 330 : foliageMode === "coastal-cypress" ? 700 : tropical ? 1300 : 2600) * (linksLand ? 1 : Math.max(0.35, density)));
     for (const p of ground.outerLand(tries, rnd)) {
       if (ground.hasWater && p.y < ground.waterLevel + 0.7) continue;
       const stand = vnoise(p.x * 0.013 + 3.1, p.z * 0.013 + 7.7) * 0.7 + vnoise(p.x * 0.041, p.z * 0.041) * 0.3;
       // (woods close to the hole, opening out into clearings farther off)
       if (stand < 0.34 + 0.2 * (p.out / 140)) continue;
       const r = rnd();
+      if (tropical) {
+        if (r < 0.7) palms.push({ x: p.x, y: p.y, z: p.z, scale: 0.85 + rnd() * 1.0, rotY: rnd() * Math.PI * 2, lean: (rnd() - 0.5) * 0.12, tint: rnd() });
+        else addTree(rnd() < 0.6 ? "oak" : "maple", p.x, p.y, p.z, 0.2 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.1, pick(TROPIC_GREEN, rnd()), 0.88);
+        continue;
+      }
       if (linksLand) {
         const n = 3 + Math.floor(rnd() * 5);
         for (let k = 0; k < n; k++) {
@@ -221,6 +261,18 @@ export function populateRealisticForest(
     }
   }
 
+  if (palms.length > 0) {
+    const stand = buildRealisticPalms(palms);
+    parent.add(stand.group);
+    disposables.push(stand);
+    updaters.push((t) => stand.update(t));
+    for (const q of stand.sizes) {
+      // (a palm shades little ground: fallen fronds and husks round its foot)
+      cover.push({ x: q.x, z: q.z, radius: 1.6 });
+      obstacles.push({ x: q.x, z: q.z, height: q.height, crownRadius: q.crownRadius, conifer: false });
+    }
+  }
+
   ground.setForestCover(cover);
 
   if (instances.length > 0) {
@@ -244,7 +296,7 @@ export function populateRealisticForest(
   disposables.push(horizon);
 
   if (opts.biome?.foliage.grassEnabled ?? true) {
-    const grass = buildRealisticGrass(ground, opts.biome?.foliage.grassTint, opts.biome?.foliage.dryGrassColor, opts.biome?.terrain.fescueBoost ?? 0);
+    const grass = buildRealisticGrass(ground, opts.biome?.foliage.grassTint, opts.biome?.foliage.dryGrassColor, opts.biome?.terrain.fescueBoost ?? 0, opts.biome ? { color: opts.biome.terrain.rough, retintStrength: opts.biome.terrain.retintStrength } : undefined);
     grass.group.traverse((o) => o.layers.set(REALISTIC_NO_REFLECT_LAYER));
     parent.add(grass.group);
     disposables.push(grass);

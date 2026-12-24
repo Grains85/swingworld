@@ -2043,11 +2043,15 @@ function buildRealisticCourseFoliage(
   }
 
   // Biome-specific flora for non-parkland courses (palms, lunar spires, candy lollipops, PvZ garden props)
+  const ground = getRealisticGroundData(field);
   if (foliageMode === "tropical-palms") {
-    const palms = trees.filter((_, i) => i % 4 !== 0);
-    const broadleaf = trees.filter((_, i) => i % 4 === 0);
-    buildInstancedTropicalPalms(parent, palms, theme, disposables);
-    buildInstancedOrganicCanopyTrees(parent, broadleaf, theme, disposables);
+    // (with the scanned ground the palms and the broadleaf between them are grown by populateRealisticForest)
+    if (!ground) {
+      const palms = trees.filter((_, i) => i % 4 !== 0);
+      const broadleaf = trees.filter((_, i) => i % 4 === 0);
+      buildInstancedTropicalPalms(parent, palms, theme, disposables);
+      buildInstancedOrganicCanopyTrees(parent, broadleaf, theme, disposables);
+    }
   } else if (foliageMode === "lunar-spires") {
     buildInstancedLunarPylonsAndSpires(parent, trees, field, disposables);
   } else if (foliageMode === "candy-trees") {
@@ -2059,7 +2063,6 @@ function buildRealisticCourseFoliage(
     buildPvzGardenProps(parent, field, disposables);
   }
 
-  const ground = getRealisticGroundData(field);
   if (ground) {
     // Photo-scanned CC0 trees (for parkland/links/coastal-cypress) + biome horizon + biome-tinted 3D grass
     const obstacles = populateRealisticForest(

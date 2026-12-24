@@ -135,6 +135,7 @@ uniform vec3 uWind;
 uniform vec2 uStripeDir;
 uniform vec3 uGrassTint;
 uniform vec3 uDryGrassColor;
+uniform vec4 uRoughTarget;
 varying vec3 vBladeCol;
 varying float vBladeT;
 ${GROUND_NOISE_GLSL}
@@ -254,6 +255,10 @@ vec3 objectNormal;
   vec3 mownCol = vec3(0.064, 0.103, 0.023) * (1.0 + 0.07 * mowAway);
   mownCol = mix(mownCol, vec3(0.067, 0.112, 0.028), wTee);
   vec3 roughCol = mix(vec3(0.044, 0.064, 0.021), vec3(0.052, 0.08, 0.023), wSemi);
+  // Where a biome's rough is not green (a sandy shore, red earth, candy) the ground is retinted to
+  // that colour, and the grass that grows on it is that grass: blades left green stood on pale sand
+  // as dark thorns. (Divided by the tint, which multiplies every blade at the end.)
+  roughCol = mix(roughCol, uRoughTarget.rgb / max(uGrassTint, vec3(0.05)), uRoughTarget.a * (1.0 - 0.72 * wSemi));
   roughCol *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
   vec3 dryCol = uDryGrassColor;
   roughCol = mix(roughCol, dryCol, wFes * 0.85);
@@ -323,6 +328,7 @@ function makeGrassMaterial(
   dryGrassColor: [number, number, number],
   fescueBoost: number,
   slopeTex: THREE.DataTexture,
+  roughTarget: THREE.Vector4,
 ): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
@@ -341,6 +347,7 @@ function makeGrassMaterial(
       uInnerFade: { value: spec.innerFade },
       uTussockFrom: { value: spec.tussockFrom ?? 0 },
       uFescueBoost: { value: fescueBoost },
+      uRoughTarget: { value: roughTarget },
       tHeight: { value: ground.heightTex },
       tSlope: { value: slopeTex },
       uHeightUv: { value: ground.heightUv },
@@ -393,7 +400,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v19-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v20-" + spec.segments;
   return mat;
 }
 
@@ -411,6 +418,8 @@ export function buildRealisticGrass(
   dryGrassColor: [number, number, number] = [0.21, 0.16, 0.075],
   /** The biome's share of long fescue (as given to the terrain material). */
   fescueBoost = 0,
+  /** The colour the terrain material retints the rough to, and how strongly (the biome's retintStrength). */
+  rough?: { color: [number, number, number]; retintStrength: number },
 ): RealisticGrassHandle {
   const group = new THREE.Group();
   group.name = "realistic-grass";
@@ -423,13 +432,15 @@ export function buildRealisticGrass(
   const centers: { spec: RingSpec; value: THREE.Vector3 }[] = [];
   const disposables: { dispose(): void }[] = [];
   const slopeTex = buildSlopeTexture(ground);
+  // (parkland, 0.44, is the green the blades already are; from there the blades follow the ground)
+  const roughTarget = new THREE.Vector4(rough?.color[0] ?? 0, rough?.color[1] ?? 0, rough?.color[2] ?? 0, rough ? Math.min(0.82, Math.max(0, (rough.retintStrength - 0.44) * 2.3)) : 0);
   disposables.push(slopeTex);
   let instanceCount = 0;
   for (const spec of [NEAR, MID, FAR]) {
     const geo = buildTuftGeometry(spec, spec === NEAR ? 1234567 : spec === MID ? 7654321 : 2468013);
     const center = { spec, value: new THREE.Vector3() };
     centers.push(center);
-    const mat = makeGrassMaterial(spec, ground, shared, center, grassTint, dryGrassColor, fescueBoost, slopeTex);
+    const mat = makeGrassMaterial(spec, ground, shared, center, grassTint, dryGrassColor, fescueBoost, slopeTex, roughTarget);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
