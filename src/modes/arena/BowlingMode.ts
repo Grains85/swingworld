@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { L, onLocaleChange, t } from "../../i18n/index";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
+import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import { getOiledMapleTextures } from "../shared/proceduralTextures";
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
 import type { GameAudio } from "../../core/audio";
@@ -312,6 +313,8 @@ export class BowlingMode implements GameMode {
   private readonly confetti: Particle[] = [];
   private readonly aaa = createAaaSceneHandle(this.scene, "bowling-neon");
   private readonly fx = new AaaFxSystem(80);
+  /** The trophies the players have found, on a board beside the lane. */
+  private trophies: FindBoard | null = null;
   private readonly shake = new CameraShake();
   private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.bowling);
   private readonly camLook = new THREE.Vector3(0, 0.85, -14.5);
@@ -791,6 +794,13 @@ export class BowlingMode implements GameMode {
       }
     }
     this.scene.add(hall);
+
+    this.trophies = buildFindBoard("trophies", { width: 1.9 });
+    if (this.trophies) {
+      this.trophies.group.position.set(-3.3, 0, -1.2);
+      this.trophies.group.rotation.y = 0.3;
+      this.scene.add(this.trophies.group);
+    }
   }
 
   private buildPins(): void {
@@ -1556,6 +1566,7 @@ export class BowlingMode implements GameMode {
     this.unmountHud();
     this.trail.dispose();
     this.bannerTexture.dispose();
+    this.trophies?.dispose();
     disposeObject3D(this.scene);
   }
 }

@@ -24,10 +24,14 @@ const ART_IDS = new Set([
   "blocks",
   "train",
   "robotfaltet",
+  "hyper-rail",
   "zombietaget",
+  "garden-3d",
+  "garden-board",
   "tradgardskriget",
   "lost-temple",
   "dust2-awp",
+  "duck-hunt",
   "dart",
   "bullseye",
   "tre-i-rad",
@@ -69,7 +73,11 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "robot-zombie": { id: "robot-zombie", accent: "#38bdf8" },
   train: { id: "train", accent: "#38bdf8" },
   robotfaltet: { id: "robotfaltet", accent: "#f97316" },
+  "hyper-rail": { id: "hyper-rail", accent: "#ff7518" },
   zombietaget: { id: "zombietaget", accent: "#22c55e" },
+  "garden-modes": { id: "garden-modes", accent: "#84cc16" },
+  "garden-board": { id: "garden-board", accent: "#fbbf24" },
+  "garden-3d": { id: "garden-3d", accent: "#86efac" },
   tradgardskriget: { id: "tradgardskriget", accent: "#84cc16" },
   "lost-temple": { id: "lost-temple", accent: "#38bdf8" },
   "dust2-awp": { id: "dust2-awp", accent: "#eab308" },
@@ -90,12 +98,14 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "robot-golf": { id: "robot-golf", accent: "#06b6d4" },
   "driving-range": { id: "driving-range", accent: "#38bdf8" },
   "boss-battle": { id: "boss-battle", accent: "#f97316" },
+  "duck-hunt": { id: "duck-hunt", accent: "#ffc447" },
   dart: { id: "dart", accent: "#d6a64f" },
   bullseye: { id: "bullseye", accent: "#e53935" },
   "tre-i-rad": { id: "tre-i-rad", accent: "#4fc3f7" },
 };
 
 function resolveAssetId(id: string): string {
+  if (id === "garden-modes") return "tradgardskriget";
   return ART_IDS.has(id) ? id : "world";
 }
 

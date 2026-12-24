@@ -516,7 +516,7 @@ export class Overlay {
   // The frame every game outside golf shares: what is being played (the same card the golf HUD
   // shows a hole on), whose turn it is, and the players' tally.
   // -------------------------------------------------------------------------
-  private frame: { title: string; sub: string; mark: string } | null = null;
+  private frame: { title: string; sub: string; art: string } | null = null;
   private turnTimer: number | null = null;
 
   /** The loading page: shown at once when a course is chosen, with what is being done and how far it has come. */
@@ -553,7 +553,7 @@ export class Overlay {
   }
 
   /** Show the shared frame for a game (null: the game has its own, as golf does). */
-  setGameFrame(frame: { title: string; sub: string; mark: string } | null): void {
+  setGameFrame(frame: { title: string; sub: string; art: string } | null): void {
     this.frame = frame;
     const el = this.q("[data-game-frame]");
     el.classList.toggle("hidden", !frame);
@@ -561,7 +561,7 @@ export class Overlay {
     resetParty();
     this.q("[data-gf-title]").textContent = frame.title;
     this.q("[data-gf-sub]").textContent = frame.sub;
-    this.q("[data-gf-mark]").textContent = frame.mark;
+    this.q("[data-gf-mark]").style.background = `#16222e url("${frame.art}") center / cover no-repeat`;
     this.renderParty();
   }
 

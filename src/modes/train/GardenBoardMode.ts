@@ -20,14 +20,8 @@ import {
   type ShotResult,
 } from "./gardenBoard";
 
-// ============================================================================
-// Trädgårdskriget, the board game: the lawn seen straight from above as a board
-// of lanes and rows, drawn flat. One shot a turn — the aim picks the lane, the
-// carry picks the row — and then the horde takes its step. The rules live in
-// gardenBoard.ts; this file draws them and plays them out.
-// ============================================================================
-
-const CW = 1.8; // a square's width (a lane)
+// The same continuous coordinates drive targeting, animation and golf distances.
+const CW = 3.55; // a square's width (a lane)
 const CH = 1.0; // and its depth (a row)
 const ROW0_Y = -3.3;
 const VIEW_HALF_H = 5.75;
@@ -122,7 +116,7 @@ function leaf(ctx: Ctx2D, x: number, y: number, len: number, rot: number, color:
  * same lopsided face, told apart by what they wear: a headband for the runner, an iron jaw for the
  * brute, leaves for the sneak, a megaphone for the caller.
  */
-function paintFoe(ctx: Ctx2D, kind: FoeKind, hp: number, maxHp: number, state: "normal" | "hidden" | "frozen", size = 256): void {
+function paintFoe(ctx: Ctx2D, kind: FoeKind, hp: number, maxHp: number, state: "normal" | "hidden" | "frozen", stride = 1, size = 256): void {
   const s = size / 256;
   ctx.save();
   ctx.scale(s, s);
@@ -167,23 +161,30 @@ function paintFoe(ctx: Ctx2D, kind: FoeKind, hp: number, maxHp: number, state: "
     return;
   }
 
-  // the token
-  ctx.fillStyle = KIND_RIM[kind];
-  ctx.beginPath();
-  ctx.arc(128, 124, 108, 0, Math.PI * 2);
-  ctx.fill();
-  const bg = ctx.createRadialGradient(118, 100, 10, 128, 124, 100);
-  bg.addColorStop(0, "#3b5568");
-  bg.addColorStop(1, "#1c2b3a");
-  ctx.fillStyle = bg;
-  ctx.beginPath();
-  ctx.arc(128, 124, 94, 0, Math.PI * 2);
-  ctx.fill();
+  // Alternate feet and reaching arms on each stride.
+  for (const side of [-1, 1]) {
+    const lift = side === stride ? 15 : 0;
+    ctx.fillStyle = "#18263c";
+    ctx.fillRect(112 + side * 27, 194, 32, 46 - lift);
+    ctx.fillStyle = "#432a25";
+    ctx.beginPath();
+    ctx.ellipse(128 + side * 31, 235 - lift, 25, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 23;
+    ctx.strokeStyle = "#273750";
+    ctx.beginPath();
+    ctx.moveTo(128 + side * 40, 165);
+    ctx.lineTo(128 + side * 91, 135 + lift * 2);
+    ctx.stroke();
+    ctx.fillStyle = KIND_SKIN[kind];
+    ctx.beginPath();
+    ctx.arc(128 + side * 91, 135 + lift * 2, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(128, 124, 94, 0, Math.PI * 2);
-  ctx.clip();
-
+  ctx.translate(0, -37);
   const wide = kind === "brute" ? 1.2 : 1;
   // shoulders
   ctx.fillStyle = kind === "runner" ? "#b91c1c" : kind === "brute" ? "#4c1d95" : kind === "caller" ? "#854d0e" : kind === "sneak" ? "#7c2d12" : "#475569";
@@ -357,7 +358,7 @@ function paintFoe(ctx: Ctx2D, kind: FoeKind, hp: number, maxHp: number, state: "
       ctx.stroke();
     }
   }
-  ctx.restore(); // clip
+  ctx.restore(); // body
 
   // hits left, for those that take more than one
   if (maxHp > 1) {
@@ -508,12 +509,18 @@ function paintBoard(ctx: Ctx2D, w: number, h: number): void {
     ctx.stroke();
   }
 
-  // the lawn, mown in a checker
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
-      ctx.fillStyle = (row + col) % 2 === 0 ? "#7ccf58" : "#6cbf4c";
-      ctx.fillRect(X(cellX(col) - CW / 2), Y(cellY(row) + CH / 2), CW * PX + 1, CH * PX + 1);
-    }
+  const lawn = ctx.createLinearGradient(0, top, 0, bottom);
+  lawn.addColorStop(0, "#28795a");
+  lawn.addColorStop(.38, "#83c94d");
+  lawn.addColorStop(.74, "#65b638");
+  lawn.addColorStop(1, "#377b34");
+  ctx.fillStyle = lawn;
+  ctx.fillRect(left, top, right - left, bottom - top);
+  for (let i=0; i<650; i++) {
+    ctx.fillStyle = r() < .5 ? "#22562212" : "#dcff961a";
+    ctx.beginPath();
+    ctx.ellipse(left + r()*(right-left), top+r()*(bottom-top), 12+r()*70, 5+r()*14, 0, 0, Math.PI*2);
+    ctx.fill();
   }
   // grass: short strokes, lighter and darker
   ctx.lineWidth = 2;
@@ -526,21 +533,6 @@ function paintBoard(ctx: Ctx2D, w: number, h: number): void {
     ctx.lineTo(gx + (r() - 0.5) * 5, gy - 5 - r() * 7);
     ctx.stroke();
   }
-  // lanes
-  ctx.strokeStyle = "rgba(255,255,255,0.4)";
-  ctx.lineWidth = 3;
-  if (typeof ctx.setLineDash === "function") ctx.setLineDash([14, 14]);
-  for (let c = 1; c < COLS; c++) {
-    ctx.beginPath();
-    ctx.moveTo(left + c * CW * PX, top);
-    ctx.lineTo(left + c * CW * PX, bottom);
-    ctx.stroke();
-  }
-  if (typeof ctx.setLineDash === "function") ctx.setLineDash([]);
-  ctx.strokeStyle = "rgba(30,70,26,0.9)";
-  ctx.lineWidth = 6;
-  ctx.strokeRect(left, top, right - left, bottom - top);
-
   // the vegetable patch
   const pTop = bottom + 10;
   const pBottom = Y(-5.3);
@@ -731,66 +723,7 @@ function paintText(ctx: Ctx2D, text: string, color: string): void {
   ctx.fillText(text, 384, 64);
 }
 
-function wrapText(ctx: Ctx2D, text: string, x: number, y: number, maxW: number, lineH: number): number {
-  const words = text.split(" ");
-  let line = "";
-  for (const word of words) {
-    const test = line ? line + " " + word : word;
-    if (line && ctx.measureText(test).width > maxW) {
-      ctx.fillText(line, x, y);
-      y += lineH;
-      line = word;
-    } else line = test;
-  }
-  if (line) ctx.fillText(line, x, y);
-  return y + lineH;
-}
-
-/** The card beside the board: who is who, and what each does on its turn. */
-function paintLegend(ctx: Ctx2D, w: number, h: number): void {
-  ctx.fillStyle = "rgba(22,34,46,0.9)";
-  rr(ctx, 4, 4, w - 8, h - 8, 10);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.18)";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.textAlign = "left";
-  ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "#fde68a";
-  ctx.font = "900 34px 'Avenir Next', 'Segoe UI', sans-serif";
-  ctx.fillText(L("VEM SKA DU SKJUTA?", "WHO DO YOU SHOOT?"), 30, 62);
-  ctx.fillStyle = "#cbd5e1";
-  ctx.font = "600 23px 'Avenir Next', 'Segoe UI', sans-serif";
-  let y = wrapText(ctx, L("Ett slag per tur. Riktningen väljer bana, längden väljer rad. Sedan går horden ett steg.", "One shot a turn. Your aim picks the lane, your distance the row. Then the horde takes a step."), 30, 100, w - 60, 30);
-  y += 6;
-  const rows: { kind?: FoeKind; pickup?: PickupKind; name: string; rule: string }[] = [
-    { kind: "walker", name: L("Vandrare", "Walker"), rule: L("En ruta per tur.", "One square a turn.") },
-    { kind: "runner", name: L("Springare", "Runner"), rule: L("Två rutor per tur – framme på halva tiden!", "Two squares a turn – there in half the time!") },
-    { kind: "brute", name: L("Bjässe", "Brute"), rule: L("Tål tre träffar. Går varannan tur.", "Takes three hits. Moves every other turn.") },
-    { kind: "sneak", name: L("Smygare", "Sneak"), rule: L("Gömmer sig i löven varannan tur – då går den inte att träffa.", "Hides in the leaves every other turn – it cannot be hit then.") },
-    { kind: "caller", name: L("Ropare", "Caller"), rule: L("Ropar in en ny vandrare varannan tur.", "Calls in another walker every second turn.") },
-    { pickup: "bomb", name: L("Bomb", "Bomb"), rule: L("Träffa den: allt på de nio rutorna runt om smäller.", "Hit it: everything on the nine squares round it goes up.") },
-    { pickup: "frost", name: L("Frost", "Frost"), rule: L("Träffa den: hela horden står still en tur.", "Hit it: the whole horde stands still for a turn.") },
-  ];
-  const rowH = (h - y - 26) / rows.length;
-  for (const row of rows) {
-    ctx.save();
-    ctx.translate(26, y + (rowH - 92) / 2);
-    if (row.kind) paintFoe(ctx, row.kind, row.kind === "brute" ? 3 : row.kind === "caller" ? 2 : 1, row.kind === "brute" ? 3 : row.kind === "caller" ? 2 : 1, "normal", 92);
-    else if (row.pickup) paintPickup(ctx, row.pickup, 92);
-    ctx.restore();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "800 28px 'Avenir Next', 'Segoe UI', sans-serif";
-    ctx.textAlign = "left";
-    ctx.fillText(row.name, 136, y + rowH / 2 - 14);
-    ctx.fillStyle = "#cbd5e1";
-    ctx.font = "600 21px 'Avenir Next', 'Segoe UI', sans-serif";
-    wrapText(ctx, row.rule, 136, y + rowH / 2 + 14, w - 136 - 28, 25);
-    y += rowH;
-  }
-}
-
-type Phase = "aim" | "flight" | "impact" | "enemy" | "over";
+type Phase = "aim" | "flight" | "impact" | "over";
 type View = { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; key: string; size: number; seed: number };
 type Tween = { t: number; dur: number; delay: number; step?: (k: number) => void; done?: () => void };
 
@@ -821,13 +754,13 @@ export class GardenBoardMode implements GameMode {
   private readonly textures = new Map<string, THREE.Texture | null>();
   private readonly foeViews = new Map<number, View>();
   private readonly pickupViews = new Map<number, View>();
-  private ghosts: View[] = [];
+
   private readonly carrots: View[] = [];
   private readonly ball: View;
   private readonly ballShadow: View;
   private readonly urgentRing: View;
   private readonly landRing: View;
-  private legend: View | null = null;
+  private hintIn = 0;
   private tweens: Tween[] = [];
   private clock = 0;
   private shake = 0;
@@ -869,10 +802,8 @@ export class GardenBoardMode implements GameMode {
     this.urgentRing.mesh.visible = false;
     this.landRing.mesh.visible = false;
     this.world.add(this.ballShadow.mesh, this.ball.mesh, this.urgentRing.mesh, this.landRing.mesh);
-    this.buildLegend();
     this.unsubLocale = onLocaleChange(() => {
-      this.buildLegend();
-      if (this.phase === "aim") this.announceTurn();
+      if (this.phase === "aim") this.updateAimHint();
     });
   }
 
@@ -892,34 +823,19 @@ export class GardenBoardMode implements GameMode {
     return { mesh, mat, key: "", size: w, seed: Math.random() * 10 };
   }
 
-  private foeTexture(f: Pick<Foe, "kind" | "hp" | "maxHp" | "hidden" | "frozen">): { key: string; tex: THREE.Texture | null } {
+  private foeTexture(f: Pick<Foe, "kind" | "hp" | "maxHp" | "hidden" | "frozen">, stride = 1): { key: string; tex: THREE.Texture | null } {
     const state = f.hidden ? "hidden" : f.frozen ? "frozen" : "normal";
-    const key = "foe-" + f.kind + "-" + f.hp + "-" + state;
-    return { key, tex: this.tex(key, 256, 256, (c) => paintFoe(c, f.kind, f.hp, f.maxHp, state)) };
+    const key = "foe-" + f.kind + "-" + f.hp + "-" + state + stride;
+    return { key, tex: this.tex(key, 256, 256, (c) => paintFoe(c, f.kind, f.hp, f.maxHp, state, stride)) };
   }
 
   private setFoeLook(v: View, f: Foe): void {
-    const { key, tex } = this.foeTexture(f);
+    const { key, tex } = this.foeTexture(f, !f.frozen && Math.sin(f.age * (f.kind === "runner" ? 9 : 6) + v.seed) < 0 ? -1 : 1);
     if (v.key === key) return;
     v.key = key;
     v.mat.map = tex;
     v.mat.color.set(tex ? 0xffffff : new THREE.Color(KIND_RIM[f.kind]).getHex());
     v.mat.needsUpdate = true;
-  }
-
-  private buildLegend(): void {
-    if (this.legend) {
-      this.world.remove(this.legend.mesh);
-      this.legend.mat.map?.dispose();
-      this.legend.mat.dispose();
-    }
-    const w = 4.25;
-    const h = 8.6;
-    const tex = canvasTexture(Math.round(w * PX), Math.round(h * PX), (c) => paintLegend(c, Math.round(w * PX), Math.round(h * PX)));
-    this.legend = this.sprite(tex, 0x16222e, w, h, 1);
-    this.legend.mesh.position.set(-(COLS * CW) / 2 - 0.9 - w / 2, 0.55, 0);
-    this.legend.mesh.visible = tex !== null;
-    this.world.add(this.legend.mesh);
   }
 
   private popup(text: string, color: string, x: number, y: number, size = 2.6): void {
@@ -971,7 +887,7 @@ export class GardenBoardMode implements GameMode {
     for (const f of this.board.foes) {
       let v = this.foeViews.get(f.id);
       if (!v) {
-        v = this.sprite(null, 0xffffff, 0.94, 0.94, 4);
+        v = this.sprite(null, 0xffffff, 2.65, 2.65, 4);
         this.foeViews.set(f.id, v);
         this.world.add(v.mesh);
         if (placeNew) v.mesh.position.set(cellX(f.col), cellY(f.row), 0);
@@ -1004,21 +920,6 @@ export class GardenBoardMode implements GameMode {
     });
   }
 
-  /** The arrivals waiting above the board: who comes on next turn, and in which lane. */
-  private showIncoming(): void {
-    for (const g of this.ghosts) this.fadeOut(g, 0.15, 0);
-    this.ghosts = [];
-    for (const a of this.board.incoming) {
-      const hp = a.kind === "brute" ? 3 : a.kind === "caller" ? 2 : 1;
-      const { tex } = this.foeTexture({ kind: a.kind, hp, maxHp: hp, hidden: false, frozen: false });
-      const g = this.sprite(tex, new THREE.Color(KIND_RIM[a.kind]).getHex(), 0.7, 0.7, 3);
-      g.mat.opacity = 0.62;
-      g.mesh.position.set(cellX(a.col), PREVIEW_Y + 0.02, 0);
-      this.world.add(g.mesh);
-      this.ghosts.push(g);
-    }
-  }
-
   private showHearts(): void {
     this.carrots.forEach((c, i) => {
       c.mesh.visible = i < this.board.hearts;
@@ -1032,6 +933,7 @@ export class GardenBoardMode implements GameMode {
   }
 
   restart(seed?: number): void {
+    this.hintIn = 0;
     this.seedBase = seed ?? ((this.seedBase * 48271 + 11) % 2147483647 || 1);
     this.board = new GardenBoard(this.seedBase);
     for (const v of this.foeViews.values()) {
@@ -1051,11 +953,11 @@ export class GardenBoardMode implements GameMode {
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
     this.syncViews();
-    this.showIncoming();
+
     this.showHearts();
     this.placeBallOnTee();
     this.phase = "aim";
-    this.announceTurn();
+    this.updateAimHint();
   }
 
   private placeBallOnTee(): void {
@@ -1066,10 +968,10 @@ export class GardenBoardMode implements GameMode {
     this.ballShadow.mesh.scale.setScalar(0.3);
   }
 
-  /** The call-out for the turn: where the game stands and which one to shoot, with the numbers that hit it. */
-  private announceTurn(): void {
+  /** The live distance and direction of the highest priority target. */
+  private updateAimHint(): void {
     const b = this.board;
-    const head = L("Nivå ", "Level ") + b.level + L(" · Tur ", " · Turn ") + (b.turn + 1);
+    const head = L("Nivå ", "Level ") + b.level + "   •   " + b.score + " p";
     const f = b.mostUrgent();
     if (!f) {
       this.urgentRing.mesh.visible = false;
@@ -1079,12 +981,22 @@ export class GardenBoardMode implements GameMode {
     const aim = GardenBoard.aimOf(f);
     const dir = aim.directionDeg === 0 ? L("rakt fram", "straight") : Math.abs(aim.directionDeg) + "° " + (aim.directionDeg < 0 ? L("vänster", "left") : L("höger", "right"));
     this.urgentRing.mesh.visible = true;
-    this.urgentRing.mesh.position.set(cellX(f.col), cellY(f.row), 0);
-    this.ctx.setHint(head + L(" — skjut först: ", " — shoot first: ") + L(FOE_NAME[f.kind][0], FOE_NAME[f.kind][1]) + " · " + aim.carryM + " m · " + dir);
+    this.urgentRing.mesh.position.copy(this.foeViews.get(f.id)!.mesh.position);
+    this.ctx.setHint(head + L(" — skjut först: ", " — shoot first: ") + L(FOE_NAME[f.kind][0], FOE_NAME[f.kind][1]) + " · " + Math.max(10, Math.round(aim.carryM)) + " m · " + dir);
   }
 
   gates(): { ready: boolean; shot: boolean } {
     return { ready: true, shot: this.phase === "aim" };
+  }
+
+  onCanvasPointer(event: PointerEvent): boolean {
+    const rect = this.ctx.renderer.domElement.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) / rect.width - 0.5) * (COLS * CW + 1.3);
+    const y = (0.5 - (event.clientY - rect.top) / rect.height) * 2 * VIEW_HALF_H - this.world.position.y;
+    const col = x / CW + (COLS - 1) / 2;
+    const row = (y - ROW0_Y) / CH;
+    if (row >= -1 && row <= ROWS + 1) this.playShot({col, row});
+    return true;
   }
 
   onBallReady(_event: BallReadyEvent): void {}
@@ -1111,25 +1023,13 @@ export class GardenBoardMode implements GameMode {
     this.phase = "flight";
     this.kids = getPlayerProfile() === "kids";
     this.urgentRing.mesh.visible = false;
-    const res = this.board.resolveShot(cell, this.kids ? 2 : 1);
-    this.lastResult = res;
+
     this.ctx.setHint("");
     this.audio.whoosh();
-    if (data) {
-      this.ctx.showStats({
-        shotLabel: L("Tur ", "Turn ") + (this.board.turn + 1),
-        measured: data.measured,
-        distanceM: Math.round(data.carry),
-        ballSpeedMs: data.ballSpeedMs,
-        launchAngleDeg: (data.launchAngle * 180) / Math.PI,
-        scoreLabel: L("Poäng", "Score"),
-        scoreValue: String(this.board.score),
-      });
-    }
     // the ball: up off the tee (it grows as it climbs) and down on its square
     const tx = cell ? cellX(cell.col) : TEE_X + Math.sin(data?.direction ?? 0) * 0.5;
     const ty = cell ? cellY(cell.row) : TEE_Y + 0.55;
-    const dur = cell ? 0.55 + cell.row * 0.05 : 0.3;
+    const dur = cell ? 0.22 + cell.row * 0.017 : 0.3;
     this.tween(dur, (k) => {
       const x = TEE_X + (tx - TEE_X) * k;
       const y = TEE_Y + (ty - TEE_Y) * k;
@@ -1138,14 +1038,29 @@ export class GardenBoardMode implements GameMode {
       this.ball.mesh.scale.setScalar(0.34 * (1 + lift * 1.5));
       this.ballShadow.mesh.position.set(x + 0.05 + lift * 0.25, y - 0.06 - lift * 0.3, 0);
       this.ballShadow.mesh.scale.setScalar(0.3 * (1 + lift * 0.9));
-    }, () => this.landed(res, tx, ty));
+    }, () => {
+      if (this.phase === "over") return;
+      this.lastResult = this.board.resolveShot(cell, this.kids ? 2 : 1);
+      if (data) {
+        this.ctx.showStats({
+          shotLabel: L("Slag ", "Shot ") + this.board.shots,
+          measured: data.measured,
+          distanceM: Math.round(data.carry),
+          ballSpeedMs: data.ballSpeedMs,
+          launchAngleDeg: (data.launchAngle * 180) / Math.PI,
+          scoreLabel: L("Poäng", "Score"),
+          scoreValue: String(this.board.score),
+        });
+      }
+      this.landed(this.lastResult, tx, ty);
+    });
   }
 
   private landed(res: ShotResult, x: number, y: number): void {
     this.phase = "impact";
     this.landRing.mesh.visible = true;
     this.landRing.mesh.position.set(x, y, 0);
-    this.tween(0.5, (k) => {
+    this.tween(0.14, (k) => {
       this.landRing.mesh.scale.setScalar(0.4 + ease(k) * 0.7);
       this.landRing.mat.opacity = 1 - k;
     }, () => {
@@ -1157,7 +1072,7 @@ export class GardenBoardMode implements GameMode {
       this.audio.bounce();
       const bx = cellX(struck.col);
       const by = cellY(struck.row);
-      this.tween(0.22, (k) => {
+      this.tween(0.1, (k) => {
         const lift = Math.sin(k * Math.PI);
         this.ball.mesh.position.set(x + (bx - x) * k, y + (by - y) * k + lift * 0.18, 0);
         this.ball.mesh.scale.setScalar(0.34 * (1 + lift * 0.5));
@@ -1190,7 +1105,8 @@ export class GardenBoardMode implements GameMode {
       const v = this.foeViews.get(f.id);
       if (!v) continue;
       this.foeViews.delete(f.id);
-      this.burst(v.mesh.position.x, v.mesh.position.y);
+      this.burst(v.mesh.position.x, v.mesh.position.y, 3);
+      this.shake = .19;
       this.fadeOut(v, 0.3, 0.6);
     }
     if (res.killed.length) {
@@ -1212,70 +1128,48 @@ export class GardenBoardMode implements GameMode {
       });
     }
     this.syncViews();
-    this.tween(0.7, undefined, () => this.hordeTurn());
-  }
-
-  /** The horde's step, played out: they move, the new ones come on, the next ones show. */
-  private hordeTurn(): void {
-    this.phase = "enemy";
-    const before = this.board.level;
-    const step = this.board.enemyStep();
-    this.ctx.setHint(L("Hordens tur …", "The horde moves …"));
-    if (step.moves.length) this.sfx("zombieDance");
-    for (const m of step.moves) {
-      const v = this.foeViews.get(m.id);
-      if (!v) continue;
-      const fx = v.mesh.position.x;
-      const fy = v.mesh.position.y;
-      const breach = m.to.row < 0;
-      const ty = breach ? PATCH_Y : cellY(m.to.row);
-      const hops = Math.max(1, m.from.row - Math.max(m.to.row, -1));
-      this.tween(0.5, (k) => {
-        const e = ease(k);
-        v.mesh.position.set(fx, fy + (ty - fy) * e + Math.abs(Math.sin(k * Math.PI * hops)) * 0.12, 0);
-      }, () => {
-        if (!breach) return;
-        this.foeViews.delete(m.id);
-        this.fadeOut(v, 0.3, -0.3);
-        this.popup(L("−1 MOROT", "−1 CARROT"), "#f87171", fx, PATCH_Y + 0.5);
-        this.shake = 0.3;
-        this.audio.collapse();
-        this.showHearts();
-      });
-    }
-    // the arrivals walk on from the row above the board
-    for (const f of step.spawned) {
-      const v = this.sprite(null, 0xffffff, 0.94, 0.94, 4);
-      this.setFoeLook(v, f);
-      this.foeViews.set(f.id, v);
-      this.world.add(v.mesh);
-      v.mesh.position.set(cellX(f.col), PREVIEW_Y, 0);
-      v.mesh.scale.setScalar(0.7);
-      this.tween(0.5, (k) => {
-        v.mesh.position.y = PREVIEW_Y + (cellY(f.row) - PREVIEW_Y) * ease(k);
-        v.mesh.scale.setScalar(0.7 + 0.24 * k);
-      });
-    }
-    for (const g of this.ghosts) this.fadeOut(g, 0.2, 0);
-    this.ghosts = [];
-    this.tween(0.55, undefined, () => {
-      this.syncViews();
-      this.showIncoming();
-      this.showHearts();
-      if (step.levelCleared) {
-        this.audio.podiumFanfare();
-        this.popup(L("NIVÅ ", "LEVEL ") + before + L(" KLAR! +", " CLEARED! +") + 100 * before, "#86efac", 0, 0.6, 6.4);
-      }
-    });
-    this.tween(step.levelCleared ? 1.6 : 0.85, undefined, () => {
-      if (this.board.over) {
-        this.finish();
-        return;
-      }
+    this.tween(.15, undefined, () => {
+      if (this.phase === "over") return;
       this.placeBallOnTee();
       this.phase = "aim";
-      this.announceTurn();
+      this.updateAimHint();
     });
+  }
+
+  private march(dt: number): void {
+    const b = this.board;
+    const level = b.level;
+    const events = b.advance(dt);
+    for (const f of events.breached) {
+      const v = this.foeViews.get(f.id);
+      if (v) this.fadeOut(v, .3, -.5);
+      this.foeViews.delete(f.id);
+      this.popup(L("−1 MOROT", "−1 CARROT"), "#ff9282", cellX(f.col), PATCH_Y + 1);
+      this.shake = .32;
+      this.audio.collapse();
+    }
+    if (events.levelCleared) {
+      this.audio.podiumFanfare();
+      this.popup(L("NIVÅ ", "LEVEL ") + level + L(" KLAR!", " CLEARED!"), "#fff780", 0, .6, 6);
+    }
+    if (events.spawned.length) this.sfx("zombieDance");
+    this.showHearts();
+    this.syncViews();
+    if (b.over) { this.finish(); return; }
+    for (const f of b.foes) {
+      const v = this.foeViews.get(f.id)!;
+      const gait = f.age * (f.kind === "runner" ? 9 : 6) + v.seed;
+      const size = (f.kind === "brute" ? 3.4 : 3.04) - f.row * .085;
+      v.mesh.scale.setScalar(size);
+      v.mesh.position.set(cellX(f.col) + Math.sin(gait * .38) * .32, cellY(f.row) + Math.abs(Math.sin(gait)) * .1, 0);
+      v.mesh.rotation.z = Math.cos(gait) * .095;
+      v.mesh.renderOrder = 4 + (9 - f.row) * .1;
+    }
+    this.hintIn -= dt;
+    if (this.phase === "aim" && this.hintIn <= 0) {
+      this.hintIn = .25;
+      this.updateAimHint();
+    }
   }
 
   private finish(): void {
@@ -1317,13 +1211,11 @@ export class GardenBoardMode implements GameMode {
     }
     this.tweens = [...keep, ...this.tweens];
 
-    // the pieces breathe a little; the one to shoot first is ringed
-    for (const v of this.foeViews.values()) v.mesh.rotation.z = Math.sin(this.clock * 2.2 + v.seed) * 0.05;
+    if (this.phase !== "over") this.march(step);
     for (const v of this.pickupViews.values()) v.mesh.rotation.z = Math.sin(this.clock * 1.6 + v.seed) * 0.12;
-    for (const g of this.ghosts) g.mesh.position.y = PREVIEW_Y + 0.02 + Math.sin(this.clock * 3 + g.seed) * 0.05;
     if (this.urgentRing.mesh.visible) {
       this.urgentRing.mesh.rotation.z = -this.clock * 0.8;
-      this.urgentRing.mesh.scale.setScalar(1.08 + Math.sin(this.clock * 5) * 0.06);
+      this.urgentRing.mesh.scale.setScalar(2.88 + Math.sin(this.clock * 5) * 0.06);
     }
     this.shake = Math.max(0, this.shake - step * 1.6);
     this.camera.position.set(Math.sin(this.clock * 61) * this.shake * 0.18, Math.cos(this.clock * 53) * this.shake * 0.18, 5);
@@ -1333,14 +1225,14 @@ export class GardenBoardMode implements GameMode {
     renderer.render(this.scene, this.camera);
   }
 
-  resize(width: number, height: number): void {
-    // the whole board and the card beside it always fit
-    const aspect = width / Math.max(height, 1);
-    const halfH = Math.max(VIEW_HALF_H, 9.72 / Math.max(aspect, 0.1));
+  resize(_width: number, _height: number): void {
+    // Fit all five lanes to the viewport.
+
+    const halfH = VIEW_HALF_H;
     this.camera.top = halfH;
     this.camera.bottom = -halfH;
-    this.camera.left = -halfH * aspect;
-    this.camera.right = halfH * aspect;
+    this.camera.left = -(COLS * CW + 1.3) / 2;
+    this.camera.right = (COLS * CW + 1.3) / 2;
     this.camera.updateProjectionMatrix();
   }
 

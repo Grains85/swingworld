@@ -1,7 +1,5 @@
 import * as THREE from "three";
 import { L } from "../../i18n/index";
-import { createSkyDome } from "../../render/sky";
-import { createHorizonCylinder } from "./proArenaAssets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -145,9 +143,9 @@ export class BlocksMode implements GameMode {
   aimTargetPos: THREE.Vector3 | null = null;
   aimDistanceM: number | null = null;
 
-  private skyDome: THREE.Mesh | null = null;
+  private backdrop: THREE.Texture<HTMLImageElement> | null = null;
+  private readonly viewDirection = new THREE.Vector3();
   private rangeProps: THREE.Group | null = null;
-  private horizonPanorama: THREE.Mesh | null = null;
   private readonly hemiLight = new THREE.HemisphereLight(0xfff8e8, 0x3f6e34, 1.15);
   private readonly sunLight = new THREE.DirectionalLight(0xfff1cc, 1.75);
 
@@ -330,16 +328,6 @@ export class BlocksMode implements GameMode {
     const rimLight = new THREE.DirectionalLight(0xaad6ff, 0.45);
     rimLight.position.set(-45, 34, -40);
     this.scene.add(this.hemiLight, this.sunLight, this.sunLight.target, rimLight);
-    // Distant horizon skirt so range terrain edge blends seamlessly into panoramic sky
-    const horizonSkirt = new THREE.Mesh(
-      new THREE.RingGeometry(48, 210, 48),
-      new THREE.MeshStandardMaterial({ color: 0x3f6e34, roughness: 0.96, metalness: 0.0 }),
-    );
-    horizonSkirt.rotation.x = -Math.PI / 2;
-    horizonSkirt.position.set(0, -4.5, -65);
-    horizonSkirt.visible = false;
-    this.scene.add(horizonSkirt);
-
     this.scene.add(
       this.world.group,
       this.debrisMesh,
@@ -374,46 +362,20 @@ export class BlocksMode implements GameMode {
     const fogFar = this.playMode === "open" ? 245 : 440;
     this.scene.fog = new THREE.Fog(theme.fogColor, fogNear, fogFar);
 
-    if (this.skyDome) {
-      this.scene.remove(this.skyDome);
-      this.skyDome.geometry.dispose();
-      const mat = this.skyDome.material;
-      if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-      else mat.dispose();
+    this.backdrop?.dispose();
+    this.backdrop = null;
+    if (typeof Image !== "undefined") {
+      const landscape = {
+        "gron-borg": "forest",
+        "oken-pyramider": "desert",
+        isrike: "ice",
+        lavaborg: "lava",
+      }[theme.id];
+      const texture = new THREE.TextureLoader().load(`/assets/arenas/blocks-${landscape}.webp`);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.MirroredRepeatWrapping;
+      this.backdrop = texture;
     }
-    this.skyDome = createSkyDome(theme.skyTop, theme.skyHorizon, theme.skyBottom);
-    this.scene.add(this.skyDome);
-
-    if (this.horizonPanorama) {
-      this.scene.remove(this.horizonPanorama);
-      this.horizonPanorama.geometry.dispose();
-      const hmat = this.horizonPanorama.material;
-      if (Array.isArray(hmat)) hmat.forEach((m) => m.dispose());
-      else hmat.dispose();
-    }
-    const horizonUrl =
-      theme.id === "oken-pyramider"
-        ? "/assets/arenas/dust2-desert-horizon.webp"
-        : theme.id === "lavaborg"
-          ? "/assets/arenas/lost-temple-horizon.webp"
-          : "/assets/arenas/blocks-fantasy-horizon.webp";
-    const horizonRadius = this.playMode === "open" ? 245 : 365;
-    const horizonHeight = this.playMode === "open" ? 132 : 255;
-    this.horizonPanorama = createHorizonCylinder({
-      url: horizonUrl,
-      radius: horizonRadius,
-      height: horizonHeight,
-      bottomY: -34,
-      repeatX: 2,
-      fallbackColor: theme.fogColor,
-      fog: false,
-    });
-    if (theme.id === "isrike") {
-      (this.horizonPanorama.material as THREE.MeshBasicMaterial).color.setHex(0xbde4ff);
-    } else if (theme.id === "lavaborg") {
-      (this.horizonPanorama.material as THREE.MeshBasicMaterial).color.setHex(0xffb899);
-    }
-    this.scene.add(this.horizonPanorama);
 
     this.hemiLight.color.setHex(theme.hemiSky);
     this.hemiLight.groundColor.setHex(theme.hemiGround);
@@ -464,7 +426,6 @@ export class BlocksMode implements GameMode {
     this.sunLight.position.set(cx + theme.sunPos[0], theme.sunPos[1] * (isOpen ? 1 : 1.35), cz + theme.sunPos[2]);
     this.sunLight.target.position.set(cx, 4, cz);
     this.sunLight.target.updateMatrixWorld();
-    if (this.horizonPanorama) { this.horizonPanorama.position.x = cx; this.horizonPanorama.position.z = cz; }
   }
 
   private syncBlockList(): void {
@@ -499,6 +460,8 @@ export class BlocksMode implements GameMode {
   }
 
   rebuild(): void {
+    this.lastStats = null;
+    this.ctx.showStats(null);
     const theme = getWorldTheme(this.worldIndex);
     this.world.generate(theme.id, this.playMode);
     this.applyThemeAtmosphere();
@@ -681,10 +644,10 @@ export class BlocksMode implements GameMode {
     const fwdX = Math.sin(this.aimYaw);
     const fwdZ = -Math.cos(this.aimYaw);
     const isOpen = this.playMode === "open";
-    const distBack = isOpen ? 13.8 : 10.6;
+    const distBack = isOpen ? 17.5 : 14.5;
     const camHeight = isOpen ? 8.0 : 5.8;
     const lookDist = isOpen ? 44 : 68;
-    const lookHeight = isOpen ? 4.2 : 5.4;
+    const lookHeight = isOpen ? 2.8 : 4.4;
     const baseY = Math.max(this.liePos.y, this.world.teeSurface * this.world.voxelSize);
     const camX = this.liePos.x - fwdX * distBack;
     const camZ = this.liePos.z - fwdZ * distBack;
@@ -1355,9 +1318,6 @@ export class BlocksMode implements GameMode {
       this.camera.position.add(shakeOff);
     }
 
-    if (this.skyDome) {
-      this.skyDome.position.copy(this.camera.position);
-    }
   }
 
   private announceShotResult(): void {
@@ -1553,6 +1513,21 @@ export class BlocksMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaaHandle.ensure(renderer);
+    // Cover the viewport without stretching. Four mirrored panels meet at the yaw seam.
+    const texture = this.backdrop;
+    if (texture?.image?.width) {
+      const aspect = texture.image.width / texture.image.height;
+      const scale = this.camera.aspect / aspect;
+      const direction = this.camera.getWorldDirection(this.viewDirection);
+      const yaw = Math.atan2(direction.x, -direction.z);
+      texture.repeat.set(Math.min(1, scale), Math.min(1, 1 / scale));
+      texture.offset.set(
+        (1 - texture.repeat.x) / 2 + 2 * yaw / Math.PI,
+        (1 - texture.repeat.y) / 2,
+      );
+      this.scene.background = texture;
+      this.scene.backgroundIntensity = 1;
+    }
     renderer.render(this.scene, this.camera);
   }
 
@@ -1562,6 +1537,7 @@ export class BlocksMode implements GameMode {
   }
 
   dispose(): void {
+    this.backdrop?.dispose();
     this.stopVillage();
     this.aaaHandle.dispose();
     this.hud.dispose();

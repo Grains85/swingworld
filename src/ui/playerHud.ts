@@ -43,6 +43,17 @@ const CSS = `
 .sw-banner .sw-icon .sw-art-emoji { font-size: clamp(3.6rem, 6vw, 6rem); line-height: clamp(4.4rem, 7vw, 7rem); text-align: center; }
 .sw-banner strong { display: block; font-size: clamp(.9rem, 1.1vw, 1.15rem); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #ffd257; }
 .sw-banner p { margin: 2px 0 0; font-size: clamp(1.3rem, 2vw, 2.1rem); font-weight: 800; }
+/* Leave the sight line to the target clear while a reward is shown. */
+@media (min-width: 760px) {
+  .sw-banner { left: 16px; top: auto; bottom: 17%; transform: translateY(10px);
+    padding: 9px 14px; gap: 10px; max-width: 29vw; border-radius: 9px; }
+  .sw-banner.show { transform: none; }
+  .sw-banner strong { font-size: clamp(10px, .85vw, 15px); }
+  .sw-banner p { font-size: clamp(14px, 1.15vw, 21px); }
+  .sw-banner .sw-icon { font-size: 28px; }
+  .sw-banner .sw-icon .sw-art { width: 44px; height: 44px; }
+  .sw-banner .sw-icon .sw-art-emoji { font-size: 32px; line-height: 44px; }
+}
 .sw-book { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 10, 20, .72); pointer-events: auto; }
 .sw-book.show { display: flex; }
 .sw-book-panel { width: min(1560px, calc(100% - 48px)); max-height: calc(100% - 48px); overflow: auto; padding: 26px 30px; border-radius: 20px;
@@ -184,6 +195,15 @@ export class PlayerHud {
     this.card.classList.add("show");
     if (this.cardTimer !== null) window.clearTimeout(this.cardTimer);
     this.cardTimer = window.setTimeout(() => this.card?.classList.remove("show"), CARD_MS);
+  }
+
+  clearNotifications(): void {
+    if (this.cardTimer !== null) window.clearTimeout(this.cardTimer);
+    if (this.bannerTimer !== null) window.clearTimeout(this.bannerTimer);
+    this.cardTimer = this.bannerTimer = null;
+    this.banners.length = 0;
+    this.card?.classList.remove("show");
+    this.banner?.classList.remove("show");
   }
 
   private queue(b: Banner): void {

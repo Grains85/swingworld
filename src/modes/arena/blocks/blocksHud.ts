@@ -122,6 +122,34 @@ export class BlocksHud {
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
         pointer-events: none;
       }
+      @media (max-width: 1000px) {
+        .blocks-hud-bar { left: 8px; max-width: 44vw; }
+        .blocks-hud-group { flex-wrap: wrap; }
+        .blocks-hud-btn { font-size: 10px; padding: 5px 6px; }
+        .blocks-hud-compass { flex-wrap: wrap; font-size: 11px; }
+      }
+      body:has(#ui[data-mode="blocks"]) .sw-card { bottom: 7%; }
+      @media (max-width: 760px) {
+        body:has(#ui[data-mode="blocks"]) .sw-card {
+          bottom: 13%; zoom: .76;
+        }
+        body:has(#ui[data-mode="blocks"]) .sw-banner {
+          top: auto; bottom: 19%; width: max-content; max-width: 85vw;
+          padding: 6px 12px; gap: 8px; border-radius: 8px;
+        }
+        .sw-banner .sw-icon { font-size: 22px; }
+        .sw-banner strong { font-size: 10px; }
+        .sw-banner p { font-size: 13px; }
+        #ui[data-mode="blocks"] .hint {
+          top: auto; bottom: 54px; width: 92vw; font-size: 13px; padding: 6px;
+        }
+        #ui[data-mode="blocks"] .gf-frame { zoom: .73; }
+        .blocks-hud-aim { display: none; }
+      }
+      @media (max-width: 470px) {
+        #ui[data-mode="blocks"] .gf-frame { zoom: .62; }
+        .blocks-hud-bar { zoom: .86; max-width: 49vw; }
+      }
     `;
     document.head.appendChild(style);
     this.styleEl = style;

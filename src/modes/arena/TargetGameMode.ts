@@ -25,6 +25,7 @@ import {
   type CountrysideHandle, type StadiumHandle,
 } from "../shared/aaaVisuals";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
+import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import { getMowedTurfTextures, getSoftGlowTexture, getStadiumTurfTextures } from "../shared/proceduralTextures";
 import type { GameMode, ModeContext } from "../types";
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
@@ -59,6 +60,8 @@ export class TargetGameMode implements GameMode {
   private readonly ctx: ModeContext;
   private readonly aaa;
   private readonly fx = new AaaFxSystem(180);
+  /** The trophies the players have found, on a board to the left of the target. */
+  private trophies: FindBoard | null = null;
   private readonly shake = new CameraShake();
   private readonly ball = createGolfBall(0.085);
   private readonly ballShadow = createContactShadow(0.2, 0.5);
@@ -113,6 +116,13 @@ export class TargetGameMode implements GameMode {
     (this.readyRing.material as THREE.MeshBasicMaterial).opacity = 0.3;
     this.readyRing.position.set(0, 0.016, 0);
     this.scene.add(this.ball, this.ballShadow, this.tee, this.readyRing, this.trail.line, this.fx.group);
+    this.trophies = buildFindBoard("trophies", { width: variant === "bullseye" ? 3.2 : 2.5 });
+    if (this.trophies) {
+      if (variant === "bullseye") this.trophies.group.position.set(-7.4, 0, -13);
+      else this.trophies.group.position.set(-6.1, 0, WALL_Z + 0.4);
+      this.trophies.group.rotation.y = 0.3;
+      this.scene.add(this.trophies.group);
+    }
     this.resetBall();
   }
 
@@ -466,7 +476,7 @@ export class TargetGameMode implements GameMode {
     }
 
     // nine panes of glass, each with a faint target ring; behind each, the neon mark it becomes
-    const glass = new THREE.MeshPhysicalMaterial({ color: 0xd4f1ff, roughness: 0.03, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.2, envMapIntensity: 1.8, side: THREE.DoubleSide, depthWrite: false });
+    const glass = new THREE.MeshPhysicalMaterial({ color: 0x073354, roughness: 0.22, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.84, envMapIntensity: 0.35, side: THREE.DoubleSide, depthWrite: false });
     // the sheen of glass: light lying across the pane in slanted bands
     let sheen: THREE.CanvasTexture | null = null;
     if (typeof document !== "undefined") {
@@ -493,8 +503,8 @@ export class TargetGameMode implements GameMode {
         sheen.colorSpace = THREE.SRGBColorSpace;
       }
     }
-    const sheenMat = new THREE.MeshBasicMaterial({ map: sheen, transparent: true, opacity: sheen ? 1 : 0, depthWrite: false, side: THREE.DoubleSide });
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+    const sheenMat = new THREE.MeshBasicMaterial({ map: sheen, transparent: true, opacity: sheen ? 0.48 : 0, depthWrite: false, side: THREE.DoubleSide });
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x83efff, transparent: true, opacity: 0.93, side: THREE.DoubleSide, depthWrite: false });
     // neon: brighter than white, so the bloom of the picture makes it glow
     const xMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(X_NEON).multiplyScalar(2.4), toneMapped: false });
     const oMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(O_NEON).multiplyScalar(2.4), toneMapped: false });
@@ -892,6 +902,7 @@ export class TargetGameMode implements GameMode {
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();
+    this.trophies?.dispose();
     disposeObject3D(this.scene);
   }
 }

@@ -1,12 +1,4 @@
-/**
- * Trädgårdskriget as a board game: the rules, with nothing drawn.
- *
- * The lawn is a board of 5 lanes by 8 rows. A golf shot lands on one square: the lane is where it
- * was aimed (6 degrees a lane), the row how far it carried (20 m a row). The horde comes down the
- * board one turn at a time, after every shot, and each kind moves by its own rule — so every turn
- * the question is which one to shoot. Whatever reaches the vegetable patch eats a carrot.
- */
-
+// Continuous lawn coordinates: one vertical unit represents 20 metres.
 export const COLS = 5;
 export const ROWS = 8;
 /** Metres of carry per row: row 0 is the 20 m row, row 7 the 160 m row. */
@@ -15,13 +7,6 @@ export const ROW_M = 20;
 export const LANE_DEG = 6;
 export const MAX_HEARTS = 5;
 
-/**
- * walker  one square a turn
- * runner  two squares a turn — it is at the patch in half the time
- * brute   one square every other turn, takes three hits
- * sneak   one square a turn, and hides every other turn (a hidden one cannot be hit)
- * caller  one square every other turn, and calls another walker onto the board every second turn
- */
 export type FoeKind = "walker" | "runner" | "brute" | "sneak" | "caller";
 export type PickupKind = "bomb" | "frost";
 
@@ -32,7 +17,7 @@ export type Foe = {
   row: number;
   hp: number;
   maxHp: number;
-  /** Turns it has been on the board (what its every-other-turn rules count). */
+  /** Seconds spent walking. */
   age: number;
   hidden: boolean;
   frozen: boolean;
@@ -58,12 +43,9 @@ export type ShotResult = {
 };
 
 export type StepResult = {
-  moves: { id: number; from: Cell; to: Cell }[];
-  /** Those that walked into the patch this turn (each ate a carrot). */
+  /** Those that walked into the patch (each ate a carrot). */
   breached: Foe[];
   spawned: Foe[];
-  called: Arrival[];
-  crushed: Pickup[];
   newPickup: Pickup | null;
   levelCleared: boolean;
 };
@@ -71,38 +53,23 @@ export type StepResult = {
 const HP: Record<FoeKind, number> = { walker: 1, runner: 1, brute: 3, sneak: 1, caller: 2 };
 const POINTS: Record<FoeKind, number> = { walker: 10, runner: 20, brute: 30, sneak: 25, caller: 40 };
 
-/** Squares a foe covers on its next move (0 when it is not its turn to move). */
-export function stride(f: Pick<Foe, "kind" | "age" | "frozen">): number {
-  if (f.frozen) return 0;
-  if (f.kind === "runner") return 2;
-  if (f.kind === "brute" || f.kind === "caller") return f.age % 2 === 1 ? 1 : 0;
-  return 1;
-}
-
-/** Turns until a foe walks into the patch if nothing stops it. */
-export function turnsToBreach(f: Foe): number {
-  let row = f.row;
-  let age = f.age;
-  let frozen = f.frozen;
-  for (let t = 1; t <= 40; t++) {
-    row -= stride({ kind: f.kind, age, frozen });
-    frozen = false;
-    age += 1;
-    if (row < 0) return t;
-  }
-  return 99;
+const speed = { walker: .29, runner: .49, brute: .19, sneak: .33, caller: .21 };
+function velocity(f: Foe) {
+  return speed[f.kind] * (.92 + (f.id % 5) * .04);
 }
 
 export class GardenBoard {
   level = 1;
-  turn = 0;
+  private wave = 0;
+  private spawnIn = 1.8;
+  private freeze = 0;
   hearts = MAX_HEARTS;
   score = 0;
   kills = 0;
   shots = 0;
   foes: Foe[] = [];
   pickups: Pickup[] = [];
-  /** Who comes onto the top row at the end of this turn (shown on the board so it can be planned for). */
+  /** Who comes onto the top row at the next wave. */
   incoming: Arrival[] = [];
   private queue: Arrival[][] = [];
   private nextId = 1;
@@ -132,6 +99,10 @@ export class GardenBoard {
 
   private startLevel(level: number): void {
     this.level = level;
+    // Keep targets in play as soon as the garden opens.
+    for (const [col, row] of [[0, 6], [1, 4], [2, 5], [3, 7], [4, 5]]) {
+      this.foes.push({ id: this.nextId++, kind: "walker", col, row, hp: 1, maxHp: 1, age: 0, hidden: false, frozen: false });
+    }
     this.queue = [];
     const turns = 8 + Math.min(6, level * 2);
     for (let t = 0; t < turns; t++) {
@@ -171,15 +142,15 @@ export class GardenBoard {
   }
 
   pickupAt(col: number, row: number): Pickup | undefined {
-    return this.pickups.find((p) => p.col === col && p.row === row);
+    return this.pickups.find((p) => Math.abs(p.col - col) < .17 && Math.abs(p.row - row) < .5);
   }
 
   /** The square a shot comes down on: aim picks the lane, carry the row. Null: short of the board. */
   static cellOf(carryM: number, directionRad: number): Cell | null {
     if (!(carryM >= ROW_M * 0.5)) return null;
-    const row = Math.min(ROWS - 1, Math.round(carryM / ROW_M) - 1);
+    const row = Math.min(ROWS, (carryM / ROW_M) - 1);
     const deg = (directionRad * 180) / Math.PI;
-    const col = Math.max(0, Math.min(COLS - 1, Math.round(deg / LANE_DEG) + (COLS - 1) / 2));
+    const col = Math.max(0, Math.min(COLS - 1, (deg / LANE_DEG) + (COLS - 1) / 2));
     return { col, row };
   }
 
@@ -188,11 +159,7 @@ export class GardenBoard {
     return { carryM: (cell.row + 1) * ROW_M, directionDeg: (cell.col - (COLS - 1) / 2) * LANE_DEG };
   }
 
-  /**
-   * A ball comes down on a square. It hits what stands there; on an empty square it bounces on to
-   * the nearest one standing within `reach` squares (1: the four neighbours; 2, the Barn profile's
-   * help: anything within two squares). A bomb or a frost flake on the square goes off.
-   */
+  // Resolve the impact against moving centres, with extra reach for younger players.
   resolveShot(landed: Cell | null, reach = 1): ShotResult {
     this.shots += 1;
     const res: ShotResult = { landed, struck: null, damaged: [], killed: [], pickup: null, blast: [], points: 0, miss: null };
@@ -206,45 +173,30 @@ export class GardenBoard {
       res.pickup = pickup.kind;
       res.struck = landed;
       if (pickup.kind === "bomb") {
-        for (let dc = -1; dc <= 1; dc++) {
-          for (let dr = -1; dr <= 1; dr++) {
-            const c = landed.col + dc;
-            const r = landed.row + dr;
-            if (c < 0 || c >= COLS || r < 0 || r >= ROWS) continue;
-            res.blast.push({ col: c, row: r });
-            const f = this.foeAt(c, r);
-            if (f) this.damage(f, 2, res);
+        for (const f of [...this.foes]) {
+          if (Math.abs(f.col - pickup.col) <= 1.2 && Math.abs(f.row - pickup.row) <= 2.4) {
+            res.blast.push({ col: f.col, row: f.row });
+            this.damage(f, 2, res);
           }
         }
+        res.blast.push(pickup);
       } else {
+        this.freeze = 4;
         for (const f of this.foes) f.frozen = true;
       }
       res.points += 15;
       this.score += 15;
       return res;
     }
-    let target = this.foeAt(landed.col, landed.row);
-    if (target?.hidden) {
-      res.miss = "hidden";
-      return res;
-    }
-    if (!target) {
-      // the bounce: the nearest one in reach that can be hit (straight neighbours before diagonal ones,
-      // and of two as near, the one closer to the patch)
-      let best: Foe | undefined;
-      let bestD = Infinity;
-      for (const f of this.foes) {
-        if (f.hidden) continue;
-        const dc = Math.abs(f.col - landed.col);
-        const dr = Math.abs(f.row - landed.row);
-        if (reach <= 1 ? dc + dr !== 1 : Math.max(dc, dr) > reach) continue;
-        const d = dc + dr + f.row * 0.01;
-        if (d < bestD) {
-          bestD = d;
-          best = f;
-        }
+    let nearest = reach === 2 ? 3.2 : 1.72;
+    let target: Foe | undefined;
+    for (const f of this.foes) {
+      if (f.hidden) continue;
+      const distance = Math.hypot((f.col - landed.col) * 3.4, f.row - landed.row);
+      if (distance <= nearest) {
+        nearest = distance;
+        target = f;
       }
-      target = best;
     }
     if (!target) {
       res.miss = "empty";
@@ -269,69 +221,51 @@ export class GardenBoard {
     this.kills += 1;
   }
 
-  /** The horde's turn: everyone moves by their rule, the arrivals come on, the next ones are shown. */
-  enemyStep(): StepResult {
-    const res: StepResult = { moves: [], breached: [], spawned: [], called: [], crushed: [], newPickup: null, levelCleared: false };
-    this.turn += 1;
-    // those nearest the patch move first, so the ones behind can follow into the squares they leave
-    const order = [...this.foes].sort((a, b) => a.row - b.row || a.col - b.col);
-    for (const f of order) {
-      const steps = stride(f);
-      const from = { col: f.col, row: f.row };
-      let row = f.row;
-      for (let s = 0; s < steps; s++) {
-        const next = row - 1;
-        if (next < 0) {
-          row = -1;
-          break;
-        }
-        if (this.foes.some((o) => o !== f && o.col === f.col && o.row === next)) break;
-        row = next;
+  advance(dt: number): StepResult {
+    const res: StepResult = { breached: [], spawned: [], newPickup: null, levelCleared: false };
+    this.freeze = Math.max(0, this.freeze - dt);
+    this.spawnIn -= dt;
+    for (const f of [...this.foes].sort((a,b) => a.row - b.row)) {
+      if (f.frozen && this.freeze > 0) continue;
+      f.frozen = false;
+      const age = f.age;
+      f.age += dt;
+      f.hidden = f.kind === "sneak" && f.age % 5 > 3.6;
+      if (f.kind === "caller" && Math.floor(age / 9) < Math.floor(f.age / 9)) {
+        this.incoming.push({ kind: "walker", col: Math.floor(this.rand() * COLS) });
       }
-      if (row < 0) {
-        this.foes = this.foes.filter((o) => o !== f);
+      const ahead = this.foes.find(o => o.col === f.col && o.row < f.row && f.row - o.row < 2.1);
+      const pace = ahead ? Math.min(velocity(f), velocity(ahead)) : velocity(f);
+      f.row -= dt * pace;
+      if (f.row < -.12) {
+        this.foes = this.foes.filter(o => o !== f);
         res.breached.push(f);
         this.hearts = Math.max(0, this.hearts - 1);
-        res.moves.push({ id: f.id, from, to: { col: f.col, row: -1 } });
-        continue;
-      }
-      if (row !== f.row) {
-        f.row = row;
-        res.moves.push({ id: f.id, from, to: { col: f.col, row } });
-        const crushed = this.pickupAt(f.col, row);
-        if (crushed) {
-          this.pickups = this.pickups.filter((p) => p !== crushed);
-          res.crushed.push(crushed);
-        }
-      }
-      f.frozen = false;
-      f.age += 1;
-      if (f.kind === "sneak") f.hidden = f.age % 2 === 1;
-      if (f.kind === "caller" && f.age % 2 === 0) {
-        const col = Math.floor(this.rand() * COLS);
-        res.called.push({ kind: "walker", col });
       }
     }
+    if (this.spawnIn > 0 && this.foes.length) return res;
+    this.spawnIn = Math.max(1.7, 3.2 - this.level * .16);
+    this.wave++;
     // the arrivals shown last turn come onto the top row (one that finds its square taken waits a turn)
     const waiting: Arrival[] = [];
     for (const a of this.incoming) {
-      if (this.foeAt(a.col, ROWS - 1)) {
+      if (this.foes.some(f => f.col === a.col && f.row > ROWS - 1.95)) {
         waiting.push(a);
         continue;
       }
-      const f: Foe = { id: this.nextId++, kind: a.kind, col: a.col, row: ROWS - 1, hp: HP[a.kind], maxHp: HP[a.kind], age: 0, hidden: false, frozen: false };
+      const f: Foe = { id: this.nextId++, kind: a.kind, col: a.col, row: ROWS + .2, hp: HP[a.kind], maxHp: HP[a.kind], age: 0, hidden: false, frozen: false };
       this.foes.push(f);
       res.spawned.push(f);
     }
-    this.incoming = [...waiting, ...res.called, ...(this.queue.shift() ?? [])];
+    this.incoming = [...waiting, ...(this.queue.shift() ?? [])];
     // a square can be promised to one arrival only
     const taken = new Set<number>();
     this.incoming = this.incoming.filter((a) => (taken.has(a.col) ? false : (taken.add(a.col), true)));
 
     // now and then something useful turns up on a free square in the middle of the lawn
-    if (this.pickups.length < 2 && this.turn % 3 === 0) {
+    if (this.pickups.length < 2 && this.wave % 3 === 0) {
       const free: Cell[] = [];
-      for (let r = 2; r <= 5; r++) for (let c = 0; c < COLS; c++) if (!this.foeAt(c, r) && !this.pickupAt(c, r)) free.push({ col: c, row: r });
+      for (let r = 2; r <= 5; r++) for (let c = 0; c < COLS; c++) if (!this.foes.some(f => f.col === c && Math.abs(f.row-r)<1.3) && !this.pickupAt(c, r)) free.push({ col: c, row: r });
       if (free.length) {
         const cell = free[Math.floor(this.rand() * free.length)];
         const p: Pickup = { id: this.nextId++, kind: this.rand() < 0.65 ? "bomb" : "frost", ...cell };
@@ -361,7 +295,7 @@ export class GardenBoard {
       if (f.hidden) continue;
       if (f.kind === "caller" && (!caller || f.row < caller.row)) caller = f;
       // (of two as soon, the brute first: it takes more than this one shot)
-      const key = turnsToBreach(f) + (f.kind === "brute" ? -0.4 : 0) + f.row * 0.001;
+      const key = f.row / velocity(f) + (f.kind === "brute" ? -0.4 : 0) + f.row * 0.001;
       if (key < bestKey) {
         bestKey = key;
         best = f;

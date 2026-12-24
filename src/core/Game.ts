@@ -389,6 +389,7 @@ export class Game {
     if (!this.assets) return;
     this.audio.stopAll?.();
     this.mode?.dispose();
+    this.playerHud.clearNotifications();
     this.bus.resetLatch();
     this.choice = null;
     this.choiceLock = false;
@@ -433,7 +434,7 @@ export class Game {
       this.overlay.setGameFrame?.(golf || !def ? null : {
         title: localizeGame(def).name,
         sub: group && group.id !== "world" ? localizeGroup(group).name : "Swingworld",
-        mark: localizeGame(def).name.trim().charAt(0).toUpperCase(),
+        art: getCardArtUrl(def.id),
       });
     }
     this.lastSwing = null;

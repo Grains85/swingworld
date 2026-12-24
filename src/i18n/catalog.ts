@@ -21,8 +21,9 @@ export const GROUP_EN: Record<string, LocalizedMeta> = {
   },
   sports: {
     name: "Sports",
-    tagline: "Football, bandy, ice hockey, bowling and darts — five sports, one club",
+    tagline: "Football, bandy, ice hockey, bowling, darts and Duck Hunt — six sports, one club",
   },
+  "garden-modes": { name: "Garden Warfare", tagline: "Choose action, classic 3D defence or the board game" },
   "robot-zombie": {
     name: "Robots & Zombies",
     tagline: "Beat the giant bosses, stop the robot train, clear the battlefield, and defend the garden from zombies",
@@ -86,13 +87,16 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Robot Field",
     tagline: "Thousands of robots and five shots — ice, fire, spikes and water. Send the ball straight through the swarm",
   },
+  "hyper-rail": { name: "Hyper Rail", tagline: "Stop ten robots in slow motion atop a bullet train" },
   zombietaget: {
     name: "Zombie Field",
     tagline: "Wake the sleepy zombies out on the field for a dance party — hits in a row build a combo",
   },
+  "garden-3d": { name: "Classic 3D Defence", tagline: "Defend the lawn from waves of zombies and bosses from the tee" },
+  "garden-board": { name: "Board Game", tagline: "Take your time. The zombies advance after each shot." },
   tradgardskriget: {
-    name: "Garden Warfare",
-    tagline: "A board game on the lawn: one shot a turn — your aim picks the lane, your distance the row. Shoot the right one before the horde reaches the carrots",
+    name: "Garden Warfare • Action",
+    tagline: "Stop the advancing zombies. Hit bombs and frost to save your carrots!",
   },
   "lost-temple": {
     name: "Lost Temple",
@@ -162,6 +166,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Pony Meadow",
     tagline: "18 sunny Swedish horse-farm holes — trotting horses, red timber stables, riding hurdles & golden apples!",
   },
+  "duck-hunt": { name: "Duck Hunt", tagline: "Launch homing missiles over the lake. Direct hits double your base score!" },
   dart: {
     name: "Dart",
     tagline: "Competition dartboard in 501, 301, and free practice — razor-sharp precision on the big screen",

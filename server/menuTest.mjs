@@ -38,17 +38,17 @@ assert.deepEqual(
 );
 
 const sports = presentGroup(createPresentState(WORLD_CATALOG), "sports");
-assert.equal(sports.choices.length, 7);
+assert.equal(sports.choices.length, 8);
 assert.deepEqual(
   sports.choices.map((c) => c.id),
-  ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "tre-i-rad"],
+  ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "tre-i-rad", "duck-hunt"],
 );
 
 const robotZombie = presentGroup(createPresentState(WORLD_CATALOG), "robot-zombie");
-assert.equal(robotZombie.choices.length, 7);
+assert.equal(robotZombie.choices.length, 8);
 assert.deepEqual(
   robotZombie.choices.map((c) => c.id),
-  ["boss-battle", "train", "robotfaltet", "zombietaget", "tradgardskriget", "lost-temple", "dust2-awp"],
+  ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "garden-modes", "lost-temple", "dust2-awp"],
 );
 
 // MenuNavigator multi-choice navigation & back navigation
@@ -94,16 +94,26 @@ assert.equal(nav.onChoice(4).game.id, "dart");
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 
-// 2-step launches: Home -> Robotar & Zombies -> all 4 games
+// 2-step launches: Home -> Robotar & Zombies -> its games; the garden games are a step further in, in a group of their own
 assert.equal(nav.onChoice(5).type, "move");
 assert.equal(nav.view().groupId, "robot-zombie");
-assert.equal(nav.onChoice(0).game.id, "boss-battle");
-assert.equal(nav.onChoice(1).game.id, "train");
-assert.equal(nav.onChoice(2).game.id, "robotfaltet");
-assert.equal(nav.onChoice(3).game.id, "zombietaget");
-assert.equal(nav.onChoice(4).game.id, "tradgardskriget");
-for (let i = 4; i < robotZombie.choices.length; i++) {
-  assert.equal(nav.onChoice(i).game.id, robotZombie.choices[i].id);
+for (let i = 0; i < robotZombie.choices.length; i++) {
+  const choice = robotZombie.choices[i];
+  const pick = nav.onChoice(i);
+  if (choice.kind !== "group") {
+    assert.equal(pick.game.id, choice.id);
+    continue;
+  }
+  assert.equal(pick.type, "move");
+  assert.equal(nav.view().groupId, choice.id);
+  const inner = presentGroup(createPresentState(WORLD_CATALOG), choice.id);
+  assert.deepEqual(
+    inner.choices.map((c) => c.id),
+    ["tradgardskriget", "garden-3d", "garden-board"],
+  );
+  for (let j = 0; j < inner.choices.length; j++) assert.equal(nav.onChoice(j).game.id, inner.choices[j].id);
+  assert.equal(nav.goBack().type, "back");
+  assert.equal(nav.view().groupId, "robot-zombie");
 }
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");

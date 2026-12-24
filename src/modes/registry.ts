@@ -13,10 +13,14 @@ import { PonySpaMode } from "./pony/PonySpaMode";
 import { RuntHagenMode } from "./pony/RuntHagenMode";
 import { ShowJumpingMode } from "./pony/ShowJumpingMode";
 import { LostTempleMode } from "./scifi/LostTempleMode";
+import { HyperRailMode } from "./train/HyperRailMode";
+import { GardenWarfareMode } from "./train/GardenWarfareMode";
+import { ClassicGardenMode } from "./train/ClassicGardenMode";
 import { GardenBoardMode } from "./train/GardenBoardMode";
 import { TrainMode, type TrainStats } from "./train/TrainMode";
 import { RailShooterMode } from "./train/RailShooterMode";
 import { ZombieTrainMode } from "./train/ZombieTrainMode";
+import { DuckHuntMode } from "./arena/DuckHuntMode";
 import { DartMode } from "./dart/DartMode";
 import { TargetGameMode } from "./arena/TargetGameMode";
 import { MagicGolfMode } from "./fantasy/MagicGolfMode";
@@ -137,10 +141,13 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
       ),
     };
   },
+  "hyper-rail": (ctx) => ({ theme: "train", mode: new HyperRailMode(ctx) }),
   zombietaget: (ctx) => ({
     theme: "train",
     mode: new ZombieTrainMode(ctx.audio, ctx),
   }),
+  "garden-3d": (ctx) => ({ theme: "train", mode: new GardenWarfareMode(ctx.audio, ctx) }),
+  "garden-board": (ctx) => ({ theme: "train", mode: new ClassicGardenMode(ctx.audio, ctx) }),
   tradgardskriget: (ctx) => ({
     theme: "train",
     mode: new GardenBoardMode(ctx.audio, ctx),
@@ -237,6 +244,7 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     theme: "pony",
     mode: new GalekinMinecraftMode(ctx.audio, ctx),
   }),
+  "duck-hunt": (ctx) => ({ theme: "arena", mode: new DuckHuntMode(ctx) }),
   bullseye: (ctx) => ({ theme: "arena", mode: new TargetGameMode(ctx, "bullseye") }),
   "tre-i-rad": (ctx) => ({ theme: "arena", mode: new TargetGameMode(ctx, "tre-i-rad") }),
   dart: (ctx) => ({
