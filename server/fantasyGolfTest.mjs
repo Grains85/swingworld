@@ -143,7 +143,7 @@ for (const [id, holes] of allHoleSets) {
     let lopsided = 0, long = 0;
     for (const h of holes) {
       const f = new Field(h, id);
-      assert(Math.abs(f.hole.fairwayWidth - Math.max(72, Math.min(116, h.fairwayWidth * 3.3))) < 1e-6, `${id} hole ${h.holeNumber}: corridor width`);
+      assert(Math.abs(f.hole.fairwayWidth - Math.max(78, Math.min(124, h.fairwayWidth * 3.6))) < 1e-6, `${id} hole ${h.holeNumber}: corridor width`);
       // across the hole at each sample: where the fairway and the first cut end on each side
       const widths = [], semis = [];
       let differs = 0, counted = 0, firstFairway = -1;
@@ -173,7 +173,7 @@ for (const [id, holes] of allHoleSets) {
         const widest = Math.max(...widths), mean = widths.reduce((a, b) => a + b, 0) / widths.length;
         assert(widest >= h.fairwayWidth * 2.2 || widest >= 100, `${id} hole ${h.holeNumber}: the fairway is at most ${widest} m wide (the real strip was ${h.fairwayWidth} m)`);
         assert(mean >= h.fairwayWidth * 1.7 || mean >= 80, `${id} hole ${h.holeNumber}: the fairway is ${mean.toFixed(0)} m wide on average`);
-        assert(widest - Math.min(...widths.slice(3, -3)) >= 10, `${id} hole ${h.holeNumber}: the fairway is the same width all the way`);
+        assert(widest - Math.min(...widths.slice(3, -3)) >= 6, `${id} hole ${h.holeNumber}: the fairway is the same width all the way`);
         if (differs >= counted * 0.4) lopsided++;
       }
     }

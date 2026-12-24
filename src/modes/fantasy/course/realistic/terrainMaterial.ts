@@ -213,7 +213,7 @@ const FRAG_MAP = /* glsl */ `
       nScale = mix(0.75, 0.35, max(wGreen, wTee));
       nr.b = mix(0.82, 0.72, mowAway * 0.5 + 0.5);
     } else if (i == 1) {
-      vec3 semiCol = mix(uRoughColor, uFairwayColor, 0.58); // the first cut: nearer the fairway's green than the rough's
+      vec3 semiCol = mix(uRoughColor, uFairwayColor, 0.72); // the first cut: nearer the fairway's green than the rough's
       vec3 target = mix(uRoughColor, semiCol, wSemi);
       #ifdef REALISTIC_LIP
         // bunker edges are kept as a trimmed collar: closer to the mown turf than to the wild rough
@@ -251,7 +251,8 @@ const FRAG_MAP = /* glsl */ `
   // few metres across. Vary brightness, hue and the facing of the surface at those scales, so a bare
   // slope seen from afar (beyond the reach of the 3D grass) still reads as rough ground instead of
   // an even grey sheet. Unlike the scanned detail normals this does not fade with distance.
-  float terrWild = (lw[1] + lw[2]) / wSum;
+  // (the first cut is mown: an even band, not tussocky like the rough beyond it)
+  float terrWild = (lw[1] * (1.0 - 0.85 * wSemi) + lw[2]) / wSum;
   vec4 tusA = gTex(wxz * 0.41 + 17.0);
   vec4 tusB = gTex(wxz * 0.093 + 41.0);
   float tus = tusA.r * 0.6 + tusB.g * 0.4;
@@ -262,7 +263,8 @@ const FRAG_MAP = /* glsl */ `
 
   // cut line: the taller first cut / rough shades the edge of the lower mown turf
   float cutShade = (1.0 - mown) * exp(-pow(max(fwSd, 0.0) / 0.22, 2.0)) * (1.0 - wSand);
-  cutShade = max(cutShade, wSemi * (1.0 - mown) * exp(-pow(max(semiSd + 8.0, 0.0) / 0.22, 2.0)) * 0.0);
+  // ... and the rough in its turn stands over the first cut
+  cutShade = max(cutShade, 0.7 * (1.0 - mown) * exp(-pow(semiSd / 0.3, 2.0)) * (1.0 - wSand));
   tAo *= 1.0 - 0.3 * cutShade;
   // bunker lip contact shadow
   tAo *= 1.0 - 0.35 * (1.0 - wSand) * (1.0 - smoothstep(0.995, 1.06, bN));

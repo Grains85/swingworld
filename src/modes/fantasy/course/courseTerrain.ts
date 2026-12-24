@@ -386,7 +386,8 @@ export class CourseField {
     const u = this.alongOf(cl.t);
     const side = (x - cl.alongX) * -cl.tz + (z - cl.alongZ) * cl.tx;
     const half = shape.half(u, side < 0 ? -1 : 1);
-    let sd = half > 0 ? cl.dist - half : 60 + cl.dist;
+    // (short of the fairway's nose the distance is to its tip, so the first cut rounds the nose)
+    let sd = half > 0 ? cl.dist - half : Math.hypot(cl.dist, Math.max(0, shape.start - u) * this.hole.distanceM);
     // the walk from the tee to where the fairway begins
     if (sd > 0 && u < shape.start + 0.05 && cl.dist < shape.walkHalf) sd = Math.min(sd, 2 + (4 * cl.dist) / shape.walkHalf);
     // collars of longer grass round the sand and the water the fairway passes
