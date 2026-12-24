@@ -16,15 +16,17 @@ const BANNER_MS = 3000;
 
 const CSS = `
 .sw-players { position: fixed; inset: 0; pointer-events: none; z-index: 40; font-family: inherit; }
-.sw-card { position: absolute; left: 50%; bottom: 84px; transform: translate(-50%, 10px); opacity: 0; transition: opacity .22s ease, transform .22s ease;
+.sw-card { position: absolute; left: 50%; bottom: clamp(118px, 14vh, 170px); transform: translate(-50%, 10px); opacity: 0; transition: opacity .22s ease, transform .22s ease;
   display: flex; align-items: center; gap: 14px; padding: 9px 18px 9px 12px; border-radius: 999px; pointer-events: none;
   background: rgba(14, 22, 36, 0.86); border: 1.5px solid rgba(255, 248, 220, 0.28); color: #fffaf0; box-shadow: 0 8px 26px rgba(0,0,0,.35); }
 .sw-card.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; cursor: pointer; }
-.sw-card i { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+.sw-card .sw-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
 .sw-card b { font-size: clamp(1rem, 1.3vw, 1.35rem); font-weight: 800; white-space: nowrap; }
 .sw-card span { font-size: clamp(.82rem, 1vw, 1.05rem); font-weight: 700; opacity: .82; white-space: nowrap; }
 .sw-card em { font-style: normal; font-size: clamp(1rem, 1.3vw, 1.35rem); font-weight: 800; color: #ffd257; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sw-card em small { font-size: .78em; color: #9df3a8; margin-left: 6px; }
+.sw-coin { display: inline-block; width: .95em; height: .95em; margin-right: .3em; vertical-align: -0.12em; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3b0 0 18%, #ffd257 38%, #e2a21c 100%); box-shadow: inset 0 0 0 .09em #b8790c, 0 1px 2px rgba(0,0,0,.4); }
 .sw-card .sw-bar { width: 86px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; }
 .sw-card .sw-bar u { display: block; height: 100%; background: #ffd257; border-radius: 4px; text-decoration: none; }
 .sw-banner { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -14px) scale(.94); opacity: 0; transition: opacity .25s ease, transform .25s cubic-bezier(.2,1.4,.4,1);
@@ -124,10 +126,10 @@ export class PlayerHud {
     const next = nextLevel(p.coins);
     const share = next ? (p.coins - level.coins) / Math.max(1, next.level.coins - level.coins) : 1;
     this.card.innerHTML =
-      `<i style="background:${esc(color)}"></i><b>${esc(this.nameOf(p, seat))}</b>` +
+      `<i class="sw-dot" style="background:${esc(color)}"></i><b>${esc(this.nameOf(p, seat))}</b>` +
       `<span>${esc(note || (sv ? level.sv : level.en))}</span>` +
       `<div class="sw-bar"><u style="width:${Math.round(Math.max(0, Math.min(1, share)) * 100)}%"></u></div>` +
-      `<em>🪙 ${p.coins}${gained > 0 ? `<small>+${gained}</small>` : ""}</em>`;
+      `<em><i class="sw-coin"></i>${p.coins}${gained > 0 ? `<small>+${gained}</small>` : ""}</em>`;
     this.card.classList.add("show");
     if (this.cardTimer !== null) window.clearTimeout(this.cardTimer);
     this.cardTimer = window.setTimeout(() => this.card?.classList.remove("show"), CARD_MS);
@@ -177,7 +179,7 @@ export class PlayerHud {
             : sv ? "Sving inte mätt än" : "Swing not measured yet";
         const stickers = STICKERS.map((s) => `<div class="sw-sticker${p.stickers.includes(s.id) ? "" : " off"}"><i>${esc(s.icon)}</i>${esc(sv ? s.sv : s.en)}</div>`).join("");
         return (
-          `<section class="sw-book-player"><header><b>${esc(name)}</b><span>${esc(sv ? level.sv : level.en)}</span><em>🪙 ${p.coins}</em>` +
+          `<section class="sw-book-player"><header><b>${esc(name)}</b><span>${esc(sv ? level.sv : level.en)}</span><em><i class="sw-coin"></i>${p.coins}</em>` +
           `<span>${next ? esc((sv ? "Nästa nivå om " : "Next level in ") + next.coinsLeft + (sv ? " mynt" : " coins")) : ""}</span>` +
           `<span>${p.totalShots} ${sv ? "slag" : "swings"}</span><span>${esc(swing)}</span></header><div class="sw-stickers">${stickers}</div></section>`
         );

@@ -87,7 +87,7 @@ export const STICKERS: readonly Sticker[] = [
   { id: "explorer-3", icon: "🧭", sv: "Provat 3 spel", en: "Tried 3 games" },
   { id: "explorer-10", icon: "🗺️", sv: "Provat 10 spel", en: "Tried 10 games" },
   { id: "explorer-20", icon: "🌍", sv: "Provat 20 spel", en: "Tried 20 games" },
-  { id: "coins-100", icon: "🪙", sv: "100 mynt", en: "100 coins" },
+  { id: "coins-100", icon: "✨", sv: "100 mynt", en: "100 coins" },
   { id: "coins-500", icon: "💰", sv: "500 mynt", en: "500 coins" },
 ];
 
