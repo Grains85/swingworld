@@ -2332,7 +2332,8 @@ export function buildAaaSignatureLandmark(
     return;
   }
 
-  if (kind === "lighthouse") {
+  // (in the Realistic look the island's light is the headland light built further down, on its rock)
+  if (kind === "lighthouse" && !realisticLook) {
     const g = new THREE.Group();
     const lx = gx + side * 36;
     const lz = gz - 44;
@@ -3389,7 +3390,7 @@ export function buildAaaSignatureLandmark(
       wall.add(piece);
     }
     parent.add(g, wall);
-  } else if (kind === "pebble-lighthouse" && realisticLook) {
+  } else if ((kind === "pebble-lighthouse" || kind === "lighthouse") && realisticLook) {
     // The headland light as it stands on the coast: a craggy outcrop of weathered rock, a rendered
     // tower stained by the weather with one day-mark band, a black gallery and lantern with its
     // glazing bars and dome, and the keeper's house under a hipped shingle roof. (The toy light of
@@ -3402,7 +3403,8 @@ export function buildAaaSignatureLandmark(
     const g = new THREE.Group();
     const lx = gx + fwdX * 48 + rightX * (side * 30);
     const lz = gz + fwdZ * 48 + rightZ * (side * 30);
-    const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation);
+    // (an island's light stands on whatever is there, a skerry in the sea if it comes to that: not held up at the level of the green)
+    const ly = kind === "lighthouse" ? Math.max(field.sampleHeight(lx, lz), field.waterLevel + 0.4) : Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation);
     g.position.set(lx, ly - 1.4, lz);
 
     const h3 = (x: number, y: number, z: number): number => {
