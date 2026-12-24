@@ -1231,7 +1231,11 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   let waterTimeUniform: { value: number } | null = null;
   let realisticWater: RealisticWaterHandle | null = null;
   if ((hole.coastal || hole.waterHazards.length > 0 || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll")) {
-    const waterGeo = new THREE.PlaneGeometry(width + 180, depth + 180, 1, 1);
+    // (the open sea runs on past the land; a pond's water lies under the land only: beyond the edge
+    // of a drawn-look hole there is no ground to hide it, and it showed as a pale band round the hole)
+    const openWater = Boolean(hole.coastal) || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll";
+    const over = openWater || isRealistic ? 180 : -1.5;
+    const waterGeo = new THREE.PlaneGeometry(width + over, depth + over, 1, 1);
     waterGeo.rotateX(-Math.PI / 2);
     disposables.push(waterGeo);
 

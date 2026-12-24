@@ -1362,6 +1362,31 @@ export function _legacyBuildSignatureLandmark(
 // Ambient Floating Particles (Fireflies, Starfield, Soft Petals)
 // ---------------------------------------------------------------------------
 
+/**
+ * Where the open sea lies seen from a hole, if it has one: off the side the layout puts the cliff
+ * on, all round an island, or out past a bay. (The far ridges stand everywhere else.)
+ */
+function seaArc(field: CourseField): { dir: number; span: number } | undefined {
+  const t = field.layout.terrain;
+  const fwdX = Math.sin(field.teeHeading);
+  const fwdZ = -Math.cos(field.teeHeading);
+  // (the right of the line of play is (cos h, sin h))
+  if (t === "coastal-right") return { dir: Math.atan2(Math.sin(field.teeHeading), Math.cos(field.teeHeading)), span: 2.2 };
+  if (t === "coastal-left") return { dir: Math.atan2(-Math.sin(field.teeHeading), -Math.cos(field.teeHeading)), span: 2.2 };
+  if (t === "island-atoll") return { dir: 0, span: Math.PI * 2 };
+  const bays = field.hole.waterHazards.filter((w) => w.kind === "bay");
+  if (bays.length === 0) return field.hole.coastal ? { dir: 0, span: Math.PI * 2 } : undefined;
+  const mid = field.samples[Math.floor(field.samples.length / 2)];
+  let bx = 0;
+  let bz = 0;
+  for (const w of bays) {
+    bx += w.x - mid.x;
+    bz += w.z - mid.z;
+  }
+  if (Math.hypot(bx, bz) < 1) return { dir: Math.atan2(fwdZ, fwdX), span: 1.6 };
+  return { dir: Math.atan2(bz, bx), span: 1.8 };
+}
+
 let softDot: THREE.DataTexture | null = null;
 /** A round dot that fades out toward its rim (for points of light). */
 function softDotTexture(): THREE.DataTexture {
@@ -2040,6 +2065,7 @@ function buildRealisticCourseFoliage(
         seed: hole.holeNumber * 17 + 3,
         teePos: [teeX, teeZ],
         biome,
+        sea: seaArc(field),
       },
       disposables,
       updaters,

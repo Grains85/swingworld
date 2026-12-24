@@ -89,11 +89,20 @@ export function buildRealisticTerrainApron(o: TerrainApronOptions, material: THR
   // heights are read a hair inside the rectangle (the height lookup clamps outside it)
   const inset = (p: { x: number; z: number }, d: number, q: { nx: number; nz: number }): number =>
     o.heightAt(Math.min(o.maxX - 0.05, Math.max(o.minX + 0.05, p.x - q.nx * d)), Math.min(o.maxZ - 0.05, Math.max(o.minZ + 0.05, p.z - q.nz * d)));
+  // (the mean of the land at the edge: the sea bed at a coastal hole's edge is not part of it, or
+  // the land beyond would settle at the water's own level and lie awash)
   let edgeMean = 0;
-  for (const p of ring) edgeMean += inset(p, 0, p) / ring.length;
+  let dry = 0;
+  for (const p of ring) {
+    const h = inset(p, 0, p);
+    if (o.hasWater && h < o.waterLevel + 0.5) continue;
+    edgeMean += h;
+    dry++;
+  }
+  edgeMean = dry > 0 ? edgeMean / dry : o.waterLevel;
   // where the apron ends up: below the horizon skirt, but never dipping under a lake's water plane
   let settle = edgeMean - 6.5;
-  if (o.hasWater) settle = Math.max(settle, o.waterLevel + 1.2);
+  if (o.hasWater) settle = Math.max(settle, o.waterLevel + 2.4);
 
   const count = ring.length;
   const rows = ROWS.length;
@@ -112,6 +121,18 @@ export function buildRealisticTerrainApron(o: TerrainApronOptions, material: THR
     let sum = 0;
     for (let k = -BLUR; k <= BLUR; k++) sum += rest[(i + k + count) % count];
     restSmooth[i] = sum / (BLUR * 2 + 1);
+  }
+  // Land or sea, not a mud flat: where the blurred level comes out at or under the water it goes
+  // properly under (ground resting a hand's depth below the surface showed through the water as a
+  // grey plain where the sea should run on), and the step that leaves is eased into a shore.
+  if (o.hasWater) {
+    const decided = new Float32Array(count);
+    for (let i = 0; i < count; i++) decided[i] = restSmooth[i] < o.waterLevel + 0.6 ? Math.min(restSmooth[i], o.waterLevel - 3.6) : restSmooth[i];
+    for (let i = 0; i < count; i++) {
+      let sum = 0;
+      for (let k = -3; k <= 3; k++) sum += decided[(i + k + count) % count];
+      restSmooth[i] = sum / 7;
+    }
   }
   const pos = new Float32Array(count * rows * 3);
   for (let i = 0; i < count; i++) {

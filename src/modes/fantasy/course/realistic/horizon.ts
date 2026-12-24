@@ -93,7 +93,17 @@ export function buildRealisticHorizon(
   seed: number,
   autumn: boolean,
   horizonCfg?: RealisticBiomeProfile["horizon"],
+  /** Where the open sea lies, seen from the hole (direction in the xz plane, and how wide an arc): no ridges stand there. */
+  sea?: { dir: number; span: number },
 ): RealisticHorizonHandle {
+  // 0 on land, 1 out to sea (eased over a quarter of a radian at each end of the arc)
+  const seaAt = (a: number): number => {
+    if (!sea) return 0;
+    let d = Math.abs(a - sea.dir) % (Math.PI * 2);
+    if (d > Math.PI) d = Math.PI * 2 - d;
+    const k = Math.min(1, Math.max(0, (sea.span * 0.5 + 0.12 - d) / 0.3));
+    return k * k * (3 - 2 * k);
+  };
   const group = new THREE.Group();
   group.name = "realistic-horizon";
   const mode = horizonCfg?.mode ?? "forest-ridges";
@@ -145,6 +155,9 @@ export function buildRealisticHorizon(
         const r = L.r0 + (L.r1 - L.r0) * t;
         let y = baseY + h * Math.pow(Math.sin(t * Math.PI * 0.5), 0.85);
         if (j === rows) y += (noise1(wrap * 760 + li * 3) - 0.3) * L.tree + (noise1(wrap * 2300) - 0.5) * L.tree * 0.6;
+        // (toward the open sea the ridges go down under it: the sea runs out to the sky, it is not ringed by hills)
+        const out = seaAt(a);
+        if (out > 0) y = y + (baseY - 40 - y) * out;
         pos.push(centerX + Math.cos(a) * r, y - (j === 0 ? 4 : 0), centerZ + Math.sin(a) * r);
       }
     }
@@ -170,6 +183,11 @@ export function buildRealisticHorizon(
   // outer horizon skirt placed strictly beyond the playable terrain so it never cuts across flat links
   const skirtGeo = new THREE.RingGeometry(innerRadius * 0.94, Math.min(700, innerRadius + 340), 96, 1);
   skirtGeo.rotateX(-Math.PI / 2);
+  if (sea) {
+    const sp = skirtGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < sp.count; i++) sp.setY(i, -40 * seaAt(Math.atan2(sp.getZ(i), sp.getX(i))));
+    sp.needsUpdate = true;
+  }
   geos.push(skirtGeo);
   const skirtMat = horizonCfg?.oceanColor
     ? new THREE.MeshStandardMaterial({

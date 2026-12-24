@@ -62,6 +62,8 @@ export type RealisticCourseForestOptions = {
   /** keep shrubs out of this radius around the tee */
   teePos: [number, number];
   biome?: RealisticBiomeProfile;
+  /** Where the open sea lies seen from the hole (direction in the xz plane and width of the arc), if it has one. */
+  sea?: { dir: number; span: number };
 };
 
 export function populateRealisticForest(
@@ -230,7 +232,7 @@ export function populateRealisticForest(
   for (const [ex, ez] of [[0.02, 0.02], [0.98, 0.02], [0.02, 0.98], [0.98, 0.98], [0.5, 0.02], [0.5, 0.98], [0.02, 0.5], [0.98, 0.5]]) {
     edgeY += ground.heightAt(ground.rect.x + w * ex, ground.rect.y + d * ez) / 8;
   }
-  const horizon = buildRealisticHorizon(cx, cz, edgeY - 1.5, Math.hypot(w, d) * 0.5, opts.seed, opts.autumn, opts.biome?.horizon);
+  const horizon = buildRealisticHorizon(cx, cz, edgeY - 1.5, Math.hypot(w, d) * 0.5, opts.seed, opts.autumn, opts.biome?.horizon, opts.sea);
   parent.add(horizon.group);
   disposables.push(horizon);
 
