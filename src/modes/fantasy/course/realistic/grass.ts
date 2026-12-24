@@ -40,7 +40,8 @@ const MID: RingSpec = { patch: 44.0, spacing: 0.2, blades: 3, segments: 2, blade
 // deeper than it is wide, the scanned grain averages away and the rough lay as a smear of streaks.
 // What the eye sees there in the field is not the ground but what stands on it. So tussocks stand on
 // it: a few broad blades each, on rough and fescue only, out to where the haze takes over.
-const FAR: RingSpec = { patch: 240.0, spacing: 1.25, blades: 4, segments: 2, bladeWidth: 0.045, tuftRadius: 0.5, heightMul: 1.8, mownFar: 0.0, innerFade: 0.0, tussockFrom: 30.0 };
+// (one triangle a blade: a tussock is never nearer than 20 m, and its blades need no bend there)
+const FAR: RingSpec = { patch: 240.0, spacing: 1.25, blades: 4, segments: 1, bladeWidth: 0.045, tuftRadius: 0.5, heightMul: 1.8, mownFar: 0.0, innerFade: 0.0, tussockFrom: 30.0 };
 
 function buildTuftGeometry(spec: RingSpec, seed: number): THREE.InstancedBufferGeometry {
   let s = seed;
@@ -118,6 +119,7 @@ uniform float uInnerFade;
 uniform float uTussockFrom;
 uniform float uFescueBoost;
 uniform sampler2D tHeight;
+uniform sampler2D tSlope;
 uniform vec4 uHeightUv;
 uniform float uHeightBase;
 uniform sampler2D tSplatA;
@@ -240,10 +242,9 @@ vec3 objectNormal;
   // Soft normal of the turf below (the slope of the ground, measured over a couple of metres) with
   // a hint of the blade face. On a bank the ground does not face straight up: grass lit as if it
   // did stood dark on a slope turned to the sun and pale on one turned away from it.
-  float hX = texture2D(tHeight, (tuftC + vec2(2.5, 0.0)) * uHeightUv.xy + uHeightUv.zw).r;
-  float hZ = texture2D(tHeight, (tuftC + vec2(0.0, 2.5)) * uHeightUv.xy + uHeightUv.zw).r;
-  float hC = texture2D(tHeight, tuftC * uHeightUv.xy + uHeightUv.zw).r;
-  vec3 groundN = normalize(vec3(hC - hX, 2.5, hC - hZ));
+  // (read from a map of the ground's slope made once for the hole: one sample a vertex)
+  vec2 slope = (texture2D(tSlope, tuftC * uHeightUv.xy + uHeightUv.zw).rg - 0.5) * 2.54;
+  vec3 groundN = normalize(vec3(-slope.x, 1.0, -slope.y));
   objectNormal = normalize(groundN + fwd * 0.32 * (1.0 - t * 0.4) + side * aShape.x * 0.12);
 
   // --- colour (same targets as the terrain splat) ---
@@ -274,6 +275,37 @@ vec3 objectNormal;
 }
 `;
 
+/**
+ * The slope of the ground (rise per metre along x and z, +-1.27 in 8 bits each) on the grid of the
+ * height map, for the blades' shading normal.
+ */
+function buildSlopeTexture(ground: RealisticGroundData): THREE.DataTexture {
+  const img = ground.heightTex.image as { data: Uint16Array; width: number; height: number };
+  const w = img.width;
+  const h = img.height;
+  const stepX = 1 / ground.rect.z / (w - 1);
+  const stepZ = 1 / ground.rect.w / (h - 1);
+  const at = (x: number, z: number): number => THREE.DataUtils.fromHalfFloat(img.data[Math.min(h - 1, Math.max(0, z)) * w + Math.min(w - 1, Math.max(0, x))]);
+  const enc = (v: number): number => Math.max(0, Math.min(255, Math.round((v / 2.54 + 0.5) * 255)));
+  const data = new Uint8Array(w * h * 4);
+  for (let z = 0; z < h; z++) {
+    for (let x = 0; x < w; x++) {
+      const o = (z * w + x) * 4;
+      data[o] = enc((at(x + 1, z) - at(x - 1, z)) / (stepX * (x === 0 || x === w - 1 ? 1 : 2)));
+      data[o + 1] = enc((at(x, z + 1) - at(x, z - 1)) / (stepZ * (z === 0 || z === h - 1 ? 1 : 2)));
+      data[o + 2] = 0;
+      data[o + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 type GrassShared = { uTime: { value: number }; uWind: { value: THREE.Vector3 }; uTrueCam: { value: THREE.Vector3 }; uGrassAmbient: { value: THREE.Vector3 } };
 
 function makeGrassMaterial(
@@ -284,6 +316,7 @@ function makeGrassMaterial(
   grassTint: [number, number, number],
   dryGrassColor: [number, number, number],
   fescueBoost: number,
+  slopeTex: THREE.DataTexture,
 ): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
@@ -303,6 +336,7 @@ function makeGrassMaterial(
       uTussockFrom: { value: spec.tussockFrom ?? 0 },
       uFescueBoost: { value: fescueBoost },
       tHeight: { value: ground.heightTex },
+      tSlope: { value: slopeTex },
       uHeightUv: { value: ground.heightUv },
       uHeightBase: { value: ground.heightBase },
       tSplatA: { value: ground.splatA },
@@ -353,7 +387,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v16-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v17-" + spec.segments;
   return mat;
 }
 
@@ -382,12 +416,14 @@ export function buildRealisticGrass(
   };
   const centers: { spec: RingSpec; value: THREE.Vector3 }[] = [];
   const disposables: { dispose(): void }[] = [];
+  const slopeTex = buildSlopeTexture(ground);
+  disposables.push(slopeTex);
   let instanceCount = 0;
   for (const spec of [NEAR, MID, FAR]) {
     const geo = buildTuftGeometry(spec, spec === NEAR ? 1234567 : spec === MID ? 7654321 : 2468013);
     const center = { spec, value: new THREE.Vector3() };
     centers.push(center);
-    const mat = makeGrassMaterial(spec, ground, shared, center, grassTint, dryGrassColor, fescueBoost);
+    const mat = makeGrassMaterial(spec, ground, shared, center, grassTint, dryGrassColor, fescueBoost, slopeTex);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
