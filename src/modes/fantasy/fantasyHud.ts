@@ -265,6 +265,13 @@ const BASE_CSS = [
   // the commentator's line: a caption low on the screen, clear of the call-outs
   ".fg-comment{position:fixed;left:50%;bottom:15%;transform:translate(-50%,8px);opacity:0;max-width:min(760px,calc(100vw - 420px));padding:8px 18px 8px 14px;border-radius:2px;background:rgba(16,27,38,0.86);border-left:3px solid #f5c542;font-size:clamp(15px,1.5vw,20px);font-weight:600;color:#f8fafc;text-shadow:0 1px 6px rgba(0,0,0,0.6);box-shadow:0 10px 28px rgba(0,0,0,0.45);transition:opacity 220ms ease,transform 220ms ease;pointer-events:none;z-index:25;}",
   ".fg-comment.show{opacity:1;transform:translate(-50%,0);}",
+  // the look just switched to with QUICK STYLE: its name across the whole screen for a moment (readable from the tee, 4 m from the screen)
+  ".fg-style-splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0.6vw;opacity:0;pointer-events:none;z-index:60;text-align:center;text-transform:uppercase;font-family:'Segoe UI','Inter',system-ui,-apple-system,sans-serif;user-select:none;color:#ffffff;background:radial-gradient(ellipse at center,rgba(9,15,24,0.46) 0%,rgba(9,15,24,0.18) 48%,rgba(9,15,24,0) 72%);}",
+  ".fg-style-splash-kicker{font-size:clamp(14px,2vw,38px);font-weight:800;letter-spacing:0.32em;margin-right:-0.32em;color:rgba(255,255,255,0.88);text-shadow:0 2px 10px rgba(0,0,0,0.8);}",
+  ".fg-style-splash-name{font-size:clamp(56px,14vw,300px);line-height:0.95;font-weight:900;letter-spacing:0.04em;margin-right:-0.04em;white-space:nowrap;text-shadow:0 0.03em 0.02em rgba(0,0,0,0.55),0 0.06em 0.4em rgba(0,0,0,0.6);}",
+  ".fg-style-splash.show{animation:fgStyleSplash 1500ms cubic-bezier(0.2,0.8,0.2,1) both;}",
+  "@keyframes fgStyleSplash{0%{opacity:0;transform:scale(1.14);}14%{opacity:1;transform:scale(1);}68%{opacity:1;transform:scale(1);}100%{opacity:0;transform:scale(0.985);}}",
+  "@media (prefers-reduced-motion:reduce){@keyframes fgStyleSplash{0%{opacity:0;}14%{opacity:1;}68%{opacity:1;}100%{opacity:0;}}}",
 
   // ── PODIUM MODAL ──
   ".fg-podium-backdrop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,15,24,0.82);backdrop-filter:blur(10px);pointer-events:auto;z-index:40;}",
@@ -313,6 +320,7 @@ export class FantasyHud {
   private calloutEl: HTMLDivElement | null = null;
   private commentEl: HTMLDivElement | null = null;
   private commentTimer: number | null = null;
+  private styleSplashEl: HTMLDivElement | null = null;
   private tbMulliganBtn: HTMLButtonElement | null = null;
   private tbFlyoverBtn: HTMLButtonElement | null = null;
   private extraMenuEl: HTMLDivElement | null = null;
@@ -399,6 +407,34 @@ export class FantasyHud {
       this.callbacks.onSetSeason?.("summer");
       this.callbacks.onSetVisualStyle("realistic");
     }
+    // (the look is read back after the switch: it names what is on screen now, not what was asked for)
+    this.showStyleSplash();
+  }
+
+  /** The name of the look now on screen, as on its button in the menu. */
+  private styleName(): string {
+    if (this.visualStyle === "cartoon") return L("Tecknat", "Cartoon");
+    if (this.visualStyle === "block") return "Block";
+    return this.season === "autumn" ? L("Höst", "Autumn") : L("Sommar", "Summer");
+  }
+
+  /** QUICK STYLE steps blind through the looks: say which one it landed on, large, for a moment. */
+  private showStyleSplash(): void {
+    const el = this.styleSplashEl;
+    if (!el) return;
+    el.replaceChildren();
+    const kicker = document.createElement("div");
+    kicker.className = "fg-style-splash-kicker";
+    kicker.textContent = L("Grafikstil", "Course Style");
+    const name = document.createElement("div");
+    name.className = "fg-style-splash-name";
+    name.textContent = this.styleName();
+    el.append(kicker, name);
+    el.dataset.courseLook = this.visualStyle === "realistic" ? this.season : this.visualStyle;
+    // a second press while the name is still up starts it over with the new name
+    el.classList.remove("show");
+    void el.offsetWidth;
+    el.classList.add("show");
   }
 
   private mount(): void {
@@ -992,6 +1028,18 @@ export class FantasyHud {
     this.commentEl = commentEl;
     root.appendChild(commentEl);
 
+    const styleSplashEl = document.createElement("div");
+    styleSplashEl.className = "fg-style-splash";
+    styleSplashEl.dataset.fgStyleSplash = "1";
+    styleSplashEl.setAttribute("role", "status");
+    styleSplashEl.setAttribute("aria-live", "polite");
+    // (it leaves by its own animation, not by a timer: building a look for the first time holds the
+    // picture still for most of a second, and a timer started at the press cut the name off half way)
+    styleSplashEl.addEventListener("animationend", () => styleSplashEl.classList.remove("show"));
+    this.styleSplashEl = styleSplashEl;
+    // (on the page itself, over the map and the read-outs, which are not part of this HUD)
+    document.body.appendChild(styleSplashEl);
+
     // ── End-of-round Podium Modal ──
     const podiumBackdrop = document.createElement("div");
     podiumBackdrop.className = "fg-podium-backdrop";
@@ -1562,6 +1610,7 @@ export class FantasyHud {
       document.body.classList.remove("fantasy-active", this.theme.worldClass);
     }
     this.pgaScorecard?.dispose();
+    this.styleSplashEl?.remove();
     this.root?.remove();
   }
 }
