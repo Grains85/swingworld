@@ -244,6 +244,560 @@ function landmarkCanvasTexture(w: number, h: number, draw: (ctx: CanvasRendering
   return tex;
 }
 
+/** A wall panel w x h facing +z with its lower edge at y = 0 (and a gable `gableRise` high on top), mapped tileW x tileH metres a tile; darker with damp at the foot. */
+function landmarkWallPanel(w: number, h: number, gableRise: number, tileW: number, tileH: number): THREE.BufferGeometry {
+  const nx = Math.max(2, Math.round(w / 1.5));
+  const ny = 4;
+  const rows = ny + (gableRise > 0 ? 1 : 0);
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const x = j > ny ? 0 : (i / nx - 0.5) * w;
+      const y = j > ny ? h + gableRise : (j / ny) * h;
+      pos.push(x, y, 0);
+      uv.push(x / tileW, y / tileH);
+      const v = 1 - 0.22 * Math.pow(1 - Math.min(1, y / h), 3);
+      col.push(v, v * 0.985, v * 0.96);
+    }
+  }
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < nx; i++) {
+      const q = j * (nx + 1) + i;
+      idx.push(q, q + 1, q + nx + 1, q + 1, q + nx + 2, q + nx + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** A box whose faces are mapped in metres (tile metres a tile), so brick or stone keeps its size on every face. */
+function landmarkBlock(w: number, h: number, d: number, tile: number): THREE.BoxGeometry {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const nor = geo.attributes.normal as THREE.BufferAttribute;
+  const uvA = geo.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uvA.count; i++) {
+    const across = Math.abs(nor.getX(i)) > 0.5 ? d : w;
+    const up = Math.abs(nor.getY(i)) > 0.5 ? d : h;
+    uvA.setXY(i, (uvA.getX(i) * across) / tile, (uvA.getY(i) * up) / tile);
+  }
+  return geo;
+}
+
+/**
+ * The house behind the green as it stands in a suburb: two storeys of white lap siding on a brick
+ * footing, a shingled gable roof, sash windows with green shutters, a front porch on posts under its
+ * own roof with steps up to the door, a brick chimney up the gable, and the old turquoise van on the
+ * drive. Built into `g` (front towards +z; `side` is which side of the house the drive is), for the
+ * Realistic look.
+ */
+function buildRealisticHouse(g: THREE.Group, disposables: { dispose(): void }[], side: number, groundAt: (x: number, z: number) => number): void {
+  const W = 13;
+  const D = 9.5;
+  const FOOT = 1.0;
+  const DEEP = 4;
+  const WALL = 6.2;
+  const RISE = 3.7;
+  const eave = FOOT + WALL;
+  // lap siding: each board laps the one below and shades it; the paint a little chalked and streaked
+  const sidingTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    const n = 10;
+    const bh = 256 / n;
+    for (let i = 0; i < n; i++) {
+      const v = 214 + rnd() * 16;
+      const gr = ctx.createLinearGradient(0, i * bh, 0, (i + 1) * bh);
+      gr.addColorStop(0, `rgb(${v},${v - 2},${v - 8})`);
+      gr.addColorStop(0.82, `rgb(${v - 16},${v - 18},${v - 24})`);
+      gr.addColorStop(0.9, "rgb(96,94,88)");
+      gr.addColorStop(1, "rgb(120,118,112)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, i * bh, 256, bh);
+      if (rnd() < 0.5) {
+        ctx.fillStyle = "rgba(90,88,82,0.5)";
+        ctx.fillRect(rnd() * 250, i * bh, 1.2, bh * 0.86);
+      }
+    }
+    for (let k = 0; k < 40; k++) {
+      ctx.fillStyle = "rgba(120,116,104,0.07)";
+      ctx.fillRect(rnd() * 256, rnd() * 256, 2 + rnd() * 4, 30 + rnd() * 90);
+    }
+  }, 1907);
+  // asphalt shingles: courses of tabs, each a shade of its own, a shadow under every course
+  const shingleTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    const rows = 8;
+    const rh = 256 / rows;
+    for (let r = 0; r < rows; r++) {
+      const cols = 8;
+      const cw = 256 / cols;
+      const off = (r % 2) * cw * 0.5;
+      for (let c = -1; c < cols; c++) {
+        const v = 0.78 + rnd() * 0.36;
+        ctx.fillStyle = `rgb(${Math.round(128 * v)},${Math.round(46 * v)},${Math.round(40 * v)})`;
+        for (const wrap of [0, 256]) ctx.fillRect(c * cw + off + wrap - (c < 0 ? 0 : 0), r * rh, cw - 1, rh);
+      }
+      for (let k = 0; k < 500; k++) {
+        ctx.fillStyle = rnd() < 0.5 ? "rgba(20,10,10,0.25)" : "rgba(210,150,140,0.2)";
+        ctx.fillRect(rnd() * 256, r * rh + rnd() * rh, 1.4, 1.4);
+      }
+      const lap = ctx.createLinearGradient(0, r * rh, 0, (r + 1) * rh);
+      lap.addColorStop(0, "rgba(0,0,0,0.5)");
+      lap.addColorStop(0.22, "rgba(0,0,0,0.05)");
+      lap.addColorStop(1, "rgba(255,255,255,0.05)");
+      ctx.fillStyle = lap;
+      ctx.fillRect(0, r * rh, 256, rh);
+    }
+  }, 3301);
+  // brick in stretcher bond, the mortar pale
+  const brickTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    ctx.fillStyle = "#b9b2a6";
+    ctx.fillRect(0, 0, 256, 256);
+    const rows = 8;
+    const rh = 256 / rows;
+    const bw = 64;
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * bw * 0.5;
+      for (let c = -1; c < 5; c++) {
+        const v = 0.78 + rnd() * 0.4;
+        ctx.fillStyle = `rgb(${Math.round(142 * v)},${Math.round(70 * v)},${Math.round(54 * v)})`;
+        for (const wrap of [0, 256]) ctx.fillRect(c * bw + off + wrap - 256 * (wrap ? 1 : 0) + 2, r * rh + 2, bw - 4, rh - 4);
+      }
+    }
+  }, 5521);
+  const sidingMat = new THREE.MeshStandardMaterial({ color: sidingTex ? 0xe8e6de : 0xc9c6bc, map: sidingTex ?? undefined, vertexColors: true, roughness: 0.82 });
+  const shingleMat = new THREE.MeshStandardMaterial({ color: shingleTex ? 0xd8d2cc : 0x6b2a25, map: shingleTex ?? undefined, roughness: 0.92 });
+  const brickMat = new THREE.MeshStandardMaterial({ color: brickTex ? 0xc8c2bc : 0x7d4636, map: brickTex ?? undefined, roughness: 0.92 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xcfccc2, roughness: 0.7 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x141a20, roughness: 0.12 });
+  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x27493a, roughness: 0.7 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x6e2019, roughness: 0.55 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x8b877c, roughness: 0.9 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb08a3a, roughness: 0.35, metalness: 0.8 });
+  const vanMat = new THREE.MeshStandardMaterial({ color: 0x1c9c8e, roughness: 0.38, metalness: 0.2 });
+  const vanWhiteMat = new THREE.MeshStandardMaterial({ color: 0xcfcdc4, roughness: 0.4, metalness: 0.1 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.95 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xb9bcc0, roughness: 0.25, metalness: 0.9 });
+  disposables.push(sidingMat, shingleMat, brickMat, whiteMat, glassMat, shutterMat, doorMat, deckMat, brassMat, vanMat, vanWhiteMat, tireMat, chromeMat);
+  for (const t of [sidingTex, shingleTex, brickTex]) if (t) disposables.push(t);
+  const own = <T extends THREE.BufferGeometry>(geo: T): T => {
+    disposables.push(geo);
+    return geo;
+  };
+  const box = (w: number, h: number, d: number): THREE.BoxGeometry => own(new THREE.BoxGeometry(w, h, d));
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0, parent: THREE.Object3D = g): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = ry;
+    parent.add(mesh);
+    return mesh;
+  };
+  /** A roof slope w wide and len down the slope, shingled, lying level; turn it by its pitch about x. */
+  const slope = (w: number, len: number): THREE.BoxGeometry => {
+    const geo = box(w, 0.14, len);
+    const uvA = geo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * (w / 2.4), uvA.getY(i) * (len / 1.6));
+    return geo;
+  };
+
+  // footing and walls
+  add(own(landmarkBlock(W + 0.2, FOOT + DEEP, D + 0.2, 0.62)), brickMat, 0, (FOOT - DEEP) / 2, 0);
+  const frontWall = own(landmarkWallPanel(W, WALL, 0, 3, 1.5));
+  const gableWall = own(landmarkWallPanel(D, WALL, RISE, 3, 1.5));
+  add(frontWall, sidingMat, 0, FOOT, D / 2, 0);
+  add(frontWall, sidingMat, 0, FOOT, -D / 2, Math.PI);
+  add(gableWall, sidingMat, W / 2, FOOT, 0, Math.PI / 2);
+  add(gableWall, sidingMat, -W / 2, FOOT, 0, -Math.PI / 2);
+  const cornerGeo = box(0.22, WALL, 0.22);
+  for (const [cx, cz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(cornerGeo, whiteMat, (cx * W) / 2, FOOT + WALL / 2, (cz * D) / 2);
+
+  // roof
+  const pitch = Math.atan2(RISE, D / 2);
+  const slopeLen = Math.hypot(D / 2, RISE) + 0.65;
+  const roofLen = W + 1.2;
+  const slopeGeo = slope(roofLen, slopeLen);
+  const bargeGeo = box(0.09, 0.26, slopeLen + 0.06);
+  const fasciaGeo = box(roofLen, 0.22, 0.08);
+  const ridgeY = eave + RISE;
+  for (const turn of [0, Math.PI]) {
+    const pivot = new THREE.Group();
+    pivot.rotation.y = turn;
+    g.add(pivot);
+    const cy = ridgeY + 0.12 - Math.sin(pitch) * (slopeLen / 2);
+    const cz = Math.cos(pitch) * (slopeLen / 2);
+    add(slopeGeo, shingleMat, 0, cy, cz, 0, pivot).rotation.x = pitch;
+    for (const sgn of [-1, 1]) add(bargeGeo, whiteMat, sgn * (roofLen / 2 - 0.02), cy - 0.08, cz, 0, pivot).rotation.x = pitch;
+    add(fasciaGeo, whiteMat, 0, ridgeY + 0.02 - Math.sin(pitch) * slopeLen, Math.cos(pitch) * slopeLen, 0, pivot);
+  }
+  add(box(roofLen, 0.1, 0.3), shingleMat, 0, ridgeY + 0.16, 0);
+  // an attic vent in each gable
+  for (const sgn of [-1, 1]) add(box(0.9, 0.9, 0.08), whiteMat, sgn * (W / 2 + 0.03), eave + 1.5, 0, (sgn * Math.PI) / 2);
+
+  // a sash window: white casing, two panes one over the other, a sill, green shutters either side
+  const caseGeo = box(1.36, 1.86, 0.1);
+  const paneGeo = box(1.1, 1.6, 0.05);
+  const railGeo = box(1.1, 0.07, 0.09);
+  const sillGeo = box(1.56, 0.09, 0.24);
+  const shutterGeo = box(0.5, 1.8, 0.06);
+  const windowAt = (x: number, y: number, z: number, ry: number, shutters = true): void => {
+    const ox = Math.sin(ry);
+    const oz = Math.cos(ry);
+    const rx = Math.cos(ry);
+    const rz = -Math.sin(ry);
+    add(caseGeo, whiteMat, x + ox * 0.03, y, z + oz * 0.03, ry);
+    add(paneGeo, glassMat, x + ox * 0.07, y, z + oz * 0.07, ry);
+    add(railGeo, whiteMat, x + ox * 0.07, y, z + oz * 0.07, ry);
+    add(sillGeo, whiteMat, x + ox * 0.1, y - 0.96, z + oz * 0.1, ry);
+    if (shutters) for (const sgn of [-1, 1]) add(shutterGeo, shutterMat, x + ox * 0.04 + rx * sgn * 0.95, y, z + oz * 0.04 + rz * sgn * 0.95, ry);
+  };
+  const y1 = FOOT + 1.75;
+  const y2 = FOOT + 4.75;
+  for (const x of [-4.2, 0, 4.2]) windowAt(x, y2, D / 2, 0);
+  for (const x of [-4.2, 4.2]) windowAt(x, y1, D / 2, 0);
+  for (const x of [-4.2, 0, 4.2]) windowAt(x, y2, -D / 2, Math.PI);
+  for (const x of [-4.2, 4.2]) windowAt(x, y1, -D / 2, Math.PI);
+  for (const sgn of [-1, 1]) {
+    for (const y of [y1, y2]) {
+      windowAt((sgn * W) / 2, y, 2.5, (sgn * Math.PI) / 2, false);
+      // (the chimney stands where the other window would be on the drive's side)
+      if (sgn !== side) windowAt((sgn * W) / 2, y, -2.5, (sgn * Math.PI) / 2, false);
+    }
+  }
+  // front door in its casing, a fanlight over it
+  add(box(1.5, 2.6, 0.1), whiteMat, 0, FOOT + 1.3, D / 2 + 0.03);
+  add(box(1.06, 2.15, 0.08), doorMat, 0, FOOT + 1.1, D / 2 + 0.08);
+  add(box(1.06, 0.3, 0.06), glassMat, 0, FOOT + 2.38, D / 2 + 0.08);
+  add(own(new THREE.SphereGeometry(0.05, 8, 6)), brassMat, 0.38, FOOT + 1.05, D / 2 + 0.15);
+
+  // porch: a deck on brick piers, posts and a rail, its own shingled roof, steps down to the path
+  const PW = 9.4;
+  const PD = 2.5;
+  const pz = D / 2 + PD / 2;
+  add(box(PW, 0.16, PD), deckMat, 0, FOOT - 0.08, pz);
+  add(own(landmarkBlock(PW - 0.2, FOOT + DEEP - 0.2, PD - 0.3, 0.62)), brickMat, 0, (FOOT - 0.2 - DEEP) / 2, pz);
+  const postGeo = box(0.18, 2.75, 0.18);
+  const railTop = box(2.0, 0.08, 0.08);
+  const balGeo = box(0.05, 0.8, 0.05);
+  for (const x of [-PW / 2 + 0.2, -1.3, 1.3, PW / 2 - 0.2]) add(postGeo, whiteMat, x, FOOT + 1.37, D / 2 + PD - 0.2);
+  for (const sgn of [-1, 1]) {
+    const cx = sgn * (PW / 2 + 1.3) * 0.5 - sgn * 0.1;
+    const rail = add(railTop, whiteMat, cx, FOOT + 0.9, D / 2 + PD - 0.2);
+    rail.scale.x = (PW / 2 - 1.5) / 2.0;
+    for (let k = 0; k < 9; k++) add(balGeo, whiteMat, sgn * (1.5 + ((k + 0.5) / 9) * (PW / 2 - 1.7)), FOOT + 0.45, D / 2 + PD - 0.2);
+  }
+  add(box(PW + 0.3, 0.2, 0.14), whiteMat, 0, FOOT + 2.8, D / 2 + PD - 0.2);
+  const pPitch = 0.3;
+  const pLen = (PD + 0.5) / Math.cos(pPitch);
+  add(slope(PW + 0.6, pLen), shingleMat, 0, FOOT + 3.0 + Math.sin(pPitch) * (pLen / 2) - 0.05, D / 2 + Math.cos(pPitch) * (pLen / 2) - 0.05).rotation.x = pPitch;
+  for (let k = 0; k < 4; k++) add(box(2.4, 0.2, 0.34), deckMat, 0, FOOT - 0.3 - k * 0.24, D / 2 + PD + 0.17 + k * 0.34);
+  add(own(landmarkBlock(2.6, DEEP, 1.5, 0.62)), brickMat, 0, FOOT - 1.25 - DEEP / 2, D / 2 + PD + 0.75);
+
+  // chimney up the gable on the drive's side, a pot on it
+  const chimH = ridgeY + 1.5 + DEEP;
+  add(own(landmarkBlock(0.95, chimH, 1.5, 0.62)), brickMat, side * (W / 2 + 0.47), chimH / 2 - DEEP, -2.5);
+  add(box(1.15, 0.14, 1.7), whiteMat, side * (W / 2 + 0.47), ridgeY + 1.55, -2.5);
+  add(own(new THREE.CylinderGeometry(0.16, 0.2, 0.55, 8)), brickMat, side * (W / 2 + 0.47), ridgeY + 1.9, -2.5);
+
+  // the van on the drive: turquoise below the windows, white above, chrome bumpers
+  const van = new THREE.Group();
+  van.position.set(-side * 10.5, groundAt(-side * 10.5, 6.5), 6.5);
+  van.rotation.y = 0.25;
+  g.add(van);
+  add(box(5.4, 1.15, 2.1), vanMat, 0, 1.05, 0, 0, van);
+  add(box(5.2, 0.95, 2.0), vanWhiteMat, -0.05, 2.1, 0, 0, van);
+  add(box(5.0, 0.1, 1.9), vanWhiteMat, -0.05, 2.62, 0, 0, van);
+  add(box(4.2, 0.6, 2.04), glassMat, -0.4, 2.1, 0, 0, van);
+  add(box(0.06, 0.66, 1.7), glassMat, 2.56, 2.1, 0, 0, van);
+  for (const sx of [-1, 1]) {
+    add(box(0.14, 0.22, 2.2), chromeMat, sx * 2.76, 0.72, 0, 0, van);
+    for (const sz of [-1, 1]) {
+      const wheel = own(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 16));
+      wheel.rotateX(Math.PI / 2);
+      add(wheel, tireMat, sx * 1.75, 0.42, sz * 0.95, 0, van);
+      const hub = own(new THREE.CylinderGeometry(0.22, 0.22, 0.32, 12));
+      hub.rotateX(Math.PI / 2);
+      add(hub, chromeMat, sx * 1.75, 0.42, sz * 0.96, 0, van);
+    }
+  }
+  for (const sz of [-1, 1]) add(own(new THREE.SphereGeometry(0.13, 10, 8)), chromeMat, 2.7, 1.25, sz * 0.7, 0, van);
+  mergeLandmarkParts(g, disposables);
+}
+
+/**
+ * The castle behind the green as one stands on its rock: curtain walls of weathered limestone on a
+ * battered footing, round towers at the corners under conical slate roofs, a keep with a great
+ * tower rising out of it, battlements on corbels round every wall head, a gatehouse with a pointed
+ * arch, an iron-bound gate and a causeway up to it, lancet windows and arrow slits.
+ * Built into `g` (front towards +z), for the Realistic look; returns the pennants, which move.
+ */
+function buildRealisticCastle(g: THREE.Group, disposables: { dispose(): void }[]): THREE.Mesh[] {
+  // coursed limestone: blocks of uneven length, each its own grey or buff, joints dark, rain streaks down the face
+  const stoneTex = landmarkCanvasTexture(512, 512, (ctx, rnd) => {
+    ctx.fillStyle = "#6e695f";
+    ctx.fillRect(0, 0, 512, 512);
+    const rows = 8;
+    const rh = 512 / rows;
+    for (let r = 0; r < rows; r++) {
+      let x = -rnd() * 60;
+      while (x < 512) {
+        const w = 60 + rnd() * 90;
+        // (near one another in tone: a wall of blocks each light or dark reads as a chequerboard)
+        const v = 140 + rnd() * 18 + (rnd() < 0.12 ? -14 : 0);
+        const buff = rnd() * 12;
+        ctx.fillStyle = `rgb(${Math.round(v + buff * 0.6)},${Math.round(v)},${Math.round(v - buff)})`;
+        for (const off of [0, -512]) ctx.fillRect(x + off + 2, r * rh + 2, w - 4, rh - 4);
+        // the face of a block is not flat: pits and a darker lower edge
+        for (let k = 0; k < w * 0.5; k++) {
+          const sx = x + 3 + rnd() * (w - 6);
+          const sy = r * rh + 3 + rnd() * (rh - 6);
+          ctx.fillStyle = rnd() < 0.6 ? "rgba(40,36,30,0.28)" : "rgba(226,220,206,0.22)";
+          for (const off of [0, -512]) ctx.fillRect(sx + off, sy, 2 + rnd() * 2, 2 + rnd() * 2);
+        }
+        ctx.fillStyle = "rgba(30,26,22,0.22)";
+        for (const off of [0, -512]) ctx.fillRect(x + off + 2, (r + 1) * rh - 9, w - 4, 7);
+        x += w;
+      }
+    }
+    for (let k = 0; k < 60; k++) {
+      const sx = rnd() * 512;
+      const g2 = ctx.createLinearGradient(0, 0, 0, 512);
+      g2.addColorStop(0, "rgba(40,38,32,0.16)");
+      g2.addColorStop(1, "rgba(40,38,32,0)");
+      ctx.fillStyle = g2;
+      ctx.fillRect(sx, 0, 3 + rnd() * 10, 512);
+    }
+  }, 6007);
+  // slates in courses, blue-grey, no two alike
+  const slateTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    const rows = 10;
+    const rh = 256 / rows;
+    for (let r = 0; r < rows; r++) {
+      const cols = 10;
+      const cw = 256 / cols;
+      const off = (r % 2) * cw * 0.5;
+      for (let c = -1; c < cols; c++) {
+        const v = 0.78 + rnd() * 0.4;
+        ctx.fillStyle = `rgb(${Math.round(66 * v)},${Math.round(80 * v)},${Math.round(102 * v)})`;
+        for (const wrap of [0, 256]) ctx.fillRect(c * cw + off + wrap - (wrap ? 256 : 0) + 256 * (wrap ? 1 : 0), r * rh, cw - 1, rh);
+      }
+      const lap = ctx.createLinearGradient(0, r * rh, 0, (r + 1) * rh);
+      lap.addColorStop(0, "rgba(0,0,0,0.5)");
+      lap.addColorStop(0.25, "rgba(0,0,0,0.04)");
+      lap.addColorStop(1, "rgba(255,255,255,0.06)");
+      ctx.fillStyle = lap;
+      ctx.fillRect(0, r * rh, 256, rh);
+    }
+  }, 7103);
+  const stoneMat = new THREE.MeshStandardMaterial({ color: stoneTex ? 0xb6b1a6 : 0x8d887d, map: stoneTex ?? undefined, roughness: 0.94 });
+  const dressedMat = new THREE.MeshStandardMaterial({ color: 0x8f8a7e, roughness: 0.9 });
+  const slateMat = new THREE.MeshStandardMaterial({ color: slateTex ? 0xe6e6ea : 0x3b4a60, map: slateTex ?? undefined, roughness: 0.6, metalness: 0.05 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x0e0f11, roughness: 0.6 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1b, roughness: 0.88 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x232527, roughness: 0.6, metalness: 0.4 });
+  const leadMat = new THREE.MeshStandardMaterial({ color: 0x6f7680, roughness: 0.5, metalness: 0.5 });
+  const pathMat = new THREE.MeshStandardMaterial({ color: 0x4f493e, roughness: 1 });
+  const bannerMat = new THREE.MeshStandardMaterial({ color: 0x74141a, roughness: 0.7, side: THREE.DoubleSide });
+  disposables.push(stoneMat, dressedMat, slateMat, darkMat, woodMat, ironMat, leadMat, pathMat, bannerMat);
+  for (const t of [stoneTex, slateTex]) if (t) disposables.push(t);
+  const own = <T extends THREE.BufferGeometry>(geo: T): T => {
+    disposables.push(geo);
+    return geo;
+  };
+  const TILE = 3.2; // metres a tile of eight courses covers
+  const block = (w: number, h: number, d: number): THREE.BoxGeometry => own(landmarkBlock(w, h, d, TILE));
+  const box = (w: number, h: number, d: number): THREE.BoxGeometry => own(new THREE.BoxGeometry(w, h, d));
+  /** A round of masonry: the courses run level round it, a whole number of tiles to the turn. */
+  const drum = (rTop: number, rBot: number, h: number): THREE.CylinderGeometry => {
+    const geo = own(new THREE.CylinderGeometry(rTop, rBot, h, 22, 1));
+    const uvA = geo.attributes.uv as THREE.BufferAttribute;
+    const turns = Math.max(1, Math.round((2 * Math.PI * rBot) / TILE));
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * turns, (uvA.getY(i) * h) / TILE);
+    return geo;
+  };
+  /** A conical roof of slate. */
+  const cone = (r: number, h: number): THREE.ConeGeometry => {
+    const geo = own(new THREE.ConeGeometry(r, h, 22, 1));
+    const uvA = geo.attributes.uv as THREE.BufferAttribute;
+    const turns = Math.max(2, Math.round((2 * Math.PI * r) / 2.2));
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * turns, (uvA.getY(i) * Math.hypot(r, h)) / 1.8);
+    return geo;
+  };
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = ry;
+    g.add(mesh);
+    return mesh;
+  };
+  const merlonGeo = block(1.25, 1.35, 0.7);
+  const corbelGeo = box(0.42, 0.5, 0.5);
+  /** Battlements round the head of a rectangular wall w x d whose top is at y: a band on corbels, then merlons. */
+  const battlements = (cx: number, cz: number, w: number, d: number, y: number): void => {
+    add(box(w + 0.7, 0.34, d + 0.7), dressedMat, cx, y - 0.17, cz);
+    for (const [len, fixed, alongX] of [[w, d / 2, true], [d, w / 2, false]] as const) {
+      const n = Math.max(2, Math.round(len / 2.5));
+      for (let i = 0; i < n; i++) {
+        const t = ((i + 0.5) / n - 0.5) * len;
+        for (const sgn of [-1, 1]) {
+          const x = alongX ? cx + t : cx + sgn * (fixed + 0.02);
+          const z = alongX ? cz + sgn * (fixed + 0.02) : cz + t;
+          add(merlonGeo, stoneMat, x, y + 0.675, z, alongX ? 0 : Math.PI / 2);
+          add(corbelGeo, dressedMat, alongX ? x : cx + sgn * (fixed + 0.22), y - 0.55, alongX ? cz + sgn * (fixed + 0.22) : z);
+          add(corbelGeo, dressedMat, alongX ? x + len / n / 2 : cx + sgn * (fixed + 0.22), y - 0.55, alongX ? cz + sgn * (fixed + 0.22) : z + len / n / 2);
+        }
+      }
+    }
+  };
+
+  // the battered footing the walls stand on, carried well down into the hill
+  {
+    const tw = 22.5, td = 16.5, bw = 28, bd = 22, yT = 4.0, yB = -7;
+    const P = (x: number, y: number, z: number): number[] => [x, y, z];
+    const quads: number[][][] = [
+      [P(-bw / 2, yB, bd / 2), P(bw / 2, yB, bd / 2), P(tw / 2, yT, td / 2), P(-tw / 2, yT, td / 2)],
+      [P(bw / 2, yB, -bd / 2), P(-bw / 2, yB, -bd / 2), P(-tw / 2, yT, -td / 2), P(tw / 2, yT, -td / 2)],
+      [P(bw / 2, yB, bd / 2), P(bw / 2, yB, -bd / 2), P(tw / 2, yT, -td / 2), P(tw / 2, yT, td / 2)],
+      [P(-bw / 2, yB, -bd / 2), P(-bw / 2, yB, bd / 2), P(-tw / 2, yT, td / 2), P(-tw / 2, yT, -td / 2)],
+      [P(-tw / 2, yT, td / 2), P(tw / 2, yT, td / 2), P(tw / 2, yT, -td / 2), P(-tw / 2, yT, -td / 2)],
+    ];
+    const pos: number[] = [];
+    const uv: number[] = [];
+    for (const q of quads) {
+      const wLen = Math.hypot(q[1][0] - q[0][0], q[1][2] - q[0][2]) / TILE;
+      const hLen = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1], q[3][2] - q[0][2]) / TILE;
+      const uvs = [[0, 0], [wLen, 0], [wLen, hLen], [0, hLen]];
+      for (const k of [0, 1, 2, 0, 2, 3]) {
+        pos.push(...q[k]);
+        uv.push(...uvs[k]);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    add(own(geo), stoneMat, 0, 0, 0);
+  }
+
+  // curtain walls and the keep inside them
+  add(block(20, 8.5, 14), stoneMat, 0, 8.25, 0);
+  battlements(0, 0, 20, 14, 12.5);
+  add(block(12, 7.4, 9.5), stoneMat, 0, 16.2, -1);
+  battlements(0, -1, 12, 9.5, 19.9);
+  add(box(20.3, 0.3, 14.3), dressedMat, 0, 4.3, 0);
+
+  // gatehouse: stands out from the front wall, the gate in a pointed arch, a slit either side and over it
+  add(block(6.6, 10.4, 2.6), stoneMat, 0, 9.2, 8.2);
+  battlements(0, 8.2, 6.6, 2.6, 14.4);
+  const arch = (w: number, spring: number, h: number): THREE.ShapeGeometry => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-w / 2, 0);
+    sh.lineTo(w / 2, 0);
+    sh.lineTo(w / 2, spring);
+    sh.quadraticCurveTo(w / 2, h * 0.94, 0, h);
+    sh.quadraticCurveTo(-w / 2, h * 0.94, -w / 2, spring);
+    sh.closePath();
+    return own(new THREE.ShapeGeometry(sh, 10));
+  };
+  add(arch(4.3, 3.3, 6.1), dressedMat, 0, 4.0, 9.52);
+  add(arch(3.5, 3.0, 5.5), woodMat, 0, 4.0, 9.56);
+  for (const y of [5.0, 6.6, 8.0]) add(box(3.4, 0.16, 0.06), ironMat, 0, y, 9.6);
+  add(box(0.08, 4.6, 0.07), ironMat, 0, 6.3, 9.6);
+  const slitGeo = box(0.22, 1.5, 0.12);
+  const lancetGeo = box(0.7, 2.2, 0.14);
+  const lancetCase = box(1.0, 2.6, 0.1);
+  for (const x of [-2.4, 2.4]) add(slitGeo, darkMat, x, 8.4, 9.5);
+  add(slitGeo, darkMat, 0, 12.0, 9.5);
+  for (const x of [-7.6, -4.6, 4.6, 7.6]) add(slitGeo, darkMat, x, 8.6, 7.02);
+  for (const z of [-3.5, 0, 3.5]) for (const sgn of [-1, 1]) add(slitGeo, darkMat, sgn * 10.02, 8.6, z, Math.PI / 2);
+  // lancet windows of the keep
+  for (const x of [-3.6, 0, 3.6]) {
+    add(lancetCase, dressedMat, x, 16.6, 3.77);
+    add(lancetGeo, darkMat, x, 16.6, 3.8);
+  }
+  for (const z of [-3, 1]) for (const sgn of [-1, 1]) {
+    add(lancetCase, dressedMat, sgn * 6.02, 16.6, z, Math.PI / 2);
+    add(lancetGeo, darkMat, sgn * 6.05, 16.6, z, Math.PI / 2);
+  }
+  // causeway up to the gate: a ramp between low walls of the same stone, gravel underfoot
+  {
+    const hw = 1.9, top = 4.02, run = 15, fall = 6.2, bottom = -7, lip = 0.45;
+    const sidePos: number[] = [];
+    const sideUv: number[] = [];
+    const quad = (pts: number[][], uAxis: 0 | 2): void => {
+      for (const k of [0, 1, 2, 0, 2, 3]) {
+        sidePos.push(...pts[k]);
+        sideUv.push(pts[k][uAxis] / TILE, pts[k][1] / TILE);
+      }
+    };
+    for (const sgn of [-1, 1]) {
+      const x0 = sgn * hw;
+      const x1 = sgn * (hw + 0.5);
+      // outer and inner face and the top of the low wall
+      const o = [[x1, bottom, 0], [x1, bottom, run], [x1, top - fall + lip, run], [x1, top + lip, 0]];
+      const inn = [[x0, bottom, run], [x0, bottom, 0], [x0, top + lip, 0], [x0, top - fall + lip, run]];
+      const cap = [[x0, top + lip, 0], [x1, top + lip, 0], [x1, top - fall + lip, run], [x0, top - fall + lip, run]];
+      quad(sgn > 0 ? o : [o[1], o[0], o[3], o[2]], 2);
+      quad(sgn > 0 ? inn : [inn[1], inn[0], inn[3], inn[2]], 2);
+      quad(sgn > 0 ? [cap[0], cap[3], cap[2], cap[1]] : cap, 2);
+    }
+    quad([[-hw - 0.5, bottom, run], [hw + 0.5, bottom, run], [hw + 0.5, top - fall + lip, run], [-hw - 0.5, top - fall + lip, run]], 0);
+    const sides = new THREE.BufferGeometry();
+    sides.setAttribute("position", new THREE.Float32BufferAttribute(sidePos, 3));
+    sides.setAttribute("uv", new THREE.Float32BufferAttribute(sideUv, 2));
+    sides.computeVertexNormals();
+    add(own(sides), stoneMat, 0, 0, 9.5);
+    const deck = new THREE.BufferGeometry();
+    const a = [-hw, top, 0], b = [hw, top, 0], c = [hw, top - fall, run], e = [-hw, top - fall, run];
+    deck.setAttribute("position", new THREE.Float32BufferAttribute([a, e, c, a, c, b].flat(), 3));
+    deck.computeVertexNormals();
+    add(own(deck), pathMat, 0, 0, 9.5);
+  }
+
+  // towers: four at the corners and the great tower out of the keep, each under a slate cone with a lead finial
+  const tips: [number, number, number][] = [];
+  const tower = (x: number, z: number, r: number, base: number, top: number, roofH: number): void => {
+    const h = top - base;
+    add(drum(r, r * 1.06, h), stoneMat, x, base + h / 2, z);
+    // the head of the tower stands out on a ring of corbels under the eaves
+    add(own(new THREE.CylinderGeometry(r + 0.38, r + 0.05, 0.7, 22)), dressedMat, x, top - 0.1, z);
+    add(drum(r + 0.36, r + 0.36, 1.5), stoneMat, x, top + 1.0, z);
+    add(cone(r + 0.95, roofH), slateMat, x, top + 1.75 + roofH / 2, z);
+    add(own(new THREE.CylinderGeometry(0.05, 0.12, 1.6, 6)), leadMat, x, top + 1.75 + roofH + 0.7, z);
+    add(own(new THREE.SphereGeometry(0.2, 10, 8)), leadMat, x, top + 1.75 + roofH + 0.1, z);
+    tips.push([x, top + 1.75 + roofH + 1.1, z]);
+    // slits up the tower, each lighting a turn of the stair
+    for (let k = 0; k < 3; k++) {
+      const ang = Math.atan2(x, z) + (k - 1) * 0.9;
+      const yy = base + h * (0.38 + k * 0.2);
+      const m = add(slitGeo, darkMat, x + Math.sin(ang) * (r * 1.03 + 0.01), yy, z + Math.cos(ang) * (r * 1.03 + 0.01), ang);
+      m.scale.y = 0.9;
+    }
+    for (let k = 0; k < 4; k++) {
+      const ang = Math.atan2(x, z) + (k - 1.5) * 0.8;
+      add(slitGeo, darkMat, x + Math.sin(ang) * (r + 0.37), top + 1.0, z + Math.cos(ang) * (r + 0.37), ang).scale.set(1.6, 0.5, 1);
+    }
+  };
+  for (const [tx, tz] of [[-10, -7], [10, -7], [-10, 7], [10, 7]]) tower(tx, tz, 2.45, -3, 17.6, 7.2);
+  tower(0, -2.2, 3.0, 12.5, 26.5, 9.4);
+  mergeLandmarkParts(g, disposables);
+
+  const pennantGeo = own(new THREE.PlaneGeometry(2.6, 0.8));
+  pennantGeo.translate(1.3, 0, 0);
+  const pennants: THREE.Mesh[] = [];
+  for (const [x, y, z] of tips) {
+    const pen = new THREE.Mesh(pennantGeo, bannerMat);
+    pen.position.set(x, y, z);
+    g.add(pen);
+    pennants.push(pen);
+  }
+  return pennants;
+}
+
 /**
  * The stable behind the green as one stands on a Swedish farm: a long timber building on a granite
  * footing, its upright boards painted Falu red and weathered, white corner boards, bargeboards and
@@ -623,6 +1177,14 @@ export function buildAaaSignatureLandmark(
     const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 3.5);
     g.position.set(lx, ly - 1.2, lz);
     g.rotation.y = -side * 0.28;
+    if (realisticLook) {
+      const flags = buildRealisticCastle(g, disposables);
+      parent.add(g);
+      updaters.push((t) => {
+        for (let i = 0; i < flags.length; i++) flags[i].rotation.y = 0.4 + Math.sin(t * 2.1 + i * 1.7) * 0.3 + Math.sin(t * 5.3 + i) * 0.08;
+      });
+      return;
+    }
 
     const stoneTex = getStoneMasonryTexture();
     if (stoneTex) {
@@ -1503,6 +2065,14 @@ export function buildAaaSignatureLandmark(
     const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 1.0);
     g.position.set(lx, ly - 0.5, lz);
     g.rotation.y = -side * 0.34;
+    if (realisticLook) {
+      // (the van stands on the ground where it is parked, which is not the level of the house)
+      const cosR = Math.cos(g.rotation.y);
+      const sinR = Math.sin(g.rotation.y);
+      buildRealisticHouse(g, disposables, side, (x, z) => field.sampleHeight(lx + x * cosR + z * sinR, lz - x * sinR + z * cosR) - g.position.y);
+      parent.add(g);
+      return;
+    }
 
     const sidingMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.72 });
     const brickMat = new THREE.MeshStandardMaterial({ map: getSuburbanBrickTexture() ?? undefined, roughness: 0.85 });
