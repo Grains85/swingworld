@@ -430,12 +430,16 @@ export class FantasyCourseMode implements GameMode {
     }
     setSeason(season);
     this.hud.setSeason(season);
+    // (the season is part of the Realistic look: that one is built afresh)
+    this.dropLook("realistic");
     if (this.visualStyle === "realistic") this.rebuildHoleVisuals();
   }
 
   public switchVisualStyle(style: VisualStyle): void {
     if (isBlockTheme(this.cfg.id)) return;
     if (this.visualStyle === style) return;
+    // from now on the look just left is kept ready on every hole, so switching back is instant
+    this.warmStyle = this.visualStyle;
     this.visualStyle = style;
     setVisualStyle(style);
     this.hud.setVisualStyle(style);
@@ -444,24 +448,56 @@ export class FantasyCourseMode implements GameMode {
     this.rebuildHoleVisuals();
   }
 
-  private rebuildHoleVisuals(): void {
+  /**
+   * The hole as drawn in each look that has been built for it. Switching look shows another entry
+   * instead of building the hole again (that took half a second for the Realistic look, every
+   * time); the look last switched away from is also built ahead on each new hole.
+   */
+  private looks = new Map<VisualStyle, { terrain: BuiltCourseTerrain; foliage: BuiltCourseFoliage }>();
+  private warmStyle: VisualStyle | null = null;
+  private warmAt = Number.POSITIVE_INFINITY;
 
-    // Rebuild ONLY the hole's visual terrain & foliage without resetting score, strokes, or ball lie!
-    if (this.builtTerrain) {
-      this.scene.remove(this.builtTerrain.group);
-      this.builtTerrain.dispose();
-      this.builtTerrain = null;
+  private buildLook(style: VisualStyle): { terrain: BuiltCourseTerrain; foliage: BuiltCourseFoliage } {
+    const terrain = buildCourseTerrain(this.field, this.gimmeDistanceM, style);
+    this.scene.add(terrain.group);
+    const foliage = buildCourseFoliage(this.field, style);
+    this.scene.add(foliage.group);
+    const look = { terrain, foliage };
+    this.looks.set(style, look);
+    return look;
+  }
+
+  private dropLook(style: VisualStyle): void {
+    const look = this.looks.get(style);
+    if (!look) return;
+    this.scene.remove(look.terrain.group);
+    this.scene.remove(look.foliage.group);
+    look.terrain.dispose();
+    look.foliage.dispose();
+    this.looks.delete(style);
+    if (this.builtTerrain === look.terrain) this.builtTerrain = null;
+    if (this.builtFoliage === look.foliage) this.builtFoliage = null;
+  }
+
+  private dropAllLooks(): void {
+    for (const style of [...this.looks.keys()]) this.dropLook(style);
+    this.builtTerrain = null;
+    this.builtFoliage = null;
+  }
+
+  /** Show the hole in the current look, building it if it has not been built (or `fresh` asks for it). */
+  private rebuildHoleVisuals(fresh = false): void {
+    // Only the hole's visuals change: score, strokes and the ball's lie stay as they are
+    if (fresh) this.dropLook(this.visualStyle);
+    const look = this.looks.get(this.visualStyle) ?? this.buildLook(this.visualStyle);
+    for (const [style, other] of this.looks) {
+      const on = style === this.visualStyle;
+      other.terrain.group.visible = on;
+      other.foliage.group.visible = on;
     }
-    if (this.builtFoliage) {
-      this.scene.remove(this.builtFoliage.group);
-      this.builtFoliage.dispose();
-      this.builtFoliage = null;
-    }
-    this.builtTerrain = buildCourseTerrain(this.field, this.gimmeDistanceM, this.visualStyle);
-    this.scene.add(this.builtTerrain.group);
-    this.builtFoliage = buildCourseFoliage(this.field, this.visualStyle);
+    this.builtTerrain = look.terrain;
+    this.builtFoliage = look.foliage;
     this.minimap.setTrees(this.builtFoliage.trees);
-    this.scene.add(this.builtFoliage.group);
     const hole = this.field.hole;
     this.positionSunForVisualStyle(
       (hole.teePos[0] + hole.greenPos[0]) * 0.5,
@@ -469,6 +505,21 @@ export class FantasyCourseMode implements GameMode {
       hole.greenElevation,
     );
     this.updateTelemetry();
+  }
+
+  /** Build the look the player switches to and from ahead of time, hidden, and compile its shaders. */
+  private warmOtherLook(): void {
+    this.warmAt = Number.POSITIVE_INFINITY;
+    const style = this.warmStyle;
+    if (!style || style === this.visualStyle || this.looks.has(style) || isBlockTheme(this.cfg.id)) return;
+    const look = this.buildLook(style);
+    try {
+      this.ctx.renderer.compile(this.scene, this.camera);
+    } catch {
+      // compiling ahead is only a head start
+    }
+    look.terrain.group.visible = false;
+    look.foliage.group.visible = false;
   }
 
   private positionSunForVisualStyle(midX: number, midZ: number, targetY: number): void {
@@ -519,16 +570,7 @@ export class FantasyCourseMode implements GameMode {
     const idx = selectFantasyHole(this.session, holeIndex);
     const hole = this.cfg.holes[idx] ?? this.cfg.holes[0];
 
-    if (this.builtTerrain) {
-      this.scene.remove(this.builtTerrain.group);
-      this.builtTerrain.dispose();
-      this.builtTerrain = null;
-    }
-    if (this.builtFoliage) {
-      this.scene.remove(this.builtFoliage.group);
-      this.builtFoliage.dispose();
-      this.builtFoliage = null;
-    }
+    this.dropAllLooks();
 
     this.field = new CourseField(hole, this.cfg.id);
     this.fitFogToHole();
@@ -536,14 +578,14 @@ export class FantasyCourseMode implements GameMode {
     this.wind = generateHoleWind(launchOpts.windMode, idx + 1);
     this.gimmeDistanceM = launchOpts.gimmeDistanceM;
     this.aimTarget = null;
-    this.builtTerrain = buildCourseTerrain(this.field, this.gimmeDistanceM, this.visualStyle);
     this.minimap.setHole(this.field);
     this.hud.hideShotTelemetry();
-    this.scene.add(this.builtTerrain.group);
-
-    this.builtFoliage = buildCourseFoliage(this.field, this.visualStyle);
+    const look = this.buildLook(this.visualStyle);
+    this.builtTerrain = look.terrain;
+    this.builtFoliage = look.foliage;
     this.minimap.setTrees(this.builtFoliage.trees);
-    this.scene.add(this.builtFoliage.group);
+    // the other look the player uses is built a moment later, while they size up the hole
+    this.warmAt = this.elapsed + 1.2;
 
     // Center shadow frustum over this hole's corridor
     const midX = (hole.teePos[0] + hole.greenPos[0]) * 0.5;
@@ -1005,6 +1047,7 @@ export class FantasyCourseMode implements GameMode {
     this.elapsed += clampedDt;
 
     this.builtTerrain?.update(this.elapsed, this.wind.dirRad, this.wind.speedMs);
+    if (this.elapsed >= this.warmAt && !this.inFlight) this.warmOtherLook();
     if (!this.inFlight && this.tracerFadeTimer > 0) {
       this.tracerFadeTimer -= clampedDt;
       if (this.tracerFadeTimer < 1.2) {
@@ -1874,8 +1917,7 @@ export class FantasyCourseMode implements GameMode {
   }
 
   dispose(): void {
-    this.builtTerrain?.dispose();
-    this.builtFoliage?.dispose();
+    this.dropAllLooks();
     this.minimap.dispose();
     this.tracer.dispose();
     this.hud.dispose();
