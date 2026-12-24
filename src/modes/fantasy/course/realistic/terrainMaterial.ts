@@ -383,6 +383,10 @@ const FRAG_TURF_LIGHT = /* glsl */ `
     // their colour, and against the sun some of it has come through them: shaded turf stays green
     // (warmer towards the light) instead of taking on the blue-grey of the open sky.
     reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.1, 1.02, 0.7) + towardSun * towardSun * vec3(0.5, 0.42, 0.06), terrTurf);
+    // Canopy light on the forest floor: the sunlight the crowns above scatter and let through,
+    // green and warm (forest.ts gives the leaves and trunks the same). The floor of a wood was lit
+    // by the sky alone, less what the canopy hides of it, and lay flat and dark.
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.72, 1.0, 0.42) * (RECIPROCAL_PI * 0.09 * smoothstep(0.2, 0.85, forest));
   #endif
 }
 `;
@@ -471,7 +475,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#ifndef REALISTIC_LIP\ngl_FragColor.a = 1.0 - 0.72 * terrUnderGrass;\n#endif")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v16" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v17" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {

@@ -393,12 +393,17 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
             // smooth surface under a grazing sun painted the crowns, looking towards the sun, as if
             // with snow.)
             reflectedLight.directSpecular *= 1.0 - 0.93 * smoothstep(0.05, 0.6, toward);
+            // Canopy light: under and inside a crown the shade is not only sky. Sunlight scattered
+            // by the leaves above and let through them reaches it too, green and warm, the more the
+            // deeper a leaf sits in the crown. (Without it the inside of a wood was lit by the blue
+            // of the sky alone and stood flat and dark.)
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.72, 1.0, 0.42) * (RECIPROCAL_PI * 0.075 * (1.0 - 0.5 * vBakeAo * vBakeAo));
           #endif
         }
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-leaf-v5";
+  mat.customProgramCacheKey = () => "realistic-leaf-v6";
   return mat;
 }
 
@@ -423,10 +428,11 @@ function makeWoodMaterial(prim: LoadedPrim, shared: SharedUniforms, size: THREE.
       .replace("#include <color_fragment>", "diffuseColor.rgb *= mix(0.75, 1.0, vBakeAo) * 1.25;")
       .replace(
         "#include <lights_fragment_end>",
-        "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.7, 1.0, vBakeAo);\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vBakeAo);",
+        // (and the canopy's light on trunk and limb: see the leaves)
+        "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.7, 1.0, vBakeAo);\nreflectedLight.indirectSpecular *= mix(0.4, 1.0, vBakeAo);\n#if NUM_DIR_LIGHTS > 0\nreflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.72, 1.0, 0.42) * (RECIPROCAL_PI * 0.065);\n#endif",
       );
   };
-  mat.customProgramCacheKey = () => "realistic-wood-v2" + (prim.normalMap ? "n" : "");
+  mat.customProgramCacheKey = () => "realistic-wood-v3" + (prim.normalMap ? "n" : "");
   return mat;
 }
 
@@ -714,12 +720,14 @@ function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardM
           float impToward = saturate(dot(-normalize(vViewPosition), directionalLights[0].direction));
           reflectedLight.directSpecular *= 1.0 - 0.93 * smoothstep(0.05, 0.6, impToward);
           reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.25, 1.12, 0.55) * directionalLights[0].color * (impToward * impToward * 0.1 * impAo * RECIPROCAL_PI);
+          // (and the canopy's own light in its shade: see the leaves)
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.72, 1.0, 0.42) * (RECIPROCAL_PI * 0.075 * (1.0 - 0.5 * impAo * impAo));
         }
         #endif
         `,
       );
   };
-  color.customProgramCacheKey = () => "realistic-impostor-v5";
+  color.customProgramCacheKey = () => "realistic-impostor-v6";
   const depth = new THREE.MeshDepthMaterial({ map: bake.texture, alphaTest: 0.38 });
   depth.onBeforeCompile = (shader) => {
     shader.uniforms.uImp = uImp;
