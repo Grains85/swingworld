@@ -11,7 +11,7 @@ import { realisticView } from "./viewState";
 // follow the camera so any lie on the course is surrounded by grass:
 //   near ring : fine blades, 7.5 cm lattice, out to ~10 m ahead
 //   mid ring  : coarser tufts, 20 cm lattice, out to ~35 m ahead
-//   far ring  : tussocks on un-mown ground only, 1.25 m lattice, from ~20 m out to ~170 m ahead
+//   far ring  : tussocks on un-mown ground only, 1.25 m lattice, from ~21 m out to ~170 m ahead
 // The rings are pushed forward along the view direction so the instances are spent where
 // the camera is looking instead of behind it.
 // Blade height / colour / density are read in the vertex shader from the same
@@ -40,8 +40,9 @@ const MID: RingSpec = { patch: 44.0, spacing: 0.2, blades: 3, segments: 2, blade
 // deeper than it is wide, the scanned grain averages away and the rough lay as a smear of streaks.
 // What the eye sees there in the field is not the ground but what stands on it. So tussocks stand on
 // it: a few broad blades each, on rough and fescue only, out to where the haze takes over.
-// (one triangle a blade: a tussock is never nearer than 20 m, and its blades need no bend there)
-const FAR: RingSpec = { patch: 240.0, spacing: 1.25, blades: 4, segments: 1, bladeWidth: 0.045, tuftRadius: 0.5, heightMul: 1.8, mownFar: 0.0, innerFade: 0.0, tussockFrom: 30.0 };
+// (one triangle a blade: a tussock is never nearer than 21 m and is full grown at 38, where its
+//  blades need no bend; nearer, a blade of one triangle stood as a thorn)
+const FAR: RingSpec = { patch: 240.0, spacing: 1.25, blades: 4, segments: 1, bladeWidth: 0.045, tuftRadius: 0.5, heightMul: 1.8, mownFar: 0.0, innerFade: 0.0, tussockFrom: 38.0 };
 
 function buildTuftGeometry(spec: RingSpec, seed: number): THREE.InstancedBufferGeometry {
   let s = seed;
