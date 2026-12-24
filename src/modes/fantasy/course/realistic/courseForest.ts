@@ -7,6 +7,7 @@ import { buildRealisticHorizon } from "./horizon";
 import { buildRealisticPalms, type PalmPlacement } from "./palms";
 import type { RealisticBiomeProfile } from "./biomeProfiles";
 import { REALISTIC_NO_REFLECT_LAYER } from "./water";
+import { buildRealisticWildflowers } from "./wildflowers";
 
 // ============================================================================
 // Turns tree placements into a mixed Nordic autumn forest: oak, maple, birch
@@ -301,6 +302,17 @@ export function populateRealisticForest(
     parent.add(grass.group);
     disposables.push(grass);
     updaters.push((t) => grass.update(t));
+    // Flowers in the unmown rough of a course with a meadow's ground under it: a summer's worth, a
+    // few stragglers in autumn; on a links the clover and yarrow of dry ground, no daisies or buttercups.
+    if (foliageMode === "parkland" || foliageMode === "links" || foliageMode === "coastal-cypress") {
+      const flowers = buildRealisticWildflowers(ground, opts.autumn ? 0.3 : 1, foliageMode === "links" ? 12 : 15);
+      if (flowers) {
+        flowers.group.traverse((o) => o.layers.set(REALISTIC_NO_REFLECT_LAYER));
+        parent.add(flowers.group);
+        disposables.push(flowers);
+        updaters.push((t) => flowers.update(t));
+      }
+    }
   }
   return obstacles;
 }
