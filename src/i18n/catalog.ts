@@ -80,11 +80,11 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   train: {
     name: "Robot Train",
-    tagline: "Smash the robot cars on the rails before the train reaches the final station",
+    tagline: "The train rolls the whole way — drones, gun towers and walkers attack, and every shot you hit is a shot back",
   },
   robotfaltet: {
     name: "Robot Field",
-    tagline: "Take out the entire robot army across the battlefield with precision shots",
+    tagline: "300 robots and four kinds of ball — ice, fire, spikes and water. Clear your way to the core",
   },
   zombietaget: {
     name: "Zombie Field",

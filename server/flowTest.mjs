@@ -315,26 +315,43 @@ assert.equal(rh.shots, 3);
 game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
-// 4. ROBOTTÅGET: 5 shots -> results -> Robotfältet & Zombietåget
+// 4. ROBOTTÅGET (rail shooter): the train rolls by itself, robots come, a shot at a robot destroys it,
+//    the run ends at the terminus or when the shields are gone -> Spela igen / Meny
 await menuPick(4); // Robotar & Zombies
-await menuPick(1); // Robottåget (index 0 is now Boss-läge)
+await menuPick(1); // Robottåget (index 0 is Boss-läge)
 assert.equal(game.mode.id, "train");
-await shot("straight");
-const train=game.mode;
-assert.equal(train.phase,"shot");
-until(()=>train.phase==="resolve");
-assert.equal(lastStats.gameDistance,55);
-assert(train.hits>0 && train.hits<30);
-for(const side of ["left","right","left","right"]) {
-  await shot(side);
-  assert.equal(Math.sign(train.path.at(-1).x),side==="left" ? -1 : 1);
+const rail = game.mode;
+assert.equal(rail.phase, "run");
+assert.equal(rail.hull, rail.hullMax);
+until(() => rail.enemies.some((e) => e.alive && e.pos.z > -150), 6000);
+assert(rail.dist > 100, "Tåget rullar av sig självt");
+{
+  const target = rail.enemies.find((e) => e.alive && e.pos.z > -150);
+  // aim where the robot is: the swing's direction sweeps the field of fire
+  const yaw = Math.atan2(target.pos.x, -(target.pos.z + 7.5));
+  await simShot({ speed: 0.9, direction: yaw / 2.4, loft: 0.2, ballSpeedMs: 60 });
+  assert.equal(rail.shots, 1);
+  until(() => rail.destroyed > 0, 900);
+  assert(rail.score >= 100, "En nedskjuten robot ger poäng");
+  // a shot out into the empty desert hits nothing
+  const before = rail.destroyed;
+  await simShot({ speed: 0.5, direction: target.pos.x > 0 ? -0.4 : 0.4, loft: 0.1, ballSpeedMs: 30 });
+  for (let i = 0; i < 300; i++) rail.update(1 / 60);
+  assert.equal(rail.destroyed, before);
 }
-until(()=>game.choice?.left==="Spela igen");
+// left alone, the run comes to its end one way or the other
+until(() => rail.phase === "results", 30000);
+assert(rail.dist > 400 && rail.dist <= 3400 + 20);
+assert(rail.hull === 0 || rail.dist >= 3400, "Slut: sköldarna slut eller slutstationen nådd");
+until(() => game.choice?.left === "Spela igen");
+await shot("left"); // Spela igen
+assert.equal(rail.phase, "run");
+assert.equal(rail.dist, 0);
+assert.equal(rail.score, 0);
+game.enterWorld();
 
 // 5. ROBOTFÄLTET: no double counting, 5 shots -> overview -> results -> replay resets
-await shot("right"); // Meny & fler spel
-await shot("left"); // Fler robotspel
-await shot("left"); // Robotfältet
+game.enter("robotfaltet");
 assert.equal(game.mode.id, "robotfaltet");
 const rf = game.mode;
 await simShot({ speed: 0.45, direction: 0, loft: 0.12 });

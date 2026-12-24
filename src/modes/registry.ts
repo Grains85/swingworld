@@ -15,7 +15,7 @@ import { ShowJumpingMode } from "./pony/ShowJumpingMode";
 import { LostTempleMode } from "./scifi/LostTempleMode";
 import { GardenWarfareMode } from "./train/GardenWarfareMode";
 import { RobotFieldMode } from "./train/RobotFieldMode";
-import { TrainMode } from "./train/TrainMode";
+import { RailShooterMode } from "./train/RailShooterMode";
 import { ZombieTrainMode } from "./train/ZombieTrainMode";
 import { DartMode } from "./dart/DartMode";
 import { MagicGolfMode } from "./fantasy/MagicGolfMode";
@@ -82,17 +82,7 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   }),
   train: (ctx) => ({
     theme: "train",
-    mode: new TrainMode(
-      ctx.audio,
-      {
-        setHint: (text) => ctx.setHint(text),
-        station: (shot, name, color) => ctx.overlay.train?.station(shot, name, color),
-        stats: (stats) => ctx.overlay.train?.stats(stats),
-        score: (hits, total, index) => ctx.overlay.train?.score(hits, total, index),
-        showResults: (show, text) => ctx.onTrainResults(show, text),
-      },
-      ctx.renderer,
-    ),
+    mode: new RailShooterMode(ctx.audio, ctx),
   }),
   robotfaltet: (ctx) => ({
     theme: "train",

@@ -91,6 +91,11 @@ export class BallTrail {
   private readonly baseColor: THREE.Color;
   private readonly width: number;
 
+  /** Change the colour of the trail (for the points pushed from now on). */
+  setColor(color: number): void {
+    this.baseColor.setHex(color);
+  }
+
   constructor(color = 0xfff5cc, maxPoints = 90, width = 0.13) {
     this.maxPoints = maxPoints;
     this.baseColor = new THREE.Color(color);

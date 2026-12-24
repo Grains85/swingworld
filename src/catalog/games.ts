@@ -113,7 +113,7 @@ export const GAMES: Record<string, GameDef> = {
   train: {
     id: "train",
     name: "Robottåget",
-    tagline: "Krossa robotvagnarna på rälsen innan tåget når slutstationen",
+    tagline: "Tåget rullar hela vägen — drönare, kanontorn och gångare anfaller, och du skjuter tillbaka med varje slag",
     group: "robot-zombie",
     status: "active",
     preview: "/menu/adventure.jpg",
@@ -123,7 +123,7 @@ export const GAMES: Record<string, GameDef> = {
   robotfaltet: {
     id: "robotfaltet",
     name: "Robotfältet",
-    tagline: "Slå ut hela robotarmén ute på slagfältet med precisionsskott",
+    tagline: "300 robotar och fyra sorters boll — is, eld, taggar och vatten. Röj dig fram till kärnan",
     group: "robot-zombie",
     status: "active",
     preview: "/menu/adventure.jpg",

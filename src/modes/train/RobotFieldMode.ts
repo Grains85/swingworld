@@ -28,6 +28,17 @@ type FieldBot = {
 };
 
 const TOTAL_SHOTS = 5;
+
+/**
+ * The four kinds of ball (they used to belong to the old Robot Train, which was this game on
+ * rails; the two are now one). Each shot is the next kind, and each clears the field its own way.
+ */
+export const FIELD_BALLS = [
+  { id: "ice", sv: "Isboll", en: "Ice ball", color: 0x31dfff, hintSv: "fryser en bred gata", hintEn: "freezes a wide lane" },
+  { id: "fire", sv: "Eldboll", en: "Fire ball", color: 0xff5414, hintSv: "exploderar där den landar", hintEn: "explodes where it lands" },
+  { id: "spikes", sv: "Taggboll", en: "Spike ball", color: 0xdc53ff, hintSv: "borrar sig rakt igenom", hintEn: "drills straight on through" },
+  { id: "water", sv: "Vattenboll", en: "Water ball", color: 0x267aff, hintSv: "en våg sköljer åt sidorna", hintEn: "a wave washes out to both sides" },
+] as const;
 const CORE_POS = new THREE.Vector3(0, 1.5, -52);
 
 function createFieldRobotGeometry(): THREE.BufferGeometry {
@@ -121,6 +132,9 @@ export class RobotFieldMode implements GameMode {
   private overviewTimer = 0;
   private pulseClock = 0;
   private soundCooldown = 0;
+  /** Which kind of ball the current (or next) shot is. */
+  ballKind = 0;
+  private hitRadius = 2.3;
 
   constructor(audio: GameAudio, ctx: ModeContext) {
     this.audio = audio;
@@ -378,10 +392,15 @@ export class RobotFieldMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(L("Robotfältet! Röj en korridor mot den lysande kärnan (5 slag)", "Robot Field! Clear a corridor toward the glowing core (5 shots)"));
+    this.ballKind = 0;
+    this.ctx.setHint(L("Robotfältet! Röj en korridor mot den lysande kärnan (5 slag) · först: ", "Robot Field! Clear a corridor toward the glowing core (5 shots) · first: ") + L(FIELD_BALLS[0].sv, FIELD_BALLS[0].en));
   }
 
   private resetBall(): void {
+    // ring and trail in the colour of the ball that is up next
+    const tint = FIELD_BALLS[this.shots % FIELD_BALLS.length].color;
+    ((this.readyRing.material as THREE.MeshBasicMaterial).color as THREE.Color | undefined)?.setHex(tint);
+    this.trail.setColor(tint);
     this.tee.position.set(0, 0, 2.2);
     this.tee.visible = true;
     this.ball.position.set(0, 0.32, 2.2);
@@ -396,7 +415,7 @@ export class RobotFieldMode implements GameMode {
   }
 
   onBallReady(_event: BallReadyEvent): void {
-    if (this.phase === "ready") this.ctx.setHint(L("Slag ", "Shot ") + (this.shots + 1) + " / " + TOTAL_SHOTS + L(" · Sikta på nya robotar!", " · Aim at new robots!"));
+    if (this.phase === "ready") this.ctx.setHint(this.nextBallHint());
   }
 
   onImpact(): void {
@@ -413,12 +432,9 @@ export class RobotFieldMode implements GameMode {
       botPos.set(bot.x, 0.65, bot.z);
       seg.closestPointToPoint(botPos, true, nearest);
       const distXZ = Math.hypot(nearest.x - bot.x, nearest.z - bot.z);
-      if (distXZ <= 2.3 && nearest.y < 3.5) {
-        bot.cleared = true;
-        bot.fallTimer = 0.55;
+      if (distXZ <= this.hitRadius && nearest.y < 3.5) {
+        this.clearBot(bot);
         newlyHit += 1;
-        this.clearedTotal += 1;
-        this.score += 10;
         this.impacts.burst(botPos);
       }
     }
@@ -436,8 +452,56 @@ export class RobotFieldMode implements GameMode {
     return newlyHit;
   }
 
+  private clearBot(bot: FieldBot): void {
+    bot.cleared = true;
+    bot.fallTimer = 0.55;
+    this.clearedTotal += 1;
+    this.score += 10;
+  }
+
+  /** What the ball does where it comes down, by its kind. Returns the robots it cleared. */
+  private landingEffect(at: THREE.Vector3, heading: number): number {
+    const kind = FIELD_BALLS[this.ballKind].id;
+    let hit = 0;
+    const botPos = new THREE.Vector3();
+    if (kind === "fire" || kind === "water") {
+      for (const bot of this.bots) {
+        if (bot.cleared) continue;
+        const dx = bot.x - at.x;
+        const dz = bot.z - at.z;
+        // fire: a blast all round; water: a wave out to both sides of the line of the shot
+        const across = dx * Math.cos(heading) + dz * Math.sin(heading);
+        const along = -dx * Math.sin(heading) + dz * Math.cos(heading);
+        const inside = kind === "fire" ? Math.hypot(dx, dz) <= 7.5 : Math.abs(across) <= 12 && Math.abs(along) <= 2.4;
+        if (!inside) continue;
+        this.clearBot(bot);
+        hit++;
+        if (hit % 3 === 0) this.impacts.burst(botPos.set(bot.x, 0.65, bot.z));
+      }
+    } else if (kind === "spikes") {
+      // on along the ground, the way it was going
+      const to = at.clone().add(new THREE.Vector3(Math.sin(heading) * 26, 0, -Math.cos(heading) * 26));
+      const from = at.clone().setY(0.6);
+      to.y = 0.6;
+      hit = this.sweepSegment(from, to);
+      this.trail.push(to.x, 0.6, to.z);
+    }
+    if (hit > 0) this.syncBotInstances();
+    return hit;
+  }
+
+  private nextBallHint(): string {
+    const b = FIELD_BALLS[this.ballKind];
+    return L("Slag ", "Shot ") + (this.shots + 1) + " / " + TOTAL_SHOTS + " · " + L(b.sv, b.en) + ": " + L(b.hintSv, b.hintEn);
+  }
+
+  private shotHeading = 0;
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
+    this.ballKind = this.shots % FIELD_BALLS.length;
+    this.hitRadius = FIELD_BALLS[this.ballKind].id === "ice" ? 3.7 : 2.3;
+    this.impacts.reset(FIELD_BALLS[this.ballKind].id);
     this.shots += 1;
     this.lastShotHits = 0;
     this.tee.visible = false;
@@ -449,6 +513,7 @@ export class RobotFieldMode implements GameMode {
     this.cursor = 1;
     this.phase = "shot";
     this.audio.whoosh();
+    this.shotHeading = launch.direction;
     this.gsproCam.beginShot(this.camera, this.ball.position, this.path, this.duration, launch.direction);
     this.ctx.showStats({
       shotLabel: L("Slag ", "Shot ") + this.shots + " / " + TOTAL_SHOTS,
@@ -493,7 +558,7 @@ export class RobotFieldMode implements GameMode {
           this.lastShotHits += hitNow;
           this.syncBotInstances();
           if (this.soundCooldown <= 0) {
-            this.audio.robotImpact("ice");
+            this.audio.robotImpact(FIELD_BALLS[this.ballKind].id);
             this.soundCooldown = 0.08;
           }
         }
@@ -508,6 +573,11 @@ export class RobotFieldMode implements GameMode {
         this.phase = "resolve";
         this.gsproCam.triggerImpact(0.2, 0.25);
         this.timer = 0;
+        const extra = this.landingEffect(cur, this.shotHeading);
+        if (extra > 0) {
+          this.lastShotHits += extra;
+          this.audio.robotImpact(FIELD_BALLS[this.ballKind].id);
+        }
         this.ctx.setHint(this.lastShotHits > 0 ? this.lastShotHits + L(" nya robotar röjda! Täckning ", " new robots cleared! Coverage ") + this.coveragePercent() + "%" : L("Redan röjt område! Sikta åt ett nytt håll!", "Already cleared! Aim a new way!"));
       }
     } else if (this.phase === "resolve") {
@@ -522,7 +592,8 @@ export class RobotFieldMode implements GameMode {
         } else {
           this.resetBall();
           this.phase = "ready";
-          this.ctx.setHint(L("Slag ", "Shot ") + (this.shots + 1) + " / " + TOTAL_SHOTS + L(" · Täckning ", " · Coverage ") + this.coveragePercent() + "%");
+          this.ballKind = this.shots % FIELD_BALLS.length;
+          this.ctx.setHint(this.nextBallHint() + L(" · Täckning ", " · Coverage ") + this.coveragePercent() + "%");
         }
       }
     } else if (this.phase === "overview") {
