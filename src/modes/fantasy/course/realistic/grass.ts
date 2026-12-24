@@ -261,7 +261,14 @@ vec3 objectNormal;
   roughCol = mix(roughCol, uRoughTarget.rgb / max(uGrassTint, vec3(0.05)), uRoughTarget.a * (1.0 - 0.72 * wSemi));
   roughCol *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
   vec3 dryCol = uDryGrassColor;
-  roughCol = mix(roughCol, dryCol, wFes * 0.85);
+  // Long fescue is not one straw colour from the ground to the seed head: its foot is still green,
+  // it ripens upwards, and one tuft has dried further than the next. As one khaki from root to tip
+  // a stand of it was a field of paper strips. (Far off, where a tuft is a few pixels, it is the
+  // one even colour it was: a foot and a head of two colours show there as dots.)
+  vec3 fesFoot = mix(roughCol, dryCol, 0.5) * vec3(0.8, 1.1, 0.7);
+  vec3 fesHead = dryCol * mix(vec3(0.88, 0.95, 0.82), vec3(1.1, 1.02, 0.92), r2);
+  float ripe = mix(smoothstep(0.0, 0.65, t) * mix(0.55, 1.0, r1), 0.8, farBlade);
+  roughCol = mix(roughCol, mix(fesFoot, fesHead, ripe), wFes * 0.85);
   roughCol = mix(roughCol, mix(vec3(0.11, 0.13, 0.04), dryCol, r3), shore * 0.7);
   // a few yellowed autumn blades
   roughCol = mix(roughCol, vec3(0.24, 0.2, 0.07), step(0.86, r4) * (1.0 - mown) * 0.7 * uAutumn);
@@ -400,7 +407,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v20-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v21-" + spec.segments;
   return mat;
 }
 
