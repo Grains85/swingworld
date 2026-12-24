@@ -22,6 +22,8 @@ float rHash(vec2 p) {
 vec2 rHash2(vec2 p) {
   return vec2(rHash(p), rHash(p + 41.7));
 }
+// set by the crown pattern: from this fragment towards the centre of its crown (xz), 0 where crowns are too small to tell apart
+vec3 ridgeBump = vec3(0.0);
 float rNoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -38,12 +40,13 @@ const RIDGE_FRAG = /* glsl */ `
   vec2 f = fract(p);
   float md = 9.0;
   vec2 id = cell;
+  vec2 toCentre = vec2(0.0);
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
       vec2 g = vec2(float(i), float(j));
       vec2 o = rHash2(cell + g) * 0.8 + 0.1;
       float d = length(g + o - f);
-      if (d < md) { md = d; id = cell + g; }
+      if (d < md) { md = d; id = cell + g; toCentre = g + o - f; }
     }
   }
   float r = rHash(id + 3.3);
@@ -67,7 +70,11 @@ const RIDGE_FRAG = /* glsl */ `
     vec3 col = mix(uColorB, uColorA, clamp(band * 0.7 + elev * 0.45, 0.0, 1.0));
     diffuseColor.rgb = col * (0.82 + 0.28 * rNoise(vRidgeW.xz * 0.16));
   } else {
-    diffuseColor.rgb = crown * gap * (0.6 + 0.26 * rNoise(vRidgeW.xz * 0.4));
+    // a canopy shades itself: seen from afar it is about half as bright as its leaves laid flat
+    diffuseColor.rgb = crown * gap * (0.4 + 0.2 * rNoise(vRidgeW.xz * 0.4));
+    // every crown is a dome with a sunlit and a shaded side (faded out where a crown is under two pixels)
+    float crownPx = max(fwidth(p.x), fwidth(p.y));
+    ridgeBump = vec3(-toCentre.x, 0.0, -toCentre.y) * (1.0 - smoothstep(0.22, 0.6, crownPx));
   }
 }
 `;
@@ -125,9 +132,18 @@ export function buildRealisticHorizon(
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvRidgeW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\n" + RIDGE_FRAG_PARS)
-      .replace("#include <map_fragment>", RIDGE_FRAG);
+      .replace("#include <map_fragment>", RIDGE_FRAG)
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+        {
+          vec3 ridgeWn = inverseTransformDirection(normal, viewMatrix);
+          ridgeWn = normalize(ridgeWn + ridgeBump * 1.15);
+          normal = normalize((viewMatrix * vec4(ridgeWn, 0.0)).xyz);
+        }`,
+      );
   };
-  mat.customProgramCacheKey = () => "realistic-ridge-v3";
+  mat.customProgramCacheKey = () => "realistic-ridge-v4";
   const geos: THREE.BufferGeometry[] = [];
 
   const treeJitter = isForest ? 1.0 : 0.08;
@@ -137,7 +153,7 @@ export function buildRealisticHorizon(
   ];
   layers.forEach((L, li) => {
     const segs = 720;
-    const rows = 6;
+    const rows = 12;
     const pos: number[] = [];
     const idx: number[] = [];
     for (let j = 0; j <= rows; j++) {
@@ -154,7 +170,16 @@ export function buildRealisticHorizon(
         const h = L.hMin + (L.hMax - L.hMin) * (n * blend + 0.45 * (1 - blend));
         const r = L.r0 + (L.r1 - L.r0) * t;
         let y = baseY + h * Math.pow(Math.sin(t * Math.PI * 0.5), 0.85);
-        if (j === rows) y += (noise1(wrap * 760 + li * 3) - 0.3) * L.tree + (noise1(wrap * 2300) - 0.5) * L.tree * 0.6;
+        // spurs and gullies run down the slope (none at its foot or on the skyline), so the sun models
+        // a hillside instead of lighting a smooth wall
+        const fold =
+          (noise1(wrap * 17 * L.freq + seed * 2.1 + li * 5 + t * 1.6) - 0.5) * 1.3 + (noise1(wrap * 43 * L.freq + seed * 0.7 + li * 11 - t * 2.3) - 0.5) * 0.7;
+        y += fold * blend * h * 0.2 * Math.sin(Math.PI * t);
+        if (j === rows) {
+          y += (noise1(wrap * 760 + li * 3) - 0.3) * L.tree + (noise1(wrap * 2300) - 0.5) * L.tree * 0.6;
+          // the skyline of a wood is its tree tops: every vertex stands a tree's uneven height above the ridge
+          if (isForest) y += hash1(i * 3.31 + li * 17.7 + seed) * L.tree * 1.7;
+        }
         // (toward the open sea the ridges go down under it: the sea runs out to the sky, it is not ringed by hills)
         const out = seaAt(a);
         if (out > 0) y = y + (baseY - 40 - y) * out;
@@ -172,6 +197,13 @@ export function buildRealisticHorizon(
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
+    // The skyline row is a jagged strip standing on the ridge: its own normals point every way and
+    // drew it as a dark line against the sky. It is lit as the slope just below it.
+    const nrm = geo.attributes.normal as THREE.BufferAttribute;
+    for (let i = 0; i <= segs; i++) {
+      const below = (rows - 1) * (segs + 1) + i;
+      nrm.setXYZ(rows * (segs + 1) + i, nrm.getX(below), nrm.getY(below), nrm.getZ(below));
+    }
     geos.push(geo);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = false;

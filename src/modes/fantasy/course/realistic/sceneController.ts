@@ -23,6 +23,14 @@ import { REALISTIC_NO_REFLECT_LAYER } from "./water";
 
 type SavedLight = { light: THREE.Light; visible: boolean };
 
+/**
+ * How far the photoreal camera sees (m). The horizon ridges stand up to a kilometre from a tee and
+ * the game's own far plane (780 m) cut them off: the hills beyond the green were missing, and the
+ * rim of the ones beside the hole, lying just short of the far plane, was read as sky by the haze
+ * pass and drawn unhazed, as a dark line along the skyline.
+ */
+const REALISTIC_FAR_M = 2400;
+
 const GOLDEN_SUN = new THREE.Color(1.0, 0.76, 0.5);
 const GOLDEN_HAZE = new THREE.Color(0.9, 0.72, 0.52);
 
@@ -57,6 +65,7 @@ export class RealisticSceneController {
   private savedFog: THREE.Scene["fog"] = null;
   private savedEnvironment: THREE.Texture | null = null;
   private savedBackground: THREE.Scene["background"] = null;
+  private savedFar = 0;
   private rotationY = 0;
   /** Angle between the line of play and the sun (see setSunFromHeading); set by the time of day. */
   private sunOffAxis = 2.5;
@@ -119,6 +128,11 @@ export class RealisticSceneController {
       this.savedBackground = this.scene.background;
       this.scene.fog = null;
       this.scene.background = null;
+      this.savedFar = this.camera.far;
+      if (this.camera.far < REALISTIC_FAR_M) {
+        this.camera.far = REALISTIC_FAR_M;
+        this.camera.updateProjectionMatrix();
+      }
       this.shadows = new RealisticSunShadows(this.scene, this.camera);
       this.dome = createRealisticHdriDome();
       this.scene.add(this.dome.mesh);
@@ -150,6 +164,10 @@ export class RealisticSceneController {
         this.scene.remove(this.dome.mesh);
         this.dome.dispose();
         this.dome = null;
+      }
+      if (this.savedFar > 0 && this.camera.far !== this.savedFar) {
+        this.camera.far = this.savedFar;
+        this.camera.updateProjectionMatrix();
       }
       this.scene.fog = this.savedFog;
       this.scene.environment = this.savedEnvironment;
