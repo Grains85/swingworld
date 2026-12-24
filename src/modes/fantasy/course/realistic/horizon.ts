@@ -153,10 +153,16 @@ export function buildRealisticHorizon(
   const geos: THREE.BufferGeometry[] = [];
 
   const treeJitter = isForest ? 1.0 : 0.08;
-  const layers = [
+  const layers: { r0: number; r1: number; hMin: number; hMax: number; freq: number; tree: number; far?: boolean }[] = [
     { r0: innerRadius * 0.96, r1: Math.min(560, innerRadius + 120), hMin: 9 * hScale, hMax: 30 * hScale, freq: 2.6, tree: 4.2 * treeJitter },
     { r0: Math.min(520, innerRadius + 70), r1: Math.min(690, innerRadius + 330), hMin: 34 * hScale, hMax: 86 * hScale, freq: 1.7, tree: 3.4 * treeJitter },
   ];
+  // Behind the two wooded ridges stands a third line of hills a mile off, where a wood is no longer
+  // green but the pale blue of the air in front of it. Skylines one behind the other, each paler
+  // than the last, are what gives a landscape its depth: with two the land ended at the second
+  // ridge. (Broad hills with a smooth skyline: no tree can be told at that distance.)
+  const farMat = isForest ? new THREE.MeshStandardMaterial({ color: new THREE.Color(0.05, 0.08, 0.12), roughness: 1, metalness: 0 }) : null;
+  if (farMat) layers.push({ r0: 900, r1: 1650, hMin: 90 * hScale, hMax: 210 * hScale, freq: 1.5, tree: 0, far: true });
   layers.forEach((L, li) => {
     const segs = 720;
     const rows = 12;
@@ -212,7 +218,7 @@ export function buildRealisticHorizon(
       nrm.setXYZ(rows * (segs + 1) + i, nrm.getX(below), nrm.getY(below), nrm.getZ(below));
     }
     geos.push(geo);
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(geo, L.far && farMat ? farMat : mat);
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.frustumCulled = false;
@@ -245,6 +251,7 @@ export function buildRealisticHorizon(
     dispose() {
       for (const g of geos) g.dispose();
       mat.dispose();
+      farMat?.dispose();
       if (skirtMat !== mat) skirtMat.dispose();
     },
   };
