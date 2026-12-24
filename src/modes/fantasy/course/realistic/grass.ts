@@ -268,6 +268,11 @@ vec3 objectNormal;
   //  stood out as a dot and the lattice they stand on showed as rows; there they are one even green)
   tipLight = mix(tipLight, 1.0, farBlade * 0.88);
   col *= mix(tipLight, 0.9 + 0.2 * t, mown);
+  // Mown turf seen from above shows the lit sides of its blades (terrainMaterial.ts lights it for
+  // that, the more the steeper the eye looks down). The fine blades standing on it are those same
+  // blades: lit only as level ground they stood on the turf as dark specks.
+  float lookDownBlade = smoothstep(0.14, 0.55, (uTrueCam.y - h) / max(length(uTrueCam - vec3(tuftC.x, h, tuftC.y)), 1.0));
+  col *= 1.0 + mown * (0.25 + 0.42 * lookDownBlade);
   col = mix(col, col * vec3(1.18, 1.1, 0.72), t * (1.0 - mown) * 0.45 * (1.0 - 0.55 * farBlade));
   col *= uGrassTint;
   vBladeCol = col;
@@ -387,7 +392,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v17-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v19-" + spec.segments;
   return mat;
 }
 
