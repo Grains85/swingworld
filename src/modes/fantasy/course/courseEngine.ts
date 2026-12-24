@@ -24,7 +24,8 @@ import { createHorizonCylinder } from "../../arena/proArenaAssets";
 import { createGolfBall } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
-import { CAMERA_VIEWS, FantasyHud, type BallAction, type CameraView, type FantasyWorldTheme, type ShotTelemetryData } from "../fantasyHud";
+import { CAMERA_VIEWS, FantasyHud, type BallAction, type CameraView, type FantasyWorldTheme, type RoundOptions, type ShotTelemetryData } from "../fantasyHud";
+import { commentOnShot, getCommentaryMode, setCommentaryMode, speakComment, stopSpeaking } from "./commentator";
 
 /** The index of the free view among the camera views. */
 const FREE_VIEW = CAMERA_VIEWS.indexOf("free");
@@ -90,6 +91,8 @@ export class FantasyCourseMode implements GameMode {
   private statsEl: HTMLDivElement | null = null;
   private mulligan: { player: number; hole: number; pos: THREE.Vector3; strokes: number; bonus: number; shotsTaken: number; score: number } | null = null;
   private shotStartSurface: CourseSurface = "tee";
+  /** The shot in flight ended in a drop (water, out of bounds): its call-out has said so, the commentator stays quiet. */
+  private shotDropped = false;
   private shotLaunchDirDeg = 0;
   private shotLaunchDeg = 0;
   /** Blades of grass round the ball in the drawn look. */
@@ -931,13 +934,20 @@ export class FantasyCourseMode implements GameMode {
     return true;
   }
 
-  private roundOptions(): { wind: "calm" | "breeze" | "windy"; gimmeM: 0 | 1.5 | 2.0 | 3.0; sound: boolean; locale: "sv" | "en" } {
+  private roundOptions(): RoundOptions {
     const o = getGolfLaunchOptions();
-    return { wind: o.windMode, gimmeM: o.gimmeDistanceM, sound: !this.ctx.audio.isMuted(), locale: getLocale() };
+    return { wind: o.windMode, gimmeM: o.gimmeDistanceM, sound: !this.ctx.audio.isMuted(), locale: getLocale(), commentary: getCommentaryMode() };
+  }
+
+  /** Speak a line when the commentator has a voice (and the sound is on). */
+  private say(sv: string, en: string): void {
+    if (getCommentaryMode() !== "voice" || this.ctx.audio.isMuted()) return;
+    const locale = getLocale();
+    speakComment(locale === "sv" ? sv : en, locale);
   }
 
   /** Wind, gimme, sound and language changed from the menu in the middle of a round. */
-  private setRoundOption(patch: Partial<{ wind: "calm" | "breeze" | "windy"; gimmeM: 0 | 1.5 | 2.0 | 3.0; sound: boolean; locale: "sv" | "en" }>): void {
+  private setRoundOption(patch: Partial<RoundOptions>): void {
     if (patch.wind) {
       setGolfLaunchOptions({ windMode: patch.wind });
       this.wind = generateHoleWind(patch.wind, this.field.hole.holeNumber);
@@ -951,8 +961,16 @@ export class FantasyCourseMode implements GameMode {
       for (const key of [...this.looks.keys()]) if (key !== style) this.dropLook(key);
       this.rebuildHoleVisuals(true);
     }
-    if (patch.sound !== undefined) this.ctx.audio.setMuted(!patch.sound);
+    if (patch.sound !== undefined) {
+      this.ctx.audio.setMuted(!patch.sound);
+      if (!patch.sound) stopSpeaking();
+    }
     if (patch.locale) setLocale(patch.locale);
+    if (patch.commentary) {
+      setCommentaryMode(patch.commentary);
+      if (patch.commentary === "off") this.hud.hideCommentary();
+      else if (patch.commentary === "voice") this.say("Kommentatorn är med.", "The commentator is with you.");
+    }
     this.hud.setRoundOptions(this.roundOptions());
   }
 
@@ -1132,6 +1150,8 @@ export class FantasyCourseMode implements GameMode {
     const spd = Math.max(5.5, launch.ballSpeedMs * speedBoost);
     this.shotStartPos.copy(this.ballPos);
     this.shotStartSurface = currentSurf;
+    this.shotDropped = false;
+    this.hud.hideCommentary();
     this.shotLaunchDirDeg = (launch.direction * 180) / Math.PI;
     this.shotLaunchDeg = (launch.launchAngle * 180) / Math.PI;
     this.shotClub = { speedMph: event.clubSpeedMph, pathDeg: event.clubPathDeg, faceDeg: event.faceAngleDeg, ballMs: event.rawBallSpeedMs ?? event.ballSpeedMs };
@@ -1432,6 +1452,7 @@ export class FantasyCourseMode implements GameMode {
           } else {
             this.hud.showCallout("Plask! Fri dropp på fairway 🌊", "Splash! Free drop on fairway 🌊");
           }
+          this.shotDropped = true;
           // Drop safely back on nearest fairway centerline before water
           const cl = this.field.closestOnCenterline(this.safeDropPos.x, this.safeDropPos.z);
           const dropY = this.field.sampleHeight(cl.alongX, cl.alongZ) + 0.16;
@@ -1502,6 +1523,7 @@ export class FantasyCourseMode implements GameMode {
         this.ballPos.copy(this.safeDropPos);
         this.ballVel.set(0, 0, 0);
         this.hud.showCallout("Utanför banan — droppar tillbaka!", "Out of bounds — dropping back!");
+        this.shotDropped = true;
         this.finishShot();
         return;
       }
@@ -1816,8 +1838,10 @@ export class FantasyCourseMode implements GameMode {
       // callout shown above
     } else if (viaGimme) {
       this.hud.showCallout("GIMME! ✓ " + scoreInfo.sv, "GIMME! ✓ " + scoreInfo.en);
+      this.say(scoreInfo.sv, scoreInfo.en);
     } else {
       this.hud.showCallout(scoreInfo.sv, scoreInfo.en);
+      this.say(scoreInfo.sv, scoreInfo.en);
     }
     this.hud.sync(this.session);
 
@@ -1882,6 +1906,27 @@ export class FantasyCourseMode implements GameMode {
     if (lie.strokes >= maxStrokes) {
       this.handleHoled();
       return;
+    }
+
+    // the commentator's line on the shot (a drop has had its own call-out)
+    if (!this.shotDropped && getCommentaryMode() !== "off") {
+      const [cPinX, cPinZ] = this.field.pinPos;
+      const line = commentOnShot(
+        {
+          stroke: lie.strokes,
+          par: this.field.hole.par,
+          from: this.shotStartSurface,
+          to: this.field.sampleSurface(this.ballPos.x, this.ballPos.z),
+          totalM,
+          toPinBeforeM: Math.hypot(this.shotStartPos.x - cPinX, this.shotStartPos.z - cPinZ),
+          toPinM,
+        },
+        this.field.hole.holeNumber * 7 + lie.strokes * 3 + Math.round(totalM),
+      );
+      if (line) {
+        this.hud.showCommentary(line.sv, line.en);
+        this.say(line.sv, line.en);
+      }
     }
 
     // Rotate turn in multiplayer to next unfinished player
@@ -2193,6 +2238,7 @@ export class FantasyCourseMode implements GameMode {
   }
 
   dispose(): void {
+    stopSpeaking();
     this.ctx.renderer?.domElement.removeEventListener("wheel", this.onFreeWheel);
     this.freeDrag = null;
     window.removeEventListener("pointermove", this.onFreeDragMove);

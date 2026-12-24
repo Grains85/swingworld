@@ -544,3 +544,29 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
   assert(worstSd < 1.5 && worstNorm < 0.4, `filled-in ground is off by ${worstSd.toFixed(2)} m / ${worstNorm.toFixed(2)} radii`);
   console.log(`Ground maps verified: ${Math.round((100 * measuredQuick) / measured)} % of the measurements of a full map; ${filled} of ${texels} texels differ (the tee at most ${worstSd.toFixed(2)} m and hazards ${worstNorm.toFixed(2)} radii further or nearer, all in open ground), everything near a fairway edge, green, bunker, water or tee is identical`);
 }
+
+// The commentator has a line for every shot that went anywhere, in both languages, with the
+// distances filled in the way they are said (3,4 m in Swedish, 3.4 m in English; whole metres from ten).
+{
+  const { commentOnShot } = await import("../src/modes/fantasy/course/commentator.ts");
+  const surfaces = ["tee", "fairway", "semi", "rough", "bunker", "fringe", "green"];
+  let lines = 0;
+  const said = new Set();
+  for (const from of surfaces) for (const to of surfaces.slice(1)) for (const par of [3, 4, 5]) for (const stroke of [1, 2, 4]) for (const [totalM, before, after] of [[231, 380, 150], [262, 400, 139], [140, 150, 3.44], [9, 9.5, 0.6], [14, 12, 4.2], [60, 80, 21], [30, 40, 52]]) {
+    for (let pick = 0; pick < 3; pick++) {
+      const c = commentOnShot({ stroke, par, from: stroke === 1 ? "tee" : from, to, totalM, toPinBeforeM: before, toPinM: after }, pick);
+      assert(c && c.sv.length > 4 && c.en.length > 4, `no line for ${from} -> ${to}`);
+      assert(!/[{}]/.test(c.sv + c.en) && !/NaN|undefined/.test(c.sv + c.en), `unfinished line: ${c.sv} / ${c.en}`);
+      said.add(c.sv);
+      lines++;
+    }
+  }
+  assert.equal(commentOnShot({ stroke: 3, par: 4, from: "green", to: "green", totalM: 0.8, toPinBeforeM: 1, toPinM: 0.3 }, 0), null, "a tap of under a metre and a half gets no line");
+  const drive = commentOnShot({ stroke: 1, par: 4, from: "tee", to: "fairway", totalM: 231.4, toPinBeforeM: 380, toPinM: 150 }, 0);
+  assert(drive.sv.includes("231") && /fairway/i.test(drive.sv) && drive.en.includes("231"), `the drive: ${drive.sv}`);
+  const close = commentOnShot({ stroke: 2, par: 4, from: "fairway", to: "green", totalM: 140, toPinBeforeM: 142, toPinM: 3.44 }, 0);
+  assert(close.sv.includes("3,4 m") && close.en.includes("3.4 m"), `the approach: ${close.sv} / ${close.en}`);
+  const sand = commentOnShot({ stroke: 2, par: 5, from: "fairway", to: "bunker", totalM: 180, toPinBeforeM: 300, toPinM: 121 }, 1);
+  assert(/bunker|sand/i.test(sand.sv) && sand.sv.includes("121"), `into the sand: ${sand.sv}`);
+  console.log(`Commentator verified: ${lines} shots all get a finished line in Swedish and English (${said.size} different lines)`);
+}

@@ -3,6 +3,7 @@ import { ASSIST_LEVELS, BOOST_STEPS, GRAVITY_PRESETS, type AssistLevel, type Bal
 import { GolfScorecardModal } from "../../ui/golfScorecard";
 import { computeWindRelativeAngle, type GolfWindState } from "./course/courseWind";
 import type { CourseSurface } from "./course/courseTypes";
+import type { CommentaryMode } from "./course/commentator";
 import type { Season, VisualStyle } from "./course/golfLaunchOptions";
 import {
   getActivePlayer,
@@ -95,6 +96,8 @@ export type FantasyHudCallbacks = {
 };
 
 /** The camera views of the in-round menu: behind the ball, high above it, low down, and from the green back. */
+export type { CommentaryMode };
+
 export type CameraView = "tee" | "high" | "low" | "green" | "free";
 export const CAMERA_VIEWS: readonly CameraView[] = ["tee", "high", "low", "green", "free"];
 const CAMERA_NAMES: Record<CameraView, [string, string]> = {
@@ -105,7 +108,7 @@ const CAMERA_NAMES: Record<CameraView, [string, string]> = {
   free: ["Fri", "Free"],
 };
 
-export type RoundOptions = { wind: "calm" | "breeze" | "windy"; gimmeM: 0 | 1.5 | 2.0 | 3.0; sound: boolean; locale: "sv" | "en" };
+export type RoundOptions = { wind: "calm" | "breeze" | "windy"; gimmeM: 0 | 1.5 | 2.0 | 3.0; sound: boolean; locale: "sv" | "en"; commentary: CommentaryMode };
 export type RoundOptionPatch = Partial<RoundOptions>;
 
 /** What the "Boll" section of the menu can do with the ball in play. */
@@ -259,6 +262,9 @@ const BASE_CSS = [
   ".fg-turn-banner.show{opacity:1;transform:translate(-50%,0);}",
   ".fg-callout{position:fixed;left:50%;top:22%;transform:translate(-50%,10px) scale(0.95);opacity:0;padding:10px 22px;border-radius:2px;background:rgba(16,27,38,0.92);border:1px solid rgba(255,255,255,0.24);font-size:clamp(18px,2.1vw,26px);font-weight:800;color:#ffffff;text-shadow:0 2px 10px rgba(0,0,0,0.6);box-shadow:0 14px 36px rgba(0,0,0,0.55);transition:opacity 180ms ease,transform 180ms ease;pointer-events:none;z-index:26;}",
   ".fg-callout.show{opacity:1;transform:translate(-50%,0) scale(1);}",
+  // the commentator's line: a caption low on the screen, clear of the call-outs
+  ".fg-comment{position:fixed;left:50%;bottom:15%;transform:translate(-50%,8px);opacity:0;max-width:min(760px,calc(100vw - 420px));padding:8px 18px 8px 14px;border-radius:2px;background:rgba(16,27,38,0.86);border-left:3px solid #f5c542;font-size:clamp(15px,1.5vw,20px);font-weight:600;color:#f8fafc;text-shadow:0 1px 6px rgba(0,0,0,0.6);box-shadow:0 10px 28px rgba(0,0,0,0.45);transition:opacity 220ms ease,transform 220ms ease;pointer-events:none;z-index:25;}",
+  ".fg-comment.show{opacity:1;transform:translate(-50%,0);}",
 
   // ── PODIUM MODAL ──
   ".fg-podium-backdrop{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(9,15,24,0.82);backdrop-filter:blur(10px);pointer-events:auto;z-index:40;}",
@@ -305,6 +311,8 @@ export class FantasyHud {
   private playerStripEl: HTMLDivElement | null = null;
   private turnBanner: HTMLDivElement | null = null;
   private calloutEl: HTMLDivElement | null = null;
+  private commentEl: HTMLDivElement | null = null;
+  private commentTimer: number | null = null;
   private tbMulliganBtn: HTMLButtonElement | null = null;
   private tbFlyoverBtn: HTMLButtonElement | null = null;
   private extraMenuEl: HTMLDivElement | null = null;
@@ -969,6 +977,11 @@ export class FantasyHud {
     calloutEl.className = "fg-callout";
     this.calloutEl = calloutEl;
     root.appendChild(calloutEl);
+    const commentEl = document.createElement("div");
+    commentEl.className = "fg-comment";
+    commentEl.dataset.fgComment = "1";
+    this.commentEl = commentEl;
+    root.appendChild(commentEl);
 
     // ── End-of-round Podium Modal ──
     const podiumBackdrop = document.createElement("div");
@@ -1203,6 +1216,11 @@ export class FantasyHud {
       btn(rs, L("Ljud av", "Sound off"), () => setOpt({ sound: false }), { active: !o.sound, data: ["fgSound", "0"] });
       btn(rs, "Svenska", () => setOpt({ locale: "sv" }), { active: o.locale === "sv", data: ["fgLocale", "sv"] });
       btn(rs, "English", () => setOpt({ locale: "en" }), { active: o.locale === "en", data: ["fgLocale", "en"] });
+      note(s, L("Kommentator (en rad om varje slag)", "Commentator (a line about every shot)"));
+      const rc = row(s);
+      for (const [v, sv, en] of [["off", "Av", "Off"], ["text", "Text", "Text"], ["voice", "Text + röst", "Text + voice"]] as const) {
+        btn(rc, L(sv, en), () => setOpt({ commentary: v }), { active: o.commentary === v, data: ["fgCommentary", v] });
+      }
     }
 
     const setDyn = this.callbacks.onSetBallDynamics;
@@ -1465,6 +1483,21 @@ export class FantasyHud {
     this.calloutTimer = window.setTimeout(() => {
       this.calloutEl?.classList.remove("show");
     }, duration);
+  }
+
+  /** The commentator's line about the shot just played (a caption low on the screen). */
+  showCommentary(textSv: string, textEn: string, duration = 3600): void {
+    if (!this.commentEl) return;
+    this.commentEl.textContent = L(textSv, textEn);
+    this.commentEl.classList.add("show");
+    if (this.commentTimer !== null) window.clearTimeout(this.commentTimer);
+    this.commentTimer = window.setTimeout(() => this.commentEl?.classList.remove("show"), duration);
+  }
+
+  hideCommentary(): void {
+    if (this.commentTimer !== null) window.clearTimeout(this.commentTimer);
+    this.commentTimer = null;
+    this.commentEl?.classList.remove("show");
   }
 
   openPodium(session: FantasySession): void {
