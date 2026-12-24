@@ -19,8 +19,15 @@ import { clamp } from "../../core/events";
 import { getParty } from "../../core/party";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
-import { createGolfBall, createGolfTee, disposeObject3D } from "../shared/golfBallMesh";
+import { createPastureGroundMaterial } from "../pony/ponyScenery";
+import {
+  AaaFxSystem, buildCountrysideBackdrop, buildStadiumEnclosure, CameraShake, createAaaSceneHandle,
+  type CountrysideHandle, type StadiumHandle,
+} from "../shared/aaaVisuals";
+import { BallTrail, createGolfBall, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
+import { getMowedTurfTextures, getSoftGlowTexture, getStadiumTurfTextures } from "../shared/proceduralTextures";
 import type { GameMode, ModeContext } from "../types";
+import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
 import { arenaStrikeSpeed, strikeBlend } from "./strikeSpeed";
 import {
   BULLSEYE_BALLS, BULLSEYE_POINTS, BULLSEYE_RINGS, bullseyeBall, bullseyeScale, markOfSeat, newBullseyePlayer, playPanel,
@@ -31,12 +38,14 @@ export type TargetGameVariant = "bullseye" | "tre-i-rad";
 
 type Phase = "ready" | "flight" | "show";
 
-const RING_COLORS = [0xe53935, 0xffffff, 0x1e88e5, 0xffffff, 0x1e88e5];
+/** The rings as they are painted, the bullseye first: gold, red, blue, navy, white (an archery target's colours). */
+const RING_PAINT = ["#ffd23f", "#e5383b", "#2a7de1", "#1d2a44", "#f4f6f8"];
+const RING_HEX = [0xffd23f, 0xe5383b, 0x2a7de1, 0x6f86b8, 0xf4f6f8];
 const WALL_Z = -14;
 const FRAME: PanelFrame = { halfW: 3.75, bottom: 0.35, top: 3.95 };
-const X_COLOR = 0xff5c8a;
-const O_COLOR = 0x4fc3f7;
-const FREE_COLOR = 0xdfe9f2;
+/** Neon colours of the two marks. */
+const X_NEON = 0xff3d81;
+const O_NEON = 0x35d6ff;
 /** How long the result of a ball is shown before the next player is up (s). */
 const SHOW_S = 2.4;
 /** A ball that has not stopped by now is taken where it is (s). */
@@ -45,33 +54,48 @@ const FLIGHT_MAX_S = 24;
 export class TargetGameMode implements GameMode {
   readonly id: TargetGameVariant;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(36, 1, 0.1, 1200);
+  readonly camera = new THREE.PerspectiveCamera(34, 1, 0.1, 1400);
 
   private readonly ctx: ModeContext;
-  private readonly ball = createGolfBall(0.1);
+  private readonly aaa;
+  private readonly fx = new AaaFxSystem(180);
+  private readonly shake = new CameraShake();
+  private readonly ball = createGolfBall(0.085);
+  private readonly ballShadow = createContactShadow(0.2, 0.5);
   private readonly tee = createGolfTee(0.12);
+  private readonly readyRing = createReadyRing(0xffffff, 0.26);
+  private readonly trail = new BallTrail(0xffffff, 110);
   private phase: Phase = "ready";
   private state: BallState | null = null;
+  private clock = 0;
   private flightT = 0;
   private showT = 0;
   private shooter = 0;
   private shotSpeedMs = 0;
   private shotAngleDeg = 0;
   private measured = false;
-  private readonly camPos = new THREE.Vector3();
-  private readonly camLook = new THREE.Vector3();
+  private cheer = 0;
+  private readonly camPos = new THREE.Vector3(0, 2, 6);
+  private readonly camLook = new THREE.Vector3(0, 1, -30);
   private readonly tmp = new THREE.Vector3();
 
   // bullseye
   private readonly players: BullseyePlayer[] = [0, 1, 2, 3].map(() => newBullseyePlayer());
   private readonly rings = new THREE.Group();
   private ringsAtM = 0;
+  /** Seconds left of the look at the target from above, before the camera comes down behind the ball. */
+  private overviewT = 0;
+  private countryside: CountrysideHandle | null = null;
+  private flag: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial> | null = null;
+  private bullGlow: THREE.Sprite | null = null;
 
   // three in a row
   private board: Mark[] = Array<Mark>(9).fill(null);
-  private readonly panels: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>[] = [];
-  private readonly marks: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
-  private markTextures: Record<"X" | "O", THREE.Texture> | null = null;
+  private stadium: StadiumHandle | null = null;
+  private readonly panes: THREE.Mesh[] = [];
+  private readonly paneCentres: THREE.Vector3[] = [];
+  private readonly neon: { x: THREE.Group; o: THREE.Group; pop: number }[] = [];
+  private winLine: readonly number[] | null = null;
   private crossed = false;
   private wins = [0, 0];
   private marksMade = 0;
@@ -80,96 +104,252 @@ export class TargetGameMode implements GameMode {
   constructor(ctx: ModeContext, variant: TargetGameVariant) {
     this.ctx = ctx;
     this.id = variant;
-    this.buildGround();
-    if (variant === "bullseye") this.buildRings();
-    else this.buildFrame();
-    this.scene.add(this.ball, this.tee);
+    this.camera.fov = variant === "tre-i-rad" ? 30 : 46;
+    this.camera.updateProjectionMatrix();
+    this.aaa = createAaaSceneHandle(this.scene, variant === "bullseye" ? "countryside-golden" : "stadium-day");
+    if (variant === "bullseye") this.buildRange();
+    else this.buildStadium();
+    this.ball.castShadow = true;
+    (this.readyRing.material as THREE.MeshBasicMaterial).opacity = 0.3;
+    this.readyRing.position.set(0, 0.016, 0);
+    this.scene.add(this.ball, this.ballShadow, this.tee, this.readyRing, this.trail.line, this.fx.group);
     this.resetBall();
   }
 
   // -------------------------------------------------------------------------
-  // The ground
+  // Bullseye: a meadow range in the evening sun
   // -------------------------------------------------------------------------
 
-  private buildGround(): void {
-    this.scene.add(createSkyDome(0x3f8fe0, 0xcfe8ff, 0xe9f3ea));
-    this.scene.fog = new THREE.Fog(0xcfe8ff, 260, 900);
-    this.scene.add(new THREE.HemisphereLight(0xdff1ff, 0x49743a, 1.15));
-    const sun = new THREE.DirectionalLight(0xfff2d6, 1.9);
-    sun.position.set(-40, 70, 30);
+  private buildRange(): void {
+    this.scene.background = new THREE.Color(0x78c7f7);
+    this.scene.fog = new THREE.Fog(0xe6e2c4, 170, 640);
+    this.scene.add(new THREE.HemisphereLight(0xf6fbff, 0x4f913d, 1.15));
+    const sun = new THREE.DirectionalLight(0xfff1cf, 1.7);
+    sun.position.set(26, 36, 20);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0005;
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 140;
+    const d = 30;
+    sun.shadow.camera.left = -d;
+    sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d;
+    sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
 
-    // mown stripes across the line of play, drawn once into a small texture
-    let map: THREE.Texture | null = null;
+    this.countryside = buildCountrysideBackdrop({
+      radius: 96,
+      horizonVariant: "gallop-meadow",
+      horizonRadius: 330,
+      horizonHeight: 240,
+      horizonBottomY: -80,
+      horizonCenterZ: -110,
+    });
+    this.scene.add(this.countryside.group);
+
+    // the meadow, and down the middle of it a mown range with its stripes
+    const meadow = new THREE.Mesh(new THREE.PlaneGeometry(760, 760), createPastureGroundMaterial(44, 44));
+    meadow.rotation.x = -Math.PI / 2;
+    meadow.position.set(0, 0, -150);
+    meadow.receiveShadow = true;
+    this.scene.add(meadow);
+    const mown = getMowedTurfTextures();
+    if (mown) {
+      const map = mown.map.clone();
+      map.wrapS = THREE.RepeatWrapping;
+      map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(40, 70);
+      map.needsUpdate = true;
+      const lane = new THREE.Mesh(new THREE.PlaneGeometry(430, 740), new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+      lane.rotation.x = -Math.PI / 2;
+      lane.position.set(0, 0.008, -300);
+      lane.receiveShadow = true;
+      this.scene.add(lane);
+    }
+
+    // the tee: a mat of darker turf between two white markers
+    const mat = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6), new THREE.MeshStandardMaterial({ color: 0x2c6b33, roughness: 0.95 }));
+    mat.rotation.x = -Math.PI / 2;
+    mat.position.set(0, 0.012, 0.2);
+    mat.receiveShadow = true;
+    this.scene.add(mat);
+    const marker = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.25, clearcoat: 0.8 });
+    for (const sx of [-1, 1]) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.09, 20, 14), marker);
+      m.position.set(sx * 1.5, 0.09, -0.6);
+      m.castShadow = true;
+      this.scene.add(m);
+    }
+
+    // yardage boards down both sides, every 50 m
+    for (let dist = 50; dist <= 200; dist += 50) {
+      for (const sx of [-1, 1]) this.scene.add(this.distanceBoard(dist, sx * 27));
+    }
+
+    this.buildTarget();
+  }
+
+  private distanceBoard(dist: number, x: number): THREE.Group {
+    const g = new THREE.Group();
+    let map: THREE.CanvasTexture | null = null;
     if (typeof document !== "undefined") {
       const canvas = document.createElement("canvas");
-      canvas.width = 8;
-      canvas.height = 64;
-      const g = canvas.getContext("2d");
-      if (g) {
-        for (let y = 0; y < 64; y++) {
-          g.fillStyle = Math.floor(y / 32) % 2 === 0 ? "#4f9a3c" : "#458e35";
-          g.fillRect(0, y, 8, 1);
-        }
+      canvas.width = 256;
+      canvas.height = 128;
+      const c = canvas.getContext("2d");
+      if (c) {
+        c.fillStyle = "#12233a";
+        c.fillRect(0, 0, 256, 128);
+        c.strokeStyle = "#ffd23f";
+        c.lineWidth = 8;
+        c.strokeRect(6, 6, 244, 116);
+        c.fillStyle = "#ffffff";
+        c.font = "800 84px 'Avenir Next', 'Segoe UI', sans-serif";
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText(String(dist), 128, 68);
         map = new THREE.CanvasTexture(canvas);
-        map.wrapS = THREE.RepeatWrapping;
-        map.wrapT = THREE.RepeatWrapping;
-        map.repeat.set(1, 60);
         map.colorSpace = THREE.SRGBColorSpace;
       }
     }
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 1200), new THREE.MeshStandardMaterial({ color: map ? 0xffffff : 0x4b943a, map, roughness: 0.95 }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.z = -420;
-    this.scene.add(ground);
-
-    // a tee mat, and a line of trees far off on either side so the ground has an edge
-    const mat = new THREE.Mesh(new THREE.CircleGeometry(1.1, 40), new THREE.MeshStandardMaterial({ color: 0x1f5f33, roughness: 0.9 }));
-    mat.rotation.x = -Math.PI / 2;
-    mat.position.y = 0.01;
-    this.scene.add(mat);
-    const trunk = new THREE.CylinderGeometry(0.5, 0.7, 5, 6);
-    const crown = new THREE.ConeGeometry(5, 14, 7);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 1 });
-    const crownMat = new THREE.MeshStandardMaterial({ color: 0x2f6f3a, roughness: 1 });
-    for (let i = 0; i < 44; i++) {
-      for (const side of [-1, 1]) {
-        const x = side * (62 + ((i * 37) % 23));
-        const z = 20 - i * 22 - ((i * 53) % 9);
-        const s = 0.8 + ((i * 29) % 10) / 14;
-        const t = new THREE.Mesh(trunk, trunkMat);
-        t.position.set(x, 2.5 * s, z);
-        t.scale.setScalar(s);
-        const c = new THREE.Mesh(crown, crownMat);
-        c.position.set(x, (5 + 6.5) * s, z);
-        c.scale.setScalar(s);
-        this.scene.add(t, c);
-      }
+    const board = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.1, 0.12), new THREE.MeshStandardMaterial({ color: map ? 0xffffff : 0x12233a, map, roughness: 0.5 }));
+    board.position.y = 2.3;
+    board.castShadow = true;
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x8b6f47, roughness: 0.85 });
+    for (const sx of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.4, 8), legMat);
+      leg.position.set(sx * 1.7, 1.2, 0);
+      g.add(leg);
     }
+    g.add(board);
+    g.position.set(x, 0, -dist);
+    g.rotation.y = x > 0 ? -0.35 : 0.35;
+    return g;
   }
 
-  // -------------------------------------------------------------------------
-  // Bullseye
-  // -------------------------------------------------------------------------
-
-  private buildRings(): void {
-    // largest first, each a little above the last, so the smaller ones lie on top
-    for (let i = BULLSEYE_RINGS.length - 1; i >= 0; i--) {
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(BULLSEYE_RINGS[i], 72), new THREE.MeshStandardMaterial({ color: RING_COLORS[i], roughness: 0.85 }));
-      disc.rotation.x = -Math.PI / 2;
-      disc.position.y = 0.02 + (BULLSEYE_RINGS.length - i) * 0.01;
-      this.rings.add(disc);
+  /** The target: rings painted on the grass, their numbers, a flag in the middle and pennants round the rim. */
+  private buildTarget(): void {
+    const outer = BULLSEYE_RINGS[BULLSEYE_RINGS.length - 1];
+    let map: THREE.CanvasTexture | null = null;
+    if (typeof document !== "undefined") {
+      const S = 1024;
+      const canvas = document.createElement("canvas");
+      canvas.width = S;
+      canvas.height = S;
+      const c = canvas.getContext("2d");
+      if (c) {
+        const mid = S / 2;
+        const R = S / 2 - 8;
+        const px = (m: number): number => (m / outer) * R;
+        for (let i = BULLSEYE_RINGS.length - 1; i >= 0; i--) {
+          c.fillStyle = RING_PAINT[i];
+          c.beginPath();
+          c.arc(mid, mid, px(BULLSEYE_RINGS[i]), 0, Math.PI * 2);
+          c.fill();
+        }
+        // the lines between the rings, and a dark edge round the whole target
+        c.lineWidth = 5;
+        c.strokeStyle = "rgba(255,255,255,0.92)";
+        for (let i = 0; i < BULLSEYE_RINGS.length - 1; i++) {
+          c.beginPath();
+          c.arc(mid, mid, px(BULLSEYE_RINGS[i]), 0, Math.PI * 2);
+          c.stroke();
+        }
+        c.lineWidth = 9;
+        c.strokeStyle = "#0e1a2d";
+        c.beginPath();
+        c.arc(mid, mid, R, 0, Math.PI * 2);
+        c.stroke();
+        // paint on grass: the blades show through here and there
+        let seed = 9173;
+        const rnd = (): number => {
+          seed = (seed * 16807) % 2147483647;
+          return seed / 2147483647;
+        };
+        for (let i = 0; i < 9000; i++) {
+          const a = rnd() * Math.PI * 2;
+          const r = Math.sqrt(rnd()) * R;
+          c.fillStyle = rnd() < 0.5 ? "rgba(20,60,24,0.10)" : "rgba(255,255,255,0.07)";
+          c.fillRect(mid + Math.cos(a) * r, mid + Math.sin(a) * r, 2 + rnd() * 3, 1 + rnd() * 2);
+        }
+        // what each ring is worth, readable from the tee
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        const label = (text: string, atM: number, size: number, color: string): void => {
+          c.font = `900 ${size}px 'Avenir Next', 'Segoe UI', sans-serif`;
+          c.fillStyle = color;
+          c.fillText(text, mid, mid + px(atM));
+        };
+        label(String(BULLSEYE_POINTS[0]), 0, 74, "#1d2a44");
+        label(String(BULLSEYE_POINTS[1]), 5, 60, "#ffffff");
+        label(String(BULLSEYE_POINTS[2]), 9, 60, "#ffffff");
+        label(String(BULLSEYE_POINTS[3]), 13, 60, "#ffffff");
+        label(String(BULLSEYE_POINTS[4]), 17, 60, "#1d2a44");
+        map = new THREE.CanvasTexture(canvas);
+        map.colorSpace = THREE.SRGBColorSpace;
+        map.anisotropy = 8;
+      }
     }
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 5, 8), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-    pole.position.y = 2.5;
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1), new THREE.MeshStandardMaterial({ color: 0xffd257, side: THREE.DoubleSide }));
-    flag.position.set(0.8, 4.4, 0);
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(outer, 96),
+      new THREE.MeshStandardMaterial({ color: map ? 0xffffff : 0xe5383b, map, roughness: 0.92, metalness: 0, transparent: true, opacity: 0.97, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.02;
+    disc.receiveShadow = true;
+    this.rings.add(disc);
+
+    // the flag: a striped pole and a cloth that moves in the wind
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 6.4, 12), new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.3, clearcoat: 0.6 }));
+    pole.position.y = 3.2;
+    pole.castShadow = true;
+    for (let i = 0; i < 4; i++) {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.066, 0.5, 12), new THREE.MeshStandardMaterial({ color: 0xe5383b, roughness: 0.5 }));
+      band.position.y = 0.6 + i * 1.5;
+      this.rings.add(band);
+    }
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5, 14, 6), new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.7, side: THREE.DoubleSide }));
+    flag.position.set(1.2, 5.55, 0);
+    flag.castShadow = true;
+    this.flag = flag;
     this.rings.add(pole, flag);
+
+    // pennants round the rim
+    const pennantMat = [new THREE.MeshStandardMaterial({ color: 0xe5383b, roughness: 0.7, side: THREE.DoubleSide }), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7, side: THREE.DoubleSide })];
+    const stickMat = new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.4, metalness: 0.4 });
+    const tri = new THREE.BufferGeometry();
+    tri.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0.35, 0, 0, -0.35, 0, 1.1, 0, 0]), 3));
+    tri.computeVertexNormals();
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), stickMat);
+      stick.position.set(Math.cos(a) * (outer + 0.6), 1.1, Math.sin(a) * (outer + 0.6));
+      const pennant = new THREE.Mesh(tri, pennantMat[i % 2]);
+      pennant.position.set(stick.position.x, 1.85, stick.position.z);
+      pennant.rotation.y = -a + Math.PI / 2;
+      this.rings.add(stick, pennant);
+    }
+
+    // a soft light over the bullseye, so the middle is found at a glance from 200 m
+    const glowTex = getSoftGlowTexture();
+    if (glowTex) {
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffe27a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+      glow.position.y = 1.4;
+      glow.scale.set(9, 9, 1);
+      this.bullGlow = glow;
+      this.rings.add(glow);
+      // ... and a pillar of light standing on it, which is what is seen of a flat target from the tee
+      const beam = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xffe9a0, transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending }));
+      beam.position.y = 11;
+      beam.scale.set(5, 30, 1);
+      this.rings.add(beam);
+    }
     this.rings.visible = false;
     this.scene.add(this.rings);
   }
 
-  /** The rings are put where the player who is up has their target (or put away until their first ball has set it). */
+  /** The target is put where the player who is up has theirs (or put away until their first ball has set it). */
   private showTargetFor(seat: number): void {
     const p = this.players[seat];
     if (p.targetM === null) {
@@ -180,89 +360,208 @@ export class TargetGameMode implements GameMode {
     const k = bullseyeScale(p.targetM);
     this.rings.visible = true;
     this.rings.position.set(0, 0, -p.targetM);
-    this.rings.scale.set(k, 1, k);
+    // the painted rings grow with the distance; the flag and the pennants only a little
+    this.rings.scale.set(k, 0.7 + 0.3 * k, k);
+    // a target that has just been put out (or is another player's) is first shown from above
+    if (this.ringsAtM !== p.targetM) this.overviewT = 2.6;
     this.ringsAtM = p.targetM;
   }
 
   // -------------------------------------------------------------------------
-  // Three in a row
+  // Three in a row: a frame of glass panes in the stadium
   // -------------------------------------------------------------------------
+
+  private buildStadium(): void {
+    this.scene.background = new THREE.Color(0x5289c4);
+    this.scene.fog = new THREE.Fog(0xaecce6, 95, 260);
+    this.scene.add(createSkyDome(0x1b5eb0, 0xd8d2c5, 0x2d5e2e));
+    this.scene.add(new THREE.HemisphereLight(0xfff5e4, 0x244f22, 0.95));
+    const sun = new THREE.DirectionalLight(0xffe9c4, 2.25);
+    sun.position.set(22, 24, 16);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -16;
+    sun.shadow.camera.right = 16;
+    sun.shadow.camera.top = 16;
+    sun.shadow.camera.bottom = -16;
+    sun.shadow.camera.near = 2;
+    sun.shadow.camera.far = 75;
+    sun.shadow.bias = -0.0004;
+    sun.target.position.set(0, 1, WALL_Z);
+    this.scene.add(sun, sun.target);
+    const rim = new THREE.DirectionalLight(0x9cc8ff, 0.55);
+    rim.position.set(-18, 12, -26);
+    this.scene.add(rim);
+
+    // the pitch
+    const proTurf = loadArenaTexture("/assets/arenas/turf-football-pro.webp", { repeatX: 5, repeatY: 6 });
+    const procTurf = getStadiumTurfTextures();
+    const pitch = new THREE.Mesh(
+      new THREE.PlaneGeometry(110, 110),
+      new THREE.MeshStandardMaterial({
+        color: proTurf ? 0xf2f7f0 : procTurf ? 0xffffff : 0x2f7d32,
+        ...(proTurf ? { map: proTurf } : procTurf ? { map: procTurf.map } : {}),
+        ...(procTurf?.bumpMap ? { bumpMap: procTurf.bumpMap, bumpScale: 0.032 } : {}),
+        roughness: 0.86,
+        metalness: 0.02,
+      }),
+    );
+    pitch.rotation.x = -Math.PI / 2;
+    pitch.position.set(0, 0, -22);
+    pitch.receiveShadow = true;
+    this.scene.add(pitch);
+    const lineMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.88 });
+    const addLine = (w: number, h: number, x: number, z: number): void => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lineMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.012, z);
+      m.receiveShadow = true;
+      this.scene.add(m);
+    };
+    addLine(44, 0.13, 0, WALL_Z);
+    addLine(20, 0.12, 0, WALL_Z + 12.5);
+    addLine(0.12, 12.5, -10, WALL_Z + 6.25);
+    addLine(0.12, 12.5, 10, WALL_Z + 6.25);
+    const spot = new THREE.Mesh(new THREE.CircleGeometry(0.155, 24), lineMat);
+    spot.rotation.x = -Math.PI / 2;
+    spot.position.set(0, 0.013, 0);
+    this.scene.add(spot);
+
+    this.stadium = buildStadiumEnclosure({ variant: "football", halfWidth: 16, backZ: WALL_Z - 7.5, frontZ: 8 });
+    this.scene.add(this.stadium.group);
+
+    this.buildFrame();
+  }
 
   private buildFrame(): void {
     const w = (FRAME.halfW * 2) / 3;
     const h = (FRAME.top - FRAME.bottom) / 3;
-    const steel = new THREE.MeshStandardMaterial({ color: 0x27323d, roughness: 0.5, metalness: 0.6 });
-    const bar = (bw: number, bh: number, x: number, y: number): void => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.22), steel);
-      m.position.set(x, y, WALL_Z);
-      this.scene.add(m);
+    const midY = (FRAME.top + FRAME.bottom) / 2;
+    // powder-coated aluminium, as the goal posts of the penalty games
+    const postMat = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.25, clearcoat: 0.72, clearcoatRoughness: 0.14 });
+    const stayMat = new THREE.MeshStandardMaterial({ color: 0xdbe4ef, roughness: 0.35, metalness: 0.45 });
+    const tube = (len: number, radius: number, mat: THREE.Material): THREE.Mesh => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, 16), mat);
+      m.castShadow = true;
+      return m;
     };
     for (let i = 0; i <= 3; i++) {
-      bar(0.16, FRAME.top - FRAME.bottom + 0.16, -FRAME.halfW + i * w, (FRAME.top + FRAME.bottom) / 2);
-      bar(FRAME.halfW * 2 + 0.16, 0.16, 0, FRAME.bottom + i * h);
+      const edge = i === 0 || i === 3;
+      const post = tube(FRAME.top + (edge ? 0 : -FRAME.bottom), edge ? 0.075 : 0.045, postMat);
+      post.position.set(-FRAME.halfW + i * w, edge ? FRAME.top / 2 : midY, WALL_Z);
+      const bar = tube(FRAME.halfW * 2 + 0.15, edge ? 0.075 : 0.045, postMat);
+      bar.rotation.z = Math.PI / 2;
+      bar.position.set(0, FRAME.bottom + i * h, WALL_Z);
+      this.scene.add(post, bar);
     }
-    for (const x of [-FRAME.halfW, FRAME.halfW]) bar(0.2, FRAME.bottom, x, FRAME.bottom / 2);
+    // stays behind the two outer posts, so the frame stands as a goal does
+    for (const sx of [-1, 1]) {
+      const stay = tube(FRAME.top + 0.4, 0.036, stayMat);
+      stay.position.set(sx * FRAME.halfW, FRAME.top / 2, WALL_Z - 1.3);
+      stay.rotation.x = -0.3;
+      const foot = tube(2.2, 0.036, stayMat);
+      foot.rotation.x = Math.PI / 2;
+      foot.position.set(sx * FRAME.halfW, 0.04, WALL_Z - 1.0);
+      this.scene.add(stay, foot);
+    }
+
+    // nine panes of glass, each with a faint target ring; behind each, the neon mark it becomes
+    const glass = new THREE.MeshPhysicalMaterial({ color: 0xd4f1ff, roughness: 0.03, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, opacity: 0.2, envMapIntensity: 1.8, side: THREE.DoubleSide, depthWrite: false });
+    // the sheen of glass: light lying across the pane in slanted bands
+    let sheen: THREE.CanvasTexture | null = null;
+    if (typeof document !== "undefined") {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 256;
+      const c = canvas.getContext("2d");
+      if (c) {
+        const grad = c.createLinearGradient(0, 256, 256, 0);
+        grad.addColorStop(0.0, "rgba(255,255,255,0)");
+        grad.addColorStop(0.3, "rgba(255,255,255,0.02)");
+        grad.addColorStop(0.42, "rgba(255,255,255,0.34)");
+        grad.addColorStop(0.5, "rgba(255,255,255,0.05)");
+        grad.addColorStop(0.6, "rgba(255,255,255,0.2)");
+        grad.addColorStop(0.68, "rgba(255,255,255,0.02)");
+        grad.addColorStop(1.0, "rgba(255,255,255,0)");
+        c.fillStyle = grad;
+        c.fillRect(0, 0, 256, 256);
+        // a bright edge all round, as the cut edge of a pane catches the light
+        c.strokeStyle = "rgba(210,240,255,0.75)";
+        c.lineWidth = 6;
+        c.strokeRect(3, 3, 250, 250);
+        sheen = new THREE.CanvasTexture(canvas);
+        sheen.colorSpace = THREE.SRGBColorSpace;
+      }
+    }
+    const sheenMat = new THREE.MeshBasicMaterial({ map: sheen, transparent: true, opacity: sheen ? 1 : 0, depthWrite: false, side: THREE.DoubleSide });
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+    // neon: brighter than white, so the bloom of the picture makes it glow
+    const xMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(X_NEON).multiplyScalar(2.4), toneMapped: false });
+    const oMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(O_NEON).multiplyScalar(2.4), toneMapped: false });
+    const plateMat = new THREE.MeshStandardMaterial({ color: 0x0a1222, roughness: 0.35, metalness: 0.4, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+    const glowTex = getSoftGlowTexture();
+    const halo = (color: number): THREE.Sprite | null => {
+      if (!glowTex) return null;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending }));
+      sp.scale.set(w * 1.25, h * 1.5, 1);
+      sp.position.z = 0.05;
+      return sp;
+    };
+    const size = Math.min(w, h) * 0.34;
+    const tubeR = 0.085;
     for (let i = 0; i < 9; i++) {
       const col = i % 3;
       const row = Math.floor(i / 3);
-      const x = -FRAME.halfW + (col + 0.5) * w;
-      const y = FRAME.top - (row + 0.5) * h;
-      const panel = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.2, h - 0.2), new THREE.MeshStandardMaterial({ color: FREE_COLOR, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.82 }));
-      panel.position.set(x, y, WALL_Z);
-      const mark = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(w, h) * 0.78, Math.min(w, h) * 0.78), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
-      mark.position.set(x, y, WALL_Z + 0.03);
-      mark.visible = false;
-      this.scene.add(panel, mark);
-      this.panels.push(panel);
-      this.marks.push(mark);
-    }
-  }
+      const centre = new THREE.Vector3(-FRAME.halfW + (col + 0.5) * w, FRAME.top - (row + 0.5) * h, WALL_Z);
+      this.paneCentres.push(centre);
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, h - 0.1), glass);
+      pane.position.copy(centre);
+      const shine = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, h - 0.1), sheenMat);
+      shine.position.z = 0.005;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(size * 0.74, size * 0.82, 48), ringMat);
+      ring.position.z = 0.01;
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(size * 0.1, 20), ringMat);
+      dot.position.z = 0.01;
+      pane.add(shine, ring, dot);
+      this.scene.add(pane);
+      this.panes.push(pane);
 
-  private markTexture(mark: "X" | "O"): THREE.Texture | null {
-    if (!this.markTextures && typeof document !== "undefined") {
-      const draw = (which: "X" | "O"): THREE.Texture => {
-        const canvas = document.createElement("canvas");
-        canvas.width = 128;
-        canvas.height = 128;
-        const g = canvas.getContext("2d");
-        if (g) {
-          g.lineWidth = 20;
-          g.lineCap = "round";
-          g.strokeStyle = "#ffffff";
-          g.beginPath();
-          if (which === "X") {
-            g.moveTo(24, 24);
-            g.lineTo(104, 104);
-            g.moveTo(104, 24);
-            g.lineTo(24, 104);
-          } else {
-            g.arc(64, 64, 42, 0, Math.PI * 2);
-          }
-          g.stroke();
-        }
-        const tex = new THREE.CanvasTexture(canvas);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        return tex;
-      };
-      this.markTextures = { X: draw("X"), O: draw("O") };
+      // a taken pane: a dark plate, the mark in neon on it and its light around it
+      const x = new THREE.Group();
+      x.add(new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, h - 0.1), plateMat));
+      for (const rot of [Math.PI / 4, -Math.PI / 4]) {
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(tubeR, size * 2.3, 6, 14), xMat);
+        arm.rotation.z = rot;
+        arm.position.z = 0.1;
+        arm.userData.pop = true;
+        x.add(arm);
+      }
+      const xHalo = halo(X_NEON);
+      if (xHalo) x.add(xHalo);
+      x.position.copy(centre);
+      x.visible = false;
+      const o = new THREE.Group();
+      o.add(new THREE.Mesh(new THREE.PlaneGeometry(w - 0.1, h - 0.1), plateMat));
+      const torus = new THREE.Mesh(new THREE.TorusGeometry(size * 0.86, tubeR, 14, 56), oMat);
+      torus.position.z = 0.1;
+      torus.userData.pop = true;
+      o.add(torus);
+      const oHalo = halo(O_NEON);
+      if (oHalo) o.add(oHalo);
+      o.position.copy(centre);
+      o.visible = false;
+      this.scene.add(x, o);
+      this.neon.push({ x, o, pop: 1 });
     }
-    return this.markTextures ? this.markTextures[mark] : null;
   }
 
   private paintBoard(winLine: readonly number[] | null = null): void {
+    this.winLine = winLine;
     for (let i = 0; i < 9; i++) {
       const m = this.board[i];
-      const panel = this.panels[i];
-      panel.material.color.setHex(m === "X" ? X_COLOR : m === "O" ? O_COLOR : FREE_COLOR);
-      panel.material.opacity = m ? 0.96 : 0.82;
-      panel.material.emissive.setHex(winLine?.includes(i) ? 0xffd257 : 0x000000);
-      panel.material.emissiveIntensity = winLine?.includes(i) ? 0.9 : 0;
-      const mark = this.marks[i];
-      mark.visible = m !== null;
-      if (m) {
-        mark.material.map = this.markTexture(m);
-        mark.material.needsUpdate = true;
-      }
+      this.panes[i].visible = m === null;
+      this.neon[i].x.visible = m === "X";
+      this.neon[i].o.visible = m === "O";
     }
   }
 
@@ -291,8 +590,12 @@ export class TargetGameMode implements GameMode {
 
   private resetBall(): void {
     this.state = null;
-    this.ball.position.set(0, 0.22, 0);
+    this.ball.position.set(0, 0.205, 0);
+    this.ballShadow.position.set(0, 0.015, 0);
+    this.ballShadow.scale.setScalar(1);
     this.tee.visible = true;
+    this.readyRing.visible = true;
+    this.trail.clear();
     this.crossed = false;
     if (this.id === "bullseye") this.showTargetFor(getParty().active);
   }
@@ -307,9 +610,9 @@ export class TargetGameMode implements GameMode {
       else this.ctx.setHint(who + L(`Träffa tavlan ${Math.round(p.targetM)} m bort · boll ${p.balls + 1} av ${BULLSEYE_BALLS}`, `Hit the target ${Math.round(p.targetM)} m out · ball ${p.balls + 1} of ${BULLSEYE_BALLS}`));
     } else if (party.count > 1) {
       const mark = markOfSeat(party.active, party.count);
-      this.ctx.setHint(who + L(`Du är ${mark}. Slå bollen genom en ledig ruta!`, `You are ${mark}. Hit the ball through a free panel!`));
+      this.ctx.setHint(who + L(`Du är ${mark}. Slå bollen genom en hel ruta!`, `You are ${mark}. Hit the ball through a whole pane!`));
     } else {
-      this.ctx.setHint(L(`Krossa alla nio rutor! ${9 - this.board.filter((m) => m).length} kvar.`, `Break all nine panels! ${9 - this.board.filter((m) => m).length} left.`));
+      this.ctx.setHint(L(`Krossa alla nio rutor! ${9 - this.board.filter((m) => m).length} kvar.`, `Break all nine panes! ${9 - this.board.filter((m) => m).length} left.`));
     }
   }
 
@@ -334,7 +637,10 @@ export class TargetGameMode implements GameMode {
     this.shotSpeedMs = launch.ballSpeedMs;
     this.shotAngleDeg = (launch.launchAngle * 180) / Math.PI;
     this.tee.visible = false;
+    this.readyRing.visible = false;
+    this.trail.clear();
     this.ctx.audio.hit(clamp(launch.ballSpeedMs / 60, 0.3, 1));
+    this.fx.burstTurfDivots(this.tmp.set(0, 0.05, -0.1), 8);
     if (this.id === "bullseye") {
       // the ball as it was struck, over open ground
       this.state = createBallState({ x: 0, y: 0.12, z: 0 }, launch.ballSpeedMs, launch.launchAngle, launch.direction, launch.backspinRpm, launch.sidespinRpm);
@@ -352,14 +658,26 @@ export class TargetGameMode implements GameMode {
 
   update(dt: number): void {
     const step = Math.min(dt, 0.05);
+    this.clock += step;
+    this.fx.update(step);
+    this.shake.update(step);
+    this.cheer = Math.max(0, this.cheer - step * 0.5);
+    this.stadium?.update(step, this.cheer);
+    this.countryside?.update(step);
+    this.animateTarget();
+    this.animateNeon(step);
+
     if (this.phase === "flight" && this.state) {
       const before = this.state.pos.z;
       const beforeX = this.state.pos.x;
       const beforeY = this.state.pos.y;
-      const res = stepBall(this.state, step, 0.1);
+      const res = stepBall(this.state, step, 0.085);
       this.flightT += step;
-      this.ball.position.set(this.state.pos.x, this.state.pos.y, this.state.pos.z);
-      if (res.bounced) this.ctx.audio.bounce(0.5);
+      this.moveBall();
+      if (res.bounced) {
+        this.ctx.audio.bounce(0.5);
+        this.fx.burstTurfDivots(this.tmp.set(this.state.pos.x, 0.05, this.state.pos.z), 10);
+      }
       if (this.id === "tre-i-rad" && !this.crossed && before > WALL_Z && this.state.pos.z <= WALL_Z) {
         // where the ball crosses the frame
         this.crossed = true;
@@ -372,8 +690,9 @@ export class TargetGameMode implements GameMode {
     } else if (this.phase === "show") {
       // the ball that went through the frame flies on behind it
       if (this.state && this.id === "tre-i-rad" && this.flightT < FLIGHT_MAX_S) {
-        stepBall(this.state, step, 0.1);
-        this.ball.position.set(this.state.pos.x, this.state.pos.y, this.state.pos.z);
+        stepBall(this.state, step, 0.085);
+        this.flightT += step;
+        this.moveBall();
       }
       this.showT -= step;
       if (this.showT <= 0) {
@@ -390,10 +709,50 @@ export class TargetGameMode implements GameMode {
     this.placeCamera(step);
   }
 
-  private stats(points: number, distanceM: number): void {
+  private moveBall(): void {
+    if (!this.state) return;
+    const p = this.state.pos;
+    this.ball.position.set(p.x, p.y, p.z);
+    this.ball.rotation.x -= 0.3;
+    this.ballShadow.position.set(p.x, 0.015, p.z);
+    this.ballShadow.scale.setScalar(clamp(1 - p.y * 0.05, 0.3, 1));
+    this.trail.push(p.x, p.y, p.z);
+  }
+
+  /** The flag moves in the wind and the light over the bullseye breathes. */
+  private animateTarget(): void {
+    if (!this.rings.visible) return;
+    const flag = this.flag;
+    if (flag) {
+      const pos = flag.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const along = (pos.getX(i) + 1.2) / 2.4; // 0 at the pole, 1 at the fly
+        pos.setZ(i, Math.sin(along * 7 - this.clock * 6) * 0.16 * along + Math.sin(pos.getY(i) * 3 + this.clock * 4) * 0.03 * along);
+      }
+      pos.needsUpdate = true;
+      flag.geometry.computeVertexNormals();
+    }
+    if (this.bullGlow) this.bullGlow.material.opacity = 0.42 + Math.sin(this.clock * 2.4) * 0.14;
+  }
+
+  /** A mark that has just been lit pops in; the three of a finished line pulse. */
+  private animateNeon(dt: number): void {
+    for (let i = 0; i < this.neon.length; i++) {
+      const n = this.neon[i];
+      n.pop = Math.min(1, n.pop + dt * 4.5);
+      // overshoot, then settle
+      const s = n.pop < 1 ? 1 + Math.sin(n.pop * Math.PI) * 0.35 - (1 - n.pop) * 0.6 : 1;
+      const pulse = this.winLine?.includes(i) ? 1 + Math.sin(this.clock * 9) * 0.1 : 1;
+      const k = Math.max(0.05, s) * pulse;
+      // (the plate stays the pane's size: only what stands on it swells)
+      for (const g of [n.x, n.o]) for (const child of g.children) if (child.userData.pop === true) child.scale.setScalar(k);
+    }
+  }
+
+  private stats(distanceM: number): void {
     const total = this.id === "bullseye" ? this.players.reduce((a, p) => a + p.points, 0) : this.marksMade + 3 * (this.wins[0] + this.wins[1]);
     this.ctx.showStats({
-      shotLabel: this.id === "bullseye" ? L("Träff", "Result") : L("Ruta", "Panel"),
+      shotLabel: this.id === "bullseye" ? L("Träff", "Result") : L("Ruta", "Pane"),
       measured: this.measured,
       distanceM: Math.round(distanceM),
       ballSpeedMs: this.shotSpeedMs,
@@ -401,26 +760,35 @@ export class TargetGameMode implements GameMode {
       scoreLabel: L("Poäng", "Points"),
       scoreValue: String(total),
     });
-    void points;
   }
 
   private resolveBullseye(forwardM: number, sideM: number): void {
     const p = this.players[this.shooter];
     const res = bullseyeBall(p, forwardM, sideM);
+    const at = this.tmp.set(sideM, 0.08, -forwardM).clone();
     if (res.kind === "set") {
       this.showTargetFor(this.shooter);
       this.ctx.audio.choose();
+      this.fx.spawnShockwave(at, 0xffd23f, 19 * bullseyeScale(res.targetM));
       this.ctx.setHint(L(`Din måltavla står ${Math.round(res.targetM)} m bort. Nu gäller det att göra om det!`, `Your target stands ${Math.round(res.targetM)} m out. Now do it again!`));
     } else if (res.points > 0) {
-      if (res.ring === 0) this.ctx.audio.treasureOpen();
-      else this.ctx.audio.cheer();
+      this.fx.spawnShockwave(at, RING_HEX[res.ring], 4.5);
+      this.fx.burstSparks(at, RING_HEX[res.ring], 26);
+      if (res.ring === 0) {
+        this.ctx.audio.treasureOpen();
+        this.fx.burstConfetti(at.clone().setY(1.5), 60);
+        this.shake.kick(0.5);
+      } else {
+        this.ctx.audio.cheer();
+      }
       const name = res.ring === 0 ? L("MITT I PRICK!", "BULLSEYE!") : L(`Ring ${res.ring + 1}!`, `Ring ${res.ring + 1}!`);
       this.ctx.setHint(`${name} +${res.points} ${L("poäng", "points")} · ${res.missM.toFixed(1)} m ${L("från mitten", "from the middle")}` + (res.roundOver ? L(" · Ny tavla nästa gång!", " · A new target next time!") : ""));
     } else {
       this.ctx.audio.retry();
+      this.fx.spawnShockwave(at, 0xffffff, 2.2);
       this.ctx.setHint(L(`Utanför tavlan, ${res.missM.toFixed(1)} m från mitten.`, `Off the target, ${res.missM.toFixed(1)} m from the middle.`) + (res.roundOver ? L(" Ny tavla nästa gång!", " A new target next time!") : ""));
     }
-    this.stats(res.kind === "ball" ? res.points : 0, Math.hypot(forwardM, sideM));
+    this.stats(Math.hypot(forwardM, sideM));
     this.phase = "show";
     this.showT = SHOW_S;
   }
@@ -432,27 +800,40 @@ export class TargetGameMode implements GameMode {
     if (res.kind === "mark") {
       this.marksMade += 1;
       this.paintBoard(res.win?.line ?? null);
+      this.neon[res.panel].pop = 0;
+      // the pane goes: shards, sparks in the mark's colour, a ring of light, and the camera feels it
+      const centre = this.paneCentres[res.panel];
+      const color = mark === "X" ? X_NEON : O_NEON;
+      this.fx.burstIceSpray(centre, 0, -1, 30);
+      this.fx.burstSparks(centre, color, 24);
+      this.fx.spawnShockwave(centre, color, 1.9, true);
+      this.shake.kick(0.32);
       if (res.win) {
         this.wins[res.win.mark === "X" ? 0 : 1] += 1;
         this.ctx.audio.treasureOpen();
+        this.cheer = 1;
+        this.shake.kick(0.45);
+        for (const i of res.win.line) this.fx.burstConfetti(this.paneCentres[i], 28);
         this.ctx.setHint(party.count > 1 ? L(`TRE I RAD! ${res.win.mark} vinner!`, `THREE IN A ROW! ${res.win.mark} wins!`) : L("TRE I RAD!", "THREE IN A ROW!"));
-        // noughts and crosses ends on a line; alone the board is played until all nine are broken
+        // noughts and crosses ends on a line; alone the frame is played until all nine panes are broken
         this.clearBoardAfterShow = party.count > 1 || res.full;
       } else if (res.full) {
         this.ctx.audio.cheer();
-        this.ctx.setHint(party.count > 1 ? L("Oavgjort! Ny omgång.", "A draw! A new round.") : L("Alla nio rutor krossade!", "All nine panels broken!"));
+        this.cheer = 1;
+        this.ctx.setHint(party.count > 1 ? L("Oavgjort! Ny omgång.", "A draw! A new round.") : L("Alla nio rutor krossade!", "All nine panes broken!"));
         this.clearBoardAfterShow = true;
       } else {
         this.ctx.audio.cheer();
-        this.ctx.setHint(L("Träff! Rutan är din.", "A hit! The panel is yours."));
+        this.cheer = Math.max(this.cheer, 0.6);
+        this.ctx.setHint(L("KRASCH! Rutan är din.", "SMASH! The pane is yours."));
       }
     } else {
       this.ctx.audio.retry();
-      this.ctx.setHint(res.kind === "taken" ? L("Den rutan är redan tagen.", "That panel is already taken.") : L("Utanför ramen. Försök igen!", "Outside the frame. Try again!"));
+      this.ctx.setHint(res.kind === "taken" ? L("Den rutan är redan tagen.", "That pane is already taken.") : L("Utanför ramen. Försök igen!", "Outside the frame. Try again!"));
     }
-    this.stats(res.kind === "mark" ? 1 : 0, Math.abs(WALL_Z));
+    this.stats(Math.abs(WALL_Z));
     this.phase = "show";
-    this.showT = SHOW_S + (res.kind === "mark" && (res.win || res.full) ? 1.2 : 0);
+    this.showT = SHOW_S + (res.kind === "mark" && (res.win || res.full) ? 1.4 : 0);
   }
 
   // -------------------------------------------------------------------------
@@ -460,29 +841,46 @@ export class TargetGameMode implements GameMode {
   // -------------------------------------------------------------------------
 
   private placeCamera(dt: number): void {
-    const wantPos = this.tmp;
+    const want = this.tmp;
     if (this.id === "tre-i-rad") {
-      this.camPos.set(0, 1.6, 5.4);
-      this.camLook.set(0, 2.0, WALL_Z);
+      // as at a penalty: low behind the ball, the frame filling the screen
+      this.camPos.set(0, 1.25, 5.6);
+      this.camLook.set(0, 1.75, WALL_Z);
     } else if (this.phase !== "ready" && this.state) {
       // behind and above the ball, higher the farther out it is
       const out = -this.state.pos.z;
-      wantPos.set(this.state.pos.x * 0.6, 3 + out * 0.06 + this.state.pos.y * 0.5, this.state.pos.z + 9 + out * 0.08);
-      this.camPos.lerp(wantPos, 1 - Math.exp(-4 * dt));
-      wantPos.set(this.state.pos.x, this.state.pos.y, this.state.pos.z - 6);
-      this.camLook.lerp(wantPos, 1 - Math.exp(-6 * dt));
+      want.set(this.state.pos.x * 0.6, 2.6 + out * 0.055 + this.state.pos.y * 0.45, this.state.pos.z + 8 + out * 0.07);
+      this.camPos.lerp(want, 1 - Math.exp(-4 * dt));
+      want.set(this.state.pos.x, this.state.pos.y * 0.6, this.state.pos.z - 8);
+      this.camLook.lerp(want, 1 - Math.exp(-6 * dt));
     } else {
-      // on the tee, looking down the range at the target (or at where one will stand)
-      const at = this.ringsAtM > 0 ? this.ringsAtM : 60;
-      this.camPos.set(0, 2.1 + at * 0.02, 6.5);
-      this.camLook.set(0, 0.5, -at);
+      const at = this.ringsAtM > 0 ? this.ringsAtM : 70;
+      this.overviewT = Math.max(0, this.overviewT - dt);
+      if (this.overviewT > 0 && this.ringsAtM > 0) {
+        // from above and in front of the target: the rings and what they are worth, read at a glance
+        const k = bullseyeScale(at);
+        want.set(0, 12.5 * k, -at + 46 * k);
+        this.camPos.lerp(want, 1 - Math.exp(-3.2 * dt));
+        want.set(0, 1.5, -at - 14 * k);
+        this.camLook.lerp(want, 1 - Math.exp(-4 * dt));
+      } else {
+        // behind the ball on the tee, the target down the range
+        want.set(0, 2.3, 4.4);
+        this.camPos.lerp(want, 1 - Math.exp(-2.6 * dt));
+        want.set(0, 0.9, -at);
+        this.camLook.lerp(want, 1 - Math.exp(-3.4 * dt));
+      }
     }
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    this.aaa.ensure(renderer);
+    const off = this.shake.offset;
+    this.camera.position.add(off);
     renderer.render(this.scene, this.camera);
+    this.camera.position.sub(off);
   }
 
   resize(width: number, height: number): void {
@@ -491,11 +889,9 @@ export class TargetGameMode implements GameMode {
   }
 
   dispose(): void {
-    this.markTextures?.X.dispose();
-    this.markTextures?.O.dispose();
+    this.aaa.dispose();
+    this.fx.dispose();
+    this.trail.dispose();
     disposeObject3D(this.scene);
   }
 }
-
-/** What each ring is worth, for the game's card (the bullseye first). */
-export const BULLSEYE_LEGEND = BULLSEYE_POINTS.join(" · ");
