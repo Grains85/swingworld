@@ -24,7 +24,7 @@ import { createHorizonCylinder } from "../../arena/proArenaAssets";
 import { createGolfBall } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
-import { FantasyHud, type BallAction, type FantasyWorldTheme } from "../fantasyHud";
+import { FantasyHud, type BallAction, type FantasyWorldTheme, type ShotTelemetryData } from "../fantasyHud";
 import {
   advanceFantasyHole,
   advanceToNextPlayer,
@@ -144,6 +144,7 @@ export class FantasyCourseMode implements GameMode {
   private shotCarryRecorded = false;
   private shotCarryM = 0;
   private shotOfflineM = 0;
+  private liveTelemetryTimer = 0;
 
   private readonly raycaster = new THREE.Raycaster();
   private readonly tmpNormal = new THREE.Vector3();
@@ -1120,6 +1121,46 @@ export class FantasyCourseMode implements GameMode {
     this.follow.reset();
     this.shake.kick(0.18);
     this.updateTelemetry();
+    // What the launch monitor measured is known the moment the ball leaves: it is on the panels at
+    // once, and what the flight has still to decide (carry, height, offline, total) counts up live.
+    this.liveTelemetryTimer = 0;
+    this.hud.showShotTelemetry(this.shotTelemetry(true));
+  }
+
+  /** The shot's figures as they stand: final once the ball has stopped, or live while it is on its way. */
+  private shotTelemetry(live: boolean): ShotTelemetryData {
+    const dx = this.ballPos.x - this.shotStartPos.x;
+    const dz = this.ballPos.z - this.shotStartPos.z;
+    const totalM = Math.hypot(dx, dz);
+    const landed = this.shotCarryRecorded;
+    const carryM = landed ? this.shotCarryM : totalM;
+    // (sideways of the aim line: positive right; fixed where the ball first comes down)
+    const offlineM = landed || !live ? this.shotOfflineM : dx * Math.cos(this.aimHeading) + dz * Math.sin(this.aimHeading);
+    const [pinX, pinZ] = this.field.pinPos;
+    const totalSpinRpm = Math.round(Math.hypot(this.shotBackspinRpm, this.shotSidespinRpm));
+    const spinAxisDeg = totalSpinRpm > 10 ? (Math.atan2(this.shotSidespinRpm, Math.max(1, this.shotBackspinRpm)) * 180) / Math.PI : 0;
+    const shape = !live && totalM > 1.5 ? classifyShotShape({ carryM, offlineM, launchDirDeg: this.shotLaunchDirDeg }) : null;
+    return {
+      carryM,
+      carryRawM: carryM / Math.max(0.55, this.shotLieFactor),
+      totalM,
+      ballSpeedMs: this.shotBallSpeedMs,
+      peakM: Math.max(live ? 0 : 0.2, this.shotPeakY - this.shotStartPos.y),
+      offlineM,
+      shape: shape ? L(shape.sv, shape.en) : undefined,
+      toPinM: Math.hypot(this.ballPos.x - pinX, this.ballPos.z - pinZ),
+      launchDeg: this.shotLaunchDeg,
+      hlaDeg: this.shotLaunchDirDeg,
+      backspinRpm: this.shotBackspinRpm,
+      sideSpinRpm: this.shotSidespinRpm,
+      spinAxisDeg,
+      totalSpinRpm,
+      clubSpeedMph: this.shotClub.speedMph,
+      clubPathDeg: this.shotClub.pathDeg,
+      faceAngleDeg: this.shotClub.faceDeg,
+      ballSpeedRawMs: this.shotClub.ballMs,
+      live: live ? { carry: !landed, peak: !landed, offline: !landed, total: true } : undefined,
+    };
   }
 
   onCanvasPointer(event: PointerEvent): boolean {
@@ -1199,6 +1240,12 @@ export class FantasyCourseMode implements GameMode {
 
     if (this.inFlight) {
       this.stepFlight(clampedDt);
+      // (the panels follow the ball some fifteen times a second: enough to read as counting)
+      this.liveTelemetryTimer -= clampedDt;
+      if (this.inFlight && this.liveTelemetryTimer <= 0) {
+        this.liveTelemetryTimer = 0.066;
+        this.hud.showShotTelemetry(this.shotTelemetry(true));
+      }
     }
 
     if (this.flyover && !this.inFlight) {
@@ -1699,38 +1746,11 @@ export class FantasyCourseMode implements GameMode {
     this.inFlight = false;
     this.tracerFadeTimer = 4.5;
     const totalM = Math.hypot(this.ballPos.x - this.shotStartPos.x, this.ballPos.z - this.shotStartPos.z);
-    const carryM = this.shotCarryRecorded ? this.shotCarryM : totalM;
-    const peakRel = Math.max(0.2, this.shotPeakY - this.shotStartPos.y);
     const [statPinX, statPinZ] = this.field.pinPos;
     const toPinM = Math.hypot(this.ballPos.x - statPinX, this.ballPos.z - statPinZ);
-    if (totalM > 1.5) {
-      const shape = classifyShotShape({ carryM, offlineM: this.shotOfflineM, launchDirDeg: this.shotLaunchDirDeg });
-      const totalSpinRpm = Math.round(Math.hypot(this.shotBackspinRpm, this.shotSidespinRpm));
-      const spinAxisDeg = totalSpinRpm > 10
-        ? (Math.atan2(this.shotSidespinRpm, Math.max(1, this.shotBackspinRpm)) * 180) / Math.PI
-        : 0;
-      const carryRawM = carryM / Math.max(0.55, this.shotLieFactor);
-      this.hud.showShotTelemetry({
-        carryM,
-        carryRawM,
-        totalM,
-        ballSpeedMs: this.shotBallSpeedMs,
-        peakM: peakRel,
-        offlineM: this.shotOfflineM,
-        shape: L(shape.sv, shape.en),
-        toPinM,
-        launchDeg: this.shotLaunchDeg,
-        hlaDeg: this.shotLaunchDirDeg,
-        backspinRpm: this.shotBackspinRpm,
-        sideSpinRpm: this.shotSidespinRpm,
-        spinAxisDeg,
-        totalSpinRpm,
-        clubSpeedMph: this.shotClub.speedMph,
-        clubPathDeg: this.shotClub.pathDeg,
-        faceAngleDeg: this.shotClub.faceDeg,
-        ballSpeedRawMs: this.shotClub.ballMs,
-      });
-    }
+    // (the figures are final now; a tap of a metre or so leaves no shot to describe)
+    if (totalM > 1.5) this.hud.showShotTelemetry(this.shotTelemetry(false));
+    else this.hud.hideShotTelemetry();
     const lie = this.getActiveLie();
     this.roundStats.record({
       player: this.session.activePlayerIndex,

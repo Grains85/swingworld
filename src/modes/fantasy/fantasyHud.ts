@@ -66,6 +66,8 @@ export type ShotTelemetryData = {
   clubSpeedMph?: number;
   clubPathDeg?: number;
   faceAngleDeg?: number;
+  /** Set while the ball is on its way: which of the figures are still counting. */
+  live?: { carry: boolean; peak: boolean; offline: boolean; total: boolean };
 };
 
 export type FantasyHudCallbacks = {
@@ -200,6 +202,11 @@ const BASE_CSS = [
   ".fg-vtile-lbl{font-size:8.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:rgba(226,232,240,0.84);line-height:1.1;text-align:center;white-space:nowrap;}",
   ".fg-vtile-val{font-size:18px;font-weight:700;color:#ffffff;line-height:1.08;letter-spacing:-0.01em;}",
   ".fg-vtile-val.muted{color:rgba(255,255,255,0.55);}",
+  ".fg-vtile-val{font-variant-numeric:tabular-nums;}",
+  // a figure that is still counting: amber, with a mark that it is live
+  ".fg-vtile.live .fg-vtile-val{color:#fcd34d;}",
+  ".fg-vtile.live .fg-vtile-lbl::after{content:'';display:inline-block;width:5px;height:5px;margin-left:4px;border-radius:50%;background:#fcd34d;vertical-align:middle;animation:fgLive 0.7s ease-in-out infinite alternate;}",
+  "@keyframes fgLive{from{opacity:0.35;}to{opacity:1;}}",
 
   // ── BOTTOM-LEFT: Stacked DR/CLUB & RH/HAND Box ──
   ".fg-bottom-left{position:fixed;left:12px;bottom:12px;width:92px;display:flex;flex-direction:column;background:rgba(22,34,46,0.84);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 6px 20px rgba(0,0,0,0.38);pointer-events:none;z-index:20;overflow:hidden;}",
@@ -977,11 +984,25 @@ export class FantasyHud {
   }
 
   private renderTelemetryColumns(data: ShotTelemetryData | null): void {
-    const vtile = (label: string, val: string, muted = false) =>
-      '<div class="fg-vtile">' +
-      '<div class="fg-vtile-lbl">' + label + "</div>" +
-      '<div class="fg-vtile-val' + (muted ? " muted" : "") + '">' + val + "</div>" +
-      "</div>";
+    type Tile = [label: string, val: string, muted: boolean, live: boolean];
+    const vtile = (label: string, val: string, muted = false, live = false): Tile => [label, val, muted, live];
+    // (while a shot is live the panels are repainted many times a second: the tiles stay, only
+    // what changed in them is touched, so nothing flickers and a live mark keeps pulsing)
+    const paint = (col: HTMLElement, tiles: Tile[]): void => {
+      if (col.children.length !== tiles.length) {
+        col.innerHTML = tiles.map(() => '<div class="fg-vtile"><div class="fg-vtile-lbl"></div><div class="fg-vtile-val"></div></div>').join("");
+      }
+      tiles.forEach(([label, val, muted, isLive], k) => {
+        const tile = col.children[k] as HTMLElement;
+        const lbl = tile.children[0] as HTMLElement;
+        const v = tile.children[1] as HTMLElement;
+        if (lbl.textContent !== label) lbl.textContent = label;
+        if (v.textContent !== val) v.textContent = val;
+        tile.classList.toggle("live", isLive);
+        v.classList.toggle("muted", muted);
+      });
+    };
+    const live = data?.live;
 
     const hasShot = data !== null;
     const sideSpin = hasShot ? Math.round(data.sideSpinRpm ?? 0).toString() : "0";
@@ -1009,28 +1030,28 @@ export class FantasyHud {
     const smashText = hasClub ? smash.toFixed(2) : "—";
 
     if (this.leftColEl) {
-      this.leftColEl.innerHTML = [
+      paint(this.leftColEl, [
         vtile("SIDE SPIN", sideSpin, !hasShot),
         vtile("BACK SPIN", backSpin, !hasShot),
         vtile("VLA", vla, !hasShot),
         vtile("HLA", hla, !hasShot),
-        vtile("OFFLINE", offline, !hasShot),
-        vtile("PEAK HEIGHT", peak, !hasShot),
+        vtile("OFFLINE", offline, !hasShot, live?.offline),
+        vtile("PEAK HEIGHT", peak, !hasShot, live?.peak),
         vtile("CLUB SPEED", clubSpeed, !hasClub),
         vtile("CLUB PATH", clubPath, data?.clubPathDeg === undefined),
-      ].join("");
+      ]);
     }
     if (this.rightColEl) {
-      this.rightColEl.innerHTML = [
-        vtile("CARRY (game)", carryGame, !hasShot),
-        vtile("CARRY (raw)", carryRaw, !hasShot),
-        vtile("TOTAL LENGTH", totalLen, !hasShot),
+      paint(this.rightColEl, [
+        vtile("CARRY (game)", carryGame, !hasShot, live?.carry),
+        vtile("CARRY (raw)", carryRaw, !hasShot, live?.carry),
+        vtile("TOTAL LENGTH", totalLen, !hasShot, live?.total),
         vtile("BALL SPEED", ballSpeedMph, !hasShot),
         vtile("SPIN AXIS", spinAxis, !hasShot),
         vtile("TOTAL SPIN", totalSpin, !hasShot),
         vtile("FACE ANGLE", face, data?.faceAngleDeg === undefined),
         vtile("SMASH", smashText, !hasClub),
-      ].join("");
+      ]);
     }
   }
 
