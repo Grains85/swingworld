@@ -1057,6 +1057,8 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   // for the pixel shader of the drawn looks: how far outside the fairway each vertex is, and whether it is plain turf
   const fwEdge = isRealistic ? null : new Float32Array(pos.count);
   const turfMask = isRealistic ? null : new Float32Array(pos.count);
+  /** For the drawn looks: how far outside the putting green each vertex is (m), and whether a green could be drawn there (not sand, not water). */
+  const grEdge = isRealistic ? null : new Float32Array(pos.count * 2);
 
   const cosH = Math.cos(field.teeHeading);
   const sinH = Math.sin(field.teeHeading);
@@ -1146,6 +1148,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
 
     // 3. Smooth Fringe & Velvet Putting Green
     const gNorm = field.greenNormDist(wx, wz);
+    if (grEdge) grEdge[i * 2] = Math.max(-14, Math.min(14, (gNorm - 1) * hole.greenRadius));
     if (gNorm < 1.35) {
       const fringeBlend = 1 - smoothstep(1.0 + 1.6 / hole.greenRadius, 1.0 + 3.0 / hole.greenRadius, gNorm);
       r = lerp(r, palette.fringe[0], fringeBlend);
@@ -1175,6 +1178,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     // 5. Recessed Sand Bunkers (smooth sandy transition)
     const surf = field.sampleSurface(wx, wz);
     if (turfMask) turfMask[i] = (surf === "fairway" || surf === "semi" || surf === "rough") && notTurf < 0.25 ? 1 : 0;
+    if (grEdge) grEdge[i * 2 + 1] = surf === "bunker" || surf === "water" ? 0 : 1;
     if (surf === "bunker") {
       const shade = clamp01(0.55 + fbm2(wx * 1.4, wz * 1.4, 9.1) * 0.25 + (wy - hole.greenElevation) * 0.14);
       r = lerp(palette.bunkerDark[0], palette.bunkerLight[0], shade);
@@ -1192,6 +1196,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   if (fwEdge && turfMask) {
     geo.setAttribute("fwEdge", new THREE.BufferAttribute(fwEdge, 1));
     geo.setAttribute("turfMask", new THREE.BufferAttribute(turfMask, 1));
+    if (grEdge) geo.setAttribute("grEdge", new THREE.BufferAttribute(grEdge, 2));
   }
   if (underBlocks && geo.index) {
     // drop the triangles that lie wholly under the columns: they would only be drawn to be hidden
@@ -1290,6 +1295,9 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       fairwayDark: lin(palette.fairwayDark),
       fairwayLight: lin(palette.fairwayLight),
       semi: lin(semi),
+      greenDark: lin(palette.greenDark),
+      greenLight: lin(palette.greenLight),
+      fringe: lin(palette.fringe),
       heading: [sinH, cosH],
       // (a Block World's squares are two blocks a side, on the grid of its blocks)
       checker: palette.fairwayPattern === "checker" ? (field.block ? BLOCK_CELL * 2 : isBlock || theme === "minecraft-golf" ? 3.8 : 5.2) : 0,
