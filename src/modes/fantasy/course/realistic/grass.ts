@@ -35,7 +35,9 @@ type RingSpec = {
 };
 
 const NEAR: RingSpec = { patch: 12.0, spacing: 0.075, blades: 5, segments: 3, bladeWidth: 0.0062, tuftRadius: 0.045, heightMul: 1.0, mownFar: 7.0, innerFade: 0.0 };
-const MID: RingSpec = { patch: 44.0, spacing: 0.2, blades: 3, segments: 2, bladeWidth: 0.012, tuftRadius: 0.12, heightMul: 1.12, mownFar: 0.0, innerFade: 4.5 };
+// (five blades a tuft at 8.5 mm, where there were three at 12 mm: the same cover of finer grass. Long
+//  fescue a few metres from the eye stood as reeds two centimetres broad.)
+const MID: RingSpec = { patch: 44.0, spacing: 0.2, blades: 5, segments: 2, bladeWidth: 0.0085, tuftRadius: 0.12, heightMul: 1.12, mownFar: 0.0, innerFade: 4.5 };
 // Beyond the mid ring un-mown ground was a flat picture: seen low across a slope a pixel is ten times
 // deeper than it is wide, the scanned grain averages away and the rough lay as a smear of streaks.
 // What the eye sees there in the field is not the ground but what stands on it. So tussocks stand on
@@ -230,7 +232,7 @@ vec3 objectNormal;
   // sub-pixel blades that wave in the wind are what makes far grass sparkle and flicker.
   float farBlade = smoothstep(4.0, 16.0, camD);
   float taper = mix(1.0 - pow(t, 1.6), 1.0 - 0.62 * t, farBlade);
-  float w = max(uBladeWidth * mix(1.0, 1.5, wFes), camD * 0.0012) * taper * step(0.0005, bladeH);
+  float w = max(uBladeWidth * mix(1.0, 1.25, wFes), camD * 0.0012) * taper * step(0.0005, bladeH);
   float phase = root.x * 0.9 + root.y * 1.3;
   float gust = gNoise(root * 0.05 - vec2(uTime * 0.2, uTime * 0.11));
   float windFade = 1.0 - smoothstep(5.0, 17.0, camD) * 0.92;
@@ -280,7 +282,9 @@ vec3 objectNormal;
   // (a dozen metres off a tuft is a few pixels: dark at the root and sun-yellow at the tip, each one
   //  stood out as a dot and the lattice they stand on showed as rows; there they are one even green)
   tipLight = mix(tipLight, 1.0, farBlade * 0.88);
-  col *= mix(tipLight, 0.9 + 0.2 * t, mown);
+  // (on mown turf too a blade is darker at its foot than at its tip: with next to no difference the
+  //  blades of a tee melted into one soft felt a few metres from the eye)
+  col *= mix(tipLight, 0.76 + 0.4 * t, mown);
   // Mown turf seen from above shows the lit sides of its blades (terrainMaterial.ts lights it for
   // that, the more the steeper the eye looks down). The fine blades standing on it are those same
   // blades: lit only as level ground they stood on the turf as dark specks.
@@ -407,7 +411,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v21-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v22-" + spec.segments;
   return mat;
 }
 
