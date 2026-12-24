@@ -140,6 +140,8 @@ const RANGE_CSS = [
   ".dr-metric-label{font-size:10px;font-weight:800;letter-spacing:0.09em;text-transform:uppercase;color:#94a3b8;}",
   ".dr-metric-val{font-size:24px;font-weight:900;line-height:1.05;color:#f8fafc;font-variant-numeric:tabular-nums;}",
   ".dr-metric.primary .dr-metric-val{color:#38bdf8;}",
+  // a figure that is still counting while the ball is on its way
+  ".dr-metric-val.dr-live,.dr-metric.primary .dr-metric-val.dr-live{color:#fcd34d;}",
   ".dr-metric-sub{font-size:11px;font-weight:700;color:#94a3b8;font-variant-numeric:tabular-nums;}",
   ".dr-prox-badge{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:128px;padding:7px 12px;border-radius:12px;background:rgba(34,197,94,0.16);border:1.5px solid rgba(74,222,128,0.45);text-align:center;}",
   ".dr-prox-badge.empty{background:rgba(255,255,255,0.04);border-color:rgba(255,255,255,0.1);}",
@@ -326,6 +328,7 @@ export class DrivingRangeMode implements GameMode {
   private inFlight = false;
   private flightTime = 0;
   private settleTimer = 0;
+  private liveBarTimer = 0;
   private resetTimer = 0;
   private elapsed = 0;
   private aimHeading = 0;
@@ -1365,7 +1368,10 @@ export class DrivingRangeMode implements GameMode {
     if (!this.hudRoot) return;
     const setVal = (key: string, text: string) => {
       const el = this.hudRoot?.querySelector<HTMLElement>("[data-val=\"" + key + "\"]");
-      if (el) el.textContent = text;
+      if (el) {
+        el.textContent = text;
+        el.classList.remove("dr-live");
+      }
     };
     const setSub = (key: string, text: string) => {
       const el = this.hudRoot?.querySelector<HTMLElement>("[data-sub=\"" + key + "\"]");
@@ -1646,6 +1652,39 @@ export class DrivingRangeMode implements GameMode {
     this.settleTimer = 0;
     this.resetTimer = 0;
     this.shake.kick(kids ? 0.12 : 0.18);
+    // what was measured at impact is on the bar at once; the rest counts up while the ball flies
+    this.liveBarTimer = 0;
+    this.updateTelemetryLive();
+  }
+
+  /** The shot's figures while the ball is on its way: the measured ones fixed, the others counting (marked live). */
+  private updateTelemetryLive(): void {
+    if (!this.hudRoot || !this.ballState) return;
+    const set = (key: string, text: string, live: boolean): void => {
+      const el = this.hudRoot?.querySelector<HTMLElement>("[data-val=\"" + key + "\"]");
+      if (!el) return;
+      if (el.textContent !== text) el.textContent = text;
+      el.classList.toggle("dr-live", live);
+    };
+    const setSub = (key: string, text: string): void => {
+      const el = this.hudRoot?.querySelector<HTMLElement>("[data-sub=\"" + key + "\"]");
+      if (el && el.textContent !== text) el.textContent = text;
+    };
+    const landed = this.shotCarryRecorded;
+    const x = this.ballState.pos.x;
+    const z = this.ballState.pos.z;
+    const cx = landed ? this.shotCarryX : x;
+    const cz = landed ? this.shotCarryZ : z;
+    set("carry", Math.hypot(cx, cz).toFixed(1), !landed);
+    set("total", Math.hypot(x, z).toFixed(1), true);
+    set("speed", (this.shotBallSpeedMs * 2.236936).toFixed(0), false);
+    setSub("speed", "mph · " + this.shotBallSpeedMs.toFixed(1) + " m/s");
+    set("launch", this.shotLaunchDeg.toFixed(1), false);
+    set("offline", Math.abs(cx).toFixed(1) + (Math.abs(cx) < 0.2 ? "" : cx < 0 ? "L" : "R"), !landed);
+    set("peak", Math.max(0, this.shotPeakY).toFixed(1), !landed);
+    set("spin", String(Math.round(this.shotBackspinRpm)), false);
+    setSub("spin", (this.shotSidespinRpm >= 0 ? "+" : "") + Math.round(this.shotSidespinRpm) + " side");
+    set("descent", landed ? this.shotDescentDeg.toFixed(0) : "—", false);
   }
 
   onCanvasPointer(event: PointerEvent): boolean {
@@ -1751,6 +1790,11 @@ export class DrivingRangeMode implements GameMode {
 
     if (this.ballState.pos.y > this.shotPeakY) {
       this.shotPeakY = this.ballState.pos.y;
+    }
+    this.liveBarTimer -= dt;
+    if (this.liveBarTimer <= 0) {
+      this.liveBarTimer = 0.066;
+      this.updateTelemetryLive();
     }
 
     if (stepRes.bounced && !this.shotCarryRecorded) {
