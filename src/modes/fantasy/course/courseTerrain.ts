@@ -29,7 +29,7 @@ import {
   type GolfHoleSpec,
 } from "./courseTypes";
 import type { VisualStyle } from "./golfLaunchOptions";
-import { BlockField, BlockType, isBlockTheme, type BlockClosest } from "./blockField";
+import { BLOCK_CELL, BlockField, BlockType, isBlockTheme, type BlockClosest } from "./blockField";
 import { buildBlockWorld, type BuiltBlockWorld } from "./blockWorld";
 import { applyCartoonTurf } from "./cartoonTurf";
 import { getSeason } from "./golfLaunchOptions";
@@ -1246,8 +1246,10 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       fairwayLight: lin(palette.fairwayLight),
       semi: lin(semi),
       heading: [sinH, cosH],
-      checker: palette.fairwayPattern === "checker" ? (isBlock || theme === "minecraft-golf" ? 3.8 : 5.2) : 0,
+      // (a Block World's squares are two blocks a side, on the grid of its blocks)
+      checker: palette.fairwayPattern === "checker" ? (field.block ? BLOCK_CELL * 2 : isBlock || theme === "minecraft-golf" ? 3.8 : 5.2) : 0,
       mottle: !isBlock,
+      block: field.block ? BLOCK_CELL : 0,
     });
   }
   disposables.push(terrainMat);
