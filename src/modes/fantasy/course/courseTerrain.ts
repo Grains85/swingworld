@@ -1,3 +1,4 @@
+import { designLandform, type Landform } from "./courseLandform";
 import { enhanceRealisticTerrainMaterial } from "./realisticPipeline";
 import { buildGroundData, type GroundMetrics, type RealisticGroundData } from "./realistic/groundData";
 import { getRealisticBiomeProfile } from "./realistic/biomeProfiles";
@@ -76,9 +77,15 @@ export class CourseField {
   readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   /** The Block World around the hole (Minecraft-style courses only). */
   readonly block: BlockField | null;
+  /** The shape of the land the hole is laid over (not in a Block World, whose land is its blocks). */
+  readonly landform: Landform | null;
   private readonly seed: number;
 
   constructor(hole: GolfHoleSpec, theme: CourseThemeId) {
+    // The land comes first: it decides how high the tee and the green stand, and everything that
+    // reads those heights from the hole reads the shaped ones.
+    this.landform = isBlockTheme(theme) ? null : designLandform(hole, theme);
+    if (this.landform) hole = { ...hole, teeElevation: this.landform.teeY, greenElevation: this.landform.greenY };
     this.hole = hole;
     this.theme = theme;
     this.layout = resolveCourseLayout(theme, hole);
@@ -152,6 +159,7 @@ export class CourseField {
 
   /** Elevation of the fairway line itself at parameter t (a Block World tee stands above it on a tower). */
   private baseElevation(t: number): number {
+    if (this.landform) return this.landform.profile(t);
     return lerp(this.hole.teeElevation - (this.hole.blockTower ?? 0), this.hole.greenElevation, smoothstep(0.0, 1.0, t));
   }
 
@@ -316,6 +324,45 @@ export class CourseField {
 
   /** Analytical smooth 3D terrain elevation at (x, z). */
   sampleHeight(x: number, z: number): number {
+    let h = this.landHeight(x, z);
+
+    // 6. Recessed Sand Bunkers with raised sunlit grass lip. On sloping land a bunker is benched in:
+    // the ground round it is drawn toward the level of its middle, so the sand lies on a shelf.
+    if (!this.bunkerLevels) this.bunkerLevels = this.hole.bunkers.map((b) => this.landHeight(b.x, b.z));
+    for (let i = 0; i < this.hole.bunkers.length; i++) {
+      const b = this.hole.bunkers[i];
+      const bn = this.bunkerNormDist(x, z, b);
+      if (this.landform && bn < 2.1) h = lerp(h, this.bunkerLevels[i], (1 - smoothstep(1.05, 2.1, bn)) * 0.8);
+      if (bn < 1.45) {
+        const depth = b.depth ?? 0.92;
+        if (bn < 1.0) {
+          // Smooth bowl recess
+          const bowl = Math.cos(bn * Math.PI * 0.5);
+          h -= depth * bowl;
+        } else {
+          // Raised grass lip around bunker rim
+          const lip = Math.sin(((bn - 1.0) / 0.45) * Math.PI);
+          h += 0.28 * lip;
+        }
+      }
+    }
+
+    // 7. Carved Water Hazard Basins
+    for (const w of this.hole.waterHazards) {
+      const wn = this.waterNormDist(x, z, w);
+      if (wn < 1.38) {
+        const carve = 1 - smoothstep(0.75, 1.35, wn);
+        h = lerp(h, this.waterLevel - 1.65, carve);
+      }
+    }
+
+    return h;
+  }
+
+  private bunkerLevels: number[] | null = null;
+
+  /** The land itself, before sand and water are cut into it. */
+  private landHeight(x: number, z: number): number {
     const cl = this.closestOnCenterline(x, z);
     const halfFw = this.hole.fairwayWidth * 0.5;
 
@@ -404,6 +451,21 @@ export class CourseField {
       h += roughBlend * outerH;
     }
 
+    // 2b. The shape of the land beside the hole (a valley's flanks, a ridge's falls, a hillside), and
+    // the land coming down to its water: a pond lies in a hollow, not in a pit
+    if (this.landform) {
+      const seaward = (tl === "coastal-right" && side > 0) || (tl === "coastal-left" && side < 0) || tl === "island-atoll" || tl === "canyon-chasm";
+      // (which side one is on changes over a strip, not on a line: behind the tee and beyond the green the two sides meet)
+      if (!seaward) h += this.landform.flank(Math.max(0, cl.dist - halfFw), Math.max(-1, Math.min(1, side / 14)), cl.t);
+      let near = 9;
+      for (const w of this.hole.waterHazards) if (w.kind !== "bay") near = Math.min(near, this.waterNormDist(x, z, w));
+      if (near < 3.4) {
+        const shore = this.waterLevel + 1.3 + Math.max(0, near - 1) * 2.2;
+        if (h > shore) h = lerp(h, shore, 1 - smoothstep(1.2, 3.4, near));
+      }
+      if (!seaward) h = Math.max(h, this.waterLevel + 0.9);
+    }
+
     // 3. Extra custom mounds / elevation features
     if (this.hole.mounds) {
       for (const m of this.hole.mounds) {
@@ -433,32 +495,6 @@ export class CourseField {
         Math.cos((z - this.hole.greenPos[1]) * 0.22 - this.seed) * 0.14;
       const greenH = this.hole.greenElevation + 0.32 + greenUndul;
       h = lerp(h, greenH, gBlend);
-    }
-
-    // 6. Recessed Sand Bunkers with raised sunlit grass lip
-    for (const b of this.hole.bunkers) {
-      const bn = this.bunkerNormDist(x, z, b);
-      if (bn < 1.45) {
-        const depth = b.depth ?? 0.92;
-        if (bn < 1.0) {
-          // Smooth bowl recess
-          const bowl = Math.cos(bn * Math.PI * 0.5);
-          h -= depth * bowl;
-        } else {
-          // Raised grass lip around bunker rim
-          const lip = Math.sin(((bn - 1.0) / 0.45) * Math.PI);
-          h += 0.28 * lip;
-        }
-      }
-    }
-
-    // 7. Carved Water Hazard Basins
-    for (const w of this.hole.waterHazards) {
-      const wn = this.waterNormDist(x, z, w);
-      if (wn < 1.38) {
-        const carve = 1 - smoothstep(0.75, 1.35, wn);
-        h = lerp(h, this.waterLevel - 1.65, carve);
-      }
     }
 
     return h;
