@@ -623,6 +623,7 @@ const IMPOSTOR_VERT_PARS = /* glsl */ `
 ${FADE_VERT_PARS}
 attribute float aYaw;
 uniform vec3 uImp; // half width, height, y offset (native units)
+uniform vec3 uImpSun; // towards the sun (world)
 varying vec3 vImpRight;
 varying vec3 vImpToCam;
 `;
@@ -651,11 +652,17 @@ function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardM
   color.envMapIntensity = 0.9;
   color.onBeforeCompile = (shader) => {
     shader.uniforms.uImp = uImp;
+    shader.uniforms.uImpSun = { value: realisticView.sunDir };
     shader.uniforms.tImpNormal = { value: bake.normalTexture };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\n" + IMPOSTOR_VERT_PARS)
       .replace("#include <project_vertex>", IMPOSTOR_PROJECT)
-      .replace("#include <worldpos_vertex>", "vec4 worldPosition = vec4(impWorld, 1.0);");
+      // (worldPosition is only where the card looks itself up in the sun's shadow maps. In the shadow
+      //  pass the card is turned to face the sun, about the same upright axis: it stood half before
+      //  and half behind its own shadow, and every far tree was lit on one half and black on the
+      //  other, split down the middle - a wood of pale rectangles. Looked up a crown's radius
+      //  nearer the sun, a card is clear of its own shadow and still in the shade of its neighbours.)
+      .replace("#include <worldpos_vertex>", "vec4 worldPosition = vec4(impWorld + uImpSun * (uImp.x * impSx * 1.25), 1.0);");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform sampler2D tImpNormal;\nvarying vec3 vImpRight;\nvarying vec3 vImpToCam;\nvarying float vFade;")
       .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n" + FADE_FRAG)
@@ -696,10 +703,11 @@ function makeImpostorMaterials(bake: ImpostorBake): { color: THREE.MeshStandardM
         "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.25, 1.0, impAo * impAo);\nreflectedLight.indirectSpecular *= mix(0.25, 1.0, impAo * impAo);",
       );
   };
-  color.customProgramCacheKey = () => "realistic-impostor-v3";
+  color.customProgramCacheKey = () => "realistic-impostor-v4";
   const depth = new THREE.MeshDepthMaterial({ map: bake.texture, alphaTest: 0.38 });
   depth.onBeforeCompile = (shader) => {
     shader.uniforms.uImp = uImp;
+    shader.uniforms.uImpSun = { value: realisticView.sunDir };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\n" + IMPOSTOR_VERT_PARS)
       .replace("#include <project_vertex>", IMPOSTOR_PROJECT);
