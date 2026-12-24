@@ -31,66 +31,68 @@ export class BlocksHud {
     if (typeof document === "undefined" || !document.body) return;
 
     const style = document.createElement("style");
+    // The golf HUD's language (square slate tiles, blue for the chosen one), stacked under the
+    // menu button: clear of the shared controls along the bottom.
     style.textContent = `
       .blocks-hud-bar {
         position: fixed;
-        bottom: 18px;
-        left: 50%;
-        transform: translateX(-50%);
+        top: 62px;
+        left: 14px;
         z-index: 45;
         display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        max-width: 96vw;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+        max-width: 46vw;
         pointer-events: none;
-        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: inherit;
       }
       .blocks-hud-group {
         display: flex;
         align-items: center;
-        gap: 4px;
-        padding: 4px 6px;
-        border-radius: 999px;
-        background: rgba(15, 23, 38, 0.74);
-        border: 1px solid rgba(255, 255, 255, 0.2);
-        backdrop-filter: blur(8px);
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+        gap: 3px;
+        padding: 3px;
+        border-radius: 2px;
+        background: rgba(22, 34, 46, 0.86);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
         pointer-events: auto;
       }
       .blocks-hud-btn {
-        border: 0;
-        border-radius: 999px;
-        padding: 5px 12px;
-        font-size: 13px;
+        border: 1px solid transparent;
+        border-radius: 2px;
+        padding: 5px 11px;
+        font-family: inherit;
+        font-size: 11.5px;
         font-weight: 700;
-        color: rgba(255, 255, 255, 0.85);
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: #cbd5e1;
         background: transparent;
         cursor: pointer;
-        transition: background 0.14s ease, color 0.14s ease, transform 0.1s ease;
+        transition: background 0.14s ease, color 0.14s ease;
       }
       .blocks-hud-btn:hover {
-        background: rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.1);
         color: #fff;
       }
       .blocks-hud-btn.active {
-        background: linear-gradient(135deg, #ffd447, #ff9d2e);
-        color: #1a1d24;
-        box-shadow: 0 2px 8px rgba(255, 180, 48, 0.4);
+        background: #1e88e5;
+        border-color: #60a5fa;
+        color: #ffffff;
       }
       .blocks-hud-compass {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 6px 14px;
-        border-radius: 999px;
-        background: rgba(15, 23, 38, 0.8);
-        border: 1px solid rgba(255, 226, 108, 0.42);
+        gap: 9px;
+        padding: 7px 12px;
+        border-radius: 2px;
+        background: rgba(22, 34, 46, 0.86);
+        border: 1px solid rgba(255, 255, 255, 0.16);
         color: #fff;
-        font-size: 13px;
+        font-size: 12.5px;
         font-weight: 700;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
         pointer-events: none;
       }
       .blocks-hud-compass.hidden {
@@ -104,18 +106,20 @@ export class BlocksHud {
         box-shadow: 0 0 8px #ffd84d;
       }
       .blocks-hud-compass-prog {
-        color: #a8e6ff;
+        color: #93c5fd;
         font-weight: 600;
       }
       .blocks-hud-aim {
-        padding: 6px 12px;
-        border-radius: 999px;
-        background: rgba(15, 23, 38, 0.72);
-        border: 1px solid rgba(110, 244, 255, 0.36);
-        color: #d8f8ff;
-        font-size: 12px;
-        font-weight: 600;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+        padding: 5px 10px;
+        border-radius: 2px;
+        background: rgba(14, 23, 32, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #cbd5e1;
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
         pointer-events: none;
       }
     `;
