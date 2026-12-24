@@ -315,39 +315,93 @@ assert.equal(rh.shots, 3);
 game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
-// 4. ROBOTTÅGET (rail shooter): the train rolls by itself, robots come, a shot at a robot destroys it,
-//    the run ends at the terminus or when the shields are gone -> Spela igen / Meny
+// 4. ROBOTTÅGET (the roof duel): the train tears along, a machine lands on the roof ahead, time slows and
+//    there is one shot at its target; three balls a machine, three machines -> Spela igen / Meny
 await menuPick(4); // Robotar & Zombies
-await menuPick(1); // Robottåget (index 0 is Boss-läge)
+await menuPick(game.navigator.view().choices.findIndex((c) => c.id === "train"));
 assert.equal(game.mode.id, "train");
 const rail = game.mode;
-assert.equal(rail.phase, "run");
-assert.equal(rail.hull, rail.hullMax);
-until(() => rail.enemies.some((e) => e.alive && e.pos.z > -150), 6000);
-assert(rail.dist > 100, "Tåget rullar av sig självt");
+assert.equal(rail.phase, "rush");
+assert.equal(rail.stage, 0);
+assert.equal(rail.ballsLeft, 3);
+assert.equal(rail.gates().shot, false, "Inget slag i full fart");
 {
-  const target = rail.enemies.find((e) => e.alive && e.pos.z > -150);
-  // aim where the robot is: the swing's direction sweeps the field of fire
-  const yaw = Math.atan2(target.pos.x, -(target.pos.z + 7.5));
-  await simShot({ speed: 0.9, direction: yaw / 2.4, loft: 0.2, ballSpeedMs: 60 });
-  assert.equal(rail.shots, 1);
-  until(() => rail.destroyed > 0, 900);
-  assert(rail.score >= 100, "En nedskjuten robot ger poäng");
-  // a shot out into the empty desert hits nothing
-  const before = rail.destroyed;
-  await simShot({ speed: 0.5, direction: target.pos.x > 0 ? -0.4 : 0.4, loft: 0.1, ballSpeedMs: 30 });
-  for (let i = 0; i < 300; i++) rail.update(1 / 60);
-  assert.equal(rail.destroyed, before);
+  // a swing in full speed is not a shot
+  bus.setGates(true, true);
+  bus.emitShot({ speed: 0.65, direction: 0, loft: 0.25, source: "keyboard", side: "straight" });
+  assert.equal(rail.shots, 0);
+  until(() => rail.phase === "aim", 600);
+  until(() => rail.timeScale < 0.1, 120); // slow motion at the station
+  assert.equal(rail.phase, "aim", "Stationen väntar på slaget");
+  assert.equal(rail.gates().shot, true);
+  const hp0 = rail.bossHp;
+  assert.equal(hp0, rail.boss.hpMax);
+  // dead centre in the one big target
+  const tg = rail.boss.targets[0];
+  rail.fire(tg.x, tg.y);
+  assert.equal(rail.phase, "shot");
+  assert.equal(rail.ballsLeft, 2);
+  until(() => rail.phase !== "shot", 300);
+  assert.equal(rail.lastHit, "bullseye");
+  assert.equal(rail.bossHp, hp0 - 60);
+  assert(rail.score >= 600, "En fullträff ger poäng");
+  // back to full speed, and to the next station
+  until(() => rail.phase === "rush", 300);
+  until(() => rail.phase === "aim", 600);
+  // far out to the side: nothing
+  const score = rail.score;
+  rail.fire(60, 700);
+  until(() => rail.phase !== "shot", 300);
+  assert.equal(rail.lastHit, "miss");
+  assert.equal(rail.bossHp, hp0 - 60);
+  assert.equal(rail.score, score);
+  until(() => rail.phase === "aim", 900);
+  // a real swing, straight: it is on line with the target and is drawn to its height
+  await simShot({ speed: 0.9, direction: 0, loft: 0.2, ballSpeedMs: 60, side: "straight" });
+  assert.equal(rail.shots, 3);
+  until(() => rail.phase !== "shot", 300);
+  assert(["bullseye", "inner", "outer"].includes(rail.lastHit), "Rakt slag träffar tavlan: " + rail.lastHit);
+  // that was the third ball: the machine is down or away, and the train is through the tunnel
+  until(() => rail.stage === 1 && rail.phase === "aim", 1500);
+  assert.equal(rail.ballsLeft, 3);
+  assert.equal(rail.boss.targets.length, 3);
+  assert.equal(rail.bossHp, rail.boss.hpMax);
+  // three targets, and armour between them: the middle of each is a full hit, its edge a lesser one,
+  // the armour beside it a dent, the sky nothing
+  for (const tg of rail.boss.targets) {
+    assert.equal(rail.hitAt(tg.x, tg.y), "bullseye");
+    assert.equal(rail.hitAt(tg.x, tg.y - tg.r * 0.5), "inner");
+    assert.equal(rail.hitAt(tg.x, tg.y - tg.r * 0.9), "outer");
+  }
+  assert.equal(rail.hitAt(850, 300), "armour");
+  assert.equal(rail.hitAt(60, 60), "miss");
+  {
+    const hp = rail.bossHp;
+    rail.fire(850, 300);
+    until(() => rail.phase !== "shot", 300);
+    assert.equal(rail.lastHit, "armour");
+    assert.equal(rail.bossHp, hp - 12);
+    until(() => rail.phase === "aim", 900);
+  }
+  // the rest of the run: every ball in the middle of a target
+  let guard = 0;
+  while (rail.phase !== "results" && guard++ < 40) {
+    until(() => rail.phase === "aim" || rail.phase === "results", 1500);
+    if (rail.phase === "results") break;
+    const t0 = rail.boss.targets[guard % rail.boss.targets.length];
+    rail.fire(t0.x, t0.y);
+  }
+  assert.equal(rail.phase, "results");
+  assert.equal(rail.stage, 2);
+  assert(rail.kills >= 2 && rail.kills <= 3, "Maskiner nedkämpade: " + rail.kills);
+  assert(Number.isFinite(rail.score) && rail.score > 2000);
 }
-// left alone, the run comes to its end one way or the other
-until(() => rail.phase === "results", 30000);
-assert(rail.dist > 400 && rail.dist <= 3400 + 20);
-assert(rail.hull === 0 || rail.dist >= 3400, "Slut: sköldarna slut eller slutstationen nådd");
 until(() => game.choice?.left === "Spela igen");
 await shot("left"); // Spela igen
-assert.equal(rail.phase, "run");
-assert.equal(rail.dist, 0);
+assert.equal(rail.phase, "rush");
+assert.equal(rail.stage, 0);
 assert.equal(rail.score, 0);
+assert.equal(rail.kills, 0);
 game.enterWorld();
 
 // 5. ROBOTFÄLTET (the robot swarm, the first Robot Train): 5 stops, one shot through the swarm at
@@ -759,7 +813,7 @@ assert.equal(game.mode.id, "menu");
 // the row; then the horde takes its step. Shooting the one the game points out holds the lawn,
 // shooting short loses it; play again starts over.
 await menuPick(4); // Robotar & Zombies
-await menuPick(4); // Trädgårdskriget (shifted by Boss-läge at index 0)
+await menuPick(game.navigator.view().choices.findIndex((c) => c.id === "tradgardskriget"));
 assert.equal(game.mode.id, "tradgardskriget");
 const gw = game.mode;
 assert.equal(gw.phase, "aim");

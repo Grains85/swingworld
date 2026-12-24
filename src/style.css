@@ -3038,3 +3038,72 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
   font-weight: 600;
   color: #cbd5e1;
 }
+
+/* Robottåget (the roof duel): the machine's bar, the balls, the stretch, the slow-motion veil */
+.rail2 { position: fixed; inset: 0; z-index: 11; pointer-events: none; font-family: inherit; }
+.rail2-veil {
+  position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(ellipse at 50% 46%, rgba(0, 0, 0, 0) 38%, rgba(4, 10, 24, 0.55) 78%, rgba(2, 6, 16, 0.86) 100%);
+}
+.rail2-dark { position: absolute; inset: 0; background: #020409; opacity: 0; }
+.rail2-white { position: absolute; inset: 0; background: #fff6e0; opacity: 0; }
+.rail2-boss {
+  position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
+  width: min(40vw, 760px); display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.rail2-boss span { font-size: 13px; font-weight: 900; letter-spacing: 0.22em; color: #ffffff; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7); }
+.rail2-bar {
+  width: 100%; height: 12px; border-radius: 6px; overflow: hidden;
+  background: rgba(8, 18, 30, 0.72); border: 1px solid rgba(34, 224, 255, 0.55);
+  box-shadow: 0 0 18px rgba(34, 224, 255, 0.25);
+}
+.rail2-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #12b5d6, #22e0ff 70%, #b8f6ff); transition: width 420ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.rail2-stage {
+  position: absolute; top: 62px; left: 14px; padding: 7px 12px 8px; border-radius: 2px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: rgba(22, 34, 46, 0.86); border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.rail2-stage b { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #cbd5e1; }
+.rail2-stage span { font-size: 24px; font-weight: 900; letter-spacing: 0.02em; color: #ffffff; font-variant-numeric: tabular-nums; }
+.rail2-balls { position: absolute; left: 28px; bottom: 34px; display: flex; gap: 12px; }
+.rail2-balls i {
+  width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(8, 18, 30, 0.5);
+}
+.rail2-balls i.on {
+  border-color: #ffffff;
+  background: radial-gradient(circle at 36% 32%, #ffffff 0%, #e6ebf2 46%, #aeb8c6 100%);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+.rail2-call {
+  position: absolute; left: 50%; top: 24%; transform: translate(-50%, 10px) scale(0.9); opacity: 0;
+  font-size: clamp(30px, 4.4vw, 78px); font-weight: 900; letter-spacing: 0.06em; white-space: nowrap;
+  color: #ffffff; text-shadow: 0 6px 30px rgba(0, 0, 0, 0.75);
+  transition: opacity 160ms ease, transform 220ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.rail2-call.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.rail2-call.hot { color: #ffd23a; text-shadow: 0 0 34px rgba(255, 150, 20, 0.75), 0 6px 30px rgba(0, 0, 0, 0.75); }
+.rail2-call.cool { color: #7fe9ff; }
+.rail2-call.dim { color: #dbe3ee; }
+.rail2.done > :not(.rail2-veil) { display: none; }
+/* Robottåget's result and choices: plain dark panels, not the painted signs */
+[data-mode="train"] .world-sign .sign-art,
+[data-mode="train"] .world-sign .sign-badge,
+[data-mode="train"] .world-sign .sign-arrow { display: none; }
+[data-mode="train"] .world-sign {
+  top: 60%; width: min(30%, 560px); padding: 1.25em 1em; text-align: center; border-radius: 4px;
+  background: linear-gradient(180deg, rgba(10, 20, 34, 0.92), rgba(6, 12, 22, 0.94));
+  border: 1px solid rgba(34, 224, 255, 0.6);
+  box-shadow: 0 0 28px rgba(34, 224, 255, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+[data-mode="train"] .world-sign.left { left: 26%; }
+[data-mode="train"] .world-sign.right { left: 74%; width: min(30%, 560px); }
+[data-mode="train"] .world-sign:hover { filter: none; border-color: #ffffff; }
+[data-mode="train"] .world-sign .sign-label {
+  position: static; transform: none; display: block; width: auto;
+  font-size: clamp(1.5rem, 2.5vw, 2.9rem); letter-spacing: 0.08em; text-transform: uppercase;
+  color: #ffffff; text-shadow: 0 0 18px rgba(34, 224, 255, 0.5);
+}
+[data-mode="train"] .world-sign.left .sign-label::before { content: "\25C0\00a0\00a0"; color: #22e0ff; }
+[data-mode="train"] .world-sign.right .sign-label::after { content: "\00a0\00a0\25B6"; color: #22e0ff; }
+[data-mode="train"] .results-line { top: 24%; font-size: clamp(1.5rem, 2.8vw, 2.9rem); letter-spacing: 0.03em; white-space: nowrap; }

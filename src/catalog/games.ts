@@ -113,7 +113,7 @@ export const GAMES: Record<string, GameDef> = {
   train: {
     id: "train",
     name: "Robottåget",
-    tagline: "Tåget rullar hela vägen — drönare, kanontorn och gångare anfaller, och du skjuter tillbaka med varje slag",
+    tagline: "Duell på taket i 350 km/h — tiden saktar in vid varje station, och du har ett slag mot maskinens måltavla",
     group: "robot-zombie",
     status: "active",
     preview: "/assets/menu/robot-train.webp",

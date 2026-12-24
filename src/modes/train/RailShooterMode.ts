@@ -1,11 +1,14 @@
-// Robottåget: a rail shooter. The train rolls the whole way — desert, canyon bridge, factory,
-// terminus — while robots come at it: drones that hover alongside and fire, gun towers by the
-// track, walkers striding along, and a gate-keeper at the end. Every real golf shot is a shot back:
-// where you hit decides where the blast ball goes, how hard decides how big the blast is.
+// Robottåget: a duel on the roof of a train at full speed.
 //
-// A golfer needs ten or fifteen seconds between shots, so everything here is slow and announced:
-// a robot's eye glows before it fires, towers are seen long before they are in range, and the
-// train's own little gun picks off part of what is thrown at it.
+// The train tears along its line — the coast, an alpine viaduct, a city at night in the rain — and
+// on each stretch a machine rides the roof in front of you. At speed there is no shot to take. But
+// at every station the world drops into slow motion, the machine's targets light up, and there is
+// time for one golf shot. Where you aim is where the ball goes; the nearer the middle of a target,
+// the more it takes. Three balls a machine, three machines.
+//
+// The pictures are painted plates (the concept paintings for the game, with their read-outs and
+// ball painted out), shown through a shader that gives them speed, weight and damage; the ball,
+// its trail, the sparks, the rain and the read-outs are drawn live in front of them.
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
@@ -13,47 +16,136 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { getPlayerProfile } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
 import { simulateCarry } from "../../physics/golfBall";
-import { disposeObject3D } from "../shared/golfBallMesh";
+import { AaaFxSystem, CameraShake } from "../shared/aaaVisuals";
+import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
-import { Impacts } from "./Impacts";
-import { createSkyDome } from "../../render/sky";
-import { CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
 
-type Phase = "run" | "results";
-type EnemyKind = "drone" | "tower" | "walker" | "boss";
+export type RailPhase = "rush" | "aim" | "shot" | "impact" | "kill" | "escape" | "tunnel" | "results";
+export type RailHit = "bullseye" | "inner" | "outer" | "armour" | "miss";
 
-export type RailEnemy = {
-  kind: EnemyKind;
-  group: THREE.Group;
-  eye: THREE.Mesh;
-  legs: THREE.Object3D[];
-  hp: number;
-  /** position relative to the train (the train sits at the origin, heading -z) */
-  pos: THREE.Vector3;
-  /** where a flyer or walker wants to be */
-  station: THREE.Vector3;
-  radius: number;
-  fireIn: number;
-  charge: number;
-  age: number;
-  alive: boolean;
-  dying: number;
+/** A point or a shape on a plate, in the plate's own pixels (x from the left, y from the top). */
+export type RailTarget = { x: number; y: number; r: number };
+type Ellipse = { x: number; y: number; rx: number; ry: number };
+
+export type RailStage = {
+  id: "coast" | "alps" | "city";
+  file: string;
+  sv: string;
+  en: string;
+  nameSv: string;
+  nameEn: string;
+  hpMax: number;
+  /** The target discs. */
+  targets: RailTarget[];
+  /** The machine's armour, roughly: a ball that meets it away from a disc still does a little. */
+  armour: Ellipse[];
+  /** The part of the picture that is the machine (it is what sways, recoils and burns). */
+  body: Ellipse;
+  /** Where the line runs to: the point the speed streams out of. */
+  focus: [number, number];
+  glow: number;
+  key: number;
+  keyDir: [number, number, number];
+  fill: [number, number, number];
+  motes: { color: number; count: number; fall: number; opacity: number };
 };
 
-type Bolt = { mesh: THREE.Mesh; pos: THREE.Vector3; vel: THREE.Vector3; life: number; checked: boolean };
+const PLATE_W = 1672;
+const PLATE_H = 941;
 
-type Spawn = { at: number; kind: EnemyKind; side: number; count: number };
+export const RAIL_STAGES: RailStage[] = [
+  {
+    id: "coast",
+    file: "/assets/train/plate-coast.webp",
+    sv: "Kustlinjen",
+    en: "The Coast Line",
+    nameSv: "VAKTEN",
+    nameEn: "THE SENTINEL",
+    hpMax: 90,
+    targets: [{ x: 862, y: 455, r: 170 }],
+    armour: [
+      { x: 862, y: 420, rx: 300, ry: 330 },
+      { x: 500, y: 420, rx: 110, ry: 200 },
+      { x: 1225, y: 420, rx: 110, ry: 200 },
+    ],
+    body: { x: 862, y: 400, rx: 560, ry: 400 },
+    focus: [850, 470],
+    glow: 0xffa21a,
+    key: 0xfff4e0,
+    keyDir: [-0.4, 1, 0.8],
+    fill: [0xdff0ff, 0xb9c4cc, 2.4],
+    motes: { color: 0xe8f6ff, count: 150, fall: 0, opacity: 0.4 },
+  },
+  {
+    id: "alps",
+    file: "/assets/train/plate-alps.webp",
+    sv: "Alpviadukten",
+    en: "The Alpine Viaduct",
+    nameSv: "KROSSAREN",
+    nameEn: "THE CRUSHER",
+    hpMax: 110,
+    targets: [
+      { x: 632, y: 310, r: 106 },
+      { x: 1068, y: 308, r: 102 },
+      { x: 848, y: 486, r: 128 },
+    ],
+    armour: [
+      { x: 850, y: 380, rx: 470, ry: 290 },
+      { x: 330, y: 620, rx: 220, ry: 230 },
+      { x: 1290, y: 620, rx: 220, ry: 230 },
+    ],
+    body: { x: 840, y: 460, rx: 860, ry: 470 },
+    focus: [850, 430],
+    glow: 0xffd21a,
+    key: 0xffb066,
+    keyDir: [-0.9, 0.5, 0.6],
+    fill: [0xe6d4f4, 0x9a7f84, 2.0],
+    motes: { color: 0xffb45a, count: 190, fall: -3, opacity: 0.7 },
+  },
+  {
+    id: "city",
+    file: "/assets/train/plate-city.webp",
+    sv: "Neonstaden",
+    en: "Neon City",
+    nameSv: "STORMEN",
+    nameEn: "THE STORM",
+    hpMax: 130,
+    targets: [
+      { x: 522, y: 270, r: 116 },
+      { x: 1166, y: 273, r: 114 },
+    ],
+    armour: [
+      { x: 845, y: 400, rx: 330, ry: 300 },
+      { x: 845, y: 640, rx: 380, ry: 130 },
+      { x: 330, y: 480, rx: 130, ry: 170 },
+      { x: 1330, y: 480, rx: 130, ry: 170 },
+    ],
+    body: { x: 845, y: 440, rx: 760, ry: 450 },
+    focus: [845, 500],
+    glow: 0xffa21a,
+    key: 0x9fc4ff,
+    keyDir: [0.3, 1, 0.7],
+    fill: [0x8fa4f0, 0x4a5078, 2.2],
+    motes: { color: 0xa8c8ff, count: 420, fall: 15, opacity: 0.6 },
+  },
+];
 
-const TRAIN_SPEED = 14;
-const TOTAL_M = 3400;
-const ZONES = [
-  { from: 0, sv: "Öknen", en: "The Desert", ground: 0x8a6a45, fog: 0xd9b78a },
-  { from: 800, sv: "Kanjonbron", en: "Canyon Bridge", ground: 0x6b5a4c, fog: 0xb8a48e },
-  { from: 1600, sv: "Fabriken", en: "The Factory", ground: 0x3d4654, fog: 0x55657a },
-  { from: 2500, sv: "Slutstationen", en: "The Terminus", ground: 0x2c3140, fog: 0x3a3550 },
-] as const;
-const MUZZLE = new THREE.Vector3(0, 4.3, -7.5);
-const SCORE: Record<EnemyKind, number> = { drone: 100, tower: 150, walker: 300, boss: 1000 };
+const DAMAGE: Record<RailHit, number> = { bullseye: 60, inner: 45, outer: 30, armour: 12, miss: 0 };
+const BALLS = 3;
+const SLOW = 0.05; // how fast time runs at a station
+const RUSH_S = 3.2; // between stations
+const KMH = 350;
+const PX_PER_DEG = 36; // a degree of aim, across the picture
+const AIM_EDGE = 700;
+const PLATE_Z = 30; // how far in front of the eye the picture stands
+const FOV = 50;
+const OVERSCAN = 1.045; // the picture is a little larger than the screen, so it can shake and push in
+const BALL_R = 0.3;
+const BALL_HOME = new THREE.Vector3(0, -1.9, -6.5);
+const MOTES_MAX = 420;
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const smooth = (k: number) => k * k * (3 - 2 * k);
 
 function mulberry(seed: number): () => number {
   let a = seed >>> 0;
@@ -65,866 +157,1000 @@ function mulberry(seed: number): () => number {
   };
 }
 
-function zoneIndex(dist: number): number {
-  let z = 0;
-  for (let i = 0; i < ZONES.length; i++) if (dist >= ZONES[i].from) z = i;
-  return z;
+function blankTexture(r = 255, g = 255, b = 255, a = 255): THREE.Texture {
+  const tex = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
+  tex.needsUpdate = true;
+  return tex;
 }
 
-/** The order of battle for a run: what comes, where along the line, from which side. */
-export function buildRailSchedule(seed: number): Spawn[] {
-  const rnd = mulberry(seed);
-  const out: Spawn[] = [];
-  let d = 110;
-  while (d < TOTAL_M - 950) {
-    const zone = zoneIndex(d);
-    const r = rnd();
-    const side = rnd() < 0.5 ? -1 : 1;
-    if (zone === 0) out.push(r < 0.6 ? { at: d, kind: "drone", side, count: 1 } : { at: d, kind: "tower", side, count: 1 });
-    else if (zone === 1) out.push(r < 0.45 ? { at: d, kind: "drone", side, count: 2 } : r < 0.75 ? { at: d, kind: "walker", side, count: 1 } : { at: d, kind: "tower", side, count: 1 });
-    else out.push(r < 0.35 ? { at: d, kind: "tower", side, count: 2 } : r < 0.65 ? { at: d, kind: "walker", side, count: 1 } : { at: d, kind: "drone", side, count: 2 + (rnd() < 0.4 ? 1 : 0) });
-    d += 200 + rnd() * 90;
+/** A texture painted on a canvas — or a plain one where there is no canvas to paint on (the headless tests). */
+function painted(size: number, draw: (c: CanvasRenderingContext2D, s: number) => void): THREE.Texture {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const c = canvas.getContext("2d");
+    if (!c) return blankTexture();
+    draw(c, size);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  } catch {
+    return blankTexture();
   }
-  out.push({ at: TOTAL_M - 820, kind: "boss", side: 0, count: 1 });
-  return out;
 }
+
+function loadPlate(url: string): THREE.Texture {
+  try {
+    const tex = new THREE.TextureLoader().load(url);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  } catch {
+    return blankTexture(40, 60, 90);
+  }
+}
+
+// a soft round glow
+const paintGlow = (c: CanvasRenderingContext2D, s: number) => {
+  const g = c.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.3, "rgba(255,255,255,0.7)");
+  g.addColorStop(0.65, "rgba(255,255,255,0.2)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  c.fillStyle = g;
+  c.fillRect(0, 0, s, s);
+};
+
+// the lock-on: a thin ring in four arcs with ticks, turning round a target while there is a shot to take
+const paintLock = (c: CanvasRenderingContext2D, s: number) => {
+  const m = s / 2;
+  c.clearRect(0, 0, s, s);
+  c.strokeStyle = "rgba(255,255,255,0.95)";
+  c.lineCap = "butt";
+  c.lineWidth = s * 0.012;
+  for (let i = 0; i < 4; i++) {
+    c.beginPath();
+    c.arc(m, m, s * 0.455, (i * Math.PI) / 2 + 0.2, ((i + 1) * Math.PI) / 2 - 0.2);
+    c.stroke();
+  }
+  c.lineWidth = s * 0.02;
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    c.beginPath();
+    c.moveTo(m + Math.cos(a) * s * 0.4, m + Math.sin(a) * s * 0.4);
+    c.lineTo(m + Math.cos(a) * s * 0.49, m + Math.sin(a) * s * 0.49);
+    c.stroke();
+  }
+  c.lineWidth = s * 0.005;
+  c.beginPath();
+  c.arc(m, m, s * 0.41, 0, Math.PI * 2);
+  c.stroke();
+};
+
+// what a ball leaves behind on armour: a burst of soot streaked outward, and metal still glowing at the middle
+const paintScorch = (c: CanvasRenderingContext2D, s: number) => {
+  const m = s / 2;
+  c.clearRect(0, 0, s, s);
+  const soot = c.createRadialGradient(m, m, 0, m, m, m * 0.92);
+  soot.addColorStop(0, "rgba(6,5,6,0.96)");
+  soot.addColorStop(0.28, "rgba(10,8,9,0.86)");
+  soot.addColorStop(0.55, "rgba(16,12,12,0.46)");
+  soot.addColorStop(1, "rgba(16,12,12,0)");
+  c.fillStyle = soot;
+  c.fillRect(0, 0, s, s);
+  // streaks thrown outward
+  const r = mulberry(7);
+  c.lineCap = "round";
+  for (let i = 0; i < 46; i++) {
+    const a = r() * Math.PI * 2;
+    const r0 = s * (0.1 + r() * 0.12);
+    const r1 = s * (0.26 + r() * 0.22);
+    const g = c.createLinearGradient(m + Math.cos(a) * r0, m + Math.sin(a) * r0, m + Math.cos(a) * r1, m + Math.sin(a) * r1);
+    g.addColorStop(0, "rgba(8,6,6,0.8)");
+    g.addColorStop(1, "rgba(8,6,6,0)");
+    c.strokeStyle = g;
+    c.lineWidth = s * (0.006 + r() * 0.016);
+    c.beginPath();
+    c.moveTo(m + Math.cos(a) * r0, m + Math.sin(a) * r0);
+    c.lineTo(m + Math.cos(a) * r1, m + Math.sin(a) * r1);
+    c.stroke();
+  }
+  // the dent: a hot rim round a dark pit
+  const hot = c.createRadialGradient(m, m, s * 0.02, m, m, s * 0.15);
+  hot.addColorStop(0, "rgba(20,8,4,0.9)");
+  hot.addColorStop(0.5, "rgba(255,96,16,0.85)");
+  hot.addColorStop(0.72, "rgba(255,190,80,0.6)");
+  hot.addColorStop(1, "rgba(255,120,20,0)");
+  c.fillStyle = hot;
+  c.beginPath();
+  c.arc(m, m, s * 0.15, 0, Math.PI * 2);
+  c.fill();
+};
+
+// the ball's trail: a cyan beam, white-hot down the middle, soft at the edges
+const paintTrail = (c: CanvasRenderingContext2D, s: number) => {
+  const g = c.createLinearGradient(0, 0, s, 0);
+  g.addColorStop(0, "rgba(20,200,255,0)");
+  g.addColorStop(0.14, "rgba(24,205,255,0.5)");
+  g.addColorStop(0.3, "rgba(40,225,255,0.95)");
+  g.addColorStop(0.42, "rgba(150,245,255,1)");
+  g.addColorStop(0.5, "rgba(240,255,255,1)");
+  g.addColorStop(0.58, "rgba(150,245,255,1)");
+  g.addColorStop(0.7, "rgba(40,225,255,0.95)");
+  g.addColorStop(0.86, "rgba(24,205,255,0.5)");
+  g.addColorStop(1, "rgba(20,200,255,0)");
+  c.fillStyle = g;
+  c.fillRect(0, 0, s, s);
+};
+
+const PLATE_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+// The plate. It is pushed in and shaken about a point (the line's vanishing point), smeared outward
+// from that point by the speed, and the part of it that is the machine sways on its own, jolts when
+// it is hit and chars when it is beaten.
+const PLATE_FRAG = /* glsl */ `
+uniform sampler2D map;
+uniform vec2 uFocus;
+uniform vec2 uShake;
+uniform vec2 uSway;
+uniform vec2 uBodyC;
+uniform vec2 uBodyR;
+uniform float uZoom;
+uniform float uBlur;
+uniform float uHit;
+uniform float uBurn;
+uniform float uSlow;
+uniform float uTime;
+uniform vec3 uGlow;
+varying vec2 vUv;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) { return noise(p) * 0.5 + noise(p * 2.03) * 0.3 + noise(p * 4.1) * 0.2; }
+float body(vec2 p) { return 1.0 - smoothstep(0.62, 1.0, length((p - uBodyC) / uBodyR)); }
+
+void main() {
+  vec2 p = uFocus + (vUv - uFocus) / uZoom + uShake;
+  float m = body(p);
+  p -= uSway * m;
+  vec2 dir = p - uFocus;
+  // the speed: everything streams out from the point the line runs to; the machine, riding with you, far less
+  float reach = smoothstep(0.02, 0.55, length(dir * vec2(1.777, 1.0)));
+  float w = uBlur * reach * (1.0 - 0.8 * m);
+  vec3 col = vec3(0.0);
+  float jitter = hash(vUv * 913.0 + uTime) - 0.5;
+  for (int i = 0; i < 14; i++) {
+    float s = 1.0 - w * ((float(i) + jitter) / 13.0);
+    col += texture2D(map, clamp(uFocus + dir * s, 0.001, 0.999)).rgb;
+  }
+  col /= 14.0;
+  // slow motion: a harder, cooler picture
+  vec3 hard = col * col * (3.0 - 2.0 * col);
+  col = mix(col, hard, 0.3 * uSlow);
+  // hit: the machine flares
+  col += m * uHit * (uGlow * 0.3 + 0.08);
+  // beaten: it chars, with fire in the cracks
+  float n = fbm(p * vec2(34.0, 19.0)) * 0.7 + fbm(p * vec2(110.0, 62.0)) * 0.3;
+  float edge = uBurn * 1.35 - n;
+  float charred = smoothstep(0.0, 0.1, edge) * smoothstep(0.3, 0.85, m);
+  float ember = smoothstep(0.0, 0.015, edge) * (1.0 - smoothstep(0.015, 0.07, edge)) * m;
+  col = mix(col, col * 0.035 + vec3(0.004, 0.003, 0.003), charred);
+  col += ember * vec3(3.0, 0.9, 0.14);
+  // and the heat of it lights what is left
+  col += m * uBurn * (1.0 - uBurn) * vec3(0.2, 0.05, 0.008);
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+type Flash = { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; life: number; span: number; size: number };
+type Scorch = { mesh: THREE.Mesh; x: number; y: number };
 
 export class RailShooterMode implements GameMode {
   readonly id = "train" as const;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(58, 1, 0.1, 900);
+  readonly camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.1, 200);
+
+  // what the tests (and the read-outs) look at
+  phase: RailPhase = "rush";
+  stage = 0;
+  ballsLeft = BALLS;
+  bossHp = 0;
+  score = 0;
+  kills = 0;
+  shots = 0;
+  timeScale = 1;
+  lastHit: RailHit | null = null;
+  boss: RailStage = RAIL_STAGES[0];
+
   private readonly audio: GameAudio;
   private readonly ctx: ModeContext;
-  private readonly aaa = createAaaSceneHandle(this.scene, "night-train");
-  private readonly impacts = new Impacts();
+  private readonly plates: THREE.Texture[];
+  private readonly plateMat: THREE.ShaderMaterial;
+  private readonly plate: THREE.Mesh;
+  private readonly hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
+  private readonly key = new THREE.DirectionalLight(0xffffff, 3.4);
+  private readonly fx = new AaaFxSystem(260);
   private readonly shake = new CameraShake();
-  private readonly train = new THREE.Group();
-  private readonly turret = new THREE.Group();
-  private readonly scenery: { obj: THREE.Object3D; z0: number; span: number; zone: number; lastZ: number }[] = [];
-  private readonly sleepers: THREE.InstancedMesh;
-  private readonly ground: THREE.Mesh;
-  private readonly groundMat: THREE.MeshStandardMaterial;
-  private readonly fog = new THREE.Fog(0xd9b78a, 120, 520);
-  private readonly ball: THREE.Mesh;
-  private readonly ballLight: THREE.PointLight;
-  private readonly blast: THREE.Mesh;
-  private readonly smoke: THREE.Mesh[] = [];
-  private readonly tracer: THREE.Mesh;
-  private readonly boltGeo = new THREE.SphereGeometry(0.55, 10, 8);
-  private readonly boltMat = new THREE.MeshBasicMaterial({ color: 0xff3b2f });
-  private readonly hudEl: HTMLDivElement | null = null;
-  private readonly dummy = new THREE.Object3D();
-  private readonly tmp = new THREE.Vector3();
-  private readonly tmp2 = new THREE.Vector3();
-
-  phase: Phase = "run";
-  dist = 0;
-  hull = 6;
-  hullMax = 6;
-  score = 0;
-  shots = 0;
-  destroyed = 0;
-  bossDown = false;
-  readonly enemies: RailEnemy[] = [];
-  private bolts: Bolt[] = [];
-  private schedule: Spawn[] = [];
-  private nextSpawn = 0;
-  private runs = 0;
-  private rnd = mulberry(1);
-  private time = 0;
-  private lastZone = -1;
-  private ballActive = false;
-  private ballVel = new THREE.Vector3();
-  private ballPower = 0;
-  private ballLife = 0;
-  private ballTarget: RailEnemy | null = null;
-  private blastTimer = 0;
-  private blastRadius = 0;
-  private gunIn = 0;
-  private tracerTimer = 0;
-  private endTimer = 0;
+  private readonly ball = createGolfBall(BALL_R);
+  private readonly ballShadow: THREE.Mesh;
+  private readonly trail: THREE.Mesh;
+  private readonly trailPos: Float32Array;
+  private readonly glowTex: THREE.Texture;
+  private readonly scorchTex: THREE.Texture;
+  private readonly rings: { halo: THREE.Mesh; lock: THREE.Mesh }[] = [];
+  private readonly flashes: Flash[] = [];
+  private readonly scorches: Scorch[] = [];
+  private readonly motes: THREE.LineSegments;
+  private readonly motePos: Float32Array;
+  private readonly moteSeed: Float32Array;
+  private pw = 1;
+  private ph = 1;
+  private clock = 0;
+  private phaseT = 0;
+  private rushU = 0;
+  private rushSpan = RUSH_S;
+  private zoom = 1.04;
+  private blur = 0.2;
+  private hitGlow = 0;
+  private burn = 0;
+  private kick = 0;
+  private aimK = 0;
+  private trailFade = 0;
   private kids = false;
+  private shotTo = new THREE.Vector3();
+  private shotPx: [number, number] = [0, 0];
+  private shotHit: RailHit = "miss";
+  private swapped = false;
+  private smokeT = 0;
+  private hud: {
+    root: HTMLElement;
+    name: HTMLElement;
+    fill: HTMLElement;
+    balls: HTMLElement;
+    stage: HTMLElement;
+    speed: HTMLElement;
+    veil: HTMLElement;
+    call: HTMLElement;
+    dark: HTMLElement;
+    white: HTMLElement;
+  } | null = null;
+  private callT = 0;
+  private lastSpeed = -1;
 
   constructor(audio: GameAudio, ctx: ModeContext) {
     this.audio = audio;
     this.ctx = ctx;
-    this.scene.fog = this.fog;
-    this.scene.background = new THREE.Color(0x1a2338);
-    this.scene.add(createSkyDome(0x16233f, 0xd88a55, 0x3a2c2a));
-    this.scene.add(new THREE.HemisphereLight(0xffe2bd, 0x3a3140, 1.15));
-    const sun = new THREE.DirectionalLight(0xffd2a0, 1.9);
-    sun.position.set(-30, 34, 18);
-    this.scene.add(sun);
-    const rim = new THREE.DirectionalLight(0x6fb8ff, 0.6);
-    rim.position.set(26, 14, -40);
-    this.scene.add(rim);
+    // shown as painted: the plates carry their own light and colour, so the 3D games' bloom and grade stay off
+    this.scene.userData.flat = true;
+    this.scene.background = new THREE.Color(0x05070c);
+    this.camera.position.set(0, 0, 0);
+    this.camera.lookAt(0, 0, -1);
 
-    this.groundMat = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.95 });
-    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), this.groundMat);
-    this.ground.rotation.x = -Math.PI / 2;
-    this.ground.position.set(0, 0, -300);
-    this.scene.add(this.ground);
+    this.plates = RAIL_STAGES.map((st) => loadPlate(st.file));
+    this.plateMat = new THREE.ShaderMaterial({
+      vertexShader: PLATE_VERT,
+      fragmentShader: PLATE_FRAG,
+      depthWrite: false,
+      depthTest: false,
+      toneMapped: false,
+      uniforms: {
+        map: { value: this.plates[0] },
+        uFocus: { value: new THREE.Vector2(0.5, 0.5) },
+        uShake: { value: new THREE.Vector2() },
+        uSway: { value: new THREE.Vector2() },
+        uBodyC: { value: new THREE.Vector2(0.5, 0.5) },
+        uBodyR: { value: new THREE.Vector2(0.4, 0.4) },
+        uZoom: { value: 1 },
+        uBlur: { value: 0 },
+        uHit: { value: 0 },
+        uBurn: { value: 0 },
+        uSlow: { value: 0 },
+        uTime: { value: 0 },
+        uGlow: { value: new THREE.Color(0xffa21a) },
+      },
+    });
+    this.plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.plateMat);
+    this.plate.position.z = -PLATE_Z;
+    this.plate.renderOrder = -10;
+    this.plate.frustumCulled = false;
+    this.scene.add(this.plate);
 
-    // the line: ballast, two rails, sleepers that slide past under the train
-    const ballast = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.3, 900), new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: 1 }));
-    ballast.position.set(0, 0.15, -300);
-    this.scene.add(ballast);
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xaab2bd, roughness: 0.35, metalness: 0.8 });
-    for (const x of [-1.1, 1.1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 900), railMat);
-      rail.position.set(x, 0.5, -300);
-      this.scene.add(rail);
+    this.glowTex = painted(128, paintGlow);
+    this.scorchTex = painted(256, paintScorch);
+    const lockTex = painted(256, paintLock);
+    for (let i = 0; i < 3; i++) {
+      const halo = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshBasicMaterial({ map: this.glowTex, color: 0xffa21a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }),
+      );
+      const lock = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshBasicMaterial({ map: lockTex, color: 0x7ff0ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }),
+      );
+      halo.renderOrder = -6;
+      lock.renderOrder = -5;
+      halo.visible = lock.visible = false;
+      this.scene.add(halo, lock);
+      this.rings.push({ halo, lock });
     }
-    this.sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(3.4, 0.18, 0.42), new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 0.9 }), 260);
-    this.sleepers.frustumCulled = false;
-    this.scene.add(this.sleepers);
-
-    this.buildTrain();
-    this.buildScenery();
-
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.6, 16, 12), new THREE.MeshBasicMaterial({ color: 0x7df9ff }));
-    this.ball.visible = false;
-    this.ballLight = new THREE.PointLight(0x4ef2ff, 0, 60, 1.6);
-    this.ball.add(this.ballLight);
-    this.blast = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xbff8ff, transparent: true, opacity: 0.6, depthWrite: false }));
-    this.blast.visible = false;
-    this.tracer = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 5), new THREE.MeshBasicMaterial({ color: 0xffe07a, transparent: true, opacity: 0.9 }));
-    this.tracer.visible = false;
-    this.scene.add(this.train, this.impacts, this.ball, this.blast, this.tracer);
-    this.impacts.reset("fire");
-
-    if (typeof document !== "undefined" && typeof document.getElementById === "function") {
-      const ui = document.getElementById("ui");
-      const el = document.createElement("div");
-      el.className = "rail-hud";
-      (ui ?? document.body).append(el);
-      this.hudEl = el;
+    for (let i = 0; i < 8; i++) {
+      const mat = new THREE.MeshBasicMaterial({ map: this.glowTex, color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+      mesh.visible = false;
+      mesh.renderOrder = 5;
+      this.scene.add(mesh);
+      this.flashes.push({ mesh, mat, life: 0, span: 1, size: 1 });
     }
-    this.camera.position.set(0, 10.5, 15.5);
-    this.camera.lookAt(0, 5.2, -46);
+
+    // the ball, waiting on the roof; and its trail, a ribbon that faces the eye
+    this.ball.position.copy(BALL_HOME);
+    this.ballShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: this.glowTex, color: 0x000000, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false, toneMapped: false }),
+    );
+    this.ballShadow.scale.set(BALL_R * 3.4, BALL_R * 1.1, 1);
+    this.ballShadow.position.set(BALL_HOME.x, BALL_HOME.y - BALL_R * 0.92, BALL_HOME.z);
+    this.ballShadow.renderOrder = 1;
+    const trailN = 40;
+    this.trailPos = new Float32Array(trailN * 2 * 3);
+    const trailUv = new Float32Array(trailN * 2 * 2);
+    const trailIdx: number[] = [];
+    for (let i = 0; i < trailN; i++) {
+      trailUv.set([0, i / (trailN - 1), 1, i / (trailN - 1)], i * 4);
+      if (i < trailN - 1) trailIdx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute("position", new THREE.BufferAttribute(this.trailPos, 3));
+    trailGeo.setAttribute("uv", new THREE.BufferAttribute(trailUv, 2));
+    trailGeo.setIndex(trailIdx);
+    this.trail = new THREE.Mesh(
+      trailGeo,
+      new THREE.MeshBasicMaterial({ map: painted(64, paintTrail), color: 0xffffff, transparent: true, opacity: 0, blending: THREE.NormalBlending, depthTest: false, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+    );
+    this.trail.frustumCulled = false;
+    this.trail.renderOrder = 2;
+    this.ball.renderOrder = 3;
+    this.scene.add(this.hemi, this.key, this.ballShadow, this.trail, this.ball, this.fx.group);
+
+    // what is in the air between you and the machine: spray, embers, rain. Its streaks are as long as
+    // the speed, so at a station every drop all but hangs where it is.
+    this.motePos = new Float32Array(MOTES_MAX * 6);
+    this.moteSeed = new Float32Array(MOTES_MAX * 3);
+    const r = mulberry(99);
+    for (let i = 0; i < MOTES_MAX; i++) {
+      this.moteSeed[i * 3] = (r() - 0.5) * 30;
+      this.moteSeed[i * 3 + 1] = (r() - 0.5) * 18;
+      this.moteSeed[i * 3 + 2] = -PLATE_Z + 2 + r() * (PLATE_Z - 3);
+    }
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute("position", new THREE.BufferAttribute(this.motePos, 3));
+    this.motes = new THREE.LineSegments(moteGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false }));
+    this.motes.frustumCulled = false;
+    this.motes.renderOrder = 4;
+    this.scene.add(this.motes);
+
+    this.fitPlate();
+    this.buildHud();
   }
 
-  // -------------------------------------------------------------------------
-  // The train
-  // -------------------------------------------------------------------------
-  private buildTrain(): void {
-    const body = (color: number, metal = 0.5): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: metal });
-    const red = body(0xb3261e);
-    const dark = body(0x23272f, 0.7);
-    const brass = body(0xd8a640, 0.85);
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = this.train): THREE.Mesh => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      parent.add(m);
-      return m;
-    };
-    // locomotive, far end from the camera
-    add(new THREE.BoxGeometry(3, 1, 9), dark, 0, 1.3, -17);
-    const boiler = add(new THREE.CylinderGeometry(1.35, 1.35, 6.4, 20), red, 0, 2.9, -18.3);
-    boiler.rotation.x = Math.PI / 2;
-    add(new THREE.BoxGeometry(2.9, 3, 2.6), red, 0, 3.2, -13.6);
-    add(new THREE.BoxGeometry(3.2, 0.25, 3), dark, 0, 4.8, -13.6);
-    add(new THREE.CylinderGeometry(0.42, 0.55, 1.5, 12), dark, 0, 4.9, -20.2);
-    add(new THREE.CylinderGeometry(0.5, 0.5, 0.5, 12), brass, 0, 4.5, -18);
-    const lamp = add(new THREE.SphereGeometry(0.45, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff1c2 }), 0, 3, -21.7);
-    const beam = new THREE.SpotLight(0xfff1c2, 400, 160, 0.4, 0.5, 1.4);
-    beam.position.copy(lamp.position);
-    beam.target.position.set(0, 0, -90);
-    this.train.add(beam, beam.target);
-    const cow = add(new THREE.ConeGeometry(1.6, 1.6, 4), dark, 0, 0.9, -22.2);
-    cow.rotation.x = -Math.PI / 2;
-    cow.rotation.z = Math.PI / 4;
-    // the gun wagon and the armoured wagon nearest the camera
-    add(new THREE.BoxGeometry(3, 1.6, 7.2), body(0x33506b), 0, 1.6, -7.2);
-    add(new THREE.BoxGeometry(3.1, 2.6, 8), body(0x2d3a47), 0, 2.1, 1.6);
-    add(new THREE.BoxGeometry(3.3, 0.3, 8.3), dark, 0, 3.55, 1.6);
-    for (const z of [-20.5, -17.5, -14.5, -9.6, -4.8, -1.2, 4.4]) {
-      for (const x of [-1.25, 1.25]) {
-        const w = add(new THREE.CylinderGeometry(0.62, 0.62, 0.3, 14), dark, x, 0.75, z);
-        w.rotation.z = Math.PI / 2;
-        w.userData.wheel = true;
-      }
-    }
-    // the blast cannon on the gun wagon: turns towards where the ball went
-    this.turret.position.set(0, 2.9, -7.5);
-    add(new THREE.CylinderGeometry(1.15, 1.3, 0.8, 16), brass, 0, 0, 0, this.turret);
-    add(new THREE.SphereGeometry(0.95, 16, 12), body(0x4c6f94), 0, 0.7, 0, this.turret);
-    const barrel = add(new THREE.CylinderGeometry(0.3, 0.38, 3.6, 12), dark, 0, 1.1, -1.9, this.turret);
-    barrel.rotation.x = Math.PI / 2 - 0.25;
-    this.train.add(this.turret);
-    for (let i = 0; i < 7; i++) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial({ color: 0xd9d9de, transparent: true, opacity: 0.55, roughness: 1 }));
-      this.smoke.push(puff);
-      this.scene.add(puff);
-    }
+  // ------------------------------------------------------------------ the picture
+
+  /** The plate covers the screen whatever its shape, with a little to spare. */
+  private fitPlate(): void {
+    const viewH = 2 * PLATE_Z * Math.tan((FOV * Math.PI) / 360);
+    const viewW = viewH * this.camera.aspect;
+    this.ph = Math.max(viewH, (viewW * PLATE_H) / PLATE_W) * OVERSCAN;
+    this.pw = (this.ph * PLATE_W) / PLATE_H;
+    this.plate.scale.set(this.pw, this.ph, 1);
   }
 
-  // -------------------------------------------------------------------------
-  // What slides past: rocks and cactus in the desert, bridge girders, factory stacks, the terminus
-  // -------------------------------------------------------------------------
-  private buildScenery(): void {
-    const rnd = mulberry(99);
-    const mat = (color: number, emissive = 0): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness: 0.9, emissive, emissiveIntensity: emissive ? 1.2 : 0 });
-    const rock = mat(0x9b7650);
-    const cactus = mat(0x4f8a3c);
-    const steel = mat(0x56606e);
-    const lit = mat(0x2b3442, 0xffb14a);
-    const put = (obj: THREE.Object3D, zone: number, x: number, z0: number, span: number): void => {
-      obj.position.x = x;
-      this.scenery.push({ obj, z0, span, zone, lastZ: 0 });
-      this.scene.add(obj);
-    };
-    for (let i = 0; i < 46; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const x = side * (12 + rnd() * 70);
-      const z0 = -rnd() * 640;
-      // desert: mesas and cactus
-      const mesa = new THREE.Mesh(new THREE.CylinderGeometry(3 + rnd() * 7, 5 + rnd() * 9, 4 + rnd() * 22, 7), rock);
-      mesa.position.y = 4;
-      put(mesa, 0, x, z0, 640);
-      if (i % 2 === 0) {
-        const c = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 4.6, 8), cactus);
-        trunk.position.y = 2.3;
-        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.8, 8), cactus);
-        arm.position.set(0.9, 2.9, 0);
-        c.add(trunk, arm);
-        put(c, 0, side * (7 + rnd() * 14), -rnd() * 640, 640);
-      }
-      // canyon bridge: girders close by, cliffs far out
-      if (i < 30) {
-        const girder = new THREE.Group();
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 9, 0.5), steel);
-        post.position.y = 4.5;
-        const diag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 22), steel);
-        diag.position.set(0, 6, -10);
-        diag.rotation.x = i % 4 < 2 ? 0.38 : -0.38;
-        girder.add(post, diag);
-        put(girder, 1, side * 5.2, -i * 21.5, 645);
-      }
-      const cliff = new THREE.Mesh(new THREE.BoxGeometry(26 + rnd() * 30, 30 + rnd() * 40, 30 + rnd() * 40), rock);
-      cliff.position.y = 4;
-      put(cliff, 1, side * (58 + rnd() * 60), -rnd() * 640, 640);
-      // factory: chimneys, halls with lit windows
-      const hall = new THREE.Group();
-      const h = 8 + rnd() * 16;
-      const shed = new THREE.Mesh(new THREE.BoxGeometry(14 + rnd() * 16, h, 18 + rnd() * 22), steel);
-      shed.position.y = h / 2;
-      const windows = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.2, 12), lit);
-      windows.position.set(-side * 8, h * 0.6, 0);
-      const stack = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.6, h + 14, 10), steel);
-      stack.position.set(side * 3, (h + 14) / 2, 5);
-      hall.add(shed, windows, stack);
-      put(hall, 2, side * (20 + rnd() * 48), -rnd() * 640, 640);
-      // terminus: platform lamps and signal gantries
-      const lampPost = new THREE.Group();
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 7, 8), steel);
-      pole.position.y = 3.5;
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd98a }));
-      bulb.position.y = 7.1;
-      lampPost.add(pole, bulb);
-      put(lampPost, 3, side * 7.5, -i * 14, 644);
-    }
+  /** Where a point of the plate (in its pixels) stands in front of the eye right now, with the push-in and the machine's sway. */
+  private platePoint(px: number, py: number, out: THREE.Vector3, depth = 0.4): THREE.Vector3 {
+    const u = this.plateMat.uniforms;
+    const focus = u.uFocus.value as THREE.Vector2;
+    const sway = u.uSway.value as THREE.Vector2;
+    const shake = u.uShake.value as THREE.Vector2;
+    const qx = px / PLATE_W + sway.x - shake.x;
+    const qy = 1 - py / PLATE_H + sway.y - shake.y;
+    const ux = focus.x + (qx - focus.x) * this.zoom;
+    const uy = focus.y + (qy - focus.y) * this.zoom;
+    // the point lies on the eye's ray to the plate, a little in front of it
+    const k = (PLATE_Z - depth) / PLATE_Z;
+    return out.set((ux - 0.5) * this.pw * k, (uy - 0.5) * this.ph * k, -(PLATE_Z - depth));
   }
 
-  // -------------------------------------------------------------------------
-  // Robots
-  // -------------------------------------------------------------------------
-  private makeEnemy(kind: EnemyKind, side: number, slot: number): RailEnemy {
-    const g = new THREE.Group();
-    const metal = new THREE.MeshStandardMaterial({ color: kind === "boss" ? 0x5a2b6f : kind === "walker" ? 0x8c5a2e : 0x6f7c8c, roughness: 0.4, metalness: 0.75 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1c2029, roughness: 0.5, metalness: 0.6 });
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3b2f });
-    const legs: THREE.Object3D[] = [];
-    const part = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
-      const mesh = new THREE.Mesh(geo, m);
-      mesh.position.set(x, y, z);
-      g.add(mesh);
-      return mesh;
-    };
-    let eye: THREE.Mesh;
-    let hp = 1;
-    let radius = 2.4;
-    const pos = new THREE.Vector3();
-    const station = new THREE.Vector3();
-    if (kind === "drone") {
-      part(new THREE.SphereGeometry(1.5, 14, 10), metal, 0, 0, 0);
-      for (const sx of [-1, 1]) {
-        part(new THREE.BoxGeometry(2.6, 0.2, 0.8), dark, sx * 2.3, 0.3, 0);
-        const rotor = part(new THREE.CylinderGeometry(1.1, 1.1, 0.08, 12), new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.45 }), sx * 3.4, 0.5, 0);
-        rotor.userData.rotor = true;
-      }
-      eye = part(new THREE.SphereGeometry(0.55, 10, 8), eyeMat, 0, -0.1, 1.25);
-      hp = 1;
-      radius = 3.4;
-      pos.set(side * (50 + slot * 14), 22 + slot * 5, -230);
-      station.set(side * (11 + slot * 7.5), 8 + slot * 2.6, -46 - slot * 9);
-    } else if (kind === "tower") {
-      part(new THREE.CylinderGeometry(1.2, 2, 8, 10), dark, 0, 4, 0);
-      part(new THREE.BoxGeometry(3.6, 2.2, 3.6), metal, 0, 9, 0);
-      const gun = part(new THREE.CylinderGeometry(0.4, 0.5, 3.6, 10), dark, -side * 1.6, 9.2, 0.8);
-      gun.rotation.z = Math.PI / 2;
-      eye = part(new THREE.SphereGeometry(0.6, 10, 8), eyeMat, -side * 1.85, 9.4, 1.2);
-      hp = 2;
-      radius = 4;
-      pos.set(side * (15 + slot * 5), 0, -330 - slot * 60);
-      station.copy(pos);
-    } else if (kind === "walker") {
-      part(new THREE.BoxGeometry(4.6, 4, 5), metal, 0, 9.5, 0);
-      part(new THREE.BoxGeometry(3, 2, 3), dark, 0, 12.4, 0.4);
-      for (const sx of [-1, 1]) {
-        const leg = new THREE.Group();
-        leg.position.set(sx * 1.9, 7.6, 0);
-        const shin = new THREE.Mesh(new THREE.BoxGeometry(1, 7.6, 1.2), dark);
-        shin.position.y = -3.8;
-        const foot = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 2.8), metal);
-        foot.position.set(0, -7.3, 0.4);
-        leg.add(shin, foot);
-        g.add(leg);
-        legs.push(leg);
-        const arm = part(new THREE.CylinderGeometry(0.5, 0.6, 4, 10), dark, sx * 3, 9.6, 1.4);
-        arm.rotation.x = Math.PI / 2;
-      }
-      eye = part(new THREE.SphereGeometry(0.75, 10, 8), eyeMat, 0, 12.5, 1.95);
-      hp = 4;
-      radius = 5.5;
-      pos.set(side * 24, 0, -260);
-      station.set(side * 21, 0, -34);
-    } else {
-      // the gate-keeper: a giant astride the line
-      for (const sx of [-1, 1]) {
-        part(new THREE.BoxGeometry(5, 26, 6), metal, sx * 10, 13, 0);
-        part(new THREE.BoxGeometry(7, 3, 8), dark, sx * 10, 1.5, 0);
-        const fist = part(new THREE.SphereGeometry(3, 14, 10), dark, sx * 15, 17, 2);
-        fist.userData.fist = sx;
-      }
-      part(new THREE.BoxGeometry(27, 8, 7), metal, 0, 27, 0);
-      part(new THREE.BoxGeometry(9, 7, 8), dark, 0, 33.5, 0.5);
-      eye = part(new THREE.SphereGeometry(2.1, 14, 10), eyeMat, 0, 33.5, 4.4);
-      hp = 10;
-      radius = 12;
-      pos.set(0, 0, -420);
-      station.set(0, 0, -128);
-    }
-    g.position.copy(pos);
-    this.scene.add(g);
-    const first = kind === "tower" ? 99 : kind === "boss" ? 9 : (this.kids ? 13 : 9.5) + slot * 2.2;
-    return { kind, group: g, eye, legs, hp, pos, station, radius, fireIn: first, charge: 0, age: 0, alive: true, dying: 0 };
+  /** World units to a plate pixel, where the machine is. */
+  private get unitPerPx(): number {
+    return (this.ph / PLATE_H) * this.zoom;
   }
 
-  /** Where on the robot a blast has to land (its body, not its feet). */
-  private aimPoint(e: RailEnemy, out: THREE.Vector3): THREE.Vector3 {
-    const lift = e.kind === "tower" ? 9 : e.kind === "walker" ? 10 : e.kind === "boss" ? 28 : 0;
-    return out.set(e.pos.x, e.pos.y + lift, e.pos.z);
+  private flash(at: THREE.Vector3, size: number, color: number, span = 0.3): void {
+    const f = this.flashes.find((x) => x.life <= 0) ?? this.flashes[0];
+    f.life = f.span = span;
+    f.size = size;
+    f.mat.color.setHex(color);
+    f.mat.opacity = 1;
+    f.mesh.position.copy(at);
+    f.mesh.scale.setScalar(size * 0.4);
+    f.mesh.visible = true;
   }
 
-  private spawn(s: Spawn): void {
-    for (let i = 0; i < s.count; i++) {
-      const side = s.kind === "boss" ? 0 : s.count > 1 && i % 2 === 1 ? -s.side : s.side;
-      this.enemies.push(this.makeEnemy(s.kind, side, i));
+  private scorch(px: number, py: number, size: number): void {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: this.scorchTex, transparent: true, opacity: 0.92, depthTest: false, depthWrite: false, toneMapped: false }),
+    );
+    mesh.rotation.z = Math.random() * Math.PI * 2;
+    mesh.userData.size = size;
+    mesh.renderOrder = -7;
+    this.scene.add(mesh);
+    this.scorches.push({ mesh, x: px, y: py });
+  }
+
+  private clearScorches(): void {
+    for (const s of this.scorches) {
+      this.scene.remove(s.mesh);
+      s.mesh.geometry.dispose();
+      (s.mesh.material as THREE.Material).dispose();
     }
-    if (s.kind === "boss") {
-      this.ctx.setHint(L("Portvakten spärrar slutstationen — skjut ögat!", "The Gate-keeper blocks the terminus — hit the eye!"));
-      this.audio.trexRoar();
+    this.scorches.length = 0;
+  }
+
+  // ------------------------------------------------------------------ read-outs
+
+  private buildHud(): void {
+    if (typeof document === "undefined") return;
+    try {
+      const root = document.createElement("div");
+      root.className = "rail2";
+      root.innerHTML =
+        '<div class="rail2-veil" data-r-veil></div>' +
+        '<div class="rail2-white" data-r-white></div>' +
+        '<div class="rail2-dark" data-r-dark></div>' +
+        '<div class="rail2-boss"><span data-r-name></span><div class="rail2-bar"><i data-r-fill></i></div></div>' +
+        '<div class="rail2-stage"><b data-r-stage></b><span data-r-speed></span></div>' +
+        '<div class="rail2-balls" data-r-balls></div>' +
+        '<div class="rail2-call" data-r-call></div>';
+      document.body.appendChild(root);
+      const q = (sel: string) => root.querySelector<HTMLElement>(sel);
+      const name = q("[data-r-name]");
+      const fill = q("[data-r-fill]");
+      const balls = q("[data-r-balls]");
+      const stage = q("[data-r-stage]");
+      const speed = q("[data-r-speed]");
+      const veil = q("[data-r-veil]");
+      const call = q("[data-r-call]");
+      const dark = q("[data-r-dark]");
+      const white = q("[data-r-white]");
+      if (name && fill && balls && stage && speed && veil && call && dark && white) this.hud = { root, name, fill, balls, stage, speed, veil, call, dark, white };
+    } catch {
+      this.hud = null;
     }
   }
 
-  // -------------------------------------------------------------------------
-  // Game flow
-  // -------------------------------------------------------------------------
+  private syncHud(): void {
+    const h = this.hud;
+    if (!h) return;
+    const st = this.boss;
+    h.name.textContent = L(st.nameSv, st.nameEn);
+    h.fill.style.width = Math.round(clamp(this.bossHp / st.hpMax, 0, 1) * 100) + "%";
+    h.stage.textContent = L("STRÄCKA ", "STRETCH ") + (this.stage + 1) + "/" + RAIL_STAGES.length + " · " + L(st.sv, st.en).toUpperCase();
+    let dots = "";
+    for (let i = 0; i < BALLS; i++) dots += '<i class="' + (i < this.ballsLeft ? "on" : "") + '"></i>';
+    h.balls.innerHTML = dots;
+  }
+
+  private callOut(text: string, tone: "hot" | "cool" | "dim" = "hot"): void {
+    const h = this.hud;
+    if (!h) return;
+    h.call.textContent = text;
+    h.call.className = "rail2-call show " + tone;
+    this.callT = 1.5;
+  }
+
+  // ------------------------------------------------------------------ the run
+
   start(): void {
     this.restart();
   }
 
   restart(): void {
-    for (const e of this.enemies) this.scene.remove(e.group);
-    this.enemies.length = 0;
-    for (const b of this.bolts) this.scene.remove(b.mesh);
-    this.bolts = [];
-    this.runs++;
     this.kids = getPlayerProfile() === "kids";
-    this.rnd = mulberry(this.runs * 7919 + 13);
-    this.schedule = buildRailSchedule(this.runs * 104729 + 7);
-    this.nextSpawn = 0;
-    this.phase = "run";
-    this.dist = 0;
-    this.time = 0;
-    this.hullMax = this.kids ? 9 : 6;
-    this.hull = this.hullMax;
     this.score = 0;
+    this.kills = 0;
     this.shots = 0;
-    this.destroyed = 0;
-    this.bossDown = false;
-    this.lastZone = -1;
-    this.ballActive = false;
-    this.ball.visible = false;
-    this.blast.visible = false;
-    this.endTimer = 0;
-    for (const sc of this.scenery) {
-      sc.obj.visible = sc.zone === 0;
-      sc.lastZ = -1e9;
-    }
+    this.lastHit = null;
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.ctx.setHint(L("Robottåget rullar! Slå bollen mot robotarna — hårdare slag, större smäll", "The Robot Train is rolling! Hit the ball at the robots — a harder shot, a bigger blast"));
-    this.renderHud();
+    this.hud?.root.classList.remove("done");
+    this.enterStage(0);
+  }
+
+  private enterStage(index: number): void {
+    this.stage = index;
+    const st = RAIL_STAGES[index];
+    this.boss = st;
+    const u = this.plateMat.uniforms;
+    u.map.value = this.plates[index];
+    (u.uFocus.value as THREE.Vector2).set(st.focus[0] / PLATE_W, 1 - st.focus[1] / PLATE_H);
+    (u.uBodyC.value as THREE.Vector2).set(st.body.x / PLATE_W, 1 - st.body.y / PLATE_H);
+    (u.uBodyR.value as THREE.Vector2).set(st.body.rx / PLATE_W, st.body.ry / PLATE_H);
+    (u.uGlow.value as THREE.Color).setHex(st.glow);
+    this.hemi.color.setHex(st.fill[0]);
+    this.hemi.groundColor.setHex(st.fill[1]);
+    this.hemi.intensity = st.fill[2];
+    this.key.color.setHex(st.key);
+    this.key.position.set(st.keyDir[0], st.keyDir[1], st.keyDir[2]);
+    const mm = this.motes.material as THREE.LineBasicMaterial;
+    mm.color.setHex(st.motes.color);
+    this.motes.geometry.setDrawRange(0, st.motes.count * 2);
+    this.rings.forEach((ring, i) => {
+      const on = i < st.targets.length;
+      ring.halo.visible = ring.lock.visible = on;
+      (ring.halo.material as THREE.MeshBasicMaterial).color.setHex(st.glow);
+    });
+    this.clearScorches();
+    this.bossHp = st.hpMax;
+    this.ballsLeft = BALLS;
+    this.burn = 0;
+    this.hitGlow = 0;
+    this.beginRush(2.2);
+    this.syncHud();
+  }
+
+  private beginRush(span = RUSH_S): void {
+    this.phase = "rush";
+    this.phaseT = 0;
+    this.rushU = 0;
+    this.rushSpan = span;
+    this.ball.visible = false;
+    this.ballShadow.visible = false;
+    this.ctx.setHint(L("Full fart mot nästa station …", "Full speed to the next station …"));
+  }
+
+  private beginAim(): void {
+    this.phase = "aim";
+    this.phaseT = 0;
+    this.ball.visible = true;
+    this.ballShadow.visible = true;
+    this.ball.position.copy(BALL_HOME);
+    this.ball.scale.setScalar(1);
+    const n = this.boss.targets.length;
+    this.ctx.setHint(
+      L("SLOW MOTION — slå nu! ", "SLOW MOTION — swing now! ") +
+        (n === 1 ? L("Sikta mitt i tavlan", "Aim for the middle of the target") : n === 2 ? L("Sikta vänster eller höger", "Aim left or right") : L("Vänster, höger eller rakt fram", "Left, right or straight ahead")),
+    );
+    this.syncHud();
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    return { ready: true, shot: true };
-  }
-
-  hasUnfinishedPlay(): boolean {
-    return this.phase === "run" && this.shots > 0;
+    return { ready: true, shot: this.phase === "aim" };
   }
 
   onBallReady(_event: BallReadyEvent): void {}
 
   onImpact(): void {
-    if (this.phase === "run") this.audio.hit();
+    if (this.phase === "aim") this.audio.hit();
   }
 
   onShot(event: ShotEvent): void {
-    if (this.phase !== "run") return;
+    if (this.phase !== "aim") return;
     if (event.side === "unknown") {
       this.ctx.setHint(L("Kunde inte läsa riktningen. Slå igen!", "Could not read direction. Swing again!"));
       this.audio.retry();
       return;
     }
     const launch = launchFromShot(event);
-    this.shots++;
-    // the swing is the aim: left and right of the target line sweep the whole field of fire
-    const yaw = Math.max(-1.05, Math.min(1.05, launch.direction * 2.4));
-    const pitch = Math.max(0.05, Math.min(0.6, launch.launchAngle * 0.9 + 0.06));
-    const dir = this.tmp.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    this.ballPower = Math.max(0.15, Math.min(1, launch.ballSpeedMs / 62));
-    // nearest robot to where the shot points, inside a forgiving cone
-    const cone = this.kids ? 0.5 : 0.3;
-    let best: RailEnemy | null = null;
-    let bestAngle = cone;
-    for (const e of this.enemies) {
-      if (!e.alive || e.pos.z > 12 || e.pos.z < -330) continue;
-      const to = this.aimPoint(e, this.tmp2).sub(MUZZLE);
-      // (height matters little: the cannon lobs the ball up to a drone or down to a tower)
-      const flat = Math.atan2(to.x, -to.z);
-      const angle = Math.abs(flat - yaw) + Math.abs(Math.atan2(to.y, Math.hypot(to.x, to.z)) - pitch) * 0.25;
-      if (angle < bestAngle) {
-        bestAngle = angle;
-        best = e;
-      }
+    const carry = event.totalDistance ?? simulateCarry({ ballSpeedMs: launch.ballSpeedMs, launchAngle: launch.launchAngle, backspinRpm: launch.backspinRpm }).carry;
+    // Where the ball meets the machine. The aim decides: a ball on line with a target goes to that
+    // target, and the launch only moves it up or down within the disc (a clean 14° strikes the middle).
+    // Off line, the height is what the launch gave it, and it finds armour or air.
+    this.kids = getPlayerProfile() === "kids";
+    const deg = (launch.launchAngle * 180) / Math.PI;
+    let x = PLATE_W / 2 + clamp(((launch.direction * 180) / Math.PI) * PX_PER_DEG, -AIM_EDGE, AIM_EDGE);
+    let y = 760 - clamp((deg - 4) / 26, 0, 1) * 640;
+    let near = this.boss.targets[0];
+    for (const tg of this.boss.targets) if (Math.abs(x - tg.x) < Math.abs(x - near.x)) near = tg;
+    if (Math.abs(x - near.x) < near.r * (this.kids ? 2.2 : 1.15)) {
+      y = near.y - clamp((deg - 14) / 16, -1, 1) * near.r * (this.kids ? 0.3 : 0.8);
+      if (this.kids) x += (near.x - x) * 0.6;
     }
-    this.ballTarget = best;
-    this.ball.position.copy(MUZZLE);
-    this.ballVel.copy(dir).multiplyScalar(70 + this.ballPower * 50);
-    this.ballLife = 0;
-    this.ballActive = true;
-    this.ball.visible = true;
-    this.ballLight.intensity = 260;
-    this.turret.rotation.y = -yaw;
-    this.audio.whoosh();
-    this.shake.kick(0.12);
+    this.fire(x, y);
     this.ctx.showStats({
-      shotLabel: L("Skott ", "Shot ") + this.shots,
-      measured: event.ballSpeedMs !== undefined,
-      // what the shot itself was worth: its measured length, or the carry its launch gives
-      distanceM: Math.round(event.totalDistance ?? simulateCarry({ ballSpeedMs: launch.ballSpeedMs, launchAngle: launch.launchAngle, backspinRpm: launch.backspinRpm }).carry),
+      shotLabel: L("Boll ", "Ball ") + (BALLS - this.ballsLeft) + "/" + BALLS,
+      measured: event.totalDistance !== undefined,
+      distanceM: Math.round(carry),
       ballSpeedMs: launch.ballSpeedMs,
-      launchAngleDeg: (launch.launchAngle * 180) / Math.PI,
+      launchAngleDeg: deg,
       scoreLabel: L("Poäng", "Score"),
       scoreValue: String(this.score),
     });
   }
 
-  private explode(at: THREE.Vector3): void {
-    this.ballActive = false;
+  /** What a ball meets at a point of the picture (in the plate's pixels). */
+  hitAt(x: number, y: number): RailHit {
+    let hit: RailHit = "miss";
+    for (const tg of this.boss.targets) {
+      const d = Math.hypot(x - tg.x, y - tg.y) / tg.r;
+      const h: RailHit | null = d <= 0.34 ? "bullseye" : d <= 0.68 ? "inner" : d <= 1 ? "outer" : null;
+      if (h && DAMAGE[h] > DAMAGE[hit]) hit = h;
+    }
+    if (hit === "miss" && this.boss.armour.some((e) => ((x - e.x) / e.rx) ** 2 + ((y - e.y) / e.ry) ** 2 <= 1)) hit = "armour";
+    return hit;
+  }
+
+  /** A ball sent at a point of the picture (in the plate's pixels). The tests come in here too. */
+  fire(x: number, y: number): void {
+    if (this.phase !== "aim") return;
+    this.shotHit = this.hitAt(x, y);
+    this.shotPx = [x, y];
+    this.shots += 1;
+    this.ballsLeft -= 1;
+    this.phase = "shot";
+    this.phaseT = 0;
+    this.trailFade = 1;
+    this.ballShadow.visible = false;
+    this.ctx.setHint("");
+    this.audio.whoosh();
+    this.syncHud();
+  }
+
+  private strike(): void {
+    const st = this.boss;
+    const hit = this.shotHit;
+    this.lastHit = hit;
+    const dmg = DAMAGE[hit];
+    this.phase = "impact";
+    this.phaseT = 0;
     this.ball.visible = false;
-    this.ballLight.intensity = 0;
-    this.blastRadius = 7 + this.ballPower * 10;
-    this.blastTimer = 0.45;
-    this.blast.position.copy(at);
-    this.blast.visible = true;
-    this.impacts.burst(at, true);
-    this.audio.explode();
-    this.shake.kick(0.2 + this.ballPower * 0.2);
-    const damage = 1 + (this.ballPower > 0.5 ? 1 : 0) + (this.ballPower > 0.82 ? 1 : 0);
-    let kills = 0;
-    for (const e of this.enemies) {
-      if (!e.alive) continue;
-      const d = this.aimPoint(e, this.tmp2).distanceTo(at);
-      if (d > this.blastRadius + e.radius) continue;
-      e.hp -= damage;
-      if (e.hp <= 0) {
-        this.kill(e);
-        kills++;
-      } else {
-        this.audio.robotImpact("spikes");
-        this.ctx.setHint(L("Träff! ", "Hit! ") + e.hp + L(" kvar på ", " left on the ") + this.nameOf(e.kind));
-      }
+    if (hit === "miss") {
+      this.audio.retry();
+      this.callOut(L("MISS", "MISS"), "dim");
+    } else {
+      this.bossHp = Math.max(0, this.bossHp - dmg);
+      this.score += dmg * 10 + (hit === "bullseye" ? 200 : 0);
+      const big = hit !== "armour";
+      this.hitGlow = big ? 1 : 0.35;
+      this.kick = big ? 1 : 0.4;
+      this.shake.kick(big ? 0.7 : 0.3);
+      const at = this.shotTo.clone();
+      this.flash(at, big ? (hit === "bullseye" ? 26 : 19) : 8, big ? 0xffc870 : 0xdfe8ff, big ? 0.5 : 0.28);
+      if (big) this.flash(at, hit === "bullseye" ? 12 : 9, 0xffffff, 0.3);
+      this.fx.burstSparks(at, big ? 0xffc21a : 0xcfd8e6, big ? 46 : 16);
+      this.fx.spawnShockwave(at, big ? st.glow : 0xdfe8ff, hit === "bullseye" ? 7 : big ? 4.6 : 2.4, true);
+      this.scorch(this.shotPx[0], this.shotPx[1], hit === "bullseye" ? 250 : big ? 210 : 130);
+      if (big) this.audio.explode();
+      else this.audio.blockHit();
+      this.callOut(
+        hit === "bullseye" ? "BULLSEYE  −" + dmg : hit === "armour" ? L("PANSAR  −", "ARMOUR  −") + dmg : L("TRÄFF  −", "HIT  −") + dmg,
+        big ? "hot" : "dim",
+      );
     }
-    if (kills > 1) {
-      this.score += kills * 50;
-      this.ctx.setHint(kills + L(" robotar i en smäll! +", " robots in one blast! +") + kills * 50);
-    } else if (kills === 1 && !this.bossDown) {
-      this.audio.robotImpact("fire");
-      this.ctx.setHint(L("Robot nedskjuten!", "Robot down!"));
-    }
-    this.renderHud();
+    this.syncHud();
   }
 
-  private kill(e: RailEnemy, byPlayer = true): void {
-    e.alive = false;
-    e.dying = 0.9;
-    // (what the train's own little gun wears down is not the player's score)
-    if (byPlayer) {
-      this.destroyed++;
-      this.score += SCORE[e.kind];
+  private afterImpact(): void {
+    const st = this.boss;
+    if (this.bossHp <= 0) {
+      // it burns out where it stands
+      this.phase = "kill";
+      this.phaseT = 0;
+      this.kills += 1;
+      this.score += 500 + this.ballsLeft * 250;
+      this.audio.collapse();
+      this.callOut(L(st.nameSv, st.nameEn) + L(" FALLER!", " FALLS!"), "hot");
+      this.syncHud();
+      return;
     }
-    this.impacts.burst(this.aimPoint(e, this.tmp2), true);
-    if (e.kind === "boss") {
-      this.bossDown = true;
-      this.audio.podiumFanfare();
-      this.ctx.setHint(L("PORTVAKTEN FALLER! Fri väg till slutstationen!", "THE GATE-KEEPER FALLS! The line to the terminus is clear!"));
+    if (this.ballsLeft <= 0) {
+      // out of balls: it has its blow at the train, and the train is into the tunnel
+      this.phase = "escape";
+      this.phaseT = 0;
+      this.shake.kick(1);
+      this.kick = 1;
+      this.audio.collapse();
+      this.callOut(L(st.nameSv, st.nameEn) + L(" KOMMER UNDAN", " GETS AWAY"), "dim");
+      return;
     }
+    this.beginRush();
   }
 
-  private nameOf(kind: EnemyKind): string {
-    return kind === "drone" ? L("drönaren", "drone") : kind === "tower" ? L("tornet", "tower") : kind === "walker" ? L("gångaren", "walker") : L("Portvakten", "Gate-keeper");
-  }
-
-  private fire(e: RailEnemy): void {
-    const from = this.aimPoint(e, this.tmp).clone();
-    const volleys = e.kind === "boss" ? 3 : 1;
-    for (let i = 0; i < volleys; i++) {
-      const target = new THREE.Vector3((this.rnd() - 0.5) * 2, 2.6, -16 + this.rnd() * 20);
-      const mesh = new THREE.Mesh(this.boltGeo, this.boltMat);
-      mesh.position.copy(from);
-      this.scene.add(mesh);
-      const vel = target.sub(from).normalize().multiplyScalar(e.kind === "boss" ? 34 : 26);
-      this.bolts.push({ mesh, pos: from.clone(), vel, life: 0, checked: false });
+  private leaveStage(): void {
+    if (this.stage + 1 >= RAIL_STAGES.length) {
+      this.finish();
+      return;
     }
-    this.audio.zap();
+    this.phase = "tunnel";
+    this.phaseT = 0;
+    this.swapped = false;
+    this.audio.whistle();
+    this.ctx.setHint(L("Tunnel …", "Tunnel …"));
   }
 
-  private hitTrain(at: THREE.Vector3): void {
-    this.hull = Math.max(0, this.hull - 1);
-    this.impacts.burst(at);
-    this.shake.kick(0.45);
-    this.audio.collapse();
-    this.ctx.setHint(this.hull > 0 ? L("Tåget träffat! Sköldar kvar: ", "The train is hit! Shields left: ") + this.hull : L("Sköldarna är slut!", "The shields are gone!"));
-    this.renderHud();
-    if (this.hull <= 0 && this.phase === "run") this.finish(false);
-  }
-
-  private finish(arrived: boolean): void {
-    if (this.phase === "results") return;
+  private finish(): void {
     this.phase = "results";
-    this.endTimer = 0;
-    const pct = Math.min(100, Math.round((this.dist / TOTAL_M) * 100));
-    if (arrived) {
-      this.score += this.hull * 100 + (this.bossDown ? 500 : 0);
-      this.audio.cheer();
-    }
-    const head = arrived
-      ? this.bossDown ? L("Slutstationen nådd — Portvakten besegrad!", "Terminus reached — the Gate-keeper is beaten!") : L("Slutstationen nådd!", "Terminus reached!")
-      : L("Tåget stoppades efter ", "The train was stopped after ") + pct + " %";
-    this.ctx.showResults(true, L("Robottåget: ", "Robot Train: ") + head + " · " + this.destroyed + L(" robotar · ", " robots · ") + this.score + L(" poäng", " points"));
+    this.phaseT = 0;
+    this.ctx.setHint("");
+    this.hud?.root.classList.add("done"); // the read-outs go; the picture stays, dimmed, behind the result
+    this.audio.podiumFanfare();
+    this.ctx.showResults(
+      true,
+      L("Robottåget: ", "Robot Train: ") + this.kills + "/" + RAIL_STAGES.length + L(" maskiner nedkämpade · ", " machines brought down · ") + this.score + L(" poäng", " points"),
+    );
     this.ctx.setChoice({
       left: t("common.playAgain"),
       right: t("common.menu"),
-      prompt: L("Vänster för att köra igen · Höger för meny", "Left to ride again · Right for menu"),
+      prompt: L("Vänster: Spela igen · Höger: Meny", "Left: Play again · Right: Menu"),
       onLeft: () => this.restart(),
       onRight: () => this.ctx.enterWorld(),
       onStraightDouble: () => this.ctx.enterWorld(),
     });
-    this.renderHud();
+  }
+
+  /** Where the ball is, k of the way from the roof to the point it was sent at. */
+  private ballAt(k: number, out: THREE.Vector3): THREE.Vector3 {
+    out.lerpVectors(BALL_HOME, this.shotTo, k);
+    out.y += Math.sin(k * Math.PI) * 1.5;
+    return out;
   }
 
   update(dt: number): void {
-    dt = Math.min(dt, 0.05);
-    this.time += dt;
-    this.impacts.update(dt);
-    this.shake.update(dt);
-    const rolling = this.phase === "run" || (this.phase === "results" && this.hull > 0);
-    const speed = rolling ? TRAIN_SPEED * (this.phase === "results" ? Math.max(0, 1 - this.endTimer / 3) : 1) : 0;
-    if (this.phase === "results") this.endTimer += dt;
-    if (this.phase === "run") this.dist += speed * dt;
+    const real = Math.min(dt, 0.05);
+    this.clock += real;
+    this.phaseT += real;
+    const st = this.boss;
+    const u = this.plateMat.uniforms;
 
-    // zone: colour of the land, the haze, what stands beside the line
-    const zone = zoneIndex(this.dist);
-    if (zone !== this.lastZone) {
-      this.lastZone = zone;
-      if (this.dist > 1 && this.phase === "run") {
-        this.ctx.setHint(L("Nu: ", "Now: ") + L(ZONES[zone].sv, ZONES[zone].en));
-        this.audio.whistle();
-      }
-      this.renderHud();
-    }
-    const zc = ZONES[zone];
-    this.groundMat.color.lerp(this.tmpColor.setHex(zc.ground), 1 - Math.exp(-1.2 * dt));
-    this.fog.color.lerp(this.tmpColor.setHex(zc.fog), 1 - Math.exp(-1.2 * dt));
-
-    // the world slides past
-    const travelled = this.dist;
-    for (const s of this.scenery) {
-      const z = ((s.z0 + travelled) % s.span + s.span) % s.span - (s.span - 40);
-      s.obj.position.z = z;
-      // each stretch of line shows its own things: a piece changes over when it comes round again,
-      // far ahead in the haze
-      if (z < s.lastZ - 100) s.obj.visible = s.zone === zone;
-      s.lastZ = z;
-    }
-    const off = travelled % 1.2;
-    for (let i = 0; i < 260; i++) {
-      this.dummy.position.set(0, 0.36, 22 - i * 1.2 + off);
-      this.dummy.updateMatrix();
-      this.sleepers.setMatrixAt(i, this.dummy.matrix);
-    }
-    this.sleepers.instanceMatrix.needsUpdate = true;
-    for (const c of this.train.children) if (c.userData.wheel) c.rotation.x -= (speed / 0.62) * dt;
-    this.train.position.y = Math.sin(this.time * 9) * 0.03 * (speed / TRAIN_SPEED);
-    this.smoke.forEach((p, i) => {
-      const life = (this.time * 0.5 + i / this.smoke.length) % 1;
-      // (drifts off to one side so it never hangs between the player and the robots)
-      p.position.set(-life * 9 + Math.sin(i * 2.1) * life, 5.6 + life * 6, -20.2 + life * (6 + speed * 1.2));
-      p.scale.setScalar(0.5 + life * 1.8);
-      (p.material as THREE.MeshStandardMaterial).opacity = 0.42 * (1 - life);
-    });
-
-    if (this.phase === "run") {
-      while (this.nextSpawn < this.schedule.length && this.schedule[this.nextSpawn].at <= this.dist) this.spawn(this.schedule[this.nextSpawn++]);
-      if (this.dist >= TOTAL_M) this.finish(true);
-    }
-
-    this.updateEnemies(dt, speed);
-    this.updateBolts(dt);
-    this.updateBall(dt);
-    this.updateGun(dt);
-
-    if (this.blastTimer > 0) {
-      this.blastTimer -= dt;
-      const k = 1 - Math.max(0, this.blastTimer) / 0.45;
-      this.blast.scale.setScalar(this.blastRadius * (0.25 + 0.75 * k));
-      (this.blast.material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - k);
-      if (this.blastTimer <= 0) this.blast.visible = false;
-    }
-
-    // the view from above the last wagon, leaning a little into where the action is
-    let lookX = 0;
-    let n = 0;
-    for (const e of this.enemies) {
-      if (e.alive && e.pos.z > -150 && e.pos.z < 0) {
-        lookX += e.pos.x;
-        n++;
-      }
-    }
-    lookX = n ? Math.max(-9, Math.min(9, (lookX / n) * 0.35)) : 0;
-    this.camLook += (lookX - this.camLook) * (1 - Math.exp(-1.6 * dt));
-    this.camera.position.set(this.camLook * 0.25, 10.5, 15.5);
-    this.camera.lookAt(this.camLook, 5.2, -46);
-  }
-
-  private camLook = 0;
-  private readonly tmpColor = new THREE.Color();
-
-  private updateEnemies(dt: number, speed: number): void {
-    for (let i = this.enemies.length - 1; i >= 0; i--) {
-      const e = this.enemies[i];
-      e.age += dt;
-      if (!e.alive) {
-        // falls behind, tumbling
-        e.dying -= dt;
-        e.pos.z += speed * dt * 0.8;
-        e.pos.y -= dt * (e.kind === "drone" ? 9 : 2);
-        e.group.rotation.x += dt * 2.2;
-        e.group.rotation.z += dt * 1.4;
-        e.group.scale.setScalar(Math.max(0.01, e.dying / 0.9));
-        e.group.position.copy(e.pos);
-        if (e.dying <= 0) {
-          this.scene.remove(e.group);
-          disposeObject3D(e.group);
-          this.enemies.splice(i, 1);
-        }
-        continue;
-      }
-      if (e.kind === "tower") {
-        // stands by the line: the train comes to it and leaves it behind
-        e.pos.z += speed * dt;
-        if (e.pos.z > -100 && e.fireIn > 50) e.fireIn = this.kids ? 3.4 : 2.4;
-        if (e.pos.z > 26) {
-          this.scene.remove(e.group);
-          disposeObject3D(e.group);
-          this.enemies.splice(i, 1);
-          continue;
-        }
-      } else {
-        // keeps pace with the train, closing in on its station beside it
-        const k = 1 - Math.exp(-(e.kind === "boss" ? 0.35 : 0.5) * dt);
-        e.pos.lerp(e.station, k);
-        if (e.kind === "drone") {
-          e.pos.y += Math.sin(e.age * 1.7 + i) * 0.02;
-          e.pos.x += Math.cos(e.age * 0.9 + i * 2) * 0.03;
-          e.group.rotation.z = Math.sin(e.age * 1.3) * 0.15;
-          for (const c of e.group.children) if (c.userData.rotor) c.rotation.y += dt * 40;
-        } else if (e.kind === "walker") {
-          const stride = Math.sin(e.age * 3.2);
-          e.legs[0].rotation.x = stride * 0.5;
-          e.legs[1].rotation.x = -stride * 0.5;
-          e.group.position.y = Math.abs(Math.cos(e.age * 3.2)) * 0.5;
-        } else {
-          for (const c of e.group.children) if (c.userData.fist) c.position.y = 17 + Math.sin(e.age * 1.4 + (c.userData.fist as number)) * 2.5;
-        }
-      }
-      e.group.position.x = e.pos.x;
-      e.group.position.z = e.pos.z;
-      if (e.kind !== "walker") e.group.position.y = e.pos.y;
-      // face the train
-      e.group.rotation.y = e.kind === "boss" ? 0 : Math.atan2(-e.pos.x, -(e.pos.z + 6));
-
-      // the eye glows before a shot: that is the warning
-      if (this.phase !== "run") continue;
-      e.fireIn -= dt;
-      const warn = 1.5;
-      if (e.fireIn <= warn && e.charge === 0 && e.fireIn > 0) e.charge = 0.001;
-      if (e.charge > 0) {
-        e.charge = Math.min(1, 1 - e.fireIn / warn);
-        e.eye.scale.setScalar(1 + e.charge * 1.4);
-        (e.eye.material as THREE.MeshBasicMaterial).color.setRGB(1, 0.25 + e.charge * 0.75, 0.2 + e.charge * 0.6);
-      }
-      if (e.fireIn <= 0) {
-        this.fire(e);
-        e.charge = 0;
-        e.eye.scale.setScalar(1);
-        (e.eye.material as THREE.MeshBasicMaterial).color.setHex(0xff3b2f);
-        e.fireIn = e.kind === "tower" ? 4.2 : e.kind === "boss" ? 8 : e.kind === "walker" ? 9 : this.kids ? 14 : 11;
-      }
-    }
-  }
-
-  private updateBolts(dt: number): void {
-    for (let i = this.bolts.length - 1; i >= 0; i--) {
-      const b = this.bolts[i];
-      b.life += dt;
-      b.pos.addScaledVector(b.vel, dt);
-      b.mesh.position.copy(b.pos);
-      b.mesh.scale.setScalar(1 + Math.sin(b.life * 30) * 0.2);
-      const toTrain = Math.hypot(b.pos.x, b.pos.z + 6);
-      // the train's own gun gets some of them
-      if (!b.checked && toTrain < 30) {
-        b.checked = true;
-        if (this.rnd() < (this.kids ? 0.6 : 0.35)) {
-          this.showTracer(b.pos);
-          this.impacts.burst(b.pos);
-          this.scene.remove(b.mesh);
-          this.bolts.splice(i, 1);
-          continue;
-        }
-      }
-      if (toTrain < 3.2 || b.pos.y < 0.4 || b.life > 12) {
-        if (toTrain < 3.2 && this.phase === "run") this.hitTrain(b.pos);
-        this.scene.remove(b.mesh);
-        this.bolts.splice(i, 1);
-      }
-    }
-  }
-
-  private updateBall(dt: number): void {
-    if (!this.ballActive) return;
-    this.ballLife += dt;
-    const target = this.ballTarget && this.ballTarget.alive ? this.ballTarget : null;
-    if (target) {
-      // steer towards the robot the shot pointed at
-      const to = this.aimPoint(target, this.tmp).sub(this.ball.position);
-      const d = to.length();
-      const speed = this.ballVel.length();
-      to.normalize().multiplyScalar(speed);
-      this.ballVel.lerp(to, 1 - Math.exp(-5.5 * dt));
-      this.ballVel.setLength(speed);
-      if (d < 2.5 + target.radius * 0.6) {
-        this.explode(this.ball.position.clone());
-        return;
-      }
+    // how fast time runs, how hard the picture is pushed in and smeared
+    let wantTime = 1;
+    let wantZoom = 1.05;
+    let wantBlur = 0.2;
+    if (this.phase === "rush") {
+      const land = smooth(clamp((this.rushU - 0.76) / 0.24, 0, 1));
+      wantTime = 1 - land * (1 - SLOW);
+      wantZoom = 1.05 - land * 0.045;
+      wantBlur = 0.2 * (1 - land) + 0.012;
+    } else if (this.phase === "aim") {
+      wantTime = SLOW;
+      wantZoom = 1.005 + Math.min(this.phaseT, 30) * 0.001; // it comes slowly nearer
+      wantBlur = 0.012;
+    } else if (this.phase === "shot" || this.phase === "impact") {
+      wantTime = this.phase === "shot" ? 0.1 : 0.14;
+      wantZoom = this.zoom;
+      wantBlur = 0.012;
+    } else if (this.phase === "kill") {
+      wantTime = 0.3;
+      wantZoom = 1.04;
+      wantBlur = 0.03;
+    } else if (this.phase === "escape") {
+      wantTime = 0.7;
+      wantZoom = 1.05;
+      wantBlur = 0.12;
+    } else if (this.phase === "tunnel") {
+      wantZoom = 1.06;
+      wantBlur = 0.26;
     } else {
-      this.ballVel.y -= 9.81 * 0.7 * dt;
+      wantTime = 0.25;
+      wantZoom = 1.03;
+      wantBlur = 0.03;
     }
-    this.ball.position.addScaledVector(this.ballVel, dt);
-    if (this.ball.position.y < 0.5 || this.ballLife > 4.5 || this.ball.position.z < -420) {
-      this.ball.position.y = Math.max(0.5, this.ball.position.y);
-      this.explode(this.ball.position.clone());
-    }
-  }
+    this.timeScale += (wantTime - this.timeScale) * Math.min(1, real * 5);
+    this.zoom += (wantZoom - this.zoom) * Math.min(1, real * 3.5);
+    this.blur += (wantBlur - this.blur) * Math.min(1, real * 5);
+    const ts = this.timeScale;
+    const speedK = clamp(ts, 0, 1);
+    this.kick = Math.max(0, this.kick - real * 2.6);
+    this.hitGlow = Math.max(0, this.hitGlow - real * 2.2);
 
-  /** The little gun on the last wagon: keeps the screen alive and nibbles at whatever is nearest. */
-  private updateGun(dt: number): void {
-    if (this.tracerTimer > 0) {
-      this.tracerTimer -= dt;
-      if (this.tracerTimer <= 0) this.tracer.visible = false;
-    }
-    if (this.phase !== "run") return;
-    this.gunIn -= dt;
-    if (this.gunIn > 0) return;
-    this.gunIn = 0.55;
-    let near: RailEnemy | null = null;
-    let best = 150;
-    for (const e of this.enemies) {
-      if (!e.alive || e.kind === "boss") continue;
-      const d = Math.hypot(e.pos.x, e.pos.z);
-      if (d < best) {
-        best = d;
-        near = e;
+    // ---- what happens
+    if (this.phase === "rush") {
+      this.rushU = Math.min(1, this.rushU + real / this.rushSpan);
+      if (this.rushU >= 1) {
+        this.audio.whoosh(0.5);
+        this.beginAim();
+      }
+    } else if (this.phase === "shot") {
+      const k = clamp(this.phaseT / 0.85, 0, 1);
+      this.platePoint(this.shotPx[0], this.shotPx[1], this.shotTo, 0.5);
+      this.ballAt(k, this.ball.position);
+      this.ball.rotation.x -= real * 26;
+      // (the ball is drawn larger the farther it has flown, or it would be a speck by the time it strikes)
+      this.ball.scale.setScalar((1 + k * 1.5) * (this.shotHit === "miss" ? 1 - smooth(clamp((k - 0.55) / 0.45, 0, 1)) * 0.8 : 1));
+      this.drawTrail(k);
+      if (k >= 1) this.strike();
+    } else if (this.phase === "impact") {
+      if (this.phaseT >= 0.95) this.afterImpact();
+    } else if (this.phase === "kill") {
+      this.burn = clamp(this.phaseT / 1.9, 0, 1);
+      if (this.phaseT < 2.1 && Math.floor(this.phaseT / 0.11) !== Math.floor((this.phaseT - real) / 0.11)) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * 0.55;
+        const at = this.platePoint(st.body.x + Math.cos(a) * st.body.rx * d, st.body.y + Math.sin(a) * st.body.ry * d, new THREE.Vector3(), 0.6);
+        const size = 16 + Math.random() * 14;
+        this.flash(at, size, Math.random() < 0.5 ? 0xff9a2a : 0xff6a1a, 0.55);
+        this.flash(at, size * 0.5, 0xfff2c8, 0.32);
+        this.fx.burstSparks(at, 0xffc21a, 36);
+        this.shake.kick(0.4);
+        this.kick = Math.max(this.kick, 0.5);
+        if (Math.floor(this.phaseT / 0.11) % 3 === 0) this.audio.explode();
+      }
+      if (this.phaseT >= 2.7) this.leaveStage();
+    } else if (this.phase === "escape") {
+      if (this.phaseT >= 1.6) this.leaveStage();
+    } else if (this.phase === "tunnel") {
+      // dark for a breath (a tunnel), and out into the next stretch
+      if (!this.swapped && this.phaseT >= 0.6) {
+        this.swapped = true;
+        this.enterStage(this.stage + 1);
+        this.phase = "tunnel";
+        this.phaseT = 0.6;
+      }
+      if (this.swapped && this.phaseT >= 1.2) {
+        this.phase = "rush";
+        this.phaseT = 0;
       }
     }
-    if (!near) return;
-    this.showTracer(this.aimPoint(near, this.tmp));
-    near.hp -= 0.012;
-    if (near.hp <= 0) this.kill(near, false);
+
+    // ---- the picture
+    const buzz = speedK * 0.0016;
+    const cam = this.shake.update(real);
+    (u.uShake.value as THREE.Vector2).set(Math.sin(this.clock * 61) * buzz, Math.cos(this.clock * 53) * buzz);
+    // the machine's own movement: thrown about at speed, a slow breath at a station, a jolt when it is hit
+    (u.uSway.value as THREE.Vector2).set(
+      Math.sin(this.clock * 2.7) * 0.006 * speedK + Math.sin(this.clock * 0.9) * 0.0012,
+      Math.sin(this.clock * 6.1) * 0.006 * speedK + Math.sin(this.clock * 1.3) * 0.004 * (1 - speedK) + this.kick * 0.012,
+    );
+    u.uZoom.value = this.zoom + this.kick * 0.02;
+    u.uBlur.value = this.blur + this.kick * 0.025;
+    u.uHit.value = this.hitGlow;
+    u.uBurn.value = this.burn;
+    u.uSlow.value = 1 - speedK;
+    u.uTime.value = this.clock % 100;
+    this.camera.position.set(clamp(cam.x * 2.4, -0.5, 0.5), clamp(cam.y * 2.4, -0.5, 0.5), 0);
+
+    // the targets: a glow that beats, and a ring that closes on each while there is a shot to take
+    this.aimK += ((this.phase === "aim" ? 1 : 0) - this.aimK) * Math.min(1, real * (this.phase === "aim" ? 3 : 8));
+    const upp = this.unitPerPx;
+    st.targets.forEach((tg, i) => {
+      const ring = this.rings[i];
+      if (!ring) return;
+      this.platePoint(tg.x, tg.y, ring.halo.position, 0.2);
+      ring.lock.position.copy(ring.halo.position);
+      ring.halo.scale.setScalar(tg.r * 3 * upp);
+      ring.lock.scale.setScalar(tg.r * 2.42 * upp * (1.7 - 0.7 * smooth(clamp(this.aimK, 0, 1))));
+      ring.lock.rotation.z = this.clock * 0.5 * (i % 2 ? -1 : 1);
+      (ring.halo.material as THREE.MeshBasicMaterial).opacity = this.aimK * (0.2 + 0.14 * Math.sin(this.clock * 5.2 + i));
+      (ring.lock.material as THREE.MeshBasicMaterial).opacity = this.aimK * 0.95;
+    });
+    for (const s of this.scorches) {
+      this.platePoint(s.x, s.y, s.mesh.position, 0.3);
+      s.mesh.scale.setScalar((s.mesh.userData.size as number) * upp);
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = 0.92 * (1 - this.burn);
+    }
+    for (const f of this.flashes) {
+      if (f.life <= 0) continue;
+      f.life -= real;
+      const k = clamp(f.life / f.span, 0, 1);
+      f.mat.opacity = k * k;
+      f.mesh.scale.setScalar(f.size * (0.45 + 0.55 * (1 - k)));
+      if (f.life <= 0) f.mesh.visible = false;
+    }
+    // a hurt machine smokes from where it was struck
+    if (this.scorches.length && this.bossHp < st.hpMax * 0.7 && this.phase !== "tunnel" && this.phase !== "results") {
+      this.smokeT -= real * Math.max(ts, 0.3);
+      if (this.smokeT <= 0) {
+        this.smokeT = 0.12;
+        const s = this.scorches[Math.floor(Math.random() * this.scorches.length)];
+        this.fx.emitSteam(this.platePoint(s.x, s.y, new THREE.Vector3(), 0.7), 0x30303a, 1);
+      }
+    }
+    // the trail lingers a moment after the ball has struck
+    if (this.phase !== "shot") this.trailFade = Math.max(0, this.trailFade - real * 2.4);
+    (this.trail.material as THREE.MeshBasicMaterial).opacity = this.trailFade * 0.9;
+
+    // what is in the air
+    const mo = st.motes;
+    const rush = 70 * ts;
+    const fall = mo.fall * Math.max(ts, 0.02);
+    const tail = Math.max(0.05, rush * 0.045);
+    for (let i = 0; i < mo.count; i++) {
+      const o = i * 3;
+      let x = this.moteSeed[o];
+      let y = this.moteSeed[o + 1] - fall * real;
+      let z = this.moteSeed[o + 2] + rush * real * (0.55 + (i % 7) * 0.1);
+      if (z > -1.2) {
+        z -= PLATE_Z - 3;
+        x = (Math.random() - 0.5) * 30;
+      }
+      if (y < -9) y += 18;
+      else if (y > 9) y -= 18;
+      this.moteSeed[o] = x;
+      this.moteSeed[o + 1] = y;
+      this.moteSeed[o + 2] = z;
+      const p = i * 6;
+      this.motePos[p] = x;
+      this.motePos[p + 1] = y;
+      this.motePos[p + 2] = z;
+      this.motePos[p + 3] = x;
+      this.motePos[p + 4] = y + (mo.fall > 0 ? 0.16 : 0) + fall * 0.045;
+      this.motePos[p + 5] = z - tail;
+    }
+    (this.motes.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    (this.motes.material as THREE.LineBasicMaterial).opacity = mo.opacity * (0.5 + 0.5 * speedK);
+
+    this.fx.update(real * Math.max(ts * 2.2, 0.4));
+
+    // ---- read-outs
+    const h = this.hud;
+    if (h) {
+      h.veil.style.opacity = String(clamp((1 - ts) * 0.9, 0, 0.9));
+      const kmh = Math.round(KMH * clamp(ts, 0, 1));
+      if (kmh !== this.lastSpeed) {
+        this.lastSpeed = kmh;
+        h.speed.textContent = kmh + " km/h";
+      }
+      if (this.callT > 0) {
+        this.callT -= real;
+        if (this.callT <= 0) h.call.className = "rail2-call";
+      }
+      const dark = this.phase === "tunnel" ? 1 - Math.abs(this.phaseT - 0.6) / 0.6 : 0;
+      h.dark.style.opacity = String(clamp(dark * 1.7, 0, 1));
+      // beaten: the picture goes out in a white glare
+      const white = this.phase === "kill" ? smooth(clamp((this.phaseT - 2.1) / 0.5, 0, 1)) : this.phase === "tunnel" && !this.swapped ? 1 - clamp(this.phaseT / 0.5, 0, 1) : 0;
+      h.white.style.opacity = String(white);
+    }
   }
 
-  private showTracer(to: THREE.Vector3): void {
-    const from = this.tmp2.set(0, 4.2, 3.2);
-    const len = from.distanceTo(to);
-    this.tracer.position.copy(from).lerp(to, 0.5);
-    this.tracer.scale.set(1, len, 1);
-    this.tracer.lookAt(to);
-    this.tracer.rotateX(Math.PI / 2);
-    this.tracer.visible = true;
-    this.tracerTimer = 0.07;
+  /** The trail: a beam from the roof to the ball along the way it has come. It runs up the screen, so its width lies across. */
+  private drawTrail(k: number): void {
+    const n = this.trailPos.length / 6;
+    const a = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      // (it comes up from under the edge of the screen, through where the ball lay)
+      const f = Math.max(0, (i - 1) / (n - 2));
+      if (i === 0) a.set(BALL_HOME.x, BALL_HOME.y - 1.6, BALL_HOME.z + 0.4);
+      else this.ballAt(k * f, a);
+      // (drawn wider the farther off it is, like the ball, or it would thin to a hair)
+      const w = 0.34 * (1 + k * f * 1.2);
+      const o = i * 6;
+      this.trailPos[o] = a.x - w;
+      this.trailPos[o + 1] = a.y;
+      this.trailPos[o + 2] = a.z;
+      this.trailPos[o + 3] = a.x + w;
+      this.trailPos[o + 4] = a.y;
+      this.trailPos[o + 5] = a.z;
+    }
+    (this.trail.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
   }
-
-  private renderHud(): void {
-    if (!this.hudEl) return;
-    const zone = ZONES[zoneIndex(this.dist)];
-    const pct = Math.min(100, (this.dist / TOTAL_M) * 100);
-    let shields = "";
-    for (let i = 0; i < this.hullMax; i++) shields += `<i class="${i < this.hull ? "on" : ""}"></i>`;
-    this.hudEl.innerHTML =
-      `<div class="rail-hud-zone">${L(zone.sv, zone.en)}</div>` +
-      `<div class="rail-hud-bar"><b style="width:${pct.toFixed(1)}%"></b></div>` +
-      `<div class="rail-hud-row"><span class="rail-hud-shields">${shields}</span><span class="rail-hud-score">${this.score} ${L("p", "pts")}</span></div>`;
-  }
-
-  private hudClock = 0;
 
   render(renderer: THREE.WebGLRenderer): void {
-    this.aaa.ensure(renderer);
-    this.hudClock++;
-    if (this.hudClock % 20 === 0 && this.phase === "run") this.renderHud();
-    const off = this.shake.offset;
-    this.camera.position.add(off);
     renderer.render(this.scene, this.camera);
-    this.camera.position.sub(off);
   }
 
   resize(width: number, height: number): void {
     this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix();
+    this.fitPlate();
   }
 
   dispose(): void {
-    this.hudEl?.remove();
-    this.aaa.dispose();
-    this.boltGeo.dispose();
-    this.boltMat.dispose();
+    this.hud?.root.remove();
+    this.hud = null;
+    this.clearScorches();
+    for (const tex of this.plates) tex.dispose();
+    this.fx.dispose();
     disposeObject3D(this.scene);
   }
 }

@@ -80,7 +80,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   train: {
     name: "Robot Train",
-    tagline: "The train rolls the whole way — drones, gun towers and walkers attack, and every shot you hit is a shot back",
+    tagline: "A duel on the roof at 350 km/h — time slows at every station, and you get one swing at the target on the machine",
   },
   robotfaltet: {
     name: "Robot Field",
