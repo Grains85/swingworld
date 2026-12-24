@@ -35,6 +35,7 @@ export type ChoiceView = {
 
 export class Overlay {
   private readonly root: HTMLElement;
+  private readonly loaderEl: HTMLElement;
   private hintEl!: HTMLElement;
   private startEl!: HTMLElement;
   private hudEl!: HTMLElement;
@@ -162,6 +163,21 @@ export class Overlay {
           <span class="sign-label" data-game-back-label>Meny</span>
         </button>
     `;
+
+    // The loading page for a golf course: over everything (menus included) while the course is built
+    // and warmed up, so the course is the next thing seen, complete.
+    this.loaderEl = document.createElement("div");
+    this.loaderEl.className = "course-loader hidden";
+    this.loaderEl.innerHTML = `
+      <div class="course-loader-art" data-cl-art></div>
+      <div class="course-loader-shade"></div>
+      <div class="course-loader-card">
+        <div class="course-loader-kicker" data-cl-kicker></div>
+        <div class="course-loader-title" data-cl-title></div>
+        <div class="course-loader-bar"><i data-cl-fill></i></div>
+        <div class="course-loader-step" data-cl-step></div>
+      </div>`;
+    document.body.appendChild(this.loaderEl);
 
     this.world = new WorldMenu(this.root, {
       onSelectChoice: (index) => handlers.onMenuChoice?.(index),
@@ -502,6 +518,39 @@ export class Overlay {
   // -------------------------------------------------------------------------
   private frame: { title: string; sub: string; mark: string } | null = null;
   private turnTimer: number | null = null;
+
+  /** The loading page: shown at once when a course is chosen, with what is being done and how far it has come. */
+  showCourseLoading(info: { title: string; art?: string; kicker: string; step: string; progress: number }): void {
+    const q = (sel: string) => this.loaderEl.querySelector<HTMLElement>(sel);
+    const art = q("[data-cl-art]");
+    if (art) art.style.backgroundImage = info.art ? 'url("' + info.art + '")' : "";
+    const title = q("[data-cl-title]");
+    if (title) title.textContent = info.title;
+    const kicker = q("[data-cl-kicker]");
+    if (kicker) kicker.textContent = info.kicker;
+    this.loaderEl.classList.remove("hidden", "leaving");
+    this.setCourseLoading(info.progress, info.step);
+  }
+
+  setCourseLoading(progress: number, step?: string): void {
+    const fill = this.loaderEl.querySelector<HTMLElement>("[data-cl-fill]");
+    if (fill) fill.style.width = Math.round(Math.max(0, Math.min(1, progress)) * 100) + "%";
+    if (step !== undefined) {
+      const el = this.loaderEl.querySelector<HTMLElement>("[data-cl-step]");
+      if (el) el.textContent = step;
+    }
+  }
+
+  hideCourseLoading(): void {
+    if (this.loaderEl.classList.contains("hidden")) return;
+    this.setCourseLoading(1);
+    this.loaderEl.classList.add("leaving");
+    window.setTimeout(() => this.loaderEl.classList.add("hidden"), 280);
+  }
+
+  get courseLoadingShown(): boolean {
+    return !this.loaderEl.classList.contains("hidden");
+  }
 
   /** Show the shared frame for a game (null: the game has its own, as golf does). */
   setGameFrame(frame: { title: string; sub: string; mark: string } | null): void {

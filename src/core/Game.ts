@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { PlayableModeId } from "../catalog/types";
 import { WORLD_CATALOG } from "../catalog/world";
 import { localizeGame, localizeGroup } from "../i18n/catalog";
+import { getCardArtUrl } from "../ui/menuArtwork";
 import { getLocale, L, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { MenuMode } from "../modes/menu/MenuMode";
 import { herd, type PonyChoice } from "../modes/pony/herd";
@@ -40,6 +41,13 @@ export class Game {
   private assets: HorseAssets | null = null;
   private mode: GameMode | null = null;
   private last = performance.now();
+  private loadToken = 0;
+  /** True between a course being made and its first hole being laid out: nothing is drawn or stepped yet. */
+  private building = false;
+  /** A course being drawn under its loading page (see loadCourse). */
+  private warm: { frames: number; calm: number; since: number } | null = null;
+  /** True while pictures and other files are still coming in. */
+  private assetsLoading = false;
   private raf = 0;
   private started = false;
   private choice: ChoiceSpec | null = null;
@@ -61,6 +69,23 @@ export class Game {
     this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap; // (three r188 has no soft PCF: asking for it only logs a warning and gives this)
+    {
+      const manager = THREE.DefaultLoadingManager;
+      const onStart = manager.onStart;
+      const onLoad = manager.onLoad;
+      const onError = manager.onError;
+      manager.onStart = (...args) => {
+        this.assetsLoading = true;
+        onStart?.(...args);
+      };
+      manager.onLoad = () => {
+        this.assetsLoading = false;
+        onLoad?.();
+      };
+      manager.onError = (url) => {
+        onError?.(url);
+      };
+    }
     this.post = createPostPipeline(this.renderer);
     if (this.post) {
       const rawRender = this.renderer.render.bind(this.renderer);
@@ -104,7 +129,7 @@ export class Game {
       onPlayAgain: () => this.restartMode(),
       onPointer: (clientX, side) => this.firePointer(clientX, side),
       onMenuChoice: (index) => this.selectMenuChoice(index),
-      onLaunchMode: (modeId) => this.enter(modeId),
+      onLaunchMode: (modeId) => this.launch(modeId),
     });
 
     this.input = new KeyboardControls(this.bus, {
@@ -286,7 +311,7 @@ export class Game {
     };
   }
 
-  private enter(id: ModeId): void {
+  private enter(id: ModeId, startNow = true): void {
     if (!this.assets) return;
     this.audio.stopAll?.();
     this.mode?.dispose();
@@ -301,6 +326,11 @@ export class Game {
     this.audio.unlock();
 
     if (id === "menu") {
+      // (leaving while a course was loading: the loading page goes with it)
+      this.loadToken += 1;
+      this.warm = null;
+      this.building = false;
+      if (this.overlay.courseLoadingShown === true) this.overlay.hideCourseLoading();
       this.overlay.hidePonyStage?.();
       this.mode = new MenuMode();
       this.overlay.setTheme("menu", "menu");
@@ -332,6 +362,7 @@ export class Game {
         mark: localizeGame(def).name.trim().charAt(0).toUpperCase(),
       });
     }
+    if (!startNow) return;
     this.mode.start();
     this.resize();
   }
@@ -479,6 +510,7 @@ export class Game {
   }
 
   private onImpact(event: ShotImpactEvent): void {
+    if (this.building || this.warm) return;
     this.mode?.onImpact(event);
     if (this.inWorldMenu) {
       if (this.menuLock) return;
@@ -495,6 +527,7 @@ export class Game {
   }
 
   private onShot(event: ShotEvent): void {
+    if (this.warm || this.overlay.courseLoadingShown === true) return; // nothing is played under the loading page
     const scaled: ShotEvent = { ...applyPlayerProfileToShot(event), rawBallSpeedMs: event.ballSpeedMs };
     if (this.inWorldMenu) {
       this.resolveMenuShot({ ...scaled, direction: event.direction, side: event.side });
@@ -532,6 +565,12 @@ export class Game {
     if (!chosen) return;
     const pick = this.navigator.onChoice(clamped);
     const side: "left" | "right" = clamped < view.choices.length / 2 ? "left" : "right";
+    // A golf course goes straight to its loading page: no moment back in the list of courses first.
+    if (pick.type === "game" && pick.game.group === "fantasy-golf" && this.overlay.courseLoadingShown === false) {
+      this.audio.choose();
+      this.startRegisteredGame(pick.game.id);
+      return;
+    }
     this.menuLock = true;
     this.choiceLock = true;
     this.overlay.world?.flashChoiceIndex?.(clamped);
@@ -641,12 +680,69 @@ export class Game {
     this.inWorldMenu = false;
     this.menuLock = false;
     this.choice = null;
-    const mode = WORLD_CATALOG.games[id]?.mode;
+    const def = WORLD_CATALOG.games[id];
+    const mode = def?.mode;
     if (mode) {
-      this.enter(mode);
+      this.launch(mode);
       return;
     }
     this.enterWorld();
+  }
+
+  /** Start a game: a golf course behind its loading page, anything else at once. */
+  private launch(mode: ModeId): void {
+    const def = WORLD_CATALOG.games[mode];
+    // (the page must really be there to show: a headless run has none, and starts the course directly)
+    if (def && def.group === "fantasy-golf" && this.overlay.courseLoadingShown === false) this.loadCourse(mode, localizeGame(def).name, def.id);
+    else this.enter(mode);
+  }
+
+  /**
+   * A golf course is started behind a loading page: the page is up before anything is built, the
+   * course is built and its first frames are drawn under it (shaders compiled, textures in, pictures
+   * loaded), and only then is it taken away — so the course is the next thing seen, and complete.
+   */
+  private loadCourse(mode: ModeId, name: string, id: string): void {
+    this.overlay.showCourseLoading({
+      title: name,
+      art: getCardArtUrl(id),
+      kicker: L("LADDAR BANAN", "LOADING THE COURSE"),
+      step: L("Bygger banan …", "Building the course …"),
+      progress: 0.08,
+    });
+    const token = ++this.loadToken;
+    this.warm = null;
+    // (a moment for the page to be painted before the build holds the browser)
+    window.setTimeout(() => {
+      if (token !== this.loadToken) return;
+      // the course itself, then its first hole — the page says which, between the two
+      this.building = true;
+      this.enter(mode, false);
+      this.overlay.setCourseLoading(0.34, L("Lägger ut första hålet …", "Laying out the first hole …"));
+      window.setTimeout(() => {
+        if (token !== this.loadToken) return;
+        this.mode?.start();
+        this.resize();
+        this.building = false;
+        this.overlay.setCourseLoading(0.6, L("Värmer upp grafiken …", "Warming up the graphics …"));
+        this.warm = { frames: 0, calm: 0, since: performance.now() };
+      }, 40);
+    }, 60);
+  }
+
+  /** One frame of the course drawn under the loading page; the page goes when the frames have settled and nothing is still coming in. */
+  private warmFrame(frameMs: number): void {
+    const w = this.warm;
+    if (!w) return;
+    w.frames += 1;
+    w.calm = frameMs < 45 ? w.calm + 1 : 0;
+    const waited = performance.now() - w.since;
+    this.overlay.setCourseLoading(0.6 + 0.4 * Math.min(1, Math.max(w.frames / 12, waited / 5000)));
+    const settled = w.frames >= 8 && w.calm >= 5 && !this.assetsLoading;
+    if (settled || waited > 5000) {
+      this.warm = null;
+      this.overlay.hideCourseLoading();
+    }
   }
 
   private resolveChoice(event: ShotEvent): void {
@@ -742,7 +838,7 @@ export class Game {
     const now = performance.now();
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
-    if (!this.mode) return;
+    if (!this.mode || this.building) return;
     const gates = this.choice || this.inWorldMenu
       ? { ready: true, shot: true }
       : this.started
@@ -752,6 +848,7 @@ export class Game {
     this.input.update(dt);
     this.mode.update(dt);
     this.mode.render(this.renderer);
+    if (this.warm) this.warmFrame(performance.now() - now + 0); // (how long this frame took to make)
   };
 
   private resize = (): void => {

@@ -2973,3 +2973,68 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 
 /* Trädgårdskriget (the board game): the turn's call-out stays on one line, above the board */
 [data-mode="tradgardskriget"] .hint { max-width: min(1280px, 66vw); white-space: nowrap; top: 12px; padding: 8px 20px; }
+
+/* The loading page for a golf course */
+.course-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  background: #0b141c;
+  opacity: 1;
+  transition: opacity 260ms ease;
+}
+.course-loader.hidden { display: none; }
+.course-loader.leaving { opacity: 0; pointer-events: none; }
+.course-loader-art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  transform: scale(1.04);
+}
+.course-loader-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 14, 20, 0.25) 0%, rgba(8, 14, 20, 0.35) 45%, rgba(8, 14, 20, 0.92) 100%);
+}
+.course-loader-card {
+  position: relative;
+  width: min(760px, 70vw);
+  margin: 0 0 7vh 6vw;
+  color: #ffffff;
+}
+.course-loader-kicker {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #7dd3fc;
+}
+.course-loader-title {
+  margin: 6px 0 18px;
+  font-size: clamp(34px, 4.2vw, 68px);
+  font-weight: 900;
+  line-height: 1.02;
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.6);
+}
+.course-loader-bar {
+  height: 8px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.course-loader-bar i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: #1e88e5;
+  transition: width 220ms ease;
+}
+.course-loader-step {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
