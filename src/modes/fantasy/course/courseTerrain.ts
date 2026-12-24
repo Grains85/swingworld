@@ -1,4 +1,4 @@
-import { designLandform, type Landform } from "./courseLandform";
+import { BANK_SLOPE, designLandform, type Landform } from "./courseLandform";
 import { enhanceRealisticTerrainMaterial } from "./realisticPipeline";
 import { buildGroundData, type GroundMetrics, type RealisticGroundData } from "./realistic/groundData";
 import { getRealisticBiomeProfile } from "./realistic/biomeProfiles";
@@ -79,6 +79,7 @@ export class CourseField {
   readonly block: BlockField | null;
   /** The shape of the land the hole is laid over (not in a Block World, whose land is its blocks). */
   readonly landform: Landform | null;
+  private readonly along: Float32Array;
   private readonly seed: number;
 
   constructor(hole: GolfHoleSpec, theme: CourseThemeId) {
@@ -105,6 +106,12 @@ export class CourseField {
       samples.push({ x: p.x, z: p.z, t, tx: tan.x / len, tz: tan.z / len });
     }
     this.samples = samples;
+    // how far along the hole each sample is, by distance (the spline's own parameter gives every
+    // stretch between two waypoints the same share, however long it is)
+    this.along = new Float32Array(samples.length);
+    for (let i = 1; i < samples.length; i++) this.along[i] = this.along[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].z - samples[i - 1].z);
+    const total = this.along[samples.length - 1] || 1;
+    for (let i = 0; i < samples.length; i++) this.along[i] /= total;
 
     // Initial tee heading
     const s0 = samples[0];
@@ -159,8 +166,26 @@ export class CourseField {
 
   /** Elevation of the fairway line itself at parameter t (a Block World tee stands above it on a tower). */
   private baseElevation(t: number): number {
-    if (this.landform) return this.landform.profile(t);
+    if (this.landform) return this.landform.profile(this.alongOf(t));
     return lerp(this.hole.teeElevation - (this.hole.blockTower ?? 0), this.hole.greenElevation, smoothstep(0.0, 1.0, t));
+  }
+
+  /**
+   * Where along the hole a point takes its land from. On the fairway, where it is. Off to the side
+   * of the green's end of the hole it is the green's own level (a green stands on a site wider than
+   * itself, and beyond it the nearest point of the line flickers between the last few metres).
+   */
+  private landT(cl: { t: number; dist: number }): number {
+    const u = this.alongOf(cl.t);
+    const off = smoothstep(this.hole.fairwayWidth * 0.45, this.hole.fairwayWidth * 0.5 + 16, cl.dist);
+    return u + (1 - u) * smoothstep(0.86, 0.95, u) * off;
+  }
+
+  /** The spline parameter t as a share of the hole's length. */
+  private alongOf(t: number): number {
+    const f = Math.max(0, Math.min(1, t)) * (this.along.length - 1);
+    const i = Math.min(this.along.length - 2, Math.floor(f));
+    return this.along[i] + (this.along[i + 1] - this.along[i]) * (f - i);
   }
 
   /** The smooth ground of the playing corridor: base elevation plus the fairway's own roll. */
@@ -170,8 +195,16 @@ export class CourseField {
     // roll from tee to green was a third of a kilometre from crest to crest — the fairway read as a
     // flat ribbon.) How strongly it rolls follows the hole's own relief.
     const rollAmp = Math.min(1.9, Math.max(0.65, this.hole.hillAmplitude / 8.5));
+    // Away from the line of play the land follows the hole's shape only broadly: where along the hole
+    // a far-off point "is" jumps about (inside a dogleg, beyond the green), and the ground must not.
+    const lf = this.landform;
+    const tl = this.landT(cl);
+    const hw = this.hole.fairwayWidth * 0.5;
+    const base = lf
+      ? lerp(lerp(lf.profile(tl), lf.broad(tl), smoothstep(hw + 8, hw + 60, cl.dist)), lf.mean, smoothstep(hw + 70, hw + 150, cl.dist))
+      : this.baseElevation(cl.t);
     return (
-      this.baseElevation(cl.t) +
+      base +
       Math.sin(cl.t * Math.PI * 2.5 + this.seed * 0.4) * 0.85 * Math.sin(cl.t * Math.PI) +
       fbm2(x * 0.045, z * 0.045, this.seed + 7.7) * 1.55 * rollAmp +
       fbm2(x * 0.115, z * 0.115, this.seed + 3.1) * 0.75 * rollAmp +
@@ -456,12 +489,14 @@ export class CourseField {
     if (this.landform) {
       const seaward = (tl === "coastal-right" && side > 0) || (tl === "coastal-left" && side < 0) || tl === "island-atoll" || tl === "canyon-chasm";
       // (which side one is on changes over a strip, not on a line: behind the tee and beyond the green the two sides meet)
-      if (!seaward) h += this.landform.flank(Math.max(0, cl.dist - halfFw), Math.max(-1, Math.min(1, side / 14)), cl.t);
-      let near = 9;
-      for (const w of this.hole.waterHazards) if (w.kind !== "bay") near = Math.min(near, this.waterNormDist(x, z, w));
-      if (near < 3.4) {
-        const shore = this.waterLevel + 1.3 + Math.max(0, near - 1) * 2.2;
-        if (h > shore) h = lerp(h, shore, 1 - smoothstep(1.2, 3.4, near));
+      if (!seaward) h += this.landform.flank(Math.max(0, cl.dist - halfFw), Math.max(-1, Math.min(1, side / 22)), this.landT(cl));
+      // (banks no steeper than a slope one can walk down, however high the land beside the water stands)
+      for (const w of this.hole.waterHazards) {
+        if (w.kind === "bay") continue;
+        const out = (this.waterNormDist(x, z, w) - 1) * Math.min(w.rx, w.rz);
+        const bank = this.waterLevel + 1.3 + Math.max(0, out) * BANK_SLOPE;
+        const k = Math.max(5 - Math.abs(h - bank), 0) / 5;
+        h = Math.min(h, bank) - k * k * 1.25;
       }
       if (!seaward) h = Math.max(h, this.waterLevel + 0.9);
     }
@@ -481,6 +516,13 @@ export class CourseField {
     const teeDx = x - this.hole.teePos[0];
     const teeDz = z - this.hole.teePos[1];
     const teeD = Math.hypot(teeDx, teeDz);
+    if (this.landform && teeD < 26) {
+      // the tee's own site: beside and behind it the ground stays near its level (a tee stands on a
+      // shoulder of land, not on a pinnacle); in front it is free to fall away
+      const ahead = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
+      const hold = (1 - smoothstep(9, 26, teeD)) * (1 - smoothstep(2, 11, ahead));
+      h = lerp(h, Math.max(h, this.hole.teeElevation - 1.2 - teeD * 0.1), hold);
+    }
     if (teeD < 11) {
       const teeBlend = 1 - smoothstep(4.5, 10.5, teeD);
       h = lerp(h, this.hole.teeElevation + 0.38, teeBlend);

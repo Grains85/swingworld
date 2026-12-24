@@ -15,6 +15,7 @@ import { SPACE_HOP_HOLES } from "../modes/fantasy/SpaceHopMode";
 import { PEBBLE_BEACH_HOLES } from "../modes/fantasy/course/realCourses/pebbleBeach";
 import { ST_ANDREWS_HOLES } from "../modes/fantasy/course/realCourses/stAndrews";
 import { courseOriginLabel, renderCourseMapSvg } from "./courseMapView";
+import { designLandform } from "../modes/fantasy/course/courseLandform";
 
 // ============================================================================
 // Course layout for the Select Course screen: every hole of a course drawn to
@@ -94,6 +95,8 @@ function ellipse(cx: number, cz: number, rx: number, rz: number, rot: number): [
 }
 
 function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
+  // the fall or climb from tee to green is that of the land the hole is laid over (a Block World has its own)
+  const land = id === "minecraft-golf" || id === "galekin-minecraft" ? null : designLandform(hole, id as CourseThemeId);
   const field = new CourseField(hole, id as CourseThemeId);
   const [tx, tz] = hole.teePos;
   const [gx, gz] = hole.greenPos;
@@ -166,7 +169,7 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
     bunkers: hole.bunkers.length,
     water: hole.waterHazards.length > 0 || seaSide !== 0 || island,
     sea: seaSide !== 0 || island,
-    elevM: Math.round(hole.greenElevation - hole.teeElevation),
+    elevM: land ? Math.round(land.greenY - land.teeY) : Math.round(hole.greenElevation - hole.teeElevation),
     doglegM: Math.round(dogleg),
     minX,
     maxX,

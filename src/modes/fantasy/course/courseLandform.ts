@@ -29,6 +29,10 @@ export type Landform = {
   greenY: number;
   /** Height of the line of play at t (0 at the tee, 1 at the green). */
   profile(t: number): number;
+  /** The same land seen broadly: what the ground away from the line of play follows (its steps and lips smoothed out). */
+  broad(t: number): number;
+  /** The mean height of the hole: what the land far from it stands at. */
+  mean: number;
   /** What the land does beside the hole: height added at `beyond` metres outside the fairway's edge (side −1 left, +1 right). */
   flank(beyond: number, side: number, t: number): number;
 };
@@ -53,7 +57,7 @@ function rngOf(seed: number): () => number {
 function dramaOf(theme: CourseThemeId): number {
   switch (theme) {
     case "st-andrews":
-      return 0.42; // links: low, but never flat
+      return 0.5; // links: low, but never flat
     case "pirate-island":
       return 0.6; // islands stand in the sea; a little height is a lot
     case "horse-golf":
@@ -91,6 +95,45 @@ function alongLine(hole: GolfHoleSpec, x: number, z: number): { t: number; dist:
   return best;
 }
 
+/** The point of the line of play at t (0..1). */
+function pointOnLine(hole: GolfHoleSpec, t: number): [number, number] {
+  const w = hole.waypoints;
+  const lens: number[] = [];
+  let total = 0;
+  for (let i = 0; i < w.length - 1; i++) {
+    lens.push(Math.hypot(w[i + 1][0] - w[i][0], w[i + 1][1] - w[i][1]));
+    total += lens[i];
+  }
+  let run = clamp(t, 0, 1) * total;
+  for (let i = 0; i < lens.length; i++) {
+    if (run <= lens[i] || i === lens.length - 1) {
+      const k = lens[i] ? run / lens[i] : 0;
+      return [w[i][0] + (w[i + 1][0] - w[i][0]) * k, w[i][1] + (w[i + 1][1] - w[i][1]) * k];
+    }
+    run -= lens[i];
+  }
+  return [w[0][0], w[0][1]];
+}
+
+/** How steeply the land may rise from a water's edge (the terrain holds every bank to this). */
+export const BANK_SLOPE = 0.35;
+
+/** How high the land can stand at a point, given the water near it: `BANK_SLOPE` up from each shore. */
+export function bankCeiling(hole: GolfHoleSpec, x: number, z: number): number {
+  const sea = hole.waterLevel ?? -1.35;
+  let cap = Infinity;
+  for (const w of hole.waterHazards) {
+    if (w.kind === "bay") continue;
+    const c = Math.cos(-(w.rot ?? 0));
+    const sn = Math.sin(-(w.rot ?? 0));
+    const lx = (x - w.x) * c - (z - w.z) * sn;
+    const lz = (x - w.x) * sn + (z - w.z) * c;
+    const out = (Math.hypot(lx / w.rx, lz / w.rz) - 1) * Math.min(w.rx, w.rz);
+    cap = Math.min(cap, sea + 1.3 + Math.max(0, out) * BANK_SLOPE);
+  }
+  return cap;
+}
+
 type Knot = { t: number; y: number };
 
 export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landform {
@@ -117,83 +160,86 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
   let kind: LandformKind;
   const pick = <T,>(list: T[]): T => list[Math.floor(rand() * list.length) % list.length];
   if (links) kind = "links";
-  else if (coastal) kind = hole.par === 3 && rand() < 0.5 ? "drop" : "clifftop";
+  else if (coastal) kind = hole.par === 3 ? (rand() < 0.5 ? "drop" : "clifftop") : pick<LandformKind>(["clifftop", "clifftop", "downhill", "uphill", "valley"]);
   else if (hole.par === 3) kind = real > 1.6 ? "knob" : real < -1.6 || wetNearGreen ? "drop" : pick<LandformKind>(["drop", "knob", "ravine", "drop"]);
   else if (wet.length && wet[0] > 0.25 && wet[0] < 0.8) kind = "valley";
-  else if (real > 1.6) kind = pick<LandformKind>(["uphill", "valley", "saddle"]);
+  else if (real > 1.6) kind = pick<LandformKind>(["uphill", "valley", "uphill"]);
   else if (real < -1.6) kind = pick<LandformKind>(["downhill", "downhill", "bowl"]);
-  else kind = pick<LandformKind>(["downhill", "valley", "uphill", "hogback", "bowl", "saddle", "ravine"]);
+  else kind = pick<LandformKind>(["downhill", "valley", "uphill", "hogback", "bowl", "downhill", "ravine"]);
 
   // ---- the line of play, as heights at a few points
+  // A high tee stands on the lip of its bluff: the ground falls away a few steps in front of it, steeply
+  // at first, so the whole hole is seen laid out below.
+  const lip = clamp(13 / length, 0.02, 0.09);
   const v = (lo: number, hi: number) => floor + (lo + rand() * (hi - lo)) * drama;
   let knots: Knot[];
   let flankUp = 0; // both sides rise by this (a valley) or fall (negative: a ridge)
   let tilt = 0; // one side up, the other down (a hillside)
   switch (kind) {
     case "drop": {
-      const tee = v(17, 26);
-      const green = wetNearGreen ? floor + 1.2 : v(2, 6);
-      knots = [{ t: 0, y: tee }, { t: 0.16, y: tee - 0.6 }, { t: 0.62, y: green + (tee - green) * 0.16 }, { t: 1, y: green }];
-      flankUp = 7 * drama;
+      const tee = v(26, 38);
+      const green = wetNearGreen ? floor + 1.2 : v(2, 7);
+      knots = [{ t: 0, y: tee }, { t: lip, y: tee - 0.3 }, { t: 0.3, y: green + (tee - green) * 0.3 }, { t: 0.7, y: green + (tee - green) * 0.07 }, { t: 1, y: green }];
+      flankUp = 10 * drama;
       break;
     }
     case "knob": {
-      const tee = v(8, 12);
-      const green = v(13, 18);
-      knots = [{ t: 0, y: tee }, { t: 0.14, y: tee }, { t: 0.5, y: Math.min(tee, green) - (6 + rand() * 4) * drama }, { t: 0.86, y: green - 1 }, { t: 1, y: green }];
-      flankUp = -5 * drama;
+      const tee = v(12, 16);
+      const green = v(20, 27);
+      knots = [{ t: 0, y: tee }, { t: lip, y: tee - 0.3 }, { t: 0.5, y: Math.min(tee, green) - (8 + rand() * 4) * drama }, { t: 0.86, y: green - 1 }, { t: 1, y: green }];
+      flankUp = -7 * drama;
       break;
     }
     case "ravine": {
-      const tee = v(12, 17);
-      const green = tee + (rand() - 0.5) * 6 * drama;
+      const tee = v(18, 25);
+      const green = tee + (rand() - 0.5) * 8 * drama;
       const at = hole.par === 3 ? 0.5 : 0.56 + rand() * 0.12;
       const lip = hole.par === 3 ? 0.2 : 0.085;
-      knots = [{ t: 0, y: tee }, { t: at - lip, y: tee - 1.5 * drama }, { t: at, y: Math.min(tee, green) - (9 + rand() * 4) * drama }, { t: at + lip, y: green - 1 * drama }, { t: 1, y: green }];
+      knots = [{ t: 0, y: tee }, { t: at - lip, y: tee - 1.5 * drama }, { t: at, y: Math.min(tee, green) - (13 + rand() * 5) * drama }, { t: at + lip, y: green - 1 * drama }, { t: 1, y: green }];
       flankUp = 4 * drama;
       tilt = (rand() < 0.5 ? -1 : 1) * 4 * drama;
       break;
     }
     case "downhill": {
-      const tee = v(20, 28);
-      const green = v(3, 7);
+      const tee = v(31, 42);
+      const green = v(3, 8);
       const d = tee - green;
-      knots = [{ t: 0, y: tee }, { t: 0.1, y: tee - 0.5 }, { t: 0.3, y: green + d * 0.58 }, { t: 0.5, y: green + d * 0.5 }, { t: 0.76, y: green + d * 0.12 }, { t: 1, y: green }];
-      flankUp = 9 * drama;
-      tilt = (rand() < 0.5 ? -1 : 1) * 5 * drama;
+      knots = [{ t: 0, y: tee }, { t: lip, y: tee - 0.3 }, { t: 0.17, y: green + d * 0.46 }, { t: 0.5, y: green + d * 0.34 }, { t: 0.76, y: green + d * 0.1 }, { t: 1, y: green }];
+      flankUp = 13 * drama;
+      tilt = (rand() < 0.5 ? -1 : 1) * 6 * drama;
       break;
     }
     case "valley": {
-      const tee = v(15, 21);
-      const green = real < -1.6 ? v(7, 10) : v(11, 16);
+      const tee = v(24, 32);
+      const green = real < -1.6 ? v(9, 13) : v(15, 22);
       const low = wet.length ? clamp(wet[0], 0.3, 0.75) : 0.42 + rand() * 0.14;
-      knots = [{ t: 0, y: tee }, { t: 0.1, y: tee - 0.5 }, { t: low - 0.06, y: floor + 1.5 * drama }, { t: low + 0.06, y: floor + 1.5 * drama }, { t: 0.9, y: green - 1 }, { t: 1, y: green }];
-      flankUp = 8 * drama;
+      knots = [{ t: 0, y: tee }, { t: lip, y: tee - 0.3 }, { t: 0.16, y: floor + 1.5 * drama + (tee - floor) * 0.36 }, { t: low - 0.06, y: floor + 1.5 * drama }, { t: low + 0.06, y: floor + 1.5 * drama }, { t: 0.9, y: green - 1 }, { t: 1, y: green }];
+      flankUp = 12 * drama;
       break;
     }
     case "uphill": {
       const tee = v(3, 6);
-      const green = v(17, 23);
+      const green = v(24, 33);
       const d = green - tee;
       knots = [{ t: 0, y: tee }, { t: 0.3, y: tee + d * 0.22 }, { t: 0.55, y: tee + d * 0.5 }, { t: 0.78, y: tee + d * 0.62 }, { t: 0.93, y: green - 0.8 }, { t: 1, y: green }];
-      flankUp = 6 * drama;
-      tilt = (rand() < 0.5 ? -1 : 1) * 7 * drama;
+      flankUp = 9 * drama;
+      tilt = (rand() < 0.5 ? -1 : 1) * 9 * drama;
       break;
     }
     case "hogback": {
-      const tee = v(11, 14);
-      const top = v(16, 20);
-      const green = v(11, 15);
+      const tee = v(17, 21);
+      const top = v(24, 29);
+      const green = v(17, 22);
       knots = [{ t: 0, y: tee }, { t: 0.3, y: top }, { t: 0.7, y: top - 1.5 * drama }, { t: 1, y: green }];
-      flankUp = -11 * drama;
+      flankUp = -17 * drama;
       break;
     }
     case "bowl": {
-      const tee = v(13, 18);
+      const tee = v(20, 27);
       const bed = v(2, 4);
-      const green = v(6, 9);
-      knots = [{ t: 0, y: tee }, { t: 0.09, y: tee - 0.5 }, { t: 0.3, y: bed + 1 }, { t: 0.78, y: bed }, { t: 1, y: green }];
-      flankUp = 16 * drama;
+      const green = v(7, 11);
+      knots = [{ t: 0, y: tee }, { t: lip, y: tee - 0.3 }, { t: 0.15, y: bed + (tee - bed) * 0.4 }, { t: 0.32, y: bed + 1 }, { t: 0.78, y: bed }, { t: 1, y: green }];
+      flankUp = 22 * drama;
       break;
     }
     case "saddle": {
@@ -207,10 +253,10 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
       break;
     }
     case "clifftop": {
-      const tee = v(13, 19);
-      const green = v(11, 17);
-      knots = [{ t: 0, y: tee }, { t: 0.45 + rand() * 0.15, y: Math.min(tee, green) - (3 + rand() * 4) * drama }, { t: 1, y: green }];
-      flankUp = 5 * drama;
+      const tee = v(19, 28);
+      const green = v(15, 24);
+      knots = [{ t: 0, y: tee }, { t: 0.45 + rand() * 0.15, y: Math.min(tee, green) - (5 + rand() * 5) * drama }, { t: 1, y: green }];
+      flankUp = 8 * drama;
       break;
     }
     default: {
@@ -234,21 +280,45 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
     knots.push({ t, y: floor - 1.4 });
   }
   knots.sort((p, q) => p.t - q.t);
+  // and beside water the land is no higher than its banks can carry it: a tee by a lake stands by
+  // the lake, and a fairway that passes a pond comes down to pass it
+  const rough = (t: number): number => {
+    for (let i = 0; i < knots.length - 1; i++) if (t <= knots[i + 1].t) return knots[i].y + (knots[i + 1].y - knots[i].y) * smooth(knots[i].t, knots[i + 1].t, t);
+    return knots[knots.length - 1].y;
+  };
+  for (let i = 1; i < 24; i++) {
+    const t = i / 24;
+    if (knots.some((k) => Math.abs(k.t - t) < 0.03)) continue;
+    const [x, z] = pointOnLine(hole, t);
+    const cap = bankCeiling(hole, x, z) * 0.8;
+    if (cap < rough(t)) {
+      knots.push({ t, y: cap });
+      knots.sort((p, q) => p.t - q.t);
+    }
+  }
+  for (const k of knots) {
+    const [x, z] = pointOnLine(hole, k.t);
+    k.y = Math.min(k.y, bankCeiling(hole, x, z) * 0.8);
+  }
 
   // a fairway is walked and played: beyond the tee shot's carry it is never steeper than a hillside one can stand on
-  const steepest = hole.par === 3 ? 0.3 : 0.1;
+  const steepest = hole.par === 3 ? 0.3 : 0.085;
   const carry = hole.par === 3 ? 0 : 0.2;
-  for (let pass = 0; pass < 3; pass++) {
+  // (where two points are too far apart in height the higher one comes down: water and banks are
+  // low points and stay, and nothing is ever pushed up past what its banks can carry)
+  const most = (a: Knot, b: Knot) => (a.t < carry ? 0.3 : steepest) * (b.t - a.t) * length;
+  for (let pass = 0; pass < 8; pass++) {
+    for (let i = 0; i < knots.length - 1; i++) {
+      const a = knots[i];
+      const b = knots[i + 1];
+      if (a.y - b.y > most(a, b)) a.y = b.y + most(a, b);
+      else if (b.y - a.y > most(a, b)) b.y = a.y + most(a, b);
+    }
     for (let i = knots.length - 2; i >= 0; i--) {
       const a = knots[i];
       const b = knots[i + 1];
-      const run = (b.t - a.t) * length;
-      const limit = (a.t < carry ? 0.3 : steepest) * run;
-      if (Math.abs(a.y - b.y) > limit) {
-        // the tee gives way first, then the middle of the hole; the green and the water stay where they are
-        if (i === 0 || !wet.includes(a.t)) a.y = b.y + Math.sign(a.y - b.y) * limit;
-        else b.y = a.y + Math.sign(b.y - a.y) * limit;
-      }
+      if (a.y - b.y > most(a, b)) a.y = b.y + most(a, b);
+      else if (b.y - a.y > most(a, b)) b.y = a.y + most(a, b);
     }
   }
   for (const k of knots) k.y = Math.max(k.y, floor - 1.4);
@@ -269,9 +339,19 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
   const flank = (beyond: number, side: number, t: number): number => {
     const mid = smooth(0.02, 0.2, t) * (1 - smooth(0.86, 1, t) * 0.5);
     const rise = flankUp * smooth(4, 62, beyond) * (0.35 + 0.65 * mid);
-    const lean = tilt * side * smooth(2, 70, beyond) * (0.3 + 0.7 * mid);
+    // (the hillside's lean is for the length of the hole only: behind the tee and beyond the green its two sides meet)
+    const lean = tilt * side * smooth(2, 70, beyond) * smooth(0.02, 0.2, t) * (1 - smooth(0.78, 0.98, t));
     return rise + lean;
   };
 
-  return { kind, teeY, greenY, profile, flank };
+  const broad = (t: number): number => {
+    let sum = 0;
+    for (let i = -3; i <= 3; i++) sum += profile(clamp(t + i * 0.05, 0, 1));
+    return sum / 7;
+  };
+
+  let mean = 0;
+  for (let i = 0; i <= 20; i++) mean += profile(i / 20) / 21;
+
+  return { kind, teeY, greenY, profile, broad, mean, flank };
 }

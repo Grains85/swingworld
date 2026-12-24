@@ -91,6 +91,47 @@ for (const [id, holes] of allHoleSets) {
   assert(holes.filter((h) => h.par === 3).length >= 3 && holes.filter((h) => h.par === 5).length >= 2, `${id} must have par 3s and par 5s`);
   totalHoles += holes.length;
 }
+// Every hole is laid over land with a shape: on a course that is not links or a Block World most
+// holes rise and fall by a house's height or more along the line of play, none is a flat field, a
+// tee never stands on a pinnacle above its own site, and beyond the tee shot's carry the fairway
+// is never too steep to stand on.
+{
+  const { CourseField: Field } = await import("../src/modes/fantasy/course/courseTerrain.ts");
+  for (const [id, holes] of allHoleSets) {
+    if (id === "minecraft-golf") continue;
+    let shaped = 0;
+    const kinds = new Set();
+    for (const h of holes) {
+      const f = new Field(h, id);
+      assert.ok(f.landform, `${id} hole ${h.holeNumber} has a landform`);
+      kinds.add(f.landform.kind);
+      let lo = Infinity, hi = -Infinity;
+      for (const s of f.samples) { const y = f.sampleHeight(s.x, s.z); lo = Math.min(lo, Math.max(y, f.waterLevel)); hi = Math.max(hi, y); }
+      assert(hi - lo >= 3.5, `${id} hole ${h.holeNumber}: only ${(hi - lo).toFixed(1)} m of relief along the line of play`);
+      if (hi - lo >= 12) shaped++;
+      const fx = Math.sin(f.teeHeading), fz = -Math.cos(f.teeHeading);
+      const ty = f.sampleHeight(h.teePos[0], h.teePos[1]);
+      for (const [a, b] of [[0, 14], [0, -14], [-12, 0], [-14, 10], [-14, -10]]) {
+        const px = h.teePos[0] + fx * a - fz * b, pz = h.teePos[1] + fz * a + fx * b;
+        const surf = f.sampleSurface(px, pz);
+        if (surf === "water" || surf === "bunker") continue; // (a tee by a pond or a bunker stands above it)
+        const y = f.sampleHeight(px, pz);
+        assert(ty - y < 6, `${id} hole ${h.holeNumber}: the tee stands ${(ty - y).toFixed(1)} m above the ground beside it`);
+      }
+      if (h.par > 3) {
+        for (let i = 1; i < f.samples.length; i++) {
+          const a = f.samples[i - 1], b = f.samples[i];
+          if (a.t < 0.24 || f.sampleSurface(a.x, a.z) !== "fairway" || f.sampleSurface(b.x, b.z) !== "fairway") continue;
+          const slope = Math.abs(f.sampleHeight(b.x, b.z) - f.sampleHeight(a.x, a.z)) / Math.hypot(b.x - a.x, b.z - a.z);
+          assert(slope < 0.4, `${id} hole ${h.holeNumber}: the fairway is ${(slope * 100).toFixed(0)} % steep at ${(a.t * 100).toFixed(0)} % of the way`);
+        }
+      }
+    }
+    assert(shaped >= 11, `${id}: only ${shaped} of 18 holes rise or fall 12 m or more`);
+    assert(kinds.size >= 4, `${id}: only ${kinds.size} kinds of landform`);
+  }
+}
+
 // Characters on = half the course is play: every hole of every course (the real-look ones too) has
 // at least three characters or props, none of them in water, sand or on the green.
 {
