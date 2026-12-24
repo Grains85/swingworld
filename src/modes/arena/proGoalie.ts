@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 export type GoalieSport = "football" | "hockey" | "bandy";
 
@@ -7,6 +8,8 @@ export type GoalieAnimState = {
   moveVelX?: number;
   diveDir?: number;
   diveAmount?: number;
+  /** Going for the ball: where it is from the goalie (x sideways in metres, y above the ice) and how committed (0..1). */
+  reach?: { x: number; y: number; amount: number };
 };
 
 export type ProGoalieHandle = {
@@ -491,264 +494,422 @@ function buildFootballGoalkeeper(): ProGoalieHandle {
   };
 }
 
+/**
+ * A sphere pushed toward a box (a superellipsoid): the padded, soft-cornered shapes goalie gear is
+ * made of. `e` 1 is an ellipsoid, toward 0 a box. The texture wraps once round it, seam at the back,
+ * its middle (u 0.5) straight ahead.
+ */
+function softBox(w: number, h: number, d: number, e = 0.6, taperBottom = 1, seg = 20): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(1, seg, Math.max(8, Math.round(seg * 0.7)));
+  g.rotateY(-Math.PI / 2);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const pw = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), e);
+  for (let i = 0; i < p.count; i++) {
+    const x = pw(p.getX(i));
+    const y = pw(p.getY(i));
+    const z = pw(p.getZ(i));
+    const k = taperBottom + (1 - taperBottom) * ((y + 1) / 2);
+    p.setXYZ(i, (x * w * k) / 2, (y * h) / 2, (z * d * (0.4 + 0.6 * k)) / 2);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** The painted mask: white shell, team colour swept back along the sides, a stripe over the crown, the cage. */
+function makeMaskTexture(team: string, trim: string): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+  if (!ctx || typeof ctx.bezierCurveTo !== "function") return null;
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(0, 0, 512, 256);
+  // the sweep on each side, from the cage back round the ear
+  for (const dir of [-1, 1]) {
+    ctx.fillStyle = team;
+    ctx.beginPath();
+    ctx.moveTo(256 + dir * 62, 70);
+    ctx.bezierCurveTo(256 + dir * 120, 40, 256 + dir * 190, 60, 256 + dir * 236, 120);
+    ctx.bezierCurveTo(256 + dir * 190, 110, 256 + dir * 140, 130, 256 + dir * 66, 178);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = trim;
+    ctx.beginPath();
+    ctx.moveTo(256 + dir * 66, 184);
+    ctx.bezierCurveTo(256 + dir * 140, 138, 256 + dir * 190, 120, 256 + dir * 236, 130);
+    ctx.bezierCurveTo(256 + dir * 190, 136, 256 + dir * 140, 156, 256 + dir * 70, 200);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // over the crown and down the back
+  ctx.fillStyle = team;
+  ctx.fillRect(256 - 20, 0, 40, 92);
+  ctx.fillRect(0, 0, 20, 256);
+  ctx.fillRect(492, 0, 20, 256);
+  // the cage
+  ctx.fillStyle = "#0b0f19";
+  ctx.beginPath();
+  ctx.moveTo(204, 96);
+  ctx.bezierCurveTo(230, 82, 282, 82, 308, 96);
+  ctx.bezierCurveTo(318, 130, 312, 160, 292, 180);
+  ctx.bezierCurveTo(270, 190, 242, 190, 220, 180);
+  ctx.bezierCurveTo(200, 160, 194, 130, 204, 96);
+  ctx.closePath();
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.strokeStyle = "#d1d5db";
+  ctx.lineWidth = 3.5;
+  for (let x = 200; x <= 312; x += 16) {
+    ctx.beginPath();
+    ctx.moveTo(x, 80);
+    ctx.lineTo(x, 196);
+    ctx.stroke();
+  }
+  for (let y = 104; y <= 184; y += 20) {
+    ctx.beginPath();
+    ctx.moveTo(190, y);
+    ctx.lineTo(322, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = "#94a3b8";
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** A rounded limb between two points. */
+function limb(mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, radius: number): THREE.Mesh {
+  const len = a.distanceTo(b);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(0.01, len), 4, 12), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(UP, b.clone().sub(a).normalize());
+  m.castShadow = true;
+  return m;
+}
+
+type ArmPose = { sx: number; sz: number; ex: number };
+const blendPose = (a: ArmPose, b: ArmPose, t: number): ArmPose => ({
+  sx: a.sx + (b.sx - a.sx) * t,
+  sz: a.sz + (b.sz - a.sz) * t,
+  ex: a.ex + (b.ex - a.ex) * t,
+});
+
+/**
+ * The goalie on ice. Hockey: the big flat leg pads knee to knee, a deep crouch, catching glove
+ * open on one side, blocker and stick on the other with the blade on the ice across the five-hole.
+ * Bandy: more upright, slim leg guards, long padded pants, a glove on each hand and no stick.
+ * Facing +z. Built life-size in metres, feet at y 0.
+ */
 function buildIceGoalkeeper(sport: "hockey" | "bandy"): ProGoalieHandle {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  addContactShadow(root, 0.78, 0.52);
+  addContactShadow(root, 0.95, 0.62);
 
   const isHockey = sport === "hockey";
-  const jerseyTex = makeJerseyTexture({
-    base: isHockey ? "#13428c" : "#b91c1c",
-    accent: isHockey ? "#0a1f44" : "#1e293b",
-    trim: isHockey ? "#facc15" : "#f8fafc",
-    stripeStyle: sport,
-  });
-  const padTex = makePadTexture(
-    "#f8fafc",
-    isHockey ? "#13428c" : "#b91c1c",
-    isHockey ? "#facc15" : "#1e293b",
-  );
+  const kit = isHockey
+    ? { base: "#13428c", accent: "#0a1f44", trim: "#facc15" }
+    : { base: "#b91c1c", accent: "#1e293b", trim: "#f8fafc" };
+  const baseHex = new THREE.Color(kit.base).getHex();
+  const accentHex = new THREE.Color(kit.accent).getHex();
+  const jerseyTex = makeJerseyTexture({ ...kit, stripeStyle: sport });
+  const padTex = makePadTexture("#f8fafc", kit.base, isHockey ? kit.trim : kit.accent);
+  const maskTex = makeMaskTexture(kit.base, isHockey ? kit.trim : kit.accent);
 
   const jerseyMat = new THREE.MeshStandardMaterial({
-    color: jerseyTex ? 0xffffff : (isHockey ? 0x13428c : 0xb91c1c),
+    color: jerseyTex ? 0xffffff : baseHex,
     ...(jerseyTex ? { map: jerseyTex } : {}),
-    roughness: 0.55,
-    metalness: 0.05,
+    roughness: 0.62,
+    metalness: 0.02,
   });
-  const sleeveMat = new THREE.MeshStandardMaterial({
-    color: isHockey ? 0x13428c : 0xb91c1c,
-    roughness: 0.55,
-    metalness: 0.05,
-  });
-  const pantMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.62 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: baseHex, roughness: 0.62, metalness: 0.02 });
+  const yokeMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.6, metalness: 0.02 });
+  const pantMat = new THREE.MeshStandardMaterial({ color: isHockey ? 0x0c1a3a : 0x111827, roughness: 0.7 });
   const padMat = new THREE.MeshStandardMaterial({
     color: padTex ? 0xffffff : 0xf8fafc,
     ...(padTex ? { map: padTex } : {}),
-    roughness: 0.36,
-    metalness: 0.04,
+    roughness: 0.42,
+    metalness: 0.02,
   });
-  const padSideMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 });
+  const padSideMat = new THREE.MeshStandardMaterial({ color: 0xe8edf3, roughness: 0.5 });
+  const gloveMat = new THREE.MeshStandardMaterial({ color: baseHex, roughness: 0.5, metalness: 0.03 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(kit.trim).getHex(), roughness: 0.5 });
   const skateMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35, metalness: 0.18 });
   const bladeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.15, metalness: 0.9 });
   const maskMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf8fafc,
-    roughness: 0.16,
-    metalness: 0.08,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.12,
+    color: maskTex ? 0xffffff : 0xf8fafc,
+    ...(maskTex ? { map: maskTex } : {}),
+    roughness: 0.2,
+    metalness: 0.05,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.15,
   });
-  const maskStripeMat = new THREE.MeshStandardMaterial({ color: isHockey ? 0x13428c : 0xb91c1c, roughness: 0.3 });
-  const cageMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.85 });
 
-  // Crouching butterfly/ready stance
-  const pelvis = new THREE.Group();
-  pelvis.position.set(0, 0.72, 0);
-  body.add(pelvis);
+  // The stance. Knees are where the pads hinge; a pad reaches `padBelow` under the knee.
+  const P = isHockey
+    ? { hipsY: 0.76, dropY: 0.44, lean: 0.4, padW: 0.29, padH: 0.8, padD: 0.17, padBelow: 0.5, kneeX: 0.168, kneeY: -0.24, kneeZ: 0.13, vee: 0.07 }
+    : { hipsY: 0.9, dropY: 0.5, lean: 0.24, padW: 0.2, padH: 0.6, padD: 0.13, padBelow: 0.4, kneeX: 0.16, kneeY: -0.38, kneeZ: 0.09, vee: 0.05 };
 
-  // Padded goalie breezers / pants
-  const pants = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.28, 0.34), pantMat);
+  const hips = new THREE.Group();
+  hips.position.set(0, P.hipsY, 0);
+  body.add(hips);
+
+  const pants = new THREE.Mesh(isHockey ? softBox(0.6, 0.38, 0.42, 0.6) : softBox(0.52, 0.36, 0.36, 0.62), pantMat);
+  pants.position.set(0, 0.0, -0.03);
   pants.castShadow = true;
-  pelvis.add(pants);
+  hips.add(pants);
 
-  // Contoured pro goalie leg pads + skates
+  const padGroups: THREE.Group[] = [];
   for (const s of [-1, 1]) {
-    const legGroup = new THREE.Group();
-    legGroup.position.set(s * 0.22, -0.05, 0.04);
-    pelvis.add(legGroup);
+    hips.add(
+      limb(pantMat, new THREE.Vector3(s * 0.15, -0.04, -0.02), new THREE.Vector3(s * P.kneeX, P.kneeY + 0.02, P.kneeZ - 0.05), isHockey ? 0.115 : 0.118),
+    );
+    const pad = new THREE.Group();
+    hips.add(pad);
+    padGroups.push(pad);
 
+    const face = new THREE.Mesh(new RoundedBoxGeometry(P.padW, P.padH, P.padD, 3, 0.045), padMat);
+    face.position.set(0, P.padH / 2 - P.padBelow, 0.02);
+    face.scale.x = s; // the graphic mirrors from leg to leg
+    face.castShadow = true;
+    pad.add(face);
     if (isHockey) {
-      // Sculpted multi-segment curved NHL goalie pad (thigh rise + knee block + shin + boot channel)
-      const thighRise = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.14), padMat);
-      thighRise.position.set(0, -0.06, 0.07);
-      thighRise.rotation.x = 0.24;
-      thighRise.rotation.y = -s * 0.14;
-      thighRise.castShadow = true;
-
-      const shinPad = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.44, 0.15), padMat);
-      shinPad.position.set(s * 0.03, -0.35, 0.09);
-      shinPad.rotation.x = -0.08;
-      shinPad.rotation.y = -s * 0.14;
-      shinPad.castShadow = true;
-
-      const bootPad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.13, 0.22), padSideMat);
-      bootPad.position.set(s * 0.04, -0.59, 0.14);
-      bootPad.rotation.y = -s * 0.14;
-
-      const innerRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.52, 10), padSideMat);
-      innerRoll.position.set(-s * 0.10, -0.32, 0.04);
-      legGroup.add(thighRise, shinPad, bootPad, innerRoll);
+      // the roll down the outside edge, the knee block inside, and the toe over the skate
+      const roll = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, P.padH - 0.14, 4, 10), padSideMat);
+      roll.position.set(s * (P.padW / 2 - 0.035), P.padH / 2 - P.padBelow, P.padD / 2 + 0.005);
+      const knee = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.2, 0.16, 2, 0.03), padSideMat);
+      knee.position.set(-s * (P.padW / 2 - 0.02), 0.02, -0.1);
+      const toe = new THREE.Mesh(new RoundedBoxGeometry(P.padW * 0.97, 0.14, P.padD + 0.1, 2, 0.04), padSideMat);
+      toe.position.set(0, -P.padBelow + 0.07, 0.065);
+      pad.add(roll, knee, toe);
     } else {
-      // Bandy goalie: sleek padded leg guards & pants (more agile, slightly slimmer than NHL butterfly pads)
-      const thighPad = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.10, 0.30, 12), pantMat);
-      thighPad.position.set(0, -0.14, 0.04);
-      thighPad.rotation.x = -0.22;
-      thighPad.castShadow = true;
-      const shinPad = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.38, 0.13), padMat);
-      shinPad.position.set(s * 0.02, -0.40, 0.07);
-      shinPad.castShadow = true;
-      legGroup.add(thighPad, shinPad);
+      const kneeCap = new THREE.Mesh(softBox(P.padW + 0.02, 0.2, P.padD + 0.05, 0.7), padSideMat);
+      kneeCap.position.set(0, 0.03, 0.03);
+      kneeCap.castShadow = true;
+      pad.add(kneeCap);
     }
-
-    // Skate boot + steel runner blade
-    const skate = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.10, 0.28), skateMat);
-    skate.position.set(s * 0.03, -0.61, 0.04);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.035, 0.30), bladeMat);
-    blade.position.set(s * 0.03, -0.66, 0.04);
-    legGroup.add(skate, blade);
+    const bootZ = isHockey ? -0.07 : 0.0;
+    const boot = new THREE.Mesh(new RoundedBoxGeometry(0.105, 0.13, 0.28, 2, 0.03), skateMat);
+    boot.position.set(0, -P.padBelow + 0.085, bootZ);
+    const runner = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.04, 0.31), bladeMat);
+    runner.position.set(0, -P.padBelow + 0.0, bootZ);
+    pad.add(boot, runner);
   }
 
-  // Broad padded chest protector & goalie jersey
-  const upperBody = new THREE.Group();
-  upperBody.position.set(0, 0.10, 0);
-  upperBody.rotation.x = 0.24; // classic athletic goalie crouch
-  pelvis.add(upperBody);
-
-  const chestPts = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.24, 0.02),
-    new THREE.Vector2(0.25, 0.18),
-    new THREE.Vector2(0.30, 0.38),
-    new THREE.Vector2(0.32, 0.50),
-    new THREE.Vector2(0.26, 0.57),
-    new THREE.Vector2(0.12, 0.60),
-    new THREE.Vector2(0.0, 0.61),
-  ];
-  const chest = new THREE.Mesh(new THREE.LatheGeometry(chestPts, 20), jerseyMat);
-  chest.scale.set(1.06, 1.0, 0.72);
+  // Chest protector under the jersey: square shoulders, narrower at the waist
+  const torso = new THREE.Group();
+  torso.position.set(0, 0.12, -0.03);
+  hips.add(torso);
+  const chest = new THREE.Mesh(softBox(0.66, 0.6, 0.42, 0.62, 0.82, 24), jerseyMat);
+  chest.position.y = 0.27;
   chest.castShadow = true;
-  upperBody.add(chest);
+  torso.add(chest);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.1, 12), darkMat);
+  neck.position.set(0, 0.59, 0.0);
+  torso.add(neck);
 
-  // Sculpted fiberglass goalie mask + metallic wire cage
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.72, 0.05);
-  headGroup.rotation.x = -0.22;
-  upperBody.add(headGroup);
-
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.155, 20, 16), maskMat);
-  shell.scale.set(0.92, 1.05, 1.12);
+  const head = new THREE.Group();
+  head.position.set(0, 0.74, 0.03);
+  torso.add(head);
+  const shell = new THREE.Mesh(softBox(0.29, 0.33, 0.33, 0.84, 0.9, 24), maskMat);
   shell.castShadow = true;
-  const chin = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.16, 14), maskMat);
-  chin.rotation.x = Math.PI * 0.78;
-  chin.position.set(0, -0.09, 0.11);
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.26), maskStripeMat);
-  stripe.position.set(0, 0.135, -0.01);
+  const chin = new THREE.Mesh(softBox(0.15, 0.07, 0.1, 0.7), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
+  chin.position.set(0, -0.16, 0.1);
+  head.add(shell, chin);
 
-  // Dark face cavity + metallic cage bars
-  const faceVoid = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.16, 0.12),
-    new THREE.MeshBasicMaterial({ color: 0x0b0f19 }),
-  );
-  faceVoid.position.set(0, -0.01, 0.155);
-  headGroup.add(shell, chin, stripe, faceVoid);
+  type Arm = { s: number; shoulder: THREE.Group; elbow: THREE.Group; hand: THREE.Group; rest: ArmPose };
+  const makeArm = (s: number, rest: ArmPose): Arm => {
+    const cap = new THREE.Mesh(softBox(0.25, 0.2, 0.32, 0.7), yokeMat);
+    cap.position.set(s * 0.3, 0.49, 0.0);
+    cap.castShadow = true;
+    torso.add(cap);
+    const shoulder = new THREE.Group();
+    shoulder.position.set(s * 0.345, 0.47, 0.0);
+    torso.add(shoulder);
+    shoulder.add(limb(sleeveMat, new THREE.Vector3(0, -0.02, 0), new THREE.Vector3(0, -0.27, 0), 0.09));
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.29, 0);
+    shoulder.add(elbow);
+    const elbowPad = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), sleeveMat);
+    elbow.add(elbowPad, limb(sleeveMat, new THREE.Vector3(0, -0.02, 0), new THREE.Vector3(0, -0.23, 0), 0.078));
+    const hand = new THREE.Group();
+    hand.position.set(0, -0.27, 0);
+    elbow.add(hand);
+    return { s, shoulder, elbow, hand, rest };
+  };
 
-  for (let i = -2; i <= 2; i++) {
-    const vBar = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.125, 6), cageMat);
-    vBar.position.set(i * 0.032, -0.01, 0.172 - Math.abs(i) * 0.006);
-    headGroup.add(vBar);
-  }
-  for (let j = -1; j <= 1; j++) {
-    const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.165, 6), cageMat);
-    hBar.rotation.z = Math.PI / 2;
-    hBar.position.set(0, -0.01 + j * 0.036, 0.172);
-    headGroup.add(hBar);
-  }
+  /** A catching glove: fan up (+y), palm toward the shooter (+z). `s` is the side its thumb is NOT on. */
+  const makeCatcher = (s: number, size: number): THREE.Group => {
+    const g = new THREE.Group();
+    const cuff = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.15, 0.1, 2, 0.03), padMat);
+    cuff.position.set(0, -0.01, 0);
+    cuff.castShadow = true;
+    const palm = new THREE.Mesh(softBox(0.25, 0.22, 0.1, 0.7), gloveMat);
+    palm.position.set(0, 0.15, 0.01);
+    palm.castShadow = true;
+    const fanGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.075, 20, 1, false, Math.PI / 2, Math.PI);
+    fanGeo.rotateX(Math.PI / 2);
+    const fan = new THREE.Mesh(fanGeo, gloveMat);
+    fan.position.set(s * 0.015, 0.23, 0.012);
+    fan.castShadow = true;
+    const pocketGeo = new THREE.CylinderGeometry(0.108, 0.108, 0.02, 20, 1, false, Math.PI / 2, Math.PI);
+    pocketGeo.rotateX(Math.PI / 2);
+    const pocket = new THREE.Mesh(pocketGeo, darkMat);
+    pocket.position.set(s * 0.015, 0.235, 0.046);
+    const lacing = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.014, 6, 18, Math.PI), trimMat);
+    lacing.position.set(s * 0.015, 0.23, 0.048);
+    const thumb = new THREE.Mesh(softBox(0.085, 0.17, 0.085, 0.7), gloveMat);
+    thumb.position.set(-s * 0.135, 0.13, 0.02);
+    thumb.rotation.z = s * 0.4;
+    g.add(cuff, palm, fan, pocket, lacing, thumb);
+    g.scale.setScalar(size);
+    return g;
+  };
 
-  // Left arm — Pro Catching Glove / Trapper (or Bandy catching glove)
-  const leftArm = new THREE.Group();
-  leftArm.position.set(-0.31, 0.46, 0.03);
-  leftArm.rotation.z = -0.38;
-  leftArm.rotation.x = -0.55;
-  upperBody.add(leftArm);
+  // +x is the goalie's left: the catching hand. The other holds the blocker and the stick.
+  const catchArm = makeArm(1, { sx: -0.2, sz: 0.78, ex: -1.2 });
+  const otherArm = makeArm(-1, isHockey ? { sx: -0.02, sz: 0.42, ex: -0.72 } : { sx: -0.2, sz: 0.78, ex: -1.2 });
+  const arms = [otherArm, catchArm];
 
-  const lUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.28, 12), sleeveMat);
-  lUpper.position.y = -0.14;
-  lUpper.castShadow = true;
-  const lFore = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.22, 12), sleeveMat);
-  lFore.position.set(0, -0.32, 0.08);
-  lFore.rotation.x = -0.7;
-  leftArm.add(lUpper, lFore);
+  // A glove hangs off the forearm, which points forward-down: turn it back so the fan stands up.
+  const catcher = makeCatcher(1, isHockey ? 1 : 0.86);
+  catcher.rotation.x = 1.0;
+  catcher.position.set(0, -0.02, 0);
+  catchArm.hand.add(catcher);
 
-  // Pro trapper mitt / bandy catching glove
-  const trapper = new THREE.Group();
-  trapper.position.set(0, -0.42, 0.18);
-  trapper.rotation.x = -0.4;
-  const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.08), padMat);
-  cuff.castShadow = true;
-  const pocket = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.025, 8, 16), maskStripeMat);
-  pocket.position.set(-0.04, 0.05, 0.03);
-  trapper.add(cuff, pocket);
-  leftArm.add(trapper);
-
-  // Right arm — Hockey: Pro Blocker + Curved Goalie Stick | Bandy: Matching Pro Catching Glove (no stick!)
-  const rightArm = new THREE.Group();
-  rightArm.position.set(0.31, 0.46, 0.03);
-  rightArm.rotation.z = 0.36;
-  rightArm.rotation.x = -0.52;
-  upperBody.add(rightArm);
-
-  const rUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.28, 12), sleeveMat);
-  rUpper.position.y = -0.14;
-  rUpper.castShadow = true;
-  const rFore = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.22, 12), sleeveMat);
-  rFore.position.set(0, -0.32, 0.08);
-  rFore.rotation.x = -0.7;
-  rightArm.add(rUpper, rFore);
-
+  let stick: THREE.Group | null = null;
+  let stickBlade: THREE.Mesh | null = null;
+  const bladeRest = new THREE.Vector3();
+  const stickHeel = new THREE.Vector3(-0.14, 0.012, 0.47);
+  const grip = new THREE.Object3D();
   if (isHockey) {
-    // Pro waffle blocker
-    const blocker = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.30, 0.09), padMat);
-    blocker.position.set(0.02, -0.42, 0.18);
-    blocker.rotation.x = -0.3;
-    blocker.castShadow = true;
-    rightArm.add(blocker);
+    const blocker = new THREE.Group();
+    const board = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.38, 0.055, 2, 0.02), padMat);
+    board.position.set(0, 0.1, 0.07);
+    board.castShadow = true;
+    const fist = new THREE.Mesh(softBox(0.14, 0.16, 0.11, 0.7), darkMat);
+    fist.position.set(0, 0.03, -0.01);
+    blocker.add(board, fist);
+    blocker.rotation.x = 0.52;
+    otherArm.hand.add(blocker);
+    grip.position.set(0, 0.03, -0.01);
+    blocker.add(grip);
 
-    // Curved pro goalie stick anchored cleanly from blocker hand down to ice across the five-hole
-    const stickMat = new THREE.MeshStandardMaterial({ color: 0xd49b54, roughness: 0.38 });
-    const tapeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 });
-    const stickGroup = new THREE.Group();
-    stickGroup.position.set(0.38, 0.62, 0.34);
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.68, 0.024), stickMat);
-    shaft.position.set(0.10, 0.18, -0.02);
-    shaft.rotation.z = -0.26;
-    const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.58, 0.026), stickMat);
-    paddle.position.set(-0.08, -0.32, 0.02);
-    paddle.rotation.z = -0.36;
+    const stickMat = new THREE.MeshStandardMaterial({ color: 0xd49b54, roughness: 0.4 });
+    const tapeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.75 });
+    stick = new THREE.Group();
+    stick.position.copy(stickHeel);
+    const paddle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.62, 0.026), stickMat);
+    paddle.position.y = 0.31;
     paddle.castShadow = true;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.095, 0.024), tapeMat);
-    blade.position.set(-0.34, -0.57, 0.04);
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.74, 0.024), stickMat);
+    shaft.position.y = 0.62 + 0.37;
+    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.03), tapeMat);
+    knob.position.y = 0.62 + 0.74;
+    stick.add(paddle, shaft, knob);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.09, 0.022), tapeMat);
+    blade.position.set(stickHeel.x + 0.19, 0.05, stickHeel.z + 0.02);
+    blade.rotation.y = -0.12;
     blade.castShadow = true;
-    stickGroup.add(shaft, paddle, blade);
-    body.add(stickGroup);
+    bladeRest.copy(blade.position);
+    stickBlade = blade;
+    body.add(stick, blade);
   } else {
-    // Authentic Bandy second catching glove
-    const rGlove = new THREE.Group();
-    rGlove.position.set(0, -0.42, 0.18);
-    rGlove.rotation.x = -0.4;
-    const rCuff = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.25, 0.08), padMat);
-    rCuff.castShadow = true;
-    const rPocket = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.024, 8, 16), maskStripeMat);
-    rPocket.position.set(0.04, 0.05, 0.03);
-    rGlove.add(rCuff, rPocket);
-    rightArm.add(rGlove);
+    const second = makeCatcher(-1, 0.86);
+    second.rotation.x = 1.0;
+    second.position.set(0, -0.02, 0);
+    otherArm.hand.add(second);
   }
 
-  return {
+  // Where an arm goes for a puck on its side: by the ice, or up by the bar
+  const REACH_LOW: ArmPose = { sx: -0.1, sz: 0.95, ex: -0.3 };
+  const REACH_HIGH: ArmPose = { sx: -0.45, sz: 2.25, ex: -0.3 };
+  const TUCK: ArmPose = { sx: -0.3, sz: 0.3, ex: -1.25 };
+
+  let amount = 0;
+  let side = 1;
+  let height = 0.6;
+  let spread = 1;
+  const tmp = new THREE.Vector3();
+
+  const handle: ProGoalieHandle = {
     group: root,
-    update(_dt: number, state: GoalieAnimState) {
+    update(dt: number, state: GoalieAnimState) {
       const vel = THREE.MathUtils.clamp(state.moveVelX ?? 0, -4, 4);
-      const diveAmt = THREE.MathUtils.clamp(state.diveAmount ?? 0, 0, 1);
-      const diveDir = state.diveDir ?? 0;
+      const reach = state.reach;
+      const want = THREE.MathUtils.clamp(reach?.amount ?? state.diveAmount ?? 0, 0, 1);
+      const wantSide = reach ? Math.sign(reach.x) || side : Math.sign(state.diveDir ?? 0) || side;
+      const k = dt > 0 ? 1 - Math.exp(-dt * 16) : 1;
+      amount += (want - amount) * k;
+      if (want > 0.02) {
+        side += (wantSide - side) * k;
+        height += ((reach ? reach.y / Math.max(root.scale.y, 0.01) : 0.6) - height) * k;
+      }
+      const drop = amount * (1 - THREE.MathUtils.smoothstep(height, 0.4, 0.85)); // down on the knees for a low one
+      // a ball at the body needs no stretch: the arm goes out as far as the ball is wide
+      if (want > 0.02 && reach) spread += (THREE.MathUtils.clamp(Math.abs(reach.x) / (0.62 * Math.max(root.scale.x, 0.01)), 0.2, 1) - spread) * k;
+      const high = THREE.MathUtils.clamp((height - 0.3) / 1.0, 0, 1);
 
-      const bounce = Math.sin(state.clock * 4.8) * 0.018 * (1 - diveAmt);
-      pelvis.position.y = 0.72 + bounce - diveAmt * 0.14;
-      body.rotation.z = -vel * 0.035 - diveDir * diveAmt * 0.65;
+      const bounce = Math.sin(state.clock * 4.8) * 0.014 * (1 - amount);
+      hips.position.y = P.hipsY + bounce - drop * (P.hipsY - P.dropY);
+      body.rotation.z = -vel * 0.03;
+      torso.rotation.x = P.lean - drop * 0.14;
+      torso.rotation.z = -side * amount * 0.2 * (1 - drop * 0.6);
+      head.rotation.x = -(P.lean - drop * 0.14) * 0.85;
+      head.rotation.y = side * amount * 0.35;
 
-      // Subtle active glove tracking
-      leftArm.rotation.z = -0.38 + Math.sin(state.clock * 2.6) * 0.05 - diveAmt * 0.35;
-      rightArm.rotation.z = 0.36 - Math.sin(state.clock * 2.6) * 0.05 + diveAmt * 0.35;
+      // a pad stands in the stance and lies flared on the ice in the butterfly; the leading leg opens on a slide
+      const kneeDown = P.padW / 2 + 0.02 - P.dropY;
+      for (let i = 0; i < 2; i++) {
+        const s = i === 0 ? -1 : 1;
+        const pad = padGroups[i];
+        const lead = Math.max(0, (s * vel) / 4) * (1 - drop);
+        pad.position.set(
+          s * (P.kneeX + drop * 0.05 + lead * 0.07),
+          P.kneeY + (kneeDown - P.kneeY) * drop,
+          P.kneeZ,
+        );
+        pad.rotation.set(0.1 * (1 - drop), s * 0.12 * (1 - drop), s * (P.vee + lead * 0.16 + drop * (1.36 - P.vee)));
+      }
+
+      const sway = Math.sin(state.clock * 2.6) * 0.04 * (1 - amount);
+      for (const arm of arms) {
+        const near = Math.max(0, arm.s * side) * amount * spread;
+        const far = Math.max(0, -arm.s * side) * amount;
+        let pose = blendPose(arm.rest, blendPose(REACH_LOW, REACH_HIGH, high), near);
+        pose = blendPose(pose, TUCK, far * 0.6);
+        arm.shoulder.rotation.set(pose.sx, 0, arm.s * (pose.sz + sway));
+        arm.elbow.rotation.x = pose.ex;
+      }
+
+      if (stick) {
+        // the paddle runs from its heel on the ice up through the blocker hand, wherever that is
+        grip.getWorldPosition(tmp);
+        body.worldToLocal(tmp);
+        tmp.sub(stickHeel);
+        const far = tmp.length();
+        if (far > 1e-3) {
+          tmp.multiplyScalar(1 / far);
+          stick.quaternion.setFromUnitVectors(UP, tmp);
+          // a hand gone higher than the stick is long takes the stick up off the ice with it
+          const lift = Math.max(0, far - 0.96);
+          stick.position.copy(stickHeel).addScaledVector(tmp, lift);
+          stickBlade?.position.copy(bladeRest).addScaledVector(tmp, lift);
+        }
+      }
     },
   };
+  handle.update(0, { clock: 0 });
+  return handle;
 }
 
 export function createProGoalie(sport: GoalieSport): ProGoalieHandle {

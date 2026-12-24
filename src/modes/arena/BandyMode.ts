@@ -44,6 +44,9 @@ export class BandyMode implements GameMode {
   private clock = 0;
   private goalieX = 0;
   private goalieDir = 1;
+  private goalieSide = 0;
+  private reachX = 0;
+  private reachY = 0;
   private readonly bandyBall = new THREE.Mesh(
     new THREE.SphereGeometry(0.19, 18, 14),
     new THREE.MeshStandardMaterial({ color: 0xff4e14, emissive: 0x701a00, roughness: 0.3 }),
@@ -307,6 +310,7 @@ export class BandyMode implements GameMode {
   }
 
   private resetShot(): void {
+    this.goalieSide = 0;
     this.shotResolved = false;
     this.lastShotScored = false;
     this.assist = "none";
@@ -439,15 +443,29 @@ export class BandyMode implements GameMode {
     this.clock += dt;
     const prevGX = this.goalieX;
     if (this.phase === "glide") {
-      const awayX = this.pos.x >= 0 ? -2.2 : 2.2;
-      this.goalieX += (awayX - this.goalieX) * Math.min(1, dt * 3.8);
+      // he goes for every ball and comes up a glove short (every ball on target is a goal here)
+      if (this.goalieSide === 0) this.goalieSide = this.pos.x >= this.goalieX ? 1 : -1;
+      const short = clamp(this.pos.x - this.goalieSide * 1.4, -2.2, 2.2);
+      this.goalieX += (short - this.goalieX) * Math.min(1, dt * 3.8);
+    } else if (this.phase === "resolve" && this.timer < 0.5) {
+      // stretched out where the ball went past
     } else {
       this.goalieX += this.goalieDir * dt * 1.45;
       if (this.goalieX > 1.8) { this.goalieX = 1.8; this.goalieDir = -1; }
       if (this.goalieX < -1.8) { this.goalieX = -1.8; this.goalieDir = 1; }
     }
     this.goalieRig.group.position.x = this.goalieX;
-    this.goalieRig.update(dt, { clock: this.clock, moveVelX: (this.goalieX - prevGX) / Math.max(dt, 0.001) });
+    const coming = this.phase === "glide" && this.vel.z < 0 && this.pos.z < GOAL_Z + 8;
+    if (coming) {
+      this.reachX = this.pos.x - this.goalieX;
+      this.reachY = this.pos.y;
+    }
+    const held = this.phase === "resolve" && this.timer < 0.5;
+    this.goalieRig.update(dt, {
+      clock: this.clock,
+      moveVelX: (this.goalieX - prevGX) / Math.max(dt, 0.001),
+      ...(coming || held ? { reach: { x: this.reachX, y: this.reachY, amount: 1 } } : {}),
+    });
     this.shake.update(dt);
     if (this.snowPoints) {
       const pos = this.snowPoints.geometry.attributes.position as THREE.BufferAttribute;

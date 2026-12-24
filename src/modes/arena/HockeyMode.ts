@@ -79,6 +79,9 @@ export class HockeyMode implements GameMode {
   private sidespinAccel = 0;
   private goalieX = 0;
   private goalieDir = 1;
+  private goalieSide = 0;
+  private reachX = 0;
+  private reachY = 0;
   private timer = 0;
   private lastStats: ShotStatsView | null = null;
 
@@ -312,6 +315,7 @@ export class HockeyMode implements GameMode {
   }
 
   private resetShot(): void {
+    this.goalieSide = 0;
     this.shotResolved = false;
     this.bouncedThisShot = false;
     this.assist = "none";
@@ -476,10 +480,17 @@ export class HockeyMode implements GameMode {
     this.cheerTimer = Math.max(0, this.cheerTimer - dt);
     this.stadium?.update(dt, this.cheerTimer > 0 ? 1 : 0);
     this.shake.update(dt);
-    // Goalie patrols crease; slides smoothly out of the way on forgiven shots or late on bank shots
-    if (this.phase === "glide" && (this.assist === "keeper-miss" || this.assist === "bounce" || this.assist === "curve" || this.bouncedThisShot)) {
+    // The goalie patrols the crease. On a forgiven shot he has slid the wrong way; on a bounced or
+    // curled one he goes for it and comes up a glove short; a puck he has saved he holds.
+    if (this.phase === "glide" && this.assist === "keeper-miss") {
       const awaySide = this.pos.x >= 0 ? -1.8 : 1.8;
       this.goalieX += (awaySide - this.goalieX) * Math.min(1, dt * 4.5);
+    } else if (this.phase === "glide" && (this.assist === "bounce" || this.assist === "curve" || this.bouncedThisShot)) {
+      if (this.goalieSide === 0) this.goalieSide = this.pos.x >= this.goalieX ? 1 : -1;
+      const short = clamp(this.pos.x - this.goalieSide * 1.45, -1.9, 1.9);
+      this.goalieX += (short - this.goalieX) * Math.min(1, dt * 4.5);
+    } else if (this.phase === "resolve" && this.lastOutcome === "save") {
+      // stays on it
     } else {
       this.goalieX += this.goalieDir * dt * 2.1;
       if (this.goalieX > 1.7) { this.goalieX = 1.7; this.goalieDir = -1; }
@@ -488,7 +499,17 @@ export class HockeyMode implements GameMode {
     this.clock += dt;
     const prevGX = this.goalie.position.x;
     this.goalie.position.x = this.goalieX;
-    this.goalieRig.update(dt, { clock: this.clock, moveVelX: (this.goalieX - prevGX) / Math.max(dt, 0.001) });
+    const coming = this.phase === "glide" && this.vel.z < 0 && this.pos.z < GOAL_Z + 6;
+    if (coming) {
+      this.reachX = this.pos.x - this.goalieX;
+      this.reachY = this.pos.y;
+    }
+    const holding = this.phase === "resolve" && (this.lastOutcome === "save" || this.timer < 0.35);
+    this.goalieRig.update(dt, {
+      clock: this.clock,
+      moveVelX: (this.goalieX - prevGX) / Math.max(dt, 0.001),
+      ...(coming || holding ? { reach: { x: this.reachX, y: this.reachY, amount: 1 } } : {}),
+    });
 
     if (this.phase === "glide") {
       const prevZ = this.pos.z;
