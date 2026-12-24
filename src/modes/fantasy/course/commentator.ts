@@ -127,7 +127,10 @@ export function speakComment(text: string, locale: "sv" | "en"): void {
   }
   u.rate = 1.05;
   u.volume = 0.9;
-  synth.cancel();
+  // Said after whatever is being said (the game's narrator may be using the same voice), never over
+  // it; and with a line already waiting its turn this one stays a caption, so the voice does not
+  // fall behind the play.
+  if (synth.pending) return;
   synth.speak(u);
 }
 
