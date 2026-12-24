@@ -7,10 +7,11 @@ import { realisticView } from "./viewState";
 
 // ============================================================================
 // Camera-centred instanced 3D grass for the Realistic renderer.
-// Two wrap-around rings of tufts (74 000 instances, every blade real geometry)
+// Three wrap-around rings of tufts (110 000 instances, every blade real geometry)
 // follow the camera so any lie on the course is surrounded by grass:
 //   near ring : fine blades, 7.5 cm lattice, out to ~10 m ahead
 //   mid ring  : coarser tufts, 20 cm lattice, out to ~35 m ahead
+//   far ring  : tussocks on un-mown ground only, 1.25 m lattice, from ~20 m out to ~170 m ahead
 // The rings are pushed forward along the view direction so the instances are spent where
 // the camera is looking instead of behind it.
 // Blade height / colour / density are read in the vertex shader from the same
@@ -29,10 +30,17 @@ type RingSpec = {
   /** fade the mown-turf micro blades out at this distance */
   mownFar: number;
   innerFade: number;
+  /** Tussock ring: nothing stands within this distance of the eye, nor on the first cut (0 = an ordinary ring). */
+  tussockFrom?: number;
 };
 
 const NEAR: RingSpec = { patch: 12.0, spacing: 0.075, blades: 5, segments: 3, bladeWidth: 0.0062, tuftRadius: 0.045, heightMul: 1.0, mownFar: 7.0, innerFade: 0.0 };
 const MID: RingSpec = { patch: 44.0, spacing: 0.2, blades: 3, segments: 2, bladeWidth: 0.012, tuftRadius: 0.12, heightMul: 1.12, mownFar: 0.0, innerFade: 4.5 };
+// Beyond the mid ring un-mown ground was a flat picture: seen low across a slope a pixel is ten times
+// deeper than it is wide, the scanned grain averages away and the rough lay as a smear of streaks.
+// What the eye sees there in the field is not the ground but what stands on it. So tussocks stand on
+// it: a few broad blades each, on rough and fescue only, out to where the haze takes over.
+const FAR: RingSpec = { patch: 240.0, spacing: 1.25, blades: 4, segments: 2, bladeWidth: 0.045, tuftRadius: 0.5, heightMul: 1.8, mownFar: 0.0, innerFade: 0.0, tussockFrom: 30.0 };
 
 function buildTuftGeometry(spec: RingSpec, seed: number): THREE.InstancedBufferGeometry {
   let s = seed;
@@ -107,6 +115,7 @@ uniform float uTuftRadius;
 uniform float uHeightMul;
 uniform float uMownFar;
 uniform float uInnerFade;
+uniform float uTussockFrom;
 uniform sampler2D tHeight;
 uniform vec4 uHeightUv;
 uniform float uHeightBase;
@@ -192,6 +201,14 @@ vec3 objectNormal;
   float edge = 1.0 - smoothstep(0.72, 0.97, ringD / (uPatch * 0.5));
   float innerF = uInnerFade > 0.0 ? smoothstep(uInnerFade * 0.35, uInnerFade, camD) * 0.75 + 0.25 : 1.0;
   bladeH *= edge * uHeightMul * aBlade.w * mix(1.0, innerF, 1.0 - mown);
+  // The first cut is mown to a few centimetres: beyond the fine near ring its tufts, a hand apart,
+  // stood as rows of dots on the ground. There it is left to the ground's own texture, as mown turf is.
+  if (uSpacing > 0.1) bladeH *= 1.0 - wSemi * (1.0 - mown);
+  if (uTussockFrom > 0.0) {
+    // tussocks: none near the eye (the finer rings stand there), none on the first cut, and three
+    // lattice points in ten left bare so they stand in no order
+    bladeH *= smoothstep(uTussockFrom * 0.55, uTussockFrom, camD) * (1.0 - wSemi) * step(0.3, fract(r4 * 7.31 + r1 * 3.17));
+  }
 
   // mown blades are laid over by the mower, alternately along and against its line of travel
   vec2 mowDir = vec2(-uStripeDir.y, uStripeDir.x);
@@ -217,8 +234,14 @@ vec3 objectNormal;
   p += bendDir * (t * t * bladeH);
   p.y += bladeH * t * (1.0 - 0.22 * curve * t);
   grassPos = p;
-  // soft, mostly upward normal (matches the turf below) with a hint of the blade face
-  objectNormal = normalize(vec3(0.0, 1.0, 0.0) + fwd * 0.32 * (1.0 - t * 0.4) + side * aShape.x * 0.12);
+  // Soft normal of the turf below (the slope of the ground, measured over a couple of metres) with
+  // a hint of the blade face. On a bank the ground does not face straight up: grass lit as if it
+  // did stood dark on a slope turned to the sun and pale on one turned away from it.
+  float hX = texture2D(tHeight, (tuftC + vec2(2.5, 0.0)) * uHeightUv.xy + uHeightUv.zw).r;
+  float hZ = texture2D(tHeight, (tuftC + vec2(0.0, 2.5)) * uHeightUv.xy + uHeightUv.zw).r;
+  float hC = texture2D(tHeight, tuftC * uHeightUv.xy + uHeightUv.zw).r;
+  vec3 groundN = normalize(vec3(hC - hX, 2.5, hC - hZ));
+  objectNormal = normalize(groundN + fwd * 0.32 * (1.0 - t * 0.4) + side * aShape.x * 0.12);
 
   // --- colour (same targets as the terrain splat) ---
   vec2 toCamXZ = uTrueCam.xz - tuftC;
@@ -273,6 +296,7 @@ function makeGrassMaterial(
       uHeightMul: { value: spec.heightMul },
       uMownFar: { value: spec.mownFar },
       uInnerFade: { value: spec.innerFade },
+      uTussockFrom: { value: spec.tussockFrom ?? 0 },
       tHeight: { value: ground.heightTex },
       uHeightUv: { value: ground.heightUv },
       uHeightBase: { value: ground.heightBase },
@@ -320,7 +344,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v11-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v14-" + spec.segments;
   return mat;
 }
 
@@ -348,8 +372,8 @@ export function buildRealisticGrass(
   const centers: { spec: RingSpec; value: THREE.Vector3 }[] = [];
   const disposables: { dispose(): void }[] = [];
   let instanceCount = 0;
-  for (const spec of [NEAR, MID]) {
-    const geo = buildTuftGeometry(spec, spec === NEAR ? 1234567 : 7654321);
+  for (const spec of [NEAR, MID, FAR]) {
+    const geo = buildTuftGeometry(spec, spec === NEAR ? 1234567 : spec === MID ? 7654321 : 2468013);
     const center = { spec, value: new THREE.Vector3() };
     centers.push(center);
     const mat = makeGrassMaterial(spec, ground, shared, center, grassTint, dryGrassColor);
