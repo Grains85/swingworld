@@ -799,6 +799,270 @@ function buildRealisticCastle(g: THREE.Group, disposables: { dispose(): void }[]
 }
 
 /**
+ * The volcano beyond the green as one stands over a plain: a cone that steepens towards its
+ * summit, furrowed by gullies, dark basalt below and grey ash and rust-red cinder above, its rim
+ * breached on the near side where lava spills out and runs down the gullies, glowing in the middle
+ * and crusting over at the edges and lower down; a smaller cone on its flank; a plume of ash and
+ * steam from the crater, lit from below where it leaves it. With `withFall` a stream comes down the
+ * near flank instead of one of the flows. Built into `g` (the tee lies towards +z), for the
+ * Realistic look; returns what moves it.
+ */
+function buildRealisticVolcano(g: THREE.Group, disposables: { dispose(): void }[], side: number, withFall: boolean): (t: number) => void {
+  const own = <T extends THREE.BufferGeometry>(geo: T): T => {
+    disposables.push(geo);
+    return geo;
+  };
+  const rockTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    ctx.fillStyle = "#8c8c8c";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 90; k++) {
+      const x = rnd() * 256, y = rnd() * 256, r = 8 + rnd() * 30;
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, rnd() < 0.5 ? "rgba(60,60,60,0.3)" : "rgba(190,190,190,0.25)");
+      gr.addColorStop(1, "rgba(128,128,128,0)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let k = 0; k < 2600; k++) {
+      ctx.fillStyle = rnd() < 0.55 ? "rgba(30,30,30,0.4)" : "rgba(220,220,220,0.32)";
+      const sz = 1 + rnd() * 2.4;
+      ctx.fillRect(rnd() * 256, rnd() * 256, sz, sz);
+    }
+    for (let k = 0; k < 50; k++) {
+      let x = rnd() * 256, y = rnd() * 256;
+      ctx.strokeStyle = "rgba(20,20,20,0.4)";
+      ctx.lineWidth = 0.7 + rnd();
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (let q = 0; q < 5; q++) {
+        x += (rnd() - 0.5) * 9;
+        y += 4 + rnd() * 9;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }, 9203);
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: rockTex ?? undefined, bumpMap: rockTex ?? undefined, bumpScale: 2.5, vertexColors: true, roughness: 0.96 });
+  // lava and the glow in the crater shine of themselves: brighter than anything the sun lights
+  const lavaMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25, side: THREE.DoubleSide });
+  disposables.push(rockMat, lavaMat, waterMat);
+  if (rockTex) disposables.push(rockTex);
+
+  type Cone = { R: number; H: number; rim: number; craterDepth: number; seed: number; breach: number };
+  const wave = (a: number, c: Cone, k: number, i: number): number => Math.sin(k * a + c.seed * (1.3 + i * 2.1) + i * 1.7);
+  /** Where the cone's surface is at angle a, a share rho of the way out from its axis (rim at c.rim). */
+  const surface = (c: Cone, a: number, rho: number, out: THREE.Vector3): THREE.Vector3 => {
+    const t = Math.max(0, (rho - c.rim) / (1 - c.rim));
+    // gullies cut deeper the farther down the slope; ridges between them
+    const gully = 0.55 * Math.abs(wave(a, c, 3, 0)) + 0.3 * Math.abs(wave(a, c, 5.5, 1)) + 0.15 * Math.abs(wave(a, c, 9.5, 2)) - 0.45;
+    const lobes = 0.5 * wave(a, c, 1, 3) + 0.3 * wave(a, c, 2, 4);
+    const r = rho * c.R * (1 + t * (0.3 * gully + 0.12 * lobes) + (0.03 * wave(a, c, 17, 5) + 0.014 * wave(a + rho * 2, c, 29, 8)) * Math.min(1, t * 3));
+    let y: number;
+    if (rho >= c.rim) {
+      y = c.H * Math.pow(1 - t, 1.6) + 1.6 * t * (1 - t) * wave(a + rho * 4, c, 6, 6);
+      // the rim stands uneven, and low where it is breached towards the tee
+      const dA = Math.atan2(Math.sin(a - c.breach), Math.cos(a - c.breach));
+      const rimNear = Math.exp(-t * 14);
+      y += rimNear * (1.5 * wave(a, c, 2.5, 7) - 4.2 * Math.exp(-dA * dA * 2.2));
+      // the foot runs on down into the ground the hill stands in
+      if (rho > 1) y = -(rho - 1) * c.R * 0.9;
+    } else {
+      const inner = rho / c.rim;
+      const rimY = surface(c, a, c.rim, out).y;
+      y = rimY - c.craterDepth * (1 - inner * inner);
+    }
+    return out.set(Math.cos(a) * r, y, Math.sin(a) * r);
+  };
+  const cone = (c: Cone, radial: number, rings: number): THREE.BufferGeometry => {
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    const v = new THREE.Vector3();
+    const total = rings + 6;
+    for (let j = 0; j <= total; j++) {
+      // rings: crater floor to rim (6), rim to foot (rings - 2), two more below the ground
+      const rho = j <= 6 ? (j / 6) * c.rim : j <= total - 2 ? c.rim + ((j - 6) / (total - 8)) * (1 - c.rim) : 1 + (j - (total - 2)) * 0.12;
+      for (let i = 0; i <= radial; i++) {
+        const a = (i / radial) * Math.PI * 2;
+        surface(c, a, Math.max(0.001, rho), v);
+        pos.push(v.x, v.y, v.z);
+        uv.push((i / radial) * Math.max(4, Math.round(c.R / 2.2)), (rho * c.R) / 9);
+        const t = Math.max(0, (rho - c.rim) / (1 - c.rim));
+        const up = v.y / c.H;
+        const n = 0.5 + 0.5 * Math.sin(a * 7 + rho * 23 + c.seed) * Math.sin(a * 3 - rho * 11);
+        // basalt, nearly black; ash greys the upper slopes; cinder rusts the rim and the crater; scrub greens the foot
+        let cr = 0.05 + 0.03 * n, cg = 0.046 + 0.027 * n, cb = 0.042 + 0.024 * n;
+        const ash = Math.min(1, Math.max(0, (up - 0.45) * 2.2)) * (0.55 + 0.45 * n);
+        cr += ash * 0.075; cg += ash * 0.07; cb += ash * 0.066;
+        const cinder = Math.exp(-t * 9) * (0.5 + 0.5 * n) + (rho < c.rim ? 0.5 : 0);
+        cr += cinder * 0.07; cg += cinder * 0.005; cb -= cinder * 0.012;
+        const scrub = Math.min(1, Math.max(0, (t - 0.72) * 3.2)) * (0.35 + 0.65 * (1 - n));
+        cr += scrub * (0.03 - cr * 0.4); cg += scrub * (0.055 - cg * 0.2); cb += scrub * (0.014 - cb * 0.5);
+        col.push(cr, cg, Math.max(0.01, cb));
+      }
+    }
+    for (let j = 0; j < total; j++) {
+      for (let i = 0; i < radial; i++) {
+        const q = j * (radial + 1) + i;
+        idx.push(q, q + 1, q + radial + 1, q + 1, q + radial + 2, q + radial + 1);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    // (the first and the last column are the same line on the cone: one normal for both, or a seam shows)
+    const nor = geo.attributes.normal as THREE.BufferAttribute;
+    for (let j = 0; j <= total; j++) {
+      const q0 = j * (radial + 1);
+      const q1 = q0 + radial;
+      v.set(nor.getX(q0) + nor.getX(q1), nor.getY(q0) + nor.getY(q1), nor.getZ(q0) + nor.getZ(q1)).normalize();
+      nor.setXYZ(q0, v.x, v.y, v.z);
+      nor.setXYZ(q1, v.x, v.y, v.z);
+    }
+    return own(geo);
+  };
+  /** A ribbon lying on the cone from rho0 to rho1 down the angle a0 (it wanders a little), `colour` giving middle and edge at each step. */
+  const ribbon = (c: Cone, a0: number, rho0: number, rho1: number, width: number, phase: number, colour: (s: number, edge: boolean, out: number[]) => void): THREE.BufferGeometry => {
+    const N = 90;
+    const pos: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    const p = new THREE.Vector3(), pa = new THREE.Vector3(), pr = new THREE.Vector3(), tanA = new THREE.Vector3(), tanR = new THREE.Vector3(), nrm = new THREE.Vector3();
+    const tmp: number[] = [0, 0, 0];
+    for (let k = 0; k <= N; k++) {
+      const sK = k / N;
+      const rho = rho0 + (rho1 - rho0) * sK;
+      const a = a0 + 0.2 * Math.sin(sK * 7 + phase) * sK + 0.07 * Math.sin(sK * 19 + phase * 2);
+      surface(c, a, rho, p);
+      surface(c, a + 0.01, rho, pa);
+      surface(c, a, rho + 0.01, pr);
+      tanA.subVectors(pa, p).normalize();
+      tanR.subVectors(pr, p).normalize();
+      nrm.crossVectors(tanR, tanA).normalize();
+      if (nrm.y < 0) nrm.negate();
+      // widest where it has spread out on the gentler lower slope, a thread where it tails off
+      const w = width * (0.6 + 0.55 * sK) * Math.min(1, (1 - sK) * 5 + 0.12) * (1 + 0.35 * Math.sin(sK * 13 + phase) + 0.2 * Math.sin(sK * 37 + phase * 3));
+      for (const e of [-1, 0, 1]) {
+        pos.push(p.x + tanA.x * w * e + nrm.x * 0.45, p.y + tanA.y * w * e + nrm.y * 0.45 - Math.abs(e) * 0.3, p.z + tanA.z * w * e + nrm.z * 0.45);
+        colour(sK, e !== 0, tmp);
+        col.push(tmp[0], tmp[1], tmp[2]);
+      }
+    }
+    for (let k = 0; k < N; k++) {
+      const q = k * 3;
+      idx.push(q, q + 3, q + 1, q + 1, q + 3, q + 4, q + 1, q + 4, q + 2, q + 2, q + 4, q + 5);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return own(geo);
+  };
+
+  const FRONT = Math.PI / 2;
+  const main: Cone = { R: 47, H: 49, rim: 0.165, craterDepth: 7, seed: 3.7, breach: FRONT - side * 0.25 };
+  const peak = new THREE.Mesh(cone(main, 168, 48), rockMat);
+  peak.castShadow = true;
+  peak.receiveShadow = true;
+  g.add(peak);
+  const flank: Cone = { R: 19, H: 21, rim: 0.2, craterDepth: 3, seed: 8.1, breach: FRONT + 1.2 };
+  const small = new THREE.Mesh(cone(flank, 64, 26), rockMat);
+  small.position.set(-side * 30, -1, 14);
+  small.castShadow = true;
+  small.receiveShadow = true;
+  g.add(small);
+
+  // lava: white-yellow where it leaves the crater, orange in the stream, a dark red crust at its edges and where it has cooled
+  const lava = (hot: number) => (sK: number, edge: boolean, out: number[]): void => {
+    // (the skin of a flow cools and darkens in patches, the more the farther it has run; the stream shows between them)
+    const skin = Math.max(0, Math.sin(sK * 53 + hot * 9) * Math.sin(sK * 17 + 1.3) - 0.25 + 0.5 * sK);
+    const heat = hot * (1 - 0.6 * sK) * Math.max(0.06, 1 - 1.6 * skin);
+    if (edge) {
+      out[0] = 0.5 * heat + 0.035;
+      out[1] = 0.04 * heat + 0.02;
+      out[2] = 0.018;
+    } else {
+      out[0] = 7.5 * heat;
+      out[1] = (2.6 - 1.7 * sK) * heat;
+      out[2] = 0.3 * heat * (1 - sK);
+    }
+  };
+  const flows: [number, number, number, number][] = [
+    [main.breach, 0.9, 0.85, 1],
+    [main.breach + 0.62, 0.62, 0.6, 0.8],
+    [main.breach - 0.7, 0.72, 0.65, 0.85],
+    [main.breach + 1.5, 0.5, 0.5, 0.7],
+    [main.breach + 0.2, 0.55, 0.4, 0.75],
+  ];
+  flows.forEach(([a, end, w, hot], i) => {
+    if (withFall && i === 2) return;
+    g.add(new THREE.Mesh(ribbon(main, a, i === 4 ? 0.3 : main.rim * 0.9, end, w, i * 2.3 + 1, lava(hot)), lavaMat));
+  });
+  // the lake of lava in the crater, seen through the breach and from above
+  const lakeGeo = own(new THREE.CircleGeometry(main.R * main.rim * 0.78, 28));
+  lakeGeo.rotateX(-Math.PI / 2);
+  const lakeCol = new Float32Array(lakeGeo.attributes.position.count * 3);
+  for (let i = 0; i < lakeCol.length / 3; i++) {
+    const hot = i === 0 ? 1 : 0.45 + 0.4 * Math.abs(Math.sin(i * 2.7));
+    lakeCol[i * 3] = 7 * hot;
+    lakeCol[i * 3 + 1] = 2.0 * hot * hot;
+    lakeCol[i * 3 + 2] = 0.2 * hot * hot;
+  }
+  lakeGeo.setAttribute("color", new THREE.BufferAttribute(lakeCol, 3));
+  const lake = new THREE.Mesh(lakeGeo, lavaMat);
+  lake.position.y = main.H - main.craterDepth + 1.6;
+  g.add(lake);
+  if (withFall) {
+    // a stream off the upper slopes, white where it falls and breaks
+    const water = (sK: number, edge: boolean, out: number[]): void => {
+      const foam = 0.55 + 0.45 * Math.abs(Math.sin(sK * 40));
+      out[0] = (edge ? 0.5 : 0.8) * foam;
+      out[1] = (edge ? 0.58 : 0.86) * foam;
+      out[2] = (edge ? 0.62 : 0.9) * foam;
+    };
+    const fall = new THREE.Mesh(ribbon(main, main.breach - 0.7, 0.42, 0.98, 1.5, 4.4, water), waterMat);
+    fall.receiveShadow = true;
+    g.add(fall);
+  }
+
+  // the plume: ash and steam boiling out of the crater, rising, spreading and thinning as the wind takes it
+  const puffTex = getSoftPuffTexture();
+  const PUFFS = 22;
+  const puffs: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial; seed: number }[] = [];
+  for (let i = 0; i < PUFFS; i++) {
+    const mat = new THREE.SpriteMaterial({ map: puffTex ?? undefined, color: 0xffffff, transparent: true, depthWrite: false, opacity: 0, rotation: i * 2.1 });
+    const sprite = new THREE.Sprite(mat);
+    sprite.renderOrder = 3;
+    g.add(sprite);
+    disposables.push(mat);
+    puffs.push({ sprite, mat, seed: i * 0.6180339 });
+  }
+  const vent = new THREE.Vector3(0, main.H - 3, 0);
+  return (t: number): void => {
+    for (let i = 0; i < PUFFS; i++) {
+      const pf = puffs[i];
+      const life = (t * 0.035 + pf.seed) % 1;
+      const rise = Math.pow(life, 0.8);
+      const sway = Math.sin(pf.seed * 40 + t * 0.2) * (2 + 9 * life);
+      pf.sprite.position.set(vent.x + sway + side * 26 * life * life, vent.y + rise * 62, vent.z + Math.cos(pf.seed * 31) * (2 + 8 * life) - 10 * life * life);
+      const size = 13 + 46 * rise + 5 * Math.sin(pf.seed * 17);
+      pf.sprite.scale.set(size, size * 0.9, 1);
+      pf.mat.opacity = Math.min(1, life * 9) * Math.pow(1 - life, 1.3) * 0.62;
+      // dark with ash and lit orange from below as it leaves the crater, paling to steam in the sun above
+      const young = Math.max(0, 1 - life * 4.5);
+      const grey = 0.55 + 1.5 * Math.min(1, life * 2.2);
+      pf.mat.color.setRGB(grey * (0.9 + 0.1 * (1 - young)) + young * 1.6, grey * 0.88 + young * 0.35, grey * 0.84);
+    }
+  };
+}
+
+/**
  * The stable behind the green as one stands on a Swedish farm: a long timber building on a granite
  * footing, its upright boards painted Falu red and weathered, white corner boards, bargeboards and
  * window frames with glazing bars, double doors with white bracing, a loft hatch in the gable under
@@ -1507,6 +1771,14 @@ export function buildAaaSignatureLandmark(
     const lx = gx + side * 40;
     const lz = gz - 74;
     g.position.set(lx, field.hole.greenElevation - 3.5, lz);
+    if (realisticLook) {
+      // (it stands on the ground it rises from, not at the level of the green)
+      g.position.y = Math.min(g.position.y, field.sampleHeight(lx, lz + 30) - 1);
+      const move = buildRealisticVolcano(g, disposables, side, kind === "waterfall");
+      parent.add(g);
+      updaters.push(move);
+      return;
+    }
 
     const basaltTex = getVolcanicBasaltTexture();
     if (basaltTex) basaltTex.repeat.set(3, 2);
