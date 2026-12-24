@@ -45,6 +45,7 @@ export const COURSES = {
   "horse-golf": { osm: "way/23401492", real: "Ullna Golf Club", place: ["Åkersberga, Sweden", "Åkersberga, Sverige"], scale: 1, style: "parkland", file: "horseGolf", exportName: "HORSE_GOLF_HOLES", kit: true },
   "robot-golf": { osm: "rel/17647608", real: "Kiawah Island — The Ocean Course", place: ["Kiawah Island, South Carolina", "Kiawah Island, South Carolina"], scale: 1, style: "coastal", file: "robotGolf", exportName: "ROBOT_GOLF_HOLES", kit: true },
   "galekin-minecraft": { osm: "rel/21909524", real: "Torrey Pines South Course", place: ["La Jolla, California", "La Jolla, Kalifornien"], scale: 1, style: "coastal", file: "galekinMinecraft", exportName: "GALEKIN_MINECRAFT_HOLES", kit: true, blocky: true },
+  "giant-garden": { osm: "rel/6118977", real: "Falsterbo Golfklubb", place: ["Falsterbo, Sweden", "Falsterbo, Sverige"], scale: 1, style: "parkland", file: "giantGarden", exportName: "GIANT_GARDEN_HOLES", kit: true },
   // Already imported hole by hole (scripts/import-osm-course.mjs): only the course map is made here.
   "pebble-beach": { osm: "rel/3741806", real: "Pebble Beach Golf Links", place: ["Monterey Peninsula, California", "Montereyhalvön, Kalifornien"], scale: 1, style: "coastal", mapOnly: true },
   "st-andrews": { osm: "way/1019045811", real: "St Andrews — Old Course", place: ["St Andrews, Scotland", "St Andrews, Skottland"], scale: 1, style: "links", mapOnly: true },

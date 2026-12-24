@@ -19,12 +19,23 @@ export type CourseThemeId =
   | "candy-land"
   | "minecraft-golf"
   | "pvz-golf"
+  | "giant-garden"
   | "horse-golf"
   | "robot-golf"
   | "autumn-ridge"
   | "pebble-beach"
   | "st-andrews"
   | "galekin-minecraft";
+
+/**
+ * Courses that have one look only: the Block Worlds are made of blocks, and Jätteträdgården is
+ * drawn (its plants are flowers and grass blades the size of trees, which only that look has).
+ */
+export function onlyLookOf(theme: string): VisualStyle | null {
+  if (theme === "minecraft-golf" || theme === "galekin-minecraft") return "block";
+  if (theme === "giant-garden") return "cartoon";
+  return null;
+}
 
 export type BunkerSpec = {
   x: number;
@@ -78,7 +89,10 @@ export type CourseFeatureKind =
   | "horse-friend"
   | "wacky-robot"
   | "robot-booster"
-  | "robot-battery";
+  | "robot-battery"
+  | "garden-ladybug"
+  | "garden-snail"
+  | "garden-sprinkler";
 
 export type CourseFeatureSpec = {
   kind: CourseFeatureKind;
@@ -113,7 +127,14 @@ export type SignatureLandmarkKind =
   | "desert-pyramid"
   | "dragon-crag"
   | "st-andrews-clubhouse"
-  | "pebble-lighthouse";
+  | "pebble-lighthouse"
+  | "garden-flowerpot"
+  | "garden-watering-can"
+  | "garden-gnome"
+  | "garden-wellies"
+  | "garden-picnic-table"
+  | "garden-shed"
+  | "garden-birdbath";
 
 export type GolfHoleSpec = FantasyHoleMeta & {
   holeNumber: number; // 1..18
@@ -238,6 +259,11 @@ export function resolveCourseLayout(theme: CourseThemeId, hole: GolfHoleSpec): C
     case "pvz-golf":
       terrain = "open-meadow";
       foliage = "open-meadow";
+      break;
+    case "giant-garden":
+      // a lawn: gentle, open ground with the giant plants standing in beds and clumps beside it
+      terrain = "open-meadow";
+      foliage = hole.holeNumber % 2 === 1 ? "clustered-parkland" : "asymmetric-right";
       break;
     case "horse-golf":
       terrain = "open-meadow";
@@ -566,6 +592,48 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     teeMarkerColor: 0xf97316,
     fairwayPattern: "checker",
     bridgeStyle: "picket",
+  },
+  // Jätteträdgården: a watered summer lawn seen from ant height — juicy greens, mower stripes,
+  // warm sandbox sand, paddling-pool blue, a soft bright sky.
+  "giant-garden": {
+    fairwayLight: [0.40, 0.82, 0.24],
+    fairwayDark: [0.27, 0.66, 0.17],
+    greenLight: [0.48, 0.88, 0.30],
+    greenDark: [0.36, 0.75, 0.22],
+    fringe: [0.29, 0.68, 0.19],
+    teeLight: [0.42, 0.83, 0.26],
+    teeDark: [0.30, 0.69, 0.19],
+    roughLight: [0.21, 0.54, 0.15],
+    roughDark: [0.13, 0.39, 0.10],
+    bunkerLight: [0.96, 0.85, 0.58],
+    bunkerDark: [0.82, 0.68, 0.40],
+    cliff: [0.47, 0.36, 0.26],
+    shore: [0.62, 0.50, 0.34],
+    waterColor: 0x38c8f2,
+    waterDeepColor: 0x1287c2,
+    waterEmissive: 0x0b5a86,
+    waterEmissiveIntensity: 0.14,
+    waterOpacity: 0.86,
+    waterRoughness: 0.08,
+    fogColor: 0xd9f2c8,
+    fogDensity: 0.0012,
+    fogNear: 220,
+    fogFar: 640,
+    skyTop: 0x2f8fea,
+    skyHorizon: 0xe4f6d8,
+    skyBottom: 0x4f8a36,
+    horizonUrl: "/assets/arenas/garden-lawn-pro.webp",
+    horizonTint: 0x9fd680,
+    sunColor: 0xfff4d0,
+    sunIntensity: 3.4,
+    hemiSky: 0xbfe6ff,
+    hemiGround: 0x4b7d30,
+    hemiIntensity: 1.0,
+    flagColor: 0xef4444,
+    flagStripeColor: 0xffffff,
+    teeMarkerColor: 0xf97316,
+    fairwayPattern: "stripes",
+    bridgeStyle: "timber",
   },
   "horse-golf": {
     fairwayLight: [0.33, 0.76, 0.24],

@@ -533,6 +533,26 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
       grassTint: [1.0, 1.24, 0.8],
     },
   },
+  // (the course is only ever drawn in its own look; this is the garden profile it would fall back on)
+  "giant-garden": {
+    ...PARKLAND_BASE,
+    defaultSeason: "summer",
+    terrain: {
+      // Crisp bright suburban lawn
+      fairway: [0.062, 0.175, 0.024],
+      green: [0.08, 0.21, 0.036],
+      rough: [0.052, 0.115, 0.024],
+      fescueTint: [0.58, 0.68, 0.35],
+      sand: [0.62, 0.54, 0.38],
+      retintStrength: 0.62,
+      fescueBoost: 0.05,
+    },
+    foliage: {
+      ...PARKLAND_BASE.foliage,
+      treeDensity: 0.52,
+      grassTint: [1.0, 1.24, 0.8],
+    },
+  },
 
   "robot-golf": {
     ...PARKLAND_BASE,

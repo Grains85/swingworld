@@ -1,0 +1,722 @@
+{
+ "exportName": "GIANT_GARDEN_HOLES",
+ "file": "GiantGardenMode",
+ "holes": [
+  {
+   "holeNumber": 1,
+   "nameSv": "Blomkrukan",
+   "nameEn": "The Flowerpot",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-ladybug",
+     "x": -11,
+     "z": -34.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 12,
+     "z": -55.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -9,
+     "z": -74.0,
+     "radius": 2.4
+    }
+   ],
+   "signatureLandmark": "garden-flowerpot",
+   "foliageLayout": "clustered-parkland"
+  },
+  {
+   "holeNumber": 2,
+   "nameSv": "Maskrosängen",
+   "nameEn": "Dandelion Meadow",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-snail",
+     "x": 11,
+     "z": -34.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -12,
+     "z": -55.0,
+     "radius": 2.4
+    },
+    {
+     "kind": "mushroom",
+     "x": 9,
+     "z": -74.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    }
+   ],
+   "signatureLandmark": "garden-watering-can",
+   "foliageLayout": "asymmetric-right"
+  },
+  {
+   "holeNumber": 3,
+   "nameSv": "Sandlådan",
+   "nameEn": "The Sandbox",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-sprinkler",
+     "x": -11,
+     "z": -34.0,
+     "radius": 2.4
+    },
+    {
+     "kind": "mushroom",
+     "x": 12,
+     "z": -55.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    },
+    {
+     "kind": "garden-ladybug",
+     "x": -9,
+     "z": -74.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 10,
+     "z": -87.0,
+     "radius": 2.6
+    }
+   ],
+   "signatureLandmark": "garden-wellies",
+   "foliageLayout": "clustered-parkland"
+  },
+  {
+   "holeNumber": 4,
+   "nameSv": "Plaskdammen",
+   "nameEn": "The Paddling Pool",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "mushroom",
+     "x": 11,
+     "z": -34.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    },
+    {
+     "kind": "garden-ladybug",
+     "x": -12,
+     "z": -55.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 9,
+     "z": -74.0,
+     "radius": 2.6
+    }
+   ],
+   "signatureLandmark": "garden-birdbath",
+   "foliageLayout": "asymmetric-left"
+  },
+  {
+   "holeNumber": 5,
+   "nameSv": "Vattenslangen",
+   "nameEn": "The Garden Hose",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-ladybug",
+     "x": -11,
+     "z": -34.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 12,
+     "z": -55.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -9,
+     "z": -74.0,
+     "radius": 2.4
+    }
+   ],
+   "signatureLandmark": "garden-shed",
+   "foliageLayout": "clustered-parkland"
+  },
+  {
+   "holeNumber": 6,
+   "nameSv": "Myrstigen",
+   "nameEn": "Ant Trail",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-snail",
+     "x": 11,
+     "z": -34.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -12,
+     "z": -55.0,
+     "radius": 2.4
+    },
+    {
+     "kind": "mushroom",
+     "x": 9,
+     "z": -74.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    },
+    {
+     "kind": "garden-ladybug",
+     "x": -10,
+     "z": -87.0,
+     "radius": 2.6
+    }
+   ],
+   "signatureLandmark": "garden-flowerpot",
+   "foliageLayout": "asymmetric-right"
+  },
+  {
+   "holeNumber": 7,
+   "nameSv": "Trädgårdstomten",
+   "nameEn": "The Garden Gnome",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-sprinkler",
+     "x": -11,
+     "z": -34.0,
+     "radius": 2.4
+    },
+    {
+     "kind": "mushroom",
+     "x": 12,
+     "z": -55.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    },
+    {
+     "kind": "garden-ladybug",
+     "x": -9,
+     "z": -74.0,
+     "radius": 2.6
+    }
+   ],
+   "signatureLandmark": "garden-gnome",
+   "foliageLayout": "clustered-parkland"
+  },
+  {
+   "holeNumber": 8,
+   "nameSv": "Klöverfältet",
+   "nameEn": "Clover Field",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "mushroom",
+     "x": 11,
+     "z": -34.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    },
+    {
+     "kind": "garden-ladybug",
+     "x": -12,
+     "z": -55.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 9,
+     "z": -74.0,
+     "radius": 2.6
+    }
+   ],
+   "signatureLandmark": "garden-picnic-table",
+   "foliageLayout": "asymmetric-left"
+  },
+  {
+   "holeNumber": 9,
+   "nameSv": "Picknickbordet",
+   "nameEn": "The Picnic Table",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-ladybug",
+     "x": -11,
+     "z": -34.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 12,
+     "z": -55.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -9,
+     "z": -74.0,
+     "radius": 2.4
+    },
+    {
+     "kind": "mushroom",
+     "x": 10,
+     "z": -87.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    }
+   ],
+   "signatureLandmark": "garden-picnic-table",
+   "foliageLayout": "clustered-parkland"
+  },
+  {
+   "holeNumber": 10,
+   "nameSv": "Vattenkannan",
+   "nameEn": "The Watering Can",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-snail",
+     "x": 11,
+     "z": -34.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -12,
+     "z": -55.0,
+     "radius": 2.4
+    },
+    {
+     "kind": "mushroom",
+     "x": 9,
+     "z": -74.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    }
+   ],
+   "signatureLandmark": "garden-watering-can",
+   "foliageLayout": "asymmetric-right"
+  },
+  {
+   "holeNumber": 11,
+   "nameSv": "Snigelspåret",
+   "nameEn": "Snail Trail",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-sprinkler",
+     "x": -11,
+     "z": -34.0,
+     "radius": 2.4
+    },
+    {
+     "kind": "mushroom",
+     "x": 12,
+     "z": -55.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    },
+    {
+     "kind": "garden-ladybug",
+     "x": -9,
+     "z": -74.0,
+     "radius": 2.6
+    }
+   ],
+   "signatureLandmark": "garden-wellies",
+   "foliageLayout": "clustered-parkland"
+  },
+  {
+   "holeNumber": 12,
+   "nameSv": "Gummistövlarna",
+   "nameEn": "The Wellies",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "mushroom",
+     "x": 11,
+     "z": -34.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    },
+    {
+     "kind": "garden-ladybug",
+     "x": -12,
+     "z": -55.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 9,
+     "z": -74.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -10,
+     "z": -87.0,
+     "radius": 2.4
+    }
+   ],
+   "signatureLandmark": "garden-wellies",
+   "foliageLayout": "asymmetric-left"
+  },
+  {
+   "holeNumber": 13,
+   "nameSv": "Fågelbadet",
+   "nameEn": "The Bird Bath",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-ladybug",
+     "x": -11,
+     "z": -34.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 12,
+     "z": -55.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -9,
+     "z": -74.0,
+     "radius": 2.4
+    }
+   ],
+   "signatureLandmark": "garden-birdbath",
+   "foliageLayout": "clustered-parkland"
+  },
+  {
+   "holeNumber": 14,
+   "nameSv": "Rabatten",
+   "nameEn": "The Flower Bed",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-snail",
+     "x": 11,
+     "z": -34.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -12,
+     "z": -55.0,
+     "radius": 2.4
+    },
+    {
+     "kind": "mushroom",
+     "x": 9,
+     "z": -74.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    }
+   ],
+   "signatureLandmark": "garden-flowerpot",
+   "foliageLayout": "asymmetric-right"
+  },
+  {
+   "holeNumber": 15,
+   "nameSv": "Tomtens trädgård",
+   "nameEn": "Gnome's Garden",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-sprinkler",
+     "x": -11,
+     "z": -34.0,
+     "radius": 2.4
+    },
+    {
+     "kind": "mushroom",
+     "x": 12,
+     "z": -55.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    },
+    {
+     "kind": "garden-ladybug",
+     "x": -9,
+     "z": -74.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 10,
+     "z": -87.0,
+     "radius": 2.6
+    }
+   ],
+   "signatureLandmark": "garden-gnome",
+   "foliageLayout": "clustered-parkland"
+  },
+  {
+   "holeNumber": 16,
+   "nameSv": "Komposten",
+   "nameEn": "The Compost Heap",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "mushroom",
+     "x": 11,
+     "z": -34.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    },
+    {
+     "kind": "garden-ladybug",
+     "x": -12,
+     "z": -55.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 9,
+     "z": -74.0,
+     "radius": 2.6
+    }
+   ],
+   "signatureLandmark": "garden-watering-can",
+   "foliageLayout": "asymmetric-left"
+  },
+  {
+   "holeNumber": 17,
+   "nameSv": "Redskapsboden",
+   "nameEn": "The Tool Shed",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-ladybug",
+     "x": -11,
+     "z": -34.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-snail",
+     "x": 12,
+     "z": -55.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -9,
+     "z": -74.0,
+     "radius": 2.4
+    }
+   ],
+   "signatureLandmark": "garden-shed",
+   "foliageLayout": "clustered-parkland"
+  },
+  {
+   "holeNumber": 18,
+   "nameSv": "Altanen",
+   "nameEn": "The Patio",
+   "waypoints": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     -100
+    ]
+   ],
+   "features": [
+    {
+     "kind": "garden-snail",
+     "x": 11,
+     "z": -34.0,
+     "radius": 2.6
+    },
+    {
+     "kind": "garden-sprinkler",
+     "x": -12,
+     "z": -55.0,
+     "radius": 2.4
+    },
+    {
+     "kind": "mushroom",
+     "x": 9,
+     "z": -74.0,
+     "radius": 2.6,
+     "color": "#ef4444"
+    },
+    {
+     "kind": "garden-ladybug",
+     "x": -10,
+     "z": -87.0,
+     "radius": 2.6
+    }
+   ],
+   "signatureLandmark": "garden-shed",
+   "foliageLayout": "asymmetric-right"
+  }
+ ]
+}

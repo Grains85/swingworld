@@ -1,5 +1,4 @@
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
-import { isBlockTheme } from "./blockField";
 import { CartoonBlades } from "./cartoonTurf";
 import * as THREE from "three";
 import { getGolfLaunchOptions, getSeason, hasExplicitVisualStyle, setSeason, setVisualStyle, type Season, type VisualStyle, setGolfLaunchOptions } from "./golfLaunchOptions";
@@ -37,7 +36,7 @@ import {
 } from "../fantasyMultiplayer";
 import { buildCourseFoliage, type BuiltCourseFoliage } from "./courseFoliage";
 import { buildCourseTerrain, CourseField, type BuiltCourseTerrain } from "./courseTerrain";
-import { COURSE_PALETTES, getEffectivePalette, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
+import { COURSE_PALETTES, getEffectivePalette, onlyLookOf, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
 
 export type FantasyCourseConfig = {
   id: CourseThemeId;
@@ -167,11 +166,10 @@ export class FantasyCourseMode implements GameMode {
     // Seamless AAA Skybox + Soft-Feathered 360-degree Horizon Panorama (zero upper rim seam!)
     this.skyDome = createSkyDome(palette.skyTop, palette.skyHorizon, palette.skyBottom);
     this.skyDome.visible = false; // Let AAA high-res skybox shine cleanly with zero seam!
-    this.visualStyle = isBlockTheme(cfg.id)
-      ? "block"
-      : cfg.defaultVisualStyle && !hasExplicitVisualStyle()
+    this.visualStyle = onlyLookOf(cfg.id)
+      ?? (cfg.defaultVisualStyle && !hasExplicitVisualStyle()
         ? cfg.defaultVisualStyle
-        : getGolfLaunchOptions().visualStyle;
+        : getGolfLaunchOptions().visualStyle);
     this.scene.add(this.skyDome);
 
     // Next-gen Realistic mode atmospheric Rayleigh/Mie cumulus sky dome
@@ -332,7 +330,7 @@ export class FantasyCourseMode implements GameMode {
       onExitMenu: () => (this.ctx.leave ? this.ctx.leave() : this.ctx.enterWorld()),
       onMulligan: () => this.takeMulligan(),
       onRangeMode: cfg.id === "robot-golf" ? () => this.ctx.switchMode("train") : undefined,
-      onSetVisualStyle: isBlockTheme(cfg.id) ? undefined : (style) => this.switchVisualStyle(style),
+      onSetVisualStyle: onlyLookOf(cfg.id) ? undefined : (style) => this.switchVisualStyle(style),
       onSetSeason: (season) => this.switchSeason(season),
       onNudgeAim: (dir) => this.nudgeAim(dir),
       onAimToPin: () => this.resetAimToPin(),
@@ -354,10 +352,9 @@ export class FantasyCourseMode implements GameMode {
     this.ctx.showStats(null);
     this.ctx.showResults(false);
     const launchOpts = getGolfLaunchOptions();
-    // the Block World courses are made of blocks whatever look is chosen for the others
-    const desiredStyle = isBlockTheme(this.cfg.id)
-      ? "block"
-      : this.cfg.defaultVisualStyle && !hasExplicitVisualStyle() ? this.cfg.defaultVisualStyle : launchOpts.visualStyle;
+    // a course with one look of its own keeps it, whatever look is chosen for the others
+    const desiredStyle = onlyLookOf(this.cfg.id)
+      ?? (this.cfg.defaultVisualStyle && !hasExplicitVisualStyle() ? this.cfg.defaultVisualStyle : launchOpts.visualStyle);
     this.visualStyle = desiredStyle;
     this.hud.setVisualStyle(desiredStyle);
     this.hud.setSeason(getSeason(this.defaultSeason()));
@@ -447,7 +444,7 @@ export class FantasyCourseMode implements GameMode {
   }
 
   public switchVisualStyle(style: VisualStyle): void {
-    if (isBlockTheme(this.cfg.id)) return;
+    if (onlyLookOf(this.cfg.id)) return;
     if (this.visualStyle === style) return;
     // from now on the look just left is kept ready on every hole, so switching back is instant
     this.warmStyle = this.visualStyle;
@@ -535,7 +532,7 @@ export class FantasyCourseMode implements GameMode {
   private warmOtherLook(): void {
     this.warmAt = Number.POSITIVE_INFINITY;
     const style = this.warmStyle;
-    if (!style || style === this.visualStyle || this.looks.has(style) || isBlockTheme(this.cfg.id)) return;
+    if (!style || style === this.visualStyle || this.looks.has(style) || onlyLookOf(this.cfg.id)) return;
     const look = this.buildLook(style);
     try {
       this.ctx.renderer.compile(this.scene, this.camera);
