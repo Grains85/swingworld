@@ -460,7 +460,16 @@ export class GolfCourseSelector {
     const playLabel = L(`▶ SPELA ${choice.name.toUpperCase()}`, `▶ PLAY ${choice.name.toUpperCase()}`);
     el.style.setProperty("--course-accent", meta?.accent ?? "#1d8cf8");
     el.dataset.courseId = choice.id;
+    // Play comes first and stays in view: the button heads the panel and sticks to its top while
+    // the map and the scorecard scroll under it.
     el.innerHTML = [
+      '<div class="gsp-details-head">',
+      `  <button class="gsp-details-play" data-gsp-details-play type="button">${playLabel}</button>`,
+      '  <div class="gsp-details-head-row">',
+      `    <button class="gsp-settings-chip" data-gsp-settings-chip type="button">${this.settingsSummary()} <span class="gsp-chip-edit">${L("⚙ Ändra", "⚙ Edit")}</span></button>`,
+      meta?.rangeModeId ? `    <button class="gsp-details-range" data-gsp-details-range type="button">${loc === "en" ? (meta.rangeTitleEn ?? "Range Mode") : (meta.rangeTitleSv ?? "Range-läge")}</button>` : "",
+      '  </div>',
+      '</div>',
       '<div class="gsp-details-art">',
       `  <img src="${getCardArtUrl(choice.id)}" alt="${choice.name}" draggable="false" />`,
       `  <span class="gsp-thumb-badge">${badge}</span>`,
@@ -471,9 +480,6 @@ export class GolfCourseSelector {
       pitch ? `<div class="gsp-details-pitch" data-gsp-details-pitch>${pitch}</div>` : "",
       `<p class="gsp-details-desc">${desc}</p>`,
       layoutHtml,
-      `<button class="gsp-settings-chip" data-gsp-settings-chip type="button">${this.settingsSummary()} <span class="gsp-chip-edit">${L("⚙ Ändra", "⚙ Edit")}</span></button>`,
-      `<button class="gsp-details-play" data-gsp-details-play type="button">${playLabel}</button>`,
-      meta?.rangeModeId ? `<button class="gsp-details-range" data-gsp-details-range type="button">${loc === "en" ? (meta.rangeTitleEn ?? "Range Mode") : (meta.rangeTitleSv ?? "Range-läge")}</button>` : "",
     ].join("");
     el.querySelector("[data-gsp-details-play]")?.addEventListener("pointerdown", (e) => {
       if ((e as PointerEvent).button !== 0) return;
@@ -855,6 +861,8 @@ export class GolfCourseSelector {
         pitch ? `  <div class="gsp-course-pitch">${pitch}</div>` : "",
         `  <p class="gsp-course-desc">${desc}</p>`,
         '</div>',
+        // Play, right in the list: one click on it picks the course and opens the round settings
+        `<button class="gsp-row-play" data-gsp-row-play type="button" aria-label="${L("Spela", "Play")} ${choice.name}"><span class="gsp-row-play-ico">▶</span>${L("SPELA", "PLAY")}</button>`,
       ].join("\n");
 
       row.addEventListener("pointerdown", (e) => {
@@ -866,8 +874,20 @@ export class GolfCourseSelector {
           this.callbacks.onLaunchMode?.(meta.rangeModeId);
           return;
         }
-        // Clicking a course only selects it and shows its details — Play launches.
+        if (target.closest("[data-gsp-row-play]")) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.selectCourse(originalIndex);
+          this.launchSelected();
+          return;
+        }
+        // Clicking a course selects it and shows its details — Play (or a double click) launches.
         this.selectCourse(originalIndex);
+      });
+      row.addEventListener("dblclick", (e) => {
+        e.preventDefault();
+        this.selectCourse(originalIndex);
+        this.launchSelected();
       });
 
       this.listEl.append(row);

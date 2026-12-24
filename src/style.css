@@ -2905,3 +2905,62 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 .pony-play-hint:empty, .pony-feed-hint:empty { display: none; }
+
+/* Select Course: Play comes first. It heads the selected course's panel (and stays there while
+   the map and scorecard scroll under it), and every course in the list carries its own. */
+.gsp-details-head {
+  position: sticky;
+  top: -24px; /* flush with the top of the side panel (its padding), so nothing scrolls by above the button */
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: -14px -14px 2px;
+  padding: 14px 14px 10px;
+  border-radius: 14px 14px 0 0;
+  background: rgba(8, 24, 34, 0.97);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.gsp-details-head .gsp-details-play {
+  margin-top: 0;
+  width: 100%;
+  padding: 18px 18px;
+  font-size: 22px;
+}
+.gsp-details-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.gsp-details-head .gsp-settings-chip { margin-top: 0; }
+.gsp-details-head .gsp-details-range { margin-top: 0; align-self: auto; }
+
+.gsp-course-row { grid-template-columns: 208px minmax(0, 1fr) auto !important; }
+.gsp-row-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 22px;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--course-accent, #1d8cf8) 70%, transparent);
+  background: rgba(8, 24, 34, 0.6);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms ease, transform 120ms ease, filter 140ms ease;
+}
+.gsp-row-play-ico { font-size: 13px; }
+.gsp-row-play:hover,
+.gsp-course-row.selected .gsp-row-play {
+  background: var(--course-accent, #1d8cf8);
+  border-color: transparent;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.gsp-row-play:hover { filter: brightness(1.12); transform: translateY(-1px); }
+.gsp-course-list.grid-view .gsp-course-row { grid-template-columns: 1fr !important; }
+.gsp-course-list.grid-view .gsp-row-play { justify-content: center; }
