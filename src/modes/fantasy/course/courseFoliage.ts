@@ -106,6 +106,8 @@ import {
   type LeafClusterVariant,
 } from "./photorealTextures";
 
+import type { TreeObstacleSpec } from "./treeObstacles";
+
 export type BuiltCourseFeature = {
   spec: CourseFeatureSpec;
   group: THREE.Group;
@@ -121,6 +123,8 @@ export type BuiltCourseFoliage = {
   features: BuiltCourseFeature[];
   /** Where the trees stand (for the hole map). */
   trees: { x: number; z: number }[];
+  /** The trees a ball can meet, with their size (treeObstacles.ts); looks whose trees are not measured yet leave it out. */
+  obstacles?: TreeObstacleSpec[];
   update(t: number): void;
   dispose(): void;
 };
@@ -249,7 +253,8 @@ export function buildCourseFoliage(
   const rng = makeRng(hole.holeNumber * 31 + theme.charCodeAt(0) * 7);
 
   if (visualStyle === "realistic") {
-    const realisticTrees = buildRealisticCourseFoliage(group, field, rng, disposables, updaters);
+    const realistic = buildRealisticCourseFoliage(group, field, rng, disposables, updaters);
+    const realisticTrees = realistic.trees;
     // Keep EVERY course's signature landmark, atmosphere, living world & interactive features in Realistic mode!
     const landmark =
       theme === "galekin-minecraft"
@@ -271,6 +276,7 @@ export function buildCourseFoliage(
       group,
       features,
       trees: realisticTrees,
+      obstacles: realistic.obstacles,
       update(t: number) {
         for (const fn of updaters) fn(t);
         for (const f of features) f.update(t);
@@ -1910,7 +1916,7 @@ function buildRealisticCourseFoliage(
   rng: () => number,
   disposables: { dispose(): void }[],
   updaters: ((t: number) => void)[],
-): { x: number; z: number }[] {
+): { trees: { x: number; z: number }[]; obstacles: TreeObstacleSpec[] } {
   const { hole, theme, bounds } = field;
   const [teeX, teeZ] = hole.teePos;
   const [greenX, greenZ] = hole.greenPos;
@@ -2056,7 +2062,7 @@ function buildRealisticCourseFoliage(
   const ground = getRealisticGroundData(field);
   if (ground) {
     // Photo-scanned CC0 trees (for parkland/links/coastal-cypress) + biome horizon + biome-tinted 3D grass
-    populateRealisticForest(
+    const obstacles = populateRealisticForest(
       parent,
       trees,
       ground,
@@ -2070,12 +2076,12 @@ function buildRealisticCourseFoliage(
       disposables,
       updaters,
     );
-    return trees.map((t) => ({ x: t.x, z: t.z }));
+    return { trees: trees.map((t) => ({ x: t.x, z: t.z })), obstacles };
   }
   buildBranchingBotanicalForest(parent, trees, isAutumn, disposables, updaters, true);
   buildCourseInstancedGrassField(parent, field, rng, disposables, updaters);
   buildRealisticGroundDetails(parent, field, rng, disposables, updaters);
-  return trees.map((t) => ({ x: t.x, z: t.z }));
+  return { trees: trees.map((t) => ({ x: t.x, z: t.z })), obstacles: [] };
 }
 
 function buildInstancedCandyLollipops(

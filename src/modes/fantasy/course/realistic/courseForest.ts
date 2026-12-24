@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { buildRealisticForest, speciesNativeHeight, speciesVariantCount, type ForestInstance, type SpeciesId } from "./forest";
+import { buildRealisticForest, speciesNativeHeight, speciesNativeRadius, speciesVariantCount, type ForestInstance, type SpeciesId } from "./forest";
+import type { TreeObstacleSpec } from "../treeObstacles";
 import { buildRealisticGrass } from "./grass";
 import type { GroundMetrics, RealisticGroundData } from "./groundData";
 import { buildRealisticHorizon } from "./horizon";
@@ -73,7 +74,9 @@ export function populateRealisticForest(
   opts: RealisticCourseForestOptions,
   disposables: { dispose(): void }[],
   updaters: ((t: number) => void)[],
-): void {
+): TreeObstacleSpec[] {
+  // the full-grown trees, as a ball meets them (treeObstacles.ts): the same height and crown the model is drawn with
+  const obstacles: TreeObstacleSpec[] = [];
   let s = Math.max(1, Math.floor(opts.seed * 7919) % 2147483647);
   const rnd = (): number => {
     s = (s * 16807) % 2147483647;
@@ -91,8 +94,12 @@ export function populateRealisticForest(
     const scale = height / speciesNativeHeight(species, variant);
     // the broadleaf trees are full-grown scans whose crown is already narrowed in the asset pipeline
     const slim = species === "oak" ? 0.94 : species === "maple" ? 0.92 : species === "birch" ? 0.95 : 1;
-    instances.push({ species, variant, x, y: y - 0.05 * scale, z, scale, slim: slim * (0.9 + rnd() * 0.22), rotY, lean, tint, tintAmount, reach });
-    if (species !== "shrub" && species !== "bush") cover.push({ x, z, radius: height * 0.3 });
+    const slimmed = slim * (0.9 + rnd() * 0.22);
+    instances.push({ species, variant, x, y: y - 0.05 * scale, z, scale, slim: slimmed, rotY, lean, tint, tintAmount, reach });
+    if (species !== "shrub" && species !== "bush") {
+      cover.push({ x, z, radius: height * 0.3 });
+      obstacles.push({ x, z, height, crownRadius: speciesNativeRadius(species, variant) * scale * slimmed, conifer: species === "spruce" });
+    }
   };
 
   const foliageMode = opts.biome?.foliage.mode ?? "parkland";
@@ -243,4 +250,5 @@ export function populateRealisticForest(
     disposables.push(grass);
     updaters.push((t) => grass.update(t));
   }
+  return obstacles;
 }

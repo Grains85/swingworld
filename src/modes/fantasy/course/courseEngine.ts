@@ -40,6 +40,7 @@ import {
   type FantasySession,
 } from "../fantasyMultiplayer";
 import { buildCourseFoliage, type BuiltCourseFoliage } from "./courseFoliage";
+import { newTreeShot, TreeField, treeShotSeed, type TreeHit, type TreeShot } from "./treeObstacles";
 import { buildCourseTerrain, CourseField, type BuiltCourseTerrain } from "./courseTerrain";
 import { COURSE_PALETTES, getEffectivePalette, onlyLookOf, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
 
@@ -139,6 +140,10 @@ export class FantasyCourseMode implements GameMode {
   private field: CourseField;
   private builtTerrain: BuiltCourseTerrain | null = null;
   private builtFoliage: BuiltCourseFoliage | null = null;
+  /** The trees of the look being shown, as a ball meets them; null where the look's trees are not measured. */
+  private treeField: TreeField | null = null;
+  /** What the ball in flight has met among the trees; null for a player on the family rules (their ball flies through). */
+  private shotTrees: TreeShot | null = null;
 
   private playerLies: PlayerLie[] = [];
   private ballPos = new THREE.Vector3();
@@ -505,13 +510,17 @@ export class FantasyCourseMode implements GameMode {
     look.foliage.dispose();
     this.looks.delete(style);
     if (this.builtTerrain === look.terrain) this.builtTerrain = null;
-    if (this.builtFoliage === look.foliage) this.builtFoliage = null;
+    if (this.builtFoliage === look.foliage) {
+      this.builtFoliage = null;
+      this.treeField = null;
+    }
   }
 
   private dropAllLooks(): void {
     for (const style of [...this.looks.keys()]) this.dropLook(style);
     this.builtTerrain = null;
     this.builtFoliage = null;
+    this.treeField = null;
   }
 
   /** Show the hole in the current look, building it if it has not been built (or `fresh` asks for it). */
@@ -526,6 +535,7 @@ export class FantasyCourseMode implements GameMode {
     }
     this.builtTerrain = look.terrain;
     this.builtFoliage = look.foliage;
+    this.treeField = look.foliage.obstacles?.length ? new TreeField(look.foliage.obstacles, (x, z) => this.field.sampleHeight(x, z)) : null;
     this.minimap.setTrees(this.builtFoliage.trees);
     this.refreshBlades();
     const hole = this.field.hole;
@@ -625,6 +635,7 @@ export class FantasyCourseMode implements GameMode {
     const look = this.buildLook(this.visualStyle);
     this.builtTerrain = look.terrain;
     this.builtFoliage = look.foliage;
+    this.treeField = look.foliage.obstacles?.length ? new TreeField(look.foliage.obstacles, (x, z) => this.field.sampleHeight(x, z)) : null;
     this.minimap.setTrees(this.builtFoliage.trees);
     // the other look the player uses is built a moment later, while they size up the hole
     this.warmAt = this.elapsed + 1.2;
@@ -1209,6 +1220,8 @@ export class FantasyCourseMode implements GameMode {
     const kids = assist.kidsRules;
     const b = this.field.bounds;
     const limit = (assist.magnet > 0 ? 40 : 24) / Math.min(1, gravity / BASE_GRAVITY);
+    // the same trees, met the same way, as when the shot is played
+    const trees = this.treesFor(pos, vel0, spin0, assist);
     let settle = 0;
     let lost = false;
     for (let t = h; t < limit; t += h) {
@@ -1225,6 +1238,7 @@ export class FantasyCourseMode implements GameMode {
       pos.x += vel.x * h;
       pos.y += vel.y * h;
       pos.z += vel.z * h;
+      if (trees && this.treeField) this.treeField.step(pos, vel, spin, trees, h);
       const groundY = this.field.sampleHeight(pos.x, pos.z) + 0.15;
       const above = pos.y - groundY;
       // (high in the air nothing below matters: the surface is only asked for near the ground)
@@ -1411,6 +1425,7 @@ export class FantasyCourseMode implements GameMode {
     this.ballSpin.x = prep.spin.x;
     this.ballSpin.y = prep.spin.y;
     this.ballSpin.z = prep.spin.z;
+    this.shotTrees = this.treesFor(this.ballPos, prep.vel, prep.spin, prep.assist);
     this.safeDropPos.copy(this.ballPos);
     lie.strokes += 1;
     this.inFlight = true;
@@ -1515,6 +1530,21 @@ export class FantasyCourseMode implements GameMode {
   }
 
   /** A round is under way once a shot has been played, until the last hole is finished. */
+  /**
+   * The trees a shot can meet: none on the family rules (a child's ball flies through the wood), and
+   * the dice seeded from the shot itself, so that trying a shot out and playing it end the same.
+   */
+  private treesFor(pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, spin: { x: number; y: number; z: number }, assist: AssistProfile): TreeShot | null {
+    if (!this.treeField || this.treeField.count === 0 || assist.kidsRules) return null;
+    return newTreeShot(treeShotSeed(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, spin.x, spin.y, spin.z));
+  }
+
+  private onTreeHit(hit: TreeHit): void {
+    this.ctx.audio.bounce(hit === "trunk" ? 0.95 : 0.55);
+    if (hit === "trunk") this.hud.showCallout("I stammen! 🌳", "Off the trunk! 🌳");
+    else this.hud.showCallout("I grenarna! 🍃", "Into the branches! 🍃");
+  }
+
   /** Whose swing the next one is: the saved player in that seat is the one it is measured and paid for. */
   activeSeat(): number {
     return this.session?.activePlayerIndex ?? 0;
@@ -1635,6 +1665,12 @@ export class FantasyCourseMode implements GameMode {
         steerTowardsPin(this.ballVel, this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z, this.shotAssist.magnet, h, onGround);
       }
       this.ballPos.addScaledVector(this.ballVel, h);
+
+      // Trees: a trunk turns the ball, a branch drops it
+      if (this.shotTrees && this.treeField) {
+        const met = this.treeField.step(this.ballPos, this.ballVel, this.ballSpin, this.shotTrees, h);
+        if (met) this.onTreeHit(met);
+      }
 
       // Check interactive fantasy course features
       this.checkFeatureCollisions(h);

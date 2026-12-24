@@ -1012,6 +1012,11 @@ export function speciesNativeHeight(species: SpeciesId, variant: number): number
   const def = SPECIES[species];
   return def.heights[variant % def.variants];
 }
+/** Crown radius of a species' model at its native size (m): what a ball in the air finds in its way. */
+export function speciesNativeRadius(species: SpeciesId, variant: number): number {
+  const def = SPECIES[species];
+  return def.radius[variant % def.variants];
+}
 export function speciesVariantCount(species: SpeciesId): number {
   return SPECIES[species].variants;
 }
