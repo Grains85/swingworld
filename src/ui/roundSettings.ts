@@ -29,6 +29,7 @@ import {
   type TimeOfDay,
 } from "../modes/fantasy/course/roundSetup";
 import { renderCourseLayoutHtml } from "./courseLayoutMap";
+import { ensureSwingFocusStyle, NAME_PRESETS, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
 
 // ============================================================================
 // Round Settings: the screen between choosing a course and playing it, after
@@ -93,6 +94,8 @@ function storeFlag(key: string, value: string | null): void {
 }
 
 export class RoundSettingsScreen {
+  /** The control the swing cursor is on (see swingFocus.ts); null until a swing has been played here. */
+  private swingKey: string | null = null;
   private readonly root: HTMLDivElement;
   private readonly callbacks: RoundSettingsCallbacks;
   private tab: Tab = "match";
@@ -186,6 +189,7 @@ export class RoundSettingsScreen {
     this.courseName = course.name;
     this.hasRange = Boolean(course.hasRange);
     this.root.style.setProperty("--course-accent", course.accent ?? "#1d8cf8");
+    this.swingKey = null;
     this.open_ = true;
     this.root.classList.remove("hidden");
     this.render();
@@ -196,6 +200,78 @@ export class RoundSettingsScreen {
     this.open_ = false;
     this.root.classList.add("hidden");
     this.callbacks.onClose();
+  }
+
+  /** The cursor is put on PLAY (the screen was opened with a swing: one more to the right starts the round). */
+  showSwingFocus(): void {
+    if (!this.open_) return;
+    ensureSwingFocusStyle();
+    this.swingKey = "rs:play";
+    this.applySwingFocus();
+  }
+
+  /**
+   * Played with the ball: a swing to the left moves the cursor on to the next control, a swing to the
+   * right uses the one it is on (a button is pressed, a list steps to its next value, a name steps to
+   * the next one to pick from). The cursor starts on PLAY.
+   */
+  swing(side: "left" | "right"): void {
+    if (!this.open_) return;
+    ensureSwingFocusStyle();
+    const items = this.swingItems();
+    if (items.length === 0) return;
+    let at = items.findIndex((it) => it.key === this.swingKey);
+    if (at < 0) {
+      at = 0;
+      this.swingKey = items[0].key;
+      if (side === "left") {
+        // the first swing to the left only shows where the cursor is
+        this.applySwingFocus();
+        return;
+      }
+    }
+    if (side === "left") {
+      this.swingKey = items[(at + 1) % items.length].key;
+      this.applySwingFocus();
+      return;
+    }
+    const el = items[at].el;
+    if (el instanceof HTMLSelectElement) {
+      el.selectedIndex = (el.selectedIndex + 1) % Math.max(1, el.options.length);
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    } else if (el instanceof HTMLInputElement) {
+      el.value = NAME_PRESETS[(NAME_PRESETS.indexOf(el.value.trim()) + 1) % NAME_PRESETS.length];
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    } else {
+      this.act(el.dataset.rs ?? "");
+    }
+    if (this.open_) this.applySwingFocus();
+  }
+
+  /** Everything the cursor can stand on, PLAY first, then as laid out on the screen. */
+  private swingItems(): { key: string; el: HTMLElement }[] {
+    const items = Array.from(this.root.querySelectorAll<HTMLElement>("[data-rs], select[data-rs-level], select[data-rs-start], input[data-rs-name]"))
+      .filter((el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null)
+      .map((el) => ({
+        el,
+        key:
+          el.dataset.rs !== undefined ? "rs:" + el.dataset.rs
+          : el.dataset.rsLevel !== undefined ? "level:" + el.dataset.rsLevel
+          : el.dataset.rsName !== undefined ? "name:" + el.dataset.rsName
+          : "start",
+      }));
+    const play = items.findIndex((it) => it.key === "rs:play");
+    if (play > 0) items.unshift(...items.splice(play, 1));
+    return items;
+  }
+
+  private applySwingFocus(): void {
+    this.root.querySelectorAll("." + SWING_FOCUS_CLASS).forEach((el) => el.classList.remove(SWING_FOCUS_CLASS));
+    if (this.swingKey === null) return;
+    const item = this.swingItems().find((it) => it.key === this.swingKey);
+    item?.el.classList.add(SWING_FOCUS_CLASS);
+    item?.el.scrollIntoView?.({ block: "nearest" });
+    if (!this.root.querySelector("[data-swing-hint]")) this.root.insertAdjacentHTML("beforeend", swingHintHtml());
   }
 
   private play(): void {
@@ -408,5 +484,6 @@ export class RoundSettingsScreen {
       (this.hasRange || this.callbacks.onRange ? `<button type="button" class="rs-range" data-rs="range">${L("TILL RANGEN", "HEAD TO THE RANGE")}</button>` : "") +
       `<button type="button" class="rs-play" data-rs="play" data-rs-play>▶ ${L("SPELA", "PLAY")} ${esc(this.courseName.toUpperCase())}</button></div>`;
     if (prevName !== undefined) this.root.querySelector<HTMLInputElement>(`[data-rs-name="${prevName}"]`)?.focus();
+    if (this.swingKey !== null) this.applySwingFocus();
   }
 }

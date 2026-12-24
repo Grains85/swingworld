@@ -685,6 +685,17 @@ export class Game {
       this.bus.resetLatch();
       return;
     }
+    // The golf course list is a list, not two signs: it is played with a cursor. A swing to the left
+    // moves on to the next course, a swing to the right picks it (and, in Round Settings, PLAY).
+    if (this.overlay.world?.swingGolfSelector?.(side) === true) {
+      if (side === "straight") {
+        this.overlay.setHint(L("Slå åt vänster för nästa bana, åt höger för att välja", "Swing left for the next course, right to choose"));
+        this.audio.retry();
+      } else {
+        this.audio.choose();
+      }
+      return;
+    }
     const view = this.navigator.view();
     const index = pickChoiceIndexFromShot(event, view.choices.length);
     const chosen = view.choices[index];

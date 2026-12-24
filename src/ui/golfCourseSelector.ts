@@ -1,6 +1,7 @@
 import type { MenuChoice, MenuView, PlayableModeId } from "../catalog/types";
 import { COURSE_COPY } from "./courseCopy";
 import { RoundSettingsScreen } from "./roundSettings";
+import { ensureSwingFocusStyle, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
 import { courseLengthLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { getLocale, L, onLocaleChange, setLocale, type Locale } from "../i18n/index";
 import {
@@ -377,8 +378,58 @@ export class GolfCourseSelector {
     this.unsubSeason = onSeasonChange(() => this.syncLaunchControls());
   }
 
+  /** The swing cursor has gone past the last course and stands on BACK. */
+  private swingOnBack = false;
+
+  /**
+   * The list played with the ball (see swingFocus.ts): a swing to the left goes on to the next course
+   * and, after the last one, to BACK; a swing to the right opens Round Settings for the course (its
+   * cursor on PLAY, so one more swing to the right starts the round) or goes back.
+   */
+  swing(side: "left" | "right"): void {
+    if (!this.visible) return;
+    ensureSwingFocusStyle();
+    if (this.roundSettings.isOpen()) {
+      this.roundSettings.swing(side);
+      return;
+    }
+    if (this.optionsOpen) this.setOptionsOpen(false);
+    const back = this.q("[data-gsp-back]");
+    if (side === "left") {
+      const items = this.getFilteredChoices();
+      const at = items.findIndex((i) => i.originalIndex === this.selectedChoiceIndex);
+      if (this.swingOnBack) {
+        this.swingOnBack = false;
+        if (items[0]) this.selectCourse(items[0].originalIndex);
+      } else if (at >= items.length - 1) {
+        this.swingOnBack = true;
+      } else {
+        this.selectCourse(items[at + 1].originalIndex);
+      }
+    } else if (this.swingOnBack) {
+      this.swingOnBack = false;
+      back.classList.remove(SWING_FOCUS_CLASS);
+      this.callbacks.onBack();
+      return;
+    } else {
+      const choice = this.currentView?.choices[this.selectedChoiceIndex];
+      if (!choice) return;
+      if (choice.id === "driving-range" || choice.id === "boss-battle") {
+        // these two have no Round Settings: they start at once
+        this.callbacks.onSelectChoice(this.selectedChoiceIndex);
+        return;
+      }
+      this.launchSelected();
+      this.roundSettings.showSwingFocus();
+    }
+    back.classList.toggle(SWING_FOCUS_CLASS, this.swingOnBack);
+    if (!this.root.querySelector("[data-swing-hint]")) this.root.insertAdjacentHTML("beforeend", swingHintHtml());
+  }
+
   show(view: MenuView): void {
     this.currentView = view;
+    this.swingOnBack = false;
+    this.root.querySelector("." + SWING_FOCUS_CLASS)?.classList.remove(SWING_FOCUS_CLASS);
     this.visible = true;
     this.root.classList.remove("hidden");
     this.applyLocaleAndState();

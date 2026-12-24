@@ -178,6 +178,16 @@ export class WorldMenu {
     window.addEventListener("keydown", this.onKeyDown);
   }
 
+  /**
+   * A swing while the golf course list is up: the list is played with a cursor (see swingFocus.ts)
+   * instead of by hitting at one of its many rows. Returns false when the list is not showing.
+   */
+  swingGolfSelector(side: "left" | "right" | "straight"): boolean {
+    if (!this.visible || !this.golfSelector.isVisible()) return false;
+    if (side !== "straight") this.golfSelector.swing(side);
+    return true;
+  }
+
   setCallbacks(callbacks: WorldMenuCallbacks): void {
     this.callbacks = { ...this.callbacks, ...callbacks };
   }
