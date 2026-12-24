@@ -45,18 +45,47 @@ const FALLBACK_CAST: Partial<Record<CourseThemeId, CourseFeatureSpec[]>> = {
 export function holeCharacters(field: CourseField): CourseFeatureSpec[] {
   const own = field.hole.features;
   const cast = FALLBACK_CAST[field.theme] ?? (own.length ? own.map((f) => ({ ...f })) : undefined);
-  if (own.length >= 3 || !cast || cast.length === 0) return own;
+  if (!cast || cast.length === 0) return own;
   const out = [...own];
-  const fractions = [0.34, 0.52, 0.72, 0.86];
-  for (let k = 0; out.length < 3 + (field.hole.par - 3) && k < fractions.length; k++) {
-    const s = field.samples[Math.min(field.samples.length - 1, Math.floor(field.samples.length * fractions[k]))];
-    const side = (k + field.hole.holeNumber) % 2 === 0 ? 1 : -1;
-    for (const off of [field.hole.fairwayWidth * 0.5 + 3.5, field.hole.fairwayWidth * 0.28, field.hole.fairwayWidth * 0.5 + 9]) {
+  const free = (x: number, z: number): boolean => {
+    const surf = field.sampleSurface(x, z);
+    return surf !== "water" && surf !== "bunker" && surf !== "green" && surf !== "cliff" && surf !== "tee";
+  };
+  /** How far out from the line of play the fairway's edge is at a sample, on one side. */
+  const edgeAt = (s: { x: number; z: number; tx: number; tz: number }, side: number): number => {
+    let d = 0;
+    while (d < 90 && field.fairwaySd(s.x - s.tz * side * d, s.z + s.tx * side * d) <= 0) d += 2;
+    return d;
+  };
+  if (own.length < 3) {
+    const fractions = [0.34, 0.52, 0.72, 0.86];
+    for (let k = 0; out.length < 3 + (field.hole.par - 3) && k < fractions.length; k++) {
+      const s = field.samples[Math.min(field.samples.length - 1, Math.floor(field.samples.length * fractions[k]))];
+      const side = (k + field.hole.holeNumber) % 2 === 0 ? 1 : -1;
+      // (at the fairway's own edge, in the first cut or just beyond it: where one sees them, not out at the corridor's edge)
+      const edge = edgeAt(s, side);
+      const other = edgeAt(s, -side);
+      const hw = field.hole.fairwayWidth * 0.5;
+      for (const off of [edge + 5, edge + 11, edge * 0.6, -(other + 5), -(other + 11), -other * 0.6, hw + 3.5, -(hw + 3.5), hw + 9, -(hw + 9), 0]) {
+        const x = s.x + -s.tz * side * off;
+        const z = s.z + s.tx * side * off;
+        if (!free(x, z)) continue;
+        out.push({ ...cast[(k + field.hole.holeNumber) % cast.length], x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
+        break;
+      }
+    }
+  }
+  // One of the cast stands by the walk from the tee, a pitch ahead and to the side: the course's
+  // theme is in the picture from the tee of every hole, not a drive's length away.
+  const [teeX, teeZ] = field.hole.teePos;
+  if (!out.some((f) => Math.hypot(f.x - teeX, f.z - teeZ) < 85)) {
+    const s = field.samples.find((p) => Math.hypot(p.x - teeX, p.z - teeZ) >= 42) ?? field.samples[2];
+    const side = field.hole.holeNumber % 2 === 0 ? 1 : -1;
+    for (const off of [13, -14, 19, -20]) {
       const x = s.x + -s.tz * side * off;
       const z = s.z + s.tx * side * off;
-      const surf = field.sampleSurface(x, z);
-      if (surf === "water" || surf === "bunker" || surf === "green" || surf === "cliff") continue;
-      out.push({ ...cast[(k + field.hole.holeNumber) % cast.length], x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
+      if (!free(x, z)) continue;
+      out.push({ ...cast[(field.hole.holeNumber * 3 + 1) % cast.length], x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
       break;
     }
   }
