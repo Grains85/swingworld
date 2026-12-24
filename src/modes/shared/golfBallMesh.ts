@@ -35,6 +35,134 @@ function getDimpleMap(): THREE.CanvasTexture | null {
   return tex;
 }
 
+/** Radius of a real golf ball (m): 42.67 mm across. */
+export const GOLF_BALL_RADIUS_M = 0.021335;
+/** Depth of a dimple on the real-size ball (m). A real one is a quarter of a millimetre; twice that reads at arm's length on a screen. */
+const DIMPLE_DEPTH_M = 0.0005;
+const REAL_DIMPLES = 336;
+
+let cachedRealDimpleMap: THREE.CanvasTexture | null = null;
+
+/**
+ * Height map of a real ball's cover: 336 round dimples spread evenly over the whole sphere (a
+ * Fibonacci spiral), each drawn as it falls on the unrolled map, so they stay round on the ball
+ * and do not bunch up at the poles as a grid of dots does.
+ */
+function getRealDimpleMap(): THREE.CanvasTexture | null {
+  if (cachedRealDimpleMap) return cachedRealDimpleMap;
+  if (typeof document === "undefined") return null;
+  const W = 1024;
+  const H = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext?.("2d");
+  if (!ctx || typeof ctx.createImageData !== "function" || typeof ctx.putImageData !== "function") return null;
+  const img = ctx.createImageData(W, H);
+  if (!img || !img.data || img.data.length !== W * H * 4) return null;
+  const height = new Float32Array(W * H).fill(1);
+  const a = 0.082; // angular radius of a dimple (rad): they nearly touch
+  const cosA = Math.cos(a);
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < REAL_DIMPLES; i++) {
+    const cy = 1 - (2 * (i + 0.5)) / REAL_DIMPLES;
+    const ring = Math.sqrt(Math.max(0, 1 - cy * cy));
+    const lon = (i * golden) % (Math.PI * 2);
+    const cx = Math.cos(lon) * ring;
+    const cz = Math.sin(lon) * ring;
+    const polar = Math.acos(cy);
+    const row0 = Math.max(0, Math.floor(((polar - a) / Math.PI) * H));
+    const row1 = Math.min(H - 1, Math.ceil(((polar + a) / Math.PI) * H));
+    for (let row = row0; row <= row1; row++) {
+      const th = ((row + 0.5) / H) * Math.PI;
+      const sinTh = Math.sin(th);
+      const cosTh = Math.cos(th);
+      // (a row near a pole runs through the dimple all the way round)
+      const reach = sinTh > Math.sin(a) * 1.02 ? Math.asin(Math.sin(a) / sinTh) * 1.05 : Math.PI;
+      const cols = Math.min(W / 2, Math.ceil((reach / (Math.PI * 2)) * W) + 1);
+      const mid = Math.round((lon / (Math.PI * 2)) * W);
+      for (let dc = -cols; dc <= cols; dc++) {
+        const col = (((mid + dc) % W) + W) % W;
+        const ph = ((col + 0.5) / W) * Math.PI * 2;
+        const dot = cx * Math.cos(ph) * sinTh + cy * cosTh + cz * Math.sin(ph) * sinTh;
+        if (dot <= cosA) continue;
+        const t = Math.acos(Math.min(1, dot)) / a;
+        // a shallow bowl with a crisp rim
+        const h = t * t;
+        const k = row * W + col;
+        if (h < height[k]) height[k] = h;
+      }
+    }
+  }
+  for (let k = 0; k < W * H; k++) {
+    const v = Math.round(height[k] * 255);
+    img.data[k * 4] = v;
+    img.data[k * 4 + 1] = v;
+    img.data[k * 4 + 2] = v;
+    img.data[k * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.userData.shared = true;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  cachedRealDimpleMap = tex;
+  return tex;
+}
+
+/**
+ * A golf ball as it is: 42.67 mm across, a white urethane cover with a soft sheen and 336 dimples,
+ * and no glow of its own. Draw it with `fitGolfBallToView` every frame.
+ */
+export function createRealGolfBall(): THREE.Mesh {
+  const dimples = getRealDimpleMap();
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xeeeee8,
+    roughness: 0.3,
+    metalness: 0,
+    ...(dimples ? { bumpMap: dimples, bumpScale: 0 } : {}),
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(GOLF_BALL_RADIUS_M, 48, 32), mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Across the ball, as a share of the height of the picture: the least it is drawn at, near and far. */
+const BALL_MIN_NEAR = 0.0095;
+const BALL_MIN_FAR = 0.004;
+
+/**
+ * Size the real ball for this frame and return the radius it is drawn with (m). It is its real
+ * size whenever that is enough to see it; from further off (a real ball is five pixels across from
+ * the camera behind the tee, and nothing at all in flight) it is held at about a hundredth of the
+ * height of the picture, easing down to a small dot far down the fairway. `viewHeightPx` is the
+ * height of the picture being drawn, in pixels.
+ */
+export function fitGolfBallToView(
+  ball: THREE.Mesh,
+  camera: THREE.PerspectiveCamera,
+  at: THREE.Vector3,
+  viewHeightPx = 1080,
+): number {
+  const d = Math.max(0.05, camera.position.distanceTo(at));
+  const far = Math.min(1, Math.max(0, (d - 15) / 135));
+  const share = BALL_MIN_NEAR + (BALL_MIN_FAR - BALL_MIN_NEAR) * far * far * (3 - 2 * far);
+  // half the height of the picture at the ball (m)
+  const halfView = (d * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(0.01, camera.zoom);
+  const radius = Math.max(GOLF_BALL_RADIUS_M, share * halfView);
+  const scale = radius / GOLF_BALL_RADIUS_M;
+  ball.scale.setScalar(scale);
+  // three reads a bump map as a rise per pixel on the screen, not per metre on the ball: a depth in
+  // metres has to be turned into pixels at this distance, or the dimples show from one distance only
+  const mat = ball.material as THREE.MeshStandardMaterial;
+  if (mat.bumpMap) {
+    const metresPerPixel = (2 * halfView) / Math.max(1, viewHeightPx);
+    mat.bumpScale = Math.min(8, (DIMPLE_DEPTH_M * scale) / metresPerPixel);
+  }
+  return radius;
+}
+
 export function createGolfBall(radius = 0.09): THREE.Mesh {
   const dimples = getDimpleMap();
   const mat = new THREE.MeshStandardMaterial({

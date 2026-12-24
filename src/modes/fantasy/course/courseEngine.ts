@@ -21,7 +21,7 @@ import { launchFromShot, type LaunchSource } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
 import { createSkyDome } from "../../../render/sky";
 import { createHorizonCylinder } from "../../arena/proArenaAssets";
-import { createGolfBall } from "../../shared/golfBallMesh";
+import { createRealGolfBall, fitGolfBallToView } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
 import { CAMERA_VIEWS, FantasyHud, type BallAction, type CameraView, type FantasyWorldTheme, type RoundOptions, type ShotTelemetryData } from "../fantasyHud";
@@ -67,8 +67,11 @@ type PlayerLie = {
 const BASE_GRAVITY = 9.81;
 /** The length of one step of a ball's flight and run (s). */
 const FLIGHT_STEP = 1 / 240;
-/** Radius of the drawn golf ball (m). */
-const BALL_RADIUS_M = 0.14;
+/**
+ * How far above the height field the simulation carries the ball (m). The drawn ball is a real one,
+ * far smaller than that: it is set down from there until it rests on the turf.
+ */
+const BALL_CARRY_M = 0.15;
 
 /** The dashed line from the ball along the aim: this many points, 2.2 m apart. */
 const AIM_LINE_POINTS = 15;
@@ -275,8 +278,8 @@ export class FantasyCourseMode implements GameMode {
 
     this.fx = new FantasyFxSystem(this.scene);
 
-    // Golf ball mesh (slightly scaled for crisp visibility on 4x3m simulator impact screen)
-    this.ballMesh = createGolfBall(0.14);
+    // Golf ball mesh: a real ball at its real size (sized for the camera each frame in placeBallMesh)
+    this.ballMesh = createRealGolfBall();
     this.ballMesh.castShadow = true;
     this.ballMesh.traverse((obj) => {
       if (obj instanceof THREE.Mesh) obj.castShadow = true;
@@ -2490,9 +2493,9 @@ export class FantasyCourseMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    const ballRadius = this.placeBallMesh(renderer.domElement?.height);
     if (this.visualStyle === "realistic") {
-      this.seatBallOnSlope();
-      this.realistic.setBall(this.ballMesh.position, 0.14, !this.inFlight);
+      this.realistic.setBall(this.ballMesh.position, ballRadius, !this.inFlight);
       this.realistic.render(renderer);
       return;
     }
@@ -2502,21 +2505,26 @@ export class FantasyCourseMode implements GameMode {
   }
 
   /**
-   * Realistic only, drawing only. The simulation carries the ball a fixed 15 cm above the height
-   * field, which is right on level ground; on a slope the nearest point of the ground is closer than
-   * that, so on a steep bunker face or lip the 14 cm ball was drawn sunk a few centimetres into the
-   * turf. Raise the drawn ball until it just touches the slope. `ballPos`, and with it every bit of
-   * physics, scoring and lie, is left exactly as it was.
+   * Drawing only. The simulation carries the ball a fixed 15 cm above the height field; the drawn
+   * ball is a real one (42.67 mm, or the least the camera can show, see fitGolfBallToView), so it is
+   * set down from there until its foot is on the turf. On a slope the nearest point of the ground is
+   * closer than the ground straight below, so there the ball is raised until it just touches (on a
+   * steep bunker face or lip it was otherwise drawn sunk into the turf). `ballPos`, and with it
+   * every bit of physics, scoring and lie, is left exactly as it was. Returns the drawn radius (m).
    */
-  private seatBallOnSlope(): void {
-    this.ballMesh.position.copy(this.ballPos);
-    if (!this.field) return;
-    const off = this.ballPos.y - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
-    // only a ball lying or rolling on the ground (not in the air, not down in the cup)
-    if (off < 0.12 || off > 0.2) return;
-    const n = this.field.sampleNormal(this.ballPos.x, this.ballPos.z, this.tmpNormal);
-    const seated = BALL_RADIUS_M / Math.max(0.55, n.y) + 0.004;
-    if (seated > off) this.ballMesh.position.y = this.ballPos.y + (seated - off);
+  private placeBallMesh(viewHeightPx?: number): number {
+    const radius = fitGolfBallToView(this.ballMesh, this.camera, this.ballPos, viewHeightPx || undefined);
+    let lift = radius;
+    if (this.field) {
+      const off = this.ballPos.y - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
+      // a ball lying or rolling on the ground (not in the air, not down in the cup)
+      if (off >= 0.12 && off <= 0.2) {
+        const n = this.field.sampleNormal(this.ballPos.x, this.ballPos.z, this.tmpNormal);
+        lift = radius / Math.max(0.55, n.y) + 0.004;
+      }
+    }
+    this.ballMesh.position.set(this.ballPos.x, this.ballPos.y - BALL_CARRY_M + lift, this.ballPos.z);
+    return radius;
   }
 
   resize(width: number, height: number): void {

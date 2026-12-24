@@ -7,7 +7,7 @@ import { launchFromShot } from "../../physics/launch";
 import { createHorizonCylinder } from "../arena/proArenaAssets";
 import { buildNordicSpruce, buildOrganicDeciduousTree } from "../pony/ponyScenery";
 import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
-import { createGolfBall } from "../shared/golfBallMesh";
+import { createRealGolfBall, fitGolfBallToView } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import {
   computeWindAccel,
@@ -311,6 +311,11 @@ export class DrivingRangeMode implements GameMode {
   private readonly shake = new CameraShake();
 
   private readonly ballMesh: THREE.Mesh;
+  /** Where the drawn ball stands: on the tee, or on the ground under the ball in play. */
+  private readonly ballFoot = new THREE.Vector3();
+  private ballDrawRadius = 0.021335;
+  /** Top of the tee in the bay now built (m). */
+  private teeTopY = 0.0975;
   private readonly disposables: { dispose(): void }[] = [];
   private readonly envGroup = new THREE.Group();
   private envDisposables: { dispose(): void }[] = [];
@@ -458,9 +463,9 @@ export class DrivingRangeMode implements GameMode {
 
     this.rebuildEnvironment();
 
-    this.ballMesh = createGolfBall(0.11);
-    this.ballMesh.castShadow = true;
-    this.ballMesh.position.set(0, 0.14, 0);
+    // a real ball at its real size (sized for the camera each frame in render)
+    this.ballMesh = createRealGolfBall();
+    this.placeBall(0, this.teeTopY, 0);
     this.scene.add(this.ballMesh);
 
     this.buildHud();
@@ -497,6 +502,8 @@ export class DrivingRangeMode implements GameMode {
     this.visualStyle = style;
     setVisualStyle(style);
     this.rebuildEnvironment();
+    // (each look has its own bay, and its tee is not the same height)
+    if (!this.inFlight) this.placeBall(0, this.teeTopY, 0);
     this.syncStyleUi();
   }
 
@@ -657,6 +664,7 @@ export class DrivingRangeMode implements GameMode {
     const tee = new THREE.Mesh(teeGeo, teeMat);
     tee.position.set(0, 0.07, 0);
     bay.add(tee);
+    this.teeTopY = 0.0975;
 
     // Subtle dark bronze tee boundary pegs flanking the hitting mat
     const pegGeo = new THREE.CylinderGeometry(0.048, 0.058, 0.24, 10);
@@ -928,6 +936,7 @@ export class DrivingRangeMode implements GameMode {
     const tee = new THREE.Mesh(teeGeo, teeMat);
     tee.position.set(0, 0.125, 0);
     bay.add(tee);
+    this.teeTopY = 0.155;
     this.envDisposables.push(teeGeo, teeMat);
 
     const trayGeo = new THREE.BoxGeometry(0.68, 0.06, 0.48);
@@ -1586,7 +1595,13 @@ export class DrivingRangeMode implements GameMode {
     this.flightTime = 0;
     this.settleTimer = 0;
     this.resetTimer = 0;
-    this.ballMesh.position.set(0, 0.14, 0);
+    this.placeBall(0, this.teeTopY, 0);
+  }
+
+  /** Stand the drawn ball on a point (the simulation's own ball is not moved by this). */
+  private placeBall(x: number, footY: number, z: number): void {
+    this.ballFoot.set(x, footY, z);
+    this.ballMesh.position.set(x, footY + this.ballDrawRadius, z);
   }
 
   onBallReady(_event: BallReadyEvent): void {
@@ -1923,7 +1938,8 @@ export class DrivingRangeMode implements GameMode {
       this.fx.confettiBurst(new THREE.Vector3(this.shotCarryX, groundY + 0.4, this.shotCarryZ), 14, 0.55);
     }
 
-    this.ballMesh.position.set(this.ballState.pos.x, this.ballState.pos.y + 0.05, this.ballState.pos.z);
+    // (the simulation rests the ball 5 cm clear of the ground: the drawn one stands on it)
+    this.placeBall(this.ballState.pos.x, this.ballState.pos.y - BALL_RADIUS - 0.05, this.ballState.pos.z);
 
     if (this.activeTracer && this.activeTrailPts.length < 160) {
       const last = this.activeTrailPts[this.activeTrailPts.length - 1];
@@ -2031,10 +2047,12 @@ export class DrivingRangeMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    this.ballDrawRadius = fitGolfBallToView(this.ballMesh, this.camera, this.ballFoot, renderer.domElement?.height || undefined);
+    this.ballMesh.position.y = this.ballFoot.y + this.ballDrawRadius;
     if (this.visualStyle === "realistic" && this.realistic) {
       realisticView.wind = Math.max(0.25, Math.min(1.1, 0.3 + this.wind.speedMs * 0.09));
       realisticView.windDir.set(Math.sin(this.wind.dirRad), -Math.cos(this.wind.dirRad));
-      this.realistic.setBall(this.ballMesh.position, 0.11, !this.inFlight);
+      this.realistic.setBall(this.ballMesh.position, this.ballDrawRadius, !this.inFlight);
       this.realistic.render(renderer);
       return;
     }
