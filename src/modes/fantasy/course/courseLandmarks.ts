@@ -1063,6 +1063,366 @@ function buildRealisticVolcano(g: THREE.Group, disposables: { dispose(): void }[
 }
 
 /**
+ * The galleon lying off the shore as such a ship was built: a full-bellied oak hull drawn in above
+ * the waterline, the stem raking forward under a beakhead, the decks stepping up to a forecastle
+ * and aft to quarterdeck and poop, black wales and an ochre band along the upper works, gunports
+ * with their lids open, a windowed stern under three lanterns; three masts with tops, yards and
+ * weathered square sails drawing, a lateen on the mizzen, the bowsprit and its spritsail yard,
+ * shrouds and stays, a black flag at the main. Built into `g` at the waterline (bow towards -z),
+ * for the Realistic look; returns the flag, which moves.
+ */
+function buildRealisticGalleon(g: THREE.Group, disposables: { dispose(): void }[]): THREE.Mesh {
+  const own = <T extends THREE.BufferGeometry>(geo: T): T => {
+    disposables.push(geo);
+    return geo;
+  };
+  const L = 38;
+  const B = 9.6;
+  const KEEL = -3.4;
+  // planking: strakes a hand and a half wide, butts here and there, tar and weather
+  const plankTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    const n = 8;
+    const ph = 256 / n;
+    for (let i = 0; i < n; i++) {
+      // (pale: the colour is the paint's and the tar's, given with the hull; this is only the grain of the wood)
+      const v = 208 + rnd() * 44;
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(0, i * ph, 256, ph);
+      for (let k = 0; k < 30; k++) {
+        ctx.fillStyle = rnd() < 0.5 ? "rgba(40,40,40,0.18)" : "rgba(235,235,235,0.14)";
+        ctx.fillRect(rnd() * 256, i * ph + rnd() * ph, 20 + rnd() * 70, 1 + rnd() * 1.5);
+      }
+      ctx.fillStyle = "rgba(15,15,15,0.7)";
+      ctx.fillRect(0, i * ph, 256, 2);
+      ctx.fillStyle = "rgba(15,15,15,0.6)";
+      ctx.fillRect(rnd() * 250, i * ph, 2, ph);
+    }
+  }, 1543);
+  // sailcloth: cloths sewn side by side, the seams darker, stained by rain and smoke
+  const sailTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    ctx.fillStyle = "#b9ad93";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 8; i++) {
+      const v = rnd() * 18 - 9;
+      ctx.fillStyle = `rgba(${v > 0 ? 255 : 0},${v > 0 ? 250 : 0},${v > 0 ? 235 : 0},${Math.abs(v) / 90})`;
+      ctx.fillRect(i * 32, 0, 32, 256);
+      ctx.fillStyle = "rgba(70,60,44,0.45)";
+      ctx.fillRect(i * 32, 0, 1.6, 256);
+    }
+    for (let k = 0; k < 26; k++) {
+      const x = rnd() * 256, y = rnd() * 256, r = 14 + rnd() * 40;
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(84,72,54,0.2)");
+      gr.addColorStop(1, "rgba(84,72,54,0)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    // reef bands across
+    for (const y of [70, 110]) {
+      ctx.fillStyle = "rgba(90,78,58,0.35)";
+      ctx.fillRect(0, y, 256, 3);
+    }
+  }, 2749);
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: plankTex ?? undefined, vertexColors: true, roughness: 0.86, side: THREE.DoubleSide });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x5f4c36, map: plankTex ?? undefined, roughness: 0.9 });
+  const sparMat = new THREE.MeshStandardMaterial({ color: 0x4a3626, roughness: 0.8 });
+  const sailMat = new THREE.MeshStandardMaterial({ color: sailTex ? 0xf2efe6 : 0xa89c84, map: sailTex ?? undefined, roughness: 0.92, side: THREE.DoubleSide });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x0c0c0d, roughness: 0.7 });
+  const lidMat = new THREE.MeshStandardMaterial({ color: 0x5a1512, roughness: 0.8 });
+  const ochreMat = new THREE.MeshStandardMaterial({ color: 0x8a6a22, roughness: 0.75 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x1a2026, roughness: 0.15 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb08a3a, roughness: 0.35, metalness: 0.8, emissive: 0x3a2606, emissiveIntensity: 0.6 });
+  const flagMat = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.85, side: THREE.DoubleSide });
+  const ropeMat = new THREE.LineBasicMaterial({ color: 0x1c1712 });
+  disposables.push(hullMat, deckMat, sparMat, sailMat, darkMat, lidMat, ochreMat, glassMat, brassMat, flagMat, ropeMat);
+  for (const t of [plankTex, sailTex]) if (t) disposables.push(t);
+
+  const sm = (a: number, b: number, x: number): number => {
+    const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  /** Height of the rail above the water at s (0 bow .. 1 stern): the sheer, and the steps of the castles. */
+  const rail = (s: number): number => 4.3 + 1.6 * Math.pow(Math.max(0, 1 - s / 0.3), 2) + 1.0 * Math.pow(Math.max(0, (s - 0.5) / 0.5), 2) + 1.9 * (1 - sm(0.17, 0.2, s)) + 2.1 * sm(0.6, 0.63, s) + 1.9 * sm(0.81, 0.84, s);
+  /** Half breadth of the hull at s: full forward, widest before the middle, drawn in to the transom. */
+  const half = (s: number): number => (B / 2) * Math.pow(Math.min(1, s / 0.24), 0.55) * (1 - 0.34 * Math.pow(Math.max(0, (s - 0.62) / 0.38), 1.6));
+  /** How far out the side is at a share u of the way up from keel to rail: round at the bilge, widest near the water, drawn in above (tumblehome). */
+  const flare = (u: number): number => Math.pow(Math.sin((Math.min(1, u * 1.75) * Math.PI) / 2), 0.62) * (1 - 0.2 * Math.pow(Math.max(0, (u - 0.5) / 0.5), 1.4));
+  const zAt = (s: number, u: number): number => -L / 2 + s * L - 3.2 * u * Math.pow(Math.max(0, 1 - s / 0.16), 1.5);
+  const side = (s: number, u: number, sgn: number, out: THREE.Vector3): THREE.Vector3 => {
+    const top = rail(s);
+    return out.set(sgn * half(s) * flare(u), KEEL + (top - KEEL) * u, zAt(s, u));
+  };
+
+  // the hull: stations bow to stern, each a section from one rail down round the keel to the other
+  const NS = 64;
+  const NU = 12;
+  {
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    const v = new THREE.Vector3();
+    const per = NU * 2 + 1;
+    for (let i = 0; i <= NS; i++) {
+      const s = i / NS;
+      const top = rail(s);
+      for (let j = 0; j < per; j++) {
+        const sgn = j < NU ? -1 : 1;
+        const u = Math.abs(j - NU) / NU;
+        side(s, u, sgn, v);
+        pos.push(v.x, v.y, v.z);
+        uv.push(v.z / 5.2, v.y / 2.6);
+        // below the water pale with tallow and weed at the waterline; tarred oak above; black wales;
+        // an ochre band along the upper works under a dark rail
+        const y = v.y;
+        let r = 0.12, gC = 0.075, b = 0.045;
+        if (y < 0.25) { r = 0.16; gC = 0.16; b = 0.12; }
+        if (y > -0.2 && y < 0.35) { r = 0.07; gC = 0.085; b = 0.05; }
+        if ((y > 1.25 && y < 1.75) || (y > 2.95 && y < 3.3)) { r = 0.016; gC = 0.014; b = 0.012; }
+        if (y > top - 1.75 && y < top - 0.3) { r = 0.3; gC = 0.19; b = 0.05; }
+        if (y >= top - 0.3) { r = 0.03; gC = 0.02; b = 0.015; }
+        const w = 0.85 + 0.3 * Math.abs(Math.sin(s * 91 + y * 3.1));
+        col.push(r * w, gC * w, b * w);
+      }
+    }
+    for (let i = 0; i < NS; i++) {
+      for (let j = 0; j < per - 1; j++) {
+        const q = i * per + j;
+        idx.push(q, q + per, q + 1, q + 1, q + per, q + per + 1);
+      }
+    }
+    // the transom closes the stern
+    // (planked across, level by level, between the two sides; flat, with its own corners so it is lit as a flat)
+    const t0 = pos.length / 3;
+    for (let k = 0; k <= NU; k++) {
+      for (const sgn of [-1, 1]) {
+        side(1, k / NU, sgn, v);
+        pos.push(v.x, v.y, L / 2);
+        uv.push(v.x / 5.2, v.y / 2.6);
+        const upper = v.y > rail(1) - 6;
+        col.push(upper ? 0.17 : 0.1, upper ? 0.105 : 0.062, upper ? 0.032 : 0.038);
+      }
+    }
+    for (let k = 0; k < NU; k++) {
+      const q = t0 + k * 2;
+      idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const hull = new THREE.Mesh(own(geo), hullMat);
+    hull.castShadow = true;
+    hull.receiveShadow = true;
+    g.add(hull);
+  }
+  // decks: planked from side to side a bulwark's height under the rail
+  const deckY = (s: number): number => rail(s) - 1.15;
+  {
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    const v = new THREE.Vector3();
+    for (let i = 0; i <= NS; i++) {
+      const s = Math.max(0.03, i / NS);
+      const u = (deckY(s) - KEEL) / (rail(s) - KEEL);
+      for (const sgn of [-1, 1]) {
+        side(s, u, sgn, v);
+        pos.push(v.x * 0.985, v.y, v.z);
+        uv.push(v.x / 2.6, v.z / 5.2);
+      }
+    }
+    for (let i = 0; i < NS; i++) {
+      const q = i * 2;
+      idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const deck = new THREE.Mesh(own(geo), deckMat);
+    deck.receiveShadow = true;
+    g.add(deck);
+  }
+  const parts = new THREE.Group();
+  g.add(parts);
+  const box = (w: number, h: number, d: number): THREE.BoxGeometry => own(new THREE.BoxGeometry(w, h, d));
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    parts.add(mesh);
+    return mesh;
+  };
+  // gunports along the lower deck, their lids triced up
+  const portGeo = box(0.1, 0.72, 0.8);
+  const lidGeo = box(0.08, 0.7, 0.78);
+  const v3 = new THREE.Vector3();
+  for (let k = 0; k < 8; k++) {
+    const s = 0.27 + k * 0.073;
+    const u = (2.25 - KEEL) / (rail(s) - KEEL);
+    for (const sgn of [-1, 1]) {
+      side(s, u, sgn, v3);
+      const yaw = Math.atan2(half(s + 0.01) - half(s - 0.01), 0.02 * L) * -sgn;
+      const port = add(portGeo, darkMat, v3.x + sgn * 0.02, v3.y, v3.z);
+      port.rotation.y = yaw;
+      const lid = add(lidGeo, lidMat, v3.x + sgn * 0.42, v3.y + 0.62, v3.z);
+      lid.rotation.set(0, yaw, sgn * 1.25);
+    }
+  }
+  // the stern: a gallery of windows across the transom, carved ochre round them, three lanterns on the taffrail
+  const sternW = half(1) * 2;
+  const tz = L / 2 + 0.06;
+  const topS = rail(1);
+  add(box(sternW * 0.86, 0.22, 0.14), ochreMat, 0, topS - 1.9, tz);
+  add(box(sternW * 0.86, 0.22, 0.14), ochreMat, 0, topS - 3.35, tz);
+  for (let k = 0; k < 5; k++) {
+    const x = (k - 2) * (sternW * 0.86) / 5;
+    add(box(sternW * 0.13, 1.2, 0.1), glassMat, x, topS - 2.62, tz);
+    add(box(0.07, 1.3, 0.16), ochreMat, x + sternW * 0.086, topS - 2.62, tz);
+    add(box(0.07, 1.3, 0.16), ochreMat, x - sternW * 0.086, topS - 2.62, tz);
+  }
+  for (let k = 0; k < 3; k++) add(box(sternW * 0.14, 0.9, 0.1), glassMat, (k - 1) * sternW * 0.24, topS - 4.5, tz);
+  add(box(sternW * 0.8, 0.2, 0.14), ochreMat, 0, topS - 5.2, tz);
+  const lanternGeo = own(new THREE.CylinderGeometry(0.2, 0.26, 0.6, 6));
+  for (const x of [-sternW * 0.3, 0, sternW * 0.3]) {
+    add(box(0.07, 0.9, 0.07), sparMat, x, topS + 0.4, L / 2 - 0.1);
+    add(lanternGeo, brassMat, x, topS + 1.1, L / 2 - 0.1);
+  }
+  // rudder
+  add(box(0.24, 4.0, 0.9), sparMat, 0, KEEL + 2.0, L / 2 + 0.45);
+
+  // spars: lower masts with their tops, topmasts, yards; the bowsprit
+  const ropes: number[] = [];
+  const rope = (a: number[], b: number[]): void => {
+    ropes.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+  };
+  const spar = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r0: number, r1: number): void => {
+    const a = new THREE.Vector3(x0, y0, z0);
+    const b = new THREE.Vector3(x1, y1, z1);
+    const len = a.distanceTo(b);
+    const geo = own(new THREE.CylinderGeometry(r1, r0, len, 8));
+    const mesh = add(geo, sparMat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize());
+    mesh.castShadow = true;
+  };
+  /** A square sail w x h hung from its yard at (0, yardY, z), bellying forward with the wind astern. */
+  const squareSail = (w: number, h: number, yardY: number, z: number, belly: number): void => {
+    const geo = own(new THREE.PlaneGeometry(w, h, 12, 8));
+    const sp = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < sp.count; i++) {
+      const fx = sp.getX(i) / w;
+      const fy = sp.getY(i) / h + 0.5;
+      // held along the yard and at the two lower corners; fullest in the lower middle
+      const hold = Math.cos(fx * Math.PI) * Math.sin(Math.min(1, (1 - fy) * 1.25) * Math.PI * 0.62);
+      sp.setZ(i, -belly * hold);
+      sp.setX(i, sp.getX(i) * (1 - 0.06 * (1 - fy) * hold));
+    }
+    geo.computeVertexNormals();
+    const sail = add(geo, sailMat, 0, yardY - h / 2 - 0.15, z - 0.25);
+    sail.castShadow = true;
+    sail.receiveShadow = true;
+    spar(-w / 2 - 0.5, yardY, z - 0.2, w / 2 + 0.5, yardY, z - 0.2, 0.14, 0.14);
+  };
+  const masts: [number, number, number, number][] = [
+    // z, s (for the deck), height of the lower mast above the deck, height of the topmast
+    [-9.2, 0.26, 16, 10],
+    [1.2, 0.53, 19, 12],
+    [11.2, 0.79, 13, 7],
+  ];
+  const mastTop: number[][] = [];
+  masts.forEach(([z, s, low, topLen], mi) => {
+    const d = deckY(s);
+    const rake = mi === 2 ? 0.9 : mi === 0 ? -0.3 : 0.3;
+    const yTop = d + low;
+    const zTop = z + rake;
+    spar(0, d - 0.3, z, 0, yTop, zTop, mi === 2 ? 0.28 : 0.4, mi === 2 ? 0.2 : 0.28);
+    add(own(new THREE.CylinderGeometry(1.25, 0.95, 0.5, 12)), sparMat, 0, yTop - 0.9, zTop);
+    const yHead = yTop + topLen;
+    spar(0, yTop - 1.6, zTop + 0.25, 0, yHead, zTop + rake * 0.5, 0.2, 0.1);
+    mastTop.push([0, yHead, zTop + rake * 0.5]);
+    // shrouds from under the top down to the channels on each side, and the topmast shrouds above
+    const hb = half(s) * flare((d + 1.15 - 0.4 - KEEL) / (rail(s) - KEEL));
+    for (const sgn of [-1, 1]) {
+      for (let k = 0; k < 5; k++) rope([0, yTop - 1.1, zTop], [sgn * (hb + 0.15), d + 0.9, z + 0.6 + k * 0.7]);
+      for (let k = 0; k < 3; k++) rope([0, yHead - 0.6, zTop + rake * 0.5], [sgn * 1.15, yTop - 0.7, zTop + 0.1 + k * 0.35]);
+    }
+    if (mi < 2) {
+      const cw = mi === 0 ? 12.5 : 15;
+      const ch = mi === 0 ? 8.6 : 10.2;
+      squareSail(cw, ch, yTop - 2.2, zTop, mi === 0 ? 2.0 : 2.4);
+      squareSail(cw * 0.72, topLen * 0.72, yHead - 1.3, zTop + rake * 0.5, 1.5);
+    } else {
+      // the lateen: a long yard slung aslant the mizzen, its three-cornered sail abaft the mast
+      const a = [0, d + 3.2, z - 5.2];
+      const b = [0, yTop + 4.6, z + 4.6];
+      spar(a[0], a[1], a[2], b[0], b[1], b[2], 0.14, 0.09);
+      const tri = new THREE.BufferGeometry();
+      const c = [0, d + 2.6, z + 6.2];
+      const pts: number[] = [];
+      const uvs: number[] = [];
+      const N = 8;
+      for (let i = 0; i <= N; i++) {
+        for (let j = 0; j <= N - i; j++) {
+          const wa = i / N, wb = j / N, wc = 1 - wa - wb;
+          const bel = 0.9 * Math.sin(Math.PI * Math.min(1, wa * 3)) * Math.sin(Math.PI * Math.min(1, wb * 3)) * Math.sin(Math.PI * Math.min(1, wc * 3));
+          pts.push(a[0] * wa + b[0] * wb + c[0] * wc - bel, a[1] * wa + b[1] * wb + c[1] * wc, a[2] * wa + b[2] * wb + c[2] * wc);
+          uvs.push(wb + wc * 0.5, wb);
+        }
+      }
+      const ix: number[] = [];
+      let row = 0;
+      for (let i = 0; i < N; i++) {
+        const len = N - i + 1;
+        for (let j = 0; j < len - 1; j++) {
+          ix.push(row + j, row + j + 1, row + len + j);
+          if (j < len - 2) ix.push(row + j + 1, row + len + j + 1, row + len + j);
+        }
+        row += len;
+      }
+      tri.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+      tri.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      tri.setIndex(ix);
+      tri.computeVertexNormals();
+      const lateen = add(own(tri), sailMat, 0, 0, 0);
+      lateen.castShadow = true;
+    }
+  });
+  // bowsprit and its spritsail yard; stays from each masthead forward, backstay aft
+  const stemY = rail(0.02) - 0.4;
+  const sprit0 = [0, stemY - 0.3, -L / 2 + 2.2];
+  const sprit1 = [0, stemY + 5.4, -L / 2 - 8.6];
+  spar(sprit0[0], sprit0[1], sprit0[2], sprit1[0], sprit1[1], sprit1[2], 0.32, 0.16);
+  spar(-4.2, stemY + 3.1, -L / 2 - 4.6, 4.2, stemY + 3.1, -L / 2 - 4.6, 0.11, 0.11);
+  // the beakhead under it
+  spar(0, stemY - 1.4, -L / 2 + 0.6, 0, stemY + 0.3, -L / 2 - 4.4, 0.34, 0.12);
+  rope(mastTop[0], sprit1);
+  rope([0, deckY(0.26) + 15, -9.4], [0, stemY + 2.2, -L / 2 - 3.2]);
+  rope(mastTop[1], mastTop[0]);
+  rope(mastTop[1], [0, deckY(0.26) + 15.2, -9.3]);
+  rope(mastTop[2], mastTop[1]);
+  rope(mastTop[2], [0, rail(1) + 0.2, L / 2 - 0.3]);
+  for (const sgn of [-1, 1]) {
+    rope(mastTop[1], [sgn * half(0.7) * 0.9, rail(0.7), 8]);
+    rope(mastTop[0], [sgn * half(0.4) * 0.9, rail(0.4), -3.5]);
+  }
+  mergeLandmarkParts(parts, disposables);
+  const lineGeo = new THREE.BufferGeometry();
+  lineGeo.setAttribute("position", new THREE.Float32BufferAttribute(ropes, 3));
+  g.add(new THREE.LineSegments(own(lineGeo), ropeMat));
+
+  // the flag at the main
+  const flagGeo = own(new THREE.PlaneGeometry(3.4, 2.0, 6, 2));
+  flagGeo.translate(1.7, -1.0, 0);
+  const flag = new THREE.Mesh(flagGeo, flagMat);
+  flag.position.set(mastTop[1][0], mastTop[1][1] + 0.1, mastTop[1][2]);
+  g.add(flag);
+  return flag;
+}
+
+/**
  * The stable behind the green as one stands on a Swedish farm: a long timber building on a granite
  * footing, its upright boards painted Falu red and weathered, white corner boards, bargeboards and
  * window frames with glazing bars, double doors with white bracing, a loft hatch in the gable under
@@ -1876,6 +2236,23 @@ export function buildAaaSignatureLandmark(
     const lz = gz - 34;
     g.position.set(lx, field.waterLevel + 0.1, lz);
     g.rotation.y = side > 0 ? -0.78 : 0.78;
+    if (realisticLook) {
+      // She lies at anchor off the shore, in water deep enough to float her (the place given above
+      // is often dry land, where only her mastheads stood out of a hill).
+      let off = 42;
+      while (off < 260 && field.sampleHeight(gx + side * off, lz) > field.waterLevel - 4.2) off += 6;
+      const ax = gx + side * (off + 22);
+      g.position.set(ax, field.waterLevel, lz);
+      const flag = buildRealisticGalleon(g, disposables);
+      parent.add(g);
+      updaters.push((t) => {
+        g.rotation.z = Math.sin(t * 0.55) * 0.022;
+        g.rotation.x = Math.sin(t * 0.4 + 1) * 0.012;
+        g.position.y = field.waterLevel + Math.sin(t * 0.7) * 0.12;
+        flag.rotation.y = -1.3 + Math.sin(t * 2.4) * 0.25;
+      });
+      return;
+    }
 
     const hullMat = new THREE.MeshStandardMaterial({ color: 0x5c361c, roughness: 0.8 });
     const deckMat = new THREE.MeshStandardMaterial({ color: 0x8f5b34, roughness: 0.76 });
