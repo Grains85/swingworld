@@ -65,7 +65,7 @@ const RIDGE_FRAG = /* glsl */ `
   vec3 crown = mix(broad, conifer, smoothstep(0.36, 0.5, stand + (r - 0.5) * 0.25));
   // (the shade between crowns is a soft seam: drawn dark and wide, with every crown a full dome, a
   //  far hillside was a wall of cobbles)
-  float gap = 1.0 - smoothstep(0.3, 0.66, md) * 0.42;
+  float gap = 1.0 - smoothstep(0.3, 0.66, md) * 0.3;
   if (uBiomeMode > 0.5) {
     float band = rNoise(vRidgeW.xz * 0.018 + 2.3) * 0.6 + rNoise(vRidgeW.xz * 0.075) * 0.4;
     float elev = clamp((vRidgeW.y + 4.0) / 55.0, 0.0, 1.0);
@@ -74,7 +74,9 @@ const RIDGE_FRAG = /* glsl */ `
   } else {
     // (kept as light and as green as the leaves themselves: the haze between lays its grey over a
     //  far hillside, and a canopy drawn as dark as it truly is came through it as bare stone)
-    diffuseColor.rgb = crown * vec3(0.92, 1.12, 0.86) * gap * (0.62 + 0.26 * rNoise(vRidgeW.xz * 0.4));
+    // (stands of lighter and darker wood a few crowns across break the even grain of the crowns)
+    float standTone = 0.78 + 0.44 * rNoise(vRidgeW.xz * 0.045 + 9.0);
+    diffuseColor.rgb = crown * vec3(0.92, 1.12, 0.86) * gap * standTone * (0.62 + 0.26 * rNoise(vRidgeW.xz * 0.4));
     // every crown is a dome with a sunlit and a shaded side (faded out where a crown is under two pixels)
     float crownPx = max(fwidth(p.x), fwidth(p.y));
     ridgeBump = vec3(-toCentre.x, 0.0, -toCentre.y) * (1.0 - smoothstep(0.22, 0.6, crownPx));
@@ -141,12 +143,13 @@ export function buildRealisticHorizon(
         `#include <normal_fragment_maps>
         {
           vec3 ridgeWn = inverseTransformDirection(normal, viewMatrix);
-          ridgeWn = normalize(ridgeWn + ridgeBump * 0.75);
+          // (a slight swell to each crown: lit full on by a morning sun, bolder domes stood in rows as scales)
+          ridgeWn = normalize(ridgeWn + ridgeBump * 0.38);
           normal = normalize((viewMatrix * vec4(ridgeWn, 0.0)).xyz);
         }`,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-ridge-v6";
+  mat.customProgramCacheKey = () => "realistic-ridge-v7";
   const geos: THREE.BufferGeometry[] = [];
 
   const treeJitter = isForest ? 1.0 : 0.08;
