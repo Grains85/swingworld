@@ -195,15 +195,21 @@ Test: `npm run test:players`.
 
 ## 12. Berättarröst
 
-Rösten reagerar på träffar, nya klistermärken, nya nivåer och spelarbyten (`src/core/voiceLines.ts`, svenska och engelska, flera tagningar per replik). Finns inspelade klipp i `public/voice/` spelas de; annars talar webbläsarens egen röst, om den har en för språket. Stäng av med ljudknappen eller `localStorage["swingworld.narrator"] = "off"`.
+**En riktigt bra röst eller ingen röst alls.** Rösten reagerar på träffar, nya klistermärken, nya nivåer och spelarbyten (`src/core/voiceLines.ts`, svenska och engelska, flera tagningar per replik). Spelet spelar bara inspelade klipp ur `public/voice/`. Finns inga klipp för språket är spelet tyst: webbläsarens syntetiska röst används aldrig, varken av berättaren eller av golfrundans kommentator (som bara visar text). Just nu finns inga klipp, så spelet har ingen röst. Stäng av med ljudknappen eller `localStorage["swingworld.narrator"] = "off"`.
 
 ```bash
-npm run voice                 # spelar in alla repliker (på Mac: say + afconvert, rösten Alva)
-npm run voice -- --dry-run    # visar vad som skulle spelas in
+npm run voice                 # spelar in alla repliker och skriver manifestet
+npm run voice -- --dry-run    # visar vad som skulle spelas in (och vad klippen ska heta)
 npm run voice -- --check      # kontrollerar manifestet mot replikkatalogen
 ```
 
-Med `ELEVENLABS_API_KEY` och `ELEVENLABS_VOICE_ID` satta används ElevenLabs i stället (skrivet efter dokumentationen, ännu inte kört mot tjänsten). Simulatordatorn behöver klippen: en Windows-webbläsare har oftast ingen svensk röst.
+Tre vägar till klipp som är värda att höra:
+
+- **ElevenLabs:** sätt `ELEVENLABS_API_KEY` och `ELEVENLABS_VOICE_ID` och kör `npm run voice` (skrivet efter dokumentationen, ännu inte kört mot tjänsten).
+- **En människa:** spela in replikerna och lägg filerna i `public/voice/sv/` och `public/voice/en/` med namnen som `--dry-run` visar (m4a, mp3, ogg eller wav). `npm run voice` skriver sedan manifestet.
+- **Macens stora röster:** `say` används bara med en röst av typen Premium eller Enhanced (till exempel "Alva (Premium)", installeras under Systeminställningar > Hjälpmedel > Uppläst innehåll > Systemröst > Hantera röster). De små rösterna som följer med varje Mac låter som en maskin och används inte om de inte anges med `--voice`.
+
+Ett språk kommer med i manifestet först när varje tagning av varje replik har ett klipp.
 
 ## 13. Banlistan och Rundinställningar med bollen
 
