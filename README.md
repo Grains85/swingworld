@@ -183,12 +183,13 @@ Ett nytt spelläge läggs till utan att skriva om `Game.ts` eller menynavigering
 
 ## 11. Sparade spelare, mynt och klistermärken
 
-Varje spelare sparas under namnet i sin plats i Rundinställningar (en plats utan namn sparas som `Spelare N`). Sparat per spelare: mynt, nivå, klistermärken, antal slag per spel och hur hårt spelaren brukar svinga. Allt ligger i webbläsarens `localStorage` (`swingworld.players`); rensas webbläsarens data försvinner det.
+Varje spelare sparas under namnet i sin plats i Rundinställningar (en plats utan namn sparas som `Spelare N`). Sparat per spelare: mynt, nivå, klistermärken, träffar per värld (samlingarna), antal slag per spel och hur hårt spelaren brukar svinga. Allt ligger i webbläsarens `localStorage` (`swingworld.players`); rensas webbläsarens data försvinner det.
 
 - **Svingen mäts av sig själv.** De tre första uppmätta slagen sätter spelarens referensfart, och den följer sedan spelarens senaste fulla slag. Lätta slag med flit räknas inte, sex lätta slag i rad gör det (då var referensen någon annans).
 - **Barn-läget spelar efter spelarens egen måttstock.** En uppmätt spelares vanliga slag går lika långt som det hårdaste slagarens vid skärmen (minst 50 m/s). En femåring som slår 12 m/s bredvid en vuxen på 61 m/s spelas i 61 m/s. Ett pet förblir ett pet, och Vuxen-läget spelar alltid exakt det som mättes.
 - **Mynt:** 1 per slag, 2 till för en träff (spelets poäng steg), 5 per klistermärke, och i golf 3–9 för ett färdigspelat hål. Mynten ger nivåer (Nybörjare → Swingworld-legend).
 - **Kortet** med namn, nivå och mynt visas några sekunder efter varje slag. Klick på kortet öppnar klistermärkesboken; ett slag eller ett klick stänger den.
+- **Samlingar:** varje träff i ett spel är ett steg mot nästa fynd i spelets värld. Hästar till **Stallet** (ponnyspelen och Hästgården), räddade robotar till **Verkstaden** (robotspelen, Boss-läget och Rymdhopp), hus till **Byn** (Blockkaos och blockbanorna), pokaler till **Pokalskåpet** (sporterna), djur till **Safariboken** (Dino-Safari, Duck Hunt, Jätteträdgården, Magiska Äventyrsgolfen och Piratön) och plantor till **Trädgårdslandet** (zombie- och trädgårdsspelen). Åtta fynd per värld: första träffen ger det första, och varje nästa fynd kräver en träff mer än det förra (1, 3, 6, 10, 15, 21, 28 och 36 träffar). Kortet visar hur långt det är till nästa, ett nytt fynd får en banderoll med sin bild, och boken visar allt som finns att hitta (det som inte är hittat som en skugga). Ett fynd ger inga mynt. Spel utanför världarna (de riktiga golfbanorna, Driving Range, Godislandet, Lost Temple, Dust 2) ger mynt men inga fynd. Världarna, spelen och fynden står i `src/core/collection.ts`, bilderna ritas i `src/ui/collectionArt.ts`.
 - Idén med referensfart kommer från Sim Clash (MIT), `lib/kid-assist.js`.
 
 Test: `npm run test:players`.

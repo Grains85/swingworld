@@ -1,8 +1,10 @@
 // ============================================================================
 // What the saved player sees of their own progress: after every swing a small
-// card with their name, rank and coins; a banner for a new sticker, a new rank
-// and for the moment the game has learnt how they swing; and the sticker book
-// (everyone saved, their coins, rank and stickers).
+// card with their name, rank and coins (after a hit, how far it is to the next
+// find in that game's world); a banner for a new sticker, a new rank, a new
+// find and for the moment the game has learnt how they swing; and the sticker
+// book (everyone saved, their coins, rank, stickers and what they have found in
+// each world).
 //
 // Its own element and its own styles, so no game's screen has to make room: the
 // card sits above the hint line for a few seconds and takes no clicks away
@@ -10,6 +12,8 @@
 // ============================================================================
 import { getLocale } from "../i18n/index";
 import { specialBall } from "../core/specialBalls";
+import { COLLECTION_WORLDS, foundCount, hitsToNext, type CollectionStep } from "../core/collection";
+import { findArt } from "./collectionArt";
 import { levelFor, listPlayers, nextLevel, STICKERS, SWINGS_TO_CALIBRATE, type HitOutcome, type Level, type PlayerRecord, type Sticker, type SwingOutcome } from "../core/players";
 
 const CARD_MS = 3400;
@@ -35,11 +39,13 @@ const CSS = `
   background: linear-gradient(180deg, rgba(40, 30, 74, .95), rgba(22, 18, 48, .95)); border: 2px solid #ffd257; color: #fffaf0; box-shadow: 0 14px 44px rgba(0,0,0,.45); }
 .sw-banner.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 .sw-banner .sw-icon { font-size: clamp(2.4rem, 4vw, 4rem); line-height: 1; }
+.sw-banner .sw-icon .sw-art { display: block; width: clamp(4.4rem, 7vw, 7rem); height: clamp(4.4rem, 7vw, 7rem); }
+.sw-banner .sw-icon .sw-art-emoji { font-size: clamp(3.6rem, 6vw, 6rem); line-height: clamp(4.4rem, 7vw, 7rem); text-align: center; }
 .sw-banner strong { display: block; font-size: clamp(.9rem, 1.1vw, 1.15rem); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #ffd257; }
 .sw-banner p { margin: 2px 0 0; font-size: clamp(1.3rem, 2vw, 2.1rem); font-weight: 800; }
 .sw-book { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 10, 20, .72); pointer-events: auto; }
 .sw-book.show { display: flex; }
-.sw-book-panel { width: min(1100px, calc(100% - 48px)); max-height: calc(100% - 48px); overflow: auto; padding: 26px 30px; border-radius: 20px;
+.sw-book-panel { width: min(1560px, calc(100% - 48px)); max-height: calc(100% - 48px); overflow: auto; padding: 26px 30px; border-radius: 20px;
   background: rgba(20, 26, 44, .97); border: 1.5px solid rgba(255, 248, 220, .25); color: #fffaf0; }
 .sw-book-panel h2 { margin: 0 0 4px; font-size: clamp(1.4rem, 2vw, 2rem); }
 .sw-book-panel > p { margin: 0 0 18px; opacity: .75; font-weight: 600; }
@@ -52,9 +58,22 @@ const CSS = `
 .sw-sticker { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.07); font-weight: 700; font-size: .92rem; }
 .sw-sticker.off { opacity: .32; filter: grayscale(1); }
 .sw-sticker i { font-style: normal; font-size: 1.5rem; }
+.sw-worlds { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 10px; margin-top: 12px; }
+.sw-world { padding: 10px 12px 8px; border-radius: 14px; background: rgba(255,255,255,.06); }
+.sw-world h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 1rem; font-weight: 800; }
+.sw-world h3 span { margin-left: auto; font-size: .85rem; font-weight: 700; opacity: .75; }
+.sw-world h3 em { font-style: normal; color: #ffd257; font-variant-numeric: tabular-nums; }
+.sw-finds { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.sw-find { min-width: 0; text-align: center; font-size: .66rem; font-weight: 700; line-height: 1.15; }
+.sw-find .sw-art { display: block; width: 100%; max-width: 58px; aspect-ratio: 1; margin: 0 auto 2px; }
+.sw-find .sw-art-emoji { font-size: 2.3rem; line-height: 58px; height: 58px; aspect-ratio: auto; }
+.sw-find b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.sw-find.off .sw-art { filter: brightness(0) invert(1); opacity: .2; }
+.sw-find.off b { opacity: .4; }
 `;
 
-type Banner = { icon: string; title: string; text: string };
+/** `art`: markup of the game's own making (a find's picture) shown in place of the icon. */
+type Banner = { icon: string; art?: string; title: string; text: string };
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
 
@@ -110,8 +129,30 @@ export class PlayerHud {
   /** Coins or a hit from the game itself. */
   reward(seat: number, color: string, out: HitOutcome): void {
     if (!this.root) return;
-    if (out.coins > 0) this.showCard(seat, color, out.player, out.coins, "");
+    if (out.coins > 0) this.showCard(seat, color, out.player, out.coins, out.collection ? this.collectionNote(out.collection) : "");
+    if (out.collection) this.found(out.player, seat, out.collection);
     this.celebrate(out.player, seat, out.stickers, out.levelUp, out.balls);
+  }
+
+  /** On the card after a hit: how much of the world is found, and how far it is to the next find. */
+  private collectionNote(step: CollectionStep): string {
+    const sv = this.sv();
+    const w = step.world;
+    const have = `${w.icon} ${step.have}/${w.finds.length}`;
+    if (step.left === null) return have;
+    return sv
+      ? `${have} · ${step.left} ${step.left === 1 ? "träff" : "träffar"} till nästa ${w.svOne}`
+      : `${have} · ${step.left} ${step.left === 1 ? "hit" : "hits"} to the next ${w.enOne}`;
+  }
+
+  /** A banner for what a hit found, and one more when it was the last of its world. */
+  private found(p: PlayerRecord, seat: number, step: CollectionStep): void {
+    const sv = this.sv();
+    const w = step.world;
+    for (const f of step.found) {
+      this.queue({ icon: w.icon, art: findArt(f.look), title: (sv ? w.svFound : w.enFound) + " · " + this.nameOf(p, seat), text: sv ? f.sv : f.en });
+    }
+    if (step.complete) this.queue({ icon: w.icon, title: this.nameOf(p, seat), text: sv ? `${w.sv} är komplett!` : `${w.en} is complete!` });
   }
 
   private celebrate(p: PlayerRecord, seat: number, stickers: Sticker[], levelUp: Level | null, balls: string[]): void {
@@ -157,7 +198,7 @@ export class PlayerHud {
       this.bannerTimer = null;
       return;
     }
-    el.innerHTML = `<div class="sw-icon">${esc(b.icon)}</div><div><strong>${esc(b.title)}</strong><p>${esc(b.text)}</p></div>`;
+    el.innerHTML = `<div class="sw-icon">${b.art ?? esc(b.icon)}</div><div><strong>${esc(b.title)}</strong><p>${esc(b.text)}</p></div>`;
     el.classList.add("show");
     this.bannerTimer = window.setTimeout(() => {
       el.classList.remove("show");
@@ -167,6 +208,24 @@ export class PlayerHud {
 
   get bookOpen(): boolean {
     return this.book?.classList.contains("show") === true;
+  }
+
+  /** A player's worlds in the book: every find there is, the ones not found yet as shapes without a name. */
+  private worldsOf(p: PlayerRecord): string {
+    const sv = this.sv();
+    return COLLECTION_WORLDS.map((w) => {
+      const hits = p.finds[w.id] ?? 0;
+      const have = foundCount(w, hits);
+      const left = hitsToNext(w, hits);
+      const next =
+        left === null
+          ? sv ? "Komplett!" : "Complete!"
+          : sv ? `${left} ${left === 1 ? "träff" : "träffar"} till nästa` : `${left} ${left === 1 ? "hit" : "hits"} to the next`;
+      const finds = w.finds
+        .map((f, i) => `<div class="sw-find${i < have ? "" : " off"}">${findArt(f.look)}<b>${i < have ? esc(sv ? f.sv : f.en) : "?"}</b></div>`)
+        .join("");
+      return `<div class="sw-world"><h3>${esc(w.icon)} ${esc(sv ? w.sv : w.en)} <em>${have}/${w.finds.length}</em><span>${esc(next)}</span></h3><div class="sw-finds">${finds}</div></div>`;
+    }).join("");
   }
 
   /** The sticker book: everyone saved, latest player first. */
@@ -191,13 +250,14 @@ export class PlayerHud {
         return (
           `<section class="sw-book-player"><header><b>${esc(name)}</b><span>${esc(sv ? level.sv : level.en)}</span><em><i class="sw-coin"></i>${p.coins}</em>` +
           `<span>${next ? esc((sv ? "Nästa nivå om " : "Next level in ") + next.coinsLeft + (sv ? " mynt" : " coins")) : ""}</span>` +
-          `<span>${p.totalShots} ${sv ? "slag" : "swings"}</span><span>${esc(swing)}</span></header><div class="sw-stickers">${stickers}</div></section>`
+          `<span>${p.totalShots} ${sv ? "slag" : "swings"}</span><span>${esc(swing)}</span></header><div class="sw-stickers">${stickers}</div>` +
+          `<div class="sw-worlds">${this.worldsOf(p)}</div></section>`
         );
       })
       .join("");
     this.book.innerHTML =
       `<div class="sw-book-panel"><h2>${sv ? "Klistermärkesboken" : "The sticker book"}</h2>` +
-      `<p>${sv ? "Ett mynt för varje slag, fler för träffar. Slå en boll eller klicka för att stänga." : "A coin for every swing, more for hits. Hit a ball or click to close."}</p>` +
+      `<p>${sv ? "Ett mynt för varje slag, fler för träffar. Varje träff i en värld är ett steg mot nästa fynd där. Slå en boll eller klicka för att stänga." : "A coin for every swing, more for hits. Every hit in a world is a step towards the next find there. Hit a ball or click to close."}</p>` +
       (rows || `<p>${sv ? "Ingen har spelat än." : "Nobody has played yet."}</p>`) +
       `</div>`;
     this.book.classList.add("show");

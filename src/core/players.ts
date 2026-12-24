@@ -1,7 +1,7 @@
 // ============================================================================
 // Saved players: what Swingworld remembers about each child (and grown-up) from
 // one day to the next - how hard they usually swing, their coins, their
-// stickers and how much they have played.
+// stickers, what they have found in each world and how much they have played.
 //
 // Who a player is: the name typed for their seat in Round Settings ("Alva" keeps
 // her coins whichever seat she sits in); a seat without a name is its own player
@@ -20,6 +20,7 @@
 import { clamp } from "./events";
 import { getRoundSetup } from "../modes/fantasy/course/roundSetup";
 import { SPECIAL_BALL_ORDER, specialBall } from "./specialBalls";
+import { collectionStep, collectionWorld, worldOfGame, type CollectionStep } from "./collection";
 
 const STORAGE_KEY = "swingworld.players";
 const STORE_VERSION = 1;
@@ -71,6 +72,8 @@ export type PlayerRecord = {
   balls: string[];
   /** How many special balls this player has won in all (which ball comes next). */
   ballsWon: number;
+  /** Hits per world (core/collection.ts): what the player has found there follows from these. */
+  finds: Record<string, number>;
   lastPlayedAt: number;
 };
 
@@ -137,7 +140,7 @@ export function nextLevel(coins: number): { level: Level; coinsLeft: number } | 
 // ---------------------------------------------------------------------------
 
 function blank(id: string, name: string): PlayerRecord {
-  return { id, name, swings: [], softRun: [], referenceBallSpeedMs: null, coins: 0, totalShots: 0, streak: 0, bestStreak: 0, bestSpeedMs: 0, games: {}, stickers: [], balls: [], ballsWon: 0, lastPlayedAt: 0 };
+  return { id, name, swings: [], softRun: [], referenceBallSpeedMs: null, coins: 0, totalShots: 0, streak: 0, bestStreak: 0, bestSpeedMs: 0, games: {}, stickers: [], balls: [], ballsWon: 0, finds: {}, lastPlayedAt: 0 };
 }
 
 const num = (v: unknown, min: number, max: number, fallback: number): number => (typeof v === "number" && Number.isFinite(v) ? clamp(v, min, max) : fallback);
@@ -166,6 +169,9 @@ function sanitize(raw: unknown): Store {
     if (Array.isArray(r.stickers)) p.stickers = r.stickers.filter((s): s is string => typeof s === "string" && STICKERS.some((k) => k.id === s));
     if (Array.isArray(r.balls)) p.balls = r.balls.filter((b): b is string => typeof b === "string" && specialBall(b) !== null).slice(0, BALL_CAP);
     p.ballsWon = Math.round(num(r.ballsWon, 0, 1e9, p.balls.length));
+    if (typeof r.finds === "object" && r.finds !== null) {
+      for (const [w, n] of Object.entries(r.finds)) if (collectionWorld(w)) p.finds[w] = Math.round(num(n, 0, 1e9, 0));
+    }
     p.lastPlayedAt = num(r.lastPlayedAt, 0, Number.MAX_SAFE_INTEGER, 0);
     store.players[id] = p;
   }
@@ -186,6 +192,8 @@ function load(): Store {
 
 let store: Store = load();
 const listeners = new Set<() => void>();
+/** The game each seat last swung in: a hit is counted in that game's world (not saved). */
+const lastGameAtSeat = new Map<number, string>();
 
 function persist(): void {
   try {
@@ -246,6 +254,7 @@ export function resetCalibration(seat: number): void {
 /** Tests only: start from nothing. */
 export function resetPlayersForTest(): void {
   store = { version: STORE_VERSION, players: {} };
+  lastGameAtSeat.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -376,6 +385,7 @@ export function noteSwing(seat: number, gameId: string, measuredMs: number | und
   const stickers: Sticker[] = [];
   p.totalShots += 1;
   p.games[gameId] = (p.games[gameId] ?? 0) + 1;
+  lastGameAtSeat.set(seat, gameId);
   p.lastPlayedAt = now;
   p.coins += COINS_PER_SWING;
   let calibrated = false;
@@ -400,7 +410,16 @@ export function noteSwing(seat: number, gameId: string, measuredMs: number | und
   };
 }
 
-export type HitOutcome = { player: PlayerRecord; coins: number; streak: number; stickers: Sticker[]; levelUp: Level | null; balls: string[] };
+export type HitOutcome = {
+  player: PlayerRecord;
+  coins: number;
+  streak: number;
+  stickers: Sticker[];
+  levelUp: Level | null;
+  balls: string[];
+  /** What the hit brought in the world of the game it was made in (null: a miss, coins only, or a game outside the worlds). */
+  collection: CollectionStep | null;
+};
 
 /** A special ball for every new sticker and every new rank: the next ones in SPECIAL_BALL_ORDER. */
 function winBalls(p: PlayerRecord, count: number): string[] {
@@ -428,16 +447,26 @@ export function ballsOf(seat: number): readonly string[] {
   return store.players[playerIdFor(seatName(seat), seat)]?.balls ?? [];
 }
 
-/** The game's score rose on the last swing of whoever sits in `seat` (a hit); `hit` false ends their streak. */
+/**
+ * The game's score rose on the last swing of whoever sits in `seat` (a hit); `hit` false ends their streak.
+ * A hit is also a step towards the next find in the world of the game that seat last swung in.
+ */
 export function noteHit(seat: number, hit: boolean): HitOutcome {
   const p = playerAtSeat(seat);
   const coinsBefore = p.coins;
   const levelBefore = levelFor(p.coins).level;
   const stickers: Sticker[] = [];
+  let collection: CollectionStep | null = null;
   if (hit) {
     p.streak += 1;
     if (p.streak > p.bestStreak) p.bestStreak = p.streak;
     p.coins += COINS_PER_HIT;
+    const world = worldOfGame(lastGameAtSeat.get(seat));
+    if (world) {
+      const before = p.finds[world.id] ?? 0;
+      p.finds[world.id] = before + 1;
+      collection = collectionStep(world, before, before + 1);
+    }
   } else {
     p.streak = 0;
   }
@@ -445,7 +474,7 @@ export function noteHit(seat: number, hit: boolean): HitOutcome {
   const level = levelFor(p.coins);
   const balls = winBalls(p, stickers.length + (level.level > levelBefore ? 1 : 0));
   persist();
-  return { player: p, coins: p.coins - coinsBefore, streak: p.streak, stickers, levelUp: level.level > levelBefore ? level : null, balls };
+  return { player: p, coins: p.coins - coinsBefore, streak: p.streak, stickers, levelUp: level.level > levelBefore ? level : null, balls, collection };
 }
 
 /** Coins a game hands out itself (a hole finished, a boss beaten): whole coins, never negative. */
@@ -459,5 +488,5 @@ export function awardCoins(seat: number, coins: number): HitOutcome {
   const level = levelFor(p.coins);
   const balls = winBalls(p, stickers.length + (level.level > levelBefore ? 1 : 0));
   persist();
-  return { player: p, coins: p.coins - coinsBefore, streak: p.streak, stickers, levelUp: level.level > levelBefore ? level : null, balls };
+  return { player: p, coins: p.coins - coinsBefore, streak: p.streak, stickers, levelUp: level.level > levelBefore ? level : null, balls, collection: null };
 }
