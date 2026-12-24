@@ -291,23 +291,9 @@ function landmarkBlock(w: number, h: number, d: number, tile: number): THREE.Box
   return geo;
 }
 
-/**
- * The house behind the green as it stands in a suburb: two storeys of white lap siding on a brick
- * footing, a shingled gable roof, sash windows with green shutters, a front porch on posts under its
- * own roof with steps up to the door, a brick chimney up the gable, and the old turquoise van on the
- * drive. Built into `g` (front towards +z; `side` is which side of the house the drive is), for the
- * Realistic look.
- */
-function buildRealisticHouse(g: THREE.Group, disposables: { dispose(): void }[], side: number, groundAt: (x: number, z: number) => number): void {
-  const W = 13;
-  const D = 9.5;
-  const FOOT = 1.0;
-  const DEEP = 4;
-  const WALL = 6.2;
-  const RISE = 3.7;
-  const eave = FOOT + WALL;
-  // lap siding: each board laps the one below and shades it; the paint a little chalked and streaked
-  const sidingTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+// surfaces shared by the timber houses of the Realistic look: lap siding, asphalt shingles, brick
+const sidingTexMake = (): THREE.CanvasTexture | null =>
+  landmarkCanvasTexture(256, 256, (ctx, rnd) => {
     const n = 10;
     const bh = 256 / n;
     for (let i = 0; i < n; i++) {
@@ -329,8 +315,9 @@ function buildRealisticHouse(g: THREE.Group, disposables: { dispose(): void }[],
       ctx.fillRect(rnd() * 256, rnd() * 256, 2 + rnd() * 4, 30 + rnd() * 90);
     }
   }, 1907);
-  // asphalt shingles: courses of tabs, each a shade of its own, a shadow under every course
-  const shingleTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+
+const shingleTexMake = (): THREE.CanvasTexture | null =>
+  landmarkCanvasTexture(256, 256, (ctx, rnd) => {
     const rows = 8;
     const rh = 256 / rows;
     for (let r = 0; r < rows; r++) {
@@ -354,8 +341,9 @@ function buildRealisticHouse(g: THREE.Group, disposables: { dispose(): void }[],
       ctx.fillRect(0, r * rh, 256, rh);
     }
   }, 3301);
-  // brick in stretcher bond, the mortar pale
-  const brickTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+
+const brickTexMake = (): THREE.CanvasTexture | null =>
+  landmarkCanvasTexture(256, 256, (ctx, rnd) => {
     ctx.fillStyle = "#b9b2a6";
     ctx.fillRect(0, 0, 256, 256);
     const rows = 8;
@@ -370,6 +358,28 @@ function buildRealisticHouse(g: THREE.Group, disposables: { dispose(): void }[],
       }
     }
   }, 5521);
+
+/**
+ * The house behind the green as it stands in a suburb: two storeys of white lap siding on a brick
+ * footing, a shingled gable roof, sash windows with green shutters, a front porch on posts under its
+ * own roof with steps up to the door, a brick chimney up the gable, and the old turquoise van on the
+ * drive. Built into `g` (front towards +z; `side` is which side of the house the drive is), for the
+ * Realistic look.
+ */
+function buildRealisticHouse(g: THREE.Group, disposables: { dispose(): void }[], side: number, groundAt: (x: number, z: number) => number): void {
+  const W = 13;
+  const D = 9.5;
+  const FOOT = 1.0;
+  const DEEP = 4;
+  const WALL = 6.2;
+  const RISE = 3.7;
+  const eave = FOOT + WALL;
+  // lap siding: each board laps the one below and shades it; the paint a little chalked and streaked
+  const sidingTex = sidingTexMake();
+  // asphalt shingles: courses of tabs, each a shade of its own, a shadow under every course
+  const shingleTex = shingleTexMake();
+  // brick in stretcher bond, the mortar pale
+  const brickTex = brickTexMake();
   const sidingMat = new THREE.MeshStandardMaterial({ color: sidingTex ? 0xe8e6de : 0xc9c6bc, map: sidingTex ?? undefined, vertexColors: true, roughness: 0.82 });
   const shingleMat = new THREE.MeshStandardMaterial({ color: shingleTex ? 0xd8d2cc : 0x6b2a25, map: shingleTex ?? undefined, roughness: 0.92 });
   const brickMat = new THREE.MeshStandardMaterial({ color: brickTex ? 0xc8c2bc : 0x7d4636, map: brickTex ?? undefined, roughness: 0.92 });
@@ -1420,6 +1430,458 @@ function buildRealisticGalleon(g: THREE.Group, disposables: { dispose(): void }[
   flag.position.set(mastTop[1][0], mastTop[1][1] + 0.1, mastTop[1][2]);
   g.add(flag);
   return flag;
+}
+
+/**
+ * The mansion on the hill behind the green: an old house three storeys tall under steep slate
+ * roofs, its boards weathered grey, a gabled bay over the door, an eight-sided tower at either
+ * front corner under a spire, tall narrow windows (a few lit violet from within), two brick stacks,
+ * and the dish on its mast on the ridge. Built into `g` (front towards +z), for the Realistic look;
+ * returns the dish, which turns.
+ */
+function buildRealisticMansion(g: THREE.Group, disposables: { dispose(): void }[]): THREE.Object3D {
+  const W = 15;
+  const D = 10.5;
+  const FOOT = 1.2;
+  const DEEP = 4;
+  const WALL = 9.6;
+  const RISE = 6.4;
+  const eave = FOOT + WALL;
+  const sidingTex = sidingTexMake();
+  const shingleTex = shingleTexMake();
+  const brickTex = brickTexMake();
+  const sidingMat = new THREE.MeshStandardMaterial({ color: sidingTex ? 0x5c5766 : 0x45404c, map: sidingTex ?? undefined, vertexColors: true, roughness: 0.9 });
+  const slateMat = new THREE.MeshStandardMaterial({ color: shingleTex ? 0x4a5468 : 0x2c2f38, map: shingleTex ?? undefined, roughness: 0.8 });
+  const brickMat = new THREE.MeshStandardMaterial({ color: brickTex ? 0x8f8884 : 0x55413a, map: brickTex ?? undefined, roughness: 0.94 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x3a3542, roughness: 0.75 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f1218, roughness: 0.12 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0x1c0f26, emissive: 0x7a35d8, emissiveIntensity: 1.3, roughness: 0.3 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x1d1412, roughness: 0.7 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x8b9199, roughness: 0.35, metalness: 0.85, side: THREE.DoubleSide });
+  disposables.push(sidingMat, slateMat, brickMat, trimMat, glassMat, glowMat, doorMat, steelMat);
+  for (const t of [sidingTex, shingleTex, brickTex]) if (t) disposables.push(t);
+  const own = <T extends THREE.BufferGeometry>(geo: T): T => {
+    disposables.push(geo);
+    return geo;
+  };
+  const box = (w: number, h: number, d: number): THREE.BoxGeometry => own(new THREE.BoxGeometry(w, h, d));
+  const parts = new THREE.Group();
+  g.add(parts);
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0, parent: THREE.Object3D = parts): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = ry;
+    parent.add(mesh);
+    return mesh;
+  };
+  const slope = (w: number, len: number): THREE.BoxGeometry => {
+    const geo = box(w, 0.14, len);
+    const uvA = geo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * (w / 2.4), uvA.getY(i) * (len / 1.6));
+    return geo;
+  };
+  /** A gable roof over a w x d plan (ridge along x) whose eaves are at y, rising `rise`; turned by ry about the point (cx, cz). */
+  const gableRoof = (cx: number, cz: number, y: number, w: number, d: number, rise: number, ry: number): void => {
+    const pitch = Math.atan2(rise, d / 2);
+    const len = Math.hypot(d / 2, rise) + 0.6;
+    const geo = slope(w + 1.0, len);
+    const holder = new THREE.Group();
+    holder.position.set(cx, 0, cz);
+    holder.rotation.y = ry;
+    parts.add(holder);
+    for (const turn of [0, Math.PI]) {
+      const pivot = new THREE.Group();
+      pivot.rotation.y = turn;
+      holder.add(pivot);
+      add(geo, slateMat, 0, y + rise + 0.1 - Math.sin(pitch) * (len / 2), Math.cos(pitch) * (len / 2), 0, pivot).rotation.x = pitch;
+    }
+    add(box(w + 1.0, 0.12, 0.34), trimMat, 0, y + rise + 0.16, 0, 0, holder);
+  };
+
+  add(own(landmarkBlock(W + 0.3, FOOT + DEEP, D + 0.3, 0.62)), brickMat, 0, (FOOT - DEEP) / 2, 0);
+  const frontWall = own(landmarkWallPanel(W, WALL, 0, 3, 1.5));
+  const gableWall = own(landmarkWallPanel(D, WALL, RISE, 3, 1.5));
+  add(frontWall, sidingMat, 0, FOOT, D / 2, 0);
+  add(frontWall, sidingMat, 0, FOOT, -D / 2, Math.PI);
+  add(gableWall, sidingMat, W / 2, FOOT, 0, Math.PI / 2);
+  add(gableWall, sidingMat, -W / 2, FOOT, 0, -Math.PI / 2);
+  gableRoof(0, 0, eave, W, D, RISE, 0);
+  // the bay over the door, under its own gable facing front
+  const BW = 5.2;
+  const BD = 1.6;
+  const bayFront = own(landmarkWallPanel(BW, WALL + 1.2, 3.4, 3, 1.5));
+  const baySide = own(landmarkWallPanel(BD, WALL + 1.2, 0, 3, 1.5));
+  add(bayFront, sidingMat, 0, FOOT, D / 2 + BD, 0);
+  add(baySide, sidingMat, BW / 2, FOOT, D / 2 + BD / 2, Math.PI / 2);
+  add(baySide, sidingMat, -BW / 2, FOOT, D / 2 + BD / 2, -Math.PI / 2);
+  gableRoof(0, D / 2 + BD / 2 - 1.6, eave + 1.2, BD + 3.4, BW, 3.4, Math.PI / 2);
+
+  // windows: tall and narrow, a dark frame, glass; here and there a light within
+  const frameGeo = box(1.16, 2.7, 0.1);
+  const paneGeo = box(0.86, 2.4, 0.06);
+  const barGeo = box(0.86, 0.06, 0.1);
+  let lit = 0;
+  const windowAt = (x: number, y: number, z: number, ry: number): void => {
+    const ox = Math.sin(ry);
+    const oz = Math.cos(ry);
+    const glow = lit++ % 5 === 2;
+    add(frameGeo, trimMat, x + ox * 0.03, y, z + oz * 0.03, ry);
+    add(paneGeo, glow ? glowMat : glassMat, x + ox * 0.07, y, z + oz * 0.07, ry);
+    for (const dy of [-0.4, 0.4]) add(barGeo, trimMat, x + ox * 0.08, y + dy, z + oz * 0.08, ry);
+  };
+  for (const y of [FOOT + 2.1, FOOT + 5.2, FOOT + 8.1]) {
+    for (const x of [-5.4, 5.4]) {
+      windowAt(x, y, D / 2, 0);
+      windowAt(x, y, -D / 2, Math.PI);
+    }
+    windowAt(0, y, -D / 2, Math.PI);
+    if (y > FOOT + 3) windowAt(0, y, D / 2 + BD, 0);
+    for (const sgn of [-1, 1]) for (const z of [-2.6, 2.4]) windowAt((sgn * W) / 2, y, z, (sgn * Math.PI) / 2);
+  }
+  windowAt(0, eave + 2.6, D / 2 + BD, 0);
+  // the door, tall and double, up a flight of steps
+  add(box(2.3, 3.3, 0.12), trimMat, 0, FOOT + 1.65, D / 2 + BD + 0.03);
+  add(box(1.8, 2.9, 0.1), doorMat, 0, FOOT + 1.45, D / 2 + BD + 0.08);
+  for (let k = 0; k < 5; k++) add(own(landmarkBlock(3.4, 0.24 + (k === 4 ? DEEP : 0), 0.4, 0.62)), brickMat, 0, FOOT - 0.12 - k * 0.24 - (k === 4 ? DEEP / 2 : 0), D / 2 + BD + 0.2 + k * 0.4);
+
+  // towers at the front corners: eight-sided, boarded, a band under the eaves, a spire and its spike
+  for (const sgn of [-1, 1]) {
+    const tx = sgn * (W / 2 + 0.4);
+    const tz = D / 2 - 0.6;
+    const th = eave + 4.2 + DEEP;
+    const drum = own(new THREE.CylinderGeometry(2.25, 2.25, th, 8, 1));
+    const uvA = drum.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 5, (uvA.getY(i) * th) / 1.5);
+    const dc = new Float32Array(drum.attributes.position.count * 3).fill(1);
+    drum.setAttribute("color", new THREE.BufferAttribute(dc, 3));
+    add(drum, sidingMat, tx, th / 2 - DEEP, tz, Math.PI / 8);
+    add(own(new THREE.CylinderGeometry(2.55, 2.3, 0.5, 8)), trimMat, tx, eave + 4.1, tz, Math.PI / 8);
+    const spire = own(new THREE.ConeGeometry(2.9, 8.2, 8, 1));
+    const su = spire.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < su.count; i++) su.setXY(i, su.getX(i) * 8, su.getY(i) * 5.2);
+    add(spire, slateMat, tx, eave + 4.3 + 4.1, tz, Math.PI / 8);
+    add(own(new THREE.CylinderGeometry(0.03, 0.09, 2.2, 6)), trimMat, tx, eave + 4.3 + 8.2 + 0.9, tz);
+    for (const y of [FOOT + 2.4, FOOT + 5.6, FOOT + 8.8, eave + 2.2]) windowAt(tx + sgn * 0.87, y, tz + 2.08, sgn * (Math.PI / 8) * 1);
+  }
+  // brick stacks on the ridge ends
+  for (const sgn of [-1, 1]) {
+    add(own(landmarkBlock(1.1, 4.6, 1.1, 0.62)), brickMat, sgn * (W / 2 - 1.6), eave + RISE + 0.9, 0);
+    add(box(1.3, 0.16, 1.3), trimMat, sgn * (W / 2 - 1.6), eave + RISE + 3.25, 0);
+  }
+  mergeLandmarkParts(parts, disposables);
+
+  // the dish on its mast
+  add(own(new THREE.CylinderGeometry(0.08, 0.12, 3.4, 8)), steelMat, 0, eave + RISE + 1.7, 0, 0, g);
+  const dish = new THREE.Group();
+  dish.position.set(0, eave + RISE + 3.6, 0);
+  g.add(dish);
+  const bowl = own(new THREE.SphereGeometry(2.6, 20, 8, 0, Math.PI * 2, 0, 0.62));
+  bowl.rotateX(Math.PI);
+  bowl.translate(0, 2.6, 0);
+  const bowlMesh = new THREE.Mesh(bowl, steelMat);
+  bowlMesh.rotation.x = 0.9;
+  bowlMesh.castShadow = true;
+  dish.add(bowlMesh);
+  const feed = new THREE.Mesh(own(new THREE.CylinderGeometry(0.03, 0.03, 1.9, 6)), steelMat);
+  feed.rotation.x = 0.9;
+  feed.position.set(0, 0.75, 0.95);
+  dish.add(feed);
+  return dish;
+}
+
+/**
+ * The works behind the green as a factory stands: a long hall on a concrete apron, brick to the
+ * sill and ribbed steel sheet above, a saw-tooth roof with its north lights, bands of steel-framed
+ * glazing, a roller door under a striped lintel, two brick stacks trailing steam, a spherical tank
+ * on legs piped to the hall, the works' gear turning on the front, a mast with a warning light, and
+ * the giant robot out front, of painted plate, waving. Built into `g` (front towards +z), for the
+ * Realistic look; returns what moves it.
+ */
+function buildRealisticFactory(g: THREE.Group, disposables: { dispose(): void }[]): (t: number) => void {
+  const FOOT = 1.3;
+  const DEEP = 5;
+  const HW = 28;
+  const HD = 14;
+  const SILL = 2.6;
+  const WALL = 10.4;
+  const eave = FOOT + WALL;
+  // ribbed sheet: ribs upright, each sheet a shade of its own, rust weeping from the fixings
+  const sheetTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    const ribs = 16;
+    const rw = 256 / ribs;
+    for (let i = 0; i < ribs; i++) {
+      const gr = ctx.createLinearGradient(i * rw, 0, (i + 1) * rw, 0);
+      gr.addColorStop(0, "rgb(120,128,134)");
+      gr.addColorStop(0.35, "rgb(196,203,208)");
+      gr.addColorStop(0.7, "rgb(160,168,174)");
+      gr.addColorStop(1, "rgb(104,112,118)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(i * rw, 0, rw, 256);
+    }
+    for (let k = 0; k < 4; k++) {
+      ctx.fillStyle = `rgba(${rnd() < 0.5 ? 0 : 255},${rnd() < 0.5 ? 0 : 255},255,0.05)`;
+      ctx.fillRect(k * 64, 0, 64, 256);
+      ctx.fillStyle = "rgba(40,44,48,0.5)";
+      ctx.fillRect(k * 64, 0, 1.5, 256);
+    }
+    for (let k = 0; k < 46; k++) {
+      const x = rnd() * 256, y = rnd() * 200, l = 20 + rnd() * 80;
+      const gr = ctx.createLinearGradient(0, y, 0, y + l);
+      gr.addColorStop(0, "rgba(120,62,30,0.4)");
+      gr.addColorStop(1, "rgba(120,62,30,0)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(x, y, 1.5 + rnd() * 3, l);
+    }
+  }, 8117);
+  // works glazing: small panes in steel bars, some clean, some dulled, one or two out
+  const glazeTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    ctx.fillStyle = "#59636b";
+    ctx.fillRect(0, 0, 256, 256);
+    const n = 8;
+    const pw = 256 / n;
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const r = rnd();
+        ctx.fillStyle = r < 0.06 ? "#0b0d0f" : r < 0.3 ? "#5e7381" : r < 0.6 ? "#33424d" : "#24303a";
+        ctx.fillRect(i * pw + 2.5, j * pw + 2.5, pw - 5, pw - 5);
+      }
+    }
+  }, 8803);
+  const stripeTex = landmarkCanvasTexture(128, 64, (ctx) => {
+    ctx.fillStyle = "#c79a14";
+    ctx.fillRect(0, 0, 128, 64);
+    ctx.fillStyle = "#16171a";
+    for (let k = -2; k < 6; k++) {
+      ctx.beginPath();
+      ctx.moveTo(k * 32, 64);
+      ctx.lineTo(k * 32 + 16, 64);
+      ctx.lineTo(k * 32 + 48, 0);
+      ctx.lineTo(k * 32 + 32, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }, 1);
+  const brickTex = brickTexMake();
+  const sheetMat = new THREE.MeshStandardMaterial({ color: sheetTex ? 0xc4c8cc : 0x8d949a, map: sheetTex ?? undefined, vertexColors: true, roughness: 0.55, metalness: 0.35 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: sheetTex ? 0x8f9498 : 0x6c7278, map: sheetTex ?? undefined, roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
+  const glazeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: glazeTex ?? undefined, roughness: 0.2, metalness: 0.1, side: THREE.DoubleSide });
+  const brickMat = new THREE.MeshStandardMaterial({ color: brickTex ? 0xb0aaa4 : 0x7d4636, map: brickTex ?? undefined, roughness: 0.94 });
+  const concreteMat = new THREE.MeshStandardMaterial({ color: 0x77766f, roughness: 0.97 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: stripeTex ?? undefined, roughness: 0.7 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a2e33, roughness: 0.6, metalness: 0.4 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.42, metalness: 0.75 });
+  const paintMat = new THREE.MeshStandardMaterial({ color: 0x8f2a22, roughness: 0.5, metalness: 0.25 });
+  const tankMat = new THREE.MeshStandardMaterial({ color: 0xc9cdd0, roughness: 0.4, metalness: 0.55 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0a2a30, emissive: 0x19c2d8, emissiveIntensity: 1.6, roughness: 0.2 });
+  const beaconMat = new THREE.MeshStandardMaterial({ color: 0x3a0806, emissive: 0xff2a18, emissiveIntensity: 2.4 });
+  disposables.push(sheetMat, roofMat, glazeMat, brickMat, concreteMat, stripeMat, darkMat, steelMat, paintMat, tankMat, eyeMat, beaconMat);
+  for (const t of [sheetTex, glazeTex, stripeTex, brickTex]) if (t) disposables.push(t);
+  const own = <T extends THREE.BufferGeometry>(geo: T): T => {
+    disposables.push(geo);
+    return geo;
+  };
+  const box = (w: number, h: number, d: number): THREE.BoxGeometry => own(new THREE.BoxGeometry(w, h, d));
+  const parts = new THREE.Group();
+  g.add(parts);
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0, parent: THREE.Object3D = parts): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = ry;
+    parent.add(mesh);
+    return mesh;
+  };
+  /** A flat panel through four corners (a, b along the bottom; d, c above them), mapped in metres. */
+  const panel = (a: number[], b: number[], c: number[], d: number[], tileU: number, tileV: number): THREE.BufferGeometry => {
+    const wLen = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const hLen = Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute([a, b, c, a, c, d].flat(), 3));
+    const u = wLen / tileU, v = hLen / tileV;
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, u, 0, u, v, 0, 0, u, v, 0, v], 2));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(new Array(18).fill(1), 3));
+    geo.computeVertexNormals();
+    return own(geo);
+  };
+
+  // apron and hall
+  add(box(64, FOOT + DEEP, 26), concreteMat, 2, (FOOT - DEEP) / 2, 1.5);
+  add(own(landmarkBlock(HW + 0.3, SILL, HD + 0.3, 0.62)), brickMat, 0, FOOT + SILL / 2, 0);
+  const longWall = own(landmarkWallPanel(HW, WALL - SILL, 0, 2.4, 4));
+  const endWall = own(landmarkWallPanel(HD, WALL - SILL, 0, 2.4, 4));
+  add(longWall, sheetMat, 0, FOOT + SILL, HD / 2, 0);
+  add(longWall, sheetMat, 0, FOOT + SILL, -HD / 2, Math.PI);
+  add(endWall, sheetMat, HW / 2, FOOT + SILL, 0, Math.PI / 2);
+  add(endWall, sheetMat, -HW / 2, FOOT + SILL, 0, -Math.PI / 2);
+  // saw-tooth roof: each bay a sheeted slope up to a wall of glass facing the same way
+  const BAYS = 4;
+  const bw = HW / BAYS;
+  const rise = 3.1;
+  for (let k = 0; k < BAYS; k++) {
+    const x0 = -HW / 2 + k * bw;
+    const x1 = x0 + bw;
+    const zf = HD / 2 + 0.25, zb = -HD / 2 - 0.25;
+    add(panel([x0, eave, zf], [x0, eave, zb], [x1, eave + rise, zb], [x1, eave + rise, zf], 2.4, 4), roofMat, 0, 0, 0);
+    add(panel([x1, eave, zb], [x1, eave, zf], [x1, eave + rise, zf], [x1, eave + rise, zb], 3.2, 3.2), glazeMat, 0, 0, 0);
+    for (const z of [HD / 2, -HD / 2]) {
+      const tri = new THREE.BufferGeometry();
+      tri.setAttribute("position", new THREE.Float32BufferAttribute([x0, eave, z, x1, eave, z, x1, eave + rise, z], 3));
+      tri.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, bw / 2.4, 0, bw / 2.4, rise / 4], 2));
+      tri.setAttribute("color", new THREE.Float32BufferAttribute(new Array(9).fill(1), 3));
+      tri.computeVertexNormals();
+      add(own(tri), roofMat, 0, 0, 0);
+    }
+  }
+  add(box(HW + 0.5, 0.25, 0.3), darkMat, 0, eave, HD / 2 + 0.1);
+  // glazing bands along the front and the ends, the roller door and its lintel, a personnel door
+  const bandGeo = box(5.2, 3.2, 0.12);
+  {
+    const uvA = bandGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 1.6, uvA.getY(i));
+  }
+  for (const x of [-10.6, -4.2, 10.6]) add(bandGeo, glazeMat, x, FOOT + 7.2, HD / 2 + 0.05);
+  for (const sgn of [-1, 1]) for (const z of [-3.4, 3.4]) add(bandGeo, glazeMat, sgn * (HW / 2 + 0.05), FOOT + 7.2, z, Math.PI / 2);
+  add(box(5.6, 5.4, 0.16), darkMat, 4.0, FOOT + 2.7, HD / 2 + 0.06);
+  for (let k = 0; k < 13; k++) add(box(5.4, 0.05, 0.2), steelMat, 4.0, FOOT + 0.3 + k * 0.4, HD / 2 + 0.08);
+  const lintel = box(6.4, 0.7, 0.3);
+  {
+    const uvA = lintel.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 4, uvA.getY(i));
+  }
+  add(lintel, stripeMat, 4.0, FOOT + 5.75, HD / 2 + 0.12);
+  for (const x of [0.6, 7.4]) add(own(new THREE.CylinderGeometry(0.16, 0.16, 1.1, 8)), stripeMat, x, FOOT + 0.55, HD / 2 + 1.6);
+  add(box(1.1, 2.2, 0.12), paintMat, -7.4, FOOT + 1.1, HD / 2 + 0.2);
+  // stacks behind the hall: brick, banded with iron, a dark lip
+  const stackH = 30;
+  for (const x of [-9.5, 9.5]) {
+    const st = own(new THREE.CylinderGeometry(1.05, 1.6, stackH + DEEP, 18, 1));
+    const uvA = st.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 12, (uvA.getY(i) * (stackH + DEEP)) / 0.62);
+    add(st, brickMat, x, (stackH - DEEP) / 2, -HD / 2 - 3.2);
+    for (const y of [9, 17, 24]) add(own(new THREE.CylinderGeometry(1.62 - y * 0.0165, 1.62 - y * 0.0165, 0.18, 18)), darkMat, x, y, -HD / 2 - 3.2);
+    add(own(new THREE.CylinderGeometry(1.22, 1.12, 0.7, 18)), darkMat, x, stackH - 0.3, -HD / 2 - 3.2);
+  }
+  // the tank: a sphere on six legs, a walkway round its middle, piped to the hall
+  const tx = -21.5;
+  const tz = 0.5;
+  const tr = 4.4;
+  const ty = FOOT + 2.2 + tr;
+  add(own(new THREE.SphereGeometry(tr, 28, 18)), tankMat, tx, ty, tz).castShadow = true;
+  add(own(new THREE.TorusGeometry(tr + 0.35, 0.09, 6, 32)), darkMat, tx, ty, tz).rotation.x = Math.PI / 2;
+  add(own(new THREE.TorusGeometry(tr + 0.02, 0.05, 6, 32)), darkMat, tx, ty, tz).rotation.x = Math.PI / 2;
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    add(own(new THREE.CylinderGeometry(0.16, 0.16, ty - FOOT + 0.6, 8)), steelMat, tx + Math.cos(a) * tr * 0.82, (ty + FOOT - 0.6) / 2, tz + Math.sin(a) * tr * 0.82);
+  }
+  const pipeGeo = own(new THREE.CylinderGeometry(0.22, 0.22, 1, 10));
+  const pipe = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void => {
+    const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1);
+    const m = add(pipeGeo, steelMat, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    m.scale.y = a.distanceTo(b);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize());
+  };
+  pipe(tx, ty + tr, tz, tx, ty + tr + 1.2, tz);
+  pipe(tx, ty + tr + 1.2, tz, -HW / 2 - 1.0, ty + tr + 1.2, tz);
+  pipe(-HW / 2 - 1.0, ty + tr + 1.2, tz, -HW / 2 - 1.0, FOOT + 8.6, tz);
+  pipe(-HW / 2 - 1.0, FOOT + 8.6, tz, -HW / 2, FOOT + 8.6, tz);
+  // mast and warning light on the roof
+  add(own(new THREE.CylinderGeometry(0.07, 0.14, 7, 8)), darkMat, HW / 2 - 2, eave + rise + 3.5, -2);
+  for (let k = 0; k < 3; k++) add(box(1.4 - k * 0.35, 0.05, 0.05), darkMat, HW / 2 - 2, eave + rise + 3.4 + k * 1.1, -2);
+
+  // the robot out front: plate steel painted, bolted at the joints
+  const bot = new THREE.Group();
+  bot.position.set(22.5, FOOT, 4.5);
+  bot.rotation.y = -0.35;
+  parts.add(bot);
+  const pb = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = bot): THREE.Mesh => add(box(w, h, d), mat, x, y, z, 0, parent);
+  pb(5.2, 0.5, 4.4, concreteMat, 0, 0.25, 0);
+  for (const lx of [-1.6, 1.6]) {
+    pb(1.8, 5.6, 1.9, steelMat, lx, 3.3, 0);
+    pb(2.3, 0.9, 2.9, darkMat, lx, 0.95, 0.35);
+    pb(2.0, 0.5, 2.1, darkMat, lx, 3.3, 0);
+  }
+  pb(6.2, 6.6, 4.0, paintMat, 0, 9.4, 0);
+  pb(6.4, 0.5, 4.2, darkMat, 0, 6.2, 0);
+  pb(4.0, 2.0, 0.2, stripeMat, 0, 9.6, 2.05);
+  pb(1.6, 0.9, 1.6, darkMat, 0, 13.1, 0);
+  pb(4.4, 3.6, 3.8, steelMat, 0, 15.2, 0);
+  for (const ex of [-1, 1]) add(own(new THREE.SphereGeometry(0.62, 14, 10)), eyeMat, ex, 15.6, 1.75, 0, bot);
+  pb(2.2, 0.3, 0.2, darkMat, 0, 14.2, 1.92);
+  add(own(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6)), darkMat, 1.2, 17.8, 0, 0, bot);
+  pb(1.5, 5.6, 1.6, steelMat, -4.1, 9.3, 0);
+  pb(1.9, 1.2, 2.0, darkMat, -4.1, 12.1, 0);
+  mergeLandmarkParts(parts, disposables);
+
+  // what moves: the waving arm, the works' gear, the warning light, the steam
+  const armPivot = new THREE.Group();
+  const botWorld = new THREE.Group();
+  botWorld.position.copy(bot.position);
+  botWorld.rotation.copy(bot.rotation);
+  g.add(botWorld);
+  armPivot.position.set(4.1, 12.1, 0);
+  botWorld.add(armPivot);
+  const armGeo = box(1.5, 5.6, 1.6);
+  armGeo.translate(0, 2.6, 0);
+  const arm = new THREE.Mesh(armGeo, steelMat);
+  arm.castShadow = true;
+  armPivot.add(arm);
+  const hand = new THREE.Mesh(box(1.9, 1.3, 2.0), darkMat);
+  hand.position.y = 5.7;
+  armPivot.add(hand);
+  const gear = new THREE.Group();
+  gear.position.set(-8.4, FOOT + 3.6, HD / 2 + 0.5);
+  g.add(gear);
+  {
+    const rim = new THREE.Mesh(own(new THREE.TorusGeometry(2.0, 0.42, 8, 28)), steelMat);
+    const hub = new THREE.Mesh(own(new THREE.CylinderGeometry(0.6, 0.6, 0.5, 14)), darkMat);
+    hub.rotation.x = Math.PI / 2;
+    gear.add(rim, hub);
+    const toothGeo = box(0.7, 0.75, 0.7);
+    const spokeGeo = box(0.3, 3.4, 0.3);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const tooth = new THREE.Mesh(toothGeo, steelMat);
+      tooth.position.set(Math.cos(a) * 2.6, Math.sin(a) * 2.6, 0);
+      tooth.rotation.z = a + Math.PI / 2;
+      gear.add(tooth);
+    }
+    for (let i = 0; i < 3; i++) {
+      const spoke = new THREE.Mesh(spokeGeo, steelMat);
+      spoke.rotation.z = (i / 3) * Math.PI;
+      gear.add(spoke);
+    }
+    gear.traverse((o) => {
+      o.castShadow = true;
+    });
+  }
+  const beacon = new THREE.Mesh(own(new THREE.SphereGeometry(0.28, 10, 8)), beaconMat);
+  beacon.position.set(HW / 2 - 2, eave + rise + 7.1, -2);
+  g.add(beacon);
+  const puffTex = getSoftPuffTexture();
+  const puffs: { sprite: THREE.Sprite; mat: THREE.SpriteMaterial; x: number; seed: number }[] = [];
+  for (const x of [-9.5, 9.5]) {
+    for (let k = 0; k < 9; k++) {
+      const mat = new THREE.SpriteMaterial({ map: puffTex ?? undefined, color: 0xffffff, transparent: true, depthWrite: false, opacity: 0, rotation: k * 1.9 });
+      disposables.push(mat);
+      const sprite = new THREE.Sprite(mat);
+      sprite.renderOrder = 3;
+      g.add(sprite);
+      puffs.push({ sprite, mat, x, seed: k / 9 + (x > 0 ? 0.05 : 0) });
+    }
+  }
+  return (t: number): void => {
+    armPivot.rotation.z = -0.5 + Math.sin(t * 2.2) * 0.35;
+    gear.rotation.z = t * 0.35;
+    beaconMat.emissiveIntensity = Math.sin(t * 3.2) > 0.2 ? 3.2 : 0.15;
+    for (const pf of puffs) {
+      const life = (t * 0.07 + pf.seed) % 1;
+      pf.sprite.position.set(pf.x + 7 * life * life + Math.sin(pf.seed * 30 + t * 0.3) * (0.4 + 2 * life), stackH + 0.5 + Math.pow(life, 0.8) * 22, -HD / 2 - 3.2 - 3 * life * life);
+      const size = 3.4 + 15 * life;
+      pf.sprite.scale.set(size, size * 0.92, 1);
+      pf.mat.opacity = Math.min(1, life * 8) * Math.pow(1 - life, 1.4) * 0.6;
+      const lum = 1.3 + 0.8 * life;
+      pf.mat.color.setRGB(lum, lum * 0.985, lum * 0.97);
+    }
+  };
 }
 
 /**
@@ -2877,6 +3339,14 @@ export function buildAaaSignatureLandmark(
     const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 3.0);
     g.position.set(lx, ly - 1.0, lz);
     g.rotation.y = -side * 0.28;
+    if (realisticLook) {
+      const turning = buildRealisticMansion(g, disposables);
+      parent.add(g);
+      updaters.push((t) => {
+        turning.rotation.y = t * 0.5;
+      });
+      return;
+    }
 
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x3b2f4d, roughness: 0.8 });
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e162b, roughness: 0.55 });
@@ -2935,6 +3405,12 @@ export function buildAaaSignatureLandmark(
     const by = Math.max(field.sampleHeight(bx, bz), field.hole.greenElevation + 3.0);
     g.position.set(bx, by - 1.2, bz);
     g.rotation.y = Math.atan2(field.hole.teePos[0] - bx, field.hole.teePos[1] - bz);
+    if (realisticLook) {
+      const move = buildRealisticFactory(g, disposables);
+      parent.add(g);
+      updaters.push(move);
+      return;
+    }
 
     const metalTex = getBrushedMetalTexture();
     const hazardTex = getHazardStripeTexture();
