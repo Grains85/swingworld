@@ -244,7 +244,7 @@ export function populateRealisticForest(
   disposables.push(horizon);
 
   if (opts.biome?.foliage.grassEnabled ?? true) {
-    const grass = buildRealisticGrass(ground, opts.biome?.foliage.grassTint, opts.biome?.foliage.dryGrassColor);
+    const grass = buildRealisticGrass(ground, opts.biome?.foliage.grassTint, opts.biome?.foliage.dryGrassColor, opts.biome?.terrain.fescueBoost ?? 0);
     grass.group.traverse((o) => o.layers.set(REALISTIC_NO_REFLECT_LAYER));
     parent.add(grass.group);
     disposables.push(grass);

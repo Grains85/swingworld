@@ -116,6 +116,7 @@ uniform float uHeightMul;
 uniform float uMownFar;
 uniform float uInnerFade;
 uniform float uTussockFrom;
+uniform float uFescueBoost;
 uniform sampler2D tHeight;
 uniform vec4 uHeightUv;
 uniform float uHeightBase;
@@ -175,7 +176,9 @@ vec3 objectNormal;
   float hasW = uHasWater * (1.0 - smoothstep(1.32, 1.5, sb.g));
   float shore = hasW * (1.0 - smoothstep(0.5, 1.5, hWater)) * step(0.1, hWater);
   float forest = sb.r;
-  float wFes = smoothstep(12.0, 22.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5, 0.68, gTex(tuftC * 0.09 + 77.0).a) * 0.6;
+  // (the terrain's own measure of where the long fescue stands, its biome's share of it included:
+  //  on a links, where fescue is most of the ground, the blades used to stand rough-green on straw)
+  float wFes = clamp(smoothstep(12.0, 22.0, fwSd + (nLow - 0.5) * 9.0) * smoothstep(0.5 - uFescueBoost * 0.35, 0.68 - uFescueBoost * 0.2, gTex(tuftC * 0.09 + 77.0).a) * (0.6 + uFescueBoost * 0.38), 0.0, 0.92);
 
   float ringD = length(rel);
   float camD = length(tuftC - uTrueCam.xz);
@@ -280,6 +283,7 @@ function makeGrassMaterial(
   center: { value: THREE.Vector3 },
   grassTint: [number, number, number],
   dryGrassColor: [number, number, number],
+  fescueBoost: number,
 ): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
   mat.onBeforeCompile = (shader) => {
@@ -297,6 +301,7 @@ function makeGrassMaterial(
       uMownFar: { value: spec.mownFar },
       uInnerFade: { value: spec.innerFade },
       uTussockFrom: { value: spec.tussockFrom ?? 0 },
+      uFescueBoost: { value: fescueBoost },
       tHeight: { value: ground.heightTex },
       uHeightUv: { value: ground.heightUv },
       uHeightBase: { value: ground.heightBase },
@@ -348,7 +353,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v15-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v16-" + spec.segments;
   return mat;
 }
 
@@ -364,6 +369,8 @@ export function buildRealisticGrass(
   ground: RealisticGroundData,
   grassTint: [number, number, number] = [1, 1, 1],
   dryGrassColor: [number, number, number] = [0.21, 0.16, 0.075],
+  /** The biome's share of long fescue (as given to the terrain material). */
+  fescueBoost = 0,
 ): RealisticGrassHandle {
   const group = new THREE.Group();
   group.name = "realistic-grass";
@@ -380,7 +387,7 @@ export function buildRealisticGrass(
     const geo = buildTuftGeometry(spec, spec === NEAR ? 1234567 : spec === MID ? 7654321 : 2468013);
     const center = { spec, value: new THREE.Vector3() };
     centers.push(center);
-    const mat = makeGrassMaterial(spec, ground, shared, center, grassTint, dryGrassColor);
+    const mat = makeGrassMaterial(spec, ground, shared, center, grassTint, dryGrassColor, fescueBoost);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
