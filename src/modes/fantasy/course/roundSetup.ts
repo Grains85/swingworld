@@ -1,4 +1,5 @@
 import { ASSIST_LEVELS, getBallDynamics, type AssistLevel } from "./ballDynamics";
+import { GOLF_FORMATS, type GolfFormat } from "./golfFormats";
 
 // ============================================================================
 // Round setup: what the Round Settings screen (shown before every round) lets
@@ -37,6 +38,8 @@ export type RoundSetup = {
   characters: boolean;
   /** players on the family rules tee off from a forward tee, as juniors do on a real course */
   familyTees: boolean;
+  /** stroke play, skins or hole play (golfFormats.ts); with one player a round is always stroke play */
+  format: GolfFormat;
 };
 
 const STORAGE_KEY = "swingworld.roundSetup";
@@ -50,6 +53,7 @@ function defaults(): RoundSetup {
     timeOfDay: "evening",
     characters: true,
     familyTees: true,
+    format: "stroke",
   };
 }
 
@@ -76,6 +80,7 @@ function sanitize(raw: unknown): RoundSetup {
   }
   if (typeof r.characters === "boolean") d.characters = r.characters;
   if (typeof r.familyTees === "boolean") d.familyTees = r.familyTees;
+  if (GOLF_FORMATS.includes(r.format as GolfFormat)) d.format = r.format as GolfFormat;
   return d;
 }
 

@@ -41,6 +41,7 @@ import {
 } from "../fantasyMultiplayer";
 import { buildCourseFoliage, type BuiltCourseFoliage } from "./courseFoliage";
 import { newTreeShot, TreeField, treeShotSeed, type TreeHit, type TreeShot } from "./treeObstacles";
+import { holeLine, newFormatState, roundLine, scoreHole, type FormatState } from "./golfFormats";
 import { takeBall } from "../../../core/players";
 import { applySpecialBallToShot, specialBall, type SpecialBall } from "../../../core/specialBalls";
 import { buildCourseTerrain, CourseField, type BuiltCourseTerrain } from "./courseTerrain";
@@ -151,6 +152,9 @@ export class FantasyCourseMode implements GameMode {
   private shotTrees: TreeShot | null = null;
   /** The special ball in flight (core/specialBalls.ts), and whether a Sticky one has landed. */
   private shotBall: SpecialBall | null = null;
+  /** Skins or hole play for the round being played (golfFormats.ts), and the round it belongs to. */
+  private formatState: FormatState | null = null;
+  private formatOf: FantasySession | null = null;
   private shotStuck = false;
 
   private playerLies: PlayerLie[] = [];
@@ -1123,6 +1127,11 @@ export class FantasyCourseMode implements GameMode {
     if (res.finished) {
       this.ctx.audio.podiumFanfare();
       this.hud.openPodium(this.session);
+      const end = this.formatState && this.formatOf === this.session ? roundLine(this.formatState, this.session.players.map((p) => p.name)) : null;
+      if (end && end.sv) {
+        this.hud.showCallout(end.sv, end.en);
+        for (const seat of end.winners) this.ctx.reward?.({ seat, coins: 10 });
+      }
     } else {
       this.loadHole(res.hole);
       this.hud.showTurnBanner(this.session);
@@ -1567,6 +1576,31 @@ export class FantasyCourseMode implements GameMode {
     this.hud.showCallout(`${ball.icon} ${ball.sv}!`, `${ball.icon} ${ball.en}!`);
     if (ball.coins) this.ctx.reward?.({ seat: this.session.activePlayerIndex, coins: ball.coins });
     return ball;
+  }
+
+  /**
+   * Skins and hole play (Round Settings): who took the hole that has just been played out.
+   * Returns whether there was something to say (false in stroke play).
+   */
+  private scoreFormatHole(): boolean {
+    if (this.formatOf !== this.session) {
+      this.formatOf = this.session;
+      this.formatState = newFormatState(getRoundSetup().format, this.session.players.length);
+    }
+    const state = this.formatState;
+    if (!state || state.format === "stroke") return false;
+    const result = scoreHole(state, this.playerLies.map((l) => l.strokes));
+    const line = holeLine(state, result, this.session.players.map((p) => p.name));
+    if (result.winner !== null) this.ctx.reward?.({ seat: result.winner, coins: 2 * result.worth });
+    // said once the score of the last putt has been read
+    window.setTimeout(() => {
+      try {
+        this.hud.showCallout(line.sv, line.en);
+      } catch {
+        // the round was left meanwhile
+      }
+    }, 1500);
+    return true;
   }
 
   private onTreeHit(hit: TreeHit): void {
@@ -2137,7 +2171,8 @@ export class FantasyCourseMode implements GameMode {
     // Check if all players have holed out on this hole
     const allHoled = this.playerLies.every((p) => p.holed);
     if (allHoled) {
-      this.nextHoleTimer = 2.8;
+      // (skins and hole play: a little longer, for who took the hole)
+      this.nextHoleTimer = this.scoreFormatHole() ? 4.6 : 2.8;
     } else {
       // Advance to next unfinished player
       for (let i = 0; i < this.session.players.length; i++) {

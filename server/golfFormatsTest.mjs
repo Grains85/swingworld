@@ -1,0 +1,62 @@
+// Skins and hole play: who takes a hole, what carries over, who leads and who wins.
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+registerHooks({
+  resolve(id, context, next) {
+    return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
+  },
+});
+
+const F = await import("../src/modes/fantasy/course/golfFormats.ts");
+const names = ["Pappa", "Ella", "Noah"];
+
+// alone, a round is stroke play whatever was picked
+assert.equal(F.newFormatState("skins", 1).format, "stroke");
+assert.deepEqual(F.scoreHole(F.newFormatState("stroke", 3), [4, 5, 6]), { winner: null, worth: 0, carried: 0 });
+assert.deepEqual(F.holeLine(F.newFormatState("stroke", 3), { winner: null, worth: 0, carried: 0 }, names), { sv: "", en: "" });
+
+// skins: the fewest strokes alone takes the skin; a tie carries it over
+{
+  const s = F.newFormatState("skins", 3);
+  let r = F.scoreHole(s, [4, 5, 6]);
+  assert.deepEqual(r, { winner: 0, worth: 1, carried: 0 });
+  assert.equal(F.holeLine(s, r, names).sv, "Pappa tar 1 skin! Pappa leder med 1 skins.");
+  r = F.scoreHole(s, [4, 4, 6]);
+  assert.deepEqual(r, { winner: null, worth: 0, carried: 1 }, "two share the fewest: nobody takes it");
+  assert.equal(F.holeLine(s, r, names).sv, "Delat hål! 2 skins på nästa hål");
+  r = F.scoreHole(s, [5, 5, 5]);
+  assert.equal(r.carried, 2);
+  r = F.scoreHole(s, [6, 3, 4]);
+  assert.deepEqual(r, { winner: 1, worth: 3, carried: 0 }, "the next hole won alone takes everything carried");
+  assert.deepEqual(s.won, [1, 3, 0]);
+  assert.equal(F.holeLine(s, r, names).en, "Ella takes 3 skins! Ella leads with 3 skins.");
+  assert.deepEqual(F.leaders(s), { seats: [1], margin: 2 });
+  const end = F.roundLine(s, names);
+  assert.deepEqual(end.winners, [1]);
+  assert.equal(end.sv, "Ella vinner med 3 skins!");
+  assert.equal(s.holes, 4);
+  // a player who picked up (no strokes recorded) cannot take the hole
+  r = F.scoreHole(s, [0, 5, 4]);
+  assert.equal(r.winner, 2);
+}
+
+// hole play: one for a hole won, nothing carried
+{
+  const m = F.newFormatState("match", 2);
+  let r = F.scoreHole(m, [4, 4]);
+  assert.deepEqual(r, { winner: null, worth: 0, carried: 0 });
+  assert.equal(F.holeLine(m, r, names).sv, "Delat hål!");
+  r = F.scoreHole(m, [5, 3]);
+  assert.deepEqual(r, { winner: 1, worth: 1, carried: 0 });
+  assert.equal(F.holeLine(m, r, names).sv, "Ella vinner hålet! Ella leder med 1.");
+  r = F.scoreHole(m, [3, 6]);
+  assert.equal(F.holeLine(m, r, names).sv, "Pappa vinner hålet! Det står lika.");
+  const tie = F.roundLine(m, names);
+  assert.deepEqual(tie.winners, [0, 1]);
+  assert.equal(tie.sv, "Oavgjort mellan Pappa & Ella!");
+  F.scoreHole(m, [3, 6]);
+  assert.equal(F.roundLine(m, names).en, "Pappa wins with 2 holes!");
+}
+
+console.log("golfFormatsTest PASS (skins with carry-over, hole play, leaders, the round's winner)");

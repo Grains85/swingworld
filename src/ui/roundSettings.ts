@@ -324,6 +324,9 @@ export class RoundSettingsScreen {
       case "mull":
         setRoundSetup({ mulligans: val === "1" });
         break;
+      case "format":
+        if (val === "stroke" || val === "skins" || val === "match") setRoundSetup({ format: val });
+        break;
       case "cap":
         setRoundSetup({ strokeCap: (val === "auto" ? "auto" : Number(val)) as StrokeCap });
         break;
@@ -407,7 +410,18 @@ export class RoundSettingsScreen {
       const holeOpts = Array.from({ length: 18 }, (_, k) => `<option value="${k + 1}"${o.startHole === k + 1 ? " selected" : ""}>${L("Hål", "Hole")} ${k + 1}</option>`).join("");
       const round =
         `<div class="rs-card"><h3>${L("RUNDA", "ROUND")}</h3>` +
-        row(L("Spelform", "Game mode"), `<div class="rs-static">${L("SLAGSPEL", "STROKE PLAY")}</div>`) +
+        row(
+          L("Spelform", "Game mode"),
+          seg(
+            "format",
+            [
+              { v: "stroke", label: L("Slagspel", "Stroke play"), title: L("Alla slag räknas", "Every stroke counts") },
+              { v: "skins", label: "Skins", title: L("Bäst ensam på hålet tar hålets skin; delat hål går vidare till nästa", "Best alone on a hole takes its skin; a tied hole carries over") },
+              { v: "match", label: L("Hålspel", "Hole play"), title: L("Bäst ensam på hålet vinner hålet", "Best alone on a hole wins the hole") },
+            ],
+            setup.format,
+          ),
+        ) +
         row(L("Starthål", "Starting hole"), `<select class="rs-select" data-rs-start>${holeOpts}</select>`) +
         row(
           L("Gimme", "Gimme"),
