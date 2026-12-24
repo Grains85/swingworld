@@ -94,7 +94,9 @@ export function widenHole(hole: GolfHoleSpec, seed: number): { hole: GolfHoleSpe
     hole: {
       ...hole,
       fairwayWidth: wide,
-      bunkers: hole.bunkers.map((b) => move(b)),
+      // (sand right beside the tee is another hole's bunker on the course this one was drawn from:
+      //  nobody plays into it here, and it crowds the tee)
+      bunkers: hole.bunkers.map((b) => move(b)).filter((b) => Math.hypot(b.x - hole.teePos[0], b.z - hole.teePos[1]) - Math.max(b.rx, b.rz) > 30),
       waterHazards: hole.waterHazards.map((w) => move(w, w.kind === "bay")),
       mounds: hole.mounds?.map((m) => move(m, true)),
       features: hole.features.map((f) => move(f)),

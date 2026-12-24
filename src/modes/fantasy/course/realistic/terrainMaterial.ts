@@ -92,6 +92,10 @@ const FRAG_MAP = /* glsl */ `
   vec3 terrN = normalize(vTerrainWNormal);
   vec2 wxz = vTerrainWPos.xz;
   float camDist = length(vViewPosition);
+  // How steeply the eye looks down on this ground (0 from a tee, 1 from the flyover). Looking down
+  // into a sward one sees into it: lit blade sides and green right to the ground, where the low view
+  // across it shows the tips and the shade between them.
+  float lookDown = smoothstep(0.14, 0.55, (cameraPosition.y - vTerrainWPos.y) / max(camDist, 1.0));
   vec2 suv = (wxz - uGroundRect.xy) * uGroundRect.zw;
   vec4 splA = texture2D(tSplatA, suv);
   vec4 splB = texture2D(tSplatB, suv);
@@ -273,15 +277,28 @@ const FRAG_MAP = /* glsl */ `
   vec4 tusA = gTex(wxz * 0.41 + 17.0);
   vec4 tusB = gTex(wxz * 0.093 + 41.0);
   float tus = tusA.r * 0.6 + tusB.g * 0.4;
-  tAlb *= mix(1.0, mix(0.76, 1.17, smoothstep(0.3, 0.7, tus)), terrWild);
+  // (from above the tussocks are a gentle mottle, not dark blots: there is no shade side to see)
+  tAlb *= mix(1.0, mix(mix(0.76, 0.9, lookDown), mix(1.17, 1.1, lookDown), smoothstep(0.3, 0.7, tus)), terrWild);
+  // ... and the rough is a full green, the long fescue the colour of straw (it lay under the
+  // flyover as grey-green camouflage)
+  tAlb = mix(tAlb, tAlb * vec3(1.04, 1.24, 0.84), lookDown * lw[1] * (1.0 - wSemi) / wSum);
+  tAlb = mix(tAlb, tAlb * vec3(1.3, 1.16, 0.82), lookDown * lw[2] / wSum);
   tAlb = mix(tAlb, tAlb * vec3(1.18, 1.02, 0.68), terrWild * smoothstep(0.52, 0.78, tusB.a) * 0.6);
   tRough = mix(tRough, 1.0, terrWild * 0.5);
   // ... and it has grain. Beyond the reach of the 3D blades, and above all seen from a height (the
   // flyover, a high tee), the scanned detail averages away and rough ground smeared into soft
   // streaks. Tufts of a few decimetres and clumps of blades under them, each drawn only while a
   // pixel is smaller than it is (so nothing shimmers far off).
-  float pxM = max(length(dFdx(wxz)), length(dFdy(wxz)));
-  float grain = (terrGrain(wxz * 1.7) - 0.5) * (1.0 - smoothstep(0.2, 0.6, pxM)) * 0.36
+  // (Seen low across the ground a pixel is many times deeper than it is wide. Judged by its depth
+  // alone the grain was gone thirty metres out, and from a tee the rough beyond the 3D grass lay as
+  // a smooth smear between crisp fairway stripes; so it is judged by half its depth, and clumps of
+  // a couple of metres carry the texture on out to where the far rough is a haze anyway.)
+  float pxAcross = length(dFdx(wxz));
+  float pxDeep = length(dFdy(wxz));
+  float pxM = max(max(pxAcross, pxDeep) * 0.5, min(pxAcross, pxDeep));
+  float farGrain = smoothstep(0.12, 0.5, pxM); // out where the fine grain is gone the clumps carry more
+  float grain = (smoothstep(0.3, 0.7, terrGrain(wxz * 0.55 + 9.0)) - 0.5) * (1.0 - smoothstep(0.7, 2.2, pxM)) * mix(0.22, 0.5, farGrain)
+    + (smoothstep(0.25, 0.75, terrGrain(wxz * 1.7)) - 0.5) * (1.0 - smoothstep(0.24, 0.7, pxM)) * mix(0.36, 0.6, farGrain)
     + (terrGrain(wxz * 5.3 + 17.0) - 0.5) * (1.0 - smoothstep(0.065, 0.19, pxM)) * 0.44
     + (terrGrain(wxz * 16.0 + 5.0) - 0.5) * (1.0 - smoothstep(0.02, 0.062, pxM)) * 0.4;
   tAlb *= 1.0 + grain * terrWild;
@@ -357,6 +374,9 @@ const FRAG_TURF_LIGHT = /* glsl */ `
     reflectedLight.directSpecular *= turfMatte * turfRim;
     reflectedLight.indirectSpecular *= turfMatte * turfRim;
     reflectedLight.directDiffuse *= 1.0 + terrTurf * towardSun * towardSun * vec3(1.5, 1.3, 0.45);
+    // Blades stand up: a low sun that only grazes the ground lights their sides full on, and that
+    // is what the eye sees looking down on turf (flat ground alone takes a third of that light).
+    reflectedLight.directDiffuse *= 1.0 + terrTurf * lookDown * 0.42;
     // Sky light that reaches the eye from a sward has bounced between the blades first and picked up
     // their colour, and against the sun some of it has come through them: shaded turf stays green
     // (warmer towards the light) instead of taking on the blue-grey of the open sky.

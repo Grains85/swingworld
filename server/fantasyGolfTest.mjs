@@ -409,3 +409,50 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
   }
   console.log(`Fairway width verified on all 14 courses: never under ${narrowest} m between the landing area and the green`);
 }
+
+// Nothing crowds a tee, and a hole's bridge stands on its banks. (Sand right beside a tee is another
+// hole's bunker on the course the layout was drawn from. A bridge is measured against the water as
+// the hole was shaped: it used to stand where the layout said, a few floating boards in the middle
+// of a pond that had grown past both its ends.)
+{
+  const { courseBridgeSpan, MAX_BRIDGE_M } = await import("../src/modes/fantasy/course/courseBridge.ts");
+  let bridges = 0;
+  let jetties = 0;
+  let longest = 0;
+  let sandKept = 0;
+  let sandDropped = 0;
+  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+    for (const h of holes) {
+      const f = new CourseField(h, id);
+      sandKept += f.hole.bunkers.length;
+      sandDropped += h.bunkers.length - f.hole.bunkers.length;
+      for (const b of f.hole.bunkers) {
+        const gap = Math.hypot(b.x - f.hole.teePos[0], b.z - f.hole.teePos[1]) - Math.max(b.rx, b.rz);
+        assert(gap > 30 || id.includes("minecraft"), `${id} hole ${h.holeNumber}: a bunker ${Math.round(gap)} m from the tee`);
+      }
+      // (a hole keeps the sand by its green and in its landing area)
+      assert(h.bunkers.length === 0 || f.hole.bunkers.length > 0 || h.bunkers.length <= 2, `${id} hole ${h.holeNumber}: lost all ${h.bunkers.length} of its bunkers`);
+      if (!h.hasBridge) continue;
+      const span = courseBridgeSpan(f);
+      assert(span, `${id} hole ${h.holeNumber}: has a bridge and no water it could cross`);
+      const wet = (x, z) => f.sampleHeight(x, z) < f.waterLevel + 0.12;
+      const len = Math.hypot(span.bx - span.ax, span.bz - span.az);
+      assert(!wet(span.ax, span.az), `${id} hole ${h.holeNumber}: the bridge starts in the water`);
+      assert(span.ay > f.waterLevel + 0.5 && span.by > f.waterLevel + 0.5, `${id} hole ${h.holeNumber}: the deck is awash`);
+      let over = 0;
+      for (let k = 1; k < 20; k++) if (wet(span.ax + ((span.bx - span.ax) * k) / 20, span.az + ((span.bz - span.az) * k) / 20)) over++;
+      if (span.jetty) {
+        jetties++;
+        assert(wet(span.bx, span.bz) && over >= 12, `${id} hole ${h.holeNumber}: the jetty does not stand out over the water`);
+      } else {
+        bridges++;
+        longest = Math.max(longest, len);
+        assert(!wet(span.bx, span.bz), `${id} hole ${h.holeNumber}: the bridge ends in the water`);
+        assert(over >= 10, `${id} hole ${h.holeNumber}: the bridge crosses dry land (${over}/19 of it over water)`);
+        assert(len <= MAX_BRIDGE_M + 4, `${id} hole ${h.holeNumber}: a ${Math.round(len)} m bridge`);
+      }
+    }
+  }
+  assert(bridges + jetties >= 9, "the holes with a bridge have one");
+  console.log(`Tees and bridges verified: no sand within 30 m of a tee (${sandDropped} bunkers dropped, ${sandKept} kept), ${bridges} bridges bank to bank (longest ${Math.round(longest)} m), ${jetties} jetty`);
+}

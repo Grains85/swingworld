@@ -25,39 +25,54 @@ let rippleTex: THREE.DataTexture | null = null;
 
 function getRippleNormalTexture(): THREE.DataTexture {
   if (rippleTex) return rippleTex;
-  const n = 256;
+  // One tile covers three times the water it used to (its waves are as long as they were: there
+  // are three times as many across it). A tile nine metres across came round again nine times in
+  // the width of a pond, and the sun's glitter drew that repeat on the water as a net of diamonds.
+  const n = 512;
   const waves: { kx: number; ky: number; a: number; ph: number }[] = [];
   let s = 90210;
   const rnd = (): number => {
     s = (s * 16807) % 2147483647;
     return s / 2147483647;
   };
-  for (let i = 0; i < 34; i++) {
-    const kx = Math.round((rnd() - 0.5) * 26);
-    const ky = Math.round((rnd() - 0.5) * 26);
+  for (let i = 0; i < 110; i++) {
+    const kx = Math.round((rnd() - 0.5) * 78);
+    const ky = Math.round((rnd() - 0.5) * 78);
     const k = Math.hypot(kx, ky);
-    if (k < 1.5) continue;
+    if (k < 4.5) continue;
     waves.push({ kx, ky, a: 1 / Math.pow(k, 1.35), ph: rnd() * Math.PI * 2 });
   }
   const gx = new Float32Array(n * n);
   const gy = new Float32Array(n * n);
-  let max = 1e-6;
-  for (let y = 0; y < n; y++) {
+  // cos(A(x) + B(y)) from one table along each axis, so a wave costs two multiplies a texel
+  const cA = new Float32Array(n);
+  const sA = new Float32Array(n);
+  const cB = new Float32Array(n);
+  const sB = new Float32Array(n);
+  for (const w of waves) {
     for (let x = 0; x < n; x++) {
-      const u = x / n;
-      const v = y / n;
-      let dx = 0;
-      let dy = 0;
-      for (const w of waves) {
-        const c = Math.cos(Math.PI * 2 * (w.kx * u + w.ky * v) + w.ph) * w.a;
-        dx += c * w.kx;
-        dy += c * w.ky;
+      const a = (Math.PI * 2 * w.kx * x) / n;
+      cA[x] = Math.cos(a);
+      sA[x] = Math.sin(a);
+    }
+    for (let y = 0; y < n; y++) {
+      const b = (Math.PI * 2 * w.ky * y) / n + w.ph;
+      cB[y] = Math.cos(b) * w.a;
+      sB[y] = Math.sin(b) * w.a;
+    }
+    for (let y = 0; y < n; y++) {
+      const cb = cB[y];
+      const sb = sB[y];
+      const o = y * n;
+      for (let x = 0; x < n; x++) {
+        const c = cA[x] * cb - sA[x] * sb;
+        gx[o + x] += c * w.kx;
+        gy[o + x] += c * w.ky;
       }
-      gx[y * n + x] = dx;
-      gy[y * n + x] = dy;
-      max = Math.max(max, Math.abs(dx), Math.abs(dy));
     }
   }
+  let max = 1e-6;
+  for (let i = 0; i < n * n; i++) max = Math.max(max, Math.abs(gx[i]), Math.abs(gy[i]));
   const data = new Uint8Array(n * n * 4);
   for (let i = 0; i < n * n; i++) {
     data[i * 4] = Math.round((gx[i] / max) * 127 + 128);
@@ -111,20 +126,32 @@ void main() {
   float dist = length(V);
   V /= dist;
   vec2 wind = uWindDir.xy;
-  vec2 uv1 = vWPos.xz / 9.0 + wind * uTime * 0.016;
-  vec2 uv2 = vWPos.xz / 3.1 + vec2(-wind.y, wind.x) * uTime * 0.011 + wind * uTime * 0.02;
+  vec2 uv1 = vWPos.xz / 27.0 + wind * uTime * 0.00533;
+  // (the second layer runs on axes turned from the first's and at a scale that shares nothing with
+  // it: two copies of one tile laid square on each other showed, from above, as a woven grid)
+  vec2 turned = mat2(0.8253, -0.5646, 0.5646, 0.8253) * vWPos.xz;
+  vec2 uv2 = turned / 10.11 + vec2(-wind.y, wind.x) * uTime * 0.00367 + wind * uTime * 0.00667;
   vec2 r1 = texture2D(tRipple, uv1).rg * 2.0 - 1.0;
-  vec2 r2 = texture2D(tRipple, uv2).rg * 2.0 - 1.0;
+  vec2 r2raw = texture2D(tRipple, uv2).rg * 2.0 - 1.0;
+  vec2 r2 = mat2(0.8253, 0.5646, -0.5646, 0.8253) * r2raw;
   float far = smoothstep(40.0, 260.0, dist);
   float calm = mix(1.0, 0.4, far);
-  vec2 n2 = (r1 * 0.62 + r2 * 0.38) * (0.1 + 0.16 * uWindDir.z) * calm;
   // open sea: long swell under the ripples
-  vec2 r0 = texture2D(tRipple, vWPos.xz / 43.0 + wind * uTime * 0.006).rg * 2.0 - 1.0;
+  vec2 r0 = texture2D(tRipple, vWPos.xz / 129.0 + wind * uTime * 0.002).rg * 2.0 - 1.0;
+  // the ripples come in patches (cat's paws), and a pixel that covers a good part of a tile shows its mean
+  float pxW = max(length(dFdx(vWPos.xz)), length(dFdy(vWPos.xz)));
+  float patchy = 0.55 + 0.9 * abs(texture2D(tRipple, turned / 213.0 - wind * uTime * 0.00133).r * 2.0 - 1.0);
+  vec2 n2 = (r1 * 0.62 * (1.0 - smoothstep(0.45, 2.2, pxW)) + r2 * 0.38 * (1.0 - smoothstep(0.17, 0.8, pxW))) * (0.1 + 0.16 * uWindDir.z) * calm * patchy;
   n2 += r0 * (0.1 * uSurf) * mix(1.0, 0.55, far);
   vec3 N = normalize(vec3(n2.x, 1.0, n2.y));
 
-  float bed = texture2D(tHeight, vWPos.xz * uHeightUv.xy + uHeightUv.zw).r + uHeightBase;
+  vec2 bedUv = vWPos.xz * uHeightUv.xy + uHeightUv.zw;
+  float bed = texture2D(tHeight, bedUv).r + uHeightBase;
   float depth = max(uWaterLevel - bed, 0.0);
+  // (past the edge of the hole's own ground there is no bed to read: the sea is deep there, and the
+  // waterline does not draw itself along the edge of the map)
+  float inMap = smoothstep(0.0, 0.012, min(min(bedUv.x, 1.0 - bedUv.x), min(bedUv.y, 1.0 - bedUv.y)));
+  depth = mix(max(depth, 9.0), depth, inMap);
 
   float cosT = max(dot(N, V), 0.0);
   float fres = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
@@ -151,12 +178,12 @@ void main() {
   vec3 body = uBodyColor * (1.0 - exp(-path * 2.2));
 
   // ---- the waterline ----
-  float shoreN = texture2D(tRipple, vWPos.xz / 6.1 + wind * uTime * 0.008).r;
+  float shoreN = texture2D(tRipple, vWPos.xz / 18.3 + wind * uTime * 0.00267).r;
   // the edge runs up the shore and falls back (slow on the sea, a quick lap on a lake)
   float swash = 0.5 + 0.5 * sin(uTime * mix(1.1, 0.6, uSurf) + shoreN * 5.0 + vWPos.x * 0.06 + vWPos.z * 0.045);
   float zone = mix(0.07, 0.5, uSurf) * (0.4 + 0.6 * swash);
   float edge = 1.0 - smoothstep(0.0, zone, depth);
-  float lace = texture2D(tRipple, vWPos.xz / 1.9 + wind * uTime * 0.025).g * 0.6 + texture2D(tRipple, vWPos.xz / 0.67 - wind * uTime * 0.018).r * 0.4;
+  float lace = texture2D(tRipple, vWPos.xz / 5.7 + wind * uTime * 0.00833).g * 0.6 + texture2D(tRipple, vWPos.xz / 2.01 - wind * uTime * 0.006).r * 0.4;
   float foam = edge * smoothstep(0.34, 0.62, lace + edge * 0.5) * mix(0.3, 0.95, uSurf);
   // breakers: crests roll in over the shallows and tip into foam before they reach the shore
   float crestPhase = depth * 2.4 + uTime * 0.45 + shoreN * 3.0;

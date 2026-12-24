@@ -1,3 +1,4 @@
+import { buildCourseBridge, courseBridgeSpan } from "./courseBridge";
 import { type FairwayShape, SEMI_WIDTH, widenHole } from "./courseFairway";
 import { BANK_SLOPE, designLandform, type Landform } from "./courseLandform";
 import { enhanceRealisticTerrainMaterial } from "./realisticPipeline";
@@ -7,7 +8,7 @@ import { createRealisticTerrainMaterial } from "./realistic/terrainMaterial";
 import { buildRealisticBunkerLips } from "./realistic/bunkerLips";
 import { buildRealisticTerrainApron } from "./realistic/terrainApron";
 import { buildRealisticTeeDetails } from "./realistic/teeDetails";
-import { buildRealisticWater, type RealisticWaterHandle } from "./realistic/water";
+import { buildRealisticWater, REALISTIC_NO_REFLECT_LAYER, type RealisticWaterHandle } from "./realistic/water";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import {
@@ -677,6 +678,17 @@ export class CourseField {
       const ahead = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
       const hold = (1 - smoothstep(9, 26, teeD)) * (1 - smoothstep(2, 11, ahead));
       h = lerp(h, Math.max(h, this.hole.teeElevation - 1.2 - teeD * 0.1), hold);
+    }
+    if (this.landform && teeD < 120) {
+      // A tee has a view of its hole: the ground in front of it, out to where the fairway begins,
+      // does not stand up in the line of sight (a hummock or a bank of rough a few paces ahead hid
+      // the whole hole). It may rise away gently; beside the line it is free.
+      const ahead = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
+      if (ahead > 0) {
+        const aside = Math.abs(teeDx * Math.cos(this.teeHeading) + teeDz * Math.sin(this.teeHeading));
+        const cap = this.hole.teeElevation - 0.45 + ahead * 0.03;
+        if (h > cap) h = lerp(h, cap, (1 - smoothstep(14 + ahead * 0.12, 30 + ahead * 0.2, aside)) * (1 - smoothstep(70, 120, ahead)));
+      }
     }
     if (teeD < 11) {
       const teeBlend = 1 - smoothstep(4.5, 10.5, teeD);
@@ -1684,6 +1696,8 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     });
     beaconSprite = new THREE.Sprite(beaconMat);
     beaconSprite.renderOrder = 25;
+    // (the distance board is a marker on the screen, not a thing on the course: the pond does not mirror it)
+    if (realisticGround) beaconSprite.layers.set(REALISTIC_NO_REFLECT_LAYER);
     beaconSprite.position.set(0, poleHeight + 6.2, 0);
     const baseScale = Math.max(4.5, Math.min(18, initDist * 0.105));
     beaconSprite.scale.set(baseScale * 0.8, baseScale, 1);
@@ -1715,11 +1729,8 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   };
 
   // Optional bridge across fairway water hazard
-  if (hole.hasBridge && hole.bridgePos) {
-    const [bx, bz] = hole.bridgePos;
-    const bridgeGroup = buildCourseBridge(palette.bridgeStyle, bx, field.waterLevel + 0.85, bz, -field.teeHeading, disposables);
-    group.add(bridgeGroup);
-  }
+  const bridgeSpan = courseBridgeSpan(field);
+  if (bridgeSpan) group.add(buildCourseBridge(palette.bridgeStyle, bridgeSpan, field, disposables));
 
   const flagBasePos = (flagGeo.attributes.position as THREE.BufferAttribute).array.slice();
 
@@ -1766,78 +1777,5 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       for (const d of disposables) d.dispose();
     },
   };
-}
-
-function buildCourseBridge(
-  style: CoursePalette["bridgeStyle"],
-  x: number,
-  y: number,
-  z: number,
-  rotY: number,
-  disposables: { dispose(): void }[],
-): THREE.Group {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  g.rotation.y = rotY;
-
-  const deckColor =
-    style === "stone" ? 0x94a3b8 :
-    style === "wafer" ? 0xd99b52 :
-    style === "energy" ? 0x38bdf8 :
-    style === "voxel" ? 0xb88c52 :
-    style === "picket" ? 0x9c6e46 :
-    style === "steel" ? 0x64748b :
-    0x7c4d2b;
-  const railColor =
-    style === "stone" ? 0x64748b :
-    style === "wafer" ? 0xf472b6 :
-    style === "energy" ? 0xc084fc :
-    style === "voxel" ? 0x7f848a :
-    style === "picket" ? 0xf8fafc :
-    style === "steel" ? 0xfacc15 :
-    0x5c361c;
-
-  const deckMat = new THREE.MeshStandardMaterial({
-    color: deckColor,
-    roughness: style === "energy" ? 0.2 : style === "steel" ? 0.32 : 0.78,
-    metalness: style === "energy" ? 0.6 : style === "steel" ? 0.65 : 0.08,
-    emissive: style === "energy" ? 0x1d4ed8 : 0x000000,
-    emissiveIntensity: style === "energy" ? 0.45 : 0,
-  });
-  const railMat = new THREE.MeshStandardMaterial({
-    color: railColor,
-    roughness: 0.65,
-    metalness: style === "energy" ? 0.5 : style === "steel" ? 0.45 : 0.1,
-  });
-  disposables.push(deckMat, railMat);
-
-  // Curved arched plank/stone segments
-  const plankGeo = new THREE.BoxGeometry(5.6, 0.32, 1.35);
-  const postGeo = new THREE.CylinderGeometry(0.11, 0.13, 1.25, 8);
-  disposables.push(plankGeo, postGeo);
-
-  const segs = 11;
-  for (let i = 0; i < segs; i++) {
-    const u = i / (segs - 1) - 0.5; // -0.5..0.5
-    const pz = u * 14.5;
-    const py = Math.cos(u * Math.PI) * 1.35;
-    const pitch = -Math.sin(u * Math.PI) * 0.26;
-    const plank = new THREE.Mesh(plankGeo, deckMat);
-    plank.position.set(0, py, pz);
-    plank.rotation.x = pitch;
-    plank.castShadow = true;
-    plank.receiveShadow = true;
-    g.add(plank);
-
-    if (i % 2 === 0) {
-      for (const sx of [-2.6, 2.6]) {
-        const post = new THREE.Mesh(postGeo, railMat);
-        post.position.set(sx, py + 0.68, pz);
-        post.castShadow = true;
-        g.add(post);
-      }
-    }
-  }
-  return g;
 }
 

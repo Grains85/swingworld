@@ -127,6 +127,19 @@ float sNoise(vec3 x) {
         mix(sHash(i + vec3(0,1,1)), sHash(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
 
+// Octaves on axes turned from one another. (Value noise read straight shows the grid it is made
+// on: the nebula stood in the sky as rounded squares.)
+float sFbm(vec3 p) {
+  float sum = 0.0;
+  float amp = 0.5;
+  for (int i = 0; i < 4; i++) {
+    sum += amp * sNoise(p);
+    p = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64) * p * 2.07 + 11.3;
+    amp *= 0.5;
+  }
+  return sum / 0.9375;
+}
+
 void main() {
   vec3 d = normalize(vDir);
   if (uSpaceMode > 0.5) {
@@ -135,11 +148,14 @@ void main() {
     vec3 col = mix(vec3(0.04, 0.035, 0.12), vec3(0.006, 0.007, 0.024), pow(elev, 0.55));
     // Nebula band tilted diagonally across the sky
     float band = exp(-pow((d.y * 0.72 + d.x * 0.45 - d.z * 0.25) * 3.1, 2.0));
-    float n1 = sNoise(d * 5.2);
-    float n2 = sNoise(d * 12.5 + 3.1);
-    float neb = band * smoothstep(0.32, 0.78, n1 * 0.65 + n2 * 0.35);
+    // (the cloud is read through a warp, so it drifts and curls instead of lying along the axes)
+    vec3 warp = vec3(sNoise(d * 2.3 + 4.0), sNoise(d * 2.3 + 19.0), sNoise(d * 2.3 + 31.0)) - 0.5;
+    vec3 q = d * 3.1 + warp * 1.6;
+    float n1 = sFbm(q);
+    float n2 = sFbm(q * 1.9 + 7.7);
+    float neb = band * smoothstep(0.38, 0.72, n1);
     col += vec3(0.28, 0.10, 0.46) * neb * 0.85;
-    col += vec3(0.06, 0.32, 0.48) * band * smoothstep(0.45, 0.85, n2) * 0.65;
+    col += vec3(0.06, 0.32, 0.48) * band * smoothstep(0.5, 0.76, n2) * 0.65;
     // Multi-scale starfield. A star is a round point of light at the middle of its cell, fading to
     // its rim (lighting the whole cell drew every star as a square shard of the grid).
     vec3 cellA = floor(d * 190.0);
