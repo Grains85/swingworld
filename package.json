@@ -12,7 +12,9 @@
     "test:physics": "node --experimental-strip-types server/physicsTest.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test:flow": "node --experimental-strip-types server/flowTest.mjs && node --experimental-strip-types server/menuTest.mjs"
+    "test:flow": "node --experimental-strip-types server/flowTest.mjs && node --experimental-strip-types server/menuTest.mjs",
+    "test:players": "node --experimental-strip-types server/playersTest.mjs && node --experimental-strip-types server/voiceTest.mjs",
+    "voice": "node --experimental-strip-types scripts/voice/generate.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"
