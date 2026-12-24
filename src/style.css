@@ -1070,7 +1070,10 @@ body.fantasy-active .sim-status {
 }
 
 .gs-scene[data-count="6"] .gs-hero,
-.gs-scene[data-count="7"] .gs-hero {
+.gs-scene[data-count="7"] .gs-hero,
+.gs-scene[data-count="8"] .gs-hero,
+.gs-scene[data-count="9"] .gs-hero,
+.gs-scene[data-count="10"] .gs-hero {
   top: 9.2%;
 }
 
@@ -1098,7 +1101,10 @@ body.fantasy-active .sim-status {
 }
 
 .gs-scene[data-count="6"] .gs-hero-title,
-.gs-scene[data-count="7"] .gs-hero-title {
+.gs-scene[data-count="7"] .gs-hero-title,
+.gs-scene[data-count="8"] .gs-hero-title,
+.gs-scene[data-count="9"] .gs-hero-title,
+.gs-scene[data-count="10"] .gs-hero-title {
   font-size: clamp(3.1rem, 4.4vw, 4.5rem);
 }
 
@@ -1124,7 +1130,10 @@ body.fantasy-active .sim-status {
 }
 
 .gs-scene[data-count="6"] .gs-cards-wrap,
-.gs-scene[data-count="7"] .gs-cards-wrap {
+.gs-scene[data-count="7"] .gs-cards-wrap,
+.gs-scene[data-count="8"] .gs-cards-wrap,
+.gs-scene[data-count="9"] .gs-cards-wrap,
+.gs-scene[data-count="10"] .gs-cards-wrap {
   bottom: 6.4%;
 }
 
@@ -1137,9 +1146,12 @@ body.fantasy-active .sim-status {
   width: 100%;
 }
 
-/* Balanced 2-row grid for 6 and 7 games: spacious, sharp, zero title clipping */
+/* Balanced 2-row grid for 6 to 10 games: spacious, sharp, zero title clipping, every card on screen */
 .gs-cards[data-count="6"],
-.gs-cards[data-count="7"] {
+.gs-cards[data-count="7"],
+.gs-cards[data-count="8"],
+.gs-cards[data-count="9"],
+.gs-cards[data-count="10"] {
   flex-wrap: wrap;
   gap: clamp(14px, 1.25vw, 22px);
   max-width: 1620px;
@@ -1181,7 +1193,25 @@ body.fantasy-active .sim-status {
   aspect-ratio: 16 / 9.2;
 }
 
-/* 7 cards: 4 top + 3 centered bottom balanced widescreen grid */
+/* 9 and 10 cards: five to a row */
+.gs-cards[data-count="9"],
+.gs-cards[data-count="10"] {
+  max-width: 1760px;
+}
+.gs-cards[data-count="9"] .gs-card,
+.gs-cards[data-count="10"] .gs-card {
+  flex: 0 0 calc((100% - 4 * clamp(14px, 1.25vw, 22px)) / 5);
+  min-width: 0;
+  max-width: 336px;
+  aspect-ratio: 16 / 9.6;
+}
+.gs-cards[data-count="9"] .gs-card-title,
+.gs-cards[data-count="10"] .gs-card-title {
+  font-size: clamp(1.15rem, 1.45vw, 1.6rem);
+}
+
+/* 7 cards: 4 top + 3 centered bottom; 8 cards: 4 + 4. Balanced widescreen grid */
+.gs-cards[data-count="8"] .gs-card,
 .gs-cards[data-count="7"] .gs-card {
   flex: 0 0 calc((100% - 3 * clamp(14px, 1.25vw, 22px)) / 4);
   max-width: 382px;
