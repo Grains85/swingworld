@@ -1,7 +1,7 @@
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
 import { isBlockTheme } from "./blockField";
 import * as THREE from "three";
-import { getGolfLaunchOptions, getSeason, hasExplicitVisualStyle, setSeason, setVisualStyle, type Season, type VisualStyle } from "./golfLaunchOptions";
+import { getGolfLaunchOptions, getSeason, hasExplicitVisualStyle, setSeason, setVisualStyle, type Season, type VisualStyle, setGolfLaunchOptions } from "./golfLaunchOptions";
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
 import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
 import { GolfMinimap } from "../../../ui/golfMinimap";
@@ -9,7 +9,7 @@ import { getGsproAimChevronTexture } from "./photorealTextures";
 import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realisticPipeline";
 import { RealisticSceneController } from "./realistic/sceneController";
 import { classifyShotShape, RoundStats } from "../golfAnalytics";
-import { L } from "../../../i18n/index";
+import { L, getLocale, setLocale } from "../../../i18n/index";
 import { realisticView } from "./realistic/viewState";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
@@ -329,6 +329,8 @@ export class FantasyCourseMode implements GameMode {
       onNudgeAim: (dir) => this.nudgeAim(dir),
       onAimToPin: () => this.resetAimToPin(),
       onCycleCamera: () => this.cycleCameraView(),
+      onSetCameraView: (view) => this.setCameraView(view),
+      onSetRoundOption: (patch) => this.setRoundOption(patch),
       onFlyover: () => this.toggleFlyover(),
       onBallAction: (action) => this.ballAction(action),
       onSetBallDynamics: (patch) => setBallDynamics(patch),
@@ -351,6 +353,7 @@ export class FantasyCourseMode implements GameMode {
     this.visualStyle = desiredStyle;
     this.hud.setVisualStyle(desiredStyle);
     this.hud.setSeason(getSeason(this.defaultSeason()));
+    this.hud.setRoundOptions(this.roundOptions());
     this.applyEnvironmentForVisualStyle();
     this.session = createFantasySession(launchOpts.playerCount, this.cfg.holes.length);
     this.applyRoster();
@@ -676,21 +679,8 @@ export class FantasyCourseMode implements GameMode {
     this.updateAimLine();
     this.updateTelemetry();
 
-    const dirX = Math.sin(this.aimHeading);
-    const dirZ = -Math.cos(this.aimHeading);
-    const camX = this.ballPos.x - dirX * 8.4;
-    const camZ = this.ballPos.z - dirZ * 8.4;
-    const groundAtCam = this.field.sampleHeight(camX, camZ);
-    const camY = Math.max(this.ballPos.y + 3.55, groundAtCam + 2.95);
-
-    this.camTargetPos.set(camX, camY, camZ);
-    const lookDist = Math.min(48, Math.max(18, Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z) * 0.45));
-    const lookX = this.ballPos.x + dirX * lookDist;
-    const lookZ = this.ballPos.z + dirZ * lookDist;
-    // look at the ground ahead, but never more steeply down than a glance: from a tee high on a cliff
-    // the view should take in the hole below, not the turf at your feet
-    const lookY = Math.max(this.field.sampleHeight(lookX, lookZ) + 0.45, this.ballPos.y - lookDist * 0.17);
-    this.camLookAt.set(lookX, lookY, lookZ);
+    // the view the player has picked (behind the ball, high, low or from the green)
+    this.syncCameraToAim();
 
     if (snapCamera) {
       this.camera.position.copy(this.camTargetPos);
@@ -702,6 +692,7 @@ export class FantasyCourseMode implements GameMode {
   private syncCameraToAim(): void {
     const dirX = Math.sin(this.aimHeading);
     const dirZ = -Math.cos(this.aimHeading);
+    if (this.cameraPresetIdx === 3 && this.syncGreenCamera()) return;
     const presets = [
       { back: 8.4, up: 3.55, minGround: 2.95, lookMult: 0.45 },
       { back: 16.0, up: 10.5, minGround: 8.5, lookMult: 0.65 },
@@ -743,8 +734,61 @@ export class FantasyCourseMode implements GameMode {
 
   private cycleCameraView(): void {
     if (this.inFlight) return;
-    this.cameraPresetIdx = (this.cameraPresetIdx + 1) % 3;
+    this.cameraPresetIdx = (this.cameraPresetIdx + 1) % 4;
+    this.hud.setCameraView((["tee", "high", "low", "green"] as const)[this.cameraPresetIdx]);
     this.syncCameraToAim();
+  }
+
+  private setCameraView(view: "tee" | "high" | "low" | "green"): void {
+    this.cameraPresetIdx = view === "tee" ? 0 : view === "high" ? 1 : view === "low" ? 2 : 3;
+    this.hud.setCameraView(view);
+    if (!this.inFlight) this.syncCameraToAim();
+  }
+
+  /**
+   * The view from the green: the camera stands behind the flag, high enough to see the shot come
+   * in, and looks back down the hole at the ball. (From within 40 m it would be looking at its own
+   * feet, so there the ordinary view is used.)
+   */
+  private syncGreenCamera(): boolean {
+    const [pinX, pinZ] = this.field.pinPos;
+    const dx = pinX - this.ballPos.x;
+    const dz = pinZ - this.ballPos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 40) return false;
+    const ux = dx / d;
+    const uz = dz / d;
+    const camX = pinX + ux * 13;
+    const camZ = pinZ + uz * 13;
+    const ground = Math.max(this.field.sampleHeight(camX, camZ), this.field.sampleHeight(pinX, pinZ));
+    this.camTargetPos.set(camX, ground + 7.5, camZ);
+    this.camLookAt.set(pinX - ux * Math.min(60, d * 0.4), this.field.sampleHeight(pinX, pinZ) + 0.6, pinZ - uz * Math.min(60, d * 0.4));
+    return true;
+  }
+
+  private roundOptions(): { wind: "calm" | "breeze" | "windy"; gimmeM: 0 | 1.5 | 2.0 | 3.0; sound: boolean; locale: "sv" | "en" } {
+    const o = getGolfLaunchOptions();
+    return { wind: o.windMode, gimmeM: o.gimmeDistanceM, sound: !this.ctx.audio.isMuted(), locale: getLocale() };
+  }
+
+  /** Wind, gimme, sound and language changed from the menu in the middle of a round. */
+  private setRoundOption(patch: Partial<{ wind: "calm" | "breeze" | "windy"; gimmeM: 0 | 1.5 | 2.0 | 3.0; sound: boolean; locale: "sv" | "en" }>): void {
+    if (patch.wind) {
+      setGolfLaunchOptions({ windMode: patch.wind });
+      this.wind = generateHoleWind(patch.wind, this.field.hole.holeNumber);
+      this.updateTelemetry();
+    }
+    if (patch.gimmeM !== undefined && patch.gimmeM !== this.gimmeDistanceM) {
+      setGolfLaunchOptions({ gimmeDistanceM: patch.gimmeM });
+      this.gimmeDistanceM = patch.gimmeM;
+      // the gimme ring is drawn on the green: every look of the hole is drawn again
+      const style = this.visualStyle;
+      for (const key of [...this.looks.keys()]) if (key !== style) this.dropLook(key);
+      this.rebuildHoleVisuals(true);
+    }
+    if (patch.sound !== undefined) this.ctx.audio.setMuted(!patch.sound);
+    if (patch.locale) setLocale(patch.locale);
+    this.hud.setRoundOptions(this.roundOptions());
   }
 
   private suggestClub(playsLikeM: number, distM: number, surf: CourseSurface): string {

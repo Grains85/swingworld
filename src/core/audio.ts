@@ -12,6 +12,14 @@ type ScheduledNode = OscillatorNode | AudioBufferSourceNode;
 
 const MAX_ACTIVE_NODES = 110;
 
+function readMuted(): boolean {
+  try {
+    return typeof window !== "undefined" && !!window.localStorage && window.localStorage.getItem("swingworld.muted") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export class GameAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -1931,9 +1939,26 @@ export class GameAudio {
     return ctx;
   }
 
+  /** Sound on or off (the in-round menu and the settings share it; it is remembered). */
+  private muted = readMuted();
+
+  isMuted(): boolean {
+    return this.muted;
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.masterGain) this.masterGain.gain.value = muted ? 0 : 0.9;
+    try {
+      if (typeof window !== "undefined" && window.localStorage) window.localStorage.setItem("swingworld.muted", muted ? "1" : "0");
+    } catch {
+      // ignore storage restrictions
+    }
+  }
+
   private initMasterChain(ctx: AudioContext): void {
     const master = ctx.createGain();
-    master.gain.value = 0.9;
+    master.gain.value = this.muted ? 0 : 0.9;
     this.masterGain = master;
 
     const dry = ctx.createGain();

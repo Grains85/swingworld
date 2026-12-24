@@ -82,11 +82,28 @@ export type FantasyHudCallbacks = {
   onNudgeAim?: (dir: -1 | 1) => void;
   onAimToPin?: () => void;
   onCycleCamera?: () => void;
+  /** Pick a camera view by name (see CAMERA_VIEWS). */
+  onSetCameraView?: (view: CameraView) => void;
+  /** Wind, gimme, sound and language of the round under way. */
+  onSetRoundOption?: (patch: RoundOptionPatch) => void;
   /** Start / stop the hole flyover (also bound to the O key). */
   onFlyover?: () => void;
   onBallAction?: (action: BallAction) => void;
   onSetBallDynamics?: (patch: Partial<BallDynamics>) => void;
 };
+
+/** The camera views of the in-round menu: behind the ball, high above it, low down, and from the green back. */
+export type CameraView = "tee" | "high" | "low" | "green";
+export const CAMERA_VIEWS: readonly CameraView[] = ["tee", "high", "low", "green"];
+const CAMERA_NAMES: Record<CameraView, [string, string]> = {
+  tee: ["Bakom bollen", "Behind the ball"],
+  high: ["Högt", "High"],
+  low: ["Lågt", "Low"],
+  green: ["Från green", "From the green"],
+};
+
+export type RoundOptions = { wind: "calm" | "breeze" | "windy"; gimmeM: 0 | 1.5 | 2.0 | 3.0; sound: boolean; locale: "sv" | "en" };
+export type RoundOptionPatch = Partial<RoundOptions>;
 
 /** What the "Boll" section of the menu can do with the ball in play. */
 export type BallAction = "mulligan" | "drop-side" | "drop-back" | "fairway" | "tee" | "pickup";
@@ -1096,8 +1113,17 @@ export class FantasyHud {
 
     if (this.callbacks.onCycleCamera || this.callbacks.onFlyover) {
       const s = sec(ICO_CAMERA, L("Kamera", "Camera"), "camera");
+      const setView = this.callbacks.onSetCameraView;
+      if (setView) {
+        // two rows of two: the four views by name
+        let rv = row(s);
+        CAMERA_VIEWS.forEach((v, i) => {
+          if (i === 2) rv = row(s);
+          btn(rv, L(CAMERA_NAMES[v][0], CAMERA_NAMES[v][1]), () => setView(v), { active: this.cameraView === v, data: ["fgCamera", v] });
+        });
+      }
       const r = row(s);
-      if (this.callbacks.onCycleCamera) btn(r, L("Byt vy", "Next view"), () => this.callbacks.onCycleCamera?.());
+      if (this.callbacks.onCycleCamera && !setView) btn(r, L("Byt vy", "Next view"), () => this.callbacks.onCycleCamera?.());
       if (this.callbacks.onFlyover) {
         btn(
           r,
@@ -1133,6 +1159,28 @@ export class FantasyHud {
       btn(r3, L("Plocka upp → nästa", "Pick up → next"), run("pickup"), { title: L("Plocka upp bollen: max-score på hålet och vidare", "Pick up: the hole scores the stroke cap and play moves on"), data: ["fgBallAction", "pickup"] });
     }
 
+    const setOpt = this.callbacks.onSetRoundOption;
+    if (setOpt && this.roundOptions) {
+      const o = this.roundOptions;
+      const s = sec(ICO_TARGET_RINGS, L("Rundan", "The round"), "round");
+      note(s, L("Vind", "Wind"));
+      const rw = row(s);
+      for (const [v, sv, en] of [["calm", "Lugnt", "Calm"], ["breeze", "Bris", "Breeze"], ["windy", "Blåsigt", "Windy"]] as const) {
+        btn(rw, L(sv, en), () => setOpt({ wind: v }), { active: o.wind === v, data: ["fgWind", v] });
+      }
+      note(s, L("Gimme (bollen räknas som i hål inom)", "Gimme (the ball counts as holed within)"));
+      const rg2 = row(s);
+      for (const g of [0, 1.5, 2.0, 3.0] as const) {
+        btn(rg2, g === 0 ? L("Av", "Off") : String(g).replace(".", L(",", ".")) + " m", () => setOpt({ gimmeM: g }), { active: o.gimmeM === g, data: ["fgGimme", String(g)] });
+      }
+      note(s, L("Ljud och språk", "Sound and language"));
+      const rs = row(s);
+      btn(rs, L("Ljud på", "Sound on"), () => setOpt({ sound: true }), { active: o.sound, data: ["fgSound", "1"] });
+      btn(rs, L("Ljud av", "Sound off"), () => setOpt({ sound: false }), { active: !o.sound, data: ["fgSound", "0"] });
+      btn(rs, "Svenska", () => setOpt({ locale: "sv" }), { active: o.locale === "sv", data: ["fgLocale", "sv"] });
+      btn(rs, "English", () => setOpt({ locale: "en" }), { active: o.locale === "en", data: ["fgLocale", "en"] });
+    }
+
     const setDyn = this.callbacks.onSetBallDynamics;
     if (setDyn) {
       const d = this.dynamics;
@@ -1162,6 +1210,19 @@ export class FantasyHud {
 
   setBallDynamics(d: BallDynamics): void {
     this.dynamics = d;
+    this.renderExtraMenu();
+  }
+
+  private cameraView: CameraView = "tee";
+  private roundOptions: RoundOptions | null = null;
+
+  setCameraView(view: CameraView): void {
+    this.cameraView = view;
+    this.renderExtraMenu();
+  }
+
+  setRoundOptions(o: RoundOptions): void {
+    this.roundOptions = o;
     this.renderExtraMenu();
   }
 
