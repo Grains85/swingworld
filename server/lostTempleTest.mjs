@@ -108,6 +108,34 @@ if (mode.sim.isAreaCleared(60, 60, 16)) {
   assert.equal(relined.manualAim, false, "After a shot at an empty spot the tank should line itself up again");
   assert.equal(mode.sim.isAreaCleared(relined.aimX, relined.aimZ, 16), false, "Re-line-up should aim at something to hit");
 }
+// 2c. Between shots the aim follows what it is lined up on: move the pack and the aim (and with it
+// the camera) goes with it; the distance to the nearest enemy is reported and changes as it moves.
+{
+  for (let i = 0; i < 30; i++) mode.update(1 / 60);
+  const before = mode.getStateSnapshot();
+  assert.equal(before.manualAim, false);
+  assert(typeof before.nearestEnemyM === "number" && before.nearestEnemyM > 0, "the nearest enemy's distance is reported");
+  const pack = mode.sim.enemies.filter((u) => u.alive && Math.hypot(u.x - before.aimX, u.z - before.aimZ) < 12);
+  assert(pack.length > 0, "the aim sits on a pack");
+  // (the simulation moves units about; hold them at their new place while the aim catches up)
+  const moved = pack.map((u) => ({ u, x: u.x + 22, z: u.z }));
+  for (let i = 0; i < 120; i++) {
+    for (const m of moved) { m.u.x = m.x; m.u.z = m.z; }
+    mode.update(1 / 60);
+  }
+  const after = mode.getStateSnapshot();
+  const cx = moved.reduce((t, m) => t + m.x, 0) / moved.length;
+  const cz = moved.reduce((t, m) => t + m.z, 0) / moved.length;
+  assert(Math.hypot(after.aimX - cx, after.aimZ - cz) < 12, "the aim follows the pack it is lined up on (off by " + Math.hypot(after.aimX - cx, after.aimZ - cz).toFixed(1) + " m)");
+  assert(Math.hypot(after.aimX - before.aimX, after.aimZ - before.aimZ) > 8, "the aim has moved with the pack");
+  // the nearest enemy moves away: the reported distance grows
+  const d0 = mode.nearestEnemyDistance();
+  const near = mode.sim.enemies.filter((u) => u.alive).sort((a, b) => Math.hypot(a.x - before.playerX, a.z - before.playerZ) - Math.hypot(b.x - before.playerX, b.z - before.playerZ))[0];
+  const keep = { x: near.x, z: near.z };
+  near.x += 400; near.z += 400;
+  assert(mode.nearestEnemyDistance() > d0, "the nearest-enemy distance follows the enemy");
+  near.x = keep.x; near.z = keep.z;
+}
 mode.restart();
 assert.equal(mode.getStateSnapshot().totalShots, 0);
 

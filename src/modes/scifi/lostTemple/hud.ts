@@ -12,6 +12,8 @@ export type LostTempleHudState = {
   streak: number;
   lastShotDistM: number | null;
   aimDistM: number;
+  /** Distance to the nearest living enemy unit (null: none left). */
+  nearestEnemyM?: number | null;
   zergBasesLeft: number;
   zergBasesTotal: number;
   templeOwner: "terran" | "zerg" | "neutral";
@@ -370,6 +372,13 @@ export class LostTempleHud {
         ': <span style="color:#facc15">' +
         Math.round(state.aimDistM) +
         " m</span></span>" +
+        (state.nearestEnemyM != null
+          ? '<span style="color:#cbd5e1">' +
+            L("NÄRMASTE FIENDE", "NEAREST ENEMY") +
+            ': <span style="color:' + (state.nearestEnemyM < 45 ? "#f87171" : "#fb923c") + '">' +
+            Math.round(state.nearestEnemyM) +
+            " m</span></span>"
+          : "") +
         '<span style="color:#cbd5e1">KILLS: <span style="color:#38bdf8">' +
         state.kills +
         "</span></span>" +

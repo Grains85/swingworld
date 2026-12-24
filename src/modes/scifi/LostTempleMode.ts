@@ -8,7 +8,7 @@ import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../ph
 import { launchFromShot } from "../../physics/launch";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import type { GameMode, ModeContext } from "../types";
-import { BUILD_COSTS, ConquestSim, type BuildOptionId, type ImpactOutcome } from "./lostTemple/conquestSim";
+import { BUILD_COSTS, ConquestSim, type BuildOptionId, type EnemyStructure, type EnemyUnit, type ImpactOutcome } from "./lostTemple/conquestSim";
 import { LostTempleHud } from "./lostTemple/hud";
 import {
   clampToPlayableMap,
@@ -50,6 +50,9 @@ const MAX_BLOOD_POOLS = 200;
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
 }
+
+/** A target the tank lines up on by itself: a pack of units (followed by one of them) or a building. */
+type TrackedTarget = { x: number; z: number; score: number; unit?: EnemyUnit; structure?: EnemyStructure };
 
 type DistanceTag = { sprite: THREE.Sprite; set: (text: string) => void };
 
@@ -196,6 +199,9 @@ export class LostTempleMode implements GameMode {
   private readonly ringTags: DistanceTag[] = [];
   /** True while the aim point is one the player picked; false when the tank lined itself up. */
   private manualAim = false;
+  /** What the tank has lined itself up on (Conquest), followed while it moves. */
+  private tracked: TrackedTarget | null = null;
+  private retargetIn = 0;
   private readonly reticleRingMat: THREE.MeshBasicMaterial;
   private readonly nukeLaserMesh: THREE.Mesh;
 
@@ -450,47 +456,86 @@ export class LostTempleMode implements GameMode {
    */
   autoLineUp(announce: boolean): boolean {
     if (this.playMode !== "conquest") return false;
-    let bestX = 0;
-    let bestZ = 0;
-    let bestScore = -Infinity;
-    const enemies = this.sim.enemies;
-    for (const u of enemies) {
-      if (!u.alive) continue;
-      const d = Math.hypot(u.x - this.playerX, u.z - this.playerZ);
-      if (d < 20 || d > 235) continue;
-      let n = 0;
-      let cx = 0;
-      let cz = 0;
-      for (const o of enemies) {
-        if (!o.alive || Math.hypot(o.x - u.x, o.z - u.z) > 9) continue;
-        n += 1;
-        cx += o.x;
-        cz += o.z;
-      }
-      const score = Math.min(n, 4) * 6 + (u.aggro ? 15 : 0) - d * 0.5;
-      if (score > bestScore) {
-        bestScore = score;
-        bestX = cx / n;
-        bestZ = cz / n;
-      }
-    }
-    for (const st of this.sim.structures) {
-      if (!st.alive) continue;
-      const d = Math.hypot(st.x - this.playerX, st.z - this.playerZ);
-      if (d < 20 || d > 235) continue;
-      const score = (st.kind === "sunken" ? 6 : 10) - d * 0.5;
-      if (score > bestScore) {
-        bestScore = score;
-        bestX = st.x;
-        bestZ = st.z;
-      }
-    }
-    if (bestScore === -Infinity) return false;
-    const aimed = this.aimAtWorldPoint(bestX, bestZ, false);
+    const best = this.bestTarget();
+    this.tracked = best;
+    if (!best) return false;
+    const aimed = this.aimAtWorldPoint(best.x, best.z, false);
     if (announce) {
       this.hud.showToast(L("Uppställd mot nästa mål · ", "Lined up on the next target · ") + Math.round(aimed.distanceM) + " m", 2.0);
     }
     return true;
+  }
+
+  /** How much a pack of units round `u` is worth shooting at from where the tank stands, and where its middle is. */
+  private packTarget(u: EnemyUnit): TrackedTarget | null {
+    if (!u.alive) return null;
+    const d = Math.hypot(u.x - this.playerX, u.z - this.playerZ);
+    if (d < 20 || d > 235) return null;
+    let n = 0;
+    let cx = 0;
+    let cz = 0;
+    for (const o of this.sim.enemies) {
+      if (!o.alive || Math.hypot(o.x - u.x, o.z - u.z) > 9) continue;
+      n += 1;
+      cx += o.x;
+      cz += o.z;
+    }
+    return { x: cx / n, z: cz / n, score: Math.min(n, 4) * 6 + (u.aggro ? 15 : 0) - d * 0.5, unit: u };
+  }
+
+  private structureTarget(st: EnemyStructure): TrackedTarget | null {
+    if (!st.alive) return null;
+    const d = Math.hypot(st.x - this.playerX, st.z - this.playerZ);
+    if (d < 20 || d > 235) return null;
+    return { x: st.x, z: st.z, score: (st.kind === "sunken" ? 6 : 10) - d * 0.5, structure: st };
+  }
+
+  /** The best thing to shoot at from here: the nearest pack first (a bigger or attacking one wins a tie), then defences and bases. */
+  private bestTarget(): TrackedTarget | null {
+    let best: TrackedTarget | null = null;
+    for (const u of this.sim.enemies) {
+      const t = this.packTarget(u);
+      if (t && (!best || t.score > best.score)) best = t;
+    }
+    for (const st of this.sim.structures) {
+      const t = this.structureTarget(st);
+      if (t && (!best || t.score > best.score)) best = t;
+    }
+    return best;
+  }
+
+  /**
+   * Conquest, between shots: the tank (and with it the camera) stays turned to what is most worth
+   * shooting from where it stands. It follows a pack that moves, and turns to another target when
+   * that one has clearly become the better one. A spot the player picked is left alone.
+   */
+  private followTarget(dt: number): void {
+    if (this.playMode !== "conquest" || this.phase !== "ready" || this.manualAim) return;
+    let cur = this.tracked?.unit ? this.packTarget(this.tracked.unit) : this.tracked?.structure ? this.structureTarget(this.tracked.structure) : null;
+    this.retargetIn -= dt;
+    if (this.retargetIn <= 0 || !cur) {
+      this.retargetIn = 0.4;
+      const best = this.bestTarget();
+      // (a new target has to be clearly better, or the aim would flit between two packs as they mill about)
+      if (best && (!cur || best.score > cur.score + 8)) cur = best;
+    }
+    this.tracked = cur;
+    if (!cur) return;
+    const k = Math.min(1, dt * 5);
+    const nx = this.aimX + (cur.x - this.aimX) * k;
+    const nz = this.aimZ + (cur.z - this.aimZ) * k;
+    if (Math.hypot(nx - this.aimX, nz - this.aimZ) > 0.005) this.moveAim(nx, nz);
+  }
+
+  /** How far the nearest living enemy unit is from the tank (null when there is none). */
+  nearestEnemyDistance(): number | null {
+    let best = Infinity;
+    for (const u of this.sim.enemies) {
+      if (!u.alive) continue;
+      const d = Math.hypot(u.x - this.playerX, u.z - this.playerZ);
+      if (d < best) best = d;
+    }
+    return Number.isFinite(best) ? best : null;
   }
 
   private updateDistanceTags(): void {
@@ -556,19 +601,23 @@ export class LostTempleMode implements GameMode {
 
   aimAtWorldPoint(wx: number, wz: number, manual = true): { x: number; z: number; distanceM: number } {
     this.manualAim = manual;
+    if (manual) this.tracked = null;
+    const dist = this.moveAim(wx, wz);
+    this.syncHud();
+    return { x: this.aimX, z: this.aimZ, distanceM: dist };
+  }
+
+  /** Puts the aim point (reticle, tank turret) somewhere; returns how far it is. */
+  private moveAim(wx: number, wz: number): number {
     const clamped = clampToPlayableMap(wx, wz);
     this.aimX = clamped.x;
     this.aimZ = clamped.z;
     const ay = getLostTempleMapHeight(this.aimX, this.aimZ);
     this.reticleGroup.position.set(this.aimX, ay + 0.22, this.aimZ);
-
     const dx = this.aimX - this.playerX;
     const dz = this.aimZ - this.playerZ;
-    const dist = Math.hypot(dx, dz);
-    const yaw = Math.atan2(-dx, -dz);
-    this.world.setPlayerTankPose(this.playerX, this.playerZ, yaw, this.tankRecoil);
-    this.syncHud();
-    return { x: this.aimX, z: this.aimZ, distanceM: dist };
+    this.world.setPlayerTankPose(this.playerX, this.playerZ, Math.atan2(-dx, -dz), this.tankRecoil);
+    return Math.hypot(dx, dz);
   }
 
   repositionToBase(baseId: BaseId): boolean {
@@ -971,6 +1020,7 @@ export class LostTempleMode implements GameMode {
     // Smoothly advance Player Command Tank toward front-line target
     this.playerX += (this.targetPlayerX - this.playerX) * Math.min(1, safeDt * 3.2);
     this.playerZ += (this.targetPlayerZ - this.playerZ) * Math.min(1, safeDt * 3.2);
+    this.followTarget(safeDt);
     const aimYaw = Math.atan2(-(this.aimX - this.playerX), -(this.aimZ - this.playerZ));
     this.world.setPlayerTankPose(this.playerX, this.playerZ, aimYaw, this.tankRecoil);
     this.world.update(safeDt, this.elapsed);
@@ -1198,6 +1248,7 @@ export class LostTempleMode implements GameMode {
         streak: this.streak,
         lastShotDistM: this.lastShotDistM,
         aimDistM,
+        nearestEnemyM: this.nearestEnemyDistance(),
         zergBasesLeft: this.sim.remainingEnemyBases(),
         zergBasesTotal: 3,
         templeOwner: this.templeOwner,
@@ -1230,6 +1281,7 @@ export class LostTempleMode implements GameMode {
       aimX: this.aimX,
       aimZ: this.aimZ,
       aimDistM: Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ),
+      nearestEnemyM: this.nearestEnemyDistance(),
       manualAim: this.manualAim,
       zergBasesLeft: this.sim.remainingEnemyBases(),
       zergAlive: this.sim.aliveEnemyCount(),
