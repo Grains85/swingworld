@@ -15,6 +15,7 @@ const { SPACE_HOP_HOLES } = await import("../src/modes/fantasy/SpaceHopMode.ts")
 const { CANDY_LAND_HOLES } = await import("../src/modes/fantasy/CandyLandMode.ts");
 const { MINECRAFT_GOLF_HOLES } = await import("../src/modes/fantasy/MinecraftGolfMode.ts");
 const { PVZ_GOLF_HOLES } = await import("../src/modes/fantasy/PvzGolfMode.ts");
+const { GIANT_GARDEN_HOLES } = await import("../src/modes/fantasy/GiantGardenMode.ts");
 const { HORSE_GOLF_HOLES } = await import("../src/modes/fantasy/HorseGolfMode.ts");
 const { ROBOT_GOLF_HOLES } = await import("../src/modes/fantasy/RobotGolfMode.ts");
 const { AUTUMN_RIDGE_HOLES } = await import("../src/modes/fantasy/AutumnRidgeMode.ts");
@@ -57,6 +58,7 @@ const allHoleSets = [
   ["candy-land", CANDY_LAND_HOLES],
   ["minecraft-golf", MINECRAFT_GOLF_HOLES],
   ["pvz-golf", PVZ_GOLF_HOLES],
+  ["giant-garden", GIANT_GARDEN_HOLES],
   ["horse-golf", HORSE_GOLF_HOLES],
   ["robot-golf", ROBOT_GOLF_HOLES],
   ["autumn-ridge", AUTUMN_RIDGE_HOLES],
@@ -105,9 +107,9 @@ for (const [id, holes] of allHoleSets) {
       cast += chars.length;
     }
   }
-  console.log("Characters on: " + cast + " characters and props across 13 courses, at least 3 on every hole");
+  console.log("Characters on: " + cast + " characters and props across 14 courses, at least 3 on every hole");
 }
-assert.equal(totalHoles, 180, "Must have 180 holes across the 10 courses");
+assert.equal(totalHoles, 198, "Must have 198 holes across the 11 courses");
 
 // 2. Verify CourseField 3D heightfield & surface classification across all 5 themes
 for (const [id, holes] of allHoleSets) {
@@ -222,7 +224,7 @@ assert(gBall.vel.x > 0, "Left gummy bumper must deflect ball back toward fairway
 
 // 5. Catalog & i18n completeness
 assert.ok(WORLD_CATALOG.groups["fantasy-golf"], "fantasy-golf group must exist");
-assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 14);
+assert.equal(WORLD_CATALOG.groups["fantasy-golf"].children.length, 15);
 assert.ok(GROUP_EN["fantasy-golf"], "fantasy-golf EN translation");
 for (const [id] of allHoleSets) {
   assert.ok(GAME_EN[id], `${id} EN translation`);
@@ -281,4 +283,4 @@ setVisualStyle("block");
 assert.equal(getGolfLaunchOptions().visualStyle, "block", "visualStyle should switch to block");
 setVisualStyle("cartoon");
 assert.equal(getGolfLaunchOptions().visualStyle, "cartoon", "visualStyle should switch back to cartoon");
-console.log("VisualStyle toggle verified (cartoon <-> realistic) & 10 courses / 180 holes OK");
+console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 198 holes OK");

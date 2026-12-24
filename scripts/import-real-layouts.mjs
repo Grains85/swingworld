@@ -427,7 +427,9 @@ async function buildCourse(id, cfg) {
     }
     if (oceanSide) {
       const sign = oceanSide === "right" ? 1 : -1;
-      waterHazards.push({ x: r1(sign * (fairwayWidth * 0.5 + 48)), z: r1(greenPos[1] * 0.55), rx: 38, rz: r1(Math.max(55, Math.abs(greenPos[1]) * 0.58)), rot: 0, kind: "bay" });
+      // (a hole that bends toward the sea keeps its fairway: the bay lies outside the bend)
+      const bow = Math.max(0, ...waypoints.map((w) => sign * w[0]));
+      waterHazards.push({ x: r1(sign * (fairwayWidth * 0.5 + 48 + bow)), z: r1(greenPos[1] * 0.55), rx: 38, rz: r1(Math.max(55, Math.abs(greenPos[1]) * 0.58)), rot: 0, kind: "bay" });
     }
 
     // ---------- heights: the real ones where the land has any, designed ones where it is flat ----------

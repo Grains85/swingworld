@@ -1405,6 +1405,38 @@ export class FantasyCourseMode implements GameMode {
         this.fx.magicSparkles(f.worldPos.clone().add(new THREE.Vector3(0, 2.2, 0)));
         this.shotBonusPoints += 120;
         this.hud.showCallout("SVAMPSTUDS! 🍄 +120", "MUSHROOM BOUNCE! 🍄 +120");
+      } else if (kind === "garden-ladybug" && dy < 3.4) {
+        // off the ladybird's back, toward the flag
+        f.hitCooldown = 0.6;
+        const [px, pz] = this.field.pinPos;
+        const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
+        const spd = Math.max(13, Math.hypot(this.ballVel.x, this.ballVel.z) * 1.08);
+        this.ballVel.set(((px - this.ballPos.x) / toPinLen) * spd, Math.max(5, this.ballVel.y), ((pz - this.ballPos.z) / toPinLen) * spd);
+        this.ctx.audio.gummyBounce();
+        this.fx.magicSparkles(this.ballPos.clone(), 0xef4444);
+        this.shotBonusPoints += 100;
+        this.hud.showCallout("NYCKELPIGESTUDS! 🐞 +100", "LADYBIRD BOUNCE! 🐞 +100");
+      } else if (kind === "garden-snail" && dy < 4.2) {
+        // the shell is a springboard: high, and on toward the flag
+        f.hitCooldown = 0.7;
+        const [px, pz] = this.field.pinPos;
+        const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
+        const spd = Math.max(16, Math.hypot(this.ballVel.x, this.ballVel.z) * 1.12);
+        this.ballVel.set(((px - this.ballPos.x) / toPinLen) * spd, 12, ((pz - this.ballPos.z) / toPinLen) * spd);
+        this.ctx.audio.mushroomBoing();
+        this.fx.magicSparkles(f.worldPos.clone().add(new THREE.Vector3(0, 2.2, 0)), 0xfbbf24);
+        this.shotBonusPoints += 120;
+        this.hud.showCallout("SNIGELHOPP! 🐌 +120", "SNAIL SPRING! 🐌 +120");
+      } else if (kind === "garden-sprinkler" && dy < 6.0) {
+        // caught by the jet: carried on, faster
+        f.hitCooldown = 0.9;
+        this.ballVel.x *= 1.36;
+        this.ballVel.z *= 1.36;
+        this.ballVel.y = Math.max(this.ballVel.y + 4.5, 7.5);
+        this.ctx.audio.rainbowBoost();
+        this.fx.magicSparkles(this.ballPos.clone(), 0x7dd3fc);
+        this.shotBonusPoints += 120;
+        this.hud.showCallout("VATTENSKJUTS! 💦 +120", "SPRINKLER BOOST! 💦 +120");
       } else if ((kind === "rainbow" || kind === "candy-ramp") && dy < 5.0) {
         f.hitCooldown = 0.9;
         this.ballVel.x *= 1.38;

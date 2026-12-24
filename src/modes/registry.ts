@@ -199,7 +199,6 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     theme: "pony",
     mode: new PvzGolfMode(ctx.audio, ctx),
   }),
-  // (built, not in the menus yet)
   "giant-garden": (ctx) => ({
     theme: "pony",
     mode: new GiantGardenMode(ctx.audio, ctx),

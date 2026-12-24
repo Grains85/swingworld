@@ -1936,7 +1936,7 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "kind": "stream"
       },
       {
-        "x": 61.5,
+        "x": 84.9,
         "z": -254,
         "rx": 38,
         "rz": 267.9,
@@ -2402,7 +2402,7 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "kind": "pond"
       },
       {
-        "x": 58,
+        "x": 66.3,
         "z": -263.9,
         "rx": 38,
         "rz": 278.3,
@@ -2546,7 +2546,7 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "kind": "pond"
       },
       {
-        "x": -61.5,
+        "x": -103.8,
         "z": -189.8,
         "rx": 38,
         "rz": 200.1,

@@ -9,6 +9,7 @@ import { COURSE_MAP_MINECRAFT_GOLF } from "../modes/fantasy/course/realCourses/m
 import { COURSE_MAP_PEBBLE_BEACH } from "../modes/fantasy/course/realCourses/maps/pebble-beach";
 import { COURSE_MAP_PIRATE_ISLAND } from "../modes/fantasy/course/realCourses/maps/pirate-island";
 import { COURSE_MAP_PVZ_GOLF } from "../modes/fantasy/course/realCourses/maps/pvz-golf";
+import { COURSE_MAP_GIANT_GARDEN } from "../modes/fantasy/course/realCourses/maps/giant-garden";
 import { COURSE_MAP_ROBOT_GOLF } from "../modes/fantasy/course/realCourses/maps/robot-golf";
 import { COURSE_MAP_SPACE_HOP } from "../modes/fantasy/course/realCourses/maps/space-hop";
 import { COURSE_MAP_ST_ANDREWS } from "../modes/fantasy/course/realCourses/maps/st-andrews";
@@ -31,6 +32,7 @@ const MAPS: Record<string, RealCourseMap> = {
   "pebble-beach": COURSE_MAP_PEBBLE_BEACH,
   "pirate-island": COURSE_MAP_PIRATE_ISLAND,
   "pvz-golf": COURSE_MAP_PVZ_GOLF,
+  "giant-garden": COURSE_MAP_GIANT_GARDEN,
   "robot-golf": COURSE_MAP_ROBOT_GOLF,
   "space-hop": COURSE_MAP_SPACE_HOP,
   "st-andrews": COURSE_MAP_ST_ANDREWS,

@@ -1,3 +1,4 @@
+import { buildGiantGardenLandmark, isGiantGardenLandmark } from "./giantGarden";
 import * as THREE from "three";
 import type { CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, SignatureLandmarkKind } from "./courseTypes";
@@ -42,6 +43,10 @@ export function buildAaaSignatureLandmark(
   const gz = field.hole.greenPos[1];
   const side = field.hole.holeNumber % 2 === 0 ? 1 : -1;
 
+  if (isGiantGardenLandmark(kind)) {
+    buildGiantGardenLandmark(parent, field, kind, disposables, updaters);
+    return;
+  }
   if (kind === "castle") {
     // AAA Multi-Tower Medieval Stone Castle with stone masonry, battlements, gatehouse, lit windows & pennants
     const g = new THREE.Group();

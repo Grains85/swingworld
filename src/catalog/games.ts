@@ -219,6 +219,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/menu/adventure.jpg",
     mode: "pvz-golf",
   },
+  "giant-garden": {
+    id: "giant-garden",
+    name: "Jätteträdgården",
+    tagline: "18 hål i en trädgård där du är liten som en myra — grässtrån höga som träd, nyckelpigor, sniglar och en vattenspridare på fairway",
+    group: "fantasy-golf",
+    status: "active",
+    preview: "/assets/menu/giant-garden.webp",
+    mode: "giant-garden",
+  },
   "driving-range": {
     id: "driving-range",
     name: "Driving Range",

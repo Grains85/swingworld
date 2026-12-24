@@ -9,6 +9,7 @@ import { MAGIC_GOLF_HOLES } from "../modes/fantasy/MagicGolfMode";
 import { MINECRAFT_GOLF_HOLES } from "../modes/fantasy/MinecraftGolfMode";
 import { PIRATE_ISLAND_HOLES } from "../modes/fantasy/PirateIslandMode";
 import { PVZ_GOLF_HOLES } from "../modes/fantasy/PvzGolfMode";
+import { GIANT_GARDEN_HOLES } from "../modes/fantasy/GiantGardenMode";
 import { ROBOT_GOLF_HOLES } from "../modes/fantasy/RobotGolfMode";
 import { SPACE_HOP_HOLES } from "../modes/fantasy/SpaceHopMode";
 import { PEBBLE_BEACH_HOLES } from "../modes/fantasy/course/realCourses/pebbleBeach";
@@ -33,6 +34,7 @@ const COURSE_HOLES: Record<string, GolfHoleSpec[]> = {
   "pirate-island": PIRATE_ISLAND_HOLES,
   "minecraft-golf": MINECRAFT_GOLF_HOLES,
   "pvz-golf": PVZ_GOLF_HOLES,
+  "giant-garden": GIANT_GARDEN_HOLES,
   "horse-golf": HORSE_GOLF_HOLES,
   "robot-golf": ROBOT_GOLF_HOLES,
   "space-hop": SPACE_HOP_HOLES,

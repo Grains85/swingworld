@@ -8,6 +8,7 @@ import type { CourseFeatureSpec, CourseThemeId, SignatureLandmarkKind } from "./
 import type { VisualStyle } from "./golfLaunchOptions";
 import { getSeason } from "./golfLaunchOptions";
 import { buildCourseLivingWorld } from "./courseLivingWorld";
+import { buildGiantGardenFeature, buildGiantGardenFlora, buildGiantGardenLife, isGiantGardenFeature } from "./giantGarden";
 
 /** Props a course falls back on when a hole has none of its own (same kinds its sister course uses). */
 const FALLBACK_CAST: Partial<Record<CourseThemeId, CourseFeatureSpec[]>> = {
@@ -296,6 +297,9 @@ export function buildCourseFoliage(
     buildInstancedOrganicCanopyTrees(group, broadleaf, theme, disposables);
   } else if (theme === "space-hop") {
     buildInstancedLunarPylonsAndSpires(group, treePositions, field, disposables);
+  } else if (theme === "giant-garden") {
+    // a garden seen from the ground: grass blades and flowers stand where another course has trees
+    buildGiantGardenFlora(group, treePositions, disposables);
   } else {
     buildInstancedOrganicCanopyTrees(group, treePositions, theme, disposables);
     if (theme === "pvz-golf") {
@@ -332,6 +336,8 @@ export function buildCourseFoliage(
   // 4b. Living Animated World Actors on EVERY Course (Horses, Zombies, Voxel Mobs, Dragons, Pterodactyls, Seagulls, UFOs, Gummy Bears!)
   const withCharacters = getRoundSetup().characters;
   if (withCharacters) buildCourseLivingWorld(group, field, rng, disposables, updaters);
+  // (the garden's fence is always there; its butterflies, bees and ants only with characters on)
+  if (theme === "giant-garden") buildGiantGardenLife(group, field, rng, disposables, updaters, withCharacters);
 
   // 5. World-Specific Interactive Course Features
   // -------------------------------------------------------------------------
@@ -363,6 +369,7 @@ function defaultLandmarkForTheme(theme: CourseThemeId, holeNumber: number): Sign
   if (theme === "minecraft-golf") return holeNumber % 3 === 0 ? "nether-portal" : "voxel-village";
   if (theme === "galekin-minecraft") return "galekin-keep";
   if (theme === "pvz-golf") return holeNumber % 3 === 0 ? "zomboss-mansion" : "crazy-dave-house";
+  if (theme === "giant-garden") return (["garden-flowerpot", "garden-watering-can", "garden-gnome", "garden-wellies", "garden-birdbath"] as const)[holeNumber % 5];
   if (theme === "horse-golf") return holeNumber % 4 === 0 ? "windmill" : "swedish-stable";
   if (theme === "robot-golf") return "robot-factory";
   if (theme === "st-andrews") return "st-andrews-clubhouse";
@@ -1388,7 +1395,9 @@ function buildCourseFeature(
   const radius = spec.radius ?? 2.6;
   let updateFn: (t: number) => void = () => {};
 
-  if (spec.kind === "mushroom") {
+  if (isGiantGardenFeature(spec.kind)) {
+    updateFn = buildGiantGardenFeature(spec.kind, g, radius, disposables);
+  } else if (spec.kind === "mushroom") {
     // Organic LatheGeometry ribbed fairy mushroom with glowing gills
     const stalkPts = [
       new THREE.Vector2(0.0, 0.0),

@@ -126,6 +126,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Garden Links",
     tagline: "18 sunny suburban garden holes — Sunflowers, Peashooters, Wall-nuts & goofy Zombies!",
   },
+  "giant-garden": {
+    name: "Giant Garden",
+    tagline: "18 holes in a back garden where you are the size of an ant — grass as tall as trees, ladybirds, snails and a lawn sprinkler on the fairway",
+  },
   "driving-range": {
     name: "Driving Range",
     tagline: "300 m sculpted practice range with 8 target greens, glowing 3D shot tracers, launch telemetry & dispersion chart!",

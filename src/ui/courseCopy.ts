@@ -52,6 +52,12 @@ export const COURSE_COPY: Record<string, CourseCopy> = {
     sv: "Rutig villaträdgård full av solrosor, ärtskyttar och valnötter. Fåniga zombier vaggar över fairway – fäll dem på vägen mot hål.",
     en: "A chequered suburban lawn full of sunflowers, peashooters and wall-nuts. Goofy zombies shuffle across the fairway – knock them over on your way to the hole.",
   },
+  "giant-garden": {
+    pitchSv: "Golf i en trädgård – sedd från marken",
+    pitchEn: "Golf in a back garden – seen from the ground",
+    sv: "Du är liten som en myra, och trädgården är en hel värld. Grässtrån, tulpaner och flugsvampar står höga som träd runt fairway, och vid varje green väntar något ur trädgården: en blomkruka, en vattenkanna, ett par gummistövlar. Studsa på en nyckelpiga, hoppa från ett snigelskal och ta skjuts av vattenspridaren.",
+    en: "You are the size of an ant, and the garden is a whole world. Blades of grass, tulips and toadstools stand tree-high round the fairway, and by every green something from the garden waits: a flowerpot, a watering can, a pair of wellies. Bounce off a ladybird, spring from a snail's shell and ride the lawn sprinkler's jet.",
+  },
   "magic-golf": {
     pitchSv: "Sagogolf under slottet på kullen",
     pitchEn: "Storybook golf beneath a hilltop castle",

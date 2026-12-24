@@ -113,6 +113,16 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
     highlightSv: "Rutig trädgårdsfairway med solrosor, ärtskjutare, valnötter & busiga zombies",
     highlightEn: "Checkered suburban lawn with Sunflowers, Peashooters, Wall-nuts & goofy Zombies",
   },
+  "giant-garden": {
+    style: "garden",
+    badgeSv: "JÄTTETRÄDGÅRD",
+    badgeEn: "GIANT GARDEN",
+    accent: "#f97316",
+    lengthLabel: "18 HÅL · PAR 71",
+    kidRating: "★★★★★",
+    highlightSv: "Liten som en myra: grässtrån och blommor höga som träd, nyckelpigor, sniglar & vattenspridare",
+    highlightEn: "Ant-sized: grass and flowers as tall as trees, ladybirds, snails & a lawn sprinkler",
+  },
   "magic-golf": {
     style: "fantasy",
     badgeSv: "SAGOLAND",
