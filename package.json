@@ -13,7 +13,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test:flow": "node --experimental-strip-types server/flowTest.mjs && node --experimental-strip-types server/menuTest.mjs",
-    "test:players": "node --experimental-strip-types server/playersTest.mjs && node --experimental-strip-types server/voiceTest.mjs",
+    "test:players": "node --experimental-strip-types server/playersTest.mjs && node --experimental-strip-types server/voiceTest.mjs && node --experimental-strip-types server/specialBallsTest.mjs && node --experimental-strip-types server/treeObstaclesTest.mjs",
     "voice": "node --experimental-strip-types scripts/voice/generate.mjs"
   },
   "dependencies": {

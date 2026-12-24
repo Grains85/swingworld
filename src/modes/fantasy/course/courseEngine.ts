@@ -41,6 +41,8 @@ import {
 } from "../fantasyMultiplayer";
 import { buildCourseFoliage, type BuiltCourseFoliage } from "./courseFoliage";
 import { newTreeShot, TreeField, treeShotSeed, type TreeHit, type TreeShot } from "./treeObstacles";
+import { takeBall } from "../../../core/players";
+import { applySpecialBallToShot, specialBall, type SpecialBall } from "../../../core/specialBalls";
 import { buildCourseTerrain, CourseField, type BuiltCourseTerrain } from "./courseTerrain";
 import { COURSE_PALETTES, getEffectivePalette, onlyLookOf, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
 
@@ -144,6 +146,9 @@ export class FantasyCourseMode implements GameMode {
   private treeField: TreeField | null = null;
   /** What the ball in flight has met among the trees; null for a player on the family rules (their ball flies through). */
   private shotTrees: TreeShot | null = null;
+  /** The special ball in flight (core/specialBalls.ts), and whether a Sticky one has landed. */
+  private shotBall: SpecialBall | null = null;
+  private shotStuck = false;
 
   private playerLies: PlayerLie[] = [];
   private ballPos = new THREE.Vector3();
@@ -1388,8 +1393,14 @@ export class FantasyCourseMode implements GameMode {
     }
 
     if (this.flyover) this.stopFlyover();
-    const prep = this.launchOf(event, this.exactShot);
-    this.shotAssist = prep.assist;
+    // A special ball the player has won is played by itself on their next full swing
+    const special = this.takeSpecialBall(event);
+    const prep = this.launchOf(special ? applySpecialBallToShot(event, special) : event, this.exactShot);
+    this.shotBall = special;
+    this.shotStuck = false;
+    this.shotAssist = special?.magnet
+      ? { ...prep.assist, magnet: Math.max(prep.assist.magnet, special.magnet), captureRadiusM: Math.max(prep.assist.captureRadiusM, special.cupRadiusM ?? 0) }
+      : prep.assist;
     const launch = prep.launch;
     const currentSurf = prep.surface;
     const lieFactor = prep.lieFactor;
@@ -1425,7 +1436,7 @@ export class FantasyCourseMode implements GameMode {
     this.ballSpin.x = prep.spin.x;
     this.ballSpin.y = prep.spin.y;
     this.ballSpin.z = prep.spin.z;
-    this.shotTrees = this.treesFor(this.ballPos, prep.vel, prep.spin, prep.assist);
+    this.shotTrees = special?.ghost ? null : this.treesFor(this.ballPos, prep.vel, prep.spin, prep.assist);
     this.safeDropPos.copy(this.ballPos);
     lie.strokes += 1;
     this.inFlight = true;
@@ -1539,6 +1550,22 @@ export class FantasyCourseMode implements GameMode {
     return newTreeShot(treeShotSeed(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, spin.x, spin.y, spin.z));
   }
 
+  /**
+   * The special ball the player whose turn it is plays this swing with, taken out of their bag: only
+   * on a full swing (not on or by the green, not a chip, not a tap, not a shot aimed with the mouse).
+   */
+  private takeSpecialBall(event: ShotEvent): SpecialBall | null {
+    if (this.exactShot) return null;
+    const surface = this.getActiveLie().strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+    const toPin = Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z);
+    if (surface === "green" || surface === "fringe" || toPin < 60 || (event.ballSpeedMs ?? 99) < 8) return null;
+    const ball = specialBall(takeBall(this.session.activePlayerIndex));
+    if (!ball) return null;
+    this.hud.showCallout(`${ball.icon} ${ball.sv}!`, `${ball.icon} ${ball.en}!`);
+    if (ball.coins) this.ctx.reward?.({ seat: this.session.activePlayerIndex, coins: ball.coins });
+    return ball;
+  }
+
   private onTreeHit(hit: TreeHit): void {
     this.ctx.audio.bounce(hit === "trunk" ? 0.95 : 0.55);
     if (hit === "trunk") this.hud.showCallout("I stammen! 🌳", "Off the trunk! 🌳");
@@ -1636,7 +1663,7 @@ export class FantasyCourseMode implements GameMode {
   }
 
   private stepFlight(dt: number): void {
-    const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity];
+    const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity] * (this.shotBall?.gravityScale ?? 1);
     // The ball is moved in steps of one length whatever the frame rate (four to a frame at 60 Hz, as
     // before): a shot flies and runs the same on any screen, and a shot tried out beforehand
     // (predictRest) comes to rest where the played one does.
@@ -1679,7 +1706,7 @@ export class FantasyCourseMode implements GameMode {
       const surf = this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
       if (surf === "water" && this.ballPos.y <= this.field.waterLevel + 0.16) {
         const horizSpeed = Math.hypot(this.ballVel.x, this.ballVel.z);
-        if (this.cfg.waterSkipEnabled && horizSpeed > 10.5 && this.waterSkips < 3 && this.ballVel.y < 0) {
+        if ((this.cfg.waterSkipEnabled || this.shotBall?.waterSkips) && horizSpeed > 10.5 && this.waterSkips < (this.shotBall?.waterSkips ?? 3) && this.ballVel.y < 0) {
           // Exciting Pirate Cannonball water skip!
           this.waterSkips++;
           this.ballPos.y = this.field.waterLevel + 0.18;
@@ -1729,6 +1756,14 @@ export class FantasyCourseMode implements GameMode {
           this.shotOfflineM = dx * Math.cos(this.aimHeading) + dz * Math.sin(this.aimHeading);
         }
         contactTurf(this.ballVel, this.ballSpin, n, surf, gravity, h);
+        if (this.shotBall?.sticky && !this.shotStuck) {
+          // a Sticky ball stops where it lands
+          this.shotStuck = true;
+          this.ballVel.multiplyScalar(0.06);
+          this.ballSpin.x = 0;
+          this.ballSpin.y = 0;
+          this.ballSpin.z = 0;
+        }
       }
 
       // Check cup / gimme capture

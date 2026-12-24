@@ -9,6 +9,7 @@
 // from the game. Where there is no page (the Node tests) it does nothing.
 // ============================================================================
 import { getLocale } from "../i18n/index";
+import { specialBall } from "../core/specialBalls";
 import { levelFor, listPlayers, nextLevel, STICKERS, SWINGS_TO_CALIBRATE, type HitOutcome, type Level, type PlayerRecord, type Sticker, type SwingOutcome } from "../core/players";
 
 const CARD_MS = 3400;
@@ -103,20 +104,29 @@ export class PlayerHud {
       note = sv ? `Mäter din sving ${done}/${SWINGS_TO_CALIBRATE}` : `Measuring your swing ${done}/${SWINGS_TO_CALIBRATE}`;
     }
     this.showCard(seat, color, out.player, out.coins, note);
-    this.celebrate(out.player, seat, out.stickers, out.levelUp);
+    this.celebrate(out.player, seat, out.stickers, out.levelUp, out.balls);
   }
 
   /** Coins or a hit from the game itself. */
   reward(seat: number, color: string, out: HitOutcome): void {
     if (!this.root) return;
     if (out.coins > 0) this.showCard(seat, color, out.player, out.coins, "");
-    this.celebrate(out.player, seat, out.stickers, out.levelUp);
+    this.celebrate(out.player, seat, out.stickers, out.levelUp, out.balls);
   }
 
-  private celebrate(p: PlayerRecord, seat: number, stickers: Sticker[], levelUp: Level | null): void {
+  private celebrate(p: PlayerRecord, seat: number, stickers: Sticker[], levelUp: Level | null, balls: string[]): void {
     const sv = this.sv();
     for (const s of stickers) this.queue({ icon: s.icon, title: (sv ? "Nytt klistermärke · " : "New sticker · ") + this.nameOf(p, seat), text: sv ? s.sv : s.en });
     if (levelUp) this.queue({ icon: "⭐", title: (sv ? "Ny nivå · " : "New level · ") + this.nameOf(p, seat), text: sv ? levelUp.sv : levelUp.en });
+    for (const id of balls) {
+      const ball = specialBall(id);
+      if (!ball) continue;
+      this.queue({
+        icon: ball.icon,
+        title: (sv ? "Specialboll till nästa golfslag · " : "Special ball for the next golf swing · ") + this.nameOf(p, seat),
+        text: sv ? `${ball.sv}: ${ball.svNote}` : `${ball.en}: ${ball.enNote}`,
+      });
+    }
   }
 
   private showCard(seat: number, color: string, p: PlayerRecord, gained: number, note: string): void {

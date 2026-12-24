@@ -19,6 +19,7 @@
 // ============================================================================
 import { clamp } from "./events";
 import { getRoundSetup } from "../modes/fantasy/course/roundSetup";
+import { SPECIAL_BALL_ORDER, specialBall } from "./specialBalls";
 
 const STORAGE_KEY = "swingworld.players";
 const STORE_VERSION = 1;
@@ -66,6 +67,10 @@ export type PlayerRecord = {
   /** Swings played per game (mode id). */
   games: Record<string, number>;
   stickers: string[];
+  /** Special balls won and not yet played (core/specialBalls.ts), the next one to be played first. */
+  balls: string[];
+  /** How many special balls this player has won in all (which ball comes next). */
+  ballsWon: number;
   lastPlayedAt: number;
 };
 
@@ -106,6 +111,9 @@ export const LEVELS: readonly Level[] = [
   { level: 9, coins: 2000, sv: "Swingworld-legend", en: "Swingworld Legend" },
 ];
 
+/** Special balls a player can hold; one won beyond that is not kept. */
+export const BALL_CAP = 5;
+
 /** Coins a swing earns, whatever it hits: the point is to want to hit one more ball. */
 export const COINS_PER_SWING = 1;
 /** ... and on top of that when the game's score rose on the shot. */
@@ -129,7 +137,7 @@ export function nextLevel(coins: number): { level: Level; coinsLeft: number } | 
 // ---------------------------------------------------------------------------
 
 function blank(id: string, name: string): PlayerRecord {
-  return { id, name, swings: [], softRun: [], referenceBallSpeedMs: null, coins: 0, totalShots: 0, streak: 0, bestStreak: 0, bestSpeedMs: 0, games: {}, stickers: [], lastPlayedAt: 0 };
+  return { id, name, swings: [], softRun: [], referenceBallSpeedMs: null, coins: 0, totalShots: 0, streak: 0, bestStreak: 0, bestSpeedMs: 0, games: {}, stickers: [], balls: [], ballsWon: 0, lastPlayedAt: 0 };
 }
 
 const num = (v: unknown, min: number, max: number, fallback: number): number => (typeof v === "number" && Number.isFinite(v) ? clamp(v, min, max) : fallback);
@@ -156,6 +164,8 @@ function sanitize(raw: unknown): Store {
       for (const [g, n] of Object.entries(r.games)) if (g.length <= 40) p.games[g] = Math.round(num(n, 0, 1e9, 0));
     }
     if (Array.isArray(r.stickers)) p.stickers = r.stickers.filter((s): s is string => typeof s === "string" && STICKERS.some((k) => k.id === s));
+    if (Array.isArray(r.balls)) p.balls = r.balls.filter((b): b is string => typeof b === "string" && specialBall(b) !== null).slice(0, BALL_CAP);
+    p.ballsWon = Math.round(num(r.ballsWon, 0, 1e9, p.balls.length));
     p.lastPlayedAt = num(r.lastPlayedAt, 0, Number.MAX_SAFE_INTEGER, 0);
     store.players[id] = p;
   }
@@ -306,6 +316,8 @@ export type SwingOutcome = {
   stickers: Sticker[];
   /** The rank reached with this swing's coins, when it is a new one. */
   levelUp: Level | null;
+  /** Special balls won with it (ids, see core/specialBalls.ts): one for every new sticker and rank. */
+  balls: string[];
 };
 
 function grant(p: PlayerRecord, id: string, out: Sticker[]): void {
@@ -375,9 +387,11 @@ export function noteSwing(seat: number, gameId: string, measuredMs: number | und
   }
   checkStickers(p, stickers);
   const level = levelFor(p.coins);
+  const balls = winBalls(p, stickers.length + (level.level > levelBefore ? 1 : 0));
   persist();
   return {
     player: p,
+    balls,
     coins: p.coins - coinsBefore,
     calibrated,
     swingsToCalibrate: p.referenceBallSpeedMs === null ? Math.max(0, SWINGS_TO_CALIBRATE - p.swings.length) : 0,
@@ -386,7 +400,33 @@ export function noteSwing(seat: number, gameId: string, measuredMs: number | und
   };
 }
 
-export type HitOutcome = { player: PlayerRecord; coins: number; streak: number; stickers: Sticker[]; levelUp: Level | null };
+export type HitOutcome = { player: PlayerRecord; coins: number; streak: number; stickers: Sticker[]; levelUp: Level | null; balls: string[] };
+
+/** A special ball for every new sticker and every new rank: the next ones in SPECIAL_BALL_ORDER. */
+function winBalls(p: PlayerRecord, count: number): string[] {
+  const won: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const id = SPECIAL_BALL_ORDER[p.ballsWon % SPECIAL_BALL_ORDER.length];
+    p.ballsWon += 1;
+    if (p.balls.length >= BALL_CAP) continue;
+    p.balls.push(id);
+    won.push(id);
+  }
+  return won;
+}
+
+/** The special ball whoever sits in `seat` plays next, taken out of their bag (null: none). */
+export function takeBall(seat: number): string | null {
+  const p = store.players[playerIdFor(seatName(seat), seat)];
+  const id = p?.balls.shift() ?? null;
+  if (id !== null) persist();
+  return id;
+}
+
+/** The special balls whoever sits in `seat` holds, next one first. */
+export function ballsOf(seat: number): readonly string[] {
+  return store.players[playerIdFor(seatName(seat), seat)]?.balls ?? [];
+}
 
 /** The game's score rose on the last swing of whoever sits in `seat` (a hit); `hit` false ends their streak. */
 export function noteHit(seat: number, hit: boolean): HitOutcome {
@@ -403,8 +443,9 @@ export function noteHit(seat: number, hit: boolean): HitOutcome {
   }
   checkStickers(p, stickers);
   const level = levelFor(p.coins);
+  const balls = winBalls(p, stickers.length + (level.level > levelBefore ? 1 : 0));
   persist();
-  return { player: p, coins: p.coins - coinsBefore, streak: p.streak, stickers, levelUp: level.level > levelBefore ? level : null };
+  return { player: p, coins: p.coins - coinsBefore, streak: p.streak, stickers, levelUp: level.level > levelBefore ? level : null, balls };
 }
 
 /** Coins a game hands out itself (a hole finished, a boss beaten): whole coins, never negative. */
@@ -416,6 +457,7 @@ export function awardCoins(seat: number, coins: number): HitOutcome {
   p.coins += Math.max(0, Math.round(Number.isFinite(coins) ? coins : 0));
   checkStickers(p, stickers);
   const level = levelFor(p.coins);
+  const balls = winBalls(p, stickers.length + (level.level > levelBefore ? 1 : 0));
   persist();
-  return { player: p, coins: p.coins - coinsBefore, streak: p.streak, stickers, levelUp: level.level > levelBefore ? level : null };
+  return { player: p, coins: p.coins - coinsBefore, streak: p.streak, stickers, levelUp: level.level > levelBefore ? level : null, balls };
 }
