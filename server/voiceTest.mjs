@@ -1,7 +1,7 @@
-// The narrator: its lines, one voice at a time, the takes in turn, recorded clips with the browser's
-// voice as the fallback, and the manifest of clips kept in step with the catalogue.
+// The narrator: its lines, one voice at a time, the takes in turn, recorded clips only (a good voice
+// or none: never the browser's synthetic one), and the manifest of clips kept in step with the catalogue.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { registerHooks } from "node:module";
@@ -14,7 +14,7 @@ registerHooks({
 
 const { VOICE_LINES, VOICE_LINE_IDS, clipFor, clipStem } = await import("../src/core/voiceLines.ts");
 const { Narrator } = await import("../src/core/narrator.ts");
-const { allTakes, buildManifest, checkManifest } = await import("../scripts/voice/generate.mjs");
+const { allTakes, buildManifest, checkManifest, isLargeVoice, pickSayVoice } = await import("../scripts/voice/generate.mjs");
 
 // 1. The catalogue: every line in both languages, short enough to say between two swings
 for (const id of VOICE_LINE_IDS) {
@@ -31,19 +31,19 @@ for (const id of VOICE_LINE_IDS) {
 }
 assert.equal(clipStem("nice", 0), "nice-1");
 
-// 2. One voice at a time
+// 2. One voice at a time, and only ever a recorded one
 {
   let now = 1000;
   let muted = false;
   let locale = "sv";
-  const spoken = [];
   const clips = [];
   const timers = [];
+  // every take of every line recorded, as `npm run voice` leaves it
+  const full = (loc) => Object.fromEntries(VOICE_LINE_IDS.map((id) => [id, VOICE_LINES[id][loc].map((_, i) => `${loc}/${clipStem(id, i)}.mp3`)]));
   const narrator = new Narrator({
     isMuted: () => muted,
     locale: () => locale,
     now: () => now,
-    speak: (text, loc) => spoken.push(loc + ":" + text),
     playClip: (path, failed) => {
       clips.push(path);
       if (path.includes("broken")) failed();
@@ -58,25 +58,38 @@ assert.equal(clipStem("nice", 0), "nice-1");
     }
   };
 
+  // a good voice or none: with no clips nothing is said, urgent or not, and nothing is left waiting
+  assert.equal(narrator.say("nice"), false, "no manifest: silent");
+  narrator.setManifest({});
+  assert.equal(narrator.say("nice"), false, "an empty manifest: silent");
+  assert.equal(narrator.say("level-up", true), false, "... an urgent line as well");
+  narrator.setManifest({ en: full("en") });
+  assert.equal(narrator.say("nice"), false, "clips in another language are not this language's voice");
+  run(now + 20000);
+  assert.deepEqual(clips, [], "nothing was played");
+  assert.equal(timers.length, 0, "nothing waits");
+  assert.equal("speak" in narrator.deps, false, "the narrator has no way to the browser's synthetic voice");
+
+  narrator.setManifest({ sv: full("sv"), en: full("en") });
   assert.equal(narrator.say("nice"), true);
-  assert.deepEqual(spoken, ["sv:" + VOICE_LINES.nice.sv[0]], "with no clip the browser's voice speaks the first take");
+  assert.deepEqual(clips, ["sv/nice-1.mp3"], "the first take's clip");
   assert.equal(narrator.say("great"), false, "a line that comes while another is said is dropped");
   assert.equal(narrator.say("sticker", true), true, "an urgent one waits");
   assert.equal(narrator.say("level-up", true), true, "... and the latest urgent one is the one that waits");
-  assert.equal(spoken.length, 1);
+  assert.equal(clips.length, 1);
   run(now + 5000);
-  assert.deepEqual(spoken.slice(1), ["sv:" + VOICE_LINES["level-up"].sv[0]], "said once the line before is over");
+  assert.deepEqual(clips.slice(1), ["sv/level-up-1.mp3"], "said once the line before is over");
 
   run(now + 2500);
   assert.equal(narrator.say("nice"), false, "the same line is not said again straight away");
   run(now + 9000);
   assert.equal(narrator.say("nice"), true);
-  assert.equal(spoken.at(-1), "sv:" + VOICE_LINES.nice.sv[1], "the next take, not the same sentence again");
+  assert.equal(clips.at(-1), "sv/nice-2.mp3", "the next take, not the same sentence again");
   for (let i = 2; i < VOICE_LINES.nice.sv.length + 1; i++) {
     run(now + 20000);
     narrator.say("nice");
   }
-  assert.equal(spoken.at(-1), "sv:" + VOICE_LINES.nice.sv[0], "after the last take comes the first");
+  assert.equal(clips.at(-1), "sv/nice-1.mp3", "after the last take comes the first");
 
   run(now + 20000);
   muted = true;
@@ -88,26 +101,72 @@ assert.equal(clipStem("nice", 0), "nice-1");
 
   locale = "en";
   assert.equal(narrator.say("welcome"), true);
-  assert.equal(spoken.at(-1), "en:" + VOICE_LINES.welcome.en[0], "the language of the game");
+  assert.equal(clips.at(-1), "en/welcome-1.mp3", "the language of the game");
 
-  // recorded clips: played when the manifest has one, the browser's voice when it cannot be played
+  // a line with clips for some takes only: those takes in turn, the others never
   locale = "sv";
-  narrator.setManifest({ sv: { streak: ["sv/streak-1.m4a", "sv/broken-2.m4a"] } });
+  narrator.setManifest({ sv: { streak: ["sv/streak-1.m4a", "", "sv/broken-3.m4a"] } });
   assert.equal(clipFor({ sv: { streak: ["a.m4a"] } }, "sv", "streak", 0), "a.m4a");
   assert.equal(clipFor({ sv: { streak: ["a.m4a"] } }, "sv", "streak", 1), null);
   assert.equal(clipFor(null, "sv", "streak", 0), null);
   run(now + 20000);
-  const before = spoken.length;
-  narrator.say("streak");
-  assert.deepEqual(clips, ["sv/streak-1.m4a"]);
-  assert.equal(spoken.length, before, "a clip that plays is not also spoken");
+  let before = clips.length;
+  assert.equal(narrator.say("streak"), true);
+  assert.deepEqual(clips.slice(before), ["sv/streak-1.m4a"]);
   run(now + 20000);
   narrator.say("streak");
-  assert.deepEqual(clips, ["sv/streak-1.m4a", "sv/broken-2.m4a"]);
-  assert.equal(spoken.at(-1), "sv:" + VOICE_LINES.streak.sv[1], "a clip that fails is spoken instead");
+  assert.deepEqual(clips.slice(before), ["sv/streak-1.m4a", "sv/broken-3.m4a"], "the take without a clip is passed over");
+  // a clip that cannot be played is silence, and the next line does not wait for it
+  assert.equal(narrator.say("streak"), false, "the same line is still not said twice running");
+  before = clips.length;
+  narrator.setManifest({ sv: { streak: ["sv/streak-1.m4a"], nice: ["sv/nice-1.m4a"] } });
+  assert.equal(narrator.say("nice"), true, "a clip that failed does not keep the voice busy");
+  assert.deepEqual(clips.slice(before), ["sv/nice-1.m4a"]);
   run(now + 20000);
-  narrator.say("try-again");
-  assert.equal(spoken.at(-1), "sv:" + VOICE_LINES["try-again"].sv[0], "a line with no clip is spoken");
+  before = clips.length;
+  assert.equal(narrator.say("try-again"), false, "a line with no clip is not said");
+  assert.equal(clips.length, before);
+}
+
+// 2b. The say engine takes a large voice or none (the small ones every Mac has sound like a machine)
+{
+  const voices = [
+    { name: "Alva", lang: "sv_SE" },
+    { name: "Daniel", lang: "en_GB" },
+    { name: "Samantha (Enhanced)", lang: "en_US" },
+    { name: "Daniel (Enhanced)", lang: "en_GB" },
+    { name: "Serena (Premium)", lang: "en_GB" },
+  ];
+  assert.equal(isLargeVoice("Alva (Premium)"), true);
+  assert.equal(isLargeVoice("Alva"), false);
+  assert.equal(pickSayVoice("sv", voices, null), null, "only the small Swedish voice: none");
+  assert.equal(pickSayVoice("sv", [...voices, { name: "Alva (Enhanced)", lang: "sv_SE" }], null), "Alva (Enhanced)");
+  assert.equal(pickSayVoice("en", voices, null), "Serena (Premium)", "Premium before Enhanced, the language's own country first");
+  assert.equal(pickSayVoice("sv", voices, "Alva"), "Alva", "a voice named on the command line is taken as it is");
+}
+
+// 2c. The commentator of a golf round is a caption: there is no spoken mode
+{
+  const { getCommentaryMode, setCommentaryMode } = await import("../src/modes/fantasy/course/commentator.ts");
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v) };
+  try {
+    assert.equal(getCommentaryMode(), "text");
+    store.set("swingworld.commentary", "voice");
+    assert.equal(getCommentaryMode(), "text", 'a saved "text + voice" is the caption');
+    setCommentaryMode("off");
+    assert.equal(getCommentaryMode(), "off");
+  } finally {
+    delete globalThis.localStorage;
+  }
+}
+
+// 2d. Nothing in the game speaks with the browser's synthetic voice
+{
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : /\.(ts|tsx|js|mjs)$/.test(e.name) ? [join(dir, e.name)] : []));
+  const src = new URL("../src/", import.meta.url).pathname;
+  const speaking = walk(src).filter((f) => /speechSynthesis|SpeechSynthesisUtterance/.test(readFileSync(f, "utf8")));
+  assert.deepEqual(speaking.map((f) => f.slice(src.length)), [], "src/ uses the browser's speech synthesis");
 }
 
 // 3. The manifest follows what is on disk, and a language is listed only when it is complete
@@ -143,4 +202,4 @@ assert.equal(clipStem("nice", 0), "nice-1");
   assert.deepEqual(faults, [], "public/voice/manifest.json: " + faults.join("; "));
 }
 
-console.log("voiceTest PASS (catalogue, one voice at a time, takes in turn, clips and fallback, manifest)", { lines: VOICE_LINE_IDS.length, takes: allTakes().length });
+console.log("voiceTest PASS (catalogue, silent without clips, one voice at a time, takes in turn, no synthetic voice, manifest)", { lines: VOICE_LINE_IDS.length, takes: allTakes().length });

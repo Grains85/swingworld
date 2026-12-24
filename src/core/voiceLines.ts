@@ -5,8 +5,8 @@
 // A take is one recorded clip: public/voice/<locale>/<id>-<n>.<ext> (n from 1),
 // listed in public/voice/manifest.json. The clips are made from this file by
 // scripts/voice/generate.mjs (npm run voice); server/voiceTest.mjs fails when
-// the manifest and this catalogue disagree. A line with no clip is spoken by
-// the browser's own voice, where it has one for the language.
+// the manifest and this catalogue disagree. A line with no clip is not said:
+// the browser's own synthetic voice is never used (a good voice or none).
 // ============================================================================
 
 export type VoiceLocale = "sv" | "en";

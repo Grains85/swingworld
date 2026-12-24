@@ -22,7 +22,6 @@ import { createPostPipeline, type PostPipeline } from "./postPipeline";
 import { launchFromShot } from "../physics/launch";
 import { askConfirm, isConfirmOpen } from "../ui/confirmDialog";
 import { PlayerHud } from "../ui/playerHud";
-import { speakComment } from "../modes/fantasy/course/commentator";
 import { getRoundSetup, PLAYER_COLORS } from "../modes/fantasy/course/roundSetup";
 import { Narrator } from "./narrator";
 import { getParty, onPartyPoints } from "./party";
@@ -45,7 +44,6 @@ export class Game {
   private readonly narrator = new Narrator({
     isMuted: () => this.audio.isMuted(),
     locale: () => getLocale(),
-    speak: (text, locale) => speakComment(text, locale),
   });
   /** The last swing played in a game: whose it was, and whether it has been paid as a hit. */
   private lastSwing: { seat: number; hit: boolean } | null = null;

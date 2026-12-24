@@ -8,20 +8,25 @@
 //   npm run voice -- --force           record again what is already there
 //   npm run voice -- --dry-run         say what would be recorded
 //   npm run voice -- --check           only check the manifest against the catalogue (exit 1 on a fault)
-//   npm run voice -- --voice Alva      a voice by name (say engine), per run
+//   npm run voice -- --voice "Alva (Premium)"   a voice by name (say engine), per run
 //
-// Two ways of making the sound:
+// The game has a good voice or none: it plays these clips and never the browser's own synthetic
+// voice, so a clip must be worth hearing. Two ways of making the sound:
 //
-//   say          macOS's own voices (the default on a Mac): `say` writes an AIFF, `afconvert` turns it
-//                into a small AAC file. Free, offline, nothing to install. The Swedish voice is Alva;
-//                a better one installed under System Settings > Accessibility > Spoken Content
-//                ("Alva (Premium)", "Klara", "Oskar") is picked when it is there.
 //   elevenlabs   with ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID set: one request per take to the
-//                ElevenLabs text-to-speech API, saved as mp3. (Written from the API's documentation;
-//                not yet run against the service.)
+//                ElevenLabs text-to-speech API, saved as mp3. The way to a voice that sounds like a
+//                person. (Written from the API's documentation; not yet run against the service.)
+//   say          macOS's own voices: `say` writes an AIFF, `afconvert` turns it into a small AAC
+//                file. Only the large voices are used ("Alva (Premium)", "Alva (Enhanced)", installed
+//                under System Settings > Accessibility > Spoken Content > System voice > Manage
+//                voices); the small ones every Mac comes with (plain "Alva") sound like a machine
+//                and are refused unless named with --voice.
+//
+// Clips recorded by a person work just as well: put them under public/voice/<locale>/ by the names
+// --dry-run lists (m4a, mp3, ogg or wav) and run `npm run voice` to write the manifest.
 //
 // A language is listed in the manifest only when every take of every line has a clip: the game then
-// plays clips for that language, and otherwise keeps to the browser's own voice.
+// plays clips for that language, and otherwise says nothing in it.
 // ============================================================================
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -49,8 +54,8 @@ if (!locales.every((l) => l === "sv" || l === "en")) {
 }
 const EXTENSIONS = ["m4a", "mp3", "ogg", "wav"];
 const LANG = { sv: "sv_SE", en: "en_GB" };
-// the voices liked best per language, best first (say engine); anything of the language will do
-const LIKED = { sv: ["Alva (Premium)", "Alva (Enhanced)", "Klara", "Oskar", "Alva"], en: ["Serena (Premium)", "Daniel (Enhanced)", "Kate", "Serena", "Daniel"] };
+/** A large voice of the say engine: the only ones good enough to ship ("Alva (Premium)", "Daniel (Enhanced)"). */
+export const isLargeVoice = (name) => /\((Premium|Enhanced)\)$/.test(name);
 
 /** Every take of every line: { locale, id, take, text, stem }. */
 export function allTakes(which = ["sv", "en"]) {
@@ -126,14 +131,13 @@ function sayVoices() {
     .map((m) => ({ name: m[1].trim(), lang: m[2] }));
 }
 
-function pickSayVoice(locale, voices, wanted) {
+/** The say voice for a language: the one asked for by name, else the best large voice of it, else none. */
+export function pickSayVoice(locale, voices, wanted) {
   if (wanted) return wanted;
-  const ofLanguage = voices.filter((v) => v.lang.startsWith(locale + "_"));
-  for (const name of LIKED[locale]) {
-    const hit = ofLanguage.find((v) => v.name === name);
-    if (hit) return hit.name;
-  }
-  return (ofLanguage.find((v) => v.lang === LANG[locale]) ?? ofLanguage[0])?.name ?? null;
+  const large = voices.filter((v) => v.lang.startsWith(locale + "_") && isLargeVoice(v.name));
+  // the language's own country first (sv_SE, en_GB), Premium before Enhanced
+  const rank = (v) => (v.lang === LANG[locale] ? 0 : 2) + (v.name.endsWith("(Premium)") ? 0 : 1);
+  return large.sort((a, b) => rank(a) - rank(b))[0]?.name ?? null;
 }
 
 function recordWithSay(text, voice, file) {
@@ -165,7 +169,7 @@ async function main() {
     const faults = checkManifest(outDir, manifest);
     for (const f of faults) console.error("voice: " + f);
     const langs = Object.keys(manifest);
-    console.log(faults.length ? `voice: ${faults.length} fault(s)` : `voice: manifest OK (${langs.length ? "clips for " + langs.join(", ") : "no clips yet: the browser's own voice speaks"})`);
+    console.log(faults.length ? `voice: ${faults.length} fault(s)` : `voice: manifest OK (${langs.length ? "clips for " + langs.join(", ") : "no clips yet: the narrator is silent"})`);
     process.exit(faults.length ? 1 : 0);
   }
 
@@ -196,7 +200,7 @@ async function main() {
     mkdirSync(join(outDir, locale), { recursive: true });
     const voice = wantElevenLabs ? null : pickSayVoice(locale, voices, value("voice", null));
     if (!wantElevenLabs && !voice) {
-      console.error(`voice: no ${LANG[locale]} voice is installed (System Settings > Accessibility > Spoken Content > System voice > Manage voices). Skipping ${locale}.`);
+      console.error(`voice: no Premium or Enhanced ${LANG[locale]} voice is installed, and the small ones are not good enough to ship. Install one (System Settings > Accessibility > Spoken Content > System voice > Manage voices), set ELEVENLABS_API_KEY and ELEVENLABS_VOICE_ID, or name a voice with --voice. Skipping ${locale}: the game stays silent in it.`);
       continue;
     }
     console.log(`voice: ${locale}: ${mine.length} takes with ${wantElevenLabs ? "ElevenLabs" : voice}`);
@@ -215,7 +219,7 @@ async function main() {
   const stray = ["sv", "en"].flatMap((l) => (existsSync(join(outDir, l)) ? readdirSync(join(outDir, l)).filter((f) => !allTakes([l]).some((t) => f.startsWith(t.stem + "."))).map((f) => l + "/" + f) : []));
   if (stray.length) console.log("voice: files that are no line's clip (safe to delete): " + stray.join(", "));
   const done = Object.keys(manifest);
-  console.log(`voice: manifest written (${done.length ? "clips for " + done.join(", ") : "no complete language yet"})` + (missing.length ? `; still missing ${missing.length} take(s), e.g. ${missing[0].locale}/${missing[0].stem}` : ""));
+  console.log(`voice: manifest written (${done.length ? "clips for " + done.join(", ") : "no complete language yet: the narrator is silent"})` + (missing.length ? `; still missing ${missing.length} take(s), e.g. ${missing[0].locale}/${missing[0].stem}` : ""));
 }
 
 // run only when started as a script (the test imports the functions above)

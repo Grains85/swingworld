@@ -1275,7 +1275,7 @@ export class FantasyHud {
       btn(rs, "English", () => setOpt({ locale: "en" }), { active: o.locale === "en", data: ["fgLocale", "en"] });
       note(s, L("Kommentator (en rad om varje slag)", "Commentator (a line about every shot)"));
       const rc = row(s);
-      for (const [v, sv, en] of [["off", "Av", "Off"], ["text", "Text", "Text"], ["voice", "Text + röst", "Text + voice"]] as const) {
+      for (const [v, sv, en] of [["off", "Av", "Off"], ["text", "Text", "Text"]] as const) {
         btn(rc, L(sv, en), () => setOpt({ commentary: v }), { active: o.commentary === v, data: ["fgCommentary", v] });
       }
     }

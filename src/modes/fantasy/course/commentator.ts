@@ -1,16 +1,19 @@
 // The commentator: a line about each shot once the ball has come to rest - where it finished and
-// what is left - shown as a caption and, if the player wants, spoken by the browser's own voice.
+// what is left - shown as a caption. It is not spoken: its lines are made for the shot (the metres
+// in them), so there is no recording of them, and the browser's own synthetic voice is not good
+// enough to be heard in the game.
 // (Bonus hits, penalties and the score on a hole have their own call-outs; this is the plain golf.)
 import type { CourseSurface } from "./courseTypes";
 
-export type CommentaryMode = "off" | "text" | "voice";
+export type CommentaryMode = "off" | "text";
 
 const KEY = "swingworld.commentary";
 
 export function getCommentaryMode(): CommentaryMode {
   try {
     const v = globalThis.localStorage?.getItem(KEY);
-    if (v === "off" || v === "text" || v === "voice") return v;
+    // "voice" is a choice saved when the caption could also be spoken: the caption stays
+    if (v === "off") return "off";
   } catch {
     /* no storage: the default */
   }
@@ -23,7 +26,6 @@ export function setCommentaryMode(mode: CommentaryMode): void {
   } catch {
     /* no storage: the choice lasts the session */
   }
-  if (mode !== "voice") stopSpeaking();
 }
 
 export type ShotForComment = {
@@ -99,41 +101,4 @@ export function commentOnShot(s: ShotForComment, pick: number): { sv: string; en
     sv: line[0].replace("{d}", dSv).replace("{t}", tSv),
     en: line[1].replace("{d}", dEn).replace("{t}", tEn),
   };
-}
-
-/** Say a line aloud with the browser's own voice (nothing happens where there is none). */
-export function speakComment(text: string, locale: "sv" | "en"): void {
-  const synth = (globalThis as { speechSynthesis?: SpeechSynthesis }).speechSynthesis;
-  if (!synth || typeof SpeechSynthesisUtterance === "undefined") return;
-  // letters, digits, punctuation and spaces: the symbols of a call-out are for the eye
-  const plain = text.replace(/[^\p{L}\p{N}\p{P}\p{Z}]/gu, "").replace(/\s+/g, " ").trim();
-  if (!plain) return;
-  const u = new SpeechSynthesisUtterance(plain.replace(/(\d) m\b/g, locale === "sv" ? "$1 meter" : "$1 metres"));
-  u.lang = locale === "sv" ? "sv-SE" : "en-GB";
-  // A voice of the language, and a plain one: left to itself a browser may read English with the
-  // first English voice it has (on a Mac those are the novelty voices), or Swedish with an English
-  // voice where there is no Swedish one. With no voice of the language the line stays a caption.
-  const voices = synth.getVoices().filter((v) => v.lang.toLowerCase().startsWith(locale));
-  if (synth.getVoices().length > 0 && voices.length === 0) return;
-  const liked = locale === "sv" ? ["Alva", "Klara", "Oskar", "Google svenska", "Microsoft"] : ["Daniel", "Serena", "Kate", "Oliver", "Samantha", "Karen", "Moira", "Tessa", "Alex", "Google UK English", "Google US English", "Microsoft"];
-  let voice: SpeechSynthesisVoice | undefined;
-  for (const name of liked) {
-    voice = voices.find((v) => v.name.startsWith(name));
-    if (voice) break;
-  }
-  if (voice) {
-    u.voice = voice;
-    u.lang = voice.lang;
-  }
-  u.rate = 1.05;
-  u.volume = 0.9;
-  // Said after whatever is being said (the game's narrator may be using the same voice), never over
-  // it; and with a line already waiting its turn this one stays a caption, so the voice does not
-  // fall behind the play.
-  if (synth.pending) return;
-  synth.speak(u);
-}
-
-export function stopSpeaking(): void {
-  (globalThis as { speechSynthesis?: SpeechSynthesis }).speechSynthesis?.cancel();
 }

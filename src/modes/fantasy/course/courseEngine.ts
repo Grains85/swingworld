@@ -25,7 +25,7 @@ import { createRealGolfBall, fitGolfBallToView } from "../../shared/golfBallMesh
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
 import { CAMERA_VIEWS, FantasyHud, type BallAction, type CameraView, type FantasyWorldTheme, type RoundOptions, type ShotTelemetryData } from "../fantasyHud";
-import { commentOnShot, getCommentaryMode, setCommentaryMode, speakComment, stopSpeaking } from "./commentator";
+import { commentOnShot, getCommentaryMode, setCommentaryMode } from "./commentator";
 
 /** The index of the free view among the camera views. */
 const FREE_VIEW = CAMERA_VIEWS.indexOf("free");
@@ -968,13 +968,6 @@ export class FantasyCourseMode implements GameMode {
     return { wind: o.windMode, gimmeM: o.gimmeDistanceM, sound: !this.ctx.audio.isMuted(), locale: getLocale(), commentary: getCommentaryMode() };
   }
 
-  /** Speak a line when the commentator has a voice (and the sound is on). */
-  private say(sv: string, en: string): void {
-    if (getCommentaryMode() !== "voice" || this.ctx.audio.isMuted()) return;
-    const locale = getLocale();
-    speakComment(locale === "sv" ? sv : en, locale);
-  }
-
   /** Wind, gimme, sound and language changed from the menu in the middle of a round. */
   private setRoundOption(patch: Partial<RoundOptions>): void {
     if (patch.wind) {
@@ -992,13 +985,11 @@ export class FantasyCourseMode implements GameMode {
     }
     if (patch.sound !== undefined) {
       this.ctx.audio.setMuted(!patch.sound);
-      if (!patch.sound) stopSpeaking();
     }
     if (patch.locale) setLocale(patch.locale);
     if (patch.commentary) {
       setCommentaryMode(patch.commentary);
       if (patch.commentary === "off") this.hud.hideCommentary();
-      else if (patch.commentary === "voice") this.say("Kommentatorn är med.", "The commentator is with you.");
     }
     this.hud.setRoundOptions(this.roundOptions());
   }
@@ -2161,10 +2152,8 @@ export class FantasyCourseMode implements GameMode {
       // callout shown above
     } else if (viaGimme) {
       this.hud.showCallout("GIMME! ✓ " + scoreInfo.sv, "GIMME! ✓ " + scoreInfo.en);
-      this.say(scoreInfo.sv, scoreInfo.en);
     } else {
       this.hud.showCallout(scoreInfo.sv, scoreInfo.en);
-      this.say(scoreInfo.sv, scoreInfo.en);
     }
     this.hud.sync(this.session);
 
@@ -2250,7 +2239,6 @@ export class FantasyCourseMode implements GameMode {
       );
       if (line) {
         this.hud.showCommentary(line.sv, line.en);
-        this.say(line.sv, line.en);
       }
     }
 
@@ -2568,7 +2556,6 @@ export class FantasyCourseMode implements GameMode {
   }
 
   dispose(): void {
-    stopSpeaking();
     this.ctx.renderer?.domElement.removeEventListener("wheel", this.onFreeWheel);
     this.freeDrag = null;
     window.removeEventListener("pointermove", this.onFreeDragMove);
