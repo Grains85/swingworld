@@ -2724,6 +2724,53 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
   text-transform: uppercase;
 }
 
+/* how many are playing: in the frame itself, where everyone can reach it */
+.gf-count {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 228px;
+  box-sizing: border-box;
+  padding: 3px 3px 3px 9px;
+  background: rgba(14, 23, 32, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 2px;
+}
+
+.gf-count span {
+  flex: 1;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.gf-count button {
+  all: unset;
+  pointer-events: auto;
+  cursor: pointer;
+  width: 28px;
+  height: 20px;
+  text-align: center;
+  line-height: 20px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #cbd5e1;
+  border: 1px solid transparent;
+  border-radius: 2px;
+}
+
+.gf-count button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.gf-count button.active {
+  background: #1e88e5;
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+
 .gf-players {
   display: flex;
   flex-direction: column;

@@ -110,12 +110,6 @@ export class Overlay {
             <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="kids" type="button">Barn</button>
             <button class="gs-lang-btn gs-profile-btn" data-overlay-profile="adult" type="button">Vuxen</button>
           </div>
-          <div class="gs-lang-switch topbar-lang-switch gf-party-switch hidden" data-party-switch role="group" aria-label="Players">
-            <button class="gs-lang-btn" data-party-count="1" type="button">1P</button>
-            <button class="gs-lang-btn" data-party-count="2" type="button">2P</button>
-            <button class="gs-lang-btn" data-party-count="3" type="button">3P</button>
-            <button class="gs-lang-btn" data-party-count="4" type="button">4P</button>
-          </div>
           <div class="gs-lang-switch topbar-lang-switch" data-overlay-lang-switch role="group" aria-label="Language">
             <button class="gs-lang-btn" data-overlay-lang="sv" type="button">SV</button>
             <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
@@ -126,6 +120,13 @@ export class Overlay {
           <div class="gf-card">
             <div class="gf-card-mark" data-gf-mark></div>
             <div class="gf-card-meta"><div class="gf-card-title" data-gf-title></div><div class="gf-card-sub" data-gf-sub></div></div>
+          </div>
+          <div class="gf-count" data-party-switch role="group" aria-label="Players">
+            <span data-gf-count-label>Spelare</span>
+            <button data-party-count="1" type="button">1</button>
+            <button data-party-count="2" type="button">2</button>
+            <button data-party-count="3" type="button">3</button>
+            <button data-party-count="4" type="button">4</button>
           </div>
           <div class="gf-players" data-gf-players></div>
           <div class="shot-stats hidden" data-shot-stats></div>
@@ -507,7 +508,6 @@ export class Overlay {
     this.frame = frame;
     const el = this.q("[data-game-frame]");
     el.classList.toggle("hidden", !frame);
-    this.q("[data-party-switch]").classList.toggle("hidden", !frame);
     if (!frame) return;
     resetParty();
     this.q("[data-gf-title]").textContent = frame.title;
@@ -543,6 +543,7 @@ export class Overlay {
   private renderParty(): void {
     const host = this.q("[data-gf-players]");
     const party = getParty(getLocale() === "sv");
+    this.q("[data-gf-count-label]").textContent = getLocale() === "sv" ? "Spelare" : "Players";
     this.root.querySelectorAll<HTMLElement>("[data-party-count]").forEach((b) => b.classList.toggle("active", Number(b.dataset.partyCount) === party.count));
     const sv = getLocale() === "sv";
     host.innerHTML = party.players

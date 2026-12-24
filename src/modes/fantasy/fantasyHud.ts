@@ -477,7 +477,9 @@ export class FantasyHud {
     topLeft.append(tbBack, tbScorecard, tbAimPin, tbHolePick, tbCamera);
     if (this.callbacks.onFlyover) topLeft.append(tbFlyover);
     if (this.callbacks.onBallAction) topLeft.append(tbBall);
-    topLeft.append(tbMulligan, tbStyle);
+    topLeft.append(tbMulligan);
+    // (a course with one look only — the Block World — has no style to change)
+    if (this.callbacks.onSetVisualStyle) topLeft.append(tbStyle);
     root.appendChild(topLeft);
 
     // ── 2. TOP-CENTER: GSPro Wind Widget ──

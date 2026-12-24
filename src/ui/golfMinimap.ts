@@ -1,5 +1,6 @@
 import { L } from "../i18n/index";
 import type { CourseField } from "../modes/fantasy/course/courseTerrain";
+import { BlockType } from "../modes/fantasy/course/blockField";
 import type { CourseSurface } from "../modes/fantasy/course/courseTypes";
 
 export type MinimapAimCallback = (worldX: number, worldZ: number) => void;
@@ -68,6 +69,23 @@ function lieLabel(surf: CourseSurface): string {
     default: return "Rough";
   }
 }
+
+/** What a Block World block is called on the map (grass is the rough it already is). */
+const BLOCK_KINDS: Record<number, string> = {
+  [BlockType.Stone]: "b-stone",
+  [BlockType.Snow]: "b-snow",
+  [BlockType.Sand]: "b-sand",
+  [BlockType.Basalt]: "b-basalt",
+  [BlockType.Lava]: "b-lava",
+  [BlockType.Terracotta]: "b-terracotta",
+  [BlockType.Farmland]: "b-farmland",
+  [BlockType.Wheat]: "b-wheat",
+  [BlockType.Path]: "b-path",
+  [BlockType.Void]: "b-void",
+  [BlockType.RedSand]: "b-redsand",
+  [BlockType.Netherrack]: "b-netherrack",
+  [BlockType.Jungle]: "b-jungle",
+};
 
 export class GolfMinimap {
   private readonly root: HTMLDivElement | null = null;
@@ -182,6 +200,19 @@ export class GolfMinimap {
       bunker: [224, 208, 164],
       water: [38, 112, 172],
       cliff: [98, 92, 82],
+      "b-stone": [122, 122, 126],
+      "b-snow": [226, 232, 240],
+      "b-sand": [212, 196, 148],
+      "b-basalt": [60, 58, 66],
+      "b-lava": [228, 96, 30],
+      "b-terracotta": [176, 100, 66],
+      "b-farmland": [112, 80, 50],
+      "b-wheat": [204, 170, 72],
+      "b-path": [152, 128, 90],
+      "b-void": [16, 20, 32],
+      "b-redsand": [190, 104, 52],
+      "b-netherrack": [112, 42, 40],
+      "b-jungle": [44, 104, 48],
     };
     const heights = new Float32Array(W * H);
     const kinds: string[] = new Array(W * H);
@@ -192,7 +223,14 @@ export class GolfMinimap {
         const x = Math.min(b.maxX - 0.5, Math.max(b.minX + 0.5, w.x));
         const z = Math.min(b.maxZ - 0.5, Math.max(b.minZ + 0.5, w.z));
         heights[j * W + i] = field.sampleHeight(x, z);
-        kinds[j * W + i] = inside ? field.sampleSurface(x, z) : heights[j * W + i] < field.waterLevel ? "water" : "rough";
+        let kind: string = inside ? field.sampleSurface(x, z) : heights[j * W + i] < field.waterLevel ? "water" : "rough";
+        // The Block World beside the hole is made of many things: show what the blocks are
+        // (lava is not water, and the drop between sky islands is neither).
+        if (field.block && (kind === "rough" || kind === "water" || kind === "cliff")) {
+          const blockKind = BLOCK_KINDS[field.block.at(w.x, w.z).type];
+          if (blockKind && (kind !== "water" || blockKind === "b-lava" || blockKind === "b-void")) kind = blockKind;
+        }
+        kinds[j * W + i] = kind;
       }
     }
     const metresPerCell = 4 / this.mapTransform.scale;
@@ -203,7 +241,7 @@ export class GolfMinimap {
         // light from the upper left: slopes facing it are lighter, those facing away darker
         const hl = heights[j * W + Math.max(0, i - 1)], hr = heights[j * W + Math.min(W - 1, i + 1)];
         const hu = heights[Math.max(0, j - 1) * W + i], hd = heights[Math.min(H - 1, j + 1) * W + i];
-        const shade = kinds[k] === "water" ? 1 : Math.max(0.62, Math.min(1.38, 1 + ((hr - hl) + (hd - hu)) / metresPerCell * -0.9));
+        const shade = kinds[k] === "water" || kinds[k] === "b-lava" || kinds[k] === "b-void" ? 1 : Math.max(0.62, Math.min(1.38, 1 + ((hr - hl) + (hd - hu)) / metresPerCell * -0.9));
         img.data[k * 4] = Math.min(255, col[0] * shade);
         img.data[k * 4 + 1] = Math.min(255, col[1] * shade);
         img.data[k * 4 + 2] = Math.min(255, col[2] * shade);

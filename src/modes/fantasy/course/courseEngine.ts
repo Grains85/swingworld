@@ -327,7 +327,7 @@ export class FantasyCourseMode implements GameMode {
       onExitMenu: () => (this.ctx.leave ? this.ctx.leave() : this.ctx.enterWorld()),
       onMulligan: () => this.takeMulligan(),
       onRangeMode: cfg.id === "robot-golf" ? () => this.ctx.switchMode("train") : undefined,
-      onSetVisualStyle: (style) => this.switchVisualStyle(style),
+      onSetVisualStyle: isBlockTheme(cfg.id) ? undefined : (style) => this.switchVisualStyle(style),
       onSetSeason: (season) => this.switchSeason(season),
       onNudgeAim: (dir) => this.nudgeAim(dir),
       onAimToPin: () => this.resetAimToPin(),
