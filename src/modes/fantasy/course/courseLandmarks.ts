@@ -38,6 +38,8 @@ export function buildAaaSignatureLandmark(
   kind: SignatureLandmarkKind,
   disposables: { dispose(): void }[],
   updaters: ((t: number) => void)[],
+  /** Built for the Realistic look: a landmark that has a true-to-life build is given it. */
+  realisticLook = false,
 ): void {
   const gx = field.hole.greenPos[0];
   const gz = field.hole.greenPos[1];
@@ -185,6 +187,130 @@ export function buildAaaSignatureLandmark(
       for (let i = 0; i < pennants.length; i++) {
         pennants[i].rotation.y = Math.sin(t * 3.2 + i) * 0.25;
       }
+    });
+    return;
+  }
+
+  if (kind === "windmill" && realisticLook) {
+    // A tower mill as it stands in the field: whitewashed render, weathered and stained towards the
+    // ground, on a fieldstone plinth; a tarred boat cap; a timber stage with a rail; and four
+    // lattice sails without their cloth. (In the Realistic look the toy mill of the drawn looks,
+    // with its brick lines, glowing window and plank sails, stood out of the picture.)
+    const g = new THREE.Group();
+    const lx = gx + side * 28;
+    const lz = gz - 36;
+    const ly = field.sampleHeight(lx, lz);
+    g.position.set(lx, ly - 0.8, lz);
+    g.rotation.y = -side * 0.42;
+
+    const hash = (n: number): number => {
+      const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    // tower: a tapered drum with a slight batter, vertex-coloured (rain streaks, damp at the foot)
+    const bodyGeo = new THREE.CylinderGeometry(2.35, 3.9, 13.2, 28, 14, true);
+    {
+      const pos = bodyGeo.attributes.position as THREE.BufferAttribute;
+      const col = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i) / 13.2 + 0.5; // 0 at the foot, 1 under the cap
+        const ang = Math.atan2(pos.getZ(i), pos.getX(i));
+        const streak = hash(Math.round(ang * 9)) * 0.5 + hash(Math.round(ang * 23) + 7) * 0.5;
+        const damp = Math.pow(1 - y, 3) * 0.3;
+        const underCap = Math.pow(y, 6) * 0.12;
+        const v = 0.6 - damp * 0.8 - underCap - streak * 0.08 * (0.4 + 0.6 * (1 - y));
+        col[i * 3] = v;
+        col[i * 3 + 1] = v * 0.985;
+        col[i * 3 + 2] = v * (0.95 - damp * 0.25);
+      }
+      bodyGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    }
+    const renderMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.93 });
+    const plinthMat = new THREE.MeshStandardMaterial({ color: 0x77736a, roughness: 0.96 });
+    const timberMat = new THREE.MeshStandardMaterial({ color: 0x4d3f31, roughness: 0.88 });
+    const tarMat = new THREE.MeshStandardMaterial({ color: 0x2c2a27, roughness: 0.84 });
+    const sailMat = new THREE.MeshStandardMaterial({ color: 0x6f6252, roughness: 0.86 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1a2129, roughness: 0.18, metalness: 0.0 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xd9d6cd, roughness: 0.8 });
+    const plinthGeo = new THREE.CylinderGeometry(4.0, 4.25, 1.5, 28);
+    const deckGeo = new THREE.CylinderGeometry(5.1, 5.1, 0.22, 28);
+    const postGeo = new THREE.BoxGeometry(0.1, 1.05, 0.1);
+    const railGeo = new THREE.TorusGeometry(5.0, 0.05, 6, 40);
+    const strutGeo = new THREE.BoxGeometry(0.14, 2.4, 0.14);
+    // boat cap: a dome drawn out fore and aft, tarred
+    const capGeo = new THREE.SphereGeometry(2.75, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    capGeo.scale(1, 0.95, 1.22);
+    const capRimGeo = new THREE.CylinderGeometry(2.8, 2.6, 0.35, 24);
+    const shaftGeo = new THREE.CylinderGeometry(0.22, 0.22, 1.6, 10);
+    shaftGeo.rotateX(Math.PI / 2);
+    const whipGeo = new THREE.BoxGeometry(0.2, 8.4, 0.16);
+    const sailRailGeo = new THREE.BoxGeometry(0.07, 6.6, 0.07);
+    const sailBarGeo = new THREE.BoxGeometry(1.75, 0.06, 0.06);
+    const doorGeo = new THREE.BoxGeometry(1.25, 2.3, 0.16);
+    const winGeo = new THREE.BoxGeometry(0.62, 0.86, 0.1);
+    const winTrimGeo = new THREE.BoxGeometry(0.78, 1.02, 0.07);
+    disposables.push(
+      renderMat, plinthMat, timberMat, tarMat, sailMat, glassMat, trimMat,
+      bodyGeo, plinthGeo, deckGeo, postGeo, railGeo, strutGeo, capGeo, capRimGeo, shaftGeo, whipGeo, sailRailGeo, sailBarGeo, doorGeo, winGeo, winTrimGeo,
+    );
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, into: THREE.Object3D = g): THREE.Mesh => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      into.add(mesh);
+      return mesh;
+    };
+    add(plinthGeo, plinthMat, 0, 0.75, 0);
+    add(bodyGeo, renderMat, 0, 8.1, 0);
+    // stage with its rail, carried on raking struts
+    const stageY = 4.6;
+    add(deckGeo, timberMat, 0, stageY, 0);
+    const rail = add(railGeo, timberMat, 0, stageY + 1.05, 0);
+    rail.rotation.x = Math.PI / 2;
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      add(postGeo, timberMat, Math.cos(a) * 5.0, stageY + 0.55, Math.sin(a) * 5.0);
+      if (i % 2 === 0) {
+        const strut = add(strutGeo, timberMat, Math.cos(a) * 4.35, stageY - 1.0, Math.sin(a) * 4.35);
+        strut.rotation.y = -a;
+        strut.rotation.z = -0.62;
+      }
+    }
+    // the tower's radius at a height above the group's origin
+    const radiusAt = (y: number): number => 3.9 + (2.35 - 3.9) * Math.min(1, Math.max(0, (y - 1.5) / 13.2));
+    const onWall = (geo: THREE.BufferGeometry, mat: THREE.Material, a: number, y: number, out: number): void => {
+      const r = radiusAt(y) + out;
+      const mesh = add(geo, mat, Math.sin(a) * r, y, Math.cos(a) * r);
+      mesh.rotation.order = "YXZ";
+      mesh.rotation.y = a;
+      mesh.rotation.x = -0.117; // the wall's batter
+    };
+    onWall(doorGeo, timberMat, 1.25, 2.6, -0.02);
+    for (const [a, y] of [[0.5, 7.4], [-2.1, 7.0], [2.4, 10.6], [-0.7, 11.0]] as const) {
+      onWall(winTrimGeo, trimMat, a, y, -0.01);
+      onWall(winGeo, glassMat, a, y, 0.02);
+    }
+    add(capRimGeo, tarMat, 0, 14.75, 0);
+    add(capGeo, tarMat, 0, 14.9, 0);
+
+    const rotor = new THREE.Group();
+    rotor.position.set(0, 15.5, 3.0);
+    add(shaftGeo, timberMat, 0, 0, -0.6, rotor);
+    for (let i = 0; i < 4; i++) {
+      const arm = new THREE.Group();
+      arm.rotation.z = (i * Math.PI) / 2;
+      add(whipGeo, timberMat, 0, 4.2, 0, arm);
+      // the sail frame trails the whip: two rails and its bars
+      add(sailRailGeo, sailMat, 0.9, 4.9, 0.02, arm);
+      add(sailRailGeo, sailMat, 1.75, 4.9, 0.02, arm);
+      for (let k = 0; k < 11; k++) add(sailBarGeo, sailMat, 0.88, 1.75 + k * 0.63, 0.02, arm);
+      rotor.add(arm);
+    }
+    g.add(rotor);
+    parent.add(g);
+    updaters.push((t) => {
+      rotor.rotation.z = t * 0.34;
     });
     return;
   }

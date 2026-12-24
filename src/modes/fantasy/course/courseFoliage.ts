@@ -260,7 +260,7 @@ export function buildCourseFoliage(
       theme === "galekin-minecraft"
         ? (hole.signatureLandmark ?? "galekin-keep")
         : (hole.signatureLandmark ?? defaultLandmarkForTheme(theme, hole.holeNumber));
-    buildAaaSignatureLandmark(group, field, landmark, disposables, updaters);
+    buildAaaSignatureLandmark(group, field, landmark, disposables, updaters, true);
     if (theme === "magic-golf" || theme === "space-hop" || theme === "candy-land") {
       buildAmbientParticles(group, field, theme, rng, disposables, updaters);
     }
