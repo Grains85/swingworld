@@ -2147,6 +2147,183 @@ function buildRealisticGingerbread(g: THREE.Group, disposables: { dispose(): voi
 }
 
 /**
+ * The base beside the green as one would be built on a moon: a geodesic dome of glass in a frame
+ * of struts on a ring wall of cast regolith, a garden under lamps inside it, an airlock tunnel
+ * with its hatch and lights, solar arrays of cells on trussed masts turned to the sun, a dish on a
+ * mast, and marker lights round the pad. Built into `g` (the hatch towards +z), for the Realistic
+ * look.
+ */
+function buildRealisticMoonBase(g: THREE.Group, disposables: { dispose(): void }[]): void {
+  const R = 9.6;
+  const WALL = 2.4;
+  const DEEP = 4;
+  const own = <T extends THREE.BufferGeometry>(geo: T): T => {
+    disposables.push(geo);
+    return geo;
+  };
+  // cast panels: seams, a number of shades, dust in the corners
+  const panelTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    for (let j = 0; j < 2; j++) {
+      for (let i = 0; i < 4; i++) {
+        const v = 150 + rnd() * 40;
+        ctx.fillStyle = `rgb(${v},${v},${v + 4})`;
+        ctx.fillRect(i * 64, j * 128, 64, 128);
+        ctx.strokeStyle = "rgba(30,32,36,0.8)";
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(i * 64 + 1.5, j * 128 + 1.5, 61, 125);
+        for (const [bx, by] of [[8, 8], [56, 8], [8, 120], [56, 120]]) {
+          ctx.fillStyle = "rgba(40,42,46,0.8)";
+          ctx.beginPath();
+          ctx.arc(i * 64 + bx, j * 128 + by, 2.2, 0, 6.3);
+          ctx.fill();
+        }
+      }
+    }
+    for (let k = 0; k < 500; k++) {
+      ctx.fillStyle = "rgba(40,40,44,0.18)";
+      ctx.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2, 1 + rnd() * 2);
+    }
+  }, 4051);
+  // solar cells: dark blue squares between silver bus bars
+  const cellTex = landmarkCanvasTexture(256, 128, (ctx, rnd) => {
+    ctx.fillStyle = "#a9afb6";
+    ctx.fillRect(0, 0, 256, 128);
+    for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < 8; i++) {
+        const v = rnd() * 14;
+        ctx.fillStyle = `rgb(${10 + v},${22 + v},${62 + v * 2})`;
+        ctx.fillRect(i * 32 + 1.5, j * 32 + 1.5, 29, 29);
+        ctx.fillStyle = "rgba(150,170,210,0.35)";
+        ctx.fillRect(i * 32 + 10, j * 32 + 1.5, 0.8, 29);
+        ctx.fillRect(i * 32 + 21, j * 32 + 1.5, 0.8, 29);
+      }
+    }
+  }, 4057);
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xb9bcc2, map: panelTex ?? undefined, roughness: 0.7, metalness: 0.25 });
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0xc8ccd2, roughness: 0.45, metalness: 0.6 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x24282e, roughness: 0.5, metalness: 0.6 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x9fc4d8, emissive: 0x16303c, emissiveIntensity: 0.5, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide });
+  const strutMat = new THREE.LineBasicMaterial({ color: 0xc9d2da });
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x3a3028, roughness: 1 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x245a22, emissive: 0x0e2c0c, emissiveIntensity: 0.5, roughness: 0.8 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x3a2038, emissive: 0xff9ae0, emissiveIntensity: 3 });
+  const amberMat = new THREE.MeshStandardMaterial({ color: 0x3a2a08, emissive: 0xffb020, emissiveIntensity: 3 });
+  const cellMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: cellTex ?? undefined, roughness: 0.2, metalness: 0.5, emissive: 0x0a1630, emissiveIntensity: 0.6 });
+  disposables.push(wallMat, hullMat, darkMat, glassMat, strutMat, soilMat, leafMat, lampMat, amberMat, cellMat);
+  for (const t of [panelTex, cellTex]) if (t) disposables.push(t);
+  const parts = new THREE.Group();
+  g.add(parts);
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = parts): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  const box = (w: number, h: number, d: number): THREE.BoxGeometry => own(new THREE.BoxGeometry(w, h, d));
+  const beam = (a: number[], b: number[], r: number, mat: THREE.Material): void => {
+    const va = new THREE.Vector3(a[0], a[1], a[2]), vb = new THREE.Vector3(b[0], b[1], b[2]);
+    const m = add(own(new THREE.CylinderGeometry(r, r, va.distanceTo(vb), 6)), mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), vb.sub(va).normalize());
+  };
+
+  // ring wall, carried into the ground, a walkway lip round its head
+  const ring = own(new THREE.CylinderGeometry(R + 0.9, R + 1.5, WALL + DEEP, 40, 1, true));
+  {
+    const uvA = ring.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 6, uvA.getY(i) * 1.6);
+  }
+  add(ring, wallMat, 0, (WALL - DEEP) / 2, 0);
+  const lip = add(own(new THREE.RingGeometry(R - 0.1, R + 1.0, 40)), hullMat, 0, WALL, 0);
+  lip.rotation.x = -Math.PI / 2;
+  const floor = add(own(new THREE.CircleGeometry(R, 40)), soilMat, 0, WALL - 0.5, 0);
+  floor.rotation.x = -Math.PI / 2;
+  // the garden: beds of plants, a few small trees, lamps on stalks over them
+  for (let k = 0; k < 22; k++) {
+    const a = k * 2.39996;
+    const r = 1.2 + (k / 22) * (R - 2.6);
+    const sz = 0.8 + ((k * 7) % 5) * 0.22;
+    const bush = add(own(new THREE.IcosahedronGeometry(sz, 1)), leafMat, Math.cos(a) * r, WALL - 0.5 + sz * 0.6, Math.sin(a) * r);
+    bush.scale.y = k % 4 === 0 ? 2.2 : 0.8;
+  }
+  for (let k = 0; k < 5; k++) {
+    const a = (k / 5) * Math.PI * 2 + 0.4;
+    add(own(new THREE.CylinderGeometry(0.04, 0.04, 4.6, 6)), darkMat, Math.cos(a) * 4.4, WALL + 1.8, Math.sin(a) * 4.4);
+    add(box(1.4, 0.1, 0.5), lampMat, Math.cos(a) * 4.4, WALL + 4.1, Math.sin(a) * 4.4).rotation.y = -a;
+  }
+  // airlock: a tunnel out of the ring wall towards the tee, a hatch, a light over it, steps down
+  const tunnel = own(new THREE.CylinderGeometry(1.9, 1.9, 6.5, 20, 1, false, 0, Math.PI));
+  tunnel.rotateZ(Math.PI / 2);
+  tunnel.rotateY(Math.PI / 2);
+  add(tunnel, hullMat, 0, 0.2, R + 3.2);
+  add(box(3.8, DEEP + 0.4, 6.5), wallMat, 0, 0.2 - (DEEP + 0.4) / 2, R + 3.2);
+  for (const z of [R + 1.2, R + 3.2, R + 5.2]) {
+    const hoop = add(own(new THREE.TorusGeometry(1.95, 0.12, 6, 20, Math.PI)), darkMat, 0, 0.2, z);
+    hoop.rotation.y = 0;
+  }
+  const hatch = add(own(new THREE.CircleGeometry(1.25, 20)), darkMat, 0, 1.15, R + 6.47);
+  hatch.scale.y = 0.9;
+  const hatchRim = add(own(new THREE.TorusGeometry(1.3, 0.1, 6, 24)), hullMat, 0, 1.15, R + 6.47);
+  hatchRim.scale.y = 0.9;
+  add(box(0.5, 0.18, 0.12), amberMat, 0, 2.5, R + 6.5);
+  for (let k = 0; k < 3; k++) add(box(3.0, 0.2, 0.5), hullMat, 0, 0.1 - k * 0.2, R + 6.75 + k * 0.5);
+  // solar arrays: three panels a side on a trussed mast, tilted up to the sun
+  for (const sgn of [-1, 1]) {
+    const mx = sgn * (R + 7.5);
+    beam([mx, -DEEP, 0], [mx, 7.2, 0], 0.16, hullMat);
+    beam([mx - 1.2, 0, 0], [mx, 3.5, 0], 0.06, darkMat);
+    beam([mx + 1.2, 0, 0], [mx, 3.5, 0], 0.06, darkMat);
+    beam([mx, 0, -1.2], [mx, 3.5, 0], 0.06, darkMat);
+    beam([mx, 0, 1.2], [mx, 3.5, 0], 0.06, darkMat);
+    const wing = new THREE.Group();
+    wing.position.set(mx, 7.2, 0);
+    wing.rotation.set(-0.5, sgn * 0.25, 0);
+    parts.add(wing);
+    add(box(0.14, 0.14, 12.4), darkMat, 0, -0.12, 0, wing);
+    for (let k = -1; k <= 1; k++) {
+      const pan = box(5.6, 0.08, 3.9);
+      const uvA = pan.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 2, uvA.getY(i) * 2);
+      add(pan, cellMat, 0, 0, k * 4.1, wing);
+    }
+  }
+  // a dish on its mast behind the dome; marker lights round the pad
+  beam([-4, -DEEP, -R - 4.5], [-4, 8.5, -R - 4.5], 0.14, hullMat);
+  const dish = own(new THREE.SphereGeometry(2.4, 20, 8, 0, Math.PI * 2, 0, 0.7));
+  dish.rotateX(Math.PI);
+  dish.translate(0, 2.4, 0);
+  const dishMesh = add(dish, hullMat, -4, 8.4, -R - 4.5);
+  dishMesh.rotation.set(0.9, 0.6, 0);
+  (dishMesh.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  for (let k = 0; k < 10; k++) {
+    const a = (k / 10) * Math.PI * 2 + 0.31;
+    add(own(new THREE.CylinderGeometry(0.05, 0.05, 1.1, 6)), darkMat, Math.cos(a) * (R + 3.6), 0.4, Math.sin(a) * (R + 3.6));
+    add(own(new THREE.SphereGeometry(0.16, 8, 6)), amberMat, Math.cos(a) * (R + 3.6), 1.0, Math.sin(a) * (R + 3.6));
+  }
+  mergeLandmarkParts(parts, disposables);
+
+  // the dome: glass, and the frame of struts that holds it (the edges of a geodesic sphere, its upper half)
+  const glass = new THREE.Mesh(own(new THREE.SphereGeometry(R, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2)), glassMat);
+  glass.position.y = WALL;
+  glass.renderOrder = 2;
+  g.add(glass);
+  const ico = new THREE.IcosahedronGeometry(R + 0.03, 3);
+  const edges = new THREE.EdgesGeometry(ico, 0.01);
+  ico.dispose();
+  const ep = edges.attributes.position as THREE.BufferAttribute;
+  const kept: number[] = [];
+  for (let i = 0; i < ep.count; i += 2) {
+    if (ep.getY(i) < -0.05 || ep.getY(i + 1) < -0.05) continue;
+    kept.push(ep.getX(i), ep.getY(i), ep.getZ(i), ep.getX(i + 1), ep.getY(i + 1), ep.getZ(i + 1));
+  }
+  edges.dispose();
+  const frameGeo = new THREE.BufferGeometry();
+  frameGeo.setAttribute("position", new THREE.Float32BufferAttribute(kept, 3));
+  const frame = new THREE.LineSegments(own(frameGeo), strutMat);
+  frame.position.y = WALL;
+  g.add(frame);
+}
+
+/**
  * The stable behind the green as one stands on a Swedish farm: a long timber building on a granite
  * footing, its upright boards painted Falu red and weathered, white corner boards, bargeboards and
  * window frames with glazing bars, double doors with white bracing, a loft hatch in the gable under
@@ -3165,6 +3342,14 @@ export function buildAaaSignatureLandmark(
     const dz = gz - 36;
     const dy = field.sampleHeight(dx, dz);
     domeG.position.set(dx, dy - 0.5, dz);
+    if (realisticLook) {
+      buildRealisticMoonBase(domeG, disposables);
+      parent.add(domeG);
+      updaters.push((t) => {
+        planet.rotation.y = t * 0.04;
+      });
+      return;
+    }
 
     const baseGeo = new THREE.CylinderGeometry(10.5, 11.5, 2.2, 16);
     const baseMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.32 });
