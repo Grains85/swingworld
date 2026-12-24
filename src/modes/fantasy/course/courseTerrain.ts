@@ -554,6 +554,16 @@ export class CourseField {
       // Authentic wide-open Scottish links: low rolling coastal dunes, zero corridor walls
       const duneWave = 0.5 + 0.5 * fbm2(x * 0.28, z * 0.28, this.seed + 4.3);
       h += roughBlend * (duneWave * Math.min(4.2, this.hole.hillAmplitude * 0.42) + smoothstep(halfFw + 45, halfFw + 95, cl.dist) * 2.4);
+      // Links land is rumpled right up to the mown grass: hummocks and dune ridges begin just
+      // beyond the first cut (the corridor's floor is not a lawn), never across the line of play.
+      if (this.shape) {
+        const hummocks = smoothstep(9, 30, this.fairwaySd(x, z, cl)) * smoothstep(10, 30, cl.dist);
+        if (hummocks > 0) {
+          const ridge = 1 - Math.abs(fbm2(x * 0.052, z * 0.052, this.seed + 8.8));
+          const knuckle = 0.5 + 0.5 * fbm2(x * 0.17, z * 0.17, this.seed + 6.1);
+          h += hummocks * (ridge * ridge * 3.3 + knuckle * 1.3 + duneWave * 0.9 - 0.8);
+        }
+      }
     } else if (tl === "open-meadow") {
       // Wide sunlit Swedish pasture / suburban lawn: open sky, soft distant rolling hills
       const gentle = 0.5 + 0.5 * fbm2(x * 0.22, z * 0.22, this.seed + 1.9);

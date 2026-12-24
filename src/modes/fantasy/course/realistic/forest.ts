@@ -67,6 +67,8 @@ export type ForestInstance = {
   tint: THREE.Color;
   /** 0 = keep the scanned green, 1 = fully recoloured */
   tintAmount: number;
+  /** Drawn this many times farther off than its kind usually is (gorse on a links: the low bushes are the whole landscape there). */
+  reach?: number;
 };
 
 // ---------------------------------------------------------------------------
@@ -900,14 +902,15 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
         const i = vg.order[k];
         const inst = vg.instances[i];
         const d = vg.dist[i];
-        if (d > def.maxDist) {
+        const reach = inst.reach ?? 1;
+        if (d > def.maxDist * reach) {
           vg.lod[i] = -1;
           vg.fade[i] = 1;
           continue;
         }
         const sizeBias = (inst.scale / 3.4) * realisticView.lodScale;
         const t0 = def.lodDist[0] * sizeBias;
-        const t1 = def.lodDist[1] * sizeBias;
+        const t1 = def.lodDist[1] * sizeBias * reach;
         const cur = vg.lod[i];
         let want: number;
         if (cur < 0 || snap) want = d < t0 ? 0 : d < t1 ? 1 : 2;

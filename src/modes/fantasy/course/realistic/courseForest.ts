@@ -43,7 +43,7 @@ const AUTUMN: Record<"oak" | "maple" | "birch", THREE.Color[]> = {
 const SUMMER_GREEN = [C(0.04, 0.086, 0.018), C(0.052, 0.098, 0.02), C(0.034, 0.074, 0.02), C(0.06, 0.104, 0.02)];
 const SPRUCE_GREEN = [C(0.026, 0.058, 0.018), C(0.034, 0.068, 0.02), C(0.022, 0.05, 0.018)];
 const SHRUB_AUTUMN = [C(0.2, 0.14, 0.025), C(0.19, 0.06, 0.018), C(0.09, 0.1, 0.026), C(0.15, 0.085, 0.022), C(0.24, 0.18, 0.03)];
-const LINKS_GORSE = [C(0.32, 0.24, 0.035), C(0.22, 0.17, 0.045), C(0.15, 0.14, 0.05), C(0.24, 0.12, 0.16)];
+const LINKS_GORSE = [C(0.05, 0.1, 0.025), C(0.07, 0.12, 0.03), C(0.045, 0.085, 0.03), C(0.06, 0.1, 0.03), C(0.4, 0.31, 0.02), C(0.34, 0.28, 0.03), C(0.42, 0.33, 0.025), C(0.2, 0.1, 0.13)];
 const CYPRESS_GREEN = [C(0.024, 0.064, 0.026), C(0.032, 0.078, 0.03), C(0.02, 0.052, 0.022)];
 
 const SIZE: Record<SpeciesId, [number, number]> = {
@@ -82,14 +82,14 @@ export function populateRealisticForest(
   const cover: { x: number; z: number; radius: number }[] = [];
   const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
 
-  const addTree = (species: SpeciesId, x: number, y: number, z: number, sizeT: number, rotY: number, lean: number, tint: THREE.Color, tintAmount: number): void => {
+  const addTree = (species: SpeciesId, x: number, y: number, z: number, sizeT: number, rotY: number, lean: number, tint: THREE.Color, tintAmount: number, reach?: number): void => {
     const variant = Math.floor(rnd() * speciesVariantCount(species));
     const [h0, h1] = SIZE[species];
     const height = h0 + (h1 - h0) * sizeT;
     const scale = height / speciesNativeHeight(species, variant);
     // the broadleaf trees are full-grown scans whose crown is already narrowed in the asset pipeline
     const slim = species === "oak" ? 0.94 : species === "maple" ? 0.92 : species === "birch" ? 0.95 : 1;
-    instances.push({ species, variant, x, y: y - 0.05 * scale, z, scale, slim: slim * (0.9 + rnd() * 0.22), rotY, lean, tint, tintAmount });
+    instances.push({ species, variant, x, y: y - 0.05 * scale, z, scale, slim: slim * (0.9 + rnd() * 0.22), rotY, lean, tint, tintAmount, reach });
     if (species !== "shrub" && species !== "bush") cover.push({ x, z, radius: height * 0.3 });
   };
 
@@ -99,9 +99,22 @@ export function populateRealisticForest(
   if (useScannedForest) for (const p of placements) {
     if (foliageMode === "links") {
       // Scottish coastal links (St Andrews): open windswept dunes with low golden gorse & heather shrubs, virtually no tall parkland trees!
-      const isLow = rnd() < 0.58;
-      const gorseTint = pick(LINKS_GORSE, rnd());
-      addTree(isLow ? "bush" : "shrub", p.x, p.y, p.z, rnd(), p.rotY, (rnd() - 0.5) * 0.12, gorseTint, 0.85);
+      // Gorse grows in banks, not as single bushes: each stand is a clump of a handful, low ones
+      // round taller ones, most of it dark green and some in yellow flower.
+      const n = 4 + Math.floor(rnd() * 6);
+      for (let k = 0; k < n; k++) {
+        const ang = rnd() * Math.PI * 2;
+        const d = k === 0 ? 0 : Math.sqrt(rnd()) * 7.5;
+        const x = p.x + Math.cos(ang) * d;
+        const z = p.z + Math.sin(ang) * d;
+        ground.metricsAt(x, z, m);
+        if (m.fairwaySd < 11.5 || m.greenNorm < 1.3 || m.bunkerNorm < 1.25 || m.waterNorm < 1.12) continue;
+        if (Math.hypot(x - opts.teePos[0], z - opts.teePos[1]) < 13) continue;
+        const y = ground.heightAt(x, z);
+        if (ground.hasWater && y < ground.waterLevel + 0.2) continue;
+        const isLow = d > 4 || rnd() < 0.45;
+        addTree(isLow ? "bush" : "shrub", x, y, z, rnd() * (isLow ? 1 : 0.45), rnd() * Math.PI * 2, (rnd() - 0.5) * 0.12, pick(LINKS_GORSE, rnd()), 0.85, isLow ? 5 : 3);
+      }
       continue;
     }
     if (foliageMode === "coastal-cypress") {

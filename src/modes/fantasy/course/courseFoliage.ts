@@ -144,8 +144,9 @@ function allowsTreeAt(
   switch (layout) {
     case "open-links":
       // Treeless Scottish links in cartoon mode; only sparse far-out gorse in realistic mode
+      // (gorse stands in clumps from just beyond the first cut: it is what a links hole is framed with)
       if (!isRealistic) return false;
-      return cl.dist > halfFw + 14 && cluster > 0.56;
+      return field.fairwaySd(x, z, cl) > 13 && cluster > 0.44;
     case "coastal-cliff-right":
       if (side > -2 && cl.t < 0.92) return false; // keep right ocean cliff 100% open
       return cl.dist > halfFw + 8.5 && cluster > 0.44;
@@ -1843,7 +1844,7 @@ function buildRealisticCourseFoliage(
     if (surf !== "rough" && surf !== "cliff") return false;
     if (Math.hypot(x - teeX, z - teeZ) < minTeeDist) return false;
     const cl = field.closestOnCenterline(x, z);
-    if (cl.dist < hole.fairwayWidth * 0.5 + minFwMargin) return false;
+    if (field.layout.foliage !== "open-links" && cl.dist < hole.fairwayWidth * 0.5 + minFwMargin) return false;
     if (field.greenNormDist(x, z) < 1.28) return false;
     if (!allowsTreeAt(x, z, field, true)) return false;
     const y = field.sampleHeight(x, z);
@@ -1858,7 +1859,7 @@ function buildRealisticCourseFoliage(
       const ang = (i / bankCount) * Math.PI * 2 + (rng() - 0.5) * 0.12;
       // 3 dense bands: right at water's edge (1.03..1.16), mid-bank (1.16..1.45), upper slope (1.45..1.95)
       const band = i % 3;
-      const distMult = band === 0 ? 1.03 + rng() * 0.13 : band === 1 ? 1.15 + rng() * 0.30 : 1.42 + rng() * 0.55;
+      const distMult = band === 0 ? 1.1 + rng() * 0.13 : band === 1 ? 1.2 + rng() * 0.3 : 1.42 + rng() * 0.55;
       const rot = wh.rot ?? 0;
       const lx = Math.cos(ang) * wh.rx * distMult;
       const lz = Math.sin(ang) * wh.rz * distMult;
@@ -1873,8 +1874,9 @@ function buildRealisticCourseFoliage(
       if (Math.hypot(x - teeX, z - teeZ) < 13.0) continue;
       if (field.greenNormDist(x, z) < 1.25) continue;
       const rawY = field.sampleHeight(x, z);
-      if (rawY < field.waterLevel - 0.35) continue;
-      const y = Math.max(field.waterLevel + 0.06, rawY);
+      // (on the bank, not in the pond: a trunk standing in the water reads as a mistake from across the hole)
+      if (rawY < field.waterLevel + 0.22) continue;
+      const y = rawY;
       trees.push({
         x,
         y,
