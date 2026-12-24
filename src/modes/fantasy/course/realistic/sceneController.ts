@@ -211,7 +211,8 @@ export class RealisticSceneController {
    * Time of day (Round Settings). Each hour has a captured sky of its own (see REALISTIC_SKIES);
    * this puts that sky up, with its own sun and sky light, and moves the sun around the hole:
    *   morning   - fair-weather cumulus, sun to the side and a little ahead, cool clear light
-   *   afternoon - a clear sky, sun over the player's shoulder, the hole front-lit
+   *   afternoon - a clear sky, sun behind the player and well to the side: the hole is lit, and
+   *               every tree and every swell in the ground has a lit side and a shaded one
    *   evening   - a low golden sun under lit cloud, over the player's shoulder
    * Call before setSunFromHeading.
    */
@@ -219,12 +220,14 @@ export class RealisticSceneController {
     this.timeOfDay = time;
     // Evening is the golden hour: the sun low over the player's shoulder, so every tree lays a long
     // shadow across the fairway and every swell in the ground has a lit side and a shaded one.
-    this.sunOffAxis = time === "morning" ? 1.5 : time === "evening" ? 2.05 : 2.5;
+    // (the afternoon's sun stood almost straight behind the player, 2.5: lit square on from the
+    //  camera a wood is a flat green wall and a bank has no form)
+    this.sunOffAxis = time === "morning" ? 1.5 : time === "evening" ? 2.05 : 2.2;
     this.sunElevation = time === "evening" ? 0.2 : time === "morning" ? 0.42 : null;
     // (the evening's own sun is golden and the morning's sky cool: the camera's grade only leans the
     //  same way a little, where it used to have to paint the hour onto one afternoon sky)
     if (time === "morning") this.frame.whiteBalance.setRGB(0.99, 1.0, 1.03);
-    else if (time === "evening") this.frame.whiteBalance.setRGB(1.03, 1.0, 0.95);
+    else if (time === "evening") this.frame.whiteBalance.setRGB(1.07, 1.0, 0.9);
     else this.frame.whiteBalance.setRGB(1, 1, 1);
     this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (time === "evening" ? 1.08 : 1) * realisticSkyExposure(this.skyId);
     this.frame.contrast = DEFAULT_REALISTIC_FRAME.contrast * (time === "evening" ? 1.05 : 1);
@@ -259,8 +262,11 @@ export class RealisticSceneController {
     // little on the clear afternoon and under the evening's high cloud. (Space has none.)
     const morning = this.timeOfDay === "morning";
     this.frame.cloudCover = morning ? 0.45 : DEFAULT_REALISTIC_FRAME.cloudCover;
-    this.frame.cloudShade = s.mode === "space" ? 0 : morning ? 0.7 : this.timeOfDay === "evening" ? 0.55 : DEFAULT_REALISTIC_FRAME.cloudShade;
+    this.frame.cloudShade = s.mode === "space" ? 0 : morning ? 0.7 : this.timeOfDay === "evening" ? 0.3 : DEFAULT_REALISTIC_FRAME.cloudShade;
     if (golden) {
+      // The golden hour is golden through and through: the low sun lights the air itself, so the
+      // veil between the eye and a wood is warm too, not the thin blue of midday air.
+      if (!s.hazeSpectrum) this.frame.hazeSpectrum.set(0.78, 0.8, 0.84);
       // warm haze hanging in the distance, a sky that has begun to turn, and cooler, weaker fill light
       // so the shaded side of a hill stays shaded
       this.frame.fogColor.lerp(GOLDEN_HAZE, 0.28);
@@ -279,7 +285,7 @@ export class RealisticSceneController {
       // (under the evening's low sun most of what reaches the shade has come off lit ground and
       //  trees: with the bounce turned down, as it was for the tinted afternoon sky, a fairway in
       //  shadow went black)
-      this.bounce.intensity = s.bounceIntensity * (golden ? 1.3 : 1);
+      this.bounce.intensity = s.bounceIntensity * (golden ? 1.6 : 1);
     }
   }
 
