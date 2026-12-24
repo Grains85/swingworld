@@ -2859,14 +2859,14 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 .gf-turn {
   position: fixed;
   left: 50%;
-  top: 72px;
+  top: 116px; /* under the call-out, also when that runs to two lines */
   transform: translate(-50%, -8px);
   opacity: 0;
   padding: 8px 20px;
   border-radius: 2px;
   background: rgba(16, 27, 38, 0.92);
   border: 2px solid rgba(30, 136, 229, 0.7);
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #ffffff;
