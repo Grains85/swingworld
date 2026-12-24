@@ -68,6 +68,158 @@ function mergeLandmarkParts(root: THREE.Object3D, disposables: { dispose(): void
   }
 }
 
+
+/**
+ * The clubhouse behind a links green as it stands there: a two-storey block of weathered buff
+ * sandstone on a plinth, with a string course and cornice of dressed stone, sash windows in stone
+ * surrounds, a gabled entrance bay with a clock, a hipped slate roof and its chimney stacks.
+ * Built into `g` (front towards +z), for the Realistic look.
+ */
+function buildRealisticClubhouse(g: THREE.Group, disposables: { dispose(): void }[]): void {
+  const hash = (x: number, y: number, z: number): number => {
+    const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  const noise = (x: number, y: number, z: number): number => {
+    const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    const fx = x - ix, fy = y - iy, fz = z - iz;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), uz = fz * fz * (3 - 2 * fz);
+    const l = (a: number, b: number, t: number): number => a + (b - a) * t;
+    return l(
+      l(l(hash(ix, iy, iz), hash(ix + 1, iy, iz), ux), l(hash(ix, iy + 1, iz), hash(ix + 1, iy + 1, iz), ux), uy),
+      l(l(hash(ix, iy, iz + 1), hash(ix + 1, iy, iz + 1), ux), l(hash(ix, iy + 1, iz + 1), hash(ix + 1, iy + 1, iz + 1), ux), uy),
+      uz,
+    );
+  };
+  /** A block of ashlar: its faces stained by the weather (damp at the foot, streaked under the eaves, blotched by lichen). */
+  const stoneBlock = (w: number, h: number, d: number): THREE.BufferGeometry => {
+    const geo = new THREE.BoxGeometry(w, h, d, Math.max(2, Math.round(w)), Math.max(2, Math.round(h)), Math.max(2, Math.round(d)));
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const up = y / h + 0.5;
+      const blotch = noise(x * 0.35 + 3, y * 0.5, z * 0.35 + 7) - 0.5;
+      const streak = hash(Math.round(x * 2.1), 0, Math.round(z * 2.1)) - 0.5;
+      const v = 0.215 + blotch * 0.07 - Math.pow(1 - up, 4) * 0.07 - Math.pow(up, 5) * 0.045 + streak * 0.04 * up;
+      col[i * 3] = v * 1.06;
+      col[i * 3 + 1] = v * 0.99;
+      col[i * 3 + 2] = v * 0.84;
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    return geo;
+  };
+  /** A hipped roof over a w x d plan: ridge along x, rising `rise` at 45 degrees on the ends. */
+  const hippedRoof = (w: number, d: number, rise: number): THREE.BufferGeometry => {
+    const hw = w / 2, hd = d / 2, r = Math.max(0.5, hw - hd);
+    const A = [-hw, 0, hd], B = [hw, 0, hd], C = [hw, 0, -hd], D = [-hw, 0, -hd], E = [-r, rise, 0], F = [r, rise, 0];
+    const tris = [A, B, F, A, F, E, C, D, E, C, E, F, B, C, F, D, A, E];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(tris.flat(), 3));
+    geo.computeVertexNormals();
+    return geo;
+  };
+  /** A gable end: a triangle w wide and `rise` high, d deep (ridge along z). */
+  const gable = (w: number, rise: number, d: number): THREE.BufferGeometry => {
+    const hw = w / 2, hd = d / 2;
+    const a = [-hw, 0, hd], b = [hw, 0, hd], c = [0, rise, hd], a2 = [-hw, 0, -hd], b2 = [hw, 0, -hd], c2 = [0, rise, -hd];
+    const tris = [a, b, c, b2, a2, c2, a, c, c2, a, c2, a2, b, b2, c2, b, c2, c];
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(tris.flat(), 3));
+    geo.computeVertexNormals();
+    return geo;
+  };
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.95 });
+  const dressedMat = new THREE.MeshStandardMaterial({ color: 0x8a8170, roughness: 0.9 });
+  const slateMat = new THREE.MeshStandardMaterial({ color: 0x33383d, roughness: 0.82, side: THREE.DoubleSide });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x161c22, roughness: 0.14 });
+  const sashMat = new THREE.MeshStandardMaterial({ color: 0xbdb9ae, roughness: 0.7 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x1c2620, roughness: 0.6 });
+  const potMat = new THREE.MeshStandardMaterial({ color: 0x6d4937, roughness: 0.9 });
+  const clockMat = new THREE.MeshStandardMaterial({ color: 0xcfc9b8, roughness: 0.6 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x232527, roughness: 0.6, metalness: 0.3 });
+  const mainGeo = stoneBlock(34, 11, 14);
+  const bayGeo = stoneBlock(11, 11.6, 3);
+  const stackGeo = stoneBlock(1.7, 3.2, 1.2);
+  const plinthGeo = new THREE.BoxGeometry(34.6, 0.9, 14.6);
+  const bayPlinthGeo = new THREE.BoxGeometry(11.6, 0.9, 3.4);
+  const courseGeo = new THREE.BoxGeometry(34.3, 0.26, 14.3);
+  const bayCourseGeo = new THREE.BoxGeometry(11.3, 0.26, 3.3);
+  const corniceGeo = new THREE.BoxGeometry(35, 0.5, 15);
+  const roofGeo = hippedRoof(35.6, 15.6, 5.2);
+  const gableGeo = gable(11.6, 3.8, 3.4);
+  const surroundGeo = new THREE.BoxGeometry(1.95, 3.5, 0.3);
+  const paneGeo = new THREE.BoxGeometry(1.4, 2.95, 0.14);
+  const barVGeo = new THREE.BoxGeometry(0.07, 2.95, 0.2);
+  const barHGeo = new THREE.BoxGeometry(1.4, 0.09, 0.2);
+  const sillGeo = new THREE.BoxGeometry(2.2, 0.18, 0.5);
+  const doorCaseGeo = new THREE.BoxGeometry(2.6, 4.1, 0.4);
+  const doorGeo = new THREE.BoxGeometry(1.8, 3.4, 0.2);
+  const stepGeo = new THREE.BoxGeometry(4.2, 0.22, 0.6);
+  const potGeo = new THREE.CylinderGeometry(0.17, 0.22, 0.7, 8);
+  const clockGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.12, 24);
+  clockGeo.rotateX(Math.PI / 2);
+  const handGeo = new THREE.BoxGeometry(0.07, 0.7, 0.05);
+  const poleGeo = new THREE.CylinderGeometry(0.06, 0.08, 6.5, 6);
+  disposables.push(
+    stoneMat, dressedMat, slateMat, glassMat, sashMat, doorMat, potMat, clockMat, ironMat,
+    mainGeo, bayGeo, stackGeo, plinthGeo, bayPlinthGeo, courseGeo, bayCourseGeo, corniceGeo, roofGeo, gableGeo, surroundGeo, paneGeo, barVGeo, barHGeo, sillGeo,
+    doorCaseGeo, doorGeo, stepGeo, potGeo, clockGeo, handGeo, poleGeo,
+  );
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = ry;
+    g.add(mesh);
+    return mesh;
+  };
+  add(plinthGeo, dressedMat, 0, 0.45, 0);
+  add(mainGeo, stoneMat, 0, 6.4, 0);
+  add(courseGeo, dressedMat, 0, 6.5, 0);
+  add(corniceGeo, dressedMat, 0, 12.1, 0);
+  add(roofGeo, slateMat, 0, 12.3, 0);
+  // entrance bay under its own gable
+  add(bayPlinthGeo, dressedMat, 0, 0.45, 8.3);
+  add(bayGeo, stoneMat, 0, 6.7, 8.3);
+  add(bayCourseGeo, dressedMat, 0, 6.5, 8.3);
+  add(gableGeo, dressedMat, 0, 12.5, 8.3);
+  add(clockGeo, clockMat, 0, 13.9, 10.02);
+  add(handGeo, ironMat, 0, 14.2, 10.1);
+  add(handGeo, ironMat, 0.22, 13.9, 10.1).rotation.z = Math.PI / 2;
+  add(poleGeo, ironMat, 0, 19.2, 8.3);
+  // a sash window in its stone surround, on a wall whose outer face is at (x, z) turned by ry
+  const sash = (x: number, y: number, z: number, ry: number): void => {
+    const ox = Math.sin(ry), oz = Math.cos(ry);
+    add(surroundGeo, dressedMat, x + ox * 0.02, y, z + oz * 0.02, ry);
+    add(paneGeo, glassMat, x + ox * 0.1, y, z + oz * 0.1, ry);
+    add(barVGeo, sashMat, x + ox * 0.1, y, z + oz * 0.1, ry);
+    add(barHGeo, sashMat, x + ox * 0.1, y, z + oz * 0.1, ry);
+    add(sillGeo, dressedMat, x + ox * 0.12, y - 1.82, z + oz * 0.12, ry);
+  };
+  for (const y of [3.9, 9.3]) {
+    for (const x of [-14.6, -11.2, -7.8, 7.8, 11.2, 14.6]) {
+      sash(x, y, 7, 0);
+      sash(x, y, -7, Math.PI);
+    }
+    for (const z of [-3.6, 3.6]) {
+      sash(17, y, z, Math.PI / 2);
+      sash(-17, y, z, -Math.PI / 2);
+    }
+  }
+  for (const x of [-3.5, 3.5]) sash(x, 3.9, 9.8, 0);
+  for (const x of [-3.5, 0, 3.5]) sash(x, 9.3, 9.8, 0);
+  add(doorCaseGeo, dressedMat, 0, 2.95, 9.82);
+  add(doorGeo, doorMat, 0, 2.6, 9.98);
+  for (let k = 0; k < 3; k++) add(stepGeo, dressedMat, 0, 0.75 - k * 0.22, 10.3 + k * 0.5);
+  // chimney stacks on the ridge, a pair of pots on each
+  for (const x of [-9, -3, 3, 9]) {
+    add(stackGeo, stoneMat, x, 18.2, 0);
+    add(potGeo, potMat, x - 0.4, 20.1, 0);
+    add(potGeo, potMat, x + 0.4, 20.1, 0);
+  }
+  mergeLandmarkParts(g, disposables);
+}
+
 // ---------------------------------------------------------------------------
 // 1. Handcrafted Multi-Part AAA Signature Landmarks (All 7 Courses!)
 // ---------------------------------------------------------------------------
@@ -1566,6 +1718,8 @@ export function buildAaaSignatureLandmark(
     g.position.set(lx, ly - 0.8, lz);
     g.rotation.y = -hdg;
 
+    // (in the Realistic look the clubhouse has its true-to-life build; the block below is the drawn looks' one)
+    if (realisticLook) buildRealisticClubhouse(g, disposables);
     const mainGeo = new THREE.BoxGeometry(34, 11.5, 14);
     const main = new THREE.Mesh(mainGeo, stoneMat);
     main.position.y = 5.75;
@@ -1586,17 +1740,19 @@ export function buildAaaSignatureLandmark(
     const colGeo = new THREE.CylinderGeometry(0.45, 0.52, 7.6, 10);
     const winGeo = new THREE.BoxGeometry(2.1, 3.2, 0.4);
     disposables.push(mainGeo, roofGeo, porticoGeo, pedimentGeo, colGeo, winGeo);
-    g.add(main, roof, portico, pediment);
-    for (const cx of [-4.6, -1.6, 1.6, 4.6]) {
-      const col = new THREE.Mesh(colGeo, trimMat);
-      col.position.set(cx, 4.1, 9.6);
-      g.add(col);
-    }
-    for (const wx of [-12.5, -8.5, 8.5, 12.5]) {
-      for (const wy of [3.6, 8.0]) {
-        const win = new THREE.Mesh(winGeo, winMat);
-        win.position.set(wx, wy, 7.1);
-        g.add(win);
+    if (!realisticLook) {
+      g.add(main, roof, portico, pediment);
+      for (const cx of [-4.6, -1.6, 1.6, 4.6]) {
+        const col = new THREE.Mesh(colGeo, trimMat);
+        col.position.set(cx, 4.1, 9.6);
+        g.add(col);
+      }
+      for (const wx of [-12.5, -8.5, 8.5, 12.5]) {
+        for (const wy of [3.6, 8.0]) {
+          const win = new THREE.Mesh(winGeo, winMat);
+          win.position.set(wx, wy, 7.1);
+          g.add(win);
+        }
       }
     }
     // A low drystone dyke beside the hole, a pitch out from the tee: built in short lengths that each
