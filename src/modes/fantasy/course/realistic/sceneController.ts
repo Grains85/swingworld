@@ -226,11 +226,19 @@ export class RealisticSceneController {
     this.sunElevation = time === "evening" ? 0.2 : time === "morning" ? 0.42 : null;
     // (the evening's own sun is golden and the morning's sky cool: the camera's grade only leans the
     //  same way a little, where it used to have to paint the hour onto one afternoon sky)
-    if (time === "morning") this.frame.whiteBalance.setRGB(0.99, 1.0, 1.03);
-    else if (time === "evening") this.frame.whiteBalance.setRGB(1.07, 1.0, 0.9);
-    else this.frame.whiteBalance.setRGB(1, 1, 1);
+    this.applyHourGrade();
     this.frame.contrast = DEFAULT_REALISTIC_FRAME.contrast * (time === "evening" ? 1.05 : 1);
     this.applyBiome();
+  }
+
+  /** The camera's lean for the hour (white balance). Also applied for the hour a round starts on without choosing one. */
+  private applyHourGrade(): void {
+    const time = this.timeOfDay;
+    if (time === "morning") this.frame.whiteBalance.setRGB(0.99, 1.0, 1.03);
+    else if (time === "evening") this.frame.whiteBalance.setRGB(1.07, 1.0, 0.9);
+    // (under the afternoon's bright, neutral cloud the turf read a cold emerald: a sunlit fairway is
+    //  a yellower green, and film of such a day leans warm)
+    else this.frame.whiteBalance.setRGB(1.04, 1.0, 0.93);
   }
 
   /** Apply per-course biome atmosphere (sky tint / space dome, fog, sun tint, bounce light). */
@@ -254,6 +262,8 @@ export class RealisticSceneController {
     // (set here, not only when the hour is chosen: a round that starts on the hour the controller
     //  was made with never chooses one, and the sky depends on the biome too)
     this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (this.timeOfDay === "evening" ? 1.08 : 1) * realisticSkyExposure(this.skyId);
+    if (s.mode === "space") this.frame.whiteBalance.setRGB(1, 1, 1);
+    else this.applyHourGrade();
     this.frame.fogColor.setRGB(s.fogColor[0], s.fogColor[1], s.fogColor[2]);
     this.frame.fogDensity = s.fogDensity;
     this.frame.fogSunColor.setRGB(s.fogSunColor[0], s.fogSunColor[1], s.fogSunColor[2]);

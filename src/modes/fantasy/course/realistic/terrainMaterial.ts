@@ -228,7 +228,9 @@ const FRAG_MAP = /* glsl */ `
       target = mix(target, fringeCol, wFringe * (1.0 - wFair));
       target = mix(target, uGreenColor, wGreen);
       target = mix(target, mix(uFairwayColor, uGreenColor, 0.35), wTee);
-      target *= 1.0 + 0.07 * mowAway;
+      // (seen low along the cut the two lays differ most: from behind the ball a fairway's stripes are
+      //  bold bands of light and dark; from high above they are the faint ones they were)
+      target *= 1.0 + mix(0.19, 0.07, lookDown) * mowAway;
       target *= vec3(1.0 + (nMacro - 0.5) * 0.22, 1.0 + (nMacro - 0.5) * 0.1, 1.0);
       alb = terrainRetint(alb, mean, target, uRetintStrength);
       nScale = mix(0.75, 0.35, max(wGreen, wTee));
@@ -495,7 +497,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#ifndef REALISTIC_LIP\ngl_FragColor.a = 1.0 - 0.72 * terrUnderGrass;\n#endif")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v18" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v19" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {

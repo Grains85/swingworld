@@ -71,7 +71,7 @@ export const REALISTIC_SKIES: Record<RealisticSkyId, RealisticSkyAsset> = {
     sunDir: [0.59049, 0.68205, 0.43144],
     // (the capture's sun stands in thin cloud and measures as orange as a setting one,
     //  [12.42, 9.74, 5.48]; at this height it is the warm white of the afternoon)
-    sunIrradiance: [10.5, 10.0, 8.7],
+    sunIrradiance: [10.8, 10.0, 8.3],
     skyIrradiance: [3.0889, 3.3767, 3.386],
     horizonColor: [0.9159, 1.022, 0.9516],
     zenithColor: [0.3767, 0.4836, 0.5744],

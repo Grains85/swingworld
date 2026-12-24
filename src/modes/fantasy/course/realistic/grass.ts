@@ -254,7 +254,9 @@ vec3 objectNormal;
   // --- colour (same targets as the terrain splat) ---
   vec2 toCamXZ = uTrueCam.xz - tuftC;
   float mowAway = -mowLay * dot(toCamXZ / max(length(toCamXZ), 1e-3), mowDir);
-  vec3 mownCol = vec3(0.064, 0.103, 0.023) * (1.0 + 0.07 * mowAway);
+  // (as on the ground under them: the two lays of a cut differ most seen low along it)
+  float mowLook = smoothstep(0.14, 0.55, (uTrueCam.y - h) / max(length(uTrueCam - vec3(tuftC.x, h, tuftC.y)), 1.0));
+  vec3 mownCol = vec3(0.064, 0.103, 0.023) * (1.0 + mix(0.19, 0.07, mowLook) * mowAway);
   mownCol = mix(mownCol, vec3(0.067, 0.112, 0.028), wTee);
   vec3 roughCol = mix(vec3(0.044, 0.064, 0.021), vec3(0.052, 0.08, 0.023), wSemi);
   // Where a biome's rough is not green (a sandy shore, red earth, candy) the ground is retinted to
@@ -411,7 +413,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v22-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v23-" + spec.segments;
   return mat;
 }
 
