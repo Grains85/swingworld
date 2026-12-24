@@ -1885,6 +1885,268 @@ function buildRealisticFactory(g: THREE.Group, disposables: { dispose(): void }[
 }
 
 /**
+ * The gingerbread chateau behind the green as a confectioner would build one: walls of baked
+ * gingerbread piped with royal icing, a roof laid thick with icing and tiled with sugar wafers,
+ * icing dripping from the eaves, towers under wafer cones topped with cream and a cherry, windows
+ * of boiled sugar, a chocolate door between candy canes, gumdrops along the foot, and the big
+ * swirled lollipops in front. Built into `g` (front towards +z), for the Realistic look.
+ */
+function buildRealisticGingerbread(g: THREE.Group, disposables: { dispose(): void }[]): void {
+  const FOOT = 1.2;
+  const DEEP = 4;
+  const W = 15;
+  const D = 11;
+  const WALL = 9.2;
+  const RISE = 5.6;
+  const eave = FOOT + WALL;
+  // gingerbread: baked brown, darker where it caught the oven, pitted, dusted
+  const breadTex = landmarkCanvasTexture(256, 256, (ctx, rnd) => {
+    ctx.fillStyle = "#9a5a2c";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let k = 0; k < 120; k++) {
+      const x = rnd() * 256, y = rnd() * 256, r = 10 + rnd() * 36;
+      const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, rnd() < 0.5 ? "rgba(70,34,12,0.28)" : "rgba(190,130,70,0.22)");
+      gr.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let k = 0; k < 1800; k++) {
+      ctx.fillStyle = rnd() < 0.6 ? "rgba(50,24,8,0.4)" : "rgba(230,190,140,0.3)";
+      ctx.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 1.6, 1 + rnd() * 1.6);
+    }
+  }, 6661);
+  // a wafer cone: the pressed lattice
+  const waferTex = landmarkCanvasTexture(128, 128, (ctx) => {
+    ctx.fillStyle = "#c79a5a";
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = "rgba(96,60,24,0.75)";
+    ctx.lineWidth = 3;
+    for (let k = -8; k < 16; k++) {
+      ctx.beginPath();
+      ctx.moveTo(k * 16, 0);
+      ctx.lineTo(k * 16 + 128, 128);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(k * 16 + 128, 0);
+      ctx.lineTo(k * 16, 128);
+      ctx.stroke();
+    }
+  }, 1);
+  // a lollipop's swirl, and a candy cane's stripes
+  const swirlTex = (a: string, b: string): THREE.CanvasTexture | null =>
+    landmarkCanvasTexture(256, 256, (ctx) => {
+      ctx.fillStyle = a;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = b;
+      ctx.lineWidth = 15;
+      for (let arm = 0; arm < 4; arm++) {
+        ctx.beginPath();
+        for (let q = 0; q <= 120; q++) {
+          const ang = (arm / 4) * Math.PI * 2 + q * 0.085;
+          const r = q * 1.15;
+          const x = 128 + Math.cos(ang) * r, y = 128 + Math.sin(ang) * r;
+          if (q === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }, 1);
+  const caneTex = landmarkCanvasTexture(64, 64, (ctx) => {
+    ctx.fillStyle = "#e6e2e2";
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = "#b3161c";
+    for (let k = -2; k < 4; k++) {
+      ctx.beginPath();
+      ctx.moveTo(k * 32, 64);
+      ctx.lineTo(k * 32 + 14, 64);
+      ctx.lineTo(k * 32 + 46, 0);
+      ctx.lineTo(k * 32 + 32, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }, 1);
+  const breadMat = new THREE.MeshStandardMaterial({ color: breadTex ? 0xd9d2cc : 0x8a5228, map: breadTex ?? undefined, bumpMap: breadTex ?? undefined, bumpScale: 1.2, roughness: 0.9 });
+  const icingMat = new THREE.MeshStandardMaterial({ color: 0xcfc9cc, roughness: 0.42 });
+  const waferMat = new THREE.MeshStandardMaterial({ color: waferTex ? 0xe2dcd4 : 0xb88a4c, map: waferTex ?? undefined, roughness: 0.85 });
+  const sugarMat = new THREE.MeshStandardMaterial({ color: 0xa8660c, emissive: 0x5a2c04, emissiveIntensity: 0.5, roughness: 0.08, metalness: 0.1 });
+  const chocMat = new THREE.MeshStandardMaterial({ color: 0x2e1a10, roughness: 0.35 });
+  const cherryMat = new THREE.MeshStandardMaterial({ color: 0x8c0e16, roughness: 0.12 });
+  const caneMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: caneTex ?? undefined, roughness: 0.2 });
+  disposables.push(breadMat, icingMat, waferMat, sugarMat, chocMat, cherryMat, caneMat);
+  for (const t of [breadTex, waferTex, caneTex]) if (t) disposables.push(t);
+  const pastel = [0xb86a8a, 0x6a9cc0, 0xb8a44e, 0x79b08e, 0x9a7cc0, 0xc88660].map((c) => {
+    const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.55 });
+    disposables.push(m);
+    return m;
+  });
+  const gum = [0xa8141c, 0x1d8a3a, 0xc88a0a, 0x6a2ea8, 0xc24a12].map((c) => {
+    const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.18 });
+    disposables.push(m);
+    return m;
+  });
+  const own = <T extends THREE.BufferGeometry>(geo: T): T => {
+    disposables.push(geo);
+    return geo;
+  };
+  const box = (w: number, h: number, d: number): THREE.BoxGeometry => own(new THREE.BoxGeometry(w, h, d));
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, ry = 0, parent: THREE.Object3D = g): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = ry;
+    parent.add(mesh);
+    return mesh;
+  };
+  const pearlGeo = own(new THREE.SphereGeometry(0.2, 8, 6));
+  /** A line of piped icing pearls from a to b. */
+  const piping = (a: number[], b: number[], step = 0.42, parent: THREE.Object3D = g): void => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const n = Math.max(2, Math.round(len / step));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      add(pearlGeo, icingMat, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 0, parent);
+    }
+  };
+
+  // a bed of icing the house stands in, then the gingerbread walls
+  {
+    // (round, with a soft shoulder: a drift of icing, not a slab)
+    const bed = own(new THREE.CylinderGeometry(0.93, 1.0, FOOT + DEEP, 44, 1));
+    bed.scale((W + 10) / 2, 1, (D + 11) / 2);
+    add(bed, icingMat, 0, (FOOT - DEEP) / 2 - 0.25, 2.5);
+    const top = own(new THREE.SphereGeometry(1, 44, 8, 0, Math.PI * 2, 0, Math.PI / 2));
+    top.scale(((W + 10) / 2) * 0.93, 0.5, ((D + 11) / 2) * 0.93);
+    add(top, icingMat, 0, FOOT - 0.27, 2.5);
+  }
+  add(own(landmarkBlock(W, WALL, D, 4)), breadMat, 0, FOOT + WALL / 2, 0);
+  for (const sgn of [-1, 1]) {
+    const gab = own(landmarkWallPanel(D, 0.01, RISE, 4, 4));
+    gab.deleteAttribute("color");
+    add(gab, breadMat, (sgn * W) / 2, eave, 0, (sgn * Math.PI) / 2);
+    // piping up the gable and down the corners
+    piping([(sgn * W) / 2 + sgn * 0.05, eave, D / 2], [(sgn * W) / 2 + sgn * 0.05, eave + RISE, 0]);
+    piping([(sgn * W) / 2 + sgn * 0.05, eave, -D / 2], [(sgn * W) / 2 + sgn * 0.05, eave + RISE, 0]);
+    for (const zs of [-1, 1]) piping([(sgn * W) / 2, FOOT, (zs * D) / 2], [(sgn * W) / 2, eave, (zs * D) / 2], 0.5);
+  }
+  // roof: icing laid thick, sugar wafers lapped over it in courses, drips hanging from the eaves
+  const pitch = Math.atan2(RISE, D / 2);
+  const slopeLen = Math.hypot(D / 2, RISE) + 0.9;
+  const slabGeo = box(W + 1.6, 0.5, slopeLen);
+  const waferGeo = own(new THREE.CylinderGeometry(0.62, 0.62, 0.14, 14));
+  const dripGeo = own(new THREE.ConeGeometry(0.26, 1, 8));
+  for (const turn of [0, Math.PI]) {
+    const pivot = new THREE.Group();
+    pivot.rotation.y = turn;
+    g.add(pivot);
+    const tilt = new THREE.Group();
+    tilt.position.set(0, eave + RISE + 0.3, 0);
+    tilt.rotation.x = pitch;
+    pivot.add(tilt);
+    add(slabGeo, icingMat, 0, 0, slopeLen / 2, 0, tilt);
+    const rows = Math.floor((slopeLen - 0.5) / 0.95);
+    for (let r = 0; r < rows; r++) {
+      const cols = 13;
+      for (let c = 0; c < cols; c++) {
+        const x = (c - (cols - 1) / 2) * 1.2 + (r % 2) * 0.6 - 0.3;
+        add(waferGeo, pastel[(c * 5 + r * 3 + (turn ? 2 : 0)) % pastel.length], x, 0.3 + 0.03 * ((c + r) % 3), 0.75 + r * 0.95, 0, tilt).rotation.x = -0.12;
+      }
+    }
+    for (let k = 0; k < 26; k++) {
+      const x = (k / 25 - 0.5) * (W + 1.2);
+      const len = 0.5 + 0.9 * Math.abs(Math.sin(k * 2.7 + turn));
+      const drip = add(dripGeo, icingMat, x, eave + RISE + 0.3 - Math.sin(pitch) * slopeLen - len / 2 + 0.05, Math.cos(pitch) * slopeLen - 0.15, 0, pivot);
+      drip.rotation.x = Math.PI;
+      drip.scale.y = len;
+    }
+  }
+  add(own(new THREE.CylinderGeometry(0.42, 0.42, W + 1.6, 12)), icingMat, 0, eave + RISE + 0.5, 0).rotation.z = Math.PI / 2;
+
+  // windows of boiled sugar in piped frames; the chocolate door between candy canes
+  const paneGeo = box(1.6, 2.3, 0.12);
+  const windowAt = (x: number, y: number): void => {
+    add(paneGeo, sugarMat, x, y, D / 2 + 0.03);
+    for (const sx of [-0.85, 0.85]) piping([x + sx, y - 1.2, D / 2 + 0.12], [x + sx, y + 1.2, D / 2 + 0.12], 0.4);
+    for (const sy of [-1.2, 1.2]) piping([x - 0.85, y + sy, D / 2 + 0.12], [x + 0.85, y + sy, D / 2 + 0.12], 0.4);
+    add(box(0.12, 2.3, 0.16), icingMat, x, y, D / 2 + 0.06);
+    add(box(1.6, 0.12, 0.16), icingMat, x, y, D / 2 + 0.06);
+  };
+  for (const x of [-4.6, 4.6]) {
+    windowAt(x, FOOT + 3.0);
+    windowAt(x, FOOT + 6.6);
+  }
+  windowAt(0, FOOT + 6.6);
+  add(box(2.5, 3.9, 0.2), chocMat, 0, FOOT + 1.95, D / 2 + 0.06);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) add(box(1.0, 0.78, 0.14), chocMat, (c - 0.5) * 1.15, FOOT + 0.55 + r * 0.92, D / 2 + 0.2);
+  piping([-1.45, FOOT, D / 2 + 0.14], [-1.45, FOOT + 4.0, D / 2 + 0.14], 0.4);
+  piping([1.45, FOOT, D / 2 + 0.14], [1.45, FOOT + 4.0, D / 2 + 0.14], 0.4);
+  piping([-1.45, FOOT + 4.0, D / 2 + 0.14], [1.45, FOOT + 4.0, D / 2 + 0.14], 0.4);
+  for (const sgn of [-1, 1]) {
+    const pts: THREE.Vector3[] = [];
+    for (let q = 0; q <= 10; q++) pts.push(new THREE.Vector3(sgn * 2.4, FOOT + q * 0.42, D / 2 + 1.3));
+    for (let q = 1; q <= 10; q++) {
+      const a = (q / 10) * Math.PI;
+      pts.push(new THREE.Vector3(sgn * (2.4 - 0.75 + 0.75 * Math.cos(a)), FOOT + 4.2 + 0.75 * Math.sin(a), D / 2 + 1.3));
+    }
+    const tube = own(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.24, 10, false));
+    const uvA = tube.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 9, uvA.getY(i));
+    add(tube, caneMat, 0, 0, 0);
+  }
+  // gumdrops along the foot of the front and the ends
+  const dropGeo = own(new THREE.SphereGeometry(0.62, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2));
+  let gi = 0;
+  for (let x = -W / 2 + 0.7; x <= W / 2 - 0.6; x += 1.45) if (Math.abs(x) > 2.9) add(dropGeo, gum[gi++ % gum.length], x, FOOT, D / 2 + 0.75).scale.y = 1.25;
+  for (const sgn of [-1, 1]) for (let z = -D / 2 + 0.8; z < D / 2; z += 1.5) add(dropGeo, gum[gi++ % gum.length], sgn * (W / 2 + 0.75), FOOT, z).scale.y = 1.25;
+
+  // towers: gingerbread drums banded with piping, wafer cones, a swirl of cream and a cherry
+  for (const sgn of [-1, 1]) {
+    const tx = sgn * 8.9;
+    const tz = 3.2;
+    const th = 13.2;
+    const drum = own(new THREE.CylinderGeometry(2.4, 2.55, th + DEEP, 22, 1));
+    const uvA = drum.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uvA.count; i++) uvA.setXY(i, uvA.getX(i) * 4, (uvA.getY(i) * (th + DEEP)) / 4);
+    add(drum, breadMat, tx, (th - DEEP) / 2 + FOOT * 0.2, tz);
+    for (const y of [FOOT + 4.2, FOOT + 8.4, th - 0.2]) {
+      for (let q = 0; q < 36; q++) {
+        const a = (q / 36) * Math.PI * 2;
+        add(pearlGeo, icingMat, tx + Math.cos(a) * 2.5, y, tz + Math.sin(a) * 2.5);
+      }
+    }
+    add(own(new THREE.CylinderGeometry(3.25, 2.6, 0.7, 22)), icingMat, tx, th + 0.5, tz);
+    const coneGeo = own(new THREE.ConeGeometry(3.1, 6.8, 22, 1));
+    const cu = coneGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < cu.count; i++) cu.setXY(i, cu.getX(i) * 8, cu.getY(i) * 3);
+    add(coneGeo, waferMat, tx, th + 0.85 + 3.4, tz);
+    for (let q = 0; q < 3; q++) add(own(new THREE.SphereGeometry(0.85 - q * 0.22, 12, 8)), icingMat, tx, th + 0.85 + 6.6 + q * 0.55, tz).scale.y = 0.7;
+    add(own(new THREE.SphereGeometry(0.34, 12, 10)), cherryMat, tx, th + 0.85 + 8.25, tz);
+    add(paneGeo, sugarMat, tx, FOOT + 6.2, tz + 2.45).scale.set(0.6, 0.8, 1);
+  }
+  mergeLandmarkParts(g, disposables);
+
+  // lollipops in front: a swirled disc on a paper stick
+  const stickMat = new THREE.MeshStandardMaterial({ color: 0xcfcac4, roughness: 0.8 });
+  disposables.push(stickMat);
+  const stickGeo = own(new THREE.CylinderGeometry(0.2, 0.2, 9, 8));
+  const popGeo = own(new THREE.CylinderGeometry(2.6, 2.6, 0.7, 28));
+  popGeo.rotateX(Math.PI / 2);
+  const rimGeo = own(new THREE.TorusGeometry(2.6, 0.35, 8, 28));
+  const pops: [string, string, number][] = [["#b3161c", "#e6dede", 0xb3161c], ["#1f6fa8", "#dfe6ea", 0x1f6fa8], ["#6a2ea8", "#e6dfea", 0x6a2ea8], ["#c88a0a", "#ece6d8", 0xc88a0a]];
+  pops.forEach(([a, b, rimCol], i) => {
+    const px = (i - 1.5) * 9.5;
+    const pz = 9.5 + (i % 2) * 3;
+    const tex = swirlTex(a, b);
+    const faceMat = new THREE.MeshStandardMaterial({ color: tex ? 0xffffff : rimCol, map: tex ?? undefined, roughness: 0.16 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: rimCol, roughness: 0.16 });
+    disposables.push(faceMat, rimMat);
+    if (tex) disposables.push(tex);
+    add(stickGeo, stickMat, px, FOOT + 3.6, pz).castShadow = true;
+    add(popGeo, faceMat, px, FOOT + 8.8, pz).castShadow = true;
+    add(rimGeo, rimMat, px, FOOT + 8.8, pz);
+  });
+}
+
+/**
  * The stable behind the green as one stands on a Swedish farm: a long timber building on a granite
  * footing, its upright boards painted Falu red and weathered, white corner boards, bargeboards and
  * window frames with glazing bars, double doors with white bracing, a loft hatch in the gable under
@@ -2960,6 +3222,11 @@ export function buildAaaSignatureLandmark(
     const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 2.5);
     g.position.set(lx, ly - 1.0, lz);
     g.rotation.y = -side * 0.24;
+    if (realisticLook) {
+      buildRealisticGingerbread(g, disposables);
+      parent.add(g);
+      return;
+    }
 
     const gbTex = getCandyGingerbreadTexture();
     if (gbTex) gbTex.repeat.set(3, 2);
