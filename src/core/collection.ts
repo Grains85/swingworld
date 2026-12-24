@@ -21,7 +21,7 @@ export type CollectionWorldId = "stable" | "workshop" | "village" | "trophies" |
 
 /** How a find looks, for whoever draws it. */
 export type FindLook =
-  | { kind: "horse"; coat: string; mane: string; mark: "none" | "blaze" | "star" }
+  | { kind: "horse"; coat: string; mane: string; mark: "none" | "blaze" | "star" | "patches" | "spots"; spot?: string }
   | { kind: "robot"; body: string; eye: string; head: "square" | "round" | "wide"; antennae: 1 | 2 }
   | { kind: "building"; shape: "house" | "barn" | "tower" | "castle"; wall: string; roof: string }
   | { kind: "trophy"; metal: string; emblem: string }
@@ -60,15 +60,16 @@ export const COLLECTION_WORLDS: readonly CollectionWorld[] = [
     svOne: "häst",
     enOne: "horse",
     games: ["pony", "runt-hagen", "knattecupen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa", "horse-golf"],
+    // the same horses, by the same ids, as the ones that walk into Ponnyhagen (modes/pony/herd.ts)
     finds: [
-      { id: "kola", sv: "Kola", en: "Toffee", look: { kind: "horse", coat: "#8a5a34", mane: "#3a2415", mark: "none" } },
-      { id: "snoflinga", sv: "Snöflinga", en: "Snowflake", look: { kind: "horse", coat: "#f4f1ea", mane: "#d8d2c6", mark: "none" } },
-      { id: "blixten", sv: "Blixten", en: "Lightning", look: { kind: "horse", coat: "#2b2a2e", mane: "#111114", mark: "blaze" } },
-      { id: "kanel", sv: "Kanel", en: "Cinnamon", look: { kind: "horse", coat: "#b5652d", mane: "#f1d9a6", mark: "star" } },
-      { id: "dimma", sv: "Dimma", en: "Misty", look: { kind: "horse", coat: "#9aa3ad", mane: "#5b636d", mark: "none" } },
-      { id: "solsken", sv: "Solsken", en: "Sunshine", look: { kind: "horse", coat: "#e5b866", mane: "#fff3d2", mark: "blaze" } },
-      { id: "hasselnot", sv: "Hasselnöt", en: "Hazelnut", look: { kind: "horse", coat: "#5c3a26", mane: "#c98a4a", mark: "star" } },
-      { id: "midnatt", sv: "Midnatt", en: "Midnight", look: { kind: "horse", coat: "#3b3470", mane: "#cfd6ec", mark: "star" } },
+      { id: "karamell", sv: "Karamell", en: "Caramel", look: { kind: "horse", coat: "#5c3823", mane: "#f0d9a0", mark: "blaze" } },
+      { id: "pussel", sv: "Pussel", en: "Puzzle", look: { kind: "horse", coat: "#b5652d", mane: "#fff1d9", mark: "patches" } },
+      { id: "blixten", sv: "Blixten", en: "Lightning", look: { kind: "horse", coat: "#3d3d47", mane: "#f2f2f2", mark: "blaze" } },
+      { id: "hallon", sv: "Hallon", en: "Raspberry", look: { kind: "horse", coat: "#d9828a", mane: "#fff0f0", mark: "spots", spot: "#fff3ea" } },
+      { id: "dimma", sv: "Dimma", en: "Misty", look: { kind: "horse", coat: "#6f88ad", mane: "#e2ebf7", mark: "spots", spot: "#e9f1fb" } },
+      { id: "honung", sv: "Honung", en: "Honey", look: { kind: "horse", coat: "#e2a233", mane: "#6b3d1a", mark: "star" } },
+      { id: "hassel", sv: "Hassel", en: "Hazel", look: { kind: "horse", coat: "#cfa67a", mane: "#4f3027", mark: "spots", spot: "#4a3028" } },
+      { id: "tindra", sv: "Tindra", en: "Twinkle", look: { kind: "horse", coat: "#3b3470", mane: "#cfd6ec", mark: "spots", spot: "#fff7e9" } },
     ],
   },
   {

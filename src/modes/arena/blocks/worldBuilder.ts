@@ -77,6 +77,26 @@ type OpenChunk = {
 
 const ALL_RENDER_BLOCKS: readonly BlockId[] = [...OPAQUE_BLOCKS, ...FLUID_BLOCKS];
 
+/**
+ * The home village: the buildings the players have found (core/collection.ts, the village, in that
+ * order), a street of them on either side of the way from the first tee to the gate, clear of the
+ * line itself. Where each stands (its far left corner, in metres from the tee) and what it is built
+ * of. No dynamite in these: a topped shot does not take the village with it.
+ */
+type HomeBuilding = { x: number; z: number; shape: "house" | "tower" | "light" | "keep"; w: number; d: number; h: number; wall: BlockId; roof: BlockId };
+const HOME_VILLAGE: readonly HomeBuilding[] = [
+  { x: -10.5, z: -31.5, shape: "house", w: 3, d: 3, h: 3, wall: Block.WOOD, roof: Block.PLANKS }, // the hut
+  { x: 7.5, z: -33, shape: "house", w: 4, d: 4, h: 3, wall: Block.PLANKS, roof: Block.COBBLE }, // the cottage
+  { x: -21, z: -34.5, shape: "house", w: 5, d: 4, h: 4, wall: Block.SANDSTONE, roof: Block.PLANKS }, // the bakery
+  { x: 15, z: -34.5, shape: "house", w: 6, d: 4, h: 4, wall: Block.PLANKS, roof: Block.WOOD }, // the barn
+  { x: -12, z: -45, shape: "house", w: 4, d: 4, h: 3, wall: Block.COBBLE, roof: Block.OBSIDIAN }, // the forge
+  { x: 9, z: -45, shape: "tower", w: 3, d: 3, h: 7, wall: Block.COBBLE, roof: Block.PLANKS }, // the watchtower
+  { x: -21, z: -46.5, shape: "light", w: 3, d: 3, h: 10, wall: Block.SNOW, roof: Block.GOLD }, // the lighthouse
+  { x: 15, z: -48, shape: "keep", w: 5, d: 5, h: 5, wall: Block.STONE, roof: Block.GOLD }, // the castle
+];
+/** Buildings the home village can hold. */
+export const HOME_VILLAGE_SIZE = HOME_VILLAGE.length;
+
 // Open-world streaming constants: 30x30 chunks of 32x32 voxels @ 1.5m = 1,440m x 1,440m (~64x area of 180x180m)
 const OPEN_VOXEL_SIZE = 1.5;
 const OPEN_CHUNK_VOXELS = 32;
@@ -147,6 +167,8 @@ export class BlockWorld {
   private activeBuildChunk: OpenChunk | null = null;
   private activeBuildLandmark: LandmarkInfo | null = null;
   private activeBuildIsNewLandmark = false;
+  /** Buildings standing in the home village (see HOME_VILLAGE). */
+  private villageCount = 0;
 
   private readonly palette: BlockMaterialPalette;
   private readonly unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -678,6 +700,8 @@ export class BlockWorld {
 
     // 4. Deterministic landmark for this chunk (guaranteed postcard vista near spawn + ~48% density across all 900 chunks!)
     this.maybeBuildOpenChunkLandmark(chunk);
+    this.activeBuildLandmark = null;
+    this.buildHomeVillage(0, this.villageCount);
 
     this.activeBuildChunk = null;
     this.activeBuildLandmark = null;
@@ -1189,6 +1213,126 @@ export class BlockWorld {
       res.tntPos.unshift({ x, y, z });
     }
     return res;
+  }
+
+  /**
+   * The home village of the open world has this many buildings. Said before a world is made it is
+   * built with the world; said for a world that stands, the buildings that are new are built at once.
+   */
+  setVillage(count: number): void {
+    const next = Math.max(0, Math.min(HOME_VILLAGE_SIZE, Math.round(Number.isFinite(count) ? count : 0)));
+    const before = this.villageCount;
+    this.villageCount = next;
+    if (this.playMode !== "open" || next <= before) return;
+    for (const chunk of this.openChunks.values()) {
+      this.activeBuildChunk = chunk;
+      this.activeBuildLandmark = null;
+      this.activeBuildIsNewLandmark = false;
+      // drawn at once: the game redraws changed chunks only while a ball is flying
+      if (this.buildHomeVillage(before, next)) this.rebuildOpenChunk(chunk);
+    }
+    this.activeBuildChunk = null;
+  }
+
+  /** Builds the home village's buildings `from`..`to` into the chunk being built; false when none of them stands in it. */
+  private buildHomeVillage(from: number, to: number): boolean {
+    const chunk = this.activeBuildChunk;
+    if (this.playMode !== "open" || !chunk) return false;
+    let built = false;
+    for (let i = from; i < to && i < HOME_VILLAGE.length; i++) {
+      const b = HOME_VILLAGE[i];
+      const o = this.worldToVoxel(b.x, 0, b.z);
+      // a building stands in the chunk its near corner is in, and is built whole there or not at all
+      if (Math.floor(o.ix / OPEN_CHUNK_VOXELS) !== chunk.cx || Math.floor(o.iz / OPEN_CHUNK_VOXELS) !== chunk.cz) continue;
+      const g = Math.max(this.seaLevel, this.groundVoxelY(b.x + (b.w * OPEN_VOXEL_SIZE) / 2, b.z + (b.d * OPEN_VOXEL_SIZE) / 2));
+      // clear what stood there (a tree, a rise in the ground) and lay the floor it stands on
+      for (let z = -1; z <= b.d; z++) {
+        for (let x = -1; x <= b.w; x++) {
+          for (let y = g; y < OPEN_HEIGHT; y++) this.setBlock(o.ix + x, y, o.iz + z, Block.AIR);
+          if (x >= 0 && x < b.w && z >= 0 && z < b.d) {
+            this.setBlock(o.ix + x, g - 1, o.iz + z, b.wall);
+            this.setBlock(o.ix + x, g - 2, o.iz + z, b.wall);
+          }
+        }
+      }
+      if (b.shape === "house") this.homeHouse(o.ix, g, o.iz, b);
+      else if (b.shape === "keep") this.homeKeep(o.ix, g, o.iz, b);
+      else this.homeTower(o.ix, g, o.iz, b);
+      built = true;
+    }
+    return built;
+  }
+
+  /** Four walls with a door and windows towards the tee, under a roof that steps in to its ridge. */
+  private homeHouse(ix: number, g: number, iz: number, b: HomeBuilding): void {
+    for (let z = 0; z < b.d; z++) {
+      for (let x = 0; x < b.w; x++) {
+        const edge = x === 0 || z === 0 || x === b.w - 1 || z === b.d - 1;
+        if (!edge) continue;
+        for (let y = 0; y < b.h; y++) {
+          const front = z === b.d - 1;
+          const door = front && x === Math.floor(b.w / 2) && y < 2;
+          const window = front && y === 1 && b.w >= 5 && (x === 1 || x === b.w - 2);
+          if (door || window) continue;
+          this.setBlock(ix + x, g + y, iz + z, b.wall);
+        }
+      }
+    }
+    for (let k = 0; b.w - 2 * k > 0 && b.d - 2 * k > 0; k++) {
+      for (let z = k; z < b.d - k; z++) {
+        for (let x = k; x < b.w - k; x++) this.setBlock(ix + x, g + b.h + k, iz + z, b.roof);
+      }
+    }
+  }
+
+  /** A square shaft with a gallery round its top; a lighthouse is banded, with a lamp under its cap. */
+  private homeTower(ix: number, g: number, iz: number, b: HomeBuilding): void {
+    const light = b.shape === "light";
+    for (let y = 0; y < b.h; y++) {
+      for (let z = 0; z < 3; z++) {
+        for (let x = 0; x < 3; x++) {
+          if (x === 1 && z === 1) continue;
+          if (z === 2 && x === 1 && y < 2) continue; // the door, towards the tee
+          this.setBlock(ix + x, g + y, iz + z, light && y % 4 >= 2 ? Block.COBBLE : b.wall);
+        }
+      }
+    }
+    for (let z = -1; z <= 3; z++) {
+      for (let x = -1; x <= 3; x++) {
+        const rim = x === -1 || z === -1 || x === 3 || z === 3;
+        this.setBlock(ix + x, g + b.h, iz + z, rim ? b.wall : light ? Block.CRYSTAL : b.roof);
+        if (rim && !light && (x + z) % 2 === 0) this.setBlock(ix + x, g + b.h + 1, iz + z, b.wall);
+      }
+    }
+    if (light) {
+      this.setBlock(ix + 1, g + b.h + 1, iz + 1, Block.CRYSTAL);
+      for (let z = 0; z < 3; z++) for (let x = 0; x < 3; x++) this.setBlock(ix + x, g + b.h + 2, iz + z, b.roof);
+      this.setBlock(ix + 1, g + b.h + 3, iz + 1, b.roof);
+    } else {
+      this.setBlock(ix + 1, g + b.h + 1, iz + 1, b.roof);
+      this.setBlock(ix + 1, g + b.h + 2, iz + 1, b.roof);
+    }
+  }
+
+  /** A small castle: a curtain wall with a gate towards the tee, a tower at each corner, a keep inside. */
+  private homeKeep(ix: number, g: number, iz: number, b: HomeBuilding): void {
+    const last = b.w - 1;
+    for (let z = 0; z <= last; z++) {
+      for (let x = 0; x <= last; x++) {
+        const corner = (x === 0 || x === last) && (z === 0 || z === last);
+        const wall = x === 0 || z === 0 || x === last || z === last;
+        const gate = z === last && x === Math.floor(b.w / 2);
+        if (corner) {
+          for (let y = 0; y < b.h + 2; y++) this.setBlock(ix + x, g + y, iz + z, b.wall);
+          this.setBlock(ix + x, g + b.h + 2, iz + z, b.roof);
+        } else if (wall) {
+          for (let y = gate ? 2 : 0; y < b.h - 1; y++) this.setBlock(ix + x, g + y, iz + z, b.wall);
+          if ((x + z) % 2 === 0) this.setBlock(ix + x, g + b.h - 1, iz + z, b.wall);
+        } else if (x === Math.floor(b.w / 2) && z === Math.floor(b.d / 2)) {
+          for (let y = 0; y < b.h + 3; y++) this.setBlock(ix + x, g + y, iz + z, y >= b.h + 1 ? b.roof : Block.PLANKS);
+        }
+      }
+    }
   }
 
   rebuildIfDirty(): void {

@@ -56,6 +56,7 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
       showEat: (kind) => ctx.overlay.showPonyEat?.(kind),
       showPlay: (pony) => ctx.overlay.showPonyPlay?.(L("Slå ut bollen!", "Hit the ball out!"), pony),
       showPlayState: (state) => ctx.overlay.showPonyPlayState?.(state),
+      reward: () => ctx.reward?.({ hit: true }),
     }),
   }),
   knattecupen: (ctx) => ({

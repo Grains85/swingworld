@@ -19,7 +19,11 @@ function horse(look: Extract<FindLook, { kind: "horse" }>): string {
       ? '<path d="M39.5 21 C45 25 50 32.5 53 40 L50 41.5 C47.5 35 43.5 28.5 38 24.5 Z" fill="#fffdf6"/>'
       : look.mark === "star"
         ? '<path d="M39 20.5 L41.6 23.6 L39.4 27 L36.6 23.8 Z" fill="#fffdf6"/>'
-        : "";
+        : look.mark === "patches"
+          ? '<path d="M21 40 C24 34 31 33 33 38 C35 43 30 48 25 48 C21 48 19 44 21 40 Z M40 21 C44 20 48 23 48 27 C45 28 41 26 40 21 Z M19 55 C22 52 27 53 28 57 C27 60 22 61 19 59 Z" fill="#fffdf6"/>'
+          : look.mark === "spots"
+            ? `<g fill="${look.spot ?? "#fffdf6"}"><circle cx="24" cy="37" r="2.2"/><circle cx="30" cy="43" r="1.8"/><circle cx="22" cy="47" r="2"/><circle cx="28" cy="52" r="2.3"/><circle cx="21" cy="57" r="1.7"/><circle cx="31" cy="33" r="1.6"/><circle cx="40" cy="22.5" r="1.5"/><circle cx="47" cy="27" r="1.3"/></g>`
+            : "";
   return svg(
     // the mane down the neck, behind the head
     `<path d="M27 11 C15 19 9 36 9.5 57 L19 51 C17.5 38 21.5 27 30 20 Z" fill="${look.mane}" ${LINE}/>` +

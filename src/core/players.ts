@@ -447,6 +447,11 @@ export function ballsOf(seat: number): readonly string[] {
   return store.players[playerIdFor(seatName(seat), seat)]?.balls ?? [];
 }
 
+/** Hits whoever sits in `seat` has made in a world (core/collection.ts); nought for a seat nobody has played from. */
+export function worldHits(seat: number, worldId: string): number {
+  return store.players[playerIdFor(seatName(seat), seat)]?.finds[worldId] ?? 0;
+}
+
 /**
  * The game's score rose on the last swing of whoever sits in `seat` (a hit); `hit` false ends their streak.
  * A hit is also a step towards the next find in the world of the game that seat last swung in.

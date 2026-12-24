@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { createSkyDome } from "../../render/sky";
 import { AaaFxSystem } from "../shared/aaaVisuals";
 import { getBrushedMetalTextures, getSoftGlowTexture } from "../shared/proceduralTextures";
+import { RescuedCrew } from "./rescuedCrew";
 import { Swarm } from "./Swarm";
 import { buildTrainWorldScenery, type TrainSceneryHandle } from "./trainScenery";
 
@@ -54,6 +55,8 @@ export class TrainWorld {
   );
   private readonly scenery: TrainSceneryHandle;
   private readonly fx = new AaaFxSystem(90);
+  /** The robots the players have rescued, riding on the roof. */
+  private readonly crew = new RescuedCrew();
   private steamClock = 0;
   private readonly core = new THREE.Mesh(
     golfGeometry(),
@@ -87,6 +90,7 @@ export class TrainWorld {
       this.swarm.effects,
     );
     this.buildTrain();
+    this.train.add(this.crew.group);
     this.trail.frustumCulled = false;
     this.energy.scale.setScalar(0.52);
     this.energy.add(this.core, this.lamp, ...this.forms);
@@ -169,6 +173,7 @@ export class TrainWorld {
   animate(dt: number, teed: boolean) {
     this.scenery.update(dt);
     this.fx.update(dt);
+    this.crew.update(dt);
     this.steamClock += dt;
     if (this.steamClock >= 0.14) {
       this.steamClock = 0;
@@ -233,6 +238,7 @@ export class TrainWorld {
       }
     });
     this.fx.dispose();
+    this.crew.dispose();
     resources.forEach((r) => r.dispose());
   }
 

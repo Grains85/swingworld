@@ -17,6 +17,8 @@ import { HorseActor } from "./HorseActor";
 import { PADDOCK, PaddockWorld, TEE } from "./PaddockWorld";
 
 import { herd, ponyIds, type PonyChoice } from "./herd";
+import { partyFound } from "../../core/collectionParty";
+import { onPlayersChange } from "../../core/players";
 
 /** Where the player stands as far as the ponies are concerned: they turn this way to be fed. */
 const FEED_VIEWER = new THREE.Vector3(0, 1.4, 16);
@@ -43,7 +45,30 @@ export type PonyHud = {
   showEat?: (kind: "apple" | "carrot") => void;
   showPlay?: (pony: PonyChoice) => void;
   showPlayState?: (state: "idle" | "flight" | "fetch") => void;
+  /** A pony has been fed: the swing that sent the ball out counts as a hit (towards the next horse for the stable). */
+  reward?: () => void;
 };
+
+/** Where the ponies stand: the chosen one first; the last three are for horses that walk in while the game is played. */
+const SPOTS: readonly (readonly [number, number])[] = [
+  [-2.85, 5.85],
+  [3.8, 2.1],
+  [-5.7, -2.8],
+  [4.5, -4.2],
+  [-8.75, -8],
+  [9.9, -9.6],
+  [-1.95, -11],
+  [2.5, -13.6],
+  [-8, -16.2],
+  [8.8, -16.5],
+  [-12.2, -12.4],
+  [12.6, -13.4],
+  [0.4, -17.6],
+];
+/** Ponies in the paddock when the game starts. */
+const HERD_SIZE = 10;
+/** Where a horse found during the game comes in: the far end of the paddock. */
+const GATE = new THREE.Vector3(0, 0, -19);
 
 export class PonyMode implements GameMode {
   readonly id = "pony" as const;
@@ -72,6 +97,9 @@ export class PonyMode implements GameMode {
   private readonly flightChaseCamPos = new THREE.Vector3();
   private flightWaiting = false;
   private readonly flightChaseLook = new THREE.Vector3();
+  /** The stable's horses that are in the paddock (ids, see core/collection.ts). */
+  private stableShown: PonyChoice[] = [];
+  private readonly stopListening: () => void;
 
   constructor(assets: HorseAssets, audio: GameAudio, hud: PonyHud) {
     this.assets = assets;
@@ -82,6 +110,8 @@ export class PonyMode implements GameMode {
     this.aaa = createAaaSceneHandle(this.scene, "countryside-golden");
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.08, 600);
     this.camera.position.copy(this.camPos);
+    // a horse found while the game is played walks in
+    this.stopListening = onPlayersChange(() => this.welcomeFound());
   }
 
   start(): void {
@@ -250,47 +280,65 @@ export class PonyMode implements GameMode {
     );
     const mouth = this.fetcher.mouthWorld(this.tmp);
     this.world.showTreat(kind, mouth);
+    this.hud.reward?.();
     this.fetcher.play("Eating");
     this.fetcher.setLookTarget(this.camera.position);
     this.audio.eat();
   }
 
   dispose(): void {
+    this.stopListening();
     this.aaa.dispose();
     this.clearHorses();
     this.world.dispose();
   }
 
+  /** The stable's horses the players at the screen have found, in the order they were found. */
+  private foundForStable(): PonyChoice[] {
+    return partyFound("stable")
+      .map((find) => find.id)
+      .filter((id): id is PonyChoice => id in herd);
+  }
+
   private spawnHerd(choice: PonyChoice | null): void {
-    const spots = [
-      [-2.85, 5.85],
-      [3.8, 2.1],
-      [-5.7, -2.8],
-      [4.5, -4.2],
-      [-8.75, -8],
-      [9.9, -9.6],
-      [-1.95, -11],
-      [2.5, -13.6],
-      [-8, -16.2],
-      [8.8, -16.5],
-    ].map(([x, z]) => new THREE.Vector3(x, 0, z));
-    const roster = [...ponyIds];
+    let roster = [...ponyIds];
+    this.stableShown = [];
     if (choice) {
-      const index = roster.indexOf(choice);
+      const index = Math.max(0, roster.indexOf(choice));
       [roster[0], roster[index]] = [roster[index], roster[0]];
+      // The horses found for the stable stand next to the chosen pony, and the paddock stays ten
+      // strong: each found horse takes the place of one of the ponies that were there from the start.
+      // (While a pony is being chosen the paddock holds the ten there are to choose from.)
+      this.stableShown = this.foundForStable().slice(0, HERD_SIZE - 1);
+      roster = [roster[0], ...this.stableShown, ...roster.slice(1)].slice(0, HERD_SIZE);
     }
-    roster.forEach((id, index) => {
-      const horse = new HorseActor(this.assets.sol, id);
-      horse.home.copy(spots[index]);
-      horse.position.copy(spots[index]);
-      horse.wanderTarget.copy(spots[index]);
-      horse.onHoof = () => this.audio.gallop();
-      horse.chosen = choice === id;
-      if (horse.chosen) this.chosen = horse;
-      horse.faceToward(this.camera.position, 1, 100);
-      this.world.scene.add(horse.root);
-      this.horses.push(horse);
-    });
+    roster.forEach((id, index) => this.addHorse(id, new THREE.Vector3(SPOTS[index][0], 0, SPOTS[index][1]), choice === id));
+  }
+
+  private addHorse(id: PonyChoice, spot: THREE.Vector3, chosen: boolean, from: THREE.Vector3 = spot): HorseActor {
+    const horse = new HorseActor(this.assets.sol, id);
+    horse.home.copy(spot);
+    horse.position.copy(from);
+    horse.wanderTarget.copy(spot);
+    horse.onHoof = () => this.audio.gallop();
+    horse.chosen = chosen;
+    if (chosen) this.chosen = horse;
+    horse.faceToward(this.camera.position, 1, 100);
+    this.world.scene.add(horse.root);
+    this.horses.push(horse);
+    return horse;
+  }
+
+  /** A horse has been found for the stable while the game is played: it comes in at the far end and walks to a place of its own. */
+  private welcomeFound(): void {
+    if (this.phase === "choose" || this.horses.length === 0) return;
+    for (const id of this.foundForStable()) {
+      if (this.stableShown.includes(id) || this.horses.length >= SPOTS.length) continue;
+      this.stableShown.push(id);
+      const spot = SPOTS[this.horses.length];
+      this.addHorse(id, new THREE.Vector3(spot[0], 0, spot[1]), false, GATE);
+      this.audio.nicker();
+    }
   }
 
   private preview: PonyChoice[][] = [];

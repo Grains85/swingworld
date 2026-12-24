@@ -27,6 +27,8 @@ import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow
 import { BlocksHud } from "./blocks/blocksHud";
 import { buildRangeProps, disposeRangeProps } from "./blocks/rangeProps";
 import { BlockWorld, type LandmarkInfo, type VoxelHit } from "./blocks/worldBuilder";
+import { partyFound } from "../../core/collectionParty";
+import { onPlayersChange } from "../../core/players";
 import {
   BLOCK_COLORS,
   Block,
@@ -117,6 +119,7 @@ export class BlocksMode implements GameMode {
   private readonly readyRing = createReadyRing(0xffe46b, 0.42);
   private trail = new BallTrail(0xfff08a, 120, 0.16);
   readonly world = new BlockWorld("gron-borg", "open");
+  private readonly stopVillage: () => void;
   private readonly hud: BlocksHud;
 
   private readonly debrisMesh: THREE.InstancedMesh;
@@ -200,6 +203,10 @@ export class BlocksMode implements GameMode {
   constructor(audio: GameAudio, ctx: ModeContext) {
     this.audio = audio;
     this.ctx = ctx;
+    // the buildings the players have found stand by the first fairway; one found during the game is built at once
+    const village = () => this.world.setVillage(partyFound("village").length);
+    village();
+    this.stopVillage = onPlayersChange(village);
 
     this.aaaHandle = createAaaSceneHandle(this.scene, "blocks-fantasy");
     this.debrisMesh = new THREE.InstancedMesh(
@@ -1555,6 +1562,7 @@ export class BlocksMode implements GameMode {
   }
 
   dispose(): void {
+    this.stopVillage();
     this.aaaHandle.dispose();
     this.hud.dispose();
     this.trail.dispose();
