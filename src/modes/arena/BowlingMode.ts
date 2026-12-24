@@ -920,18 +920,19 @@ export class BowlingMode implements GameMode {
       btn.type = "button";
       btn.dataset.bowlingStrikeToggle = "1";
       btn.style.position = "fixed";
-      btn.style.bottom = "24px";
-      btn.style.right = "24px";
+      // the golf HUD's language: a square slate tile, blue when on (and clear of the launch-monitor chip below it)
+      btn.style.bottom = "60px";
+      btn.style.right = "12px";
       btn.style.zIndex = "30";
-      btn.style.padding = "12px 22px";
-      btn.style.borderRadius = "999px";
-      btn.style.fontFamily = "'Avenir Next', system-ui, sans-serif";
-      btn.style.fontSize = "clamp(1rem, 1.35vw, 1.3rem)";
+      btn.style.padding = "10px 18px";
+      btn.style.borderRadius = "2px";
+      btn.style.fontFamily = "inherit";
+      btn.style.fontSize = "13px";
       btn.style.fontWeight = "800";
-      btn.style.letterSpacing = "0.02em";
+      btn.style.letterSpacing = "0.06em";
+      btn.style.textTransform = "uppercase";
       btn.style.cursor = "pointer";
-      btn.style.backdropFilter = "blur(8px)";
-      btn.style.boxShadow = "0 8px 24px rgba(0, 0, 0, 0.38)";
+      btn.style.boxShadow = "0 4px 16px rgba(0, 0, 0, 0.38)";
       btn.style.transition = "transform 120ms ease, background 150ms ease, border-color 150ms ease";
       btn.addEventListener("pointerdown", (e) => e.stopPropagation());
       btn.addEventListener("click", (e) => { e.stopPropagation(); this.toggleStrikeRate(); });
@@ -970,19 +971,19 @@ export class BowlingMode implements GameMode {
     if (!this.hudBtn) return;
     if (this.strikeRate === 0) {
       this.hudBtn.textContent = L("Strike-hjälp: Av (S)", "Strike help: Off (S)");
-      this.hudBtn.style.background = "rgba(20, 20, 24, 0.9)";
-      this.hudBtn.style.color = "#f2f8ff";
-      this.hudBtn.style.border = "2px solid rgba(255, 255, 255, 0.55)";
+      this.hudBtn.style.background = "rgba(22, 34, 46, 0.86)";
+      this.hudBtn.style.color = "#cbd5e1";
+      this.hudBtn.style.border = "1px solid rgba(255, 255, 255, 0.16)";
     } else if (this.strikeRate === 100) {
       this.hudBtn.textContent = L("Strike-hjälp: 100 % (S)", "Strike help: 100% (S)");
-      this.hudBtn.style.background = "linear-gradient(135deg, rgba(255, 79, 216, 0.92), rgba(255, 166, 43, 0.92))";
-      this.hudBtn.style.color = "#180a26";
-      this.hudBtn.style.border = "2px solid #ffe46b";
+      this.hudBtn.style.background = "#1e88e5";
+      this.hudBtn.style.color = "#ffffff";
+      this.hudBtn.style.border = "1px solid #60a5fa";
     } else {
       this.hudBtn.textContent = L("Strike-hjälp: 50 % (S)", "Strike help: 50% (S)");
-      this.hudBtn.style.background = "rgba(14, 24, 52, 0.86)";
-      this.hudBtn.style.color = "#f2f8ff";
-      this.hudBtn.style.border = "2px solid rgba(56, 232, 255, 0.72)";
+      this.hudBtn.style.background = "rgba(20, 42, 68, 0.9)";
+      this.hudBtn.style.color = "#ffffff";
+      this.hudBtn.style.border = "1px solid rgba(30, 136, 229, 0.85)";
     }
   }
 

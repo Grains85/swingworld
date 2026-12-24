@@ -2883,9 +2883,25 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 
 /* the hint speaks with the same voice as the golf HUD's call-outs */
 [data-theme="arena"] .hint,
+[data-theme="pony"] .hint,
 [data-theme="train"] .hint {
   border-radius: 2px;
   background: rgba(16, 27, 38, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.18);
   backdrop-filter: none;
 }
+
+/* the paddock's call-outs are the same tile as every other game's */
+.pony-play-hint, .pony-feed-hint {
+  top: 20px;
+  padding: 10px 22px;
+  border-radius: 2px;
+  background: rgba(16, 27, 38, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-family: inherit;
+  font-size: clamp(1.08rem, 1.55vw, 1.55rem);
+  letter-spacing: 0.01em;
+  color: #fffaf0;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.pony-play-hint:empty, .pony-feed-hint:empty { display: none; }
