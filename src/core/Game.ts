@@ -72,7 +72,9 @@ export class Game {
           this.inWorldMenu ||
           !this.mode ||
           this.mode.id === "menu" ||
-          !(scene instanceof THREE.Scene)
+          !(scene instanceof THREE.Scene) ||
+          // (a flat, drawn scene — a board game — is shown as drawn: no bloom, grade or vignette)
+          scene.userData.flat === true
         ) {
           rawRender(scene, camera);
           return;

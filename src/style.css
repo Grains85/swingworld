@@ -2970,3 +2970,6 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 .gsp-row-play:hover { filter: brightness(1.12); transform: translateY(-1px); }
 .gsp-course-list.grid-view .gsp-course-row { grid-template-columns: 1fr !important; }
 .gsp-course-list.grid-view .gsp-row-play { justify-content: center; }
+
+/* Trädgårdskriget (the board game): the turn's call-out stays on one line, above the board */
+[data-mode="tradgardskriget"] .hint { max-width: min(1280px, 66vw); white-space: nowrap; top: 12px; padding: 8px 20px; }

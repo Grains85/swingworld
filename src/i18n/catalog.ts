@@ -92,7 +92,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   tradgardskriget: {
     name: "Garden Warfare",
-    tagline: "Plant defenses and keep endless waves of zombies away from the house",
+    tagline: "A board game on the lawn: one shot a turn — your aim picks the lane, your distance the row. Shoot the right one before the horde reaches the carrots",
   },
   "lost-temple": {
     name: "Lost Temple",

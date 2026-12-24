@@ -141,7 +141,7 @@ export const GAMES: Record<string, GameDef> = {
   tradgardskriget: {
     id: "tradgardskriget",
     name: "Trädgårdskriget",
-    tagline: "Plantera försvar och håll oändliga vågor av zombies borta från huset",
+    tagline: "Brädspel på gräsmattan: ett slag per tur — riktningen väljer bana, längden väljer rad. Skjut rätt figur innan horden når morötterna",
     group: "robot-zombie",
     status: "active",
     preview: "/menu/adventure.jpg",

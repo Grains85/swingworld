@@ -755,22 +755,47 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 
-// 16. TRÄDGÅRDSKRIGET: Garden Warfare lawn defense, splash + power-ups + endless waves
+// 16. TRÄDGÅRDSKRIGET: the turn-based board game. One shot a turn: the aim picks the lane, the carry
+// the row; then the horde takes its step. Shooting the one the game points out holds the lawn,
+// shooting short loses it; play again starts over.
 await menuPick(4); // Robotar & Zombies
 await menuPick(4); // Trädgårdskriget (shifted by Boss-läge at index 0)
 assert.equal(game.mode.id, "tradgardskriget");
 const gw = game.mode;
-assert.equal(gw.wave, 1);
-// Shoot toward the power-ups & zombie ranks until Wave 1 clears into Wave 2!
-const dirs = [0, -0.35, 0.35, -0.18, 0.18, 0, -0.3, 0.3];
-for (let i = 0; i < dirs.length && gw.wave === 1; i++) {
-  await simShot({ speed: 0.48 + (i % 3) * 0.12, direction: dirs[i], loft: 0.18 });
-  until(() => gw.phase === "ready" || gw.phase === "milestone");
-  if (gw.phase === "milestone") await shot("left");
+assert.equal(gw.phase, "aim");
+assert.equal(gw.board.level, 1);
+assert.equal(gw.board.hearts, 5);
+assert(gw.board.incoming.length > 0, "the first arrivals are shown before anyone is on the board");
+// a real swing: 6 degrees right and a measured 100 m comes down on lane 4, the 100 m row
+await simShot({ speed: 0.6, direction: (6 * Math.PI) / 180, loft: 0.3, totalDistance: 100 });
+assert.deepEqual(gw.lastResult.landed, { col: 3, row: 4 });
+assert.equal(gw.phase, "flight", "the horde waits for the ball");
+assert.equal(game.mode.gates().shot, false, "no second shot while the turn plays out");
+until(() => gw.phase === "aim");
+assert.equal(gw.board.turn, 1, "one shot, one step of the horde");
+assert(gw.board.foes.length > 0, "the arrivals shown have come onto the board");
+// shoot the one pointed out, turn after turn: kills are scored and the patch holds
+for (let i = 0; i < 12; i++) {
+  const f = gw.board.mostUrgent();
+  gw.playShot(f ? { col: f.col, row: f.row } : { col: 2, row: 3 });
+  until(() => gw.phase === "aim" || gw.phase === "over");
 }
-assert(gw.zombiesKnocked >= 5, "Trädgårdskriget ska slå ner zombies (fick " + gw.zombiesKnocked + ")");
-assert(gw.powerUpsTriggered >= 1, "Trädgårdskriget ska utlösa trädgårdsbomber (fick " + gw.powerUpsTriggered + ")");
-assert(gw.wave >= 2 && gw.wavesCleared >= 1, "Trädgårdskriget ska rulla vidare till Våg 2 (fick våg " + gw.wave + ")");
+assert.equal(gw.phase, "aim");
+assert(gw.board.kills >= 6, "shooting the right one every turn knocks them out (got " + gw.board.kills + ")");
+assert(gw.board.hearts >= 4, "... and keeps the carrots (left: " + gw.board.hearts + ")");
+assert(gw.board.score > 0);
+// never reaching the board: they walk into the patch and the game ends with its result screen
+for (let i = 0; i < 80 && gw.phase !== "over"; i++) {
+  gw.playShot(null);
+  until(() => gw.phase === "aim" || gw.phase === "over");
+}
+assert.equal(gw.phase, "over");
+assert.equal(gw.board.hearts, 0);
+until(() => game.choice?.left === "Spela igen");
+await shot("left"); // Spela igen
+assert.equal(gw.phase, "aim");
+assert.equal(gw.board.hearts, 5);
+assert.equal(gw.board.turn, 0);
 game.enterWorld();
 assert.equal(game.mode.id, "menu");
 

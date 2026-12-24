@@ -13,7 +13,7 @@ import { PonySpaMode } from "./pony/PonySpaMode";
 import { RuntHagenMode } from "./pony/RuntHagenMode";
 import { ShowJumpingMode } from "./pony/ShowJumpingMode";
 import { LostTempleMode } from "./scifi/LostTempleMode";
-import { GardenWarfareMode } from "./train/GardenWarfareMode";
+import { GardenBoardMode } from "./train/GardenBoardMode";
 import { TrainMode, type TrainStats } from "./train/TrainMode";
 import { RailShooterMode } from "./train/RailShooterMode";
 import { ZombieTrainMode } from "./train/ZombieTrainMode";
@@ -140,7 +140,7 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   }),
   tradgardskriget: (ctx) => ({
     theme: "train",
-    mode: new GardenWarfareMode(ctx.audio, ctx),
+    mode: new GardenBoardMode(ctx.audio, ctx),
   }),
   "lost-temple": (ctx) => ({
     theme: "arena",
