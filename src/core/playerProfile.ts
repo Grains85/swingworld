@@ -1,4 +1,5 @@
 import { clamp, sideFromShot, type ShotEvent } from "./events";
+import { MAX_PLAYED_MS, personalBallSpeedMs } from "./players";
 
 export type PlayerProfile = "kids" | "adult";
 
@@ -91,16 +92,36 @@ function scaleKidsBallSpeedMs(rawMs: number): number {
   return clamp(withFloor, 0.4, 72);
 }
 
+/** How hard the player who swung usually swings, and what such a swing is played as (see core/players.ts). */
+export type PersonalScale = { referenceMs: number; targetMs: number };
+
+/**
+ * @param personal the measured swing of the player whose shot this is, when there is one: with the
+ *   Barn profile on, the shot is then played by that player's own yardstick (their usual swing goes
+ *   as far as the hardest hitter's at the screen) and never shorter than the profile's general lift.
+ *   The Vuxen profile plays every shot exactly as measured, calibrated or not.
+ */
 export function applyPlayerProfileToShot(
   event: ShotEvent,
   profile: PlayerProfile = currentProfile,
+  personal: PersonalScale | null = null,
 ): ShotEvent {
   if (profile !== "kids") return event;
 
   const forgiveness = KIDS_FORGIVENESS;
-  const speed = clamp(0.32 + event.speed * 0.92, 0.4, 0.98);
-  const ballSpeedMs =
+  let speed = clamp(0.32 + event.speed * 0.92, 0.4, 0.98);
+  let ballSpeedMs =
     event.ballSpeedMs !== undefined ? scaleKidsBallSpeedMs(event.ballSpeedMs) : undefined;
+  let personalLift = false;
+  if (personal && event.ballSpeedMs !== undefined && ballSpeedMs !== undefined) {
+    const own = clamp(personalBallSpeedMs(event.ballSpeedMs, personal.referenceMs, personal.targetMs), 0.4, MAX_PLAYED_MS);
+    if (own > ballSpeedMs) {
+      personalLift = true;
+      ballSpeedMs = own;
+      // the 0..1 strength the simpler games read follows the ball speed (70 m/s is full strength)
+      speed = Math.max(speed, clamp(own / 70, 0.4, 0.98));
+    }
+  }
 
   let totalDistance = event.totalDistance;
   if (totalDistance !== undefined) {
@@ -108,7 +129,12 @@ export function applyPlayerProfileToShot(
       ballSpeedMs !== undefined && event.ballSpeedMs !== undefined && event.ballSpeedMs > 0.1
         ? ballSpeedMs / event.ballSpeedMs
         : speed / Math.max(event.speed, 0.12);
-    totalDistance = Math.max(0, totalDistance * clamp(ratio, 1.0, 2.5));
+    // (A measured distance grows faster than the speed the ball left with: without drag by its
+    // square, at a full swing's speed by less. A swing played by the player's own yardstick has its
+    // measured distance scaled by the power 1.6, which takes a 15 m swing lifted to a grown-up's
+    // speed to about 200 m, in step with how the ball then flies; the profile's general lift keeps
+    // the plain ratio it always had.)
+    totalDistance = Math.max(0, totalDistance * (personalLift ? Math.min(40, Math.pow(Math.max(1, ratio), 1.6)) : clamp(ratio, 1.0, 2.5)));
   }
 
   let launchAngle = event.launchAngle;

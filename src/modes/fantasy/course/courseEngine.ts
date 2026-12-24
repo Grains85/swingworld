@@ -1515,6 +1515,15 @@ export class FantasyCourseMode implements GameMode {
   }
 
   /** A round is under way once a shot has been played, until the last hole is finished. */
+  /** Whose swing the next one is: the saved player in that seat is the one it is measured and paid for. */
+  activeSeat(): number {
+    return this.session?.activePlayerIndex ?? 0;
+  }
+
+  seatCount(): number {
+    return this.session?.players.length ?? 1;
+  }
+
   hasUnfinishedPlay(): boolean {
     if (this.session.roundFinished) return false;
     if (this.playerLies.some((lie) => lie.strokes > 0)) return true;
@@ -2029,6 +2038,8 @@ export class FantasyCourseMode implements GameMode {
       this.field.hole.par,
       lie.bonusPoints,
     );
+    // coins for the saved player: a hole played to the end, more for a better score
+    if (!pickedUp) this.ctx.reward?.({ seat: this.session.activePlayerIndex, coins: 3 + 2 * Math.max(0, scoreInfo.stars) });
 
     if (pickedUp) {
       // no fanfare for a ball that was picked up
@@ -2090,6 +2101,7 @@ export class FantasyCourseMode implements GameMode {
     const active = getActivePlayer(this.session);
     active.shotsTaken += 1;
     if (this.shotBonusPoints > 0) active.score += this.shotBonusPoints;
+    this.ctx.reward?.({ seat: this.session.activePlayerIndex, hit: this.shotBonusPoints > 0 });
 
     // Gimme Circle auto-complete (+1 stroke) when ball settles inside configured Gimme ring
     const [gPinX, gPinZ] = this.field.pinPos;

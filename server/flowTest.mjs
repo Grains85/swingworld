@@ -68,6 +68,9 @@ assert(scores.at(-1).hits>=190);
 console.log("Robottåget",scores);
 
 const { Game } = await import("../src/core/Game.ts");
+const { PlayerHud } = await import("../src/ui/playerHud.ts");
+const { Narrator } = await import("../src/core/narrator.ts");
+const savedPlayers = await import("../src/core/players.ts");
 const { MenuNavigator } = await import("../src/nav/MenuNavigator.ts");
 const { WORLD_CATALOG } = await import("../src/catalog/world.ts");
 
@@ -106,6 +109,8 @@ const game = Object.assign(Object.create(Game.prototype), {
   navigator: new MenuNavigator(WORLD_CATALOG),
   started:false, choice:null, choiceLock:false, feedingChoice:null, straightAtFeed:false, straightAtChoice:false,
   inWorldMenu:false, menuLock:false, menuToken:0, menuTimer:null, previewTimer:null,
+  // the saved players' card and the narrator: real ones (with no page to draw on and the sound off they stay quiet)
+  playerHud: new PlayerHud(), narrator: new Narrator({isMuted: () => true, locale: () => "sv"}), lastSwing: null,
 });
 bus.onBallReady(event => game.mode.onBallReady(event));
 bus.onImpact(event => game.onImpact(event));
@@ -864,5 +869,18 @@ until(() => dart.phase === "ready" && dart.match.totalDarts === 1);
 assert.equal(dart.match.totalDarts, 1, "Dart ska registrera träffen efter bollflykt");
 game.enterWorld();
 assert.equal(game.mode.id, "menu");
+
+// Every swing played in a game was counted for the saved player in the first seat, and paid a coin;
+// swings that only chose in a menu were not.
+{
+  const p = savedPlayers.playerAtSeat(0);
+  const played = Object.values(p.games).reduce((a, b) => a + b, 0);
+  assert.equal(played, p.totalShots, "every counted swing belongs to a game");
+  assert.ok(p.totalShots >= 20, "the swings of the play-through were counted (" + p.totalShots + ")");
+  assert.ok(!("menu" in p.games), "menu swings are not counted");
+  assert.ok(Object.keys(p.games).length >= 10, "games played: " + Object.keys(p.games).join(", "));
+  assert.ok(p.coins >= p.totalShots, "a coin a swing at least (" + p.coins + " for " + p.totalShots + ")");
+  assert.ok(p.stickers.includes("first-swing") && p.stickers.includes("explorer-10"));
+}
 
 console.log("Alla 17 spellägen (inkl. Dart) + världsmeny + hårdvaruflöde + fysik OK!");

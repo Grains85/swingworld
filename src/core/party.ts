@@ -27,6 +27,13 @@ let dispatching = false;
 let lastScore = 0;
 let scored = false;
 let tallies: { shots: number; points: number }[] = [0, 1, 2, 3].map(() => ({ shots: 0, points: 0 }));
+const pointListeners = new Set<(seat: number, points: number) => void>();
+
+/** Hear when a game's score rises: whose swing it was (seat 0..3) and by how much. */
+export function onPartyPoints(fn: (seat: number, points: number) => void): () => void {
+  pointListeners.add(fn);
+  return () => pointListeners.delete(fn);
+}
 
 function nameOf(i: number, sv: boolean): string {
   const n = getRoundSetup().players[i]?.name.trim();
@@ -95,8 +102,11 @@ export function partyScore(text: string | undefined): void {
     // A score shown in the very moment a swing is handed over is still the score before that
     // swing (many games show the running total with the shot's own data): the rise since last
     // time was the previous player's doing.
-    tallies[dispatching ? prevShooter : shooter].points += v - lastScore;
+    const seat = dispatching ? prevShooter : shooter;
+    tallies[seat].points += v - lastScore;
     scored = true;
+    const rise = v - lastScore;
+    pointListeners.forEach((fn) => fn(seat, rise));
   } else if (v === 0 && lastScore > 0) {
     // The game's score is back at nothing: a new game has begun (many games start over by
     // themselves from their own result screen). The tally starts over with it; the shot that

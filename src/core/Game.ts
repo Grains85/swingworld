@@ -8,7 +8,7 @@ import { MenuMode } from "../modes/menu/MenuMode";
 import { herd, type PonyChoice } from "../modes/pony/herd";
 import { PonyMode } from "../modes/pony/PonyMode";
 import { createRegisteredMode } from "../modes/registry";
-import type { ChoiceSpec, GameMode, ModeContext, ModeId } from "../modes/types";
+import type { ChoiceSpec, GameMode, ModeContext, ModeId, RewardEvent } from "../modes/types";
 import { MenuNavigator, type MenuPick } from "../nav/MenuNavigator";
 import { pickChoiceIndexFromShot } from "../ui/menuBallFlight";
 import { Overlay } from "../ui/overlay";
@@ -21,6 +21,12 @@ import { KeyboardControls } from "./input";
 import { createPostPipeline, type PostPipeline } from "./postPipeline";
 import { launchFromShot } from "../physics/launch";
 import { askConfirm, isConfirmOpen } from "../ui/confirmDialog";
+import { PlayerHud } from "../ui/playerHud";
+import { speakComment } from "../modes/fantasy/course/commentator";
+import { getRoundSetup, PLAYER_COLORS } from "../modes/fantasy/course/roundSetup";
+import { Narrator } from "./narrator";
+import { getParty, onPartyPoints } from "./party";
+import { awardCoins, noteHit, noteSwing, personalScaleFor, SWINGS_TO_CALIBRATE } from "./players";
 
 /** Modes with no shot panel of their own: they get the plain one, so club data shows in every game. */
 const GENERIC_STATS_MODES = new Set<string>(["pony"]);
@@ -34,6 +40,15 @@ export class Game {
   private inPostPass = false;
   private readonly bus = new SwingBus();
   private readonly audio = new GameAudio();
+  /** The saved players' card, banners and sticker book (see core/players.ts). */
+  private readonly playerHud = new PlayerHud();
+  private readonly narrator = new Narrator({
+    isMuted: () => this.audio.isMuted(),
+    locale: () => getLocale(),
+    speak: (text, locale) => speakComment(text, locale),
+  });
+  /** The last swing played in a game: whose it was, and whether it has been paid as a hit. */
+  private lastSwing: { seat: number; hit: boolean } | null = null;
   private readonly overlay: Overlay;
   private readonly input: KeyboardControls;
   private readonly hardware: HardwareLink;
@@ -152,6 +167,11 @@ export class Game {
     this.bus.onBallReady((event) => this.mode?.onBallReady(event));
     this.bus.onImpact((event) => this.onImpact(event));
     this.bus.onShot((event) => this.onShot(event));
+    // a game's score rose: a hit for whoever swung (games that keep their own turns say so themselves)
+    onPartyPoints((seat) => {
+      if (!this.mode?.activeSeat) this.playerHit(seat, true, true);
+    });
+    if (typeof window !== "undefined" && window.location) void this.narrator.loadManifest();
 
     window.addEventListener("resize", this.resize);
     window.addEventListener("pointerdown", () => this.audio.unlock(), { once: true });
@@ -184,6 +204,7 @@ export class Game {
         setLocale: (loc: Locale) => setLocale(loc),
         getPlayerProfile: () => getPlayerProfile(),
         setPlayerProfile: (profile: PlayerProfile) => setPlayerProfile(profile),
+        openStickerBook: (show = true) => this.playerHud.toggleBook(show),
         setReadySignalPreview: (state: "ready" | "offline" | "idle" | null) => this.hardware.setReadySignalPreview(state),
       };
       const preview = new URLSearchParams(window.location.search).get("readySignal");
@@ -308,7 +329,62 @@ export class Game {
       onPonyReward: (show) => this.onReward(show),
       onPonySelect: (show) => this.onPonySelect(show),
       onTrainResults: (show, text) => this.onTrainResults(show, text),
+      reward: (event) => this.onGameReward(event),
     };
+  }
+
+  /** Whose swing the next one is (seat 0..3) and how many are playing: the game's own turn order, or the shared party's. */
+  private seats(): { seat: number; count: number } {
+    const party = getParty();
+    const count = Math.max(1, Math.min(4, Math.round(this.mode?.seatCount?.() ?? party.count)));
+    const seat = Math.max(0, Math.min(count - 1, Math.round(this.mode?.activeSeat?.() ?? party.active)));
+    return { seat, count };
+  }
+
+  private seatColor(seat: number): string {
+    return getRoundSetup().players[seat]?.color ?? PLAYER_COLORS[seat % PLAYER_COLORS.length];
+  }
+
+  /** A swing has been played in a game: it is counted, measured and paid for the saved player in that seat. */
+  private noteSwingPlayed(seat: number, event: ShotEvent): void {
+    if (!this.mode || this.mode.id === "menu") return;
+    // the swing before this one never scored: that player's run of hits is over
+    if (this.lastSwing && !this.lastSwing.hit && !this.mode.activeSeat) noteHit(this.lastSwing.seat, false);
+    this.lastSwing = { seat, hit: false };
+    const measured = event.source === "hardware" && event.ballSpeedMs !== undefined;
+    const out = noteSwing(seat, this.mode.id, measured ? event.ballSpeedMs : undefined);
+    this.playerHud.swing(seat, this.seatColor(seat), out, measured);
+    if (out.levelUp) this.narrator.say("level-up", true);
+    else if (out.stickers.some((s) => s.id === "rocket")) this.narrator.say("rocket", true);
+    else if (out.stickers.length > 0) this.narrator.say("sticker", true);
+    else if (out.calibrated) this.narrator.say("calibrated", true);
+    else if (measured && out.swingsToCalibrate === SWINGS_TO_CALIBRATE - 1) this.narrator.say("calibrating");
+  }
+
+  /** A swing scored (or, with `hit` false, did not). `praise`: the narrator may say so. */
+  private playerHit(seat: number, hit: boolean, praise: boolean): void {
+    if (hit && this.lastSwing && this.lastSwing.seat === seat) {
+      if (this.lastSwing.hit) return; // one swing is one hit, however many times the score ticks up
+      this.lastSwing.hit = true;
+    }
+    const out = noteHit(seat, hit);
+    if (!hit) return;
+    this.playerHud.reward(seat, this.seatColor(seat), out);
+    if (out.levelUp) this.narrator.say("level-up", true);
+    else if (out.stickers.length > 0) this.narrator.say("sticker", true);
+    else if (praise) this.narrator.say(out.streak > 0 && out.streak % 3 === 0 ? "streak" : out.streak === 2 ? "great" : "nice");
+  }
+
+  /** Coins and hits a game hands out itself (golf: a hole played out, a shot that scored). */
+  private onGameReward(event: RewardEvent): void {
+    const seat = Math.max(0, Math.min(3, Math.round(event.seat ?? this.lastSwing?.seat ?? 0)));
+    if (event.hit !== undefined) this.playerHit(seat, event.hit, false);
+    if (event.coins !== undefined && event.coins > 0) {
+      const out = awardCoins(seat, event.coins);
+      this.playerHud.reward(seat, this.seatColor(seat), out);
+      if (out.levelUp) this.narrator.say("level-up", true);
+      else if (out.stickers.length > 0) this.narrator.say("sticker", true);
+    }
   }
 
   private enter(id: ModeId, startNow = true): void {
@@ -362,9 +438,11 @@ export class Game {
         mark: localizeGame(def).name.trim().charAt(0).toUpperCase(),
       });
     }
+    this.lastSwing = null;
     if (!startNow) return;
     this.mode.start();
     this.resize();
+    if (id !== "menu") this.narrator.say("welcome");
   }
 
   private showWorldMenu(prompt = t("menu.prompt")): void {
@@ -528,7 +606,15 @@ export class Game {
 
   private onShot(event: ShotEvent): void {
     if (this.warm || this.overlay.courseLoadingShown === true) return; // nothing is played under the loading page
-    const scaled: ShotEvent = { ...applyPlayerProfileToShot(event), rawBallSpeedMs: event.ballSpeedMs };
+    if (this.playerHud.bookOpen) {
+      // the sticker book is closed with a swing, and that swing is not played
+      this.playerHud.toggleBook(false);
+      return;
+    }
+    // With the Barn profile on, a player whose swing has been measured is played by their own
+    // yardstick: their usual swing goes as far as the hardest hitter's at the screen (core/players.ts).
+    const { seat, count } = this.seats();
+    const scaled: ShotEvent = { ...applyPlayerProfileToShot(event, undefined, personalScaleFor(seat, count)), rawBallSpeedMs: event.ballSpeedMs };
     if (this.inWorldMenu) {
       this.resolveMenuShot({ ...scaled, direction: event.direction, side: event.side });
       return;
@@ -544,6 +630,9 @@ export class Game {
     this.overlay.notePartyShot?.();
     this.mode?.onShot(scaled);
     this.overlay.partyShotDelivered?.();
+    // (after the game has taken the swing: a score it shows in that moment still belongs to the swing before)
+    this.noteSwingPlayed(seat, event);
+    if (!this.mode?.activeSeat && count > 1) window.setTimeout(() => this.narrator.say("next-player"), 2400);
     if (this.mode && GENERIC_STATS_MODES.has(this.mode.id) && (this.overlay.statsShown ?? 0) === shownBefore) {
       const launch = launchFromShot(scaled);
       const carry = scaled.totalDistance ?? (launch.ballSpeedMs * launch.ballSpeedMs * Math.sin(2 * Math.max(launch.launchAngle, 0.05))) / 9.81 * 0.72;

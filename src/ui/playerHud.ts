@@ -1,0 +1,193 @@
+// ============================================================================
+// What the saved player sees of their own progress: after every swing a small
+// card with their name, rank and coins; a banner for a new sticker, a new rank
+// and for the moment the game has learnt how they swing; and the sticker book
+// (everyone saved, their coins, rank and stickers).
+//
+// Its own element and its own styles, so no game's screen has to make room: the
+// card sits above the hint line for a few seconds and takes no clicks away
+// from the game. Where there is no page (the Node tests) it does nothing.
+// ============================================================================
+import { getLocale } from "../i18n/index";
+import { levelFor, listPlayers, nextLevel, STICKERS, SWINGS_TO_CALIBRATE, type HitOutcome, type Level, type PlayerRecord, type Sticker, type SwingOutcome } from "../core/players";
+
+const CARD_MS = 3400;
+const BANNER_MS = 3000;
+
+const CSS = `
+.sw-players { position: fixed; inset: 0; pointer-events: none; z-index: 40; font-family: inherit; }
+.sw-card { position: absolute; left: 50%; bottom: 84px; transform: translate(-50%, 10px); opacity: 0; transition: opacity .22s ease, transform .22s ease;
+  display: flex; align-items: center; gap: 14px; padding: 9px 18px 9px 12px; border-radius: 999px; pointer-events: none;
+  background: rgba(14, 22, 36, 0.86); border: 1.5px solid rgba(255, 248, 220, 0.28); color: #fffaf0; box-shadow: 0 8px 26px rgba(0,0,0,.35); }
+.sw-card.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; cursor: pointer; }
+.sw-card i { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+.sw-card b { font-size: clamp(1rem, 1.3vw, 1.35rem); font-weight: 800; white-space: nowrap; }
+.sw-card span { font-size: clamp(.82rem, 1vw, 1.05rem); font-weight: 700; opacity: .82; white-space: nowrap; }
+.sw-card em { font-style: normal; font-size: clamp(1rem, 1.3vw, 1.35rem); font-weight: 800; color: #ffd257; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sw-card em small { font-size: .78em; color: #9df3a8; margin-left: 6px; }
+.sw-card .sw-bar { width: 86px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.16); overflow: hidden; }
+.sw-card .sw-bar u { display: block; height: 100%; background: #ffd257; border-radius: 4px; text-decoration: none; }
+.sw-banner { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -14px) scale(.94); opacity: 0; transition: opacity .25s ease, transform .25s cubic-bezier(.2,1.4,.4,1);
+  display: flex; align-items: center; gap: 18px; padding: 16px 30px 16px 20px; border-radius: 18px; max-width: min(820px, calc(100% - 40px));
+  background: linear-gradient(180deg, rgba(40, 30, 74, .95), rgba(22, 18, 48, .95)); border: 2px solid #ffd257; color: #fffaf0; box-shadow: 0 14px 44px rgba(0,0,0,.45); }
+.sw-banner.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.sw-banner .sw-icon { font-size: clamp(2.4rem, 4vw, 4rem); line-height: 1; }
+.sw-banner strong { display: block; font-size: clamp(.9rem, 1.1vw, 1.15rem); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #ffd257; }
+.sw-banner p { margin: 2px 0 0; font-size: clamp(1.3rem, 2vw, 2.1rem); font-weight: 800; }
+.sw-book { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(8, 10, 20, .72); pointer-events: auto; }
+.sw-book.show { display: flex; }
+.sw-book-panel { width: min(1100px, calc(100% - 48px)); max-height: calc(100% - 48px); overflow: auto; padding: 26px 30px; border-radius: 20px;
+  background: rgba(20, 26, 44, .97); border: 1.5px solid rgba(255, 248, 220, .25); color: #fffaf0; }
+.sw-book-panel h2 { margin: 0 0 4px; font-size: clamp(1.4rem, 2vw, 2rem); }
+.sw-book-panel > p { margin: 0 0 18px; opacity: .75; font-weight: 600; }
+.sw-book-player { padding: 14px 0; border-top: 1px solid rgba(255,255,255,.12); }
+.sw-book-player header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; margin-bottom: 10px; }
+.sw-book-player header b { font-size: clamp(1.1rem, 1.5vw, 1.5rem); }
+.sw-book-player header span { opacity: .8; font-weight: 700; }
+.sw-book-player header em { font-style: normal; color: #ffd257; font-weight: 800; }
+.sw-stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.sw-sticker { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.07); font-weight: 700; font-size: .92rem; }
+.sw-sticker.off { opacity: .32; filter: grayscale(1); }
+.sw-sticker i { font-style: normal; font-size: 1.5rem; }
+`;
+
+type Banner = { icon: string; title: string; text: string };
+
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
+
+export class PlayerHud {
+  private readonly root: HTMLElement | null = null;
+  private readonly card: HTMLElement | null = null;
+  private readonly banner: HTMLElement | null = null;
+  private readonly book: HTMLElement | null = null;
+  private cardTimer: number | null = null;
+  private bannerTimer: number | null = null;
+  private readonly banners: Banner[] = [];
+
+  constructor() {
+    if (typeof document === "undefined" || !document.body || typeof document.createElement !== "function" || !document.head) return;
+    const style = document.createElement("style");
+    style.textContent = CSS;
+    document.head.appendChild(style);
+    const root = document.createElement("div");
+    root.className = "sw-players";
+    root.innerHTML = '<div class="sw-card" data-sw-card></div><div class="sw-banner" data-sw-banner></div><div class="sw-book" data-sw-book></div>';
+    document.body.appendChild(root);
+    this.root = root;
+    this.card = root.querySelector<HTMLElement>("[data-sw-card]");
+    this.banner = root.querySelector<HTMLElement>("[data-sw-banner]");
+    this.book = root.querySelector<HTMLElement>("[data-sw-book]");
+    this.card?.addEventListener("click", () => this.toggleBook(true));
+    this.book?.addEventListener("click", () => this.toggleBook(false));
+  }
+
+  private sv(): boolean {
+    return getLocale() === "sv";
+  }
+
+  private nameOf(p: PlayerRecord, seat: number): string {
+    return p.name || (this.sv() ? "Spelare " : "Player ") + (seat + 1);
+  }
+
+  /** A swing has been played: the player's card, and whatever the swing brought. */
+  swing(seat: number, color: string, out: SwingOutcome, measured: boolean): void {
+    if (!this.root) return;
+    const sv = this.sv();
+    let note = "";
+    if (out.calibrated) {
+      this.queue({ icon: "📏", title: this.nameOf(out.player, seat), text: sv ? "Nu vet spelet hur du svingar!" : "The game now knows how you swing!" });
+    } else if (measured && out.swingsToCalibrate > 0) {
+      const done = SWINGS_TO_CALIBRATE - out.swingsToCalibrate;
+      note = sv ? `Mäter din sving ${done}/${SWINGS_TO_CALIBRATE}` : `Measuring your swing ${done}/${SWINGS_TO_CALIBRATE}`;
+    }
+    this.showCard(seat, color, out.player, out.coins, note);
+    this.celebrate(out.player, seat, out.stickers, out.levelUp);
+  }
+
+  /** Coins or a hit from the game itself. */
+  reward(seat: number, color: string, out: HitOutcome): void {
+    if (!this.root) return;
+    if (out.coins > 0) this.showCard(seat, color, out.player, out.coins, "");
+    this.celebrate(out.player, seat, out.stickers, out.levelUp);
+  }
+
+  private celebrate(p: PlayerRecord, seat: number, stickers: Sticker[], levelUp: Level | null): void {
+    const sv = this.sv();
+    for (const s of stickers) this.queue({ icon: s.icon, title: (sv ? "Nytt klistermärke · " : "New sticker · ") + this.nameOf(p, seat), text: sv ? s.sv : s.en });
+    if (levelUp) this.queue({ icon: "⭐", title: (sv ? "Ny nivå · " : "New level · ") + this.nameOf(p, seat), text: sv ? levelUp.sv : levelUp.en });
+  }
+
+  private showCard(seat: number, color: string, p: PlayerRecord, gained: number, note: string): void {
+    if (!this.card) return;
+    const sv = this.sv();
+    const level = levelFor(p.coins);
+    const next = nextLevel(p.coins);
+    const share = next ? (p.coins - level.coins) / Math.max(1, next.level.coins - level.coins) : 1;
+    this.card.innerHTML =
+      `<i style="background:${esc(color)}"></i><b>${esc(this.nameOf(p, seat))}</b>` +
+      `<span>${esc(note || (sv ? level.sv : level.en))}</span>` +
+      `<div class="sw-bar"><u style="width:${Math.round(Math.max(0, Math.min(1, share)) * 100)}%"></u></div>` +
+      `<em>🪙 ${p.coins}${gained > 0 ? `<small>+${gained}</small>` : ""}</em>`;
+    this.card.classList.add("show");
+    if (this.cardTimer !== null) window.clearTimeout(this.cardTimer);
+    this.cardTimer = window.setTimeout(() => this.card?.classList.remove("show"), CARD_MS);
+  }
+
+  private queue(b: Banner): void {
+    this.banners.push(b);
+    if (this.bannerTimer === null) this.nextBanner();
+  }
+
+  private nextBanner(): void {
+    const el = this.banner;
+    const b = this.banners.shift();
+    if (!el || !b) {
+      this.bannerTimer = null;
+      return;
+    }
+    el.innerHTML = `<div class="sw-icon">${esc(b.icon)}</div><div><strong>${esc(b.title)}</strong><p>${esc(b.text)}</p></div>`;
+    el.classList.add("show");
+    this.bannerTimer = window.setTimeout(() => {
+      el.classList.remove("show");
+      this.bannerTimer = window.setTimeout(() => this.nextBanner(), 320);
+    }, BANNER_MS);
+  }
+
+  get bookOpen(): boolean {
+    return this.book?.classList.contains("show") === true;
+  }
+
+  /** The sticker book: everyone saved, latest player first. */
+  toggleBook(show = !this.bookOpen): void {
+    if (!this.book) return;
+    if (!show) {
+      this.book.classList.remove("show");
+      return;
+    }
+    const sv = this.sv();
+    const players = listPlayers().filter((p) => p.totalShots > 0);
+    const rows = players
+      .map((p) => {
+        const level = levelFor(p.coins);
+        const next = nextLevel(p.coins);
+        const name = p.name || (sv ? "Spelare " : "Player ") + p.id.replace("seat-", "");
+        const swing =
+          p.referenceBallSpeedMs !== null
+            ? (sv ? "Sving " : "Swing ") + Math.round(p.referenceBallSpeedMs * 3.6) + " km/h"
+            : sv ? "Sving inte mätt än" : "Swing not measured yet";
+        const stickers = STICKERS.map((s) => `<div class="sw-sticker${p.stickers.includes(s.id) ? "" : " off"}"><i>${esc(s.icon)}</i>${esc(sv ? s.sv : s.en)}</div>`).join("");
+        return (
+          `<section class="sw-book-player"><header><b>${esc(name)}</b><span>${esc(sv ? level.sv : level.en)}</span><em>🪙 ${p.coins}</em>` +
+          `<span>${next ? esc((sv ? "Nästa nivå om " : "Next level in ") + next.coinsLeft + (sv ? " mynt" : " coins")) : ""}</span>` +
+          `<span>${p.totalShots} ${sv ? "slag" : "swings"}</span><span>${esc(swing)}</span></header><div class="sw-stickers">${stickers}</div></section>`
+        );
+      })
+      .join("");
+    this.book.innerHTML =
+      `<div class="sw-book-panel"><h2>${sv ? "Klistermärkesboken" : "The sticker book"}</h2>` +
+      `<p>${sv ? "Ett mynt för varje slag, fler för träffar. Slå en boll eller klicka för att stänga." : "A coin for every swing, more for hits. Hit a ball or click to close."}</p>` +
+      (rows || `<p>${sv ? "Ingen har spelat än." : "Nobody has played yet."}</p>`) +
+      `</div>`;
+    this.book.classList.add("show");
+  }
+}

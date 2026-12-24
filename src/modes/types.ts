@@ -28,6 +28,16 @@ export type ShotStatsView = {
   scoreValue?: string;
 };
 
+/** What a game hands the player who earned it (see core/players.ts). */
+export type RewardEvent = {
+  /** Whose it is (seat 0..3); left out: whoever swung last. */
+  seat?: number;
+  /** Whole coins on top of what every swing earns. */
+  coins?: number;
+  /** The swing hit something worth points (counts towards the player's streak). */
+  hit?: boolean;
+};
+
 export type ModeContext = {
   assets: HorseAssets;
   audio: GameAudio;
@@ -44,6 +54,8 @@ export type ModeContext = {
   onPonyReward: (show: boolean) => void;
   onPonySelect: (show: boolean) => void;
   onTrainResults: (show: boolean, text?: string) => void;
+  /** Coins and hits for the saved player: a hole finished, a boss beaten. Games without it still pay a coin a swing. */
+  reward?: (event: RewardEvent) => void;
 };
 
 export interface GameMode {
@@ -63,4 +75,8 @@ export interface GameMode {
   gates(): { ready: boolean; shot: boolean };
   /** True while something is being played that leaving would throw away (a golf round under way). */
   hasUnfinishedPlay?(): boolean;
+  /** A game that keeps its own turn order (golf): whose swing the next one is (seat 0..3) ... */
+  activeSeat?(): number;
+  /** ... and how many are playing. Games without these take turns through the shared party. */
+  seatCount?(): number;
 }
