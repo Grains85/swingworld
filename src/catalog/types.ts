@@ -27,6 +27,7 @@ export type PlayableModeId =
   | "candy-land"
   | "minecraft-golf"
   | "pvz-golf"
+  | "giant-garden"
   | "horse-golf"
   | "robot-golf"
   | "autumn-ridge"

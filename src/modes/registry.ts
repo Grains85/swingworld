@@ -25,6 +25,7 @@ import { SpaceHopMode } from "./fantasy/SpaceHopMode";
 import { CandyLandMode } from "./fantasy/CandyLandMode";
 import { MinecraftGolfMode } from "./fantasy/MinecraftGolfMode";
 import { PvzGolfMode } from "./fantasy/PvzGolfMode";
+import { GiantGardenMode } from "./fantasy/GiantGardenMode";
 import { HorseGolfMode } from "./fantasy/HorseGolfMode";
 import { RobotGolfMode } from "./fantasy/RobotGolfMode";
 import { AutumnRidgeMode } from "./fantasy/AutumnRidgeMode";
@@ -197,6 +198,11 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "pvz-golf": (ctx) => ({
     theme: "pony",
     mode: new PvzGolfMode(ctx.audio, ctx),
+  }),
+  // (built, not in the menus yet)
+  "giant-garden": (ctx) => ({
+    theme: "pony",
+    mode: new GiantGardenMode(ctx.audio, ctx),
   }),
   "horse-golf": (ctx) => ({
     theme: "pony",
