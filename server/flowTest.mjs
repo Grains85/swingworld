@@ -350,32 +350,24 @@ assert.equal(rail.dist, 0);
 assert.equal(rail.score, 0);
 game.enterWorld();
 
-// 5. ROBOTFÄLTET: no double counting, 5 shots -> overview -> results -> replay resets
+// 5. ROBOTFÄLTET (the robot swarm, the first Robot Train): 5 stops, one shot through the swarm at
+// each -> results -> play again starts over
 game.enter("robotfaltet");
 assert.equal(game.mode.id, "robotfaltet");
-const rf = game.mode;
-await simShot({ speed: 0.45, direction: 0, loft: 0.12 });
-until(() => rf.phase === "ready");
-const hits1 = rf.lastShotHits;
-assert(hits1 > 0, "Första slaget i Robotfältet ska röja robotar");
-const totalAfter1 = rf.clearedTotal;
-// Identical corridor shot should hit ZERO already-cleared robots (no double counting)
-await simShot({ speed: 0.35, direction: 0, loft: 0.08 });
-until(() => rf.phase === "ready");
-assert.equal(rf.clearedTotal, totalAfter1 + rf.lastShotHits);
-assert(rf.lastShotHits < hits1, "Redan röjd korridor ger inga dubbelräknade poäng");
-// Remaining 3 shots angled to clear new areas
-await simShot({ speed: 0.55, direction: -0.25, loft: 0.14 });
-until(() => rf.phase === "ready");
-await simShot({ speed: 0.55, direction: 0.25, loft: 0.14 });
-until(() => rf.phase === "ready");
-await simShot({ speed: 0.85, direction: 0, loft: 0.18 });
-until(() => rf.phase === "results");
-assert.equal(rf.shots, 5);
-assert(rf.clearedTotal > totalAfter1);
-await shot("left"); // Spela igen -> reset check
-assert.equal(rf.shots, 0);
-assert.equal(rf.clearedTotal, 0);
+await shot("straight");
+const train=game.mode;
+assert.equal(train.phase,"shot");
+until(()=>train.phase==="resolve");
+assert.equal(lastStats.gameDistance,55);
+assert(train.hits>0 && train.hits<30);
+for(const side of ["left","right","left","right"]) {
+  await shot(side);
+  assert.equal(Math.sign(train.path.at(-1).x),side==="left" ? -1 : 1);
+}
+until(()=>game.choice?.left==="Spela igen");
+assert.equal(train.shots, 5);
+await shot("left"); // Spela igen
+assert.equal(train.shots, 0);
 game.enterWorld();
 
 // 6. ZOMBIETÅGET: dancing friends + combo + 5 shots -> Meny

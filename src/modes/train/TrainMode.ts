@@ -23,8 +23,12 @@ export type TrainHud = {
   showResults: (show: boolean, text?: string) => void;
 };
 
+/**
+ * The robot swarm: the train pulls up five times, and each time one golf shot is sent through the
+ * massed robots ahead with its own element (ice, fire, spikes, water). Played under "Robotfältet".
+ */
 export class TrainMode implements GameMode {
-  readonly id = "train" as const;
+  readonly id: "train" | "robotfaltet";
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   private readonly world: TrainWorld;
@@ -61,7 +65,8 @@ export class TrainMode implements GameMode {
   private speed = 0;
   private readonly previous = new THREE.Vector3();
 
-  constructor(audio: GameAudio, hud: TrainHud, renderer: THREE.WebGLRenderer) {
+  constructor(audio: GameAudio, hud: TrainHud, renderer: THREE.WebGLRenderer, id: "train" | "robotfaltet" = "train") {
+    this.id = id;
     this.audio = audio;
     this.hud = hud;
     this.world = new TrainWorld();

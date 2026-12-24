@@ -84,7 +84,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   robotfaltet: {
     name: "Robot Field",
-    tagline: "300 robots and four kinds of ball — ice, fire, spikes and water. Clear your way to the core",
+    tagline: "Thousands of robots and five shots — ice, fire, spikes and water. Send the ball straight through the swarm",
   },
   zombietaget: {
     name: "Zombie Field",

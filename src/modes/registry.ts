@@ -14,7 +14,7 @@ import { RuntHagenMode } from "./pony/RuntHagenMode";
 import { ShowJumpingMode } from "./pony/ShowJumpingMode";
 import { LostTempleMode } from "./scifi/LostTempleMode";
 import { GardenWarfareMode } from "./train/GardenWarfareMode";
-import { RobotFieldMode } from "./train/RobotFieldMode";
+import { TrainMode, type TrainStats } from "./train/TrainMode";
 import { RailShooterMode } from "./train/RailShooterMode";
 import { ZombieTrainMode } from "./train/ZombieTrainMode";
 import { DartMode } from "./dart/DartMode";
@@ -84,10 +84,56 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     theme: "train",
     mode: new RailShooterMode(ctx.audio, ctx),
   }),
-  robotfaltet: (ctx) => ({
-    theme: "train",
-    mode: new RobotFieldMode(ctx.audio, ctx),
-  }),
+  // Robotfältet is the robot swarm game (the first Robot Train): five stops, one element a shot.
+  // Its shot data goes to the frame every game shares; the station and the count stay in its own tile.
+  robotfaltet: (ctx) => {
+    let last: TrainStats | null = null;
+    let shotNo = 0;
+    let shown = -1;
+    const show = (total: number) => {
+      if (!last) return;
+      shown = total;
+      ctx.showStats({
+        shotLabel: L("Utslag ", "Shot ") + shotNo,
+        measured: last.measured,
+        distanceM: Math.round(last.distance),
+        gameDistanceM: Math.round(last.gameDistance),
+        multiplierLabel: "×10",
+        ballSpeedMs: last.launch.ballSpeedMs,
+        launchAngleDeg: (last.launch.launchAngle * 180) / Math.PI,
+        scoreLabel: L("Robotar", "Robots"),
+        scoreValue: String(total),
+      });
+    };
+    let total = 0;
+    return {
+      theme: "train",
+      mode: new TrainMode(
+        ctx.audio,
+        {
+          setHint: (text) => ctx.setHint(text),
+          station: (shot, name, color) => {
+            shotNo = shot;
+            if (shot === 1) total = 0;
+            ctx.overlay.train?.station(shot, name, color);
+          },
+          stats: (stats) => {
+            last = stats;
+            ctx.overlay.train?.stats(stats);
+            show(total);
+          },
+          score: (hits, sum, index) => {
+            ctx.overlay.train?.score(hits, sum, index);
+            total = sum;
+            if (sum !== shown) show(sum);
+          },
+          showResults: (showIt, text) => ctx.onTrainResults(showIt, text),
+        },
+        ctx.renderer,
+        "robotfaltet",
+      ),
+    };
+  },
   zombietaget: (ctx) => ({
     theme: "train",
     mode: new ZombieTrainMode(ctx.audio, ctx),

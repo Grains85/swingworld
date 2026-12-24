@@ -123,7 +123,7 @@ export const GAMES: Record<string, GameDef> = {
   robotfaltet: {
     id: "robotfaltet",
     name: "Robotfältet",
-    tagline: "300 robotar och fyra sorters boll — is, eld, taggar och vatten. Röj dig fram till kärnan",
+    tagline: "Tusentals robotar och fem slag — is, eld, taggar och vatten. Skicka bollen rakt genom svärmen",
     group: "robot-zombie",
     status: "active",
     preview: "/menu/adventure.jpg",
