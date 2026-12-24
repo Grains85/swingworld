@@ -340,6 +340,9 @@ export function buildRealisticWater(
     update(t: number) {
       mat.uniforms.uTime.value = t;
       (mat.uniforms.uSunDir.value as THREE.Vector3).copy(realisticView.sunDir);
+      // (the sun and the light of whichever sky is up)
+      (mat.uniforms.uSunColor.value as THREE.Color).copy(realisticView.sunColor);
+      (mat.uniforms.uSkyLight.value as THREE.Vector3).copy(realisticView.skyLight);
       (mat.uniforms.uWindDir.value as THREE.Vector3).set(realisticView.windDir.x, realisticView.windDir.y, realisticView.wind);
     },
     dispose() {

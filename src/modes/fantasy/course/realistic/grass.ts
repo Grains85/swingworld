@@ -393,6 +393,8 @@ export function buildRealisticGrass(
       shared.uTime.value = t;
       shared.uWind.value.set(realisticView.windDir.x, realisticView.windDir.y, realisticView.wind);
       shared.uTrueCam.value.copy(realisticView.position);
+      // (the light of whichever sky is up)
+      shared.uGrassAmbient.value.copy(realisticView.skyLight).multiplyScalar(0.7);
       for (const c of centers) c.value.copy(realisticView.position).addScaledVector(realisticView.forward, c.spec.patch * 0.3);
     },
     dispose() {

@@ -25,6 +25,60 @@ export const REALISTIC_SKY = {
   lightElevationDeg: 23,
 };
 
+/** A sky of the Realistic renderer: one captured hour (see scripts/realistic-assets/sky.mjs for how the figures are measured). */
+export type RealisticSkyAsset = {
+  background: string;
+  ibl: string;
+  sunDir: [number, number, number];
+  sunIrradiance: [number, number, number];
+  skyIrradiance: [number, number, number];
+  horizonColor: [number, number, number];
+  zenithColor: [number, number, number];
+  fillGain: number;
+  lightElevationDeg: number;
+  /** Camera exposure for this sky relative to the afternoon's. */
+  exposure: number;
+};
+export type RealisticSkyId = "morning" | "afternoon" | "evening";
+
+/**
+ * The sky of each time of day (Round Settings). Every capture is rescaled so that its sun delivers
+ * 10 units of irradiance; `fillGain` then sets the sky against that sun.
+ *   morning   - kloofendal_48d_partly_cloudy_puresky: fair-weather cumulus in a deep blue sky
+ *   afternoon - rustig_koppie_puresky: the clear afternoon the renderer was built on
+ *   evening   - table_mountain_2_puresky: a low golden sun (7 deg) under lit cloud
+ */
+export const REALISTIC_SKIES: Record<RealisticSkyId, RealisticSkyAsset> = {
+  morning: {
+    background: "sky/sky_morning_bg_4k.hdr",
+    ibl: "sky/sky_morning_ibl_1k.hdr",
+    sunDir: [0.55427, 0.74182, 0.37746],
+    sunIrradiance: [10.0161, 10.0765, 9.1951],
+    skyIrradiance: [2.5625, 3.0197, 4.4933],
+    horizonColor: [0.7155, 0.7466, 0.9185],
+    zenithColor: [1.0209, 1.125, 1.479],
+    // (this capture's sun is clipped, so the sky measures bright against it: the gain brings it back)
+    fillGain: 0.6,
+    lightElevationDeg: 24,
+    exposure: 1,
+  },
+  afternoon: { ...REALISTIC_SKY, exposure: 1 },
+  evening: {
+    background: "sky/sky_evening_bg_4k.hdr",
+    ibl: "sky/sky_evening_ibl_1k.hdr",
+    sunDir: [0.64021, 0.1265, 0.75772],
+    sunIrradiance: [11.7789, 9.9757, 5.0023],
+    skyIrradiance: [1.6481, 1.837, 2.2935],
+    horizonColor: [1.0292, 1.3396, 1.3692],
+    zenithColor: [0.2652, 0.3017, 0.412],
+    // (a low sun lights level ground weakly: the camera opens up for it, and the sky is held back
+    //  so the lit cloud does not burn out)
+    fillGain: 0.62,
+    lightElevationDeg: 11.5,
+    exposure: 1.35,
+  },
+};
+
 /** Order of the layers inside the terrain texture arrays. */
 export const TERRAIN_LAYERS = ["fairway", "rough", "fescue", "forest", "sand", "pebbles", "mud"] as const;
 export type TerrainLayerName = (typeof TERRAIN_LAYERS)[number];

@@ -9,6 +9,10 @@ export const realisticView = {
   forward: new THREE.Vector3(0, 0, -1),
   /** World-space direction towards the sun. */
   sunDir: new THREE.Vector3(0.5, 0.6, 0.4).normalize(),
+  /** Irradiance of the current sky's sun on a surface facing it (scene-linear), set by the scene controller. */
+  sunColor: new THREE.Color(10.4, 10.0, 8.84),
+  /** Irradiance of the current sky on level ground, its gain included (scene-linear), set by the scene controller. */
+  skyLight: new THREE.Vector3(0.727, 1.138, 2.207),
   /** Global wind strength 0..1 used by foliage and grass. */
   wind: 0.5,
   windDir: new THREE.Vector2(0.8, 0.6),

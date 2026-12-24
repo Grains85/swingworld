@@ -6,12 +6,15 @@ import {
   createRealisticHdriDome,
   getRealisticSky,
   REALISTIC_HORIZON_COLOR,
-  REALISTIC_SKY_GAIN,
-  REALISTIC_SUN_COLOR,
+  realisticSkyExposure,
+  realisticSkyGain,
+  realisticSkyLight,
+  realisticSunColor,
   skyRotationForSunAzimuth,
   sunDirectionForRotation,
   type RealisticSkyDome,
 } from "./sky";
+import type { RealisticSkyId } from "./assetManifest";
 import { RealisticSunShadows } from "./sunShadows";
 import { realisticView, usePcfShadowType } from "./viewState";
 import { REALISTIC_NO_REFLECT_LAYER } from "./water";
@@ -31,7 +34,6 @@ type SavedLight = { light: THREE.Light; visible: boolean };
  */
 const REALISTIC_FAR_M = 2400;
 
-const GOLDEN_SUN = new THREE.Color(1.0, 0.76, 0.5);
 const GOLDEN_HAZE = new THREE.Color(0.9, 0.72, 0.52);
 
 export class RealisticSceneController {
@@ -191,10 +193,10 @@ export class RealisticSceneController {
     const rz = Math.sin(heading);
     const sx = vx * Math.cos(offAxis) + rx * Math.sin(offAxis);
     const sz = vz * Math.cos(offAxis) + rz * Math.sin(offAxis);
-    this.rotationY = skyRotationForSunAzimuth(Math.atan2(sz, sx));
-    sunDirectionForRotation(this.rotationY, this.sunDir);
-    // The sky is one captured afternoon. For a low sun the light keeps the sky's bearing but comes
-    // in at the hour's own height (the sun's disc is behind the player then, so nothing disagrees).
+    this.rotationY = skyRotationForSunAzimuth(Math.atan2(sz, sx), this.skyId);
+    sunDirectionForRotation(this.rotationY, this.sunDir, this.skyId);
+    // The light keeps its sky's bearing but comes in at the hour's own height (the sun's disc is
+    // beside or behind the player then, so nothing disagrees).
     if (this.sunElevation !== null) {
       const flat = Math.hypot(this.sunDir.x, this.sunDir.z) || 1;
       const c = Math.cos(this.sunElevation);
@@ -204,11 +206,11 @@ export class RealisticSceneController {
   }
 
   /**
-   * Time of day (Round Settings). The sky is one captured afternoon, so this moves the sun around
-   * the hole and grades the picture rather than changing the hour of the sky itself:
-   *   morning   - sun to the side and a little ahead, cool clear light
-   *   afternoon - sun over the player's shoulder, the hole front-lit (the default)
-   *   evening   - sun low ahead of the player, the hole against the light in warm colour
+   * Time of day (Round Settings). Each hour has a captured sky of its own (see REALISTIC_SKIES);
+   * this puts that sky up, with its own sun and sky light, and moves the sun around the hole:
+   *   morning   - fair-weather cumulus, sun to the side and a little ahead, cool clear light
+   *   afternoon - a clear sky, sun over the player's shoulder, the hole front-lit
+   *   evening   - a low golden sun under lit cloud, over the player's shoulder
    * Call before setSunFromHeading.
    */
   setTimeOfDay(time: "morning" | "afternoon" | "evening"): void {
@@ -217,10 +219,12 @@ export class RealisticSceneController {
     // shadow across the fairway and every swell in the ground has a lit side and a shaded one.
     this.sunOffAxis = time === "morning" ? 1.5 : time === "evening" ? 2.05 : 2.5;
     this.sunElevation = time === "evening" ? 0.2 : time === "morning" ? 0.42 : null;
-    if (time === "morning") this.frame.whiteBalance.setRGB(0.97, 1.0, 1.07);
-    else if (time === "evening") this.frame.whiteBalance.setRGB(1.07, 0.99, 0.86);
+    // (the evening's own sun is golden and the morning's sky cool: the camera's grade only leans the
+    //  same way a little, where it used to have to paint the hour onto one afternoon sky)
+    if (time === "morning") this.frame.whiteBalance.setRGB(0.99, 1.0, 1.03);
+    else if (time === "evening") this.frame.whiteBalance.setRGB(1.03, 1.0, 0.95);
     else this.frame.whiteBalance.setRGB(1, 1, 1);
-    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (time === "evening" ? 1.08 : 1);
+    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (time === "evening" ? 1.08 : 1) * realisticSkyExposure(this.skyId);
     this.frame.contrast = DEFAULT_REALISTIC_FRAME.contrast * (time === "evening" ? 1.05 : 1);
     this.applyBiome();
   }
@@ -233,6 +237,10 @@ export class RealisticSceneController {
   }
 
   private timeOfDay: "morning" | "afternoon" | "evening" = "afternoon";
+  /** The sky that is up: the hour's own. (Space has no sky; its light is measured from the afternoon's.) */
+  private get skyId(): RealisticSkyId {
+    return this.biome.sky.mode === "space" ? "afternoon" : this.timeOfDay;
+  }
   /** Height of the sun above the horizon (radians) when the hour sets it; null = as in the captured sky. */
   private sunElevation: number | null = null;
 
@@ -247,8 +255,11 @@ export class RealisticSceneController {
       // so the shaded side of a hill stays shaded
       this.frame.fogColor.lerp(GOLDEN_HAZE, 0.28);
       this.frame.fogSunColor.setRGB(1.0, 0.78, 0.5);
-      this.frame.fogDensity = s.fogDensity * 1.3;
-      this.dome?.setBiome([s.tint[0] * 1.0, s.tint[1] * 0.86, s.tint[2] * 0.7], false);
+      // (as thick as by day: under the evening's own low sun the camera is opened up, and haze
+      //  thickened as well washed the far end of a hole out)
+      this.frame.fogDensity = s.fogDensity;
+      // (the evening sky is a real evening: it needs no tint to turn it)
+      this.dome?.setBiome(s.tint, false);
     } else {
       this.dome?.setBiome(s.tint, s.mode === "space");
     }
@@ -262,9 +273,11 @@ export class RealisticSceneController {
   private applySun(): void {
     realisticView.sunDir.copy(this.sunDir);
     const s = this.biome.sky;
-    const sunCol = REALISTIC_SUN_COLOR.clone().multiply(new THREE.Color(s.sunTint[0], s.sunTint[1], s.sunTint[2]));
+    // the hour's own sun: the evening's is golden as it was measured, not tinted to be
+    const sunCol = realisticSunColor(this.skyId).multiply(new THREE.Color(s.sunTint[0], s.sunTint[1], s.sunTint[2]));
     const golden = this.timeOfDay === "evening" && s.mode !== "space";
-    if (golden) sunCol.multiply(GOLDEN_SUN);
+    realisticView.sunColor.copy(sunCol);
+    realisticSkyLight(this.skyId, realisticView.skyLight);
     this.shadows?.setSun(this.sunDir, sunCol, s.sunIntensity * (golden ? 1.3 : 1));
     this.scene.environmentRotation.set(0, this.rotationY, 0);
   }
@@ -282,13 +295,13 @@ export class RealisticSceneController {
     this.lastRenderer = renderer;
     realisticView.renderer = renderer;
     usePcfShadowType(renderer);
-    const sky = getRealisticSky(renderer);
+    const sky = getRealisticSky(renderer, this.skyId);
     if (sky.envMap && this.scene.environment !== sky.envMap) {
       this.scene.environment = sky.envMap;
       this.scene.userData.__aaaSkyApplied = "realistic-hdri";
     }
     // the sky supplies part of the fill; the biome bounce light supplies the rest
-    this.scene.environmentIntensity = this.biome.sky.envIntensity * REALISTIC_SKY_GAIN;
+    this.scene.environmentIntensity = this.biome.sky.envIntensity * realisticSkyGain(this.skyId);
     this.scene.environmentRotation.set(0, this.rotationY, 0);
     this.scene.fog = null;
     this.camera.updateMatrixWorld();
@@ -297,7 +310,7 @@ export class RealisticSceneController {
     realisticView.forward.y = 0;
     if (realisticView.forward.lengthSq() < 1e-6) realisticView.forward.set(0, 0, -1);
     realisticView.forward.normalize();
-    this.dome?.update(renderer, this.camera, this.rotationY);
+    this.dome?.update(renderer, this.camera, this.rotationY, this.skyId);
     this.shadows?.update(this.dt);
     this.frame.fogBaseY = realisticView.position.y - 6;
     const probing = this.guardProbe > 0;
