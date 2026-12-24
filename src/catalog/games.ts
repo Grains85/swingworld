@@ -116,7 +116,7 @@ export const GAMES: Record<string, GameDef> = {
     tagline: "Tåget rullar hela vägen — drönare, kanontorn och gångare anfaller, och du skjuter tillbaka med varje slag",
     group: "robot-zombie",
     status: "active",
-    preview: "/menu/adventure.jpg",
+    preview: "/assets/menu/robot-train.webp",
     mode: "train",
     subgames: ["robotfaltet", "zombietaget"],
   },
