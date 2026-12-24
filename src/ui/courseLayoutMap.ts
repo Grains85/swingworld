@@ -110,7 +110,40 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
     return [dx * ca + dz * sa, -dx * sa + dz * ca];
   };
   const line = field.samples.map((p) => turn(p.x, p.z));
-  const halfFw = hole.fairwayWidth * 0.5;
+  // (the field's own hole: its corridor is the wide one, and what stood beside the fairway has moved out with it)
+  const shaped = field.hole;
+  const halfFw = shaped.fairwayWidth * 0.5;
+  // the fairway as it is mown: for every stretch of the line that is fairway, its two edges
+  const fairways: [number, number][][] = [];
+  if (field.landform) {
+    let left: [number, number][] = [];
+    let right: [number, number][] = [];
+    const close = () => {
+      if (left.length >= 2) fairways.push([...left, ...right.reverse()]);
+      left = [];
+      right = [];
+    };
+    const fine: { x: number; z: number; tx: number; tz: number }[] = [];
+    for (let i = 0; i < field.samples.length - 1; i++) {
+      const a = field.samples[i];
+      const b = field.samples[i + 1];
+      for (let k = 0; k < 3; k++) fine.push({ x: a.x + ((b.x - a.x) * k) / 3, z: a.z + ((b.z - a.z) * k) / 3, tx: a.tx, tz: a.tz });
+    }
+    for (const p of fine) {
+      if (field.fairwaySd(p.x, p.z) > 0) {
+        close();
+        continue;
+      }
+      const reach = (sgn: number): [number, number] => {
+        let d = 0;
+        while (d < halfFw + 4 && field.fairwaySd(p.x - p.tz * sgn * (d + 1.5), p.z + p.tx * sgn * (d + 1.5)) <= 0) d += 1.5;
+        return turn(p.x - p.tz * sgn * d, p.z + p.tx * sgn * d);
+      };
+      left.push(reach(-1));
+      right.push(reach(1));
+    }
+    close();
+  }
   let minX = -halfFw;
   let maxX = halfFw;
   let minY = 0;
@@ -127,8 +160,8 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
   maxY += 6;
   // hazards that belong to this hole: within reach of its line of play
   const nearLine = (x: number, z: number, reach: number): boolean => field.closestOnCenterline(x, z).dist < reach;
-  const bunkers = hole.bunkers.filter((b) => nearLine(b.x, b.z, halfFw + 28)).map((b) => ellipse(b.x, b.z, b.rx, b.rz, b.rot ?? 0).map(([x, z]) => turn(x, z)));
-  const waters = hole.waterHazards.filter((w) => nearLine(w.x, w.z, halfFw + Math.max(w.rx, w.rz) + 12)).map((w) => ellipse(w.x, w.z, w.rx, w.rz, w.rot ?? 0).map(([x, z]) => turn(x, z)));
+  const bunkers = shaped.bunkers.filter((b) => nearLine(b.x, b.z, halfFw + 28)).map((b) => ellipse(b.x, b.z, b.rx, b.rz, b.rot ?? 0).map(([x, z]) => turn(x, z)));
+  const waters = shaped.waterHazards.filter((w) => nearLine(w.x, w.z, halfFw + Math.max(w.rx, w.rz) + 12)).map((w) => ellipse(w.x, w.z, w.rx, w.rz, w.rot ?? 0).map(([x, z]) => turn(x, z)));
   for (const poly of [...bunkers, ...waters]) {
     for (const [x] of poly) {
       minX = Math.min(minX, Math.max(x, -halfFw - 34));
@@ -149,13 +182,19 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
 
   const body = (k: number): string => {
     const P = (pts: [number, number][]): string => pts.map(([x, y]) => `${(x * k).toFixed(1)},${(y * k).toFixed(1)}`).join(" ");
-    const fw = Math.max(2.4, hole.fairwayWidth * k);
+    const fw = Math.max(2.4, shaped.fairwayWidth * k);
     const out: string[] = [];
     for (const s of seas) out.push(`<polyline points="${P(s)}" fill="none" stroke="#2f7fc4" stroke-width="${(60 * k).toFixed(1)}" stroke-linecap="butt" opacity="0.9"/>`);
     // rough corridor, then the mown fairway from the tee box to the apron
-    out.push(`<polyline points="${P(line)}" fill="none" stroke="#1f5a34" stroke-width="${(fw + 40 * k).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>`);
+    out.push(`<polyline points="${P(line)}" fill="none" stroke="#1f5a34" stroke-width="${(fw + 34 * k).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>`);
     for (const w of waters) out.push(`<polygon points="${P(w)}" fill="#3b9be0"/>`);
-    out.push(`<polyline points="${P(line.slice(Math.floor(line.length * 0.07)))}" fill="none" stroke="#58b85c" stroke-width="${fw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    if (fairways.length) {
+      // the first cut round the fairway, then the fairway itself in its own shape
+      for (const f of fairways) out.push(`<polygon points="${P(f)}" fill="#3d8a47" stroke="#3d8a47" stroke-width="${(16 * k).toFixed(1)}" stroke-linejoin="round"/>`);
+      for (const f of fairways) out.push(`<polygon points="${P(f)}" fill="#5dbf60"/>`);
+    } else {
+      out.push(`<polyline points="${P(line.slice(Math.floor(line.length * 0.07)))}" fill="none" stroke="#58b85c" stroke-width="${fw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    }
     out.push(`<circle cx="${(greenC[0] * k).toFixed(1)}" cy="${(greenC[1] * k).toFixed(1)}" r="${Math.max(2.6, hole.greenRadius * k).toFixed(1)}" fill="#a6ee9a"/>`);
     for (const b of bunkers) out.push(`<polygon points="${P(b)}" fill="#f3e3b3" stroke="#bfa56a" stroke-width="0.3"/>`);
     out.push(`<rect x="-1.6" y="-1" width="3.2" height="2" rx="0.5" fill="#ffffff"/>`);

@@ -9,8 +9,8 @@
 // (semiruff): a band of grass a little longer than the fairway's, from which the ball still
 // comes out well.
 //
-// This file also makes the corridor a hole is played in three times as wide as the real course's
-// fairway was (the land beside it, the trees, the cliffs and the sea all stand that much farther
+// This file also makes the corridor a hole is played in a good three times as wide as the real
+// course's fairway was (the land beside it, the trees, the cliffs and the sea all stand that much farther
 // out), and moves what stood beside the old fairway (bunkers, ponds, hills, characters) out to
 // stand beside the new one.
 import type { GolfHoleSpec } from "./courseTypes";
@@ -64,7 +64,7 @@ function offLine(hole: GolfHoleSpec, x: number, z: number): { u: number; dist: n
 
 /** The width of the corridor a hole of this fairway width is played in. */
 export function corridorWidth(fairwayWidth: number): number {
-  return clamp(fairwayWidth * 3, 66, 108);
+  return clamp(fairwayWidth * 3.3, 72, 116);
 }
 
 /**
@@ -152,7 +152,7 @@ export class FairwayShape {
     // generous where the ball comes down, drawn in between
     let land = 0;
     for (const at of this.landings) land = Math.max(land, Math.exp(-(((u - at) / 0.15) ** 2)));
-    let h = this.half0 * (0.7 + 0.28 * land + w.a1 * Math.sin(u * 6.283 * w.f1 + w.p1) + w.a2 * Math.sin(u * 6.283 * w.f2 + w.p2));
+    let h = this.half0 * (0.74 + 0.26 * land + w.a1 * Math.sin(u * 6.283 * w.f1 + w.p1) + w.a2 * Math.sin(u * 6.283 * w.f2 + w.p2));
     // the whole fairway wanders a little from side to side of the line of play
     h += side * this.half0 * this.meander.a * Math.sin(u * 6.283 * this.meander.f + this.meander.p);
     h = clamp(h, this.half0 * 0.36, this.half0);

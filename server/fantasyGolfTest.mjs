@@ -143,7 +143,7 @@ for (const [id, holes] of allHoleSets) {
     let lopsided = 0, long = 0;
     for (const h of holes) {
       const f = new Field(h, id);
-      assert.equal(f.hole.fairwayWidth, Math.max(66, Math.min(108, h.fairwayWidth * 3)), `${id} hole ${h.holeNumber}: corridor width`);
+      assert(Math.abs(f.hole.fairwayWidth - Math.max(72, Math.min(116, h.fairwayWidth * 3.3))) < 1e-6, `${id} hole ${h.holeNumber}: corridor width`);
       // across the hole at each sample: where the fairway and the first cut end on each side
       const widths = [], semis = [];
       let differs = 0, counted = 0, firstFairway = -1;

@@ -218,7 +218,7 @@ export class CourseField {
     const tl = this.landT(cl);
     const hw = this.hole.fairwayWidth * 0.5;
     const base = lf
-      ? lerp(lerp(lf.profile(tl), lf.broad(tl), smoothstep(hw + 8, hw + 60, cl.dist)), lf.mean, smoothstep(hw + 70, hw + 150, cl.dist))
+      ? lerp(lerp(lf.profile(tl), lf.broad(tl), smoothstep(hw + 8, hw + 60, cl.dist)), lf.mean, smoothstep(hw + 50, hw + 110, cl.dist))
       : this.baseElevation(cl.t);
     return (
       base +
@@ -538,7 +538,7 @@ export class CourseField {
     if (this.landform) {
       const seaward = (tl === "coastal-right" && side > 0) || (tl === "coastal-left" && side < 0) || tl === "island-atoll" || tl === "canyon-chasm";
       // (which side one is on changes over a strip, not on a line: behind the tee and beyond the green the two sides meet)
-      if (!seaward) h += this.landform.flank(Math.max(0, cl.dist - halfFw), Math.max(-1, Math.min(1, side / 22)), this.landT(cl));
+      if (!seaward) h += this.landform.flank(Math.max(0, cl.dist - halfFw), Math.max(-1, Math.min(1, side / 22)), lerp(this.landT(cl), 0.5, smoothstep(halfFw + 55, halfFw + 110, cl.dist)));
       // (banks no steeper than a slope one can walk down, however high the land beside the water stands)
       for (const w of this.hole.waterHazards) {
         if (w.kind === "bay") continue;
