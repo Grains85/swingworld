@@ -166,6 +166,14 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Dart",
     tagline: "Competition dartboard in 501, 301, and free practice — razor-sharp precision on the big screen",
   },
+  bullseye: {
+    name: "Bullseye",
+    tagline: "Your first shot sets the target out — then five balls to hit it again",
+  },
+  "tre-i-rad": {
+    name: "Three in a Row",
+    tagline: "Nine panels in a frame: break them all alone, or play noughts and crosses against a friend",
+  },
   "dust2-awp": {
     name: "Dust 2 AWP",
     tagline: "Rail-shooter with an AWP — your golf ball fires the shot",

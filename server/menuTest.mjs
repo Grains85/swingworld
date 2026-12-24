@@ -38,10 +38,10 @@ assert.deepEqual(
 );
 
 const sports = presentGroup(createPresentState(WORLD_CATALOG), "sports");
-assert.equal(sports.choices.length, 5);
+assert.equal(sports.choices.length, 7);
 assert.deepEqual(
   sports.choices.map((c) => c.id),
-  ["football", "bandy", "hockey", "bowling", "dart"],
+  ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "tre-i-rad"],
 );
 
 const robotZombie = presentGroup(createPresentState(WORLD_CATALOG), "robot-zombie");

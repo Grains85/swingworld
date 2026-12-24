@@ -20,6 +20,8 @@ export type PlayableModeId =
   | "hockey"
   | "dust2-awp"
   | "dart"
+  | "bullseye"
+  | "tre-i-rad"
   | "magic-golf"
   | "dino-safari"
   | "pirate-island"

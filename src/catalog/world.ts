@@ -41,7 +41,7 @@ export const WORLD_CATALOG: Catalog = {
       name: "Sport",
       tagline: "Fotboll, bandy, ishockey, bowling och dart — fem sporter, samma klubba",
       background: "/menu/arena.jpg",
-      children: ["football", "bandy", "hockey", "bowling", "dart"],
+      children: ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "tre-i-rad"],
     },
     "robot-zombie": {
       id: "robot-zombie",
