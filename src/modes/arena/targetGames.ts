@@ -26,20 +26,23 @@ export const BULLSEYE_BALLS = 5;
 export const BULLSEYE_MIN_M = 12;
 export const BULLSEYE_MAX_M = 260;
 
-// The tee is a deck on a hillside and the range runs down from it into a valley, so that rings on
-// the ground are looked down on. The deck lifts the ball clear of the targets close by; the hill
-// is steepest under it and flattens out. Wherever a target is set, 12 m out or 260, the line of
-// sight comes in well above the slope it lies on.
-/** How high the deck stands over the ground under it, and how far in front of the ball it ends (m). */
-export const BULLSEYE_DECK_M = 5;
-export const BULLSEYE_DECK_EDGE_M = 1.25;
+// The tee stands on the brow of a hill and the range runs down from it into a valley, so that rings
+// on the ground are looked down on. A grass bank right in front of the tee lifts the ball clear of
+// the targets close by; from its foot the hill is steepest and then flattens out. Wherever a target
+// is set, 12 m out or 260, the line of sight comes in well above the slope it lies on.
+/** Where the level tee ends and the bank begins, where the bank ends, and how high it is (m). */
+export const BULLSEYE_BANK_EDGE_M = 1.2;
+export const BULLSEYE_BANK_FOOT_M = 7;
+const BANK_M = 5;
 /** How far the hill falls from there to the valley floor, and how quickly (m). */
 const HILL_M = 34;
 const HILL_LENGTH_M = 90;
 
-/** How far below the tee the ground lies `forwardM` out from it (m), the deck left out. */
+/** How far below the tee the ground lies `forwardM` out from it (m). */
 export function bullseyeDrop(forwardM: number): number {
-  return BULLSEYE_DECK_M + HILL_M * (1 - Math.exp(-Math.max(0, forwardM - BULLSEYE_DECK_EDGE_M) / HILL_LENGTH_M));
+  const d = Math.max(0, forwardM - BULLSEYE_BANK_EDGE_M);
+  const t = Math.min(1, d / (BULLSEYE_BANK_FOOT_M - BULLSEYE_BANK_EDGE_M));
+  return BANK_M * t * t * (3 - 2 * t) + HILL_M * (1 - Math.exp(-d / HILL_LENGTH_M));
 }
 
 /** How steeply the range falls `forwardM` out (metres down per metre forward). */

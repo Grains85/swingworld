@@ -52,16 +52,16 @@ assert.deepEqual(G.bullseyeRing(40, 180), { ring: 4, points: 5 }, "180 m out the
 
 // The hill: always downwards, and every target seen from above
 {
-  assert.equal(G.bullseyeDrop(0), G.BULLSEYE_DECK_M);
-  assert.equal(G.bullseyeDrop(-20), G.BULLSEYE_DECK_M, "level behind the tee");
+  assert.equal(G.bullseyeDrop(0), 0);
+  assert.equal(G.bullseyeDrop(-20), 0, "level behind the tee");
   const EYE_M = 2.9;
   for (let d = G.BULLSEYE_MIN_M; d <= G.BULLSEYE_MAX_M; d++) {
     assert.ok(G.bullseyeDrop(d) > G.bullseyeDrop(d - 1), `the range falls all the way (${d} m)`);
     const sight = Math.atan((EYE_M + G.bullseyeDrop(d)) / (d + 5.6)) - Math.atan(G.bullseyeSlope(d));
     assert.ok(sight > (5 * Math.PI) / 180, `a target ${d} m out is looked down on by more than 5 degrees`);
   }
-  // (a rolling ball feels a fifth of the hill, and the grass brakes it with 0.14: it always comes to rest)
-  for (let d = 2; d < 260; d++) assert.ok(G.bullseyeSlope(d) * 0.2 < 0.1);
+  // (a rolling ball feels a fifth of the hill, and the grass brakes it with 0.14: below the bank it always comes to rest)
+  for (let d = G.BULLSEYE_BANK_FOOT_M; d < 260; d++) assert.ok(G.bullseyeSlope(d) * 0.2 < 0.1);
 }
 
 console.log("targetGamesTest PASS (bullseye rings, a round, the hill)");
