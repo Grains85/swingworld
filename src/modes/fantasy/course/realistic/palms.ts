@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { cutoutTextureFromCanvas } from "./cutoutTexture";
 import { realisticView } from "./viewState";
 
 // ============================================================================
@@ -44,11 +45,11 @@ function canvas2d(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCont
   return ctx ? [c, ctx] : null;
 }
 
-let frondTexture: THREE.CanvasTexture | null | undefined;
+let frondTexture: THREE.Texture | null | undefined;
 let trunkTexture: THREE.CanvasTexture | null | undefined;
 
 /** One frond laid along u: bare stalk, then leaflets either side of the midrib out to the tip. Alpha is the cut-out. */
-function getFrondTexture(): THREE.CanvasTexture | null {
+function getFrondTexture(): THREE.Texture | null {
   if (frondTexture !== undefined) return frondTexture;
   const W = 1024;
   const H = 256;
@@ -104,8 +105,8 @@ function getFrondTexture(): THREE.CanvasTexture | null {
     ctx.fillStyle = t < 0.1 ? "#8d8a52" : "#86984a";
     ctx.fillRect(x, mid - r, 2.5, r * 2);
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  // (the green carried out past the leaflets: a frond far off keeps its colour, not a darker one)
+  const tex = cutoutTextureFromCanvas(c, ctx);
   tex.anisotropy = 8;
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
