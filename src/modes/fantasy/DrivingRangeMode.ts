@@ -4,6 +4,7 @@ import { isKidsMode } from "../../core/playerProfile";
 import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { assistProfile, getBallDynamics, GRAVITY_PRESETS, GRAVITY_SCALE, onBallDynamicsChange, setBallDynamics, type GravityPreset } from "./course/ballDynamics";
 import { createHorizonCylinder } from "../arena/proArenaAssets";
 import { buildNordicSpruce, buildOrganicDeciduousTree } from "../pony/ponyScenery";
 import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
@@ -373,6 +374,7 @@ export class DrivingRangeMode implements GameMode {
   private calloutEl: HTMLDivElement | null = null;
   private calloutTimer = 0;
   private unsubLocale: (() => void) | null = null;
+  private unsubDynamics: (() => void) | null = null;
   private keyHandler: ((e: KeyboardEvent) => void) | null = null;
 
   constructor(ctx: ModeContext) {
@@ -478,6 +480,7 @@ export class DrivingRangeMode implements GameMode {
 
     this.buildHud();
     this.unsubLocale = onLocaleChange(() => this.refreshHudLabels());
+    this.unsubDynamics = onBallDynamicsChange(() => this.syncDynamicsUi());
     this.keyHandler = (e: KeyboardEvent) => {
       if (e.key === "ArrowLeft") {
         this.aimHeading = Math.max(-0.42, this.aimHeading - 0.04);
@@ -1146,6 +1149,9 @@ export class DrivingRangeMode implements GameMode {
       '    <span class="dr-wind-arrow" data-dr-wind-arrow>↑</span>',
       '    <span class="dr-wind-text" data-dr-wind-text>Lugnt 0.0 m/s</span>',
       '  </button>',
+      '  <button class="dr-wind-pill" data-dr-gravity-cycle type="button">',
+      '    <span data-dr-gravity-text>1.0g</span>',
+      '  </button>',
       '  <div class="dr-pill" data-dr-style-seg>',
       '    <button class="dr-btn" data-dr-style="cartoon" type="button">Tecknat</button>',
       '    <button class="dr-btn" data-dr-style="block" type="button">Block</button>',
@@ -1219,6 +1225,13 @@ export class DrivingRangeMode implements GameMode {
       const order: WindMode[] = ["calm", "breeze", "windy"];
       const next = order[(order.indexOf(this.wind.mode) + 1) % order.length];
       this.setWindMode(next);
+    });
+    root.querySelector("[data-dr-gravity-cycle]")?.addEventListener("click", () => {
+      const cur = getBallDynamics().gravity;
+      const next = GRAVITY_PRESETS[(GRAVITY_PRESETS.indexOf(cur) + 1) % GRAVITY_PRESETS.length];
+      setBallDynamics({ gravity: next });
+      this.syncDynamicsUi();
+      this.ctx.audio.ui();
     });
     root.querySelectorAll<HTMLButtonElement>("[data-dr-wind-seg] .dr-wind-opt").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1336,7 +1349,22 @@ export class DrivingRangeMode implements GameMode {
       if (el) el.textContent = L(sv, en);
     }
     this.syncWindUi();
+    this.syncDynamicsUi();
     this.updateSessionSummary();
+  }
+
+  private syncDynamicsUi(): void {
+    const el = this.hudRoot?.querySelector<HTMLElement>("[data-dr-gravity-text]");
+    if (!el) return;
+    const dyn = getBallDynamics();
+    const labels: Record<GravityPreset, [string, string]> = {
+      normal: ["Gravitation: 1.0g", "Gravity: 1.0g"],
+      arcade: ["Arkad 0.75g", "Arcade 0.75g"],
+      moon: ["Mån-läge 0.45g", "Moon 0.45g"],
+      heavy: ["Tung 1.2g", "Heavy 1.2g"],
+    };
+    const [sv, en] = labels[dyn.gravity];
+    el.textContent = L(sv, en) + (dyn.boostPct > 100 ? " · " + dyn.boostPct + "%" : "");
   }
 
   private syncAnalysis(): void {
@@ -1625,10 +1653,12 @@ export class DrivingRangeMode implements GameMode {
     const kids = isKidsMode();
     const launch = launchFromShot(event);
 
+    const dyn = getBallDynamics();
+    const ap = assistProfile(dyn.assist);
     let ballSpeedMs = launch.ballSpeedMs;
     let launchAngle = launch.launchAngle;
     let backspinRpm = launch.backspinRpm;
-    const sidespinRpm = launch.sidespinRpm;
+    let sidespinRpm = launch.sidespinRpm;
 
     if (event.source !== "hardware" && event.ballSpeedMs === undefined) {
       const club = CLUBS.find((c) => c.id === this.selectedClub) ?? CLUBS[3];
@@ -1638,7 +1668,12 @@ export class DrivingRangeMode implements GameMode {
       backspinRpm = club.refBackspinRpm;
     }
 
-    const totalDir = launch.direction + this.aimHeading;
+    if (event.source !== "test") {
+      ballSpeedMs = Math.min(92, ballSpeedMs * (dyn.boostPct / 100));
+      sidespinRpm *= ap.sidespinKeep;
+    }
+    const dirOffset = event.source === "test" ? launch.direction : launch.direction * ap.directionKeep;
+    const totalDir = dirOffset + this.aimHeading;
     this.ballState = createBallState(
       { x: 0, y: 0.14, z: 0 },
       ballSpeedMs,
@@ -1799,7 +1834,7 @@ export class DrivingRangeMode implements GameMode {
           ball.vel.x += wa.ax * dt;
           ball.vel.z += wa.az * dt;
         }
-        const res = stepBall(ball, dt, this.sampleGroundY(ball.pos.x, ball.pos.z) + BALL_RADIUS + 0.05);
+        const res = stepBall(ball, dt, this.sampleGroundY(ball.pos.x, ball.pos.z) + BALL_RADIUS + 0.05, GRAVITY_SCALE[getBallDynamics().gravity]);
         // (off the range, or still running when the clock stops it: the shot is over where the ball is)
         if (res.stopped || Math.abs(ball.pos.x) > 66 || ball.pos.z < -298 || t > RANGE_SHOT_MAX_S) break;
         if (!ball.airborne && Math.hypot(ball.vel.x, ball.vel.z) < 0.45) {
@@ -1922,7 +1957,7 @@ export class DrivingRangeMode implements GameMode {
         prevHoriz = Math.hypot(this.ballState.vel.x, this.ballState.vel.z);
       }
       groundY = this.sampleGroundY(this.ballState.pos.x, this.ballState.pos.z) + BALL_RADIUS + 0.05;
-      const res = stepBall(this.ballState, RANGE_STEP_S, groundY);
+      const res = stepBall(this.ballState, RANGE_STEP_S, groundY, GRAVITY_SCALE[getBallDynamics().gravity]);
       stepRes.bounced = stepRes.bounced || res.bounced;
       stepRes.stopped = res.stopped;
     }
@@ -2079,6 +2114,7 @@ export class DrivingRangeMode implements GameMode {
       document.body.classList.remove("dr-active");
     }
     this.unsubLocale?.();
+    this.unsubDynamics?.();
     if (this.keyHandler && typeof window !== "undefined") {
       window.removeEventListener("keydown", this.keyHandler);
     }

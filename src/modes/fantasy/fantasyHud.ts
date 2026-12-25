@@ -704,7 +704,10 @@ export class FantasyHud {
           return;
         }
         if (e.key === "Escape") {
-          if (menuPanel.classList.contains("open") || this.holePanel?.classList.contains("open")) {
+          if (this.flyoverActive && this.callbacks.onFlyover) {
+            this.callbacks.onFlyover();
+            e.stopPropagation();
+          } else if (menuPanel.classList.contains("open") || this.holePanel?.classList.contains("open")) {
             setMenuOpen(false);
             this.holePanel?.classList.remove("open");
             e.stopPropagation();

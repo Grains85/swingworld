@@ -79,13 +79,14 @@ export function createBallState(
   };
 }
 
-export function stepBall(state: BallState, dt: number, groundY: number): StepResult {
+export function stepBall(state: BallState, dt: number, groundY: number, gravityScale = 1): StepResult {
   const steps = Math.max(1, Math.ceil(dt / 0.004));
   const h = dt / steps;
+  const gScale = Number.isFinite(gravityScale) && gravityScale > 0 ? gravityScale : 1;
   let bounced = false;
   for (let i = 0; i < steps; i++) {
-    if (state.airborne) bounced = integrateFlight(state, h, groundY) || bounced;
-    else integrateRoll(state, h, groundY);
+    if (state.airborne) bounced = integrateFlight(state, h, groundY, gScale) || bounced;
+    else integrateRoll(state, h, groundY, gScale);
   }
   const speed = Math.hypot(state.vel.x, state.vel.y, state.vel.z);
   const stopped = !state.airborne && speed < STOP_SPEED;
@@ -100,8 +101,8 @@ export function stepBall(state: BallState, dt: number, groundY: number): StepRes
   return { bounced, stopped };
 }
 
-function integrateFlight(state: BallState, dt: number, groundY: number): boolean {
-  const acc = flightAccel(state.vel, state.spin);
+function integrateFlight(state: BallState, dt: number, groundY: number, gravityScale = 1): boolean {
+  const acc = flightAccel(state.vel, state.spin, gravityScale);
   state.vel.x += acc.x * dt;
   state.vel.y += acc.y * dt;
   state.vel.z += acc.z * dt;
@@ -115,9 +116,10 @@ function integrateFlight(state: BallState, dt: number, groundY: number): boolean
   return bounce(state);
 }
 
-function flightAccel(vel: Vec3, spin: Vec3): Vec3 {
+function flightAccel(vel: Vec3, spin: Vec3, gravityScale = 1): Vec3 {
+  const g = GRAVITY * gravityScale;
   const speed = Math.hypot(vel.x, vel.y, vel.z);
-  if (speed < 1e-4) return { x: 0, y: -GRAVITY, z: 0 };
+  if (speed < 1e-4) return { x: 0, y: -g, z: 0 };
 
   const spinRate = Math.hypot(spin.x, spin.y, spin.z);
   const spinRatio = Math.min(MAX_SPIN_RATIO, (spinRate * BALL_RADIUS) / speed);
@@ -127,7 +129,7 @@ function flightAccel(vel: Vec3, spin: Vec3): Vec3 {
 
   const drag = q * cd * speed;
   let ax = -drag * vel.x;
-  let ay = -drag * vel.y - GRAVITY;
+  let ay = -drag * vel.y - g;
   let az = -drag * vel.z;
 
   const cx = spin.y * vel.z - spin.z * vel.y;
@@ -172,10 +174,10 @@ function bounce(state: BallState): boolean {
   return true;
 }
 
-function integrateRoll(state: BallState, dt: number, groundY: number): void {
+function integrateRoll(state: BallState, dt: number, groundY: number, gravityScale = 1): void {
   const speed = Math.hypot(state.vel.x, state.vel.z);
   if (speed > 1e-5) {
-    const decel = ROLL_RESISTANCE * GRAVITY;
+    const decel = ROLL_RESISTANCE * GRAVITY * gravityScale;
     const next = Math.max(0, speed - decel * dt);
     const scale = next / speed;
     state.vel.x *= scale;

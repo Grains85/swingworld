@@ -12,6 +12,7 @@ import {
 } from "../core/playerProfile";
 import { getCourseLookPreset, getGolfLaunchOptions, onSeasonChange, onVisualStyleChange, resetGolfLaunchDefaultsForProfile, setCourseLookPreset, setGolfLaunchOptions, type CourseLookPreset, type GimmeDistanceM } from "../modes/fantasy/course/golfLaunchOptions";
 import type { WindMode } from "../modes/fantasy/course/courseWind";
+import { ASSIST_LEVELS, BOOST_STEPS, getBallDynamics, GRAVITY_PRESETS, onBallDynamicsChange, setBallDynamics, type AssistLevel, type GravityPreset } from "../modes/fantasy/course/ballDynamics";
 import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl } from "./menuArtwork";
 
 type CourseStyleKey = "all" | "real" | "realistic" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
@@ -220,6 +221,7 @@ export class GolfCourseSelector {
   private readonly unsubProfile: () => void;
   private readonly unsubVisualStyle: () => void;
   private readonly unsubSeason: () => void;
+  private readonly unsubDynamics: () => void;
 
   private readonly roundSettings: RoundSettingsScreen;
   private currentView: MenuView | null = null;
@@ -325,6 +327,35 @@ export class GolfCourseSelector {
       '        <button class="gsp-pill-btn" data-gsp-gimme-opt="0" type="button">AV</button>',
       '      </div>',
       '    </div>',
+      '    <div class="gsp-side-section">',
+      '      <label class="gsp-side-label" data-gsp-gravity-label>GRAVITATION</label>',
+      '      <div class="gsp-diff-row gsp-opt-row">',
+      '        <button class="gsp-pill-btn" data-gsp-gravity-opt="normal" type="button">Normal</button>',
+      '        <button class="gsp-pill-btn" data-gsp-gravity-opt="arcade" type="button">Arkad</button>',
+      '        <button class="gsp-pill-btn" data-gsp-gravity-opt="moon" type="button">Måne</button>',
+      '        <button class="gsp-pill-btn" data-gsp-gravity-opt="heavy" type="button">Tung</button>',
+      '      </div>',
+      '    </div>',
+      '    <div class="gsp-side-section">',
+      '      <label class="gsp-side-label" data-gsp-assist-label>AUTO-HJÄLP (1–5)</label>',
+      '      <div class="gsp-diff-row gsp-opt-row">',
+      '        <button class="gsp-pill-btn" data-gsp-assist-opt="1" type="button">1 Pro</button>',
+      '        <button class="gsp-pill-btn" data-gsp-assist-opt="2" type="button">2 Klubb</button>',
+      '        <button class="gsp-pill-btn" data-gsp-assist-opt="3" type="button">3 Barn</button>',
+      '        <button class="gsp-pill-btn" data-gsp-assist-opt="4" type="button">4 Super</button>',
+      '        <button class="gsp-pill-btn" data-gsp-assist-opt="5" type="button">5 Magnet</button>',
+      '      </div>',
+      '    </div>',
+      '    <div class="gsp-side-section">',
+      '      <label class="gsp-side-label" data-gsp-boost-label>EXTRA KRAFT</label>',
+      '      <div class="gsp-diff-row gsp-opt-row">',
+      '        <button class="gsp-pill-btn" data-gsp-boost-opt="100" type="button">100%</button>',
+      '        <button class="gsp-pill-btn" data-gsp-boost-opt="115" type="button">115%</button>',
+      '        <button class="gsp-pill-btn" data-gsp-boost-opt="130" type="button">130%</button>',
+      '        <button class="gsp-pill-btn" data-gsp-boost-opt="145" type="button">145%</button>',
+      '        <button class="gsp-pill-btn" data-gsp-boost-opt="160" type="button">160%</button>',
+      '      </div>',
+      '    </div>',
       '    <div class="gsp-side-actions">',
       '      <button class="gsp-reset-btn" data-gsp-reset type="button">ÅTERSTÄLL FILTER</button>',
       '      <button class="gsp-random-btn" data-gsp-random type="button">SLUMPA BANA</button>',
@@ -380,6 +411,7 @@ export class GolfCourseSelector {
     this.unsubProfile = onPlayerProfileChange(() => this.applyLocaleAndState());
     this.unsubVisualStyle = onVisualStyleChange(() => this.syncLaunchControls());
     this.unsubSeason = onSeasonChange(() => this.syncLaunchControls());
+    this.unsubDynamics = onBallDynamicsChange(() => this.syncLaunchControls());
   }
 
   /** The swing cursor has gone past the last course and stands on BACK. */
@@ -454,6 +486,7 @@ export class GolfCourseSelector {
     this.unsubProfile();
     this.unsubVisualStyle();
     this.unsubSeason();
+    this.unsubDynamics();
     this.root.remove();
   }
 
@@ -693,6 +726,33 @@ export class GolfCourseSelector {
         this.syncLaunchControls();
       });
     });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gravity-opt]").forEach((btn) => {
+      stopAndRun(btn, () => {
+        const g = btn.dataset.gspGravityOpt as GravityPreset;
+        if ((GRAVITY_PRESETS as readonly string[]).includes(g)) {
+          setBallDynamics({ gravity: g });
+          this.syncLaunchControls();
+        }
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-assist-opt]").forEach((btn) => {
+      stopAndRun(btn, () => {
+        const a = Number(btn.dataset.gspAssistOpt) as AssistLevel;
+        if ((ASSIST_LEVELS as readonly number[]).includes(a)) {
+          setBallDynamics({ assist: a });
+          this.syncLaunchControls();
+        }
+      });
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-boost-opt]").forEach((btn) => {
+      stopAndRun(btn, () => {
+        const b = Number(btn.dataset.gspBoostOpt);
+        if ((BOOST_STEPS as readonly number[]).includes(b)) {
+          setBallDynamics({ boostPct: b });
+          this.syncLaunchControls();
+        }
+      });
+    });
     this.holeSelect.addEventListener("change", () => {
       setGolfLaunchOptions({ startHole: Number(this.holeSelect.value || "1") });
       this.syncLaunchControls();
@@ -767,6 +827,17 @@ export class GolfCourseSelector {
     this.q("[data-gsp-hole-label]").textContent = L("STARTHÅL", "STARTING HOLE");
     this.q("[data-gsp-wind-label]").textContent = L("VIND", "WIND");
     this.q("[data-gsp-gimme-label]").textContent = L("GIMME-CIRKEL", "GIMME CIRCLE");
+    this.q("[data-gsp-gravity-label]").textContent = L("GRAVITATION", "GRAVITY");
+    this.q("[data-gsp-assist-label]").textContent = L("AUTO-HJÄLP (1–5)", "AUTO-ASSIST (1–5)");
+    this.q("[data-gsp-boost-label]").textContent = L("EXTRA KRAFT", "POWER BOOST");
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gravity-opt]").forEach((btn) => {
+      const g = btn.dataset.gspGravityOpt;
+      btn.textContent = g === "normal" ? L("Normal", "Normal") : g === "arcade" ? L("Arkad", "Arcade") : g === "moon" ? L("Måne", "Moon") : L("Tung", "Heavy");
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-assist-opt]").forEach((btn) => {
+      const a = Number(btn.dataset.gspAssistOpt);
+      btn.textContent = a === 1 ? "1 Pro" : a === 2 ? L("2 Klubb", "2 Club") : a === 3 ? L("3 Barn", "3 Family") : a === 4 ? "4 Super" : "5 Magnet";
+    });
     this.q("[data-gsp-vstyle-label]").textContent = L("UTFÖRANDE", "STYLE");
     this.q("[data-gsp-diff-label]").textContent = L("SPELKÄNSLA", "DIFFICULTY");
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-wind-opt]").forEach((btn) => {
@@ -860,6 +931,16 @@ export class GolfCourseSelector {
     });
     this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gimme-opt]").forEach((btn) => {
       btn.classList.toggle("active", Number(btn.dataset.gspGimmeOpt) === launch.gimmeDistanceM);
+    });
+    const dyn = getBallDynamics();
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gravity-opt]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.gspGravityOpt === dyn.gravity);
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-assist-opt]").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.gspAssistOpt) === dyn.assist);
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-boost-opt]").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.gspBoostOpt) === dyn.boostPct);
     });
   }
 

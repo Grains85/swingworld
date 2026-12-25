@@ -1845,8 +1845,12 @@ export class FantasyCourseMode implements GameMode {
   }
 
   onCanvasPointer(event: PointerEvent): boolean {
+    if (this.flyover) {
+      this.stopFlyover();
+      return true;
+    }
     if (this.inFlight || !this.builtTerrain) return true;
-    if (this.cameraPresetIdx === FREE_VIEW && !this.flyover && !event.shiftKey) {
+    if (this.cameraPresetIdx === FREE_VIEW && !event.shiftKey) {
       // the free view: a drag turns the camera (and a plain click still aims, when the press ends)
       this.freeDrag = { x: event.clientX, y: event.clientY, moved: false, down: event };
       window.addEventListener("pointermove", this.onFreeDragMove);
@@ -2663,7 +2667,7 @@ export class FantasyCourseMode implements GameMode {
     this.aimLine.visible = false;
     this.aimChevronMesh.visible = false;
     this.hud.setFlyoverActive(true);
-    this.hud.showCallout("Överflygning — tryck O för tee-vyn", "Flyover — press O for the tee view");
+    this.hud.showCallout("Överflygning — tryck O, Esc eller klicka för tee-vyn", "Flyover — press O, Esc or click for tee view");
   }
 
   /** Straight back to the view over the ball. */
