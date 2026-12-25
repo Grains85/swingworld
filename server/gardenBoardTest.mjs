@@ -1,6 +1,6 @@
-// Trädgårdskriget as a board game: the rules (src/modes/train/gardenBoard.ts).
+// The garden board game (Brädspelet): the turn-based rules (src/modes/train/classicGarden.ts).
 import assert from "node:assert/strict";
-const { GardenBoard, COLS, ROWS, ROW_M, LANE_DEG, MAX_HEARTS, stride, turnsToBreach } = await import("../src/modes/train/gardenBoard.ts");
+const { GardenBoard, COLS, ROWS, ROW_M, LANE_DEG, MAX_HEARTS, stride, turnsToBreach } = await import("../src/modes/train/classicGarden.ts");
 
 const rad = (deg) => (deg * Math.PI) / 180;
 

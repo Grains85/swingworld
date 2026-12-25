@@ -814,12 +814,14 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 
-// 16. TRÄDGÅRDSKRIGET: the turn-based board game. One shot a turn: the aim picks the lane, the carry
-// the row; then the horde takes its step. Shooting the one the game points out holds the lawn,
-// shooting short loses it; play again starts over.
+// 16. BRÄDSPELET (the garden games' board game): turn-based. One shot a turn: the aim picks the lane,
+// the carry the row; then the horde takes its step. Shooting the one the game points out holds the
+// lawn, shooting short loses it; play again starts over.
 await menuPick(4); // Robotar & Zombies
-await menuPick(game.navigator.view().choices.findIndex((c) => c.id === "tradgardskriget"));
-assert.equal(game.mode.id, "tradgardskriget");
+await menuPick(game.navigator.view().choices.findIndex((c) => c.id === "garden-modes")); // the garden games are a group of their own
+assert.equal(game.navigator.view().groupId, "garden-modes");
+await menuPick(game.navigator.view().choices.findIndex((c) => c.id === "garden-board"));
+assert.equal(game.mode.id, "garden-board");
 const gw = game.mode;
 assert.equal(gw.phase, "aim");
 assert.equal(gw.board.level, 1);
