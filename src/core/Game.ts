@@ -932,10 +932,15 @@ export class Game {
     else void document.exitFullscreen();
   }
 
-  private loop = (): void => {
+  private loop = (frameTime?: number): void => {
     this.raf = requestAnimationFrame(this.loop);
-    const now = performance.now();
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    // The time of the frame being made, as the browser gives it. Frames are shown at even intervals,
+    // but this function is called some way into each, never the same way: measured from the call,
+    // the time between two frames comes out now shorter, now longer, and everything that moves by
+    // the clock (a rolling ball, a following camera) moves unevenly on a screen that shows it evenly.
+    const began = performance.now();
+    const now = frameTime !== undefined && frameTime > this.last ? frameTime : began;
+    const dt = Math.min(0.05, Math.max(0, now - this.last) / 1000);
     this.last = now;
     if (!this.mode || this.building) return;
     const gates = this.choice || this.inWorldMenu
@@ -947,7 +952,7 @@ export class Game {
     this.input.update(dt);
     this.mode.update(dt);
     this.mode.render(this.renderer);
-    if (this.warm) this.warmFrame(performance.now() - now + 0); // (how long this frame took to make)
+    if (this.warm) this.warmFrame(performance.now() - began); // (how long this frame took to make)
   };
 
   private resize = (): void => {

@@ -224,22 +224,22 @@ let beadsRun = "";
   const s = P.surveyGreen(field);
   const grid = new PuttingGrid();
   // a drawn ground that stands 4 cm above the true one over half the green
-  const drawn = (x, z) => field.sampleHeight(x, z) + (x > field.pinPos[0] ? 0.04 : -0.04);
-  grid.setGreen(s, drawn);
-  assert.ok(grid.hasGreen && !grid.isShown && !grid.group.visible, "a laid grid waits to be shown");
+  const drawnGround = (x, z) => field.sampleHeight(x, z) + (x > field.pinPos[0] ? 0.04 : -0.04);
+  grid.setGreen(s, drawnGround);
+  assert.ok(grid.hasGreen && !grid.isShown && !grid.isDrawn, "a laid grid waits to be shown");
   grid.show(true);
   grid.update(1);
-  assert.ok(grid.isShown && grid.group.visible);
+  assert.ok(grid.isShown && grid.isDrawn);
   assert.ok(grid.beadCount > 300 && grid.beadCount < 2500, `a bead to every metre of line on the green (${grid.beadCount})`);
-  const mesh = grid.group.children.find((c) => c.isMesh);
-  const points = grid.group.children.find((c) => c.isPoints);
+  const mesh = grid.group.getObjectByName("putt-grid");
+  const points = grid.group.getObjectByName("putt-beads");
   assert.ok(mesh && points && mesh.geometry.index.count > 3000, "a mesh over the green and its beads");
   const mp = mesh.geometry.getAttribute("position");
   for (let i = 0; i < mp.count; i += 13) {
     const x = mp.getX(i);
     const z = mp.getZ(i);
-    assert.ok(mp.getY(i) > field.sampleHeight(x, z) + 0.01 && mp.getY(i) > drawn(x, z) + 0.01, "the grid lies above the true ground and above the drawn one");
-    assert.ok(mp.getY(i) < Math.max(field.sampleHeight(x, z), drawn(x, z)) + 0.05, "and close to it");
+    assert.ok(mp.getY(i) > field.sampleHeight(x, z) + 0.01 && mp.getY(i) > drawnGround(x, z) + 0.01, "the grid lies above the true ground and above the drawn one");
+    assert.ok(mp.getY(i) < Math.max(field.sampleHeight(x, z), drawnGround(x, z)) + 0.05, "and close to it");
   }
   // every bead that moves, moves down (one short step: next to none starts its life again in it,
   // and one that has hardly moved is on ground too nearly level to tell)
@@ -259,21 +259,70 @@ let beadsRun = "";
   assert.ok(moved > 100 && down >= moved * 0.97, `beads run downhill (${down} of ${moved} that moved)`);
   beadsSeen = grid.beadCount;
   beadsRun = `${down} of the ${moved} on a slope`;
-  // a read putt's line is drawn as a ribbon; hidden, the grid goes
+  // a read putt's line is drawn as a ribbon, and kept when the grid is laid on another look's ground
   const r = P.readPutt(s, field.pinPos[0] + 3, field.pinPos[1] + 2, G);
   if (r) {
     grid.setPath(r.path);
-    assert.equal(grid.group.children.filter((c) => c.isMesh).length, 2, "the putt's line is drawn");
+    assert.ok(grid.group.getObjectByName("putt-line"), "the putt's line is drawn");
     grid.drape(null);
-    assert.equal(grid.group.children.filter((c) => c.isMesh).length, 2, "and kept when the grid is laid on another look's ground");
+    assert.ok(grid.group.getObjectByName("putt-line"), "and kept on another look's ground");
     grid.setPath(null);
   }
-  assert.equal(grid.group.children.filter((c) => c.isMesh).length, 1);
+  // (laid on the true ground from here on)
+  grid.drape(null);
+  const ground = (x, z) => field.sampleHeight(x, z);
+  assert.equal(grid.group.getObjectByName("putt-line"), undefined);
+
+  // the thread of a rolling putt: its head is the ball in every frame, a point laid down every few
+  // centimetres, nothing built anew while the ball rolls
+  const thread = grid.group.getObjectByName("putt-thread");
+  const tp = thread.geometry.getAttribute("position");
+  const [x0, z0] = [field.pinPos[0] + 4, field.pinPos[1] + 1];
+  grid.threadStart(x0, z0);
+  assert.equal(thread.visible, false, "no thread before the ball has moved");
+  const geoBefore = thread.geometry;
+  let drawn = 0;
+  for (let k = 1; k <= 300; k++) {
+    // (2 m/s at 120 frames a second, then slowing)
+    const x = x0 - 3 * (1 - Math.exp(-k / 90));
+    const z = z0 - 0.3 * (k / 300);
+    grid.threadTo(x, z);
+    const count = thread.geometry.drawRange.count;
+    assert.ok(count >= drawn, "the thread only grows");
+    drawn = count;
+    const head = count / 6;
+    const hx = (tp.getX(head * 2) + tp.getX(head * 2 + 1)) / 2;
+    const hz = (tp.getZ(head * 2) + tp.getZ(head * 2 + 1)) / 2;
+    // (to the grain of a 32-bit position some hundreds of metres from the origin)
+    assert.ok(Math.hypot(hx - x, hz - z) < 3e-4, `the thread's head is the ball in frame ${k}`);
+  }
+  assert.ok(thread.visible && thread.geometry === geoBefore, "the thread is one ribbon, written in place");
+  assert.ok(drawn / 6 > 50 && drawn / 6 < 90, `a point to every four centimetres of a three-metre putt (${drawn / 6})`);
+  for (let i = 0; i <= drawn / 6; i += 7) {
+    const y = tp.getY(i * 2);
+    const x = (tp.getX(i * 2) + tp.getX(i * 2 + 1)) / 2;
+    const z = (tp.getZ(i * 2) + tp.getZ(i * 2 + 1)) / 2;
+    assert.ok(y > ground(x, z) + 0.02 && y < ground(x, z) + 0.06, "the thread lies on the green");
+  }
+  grid.threadEnd();
+  grid.update(1);
+  assert.ok(thread.visible, "a finished putt's thread stays a moment");
+  for (let k = 0; k < 5; k++) grid.update(1);
+  assert.ok(!thread.visible, "and then goes");
+
+  // the shaders are built ahead: one unseen speck in each material for two frames
+  grid.prewarm();
+  const specks = grid.group.children[1];
+  assert.ok(specks.visible && specks.children.length === 4 && new Set(specks.children.map((c) => c.material)).size === 4, "a speck in each of the four materials");
+  grid.update(0.016);
+  grid.update(0.016);
+  assert.ok(!specks.visible, "drawn for two frames only");
+
   grid.show(false);
   for (let k = 0; k < 10; k++) grid.update(0.05);
-  assert.ok(!grid.group.visible, "a hidden grid is not drawn");
+  assert.ok(!grid.isDrawn, "a hidden grid is not drawn");
   grid.setGreen(null);
-  assert.ok(!grid.hasGreen && grid.group.children.length === 0, "nothing is left of it between holes");
+  assert.ok(!grid.hasGreen && !grid.group.getObjectByName("putt-grid") && !grid.group.getObjectByName("putt-beads"), "nothing is left of it between holes");
   grid.dispose();
 }
 

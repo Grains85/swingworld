@@ -160,6 +160,11 @@ export class FantasyCourseMode implements GameMode {
   private puttRead: PuttRead | null = null;
   /** The grid can be switched off (key G); the putting camera and the read-out stay. */
   private greenGridOn = true;
+  /** When the hole's green is surveyed ahead of the first putt (a moment after the hole is loaded). */
+  private surveyDue = Number.POSITIVE_INFINITY;
+  private readonly ballDraw = new THREE.Vector3();
+  private readonly camChase = new THREE.Vector3();
+  private readonly camDesired = new THREE.Vector3();
 
   private session: FantasySession;
   private field: CourseField;
@@ -662,6 +667,7 @@ export class FantasyCourseMode implements GameMode {
     this.field = new CourseField(hole, this.cfg.id);
     this.greenSurvey = null;
     this.puttGrid.setGreen(null);
+    this.surveyDue = this.elapsed + 0.7;
     this.fitFogToHole();
     const launchOpts = getGolfLaunchOptions();
     this.wind = generateHoleWind(launchOpts.windMode, idx + 1);
@@ -994,6 +1000,7 @@ export class FantasyCourseMode implements GameMode {
     const surf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
     this.putting = !lie.holed && !this.session.roundFinished && (surf === "green" || surf === "fringe");
     this.puttRead = null;
+    this.puttGrid.threadEnd();
     (this.aimLine.material as THREE.LineDashedMaterial).scale = this.putting ? 4 : 1;
     if (!this.putting) {
       this.puttGrid.show(false);
@@ -1001,11 +1008,7 @@ export class FantasyCourseMode implements GameMode {
       this.hud.setPutting(null);
       return;
     }
-    if (!this.greenSurvey) {
-      this.greenSurvey = surveyGreen(this.field);
-      this.puttGridOn = this.builtTerrain;
-      this.puttGrid.setGreen(this.greenSurvey, this.builtTerrain ? planeMeshGround(this.builtTerrain.terrainMesh) : null);
-    }
+    const survey = this.surveyHoleGreen();
     const [pinX, pinZ] = this.field.pinPos;
     const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
     const elev = this.field.sampleHeight(pinX, pinZ) - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
@@ -1013,10 +1016,44 @@ export class FantasyCourseMode implements GameMode {
     // The grid and the figures are for everyone. The read is help: none on the Pro level, where to
     // aim from the club player's level, and the line drawn on the green on the family rules.
     const level = playerAssistLevel(this.session.activePlayerIndex);
-    this.puttRead = level >= 2 ? readPutt(this.greenSurvey, this.ballPos.x, this.ballPos.z, gravity) : null;
+    this.puttRead = level >= 2 ? readPutt(survey, this.ballPos.x, this.ballPos.z, gravity) : null;
     this.puttGrid.setPath(level >= 3 && this.puttRead ? this.puttRead.path : null);
     this.puttGrid.show(this.greenGridOn);
     this.hud.setPutting({ distanceM: dist, elevM: elev, playsLikeM: puttPlaysLikeM(dist, elev), aimOffsetM: this.puttRead?.aimOffsetM });
+  }
+
+  /**
+   * The survey of this hole's green, made when first asked for. That takes a fiftieth of a second
+   * and the grid's shaders are built with it, so it is done a moment after the hole is loaded
+   * (see update), while the player sizes up the hole, and not in the frame a ball stops on the green.
+   */
+  private surveyHoleGreen(): GreenSurvey {
+    if (!this.greenSurvey) {
+      this.greenSurvey = surveyGreen(this.field);
+      this.puttGridOn = this.builtTerrain;
+      this.puttGrid.setGreen(this.greenSurvey, this.builtTerrain ? planeMeshGround(this.builtTerrain.terrainMesh) : null);
+      this.puttGrid.prewarm();
+    }
+    return this.greenSurvey;
+  }
+
+  /**
+   * Where the ball is drawn. Its flight is stepped 240 times a second whatever the frame rate, so a
+   * frame showed the ball after a whole number of steps: one, two or three of them at 120 frames a
+   * second, three, four or five at 60, as the frame times happened to fall, and from the putting
+   * view that was a ball that hopped its way to the cup. What a frame has left over is less than a
+   * step: the ball is drawn that much further along its way. Drawing only: `ballPos` is the ball
+   * the game plays with.
+   */
+  private drawnBall(): THREE.Vector3 {
+    this.ballDraw.copy(this.ballPos);
+    if (this.inFlight && this.flightStepLeft > 0) {
+      this.ballDraw.addScaledVector(this.ballVel, this.flightStepLeft);
+      // (never through the turf: a ball about to land is drawn on the ground, as the next step will have it)
+      const floor = this.field.sampleHeight(this.ballDraw.x, this.ballDraw.z) + BALL_CARRY_M;
+      if (this.ballDraw.y < floor) this.ballDraw.y = floor;
+    }
+    return this.ballDraw;
   }
 
   private toggleGreenGrid(): void {
@@ -1703,8 +1740,9 @@ export class FantasyCourseMode implements GameMode {
     this.waterSkips = 0;
     this.shotBonusPoints = 0;
     this.aimLine.visible = false;
-    // (the line drawn on the green was the read of the putt now on its way)
+    // (the line drawn on the green was the read of the putt now on its way; the putt draws its own thread)
     this.puttGrid.setPath(null);
+    if (prep.putt && this.putting) this.puttGrid.threadStart(this.ballPos.x, this.ballPos.z);
     this.trailPts.length = 0;
     this.trailPts.push(this.ballPos.clone());
     this.trailLine.visible = false;
@@ -1713,7 +1751,8 @@ export class FantasyCourseMode implements GameMode {
     this.tracerFadeTimer = 0;
 
     this.follow.reset();
-    this.shake.kick(0.18);
+    // (the thump of a full shot; a putt is watched from three metres, where it was a jolt)
+    if (!prep.putt) this.shake.kick(0.18);
     this.updateTelemetry();
     // What the launch monitor measured is known the moment the ball leaves: it is on the panels at
     // once, and what the flight has still to decide (carry, height, offline, total) counts up live.
@@ -1894,8 +1933,6 @@ export class FantasyCourseMode implements GameMode {
       this.puttGridOn = this.builtTerrain;
       this.puttGrid.drape(planeMeshGround(this.builtTerrain.terrainMesh));
     }
-    this.puttGrid.setBall(this.ballPos.x, this.ballPos.z);
-    this.puttGrid.update(clampedDt);
     if (this.visualStyle === "realistic") {
       realisticView.wind = Math.max(0.25, Math.min(1.1, 0.3 + this.wind.speedMs * 0.09));
       realisticView.windDir.set(Math.sin(this.wind.dirRad), -Math.cos(this.wind.dirRad));
@@ -1919,6 +1956,13 @@ export class FantasyCourseMode implements GameMode {
       }
     }
 
+    // The putting grid keeps clear of the ball where it is drawn, and a rolling putt draws its thread to it
+    if (!this.greenSurvey && this.elapsed >= this.surveyDue && !this.inFlight && this.builtTerrain) this.surveyHoleGreen();
+    const ball = this.drawnBall();
+    this.puttGrid.setBall(ball.x, ball.z);
+    if (this.inFlight && this.shotPutt) this.puttGrid.threadTo(ball.x, ball.z);
+    this.puttGrid.update(clampedDt);
+
     if (this.flyover && !this.inFlight) {
       this.stepFlyover(clampedDt);
       return;
@@ -1933,14 +1977,15 @@ export class FantasyCourseMode implements GameMode {
       const blend = this.follow.step(clampedDt, distFromStart);
       const dirX = Math.sin(this.aimHeading);
       const dirZ = -Math.cos(this.aimHeading);
-      const chasePos = new THREE.Vector3(
-        this.ballPos.x - dirX * 10.5,
-        Math.max(this.ballPos.y + 4.4, this.field.sampleHeight(this.ballPos.x, this.ballPos.z) + 3.8),
-        this.ballPos.z - dirZ * 10.5,
+      // (the camera follows the ball as it is drawn: see drawnBall)
+      const chasePos = this.camChase.set(
+        ball.x - dirX * 10.5,
+        Math.max(ball.y + 4.4, this.field.sampleHeight(ball.x, ball.z) + 3.8),
+        ball.z - dirZ * 10.5,
       );
-      const desired = this.camTargetPos.clone().lerp(chasePos, blend);
+      const desired = this.camDesired.copy(this.camTargetPos).lerp(chasePos, blend);
       this.camera.position.lerp(desired, 1 - Math.exp(-5.5 * clampedDt));
-      this.camCurrentLook.lerp(this.ballPos, 1 - Math.exp(-7.5 * clampedDt));
+      this.camCurrentLook.lerp(ball, 1 - Math.exp(-7.5 * clampedDt));
     } else {
       this.camera.position.lerp(this.camTargetPos, 1 - Math.exp(-3.8 * clampedDt));
       this.camCurrentLook.lerp(this.camLookAt, 1 - Math.exp(-4.2 * clampedDt));
@@ -2109,9 +2154,8 @@ export class FantasyCourseMode implements GameMode {
       const last = this.trailPts[this.trailPts.length - 1];
       if (!last || this.ballPos.distanceToSquared(last) > 0.25) {
         this.trailPts.push(this.ballPos.clone());
-        // (a putt leaves a thread on the green, not the ribbon of a shot through the air)
-        if (this.shotPutt) this.tracer.updatePoints(this.trailPts, 0.012, 0.04);
-        else this.tracer.updatePoints(this.trailPts, 0.085, 0.23);
+        // (a putt draws a thread of its own on the green, in every frame: see PuttingGrid.threadTo)
+        if (!this.shotPutt) this.tracer.updatePoints(this.trailPts, 0.085, 0.23);
       }
     }
 
@@ -2804,17 +2848,19 @@ export class FantasyCourseMode implements GameMode {
    * every bit of physics, scoring and lie, is left exactly as it was. Returns the drawn radius (m).
    */
   private placeBallMesh(viewHeightPx?: number): number {
-    const radius = fitGolfBallToView(this.ballMesh, this.camera, this.ballPos, viewHeightPx || undefined);
+    // (between two steps of its flight the ball is drawn on its way to the next: see drawnBall)
+    const at = this.drawnBall();
+    const radius = fitGolfBallToView(this.ballMesh, this.camera, at, viewHeightPx || undefined);
     let lift = radius;
     if (this.field) {
-      const off = this.ballPos.y - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
+      const off = at.y - this.field.sampleHeight(at.x, at.z);
       // a ball lying or rolling on the ground (not in the air, not down in the cup)
       if (off >= 0.12 && off <= 0.2) {
-        const n = this.field.sampleNormal(this.ballPos.x, this.ballPos.z, this.tmpNormal);
+        const n = this.field.sampleNormal(at.x, at.z, this.tmpNormal);
         lift = radius / Math.max(0.55, n.y) + 0.004;
       }
     }
-    this.ballMesh.position.set(this.ballPos.x, this.ballPos.y - BALL_CARRY_M + lift, this.ballPos.z);
+    this.ballMesh.position.set(at.x, at.y - BALL_CARRY_M + lift, at.z);
     return radius;
   }
 

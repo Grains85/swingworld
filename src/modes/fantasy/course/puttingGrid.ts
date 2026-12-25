@@ -168,6 +168,33 @@ export function planeMeshGround(mesh: THREE.Mesh): DrawnGround | null {
   };
 }
 
+const THREAD_VERT = /* glsl */ `
+attribute float aAcross;
+varying float vAcross;
+void main() {
+  vAcross = aAcross;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+const THREAD_FRAG = /* glsl */ `
+uniform float uOpacity;
+varying float vAcross;
+void main() {
+  float a = (1.0 - smoothstep(0.45, 1.0, abs(vAcross))) * uOpacity;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(vec3(1.0), a);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+/** The thread a rolling putt leaves: at most this many points, one to every few centimetres rolled. */
+const THREAD_POINTS = 640;
+const THREAD_STEP_M = 0.04;
+const THREAD_HALF_M = 0.009;
+/** Once the putt has stopped the thread stays this long (s), then goes over the last of these (s). */
+const THREAD_STAYS_S = 3.2;
+const THREAD_GOES_S = 1.2;
+
 type Bead = {
   /** Where it starts each life, in the survey's frame. */
   homeU: number;
@@ -182,13 +209,35 @@ type Bead = {
 };
 
 export class PuttingGrid {
+  /** What the scene holds: the drawing itself (shown and hidden as the putting view comes and goes) and the shader warm-up. */
   readonly group = new THREE.Group();
+  private readonly inner = new THREE.Group();
+  /**
+   * One unseen triangle (or point) in each of the materials, drawn for two frames when a hole's
+   * green is surveyed: the shaders are built then, while the player sizes up the hole, and not in
+   * the first frame of the session's first putt.
+   */
+  private readonly warm = new THREE.Group();
+  private warmFrames = 0;
   private readonly gridMat: THREE.ShaderMaterial;
   private readonly beadMat: THREE.ShaderMaterial;
   private readonly pathMat: THREE.ShaderMaterial;
   private gridMesh: THREE.Mesh | null = null;
   private beadPoints: THREE.Points | null = null;
   private pathMesh: THREE.Mesh | null = null;
+  /**
+   * The thread a rolling putt draws behind it. One ribbon with room for every point from the
+   * start, written in place as the ball rolls: its head is the ball in every frame (the shot
+   * tracer is rebuilt half a metre at a time, which a putt shows as a line that hops after the ball).
+   */
+  private readonly threadMat: THREE.ShaderMaterial;
+  private readonly threadMesh: THREE.Mesh;
+  private readonly threadPos: THREE.BufferAttribute;
+  /** Points laid down so far (the last one is the head and moves with the ball). */
+  private threadCount = 0;
+  private threadLast = new THREE.Vector2();
+  /** Seconds left of a finished putt's thread; -1 while the ball rolls. */
+  private threadLeft = 0;
   private survey: GreenSurvey | null = null;
   /** Height the grid is laid on at each node of the survey: the true ground, or the drawn one where that stands higher. */
   private laid: Float32Array | null = null;
@@ -233,7 +282,112 @@ export class PuttingGrid {
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
     });
-    this.group.visible = false;
+    this.threadMat = new THREE.ShaderMaterial({
+      ...common,
+      vertexShader: THREAD_VERT,
+      fragmentShader: THREAD_FRAG,
+      uniforms: { uOpacity: { value: 0 } },
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    const threadGeo = new THREE.BufferGeometry();
+    this.threadPos = new THREE.BufferAttribute(new Float32Array(THREAD_POINTS * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const across = new Float32Array(THREAD_POINTS * 2);
+    const index = new Uint16Array((THREAD_POINTS - 1) * 6);
+    for (let i = 0; i < THREAD_POINTS; i++) {
+      across[i * 2] = -1;
+      across[i * 2 + 1] = 1;
+      if (i < THREAD_POINTS - 1) index.set([i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2], i * 6);
+    }
+    threadGeo.setAttribute("position", this.threadPos);
+    threadGeo.setAttribute("aAcross", new THREE.BufferAttribute(across, 1));
+    threadGeo.setIndex(new THREE.BufferAttribute(index, 1));
+    threadGeo.setDrawRange(0, 0);
+    this.threadMesh = new THREE.Mesh(threadGeo, this.threadMat);
+    this.threadMesh.frustumCulled = false;
+    this.threadMesh.renderOrder = 7;
+    this.threadMesh.visible = false;
+    this.threadMesh.name = "putt-thread";
+    this.inner.add(this.threadMesh);
+    this.inner.visible = false;
+    const speck = new THREE.BufferGeometry();
+    speck.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
+    for (const mat of [this.gridMat, this.pathMat, this.threadMat]) {
+      const m = new THREE.Mesh(speck, mat);
+      m.frustumCulled = false;
+      this.warm.add(m);
+    }
+    const dot = new THREE.Points(speck, this.beadMat);
+    dot.frustumCulled = false;
+    this.warm.add(dot);
+    this.warm.visible = false;
+    this.group.add(this.inner, this.warm);
+  }
+
+  /** Build the shaders now (see `warm`). */
+  prewarm(): void {
+    this.warmFrames = 2;
+    this.warm.visible = true;
+  }
+
+  /** Whether anything of the grid is being drawn (it fades for a moment after it is hidden). */
+  get isDrawn(): boolean {
+    return this.inner.visible;
+  }
+
+  /** A putt is struck from (x, z): its thread starts there. */
+  threadStart(x: number, z: number): void {
+    this.threadCount = 0;
+    this.threadLeft = -1;
+    this.threadMesh.visible = false;
+    if (!this.survey) return;
+    this.threadLast.set(x, z);
+    this.threadPoint(0, x, z, 0, 0);
+    this.threadPoint(1, x, z, 0, 0);
+    this.threadCount = 2;
+  }
+
+  /** The rolling ball is at (x, z): the thread's head goes there, and a new point is laid down every few centimetres. */
+  threadTo(x: number, z: number): void {
+    const s = this.survey;
+    if (!s || this.threadCount < 2 || this.threadLeft >= 0) return;
+    // (beyond the surveyed green there is no ground to lay it on: the thread ends at the edge)
+    const [u, v] = worldToSurvey(s, x, z);
+    if (!surveyAt(s, u, v, this.at).inside) return;
+    let dx = x - this.threadLast.x;
+    let dz = z - this.threadLast.y;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-4) return;
+    dx /= d;
+    dz /= d;
+    const head = this.threadCount - 1;
+    this.threadPoint(head, x, z, dx, dz);
+    // (the first point takes the direction the ball left in)
+    if (head === 1) this.threadPoint(0, this.threadLast.x, this.threadLast.y, dx, dz);
+    if (d >= THREAD_STEP_M && this.threadCount < THREAD_POINTS) {
+      this.threadLast.set(x, z);
+      this.threadPoint(this.threadCount, x, z, dx, dz);
+      this.threadCount++;
+    }
+    this.threadPos.needsUpdate = true;
+    this.threadMesh.geometry.setDrawRange(0, (this.threadCount - 1) * 6);
+    this.threadMesh.visible = true;
+  }
+
+  /** The putt has stopped: its thread stays a few seconds, then goes. */
+  threadEnd(): void {
+    if (this.threadLeft < 0) this.threadLeft = this.threadCount >= 2 && this.threadMesh.visible ? THREAD_STAYS_S + THREAD_GOES_S : 0;
+  }
+
+  private threadPoint(i: number, x: number, z: number, dx: number, dz: number): void {
+    const s = this.survey;
+    if (!s) return;
+    const [u, v] = worldToSurvey(s, x, z);
+    const y = this.laidAt(u, v) + LIFT_M + 0.014;
+    this.threadPos.setXYZ(i * 2, x + dz * THREAD_HALF_M, y, z - dx * THREAD_HALF_M);
+    this.threadPos.setXYZ(i * 2 + 1, x - dz * THREAD_HALF_M, y, z + dx * THREAD_HALF_M);
   }
 
   /** Where the ball is (world x/z): the grid and the beads keep clear of it. */
@@ -303,8 +457,9 @@ export class PuttingGrid {
     geo.setIndex(index);
     geo.computeBoundingSphere();
     this.gridMesh = new THREE.Mesh(geo, this.gridMat);
+    this.gridMesh.name = "putt-grid";
     this.gridMesh.renderOrder = 4;
-    this.group.add(this.gridMesh);
+    this.inner.add(this.gridMesh);
 
     // The beads: one to every metre of every line, where the line is on the putting surface
     this.beads = [];
@@ -334,6 +489,7 @@ export class PuttingGrid {
     beadGeo.setAttribute("aSteep", new THREE.BufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage));
     beadGeo.boundingSphere = geo.boundingSphere?.clone() ?? null;
     this.beadPoints = new THREE.Points(beadGeo, this.beadMat);
+    this.beadPoints.name = "putt-beads";
     this.beadPoints.renderOrder = 5;
     this.beadPoints.onBeforeRender = (renderer, _scene, camera) => {
       // a bead is a size on the ground, not on the screen: pixels per metre at one metre from the eye
@@ -341,7 +497,7 @@ export class PuttingGrid {
       const h = target ? target.height : renderer.getDrawingBufferSize(this.size).y;
       this.beadMat.uniforms.uPx.value = h * 0.5 * (camera as THREE.PerspectiveCamera).projectionMatrix.elements[5];
     };
-    this.group.add(this.beadPoints);
+    this.inner.add(this.beadPoints);
     this.stepBeads(0);
   }
 
@@ -395,7 +551,7 @@ export class PuttingGrid {
   /** Show or hide the grid; it comes and goes over a third of a second. */
   show(on: boolean): void {
     this.wanted = on && this.survey !== null;
-    if (this.wanted) this.group.visible = true;
+    if (this.wanted) this.inner.visible = true;
   }
 
   /**
@@ -405,7 +561,7 @@ export class PuttingGrid {
   setPath(path: number[] | null): void {
     this.path = path;
     if (this.pathMesh) {
-      this.group.remove(this.pathMesh);
+      this.inner.remove(this.pathMesh);
       this.pathMesh.geometry.dispose();
       this.pathMesh = null;
     }
@@ -453,11 +609,13 @@ export class PuttingGrid {
     geo.computeBoundingSphere();
     this.pathMat.uniforms.uLength.value = length;
     this.pathMesh = new THREE.Mesh(geo, this.pathMat);
+    this.pathMesh.name = "putt-line";
     this.pathMesh.renderOrder = 6;
-    this.group.add(this.pathMesh);
+    this.inner.add(this.pathMesh);
   }
 
   update(dt: number): void {
+    if (this.warmFrames > 0 && --this.warmFrames === 0) this.warm.visible = false;
     if (!this.survey) return;
     const to = this.wanted ? 1 : 0;
     if (this.shown !== to) {
@@ -465,7 +623,7 @@ export class PuttingGrid {
       this.shown = to > this.shown ? Math.min(1, this.shown + step) : Math.max(0, this.shown - step);
     }
     if (this.shown <= 0 && !this.wanted) {
-      this.group.visible = false;
+      this.inner.visible = false;
       return;
     }
     this.clock += dt;
@@ -473,6 +631,11 @@ export class PuttingGrid {
     this.beadMat.uniforms.uOpacity.value = this.shown;
     this.pathMat.uniforms.uOpacity.value = this.shown * 0.95;
     this.pathMat.uniforms.uTime.value = this.clock;
+    if (this.threadLeft > 0) {
+      this.threadLeft = Math.max(0, this.threadLeft - dt);
+      if (this.threadLeft === 0) this.threadMesh.visible = false;
+    }
+    this.threadMat.uniforms.uOpacity.value = this.shown * 0.9 * (this.threadLeft < 0 ? 1 : Math.min(1, this.threadLeft / THREAD_GOES_S));
     this.stepBeads(dt);
   }
 
@@ -523,21 +686,24 @@ export class PuttingGrid {
   private dropGreen(): void {
     this.setPath(null);
     if (this.gridMesh) {
-      this.group.remove(this.gridMesh);
+      this.inner.remove(this.gridMesh);
       this.gridMesh.geometry.dispose();
       this.gridMesh = null;
     }
     if (this.beadPoints) {
-      this.group.remove(this.beadPoints);
+      this.inner.remove(this.beadPoints);
       this.beadPoints.geometry.dispose();
       this.beadPoints = null;
     }
     this.beads = [];
+    this.threadCount = 0;
+    this.threadLeft = 0;
+    this.threadMesh.visible = false;
     this.survey = null;
     this.laid = null;
     this.wanted = false;
     this.shown = 0;
-    this.group.visible = false;
+    this.inner.visible = false;
   }
 
   dispose(): void {
@@ -545,5 +711,8 @@ export class PuttingGrid {
     this.gridMat.dispose();
     this.beadMat.dispose();
     this.pathMat.dispose();
+    this.threadMesh.geometry.dispose();
+    this.threadMat.dispose();
+    (this.warm.children[0] as THREE.Mesh).geometry.dispose();
   }
 }
