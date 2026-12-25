@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { getRusticWoodTextures } from "../../shared/proceduralTextures";
 import { createArenaSandMaterial, createPastureGroundMaterial } from "../ponyScenery";
 import { buildSwedishCountryside } from "../swedishCountryside";
+import { createAtmosphere } from "../../../core/atmosphere";
 import { buildFlowerBox, buildOrganicDeciduousTree } from "../ponyScenery";
 import {
   BRIDGE_CENTER,
@@ -192,7 +193,10 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   sun.shadow.normalBias = 0.03;
   scene.add(sun);
 
-  // Sky dome (sky-countryside-golden.webp) provides the natural golden-hour sun & clouds
+  // Same bright summer sky dome as the other horse games, instead of the golden photo sky
+  // (which showed a vertical seam and a grey, overcast cast behind the farm).
+  scene.background = new THREE.Color(0x78c7f7);
+  createAtmosphere(scene, "sunny-countryside", { radius: 460, horizonY: -12 });
 
   // Gentle floating golden pollen motes across the summer farm
   const pollenCount = 55;
@@ -818,8 +822,10 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   beaconRing.rotation.x = -Math.PI / 2;
   beaconRing.position.y = 0.08;
 
+  // Keep the golden checkpoint glow low, around the gate itself. The old 9.5 m column rose
+  // far above the 4.5 m gate and drew a pale vertical band straight up through the sky.
   const beaconBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.45, 1.8, 9.5, 16, 1, true),
+    new THREE.CylinderGeometry(0.7, 1.8, 3.6, 16, 1, true),
     new THREE.MeshBasicMaterial({
       color: 0xffe46b,
       side: THREE.DoubleSide,
@@ -828,7 +834,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
       depthWrite: false,
     }),
   );
-  beaconBeam.position.y = 4.8;
+  beaconBeam.position.y = 1.8;
   beaconGroup.add(beaconRing, beaconBeam);
   beaconGroup.position.set(CHECKPOINTS[0].x, 0, CHECKPOINTS[0].z);
   scene.add(beaconGroup);

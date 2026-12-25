@@ -456,11 +456,11 @@ function buildProps(L: Layout, shelter: SwedishCountrysideOptions["shelter"]): T
 // is a deep woodland green that reads as dark, muddy olive cut-outs against the bright yellow-green
 // horse pasture and the pale lime hills, so the horse games lift it toward a warm, sunlit
 // yellow-green that belongs to the same summer meadow.
-const SUMMER_GREEN = [new THREE.Color(0.098, 0.156, 0.03), new THREE.Color(0.118, 0.176, 0.034), new THREE.Color(0.086, 0.142, 0.03), new THREE.Color(0.132, 0.19, 0.038)];
+const SUMMER_GREEN = [new THREE.Color(0.15, 0.238, 0.04), new THREE.Color(0.174, 0.264, 0.044), new THREE.Color(0.134, 0.22, 0.04), new THREE.Color(0.192, 0.282, 0.048)];
 // Birch leaves are lighter and more yellow than oak in a Swedish summer.
-const BIRCH_GREEN = [new THREE.Color(0.14, 0.205, 0.04), new THREE.Color(0.156, 0.22, 0.044), new THREE.Color(0.126, 0.19, 0.038)];
+const BIRCH_GREEN = [new THREE.Color(0.196, 0.286, 0.05), new THREE.Color(0.214, 0.304, 0.054), new THREE.Color(0.18, 0.268, 0.048)];
 // Spruce stays the darker blue-green conifer, but lifted so it is not a near-black silhouette.
-const SPRUCE_GREEN = [new THREE.Color(0.05, 0.096, 0.03), new THREE.Color(0.06, 0.11, 0.032), new THREE.Color(0.044, 0.086, 0.028)];
+const SPRUCE_GREEN = [new THREE.Color(0.086, 0.16, 0.04), new THREE.Color(0.1, 0.178, 0.042), new THREE.Color(0.076, 0.146, 0.038)];
 const TREE_HEIGHT: Record<string, [number, number]> = {
   oak: [12.5, 17.5],
   maple: [12.5, 17],
@@ -483,12 +483,12 @@ uniform vec3 uHorseHazeColor;
 const HAZE_FRAG = /* glsl */ `
 {
   float horseDist = length(vViewPosition);
-  float horseHaze = smoothstep(75.0, 330.0, horseDist) * 0.5;
+  float horseHaze = smoothstep(110.0, 420.0, horseDist) * 0.26;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, uHorseHazeColor, horseHaze);
 }
 `;
 // Linear-space warm, pale summer haze
-const HORSE_HAZE = new THREE.Color(0.745, 0.79, 0.585);
+const HORSE_HAZE = new THREE.Color(0.56, 0.66, 0.42);
 const hazedMaterials = new WeakSet<THREE.Material>();
 
 function applyHorseHaze(root: THREE.Object3D): void {
