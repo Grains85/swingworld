@@ -23,7 +23,7 @@ export const GROUP_EN: Record<string, LocalizedMeta> = {
     name: "Sports",
     tagline: "Football, bandy, ice hockey, bowling, darts, Duck Hunt and Bubble Shooter — seven games, one club",
   },
-  "garden-modes": { name: "Garden Warfare", tagline: "Choose action, classic 3D defence or the board game" },
+  "garden-modes": { name: "Garden Warfare", tagline: "Choose action or classic 3D defence" },
   "robot-zombie": {
     name: "Robots & Zombies",
     tagline: "Beat the giant bosses, stop the robot train, clear the battlefield, and defend the garden from zombies",
@@ -93,7 +93,6 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     tagline: "Wake the sleepy zombies out on the field for a dance party — hits in a row build a combo",
   },
   "garden-3d": { name: "Classic 3D Defence", tagline: "Defend the lawn from waves of zombies and bosses from the tee" },
-  "garden-board": { name: "Board Game", tagline: "Take your time. The zombies advance after each shot." },
   tradgardskriget: {
     name: "Garden Warfare • Action",
     tagline: "Stop the advancing zombies. Hit bombs and frost to save your carrots!",

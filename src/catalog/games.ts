@@ -156,15 +156,6 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/garden-3d.webp",
     mode: "garden-3d",
   },
-  "garden-board": {
-    id: "garden-board",
-    name: "Brädspelet",
-    tagline: "Planera varje slag i lugn och ro. Zombierna går fram först efter ditt slag.",
-    group: "garden-modes",
-    status: "active",
-    preview: "/assets/menu/garden-board.webp",
-    mode: "garden-board",
-  },
   tradgardskriget: {
     id: "tradgardskriget",
     name: "Trädgårdskriget • Action",

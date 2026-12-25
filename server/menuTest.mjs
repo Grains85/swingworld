@@ -109,7 +109,7 @@ for (let i = 0; i < robotZombie.choices.length; i++) {
   const inner = presentGroup(createPresentState(WORLD_CATALOG), choice.id);
   assert.deepEqual(
     inner.choices.map((c) => c.id),
-    ["tradgardskriget", "garden-3d", "garden-board"],
+    ["tradgardskriget", "garden-3d"],
   );
   for (let j = 0; j < inner.choices.length; j++) assert.equal(nav.onChoice(j).game.id, inner.choices[j].id);
   assert.equal(nav.goBack().type, "back");

@@ -15,7 +15,6 @@ import { ShowJumpingMode } from "./pony/ShowJumpingMode";
 import { LostTempleMode } from "./scifi/LostTempleMode";
 import { HyperRailMode } from "./train/HyperRailMode";
 import { GardenWarfareMode } from "./train/GardenWarfareMode";
-import { ClassicGardenMode } from "./train/ClassicGardenMode";
 import { GardenBoardMode } from "./train/GardenBoardMode";
 import { TrainMode, type TrainStats } from "./train/TrainMode";
 import { RailShooterMode } from "./train/RailShooterMode";
@@ -148,7 +147,6 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     mode: new ZombieTrainMode(ctx.audio, ctx),
   }),
   "garden-3d": (ctx) => ({ theme: "train", mode: new GardenWarfareMode(ctx.audio, ctx) }),
-  "garden-board": (ctx) => ({ theme: "train", mode: new ClassicGardenMode(ctx.audio, ctx) }),
   tradgardskriget: (ctx) => ({
     theme: "train",
     mode: new GardenBoardMode(ctx.audio, ctx),

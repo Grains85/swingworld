@@ -814,53 +814,7 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 
-// 16. BRÄDSPELET (the garden games' board game): turn-based. One shot a turn: the aim picks the lane,
-// the carry the row; then the horde takes its step. Shooting the one the game points out holds the
-// lawn, shooting short loses it; play again starts over.
-await menuPick(4); // Robotar & Zombies
-await menuPick(game.navigator.view().choices.findIndex((c) => c.id === "garden-modes")); // the garden games are a group of their own
-assert.equal(game.navigator.view().groupId, "garden-modes");
-await menuPick(game.navigator.view().choices.findIndex((c) => c.id === "garden-board"));
-assert.equal(game.mode.id, "garden-board");
-const gw = game.mode;
-assert.equal(gw.phase, "aim");
-assert.equal(gw.board.level, 1);
-assert.equal(gw.board.hearts, 5);
-assert(gw.board.incoming.length > 0, "the first arrivals are shown before anyone is on the board");
-// a real swing: 6 degrees right and a measured 100 m comes down on lane 4, the 100 m row
-await simShot({ speed: 0.6, direction: (6 * Math.PI) / 180, loft: 0.3, totalDistance: 100 });
-assert.deepEqual(gw.lastResult.landed, { col: 3, row: 4 });
-assert.equal(gw.phase, "flight", "the horde waits for the ball");
-assert.equal(game.mode.gates().shot, false, "no second shot while the turn plays out");
-until(() => gw.phase === "aim");
-assert.equal(gw.board.turn, 1, "one shot, one step of the horde");
-assert(gw.board.foes.length > 0, "the arrivals shown have come onto the board");
-// shoot the one pointed out, turn after turn: kills are scored and the patch holds
-for (let i = 0; i < 12; i++) {
-  const f = gw.board.mostUrgent();
-  gw.playShot(f ? { col: f.col, row: f.row } : { col: 2, row: 3 });
-  until(() => gw.phase === "aim" || gw.phase === "over");
-}
-assert.equal(gw.phase, "aim");
-assert(gw.board.kills >= 6, "shooting the right one every turn knocks them out (got " + gw.board.kills + ")");
-assert(gw.board.hearts >= 4, "... and keeps the carrots (left: " + gw.board.hearts + ")");
-assert(gw.board.score > 0);
-// never reaching the board: they walk into the patch and the game ends with its result screen
-for (let i = 0; i < 80 && gw.phase !== "over"; i++) {
-  gw.playShot(null);
-  until(() => gw.phase === "aim" || gw.phase === "over");
-}
-assert.equal(gw.phase, "over");
-assert.equal(gw.board.hearts, 0);
-until(() => game.choice?.left === "Spela igen");
-await shot("left"); // Spela igen
-assert.equal(gw.phase, "aim");
-assert.equal(gw.board.hearts, 5);
-assert.equal(gw.board.turn, 0);
-game.enterWorld();
-assert.equal(game.mode.id, "menu");
-
-// 17. DART: Championship 501, direct launch from Home screen (index 5)
+// 16. DART: Championship 501, direct launch from Home screen (index 5)
 await menuPick(2); // Sport
 await menuPick(4); // Dart
 assert.equal(game.mode.id, "dart");
@@ -885,4 +839,4 @@ assert.equal(game.mode.id, "menu");
   assert.ok(p.stickers.includes("first-swing") && p.stickers.includes("explorer-10"));
 }
 
-console.log("Alla 17 spellägen (inkl. Dart) + världsmeny + hårdvaruflöde + fysik OK!");
+console.log("Alla 16 spellägen (inkl. Dart) + världsmeny + hårdvaruflöde + fysik OK!");

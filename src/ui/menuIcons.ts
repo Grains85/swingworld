@@ -85,7 +85,6 @@ const ID_TO_ICON: Record<string, IconKey> = {
   "garden-modes": "garden",
   tradgardskriget: "garden",
   "garden-3d": "garden",
-  "garden-board": "grid",
   "lost-temple": "temple",
   "dust2-awp": "sniper",
 };

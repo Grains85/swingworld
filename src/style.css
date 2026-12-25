@@ -777,10 +777,10 @@ body.fantasy-active .sim-status {
 [data-theme=train] .hint { bottom:4%; padding:.5em 1.2em; font-weight:800; font-size:clamp(14px,1.45vw,26px) }
 [data-mode="robotfaltet"] .hint,
 [data-mode="zombietaget"] .hint,
-:is([data-mode="tradgardskriget"], [data-mode="garden-board"]) .hint,
+[data-mode="tradgardskriget"] .hint,
 [data-theme=train][data-dev="1"][data-mode="robotfaltet"] .hint,
 [data-theme=train][data-dev="1"][data-mode="zombietaget"] .hint,
-[data-theme=train][data-dev="1"]:is([data-mode="tradgardskriget"], [data-mode="garden-board"]) .hint { top: 20px; bottom: auto; }
+[data-theme=train][data-dev="1"][data-mode="tradgardskriget"] .hint { top: 20px; bottom: auto; }
 [data-theme=train] .hint:empty { display:none }
 [data-theme=train][data-dev="1"] .train-panel { top:62px }
 [data-theme=train][data-dev="1"] .hint { bottom:92px }
@@ -3001,8 +3001,8 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 .gsp-course-list.grid-view .gsp-course-row { grid-template-columns: 1fr !important; }
 .gsp-course-list.grid-view .gsp-row-play { justify-content: center; }
 
-/* Trädgårdskriget (the board game): the turn's call-out stays on one line, above the board */
-:is([data-mode="tradgardskriget"], [data-mode="garden-board"]) .hint { max-width: min(1280px, 66vw); white-space: nowrap; top: 12px; padding: 8px 20px; }
+/* Trädgårdskriget: the turn's call-out stays on one line, above the board */
+[data-mode="tradgardskriget"] .hint { max-width: min(1280px, 66vw); white-space: nowrap; top: 12px; padding: 8px 20px; }
 
 /* The loading page for a golf course */
 .course-loader {

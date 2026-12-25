@@ -46,9 +46,9 @@ export const WORLD_CATALOG: Catalog = {
     "garden-modes": {
       id: "garden-modes",
       name: "Trädgårdskriget",
-      tagline: "Välj mellan action, klassiskt 3D-försvar och brädspel",
+      tagline: "Välj mellan action och klassiskt 3D-försvar",
       background: "/assets/menu/tradgardskriget.webp",
-      children: ["tradgardskriget", "garden-3d", "garden-board"],
+      children: ["tradgardskriget", "garden-3d"],
     },
     "robot-zombie": {
       id: "robot-zombie",
