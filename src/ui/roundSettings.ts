@@ -116,6 +116,8 @@ const GIMME_BLURB: Record<string, [string, string]> = {
   "1.5": ["≈ 1,5 putterlängder från flaggan — bara riktigt korta puttar ges.", "≈ 1.5 putter lengths — only tap-ins are conceded."],
   "2": ["≈ 2 putterlängder — lagom för smidigt spel.", "≈ 2 putter lengths — balanced pace of play."],
   "3": ["≈ 3 putterlängder — generös cirkel, få krångliga puttar.", "≈ 3 putter lengths — generous circle, fewer tricky putts."],
+  "5": ["5 m från flaggan — mycket generös, nästan alla puttar på greenen ges.", "5 m from the flag — very generous, nearly every putt on the green is conceded."],
+  "8": ["8 m från flaggan — enorm cirkel för avslappnat spel och för barn.", "8 m from the flag — a huge circle for relaxed play and for kids."],
   none: ["Auto-putt så fort bollen stannar på green (+1 inom 2,5 m, annars +2/+3).", "Auto-putt as soon as the ball rests on the green (+1 within 2.5 m, else +2/+3)."],
 };
 
@@ -173,7 +175,7 @@ function compareModalHtml(kind: CompareKind, time: TimeOfDay, gimme: number): st
     title = L("Jämför gimme", "Compare gimme");
     sub = L("Samma green på hål 1 på Autumn Ridge. Ringen visar avståndet från flaggan, bollen står vid kanten.", "The same green on Autumn Ridge hole 1. The ring shows the distance from the flag, with the ball at its edge.");
     const cur = gimme < 0 ? "none" : String(gimme);
-    const rings = (["1.5", "2", "3"] as const).map((g) =>
+    const rings = (["1.5", "2", "3", "5", "8"] as const).map((g) =>
       compareCardHtml(`gimme:${g}`, cur === g, `${g.replace(".", L(",", "."))} m`, L(GIMME_BLURB[g][0], GIMME_BLURB[g][1]), `/assets/previews/gimme-${g}.webp`),
     );
     const offIcon = `<svg viewBox="0 0 48 48" width="46" height="46"><circle cx="24" cy="26" r="9" fill="#1f2937"/><circle cx="24" cy="26" r="12" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M24 26 V6" stroke="#f8fafc" stroke-width="2.4"/><path d="M24 6 l12 4 -12 4Z" fill="#ef4444"/></svg>`;
@@ -592,7 +594,7 @@ export class RoundSettingsScreen {
         row(L("Starthål", "Starting hole"), `<select class="rs-select" data-rs-start>${holeOpts}</select>`) +
         row(
           `${L("Gimme", "Gimme")}${compareButtonHtml("gimme")}`,
-          seg("gimme", [0, 1.5, 2, 3].map((g) => ({ v: String(g), label: g === 0 ? L("Av", "Off") : String(g).replace(".", L(",", ".")) + " m" })).concat([{ v: "none", label: L("Ingen puttning", "No putting") }]), o.gimmeDistanceM < 0 ? "none" : String(o.gimmeDistanceM), "rs-seg-wrap rs-seg-gimme"),
+          seg("gimme", [0, 1.5, 2, 3, 5, 8].map((g) => ({ v: String(g), label: g === 0 ? L("Av", "Off") : String(g).replace(".", L(",", ".")) + " m" })).concat([{ v: "none", label: L("Ingen puttning", "No putting") }]), o.gimmeDistanceM < 0 ? "none" : String(o.gimmeDistanceM), "rs-seg-wrap rs-seg-gimme"),
           L("så nära flaggan räknas bollen som i hål", "this close to the flag the ball counts as holed"),
         ) +
         row(L("Mulligans", "Mulligans"), seg("mull", [{ v: "1", label: L("På", "On") }, { v: "0", label: L("Av", "Off") }], setup.mulligans ? "1" : "0")) +

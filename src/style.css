@@ -2640,12 +2640,12 @@ body[data-profile="adult"] .gsp-detail-hero img {
 .rs-seg-wrap .rs-seg-btn { flex:1 1 auto; min-width:0; }
 /* four times of day, two by two, like gravity */
 .rs-seg-grid2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); }
-/* five gimme choices: the four distances share the first line, "no putting" takes the next */
-.rs-seg-gimme { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); }
+/* seven gimme choices: "off" and the six distances share the first line, "no putting" takes the next */
+.rs-seg-gimme { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); }
 .rs-seg-gimme .rs-seg-btn { min-width:0; padding-left:4px; padding-right:4px; }
 .rs-seg-gimme .rs-seg-btn:last-child { grid-column:1 / -1; }
 @media (max-width: 1500px) {
-  .rs-seg-gimme { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .rs-seg-gimme { grid-template-columns:repeat(3, minmax(0, 1fr)); }
 }
 .rs-seg-btn { all:unset; box-sizing:border-box; cursor:pointer; flex:1; text-align:center; padding:11px 8px; border-radius:5px; font-size:14px; font-weight:800; color:#cbd5e1; background:#0c1730; border:1px solid rgba(255,255,255,.08); white-space:nowrap; }
 .rs-seg-small .rs-seg-btn { font-size:12.5px; padding:10px 4px; }
@@ -3766,7 +3766,14 @@ body:has(.gspro-selector:not(.hidden)) .sim-popover {
 .rs-compare-close:hover { background: #fde8c8; }
 .rs-compare-grid { display: grid; gap: 12px; }
 .rs-compare-grid-time { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rs-compare-grid-gimme { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* five gimme rings side by side; on narrower screens 3 + 2 with the last two centred */
+.rs-compare-grid-gimme { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1500px) {
+  .rs-compare-grid-gimme { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .rs-compare-grid-gimme .rs-compare-card { grid-column: span 2; }
+  .rs-compare-grid-gimme .rs-compare-card:nth-child(4) { grid-column: 2 / span 2; }
+  .rs-compare-grid-gimme .rs-compare-card:nth-child(5) { grid-column: 4 / span 2; }
+}
 .rs-compare-grid-plain { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; }
 .rs-compare-card {
   all: unset; box-sizing: border-box; cursor: pointer;
@@ -3813,4 +3820,6 @@ body:has(.gspro-selector:not(.hidden)) .sim-popover {
   .rs-compare-foot { margin-top: 6px; font-size: 12px; }
   .rs-compare-grid-time .rs-compare-img { aspect-ratio: auto; height: min(22vh, 168px); }
   .rs-compare-grid-gimme .rs-compare-img { aspect-ratio: auto; height: min(28vh, 210px); }
+  /* two rows of gimme rings on short screens: keep the plain cards and footer in view */
+  .rs-compare-grid-gimme .rs-compare-img { height: min(17vh, 124px); }
 }

@@ -8,7 +8,7 @@ import type { WindMode } from "./courseWind";
  */
 
 /** Gimme radius in metres; 0 = off; -1 = no putting: on the green the hole is finished by auto-putt. */
-export type GimmeDistanceM = -1 | 0 | 1.5 | 2.0 | 3.0;
+export type GimmeDistanceM = -1 | 0 | 1.5 | 2.0 | 3.0 | 5.0 | 8.0;
 export type VisualStyle = "cartoon" | "realistic" | "block";
 /** Season of the Realistic renderer (foliage colour, leaf litter, rough). */
 export type Season = "summer" | "autumn";
@@ -227,7 +227,9 @@ export function setGolfLaunchOptions(patch: Partial<GolfLaunchOptions>): GolfLau
     patch.gimmeDistanceM === 0 ||
     patch.gimmeDistanceM === 1.5 ||
     patch.gimmeDistanceM === 2.0 ||
-    patch.gimmeDistanceM === 3.0
+    patch.gimmeDistanceM === 3.0 ||
+    patch.gimmeDistanceM === 5.0 ||
+    patch.gimmeDistanceM === 8.0
   ) {
     currentOptions.gimmeDistanceM = patch.gimmeDistanceM;
     gimmeOverridden = true;
