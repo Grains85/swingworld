@@ -271,6 +271,7 @@ uniform vec3 uWhiteBalance;
 uniform float uToneMap;
 uniform vec2 uTexel;
 uniform float uSharpen;
+uniform sampler2D tMark;
 varying vec2 vUv;
 float lumOf(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -334,10 +335,14 @@ void main() {
   // as a lens and a camera's own sharpening do. Worked on the ratio of luminances before tone
   // mapping, so a glint beside deep shade gets no halo.
   if (uSharpen > 0.001) {
+    // (Not the 3D grass. Thin blades are where a picture shimmers when the camera moves, and
+    //  sharpened they shimmered a third more: measured as the change between two frames 5 mm apart.
+    //  The scene's alpha marks them, as it does for the AO.)
+    float keep = smoothstep(0.3, 0.8, texture2D(tMark, vUv).a);
     float l0 = lumOf(src);
     float ln = 0.25 * (lumOf(texture2D(tColor, vUv + vec2(uTexel.x, 0.0)).rgb) + lumOf(texture2D(tColor, vUv - vec2(uTexel.x, 0.0)).rgb)
       + lumOf(texture2D(tColor, vUv + vec2(0.0, uTexel.y)).rgb) + lumOf(texture2D(tColor, vUv - vec2(0.0, uTexel.y)).rgb));
-    src *= clamp(1.0 + uSharpen * (l0 - ln) / max(max(l0, ln), 1e-4), 0.7, 1.35);
+    src *= clamp(1.0 + uSharpen * keep * (l0 - ln) / max(max(l0, ln), 1e-4), 0.7, 1.35);
   }
   vec3 col = src * uWhiteBalance * uExposure;
   col = uToneMap > 0.5 ? acesFilmic(col) : agx(col);
@@ -447,6 +452,7 @@ export class RealisticRenderPipeline {
       uToneMap: { value: 1 },
       uTexel: { value: new THREE.Vector2() },
       uSharpen: { value: 0 },
+      tMark: { value: null },
     });
     this.quad = new FullScreenQuad(this.aoMat);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.05, 0.4, 1.0);
@@ -560,6 +566,7 @@ export class RealisticRenderPipeline {
     fu.uToneMap.value = s.toneMapping === "aces" ? 1 : 0;
     fu.uSaturation.value = s.saturation;
     fu.uSharpen.value = s.sharpen;
+    fu.tMark.value = this.sceneRT.texture;
     (fu.uTexel.value as THREE.Vector2).set(1 / this.width, 1 / this.height);
     fu.uVignette.value = s.vignette;
     fu.uGrain.value = s.grain;
