@@ -13,6 +13,7 @@ registerHooks({
 const M = await import("../src/modes/arena/blocks/missions.ts");
 const { ICON_ROWS, buildingIcon, starIcon } = await import("../src/modes/arena/blocks/missionIcons.ts");
 const { BlocksMode } = await import("../src/modes/arena/BlocksMode.ts");
+const { CHALLENGES, CHALLENGES_PER_WORLD, challengeName, iconOf } = await import("../src/modes/arena/blocks/challenges.ts");
 const { Block, WORLD_THEMES } = await import("../src/modes/arena/blocks/worlds.ts");
 const { setPlayerProfile, applyPlayerProfileToShot } = await import("../src/core/playerProfile.ts");
 
@@ -43,7 +44,6 @@ for (const blocks of [32, 63, 80, 108, 152, 166, 179, 506]) {
   assert(2 * M.guaranteedDamage(blocks, false) < M.blocksToFall(blocks, blocks) + 2, "and two of a grown-up's least hits do not");
 }
 assert(M.standOff(true).out < M.standOff(false).out, "a child stands nearer");
-assert(M.missionDistanceWeight("bridge") > M.missionDistanceWeight("tower"));
 
 // the star book: the best per building, kept between sittings, and a broken book is an empty one
 {
@@ -225,7 +225,7 @@ for (const theme of WORLD_THEMES) {
   assert(frames > 4 * 60, "the game waits for the building to come down and for its stars (" + frames + " frames)");
   info = mode.missionInfo();
   assert(info && info.name !== first.name && info.shots === 0 && info.life === 1, "the next building is the next mission");
-  assert.match(hint, new RegExp(info.name));
+  assert.match(hint, /ballonger/, "the line at the top says what to do next");
   mode.dispose();
 }
 
@@ -297,7 +297,7 @@ for (const profile of ["adult", "kids"]) {
       if (mode.missionsDone > done) {
         most = Math.max(most, onThis);
         onThis = 0;
-      } else if (mode.mission === m && mode.mission.touch) {
+      } else if (mode.mission === m && mode.mission.touch && !m.targets) {
         const least = 1 / ((profile === "kids" ? 2 : 3) + (m.boss ? 1 : 0)); // a boss takes one hit more
         assert(life - mode.missionInfo().life >= least - 0.02, profile + " " + theme.id + ": a hit takes " + (life - mode.missionInfo().life).toFixed(2) + " of the bar");
       }
@@ -309,57 +309,98 @@ for (const profile of ["adult", "kids"]) {
   }
 }
 
-// -- nothing in the way, a boss after three buildings, and a power ball that is kept until it hits
-for (const theme of WORLD_THEMES) {
+// -- the plan: eight challenges in every world, never the same thing to do twice in a row, the boss last
+{
+  assert.deepEqual(Object.keys(CHALLENGES).sort(), WORLD_THEMES.map((t) => t.id).sort());
+  for (const [world, list] of Object.entries(CHALLENGES)) {
+    assert.equal(list.length, CHALLENGES_PER_WORLD, world);
+    assert.equal(list[list.length - 1].type, "boss", world + ": the boss is last");
+    assert(new Set(list.map(iconOf)).size >= 7, world + ": at least seven different things");
+    for (let i = 1; i < list.length; i++) assert.notEqual(iconOf(list[i]), iconOf(list[i - 1]), world + " " + (i + 1));
+    for (const c of list) assert(challengeName(world, c).length > 2);
+  }
+}
+
+// -- every one of the 32 can be jumped to, has nothing in its way, and is done by a child and by a grown-up
+for (const profile of ["kids", "adult"]) {
+  setPlayerProfile(profile);
+  for (const theme of WORLD_THEMES) {
+    for (let stage = 0; stage < CHALLENGES_PER_WORLD; stage++) {
+      const where = profile + " " + theme.id + " " + (stage + 1);
+      const mode = new BlocksMode(audio, ctx);
+      mode.jumpTo(theme.id, stage);
+      assert.equal(mode.gates().shot, false, "no ball is taken on the way");
+      for (let i = 0; i < 2400 && mode.phase !== "ready"; i++) mode.update(1 / 60);
+      const m = mode.mission;
+      const spec = CHALLENGES[theme.id][stage];
+      assert(m, where + ": there is a challenge");
+      assert.deepEqual([mode.world.theme.id, mode.stage], [theme.id, stage]);
+      if (spec.type === "target") assert.equal(m.targets?.kind, spec.kind, where);
+      else if (spec.type === "boss") assert.equal(m.boss, true, where + ": the boss has come up");
+      else assert.equal(m.lm.kind, spec.kind, where + ": the building of the plan");
+      if (stage > 0) {
+        const s = mode.missionShape;
+        const view = mode.world.lookAlongLane(m.targets ? null : m.lm, mode.liePos.x, mode.liePos.z, s.centerX, s.centerZ, s.radius);
+        assert.equal(view.building, false, where + ": no building in the way");
+      }
+      if (m.boss) {
+        const b = mode.boss;
+        const away = Math.hypot(mode.liePos.x - b.x, mode.liePos.z - b.z);
+        assert(((mode.liePos.x - b.x) * b.faceX + (mode.liePos.z - b.z) * b.faceZ) / away > 0.7, where + ": met face to face");
+      }
+      let seed = 31 + stage * 7;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      rnd();
+      let balls = 0;
+      while (!m.won && balls < 14) {
+        const life = mode.missionInfo().life;
+        const raw =
+          profile === "kids"
+            ? { speed: 0.12 + rnd() * 0.3, direction: (rnd() - 0.5) * 0.3, loft: 0.1 + rnd() * 0.4 }
+            : { speed: 0.4 + rnd() * 0.5, direction: (rnd() - 0.5) * 0.12, loft: 0.15 + rnd() * 0.3 };
+        mode.onShot(applyPlayerProfileToShot({ source: "test", at: 0, ...raw }, profile));
+        for (let i = 0; i < 2400 && !m.won && mode.phase !== "ready"; i++) mode.update(1 / 60);
+        balls += 1;
+        if (m.boss && !m.won) assert(life - mode.missionInfo().life <= 0.52, "one ball takes half a boss at the most");
+      }
+      assert(m.won, where + " (" + iconOf(spec) + "): done in " + balls + " balls");
+      if (m.boss) assert(balls >= 2, "a boss is not beaten in one ball");
+      // and the next one comes by itself
+      const coins = choices;
+      for (let i = 0; i < 2400 && !(mode.phase === "ready" && mode.mission && mode.mission !== m); i++) mode.update(1 / 60);
+      const next = stage === CHALLENGES_PER_WORLD - 1 ? [WORLD_THEMES[(WORLD_THEMES.indexOf(theme) + 1) % 4].id, 0] : [theme.id, stage + 1];
+      assert.deepEqual([mode.world.theme.id, mode.stage], next, where + ": the next challenge");
+      assert.equal(choices, coins, "no signs to choose between");
+      mode.dispose();
+    }
+  }
+}
+
+// -- a challenge stands in the same place whether it is come to or jumped to
+{
+  setPlayerProfile("kids");
+  const a = new BlocksMode(audio, ctx);
+  a.start();
+  const swing = { speed: 0.62, direction: 0, loft: 0.3 };
+  while (a.stage === 0) play(a, swing);
+  const b = new BlocksMode(audio, ctx);
+  b.jumpTo("gron-borg", 1);
+  for (let i = 0; i < 2400 && b.phase !== "ready"; i++) b.update(1 / 60);
+  assert(a.liePos.distanceTo(b.liePos) < 0.01);
+  a.dispose();
+  b.dispose();
+}
+
+// -- a power ball is kept until it hits
+{
   setPlayerProfile("kids");
   const mode = new BlocksMode(audio, ctx);
-  mode.setWorld(theme.id);
-  const swing = applyPlayerProfileToShot({ source: "test", at: 0, speed: 0.35, direction: 0, loft: 0.3 }, "kids");
-  let bossBalls = 0;
-  let hadPower = false;
-  let boss = null;
-  let coins = 0;
-  for (let i = 0; i < 50 && !boss?.lm.demolished; i++) {
-    boss = mode.boss ?? boss;
-    const m = mode.mission;
-    coins = mode.missionStars;
-    const shape = mode.world.landmarkShape(m.lm);
-    assert(mode.world.groundHeight(mode.liePos.x, mode.liePos.z) >= mode.world.terrainVoxelHeight(mode.liePos.x, mode.liePos.z) * mode.world.voxelSize - 0.1, "the ball does not lie in a crater");
-    if (i > 0) {
-      const lane = [mode.liePos.x, mode.liePos.z, shape.centerX, shape.centerZ, shape.radius];
-      assert.equal(mode.world.clearLane(...lane, []), 0, theme.id + ": no tree is left before " + m.lm.name);
-      if (m.lm.kind !== "bridge") assert.equal(mode.world.lookAlongLane(m.lm, ...lane).building, false, theme.id + ": no other building before " + m.lm.name);
-    }
-    if (mode.power && !hadPower) {
-      hadPower = true;
-      const kept = mode.power;
-      play(mode, { speed: 0.4, direction: 1.4, loft: 0.3 });
-      if (mode.mission === m && !m.touch) assert.equal(mode.power, kept, "a miss does not lose the power ball");
-      continue;
-    }
-    const life = mode.missionInfo().life;
-    if (m.boss) {
-      bossBalls += 1;
-      const b = mode.boss;
-      const away = Math.hypot(mode.liePos.x - b.x, mode.liePos.z - b.z);
-      assert(((mode.liePos.x - b.x) * b.faceX + (mode.liePos.z - b.z) * b.faceZ) / away > 0.7, theme.id + ": the boss is met face to face");
-    }
-    play(mode, swing);
-    if (m.boss && !m.lm.demolished) assert(life - mode.missionInfo().life <= 0.52, "one ball takes half a boss at the most");
-  }
-  assert(boss?.lm.demolished, theme.id + ": the boss is beaten");
-  // and the next world is there by itself, with a mission of its own and nothing to choose
-  const next = WORLD_THEMES[(WORLD_THEMES.indexOf(theme) + 1) % WORLD_THEMES.length];
-  assert.equal(mode.world.theme.id, next.id);
-  assert.equal(mode.phase, "ready");
-  assert.equal(choices, 0, "no signs to choose between");
-  assert.equal(mode.boss, null);
-  assert.equal(mode.mission.lm.kind, "arch");
-  assert.deepEqual([mode.missionInfo().shots, mode.missionInfo().life], [0, 1]);
-  assert(mode.missionStars > coins, "the stars are kept on the way");
-  assert.equal(mode.world.round, next === WORLD_THEMES[0] ? 1 : 0, "round again there are other buildings");
-  assert(bossBalls >= 2 && bossBalls <= 8, theme.id + ": in " + bossBalls + " balls");
-  assert(hadPower, theme.id + ": the gold on the way there made a power ball");
+  mode.start();
+  mode.power = "bomb";
+  play(mode, { speed: 0.4, direction: 1.4, loft: 0.3 });
+  assert.equal(mode.power, "bomb", "a miss does not lose the power ball");
+  play(mode, { speed: 0.62, direction: 0, loft: 0.3 });
+  assert.notEqual(mode.power, "bomb", "a hit spends it");
   mode.dispose();
 }
 
@@ -383,4 +424,4 @@ for (const theme of WORLD_THEMES) {
 }
 
 setPlayerProfile("kids");
-console.log("blocksMissionTest OK: clear lanes, bosses and power balls; stars, life bar and star book; aim, crumble and collapse in 4 worlds; a child's and a grown-up's walk through each");
+console.log("blocksMissionTest OK: all 32 challenges by jump, as a child and as a grown-up; stars, life bar and star book; aim, crumble and collapse in 4 worlds; a child's and a grown-up's walk through each");

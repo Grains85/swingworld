@@ -5,14 +5,15 @@
  * shot, and the stars when the building has come down.
  */
 import { L } from "../../../i18n/index";
-import type { LandmarkKind, PowerBallId } from "./missions";
+import type { IconKind } from "./challenges";
+import type { PowerBallId } from "./missions";
 import { arrowIcon, ballIcon, bangIcon, buildingIcon, goldIcon, heartIcon, powerIcon, starIcon } from "./missionIcons";
 import type { WorldId } from "./worlds";
 
 export type MissionView = {
   /** The building's id: a new id is a new mission (the stars are set up again, none falls). */
   id: string;
-  kind: LandmarkKind | undefined;
+  kind: IconKind | undefined;
   worldId: WorldId;
   name: string;
   distanceM: number;
@@ -23,6 +24,13 @@ export type MissionView = {
   /** Stars earned in this world, ever. */
   totalStars: number;
   boss: boolean;
+  /** The word over the name: what to do with it. */
+  verb: string;
+  /** Which of the world's challenges it is, from 1, of how many. */
+  number: number;
+  of: number;
+  /** A building gives gold for the power ball; the other challenges have no use for one. */
+  usesPower: boolean;
   /** Gold gathered towards the next power ball, 0..1, and the power ball the next shot is played with. */
   gold: number;
   nextPower: PowerBallId;
@@ -294,9 +302,10 @@ export class MissionHud {
       this.iconEl.innerHTML = buildingIcon(view.kind, view.worldId);
       this.shownIcon = iconKey;
     }
-    this.verbEl.textContent = view.boss ? L("Boss", "Boss") : L("Riv", "Smash");
+    this.verbEl.textContent = view.number + "/" + view.of + " · " + view.verb;
     card.classList.toggle("boss", view.boss);
     if (this.goldEl) {
+      this.goldEl.style.display = view.usesPower ? "" : "none";
       const drawn = view.power ?? view.nextPower;
       this.goldEl.classList.toggle("ready", view.power !== null);
       const pic = this.goldEl.querySelector(".bm-p");
@@ -362,7 +371,7 @@ export class MissionHud {
   }
 
   /** The building is down: its name and its stars, one after another. */
-  ceremony(stars: number, name: string, newBest: boolean, boss = false): void {
+  ceremony(stars: number, name: string, newBest: boolean, title: string): void {
     const node = this.ceremonyEl;
     if (!node) return;
     this.hideIntro();
@@ -372,7 +381,7 @@ export class MissionHud {
       starsHtml += `<span class="bm-cer-star${i < stars ? "" : " off"}" style="--i:${i}">${starIcon(i < stars)}</span>`;
     }
     node.innerHTML =
-      `<div class="bm-cer-title">${boss ? L("BOSSEN BESEGRAD!", "BOSS BEATEN!") : L("RASERAD!", "SMASHED!")}</div>` +
+      `<div class="bm-cer-title">${title}</div>` +
       `<div class="bm-cer-name"></div>` +
       `<div class="bm-cer-stars">${starsHtml}</div>` +
       `<div class="bm-cer-best${newBest ? " on" : ""}">${L("Nytt rekord!", "New best!")}</div>`;
@@ -388,7 +397,7 @@ export class MissionHud {
    * rule of the stars under them, and it stays until the first swing or eight seconds. Short
    * (every mission after): the pictures and the building's name for three seconds.
    */
-  intro(kind: LandmarkKind | undefined, worldId: WorldId, name: string, long: boolean): void {
+  intro(kind: IconKind | undefined, worldId: WorldId, name: string, long: boolean, task: string | null = null): void {
     const node = this.introEl;
     if (!node) return;
     this.calloutEl?.classList.remove("show");
@@ -408,7 +417,7 @@ export class MissionHud {
     const text = node.querySelector(".bm-intro-text");
     if (text) {
       text.textContent = long
-        ? L("Slå bollen på huset med pilen – tills det rasar!", "Hit the building under the arrow – until it falls!")
+        ? task ?? L("Slå bollen på huset med pilen – tills det rasar!", "Hit the building under the arrow – until it falls!")
         : name;
     }
     node.classList.toggle("short", !long);
@@ -420,7 +429,7 @@ export class MissionHud {
   }
 
   /** Blocks in the next world's colours close over the screen and say where we are going. They stay until arrive(). */
-  travel(worldId: WorldId, name: string): void {
+  travel(worldId: WorldId, name: string, title = L("NY VÄRLD!", "NEW WORLD!")): void {
     const node = this.travelEl;
     if (!node) return;
     this.clear();
@@ -438,7 +447,7 @@ export class MissionHud {
     }
     node.innerHTML =
       `<div class="bm-travel-grid">${cells}</div>` +
-      `<div class="bm-travel-text"><span>${L("NY VÄRLD!", "NEW WORLD!")}</span><b></b></div>`;
+      `<div class="bm-travel-text"><span>${title}</span><b></b></div>`;
     const word = node.querySelector("b");
     if (word) word.textContent = name;
     if (this.travelTimer) clearTimeout(this.travelTimer);

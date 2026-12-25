@@ -4,6 +4,7 @@ import { WORLD_THEMES, type PlayMode, type WorldId } from "./worlds";
 export type BlocksHudCallbacks = {
   onSelectMode: (mode: PlayMode) => void;
   onSelectWorld: (id: WorldId) => void;
+  onOpenBook: () => void;
 };
 
 export type CompassState = {
@@ -22,6 +23,8 @@ export class BlocksHud {
   private styleEl: HTMLStyleElement | null = null;
   private modeButtons = new Map<PlayMode, HTMLButtonElement>();
   private worldButtons = new Map<WorldId, HTMLButtonElement>();
+  private worldGroup: HTMLDivElement | null = null;
+  private bookBtn: HTMLButtonElement | null = null;
   private compassEl: HTMLDivElement | null = null;
   private compassLabelEl: HTMLSpanElement | null = null;
   private compassProgEl: HTMLSpanElement | null = null;
@@ -81,6 +84,13 @@ export class BlocksHud {
         border-color: #60a5fa;
         color: #ffffff;
       }
+      .blocks-hud-book {
+        pointer-events: auto; cursor: pointer; font-family: inherit;
+        font-size: clamp(12px, 1.05vw, 20px); font-weight: 800; letter-spacing: 0.03em;
+        padding: 8px 14px; color: #1a2432; background: #ffd21f;
+        border: 2px solid #7a4b00; border-radius: 3px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+      }
+      .blocks-hud-book:hover { background: #ffe066; }
       .blocks-hud-compass {
         display: flex;
         align-items: center;
@@ -193,6 +203,19 @@ export class BlocksHud {
       this.worldButtons.set(w.id, btn);
     }
 
+    // in the open world the book of challenges takes the place of the row of worlds: they are all in it
+    const bookBtn = document.createElement("button");
+    bookBtn.type = "button";
+    bookBtn.className = "blocks-hud-book";
+    bookBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+    bookBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      callbacks.onOpenBook();
+      bookBtn.blur();
+    });
+    this.bookBtn = bookBtn;
+    this.worldGroup = worldGroup;
+
     const compass = document.createElement("div");
     compass.className = "blocks-hud-compass hidden";
     const dot = document.createElement("span");
@@ -206,7 +229,7 @@ export class BlocksHud {
     aimBadge.className = "blocks-hud-aim";
     aimBadge.textContent = L("Klicka: sikta · Shift+klick: testslag", "Click: aim · Shift+click: test shot");
 
-    root.append(modeGroup, worldGroup, compass, aimBadge);
+    root.append(modeGroup, worldGroup, bookBtn, compass, aimBadge);
     document.body.appendChild(root);
 
     this.root = root;
@@ -217,6 +240,11 @@ export class BlocksHud {
   }
 
   sync(mode: PlayMode, worldId: WorldId, compass: CompassState): void {
+    if (this.worldGroup) this.worldGroup.style.display = mode === "range" ? "" : "none";
+    if (this.bookBtn) {
+      this.bookBtn.style.display = mode === "open" ? "" : "none";
+      this.bookBtn.textContent = L("▦ Alla utmaningar", "▦ All challenges");
+    }
     for (const [id, btn] of this.modeButtons) {
       btn.classList.toggle("active", id === mode);
       if (id === "open") btn.textContent = L("Öppen värld", "Open world");

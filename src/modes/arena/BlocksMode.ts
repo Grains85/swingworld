@@ -25,9 +25,24 @@ import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 import { BlocksHud } from "./blocks/blocksHud";
 import { MissionHud, powerName, type MissionView } from "./blocks/missionHud";
+import { ChallengeBook } from "./blocks/challengeBook";
+import {
+  CHALLENGES,
+  CHALLENGES_PER_WORLD,
+  bossName,
+  challengeAnchor,
+  challengeName,
+  targetDistance,
+  targetName,
+  targetPlan,
+  targetTask,
+  targetVerb,
+  type Challenge,
+  type IconKind,
+} from "./blocks/challenges";
+import { TargetSet } from "./blocks/targets";
 import { MissionMarker } from "./blocks/missionMarker";
 import {
-  BOSS_AFTER,
   GOLD_FOR_POWER,
   POWER_ORDER,
   StarBook,
@@ -35,7 +50,6 @@ import {
   ballsBeforeStarFalls,
   guaranteedDamage,
   lifeFraction,
-  missionDistanceWeight,
   standOff,
   starPlan,
   starsFor,
@@ -110,6 +124,9 @@ type Debris = {
 type Mission = {
   lm: LandmarkInfo;
   boss: boolean;
+  /** The things to hit when the challenge is no building (lm is then only their name and place), and the tee they are played from. */
+  targets: TargetSet | null;
+  tee: { x: number; y: number; z: number } | null;
   plan: StarPlan;
   /** Balls struck at it, the one in the air included. */
   shots: number;
@@ -160,6 +177,8 @@ const BALL_RADIUS = 0.16;
 const STUCK_GAIN_M = 6;
 /** Seconds from the end of a world until the blocks cover the screen and the next world is built (they stay closed until it stands). */
 const TRAVEL_COVER_S = 2;
+/** And for a challenge picked in the book. */
+const TRAVEL_JUMP_S = 1.2;
 /** Times round the four worlds before their buildings are the first ones again. */
 const WORLD_ROUNDS = 6;
 /** How close over a hurt building a ball counts as a hit on it, in metres. */
@@ -239,10 +258,14 @@ export class BlocksMode implements GameMode {
   private missionShape: LandmarkShape | null = null;
   private missionBlocksShown = -1;
   private readonly collapses: Collapse[] = [];
-  /** Buildings brought down in this world since it was built, and its boss once it has come up. */
-  private worldMissions = 0;
+  /** Which of the world's challenges is being played, from 0 (blocks/challenges.ts). */
+  stage = 0;
+  private readonly book: ChallengeBook;
+  /** Where the blocks over the screen open: the next world, or the challenge picked in the book. */
+  private travelTo: { world: WorldId; stage: number } | null = null;
+  /** Seconds until the stars are shown for a challenge that is no building. */
+  private targetWin: number | null = null;
   boss: BossSite | null = null;
-  private bossTried = false;
   /** Seconds until the next world is built, while the blocks close over the screen; null when nobody is on the way. */
   private travel: number | null = null;
   /** Seconds to the boss's next layer while it comes up; null when none is coming. */
@@ -292,6 +315,8 @@ export class BlocksMode implements GameMode {
   private ballState: BallState | null = null;
   private settleTimer = 0;
   private flightTimer = 0;
+  /** The ball in the air has touched the ground. */
+  private hasLanded = false;
   private lastStats: ShotStatsView | null = null;
   private shake = 0;
   private shotSolids = 0;
@@ -415,7 +440,9 @@ export class BlocksMode implements GameMode {
     this.hud = new BlocksHud({
       onSelectMode: (mode) => this.setPlayMode(mode),
       onSelectWorld: (id) => this.setWorld(id),
+      onOpenBook: () => this.openBook(),
     });
+    this.book = new ChallengeBook((world, stage) => this.jumpTo(world, stage));
     this.hud.attach(this.missionHud.card);
     this.buildPowerLooks();
 
@@ -424,7 +451,7 @@ export class BlocksMode implements GameMode {
     this.syncRangeProps();
     this.syncBlockList();
     this.resetLieToSpawn(true);
-    this.startMission(true);
+    this.startStage(true);
     this.syncHud();
   }
 
@@ -574,8 +601,9 @@ export class BlocksMode implements GameMode {
     const idx = WORLD_THEMES.findIndex((w) => w.id === theme.id);
     this.worldIndex = idx >= 0 ? idx : 0;
     this.structureIndex = this.worldIndex;
+    this.stage = 0;
     this.rebuild();
-    this.ctx.setHint(theme.name + " – " + theme.tagline + "!");
+    if (this.playMode === "range") this.ctx.setHint(theme.name + " – " + theme.tagline + "!");
   }
 
   nextWorld(): void {
@@ -603,12 +631,49 @@ export class BlocksMode implements GameMode {
     this.audio.gate();
   }
 
+  /** The book of all the challenges: open it, and the game waits. */
+  openBook(): void {
+    if (this.phase !== "ready" || this.travel !== null) return;
+    this.missionHud.hideIntro();
+    this.book.open(this.world.theme.id, this.stage, (world, stage) => this.starBook.best(world, "c" + stage));
+  }
+
+  /** Straight to a challenge, in this world or another; the world is built anew, so it can be played again. */
+  jumpTo(world: WorldId, stage: number): void {
+    if (this.travel !== null) return;
+    this.book.close();
+    const at = Math.min(CHALLENGES_PER_WORLD - 1, Math.max(0, Math.floor(stage)));
+    this.travelTo = { world, stage: at };
+    this.travel = TRAVEL_JUMP_S;
+    this.phase = "settle";
+    this.settleTimer = 0;
+    this.lastBallPos.copy(this.ball.position);
+    this.endTargets();
+    this.mission = null;
+    this.marker.hide();
+    this.beaconGroup.visible = false;
+    this.clearAimMarker();
+    this.missionHud.setMission(null);
+    this.ctx.showStats(null);
+    this.missionHud.travel(world, challengeName(world, CHALLENGES[world][at]), L("UTMANING ", "CHALLENGE ") + (at + 1));
+    this.audio.gate();
+  }
+
   private updateTravel(realDt: number): void {
     if (this.travel === null) return;
     this.travel -= realDt;
     if (this.travel > 0) return;
     this.travel = null;
-    this.nextWorld();
+    const to = this.travelTo;
+    this.travelTo = null;
+    if (to) {
+      this.worldIndex = Math.max(0, WORLD_THEMES.findIndex((w) => w.id === to.world));
+      this.structureIndex = this.worldIndex;
+      this.stage = to.stage;
+      this.rebuild();
+    } else {
+      this.nextWorld();
+    }
     this.missionHud.arrive();
   }
 
@@ -633,7 +698,7 @@ export class BlocksMode implements GameMode {
         ? L("Öppen värld · ", "Open world · ") + theme.name + L(" (1,4×1,4 km) · Klicka för att sikta!", " (1.4×1.4 km) · Click to aim!")
         : "Range · " + theme.name + L(" uppbyggd! Klicka för att sikta på torn & TNT!", " built! Click to aim at towers & TNT!"),
     );
-    this.startMission(true);
+    this.startStage(true);
     this.syncHud();
   }
 
@@ -649,6 +714,7 @@ export class BlocksMode implements GameMode {
     this.score = 0;
     this.shotsOnStructure = 0;
     this.waterSplit = 0;
+    this.stage = 0;
     this.missionsDone = 0;
     this.missionStars = 0;
     this.goldCount = 0;
@@ -665,17 +731,24 @@ export class BlocksMode implements GameMode {
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
     this.ctx.setHint(L("Blockkaos (", "Block Chaos (") + theme.name + L("): Klicka för att sikta · Shift+klick: testslag!", "): Click to aim · Shift+click: test shot!"));
-    this.startMission(true);
+    this.startStage(true);
     this.syncHud();
   }
 
   // === MISSIONS (the open world): one building at a time, see blocks/missions.ts ===
 
+  /** The challenge being played, as the plan has it. */
+  private challenge(): Challenge {
+    return CHALLENGES[this.world.theme.id][Math.min(this.stage, CHALLENGES_PER_WORLD - 1)];
+  }
+
   /**
-   * The nearest building still standing becomes the mission: the arrow and the life bar go up over
-   * it, the card shows it, and the aim is turned to it. In the range there are no missions.
+   * The world's challenge number `stage` is set up: its building found (or its things put out, or
+   * its boss called up), the ball laid before it with a clear way, the arrow, the card and the aim
+   * put on it. A challenge stands in the same place whether it is come to or jumped to.
    */
-  private startMission(firstOfWorld: boolean): void {
+  private startStage(firstOfWorld: boolean): void {
+    this.endTargets();
     this.mission = null;
     this.missionShape = null;
     this.missionBlocksShown = -1;
@@ -683,25 +756,47 @@ export class BlocksMode implements GameMode {
       this.marker.hide();
       return;
     }
-    // the boss, once it has come up, is the mission until it is beaten
-    const bossLm = this.boss && !this.boss.lm.demolished ? this.boss.lm : null;
-    // (a building on land too high for a ball to be set down beside counts as four times farther off)
-    const nearest = bossLm
-      ? { landmark: bossLm, distance: Math.hypot(bossLm.x - this.liePos.x, bossLm.z - this.liePos.z) }
-      : this.world.nearestIntactLandmark(
-      this.liePos.x,
-      this.liePos.z,
-      (lm) => missionDistanceWeight(lm.kind) * (this.world.landmarkGroundY(lm) > this.world.maxLieY - 2 ? 4 : 1),
-    );
-    if (!nearest || nearest.landmark.demolished) {
-      this.marker.hide();
-      return;
+    const spec = this.challenge();
+    const from = challengeAnchor(this.stage);
+    if (this.stage > 0) this.world.streamAround(from.x, from.z, 64);
+    if (spec.type === "target") {
+      this.startTargets(spec, from);
+    } else {
+      if (spec.type === "boss" && !this.boss && this.callBoss(from)) return;
+      const boss = this.boss && !this.boss.lm.demolished ? this.boss : null;
+      const lm = boss?.lm ?? this.world.findBuilding(spec.type === "smash" ? spec.kind : "castle", from.x, from.z - (this.stage === 0 ? 48 : 0));
+      if (!lm) {
+        this.marker.hide();
+        return;
+      }
+      this.mission = this.newMission(lm, boss !== null);
+      this.refreshMissionShape();
+      if (this.stage > 0) {
+        const at = this.standOffLie(lm.x, lm.z, from.x, from.z, false, true);
+        if (at) this.liePos.set(at.x, at.y, at.z);
+        this.world.streamAround(this.liePos.x, this.liePos.z, 64);
+      }
+      const away = Math.hypot(lm.x - this.liePos.x, lm.z - this.liePos.z);
+      this.mission.plan = starPlan(away, isKidsMode(), boss !== null);
     }
-    const lm = nearest.landmark;
-    this.mission = {
+    const m = this.mission as Mission | null;
+    if (!m) return;
+    this.placeBallAtLie(firstOfWorld);
+    this.refreshMissionShape();
+    this.clearMissionLane();
+    this.aimAtMission();
+    // what is new to do is said in words and stays until the first swing; a building is known by its picture
+    const task = m.targets ? targetTask(m.targets.kind) : null;
+    this.missionHud.intro(this.missionIcon(m), this.world.theme.id, m.lm.name, firstOfWorld || task !== null, task);
+  }
+
+  private newMission(lm: LandmarkInfo, boss: boolean): Mission {
+    return {
       lm,
-      boss: bossLm !== null,
-      plan: starPlan(nearest.distance, isKidsMode(), bossLm !== null),
+      boss,
+      targets: null,
+      tee: null,
+      plan: { three: 1, two: 3 },
       shots: 0,
       counted: false,
       spent: 0,
@@ -711,16 +806,136 @@ export class BlocksMode implements GameMode {
       crumbled: false,
       won: null,
     };
+  }
+
+  /** Balloons, rings, a bullseye ... are put out on open land, with a tee of their own. */
+  private startTargets(spec: Challenge & { type: "target" }, from: { x: number; z: number }): void {
+    const kids = isKidsMode();
+    const reach = targetDistance(spec.kind, kids) + (spec.kind === "rings" ? (spec.count - 1) * (kids ? 9 : 16) : 0) + 6;
+    const field = this.world.findField(from.x, from.z, reach);
+    this.liePos.set(field.x, field.y, field.z);
+    this.world.streamAround(field.x, field.z, 64);
+    const ground = (x: number, z: number) => this.world.terrainVoxelHeight(x, z) * this.world.voxelSize;
+    const gone: VoxelHit[] = [];
+    this.world.clearLane(field.x, field.z, field.x + Math.sin(field.yaw) * (reach + 12), field.z - Math.cos(field.yaw) * (reach + 12), 15, gone);
+    const targets = new TargetSet(spec.kind, spec.count, field, kids, ground);
+    this.scene.add(targets.group);
+    const at = targets.next();
+    const lm: LandmarkInfo = {
+      id: "targets",
+      name: targetName(spec.kind),
+      x: at.x,
+      z: at.z,
+      radius: 4,
+      initialBlocks: targets.total,
+      remainingBlocks: targets.total,
+      demolished: false,
+    };
+    this.mission = { ...this.newMission(lm, false), targets, tee: { x: field.x, y: field.y, z: field.z }, plan: targetPlan(spec.kind, spec.count, kids) };
+  }
+
+  /** What is out of a challenge that is no building is taken in. */
+  private endTargets(): void {
+    this.mission?.targets?.dispose();
+    this.targetWin = null;
+  }
+
+  private missionIcon(m: Mission): IconKind | undefined {
+    return m.targets ? m.targets.kind : m.boss ? "boss" : m.lm.kind;
+  }
+
+  private missionLife(m: Mission): number {
+    return m.targets ? m.targets.remaining / m.targets.total : lifeFraction(m.lm.initialBlocks, m.lm.remainingBlocks);
+  }
+
+  /** The ball's way since the last frame, against the challenge's things. */
+  private sweepTargets(from: THREE.Vector3, to: THREE.Vector3): void {
+    const m = this.mission;
+    if (!m?.targets || m.won) return;
+    if (m.targets.sweep(from, to) > 0) this.targetWasHit(m);
+  }
+
+  private landOnTarget(x: number, z: number): void {
+    const m = this.mission;
+    if (!m?.targets || m.won) return;
+    if (m.targets.land(x, z)) this.targetWasHit(m);
+  }
+
+  private targetWasHit(m: Mission): void {
+    const targets = m.targets;
+    if (!targets) return;
+    if (!m.counted) {
+      m.counted = true;
+      m.shots += 1;
+    }
+    if (!m.touch) {
+      m.touch = this.ball.position.clone();
+      this.ctx.reward?.({ hit: true });
+    }
+    m.crumbled = true; // (nothing here crumbles)
+    m.lm.remainingBlocks = targets.remaining;
+    this.missionHud.callout("hit", targets.kind === "balloons" ? L("PANG!", "POP!") : targets.kind === "rings" ? L("GENOM!", "THROUGH!") : L("TRÄFF!", "HIT!"));
+    this.score += 40;
+    // what was hit is looked at, from the tee's side: the ball flies on without the camera
+    if ((targets.remaining <= 0 || targets.kind === "domino") && m.tee) {
+      const x = m.lm.x;
+      const z = m.lm.z;
+      const y = this.world.groundHeight(x, z);
+      this.collapseCam = { x, y: y + 2.5, z, top: y + 5, radius: targets.kind === "domino" ? 5 : 2.5, yaw: Math.atan2(m.tee.z - z, m.tee.x - x) - 0.2, age: 0 };
+    }
+    if (targets.remaining <= 0) {
+      this.winMission();
+      this.targetWin = targets.kind === "domino" ? 1.9 : 0.9;
+      this.slowMo = Math.max(this.slowMo, 0.8);
+      return;
+    }
     this.refreshMissionShape();
-    if (firstOfWorld) this.clearMissionLane();
-    this.aimAtMission();
-    this.missionHud.intro(lm.kind, this.world.theme.id, lm.name, firstOfWorld);
+    this.missionHud.setMission(this.missionView());
+  }
+
+  private updateTargets(dt: number, realDt: number): void {
+    const m = this.mission;
+    if (!m?.targets) return;
+    m.targets.update(dt);
+    for (const e of m.targets.takeEvents()) {
+      const at = new THREE.Vector3(e.x, e.y, e.z);
+      if (e.kind === "topple") {
+        this.fx.burstSparks(at, 0xffffff, 5);
+        this.camShake.kick(0.18);
+        this.audio.blockHit();
+        continue;
+      }
+      this.fx.burstConfetti(at, e.kind === "pop" ? 16 : 26);
+      this.fx.spawnShockwave(at, e.kind === "cart" ? 0xffd21f : 0xffffff, 6);
+      this.camShake.kick(0.3);
+      if (e.kind === "pop") this.audio.explode();
+      else if (e.kind === "cart") this.audio.collapse();
+      else this.audio.sparkle();
+    }
+    if (this.targetWin === null) return;
+    this.targetWin -= realDt;
+    if (this.targetWin > 0) return;
+    this.targetWin = null;
+    this.fx.burstConfetti(new THREE.Vector3(m.lm.x, this.world.groundHeight(m.lm.x, m.lm.z) + 3, m.lm.z), 40);
+    this.audio.cheer();
+    this.showStars(m);
+  }
+
+  /** The stars of the challenge just finished, one after another; the game waits for them. */
+  private showStars(m: Mission): void {
+    if (!m.won) return;
+    const title = m.boss ? L("BOSSEN BESEGRAD!", "BOSS BEATEN!") : m.targets ? L("KLART!", "DONE!") : L("RASERAD!", "SMASHED!");
+    this.missionHud.ceremony(m.won.stars, m.lm.name, m.won.best, title);
+    this.ceremonyTimer = 3.3;
+    this.ceremonyAge = 0;
+    this.ceremonyStars = m.won.stars;
+    this.ceremonyDings = 0;
   }
 
   /** Every tree between the ball and the mission's building goes: nothing hides it, nothing stops the ball. */
   private clearMissionLane(): void {
     const shape = this.missionShape;
-    if (!this.mission || !shape) return;
+    if (!this.mission || !shape || this.mission.targets) return; // (the targets' field is cleared as they are put out)
     const gone: VoxelHit[] = [];
     this.world.clearLane(this.liePos.x, this.liePos.z, shape.centerX, shape.centerZ, shape.radius, gone);
   }
@@ -733,23 +948,18 @@ export class BlocksMode implements GameMode {
     return view.building || view.hill > 0.8;
   }
 
-  /** After three buildings the world's boss comes up out of the ground. True when it starts to. */
-  private callBoss(): boolean {
-    if (this.bossTried || this.worldMissions < BOSS_AFTER) return false;
-    this.bossTried = true;
-    const id = this.world.theme.id;
-    const name =
-      id === "oken-pyramider"
-        ? L("Sandkungen", "Sand King")
-        : id === "isrike"
-          ? L("Isjätten", "Ice Giant")
-          : id === "lavaborg"
-            ? L("Lavatrollet", "Lava Troll")
-            : L("Stentrollet", "Stone Troll");
-    this.boss = this.world.prepareBoss(this.liePos.x, this.liePos.z, name);
+  /** The world's boss comes up out of the ground, near a place. False when there is no room for it there. */
+  private callBoss(near: { x: number; z: number }): boolean {
+    this.boss = this.world.prepareBoss(near.x, near.z, bossName(this.world.theme.id));
     if (!this.boss) return false;
     const b = this.boss;
     this.mission = null;
+    // the ball is out of the way until the boss stands; then the challenge is taken up (finishSettle)
+    this.phase = "settle";
+    this.settleTimer = 0;
+    this.liePos.set(b.x + b.faceX * 27, b.baseY, b.z + b.faceZ * 27);
+    this.placeBallAtLie(false);
+    this.lastBallPos.copy(this.ball.position);
     this.bossRise = 0.9;
     this.marker.hide();
     this.beaconGroup.visible = false;
@@ -821,7 +1031,7 @@ export class BlocksMode implements GameMode {
   }
 
   private syncPowerLook(): void {
-    const now = this.phase === "flight" ? this.shotPower : this.phase === "ready" ? this.power : null;
+    const now = this.phase === "flight" ? this.shotPower : this.phase === "ready" && !this.mission?.targets ? this.power : null;
     for (const [id, look] of this.powerLooks) look.visible = id === now;
     if (!now) return;
     this.powerGroup.position.set(this.ball.position.x, this.ball.position.y - BALL_RADIUS, this.ball.position.z);
@@ -886,6 +1096,20 @@ export class BlocksMode implements GameMode {
       this.marker.hide();
       return;
     }
+    if (m.targets) {
+      const at = m.targets.next();
+      m.lm.x = at.x;
+      m.lm.z = at.z;
+      const r = 3;
+      this.missionShape = {
+        count: 1, minX: at.x - r, maxX: at.x + r, minZ: at.z - r, maxZ: at.z + r,
+        minY: at.topY - 3, maxY: at.topY, centerX: at.x, centerZ: at.z, radius: r, tnt: [],
+      };
+      this.marker.place(at.x, at.topY, at.z, [], this.liePos.x, this.liePos.z);
+      this.marker.setLife(this.missionLife(m));
+      this.missionBlocksShown = m.lm.remainingBlocks;
+      return;
+    }
     const shape = this.world.landmarkShape(m.lm);
     this.missionShape = shape;
     if (shape) {
@@ -913,6 +1137,7 @@ export class BlocksMode implements GameMode {
   private missionHint(): string {
     const m = this.mission;
     if (!m) return "";
+    if (m.targets) return targetTask(m.targets.kind);
     const metres = Math.round(Math.hypot(m.lm.x - this.liePos.x, m.lm.z - this.liePos.z));
     return (m.boss ? L("Besegra ", "Beat ") : L("Slå bollen på ", "Hit ")) + m.lm.name + " (" + metres + L(" m) – följ pilen!", " m) – follow the arrow!");
   }
@@ -922,16 +1147,20 @@ export class BlocksMode implements GameMode {
     if (!m || this.playMode !== "open") return null;
     const worldId = this.world.theme.id;
     return {
-      id: worldId + ":" + m.lm.id,
-      kind: m.lm.kind,
+      id: worldId + ":" + this.world.round + ":" + this.stage,
+      kind: this.missionIcon(m),
       worldId,
       name: m.lm.name,
       distanceM: Math.hypot(m.lm.x - this.liePos.x, m.lm.z - this.liePos.z),
-      life: lifeFraction(m.lm.initialBlocks, m.lm.remainingBlocks),
+      life: this.missionLife(m),
       starsInReach: starsInReach(m.spent, m.plan),
       ballsBeforeStarFalls: ballsBeforeStarFalls(m.spent, m.plan),
       totalStars: this.starBook.total(worldId),
       boss: m.boss,
+      verb: m.targets ? targetVerb(m.targets.kind) : m.boss ? L("Boss", "Boss") : L("Riv", "Smash"),
+      number: this.stage + 1,
+      of: CHALLENGES_PER_WORLD,
+      usesPower: !m.targets,
       gold: this.goldCount / GOLD_FOR_POWER,
       nextPower: POWER_ORDER[this.powerTurn % POWER_ORDER.length],
       power: this.power,
@@ -945,7 +1174,7 @@ export class BlocksMode implements GameMode {
     return {
       name: m.lm.name,
       shots: m.shots,
-      life: lifeFraction(m.lm.initialBlocks, m.lm.remainingBlocks),
+      life: this.missionLife(m),
       starsInReach: starsInReach(m.spent, m.plan),
       won: m.won !== null,
     };
@@ -999,7 +1228,7 @@ export class BlocksMode implements GameMode {
   /** The life bar and the card follow the blocks as they go. */
   private syncMissionDamage(): void {
     const m = this.mission;
-    if (!m || m.lm.remainingBlocks === this.missionBlocksShown) return;
+    if (!m || m.targets || m.lm.remainingBlocks === this.missionBlocksShown) return;
     this.refreshMissionShape();
     this.missionHud.setMission(this.missionView());
   }
@@ -1040,10 +1269,9 @@ export class BlocksMode implements GameMode {
     const m = this.mission;
     if (!m || m.won) return;
     const stars = starsFor(Math.max(1, m.shots), m.plan);
-    const best = this.starBook.record(this.world.theme.id, (m.boss ? "boss" : m.lm.id) + (this.world.round > 0 ? "#" + this.world.round : ""), stars);
+    const best = this.starBook.record(this.world.theme.id, "c" + this.stage, stars);
     m.won = { stars, best };
     this.missionsDone += 1;
-    this.worldMissions += 1;
     this.missionStars += stars;
     this.score += stars * 50;
     this.ctx.reward?.({ coins: m.boss ? stars * 3 : stars, hit: true });
@@ -1131,11 +1359,7 @@ export class BlocksMode implements GameMode {
     this.audio.cheer();
     const m = this.mission;
     if (m && m.lm === c.lm && m.won) {
-      this.missionHud.ceremony(m.won.stars, m.lm.name, m.won.best, m.boss);
-      this.ceremonyTimer = 3.3;
-      this.ceremonyAge = 0;
-      this.ceremonyStars = m.won.stars;
-      this.ceremonyDings = 0;
+      this.showStars(m);
     }
   }
 
@@ -1144,7 +1368,7 @@ export class BlocksMode implements GameMode {
     const cam = this.collapseCam;
     if (!cam) return;
     cam.age += realDt;
-    const busy = this.collapses.length > 0 || this.bossRise !== null;
+    const busy = this.collapses.length > 0 || this.bossRise !== null || this.targetWin !== null;
     // (a beaten boss is looked at until the blocks close: there is no next shot here to turn to)
     const leaving = this.travel !== null || (this.mission?.boss === true && this.mission.won !== null);
     if (!busy && !leaving && cam.age > 1.2 && this.ceremonyTimer < 1.6) {
@@ -1164,7 +1388,7 @@ export class BlocksMode implements GameMode {
 
   /** True while a building is coming down or its stars are on the screen: the next shot waits. */
   private celebrating(): boolean {
-    return this.collapses.length > 0 || this.ceremonyTimer > 0 || this.bossRise !== null || this.bangs.length > 0 || this.travel !== null;
+    return this.collapses.length > 0 || this.ceremonyTimer > 0 || this.bossRise !== null || this.bangs.length > 0 || this.travel !== null || this.targetWin !== null;
   }
 
   /**
@@ -1415,7 +1639,8 @@ export class BlocksMode implements GameMode {
       return;
     }
     const lm = this.mission ? this.mission.lm : this.world.nearestIntactLandmark(this.liePos.x, this.liePos.z)?.landmark;
-    if (!lm || lm.demolished) {
+    // (the beam would stand right in the middle of a ring or a bullseye: there the arrow is enough)
+    if (!lm || lm.demolished || this.mission?.targets) {
       this.beaconGroup.visible = false;
       return;
     }
@@ -1456,9 +1681,9 @@ export class BlocksMode implements GameMode {
     this.travel = null;
     this.bangs.length = 0;
     this.shotPower = null;
-    this.worldMissions = 0;
+    this.targetWin = null;
+    this.travelTo = null;
     this.boss = null;
-    this.bossTried = false;
     this.bossRise = null;
     this.collapseCam = null;
     this.slowMo = 0;
@@ -1480,7 +1705,7 @@ export class BlocksMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    const open = this.phase === "ready";
+    const open = this.phase === "ready" && !this.book.isOpen;
     return { ready: open, shot: open };
   }
 
@@ -1525,11 +1750,12 @@ export class BlocksMode implements GameMode {
     this.missionHud.hideIntro();
     const m = this.mission;
     this.shotAtMission = m !== null && this.aimIsMission;
-    this.shotPower = m ? this.power : null;
+    this.shotPower = m && !m.targets ? this.power : null;
     this.powerHit = false;
     this.goldThisShot = 0;
     if (m) {
       m.counted = this.shotAtMission;
+      m.targets?.begin();
       if (m.counted) m.shots += 1;
       m.blocksAtShot = m.lm.remainingBlocks;
       if (m.boss) m.lm.guard = bossGuard(m.lm.initialBlocks, m.lm.remainingBlocks);
@@ -1568,6 +1794,7 @@ export class BlocksMode implements GameMode {
     this.shotTeeCamPos.copy(this.computeReadyCamera().camPos);
     this.phase = "flight";
     this.flightTimer = 0;
+    this.hasLanded = false;
     this.audio.whoosh();
 
     const modeTag = this.playMode === "open" ? L("Öppen värld", "Open world") : "Range";
@@ -1984,6 +2211,7 @@ export class BlocksMode implements GameMode {
     this.updateCollapses(dt);
     this.updateBangs(dt);
     this.updateBossRise(dt);
+    this.updateTargets(dt, realDt);
     this.updateTravel(realDt);
 
     if (this.beaconGroup.visible) {
@@ -2024,6 +2252,11 @@ export class BlocksMode implements GameMode {
       const now = new THREE.Vector3(bp.x, bp.y, bp.z);
       this.carveAlong(this.lastBallPos, now);
       this.noteMissionSweep(bp.x, bp.y, bp.z);
+      this.sweepTargets(this.lastBallPos, now);
+      if (!this.ballState.airborne && !this.hasLanded) {
+        this.hasLanded = true;
+        this.landOnTarget(bp.x, bp.z);
+      }
       const mission = this.mission;
       if (mission && mission.touch && !mission.crumbled) {
         mission.sinceTouch += dt;
@@ -2095,6 +2328,7 @@ export class BlocksMode implements GameMode {
 
         // a ball that rolled in at the door and lies inside the building has hit it: from the inside
         this.noteMissionBallInside(restX, restY, restZ);
+        this.landOnTarget(restX, restZ);
         // a ball that touched the building and stopped before the wall had crumbled: it crumbles now
         this.crumbleMission();
         this.ballState = null;
@@ -2170,7 +2404,11 @@ export class BlocksMode implements GameMode {
     if (m && !m.won && !m.touch && this.shotTnt === 0 && this.shotAtMission) {
       // nothing of the building was touched: say so at once, and that nothing is lost but the ball
       this.missionHud.callout("miss", L("MISS – slå igen!", "MISS – try again!"));
-      this.ctx.setHint(L("Miss! Slå igen på ", "Missed! Hit ") + m.lm.name + L(" – sikta på pilen.", " again – aim at the arrow."));
+      this.ctx.setHint(m.targets ? L("Miss! Försök igen: ", "Missed! Try again: ") + targetTask(m.targets.kind) : L("Miss! Slå igen på ", "Missed! Hit ") + m.lm.name + L(" – sikta på pilen.", " again – aim at the arrow."));
+      return;
+    }
+    if (m?.targets) {
+      this.ctx.setHint(m.won ? L("Klart!", "Done!") : L("Träff! Fortsätt: ", "Hit! Keep going: ") + targetTask(m.targets.kind));
       return;
     }
     if (m && !m.won && m.touch && this.shotDemolishedNames.length === 0) {
@@ -2220,33 +2458,42 @@ export class BlocksMode implements GameMode {
       const safe = this.world.findSafeLie(this.lastBallPos.x, this.lastBallPos.z);
       this.liePos.set(safe.x, safe.y, safe.z);
       this.world.streamAround(safe.x, safe.z, 12);
-      // three buildings down: the boss comes up, and this is taken up again when it stands
-      if (this.mission?.won && this.callBoss()) return;
-      // the boss is beaten (or there was no room for one): the next world
-      if (this.mission?.won && (this.mission.boss || (this.bossTried && !this.boss && this.worldMissions > BOSS_AFTER))) {
+      // the last challenge of the world is done: the next world
+      if (this.mission?.won && this.stage >= CHALLENGES_PER_WORLD - 1) {
         this.gatherGold();
         this.travelOn();
         return;
       }
 
-      // the mission: won (the next building is the next one), or a ball spent on it (a star may fall)
-      let won = false;
+      // the challenge: done (the next one is set up), or a ball spent on it (a star may fall)
       const played = this.mission;
-      const bossJustCame = this.boss !== null && !this.boss.lm.demolished && played === null;
-      if (played?.won) {
-        won = true;
-        this.mission = null;
-      } else if (played) {
-        played.spent = played.shots;
-      }
+      const won = played?.won != null;
       const powerWon = this.gatherGold();
-      if (!this.mission) this.startMission(false);
+      if (won || !played) {
+        // (no challenge: the boss has just come up, and is the one)
+        if (won) this.stage += 1;
+        this.phase = "ready";
+        this.startStage(false);
+        this.ctx.showStats(null);
+        if (powerWon && this.power && !this.celebrating()) {
+          this.missionHud.callout("power", powerName(this.power));
+          this.audio.sparkle();
+        }
+        this.syncHud();
+        return;
+      }
+      played.spent = played.shots;
 
       let stoodOff = false;
-      if (this.mission) {
+      if (played.targets && played.tee && this.shotAtMission) {
+        // every ball at them is played from their own tee, and they are a little easier after each
+        if (!played.touch) played.targets.help();
+        this.liePos.set(played.tee.x, played.tee.y, played.tee.z);
+        this.world.streamAround(this.liePos.x, this.liePos.z, 12);
+      } else if (this.mission) {
         this.refreshMissionShape();
         // (a shot the player aimed somewhere else is a walk in the world: its ball is played where it lies)
-        const out = this.standOffLie(safe.x, safe.z, fromX, fromZ, this.mission === played && this.shotAtMission, this.mission !== played || this.shotAtMission);
+        const out = this.standOffLie(safe.x, safe.z, fromX, fromZ, this.shotAtMission, this.shotAtMission);
         if (out) {
           stoodOff = true;
           this.liePos.set(out.x, out.y, out.z);
@@ -2272,10 +2519,8 @@ export class BlocksMode implements GameMode {
 
       this.phase = "ready";
       if (this.mission) {
-        if (stoodOff && !won && !bossJustCame) {
+        if (stoodOff) {
           this.ctx.setHint(L("Bollen läggs en bit ut från ", "The ball is set down a little way from ") + this.mission.lm.name + L(" – slå igen!", " – swing again!"));
-        } else if (won || bossJustCame) {
-          this.ctx.setHint(this.missionHint());
         }
         // (after a miss or a hit the line the shot left stays: it says what happened)
         return;
@@ -2421,6 +2666,8 @@ export class BlocksMode implements GameMode {
     this.backdrop?.dispose();
     this.stopVillage();
     this.aaaHandle.dispose();
+    this.endTargets();
+    this.book.dispose();
     this.missionHud.dispose();
     this.marker.dispose();
     this.hud.dispose();

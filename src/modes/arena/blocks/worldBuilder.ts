@@ -1446,6 +1446,62 @@ export class BlockWorld {
     return removed;
   }
 
+  /** The nearest building of a kind that stands whole near a place, in the loaded world; failing that kind, the nearest of any but a bridge. */
+  findBuilding(kind: LandmarkKind, x: number, z: number): LandmarkInfo | null {
+    let best: LandmarkInfo | null = null;
+    let bestCost = Infinity;
+    for (const lm of this.getLoadedLandmarks()) {
+      if (lm.demolished || lm.remainingBlocks < lm.initialBlocks || lm.kind === "boss") continue;
+      const high = this.landmarkGroundY(lm) > this.maxLieY - 2;
+      const cost = Math.hypot(lm.x - x, lm.z - z) + (lm.kind === kind ? 0 : lm.kind === "bridge" ? 900 : 400) + (high ? 250 : 0);
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = lm;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Open land for a challenge: a place to stand near (x, z) and a way to look, with no hill, no
+   * building and as little water or lava as there is before it, `length` metres long.
+   */
+  findField(x: number, z: number, length: number): { x: number; y: number; z: number; yaw: number } {
+    let best = { x: this.spawnX, y: this.teeSurface * this.voxelSize, z: this.spawnZ, yaw: 0 };
+    let bestCost = Infinity;
+    const vs = this.voxelSize;
+    for (const out of [0, 18, 36, 54]) {
+      for (let a = 0; a < (out === 0 ? 1 : 8); a++) {
+        const px = x + Math.cos((a / 8) * Math.PI * 2) * out;
+        const pz = z + Math.sin((a / 8) * Math.PI * 2) * out;
+        const lie = this.findSafeLie(px, pz);
+        if (Math.abs(lie.y - this.terrainHeight(lie.x, lie.z) * vs) > 0.1) continue;
+        for (let k = 0; k < 12; k++) {
+          const yaw = (k / 12) * Math.PI * 2;
+          const ux = Math.sin(yaw);
+          const uz = -Math.cos(yaw);
+          let cost = out * 0.05;
+          for (let d = 5; d <= length; d += 5) {
+            for (const side of [-6, 0, 6]) {
+              const gx = lie.x + ux * d - uz * side;
+              const gz = lie.z + uz * d + ux * side;
+              cost += Math.abs(this.terrainHeight(gx, gz) * vs - lie.y) * 0.5;
+              if (this.inFluidChannel(gx, gz)) cost += d > length - 12 ? 8 : 2.5;
+            }
+          }
+          if (cost >= bestCost) continue;
+          const view = this.lookAlongLane(null, lie.x, lie.z, lie.x + ux * (length + 9), lie.z + uz * (length + 9), 9);
+          cost += (view.building ? 200 : 0) + view.hill * 14;
+          if (cost < bestCost) {
+            bestCost = cost;
+            best = { x: lie.x, y: lie.y, z: lie.z, yaw };
+          }
+        }
+      }
+    }
+    return best;
+  }
+
   /**
    * A place for the boss is found near the player: an empty, level part of the loaded world with
    * open land before its face. Its blocks come up with raiseBossLayer. Null when there is no such place.

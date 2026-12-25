@@ -3,6 +3,7 @@
  * own stone, and the star, the heart, the ball and the bang beside it. Drawn as SVG squares, so
  * they are as sharp on the 4 x 3 m screen as on a phone. Strings only: no DOM is needed to make them.
  */
+import type { IconKind, TargetKind } from "./challenges";
 import type { LandmarkKind, PowerBallId } from "./missions";
 import type { WorldId } from "./worlds";
 
@@ -151,6 +152,97 @@ const BUILDINGS: Record<LandmarkKind, readonly string[]> = {
   ],
 };
 
+/** The challenges that are not buildings, in colours of their own. */
+const TARGETS: Record<TargetKind, readonly string[]> = {
+  balloons: [
+    "..RRR........",
+    ".RWRRR..YYY..",
+    ".RRRRR.YWYYY.",
+    ".RRRRR.YYYYY.",
+    "..RRR..YYYYY.",
+    "...R....YYY..",
+    "...x.BBB.Y...",
+    "...xBWBBBx...",
+    "....BBBBBx...",
+    "....BBBBBx...",
+    ".....BBB.....",
+    "......x......",
+  ],
+  rings: [
+    "....YYYYY....",
+    "...YY...YY...",
+    "..YY.....YY..",
+    ".YY.......YY.",
+    ".YY.......YY.",
+    ".YY..WWW..YY.",
+    ".YY.WWWWW.YY.",
+    ".YY.WWWWW.YY.",
+    ".YY..WWW..YY.",
+    "..YY.....YY..",
+    "...YY...YY...",
+    "....YYYYY....",
+  ],
+  bullseye: [
+    "....RRRRR....",
+    "..RRRRRRRRR..",
+    ".RRWWWWWWWRR.",
+    ".RWWWWWWWWWR.",
+    "RRWWRRRRRWWRR",
+    "RRWWRYYYRWWRR",
+    "RRWWRYYYRWWRR",
+    "RRWWRRRRRWWRR",
+    ".RWWWWWWWWWR.",
+    ".RRWWWWWWWRR.",
+    "..RRRRRRRRR..",
+    "....RRRRR....",
+  ],
+  cart: [
+    ".............",
+    ".....YYY.....",
+    "..YY.YYY.YY..",
+    ".YYYYYYYYYYY.",
+    "OOOOOOOOOOOOO",
+    ".OoOOoOOoOOO.",
+    ".OOOOOOOOOOO.",
+    ".OOoOOoOOoOO.",
+    "..OOOOOOOOO..",
+    ".KKK.....KKK.",
+    ".KWK.....KWK.",
+    ".KKK.....KKK.",
+  ],
+  domino: [
+    "WWWW.........",
+    "WRRW.........",
+    "WWWW..WWW....",
+    "WBBW..WYWW...",
+    "WWWW..WWYW...",
+    "WYYW...WWWW..",
+    "WWWW...WBWW..",
+    "WGGW....WWBW.",
+    "WWWW....WWWW.",
+    "WRRW.WWWWWWWW",
+    "WWWW.WRWBWYWW",
+    "WWWW.WWWWWWWW",
+  ],
+  longshot: [
+    ".........K...",
+    ".........KRR.",
+    ".........KRRR",
+    "...WW....KRR.",
+    "..WWWW...K...",
+    "..WWWW...K...",
+    "...WW....K...",
+    ".x.......K...",
+    "x........K...",
+    ".........K...",
+    "CCCCCCCCCCCCC",
+    "CCCCCCCCCCCCC",
+  ],
+};
+const TARGET_COLOURS: Record<string, string> = {
+  R: "#ff4a4a", Y: "#ffd21f", B: "#3aa0ff", G: "#5be04a", W: "#ffffff", K: "#2b3242", O: "#a8632f", o: "#7c451d", x: "#cbd5e1", C: "#4ef4ff",
+};
+
 type Stone = { w: string; d: string; a: string; r: string; k: string };
 
 const STONE: Record<WorldId, Stone> = {
@@ -174,9 +266,11 @@ function pixels(rows: readonly string[], colours: Record<string, string>, label:
 }
 
 /** A building of this kind, in the stone of its world. */
-export function buildingIcon(kind: LandmarkKind | undefined, worldId: WorldId): string {
+export function buildingIcon(kind: IconKind | undefined, worldId: WorldId): string {
+  const drawn = TARGETS[kind as TargetKind];
+  if (drawn) return pixels(drawn, TARGET_COLOURS, kind ?? "");
   const stone = { ...(STONE[worldId] ?? STONE["gron-borg"]), s: "#ffffff", p: worldId === "lavaborg" ? "#f7c948" : "#1b1626" };
-  return pixels(BUILDINGS[kind ?? "tower"] ?? BUILDINGS.tower, stone, kind ?? "tower");
+  return pixels(BUILDINGS[(kind ?? "tower") as LandmarkKind] ?? BUILDINGS.tower, stone, kind ?? "tower");
 }
 
 const STAR = [
@@ -330,4 +424,4 @@ export function powerIcon(id: PowerBallId): string {
 }
 
 /** Each drawing's rows, for the test that they are drawn square. */
-export const ICON_ROWS: Record<string, readonly string[]> = { ...BUILDINGS, STAR, HEART, BALL, BANG, ARROW, GOLD_BLOCK, ...POWER };
+export const ICON_ROWS: Record<string, readonly string[]> = { ...BUILDINGS, ...TARGETS, STAR, HEART, BALL, BANG, ARROW, GOLD_BLOCK, ...POWER };

@@ -89,9 +89,6 @@ export function guaranteedDamage(initialBlocks: number, kids: boolean, boss = fa
   return Math.min(toFall, Math.ceil((toFall / hits) * (power ? 2 : 1)));
 }
 
-/** Buildings brought down in a world before its boss rises out of the ground. */
-export const BOSS_AFTER = 3;
-
 /**
  * Power balls: the gold (or crystal) knocked out of the buildings is gathered, and enough of it
  * makes the next ball a power ball. It plays itself, and it is kept until it hits: a miss does not
@@ -117,20 +114,12 @@ export function standOff(kids: boolean): { near: number; out: number } {
   return kids ? { near: 7, out: 12 } : { near: 9, out: 17 };
 }
 
-/**
- * How much farther off than it is a building counts when the next mission is chosen. A bridge is
- * low and thin and stands over water or lava: a poor thing to be sent to while a tower is in reach.
- */
-export function missionDistanceWeight(kind: LandmarkKind | undefined): number {
-  return kind === "bridge" ? 3 : 1;
-}
-
 export type StorageLike = {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 };
 
-const STAR_KEY = "swingworld.blocks.stars.v1";
+const STAR_KEY = "swingworld.blocks.stars.v2";
 
 /**
  * The stars the players have earned, best per building and world. A world is built the same every
