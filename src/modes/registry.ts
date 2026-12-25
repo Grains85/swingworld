@@ -247,8 +247,7 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   }),
   "duck-hunt": (ctx) => ({ theme: "arena", mode: new DuckHuntMode(ctx) }),
   "bubble-shooter": (ctx) => ({ theme: "arena", mode: new BubbleShooterMode(ctx) }),
-  bullseye: (ctx) => ({ theme: "arena", mode: new TargetGameMode(ctx, "bullseye") }),
-  "tre-i-rad": (ctx) => ({ theme: "arena", mode: new TargetGameMode(ctx, "tre-i-rad") }),
+  bullseye: (ctx) => ({ theme: "arena", mode: new TargetGameMode(ctx) }),
   dart: (ctx) => ({
     theme: "arena",
     mode: new DartMode(ctx),

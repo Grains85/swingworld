@@ -363,15 +363,6 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/bullseye.webp",
     mode: "bullseye",
   },
-  "tre-i-rad": {
-    id: "tre-i-rad",
-    name: "Tre i rad",
-    tagline: "Nio rutor i en ram: krossa alla själv, eller spela luffarschack mot en kompis",
-    group: "sports",
-    status: "active",
-    preview: "/assets/menu/tre-i-rad.webp",
-    mode: "tre-i-rad",
-  },
   "dust2-awp": {
     id: "dust2-awp",
     name: "Dust 2 AWP",

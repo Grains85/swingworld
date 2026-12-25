@@ -123,7 +123,7 @@ export const COLLECTION_WORLDS: readonly CollectionWorld[] = [
     enFound: "New trophy in the cabinet",
     svOne: "pokal",
     enOne: "trophy",
-    games: ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "tre-i-rad", "bubble-shooter"],
+    games: ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "bubble-shooter"],
     finds: [
       { id: "brons", sv: "Brons", en: "Bronze", look: { kind: "trophy", metal: "#c07a3e", emblem: "3" } },
       { id: "silver", sv: "Silver", en: "Silver", look: { kind: "trophy", metal: "#c3cad3", emblem: "2" } },

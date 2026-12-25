@@ -41,7 +41,7 @@ export const WORLD_CATALOG: Catalog = {
       name: "Sport",
       tagline: "Fotboll, bandy, ishockey, bowling, dart, Duck Hunt och Bubble Shooter — sju spel, samma klubba",
       background: "/menu/arena.jpg",
-      children: ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "tre-i-rad", "duck-hunt", "bubble-shooter"],
+      children: ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "duck-hunt", "bubble-shooter"],
     },
     "garden-modes": {
       id: "garden-modes",

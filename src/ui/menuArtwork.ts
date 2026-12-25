@@ -35,7 +35,6 @@ const ART_IDS = new Set([
   "bubble-shooter",
   "dart",
   "bullseye",
-  "tre-i-rad",
   "fantasy-golf",
   "magic-golf",
   "dino-safari",
@@ -103,7 +102,6 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "bubble-shooter": { id: "bubble-shooter", accent: "#35e0c2" },
   dart: { id: "dart", accent: "#d6a64f" },
   bullseye: { id: "bullseye", accent: "#e53935" },
-  "tre-i-rad": { id: "tre-i-rad", accent: "#4fc3f7" },
 };
 
 function resolveAssetId(id: string): string {

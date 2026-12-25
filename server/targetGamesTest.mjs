@@ -1,4 +1,4 @@
-// The rules of Bullseye and Three in a row.
+// The rules of Bullseye.
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 
@@ -50,37 +50,4 @@ assert.deepEqual(G.bullseyeRing(40, 180), { ring: 4, points: 5 }, "180 m out the
   assert.equal(G.bullseyeBall(G.newBullseyePlayer(), 400, 0).targetM, G.BULLSEYE_MAX_M);
 }
 
-// Three in a row: which panel
-{
-  const frame = { halfW: 3.75, bottom: 0.3, top: 3.9 };
-  assert.equal(G.panelAt(-3, 3.5, frame), 0, "top left");
-  assert.equal(G.panelAt(0, 3.5, frame), 1);
-  assert.equal(G.panelAt(3, 3.5, frame), 2, "top right");
-  assert.equal(G.panelAt(0, 2.1, frame), 4, "the middle");
-  assert.equal(G.panelAt(-3, 0.5, frame), 6, "bottom left");
-  assert.equal(G.panelAt(3.75, 0.3, frame), 8, "the very corner is in");
-  assert.equal(G.panelAt(3.8, 2, frame), -1, "wide");
-  assert.equal(G.panelAt(0, 4, frame), -1, "over");
-  assert.equal(G.panelAt(0, 0.2, frame), -1, "under");
-
-  // noughts and crosses
-  const board = Array(9).fill(null);
-  assert.equal(G.markOfSeat(0, 2), "X");
-  assert.equal(G.markOfSeat(1, 2), "O");
-  assert.equal(G.markOfSeat(3, 4), "O");
-  assert.equal(G.markOfSeat(1, 1), "X", "alone every ball is an X");
-  assert.deepEqual(G.playPanel(board, -3, 3.5, frame, "X"), { kind: "mark", panel: 0, win: null, full: false });
-  assert.deepEqual(G.playPanel(board, -3, 3.5, frame, "O"), { kind: "taken", panel: 0 }, "a taken panel stays whose it is");
-  assert.deepEqual(G.playPanel(board, 9, 3.5, frame, "O"), { kind: "miss" });
-  G.playPanel(board, 0, 2.1, frame, "O");
-  G.playPanel(board, 0, 3.5, frame, "X");
-  G.playPanel(board, 0, 0.5, frame, "O");
-  const win = G.playPanel(board, 3, 3.5, frame, "X");
-  assert.equal(win.kind, "mark");
-  assert.deepEqual(win.win, { line: [0, 1, 2], mark: "X" }, "the top row");
-  assert.deepEqual(G.winningLine(["X", "O", "X", "X", "O", "O", "O", "X", "X"]), null, "a full board with no line is a draw");
-  assert.equal(G.boardFull(["X", "O", "X", "X", "O", "O", "O", "X", "X"]), true);
-  assert.deepEqual(G.winningLine([null, null, "O", null, "O", null, "O", null, null]).line, [2, 4, 6], "a diagonal");
-}
-
-console.log("targetGamesTest PASS (bullseye rings, a round, three in a row)");
+console.log("targetGamesTest PASS (bullseye rings, a round)");

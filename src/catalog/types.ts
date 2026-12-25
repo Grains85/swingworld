@@ -26,7 +26,6 @@ export type PlayableModeId =
   | "bubble-shooter"
   | "dart"
   | "bullseye"
-  | "tre-i-rad"
   | "magic-golf"
   | "dino-safari"
   | "pirate-island"
