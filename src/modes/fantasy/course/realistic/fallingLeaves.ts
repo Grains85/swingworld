@@ -16,7 +16,7 @@ import { realisticView } from "./viewState";
 // data says there is canopy. The mesh keeps its own time: nothing has to drive it.
 // ============================================================================
 
-const PATCH = 80;
+const PATCH = 128;
 const SPACING = 2.0;
 
 let atlas: THREE.Texture | null | undefined;
@@ -162,8 +162,9 @@ export function buildRealisticFallingLeaves(ground: RealisticGroundData): Realis
           vec2 xz = at + uLeafWind.xy * (fall * (2.0 + 5.0 * uLeafWind.z)) + swing * smoothstep(0.0, 0.2, fall);
           float y = h + top * (1.0 - fall) + 0.05 + sin(uLeafTime * 3.8 + ph * 2.0) * 0.1 * (1.0 - fall);
           float camD = length(xz - uLeafEye.xz);
-          // (larger than life: a leaf its true size is a pixel or two at the distance one is seen from)
-          float size = mix(0.16, 0.26, q2) * there * smoothstep(0.0, 0.05, fall) * (1.0 - smoothstep(0.985, 1.0, fall)) * (1.0 - smoothstep(30.0, 38.0, camD));
+          // (larger than life, and the more so the further off: a leaf its true size is a pixel or two at the
+          //  distance one is seen from, and from the tee the trees stand fifty metres and more away)
+          float size = mix(0.16, 0.26, q2) * (1.0 + camD / 55.0) * there * smoothstep(0.0, 0.05, fall) * (1.0 - smoothstep(0.985, 1.0, fall)) * (1.0 - smoothstep(72.0, 88.0, camD));
           // turning over as it comes
           float a1 = uLeafTime * (2.2 + q1 * 2.0) + ph;
           float a2 = uLeafTime * (1.1 + q2 * 1.4) + ph * 2.3;
@@ -185,7 +186,7 @@ export function buildRealisticFallingLeaves(ground: RealisticGroundData): Realis
       .replace("#include <common>", "#include <common>\nvarying vec2 vLeafUv;\nvarying vec3 vLeafTint;")
       .replace("#include <map_fragment>", "vec4 sampledDiffuseColor = texture2D(map, vLeafUv);\ndiffuseColor *= vec4(vLeafTint, 1.0) * vec4(vec3(sampledDiffuseColor.g), sampledDiffuseColor.a);");
   };
-  mat.customProgramCacheKey = () => "realistic-falling-leaves-v3";
+  mat.customProgramCacheKey = () => "realistic-falling-leaves-v4";
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
@@ -194,7 +195,7 @@ export function buildRealisticFallingLeaves(ground: RealisticGroundData): Realis
   mesh.onBeforeRender = () => {
     const eye = realisticView.position;
     uniforms.uLeafEye.value.copy(eye);
-    uniforms.uLeafCam.value.set(eye.x + realisticView.forward.x * PATCH * 0.25, 0, eye.z + realisticView.forward.z * PATCH * 0.25);
+    uniforms.uLeafCam.value.set(eye.x + realisticView.forward.x * PATCH * 0.3, 0, eye.z + realisticView.forward.z * PATCH * 0.3);
     uniforms.uLeafTime.value = ((typeof performance !== "undefined" ? performance.now() : 0) - t0) / 1000;
     uniforms.uLeafWind.value.set(realisticView.windDir.x, realisticView.windDir.y, realisticView.wind);
   };
