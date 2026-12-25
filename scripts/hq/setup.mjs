@@ -23,6 +23,9 @@ if (!win) {
   const xcode = spawnSync("xcodebuild", ["-version"], { encoding: "utf8" });
   if (xcode.status !== 0) stop("Xcode svarar inte. Öppna Xcode en gång och godkänn villkoren, och kör sedan: sudo xcode-select -s /Applications/Xcode.app");
   console.log(xcode.stdout.trim().replace("\n", ", "));
+  // (Unreal compiles its shaders with Apple's Metal compiler, which Xcode 26 leaves out until it is asked for)
+  const metal = spawnSync("xcrun", ["metal", "--version"], { encoding: "utf8" });
+  if (metal.status !== 0) stop("Apples Metal-kompilator saknas. Kör: xcodebuild -downloadComponent MetalToolchain   och sedan npm run hq:setup igen.");
 }
 
 const logs = path.join(root, "unreal/Saved/Setup");
