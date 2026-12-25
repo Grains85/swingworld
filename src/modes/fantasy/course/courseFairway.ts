@@ -13,6 +13,7 @@
 // course's fairway was (the land beside it, the trees, the cliffs and the sea all stand that much farther
 // out), and moves what stood beside the old fairway (bunkers, ponds, hills, characters) out to
 // stand beside the new one.
+import { clearGreen, growGreen } from "./courseGreen";
 import type { GolfHoleSpec } from "./courseTypes";
 
 /** How wide the first cut is beyond the fairway's edge (m). */
@@ -73,7 +74,9 @@ export function corridorWidth(fairwayWidth: number): number {
  * new one); what lay in the middle of the fairway (a stream across it, a bunker in the line of
  * play) and what belongs to the green stays where it is. Nothing moves inward.
  */
-export function widenHole(hole: GolfHoleSpec, seed: number): { hole: GolfHoleSpec; shape: FairwayShape } {
+export function widenHole(drawn: GolfHoleSpec, seed: number): { hole: GolfHoleSpec; shape: FairwayShape } {
+  // (the green first: the fairway necks into the green that is played, and its apron runs round that one)
+  const hole = growGreen(drawn);
   const old = hole.fairwayWidth;
   const wide = corridorWidth(old);
   const shape = new FairwayShape({ ...hole, fairwayWidth: wide }, seed);
@@ -91,7 +94,8 @@ export function widenHole(hole: GolfHoleSpec, seed: number): { hole: GolfHoleSpe
   };
   return {
     shape,
-    hole: {
+    // (and last, when everything stands where the wide corridor puts it: no sand or water on the green)
+    hole: clearGreen({
       ...hole,
       fairwayWidth: wide,
       // (sand right beside the tee is another hole's bunker on the course this one was drawn from:
@@ -100,7 +104,7 @@ export function widenHole(hole: GolfHoleSpec, seed: number): { hole: GolfHoleSpe
       waterHazards: hole.waterHazards.map((w) => move(w, w.kind === "bay")),
       mounds: hole.mounds?.map((m) => move(m, true)),
       features: hole.features.map((f) => move(f)),
-    },
+    }, seed),
   };
 }
 

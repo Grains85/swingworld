@@ -300,6 +300,20 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
     const [x, z] = pointOnLine(hole, k.t);
     k.y = Math.min(k.y, bankCeiling(hole, x, z) * 0.8);
   }
+  // A green is one level from edge to edge, and stands no higher than the bank under its lowest
+  // edge can carry it: a green by a pond lies by the pond (held to what its middle could stand at,
+  // it stood on a shelf with a wall down to the water).
+  const green = knots[knots.length - 1];
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    green.y = Math.min(green.y, bankCeiling(hole, hole.greenPos[0] + Math.cos(a) * hole.greenRadius, hole.greenPos[1] + Math.sin(a) * hole.greenRadius) * 0.8);
+  }
+  // And it begins at its front edge: the land has come to the green's level where the green starts,
+  // not at its middle (set level at the height its middle had, a green stood on a shelf above its
+  // own approach, the higher the larger it was: two to three metres at 14 m of radius).
+  const greenFrom = 1 - Math.min(0.3, (hole.greenRadius * 1.2 + 4) / length);
+  knots = knots.filter((k) => k === green || k.t < greenFrom - 0.03);
+  green.t = greenFrom;
 
   // a fairway is walked and played: beyond the tee shot's carry it is never steeper than a hillside one can stand on
   const steepest = hole.par === 3 ? 0.3 : 0.085;
@@ -322,6 +336,7 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
     }
   }
   for (const k of knots) k.y = Math.max(k.y, floor - 1.4);
+  knots.push({ t: 1, y: green.y });
 
   const profile = (t: number): number => {
     if (t <= knots[0].t) return knots[0].y;

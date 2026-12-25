@@ -617,3 +617,50 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
   assert(furthest <= 50, `a feature was moved ${Math.round(furthest)} m`);
   console.log(`Features verified: ${stand} standing features all on turf, clear of water, sand, greens and bridges (${moved} moved, at most ${Math.round(furthest)} m)`);
 }
+
+// Every green is played larger than it was drawn (courseGreen.ts) and stands clear: no sand on it or
+// under its fringe, no bunker's lip on the putting surface, no pond's bank cut into it, none of it
+// under water; and the putting surface is the green's own gentle shape from edge to edge.
+{
+  const { playGreenRadius } = await import("../src/modes/fantasy/course/courseGreen.ts");
+  let greens = 0, smallest = Infinity, largest = 0, area = 0, drawnArea = 0, steepest = 0;
+  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+    for (const h of holes) {
+      const where = `${id} hole ${h.holeNumber}`;
+      const f = new CourseField(h, id);
+      const R = f.hole.greenRadius;
+      assert.equal(R, playGreenRadius(h.greenRadius), `${where}: the green is played at ${R} m`);
+      assert(R >= 13.5 && R <= 24 && R >= h.greenRadius * 1.4, `${where}: a green of ${R} m`);
+      greens++;
+      smallest = Math.min(smallest, R);
+      largest = Math.max(largest, R);
+      area += Math.PI * R * R;
+      drawnArea += Math.PI * h.greenRadius * h.greenRadius;
+      const fringe = 1 + 2.3 / R;
+      const [gx, gz] = f.hole.greenPos;
+      const reach = R * 1.2 + 3.5;
+      let low = Infinity, high = -Infinity;
+      for (let x = gx - reach; x <= gx + reach; x += 0.5) {
+        for (let z = gz - reach; z <= gz + reach; z += 0.5) {
+          const gn = f.greenNormDist(x, z);
+          if (gn > fringe) continue;
+          for (const b of f.hole.bunkers) {
+            const bn = f.bunkerNormDist(x, z, b);
+            assert(bn > 1, `${where}: sand ${gn <= 1 ? "on the green" : "under the fringe"}`);
+            assert(gn > 1 || bn >= 1.45, `${where}: a bunker's lip on the putting surface`);
+          }
+          for (const w of f.hole.waterHazards) assert(f.waterNormDist(x, z, w) >= 1.38, `${where}: a pond's bank is cut into the green`);
+          if (gn > 1) continue;
+          const y = f.sampleHeight(x, z);
+          assert(y > f.waterLevel + 1, `${where}: the green is ${(y - f.waterLevel).toFixed(1)} m over the water`);
+          low = Math.min(low, y);
+          high = Math.max(high, y);
+          if (f.greenNormDist(x + 0.5, z) <= 1 && f.greenNormDist(x, z + 0.5) <= 1) steepest = Math.max(steepest, Math.hypot(f.sampleHeight(x + 0.5, z) - y, f.sampleHeight(x, z + 0.5) - y) / 0.5);
+        }
+      }
+      assert(high - low < 0.75, `${where}: the putting surface rises and falls ${(high - low).toFixed(2)} m`);
+    }
+  }
+  assert(steepest < 0.08, `a putting surface is ${(steepest * 100).toFixed(0)} % steep`);
+  console.log(`Greens verified: ${greens} greens of ${smallest} to ${largest} m radius, ${Math.round(area / greens)} m2 on average (drawn ${Math.round(drawnArea / greens)}); none with sand on it or under its fringe, a bunker's lip or a pond's bank in it, or under water; the steepest putting surface ${(steepest * 100).toFixed(1)} %`);
+}

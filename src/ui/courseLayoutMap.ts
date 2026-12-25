@@ -156,7 +156,7 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
     maxY = Math.max(maxY, y);
     dogleg = Math.max(dogleg, Math.abs(x));
   }
-  minY -= hole.greenRadius + 4;
+  minY -= shaped.greenRadius + 4;
   maxY += 6;
   // hazards that belong to this hole: within reach of its line of play
   const nearLine = (x: number, z: number, reach: number): boolean => field.closestOnCenterline(x, z).dist < reach;
@@ -195,7 +195,7 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
     } else {
       out.push(`<polyline points="${P(line.slice(Math.floor(line.length * 0.07)))}" fill="none" stroke="#58b85c" stroke-width="${fw.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/>`);
     }
-    out.push(`<circle cx="${(greenC[0] * k).toFixed(1)}" cy="${(greenC[1] * k).toFixed(1)}" r="${Math.max(2.6, hole.greenRadius * k).toFixed(1)}" fill="#a6ee9a"/>`);
+    out.push(`<circle cx="${(greenC[0] * k).toFixed(1)}" cy="${(greenC[1] * k).toFixed(1)}" r="${Math.max(2.6, shaped.greenRadius * k).toFixed(1)}" fill="#a6ee9a"/>`);
     for (const b of bunkers) out.push(`<polygon points="${P(b)}" fill="#f3e3b3" stroke="#bfa56a" stroke-width="0.3"/>`);
     out.push(`<rect x="-1.6" y="-1" width="3.2" height="2" rx="0.5" fill="#ffffff"/>`);
     out.push(`<circle cx="${(green[0] * k).toFixed(1)}" cy="${(green[1] * k).toFixed(1)}" r="1.1" fill="#ef4444"/>`);

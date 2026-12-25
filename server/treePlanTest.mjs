@@ -79,7 +79,8 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
       // its crown off the mown ground and the green (a links has no tree; veterans keep farther off still)
       field.surfaceMetrics(t.x, t.z, m);
       assert.ok(m.fairwaySd >= t.crownRadius * 0.8 + 2.4, `${where}: a ${t.kind} of ${t.height.toFixed(0)} m, crown ${t.crownRadius.toFixed(1)} m, ${m.fairwaySd.toFixed(1)} m from the fairway`);
-      assert.ok((m.greenNorm - 1) * hole.greenRadius >= t.crownRadius * 0.8 + 2.4 - 1e-6, `${where}: a crown over the green`);
+      // (the green as it is played: larger than the hole was drawn with)
+      assert.ok((m.greenNorm - 1) * field.hole.greenRadius >= t.crownRadius * 0.8 + 2.4 - 1e-6, `${where}: a crown over the green`);
       if (t.veteran) {
         const spec = profile.veterans.mix.find((k) => k.kind === t.kind);
         assert.ok(t.height >= spec.height[0] && t.height <= spec.height[1], `${where}: a veteran of ${t.height.toFixed(0)} m`);

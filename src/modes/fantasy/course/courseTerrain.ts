@@ -1,5 +1,6 @@
 import { buildCourseBridge, courseBridgeSpan } from "./courseBridge";
 import { type FairwayShape, SEMI_WIDTH, widenHole } from "./courseFairway";
+import { bunkerReach, greenReach, waterReach } from "./courseGreen";
 import { BANK_SLOPE, designLandform, type Landform } from "./courseLandform";
 import { enhanceRealisticTerrainMaterial } from "./realisticPipeline";
 import { buildGroundData, type GroundMetrics, type RealisticGroundData } from "./realistic/groundData";
@@ -447,7 +448,7 @@ export class CourseField {
     const dx = x - this.hole.greenPos[0];
     const dz = z - this.hole.greenPos[1];
     const ang = Math.atan2(dz, dx);
-    const organic = 1 + 0.13 * Math.sin(ang * 2 + this.seed) + 0.07 * Math.cos(ang * 3 - this.seed * 0.7);
+    const organic = greenReach(ang, this.seed);
     const r = Math.hypot(dx, dz);
     return r / (this.hole.greenRadius * organic);
   }
@@ -461,7 +462,7 @@ export class CourseField {
     const lx = dx * c - dz * s;
     const lz = dx * s + dz * c;
     const ang = Math.atan2(lz, lx);
-    const wobble = 1 + 0.14 * Math.sin(ang * 2 + b.x * 0.3) + 0.08 * Math.cos(ang * 3 - b.z * 0.2);
+    const wobble = bunkerReach(ang, b);
     return Math.hypot(lx / (b.rx * wobble), lz / (b.rz * wobble));
   }
 
@@ -474,7 +475,7 @@ export class CourseField {
     const lx = dx * c - dz * s;
     const lz = dx * s + dz * c;
     const ang = Math.atan2(lz, lx);
-    const wobble = 1 + 0.12 * Math.sin(ang * 2 + w.z * 0.17) + 0.07 * Math.sin(ang * 3 - w.x * 0.13);
+    const wobble = waterReach(ang, w);
     return Math.hypot(lx / (w.rx * wobble), lz / (w.rz * wobble));
   }
 
@@ -589,11 +590,24 @@ export class CourseField {
 
     // 6. Recessed Sand Bunkers with raised sunlit grass lip. On sloping land a bunker is benched in:
     // the ground round it is drawn toward the level of its middle, so the sand lies on a shelf.
-    if (!this.bunkerLevels) this.bunkerLevels = this.hole.bunkers.map((b) => this.landHeight(b.x, b.z));
+    // (a greenside bunker is cut into the green's own shoulder, its rim a step below the putting
+    //  surface: benched at the level of the land a few metres out, which may lie metres higher or
+    //  lower, it drew the edge of the green up or down with it)
+    if (!this.bunkerLevels) {
+      this.bunkerLevels = this.hole.bunkers.map((b) => {
+        const fromGreen = (this.greenNormDist(b.x, b.z) - 1) * this.hole.greenRadius - Math.max(b.rx, b.rz);
+        return lerp(this.hole.greenElevation - 0.1, this.landHeight(b.x, b.z), smoothstep(3, 14, fromGreen));
+      });
+    }
+    // (and no bunker's bench reaches onto the putting surface: it is taken up across the fringe)
+    let offGreen = -1;
     for (let i = 0; i < this.hole.bunkers.length; i++) {
       const b = this.hole.bunkers[i];
       const bn = this.bunkerNormDist(x, z, b);
-      if (this.landform && bn < 2.1) h = lerp(h, this.bunkerLevels[i], (1 - smoothstep(1.05, 2.1, bn)) * 0.8);
+      if (this.landform && bn < 2.1) {
+        if (offGreen < 0) offGreen = smoothstep(1, 1 + 2.3 / this.hole.greenRadius, this.greenNormDist(x, z));
+        h = lerp(h, this.bunkerLevels[i], (1 - smoothstep(1.05, 2.1, bn)) * 0.8 * offGreen);
+      }
       if (bn < 1.45) {
         const depth = b.depth ?? 0.92;
         if (bn < 1.0) {
@@ -822,7 +836,8 @@ export class CourseField {
 
     // 5. Sculpted Putting Green (subtle putting undulation + slightly raised apron)
     if (gNorm < 1.65) {
-      const gBlend = 1 - smoothstep(0.92, 1.6, gNorm);
+      // (the putting surface is the green's own shape to its edge; the land takes over across the fringe and the apron)
+      const gBlend = 1 - smoothstep(1, 1.6, gNorm);
       const greenUndul =
         Math.sin((x - this.hole.greenPos[0]) * 0.24 + this.seed) * 0.16 +
         Math.cos((z - this.hole.greenPos[1]) * 0.22 - this.seed) * 0.14;
