@@ -95,9 +95,9 @@ function storeFlag(key: string, value: string | null): void {
 }
 
 // ---------------------------------------------------------------------------
-// Live previews under Spelform, Gimme and Tid på dagen: a one-line explanation
-// of the game format, a small top-down green that shows how big the gimme
-// circle is next to a putter (~1 m), and a little sky scene for the time of day.
+// Spelform keeps its one-line explanation. Gimme and Tid på dagen no longer
+// show a small inline preview: an eye button beside each label opens a
+// side-by-side comparison of real Autumn Ridge screenshots.
 // ---------------------------------------------------------------------------
 
 const FORMAT_BLURB: Record<string, [string, string]> = {
@@ -119,60 +119,6 @@ const GIMME_BLURB: Record<string, [string, string]> = {
   none: ["Auto-putt så fort bollen stannar på green (+1 inom 2,5 m, annars +2/+3).", "Auto-putt as soon as the ball rests on the green (+1 within 2.5 m, else +2/+3)."],
 };
 
-/** Top-down mini green. The green is drawn about 9 m across, so 1 m ≈ 6.2 px and the 3 m circle stays inside. */
-function gimmeGreenSvg(gimme: number): string {
-  const cx = 58;
-  const cy = 22;
-  const pxPerM = 6.2;
-  const none = gimme < 0;
-  const r = gimme > 0 ? gimme * pxPerM : 0;
-  const ring =
-    r > 0
-      ? `<circle cx="${cx}" cy="${cy}" r="${r.toFixed(1)}" fill="rgba(255,214,90,.24)" stroke="#ffd65a" stroke-width="1.5" stroke-dasharray="3 2"/>` +
-        `<circle cx="${(cx + r * 0.7).toFixed(1)}" cy="${(cy - r * 0.7).toFixed(1)}" r="1.8" fill="#fff" stroke="#334155" stroke-width=".5"/>`
-      : `<circle cx="${cx}" cy="${cy}" r="4.6" fill="none" stroke="rgba(255,255,255,.55)" stroke-width=".9" stroke-dasharray="1.6 1.4"/>`;
-  const whole = none
-    ? `<path d="M14 23 C12 9 34 3 58 4 C86 3 104 10 102 23 C104 37 84 42 58 41 C32 42 12 37 14 23 Z" fill="rgba(255,214,90,.38)" stroke="#ffd65a" stroke-width="1.8"/>` +
-      `<circle cx="90" cy="10" r="6.5" fill="#22c55e" stroke="#fff" stroke-width="1.2"/>` +
-      `<path d="M86.8 10.2 l2.2 2.2 l4.2 -4.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`
-    : "";
-  // a putter lying along the bottom: its length is the ~1 m reference
-  const x0 = 14;
-  const x1 = x0 + pxPerM;
-  const putter =
-    `<g>` +
-    `<line x1="${x0}" y1="48" x2="${(x1 - 1.6).toFixed(1)}" y2="48" stroke="#f1f5f9" stroke-width="1.4" stroke-linecap="round"/>` +
-    `<rect x="${(x1 - 1.8).toFixed(1)}" y="46.2" width="2.6" height="3.6" rx=".7" fill="#f8fafc"/>` +
-    `<line x1="${x0}" y1="46" x2="${x0}" y2="50" stroke="#f1f5f9" stroke-width=".9"/>` +
-    `<line x1="${x1.toFixed(1)}" y1="46" x2="${x1.toFixed(1)}" y2="50" stroke="#f1f5f9" stroke-width=".9"/>` +
-    `<text x="${(x1 + 3).toFixed(1)}" y="50.6" font-size="7" font-weight="800" fill="#f8fafc" font-family="inherit">≈ 1 m</text>` +
-    `</g>`;
-  return (
-    `<svg class="rs-gimme-svg" viewBox="0 0 116 54" width="116" height="54" aria-hidden="true">` +
-    `<defs><radialGradient id="rsGreenGrad" cx="50%" cy="45%" r="65%"><stop offset="0" stop-color="#7ed36a"/><stop offset="1" stop-color="#3f9a45"/></radialGradient></defs>` +
-    `<rect x="0" y="0" width="116" height="54" rx="5" fill="#1f5a2c"/>` +
-    `<path d="M10 23 C8 7 32 1 58 2 C88 1 108 8 106 23 C108 39 86 45 58 44 C30 45 8 39 10 23 Z" fill="#2f7a36"/>` +
-    `<path d="M14 23 C12 9 34 3 58 4 C86 3 104 10 102 23 C104 37 84 42 58 41 C32 42 12 37 14 23 Z" fill="url(#rsGreenGrad)"/>` +
-    whole +
-    ring +
-    `<ellipse cx="${cx}" cy="${cy + 0.5}" rx="2.6" ry="2.1" fill="#0b1220"/>` +
-    `<line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - 15}" stroke="#f8fafc" stroke-width="1.1"/>` +
-    `<path d="M${cx} ${cy - 15} l8.5 2.8 l-8.5 2.8 Z" fill="#ef4444"/>` +
-    putter +
-    `</svg>`
-  );
-}
-
-function gimmePreviewHtml(gimme: number): string {
-  const key = gimme < 0 ? "none" : String(gimme);
-  const b = GIMME_BLURB[key] ?? GIMME_BLURB["0"];
-  return (
-    `<div class="rs-preview rs-gimme-preview" data-rs-gimme-preview="${key}">` +
-    gimmeGreenSvg(gimme) +
-    `<div class="rs-preview-text">${L(b[0], b[1])}</div></div>`
-  );
-}
-
 const TIME_BLURB: Record<TimeOfDay, [string, string]> = {
   day: ["Klart, ljust dagsljus och högt stående sol.", "Bright, crisp daylight with high sun."],
   morning: ["Svalt, friskt morgonljus med mjukt dis.", "Fresh, cool morning light with soft mist."],
@@ -180,62 +126,81 @@ const TIME_BLURB: Record<TimeOfDay, [string, string]> = {
   evening: ["Låg kvällssol och gyllene skymningsljus.", "Low evening sun and rich golden-hour glow."],
 };
 
-type SkyScene = {
-  sky: [string, string, string];
-  sun: [number, number];
-  sunColor: string;
-  glow: number;
-  cloud: string;
-  mist: number;
-  far: string;
-  near: string;
-  shadow: number;
-};
+type CompareKind = "time" | "gimme";
 
-const SKY_SCENES: Record<TimeOfDay, SkyScene> = {
-  day: { sky: ["#2f86e6", "#6fb4f2", "#c9e8ff"], sun: [96, 9], sunColor: "#fffbe6", glow: 9, cloud: "#ffffff", mist: 0, far: "#5cb35a", near: "#3f9a45", shadow: 5 },
-  morning: { sky: ["#8fb4dc", "#e9c9cf", "#fbe6cf"], sun: [30, 27], sunColor: "#fff1cf", glow: 12, cloud: "#fdf2ee", mist: 0.55, far: "#7fae86", near: "#5f9a6a", shadow: 20 },
-  afternoon: { sky: ["#3b86d8", "#86b8e6", "#f6dfb0"], sun: [112, 18], sunColor: "#fff4c8", glow: 11, cloud: "#fffaf0", mist: 0, far: "#6cb356", near: "#4a9c42", shadow: 15 },
-  evening: { sky: ["#4a5fa8", "#e08a6a", "#ffc46b"], sun: [40, 31], sunColor: "#ffd27a", glow: 16, cloud: "#ffd9b8", mist: 0.15, far: "#6d8a4a", near: "#4f7338", shadow: 34 },
-};
+const EYE_SVG =
+  `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">` +
+  `<path d="M2.2 12S6 5.6 12 5.6 21.8 12 21.8 12 18 18.4 12 18.4 2.2 12 2.2 12Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>` +
+  `<circle cx="12" cy="12" r="3" fill="currentColor"/></svg>`;
 
-function skySceneSvg(t: TimeOfDay): string {
-  const s = SKY_SCENES[t] ?? SKY_SCENES.day;
-  const id = `rsSky-${t}`;
-  const [sx, sy] = s.sun;
-  // shadow falls away from the sun, longer the lower the sun stands
-  const dir = sx < 75 ? 1 : -1;
-  const tx = 62;
-  const ty = 41;
-  const shadow =
-    `<ellipse cx="${tx + dir * s.shadow * 0.5}" cy="${ty + 1}" rx="${s.shadow * 0.55 + 3}" ry="1.8" fill="rgba(10,30,20,${t === "day" ? 0.22 : 0.32})"/>`;
-  const tree = `<rect x="${tx - 0.8}" y="${ty - 8}" width="1.6" height="8" fill="#5b3a22"/><circle cx="${tx}" cy="${ty - 11}" r="5" fill="${t === "evening" ? "#3f6a33" : "#2f7d3a"}"/>`;
-  const mist = s.mist > 0 ? `<rect x="0" y="28" width="150" height="9" fill="#ffffff" opacity="${s.mist * 0.6}"/>` : "";
+function compareButtonHtml(kind: CompareKind): string {
+  const tip = L("Jämför alternativ", "Compare options");
+  return `<button type="button" class="rs-compare-btn" data-rs="compare:${kind}" title="${esc(tip)}" aria-label="${esc(tip)}" aria-haspopup="dialog">${EYE_SVG}</button>`;
+}
+
+function compareCardHtml(action: string, active: boolean, title: string, desc: string, img: string | null, extra = ""): string {
+  const media = img
+    ? `<img class="rs-compare-img" src="${img}" alt="" draggable="false" width="960" height="540" />`
+    : `<div class="rs-compare-icon" aria-hidden="true">${extra}</div>`;
   return (
-    `<svg class="rs-sky-svg" viewBox="0 0 150 52" width="150" height="52" preserveAspectRatio="xMidYMid slice" aria-hidden="true">` +
-    `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.sky[0]}"/><stop offset=".6" stop-color="${s.sky[1]}"/><stop offset="1" stop-color="${s.sky[2]}"/></linearGradient>` +
-    `<radialGradient id="${id}-g"><stop offset="0" stop-color="${s.sunColor}" stop-opacity=".85"/><stop offset="1" stop-color="${s.sunColor}" stop-opacity="0"/></radialGradient></defs>` +
-    `<rect width="150" height="52" fill="url(#${id})"/>` +
-    `<circle cx="${sx}" cy="${sy}" r="${s.glow}" fill="url(#${id}-g)"/>` +
-    `<circle cx="${sx}" cy="${sy}" r="4.2" fill="${s.sunColor}"/>` +
-    `<g fill="${s.cloud}" opacity=".85"><ellipse cx="52" cy="13" rx="11" ry="3.2"/><ellipse cx="58" cy="11" rx="6" ry="3.4"/><ellipse cx="124" cy="22" rx="9" ry="2.6"/></g>` +
-    `<path d="M0 36 Q30 28 62 33 T150 31 L150 52 L0 52 Z" fill="${s.far}"/>` +
-    mist +
-    `<path d="M0 43 Q40 37 80 41 T150 40 L150 52 L0 52 Z" fill="${s.near}"/>` +
-    `<path d="M70 52 Q92 44 118 46 L150 45 L150 52 Z" fill="${t === "evening" ? "#c9b27a" : "#d8cf9a"}" opacity=".9"/>` +
-    shadow +
-    tree +
-    `<line x1="20" y1="46" x2="20" y2="36" stroke="#f8fafc" stroke-width=".9"/><path d="M20 36 l5 1.6 l-5 1.6 Z" fill="#ef4444"/>` +
-    `</svg>`
+    `<button type="button" class="rs-compare-card${active ? " active" : ""}" data-rs="${action}" aria-pressed="${active ? "true" : "false"}">` +
+    media +
+    `<span class="rs-compare-card-body"><span class="rs-compare-card-title">${title}${active ? `<span class="rs-compare-check">✓ ${L("Vald", "Selected")}</span>` : ""}</span>` +
+    `<span class="rs-compare-card-desc">${desc}</span></span></button>`
   );
 }
 
-function timePreviewHtml(t: TimeOfDay): string {
-  const b = TIME_BLURB[t] ?? TIME_BLURB.day;
+function compareModalHtml(kind: CompareKind, time: TimeOfDay, gimme: number): string {
+  const close = L("Stäng", "Close");
+  let title: string;
+  let sub: string;
+  let body: string;
+  if (kind === "time") {
+    title = L("Jämför tid på dagen", "Compare time of day");
+    sub = L("Samma utslag på hål 1 på Autumn Ridge, i sommarljus.", "The same tee shot on Autumn Ridge hole 1, in summer.");
+    const order: TimeOfDay[] = ["day", "morning", "afternoon", "evening"];
+    const names: Record<TimeOfDay, string> = {
+      day: L("På dagen", "Day"),
+      morning: L("Morgon", "Morning"),
+      afternoon: L("Eftermiddag", "Afternoon"),
+      evening: L("Gyllene kväll", "Golden Evening"),
+    };
+    body =
+      `<div class="rs-compare-grid rs-compare-grid-time">` +
+      order.map((t) => compareCardHtml(`time:${t}`, t === time, names[t], L(TIME_BLURB[t][0], TIME_BLURB[t][1]), `/assets/previews/time-${t}.webp`)).join("") +
+      `</div>`;
+  } else {
+    title = L("Jämför gimme", "Compare gimme");
+    sub = L("Samma green på hål 1 på Autumn Ridge. Ringen visar avståndet från flaggan, bollen står vid kanten.", "The same green on Autumn Ridge hole 1. The ring shows the distance from the flag, with the ball at its edge.");
+    const cur = gimme < 0 ? "none" : String(gimme);
+    const rings = (["1.5", "2", "3"] as const).map((g) =>
+      compareCardHtml(`gimme:${g}`, cur === g, `${g.replace(".", L(",", "."))} m`, L(GIMME_BLURB[g][0], GIMME_BLURB[g][1]), `/assets/previews/gimme-${g}.webp`),
+    );
+    const offIcon = `<svg viewBox="0 0 48 48" width="46" height="46"><circle cx="24" cy="26" r="9" fill="#1f2937"/><circle cx="24" cy="26" r="12" fill="none" stroke="#fff" stroke-width="2.4"/><path d="M24 26 V6" stroke="#f8fafc" stroke-width="2.4"/><path d="M24 6 l12 4 -12 4Z" fill="#ef4444"/></svg>`;
+    const autoIcon = `<svg viewBox="0 0 48 48" width="46" height="46"><circle cx="24" cy="24" r="18" fill="#16a34a"/><path d="M15 24.5 l6 6 l12 -13" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const plain = [
+      compareCardHtml("gimme:0", cur === "0", L("Av (putta ut)", "Off (putt out)"), L(GIMME_BLURB["0"][0], GIMME_BLURB["0"][1]), null, offIcon),
+      compareCardHtml(
+        "gimme:none",
+        cur === "none",
+        L("Ingen puttning (auto-putt)", "No Putting (auto-putt)"),
+        L("+1 ≤ 2,5 m · +2 vid 2,5–12 m · +2/+3 över 12 m", "+1 ≤ 2.5 m · +2 at 2.5–12 m · +2/+3 over 12 m"),
+        null,
+        autoIcon,
+      ),
+    ];
+    body =
+      `<div class="rs-compare-grid rs-compare-grid-gimme">${rings.join("")}</div>` +
+      `<div class="rs-compare-grid rs-compare-grid-plain">${plain.join("")}</div>`;
+  }
   return (
-    `<div class="rs-preview rs-time-preview" data-rs-time-preview="${t}">` +
-    skySceneSvg(t) +
-    `<div class="rs-preview-text">${L(b[0], b[1])}</div></div>`
+    `<div class="rs-compare" data-rs-compare="${kind}">` +
+    `<div class="rs-compare-dialog" role="dialog" aria-modal="true" aria-label="${esc(title)}">` +
+    `<div class="rs-compare-head"><div><div class="rs-compare-title">${title}</div><div class="rs-compare-sub">${sub}</div></div>` +
+    `<button type="button" class="rs-compare-close" data-rs="compare-close" aria-label="${esc(close)}" title="${esc(close)}">✕</button></div>` +
+    body +
+    `<div class="rs-compare-foot">${L("Klicka på ett alternativ för att välja det.", "Click an option to choose it.")}</div>` +
+    `</div></div>`
   );
 }
 
@@ -249,6 +214,7 @@ export class RoundSettingsScreen {
   private courseId = "";
   private courseName = "";
   private hasRange = false;
+  private compare: CompareKind | null = null;
 
   constructor(parent: HTMLElement, callbacks: RoundSettingsCallbacks) {
     this.callbacks = callbacks;
@@ -261,6 +227,11 @@ export class RoundSettingsScreen {
     for (const ev of ["pointerdown", "mousedown", "touchstart"]) root.addEventListener(ev, (e) => e.stopPropagation());
     root.addEventListener("click", (e) => {
       e.stopPropagation();
+      if ((e.target as HTMLElement).classList.contains("rs-compare")) {
+        this.compare = null;
+        this.render();
+        return;
+      }
       const el = (e.target as HTMLElement).closest<HTMLElement>("[data-rs]");
       if (el) this.act(el.dataset.rs ?? "");
     });
@@ -290,6 +261,11 @@ export class RoundSettingsScreen {
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopImmediatePropagation();
+          if (this.compare) {
+            this.compare = null;
+            this.render();
+            return;
+          }
           this.close();
         } else if (e.key === "Enter" && !typing) {
           e.preventDefault();
@@ -340,6 +316,7 @@ export class RoundSettingsScreen {
     this.root.style.setProperty("--course-accent", course.accent ?? "#1d8cf8");
     this.swingKey = null;
     this.open_ = true;
+    this.compare = null;
     this.root.classList.remove("hidden");
     this.render();
   }
@@ -347,6 +324,7 @@ export class RoundSettingsScreen {
   close(): void {
     if (!this.open_) return;
     this.open_ = false;
+    this.compare = null;
     this.root.classList.add("hidden");
     this.callbacks.onClose();
   }
@@ -470,6 +448,13 @@ export class RoundSettingsScreen {
         break;
       case "gimme":
         setGolfLaunchOptions({ gimmeDistanceM: (val === "none" ? -1 : Number(val)) as GimmeDistanceM });
+        this.compare = null;
+        break;
+      case "compare":
+        this.compare = val === "time" || val === "gimme" ? val : null;
+        break;
+      case "compare-close":
+        this.compare = null;
         break;
       case "mull":
         setRoundSetup({ mulligans: val === "1" });
@@ -485,6 +470,7 @@ export class RoundSettingsScreen {
         break;
       case "time":
         setRoundSetup({ timeOfDay: val as TimeOfDay, timeOfDayPicked: true });
+        this.compare = null;
         break;
       case "wind":
         setGolfLaunchOptions({ windMode: val as WindMode });
@@ -605,11 +591,10 @@ export class RoundSettingsScreen {
         formatPreviewHtml(setup.format) +
         row(L("Starthål", "Starting hole"), `<select class="rs-select" data-rs-start>${holeOpts}</select>`) +
         row(
-          L("Gimme", "Gimme"),
+          `${L("Gimme", "Gimme")}${compareButtonHtml("gimme")}`,
           seg("gimme", [0, 1.5, 2, 3].map((g) => ({ v: String(g), label: g === 0 ? L("Av", "Off") : String(g).replace(".", L(",", ".")) + " m" })).concat([{ v: "none", label: L("Ingen puttning", "No putting") }]), o.gimmeDistanceM < 0 ? "none" : String(o.gimmeDistanceM), "rs-seg-wrap rs-seg-gimme"),
           L("så nära flaggan räknas bollen som i hål", "this close to the flag the ball counts as holed"),
         ) +
-        gimmePreviewHtml(o.gimmeDistanceM) +
         row(L("Mulligans", "Mulligans"), seg("mull", [{ v: "1", label: L("På", "On") }, { v: "0", label: L("Av", "Off") }], setup.mulligans ? "1" : "0")) +
         row(
           L("Max slag per hål", "Concede"),
@@ -630,11 +615,10 @@ export class RoundSettingsScreen {
           ], look, "rs-seg-small rs-seg-wrap"),
         ) +
         row(
-          L("Tid på dagen", "Time of day"),
+          `${L("Tid på dagen", "Time of day")}${compareButtonHtml("time")}`,
           seg("time", TIMES_OF_DAY.map((t) => ({ v: t, label: t === "day" ? L("På dagen", "Day") : t === "morning" ? L("Morgon", "Morning") : t === "afternoon" ? L("Eftermiddag", "Afternoon") : L("Gyllene kväll", "Golden hour") })), setup.timeOfDay, "rs-seg-small rs-seg-grid2"),
           L("gäller Sommar och Höst", "applies to Summer and Autumn"),
         ) +
-        timePreviewHtml(setup.timeOfDay) +
         row(L("Vind", "Wind"), seg("wind", [{ v: "calm", label: L("Lugnt", "Calm") }, { v: "breeze", label: L("Bris", "Breeze") }, { v: "windy", label: L("Blåsigt", "Windy") }], o.windMode)) +
         row(
           L("Karaktärer", "Characters"),
@@ -675,7 +659,8 @@ export class RoundSettingsScreen {
       `<div class="rs-body rs-body-${this.tab}">${body}</div>` +
       `<div class="rs-foot"><div class="rs-foot-note">${L("Inställningarna sparas till nästa runda.", "Settings are kept for the next round.")}</div>` +
       (this.hasRange || this.callbacks.onRange ? `<button type="button" class="rs-range" data-rs="range">${L("TILL RANGEN", "HEAD TO THE RANGE")}</button>` : "") +
-      `<button type="button" class="rs-play" data-rs="play" data-rs-play>▶ ${L("SPELA", "PLAY")} ${esc(this.courseName.toUpperCase())}</button></div>`;
+      `<button type="button" class="rs-play" data-rs="play" data-rs-play>▶ ${L("SPELA", "PLAY")} ${esc(this.courseName.toUpperCase())}</button></div>` +
+      (this.compare ? compareModalHtml(this.compare, setup.timeOfDay, o.gimmeDistanceM) : "");
     if (prevName !== undefined) this.root.querySelector<HTMLInputElement>(`[data-rs-name="${prevName}"]`)?.focus();
     if (this.swingKey !== null) this.applySwingFocus();
   }
