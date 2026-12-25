@@ -12,7 +12,33 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 //     -> subtle bloom
 //     -> light sharpening + filmic tone mapping + neutral camera grade (white balance, contrast,
 //        vignette, grain)
+//     -> screen markers (the pin's distance board) over the finished picture
 // ============================================================================
+
+/**
+ * Layer of the screen markers. The scene's camera does not see it: a marker is drawn after the
+ * picture is finished (see realisticOverlays).
+ */
+export const REALISTIC_OVERLAY_LAYER = 3;
+
+/**
+ * Markers on the screen that are not things on the course (the pin's distance board). They are
+ * drawn over the finished picture, at the screen's own resolution: in the scene a board 500 m off
+ * stood behind 500 m of haze, under the clouds' shade and the camera's exposure, and could not be
+ * read. A marker is on REALISTIC_OVERLAY_LAYER only, and is drawn while it is shown in the scene
+ * being rendered.
+ */
+export const realisticOverlays = new Set<THREE.Object3D>();
+
+function shownIn(object: THREE.Object3D, scene: THREE.Scene): boolean {
+  let o: THREE.Object3D | null = object;
+  while (o) {
+    if (!o.visible) return false;
+    if (o === scene) return true;
+    o = o.parent;
+  }
+  return false;
+}
 
 export type RealisticFrameSettings = {
   sunDir: THREE.Vector3;
@@ -575,6 +601,15 @@ export class RealisticRenderPipeline {
     this.quad.material = this.finalMat;
     renderer.setRenderTarget(prevTarget);
     this.quad.render(renderer);
+
+    // 7. Screen markers, over the finished picture
+    if (realisticOverlays.size > 0) {
+      const mask = camera.layers.mask;
+      camera.layers.set(REALISTIC_OVERLAY_LAYER);
+      renderer.autoClear = false;
+      for (const marker of realisticOverlays) if (shownIn(marker, scene)) renderer.render(marker, camera);
+      camera.layers.mask = mask;
+    }
     renderer.autoClear = prevAutoClear;
   }
 

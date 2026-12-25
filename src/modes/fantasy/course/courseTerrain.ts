@@ -11,7 +11,8 @@ import { buildRealisticTeeDetails } from "./realistic/teeDetails";
 import { buildRealisticCourseFurniture } from "./realistic/courseFurniture";
 import { buildRealisticFallingLeaves } from "./realistic/fallingLeaves";
 import { buildRealisticReeds } from "./realistic/reeds";
-import { buildRealisticWater, REALISTIC_NO_REFLECT_LAYER, type RealisticWaterHandle } from "./realistic/water";
+import { buildRealisticWater, type RealisticWaterHandle } from "./realistic/water";
+import { REALISTIC_OVERLAY_LAYER, realisticOverlays } from "./realistic/renderPipeline";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import {
@@ -964,7 +965,8 @@ export type BuiltCourseTerrain = {
   terrainMesh: THREE.Mesh;
   waterMesh: THREE.Mesh | null;
   flagPennant: THREE.Mesh;
-  updateBeacon(distanceM: number, elevDeltaM: number, cameraDist?: number): void;
+  /** The pin's distance board: metres to the pin and its height over the ball. */
+  updateBeacon(distanceM: number, elevDeltaM: number): void;
   update(t: number, windDirRad?: number, windSpeedMs?: number): void;
   dispose(): void;
 };
@@ -1794,6 +1796,43 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   if (flagTex) disposables.push(flagTex);
 
   // GSPro-Style Floating Yardage & Elevation Beacon above the Pin
+  // (the board's height as a part of the picture's; the card is the upper half of it)
+  const BEACON_SCREEN_HEIGHT = 0.13;
+  // (where its pointer's tip is on the flagstick, in metres over the green: just over the stick,
+  //  and no lower than this when it has to come down into view)
+  const BEACON_TOP_M = poleHeight + 0.75;
+  const BEACON_LOWEST_M = 1.5;
+  // (the card's top stays this far under the picture's top edge, as a part of the picture's height:
+  //  clear of the buttons along the top)
+  const BEACON_HEADROOM = 0.11;
+  const stickFoot = new THREE.Vector4();
+  const stickUp = new THREE.Vector4();
+  const viewProjection = new THREE.Matrix4();
+  /** Sizes and places the board for the camera about to draw it (every frame, and for every camera). */
+  const placeBeacon = (board: THREE.Sprite, camera: THREE.Camera) => {
+    const cam = camera as THREE.PerspectiveCamera;
+    if (!cam.isPerspectiveCamera) return;
+    // (not size-attenuated: a scale of 1 is a metre at a metre from the eye)
+    const h = BEACON_SCREEN_HEIGHT * 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) * 0.5);
+    board.scale.set(h * 0.8, h, 1);
+    // The stick in clip space: its foot, and what a metre up it adds. The height on the stick whose
+    // place in the picture leaves room for the board above it is where the two meet.
+    viewProjection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(pinGroup.matrixWorld);
+    stickFoot.set(0, 0, 0, 1).applyMatrix4(viewProjection);
+    stickUp.set(0, 1, 0, 0).applyMatrix4(viewProjection);
+    const highest = 1 - 2 * BEACON_HEADROOM - 2 * BEACON_SCREEN_HEIGHT;
+    let at = BEACON_TOP_M;
+    const topW = stickFoot.w + at * stickUp.w;
+    if (topW <= 0 || (stickFoot.y + at * stickUp.y) / topW > highest) {
+      const rise = stickUp.y - highest * stickUp.w;
+      at = rise > 1e-6 ? (highest * stickFoot.w - stickFoot.y) / rise : BEACON_LOWEST_M;
+      at = Math.min(BEACON_TOP_M, Math.max(BEACON_LOWEST_M, at));
+    }
+    board.position.y = at;
+    board.updateMatrix();
+    board.matrixWorld.multiplyMatrices(pinGroup.matrixWorld, board.matrix);
+  };
+
   let beaconCanvas: HTMLCanvasElement | null = null;
   let beaconTex: THREE.CanvasTexture | null = null;
   let beaconSprite: THREE.Sprite | null = null;
@@ -1819,26 +1858,41 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     beaconTex = new THREE.CanvasTexture(beaconCanvas);
     beaconTex.colorSpace = THREE.SRGBColorSpace;
     beaconTex.needsUpdate = true;
+    // The distance board is a marker on the screen, not a thing on the course. It is the same size
+    // on the screen however far off the pin is (it was a board of at most 17.5 m, and from a par
+    // five's tee a speck over the green), and is neither fogged nor tone mapped. Its pointer's tip
+    // is just over the flagstick; near the pin, where that is above the picture, the board comes
+    // down the stick as far as keeps its card in view (see placeBeacon).
     const beaconMat = new THREE.SpriteMaterial({
       map: beaconTex,
       transparent: true,
       depthTest: false,
       depthWrite: false,
+      sizeAttenuation: false,
+      fog: false,
+      toneMapped: false,
     });
     beaconSprite = new THREE.Sprite(beaconMat);
     beaconSprite.renderOrder = 25;
-    // (the distance board is a marker on the screen, not a thing on the course: the pond does not mirror it)
-    if (realisticGround) beaconSprite.layers.set(REALISTIC_NO_REFLECT_LAYER);
-    beaconSprite.position.set(0, poleHeight + 6.2, 0);
-    const baseScale = Math.max(4.5, Math.min(18, initDist * 0.105));
-    beaconSprite.scale.set(baseScale * 0.8, baseScale, 1);
+    // (its size in the scene is a few centimetres at a metre: not to be culled by that)
+    beaconSprite.frustumCulled = false;
+    beaconSprite.center.set(0.5, 0);
+    beaconSprite.position.set(0, BEACON_TOP_M, 0);
+    const board = beaconSprite;
+    board.onBeforeRender = (_renderer, _scene, camera) => placeBeacon(board, camera);
+    if (realisticGround) {
+      // (drawn over the finished picture: behind no haze, and the pond does not mirror it)
+      board.layers.set(REALISTIC_OVERLAY_LAYER);
+      realisticOverlays.add(board);
+      disposables.push({ dispose: () => realisticOverlays.delete(board) });
+    }
     pinGroup.add(beaconSprite);
     disposables.push(beaconTex, beaconMat);
   }
 
   let lastBeaconDist = -1;
   let lastBeaconElev = -999;
-  const updateBeacon = (distanceM: number, elevDeltaM: number, cameraDist?: number) => {
+  const updateBeacon = (distanceM: number, elevDeltaM: number) => {
     if (!beaconSprite) return;
     if (distanceM < 3.5) {
       beaconSprite.visible = false;
@@ -1853,10 +1907,6 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       drawGsproBeaconCanvas(beaconCanvas, dRound, eRound, beaconAccent);
       beaconTex.needsUpdate = true;
     }
-    const viewDist = cameraDist ?? distanceM;
-    const h = Math.max(3.4, Math.min(17.5, viewDist * 0.108));
-    beaconSprite.scale.set(h * 0.8, h, 1);
-    beaconSprite.position.y = poleHeight + h * 0.54 + 0.75;
   };
 
   // Optional bridge across fairway water hazard
