@@ -9,7 +9,7 @@
     "dev": "vite",
     "observe": "node --experimental-strip-types server/observer.ts",
     "test:replay": "node --experimental-strip-types server/replayTest.ts",
-    "test:physics": "node --experimental-strip-types server/physicsTest.ts",
+    "test:physics": "node --experimental-strip-types server/physicsTest.ts && node server/puttingTest.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test:flow": "node --experimental-strip-types server/flowTest.mjs && node --experimental-strip-types server/menuTest.mjs",

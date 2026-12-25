@@ -46,6 +46,17 @@ export type CourseTelemetry = {
   slopeRightDeg?: number;
 };
 
+/** The putt at hand, for the read-out of the putting view. */
+export type PuttInfo = {
+  distanceM: number;
+  /** The cup's height above the ball (m). */
+  elevM: number;
+  /** The length the putt plays on level green (m). */
+  playsLikeM: number;
+  /** Where to aim: metres right of the cup (negative: left). Left out for a player who is given no read. */
+  aimOffsetM?: number;
+};
+
 export type ShotTelemetryData = {
   carryM: number;
   carryRawM?: number;
@@ -91,6 +102,8 @@ export type FantasyHudCallbacks = {
   onSetRoundOption?: (patch: RoundOptionPatch) => void;
   /** Start / stop the hole flyover (also bound to the O key). */
   onFlyover?: () => void;
+  /** Show / hide the grid on the green in the putting view (the G key). */
+  onToggleGreenGrid?: () => void;
   onBallAction?: (action: BallAction) => void;
   onSetBallDynamics?: (patch: Partial<BallDynamics>) => void;
 };
@@ -221,6 +234,19 @@ const BASE_CSS = [
   ".fg-bl-val{font-size:18px;font-weight:800;color:#ffffff;line-height:1.05;letter-spacing:0.02em;}",
   ".fg-bl-lbl{font-size:9px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:rgba(203,213,225,0.82);}",
 
+  // ── PUTTING READ-OUT: beside the club box while the ball is on the green ──
+  ".fg-putt{position:fixed;left:114px;bottom:48px;display:none;align-items:stretch;background:rgba(22,34,46,0.84);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 6px 20px rgba(0,0,0,0.38);pointer-events:none;z-index:20;overflow:hidden;}",
+  ".fg-putt.show{display:flex;}",
+  ".fg-putt-head{display:flex;align-items:center;justify-content:center;padding:0 9px;background:var(--fg-accent,#1e88e5);color:#ffffff;font-size:11px;font-weight:800;letter-spacing:0.1em;writing-mode:vertical-rl;transform:rotate(180deg);}",
+  ".fg-putt-tile{min-width:86px;height:54px;padding:4px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-right:1px solid rgba(255,255,255,0.13);}",
+  ".fg-putt-tile:last-child{border-right:none;}",
+  ".fg-putt-val{font-size:18px;font-weight:800;color:#ffffff;line-height:1.05;white-space:nowrap;}",
+  ".fg-putt-lbl{font-size:9px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:rgba(203,213,225,0.82);white-space:nowrap;}",
+  ".fg-putt-tile.up .fg-putt-val{color:#fca5a5;}",
+  ".fg-putt-tile.down .fg-putt-val{color:#93c5fd;}",
+  ".fg-putt-tile.aim .fg-putt-val{color:#67e8f9;}",
+  "@media(max-height:550px),(max-width:1180px){.fg-putt-tile{min-width:62px;height:44px;padding:2px 6px}.fg-putt-val{font-size:15px}.fg-putt-lbl{font-size:7.5px}.fg-putt-head{padding:0 6px}}",
+
   // ── BOTTOM-CENTER: Translucent Circular Aim Arrows (< >) ──
   ".fg-aim-arrows{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:114px;pointer-events:none;z-index:21;}",
   ".fg-aim-btn{all:unset;pointer-events:auto;cursor:pointer;width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#ffffff;background:rgba(22,34,46,0.62);border:1px solid rgba(255,255,255,0.20);box-shadow:0 4px 14px rgba(0,0,0,0.32);transition:background 120ms ease,transform 100ms ease;}",
@@ -303,6 +329,11 @@ function ensureStyle(): void {
   document.head.appendChild(style);
 }
 
+/** A length in metres to the decimetre, with the decimal mark of the language. */
+function metres(m: number): string {
+  return L(m.toFixed(1).replace(".", ","), m.toFixed(1));
+}
+
 function compassDirection(rad: number): string {
   const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   const deg = (((rad * 180) / Math.PI) % 360 + 360) % 360;
@@ -372,6 +403,8 @@ export class FantasyHud {
   private lastTelemetry: CourseTelemetry | null = null;
   private lastShot: ShotTelemetryData | null = null;
   private lastWind: { wind: GolfWindState; aimHeading: number } | null = null;
+  private lastPutt: PuttInfo | null = null;
+  private puttEl: HTMLDivElement | null = null;
   private pickerPage = 0;
   private turnTimer: number | null = null;
   private calloutTimer: number | null = null;
@@ -393,6 +426,7 @@ export class FantasyHud {
       if (this.lastTelemetry) this.setCourseTelemetry(this.lastTelemetry);
       if (this.lastWind) this.setWind(this.lastWind.wind, this.lastWind.aimHeading);
       this.renderTelemetryColumns(this.lastShot);
+      this.setPutting(this.lastPutt);
       this.syncMenuLabels();
     });
   }
@@ -650,6 +684,13 @@ export class FantasyHud {
           const el = e.target as HTMLElement | null;
           if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
           this.callbacks.onFlyover();
+          e.stopPropagation();
+          return;
+        }
+        if ((e.key === "g" || e.key === "G") && !e.metaKey && !e.ctrlKey && !e.altKey && this.callbacks.onToggleGreenGrid) {
+          const el = e.target as HTMLElement | null;
+          if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+          this.callbacks.onToggleGreenGrid();
           e.stopPropagation();
           return;
         }
@@ -976,6 +1017,13 @@ export class FantasyHud {
     this.clubLblEl = clubLblEl;
     this.handValEl = handValEl;
     root.appendChild(bottomLeft);
+
+    // ── 7b. The putting read-out, beside the club box (shown while the ball is on the green) ──
+    const puttEl = document.createElement("div");
+    puttEl.className = "fg-putt";
+    puttEl.dataset.fgPutt = "1";
+    this.puttEl = puttEl;
+    root.appendChild(puttEl);
 
     // ── 8. BOTTOM-CENTER: Translucent Circular Aim Arrows (< >) ──
     const aimArrows = document.createElement("div");
@@ -1367,7 +1415,9 @@ export class FantasyHud {
     if (this.holeParEl) this.holeParEl.textContent = `PAR ${info.par}`;
     if (this.holeDistEl) {
       const pl = info.playsLikeM !== undefined ? Math.round(info.playsLikeM) : dist;
-      this.holeDistEl.textContent = pl !== dist ? `${dist} M (${pl}M)` : `${dist} M`;
+      // (a putt is measured in decimetres; what it plays is in the putting read-out)
+      if ((info.lie === "green" || info.lie === "fringe") && info.distanceToPinM < 40) this.holeDistEl.textContent = `${metres(info.distanceToPinM)} M`;
+      else this.holeDistEl.textContent = pl !== dist ? `${dist} M (${pl}M)` : `${dist} M`;
     }
     if (this.clubValEl) {
       this.clubValEl.textContent = info.suggestedClub ?? "DR";
@@ -1378,6 +1428,48 @@ export class FantasyHud {
     }
     if (this.lastSession) {
       this.renderPlayerStrip(this.lastSession);
+    }
+  }
+
+  /**
+   * The putting read-out: how long the putt is, how much it climbs or falls, the length it plays,
+   * and (for a player who is given a read) where to aim. Null hides it.
+   */
+  setPutting(info: PuttInfo | null): void {
+    this.lastPutt = info;
+    const el = this.puttEl;
+    if (!el) return;
+    el.classList.toggle("show", info !== null);
+    if (!info) return;
+    el.replaceChildren();
+    const head = document.createElement("div");
+    head.className = "fg-putt-head";
+    head.textContent = "PUTT";
+    el.appendChild(head);
+    const tile = (value: string, label: string, cls = ""): void => {
+      const t = document.createElement("div");
+      t.className = "fg-putt-tile" + (cls ? " " + cls : "");
+      const v = document.createElement("div");
+      v.className = "fg-putt-val";
+      v.textContent = value;
+      const l = document.createElement("div");
+      l.className = "fg-putt-lbl";
+      l.textContent = label;
+      t.append(v, l);
+      el.appendChild(t);
+    };
+    tile(`${metres(info.distanceM)} m`, L("Avstånd", "Distance"));
+    const cm = Math.round(info.elevM * 100);
+    if (cm > 0) tile(`▲ ${cm} cm`, L("Uppför", "Uphill"), "up");
+    else if (cm < 0) tile(`▼ ${-cm} cm`, L("Nedför", "Downhill"), "down");
+    else tile("0 cm", L("Plant", "Level"));
+    tile(`${metres(info.playsLikeM)} m`, L("Spelas som", "Plays like"));
+    if (info.aimOffsetM !== undefined) {
+      const off = Math.abs(info.aimOffsetM);
+      const size = off >= 1 ? `${metres(off)} m` : `${Math.round(off * 100)} cm`;
+      if (off < 0.03) tile(L("Rakt", "Straight"), L("Sikta på hålet", "Aim at the cup"), "aim");
+      else if (info.aimOffsetM < 0) tile(`◀ ${size}`, L("Sikta vänster", "Aim left"), "aim");
+      else tile(`${size} ▶`, L("Sikta höger", "Aim right"), "aim");
     }
   }
 

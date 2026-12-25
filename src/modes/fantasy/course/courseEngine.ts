@@ -47,6 +47,8 @@ import { takeBall } from "../../../core/players";
 import { applySpecialBallToShot, specialBall, type SpecialBall } from "../../../core/specialBalls";
 import { buildCourseTerrain, CourseField, type BuiltCourseTerrain } from "./courseTerrain";
 import { COURSE_PALETTES, getEffectivePalette, onlyLookOf, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
+import { planeMeshGround, PuttingGrid } from "./puttingGrid";
+import { puttPaceMs, puttPlaysLikeM, readPutt, surveyGreen, type GreenSurvey, type PuttRead } from "./puttingRead";
 
 export type FantasyCourseConfig = {
   id: CourseThemeId;
@@ -105,6 +107,8 @@ export class FantasyCourseMode implements GameMode {
   private shotDropped = false;
   /** The shot being played is one aimed at a spot (see shootAt). */
   private exactShot = false;
+  /** The shot in flight is a putt: it rolls from the first centimetre. */
+  private shotPutt = false;
   /** Frame time not yet turned into steps of the flight. */
   private flightStepLeft = 0;
   private shotLaunchDirDeg = 0;
@@ -142,6 +146,20 @@ export class FantasyCourseMode implements GameMode {
   private readonly trailPts: THREE.Vector3[] = [];
   private readonly aimLine: THREE.Line;
   private readonly aimChevronMesh: THREE.Mesh;
+  /**
+   * The putting view (as in GSPro): with the ball on the green the camera comes down behind it, a
+   * grid lies on the green with beads running the way it falls, and the putt's length, climb and
+   * line are read out. The green is surveyed the first time a ball lies on it (puttingRead.ts).
+   */
+  private readonly puttGrid = new PuttingGrid();
+  private greenSurvey: GreenSurvey | null = null;
+  /** The look's terrain the grid lies on: each look draws the ground with a mesh of its own. */
+  private puttGridOn: BuiltCourseTerrain | null = null;
+  private putting = false;
+  /** The read of the putt at hand, for the players who are given one (not on the Pro level). */
+  private puttRead: PuttRead | null = null;
+  /** The grid can be switched off (key G); the putting camera and the read-out stay. */
+  private greenGridOn = true;
 
   private session: FantasySession;
   private field: CourseField;
@@ -333,6 +351,7 @@ export class FantasyCourseMode implements GameMode {
     this.aimLine = new THREE.Line(aimGeo, aimMat);
     this.aimLine.frustumCulled = false;
     this.scene.add(this.aimLine);
+    this.scene.add(this.puttGrid.group);
 
     this.session = createFantasySession(1, cfg.holes.length);
     this.field = new CourseField(cfg.holes[0], cfg.id);
@@ -370,6 +389,7 @@ export class FantasyCourseMode implements GameMode {
       onSetCameraView: (view) => this.setCameraView(view),
       onSetRoundOption: (patch) => this.setRoundOption(patch),
       onFlyover: () => this.toggleFlyover(),
+      onToggleGreenGrid: () => this.toggleGreenGrid(),
       onBallAction: (action) => this.ballAction(action),
       onSetBallDynamics: (patch) => setBallDynamics(patch),
     });
@@ -640,6 +660,8 @@ export class FantasyCourseMode implements GameMode {
     this.dropAllLooks();
 
     this.field = new CourseField(hole, this.cfg.id);
+    this.greenSurvey = null;
+    this.puttGrid.setGreen(null);
     this.fitFogToHole();
     const launchOpts = getGolfLaunchOptions();
     this.wind = generateHoleWind(launchOpts.windMode, idx + 1);
@@ -770,7 +792,10 @@ export class FantasyCourseMode implements GameMode {
     if (!this.forwardTees.parent) this.scene.add(this.forwardTees);
     const [tx, tz] = this.field.hole.teePos;
     const placed: THREE.Vector3[] = [];
-    for (const { pos } of this.playerLies) {
+    // (where each player tees off, not where their ball lies now: the markers are set out again
+    //  when the look is changed in the middle of a hole, and stood beside the balls on the green)
+    for (let i = 0; i < this.playerLies.length; i++) {
+      const pos = this.teeSpotFor(i);
       if (Math.hypot(pos.x - tx, pos.z - tz) < 6 || placed.some(p => p.distanceTo(pos) < 5)) continue;
       placed.push(pos);
       const heading = this.computeAutoAimHeading(pos.x, pos.z, true);
@@ -854,7 +879,11 @@ export class FantasyCourseMode implements GameMode {
     this.ballMesh.position.copy(this.ballPos);
 
     this.aimTarget = null;
-    this.aimHeading = this.computeAutoAimHeading(this.ballPos.x, this.ballPos.z, lie.strokes === 0);
+    this.syncPutting();
+    // (on the family rules a putt is lined up on its read: struck straight at the right pace, it goes in)
+    this.aimHeading = this.putting && this.puttRead && this.kidsRules()
+      ? this.puttRead.heading
+      : this.computeAutoAimHeading(this.ballPos.x, this.ballPos.z, lie.strokes === 0);
     this.freeCam.ref = this.aimHeading;
     this.syncAimChevrons();
     this.updateAimLine();
@@ -884,6 +913,10 @@ export class FantasyCourseMode implements GameMode {
       { back: 16.0, up: 10.5, minGround: 8.5, lookMult: 0.65 },
       { back: 5.8, up: 2.25, minGround: 1.9, lookMult: 0.35 },
     ];
+    if (this.putting && this.cameraPresetIdx !== 1) {
+      this.syncPuttingCamera(dirX, dirZ);
+      return;
+    }
     const atTee = this.cameraPresetIdx === 0 && this.getActiveLie().strokes === 0;
     if (atTee) presets[0] = { back: 13, up: 5.7, minGround: 3.2, lookMult: 0.38 };
     let preset = presets[this.cameraPresetIdx % presets.length] ?? presets[0];
@@ -923,6 +956,73 @@ export class FantasyCourseMode implements GameMode {
     const pitch = Math.atan2(camY - this.ballPos.y, back);
     const sight = camY - (back + lookDist) * Math.tan(pitch - (atTee ? 0.285 : 0.235));
     this.camLookAt.set(lookX, this.cameraPresetIdx === 0 ? sight : Math.min(lookY, sight), lookZ);
+  }
+
+  /**
+   * The putting view: the camera low behind the ball, nearer for a short putt and further back and
+   * higher for a long one, looking down the line of aim with the ball low in the picture and the
+   * cup above the middle. (The high view keeps its own: from above is another way to read a green.)
+   */
+  private syncPuttingCamera(dirX: number, dirZ: number): void {
+    const [pinX, pinZ] = this.field.pinPos;
+    const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
+    const wantBack = Math.min(6.5, Math.max(2.8, 2.4 + dist * 0.2));
+    const up = Math.min(3.2, Math.max(1.3, 1.15 + dist * 0.1));
+    const back = this.clearCameraBack(dirX, dirZ, wantBack);
+    const camX = this.ballPos.x - dirX * back;
+    const camZ = this.ballPos.z - dirZ * back;
+    const ballY = this.ballPos.y - BALL_CARRY_M;
+    const camY = Math.max(ballY + up * (back / wantBack), Math.max(this.field.waterLevel, this.field.sampleHeight(camX, camZ)) + 0.9);
+    this.camTargetPos.set(camX, camY, camZ);
+    const pinY = this.field.sampleHeight(pinX, pinZ);
+    // (how far ahead the cup is along the aim: the aim can be turned off it)
+    const ahead = Math.max(1.5, (pinX - this.ballPos.x) * dirX + (pinZ - this.ballPos.z) * dirZ);
+    const toBall = Math.atan2(camY - ballY, back);
+    const toCup = Math.atan2(camY - pinY, back + ahead);
+    const pitch = toCup + (toBall - toCup) * 0.4;
+    const reach = back + ahead * 0.6;
+    this.camLookAt.set(this.ballPos.x + dirX * ahead * 0.6, camY - reach * Math.tan(pitch), this.ballPos.z + dirZ * ahead * 0.6);
+  }
+
+  /**
+   * Whether the ball at hand is to be putted, and everything that follows from it: the green is
+   * surveyed (once a hole), the grid is shown, the putt is read and its figures go to the HUD.
+   * Called whenever a ball is put down for a player.
+   */
+  private syncPutting(): void {
+    const lie = this.getActiveLie();
+    const surf: CourseSurface = lie.strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+    this.putting = !lie.holed && !this.session.roundFinished && (surf === "green" || surf === "fringe");
+    this.puttRead = null;
+    (this.aimLine.material as THREE.LineDashedMaterial).scale = this.putting ? 4 : 1;
+    if (!this.putting) {
+      this.puttGrid.show(false);
+      this.puttGrid.setPath(null);
+      this.hud.setPutting(null);
+      return;
+    }
+    if (!this.greenSurvey) {
+      this.greenSurvey = surveyGreen(this.field);
+      this.puttGridOn = this.builtTerrain;
+      this.puttGrid.setGreen(this.greenSurvey, this.builtTerrain ? planeMeshGround(this.builtTerrain.terrainMesh) : null);
+    }
+    const [pinX, pinZ] = this.field.pinPos;
+    const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
+    const elev = this.field.sampleHeight(pinX, pinZ) - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
+    const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity];
+    // The grid and the figures are for everyone. The read is help: none on the Pro level, where to
+    // aim from the club player's level, and the line drawn on the green on the family rules.
+    const level = playerAssistLevel(this.session.activePlayerIndex);
+    this.puttRead = level >= 2 ? readPutt(this.greenSurvey, this.ballPos.x, this.ballPos.z, gravity) : null;
+    this.puttGrid.setPath(level >= 3 && this.puttRead ? this.puttRead.path : null);
+    this.puttGrid.show(this.greenGridOn);
+    this.hud.setPutting({ distanceM: dist, elevM: elev, playsLikeM: puttPlaysLikeM(dist, elev), aimOffsetM: this.puttRead?.aimOffsetM });
+  }
+
+  private toggleGreenGrid(): void {
+    this.greenGridOn = !this.greenGridOn;
+    this.puttGrid.show(this.putting && this.greenGridOn);
+    this.hud.showCallout(this.greenGridOn ? "Greenrutnät på (G)" : "Greenrutnät av (G)", this.greenGridOn ? "Green grid on (G)" : "Green grid off (G)");
   }
 
   /** Whether a spot is under the trees: one standing right by it, or a few close round it. */
@@ -978,7 +1078,8 @@ export class FantasyCourseMode implements GameMode {
   private nudgeAim(dir: -1 | 1): void {
     if (this.inFlight) return;
     this.aimTarget = null;
-    this.aimHeading += dir * ((2.5 * Math.PI) / 180);
+    // (a putt is lined up in half degrees: 5 cm at the cup of a six-metre putt)
+    this.aimHeading += dir * (((this.putting ? 0.5 : 2.5) * Math.PI) / 180);
     this.updateAimLine();
     this.syncCameraToAim();
     this.updateTelemetry();
@@ -1152,11 +1253,15 @@ export class FantasyCourseMode implements GameMode {
     const dirX = Math.sin(this.aimHeading);
     const dirZ = -Math.cos(this.aimHeading);
     const pts: THREE.Vector3[] = [];
+    // (for a putt: from the ball to a metre and a half past the cup, low on the green)
+    const toPin = Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z);
+    const first = this.putting ? 0.35 : 1.5;
+    const gap = this.putting ? Math.max(0.2, (toPin + 1.5 - first) / (AIM_LINE_POINTS - 1)) : 2.2;
     for (let i = 0; i < AIM_LINE_POINTS; i++) {
-      const d = 1.5 + i * 2.2;
+      const d = first + i * gap;
       const ax = this.ballPos.x + dirX * d;
       const az = this.ballPos.z + dirZ * d;
-      const ay = this.field.sampleHeight(ax, az) + 0.24;
+      const ay = this.field.sampleHeight(ax, az) + (this.putting ? 0.07 : 0.24);
       pts.push(new THREE.Vector3(ax, ay, az));
     }
     this.aimLine.geometry.setFromPoints(pts);
@@ -1172,6 +1277,8 @@ export class FantasyCourseMode implements GameMode {
       const groundY = this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
       this.aimChevronMesh.position.set(this.ballPos.x, groundY + 0.045, this.ballPos.z);
       this.aimChevronMesh.rotation.y = -this.aimHeading;
+      // (sized for a view from eight metres back; the putting view stands close)
+      this.aimChevronMesh.scale.setScalar(this.putting ? 0.4 : 1);
     }
   }
 
@@ -1313,14 +1420,19 @@ export class FantasyCourseMode implements GameMode {
     const lieFactor = this.getLieCarryFactor(surface, kids);
     // (real flight: the measured ball speed is what flies; the family rules keep their gentle lift)
     const speedBoost = (kids ? 1.15 : 1.0) * lieFactor;
-    const spd = Math.max(exact ? 0.4 : 5.5, launch.ballSpeedMs * speedBoost);
-    const spinLieFactor = surface === "bunker" ? 0.65 : surface === "rough" ? 0.80 : surface === "semi" ? 0.90 : surface === "fringe" ? 0.95 : 1.0;
-    const backspinRpm = Math.round(launch.backspinRpm * spinLieFactor);
-    const sidespinRpm = Math.round(launch.sidespinRpm * spinLieFactor);
     // A putt rolls: on the green a ball struck along the ground stays on the ground. Elsewhere the
     // family rules still get every shot airborne; with real flight an adult's thin shot runs low.
     const onGreen = surface === "green" || surface === "fringe";
     const putt = onGreen && launch.launchAngle < 0.09;
+    // No shot leaves slower than 5.5 m/s, so a child's tap goes somewhere. A putt is the exception:
+    // 5.5 m/s runs 27 m on a green (every putt on line dropped, every other one left the green), so a
+    // putt rolls at the pace it was struck with. On the family rules it is given at least the pace
+    // that reaches the cup: the line is still the player's to find.
+    const slowest = exact ? 0.4 : !putt ? 5.5 : kids ? Math.min(5.5, this.puttPaceToCup()) : 0.4;
+    const spd = Math.max(slowest, launch.ballSpeedMs * speedBoost);
+    const spinLieFactor = surface === "bunker" ? 0.65 : surface === "rough" ? 0.80 : surface === "semi" ? 0.90 : surface === "fringe" ? 0.95 : 1.0;
+    const backspinRpm = Math.round(launch.backspinRpm * spinLieFactor);
+    const sidespinRpm = Math.round(launch.sidespinRpm * spinLieFactor);
     const elev = putt ? Math.max(0, launch.launchAngle) : Math.max(kids ? 0.24 : 0.035, launch.launchAngle);
     const horiz = Math.cos(elev) * spd;
     const localVx = Math.sin(launch.direction) * horiz;
@@ -1340,7 +1452,17 @@ export class FantasyCourseMode implements GameMode {
     } else {
       spinFromLaunch(vel, backspinRpm, sidespinRpm, spin);
     }
-    return { assist, launch, surface, lieFactor, backspinRpm, sidespinRpm, vel, spin };
+    return { assist, launch, surface, lieFactor, backspinRpm, sidespinRpm, vel, spin, putt };
+  }
+
+  /** The pace (m/s) that takes a putt from where the ball lies to the cup: the read's, or level ground's for the length it plays. */
+  private puttPaceToCup(): number {
+    if (this.puttRead) return this.puttRead.speedMs;
+    const [pinX, pinZ] = this.field.pinPos;
+    const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
+    const elev = this.field.sampleHeight(pinX, pinZ) - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
+    const gravity = BASE_GRAVITY * (this.cfg.gravityScale ?? 1.0) * GRAVITY_SCALE[getBallDynamics().gravity];
+    return puttPaceMs(puttPlaysLikeM(dist, elev) + 0.3, gravity);
   }
 
   /**
@@ -1540,6 +1662,7 @@ export class FantasyCourseMode implements GameMode {
     const lieFactor = prep.lieFactor;
     this.shotStartPos.copy(this.ballPos);
     this.shotStartSurface = currentSurf;
+    this.shotPutt = prep.putt;
     this.shotDropped = false;
     this.hud.hideCommentary();
     this.shotLaunchDirDeg = (launch.direction * 180) / Math.PI;
@@ -1580,6 +1703,8 @@ export class FantasyCourseMode implements GameMode {
     this.waterSkips = 0;
     this.shotBonusPoints = 0;
     this.aimLine.visible = false;
+    // (the line drawn on the green was the read of the putt now on its way)
+    this.puttGrid.setPath(null);
     this.trailPts.length = 0;
     this.trailPts.push(this.ballPos.clone());
     this.trailLine.visible = false;
@@ -1764,6 +1889,13 @@ export class FantasyCourseMode implements GameMode {
     }
     this.builtFoliage?.update(this.elapsed);
     this.blades.update(this.elapsed);
+    if (this.greenSurvey && this.builtTerrain && this.puttGridOn !== this.builtTerrain) {
+      // (another look is on screen: its ground is drawn with another mesh)
+      this.puttGridOn = this.builtTerrain;
+      this.puttGrid.drape(planeMeshGround(this.builtTerrain.terrainMesh));
+    }
+    this.puttGrid.setBall(this.ballPos.x, this.ballPos.z);
+    this.puttGrid.update(clampedDt);
     if (this.visualStyle === "realistic") {
       realisticView.wind = Math.max(0.25, Math.min(1.1, 0.3 + this.wind.speedMs * 0.09));
       realisticView.windDir.set(Math.sin(this.wind.dirRad), -Math.cos(this.wind.dirRad));
@@ -1977,7 +2109,9 @@ export class FantasyCourseMode implements GameMode {
       const last = this.trailPts[this.trailPts.length - 1];
       if (!last || this.ballPos.distanceToSquared(last) > 0.25) {
         this.trailPts.push(this.ballPos.clone());
-        this.tracer.updatePoints(this.trailPts, 0.085, 0.23);
+        // (a putt leaves a thread on the green, not the ribbon of a shot through the air)
+        if (this.shotPutt) this.tracer.updatePoints(this.trailPts, 0.012, 0.04);
+        else this.tracer.updatePoints(this.trailPts, 0.085, 0.23);
       }
     }
 
@@ -2260,6 +2394,7 @@ export class FantasyCourseMode implements GameMode {
     const lie = this.getActiveLie();
     lie.pos.copy(this.ballPos);
     lie.holed = true;
+    this.syncPutting();
     lie.bonusPoints += this.shotBonusPoints;
 
     const scoreInfo = recordGolfHoleScore(
@@ -2701,6 +2836,7 @@ export class FantasyCourseMode implements GameMode {
     this.footPaint.dispose();
     this.findBoard?.dispose();
     this.blades.dispose();
+    this.puttGrid.dispose();
     this.minimap.dispose();
     this.tracer.dispose();
     this.hud.dispose();
