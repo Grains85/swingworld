@@ -69,6 +69,7 @@ const ID_TO_ICON: Record<string, IconKey> = {
   galopplopp: "pony-race",
   guldapplejakt: "pony-apple",
   ponnyspa: "pony-spa",
+  "goal-shots": "football",
   football: "football",
   bandy: "bandy",
   hockey: "hockey",

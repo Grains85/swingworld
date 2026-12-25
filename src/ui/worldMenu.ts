@@ -26,7 +26,6 @@ export class WorldMenu {
   private readonly previewTitle: HTMLElement;
   private readonly backBtn: HTMLElement;
   private readonly backLabel: HTMLElement;
-  private readonly simStatusLabel: HTMLElement;
   private readonly fullBtn: HTMLElement;
   private readonly langBtns: HTMLButtonElement[];
   private readonly profileBtns: HTMLButtonElement[];
@@ -70,7 +69,6 @@ export class WorldMenu {
       '      <span class="gs-brand-pill">WORLD</span>',
       '    </div>',
       '    <div class="gs-top-right">',
-      '      <span class="gs-sim-status"><span class="gs-status-dot"></span><span data-sim-status-label>SLAGREDO</span></span>',
       '      <div class="gs-lang-switch gs-profile-switch" data-profile-switch role="group" aria-label="Player profile">',
       '        <button class="gs-lang-btn gs-profile-btn" data-profile="kids" type="button">BARN</button>',
       '        <button class="gs-lang-btn gs-profile-btn" data-profile="adult" type="button">VUXEN</button>',
@@ -111,7 +109,6 @@ export class WorldMenu {
     this.previewTitle = this.q("[data-preview-title]");
     this.backBtn = this.q("[data-back-sign]");
     this.backLabel = this.q("[data-back-label]");
-    this.simStatusLabel = this.q("[data-sim-status-label]");
     this.fullBtn = this.q("[data-menu-full]");
     this.langBtns = Array.from(this.root.querySelectorAll<HTMLButtonElement>("[data-lang]"));
     for (const btn of this.langBtns) {
@@ -250,7 +247,6 @@ export class WorldMenu {
   private applyLocale(): void {
     const loc = getLocale();
     this.backLabel.textContent = t("menu.backUpper");
-    this.simStatusLabel.textContent = t("menu.readyUpper");
     this.fullBtn.textContent = t("menu.fullscreenUpper");
     const langGroup = this.root.querySelector("[data-lang-switch]");
     if (langGroup) langGroup.setAttribute("aria-label", t("lang.aria"));
@@ -431,28 +427,13 @@ export class WorldMenu {
     const profile = getPlayerProfile();
     const artUrl = getCardArtUrl(choice.id, profile);
     const fallbackUrl = getFallbackArtUrl(choice.id);
-    const subLabel =
-      choice.kind === "group" && choice.gameCount
-        ? `<span class="gs-card-sub">${t("menu.gamesCount", { count: choice.gameCount })}</span>`
-        : "";
 
     if (featured) {
       btn.innerHTML = [
         `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" onerror="this.onerror=null;this.src='${fallbackUrl}'" />`,
         '<div class="gs-card-vignette gs-card-vignette-featured"></div>',
-        '<div class="gs-featured-top">',
-        `  <span class="gs-featured-badge">${choice.gameCount ? t("menu.gamesCount", { count: choice.gameCount }) : "GOLF"}</span>`,
-        '  <div class="gs-style-chips">',
-        `    <span class="gs-style-chip">${getLocale() === "en" ? "Summer" : "Sommar"}</span>`,
-        `    <span class="gs-style-chip">${getLocale() === "en" ? "Autumn" : "Höst"}</span>`,
-        `    <span class="gs-style-chip">${getLocale() === "en" ? "Cartoon" : "Tecknat"}</span>`,
-        '    <span class="gs-style-chip gs-style-chip-block">Block</span>',
-        '  </div>',
-        '</div>',
         '<div class="gs-card-footer gs-card-footer-featured">',
         `  <span class="gs-card-title">${choice.name.toUpperCase()}</span>`,
-        `  <span class="gs-featured-desc">${t("menu.sectionGolfSub")}</span>`,
-        `  <span class="gs-featured-cta">${t("menu.golfOpenCta")}</span>`,
         '</div>',
       ].join("");
     } else {
@@ -461,7 +442,6 @@ export class WorldMenu {
         '<div class="gs-card-vignette"></div>',
         '<div class="gs-card-footer">',
         `  <span class="gs-card-title">${choice.name.toUpperCase()}</span>`,
-        subLabel,
         '</div>',
       ].join("");
     }

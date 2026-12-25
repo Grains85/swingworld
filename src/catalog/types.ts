@@ -17,6 +17,7 @@ export type PlayableModeId =
   | "lost-temple"
   | "blocks"
   | "bowling"
+  | "goal-shots"
   | "football"
   | "bandy"
   | "hockey"

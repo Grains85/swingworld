@@ -1028,6 +1028,8 @@ export function buildCountrysideBackdrop(opts: {
   horizonBottomY?: number;
   horizonCenterZ?: number;
   horizonRotationY?: number;
+  /** Set false to skip the stylised blob trees (the horse games plant the realistic golf forest instead). */
+  includeTrees?: boolean;
 } = {}): CountrysideHandle {
   const group = new THREE.Group();
   const radius = opts.radius ?? 56;
@@ -1048,7 +1050,7 @@ export function buildCountrysideBackdrop(opts: {
   }
 
   // Organic multi-layered Nordic oaks, white-bark birches & 5-tiered spruces framing the sides
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; opts.includeTrees !== false && i < 22; i++) {
     const ang = -Math.PI * 0.96 + (i / 21) * Math.PI * 0.92;
     const dist = radius * 0.78 + (i % 3) * 9.5;
     const tx = Math.cos(ang) * dist;

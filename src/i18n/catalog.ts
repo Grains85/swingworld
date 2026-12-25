@@ -13,15 +13,15 @@ export const GROUP_EN: Record<string, LocalizedMeta> = {
   },
   "fantasy-golf": {
     name: "Golf",
-    tagline: "Choose from 5 sculpted 18-hole GSPro-style courses — gorgeous, forgiving, and magical for the whole family!",
+    tagline: "Pick a course and tee off",
   },
   "pony-world": {
-    name: "Horse & Pony",
-    tagline: "Seven cozy and fast-paced pony games — from show jumping to pony spa",
+    name: "Horses",
+    tagline: "Cozy and fast-paced pony games — from show jumping to pony spa",
   },
   sports: {
     name: "Sports",
-    tagline: "Football, bandy, ice hockey, bowling, darts, Duck Hunt and Bubble Shooter — seven games, one club",
+    tagline: "Penalties, strikes and bullseyes — all with a golf club",
   },
   "robot-zombie": {
     name: "Robots & Zombies",
@@ -57,6 +57,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   ponnyspa: {
     name: "Pony Spa",
     tagline: "Brush, shower, and pamper your favorite pony with bubbles",
+  },
+  "goal-shots": {
+    name: "Goal Shots",
+    tagline: "Football · Bandy · Hockey — score goals and switch sports live in-game",
   },
   football: {
     name: "Football",

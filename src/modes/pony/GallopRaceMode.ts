@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
-import { buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
+import { buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
+import { buildSwedishCountryside } from "./swedishCountryside";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -89,7 +90,7 @@ export class GallopRaceMode implements GameMode {
 
   private buildTrack(): void {
     this.scene.background = new THREE.Color(0x78c7f7);
-    this.scene.fog = new THREE.Fog(0xdce6d4, 225, 620);
+    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
     this.scene.add(new THREE.HemisphereLight(0xf6fbff, 0x4f913d, 1.2));
     const sun = new THREE.DirectionalLight(0xfff1cf, 1.55);
@@ -107,13 +108,19 @@ export class GallopRaceMode implements GameMode {
     this.scene.add(sun);
     this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
     this.countryside = buildCountrysideBackdrop({
+      includeTrees: false,
       radius: 74,
-      horizonVariant: "gallop-meadow",
-      horizonRadius: 265,
-      horizonHeight: 205,
-      horizonBottomY: -46,
-      horizonCenterZ: -55,
     });
+    this.scene.add(
+      buildSwedishCountryside({
+        centerX: 0,
+        centerZ: -55,
+        flatRect: { minX: -30, maxX: 30, minZ: -150, maxZ: 30 },
+        lake: { x: 78, z: -170, rx: 36, rz: 20, rot: 0.1 },
+        frameTrees: 10,
+        seed: 21,
+      }),
+    );
     this.scene.add(this.countryside.group, this.fx.group);
 
     // Wide photorealistic Scandinavian meadow
@@ -224,20 +231,7 @@ export class GallopRaceMode implements GameMode {
     }
 
     // Organic Scandinavian oaks, birches & spruces along both sides of the gallop track
-    for (let i = 0; i < 28; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const x = side * (12.2 + (i % 4) * 3.8);
-      const z = 8 - i * 5.2;
-      const tree =
-        i % 3 === 0
-          ? buildOrganicDeciduousTree("birch", i * 7 + 2).group
-          : i % 3 === 1
-            ? buildOrganicDeciduousTree("oak", i * 11 + 5).group
-            : buildNordicSpruce(i * 13 + 3);
-      tree.position.set(x, 0, z);
-      tree.scale.setScalar(0.86 + (i % 3) * 0.14);
-      this.scene.add(tree);
-    }
+    // Cartoon blob trees replaced by the realistic golf forest in swedishCountryside
 
     this.scene.add(this.teeMat, this.readyRing, this.tee, this.ball, this.trail.line);
   }

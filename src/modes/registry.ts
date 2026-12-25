@@ -1,10 +1,8 @@
 import { L } from "../i18n/index";
 import type { PlayableModeId } from "../catalog/types";
-import { BandyMode } from "./arena/BandyMode";
 import { BlocksMode } from "./arena/BlocksMode";
 import { BowlingMode } from "./arena/BowlingMode";
-import { FootballMode } from "./arena/FootballMode";
-import { HockeyMode } from "./arena/HockeyMode";
+import { GoalShotsMode } from "./arena/GoalShotsMode";
 import { GallopRaceMode } from "./pony/GallopRaceMode";
 import { GoldenAppleMode } from "./pony/GoldenAppleMode";
 import { KnattecupenMode } from "./pony/KnattecupenMode";
@@ -164,17 +162,21 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     theme: "arena",
     mode: new BowlingMode(ctx.audio, ctx),
   }),
+  "goal-shots": (ctx) => ({
+    theme: "arena",
+    mode: new GoalShotsMode(ctx.audio, ctx, "football"),
+  }),
   football: (ctx) => ({
     theme: "arena",
-    mode: new FootballMode(ctx.audio, ctx),
+    mode: new GoalShotsMode(ctx.audio, ctx, "football"),
   }),
   bandy: (ctx) => ({
     theme: "arena",
-    mode: new BandyMode(ctx.audio, ctx),
+    mode: new GoalShotsMode(ctx.audio, ctx, "bandy"),
   }),
   hockey: (ctx) => ({
     theme: "arena",
-    mode: new HockeyMode(ctx.audio, ctx),
+    mode: new GoalShotsMode(ctx.audio, ctx, "hockey"),
   }),
   "dust2-awp": (ctx) => ({
     theme: "arena",

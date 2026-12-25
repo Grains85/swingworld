@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { getRusticWoodTextures } from "../../shared/proceduralTextures";
-import { createArenaSandMaterial, createEquestrianHorizon, createPastureGroundMaterial } from "../ponyScenery";
-import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree } from "../ponyScenery";
+import { createArenaSandMaterial, createPastureGroundMaterial } from "../ponyScenery";
+import { buildSwedishCountryside } from "../swedishCountryside";
+import { buildFlowerBox, buildOrganicDeciduousTree } from "../ponyScenery";
 import {
   BRIDGE_CENTER,
   CHECKPOINTS,
@@ -170,7 +171,7 @@ export function createSaddleAndRosette(): THREE.Group {
 }
 
 export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
-  scene.fog = new THREE.Fog(0xdce6d4, 260, 720);
+  scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
   // Warm Nordic summer lighting
   const hemi = new THREE.HemisphereLight(0xfffcf2, 0x4b8738, 1.15);
@@ -213,12 +214,16 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   scene.add(pollenMesh);
 
   // Photorealistic 360° Swedish farm countryside horizon
+  // Cohesive sunlit 3D Swedish countryside beyond the farm instead of a flat photo panorama
   scene.add(
-    createEquestrianHorizon("nordic-farm", {
-      radius: 310,
-      height: 235,
-      bottomY: -46,
+    buildSwedishCountryside({
+      centerX: 0,
       centerZ: -32,
+      flatRect: { minX: -104, maxX: 104, minZ: -128, maxZ: 66 },
+      extent: 380,
+      lake: { x: 120, z: -190, rx: 50, rz: 26, rot: 0.2 },
+      frameTrees: 22,
+      seed: 12,
     }),
   );
 
@@ -718,18 +723,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   const dummy = new THREE.Object3D();
 
   // Instanced Pines
-  pineCoords.forEach(([x, z, sc], i) => {
-    const spruce = buildNordicSpruce(i * 11 + 3);
-    spruce.position.set(x, 0, z);
-    spruce.scale.setScalar(sc * 1.15);
-    scene.add(spruce);
-  });
-  birchCoords.forEach(([x, z, sc], i) => {
-    const birch = buildOrganicDeciduousTree(i % 3 === 0 ? "oak" : "birch", i * 7 + 5).group;
-    birch.position.set(x, 0, z);
-    birch.scale.setScalar(sc * 1.05);
-    scene.add(birch);
-  });
+  // Cartoon pines & birches replaced by the realistic golf forest in swedishCountryside
 
   // Instanced Summer Wildflowers across Sommarhagen & Galoppsträckan
   const flowerCount = 120;

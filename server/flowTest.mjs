@@ -194,7 +194,7 @@ assert.equal(game.choice.left, "Golf");
 await unknownShot();
 assert.equal(game.choice.left, "Golf");
 
-// Transition lock check: far-left shot enters Häst & Ponny (pony-world)
+// Transition lock check: far-left shot enters Häst (pony-world)
 await shot("left", {flush:false});
 assert.equal(game.menuLock, true);
 bus.setGates(true, true);
@@ -206,7 +206,7 @@ flushTimers();
 assert.equal(game.choice.left, "Höstparken");
 assert.equal(game.navigator.view().groupId, "fantasy-golf");
 
-// Back to root and re-enter Häst & Ponny
+// Back to root and re-enter Häst
 game.goBack();
 flushTimers();
 await Promise.resolve();
@@ -293,7 +293,7 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 3. RUNT HAGEN: 3 consecutive shots preserving ball position without reset
-await menuPick(1); // Häst & Ponny
+await menuPick(1); // Häst
 await menuPick(0); // Ponnyhagen
 await shot("straight");
 until(()=>game.choice?.right==="Morot");
@@ -490,12 +490,13 @@ function sampleFlight(mode, getPos) {
   };
 }
 
-// 8. FOTBOLL: real struck flight + physical bounce/curve forgiveness + endless
+// 8. MÅLSKOTT (Fotboll): real struck flight + physical bounce/curve forgiveness + endless
 await menuPick(2); // Sport
 assert.equal(game.navigator.view().groupId, "sports");
-await menuPick(0); // Fotboll
-assert.equal(game.mode.id, "football");
-const fb = game.mode;
+await menuPick(0); // Målskott
+assert.equal(game.mode.id, "goal-shots");
+assert.equal(game.mode.activeSport, "football");
+const fb = game.mode.activeMode;
 
 // 8a. Left vs Right real directional flight
 await simShot({ speed: 0.72, direction: -0.45, loft: 0.14 });
@@ -563,7 +564,8 @@ until(() => fb.phase === "ready");
 await simShot({ speed: 0.72, direction: 0.45, loft: 0.14 }); // 10th -> soft check-in
 until(() => fb.phase === "results");
 await shot("left"); // Fortsätt skjuta
-assert.equal(game.mode.id, "football");
+assert.equal(game.mode.id, "goal-shots");
+assert.equal(game.mode.activeSport, "football");
 assert.equal(fb.phase, "ready");
 assert.equal(fb.kicks, 10, "Fortsätt ska inte nollställa");
 await simShot({ speed: 0.72, direction: 0.45, loft: 0.14 }); // 11th
@@ -582,11 +584,13 @@ console.log("Fotboll-banor OK:", {
   curveEndX: +fbCurve.last.x.toFixed(2),
 });
 
-// 9. BANDY: gates + physical bounce/curve forgiveness + endless
+// 9. MÅLSKOTT -> BANDY: instant in-game sport switch + gates + physical bounce/curve forgiveness + endless
 await menuPick(2); // Sport
-await menuPick(1); // Bandy
-assert.equal(game.mode.id, "bandy");
-const bd = game.mode;
+await menuPick(0); // Målskott
+assert.equal(game.mode.id, "goal-shots");
+game.mode.setSport("bandy");
+assert.equal(game.mode.activeSport, "bandy");
+const bd = game.mode.activeMode;
 await simShot({ speed: 0.65, direction: 0, loft: 0.04 }); // straight through both gates into goal
 until(() => bd.phase === "ready");
 assert(bd.gatesPassedTotal >= 2, "Bandy ska registrera portpassager");
@@ -624,11 +628,13 @@ assert.equal(bd.phase, "results", "Mjuk avstämning efter 10 skott");
 await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
-// 10. HOCKEY: board bounce + physical bounce/curve forgiveness + endless
+// 10. MÅLSKOTT -> HOCKEY: instant in-game sport switch + board bounce + physical bounce/curve forgiveness + endless
 await menuPick(2); // Sport
-await menuPick(2); // Ishockey
-assert.equal(game.mode.id, "hockey");
-const hk = game.mode;
+await menuPick(0); // Målskott
+assert.equal(game.mode.id, "goal-shots");
+game.mode.setSport("hockey");
+assert.equal(game.mode.activeSport, "hockey");
+const hk = game.mode.activeMode;
 // Angled shot aimed at side board (RINK_HALF_W = 6.8, GOAL_Z = -18, start z = 1.5 -> dx/dz = 13.0/19.5 => atan = 0.588 rad -> dir ~ 0.69)
 await simShot({ speed: 0.72, direction: 0.92, loft: 0.02 });
 until(() => hk.phase === "ready");
@@ -670,7 +676,7 @@ assert.equal(game.mode.id, "menu");
 
 // 11. BOWLING: glowing side bumpers bounce + 50% default / 100% strike toggle + endless
 await menuPick(2); // Sport
-await menuPick(3); // Bowling
+await menuPick(1); // Bowling
 assert.equal(game.mode.id, "bowling");
 const bw = game.mode;
 assert.equal(bw.strikeRate, 50, "Bowling ska börja i 50%-läge");
@@ -756,7 +762,7 @@ console.log("Bowling OK:", {
 });
 
 // 12. HOPPTÄVLING: endless rolling show jumping with forgiving rosette awards + 10-shot milestone
-await menuPick(1); // Häst & Ponny
+await menuPick(1); // Häst
 await menuPick(3); // Hopptävling
 assert.equal(game.mode.id, "hopptavling");
 const sj = game.mode;
@@ -772,7 +778,7 @@ await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
 // 13. GALOPPLOPP: 4-pony meadow race with rubber-band rivals & rolling finish
-await menuPick(1); // Häst & Ponny
+await menuPick(1); // Häst
 await menuPick(4); // Galopplopp
 assert.equal(game.mode.id, "galopplopp");
 const gr = game.mode;
@@ -785,7 +791,7 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 14. GULDÄPPLEJAKT: orchard treasure hunt with pony trotting & munching
-await menuPick(1); // Häst & Ponny
+await menuPick(1); // Häst
 await menuPick(5); // Guldäpplejakt
 assert.equal(game.mode.id, "guldapplejakt");
 const ga = game.mode;
@@ -799,7 +805,7 @@ game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 15. PONNYSPA: 4 grooming stations + flower crown + happiness hearts
-await menuPick(1); // Häst & Ponny
+await menuPick(1); // Häst
 await menuPick(6); // Ponnyspa
 assert.equal(game.mode.id, "ponnyspa");
 const spa = game.mode;
@@ -817,7 +823,7 @@ assert.equal(game.mode.id, "menu");
 
 // 16. DART: Championship 501, direct launch from Home screen (index 5)
 await menuPick(2); // Sport
-await menuPick(4); // Dart
+await menuPick(2); // Dart
 assert.equal(game.mode.id, "dart");
 const dart = game.mode;
 assert.equal(dart.match.remaining, 501);

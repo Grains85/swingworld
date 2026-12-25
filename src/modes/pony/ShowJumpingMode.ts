@@ -3,7 +3,8 @@ import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { getFaluRedPlankTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
-import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
+import { buildFlowerBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
+import { buildSwedishCountryside } from "./swedishCountryside";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -101,7 +102,7 @@ export class ShowJumpingMode implements GameMode {
 
   private buildArena(): void {
     this.scene.background = new THREE.Color(0x7cc8f8);
-    this.scene.fog = new THREE.Fog(0xdce6d4, 195, 560);
+    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
     this.scene.add(new THREE.HemisphereLight(0xf8fcff, 0x569644, 1.2));
     const sun = new THREE.DirectionalLight(0xfff3d4, 1.55);
@@ -119,13 +120,20 @@ export class ShowJumpingMode implements GameMode {
     this.scene.add(sun);
     this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
     this.countryside = buildCountrysideBackdrop({
+      includeTrees: false,
       radius: 66,
-      horizonVariant: "equestrian-arena",
-      horizonRadius: 230,
-      horizonHeight: 185,
-      horizonBottomY: -60,
-      horizonCenterZ: -44,
     });
+    this.scene.add(
+      buildSwedishCountryside({
+        centerX: 0,
+        centerZ: -44,
+        flatRadius: 50,
+        lake: { x: 66, z: -122, rx: 40, rz: 18, rot: 0.25 },
+        frameTrees: 12,
+        shelter: { x: -54, z: -70, rot: 0.4 },
+        seed: 9,
+      }),
+    );
     this.scene.add(this.countryside.group, this.fx.group);
 
     // Outer photorealistic pasture meadow
@@ -236,20 +244,7 @@ export class ShowJumpingMode implements GameMode {
     }
 
     // Organic Nordic birches, oaks & spruces framing the ring
-    for (let i = 0; i < 22; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const x = side * (19 + (i % 4) * 4.5);
-      const z = 8 - i * 5.2;
-      const tree =
-        i % 3 === 0
-          ? buildOrganicDeciduousTree("birch", i * 5 + 7).group
-          : i % 3 === 1
-            ? buildOrganicDeciduousTree("oak", i * 9 + 2).group
-            : buildNordicSpruce(i * 13 + 4);
-      tree.position.set(x, 0, z);
-      tree.scale.setScalar(0.86 + (i % 3) * 0.15);
-      this.scene.add(tree);
-    }
+    // Cartoon blob trees replaced by the realistic golf forest in swedishCountryside
     this.scene.add(
       buildWildflowerMeadow({
         count: 140,

@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
-import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
+import { buildFlowerBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
+import { buildSwedishCountryside } from "./swedishCountryside";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -83,7 +84,7 @@ export class KnattecupenMode implements GameMode {
 
   private buildArena(): void {
     this.scene.background = new THREE.Color(0x88c9f8);
-    this.scene.fog = new THREE.Fog(0xdce6d4, 185, 540);
+    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
     this.scene.add(new THREE.HemisphereLight(0xf6fbff, 0x4b873b, 1.15));
     const sun = new THREE.DirectionalLight(0xfff2d6, 1.5);
@@ -101,13 +102,20 @@ export class KnattecupenMode implements GameMode {
     this.scene.add(sun);
     this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
     this.countryside = buildCountrysideBackdrop({
+      includeTrees: false,
       radius: 56,
-      horizonVariant: "equestrian-arena",
-      horizonRadius: 215,
-      horizonHeight: 175,
-      horizonBottomY: -56,
-      horizonCenterZ: -35,
     });
+    this.scene.add(
+      buildSwedishCountryside({
+        centerX: 0,
+        centerZ: -35,
+        flatRadius: 46,
+        lake: { x: 62, z: -112, rx: 38, rz: 18, rot: 0.25 },
+        frameTrees: 12,
+        shelter: { x: -50, z: -62, rot: 0.4 },
+        seed: 5,
+      }),
+    );
     this.scene.add(this.countryside.group, this.fx.group);
 
     const ground = new THREE.Mesh(
@@ -144,20 +152,7 @@ export class KnattecupenMode implements GameMode {
       this.scene.add(midRail);
     }
 
-    for (let i = 0; i < 18; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const x = side * (16 + (i % 4) * 4.5);
-      const z = 4 - i * 5.8;
-      const tree =
-        i % 3 === 0
-          ? buildOrganicDeciduousTree("birch", i * 7 + 1).group
-          : i % 3 === 1
-            ? buildOrganicDeciduousTree("oak", i * 11 + 3).group
-            : buildNordicSpruce(i * 13 + 5);
-      tree.position.set(x, 0, z);
-      tree.scale.setScalar(0.85 + (i % 3) * 0.14);
-      this.scene.add(tree);
-    }
+    // Cartoon blob trees replaced by the realistic golf forest in swedishCountryside
     this.scene.add(
       buildWildflowerMeadow({
         count: 140,

@@ -259,8 +259,11 @@ export class HardwareLink {
       };
     }
 
-    if (vx === "active" || gs === "active") {
-      const device = vx === "active" ? "ProTee VX" : "GSPro";
+    // A ball lying still writes nothing to the VX log, so the signal goes quiet after a minute while
+    // the ball is still ready: the badge must not say "waiting" next to "ready to hit".
+    const vxBallReady = vx === "waiting" && this.ballReady;
+    if (vx === "active" || vxBallReady || gs === "active") {
+      const device = vx === "active" || vxBallReady ? "ProTee VX" : "GSPro";
       return {
         state: "connected",
         badgeText: t("hw.badgeConnectedDevice", { device }),

@@ -38,10 +38,10 @@ assert.deepEqual(
 );
 
 const sports = presentGroup(createPresentState(WORLD_CATALOG), "sports");
-assert.equal(sports.choices.length, 9);
+assert.equal(sports.choices.length, 7);
 assert.deepEqual(
   sports.choices.map((c) => c.id),
-  ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "duck-hunt", "bubble-shooter", "mini-golf"],
+  ["goal-shots", "bowling", "dart", "bullseye", "duck-hunt", "bubble-shooter", "mini-golf"],
 );
 
 const robotZombie = presentGroup(createPresentState(WORLD_CATALOG), "robot-zombie");
@@ -75,7 +75,7 @@ for (let i = 0; i < 5; i++) {
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 
-// 2-step launches: Home -> Häst & Ponny -> all 7 games
+// 2-step launches: Home -> Häst -> all 7 games
 assert.equal(nav.onChoice(1).type, "move");
 assert.equal(nav.view().groupId, "pony-world");
 for (let i = 0; i < 7; i++) {
@@ -86,14 +86,14 @@ for (let i = 0; i < 7; i++) {
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 
-// 2-step launches: Home -> Sport -> Fotboll, Bandy, Hockey
+// 2-step launches: Home -> Sport -> Målskott (Fotboll · Bandy · Ishockey), Bowling, Dart
 assert.equal(nav.onChoice(2).type, "move");
 assert.equal(nav.view().groupId, "sports");
-assert.equal(nav.onChoice(0).game.id, "football");
-assert.equal(nav.onChoice(1).game.id, "bandy");
-assert.equal(nav.onChoice(2).game.id, "hockey");
-assert.equal(nav.onChoice(3).game.id, "bowling");
-assert.equal(nav.onChoice(4).game.id, "dart");
+assert.equal(nav.onChoice(0).game.id, "goal-shots");
+assert.equal(nav.onChoice(1).game.id, "bowling");
+assert.equal(nav.onChoice(2).game.id, "dart");
+assert.equal(nav.onChoice(3).game.id, "bullseye");
+assert.equal(nav.onChoice(4).game.id, "duck-hunt");
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 
@@ -126,15 +126,15 @@ const reachable = reachableActiveGames(createPresentState(WORLD_CATALOG));
 for (const id of ACTIVE_GAME_IDS) assert(reachable.includes(id), id + " ska vara nåbar");
 
 const dup = structuredClone(WORLD_CATALOG);
-dup.groups.sports.children = ["football", "football"];
+dup.groups.sports.children = ["goal-shots", "goal-shots"];
 assert(validateCatalog(dup).some((error) => error.includes("Dubblett")));
 
 const missing = structuredClone(WORLD_CATALOG);
-missing.groups.sports.children = ["football", "saknas"];
+missing.groups.sports.children = ["goal-shots", "saknas"];
 assert(validateCatalog(missing).some((error) => error.includes("Saknad")));
 
 const cycle = structuredClone(WORLD_CATALOG);
-cycle.groups.sports.children = ["world", "football"];
+cycle.groups.sports.children = ["world", "goal-shots"];
 assert(validateCatalog(cycle).some((error) => error.includes("Cykel")));
 
 // Verify menu ball flight uses real 3D golf ball physics, pinhole projection, and multi-card zone mapping

@@ -4,6 +4,7 @@ import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type Count
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { getRusticWoodTextures } from "../shared/proceduralTextures";
 import { buildOrganicDeciduousTree, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
+import { buildSwedishCountryside } from "./swedishCountryside";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -100,7 +101,7 @@ export class GoldenAppleMode implements GameMode {
 
   private buildOrchard(): void {
     this.scene.background = new THREE.Color(0x80ccf9);
-    this.scene.fog = new THREE.Fog(0xdce6d4, 185, 540);
+    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
     this.scene.add(new THREE.HemisphereLight(0xfffdf2, 0x4f913d, 1.25));
     const sun = new THREE.DirectionalLight(0xfff0c8, 1.55);
@@ -118,13 +119,20 @@ export class GoldenAppleMode implements GameMode {
     this.scene.add(sun);
     this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
     this.countryside = buildCountrysideBackdrop({
+      includeTrees: false,
       radius: 60,
-      horizonVariant: "nordic-farm",
-      horizonRadius: 215,
-      horizonHeight: 168,
-      horizonBottomY: -40,
-      horizonCenterZ: -25,
     });
+    this.scene.add(
+      buildSwedishCountryside({
+        centerX: 0,
+        centerZ: -25,
+        flatRadius: 40,
+        lake: { x: 50, z: -92, rx: 36, rz: 17, rot: 0.25 },
+        frameTrees: 12,
+        shelter: { x: -44, z: -52, rot: 0.5 },
+        seed: 3,
+      }),
+    );
     this.scene.add(this.countryside.group, this.fx.group);
 
     // Sunlit photorealistic orchard pasture

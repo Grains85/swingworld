@@ -5,13 +5,11 @@ import { Meadow } from "./Meadow";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import {
   buildFaluBarn,
-  buildNordicSpruce,
-  buildOrganicDeciduousTree,
   buildWildflowerMeadow,
   buildWoodFenceRun,
-  createEquestrianHorizon,
   createPastureGroundMaterial,
 } from "./ponyScenery";
+import { buildSwedishCountryside } from "./swedishCountryside";
 
 export const TEE = new THREE.Vector3(0, 0, 8.4);
 export const PADDOCK = { minX: -16, maxX: 16, minZ: -20, maxZ: 6.2 };
@@ -28,7 +26,7 @@ export class PaddockWorld {
   private dustLife = 0;
 
   constructor() {
-    this.scene.fog = new THREE.Fog(0xdce6d4, 175, 520);
+    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
     this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
 
     const hemi = new THREE.HemisphereLight(0xfff1d2, 0x99a653, 1.65);
@@ -57,12 +55,16 @@ export class PaddockWorld {
     this.scene.add(rim);
 
     // Build a full 3D Scandinavian golden-hour pasture framing the Meadow
+    // Cohesive sunlit 3D Swedish countryside (rolling pasture, hills, lake, woods) instead of a flat photo panorama
     this.scene.add(
-      createEquestrianHorizon("nordic-farm", {
-        radius: 195,
-        height: 155,
-        bottomY: -34,
+      buildSwedishCountryside({
+        centerX: 0,
         centerZ: -8,
+        flatRadius: 34,
+        lake: { x: 46, z: -80, rx: 36, rz: 17, rot: 0.25 },
+        frameTrees: 16,
+        shelter: { x: -34, z: -40, rot: 0.5 },
+        seed: 7,
       }),
     );
     const outerPasture = new THREE.Mesh(
@@ -80,22 +82,7 @@ export class PaddockWorld {
     barn.position.set(-22, 0, -34);
     barn.rotation.y = 0.48;
     this.scene.add(barn);
-    for (let i = 0; i < 18; i++) {
-      const ang = -Math.PI * 0.95 + (i / 17) * Math.PI * 0.9;
-      const dist = 30 + (i % 3) * 6.5;
-      const tree =
-        i % 3 === 0
-          ? buildOrganicDeciduousTree("birch", i * 5 + 2).group
-          : i % 3 === 1
-            ? buildOrganicDeciduousTree("oak", i * 9 + 4).group
-            : buildNordicSpruce(i * 11 + 1);
-      const tx = Math.cos(ang) * dist;
-      const tz = Math.sin(ang) * dist - 4;
-      if (Math.hypot(tx - -22, tz - -34) < 10.5 || (Math.abs(tx) < 12 && tz < -18)) continue;
-      tree.position.set(tx, 0, tz);
-      tree.scale.setScalar(0.88 + (i % 4) * 0.14);
-      this.scene.add(tree);
-    }
+    // Cartoon blob trees replaced by the realistic golf forest in swedishCountryside
     this.scene.add(
       buildWildflowerMeadow({
         count: 150,

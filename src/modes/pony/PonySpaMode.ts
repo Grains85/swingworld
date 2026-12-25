@@ -4,6 +4,7 @@ import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type Count
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { getRusticWoodTextures, getSoftGlowTexture, getStoneCourtyardTextures } from "../shared/proceduralTextures";
 import { buildFaluBarn, buildFlowerBox, buildWildflowerMeadow, buildWoodFenceRun , createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
+import { buildSwedishCountryside } from "./swedishCountryside";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -93,7 +94,7 @@ export class PonySpaMode implements GameMode {
 
   private buildPaddock(): void {
     this.scene.background = new THREE.Color(0x94d8fc);
-    this.scene.fog = new THREE.Fog(0xdce6d4, 185, 540);
+    this.scene.fog = new THREE.Fog(0xd6e6dc, 320, 980);
 
     this.scene.add(new THREE.HemisphereLight(0xfffaf5, 0x5c9c4a, 1.25));
     const sun = new THREE.DirectionalLight(0xfff2da, 1.45);
@@ -111,14 +112,20 @@ export class PonySpaMode implements GameMode {
     this.scene.add(sun);
     this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
     this.countryside = buildCountrysideBackdrop({
+      includeTrees: false,
       radius: 56,
       includeBarn: false,
-      horizonVariant: "nordic-farm",
-      horizonRadius: 210,
-      horizonHeight: 165,
-      horizonBottomY: -38,
-      horizonCenterZ: -8,
     });
+    this.scene.add(
+      buildSwedishCountryside({
+        centerX: 0,
+        centerZ: -8,
+        flatRadius: 36,
+        lake: { x: 48, z: -80, rx: 36, rz: 17, rot: 0.25 },
+        frameTrees: 14,
+        seed: 15,
+      }),
+    );
     this.scene.add(this.countryside.group, this.fx.group);
 
     // Photorealistic Scandinavian meadow

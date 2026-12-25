@@ -16,14 +16,14 @@ export const WORLD_CATALOG: Catalog = {
     "fantasy-golf": {
       id: "fantasy-golf",
       name: "Golf",
-      tagline: "Välj bland 10 levande 18-hålsbanor i GSPro-stil — Robotfabriken, Blockvärlden, Zombieträdgården, Hästgården & 5 sagobanor!",
+      tagline: "Välj en bana och slå ut",
       background: "/menu/adventure.jpg",
       children: ["autumn-ridge", "pebble-beach", "st-andrews", "galekin-minecraft", "magic-golf", "robot-golf", "minecraft-golf", "pvz-golf", "giant-garden", "horse-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "driving-range"],
     },
     "pony-world": {
       id: "pony-world",
-      name: "Häst & Ponny",
-      tagline: "Sju mysiga och fartfyllda ponnyspel — från hopptävling till ponnyspa",
+      name: "Häst",
+      tagline: "Mysiga och fartfyllda ponnyspel — från hopptävling till ponnyspa",
       background: "/menu/adventure.jpg",
       blink: "/menu/adventure-blink.jpg",
       children: [
@@ -39,9 +39,9 @@ export const WORLD_CATALOG: Catalog = {
     sports: {
       id: "sports",
       name: "Sport",
-      tagline: "Fotboll, bandy, ishockey, bowling, dart, Duck Hunt och Bubble Shooter — sju spel, samma klubba",
+      tagline: "Straffar, strikes och bullseye — allt med golfklubban",
       background: "/menu/arena.jpg",
-      children: ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "duck-hunt", "bubble-shooter", "mini-golf"],
+      children: ["goal-shots", "bowling", "dart", "bullseye", "duck-hunt", "bubble-shooter", "mini-golf"],
     },
     "robot-zombie": {
       id: "robot-zombie",
