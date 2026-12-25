@@ -174,7 +174,7 @@ export class GolfScorecardModal {
       '  <span class="pga-sc-legend-item"><span class="pga-mark birdie">3</span> Birdie</span>',
       '  <span class="pga-sc-legend-item"><span class="pga-mark par">4</span> Par</span>',
       '  <span class="pga-sc-legend-item"><span class="pga-mark bogey">5</span> Bogey</span>',
-      '  <span class="pga-sc-legend-item"><span class="pga-mark double">6</span> Double+</span>',
+      `  <span class="pga-sc-legend-item"><span class="pga-mark double">6</span> ${L("Dubbel+", "Double+")}</span>`,
       '</div>',
     ].join("\n");
 

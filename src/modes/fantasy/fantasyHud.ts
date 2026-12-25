@@ -34,6 +34,10 @@ export type FantasyHoleMeta = {
 
 export type CourseTelemetry = {
   par: number;
+  /** The tee the player is about to play from ("Gul"); left out once the ball is off the tee. */
+  tee?: string;
+  /** How long the hole is from the player's tee (m). */
+  teeLengthM?: number;
   stroke: number;
   distanceToPinM: number;
   lie: CourseSurface;
@@ -182,7 +186,7 @@ const BASE_CSS = [
   ".fg-tb-btn:hover:not(:disabled){background:rgba(30,136,229,0.28);color:#ffffff;}",
   ".fg-tb-btn.active{background:rgba(30,136,229,0.42);color:#ffffff;}",
   ".fg-tb-btn:disabled{opacity:0.34;cursor:default;}",
-  ".fg-tb-btn.wide{width:54px;font-size:9px;font-weight:800;letter-spacing:0.05em;line-height:1.15;text-align:center;text-transform:uppercase;}",
+  ".fg-tb-btn.wide{width:auto;min-width:68px;padding:0 11px;font-size:10px;font-weight:800;letter-spacing:0.06em;line-height:1;white-space:nowrap;text-align:center;text-transform:uppercase;}",
 
   // ── TOP-CENTER: GSPro Wind Widget ──
   ".fg-top-center{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;pointer-events:none;z-index:22;}",
@@ -254,7 +258,7 @@ const BASE_CSS = [
   ".fg-aim-btn:active{transform:scale(0.94);}",
 
   // ── GSPRO PAUSE MENU DROPDOWN (anchored under top-right 4-dot grid button) ──
-  ".fg-menu-panel{display:none;position:fixed;top:66px;right:12px;width:276px;max-height:calc(100vh - 90px);overflow-y:auto;padding:10px;border-radius:2px;background:rgba(16,27,38,0.96);border:1px solid rgba(255,255,255,0.18);box-shadow:0 18px 46px rgba(0,0,0,0.65);backdrop-filter:blur(14px);flex-direction:column;gap:5px;z-index:30;pointer-events:auto;}",
+  ".fg-menu-panel{display:none;position:fixed;top:66px;right:12px;width:292px;max-height:calc(100vh - 84px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(56,189,248,0.45) transparent;padding:10px 11px 16px;border-radius:4px;background:rgba(16,27,38,0.96);border:1px solid rgba(255,255,255,0.18);box-shadow:0 18px 46px rgba(0,0,0,0.65);backdrop-filter:blur(14px);flex-direction:column;gap:5px;z-index:30;pointer-events:auto;}",
   ".fg-menu-panel.open{display:flex;}",
   ".fg-menu-header{padding:4px 6px 8px;border-bottom:1px solid rgba(255,255,255,0.12);margin-bottom:2px;}",
   ".fg-menu-course{font-size:14px;font-weight:800;color:#ffffff;}",
@@ -271,7 +275,7 @@ const BASE_CSS = [
   ".fg-menu-sec{display:flex;flex-direction:column;gap:5px;padding:3px 2px;}",
   ".fg-menu-seclbl{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#94a3b8;padding:0 4px;}",
   ".fg-seg-row{display:flex;gap:4px;}",
-  ".fg-btn{all:unset;cursor:pointer;flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:7px 8px;border-radius:2px;font-size:11.5px;font-weight:700;color:#cbd5e1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.10);transition:background 110ms ease,color 110ms ease,border-color 110ms ease;}",
+  ".fg-btn{all:unset;cursor:pointer;flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:7px 8px;border-radius:3px;font-size:11.5px;font-weight:700;white-space:nowrap;color:#cbd5e1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.10);transition:background 110ms ease,color 110ms ease,border-color 110ms ease;}",
   ".fg-btn:hover{background:rgba(255,255,255,0.13);color:#ffffff;}",
   ".fg-btn.active{background:#1e88e5;border-color:#60a5fa;color:#ffffff;}",
   ".fg-btn.icon-sq{flex:0 0 32px;padding:7px 0;}",
@@ -1304,11 +1308,11 @@ export class FantasyHud {
         data: ["fgBallAction", "mulligan"],
       });
       btn(r1, L("Till fairway", "To fairway"), run("fairway"), { title: L("Flytta bollen till fairway utan plikt", "Move the ball to the fairway, no penalty"), data: ["fgBallAction", "fairway"] });
-      btn(r1, L("Till tee", "To tee"), run("tee"), { title: L("Flytta bollen tillbaka till tee", "Move the ball back to the tee"), data: ["fgBallAction", "tee"] });
       const r2 = row(s);
+      btn(r2, L("Till tee", "To tee"), run("tee"), { title: L("Flytta bollen tillbaka till tee", "Move the ball back to the tee"), data: ["fgBallAction", "tee"] });
       btn(r2, L("Sidodropp +1", "Side drop +1"), run("drop-side"), { title: L("Två klubblängder åt sidan, inte närmare hål, +1 slag", "Two club lengths to the side, no nearer the hole, +1 stroke"), data: ["fgBallAction", "drop-side"] });
-      btn(r2, L("Dropp bakåt +1", "Drop back +1"), run("drop-back"), { title: L("Bakåt på flagglinjen, +1 slag", "Back on the flag line, +1 stroke"), data: ["fgBallAction", "drop-back"] });
       const r3 = row(s);
+      btn(r3, L("Dropp bakåt +1", "Drop back +1"), run("drop-back"), { title: L("Bakåt på flagglinjen, +1 slag", "Back on the flag line, +1 stroke"), data: ["fgBallAction", "drop-back"] });
       btn(r3, L("Plocka upp → nästa", "Pick up → next"), run("pickup"), { title: L("Plocka upp bollen: max-score på hålet och vidare", "Pick up: the hole scores the stroke cap and play moves on"), data: ["fgBallAction", "pickup"] });
     }
 
@@ -1330,8 +1334,9 @@ export class FantasyHud {
       const rs = row(s);
       btn(rs, L("Ljud på", "Sound on"), () => setOpt({ sound: true }), { active: o.sound, data: ["fgSound", "1"] });
       btn(rs, L("Ljud av", "Sound off"), () => setOpt({ sound: false }), { active: !o.sound, data: ["fgSound", "0"] });
-      btn(rs, "Svenska", () => setOpt({ locale: "sv" }), { active: o.locale === "sv", data: ["fgLocale", "sv"] });
-      btn(rs, "English", () => setOpt({ locale: "en" }), { active: o.locale === "en", data: ["fgLocale", "en"] });
+      const rl = row(s);
+      btn(rl, "Svenska", () => setOpt({ locale: "sv" }), { active: o.locale === "sv", data: ["fgLocale", "sv"] });
+      btn(rl, "English", () => setOpt({ locale: "en" }), { active: o.locale === "en", data: ["fgLocale", "en"] });
       note(s, L("Kommentator (en rad om varje slag)", "Commentator (a line about every shot)"));
       const rc = row(s);
       for (const [v, sv, en] of [["off", "Av", "Off"], ["text", "Text", "Text"]] as const) {
@@ -1415,7 +1420,7 @@ export class FantasyHud {
   setCourseTelemetry(info: CourseTelemetry): void {
     this.lastTelemetry = info;
     const dist = Math.max(0, Math.round(info.distanceToPinM));
-    if (this.holeParEl) this.holeParEl.textContent = `PAR ${info.par}`;
+    if (this.holeParEl) this.holeParEl.textContent = info.tee ? `PAR ${info.par} · ${info.tee}` : `PAR ${info.par}`;
     if (this.holeDistEl) {
       const pl = info.playsLikeM !== undefined ? Math.round(info.playsLikeM) : dist;
       // (a putt is measured in decimetres; what it plays is in the putting read-out)
@@ -1516,9 +1521,11 @@ export class FantasyHud {
     if (this.holeCourseEl) this.holeCourseEl.textContent = courseName;
     if (this.menuCourseEl) this.menuCourseEl.textContent = courseName;
     if (this.menuSubEl && hole) {
+      // (the hole as long as it is from the tee the player at hand plays)
+      const lengthM = this.lastTelemetry?.teeLengthM ?? hole.distanceM;
       this.menuSubEl.textContent = L(
-        `Hål ${session.currentHole + 1}/${this.holes.length} · Par ${hole.par ?? 4} · ${hole.distanceM} m`,
-        `Hole ${session.currentHole + 1}/${this.holes.length} · Par ${hole.par ?? 4} · ${hole.distanceM} m`,
+        `Hål ${session.currentHole + 1}/${this.holes.length} · Par ${hole.par ?? 4} · ${lengthM} m`,
+        `Hole ${session.currentHole + 1}/${this.holes.length} · Par ${hole.par ?? 4} · ${lengthM} m`,
       );
     }
     if (this.holeLabelBtn) {
