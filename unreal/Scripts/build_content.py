@@ -1,0 +1,392 @@
+# Makes everything under /Game/SW: imports the meshes and pictures in unreal/SourceAssets and builds
+# the materials. Run by `npm run hq:setup`; it can be run again at any time and starts from scratch.
+# (Your own trees in /Game/SW/Own are left alone.)
+import json
+import os
+
+import unreal
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SOURCE = os.path.join(ROOT, "SourceAssets")
+SW = "/Game/SW"
+edit = unreal.MaterialEditingLibrary
+assets = unreal.EditorAssetLibrary
+tools = unreal.AssetToolsHelpers.get_asset_tools()
+P = unreal.MaterialProperty
+
+with open(os.path.join(SOURCE, "manifest.json"), encoding="utf-8") as f:
+    MANIFEST = json.load(f)
+
+
+def say(text):
+    unreal.log("[HQ] " + text)
+
+
+def bring_in(file, folder, name):
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", os.path.join(SOURCE, file))
+    task.set_editor_property("destination_path", folder)
+    if name:
+        task.set_editor_property("destination_name", name)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("save", False)
+    tools.import_asset_tasks([task])
+
+
+# ---------------------------------------------------------------------------
+# Pictures
+# ---------------------------------------------------------------------------
+C = unreal.TextureCompressionSettings
+
+
+def pictures():
+    made = {}
+    for name, t in MANIFEST["textures"].items():
+        bring_in(t["file"], SW + "/Textures", name)
+        tex = unreal.load_asset("%s/Textures/%s" % (SW, name))
+        if not tex:
+            raise RuntimeError("picture not imported: " + name)
+        kind = t["kind"]
+        tex.set_editor_property("srgb", kind in ("albedo", "leaf"))
+        if kind == "normal":
+            tex.set_editor_property("compression_settings", C.TC_NORMALMAP)
+            tex.set_editor_property("flip_green_channel", True)  # (made for y up)
+        elif kind == "packed":
+            tex.set_editor_property("compression_settings", C.TC_BC7 if name != "T_surface_none" else C.TC_VECTOR_DISPLACEMENTMAP)
+        assets.save_loaded_asset(tex)
+        made[name] = tex
+    say("%d pictures" % len(made))
+    return made
+
+
+# ---------------------------------------------------------------------------
+# Materials
+# ---------------------------------------------------------------------------
+def material(name, **settings):
+    m = tools.create_asset(name, SW, unreal.Material, unreal.MaterialFactoryNew())
+    for key, value in settings.items():
+        m.set_editor_property(key, value)
+    return m
+
+
+def node(m, cls, x=-600, y=0, **settings):
+    n = edit.create_material_expression(m, cls, x, y)
+    for key, value in settings.items():
+        n.set_editor_property(key, value)
+    return n
+
+
+def code(m, text, inputs, out, y=0):
+    """A node of shader code. inputs: name -> (node, output name)."""
+    kinds = {1: "CMOT_FLOAT1", 2: "CMOT_FLOAT2", 3: "CMOT_FLOAT3", 4: "CMOT_FLOAT4"}
+    c = node(m, unreal.MaterialExpressionCustom, -250, y)
+    pins = []
+    for name in inputs:
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    c.set_editor_property("inputs", pins)
+    c.set_editor_property("output_type", getattr(unreal.CustomMaterialOutputType, kinds[out]))
+    c.set_editor_property("code", text)
+    for name, (source, output) in inputs.items():
+        if not edit.connect_material_expressions(source, output, c, name):
+            raise RuntimeError("could not connect " + name)
+    return c
+
+
+def plug(source, prop, output=""):
+    if not edit.connect_material_property(source, output, prop):
+        raise RuntimeError("could not connect a material property")
+
+
+def number(m, value, prop, y):
+    plug(node(m, unreal.MaterialExpressionConstant, -250, y, r=value), prop)
+
+
+def done(m, *usages):
+    for usage in usages:
+        edit.set_material_usage(m, usage)
+    edit.recompile_material(m)
+    assets.save_loaded_asset(m)
+    return m
+
+
+# What lies where on the ground: the weights every part of the ground material starts from.
+GROUND = """
+float2 xz = Metres;
+bool away = Map.x < -0.5;
+float4 sa = away ? float4(1, 1, 1, 1) : Texture2DSampleLevel(SurfaceA, SurfaceASampler, Map, 0);
+float4 sb = away ? float4(0.45, 1, 0, 1) : Texture2DSampleLevel(SurfaceB, SurfaceBSampler, Map, 0);
+float fairway = (sa.r * 255.0 - 128.0) / 10.0;
+float green = sa.g * 2.55;
+float bunker = sa.b * 2.55;
+float tee = (sa.a * 255.0 - 128.0) / 10.0;
+float shade = sb.r * 1.5;
+float water = sb.g * 2.55;
+// slow, wandering variation: from the forest picture read very large, so nothing repeats in view
+float big = dot(Texture2DSample(Forest, ForestSampler, xz / 83.0).rgb, 1.0 / 3.0) / max(0.01, dot(Texture2DSampleLevel(Forest, ForestSampler, float2(0.5, 0.5), 12).rgb, 1.0 / 3.0));
+float mid = dot(Texture2DSample(Forest, ForestSampler, xz.yx / 17.0 + 0.37).rgb, 1.0 / 3.0) / max(0.01, dot(Texture2DSampleLevel(Forest, ForestSampler, float2(0.5, 0.5), 12).rgb, 1.0 / 3.0));
+float wander = (big - 1.0) * 0.7 + (mid - 1.0) * 0.5;
+float wGreen = 1.0 - smoothstep(0.985, 1.005, green);
+float wFringe = 1.0 - smoothstep(1.0 + Fringe - 0.02, 1.0 + Fringe + 0.02, green);
+float wTee = 1.0 - smoothstep(-0.05, 0.05, tee);
+float wFair = 1.0 - smoothstep(-0.06, 0.06, fairway);
+float wSemi = 1.0 - smoothstep(1.4, 1.75, fairway);
+float wSand = 1.0 - smoothstep(0.97, 1.0, bunker);
+float wLip = (1.0 - smoothstep(1.0, 1.16, bunker)) * (1.0 - wSand);
+float wWood = smoothstep(0.35, 0.95, shade + wander * 0.5) * (1.0 - wSemi) * (1.0 - wFringe) * (1.0 - wTee);
+float wStraw = smoothstep(5.0, 12.0, fairway + wander * 5.0) * (1.0 - wWood) * lerp(0.35, 0.85, Autumn);
+float wMud = 1.0 - smoothstep(0.98, 1.1, water + wander * 0.05);
+float2 turned = float2(xz.x * 0.809 - xz.y * 0.588, xz.x * 0.588 + xz.y * 0.809);
+float blend = smoothstep(0.35, 0.65, 0.5 + wander);
+"""
+
+GROUND_COLOUR = GROUND + """
+#define MEAN(T) max(Texture2DSampleLevel(T, T##Sampler, float2(0.5, 0.5), 12).rgb, 0.004)
+#define TWICE(T, s) (lerp(Texture2DSample(T, T##Sampler, xz / s).rgb, Texture2DSample(T, T##Sampler, turned / (s * 1.37)).rgb, blend))
+float3 fw = TWICE(Fairway, 2.1) / MEAN(Fairway);
+float3 rg = TWICE(Rough, 2.6) / MEAN(Rough);
+float3 fs = TWICE(Fescue, 2.9) / MEAN(Fescue);
+float3 fo = TWICE(Forest, 3.3);
+float3 sd = TWICE(Sand, 2.4) / MEAN(Sand);
+// the mower's stripes, light and dark, along the line of play and (on the green) across it
+float2 along = float2(sin(Heading), -cos(Heading));
+float2 across = float2(cos(Heading), sin(Heading));
+float stripe = smoothstep(-0.12, 0.12, sin(dot(xz, across) * 0.62));
+float fine = smoothstep(-0.2, 0.2, sin(dot(xz, along + across * 0.6) * 2.6));
+float3 cRough = float3(0.047, 0.083, 0.019) * lerp(float3(1, 1, 1), rg, 0.85);
+float3 cStraw = lerp(float3(0.1, 0.1, 0.035), float3(0.21, 0.155, 0.07), Autumn) * lerp(float3(1, 1, 1), fs, 0.9);
+float3 cSemi = float3(0.05, 0.094, 0.02) * lerp(float3(1, 1, 1), rg, 0.6);
+float3 cFair = float3(0.062, 0.118, 0.023) * lerp(float3(1, 1, 1), fw, 0.45) * lerp(0.86, 1.1, stripe);
+float3 cGreen = float3(0.07, 0.137, 0.028) * lerp(float3(1, 1, 1), fw, 0.2) * lerp(0.95, 1.04, fine);
+float3 cWood = lerp(fo * float3(0.6, 0.72, 0.5), fo * float3(1.0, 0.8, 0.55), Autumn);
+float3 cSand = float3(0.56, 0.47, 0.33) * lerp(float3(1, 1, 1), sd, 0.8);
+float3 c = lerp(cRough, cStraw, wStraw);
+c = lerp(c, cWood, wWood);
+c = lerp(c, cSemi, wSemi);
+c = lerp(c, cFair, wFair);
+c = lerp(c, cSemi * 1.06, wFringe);
+c = lerp(c, cFair * 1.03, wTee);
+c = lerp(c, cGreen, wGreen);
+c *= 1.0 + clamp(wander, -0.5, 0.5) * lerp(0.42, 0.16, max(wFair, wGreen));
+c = lerp(c, float3(0.06, 0.05, 0.032), wMud * 0.8);
+c = lerp(c, cSemi * 0.62, wLip);
+c = lerp(c, cSand, wSand);
+return c;
+"""
+
+GROUND_BUMP = GROUND + """
+#define READ(T, s) (Texture2DSample(T, T##Sampler, xz / s).rgb)
+float3 fw = READ(FairwayN, 2.1);
+float3 rg = READ(RoughN, 2.6);
+float3 fs = READ(FescueN, 2.9);
+float3 fo = READ(ForestN, 3.3);
+float3 sd = READ(SandN, 2.4);
+float3 n = lerp(rg, fs, wStraw);
+n = lerp(n, fo, wWood);
+n = lerp(n, lerp(float3(0.5, 0.5, 0.9), fw, 0.6), max(wSemi, wTee));
+n = lerp(n, lerp(float3(0.5, 0.5, 0.86), fw, 0.35), wFair);
+n = lerp(n, lerp(float3(0.5, 0.5, 0.82), fw, 0.15), wGreen);
+n = lerp(n, sd, wSand);
+"""
+
+# (the picture's right is the game's x: Unreal's y; its top is away from the viewer: Unreal's x)
+GROUND_NORMAL = GROUND_BUMP + """
+float2 t = (n.xy * 2.0 - 1.0) * 0.9;
+return normalize(Up + float3(t.y, t.x, 0.0));
+"""
+
+GROUND_ROUGHNESS = GROUND_BUMP + """
+return lerp(clamp(n.z, 0.55, 1.0), 0.35, wMud * 0.7);
+"""
+
+
+def ground(tex):
+    m = material("M_Ground", tangent_space_normal=False)
+    metres = node(m, unreal.MaterialExpressionTextureCoordinate, -900, -300, coordinate_index=0)
+    where = node(m, unreal.MaterialExpressionTextureCoordinate, -900, -220, coordinate_index=1)
+    linear = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
+
+    def surface(name, y):
+        return node(m, unreal.MaterialExpressionTextureObjectParameter, -900, y, parameter_name=name, texture=tex["T_surface_none"], sampler_type=linear)
+
+    def value(name, default, y):
+        return node(m, unreal.MaterialExpressionScalarParameter, -900, y, parameter_name=name, default_value=default)
+
+    def picture(name, y, sampler=None):
+        n = node(m, unreal.MaterialExpressionTextureObject, -1200, y, texture=tex[name])
+        n.set_editor_property("sampler_type", sampler or unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        return n
+
+    base = {
+        "Metres": (metres, ""),
+        "Map": (where, ""),
+        "SurfaceA": (surface("SurfaceA", -100), ""),
+        "SurfaceB": (surface("SurfaceB", 0), ""),
+        "Autumn": (value("Autumn", 1.0, 100), ""),
+        "Fringe": (value("Fringe", 0.2, 170), ""),
+        "Heading": (value("Heading", 0.0, 240), ""),
+        "Forest": (picture("T_forest_albedo", 0), ""),
+    }
+    colours = {n: (picture("T_%s_albedo" % n.lower(), 100 + 90 * i), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Sand"])}
+    bumps = {n + "N": (picture("T_%s_nr" % n.lower(), 500 + 90 * i, linear), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Forest", "Sand"])}
+    up = {"Up": (node(m, unreal.MaterialExpressionVertexNormalWS, -900, 320), "")}
+    plug(code(m, GROUND_COLOUR, {**base, **colours}, 3, -200), P.MP_BASE_COLOR)
+    plug(code(m, GROUND_NORMAL, {**base, **bumps, **up}, 3, 100), P.MP_NORMAL)
+    plug(code(m, GROUND_ROUGHNESS, {**base, **bumps}, 1, 300), P.MP_ROUGHNESS)
+    number(m, 0.28, P.MP_SPECULAR, 420)
+    return done(m)
+
+
+SWAY = """
+float t = Time * 1.6 + Own * 6.283;
+return float3(sin(t) + 0.4 * sin(t * 2.7 + Uv.x * 5.0), cos(t * 0.8 + 1.0) + 0.3 * sin(t * 3.1 + Uv.y * 5.0), 0.0) * %s;
+"""
+
+
+def swaying(m, amount, y):
+    return code(m, SWAY % amount, {
+        "Time": (node(m, unreal.MaterialExpressionTime, -900, y), ""),
+        "Own": (node(m, unreal.MaterialExpressionPerInstanceRandom, -900, y + 60), ""),
+        "Uv": (node(m, unreal.MaterialExpressionTextureCoordinate, -900, y + 120), ""),
+    }, 3, y)
+
+
+def tint_inputs(m, y):
+    return {n: (node(m, unreal.MaterialExpressionPerInstanceCustomData, -900, y + 70 * i, data_index=i, const_default_value=d), "") for i, (n, d) in enumerate([("R", 0.05), ("G", 0.1), ("B", 0.02), ("Amount", 0.0)])}
+
+
+PLANT = (unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, unreal.MaterialUsage.MATUSAGE_NANITE)
+
+
+def plants(tex):
+    leafy = dict(shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, two_sided=True)
+
+    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.4, **leafy)
+    sample = node(leaf, unreal.MaterialExpressionTextureSampleParameter2D, -900, -300, parameter_name="Albedo", texture=tex["T_oak_2_A"])
+    colour = code(leaf, "float3 c = Tex.rgb; return lerp(c, float3(R, G, B) * clamp(dot(c, 1.0 / 3.0) / 0.075, 0.25, 2.2), Amount);", {"Tex": (sample, "RGB"), **tint_inputs(leaf, 0)}, 3, -200)
+    plug(colour, P.MP_BASE_COLOR)
+    plug(code(leaf, "return C * float3(1.15, 1.05, 0.6);", {"C": (colour, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
+    plug(sample, P.MP_OPACITY_MASK, "A")
+    number(leaf, 0.62, P.MP_ROUGHNESS, 120)
+    number(leaf, 0.3, P.MP_SPECULAR, 180)
+    plug(swaying(leaf, "3.0", 300), P.MP_WORLD_POSITION_OFFSET)
+    done(leaf, *PLANT)
+
+    wood = material("M_Wood")
+    plug(node(wood, unreal.MaterialExpressionTextureSampleParameter2D, -700, -200, parameter_name="Albedo", texture=tex["T_oak_0_A"]), P.MP_BASE_COLOR, "RGB")
+    plug(node(wood, unreal.MaterialExpressionTextureSampleParameter2D, -700, 100, parameter_name="Normal", texture=tex["T_oak_0_N"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL), P.MP_NORMAL, "RGB")
+    number(wood, 0.9, P.MP_ROUGHNESS, 300)
+    done(wood, *PLANT)
+
+    grass = material("M_Grass", **leafy)
+    uv = {"Uv": (node(grass, unreal.MaterialExpressionTextureCoordinate, -900, -400), "")}
+    # (dark at the foot, dry at the tip)
+    colour = code(grass, "float v = saturate(Uv.y); return float3(R, G, B) * lerp(0.45, 1.35, v) * lerp(float3(1, 1, 1), float3(1.25, 1.08, 0.9), v * v);", {**uv, **tint_inputs(grass, 0)}, 3, -200)
+    plug(colour, P.MP_BASE_COLOR)
+    plug(code(grass, "return C * 0.9;", {"C": (colour, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
+    number(grass, 0.7, P.MP_ROUGHNESS, 120)
+    number(grass, 0.2, P.MP_SPECULAR, 180)
+    plug(swaying(grass, "2.2 * saturate(Uv.y) * saturate(Uv.y)", 300), P.MP_WORLD_POSITION_OFFSET)
+    done(grass, *PLANT)
+    return {"leaf": leaf, "wood": wood, "grass": grass}
+
+
+def plain(name, colour, roughness):
+    m = material(name)
+    plug(node(m, unreal.MaterialExpressionConstant3Vector, -400, 0, constant=unreal.LinearColor(*colour, 1.0)), P.MP_BASE_COLOR)
+    number(m, roughness, P.MP_ROUGHNESS, 150)
+    return done(m)
+
+
+WAVES = """
+float2 p = Metres * 4000.0;
+float3 n = float3(0, 0, 1);
+for (int i = 0; i < 5; i++)
+{
+    float a = 1.1 + i * 2.4;
+    float k = 0.55 * pow(1.83, i);
+    float2 d = float2(cos(a), sin(a));
+    n.xy += d * cos(dot(p, d) * k + Time * sqrt(9.8 * k) * 0.55) * 0.012;
+}
+return normalize(n);
+"""
+
+
+def water():
+    m = material("M_Water", tangent_space_normal=False)
+    plug(node(m, unreal.MaterialExpressionConstant3Vector, -400, -200, constant=unreal.LinearColor(0.012, 0.026, 0.024, 1.0)), P.MP_BASE_COLOR)
+    number(m, 0.06, P.MP_ROUGHNESS, 0)
+    number(m, 0.5, P.MP_SPECULAR, 60)
+    plug(code(m, WAVES, {
+        "Metres": (node(m, unreal.MaterialExpressionTextureCoordinate, -700, 150), ""),
+        "Time": (node(m, unreal.MaterialExpressionTime, -700, 230), ""),
+    }, 3, 150), P.MP_NORMAL)
+    return done(m)
+
+
+# ---------------------------------------------------------------------------
+# Meshes
+# ---------------------------------------------------------------------------
+def meshes(tex, parents):
+    dress = {}
+    for name, spec in MANIFEST["meshes"].items():
+        raw = "%s/Raw/%s" % (SW, name)
+        bring_in(spec["file"], raw, None)
+        found = [a for a in (unreal.load_asset(p) for p in assets.list_assets(raw, True, False)) if isinstance(a, unreal.StaticMesh)]
+        if len(found) != 1:
+            raise RuntimeError("%s: %d meshes came out of %s" % (name, len(found), spec["file"]))
+        target = "%s/Meshes/SM_%s" % (SW, name)
+        mesh = assets.duplicate_asset(found[0].get_path_name(), target)
+        slots = [str(s.get_editor_property("material_slot_name")) for s in mesh.get_editor_property("static_materials")]
+        for index, slot in enumerate(slots):
+            part = next((s for s in spec["slots"] if s["slot"] == slot), spec["slots"][min(index, len(spec["slots"]) - 1)])
+            key = (part["kind"], part["albedo"], part["normal"])
+            if key not in dress:
+                if part["kind"] == "grass":
+                    dress[key] = parents["grass"]
+                else:
+                    mi = tools.create_asset("MI_" + part["slot"], SW + "/Meshes", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+                    edit.set_material_instance_parent(mi, parents[part["kind"]])
+                    edit.set_material_instance_texture_parameter_value(mi, "Albedo", tex[part["albedo"]])
+                    if part["normal"]:
+                        edit.set_material_instance_texture_parameter_value(mi, "Normal", tex[part["normal"]])
+                    edit.update_material_instance(mi)
+                    assets.save_loaded_asset(mi)
+                    dress[key] = mi
+            mesh.set_material(index, dress[key])
+        try:
+            nanite = mesh.get_editor_property("nanite_settings")
+            nanite.set_editor_property("enabled", True)
+            try:
+                nanite.set_editor_property("preserve_area", True)
+            except Exception:
+                nanite.set_editor_property("shape_preservation", unreal.NaniteShapePreservation.PRESERVE_AREA)
+            unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, nanite, True)
+        except Exception as e:
+            unreal.log_warning("[HQ] Nanite is not on for %s: %s" % (name, e))
+        assets.save_loaded_asset(mesh)
+        say("mesh %s (%d parts)" % (name, len(slots)))
+    assets.delete_directory(SW + "/Raw")
+
+
+def main():
+    for folder in ("Textures", "Meshes", "Raw"):
+        if assets.does_directory_exist("%s/%s" % (SW, folder)):
+            assets.delete_directory("%s/%s" % (SW, folder))
+    for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water"):
+        if assets.does_asset_exist("%s/%s" % (SW, name)):
+            assets.delete_asset("%s/%s" % (SW, name))
+    tex = pictures()
+    parents = plants(tex)
+    plain("M_White", (0.86, 0.86, 0.84), 0.35)
+    plain("M_Flag", (0.75, 0.06, 0.03), 0.7)
+    plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
+    water()
+    meshes(tex, parents)
+    ground(tex)  # last: its file is what says that all of this is in place
+    say("DONE")
+
+
+main()

@@ -11,6 +11,7 @@ import { OpenConnectServer, type OpenConnectShot, type OpenConnectStatus } from 
 import { E6ConnectServer, type E6ConnectStatus } from "./e6Connect.ts";
 import { ProteeLinkClient, type ProteeLinkStatus } from "./proteeLink.ts";
 import type { ProteeLinkShot } from "./proteeLinkParse.ts";
+import { HqBridge } from "./hq.ts";
 
 type Client = ServerResponse;
 
@@ -625,6 +626,8 @@ function getE6ConnectStatus(): E6ConnectStatus {
   );
 }
 
+const hq = new HqBridge(PORT);
+
 const server = createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -635,6 +638,8 @@ const server = createServer((req, res) => {
     res.end();
     return;
   }
+
+  if (hq.handle(req, res)) return;
 
   if (req.url === "/health" && req.method === "GET") {
     res.writeHead(200, { "content-type": "application/json" });
@@ -687,6 +692,8 @@ const server = createServer((req, res) => {
   res.end();
 });
 
+hq.attach(server);
+
 server.on("error", (error: NodeJS.ErrnoException) => {
   if (error.code === "EADDRINUSE") {
     console.error(`Swingworld observer already running on http://127.0.0.1:${PORT}`);
@@ -708,6 +715,7 @@ server.listen(PORT, "127.0.0.1", () => {
 });
 
 function shutdown() {
+  hq.dispose();
   void Promise.allSettled([openConnect?.stop(), e6Connect?.stop(), proteeLink?.stop()]).finally(() => process.exit(0));
 }
 

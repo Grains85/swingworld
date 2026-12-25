@@ -18,6 +18,9 @@
     "test:blocks": "node server/blocksTest.mjs && node server/blocksMissionTest.mjs",
     "test:bubbles": "node --experimental-strip-types server/bubbleShooterTest.mjs",
     "test:minigolf": "node server/miniGolfTest.mjs",
+    "test:hq": "node --experimental-strip-types server/hqTest.mjs",
+    "hq:setup": "node --experimental-strip-types scripts/hq/setup.mjs",
+    "hq:package": "node --experimental-strip-types scripts/hq/setup.mjs --package",
     "voice": "node --experimental-strip-types scripts/voice/generate.mjs"
   },
   "dependencies": {

@@ -1,0 +1,662 @@
+#include "HqWorld.h"
+
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Dom/JsonObject.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HttpModule.h"
+#include "IWebSocket.h"
+#include "Interfaces/IHttpRequest.h"
+#include "Interfaces/IHttpResponse.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Modules/ModuleManager.h"
+#include "ProceduralMeshComponent.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "TextureResource.h"
+#include "WebSocketsModule.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogHq, Log, All);
+
+namespace
+{
+	/** Frames are shown this much later than they were made (s): the next one is then usually here to move towards. */
+	constexpr double ShowLateS = 0.035;
+	/** With no game to be heard from for this long (s) the program closes. */
+	constexpr double AloneLimitS = 45.0;
+	constexpr int32 TileQuads = 64;
+
+	template <typename T>
+	T* Asset(const FString& Path)
+	{
+		T* Found = LoadObject<T>(nullptr, *Path);
+		if (!Found) UE_LOG(LogHq, Warning, TEXT("Missing: %s (run npm run hq:setup)"), *Path);
+		return Found;
+	}
+
+	FVector ReadVector(const TSharedPtr<FJsonObject>& O, const TCHAR* Name)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+		if (!O->TryGetArrayField(Name, A) || A->Num() < 3) return FVector::ZeroVector;
+		return Hq::ToUnreal((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber());
+	}
+
+	/** The normal of the ground (Unreal's axes) from the slope along the game's x and z. */
+	FVector SlopeNormal(float DyDx, float DyDz)
+	{
+		return FVector(DyDz, -DyDx, 1.0).GetSafeNormal();
+	}
+}
+
+AHqWorld::AHqWorld()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AHqWorld::BeginPlay()
+{
+	Super::BeginPlay();
+	FParse::Value(FCommandLine::Get(), TEXT("HqPort="), Port);
+	AloneSince = FPlatformTime::Seconds();
+
+	auto Add = [this]<typename T>(T*& Out)
+	{
+		Out = NewObject<T>(this);
+		Out->SetupAttachment(RootComponent);
+	};
+
+	UDirectionalLightComponent* Sun = nullptr;
+	Add(Sun);
+	Sun->SetMobility(EComponentMobility::Movable);
+	Sun->SetIntensity(9.f);
+	Sun->bAtmosphereSunLight = true;
+	Sun->LightSourceAngle = 0.53f;
+	Sun->DynamicShadowDistanceMovableLight = 40000.f;
+	Sun->RegisterComponent();
+	SunLight = Sun;
+
+	USkyAtmosphereComponent* Air = nullptr;
+	Add(Air);
+	Air->RegisterComponent();
+
+	UVolumetricCloudComponent* Clouds = nullptr;
+	Add(Clouds);
+	if (UMaterialInterface* M = Asset<UMaterialInterface>(TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"))) Clouds->SetMaterial(M);
+	Clouds->RegisterComponent();
+
+	USkyLightComponent* Sky = nullptr;
+	Add(Sky);
+	Sky->SetMobility(EComponentMobility::Movable);
+	Sky->bRealTimeCapture = true;
+	Sky->RegisterComponent();
+
+	UExponentialHeightFogComponent* Fog = nullptr;
+	Add(Fog);
+	Fog->FogDensity = 0.004f;
+	Fog->FogHeightFalloff = 0.12f;
+	Fog->RegisterComponent();
+
+	UPostProcessComponent* Look = nullptr;
+	Add(Look);
+	Look->bUnbound = true;
+	Look->Settings.bOverride_AutoExposureSpeedUp = true;
+	Look->Settings.AutoExposureSpeedUp = 1.2f;
+	Look->Settings.bOverride_AutoExposureSpeedDown = true;
+	Look->Settings.AutoExposureSpeedDown = 1.2f;
+	Look->Settings.bOverride_MotionBlurAmount = true;
+	Look->Settings.MotionBlurAmount = 0.12f;
+	Look->Settings.bOverride_VignetteIntensity = true;
+	Look->Settings.VignetteIntensity = 0.25f;
+	Look->RegisterComponent();
+
+	Ball = AddShape(TEXT("Sphere"), TEXT("M_White"), FVector(0, 0, -100000), FVector(0.043));
+	Water = AddShape(TEXT("Plane"), TEXT("M_Water"), FVector(0, 0, -100000), FVector(4000, 4000, 1));
+	Water->SetCastShadow(false);
+
+	Camera = GetWorld()->SpawnActor<ACameraActor>();
+	Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
+	if (APlayerController* Player = GetWorld()->GetFirstPlayerController()) Player->SetViewTarget(Camera);
+
+	Status = TEXT("Swingworld HQ");
+	Connect();
+}
+
+void AHqWorld::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Socket.IsValid())
+	{
+		Socket->OnConnected().Clear();
+		Socket->OnConnectionError().Clear();
+		Socket->OnClosed().Clear();
+		Socket->OnMessage().Clear();
+		Socket->Close();
+		Socket.Reset();
+	}
+	Super::EndPlay(Reason);
+}
+
+// ---------------------------------------------------------------------------
+// The line to the game
+// ---------------------------------------------------------------------------
+
+void AHqWorld::Connect()
+{
+	const FString Url = FString::Printf(TEXT("ws://127.0.0.1:%d/hq/link?role=view"), Port);
+	Socket = FModuleManager::LoadModuleChecked<FWebSocketsModule>(TEXT("WebSockets")).CreateWebSocket(Url, TEXT("ws"));
+	TWeakObjectPtr<AHqWorld> Me(this);
+	Socket->OnConnected().AddLambda([Me]()
+	{
+		if (Me.IsValid()) UE_LOG(LogHq, Display, TEXT("Connected to Swingworld"));
+	});
+	Socket->OnConnectionError().AddLambda([Me](const FString& Why)
+	{
+		UE_LOG(LogHq, Warning, TEXT("No connection: %s"), *Why);
+		if (Me.IsValid()) Me->RetryAt = FPlatformTime::Seconds() + 1.0;
+	});
+	Socket->OnClosed().AddLambda([Me](int32, const FString&, bool)
+	{
+		if (Me.IsValid()) Me->RetryAt = FPlatformTime::Seconds() + 1.0;
+	});
+	Socket->OnMessage().AddLambda([Me](const FString& Text)
+	{
+		if (Me.IsValid()) Me->Hear(Text);
+	});
+	Socket->Connect();
+}
+
+void AHqWorld::Send(const FString& Text)
+{
+	if (Socket.IsValid() && Socket->IsConnected()) Socket->Send(Text);
+}
+
+void AHqWorld::Hear(const FString& Text)
+{
+	TSharedPtr<FJsonObject> O;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
+	if (!FJsonSerializer::Deserialize(Reader, O) || !O.IsValid()) return;
+	const double Now = FPlatformTime::Seconds();
+	AloneSince = Now;
+	const FString Type = O->GetStringField(TEXT("type"));
+	if (Type == TEXT("quit"))
+	{
+		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+	}
+	else if (Type == TEXT("hole"))
+	{
+		FetchHole(O->GetStringField(TEXT("key")));
+	}
+	else if (Type == TEXT("frame"))
+	{
+		FHqFrame F;
+		F.At = O->GetNumberField(TEXT("t"));
+		F.Ball = ReadVector(O, TEXT("ball"));
+		F.BallR = O->GetNumberField(TEXT("ballR")) * 100.0;
+		F.bFlying = O->GetBoolField(TEXT("flying"));
+		F.Cam = ReadVector(O, TEXT("cam"));
+		F.Look = ReadVector(O, TEXT("look"));
+		F.Fov = (float)O->GetNumberField(TEXT("fov"));
+		Title = O->GetStringField(TEXT("title"));
+		Info = O->GetStringField(TEXT("info"));
+		Shot = O->GetStringField(TEXT("shot"));
+		Callout = O->GetStringField(TEXT("callout"));
+		ToPin = (float)O->GetNumberField(TEXT("toPin"));
+		// The two clocks: the offset follows slowly, and jumps when they have come far apart (a pause)
+		const double Offset = F.At - Now;
+		if (!bClockSet || FMath::Abs(Offset - ClockOffset) > 0.25)
+		{
+			ClockOffset = Offset;
+			bClockSet = true;
+			Frames.Reset();
+		}
+		else ClockOffset += (Offset - ClockOffset) * 0.04;
+		if (Frames.Num() == 0 || F.At > Frames.Last().At) Frames.Add(F);
+		if (Frames.Num() > 30) Frames.RemoveAt(0, Frames.Num() - 30);
+	}
+}
+
+void AHqWorld::FetchHole(const FString& Key)
+{
+	WantedKey = Key;
+	const TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(FString::Printf(TEXT("http://127.0.0.1:%d/hq/hole"), Port));
+	Request->SetVerb(TEXT("GET"));
+	TWeakObjectPtr<AHqWorld> Me(this);
+	Request->OnProcessRequestComplete().BindLambda([Me, Key](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
+	{
+		if (!Me.IsValid() || Me->WantedKey != Key) return;
+		FString Error = TEXT("no answer");
+		FHqHole Next;
+		if (bOk && Response.IsValid() && Response->GetResponseCode() == 200 && Next.Read(Response->GetContent(), Error))
+		{
+			if (Next.Key != Key) return; // (a newer hole has been put there: its own message is on the way)
+			Me->Hole = MoveTemp(Next);
+			Me->BuildHole();
+		}
+		else
+		{
+			UE_LOG(LogHq, Error, TEXT("The hole could not be read: %s"), *Error);
+			Me->Status = TEXT("Hålet gick inte att läsa / The hole could not be read");
+		}
+	});
+	Request->ProcessRequest();
+}
+
+// ---------------------------------------------------------------------------
+// The hole
+// ---------------------------------------------------------------------------
+
+UStaticMeshComponent* AHqWorld::AddShape(const TCHAR* Mesh, const TCHAR* Material, const FVector& At, const FVector& Scale)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->SetupAttachment(RootComponent);
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetStaticMesh(Asset<UStaticMesh>(FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), Mesh, Mesh)));
+	if (UMaterialInterface* M = Asset<UMaterialInterface>(FString::Printf(TEXT("/Game/SW/%s.%s"), Material, Material))) C->SetMaterial(0, M);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetWorldLocation(At);
+	C->SetWorldScale3D(Scale);
+	C->RegisterComponent();
+	return C;
+}
+
+UTexture2D* AHqWorld::SurfaceTexture(const TArray<uint8>& Rgba, int32 Res)
+{
+	UTexture2D* T = UTexture2D::CreateTransient(Res, Res, PF_B8G8R8A8);
+	T->SRGB = false;
+	T->Filter = TF_Bilinear;
+	T->AddressX = TA_Clamp;
+	T->AddressY = TA_Clamp;
+	T->CompressionSettings = TC_VectorDisplacementmap;
+	T->NeverStream = true;
+	FTexture2DMipMap& Mip = T->GetPlatformData()->Mips[0];
+	uint8* Out = static_cast<uint8*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
+	for (int32 I = 0; I < Rgba.Num(); I += 4)
+	{
+		Out[I] = Rgba[I + 2];
+		Out[I + 1] = Rgba[I + 1];
+		Out[I + 2] = Rgba[I];
+		Out[I + 3] = Rgba[I + 3];
+	}
+	Mip.BulkData.Unlock();
+	T->UpdateResource();
+	return T;
+}
+
+void AHqWorld::BuildHole()
+{
+	for (UActorComponent* Part : HoleParts)
+	{
+		if (Part) Part->DestroyComponent();
+	}
+	HoleParts.Reset();
+	Ground = nullptr;
+	Grass = nullptr;
+	Trail.Reset();
+	Frames.Reset();
+	bClockSet = false;
+	GrassAt = FVector(1e9, 1e9, 1e9);
+
+	SunLight->SetWorldRotation((-Hq::Direction(Hole.Sun)).Rotation());
+	Water->SetWorldLocation(Hq::ToUnreal(0, Hole.WaterLevel, 0));
+	BuildGround();
+	BuildPlants();
+	BuildMarkers();
+	PlaceGrass(Hq::ToUnreal(Hole.Tee));
+	bShown = true;
+	Status.Reset();
+	ShownAt = FPlatformTime::Seconds() + 0.5;
+	UE_LOG(LogHq, Display, TEXT("Hole %s is built"), *Hole.Key);
+}
+
+void AHqWorld::BuildGround()
+{
+	Ground = NewObject<UProceduralMeshComponent>(this);
+	Ground->SetupAttachment(RootComponent);
+	Ground->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Ground->bUseAsyncCooking = true;
+	Ground->RegisterComponent();
+	HoleParts.Add(Ground);
+
+	SurfaceA = SurfaceTexture(Hole.SurfaceA, Hole.SurfaceRes);
+	SurfaceB = SurfaceTexture(Hole.SurfaceB, Hole.SurfaceRes);
+	UMaterialInstanceDynamic* Turf = nullptr;
+	if (UMaterialInterface* M = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Ground.M_Ground")))
+	{
+		Turf = UMaterialInstanceDynamic::Create(M, this);
+		Turf->SetTextureParameterValue(TEXT("SurfaceA"), SurfaceA);
+		Turf->SetTextureParameterValue(TEXT("SurfaceB"), SurfaceB);
+		Turf->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
+		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
+		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
+	}
+
+	const float StepX = Hole.Width / (Hole.Nx - 1);
+	const float StepZ = Hole.Depth / (Hole.Nz - 1);
+	auto Height = [this](int32 I, int32 J)
+	{
+		return Hole.Heights[FMath::Clamp(J, 0, Hole.Nz - 1) * Hole.Nx + FMath::Clamp(I, 0, Hole.Nx - 1)];
+	};
+	const TArray<FVector2D> None;
+	const TArray<FLinearColor> NoColour;
+	const TArray<FProcMeshTangent> NoTangent;
+	int32 Section = 0;
+	// The hole itself, in tiles so that what is out of the picture is not drawn.
+	// UV0 = metres (x, z); UV1 = the surface maps, x < -0.5 on the land beyond the edge
+	for (int32 J0 = 0; J0 < Hole.Nz - 1; J0 += TileQuads)
+	{
+		for (int32 I0 = 0; I0 < Hole.Nx - 1; I0 += TileQuads)
+		{
+			const int32 W = FMath::Min(TileQuads, Hole.Nx - 1 - I0);
+			const int32 D = FMath::Min(TileQuads, Hole.Nz - 1 - J0);
+			TArray<FVector> P, N;
+			TArray<FVector2D> Uv, Map;
+			TArray<int32> Tri;
+			for (int32 J = J0; J <= J0 + D; J++)
+			{
+				for (int32 I = I0; I <= I0 + W; I++)
+				{
+					const float X = Hole.MinX + I * StepX;
+					const float Z = Hole.MinZ + J * StepZ;
+					P.Add(Hq::ToUnreal(X, Height(I, J), Z));
+					N.Add(SlopeNormal((Height(I + 1, J) - Height(I - 1, J)) / (2 * StepX), (Height(I, J + 1) - Height(I, J - 1)) / (2 * StepZ)));
+					Uv.Add(FVector2D(X, Z));
+					Map.Add(FVector2D((double)I / (Hole.Nx - 1), (double)J / (Hole.Nz - 1)));
+				}
+			}
+			for (int32 J = 0; J < D; J++)
+			{
+				for (int32 I = 0; I < W; I++)
+				{
+					const int32 A = J * (W + 1) + I;
+					const int32 C = A + W + 1;
+					Tri.Append({ A, C, A + 1, A + 1, C, C + 1 });
+				}
+			}
+			Ground->CreateMeshSection_LinearColor(Section, P, Tri, N, Uv, Map, None, None, NoColour, NoTangent, false);
+			if (Turf) Ground->SetMaterial(Section, Turf);
+			Section++;
+		}
+	}
+	// the land beyond the edge
+	{
+		TArray<FVector> P, N;
+		TArray<FVector2D> Uv, Map;
+		TArray<int32> Tri;
+		const int32 Round = Hole.ApronAround;
+		for (int32 K = 0; K < Round * Hole.ApronRings; K++)
+		{
+			const float* A = Hole.Apron.GetData() + K * 3;
+			P.Add(Hq::ToUnreal(A[0], A[1], A[2]));
+			N.Add(FVector::ZeroVector);
+			Uv.Add(FVector2D(A[0], A[2]));
+			Map.Add(FVector2D(-1, -1));
+		}
+		for (int32 R = 0; R < Hole.ApronRings - 1; R++)
+		{
+			for (int32 I = 0; I < Round; I++)
+			{
+				const int32 A = R * Round + I;
+				const int32 B = R * Round + (I + 1) % Round;
+				Tri.Append({ A, A + Round, B, B, A + Round, B + Round });
+			}
+		}
+		// (whichever way a triangle runs, its side towards the sky is its front)
+		for (int32 K = 0; K < Tri.Num(); K += 3)
+		{
+			FVector Face = FVector::CrossProduct(P[Tri[K + 2]] - P[Tri[K]], P[Tri[K + 1]] - P[Tri[K]]);
+			if (Face.Z < 0)
+			{
+				Tri.Swap(K + 1, K + 2);
+				Face = -Face;
+			}
+			for (int32 V = 0; V < 3; V++) N[Tri[K + V]] += Face;
+		}
+		for (FVector& V : N) V = V.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		Ground->CreateMeshSection_LinearColor(Section, P, Tri, N, Uv, Map, None, None, NoColour, NoTangent, false);
+		if (Turf) Ground->SetMaterial(Section, Turf);
+	}
+}
+
+UHierarchicalInstancedStaticMeshComponent* AHqWorld::AddPlants(UStaticMesh* Mesh, float CullStartM, float CullEndM)
+{
+	UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+	C->SetupAttachment(RootComponent);
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetStaticMesh(Mesh);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->NumCustomDataFloats = 4;
+	if (CullEndM > 0) C->SetCullDistances((int32)(CullStartM * 100), (int32)(CullEndM * 100));
+	C->RegisterComponent();
+	HoleParts.Add(C);
+	return C;
+}
+
+void AHqWorld::BuildPlants()
+{
+	for (int32 Kind = 0; Kind < Hole.PlantNames.Num(); Kind++)
+	{
+		const FString& Name = Hole.PlantNames[Kind];
+		const bool bLow = Name == TEXT("shrub") || Name == TEXT("bush");
+		TArray<UStaticMesh*> Meshes;
+		TArray<UHierarchicalInstancedStaticMeshComponent*> Woods;
+		for (int32 V = 0; V < 8; V++)
+		{
+			// (a better tree of the same name in /Game/SW/Own is used in its place: unreal/README.md)
+			const FString Own = FString::Printf(TEXT("/Game/SW/Own/SM_%s_%d.SM_%s_%d"), *Name, V, *Name, V);
+			const FString Ours = FString::Printf(TEXT("/Game/SW/Meshes/SM_%s_%d.SM_%s_%d"), *Name, V, *Name, V);
+			UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *Own, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!M) M = LoadObject<UStaticMesh>(nullptr, *Ours, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!M) break;
+			Meshes.Add(M);
+			Woods.Add(AddPlants(M, bLow ? 260.f : 0.f, bLow ? 320.f : 0.f));
+		}
+		if (Meshes.Num() == 0)
+		{
+			UE_LOG(LogHq, Warning, TEXT("No mesh for %s (run npm run hq:setup)"), *Name);
+			continue;
+		}
+		TArray<TArray<FTransform>> Where;
+		TArray<TArray<float>> Tints;
+		Where.SetNum(Meshes.Num());
+		Tints.SetNum(Meshes.Num());
+		for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
+		{
+			const float* T = Hole.Plants.GetData() + K;
+			if ((int32)T[0] != Kind) continue;
+			const int32 V = (K / Hole.PlantFloats) % Meshes.Num();
+			const FBox Box = Meshes[V]->GetBoundingBox();
+			const double Scale = T[4] * 100.0 / FMath::Max(1.0, Box.Max.Z);
+			const FRotator Turn(FMath::RadiansToDegrees(T[7]), -FMath::RadiansToDegrees(T[6]), 0.0);
+			// (its foot a little into the ground: no trunk stands clear of a slope)
+			const FVector At = Hq::ToUnreal(T[1], T[2] - 0.012 * T[4], T[3]);
+			Where[V].Add(FTransform(Turn, At, FVector(Scale * T[5], Scale * T[5], Scale)));
+			Tints[V].Append({ T[8], T[9], T[10], T[11] });
+		}
+		for (int32 V = 0; V < Meshes.Num(); V++)
+		{
+			const TArray<int32> Ids = Woods[V]->AddInstances(Where[V], true, true, false);
+			for (int32 I = 0; I < Ids.Num(); I++)
+			{
+				Woods[V]->SetCustomData(Ids[I], MakeArrayView(Tints[V].GetData() + I * 4, 4), false);
+			}
+			Woods[V]->MarkRenderStateDirty();
+		}
+	}
+}
+
+void AHqWorld::BuildMarkers()
+{
+	const FVector Pin = Hq::ToUnreal(Hole.Pin);
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 110), FVector(0.022, 0.022, 2.2)));
+	HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Flag"), Pin + FVector(0, 27, 198), FVector(0.008, 0.52, 0.36)));
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.4), FVector(0.108, 0.108, 0.004)));
+	PinTop = Pin + FVector(0, 0, 250);
+	// the tee markers, either side of the tee and a little ahead
+	const float C = FMath::Cos(Hole.TeeHeading);
+	const float S = FMath::Sin(Hole.TeeHeading);
+	for (const float Side : { -2.4f, 2.4f })
+	{
+		const float X = Hole.Tee.X + C * Side + S * 0.6f;
+		const float Z = Hole.Tee.Z + S * Side - C * 0.6f;
+		HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_White"), Hq::ToUnreal(X, Hole.HeightAt(X, Z) + 0.06, Z), FVector(0.14)));
+	}
+}
+
+/** Blades of grass in the rough round the player: laid anew where the ball comes to rest. */
+void AHqWorld::PlaceGrass(const FVector& Round)
+{
+	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(1500.0)) return;
+	GrassAt = Round;
+	UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Clump || Hole.SurfaceRes <= 0) return;
+	if (!Grass)
+	{
+		Grass = AddPlants(Clump, 55.f, 85.f);
+		Grass->SetCastShadow(false);
+	}
+	Grass->ClearInstances();
+	const float Cx = (float)(Round.Y / 100.0);
+	const float Cz = (float)(-Round.X / 100.0);
+	FRandomStream Dice(Hole.Number * 977 + 5);
+	TArray<FTransform> Where;
+	TArray<float> Tints;
+	Where.Reserve(60000);
+	constexpr int32 Tries = 110000;
+	for (int32 K = 0; K < Tries; K++)
+	{
+		// (thicker near by)
+		const float R = 85.f * FMath::Pow(Dice.FRand(), 0.72f);
+		const float A = Dice.FRand() * UE_TWO_PI;
+		const float X = Cx + FMath::Cos(A) * R;
+		const float Z = Cz + FMath::Sin(A) * R;
+		const float U = (X - Hole.MinX) / Hole.Width;
+		const float V = (Z - Hole.MinZ) / Hole.Depth;
+		if (U <= 0.f || V <= 0.f || U >= 1.f || V >= 1.f) continue;
+		const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
+		const float Fairway = (Hole.SurfaceA[I] - 128) / 10.f;
+		const float Tee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
+		if (Fairway < 1.6f || Tee < 1.f || Hole.SurfaceA[I + 1] < 100 + Hole.FringeNorm * 130 || Hole.SurfaceA[I + 2] < 112 || Hole.SurfaceB[I + 1] < 104) continue;
+		const float Y = Hole.HeightAt(X, Z);
+		if (Y < Hole.WaterLevel + 0.1f) continue;
+		// thin on the forest floor; taller away from the mown ground
+		const float Shade = Hole.SurfaceB[I] / 170.f;
+		if (Dice.FRand() < Shade * 0.75f) continue;
+		const float Tall = FMath::Lerp(0.09f, 0.34f, FMath::SmoothStep(1.6f, 11.f, Fairway)) * Dice.FRandRange(0.7f, 1.3f);
+		const float Wide = Dice.FRandRange(0.35f, 0.6f);
+		Where.Add(FTransform(FRotator(0, Dice.FRand() * 360.f, 0), Hq::ToUnreal(X, Y - 0.01, Z), FVector(Wide, Wide, Tall)));
+		const float Dry = FMath::SmoothStep(5.f, 12.f, Fairway) * (Hole.bAutumn ? 0.75f : 0.35f) * Dice.FRandRange(0.6f, 1.f);
+		const FVector3f Green(0.052f, 0.105f, 0.02f);
+		const FVector3f Straw(0.27f, 0.2f, 0.085f);
+		const FVector3f Tint = FMath::Lerp(Green, Straw, Dry) * Dice.FRandRange(0.8f, 1.15f);
+		Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
+	}
+	const TArray<int32> Ids = Grass->AddInstances(Where, true, true, false);
+	for (int32 I = 0; I < Ids.Num(); I++) Grass->SetCustomData(Ids[I], MakeArrayView(Tints.GetData() + I * 4, 4), false);
+	Grass->MarkRenderStateDirty();
+}
+
+// ---------------------------------------------------------------------------
+// The picture
+// ---------------------------------------------------------------------------
+
+void AHqWorld::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const double Now = FPlatformTime::Seconds();
+	if (RetryAt > 0 && Now > RetryAt)
+	{
+		RetryAt = 0;
+		Connect();
+	}
+	if (Now - AloneSince > AloneLimitS && !(Socket.IsValid() && Socket->IsConnected()))
+	{
+		UE_LOG(LogHq, Display, TEXT("No game to draw for: closing"));
+		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+		return;
+	}
+	// (the hole has had a moment to come up on the screen: now the game may hand the picture over)
+	if (ShownAt > 0 && Now > ShownAt)
+	{
+		ShownAt = 0;
+		Send(FString::Printf(TEXT("{\"type\":\"shown\",\"key\":\"%s\"}"), *Hole.Key));
+	}
+	ForwardKeys();
+	ShowFrame(DeltaSeconds);
+}
+
+void AHqWorld::ShowFrame(float DeltaSeconds)
+{
+	if (Frames.Num() == 0)
+	{
+		// before the first frame: the hole from its tee
+		if (bShown)
+		{
+			const FVector From = Hq::ToUnreal(Hole.Tee) + FVector(0, 0, 170);
+			Camera->SetActorLocationAndRotation(From, (Hq::ToUnreal(Hole.Pin) - From).Rotation());
+		}
+		return;
+	}
+	const double At = FPlatformTime::Seconds() + ClockOffset - ShowLateS;
+	while (Frames.Num() > 2 && Frames[1].At <= At) Frames.RemoveAt(0);
+	const FHqFrame& A = Frames[0];
+	const FHqFrame& B = Frames[FMath::Min(1, Frames.Num() - 1)];
+	const double T = B.At > A.At ? FMath::Clamp((At - A.At) / (B.At - A.At), 0.0, 1.0) : 1.0;
+	// (between two shots the view jumps: that is not a move to be drawn out)
+	const bool bJump = FVector::DistSquared(A.Cam, B.Cam) > FMath::Square(1500.0);
+	const FVector Cam = bJump ? B.Cam : FMath::Lerp(A.Cam, B.Cam, T);
+	const FVector Look = bJump ? B.Look : FMath::Lerp(A.Look, B.Look, T);
+	const FVector BallAt = FVector::DistSquared(A.Ball, B.Ball) > FMath::Square(2000.0) ? B.Ball : FMath::Lerp(A.Ball, B.Ball, T);
+	Camera->SetActorLocationAndRotation(Cam, (Look - Cam).Rotation());
+
+	// the game measures its view from top to bottom, Unreal from side to side
+	FVector2D Size(1920, 1080);
+	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
+	const double Aspect = Size.Y > 0 ? Size.X / Size.Y : 16.0 / 9.0;
+	Camera->GetCameraComponent()->SetFieldOfView((float)FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(B.Fov * 0.5)) * Aspect)));
+
+	Ball->SetWorldLocation(BallAt);
+	Ball->SetWorldScale3D(FVector(B.BallR / 50.0));
+	if (B.bFlying)
+	{
+		if (!A.bFlying) Trail.Reset();
+		if (Trail.Num() == 0 || FVector::DistSquared(Trail.Last(), BallAt) > FMath::Square(60.0)) Trail.Add(BallAt);
+	}
+	else
+	{
+		Trail.Reset();
+		PlaceGrass(BallAt);
+	}
+}
+
+void AHqWorld::ForwardKeys()
+{
+	APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	if (!Player) return;
+	static const TPair<FKey, const TCHAR*> Keys[] = {
+		{ EKeys::Escape, TEXT("Escape") }, { EKeys::Left, TEXT("ArrowLeft") }, { EKeys::Right, TEXT("ArrowRight") }, { EKeys::Up, TEXT("ArrowUp") }, { EKeys::Down, TEXT("ArrowDown") },
+		{ EKeys::SpaceBar, TEXT(" ") }, { EKeys::Enter, TEXT("Enter") }, { EKeys::One, TEXT("1") }, { EKeys::Two, TEXT("2") }, { EKeys::Three, TEXT("3") }, { EKeys::Four, TEXT("4") },
+		{ EKeys::Five, TEXT("5") }, { EKeys::A, TEXT("a") }, { EKeys::D, TEXT("d") }, { EKeys::R, TEXT("r") }, { EKeys::C, TEXT("c") }, { EKeys::M, TEXT("m") }, { EKeys::O, TEXT("o") }, { EKeys::G, TEXT("g") },
+	};
+	for (const TPair<FKey, const TCHAR*>& K : Keys)
+	{
+		if (Player->WasInputKeyJustPressed(K.Key)) Send(FString::Printf(TEXT("{\"type\":\"key\",\"key\":\"%s\"}"), K.Value));
+	}
+}

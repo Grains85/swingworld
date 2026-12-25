@@ -2581,6 +2581,8 @@ body[data-profile="adult"] .gsp-detail-hero img {
 .rs-seg-btn { all:unset; box-sizing:border-box; cursor:pointer; flex:1; text-align:center; padding:11px 8px; border-radius:5px; font-size:14px; font-weight:800; color:#cbd5e1; background:#0c1730; border:1px solid rgba(255,255,255,.08); white-space:nowrap; }
 .rs-seg-small .rs-seg-btn { font-size:12.5px; padding:10px 4px; }
 .rs-seg-btn:hover { background:#14244a; color:#fff; }
+.rs-seg-btn:disabled { opacity:.42; cursor:default; }
+.rs-seg-btn:disabled:hover { background:#0c1730; color:#cbd5e1; }
 .rs-seg-btn.active { background:#1d8cf8; border-color:#7cc0ff; color:#fff; }
 .rs-select, .rs-static { box-sizing:border-box; width:100%; padding:11px 12px; border-radius:5px; font:inherit; font-size:14px; font-weight:800; color:#fff; background:#0c1730; border:1px solid rgba(255,255,255,.12); text-align:center; }
 .rs-blurb { margin:6px 0 10px; padding:10px 12px; border-radius:6px; font-size:13px; line-height:1.4; color:#dbeafe; background:rgba(12,23,48,.7); }

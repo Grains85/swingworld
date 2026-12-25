@@ -29,6 +29,7 @@ import {
   type TimeOfDay,
 } from "../modes/fantasy/course/roundSetup";
 import { TEE_CHOICES, TEE_INFO, type TeeChoice } from "../modes/fantasy/course/courseTees";
+import { getGraphics, hqDraws, hqInstalled, lookForHq, setGraphics } from "../core/hq";
 import { courseTeeTotal, metresLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { ensureSwingFocusStyle, NAME_PRESETS, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
 
@@ -321,6 +322,13 @@ export class RoundSettingsScreen {
     this.compare = null;
     this.root.classList.remove("hidden");
     this.render();
+    // (HQ may have been put on this computer since the last look)
+    if (hqDraws(course.id)) {
+      const before = hqInstalled();
+      void lookForHq().then((now) => {
+        if (now !== before && this.open_ && this.courseId === course.id) this.render();
+      });
+    }
   }
 
   close(): void {
@@ -470,6 +478,11 @@ export class RoundSettingsScreen {
       case "look":
         setCourseLookPreset(val as CourseLookPreset);
         break;
+      case "graphics":
+        setGraphics(val === "hq" ? "hq" : "default");
+        // HQ draws the photoreal looks only
+        if (val === "hq" && !["summer", "autumn"].includes(getCourseLookPreset())) setCourseLookPreset(this.courseId === "autumn-ridge" ? "autumn" : "summer");
+        break;
       case "time":
         setRoundSetup({ timeOfDay: val as TimeOfDay, timeOfDayPicked: true });
         this.compare = null;
@@ -605,8 +618,22 @@ export class RoundSettingsScreen {
         ) +
         `</div>`;
       const look = getCourseLookPreset();
+      const photoreal = look === "summer" || look === "autumn";
+      const hq = photoreal && getGraphics() === "hq";
+      const canHq = hqInstalled() === true;
+      const graphics = !hqDraws(this.courseId)
+        ? ""
+        : row(
+            L("Grafik", "Graphics"),
+            `<div class="rs-seg">` +
+              `<button type="button" class="rs-seg-btn${hq ? "" : " active"}" data-rs="graphics:default">Default</button>` +
+              `<button type="button" class="rs-seg-btn${hq ? " active" : ""}" data-rs="graphics:hq"${canHq ? "" : " disabled"}>HQ</button>` +
+              `</div>`,
+            canHq ? L("HQ ritas av Unreal, i Sommar och Höst", "HQ is drawn by Unreal, in Summer and Autumn") : L("HQ är inte installerat på den här datorn", "HQ is not installed on this computer"),
+          );
       const course =
         `<div class="rs-card"><h3>${L("BANA", "COURSE")}</h3>` +
+        graphics +
         row(
           L("Utseende", "Course look"),
           seg("look", [

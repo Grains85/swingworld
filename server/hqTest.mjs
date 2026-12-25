@@ -1,0 +1,163 @@
+// Swingworld HQ (hq.ts, hqSocket.ts, hqHole.ts): the link between the game and the Unreal program,
+// and the hole that goes over it. Unreal itself is played here by a WebSocket client.
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { registerHooks } from "node:module";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+registerHooks({
+  resolve(id, context, next) {
+    return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
+  },
+});
+const { HqBridge, findHqProgram, hqOriginAllowed } = await import("./hq.ts");
+const { buildHqHole, HQ_PLANTS, HQ_PLANT_FLOATS } = await import("../src/modes/fantasy/course/hq/hqHole.ts");
+const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
+const { planTrees } = await import("../src/modes/fantasy/course/treePlan.ts");
+
+// ---- the hole ----
+const sun = { x: 0.5, y: 0.6, z: 0.4 };
+for (const [file, name, id] of [["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES", "autumn-ridge"], ["PebbleBeachMode", "PEBBLE_BEACH_HOLES", "pebble-beach"], ["StAndrewsMode", "ST_ANDREWS_HOLES", "st-andrews"]]) {
+  const holes = (await import(`../src/modes/fantasy/${file}.ts`))[name];
+  for (const hole of holes) {
+    const field = new CourseField(hole, id);
+    const at = `${id} ${hole.holeNumber}`;
+    const packet = buildHqHole(field, `${at}/å`, { autumn: true, timeOfDay: "day", sun, surfaceRes: 128 });
+    const view = new DataView(packet);
+    assert.equal(Buffer.from(packet, 0, 4).toString(), "SWHQ");
+    const len = view.getUint32(4, true);
+    assert.equal(len % 4, 0, `${at}: the arrays start on a whole number`);
+    const head = JSON.parse(Buffer.from(packet, 8, len).toString("utf8"));
+    assert.equal(head.key, `${at}/å`);
+    const blob = (k) => {
+      const b = head.blobs[k];
+      return b.type === "u8" ? new Uint8Array(packet, 8 + len + b.at, b.count) : new Float32Array(packet, 8 + len + b.at, b.count);
+    };
+    const heights = blob("heights");
+    assert.equal(heights.length, head.grid.nx * head.grid.nz);
+    assert.ok(heights.every(Number.isFinite), `${at}: every height is a number`);
+    // a spot read off the grid is where the ball rolls
+    let worst = 0;
+    for (let k = 0; k < 200; k++) {
+      const i = Math.floor((k * 7919) % head.grid.nx);
+      const j = Math.floor((k * 104729) % head.grid.nz);
+      const x = head.rect.minX + (i / (head.grid.nx - 1)) * head.rect.width;
+      const z = head.rect.minZ + (j / (head.grid.nz - 1)) * head.rect.depth;
+      worst = Math.max(worst, Math.abs(field.sampleHeight(x, z) - heights[j * head.grid.nx + i]));
+    }
+    assert.ok(worst < 1e-3, `${at}: the ground is ${worst} m off`);
+    const a = blob("surfaceA");
+    assert.equal(a.length, 128 * 128 * 4);
+    const texel = ([x, z]) => (Math.floor(((z - head.rect.minZ) / head.rect.depth) * 128) * 128 + Math.floor(((x - head.rect.minX) / head.rect.width) * 128)) * 4;
+    assert.ok(a[texel(field.pinPos) + 1] <= 115, `${at}: the pin stands on the green in the surface map`);
+    const land = blob("apron");
+    assert.equal(land.length, head.apron.around * head.apron.rings * 3);
+    assert.ok(land.every(Number.isFinite));
+    for (let k = 0; k < head.apron.around; k++) assert.ok(Math.abs(land[k * 3 + 1] - field.sampleHeight(land[k * 3], land[k * 3 + 2])) < 1e-3, `${at}: the land beyond starts at the edge`);
+    // every tree a ball can meet is sent, where it stands and as tall as it is
+    const plants = blob("plants");
+    assert.equal(plants.length % HQ_PLANT_FLOATS, 0);
+    assert.ok(plants.every(Number.isFinite), `${at}: every plant's numbers are numbers`);
+    const sent = new Set();
+    for (let k = 0; k < plants.length; k += HQ_PLANT_FLOATS) {
+      assert.ok(plants[k] >= 0 && plants[k] < HQ_PLANTS.length);
+      assert.ok(plants[k + 4] > 0.3 && plants[k + 4] < 90, `${at}: a plant ${plants[k + 4]} m tall`);
+      sent.add(`${plants[k + 1].toFixed(2)},${plants[k + 3].toFixed(2)},${plants[k + 4].toFixed(1)}`);
+    }
+    for (const t of planTrees(field).obstacles) assert.ok(sent.has(`${Math.fround(t.x).toFixed(2)},${Math.fround(t.z).toFixed(2)},${Math.fround(t.height).toFixed(1)}`), `${at}: a tree at ${t.x}, ${t.z} is not drawn`);
+  }
+}
+console.log("Hål för HQ OK: 54 hål");
+
+// ---- what is there to start ----
+const root = mkdtempSync(path.join(tmpdir(), "hq-"));
+assert.equal(findHqProgram(root, {}, "darwin"), null);
+mkdirSync(path.join(root, "hq/Windows"), { recursive: true });
+writeFileSync(path.join(root, "hq/Windows/SwingworldHQ.exe"), "");
+assert.equal(findHqProgram(root, {}, "win32")?.kind, "packaged");
+assert.equal(findHqProgram(root, {}, "darwin"), null);
+assert.ok(hqOriginAllowed(undefined) && hqOriginAllowed("http://localhost:5173") && hqOriginAllowed("http://127.0.0.1:4173"));
+assert.ok(!hqOriginAllowed("https://example.com") && !hqOriginAllowed("http://localhost.example.com") && !hqOriginAllowed("null"));
+
+// ---- the link ----
+let program = null;
+const bridge = new HqBridge(0, () => program);
+const server = createServer((req, res) => {
+  if (!bridge.handle(req, res)) res.writeHead(404).end();
+});
+bridge.attach(server);
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const { port } = server.address();
+const base = `http://127.0.0.1:${port}`;
+const open = async (role) => {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/hq/link?role=${role}`);
+  const heard = [];
+  const waiting = [];
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    const w = waiting.shift();
+    if (w) w(m);
+    else heard.push(m);
+  };
+  await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = no)));
+  return {
+    ws,
+    say: (m) => ws.send(JSON.stringify(m)),
+    next: () => (heard.length ? Promise.resolve(heard.shift()) : new Promise((r, no) => { waiting.push(r); setTimeout(() => no(new Error("nothing heard")), 3000).unref(); })),
+  };
+};
+const get = async (p, o) => {
+  const r = await fetch(base + p, o);
+  return [r.status, r.headers.get("content-type")?.includes("json") ? await r.json() : Buffer.from(await r.arrayBuffer())];
+};
+assert.deepEqual((await get("/hq/status"))[1], { installed: false, running: false, connected: false, error: null });
+assert.equal((await get("/hq/start", { method: "POST" }))[0], 404);
+assert.equal((await get("/hq/status", { headers: { origin: "https://example.com" } }))[0], 403);
+assert.equal((await get("/hq/hole"))[0], 404);
+
+const game = await open("game");
+assert.deepEqual(await game.next(), { type: "view", connected: false });
+const view = await open("view");
+assert.deepEqual(await game.next(), { type: "view", connected: true });
+const hole = Buffer.alloc(3_000_000, 7);
+await get("/hq/hole?key=a%2F1", { method: "POST", body: hole });
+assert.deepEqual(await view.next(), { type: "hole", key: "a/1" });
+assert.ok((await get("/hq/hole"))[1].equals(hole), "the hole comes out as it went in");
+view.say({ type: "shown", key: "a/1" });
+assert.deepEqual(await game.next(), { type: "shown", key: "a/1" });
+for (const n of [1, 125, 126, 127, 4000, 65535, 70000]) {
+  const m = { type: "frame", text: "å".repeat(n) };
+  game.say(m);
+  assert.deepEqual(await view.next(), m, `a message of ${n}`);
+}
+for (let i = 0; i < 300; i++) game.say({ i });
+for (let i = 0; i < 300; i++) assert.equal((await view.next()).i, i);
+// a second view that comes late is told of the hole at once
+view.ws.close();
+assert.deepEqual(await game.next(), { type: "view", connected: false });
+const late = await open("view");
+assert.deepEqual(await game.next(), { type: "view", connected: true });
+assert.deepEqual(await late.next(), { type: "hole", key: "a/1" });
+await get("/hq/stop", { method: "POST" });
+assert.deepEqual(await late.next(), { type: "quit" });
+late.ws.close();
+assert.deepEqual(await game.next(), { type: "view", connected: false });
+
+// ---- the program: started, stopped, and started anew while the last one is on its way out ----
+program = { command: process.execPath, args: ["-e", "setTimeout(() => {}, 60000)", "--"], kind: "packaged" };
+assert.equal((await get("/hq/start", { method: "POST" }))[1].running, true);
+program = { command: process.execPath, args: ["-e", "process.exit(3)", "--"], kind: "packaged" };
+await get("/hq/stop", { method: "POST" });
+assert.equal((await get("/hq/start", { method: "POST" }))[1].ok, true);
+const exit = await Promise.race([
+  new Promise((r) => (game.ws.onmessage = (e) => r(JSON.parse(e.data)))),
+  new Promise((_, no) => setTimeout(() => no(new Error("the second program never came")), 15000).unref()),
+]);
+assert.equal(exit.type, "exit");
+assert.match(exit.error, /3/);
+bridge.dispose();
+server.close();
+console.log("HQ-länken OK");
+process.exit(0);

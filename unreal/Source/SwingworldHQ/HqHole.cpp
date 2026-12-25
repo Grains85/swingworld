@@ -1,0 +1,102 @@
+#include "HqHole.h"
+
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace
+{
+	FVector3f Vec(const TSharedPtr<FJsonObject>& O, const TCHAR* Name)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+		if (!O->TryGetArrayField(Name, A) || A->Num() < 3) return FVector3f::ZeroVector;
+		return FVector3f((float)(*A)[0]->AsNumber(), (float)(*A)[1]->AsNumber(), (float)(*A)[2]->AsNumber());
+	}
+
+	template <typename T>
+	bool Blob(const TSharedPtr<FJsonObject>& Blobs, const TCHAR* Name, const TArray<uint8>& Bytes, int64 Start, TArray<T>& Out)
+	{
+		const TSharedPtr<FJsonObject>* B = nullptr;
+		if (!Blobs->TryGetObjectField(Name, B)) return false;
+		const int64 At = Start + (int64)(*B)->GetNumberField(TEXT("at"));
+		const int64 Count = (int64)(*B)->GetNumberField(TEXT("count"));
+		if (At < Start || Count < 0 || At + Count * (int64)sizeof(T) > Bytes.Num()) return false;
+		Out.SetNumUninitialized((int32)Count);
+		FMemory::Memcpy(Out.GetData(), Bytes.GetData() + At, Count * sizeof(T));
+		return true;
+	}
+}
+
+bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
+{
+	if (Bytes.Num() < 8 || FMemory::Memcmp(Bytes.GetData(), "SWHQ", 4) != 0)
+	{
+		Error = TEXT("not a hole");
+		return false;
+	}
+	uint32 Length = 0;
+	FMemory::Memcpy(&Length, Bytes.GetData() + 4, 4);
+	if (8 + (int64)Length > Bytes.Num())
+	{
+		Error = TEXT("cut short");
+		return false;
+	}
+	const FUTF8ToTCHAR Text((const ANSICHAR*)(Bytes.GetData() + 8), (int32)Length);
+	TSharedPtr<FJsonObject> O;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(FString::ConstructFromPtrSize(Text.Get(), Text.Length()));
+	if (!FJsonSerializer::Deserialize(Reader, O) || !O.IsValid() || (int32)O->GetNumberField(TEXT("v")) != 1)
+	{
+		Error = TEXT("another version");
+		return false;
+	}
+	Key = O->GetStringField(TEXT("key"));
+	Number = (int32)O->GetNumberField(TEXT("hole"));
+	bAutumn = O->GetBoolField(TEXT("autumn"));
+	Sun = Vec(O, TEXT("sun"));
+	Tee = Vec(O, TEXT("tee"));
+	Pin = Vec(O, TEXT("pin"));
+	WaterLevel = (float)O->GetNumberField(TEXT("waterLevel"));
+	TeeHeading = (float)O->GetNumberField(TEXT("teeHeading"));
+	PlantFloats = (int32)O->GetNumberField(TEXT("plantFloats"));
+	const TSharedPtr<FJsonObject> Rect = O->GetObjectField(TEXT("rect"));
+	MinX = (float)Rect->GetNumberField(TEXT("minX"));
+	MinZ = (float)Rect->GetNumberField(TEXT("minZ"));
+	Width = (float)Rect->GetNumberField(TEXT("width"));
+	Depth = (float)Rect->GetNumberField(TEXT("depth"));
+	const TSharedPtr<FJsonObject> Grid = O->GetObjectField(TEXT("grid"));
+	Nx = (int32)Grid->GetNumberField(TEXT("nx"));
+	Nz = (int32)Grid->GetNumberField(TEXT("nz"));
+	const TSharedPtr<FJsonObject> Surface = O->GetObjectField(TEXT("surface"));
+	SurfaceRes = (int32)Surface->GetNumberField(TEXT("res"));
+	FringeNorm = (float)Surface->GetNumberField(TEXT("fringeNorm"));
+	const TSharedPtr<FJsonObject> Land = O->GetObjectField(TEXT("apron"));
+	ApronAround = (int32)Land->GetNumberField(TEXT("around"));
+	ApronRings = (int32)Land->GetNumberField(TEXT("rings"));
+	PlantNames.Reset();
+	for (const TSharedPtr<FJsonValue>& Name : O->GetArrayField(TEXT("plants"))) PlantNames.Add(Name->AsString());
+
+	const TSharedPtr<FJsonObject> Blobs = O->GetObjectField(TEXT("blobs"));
+	const int64 Start = 8 + (int64)Length;
+	const bool bRead = Blob(Blobs, TEXT("heights"), Bytes, Start, Heights) && Blob(Blobs, TEXT("surfaceA"), Bytes, Start, SurfaceA)
+		&& Blob(Blobs, TEXT("surfaceB"), Bytes, Start, SurfaceB) && Blob(Blobs, TEXT("apron"), Bytes, Start, Apron) && Blob(Blobs, TEXT("plants"), Bytes, Start, Plants);
+	if (!bRead || Nx < 2 || Nz < 2 || PlantFloats < 12 || Heights.Num() != Nx * Nz || SurfaceA.Num() != SurfaceRes * SurfaceRes * 4
+		|| SurfaceB.Num() != SurfaceA.Num() || Apron.Num() != ApronAround * ApronRings * 3)
+	{
+		Error = TEXT("the numbers do not add up");
+		return false;
+	}
+	return true;
+}
+
+float FHqHole::HeightAt(float X, float Z) const
+{
+	const float U = FMath::Clamp((X - MinX) / Width, 0.f, 1.f) * (Nx - 1);
+	const float V = FMath::Clamp((Z - MinZ) / Depth, 0.f, 1.f) * (Nz - 1);
+	const int32 I = FMath::Min((int32)U, Nx - 2);
+	const int32 J = FMath::Min((int32)V, Nz - 2);
+	const float A = U - I;
+	const float B = V - J;
+	const float* H = Heights.GetData() + J * Nx + I;
+	return FMath::Lerp(FMath::Lerp(H[0], H[1], A), FMath::Lerp(H[Nx], H[Nx + 1], A), B);
+}

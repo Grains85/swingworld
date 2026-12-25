@@ -1,0 +1,306 @@
+import { DataUtils } from "three";
+import type { CourseField } from "../courseTerrain";
+import type { GroundMetrics, RealisticGroundData } from "../realistic/groundData";
+import { planTrees, type TreeKind } from "../treePlan";
+
+// ============================================================================
+// A hole as Swingworld HQ (the Unreal program) draws it: the ground the ball is
+// played on, what grows where, and every tree a ball can meet, at the very same
+// spots and sizes. Only numbers: no meshes, no three.js scene.
+//
+// The packet: "SWHQ", the length of the JSON (u32), the JSON padded to 4 bytes,
+// then the arrays one after another. `blobs` in the JSON says where each starts
+// (bytes from the end of the JSON) and how many numbers it holds. Little endian,
+// metres, in the game's own axes (x right, y up, z back). unreal/README.md.
+// ============================================================================
+
+export const HQ_VERSION = 1;
+/** What the plants are called in the packet, by their number. */
+export const HQ_PLANTS = ["oak", "maple", "birch", "spruce", "shrub", "bush"] as const;
+/** Numbers per plant: plant, x, y, z, height, slim, rotY, lean, tint r, g, b, how much of the tint. */
+export const HQ_PLANT_FLOATS = 12;
+/** The land past the edge of the hole: rings this far out (m). */
+const APRON = [0, 6, 16, 34, 64, 110, 180, 290, 460, 720, 1100];
+/** Shrubs and trees out there. */
+const OUTER_PLANTS = 2600;
+
+type Rgb = readonly [number, number, number];
+const AUTUMN: Record<"oak" | "maple" | "birch", readonly Rgb[]> = {
+  oak: [[0.19, 0.085, 0.02], [0.25, 0.14, 0.026], [0.1, 0.105, 0.026], [0.27, 0.17, 0.03], [0.22, 0.12, 0.024]],
+  maple: [[0.38, 0.052, 0.009], [0.3, 0.014, 0.008], [0.38, 0.16, 0.014], [0.32, 0.027, 0.006], [0.22, 0.1, 0.012]],
+  birch: [[0.38, 0.28, 0.03], [0.33, 0.21, 0.026], [0.2, 0.2, 0.033], [0.4, 0.3, 0.04]],
+};
+const SUMMER: readonly Rgb[] = [[0.04, 0.086, 0.018], [0.052, 0.098, 0.02], [0.034, 0.074, 0.02], [0.06, 0.104, 0.02]];
+const SPRUCE: readonly Rgb[] = [[0.026, 0.058, 0.018], [0.034, 0.068, 0.02], [0.022, 0.05, 0.018]];
+const CYPRESS: readonly Rgb[] = [[0.024, 0.064, 0.026], [0.032, 0.078, 0.03], [0.02, 0.052, 0.022]];
+const GORSE: readonly Rgb[] = [[0.05, 0.1, 0.025], [0.07, 0.12, 0.03], [0.045, 0.085, 0.03], [0.4, 0.31, 0.02], [0.06, 0.1, 0.03]];
+const SHRUB_AUTUMN: readonly Rgb[] = [[0.2, 0.14, 0.025], [0.19, 0.06, 0.018], [0.09, 0.1, 0.026], [0.15, 0.085, 0.022]];
+
+const pick = <T>(list: readonly T[], r: number): T => list[Math.min(list.length - 1, Math.max(0, Math.floor(r * list.length)))];
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+export type HqHoleOptions = {
+  autumn: boolean;
+  timeOfDay: string;
+  /** Towards the sun. */
+  sun: { x: number; y: number; z: number };
+  /** The surface maps the game has already measured for this hole; without them they are measured here. */
+  ground?: RealisticGroundData | null;
+  /** Side of the surface maps when they are measured here. */
+  surfaceRes?: number;
+};
+
+export type HqHoleHead = {
+  v: number;
+  key: string;
+  course: string;
+  hole: number;
+  par: number;
+  autumn: boolean;
+  timeOfDay: string;
+  sun: [number, number, number];
+  rect: { minX: number; minZ: number; width: number; depth: number };
+  grid: { nx: number; nz: number };
+  surface: { res: number; fringeNorm: number };
+  apron: { around: number; rings: number };
+  waterLevel: number;
+  tee: [number, number, number];
+  teeHeading: number;
+  pin: [number, number, number];
+  plants: readonly string[];
+  plantFloats: number;
+  blobs: Record<"heights" | "surfaceA" | "surfaceB" | "apron" | "plants", { at: number; count: number; type: "f32" | "u8" }>;
+};
+
+const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v)));
+
+/**
+ * The surface maps, a byte a channel. A: fairway edge (m, 128 = the edge, ten steps a metre, below =
+ * inside), green (1 = its edge, 100 steps), bunker (the same), tee (as the fairway). B: forest cover
+ * (0..1.5), water (as the green), spare, 255.
+ */
+function surfaceMaps(field: CourseField, o: HqHoleOptions): { res: number; a: Uint8Array; b: Uint8Array } {
+  const ground = o.ground ?? null;
+  const res = ground ? ground.splatA.image.width : (o.surfaceRes ?? 1024);
+  const a = new Uint8Array(res * res * 4);
+  const b = new Uint8Array(res * res * 4);
+  const put = (k: number, fairwaySd: number, green: number, bunker: number, teeSd: number, forest: number, water: number): void => {
+    a[k] = byte(128 + fairwaySd * 10);
+    a[k + 1] = byte(green * 100);
+    a[k + 2] = byte(bunker * 100);
+    a[k + 3] = byte(128 + teeSd * 10);
+    b[k] = byte(forest * 170);
+    b[k + 1] = byte(water * 100);
+    b[k + 3] = 255;
+  };
+  if (ground) {
+    const h = DataUtils.fromHalfFloat;
+    const sa = ground.splatA.image.data as unknown as Uint16Array;
+    const sb = ground.splatB.image.data as unknown as Uint16Array;
+    for (let k = 0; k < sa.length; k += 4) put(k, h(sa[k]), h(sa[k + 1]), h(sa[k + 2]), h(sa[k + 3]), h(sb[k]), h(sb[k + 1]));
+    return { res, a, b };
+  }
+  const { minX, maxX, minZ, maxZ } = field.bounds;
+  const cover = new Float32Array(res * res);
+  for (const t of planTrees(field).trees) {
+    const r = Math.min(t.height * 0.3, 22) * 1.6;
+    const i0 = Math.max(0, Math.floor(((t.x - r - minX) / (maxX - minX)) * res));
+    const i1 = Math.min(res - 1, Math.ceil(((t.x + r - minX) / (maxX - minX)) * res));
+    const j0 = Math.max(0, Math.floor(((t.z - r - minZ) / (maxZ - minZ)) * res));
+    const j1 = Math.min(res - 1, Math.ceil(((t.z + r - minZ) / (maxZ - minZ)) * res));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const d = Math.hypot(minX + ((i + 0.5) / res) * (maxX - minX) - t.x, minZ + ((j + 0.5) / res) * (maxZ - minZ) - t.z) / r;
+        if (d < 1) cover[j * res + i] = Math.min(1.5, cover[j * res + i] + (1 - d) * (1 - d) * 0.9);
+      }
+    }
+  }
+  const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
+  for (let j = 0; j < res; j++) {
+    for (let i = 0; i < res; i++) {
+      field.surfaceMetrics(minX + ((i + 0.5) / res) * (maxX - minX), minZ + ((j + 0.5) / res) * (maxZ - minZ), m);
+      put((j * res + i) * 4, m.fairwaySd, m.greenNorm, m.bunkerNorm, m.teeSd, cover[j * res + i], m.waterNorm);
+    }
+  }
+  return { res, a, b };
+}
+
+/** The land that carries on past the edge: rings of points, each ring once round the hole. */
+function apron(field: CourseField, heightAt: (x: number, z: number) => number): { around: number; points: Float32Array } {
+  const { minX, maxX, minZ, maxZ } = field.bounds;
+  const STEP = 8;
+  const edge: [number, number][] = [];
+  const side = (ax: number, az: number, bx: number, bz: number): void => {
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / STEP));
+    for (let i = 0; i < n; i++) edge.push([ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n]);
+  };
+  side(minX, minZ, maxX, minZ);
+  side(maxX, minZ, maxX, maxZ);
+  side(maxX, maxZ, minX, maxZ);
+  side(minX, maxZ, minX, minZ);
+  const [cx, cz] = [(minX + maxX) / 2, (minZ + maxZ) / 2];
+  const [hw, hd] = [(maxX - minX) / 2, (maxZ - minZ) / 2];
+  const points = new Float32Array(edge.length * APRON.length * 3);
+  let k = 0;
+  for (const d of APRON) {
+    for (const [ex, ez] of edge) {
+      const x = cx + ((ex - cx) * (hw + d)) / hw;
+      const z = cz + ((ez - cz) * (hd + d)) / hd;
+      const y0 = heightAt(ex, ez);
+      // where the hole ends in open water the sea goes on; anywhere else the land rolls and slowly climbs
+      const sea = y0 < field.waterLevel + 0.1;
+      const hills = 5 * Math.sin(x * 0.011 + 1.3) * Math.cos(z * 0.009) + 3 * Math.sin((x + z) * 0.021);
+      const far = sea ? field.waterLevel - 9 : Math.max(field.waterLevel + 1.5, y0 + hills + d * 0.035);
+      points[k++] = x;
+      points[k++] = d === 0 ? y0 : y0 + (far - y0) * smooth(0, 220, d);
+      points[k++] = z;
+    }
+  }
+  return { around: edge.length, points };
+}
+
+/** Everything HQ needs to draw a hole. `key` names the hole and how it is dressed. */
+export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): ArrayBuffer {
+  const { hole, bounds, theme } = field;
+  const width = bounds.maxX - bounds.minX;
+  const depth = bounds.maxZ - bounds.minZ;
+  const nx = Math.ceil(width) + 1;
+  const nz = Math.ceil(depth) + 1;
+  const heights = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) {
+    const z = bounds.minZ + (j / (nz - 1)) * depth;
+    for (let i = 0; i < nx; i++) heights[j * nx + i] = field.sampleHeight(bounds.minX + (i / (nx - 1)) * width, z);
+  }
+  const { res, a, b } = surfaceMaps(field, o);
+  const land = apron(field, (x, z) => field.sampleHeight(x, z));
+
+  // ---- what grows ----
+  const plan = planTrees(field);
+  const plants: number[] = [];
+  const add = (plant: (typeof HQ_PLANTS)[number], x: number, y: number, z: number, height: number, slim: number, rotY: number, lean: number, tint: Rgb, amount: number): void => {
+    plants.push(HQ_PLANTS.indexOf(plant), x, y, z, height, slim, rotY, lean, tint[0], tint[1], tint[2], amount);
+  };
+  const coastal = plan.profile.flora === "coastal";
+  const links = plan.profile.flora === "links";
+  const leaves = (kind: "oak" | "maple" | "birch" | "spruce", tint: number, dice: number): [Rgb, number] => {
+    if (coastal) return [pick(CYPRESS, tint), 0.86];
+    if (kind === "spruce") return [pick(SPRUCE, tint), 0.8];
+    if (o.autumn && dice > 0.1) return [pick(AUTUMN[kind], tint), 0.82 + dice * 0.16];
+    return [pick(SUMMER, tint), 0.85];
+  };
+  const shrubTint = (tint: number): Rgb => pick(links ? GORSE : coastal ? CYPRESS : o.autumn ? SHRUB_AUTUMN : SUMMER, tint);
+  const scanned = (kind: TreeKind): kind is "oak" | "maple" | "birch" | "spruce" => kind === "oak" || kind === "maple" || kind === "birch" || kind === "spruce";
+  for (const t of plan.trees) {
+    if (!scanned(t.kind)) continue;
+    const [tint, amount] = leaves(t.kind, t.tint, t.dice);
+    add(t.kind, t.x, t.y, t.z, t.height, t.slim, t.rotY, coastal ? Math.abs(t.lean) + 0.08 : t.lean, tint, amount);
+  }
+  for (const s of plan.shrubs) add(s.kind, s.x, s.y, s.z, s.height, 1, s.rotY, 0, shrubTint(s.tint), s.kind === "bush" ? 0.55 : 0.8);
+
+  // the woods (on a links: the gorse) beyond the edge, thinning outwards. They stand on the apron's own triangles.
+  let seed = Math.max(1, (hole.holeNumber * 7919 + theme.length * 104729) % 2147483647);
+  const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const mix = plan.profile.mix.filter((k) => scanned(k.kind));
+  for (let i = 0; i < OUTER_PLANTS; i++) {
+    const ring = Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));
+    const at = Math.floor(rnd() * land.around);
+    const [u, v] = [rnd(), rnd()];
+    const p = (r: number, n: number, c: number): number => land.points[(r * land.around + (n % land.around)) * 3 + c];
+    const spot = [0, 1, 2].map((c) => (p(ring, at, c) * (1 - u) + p(ring, at + 1, c) * u) * (1 - v) + (p(ring + 1, at, c) * (1 - u) + p(ring + 1, at + 1, c) * u) * v);
+    const [x, y, z] = spot;
+    if (y < field.waterLevel + 0.8) continue;
+    const [tint, dice, r] = [rnd(), rnd(), rnd()];
+    if (mix.length === 0) {
+      add("shrub", x, y - 0.1, z, 1.4 + r * 1.8, 1, rnd() * 6.283, 0, shrubTint(tint), 0.8);
+      continue;
+    }
+    let left = rnd() * mix.reduce((s, k) => s + k.share, 0);
+    const spec = mix.find((k) => (left -= k.share) <= 0) ?? mix[0];
+    const kind = spec.kind as "oak" | "maple" | "birch" | "spruce";
+    const [colour, amount] = leaves(kind, tint, dice);
+    add(kind, x, y - 0.4, z, spec.height[0] + (spec.height[1] - spec.height[0]) * r, 0.9 + rnd() * 0.2, rnd() * 6.283, 0, colour, amount);
+  }
+
+  const parts: { name: keyof HqHoleHead["blobs"]; data: Float32Array | Uint8Array }[] = [
+    { name: "heights", data: heights },
+    { name: "surfaceA", data: a },
+    { name: "surfaceB", data: b },
+    { name: "apron", data: land.points },
+    { name: "plants", data: new Float32Array(plants) },
+  ];
+  const blobs = {} as HqHoleHead["blobs"];
+  let size = 0;
+  for (const p of parts) {
+    blobs[p.name] = { at: size, count: p.data.length, type: p.data instanceof Uint8Array ? "u8" : "f32" };
+    size += Math.ceil(p.data.byteLength / 4) * 4;
+  }
+  const [px, pz] = field.pinPos;
+  const [tx, tz] = hole.teePos;
+  const head: HqHoleHead = {
+    v: HQ_VERSION,
+    key,
+    course: theme,
+    hole: hole.holeNumber,
+    par: hole.par,
+    autumn: o.autumn,
+    timeOfDay: o.timeOfDay,
+    sun: [o.sun.x, o.sun.y, o.sun.z],
+    rect: { minX: bounds.minX, minZ: bounds.minZ, width, depth },
+    grid: { nx, nz },
+    surface: { res, fringeNorm: 2.3 / hole.greenRadius },
+    apron: { around: land.around, rings: APRON.length },
+    waterLevel: field.waterLevel,
+    tee: [tx, field.sampleHeight(tx, tz), tz],
+    teeHeading: field.teeHeading,
+    pin: [px, field.sampleHeight(px, pz), pz],
+    plants: HQ_PLANTS,
+    plantFloats: HQ_PLANT_FLOATS,
+    blobs,
+  };
+  let text = JSON.stringify(head);
+  while (new TextEncoder().encode(text).length % 4) text += " ";
+  const json = new TextEncoder().encode(text);
+  const out = new ArrayBuffer(8 + json.length + size);
+  const bytes = new Uint8Array(out);
+  bytes.set([0x53, 0x57, 0x48, 0x51]);
+  new DataView(out).setUint32(4, json.length, true);
+  bytes.set(json, 8);
+  for (const p of parts) bytes.set(new Uint8Array(p.data.buffer, p.data.byteOffset, p.data.byteLength), 8 + json.length + blobs[p.name].at);
+  return out;
+}
+
+/** One picture of the round, as HQ is to draw it (metres, the game's axes). */
+export type HqFrame = {
+  /** seconds on the game's clock */
+  t: number;
+  ball: [number, number, number];
+  ballR: number;
+  flying: boolean;
+  cam: [number, number, number];
+  look: [number, number, number];
+  /** the camera's opening from top to bottom (degrees) */
+  fov: number;
+  /** the wind: where it blows (radians, 0 = away along -z) and how hard (m/s) */
+  wind: [number, number];
+  /** lines for the corner of the picture */
+  title: string;
+  info: string;
+  toPin: number;
+  /** the last shot */
+  shot: string;
+  /** a call-out in the middle of the picture, while it shows */
+  callout: string;
+  /** the round is over: the score is shown in the game's own window */
+  over: boolean;
+};
+
+/** What a game must offer to be drawn by HQ. */
+export type HqSource = {
+  /** Names the hole on show and its look, or null when this game (or this look) is not drawn by HQ. */
+  hqKey(): string | null;
+  hqHole(): ArrayBuffer;
+  hqFrame(): HqFrame;
+};

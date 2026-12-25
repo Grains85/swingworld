@@ -239,3 +239,9 @@ Servern svarar numera med `DistanceToTarget` i varje svar, skickar spelarmeddela
 - Trädmodellen och specialbollarna följer Sim Clash (MIT), `lib/tree-obstacles.js` och `docs/arcade.md`.
 
 Test: `npm run test:players` (sparade spelare, röst, specialbollar, träd) och `node server/puttingTest.mjs` (greenens uppmätning och puttläsningen mot spelets egen rullfysik; ingår i `npm run test:physics`).
+
+## 16. Grafik: Default eller HQ (Unreal)
+
+På Höstparken, Pebble Beach och St Andrews väljer du **Grafik** i Rundinställningar: `Default` (three.js) eller `HQ`, där banan ritas av ett Unreal-program på samma dator. Spelet, bollen och poängen är desamma. Saknas HQ, eller stängs det, ritar Default.
+
+HQ installeras med `npm run hq:setup` när Unreal Engine 5.9 finns på datorn. Mer i [unreal/README.md](unreal/README.md). Test: `npm run test:hq`.

@@ -1,0 +1,41 @@
+# Swingworld HQ
+
+Ett Unreal-program som ritar golfbanorna när **Grafik: HQ** är valt i Rundinställningar. Regler, bollfysik, poäng och ProTee-kopplingen körs hela tiden i Swingworld (webbläsaren). HQ får veta var bollen och kameran är, och ritar.
+
+> Koden är skriven mot Unreal 5.9. Den är ännu inte byggd eller provkörd i Unreal.
+
+## Kom igång
+
+1. Installera Unreal Engine 5.9 (Epic Games Launcher). På Mac behövs även Xcode, på Windows Visual Studio med C++ för spel.
+2. `npm run hq:setup` bygger programmet och gör träd, gräs och material i `Content/SW`.
+3. Starta Swingworld som vanligt, välj Höstparken, Pebble Beach eller St Andrews och **Grafik: HQ**.
+
+Första starten tar flera minuter: Unreal kompilerar sina shaders. Du spelar i Default tills HQ är redo. **Esc** i HQ går tillbaka till Default, och rundan fortsätter.
+
+`npm run hq:package` gör ett fristående program i `hq/`, som körs utan Unreal. Windows-versionen måste packas på Windows.
+
+Loggar: `unreal/Saved/Setup/` (bygget) och `unreal/Saved/Logs/` (HQ när det körs).
+
+## Så hänger det ihop
+
+| Fil | Gör |
+| --- | --- |
+| `src/core/hq.ts` | valet Default/HQ, startar och släpper HQ, skickar bilderna |
+| `src/modes/fantasy/course/hq/hqHole.ts` | hålet som siffror: höjder, ytor, land utanför, varje träd |
+| `server/hq.ts`, `server/hqSocket.ts` | hittar och startar programmet, kopplar ihop de två |
+| `Source/SwingworldHQ/HqWorld.cpp` | bygger hålet och visar boll och kamera |
+| `Source/SwingworldHQ/HqGame.cpp` | texten i bild och bollens spår |
+| `Scripts/build_content.py` | import och material |
+| `SourceAssets/` | underlaget, gjort av `scripts/hq/assets.mjs` ur webbspelets CC0-filer (Poly Haven) |
+
+Test utan Unreal: `npm run test:hq`.
+
+## Bättre träd
+
+HQ använder först webbspelets träd. Lägg ett eget träd i `Content/SW/Own` med namnet `SM_oak_0` (eller `maple`, `birch`, `spruce`, `shrub`, `bush`; `_1`, `_2` … för fler varianter), så används det i stället, i samma höjd och på samma plats. `Content/` ligger inte i git: material från Fab får inte spridas i ett öppet repo.
+
+## Finns inte i HQ ännu
+
+- Scorekort, klubbdata, minikarta och puttrutnät (syns i Default).
+- Karaktärer, broar, landmärken, bunkerkanter och löv i luften.
+- Marken är inte en Nanite-yta och saknar avståndsfält. Utan strålspårning i hårdvara (Mac) ger den därför mindre studsljus.

@@ -1,0 +1,245 @@
+import { L } from "../i18n/index";
+import type { HqSource } from "../modes/fantasy/course/hq/hqHole";
+
+// ============================================================================
+// Default or HQ: who draws a golf course. Default is this page (three.js). HQ is
+// Swingworld HQ, an Unreal program on the same computer. The game itself always
+// runs here: HQ is told where the ball and the camera are, and draws. Should HQ
+// be missing, fail or be closed, this page simply draws again.
+// ============================================================================
+
+export type GraphicsChoice = "default" | "hq";
+
+const ORIGIN = "http://127.0.0.1:8787";
+const STORAGE_KEY = "swingworld.graphics";
+/** The courses HQ draws. */
+const HQ_COURSES: readonly string[] = ["autumn-ridge", "pebble-beach", "st-andrews"];
+/** HQ has this long to come up (s): the first start compiles its shaders. */
+const START_LIMIT_S = 240;
+/** Keys HQ passes on to the game. */
+const KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Enter", "1", "2", "3", "4", "5", "a", "d", "r", "c", "m", "o", "g"]);
+
+let choice: GraphicsChoice = "default";
+try {
+  if (typeof window !== "undefined" && window.localStorage?.getItem(STORAGE_KEY) === "hq") choice = "hq";
+} catch {
+  // storage is optional
+}
+let installed: boolean | null = null;
+
+export function hqDraws(courseId: string): boolean {
+  return HQ_COURSES.includes(courseId);
+}
+
+/** null until the computer has been asked. */
+export function hqInstalled(): boolean | null {
+  return installed;
+}
+
+/** What is asked for, and can be had. */
+export function getGraphics(): GraphicsChoice {
+  return choice === "hq" && installed === true ? "hq" : "default";
+}
+
+export function setGraphics(next: GraphicsChoice): void {
+  choice = next === "hq" ? "hq" : "default";
+  try {
+    window.localStorage.setItem(STORAGE_KEY, choice);
+  } catch {
+    // storage is optional
+  }
+}
+
+/** Ask the local server whether there is an HQ program. */
+export async function lookForHq(): Promise<boolean> {
+  try {
+    const res = await fetch(`${ORIGIN}/hq/status`, { signal: AbortSignal.timeout(1500) });
+    installed = res.ok && ((await res.json()) as { installed?: boolean }).installed === true;
+  } catch {
+    installed = false;
+  }
+  return installed;
+}
+
+type Phase = "off" | "starting" | "showing";
+
+export class HqLink {
+  private phase: Phase = "off";
+  private socket: WebSocket | null = null;
+  private connected = false;
+  private sentKey = "";
+  private shownKey = "";
+  private since = 0;
+  /** The game HQ was turned off for (Esc, an error, the end of the round): not started again for it. */
+  private declined: HqSource | null = null;
+  private source: HqSource | null = null;
+  /** HQ was closed because the round ended: a new round in the same game may start it again. */
+  private roundEnded = false;
+  private clock: Worker | null = null;
+  private note: HTMLDivElement | null = null;
+  private noteTimer = 0;
+  private readonly step: () => void;
+
+  /** `step`: play one frame. Called when the browser has stopped asking for them, as it does for a page behind another window. */
+  constructor(step: () => void) {
+    this.step = step;
+  }
+
+  /** True while HQ has the picture: this page need not draw. */
+  get showing(): boolean {
+    return this.phase === "showing";
+  }
+
+  /** Once a frame, with the game being played. */
+  tick(source: HqSource | null): void {
+    if (this.source !== source) {
+      if (this.phase !== "off") this.end();
+      this.source = source;
+      this.declined = null;
+    }
+    if (!source) return;
+    if (this.declined === source) {
+      if (!this.roundEnded || source.hqFrame().over) return;
+      this.declined = null;
+    }
+    this.roundEnded = false;
+    if (this.phase === "off") {
+      if (getGraphics() !== "hq" || source.hqKey() === null || source.hqFrame().over) return;
+      this.begin();
+    }
+    const key = source.hqKey();
+    if (key === null) return this.giveUp(null);
+    if (this.phase === "starting" && (performance.now() - this.since) / 1000 > START_LIMIT_S) {
+      return this.giveUp(L("HQ kom inte igång. Du spelar i Default.", "HQ did not start. You are playing in Default."));
+    }
+    if (!this.connected) return;
+    if (key !== this.sentKey) {
+      this.sentKey = key;
+      const body = source.hqHole();
+      void fetch(`${ORIGIN}/hq/hole?key=${encodeURIComponent(key)}`, { method: "POST", body }).catch(() => {
+        this.sentKey = "";
+      });
+    }
+    const frame = source.hqFrame();
+    if (frame.over) {
+      this.giveUp(null);
+      this.roundEnded = true;
+      return;
+    }
+    if (this.shownKey === key) this.send({ type: "frame", ...frame });
+  }
+
+  /** HQ is closed and this page draws again; the round goes on. */
+  end(): void {
+    if (this.phase === "off") return;
+    this.phase = "off";
+    this.connected = false;
+    this.sentKey = "";
+    this.shownKey = "";
+    this.clock?.terminate();
+    this.clock = null;
+    this.showNote(null);
+    const socket = this.socket;
+    this.socket = null;
+    if (socket) socket.onclose = socket.onmessage = null;
+    // (the program is told to quit before the line to it is let go)
+    void fetch(`${ORIGIN}/hq/stop`, { method: "POST" })
+      .catch(() => undefined)
+      .finally(() => socket?.close());
+  }
+
+  dispose(): void {
+    this.end();
+    window.clearTimeout(this.noteTimer);
+    this.note?.remove();
+    this.note = null;
+  }
+
+  private giveUp(why: string | null): void {
+    this.declined = this.source;
+    this.end();
+    if (why) this.showNote(why, 7000);
+  }
+
+  private begin(): void {
+    this.phase = "starting";
+    this.since = performance.now();
+    this.showNote(L("HQ startar … du kan spela så länge", "HQ is starting … you can play meanwhile"));
+    void fetch(`${ORIGIN}/hq/start`, { method: "POST" })
+      .then((res) => {
+        if (!res.ok && this.phase === "starting") this.giveUp(L("HQ hittades inte. Du spelar i Default.", "HQ was not found. You are playing in Default."));
+      })
+      .catch(() => {
+        if (this.phase === "starting") this.giveUp(L("HQ gick inte att starta. Du spelar i Default.", "HQ could not be started. You are playing in Default."));
+      });
+    const socket = new WebSocket(`${ORIGIN.replace("http", "ws")}/hq/link?role=game`);
+    this.socket = socket;
+    socket.onmessage = (e) => this.hear(String(e.data));
+    socket.onclose = () => {
+      if (this.socket === socket) this.giveUp(L("Kontakten med HQ bröts. Du spelar i Default.", "HQ was lost. You are playing in Default."));
+    };
+    this.startClock();
+  }
+
+  private hear(text: string): void {
+    let m: { type?: string; connected?: boolean; key?: string; error?: string | null };
+    try {
+      m = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (m.type === "view") {
+      const was = this.connected;
+      this.connected = m.connected === true;
+      this.sentKey = "";
+      this.shownKey = "";
+      if (was && !this.connected) this.giveUp(L("HQ stängdes. Du spelar i Default.", "HQ was closed. You are playing in Default."));
+    } else if (m.type === "exit") {
+      this.giveUp(L("HQ stängdes. Du spelar i Default.", "HQ was closed. You are playing in Default."));
+    } else if (m.type === "shown" && m.key === this.sentKey) {
+      this.shownKey = this.sentKey;
+      this.phase = "showing";
+      this.showNote(null);
+    } else if (m.type === "key" && typeof m.key === "string") {
+      if (m.key === "Escape") this.giveUp(null);
+      else if (KEYS.has(m.key)) {
+        for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { key: m.key, bubbles: true, cancelable: true }));
+      }
+    }
+  }
+
+  private send(message: unknown): void {
+    // (a frame that would have to wait in line is old by the time it arrives)
+    if (this.socket?.readyState === WebSocket.OPEN && this.socket.bufferedAmount < 16384) this.socket.send(JSON.stringify(message));
+  }
+
+  /** HQ covers this window, and a covered page gets no animation frames: a worker's timer goes on ticking. */
+  private startClock(): void {
+    try {
+      const url = URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 1000 / 60)"], { type: "text/javascript" }));
+      this.clock = new Worker(url);
+      this.clock.onmessage = () => this.step();
+      URL.revokeObjectURL(url);
+    } catch {
+      this.clock = null;
+    }
+  }
+
+  private showNote(text: string | null, ms = 0): void {
+    window.clearTimeout(this.noteTimer);
+    if (text === null) {
+      if (this.note) this.note.style.display = "none";
+      return;
+    }
+    if (!this.note) {
+      this.note = document.createElement("div");
+      this.note.dataset.hqNote = "1";
+      this.note.style.cssText =
+        "position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9000;padding:10px 18px;border-radius:8px;background:rgba(8,15,30,.86);color:#fff;font:600 15px system-ui,sans-serif;pointer-events:none";
+      document.body.append(this.note);
+    }
+    this.note.textContent = text;
+    this.note.style.display = "block";
+    if (ms > 0) this.noteTimer = window.setTimeout(() => this.showNote(null), ms);
+  }
+}

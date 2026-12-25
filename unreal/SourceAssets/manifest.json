@@ -1,0 +1,431 @@
+{
+ "meshes": {
+  "oak_0": {
+   "file": "Meshes/oak_0.glb",
+   "slots": [
+    {
+     "slot": "oak_0_leaf0",
+     "kind": "leaf",
+     "albedo": "T_oak_2_A",
+     "normal": null
+    },
+    {
+     "slot": "oak_0_branch1",
+     "kind": "wood",
+     "albedo": "T_oak_1_A",
+     "normal": "T_oak_1_N"
+    },
+    {
+     "slot": "oak_0_trunk2",
+     "kind": "wood",
+     "albedo": "T_oak_0_A",
+     "normal": "T_oak_0_N"
+    }
+   ]
+  },
+  "maple_0": {
+   "file": "Meshes/maple_0.glb",
+   "slots": [
+    {
+     "slot": "maple_0_leaf0",
+     "kind": "leaf",
+     "albedo": "T_maple_2_A",
+     "normal": null
+    },
+    {
+     "slot": "maple_0_branch1",
+     "kind": "wood",
+     "albedo": "T_maple_1_A",
+     "normal": "T_maple_1_N"
+    },
+    {
+     "slot": "maple_0_trunk2",
+     "kind": "wood",
+     "albedo": "T_maple_0_A",
+     "normal": "T_maple_0_N"
+    }
+   ]
+  },
+  "birch_0": {
+   "file": "Meshes/birch_0.glb",
+   "slots": [
+    {
+     "slot": "birch_0_leaf0",
+     "kind": "leaf",
+     "albedo": "T_birch_2_A",
+     "normal": null
+    },
+    {
+     "slot": "birch_0_branch1",
+     "kind": "wood",
+     "albedo": "T_birch_1_A",
+     "normal": "T_birch_1_N"
+    },
+    {
+     "slot": "birch_0_trunk2",
+     "kind": "wood",
+     "albedo": "T_birch_0_A",
+     "normal": "T_birch_0_N"
+    }
+   ]
+  },
+  "spruce_0": {
+   "file": "Meshes/spruce_0.glb",
+   "slots": [
+    {
+     "slot": "spruce_0_leaf0",
+     "kind": "leaf",
+     "albedo": "T_spruce_1_A",
+     "normal": null
+    },
+    {
+     "slot": "spruce_0_branch1",
+     "kind": "wood",
+     "albedo": "T_spruce_0_A",
+     "normal": "T_spruce_0_N"
+    },
+    {
+     "slot": "spruce_0_branch2",
+     "kind": "wood",
+     "albedo": "T_spruce_2_A",
+     "normal": "T_spruce_2_N"
+    },
+    {
+     "slot": "spruce_0_trunk3",
+     "kind": "wood",
+     "albedo": "T_spruce_3_A",
+     "normal": "T_spruce_3_N"
+    }
+   ]
+  },
+  "spruce_1": {
+   "file": "Meshes/spruce_1.glb",
+   "slots": [
+    {
+     "slot": "spruce_1_leaf0",
+     "kind": "leaf",
+     "albedo": "T_spruce_1_A",
+     "normal": null
+    },
+    {
+     "slot": "spruce_1_branch1",
+     "kind": "wood",
+     "albedo": "T_spruce_0_A",
+     "normal": "T_spruce_0_N"
+    },
+    {
+     "slot": "spruce_1_branch2",
+     "kind": "wood",
+     "albedo": "T_spruce_2_A",
+     "normal": "T_spruce_2_N"
+    },
+    {
+     "slot": "spruce_1_trunk3",
+     "kind": "wood",
+     "albedo": "T_spruce_4_A",
+     "normal": "T_spruce_4_N"
+    }
+   ]
+  },
+  "shrub_0": {
+   "file": "Meshes/shrub_0.glb",
+   "slots": [
+    {
+     "slot": "shrub_0_leaf0",
+     "kind": "leaf",
+     "albedo": "T_shrub_1_A",
+     "normal": null
+    },
+    {
+     "slot": "shrub_0_leaf1",
+     "kind": "leaf",
+     "albedo": "T_shrub_2_A",
+     "normal": null
+    },
+    {
+     "slot": "shrub_0_branch2",
+     "kind": "wood",
+     "albedo": "T_shrub_0_A",
+     "normal": "T_shrub_0_N"
+    }
+   ]
+  },
+  "shrub_1": {
+   "file": "Meshes/shrub_1.glb",
+   "slots": [
+    {
+     "slot": "shrub_1_leaf0",
+     "kind": "leaf",
+     "albedo": "T_shrub_1_A",
+     "normal": null
+    },
+    {
+     "slot": "shrub_1_leaf1",
+     "kind": "leaf",
+     "albedo": "T_shrub_2_A",
+     "normal": null
+    },
+    {
+     "slot": "shrub_1_branch2",
+     "kind": "wood",
+     "albedo": "T_shrub_0_A",
+     "normal": "T_shrub_0_N"
+    }
+   ]
+  },
+  "shrub_2": {
+   "file": "Meshes/shrub_2.glb",
+   "slots": [
+    {
+     "slot": "shrub_2_leaf0",
+     "kind": "leaf",
+     "albedo": "T_shrub_1_A",
+     "normal": null
+    },
+    {
+     "slot": "shrub_2_leaf1",
+     "kind": "leaf",
+     "albedo": "T_shrub_2_A",
+     "normal": null
+    },
+    {
+     "slot": "shrub_2_branch2",
+     "kind": "wood",
+     "albedo": "T_shrub_0_A",
+     "normal": "T_shrub_0_N"
+    }
+   ]
+  },
+  "bush_0": {
+   "file": "Meshes/bush_0.glb",
+   "slots": [
+    {
+     "slot": "bush_0_leaf0",
+     "kind": "leaf",
+     "albedo": "T_bush_2_A",
+     "normal": null
+    },
+    {
+     "slot": "bush_0_leaf1",
+     "kind": "leaf",
+     "albedo": "T_bush_1_A",
+     "normal": null
+    },
+    {
+     "slot": "bush_0_branch2",
+     "kind": "wood",
+     "albedo": "T_bush_0_A",
+     "normal": "T_bush_0_N"
+    }
+   ]
+  },
+  "bush_1": {
+   "file": "Meshes/bush_1.glb",
+   "slots": [
+    {
+     "slot": "bush_1_leaf0",
+     "kind": "leaf",
+     "albedo": "T_bush_2_A",
+     "normal": null
+    },
+    {
+     "slot": "bush_1_leaf1",
+     "kind": "leaf",
+     "albedo": "T_bush_1_A",
+     "normal": null
+    },
+    {
+     "slot": "bush_1_branch2",
+     "kind": "wood",
+     "albedo": "T_bush_0_A",
+     "normal": "T_bush_0_N"
+    }
+   ]
+  },
+  "grass": {
+   "file": "Meshes/grass.glb",
+   "slots": [
+    {
+     "slot": "grass_blade",
+     "kind": "grass",
+     "albedo": null,
+     "normal": null
+    }
+   ]
+  }
+ },
+ "textures": {
+  "T_oak_2_A": {
+   "file": "Textures/T_oak_2_A.png",
+   "kind": "leaf"
+  },
+  "T_oak_1_A": {
+   "file": "Textures/T_oak_1_A.jpg",
+   "kind": "albedo"
+  },
+  "T_oak_1_N": {
+   "file": "Textures/T_oak_1_N.jpg",
+   "kind": "normal"
+  },
+  "T_oak_0_A": {
+   "file": "Textures/T_oak_0_A.jpg",
+   "kind": "albedo"
+  },
+  "T_oak_0_N": {
+   "file": "Textures/T_oak_0_N.jpg",
+   "kind": "normal"
+  },
+  "T_maple_2_A": {
+   "file": "Textures/T_maple_2_A.png",
+   "kind": "leaf"
+  },
+  "T_maple_1_A": {
+   "file": "Textures/T_maple_1_A.jpg",
+   "kind": "albedo"
+  },
+  "T_maple_1_N": {
+   "file": "Textures/T_maple_1_N.jpg",
+   "kind": "normal"
+  },
+  "T_maple_0_A": {
+   "file": "Textures/T_maple_0_A.jpg",
+   "kind": "albedo"
+  },
+  "T_maple_0_N": {
+   "file": "Textures/T_maple_0_N.jpg",
+   "kind": "normal"
+  },
+  "T_birch_2_A": {
+   "file": "Textures/T_birch_2_A.png",
+   "kind": "leaf"
+  },
+  "T_birch_1_A": {
+   "file": "Textures/T_birch_1_A.jpg",
+   "kind": "albedo"
+  },
+  "T_birch_1_N": {
+   "file": "Textures/T_birch_1_N.jpg",
+   "kind": "normal"
+  },
+  "T_birch_0_A": {
+   "file": "Textures/T_birch_0_A.jpg",
+   "kind": "albedo"
+  },
+  "T_birch_0_N": {
+   "file": "Textures/T_birch_0_N.jpg",
+   "kind": "normal"
+  },
+  "T_spruce_1_A": {
+   "file": "Textures/T_spruce_1_A.png",
+   "kind": "leaf"
+  },
+  "T_spruce_0_A": {
+   "file": "Textures/T_spruce_0_A.jpg",
+   "kind": "albedo"
+  },
+  "T_spruce_0_N": {
+   "file": "Textures/T_spruce_0_N.jpg",
+   "kind": "normal"
+  },
+  "T_spruce_2_A": {
+   "file": "Textures/T_spruce_2_A.jpg",
+   "kind": "albedo"
+  },
+  "T_spruce_2_N": {
+   "file": "Textures/T_spruce_2_N.jpg",
+   "kind": "normal"
+  },
+  "T_spruce_3_A": {
+   "file": "Textures/T_spruce_3_A.jpg",
+   "kind": "albedo"
+  },
+  "T_spruce_3_N": {
+   "file": "Textures/T_spruce_3_N.jpg",
+   "kind": "normal"
+  },
+  "T_spruce_4_A": {
+   "file": "Textures/T_spruce_4_A.jpg",
+   "kind": "albedo"
+  },
+  "T_spruce_4_N": {
+   "file": "Textures/T_spruce_4_N.jpg",
+   "kind": "normal"
+  },
+  "T_shrub_1_A": {
+   "file": "Textures/T_shrub_1_A.png",
+   "kind": "leaf"
+  },
+  "T_shrub_2_A": {
+   "file": "Textures/T_shrub_2_A.png",
+   "kind": "leaf"
+  },
+  "T_shrub_0_A": {
+   "file": "Textures/T_shrub_0_A.jpg",
+   "kind": "albedo"
+  },
+  "T_shrub_0_N": {
+   "file": "Textures/T_shrub_0_N.jpg",
+   "kind": "normal"
+  },
+  "T_bush_2_A": {
+   "file": "Textures/T_bush_2_A.png",
+   "kind": "leaf"
+  },
+  "T_bush_1_A": {
+   "file": "Textures/T_bush_1_A.png",
+   "kind": "leaf"
+  },
+  "T_bush_0_A": {
+   "file": "Textures/T_bush_0_A.jpg",
+   "kind": "albedo"
+  },
+  "T_bush_0_N": {
+   "file": "Textures/T_bush_0_N.jpg",
+   "kind": "normal"
+  },
+  "T_fairway_albedo": {
+   "file": "Textures/T_fairway_albedo.jpg",
+   "kind": "albedo"
+  },
+  "T_fairway_nr": {
+   "file": "Textures/T_fairway_nr.jpg",
+   "kind": "packed"
+  },
+  "T_rough_albedo": {
+   "file": "Textures/T_rough_albedo.jpg",
+   "kind": "albedo"
+  },
+  "T_rough_nr": {
+   "file": "Textures/T_rough_nr.jpg",
+   "kind": "packed"
+  },
+  "T_fescue_albedo": {
+   "file": "Textures/T_fescue_albedo.jpg",
+   "kind": "albedo"
+  },
+  "T_fescue_nr": {
+   "file": "Textures/T_fescue_nr.jpg",
+   "kind": "packed"
+  },
+  "T_forest_albedo": {
+   "file": "Textures/T_forest_albedo.jpg",
+   "kind": "albedo"
+  },
+  "T_forest_nr": {
+   "file": "Textures/T_forest_nr.jpg",
+   "kind": "packed"
+  },
+  "T_sand_albedo": {
+   "file": "Textures/T_sand_albedo.jpg",
+   "kind": "albedo"
+  },
+  "T_sand_nr": {
+   "file": "Textures/T_sand_nr.jpg",
+   "kind": "packed"
+  },
+  "T_surface_none": {
+   "file": "Textures/T_surface_none.jpg",
+   "kind": "packed"
+  }
+ }
+}

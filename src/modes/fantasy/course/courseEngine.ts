@@ -47,9 +47,11 @@ import { newTreeShot, TreeField, treeShotSeed, type TreeHit, type TreeShot } fro
 import { holeLine, newFormatState, roundLine, scoreHole, type FormatState } from "./golfFormats";
 import { takeBall } from "../../../core/players";
 import { applySpecialBallToShot, specialBall, type SpecialBall } from "../../../core/specialBalls";
-import { buildCourseTerrain, CourseField, type BuiltCourseTerrain } from "./courseTerrain";
+import { buildCourseTerrain, CourseField, getRealisticGroundData, type BuiltCourseTerrain } from "./courseTerrain";
 import { COURSE_PALETTES, getEffectivePalette, onlyLookOf, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
 import { planeMeshGround, PuttingGrid } from "./puttingGrid";
+import { buildHqHole, type HqFrame, type HqSource } from "./hq/hqHole";
+import { hqDraws } from "../../../core/hq";
 import { puttPaceMs, puttPlaysLikeM, readPutt, surveyGreen, type GreenSurvey, type PuttRead } from "./puttingRead";
 
 export type FantasyCourseConfig = {
@@ -95,7 +97,7 @@ const AIM_LINE_POINTS = 15;
 const TRACER_STAYS_S = 0.7;
 const TRACER_GOES_S = 0.8;
 
-export class FantasyCourseMode implements GameMode {
+export class FantasyCourseMode implements GameMode, HqSource {
   readonly id: CourseThemeId;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
@@ -2991,6 +2993,49 @@ export class FantasyCourseMode implements GameMode {
     this.syncBallToActivePlayer(true);
     this.hud.sync(this.session);
     this.renderRoundStats();
+  }
+
+  /** The hole and its look, for Swingworld HQ (core/hq.ts); null where HQ does not draw: the drawn looks and the other courses. */
+  hqKey(): string | null {
+    if (!hqDraws(this.cfg.id) || this.visualStyle !== "realistic") return null;
+    return `${this.cfg.id}/${this.field.hole.holeNumber}/${getSeason(this.defaultSeason())}/${getRoundSetup().timeOfDay}`;
+  }
+
+  hqHole(): ArrayBuffer {
+    return buildHqHole(this.field, this.hqKey() ?? "", {
+      autumn: getSeason(this.defaultSeason()) === "autumn",
+      timeOfDay: getRoundSetup().timeOfDay,
+      sun: this.realistic.sunDir,
+      ground: getRealisticGroundData(this.field),
+    });
+  }
+
+  hqFrame(): HqFrame {
+    // (as render() does: the ball is set down on the turf, at a size the camera can show)
+    const ballR = this.placeBallMesh(this.ctx.renderer?.domElement?.height);
+    const b = this.ballMesh.position;
+    const c = this.camera.position;
+    const l = this.camCurrentLook;
+    const [pinX, pinZ] = this.field.pinPos;
+    const hole = this.field.hole;
+    const player = getActivePlayer(this.session);
+    const strokes = this.getActiveLie().strokes;
+    return {
+      t: this.elapsed,
+      ball: [b.x, b.y, b.z],
+      ballR,
+      flying: this.inFlight,
+      cam: [c.x, c.y, c.z],
+      look: [l.x, l.y, l.z],
+      fov: this.camera.fov,
+      wind: [this.wind.dirRad, this.wind.speedMs],
+      title: `${L("HÅL", "HOLE")} ${hole.holeNumber}  ·  PAR ${hole.par}`,
+      info: `${player.name}  ·  ${L("slag", "stroke")} ${this.inFlight ? strokes : strokes + 1}`,
+      toPin: Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z),
+      shot: this.shotCarryM > 0 ? `${L("Carry", "Carry")} ${Math.round(this.shotCarryM)} m` : "",
+      callout: this.hud.calloutShown(),
+      over: this.session.roundFinished,
+    };
   }
 
   render(renderer: THREE.WebGLRenderer): void {

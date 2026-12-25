@@ -18,6 +18,8 @@ import { GameAudio } from "./audio";
 import { sideFromShot, SwingBus, type ShotEvent, type ShotImpactEvent } from "./events";
 import { applyPlayerProfileToShot, getPlayerProfile, setPlayerProfile, type PlayerProfile } from "./playerProfile";
 import { HardwareLink } from "./hardware";
+import { HqLink } from "./hq";
+import type { HqSource } from "../modes/fantasy/course/hq/hqHole";
 import { KeyboardControls } from "./input";
 import { createPostPipeline, type PostPipeline } from "./postPipeline";
 import { launchFromShot } from "../physics/launch";
@@ -52,6 +54,10 @@ export class Game {
   private readonly overlay: Overlay;
   private readonly input: KeyboardControls;
   private readonly hardware: HardwareLink;
+  /** Swingworld HQ, when it is chosen to draw the course (hq.ts). */
+  private readonly hq = new HqLink(() => {
+    if (performance.now() - this.last > 30) this.step();
+  });
   private readonly navigator = new MenuNavigator(WORLD_CATALOG);
   private assets: HorseAssets | null = null;
   private mode: GameMode | null = null;
@@ -968,6 +974,10 @@ export class Game {
 
   private loop = (frameTime?: number): void => {
     this.raf = requestAnimationFrame(this.loop);
+    this.step(frameTime);
+  };
+
+  private step(frameTime?: number): void {
     // The time of the frame being made, as the browser gives it. Frames are shown at even intervals,
     // but this function is called some way into each, never the same way: measured from the call,
     // the time between two frames comes out now shorter, now longer, and everything that moves by
@@ -986,9 +996,10 @@ export class Game {
     this.input.update(dt);
     const more = this.warm && !this.assetsLoading && terrainLayersPending() === 0 ? (this.mode.warmUp?.() ?? false) : false;
     this.mode.update(dt);
-    this.mode.render(this.renderer);
+    if (!this.warm) this.hq.tick("hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null);
+    if (!this.hq.showing) this.mode.render(this.renderer);
     if (this.warm) this.warmFrame(performance.now() - began, more); // (how long this frame took to make)
-  };
+  }
 
   private resize = (): void => {
     const width = window.innerWidth;
@@ -1040,6 +1051,7 @@ export class Game {
     this.audio.stopAll?.();
     this.input.dispose();
     this.hardware.dispose();
+    this.hq.dispose();
     this.mode?.dispose();
     this.renderer.renderLists?.dispose?.();
     this.overlay.world.dispose();

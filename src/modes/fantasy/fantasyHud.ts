@@ -1654,6 +1654,11 @@ export class FantasyHud {
     }, duration);
   }
 
+  /** The call-out on the screen now, or "" (Swingworld HQ shows it too). */
+  calloutShown(): string {
+    return this.calloutEl?.classList.contains("show") ? (this.calloutEl.textContent ?? "") : "";
+  }
+
   /** The commentator's line about the shot just played (a caption low on the screen). */
   showCommentary(textSv: string, textEn: string, duration = 3600): void {
     if (!this.commentEl) return;

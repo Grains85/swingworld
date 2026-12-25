@@ -1,0 +1,223 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { acceptHqSocket, type HqSocket } from "./hqSocket.ts";
+
+// ============================================================================
+// Swingworld HQ: the Unreal program that draws a course while the game itself
+// (rules, ball, scores) goes on running in the browser.
+//
+//   GET  /hq/status   is there an HQ program on this computer, is it running
+//   POST /hq/start    start it
+//   POST /hq/stop     close it
+//   POST /hq/hole     the browser hands over a hole (hqHole.ts); GET: HQ fetches it
+//   WS   /hq/link     ?role=game (the browser) or ?role=view (HQ): each hears the other
+// ============================================================================
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const MAX_HOLE = 64 * 1024 * 1024;
+
+export type HqProgram = { command: string; args: string[]; kind: "packaged" | "editor" };
+
+/** The installed engine's folder, newest version first (UE_ROOT decides when it is set). */
+export function findUnreal(env = process.env, platform = process.platform): string | null {
+  if (env.UE_ROOT) return existsSync(env.UE_ROOT) ? env.UE_ROOT : null;
+  const homes = platform === "win32" ? ["C:\\Program Files\\Epic Games", "D:\\Epic Games", "D:\\Program Files\\Epic Games"] : ["/Users/Shared/Epic Games"];
+  for (const home of homes) {
+    let found: string[] = [];
+    try {
+      found = readdirSync(home).filter((n) => /^UE_5\.\d+$/.test(n));
+    } catch {
+      continue;
+    }
+    found.sort((a, b) => Number(b.slice(5)) - Number(a.slice(5)));
+    if (found[0]) return path.join(home, found[0]);
+  }
+  return null;
+}
+
+export function unrealEditor(engine: string, platform = process.platform): string {
+  return platform === "win32"
+    ? path.join(engine, "Engine/Binaries/Win64/UnrealEditor.exe")
+    : path.join(engine, "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor");
+}
+
+/** What to start for HQ: a packaged program under hq/, else the Unreal project once `npm run hq:setup` has built it. */
+export function findHqProgram(root = ROOT, env = process.env, platform = process.platform): HqProgram | null {
+  const screen = ["-fullscreen", "-ResX=1920", "-ResY=1080", "-nosplash"];
+  if (env.SWINGWORLD_HQ) return existsSync(env.SWINGWORLD_HQ) ? { command: env.SWINGWORLD_HQ, args: screen, kind: "packaged" } : null;
+  const packaged =
+    platform === "win32"
+      ? ["hq/Windows/SwingworldHQ.exe", "hq/SwingworldHQ.exe"]
+      : ["hq/Mac/SwingworldHQ.app/Contents/MacOS/SwingworldHQ", "hq/SwingworldHQ.app/Contents/MacOS/SwingworldHQ"];
+  for (const p of packaged) {
+    const command = path.join(root, p);
+    if (existsSync(command)) return { command, args: screen, kind: "packaged" };
+  }
+  const built = platform === "win32" ? "unreal/Binaries/Win64/UnrealEditor-SwingworldHQ.dll" : "unreal/Binaries/Mac/UnrealEditor-SwingworldHQ.dylib";
+  if (!existsSync(path.join(root, built)) || !existsSync(path.join(root, "unreal/Content/SW/M_Ground.uasset"))) return null;
+  const engine = findUnreal(env, platform);
+  if (!engine || !existsSync(unrealEditor(engine, platform))) return null;
+  return { command: unrealEditor(engine, platform), args: [path.join(root, "unreal/SwingworldHQ.uproject"), "-game", ...screen], kind: "editor" };
+}
+
+/** Only pages served from this computer (and programs, which send no Origin) may use the link. */
+export function hqOriginAllowed(origin: string | undefined): boolean {
+  if (!origin) return true;
+  try {
+    return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+}
+
+export class HqBridge {
+  private child: ChildProcess | null = null;
+  private view: HqSocket | null = null;
+  private game: HqSocket | null = null;
+  private hole: Buffer | null = null;
+  private holeKey = "";
+  private error: string | null = null;
+  /** The program has been told to quit; `again`: start a new one when it has. */
+  private stopping = false;
+  private again = false;
+  private readonly port: number;
+  private readonly find: () => HqProgram | null;
+
+  constructor(port: number, find: () => HqProgram | null = () => findHqProgram()) {
+    this.port = port;
+    this.find = find;
+  }
+
+  status() {
+    return { installed: this.find() !== null, running: this.child !== null, connected: this.view !== null, error: this.error };
+  }
+
+  attach(server: Server): void {
+    server.on("upgrade", (req, stream, head) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      const role = url.searchParams.get("role");
+      if (url.pathname !== "/hq/link" || (role !== "game" && role !== "view") || !hqOriginAllowed(req.headers.origin)) {
+        stream.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+        return;
+      }
+      const isView = role === "view";
+      const socket = acceptHqSocket(req, stream, head, {
+        onMessage: (text) => (isView ? this.game : this.view)?.send(text),
+        onClose: () => {
+          if (isView && this.view === socket) {
+            this.view = null;
+            this.game?.send('{"type":"view","connected":false}');
+          } else if (!isView && this.game === socket) {
+            this.game = null;
+            // (the game's window was closed or loaded anew: nobody is left to play for)
+            this.view?.send('{"type":"quit"}');
+          }
+        },
+      });
+      if (!socket) return;
+      if (isView) {
+        this.view?.close();
+        this.view = socket;
+        this.error = null;
+        this.game?.send('{"type":"view","connected":true}');
+        if (this.hole) socket.send(JSON.stringify({ type: "hole", key: this.holeKey }));
+      } else {
+        this.game?.close();
+        this.game = socket;
+        socket.send(JSON.stringify({ type: "view", connected: this.view !== null }));
+      }
+    });
+  }
+
+  start(): boolean {
+    if (this.child && this.stopping) {
+      this.again = true;
+      return true;
+    }
+    if (this.child || this.view) return true;
+    const program = this.find();
+    if (!program) return false;
+    this.error = null;
+    const child = spawn(program.command, [...program.args, `-HqPort=${this.port}`], { stdio: "ignore" });
+    this.child = child;
+    const gone = (why: string | null): void => {
+      if (this.child !== child) return;
+      this.child = null;
+      this.stopping = false;
+      if (this.again) {
+        this.again = false;
+        this.start();
+        return;
+      }
+      this.error = why;
+      this.game?.send(JSON.stringify({ type: "exit", error: why }));
+    };
+    child.on("error", (e) => gone(e.message));
+    child.on("exit", (code) => gone(code ? `HQ exited with code ${code}` : null));
+    return true;
+  }
+
+  stop(): void {
+    this.view?.send('{"type":"quit"}');
+    this.hole = null;
+    this.holeKey = "";
+    this.again = false;
+    const child = this.child;
+    if (child) this.stopping = true;
+    if (child) setTimeout(() => this.child === child && child.kill(), 6000).unref();
+  }
+
+  /** Answers a request under /hq/; false if it is not one. */
+  handle(req: IncomingMessage, res: ServerResponse): boolean {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (!url.pathname.startsWith("/hq/")) return false;
+    const json = (code: number, body: unknown): void => {
+      res.writeHead(code, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (!hqOriginAllowed(req.headers.origin)) {
+      json(403, { ok: false });
+      return true;
+    }
+    const what = `${req.method} ${url.pathname}`;
+    if (what === "GET /hq/status") json(200, this.status());
+    else if (what === "POST /hq/start") {
+      const ok = this.start();
+      json(ok ? 200 : 404, { ok, ...this.status() });
+    } else if (what === "POST /hq/stop") {
+      this.stop();
+      json(200, { ok: true });
+    } else if (what === "GET /hq/hole") {
+      if (!this.hole) json(404, { ok: false });
+      else {
+        res.writeHead(200, { "content-type": "application/octet-stream", "content-length": this.hole.length, "cache-control": "no-store" });
+        res.end(this.hole);
+      }
+    } else if (what === "POST /hq/hole") {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      req.on("data", (c: Buffer) => {
+        size += c.length;
+        if (size > MAX_HOLE) req.destroy();
+        else chunks.push(c);
+      });
+      req.on("end", () => {
+        this.hole = Buffer.concat(chunks);
+        this.holeKey = url.searchParams.get("key") ?? "";
+        this.view?.send(JSON.stringify({ type: "hole", key: this.holeKey }));
+        json(200, { ok: true });
+      });
+    } else json(404, { ok: false });
+    return true;
+  }
+
+  dispose(): void {
+    this.view?.send('{"type":"quit"}');
+    this.view?.close();
+    this.game?.close();
+    this.child?.kill();
+  }
+}
