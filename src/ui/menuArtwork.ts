@@ -43,7 +43,6 @@ const BACKDROP_CATEGORY_MAP: Record<string, BackdropCategoryId> = {
   robotfaltet: "robot-zombie",
   "hyper-rail": "robot-zombie",
   zombietaget: "robot-zombie",
-  "garden-modes": "robot-zombie",
   "garden-3d": "robot-zombie",
   "garden-board": "robot-zombie",
   tradgardskriget: "robot-zombie",
@@ -129,7 +128,6 @@ const THEMES: Record<string, MenuThemeMeta> = {
   robotfaltet: { id: "robotfaltet", accent: "#f97316" },
   "hyper-rail": { id: "hyper-rail", accent: "#ff7518" },
   zombietaget: { id: "zombietaget", accent: "#22c55e" },
-  "garden-modes": { id: "garden-modes", accent: "#84cc16" },
   "garden-3d": { id: "garden-3d", accent: "#86efac" },
   tradgardskriget: { id: "tradgardskriget", accent: "#84cc16" },
   "lost-temple": { id: "lost-temple", accent: "#38bdf8" },
@@ -158,7 +156,6 @@ const THEMES: Record<string, MenuThemeMeta> = {
 };
 
 function resolveAssetId(id: string): string {
-  if (id === "garden-modes") return "tradgardskriget";
   return ART_IDS.has(id) ? id : "world";
 }
 

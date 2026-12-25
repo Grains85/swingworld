@@ -82,7 +82,6 @@ const ID_TO_ICON: Record<string, IconKey> = {
   train: "train",
   robotfaltet: "robot",
   zombietaget: "zombie",
-  "garden-modes": "garden",
   tradgardskriget: "garden",
   "garden-3d": "garden",
   "lost-temple": "temple",

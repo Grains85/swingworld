@@ -43,19 +43,12 @@ export const WORLD_CATALOG: Catalog = {
       background: "/menu/arena.jpg",
       children: ["football", "bandy", "hockey", "bowling", "dart", "bullseye", "duck-hunt", "bubble-shooter"],
     },
-    "garden-modes": {
-      id: "garden-modes",
-      name: "Trädgårdskriget",
-      tagline: "Välj mellan action och klassiskt 3D-försvar",
-      background: "/assets/menu/tradgardskriget.webp",
-      children: ["tradgardskriget", "garden-3d"],
-    },
     "robot-zombie": {
       id: "robot-zombie",
       name: "Robotar & Zombies",
       tagline: "Besegra jättebossarna, stoppa robottåget, rensa slagfältet och försvara trädgården mot zombies",
       background: "/menu/adventure.jpg",
-      children: ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "garden-modes", "lost-temple", "dust2-awp"],
+      children: ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "tradgardskriget", "garden-3d", "lost-temple", "dust2-awp"],
     },
   },
 };

@@ -45,11 +45,14 @@ assert.deepEqual(
 );
 
 const robotZombie = presentGroup(createPresentState(WORLD_CATALOG), "robot-zombie");
-assert.equal(robotZombie.choices.length, 8);
+assert.equal(robotZombie.choices.length, 9);
 assert.deepEqual(
   robotZombie.choices.map((c) => c.id),
-  ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "garden-modes", "lost-temple", "dust2-awp"],
+  ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "tradgardskriget", "garden-3d", "lost-temple", "dust2-awp"],
 );
+// no card in Robotar & Zombies is a folder: the two garden games stand beside the others
+assert(robotZombie.choices.every((c) => c.kind !== "group"), "Robotar & Zombies ska inte ha någon undermapp");
+assert.equal(WORLD_CATALOG.groups["garden-modes"], undefined);
 
 // MenuNavigator multi-choice navigation & back navigation
 const nav = new MenuNavigator(WORLD_CATALOG);
@@ -94,26 +97,13 @@ assert.equal(nav.onChoice(4).game.id, "dart");
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 
-// 2-step launches: Home -> Robotar & Zombies -> its games; the garden games are a step further in, in a group of their own
-assert.equal(nav.onChoice(5).type, "move");
+// 2-step launches: Home -> Robotar & Zombies -> every one of its games, the two garden games among them
+assert.equal(nav.onChoice(4).type, "move");
 assert.equal(nav.view().groupId, "robot-zombie");
 for (let i = 0; i < robotZombie.choices.length; i++) {
-  const choice = robotZombie.choices[i];
   const pick = nav.onChoice(i);
-  if (choice.kind !== "group") {
-    assert.equal(pick.game.id, choice.id);
-    continue;
-  }
-  assert.equal(pick.type, "move");
-  assert.equal(nav.view().groupId, choice.id);
-  const inner = presentGroup(createPresentState(WORLD_CATALOG), choice.id);
-  assert.deepEqual(
-    inner.choices.map((c) => c.id),
-    ["tradgardskriget", "garden-3d"],
-  );
-  for (let j = 0; j < inner.choices.length; j++) assert.equal(nav.onChoice(j).game.id, inner.choices[j].id);
-  assert.equal(nav.goBack().type, "back");
-  assert.equal(nav.view().groupId, "robot-zombie");
+  assert.equal(pick.type, "game");
+  assert.equal(pick.game.id, robotZombie.choices[i].id);
 }
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
