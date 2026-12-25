@@ -44,7 +44,9 @@ const MID: RingSpec = { patch: 44.0, spacing: 0.2, blades: 5, segments: 2, blade
 // it: a few broad blades each, on rough and fescue only, out to where the haze takes over.
 // (one triangle a blade: a tussock is never nearer than 21 m and is full grown at 38, where its
 //  blades need no bend; nearer, a blade of one triangle stood as a thorn)
-const FAR: RingSpec = { patch: 240.0, spacing: 1.25, blades: 4, segments: 1, bladeWidth: 0.045, tuftRadius: 0.5, heightMul: 1.8, mownFar: 0.0, innerFade: 0.0, tussockFrom: 38.0 };
+// (a tussock every 85 cm, where there was one every 1.25 m: beyond the mid ring the rough thinned at
+//  once to tufts standing apart on bare ground, and the edge of the ring showed as a line across a slope)
+const FAR: RingSpec = { patch: 240.0, spacing: 0.85, blades: 4, segments: 1, bladeWidth: 0.045, tuftRadius: 0.5, heightMul: 1.8, mownFar: 0.0, innerFade: 0.0, tussockFrom: 38.0 };
 
 function buildTuftGeometry(spec: RingSpec, seed: number): THREE.InstancedBufferGeometry {
   let s = seed;
@@ -413,7 +415,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v23-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v24-" + spec.segments;
   return mat;
 }
 
