@@ -12,7 +12,8 @@ import {
 } from "../core/playerProfile";
 import { getCourseLookPreset, getGolfLaunchOptions, onSeasonChange, onVisualStyleChange, resetGolfLaunchDefaultsForProfile, setCourseLookPreset, setGolfLaunchOptions, type CourseLookPreset, type GimmeDistanceM } from "../modes/fantasy/course/golfLaunchOptions";
 import type { WindMode } from "../modes/fantasy/course/courseWind";
-import { getCardArtUrl } from "./menuArtwork";
+import { getCardArtUrl, getFallbackArtUrl } from "./menuArtwork";
+import { renderMenuIcon } from "./menuIcons";
 
 type CourseStyleKey = "all" | "real" | "realistic" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
 
@@ -33,8 +34,8 @@ type CourseExtraMeta = {
 const COURSE_META: Record<string, CourseExtraMeta> = {
   "pebble-beach": {
     style: "real",
-    badgeSv: "🌍 VERKLIG BANA",
-    badgeEn: "🌍 REAL COURSE",
+    badgeSv: "VERKLIG BANA",
+    badgeEn: "REAL COURSE",
     accent: "#0ea5e9",
     lengthLabel: "18 HÅL · PAR 72 · 6 437 M",
     kidRating: "★★★★★",
@@ -43,8 +44,8 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
   },
   "galekin-minecraft": {
     style: "voxel",
-    badgeSv: "⛏️ MINECRAFT-KARTA",
-    badgeEn: "⛏️ MINECRAFT MAP",
+    badgeSv: "MINECRAFT-KARTA",
+    badgeEn: "MINECRAFT MAP",
     accent: "#10b981",
     lengthLabel: "18 HÅL · PAR 72 · 6 197 M",
     kidRating: "★★★★★",
@@ -53,8 +54,8 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
   },
   "st-andrews": {
     style: "real",
-    badgeSv: "🌍 VERKLIG BANA",
-    badgeEn: "🌍 REAL COURSE",
+    badgeSv: "VERKLIG BANA",
+    badgeEn: "REAL COURSE",
     accent: "#10b981",
     lengthLabel: "18 HÅL · PAR 72 · 6 362 M",
     kidRating: "★★★★★",
@@ -532,8 +533,8 @@ export class GolfCourseSelector {
       '  </div>',
       '</div>',
       '<div class="gsp-details-art">',
-      `  <img src="${getCardArtUrl(choice.id)}" alt="${choice.name}" draggable="false" />`,
-      `  <span class="gsp-thumb-badge">${badge}</span>`,
+      `  <img src="${getCardArtUrl(choice.id)}" alt="${choice.name}" draggable="false" onerror="this.onerror=null;this.src='${getFallbackArtUrl(choice.id)}'" />`,
+      `  <span class="gsp-thumb-badge">${renderMenuIcon(choice.id, getPlayerProfile(), "sw-badge-ico")}<span>${badge}</span></span>`,
       '</div>',
       `<div class="gsp-details-kicker">${L("VALD BANA", "SELECTED COURSE")}</div>`,
       `<h2 class="gsp-details-name" data-gsp-details-name>${choice.name}</h2>`,
@@ -734,6 +735,8 @@ export class GolfCourseSelector {
   private applyLocaleAndState(): void {
     const loc = getLocale();
     const profile = getPlayerProfile();
+    document.body.dataset.profile = profile;
+    this.root.dataset.profile = profile;
 
     this.q("[data-gsp-back-label]").textContent = L("TILLBAKA", "BACK");
     this.q("[data-gsp-title]").textContent = L("VÄLJ BANA", "SELECT COURSE");
@@ -910,8 +913,8 @@ export class GolfCourseSelector {
 
       row.innerHTML = [
         '<div class="gsp-thumb-wrap">',
-        `  <img class="gsp-thumb" src="${artUrl}" alt="${choice.name}" draggable="false" />`,
-        `  <span class="gsp-thumb-badge">${badge}</span>`,
+        `  <img class="gsp-thumb" src="${artUrl}" alt="${choice.name}" draggable="false" onerror="this.onerror=null;this.src='${getFallbackArtUrl(choice.id)}'" />`,
+        `  <span class="gsp-thumb-badge">${renderMenuIcon(choice.id, getPlayerProfile(), "sw-badge-ico")}<span>${badge}</span></span>`,
         '</div>',
         '<div class="gsp-course-info">',
         '  <div class="gsp-course-top">',

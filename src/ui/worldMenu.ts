@@ -1,7 +1,8 @@
 import type { MenuChoice, MenuView, PlayableModeId } from "../catalog/types";
 import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
-import { getBackdropUrl, getCardArtUrl, getThemeMeta } from "./menuArtwork";
+import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl, getThemeMeta } from "./menuArtwork";
+import { renderMenuIcon } from "./menuIcons";
 import { MenuBallFlight, type MenuFlightSide, type MenuShotInput } from "./menuBallFlight";
 import { GolfCourseSelector } from "./golfCourseSelector";
 
@@ -41,6 +42,7 @@ export class WorldMenu {
   private focusedIndex = -1;
   private activeBgLayer: "a" | "b" = "a";
   private lastBgId = "";
+  private lastBgUrl = "";
   private visible = false;
   private leaveTimer = 0;
   private hitTimer = 0;
@@ -263,6 +265,8 @@ export class WorldMenu {
 
   private applyProfile(): void {
     const profile = getPlayerProfile();
+    document.body.dataset.profile = profile;
+    this.root.dataset.profile = profile;
     const profileGroup = this.root.querySelector("[data-profile-switch]");
     if (profileGroup) {
       profileGroup.setAttribute("aria-label", t("profile.aria"));
@@ -275,6 +279,28 @@ export class WorldMenu {
       const active = p === profile;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    for (const card of this.cardEls) {
+      const id = card.dataset.choiceId;
+      if (!id) continue;
+      const img = card.querySelector<HTMLImageElement>(".gs-card-art");
+      if (img) {
+        const nextUrl = getCardArtUrl(id, profile);
+        if (img.getAttribute("src") !== nextUrl) {
+          img.onerror = () => {
+            img.onerror = null;
+            img.src = getFallbackArtUrl(id);
+          };
+          img.src = nextUrl;
+        }
+      }
+      const icoWrap = card.querySelector<HTMLElement>("[data-card-ico]");
+      if (icoWrap) {
+        icoWrap.innerHTML = renderMenuIcon(id, profile, "sw-card-ico");
+      }
+    }
+    if (this.lastBgId) {
+      this.crossfadeBackdrop(this.lastBgId, false);
     }
   }
 
@@ -406,7 +432,10 @@ export class WorldMenu {
     btn.dataset.choiceId = choice.id;
     btn.dataset.choiceIndex = String(index);
 
-    const artUrl = getCardArtUrl(choice.id);
+    const profile = getPlayerProfile();
+    const artUrl = getCardArtUrl(choice.id, profile);
+    const fallbackUrl = getFallbackArtUrl(choice.id);
+    const iconHtml = `<span class="sw-card-ico-wrap" data-card-ico>${renderMenuIcon(choice.id, profile, "sw-card-ico")}</span>`;
     const subLabel =
       choice.kind === "group" && choice.gameCount
         ? `<span class="gs-card-sub">${t("menu.gamesCount", { count: choice.gameCount })}</span>`
@@ -414,7 +443,7 @@ export class WorldMenu {
 
     if (featured) {
       btn.innerHTML = [
-        `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" />`,
+        `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" onerror="this.onerror=null;this.src='${fallbackUrl}'" />`,
         '<div class="gs-card-vignette gs-card-vignette-featured"></div>',
         '<div class="gs-featured-top">',
         `  <span class="gs-featured-badge">${choice.gameCount ? t("menu.gamesCount", { count: choice.gameCount }) : "GOLF"}</span>`,
@@ -426,17 +455,17 @@ export class WorldMenu {
         '  </div>',
         '</div>',
         '<div class="gs-card-footer gs-card-footer-featured">',
-        `  <span class="gs-card-title">${choice.name.toUpperCase()}</span>`,
+        `  <div class="gs-card-title-row">${iconHtml}<span class="gs-card-title">${choice.name.toUpperCase()}</span></div>`,
         `  <span class="gs-featured-desc">${t("menu.sectionGolfSub")}</span>`,
         `  <span class="gs-featured-cta">${t("menu.golfOpenCta")}</span>`,
         '</div>',
       ].join("");
     } else {
       btn.innerHTML = [
-        `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" />`,
+        `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" onerror="this.onerror=null;this.src='${fallbackUrl}'" />`,
         '<div class="gs-card-vignette"></div>',
         '<div class="gs-card-footer">',
-        `  <span class="gs-card-title">${choice.name.toUpperCase()}</span>`,
+        `  <div class="gs-card-title-row">${iconHtml}<span class="gs-card-title">${choice.name.toUpperCase()}</span></div>`,
         subLabel,
         '</div>',
       ].join("");
@@ -533,9 +562,10 @@ export class WorldMenu {
   }
 
   private crossfadeBackdrop(artId: string, instant: boolean): void {
-    if (artId === this.lastBgId && !instant) return;
-    this.lastBgId = artId;
     const url = getBackdropUrl(artId);
+    if (artId === this.lastBgId && url === this.lastBgUrl && !instant) return;
+    this.lastBgId = artId;
+    this.lastBgUrl = url;
 
     if (instant) {
       this.bgA.src = url;

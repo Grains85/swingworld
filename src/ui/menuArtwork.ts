@@ -1,3 +1,5 @@
+import { isKidsMode, type PlayerProfile } from "../core/playerProfile";
+
 export type MenuThemeMeta = {
   id: string;
   accent: string;
@@ -109,15 +111,25 @@ function resolveAssetId(id: string): string {
   return ART_IDS.has(id) ? id : "world";
 }
 
+function resolveProfile(profile?: PlayerProfile): PlayerProfile {
+  return profile ?? (isKidsMode() ? "kids" : "adult");
+}
+
 export function getThemeMeta(id: string): MenuThemeMeta {
   return THEMES[id] ?? THEMES.world;
 }
 
-export function getCardArtUrl(id: string): string {
+export function getFallbackArtUrl(id: string): string {
   return `${ASSET_BASE}/${resolveAssetId(id)}.webp`;
 }
 
-export function getBackdropUrl(id: string): string {
-  return `${ASSET_BASE}/${resolveAssetId(id)}.webp`;
+export function getCardArtUrl(id: string, profile?: PlayerProfile): string {
+  return `${ASSET_BASE}/${resolveProfile(profile)}/${resolveAssetId(id)}.webp`;
 }
 
+export function getBackdropUrl(id: string, profile?: PlayerProfile): string {
+  return `${ASSET_BASE}/${resolveProfile(profile)}/${resolveAssetId(id)}.webp`;
+}
+
+export const getMenuArtwork = getCardArtUrl;
+export const getCourseArtwork = getCardArtUrl;

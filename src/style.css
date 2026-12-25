@@ -3360,3 +3360,89 @@ body:has([data-mode="bubble-shooter"]) .sw-card.show { transform: none; }
 @media (min-width: 760px) {
   body:has([data-mode="bubble-shooter"]) .sw-banner { bottom: 104px; max-width: min(29vw, 420px); }
 }
+
+/* === Dual Adult/Kids Icon & Profile Polish === */
+.gs-card-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sw-card-ico-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  backdrop-filter: blur(6px);
+  transition: transform 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.gs-card-featured .sw-card-ico-wrap {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.sw-card-ico {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.gs-card-featured .sw-card-ico {
+  width: 20px;
+  height: 20px;
+}
+
+.gsp-thumb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sw-badge-ico {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  display: block;
+}
+
+body[data-profile="adult"] .sw-card-ico-wrap {
+  background: rgba(10, 15, 24, 0.78);
+  border-color: rgba(212, 175, 55, 0.34);
+  color: #f1f5f9;
+}
+
+body[data-profile="adult"] .gs-card.focused .sw-card-ico-wrap,
+body[data-profile="adult"] .gs-card:hover .sw-card-ico-wrap {
+  border-color: rgba(245, 197, 86, 0.75);
+  color: #fde68a;
+}
+
+body[data-profile="kids"] .sw-card-ico-wrap {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: rgba(253, 224, 71, 0.55);
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(250, 204, 21, 0.22);
+}
+
+body[data-profile="kids"] .gs-card {
+  border-radius: 18px;
+}
+
+body[data-profile="kids"] .gs-card.focused,
+body[data-profile="kids"] .gs-card:hover {
+  border-color: rgba(253, 224, 71, 0.78);
+}
+
+body[data-profile="kids"] .gsp-thumb-badge {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(253, 224, 71, 0.42);
+}
