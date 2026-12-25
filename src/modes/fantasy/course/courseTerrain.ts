@@ -10,6 +10,7 @@ import { buildRealisticTerrainApron } from "./realistic/terrainApron";
 import { buildRealisticTeeDetails } from "./realistic/teeDetails";
 import { buildRealisticCourseFurniture } from "./realistic/courseFurniture";
 import { buildRealisticFallingLeaves } from "./realistic/fallingLeaves";
+import { buildRealisticReeds } from "./realistic/reeds";
 import { buildRealisticWater, REALISTIC_NO_REFLECT_LAYER, type RealisticWaterHandle } from "./realistic/water";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -1348,6 +1349,12 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     const furniture = buildRealisticCourseFurniture(realisticGround, { bunkers: hole.bunkers, water: hole.waterHazards, centreline: field.samples, seed: hole.holeNumber * 31 + 7 });
     group.add(furniture.group);
     disposables.push(furniture);
+    // ... and reed standing in the shallows along parts of a pond's bank
+    const reeds = buildRealisticReeds(realisticGround, { water: hole.waterHazards, seed: hole.holeNumber * 17 + 3 });
+    if (reeds) {
+      group.add(reeds.group);
+      disposables.push(reeds);
+    }
     // ... and in autumn, among broadleaf trees, a leaf coming down now and then
     if (realisticGround.autumn > 0.5 && (!realisticBiome || realisticBiome.foliage.mode === "parkland")) {
       const leaves = buildRealisticFallingLeaves(realisticGround);
