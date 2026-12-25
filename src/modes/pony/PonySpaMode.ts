@@ -169,6 +169,18 @@ export class PonySpaMode implements GameMode {
     padRim.rotation.x = Math.PI / 2;
     padRim.position.set(PONY_POS.x, 0.06, PONY_POS.z);
     this.scene.add(pad, padRim);
+    // Lush summer flower boxes flanking the cobblestone grooming courtyard
+    for (const [fx, fz, ry, seed] of [
+      [-3.15, -2.55, 0.55, 41],
+      [3.15, -2.55, -0.55, 53],
+      [-3.65, -8.35, -0.45, 67],
+      [3.65, -8.35, 0.45, 79],
+    ] as [number, number, number, number][]) {
+      const fb = buildFlowerBox(1.55, seed);
+      fb.position.set(fx, 0, fz);
+      fb.rotation.y = ry;
+      this.scene.add(fb);
+    }
 
     // Warm glowing brass spa garden lanterns framing the courtyard
     const glowTex = getSoftGlowTexture();
@@ -550,6 +562,7 @@ export class PonySpaMode implements GameMode {
     } else if (station.id === "bubbles") {
       this.audio.cheer();
       this.horse?.play("Idle_HitReact_Left");
+      this.horse?.celebrate(1.15);
       this.ctx.setHint(L("Bubbelbad! Såpbubblor överallt! 🫧", "Bubble Bath! Soap bubbles everywhere! 🫧"));
     } else if (station.id === "braid") {
       this.attachFlowerCrown();

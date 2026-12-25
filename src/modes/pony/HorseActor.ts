@@ -52,6 +52,16 @@ export class HorseActor {
   private earClock = Math.random() * 4;
   private readonly leftEar: THREE.Object3D | null;
   private readonly rightEar: THREE.Object3D | null;
+  private readonly tail1: THREE.Object3D | null;
+  private readonly tail2: THREE.Object3D | null;
+  private tailApplied = false;
+  private readonly tail1Base = new THREE.Quaternion();
+  private readonly tail2Base = new THREE.Quaternion();
+  private tailClock = Math.random() * 6;
+  private celebrateTimer = 0;
+  private celebrateDuration = 1.15;
+  private baseVisualY = 0;
+  private readonly celebrateSparks: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }[] = [];
   onHoof: (() => void) | null = null;
 
   constructor(gltf: GLTF, id: PonyChoice) {
@@ -163,6 +173,9 @@ export class HorseActor {
       this.visual.getObjectByName("Ear1.R") ??
       this.visual.getObjectByName("Ear2.R") ??
       null;
+    this.tail1 = this.visual.getObjectByName("Tail1") ?? null;
+    this.tail2 = this.visual.getObjectByName("Tail2") ?? null;
+    this.baseVisualY = this.visual.position.y;
     this.computeFacing();
     this.play("Idle_Headlow", 0);
   }
@@ -236,6 +249,32 @@ export class HorseActor {
     this.gaitGallop = false;
   }
 
+  /** Joyful celebratory double-hop prance with golden sparkle burst! */
+  celebrate(duration = 1.15): void {
+    this.celebrateDuration = Math.max(0.45, duration);
+    this.celebrateTimer = this.celebrateDuration;
+    const sparkColors = [0xffd84a, 0xff7eb6, 0x7ce8ff, 0xfff8d2];
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
+      const spd = 1.2 + Math.random() * 1.6;
+      const mesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.08 + Math.random() * 0.05, 0),
+        new THREE.MeshBasicMaterial({
+          color: sparkColors[i % sparkColors.length],
+          transparent: true,
+          opacity: 0.95,
+        }),
+      );
+      mesh.position.set(Math.cos(ang) * 0.35, 1.05 + Math.random() * 0.45, Math.sin(ang) * 0.35);
+      this.root.add(mesh);
+      this.celebrateSparks.push({
+        mesh,
+        vel: new THREE.Vector3(Math.cos(ang) * spd, 2.2 + Math.random() * 1.8, Math.sin(ang) * spd),
+        life: 0.75 + Math.random() * 0.45,
+      });
+    }
+  }
+
   mouthWorld(target: THREE.Vector3): THREE.Vector3 {
     if (this.head) {
       // World matrices are only refreshed when the scene is drawn; without this the muzzle is where
@@ -258,6 +297,11 @@ export class HorseActor {
       if (this.head) this.head.quaternion.copy(this.headBase);
       this.lookApplied = false;
     }
+    if (this.tailApplied) {
+      if (this.tail1) this.tail1.quaternion.copy(this.tail1Base);
+      if (this.tail2) this.tail2.quaternion.copy(this.tail2Base);
+      this.tailApplied = false;
+    }
     this.mixer.update(dt);
     this.updateIdleLife(dt);
     const wantLook = this.lookTarget ? 1 : 0;
@@ -274,6 +318,12 @@ export class HorseActor {
   }
 
   dispose(): void {
+    for (const s of this.celebrateSparks) {
+      s.mesh.removeFromParent();
+      s.mesh.geometry.dispose();
+      (s.mesh.material as THREE.Material).dispose();
+    }
+    this.celebrateSparks.length = 0;
     this.mixer.stopAllAction();
     this.visual.traverse((obj) => {
       if (obj instanceof THREE.SkinnedMesh) obj.skeleton.dispose();
@@ -287,10 +337,61 @@ export class HorseActor {
     const blink = Math.max(0, 1 - Math.abs(this.blinkIn + 0.09) / 0.09);
     for (const { weights, index } of this.blinkTargets)
       weights[index] = Math.sin((blink * Math.PI) / 2);
+
     this.earClock += dt;
-    const twitch = Math.sin(this.earClock * 1.7) * 0.08;
+    this.tailClock += dt * (this.celebrateTimer > 0 ? 4.8 : this.gaitGallop ? 3.2 : 1.55);
+
+    const earAmp = this.celebrateTimer > 0 ? 0.18 : 0.09;
+    const twitch = Math.sin(this.earClock * 1.9) * earAmp + Math.sin(this.earClock * 0.65) * 0.04;
     if (this.leftEar) this.leftEar.rotation.z = twitch;
     if (this.rightEar) this.rightEar.rotation.z = -twitch;
+
+    // Gentle rhythmic tail swish (saved/restored per frame so it never accumulates)
+    const swish = Math.sin(this.tailClock * 1.45) * (this.celebrateTimer > 0 ? 0.2 : 0.08);
+    if (this.tail1 || this.tail2) {
+      if (this.tail1) this.tail1Base.copy(this.tail1.quaternion);
+      if (this.tail2) this.tail2Base.copy(this.tail2.quaternion);
+      this.tailApplied = true;
+      if (this.tail1) this.tail1.rotateY(swish);
+      if (this.tail2) this.tail2.rotateY(swish * 0.7);
+    }
+
+    // Joyful celebratory double-hop prance
+    if (this.celebrateTimer > 0) {
+      this.celebrateTimer = Math.max(0, this.celebrateTimer - dt);
+      const t = 1 - this.celebrateTimer / this.celebrateDuration;
+      const bounce = Math.abs(Math.sin(t * Math.PI * 2)) * (1 - t * 0.35);
+      this.visual.position.y = this.baseVisualY + bounce * 0.42;
+      this.visual.rotation.x = -bounce * 0.18;
+      if (this.celebrateTimer === 0) {
+        this.visual.position.y = this.baseVisualY;
+        this.visual.rotation.x = 0;
+      }
+    } else {
+      // Subtle alive breathing rise when standing
+      const breath = Math.sin(this.earClock * 1.35) * 0.012;
+      this.visual.position.y = this.baseVisualY + breath;
+      this.visual.rotation.x = 0;
+    }
+
+    // Update celebration sparkle particles
+    for (let i = this.celebrateSparks.length - 1; i >= 0; i--) {
+      const s = this.celebrateSparks[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        s.mesh.removeFromParent();
+        s.mesh.geometry.dispose();
+        (s.mesh.material as THREE.Material).dispose();
+        this.celebrateSparks.splice(i, 1);
+        continue;
+      }
+      s.vel.y -= 4.2 * dt;
+      s.mesh.position.addScaledVector(s.vel, dt);
+      s.mesh.rotation.y += dt * 5;
+      s.mesh.rotation.x += dt * 3.5;
+      const mat = s.mesh.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.min(1, s.life * 1.6);
+    }
   }
 
   private lookYaw = 0;

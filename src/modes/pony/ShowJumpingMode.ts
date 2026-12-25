@@ -3,7 +3,7 @@ import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { getFaluRedPlankTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
-import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
+import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -259,6 +259,11 @@ export class ShowJumpingMode implements GameMode {
       }),
     );
 
+    // Festive Swedish equestrian bunting garlands along the arena rails
+    for (let z = 4; z >= -52; z -= 14) {
+      this.scene.add(buildPennantGarland(-10.2, z, -10.2, z - 14, 2.55, 0.42));
+      this.scene.add(buildPennantGarland(10.2, z, 10.2, z - 14, 2.55, 0.42));
+    }
     this.scene.add(this.teeMat, this.readyRing, this.tee, this.ball, this.trail.line);
   }
 
@@ -649,6 +654,7 @@ export class ShowJumpingMode implements GameMode {
         obs.cleared = true;
         obs.rosette.visible = false;
         this.spawnSparkles(new THREE.Vector3(obs.x, obs.height + 1.1, obs.z), 28);
+        this.horse?.celebrate(1.05);
         this.audio.cheer();
       }
 

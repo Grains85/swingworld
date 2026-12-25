@@ -273,6 +273,18 @@ export class GoldenAppleMode implements GameMode {
     );
     ring.position.y = 2.35;
     g.add(ring);
+    const halo = new THREE.Mesh(
+      new THREE.CircleGeometry(1.28, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe478,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    halo.position.y = 2.35;
+    g.add(halo);
 
     this.scene.add(g);
     this.targets.push({
@@ -490,6 +502,7 @@ export class GoldenAppleMode implements GameMode {
   private triggerTarget(target: OrchardTarget): void {
     this.lastTarget = target.kind;
     target.shakeTimer = 0.75;
+    this.horse?.celebrate(0.95);
     const reward = target.kind === "ring" ? 4 : target.kind === "tree" ? 3 : 2;
     this.treasures += reward;
     if (target.kind === "tree" || target.kind === "ring") this.goldenApples += reward;

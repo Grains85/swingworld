@@ -68,7 +68,18 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
 .hud { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
 .hud button, .hud .controls { pointer-events: auto; }
 .topbar {
-  position: absolute; top: auto; bottom: 56px; left: 14px; display: flex; gap: 8px;
+  position: absolute; top: auto; bottom: 60px; left: 14px; display: flex; gap: 8px; align-items: center;
+}
+.topbar > button {
+  background: rgba(14, 22, 36, 0.76);
+  color: #fffaf0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+  font-weight: 700;
+}
+.topbar > button:hover {
+  background: rgba(24, 36, 58, 0.88);
 }
 .hint {
   position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
@@ -86,13 +97,22 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
   bottom: auto;
 }
 .controls {
-  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
   display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
   max-width: min(920px, calc(100% - 16px));
-  opacity: 0.72;
+  opacity: 0.88;
 }
 .controls button, .controls span {
-  font-size: 0.78rem; padding: 6px 10px; background: rgba(0, 0, 0, 0.35); border-radius: 999px;
+  font-size: 0.78rem; padding: 6px 11px;
+  background: rgba(14, 22, 36, 0.72);
+  color: #fffaf0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+  border-radius: 999px;
+}
+@media (max-width: 1380px) {
+  .topbar { bottom: 64px; gap: 6px; }
+  .controls { bottom: 12px; }
 }
 
 .choices {

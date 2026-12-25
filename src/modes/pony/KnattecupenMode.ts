@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
-import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
+import { buildFlowerBox, buildNordicSpruce, buildOrganicDeciduousTree, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -167,6 +167,11 @@ export class KnattecupenMode implements GameMode {
       }),
     );
 
+    // Festive equestrian bunting garlands framing the Knattecupen sand arena
+    for (let z = 4; z >= -50; z -= 14) {
+      this.scene.add(buildPennantGarland(-9.8, z, -9.8, z - 14, 2.45, 0.4));
+      this.scene.add(buildPennantGarland(9.8, z, 9.8, z - 14, 2.45, 0.4));
+    }
     this.scene.add(this.readyRing, this.tee, this.ball, this.trail.line);
   }
 
@@ -450,6 +455,7 @@ export class KnattecupenMode implements GameMode {
           if (this.horse) {
             this.horse.play("Gallop");
             this.spawnConfetti(this.horse.position);
+            this.horse.celebrate(1.5);
           }
         } else {
           this.positionForObstacle(this.currentIndex);
