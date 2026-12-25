@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { PlayableModeId } from "../catalog/types";
 import { WORLD_CATALOG } from "../catalog/world";
 import { localizeGame, localizeGroup } from "../i18n/catalog";
-import { getCardArtUrl } from "../ui/menuArtwork";
+import { getCardArtUrl, getLoadingArtUrl } from "../ui/menuArtwork";
 import { getLocale, L, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { MenuMode } from "../modes/menu/MenuMode";
 import { herd, type PonyChoice } from "../modes/pony/herd";
@@ -843,7 +843,8 @@ export class Game {
   private loadCourse(mode: ModeId, name: string, id: string): void {
     this.overlay.showCourseLoading({
       title: name,
-      art: getCardArtUrl(id),
+      art: getLoadingArtUrl(id),
+      fallbackArt: getCardArtUrl(id),
       kicker: id === "bullseye" ? L("LADDAR SPELET", "LOADING THE GAME") : L("LADDAR BANAN", "LOADING THE COURSE"),
       step: L("Bygger banan …", "Building the course …"),
       progress: 0.08,

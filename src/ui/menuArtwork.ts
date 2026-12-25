@@ -188,6 +188,18 @@ export function getCardArtUrl(id: string, profile?: PlayerProfile): string {
   return `${ASSET_BASE}/${isCourse(id) ? resolveProfile(profile) : SHARED}/${resolveAssetId(id)}.webp`;
 }
 
+/** Golf courses (and the driving range) with their own full-HD 1920x1080 loading picture in /assets/loading. */
+const LOADING_ART_IDS = new Set([
+  "autumn-ridge", "pebble-beach", "st-andrews", "driving-range",
+  "magic-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "minecraft-golf",
+  "pvz-golf", "giant-garden", "galekin-minecraft", "robot-golf", "horse-golf",
+]);
+
+/** The loading page's picture: the crisp full-HD course view when there is one, else the menu preview. */
+export function getLoadingArtUrl(id: string): string {
+  return LOADING_ART_IDS.has(id) ? `/assets/loading/${id}.webp` : getCardArtUrl(id);
+}
+
 export function resolveBackdropCategory(id: string): BackdropCategoryId {
   return BACKDROP_CATEGORY_MAP[id] ?? "world";
 }

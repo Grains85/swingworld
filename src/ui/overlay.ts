@@ -38,6 +38,7 @@ export type ChoiceView = {
 export class Overlay {
   private readonly root: HTMLElement;
   private readonly loaderEl: HTMLElement;
+  private loaderArtToken = 0;
   private hintEl!: HTMLElement;
   private startEl!: HTMLElement;
   private hudEl!: HTMLElement;
@@ -171,7 +172,7 @@ export class Overlay {
     this.loaderEl = document.createElement("div");
     this.loaderEl.className = "course-loader hidden";
     this.loaderEl.innerHTML = `
-      <div class="course-loader-art" data-cl-art></div>
+      <div class="course-loader-art"><img data-cl-art alt="" decoding="sync" draggable="false" /></div>
       <div class="course-loader-shade"></div>
       <div class="course-loader-card">
         <div class="course-loader-kicker" data-cl-kicker></div>
@@ -533,10 +534,40 @@ export class Overlay {
   private turnTimer: number | null = null;
 
   /** The loading page: shown at once when a course is chosen, with what is being done and how far it has come. */
-  showCourseLoading(info: { title: string; art?: string; kicker: string; step: string; progress: number }): void {
+  showCourseLoading(info: { title: string; art?: string; fallbackArt?: string; kicker: string; step: string; progress: number }): void {
     const q = (sel: string) => this.loaderEl.querySelector<HTMLElement>(sel);
-    const art = q("[data-cl-art]");
-    if (art) art.style.backgroundImage = info.art ? 'url("' + info.art + '")' : "";
+    const art = this.loaderEl.querySelector<HTMLImageElement>("img[data-cl-art]");
+    if (art) {
+      // The picture fades in once it is decoded, so the page never shows a half-loaded image; if the
+      // dedicated loading picture cannot be loaded, the menu preview stands in for it.
+      const token = String(++this.loaderArtToken);
+      art.dataset.token = token;
+      art.classList.remove("ready");
+      art.onload = null;
+      art.onerror = null;
+      const reveal = () => {
+        if (art.dataset.token !== token) return;
+        const done = () => { if (art.dataset.token === token) art.classList.add("ready"); };
+        if (typeof art.decode === "function") art.decode().then(done, done);
+        else done();
+      };
+      art.onload = reveal;
+      art.onerror = () => {
+        if (art.dataset.token !== token) return;
+        const fallback = info.fallbackArt;
+        if (fallback && art.getAttribute("src") !== fallback) {
+          art.src = fallback;
+        } else {
+          art.classList.remove("ready");
+        }
+      };
+      if (info.art) {
+        if (art.getAttribute("src") === info.art && art.complete && art.naturalWidth > 0) reveal();
+        else art.src = info.art;
+      } else {
+        art.removeAttribute("src");
+      }
+    }
     const title = q("[data-cl-title]");
     if (title) title.textContent = info.title;
     const kicker = q("[data-cl-kicker]");
