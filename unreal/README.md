@@ -7,8 +7,8 @@ Ett Unreal-program som ritar golfbanorna när **Grafik: HQ** är valt i Rundinst
 ## Kom igång
 
 1. Installera Unreal Engine 5.9 (Epic Games Launcher). På Mac behövs även Xcode och Metal-kompilatorn (`xcodebuild -downloadComponent MetalToolchain`), på Windows Visual Studio med C++ för spel.
-2. `npm run hq:setup` bygger programmet och gör träd, gräs och material i `Content/SW`.
-3. Starta Swingworld som vanligt, välj Höstparken, Pebble Beach eller St Andrews och **Grafik: HQ**.
+2. `npm run hq` hämtar Metal-kompilatorn om den saknas, bygger programmet, gör träd, gräs och material i `Content/SW` och startar Swingworld. Det bygger sedan om HQ varje gång något under `unreal/` ändras. (`npm run hq:setup` bygger en gång och slutar.)
+3. Välj Höstparken, Pebble Beach eller St Andrews och **Grafik: HQ**.
 
 Första starten tar flera minuter: Unreal kompilerar sina shaders. Du spelar i Default tills HQ är redo. **Esc** i HQ går tillbaka till Default, och rundan fortsätter.
 
