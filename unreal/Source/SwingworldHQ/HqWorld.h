@@ -86,6 +86,8 @@ private:
 	int32 Port = 8787;
 	double RetryAt = 0.0;
 	double ShownAt = 0.0;
+	FString ShotFile;
+	double ShotDue = 0.0;
 	double AloneSince = 0.0;
 	FVector GrassAt = FVector(1e9, 1e9, 1e9);
 };

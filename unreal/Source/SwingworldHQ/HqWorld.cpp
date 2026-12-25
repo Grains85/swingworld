@@ -25,6 +25,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "UnrealClient.h"
 #include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
 #include "ProceduralMeshComponent.h"
@@ -321,6 +322,7 @@ void AHqWorld::BuildHole()
 	BuildMarkers();
 	PlaceGrass(Hq::ToUnreal(Hole.Tee));
 	bShown = true;
+	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) ShotDue = FPlatformTime::Seconds() + 8.0;
 	Status.Reset();
 	ShownAt = FPlatformTime::Seconds() + 0.5;
 	UE_LOG(LogHq, Display, TEXT("Hole %s is built"), *Hole.Key);
@@ -593,6 +595,13 @@ void AHqWorld::Tick(float DeltaSeconds)
 		return;
 	}
 	// (the hole has had a moment to come up on the screen: now the game may hand the picture over)
+	// (-HqShot=<file>: a picture of the hole a few seconds after it is shown, for looking at HQ from outside)
+	if (ShotDue > 0 && Now > ShotDue)
+	{
+		ShotDue = 0;
+		FScreenshotRequest::RequestScreenshot(ShotFile, false, false);
+		UE_LOG(LogHq, Display, TEXT("Screenshot to %s"), *ShotFile);
+	}
 	if (ShownAt > 0 && Now > ShownAt)
 	{
 		ShownAt = 0;

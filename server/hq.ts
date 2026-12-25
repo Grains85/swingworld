@@ -46,7 +46,9 @@ export function unrealEditor(engine: string, platform = process.platform): strin
 
 /** What to start for HQ: a packaged program under hq/, else the Unreal project once `npm run hq:setup` has built it. */
 export function findHqProgram(root = ROOT, env = process.env, platform = process.platform): HqProgram | null {
-  const screen = ["-fullscreen", "-ResX=1920", "-ResY=1080", "-nosplash"];
+  // (a window without a frame, over the whole screen: on the Mac, going truly fullscreen while starting
+  // could hang the program before it had a window, and HQ never came up)
+  const screen = ["-windowed", "-ResX=1920", "-ResY=1080", "-WinX=0", "-WinY=0", "-nosplash"];
   if (env.SWINGWORLD_HQ) return existsSync(env.SWINGWORLD_HQ) ? { command: env.SWINGWORLD_HQ, args: screen, kind: "packaged" } : null;
   const packaged =
     platform === "win32"
