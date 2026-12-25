@@ -5,9 +5,10 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import { launchFromShot } from "../../physics/launch";
+import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
-import { trajectory } from "./trajectory";
+import { trajectory, trajectoryTo } from "./trajectory";
 import { GsproCamera } from "./gsproCamera";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
@@ -481,13 +482,21 @@ export class ZombieTrainMode implements GameMode {
     if (this.phase === "ready") this.audio.hit();
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    return groundUnderPointer(event, this.camera, this.ball.position, { ground: this.ball.position.y, reach: 100, solids: this.zombies.map((z) => z.group) });
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     this.shots += 1;
     this.currentCombo = 0;
     this.tee.visible = false;
-    const launch = launchFromShot(event);
-    const flight = trajectory(launch, this.ball.position.clone(), event.totalDistance);
+    const flight = event.landAt
+      ? trajectoryTo(this.ball.position.clone(), event.landAt)
+      : trajectory(launchFromShot(event), this.ball.position.clone(), event.totalDistance);
+    const launch = flight.stats.launch;
     this.path = flight.path;
     this.duration = Math.max(0.85, flight.duration * 0.85);
     this.timer = 0;

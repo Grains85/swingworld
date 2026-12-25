@@ -186,7 +186,12 @@ export class Game {
       if (this.inWorldMenu || this.choice) return;
       if (this.mode?.onCanvasPointer?.(event)) return;
       if (event.shiftKey) {
-        this.firePointer(event.clientX);
+        const spot = this.mode?.clickTarget?.(event) ?? null;
+        if (spot) {
+          this.audio.unlock();
+          this.input.setAimFromClientX(event.clientX);
+          this.input.fireAt(spot);
+        } else this.firePointer(event.clientX);
       } else {
         this.input.setAimFromClientX(event.clientX);
       }

@@ -6,6 +6,8 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { planThrough, planToRest, type RollToRest } from "../../physics/clickShot";
+import { firstSeen, groundUnderPointer, pointerRay, type ClickSpot } from "../shared/clickPoint";
 import {
   AaaFxSystem,
   CameraShake,
@@ -310,6 +312,11 @@ export class BlocksMode implements GameMode {
   readonly liePos = new THREE.Vector3(0, 5, 3.2);
   aimYaw = 0;
   private flightYaw = 0;
+  /** A shot played with the mouse: the run-out that ends where it was clicked (until something is in the way). */
+  private roll: RollToRest | null = null;
+  private clickedAt: ClickSpot | null = null;
+  /** A clicked spot up on something: past it (`dist` from the tee) the ball is braked, so that it stays about there. */
+  private brake: { dist: number; rate: number } | null = null;
   private clock = 0;
 
   private ballState: BallState | null = null;
@@ -1470,10 +1477,10 @@ export class BlocksMode implements GameMode {
     return best;
   }
 
-  /** GSPro-style click-to-aim: plain click aims without firing; Shift+click delegates to Game.ts for a debug shot. */
+  /** GSPro-style click-to-aim: plain click aims without firing; Shift+click plays the ball to the spot (clickTarget). */
   onCanvasPointer(event: PointerEvent): boolean {
     if (this.phase !== "ready") return true;
-    if (event.shiftKey) return false; // Allow Shift+Click debug shot
+    if (event.shiftKey) return false; // Game.ts asks clickTarget and plays the shot
 
     const el = event.currentTarget instanceof HTMLElement ? event.currentTarget : this.ctx.renderer?.domElement;
     const rect = el?.getBoundingClientRect?.() ?? { left: 0, top: 0, width: window.innerWidth || 1280, height: window.innerHeight || 720 };
@@ -1510,6 +1517,46 @@ export class BlocksMode implements GameMode {
       this.aimAtWorldPoint(tx, tz);
     }
     return true;
+  }
+
+  /** Shift + click: the block, the thing to hit or the ground under the mouse is where the ball goes. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    const land = (x: number, z: number): number => this.landTop(x, z);
+    const mission = this.mission;
+    const wasMission = this.aimIsMission;
+    const ray = pointerRay(event, this.camera);
+    const things = mission?.targets ? firstSeen(ray, [mission.targets.group]) : undefined;
+    const block = ray.intersectObjects(this.world.group.children, false).find((h) => h.distance > 3.5);
+    const hit = things && (!block || things.distance < block.distance) ? things : block;
+    let spot: ClickSpot;
+    if (hit) {
+      const p = hit.point;
+      // the top of something is lain on; its side is struck
+      const side = hit === things || (hit.face !== null && hit.face !== undefined && hit.face.normal.y < 0.5);
+      const q = p.clone().addScaledVector(ray.ray.direction, 0.1);
+      const v = this.world.worldToVoxel(q.x, q.y, q.z);
+      const step = q.y < land(q.x, q.z) && this.world.landmarkAt(v.ix, v.iy, v.iz) === null;
+      if (hit === block && side && step) spot = { x: q.x, y: land(q.x, q.z) + BALL_RADIUS, z: q.z }; // the side of a step in the land
+      else if (side) spot = { x: p.x, y: p.y, z: p.z };
+      else spot = { x: p.x, y: Math.max(0, this.world.surfaceBelow(p.x, p.y + 0.1, p.z)) + BALL_RADIUS, z: p.z };
+    } else {
+      spot = groundUnderPointer(event, this.camera, this.liePos, { ground: land, reach: 220 });
+      spot.y += BALL_RADIUS;
+    }
+    // (never outside the world, nor farther than a ball can be sent)
+    const dist = Math.hypot(spot.x - this.liePos.x, spot.z - this.liePos.z);
+    const keep = dist > 220 ? 220 / dist : 1;
+    const x = clamp(this.liePos.x + (spot.x - this.liePos.x) * keep, this.world.minX + 2, this.world.maxX - 2);
+    const z = clamp(this.liePos.z + (spot.z - this.liePos.z) * keep, this.world.minZ + 2, this.world.maxZ - 2);
+    if (x !== spot.x || z !== spot.z) spot = { x, y: land(x, z) + BALL_RADIUS, z };
+    this.aimAtWorldPoint(spot.x, spot.z);
+    // a ball sent at the mission counts as one, wherever on it the mouse was; elsewhere it is a walk in the world
+    if (mission && wasMission) {
+      const away = Math.hypot(mission.lm.x - this.liePos.x, mission.lm.z - this.liePos.z);
+      this.aimIsMission = Math.hypot(spot.x - mission.lm.x, spot.z - mission.lm.z) < Math.max(26, away * 0.35);
+    }
+    return spot;
   }
 
   aimAtWorldPoint(x: number, z: number): { yaw: number; distanceM: number } {
@@ -1771,17 +1818,27 @@ export class BlocksMode implements GameMode {
     this.aimLine.visible = false;
     this.trail.clear();
 
-    const launch = launchFromShot(event);
+    const ground = this.world.groundHeight(this.liePos.x, this.liePos.z);
+    const startY = ground + BALL_RADIUS;
+    const click = event.landAt ? this.planClick({ x: this.liePos.x, y: startY, z: this.liePos.z }, event.landAt) : null;
+    this.roll = click?.roll ?? null;
+    this.brake = null;
+    this.clickedAt = event.landAt ?? null;
+    if (click && !click.roll && event.landAt) {
+      const { x, y, z } = event.landAt;
+      const v = this.world.worldToVoxel(x + Math.sin(click.launch.direction) * 0.1, y, z - Math.cos(click.launch.direction) * 0.1);
+      // (a building is to be gone into; a tree catches the ball)
+      this.brake = { dist: Math.hypot(x - this.liePos.x, z - this.liePos.z), rate: this.world.landmarkAt(v.ix, v.iy, v.iz) ? 2.2 : 7 };
+    }
+    const launch = click?.launch ?? launchFromShot(event);
     this.blastPower = clamp(launch.ballSpeedMs / 58, 0.18, 1);
     this.fluidRadius = 1.5 + this.blastPower * 1.4;
 
     // Real golf shots always launch relative to the player's chosen aimYaw!
-    const worldDir = this.aimYaw + clamp(launch.direction, -0.85, 0.85);
+    const worldDir = click ? launch.direction : this.aimYaw + clamp(launch.direction, -0.85, 0.85);
     this.flightYaw = worldDir;
 
-    const ground = this.world.groundHeight(this.liePos.x, this.liePos.z);
-    const startY = ground + BALL_RADIUS;
-    this.ballState = createBallState(
+    this.ballState = click?.ball ?? createBallState(
       { x: this.liePos.x, y: startY, z: this.liePos.z },
       clamp(launch.ballSpeedMs, 7, 74),
       clamp(launch.launchAngle, 0.02, 0.62),
@@ -1810,6 +1867,28 @@ export class BlocksMode implements GameMode {
     this.ctx.showStats(this.lastStats);
   }
 
+  /** The top of the land itself at a point, whatever is built or grows on it. */
+  private landTop(x: number, z: number): number {
+    // (the land is laid block by block: its height is that of the middle of the block)
+    const v = this.world.worldToVoxel(x, 0, z);
+    const c = this.world.voxelCenter(v.ix, v.iy, v.iz);
+    return Math.max(0, this.world.terrainVoxelHeight(c.x, c.z) * this.world.voxelSize);
+  }
+
+  /** The strike for a clicked spot: through it if it is up on something, else to rest on it. */
+  private planClick(from: ClickSpot, to: ClickSpot): ReturnType<typeof planToRest> {
+    const lies = Math.max(0, this.world.surfaceBelow(to.x, to.y, to.z)) + BALL_RADIUS;
+    const vs = this.world.voxelSize;
+    const blocked = (p: ClickSpot): boolean => {
+      if (Math.hypot(p.x - from.x, p.z - from.z) < 2.6 * vs) return false;
+      const v = this.world.worldToVoxel(p.x, p.y, p.z);
+      const id = this.world.get(v.ix, v.iy, v.iz);
+      return id !== Block.AIR && !this.world.isFluid(id);
+    };
+    if (to.y > lies + 0.2) return planThrough(from, to, 42, { blocked });
+    return planToRest(from, to, { groundAt: (x, z) => this.landTop(x, z) + BALL_RADIUS, blocked });
+  }
+
   private celebrateLandmarks(demolished: LandmarkInfo[]): void {
     for (const lm of demolished) {
       this.shotDemolishedNames.push(lm.name);
@@ -1827,6 +1906,7 @@ export class BlocksMode implements GameMode {
     voxelCenter: { x: number; y: number; z: number },
   ): void {
     if (!this.ballState) return;
+    this.roll = null;
     const dx = prevX - voxelCenter.x;
     const dy = prevY - voxelCenter.y;
     const dz = prevZ - voxelCenter.z;
@@ -1999,6 +2079,7 @@ export class BlocksMode implements GameMode {
           const speedNow = Math.hypot(vel.x, vel.y, vel.z);
           if (speedNow >= 2.0) {
             this.explodeAt(cand.cx, cand.cy, cand.cz);
+            this.roll = null;
 
             // Blast impulse slows horizontal momentum slightly and pops ball upward
             vel.x *= 0.72;
@@ -2036,6 +2117,7 @@ export class BlocksMode implements GameMode {
           const rem = this.world.removeSingleVoxel(cand.ix, cand.iy, cand.iz, this.hitScratch, demolished);
           if (rem.removed && !rem.fluid) {
             penetratedSolids += 1;
+            this.roll = null; // from here the blocks decide where it ends
             if (rem.bonus) penetratedBonus += 1;
             if (cand.ix < penMinIx) penMinIx = cand.ix;
             if (cand.ix > penMaxIx) penMaxIx = cand.ix;
@@ -2249,8 +2331,20 @@ export class BlocksMode implements GameMode {
         this.ballState.vel.x *= damp;
         this.ballState.vel.z *= damp;
       }
+      this.roll?.follow(this.ballState, step, dt);
+      if (this.brake && Math.hypot(bp.x - this.liePos.x, bp.z - this.liePos.z) >= this.brake.dist) {
+        const slow = Math.exp(-this.brake.rate * dt);
+        this.ballState.vel.x *= slow;
+        this.ballState.vel.z *= slow;
+      }
       const now = new THREE.Vector3(bp.x, bp.y, bp.z);
+      const wasRolling = this.roll !== null;
       this.carveAlong(this.lastBallPos, now);
+      if (wasRolling && !this.roll && this.clickedAt) {
+        // something was in the way: it still loses its pace over the bit that was left
+        const left = Math.hypot(this.clickedAt.x - bp.x, this.clickedAt.z - bp.z);
+        this.brake = { dist: 0, rate: clamp(Math.hypot(this.ballState.vel.x, this.ballState.vel.z) / Math.max(left, 0.5), 1.5, 9) };
+      }
       this.noteMissionSweep(bp.x, bp.y, bp.z);
       this.sweepTargets(this.lastBallPos, now);
       if (!this.ballState.airborne && !this.hasLanded) {

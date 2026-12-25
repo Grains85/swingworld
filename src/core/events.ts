@@ -33,6 +33,8 @@ export type ShotEvent = {
   /** Ball speed exactly as measured, before the Barn profile's help (set by the game; for smash factor). */
   rawBallSpeedMs?: number;
   deviceId?: string;
+  /** A shot played with the mouse: the spot in the game's world where the ball is to end up. */
+  landAt?: { x: number; y: number; z: number };
 };
 
 export type Side = "left" | "right" | "straight";
@@ -121,6 +123,7 @@ export class SwingBus {
       clubPathDeg: optionalClamp(partial.clubPathDeg, -45, 45),
       faceAngleDeg: optionalClamp(partial.faceAngleDeg, -45, 45),
       deviceId: partial.deviceId,
+      landAt: partial.landAt,
     };
     for (const handler of this.shotHandlers) handler(event);
     return true;

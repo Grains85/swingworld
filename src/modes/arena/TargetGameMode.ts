@@ -17,6 +17,8 @@ import { clamp } from "../../core/events";
 import { getParty } from "../../core/party";
 import { createBallState, GRAVITY, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { planToRest, type RollToRest } from "../../physics/clickShot";
+import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { createPastureGroundMaterial } from "../pony/ponyScenery";
 import { AaaFxSystem, buildCountrysideBackdrop, CameraShake, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
@@ -73,6 +75,11 @@ function floorY(x: number, z: number): number {
   return Math.abs(x) <= DECK_HALF_M && z >= -BULLSEYE_DECK_EDGE_M ? 0 : groundY(x, z);
 }
 
+/** ... and how high a ball's middle is when it lies there. */
+function ballOn(x: number, z: number): number {
+  return floorY(x, z) + BALL_R;
+}
+
 /** Ground from z `near` to `far`, `width` across, laid over the hill; rows lie closer together where it bends the most. */
 function groundGeometry(width: number, near: number, far: number, columns: number): THREE.BufferGeometry {
   const rows: number[] = [near];
@@ -113,6 +120,7 @@ export class TargetGameMode implements GameMode {
   private readonly trail = new BallTrail(0xffffff, 110);
   private phase: Phase = "ready";
   private state: BallState | null = null;
+  private roll: RollToRest | null = null;
   private clock = 0;
   private flightT = 0;
   private showT = 0;
@@ -621,11 +629,19 @@ export class TargetGameMode implements GameMode {
     if (this.phase === "ready") this.ctx.audio.whoosh();
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    return groundUnderPointer(event, this.camera, { x: 0, z: 0 }, { ground: ballOn, reach: 260 });
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     // (the shared party has already counted this swing: its shooter is whose ball this is)
     this.shooter = getParty().shooter;
-    const launch = launchFromShot(event);
+    const click = event.landAt ? planToRest({ x: 0, y: 0.12, z: 0 }, event.landAt, { groundAt: ballOn }) : null;
+    this.roll = click?.roll ?? null;
+    const launch = click?.launch ?? launchFromShot(event);
     this.measured = event.ballSpeedMs !== undefined;
     this.shotSpeedMs = launch.ballSpeedMs;
     this.shotAngleDeg = (launch.launchAngle * 180) / Math.PI;
@@ -635,7 +651,7 @@ export class TargetGameMode implements GameMode {
     this.ctx.audio.hit(clamp(launch.ballSpeedMs / 60, 0.3, 1));
     this.fx.burstTurfDivots(this.tmp.set(0, 0.05, -0.1), 8);
     // the ball as it was struck, over open ground
-    this.state = createBallState({ x: 0, y: 0.12, z: 0 }, launch.ballSpeedMs, launch.launchAngle, launch.direction, launch.backspinRpm, launch.sidespinRpm);
+    this.state = click?.ball ?? createBallState({ x: 0, y: 0.12, z: 0 }, launch.ballSpeedMs, launch.launchAngle, launch.direction, launch.backspinRpm, launch.sidespinRpm);
     this.flightT = 0;
     this.phase = "flight";
   }
@@ -675,13 +691,14 @@ export class TargetGameMode implements GameMode {
     const h = dt / steps;
     let bounced = false;
     for (let i = 0; i < steps; i++) {
-      const res = stepBall(state, h, floorY(state.pos.x, state.pos.z) + BALL_R);
+      const res = stepBall(state, h, ballOn(state.pos.x, state.pos.z));
+      this.roll?.follow(state, res, h);
       bounced = bounced || res.bounced;
       if (res.stopped) return { bounced, stopped: true };
       if (state.airborne) continue;
       // (a ball that rolls off the deck falls)
       if (state.pos.y - floorY(state.pos.x, state.pos.z) > 0.5) state.airborne = true;
-      else if (state.pos.z < -BULLSEYE_DECK_EDGE_M) state.vel.z -= GRAVITY * bullseyeSlope(-state.pos.z) * HILL_ROLL * h;
+      else if (!this.roll && state.pos.z < -BULLSEYE_DECK_EDGE_M) state.vel.z -= GRAVITY * bullseyeSlope(-state.pos.z) * HILL_ROLL * h;
     }
     return { bounced, stopped: false };
   }

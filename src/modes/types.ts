@@ -70,6 +70,11 @@ export interface GameMode {
   onImpact(event: ShotImpactEvent): void;
   onShot(event: ShotEvent): void;
   onCanvasPointer?(event: PointerEvent): boolean;
+  /**
+   * Shift + click: the spot in the game's world under the mouse. The shot that follows carries it as
+   * `landAt`, and the game plays the ball so that it ends up there (physics/clickShot.ts).
+   */
+  clickTarget?(event: PointerEvent): { x: number; y: number; z: number } | null;
   restart(): void;
   dispose(): void;
   gates(): { ready: boolean; shot: boolean };

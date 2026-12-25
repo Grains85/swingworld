@@ -74,11 +74,17 @@ export class KeyboardControls {
     else this.ensureReadyThenShoot(0.62, this.aim, 0.28, "test");
   }
 
+  /** Shift + click in a game that knows what was clicked: the ball ends up on that spot. */
+  fireAt(landAt: { x: number; y: number; z: number }): void {
+    this.ensureReadyThenShoot(0.62, 0, 0.28, "test", landAt);
+  }
+
   private ensureReadyThenShoot(
     speed: number,
     direction: number,
     loft: number,
     source: "keyboard" | "test",
+    landAt?: { x: number; y: number; z: number },
   ): void {
     if (this.pendingShot !== null) return;
     if (!this.bus.ballReadyLatched) {
@@ -96,6 +102,7 @@ export class KeyboardControls {
           source,
           ballSpeedMs: 5.5 + speed * 52,
           launchAngle: speed < 0.22 ? 0.02 + loft * 0.04 : 0.05 + loft * 0.38,
+          landAt,
         });
       }, 220);
     }, 40);

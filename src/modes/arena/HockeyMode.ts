@@ -5,6 +5,8 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { isKidsMode } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
+import { RollToRest } from "../../physics/clickShot";
+import { goalOrGroundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { arenaStrikeSpeed } from "./strikeSpeed";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
@@ -83,6 +85,7 @@ export class HockeyMode implements GameMode {
   private assist: "none" | "bounce" | "curve" | "keeper-miss" = "none";
   private assistTargetX = 0;
   private sidespinAccel = 0;
+  private roll: RollToRest | null = null;
   private goalieX = 0;
   private goalieDir = 1;
   private goalieSide = 0;
@@ -383,6 +386,12 @@ export class HockeyMode implements GameMode {
     if (this.phase === "ready") this.audio.hit();
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    return goalOrGroundUnderPointer(event, this.camera, GOAL_Z, { halfW: RINK_HALF_W - 0.4, maxY: 5, restY: 0.05 });
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     this.followTracker.reset();
@@ -403,17 +412,33 @@ export class HockeyMode implements GameMode {
     const vy = launch.launchAngle > 0.08 ? clamp(Math.sin(launch.launchAngle) * speed * 0.32, 0, 4.2) : 0;
     this.pos.set(0, 0.05, 1.5);
     this.vel.set(Math.sin(dir) * speed, vy, -Math.cos(dir) * speed);
+    // played with the mouse: to rest on the ice, or to the point of the goal that was clicked
+    const at = event.landAt ?? null;
+    this.roll = null;
+    if (at) {
+      const dx = at.x - this.pos.x;
+      const dz = at.z - this.pos.z;
+      const away = Math.max(0.1, Math.hypot(dx, dz));
+      const toGoal = at.z <= GOAL_Z + 0.01;
+      const pace = toGoal ? 26 : Math.max(5, away * 1.3);
+      const t = -Math.log(1 - (away * 0.24) / pace) / 0.24;
+      const rise = at.y - this.pos.y;
+      this.vel.set((dx / away) * pace, toGoal && rise > 0.2 ? rise / t + 4.905 * t : 0, (dz / away) * pace);
+      if (!toGoal) this.roll = new RollToRest(at);
+    }
     this.sidespinAccel = clamp(launch.sidespinRpm * 0.0006, -3.0, 3.0);
 
     const dist = 1.5 - GOAL_Z; // 19.5 m
-    const predictedX = Math.tan(dir) * dist;
+    const predictedX = at ? at.x : Math.tan(dir) * dist;
     const isShort = speed < 6.4;
     const willHitBoard = Math.abs(predictedX) >= RINK_HALF_W - 0.5;
     const isWide = !willHitBoard && Math.abs(predictedX) > GOAL_HALF_W - 0.15;
 
     this.assist = "none";
     this.pendingLuckyHint = null;
-    if (isShort) {
+    if (at) {
+      // it goes where the mouse was, with no help and no luck
+    } else if (isShort) {
       if (this.lucky()) {
         this.assist = "bounce";
         this.assistTargetX = clamp(predictedX, -GOAL_HALF_W * 0.55, GOAL_HALF_W * 0.55);
@@ -554,7 +579,8 @@ export class HockeyMode implements GameMode {
         this.vel.x += ax * dt;
       }
 
-      const drag = Math.exp(-0.24 * dt);
+      this.roll?.follow({ pos: this.pos, vel: this.vel }, { bounced: false, stopped: false }, dt);
+      const drag = this.roll ? 1 : Math.exp(-0.24 * dt);
       this.vel.x *= drag;
       this.vel.z *= drag;
       if (this.pos.y > 0.05 || this.vel.y > 0) {
@@ -615,7 +641,7 @@ export class HockeyMode implements GameMode {
         } else {
           this.resolveShot("miss");
         }
-      } else if (!this.shotResolved && Math.hypot(this.vel.x, this.vel.z) < 0.8) {
+      } else if (!this.shotResolved && (this.roll ? this.roll.done : Math.hypot(this.vel.x, this.vel.z) < 0.8)) {
         this.resolveShot("miss");
       }
     } else if (this.phase === "resolve") {

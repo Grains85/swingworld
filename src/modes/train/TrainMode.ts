@@ -6,7 +6,8 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { launchFromShot } from "../../physics/launch";
-import { trajectory } from "./trajectory";
+import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
+import { trajectory, trajectoryTo } from "./trajectory";
 import type { GameMode } from "../types";
 import { createAaaSceneHandle } from "../shared/aaaVisuals";
 import { TrainWorld, elements } from "./TrainWorld";
@@ -112,6 +113,12 @@ export class TrainMode implements GameMode {
     this.hud.setHint(L("Slå golfbollen genom svärmen!", "Hit the golf ball through the swarm!"));
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready" && this.phase !== "wait") return null;
+    return groundUnderPointer(event, this.camera, this.world.energy.position, { ground: 0.48, reach: 100 });
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready" && this.phase !== "wait") return;
     if (event.side === "unknown") {
@@ -121,14 +128,12 @@ export class TrainMode implements GameMode {
     }
     this.phase = "shot";
     this.shots++;
-    const launch = launchFromShot(event);
+    const flight = event.landAt
+      ? trajectoryTo(this.world.energy.position.clone(), event.landAt)
+      : trajectory(launchFromShot(event), this.world.energy.position, event.totalDistance);
+    const launch = flight.stats.launch;
     this.heading = launch.direction;
     this.speed = launch.ballSpeedMs * 10;
-    const flight = trajectory(
-      launch,
-      this.world.energy.position,
-      event.totalDistance,
-    );
     this.path = flight.path;
     this.duration = flight.duration;
     this.timer = 0;

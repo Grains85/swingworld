@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import { type LaunchConditions } from "../../physics/launch";
 import { createBallState, stepBall } from "../../physics/golfBall";
+import { planToRest } from "../../physics/clickShot";
 
 export function trajectory(
   shot: LaunchConditions,
@@ -54,15 +55,7 @@ export function trajectory(
     Math.max(1.2, Math.sqrt(gameDistance) * 0.4, (points.length - 1) / 120),
   );
   const peak = Math.max(...path.map((p) => p.y - origin.y));
-  const profile = path.map((p) => {
-    const x = Math.hypot(p.x - origin.x, p.z - origin.z);
-    const y = p.y - origin.y;
-    const width = Math.max(0.001, extent * scale);
-    return [
-      4 + (192 * x) / width,
-      49 - (45 * y) / Math.max(width * 0.25, peak),
-    ];
-  });
+  const profile = profileOf(path, origin, Math.max(0.001, extent * scale), peak);
   // The decorative tee raises the ball above the rails at address.
   const teeHeight = Math.max(0, origin.y - 0.48);
   for (const p of path)
@@ -76,6 +69,41 @@ export function trajectory(
       measured: measured !== undefined,
       launch: shot,
       profile,
+    },
+  };
+}
+
+function profileOf(path: Vector3[], origin: Vector3, width: number, peak: number): number[][] {
+  return path.map((p) => [
+    4 + (192 * Math.hypot(p.x - origin.x, p.z - origin.z)) / width,
+    49 - (45 * (p.y - origin.y)) / Math.max(width * 0.25, peak),
+  ]);
+}
+
+/** The flight of a shot played with the mouse, in the field's own metres: it comes to rest on the clicked spot. */
+export function trajectoryTo(origin: Vector3, target: { x: number; y: number; z: number }): ReturnType<typeof trajectory> {
+  const { ball, roll, launch } = planToRest(origin, target);
+  const points = [origin.clone()];
+  for (let i = 0; i < 1800; i++) {
+    const step = stepBall(ball, 1 / 120, target.y);
+    roll?.follow(ball, step, 1 / 120);
+    points.push(new Vector3().copy(ball.pos));
+    if (step.stopped) break;
+  }
+  const path: Vector3[] = [];
+  const samples = Math.min(480, points.length - 1);
+  for (let i = 0; i <= samples; i++) path.push(points[Math.round((i * (points.length - 1)) / samples)].clone());
+  const distance = Math.hypot(target.x - origin.x, target.z - origin.z);
+  const peak = Math.max(0.001, ...path.map((p) => p.y - origin.y));
+  return {
+    path,
+    duration: Math.min(7, Math.max(1.2, (points.length - 1) / 120)),
+    stats: {
+      distance: distance / 10,
+      gameDistance: distance,
+      measured: false,
+      launch,
+      profile: profileOf(path, origin, Math.max(0.001, distance), peak),
     },
   };
 }

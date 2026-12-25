@@ -11,6 +11,8 @@ import {
   type BallState,
 } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { planToRest, type RollToRest } from "../../physics/clickShot";
+import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import type { GameMode } from "../types";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 import { HorseActor } from "./HorseActor";
@@ -83,6 +85,7 @@ export class PonyMode implements GameMode {
   private fetcher: HorseActor | null = null;
   private phase: Phase = "choose";
   private ballState: BallState | null = null;
+  private roll: RollToRest | null = null;
   private flightTime = 0;
   private camPos = new THREE.Vector3(0, 2.15, 12.8);
   private pickupTime = 0;
@@ -179,6 +182,16 @@ export class PonyMode implements GameMode {
     }
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    const spot = groundUnderPointer(event, this.camera, TEE, { ground: BALL_REST_Y });
+    // the paddock's fence keeps the ball in
+    spot.x = clamp(spot.x, PADDOCK.minX + 0.7, PADDOCK.maxX - 0.7);
+    spot.z = clamp(spot.z, PADDOCK.minZ + 0.7, Math.max(PADDOCK.maxZ, TEE.z) + 0.7);
+    return spot;
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     this.phase = "flight";
@@ -189,8 +202,10 @@ export class PonyMode implements GameMode {
         : L("Bollen är iväg!", "The ball is away!"),
     );
     this.audio.whoosh();
+    const click = event.landAt ? planToRest({ x: TEE.x, y: BALL_REST_Y, z: TEE.z }, event.landAt) : null;
+    this.roll = click?.roll ?? null;
     const launch = launchFromShot(event);
-    this.ballState = createBallState(
+    this.ballState = click?.ball ?? createBallState(
       { x: TEE.x, y: BALL_REST_Y, z: TEE.z },
       launch.ballSpeedMs,
       launch.launchAngle,
@@ -206,7 +221,7 @@ export class PonyMode implements GameMode {
       this.bounceOffFence(preview);
       if (stopped) break;
     }
-    this.fetcher = this.nearestHorse(preview.pos);
+    this.fetcher = this.nearestHorse(event.landAt ?? preview.pos);
     for (const horse of this.horses) {
       horse.busy = horse === this.fetcher;
       horse.play("Idle");
@@ -428,6 +443,7 @@ export class PonyMode implements GameMode {
     if (!state) return;
     this.flightTime += dt;
     const result = stepBall(state, dt, BALL_REST_Y);
+    this.roll?.follow(state, result, dt);
     this.bounceOffFence(state);
     this.syncBallMesh(dt);
     const horse = this.fetcher;

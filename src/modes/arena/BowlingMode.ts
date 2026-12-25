@@ -10,6 +10,7 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { getProfileForgiveness, isKidsMode } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
+import { goalOrGroundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import {
   BallTrail,
   createGolfTee,
@@ -1117,6 +1118,14 @@ export class BowlingMode implements GameMode {
     this.camera.lookAt(this.camLook);
   }
 
+  /** Shift + click: the ball is rolled over the spot under the mouse (on the lane, or among the pins), and on. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    const spot = goalOrGroundUnderPointer(event, this.camera, PIN_CONTACT_Z, { halfW: BUMPER_LIMIT_X, maxY: BALL_RADIUS, restY: BALL_RADIUS });
+    spot.z = Math.min(spot.z, TEE_Z - 2);
+    return spot;
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     this.followTracker.reset();
@@ -1143,6 +1152,14 @@ export class BowlingMode implements GameMode {
 
     this.vel.set(vx, vy, vz);
     this.sidespinAccel = clamp((launch.sidespinRpm ?? 0) * 0.00055, -2.4, 2.4);
+    if (event.landAt) {
+      // played with the mouse: straight over the spot that was clicked, and nothing bends it
+      const pace = 15;
+      const time = -Math.log(1 - ((this.pos.z - event.landAt.z) * 0.08) / pace) / 0.08;
+      this.vel.set((event.landAt.x - this.pos.x) / time, 0, -pace);
+      this.sidespinAccel = 0;
+      this.hookDecided = true;
+    }
 
     this.audio.whoosh();
     this.lastStats = {

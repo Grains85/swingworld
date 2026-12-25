@@ -14,6 +14,8 @@ import { clamp } from "../../core/events";
 import { isKidsMode } from "../../core/playerProfile";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { planThrough, planToRest, type RollToRest } from "../../physics/clickShot";
+import { goalOrGroundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { arenaStrikeSpeed, strikeBlend } from "./strikeSpeed";
 import { BallTrail, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
@@ -70,6 +72,7 @@ export class FootballMode implements GameMode {
   lastOutcome: PenaltyOutcome | null = null;
 
   private ballState: BallState | null = null;
+  private roll: RollToRest | null = null;
   private shotResolved = false;
   /** Deterministic 50% luck for non-ideal shots (alternates: first one goes in). */
   private luckFlip = false;
@@ -325,6 +328,12 @@ export class FootballMode implements GameMode {
     }
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    return goalOrGroundUnderPointer(event, this.camera, GOAL_Z, { halfW: 9, maxY: 6, restY: 0.14 });
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     this.followTracker.reset();
@@ -345,7 +354,12 @@ export class FootballMode implements GameMode {
     const speed = arenaStrikeSpeed(launch.ballSpeedMs, 0.58, 0.9, 16, 26, 3.8, 42);
     const loft = clamp(launch.launchAngle * (0.78 - 0.2 * full), 0.005, 0.42);
     const dir = clamp(launch.direction * 0.42, -0.56, 0.56);
-    this.ballState = createBallState(
+    // played with the mouse: to rest on the grass, or through the point of the goal that was clicked
+    const at = event.landAt ?? null;
+    const toGoal = at !== null && at.z <= GOAL_Z + 0.01;
+    const click = !at ? null : toGoal ? planThrough({ x: 0, y: 0.2, z: 0 }, at, 27, { groundY: 0.14 }) : planToRest({ x: 0, y: 0.2, z: 0 }, at);
+    this.roll = click?.roll ?? null;
+    this.ballState = click?.ball ?? createBallState(
       { x: 0, y: 0.2, z: 0 },
       speed,
       loft,
@@ -356,17 +370,19 @@ export class FootballMode implements GameMode {
 
     const dist = Math.abs(GOAL_Z);
     const horizSpeed = speed * Math.cos(loft);
-    const predictedX = Math.tan(dir) * dist;
+    const predictedX = at ? at.x : Math.tan(dir) * dist;
     const flightT = dist / Math.max(horizSpeed, 3.0);
-    const predictedY = 0.2 + speed * Math.sin(loft) * flightT - 0.5 * 9.81 * flightT * flightT;
+    const predictedY = at ? at.y : 0.2 + speed * Math.sin(loft) * flightT - 0.5 * 9.81 * flightT * flightT;
 
     // Classify whether the real struck shot is naturally short, wide, too high, or right at the keeper
-    const isShort = horizSpeed < 9.2;
+    const isShort = at ? !toGoal : horizSpeed < 9.2;
     const isWide = Math.abs(predictedX) > GOAL_HALF_W - 0.3;
     const isHigh = !isShort && predictedY > GOAL_H - 0.2;
     const isCenter = !isShort && !isWide && !isHigh && Math.abs(predictedX) <= 1.25;
 
-    if (isShort) {
+    if (at) {
+      // it goes where the mouse was, with no help and no luck
+    } else if (isShort) {
       if (this.lucky()) {
         this.assist = "bounce";
         this.assistTargetX = clamp(predictedX, -GOAL_HALF_W * 0.6, GOAL_HALF_W * 0.6);
@@ -555,6 +571,7 @@ export class FootballMode implements GameMode {
       }
 
       const step = stepBall(this.ballState, dt, 0.14);
+      this.roll?.follow(this.ballState, step, dt);
       const bp = this.ballState.pos;
 
       // Forgiven short shot: lively physical forward bounces along the grass until across the line

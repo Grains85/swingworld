@@ -10,6 +10,8 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { planToRest, type RollToRest } from "../../physics/clickShot";
+import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import {
   BallTrail,
   createGolfBall,
@@ -75,6 +77,7 @@ export class GoldenAppleMode implements GameMode {
   private treats: DroppedTreat[] = [];
   private hearts: HeartParticle[] = [];
   private ballState: BallState | null = null;
+  private roll: RollToRest | null = null;
 
   phase: Phase = "ready";
   shots = 0;
@@ -467,11 +470,21 @@ export class GoldenAppleMode implements GameMode {
     }
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    const spot = groundUnderPointer(event, this.camera, TEE_POS, { ground: 0.095, reach: 70, solids: this.targets.map((t) => t.group) });
+    spot.z = Math.max(spot.z, -41.5);
+    return spot;
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     this.shots += 1;
+    const click = event.landAt ? planToRest({ x: TEE_POS.x, y: 0.15, z: TEE_POS.z }, event.landAt) : null;
+    this.roll = click?.roll ?? null;
     const launch = launchFromShot(event);
-    this.ballState = createBallState(
+    this.ballState = click?.ball ?? createBallState(
       { x: TEE_POS.x, y: 0.15, z: TEE_POS.z },
       clamp(launch.ballSpeedMs * 0.52, 7.5, 36),
       clamp(launch.launchAngle, 0.08, 0.55),
@@ -576,14 +589,15 @@ export class GoldenAppleMode implements GameMode {
     if (this.phase === "flight" && this.ballState) {
       this.flightTimer += dt;
       const step = stepBall(this.ballState, dt, 0.095);
+      this.roll?.follow(this.ballState, step, dt);
       this.ball.position.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
       this.trail.push(this.ball.position.x, this.ball.position.y, this.ball.position.z);
 
       this.camLook.lerp(this.ball.position, 1 - Math.exp(-5 * dt));
       this.camera.lookAt(this.camLook);
 
-      // Generous hit check against any target
-      for (const target of this.targets) {
+      // Generous hit check against any target (a ball sent to a clicked spot is let through to it)
+      for (const target of this.roll ? [] : this.targets) {
         const dx = this.ball.position.x - target.pos.x;
         const dz = this.ball.position.z - target.pos.z;
         if (Math.hypot(dx, dz) <= target.radius) {
@@ -593,7 +607,7 @@ export class GoldenAppleMode implements GameMode {
         }
       }
 
-      if (step.stopped || this.flightTimer >= 2.2 || this.ball.position.z < -42) {
+      if (step.stopped || this.flightTimer >= (this.roll ? 9 : 2.2) || this.ball.position.z < -42) {
         // Super forgiving: shake the nearest orchard target to where the ball landed!
         let best = this.targets[0];
         let bestDist = Infinity;

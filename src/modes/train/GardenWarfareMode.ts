@@ -5,6 +5,8 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { planToRest } from "../../physics/clickShot";
+import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { makeCanvasTexture } from "../../render/sky";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
@@ -149,6 +151,8 @@ export class GardenWarfareMode implements GameMode {
   private shotTime = 0;
   private shotBounces = 0;
   private bonusHopDone = false;
+  /** A shot played with the mouse: the spot the pea comes down on. */
+  private landAt: ClickSpot | null = null;
   private shotPeakY = 0;
   private shotLaunchSpeedMs = 0;
   private shotLaunchAngleDeg = 0;
@@ -1409,6 +1413,18 @@ export class GardenWarfareMode implements GameMode {
     }
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    const spot = groundUnderPointer(event, this.camera, TEE_POS, {
+      ground: BALL_RADIUS,
+      reach: 57,
+      solids: [...this.zombies.filter((z) => !z.knocked), ...this.powerUps.filter((p) => p.active)].map((x) => x.group),
+    });
+    spot.x = clamp(spot.x, -LAWN_HALF_W + 0.1, LAWN_HALF_W - 0.1);
+    return spot;
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
 
@@ -1426,7 +1442,8 @@ export class GardenWarfareMode implements GameMode {
     const effectiveAngle = clamp(Math.max(launch.launchAngle, 0.14), 0.12, 0.44);
     const effectiveDir = clamp(launch.direction * 0.62, -0.44, 0.44);
 
-    this.ballState = createBallState(
+    this.landAt = event.landAt ?? null;
+    this.ballState = (this.landAt && planToRest(TEE_POS, this.landAt, { carry: true }).ball) ?? createBallState(
       { x: TEE_POS.x, y: TEE_POS.y, z: TEE_POS.z },
       effectiveSpeed,
       effectiveAngle,
@@ -1587,7 +1604,7 @@ export class GardenWarfareMode implements GameMode {
       if (res.bounced) {
         this.shotBounces += 1;
         this.audio.bounce(0.65);
-        if (!this.bonusHopDone && pos.z > -16) {
+        if (!this.landAt && !this.bonusHopDone && pos.z > -16) {
           this.bonusHopDone = true;
           this.ballState.vel.z = Math.min(this.ballState.vel.z, -14.5);
           this.ballState.vel.y = Math.max(this.ballState.vel.y, 4.2);
@@ -1614,14 +1631,16 @@ export class GardenWarfareMode implements GameMode {
       this.camTargetLook.lerpVectors(this.teeLookTarget, this.chaseLookTarget, followBlend);
 
       // Check direct hit against power-ups or zombies!
+      // (a pea sent to a clicked spot is let through to it)
       let directHit = false;
-      for (const p of this.powerUps) {
+      const through = this.landAt !== null && Math.hypot(pos.x - this.landAt.x, pos.z - this.landAt.z) > 1;
+      for (const p of through ? [] : this.powerUps) {
         if (p.active && Math.hypot(peaPos.x - p.x, peaPos.z - p.z) < 2.1 && peaPos.y < 3.2) {
           directHit = true;
           break;
         }
       }
-      if (!directHit) {
+      if (!directHit && !through) {
         for (const z of this.zombies) {
           if (z.knocked) continue;
           const hitR = z.kind === "boss" ? 2.2 : 1.5;
@@ -1635,10 +1654,11 @@ export class GardenWarfareMode implements GameMode {
 
       const landed =
         directHit ||
+        (this.landAt !== null && res.bounced) ||
         (this.shotBounces >= 2 && peaPos.z <= -14) ||
         peaPos.z <= -58 ||
         res.stopped ||
-        this.shotTime >= 3.2;
+        this.shotTime >= (this.landAt ? 8 : 3.2);
 
       if (landed) {
         this.detonatePea(peaPos);

@@ -6,6 +6,8 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { planToRest, type RollToRest } from "../../physics/clickShot";
+import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { AaaFxSystem, createAaaSceneHandle } from "../shared/aaaVisuals";
 import {
   BallTrail,
@@ -71,6 +73,7 @@ export class RuntHagenMode implements GameMode {
   private prevBallPos = new THREE.Vector3(START_POS.x, START_POS.y, START_POS.z);
   private aimHeading = 0;
   private ballState: BallState | null = null;
+  private roll: RollToRest | null = null;
   private followTimer = 0;
   private elapsed = 0;
   private pendingBanner: string | null = null;
@@ -223,6 +226,20 @@ export class RuntHagenMode implements GameMode {
     if (this.phase === "ready") this.audio.hit();
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    const ground = (x: number, z: number): number => groundHeightAt(x, z) + 0.095;
+    const spot = groundUnderPointer(event, this.camera, this.ballPos, { ground });
+    // a click beyond the farm's edge means the last of the farm that way
+    for (let i = 0; i < 60 && isOutOfBounds(spot.x, spot.z); i++) {
+      spot.x += (this.ballPos.x - spot.x) * 0.06;
+      spot.z += (this.ballPos.z - spot.z) * 0.06;
+    }
+    spot.y = ground(spot.x, spot.z);
+    return spot;
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     const launch = launchFromShot(event);
@@ -237,7 +254,11 @@ export class RuntHagenMode implements GameMode {
     const worldDir = this.aimHeading + clamp(launch.direction * 0.68, -0.72, 0.72);
     const scaledSpeed = clamp(launch.ballSpeedMs * 0.44, 4.0, 29);
     const groundY = groundHeightAt(this.ballPos.x, this.ballPos.z);
-    this.ballState = createBallState(
+    const click = event.landAt
+      ? planToRest({ x: this.ballPos.x, y: groundY + 0.095, z: this.ballPos.z }, event.landAt, { groundAt: (x, z) => groundHeightAt(x, z) + 0.095 })
+      : null;
+    this.roll = click?.roll ?? null;
+    this.ballState = click?.ball ?? createBallState(
       { x: this.ballPos.x, y: groundY + 0.095, z: this.ballPos.z },
       scaledSpeed,
       clamp(launch.launchAngle, 0.03, 0.48),
@@ -376,10 +397,11 @@ export class RuntHagenMode implements GameMode {
 
     if (this.phase === "flight" && this.ballState) {
       this.prevBallPos.copy(this.ballPos);
-      this.applyForgivingAssist(safeDt);
+      if (!this.roll) this.applyForgivingAssist(safeDt);
 
       const groundY = groundHeightAt(this.ballState.pos.x, this.ballState.pos.z);
       const step = stepBall(this.ballState, safeDt, groundY + 0.095);
+      this.roll?.follow(this.ballState, step, safeDt);
       this.ballPos.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
       this.ball.position.copy(this.ballPos);
       this.trail.push(this.ballPos.x, this.ballPos.y, this.ballPos.z);

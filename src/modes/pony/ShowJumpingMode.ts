@@ -10,6 +10,8 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { planToRest, type RollToRest } from "../../physics/clickShot";
+import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import {
   BallTrail,
   createGolfBall,
@@ -72,6 +74,7 @@ export class ShowJumpingMode implements GameMode {
   private obstacles: ArenaObstacle[] = [];
   private sparkles: Sparkle[] = [];
   private ballState: BallState | null = null;
+  private roll: RollToRest | null = null;
 
   phase: Phase = "ready";
   shots = 0;
@@ -536,14 +539,22 @@ export class ShowJumpingMode implements GameMode {
     }
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    return groundUnderPointer(event, this.camera, this.ball.position, { ground: 0.095, reach: 70 });
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     const obs = this.obstacles[this.currentIndex % this.obstacles.length];
     if (!obs) return;
 
     this.shots += 1;
+    const click = event.landAt ? planToRest({ x: this.ball.position.x, y: 0.15, z: this.ball.position.z }, event.landAt) : null;
+    this.roll = click?.roll ?? null;
     const launch = launchFromShot(event);
-    this.ballState = createBallState(
+    this.ballState = click?.ball ?? createBallState(
       { x: this.ball.position.x, y: 0.15, z: this.ball.position.z },
       clamp(launch.ballSpeedMs * 0.45, 5.5, 34),
       clamp(launch.launchAngle, 0.05, 0.55),
@@ -635,6 +646,7 @@ export class ShowJumpingMode implements GameMode {
 
     if (this.ballState) {
       const step = stepBall(this.ballState, dt, 0.095);
+      this.roll?.follow(this.ballState, step, dt);
       this.ball.position.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
       this.trail.push(this.ball.position.x, this.ball.position.y, this.ball.position.z);
       if (step.stopped) this.ballState = null;

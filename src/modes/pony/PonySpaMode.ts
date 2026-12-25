@@ -10,6 +10,8 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { planToRest, type RollToRest } from "../../physics/clickShot";
+import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import {
   BallTrail,
   createGolfBall,
@@ -68,6 +70,7 @@ export class PonySpaMode implements GameMode {
   private stations: SpaStation[] = [];
   private particles: SpaParticle[] = [];
   private ballState: BallState | null = null;
+  private roll: RollToRest | null = null;
 
   phase: Phase = "ready";
   shots = 0;
@@ -526,11 +529,21 @@ export class PonySpaMode implements GameMode {
     }
   }
 
+  /** Shift + click: the ball is played to the spot under the mouse. */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "ready") return null;
+    const spot = groundUnderPointer(event, this.camera, TEE_POS, { ground: 0.095, reach: 40, solids: this.stations.map((s) => s.group) });
+    spot.z = Math.max(spot.z, -12.5);
+    return spot;
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "ready") return;
     this.shots += 1;
+    const click = event.landAt ? planToRest({ x: TEE_POS.x, y: 0.15, z: TEE_POS.z }, event.landAt) : null;
+    this.roll = click?.roll ?? null;
     const launch = launchFromShot(event);
-    this.ballState = createBallState(
+    this.ballState = click?.ball ?? createBallState(
       { x: TEE_POS.x, y: 0.15, z: TEE_POS.z },
       clamp(launch.ballSpeedMs * 0.45, 7, 30),
       clamp(launch.launchAngle, 0.06, 0.48),
@@ -626,10 +639,12 @@ export class PonySpaMode implements GameMode {
     if (this.phase === "flight" && this.ballState) {
       this.flightTimer += dt;
       const step = stepBall(this.ballState, dt, 0.095);
+      this.roll?.follow(this.ballState, step, dt);
       this.ball.position.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
       this.trail.push(this.ball.position.x, this.ball.position.y, this.ball.position.z);
 
-      for (const s of this.stations) {
+      // (a ball sent to a clicked spot is let through to it)
+      for (const s of this.roll ? [] : this.stations) {
         if (Math.hypot(this.ball.position.x - s.pos.x, this.ball.position.z - s.pos.z) <= 2.4) {
           this.ballState = null;
           this.activateStation(s);
@@ -637,7 +652,7 @@ export class PonySpaMode implements GameMode {
         }
       }
 
-      if (step.stopped || this.flightTimer >= 1.75 || this.ball.position.z < -13) {
+      if (step.stopped || this.flightTimer >= (this.roll ? 9 : 1.75) || this.ball.position.z < -13) {
         // Forgiving: pick the station closest to the ball's X/Z!
         let best = this.stations[0];
         let bestDist = Infinity;

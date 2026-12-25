@@ -4,6 +4,8 @@ import { isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
 import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
+import { planThrough, planToRest, type RollToRest } from "../../physics/clickShot";
+import { firstSeen, groundUnderPointer, pointerRay, type ClickSpot } from "../shared/clickPoint";
 import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle, type AtmospherePreset } from "../../core/atmosphere";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
@@ -460,6 +462,7 @@ export class BossBattleMode implements GameMode {
 
   private readonly ballMesh: THREE.Mesh;
   private ballState: BallState | null = null;
+  private roll: RollToRest | null = null;
   private readonly prevBallPos = new THREE.Vector3();
   private inFlight = false;
   private aimHeading = 0;
@@ -1502,7 +1505,15 @@ export class BossBattleMode implements GameMode {
     const sidespinRpm = launch.sidespinRpm;
     this.magnetTargetZone = null;
 
-    if (kids) {
+    // played with the mouse: at the point of the boss that was clicked, or to rest on the ground there
+    const tee = { x: 0, y: 0.14, z: 0 };
+    const at = event.landAt ?? null;
+    const click = !at ? null : at.y > 0.05 ? planThrough(tee, at, 62) : planToRest(tee, at);
+    this.roll = click?.roll ?? null;
+    if (click) {
+      ballSpeedMs = click.launch.ballSpeedMs;
+      launchAngle = click.launch.launchAngle;
+    } else if (kids) {
       // Very forgiving Kids mode (~52% off-center dampening + carry assist so young players reach the boss)
       direction *= 0.48;
       if (ballSpeedMs < 48) {
@@ -1522,8 +1533,8 @@ export class BossBattleMode implements GameMode {
       }
     }
 
-    this.ballState = createBallState(
-      { x: 0, y: 0.14, z: 0 },
+    this.ballState = click?.ball ?? createBallState(
+      tee,
       ballSpeedMs,
       launchAngle,
       direction,
@@ -2098,6 +2109,7 @@ export class BossBattleMode implements GameMode {
       this.prevBallPos.set(this.ballState.pos.x, this.ballState.pos.y, this.ballState.pos.z);
 
       const res = stepBall(this.ballState, safeDt, 0.03);
+      this.roll?.follow(this.ballState, res, safeDt);
       if (kids && this.magnetTargetZone && this.ballState) {
         const tz = this.magnetTargetZone.worldPos;
         const toX = tz.x - this.ballState.pos.x;
@@ -2246,6 +2258,18 @@ export class BossBattleMode implements GameMode {
     this.camera.updateProjectionMatrix();
   }
 
+  /** The point of the boss under the mouse; beside it, the ground (the sky: the air above the boss's feet). */
+  private spotUnder(event: PointerEvent): ClickSpot {
+    const ray = pointerRay(event, this.camera);
+    const hit = firstSeen(ray, [this.bossRoot]);
+    if (hit && hit.point.y > 0.5) return { x: hit.point.x, y: hit.point.y, z: hit.point.z };
+    const { origin, direction } = ray.ray;
+    const t = (this.bossRoot.position.z - origin.z) / Math.min(-1e-5, direction.z);
+    const y = origin.y + direction.y * t;
+    if (y > 0.5) return { x: origin.x + direction.x * t, y, z: this.bossRoot.position.z };
+    return groundUnderPointer(event, this.camera, { x: 0, z: 0 }, { ground: 0.03, reach: 200 });
+  }
+
   onCanvasPointer(event: PointerEvent): boolean {
     if (this.inFlight || this.bossDefeated) return true;
     const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
@@ -2259,6 +2283,7 @@ export class BossBattleMode implements GameMode {
         at: performance.now(),
         ballSpeedMs: 52,
         launchAngle: 0.26,
+        landAt: this.spotUnder(event),
       });
     } else {
       this.ctx.audio.ui();

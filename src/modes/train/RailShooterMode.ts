@@ -15,6 +15,7 @@ import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { getPlayerProfile } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
+import { pointerRay, type ClickSpot } from "../shared/clickPoint";
 import { simulateCarry } from "../../physics/golfBall";
 import { AaaFxSystem, CameraShake } from "../shared/aaaVisuals";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
@@ -745,6 +746,20 @@ export class RailShooterMode implements GameMode {
     if (this.phase === "aim") this.audio.hit();
   }
 
+  /** Shift + click: the ball goes to the point of the picture under the mouse (x and y in the plate's pixels). */
+  clickTarget(event: PointerEvent): ClickSpot | null {
+    if (this.phase !== "aim") return null;
+    const { origin, direction } = pointerRay(event, this.camera).ray;
+    const a = this.platePoint(0, 0, new THREE.Vector3());
+    const b = this.platePoint(PLATE_W, PLATE_H, new THREE.Vector3());
+    const t = (a.z - origin.z) / direction.z;
+    return {
+      x: ((origin.x + direction.x * t - a.x) / (b.x - a.x)) * PLATE_W,
+      y: ((origin.y + direction.y * t - a.y) / (b.y - a.y)) * PLATE_H,
+      z: 0,
+    };
+  }
+
   onShot(event: ShotEvent): void {
     if (this.phase !== "aim") return;
     if (event.side === "unknown") {
@@ -767,7 +782,8 @@ export class RailShooterMode implements GameMode {
       y = near.y - clamp((deg - 14) / 16, -1, 1) * near.r * (this.kids ? 0.3 : 0.8);
       if (this.kids) x += (near.x - x) * 0.6;
     }
-    this.fire(x, y);
+    if (event.landAt) this.fire(event.landAt.x, event.landAt.y);
+    else this.fire(x, y);
     this.ctx.showStats({
       shotLabel: L("Boll ", "Ball ") + (BALLS - this.ballsLeft) + "/" + BALLS,
       measured: event.totalDistance !== undefined,
