@@ -88,6 +88,8 @@ export type ShotTelemetryData = {
 
 export type FantasyHudCallbacks = {
   onSelectHole: (holeIndex: number) => void;
+  /** How long a hole is from the tee the player at hand plays (m). */
+  holeLengthM?: (holeIndex: number) => number;
   onNextHole: () => void;
   onSetPlayerCount: (count: number) => void;
   onNextPlayer: () => void;
@@ -1607,7 +1609,7 @@ export class FantasyHud {
       const parTxt = h.par ? `Par ${h.par} · ` : "";
       card.innerHTML = `
         <strong style="font-size:12px">${idx + 1}. ${L(h.nameSv, h.nameEn)}</strong>
-        <span style="font-size:10.5px;color:#cbd5e1">${parTxt}${h.distanceM} m</span>
+        <span style="font-size:10.5px;color:#cbd5e1">${parTxt}${this.callbacks.holeLengthM?.(idx) ?? h.distanceM} m</span>
       `;
       card.onclick = () => {
         this.holePanel?.classList.remove("open");

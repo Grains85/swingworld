@@ -374,6 +374,7 @@ export class FantasyCourseMode implements GameMode {
     if (this.findBoard) this.scene.add(this.findBoard.group);
 
     this.hud = new FantasyHud(cfg.hudTheme, cfg.holes, {
+      holeLengthM: (idx) => this.holeLengthM(idx),
       onSelectHole: (idx) => this.loadHole(idx),
       onNextHole: () => this.goToNextHole(),
       onSetPlayerCount: (count) => {
@@ -800,6 +801,19 @@ export class FantasyCourseMode implements GameMode {
    */
   private teeOf(index: number): { spot: TeeSpot; id: TeeId } {
     return resolveTee(this.field, playerTeeChoice(index), playerAssistLevel(index));
+  }
+
+  /** The holes' grounds, made when the list of holes is first shown, for their lengths from each tee. */
+  private readonly listed = new Map<number, CourseField>();
+
+  /** How long a hole of the course is from the tee the player at hand plays (m). */
+  private holeLengthM(idx: number): number {
+    const spec = this.cfg.holes[idx];
+    if (!spec) return 0;
+    let ground = this.listed.get(idx);
+    if (!ground) this.listed.set(idx, (ground = new CourseField(spec, this.cfg.id)));
+    const me = this.session.activePlayerIndex;
+    return resolveTee(ground, playerTeeChoice(me), playerAssistLevel(me)).spot.lengthM;
   }
 
   /** Where player `index` tees off on this hole. */

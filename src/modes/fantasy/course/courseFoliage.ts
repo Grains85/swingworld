@@ -48,6 +48,7 @@ export function holeCharacters(field: CourseField): CourseFeatureSpec[] {
   if (!cast || cast.length === 0) return own;
   const out = [...own];
   const free = (x: number, z: number): boolean => {
+    if (onForwardTee(field.forwardTees, x, z)) return false;
     const surf = field.sampleSurface(x, z);
     return surf !== "water" && surf !== "bunker" && surf !== "green" && surf !== "cliff" && surf !== "tee";
   };
@@ -109,6 +110,7 @@ import {
 import type { TreeObstacleSpec } from "./treeObstacles";
 import { planTrees } from "./treePlan";
 import { placeSetPieces } from "./holeSetPieces";
+import { onForwardTee } from "./courseTees";
 import { buildSetPieceMeshes } from "./setPieceMeshes";
 import { autumnLeafOf, blockPlacements, buildBlockBushes, buildDrawnBushes, buildDrawnConifers, drawnBushPalette, drawnPlacements } from "./plannedFlora";
 

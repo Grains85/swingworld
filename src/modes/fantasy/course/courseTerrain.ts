@@ -36,8 +36,8 @@ import {
 } from "./courseTypes";
 import type { VisualStyle } from "./golfLaunchOptions";
 import { BLOCK_CELL, BlockField, BlockType, isBlockTheme, type BlockClosest } from "./blockField";
-import { teeRiseOf } from "./holeSetPieces";
-import { courseTeeShares, placeForwardTees, TEE_BENCH_EDGE, TEE_BENCH_FLAT, TEE_BOX_HALF_LENGTH, TEE_BOX_HALF_WIDTH, type ForwardTee } from "./courseTees";
+import { placeSetPieces, teeRiseOf, type SetPieceLayout } from "./holeSetPieces";
+import { courseTeeShares, placeForwardTees, TEE_BENCH_FLAT, TEE_BOX_HALF_LENGTH, TEE_BOX_HALF_WIDTH, type ForwardTee } from "./courseTees";
 import { buildBlockWorld, type BuiltBlockWorld } from "./blockWorld";
 import { applyCartoonTurf } from "./cartoonTurf";
 import { getSeason } from "./golfLaunchOptions";
@@ -494,6 +494,11 @@ export class CourseField {
     return Math.hypot(lx / (w.rx * wobble), lz / (w.rz * wobble));
   }
 
+  /** The hole's set pieces. (First asked for as the forward tees are placed, so they stand where they would without them.) */
+  standing(): SetPieceLayout {
+    return placeSetPieces(this);
+  }
+
   /** True if (x, z) lies on the sculpted raised tee box pad, or on the box of a forward tee. */
   isOnTeeBox(x: number, z: number): boolean {
     const dx = x - this.hole.teePos[0];
@@ -839,8 +844,8 @@ export class CourseField {
     // 4a. The forward tees: a level bench each, cut into the slope and filled out from it at the
     // height the land had at its middle, as the tees of a real hole step down from the back one.
     for (const t of this.forwardTees) {
-      if (!t.bench || beyond(x - t.x, z - t.z, TEE_BENCH_EDGE)) continue;
-      h = lerp(h, t.y, 1 - smoothstep(TEE_BENCH_FLAT, TEE_BENCH_EDGE, Math.hypot(x - t.x, z - t.z)));
+      if (!t.bench || beyond(x - t.x, z - t.z, t.edge)) continue;
+      h = lerp(h, t.y, 1 - smoothstep(TEE_BENCH_FLAT, t.edge, Math.hypot(x - t.x, z - t.z)));
     }
 
     // 4b. A green sits in a setting: low mounds behind and beside it and a hollow to one side (the

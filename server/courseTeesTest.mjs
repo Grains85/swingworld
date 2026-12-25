@@ -29,9 +29,12 @@ const COURSES = {
 const { CourseField } = await import(F + "course/courseTerrain.ts");
 const { courseTeeLengths, teeSpot, TEE_IDS, TEE_BOX_HALF_LENGTH, TEE_BOX_HALF_WIDTH } = await import(F + "course/courseTees.ts");
 const R = await import(F + "course/roundSetup.ts");
+const { holeCharacters } = await import(F + "course/courseFoliage.ts");
 const Map_ = await import("../src/ui/courseLayoutMap.ts");
 
 let boxes = 0;
+let raised = 0;
+let grounded = 0;
 let steepest = 0;
 let field0 = null;
 for (const [id, [file, name]] of Object.entries(COURSES)) {
@@ -57,8 +60,18 @@ for (const [id, [file, name]] of Object.entries(COURSES)) {
       assert.ok(["tee", "fairway", "fringe", "semi", "rough"].includes(surf), `${at}: ${t} stands on ${surf}`);
       assert.ok(f.sampleHeight(s.x, s.z) > f.waterLevel + 0.2, `${at}: ${t} is under water`);
     }
+    // a junior tee is on the ground also where the others stand up in a tree or on a tower
+    if (f.teeRise > 0) grounded += teeSpot(f, "orange").forward ? 1 : 0, raised++;
+    const cast = holeCharacters(f);
     for (const t of f.forwardTees) {
       boxes++;
+      // nothing stands on a tee, beside its markers, or between it and the eye behind it
+      for (const c of cast) assert.ok(Math.hypot(c.x - t.x, c.z - t.z) > 8, `${at}: a ${c.kind} stands on ${t.id}'s tee`);
+      for (const a of f.standing().arches) {
+        const behind = (t.x - (a.ax + a.bx) / 2) * t.tx + (t.z - (a.az + a.bz) / 2) * t.tz;
+        const off = Math.abs((t.x - (a.ax + a.bx) / 2) * t.tz - (t.z - (a.az + a.bz) / 2) * t.tx);
+        assert.ok(behind < -8 || behind > 15 || off > 25, `${at}: a gate stands ${behind.toFixed(0)} m behind ${t.id}`);
+      }
       if (!t.bench) continue;
       assert.equal(f.sampleSurface(t.x, t.z), "tee", `${at}: ${t.id}'s box is mown as a tee`);
       let lo = Infinity;
@@ -89,4 +102,4 @@ assert.equal(R.resolveTee(field0, "auto", 1).id, "white");
 assert.ok(R.resolveTee(field0, "auto", 5).spot.lengthM < R.resolveTee(field0, "auto", 3).spot.lengthM);
 assert.equal(R.resolveTee(field0, "yellow", 5).id, "yellow", "a picked tee goes before the level");
 
-console.log(`courseTeesTest OK: 14 courses, ${boxes} tee boxes ahead of the back tees, at most ${steepest.toFixed(2)} m out of level`);
+console.log(`courseTeesTest OK: 14 courses, ${boxes} tee boxes ahead of the back tees, at most ${steepest.toFixed(2)} m out of level; Orange on the ground on ${grounded} of ${raised} holes with a tee on something tall`);
