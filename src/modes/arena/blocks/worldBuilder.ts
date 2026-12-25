@@ -45,6 +45,8 @@ export type LandmarkInfo = {
   initialBlocks: number;
   remainingBlocks: number;
   demolished: boolean;
+  /** It is not brought under this many blocks for now (a boss, while a ball is in play); its dynamite goes all the same. */
+  guard?: number;
   /** What kind of building it is (the open world's landmarks; the mission card draws it). */
   kind?: LandmarkKind;
 };
@@ -71,6 +73,45 @@ export type SafeLie = {
   z: number;
   nudged: boolean;
 };
+
+/** What stands between a ball and a building (see BlockWorld.lookAlongLane). */
+export type LaneView = {
+  /** How far the land rises over what a ball and the eye clear, in metres; 0 when it does not. */
+  hill: number;
+  /** Another building stands in the way. */
+  building: boolean;
+};
+
+/** A boss on its way up out of the ground. */
+export type BossSite = {
+  lm: LandmarkInfo;
+  x: number;
+  z: number;
+  baseY: number;
+  topY: number;
+  /** The way its face is turned, over the ground. */
+  faceX: number;
+  faceZ: number;
+};
+
+/**
+ * The boss: an angry head of blocks, seen from the front, top row first. w wall, a crown, b brow,
+ * s the white of an eye and a tooth, p pupil, m the dark of its mouth, T dynamite.
+ */
+const BOSS_FACE: readonly string[] = [
+  "a...a...a",
+  "aa.aaa.aa",
+  "wwwwwwwww",
+  "bbwwwwwbb",
+  "wbbwwwbbw",
+  "wsswwwssw",
+  "wspwwwpsw",
+  "wwwwwwwww",
+  "wsmsmsmsw",
+  "wmmmTmmmw",
+  "wwwwwwwww",
+];
+const BOSS_DEPTH = 5;
 
 type RangeChunk = {
   cx: number;
@@ -186,6 +227,9 @@ export class BlockWorld {
   private activeBuildChunk: OpenChunk | null = null;
   private activeBuildLandmark: LandmarkInfo | null = null;
   private activeBuildIsNewLandmark = false;
+  /** The boss's blocks not yet out of the ground, the lowest layer first. */
+  private bossLayers: { ix: number; iy: number; iz: number; id: BlockId }[][] = [];
+  private bossKey: string | null = null;
   /** Buildings standing in the home village (see HOME_VILLAGE). */
   private villageCount = 0;
 
@@ -526,6 +570,8 @@ export class BlockWorld {
     this.landmarkRegistry.clear();
     this.landmarks = [];
     this.activeLandmarkIdx = -1;
+    this.bossLayers = [];
+    this.bossKey = null;
 
     if (playMode === "open") {
       this.voxelSize = OPEN_VOXEL_SIZE;
@@ -575,6 +621,8 @@ export class BlockWorld {
 
     // 1. Unload distant chunks cleanly
     for (const [key, chunk] of this.openChunks) {
+      // the boss is not built with its part of the world: while it stands that part stays
+      if (key === this.bossKey && !this.landmarkRegistry.get(key)?.demolished) continue;
       if (
         Math.abs(chunk.cx - fcx) > OPEN_UNLOAD_RADIUS ||
         Math.abs(chunk.cz - fcz) > OPEN_UNLOAD_RADIUS
@@ -1025,6 +1073,7 @@ export class BlockWorld {
     let minIy = this.height - 1;
 
     const removeVoxel = (ix: number, iy: number, iz: number, id: BlockId, isCollapse: boolean) => {
+      if (this.isGuarded(ix, iy, iz, id)) return;
       const c = this.voxelCenter(ix, iy, iz);
       if (this.playMode === "open") {
         const { cx, cz, lx, lz } = this.openVoxelToChunk(ix, iz);
@@ -1174,7 +1223,7 @@ export class BlockWorld {
     isCollapse = false,
   ): { removed: boolean; id: BlockId; bonus: boolean; fluid: boolean } {
     const id = this.get(ix, iy, iz);
-    if (id === Block.AIR) return { removed: false, id: Block.AIR, bonus: false, fluid: false };
+    if (id === Block.AIR || this.isGuarded(ix, iy, iz, id)) return { removed: false, id: Block.AIR, bonus: false, fluid: false };
     const c = this.voxelCenter(ix, iy, iz);
     if (this.playMode === "open") {
       const { cx, cz, lx, lz } = this.openVoxelToChunk(ix, iz);
@@ -1272,6 +1321,231 @@ export class BlockWorld {
       if (passCollapsed === 0) break;
     }
     return { collapsed, bonus };
+  }
+
+  /** The block may not go: it is a boss's, and the ball in play has taken as much of it as one ball may. */
+  private isGuarded(ix: number, iy: number, iz: number, id: BlockId): boolean {
+    if (this.bossKey === null || id === Block.TNT) return false;
+    const lm = this.landmarkAt(ix, iy, iz);
+    return lm !== null && lm.guard !== undefined && !lm.demolished && lm.remainingBlocks <= lm.guard;
+  }
+
+  /** A house of the home village stands on this column. */
+  private isVillageColumn(ix: number, iz: number): boolean {
+    for (let i = 0; i < this.villageCount && i < HOME_VILLAGE.length; i++) {
+      const b = HOME_VILLAGE[i];
+      const o = this.worldToVoxel(b.x, 0, b.z);
+      if (ix >= o.ix - 1 && ix <= o.ix + b.w && iz >= o.iz - 1 && iz <= o.iz + b.d) return true;
+    }
+    return false;
+  }
+
+  /** The columns of the lane from a ball to a building: from behind the player's eye to its wall, widening to the building. */
+  private forEachLaneColumn(
+    fromX: number,
+    fromZ: number,
+    toX: number,
+    toZ: number,
+    radius: number,
+    visit: (ix: number, iz: number, x: number, z: number, d: number) => void,
+  ): void {
+    const dist = Math.hypot(toX - fromX, toZ - fromZ);
+    if (dist < 0.01) return;
+    const ux = (toX - fromX) / dist;
+    const uz = (toZ - fromZ) / dist;
+    const step = this.voxelSize * 0.7;
+    const seen = new Set<number>();
+    for (let d = -20; d < dist - radius * 0.7; d += step) {
+      const t = Math.max(0, d / dist);
+      const half = 3.2 + Math.max(0, radius * 0.85 - 3.2) * t;
+      for (let side = -half; side <= half; side += step) {
+        const x = fromX + ux * d - uz * side;
+        const z = fromZ + uz * d + ux * side;
+        const { ix, iz } = this.worldToVoxel(x, 0, z);
+        const key = (ix + 100000) * 262144 + (iz + 100000);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        visit(ix, iz, x, z, d);
+      }
+    }
+  }
+
+  /** What stands in the lane from a ball lying at a place to a landmark. Trees are not told of: clearLane takes them away. */
+  lookAlongLane(lm: LandmarkInfo | null, fromX: number, fromZ: number, toX: number, toZ: number, radius: number): LaneView {
+    const vs = this.voxelSize;
+    const fromY = this.terrainHeight(fromX, fromZ) * vs;
+    let hill = 0;
+    let building = false;
+    this.forEachLaneColumn(fromX, fromZ, toX, toZ, radius, (ix, iz, x, z, d) => {
+      const land = this.terrainHeight(x, z);
+      // behind the ball the eye is 8 m up and 18 m back; before it a ball climbs a little as it goes
+      const clears = d < -8 ? 4.6 : d < 0 ? 1.6 : 1.6 + Math.max(0, d - 8) * 0.07;
+      hill = Math.max(hill, land * vs - fromY - clears);
+      if (building) return;
+      if (this.isVillageColumn(ix, iz)) {
+        building = true;
+        return;
+      }
+      for (let iy = Math.max(0, land - 1); iy < this.height; iy++) {
+        if ((iy + 1) * vs <= fromY + 1.6) continue;
+        const at = this.landmarkAt(ix, iy, iz);
+        if (at && at !== lm) {
+          building = true;
+          return;
+        }
+      }
+    });
+    return { hill, building };
+  }
+
+  /**
+   * The trees (and basalt spires) in the lane from a ball to a landmark are taken away, whole, so
+   * that nothing hides the building and nothing stops the ball. Returns the blocks that went.
+   */
+  clearLane(fromX: number, fromZ: number, toX: number, toZ: number, radius: number, hits: VoxelHit[]): number {
+    if (this.playMode !== "open") return 0;
+    const isNature = (ix: number, iy: number, iz: number): boolean => {
+      if (iy < 0 || iy >= this.height || !this.isSolid(this.get(ix, iy, iz))) return false;
+      const c = this.voxelCenter(ix, iy, iz);
+      if (iy < this.terrainHeight(c.x, c.z)) return false;
+      return this.landmarkAt(ix, iy, iz) === null && !this.isVillageColumn(ix, iz);
+    };
+    const roots: [number, number, number][] = [];
+    this.forEachLaneColumn(fromX, fromZ, toX, toZ, radius, (ix, iz, x, z) => {
+      for (let iy = this.terrainHeight(x, z); iy < this.height; iy++) {
+        if (isNature(ix, iy, iz)) roots.push([ix, iy, iz]);
+      }
+    });
+    const none: LandmarkInfo[] = [];
+    let removed = 0;
+    for (const root of roots) {
+      const stack = [root];
+      let size = 0;
+      while (stack.length > 0 && size < 400) {
+        const [ix, iy, iz] = stack.pop()!;
+        if (!isNature(ix, iy, iz)) continue;
+        if (!this.removeSingleVoxel(ix, iy, iz, hits, none).removed) continue;
+        size += 1;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            for (let dx = -1; dx <= 1; dx++) if (dx || dy || dz) stack.push([ix + dx, iy + dy, iz + dz]);
+          }
+        }
+      }
+      removed += size;
+    }
+    if (removed > 0) this.rebuildIfDirty();
+    return removed;
+  }
+
+  /**
+   * A place for the boss is found near the player: an empty, level part of the loaded world with
+   * open land before its face. Its blocks come up with raiseBossLayer. Null when there is no such place.
+   */
+  prepareBoss(nearX: number, nearZ: number, name: string): BossSite | null {
+    if (this.playMode !== "open") return null;
+    const vs = this.voxelSize;
+    let best: { chunk: OpenChunk; g: number; fx: number; fz: number; score: number } | null = null;
+    for (const chunk of this.openChunks.values()) {
+      if (chunk.landmarkKey || (chunk.cx === 0 && chunk.cz === 0)) continue;
+      const x = chunk.cx * OPEN_CHUNK_WORLD + vs / 2;
+      const z = chunk.cz * OPEN_CHUNK_WORLD + vs / 2;
+      if (Math.abs(x) > 600 || Math.abs(z) > 600) continue;
+      const away = Math.hypot(x - nearX, z - nearZ);
+      if (away > 175) continue;
+      let lo = Infinity;
+      let hi = -Infinity;
+      let wet = false;
+      for (let dz = -7; dz <= 7; dz++) {
+        for (let dx = -7; dx <= 7; dx++) {
+          const h = this.terrainHeight(x + dx * vs, z + dz * vs);
+          lo = Math.min(lo, h);
+          hi = Math.max(hi, h);
+          if (this.inFluidChannel(x + dx * vs, z + dz * vs)) wet = true;
+        }
+      }
+      if (wet || lo < this.seaLevel - 1 || hi > OPEN_HEIGHT - BOSS_FACE.length || hi - lo > 3) continue;
+      for (const [fx, fz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+        const px = x + fx * 27;
+        const pz = z + fz * 27;
+        if (this.inFluidChannel(px, pz)) continue;
+        const view = this.lookAlongLane(null, px, pz, x, z, 9);
+        if (view.building || view.hill > 1.5) continue;
+        const step = Math.abs(this.terrainHeight(px, pz) - hi);
+        const score = away + step * 25 + (hi - lo) * 15 + view.hill * 30;
+        if (!best || score < best.score) best = { chunk, g: hi, fx, fz, score };
+      }
+    }
+    if (!best) return null;
+    const { chunk, g, fx, fz } = best;
+    const id = this.theme.id;
+    const wall = id === "oken-pyramider" ? Block.SANDSTONE : id === "isrike" ? Block.ICE : id === "lavaborg" ? Block.OBSIDIAN : Block.COBBLE;
+    const crown = id === "isrike" || id === "lavaborg" ? Block.CRYSTAL : Block.GOLD;
+    const brow = id === "lavaborg" ? Block.GOLD : Block.OBSIDIAN;
+    const paint: Record<string, BlockId> = { w: wall, a: crown, b: brow, s: Block.SNOW, p: Block.OBSIDIAN, m: Block.OBSIDIAN, T: Block.TNT };
+    const oix = chunk.cx * OPEN_CHUNK_VOXELS + OPEN_CHUNK_VOXELS / 2;
+    const oiz = chunk.cz * OPEN_CHUNK_VOXELS + OPEN_CHUNK_VOXELS / 2;
+    const rows = BOSS_FACE.length;
+    const layers: { ix: number; iy: number; iz: number; id: BlockId }[][] = [];
+    for (let y = 0; y < rows; y++) {
+      const layer: { ix: number; iy: number; iz: number; id: BlockId }[] = [];
+      const row = BOSS_FACE[rows - 1 - y];
+      const put = (side: number, back: number, block: BlockId) =>
+        layer.push({ ix: oix - fz * side - fx * back, iy: g + y, iz: oiz + fx * side - fz * back, id: block });
+      for (let i = 0; i < row.length; i++) {
+        const front = paint[row[i]];
+        if (front === undefined) continue;
+        for (let back = 0; back < BOSS_DEPTH; back++) put(i - 4, back - 2, back === 0 ? front : row[i] === "a" ? crown : wall);
+      }
+      // its two fists, on the ground before its shoulders
+      if (y < 4) {
+        for (const s of [-7, -6, 6, 7]) for (let back = -3; back < 0; back++) put(s, back, y === 3 ? crown : wall);
+      }
+      layers.push(layer);
+    }
+    // the feet reach down to the land where it falls away under them
+    for (const b of [...layers[0]]) {
+      const c = this.voxelCenter(b.ix, 0, b.iz);
+      for (let iy = this.terrainHeight(c.x, c.z); iy < g; iy++) layers[0].push({ ...b, iy, id: wall });
+    }
+    const centre = this.voxelCenter(oix, 0, oiz);
+    const lm: LandmarkInfo = {
+      id: chunk.key,
+      name,
+      x: centre.x,
+      z: centre.z,
+      radius: 14,
+      initialBlocks: 0,
+      remainingBlocks: 0,
+      demolished: false,
+      kind: "boss",
+    };
+    this.landmarkRegistry.set(chunk.key, lm);
+    chunk.landmarkKey = chunk.key;
+    this.bossKey = chunk.key;
+    this.bossLayers = layers;
+    // what grew there makes way
+    const gone: VoxelHit[] = [];
+    this.clearLane(centre.x + fx * 27, centre.z + fz * 27, centre.x - fx * 12, centre.z - fz * 12, 14, gone);
+    this.landmarks = this.getLoadedLandmarks();
+    return { lm, x: centre.x, z: centre.z, baseY: g * vs, topY: (g + rows) * vs, faceX: fx, faceZ: fz };
+  }
+
+  /** The boss's next layer comes up. False when it stands whole. */
+  raiseBossLayer(): boolean {
+    const layer = this.bossLayers.shift();
+    const chunk = this.bossKey ? this.openChunks.get(this.bossKey) : undefined;
+    const lm = this.bossKey ? this.landmarkRegistry.get(this.bossKey) : undefined;
+    if (!layer || !chunk || !lm) return false;
+    this.activeBuildChunk = chunk;
+    this.activeBuildLandmark = lm;
+    this.activeBuildIsNewLandmark = true;
+    for (const b of layer) this.setBlock(b.ix, b.iy, b.iz, b.id);
+    this.activeBuildChunk = null;
+    this.activeBuildLandmark = null;
+    this.activeBuildIsNewLandmark = false;
+    this.rebuildOpenChunk(chunk);
+    return this.bossLayers.length > 0;
   }
 
   /** The landmark a block belongs to, while the block stands. */

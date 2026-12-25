@@ -5,8 +5,8 @@
  * shot, and the stars when the building has come down.
  */
 import { L } from "../../../i18n/index";
-import type { LandmarkKind } from "./missions";
-import { arrowIcon, ballIcon, bangIcon, buildingIcon, heartIcon, starIcon } from "./missionIcons";
+import type { LandmarkKind, PowerBallId } from "./missions";
+import { arrowIcon, ballIcon, bangIcon, buildingIcon, goldIcon, heartIcon, powerIcon, starIcon } from "./missionIcons";
 import type { WorldId } from "./worlds";
 
 export type MissionView = {
@@ -22,9 +22,18 @@ export type MissionView = {
   ballsBeforeStarFalls: number;
   /** Stars earned in this world, ever. */
   totalStars: number;
+  boss: boolean;
+  /** Gold gathered towards the next power ball, 0..1, and the power ball the next shot is played with. */
+  gold: number;
+  nextPower: PowerBallId;
+  power: PowerBallId | null;
 };
 
-export type CalloutTone = "hit" | "boom" | "miss" | "fall";
+export type CalloutTone = "hit" | "boom" | "miss" | "fall" | "boss" | "power";
+
+export function powerName(id: PowerBallId): string {
+  return id === "bomb" ? L("BOMBBOLL!", "BOMB BALL!") : id === "giant" ? L("JÄTTEBOLL!", "GIANT BALL!") : L("TRIPPELBOLL!", "TRIPLE BALL!");
+}
 
 const MAX_BALLS_DRAWN = 6;
 
@@ -68,6 +77,19 @@ const CSS = `
   .bm-sep { flex: none; width: 2px; height: 1.25em; margin: 0 .35em; background: rgba(255, 255, 255, .25); }
   .bm-ball { flex: none; width: 1.02em; height: 1.02em; }
   .bm-more { font-size: .85em; font-weight: 800; color: #cbd5e1; }
+  .bm-card.boss { border-color: #ff4a3a; }
+  .bm-card.boss .bm-verb { color: #ff7a6a; }
+  .bm-gold { display: flex; align-items: center; gap: .45em; margin-top: .45em; }
+  .bm-gold .bm-g { flex: none; width: 1.15em; height: 1.15em; }
+  .bm-gold .bm-p { flex: none; width: 1.7em; height: 1.7em; opacity: .55; }
+  .bm-gold .bm-g svg, .bm-gold .bm-p svg { display: block; width: 100%; height: 100%; }
+  .bm-gold .bm-bar { height: .6em; }
+  .bm-gold .bm-bar i { background: #ffd21f; }
+  .bm-gold b { display: none; flex: 1; font-size: 1.05em; font-weight: 900; color: #6ee7ff; }
+  .bm-gold.ready .bm-bar { display: none; }
+  .bm-gold.ready b { display: block; }
+  .bm-gold.ready .bm-p { opacity: 1; width: 2.3em; height: 2.3em; animation: bm-ready .8s ease-in-out infinite; }
+  @keyframes bm-ready { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2) rotate(-6deg); } }
   .bm-total {
     position: absolute; top: -.75em; right: -.6em;
     display: flex; align-items: center; gap: .25em;
@@ -86,6 +108,8 @@ const CSS = `
     text-shadow: 0 .07em 0 #121a26, 0 .12em .35em rgba(0, 0, 0, .55);
   }
   .bm-callout.show { animation: bm-pop 1.55s ease-out forwards; }
+  .bm-callout.boss { color: #ff5a4a; }
+  .bm-callout.power { color: #6ee7ff; }
   .bm-callout.hit { color: #8dff6b; }
   .bm-callout.boom { color: #ffae2b; }
   .bm-callout.fall { color: #ffd21f; }
@@ -115,7 +139,7 @@ const CSS = `
   .bm-ceremony.show .bm-cer-best.on { animation: bm-best 1.6s ease forwards; animation-delay: 1.8s; }
 
   .bm-intro {
-    position: fixed; left: 50%; top: 58%; z-index: 46;
+    position: fixed; left: 50%; top: 70%; z-index: 46;
     display: none; flex-direction: column; align-items: center; gap: .55em;
     transform: translate(-50%, -50%);
     padding: .9em 1.5em 1em;
@@ -179,6 +203,8 @@ export class MissionHud {
   private barFill: HTMLElement | null = null;
   private distEl: HTMLSpanElement | null = null;
   private rowEl: HTMLDivElement | null = null;
+  private goldEl: HTMLDivElement | null = null;
+  private shownPower = "";
   private totalEl: HTMLDivElement | null = null;
   private calloutEl: HTMLDivElement | null = null;
   private ceremonyEl: HTMLDivElement | null = null;
@@ -210,7 +236,8 @@ export class MissionHud {
     this.distEl = el("span", "bm-dist");
     life.append(el("span", "bm-heart", heartIcon()), bar, this.distEl);
     this.rowEl = el("div", "bm-row");
-    body.append(this.verbEl, this.nameEl, life, this.rowEl);
+    this.goldEl = el("div", "bm-gold", `<span class="bm-g">${goldIcon()}</span><span class="bm-bar"><i></i></span><span class="bm-p"></span><b></b>`);
+    body.append(this.verbEl, this.nameEl, life, this.rowEl, this.goldEl);
     this.totalEl = el("div", "bm-total");
     card.append(this.iconEl, body, this.totalEl);
     this.card = card;
@@ -236,7 +263,19 @@ export class MissionHud {
       this.iconEl.innerHTML = buildingIcon(view.kind, view.worldId);
       this.shownIcon = iconKey;
     }
-    this.verbEl.textContent = L("Riv", "Smash");
+    this.verbEl.textContent = view.boss ? L("Boss", "Boss") : L("Riv", "Smash");
+    card.classList.toggle("boss", view.boss);
+    if (this.goldEl) {
+      const drawn = view.power ?? view.nextPower;
+      this.goldEl.classList.toggle("ready", view.power !== null);
+      const pic = this.goldEl.querySelector(".bm-p");
+      if (pic && drawn !== this.shownPower) pic.innerHTML = powerIcon(drawn);
+      this.shownPower = drawn;
+      const fill = this.goldEl.querySelector<HTMLElement>("i");
+      if (fill) fill.style.width = Math.round(Math.min(1, view.gold) * 100) + "%";
+      const word = this.goldEl.querySelector("b");
+      if (word) word.textContent = powerName(drawn);
+    }
     this.nameEl.textContent = view.name;
     this.distEl.textContent = Math.round(view.distanceM) + " m";
 
@@ -284,6 +323,7 @@ export class MissionHud {
   callout(tone: CalloutTone, text: string): void {
     const node = this.calloutEl;
     if (!node) return;
+    if (tone === "boss" || tone === "power") this.ceremonyEl?.classList.remove("show");
     node.className = "bm-callout " + tone;
     node.textContent = text;
     void node.offsetWidth;
@@ -291,7 +331,7 @@ export class MissionHud {
   }
 
   /** The building is down: its name and its stars, one after another. */
-  ceremony(stars: number, name: string, newBest: boolean): void {
+  ceremony(stars: number, name: string, newBest: boolean, boss = false): void {
     const node = this.ceremonyEl;
     if (!node) return;
     this.hideIntro();
@@ -301,7 +341,7 @@ export class MissionHud {
       starsHtml += `<span class="bm-cer-star${i < stars ? "" : " off"}" style="--i:${i}">${starIcon(i < stars)}</span>`;
     }
     node.innerHTML =
-      `<div class="bm-cer-title">${L("RASERAD!", "SMASHED!")}</div>` +
+      `<div class="bm-cer-title">${boss ? L("BOSSEN BESEGRAD!", "BOSS BEATEN!") : L("RASERAD!", "SMASHED!")}</div>` +
       `<div class="bm-cer-name"></div>` +
       `<div class="bm-cer-stars">${starsHtml}</div>` +
       `<div class="bm-cer-best${newBest ? " on" : ""}">${L("Nytt rekord!", "New best!")}</div>`;

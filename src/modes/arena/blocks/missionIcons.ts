@@ -3,9 +3,10 @@
  * own stone, and the star, the heart, the ball and the bang beside it. Drawn as SVG squares, so
  * they are as sharp on the 4 x 3 m screen as on a phone. Strings only: no DOM is needed to make them.
  */
-import type { LandmarkKind } from "./missions";
+import type { LandmarkKind, PowerBallId } from "./missions";
 import type { WorldId } from "./worlds";
 
+/** The boss: s the white of its eyes and teeth, p its brows, pupils and mouth. */
 /** w wall, d wall in shade, a the gold or crystal trim, r roof, k a door or window. */
 const BUILDINGS: Record<LandmarkKind, readonly string[]> = {
   arch: [
@@ -134,6 +135,20 @@ const BUILDINGS: Record<LandmarkKind, readonly string[]> = {
     "ww...wdw...ww",
     "ww...www...ww",
   ],
+  boss: [
+    "..a...a...a..",
+    "..aa.aaa.aa..",
+    "..wwwwwwwww..",
+    "..ppwwwwwpp..",
+    "..wppwwwppw..",
+    "..wsswwwssw..",
+    "..wspwwwpsw..",
+    "..wwwwwwwww..",
+    "aawspspspswaa",
+    "wwwpppppppwww",
+    "wwwwwwwwwwwww",
+    "ww.........ww",
+  ],
 };
 
 type Stone = { w: string; d: string; a: string; r: string; k: string };
@@ -160,7 +175,7 @@ function pixels(rows: readonly string[], colours: Record<string, string>, label:
 
 /** A building of this kind, in the stone of its world. */
 export function buildingIcon(kind: LandmarkKind | undefined, worldId: WorldId): string {
-  const stone = STONE[worldId] ?? STONE["gron-borg"];
+  const stone = { ...(STONE[worldId] ?? STONE["gron-borg"]), s: "#ffffff", p: worldId === "lavaborg" ? "#f7c948" : "#1b1626" };
   return pixels(BUILDINGS[kind ?? "tower"] ?? BUILDINGS.tower, stone, kind ?? "tower");
 }
 
@@ -254,5 +269,65 @@ export function arrowIcon(): string {
   return pixels(ARROW, { y: "#ffffff", k: "#1a2432" }, "then");
 }
 
+const GOLD_BLOCK = ["kkkkkkkk", "kwyyyyyk", "kyyyyyok", "kyyyyyok", "kyyyyyok", "kyyyyyok", "kyoooook", "kkkkkkkk"];
+
+/** A block of gold: what the power ball is made of. */
+export function goldIcon(): string {
+  return pixels(GOLD_BLOCK, { y: "#ffd21f", w: "#fff7c2", o: "#d99a12", k: "#7a4b00" }, "gold");
+}
+
+const POWER: Record<PowerBallId, readonly string[]> = {
+  bomb: [
+    "........oy..",
+    ".......b.oy.",
+    "......b.....",
+    "...kkkbk....",
+    "..kkkkkkkk..",
+    ".kkwwkkkkkk.",
+    ".kwwkkkkkkk.",
+    ".kwkkkkkkkk.",
+    ".kkkkkkkkkk.",
+    ".kkkkkkkkkk.",
+    "..kkkkkkkk..",
+    "....kkkk....",
+  ],
+  giant: [
+    "...kkkkkk...",
+    "..kwwwwwwk..",
+    ".kwwwwwwwgk.",
+    "kwwgwwgwwwgk",
+    "kwwwwwwwwwgk",
+    "kwgwwgwwgwgk",
+    "kwwwwwwwwwgk",
+    "kwwgwwgwwggk",
+    "kwwwwwwwgggk",
+    ".kwwwwwgggk.",
+    "..kggggggk..",
+    "...kkkkkk...",
+  ],
+  cluster: [
+    "....kkkk....",
+    "...krwrrk...",
+    "...krrrrk...",
+    "...krrrrk...",
+    "....kkkk....",
+    ".kkkk..kkkk.",
+    "kywyykkbwbbk",
+    "kyyyykkbbbbk",
+    "kyyyykkbbbbk",
+    ".kkkk..kkkk.",
+    "............",
+  ],
+};
+const POWER_COLOURS: Record<PowerBallId, Record<string, string>> = {
+  bomb: { k: "#2b2f3d", w: "#b9c4d2", b: "#c08f4c", o: "#ff5a1f", y: "#ffd21f" },
+  giant: { k: "#243042", w: "#ffffff", g: "#c9d3df" },
+  cluster: { k: "#1b2230", w: "#ffffff", r: "#ff4a4a", y: "#ffd21f", b: "#3aa0ff" },
+};
+
+export function powerIcon(id: PowerBallId): string {
+  return pixels(POWER[id], POWER_COLOURS[id], id);
+}
+
 /** Each drawing's rows, for the test that they are drawn square. */
-export const ICON_ROWS: Record<string, readonly string[]> = { ...BUILDINGS, STAR, HEART, BALL, BANG, ARROW };
+export const ICON_ROWS: Record<string, readonly string[]> = { ...BUILDINGS, STAR, HEART, BALL, BANG, ARROW, GOLD_BLOCK, ...POWER };

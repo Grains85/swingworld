@@ -19,7 +19,8 @@ export type LandmarkKind =
   | "tower"
   | "temple"
   | "obelisks"
-  | "bridge";
+  | "bridge"
+  | "boss";
 
 /** How many balls a mission may take for three stars and for two. */
 export type StarPlan = { three: number; two: number };
@@ -35,10 +36,10 @@ const REACH_ADULT_M = 90;
  * ball may miss. A grown-up has two: dynamite, or two shots that each do more than the least a
  * hit does.
  */
-export function starPlan(distanceM: number, kids: boolean): StarPlan {
+export function starPlan(distanceM: number, kids: boolean, boss = false): StarPlan {
   const reach = kids ? REACH_KIDS_M : REACH_ADULT_M;
   const approach = Math.max(0, Math.ceil(Math.max(0, distanceM) / reach) - 1);
-  const three = approach + (kids ? 3 : 2);
+  const three = approach + (kids ? 3 : 2) + (boss ? 1 : 0);
   return { three, two: three + 2 };
 }
 
@@ -81,9 +82,29 @@ export function blocksToFall(initialBlocks: number, remainingBlocks: number): nu
  * place it struck. (No more hits than these, either: what is left of a building after many is a
  * low heap that a ball flies over.)
  */
-export function guaranteedDamage(initialBlocks: number, kids: boolean): number {
+export function guaranteedDamage(initialBlocks: number, kids: boolean, boss = false, power = false): number {
   const toFall = initialBlocks - Math.floor(initialBlocks * DEMOLISH_AT);
-  return Math.ceil(toFall / (kids ? 2 : 3));
+  // a boss takes one hit more than a building; a power ball does the work of two ordinary ones
+  const hits = (kids ? 2 : 3) + (boss ? 1 : 0);
+  return Math.min(toFall, Math.ceil((toFall / hits) * (power ? 2 : 1)));
+}
+
+/** Buildings brought down in a world before its boss rises out of the ground. */
+export const BOSS_AFTER = 3;
+
+/**
+ * Power balls: the gold (or crystal) knocked out of the buildings is gathered, and enough of it
+ * makes the next ball a power ball. It plays itself, and it is kept until it hits: a miss does not
+ * lose it. They come in turn, so every player meets them all.
+ */
+export type PowerBallId = "bomb" | "giant" | "cluster";
+export const POWER_ORDER: readonly PowerBallId[] = ["bomb", "giant", "cluster"];
+export const GOLD_FOR_POWER = 18;
+
+/** The most one ball may take out of a boss: half its life, whatever it sets off. A boss is beaten in two balls at the soonest. */
+export function bossGuard(initialBlocks: number, remainingBlocks: number): number {
+  const toFall = initialBlocks - Math.floor(initialBlocks * DEMOLISH_AT);
+  return remainingBlocks - Math.ceil(toFall / 2);
 }
 
 /**

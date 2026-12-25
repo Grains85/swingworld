@@ -296,7 +296,7 @@ for (const profile of ["adult", "kids"]) {
         most = Math.max(most, onThis);
         onThis = 0;
       } else if (mode.mission === m && mode.mission.touch) {
-        const least = profile === "kids" ? 1 / 2 : 1 / 3;
+        const least = 1 / ((profile === "kids" ? 2 : 3) + (m.boss ? 1 : 0)); // a boss takes one hit more
         assert(life - mode.missionInfo().life >= least - 0.02, profile + " " + theme.id + ": a hit takes " + (life - mode.missionInfo().life).toFixed(2) + " of the bar");
       }
     }
@@ -305,6 +305,46 @@ for (const profile of ["adult", "kids"]) {
     assert(mode.missionStars >= 5 && mode.missionStars <= 15);
     mode.dispose();
   }
+}
+
+// -- nothing in the way, a boss after three buildings, and a power ball that is kept until it hits
+for (const theme of WORLD_THEMES) {
+  setPlayerProfile("kids");
+  const mode = new BlocksMode(audio, ctx);
+  mode.setWorld(theme.id);
+  const swing = applyPlayerProfileToShot({ source: "test", at: 0, speed: 0.35, direction: 0, loft: 0.3 }, "kids");
+  let bossBalls = 0;
+  let hadPower = false;
+  for (let i = 0; i < 50 && !(mode.boss && mode.boss.lm.demolished); i++) {
+    const m = mode.mission;
+    const shape = mode.world.landmarkShape(m.lm);
+    if (i > 0) {
+      const lane = [mode.liePos.x, mode.liePos.z, shape.centerX, shape.centerZ, shape.radius];
+      assert.equal(mode.world.clearLane(...lane, []), 0, theme.id + ": no tree is left before " + m.lm.name);
+      if (m.lm.kind !== "bridge") assert.equal(mode.world.lookAlongLane(m.lm, ...lane).building, false, theme.id + ": no other building before " + m.lm.name);
+    }
+    if (mode.power && !hadPower) {
+      hadPower = true;
+      const kept = mode.power;
+      play(mode, { speed: 0.4, direction: 1.4, loft: 0.3 });
+      if (mode.mission === m && !m.touch) assert.equal(mode.power, kept, "a miss does not lose the power ball");
+      continue;
+    }
+    const life = mode.missionInfo().life;
+    if (m.boss) {
+      bossBalls += 1;
+      const b = mode.boss;
+      const away = Math.hypot(mode.liePos.x - b.x, mode.liePos.z - b.z);
+      assert(((mode.liePos.x - b.x) * b.faceX + (mode.liePos.z - b.z) * b.faceZ) / away > 0.7, theme.id + ": the boss is met face to face");
+    }
+    play(mode, swing);
+    if (m.boss && !m.lm.demolished) assert(life - mode.missionInfo().life <= 0.52, "one ball takes half a boss at the most");
+  }
+  assert(mode.boss?.lm.demolished, theme.id + ": the boss is beaten");
+  assert(bossBalls >= 2 && bossBalls <= 8, theme.id + ": in " + bossBalls + " balls");
+  assert.equal(mode.world.landmarkShape(mode.boss.lm), null, "nothing of the boss is left");
+  assert(hadPower, theme.id + ": the gold on the way there made a power ball");
+  mode.dispose();
 }
 
 // -- the range has no missions, and a landmark there comes down all the same
@@ -327,4 +367,4 @@ for (const profile of ["adult", "kids"]) {
 }
 
 setPlayerProfile("kids");
-console.log("blocksMissionTest OK: stars, life bar and star book; aim, crumble and collapse in 4 worlds; a child's and a grown-up's walk through each");
+console.log("blocksMissionTest OK: clear lanes, bosses and power balls; stars, life bar and star book; aim, crumble and collapse in 4 worlds; a child's and a grown-up's walk through each");

@@ -39,6 +39,8 @@ const HEART_ROWS = [
 const BAR_W = 256;
 const BAR_H = 48;
 const LIFE_CHUNKS = 10;
+/** As high on the screen as the arrow's tail may go (1 is the top edge). */
+const ARROW_TOP = 0.74;
 
 type Canvas2D = { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
 
@@ -93,6 +95,7 @@ export class MissionMarker {
   private readonly textures: THREE.Texture[] = [];
   private readonly anchor = new THREE.Vector3();
   private readonly scratch = new THREE.Vector3();
+  private readonly projected = new THREE.Vector3();
   private life = 1;
   private drawnLife = -1;
   /** The bar jumps when the building is hurt. */
@@ -208,6 +211,13 @@ export class MissionMarker {
     // the arrow is squashed a little as it lands on the bar
     const squash = 1 - Math.max(0, 0.16 - bob / u) * 1.1;
     this.arrow.scale.set(u * (2 - squash), u * squash * 1.02, 1);
+    // the arrow never goes up behind the line of text at the top of the screen: all of it comes down with it
+    const top = this.projected.set(this.anchor.x, this.arrow.position.y + u * 0.55, this.anchor.z).project(camera);
+    if (top.z < 1 && top.y > ARROW_TOP && camera instanceof THREE.PerspectiveCamera) {
+      const drop = (top.y - ARROW_TOP) * distance * Math.tan((camera.fov * Math.PI) / 360);
+      this.arrow.position.y -= drop;
+      this.bar.position.y -= drop;
+    }
     const pulse = 1 + Math.sin(clock * 6.2) * 0.18;
     for (const ring of this.rings) {
       if (!ring.visible) continue;
