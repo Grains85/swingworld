@@ -190,7 +190,8 @@ void main() {
 /** The thread a rolling putt leaves: at most this many points, one to every few centimetres rolled. */
 const THREAD_POINTS = 640;
 const THREAD_STEP_M = 0.04;
-const THREAD_HALF_M = 0.009;
+const THREAD_HALF_M = 0.006;
+const THREAD_OPACITY = 0.7;
 /** Once the putt has stopped the thread stays this long (s), then goes over the last of these (s). */
 const THREAD_STAYS_S = 3.2;
 const THREAD_GOES_S = 1.2;
@@ -635,7 +636,7 @@ export class PuttingGrid {
       this.threadLeft = Math.max(0, this.threadLeft - dt);
       if (this.threadLeft === 0) this.threadMesh.visible = false;
     }
-    this.threadMat.uniforms.uOpacity.value = this.shown * 0.9 * (this.threadLeft < 0 ? 1 : Math.min(1, this.threadLeft / THREAD_GOES_S));
+    this.threadMat.uniforms.uOpacity.value = this.shown * THREAD_OPACITY * (this.threadLeft < 0 ? 1 : Math.min(1, this.threadLeft / THREAD_GOES_S));
     this.stepBeads(dt);
   }
 

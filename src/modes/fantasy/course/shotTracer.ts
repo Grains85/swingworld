@@ -19,6 +19,50 @@ export const TRACER_HEX_CSS = [
 ] as const;
 
 /**
+ * How thick the tracer is drawn. Its tube used to be one thickness in metres all the way (a core of
+ * 17 cm in a glow of half a metre): right for the far end of a drive, but the near end, a few
+ * metres from the camera, was a white bar across the picture some sixty pixels wide. The tube is
+ * now as thick as its distance from the eye makes a few pixels (the core about 3 of them on a
+ * 1080-line picture, its glow about 6), and never thicker than the tube it used to be.
+ */
+const CORE_HALF_PER_M = 0.0013;
+/** The glow is this many times the core across, at most (it was nearly three). */
+const HALO_TIMES_CORE = 2.1;
+/** The tube as it is built (m): the shader moves each vertex out from the middle to the thickness wanted. */
+const BUILT_RADIUS = 0.01;
+const THINNEST_M = 0.0015;
+/** The tracer is see-through, and more so towards the end the ball left from. */
+const CORE_OPACITY = 0.72;
+const HALO_OPACITY = 0.16;
+const TAIL_OPACITY = 0.45;
+
+/** A tube material whose thickness follows the distance from the eye (see above) and whose far end from the ball is fainter. */
+function tracerMaterial(params: THREE.MeshBasicMaterialParameters, thickness: { value: number }, cap: { value: number }): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial(params);
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTubePerM = thickness;
+    shader.uniforms.uTubeCap = cap;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float uTubePerM;\nuniform float uTubeCap;\nvarying float vAlong;")
+      .replace(
+        "#include <begin_vertex>",
+        [
+          // (a tube's normal points straight out from its middle)
+          `vec3 tubeMiddle = position - normal * ${BUILT_RADIUS.toFixed(4)};`,
+          "float tubeAway = length((modelViewMatrix * vec4(tubeMiddle, 1.0)).xyz);",
+          `vec3 transformed = tubeMiddle + normal * min(uTubeCap, max(${THINNEST_M.toFixed(4)}, tubeAway * uTubePerM));`,
+          "vAlong = uv.x;",
+        ].join("\n"),
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vAlong;")
+      .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `vec4 diffuseColor = vec4( diffuse, opacity * mix(${TAIL_OPACITY.toFixed(2)}, 1.0, vAlong) );`);
+  };
+  mat.customProgramCacheKey = () => "shot-tracer-2";
+  return mat;
+}
+
+/**
  * Broadcast-grade 3D glowing golf shot tracer ribbon:
  * crisp bright inner core tube + soft additive outer glow halo tube + optional landing ring.
  */
@@ -32,22 +76,24 @@ export class ShotTracer3D {
   private readonly haloMat: THREE.MeshBasicMaterial;
   private readonly ringMat: THREE.MeshBasicMaterial;
   private lastPointCount = 0;
+  /** Thickness per metre from the eye, and the thickest each tube is drawn (the radius asked for in updatePoints). */
+  private readonly coreThickness = { value: CORE_HALF_PER_M };
+  private readonly haloThickness = { value: CORE_HALF_PER_M * HALO_TIMES_CORE };
+  private readonly coreCap = { value: 0.085 };
+  private readonly haloCap = { value: 0.24 };
 
   constructor(colorHex: number = TRACER_PALETTE[0]) {
     this.colorHex = colorHex;
-    this.coreMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.96,
-      depthWrite: false,
-    });
-    this.haloMat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
+    this.coreMat = tracerMaterial(
+      { color: 0xffffff, transparent: true, opacity: CORE_OPACITY, depthWrite: false },
+      this.coreThickness,
+      this.coreCap,
+    );
+    this.haloMat = tracerMaterial(
+      { color: colorHex, transparent: true, opacity: HALO_OPACITY, blending: THREE.AdditiveBlending, depthWrite: false },
+      this.haloThickness,
+      this.haloCap,
+    );
     this.ringMat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -58,7 +104,10 @@ export class ShotTracer3D {
     this.group.renderOrder = 10;
   }
 
-  /** Rebuilds the smooth 3D tube geometry from sampled flight points. */
+  /**
+   * Rebuilds the smooth 3D tube geometry from sampled flight points. The radii are the thickest
+   * the core and its glow are drawn, far from the eye; nearer they are a few pixels (see the top).
+   */
   updatePoints(points: THREE.Vector3[], coreRadius = 0.085, haloRadius = 0.24): void {
     if (points.length < 2) return;
     // Filter out near-duplicate consecutive points to prevent CatmullRom NaN tangents
@@ -75,8 +124,11 @@ export class ShotTracer3D {
     const curve = new THREE.CatmullRomCurve3(clean, false, "centripetal", 0.5);
     const tubularSegments = Math.min(140, Math.max(12, clean.length * 2));
 
-    const newCoreGeo = new THREE.TubeGeometry(curve, tubularSegments, coreRadius, 6, false);
-    const newHaloGeo = new THREE.TubeGeometry(curve, tubularSegments, haloRadius, 8, false);
+    this.coreCap.value = coreRadius;
+    this.haloCap.value = haloRadius;
+    this.haloThickness.value = CORE_HALF_PER_M * Math.min(HALO_TIMES_CORE, haloRadius / Math.max(0.01, coreRadius));
+    const newCoreGeo = new THREE.TubeGeometry(curve, tubularSegments, BUILT_RADIUS, 6, false);
+    const newHaloGeo = new THREE.TubeGeometry(curve, tubularSegments, BUILT_RADIUS, 8, false);
 
     if (this.coreMesh) {
       this.coreMesh.geometry.dispose();
@@ -114,8 +166,8 @@ export class ShotTracer3D {
 
   setOpacity(alpha: number): void {
     const a = Math.max(0, Math.min(1, alpha));
-    this.coreMat.opacity = 0.96 * a;
-    this.haloMat.opacity = 0.42 * a;
+    this.coreMat.opacity = CORE_OPACITY * a;
+    this.haloMat.opacity = HALO_OPACITY * a;
     this.ringMat.opacity = 0.85 * a;
     this.group.visible = a > 0.01;
   }
