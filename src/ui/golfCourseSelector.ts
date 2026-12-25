@@ -3,6 +3,8 @@ import { COURSE_COPY } from "./courseCopy";
 import { RoundSettingsScreen } from "./roundSettings";
 import { ensureSwingFocusStyle, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
 import { courseLengthLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
+import { getRoundSetup, onRoundSetupChange, setRoundPlayer, setRoundSetup } from "../modes/fantasy/course/roundSetup";
+import type { TeeId } from "../modes/fantasy/course/courseTees";
 import { getLocale, L, onLocaleChange, setLocale, type Locale } from "../i18n/index";
 import {
   getPlayerProfile,
@@ -222,6 +224,7 @@ export class GolfCourseSelector {
   private readonly unsubVisualStyle: () => void;
   private readonly unsubSeason: () => void;
   private readonly unsubDynamics: () => void;
+  private readonly unsubTee: () => void;
 
   private readonly roundSettings: RoundSettingsScreen;
   private currentView: MenuView | null = null;
@@ -412,6 +415,12 @@ export class GolfCourseSelector {
     this.unsubVisualStyle = onVisualStyleChange(() => this.syncLaunchControls());
     this.unsubSeason = onSeasonChange(() => this.syncLaunchControls());
     this.unsubDynamics = onBallDynamicsChange(() => this.syncLaunchControls());
+    let tee = getRoundSetup().tee;
+    this.unsubTee = onRoundSetupChange((s) => {
+      if (s.tee === tee) return;
+      tee = s.tee;
+      this.syncCourseLengths();
+    });
   }
 
   /** The swing cursor has gone past the last course and stands on BACK. */
@@ -487,6 +496,7 @@ export class GolfCourseSelector {
     this.unsubVisualStyle();
     this.unsubSeason();
     this.unsubDynamics();
+    this.unsubTee();
     this.root.remove();
   }
 
@@ -551,6 +561,15 @@ export class GolfCourseSelector {
     if (id) focusCourseLook(id);
   }
 
+  /** The lengths in the list are those from the tee set for everyone. */
+  private syncCourseLengths(): void {
+    this.listEl.querySelectorAll<HTMLElement>(".gsp-course-row").forEach((row) => {
+      const label = courseLengthLabel(row.dataset.courseId ?? "", getLocale() !== "en");
+      const meta = row.querySelector(".gsp-course-meta");
+      if (label && meta) meta.textContent = label;
+    });
+  }
+
   private renderDetails(): void {
     const el = this.q("[data-gsp-details]");
     const choice = this.currentView?.choices[this.selectedChoiceIndex];
@@ -605,6 +624,17 @@ export class GolfCourseSelector {
         e.stopPropagation();
         setGolfLaunchOptions({ startHole: Number(tile.dataset.gspHoleTile || "1") });
         this.syncLaunchControls();
+        this.renderDetails();
+      });
+    });
+    // a tee: everyone plays from it
+    el.querySelectorAll<HTMLButtonElement>("[data-gsp-tee]").forEach((btn) => {
+      btn.addEventListener("pointerdown", (e) => {
+        if ((e as PointerEvent).button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setRoundSetup({ tee: btn.dataset.gspTee as TeeId });
+        for (let p = 0; p < 4; p++) setRoundPlayer(p, { tee: null });
         this.renderDetails();
       });
     });

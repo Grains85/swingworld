@@ -16,7 +16,8 @@ import { realisticView } from "./realistic/viewState";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { getProfileForgiveness } from "../../../core/playerProfile";
-import { familyTeeShare, getRoundSetup, playerAssistLevel, playerName, strokeCapOverPar } from "./roundSetup";
+import { getRoundSetup, playerAssistLevel, playerName, playerTeeChoice, resolveTee, strokeCapOverPar } from "./roundSetup";
+import { TEE_INFO, type TeeId, type TeeSpot } from "./courseTees";
 import { applyAssistToLaunch, assistProfile, getBallDynamics, GRAVITY_SCALE, onBallDynamicsChange, setBallDynamics, steerTowardsPin, type AssistProfile, type BallDynamics } from "./ballDynamics";
 import { launchFromShot, type LaunchSource } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
@@ -794,70 +795,64 @@ export class FantasyCourseMode implements GameMode {
   }
 
   /**
-   * Where player `index` tees off on this hole. Players on the family rules start from a forward
-   * tee on the fairway (Round Settings: "Barntee"); a Block World tee tower is for everyone.
+   * The tee player `index` plays this hole from (Round Settings: one tee for everyone, or each
+   * player their own), and what is left of the hole from it.
    */
-  private teeSpotFor(index: number): THREE.Vector3 {
-    const hole = this.field.hole;
-    const tee = new THREE.Vector3(hole.teePos[0], this.field.sampleHeight(hole.teePos[0], hole.teePos[1]) + 0.16, hole.teePos[1]);
-    if (!getRoundSetup().familyTees || this.field.block) return tee;
-    const share = familyTeeShare(hole.par, playerAssistLevel(index));
-    const S = this.field.samples;
-    let total = 0;
-    for (let i = 1; i < S.length; i++) total += Math.hypot(S[i].x - S[i - 1].x, S[i].z - S[i - 1].z);
-    const want = Math.max(70, total * share);
-    if (share >= 1 || want >= total - 25) return tee;
-    // walk back from the green until `want` metres of the hole are left, then on to short grass
-    let left = 0;
-    for (let i = S.length - 1; i > 0; i--) {
-      const seg = Math.hypot(S[i].x - S[i - 1].x, S[i].z - S[i - 1].z);
-      if (left + seg >= want) {
-        for (let j = i; j < S.length - 2; j++) {
-          const surf = this.field.sampleSurface(S[j].x, S[j].z);
-          const y = this.field.sampleHeight(S[j].x, S[j].z);
-          if ((surf === "fairway" || surf === "fringe") && y > this.field.waterLevel + 0.25) {
-            // Leave room for the tee camera as well as the ball around jumps and ramps.
-            if (this.field.hole.features.some(prop => {
-              const clearance = Math.max(11, (prop.width ?? 0) * 0.6 + 6, (prop.radius ?? 0) + 6);
-              return Math.hypot(prop.x - S[j].x, prop.z - S[j].z) < clearance;
-            })) continue;
-            return new THREE.Vector3(S[j].x, y + 0.16, S[j].z);
-          }
-        }
-        break;
-      }
-      left += seg;
-    }
-    return tee;
+  private teeOf(index: number): { spot: TeeSpot; id: TeeId } {
+    return resolveTee(this.field, playerTeeChoice(index), playerAssistLevel(index));
   }
 
-  // The main tee already has its own furniture. Give forward tees a pair of low
-  // coloured markers too, on the actual surface and outside the line of play.
+  /** Where player `index` tees off on this hole. */
+  private teeSpotFor(index: number): THREE.Vector3 {
+    const { spot } = this.teeOf(index);
+    return new THREE.Vector3(spot.x, this.field.sampleHeight(spot.x, spot.z) + 0.16, spot.z);
+  }
+
+  // The main tee already has its own furniture. Every tee box ahead of it wears a pair of low
+  // markers in its colour, as on a real hole, and so does a junior tee out on the fairway that
+  // someone plays from: on the actual surface and outside the line of play.
   private readonly forwardTees = new THREE.Group();
   private readonly teeCap = new THREE.SphereGeometry(0.18, 20, 12);
   private readonly teeFoot = new THREE.CylinderGeometry(0.15, 0.20, 0.12, 16);
-  private readonly capPaint = new THREE.MeshStandardMaterial({ color: 0xffb526, roughness: 0.32 });
+  private readonly capPaints = new Map<TeeId, THREE.MeshStandardMaterial>();
   private readonly footPaint = new THREE.MeshStandardMaterial({ color: 0x233640 });
+
+  private capPaint(id: TeeId): THREE.MeshStandardMaterial {
+    let paint = this.capPaints.get(id);
+    if (!paint) {
+      paint = new THREE.MeshStandardMaterial({ color: TEE_INFO[id].hex, roughness: 0.32 });
+      this.capPaints.set(id, paint);
+    }
+    return paint;
+  }
 
   private placeForwardMarkers(): void {
     this.forwardTees.clear();
     if (!this.forwardTees.parent) this.scene.add(this.forwardTees);
     const [tx, tz] = this.field.hole.teePos;
-    const placed: THREE.Vector3[] = [];
+    // (ahead: how far in front of the ball the markers stand)
+    const tees: { x: number; z: number; heading: number; ahead: number; id: TeeId }[] = [];
+    for (const t of this.field.forwardTees) {
+      tees.push({ x: t.x, z: t.z, heading: Math.atan2(t.tx, -t.tz), ahead: 1, id: t.id });
+    }
     // (where each player tees off, not where their ball lies now: the markers are set out again
     //  when the look is changed in the middle of a hole, and stood beside the balls on the green)
     for (let i = 0; i < this.playerLies.length; i++) {
-      const pos = this.teeSpotFor(i);
-      if (Math.hypot(pos.x - tx, pos.z - tz) < 6 || placed.some(p => p.distanceTo(pos) < 5)) continue;
-      placed.push(pos);
-      const heading = this.computeAutoAimHeading(pos.x, pos.z, true);
+      const { spot, id } = this.teeOf(i);
+      if (Math.hypot(spot.x - tx, spot.z - tz) < 6 || tees.some(p => Math.hypot(p.x - spot.x, p.z - spot.z) < 5)) continue;
+      tees.push({ x: spot.x, z: spot.z, heading: this.computeAutoAimHeading(spot.x, spot.z, true), ahead: 0, id });
+    }
+    for (const tee of tees) {
+      const cx = tee.x + tee.ahead * Math.sin(tee.heading);
+      const cz = tee.z - tee.ahead * Math.cos(tee.heading);
+      const ballY = this.field.sampleHeight(tee.x, tee.z) + 0.16;
       for (const side of [-2.7, 2.7]) {
-        const x = pos.x + side * Math.cos(heading);
-        const z = pos.z + side * Math.sin(heading);
+        const x = cx + side * Math.cos(tee.heading);
+        const z = cz + side * Math.sin(tee.heading);
         const y = this.field.sampleHeight(x, z);
-        if (y <= this.field.waterLevel || Math.abs(y - pos.y) > 0.85) continue;
+        if (y <= this.field.waterLevel || Math.abs(y - ballY) > 0.85) continue;
         const foot = new THREE.Mesh(this.teeFoot, this.footPaint);
-        const cap = new THREE.Mesh(this.teeCap, this.capPaint);
+        const cap = new THREE.Mesh(this.teeCap, this.capPaint(tee.id));
         foot.position.set(x, y + 0.04, z);
         cap.position.set(x, y + 0.21, z);
         foot.castShadow = cap.castShadow = true;
@@ -1396,8 +1391,11 @@ export class FantasyCourseMode implements GameMode {
       slopeRightDeg = (Math.atan2(hRight - hLeft, step * 2) * 180) / Math.PI;
     }
     const suggestedClub = this.suggestClub(playsLikeM, dist, surf);
+    const myTee = this.teeOf(this.session.activePlayerIndex);
     this.hud.setCourseTelemetry({
       par: this.field.hole.par,
+      tee: lie.strokes === 0 ? L(TEE_INFO[myTee.id].sv, TEE_INFO[myTee.id].en) : undefined,
+      teeLengthM: myTee.spot.lengthM,
       stroke: lie.strokes + 1,
       distanceToPinM: dist,
       lie: surf,
@@ -2930,7 +2928,7 @@ export class FantasyCourseMode implements GameMode {
     this.dropAllLooks();
     this.teeCap.dispose();
     this.teeFoot.dispose();
-    this.capPaint.dispose();
+    for (const paint of this.capPaints.values()) paint.dispose();
     this.footPaint.dispose();
     this.findBoard?.dispose();
     this.blades.dispose();

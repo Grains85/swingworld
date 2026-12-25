@@ -1,0 +1,92 @@
+// Tees (courseTees.ts): every course has five, each a length of its own; every tee stands on
+// playable, level ground; and the choice - one for everyone or a player's own - is the one played.
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+registerHooks({
+  resolve(id, context, next) {
+    return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
+  },
+});
+
+const F = "../src/modes/fantasy/";
+const COURSES = {
+  "autumn-ridge": ["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES"],
+  "pebble-beach": ["PebbleBeachMode", "PEBBLE_BEACH_HOLES"],
+  "st-andrews": ["StAndrewsMode", "ST_ANDREWS_HOLES"],
+  "galekin-minecraft": ["GalekinMinecraftMode", "GALEKIN_MINECRAFT_HOLES"],
+  "magic-golf": ["MagicGolfMode", "MAGIC_GOLF_HOLES"],
+  "dino-safari": ["DinoSafariMode", "DINO_SAFARI_HOLES"],
+  "pirate-island": ["PirateIslandMode", "PIRATE_ISLAND_HOLES"],
+  "minecraft-golf": ["MinecraftGolfMode", "MINECRAFT_GOLF_HOLES"],
+  "pvz-golf": ["PvzGolfMode", "PVZ_GOLF_HOLES"],
+  "giant-garden": ["GiantGardenMode", "GIANT_GARDEN_HOLES"],
+  "horse-golf": ["HorseGolfMode", "HORSE_GOLF_HOLES"],
+  "robot-golf": ["RobotGolfMode", "ROBOT_GOLF_HOLES"],
+  "space-hop": ["SpaceHopMode", "SPACE_HOP_HOLES"],
+  "candy-land": ["CandyLandMode", "CANDY_LAND_HOLES"],
+};
+const { CourseField } = await import(F + "course/courseTerrain.ts");
+const { courseTeeLengths, teeSpot, TEE_IDS, TEE_BOX_HALF_LENGTH, TEE_BOX_HALF_WIDTH } = await import(F + "course/courseTees.ts");
+const R = await import(F + "course/roundSetup.ts");
+const Map_ = await import("../src/ui/courseLayoutMap.ts");
+
+let boxes = 0;
+let steepest = 0;
+let field0 = null;
+for (const [id, [file, name]] of Object.entries(COURSES)) {
+  const holes = (await import(`${F}${file}.ts`))[name];
+  const fields = holes.map((h) => new CourseField(h, id));
+  field0 ??= fields[0];
+  const lengths = courseTeeLengths(fields);
+  const tot = TEE_IDS.map((t) => lengths[t].totalM);
+  // each tee is a course of its own length, clearly shorter than the one behind it
+  assert.equal(tot[0], holes.reduce((a, h) => a + Math.round(h.distanceM), 0), `${id}: White is the course as drawn`);
+  for (let k = 1; k < tot.length; k++) assert.ok(tot[k - 1] - tot[k] >= 200, `${id}: ${TEE_IDS[k]} (${tot[k]} m) is hardly shorter than ${TEE_IDS[k - 1]} (${tot[k - 1]} m)`);
+  assert.ok(tot[1] > 5500 && tot[1] < 6250 && Math.abs(tot[2] - 5500) < 250 && Math.abs(tot[3] - 5000) < 250, `${id}: yellow, blue, red ${tot.slice(1, 4)} m`);
+  // the menu says what is played
+  for (const [k, t] of TEE_IDS.entries()) assert.equal(Map_.courseTeeTotal(id, t), tot[k], `${id}: the menu's length from ${t}`);
+  for (const f of fields) {
+    const at = `${id} hole ${f.hole.holeNumber}`;
+    let behind = Infinity;
+    for (const t of TEE_IDS) {
+      const s = teeSpot(f, t);
+      assert.ok(s.lengthM <= behind, `${at}: ${t} is longer than the tee behind it`);
+      behind = s.lengthM;
+      const surf = f.sampleSurface(s.x, s.z);
+      assert.ok(["tee", "fairway", "fringe", "semi", "rough"].includes(surf), `${at}: ${t} stands on ${surf}`);
+      assert.ok(f.sampleHeight(s.x, s.z) > f.waterLevel + 0.2, `${at}: ${t} is under water`);
+    }
+    for (const t of f.forwardTees) {
+      boxes++;
+      if (!t.bench) continue;
+      assert.equal(f.sampleSurface(t.x, t.z), "tee", `${at}: ${t.id}'s box is mown as a tee`);
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) {
+        const al = a * TEE_BOX_HALF_LENGTH;
+        const si = b * TEE_BOX_HALF_WIDTH;
+        const h = f.sampleHeight(t.x + t.tx * al - t.tz * si, t.z + t.tz * al + t.tx * si);
+        lo = Math.min(lo, h);
+        hi = Math.max(hi, h);
+      }
+      steepest = Math.max(steepest, hi - lo);
+      assert.ok(hi - lo < 0.35, `${at}: ${t.id}'s box is ${(hi - lo).toFixed(2)} m out of level`);
+    }
+  }
+  console.log(`${id.padEnd(18)} ${TEE_IDS.map((t, k) => `${t} ${tot[k]}`).join("  ")}`);
+}
+
+// the choice: one for everyone, a player's own before it, and by level where it is left to the level
+R.setRoundSetup({ tee: "blue" });
+R.setRoundPlayer(1, { tee: "red" });
+assert.deepEqual([0, 1, 2].map(R.playerTeeChoice), ["blue", "red", "blue"]);
+R.setRoundPlayer(1, { tee: null });
+assert.equal(R.playerTeeChoice(1), "blue");
+R.setRoundSetup({ tee: "purple" });
+assert.equal(R.getRoundSetup().tee, "auto", "a tee that does not exist falls back to the level's");
+assert.equal(R.resolveTee(field0, "auto", 1).id, "white");
+assert.ok(R.resolveTee(field0, "auto", 5).spot.lengthM < R.resolveTee(field0, "auto", 3).spot.lengthM);
+assert.equal(R.resolveTee(field0, "yellow", 5).id, "yellow", "a picked tee goes before the level");
+
+console.log(`courseTeesTest OK: 14 courses, ${boxes} tee boxes ahead of the back tees, at most ${steepest.toFixed(2)} m out of level`);

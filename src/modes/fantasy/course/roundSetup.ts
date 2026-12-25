@@ -1,12 +1,14 @@
 import { ASSIST_LEVELS, getBallDynamics, type AssistLevel } from "./ballDynamics";
 import { GOLF_FORMATS, type GolfFormat } from "./golfFormats";
+import { fairwayTeeSpot, juniorTeeShare, TEE_CHOICES, teeSpot, type TeeChoice, type TeedGround, type TeeId, type TeeSpot } from "./courseTees";
 
 // ============================================================================
 // Round setup: what the Round Settings screen (shown before every round) lets
 // the players decide beyond the launch options and ball dynamics that already
 // exist - who is playing (name, colour, forgiveness level per player, so a
-// grown-up on Pro and a child on Magnet can share a round), mulligans, the
-// stroke cap, the time of day and whether the course characters are out.
+// grown-up on Pro and a child on Magnet can share a round), the tee each plays
+// from, mulligans, the stroke cap, the time of day and whether the course
+// characters are out.
 // Pure state with persistence; the course engine reads it when a round starts.
 // ============================================================================
 
@@ -25,6 +27,8 @@ export type RoundPlayer = {
   color: string;
   /** null = the level picked for everyone (ball dynamics) */
   assist: AssistLevel | null;
+  /** null = the tee picked for everyone */
+  tee: TeeChoice | null;
 };
 
 export type RoundSetup = {
@@ -36,8 +40,11 @@ export type RoundSetup = {
   timeOfDayPicked?: boolean;
   /** course characters and props in play: robots, zombies, mushrooms, boost pads ... */
   characters: boolean;
-  /** players on the family rules tee off from a forward tee, as juniors do on a real course */
-  familyTees: boolean;
+  /**
+   * The tee everyone plays from unless a player has picked their own (courseTees.ts). "auto": by
+   * level - the back tee, and for players on the family rules a junior tee out on the fairway.
+   */
+  tee: TeeChoice;
   /** stroke play, skins or hole play (golfFormats.ts); with one player a round is always stroke play */
   format: GolfFormat;
 };
@@ -46,13 +53,13 @@ const STORAGE_KEY = "swingworld.roundSetup";
 
 function defaults(): RoundSetup {
   return {
-    players: [0, 1, 2, 3].map((i) => ({ name: "", color: PLAYER_COLORS[i], assist: null })),
+    players: [0, 1, 2, 3].map((i) => ({ name: "", color: PLAYER_COLORS[i], assist: null, tee: null })),
     mulligans: true,
     strokeCap: "auto",
     // golden hour: long shadows over the fairway are what make it look alive
     timeOfDay: "evening",
     characters: true,
-    familyTees: true,
+    tee: "auto",
     format: "stroke",
   };
 }
@@ -60,7 +67,7 @@ function defaults(): RoundSetup {
 function sanitize(raw: unknown): RoundSetup {
   const d = defaults();
   if (typeof raw !== "object" || raw === null) return d;
-  const r = raw as Partial<RoundSetup>;
+  const r = raw as Partial<RoundSetup> & { familyTees?: unknown };
   if (Array.isArray(r.players)) {
     for (let i = 0; i < 4; i++) {
       const p = r.players[i] as Partial<RoundPlayer> | undefined;
@@ -68,6 +75,7 @@ function sanitize(raw: unknown): RoundSetup {
       if (typeof p.name === "string") d.players[i].name = p.name.slice(0, 16);
       if (typeof p.color === "string" && /^#[0-9a-fA-F]{6}$/.test(p.color)) d.players[i].color = p.color;
       if (p.assist === null || ASSIST_LEVELS.includes(p.assist as AssistLevel)) d.players[i].assist = (p.assist as AssistLevel | null) ?? null;
+      if (TEE_CHOICES.includes(p.tee as TeeChoice)) d.players[i].tee = p.tee as TeeChoice;
     }
   }
   if (typeof r.mulligans === "boolean") d.mulligans = r.mulligans;
@@ -79,7 +87,9 @@ function sanitize(raw: unknown): RoundSetup {
     d.timeOfDayPicked = true;
   }
   if (typeof r.characters === "boolean") d.characters = r.characters;
-  if (typeof r.familyTees === "boolean") d.familyTees = r.familyTees;
+  if (TEE_CHOICES.includes(r.tee as TeeChoice)) d.tee = r.tee as TeeChoice;
+  // (before there were tees to choose there was a switch for the junior tees: off was everyone from the back tee)
+  else if (r.familyTees === false) d.tee = "white";
   if (GOLF_FORMATS.includes(r.format as GolfFormat)) d.format = r.format as GolfFormat;
   return d;
 }
@@ -134,15 +144,31 @@ export function playerAssistLevel(index: number): AssistLevel {
   return current.players[index]?.assist ?? getBallDynamics().assist;
 }
 
+/** The tee player `index` plays from: their own if one was picked, otherwise the tee set for everyone. */
+export function playerTeeChoice(index: number): TeeChoice {
+  return current.players[index]?.tee ?? current.tee;
+}
+
 /**
- * How far from the green a player on the family rules tees off, as a share of the hole (1 = the
- * tee itself). A full-size par 4 is 400 m: eight shots for a seven-year-old from the back tee,
- * three or four from the forward tee — the same idea as the red and junior tees of a real course.
+ * How far from the green a player on the family rules tees off when the tee is left to their level
+ * ("auto"), as a share of the hole (1 = the tee itself). A full-size par 4 is 400 m: eight shots
+ * for a seven-year-old from the back tee, three or four from the forward tee — the same idea as
+ * the red and junior tees of a real course. Level 3 plays the junior tee (Orange); 4 and 5 nearer.
  */
 export function familyTeeShare(par: number, level: AssistLevel): number {
   if (level < 3) return 1;
-  const base = par <= 3 ? 0.7 : par === 4 ? 0.5 : 0.45;
-  return base * (level === 3 ? 1 : level === 4 ? 0.85 : 0.7);
+  return juniorTeeShare(par) * (level === 3 ? 1 : level === 4 ? 0.85 : 0.7);
+}
+
+/**
+ * The tee a choice comes to on a hole, for a player of a level. Left to the level ("auto") it is
+ * the back tee, and for those on the family rules a junior tee out on the fairway that suits the
+ * level; a Block World tee tower is then for everyone.
+ */
+export function resolveTee(ground: TeedGround, choice: TeeChoice, level: AssistLevel): { spot: TeeSpot; id: TeeId } {
+  if (choice !== "auto") return { spot: teeSpot(ground, choice), id: choice };
+  if (level < 3 || ground.block) return { spot: teeSpot(ground, "white"), id: "white" };
+  return { spot: fairwayTeeSpot(ground, familyTeeShare(ground.hole.par, level)), id: "orange" };
 }
 
 /** Name of player `index` as entered, or null to keep the default "Spelare N". */

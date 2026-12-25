@@ -16,6 +16,9 @@ import { PEBBLE_BEACH_HOLES } from "../modes/fantasy/course/realCourses/pebbleBe
 import { ST_ANDREWS_HOLES } from "../modes/fantasy/course/realCourses/stAndrews";
 import { courseOriginLabel, renderCourseMapSvg } from "./courseMapView";
 import { designLandform } from "../modes/fantasy/course/courseLandform";
+import { TEE_IDS, TEE_INFO, teeSpot, type TeeChoice, type TeeId } from "../modes/fantasy/course/courseTees";
+import { getRoundSetup, resolveTee } from "../modes/fantasy/course/roundSetup";
+import { ASSIST_LEVELS, type AssistLevel } from "../modes/fantasy/course/ballDynamics";
 
 // ============================================================================
 // Course layout for the Select Course screen: every hole of a course drawn to
@@ -45,7 +48,12 @@ const COURSE_HOLES: Record<string, GolfHoleSpec[]> = {
 export type HoleLayout = {
   number: number;
   par: number;
+  /** from the back tee */
   lengthM: number;
+  /** from each of the tees */
+  tees: Record<TeeId, number>;
+  /** from the tee each level plays when the tee is left to the level */
+  byLevel: Record<AssistLevel, number>;
   bunkers: number;
   /** water in play: a pond, burn or lake at the hole, or the sea along it */
   water: boolean;
@@ -205,6 +213,8 @@ function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
     number: hole.holeNumber,
     par: hole.par,
     lengthM: Math.round(hole.distanceM),
+    tees: Object.fromEntries(TEE_IDS.map((t) => [t, teeSpot(field, t).lengthM])) as Record<TeeId, number>,
+    byLevel: Object.fromEntries(ASSIST_LEVELS.map((lv) => [lv, resolveTee(field, "auto", lv).spot.lengthM])) as Record<AssistLevel, number>,
     bunkers: hole.bunkers.length,
     water: hole.waterHazards.length > 0 || seaSide !== 0 || island,
     sea: seaSide !== 0 || island,
@@ -268,11 +278,31 @@ function thousands(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
 }
 
-/** "18 HÅL · PAR 72 · 6 437 M" from the course's own holes. */
+/** The whole course from a tee (m), for a player of `level` when the tee is left to the level. */
+export function courseTeeTotal(id: string, tee: TeeChoice, level: AssistLevel = 1): number | null {
+  const c = getCourseLayout(id);
+  return c ? c.holes.reduce((s, h) => s + (tee === "auto" ? h.byLevel[level] : h.tees[tee]), 0) : null;
+}
+
+/** "6 437 m" */
+export function metresLabel(m: number): string {
+  return `${thousands(m)} m`;
+}
+
+/** The tee set for everyone; the back tee where it is left to each player's level. */
+function shownTee(): TeeId {
+  const t = getRoundSetup().tee;
+  return t === "auto" ? "white" : t;
+}
+
+/** "18 HÅL · PAR 72 · 6 437 M" from the course's own holes, from the tee set for everyone. */
 export function courseLengthLabel(id: string, sv: boolean): string | null {
   const c = getCourseLayout(id);
   if (!c) return null;
-  return sv ? `${c.holes.length} HÅL · PAR ${c.par} · ${thousands(c.totalM)} M` : `${c.holes.length} HOLES · PAR ${c.par} · ${thousands(c.totalM)} M`;
+  const tee = shownTee();
+  const from = tee === "white" ? "" : ` (${(sv ? TEE_INFO[tee].sv : TEE_INFO[tee].en).toUpperCase()})`;
+  const total = thousands(courseTeeTotal(id, tee) ?? c.totalM);
+  return (sv ? `${c.holes.length} HÅL · PAR ${c.par} · ${total} M` : `${c.holes.length} HOLES · PAR ${c.par} · ${total} M`) + from;
 }
 
 /**
@@ -295,22 +325,27 @@ export function strokeIndexes(holes: HoleLayout[]): number[] {
   return out;
 }
 
-/** Scorecard for the details panel: hole, par, metres and index, with out / in / total. */
+/** Scorecard for the details panel: hole, par, metres from every tee and index, with out / in / total. */
 export function renderScorecardHtml(id: string, sv: boolean, startHole: number): string {
   const c = getCourseLayout(id);
   if (!c) return "";
   const idx = strokeIndexes(c.holes);
+  const shown = shownTee();
   const half = Math.ceil(c.holes.length / 2);
   const block = (from: number, to: number, sumLabel: string, withTotal: boolean) => {
     const hs = c.holes.slice(from, to);
     const sum = (f: (h: HoleLayout) => number) => hs.reduce((a, h) => a + f(h), 0);
     const cell = (h: HoleLayout, v: string | number, extra = "") => `<td class="${h.number === startHole ? "is-start" : ""}${extra}" data-gsp-hole-tile="${h.number}">${v}</td>`;
-    const tot = withTotal ? [c.par, thousands(c.totalM)] : null;
+    const tot = withTotal ? [c.par] : null;
     return (
       `<table class="gsp-card"><tbody>` +
       `<tr class="gsp-card-holes"><th>${sv ? "Hål" : "Hole"}</th>${hs.map((h) => cell(h, h.number)).join("")}<th>${sumLabel}</th>${tot ? `<th>TOT</th>` : ""}</tr>` +
       `<tr><th>Par</th>${hs.map((h) => cell(h, h.par, " par" + h.par)).join("")}<td class="sum">${sum((h) => h.par)}</td>${tot ? `<td class="sum tot">${tot[0]}</td>` : ""}</tr>` +
-      `<tr><th>${sv ? "Meter" : "Metres"}</th>${hs.map((h) => cell(h, h.lengthM)).join("")}<td class="sum">${thousands(sum((h) => h.lengthM))}</td>${tot ? `<td class="sum tot">${tot[1]}</td>` : ""}</tr>` +
+      TEE_IDS.map(
+        (t) =>
+          `<tr class="gsp-card-tee${t === shown ? " is-tee" : ""}"><th><i class="gsp-tee-dot" style="background:${TEE_INFO[t].css}"></i>${sv ? TEE_INFO[t].sv : TEE_INFO[t].en}</th>` +
+          `${hs.map((h) => cell(h, h.tees[t])).join("")}<td class="sum">${thousands(sum((h) => h.tees[t]))}</td>${tot ? `<td class="sum tot">${thousands(courseTeeTotal(id, t) ?? 0)}</td>` : ""}</tr>`,
+      ).join("") +
       `<tr><th>Index</th>${hs.map((h) => cell(h, idx[h.number - 1])).join("")}<td class="sum"></td>${tot ? `<td class="sum tot"></td>` : ""}</tr>` +
       `</tbody></table>`
     );
@@ -331,8 +366,15 @@ export function renderCourseLayoutHtml(id: string, sv: boolean, startHole: numbe
   for (const h of c.holes) {
     scale = Math.min(scale, (TILE_H - 12) / (h.maxY - h.minY), (TILE_W - 4) / (h.maxX - h.minX));
   }
+  const tee = shownTee();
+  const picked = getRoundSetup().tee;
+  // the tees with the length of the course from each: a click sets the tee for everyone
+  const teeChips = TEE_IDS.map(
+    (t) =>
+      `<button type="button" class="gsp-tee${t === picked ? " active" : ""}" data-gsp-tee="${t}"><i class="gsp-tee-dot" style="background:${TEE_INFO[t].css}"></i>` +
+      `<b>${sv ? TEE_INFO[t].sv : TEE_INFO[t].en}</b><span>${metresLabel(courseTeeTotal(id, t) ?? 0)}</span></button>`,
+  ).join("");
   const facts: string[] = [];
-  facts.push(sv ? `${thousands(c.totalM)} m` : `${thousands(c.totalM)} m`);
   facts.push(sv ? `${c.bunkers} bunkrar` : `${c.bunkers} bunkers`);
   if (c.seaHoles > 0) facts.push(sv ? `${c.seaHoles} hål vid havet` : `${c.seaHoles} holes on the sea`);
   if (c.waterHoles - c.seaHoles > 0) facts.push(sv ? `vatten på ${c.waterHoles - c.seaHoles} hål` : `water on ${c.waterHoles - c.seaHoles} holes`);
@@ -342,27 +384,28 @@ export function renderCourseLayoutHtml(id: string, sv: boolean, startHole: numbe
   const sig = c.holes.find((h) => h.number === c.signature);
   const sigText = sig
     ? sv
-      ? `Signaturhål: nr ${sig.number} · par ${sig.par} · ${sig.lengthM} m`
-      : `Signature hole: No. ${sig.number} · par ${sig.par} · ${sig.lengthM} m`
+      ? `Signaturhål: nr ${sig.number} · par ${sig.par} · ${sig.tees[tee]} m`
+      : `Signature hole: No. ${sig.number} · par ${sig.par} · ${sig.tees[tee]} m`
     : "";
-  const mapSvg = renderCourseMapSvg(id, sv, startHole, c.signature);
+  const mapSvg = renderCourseMapSvg(id, sv, startHole, c.signature, c.holes.map((h) => h.tees[tee]));
   const origin = courseOriginLabel(id, sv);
   const tiles = c.holes
     .map((h) => {
       const cls = "gsp-hole-tile" + (h.number === c.signature ? " signature" : "") + (h.number === startHole ? " is-start" : "");
       const tip = sv
-        ? `Hål ${h.number}: par ${h.par}, ${h.lengthM} m${h.elevM <= -3 ? `, ${-h.elevM} m nedför` : h.elevM >= 3 ? `, ${h.elevM} m uppför` : ""}${h.bunkers ? `, ${h.bunkers} bunkrar` : ""}${h.sea ? ", vid havet" : h.water ? ", vatten" : ""} — klicka för att starta här`
-        : `Hole ${h.number}: par ${h.par}, ${h.lengthM} m${h.elevM <= -3 ? `, ${-h.elevM} m downhill` : h.elevM >= 3 ? `, ${h.elevM} m uphill` : ""}${h.bunkers ? `, ${h.bunkers} bunkers` : ""}${h.sea ? ", on the sea" : h.water ? ", water" : ""} — click to start here`;
+        ? `Hål ${h.number}: par ${h.par}, ${h.tees[tee]} m${h.elevM <= -3 ? `, ${-h.elevM} m nedför` : h.elevM >= 3 ? `, ${h.elevM} m uppför` : ""}${h.bunkers ? `, ${h.bunkers} bunkrar` : ""}${h.sea ? ", vid havet" : h.water ? ", vatten" : ""} — klicka för att starta här`
+        : `Hole ${h.number}: par ${h.par}, ${h.tees[tee]} m${h.elevM <= -3 ? `, ${-h.elevM} m downhill` : h.elevM >= 3 ? `, ${h.elevM} m uphill` : ""}${h.bunkers ? `, ${h.bunkers} bunkers` : ""}${h.sea ? ", on the sea" : h.water ? ", water" : ""} — click to start here`;
       return (
         `<button type="button" class="${cls}" data-gsp-hole-tile="${h.number}" title="${tip}">` +
         `<span class="gsp-hole-tile-no">${h.number}</span>${tileSvg(h, scale)}` +
-        `<span class="gsp-hole-tile-meta">P${h.par} · ${h.lengthM}</span></button>`
+        `<span class="gsp-hole-tile-meta">P${h.par} · ${h.tees[tee]}</span></button>`
       );
     })
     .join("");
   return (
     `<div class="gsp-layout" data-gsp-layout>` +
     `<div class="gsp-layout-head"><span>${sv ? "BANLAYOUT" : "COURSE LAYOUT"}</span><span class="gsp-layout-sig">${sigText}</span></div>` +
+    `<div class="gsp-tees" role="group" aria-label="Tee">${teeChips}</div>` +
     `<div class="gsp-layout-facts">${facts.map((f) => `<span>${f}</span>`).join("")}</div>` +
     (mapSvg ? `<div class="gsp-map-wrap">${mapSvg}</div><div class="gsp-layout-origin">${origin ?? ""} · © OpenStreetMap contributors</div>` : "") +
     renderScorecardHtml(id, sv, startHole) +

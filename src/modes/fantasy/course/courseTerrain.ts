@@ -37,6 +37,7 @@ import {
 import type { VisualStyle } from "./golfLaunchOptions";
 import { BLOCK_CELL, BlockField, BlockType, isBlockTheme, type BlockClosest } from "./blockField";
 import { teeRiseOf } from "./holeSetPieces";
+import { courseTeeShares, placeForwardTees, TEE_BENCH_EDGE, TEE_BENCH_FLAT, TEE_BOX_HALF_LENGTH, TEE_BOX_HALF_WIDTH, type ForwardTee } from "./courseTees";
 import { buildBlockWorld, type BuiltBlockWorld } from "./blockWorld";
 import { applyCartoonTurf } from "./cartoonTurf";
 import { getSeason } from "./golfLaunchOptions";
@@ -104,6 +105,11 @@ export class CourseField {
   /** How much wider than its drawn shape the fairway is cut on each side (left, right) at each sample of the line: see fitFairway. */
   private fwExtra: [Float32Array, Float32Array] | null = null;
   private readonly seed: number;
+  /**
+   * The tees ahead of the back tee (Yellow, Blue, Red: courseTees.ts), each where the hole's ground
+   * lets a tee box stand. Outside a Block World each is a level bench cut into the land, mown as a tee.
+   */
+  forwardTees: readonly ForwardTee[] = [];
 
   constructor(hole: GolfHoleSpec, theme: CourseThemeId) {
     // The land comes first: it decides how high the tee and the green stand, and everything that
@@ -205,6 +211,8 @@ export class CourseField {
         : null;
     this.fitFairway();
     this.hole = { ...this.hole, features: this.featuresOnTurf() };
+    // (last: the tees are set out on the hole as it now lies, and their benches cut into that land)
+    this.forwardTees = placeForwardTees(this, courseTeeShares(theme));
   }
 
   /**
@@ -486,7 +494,7 @@ export class CourseField {
     return Math.hypot(lx / (w.rx * wobble), lz / (w.rz * wobble));
   }
 
-  /** True if (x, z) lies on the sculpted raised tee box pad. */
+  /** True if (x, z) lies on the sculpted raised tee box pad, or on the box of a forward tee. */
   isOnTeeBox(x: number, z: number): boolean {
     const dx = x - this.hole.teePos[0];
     const dz = z - this.hole.teePos[1];
@@ -494,7 +502,20 @@ export class CourseField {
     const s = Math.sin(-this.teeHeading);
     const lx = dx * c - dz * s;
     const lz = dx * s + dz * c;
-    return Math.abs(lx) <= 4.4 && Math.abs(lz) <= 5.6;
+    if (Math.abs(lx) <= 4.4 && Math.abs(lz) <= 5.6) return true;
+    return this.forwardTeeSd(x, z) <= 0;
+  }
+
+  /** How far (x, z) is outside the nearest forward tee's box (m; negative inside it; a long way off where the hole has none). */
+  private forwardTeeSd(x: number, z: number): number {
+    let sd = 1e3;
+    for (const t of this.forwardTees) {
+      if (!t.bench) continue;
+      const dx = x - t.x;
+      const dz = z - t.z;
+      sd = Math.min(sd, Math.max(Math.abs(dx * t.tz - dz * t.tx) - TEE_BOX_HALF_WIDTH, Math.abs(dx * t.tx + dz * t.tz) - TEE_BOX_HALF_LENGTH));
+    }
+    return sd;
   }
 
   /** Classify the golf surface at (x, z). */
@@ -815,6 +836,12 @@ export class CourseField {
       const teeBlend = 1 - smoothstep(padIn, padOut, teeD);
       h = lerp(h, this.hole.teeElevation + 0.38, teeBlend);
     }
+    // 4a. The forward tees: a level bench each, cut into the slope and filled out from it at the
+    // height the land had at its middle, as the tees of a real hole step down from the back one.
+    for (const t of this.forwardTees) {
+      if (!t.bench || beyond(x - t.x, z - t.z, TEE_BENCH_EDGE)) continue;
+      h = lerp(h, t.y, 1 - smoothstep(TEE_BENCH_FLAT, TEE_BENCH_EDGE, Math.hypot(x - t.x, z - t.z)));
+    }
 
     // 4b. A green sits in a setting: low mounds behind and beside it and a hollow to one side (the
     // front, where the ball comes in, is left open). They die out at the putting surface itself.
@@ -888,7 +915,7 @@ export class CourseField {
     const sn = Math.sin(-this.teeHeading);
     const lx = dx * c - dz * sn;
     const lz = dx * sn + dz * c;
-    out.teeSd = Math.max(Math.abs(lx) - 4.4, Math.abs(lz) - 5.6);
+    out.teeSd = Math.min(Math.max(Math.abs(lx) - 4.4, Math.abs(lz) - 5.6), this.forwardTeeSd(x, z));
     return out;
   }
 

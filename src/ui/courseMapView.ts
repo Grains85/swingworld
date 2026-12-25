@@ -53,9 +53,9 @@ const pts = (poly: number[][]) => poly.map((p) => p[0] + "," + p[1]).join(" ");
 
 /**
  * The course map as an SVG. Holes carry data-gsp-hole-tile so a click picks the start hole.
- * A course much wider than it is tall is turned a quarter so it fills the panel (north arrow shown).
+ * `lengths`: the holes from the tee they are played from (otherwise as mapped). A course much wider than it is tall is turned a quarter so it fills the panel (north arrow shown).
  */
-export function renderCourseMapSvg(id: string, sv: boolean, startHole: number, signature: number): string {
+export function renderCourseMapSvg(id: string, sv: boolean, startHole: number, signature: number, lengths?: readonly number[]): string {
   const m = MAPS[id];
   if (!m) return "";
   const turn = m.width > m.height * 1.35;
@@ -86,7 +86,8 @@ export function renderCourseMapSvg(id: string, sv: boolean, startHole: number, s
     const end = h.line[h.line.length - 1];
     const tee = h.line[0];
     const cls = "gsp-map-hole" + (h.n === startHole ? " is-start" : "") + (h.n === signature ? " signature" : "");
-    const title = sv ? `Hål ${h.n}: par ${h.par}, ${h.len} m — klicka för att starta här` : `Hole ${h.n}: par ${h.par}, ${h.len} m — click to start here`;
+    const len = lengths?.[h.n - 1] ?? h.len;
+    const title = sv ? `Hål ${h.n}: par ${h.par}, ${len} m — klicka för att starta här` : `Hole ${h.n}: par ${h.par}, ${len} m — click to start here`;
     // number placed just behind the tee, away from the fairway
     const next = h.line[1] ?? end;
     const dl = Math.hypot(next[0] - tee[0], next[1] - tee[1]) || 1;

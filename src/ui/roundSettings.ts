@@ -28,7 +28,8 @@ import {
   type StrokeCap,
   type TimeOfDay,
 } from "../modes/fantasy/course/roundSetup";
-import { renderCourseLayoutHtml } from "./courseLayoutMap";
+import { TEE_CHOICES, TEE_INFO, type TeeChoice } from "../modes/fantasy/course/courseTees";
+import { courseTeeTotal, metresLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { ensureSwingFocusStyle, NAME_PRESETS, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
 
 // ============================================================================
@@ -126,6 +127,9 @@ export class RoundSettingsScreen {
       const t = e.target as HTMLSelectElement;
       if (t.dataset.rsLevel !== undefined) {
         setRoundPlayer(Number(t.dataset.rsLevel), { assist: t.value === "" ? null : (Number(t.value) as AssistLevel) });
+        this.render();
+      } else if (t.dataset.rsTee !== undefined) {
+        setRoundPlayer(Number(t.dataset.rsTee), { tee: t.value === "" ? null : (t.value as TeeChoice) });
         this.render();
       } else if (t.dataset.rsStart !== undefined) {
         setGolfLaunchOptions({ startHole: Number(t.value) });
@@ -250,13 +254,14 @@ export class RoundSettingsScreen {
 
   /** Everything the cursor can stand on, PLAY first, then as laid out on the screen. */
   private swingItems(): { key: string; el: HTMLElement }[] {
-    const items = Array.from(this.root.querySelectorAll<HTMLElement>("[data-rs], select[data-rs-level], select[data-rs-start], input[data-rs-name]"))
+    const items = Array.from(this.root.querySelectorAll<HTMLElement>("[data-rs], select[data-rs-level], select[data-rs-tee], select[data-rs-start], input[data-rs-name]"))
       .filter((el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null)
       .map((el) => ({
         el,
         key:
           el.dataset.rs !== undefined ? "rs:" + el.dataset.rs
           : el.dataset.rsLevel !== undefined ? "level:" + el.dataset.rsLevel
+          : el.dataset.rsTee !== undefined ? "ptee:" + el.dataset.rsTee
           : el.dataset.rsName !== undefined ? "name:" + el.dataset.rsName
           : "start",
       }));
@@ -342,8 +347,10 @@ export class RoundSettingsScreen {
       case "chars":
         setRoundSetup({ characters: val === "1" });
         break;
-      case "ftees":
-        setRoundSetup({ familyTees: val === "1" });
+      case "tee":
+        // one tee for everybody: clears the per-player picks
+        setRoundSetup({ tee: val as TeeChoice });
+        for (let p = 0; p < 4; p++) setRoundPlayer(p, { tee: null });
         break;
       case "gravity":
         setBallDynamics({ gravity: val as GravityPreset });
@@ -378,6 +385,28 @@ export class RoundSettingsScreen {
       `<div class="rs-row"><div class="rs-label">${label}${hint ? `<small>${hint}</small>` : ""}</div><div class="rs-control">${control}</div></div>`;
     const tabBtn = (t: Tab, label: string): string => `<button type="button" class="rs-tab${this.tab === t ? " active" : ""}" data-rs="tab:${t}">${label}</button>`;
 
+    // the tees, each with the length of this course from it
+    const teeName = (t: TeeChoice): string => (t === "auto" ? L("Efter nivå", "By level") : L(TEE_INFO[t].sv, TEE_INFO[t].en));
+    const teeLen = (t: TeeChoice, level: AssistLevel): string => {
+      const m = courseTeeTotal(this.courseId, t, level);
+      return m === null ? "" : metresLabel(m);
+    };
+    const ownTees = setup.players.slice(0, o.playerCount).some((p) => p.tee !== null);
+    const teeRow = row(
+      L("Tee för alla", "Tee for everyone"),
+      `<div class="rs-seg rs-tees">` +
+        TEE_CHOICES.map(
+          (t) =>
+            `<button type="button" class="rs-seg-btn${!ownTees && t === setup.tee ? " active" : ""}" data-rs="tee:${t}">` +
+            `<span>${t === "auto" ? "" : `<i class="gsp-tee-dot" style="background:${TEE_INFO[t].css}"></i>`}${teeName(t)}</span>` +
+            `<small>${t === "auto" ? L("barn slår närmare", "children closer") : teeLen(t, 1)}</small></button>`,
+        ).join("") +
+        `</div>`,
+      ownTees
+        ? L("spelarna har egna tees; välj här för att ge alla samma", "players have their own tees; pick here to give everyone the same")
+        : L("hela banans längd från varje tee", "the whole course from each tee"),
+    );
+
     let body = "";
     if (this.tab === "players") {
       const players: string[] = [];
@@ -387,6 +416,9 @@ export class RoundSettingsScreen {
         const levelOpts =
           `<option value=""${p.assist === null ? " selected" : ""}>${L("Som alla", "As everyone")} (${dyn.assist} · ${L(LEVEL_NAMES[dyn.assist][0], LEVEL_NAMES[dyn.assist][1])})</option>` +
           ASSIST_LEVELS.map((lv) => `<option value="${lv}"${p.assist === lv ? " selected" : ""}>${lv} · ${L(LEVEL_NAMES[lv][0], LEVEL_NAMES[lv][1])}</option>`).join("");
+        const teeOpts =
+          `<option value=""${p.tee === null ? " selected" : ""}>${L("Som alla", "As everyone")} (${teeName(setup.tee)} · ${teeLen(setup.tee, level)})</option>` +
+          TEE_CHOICES.map((t) => `<option value="${t}"${p.tee === t ? " selected" : ""}>${teeName(t)} · ${teeLen(t, level)}</option>`).join("");
         players.push(
           `<div class="rs-player" data-rs-player="${i}">` +
             `<button type="button" class="rs-color" style="background:${p.color}" data-rs="color:${i}" title="${L("Byt färg", "Change colour")}"></button>` +
@@ -394,6 +426,7 @@ export class RoundSettingsScreen {
             `<div class="rs-seg"><button type="button" class="rs-seg-btn${level <= 2 ? " active" : ""}" data-rs="adult:${i}">${L("Vuxen", "Adult")}</button>` +
             `<button type="button" class="rs-seg-btn${level >= 3 ? " active" : ""}" data-rs="child:${i}">${L("Barn", "Child")}</button></div>` +
             `<select class="rs-select" data-rs-level="${i}" title="${L("Hjälpnivå", "Forgiveness level")}">${levelOpts}</select>` +
+            `<select class="rs-select" data-rs-tee="${i}" title="${L("Tee", "Tee")}">${teeOpts}</select>` +
             `<div class="rs-player-blurb">${L(LEVEL_BLURBS[level][0], LEVEL_BLURBS[level][1])}</div>` +
             `</div>`,
         );
@@ -401,10 +434,11 @@ export class RoundSettingsScreen {
       body =
         `<div class="rs-card rs-card-wide"><h3>${L("SPELARE", "PLAYERS")}</h3>` +
         row(L("Antal spelare", "Number of players"), seg("count", [1, 2, 3, 4].map((n) => ({ v: String(n), label: String(n) })), String(o.playerCount))) +
+        teeRow +
         `<div class="rs-players">${players.join("")}</div>` +
         `<div class="rs-note">${L(
-          "Varje spelare har sin egen nivå: pappa kan spela Pro medan barnen spelar Familj eller Magnet i samma runda. Vuxen = nivå 1, Barn = nivå 3; finjustera i listan.",
-          "Every player has their own level: a parent can play Pro while the children play Family or Magnet in the same round. Adult = level 1, Child = level 3; fine-tune in the list.",
+          "Varje spelare har sin egen nivå: pappa kan spela Pro medan barnen spelar Familj eller Magnet i samma runda. Vuxen = nivå 1, Barn = nivå 3; finjustera i listan. Var och en kan också slå från sin egen tee.",
+          "Every player has their own level: a parent can play Pro while the children play Family or Magnet in the same round. Adult = level 1, Child = level 3; fine-tune in the list. Each can play from their own tee as well.",
         )}</div></div>`;
     } else if (this.tab === "match") {
       const holeOpts = Array.from({ length: 18 }, (_, k) => `<option value="${k + 1}"${o.startHole === k + 1 ? " selected" : ""}>${L("Hål", "Hole")} ${k + 1}</option>`).join("");
@@ -458,11 +492,7 @@ export class RoundSettingsScreen {
           seg("chars", [{ v: "1", label: L("Med", "On") }, { v: "0", label: L("Utan", "Off") }], setup.characters ? "1" : "0"),
           L("robotar, zombier, svampar, boostar m.m.", "robots, zombies, mushrooms, boosts and so on"),
         ) +
-        row(
-          L("Barntee", "Junior tees"),
-          seg("ftees", [{ v: "1", label: L("På", "On") }, { v: "0", label: L("Av", "Off") }], setup.familyTees ? "1" : "0"),
-          L("spelare på nivå 3–5 slår ut närmare green", "players on levels 3–5 tee off closer to the green"),
-        ) +
+        teeRow +
         row(L("Gravitation", "Gravity"), seg("gravity", GRAVITY_PRESETS.map((g) => ({ v: g, label: L(GRAVITY_LABEL[g][0], GRAVITY_LABEL[g][1]) })), dyn.gravity, "rs-seg-small rs-seg-wrap")) +
         `</div>`;
       const mixed = setup.players.slice(0, o.playerCount).some((p) => p.assist !== null);
@@ -484,7 +514,7 @@ export class RoundSettingsScreen {
     } else {
       body =
         `<div class="rs-card rs-card-wide rs-holes"><h3>${L("HÅL", "HOLES")} · ${L("starta på hål", "start on hole")} ${o.startHole}</h3>` +
-        renderCourseLayoutHtml(this.courseId, sv, o.startHole).replace(/data-gsp-hole-tile="(\d+)"/g, 'data-rs="start:$1"') +
+        renderCourseLayoutHtml(this.courseId, sv, o.startHole).replace(/data-gsp-hole-tile="(\d+)"/g, 'data-rs="start:$1"').replace(/data-gsp-tee="(\w+)"/g, 'data-rs="tee:$1"') +
         `</div>`;
     }
 
