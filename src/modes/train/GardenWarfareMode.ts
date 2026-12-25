@@ -1333,9 +1333,9 @@ export class GardenWarfareMode implements GameMode {
     return (
       L("Trädgårdskriget · Våg ", "Garden Warfare · Wave ") +
       this.wave +
-      " · Zombies kvar: " +
+      L(" · Zombies kvar: ", " · Zombies left: ") +
       alive +
-      " · Nedslagna: " +
+      L(" · Nedslagna: ", " · Knocked out: ") +
       this.zombiesKnocked
     );
   }
