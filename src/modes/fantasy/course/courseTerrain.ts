@@ -1340,8 +1340,9 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     group.add(lips.mesh);
     disposables.push(lipMaterial, lips);
   }
-  if (realisticGround && (!realisticBiome || ["parkland", "links", "coastal-cypress"].includes(realisticBiome.foliage.mode))) {
-    // Realistic only: hole sign, bench and ball washer beside the tee (visual, no colliders)
+  if (realisticGround && (!realisticBiome || ["parkland", "links", "coastal-cypress", "tropical-palms"].includes(realisticBiome.foliage.mode))) {
+    // Realistic only: hole sign, bench and ball washer beside the tee (visual, no colliders). On every course that
+    // is a golf course on Earth; not among the candy trees or on the moon.
     const teeDetails = buildRealisticTeeDetails(realisticGround, { teePos: hole.teePos, heading: field.teeHeading, holeNumber: hole.holeNumber, par: hole.par });
     group.add(teeDetails.group);
     disposables.push(teeDetails);
