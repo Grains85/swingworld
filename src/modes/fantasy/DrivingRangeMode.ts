@@ -7,6 +7,7 @@ import { launchFromShot } from "../../physics/launch";
 import { createHorizonCylinder } from "../arena/proArenaAssets";
 import { buildNordicSpruce, buildOrganicDeciduousTree } from "../pony/ponyScenery";
 import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { createRealGolfBall, fitGolfBallToView } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import {
@@ -322,6 +323,7 @@ export class DrivingRangeMode implements GameMode {
   private visualStyle: VisualStyle;
   private readonly horizonMesh: THREE.Mesh;
   private readonly realisticSky: RealisticSkyDomeHandle;
+  private readonly atmosphere: AtmosphereHandle;
   private envUpdaters: ((t: number) => void)[] = [];
   private realistic: RealisticSceneController | null = null;
   private realisticGround: RealisticGroundData | null = null;
@@ -459,6 +461,12 @@ export class DrivingRangeMode implements GameMode {
     this.realisticSky.mesh.position.set(0, 0, -135);
     this.scene.add(this.realisticSky.mesh);
     this.disposables.push(this.realisticSky);
+    this.atmosphere = createAtmosphere(this.scene, "driving-range", {
+      centerZ: -135,
+      horizonY: -10,
+      includeSkyDome: false,
+    });
+    this.disposables.push(this.atmosphere);
     this.scene.add(this.envGroup);
 
     this.rebuildEnvironment();

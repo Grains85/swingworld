@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { L, onLocaleChange, t } from "../../i18n/index";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import { getOiledMapleTextures } from "../shared/proceduralTextures";
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
@@ -312,6 +313,7 @@ export class BowlingMode implements GameMode {
   private readonly sparks: Particle[] = [];
   private readonly confetti: Particle[] = [];
   private readonly aaa = createAaaSceneHandle(this.scene, "bowling-neon");
+  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(80);
   /** The trophies the players have found, on a board beside the lane. */
   private trophies: FindBoard | null = null;
@@ -491,6 +493,7 @@ export class BowlingMode implements GameMode {
     this.ball.castShadow = true;
     this.scene.add(lane, this.fx.group);
     this.buildHall(lane.geometry, lane.material as THREE.Material);
+    this.atmosphere = createAtmosphere(this.scene, "bowling-lounge");
 
     // Crisp USBC inlaid foul line, approach dots, and 7 dark walnut directional lane arrows
     const foulMat = new THREE.MeshStandardMaterial({ color: 0x18141e, roughness: 0.35, metalness: 0.25 });
@@ -1563,6 +1566,8 @@ export class BowlingMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     this.unmountHud();
     this.trail.dispose();
     this.bannerTexture.dispose();

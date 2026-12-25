@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { getLocale, L, t } from "../../i18n/index";
-import { createSkyDome } from "../../render/sky";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getStadiumTurfTextures } from "../shared/proceduralTextures";
 import { createContactShadow, createProSoccerBall, loadArenaTexture } from "./proArenaAssets";
@@ -47,6 +47,7 @@ export class FootballMode implements GameMode {
   private readonly keeperRig: ProGoalieHandle = createProGoalie("football");
   private readonly keeper = this.keeperRig.group;
   private readonly aaa = createAaaSceneHandle(this.scene, "stadium-day");
+  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(130);
   private readonly shake = new CameraShake();
   private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.football);
@@ -109,7 +110,7 @@ export class FootballMode implements GameMode {
   private buildStadium(): void {
     this.scene.background = new THREE.Color(0x5289c4);
     this.scene.fog = new THREE.Fog(0xaecce6, 95, 260);
-    this.scene.add(createSkyDome(0x1b5eb0, 0xd8d2c5, 0x2d5e2e));
+    this.atmosphere = createAtmosphere(this.scene, "stadium-dusk", { centerZ: -18 });
 
     // Golden late-afternoon Champions League stadium lighting
     this.scene.add(new THREE.HemisphereLight(0xfff5e4, 0x244f22, 0.95));
@@ -524,6 +525,7 @@ export class FootballMode implements GameMode {
     this.netRig.update(dt);
     this.fx.update(dt);
     this.stadium?.update(dt, this.crowdCheer);
+    this.atmosphere?.update(dt);
     const diveAmt = this.phase === "flight" || this.phase === "resolve" ? clamp(Math.abs(this.keeperX) / 1.8, 0, 1) : 0;
     this.keeperRig.update(dt, { clock: this.clock, diveDir: this.keeperDiveDir, diveAmount: diveAmt });
     this.shake.update(dt);
@@ -641,6 +643,8 @@ export class FootballMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();

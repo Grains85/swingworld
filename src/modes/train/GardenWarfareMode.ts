@@ -5,7 +5,8 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
-import { createSkyDome, makeCanvasTexture } from "../../render/sky";
+import { makeCanvasTexture } from "../../render/sky";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import { getBrushedMetalTextures, getMeadowGrassTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
@@ -117,6 +118,7 @@ export class GardenWarfareMode implements GameMode {
   private readonly powerUpContainer = new THREE.Group();
   private readonly fxContainer = new THREE.Group();
   private readonly aaa = createAaaSceneHandle(this.scene, "stadium-day");
+  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(160);
   /** The plants the players have found for the garden patch, on a board by the fence. */
   private garden: FindBoard | null = null;
@@ -199,7 +201,7 @@ export class GardenWarfareMode implements GameMode {
   private buildGardenWorld(): void {
     this.scene.background = new THREE.Color(0x6ecbff);
     this.scene.fog = new THREE.Fog(0x9bdcff, 128, 325);
-    this.scene.add(createSkyDome(0x1f8af0, 0x9ce2ff, 0x54b242));
+    this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { centerZ: -30, radius: 420 });
 
     // Warm golden afternoon sunlight with crisp 2048x2048 shadows
     this.scene.add(new THREE.HemisphereLight(0xdff5ff, 0x458e34, 1.15));
@@ -1712,6 +1714,7 @@ export class GardenWarfareMode implements GameMode {
     }
 
     this.fx.update(step);
+    this.atmosphere?.update(step);
     const shakeOff = this.camShake.update(step);
 
     // Smooth camera glide + impact micro-shake
@@ -1740,6 +1743,8 @@ export class GardenWarfareMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     this.garden?.dispose();
     this.aaa.dispose();
     this.ctx.setChoice(null);

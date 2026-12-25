@@ -17,6 +17,7 @@ import { createBallState, stepBall, type BallState } from "../../physics/golfBal
 import { launchFromShot } from "../../physics/launch";
 import { createPastureGroundMaterial } from "../pony/ponyScenery";
 import { AaaFxSystem, buildCountrysideBackdrop, CameraShake, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import { getMowedTurfTextures, getSoftGlowTexture } from "../shared/proceduralTextures";
@@ -69,6 +70,7 @@ export class TargetGameMode implements GameMode {
   /** Seconds left of the look at the target from above, before the camera comes down behind the ball. */
   private overviewT = 0;
   private countryside: CountrysideHandle | null = null;
+  private atmosphere: AtmosphereHandle | null = null;
   private flag: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial> | null = null;
   private bullGlow: THREE.Sprite | null = null;
 
@@ -120,6 +122,7 @@ export class TargetGameMode implements GameMode {
       horizonCenterZ: -110,
     });
     this.scene.add(this.countryside.group);
+    this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 480, centerZ: -110, horizonY: -14 });
 
     // the meadow, and down the middle of it a mown range with its stripes
     const meadow = new THREE.Mesh(new THREE.PlaneGeometry(760, 760), createPastureGroundMaterial(44, 44));
@@ -415,6 +418,7 @@ export class TargetGameMode implements GameMode {
     this.fx.update(step);
     this.shake.update(step);
     this.countryside?.update(step);
+    this.atmosphere?.update(step);
     this.animateTarget();
 
     if (this.phase === "flight" && this.state) {
@@ -556,6 +560,8 @@ export class TargetGameMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();

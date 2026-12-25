@@ -9,7 +9,7 @@ import { BallTrail, createGolfBall, createGolfTee, createReadyRing, disposeObjec
 import type { GameMode, ModeContext } from "../types";
 import { trajectory } from "./trajectory";
 import { GsproCamera } from "./gsproCamera";
-import { createSkyDome } from "../../render/sky";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
 import { getSoftGlowTexture } from "../shared/proceduralTextures";
 import { createContactShadow, createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
@@ -57,6 +57,7 @@ export class ZombieTrainMode implements GameMode {
   private readonly trail = new BallTrail(0xff77e9, 95);
   private readonly zombies: Zombie[] = [];
   private readonly aaa = createAaaSceneHandle(this.scene, "night-train");
+  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(110);
   private garden: FindBoard | null = null;
   private readonly shake = new CameraShake();
@@ -90,7 +91,7 @@ export class ZombieTrainMode implements GameMode {
     this.scene.background = new THREE.Color(0x0c1724);
     this.scene.fog = new THREE.Fog(0x132234, 98, 290);
 
-    this.scene.add(createSkyDome(0x091124, 0x18384a, 0x111f2c));
+    this.atmosphere = createAtmosphere(this.scene, "zombie-eclipse", { centerZ: -40 });
     this.scene.add(new THREE.HemisphereLight(0x88f0dc, 0x1c2b2f, 1.15));
     const moonLight = new THREE.DirectionalLight(0xc2fff0, 1.55);
     moonLight.position.set(22, 38, -26);
@@ -509,6 +510,7 @@ export class ZombieTrainMode implements GameMode {
 
   update(dt: number): void {
     this.fx.update(dt);
+    this.atmosphere?.update(dt);
     this.shake.update(dt);
     this.clock += dt;
     this.soundCooldown = Math.max(0, this.soundCooldown - dt);
@@ -620,6 +622,8 @@ export class ZombieTrainMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();

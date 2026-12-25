@@ -6,6 +6,59 @@ export type MenuThemeMeta = {
 };
 
 const ASSET_BASE = "/assets/menu";
+const BACKDROP_BASE = "/assets/backdrops";
+
+export type BackdropCategoryId = "world" | "fantasy-golf" | "sports" | "robot-zombie" | "pony-world";
+
+const BACKDROP_CATEGORY_MAP: Record<string, BackdropCategoryId> = {
+  world: "world",
+  "fantasy-golf": "fantasy-golf",
+  "magic-golf": "fantasy-golf",
+  "dino-safari": "fantasy-golf",
+  "pirate-island": "fantasy-golf",
+  "space-hop": "fantasy-golf",
+  "candy-land": "fantasy-golf",
+  "minecraft-golf": "fantasy-golf",
+  "pvz-golf": "fantasy-golf",
+  "giant-garden": "fantasy-golf",
+  "horse-golf": "fantasy-golf",
+  "robot-golf": "fantasy-golf",
+  "autumn-ridge": "fantasy-golf",
+  "pebble-beach": "fantasy-golf",
+  "st-andrews": "fantasy-golf",
+  "galekin-minecraft": "fantasy-golf",
+  "driving-range": "fantasy-golf",
+  sports: "sports",
+  football: "sports",
+  bandy: "sports",
+  hockey: "sports",
+  bowling: "sports",
+  blocks: "sports",
+  "duck-hunt": "sports",
+  "bubble-shooter": "sports",
+  dart: "sports",
+  bullseye: "sports",
+  "robot-zombie": "robot-zombie",
+  train: "robot-zombie",
+  robotfaltet: "robot-zombie",
+  "hyper-rail": "robot-zombie",
+  zombietaget: "robot-zombie",
+  "garden-modes": "robot-zombie",
+  "garden-3d": "robot-zombie",
+  "garden-board": "robot-zombie",
+  tradgardskriget: "robot-zombie",
+  "lost-temple": "robot-zombie",
+  "dust2-awp": "robot-zombie",
+  "boss-battle": "robot-zombie",
+  "pony-world": "pony-world",
+  pony: "pony-world",
+  "runt-hagen": "pony-world",
+  knattecupen: "pony-world",
+  hopptavling: "pony-world",
+  galopplopp: "pony-world",
+  guldapplejakt: "pony-world",
+  ponnyspa: "pony-world",
+};
 
 const ART_IDS = new Set([
   "world",
@@ -125,8 +178,12 @@ export function getCardArtUrl(id: string, profile?: PlayerProfile): string {
   return `${ASSET_BASE}/${resolveProfile(profile)}/${resolveAssetId(id)}.webp`;
 }
 
+export function resolveBackdropCategory(id: string): BackdropCategoryId {
+  return BACKDROP_CATEGORY_MAP[id] ?? "world";
+}
+
 export function getBackdropUrl(id: string, profile?: PlayerProfile): string {
-  return `${ASSET_BASE}/${resolveProfile(profile)}/${resolveAssetId(id)}.webp`;
+  return `${BACKDROP_BASE}/${resolveProfile(profile)}/${resolveBackdropCategory(id)}.webp`;
 }
 
 export const getMenuArtwork = getCardArtUrl;

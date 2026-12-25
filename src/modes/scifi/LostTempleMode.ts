@@ -7,6 +7,7 @@ import { getProfileForgiveness } from "../../core/playerProfile";
 import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import type { GameMode, ModeContext } from "../types";
 import { BUILD_COSTS, ConquestSim, type BuildOptionId, type EnemyStructure, type EnemyUnit, type ImpactOutcome } from "./lostTemple/conquestSim";
 import { LostTempleHud } from "./lostTemple/hud";
@@ -145,6 +146,7 @@ export class LostTempleMode implements GameMode {
   private readonly audio: GameAudio;
   private readonly ctx: ModeContext;
   private readonly aaa: AaaSceneHandle;
+  private readonly atmosphere: AtmosphereHandle;
   private readonly fx: AaaFxSystem;
   private readonly shake = new CameraShake();
   private readonly follow = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.longRange);
@@ -231,6 +233,7 @@ export class LostTempleMode implements GameMode {
     this.scene.fog = new THREE.FogExp2(0x1c2d33, 0.0022);
 
     this.aaa = createAaaSceneHandle(this.scene, "cyber-field");
+    this.atmosphere = createAtmosphere(this.scene, "alien-temple", { centerZ: -30 });
 
     // Warm StarCraft jungle sunlight + crisp specular rim fill so riveted Terran steel & wet Zerg chitin pop
     const hemi = new THREE.HemisphereLight(0xa5d8ff, 0x203524, 0.88);
@@ -1093,6 +1096,7 @@ export class LostTempleMode implements GameMode {
     this.updateShockwaves(safeDt);
     this.updateBloodDrops(safeDt);
     this.fx.update(safeDt);
+    this.atmosphere.update(safeDt);
     this.shake.update(safeDt);
 
     // Refresh HUD & Minimap smoothly (~10 Hz)
@@ -1302,6 +1306,7 @@ export class LostTempleMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere.dispose();
     this.hud.dispose();
     if (this.unsubLocale) {
       this.unsubLocale();

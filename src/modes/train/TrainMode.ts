@@ -304,7 +304,7 @@ export class TrainMode implements GameMode {
         this.phase === "travel",
       );
     }
-    w.sky.position.copy(this.camera.position);
+    w.atmosphere.group.position.set(this.camera.position.x, 0, this.camera.position.z);
   }
 }
 

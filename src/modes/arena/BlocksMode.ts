@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createAtmosphere, type AtmosphereHandle, type AtmospherePreset } from "../../core/atmosphere";
 import { L } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -144,6 +145,7 @@ export class BlocksMode implements GameMode {
   aimDistanceM: number | null = null;
 
   private backdrop: THREE.Texture<HTMLImageElement> | null = null;
+  private atmosphere: AtmosphereHandle | null = null;
   private readonly viewDirection = new THREE.Vector3();
   private rangeProps: THREE.Group | null = null;
   private readonly hemiLight = new THREE.HemisphereLight(0xfff8e8, 0x3f6e34, 1.15);
@@ -364,6 +366,14 @@ export class BlocksMode implements GameMode {
 
     this.backdrop?.dispose();
     this.backdrop = null;
+    this.atmosphere?.dispose();
+    const voxelAtmoMap: Record<string, AtmospherePreset> = {
+      "gron-borg": "voxel-forest",
+      "oken-pyramider": "voxel-desert",
+      isrike: "voxel-ice",
+      lavaborg: "voxel-lava",
+    };
+    this.atmosphere = createAtmosphere(this.scene, voxelAtmoMap[theme.id] ?? "voxel-forest", { centerZ: -40 });
     if (typeof Image !== "undefined") {
       const landscape = {
         "gron-borg": "forest",
@@ -1313,6 +1323,7 @@ export class BlocksMode implements GameMode {
     }
 
     this.fx.update(dt);
+    this.atmosphere?.update(dt);
     const shakeOff = this.camShake.update(dt);
     if (shakeOff.lengthSq() > 0) {
       this.camera.position.add(shakeOff);
@@ -1537,6 +1548,8 @@ export class BlocksMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     this.backdrop?.dispose();
     this.stopVillage();
     this.aaaHandle.dispose();

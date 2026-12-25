@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createSkyDome } from "../../render/sky";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem } from "../shared/aaaVisuals";
 import { getBrushedMetalTextures, getSoftGlowTexture } from "../shared/proceduralTextures";
 import { RescuedCrew } from "./rescuedCrew";
@@ -45,7 +45,7 @@ const up = new THREE.Vector3(0, 1, 0);
 export class TrainWorld {
   readonly scene = new THREE.Scene();
   readonly train = new THREE.Group();
-  readonly sky = createSkyDome(0x0d2147, 0x2f5f8f, 0x162438);
+  readonly atmosphere: AtmosphereHandle;
   readonly swarm = new Swarm();
   readonly energy = new THREE.Group();
   readonly trail = new THREE.InstancedMesh(
@@ -68,7 +68,7 @@ export class TrainWorld {
   private readonly delta = new THREE.Vector3();
 
   constructor() {
-    this.sky.scale.setScalar(1.85);
+    this.atmosphere = createAtmosphere(this.scene, "industrial-dusk", { radius: 440, centerZ: -40 });
     // Gentle atmospheric depth fog that reveals mountains & pine hills without hiding the train or ball.
     this.scene.fog = new THREE.FogExp2(0x1e2b3e, 0.0021);
 
@@ -79,7 +79,7 @@ export class TrainWorld {
 
     this.scenery = buildTrainWorldScenery();
     this.scene.add(
-      this.sky,
+      // atmosphere attached via createAtmosphere
       moon,
       warmFill,
       new THREE.HemisphereLight(0xb8d4f5, 0x2b3642, 0.95),
@@ -172,6 +172,7 @@ export class TrainWorld {
 
   animate(dt: number, teed: boolean) {
     this.scenery.update(dt);
+    this.atmosphere.update(dt);
     this.fx.update(dt);
     this.crew.update(dt);
     this.steamClock += dt;
@@ -237,6 +238,7 @@ export class TrainWorld {
         }
       }
     });
+    this.atmosphere.dispose();
     this.fx.dispose();
     this.crew.dispose();
     resources.forEach((r) => r.dispose());

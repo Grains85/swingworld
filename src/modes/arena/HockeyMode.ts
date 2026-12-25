@@ -7,6 +7,7 @@ import { isKidsMode } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
 import { arenaStrikeSpeed } from "./strikeSpeed";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { getIceRinkTextures, getSoftGlowTexture } from "../shared/proceduralTextures";
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
 import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
@@ -43,6 +44,7 @@ export class HockeyMode implements GameMode {
   private clock = 0;
   private readonly goalLightMat = new THREE.MeshStandardMaterial({ color: 0x440808, emissive: 0x220000, emissiveIntensity: 0.4, roughness: 0.18, metalness: 0.1 });
   private readonly aaa = createAaaSceneHandle(this.scene, "indoor-arena");
+  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(130);
   private readonly shake = new CameraShake();
   private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.hockey);
@@ -95,7 +97,8 @@ export class HockeyMode implements GameMode {
 
   private buildIndoorRink(): void {
     this.scene.background = new THREE.Color(0x09111f);
-    this.scene.fog = new THREE.Fog(0x0c1626, 48, 130);
+    this.scene.fog = new THREE.Fog(0x0c1626, 56, 155);
+    this.atmosphere = createAtmosphere(this.scene, "indoor-hockey-arena");
 
     // Crisp SHL/NHL overhead arena broadcast lighting
     this.scene.add(new THREE.HemisphereLight(0xf2f8ff, 0x263c5c, 1.15));
@@ -640,6 +643,8 @@ export class HockeyMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();

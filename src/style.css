@@ -919,7 +919,13 @@ body.fantasy-active .sim-status {
   to { transform: scale(1.05); }
 }
 
-/* Restrained directional gradient scrim: preserves lush bright scenery on upper-right */
+/* Bright, warm, airy scrim: keeps both Adult and Kids backdrops sunlit and inviting while ensuring crisp title legibility */
+.world-menu[data-profile="adult"] .gs-bg-layer {
+  filter: brightness(1.16) saturate(1.06);
+}
+.world-menu[data-profile="kids"] .gs-bg-layer {
+  filter: brightness(1.04) saturate(1.08);
+}
 .gs-scrim {
   position: absolute;
   inset: 0;
@@ -927,24 +933,33 @@ body.fantasy-active .sim-status {
   pointer-events: none;
   background:
     radial-gradient(
-      ellipse 52% 42% at 14% 20%,
-      rgba(7, 11, 17, 0.56) 0%,
-      rgba(7, 11, 17, 0.22) 55%,
+      ellipse 46% 34% at 16% 18%,
+      rgba(18, 24, 34, 0.36) 0%,
+      rgba(18, 24, 34, 0.12) 58%,
       transparent 100%
     ),
     linear-gradient(
-      90deg,
-      rgba(8, 12, 18, 0.62) 0%,
-      rgba(8, 12, 18, 0.28) 36%,
-      rgba(8, 12, 18, 0.04) 68%,
-      rgba(8, 12, 18, 0.06) 100%
+      180deg,
+      rgba(16, 22, 32, 0.18) 0%,
+      rgba(16, 22, 32, 0.0) 24%,
+      rgba(16, 22, 32, 0.06) 66%,
+      rgba(14, 20, 28, 0.42) 100%
+    );
+}
+.world-menu[data-profile="kids"] .gs-scrim {
+  background:
+    radial-gradient(
+      ellipse 46% 34% at 16% 18%,
+      rgba(16, 26, 40, 0.32) 0%,
+      rgba(16, 26, 40, 0.10) 58%,
+      transparent 100%
     ),
     linear-gradient(
       180deg,
-      rgba(8, 12, 18, 0.24) 0%,
-      rgba(8, 12, 18, 0.02) 22%,
-      rgba(8, 12, 18, 0.14) 56%,
-      rgba(7, 11, 16, 0.74) 100%
+      rgba(14, 24, 38, 0.14) 0%,
+      rgba(14, 24, 38, 0.0) 24%,
+      rgba(14, 24, 38, 0.05) 66%,
+      rgba(12, 22, 34, 0.36) 100%
     );
 }
 
@@ -1513,10 +1528,54 @@ body.fantasy-active .sim-status {
   z-index: 60;
   display: flex;
   flex-direction: column;
-  background: radial-gradient(circle at 22% 18%, #0c2c3a 0%, #05161e 56%, #030e14 100%);
+  background: #041118;
   color: #f1f5f9;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   user-select: none;
+  overflow: hidden;
+}
+
+.gsp-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.gsp-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  filter: saturate(1.06) brightness(1.08);
+  transform: scale(1.02);
+}
+
+.gsp-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 74% 64% at 60% 24%, rgba(10, 34, 46, 0.34) 0%, rgba(8, 26, 36, 0.60) 74%, rgba(6, 20, 28, 0.72) 100%),
+    linear-gradient(180deg, rgba(8, 26, 38, 0.42) 0%, rgba(8, 26, 38, 0.36) 50%, rgba(6, 20, 30, 0.62) 100%);
+}
+
+.gspro-selector[data-profile="kids"] .gsp-bg-img {
+  filter: saturate(1.12) brightness(1.06);
+}
+
+.gspro-selector[data-profile="kids"] .gsp-bg-scrim {
+  background:
+    radial-gradient(ellipse 74% 64% at 60% 24%, rgba(12, 36, 50, 0.30) 0%, rgba(8, 26, 38, 0.54) 74%, rgba(6, 20, 30, 0.66) 100%),
+    linear-gradient(180deg, rgba(10, 28, 42, 0.38) 0%, rgba(10, 28, 42, 0.32) 50%, rgba(8, 22, 34, 0.56) 100%);
+}
+
+.gspro-selector > .gsp-topbar,
+.gspro-selector > .gsp-body {
+  position: relative;
+  z-index: 1;
 }
 
 .gspro-selector.hidden {
@@ -2326,10 +2385,16 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 .gs-card-vignette-featured {
   background: linear-gradient(
     180deg,
-    rgba(6, 14, 22, 0.48) 0%,
-    rgba(6, 14, 22, 0.08) 38%,
-    rgba(6, 14, 22, 0.88) 100%
+    rgba(10, 18, 28, 0.24) 0%,
+    rgba(10, 18, 28, 0.0) 36%,
+    rgba(10, 18, 28, 0.14) 64%,
+    rgba(8, 16, 24, 0.72) 100%
   );
+}
+body[data-profile="adult"] .gs-card-art,
+body[data-profile="adult"] .gsp-thumb-img,
+body[data-profile="adult"] .gsp-detail-hero img {
+  filter: brightness(1.08) saturate(1.04);
 }
 
 .gs-featured-top {

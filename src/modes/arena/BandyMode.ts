@@ -6,7 +6,7 @@ import { clamp } from "../../core/events";
 import { isKidsMode } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
 import { arenaStrikeSpeed } from "./strikeSpeed";
-import { createSkyDome } from "../../render/sky";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getIceRinkTextures, getSnowflakeTexture } from "../shared/proceduralTextures";
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
@@ -58,6 +58,7 @@ export class BandyMode implements GameMode {
   private readonly trail = new BallTrail(0xff7d3b, 100);
   private readonly gatesGroup = new THREE.Group();
   private readonly aaa = createAaaSceneHandle(this.scene, "stadium-twilight");
+  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(130);
   private readonly shake = new CameraShake();
   private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.bandy);
@@ -107,7 +108,7 @@ export class BandyMode implements GameMode {
   private buildOutdoorRink(): void {
     this.scene.background = new THREE.Color(0x1b365d);
     this.scene.fog = new THREE.Fog(0x3a5d8a, 90, 260);
-    this.scene.add(createSkyDome(0x0f254a, 0x628ec0, 0x9ab8d4));
+    this.atmosphere = createAtmosphere(this.scene, "nordic-winter-stadium", { centerZ: -18 });
 
     // Crisp Nordic winter twilight stadium lighting
     this.scene.add(new THREE.HemisphereLight(0xdceeff, 0x456688, 1.05));
@@ -450,6 +451,7 @@ export class BandyMode implements GameMode {
     this.fx.update(dt);
     this.cheerTimer = Math.max(0, this.cheerTimer - dt);
     this.stadium?.update(dt, this.cheerTimer > 0 ? 1 : 0);
+    this.atmosphere?.update(dt);
     this.clock += dt;
     const prevGX = this.goalieX;
     if (this.phase === "glide") {
@@ -614,6 +616,8 @@ export class BandyMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();

@@ -12,8 +12,7 @@ import {
 } from "../core/playerProfile";
 import { getCourseLookPreset, getGolfLaunchOptions, onSeasonChange, onVisualStyleChange, resetGolfLaunchDefaultsForProfile, setCourseLookPreset, setGolfLaunchOptions, type CourseLookPreset, type GimmeDistanceM } from "../modes/fantasy/course/golfLaunchOptions";
 import type { WindMode } from "../modes/fantasy/course/courseWind";
-import { getCardArtUrl, getFallbackArtUrl } from "./menuArtwork";
-import { renderMenuIcon } from "./menuIcons";
+import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl } from "./menuArtwork";
 
 type CourseStyleKey = "all" | "real" | "realistic" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
 
@@ -235,6 +234,10 @@ export class GolfCourseSelector {
     this.root = document.createElement("div");
     this.root.className = "gspro-selector hidden";
     this.root.innerHTML = [
+      '<div class="gsp-backdrop" aria-hidden="true">',
+      '  <img class="gsp-bg-img" data-gsp-bg alt="" draggable="false" />',
+      '  <div class="gsp-bg-scrim"></div>',
+      '</div>',
       '<header class="gsp-topbar gsp-topbar-min">',
       '  <div class="gsp-top-left">',
       '    <button class="gsp-back-btn" data-gsp-back type="button">',
@@ -534,7 +537,7 @@ export class GolfCourseSelector {
       '</div>',
       '<div class="gsp-details-art">',
       `  <img src="${getCardArtUrl(choice.id)}" alt="${choice.name}" draggable="false" onerror="this.onerror=null;this.src='${getFallbackArtUrl(choice.id)}'" />`,
-      `  <span class="gsp-thumb-badge">${renderMenuIcon(choice.id, getPlayerProfile(), "sw-badge-ico")}<span>${badge}</span></span>`,
+      `  <span class="gsp-thumb-badge">${badge}</span>`,
       '</div>',
       `<div class="gsp-details-kicker">${L("VALD BANA", "SELECTED COURSE")}</div>`,
       `<h2 class="gsp-details-name" data-gsp-details-name>${choice.name}</h2>`,
@@ -733,6 +736,19 @@ export class GolfCourseSelector {
   }
 
   private applyLocaleAndState(): void {
+    const activeProfile = getPlayerProfile();
+    this.root.dataset.profile = activeProfile;
+    const bgEl = this.root.querySelector<HTMLImageElement>("[data-gsp-bg]");
+    if (bgEl) {
+      const nextBg = getBackdropUrl("fantasy-golf", activeProfile);
+      if (bgEl.getAttribute("src") !== nextBg) {
+        bgEl.onerror = () => {
+          bgEl.onerror = null;
+          bgEl.src = getFallbackArtUrl("fantasy-golf");
+        };
+        bgEl.src = nextBg;
+      }
+    }
     const loc = getLocale();
     const profile = getPlayerProfile();
     document.body.dataset.profile = profile;
@@ -914,7 +930,7 @@ export class GolfCourseSelector {
       row.innerHTML = [
         '<div class="gsp-thumb-wrap">',
         `  <img class="gsp-thumb" src="${artUrl}" alt="${choice.name}" draggable="false" onerror="this.onerror=null;this.src='${getFallbackArtUrl(choice.id)}'" />`,
-        `  <span class="gsp-thumb-badge">${renderMenuIcon(choice.id, getPlayerProfile(), "sw-badge-ico")}<span>${badge}</span></span>`,
+        `  <span class="gsp-thumb-badge">${badge}</span>`,
         '</div>',
         '<div class="gsp-course-info">',
         '  <div class="gsp-course-top">',

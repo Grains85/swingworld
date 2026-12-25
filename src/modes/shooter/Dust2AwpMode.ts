@@ -3,7 +3,7 @@ import { L, onLocaleChange, t } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
 import { getProfileForgiveness, isKidsMode } from "../../core/playerProfile";
-import { createSkyDome } from "../../render/sky";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
 import type { GameMode, ModeContext } from "../types";
 import { AwpRig } from "./awpRig";
@@ -89,6 +89,7 @@ export class Dust2AwpMode implements GameMode {
 
   private readonly ctx: ModeContext;
   private readonly aaa: AaaSceneHandle;
+  private readonly atmosphere: AtmosphereHandle;
   private readonly fx = new AaaFxSystem(160);
   private readonly shake = new CameraShake();
   private readonly awp = new AwpRig();
@@ -156,9 +157,9 @@ export class Dust2AwpMode implements GameMode {
 
   constructor(ctx: ModeContext) {
     this.ctx = ctx;
-    this.aaa = createAaaSceneHandle(this.scene, "countryside-golden");
-    this.scene.fog = new THREE.FogExp2(0xe2cba0, 0.011);
-    this.scene.add(createSkyDome(0x1a58b0, 0xecd5aa, 0xd4b684));
+    this.aaa = createAaaSceneHandle(this.scene, "desert-sun");
+    this.scene.fog = new THREE.FogExp2(0xe2cba0, 0.0095);
+    this.atmosphere = createAtmosphere(this.scene, "dust2-desert", { centerZ: -20 });
 
     // Warm sun-baked desert lighting + crisp shadows
     const hemi = new THREE.HemisphereLight(0xfff4dc, 0xb58f5e, 0.82);
@@ -758,6 +759,7 @@ export class Dust2AwpMode implements GameMode {
 
     this.awp.update(safeDt, this.aimOffsetX, this.aimOffsetY);
     this.fx.update(safeDt);
+    this.atmosphere.update(safeDt);
 
     // Update HUD timers
     if (this.bannerTimer > 0) {
@@ -949,6 +951,7 @@ export class Dust2AwpMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere.dispose();
     this.unsubLocale?.();
     this.unsubLocale = null;
     if (this.hudRoot) {

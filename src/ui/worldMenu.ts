@@ -2,7 +2,6 @@ import type { MenuChoice, MenuView, PlayableModeId } from "../catalog/types";
 import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
 import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl, getThemeMeta } from "./menuArtwork";
-import { renderMenuIcon } from "./menuIcons";
 import { MenuBallFlight, type MenuFlightSide, type MenuShotInput } from "./menuBallFlight";
 import { GolfCourseSelector } from "./golfCourseSelector";
 
@@ -265,6 +264,7 @@ export class WorldMenu {
 
   private applyProfile(): void {
     const profile = getPlayerProfile();
+    this.root.dataset.profile = profile;
     document.body.dataset.profile = profile;
     this.root.dataset.profile = profile;
     const profileGroup = this.root.querySelector("[data-profile-switch]");
@@ -293,10 +293,6 @@ export class WorldMenu {
           };
           img.src = nextUrl;
         }
-      }
-      const icoWrap = card.querySelector<HTMLElement>("[data-card-ico]");
-      if (icoWrap) {
-        icoWrap.innerHTML = renderMenuIcon(id, profile, "sw-card-ico");
       }
     }
     if (this.lastBgId) {
@@ -435,7 +431,6 @@ export class WorldMenu {
     const profile = getPlayerProfile();
     const artUrl = getCardArtUrl(choice.id, profile);
     const fallbackUrl = getFallbackArtUrl(choice.id);
-    const iconHtml = `<span class="sw-card-ico-wrap" data-card-ico>${renderMenuIcon(choice.id, profile, "sw-card-ico")}</span>`;
     const subLabel =
       choice.kind === "group" && choice.gameCount
         ? `<span class="gs-card-sub">${t("menu.gamesCount", { count: choice.gameCount })}</span>`
@@ -455,7 +450,7 @@ export class WorldMenu {
         '  </div>',
         '</div>',
         '<div class="gs-card-footer gs-card-footer-featured">',
-        `  <div class="gs-card-title-row">${iconHtml}<span class="gs-card-title">${choice.name.toUpperCase()}</span></div>`,
+        `  <span class="gs-card-title">${choice.name.toUpperCase()}</span>`,
         `  <span class="gs-featured-desc">${t("menu.sectionGolfSub")}</span>`,
         `  <span class="gs-featured-cta">${t("menu.golfOpenCta")}</span>`,
         '</div>',
@@ -465,7 +460,7 @@ export class WorldMenu {
         `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" onerror="this.onerror=null;this.src='${fallbackUrl}'" />`,
         '<div class="gs-card-vignette"></div>',
         '<div class="gs-card-footer">',
-        `  <div class="gs-card-title-row">${iconHtml}<span class="gs-card-title">${choice.name.toUpperCase()}</span></div>`,
+        `  <span class="gs-card-title">${choice.name.toUpperCase()}</span>`,
         subLabel,
         '</div>',
       ].join("");
@@ -567,8 +562,16 @@ export class WorldMenu {
     this.lastBgId = artId;
     this.lastBgUrl = url;
 
+    const applySafeSrc = (img: HTMLImageElement, src: string) => {
+      img.onerror = () => {
+        img.onerror = null;
+        img.src = getFallbackArtUrl(artId);
+      };
+      img.src = src;
+    };
+
     if (instant) {
-      this.bgA.src = url;
+      applySafeSrc(this.bgA, url);
       this.bgA.classList.add("active");
       this.bgB.classList.remove("active");
       this.activeBgLayer = "a";
@@ -577,7 +580,7 @@ export class WorldMenu {
 
     const nextLayer = this.activeBgLayer === "a" ? this.bgB : this.bgA;
     const prevLayer = this.activeBgLayer === "a" ? this.bgA : this.bgB;
-    nextLayer.src = url;
+    applySafeSrc(nextLayer, url);
     nextLayer.classList.add("active");
     prevLayer.classList.remove("active");
     this.activeBgLayer = this.activeBgLayer === "a" ? "b" : "a";

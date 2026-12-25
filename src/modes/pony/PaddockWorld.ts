@@ -2,6 +2,7 @@ import * as THREE from "three";
 
 
 import { Meadow } from "./Meadow";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import {
   buildFaluBarn,
   buildNordicSpruce,
@@ -22,11 +23,13 @@ export class PaddockWorld {
   readonly ball: THREE.Mesh;
   readonly treat = new THREE.Group();
   private readonly dust: THREE.Points;
+  private readonly atmosphere: AtmosphereHandle;
 
   private dustLife = 0;
 
   constructor() {
     this.scene.fog = new THREE.Fog(0xdce6d4, 175, 520);
+    this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
 
     const hemi = new THREE.HemisphereLight(0xfff1d2, 0x99a653, 1.65);
     this.scene.add(hemi);
@@ -138,6 +141,7 @@ export class PaddockWorld {
   }
 
   update(dt: number): void {
+    this.atmosphere.update(dt);
     if (this.dustLife > 0) {
       this.dustLife -= dt;
       this.dust.position.y += dt * 0.4;
@@ -164,6 +168,7 @@ export class PaddockWorld {
   }
 
   dispose(): void {
+    this.atmosphere.dispose();
     this.sun.shadow.dispose();
     if (this.scene.background instanceof THREE.Texture && !this.scene.background.userData?.shared) this.scene.background.dispose();
     this.scene.traverse((obj) => {

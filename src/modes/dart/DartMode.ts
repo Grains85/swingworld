@@ -6,6 +6,7 @@ import { isKidsMode } from "../../core/playerProfile";
 import { GRAVITY } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { createGolfBall } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import {
@@ -95,6 +96,7 @@ export class DartMode implements GameMode {
 
   private readonly ctx: ModeContext;
   private readonly aaa: AaaSceneHandle;
+  private readonly atmosphere: AtmosphereHandle;
   private readonly board: ChampionshipDartboard;
   private readonly fx: AaaFxSystem;
   private readonly shake = new CameraShake();
@@ -159,6 +161,7 @@ export class DartMode implements GameMode {
     this.scene.fog = new THREE.FogExp2(0x0c0a09, 0.015);
 
     this.aaa = createAaaSceneHandle(this.scene, "dart-lounge");
+    this.atmosphere = createAtmosphere(this.scene, "dart-pub-lounge");
 
     // Balanced warm championship lounge lighting (zero sisal blowout!)
     const hemi = new THREE.HemisphereLight(0xffe8c6, 0x1a1410, 0.34);
@@ -473,6 +476,7 @@ export class DartMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere.dispose();
     this.unmountHud();
     this.board.dispose();
     this.trailGeo.dispose();

@@ -5,6 +5,7 @@ import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../shared/aaaVisuals";
+import { createAtmosphere, type AtmosphereHandle, type AtmospherePreset } from "../../core/atmosphere";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { getGolfLaunchOptions } from "./course/golfLaunchOptions";
@@ -368,39 +369,6 @@ function ensureBossStyle(): void {
   document.head.appendChild(st);
 }
 
-function createSkyDomeTexture(topHex: number, horizonHex: number): THREE.CanvasTexture | null {
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext?.("2d");
-  if (!ctx) return null;
-  const top = new THREE.Color(topHex);
-  const hor = new THREE.Color(horizonHex);
-  const mid = top.clone().lerp(hor, 0.55);
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, "#" + top.getHexString());
-  grad.addColorStop(0.5, "#" + mid.getHexString());
-  grad.addColorStop(0.84, "#" + hor.getHexString());
-  grad.addColorStop(1.0, "#" + hor.clone().multiplyScalar(0.55).getHexString());
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 256);
-
-  // Subtle glowing atmospheric stars/embers in upper sky
-  for (let i = 0; i < 65; i++) {
-    const x = (Math.sin(i * 127.1) * 0.5 + 0.5) * 512;
-    const y = (Math.cos(i * 311.7) * 0.5 + 0.5) * 115;
-    const r = 0.7 + (i % 3) * 0.5;
-    ctx.fillStyle = i % 5 === 0 ? "rgba(255,230,170,0.6)" : "rgba(220,240,255,0.45)";
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 function createArenaFloorTexture(baseHex: number, stripeHex: number, glowHex: number): THREE.CanvasTexture | null {
   if (typeof document === "undefined") return null;
@@ -522,6 +490,7 @@ export class BossBattleMode implements GameMode {
   private rimLight: THREE.DirectionalLight | null = null;
   private bossGlowLight: THREE.PointLight | null = null;
   private arenaFog: THREE.FogExp2 | null = null;
+  private atmosphere: AtmosphereHandle | null = null;
   private telegraphRing: THREE.Mesh | null = null;
   private shieldMesh: THREE.Mesh | null = null;
   private beamMesh: THREE.Mesh | null = null;
@@ -728,19 +697,21 @@ export class BossBattleMode implements GameMode {
     this.clearGroup(this.bossRoot);
     this.bossAnimParts = { emissiveMats: [] };
 
-    // Sky dome + atmospheric fog
+    // Procedural multi-layered storm/embers boss sky dome + jagged horizon rim
     this.arenaFog = new THREE.FogExp2(def.fogColor, def.id === "fire-dragon" ? 0.00155 : 0.0019);
     this.scene.fog = this.arenaFog;
-    const skyTex = createSkyDomeTexture(def.skyTop, def.skyHorizon);
-    const skyGeo = new THREE.SphereGeometry(420, 28, 18);
-    const skyMat = new THREE.MeshBasicMaterial({
-      map: skyTex ?? undefined,
-      color: skyTex ? 0xffffff : def.skyTop,
-      side: THREE.BackSide,
-      fog: false,
+    this.atmosphere?.dispose();
+    const bossAtmoMap: Record<string, AtmospherePreset> = {
+      "bell-titan": "boss-cathedral",
+      zombot: "boss-zombot",
+      "mega-robot": "boss-robot",
+      "fire-dragon": "boss-dragon",
+      "kraken-ship": "boss-kraken",
+    };
+    this.atmosphere = createAtmosphere(this.scene, bossAtmoMap[def.id] ?? "boss-cathedral", {
+      radius: 430,
+      centerZ: -45,
     });
-    const skyMesh = new THREE.Mesh(skyGeo, skyMat);
-    this.envGroup.add(skyMesh);
 
     // Arena lights
     const hemi = new THREE.HemisphereLight(0xdbeafe, def.groundColor, 1.05);
@@ -1801,6 +1772,7 @@ export class BossBattleMode implements GameMode {
   update(dt: number): void {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     this.elapsed += safeDt;
+    this.atmosphere?.update(safeDt);
     const def = this.bossDef;
 
     // Callout fade timer
@@ -2314,6 +2286,8 @@ export class BossBattleMode implements GameMode {
 
   dispose(): void {
     this.disposed = true;
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     if (typeof document !== "undefined") {
       document.body.classList.remove("bb-active");
     }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
+import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { buildNordicSpruce, buildOrganicDeciduousTree, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -47,6 +48,7 @@ export class GallopRaceMode implements GameMode {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 700);
   private readonly aaa = createAaaSceneHandle(this.scene, "countryside-golden");
+  private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(90);
   private countryside: CountrysideHandle | null = null;
 
@@ -100,6 +102,7 @@ export class GallopRaceMode implements GameMode {
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     this.scene.add(sun);
+    this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { radius: 460, horizonY: -12 });
     this.countryside = buildCountrysideBackdrop({
       radius: 74,
       horizonVariant: "gallop-meadow",
@@ -546,6 +549,8 @@ export class GallopRaceMode implements GameMode {
   }
 
   dispose(): void {
+    this.atmosphere?.dispose();
+    this.atmosphere = null;
     this.aaa.dispose();
     this.fx.dispose();
     this.clearSparks();
