@@ -24,9 +24,24 @@ import {
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 import { BlocksHud } from "./blocks/blocksHud";
+import { MissionHud, type MissionView } from "./blocks/missionHud";
+import { MissionMarker } from "./blocks/missionMarker";
+import {
+  StarBook,
+  ballsBeforeStarFalls,
+  guaranteedDamage,
+  lifeFraction,
+  missionDistanceWeight,
+  standOff,
+  starPlan,
+  starsFor,
+  starsInReach,
+  type StarPlan,
+} from "./blocks/missions";
 import { buildRangeProps, disposeRangeProps } from "./blocks/rangeProps";
-import { BlockWorld, type LandmarkInfo, type VoxelHit } from "./blocks/worldBuilder";
+import { BlockWorld, type LandmarkInfo, type LandmarkShape, type VoxelHit } from "./blocks/worldBuilder";
 import { partyFound } from "../../core/collectionParty";
+import { isKidsMode } from "../../core/playerProfile";
 import { onPlayersChange } from "../../core/players";
 import {
   BLOCK_COLORS,
@@ -81,6 +96,40 @@ type Debris = {
   rz: number;
   life: number;
   color: THREE.Color;
+  /** The ground under it, looked up now and then as it flies. */
+  floor: number;
+  floorAge: number;
+};
+
+/** The building the player is asked to bring down (the open world; see blocks/missions.ts). */
+type Mission = {
+  lm: LandmarkInfo;
+  plan: StarPlan;
+  /** Balls struck at it, the one in the air included. */
+  shots: number;
+  /** The ball in the air has been counted (one aimed elsewhere is counted only if it hits the building after all). */
+  counted: boolean;
+  /** Balls played out without bringing it down: what the card's stars and balls are counted from. */
+  spent: number;
+  /** The blocks it had when the ball in the air was struck. */
+  blocksAtShot: number;
+  /** Where the ball in the air first touched it. */
+  touch: THREE.Vector3 | null;
+  /** Seconds since the ball last touched it: the wall crumbles once the ball is through. */
+  sinceTouch: number;
+  crumbled: boolean;
+  /** Set when it has come down: the stars it was worth, and whether they are the most it has had. */
+  won: { stars: number; best: boolean } | null;
+};
+
+/** A building coming down, a layer at a time from the top. */
+type Collapse = {
+  lm: LandmarkInfo;
+  x: number;
+  z: number;
+  baseY: number;
+  wait: number;
+  boomed: boolean;
 };
 
 type Burst = {
@@ -101,7 +150,11 @@ type FluidWall = {
 };
 
 const BALL_RADIUS = 0.16;
-const MAX_DEBRIS = 180;
+/** A child's ball that came less than this much nearer the mission's building is carried to it. */
+const STUCK_GAIN_M = 6;
+/** How close over a hurt building a ball counts as a hit on it, in metres. */
+const SWEEP_M = 5;
+const MAX_DEBRIS = 360;
 const MAX_BURSTS = 56;
 const MAX_WALLS = 36;
 
@@ -165,6 +218,32 @@ export class BlocksMode implements GameMode {
   private readonly desiredLook = new THREE.Vector3();
   private readonly chaseLook = new THREE.Vector3();
   private readonly settleCamGoal = new THREE.Vector3();
+
+  private readonly missionHud = new MissionHud();
+  private readonly marker = new MissionMarker();
+  private readonly starBook = new StarBook();
+  mission: Mission | null = null;
+  /** Buildings brought down as missions since the game was begun, and the stars they gave. */
+  missionsDone = 0;
+  missionStars = 0;
+  private missionShape: LandmarkShape | null = null;
+  private missionBlocksShown = -1;
+  private readonly collapses: Collapse[] = [];
+  /** Seconds of slow motion left, by the clock on the wall. */
+  private slowMo = 0;
+  /** Seconds the stars have left on the screen; the game waits for them. */
+  private ceremonyTimer = 0;
+  private ceremonyAge = 0;
+  private ceremonyStars = 0;
+  private ceremonyDings = 0;
+  /** The camera's place while a building comes down: it is watched from where the shot was struck. */
+  private collapseCam: { x: number; y: number; z: number; top: number; radius: number; yaw: number; age: number } | null = null;
+  private readonly collapseCamGoal = new THREE.Vector3();
+  private readonly collapseCamLook = new THREE.Vector3();
+  private boomCalled = false;
+  /** The aim is the mission's own (not one the player clicked): the shot is played at the mission's building. */
+  private aimIsMission = false;
+  private shotAtMission = false;
 
   readonly blocks: { state: "intact" | "gone" }[] = [];
   phase: Phase = "ready";
@@ -308,12 +387,14 @@ export class BlocksMode implements GameMode {
       onSelectMode: (mode) => this.setPlayMode(mode),
       onSelectWorld: (id) => this.setWorld(id),
     });
+    this.hud.attach(this.missionHud.card);
 
     this.setupScene();
     this.applyThemeAtmosphere();
     this.syncRangeProps();
     this.syncBlockList();
     this.resetLieToSpawn(true);
+    this.startMission(true);
     this.syncHud();
   }
 
@@ -337,6 +418,7 @@ export class BlocksMode implements GameMode {
       this.wallMesh,
       this.fx.group,
       this.beaconGroup,
+      this.marker.group,
       this.aimMarkerGroup,
       this.aimLine,
       this.readyRing,
@@ -485,12 +567,13 @@ export class BlocksMode implements GameMode {
     this.waterSplit = 0;
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
-    this.syncHud();
     this.ctx.setHint(
       this.playMode === "open"
         ? L("Öppen värld · ", "Open world · ") + theme.name + L(" (1,4×1,4 km) · Klicka för att sikta!", " (1.4×1.4 km) · Click to aim!")
         : "Range · " + theme.name + L(" uppbyggd! Klicka för att sikta på torn & TNT!", " built! Click to aim at towers & TNT!"),
     );
+    this.startMission(true);
+    this.syncHud();
   }
 
   nextStructure(): void {
@@ -505,6 +588,8 @@ export class BlocksMode implements GameMode {
     this.score = 0;
     this.shotsOnStructure = 0;
     this.waterSplit = 0;
+    this.missionsDone = 0;
+    this.missionStars = 0;
     const theme = getWorldTheme(this.worldIndex);
     this.world.generate(theme.id, this.playMode);
     this.applyThemeAtmosphere();
@@ -516,8 +601,420 @@ export class BlocksMode implements GameMode {
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);
-    this.syncHud();
     this.ctx.setHint(L("Blockkaos (", "Block Chaos (") + theme.name + L("): Klicka för att sikta · Shift+klick: testslag!", "): Click to aim · Shift+click: test shot!"));
+    this.startMission(true);
+    this.syncHud();
+  }
+
+  // === MISSIONS (the open world): one building at a time, see blocks/missions.ts ===
+
+  /**
+   * The nearest building still standing becomes the mission: the arrow and the life bar go up over
+   * it, the card shows it, and the aim is turned to it. In the range there are no missions.
+   */
+  private startMission(firstOfWorld: boolean): void {
+    this.mission = null;
+    this.missionShape = null;
+    this.missionBlocksShown = -1;
+    if (this.playMode !== "open") {
+      this.marker.hide();
+      return;
+    }
+    // (a building on land too high for a ball to be set down beside counts as four times farther off)
+    const nearest = this.world.nearestIntactLandmark(
+      this.liePos.x,
+      this.liePos.z,
+      (lm) => missionDistanceWeight(lm.kind) * (this.world.landmarkGroundY(lm) > this.world.maxLieY - 2 ? 4 : 1),
+    );
+    if (!nearest || nearest.landmark.demolished) {
+      this.marker.hide();
+      return;
+    }
+    const lm = nearest.landmark;
+    this.mission = {
+      lm,
+      plan: starPlan(nearest.distance, isKidsMode()),
+      shots: 0,
+      counted: false,
+      spent: 0,
+      blocksAtShot: lm.remainingBlocks,
+      touch: null,
+      sinceTouch: 0,
+      crumbled: false,
+      won: null,
+    };
+    this.refreshMissionShape();
+    this.aimAtMission();
+    this.missionHud.intro(lm.kind, this.world.theme.id, lm.name, firstOfWorld);
+  }
+
+  /** Where the mission's building stands now: the arrow, the life bar and the rings on its dynamite follow it down. */
+  private refreshMissionShape(): void {
+    const m = this.mission;
+    if (!m || m.won) {
+      this.marker.hide();
+      return;
+    }
+    const shape = this.world.landmarkShape(m.lm);
+    this.missionShape = shape;
+    if (shape) {
+      this.marker.place(shape.centerX, shape.maxY, shape.centerZ, shape.tnt, this.liePos.x, this.liePos.z);
+    } else {
+      // too far off to be loaded: the arrow stands where the building was built
+      this.marker.place(m.lm.x, this.world.groundHeight(m.lm.x, m.lm.z) + 9, m.lm.z, [], this.liePos.x, this.liePos.z);
+    }
+    this.marker.setLife(lifeFraction(m.lm.initialBlocks, m.lm.remainingBlocks));
+    this.missionBlocksShown = m.lm.remainingBlocks;
+  }
+
+  /** The aim is turned to the mission's building: to its dynamite if it has any, else to its tallest part. */
+  private aimAtMission(): void {
+    const m = this.mission;
+    if (!m) return;
+    const at = this.world.landmarkAimPoint(m.lm, this.liePos.x, this.liePos.z, this.liePos.y) ?? { x: m.lm.x, z: m.lm.z };
+    this.aimAtWorldPoint(at.x, at.z);
+    // the arrow and the rings say where; the line on the ground says which way a straight shot goes
+    this.aimMarkerGroup.visible = false;
+    this.aimIsMission = true;
+    this.ctx.setHint(this.missionHint());
+  }
+
+  private missionHint(): string {
+    const m = this.mission;
+    if (!m) return "";
+    const metres = Math.round(Math.hypot(m.lm.x - this.liePos.x, m.lm.z - this.liePos.z));
+    return L("Slå bollen på ", "Hit ") + m.lm.name + " (" + metres + L(" m) – följ pilen!", " m) – follow the arrow!");
+  }
+
+  private missionView(): MissionView | null {
+    const m = this.mission;
+    if (!m || this.playMode !== "open") return null;
+    const worldId = this.world.theme.id;
+    return {
+      id: worldId + ":" + m.lm.id,
+      kind: m.lm.kind,
+      worldId,
+      name: m.lm.name,
+      distanceM: Math.hypot(m.lm.x - this.liePos.x, m.lm.z - this.liePos.z),
+      life: lifeFraction(m.lm.initialBlocks, m.lm.remainingBlocks),
+      starsInReach: starsInReach(m.spent, m.plan),
+      ballsBeforeStarFalls: ballsBeforeStarFalls(m.spent, m.plan),
+      totalStars: this.starBook.total(worldId),
+    };
+  }
+
+  /** The mission as the tests and the dev tools read it. */
+  missionInfo(): { name: string; shots: number; life: number; starsInReach: number; won: boolean } | null {
+    const m = this.mission;
+    if (!m) return null;
+    return {
+      name: m.lm.name,
+      shots: m.shots,
+      life: lifeFraction(m.lm.initialBlocks, m.lm.remainingBlocks),
+      starsInReach: starsInReach(m.spent, m.plan),
+      won: m.won !== null,
+    };
+  }
+
+  /** The ball touches the mission's building (through it or off it). */
+  private noteMissionTouch(x: number, y: number, z: number): void {
+    const m = this.mission;
+    if (!m || m.won) return;
+    if (!m.touch) {
+      if (!m.counted) {
+        m.counted = true;
+        m.shots += 1;
+      }
+      m.touch = new THREE.Vector3(x, y, z);
+      this.ctx.reward?.({ hit: true });
+      if (!this.boomCalled) this.missionHud.callout("hit", L("TRÄFF!", "HIT!"));
+    }
+    m.sinceTouch = 0;
+  }
+
+  /**
+   * A ball that comes to rest inside the mission's building without having touched a block of it
+   * (a pyramid and a castle are hollow, and their doors face the tee) counts as a hit all the same.
+   */
+  private noteMissionBallInside(x: number, y: number, z: number): void {
+    const m = this.mission;
+    if (!m || m.won || m.touch) return;
+    const shape = this.world.landmarkShape(m.lm);
+    if (!shape) return;
+    const pad = this.world.voxelSize * 0.5;
+    if (x < shape.minX - pad || x > shape.maxX + pad || z < shape.minZ - pad || z > shape.maxZ + pad) return;
+    if (y > shape.maxY) return;
+    this.noteMissionTouch(x, Math.max(y, shape.minY + this.world.voxelSize * 0.5), z);
+  }
+
+  /**
+   * A building that has been hurt is shaky: a ball that sweeps close over it hits it too. (A worn
+   * pyramid is a low heap, and good shots at it flew over one after another.)
+   */
+  private noteMissionSweep(x: number, y: number, z: number): void {
+    const m = this.mission;
+    const shape = this.missionShape;
+    if (!m || m.won || m.touch || !shape || m.blocksAtShot >= m.lm.initialBlocks) return;
+    if (x < shape.minX || x > shape.maxX || z < shape.minZ || z > shape.maxZ) return;
+    if (y < shape.minY || y > shape.maxY + SWEEP_M) return;
+    this.noteMissionTouch(x, Math.min(y, shape.maxY), z);
+  }
+
+  /** The life bar and the card follow the blocks as they go. */
+  private syncMissionDamage(): void {
+    const m = this.mission;
+    if (!m || m.lm.remainingBlocks === this.missionBlocksShown) return;
+    this.refreshMissionShape();
+    this.missionHud.setMission(this.missionView());
+  }
+
+  /**
+   * The wall crumbles round the place the ball struck, until the shot has cost the building what
+   * a clean hit always costs it (guaranteedDamage). A shot that did more by itself adds nothing.
+   */
+  private crumbleMission(): void {
+    const m = this.mission;
+    if (!m || !m.touch || m.crumbled) return;
+    m.crumbled = true;
+    const lm = m.lm;
+    if (lm.demolished) return;
+    const owed = guaranteedDamage(lm.initialBlocks, isKidsMode()) - (m.blocksAtShot - lm.remainingBlocks);
+    if (owed <= 0) return;
+    this.hitScratch.length = 0;
+    const demolished: LandmarkInfo[] = [];
+    const res = this.world.crumbleLandmark(lm, m.touch.x, m.touch.y, m.touch.z, owed, this.hitScratch, demolished);
+    if (res.removed === 0) return;
+    this.shotSolids += res.removed;
+    this.shotCollapsed += res.removed;
+    this.shotBonus += res.bonus;
+    this.destroyedCount += res.removed;
+    this.score += res.removed * 2 + res.bonus * 12;
+    this.markDestroyed(res.removed);
+    this.spawnHits(m.touch.x, m.touch.z, false, 26);
+    this.camShake.kick(0.4);
+    this.audio.collapse();
+    this.celebrateLandmarks(demolished);
+    this.world.rebuildIfDirty();
+    this.syncMissionDamage();
+  }
+
+  /** The mission's building has come down: its stars are counted and written in the book. */
+  private winMission(): void {
+    const m = this.mission;
+    if (!m || m.won) return;
+    const stars = starsFor(Math.max(1, m.shots), m.plan);
+    const best = this.starBook.record(this.world.theme.id, m.lm.id, stars);
+    m.won = { stars, best };
+    this.missionsDone += 1;
+    this.missionStars += stars;
+    this.score += stars * 50;
+    this.ctx.reward?.({ coins: stars, hit: true });
+    this.marker.setLife(0);
+    this.marker.hide();
+    this.missionHud.setMission(this.missionView());
+  }
+
+  /** A building that has lost its hold starts to come down, and the game slows to watch it. */
+  private beginCollapse(lm: LandmarkInfo): void {
+    if (this.collapses.some((c) => c.lm === lm)) return;
+    const shape = this.world.landmarkShape(lm);
+    const x = shape?.centerX ?? lm.x;
+    const z = shape?.centerZ ?? lm.z;
+    const baseY = this.world.groundHeight(x, z);
+    this.collapses.push({ lm, x, z, baseY, wait: 0.2, boomed: false });
+    this.fx.spawnShockwave(new THREE.Vector3(x, baseY + 0.6, z), 0xffe45e, 9.5);
+    this.camShake.kick(0.75);
+    this.audio.collapse();
+    this.slowMo = Math.max(this.slowMo, 1.6);
+    if (!this.collapseCam && shape) {
+      const top = shape.maxY;
+      this.collapseCam = {
+        x,
+        y: (baseY + top) / 2,
+        z,
+        top,
+        radius: shape.radius,
+        // watched from the side the shot came from
+        yaw: Math.atan2(this.shotTeeCamPos.z - z, this.shotTeeCamPos.x - x),
+        age: 0,
+      };
+    }
+  }
+
+  /** The buildings that are coming down lose their top layer, one after another, until nothing stands. */
+  private updateCollapses(dt: number): void {
+    for (let i = this.collapses.length - 1; i >= 0; i--) {
+      const c = this.collapses[i];
+      c.wait -= dt;
+      if (c.wait > 0) continue;
+      c.wait = 0.085;
+      this.hitScratch.length = 0;
+      const fell = this.world.collapseLandmarkTop(c.lm, 1, this.hitScratch);
+      if (fell === 0) {
+        this.collapses.splice(i, 1);
+        this.endCollapse(c);
+        continue;
+      }
+      this.shotSolids += fell;
+      this.shotCollapsed += fell;
+      this.destroyedCount += fell;
+      this.score += fell * 2;
+      this.markDestroyed(fell);
+      let layerY = c.baseY;
+      for (const hit of this.hitScratch) {
+        layerY = hit.y;
+        // dynamite in a falling building goes off as it falls (for show: the building is coming down anyway)
+        if (hit.id === Block.TNT) {
+          this.spawnBurst(hit.x, hit.y, hit.z, 4.2);
+          this.fx.burstSparks(new THREE.Vector3(hit.x, hit.y + 0.6, hit.z), 0xff8822, 18);
+          if (!c.boomed) {
+            c.boomed = true;
+            this.audio.explode();
+            this.camShake.kick(0.6);
+          }
+        }
+      }
+      this.spawnHits(c.x, c.z, false, 16, true);
+      this.fx.burstSparks(new THREE.Vector3(c.x, layerY, c.z), 0xe8e2d0, 8);
+      this.camShake.kick(0.2);
+      if (this.hitSoundCooldown <= 0) {
+        this.audio.blockHit();
+        this.hitSoundCooldown = 0.12;
+      }
+      this.world.rebuildIfDirty();
+    }
+  }
+
+  /** Nothing of the building stands: confetti, and for the mission's building its stars. */
+  private endCollapse(c: Collapse): void {
+    this.fx.burstConfetti(new THREE.Vector3(c.x, c.baseY + 3.2, c.z), 40);
+    this.fx.spawnShockwave(new THREE.Vector3(c.x, c.baseY + 0.4, c.z), 0xffffff, 12);
+    this.audio.cheer();
+    const m = this.mission;
+    if (m && m.lm === c.lm && m.won) {
+      this.missionHud.ceremony(m.won.stars, m.lm.name, m.won.best);
+      this.ceremonyTimer = 3.3;
+      this.ceremonyAge = 0;
+      this.ceremonyStars = m.won.stars;
+      this.ceremonyDings = 0;
+    }
+  }
+
+  /** The camera while a building comes down: on the building, from where the shot was struck, drifting round it. */
+  private updateCollapseCam(realDt: number): void {
+    const cam = this.collapseCam;
+    if (!cam) return;
+    cam.age += realDt;
+    const busy = this.collapses.length > 0;
+    if (!busy && cam.age > 1.2 && this.ceremonyTimer < 1.6) {
+      this.collapseCam = null;
+      return;
+    }
+    const yaw = cam.yaw + cam.age * 0.16;
+    const back = cam.radius * 1.5 + 15;
+    this.collapseCamGoal.set(cam.x + Math.cos(yaw) * back, Math.max(cam.top + 3, cam.y + 7), cam.z + Math.sin(yaw) * back);
+    const ground = this.world.groundHeight(this.collapseCamGoal.x, this.collapseCamGoal.z);
+    this.collapseCamGoal.y = Math.max(this.collapseCamGoal.y, ground + 4);
+    this.collapseCamLook.set(cam.x, cam.y, cam.z);
+    this.camera.position.lerp(this.collapseCamGoal, 1 - Math.exp(-2.6 * realDt));
+    this.lookTarget.lerp(this.collapseCamLook, 1 - Math.exp(-5 * realDt));
+    this.camera.lookAt(this.lookTarget);
+  }
+
+  /** True while a building is coming down or its stars are on the screen: the next shot waits. */
+  private celebrating(): boolean {
+    return this.collapses.length > 0 || this.ceremonyTimer > 0;
+  }
+
+  /**
+   * A ball that came to rest right by the mission's building, or that went past it, is set down a
+   * little way out from it on the side it was struck from: there the whole building, its arrow and
+   * its life bar are in view and the next swing has room to fly, and nobody has to play back the
+   * way they came. A ball that fell short is played from where it lies.
+   *
+   * @param mayHavePassed false for a building that has only now become the mission (the ball was
+   *   not struck at it, so it cannot have gone past it)
+   */
+  private standOffLie(x: number, z: number, fromX: number, fromZ: number, mayHavePassed: boolean): { x: number; y: number; z: number } | null {
+    const m = this.mission;
+    if (!m) return null;
+    const cx = this.missionShape?.centerX ?? m.lm.x;
+    const cz = this.missionShape?.centerZ ?? m.lm.z;
+    const radius = this.missionShape?.radius ?? 6;
+    const kids = isKidsMode();
+    const rule = standOff(kids);
+    let dx = fromX - cx;
+    let dz = fromZ - cz;
+    const cameFromSomewhere = Math.hypot(dx, dz) >= 1;
+    const away = Math.hypot(x - cx, z - cz);
+    const near = away < radius + rule.near;
+    const passed = mayHavePassed && cameFromSomewhere && (x - cx) * dx + (z - cz) * dz < 0;
+    // A child's ball that got no nearer the building (it rolled into a hillside, or off to one
+    // side) is carried there: a child who cannot yet lift the ball is not left in a hollow.
+    const stuck = kids && mayHavePassed && away > Math.hypot(dx, dz) - STUCK_GAIN_M && away > radius + rule.out;
+    if (!near && !passed && !stuck) return null;
+    if (!cameFromSomewhere) {
+      dx = x - cx;
+      dz = z - cz;
+    }
+    let len = Math.hypot(dx, dz);
+    if (len < 0.01) {
+      dx = 0;
+      dz = 1;
+      len = 1;
+    }
+    // The side it was struck from first, then round the building both ways: the first place that
+    // is level with the building's foot (a ball struck from above flies over a low building) and
+    // has no hill between; failing that the first within two blocks of level; failing that the best.
+    const out = radius + rule.out;
+    const baseY = this.missionShape?.minY ?? this.world.landmarkGroundY(m.lm);
+    const yaw0 = Math.atan2(dz, dx);
+    const places: { x: number; y: number; z: number; above: number; rise: number; beside: number; turn: number }[] = [];
+    for (const turn of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, Math.PI]) {
+      const yaw = yaw0 + turn;
+      const lie = this.world.findSafeLie(cx + Math.cos(yaw) * out, cz + Math.sin(yaw) * out);
+      const away = Math.hypot(lie.x - cx, lie.z - cz);
+      if (away < radius + rule.near * 0.8 || away > out + 10) continue;
+      // what stands between the ball and the wall, a block at a time: a hill, a tree, a house of the village
+      let rise = 0;
+      let beside = 0;
+      const stride = this.world.voxelSize;
+      for (let d = stride * 1.5; d < away - radius - stride; d += stride) {
+        const gx = lie.x + ((cx - lie.x) / away) * d;
+        const gz = lie.z + ((cz - lie.z) / away) * d;
+        rise = Math.max(rise, this.world.groundHeight(gx, gz) - lie.y);
+        // and to either side of the line: a house beside it hides half the building
+        for (const side of [-4.5, -2.25, 2.25, 4.5]) {
+          const sx = gx - ((cz - lie.z) / away) * side;
+          const sz = gz + ((cx - lie.x) / away) * side;
+          beside = Math.max(beside, this.world.groundHeight(sx, sz) - lie.y);
+        }
+      }
+      // and behind the ball, where the camera stands and looks down over it (18 m back and 8 m up):
+      // nothing over a block high close behind the ball, nothing as tall as a house farther back
+      for (let d = stride; d <= 18; d += stride) {
+        const gx = lie.x - ((cx - lie.x) / away) * d;
+        const gz = lie.z - ((cz - lie.z) / away) * d;
+        const over = this.world.groundHeight(gx, gz) - lie.y;
+        rise = Math.max(rise, d <= 8 ? over : over - 3.7);
+      }
+      places.push({ x: lie.x, y: lie.y, z: lie.z, above: lie.y - baseY, rise, beside, turn });
+    }
+    const isLevel = (p: (typeof places)[number]) => p.above <= 1.6 && p.above >= -3.1 && p.rise <= 2.3;
+    const level = places.find((p) => isLevel(p) && p.beside <= 2.3) ?? places.find(isLevel);
+    if (level) return level;
+    const nearlyLevel = places.find((p) => Math.abs(p.above) <= 3.1 && p.rise <= 2.3);
+    if (nearlyLevel) return nearlyLevel;
+    let best: (typeof places)[number] | null = null;
+    let bestCost = Infinity;
+    for (const p of places) {
+      const cost = Math.abs(p.above) + p.rise * 2 + Math.abs(p.turn);
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = p;
+      }
+    }
+    return best;
   }
 
   /** GSPro-style click-to-aim: plain click aims without firing; Shift+click delegates to Game.ts for a debug shot. */
@@ -580,6 +1077,7 @@ export class BlocksMode implements GameMode {
     this.aimDistanceM = dist;
     this.aimMarkerGroup.position.set(tx, ty + 0.14, tz);
     this.aimMarkerGroup.visible = true;
+    this.aimIsMission = false;
 
     // Update subtle ground aim line from ball to clicked target
     const pts: THREE.Vector3[] = [];
@@ -657,7 +1155,14 @@ export class BlocksMode implements GameMode {
     const distBack = isOpen ? 17.5 : 14.5;
     const camHeight = isOpen ? 8.0 : 5.8;
     const lookDist = isOpen ? 44 : 68;
-    const lookHeight = isOpen ? 2.8 : 4.4;
+    let lookHeight = isOpen ? 2.8 : 4.4;
+    // with the mission's building near, the eye is lifted to it: the building, its life bar and its arrow are all in view
+    const shape = this.mission && !this.mission.won ? this.missionShape : null;
+    if (shape) {
+      const away = Math.hypot(shape.centerX - this.liePos.x, shape.centerZ - this.liePos.z);
+      const nearness = clamp((90 - away) / 50, 0, 1);
+      lookHeight += nearness * clamp((shape.maxY - this.liePos.y) * 0.55 - 1, 0, 7);
+    }
     const baseY = Math.max(this.liePos.y, this.world.teeSurface * this.world.voxelSize);
     const camX = this.liePos.x - fwdX * distBack;
     const camZ = this.liePos.z - fwdZ * distBack;
@@ -680,21 +1185,26 @@ export class BlocksMode implements GameMode {
       this.beaconGroup.visible = false;
       return;
     }
-    const nearest = this.world.nearestIntactLandmark(this.liePos.x, this.liePos.z);
-    if (!nearest || nearest.landmark.demolished) {
+    const lm = this.mission ? this.mission.lm : this.world.nearestIntactLandmark(this.liePos.x, this.liePos.z)?.landmark;
+    if (!lm || lm.demolished) {
       this.beaconGroup.visible = false;
       return;
     }
-    const lm = nearest.landmark;
-    const gy = this.world.groundHeight(lm.x, lm.z);
-    this.beaconGroup.position.set(lm.x, gy, lm.z);
+    const bx = this.mission && this.missionShape ? this.missionShape.centerX : lm.x;
+    const bz = this.mission && this.missionShape ? this.missionShape.centerZ : lm.z;
+    const gy = this.world.groundHeight(bx, bz);
+    this.beaconGroup.position.set(bx, gy, bz);
     this.beaconGroup.visible = true;
+    // the mission's arrow stands where the beam's crown would
+    const crown = this.beaconGroup.getObjectByName("crown");
+    if (crown) crown.visible = !this.mission;
   }
 
   private syncHud(): void {
     const nearest = this.world.nearestIntactLandmark(this.liePos.x, this.liePos.z);
+    this.missionHud.setMission(this.missionView());
     this.hud.sync(this.playMode, this.world.theme.id, {
-      visible: this.playMode === "open" && nearest !== null,
+      visible: this.playMode === "open" && nearest !== null && !this.mission,
       landmarkName: nearest?.landmark.name ?? "",
       distanceM: nearest?.distance ?? 0,
       demolished: this.world.demolishedCount(),
@@ -713,6 +1223,11 @@ export class BlocksMode implements GameMode {
     this.burstMesh.count = 0;
     this.wallMesh.count = 0;
     this.shake = 0;
+    this.collapses.length = 0;
+    this.collapseCam = null;
+    this.slowMo = 0;
+    this.ceremonyTimer = 0;
+    this.missionHud.clear();
   }
 
   getBallPosition(): THREE.Vector3 {
@@ -735,11 +1250,15 @@ export class BlocksMode implements GameMode {
 
   onBallReady(_event: BallReadyEvent): void {
     if (this.phase !== "ready") return;
+    if (this.mission) {
+      this.ctx.setHint(this.missionHint());
+      return;
+    }
     if (this.playMode === "open") {
       const nearest = this.world.nearestIntactLandmark(this.liePos.x, this.liePos.z);
       if (nearest) {
         this.ctx.setHint(
-          "Sikta mot " +
+          L("Sikta mot ", "Aim at ") +
             nearest.landmark.name +
             " (" +
             Math.round(nearest.distance) +
@@ -766,6 +1285,18 @@ export class BlocksMode implements GameMode {
     this.shotBounces = 0;
     this.shotDemolishedNames = [];
     this.hitSoundCooldown = 0;
+    this.boomCalled = false;
+    this.missionHud.hideIntro();
+    const m = this.mission;
+    this.shotAtMission = m !== null && this.aimIsMission;
+    if (m) {
+      m.counted = this.shotAtMission;
+      if (m.counted) m.shots += 1;
+      m.blocksAtShot = m.lm.remainingBlocks;
+      m.touch = null;
+      m.sinceTouch = 0;
+      m.crumbled = false;
+    }
 
     this.tee.visible = false;
     this.teeMat.visible = false;
@@ -816,11 +1347,9 @@ export class BlocksMode implements GameMode {
     for (const lm of demolished) {
       this.shotDemolishedNames.push(lm.name);
       this.score += 120;
-      this.audio.cheer();
-      const lmY = this.world.groundHeight(lm.x, lm.z);
-      this.fx.spawnShockwave(new THREE.Vector3(lm.x, lmY + 0.6, lm.z), 0xffe45e, 9.5);
-      this.fx.burstConfetti(new THREE.Vector3(lm.x, lmY + 3.2, lm.z), 34);
-      this.camShake.kick(0.75);
+      if (this.mission?.lm === lm) this.winMission();
+      // what is left of it comes down, and the cheer is kept until it has (endCollapse)
+      this.beginCollapse(lm);
     }
   }
 
@@ -946,7 +1475,11 @@ export class BlocksMode implements GameMode {
             if (horizD2 > hitR2) continue;
 
             const terrainH = this.world.terrainVoxelHeight(c.x, c.z);
-            const isTerrainFloor = !STRUCTURAL_BLOCKS.has(id) && iy < terrainH;
+            // The land is the land whatever it is made of: the ice world's snow and the lava world's
+            // obsidian are building stone too, and a rolling ball was stopped by every step in them
+            // as by a wall. Only a block of a building that stands sunk in a slope is not the land.
+            const isTerrainFloor =
+              iy < terrainH && (!STRUCTURAL_BLOCKS.has(id) || this.world.landmarkAt(ix, iy, iz) === null);
             // If skimming just over natural terrain floor, never dig a trench!
             if (isTerrainFloor && y >= voxelTop - 0.35 * vs) continue;
 
@@ -988,6 +1521,9 @@ export class BlocksMode implements GameMode {
         // Re-check voxel in case an earlier TNT detonation already cleared it
         const liveId = this.world.get(cand.ix, cand.iy, cand.iz);
         if (liveId === Block.AIR) continue;
+        if (this.mission && !this.mission.won && this.world.landmarkAt(cand.ix, cand.iy, cand.iz) === this.mission.lm) {
+          this.noteMissionTouch(cand.cx, cand.cy, cand.cz);
+        }
 
         // 1. MASSIVE TNT EXPLOSION!
         if (liveId === Block.TNT) {
@@ -1008,6 +1544,10 @@ export class BlocksMode implements GameMode {
             this.spawnHits(cand.cx, cand.cz, true);
             this.celebrateLandmarks(tntRes.newlyDemolished);
 
+            if (this.mission && !this.boomCalled) {
+              this.boomCalled = true;
+              this.missionHud.callout("boom", "KABOOM!");
+            }
             for (const tnt of tntRes.tntPos) {
               // Dramatic multi-layered fiery TNT blast!
               this.spawnBurst(tnt.x, tnt.y, tnt.z, 4.6 + this.blastPower * 1.8);
@@ -1113,6 +1653,7 @@ export class BlocksMode implements GameMode {
     }
 
     this.world.rebuildIfDirty();
+    this.syncMissionDamage();
   }
 
   private markDestroyed(count: number): void {
@@ -1124,15 +1665,16 @@ export class BlocksMode implements GameMode {
     }
   }
 
-  private spawnHits(x: number, z: number, isTntBlast = false): void {
-    const cap = isTntBlast ? 28 : 10;
+  private spawnHits(x: number, z: number, isTntBlast = false, most = 0, falling = false): void {
+    const cap = most > 0 ? most : isTntBlast ? 28 : 10;
     const stride = Math.max(1, Math.floor(this.hitScratch.length / cap));
     for (let i = 0; i < this.hitScratch.length; i += stride) {
       if (this.debris.length >= MAX_DEBRIS) break;
       const hit = this.hitScratch[i];
       const color = new THREE.Color(BLOCK_COLORS[hit.id] ?? 0x88aa66);
-      const isCollapse = Boolean(hit.collapsed);
-      const blastMul = isTntBlast ? 1.85 : 1.0;
+      // a building coming down throws its blocks outwards as it goes; a block that only lost its hold drops
+      const isCollapse = Boolean(hit.collapsed) && !falling;
+      const blastMul = isTntBlast ? 1.85 : falling ? 0.5 : 1.0;
       this.debris.push({
         x: hit.x,
         y: hit.y,
@@ -1143,8 +1685,10 @@ export class BlocksMode implements GameMode {
         rx: (Math.random() - 0.5) * (isTntBlast ? 12 : 8),
         ry: (Math.random() - 0.5) * (isTntBlast ? 12 : 8),
         rz: (Math.random() - 0.5) * (isTntBlast ? 12 : 8),
-        life: (isTntBlast ? 1.6 : 1.1) + Math.random() * 0.9,
+        life: (isTntBlast ? 1.6 : falling ? 2.0 : 1.1) + Math.random() * 0.9,
         color,
+        floor: this.world.groundHeight(hit.x, hit.z) + 0.3,
+        floorAge: Math.random() * 0.2,
       });
     }
   }
@@ -1167,10 +1711,26 @@ export class BlocksMode implements GameMode {
   }
 
   update(dt: number): void {
+    // a building coming down is watched in slow motion; the last half second the world picks up speed again
+    const realDt = dt;
+    if (this.slowMo > 0) {
+      this.slowMo = Math.max(0, this.slowMo - realDt);
+      dt *= this.slowMo > 0.5 ? 0.32 : 0.32 + 0.68 * (1 - this.slowMo / 0.5);
+    }
+    if (this.ceremonyTimer > 0) {
+      this.ceremonyTimer = Math.max(0, this.ceremonyTimer - realDt);
+      this.ceremonyAge += realDt;
+      // a chime as each star lands (the card shows them 0.42 s apart)
+      while (this.ceremonyDings < this.ceremonyStars && this.ceremonyAge >= 0.5 + this.ceremonyDings * 0.42) {
+        this.ceremonyDings += 1;
+        this.audio.sparkle();
+      }
+    }
     this.clock += dt;
     this.explodeCooldown = Math.max(0, this.explodeCooldown - dt);
     this.hitSoundCooldown = Math.max(0, this.hitSoundCooldown - dt);
     this.updateFx(dt);
+    this.updateCollapses(dt);
 
     if (this.beaconGroup.visible) {
       const crown = this.beaconGroup.getObjectByName("crown");
@@ -1209,6 +1769,12 @@ export class BlocksMode implements GameMode {
       }
       const now = new THREE.Vector3(bp.x, bp.y, bp.z);
       this.carveAlong(this.lastBallPos, now);
+      this.noteMissionSweep(bp.x, bp.y, bp.z);
+      const mission = this.mission;
+      if (mission && mission.touch && !mission.crumbled) {
+        mission.sinceTouch += dt;
+        if (mission.sinceTouch > 0.22) this.crumbleMission();
+      }
       // Re-sample supporting surface AFTER step & block collisions so the ball never sinks below the floor
       const postSurfaceY = Math.max(0, this.world.surfaceBelow(bp.x, bp.y, bp.z));
       const minBallY = postSurfaceY + BALL_RADIUS;
@@ -1246,9 +1812,11 @@ export class BlocksMode implements GameMode {
       this.camGoal.lerpVectors(this.shotTeeCamPos, this.chaseCamGoal, followBlend);
       this.camGoal.y += Math.sin(followBlend * Math.PI) * 1.6;
       this.desiredLook.set(bp.x, Math.max(ground + 0.8, bp.y), bp.z).lerp(this.chaseLook, followBlend);
-      this.camera.position.lerp(this.camGoal, 1 - Math.exp(-3.8 * dt));
-      this.lookTarget.lerp(this.desiredLook, 1 - Math.exp(-6.5 * dt));
-      this.camera.lookAt(this.lookTarget);
+      if (!this.collapseCam) {
+        this.camera.position.lerp(this.camGoal, 1 - Math.exp(-3.8 * dt));
+        this.lookTarget.lerp(this.desiredLook, 1 - Math.exp(-6.5 * dt));
+        this.camera.lookAt(this.lookTarget);
+      }
 
       const outOfWorld =
         bp.x < this.world.minX - 2 ||
@@ -1271,6 +1839,10 @@ export class BlocksMode implements GameMode {
         this.lastBallPos.set(restX, restY, restZ);
         this.ball.position.set(restX, restY, restZ);
 
+        // a ball that rolled in at the door and lies inside the building has hit it: from the inside
+        this.noteMissionBallInside(restX, restY, restZ);
+        // a ball that touched the building and stopped before the wall had crumbled: it crumbles now
+        this.crumbleMission();
         this.ballState = null;
         this.phase = "settle";
         this.settleTimer = 0;
@@ -1299,16 +1871,19 @@ export class BlocksMode implements GameMode {
       );
       const settleBlend = this.followTracker.blend;
       this.camGoal.lerpVectors(this.shotTeeCamPos, this.settleCamGoal, settleBlend);
-      this.camera.position.lerp(this.camGoal, 1 - Math.exp(-2.4 * dt));
       this.desiredLook.set(
         this.lastBallPos.x + fwdX * 6 * settleBlend,
         baseY + 1.5,
         this.lastBallPos.z + fwdZ * 6 * settleBlend,
       );
-      this.lookTarget.lerp(this.desiredLook, 1 - Math.exp(-4.5 * dt));
-      this.camera.lookAt(this.lookTarget);
+      if (!this.collapseCam) {
+        this.camera.position.lerp(this.camGoal, 1 - Math.exp(-2.4 * dt));
+        this.lookTarget.lerp(this.desiredLook, 1 - Math.exp(-4.5 * dt));
+        this.camera.lookAt(this.lookTarget);
+      }
 
-      if (this.settleTimer >= 1.2) {
+      // the next shot waits for a building that is coming down, and for its stars
+      if (this.settleTimer >= 1.2 && !this.celebrating()) {
         this.finishSettle();
       }
     } else if (this.phase === "ready") {
@@ -1317,11 +1892,15 @@ export class BlocksMode implements GameMode {
       }
       const { camPos, lookAt } = this.computeReadyCamera();
       this.readyCamGoal.copy(camPos);
-      this.camera.position.lerp(this.readyCamGoal, 1 - Math.exp(-4.0 * dt));
-      this.lookTarget.lerp(lookAt, 1 - Math.exp(-4.5 * dt));
-      this.camera.lookAt(this.lookTarget);
+      if (!this.collapseCam) {
+        this.camera.position.lerp(this.readyCamGoal, 1 - Math.exp(-4.0 * dt));
+        this.lookTarget.lerp(lookAt, 1 - Math.exp(-4.5 * dt));
+        this.camera.lookAt(this.lookTarget);
+      }
     }
 
+    this.updateCollapseCam(realDt);
+    this.marker.update(realDt, this.clock, this.camera);
     this.fx.update(dt);
     this.atmosphere?.update(dt);
     const shakeOff = this.camShake.update(dt);
@@ -1332,27 +1911,39 @@ export class BlocksMode implements GameMode {
   }
 
   private announceShotResult(): void {
+    const m = this.mission;
+    if (m && !m.won && !m.touch && this.shotTnt === 0 && this.shotAtMission) {
+      // nothing of the building was touched: say so at once, and that nothing is lost but the ball
+      this.missionHud.callout("miss", L("MISS – slå igen!", "MISS – try again!"));
+      this.ctx.setHint(L("Miss! Slå igen på ", "Missed! Hit ") + m.lm.name + L(" – sikta på pilen.", " again – aim at the arrow."));
+      return;
+    }
+    if (m && !m.won && m.touch && this.shotDemolishedNames.length === 0) {
+      this.audio.blockHit();
+      this.ctx.setHint(L("Träff! ", "Hit! ") + m.lm.name + L(" vacklar – slå igen tills den rasar!", " is shaking – hit it again until it falls!"));
+      return;
+    }
     if (this.shotDemolishedNames.length > 0) {
       const done = this.world.demolishedCount();
       this.ctx.setHint(
         this.shotDemolishedNames.join(" & ") +
-          " raserad! (" +
+          L(" raserad! (", " smashed! (") +
           done +
-          " byggnader · " +
+          L(" byggnader · ", " buildings · ") +
           this.shotSolids +
-          " block)",
+          L(" block)", " blocks)"),
       );
     } else if (this.shotTnt > 0) {
       this.audio.collapse();
       this.ctx.setHint(
-        "TNT-KEDJEREAKTION! " +
+        L("TNT-KEDJEREAKTION! ", "TNT CHAIN REACTION! ") +
           this.shotSolids +
           L(" block sprängda", " blocks blasted") +
           (this.shotCollapsed > 6 ? " + " + this.shotCollapsed + L(" föll ihop!", " collapsed!") : "!"),
       );
     } else if (this.shotFluid > 30) {
       this.audio.cheer();
-      const fluidName = this.world.theme.id === "lavaborg" ? "LAVAN" : "HAVET";
+      const fluidName = this.world.theme.id === "lavaborg" ? L("LAVAN", "THE LAVA") : L("HAVET", "THE SEA");
       this.ctx.setHint(fluidName + L(" DELAR SIG! ", " SPLITS! ") + this.shotSolids + L(" block sprängda!", " blocks blasted!"));
     } else if (this.shotCollapsed >= 10) {
       this.audio.collapse();
@@ -1369,27 +1960,55 @@ export class BlocksMode implements GameMode {
     this.clearAimMarker();
 
     if (this.playMode === "open") {
+      const fromX = this.liePos.x;
+      const fromZ = this.liePos.z;
       const safe = this.world.findSafeLie(this.lastBallPos.x, this.lastBallPos.z);
       this.liePos.set(safe.x, safe.y, safe.z);
       this.world.streamAround(safe.x, safe.z, 12);
-      const nearest = this.world.nearestIntactLandmark(safe.x, safe.z);
-      if (nearest) {
-        this.aimYaw = Math.atan2(nearest.landmark.x - safe.x, -(nearest.landmark.z - safe.z));
+
+      // the mission: won (the next building is the next one), or a ball spent on it (a star may fall)
+      let won = false;
+      const played = this.mission;
+      if (played?.won) {
+        won = true;
+        this.mission = null;
+      } else if (played) {
+        played.spent = played.shots;
+      }
+      if (!this.mission) this.startMission(false);
+
+      let stoodOff = false;
+      if (this.mission) {
+        this.refreshMissionShape();
+        // (a shot the player aimed somewhere else is a walk in the world: its ball is played where it lies)
+        const out = this.standOffLie(safe.x, safe.z, fromX, fromZ, this.mission === played && this.shotAtMission);
+        if (out) {
+          stoodOff = true;
+          this.liePos.set(out.x, out.y, out.z);
+          this.world.streamAround(out.x, out.z, 12);
+        }
+      }
+      const nearest = this.world.nearestIntactLandmark(this.liePos.x, this.liePos.z);
+      if (!this.mission && nearest) {
+        this.aimYaw = Math.atan2(nearest.landmark.x - this.liePos.x, -(nearest.landmark.z - this.liePos.z));
       }
       this.placeBallAtLie(false);
+      if (this.mission) {
+        this.refreshMissionShape();
+        this.aimAtMission();
+      }
 
-      const done = this.world.demolishedCount();
-      if (this.shotsOnStructure > 0 && this.shotsOnStructure % 8 === 0) {
+      if (won && this.missionsDone % 3 === 0) {
         this.phase = "milestone";
         this.audio.cheer();
         this.ctx.showResults(
           true,
           this.world.theme.name +
-            " · Raserade byggnader: " +
-            done +
             " · " +
-            this.destroyedCount +
-            " block · " +
+            this.missionsDone +
+            L(" byggnader raserade · ", " buildings smashed · ") +
+            this.missionStars +
+            L(" stjärnor · ", " stars · ") +
             this.score +
             " p",
         );
@@ -1410,9 +2029,18 @@ export class BlocksMode implements GameMode {
       }
 
       this.phase = "ready";
+      if (this.mission) {
+        if (stoodOff) {
+          this.ctx.setHint(L("Bollen läggs en bit ut från ", "The ball is set down a little way from ") + this.mission.lm.name + L(" – slå igen!", " – swing again!"));
+        } else if (won) {
+          this.ctx.setHint(this.missionHint());
+        }
+        // (after a miss or a hit the line the shot left stays: it says what happened)
+        return;
+      }
       const targetStr = nearest
         ? nearest.landmark.name + " · " + Math.round(nearest.distance) + " m"
-        : "Utforska vidare!";
+        : L("Utforska vidare!", "Explore on!");
       this.ctx.setHint(
         (safe.nudged ? L("Bollen lades på fast mark! ", "Ball placed on solid ground! ") : L("Slå vidare härifrån! ", "Play on from here! ")) + targetStr,
       );
@@ -1427,11 +2055,11 @@ export class BlocksMode implements GameMode {
       this.ctx.showResults(
         true,
         this.world.theme.name +
-          " riven: " +
+          L(" riven: ", " torn down: ") +
           Math.round(ratio * 100) +
           "% · " +
           this.destroyedCount +
-          " block · " +
+          L(" block · ", " blocks · ") +
           this.score +
           " p",
       );
@@ -1458,8 +2086,14 @@ export class BlocksMode implements GameMode {
       d.y += d.vy * dt;
       d.z += d.vz * dt;
       d.life -= dt;
-      if (d.y < 0.35) {
-        d.y = 0.35;
+      // it lands on the ground it is over, not on the sea floor far under the hills
+      d.floorAge += dt;
+      if (d.floorAge > 0.2) {
+        d.floorAge = 0;
+        d.floor = this.world.groundHeight(d.x, d.z) + 0.3;
+      }
+      if (d.y < d.floor) {
+        d.y = d.floor;
         d.vy *= -0.28;
         d.vx *= 0.7;
         d.vz *= 0.7;
@@ -1553,6 +2187,8 @@ export class BlocksMode implements GameMode {
     this.backdrop?.dispose();
     this.stopVillage();
     this.aaaHandle.dispose();
+    this.missionHud.dispose();
+    this.marker.dispose();
     this.hud.dispose();
     this.trail.dispose();
     if (this.rangeProps) {

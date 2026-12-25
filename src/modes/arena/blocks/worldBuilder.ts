@@ -14,6 +14,7 @@ import {
   type WorldId,
   type WorldTheme,
 } from "./worlds";
+import { DEMOLISH_AT, type LandmarkKind } from "./missions";
 
 export type VoxelHit = {
   ix: number;
@@ -44,6 +45,24 @@ export type LandmarkInfo = {
   initialBlocks: number;
   remainingBlocks: number;
   demolished: boolean;
+  /** What kind of building it is (the open world's landmarks; the mission card draws it). */
+  kind?: LandmarkKind;
+};
+
+/** Where a landmark stands now: its box in metres, the blocks left in it, and its dynamite. */
+export type LandmarkShape = {
+  count: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+  centerX: number;
+  centerZ: number;
+  /** From its middle to its farthest corner, over the ground. */
+  radius: number;
+  tnt: { x: number; y: number; z: number }[];
 };
 
 export type SafeLie = {
@@ -209,6 +228,16 @@ export class BlockWorld {
 
   get totalWorldSizeM(): number {
     return this.playMode === "open" ? OPEN_CHUNK_HALF * 2 * OPEN_CHUNK_WORLD : this.depth * this.voxelSize;
+  }
+
+  /** No ball is set down on land higher than this (findSafeLie). */
+  get maxLieY(): number {
+    return (this.seaLevel + 6.5) * this.voxelSize;
+  }
+
+  /** The height of the land a landmark was built on, in metres. */
+  landmarkGroundY(lm: LandmarkInfo): number {
+    return this.terrainHeight(lm.x, lm.z) * this.voxelSize;
   }
 
   get loadedChunkCount(): number {
@@ -398,7 +427,7 @@ export class BlockWorld {
       if (this.hasFluidAt(tx, tz)) return null;
       const gy = this.groundHeight(tx, tz);
       if (gy < this.voxelSize * 2) return null;
-      if (gy > (this.seaLevel + 6.5) * this.voxelSize) return null;
+      if (gy > this.maxLieY) return null;
       const n1 = this.groundHeight(tx + this.voxelSize * 1.2, tz);
       const n2 = this.groundHeight(tx - this.voxelSize * 1.2, tz);
       const n3 = this.groundHeight(tx, tz + this.voxelSize * 1.2);
@@ -430,19 +459,28 @@ export class BlockWorld {
     return { x: this.spawnX, y: fallbackY, z: this.spawnZ, nudged: true };
   }
 
-  nearestIntactLandmark(x: number, z: number): { landmark: LandmarkInfo; distance: number } | null {
+  /**
+   * @param weigh how many times farther off than it is a landmark counts in the choice (the
+   *   distance returned is the true one); left out, the nearest is the nearest.
+   */
+  nearestIntactLandmark(
+    x: number,
+    z: number,
+    weigh?: (lm: LandmarkInfo) => number,
+  ): { landmark: LandmarkInfo; distance: number } | null {
     const source: Iterable<LandmarkInfo> =
       this.playMode === "open" ? this.getLoadedLandmarks() : this.landmarks;
     let best: LandmarkInfo | null = null;
     let bestDist = Infinity;
     for (const lm of source) {
       if (lm.demolished || lm.remainingBlocks <= 0) continue;
-      const d = Math.hypot(lm.x - x, lm.z - z);
+      const d = Math.hypot(lm.x - x, lm.z - z) * (weigh ? weigh(lm) : 1);
       if (d < bestDist) {
         bestDist = d;
         best = lm;
       }
     }
+    if (best) return { landmark: best, distance: Math.hypot(best.x - x, best.z - z) };
     if (!best) {
       for (const lm of source) {
         const d = Math.hypot(lm.x - x, lm.z - z);
@@ -700,6 +738,7 @@ export class BlockWorld {
 
     // 4. Deterministic landmark for this chunk (guaranteed postcard vista near spawn + ~48% density across all 900 chunks!)
     this.maybeBuildOpenChunkLandmark(chunk);
+    this.clearNatureInLandmark(chunk);
     this.activeBuildLandmark = null;
     this.buildHomeVillage(0, this.villageCount);
 
@@ -725,6 +764,43 @@ export class BlockWorld {
     return chunk;
   }
 
+  /**
+   * The trees and spires that stand where a chunk's landmark was built are taken away: everything
+   * above the land, inside the landmark's box and a block round it, that is not the landmark's own.
+   * (A tree grew through a tower's wall, and a ball that struck it struck no tower.)
+   */
+  private clearNatureInLandmark(chunk: OpenChunk): void {
+    if (!chunk.landmarkKey) return;
+    let minLx = Infinity;
+    let maxLx = -Infinity;
+    let minLz = Infinity;
+    let maxLz = -Infinity;
+    for (let iy = 0; iy < OPEN_HEIGHT; iy++) {
+      for (let lz = 0; lz < OPEN_CHUNK_VOXELS; lz++) {
+        for (let lx = 0; lx < OPEN_CHUNK_VOXELS; lx++) {
+          if (chunk.landmarkMask[this.openLocalIndex(lx, iy, lz)] !== 1) continue;
+          if (lx < minLx) minLx = lx;
+          if (lx > maxLx) maxLx = lx;
+          if (lz < minLz) minLz = lz;
+          if (lz > maxLz) maxLz = lz;
+        }
+      }
+    }
+    if (minLx > maxLx) return;
+    const baseIx = chunk.cx * OPEN_CHUNK_VOXELS;
+    const baseIz = chunk.cz * OPEN_CHUNK_VOXELS;
+    for (let lz = Math.max(0, minLz - 1); lz <= Math.min(OPEN_CHUNK_VOXELS - 1, maxLz + 1); lz++) {
+      for (let lx = Math.max(0, minLx - 1); lx <= Math.min(OPEN_CHUNK_VOXELS - 1, maxLx + 1); lx++) {
+        const c = this.voxelCenter(baseIx + lx, 0, baseIz + lz);
+        for (let iy = this.terrainHeight(c.x, c.z); iy < OPEN_HEIGHT; iy++) {
+          const idx = this.openLocalIndex(lx, iy, lz);
+          if (chunk.landmarkMask[idx] === 1) continue;
+          if (this.isSolid(chunk.voxels[idx] as BlockId)) chunk.voxels[idx] = Block.AIR;
+        }
+      }
+    }
+  }
+
   private openChunkGroundVoxelY(chunk: OpenChunk, lx: number, lz: number): number {
     for (let iy = OPEN_HEIGHT - 1; iy >= 0; iy--) {
       if (this.isSolid(chunk.voxels[this.openLocalIndex(lx, iy, lz)] as BlockId)) return iy + 1;
@@ -748,41 +824,41 @@ export class BlockWorld {
       kind = "arch";
       baseName =
         id === "oken-pyramider"
-          ? "Sandstensporten"
+          ? L("Sandstensporten", "Sandstone Gate")
           : id === "isrike"
-            ? "Kristallporten"
+            ? L("Kristallporten", "Crystal Gate")
             : id === "lavaborg"
-              ? "Basaltporten"
-              : "Gyllene Porten";
+              ? L("Basaltporten", "Basalt Gate")
+              : L("Gyllene Porten", "Golden Gate");
     } else if (cx === 0 && cz === -2) {
       kind = id === "oken-pyramider" ? "pyramid" : "castle";
       baseName =
         id === "oken-pyramider"
-          ? "Stora Pyramiden"
+          ? L("Stora Pyramiden", "Great Pyramid")
           : id === "isrike"
-            ? "Kristallslottet"
+            ? L("Kristallslottet", "Crystal Palace")
             : id === "lavaborg"
-              ? "Obsidianborgen"
-              : "Stora Borgen";
+              ? L("Obsidianborgen", "Obsidian Castle")
+              : L("Stora Borgen", "Grand Castle");
     } else if (cx === -1 && cz === -1) {
       kind = id === "oken-pyramider" ? "obelisks" : id === "lavaborg" ? "temple" : "village";
       baseName =
         id === "oken-pyramider"
-          ? "Tvillingobeliskerna"
+          ? L("Tvillingobeliskerna", "Twin Obelisks")
           : id === "isrike"
             ? L("Snöbyn", "Snow Village")
             : id === "lavaborg"
-              ? "Eldkristall-altaret"
+              ? L("Eldkristall-altaret", "Fire Crystal Altar")
               : L("Västra Byn", "West Village");
     } else if (cx === 1 && cz === -1) {
       kind = id === "gron-borg" ? "windmill" : id === "oken-pyramider" ? "temple" : "tower";
       baseName =
         id === "oken-pyramider"
-          ? "Sfinx-templet"
+          ? L("Sfinx-templet", "Sphinx Temple")
           : id === "isrike"
             ? L("Östra Isspiran", "East Ice Spire")
             : id === "lavaborg"
-              ? "Magmatornet"
+              ? L("Magmatornet", "Magma Tower")
               : L("Väderkvarnen", "The Windmill");
     } else {
       const salt = id === "oken-pyramider" ? 13 : id === "isrike" ? 29 : id === "lavaborg" ? 47 : 3;
@@ -798,12 +874,12 @@ export class BlockWorld {
         baseName =
           compassPrefix +
           (id === "oken-pyramider"
-            ? "Oasbron"
+            ? L("Oasbron", "Oasis Bridge")
             : id === "isrike"
-              ? "Isbron"
+              ? L("Isbron", "Ice Bridge")
               : id === "lavaborg"
-                ? "Lavabron"
-                : "Stenbron");
+                ? L("Lavabron", "Lava Bridge")
+                : L("Stenbron", "Stone Bridge"));
       } else if (id === "gron-borg") {
         const pool: ("castle" | "village" | "windmill" | "tower" | "arch" | "temple" | "obelisks")[] = [
           "castle",
@@ -853,7 +929,7 @@ export class BlockWorld {
           "castle",
           "tower",
         ];
-        const names = ["Obsidianborgen", "Kristallaltaret", "Vulkanpelarna", "Magmatornet", "Basaltporten", "Lavacitadellet", "Lavautposten"];
+        const names = [L("Obsidianborgen", "Obsidian Castle"), L("Kristallaltaret", "Crystal Altar"), L("Vulkanpelarna", "Volcano Pillars"), L("Magmatornet", "Magma Tower"), L("Basaltporten", "Basalt Gate"), L("Lavacitadellet", "Lava Citadel"), L("Lavautposten", "Lava Outpost")];
         kind = pool[pick];
         baseName = compassPrefix + names[pick];
       }
@@ -879,6 +955,7 @@ export class BlockWorld {
         initialBlocks: 0,
         remainingBlocks: 0,
         demolished: false,
+        kind,
       };
       this.landmarkRegistry.set(key, lm);
     }
@@ -967,7 +1044,7 @@ export class BlockWorld {
           const lm = this.landmarkRegistry.get(chunk.landmarkKey);
           if (lm) {
             lm.remainingBlocks = Math.max(0, lm.remainingBlocks - 1);
-            if (!lm.demolished && lm.initialBlocks > 0 && lm.remainingBlocks / lm.initialBlocks <= 0.48) {
+            if (!lm.demolished && lm.initialBlocks > 0 && lm.remainingBlocks / lm.initialBlocks <= DEMOLISH_AT) {
               lm.demolished = true;
               result.newlyDemolished.push(lm);
             }
@@ -1117,7 +1194,7 @@ export class BlockWorld {
         const lm = this.landmarkRegistry.get(chunk.landmarkKey);
         if (lm) {
           lm.remainingBlocks = Math.max(0, lm.remainingBlocks - 1);
-          if (!lm.demolished && lm.initialBlocks > 0 && lm.remainingBlocks / lm.initialBlocks <= 0.48) {
+          if (!lm.demolished && lm.initialBlocks > 0 && lm.remainingBlocks / lm.initialBlocks <= DEMOLISH_AT) {
             lm.demolished = true;
             newlyDemolished.push(lm);
           }
@@ -1195,6 +1272,246 @@ export class BlockWorld {
       if (passCollapsed === 0) break;
     }
     return { collapsed, bonus };
+  }
+
+  /** The landmark a block belongs to, while the block stands. */
+  landmarkAt(ix: number, iy: number, iz: number): LandmarkInfo | null {
+    if (this.playMode === "open") {
+      if (iy < 0 || iy >= OPEN_HEIGHT) return null;
+      const { cx, cz, lx, lz } = this.openVoxelToChunk(ix, iz);
+      const chunk = this.openChunks.get(chunkKey(cx, cz));
+      if (!chunk || !chunk.landmarkKey) return null;
+      if (chunk.landmarkMask[this.openLocalIndex(lx, iy, lz)] !== 1) return null;
+      return this.landmarkRegistry.get(chunk.landmarkKey) ?? null;
+    }
+    if (!this.inBounds(ix, iy, iz)) return null;
+    const li = this.landmarkMap[this.index(ix, iy, iz)];
+    return li >= 0 ? (this.landmarks[li] ?? null) : null;
+  }
+
+  /** Every block a landmark still has. False when it cannot be told (its part of the open world is not loaded). */
+  private forEachLandmarkVoxel(
+    lm: LandmarkInfo,
+    visit: (ix: number, iy: number, iz: number, id: BlockId) => void,
+  ): boolean {
+    if (this.playMode === "open") {
+      const chunk = this.openChunks.get(lm.id);
+      if (!chunk || chunk.landmarkKey !== lm.id) return false;
+      const baseX = chunk.cx * OPEN_CHUNK_VOXELS;
+      const baseZ = chunk.cz * OPEN_CHUNK_VOXELS;
+      for (let iy = 0; iy < OPEN_HEIGHT; iy++) {
+        for (let lz = 0; lz < OPEN_CHUNK_VOXELS; lz++) {
+          for (let lx = 0; lx < OPEN_CHUNK_VOXELS; lx++) {
+            const idx = this.openLocalIndex(lx, iy, lz);
+            if (chunk.landmarkMask[idx] !== 1) continue;
+            const id = chunk.voxels[idx] as BlockId;
+            if (id === Block.AIR) continue;
+            visit(baseX + lx, iy, baseZ + lz, id);
+          }
+        }
+      }
+      return true;
+    }
+    const li = this.landmarks.indexOf(lm);
+    if (li < 0) return false;
+    for (let iy = 0; iy < this.height; iy++) {
+      for (let iz = 0; iz < this.depth; iz++) {
+        for (let ix = 0; ix < this.width; ix++) {
+          const idx = this.index(ix, iy, iz);
+          if (this.landmarkMap[idx] !== li) continue;
+          const id = this.voxels[idx] as BlockId;
+          if (id === Block.AIR) continue;
+          visit(ix, iy, iz, id);
+        }
+      }
+    }
+    return true;
+  }
+
+  /** Where a landmark stands now; null when nothing of it is left (or it is not loaded). */
+  landmarkShape(lm: LandmarkInfo): LandmarkShape | null {
+    const vs = this.voxelSize;
+    let count = 0;
+    let minIx = Infinity;
+    let maxIx = -Infinity;
+    let minIy = Infinity;
+    let maxIy = -Infinity;
+    let minIz = Infinity;
+    let maxIz = -Infinity;
+    const tnt: { x: number; y: number; z: number }[] = [];
+    const known = this.forEachLandmarkVoxel(lm, (ix, iy, iz, id) => {
+      count += 1;
+      if (ix < minIx) minIx = ix;
+      if (ix > maxIx) maxIx = ix;
+      if (iy < minIy) minIy = iy;
+      if (iy > maxIy) maxIy = iy;
+      if (iz < minIz) minIz = iz;
+      if (iz > maxIz) maxIz = iz;
+      if (id === Block.TNT) {
+        const c = this.voxelCenter(ix, iy, iz);
+        tnt.push({ x: c.x, y: c.y, z: c.z });
+      }
+    });
+    if (!known || count === 0) return null;
+    const lo = this.voxelCenter(minIx, minIy, minIz);
+    const hi = this.voxelCenter(maxIx, maxIy, maxIz);
+    const half = vs / 2;
+    const minX = lo.x - half;
+    const maxX = hi.x + half;
+    const minZ = lo.z - half;
+    const maxZ = hi.z + half;
+    return {
+      count,
+      minX,
+      maxX,
+      minY: lo.y - half,
+      maxY: hi.y + half,
+      minZ,
+      maxZ,
+      centerX: (minX + maxX) / 2,
+      centerZ: (minZ + maxZ) / 2,
+      radius: Math.hypot(maxX - minX, maxZ - minZ) / 2,
+      tnt,
+    };
+  }
+
+  /**
+   * Where to aim at a landmark from a place: where the most of it stands in the ball's way. A
+   * ball leaves the ground at a low angle, so what counts is the blocks from a metre under the
+   * player's feet to eight over them, in a stack and the stacks round it; a stack with dynamite
+   * in it or beside it counts for two blocks more, and of two alike the nearer is taken. (A gate's
+   * middle is its opening, and a ball aimed there flies through; one tall post is easily missed;
+   * a piece of dynamite left lying alone in the grass is flown over.)
+   */
+  landmarkAimPoint(
+    lm: LandmarkInfo,
+    fromX: number,
+    fromZ: number,
+    fromY: number,
+  ): { x: number; z: number; tnt: boolean } | null {
+    type Column = { ix: number; iz: number; x: number; z: number; n: number; inReach: number; tnt: boolean };
+    const columns = new Map<number, Column>();
+    const keyOf = (ix: number, iz: number) => (ix + 100000) * 262144 + (iz + 100000);
+    const known = this.forEachLandmarkVoxel(lm, (ix, iy, iz, id) => {
+      const key = keyOf(ix, iz);
+      const c = this.voxelCenter(ix, iy, iz);
+      let col = columns.get(key);
+      if (!col) {
+        col = { ix, iz, x: c.x, z: c.z, n: 0, inReach: 0, tnt: false };
+        columns.set(key, col);
+      }
+      col.n += 1;
+      if (c.y >= fromY - 1 && c.y <= fromY + 8) col.inReach += 1;
+      if (id === Block.TNT) col.tnt = true;
+    });
+    if (!known || columns.size === 0) return null;
+    let anyInReach = false;
+    for (const col of columns.values()) {
+      if (col.inReach > 0) {
+        anyInReach = true;
+        break;
+      }
+    }
+    let best: Column | null = null;
+    let bestScore = -Infinity;
+    let bestTnt = false;
+    for (const col of columns.values()) {
+      // (a building wholly above or below the ball's way: aim at the most of it there is)
+      let mass = anyInReach ? col.inReach : col.n;
+      let tnt = col.tnt;
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dz === 0) continue;
+          const beside = columns.get(keyOf(col.ix + dx, col.iz + dz));
+          if (!beside) continue;
+          mass += (anyInReach ? beside.inReach : beside.n) * 0.5;
+          if (beside.tnt && (dx === 0 || dz === 0)) tnt = true;
+        }
+      }
+      const withTnt = tnt && mass >= 4;
+      const score = mass + (withTnt ? 2 : 0) - Math.hypot(col.x - fromX, col.z - fromZ) / (12 * this.voxelSize);
+      if (score > bestScore) {
+        bestScore = score;
+        best = col;
+        bestTnt = withTnt;
+      }
+    }
+    return best ? { x: best.x, z: best.z, tnt: bestTnt } : null;
+  }
+
+  /**
+   * A landmark crumbles round a point: the `count` blocks of it nearest the point go, counted
+   * over the ground far more than up and down, so that a slice of the wall comes away from top to
+   * bottom and what is left still stands as tall as it did (a building worn down from the top is
+   * a low heap that the next ball flies over). Its dynamite is left where it is. Then what the
+   * blocks held up goes too.
+   */
+  crumbleLandmark(
+    lm: LandmarkInfo,
+    x: number,
+    y: number,
+    z: number,
+    count: number,
+    hits: VoxelHit[],
+    newlyDemolished: LandmarkInfo[],
+  ): { removed: number; bonus: number } {
+    const near: { ix: number; iy: number; iz: number; d2: number }[] = [];
+    const known = this.forEachLandmarkVoxel(lm, (ix, iy, iz, id) => {
+      if (id === Block.TNT) return;
+      const c = this.voxelCenter(ix, iy, iz);
+      const dx = c.x - x;
+      const dy = c.y - y;
+      const dz = c.z - z;
+      near.push({ ix, iy, iz, d2: dx * dx + dz * dz + dy * dy * 0.1 });
+    });
+    let removed = 0;
+    let bonus = 0;
+    if (!known || count <= 0 || near.length === 0) return { removed, bonus };
+    near.sort((a, b) => a.d2 - b.d2);
+    let minIx = Infinity;
+    let maxIx = -Infinity;
+    let minIz = Infinity;
+    let maxIz = -Infinity;
+    let minIy = this.height - 1;
+    for (let i = 0; i < near.length && removed < count; i++) {
+      const v = near[i];
+      const rem = this.removeSingleVoxel(v.ix, v.iy, v.iz, hits, newlyDemolished, true);
+      if (!rem.removed) continue;
+      removed += 1;
+      if (rem.bonus) bonus += 1;
+      if (v.ix < minIx) minIx = v.ix;
+      if (v.ix > maxIx) maxIx = v.ix;
+      if (v.iz < minIz) minIz = v.iz;
+      if (v.iz > maxIz) maxIz = v.iz;
+      if (v.iy < minIy) minIy = v.iy;
+    }
+    if (removed > 0) {
+      const fell = this.collapseUnsupportedAround(minIx, maxIx, minIy, minIz, maxIz, hits, newlyDemolished);
+      removed += fell.collapsed;
+      bonus += fell.bonus;
+    }
+    return { removed, bonus };
+  }
+
+  /**
+   * The top `layers` layers of a landmark fall. Returns how many blocks went: 0 when nothing of
+   * it is left to fall (or its part of the open world is not loaded).
+   */
+  collapseLandmarkTop(lm: LandmarkInfo, layers: number, hits: VoxelHit[]): number {
+    let top = -1;
+    const all: { ix: number; iy: number; iz: number }[] = [];
+    const known = this.forEachLandmarkVoxel(lm, (ix, iy, iz) => {
+      all.push({ ix, iy, iz });
+      if (iy > top) top = iy;
+    });
+    if (!known || all.length === 0) return 0;
+    const scratch: LandmarkInfo[] = [];
+    let removed = 0;
+    for (const v of all) {
+      if (v.iy <= top - layers) continue;
+      if (this.removeSingleVoxel(v.ix, v.iy, v.iz, hits, scratch, true).removed) removed += 1;
+    }
+    return removed;
   }
 
   /** Massive TNT detonation with cascading chain reactions to nearby TNT blocks. */
@@ -1495,7 +1812,7 @@ export class BlockWorld {
     const lm = this.landmarks[lmIdx];
     if (!lm) return;
     lm.remainingBlocks = Math.max(0, lm.remainingBlocks - 1);
-    if (!lm.demolished && lm.initialBlocks > 0 && lm.remainingBlocks / lm.initialBlocks <= 0.48) {
+    if (!lm.demolished && lm.initialBlocks > 0 && lm.remainingBlocks / lm.initialBlocks <= DEMOLISH_AT) {
       lm.demolished = true;
       newlyDemolished.push(lm);
     }
@@ -1771,6 +2088,8 @@ export class BlockWorld {
 
   private groundVoxelY(wx: number, wz: number): number {
     const { ix, iz } = this.worldToVoxel(wx, 0, wz);
+    // a landmark stands on the land: not on the crown of a tree that grows where it is built
+    if (this.playMode === "open" && this.activeBuildLandmark) return this.terrainHeight(wx, wz);
     if (this.playMode === "open" && this.activeBuildChunk) {
       const lx = ix - this.activeBuildChunk.cx * OPEN_CHUNK_VOXELS;
       const lz = iz - this.activeBuildChunk.cz * OPEN_CHUNK_VOXELS;

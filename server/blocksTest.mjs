@@ -18,6 +18,7 @@ const audio = {
   cheer: noop,
   collapse: noop,
   blockHit: noop,
+  sparkle: noop,
 };
 
 let lastChoice = null;

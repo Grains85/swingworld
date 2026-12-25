@@ -242,9 +242,15 @@ export class BlocksHud {
     if (this.aimBadgeEl) {
       this.aimBadgeEl.textContent =
         compass.aimDistanceM !== null
-          ? "Sikte: " + Math.round(compass.aimDistanceM) + " m · Klicka: sikta · Shift+klick: testslag"
-          : "Klicka: sikta · Shift+klick: testslag";
+          ? L("Sikte: ", "Aim: ") + Math.round(compass.aimDistanceM) + L(" m · Klicka: sikta · Shift+klick: testslag", " m · Click: aim · Shift+click: test shot")
+          : L("Klicka: sikta · Shift+klick: testslag", "Click: aim · Shift+click: test shot");
     }
+  }
+
+  /** Sets an element of another's making (the mission card) into the column, above the line of help. */
+  attach(node: HTMLElement | null): void {
+    if (!node || !this.root) return;
+    this.root.insertBefore(node, this.aimBadgeEl);
   }
 
   dispose(): void {
