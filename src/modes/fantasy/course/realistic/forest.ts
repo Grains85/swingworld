@@ -940,7 +940,11 @@ export function buildRealisticForest(instances: ForestInstance[]): RealisticFore
           vg.fade[i] = 1;
           continue;
         }
-        const sizeBias = (inst.scale / 3.4) * realisticView.lodScale;
+        // (A tree twice the size is not kept in its leaves twice as far off: a tall wood would stand
+        //  in full leaf cards a hundred metres round the eye. Past its ordinary size a tree gains
+        //  six tenths of the distance: measured among the 30 m trees of Höstparken, see below.)
+        const sized = def.impostor && inst.scale > 1 ? 1 + (inst.scale - 1) * 0.6 : inst.scale;
+        const sizeBias = (sized / 3.4) * realisticView.lodScale;
         const t0 = def.lodDist[0] * sizeBias;
         const t1 = def.lodDist[1] * sizeBias * reach;
         const cur = vg.lod[i];
