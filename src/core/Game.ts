@@ -647,7 +647,9 @@ export class Game {
     this.overlay.setShotData?.(event);
     const shownBefore = this.overlay.statsShown ?? 0;
     this.overlay.notePartyShot?.();
-    this.mode?.onShot(deliveredShot);
+    // The range and Bullseye play the measured swing, so carry and total match the launch monitor.
+    const measuredRange = event.source === "hardware" && (this.mode?.id === "driving-range" || this.mode?.id === "bullseye");
+    this.mode?.onShot(measuredRange ? { ...event, rawBallSpeedMs: event.ballSpeedMs } : deliveredShot);
     this.overlay.partyShotDelivered?.();
     // (after the game has taken the swing: a score it shows in that moment still belongs to the swing before)
     this.noteSwingPlayed(seat, event);

@@ -1,0 +1,8 @@
+ProTeeConnector.dll comes from the public ProTee VX Open SDK
+(https://download.protee-united.com/proteelink/ProTeeLinkSDK.zip).
+
+ProTee United provides the Open SDK and ProTee Link on an "as is",
+unsupported basis. Swingworld uses the official connector so a ProTee VX
+can send shots without a GSPro license.
+
+See: https://csc.protee-united.com/hc/en-us/articles/32807169914652
