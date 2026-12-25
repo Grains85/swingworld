@@ -54,7 +54,7 @@ export class WorldMenu {
       '<div class="world-scene gs-scene" data-scene>',
       '  <div class="gs-backdrop">',
       '    <img class="gs-bg-layer active" data-bg-a alt="" draggable="false" />',
-      '    <img class="gs-bg-layer" data-bg-b alt="" draggable="false" />',
+      '    <img class="gs-bg-layer" data-bg-b alt="" draggable="false" hidden />',
       '    <div class="gs-scrim"></div>',
       '  </div>',
       '  <header class="gs-topbar">',
@@ -443,9 +443,9 @@ export class WorldMenu {
         '<div class="gs-featured-top">',
         `  <span class="gs-featured-badge">${choice.gameCount ? t("menu.gamesCount", { count: choice.gameCount }) : "GOLF"}</span>`,
         '  <div class="gs-style-chips">',
-        '    <span class="gs-style-chip">Sommar</span>',
-        '    <span class="gs-style-chip">Höst</span>',
-        '    <span class="gs-style-chip">Tecknat</span>',
+        `    <span class="gs-style-chip">${getLocale() === "en" ? "Summer" : "Sommar"}</span>`,
+        `    <span class="gs-style-chip">${getLocale() === "en" ? "Autumn" : "Höst"}</span>`,
+        `    <span class="gs-style-chip">${getLocale() === "en" ? "Cartoon" : "Tecknat"}</span>`,
         '    <span class="gs-style-chip gs-style-chip-block">Block</span>',
         '  </div>',
         '</div>',
@@ -567,6 +567,7 @@ export class WorldMenu {
         img.onerror = null;
         img.src = getFallbackArtUrl(artId);
       };
+      img.hidden = false;
       img.src = src;
     };
 

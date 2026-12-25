@@ -919,47 +919,33 @@ body.fantasy-active .sim-status {
   to { transform: scale(1.05); }
 }
 
-/* Bright, warm, airy scrim: keeps both Adult and Kids backdrops sunlit and inviting while ensuring crisp title legibility */
+/* Bright, warm, airy scrim: equal sunlit brightness in BOTH Adult and Kids modes */
 .world-menu[data-profile="adult"] .gs-bg-layer {
-  filter: brightness(1.16) saturate(1.06);
+  filter: brightness(1.14) saturate(1.06);
 }
 .world-menu[data-profile="kids"] .gs-bg-layer {
-  filter: brightness(1.04) saturate(1.08);
+  filter: brightness(1.05) saturate(1.08);
 }
-.gs-scrim {
+.gs-scrim,
+.world-menu[data-profile="kids"] .gs-scrim,
+.world-menu[data-profile="adult"] .gs-scrim {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
   background:
     radial-gradient(
-      ellipse 46% 34% at 16% 18%,
-      rgba(18, 24, 34, 0.36) 0%,
-      rgba(18, 24, 34, 0.12) 58%,
+      ellipse 46% 32% at 15% 17%,
+      rgba(14, 22, 34, 0.28) 0%,
+      rgba(14, 22, 34, 0.09) 58%,
       transparent 100%
     ),
     linear-gradient(
       180deg,
-      rgba(16, 22, 32, 0.18) 0%,
-      rgba(16, 22, 32, 0.0) 24%,
-      rgba(16, 22, 32, 0.06) 66%,
-      rgba(14, 20, 28, 0.42) 100%
-    );
-}
-.world-menu[data-profile="kids"] .gs-scrim {
-  background:
-    radial-gradient(
-      ellipse 46% 34% at 16% 18%,
-      rgba(16, 26, 40, 0.32) 0%,
-      rgba(16, 26, 40, 0.10) 58%,
-      transparent 100%
-    ),
-    linear-gradient(
-      180deg,
-      rgba(14, 24, 38, 0.14) 0%,
-      rgba(14, 24, 38, 0.0) 24%,
-      rgba(14, 24, 38, 0.05) 66%,
-      rgba(12, 22, 34, 0.36) 100%
+      rgba(14, 22, 34, 0.12) 0%,
+      rgba(14, 22, 34, 0.0) 24%,
+      rgba(14, 22, 34, 0.04) 68%,
+      rgba(12, 20, 30, 0.34) 100%
     );
 }
 
@@ -1550,26 +1536,21 @@ body.fantasy-active .sim-status {
   height: 100%;
   object-fit: cover;
   object-position: center 42%;
-  filter: saturate(1.06) brightness(1.08);
+  filter: saturate(1.08) brightness(1.14);
   transform: scale(1.02);
 }
 
-.gsp-bg-scrim {
+.gsp-bg-scrim,
+.gspro-selector[data-profile="kids"] .gsp-bg-scrim {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 74% 64% at 60% 24%, rgba(10, 34, 46, 0.34) 0%, rgba(8, 26, 36, 0.60) 74%, rgba(6, 20, 28, 0.72) 100%),
-    linear-gradient(180deg, rgba(8, 26, 38, 0.42) 0%, rgba(8, 26, 38, 0.36) 50%, rgba(6, 20, 30, 0.62) 100%);
+    radial-gradient(ellipse 76% 66% at 60% 24%, rgba(10, 32, 46, 0.18) 0%, rgba(8, 26, 38, 0.38) 74%, rgba(6, 20, 30, 0.50) 100%),
+    linear-gradient(180deg, rgba(8, 26, 38, 0.28) 0%, rgba(8, 26, 38, 0.22) 50%, rgba(6, 20, 30, 0.44) 100%);
 }
 
 .gspro-selector[data-profile="kids"] .gsp-bg-img {
   filter: saturate(1.12) brightness(1.06);
-}
-
-.gspro-selector[data-profile="kids"] .gsp-bg-scrim {
-  background:
-    radial-gradient(ellipse 74% 64% at 60% 24%, rgba(12, 36, 50, 0.30) 0%, rgba(8, 26, 38, 0.54) 74%, rgba(6, 20, 30, 0.66) 100%),
-    linear-gradient(180deg, rgba(10, 28, 42, 0.38) 0%, rgba(10, 28, 42, 0.32) 50%, rgba(8, 22, 34, 0.56) 100%);
 }
 
 .gspro-selector > .gsp-topbar,
@@ -3537,4 +3518,50 @@ body[data-profile="kids"] .gs-card:hover {
 body[data-profile="kids"] .gsp-thumb-badge {
   background: rgba(15, 23, 42, 0.72);
   border: 1px solid rgba(253, 224, 71, 0.42);
+}
+
+/* ── Batch 1 UX Polish: Kicker contrast, Select Course LM clearance & 1280x720 fit ── */
+.gs-section-kicker {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(10, 20, 32, 0.54);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+body[data-profile="adult"] .gs-card-art,
+body[data-profile="adult"] .gsp-thumb-img,
+body[data-profile="adult"] .gsp-detail-hero img {
+  filter: brightness(1.06) saturate(1.05);
+}
+/* Keep Launch Monitor badge clear of Select Course right map & Options drawer */
+body:has(.gspro-selector:not(.hidden)) .sim-status {
+  left: 24px !important;
+  right: auto !important;
+  bottom: 14px !important;
+}
+body:has(.gspro-selector:not(.hidden)) .sim-popover {
+  left: 0 !important;
+  right: auto !important;
+}
+.gsp-options-scroll {
+  padding: 18px 24px 64px !important;
+}
+/* Clean 1280x720 menu geometry */
+@media (max-width: 1366px), (max-height: 780px) {
+  .gs-hero {
+    top: 74px;
+  }
+  .gs-hero-title {
+    font-size: clamp(2.1rem, 3.6vw, 3.2rem);
+  }
+  .gs-cards.gs-cards-home {
+    grid-template-columns: minmax(340px, 0.92fr) minmax(560px, 1.65fr);
+    gap: 18px;
+  }
+  .gs-cards.gs-cards-home .gs-card-featured {
+    min-height: 330px;
+  }
 }

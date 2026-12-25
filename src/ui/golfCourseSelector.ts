@@ -179,7 +179,7 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
 
 const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
   { key: "all", sv: "ALLA", en: "ALL" },
-  { key: "real", sv: "🌍 VERKLIGA", en: "🌍 REAL" },
+  { key: "real", sv: "VERKLIGA", en: "REAL" },
   { key: "realistic", sv: "REALISTISK", en: "REALISTIC" },
   { key: "robot", sv: "ROBOT", en: "ROBOT" },
   { key: "voxel", sv: "VOXEL", en: "VOXEL" },
