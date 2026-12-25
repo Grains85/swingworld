@@ -15,7 +15,7 @@ import { L, getLocale, setLocale } from "../../../i18n/index";
 import { realisticView } from "./realistic/viewState";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
-import { getProfileForgiveness } from "../../../core/playerProfile";
+import { getProfileForgiveness, isKidsMode } from "../../../core/playerProfile";
 import { getRoundSetup, playerAssistLevel, playerName, playerTeeChoice, resolveTee, strokeCapOverPar } from "./roundSetup";
 import { TEE_INFO, type TeeId, type TeeSpot } from "./courseTees";
 import { applyAssistToLaunch, assistProfile, getBallDynamics, GRAVITY_SCALE, onBallDynamicsChange, setBallDynamics, steerTowardsPin, type AssistProfile, type BallDynamics } from "./ballDynamics";
@@ -1888,11 +1888,13 @@ export class FantasyCourseMode implements GameMode {
 
   /** A round is under way once a shot has been played, until the last hole is finished. */
   /**
-   * The trees a shot can meet: none on the family rules (a child's ball flies through the wood), and
-   * the dice seeded from the shot itself, so that trying a shot out and playing it end the same.
+   * The trees a shot can meet, and the hole's set pieces (holeSetPieces.ts): none on the family rules
+   * nor in the children's profile (Barn), whatever a player's level: a child's ball flies through the
+   * wood, the giant trunks, the walls and the gates. Otherwise the dice are seeded from the shot
+   * itself, so that trying a shot out and playing it end the same.
    */
   private treesFor(pos: { x: number; y: number; z: number }, vel: { x: number; y: number; z: number }, spin: { x: number; y: number; z: number }, assist: AssistProfile): TreeShot | null {
-    if (!this.treeField || this.treeField.count === 0 || assist.kidsRules) return null;
+    if (!this.treeField || this.treeField.count === 0 || assist.kidsRules || isKidsMode()) return null;
     return newTreeShot(treeShotSeed(pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, spin.x, spin.y, spin.z));
   }
 
