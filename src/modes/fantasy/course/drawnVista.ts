@@ -14,12 +14,22 @@ import type { VisualStyle } from "./golfLaunchOptions";
  *    (public/assets/vistas/painted, made by scripts/paint-vistas.py). The pictures that are
  *    paintings already (the castle, the galleon, the candy mountains) are shown as they are.
  *  - Block shows scenery that is itself built of blocks, on every course: in that look a course is
- *    the same green block world whichever course it is.
+ *    the same green block world whichever course it is. Most stand before the wooded lake
+ *    (block-forest.webp: arenas/blocks-forest.webp cut so that its shoreline is where the others
+ *    have theirs, and without its sun, which stood four times round the horizon).
  *
  * In both, the picture also stands in the air the course stands in. The drawn looks fade the far
  * end of a hole into a pale haze, and the picture behind it had none: the last trees of a long hole
  * stood as white cut-outs against full colour. The picture is paled with that same haze, most at
  * the horizon where the hole meets it and less above, so that it lies behind the hole.
+ *
+ * A photograph is also taken from among near things: a maple, a barn, a cypress on the shore, which
+ * round a golf hole stood the height of a hill. The painted copies are shown lower (heightForLook),
+ * so that their hills are hills. Where the near things filled the sides of the picture (Höstparken's
+ * maples, Pebble Beach's cypress) and stood as twins where the picture meets its mirror image, the
+ * painted copy is of the far scenery between them only, and stands more times round the horizon
+ * (TURNS) to keep its proportions. The clubhouse at St Andrews and the barns of Hästgolf are kept:
+ * they are the place.
  *
  * Realistic shows the pictures as they are, and so does a course that has one look only (the Block
  * Worlds, Jätteträdgården): its pictures were made for that look.
@@ -31,7 +41,22 @@ const PAINTED = new Set([
   "st-andrews", "links-dunes", "links-fields", "horse-golf",
 ]);
 
-const BUILT_OF_BLOCKS = /\/(blocks-[a-z-]+|galekin-minecraft|sky-islands|ocean-cliff|mesa|cave)\.webp$/;
+/**
+ * How many times a picture stands round the horizon, each the mirror image of the one beside it:
+ * four for a whole picture, more for a painted copy that is a part of its photograph's width
+ * (FAR in scripts/paint-vistas.py), in proportion.
+ */
+const TURNS: Record<string, number> = {
+  "/assets/vistas/painted/autumn-ridge.webp": 8,
+  "/assets/vistas/painted/pebble-beach.webp": 8,
+};
+
+/** See TURNS. Always even: the picture has to meet itself where the circle closes. */
+export function turnsForVista(shown: string): number {
+  return TURNS[shown] ?? 4;
+}
+
+const BUILT_OF_BLOCKS = /\/(blocks-[a-z-]+|block-forest|galekin-minecraft|sky-islands|ocean-cliff|mesa|cave)\.webp$/;
 
 function isPainted(url: string): boolean {
   return url.startsWith("/assets/vistas/painted/");
@@ -51,7 +76,11 @@ export function vistaForLook(
     if (at.course === "pirate-island" || at.coastal) return "/assets/vistas/ocean-cliff.webp";
     if (at.course === "space-hop" || at.course === "candy-land") return "/assets/vistas/sky-islands.webp";
     if (at.course === "dino-safari") return "/assets/vistas/mesa.webp";
-    return "/assets/vistas/galekin-minecraft.webp";
+    // the castle and its town where the course has one of its own; the wooded lake elsewhere
+    if (at.course === "magic-golf" || at.course === "pvz-golf" || at.course === "st-andrews") {
+      return "/assets/vistas/galekin-minecraft.webp";
+    }
+    return "/assets/vistas/block-forest.webp";
   }
   return url;
 }
@@ -77,6 +106,15 @@ export function hazeForLook(
   if (look === "block") return [0, 0.3 + 0.45 * f];
   // A painted photograph has near trees in it the height of a hill: paled all over, they stand far off.
   return isPainted(shown) ? [0.08 + 0.12 * f, 0.45 + 0.46 * f] : [0, 0.25 + 0.42 * f];
+}
+
+/**
+ * How tall the picture `shown` stands: the scale of the horizon cylinder's height (1 is 480 m of
+ * picture at 600 m, its shoreline at the eye's height whatever the scale).
+ */
+export function heightForLook(shown: string, look: VisualStyle): number {
+  if (look === "realistic") return 0.62;
+  return isPainted(shown) ? 0.64 : 0.85;
 }
 
 /**

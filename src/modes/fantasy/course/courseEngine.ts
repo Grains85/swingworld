@@ -22,7 +22,7 @@ import { launchFromShot, type LaunchSource } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
 import { createSkyDome } from "../../../render/sky";
 import { createHorizonCylinder, loadArenaTexture } from "../../arena/proArenaAssets";
-import { hazedVista, hazeForLook, vistaForLook, type VistaHaze } from "./drawnVista";
+import { hazedVista, hazeForLook, heightForLook, turnsForVista, vistaForLook, type VistaHaze } from "./drawnVista";
 import { createRealGolfBall, fitGolfBallToView } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
@@ -148,6 +148,9 @@ export class FantasyCourseMode implements GameMode {
   private visualStyle: VisualStyle;
   private readonly horizonPanorama: THREE.Mesh;
   private readonly vistaHaze: VistaHaze;
+  /** Which way the far scenery is turned on this hole: the side of the picture shown, and where the hole points. */
+  private vistaSide = 1;
+  private vistaAim = 0;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly ballMesh: THREE.Mesh;
   private readonly trailLine: THREE.Line;
@@ -694,10 +697,11 @@ export class FantasyCourseMode implements GameMode {
     const midZ = (hole.teePos[1] + hole.greenPos[1]) * 0.5;
     this.positionSunForVisualStyle(midX, midZ, hole.greenElevation);
     // Fix the view to the hole, never to the player's subsequent changes of aim.
-    this.showVista();
     const bearing = Math.atan2(hole.greenPos[0] - hole.teePos[0], hole.teePos[1] - hole.greenPos[1]);
     const mirror = this.field.layout.terrain === "coastal-left" || (!hole.coastal && idx % 3 === 1);
-    this.horizonPanorama.rotation.y = (mirror ? -1 : 1) * Math.PI / 4 - bearing + 0.20 * Math.sin(idx * 2.4);
+    this.vistaSide = mirror ? -1 : 1;
+    this.vistaAim = -bearing + 0.20 * Math.sin(idx * 2.4);
+    this.showVista();
     this.skyDome.position.set(midX, 0, midZ);
     this.realisticSky.mesh.position.set(midX, 0, midZ);
 
@@ -758,7 +762,7 @@ export class FantasyCourseMode implements GameMode {
     const at = { course: this.cfg.id, coastal: !!this.field.hole.coastal };
     const picture = (look: VisualStyle) => {
       const url = vistaForLook(this.holeVista(), look, at);
-      const map = loadArenaTexture(url, { repeatX: 4, flipX: true });
+      const map = loadArenaTexture(url, { repeatX: turnsForVista(url), flipX: true });
       if (map) {
         map.wrapS = THREE.MirroredRepeatWrapping;
         map.wrapT = THREE.ClampToEdgeWrapping;
@@ -770,6 +774,9 @@ export class FantasyCourseMode implements GameMode {
     if (!oneLook) for (const look of ["cartoon", "block", "realistic"] as const) if (look !== this.visualStyle) picture(look);
     const shown = picture(this.visualStyle);
     vista.map = shown.map;
+    this.horizonPanorama.scale.y = heightForLook(shown.url, this.visualStyle);
+    // the middle of a picture (or of its mirror image) lies down the hole
+    this.horizonPanorama.rotation.y = this.vistaSide * Math.PI / turnsForVista(shown.url) + this.vistaAim;
     // how far the end of the hole is itself faded into the haze: the picture stands behind that
     const fog = this.scene.fog;
     const farEnd = fog instanceof THREE.Fog ? (this.field.hole.distanceM - fog.near) / Math.max(1, fog.far - fog.near) : 0;
