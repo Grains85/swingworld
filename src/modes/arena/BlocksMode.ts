@@ -2379,8 +2379,19 @@ export class BlocksMode implements GameMode {
     if (wallCount > 0) this.wallMesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** The sky's light and the glow are the world's own: snow and sand throw back far more light than grass. */
+  private gradeForTheme(): void {
+    const theme = this.world.theme;
+    this.scene.environmentIntensity = theme.envIntensity;
+    const post = this.scene.userData.__aaaPost as { bloomThreshold: number; bloomStrength: number } | undefined;
+    if (post && post.bloomThreshold !== theme.bloomThreshold) {
+      this.scene.userData.__aaaPost = { ...post, bloomThreshold: theme.bloomThreshold, bloomStrength: theme.bloomStrength };
+    }
+  }
+
   render(renderer: THREE.WebGLRenderer): void {
     this.aaaHandle.ensure(renderer);
+    this.gradeForTheme();
     // Cover the viewport without stretching. Four mirrored panels meet at the yaw seam.
     const texture = this.backdrop;
     if (texture?.image?.width) {

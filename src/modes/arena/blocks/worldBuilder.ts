@@ -8,6 +8,7 @@ import {
   createBlockMaterials,
   getWorldTheme,
   hash2,
+  tintBlockMaterials,
   type BlockId,
   type BlockMaterialPalette,
   type PlayMode,
@@ -189,6 +190,10 @@ function fbm(x: number, z: number): number {
     smoothNoise(x * 4.3, z * 4.3) * 0.17
   );
 }
+
+/** How much of a lava lake makes lava, and how much its shore (see lavaLake). */
+const LAKE_EDGE = 0.5;
+const LAKE_SHORE = 0.44;
 
 function chunkKey(cx: number, cz: number): string {
   return cx + "," + cz;
@@ -567,6 +572,7 @@ export class BlockWorld {
   generate(worldId: WorldId = this.theme.id, playMode: PlayMode = this.playMode): void {
     this.theme = getWorldTheme(worldId);
     this.playMode = playMode;
+    tintBlockMaterials(this.palette, this.theme);
     this.clearAllChunks();
     this.destroyedDiffs.clear();
     this.landmarkRegistry.clear();
@@ -710,7 +716,7 @@ export class BlockWorld {
               else if (iy >= h - 3) id = Block.ICE;
               else id = Block.STONE;
             } else if (themeId === "lavaborg") {
-              if (iy === h - 1) id = shore ? Block.OBSIDIAN : iy >= this.seaLevel + 3 ? Block.OBSIDIAN : Block.STONE;
+              if (iy === h - 1) id = shore ? Block.OBSIDIAN : this.lavaVein(c.x, c.z) ? Block.MAGMA : iy >= this.seaLevel + 3 ? Block.OBSIDIAN : Block.STONE;
               else if (iy >= h - 2) id = Block.STONE;
               else id = Block.OBSIDIAN;
             } else {
@@ -2226,7 +2232,10 @@ export class BlockWorld {
     // Winding river network across the 1,440m open world
     const river1 = Math.sin(wx * 0.018) * 38 + Math.cos(wz * 0.012) * 24;
     const river2 = Math.sin(wz * 0.016 + 2.1) * 42;
-    return Math.abs(wz - river1) < 8.5 || Math.abs(wx - river2 - 90) < 7.5;
+    const lava = this.theme.id === "lavaborg";
+    const wider = lava ? 2.5 : 0;
+    if (Math.abs(wz - river1) < 8.5 + wider || Math.abs(wx - river2 - 90) < 7.5 + wider) return true;
+    return lava && this.lavaLake(wx, wz) > LAKE_EDGE;
   }
 
   private nearFluid(wx: number, wz: number): boolean {
@@ -2238,7 +2247,30 @@ export class BlockWorld {
     }
     const river1 = Math.sin(wx * 0.018) * 38 + Math.cos(wz * 0.012) * 24;
     const river2 = Math.sin(wz * 0.016 + 2.1) * 42;
-    return Math.abs(wz - river1) < 13 || Math.abs(wx - river2 - 90) < 12;
+    const lava = this.theme.id === "lavaborg";
+    const wider = lava ? 2.5 : 0;
+    if (Math.abs(wz - river1) < 13 + wider || Math.abs(wx - river2 - 90) < 12 + wider) return true;
+    return lava && this.lavaLake(wx, wz) > LAKE_SHORE;
+  }
+
+  /**
+   * The lava world's lakes: how much of one there is at a place. They lie between the buildings,
+   * never where one is built (the middle of a part of the world), and never on the way from the
+   * first tee to the gate.
+   */
+  private lavaLake(wx: number, wz: number): number {
+    const dx = Math.abs(wx - Math.round(wx / OPEN_CHUNK_WORLD) * OPEN_CHUNK_WORLD);
+    const dz = Math.abs(wz - Math.round(wz / OPEN_CHUNK_WORLD) * OPEN_CHUNK_WORLD);
+    const clear = Math.max(dx, dz);
+    if (clear < 15) return 0;
+    if (Math.abs(wx) < 9 && wz < 10 && wz > -60) return 0;
+    return fbm(wx * 0.034 + 21, wz * 0.034 - 9) * Math.min(1, 0.6 + (clear - 15) * 0.1);
+  }
+
+  /** The fire shows through the ground here: thin veins of it, winding over the lava world. */
+  private lavaVein(wx: number, wz: number): boolean {
+    const n = fbm(wx * 0.026 - 5, wz * 0.026 + 13);
+    return Math.abs(n - 0.5) < 0.012;
   }
 
   private terrainHeight(wx: number, wz: number): number {
@@ -2292,7 +2324,7 @@ export class BlockWorld {
           if (iy < h) {
             if (themeId === "oken-pyramider") id = iy >= h - 3 ? Block.SAND : Block.SANDSTONE;
             else if (themeId === "isrike") id = iy === h - 1 ? (shore ? Block.ICE : Block.SNOW) : iy >= h - 3 ? Block.ICE : Block.STONE;
-            else if (themeId === "lavaborg") id = iy === h - 1 ? (shore ? Block.OBSIDIAN : iy >= this.seaLevel + 3 ? Block.OBSIDIAN : Block.STONE) : iy >= h - 2 ? Block.STONE : Block.OBSIDIAN;
+            else if (themeId === "lavaborg") id = iy === h - 1 ? (shore ? Block.OBSIDIAN : this.lavaVein(c.x, c.z) ? Block.MAGMA : iy >= this.seaLevel + 3 ? Block.OBSIDIAN : Block.STONE) : iy >= h - 2 ? Block.STONE : Block.OBSIDIAN;
             else id = iy === h - 1 ? (shore ? Block.SAND : iy >= this.seaLevel + 5 ? Block.STONE : Block.GRASS) : iy >= h - 3 ? (shore ? Block.SAND : Block.DIRT) : Block.STONE;
           } else if (inFluid && iy < this.seaLevel) {
             id = fluid;

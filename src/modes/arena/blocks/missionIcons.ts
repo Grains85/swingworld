@@ -155,8 +155,8 @@ type Stone = { w: string; d: string; a: string; r: string; k: string };
 
 const STONE: Record<WorldId, Stone> = {
   "gron-borg": { w: "#a3a5b0", d: "#787a86", a: "#f7c948", r: "#c08f4c", k: "#2a2c36" },
-  "oken-pyramider": { w: "#e3bd76", d: "#bd9350", a: "#ffd84a", r: "#f0dc98", k: "#5a4320" },
-  isrike: { w: "#8fdcfa", d: "#56b0de", a: "#e8fbff", r: "#f1f9ff", k: "#1f5a80" },
+  "oken-pyramider": { w: "#cf7f5a", d: "#9c5437", a: "#ffd84a", r: "#f0dc98", k: "#5a4320" },
+  isrike: { w: "#74b9ea", d: "#3f82bd", a: "#e8fbff", r: "#f1f9ff", k: "#1f5a80" },
   lavaborg: { w: "#5d4d7c", d: "#3a2f52", a: "#55f0ff", r: "#f7c948", k: "#170f24" },
 };
 

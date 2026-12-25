@@ -19,6 +19,7 @@ export const Block = {
   OBSIDIAN: 15,
   LAVA: 16,
   CRYSTAL: 17,
+  MAGMA: 18,
 } as const;
 
 export type BlockId = (typeof Block)[keyof typeof Block];
@@ -39,6 +40,7 @@ export const OPAQUE_BLOCKS: readonly BlockId[] = [
   Block.SNOW,
   Block.OBSIDIAN,
   Block.CRYSTAL,
+  Block.MAGMA,
 ];
 
 export const FLUID_BLOCKS: readonly BlockId[] = [Block.WATER, Block.LAVA];
@@ -75,6 +77,7 @@ export const BLOCK_COLORS: Record<number, number> = {
   [Block.OBSIDIAN]: 0x3a2f4d,
   [Block.LAVA]: 0xff5a1f,
   [Block.CRYSTAL]: 0x55f0ff,
+  [Block.MAGMA]: 0xff7a24,
 };
 
 import { L } from "../../../i18n/index";
@@ -107,6 +110,16 @@ export type WorldTheme = {
   fluidWallColor: number;
   beaconColor: number;
   burstColor: number;
+  /** The light the sky itself gives (the environment map), and where the glow of bright things begins. */
+  envIntensity: number;
+  bloomThreshold: number;
+  bloomStrength: number;
+  /**
+   * The blocks' pictures are one set, painted for the green world; a world lays its own colour over
+   * some of them (multiplied): its top, and its sides where they are to be told from it. The ground,
+   * the steps in it and the buildings on it must be three colours, or it all runs together.
+   */
+  tints?: Partial<Record<BlockId, { top: number; side?: number }>>;
 };
 
 export const WORLD_THEMES: readonly WorldTheme[] = [
@@ -135,6 +148,9 @@ export const WORLD_THEMES: readonly WorldTheme[] = [
     fluidWallColor: 0x4aa0ea,
     beaconColor: 0xffd84d,
     burstColor: 0xffb347,
+    envIntensity: 1.02,
+    bloomThreshold: 1.14,
+    bloomStrength: 0.28,
   },
   {
     id: "oken-pyramider",
@@ -144,15 +160,15 @@ export const WORLD_THEMES: readonly WorldTheme[] = [
     skyTop: 0x1c79c8,
     skyHorizon: 0xf7d89c,
     skyBottom: 0xd9a85b,
-    bgColor: 0xeec989,
-    fogColor: 0xf3d49b,
+    bgColor: 0x5fa8e0,
+    fogColor: 0xe3b877,
     fogNear: 85,
     fogFar: 250,
     hemiSky: 0xfff5db,
-    hemiGround: 0x9c7640,
-    hemiIntensity: 1.18,
-    sunColor: 0xffe7a8,
-    sunIntensity: 1.85,
+    hemiGround: 0x8a5a30,
+    hemiIntensity: 0.75,
+    sunColor: 0xffdf9a,
+    sunIntensity: 1.55,
     sunPos: [44, 62, 20],
     trailColor: 0xfff7b8,
     ringColor: 0x52e0ff,
@@ -161,6 +177,13 @@ export const WORLD_THEMES: readonly WorldTheme[] = [
     fluidWallColor: 0x38b6d4,
     beaconColor: 0x4ce8ff,
     burstColor: 0xff9f38,
+    envIntensity: 0.6,
+    bloomThreshold: 1.2,
+    bloomStrength: 0.16,
+    tints: {
+      [Block.SAND]: { top: 0xf6c684, side: 0xa8683c },
+      [Block.SANDSTONE]: { top: 0xf0ac92 },
+    },
   },
   {
     id: "isrike",
@@ -170,15 +193,15 @@ export const WORLD_THEMES: readonly WorldTheme[] = [
     skyTop: 0x123e7a,
     skyHorizon: 0x9de2f7,
     skyBottom: 0xcbe8f5,
-    bgColor: 0x8ad0ec,
-    fogColor: 0xb6e3f5,
+    bgColor: 0x3f78b8,
+    fogColor: 0x7fb0dc,
     fogNear: 85,
     fogFar: 250,
-    hemiSky: 0xeaf8ff,
-    hemiGround: 0x587a96,
-    hemiIntensity: 1.22,
+    hemiSky: 0xcfe4ff,
+    hemiGround: 0x34577e,
+    hemiIntensity: 0.75,
     sunColor: 0xeef7ff,
-    sunIntensity: 1.65,
+    sunIntensity: 1.35,
     sunPos: [-32, 54, 28],
     trailColor: 0xffe359,
     ringColor: 0xffd24c,
@@ -187,6 +210,13 @@ export const WORLD_THEMES: readonly WorldTheme[] = [
     fluidWallColor: 0x5ec6f2,
     beaconColor: 0xffd94a,
     burstColor: 0x7ce6ff,
+    envIntensity: 0.6,
+    bloomThreshold: 1.2,
+    bloomStrength: 0.2,
+    tints: {
+      [Block.SNOW]: { top: 0xd6e7f9, side: 0x9cc0e2 },
+      [Block.ICE]: { top: 0x96d2f2 },
+    },
   },
   {
     id: "lavaborg",
@@ -213,8 +243,29 @@ export const WORLD_THEMES: readonly WorldTheme[] = [
     fluidWallColor: 0xff621a,
     beaconColor: 0x6ef4ff,
     burstColor: 0xff6a24,
+    envIntensity: 0.8,
+    bloomThreshold: 0.95,
+    bloomStrength: 0.34,
+    tints: {
+      [Block.STONE]: { top: 0x9c8786, side: 0x5e4b50 },
+    },
   },
 ];
+
+/** Lays a world's colours over the blocks' pictures (white where it has none). */
+export function tintBlockMaterials(palette: BlockMaterialPalette, theme: WorldTheme): void {
+  for (const [id, material] of palette.materials) {
+    const tint = theme.tints?.[id];
+    if (id === Block.LAVA) continue; // its colour is its glow
+    const top = tint?.top ?? 0xffffff;
+    const side = tint?.side ?? top;
+    if (!Array.isArray(material)) {
+      (material as THREE.MeshStandardMaterial).color.setHex(top);
+      continue;
+    }
+    material.forEach((m, face) => (m as THREE.MeshStandardMaterial).color.setHex(face === 2 ? top : side));
+  }
+}
 
 export function getWorldTheme(indexOrId: number | WorldId): WorldTheme {
   if (typeof indexOrId === "number") {
@@ -459,7 +510,27 @@ export function createBlockMaterials(): BlockMaterialPalette {
       }
     }),
   );
-  const lavaMap = track(pixelTexture((d, s) => fillNoise(d, s, [242, 86, 22], 36, [255, 198, 56])));
+  const lavaMap = track(pixelTexture((d, s) => fillNoise(d, s, [236, 120, 40], 60, [255, 226, 120])));
+  // black rock with the fire showing in its cracks
+  const magmaMap = track(
+    pixelTexture((d, s) => {
+      fillNoise(d, s, [40, 22, 22], 14, [58, 30, 26]);
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          // one crack down the block and one across it, each meeting itself at the block's edge
+          const turn = (Math.PI * 2) / s;
+          const a = Math.abs(x - 15 - Math.round(Math.sin(y * turn) * 6 + Math.sin(y * turn * 3) * 2));
+          const b = Math.abs(y - 17 - Math.round(Math.sin(x * turn + 1) * 5 + Math.sin(x * turn * 2) * 3));
+          const crack = Math.min(a, b);
+          if (crack > 1) continue;
+          const i = (y * s + x) * 4;
+          d[i] = 255;
+          d[i + 1] = crack === 0 ? 176 : 92;
+          d[i + 2] = crack === 0 ? 48 : 14;
+        }
+      }
+    }),
+  );
   const crystalMap = track(
     pixelTexture((d, s) => {
       fillNoise(d, s, [72, 232, 248], 26, [208, 252, 255]);
@@ -476,8 +547,18 @@ export function createBlockMaterials(): BlockMaterialPalette {
     std(grassSideMap, { roughness: 0.9 }),
   ]);
   materials.set(Block.DIRT, std(dirtMap, { roughness: 0.94 }));
-  materials.set(Block.STONE, std(stoneMap, { roughness: 0.82, metalness: 0.08, bumpMap: stoneMap, bumpScale: 0.045 }));
-  materials.set(Block.SAND, std(sandMap, { roughness: 0.92 }));
+  // (a side of their own, so that a world can paint the steps in its ground darker than the ground)
+  const topAndSides = (map: THREE.Texture, extras: THREE.MeshStandardMaterialParameters): THREE.Material[] => {
+    const top = std(map, extras);
+    const side = std(map, extras);
+    return [side, side, top, side, side, side];
+  };
+  materials.set(Block.STONE, topAndSides(stoneMap, { roughness: 0.82, metalness: 0.08, bumpMap: stoneMap, bumpScale: 0.045 }));
+  materials.set(
+    Block.MAGMA,
+    std(magmaMap, { roughness: 0.7, metalness: 0.05, emissive: 0xffffff, emissiveMap: magmaMap, emissiveIntensity: 1.25 }),
+  );
+  materials.set(Block.SAND, topAndSides(sandMap, { roughness: 0.92 }));
   materials.set(Block.WOOD, std(woodMap, { roughness: 0.84, bumpMap: woodMap, bumpScale: 0.05 }));
   materials.set(Block.LEAVES, std(leavesMap, { roughness: 0.85 }));
   materials.set(Block.PLANKS, std(planksMap, { roughness: 0.78, bumpMap: planksMap, bumpScale: 0.045 }));
@@ -492,7 +573,7 @@ export function createBlockMaterials(): BlockMaterialPalette {
     Block.ICE,
     std(iceMap, { metalness: 0.16, roughness: 0.1, bumpMap: iceMap, bumpScale: 0.025, emissive: 0x1a5478, emissiveIntensity: 0.28 }),
   );
-  materials.set(Block.SNOW, std(snowMap, { roughness: 0.78, metalness: 0.04 }));
+  materials.set(Block.SNOW, topAndSides(snowMap, { roughness: 0.78, metalness: 0.04 }));
   materials.set(
     Block.OBSIDIAN,
     std(obsidianMap, { metalness: 0.48, roughness: 0.2, bumpMap: obsidianMap, bumpScale: 0.04, emissive: 0x2d164c, emissiveIntensity: 0.42 }),
@@ -507,7 +588,8 @@ export function createBlockMaterials(): BlockMaterialPalette {
   );
   materials.set(
     Block.LAVA,
-    std(lavaMap, { metalness: 0.1, roughness: 0.32, emissive: 0xd93a0a, emissiveIntensity: 0.9, transparent: true, opacity: 0.94 }),
+    // (it shines by itself and throws nothing back: a glossy lava took on the pale colour of the sky)
+    std(lavaMap, { color: 0x401004, metalness: 0, roughness: 1, emissive: 0xff5a1a, emissiveMap: lavaMap, emissiveIntensity: 1.5, envMapIntensity: 0, transparent: true, opacity: 0.98 }),
   );
 
   return {
