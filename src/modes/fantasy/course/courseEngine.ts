@@ -22,7 +22,7 @@ import { launchFromShot, type LaunchSource } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
 import { createSkyDome } from "../../../render/sky";
 import { createHorizonCylinder, loadArenaTexture } from "../../arena/proArenaAssets";
-import { hazedVista, hazeForLook, heightForLook, turnsForVista, vistaForLook, type VistaHaze } from "./drawnVista";
+import { clearDayHaze, hazedVista, hazeForLook, heightForLook, mistyHole, turnsForVista, vistaForLook, type VistaHaze } from "./drawnVista";
 import { createRealGolfBall, fitGolfBallToView } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
@@ -458,6 +458,13 @@ export class FantasyCourseMode implements GameMode {
     const k = Math.min(2.1, Math.max(1, this.field.hole.distanceM / 230));
     fog.near = pal.fogNear * k;
     fog.far = Math.min(770, pal.fogFar * k);
+    // That is a hole in mist, and a hole here and there is. Most are played on a clear day:
+    // the haze begins behind the green (drawnVista.ts).
+    if (!mistyHole(this.cfg.id, this.field.hole.holeNumber)) {
+      const clear = clearDayHaze(fog.near, fog.far, this.field.hole.distanceM, 770);
+      fog.near = clear.near;
+      fog.far = clear.far;
+    }
   }
 
   private applyEnvironmentForVisualStyle(): void {
@@ -782,7 +789,7 @@ export class FantasyCourseMode implements GameMode {
     const farEnd = fog instanceof THREE.Fog ? (this.field.hole.distanceM - fog.near) / Math.max(1, fog.far - fog.near) : 0;
     // 1.12: the exposure render() draws the drawn looks with
     this.vistaHaze.set(
-      hazeForLook(shown.url, this.visualStyle, oneLook, farEnd),
+      hazeForLook(shown.url, this.visualStyle, oneLook, farEnd, mistyHole(this.cfg.id, this.field.hole.holeNumber)),
       getEffectivePalette(this.cfg.id, this.visualStyle).fogColor,
       1.12,
     );

@@ -18,10 +18,13 @@ import type { VisualStyle } from "./golfLaunchOptions";
  *    (block-forest.webp: arenas/blocks-forest.webp cut so that its shoreline is where the others
  *    have theirs, and without its sun, which stood four times round the horizon).
  *
- * In both, the picture also stands in the air the course stands in. The drawn looks fade the far
- * end of a hole into a pale haze, and the picture behind it had none: the last trees of a long hole
- * stood as white cut-outs against full colour. The picture is paled with that same haze, most at
- * the horizon where the hole meets it and less above, so that it lies behind the hole.
+ * In both, the picture also stands in the air the course stands in. Most holes are played on a
+ * clear day: the whole hole in full colour, the land fading only beyond the green, and the picture
+ * in its own colours behind a thin veil at the horizon. A hole here and there lies in mist
+ * (mistyHole): the far end of the hole fades into a pale haze, and the picture is paled with that
+ * same haze, most at the horizon where the hole meets it and less above. (The drawn looks had that
+ * haze on every hole, and the picture behind it had none: the last trees of a long hole stood as
+ * white cut-outs against full colour. With the picture hazed to match, a whole course was misty.)
  *
  * A photograph is also taken from among near things: a maple, a barn, a cypress on the shore, which
  * round a golf hole stood the height of a hill. The painted copies are shown lower (heightForLook),
@@ -86,25 +89,48 @@ export function vistaForLook(
 }
 
 /**
+ * The holes that lie in mist: three of eighteen, six holes apart, different holes on different
+ * courses and never the first. The others are played on a clear day.
+ */
+export function mistyHole(course: string, holeNumber: number): boolean {
+  let sum = 0;
+  for (let i = 0; i < course.length; i++) sum += course.charCodeAt(i);
+  return (holeNumber + sum % 5) % 6 === 0;
+}
+
+/**
+ * A clear day's haze: where it begins and where the land is lost in it, given the look's own
+ * (`near`, `far`, already fitted to the hole's length) and the distance from tee to green. It
+ * begins behind the green, so the hole is in full colour to its end, and nothing is lost before the
+ * far plane has to hide it.
+ */
+export function clearDayHaze(near: number, far: number, holeM: number, farPlane: number): { near: number; far: number } {
+  const lost = Math.min(farPlane, Math.max(far, holeM + 380));
+  return { near: Math.max(near, Math.min(holeM + 70, lost - 150)), far: lost };
+}
+
+/**
  * How much of the look's haze lies over the picture `shown` (what vistaForLook returned):
  * [high in the picture, at the horizon], each 0 to 1.
  *
- * `farEnd` is how far the end of the hole itself is faded into the haze (0 on a short hole, about
- * 0.6 at the green of a long par five seen from its tee): the picture stands behind that, so it is
- * paled at least as much there. On a short hole, where nothing of the hole is faded, the picture
- * keeps more of its colour; paled as for a long one it stood as a grey wall behind the green.
+ * On a clear day a thin veil at the horizon only, which sets the picture behind the last trees
+ * beyond the green. In mist (`misty`), `farEnd` is how far the end of the hole itself is faded
+ * (0 on a short hole, about 0.6 at the green of a long par five seen from its tee): the picture
+ * stands behind that, so it is paled at least as much there.
  */
 export function hazeForLook(
   shown: string,
   look: VisualStyle,
   oneLookOnly: boolean,
   farEnd: number,
+  misty: boolean,
 ): readonly [number, number] {
   if (look === "realistic" || oneLookOnly) return [0, 0];
+  if (!misty) return look === "block" ? [0, 0.12] : isPainted(shown) ? [0.03, 0.26] : [0, 0.14];
   const f = Math.min(1, Math.max(0, farEnd));
   // The block look's haze starts far out (BLOCK_VOXEL_PALETTE.fogNear): the end of a hole is hardly paled.
   if (look === "block") return [0, 0.3 + 0.45 * f];
-  // A painted photograph has near trees in it the height of a hill: paled all over, they stand far off.
+  // A painted photograph is paled all over as well: its hills stand far off.
   return isPainted(shown) ? [0.08 + 0.12 * f, 0.45 + 0.46 * f] : [0, 0.25 + 0.42 * f];
 }
 
