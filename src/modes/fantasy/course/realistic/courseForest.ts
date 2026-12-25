@@ -61,6 +61,62 @@ const SIZE: Record<SpeciesId, [number, number]> = {
   bush: [1.0, 1.9],
 };
 
+// ---------------------------------------------------------------------------
+// The veterans of an autumn parkland. A wood in October is carried by a few old
+// trees: a maple or an oak three to five times the height of the wood round it,
+// its crown one cloud of colour over the others. Here and there one of the
+// placements grows into such a tree, in the brightest colours of its kind. They
+// stand well apart, back in the wood and on the land beyond the hole: a crown
+// of thirty metres is kept clear of fairway, green, sand, water and tee, so the
+// hole is played as it was. In summer the wood is the even green wood it has
+// always been: the veterans are what the season looks like from the tee.
+// ---------------------------------------------------------------------------
+type VeteranSpecies = "oak" | "maple" | "birch";
+type Veteran = { x: number; z: number; species: VeteranSpecies; height: number; crownRadius: number; tint: THREE.Color };
+/** Height of a veteran (m); the trees round it are 12 to 22 m. The oak is as broad as it is tall and is kept lower. */
+const VETERAN_HEIGHT: Record<VeteranSpecies, [number, number]> = { maple: [48, 76], oak: [42, 60], birch: [44, 58] };
+/** The brightest of each kind's autumn colours (indices into AUTUMN). */
+const VETERAN_TINT: Record<VeteranSpecies, number[]> = { maple: [0, 2, 4, 1, 3], oak: [1, 4, 5], birch: [0, 3] };
+/** At most one veteran to a square of land this size, and no two nearer each other than the spacing. */
+const VETERAN_CELL_M = 125;
+const VETERAN_SPACING_M = 95;
+const VETERAN_SHARE = 0.8;
+
+/**
+ * Which of `points` grow into veterans (by index). Each square of land draws a spot, a kind and a
+ * height from a hash of itself; the point nearest the spot that `fits` such a tree becomes it. None
+ * of the forest's own dice are thrown, so every other tree stands exactly as it stood.
+ */
+function chooseVeterans<T extends { x: number; z: number }>(points: readonly T[], seed: number, standing: Veteran[], fits: (p: T, v: Veteran) => boolean): Map<number, Veteran> {
+  const cellRand = (cx: number, cz: number, k: number): number => hash2(cx * 1.37 + seed * 0.731 + k * 17.3, cz * 2.11 - seed * 0.413 + k * 5.9);
+  const best = new Map<string, { index: number; d: number; v: Veteran }>();
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    const cx = Math.floor(p.x / VETERAN_CELL_M);
+    const cz = Math.floor(p.z / VETERAN_CELL_M);
+    if (cellRand(cx, cz, 0) > VETERAN_SHARE) continue;
+    const d = Math.hypot(p.x - (cx + 0.18 + 0.64 * cellRand(cx, cz, 1)) * VETERAN_CELL_M, p.z - (cz + 0.18 + 0.64 * cellRand(cx, cz, 2)) * VETERAN_CELL_M);
+    const key = cx + ":" + cz;
+    const had = best.get(key);
+    if (d > VETERAN_CELL_M * 0.45 || (had && had.d <= d)) continue;
+    const r = cellRand(cx, cz, 3);
+    const species: VeteranSpecies = r < 0.54 ? "maple" : r < 0.88 ? "oak" : "birch";
+    const [h0, h1] = VETERAN_HEIGHT[species];
+    const height = h0 + (h1 - h0) * Math.pow(cellRand(cx, cz, 4), 1.5);
+    const tints = VETERAN_TINT[species];
+    const tint = AUTUMN[species][tints[Math.min(tints.length - 1, Math.floor(cellRand(cx, cz, 5) * tints.length))]];
+    const v: Veteran = { x: p.x, z: p.z, species, height, crownRadius: speciesNativeRadius(species, 0) * (height / speciesNativeHeight(species, 0)), tint };
+    if (fits(p, v)) best.set(key, { index: i, d, v });
+  }
+  const chosen = new Map<number, Veteran>();
+  for (const { index, v } of best.values()) {
+    if (standing.some((o) => Math.hypot(o.x - v.x, o.z - v.z) < VETERAN_SPACING_M)) continue;
+    standing.push(v);
+    chosen.set(index, v);
+  }
+  return chosen;
+}
+
 export type RealisticCourseForestOptions = {
   autumn: boolean;
   seed: number;
@@ -91,15 +147,31 @@ export function populateRealisticForest(
   const cover: { x: number; z: number; radius: number }[] = [];
   const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
 
-  const addTree = (species: SpeciesId, x: number, y: number, z: number, sizeT: number, rotY: number, lean: number, tint: THREE.Color, tintAmount: number, reach?: number): void => {
+  // the veterans standing so far (see chooseVeterans)
+  const veterans: Veteran[] = [];
+  const addTree = (species: SpeciesId, x: number, y: number, z: number, sizeT: number, rotY: number, lean: number, tint: THREE.Color, tintAmount: number, reach?: number, veteran?: Veteran): void => {
     const variant = Math.floor(rnd() * speciesVariantCount(species));
     const [h0, h1] = SIZE[species];
-    const height = h0 + (h1 - h0) * sizeT;
+    const height = veteran ? veteran.height : h0 + (h1 - h0) * sizeT;
     const scale = height / speciesNativeHeight(species, variant);
     // the broadleaf trees are full-grown scans whose crown is already narrowed in the asset pipeline
     const slim = species === "oak" ? 0.94 : species === "maple" ? 0.92 : species === "birch" ? 0.95 : 1;
     const slimmed = slim * (0.9 + rnd() * 0.22);
-    instances.push({ species, variant, x, y: y - 0.05 * scale, z, scale, slim: slimmed, rotY, lean, tint, tintAmount, reach });
+    let foot = y - 0.05 * scale;
+    if (veteran) {
+      // A trunk some metres through, on a slope: its foot is set at the lowest ground under it (on
+      // the land beyond the hole, whose heights are not kept, simply deeper), and it stands straighter.
+      const r = 0.55 * scale * slimmed;
+      const u = (x - ground.rect.x) * ground.rect.z;
+      const v = (z - ground.rect.y) * ground.rect.w;
+      if (u > 0.02 && u < 0.98 && v > 0.02 && v < 0.98) foot = Math.min(y, ground.heightAt(x - r, z), ground.heightAt(x + r, z), ground.heightAt(x, z - r), ground.heightAt(x, z + r)) - 0.1 * scale;
+      else foot = y - 0.3 * scale;
+      lean *= 0.35;
+    } else if (veterans.some((o) => Math.hypot(o.x - x, o.z - z) < 1.2 + 0.035 * o.height)) {
+      // (nothing grows out of a veteran's trunk)
+      return;
+    }
+    instances.push({ species, variant, x, y: foot, z, scale, slim: slimmed, rotY, lean, tint, tintAmount, reach });
     if (species !== "shrub" && species !== "bush") {
       cover.push({ x, z, radius: height * 0.3 });
       obstacles.push({ x, z, height, crownRadius: speciesNativeRadius(species, variant) * scale * slimmed, conifer: species === "spruce" });
@@ -126,6 +198,51 @@ export function populateRealisticForest(
       addTree(low ? "bush" : "shrub", x, y, z, rnd(), rnd() * Math.PI * 2, 0, pick(TROPIC_GREEN, rnd()), low ? 0.7 : 0.85);
     }
   };
+
+  const veteranLand = opts.autumn && foliageMode === "parkland";
+  // (the tee looks out at the veterans; it does not stand under one)
+  const farFromTee = (p: { x: number; z: number }, v: Veteran): boolean => Math.hypot(p.x - opts.teePos[0], p.z - opts.teePos[1]) > v.crownRadius + 45;
+  // The ground a hole is played along (tee, fairway, green), as spots 10 m apart: no veteran stands
+  // between two of them. A wood of 15 m in the corner of a dogleg is played over; a tree of 60 m
+  // there would close the corner, and the hole would be another hole in autumn than in summer.
+  const played: [number, number][] = [];
+  if (veteranLand) {
+    const x1 = ground.rect.x + 1 / ground.rect.z;
+    const z1 = ground.rect.y + 1 / ground.rect.w;
+    for (let z = ground.rect.y + 5; z < z1; z += 10) {
+      for (let x = ground.rect.x + 5; x < x1; x += 10) {
+        ground.metricsAt(x, z, m);
+        if (m.fairwaySd < 0 || m.greenNorm < 1 || m.teeSd < 0) played.push([x, z]);
+      }
+    }
+    played.push(opts.teePos);
+  }
+  /** How near (m) a straight line between two played spots, each within 320 m, passes (x, z); 0 when (x, z) lies between two of them. */
+  const clearOfPlayLines = (x: number, z: number): number => {
+    const near = played.filter((q) => Math.hypot(q[0] - x, q[1] - z) < 320);
+    // (the distance to the hull of those spots: the farthest any line through the tree has them all on one side)
+    let clear = 0;
+    for (let a = 0; a < 72; a++) {
+      const ux = Math.cos((a / 72) * Math.PI * 2);
+      const uz = Math.sin((a / 72) * Math.PI * 2);
+      let lo = Infinity;
+      for (const q of near) {
+        lo = Math.min(lo, (q[0] - x) * ux + (q[1] - z) * uz);
+        if (lo <= clear) break;
+      }
+      if (lo > clear) clear = lo;
+    }
+    return clear;
+  };
+  const grown = veteranLand
+    ? chooseVeterans(placements, opts.seed, veterans, (p, v) => {
+        ground.metricsAt(p.x, p.z, m);
+        // (its crown clear of the mown ground and of everything played from or over)
+        const margin = v.crownRadius * 0.75 + 5;
+        if (m.fairwaySd < margin || m.greenNorm < 2.2 + v.crownRadius / 10 || m.bunkerNorm < 1.6 || m.waterNorm < 1.5) return false;
+        return farFromTee(p, v) && !(ground.hasWater && p.y < ground.waterLevel + 0.7) && clearOfPlayLines(p.x, p.z) >= margin;
+      })
+    : null;
 
   if (useScannedForest) for (let pi = 0; pi < placements.length; pi++) {
     const p = placements[pi];
@@ -190,7 +307,10 @@ export function populateRealisticForest(
       tint = pick(SUMMER_GREEN, rnd());
       amount = 0.85;
     }
-    addTree(species, p.x, p.y, p.z, sizeT, p.rotY, species === "spruce" ? p.lean * 0.3 : p.lean * 1.3 + (rnd() - 0.5) * 0.08, tint, amount);
+    const lean = species === "spruce" ? p.lean * 0.3 : p.lean * 1.3 + (rnd() - 0.5) * 0.08;
+    const veteran = grown?.get(pi);
+    if (veteran) addTree(veteran.species, p.x, p.y, p.z, sizeT, p.rotY, lean, veteran.tint, 0.94, undefined, veteran);
+    else addTree(species, p.x, p.y, p.z, sizeT, p.rotY, lean, tint, amount);
 
     // understory: shrubs and low bushes around the trunks, densest at the forest edge
     const shrubs = rnd() < 0.55 ? 1 + Math.floor(rnd() * 2) : 0;
@@ -219,9 +339,14 @@ export function populateRealisticForest(
     const linksLand = foliageMode === "links";
     const density = opts.biome?.foliage.treeDensity ?? 1;
     const tries = Math.round((linksLand ? 330 : foliageMode === "coastal-cypress" ? 700 : tropical ? 1300 : 2600) * (linksLand ? 1 : Math.max(0.35, density)));
-    for (const p of ground.outerLand(tries, rnd)) {
+    const outer = ground.outerLand(tries, rnd);
+    const standAt = (x: number, z: number): number => vnoise(x * 0.013 + 3.1, z * 0.013 + 7.7) * 0.7 + vnoise(x * 0.041, z * 0.041) * 0.3;
+    // (out here nothing is played: a veteran needs only to stand in a wood, on dry land)
+    const grownOuter = veteranLand ? chooseVeterans(outer, opts.seed, veterans, (p, v) => farFromTee(p, v) && !(ground.hasWater && p.y < ground.waterLevel + 0.7) && standAt(p.x, p.z) >= 0.34 + 0.2 * (p.out / 140)) : null;
+    for (let oi = 0; oi < outer.length; oi++) {
+      const p = outer[oi];
       if (ground.hasWater && p.y < ground.waterLevel + 0.7) continue;
-      const stand = vnoise(p.x * 0.013 + 3.1, p.z * 0.013 + 7.7) * 0.7 + vnoise(p.x * 0.041, p.z * 0.041) * 0.3;
+      const stand = standAt(p.x, p.z);
       // (woods close to the hole, opening out into clearings farther off)
       if (stand < 0.34 + 0.2 * (p.out / 140)) continue;
       const r = rnd();
@@ -258,7 +383,9 @@ export function populateRealisticForest(
           tint = pick(SUMMER_GREEN, rnd());
         }
       }
-      addTree(species, p.x, p.y, p.z, 0.3 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.1, tint, amount);
+      const veteran = grownOuter?.get(oi);
+      if (veteran) addTree(veteran.species, p.x, p.y, p.z, 0.3 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.1, veteran.tint, 0.94, undefined, veteran);
+      else addTree(species, p.x, p.y, p.z, 0.3 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.1, tint, amount);
     }
   }
 
