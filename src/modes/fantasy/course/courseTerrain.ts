@@ -13,6 +13,7 @@ import { buildRealisticFallingLeaves } from "./realistic/fallingLeaves";
 import { buildRealisticReeds } from "./realistic/reeds";
 import { buildRealisticWater, type RealisticWaterHandle } from "./realistic/water";
 import { REALISTIC_OVERLAY_LAYER, realisticOverlays } from "./realistic/renderPipeline";
+import { L } from "../../../i18n/index";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import {
@@ -1796,12 +1797,34 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   if (flagTex) disposables.push(flagTex);
 
   // GSPro-Style Floating Yardage & Elevation Beacon above the Pin
+  // What the board says: whole metres from afar; within BEACON_FINE_M of the pin the distance to the
+  // decimetre and a climb or fall of under a metre in centimetres, as the putting read-out has them.
+  // Drawn anew only when what it says has changed; returns whether it was.
+  const BEACON_FINE_M = 20;
+  let beaconSays = "";
+  let beaconUnder = false;
+  let beaconDrawn: [string, -1 | 0 | 1, string] = ["", 0, ""];
+  const drawBeacon = (distanceM: number, elevDeltaM: number): boolean => {
+    if (!beaconCanvas) return false;
+    const fine = distanceM < BEACON_FINE_M;
+    const distText = fine ? `${L(distanceM.toFixed(1).replace(".", ","), distanceM.toFixed(1))}m` : `${Math.max(1, Math.round(distanceM))}m`;
+    const cm = Math.round(elevDeltaM * 100);
+    const inCm = fine && Math.abs(cm) < 100;
+    const elev = inCm ? cm : Math.round(elevDeltaM);
+    const elevText = `${Math.abs(elev)}${inCm ? "cm" : "m"}`;
+    const says = `${distText} ${Math.sign(elev)} ${elevText}`;
+    if (says === beaconSays) return false;
+    beaconSays = says;
+    beaconDrawn = [distText, Math.sign(elev) as -1 | 0 | 1, elevText];
+    drawGsproBeaconCanvas(beaconCanvas, ...beaconDrawn, beaconAccent, beaconUnder);
+    return true;
+  };
   // (the board's height as a part of the picture's; the card is the upper half of it)
   const BEACON_SCREEN_HEIGHT = 0.13;
   // (where its pointer's tip is on the flagstick, in metres over the green: just over the stick,
   //  and no lower than this when it has to come down into view)
   const BEACON_TOP_M = poleHeight + 0.75;
-  const BEACON_LOWEST_M = 1.5;
+  const BEACON_LOWEST_M = 1;
   // (the card's top stays this far under the picture's top edge, as a part of the picture's height:
   //  clear of the buttons along the top)
   const BEACON_HEADROOM = 0.11;
@@ -1828,7 +1851,24 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       at = rise > 1e-6 ? (highest * stickFoot.w - stickFoot.y) / rise : BEACON_LOWEST_M;
       at = Math.min(BEACON_TOP_M, Math.max(BEACON_LOWEST_M, at));
     }
-    board.position.y = at;
+    // No room over the pin even low on the stick (the pin is near the top of the picture, as from
+    // the high view): the board hangs under the pin, its pointer up to the cup. Decided by the
+    // camera the game is seen with only: a pond's mirror camera, upside down, has no say.
+    if (cam.matrixWorld.elements[5] > 0) {
+      const atW = stickFoot.w + at * stickUp.w;
+      const over = atW > 0 ? (stickFoot.y + at * stickUp.y) / atW - highest : 1;
+      // (a little further before it turns than before it turns back: no flicker at the edge)
+      const under = stickFoot.w > 0 && over > (beaconUnder ? 0.02 : 0.06);
+      if (under !== beaconUnder) {
+        beaconUnder = under;
+        if (beaconCanvas && beaconTex) {
+          drawGsproBeaconCanvas(beaconCanvas, ...beaconDrawn, beaconAccent, beaconUnder);
+          beaconTex.needsUpdate = true;
+        }
+      }
+    }
+    board.center.y = beaconUnder ? 1 : 0;
+    board.position.y = beaconUnder ? -0.3 : at;
     board.updateMatrix();
     board.matrixWorld.multiplyMatrices(pinGroup.matrixWorld, board.matrix);
   };
@@ -1853,7 +1893,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     beaconCanvas.height = 640;
     const initDist = Math.hypot(pinX - hole.teePos[0], pinZ - hole.teePos[1]);
     const initElev = pinY - teeY;
-    drawGsproBeaconCanvas(beaconCanvas, initDist, initElev, beaconAccent);
+    drawBeacon(initDist, initElev);
 
     beaconTex = new THREE.CanvasTexture(beaconCanvas);
     beaconTex.colorSpace = THREE.SRGBColorSpace;
@@ -1862,7 +1902,8 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     // on the screen however far off the pin is (it was a board of at most 17.5 m, and from a par
     // five's tee a speck over the green), and is neither fogged nor tone mapped. Its pointer's tip
     // is just over the flagstick; near the pin, where that is above the picture, the board comes
-    // down the stick as far as keeps its card in view (see placeBeacon).
+    // down the stick as far as keeps its card in view, and where the pin itself is near the top of
+    // the picture (the high view) it hangs under the pin instead (see placeBeacon).
     const beaconMat = new THREE.SpriteMaterial({
       map: beaconTex,
       transparent: true,
@@ -1890,8 +1931,6 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     disposables.push(beaconTex, beaconMat);
   }
 
-  let lastBeaconDist = -1;
-  let lastBeaconElev = -999;
   const updateBeacon = (distanceM: number, elevDeltaM: number) => {
     if (!beaconSprite) return;
     if (distanceM < 3.5) {
@@ -1899,14 +1938,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       return;
     }
     beaconSprite.visible = true;
-    const dRound = Math.max(1, Math.round(distanceM));
-    const eRound = Math.round(elevDeltaM);
-    if (beaconCanvas && beaconTex && (dRound !== lastBeaconDist || eRound !== lastBeaconElev)) {
-      lastBeaconDist = dRound;
-      lastBeaconElev = eRound;
-      drawGsproBeaconCanvas(beaconCanvas, dRound, eRound, beaconAccent);
-      beaconTex.needsUpdate = true;
-    }
+    if (drawBeacon(distanceM, elevDeltaM) && beaconTex) beaconTex.needsUpdate = true;
   };
 
   // Optional bridge across fairway water hazard

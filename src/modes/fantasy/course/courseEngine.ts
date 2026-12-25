@@ -1351,7 +1351,8 @@ export class FantasyCourseMode implements GameMode {
     const pinY = this.field.sampleHeight(pinX, pinZ);
     const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
     const elevDelta = pinY - (this.ballPos.y - 0.14);
-    this.builtTerrain?.updateBeacon(dist, elevDelta);
+    // (the board over the pin says what the putting read-out says: from the ground the ball lies on)
+    this.builtTerrain?.updateBeacon(dist, this.inFlight ? elevDelta : pinY - this.field.sampleHeight(this.ballPos.x, this.ballPos.z));
     this.syncAimChevrons();
 
     const lie = this.getActiveLie();

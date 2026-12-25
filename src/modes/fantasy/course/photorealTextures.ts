@@ -673,11 +673,18 @@ export function getWaterRippleBumpTexture(): THREE.CanvasTexture | null {
 //    bold distance, elevation delta arrow, and bright white downward pointer!
 // ---------------------------------------------------------------------------
 
+/**
+ * `distText` is the distance as it is to be read ("142m", "6,9m"); `elevText` the climb or fall
+ * without its sign ("4m", "14cm"), `elevDir` which of the two it is. With `pointerUp` the card
+ * hangs under its pointer, whose tip is at the top of the canvas (for a pin with no room over it).
+ */
 export function drawGsproBeaconCanvas(
   canvas: HTMLCanvasElement,
-  distanceM: number,
-  elevDeltaM: number,
+  distText: string,
+  elevDir: -1 | 0 | 1,
+  elevText: string,
   accentHex = "#ff6b2b",
+  pointerUp = false,
 ): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -686,21 +693,23 @@ export function drawGsproBeaconCanvas(
   ctx.clearRect(0, 0, W, H);
 
   const cardX = 56;
-  const cardY = 24;
   const cardW = W - 112;
   const cardH = 340;
+  const cardY = pointerUp ? H - 24 - cardH : 24;
   const r = 18;
 
-  // Bright luminous white downward pointer triangle underneath the card
-  const ptrGrad = ctx.createLinearGradient(W * 0.5, cardY + cardH, W * 0.5, H - 18);
+  // Bright luminous white pointer triangle from the card to the pin: under the card, or over it
+  const ptrBase = pointerUp ? cardY + 4 : cardY + cardH - 4;
+  const ptrTip = pointerUp ? 18 : H - 18;
+  const ptrGrad = ctx.createLinearGradient(W * 0.5, ptrBase, W * 0.5, ptrTip);
   ptrGrad.addColorStop(0, "rgba(255,255,255,0.98)");
   ptrGrad.addColorStop(0.65, "rgba(240,248,255,0.88)");
   ptrGrad.addColorStop(1, "rgba(255,255,255,0.12)");
   ctx.fillStyle = ptrGrad;
   ctx.beginPath();
-  ctx.moveTo(W * 0.5 - 46, cardY + cardH - 4);
-  ctx.lineTo(W * 0.5 + 46, cardY + cardH - 4);
-  ctx.lineTo(W * 0.5, H - 18);
+  ctx.moveTo(W * 0.5 - 46, ptrBase);
+  ctx.lineTo(W * 0.5 + 46, ptrBase);
+  ctx.lineTo(W * 0.5, ptrTip);
   ctx.closePath();
   ctx.fill();
 
@@ -735,21 +744,21 @@ export function drawGsproBeaconCanvas(
   ctx.roundRect(cardX + 7, cardY + 7, cardW - 14, cardH - 14, r - 4);
   ctx.stroke();
 
-  // Bold white distance number (e.g. "142m")
-  const distText = `${Math.max(1, Math.round(distanceM))}m`;
+  // Bold white distance number (e.g. "142m"; narrowed to the card when it is a long one, "19,9m")
   ctx.fillStyle = "#ffffff";
   ctx.font = "900 132px 'Arial Narrow', 'Impact', system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  const distRoom = cardW - 64;
+  const distWide = ctx.measureText(distText).width;
+  if (distWide > distRoom) ctx.font = `900 ${Math.floor((132 * distRoom) / distWide)}px 'Arial Narrow', 'Impact', system-ui, sans-serif`;
   ctx.fillText(distText, W * 0.5, cardY + 118);
 
-  // Elevation delta row (▲ +4m / ▼ -3m / 0m)
-  const roundedElev = Math.round(elevDeltaM);
-  const elevAbs = Math.abs(roundedElev);
+  // Elevation delta row (▲ 4m / ▼ 3m / 0m)
   const cy = cardY + 278;
 
-  if (roundedElev !== 0) {
-    const up = roundedElev > 0;
+  if (elevDir !== 0) {
+    const up = elevDir > 0;
     ctx.fillStyle = up ? "#5ef2b8" : "#ff8566";
     ctx.beginPath();
     if (up) {
@@ -769,8 +778,7 @@ export function drawGsproBeaconCanvas(
   ctx.font = "800 66px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const elevLabel = roundedElev === 0 ? "0m" : `${elevAbs}m`;
-  ctx.fillText(elevLabel, W * 0.5 + (roundedElev !== 0 ? 22 : 0), cy + 2);
+  ctx.fillText(elevText, W * 0.5 + (elevDir !== 0 ? 22 : 0), cy + 2);
 }
 
 // ---------------------------------------------------------------------------
