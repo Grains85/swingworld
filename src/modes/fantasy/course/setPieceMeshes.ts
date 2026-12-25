@@ -35,6 +35,41 @@ function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   geo.computeVertexNormals();
   return geo;
 }
+/** Two colours, the second where `pick` says so. */
+function paint2<T extends THREE.BufferGeometry>(geo: T, hexA: number, hexB: number, pick: (x: number, y: number, z: number) => boolean): T {
+  const g = paint(geo, 0xffffff);
+  const pos = g.getAttribute("position") as THREE.BufferAttribute;
+  const col = g.getAttribute("color") as THREE.BufferAttribute;
+  const a = new THREE.Color(hexA);
+  const b = new THREE.Color(hexB);
+  // (a face is one colour: by where its middle is)
+  for (let i = 0; i < pos.count; i += 3) {
+    const c = pick((pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3, (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3, (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3) ? b : a;
+    for (let k = 0; k < 3; k++) col.setXYZ(i + k, c.r, c.g, c.b);
+  }
+  return g;
+}
+const pole = (top: number, foot: number, sides = 10, rows = 1): THREE.CylinderGeometry => {
+  const g = new THREE.CylinderGeometry(top, foot, 1, sides, rows);
+  g.translate(0, 0.5, 0);
+  return g;
+};
+const slab = (w: number, d: number, rows = 1): THREE.BoxGeometry => {
+  const g = new THREE.BoxGeometry(w, 1, d, 1, rows, 1);
+  g.translate(0, 0.5, 0);
+  return g;
+};
+/** Kinds whose pillars are each given one of a few colours (over a pale shape). */
+const TINTS: Partial<Record<PillarLook, number[]>> = {
+  gumdrop: [0xff5a7a, 0x5ac8ff, 0xffd24a, 0x7be06a, 0xc58bff],
+  drum: [0x3b7bd6, 0xd64b3b, 0x3fa35a, 0xe08a2c],
+  container: [0xc2452d, 0x2f6fb5, 0x3b8f5a, 0xd6a52c, 0x7a4fb0],
+};
+/** Kinds that stand square to the hole (their face across it). */
+const SQUARE: ReadonlySet<PillarLook> = new Set<PillarLook>(["board", "wafer", "monolith", "container", "girder", "obsidian", "quartz", "tnt", "mast"]);
+/** Kinds drawn faceted. */
+const FACETED: ReadonlySet<PillarLook> = new Set<PillarLook>(["anthill", "pencil", "termite", "crystal", "monolith", "obsidian", "quartz", "tnt", "girder", "container", "wafer"]);
+
 const stripes = (n: number, lo = 0.78, hi = 1.08) => (x: number, _y: number, z: number): number => {
   const a = Math.atan2(z, x);
   const s = Math.sin(a * n) * 0.5 + 0.5;
@@ -125,6 +160,54 @@ function unitShape(look: PillarLook): THREE.BufferGeometry {
       }
       return paint(mound, 0xa5633a, (x, y, z) => 0.8 + 0.28 * Math.abs(Math.sin(x * 29 + y * 41 + z * 37)));
     }
+    case "mast":
+      return paint(pole(0.7, 1, 10), 0x7a5632, stripes(5, 0.8, 1.05));
+    case "barrel": {
+      // staves and iron hoops
+      const pts = [[0.86, 0], [1, 0.22], [1.06, 0.5], [1, 0.78], [0.86, 1], [0, 1]].map(([r, y]) => new THREE.Vector2(r, y));
+      return paint2(new THREE.LatheGeometry(pts, 20, 0, Math.PI * 2), 0x8a5a30, 0x3a3a3e, (_x, y) => Math.abs(y - 0.16) < 0.035 || Math.abs(y - 0.84) < 0.035 || Math.abs(y - 0.5) < 0.03);
+    }
+    case "hull": {
+      // half a wreck's hull: planking, its hollow side to the hole
+      const shell = new THREE.CylinderGeometry(1.7, 2.25, 1, 16, 10, true, 0, Math.PI);
+      shell.translate(-1, 0.5, 0);
+      return paint(shell, 0x5c3f27, (_x, y) => 0.7 + 0.32 * Math.abs(Math.sin(y * 34)));
+    }
+    case "crystal": {
+      const g = new THREE.ConeGeometry(1, 1, 6, 1);
+      g.translate(0, 0.5, 0);
+      return paint(g, 0x5fd8f4, (_x, y) => 0.6 + 0.7 * y);
+    }
+    case "pylon":
+      return paint2(pole(0.5, 1, 8, 10), 0xd8dade, 0xd23a2e, (_x, y) => Math.floor(y * 10) % 2 === 1);
+    case "portal":
+      return paint(pole(1, 1, 10), 0xbdf6ff);
+    case "monolith":
+      return paint(slab(2, 0.5), 0x16181d, (_x, y) => 0.8 + 0.5 * y);
+    case "candy-cane":
+      return paint2(pole(1, 1, 12, 40), 0xfbfbf6, 0xd9263a, (x, y, z) => Math.sin(Math.atan2(z, x) + y * 42) > 0);
+    case "gumdrop": {
+      const g = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+      return paint(g, 0xffffff, (_x, y) => 0.72 + 0.34 * y);
+    }
+    case "wafer":
+      return paint(slab(2, 0.5, 24), 0xe2b071, (x, y) => (Math.abs(Math.sin(x * 6.3)) < 0.18 || Math.abs(Math.sin(y * 60)) < 0.18 ? 0.72 : 1));
+    case "horseshoe":
+      return paint(pole(1, 1, 10), 0xb4bac4, stripes(2, 0.8, 1.1));
+    case "hay":
+      return paint(pole(1, 1, 20), 0xd9b24a, (x, y, z) => 0.82 + 0.2 * Math.abs(Math.sin(Math.atan2(z, x) * 9 + y * 30)));
+    case "girder":
+      return paint2(slab(1.4, 1.4, 28), 0xf2c21a, 0x202024, (_x, y) => Math.floor(y * 28) % 4 === 3);
+    case "drum":
+      return paint(pole(1, 1, 16, 9), 0xffffff, (_x, y) => (Math.abs(y - 0.33) < 0.03 || Math.abs(y - 0.66) < 0.03 ? 0.7 : 1));
+    case "container":
+      return paint(slab(2, 0.85), 0xffffff, (x, _y, z) => 0.82 + 0.18 * Math.sin(x * 26 + z * 26));
+    case "obsidian":
+      return paint(slab(2, 2, 10), 0x1d1430, (x, y, z) => 0.7 + 0.9 * Math.abs(Math.sin(x * 12.9 + y * 78.2 + z * 37.7) * 43758.5 % 1));
+    case "quartz":
+      return paint(slab(2, 2, 13), 0xf2efe9, (_x, y) => (Math.floor(y * 13) % 2 ? 0.92 : 1.04));
+    case "tnt":
+      return paint2(slab(2, 2, 6), 0xd23a2e, 0xf4f1e8, (_x, y) => y > 0.34 && y < 0.66);
     case "pencil": {
       const body = new THREE.CylinderGeometry(1, 1, 0.84, 6);
       body.translate(0, 0.42, 0);
@@ -167,6 +250,32 @@ function topShape(look: PillarLook): THREE.BufferGeometry | null {
     }
     return merged(parts);
   }
+  if (look === "mast") {
+    // a square sail on its yard, the crow's nest over it and a flag at the top
+    const sail = new THREE.PlaneGeometry(13, 15, 6, 1);
+    const sp = sail.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < sp.count; i++) sp.setZ(i, 1.8 * Math.cos((sp.getX(i) / 13) * Math.PI));
+    sail.translate(0, -15, 0);
+    const yard = new THREE.CylinderGeometry(0.35, 0.35, 14, 6);
+    yard.rotateZ(Math.PI / 2);
+    yard.translate(0, -7.4, 0.4);
+    const nest = new THREE.CylinderGeometry(2.3, 1.7, 1.8, 10);
+    nest.translate(0, -4.5, 0);
+    const flag = new THREE.BufferGeometry();
+    flag.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0, 0, -3, 0, 5, -1.5, 0], 3));
+    flag.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+    return merged([paint(sail, 0xefe6d0, (x) => 0.86 + 0.14 * Math.cos(x * 1.4)), paint(yard, 0x6a4a2c), paint(nest, 0x7a5632), paint(flag, 0x1c1c20)]);
+  }
+  if (look === "pylon") {
+    const lamp = new THREE.SphereGeometry(1.7, 10, 8);
+    return paint(lamp, 0xff4a3a);
+  }
+  if (look === "candy-cane") {
+    // the crook
+    const crook = new THREE.TorusGeometry(2.4, 1, 10, 18, Math.PI);
+    crook.translate(2.4, 0, 0);
+    return paint2(crook, 0xfbfbf6, 0xd9263a, (x, y) => Math.sin(Math.atan2(y, x - 2.4) * 5) > 0);
+  }
   if (look === "sunflower") {
     // the head, turned to the hole: a dark disc in a ring of petals
     const disc = new THREE.CylinderGeometry(2.6, 2.6, 0.5, 18);
@@ -185,7 +294,11 @@ function topShape(look: PillarLook): THREE.BufferGeometry | null {
   return null;
 }
 
-export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, layout: SetPieceLayout, d: Disposables): void {
+/**
+ * `scannedCrowns`: the Realistic look gives the giant trees crowns of its own scanned leaves
+ * (courseForest.ts), so the drawn masses of leaves are left out here.
+ */
+export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, layout: SetPieceLayout, d: Disposables, scannedCrowns = false): void {
   if (layout.pillars.length === 0 && !layout.teeLook) return;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
   const flat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, flatShading: true });
@@ -204,8 +317,10 @@ export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, lay
   for (const [look, list] of byLook) {
     const geo = unitShape(look);
     d.push(geo);
-    const inst = new THREE.InstancedMesh(geo, look === "anthill" || look === "pencil" || look === "termite" ? flat : mat, list.length);
-    const top = topShape(look);
+    const inst = new THREE.InstancedMesh(geo, FACETED.has(look) ? flat : mat, list.length);
+    const top = scannedCrowns && (look === "giant-tree" || look === "split-tree") ? null : topShape(look);
+    const tints = TINTS[look];
+    const tint = new THREE.Color();
     const tops = top ? new THREE.InstancedMesh(top, flat, list.length) : null;
     if (top) d.push(top);
     list.forEach((p, i) => {
@@ -215,11 +330,11 @@ export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, lay
       const out = p.side || 1;
       let yaw = p.facing;
       let tilt = 0;
-      if (look === "split-tree" || look === "anthill") {
+      if (look === "split-tree" || look === "anthill" || look === "hull") {
         // the cut face towards the line of play; a cloven trunk leans away from the cleft
         yaw = Math.atan2(-out * rz, out * rx);
         tilt = look === "split-tree" ? -0.13 : 0;
-      } else if (look === "giant-tree" || look === "pencil" || look === "sunflower" || look === "mushroom" || look === "termite") {
+      } else if (!SQUARE.has(look)) {
         yaw = p.dice * Math.PI * 2;
         tilt = look === "pencil" ? (p.dice - 0.5) * 0.24 : look === "sunflower" ? (p.dice - 0.5) * 0.08 : 0;
       }
@@ -228,6 +343,7 @@ export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, lay
       dummy.scale.set(p.radius, p.height, look === "board" ? p.radius * 0.5 : p.radius);
       dummy.updateMatrix();
       inst.setMatrixAt(i, dummy.matrix);
+      if (tints) inst.setColorAt(i, tint.setHex(tints[Math.min(tints.length - 1, Math.floor(p.dice * tints.length))]));
       if (tops) {
         // where the pillar's top is, leaning as it leans
         const lean = Math.sin(-tilt) * p.height;
@@ -239,7 +355,8 @@ export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, lay
           dummy.position.set(tx + Math.sin(toLine) * p.radius * 0.9, p.y + p.height * Math.cos(tilt), tz + Math.cos(toLine) * p.radius * 0.9);
           dummy.rotation.set(-0.22, toLine, 0, "YXZ");
         } else {
-          dummy.position.set(tx, p.y + p.height * Math.cos(tilt) * (look === "giant-tree" ? 0.82 : look === "mushroom" ? 0.97 : 0.9), tz);
+          const up = look === "giant-tree" ? 0.82 : look === "split-tree" ? 0.9 : look === "mushroom" ? 0.97 : 1;
+          dummy.position.set(tx, p.y + p.height * Math.cos(tilt) * up, tz);
           dummy.rotation.set(0, yaw, 0);
         }
         dummy.scale.setScalar(p.radius);
@@ -249,6 +366,7 @@ export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, lay
     });
     for (const m of tops ? [inst, tops] : [inst]) {
       m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
       m.castShadow = true;
       m.receiveShadow = true;
       m.computeBoundingSphere();
@@ -256,26 +374,50 @@ export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, lay
     }
   }
 
-  // arches from leg to leg (a croquet hoop's bow)
-  for (const a of layout.arches) buildArch(group, a, mat, d);
+  // from leg to leg: a croquet hoop's bow, a ring of light, a gantry's beam
+  for (const a of layout.arches) buildArch(group, a, mat, flat, d);
 
-  if (layout.teeLook) buildSkyTee(group, field, layout, mat, flat, d);
+  if (layout.teeLook) buildSkyTee(group, field, layout, mat, flat, d, scannedCrowns);
 }
 
-function buildArch(group: THREE.Group, a: Arch, mat: THREE.Material, d: Disposables): void {
+function buildArch(group: THREE.Group, a: Arch, mat: THREE.Material, flat: THREE.Material, d: Disposables): void {
   const span = Math.hypot(a.bx - a.ax, a.bz - a.az);
-  const bow = paint(new THREE.TorusGeometry(span / 2, a.thickness, 8, 28, Math.PI), 0xf4f4f0);
-  d.push(bow);
-  const mesh = new THREE.Mesh(bow, mat);
-  mesh.position.set((a.ax + a.bx) / 2, a.y, (a.az + a.bz) / 2);
-  // (the bow stands in the plane through both legs)
-  mesh.rotation.y = -Math.atan2(a.bz - a.az, a.bx - a.ax);
+  const yaw = -Math.atan2(a.bz - a.az, a.bx - a.ax);
+  const mid = new THREE.Vector3((a.ax + a.bx) / 2, a.y, (a.az + a.bz) / 2);
+  const beam = a.look === "girder" || a.look === "obsidian" || a.look === "quartz";
+  let geo: THREE.BufferGeometry;
+  if (beam) {
+    // a straight beam across the tops (a gantry, the lintel of a portal)
+    const box = new THREE.BoxGeometry(span + a.thickness * 2, a.thickness * 2, a.thickness * 2, 24, 1, 1);
+    box.translate(0, a.thickness, 0);
+    geo = a.look === "girder" ? paint2(box, 0xf2c21a, 0x202024, (x) => Math.floor((x + span) * 0.35) % 4 === 3) : paint(box, a.look === "obsidian" ? 0x1d1430 : 0xf2efe9);
+  } else {
+    const bow = new THREE.TorusGeometry(span / 2, a.thickness, 8, 32, Math.PI);
+    geo = a.look === "candy-cane" ? paint2(bow, 0xfbfbf6, 0xd9263a, (x, y) => Math.sin(Math.atan2(y, x) * 14) > 0) : paint(bow, a.look === "portal" ? 0xbdf6ff : a.look === "horseshoe" ? 0xb4bac4 : 0xf4f4f0);
+  }
+  d.push(geo);
+  const mesh = new THREE.Mesh(geo, beam ? flat : mat);
+  mesh.position.copy(mid);
+  // (in the plane through both legs)
+  mesh.rotation.y = yaw;
   mesh.castShadow = true;
   group.add(mesh);
+  if (a.look === "obsidian" || a.look === "portal") {
+    // what one plays through: the portal's own light, between the legs (a ball flies through it)
+    const paneMat = new THREE.MeshBasicMaterial({ color: a.look === "obsidian" ? 0x9a4dff : 0x7fe9ff, transparent: true, opacity: a.look === "obsidian" ? 0.42 : 0.16, side: THREE.DoubleSide, depthWrite: false });
+    const height = a.look === "obsidian" ? 30 : 20;
+    const paneGeo = a.look === "obsidian" ? new THREE.PlaneGeometry(span - a.thickness * 2, height) : new THREE.CircleGeometry(span / 2 - a.thickness, 28, 0, Math.PI);
+    d.push(paneMat, paneGeo);
+    const pane = new THREE.Mesh(paneGeo, paneMat);
+    pane.position.set(mid.x, a.look === "obsidian" ? a.y - height / 2 : a.y, mid.z);
+    pane.rotation.y = yaw;
+    group.add(pane);
+  }
 }
 
 /** What a tall tee stands on: a trunk round the tee's pillar of ground, its sawn top the floor round the tee. */
-function buildSkyTee(group: THREE.Group, field: CourseField, layout: SetPieceLayout, mat: THREE.Material, flat: THREE.Material, d: Disposables): void {
+function buildSkyTee(group: THREE.Group, field: CourseField, layout: SetPieceLayout, mat: THREE.Material, flat: THREE.Material, d: Disposables, scannedCrowns: boolean): void {
+  const look = layout.teeLook;
   const [tx, tz] = field.hole.teePos;
   const top = field.hole.teeElevation + 0.2;
   let foot = Infinity;
@@ -283,18 +425,31 @@ function buildSkyTee(group: THREE.Group, field: CourseField, layout: SetPieceLay
   foot -= 3;
   const h = top - foot;
   const R = 15;
-  const pts = [[R * 1.7, 0], [R * 1.3, 0.03], [R * 1.08, 0.1], [R, 0.3], [R * 0.99, 1]].map(([r, y]) => new THREE.Vector2(r, y * h));
-  const trunk = paint(new THREE.LatheGeometry(pts, 26), 0x6b4a2f, stripes(13, 0.66, 1.08));
+  const tree = look === "tree-top" || look === "stump";
+  // a tree's foot flares; a tower, a crane's mast and a cake stand straight
+  const pts = (tree ? [[R * 1.7, 0], [R * 1.3, 0.03], [R * 1.08, 0.1], [R, 0.3], [R * 0.99, 1]] : [[R * 1.04, 0], [R, 0.02], [R, 1]]).map(([r, y]) => new THREE.Vector2(r, y * h));
+  const drum = new THREE.LatheGeometry(pts, 26);
+  const trunk =
+    look === "timber"
+      ? // a tower of planks, iron-bound
+        paint2(drum, 0x7a5632, 0x2e2e32, (_x, y) => Math.abs(y - h * 0.3) < 0.9 || Math.abs(y - h * 0.94) < 0.9)
+      : look === "steel"
+        ? // grey steel, a band of warning stripes under the floor
+          paint2(drum, 0x8d949e, 0xf2c21a, (x, y, z) => y > h - 5 && Math.sin(Math.atan2(z, x) * 12) > 0)
+        : look === "cake"
+          ? // sponge, with icing run down from the top
+            paint2(drum, 0xe9b874, 0xff8fb8, (x, y, z) => y > h - 5 - 3.5 * Math.abs(Math.sin(Math.atan2(z, x) * 7)))
+          : paint(drum, 0x6b4a2f, stripes(13, 0.66, 1.08));
   // the sawn top: year rings
   const rings: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 9; i++) {
     const ring = new THREE.RingGeometry((R * 0.99 * i) / 9, (R * 0.99 * (i + 1)) / 9, 26, 1);
     ring.rotateX(-Math.PI / 2);
     ring.translate(0, h, 0);
-    rings.push(paint(ring, i % 2 ? 0xd9b47e : 0xc59c63));
+    rings.push(paint(ring, look === "steel" ? (i % 2 ? 0x9aa1ab : 0x868d97) : look === "cake" ? (i % 2 ? 0xffa6c6 : 0xff8fb8) : i % 2 ? 0xd9b47e : 0xc59c63));
   }
   const parts: THREE.BufferGeometry[] = [trunk, ...rings];
-  if (layout.teeLook === "tree-top") {
+  if (look === "tree-top" && !scannedCrowns) {
     // the tree's own leaves round and below the tee: one stands in its crown
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2 + 0.3;
@@ -306,7 +461,7 @@ function buildSkyTee(group: THREE.Group, field: CourseField, layout: SetPieceLay
   }
   const geo = merged(parts);
   d.push(geo);
-  const mesh = new THREE.Mesh(geo, layout.teeLook === "tree-top" ? flat : mat);
+  const mesh = new THREE.Mesh(geo, look === "tree-top" && !scannedCrowns ? flat : mat);
   mesh.position.set(tx, foot, tz);
   mesh.castShadow = true;
   mesh.receiveShadow = true;

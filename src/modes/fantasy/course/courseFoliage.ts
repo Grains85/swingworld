@@ -265,7 +265,7 @@ export function buildCourseFoliage(
     const realisticTrees = realistic.trees;
     // what the hole is remembered for (holeSetPieces.ts): the same things, and the same to a ball, in every look
     const setPieces = placeSetPieces(field);
-    buildSetPieceMeshes(group, field, setPieces, disposables);
+    buildSetPieceMeshes(group, field, setPieces, disposables, true);
     // Keep EVERY course's signature landmark, atmosphere, living world & interactive features in Realistic mode!
     const landmark =
       theme === "galekin-minecraft"
@@ -2039,6 +2039,12 @@ function buildRealisticCourseFoliage(
         biome,
         sea: seaArc(field),
         plan,
+        // the giant trees of the hole's set pieces carry crowns of scanned leaves (a cloven tree's
+        // top leans 0.13 rad out from the line of play: setPieceMeshes.ts)
+        crowns: placeSetPieces(field).pillars.filter((p) => p.look === "giant-tree" || p.look === "split-tree").map((p) => {
+          const lean = p.look === "split-tree" ? Math.sin(0.13) * p.height * (p.side || 1) : 0;
+          return { x: p.x - Math.cos(p.facing) * lean, y: p.y + p.height * (p.look === "giant-tree" ? 0.86 : 0.95), z: p.z + Math.sin(p.facing) * lean, height: p.radius * (p.look === "giant-tree" ? 8.5 : 5.5), dice: p.dice };
+        }),
       },
       disposables,
       updaters,

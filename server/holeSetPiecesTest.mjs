@@ -14,6 +14,13 @@ const COURSES = {
   "magic-golf": ["MagicGolfMode", "MAGIC_GOLF_HOLES"],
   "dino-safari": ["DinoSafariMode", "DINO_SAFARI_HOLES"],
   "pvz-golf": ["PvzGolfMode", "PVZ_GOLF_HOLES"],
+  "pirate-island": ["PirateIslandMode", "PIRATE_ISLAND_HOLES"],
+  "space-hop": ["SpaceHopMode", "SPACE_HOP_HOLES"],
+  "candy-land": ["CandyLandMode", "CANDY_LAND_HOLES"],
+  "horse-golf": ["HorseGolfMode", "HORSE_GOLF_HOLES"],
+  "robot-golf": ["RobotGolfMode", "ROBOT_GOLF_HOLES"],
+  "minecraft-golf": ["MinecraftGolfMode", "MINECRAFT_GOLF_HOLES"],
+  "galekin-minecraft": ["GalekinMinecraftMode", "GALEKIN_MINECRAFT_HOLES"],
 };
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { HOLE_SET_PIECES, placeSetPieces, teeRiseOf } = await import("../src/modes/fantasy/course/holeSetPieces.ts");
@@ -38,6 +45,8 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
     assert.ok(!signatures.has(signature), `${where}: the same as another hole`);
     signatures.add(signature);
     for (const p of layout.pieces) kinds.add(p.kind);
+    // and it is there: something of it stands on the hole
+    assert.ok(layout.pillars.length > 0 || layout.teeRise > 0, `${where}: none of its set pieces found a place to stand`);
     holesSeen++;
 
     // a tee on top of something tall: its floor stands that high over the land, with room on it, and the land round it is the land

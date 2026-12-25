@@ -651,6 +651,14 @@ function makePlan(field: CourseField): TreePlan {
     for (let i = 0; i < tries && crownM2 < budgetM2; i++) {
       tryStand(bounds.minX + 6 + rnd() * (bounds.maxX - bounds.minX - 12), bounds.minZ + 6 + rnd() * (bounds.maxZ - bounds.minZ - 12), 16, true);
     }
+    // A hole whose layout leaves little ground for a wood (a yard, an island's narrow band) and so
+    // falls far short of the course's cover: the rest of its rough is planted too. (Not beside the
+    // sea: a cliff side is open because it is the sea's.)
+    if (crownM2 < budgetM2 * 0.7 && !field.layout.foliage.startsWith("coastal")) {
+      for (let i = 0; i < tries && crownM2 < budgetM2 * 0.85; i++) {
+        tryStand(bounds.minX + 6 + rnd() * (bounds.maxX - bounds.minX - 12), bounds.minZ + 6 + rnd() * (bounds.maxZ - bounds.minZ - 12), 16, false);
+      }
+    }
     // young growth under and between them (after the full-grown: where a wood is full only a small
     // tree still finds room, and it would otherwise be a wood of small trees)
     const young = Math.round((profile.young / (1 - profile.young)) * plan.trees.length);

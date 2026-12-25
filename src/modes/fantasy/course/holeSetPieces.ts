@@ -38,9 +38,33 @@ export type PillarLook =
   | "sunflower"
   | "pencil"
   | "mushroom" // a toadstool the height of a house
-  | "termite"; // a termite mound: a spire of red earth
+  | "termite" // a termite mound: a spire of red earth
+  // a pirate island
+  | "mast" // a ship's mast, sail set
+  | "barrel" // a rum barrel the size of a house
+  | "hull" // half the hull of a wreck
+  // the Moon
+  | "crystal"
+  | "pylon" // a mast with a light on top
+  | "portal" // a leg of a ring of light
+  | "monolith"
+  // sweets
+  | "candy-cane"
+  | "gumdrop"
+  | "wafer"
+  // the stables
+  | "horseshoe" // a leg of a horseshoe stood on its ends
+  | "hay" // a round bale
+  // the factory
+  | "girder" // a leg of a gantry
+  | "drum" // an oil drum
+  | "container"
+  // a Block World
+  | "obsidian"
+  | "quartz"
+  | "tnt";
 
-export type SkyTeeLook = "tree-top" | "stump";
+export type SkyTeeLook = "tree-top" | "stump" | "timber" | "steel" | "cake";
 
 type Common = { look: PillarLook; radius: number; height: number };
 export type SetPiece =
@@ -86,6 +110,24 @@ const SUNFLOWER: Common = { look: "sunflower", radius: 1.5, height: 46 };
 const PENCIL: Common = { look: "pencil", radius: 2.1, height: 38 };
 const MUSHROOM: Common = { look: "mushroom", radius: 3.2, height: 30 };
 const TERMITE: Common = { look: "termite", radius: 8, height: 27 };
+const MAST: Common = { look: "mast", radius: 1.3, height: 44 };
+const BARREL: Common = { look: "barrel", radius: 6, height: 14 };
+const HULL: Common = { look: "hull", radius: 9, height: 24 };
+const CRYSTAL: Common = { look: "crystal", radius: 5, height: 34 };
+const PYLON: Common = { look: "pylon", radius: 0.8, height: 40 };
+const PORTAL: Common = { look: "portal", radius: 1, height: 20 };
+const MONOLITH: Common = { look: "monolith", radius: 3.2, height: 30 };
+const CANE: Common = { look: "candy-cane", radius: 1.4, height: 26 };
+const GUMDROP: Common = { look: "gumdrop", radius: 7, height: 8 };
+const WAFER: Common = { look: "wafer", radius: 3.4, height: 30 };
+const SHOE: Common = { look: "horseshoe", radius: 1.6, height: 22 };
+const HAY: Common = { look: "hay", radius: 6.5, height: 9 };
+const GIRDER: Common = { look: "girder", radius: 1.8, height: 28 };
+const DRUM: Common = { look: "drum", radius: 5, height: 12 };
+const CONTAINER: Common = { look: "container", radius: 6, height: 9 };
+const OBSIDIAN: Common = { look: "obsidian", radius: 2.2, height: 30 };
+const QUARTZ: Common = { look: "quartz", radius: 1.6, height: 26 };
+const TNT: Common = { look: "tnt", radius: 3, height: 9 };
 const colonnade = (c: Common, side: -1 | 1 | 0, every: number, beyond: number, from = 0.06, to = 0.97): SetPiece => ({ kind: "colonnade", from, to, side, every, beyond, ...c });
 const gate = (c: Common, t: number, gap: number, arch = false): SetPiece => ({ kind: "gate", t, gap, arch, ...c });
 const ring = (c: Common, count: number, beyond: number): SetPiece => ({ kind: "ring", count, beyond, ...c });
@@ -198,6 +240,149 @@ HOLE_SET_PIECES["pvz-golf"] = {
   18: [colonnade(SUNFLOWER, 0, 34, 12), gate(HOOP, 0.82, 28, true), ring(SUNFLOWER, 9, 18)],
 };
 
+// A pirate island: the wreck to sail a ball through, masts with their sails set, rum barrels the
+// size of a house in the way, across the hole and round the greens, and a tee in the crow's nest.
+HOLE_SET_PIECES["pirate-island"] = {
+  1: [gate(HULL, 0.5, 32)],
+  2: [slalom(BARREL, ...ZIG3)],
+  3: [skyTee(26, "timber")],
+  4: [colonnade(MAST, 1, 40, 8)],
+  5: [ring(BARREL, 7, 16)],
+  6: [wall(BARREL, 0.5, 30)],
+  7: [gate(HULL, 0.35, 32), gate(HULL, 0.68, 28)],
+  8: [skyTee(40, "timber")],
+  9: [slalom(MAST, ...ZIG5)],
+  10: [colonnade(MAST, 0, 46, 8)],
+  11: [gate(HULL, 0.6, 30), ring(BARREL, 5, 14)],
+  12: [wall(BARREL, 0.35, 34), slalom(MAST, [0.55, 0.3], [0.7, -0.28])],
+  13: [skyTee(18, "timber"), gate(HULL, 0.5, 32)],
+  14: [ring(MAST, 8, 14)],
+  15: [slalom(BARREL, ...ZIG5)],
+  16: [colonnade(MAST, -1, 36, 8), wall(BARREL, 0.65, 28)],
+  17: [skyTee(32, "timber"), slalom(BARREL, [0.45, 0.3], [0.62, -0.28])],
+  18: [colonnade(MAST, 0, 38, 8), gate(HULL, 0.8, 30), ring(BARREL, 9, 18)],
+};
+
+// The Moon: rings of light to play through, monoliths alone, in rows and in circles, crystals
+// taller than the spires, masts with a light on top, and tees on towers in the low gravity.
+HOLE_SET_PIECES["space-hop"] = {
+  1: [gate(PORTAL, 0.5, 30, true)],
+  2: [slalom(MONOLITH, ...ZIG3)],
+  3: [skyTee(30, "steel")],
+  4: [colonnade(CRYSTAL, 1, 44, 16)],
+  5: [ring(MONOLITH, 7, 16)],
+  6: [gate(PORTAL, 0.3, 30, true), gate(PORTAL, 0.5, 28, true), gate(PORTAL, 0.7, 26, true)],
+  7: [wall(MONOLITH, 0.5, 32)],
+  8: [skyTee(60, "steel")],
+  9: [slalom(CRYSTAL, ...ZIG5)],
+  10: [colonnade(PYLON, 0, 40, 14)],
+  11: [gate(CRYSTAL, 0.5, 30)],
+  12: [ring(CRYSTAL, 6, 20), gate(PORTAL, 0.6, 28, true)],
+  13: [skyTee(22, "steel"), slalom(MONOLITH, [0.45, 0.3], [0.62, -0.28])],
+  14: [colonnade(CRYSTAL, 0, 60, 18)],
+  15: [wall(MONOLITH, 0.35, 36), wall(MONOLITH, 0.7, 28)],
+  16: [ring(PYLON, 10, 22)],
+  17: [skyTee(44, "steel"), gate(PORTAL, 0.5, 30, true)],
+  18: [colonnade(PYLON, 0, 36, 14), gate(PORTAL, 0.82, 28, true), ring(MONOLITH, 9, 18)],
+};
+
+// Sweets: candy canes as arches, avenues and things in the way, gumdrops the size of a house,
+// walls of wafer with a piece bitten out, and tees on top of cakes.
+HOLE_SET_PIECES["candy-land"] = {
+  1: [gate(CANE, 0.5, 28, true)],
+  2: [slalom(GUMDROP, ...ZIG3)],
+  3: [skyTee(24, "cake")],
+  4: [colonnade(CANE, 0, 30, 12)],
+  5: [ring(GUMDROP, 7, 16)],
+  6: [wall(WAFER, 0.5, 32)],
+  7: [gate(CANE, 0.3, 30, true), gate(CANE, 0.5, 28, true), gate(CANE, 0.7, 26, true)],
+  8: [skyTee(42, "cake")],
+  9: [slalom(CANE, ...ZIG5)],
+  10: [ring(CANE, 9, 16)],
+  11: [wall(WAFER, 0.35, 30), ring(GUMDROP, 5, 14)],
+  12: [colonnade(GUMDROP, 1, 30, 12)],
+  13: [skyTee(16, "cake"), gate(CANE, 0.55, 28, true)],
+  14: [slalom(GUMDROP, ...ZIG5)],
+  15: [wall(WAFER, 0.35, 36), wall(WAFER, 0.7, 28)],
+  16: [colonnade(CANE, -1, 24, 12), slalom(GUMDROP, [0.45, 0.3], [0.62, -0.28])],
+  17: [skyTee(34, "cake"), wall(WAFER, 0.5, 34)],
+  18: [colonnade(CANE, 0, 36, 12), gate(CANE, 0.82, 28, true), ring(GUMDROP, 9, 18)],
+};
+
+// The stables: horseshoes stood on their ends to play through (a jumping course of them), the
+// paddock's white fence with a board missing, round bales in the way and round the greens, the
+// old oak cloven by lightning, and a tee up in the hayloft.
+HOLE_SET_PIECES["horse-golf"] = {
+  1: [gate(SHOE, 0.5, 30, true)],
+  2: [wall(BOARD, 0.5, 34)],
+  3: [gate(HAY, 0.55, 30)],
+  4: [skyTee(18, "timber")],
+  5: [ring(HAY, 7, 16)],
+  6: [colonnade(GIANT_TREE, 1, 80, 34)],
+  7: [gate(SHOE, 0.3, 30, true), gate(SHOE, 0.5, 28, true), gate(SHOE, 0.7, 26, true)],
+  8: [wall(BOARD, 0.35, 30), wall(BOARD, 0.68, 28)],
+  9: [slalom(HAY, ...ZIG5)],
+  10: [skyTee(28, "timber"), gate(SHOE, 0.55, 28, true)],
+  11: [wall(HAY, 0.5, 30)],
+  12: [colonnade(HAY, 0, 30, 12)],
+  13: [gate(SPLIT_TREE, 0.5, 34)],
+  14: [ring(HAY, 10, 20)],
+  15: [wall(BOARD, 0.6, 30), slalom(HAY, [0.3, 0.3], [0.42, -0.28])],
+  16: [skyTee(22, "stump")],
+  17: [gate(SHOE, 0.4, 30, true), wall(HAY, 0.72, 28)],
+  18: [colonnade(HAY, 0, 40, 12), gate(SHOE, 0.82, 28, true), ring(HAY, 9, 18)],
+};
+
+// The factory: gantries to play under, walls of containers with one missing, oil drums in the
+// way and round the greens, rows of pylons, and tees up in the crane's cab.
+HOLE_SET_PIECES["robot-golf"] = {
+  1: [gate(GIRDER, 0.5, 30, true)],
+  2: [slalom(DRUM, ...ZIG3)],
+  3: [skyTee(30, "steel")],
+  4: [wall(CONTAINER, 0.5, 32)],
+  5: [colonnade(PYLON, 0, 44, 14)],
+  6: [ring(DRUM, 7, 16)],
+  7: [gate(GIRDER, 0.3, 30, true), gate(GIRDER, 0.5, 28, true), gate(GIRDER, 0.7, 26, true)],
+  8: [skyTee(46, "steel")],
+  9: [slalom(DRUM, ...ZIG5)],
+  10: [wall(CONTAINER, 0.35, 34), wall(CONTAINER, 0.7, 28)],
+  11: [colonnade(GIRDER, 1, 30, 12)],
+  12: [ring(GIRDER, 8, 16)],
+  13: [skyTee(20, "steel"), gate(GIRDER, 0.55, 28, true)],
+  14: [slalom(CONTAINER, ...ZIG3)],
+  15: [gate(GIRDER, 0.4, 30, true), wall(CONTAINER, 0.72, 28)],
+  16: [colonnade(DRUM, -1, 26, 12), slalom(DRUM, [0.45, 0.3], [0.62, -0.28])],
+  17: [skyTee(36, "steel"), wall(CONTAINER, 0.5, 36)],
+  18: [colonnade(PYLON, 0, 36, 14), gate(GIRDER, 0.82, 28, true), ring(DRUM, 9, 18)],
+};
+
+// The Block Worlds: portals of obsidian to play through, pillars of quartz and obsidian along
+// the holes and round the greens, stacks of TNT in the way. (Their tees stand on towers of their
+// own, and each hole has its own landscape: blockField.ts.)
+const BLOCK_WORLD: Record<number, SetPiece[]> = {
+  1: [gate(OBSIDIAN, 0.5, 28, true)],
+  2: [slalom(TNT, ...ZIG3)],
+  3: [colonnade(QUARTZ, 0, 40, 12)],
+  4: [ring(OBSIDIAN, 6, 14)],
+  5: [wall(TNT, 0.5, 30)],
+  6: [gate(OBSIDIAN, 0.35, 28, true), gate(OBSIDIAN, 0.68, 26, true)],
+  7: [slalom(QUARTZ, ...ZIG5)],
+  8: [ring(TNT, 8, 14)],
+  9: [colonnade(OBSIDIAN, 1, 50, 14)],
+  10: [gate(QUARTZ, 0.5, 28, true)],
+  11: [wall(TNT, 0.35, 34), wall(TNT, 0.7, 28)],
+  12: [slalom(OBSIDIAN, ...ZIG3)],
+  13: [ring(QUARTZ, 10, 18)],
+  14: [gate(OBSIDIAN, 0.4, 28, true), slalom(TNT, [0.55, 0.3], [0.7, -0.28])],
+  15: [colonnade(QUARTZ, -1, 36, 12), gate(OBSIDIAN, 0.7, 26, true)],
+  16: [wall(TNT, 0.6, 34), ring(OBSIDIAN, 5, 14)],
+  17: [slalom(TNT, ...ZIG5)],
+  18: [colonnade(OBSIDIAN, 0, 44, 14), gate(OBSIDIAN, 0.82, 26, true), ring(TNT, 9, 16)],
+};
+HOLE_SET_PIECES["minecraft-golf"] = BLOCK_WORLD;
+// (the other Block World has the same things on other holes: its first is this one's seventh)
+HOLE_SET_PIECES["galekin-minecraft"] = Object.fromEntries(Object.entries(BLOCK_WORLD).map(([n, pieces]) => [((Number(n) + 11) % 18) + 1, pieces]));
+
 export function setPiecesOf(theme: CourseThemeId, holeNumber: number): SetPiece[] {
   return HOLE_SET_PIECES[theme]?.[holeNumber] ?? [];
 }
@@ -231,7 +416,7 @@ export function placeSetPieces(field: CourseField): SetPieceLayout {
 }
 
 function makeLayout(field: CourseField): SetPieceLayout {
-  const pieces = field.block ? [] : setPiecesOf(field.theme, field.hole.holeNumber);
+  const pieces = setPiecesOf(field.theme, field.hole.holeNumber);
   const layout: SetPieceLayout = { pieces, teeRise: 0, teeLook: null, pillars: [], arches: [], obstacles: [] };
   if (pieces.length === 0) return layout;
   const { hole, bounds, samples } = field;
@@ -271,14 +456,14 @@ function makeLayout(field: CourseField): SetPieceLayout {
     return p;
   };
 
-  for (const piece of pieces) {
+  const place = (piece: SetPiece): void => {
     if (piece.kind === "sky-tee") {
       layout.teeRise = piece.rise;
       layout.teeLook = piece.look;
     } else if (piece.kind === "gate") {
       // the two sides of the gate, the hole's line through the middle of it; where one side cannot
       // stand (water, sand) the gate is moved along the hole a little
-      for (const shift of [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12]) {
+      for (const shift of [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12, 0.17, -0.17, 0.22, -0.22]) {
         const l = lineAt(piece.t + shift);
         const off = piece.gap / 2 + piece.radius;
         const ax = l.x - l.rx * off;
@@ -330,6 +515,18 @@ function makeLayout(field: CourseField): SetPieceLayout {
         const z = hole.greenPos[1] + Math.cos(ang) * r;
         stand(piece, x, z, ang + Math.PI, 0);
       }
+    }
+  };
+  for (const piece of pieces) place(piece);
+  // A hole whose own pieces found nowhere to stand (water where the gate should be, a short hole
+  // with no room) still has something: the same things round its green, or beside its line.
+  const first = pieces.find((p) => p.kind !== "sky-tee");
+  if (layout.pillars.length === 0 && layout.teeRise === 0 && first) {
+    const c: Common = { look: first.look, radius: first.radius, height: first.height };
+    place({ kind: "ring", count: 7, beyond: 14, ...c });
+    for (const t of [0.5, 0.35, 0.65, 0.8]) {
+      if (layout.pillars.length > 0) break;
+      place({ kind: "slalom", at: [[t, 0.45], [t, -0.45]], ...c });
     }
   }
   for (const p of layout.pillars) {

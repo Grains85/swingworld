@@ -136,6 +136,11 @@ export type RealisticCourseForestOptions = {
    * are grown into a wood as before.
    */
   plan?: TreePlan;
+  /**
+   * Crowns for a hole's giant trees (holeSetPieces.ts): where each trunk tops out and how tall a
+   * crown it carries. Drawn as scanned trees whose own trunk is inside the giant's.
+   */
+  crowns?: { x: number; y: number; z: number; height: number; dice: number }[];
 };
 
 export function populateRealisticForest(
@@ -173,7 +178,7 @@ export function populateRealisticForest(
   // the veterans standing so far, the plan's and those chosen here
   const veterans: { x: number; z: number; height: number }[] = [];
   /** `fixed`: a tree whose size is already decided (the plan's, a veteran); `planned` ones are in the plan's own list of obstacles. */
-  const addTree = (species: SpeciesId, x: number, y: number, z: number, sizeT: number, rotY: number, lean: number, tint: THREE.Color, tintAmount: number, reach?: number, fixed?: { height: number; slim?: number; veteran?: boolean; planned?: boolean }): void => {
+  const addTree = (species: SpeciesId, x: number, y: number, z: number, sizeT: number, rotY: number, lean: number, tint: THREE.Color, tintAmount: number, reach?: number, fixed?: { height: number; slim?: number; veteran?: boolean; planned?: boolean; aloft?: boolean }): void => {
     const variant = Math.floor(rnd() * speciesVariantCount(species));
     const [h0, h1] = sizeOf(species);
     const height = fixed ? fixed.height : h0 + (h1 - h0) * sizeT;
@@ -183,6 +188,11 @@ export function populateRealisticForest(
     const slimmed = slim * (fixed?.slim ?? (0.9 + rnd() * 0.22) * (profile?.breadth ?? 1));
     let foot = y - 0.05 * scale;
     const tree = species !== "shrub" && species !== "bush";
+    if (fixed?.aloft) {
+      // (a crown set on top of a giant's trunk: where it is put, casting no litter and stopping no ball)
+      instances.push({ species, variant, x, y, z, scale, slim: slimmed, rotY, lean, tint, tintAmount, reach });
+      return;
+    }
     if (!fixed?.veteran && veterans.some((o) => Math.hypot(o.x - x, o.z - z) < 1.2 + 0.035 * o.height)) {
       // (nothing grows out of a veteran's trunk)
       return;
@@ -446,6 +456,13 @@ export function populateRealisticForest(
       const [tint, amount] = leafTint(species, rnd(), rnd(), false);
       addTree(species, p.x, p.y, p.z, 0.3 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * (foliageMode === "coastal-cypress" ? 0.3 : 0.1), tint, amount);
     }
+  }
+
+  // the crowns of a hole's giant trees: a scanned tree, its foot far up inside the giant's trunk
+  for (const c of opts.crowns ?? []) {
+    const species = c.dice < 0.5 ? "maple" : "oak";
+    const [tint, amount] = leafTint(species, c.dice, 1 - c.dice, true);
+    addTree(species, c.x, c.y - c.height * 0.52, c.z, 0, c.dice * 6.283, 0, tint, amount, undefined, { height: c.height, aloft: true });
   }
 
   if (palms.length > 0) {
