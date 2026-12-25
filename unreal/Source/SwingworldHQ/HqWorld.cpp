@@ -87,15 +87,24 @@ void AHqWorld::BeginPlay()
 	UDirectionalLightComponent* Sun = nullptr;
 	Add(Sun);
 	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetIntensity(9.f);
+	Sun->SetIntensity(11.5f);
+	Sun->bUseTemperature = true;
+	Sun->Temperature = 5600.f;
 	Sun->bAtmosphereSunLight = true;
-	Sun->LightSourceAngle = 0.53f;
-	Sun->DynamicShadowDistanceMovableLight = 40000.f;
+	Sun->LightSourceAngle = 0.85f;
+	Sun->IndirectLightingIntensity = 1.6f;
+	Sun->DynamicShadowCascades = 4;
+	Sun->CascadeDistributionExponent = 2.5f;
+	Sun->DynamicShadowDistanceMovableLight = 50000.f;
 	Sun->RegisterComponent();
 	SunLight = Sun;
 
 	USkyAtmosphereComponent* Air = nullptr;
 	Add(Air);
+	Air->RayleighScatteringScale = 0.036f;
+	Air->MieScatteringScale = 0.0045f;
+	Air->MieAnisotropy = 0.82f;
+	Air->AerialPespectiveViewDistanceScale = 0.65f;
 	Air->RegisterComponent();
 
 	UVolumetricCloudComponent* Clouds = nullptr;
@@ -107,25 +116,60 @@ void AHqWorld::BeginPlay()
 	Add(Sky);
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->bRealTimeCapture = true;
+	Sky->SetIntensity(2.1f);
+	Sky->IndirectLightingIntensity = 1.5f;
+	Sky->bLowerHemisphereIsBlack = false;
+	Sky->LowerHemisphereColor = FLinearColor(0.08f, 0.095f, 0.055f, 1.f);
 	Sky->RegisterComponent();
 
 	UExponentialHeightFogComponent* Fog = nullptr;
 	Add(Fog);
-	Fog->FogDensity = 0.004f;
-	Fog->FogHeightFalloff = 0.12f;
+	Fog->FogDensity = 0.0018f;
+	Fog->FogHeightFalloff = 0.22f;
+	Fog->StartDistance = 6000.f;
+	Fog->FogMaxOpacity = 0.42f;
+	Fog->FogInscatteringLuminance = FLinearColor(0.55f, 0.68f, 0.88f, 1.f);
 	Fog->RegisterComponent();
 
 	UPostProcessComponent* Look = nullptr;
 	Add(Look);
 	Look->bUnbound = true;
+	Look->Settings.bOverride_AutoExposureMethod = true;
+	Look->Settings.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
+	Look->Settings.bOverride_AutoExposureBias = true;
+	Look->Settings.AutoExposureBias = 0.08f;
+	Look->Settings.bOverride_AutoExposureMinBrightness = true;
+	Look->Settings.AutoExposureMinBrightness = 0.35f;
+	Look->Settings.bOverride_AutoExposureMaxBrightness = true;
+	Look->Settings.AutoExposureMaxBrightness = 2.2f;
 	Look->Settings.bOverride_AutoExposureSpeedUp = true;
-	Look->Settings.AutoExposureSpeedUp = 1.2f;
+	Look->Settings.AutoExposureSpeedUp = 2.0f;
 	Look->Settings.bOverride_AutoExposureSpeedDown = true;
-	Look->Settings.AutoExposureSpeedDown = 1.2f;
+	Look->Settings.AutoExposureSpeedDown = 2.0f;
+	Look->Settings.bOverride_ColorSaturation = true;
+	Look->Settings.ColorSaturation = FVector4(1.16f, 1.16f, 1.16f, 1.f);
+	Look->Settings.bOverride_ColorContrast = true;
+	Look->Settings.ColorContrast = FVector4(1.06f, 1.06f, 1.06f, 1.f);
+	Look->Settings.bOverride_ColorGain = true;
+	Look->Settings.ColorGain = FVector4(1.02f, 1.00f, 0.96f, 1.f);
+	Look->Settings.bOverride_FilmSlope = true;
+	Look->Settings.FilmSlope = 0.88f;
+	Look->Settings.bOverride_FilmToe = true;
+	Look->Settings.FilmToe = 0.50f;
+	Look->Settings.bOverride_FilmShoulder = true;
+	Look->Settings.FilmShoulder = 0.26f;
+	Look->Settings.bOverride_BloomIntensity = true;
+	Look->Settings.BloomIntensity = 0.32f;
+	Look->Settings.bOverride_BloomThreshold = true;
+	Look->Settings.BloomThreshold = 1.15f;
+	Look->Settings.bOverride_AmbientOcclusionIntensity = true;
+	Look->Settings.AmbientOcclusionIntensity = 0.42f;
+	Look->Settings.bOverride_AmbientOcclusionRadius = true;
+	Look->Settings.AmbientOcclusionRadius = 120.f;
 	Look->Settings.bOverride_MotionBlurAmount = true;
 	Look->Settings.MotionBlurAmount = 0.12f;
 	Look->Settings.bOverride_VignetteIntensity = true;
-	Look->Settings.VignetteIntensity = 0.25f;
+	Look->Settings.VignetteIntensity = 0.14f;
 	Look->RegisterComponent();
 
 	Ball = AddShape(TEXT("Sphere"), TEXT("M_White"), FVector(0, 0, -100000), FVector(0.043));
@@ -322,7 +366,7 @@ void AHqWorld::BuildHole()
 	BuildMarkers();
 	PlaceGrass(Hq::ToUnreal(Hole.Tee));
 	bShown = true;
-	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) ShotDue = FPlatformTime::Seconds() + 8.0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) { ShotDue = FPlatformTime::Seconds() + 6.0; ShotFrames = 0; }
 	Status.Reset();
 	ShownAt = FPlatformTime::Seconds() + 0.5;
 	UE_LOG(LogHq, Display, TEXT("Hole %s is built"), *Hole.Key);
@@ -596,11 +640,15 @@ void AHqWorld::Tick(float DeltaSeconds)
 	}
 	// (the hole has had a moment to come up on the screen: now the game may hand the picture over)
 	// (-HqShot=<file>: a picture of the hole a few seconds after it is shown, for looking at HQ from outside)
-	if (ShotDue > 0 && Now > ShotDue)
+	if (ShotDue > 0)
 	{
-		ShotDue = 0;
-		FScreenshotRequest::RequestScreenshot(ShotFile, false, false);
-		UE_LOG(LogHq, Display, TEXT("Screenshot to %s"), *ShotFile);
+		ShotFrames++;
+		if (Now > ShotDue && ShotFrames >= 45)
+		{
+			ShotDue = 0;
+			FScreenshotRequest::RequestScreenshot(ShotFile, false, false);
+			UE_LOG(LogHq, Display, TEXT("Screenshot to %s (frame %d)"), *ShotFile, ShotFrames);
+		}
 	}
 	if (ShownAt > 0 && Now > ShownAt)
 	{

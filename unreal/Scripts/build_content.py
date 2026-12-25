@@ -42,9 +42,16 @@ C = unreal.TextureCompressionSettings
 
 def pictures():
     made = {}
+    rebuild_all = os.environ.get("HQ_REBUILD_ALL") == "1"
     for name, t in MANIFEST["textures"].items():
+        asset_path = "%s/Textures/%s" % (SW, name)
+        if not rebuild_all and assets.does_asset_exist(asset_path):
+            tex = unreal.load_asset(asset_path)
+            if tex:
+                made[name] = tex
+                continue
         bring_in(t["file"], SW + "/Textures", name)
-        tex = unreal.load_asset("%s/Textures/%s" % (SW, name))
+        tex = unreal.load_asset(asset_path)
         if not tex:
             raise RuntimeError("picture not imported: " + name)
         kind = t["kind"]
@@ -53,7 +60,12 @@ def pictures():
             tex.set_editor_property("compression_settings", C.TC_NORMALMAP)
             tex.set_editor_property("flip_green_channel", True)  # (made for y up)
         elif kind == "packed":
-            tex.set_editor_property("compression_settings", C.TC_BC7 if name != "T_surface_none" else C.TC_VECTOR_DISPLACEMENTMAP)
+            if name == "T_surface_none":
+                tex.set_editor_property("compression_settings", C.TC_VECTOR_DISPLACEMENTMAP)
+                tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+                tex.set_editor_property("never_stream", True)
+            else:
+                tex.set_editor_property("compression_settings", C.TC_BC7)
         assets.save_loaded_asset(tex)
         made[name] = tex
     say("%d pictures" % len(made))
@@ -64,7 +76,9 @@ def pictures():
 # Materials
 # ---------------------------------------------------------------------------
 def material(name, **settings):
-    m = tools.create_asset(name, SW, unreal.Material, unreal.MaterialFactoryNew())
+    path = "%s/%s" % (SW, name)
+    m = unreal.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset(name, SW, unreal.Material, unreal.MaterialFactoryNew())
+    edit.delete_all_material_expressions(m)
     for key, value in settings.items():
         m.set_editor_property(key, value)
     return m
@@ -111,7 +125,7 @@ def compiled(how, m):
     except RuntimeError as e:
         if "no renderer" not in str(e):
             raise
-        unreal.log_warning("[HQ] %s is compiled when it is first shown" % m.get_name())
+        say("%s queued for first-run compile" % m.get_name())
 
 
 def done(m, *usages):
@@ -134,81 +148,100 @@ float bunker = sa.b * 2.55;
 float tee = (sa.a * 255.0 - 128.0) / 10.0;
 float shade = sb.r * 1.5;
 float water = sb.g * 2.55;
-// slow, wandering variation: from the forest picture read very large, so nothing repeats in view
-float big = dot(Texture2DSample(Forest, ForestSampler, xz / 83.0).rgb, 1.0 / 3.0) / max(0.01, dot(Texture2DSampleLevel(Forest, ForestSampler, float2(0.5, 0.5), 12).rgb, 1.0 / 3.0));
-float mid = dot(Texture2DSample(Forest, ForestSampler, xz.yx / 17.0 + 0.37).rgb, 1.0 / 3.0) / max(0.01, dot(Texture2DSampleLevel(Forest, ForestSampler, float2(0.5, 0.5), 12).rgb, 1.0 / 3.0));
-float wander = (big - 1.0) * 0.7 + (mid - 1.0) * 0.5;
+// slow, wandering organic variation so nothing repeats in view
+float forestMean = max(0.01, dot(Texture2DSampleLevel(Forest, ForestSampler, float2(0.5, 0.5), 12).rgb, 1.0 / 3.0));
+float big = dot(Texture2DSample(Forest, ForestSampler, xz / 79.0).rgb, 1.0 / 3.0) / forestMean;
+float mid = dot(Texture2DSample(Forest, ForestSampler, xz.yx / 15.0 + 0.37).rgb, 1.0 / 3.0) / forestMean;
+float fineW = dot(Texture2DSample(Forest, ForestSampler, xz / 5.5 + 0.19).rgb, 1.0 / 3.0) / forestMean;
+float wander = (big - 1.0) * 0.65 + (mid - 1.0) * 0.45 + (fineW - 1.0) * 0.22;
 float wGreen = 1.0 - smoothstep(0.985, 1.005, green);
 float wFringe = 1.0 - smoothstep(1.0 + Fringe - 0.02, 1.0 + Fringe + 0.02, green);
-float wTee = 1.0 - smoothstep(-0.05, 0.05, tee);
-float wFair = 1.0 - smoothstep(-0.06, 0.06, fairway);
-float wSemi = 1.0 - smoothstep(1.4, 1.75, fairway);
-float wSand = 1.0 - smoothstep(0.97, 1.0, bunker);
-float wLip = (1.0 - smoothstep(1.0, 1.16, bunker)) * (1.0 - wSand);
-float wWood = smoothstep(0.35, 0.95, shade + wander * 0.5) * (1.0 - wSemi) * (1.0 - wFringe) * (1.0 - wTee);
-float wStraw = smoothstep(5.0, 12.0, fairway + wander * 5.0) * (1.0 - wWood) * lerp(0.35, 0.85, Autumn);
-float wMud = 1.0 - smoothstep(0.98, 1.1, water + wander * 0.05);
+float wTee = 1.0 - smoothstep(-0.08, 0.08, tee + wander * 0.04);
+float wFair = 1.0 - smoothstep(-0.08, 0.08, fairway + wander * 0.12);
+float wSemi = 1.0 - smoothstep(1.35, 1.95, fairway + wander * 0.35);
+float wSand = 1.0 - smoothstep(0.96, 1.00, bunker);
+float wSandInnerWall = (1.0 - smoothstep(0.88, 0.98, bunker)) * (1.0 - (1.0 - smoothstep(0.82, 0.91, bunker)));
+float wLip = (1.0 - smoothstep(1.00, 1.18, bunker)) * (1.0 - wSand);
+float wWood = smoothstep(0.32, 0.92, shade + wander * 0.55) * (1.0 - wSemi) * (1.0 - wFringe) * (1.0 - wTee);
+float wStraw = smoothstep(3.8, 10.5, fairway + wander * 4.5) * (1.0 - wWood) * (1.0 - wTee) * lerp(0.38, 0.88, Autumn);
+float wMud = 1.0 - smoothstep(0.96, 1.14, water + wander * 0.06);
 float2 turned = float2(xz.x * 0.809 - xz.y * 0.588, xz.x * 0.588 + xz.y * 0.809);
-float blend = smoothstep(0.35, 0.65, 0.5 + wander);
+float blend = smoothstep(0.32, 0.68, 0.5 + wander);
 """
 
 GROUND_COLOUR = GROUND + """
 #define MEAN(T) max(Texture2DSampleLevel(T, T##Sampler, float2(0.5, 0.5), 12).rgb, 0.004)
 #define TWICE(T, s) (lerp(Texture2DSample(T, T##Sampler, xz / s).rgb, Texture2DSample(T, T##Sampler, turned / (s * 1.37)).rgb, blend))
-float3 fw = TWICE(Fairway, 2.1) / MEAN(Fairway);
-float3 rg = TWICE(Rough, 2.6) / MEAN(Rough);
-float3 fs = TWICE(Fescue, 2.9) / MEAN(Fescue);
-float3 fo = TWICE(Forest, 3.3);
-float3 sd = TWICE(Sand, 2.4) / MEAN(Sand);
-// the mower's stripes, light and dark, along the line of play and (on the green) across it
+float3 fw = TWICE(Fairway, 1.9) / MEAN(Fairway);
+float3 fwMicro = Texture2DSample(Fairway, FairwaySampler, xz / 0.85).rgb / MEAN(Fairway);
+float3 rg = TWICE(Rough, 2.5) / MEAN(Rough);
+float3 fs = TWICE(Fescue, 2.8) / MEAN(Fescue);
+float3 fo = TWICE(Forest, 3.1);
+float3 sd = TWICE(Sand, 2.1) / MEAN(Sand);
+// crisp championship mowing stripes along the line of play, tee box stripes, and cross-cut green stripes
 float2 along = float2(sin(Heading), -cos(Heading));
 float2 across = float2(cos(Heading), sin(Heading));
-float stripe = smoothstep(-0.12, 0.12, sin(dot(xz, across) * 0.62));
-float fine = smoothstep(-0.2, 0.2, sin(dot(xz, along + across * 0.6) * 2.6));
-float3 cRough = float3(0.047, 0.083, 0.019) * lerp(float3(1, 1, 1), rg, 0.85);
-float3 cStraw = lerp(float3(0.1, 0.1, 0.035), float3(0.21, 0.155, 0.07), Autumn) * lerp(float3(1, 1, 1), fs, 0.9);
-float3 cSemi = float3(0.05, 0.094, 0.02) * lerp(float3(1, 1, 1), rg, 0.6);
-float3 cFair = float3(0.062, 0.118, 0.023) * lerp(float3(1, 1, 1), fw, 0.45) * lerp(0.86, 1.1, stripe);
-float3 cGreen = float3(0.07, 0.137, 0.028) * lerp(float3(1, 1, 1), fw, 0.2) * lerp(0.95, 1.04, fine);
-float3 cWood = lerp(fo * float3(0.6, 0.72, 0.5), fo * float3(1.0, 0.8, 0.55), Autumn);
-float3 cSand = float3(0.56, 0.47, 0.33) * lerp(float3(1, 1, 1), sd, 0.8);
+float stripe = smoothstep(-0.10, 0.10, sin(dot(xz, across) * 0.62));
+float teeStripe = smoothstep(-0.12, 0.12, sin(dot(xz, across) * 1.55));
+float fine = smoothstep(-0.15, 0.15, sin(dot(xz, along + across * 0.55) * 2.4));
+float rake = 0.94 + 0.06 * sin(dot(xz, along * 0.7 + across * 0.7) * 11.0 + wander * 3.0);
+// rich, saturated championship golf turf palette (calibrated for projector punch)
+float3 cRough = float3(0.036, 0.082, 0.017) * lerp(float3(1, 1, 1), rg, 0.85);
+float3 cStraw = lerp(float3(0.105, 0.115, 0.032), float3(0.22, 0.148, 0.052), Autumn) * lerp(float3(1, 1, 1), fs, 0.9);
+float3 cSemi = float3(0.042, 0.098, 0.019) * lerp(float3(1, 1, 1), rg, 0.62);
+float3 cFair = float3(0.052, 0.128, 0.022) * lerp(float3(1, 1, 1), fw * 0.7 + fwMicro * 0.3, 0.52) * lerp(0.80, 1.18, stripe);
+float3 cTee = float3(0.056, 0.136, 0.024) * lerp(float3(1, 1, 1), fw * 0.55 + fwMicro * 0.45, 0.48) * lerp(0.86, 1.14, teeStripe);
+float3 cGreen = float3(0.058, 0.148, 0.026) * lerp(float3(1, 1, 1), fwMicro, 0.28) * lerp(0.91, 1.09, fine);
+float3 cWood = lerp(fo * float3(0.55, 0.68, 0.44), fo * float3(0.95, 0.72, 0.44), Autumn);
+float3 cSand = float3(0.62, 0.52, 0.35) * lerp(float3(1, 1, 1), sd, 0.82) * rake;
+float3 cSandWall = float3(0.32, 0.25, 0.15) * lerp(float3(1, 1, 1), sd, 0.7);
 float3 c = lerp(cRough, cStraw, wStraw);
 c = lerp(c, cWood, wWood);
 c = lerp(c, cSemi, wSemi);
 c = lerp(c, cFair, wFair);
-c = lerp(c, cSemi * 1.06, wFringe);
-c = lerp(c, cFair * 1.03, wTee);
+c = lerp(c, cSemi * 0.92, wFringe);
+c = lerp(c, cTee, wTee);
 c = lerp(c, cGreen, wGreen);
-c *= 1.0 + clamp(wander, -0.5, 0.5) * lerp(0.42, 0.16, max(wFair, wGreen));
-c = lerp(c, float3(0.06, 0.05, 0.032), wMud * 0.8);
-c = lerp(c, cSemi * 0.62, wLip);
-c = lerp(c, cSand, wSand);
+c *= 1.0 + clamp(wander, -0.45, 0.45) * lerp(0.38, 0.14, max(max(wFair, wGreen), wTee));
+// wet shoreline bank darkening
+c = lerp(c, float3(0.045, 0.038, 0.024), wMud * 0.85);
+// sculpted bunker lip: overhanging lush dark-green grass collar + shadowed inner sand wall
+c = lerp(c, cSemi * 0.46, wLip);
+c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.78), wSand);
 return c;
 """
 
 GROUND_BUMP = GROUND + """
 #define READ(T, s) (Texture2DSample(T, T##Sampler, xz / s).rgb)
-float3 fw = READ(FairwayN, 2.1);
-float3 rg = READ(RoughN, 2.6);
-float3 fs = READ(FescueN, 2.9);
-float3 fo = READ(ForestN, 3.3);
-float3 sd = READ(SandN, 2.4);
+float3 fw = lerp(READ(FairwayN, 1.9), READ(FairwayN, 0.85), 0.4);
+float3 rg = READ(RoughN, 2.5);
+float3 fs = READ(FescueN, 2.8);
+float3 fo = READ(ForestN, 3.1);
+float3 sd = READ(SandN, 2.1);
+float2 across = float2(cos(Heading), sin(Heading));
+float stripe = smoothstep(-0.10, 0.10, sin(dot(xz, across) * 0.62));
 float3 n = lerp(rg, fs, wStraw);
 n = lerp(n, fo, wWood);
-n = lerp(n, lerp(float3(0.5, 0.5, 0.9), fw, 0.6), max(wSemi, wTee));
-n = lerp(n, lerp(float3(0.5, 0.5, 0.86), fw, 0.35), wFair);
-n = lerp(n, lerp(float3(0.5, 0.5, 0.82), fw, 0.15), wGreen);
+n = lerp(n, lerp(float3(0.5, 0.5, 0.88), fw, 0.68), max(wSemi, wTee));
+n = lerp(n, lerp(float3(0.5, 0.5, 0.84), fw, 0.48), wFair);
+n = lerp(n, lerp(float3(0.5, 0.5, 0.80), fw, 0.28), wGreen);
 n = lerp(n, sd, wSand);
 """
 
 # (the picture's right is the game's x: Unreal's y; its top is away from the viewer: Unreal's x)
 GROUND_NORMAL = GROUND_BUMP + """
-float2 t = (n.xy * 2.0 - 1.0) * 0.9;
+float strength = lerp(1.15, 0.72, max(max(wFair, wGreen), wTee));
+float2 t = (n.xy * 2.0 - 1.0) * strength;
 return normalize(Up + float3(t.y, t.x, 0.0));
 """
 
 GROUND_ROUGHNESS = GROUND_BUMP + """
-return lerp(clamp(n.z, 0.55, 1.0), 0.35, wMud * 0.7);
+float baseR = clamp(n.z, 0.52, 0.96);
+// subtle mower-lay sheen difference across fairway stripes
+baseR = lerp(baseR, lerp(0.76, 0.62, stripe), wFair * 0.65);
+baseR = lerp(baseR, 0.68, wGreen * 0.5);
+baseR = lerp(baseR, 0.88, wSand * 0.75);
+return lerp(baseR, 0.22, wMud * 0.8);
 """
 
 
@@ -340,8 +373,12 @@ def water():
 # Meshes
 # ---------------------------------------------------------------------------
 def meshes(tex, parents):
+    rebuild_all = os.environ.get("HQ_REBUILD_ALL") == "1"
     dress = {}
     for name, spec in MANIFEST["meshes"].items():
+        target = "%s/Meshes/SM_%s" % (SW, name)
+        if not rebuild_all and assets.does_asset_exist(target):
+            continue
         raw = "%s/Raw/%s" % (SW, name)
         bring_in(spec["file"], raw, None)
         found = [a for a in (unreal.load_asset(p) for p in assets.list_assets(raw, True, False)) if isinstance(a, unreal.StaticMesh)]
@@ -383,12 +420,13 @@ def meshes(tex, parents):
 
 
 def main():
-    for folder in ("Textures", "Meshes", "Raw"):
-        if assets.does_directory_exist("%s/%s" % (SW, folder)):
-            assets.delete_directory("%s/%s" % (SW, folder))
-    for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water"):
-        if assets.does_asset_exist("%s/%s" % (SW, name)):
-            assets.delete_asset("%s/%s" % (SW, name))
+    if os.environ.get("HQ_REBUILD_ALL") == "1":
+        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole"):
+            if assets.does_asset_exist("%s/%s" % (SW, name)):
+                assets.delete_asset("%s/%s" % (SW, name))
+        for folder in ("Meshes", "Raw", "Textures"):
+            if assets.does_directory_exist("%s/%s" % (SW, folder)):
+                assets.delete_directory("%s/%s" % (SW, folder))
     tex = pictures()
     parents = plants(tex)
     plain("M_White", (0.86, 0.86, 0.84), 0.35)

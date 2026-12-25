@@ -88,6 +88,7 @@ private:
 	double ShownAt = 0.0;
 	FString ShotFile;
 	double ShotDue = 0.0;
+	int32 ShotFrames = 0;
 	double AloneSince = 0.0;
 	FVector GrassAt = FVector(1e9, 1e9, 1e9);
 };
