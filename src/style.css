@@ -3566,3 +3566,125 @@ body:has(.gspro-selector:not(.hidden)) .sim-popover {
     min-height: 330px;
   }
 }
+
+/* ── Select Course: the Options drawer is now a Filter drawer (course list only) ── */
+.gsp-options-btn .gsp-filter-ico,
+.gsp-options-title .gsp-filter-ico { flex: none; display: block; }
+.gsp-options-title { display: inline-flex; align-items: center; gap: 9px; }
+.gsp-filter-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 2px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #1f2937;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0;
+  line-height: 1;
+}
+.gsp-filter-dot[hidden] { display: none; }
+.gsp-options-btn.is-filtered { border-color: rgba(245, 158, 11, 0.75); }
+.gsp-options .gsp-pill-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.gsp-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0;
+  opacity: 0.9;
+}
+.gsp-options .gsp-pill-btn.active .gsp-pill-count { background: rgba(255, 255, 255, 0.28); opacity: 1; }
+.gsp-options .gsp-pill-btn.is-empty { opacity: 0.45; }
+.gsp-options .gsp-side-actions { margin-top: 0; grid-template-columns: 1.35fr 1fr; }
+.gsp-reset-btn:disabled { opacity: 0.45; cursor: default; }
+.gsp-reset-btn:disabled:hover { background: rgba(30, 52, 66, 0.9); color: #cbd5e1; }
+.gsp-side-other { padding-top: 14px; border-top: 1px solid rgba(148, 163, 184, 0.18); }
+.gsp-side-other .gsp-dr-btn { width: 100%; }
+
+/* Bright & warm in both profiles: Adult is a light premium simulator, Kids adds colour. */
+.gspro-selector[data-profile="adult"] .gsp-options,
+.gspro-selector:not([data-profile="kids"]) .gsp-options {
+  background: linear-gradient(180deg, #fffdf8 0%, #f6efe2 100%);
+  border-left: 1px solid rgba(180, 140, 70, 0.35);
+  box-shadow: -16px 0 40px rgba(60, 45, 20, 0.18);
+  color: #1f2a37;
+}
+.gspro-selector:not([data-profile="kids"]) .gsp-options-head { border-bottom-color: rgba(180, 140, 70, 0.28); }
+.gspro-selector:not([data-profile="kids"]) .gsp-options-title { color: #1f2a37; }
+.gspro-selector:not([data-profile="kids"]) .gsp-options-close { color: #334155; border-color: rgba(100, 116, 139, 0.35); }
+.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-side-title { color: #1f2a37; }
+.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-side-count,
+.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-side-label { color: #64748b; }
+.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-pill-btn {
+  background: #ffffff;
+  border-color: rgba(148, 163, 184, 0.45);
+  color: #1f2a37;
+}
+.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-pill-btn.active {
+  background: #1d4f7a;
+  border-color: #1d4f7a;
+  color: #ffffff;
+}
+.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-reset-btn {
+  background: #ffffff;
+  border-color: rgba(100, 116, 139, 0.4);
+  color: #334155;
+}
+.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-reset-btn:disabled:hover { background: #ffffff; color: #334155; }
+.gspro-selector:not([data-profile="kids"]) .gsp-options-backdrop { background: rgba(60, 45, 20, 0.22); }
+.gspro-selector:not([data-profile="kids"]) .gsp-options-btn {
+  background: rgba(255, 253, 248, 0.88);
+  border-color: rgba(180, 140, 70, 0.5);
+  color: #1f2a37;
+}
+.gspro-selector:not([data-profile="kids"]) .gsp-options-btn:hover,
+.gspro-selector:not([data-profile="kids"]) .gsp-options-btn[aria-expanded="true"] {
+  background: #ffffff;
+  border-color: #b48c46;
+}
+
+.gspro-selector[data-profile="kids"] .gsp-options {
+  background: linear-gradient(180deg, #fffaf0 0%, #eaf7ff 100%);
+  border-left: 3px solid rgba(56, 189, 248, 0.55);
+  box-shadow: -16px 0 40px rgba(14, 116, 144, 0.18);
+  color: #1e3a5f;
+}
+.gspro-selector[data-profile="kids"] .gsp-options-head { border-bottom-color: rgba(56, 189, 248, 0.35); }
+.gspro-selector[data-profile="kids"] .gsp-options-title { color: #0f4c81; }
+.gspro-selector[data-profile="kids"] .gsp-options-close { color: #0f4c81; border-color: rgba(14, 116, 144, 0.35); }
+.gspro-selector[data-profile="kids"] .gsp-options .gsp-side-title { color: #0f4c81; }
+.gspro-selector[data-profile="kids"] .gsp-options .gsp-side-count,
+.gspro-selector[data-profile="kids"] .gsp-options .gsp-side-label { color: #0369a1; }
+.gspro-selector[data-profile="kids"] .gsp-options .gsp-pill-btn {
+  background: #ffffff;
+  border: 2px solid rgba(56, 189, 248, 0.45);
+  color: #0f4c81;
+  border-radius: 999px;
+}
+.gspro-selector[data-profile="kids"] .gsp-options .gsp-pill-btn.active {
+  background: #f97316;
+  border-color: #ea580c;
+  color: #ffffff;
+}
+.gspro-selector[data-profile="kids"] .gsp-options .gsp-reset-btn {
+  background: #ffffff;
+  border-color: rgba(14, 116, 144, 0.35);
+  color: #0f4c81;
+}
+.gspro-selector[data-profile="kids"] .gsp-options-backdrop { background: rgba(14, 116, 144, 0.18); }
+.gspro-selector[data-profile="kids"] .gsp-options-btn {
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #0f4c81;
+}

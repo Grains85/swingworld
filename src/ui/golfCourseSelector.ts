@@ -5,16 +5,9 @@ import { ensureSwingFocusStyle, SWING_FOCUS_CLASS, swingHintHtml } from "./swing
 import { courseLengthLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { getRoundSetup, onRoundSetupChange, setRoundPlayer, setRoundSetup } from "../modes/fantasy/course/roundSetup";
 import type { TeeId } from "../modes/fantasy/course/courseTees";
-import { getLocale, L, onLocaleChange, setLocale, type Locale } from "../i18n/index";
-import {
-  getPlayerProfile,
-  onPlayerProfileChange,
-  setPlayerProfile,
-  type PlayerProfile,
-} from "../core/playerProfile";
-import { focusCourseLook, getCourseLookPreset, getGolfLaunchOptions, onSeasonChange, onVisualStyleChange, resetGolfLaunchDefaultsForProfile, setCourseLookPreset, setGolfLaunchOptions, type CourseLookPreset, type GimmeDistanceM } from "../modes/fantasy/course/golfLaunchOptions";
-import type { WindMode } from "../modes/fantasy/course/courseWind";
-import { ASSIST_LEVELS, BOOST_STEPS, getBallDynamics, GRAVITY_PRESETS, onBallDynamicsChange, setBallDynamics, type AssistLevel, type GravityPreset } from "../modes/fantasy/course/ballDynamics";
+import { getLocale, L, onLocaleChange } from "../i18n/index";
+import { getPlayerProfile, onPlayerProfileChange } from "../core/playerProfile";
+import { focusCourseLook, getGolfLaunchOptions, setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl } from "./menuArtwork";
 
 type CourseStyleKey = "all" | "real" | "realistic" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
@@ -214,16 +207,10 @@ export class GolfCourseSelector {
   private readonly listEl: HTMLElement;
   private readonly countEl: HTMLElement;
   private readonly styleWrap: HTMLElement;
-  private readonly playerWrap: HTMLElement;
-  private readonly holeSelect: HTMLSelectElement;
-  private readonly holeQuickBtns: HTMLButtonElement[];
   private readonly viewListBtn: HTMLButtonElement;
   private readonly viewGridBtn: HTMLButtonElement;
   private readonly unsubLocale: () => void;
   private readonly unsubProfile: () => void;
-  private readonly unsubVisualStyle: () => void;
-  private readonly unsubSeason: () => void;
-  private readonly unsubDynamics: () => void;
   private readonly unsubTee: () => void;
 
   private readonly roundSettings: RoundSettingsScreen;
@@ -258,7 +245,7 @@ export class GolfCourseSelector {
       '    </div>',
       '  </div>',
       '  <div class="gsp-top-right">',
-      '    <button class="gsp-options-btn" data-gsp-options-open type="button" aria-haspopup="dialog" aria-expanded="false">⚙ <span data-gsp-options-label>INSTÄLLNINGAR</span></button>',
+      '    <button class="gsp-options-btn" data-gsp-options-open type="button" aria-haspopup="dialog" aria-expanded="false"><svg class="gsp-filter-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 5h17l-6.6 7.6v5.6l-3.8 1.9v-7.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span data-gsp-options-label>FILTER</span><span class="gsp-filter-dot" data-gsp-filter-dot hidden></span></button>',
       '    <button class="gsp-icon-btn" data-gsp-full type="button" title="Helskärm">⛶</button>',
       '  </div>',
       '</header>',
@@ -273,104 +260,22 @@ export class GolfCourseSelector {
       '<div class="gsp-options-backdrop hidden" data-gsp-options-backdrop></div>',
       '<div class="gsp-options hidden" data-gsp-options role="dialog" aria-modal="true">',
       '  <div class="gsp-options-head">',
-      '    <span class="gsp-options-title" data-gsp-options-title>⚙ INSTÄLLNINGAR</span>',
+      '    <span class="gsp-options-title" data-gsp-options-title><svg class="gsp-filter-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 5h17l-6.6 7.6v5.6l-3.8 1.9v-7.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span data-gsp-options-title-text>FILTER</span></span>',
       '    <button class="gsp-options-close" data-gsp-options-close type="button" aria-label="Stäng">✕</button>',
       '  </div>',
       '  <div class="gsp-options-scroll">',
       '    <div class="gsp-side-head">',
-      '      <span class="gsp-side-title" data-gsp-filters-title>FILTER & INSTÄLLNINGAR</span>',
+      '      <span class="gsp-side-title" data-gsp-filters-title>BANTYP</span>',
       '      <span class="gsp-side-count" data-gsp-count>5 BANOR</span>',
       '    </div>',
       '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-style-label>BANTYP</label>',
       '      <div class="gsp-pill-grid" data-gsp-styles></div>',
       '    </div>',
-      '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-players-label>ANTAL SPELARE</label>',
-      '      <div class="gsp-player-row" data-gsp-players></div>',
-      '    </div>',
-      '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-hole-label>STARTHÅL</label>',
-      '      <div class="gsp-hole-quick">',
-      '        <button class="gsp-pill-btn active" data-gsp-hole-quick="1" type="button">HÅL 1 (FRAM 9)</button>',
-      '        <button class="gsp-pill-btn" data-gsp-hole-quick="10" type="button">HÅL 10 (BAK 9)</button>',
-      '      </div>',
-      '      <select class="gsp-select" data-gsp-hole-select></select>',
-      '    </div>',
-      '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-vstyle-label>BANSTIL</label>',
-      '      <div class="gsp-look-grid">',
-      '        <button class="gsp-pill-btn" data-gsp-look-opt="summer" type="button">SOMMAR</button>',
-      '        <button class="gsp-pill-btn" data-gsp-look-opt="autumn" type="button">HÖST</button>',
-      '        <button class="gsp-pill-btn" data-gsp-look-opt="cartoon" type="button">TECKNAT</button>',
-      '        <button class="gsp-pill-btn" data-gsp-look-opt="block" type="button">BLOCK</button>',
-      '      </div>',
-      '    </div>',
-      '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-diff-label>SPELKÄNSLA</label>',
-      '      <div class="gsp-diff-row">',
-      '        <button class="gsp-pill-btn" data-gsp-diff="kids" type="button">BARN · FÖRLÅTANDE</button>',
-      '        <button class="gsp-pill-btn" data-gsp-diff="adult" type="button">VUXEN · STANDARD</button>',
-      '      </div>',
-      '    </div>',
-      '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-wind-label>VIND</label>',
-      '      <div class="gsp-diff-row gsp-opt-row">',
-      '        <button class="gsp-pill-btn" data-gsp-wind-opt="calm" type="button">LUGNT</button>',
-      '        <button class="gsp-pill-btn" data-gsp-wind-opt="breeze" type="button">BRIS</button>',
-      '        <button class="gsp-pill-btn" data-gsp-wind-opt="windy" type="button">BLÅSIGT</button>',
-      '      </div>',
-      '    </div>',
-      '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-gimme-label>GIMME-CIRKEL</label>',
-      '      <div class="gsp-diff-row gsp-opt-row">',
-      '        <button class="gsp-pill-btn" data-gsp-gimme-opt="3" type="button">3 M</button>',
-      '        <button class="gsp-pill-btn" data-gsp-gimme-opt="2" type="button">2 M</button>',
-      '        <button class="gsp-pill-btn" data-gsp-gimme-opt="1.5" type="button">1.5 M</button>',
-      '        <button class="gsp-pill-btn" data-gsp-gimme-opt="0" type="button">AV</button>',
-      '      </div>',
-      '    </div>',
-      '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-gravity-label>GRAVITATION</label>',
-      '      <div class="gsp-diff-row gsp-opt-row">',
-      '        <button class="gsp-pill-btn" data-gsp-gravity-opt="normal" type="button">Normal</button>',
-      '        <button class="gsp-pill-btn" data-gsp-gravity-opt="arcade" type="button">Arkad</button>',
-      '        <button class="gsp-pill-btn" data-gsp-gravity-opt="moon" type="button">Måne</button>',
-      '        <button class="gsp-pill-btn" data-gsp-gravity-opt="heavy" type="button">Tung</button>',
-      '      </div>',
-      '    </div>',
-      '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-assist-label>AUTO-HJÄLP (1–5)</label>',
-      '      <div class="gsp-diff-row gsp-opt-row">',
-      '        <button class="gsp-pill-btn" data-gsp-assist-opt="1" type="button">1 Pro</button>',
-      '        <button class="gsp-pill-btn" data-gsp-assist-opt="2" type="button">2 Klubb</button>',
-      '        <button class="gsp-pill-btn" data-gsp-assist-opt="3" type="button">3 Barn</button>',
-      '        <button class="gsp-pill-btn" data-gsp-assist-opt="4" type="button">4 Super</button>',
-      '        <button class="gsp-pill-btn" data-gsp-assist-opt="5" type="button">5 Magnet</button>',
-      '      </div>',
-      '    </div>',
-      '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-boost-label>EXTRA KRAFT</label>',
-      '      <div class="gsp-diff-row gsp-opt-row">',
-      '        <button class="gsp-pill-btn" data-gsp-boost-opt="100" type="button">100%</button>',
-      '        <button class="gsp-pill-btn" data-gsp-boost-opt="115" type="button">115%</button>',
-      '        <button class="gsp-pill-btn" data-gsp-boost-opt="130" type="button">130%</button>',
-      '        <button class="gsp-pill-btn" data-gsp-boost-opt="145" type="button">145%</button>',
-      '        <button class="gsp-pill-btn" data-gsp-boost-opt="160" type="button">160%</button>',
-      '      </div>',
-      '    </div>',
       '    <div class="gsp-side-actions">',
-      '      <button class="gsp-reset-btn" data-gsp-reset type="button">ÅTERSTÄLL FILTER</button>',
       '      <button class="gsp-random-btn" data-gsp-random type="button">SLUMPA BANA</button>',
+      '      <button class="gsp-reset-btn" data-gsp-reset type="button">ÅTERSTÄLL FILTER</button>',
       '    </div>',
-      '    <div class="gsp-side-section">',
-      '      <label class="gsp-side-label" data-gsp-lang-label>SPRÅK</label>',
-      '      <div class="gsp-seg" data-gsp-lang-seg>',
-      '        <button class="gsp-seg-btn" data-gsp-lang="sv" type="button">SV</button>',
-      '        <button class="gsp-seg-btn" data-gsp-lang="en" type="button">EN</button>',
-      '      </div>',
-      '    </div>',
-      '    <div class="gsp-side-section">',
+      '    <div class="gsp-side-section gsp-side-other">',
       '      <label class="gsp-side-label" data-gsp-modes-label>ANDRA LÄGEN</label>',
       '      <div class="gsp-diff-row">',
       '        <button class="gsp-pill-btn gsp-dr-btn" data-gsp-driving-range type="button">🎯 DRIVING RANGE</button>',
@@ -380,7 +285,6 @@ export class GolfCourseSelector {
       '      <button class="gsp-view-btn active" data-gsp-view="list" type="button">☰</button>',
       '      <button class="gsp-view-btn" data-gsp-view="grid" type="button">⊞</button>',
       '    </div>',
-      '    <span data-gsp-players-pill hidden></span>',
       '  </div>',
       '</div>',
     ].join("\n");
@@ -391,9 +295,6 @@ export class GolfCourseSelector {
     this.listEl = this.q("[data-gsp-list]");
     this.countEl = this.q("[data-gsp-count]");
     this.styleWrap = this.q("[data-gsp-styles]");
-    this.playerWrap = this.q("[data-gsp-players]");
-    this.holeSelect = this.q("[data-gsp-hole-select]") as HTMLSelectElement;
-    this.holeQuickBtns = Array.from(this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-hole-quick]"));
     this.viewListBtn = this.q('[data-gsp-view="list"]') as HTMLButtonElement;
     this.viewGridBtn = this.q('[data-gsp-view="grid"]') as HTMLButtonElement;
 
@@ -412,9 +313,6 @@ export class GolfCourseSelector {
 
     this.unsubLocale = onLocaleChange(() => this.applyLocaleAndState());
     this.unsubProfile = onPlayerProfileChange(() => this.applyLocaleAndState());
-    this.unsubVisualStyle = onVisualStyleChange(() => this.syncLaunchControls());
-    this.unsubSeason = onSeasonChange(() => this.syncLaunchControls());
-    this.unsubDynamics = onBallDynamicsChange(() => this.syncLaunchControls());
     let tee = getRoundSetup().tee;
     this.unsubTee = onRoundSetupChange((s) => {
       if (s.tee === tee) return;
@@ -493,9 +391,6 @@ export class GolfCourseSelector {
   dispose(): void {
     this.unsubLocale();
     this.unsubProfile();
-    this.unsubVisualStyle();
-    this.unsubSeason();
-    this.unsubDynamics();
     this.unsubTee();
     this.root.remove();
   }
@@ -594,10 +489,7 @@ export class GolfCourseSelector {
     el.innerHTML = [
       '<div class="gsp-details-head">',
       `  <button class="gsp-details-play" data-gsp-details-play type="button">${playLabel}</button>`,
-      '  <div class="gsp-details-head-row">',
-      `    <button class="gsp-settings-chip" data-gsp-settings-chip type="button">${this.settingsSummary()} <span class="gsp-chip-edit">${L("⚙ Ändra", "⚙ Edit")}</span></button>`,
-      meta?.rangeModeId ? `    <button class="gsp-details-range" data-gsp-details-range type="button">${loc === "en" ? (meta.rangeTitleEn ?? "Range Mode") : (meta.rangeTitleSv ?? "Range-läge")}</button>` : "",
-      '  </div>',
+      meta?.rangeModeId ? `  <div class="gsp-details-head-row"><button class="gsp-details-range" data-gsp-details-range type="button">${loc === "en" ? (meta.rangeTitleEn ?? "Range Mode") : (meta.rangeTitleSv ?? "Range-läge")}</button></div>` : "",
       '</div>',
       '<div class="gsp-details-art">',
       `  <img src="${getCardArtUrl(choice.id)}" alt="${choice.name}" draggable="false" onerror="this.onerror=null;this.src='${getFallbackArtUrl(choice.id)}'" />`,
@@ -638,27 +530,12 @@ export class GolfCourseSelector {
         this.renderDetails();
       });
     });
-    el.querySelector("[data-gsp-settings-chip]")?.addEventListener("pointerdown", (e) => {
-      if ((e as PointerEvent).button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      this.setOptionsOpen(true);
-    });
     el.querySelector("[data-gsp-details-range]")?.addEventListener("pointerdown", (e) => {
       if ((e as PointerEvent).button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       if (meta?.rangeModeId) this.callbacks.onLaunchMode?.(meta.rangeModeId);
     });
-  }
-
-  private settingsSummary(): string {
-    const o = getGolfLaunchOptions();
-    const look = getCourseLookPreset("summer");
-    const lookLbl = look === "autumn" ? L("Höst", "Autumn") : look === "cartoon" ? L("Tecknat", "Cartoon") : look === "block" ? "Block" : L("Sommar", "Summer");
-    const prof = getPlayerProfile() === "kids" ? L("Barn", "Kids") : L("Vuxen", "Adult");
-    const wind = o.windMode === "calm" ? L("Lugnt", "Calm") : o.windMode === "windy" ? L("Blåsigt", "Windy") : L("Bris", "Breeze");
-    return `${o.playerCount}P · ${L("Hål", "Hole")} ${o.startHole} · ${lookLbl} · ${prof} · ${wind}`;
   }
 
   private optionsOpen = false;
@@ -706,20 +583,6 @@ export class GolfCourseSelector {
     stopAndRun(this.q("[data-gsp-options-close]"), () => this.setOptionsOpen(false));
     stopAndRun(this.q("[data-gsp-options-backdrop]"), () => this.setOptionsOpen(false));
 
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-lang]").forEach((btn) => {
-      stopAndRun(btn, () => {
-        const lang = btn.dataset.gspLang as Locale | undefined;
-        if (lang === "sv" || lang === "en") setLocale(lang);
-      });
-    });
-
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-profile], [data-gsp-diff]").forEach((btn) => {
-      stopAndRun(btn, () => {
-        const p = (btn.dataset.gspProfile ?? btn.dataset.gspDiff) as PlayerProfile | undefined;
-        if (p === "kids" || p === "adult") { resetGolfLaunchDefaultsForProfile(); setPlayerProfile(p); }
-      });
-    });
-
     stopAndRun(this.viewListBtn, () => {
       this.viewMode = "list";
       this.renderCourses();
@@ -737,75 +600,10 @@ export class GolfCourseSelector {
       e.stopPropagation();
     });
 
-    this.holeQuickBtns.forEach((btn) => {
-      stopAndRun(btn, () => {
-        const h = Number(btn.dataset.gspHoleQuick || "1");
-        setGolfLaunchOptions({ startHole: h });
-        this.syncLaunchControls();
-      });
-    });
-
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-look], [data-gsp-look-opt]").forEach((btn) => {
-      stopAndRun(btn, () => {
-        const preset = (btn.dataset.gspLook ?? btn.dataset.gspLookOpt) as CourseLookPreset | undefined;
-        if (preset === "summer" || preset === "autumn" || preset === "cartoon" || preset === "block") {
-          setCourseLookPreset(preset);
-          this.syncLaunchControls();
-        }
-      });
-    });
-
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-wind-opt]").forEach((btn) => {
-      stopAndRun(btn, () => {
-        const w = btn.dataset.gspWindOpt as WindMode;
-        if (w === "calm" || w === "breeze" || w === "windy") { setGolfLaunchOptions({ windMode: w }); this.syncLaunchControls(); }
-      });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gimme-opt]").forEach((btn) => {
-      stopAndRun(btn, () => {
-        const g = Number(btn.dataset.gspGimmeOpt) as GimmeDistanceM;
-        setGolfLaunchOptions({ gimmeDistanceM: g });
-        this.syncLaunchControls();
-      });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gravity-opt]").forEach((btn) => {
-      stopAndRun(btn, () => {
-        const g = btn.dataset.gspGravityOpt as GravityPreset;
-        if ((GRAVITY_PRESETS as readonly string[]).includes(g)) {
-          setBallDynamics({ gravity: g });
-          this.syncLaunchControls();
-        }
-      });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-assist-opt]").forEach((btn) => {
-      stopAndRun(btn, () => {
-        const a = Number(btn.dataset.gspAssistOpt) as AssistLevel;
-        if ((ASSIST_LEVELS as readonly number[]).includes(a)) {
-          setBallDynamics({ assist: a });
-          this.syncLaunchControls();
-        }
-      });
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-boost-opt]").forEach((btn) => {
-      stopAndRun(btn, () => {
-        const b = Number(btn.dataset.gspBoostOpt);
-        if ((BOOST_STEPS as readonly number[]).includes(b)) {
-          setBallDynamics({ boostPct: b });
-          this.syncLaunchControls();
-        }
-      });
-    });
-    this.holeSelect.addEventListener("change", () => {
-      setGolfLaunchOptions({ startHole: Number(this.holeSelect.value || "1") });
-      this.syncLaunchControls();
-    });
-
     stopAndRun(this.q("[data-gsp-reset]"), () => {
       this.activeStyle = "all";
       this.searchQuery = "";
       this.searchInput.value = "";
-      resetGolfLaunchDefaultsForProfile();
-      setGolfLaunchOptions({ playerCount: 1, startHole: 1 });
       this.applyLocaleAndState();
     });
 
@@ -818,23 +616,7 @@ export class GolfCourseSelector {
   }
 
   private buildStaticControls(): void {
-    // 1P..4P player pills
-    this.playerWrap.innerHTML = "";
-    for (let n = 1; n <= 4; n++) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "gsp-pill-btn";
-      btn.dataset.gspPcount = String(n);
-      btn.textContent = `${n}P`;
-      btn.addEventListener("pointerdown", (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        setGolfLaunchOptions({ playerCount: n });
-        this.syncLaunchControls();
-      });
-      this.playerWrap.append(btn);
-    }
+    // The Filter drawer has no static controls: its course-type chips are rebuilt per locale.
   }
 
   private applyLocaleAndState(): void {
@@ -858,55 +640,13 @@ export class GolfCourseSelector {
 
     this.q("[data-gsp-back-label]").textContent = L("TILLBAKA", "BACK");
     this.q("[data-gsp-title]").textContent = L("VÄLJ BANA", "SELECT COURSE");
-    this.q("[data-gsp-options-label]").textContent = L("INSTÄLLNINGAR", "OPTIONS");
-    this.q("[data-gsp-options-title]").textContent = L("⚙ INSTÄLLNINGAR", "⚙ OPTIONS");
-    this.q("[data-gsp-lang-label]").textContent = L("SPRÅK", "LANGUAGE");
+    this.q("[data-gsp-options-label]").textContent = L("FILTER", "FILTER");
+    this.q("[data-gsp-options-title-text]").textContent = L("FILTER", "FILTER");
     this.q("[data-gsp-modes-label]").textContent = L("ANDRA LÄGEN", "OTHER MODES");
     this.searchInput.placeholder = L("Sök bana...", "Search courses...");
-    this.q("[data-gsp-filters-title]").textContent = L("KATEGORI", "FILTER");
-    this.q("[data-gsp-style-label]").textContent = L("BANTYP", "COURSE STYLE");
-    this.q("[data-gsp-players-label]").textContent = L("ANTAL SPELARE", "PLAYERS");
-    this.q("[data-gsp-hole-label]").textContent = L("STARTHÅL", "STARTING HOLE");
-    this.q("[data-gsp-wind-label]").textContent = L("VIND", "WIND");
-    this.q("[data-gsp-gimme-label]").textContent = L("GIMME-CIRKEL", "GIMME CIRCLE");
-    this.q("[data-gsp-gravity-label]").textContent = L("GRAVITATION", "GRAVITY");
-    this.q("[data-gsp-assist-label]").textContent = L("AUTO-HJÄLP (1–5)", "AUTO-ASSIST (1–5)");
-    this.q("[data-gsp-boost-label]").textContent = L("EXTRA KRAFT", "POWER BOOST");
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gravity-opt]").forEach((btn) => {
-      const g = btn.dataset.gspGravityOpt;
-      btn.textContent = g === "normal" ? L("Normal", "Normal") : g === "arcade" ? L("Arkad", "Arcade") : g === "moon" ? L("Måne", "Moon") : L("Tung", "Heavy");
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-assist-opt]").forEach((btn) => {
-      const a = Number(btn.dataset.gspAssistOpt);
-      btn.textContent = a === 1 ? "1 Pro" : a === 2 ? L("2 Klubb", "2 Club") : a === 3 ? L("3 Barn", "3 Family") : a === 4 ? "4 Super" : "5 Magnet";
-    });
-    this.q("[data-gsp-vstyle-label]").textContent = L("UTFÖRANDE", "STYLE");
-    this.q("[data-gsp-diff-label]").textContent = L("SPELKÄNSLA", "DIFFICULTY");
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-wind-opt]").forEach((btn) => {
-      const w = btn.dataset.gspWindOpt;
-      btn.textContent = w === "calm" ? L("Lugnt 0 m/s", "Calm 0 m/s") : w === "breeze" ? L("Bris 3–5", "Breeze 3–5") : L("Blåsigt 7–10", "Windy 7–10");
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gimme-opt]").forEach((btn) => {
-      const g = Number(btn.dataset.gspGimmeOpt);
-      btn.textContent = g === 0 ? L("Av", "Off") : g.toFixed(1) + "m";
-    });
+    this.q("[data-gsp-filters-title]").textContent = L("BANTYP", "COURSE TYPE");
     this.q("[data-gsp-reset]").textContent = L("ÅTERSTÄLL FILTER", "RESET FILTERS");
     this.q("[data-gsp-random]").textContent = L("SLUMPA BANA", "PLAY RANDOM COURSE");
-
-    // Quick hole buttons
-    if (this.holeQuickBtns[0]) this.holeQuickBtns[0].textContent = L("HÅL 1 (FRAM 9)", "HOLE 1 (FRONT 9)");
-    if (this.holeQuickBtns[1]) this.holeQuickBtns[1].textContent = L("HÅL 10 (BAK 9)", "HOLE 10 (BACK 9)");
-
-    // Rebuild 1..18 hole options in current language
-    const launch = getGolfLaunchOptions();
-    this.holeSelect.innerHTML = "";
-    for (let h = 1; h <= 18; h++) {
-      const opt = document.createElement("option");
-      opt.value = String(h);
-      opt.textContent = L(`Starta på Hål ${h}`, `Start on Hole ${h}`);
-      if (h === launch.startHole) opt.selected = true;
-      this.holeSelect.append(opt);
-    }
 
     // Style filter pills
     this.styleWrap.innerHTML = "";
@@ -914,7 +654,16 @@ export class GolfCourseSelector {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "gsp-pill-btn" + (this.activeStyle === sf.key ? " active" : "");
-      btn.textContent = loc === "en" ? sf.en : sf.sv;
+      const n = this.countCoursesOfStyle(sf.key);
+      btn.dataset.gspStyleCount = String(n);
+      btn.innerHTML = "";
+      const name = document.createElement("span");
+      name.textContent = loc === "en" ? sf.en : sf.sv;
+      const count = document.createElement("span");
+      count.className = "gsp-pill-count";
+      count.textContent = String(n);
+      btn.append(name, count);
+      if (n === 0 && sf.key !== "all") btn.classList.add("is-empty");
       btn.addEventListener("pointerdown", (e) => {
         if (e.button !== 0) return;
         e.preventDefault();
@@ -925,66 +674,40 @@ export class GolfCourseSelector {
       this.styleWrap.append(btn);
     }
 
-    // Topbar language & profile toggles
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-lang]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.gspLang === loc);
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-profile]").forEach((btn) => {
-      const p = btn.dataset.gspProfile;
-      btn.textContent = p === "kids" ? L("BARN", "KIDS") : L("VUXEN", "ADULT");
-      btn.classList.toggle("active", p === profile);
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-diff]").forEach((btn) => {
-      const p = btn.dataset.gspDiff;
-      btn.textContent = p === "kids" ? L("BARN · FÖRLÅTANDE", "KIDS · FORGIVING") : L("VUXEN · STANDARD", "ADULT · STANDARD");
-      btn.classList.toggle("active", p === profile);
-    });
-
     this.syncLaunchControls();
     this.renderCourses();
   }
 
   private syncLaunchControls(): void {
     this.focusLookOnSelected();
-    const launch = getGolfLaunchOptions();
-    this.q("[data-gsp-players-pill]").textContent = L(
-      `${launch.playerCount} ${launch.playerCount === 1 ? "SPELARE" : "SPELARE"}`,
-      `${launch.playerCount} ${launch.playerCount === 1 ? "PLAYER" : "PLAYERS"}`,
+    this.syncFilterIndicator();
+  }
+
+  /** Marks the Filter button while a course type or a search narrows the list. */
+  private syncFilterIndicator(): void {
+    const active = (this.activeStyle !== "all" ? 1 : 0) + (this.searchQuery ? 1 : 0);
+    const btn = this.q("[data-gsp-options-open]");
+    btn.classList.toggle("is-filtered", active > 0);
+    const dot = this.q("[data-gsp-filter-dot]");
+    dot.hidden = active === 0;
+    dot.textContent = String(active);
+    btn.setAttribute(
+      "aria-label",
+      active > 0 ? L(`Filter, ${active} aktivt`, `Filter, ${active} active`) : L("Filter", "Filter"),
     );
-    this.playerWrap.querySelectorAll<HTMLButtonElement>("[data-gsp-pcount]").forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.dataset.gspPcount) === launch.playerCount);
-    });
-    this.holeQuickBtns.forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.dataset.gspHoleQuick) === launch.startHole);
-    });
-    this.holeSelect.value = String(launch.startHole);
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-wind-opt]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.gspWindOpt === launch.windMode);
-    });
-    const chip = this.root.querySelector("[data-gsp-settings-chip]");
-    if (chip?.firstChild) chip.firstChild.textContent = this.settingsSummary() + " ";
-    const activeLook = getCourseLookPreset("summer");
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-look], [data-gsp-look-opt]").forEach((btn) => {
-      const preset = (btn.dataset.gspLook ?? btn.dataset.gspLookOpt) as CourseLookPreset | undefined;
-      if (preset === "summer") btn.textContent = L("SOMMAR", "SUMMER");
-      else if (preset === "autumn") btn.textContent = L("HÖST", "AUTUMN");
-      else if (preset === "cartoon") btn.textContent = L("TECKNAT", "CARTOON");
-      else if (preset === "block") btn.textContent = L("BLOCK", "BLOCK");
-      btn.classList.toggle("active", preset === activeLook);
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gimme-opt]").forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.dataset.gspGimmeOpt) === launch.gimmeDistanceM);
-    });
-    const dyn = getBallDynamics();
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-gravity-opt]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.gspGravityOpt === dyn.gravity);
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-assist-opt]").forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.dataset.gspAssistOpt) === dyn.assist);
-    });
-    this.root.querySelectorAll<HTMLButtonElement>("[data-gsp-boost-opt]").forEach((btn) => {
-      btn.classList.toggle("active", Number(btn.dataset.gspBoostOpt) === dyn.boostPct);
-    });
+    const reset = this.root.querySelector<HTMLButtonElement>("[data-gsp-reset]");
+    if (reset) reset.disabled = active === 0;
+  }
+
+
+  /** How many courses in the list belong to a course type ("all" = every course shown). */
+  private countCoursesOfStyle(key: CourseStyleKey): number {
+    if (!this.currentView) return 0;
+    return this.currentView.choices.filter((choice) => {
+      if (choice.id === "driving-range" || choice.id === "boss-battle") return false;
+      if (key === "all") return true;
+      return COURSE_META[choice.id]?.style === key;
+    }).length;
   }
 
   private getFilteredChoices(): { choice: MenuChoice; originalIndex: number }[] {
