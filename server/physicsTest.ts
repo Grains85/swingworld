@@ -31,6 +31,14 @@ const chip = simulateCarry({
 assert.ok(chip.carry < driver.carry * 0.45, `chip carry ${chip.carry}`);
 assert.ok(chip.carry > 8, `chip carry ${chip.carry}`);
 
+const proteeIron = simulateCarry({
+  ballSpeedMs: 50.083,
+  launchAngle: (13.9 * Math.PI) / 180,
+  backspinRpm: 4115,
+  sidespinRpm: -230,
+});
+assert.ok(proteeIron.carry > 140 && proteeIron.carry < 152, `ProTee 50.1 m/s carry ${proteeIron.carry}`);
+
 const slow = simulateCarry({
   ballSpeedMs: 36,
   launchAngle: (14 * Math.PI) / 180,

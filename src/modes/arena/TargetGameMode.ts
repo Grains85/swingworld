@@ -19,6 +19,7 @@ import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { getParty } from "../../core/party";
 import { createBallState, GRAVITY, stepBall, type BallState } from "../../physics/golfBall";
+import { RANGE_GRAVITY, stepRangeBall } from "../../physics/rangeFlight";
 import { launchFromShot } from "../../physics/launch";
 import { planToRest, type RollToRest } from "../../physics/clickShot";
 import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
@@ -93,7 +94,13 @@ export class TargetGameMode implements GameMode {
   private shooter = 0;
   private shotSpeedMs = 0;
   private shotAngleDeg = 0;
+  /** Flat-ground carry of the launch, the same figure a launch monitor calls carry. */
+  private shotCarryM = 0;
   private measured = false;
+  /** Hardware shots fly on a flat fairway, then are drawn on the hill at the same distance. */
+  private flatFlight = false;
+  private readonly flightAcc = { x: 0, y: 0, z: 0 };
+  private readonly flatNormal = { x: 0, y: 1, z: 0 };
   private readonly camPos = new THREE.Vector3(0, 2.9, 5.6);
   private readonly camLook = new THREE.Vector3(0, bullseyeGround(0, -150) - 3, -150);
   private readonly tmp = new THREE.Vector3();
@@ -205,6 +212,7 @@ export class TargetGameMode implements GameMode {
 
   private resetBall(): void {
     this.state = null;
+    this.flatFlight = false;
     this.ball.position.set(0, TEE_TOP_M, 0);
     this.tee.visible = true;
     this.tracer.clear();
@@ -249,10 +257,13 @@ export class TargetGameMode implements GameMode {
     this.measured = event.ballSpeedMs !== undefined;
     this.shotSpeedMs = launch.ballSpeedMs;
     this.shotAngleDeg = (launch.launchAngle * 180) / Math.PI;
+    this.shotCarryM = 0;
+    this.flatFlight = click === null;
     this.tee.visible = false;
     this.ctx.audio.hit(clamp(launch.ballSpeedMs / 60, 0.3, 1));
     this.fx.burstTurfDivots(this.tmp.set(0, 0.05, -0.1), 8);
-    // the ball as it was struck, over open ground
+    // A measured shot flies as on a flat range, so carry and total match the launch monitor.
+    // A click is still played onto the hill, to the spot that was picked.
     this.state = click?.ball ?? createBallState({ x: 0, y: TEE_TOP_M + BALL_R, z: 0 }, launch.ballSpeedMs, launch.launchAngle, launch.direction, launch.backspinRpm, launch.sidespinRpm);
     this.flightT = 0;
     this.phase = "flight";
@@ -265,15 +276,17 @@ export class TargetGameMode implements GameMode {
     this.shake.update(step);
     this.range.update(this.clock);
     if (this.phase === "flight" && this.state) {
-      const res = this.stepOverHill(this.state, step);
+      const res = this.flatFlight ? this.stepFlat(this.state, step) : this.stepOverHill(this.state, step);
       this.flightT += step;
+      if (res.bounced && this.shotCarryM <= 0) this.shotCarryM = Math.hypot(this.state.pos.x, this.state.pos.z);
       this.moveBall();
       if (res.bounced) {
         this.ctx.audio.bounce(0.5);
-        this.fx.burstTurfDivots(this.tmp.set(this.state.pos.x, this.state.pos.y, this.state.pos.z), 10);
+        this.fx.burstTurfDivots(this.tmp.set(this.state.pos.x, this.ball.position.y, this.state.pos.z), 10);
       }
       const water = bullseyeWater(this.state.pos.x, this.state.pos.z);
-      if (water !== null && this.state.pos.y < water) {
+      const inWater = water !== null && (this.flatFlight ? !this.state.airborne : this.state.pos.y < water);
+      if (inWater && water !== null) {
         // into the pond: that is where the ball stays
         this.fx.burstIceSpray(this.tmp.set(this.state.pos.x, water, this.state.pos.z), 0, 0, 30);
         this.state.pos.y = water - 0.3;
@@ -290,6 +303,20 @@ export class TargetGameMode implements GameMode {
       }
     }
     this.placeCamera(step);
+  }
+
+  /** Flat fairway flight, the same turf the golf courses use. */
+  private stepFlat(state: BallState, dt: number): { bounced: boolean; stopped: boolean } {
+    const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
+    const h = dt / steps;
+    const groundY = TEE_TOP_M + BALL_R;
+    let bounced = false;
+    for (let i = 0; i < steps; i++) {
+      const res = stepRangeBall(state, h, groundY, RANGE_GRAVITY, this.flightAcc, this.flatNormal);
+      bounced = bounced || res.bounced;
+      if (res.stopped) return { bounced, stopped: true };
+    }
+    return { bounced, stopped: false };
   }
 
   /** The ball's flight, bounce and roll over ground that falls away: in short steps, each over the ground right under it. */
@@ -319,18 +346,20 @@ export class TargetGameMode implements GameMode {
     if (!this.state) return;
     const p = this.state.pos;
     // (the foot of the ball: render() sizes it for the camera and stands it on this)
-    this.ball.position.set(p.x, p.y - BALL_R, p.z);
+    const footY = this.flatFlight ? bullseyeGround(p.x, p.z) + Math.max(0, p.y - (TEE_TOP_M + BALL_R)) : p.y - BALL_R;
+    this.ball.position.set(p.x, footY, p.z);
     this.ball.rotation.x -= 0.3;
-    this.flown.push(new THREE.Vector3(p.x, p.y, p.z));
+    this.flown.push(new THREE.Vector3(p.x, footY + BALL_R, p.z));
     if (this.flown.length > 2) this.tracer.updatePoints(this.flown);
   }
 
-  private stats(distanceM: number): void {
+  private stats(totalM: number): void {
     const total = this.players.reduce((a, p) => a + p.points, 0);
     this.ctx.showStats({
       shotLabel: L("Träff", "Result"),
       measured: this.measured,
-      distanceM: Math.round(distanceM),
+      distanceM: Math.round(this.shotCarryM > 0 ? this.shotCarryM : totalM),
+      totalM: Math.round(totalM),
       ballSpeedMs: this.shotSpeedMs,
       launchAngleDeg: this.shotAngleDeg,
       scoreLabel: L("Poäng", "Points"),

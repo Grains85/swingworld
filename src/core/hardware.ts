@@ -52,6 +52,7 @@ type Health = {
   lanIps?: string[];
   openConnect?: ConnectorHealth;
   e6Connect?: ConnectorHealth;
+  proteeLink?: ConnectorHealth;
 };
 
 type ResetFeedback = {
@@ -103,6 +104,20 @@ function connectorClientCount(c: ConnectorHealth | null | undefined): number {
   return typeof c.clients === "number" ? c.clients : c.connectedDevices.length;
 }
 
+function formatLinkRow(c: ConnectorHealth | null | undefined): { text: string; tone: "ok" | "wait" | "warn" | "off" } {
+  if (!c) return { text: t("hw.portOff"), tone: "off" };
+  if (c.connected || connectorClientCount(c) > 0) {
+    return { text: t("hw.linkConnected"), tone: "ok" };
+  }
+  if (c.listening) {
+    return { text: t("hw.linkWaiting"), tone: "wait" };
+  }
+  if (c.reason === "dll_missing" || c.reason === "compiler_missing" || c.reason === "compile_failed") {
+    return { text: t("hw.linkMissing"), tone: "warn" };
+  }
+  return { text: t("hw.portOff"), tone: "off" };
+}
+
 function formatPortRow(c: ConnectorHealth | null | undefined, defaultPort: number): { text: string; tone: "ok" | "wait" | "warn" | "off" } {
   const port = c?.port ?? defaultPort;
   if (!c) return { text: t("hw.portOff"), tone: "off" };
@@ -132,6 +147,8 @@ export class HardwareLink {
   private readonly popTitle = document.createElement("span");
   private readonly popDeviceLabel = document.createElement("span");
   private readonly popDeviceVal = document.createElement("span");
+  private readonly popPlLabel = document.createElement("span");
+  private readonly popPlVal = document.createElement("span");
   private readonly popOcLabel = document.createElement("span");
   private readonly popOcVal = document.createElement("span");
   private readonly popE6Label = document.createElement("span");
@@ -154,6 +171,7 @@ export class HardwareLink {
   private lastVx: Signal = "offline";
   private lastOc: ConnectorHealth | null = null;
   private lastE6: ConnectorHealth | null = null;
+  private lastPl: ConnectorHealth | null = null;
   private lastLanIps: string[] = [];
   private lastHitAt: number | null = null;
   private selectedBrand = "protee";
@@ -219,13 +237,14 @@ export class HardwareLink {
     vx: Signal,
     oc: ConnectorHealth | null,
     e6: ConnectorHealth | null,
+    pl: ConnectorHealth | null,
   ): {
     state: BadgeState;
     badgeText: string;
     statusPillText: string;
     deviceText: string;
   } {
-    const isOffline = !this.online && gs === "offline" && vx === "offline" && !oc && !e6;
+    const isOffline = !this.online && gs === "offline" && vx === "offline" && !oc && !e6 && !pl;
 
     if (isOffline) {
       return {
@@ -238,13 +257,15 @@ export class HardwareLink {
 
     const ocClients = connectorClientCount(oc);
     const e6Clients = connectorClientCount(e6);
+    const plClients = connectorClientCount(pl);
     const ocConnected = Boolean(oc && (oc.connected === true || ocClients > 0));
     const e6Connected = Boolean(e6 && (e6.connected === true || e6Clients > 0));
+    const plConnected = Boolean(pl && (pl.connected === true || plClients > 0));
 
-    if (ocConnected || e6Connected) {
-      const devices = [...(oc?.connectedDevices ?? []), ...(e6?.connectedDevices ?? [])];
+    if (plConnected || ocConnected || e6Connected) {
+      const devices = [...(pl?.connectedDevices ?? []), ...(oc?.connectedDevices ?? []), ...(e6?.connectedDevices ?? [])];
       const namedDevice =
-        devices.find((d) => d && d !== "Open Connect" && d !== "E6 Connect") ??
+        devices.find((d) => d && d !== "Open Connect" && d !== "E6 Connect" && d !== "ProTee Link") ??
         devices[0] ??
         null;
       const badgeText =
@@ -255,7 +276,7 @@ export class HardwareLink {
         state: "connected",
         badgeText,
         statusPillText: t("hw.statusConnected"),
-        deviceText: namedDevice ?? (e6Connected ? "E6 Connect" : "Open Connect"),
+        deviceText: namedDevice ?? (plConnected ? "ProTee VX" : e6Connected ? "E6 Connect" : "Open Connect"),
       };
     }
 
@@ -297,14 +318,16 @@ export class HardwareLink {
     oc: ConnectorHealth | null,
     e6: ConnectorHealth | null,
     lastHitAt?: number | null,
+    pl: ConnectorHealth | null = this.lastPl,
   ): void {
     this.lastGs = gs;
     this.lastVx = vx;
     this.lastOc = oc;
     this.lastE6 = e6;
+    this.lastPl = pl;
     if (lastHitAt !== undefined) this.lastHitAt = lastHitAt;
 
-    const info = this.computeStatus(gs, vx, oc, e6);
+    const info = this.computeStatus(gs, vx, oc, e6, pl);
 
     this.panel.dataset.state = info.state;
     this.badgeBtn.dataset.state = info.state;
@@ -319,6 +342,11 @@ export class HardwareLink {
 
     this.popDeviceLabel.textContent = t("hw.rowDevice");
     this.popDeviceVal.textContent = info.deviceText;
+
+    const plRow = formatLinkRow(pl);
+    this.popPlLabel.textContent = t("hw.rowProteeLink");
+    this.popPlVal.textContent = info.state === "offline" ? t("hw.clientsOffline") : plRow.text;
+    this.popPlVal.dataset.tone = info.state === "offline" ? "off" : plRow.tone;
 
     const ocRow = formatPortRow(oc, 921);
     this.popOcLabel.textContent = t("hw.rowOpenConnect");
@@ -337,9 +365,9 @@ export class HardwareLink {
     this.copyIpBtn.dataset.copied = this.ipCopied ? "true" : "false";
 
     this.popShotLabel.textContent = t("hw.rowLastShot");
-    this.popShotVal.textContent = formatClock(maxTimestamp(oc?.lastShotAt, e6?.lastShotAt, this.lastHitAt));
+    this.popShotVal.textContent = formatClock(maxTimestamp(pl?.lastShotAt, oc?.lastShotAt, e6?.lastShotAt, this.lastHitAt));
     this.popHbLabel.textContent = t("hw.rowHeartbeat");
-    this.popHbVal.textContent = formatClock(maxTimestamp(oc?.lastHeartbeatAt, e6?.lastHeartbeatAt));
+    this.popHbVal.textContent = formatClock(maxTimestamp(pl?.lastHeartbeatAt, oc?.lastHeartbeatAt, e6?.lastHeartbeatAt));
 
     this.renderGuide();
 
@@ -362,7 +390,7 @@ export class HardwareLink {
       this.lastLanIps = status.lanIps.filter((ip): ip is string => typeof ip === "string" && ip.length > 0);
     }
     const ballReady = Boolean(
-      status.ballReady || status.openConnect?.ballDetected || status.e6Connect?.ballDetected,
+      status.ballReady || status.openConnect?.ballDetected || status.e6Connect?.ballDetected || status.proteeLink?.ballDetected,
     );
     this.setBallReady(ballReady);
     this.display(
@@ -371,6 +399,7 @@ export class HardwareLink {
       status.openConnect ?? null,
       status.e6Connect ?? null,
       status.lastHitAt ?? null,
+      status.proteeLink ?? null,
     );
   }
 
@@ -391,10 +420,10 @@ export class HardwareLink {
     if (fb) {
       this.feedbackTimer = window.setTimeout(() => {
         this.feedback = null;
-        this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt);
+        this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt, this.lastPl);
       }, 5000);
     }
-    this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt);
+    this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt, this.lastPl);
   }
 
   private async copyLanIp(): Promise<void> {
@@ -416,9 +445,9 @@ export class HardwareLink {
       window.clearTimeout(this.copyTimer);
       this.copyTimer = window.setTimeout(() => {
         this.ipCopied = false;
-        this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt);
+        this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt, this.lastPl);
       }, 1800);
-      this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt);
+      this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt, this.lastPl);
     } catch {
       // Clipboard blocked in non-secure context; ignore silently
     }
@@ -521,6 +550,7 @@ export class HardwareLink {
     grid.className = "sim-popover-grid";
     for (const [labelEl, valEl] of [
       [this.popDeviceLabel, this.popDeviceVal],
+      [this.popPlLabel, this.popPlVal],
       [this.popOcLabel, this.popOcVal],
       [this.popE6Label, this.popE6Val],
       [this.popIpLabel, this.popIpWrap],
@@ -618,7 +648,7 @@ export class HardwareLink {
     this.display("offline", "offline", null, null, null);
     this.renderSignal();
     this.unsubLocale = onLocaleChange(() => {
-      this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt);
+      this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt, this.lastPl);
       this.renderSignal();
     });
     try {

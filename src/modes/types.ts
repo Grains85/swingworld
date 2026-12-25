@@ -21,6 +21,8 @@ export type ShotStatsView = {
   measured: boolean;
   distanceM: number;
   gameDistanceM?: number;
+  /** Where the ball stopped, when that is not the carry (Bullseye's hill). */
+  totalM?: number;
   multiplierLabel?: string;
   ballSpeedMs: number;
   launchAngleDeg: number;

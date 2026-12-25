@@ -1,10 +1,23 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { defineConfig, type Plugin } from "vite";
 
+const OBSERVER_HEALTH = "http://127.0.0.1:8787/health";
+
+async function observerAlreadyUp(): Promise<boolean> {
+  try {
+    const response = await fetch(OBSERVER_HEALTH, { signal: AbortSignal.timeout(400) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 function observerPlugin(): Plugin {
   let child: ChildProcess | null = null;
-  const start = () => {
+  const start = async () => {
     if (child) return;
+    if (process.env.SWINGWORLD_SKIP_OBSERVER === "1") return;
+    if (await observerAlreadyUp()) return;
     child = spawn(process.execPath, ["--experimental-strip-types", "server/observer.ts"], {
       stdio: "inherit",
       env: process.env,
@@ -17,10 +30,10 @@ function observerPlugin(): Plugin {
   return {
     name: "swingworld-observer",
     configureServer() {
-      start();
+      void start();
     },
     configurePreviewServer() {
-      start();
+      void start();
     },
     closeBundle() {
       stop();

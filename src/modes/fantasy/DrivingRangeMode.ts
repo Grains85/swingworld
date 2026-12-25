@@ -2,7 +2,8 @@ import * as THREE from "three";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { isKidsMode } from "../../core/playerProfile";
 import { getLocale, L, onLocaleChange } from "../../i18n/index";
-import { BALL_RADIUS, createBallState, stepBall, type BallState } from "../../physics/golfBall";
+import { BALL_RADIUS, createBallState, type BallState } from "../../physics/golfBall";
+import { groundNormal, RANGE_GRAVITY, stepRangeBall } from "../../physics/rangeFlight";
 import { launchFromShot } from "../../physics/launch";
 import { assistProfile, getBallDynamics, GRAVITY_PRESETS, GRAVITY_SCALE, onBallDynamicsChange, setBallDynamics, type GravityPreset } from "./course/ballDynamics";
 import { createHorizonCylinder } from "../arena/proArenaAssets";
@@ -338,6 +339,8 @@ export class DrivingRangeMode implements GameMode {
   private activeTracer: ShotTracer3D | null = null;
   private activeTrailPts: THREE.Vector3[] = [];
   private ballState: BallState | null = null;
+  private readonly flightAcc = { x: 0, y: 0, z: 0 };
+  private readonly flightNormal = { x: 0, y: 1, z: 0 };
   /** Frame time not yet turned into steps of the flight. */
   private flightStepLeft = 0;
   private inFlight = false;
@@ -1670,11 +1673,11 @@ export class DrivingRangeMode implements GameMode {
       backspinRpm = club.refBackspinRpm;
     }
 
-    if (event.source !== "test") {
+    if (event.source !== "test" && event.source !== "hardware") {
       ballSpeedMs = Math.min(92, ballSpeedMs * (dyn.boostPct / 100));
       sidespinRpm *= ap.sidespinKeep;
     }
-    const dirOffset = event.source === "test" ? launch.direction : launch.direction * ap.directionKeep;
+    const dirOffset = event.source === "test" || event.source === "hardware" ? launch.direction : launch.direction * ap.directionKeep;
     const totalDir = dirOffset + this.aimHeading;
     this.ballState = createBallState(
       { x: 0, y: 0.14, z: 0 },
@@ -1836,7 +1839,15 @@ export class DrivingRangeMode implements GameMode {
           ball.vel.x += wa.ax * dt;
           ball.vel.z += wa.az * dt;
         }
-        const res = stepBall(ball, dt, this.sampleGroundY(ball.pos.x, ball.pos.z) + BALL_RADIUS + 0.05, GRAVITY_SCALE[getBallDynamics().gravity]);
+        const groundY = this.sampleGroundY(ball.pos.x, ball.pos.z) + BALL_RADIUS + 0.05;
+        const res = stepRangeBall(
+          ball,
+          dt,
+          groundY,
+          RANGE_GRAVITY * GRAVITY_SCALE[getBallDynamics().gravity],
+          this.flightAcc,
+          groundNormal((x, z) => this.sampleGroundY(x, z), ball.pos.x, ball.pos.z, this.flightNormal),
+        );
         // (off the range, or still running when the clock stops it: the shot is over where the ball is)
         if (res.stopped || Math.abs(ball.pos.x) > 66 || ball.pos.z < -298 || t > RANGE_SHOT_MAX_S) break;
         if (!ball.airborne && Math.hypot(ball.vel.x, ball.vel.z) < 0.45) {
@@ -1959,7 +1970,14 @@ export class DrivingRangeMode implements GameMode {
         prevHoriz = Math.hypot(this.ballState.vel.x, this.ballState.vel.z);
       }
       groundY = this.sampleGroundY(this.ballState.pos.x, this.ballState.pos.z) + BALL_RADIUS + 0.05;
-      const res = stepBall(this.ballState, RANGE_STEP_S, groundY, GRAVITY_SCALE[getBallDynamics().gravity]);
+      const res = stepRangeBall(
+        this.ballState,
+        RANGE_STEP_S,
+        groundY,
+        RANGE_GRAVITY * GRAVITY_SCALE[getBallDynamics().gravity],
+        this.flightAcc,
+        groundNormal((x, z) => this.sampleGroundY(x, z), this.ballState.pos.x, this.ballState.pos.z, this.flightNormal),
+      );
       stepRes.bounced = stepRes.bounced || res.bounced;
       stepRes.stopped = res.stopped;
     }

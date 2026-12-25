@@ -2,7 +2,7 @@
 
 **Swingworld** är ett svenskt, barnvänligt golfsimulatorspel för stor golfduk där barn styr menyer och spelar tio fartfyllda 3D-minispel enbart genom att slå golfbollar — utan att ens tänka på att de tränar golf.
 
-Spelet integrerar passivt med **ProTee VX** och **GSPro** (läser slagdata utan att störa simulatorn) och har fullt test- och tangentbordsstöd via `?dev=1`.
+Spelet tar emot slag från **ProTee VX** via **ProTee Link**, utan GSPro-licens. GSPro kan fortfarande användas som reserv. Tangentbord och testläge finns via `?dev=1`.
 
 ---
 
@@ -36,14 +36,14 @@ npm run observe    # Passiv hårdvaruobservatör för ProTee VX / GSPro
 - `R` — markera boll redo
 - `Esc` / klick på `Tillbaka` — gå tillbaka ett steg eller till världsmenyn
 
-### Koppla ProTee VX direkt utan GSPro (Open Connect :921)
-Swingworld har en inbyggd **Open Connect API v1**-server på TCP-port `921` (`server/openConnect.ts`), vilket innebär att **ProTee VX** (samt Uneekor, GC3/BLP, Mevo+, SkyTrak, Garmin R10, Square Golf m.fl.) kan kopplas rakt in i Swingworld helt utan att GSPro är installerat eller igång:
+### Koppla ProTee VX direkt utan GSPro (ProTee Link)
+Swingworld ansluter till ProTee Labs med den officiella **ProTee Link**-bryggan. GSPro behövs inte.
 
-1. **Starta Swingworld** (via `start-swingworld.bat` eller `npm start`) — statuspiller nere till höger visar `✓ Open Connect (:921)`.
-2. **Öppna ProTee Labs** → `Settings` → `Third Party` / `GSPro` / `Open Connect` → ange `127.0.0.1` och port `921` (eller datorns lokala LAN-IP om Swingworld körs på en annan dator) och anslut. Piller nere till höger lyser då smaragdgrönt med `✓ ProTee VX (Direkt)`.
-3. **Slå!** Boll-redo-signalen (`REDO ATT SLÅ`) tänds automatiskt när bollen ligger i zonen och all boll- och klubbdata (bollfart, launch, backspin, sidespin, klubbfart, path, face angle) strömmas direkt in i fysikmotorn — inga GSPro-fönster behövs.
+1. **Starta Swingworld** (via `start-swingworld.bat` eller `npm start`).
+2. **Öppna ProTee Labs** → `Settings` → `Game Options` → välj `ProTee Link` → `Connect`.
+3. Launch Monitor-panelen visar `ProTee Link` som ansluten. Slå sedan som vanligt. Boll- och klubbdata kommer direkt vid slaget.
 
-*(Om GSPro redan är igång och håller port `921` faller Swingworld automatiskt och tyst tillbaka till passiv `Player.log`-läsning, och tar över port `921` igen inom 10 sekunder om GSPro stängs.)*
+Open Connect på port `921` och E6 Connect på port `2483` finns kvar för andra launch monitors.
 
 ### Passiv ProTee VX & GSPro-integration
 Swingworld lyssnar passivt på `HardwareLink` / observatören och låser varje slag så att ett fysiskt golfslag ger exakt en handling (`oneShotOneEvent`). Statuspiller nere till höger visar om `GSPro` och `ProTee VX` är anslutna. Slagdata läses från GSPro `Player.log` (`LaunchExt Vars`) så fort bollen är slagen. `currentRound.dat` används bara som reserv, eftersom den filen skrivs först när bollen har stannat.
@@ -221,13 +221,12 @@ Listor går inte att välja i genom att sikta. Där flyttar slagen en markör (g
 - I Rundinställningar går markören genom alla reglage. En lista stegar till nästa värde, och ett namnfält stegar mellan färdiga namn (Räven, Ugglan …) så att ett barn utan tangentbord får en egen sparad spelare.
 - Ett rakt slag gör inget; ledtexten säger vad man ska göra.
 
-## 14. Att testa på simulatorn: ProTee VX och Open API
+## 14. Att testa på simulatorn: ProTee VX och ProTee Link
 
-Sim Clash (`docs/launch-monitors.md`) anger att ProTee Labs slutade skicka slag över GSPro Open API under 2026 och hänvisar till det inofficiella programmet VX Connector. Uppgiften är obekräftad. Testa så snart som möjligt:
-
-1. Starta Swingworld utan GSPro och anslut ProTee Labs mot `127.0.0.1:921` enligt avsnitt 2. Lyser `✓ ProTee VX (Direkt)` och kommer slagen fram?
-2. Om inte: kontrollera Labs-versionen och ändringsloggen, och prova VX Connector i läget "OpenAPI Compatible".
-3. Reserven är oförändrad: med GSPro igång läses slagen ur `Player.log`.
+1. Starta Swingworld utan GSPro.
+2. I ProTee Labs: `Game Options` → `ProTee Link` → `Connect`.
+3. Panelen ska visa ProTee Link som ansluten, och ett riktigt slag ska registreras direkt.
+4. Reserven är oförändrad: med GSPro igång och ProTee Link frånkopplad läses slagen ur `Player.log`.
 
 Servern svarar numera med `DistanceToTarget` i varje svar, skickar spelarmeddelandet (201) en gång per anslutning, skriver ett svar per paket med minst 75 ms emellan, och spelar inte ett slag två gånger när det skickas om på en ny anslutning.
 

@@ -9,6 +9,8 @@ import { launchFromPath, launchFromShot } from "../src/physics/launch.ts";
 import { defaultPlayerLog, defaultProteeRoot, defaultRoundFile, todayLogPath } from "./paths.ts";
 import { OpenConnectServer, type OpenConnectShot, type OpenConnectStatus } from "./openConnect.ts";
 import { E6ConnectServer, type E6ConnectStatus } from "./e6Connect.ts";
+import { ProteeLinkClient, type ProteeLinkStatus } from "./proteeLink.ts";
+import type { ProteeLinkShot } from "./proteeLinkParse.ts";
 
 type Client = ServerResponse;
 
@@ -25,6 +27,9 @@ const E6_DISABLED =
   process.env.E6_DISABLE === "true" ||
   process.env.SWINGWORLD_E6_DISABLED === "1" ||
   process.env.SWINGWORLD_E6_DISABLED === "true";
+const PROTEE_LINK_DISABLED =
+  process.env.SWINGWORLD_PROTEE_LINK_DISABLED === "1" ||
+  process.env.SWINGWORLD_PROTEE_LINK_DISABLED === "true";
 const POLL_MS = 80;
 const ROUND_DUP_MS = 25000;
 const LAUNCH_DUP_MS = 1200;
@@ -174,6 +179,7 @@ async function pollLog(): Promise<void> {
 function processPlayerLine(line: string): void {
   const launch = launchFromPlayerLogLine(line);
   if (!launch) return;
+  if (proteeLinkLive()) return;
   const now = Date.now();
   const sig = `${launch.rawId}:${launch.ballSpeedMph}:${launch.launchAngleDeg}:${launch.azimuthDeg}`;
   // Deduplicate only accidental duplicate log lines for the same strike, never reused IDs across rounds/sessions.
@@ -239,6 +245,7 @@ async function pollRound(): Promise<void> {
     for (const shot of shots) {
       if (seenRoundShots.has(shot.shotId)) continue;
       seenRoundShots.add(shot.shotId);
+      if (proteeLinkLive()) continue;
       if (isDuplicateOfLaunch()) continue;
       roundEventAt = Date.now();
       publishShot(shot);
@@ -254,6 +261,65 @@ function isDuplicateOfLaunch(): boolean {
   if (!pendingLaunches.length) return false;
   pendingLaunches.shift();
   return true;
+}
+
+function proteeLinkLive(): boolean {
+  const status = proteeLink?.getStatus();
+  return Boolean(status?.connected);
+}
+
+function publishProteeLinkShot(shot: ProteeLinkShot): void {
+  const hitAt = lastHitAt;
+  lastHitAt = null;
+  lastReady = false;
+  const ballSpeedMs = shot.ballSpeedMs;
+  const direction = (shot.hlaDeg * Math.PI) / 180;
+  const launchAngle = (shot.vlaDeg * Math.PI) / 180;
+  const launch = launchFromShot({
+    speed: Math.min(1, Math.max(0.12, ballSpeedMs / 70)),
+    direction,
+    loft: Math.min(1, Math.max(0, launchAngle / 0.45)),
+    ballSpeedMs,
+    launchAngle,
+    backspinRpm: shot.backSpinRpm ?? undefined,
+    sidespinRpm: shot.sideSpinRpm ?? undefined,
+  });
+  const uniqueId = `pl-${shot.shotNumber}-${++launchSeq}`;
+  pendingLaunches.push({ at: Date.now(), ballSpeedMph: shot.ballSpeedMph, shotId: uniqueId });
+  lastShotMethod = "proteelink";
+  console.log(
+    `[observer] instant shot via ProTee Link (${uniqueId}, ${shot.ballSpeedMs.toFixed(1)} m/s, az ${shot.hlaDeg.toFixed(1)}°)`,
+  );
+  send({
+    type: "shotRegistered",
+    source: "hardware",
+    connector: "proteelink",
+    deviceId: shot.deviceId,
+    shotId: uniqueId,
+    speed: Math.min(1, Math.max(0.12, ballSpeedMs / 70)),
+    direction: launch.direction,
+    loft: launch.launchAngle < 0.08 ? 0.04 : 0.4,
+    ballSpeedMs: launch.ballSpeedMs,
+    ballSpeedMph: shot.ballSpeedMph,
+    launchAngle: launch.launchAngle,
+    vlaDeg: shot.vlaDeg,
+    hlaDeg: shot.hlaDeg,
+    backspinRpm: launch.backspinRpm,
+    sidespinRpm: launch.sidespinRpm,
+    backSpinRpm: shot.backSpinRpm,
+    sideSpinRpm: shot.sideSpinRpm,
+    totalSpinRpm: shot.totalSpinRpm,
+    spinAxisDeg: shot.spinAxisDeg,
+    clubSpeedMph: shot.clubSpeedMph,
+    clubPathDeg: shot.clubPathDeg,
+    faceAngleDeg: shot.faceAngleDeg,
+    attackAngleDeg: shot.attackAngleDeg,
+    side: sideFromDirection(direction),
+    method: "proteelink",
+    hitAt,
+    directionAt: Date.now(),
+    latencyMs: hitAt ? Date.now() - hitAt : null,
+  });
 }
 
 function publishDirectShot(shot: OpenConnectShot, connector: "openconnect" | "e6connect"): void {
@@ -404,6 +470,7 @@ function buildHealth() {
   const gsproReadAt = Math.max(roundReadAt, playerReadAt);
   const oc = getOpenConnectStatus();
   const e6 = getE6ConnectStatus();
+  const pl = getProteeLinkStatus();
   return {
     proteeRoot,
     roundFile,
@@ -414,12 +481,13 @@ function buildHealth() {
     lastShotMethod,
     lastHitAt,
     clients: clients.size,
-    ballReady: lastReady || oc.ballDetected || e6.ballDetected,
+    ballReady: lastReady || oc.ballDetected || e6.ballDetected || pl.ballDetected,
     gspro: signal(gsproReadAt, roundEventAt),
     vx: signal(logReadAt, vxEventAt),
     lanIps: getLanIps(),
     openConnect: oc,
     e6Connect: e6,
+    proteeLink: pl,
   };
 }
 
@@ -473,8 +541,30 @@ const e6Connect = E6_DISABLED
       onShot: (shot) => publishDirectShot(shot, "e6connect"),
     });
 
+const proteeLink = PROTEE_LINK_DISABLED
+  ? null
+  : new ProteeLinkClient({
+      onBallReady: ({ deviceId }) => {
+        if (!lastReady) {
+          lastReady = true;
+          send({ type: "ballReady", source: "hardware", deviceId, method: "proteelink" });
+        }
+      },
+      onBallFinding: ({ deviceId }) => {
+        if (lastReady) {
+          lastReady = false;
+          send({ type: "ballFinding", source: "hardware", deviceId, method: "proteelink" });
+        }
+      },
+      onStatusChange: () => {
+        broadcastStatus();
+      },
+      onShot: (shot) => publishProteeLinkShot(shot),
+    });
+
 openConnect?.start();
 e6Connect?.start();
+proteeLink?.start();
 
 function getOpenConnectStatus(): OpenConnectStatus {
   return (
@@ -484,6 +574,25 @@ function getOpenConnectStatus(): OpenConnectStatus {
       clients: 0,
       host: OPENCONNECT_HOST,
       port: OPENCONNECT_PORT,
+      connectedDevices: [],
+      lastDeviceId: null,
+      ballDetected: false,
+      ready: false,
+      shotCount: 0,
+      lastHeartbeatAt: null,
+      lastShotAt: null,
+      reason: "disabled",
+    }
+  );
+}
+
+function getProteeLinkStatus(): ProteeLinkStatus {
+  return (
+    proteeLink?.getStatus() ?? {
+      listening: false,
+      connected: false,
+      clients: 0,
+      port: 0,
       connectedDevices: [],
       lastDeviceId: null,
       ballDetected: false,
@@ -537,18 +646,20 @@ const server = createServer((req, res) => {
     void (async () => {
       try {
         lastReady = false;
-        const [oc, e6] = await Promise.all([
+        const [oc, e6, pl] = await Promise.all([
           openConnect ? openConnect.reset() : Promise.resolve(getOpenConnectStatus()),
           e6Connect ? e6Connect.reset() : Promise.resolve(getE6ConnectStatus()),
+          proteeLink ? proteeLink.reset() : Promise.resolve(getProteeLinkStatus()),
         ]);
         const health = buildHealth();
         send({ type: "status", at: Date.now(), health });
         res.writeHead(200, { "content-type": "application/json" });
         res.end(
           JSON.stringify({
-            ok: oc.listening || e6.listening,
+            ok: oc.listening || e6.listening || pl.listening,
             openConnect: oc,
             e6Connect: e6,
+            proteeLink: pl,
             health,
           }),
         );
@@ -576,19 +687,28 @@ const server = createServer((req, res) => {
   res.end();
 });
 
+server.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code === "EADDRINUSE") {
+    console.error(`Swingworld observer already running on http://127.0.0.1:${PORT}`);
+    process.exit(0);
+  }
+  throw error;
+});
+
 server.listen(PORT, "127.0.0.1", () => {
   const lanIps = getLanIps();
   console.log(`Swingworld observer http://127.0.0.1:${PORT}`);
   console.log(`LAN IP: ${lanIps.length ? lanIps.join(", ") : "(lokal / 127.0.0.1)"}`);
   console.log(`Open Connect API v1: ${OPENCONNECT_DISABLED ? "(avstängd)" : `${OPENCONNECT_HOST}:${OPENCONNECT_PORT}`}`);
   console.log(`E6 Connect: ${E6_DISABLED ? "(avstängd)" : `${E6_HOST}:${E6_PORT}`}`);
+  console.log(`ProTee Link: ${PROTEE_LINK_DISABLED ? "(avstängd)" : "väntar på ProTee Labs"}`);
   console.log(`ProTee root: ${proteeRoot ?? "(saknas)"}`);
   console.log(`GSPro round: ${roundFile ?? "(saknas)"}`);
   console.log(`GSPro Player.log: ${playerLog ?? "(saknas)"}`);
 });
 
 function shutdown() {
-  void Promise.allSettled([openConnect?.stop(), e6Connect?.stop()]).finally(() => process.exit(0));
+  void Promise.allSettled([openConnect?.stop(), e6Connect?.stop(), proteeLink?.stop()]).finally(() => process.exit(0));
 }
 
 process.on("SIGINT", shutdown);

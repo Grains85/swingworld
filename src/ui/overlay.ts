@@ -680,9 +680,12 @@ export class Overlay {
       return;
     }
     this.statsEl.classList.remove("hidden");
-    const src = stats.measured ? "GSPro" : t("stats.calculated");
+    const src = stats.measured ? t("stats.measured") : t("stats.calculated");
     const gameRow = stats.gameDistanceM !== undefined
       ? "<div><span>" + t("stats.gameDistance") + " " + (stats.multiplierLabel ?? "") + "</span><strong>" + stats.gameDistanceM + " m</strong></div>"
+      : "";
+    const totalRow = stats.totalM !== undefined
+      ? "<div><span>" + t("stats.total") + "</span><strong>" + stats.totalM + " m</strong></div>"
       : "";
     const scoreRow = stats.scoreLabel
       ? "<div class=\"stat-score\"><span>" + stats.scoreLabel + "</span><strong>" + (stats.scoreValue ?? "") + "</strong></div>"
@@ -703,6 +706,7 @@ export class Overlay {
       "<div class=\"stat-grid\">" +
       "<div><span>" + t("stats.distance") + "</span><strong>" + stats.distanceM + " m</strong></div>" +
       gameRow +
+      totalRow +
       "<div><span>" + t("stats.ballSpeed") + "</span><strong>" + stats.ballSpeedMs.toFixed(1) + " m/s</strong></div>" +
       "<div><span>" + t("stats.angle") + "</span><strong>" + stats.launchAngleDeg.toFixed(1) + "°</strong></div>" +
       scoreRow +
