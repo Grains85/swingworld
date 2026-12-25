@@ -12,22 +12,28 @@ import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import {
   COLOR_COUNT,
   COLS,
+  COMET_EVERY,
+  COMET_RADIUS,
   EMPTY,
   MAX_AIM,
   MAX_ROWS,
   POINTS_CLEAR,
   POINTS_SHOT_LEFT,
   type Cells,
+  type Landing,
   type LevelSpec,
   type Point,
   type Popped,
   type Trace,
   angleForAim,
   assistAim,
+  blastBubbles,
   buildLevel,
   cellD,
   cellIndex,
   cellX,
+  cometDue,
+  cometGain,
   countBubbles,
   emptyCells,
   landBubble,
@@ -40,6 +46,7 @@ import {
   targetsFor,
   traceShot,
 } from "./bubbleBoard";
+import { GlassPanel, Shards } from "./bubbleFx";
 import { BUBBLE_Z, DECK_Y, LAKE_Y, TOP_Y, buildBubbleStage, type BubbleStage } from "./bubbleStage";
 
 const FOV = 45;
@@ -49,8 +56,10 @@ const HALF_W = COLS / 2;
 /** What the camera frames, top and bottom, at the board. */
 const VIEW_TOP = TOP_Y + 1.95;
 const VIEW_DECK_NDC = -0.75;
-const PALETTE = [0xff2a44, 0xffbb10, 0x2bd444, 0x1b7dff, 0xa24dff, 0xff55c0];
-const CSS_COLOURS = ["#ff5a6e", "#ffd24a", "#5be676", "#63adff", "#bd86ff", "#ff8fd8"];
+/** The comet is drawn as a seventh colour: white gold. */
+const COMET = COLOR_COUNT;
+const PALETTE = [0xff2a44, 0xffbb10, 0x2bd444, 0x1b7dff, 0xa24dff, 0xff55c0, 0xffd27a];
+const CSS_COLOURS = ["#ff5a6e", "#ffd24a", "#5be676", "#63adff", "#bd86ff", "#ff8fd8", "#ffe9a8"];
 const BEST_KEY = "swingworld.bubbleBest";
 const MAX_INSTANCES = MAX_ROWS * COLS * 2 + 8;
 /** What each level's silhouette is called on its banner (Swedish, English). */
@@ -92,10 +101,16 @@ type Loose = {
   z: number;
   vx: number;
   vy: number;
+  vz: number;
+  /** times it has struck the pier */
+  bounces: number;
   delay: number;
   t: number;
   step: number;
   scale: number;
+  /** thrown away from where a comet struck (the splinters go that way) */
+  ax: number;
+  ay: number;
 };
 
 function easeOutBack(t: number): number {
@@ -236,44 +251,68 @@ void main() {
 }
 `;
 
-// A bubble of coloured glass: deep in the middle, light caught on the far inside, an emblem within,
-// a bright rim, a window of light on the upper left.
+// A bubble of coloured glass with light turning inside it: deep in the middle, an emblem within, the
+// northern lights and the two lanterns mirrored in its skin, a rainbow sheen at the rim, a window of
+// light on the upper left. The comet (icon below nought) is fire instead of glass.
 const BUBBLE_FRAG = /* glsl */ `
 uniform sampler2D uIcons;
 uniform float uTime;
+uniform float uEnergy;
 varying vec3 vN;
 varying vec3 vV;
 varying vec3 vColor;
 varying vec4 vMisc;
+float bhash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float bnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(bhash(i), bhash(i + vec2(1.0, 0.0)), f.x), mix(bhash(i + vec2(0.0, 1.0)), bhash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main() {
   vec3 n = normalize(vN);
   vec3 v = normalize(vV);
   float ndv = clamp(dot(n, v), 0.0, 1.0);
+  float seed = vMisc.w;
+  float comet = step(vMisc.x, -0.5);
   vec3 base = vColor * 0.86;
   vec3 tint = mix(vColor, vec3(1.0), 0.20);
   vec3 deep = pow(vColor, vec3(1.5)) * 0.24;
   vec3 L = normalize(vec3(-0.50, 0.78, 0.62));
   float wrap = dot(n, L) * 0.5 + 0.5;
   vec3 col = mix(deep, base, smoothstep(0.10, 0.90, wrap));
+  // liquid light turning slowly inside
+  vec2 q = n.xy * 1.7 + vec2(seed * 1.31, seed * 0.77);
+  float swirl = bnoise(q * 1.4 + vec2(uTime * 0.22, -uTime * 0.16)) * 0.6 + bnoise(q * 3.1 - vec2(uTime * 0.19, uTime * 0.27)) * 0.4;
+  col *= 0.90 + 0.26 * swirl;
   // glass: darker towards the edge, where one looks through more of it
   col *= 0.56 + 0.44 * smoothstep(0.0, 0.75, ndv);
   // light gathered on the inside, opposite the lamp
   float inner = pow(max(dot(n, normalize(vec3(0.46, -0.66, 0.60))), 0.0), 2.6);
-  col += tint * inner * 0.46;
+  col += tint * inner * (0.30 + 0.42 * swirl);
+  // the comet burns
+  if (comet > 0.5) {
+    float flame = bnoise(q * 2.6 + vec2(0.0, -uTime * 2.4)) * 0.6 + bnoise(q * 5.5 + vec2(uTime * 1.1, -uTime * 3.6)) * 0.4;
+    col = mix(vec3(1.05, 0.26, 0.02), vec3(1.45, 1.02, 0.42), smoothstep(0.28, 0.9, flame + 0.3 * ndv)) * (0.6 + 0.6 * ndv);
+  }
   // the emblem, a little below the surface: pale, with a shadow under it
   vec2 iuv = n.xy * 0.84 + 0.5;
-  float icon = vMisc.x;
-  float inside = step(0.0, iuv.x) * step(iuv.x, 1.0) * step(0.0, iuv.y) * step(iuv.y, 1.0);
+  float icon = max(vMisc.x, 0.0);
+  float inside = step(0.0, iuv.x) * step(iuv.x, 1.0) * step(0.0, iuv.y) * step(iuv.y, 1.0) * (1.0 - comet);
   float em = texture2D(uIcons, vec2((clamp(iuv.x, 0.01, 0.99) + icon) / 6.0, iuv.y)).r * inside;
   vec2 suv = iuv + vec2(-0.05, 0.055);
   float sh = texture2D(uIcons, vec2((clamp(suv.x, 0.01, 0.99) + icon) / 6.0, clamp(suv.y, 0.0, 1.0))).r * inside;
   col = mix(col, deep * 0.5, sh * 0.6 * (1.0 - em));
-  col = mix(col, mix(vColor, vec3(1.0), 0.78) * (0.80 + 0.2 * wrap), em * 0.94);
-  // rim: a thin line of light around the edge, the sky above and the lanterns below in it
+  col = mix(col, mix(vColor, vec3(1.0), 0.80) * (0.82 + 0.2 * wrap), em * 0.94);
+  // rim: a thin line of light around the edge
   float fres = pow(1.0 - ndv, 4.2);
-  col += tint * fres * 0.70;
-  col += vec3(0.08, 0.42, 0.32) * smoothstep(0.1, 1.0, n.y) * fres * 0.40;
-  col += vec3(1.0, 0.58, 0.26) * smoothstep(0.0, -1.0, n.y) * fres * 0.26;
+  col += tint * fres * 0.62;
+  // mirrored in the skin: the lights in the sky above (wilder when the board is bursting), a lantern either side
+  vec3 r = reflect(-v, n);
+  vec3 env = vec3(0.10, 0.92, 0.54) * smoothstep(0.12, 0.5, r.y) * (1.0 - smoothstep(0.5, 0.98, r.y)) * (0.55 + 0.45 * sin(r.x * 6.0 + uTime * 0.4 + seed)) * (0.42 + 1.1 * uEnergy);
+  env += vec3(1.0, 0.56, 0.22) * (pow(max(dot(r, normalize(vec3(-0.80, -0.20, 0.56))), 0.0), 20.0) + pow(max(dot(r, normalize(vec3(0.80, -0.20, 0.56))), 0.0), 20.0)) * 1.5;
+  col += env * (0.03 + 0.97 * pow(1.0 - ndv, 2.4)) * (1.0 - 0.6 * comet);
+  // a soap-film sheen where the skin turns away
+  vec3 sheen = 0.5 + 0.5 * cos(6.2832 * (ndv * 1.25 + seed * 0.13 + vec3(0.0, 0.33, 0.67)));
+  col += sheen * pow(1.0 - ndv, 3.4) * 0.14 * (1.0 - comet);
   // highlights: a soft window, a pin of light, a small glint low on the right
   vec3 h = normalize(L + v);
   float spec = pow(max(dot(n, h), 0.0), 160.0) * 2.4;
@@ -329,17 +368,26 @@ class Sparks {
     geo.setAttribute("aAlpha", new THREE.BufferAttribute(this.alpha, 1));
     geo.setAttribute("aKind", new THREE.BufferAttribute(this.kind, 1));
     this.material = new THREE.ShaderMaterial({
-      uniforms: { uPx: { value: 1000 } },
+      uniforms: { uPx: { value: 1000 }, uLake: { value: LAKE_Y } },
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
         attribute vec3 aColor; attribute float aSize; attribute float aAlpha; attribute float aKind;
-        uniform float uPx;
+        uniform float uPx; uniform float uLake;
         varying vec3 vColor; varying float vAlpha; varying float vKind;
         void main() {
           vColor = aColor; vAlpha = aAlpha; vKind = aKind;
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vec3 p = position;
+          if (aKind > 9.5) {
+            // its image in the lake: where the eye's line to the mirrored point meets the water
+            vKind = aKind - 10.0;
+            vec3 m = vec3(p.x, 2.0 * uLake - p.y, p.z);
+            float t = clamp((uLake + 0.04 - cameraPosition.y) / min(-0.001, m.y - cameraPosition.y), 0.0, 1.0);
+            p = cameraPosition + (m - cameraPosition) * t;
+            vAlpha *= 0.42;
+          }
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_PointSize = max(1.0, aSize * uPx / -mv.z);
           gl_Position = projectionMatrix * mv;
         }`,
@@ -456,7 +504,11 @@ export class BubbleShooterMode implements GameMode {
   private aMisc = new Float32Array(MAX_INSTANCES * 4);
   private bubbleMat: THREE.ShaderMaterial;
   private targets: Uint8Array = new Uint8Array(MAX_ROWS * COLS);
-  private sparks = new Sparks(1600);
+  private sparks = new Sparks(4200);
+  private shards = new Shards(2200);
+  private halos: THREE.InstancedMesh;
+  private panelBalls = new GlassPanel(2.5, 1.9);
+  private panelScore = new GlassPanel(3.75, 1.9);
   private rings: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; t: number; life: number; from: number; to: number }[] = [];
   private guide: THREE.InstancedMesh;
   private ghost: THREE.Mesh;
@@ -491,28 +543,41 @@ export class BubbleShooterMode implements GameMode {
   private camD = 20;
   private shake = 0;
   private punch = 0;
-  private lineFlash = 0;
   private snowT = 0;
+  private nearSnowT = 0;
   private dolly = 0;
   private snow = new THREE.Color(0.55, 0.62, 0.75);
+  private nearSnow = new THREE.Color(0.06, 0.075, 0.1);
+  /** where the camera leans in to when something big happens, and how much (dies away) */
+  private focusX = 0;
+  private focusY = 5;
+  private focusAmt = 0;
+
+  // time: the game's own clock can run slow for a moment (the clock of the scenery and the camera never does)
+  private clock = 0;
+  private timeScale = 1;
+  private slowT = 0;
+  private slowTo = 1;
+  /** how wild the northern lights are */
+  private energy = 0;
+  private celebrate = 0;
+  private tintTarget = new THREE.Color(0.1, 1, 0.5);
+  private rockets: { x: number; y: number; z: number; vy: number; fuse: number; colour: number }[] = [];
+  private meteors: { x: number; y: number; z: number; vx: number; vy: number; life: number }[] = [];
+  private meteorT = 5;
+  private soundAt = 0;
+  private gold = new THREE.Color(1, 0.72, 0.3);
 
   // HUD
   private hud = document.createElement("div");
-  private elShots!: HTMLElement;
-  private elScore!: HTMLElement;
-  private elStreak!: HTMLElement;
   private elLevel!: HTMLElement;
   private elBest!: HTMLElement;
   private elCall!: HTMLElement;
   private elCard!: HTMLElement;
   private elPops!: HTMLElement;
-  private plaqueL!: HTMLElement;
-  private plaqueR!: HTMLElement;
   private nextSlot!: HTMLElement;
   private beamL!: HTMLElement;
   private beamR!: HTMLElement;
-  private shownShots = -1;
-  private shownStreak = -1;
   private viewW = 1920;
   private viewH = 1080;
   private lastShot: { measured: boolean; ballSpeedMs: number; launchAngleDeg: number; distanceM: number } | null = null;
@@ -542,7 +607,7 @@ export class BubbleShooterMode implements GameMode {
     // bubbles
     const icons = iconAtlas();
     this.bubbleMat = new THREE.ShaderMaterial({
-      uniforms: { uIcons: { value: icons }, uTime: { value: 0 } },
+      uniforms: { uIcons: { value: icons }, uTime: { value: 0 }, uEnergy: this.stage.uniforms.uEnergy },
       vertexShader: BUBBLE_VERT,
       fragmentShader: BUBBLE_FRAG,
     });
@@ -564,6 +629,31 @@ export class BubbleShooterMode implements GameMode {
     this.shadows.renderOrder = -4;
     this.scene.add(this.shadows);
 
+    // the light each bubble throws on the pane behind it
+    const glowMap = this.stage.lanterns[0]?.glow.material.map ?? null;
+    this.halos = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(2.6, 2.6),
+      new THREE.MeshBasicMaterial({ map: glowMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.1, toneMapped: false }),
+      MAX_INSTANCES,
+    );
+    this.halos.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_INSTANCES * 3), 3);
+    this.halos.frustumCulled = false;
+    this.halos.count = 0;
+    this.halos.renderOrder = -3.5;
+    this.scene.add(this.halos);
+
+    // balls left and the score, etched in light on the pane either side of the launcher
+    this.panelBalls.mesh.position.set(-5.0, -0.12, 0.08);
+    this.panelScore.mesh.position.set(4.42, -0.12, 0.08);
+    this.scene.add(this.panelBalls.mesh, this.panelScore.mesh);
+
+    this.scene.add(this.shards.mesh);
+    this.shards.onClatter = (speed) => {
+      // (splinters on the boards: a tinkle now and then, not one for each)
+      if (this.clock - this.soundAt < 0.06) return;
+      this.soundAt = this.clock;
+      this.ctx.audio.glassTinkle(Math.min(1, speed / 14));
+    };
     this.scene.add(this.sparks.points);
     for (let i = 0; i < 16; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
@@ -632,23 +722,16 @@ export class BubbleShooterMode implements GameMode {
     this.hud.innerHTML =
       '<div class="bub-beam bub-beam-l"><span data-l="level"></span><strong data-level>1</strong></div>' +
       '<div class="bub-beam bub-beam-r"><span data-l="best"></span><strong data-best>0</strong></div>' +
-      '<div class="bub-plaque bub-plaque-l"><div class="bub-stat"><span data-l="shots"></span><strong data-shots>0</strong></div></div>' +
       '<div class="bub-nextslot"><i></i><span data-l="next"></span></div>' +
-      '<div class="bub-plaque bub-plaque-r"><div class="bub-stat"><span data-l="score"></span><strong data-score>0</strong></div><div class="bub-streak" data-streak>×1</div></div>' +
       '<div class="bub-call" data-call></div>' +
       '<div class="bub-card" data-card></div>' +
       '<div class="bub-pops" data-pops></div>';
     const q = (sel: string) => this.hud.querySelector(sel) as HTMLElement;
-    this.elShots = q("[data-shots]");
-    this.elScore = q("[data-score]");
-    this.elStreak = q("[data-streak]");
     this.elLevel = q("[data-level]");
     this.elBest = q("[data-best]");
     this.elCall = q("[data-call]");
     this.elCard = q("[data-card]");
     this.elPops = q("[data-pops]");
-    this.plaqueL = q(".bub-plaque-l");
-    this.plaqueR = q(".bub-plaque-r");
     this.nextSlot = q(".bub-nextslot");
     this.beamL = q(".bub-beam-l");
     this.beamR = q(".bub-beam-r");
@@ -659,9 +742,7 @@ export class BubbleShooterMode implements GameMode {
     const labels: Record<string, string> = {
       level: L("NIVÅ", "LEVEL"),
       best: L("BÄSTA", "BEST"),
-      shots: L("BOLLAR", "BALLS"),
       next: L("NÄSTA", "NEXT"),
-      score: L("POÄNG", "SCORE"),
     };
     this.hud.querySelectorAll<HTMLElement>("[data-l]").forEach((el) => {
       el.textContent = labels[el.dataset.l ?? ""] ?? "";
@@ -694,34 +775,25 @@ export class BubbleShooterMode implements GameMode {
       el.dataset.at = value;
       el.style.translate = value;
     };
-    place(this.plaqueL, -5.0, -0.12);
     place(this.nextSlot, NEXT_X, NEXT_Y);
-    place(this.plaqueR, 4.42, -0.12);
     place(this.beamL, -4.6, TOP_Y + 0.44);
     place(this.beamR, 4.6, TOP_Y + 0.44);
     place(this.elCall, 0, 3.6);
     place(this.elCard, 0, 6.2);
   }
 
+  /** The figures on the pane (drawn again only when they change), and with `force` the beam's too. */
   private refreshHud(force = false): void {
-    if (force || this.shownShots !== this.shotsLeft) {
-      this.shownShots = this.shotsLeft;
-      this.elShots.textContent = String(this.shotsLeft);
-      this.elShots.classList.toggle("low", this.shotsLeft <= 3);
-      this.elShots.classList.remove("tick");
-      void this.elShots.offsetWidth;
-      this.elShots.classList.add("tick");
-    }
-    if (force || this.shownStreak !== this.streak) {
-      this.shownStreak = this.streak;
-      const mult = Math.max(1, Math.min(5, this.streak));
-      this.elStreak.textContent = "×" + mult;
-      this.elStreak.dataset.mult = String(mult);
-      this.elStreak.classList.toggle("on", mult > 1);
-      this.elStreak.classList.remove("tick");
-      void this.elStreak.offsetWidth;
-      if (mult > 1) this.elStreak.classList.add("tick");
-    }
+    const playing = this.phase !== "clear" && this.phase !== "over";
+    this.panelBalls.set({ label: L("BOLLAR", "BALLS"), value: String(this.shotsLeft), warn: playing && this.shotsLeft <= 3 });
+    const armed = this.current === COMET && playing;
+    this.panelScore.set({
+      label: L("POÄNG", "SCORE"),
+      value: this.fmt(this.shownScore),
+      mult: Math.max(1, Math.min(5, this.streak)),
+      pips: this.streak % COMET_EVERY,
+      armed,
+    });
     if (force) {
       this.elLevel.textContent = String(this.level);
       this.elBest.textContent = this.fmt(this.best);
@@ -799,7 +871,6 @@ export class BubbleShooterMode implements GameMode {
     this.streak = 0;
     this.shotNo = 0;
     this.lastShot = null;
-    this.elScore.textContent = "0";
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
@@ -862,6 +933,10 @@ export class BubbleShooterMode implements GameMode {
   }
 
   private readyHint(): void {
+    if (this.current === COMET) {
+      this.ctx.setHint(L("Kometen är laddad · sikta där det hänger flest!", "The comet is loaded · aim where the most hang!"));
+      return;
+    }
     this.ctx.setHint(
       this.kids()
         ? L("Slå bollen mot bubblor i samma färg!", "Hit the ball at bubbles of the same colour!")
@@ -876,13 +951,20 @@ export class BubbleShooterMode implements GameMode {
     let best = 0;
     let bestGain = 0;
     for (let a = -1.1; a <= 1.1001; a += 0.02) {
+      let gain = 0;
       const trace = traceShot(this.cells, a);
-      if (!trace.cell || trace.bounces > 0) continue;
-      const copy = this.cells.slice();
-      const res = landBubble(copy, trace.cell, this.current);
+      // (straight shots only: one off a wall is too much to ask)
+      if (trace.bounces > 0) continue;
+      if (this.current === COMET) gain = cometGain(this.cells, a);
+      else {
+        if (!trace.cell) continue;
+        const res = landBubble(this.cells.slice(), trace.cell, this.current);
+        if (res.popped.length === 0) continue;
+        gain = res.popped.length + res.dropped.length;
+      }
       // (straighter shots are easier to hit: a far-out angle must pop more to be the tip)
-      const gain = res.popped.length + res.dropped.length - Math.abs(a) * 1.5;
-      if (res.popped.length > 0 && gain > bestGain) {
+      gain -= Math.abs(a) * 1.5;
+      if (gain > bestGain) {
         bestGain = gain;
         best = a;
       }
@@ -891,9 +973,9 @@ export class BubbleShooterMode implements GameMode {
   }
 
   private refreshTargets(): void {
-    this.targets = this.phase === "over" || this.phase === "clear" ? new Uint8Array(MAX_ROWS * COLS) : targetsFor(this.cells, this.current);
-    const hex = PALETTE[this.current] ?? 0x66e8ff;
-    (this.stage.crestGem.material as THREE.MeshBasicMaterial).color.setHex(hex);
+    const none = this.phase === "over" || this.phase === "clear" || this.current === COMET;
+    this.targets = none ? new Uint8Array(MAX_ROWS * COLS) : targetsFor(this.cells, this.current);
+    this.stage.setAccent(this.colours[this.current] ?? this.white);
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -927,7 +1009,8 @@ export class BubbleShooterMode implements GameMode {
     const direction = kids ? event.direction / getProfileForgiveness("kids").directionScale : event.direction;
     const aimX = (direction / AIM_RANGE) * HALF_W;
     let angle = angleForAim(this.cells, aimX);
-    angle = assistAim(this.cells, angle, this.current, kids ? 0.15 : 0.035, kids);
+    // (the comet needs no help: whatever it strikes, it bursts)
+    if (this.current !== COMET) angle = assistAim(this.cells, angle, this.current, kids ? 0.15 : 0.035, kids);
     this.fire(angle, THREE.MathUtils.clamp(launch.ballSpeedMs / 55, 0.25, 1), direction);
   }
 
@@ -992,12 +1075,13 @@ export class BubbleShooterMode implements GameMode {
     this.ctx.audio.whoosh(0.7);
     if (this.launchFlash) this.launchFlash.material.opacity = 1;
     const col = this.colours[this.shotColour];
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 30; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = 2 + Math.random() * 6;
       this.sparks.emit(0, 0, BUBBLE_Z + 0.3, Math.cos(a) * s, Math.sin(a) * s * 0.7 + 1.5, Math.random() * 2, i % 3 === 0 ? this.white : col, 0.16 + Math.random() * 0.2, 0.35 + Math.random() * 0.3, i % 4 === 0 ? 1 : 0, 3, 2.5);
     }
     this.ring(0, 0, col, 0.5, 2.4, 0.34);
+    this.stage.flash(0, 0.4, 2.2, col, 70);
   }
 
   private ring(x: number, y: number, colour: THREE.Color, from: number, to: number, life: number): void {
@@ -1011,20 +1095,49 @@ export class BubbleShooterMode implements GameMode {
     r.mesh.visible = true;
   }
 
-  private burst(x: number, y: number, colour: number, strength = 1, ringed = true): void {
-    const col = this.colours[colour];
-    const n = Math.round(16 * strength);
+  /** The game runs slow for a moment (the scenery and the camera do not). */
+  private slowMo(scale: number, seconds: number): void {
+    this.slowTo = Math.min(this.slowTo, scale);
+    this.slowT = Math.max(this.slowT, seconds);
+  }
+
+  /** The camera leans in towards a point on the board. */
+  private focus(x: number, y: number, amount: number): void {
+    this.focusX = x;
+    this.focusY = y;
+    this.focusAmt = Math.max(this.focusAmt, amount);
+  }
+
+  /** Splinters of a bubble's glass, flung out from its skin (and away from a blast, when there was one). */
+  private shatter(x: number, y: number, z: number, colour: number, count: number, speed: number, awayX = 0, awayY = 0): void {
+    const col = this.colours[colour] ?? this.white;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const lift = (Math.random() - 0.5) * 1.7;
+      const dx = Math.cos(a) * Math.cos(lift);
+      const dy = Math.sin(a) * Math.cos(lift);
+      // (towards the eye more than away: the pane is behind)
+      const dz = Math.abs(Math.sin(lift)) * 0.9 + 0.15;
+      const sp = speed * (0.4 + Math.random() * 0.95);
+      this.shards.spawn(x + dx * 0.38, y + dy * 0.38, z + dz * 0.3, dx * sp + awayX, dy * sp + 1.6 + awayY, dz * sp, col, 0.11 + Math.random() * 0.1, 2.6 + Math.random() * 2.6);
+    }
+  }
+
+  /** A bubble bursts: its glass flies, drops and glints of its colour, a flash, a ring. */
+  private burst(x: number, y: number, colour: number, strength = 1, ringed = true, z = BUBBLE_Z, awayX = 0, awayY = 0): void {
+    const col = this.colours[colour] ?? this.white;
+    const n = Math.round(11 * strength);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
       const s = (2.6 + Math.random() * 6.2) * strength;
       // glints, tiny bubbles that drift up, and drops of colour that fall
-      const kind = i % 6 === 0 ? 1 : i % 3 === 0 ? 2 : 0;
+      const kind = i % 5 === 0 ? 1 : i % 3 === 0 ? 2 : 0;
       this.sparks.emit(
         x + Math.cos(a) * 0.25,
         y + Math.sin(a) * 0.25,
-        BUBBLE_Z + 0.35 + Math.random() * 0.3,
-        Math.cos(a) * s,
-        Math.sin(a) * s + 1.4,
+        z + 0.35 + Math.random() * 0.3,
+        Math.cos(a) * s + awayX * 0.4,
+        Math.sin(a) * s + 1.4 + awayY * 0.4,
         (Math.random() - 0.3) * 2,
         kind === 1 ? this.white : col,
         kind === 1 ? 0.62 : kind === 2 ? 0.3 + Math.random() * 0.14 : 0.3 + Math.random() * 0.26,
@@ -1034,10 +1147,44 @@ export class BubbleShooterMode implements GameMode {
         2.6,
       );
     }
+    this.shatter(x, y, z, colour, Math.round(13 * strength), 5.2 * Math.min(1.5, strength), awayX, awayY);
     // the flash where it burst
-    this.sparks.emit(x, y, BUBBLE_Z + 0.5, 0, 0, 0, col, Math.min(3.2, 2.3 * strength), 0.2, 0, 0, 0);
-    this.sparks.emit(x, y, BUBBLE_Z + 0.5, 0, 0, 0, this.white, Math.min(1.4, strength), 0.12, 0, 0, 0);
+    this.sparks.emit(x, y, z + 0.5, 0, 0, 0, col, Math.min(3.2, 2.3 * strength), 0.2, 0, 0, 0);
+    this.sparks.emit(x, y, z + 0.5, 0, 0, 0, this.white, Math.min(1.4, strength), 0.12, 0, 0, 0);
     if (ringed) this.ring(x, y, col, 0.45, 1.3 + 0.4 * strength, 0.32);
+    // the lights in the sky take its colour and flare
+    this.energy = Math.min(2, this.energy + 0.07 * strength);
+    this.tintTarget.copy(col);
+    this.stage.pulse(col, 0.5 * strength);
+    if (this.clock - this.soundAt > 0.05) {
+      this.soundAt = this.clock;
+      this.ctx.audio.glassBreak(Math.min(1, 0.45 * strength));
+    }
+  }
+
+  /** The comet strikes: a wall of light, three rings, fire in every direction. */
+  private cometBlast(x: number, y: number): void {
+    const hot = this.colours[COMET];
+    this.ring(x, y, this.white, 0.6, COMET_RADIUS * 2.4, 0.5);
+    this.ring(x, y, hot, 0.4, COMET_RADIUS * 1.8, 0.42);
+    this.ring(x, y, this.gold, 0.3, COMET_RADIUS * 1.2, 0.34);
+    for (let i = 0; i < 110; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 3 + Math.random() * 15;
+      const kind = i % 4 === 0 ? 1 : 0;
+      this.sparks.emit(x, y, BUBBLE_Z + 0.4 + Math.random() * 0.5, Math.cos(a) * s, Math.sin(a) * s, (Math.random() - 0.2) * 5, i % 3 === 0 ? this.white : i % 3 === 1 ? hot : this.gold, kind ? 0.8 : 0.3 + Math.random() * 0.35, 0.5 + Math.random() * 0.7, kind, 7, 2.2);
+    }
+    // (short: the game is running slow just now, and the blast should not hide what it does)
+    this.sparks.emit(x, y, BUBBLE_Z + 0.8, 0, 0, 0, this.white, 6.5, 0.07, 0, 0, 0);
+    this.sparks.emit(x, y, BUBBLE_Z + 0.8, 0, 0, 0, hot, 10, 0.14, 0, 0, 0);
+    this.shatter(x, y, BUBBLE_Z, COMET, 26, 11);
+    this.stage.flash(x, y, 3.2, hot, 520);
+    this.stage.flash(x, y, 9, this.white, 260);
+    this.shake = 1;
+    this.energy = 2;
+    this.tintTarget.copy(hot);
+    this.stage.pulse(hot, 1);
+    this.ctx.audio.explode();
   }
 
   private land(): void {
@@ -1048,31 +1195,40 @@ export class BubbleShooterMode implements GameMode {
     const ex = end.x;
     const ey = TOP_Y - end.d;
     const colour = this.shotColour;
+    const comet = colour === COMET;
     let total = 0;
     let resolve = 0.32;
-    if (!trace.cell) {
+    let landing: Landing | null = null;
+    if (comet) {
+      landing = blastBubbles(this.cells, end, COMET_RADIUS);
+      this.cometBlast(ex, ey);
+    } else if (trace.cell) {
+      landing = landBubble(this.cells, trace.cell, colour);
+      const orb = this.makeOrb(trace.cell.r, trace.cell.c, colour);
+      orb.flash = 0.16;
+      this.orbs[cellIndex(orb.r, orb.c)] = orb;
+    } else {
       // nowhere left to stick: the bubble bursts where it stopped
       this.burst(ex, ey, colour, 1.2);
       this.ctx.audio.retry();
       this.streak = 0;
       this.call(L("FULLT!", "FULL!"), "miss");
-    } else {
-      const landing = landBubble(this.cells, trace.cell, colour);
-      const orb = this.makeOrb(trace.cell.r, trace.cell.c, colour);
-      orb.flash = 0.16;
-      this.orbs[cellIndex(orb.r, orb.c)] = orb;
+    }
+    if (landing) {
       // the blow travels through the bubbles around it
       const last = trace.points[trace.points.length - 2] ?? trace.points[0];
       const dirX = ex - last.x;
       const dirY = -(end.d - last.d);
       const dl = Math.hypot(dirX, dirY) || 1;
+      const reach = comet ? 6.5 : 3.6;
+      const blow = comet ? 16 : 5.5;
       for (const o of this.orbs) {
         if (!o) continue;
         const dx = o.x - ex;
         const dy = o.y - ey;
         const dist = Math.hypot(dx, dy);
-        if (dist > 3.6) continue;
-        const k = (1 - dist / 3.6) ** 2 * 5.5;
+        if (dist > reach) continue;
+        const k = (1 - dist / reach) ** 2 * blow;
         o.vx += ((dx / (dist || 1)) * 0.55 + (dirX / dl) * 0.45) * k;
         o.vy += ((dy / (dist || 1)) * 0.55 + (dirY / dl) * 0.45) * k;
       }
@@ -1082,17 +1238,28 @@ export class BubbleShooterMode implements GameMode {
         const mult = Math.max(1, Math.min(5, this.streak));
         total = landingPoints(landing, this.streak);
         const maxStep = landing.popped.reduce((m, p) => Math.max(m, p.step), 0);
-        const gap = Math.max(0.03, Math.min(0.06, 0.42 / Math.max(1, maxStep)));
-        for (const p of landing.popped) this.later(0.06 + p.step * gap, () => this.popOrb(p, p.step));
+        const gap = comet ? 0.04 : Math.max(0.03, Math.min(0.06, 0.42 / Math.max(1, maxStep)));
+        for (const p of landing.popped) this.later(0.06 + p.step * gap, () => this.popOrb(p, p.step, comet ? ex : null, ey));
         const popEnd = 0.06 + maxStep * gap + 0.12;
         landing.dropped.forEach((p, i) => this.later(popEnd + i * 0.014, () => this.dropOrb(p, i)));
         const n = landing.popped.length + landing.dropped.length;
+        const last1 = landing.cleared;
+        // a big one is seen slowly, from closer in
+        if (comet || last1 || n >= 9) {
+          this.slowMo(comet || last1 ? 0.2 : 0.32, comet || last1 ? 0.6 : 0.38);
+          this.focus(ex, ey, comet || last1 ? 1 : 0.6);
+        }
+        if (!comet) this.stage.flash(ex, ey, 2.6, this.colours[colour], 50 + n * 16);
+        this.energy = Math.min(2, this.energy + 0.2 + n * 0.03);
         this.later(popEnd * 0.6, () => {
-          this.popup(ex, ey - 0.9, "+" + total, CSS_COLOURS[colour], n >= 8);
-          if (n >= 14) this.call(L("FANTASTISKT!", "FANTASTIC!"), "great");
+          this.popup(ex, ey - 0.9, "+" + this.fmt(total), CSS_COLOURS[colour], n >= 8);
+          if (comet) this.call("KABOOM!", "great");
+          else if (n >= 14) this.call(L("FANTASTISKT!", "FANTASTIC!"), "great");
           else if (n >= 9) this.call(L("SUPER!", "SUPER!"), "great");
           else if (n >= 6) this.call(L("SNYGGT!", "NICE!"), "good");
           else if (mult >= 3) this.call(L("SVIT ×", "STREAK ×") + mult, "good");
+          // a rocket or two over the lake for the best of them
+          if (n >= 12) for (let i = 0; i < 2; i++) this.rocket(0.1 + i * 0.25);
         });
         if (n >= 8) this.shake = Math.min(1, this.shake + 0.35);
         resolve = popEnd + (landing.dropped.length > 0 ? 0.5 : 0.22);
@@ -1125,12 +1292,22 @@ export class BubbleShooterMode implements GameMode {
     });
   }
 
-  private popOrb(p: Popped, step: number): void {
+  /** `fromX`, `fromY`: where a comet struck (the bubble's glass is thrown away from there); null for a plain pop. */
+  private popOrb(p: Popped, step: number, fromX: number | null = null, fromY = 0): void {
     const idx = cellIndex(p.r, p.c);
     const orb = this.orbs[idx];
     if (!orb) return;
     this.orbs[idx] = null;
-    this.loose.push({ kind: "pop", colour: orb.colour, x: orb.x + orb.ox, y: orb.y + orb.oy, z: BUBBLE_Z, vx: 0, vy: 0, delay: 0, t: 0, step, scale: 1 });
+    let ax = 0;
+    let ay = 0;
+    if (fromX !== null) {
+      const dx = orb.x - fromX;
+      const dy = orb.y - fromY;
+      const d = Math.hypot(dx, dy) || 1;
+      ax = (dx / d) * 9;
+      ay = (dy / d) * 9;
+    }
+    this.loose.push({ kind: "pop", colour: orb.colour, x: orb.x + orb.ox, y: orb.y + orb.oy, z: BUBBLE_Z, vx: 0, vy: 0, vz: 0, bounces: 0, delay: 0, t: 0, step, scale: 1, ax, ay });
     this.ctx.audio.bubblePop(step);
   }
 
@@ -1147,10 +1324,15 @@ export class BubbleShooterMode implements GameMode {
       z: BUBBLE_Z,
       vx: (Math.random() - 0.5) * 3.2 + orb.x * 0.12,
       vy: 2.2 + Math.random() * 2.4,
+      // (out from the pane as they fall: they come down on the pier in front of the board)
+      vz: 0.5 + Math.random() * 2.4,
+      bounces: 0,
       delay: 0,
       t: 0,
       step: i,
       scale: 1,
+      ax: 0,
+      ay: 0,
     });
   }
 
@@ -1163,16 +1345,91 @@ export class BubbleShooterMode implements GameMode {
       this.gameOver();
       return;
     }
-    // the bubble that waited steps up; a new one takes its place (only colours still on the board)
-    const counts = new Set<number>();
-    for (let i = 0; i < this.cells.length; i++) if (this.cells[i] !== EMPTY) counts.add(this.cells[i]);
-    this.current = counts.has(this.next) ? this.next : nextColour(this.cells, this.rand);
-    this.next = nextColour(this.cells, this.rand, this.current);
+    const present = new Set<number>();
+    for (let i = 0; i < this.cells.length; i++) if (this.cells[i] !== EMPTY) present.add(this.cells[i]);
+    if (cometDue(this.streak, present.size > 0 ? countBubbles(this.cells) : 0)) {
+      // a run of popping shots, or the last few bubbles: a comet takes the launcher, and the bubble that waited goes on waiting
+      this.current = COMET;
+      if (!present.has(this.next)) this.next = nextColour(this.cells, this.rand);
+      // (announced when it is won; the last bubbles bring one every time, quietly)
+      if (cometDue(this.streak)) this.call(L("KOMET!", "COMET!"), "great", L("spränger allt den träffar", "bursts all it strikes"));
+      this.ctx.audio.sparkle();
+      this.stage.flash(0, 0.6, 2.6, this.colours[COMET], 160);
+      for (let i = 0; i < 40; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const s = 1.5 + Math.random() * 5;
+        this.sparks.emit(Math.cos(a) * 0.5, Math.sin(a) * 0.5, BUBBLE_Z + 0.4, Math.cos(a) * s, Math.sin(a) * s + 1, Math.random() * 2, i % 2 ? this.gold : this.white, i % 4 === 0 ? 0.6 : 0.25, 0.5 + Math.random() * 0.5, i % 4 === 0 ? 1 : 0, 2, 2);
+      }
+    } else {
+      // the bubble that waited steps up; a new one takes its place (only colours still on the board)
+      this.current = present.has(this.next) ? this.next : nextColour(this.cells, this.rand);
+      this.next = nextColour(this.cells, this.rand, this.current);
+    }
     this.cupT = 0;
     this.setPhase("ready");
     this.refreshTargets();
+    this.refreshHud();
     this.findTip();
     this.readyHint();
+  }
+
+  /** A rocket goes up over the lake behind the board and bursts in the sky (and in the water's mirror). */
+  private rocket(delay: number): void {
+    this.later(delay, () => {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      // (most go up beside the board, where the whole burst is seen; some behind its glass)
+      const x = Math.random() < 0.7 ? side * (25 + Math.random() * 15) : side * Math.random() * 16;
+      this.rockets.push({ x, y: LAKE_Y + 0.5, z: -(30 + Math.random() * 16), vy: 27 + Math.random() * 6, fuse: 0.75 + Math.random() * 0.3, colour: Math.floor(Math.random() * COLOR_COUNT) });
+    });
+  }
+
+  private updateSky(dt: number, real: number): void {
+    for (let i = this.rockets.length - 1; i >= 0; i--) {
+      const r = this.rockets[i];
+      r.y += r.vy * dt;
+      r.vy -= 9 * dt;
+      r.fuse -= dt;
+      for (const mirror of [0, 10]) this.sparks.emit(r.x + (Math.random() - 0.5) * 0.3, r.y, r.z, (Math.random() - 0.5) * 0.8, -2, 0, this.gold, 0.5, 0.45, mirror, 0, 0);
+      if (r.fuse > 0) continue;
+      this.rockets.splice(i, 1);
+      const col = this.colours[r.colour];
+      for (let k = 0; k < 96; k++) {
+        const u = Math.random() * 2 - 1;
+        const a = Math.random() * Math.PI * 2;
+        const q = Math.sqrt(1 - u * u);
+        const sp = 12 + Math.random() * 6;
+        const star = k % 5 === 0 ? 1 : 0;
+        const c = k % 7 === 0 ? this.white : col;
+        const size = star ? 2.4 : 1.1 + Math.random() * 0.6;
+        const life = 1.3 + Math.random() * 0.9;
+        for (const mirror of [0, 10]) this.sparks.emit(r.x, r.y, r.z, q * Math.cos(a) * sp, u * sp, q * Math.sin(a) * sp * 0.4, c, size, life, star + mirror, 3.2, 1.3);
+      }
+      for (const mirror of [0, 10]) this.sparks.emit(r.x, r.y, r.z, 0, 0, 0, col, 14, 0.3, mirror, 0, 0);
+      this.energy = Math.min(2, this.energy + 0.15);
+      this.tintTarget.copy(col);
+      if (this.clock - this.soundAt > 0.1) {
+        this.soundAt = this.clock;
+        this.ctx.audio.sparkle();
+      }
+    }
+    // a shooting star now and then
+    this.meteorT -= real;
+    if (this.meteorT <= 0) {
+      this.meteorT = 7 + Math.random() * 9;
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      this.meteors.push({ x: -dir * (8 + Math.random() * 34), y: 26 + Math.random() * 12, z: -72, vx: dir * (46 + Math.random() * 20), vy: -(14 + Math.random() * 10), life: 0.55 + Math.random() * 0.3 });
+    }
+    for (let i = this.meteors.length - 1; i >= 0; i--) {
+      const m = this.meteors[i];
+      m.life -= real;
+      m.x += m.vx * real;
+      m.y += m.vy * real;
+      for (const mirror of [0, 10]) {
+        this.sparks.emit(m.x, m.y, m.z, -m.vx * 0.04, -m.vy * 0.04, 0, this.white, 0.9, 0.5, mirror, 0, 0);
+        this.sparks.emit(m.x, m.y, m.z, 0, 0, 0, this.white, 1.9, 0.09, 1 + mirror, 0, 0);
+      }
+      if (m.life <= 0) this.meteors.splice(i, 1);
+    }
   }
 
   private saveBest(): void {
@@ -1204,15 +1461,16 @@ export class BubbleShooterMode implements GameMode {
         `<p class="bub-sub">${this.shotsLeft} ${L("bollar kvar", "balls left")} × ${POINTS_SHOT_LEFT} + ${POINTS_CLEAR}</p>`,
       "win",
     );
-    // fireworks over the empty board
-    for (let i = 0; i < 9; i++) {
-      this.later(0.15 + i * 0.3, () => {
+    // the sky ablaze: rockets over the lake, bursts of glass over the empty board
+    this.celebrate = 3.4;
+    for (let i = 0; i < 9; i++) this.rocket(0.1 + i * 0.32 + Math.random() * 0.1);
+    for (let i = 0; i < 5; i++) {
+      this.later(0.2 + i * 0.5, () => {
         const x = (Math.random() - 0.5) * 10;
         const y = 4 + Math.random() * 6.5;
         const colour = Math.floor(Math.random() * this.spec.colours);
-        this.burst(x, y, colour, 2.3);
-        this.burst(x, y, (colour + 2) % this.spec.colours, 1.4);
-        if (i % 2 === 0) this.ctx.audio.sparkle();
+        this.burst(x, y, colour, 2.0);
+        this.stage.flash(x, y, 3, this.colours[colour], 120);
       });
     }
     this.later(3.6, () => this.startLevel(this.level + 1));
@@ -1242,11 +1500,18 @@ export class BubbleShooterMode implements GameMode {
   // Every frame
 
   update(rawDt: number): void {
-    const dt = Math.min(0.05, Math.max(0, rawDt));
+    const real = Math.min(0.05, Math.max(0, rawDt));
+    // the game's time: slow for a moment when something big happens, then back
+    if (this.slowT > 0) this.slowT -= real;
+    else this.slowTo = 1;
+    const want = this.slowT > 0 ? this.slowTo : 1;
+    this.timeScale += (want - this.timeScale) * Math.min(1, real * (want < this.timeScale ? 28 : 5));
+    const dt = real * this.timeScale;
+    this.clock += real;
     this.time += dt;
     this.phaseT += dt;
-    this.stage.update(dt, this.time);
-    this.bubbleMat.uniforms.uTime.value = this.time;
+    this.stage.update(real, this.clock);
+    this.bubbleMat.uniforms.uTime.value = this.clock;
 
     if (this.pending.length > 0) {
       const due = this.pending.filter((p) => p.at <= this.time);
@@ -1268,6 +1533,8 @@ export class BubbleShooterMode implements GameMode {
 
     this.updateOrbs(dt);
     this.updateLoose(dt);
+    this.shards.update(dt, DECK_Y + 0.06, BUBBLE_Z - 0.3, HALF_W - 0.1);
+    this.updateSky(dt, real);
     this.sparks.update(dt);
     for (const r of this.rings) {
       if (r.t >= r.life) {
@@ -1281,33 +1548,46 @@ export class BubbleShooterMode implements GameMode {
       r.mat.opacity = (1 - k) ** 1.5 * 0.7;
     }
     if (this.launchFlash) this.launchFlash.material.opacity = Math.max(0, this.launchFlash.material.opacity - dt * 5);
-    // snow in the air over the lake, behind the board
-    this.snowT += dt;
+    // snow in the air over the lake behind the board, and a few big soft flakes close to the eye
+    this.snowT += real;
     while (this.snowT > 0.07) {
       this.snowT -= 0.07;
       const z = -1.5 - Math.random() * 16;
       const spread = 20 + -z * 0.9;
       this.sparks.emit((Math.random() - 0.5) * 2 * spread, VIEW_TOP + 1.5 + Math.random() * 2, z, 0.5 + Math.random() * 0.6, -(1.1 + Math.random() * 0.9), 0, this.snow, 0.1 + Math.random() * 0.1, 13, 0, 0, 0);
     }
-    this.updateAim(dt);
+    this.nearSnowT += real;
+    while (this.nearSnowT > 0.3) {
+      this.nearSnowT -= 0.3;
+      const z = 6 + Math.random() * 8;
+      const reach = (this.camD - z) * 0.42 * this.camera.aspect;
+      this.sparks.emit((Math.random() - 0.5) * 2.2 * reach, this.camY + (this.camD - z) * 0.45, z, 0.5 + Math.random() * 0.7, -(1.4 + Math.random() * 0.9), 0, this.nearSnow, 0.32 + Math.random() * 0.3, 9, 0, 0, 0);
+    }
+    // the northern lights: calm at rest, livelier with a run of popping shots, ablaze when a level is cleared
+    this.celebrate = Math.max(0, this.celebrate - real);
+    const rest = Math.min(0.55, Math.max(0, this.streak) * 0.11) + (this.celebrate > 0 ? 1.5 : 0);
+    this.energy += (rest - this.energy) * (1 - Math.exp(-real * 1.3));
+    this.stage.uniforms.uEnergy.value = this.energy;
+    this.stage.uniforms.uTint.value.lerp(this.tintTarget, Math.min(1, real * 3));
+
+    this.updateAim(real);
     this.writeInstances();
-    this.updateCamera(dt);
+    this.updateCamera(real);
 
     // the score counts up to what it is
     if (this.shownScore !== this.score) {
       const diff = this.score - this.shownScore;
-      this.shownScore = Math.abs(diff) < 2 ? this.score : this.shownScore + Math.sign(diff) * Math.max(1, Math.ceil(Math.abs(diff) * Math.min(1, dt * 9)));
-      this.elScore.textContent = this.fmt(this.shownScore);
-      this.elScore.dataset.len = String(Math.min(7, String(this.shownScore).length));
+      this.shownScore = Math.abs(diff) < 2 ? this.score : this.shownScore + Math.sign(diff) * Math.max(1, Math.ceil(Math.abs(diff) * Math.min(1, real * 9)));
     }
+    this.refreshHud();
+    this.panelBalls.update(real);
+    this.panelScore.update(real);
     // the last rows before the line: it reddens
     let lowest = 0;
     for (const o of this.orbs) if (o && o.r > lowest) lowest = o.r;
     const danger = THREE.MathUtils.clamp((lowest - (MAX_ROWS - 4)) / 3, 0, 1);
     const u = this.stage.backplate.uniforms.uDanger;
-    u.value += (danger - u.value) * Math.min(1, dt * 4);
-    this.lineFlash = Math.max(0, this.lineFlash - dt * 3.5);
-    this.stage.backplate.uniforms.uFlash.value = this.lineFlash;
+    u.value += (danger - u.value) * Math.min(1, real * 4);
     this.layoutHud();
   }
 
@@ -1354,9 +1634,16 @@ export class BubbleShooterMode implements GameMode {
     }
     const p = pointOnTrace(trace, this.shotS, this.tmpP);
     this.shotPos.set(p.x, TOP_Y - p.d, BUBBLE_Z);
-    // a tail of light: a soft glow in the bubble's colour, glints in it
+    // a tail of light: a soft glow in the bubble's colour, glints in it; the comet trails fire
     const col = this.colours[this.shotColour];
     this.sparks.emit(this.shotPos.x, this.shotPos.y, BUBBLE_Z - 0.2, 0, 0, 0, col, 1.5, 0.22, 0, 0, 0);
+    if (this.shotColour === COMET) {
+      this.sparks.emit(this.shotPos.x, this.shotPos.y, BUBBLE_Z + 0.3, 0, 0, 0, this.gold, 3.4, 0.16, 0, 0, 0);
+      for (let k = 0; k < 6; k++) {
+        this.sparks.emit(this.shotPos.x + (Math.random() - 0.5) * 0.6, this.shotPos.y + (Math.random() - 0.5) * 0.6, BUBBLE_Z + 0.1, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3 - 1.5, Math.random() * 1.5, k % 3 === 0 ? this.white : k % 3 === 1 ? this.gold : col, 0.3 + Math.random() * 0.4, 0.35 + Math.random() * 0.4, k === 0 ? 1 : 0, -2, 1.2);
+      }
+      if (Math.random() < 0.5) this.shatter(this.shotPos.x, this.shotPos.y, BUBBLE_Z, COMET, 1, 2.5);
+    }
     for (let k = 0; k < 3; k++) {
       this.sparks.emit(this.shotPos.x + (Math.random() - 0.5) * 0.45, this.shotPos.y + (Math.random() - 0.5) * 0.45, BUBBLE_Z - 0.1, (Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 1.2, 0, k === 0 ? this.white : col, k === 0 ? 0.3 : 0.4, 0.32 + Math.random() * 0.25, k === 0 ? 1 : 0, 0, 1.5);
     }
@@ -1382,40 +1669,52 @@ export class BubbleShooterMode implements GameMode {
   }
 
   private updateLoose(dt: number): void {
-    // falling bubbles burst on the line across the board (below it are the launcher and the score)
-    const floor = TOP_Y - cellD(MAX_ROWS - 1) - 0.1;
+    const floor = DECK_Y + 0.5;
+    const wall = HALF_W - 0.5;
     for (let i = this.loose.length - 1; i >= 0; i--) {
       const b = this.loose[i];
       b.t += dt;
       if (b.kind === "pop") {
-        // it swells, flashes and is gone
+        // it swells, flashes and breaks
         const k = b.t / 0.1;
         b.scale = 1 + 0.32 * Math.min(1, k);
         if (k >= 1) {
-          this.burst(b.x, b.y, b.colour, 1, b.step % 2 === 0);
+          this.burst(b.x, b.y, b.colour, 1, b.step % 2 === 0, BUBBLE_Z, b.ax, b.ay);
           this.loose.splice(i, 1);
         }
         continue;
       }
+      // a bubble that hung from the burst ones: it falls, out from the pane, and breaks on the pier
       b.vy -= 30 * dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      b.z = Math.min(1.6, b.z + dt * 1.1);
-      const wall = HALF_W - 0.5;
-      if (b.x < -wall) {
-        b.x = -wall;
-        b.vx = Math.abs(b.vx) * 0.6;
-      } else if (b.x > wall) {
-        b.x = wall;
-        b.vx = -Math.abs(b.vx) * 0.6;
+      b.z += b.vz * dt;
+      if (b.z < 1.4) {
+        if (b.x < -wall) {
+          b.x = -wall;
+          b.vx = Math.abs(b.vx) * 0.6;
+        } else if (b.x > wall) {
+          b.x = wall;
+          b.vx = -Math.abs(b.vx) * 0.6;
+        }
       }
-      if (b.y <= floor) {
-        this.burst(b.x, floor, b.colour, 1.25);
-        this.lineFlash = 1;
-        this.ctx.audio.bubblePop(6 + (b.step % 8));
-        this.shake = Math.min(1, this.shake + 0.035);
-        this.loose.splice(i, 1);
+      if (b.y > floor) continue;
+      const hit = -b.vy;
+      if (b.bounces === 0 && hit > 7 && b.step % 5 < 2) {
+        // some bounce once, on towards the eye
+        b.y = floor;
+        b.vy = hit * 0.44;
+        b.vx *= 0.8;
+        b.vz += 2.2 + Math.random() * 3;
+        b.bounces = 1;
+        this.ctx.audio.bounce(0.45);
+        for (let k = 0; k < 6; k++) this.sparks.emit(b.x, floor - 0.4, b.z, (Math.random() - 0.5) * 5, 1 + Math.random() * 3, (Math.random() - 0.5) * 3, this.white, 0.2, 0.3, k % 3 === 0 ? 1 : 0, 9, 2);
+        continue;
       }
+      this.burst(b.x, floor, b.colour, 1.3, true, b.z);
+      this.stage.flash(b.x, floor + 0.6, b.z + 1.2, this.colours[b.colour], 34);
+      this.shake = Math.min(1, this.shake + 0.05);
+      this.loose.splice(i, 1);
     }
   }
 
@@ -1468,13 +1767,19 @@ export class BubbleShooterMode implements GameMode {
     this.aColor[i * 3] = c.r;
     this.aColor[i * 3 + 1] = c.g;
     this.aColor[i * 3 + 2] = c.b;
-    this.aMisc[i * 4] = colour;
+    // (the comet has no emblem: the shader takes an icon below nought as fire)
+    this.aMisc[i * 4] = colour === COMET ? -1 : colour;
     this.aMisc[i * 4 + 1] = flash;
     this.aMisc[i * 4 + 2] = glow;
     this.aMisc[i * 4 + 3] = phase;
-    // its shadow on the glass behind
+    // its shadow on the glass behind, and the light it throws there
     this.tmpM.makeScale(sx, sy, 1).setPosition(x + 0.13, y - 0.17, 0.03);
     this.shadows.setMatrixAt(i, this.tmpM);
+    const hs = Math.max(sx, sy) * (colour === COMET ? 1.7 : 1);
+    this.tmpM.makeScale(hs, hs, 1).setPosition(x, y, 0.05);
+    this.halos.setMatrixAt(i, this.tmpM);
+    const k = (colour === COMET ? 1.3 : 1) + flash * 2;
+    (this.halos.instanceColor as THREE.InstancedBufferAttribute).setXYZ(i, c.r * k, c.g * k, c.b * k);
   }
 
   private writeInstances(): void {
@@ -1485,11 +1790,11 @@ export class BubbleShooterMode implements GameMode {
       if (o.age < 0) continue;
       const grow = o.age < 0.4 ? easeOutBack(o.age / 0.4) : 1;
       // a slow breath through the whole cluster
-      const bob = Math.sin(this.time * 1.25 + o.x * 0.55 + o.y * 0.4) * 0.012;
+      const bob = Math.sin(this.clock * 1.25 + o.x * 0.55 + o.y * 0.4) * 0.012;
       const stretch = Math.min(0.16, Math.hypot(o.vx, o.vy) * 0.012);
       const glow = showTargets && this.targets[cellIndex(o.r, o.c)] ? 1 : 0;
       // (the bubbles the ball in play would pop swell a little, a wave running through the patch)
-      const swell = grow * (1 + glow * 0.028 * Math.sin(this.time * 4.2 - (o.x + o.y) * 0.7));
+      const swell = grow * (1 + glow * 0.028 * Math.sin(this.clock * 4.2 - (o.x + o.y) * 0.7));
       this.setInstance(i++, o.x + o.ox, o.y + o.oy + bob, BUBBLE_Z, swell * (1 - stretch * 0.5), swell * (1 + stretch * 0.5), o.colour, o.flash, glow, o.x + o.y);
     }
     for (const b of this.loose) {
@@ -1509,16 +1814,24 @@ export class BubbleShooterMode implements GameMode {
         const x = slotX * (1 - e);
         const y = slotY * (1 - e) + Math.sin(Math.PI * t) * 0.9;
         const s = 0.74 + 0.26 * e;
-        const breathe = t >= 1 ? 1 + 0.035 * Math.sin(this.time * 3.1) : 1;
-        this.setInstance(i++, x, y + (t >= 1 ? Math.sin(this.time * 2.2) * 0.03 : 0), BUBBLE_Z, s * breathe, s * breathe, this.current, 0, t >= 1 ? 0.5 : 0, 0);
-        const grow = easeOutBack(Math.max(0, (t - 0.35) / 0.65));
-        this.setInstance(i++, slotX, slotY, BUBBLE_Z, 0.74 * grow, 0.74 * grow, this.next, 0, 0, 0);
+        const breathe = t >= 1 ? 1 + 0.035 * Math.sin(this.clock * 3.1) : 1;
+        if (this.current === COMET) {
+          // the comet kindles in the launcher; the bubble that waited stays where it is
+          const k = easeOutBack(t) * (1.06 + 0.05 * Math.sin(this.clock * 9));
+          this.setInstance(i++, 0, Math.sin(this.clock * 2.2) * 0.03, BUBBLE_Z, k, k, COMET, 0, 0, this.clock * 0.3);
+          this.setInstance(i++, slotX, slotY, BUBBLE_Z, 0.74, 0.74, this.next, 0, 0, 0);
+          if (Math.random() < 0.6) this.sparks.emit((Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.5, BUBBLE_Z + 0.5, (Math.random() - 0.5) * 1.5, 1.5 + Math.random() * 2.5, 0, Math.random() < 0.5 ? this.gold : this.white, 0.22 + Math.random() * 0.2, 0.5 + Math.random() * 0.4, Math.random() < 0.2 ? 1 : 0, -1.5, 1);
+        } else {
+          this.setInstance(i++, x, y + (t >= 1 ? Math.sin(this.clock * 2.2) * 0.03 : 0), BUBBLE_Z, s * breathe, s * breathe, this.current, 0, t >= 1 ? 0.5 : 0, 0);
+          const grow = easeOutBack(Math.max(0, (t - 0.35) / 0.65));
+          this.setInstance(i++, slotX, slotY, BUBBLE_Z, 0.74 * grow, 0.74 * grow, this.next, 0, 0, 0);
+        }
       } else {
         this.setInstance(i++, slotX, slotY, BUBBLE_Z, 0.74, 0.74, this.next, 0, 0, 0);
         if (this.phase === "roll") {
           // it trembles as the ball comes
           const k = Math.min(1, this.rollT / this.rollTime);
-          this.setInstance(i++, 0, 0.04 * Math.sin(this.time * 60) * k, BUBBLE_Z, 1 + 0.05 * k, 1 - 0.05 * k, this.current, 0, 0.6, 0);
+          this.setInstance(i++, 0, 0.04 * Math.sin(this.clock * 60) * k, BUBBLE_Z, 1 + 0.05 * k, 1 - 0.05 * k, this.current, 0, 0.6, 0);
         } else if (this.phase === "flight" && this.trace) {
           this.setInstance(i++, this.shotPos.x, this.shotPos.y, this.shotPos.z, 1, 1, this.shotColour, 0, 0.35, 0);
         }
@@ -1526,23 +1839,38 @@ export class BubbleShooterMode implements GameMode {
     }
     this.mesh.count = i;
     this.shadows.count = i;
+    this.halos.count = i;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.shadows.instanceMatrix.needsUpdate = true;
+    this.halos.instanceMatrix.needsUpdate = true;
+    (this.halos.instanceColor as THREE.InstancedBufferAttribute).needsUpdate = true;
     const g = this.mesh.geometry;
     g.attributes.aColor.needsUpdate = true;
     g.attributes.aMisc.needsUpdate = true;
   }
 
+  /** `dt` in real time: the camera is never slowed. */
   private updateCamera(dt: number): void {
     this.shake = Math.max(0, this.shake - dt * 2.6);
     this.punch = Math.max(0, this.punch - dt * 4.5);
+    this.focusAmt = Math.max(0, this.focusAmt - dt * 1.05);
     const amp = this.shake * this.shake * 0.28;
-    const sx = Math.sin(this.time * 47) * amp + Math.sin(this.time * 0.17) * 0.22;
-    const sy = Math.cos(this.time * 61) * amp * 0.8 + Math.sin(this.time * 0.11) * 0.06;
-    this.dolly = Math.max(0, this.dolly - dt * 0.9);
+    const sx = Math.sin(this.clock * 47) * amp + Math.sin(this.clock * 0.17) * 0.22;
+    const sy = Math.cos(this.clock * 61) * amp * 0.8 + Math.sin(this.clock * 0.11) * 0.06;
+    // a level opens with the camera sweeping in from low on the left
+    this.dolly = Math.max(0, this.dolly - dt * 0.72);
     const ease = this.dolly * this.dolly * (3 - 2 * this.dolly);
-    this.camera.position.set(sx, this.camY + sy, this.camD - this.punch * 0.12 + ease * 1.6);
-    this.camera.lookAt(sx * 0.35, this.camY + sy * 0.35, 0);
+    // it leans in towards a big burst, and crouches a little as the ball comes up the lane
+    const f = this.focusAmt * this.focusAmt * (3 - 2 * this.focusAmt);
+    const crouch = this.phase === "roll" ? Math.min(1, this.rollT / this.rollTime) : 0;
+    const fy = this.focusY - this.camY;
+    this.camera.position.set(
+      sx + this.focusX * 0.24 * f - 5.2 * ease,
+      this.camY + sy + fy * 0.22 * f - 1.3 * ease - 0.16 * crouch,
+      this.camD - this.punch * 0.12 + 4.6 * ease - 2.6 * f - 0.3 * crouch,
+    );
+    this.camera.lookAt(sx * 0.35 + this.focusX * 0.3 * f - 0.6 * ease, this.camY + sy * 0.35 + fy * 0.28 * f + 0.4 * ease, 0);
+    this.camera.rotateZ(0.045 * ease);
     this.camera.updateMatrixWorld();
     // where the far shore of the lake meets the sky, for the sky's own gradient and the lake's mirror
     this.tmpV.set(0, LAKE_Y, -79).project(this.camera);
@@ -1582,6 +1910,9 @@ export class BubbleShooterMode implements GameMode {
     this.pending.length = 0;
     this.hud.remove();
     this.sparks.dispose();
+    this.shards.dispose();
+    this.panelBalls.dispose();
+    this.panelScore.dispose();
     (this.bubbleMat.uniforms.uIcons.value as THREE.Texture | null)?.dispose();
     ((this.shadows.material as THREE.MeshBasicMaterial).map as THREE.Texture | null)?.dispose();
     this.stage.dispose();

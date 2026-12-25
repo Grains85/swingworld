@@ -134,6 +134,41 @@ for (let level = 1; level <= 14; level++) {
   assert.equal(B.levelStars(false, 0, 16, 40, 60), 0);
 }
 
+// 5b. The comet: everything within its reach bursts, what hung from it falls, a run of three brings it
+{
+  // a block four rows deep: the comet flies straight up and bursts what is within its reach
+  const cells = emptyCells();
+  for (let r = 0; r < 4; r++) for (let c = 0; c < rowLen(r); c++) cells[cellIndex(r, c)] = (r + c) % 4;
+  const before = B.countBubbles(cells);
+  const trace = B.traceShot(cells, 0);
+  const at = trace.points[trace.points.length - 1];
+  const res = B.blastBubbles(cells, at);
+  assert.ok(res.popped.length >= 6, `the comet bursts a handful (${res.popped.length})`);
+  for (const p of res.popped) assert.ok(Math.hypot(cellX(p.r, p.c) - at.x, cellD(p.r) - at.d) <= B.COMET_RADIUS + 1e-9);
+  for (let i = 1; i < res.popped.length; i++) assert.ok(res.popped[i].step >= res.popped[i - 1].step, "nearest first");
+  assert.equal(B.countBubbles(cells), before - res.popped.length - res.dropped.length);
+  assert.equal(B.dropFloating(cells.slice()).length, 0, "nothing is left floating after the blast");
+  assert.ok(B.landingPoints(res, 2) > 0);
+  // a column from the ceiling with an arm at its foot: the blast takes the column, the arm's end falls
+  const arm = emptyCells();
+  for (const [r, c] of [[0, 6], [1, 6], [2, 6], [3, 6], [3, 7], [3, 8], [3, 9]]) arm[cellIndex(r, c)] = 1;
+  const armRes = B.blastBubbles(arm, { x: 0.25, d: cellD(3) });
+  assert.equal(armRes.popped.length, 4);
+  assert.equal(armRes.dropped.length, 2, "what hung from the burst bubbles falls");
+  assert.equal(B.countBubbles(arm), 1);
+  const lone = emptyCells();
+  lone[cellIndex(0, 6)] = 0;
+  assert.equal(B.blastBubbles(lone, { x: 0, d: 1.3 }).cleared, true, "the comet can clear the board");
+  assert.equal(B.blastBubbles(emptyCells(), { x: 0, d: 0.5 }).popped.length, 0);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((n) => B.cometDue(n)), [false, false, false, true, false, false, true]);
+  assert.equal(B.cometDue(1, 3), true, "the last three bubbles bring a comet whatever the run");
+  assert.equal(B.cometDue(1, 4), false);
+  assert.equal(B.cometDue(0, 0), false, "none when the board is clear");
+  const spec = B.buildLevel(3);
+  assert.ok(B.cometGain(spec.cells, 0) >= 5);
+  assert.equal(B.countBubbles(spec.cells), B.countBubbles(B.buildLevel(3).cells), "weighing a comet shot leaves the board as it was");
+}
+
 // 6. Playable: someone who picks the best shot and misses it by a couple of degrees clears most levels
 function play(level, kids, sigmaRad, seed) {
   const spec = B.buildLevel(level, kids);

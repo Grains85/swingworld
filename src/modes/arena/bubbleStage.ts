@@ -16,6 +16,8 @@ const SKY_GLSL = /* glsl */ `
 uniform float uTime;
 uniform float uAspect;
 uniform float uHorizon;
+uniform float uEnergy;
+uniform vec3 uTint;
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -44,9 +46,11 @@ vec3 skyColor(vec2 uv, float stars) {
     float drift = 0.55 + 0.45 * fbm(vec2(cx * 0.9 - uTime * 0.035, fi * 5.0));
     vec3 tint = mix(vec3(0.10, 1.00, 0.52), vec3(0.50, 0.26, 1.00), smoothstep(0.0, 0.34, dy));
     tint = mix(tint, vec3(0.10, 0.85, 0.95), 0.35 * fi * 0.5);
+    // (the colour of what has just burst runs through the curtains)
+    tint = mix(tint, uTint * 1.3, clamp(uEnergy * 0.55, 0.0, 0.6) * (0.5 + 0.5 * sin(cx * 2.3 + uTime * 0.7 + fi)));
     aur += tint * body * rays * drift * (0.62 - 0.12 * fi);
   }
-  col += aur * 0.95;
+  col += aur * (0.85 + uEnergy * 1.25);
   if (stars > 0.5) {
     vec2 g = p * 110.0;
     vec2 id = floor(g);
@@ -83,6 +87,10 @@ void main() {
 
 export type StageUniforms = {
   uTime: { value: number };
+  /** How wild the northern lights are: 0 at rest, 1 and more when the board is bursting. */
+  uEnergy: { value: number };
+  /** The colour that runs through them then. */
+  uTint: { value: THREE.Color };
   uAspect: { value: number };
   uHorizon: { value: number };
   uRes: { value: THREE.Vector2 };
@@ -96,6 +104,12 @@ export type BubbleStage = {
   lanterns: { light: THREE.PointLight; glow: THREE.Sprite; core: THREE.MeshBasicMaterial }[];
   /** The arrows running up the lane: its texture is scrolled. */
   laneArrows: THREE.Texture | null;
+  /** The colour of the bubble in play: the lane's arrows, the walls' strips and the crest's gem take it. */
+  setAccent(colour: THREE.Color): void;
+  /** The strings of lights take a colour for a moment (amount 0..1), then go back to their own. */
+  pulse(colour: THREE.Color, amount: number): void;
+  /** A burst of light in the scene (it falls on the frame, the pier, the pines) that dies in a moment. */
+  flash(x: number, y: number, z: number, colour: THREE.Color, strength: number): void;
   /** The needle on the launcher's dial; turned to the aim. */
   needle: THREE.Group;
   crestGem: THREE.Mesh;
@@ -185,6 +199,8 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
   };
   const uniforms: StageUniforms = {
     uTime: { value: 0 },
+    uEnergy: { value: 0 },
+    uTint: { value: new THREE.Color(0.1, 1, 0.5) },
     uAspect: { value: 16 / 9 },
     uHorizon: { value: 0.4 },
     uRes: { value: new THREE.Vector2(1920, 1080) },
@@ -423,6 +439,8 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
       vertexShader: SCREEN_VERT,
       fragmentShader: /* glsl */ `
         uniform float uTime; uniform float uLimit; uniform vec2 uSize; uniform float uDanger; uniform float uFlash;
+        float fh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }
         varying vec2 vUv; varying vec3 vWorld;
         void main() {
           vec2 q = (vUv - 0.5) * uSize;
@@ -436,6 +454,12 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
           // the edges darker, as glass set in a frame
           float edge = min(min(vUv.x, 1.0 - vUv.x) * uSize.x, min(vUv.y, 1.0 - vUv.y) * uSize.y);
           col *= 0.62 + 0.38 * smoothstep(0.0, 1.6, edge);
+          // frost creeping in from the frame at the sides and the top: feathery, a few crystals glinting in it
+          float rim = min(min(vUv.x, 1.0 - vUv.x) * uSize.x, (1.0 - vUv.y) * uSize.y);
+          float feather = fn(q * 1.1) * 0.6 + fn(q * 3.3 + 9.0) * 0.4;
+          float frost = smoothstep(0.35, 0.95, feather + (1.0 - smoothstep(0.0, 0.9, rim))) * (1.0 - smoothstep(0.05, 1.1, rim));
+          float crystal = pow(fn(q * 26.0 + uTime * 0.12), 12.0) * 2.5;
+          col += vec3(0.36, 0.56, 0.74) * frost * (0.20 + crystal);
           // the line bubbles may not hang below
           float ld = abs(vWorld.y - uLimit);
           float dash = step(0.5, fract(vWorld.x * 0.9 + uTime * 0.12));
@@ -562,14 +586,14 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
   const laneArrows = canvasTexture(128, 128, (c) => {
     c.fillStyle = "#000";
     c.fillRect(0, 0, 128, 128);
-    drawArrow(c, "#5fdcff", 12);
+    drawArrow(c, "#ffffff", 12);
   });
   for (const t of [laneMap, laneArrows]) {
     if (!t) continue;
     keep(t);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
   }
-  const laneMat = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, map: laneMap, emissive: 0xffffff, emissiveMap: laneArrows, emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide }));
+  const laneMat = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, map: laneMap, emissive: 0x5fdcff, emissiveMap: laneArrows, emissiveIntensity: 1.25, roughness: 0.4, metalness: 0.0, envMapIntensity: 0.35, side: THREE.DoubleSide }));
   group.add(new THREE.Mesh(laneGeo, laneMat));
   // rails along the lane
   class LaneCurve extends THREE.Curve<THREE.Vector3> {
@@ -674,6 +698,163 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
     lanterns.push({ light, glow, core });
   }
 
+  // --- winter on the frame: snow lying on the beam, icicles under its lip ------------------------------------
+  const snowLump = keep(new THREE.SphereGeometry(1, 14, 10));
+  const snowWhite = keep(new THREE.MeshStandardMaterial({ color: 0xdcecff, roughness: 0.85, envMapIntensity: 0.5, emissive: 0x1c2c48, emissiveIntensity: 0.5 }));
+  const lumps: THREE.Matrix4[] = [];
+  const lump = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
+    lumps.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz)));
+  };
+  for (let i = 0; i < 17; i++) {
+    const x = -7.1 + i * 0.89;
+    // (the crest stands in the middle: the snow lies either side of it)
+    if (Math.abs(x) < 2.1) continue;
+    const wob = Math.sin(i * 12.9898) * 0.5 + 0.5;
+    lump(x, TOP_Y + 0.84, 0.45, 0.62 + wob * 0.2, 0.13 + wob * 0.08, 0.6);
+  }
+  for (const side of [-1, 1]) {
+    lump(side * (HALF_W + 2.35 - 1.0), DECK_Y + 5.3, 1.4, 0.34, 0.1, 0.34); // on each lantern
+    lump(side * (HALF_W + 0.45), DECK_Y + 0.3, 1.05, 0.5, 0.1, 0.22); // against each pillar's foot
+  }
+  const snowInst = new THREE.InstancedMesh(snowLump, snowWhite, lumps.length);
+  lumps.forEach((m, i) => snowInst.setMatrixAt(i, m));
+  snowInst.frustumCulled = false;
+  group.add(snowInst);
+  const iceMat = keep(new THREE.MeshStandardMaterial({ color: 0xbfe8ff, roughness: 0.06, metalness: 0.0, envMapIntensity: 2.2, transparent: true, opacity: 0.8, emissive: 0x3a7fb0, emissiveIntensity: 0.55 }));
+  const iceGeo = keep(new THREE.ConeGeometry(1, 1, 6));
+  const ices: THREE.Matrix4[] = [];
+  const down = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));
+  for (let i = 0; i < 34; i++) {
+    const rnd = (n: number) => {
+      const v = Math.sin(i * 78.233 + n * 37.719) * 43758.5453;
+      return v - Math.floor(v);
+    };
+    const x = -6.9 + (i / 33) * 13.8 + (rnd(1) - 0.5) * 0.25;
+    const len = 0.16 + rnd(2) * rnd(2) * 0.5;
+    ices.push(new THREE.Matrix4().compose(new THREE.Vector3(x, TOP_Y + 0.04 - len / 2, 1.06 + rnd(3) * 0.06), down, new THREE.Vector3(0.045 + rnd(4) * 0.03, len, 0.045 + rnd(4) * 0.03)));
+  }
+  const iceInst = new THREE.InstancedMesh(iceGeo, iceMat, ices.length);
+  ices.forEach((m, i) => iceInst.setMatrixAt(i, m));
+  iceInst.frustumCulled = false;
+  group.add(iceInst);
+
+  // --- strings of lights from the frame's corners out to the pines ---------------------------------------------
+  const bulbGeo = keep(new THREE.SphereGeometry(0.12, 10, 8));
+  const bulbMat = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+  const bulbTints = [new THREE.Color(1.0, 0.78, 0.42), new THREE.Color(1.0, 0.25, 0.2), new THREE.Color(1.0, 0.86, 0.5), new THREE.Color(0.25, 0.95, 0.45), new THREE.Color(1.0, 0.78, 0.42), new THREE.Color(0.3, 0.6, 1.0)];
+  const bulbs: { p: THREE.Vector3; tint: THREE.Color; phase: number }[] = [];
+  const wireMat = keep(new THREE.MeshBasicMaterial({ color: 0x0a0c12 }));
+  class Swag extends THREE.Curve<THREE.Vector3> {
+    private a: THREE.Vector3;
+    private b: THREE.Vector3;
+    private sag: number;
+    constructor(a: THREE.Vector3, b: THREE.Vector3, sag: number) {
+      super();
+      this.a = a;
+      this.b = b;
+      this.sag = sag;
+    }
+    getPoint(t: number, target = new THREE.Vector3()): THREE.Vector3 {
+      target.lerpVectors(this.a, this.b, t);
+      target.y -= this.sag * Math.sin(Math.PI * t);
+      return target;
+    }
+  }
+  for (const side of [-1, 1]) {
+    const corner = new THREE.Vector3(side * (HALF_W + 0.95), TOP_Y + 0.7, 0.5);
+    for (const [end, sag, count] of [
+      [new THREE.Vector3(side * 15.2, DECK_Y + 9.6, -8.2), 1.5, 11],
+      [new THREE.Vector3(side * 26, DECK_Y + 16, -5), 2.6, 17],
+    ] as const) {
+      const curve = new Swag(corner, end, sag);
+      group.add(new THREE.Mesh(keep(new THREE.TubeGeometry(curve, 24, 0.022, 4, false)), wireMat));
+      for (let i = 1; i <= count; i++) {
+        const p = curve.getPoint(i / (count + 1));
+        p.y -= 0.12;
+        bulbs.push({ p, tint: bulbTints[(bulbs.length + (side > 0 ? 3 : 0)) % bulbTints.length], phase: bulbs.length * 1.7 });
+      }
+    }
+  }
+  const bulbInst = new THREE.InstancedMesh(bulbGeo, bulbMat, bulbs.length);
+  bulbInst.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(bulbs.length * 3), 3);
+  bulbs.forEach((b, i) => bulbInst.setMatrixAt(i, new THREE.Matrix4().setPosition(b.p)));
+  bulbInst.frustumCulled = false;
+  group.add(bulbInst);
+  const bulbGlow = new THREE.InstancedMesh(
+    keep(new THREE.PlaneGeometry(1.5, 1.5)),
+    keep(new THREE.MeshBasicMaterial({ map: getSoftGlowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5, toneMapped: false })),
+    bulbs.length,
+  );
+  bulbGlow.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(bulbs.length * 3), 3);
+  bulbs.forEach((b, i) => bulbGlow.setMatrixAt(i, new THREE.Matrix4().setPosition(b.p.x, b.p.y, b.p.z + 0.08)));
+  bulbGlow.frustumCulled = false;
+  bulbGlow.renderOrder = -20;
+  group.add(bulbGlow);
+  // (when something bursts the whole string takes its colour for a moment)
+  const bulbPulse = new THREE.Color(1, 1, 1);
+  let bulbPulseAmt = 0;
+  const pulse = (colour: THREE.Color, amount: number) => {
+    bulbPulse.copy(colour);
+    bulbPulseAmt = Math.max(bulbPulseAmt, Math.min(1, amount));
+  };
+  const bulbCol = new THREE.Color();
+
+  // --- mist drifting over the lake ---------------------------------------------------------------------------
+  const mistMat = (seed: number, strength: number) =>
+    keep(
+      new THREE.ShaderMaterial({
+        uniforms: { ...uniforms, uSeed: { value: seed }, uStrength: { value: strength } },
+        transparent: true,
+        depthWrite: false,
+        vertexShader: SCREEN_VERT,
+        fragmentShader:
+          SKY_GLSL +
+          /* glsl */ `
+          uniform float uSeed; uniform float uStrength;
+          varying vec2 vUv;
+          void main() {
+            float n = fbm(vec2(vUv.x * 7.0 + uSeed + uTime * 0.035, vUv.y * 1.6 + uSeed * 2.0));
+            float band = smoothstep(0.0, 0.3, vUv.y) * smoothstep(1.0, 0.35, vUv.y) * smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
+            float a = smoothstep(0.38, 0.8, n) * band * uStrength;
+            // the lights overhead colour it
+            vec3 col = mix(vec3(0.30, 0.50, 0.62), vec3(0.20, 0.85, 0.62), 0.25 + 0.35 * clamp(uEnergy, 0.0, 1.0));
+            gl_FragColor = vec4(col, a);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }),
+    );
+  for (const [z, w, hgt, seed, strength] of [
+    [-34, 150, 7, 2.7, 0.3],
+    [-20, 110, 5, 9.1, 0.24],
+    [-9, 80, 3.6, 5.3, 0.18],
+  ] as const) {
+    const mist = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, hgt)), mistMat(seed, strength));
+    mist.position.set(seed * 2 - 10, LAKE_Y + hgt * 0.42, z);
+    mist.renderOrder = -70 + Math.round(z / 10);
+    group.add(mist);
+  }
+
+  // --- bursts of light: three lamps that flare where something breaks and die at once -------------------------
+  const flares = [0, 1, 2].map(() => {
+    const light = new THREE.PointLight(0xffffff, 0, 34, 1.6);
+    group.add(light);
+    return { light, power: 0 };
+  });
+  let flareCursor = 0;
+  const flash = (x: number, y: number, z: number, colour: THREE.Color, strength: number) => {
+    const f = flares[flareCursor];
+    flareCursor = (flareCursor + 1) % flares.length;
+    f.light.position.set(x, y, z);
+    f.light.color.copy(colour).lerp(new THREE.Color(1, 1, 1), 0.35);
+    f.power = Math.max(f.power, strength);
+  };
+  const accent = new THREE.Color(0x5fdcff);
+  const accentTarget = new THREE.Color(0x5fdcff);
+  const setAccent = (colour: THREE.Color) => {
+    accentTarget.copy(colour).lerp(new THREE.Color(1, 1, 1), 0.25);
+  };
+
   // --- light ------------------------------------------------------------------------------------------------
   group.add(new THREE.HemisphereLight(0x8fb8ff, 0x141018, 0.75));
   const moon = new THREE.DirectionalLight(0xbdd4ff, 1.5);
@@ -696,8 +877,32 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
     crestGem,
     backplate,
     lanePoint,
-    update(_dt: number, time: number) {
+    setAccent,
+    flash,
+    pulse,
+    update(dt: number, time: number) {
       uniforms.uTime.value = time;
+      bulbPulseAmt = Math.max(0, bulbPulseAmt - dt * 2.2);
+      const bc = bulbInst.instanceColor as THREE.InstancedBufferAttribute;
+      const gc = bulbGlow.instanceColor as THREE.InstancedBufferAttribute;
+      bulbs.forEach((b, i) => {
+        // each bulb glimmers on its own; a burst runs along the string as a wave
+        const twinkle = 0.78 + 0.22 * Math.sin(time * 2.1 + b.phase) + 0.12 * Math.sin(time * 5.3 + b.phase * 2.3);
+        const wave = bulbPulseAmt * (0.6 + 0.4 * Math.sin(time * 16 - i * 0.9));
+        bulbCol.copy(b.tint).lerp(bulbPulse, Math.min(1, wave)).multiplyScalar((2.4 + 1.8 * wave) * twinkle);
+        bc.setXYZ(i, bulbCol.r, bulbCol.g, bulbCol.b);
+        gc.setXYZ(i, bulbCol.r * 0.4, bulbCol.g * 0.4, bulbCol.b * 0.4);
+      });
+      bc.needsUpdate = true;
+      gc.needsUpdate = true;
+      accent.lerp(accentTarget, Math.min(1, dt * 6));
+      laneMat.emissive.copy(accent);
+      (crestGem.material as THREE.MeshBasicMaterial).color.copy(accent);
+      for (const m of wallGlow) m.color.copy(accent);
+      for (const f of flares) {
+        f.power = Math.max(0, f.power - dt * Math.max(60, f.power * 7));
+        f.light.intensity = f.power;
+      }
       if (laneArrows) laneArrows.offset.y = -time * 0.55;
       if (laneMap) laneMap.offset.y = -time * 0.55;
       lanterns.forEach((l, i) => {

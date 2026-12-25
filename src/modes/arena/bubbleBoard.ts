@@ -381,6 +381,52 @@ export function landBubble(cells: Cells, cell: CellRef, colour: number): Landing
   return { cell, popped, dropped, cleared: countBubbles(cells) === 0 };
 }
 
+/** The comet: how far from where it stops the bubbles burst (bubble widths, centre to centre). */
+export const COMET_RADIUS = 2.15;
+/** A run of this many popping shots, and each multiple of it, puts a comet in the launcher. */
+export const COMET_EVERY = 3;
+
+/**
+ * The comet strikes: every bubble within `radius` of the point where it stopped bursts (nearest
+ * first), then whatever hangs from nothing falls. Changes `cells`.
+ */
+export function blastBubbles(cells: Cells, at: Point, radius = COMET_RADIUS): Landing {
+  const popped: Popped[] = [];
+  let nearest: CellRef = { r: 0, c: 0 };
+  let nearestDist = Infinity;
+  for (let r = 0; r < MAX_ROWS; r++) {
+    for (let c = 0; c < rowLen(r); c++) {
+      const dist = Math.hypot(cellX(r, c) - at.x, cellD(r) - at.d);
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearest = { r, c };
+      }
+      const idx = cellIndex(r, c);
+      if (cells[idx] === EMPTY || dist > radius) continue;
+      popped.push({ r, c, colour: cells[idx], step: Math.round(dist * 2) });
+      cells[idx] = EMPTY;
+    }
+  }
+  popped.sort((a, b) => a.step - b.step);
+  const dropped = popped.length > 0 ? dropFloating(cells) : [];
+  return { cell: nearest, popped, dropped, cleared: countBubbles(cells) === 0 };
+}
+
+/** What a comet shot at this angle would take off the board. */
+export function cometGain(cells: Cells, angle: number): number {
+  const trace = traceShot(cells, angle);
+  const res = blastBubbles(cells.slice(), trace.points[trace.points.length - 1]);
+  return res.popped.length + res.dropped.length;
+}
+
+/** With this few bubbles left hanging, every ball is a comet: a level ends with a bang, not a search for the right colour. */
+export const COMET_LAST = 3;
+
+/** Whether the next ball is a comet: after a run of `streak` popping shots, or when only the last few bubbles hang. */
+export function cometDue(streak: number, bubblesLeft = Infinity): boolean {
+  return (streak > 0 && streak % COMET_EVERY === 0) || (bubblesLeft > 0 && bubblesLeft <= COMET_LAST);
+}
+
 /** What a shot at this angle with this colour would take off the board (0 when it only sticks). */
 export function shotGain(cells: Cells, angle: number, colour: number): number {
   const trace = traceShot(cells, angle);

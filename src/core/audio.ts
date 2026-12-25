@@ -518,6 +518,33 @@ export class GameAudio {
     this.playNoise(ctx, { buffer: "white", start: now, dur: 0.03, gain: 0.035, filterType: "lowpass", freqStart: 1500, freqEnd: 500, attack: 0.001, pan, reverb: 0.18 });
   }
 
+  /** A bubble of glass breaking: a bright crack and a scatter of tinkles (strength 0..1). */
+  glassBreak(strength = 0.6): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("glassBreak", 28, 95)) return;
+    const now = ctx.currentTime;
+    const k = this.clamp(strength, 0.1, 1);
+    const pan = this.microPan(0.45);
+    this.playNoise(ctx, { buffer: "white", start: now, dur: 0.05 + 0.06 * k, gain: 0.05 + 0.07 * k, filterType: "highpass", freqStart: 3200, freqEnd: 5200, q: 0.8, attack: 0.0006, pan, reverb: 0.34 });
+    this.playNoise(ctx, { buffer: "white", start: now + 0.004, dur: 0.16, gain: 0.018 + 0.03 * k, filterType: "bandpass", freqStart: 7400, freqEnd: 9000, q: 3.2, attack: 0.001, pan: -pan, reverb: 0.42 });
+    const chimes = 2 + Math.round(3 * k);
+    for (let i = 0; i < chimes; i++) {
+      const f = this.jitter(2300 + Math.random() * 3900, 0.02);
+      this.playOsc(ctx, { type: "sine", start: now + 0.012 + i * (0.022 + Math.random() * 0.03), dur: 0.09 + Math.random() * 0.1, freqStart: f, freqEnd: f * 0.985, gain: 0.014 + 0.016 * k, attack: 0.001, pan: this.microPan(0.6), reverb: 0.46 });
+    }
+  }
+
+  /** One splinter of glass landing on wood: a single small tinkle (strength 0..1). */
+  glassTinkle(strength = 0.5): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("glassTinkle", 45, 95)) return;
+    const now = ctx.currentTime;
+    const f = this.jitter(3000 + Math.random() * 3600, 0.03);
+    const k = this.clamp(strength, 0.1, 1);
+    this.playOsc(ctx, { type: "sine", start: now, dur: 0.07 + Math.random() * 0.06, freqStart: f, freqEnd: f * 0.98, gain: 0.008 + 0.014 * k, attack: 0.0008, pan: this.microPan(0.7), reverb: 0.4 });
+    this.playNoise(ctx, { buffer: "white", start: now, dur: 0.012, gain: 0.01 + 0.012 * k, filterType: "highpass", freqStart: 5200, freqEnd: 6400, attack: 0.0005, pan: this.microPan(0.5), reverb: 0.25 });
+  }
+
   sparkle(): void {
     const ctx = this.ready();
     if (!ctx || !this.canTrigger("sparkle", 65, 95)) return;
