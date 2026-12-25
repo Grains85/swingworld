@@ -22,7 +22,8 @@ import { createPostPipeline, type PostPipeline } from "./postPipeline";
 import { launchFromShot } from "../physics/launch";
 import { askConfirm, isConfirmOpen } from "../ui/confirmDialog";
 import { PlayerHud } from "../ui/playerHud";
-import { getRoundSetup, PLAYER_COLORS } from "../modes/fantasy/course/roundSetup";
+import { getRoundSetup, PLAYER_COLORS, playerAssistLevel } from "../modes/fantasy/course/roundSetup";
+import { assistProfile } from "../modes/fantasy/course/ballDynamics";
 import { Narrator } from "./narrator";
 import { getParty, onPartyPoints } from "./party";
 import { awardCoins, noteHit, noteSwing, personalScaleFor, SWINGS_TO_CALIBRATE } from "./players";
@@ -72,6 +73,9 @@ export class Game {
   private menuToken = 0;
   private menuTimer: number | null = null;
   private previewTimer: number | null = null;
+  private nextPlayerTimer: number | null = null;
+  private unsubPartyPoints: (() => void) | null = null;
+  private canvasPointerDown: ((event: PointerEvent) => void) | null = null;
   private inWorldMenu = false;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
@@ -166,7 +170,7 @@ export class Game {
     this.bus.onImpact((event) => this.onImpact(event));
     this.bus.onShot((event) => this.onShot(event));
     // a game's score rose: a hit for whoever swung (games that keep their own turns say so themselves)
-    onPartyPoints((seat) => {
+    this.unsubPartyPoints = onPartyPoints((seat) => {
       if (!this.mode?.activeSeat) this.playerHit(seat, true, true);
     });
     if (typeof window !== "undefined" && window.location) void this.narrator.loadManifest();
@@ -174,7 +178,7 @@ export class Game {
     window.addEventListener("resize", this.resize);
     window.addEventListener("pointerdown", () => this.audio.unlock(), { once: true });
     window.addEventListener("keydown", () => this.audio.unlock(), { once: true });
-    canvas.addEventListener("pointerdown", (event) => {
+    this.canvasPointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
       if (!this.started) return;
       // In menus and choice overlays, mouse clicks on empty space MUST do nothing.
@@ -186,7 +190,8 @@ export class Game {
       } else {
         this.input.setAimFromClientX(event.clientX);
       }
-    });
+    };
+    canvas.addEventListener("pointerdown", this.canvasPointerDown);
     this.resize();
     if (new URLSearchParams(window.location.search).get("dev") === "1") {
       (window as unknown as Record<string, unknown>).__swingworld = {
@@ -387,8 +392,10 @@ export class Game {
 
   private enter(id: ModeId, startNow = true): void {
     if (!this.assets) return;
+    this.clearNextPlayerTimer();
     this.audio.stopAll?.();
     this.mode?.dispose();
+    this.renderer.renderLists?.dispose?.();
     this.playerHud.clearNotifications();
     this.bus.resetLatch();
     this.choice = null;
@@ -613,7 +620,9 @@ export class Game {
     // With the Barn profile on, a player whose swing has been measured is played by their own
     // yardstick: their usual swing goes as far as the hardest hitter's at the screen (core/players.ts).
     const { seat, count } = this.seats();
-    const scaled: ShotEvent = { ...applyPlayerProfileToShot(event, undefined, personalScaleFor(seat, count)), rawBallSpeedMs: event.ballSpeedMs };
+    const seatAssist = playerAssistLevel(seat);
+    const seatProfile: PlayerProfile = seatAssist >= 3 ? "kids" : "adult";
+    const scaled: ShotEvent = { ...applyPlayerProfileToShot(event, seatProfile, personalScaleFor(seat, count)), rawBallSpeedMs: event.ballSpeedMs };
     if (this.inWorldMenu) {
       this.resolveMenuShot({ ...scaled, direction: event.direction, side: event.side });
       return;
@@ -622,16 +631,26 @@ export class Game {
       this.resolveChoice({ ...scaled, direction: event.direction, side: event.side });
       return;
     }
+    // In minigames (modes without their own course-engine assist), apply the active seat's direction softening
+    const deliveredShot: ShotEvent = !this.mode?.activeSeat && seatAssist !== 1
+      ? { ...scaled, direction: scaled.direction * assistProfile(seatAssist).directionKeep }
+      : scaled;
     // Club data is shown the same way in every game: the overlay gets the swing first, so whatever
     // stats panel the mode shows carries it; a mode with no panel of its own gets the plain one.
     this.overlay.setShotData?.(event);
     const shownBefore = this.overlay.statsShown ?? 0;
     this.overlay.notePartyShot?.();
-    this.mode?.onShot(scaled);
+    this.mode?.onShot(deliveredShot);
     this.overlay.partyShotDelivered?.();
     // (after the game has taken the swing: a score it shows in that moment still belongs to the swing before)
     this.noteSwingPlayed(seat, event);
-    if (!this.mode?.activeSeat && count > 1) window.setTimeout(() => this.narrator.say("next-player"), 2400);
+    if (!this.mode?.activeSeat && count > 1) {
+      this.clearNextPlayerTimer();
+      this.nextPlayerTimer = window.setTimeout(() => {
+        this.nextPlayerTimer = null;
+        this.narrator.say("next-player");
+      }, 2400);
+    }
     if (this.mode && GENERIC_STATS_MODES.has(this.mode.id) && (this.overlay.statsShown ?? 0) === shownBefore) {
       const launch = launchFromShot(scaled);
       const carry = scaled.totalDistance ?? (launch.ballSpeedMs * launch.ballSpeedMs * Math.sin(2 * Math.max(launch.launchAngle, 0.05))) / 9.81 * 0.72;
@@ -984,13 +1003,29 @@ export class Game {
     this.clearPreviewTimer();
   }
 
+  private clearNextPlayerTimer(): void {
+    if (this.nextPlayerTimer !== null) {
+      window.clearTimeout(this.nextPlayerTimer);
+      this.nextPlayerTimer = null;
+    }
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.raf);
     this.clearMenuTimers();
+    this.clearNextPlayerTimer();
+    this.unsubPartyPoints?.();
+    this.unsubPartyPoints = null;
+    window.removeEventListener("resize", this.resize);
+    if (this.canvasPointerDown) {
+      this.renderer.domElement.removeEventListener("pointerdown", this.canvasPointerDown);
+      this.canvasPointerDown = null;
+    }
     this.audio.stopAll?.();
     this.input.dispose();
     this.hardware.dispose();
     this.mode?.dispose();
+    this.renderer.renderLists?.dispose?.();
     this.overlay.world.dispose();
     this.overlay.pony.dispose();
     this.post?.dispose();

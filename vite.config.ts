@@ -40,4 +40,17 @@ export default defineConfig({
   preview: {
     port: 4173,
   },
+  build: {
+    chunkSizeWarningLimit: 900,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "vendor-three", test: /node_modules\/three\// },
+            { name: "course-maps", test: /src\/modes\/fantasy\/course\/realCourses\/maps\// },
+          ],
+        },
+      },
+    },
+  },
 });

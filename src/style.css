@@ -2917,10 +2917,37 @@ body[data-profile="adult"] .gsp-detail-hero img {
   background: rgba(20, 42, 68, 0.9);
 }
 
-/* alone, the tally is one quiet line */
-.gf-players.single .gf-player {
-  border-color: rgba(255, 255, 255, 0.12);
-  background: rgba(22, 34, 46, 0.78);
+/* alone, keep 1P mode completely unobtrusive */
+.gf-players.single {
+  display: none;
+}
+
+.gf-assist-pill {
+  all: unset;
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 1px 6px;
+  border-radius: 2px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  flex: none;
+}
+
+.gf-assist-pill:hover {
+  background: rgba(30, 136, 229, 0.35);
+  border-color: rgba(96, 165, 250, 0.65);
+  color: #ffffff;
+}
+
+.gf-assist-pill.custom {
+  background: rgba(30, 136, 229, 0.28);
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #e0f2fe;
 }
 
 .gf-frame .shot-stats {

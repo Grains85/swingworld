@@ -3,8 +3,9 @@
 // The games themselves know nothing of this: the overlay counts each swing for the player whose
 // turn it is and credits them with whatever the game's score rose by.
 import { PLAYER_COLORS, getRoundSetup } from "../modes/fantasy/course/roundSetup";
+import type { AssistLevel } from "../modes/fantasy/course/ballDynamics";
 
-export type PartyPlayer = { name: string; color: string; shots: number; points: number };
+export type PartyPlayer = { name: string; color: string; assist: AssistLevel | null; shots: number; points: number };
 export type PartyState = { count: number; active: number; shooter: number; players: PartyPlayer[]; scored: boolean };
 
 const STORAGE_KEY = "swingworld.partyCount";
@@ -47,7 +48,7 @@ export function getParty(sv = true): PartyState {
     active,
     shooter,
     scored,
-    players: tallies.slice(0, count).map((t, i) => ({ name: nameOf(i, sv), color: setup.players[i]?.color ?? PLAYER_COLORS[i], shots: t.shots, points: t.points })),
+    players: tallies.slice(0, count).map((t, i) => ({ name: nameOf(i, sv), color: setup.players[i]?.color ?? PLAYER_COLORS[i], assist: setup.players[i]?.assist ?? null, shots: t.shots, points: t.points })),
   };
 }
 

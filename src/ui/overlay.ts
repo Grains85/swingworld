@@ -1,4 +1,6 @@
 import { getParty, partyScore, partyShot, partyShotDelivered, resetParty, setPartyCount } from "../core/party";
+import { playerAssistLevel, setRoundPlayer } from "../modes/fantasy/course/roundSetup";
+import type { AssistLevel } from "../modes/fantasy/course/ballDynamics";
 import { getLocale, onLocaleChange, setLocale, t, type Locale } from "../i18n/index";
 import { getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "../core/playerProfile";
 import { TrainPanel } from "./trainPanel";
@@ -215,6 +217,17 @@ export class Overlay {
         this.renderParty();
       }),
     );
+    this.q("[data-gf-players]").addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-party-assist]");
+      if (!btn) return;
+      e.stopPropagation();
+      const seat = Number(btn.dataset.partyAssist);
+      const cur = getParty(getLocale() === "sv").players[seat]?.assist ?? null;
+      const order: (AssistLevel | null)[] = [null, 1, 2, 3, 4, 5];
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      setRoundPlayer(seat, { assist: next });
+      this.renderParty();
+    });
     // WorldMenu binds its own topbar back button via callbacks
     this.bindBackClick(this.gameBackEl, handlers.onBack);
     this.q("[data-restart]").addEventListener("click", handlers.onRestart);
@@ -602,11 +615,15 @@ export class Overlay {
     this.q("[data-gf-count-label]").textContent = getLocale() === "sv" ? "Spelare" : "Players";
     this.root.querySelectorAll<HTMLElement>("[data-party-count]").forEach((b) => b.classList.toggle("active", Number(b.dataset.partyCount) === party.count));
     const sv = getLocale() === "sv";
+    const assistShort = (lvl: AssistLevel): string =>
+      lvl === 1 ? "Pro" : lvl === 2 ? (sv ? "Klubb" : "Club") : lvl === 3 ? (sv ? "Barn" : "Family") : lvl === 4 ? "Super" : "Magnet";
     host.innerHTML = party.players
       .map((p, i) => {
         const on = i === party.active;
+        const eff = p.assist ?? playerAssistLevel(i);
         const tally = (sv ? "Slag " : "Shots ") + p.shots + (party.scored ? " · " + (Math.round(p.points * 10) / 10) + " p" : "");
-        return `<div class="gf-player${on ? " on" : ""}"><i style="background:${p.color}"></i><b>${escapeHtml(p.name)}</b><span>${tally}</span></div>`;
+        const badge = `<button class="gf-assist-pill${p.assist !== null ? " custom" : ""}" data-party-assist="${i}" type="button" title="${sv ? "Byt svårighetsnivå för spelaren" : "Cycle player assist level"}">${assistShort(eff)}</button>`;
+        return `<div class="gf-player${on ? " on" : ""}"><i style="background:${p.color}"></i><b>${escapeHtml(p.name)}</b>${badge}<span>${tally}</span></div>`;
       })
       .join("");
     host.classList.toggle("single", party.count < 2);
