@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 /**
- * Reusable Swedish crowd for the ice arenas (Bandy & Ishockey).
+ * Reusable Swedish crowd for the arenas (Bandy, Ishockey & Fotboll).
  *
  * Packed tiered stands of stylised spectators in Swedish blue and yellow
  * (InstancedMesh, a handful of draw calls), waving Swedish flags on the upper
@@ -10,7 +10,7 @@ import * as THREE from "three";
  * for about 2.5 s after a goal.
  */
 
-export type SwedishCrowdVariant = "bandy" | "hockey";
+export type SwedishCrowdVariant = "bandy" | "hockey" | "football";
 
 export type SwedishCrowdHandle = {
   group: THREE.Group;
@@ -122,6 +122,26 @@ function makeFlagTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** Held-up supporter scarf: blue with yellow stripes and yellow fringes. */
+function makeScarfTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 48;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#006AA7";
+  g.fillRect(0, 0, 256, 48);
+  g.fillStyle = "#FECC02";
+  g.fillRect(0, 0, 256, 7);
+  g.fillRect(0, 41, 256, 7);
+  g.fillRect(112, 0, 32, 48);
+  g.fillRect(0, 0, 12, 48);
+  g.fillRect(244, 0, 12, 48);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function drawCrown(g: CanvasRenderingContext2D, cx: number, cy: number, s: number): void {
   g.save();
   g.translate(cx, cy);
@@ -202,6 +222,7 @@ export function buildSwedishCrowd(opts: {
   const group = new THREE.Group();
   group.name = "swedish-crowd-" + opts.variant;
   const indoor = opts.variant === "hockey";
+  const football = opts.variant === "football";
   const rnd = mulberry32(indoor ? 20261225 : 19120606);
   const disposables: Array<{ dispose: () => void }> = [];
   const track = <T extends { dispose: () => void }>(d: T): T => {
@@ -209,7 +230,7 @@ export function buildSwedishCrowd(opts: {
     return d;
   };
 
-  const rows = opts.rows ?? (indoor ? 9 : 8);
+  const rows = opts.rows ?? (indoor ? 9 : football ? 14 : 8);
   const rowDepth = indoor ? 0.95 : 1.05;
   const rowRise = indoor ? 0.62 : 0.58;
   const baseY = indoor ? 1.25 : 1.35; // first row floor height
@@ -319,12 +340,12 @@ export function buildSwedishCrowd(opts: {
   const backWallZ = upperRows > 0 ? upperZ0 - upperRows * upperDepth - 0.6 : opts.backFrontZ - rows * rowDepth - 0.6;
   {
     const hw = opts.backHalfWidth + (upperRows > 0 ? 2 : 0);
-    const backWallH = indoor ? 3.0 : 2.2;
+    const backWallH = indoor ? 3.0 : football ? 4.2 : 2.2;
     const backWall = new THREE.Mesh(track(new THREE.BoxGeometry(hw * 2 + 1.2, backWallH, 0.4)), blueWallMat);
     backWall.position.set(0, standTopY + backWallH / 2, backWallZ);
     group.add(backWall);
     const backBand = new THREE.Mesh(track(new THREE.BoxGeometry(hw * 2 + 1.24, 0.18, 0.44)), yellowTrimMat);
-    backBand.position.set(0, standTopY + (indoor ? 2.9 : 2.1), backWallZ);
+    backBand.position.set(0, standTopY + (indoor ? 2.9 : football ? 4.1 : 2.1), backWallZ);
     group.add(backBand);
   }
 
@@ -461,7 +482,7 @@ export function buildSwedishCrowd(opts: {
     const cheerK = cheer > 0 ? Math.min(1, cheer / 0.35) * Math.min(1, (CHEER_LEN - cheer) / 0.3 + 0.2) : 0;
     for (let i = 0; i < N; i++) {
       const s = spectators[i];
-      const idle = Math.sin(clock * 1.6 + s.phase) * 0.015;
+      const idle = Math.sin(clock * (football ? 2.6 : 1.6) + s.phase) * (football ? 0.06 : 0.015);
       const jump = cheerK * Math.abs(Math.sin(clock * 7.5 + s.phase)) * 0.42;
       const y = s.y + idle + jump;
       qRoot.setFromEuler(eul.set(0, s.ry, 0));
@@ -473,8 +494,9 @@ export function buildSwedishCrowd(opts: {
         } else {
           const side = p.kind === "armL" ? -1 : 1;
           // Arms: relaxed down at the sides; raised and waving during a cheer
-          const wave = Math.sin(clock * 9 + s.phase + side) * 0.25 * cheerK;
-          const outAngle = THREE.MathUtils.lerp(0.16, -2.5, cheerK) + wave;
+          const wave = Math.sin(clock * 9 + s.phase + side) * 0.25 * cheerK
+            + (football ? Math.sin(clock * 3.4 + s.phase) * 0.12 * (1 - cheerK) : 0);
+          const outAngle = THREE.MathUtils.lerp(football ? 0.75 : 0.16, -2.5, cheerK) + wave;
           vLocal.set(side * 0.24, 0.86, 0).applyQuaternion(qRoot).multiplyScalar(s.scale);
           vPos.set(s.x + vLocal.x, y + vLocal.y, s.z + vLocal.z);
           qArm.setFromEuler(eul.set(0, 0, -side * outAngle));
@@ -530,7 +552,18 @@ export function buildSwedishCrowd(opts: {
 
   {
     // Banners on the blue front wall of the stand, left and right of the goal (never behind it)
-    if (!indoor) {
+    if (football) {
+      // Football: the low LED pitch boards in front of the stand hide its blue front wall, so the
+      // SVERIGE banners stand on the boards themselves, left and right of the goal, and big
+      // HEJA SVERIGE! banners are held up by the fans in the lower rows beside the cup scoreboard
+      const bz = opts.backFrontZ + 1.62;
+      addBanner("sverige", -11.2, 0.46, bz, 0, 3.2);
+      addBanner("sverige", 9.6, 0.46, bz, 0, 4.2);
+      const hz = opts.backFrontZ + 0.35;
+      // Shifted right so the whole "HEJA SVERIGE!" stays clear of the trophy board and the screen edge
+      addBanner("heja", -8.7, 3.55, hz, 0, 6.0);
+      addBanner("heja", 9.6, 3.55, hz, 0, 6.0);
+    } else if (!indoor) {
       // Bandy: banners on the blue front wall of the stand, left and right of the goal
       const wz = opts.backFrontZ + 0.54;
       const wy = (baseY + 0.1) * 0.46;
@@ -571,7 +604,47 @@ export function buildSwedishCrowd(opts: {
     }
   }
 
+  // Football: fans holding blue & yellow scarves stretched above their heads
+  type Scarf = { s: Spectator; phase: number };
+  const scarves: Scarf[] = [];
+  let scarfMesh: THREE.InstancedMesh | null = null;
+  const sq = new THREE.Quaternion();
+  const se = new THREE.Euler();
+  const sm4 = new THREE.Matrix4();
+  const writeScarves = () => {
+    if (!scarfMesh) return;
+    const cheerK = cheer > 0 ? Math.min(1, cheer / 0.35) * Math.min(1, (CHEER_LEN - cheer) / 0.3 + 0.2) : 0;
+    for (let i = 0; i < scarves.length; i++) {
+      const { s, phase } = scarves[i];
+      const idle = Math.sin(clock * 2.6 + s.phase) * 0.06;
+      const jump = cheerK * Math.abs(Math.sin(clock * 7.5 + s.phase)) * 0.42;
+      const sway = Math.sin(clock * (cheerK > 0 ? 8 : 3.2) + phase) * (0.08 + cheerK * 0.18);
+      sq.setFromEuler(se.set(0, s.ry, sway));
+      sm4.compose(
+        new THREE.Vector3(s.x, s.y + idle + jump + (1.62 + cheerK * 0.12) * s.scale, s.z + 0.12),
+        sq,
+        new THREE.Vector3(s.scale, s.scale, 1),
+      );
+      scarfMesh.setMatrixAt(i, sm4);
+    }
+    scarfMesh.instanceMatrix.needsUpdate = true;
+  };
+  if (football) {
+    for (let i = 0; i < N; i++) {
+      if (rnd() < 0.16) scarves.push({ s: spectators[i], phase: rnd() * Math.PI * 2 });
+    }
+    if (scarves.length) {
+      const sg = track(new THREE.PlaneGeometry(1.05, 0.2, 6, 1));
+      const sm = track(new THREE.MeshStandardMaterial({ map: track(makeScarfTexture()), side: THREE.DoubleSide, roughness: 0.85 }));
+      scarfMesh = new THREE.InstancedMesh(sg, sm, scarves.length);
+      scarfMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      scarfMesh.frustumCulled = false;
+      group.add(scarfMesh);
+    }
+  }
+
   writeSpectators();
+  writeScarves();
 
   return {
     group,
@@ -582,6 +655,7 @@ export function buildSwedishCrowd(opts: {
       clock += dt;
       if (cheer > 0) cheer = Math.max(0, cheer - dt);
       writeSpectators();
+      writeScarves();
       const cheerK = cheer > 0 ? 1 : 0;
       const speed = 3.2 + cheerK * 4.5;
       const amp = 0.16 + cheerK * 0.12;

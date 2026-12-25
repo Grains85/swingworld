@@ -5,6 +5,7 @@ import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, 
 import { getStadiumTurfTextures } from "../shared/proceduralTextures";
 import { createContactShadow, createProSoccerBall, loadArenaTexture } from "./proArenaAssets";
 import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
+import { buildSwedishCrowd, type SwedishCrowdHandle } from "./swedishCrowd";
 import { CupScoreboard } from "./cupScoreboard";
 import { FootballCup } from "./footballCup";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
@@ -62,6 +63,8 @@ export class FootballMode implements GameMode {
   /** The trophies the players have found, on a board beside the goal. */
   private trophies: FindBoard | null = null;
   private readonly crowdMeshes: THREE.Mesh[] = [];
+  /** The Swedish supporters: blue & yellow stands, waving flags and SVERIGE banners behind the goal. */
+  private crowd: SwedishCrowdHandle | null = null;
   private readonly hitMarker: THREE.Mesh;
 
   phase: Phase = "ready";
@@ -222,6 +225,17 @@ export class FootballMode implements GameMode {
     this.stadium = buildStadiumEnclosure({ variant: "football", halfWidth: 16, backZ: GOAL_Z - 7.5, frontZ: 8 });
     this.scene.add(this.stadium.group);
 
+    // Packed Swedish crowd (Sverige-hejarklack) on the stands behind the goal and along the sides
+    this.crowd = buildSwedishCrowd({
+      variant: "football",
+      backFrontZ: GOAL_Z - 7.6,
+      backHalfWidth: 24,
+      sideInnerX: 15.5,
+      sideFrontZ: 3,
+      sideBackZ: GOAL_Z - 7.4,
+    });
+    this.scene.add(this.crowd.group);
+
     // Sleek, subtle translucent broadcast-style corner target rings (not flat yellow donuts)
     const cornerMat = new THREE.MeshBasicMaterial({
       color: 0xfef3c7,
@@ -251,7 +265,7 @@ export class FootballMode implements GameMode {
     this.scene.add(this.scoreboard.group);
     this.trophies = buildFindBoard("trophies", { width: 2.5 });
     if (this.trophies) {
-      this.trophies.group.position.set(-6.1, 0, GOAL_Z + 0.4);
+      this.trophies.group.position.set(-4.9, 0, GOAL_Z + 0.4);
       this.trophies.group.rotation.y = 0.3;
       this.scene.add(this.trophies.group);
     }
@@ -487,6 +501,7 @@ export class FootballMode implements GameMode {
       this.fx.spawnShockwave(new THREE.Vector3(this.ball.position.x, 0.08, GOAL_Z), 0xffe066, 3.2);
       this.shake.kick(0.45);
       this.crowdCheer = 1.5;
+      this.crowd?.triggerCheer();
       (this.hitMarker.material as THREE.MeshBasicMaterial).color.setHex(0x4caf50);
       this.audio.goal();
       this.ctx.setHint(this.assistHint ?? L("MÅÅÅL! ", "GOAAAL! ") + this.goals + L(" mål!", " goals!"));
@@ -515,6 +530,7 @@ export class FootballMode implements GameMode {
       this.ctx.reward?.({ coins: 10 });
       this.audio.cheer();
       this.crowdCheer = 2.4;
+      this.crowd?.triggerCheer();
       this.fx.burstConfetti(new THREE.Vector3(0, GOAL_H, GOAL_Z), 90);
     }
     this.phase = "resolve";
@@ -541,6 +557,7 @@ export class FootballMode implements GameMode {
     this.netRig.update(dt);
     this.fx.update(dt);
     this.stadium?.update(dt, this.crowdCheer);
+    this.crowd?.update(dt);
     this.atmosphere?.update(dt);
     const diveAmt = this.phase === "flight" || this.phase === "resolve" ? clamp(Math.abs(this.keeperX) / 1.8, 0, 1) : 0;
     this.keeperRig.update(dt, { clock: this.clock, diveDir: this.keeperDiveDir, diveAmount: diveAmt });
@@ -667,6 +684,8 @@ export class FootballMode implements GameMode {
     this.trail.dispose();
     this.scoreboard.dispose();
     this.trophies?.dispose();
+    this.crowd?.dispose();
+    this.crowd = null;
     disposeObject3D(this.scene);
   }
 }
