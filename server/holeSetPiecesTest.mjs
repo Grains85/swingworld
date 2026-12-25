@@ -9,7 +9,12 @@ registerHooks({
   },
 });
 
-const COURSES = { "giant-garden": ["GiantGardenMode", "GIANT_GARDEN_HOLES"] };
+const COURSES = {
+  "giant-garden": ["GiantGardenMode", "GIANT_GARDEN_HOLES"],
+  "magic-golf": ["MagicGolfMode", "MAGIC_GOLF_HOLES"],
+  "dino-safari": ["DinoSafariMode", "DINO_SAFARI_HOLES"],
+  "pvz-golf": ["PvzGolfMode", "PVZ_GOLF_HOLES"],
+};
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { HOLE_SET_PIECES, placeSetPieces, teeRiseOf } = await import("../src/modes/fantasy/course/holeSetPieces.ts");
 const { TreeField, newTreeShot } = await import("../src/modes/fantasy/course/treeObstacles.ts");
@@ -29,7 +34,7 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
     const layout = placeSetPieces(field);
     // every hole of the course has something of its own, and no two holes the same thing
     assert.ok(layout.pieces.length > 0, `${where}: nothing of its own`);
-    const signature = JSON.stringify(layout.pieces.map((p) => [p.kind, p.look, p.kind === "sky-tee" ? p.rise : p.t ?? p.side ?? p.count]));
+    const signature = JSON.stringify(layout.pieces.map((p) => [p.kind, p.look, p.kind === "sky-tee" ? p.rise : p.t ?? p.side ?? p.count ?? p.at.length]));
     assert.ok(!signatures.has(signature), `${where}: the same as another hole`);
     signatures.add(signature);
     for (const p of layout.pieces) kinds.add(p.kind);

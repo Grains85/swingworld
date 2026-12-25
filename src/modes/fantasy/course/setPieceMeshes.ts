@@ -108,6 +108,23 @@ function unitShape(look: PillarLook): THREE.BufferGeometry {
       leafB.translate(0, 0.2, 0);
       return merged([paint(stem, 0x4f8f2e, stripes(4, 0.85, 1.05)), paint(leafA, 0x5aa334), paint(leafB, 0x4c9230)]);
     }
+    case "mushroom": {
+      // the stem of a toadstool (its cap is its top)
+      const pts = [[1.25, 0], [0.95, 0.05], [0.72, 0.4], [0.78, 0.8], [0.6, 1]].map(([r, y]) => new THREE.Vector2(r, y));
+      return paint(new THREE.LatheGeometry(pts, 14), 0xf1ead8, stripes(7, 0.88, 1.04));
+    }
+    case "termite": {
+      // a spire of red earth, buttressed, its top worn round
+      const mound = new THREE.ConeGeometry(1, 1, 16, 8, true);
+      const pos = mound.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i) + 0.5;
+        const a = Math.atan2(pos.getZ(i), pos.getX(i));
+        const k = (1 + 0.22 * Math.sin(a * 5 + y * 4)) * (1 + 0.45 * Math.sin(Math.PI * Math.min(1, y * 1.15)));
+        pos.setXYZ(i, pos.getX(i) * k, y, pos.getZ(i) * k);
+      }
+      return paint(mound, 0xa5633a, (x, y, z) => 0.8 + 0.28 * Math.abs(Math.sin(x * 29 + y * 41 + z * 37)));
+    }
     case "pencil": {
       const body = new THREE.CylinderGeometry(1, 1, 0.84, 6);
       body.translate(0, 0.42, 0);
@@ -132,6 +149,23 @@ function topShape(look: PillarLook): THREE.BufferGeometry | null {
         return paint(g, [0x3f8a2e, 0x4a9a34, 0x367a2a, 0x56a83c, 0x418f30][i % 5], (_x, yy) => 0.72 + 0.34 * Math.min(1, Math.max(0, (yy - y + r) / (2 * r))));
       }),
     );
+  }
+  if (look === "mushroom") {
+    // the cap: red with pale warts, pale gills under it
+    const cap = new THREE.SphereGeometry(4.6, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    cap.scale(1, 0.62, 1);
+    const under = new THREE.CircleGeometry(4.6, 18);
+    under.rotateX(Math.PI / 2);
+    const parts: THREE.BufferGeometry[] = [paint(cap, 0xd8362b, (_x, y) => 0.82 + 0.2 * Math.min(1, y / 2.6)), paint(under, 0xf0e2c4)];
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4;
+      const r = 1.2 + (i % 3) * 1.25;
+      const wart = new THREE.SphereGeometry(0.42 + (i % 2) * 0.18, 7, 5);
+      wart.scale(1, 0.5, 1);
+      wart.translate(Math.cos(a) * r, 0.62 * Math.sqrt(Math.max(0, 4.6 * 4.6 - r * r)), Math.sin(a) * r);
+      parts.push(paint(wart, 0xfaf3e2));
+    }
+    return merged(parts);
   }
   if (look === "sunflower") {
     // the head, turned to the hole: a dark disc in a ring of petals
@@ -170,7 +204,7 @@ export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, lay
   for (const [look, list] of byLook) {
     const geo = unitShape(look);
     d.push(geo);
-    const inst = new THREE.InstancedMesh(geo, look === "anthill" || look === "pencil" ? flat : mat, list.length);
+    const inst = new THREE.InstancedMesh(geo, look === "anthill" || look === "pencil" || look === "termite" ? flat : mat, list.length);
     const top = topShape(look);
     const tops = top ? new THREE.InstancedMesh(top, flat, list.length) : null;
     if (top) d.push(top);
@@ -185,7 +219,7 @@ export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, lay
         // the cut face towards the line of play; a cloven trunk leans away from the cleft
         yaw = Math.atan2(-out * rz, out * rx);
         tilt = look === "split-tree" ? -0.13 : 0;
-      } else if (look === "giant-tree" || look === "pencil" || look === "sunflower") {
+      } else if (look === "giant-tree" || look === "pencil" || look === "sunflower" || look === "mushroom" || look === "termite") {
         yaw = p.dice * Math.PI * 2;
         tilt = look === "pencil" ? (p.dice - 0.5) * 0.24 : look === "sunflower" ? (p.dice - 0.5) * 0.08 : 0;
       }
@@ -205,7 +239,7 @@ export function buildSetPieceMeshes(parent: THREE.Group, field: CourseField, lay
           dummy.position.set(tx + Math.sin(toLine) * p.radius * 0.9, p.y + p.height * Math.cos(tilt), tz + Math.cos(toLine) * p.radius * 0.9);
           dummy.rotation.set(-0.22, toLine, 0, "YXZ");
         } else {
-          dummy.position.set(tx, p.y + p.height * Math.cos(tilt) * (look === "giant-tree" ? 0.82 : 0.9), tz);
+          dummy.position.set(tx, p.y + p.height * Math.cos(tilt) * (look === "giant-tree" ? 0.82 : look === "mushroom" ? 0.97 : 0.9), tz);
           dummy.rotation.set(0, yaw, 0);
         }
         dummy.scale.setScalar(p.radius);

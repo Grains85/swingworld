@@ -36,7 +36,9 @@ export type PillarLook =
   | "hoop" // a croquet hoop's leg
   | "board" // a board of a picket fence
   | "sunflower"
-  | "pencil";
+  | "pencil"
+  | "mushroom" // a toadstool the height of a house
+  | "termite"; // a termite mound: a spire of red earth
 
 export type SkyTeeLook = "tree-top" | "stump";
 
@@ -82,6 +84,16 @@ const HOOP: Common = { look: "hoop", radius: 0.9, height: 24 };
 const BOARD: Common = { look: "board", radius: 3.4, height: 36 };
 const SUNFLOWER: Common = { look: "sunflower", radius: 1.5, height: 46 };
 const PENCIL: Common = { look: "pencil", radius: 2.1, height: 38 };
+const MUSHROOM: Common = { look: "mushroom", radius: 3.2, height: 30 };
+const TERMITE: Common = { look: "termite", radius: 8, height: 27 };
+const colonnade = (c: Common, side: -1 | 1 | 0, every: number, beyond: number, from = 0.06, to = 0.97): SetPiece => ({ kind: "colonnade", from, to, side, every, beyond, ...c });
+const gate = (c: Common, t: number, gap: number, arch = false): SetPiece => ({ kind: "gate", t, gap, arch, ...c });
+const ring = (c: Common, count: number, beyond: number): SetPiece => ({ kind: "ring", count, beyond, ...c });
+const slalom = (c: Common, ...at: [number, number][]): SetPiece => ({ kind: "slalom", at, ...c });
+const wall = (c: Common, t: number, gap: number): SetPiece => ({ kind: "wall", t, gap, every: c.radius * 2.47, reach: 150, ...c });
+const skyTee = (rise: number, look: SkyTeeLook): SetPiece => ({ kind: "sky-tee", rise, look });
+const ZIG3: [number, number][] = [[0.34, -0.3], [0.5, 0.28], [0.66, -0.22]];
+const ZIG5: [number, number][] = [[0.25, 0.3], [0.38, -0.32], [0.5, 0.2], [0.62, -0.26], [0.74, 0.3]];
 
 /**
  * Each course's holes, by number. A hole not named here is played as its land and its layout make
@@ -117,6 +129,75 @@ export const HOLE_SET_PIECES: Partial<Record<CourseThemeId, Record<number, SetPi
   },
 };
 
+// The enchanted wood: trees whose tops are out of sight, a tree cloven by lightning to play through,
+// tees in the crowns, and toadstools the height of a house, alone, in avenues and in fairy rings.
+HOLE_SET_PIECES["magic-golf"] = {
+  1: [colonnade(GIANT_TREE, 0, 80, 34)],
+  2: [gate(SPLIT_TREE, 0.5, 34)],
+  3: [skyTee(34, "tree-top")],
+  4: [ring(MUSHROOM, 7, 16)],
+  5: [slalom(MUSHROOM, ...ZIG3)],
+  6: [colonnade(MUSHROOM, 1, 30, 14)],
+  7: [gate(SPLIT_TREE, 0.35, 34), gate(SPLIT_TREE, 0.68, 30)],
+  8: [skyTee(50, "tree-top")],
+  9: [colonnade(GIANT_TREE, -1, 66, 32), ring(MUSHROOM, 5, 14)],
+  10: [gate(MUSHROOM, 0.5, 30)],
+  11: [slalom(MUSHROOM, ...ZIG5)],
+  12: [colonnade(GIANT_TREE, 1, 70, 32), gate(SPLIT_TREE, 0.6, 32)],
+  13: [skyTee(22, "stump"), slalom(MUSHROOM, [0.45, 0.3], [0.62, -0.28])],
+  14: [colonnade(MUSHROOM, 0, 36, 12)],
+  15: [ring(MUSHROOM, 12, 24)],
+  16: [gate(SPLIT_TREE, 0.42, 34), gate(MUSHROOM, 0.75, 28)],
+  17: [skyTee(42, "tree-top"), colonnade(GIANT_TREE, 0, 88, 36, 0.2)],
+  18: [colonnade(GIANT_TREE, 0, 64, 34), gate(SPLIT_TREE, 0.8, 32), ring(MUSHROOM, 9, 18)],
+};
+
+// The jungle: forest giants, a tree cloven to play through, tees in the crowns, and termite mounds
+// of red earth, cut in two across the hole or standing in it.
+HOLE_SET_PIECES["dino-safari"] = {
+  1: [gate(ANTHILL, 0.5, 28)],
+  2: [colonnade(GIANT_TREE, -1, 66, 32)],
+  3: [skyTee(30, "tree-top")],
+  4: [gate(SPLIT_TREE, 0.5, 34)],
+  5: [slalom(TERMITE, ...ZIG3)],
+  6: [colonnade(GIANT_TREE, 0, 74, 34)],
+  7: [gate(ANTHILL, 0.34, 28), gate(ANTHILL, 0.66, 24)],
+  8: [skyTee(48, "tree-top")],
+  9: [ring(TERMITE, 6, 20)],
+  10: [gate(SPLIT_TREE, 0.36, 34), gate(SPLIT_TREE, 0.68, 30)],
+  11: [colonnade(GIANT_TREE, 1, 70, 32), gate(ANTHILL, 0.6, 26)],
+  12: [skyTee(20, "stump")],
+  13: [slalom(TERMITE, ...ZIG5)],
+  14: [colonnade(GIANT_TREE, 0, 90, 36), gate(SPLIT_TREE, 0.5, 34)],
+  15: [gate(ANTHILL, 0.3, 28), ring(TERMITE, 5, 18)],
+  16: [skyTee(38, "tree-top"), gate(SPLIT_TREE, 0.45, 36)],
+  17: [colonnade(GIANT_TREE, -1, 60, 30), slalom(TERMITE, [0.45, 0.3], [0.62, -0.28])],
+  18: [colonnade(GIANT_TREE, 0, 68, 34), gate(ANTHILL, 0.78, 26)],
+};
+
+// A garden under siege: sunflowers (they are the garden's own) round the greens, in avenues and
+// in the way, the picket fence with a board missing, croquet hoops, and the big trees at its edge.
+HOLE_SET_PIECES["pvz-golf"] = {
+  1: [ring(SUNFLOWER, 7, 16)],
+  2: [wall(BOARD, 0.5, 34)],
+  3: [slalom(SUNFLOWER, ...ZIG3)],
+  4: [colonnade(SUNFLOWER, 0, 28, 12, 0.12, 0.92)],
+  5: [gate(HOOP, 0.45, 30, true)],
+  6: [skyTee(18, "stump")],
+  7: [wall(BOARD, 0.35, 30), ring(SUNFLOWER, 5, 14)],
+  8: [colonnade(GIANT_TREE, 1, 66, 32)],
+  9: [gate(HOOP, 0.35, 30, true), gate(HOOP, 0.65, 26, true)],
+  10: [slalom(SUNFLOWER, ...ZIG5)],
+  11: [wall(BOARD, 0.62, 28)],
+  12: [skyTee(26, "stump"), gate(HOOP, 0.6, 28, true)],
+  13: [colonnade(SUNFLOWER, -1, 22, 12)],
+  14: [ring(SUNFLOWER, 11, 22)],
+  15: [gate(SPLIT_TREE, 0.5, 34)],
+  16: [wall(BOARD, 0.3, 36), wall(BOARD, 0.7, 30)],
+  17: [colonnade(GIANT_TREE, -1, 62, 32), slalom(SUNFLOWER, [0.45, 0.3], [0.62, -0.28])],
+  18: [colonnade(SUNFLOWER, 0, 34, 12), gate(HOOP, 0.82, 28, true), ring(SUNFLOWER, 9, 18)],
+};
+
 export function setPiecesOf(theme: CourseThemeId, holeNumber: number): SetPiece[] {
   return HOLE_SET_PIECES[theme]?.[holeNumber] ?? [];
 }
@@ -129,7 +210,7 @@ export function teeRiseOf(theme: CourseThemeId, holeNumber: number): number {
 
 /** How much of a pillar's drawn radius is solid to a ball (an anthill is a cone: narrower than its foot). */
 function solidShare(look: PillarLook): number {
-  return look === "anthill" ? 0.6 : 1;
+  return look === "anthill" || look === "termite" ? 0.6 : 1;
 }
 
 function hash(a: number, b: number): number {
@@ -253,7 +334,7 @@ function makeLayout(field: CourseField): SetPieceLayout {
   }
   for (const p of layout.pillars) {
     const solid = p.radius * solidShare(p.look);
-    layout.obstacles.push({ x: p.x, z: p.z, height: p.height * (p.look === "anthill" ? 0.62 : 1), crownRadius: solid, conifer: false, trunkRadius: solid });
+    layout.obstacles.push({ x: p.x, z: p.z, height: p.height * (p.look === "anthill" || p.look === "termite" ? 0.62 : 1), crownRadius: solid, conifer: false, trunkRadius: solid });
   }
   return layout;
 }

@@ -19,6 +19,7 @@ import type { CourseField } from "./courseTerrain";
 import type { CourseThemeId } from "./courseTypes";
 import type { GroundMetrics } from "./realistic/groundData";
 import type { TreeObstacleSpec } from "./treeObstacles";
+import { placeSetPieces } from "./holeSetPieces";
 
 export type TreeKind = "oak" | "maple" | "birch" | "spruce" | "palm" | "spire" | "candy";
 export type ShrubKind = "shrub" | "bush";
@@ -421,6 +422,7 @@ function makePlan(field: CourseField): TreePlan {
   const rnd = mulberry(seed);
   const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
   const links = profile.flora === "links";
+  const pillars = placeSetPieces(field).pillars;
 
   // ---- the ground: how much rough there is, and the spots a hole is played along ----
   const played: [number, number][] = [[teeX, teeZ]];
@@ -487,6 +489,8 @@ function makePlan(field: CourseField): TreePlan {
     if (!links && cl.dist < hole.fairwayWidth * 0.5 + 2.4) return 0;
     if (gate && !woodAllowed(x, z, field, profile.closed, cl)) return 0;
     if (field.sampleHeight(x, z) < field.waterLevel + 0.22) return 0;
+    // (nothing grows in a set piece: a trunk like a tower, a toadstool, a fence)
+    for (const p of pillars) if (Math.hypot(p.x - x, p.z - z) < p.radius + 3) return 0;
     field.surfaceMetrics(x, z, m);
     if (m.greenNorm < 1.28 || m.bunkerNorm < 1.2) return 0;
     const green = (m.greenNorm - 1) * hole.greenRadius - 2.5;
