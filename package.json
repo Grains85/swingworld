@@ -14,6 +14,7 @@
     "preview": "vite preview",
     "test:flow": "node --experimental-strip-types server/flowTest.mjs && node --experimental-strip-types server/menuTest.mjs",
     "test:players": "node --experimental-strip-types server/playersTest.mjs && node --experimental-strip-types server/voiceTest.mjs && node --experimental-strip-types server/specialBallsTest.mjs && node --experimental-strip-types server/treeObstaclesTest.mjs && node --experimental-strip-types server/targetGamesTest.mjs && node --experimental-strip-types server/golfFormatsTest.mjs && node --experimental-strip-types server/collectionTest.mjs && node --experimental-strip-types server/footballCupTest.mjs",
+    "test:bubbles": "node --experimental-strip-types server/bubbleShooterTest.mjs",
     "voice": "node --experimental-strip-types scripts/voice/generate.mjs"
   },
   "dependencies": {

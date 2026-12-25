@@ -21,7 +21,7 @@ export const GROUP_EN: Record<string, LocalizedMeta> = {
   },
   sports: {
     name: "Sports",
-    tagline: "Football, bandy, ice hockey, bowling, darts and Duck Hunt — six sports, one club",
+    tagline: "Football, bandy, ice hockey, bowling, darts, Duck Hunt and Bubble Shooter — seven games, one club",
   },
   "garden-modes": { name: "Garden Warfare", tagline: "Choose action, classic 3D defence or the board game" },
   "robot-zombie": {
@@ -167,6 +167,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     tagline: "18 sunny Swedish horse-farm holes — trotting horses, red timber stables, riding hurdles & golden apples!",
   },
   "duck-hunt": { name: "Duck Hunt", tagline: "Launch homing missiles over the lake. Direct hits double your base score!" },
+  "bubble-shooter": {
+    name: "Bubble Shooter",
+    tagline: "Hit the ball up the ramp and burst the bubbles under the northern lights — three of a colour pop, and everything hanging from them falls!",
+  },
   dart: {
     name: "Dart",
     tagline: "Competition dartboard in 501, 301, and free practice — razor-sharp precision on the big screen",

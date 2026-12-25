@@ -494,6 +494,30 @@ export class GameAudio {
     }
   }
 
+  /** One bubble bursting: a wet little pop, higher the further into a chain it comes (step 0, 1, 2 ...). */
+  bubblePop(step = 0): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("bubblePop", 18, 95)) return;
+    const now = ctx.currentTime;
+    const semis = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+    const note = semis[Math.max(0, Math.min(semis.length - 1, Math.round(step)))];
+    const f = this.jitter(392 * Math.pow(2, note / 12), 0.012);
+    const pan = this.microPan(0.3);
+    this.playOsc(ctx, { type: "sine", start: now, dur: 0.11, freqStart: f, freqEnd: f * 2.05, gain: 0.085, attack: 0.003, pan, reverb: 0.3 });
+    this.playOsc(ctx, { type: "triangle", start: now + 0.012, dur: 0.07, freqStart: f * 2, freqEnd: f * 3, gain: 0.03, attack: 0.002, pan, reverb: 0.34 });
+    this.playNoise(ctx, { buffer: "white", start: now, dur: 0.022, gain: 0.05, filterType: "bandpass", freqStart: 2600 + note * 90, freqEnd: 1400, q: 1.2, attack: 0.0008, pan, reverb: 0.2 });
+  }
+
+  /** A bubble sticking to the others without bursting: a soft, low knock. */
+  bubbleStick(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("bubbleStick", 60, 95)) return;
+    const now = ctx.currentTime;
+    const pan = this.microPan(0.15);
+    this.playOsc(ctx, { type: "sine", start: now, dur: 0.12, freqStart: this.jitter(250, 0.04), freqEnd: 150, gain: 0.11, attack: 0.002, pan, reverb: 0.22 });
+    this.playNoise(ctx, { buffer: "white", start: now, dur: 0.03, gain: 0.035, filterType: "lowpass", freqStart: 1500, freqEnd: 500, attack: 0.001, pan, reverb: 0.18 });
+  }
+
   sparkle(): void {
     const ctx = this.ready();
     if (!ctx || !this.canTrigger("sparkle", 65, 95)) return;

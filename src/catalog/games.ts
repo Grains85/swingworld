@@ -336,6 +336,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/duck-hunt.webp",
     mode: "duck-hunt",
   },
+  "bubble-shooter": {
+    id: "bubble-shooter",
+    name: "Bubble Shooter",
+    tagline: "Slå bollen uppför rampen och spräck bubblorna under norrskenet — tre i samma färg smäller, och allt som hängde i dem rasar!",
+    group: "sports",
+    status: "active",
+    preview: "/assets/menu/bubble-shooter.webp",
+    mode: "bubble-shooter",
+  },
   dart: {
     id: "dart",
     name: "Dart",

@@ -21,6 +21,7 @@ import { TrainMode, type TrainStats } from "./train/TrainMode";
 import { RailShooterMode } from "./train/RailShooterMode";
 import { ZombieTrainMode } from "./train/ZombieTrainMode";
 import { DuckHuntMode } from "./arena/DuckHuntMode";
+import { BubbleShooterMode } from "./arena/BubbleShooterMode";
 import { DartMode } from "./dart/DartMode";
 import { TargetGameMode } from "./arena/TargetGameMode";
 import { MagicGolfMode } from "./fantasy/MagicGolfMode";
@@ -245,6 +246,7 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     mode: new GalekinMinecraftMode(ctx.audio, ctx),
   }),
   "duck-hunt": (ctx) => ({ theme: "arena", mode: new DuckHuntMode(ctx) }),
+  "bubble-shooter": (ctx) => ({ theme: "arena", mode: new BubbleShooterMode(ctx) }),
   bullseye: (ctx) => ({ theme: "arena", mode: new TargetGameMode(ctx, "bullseye") }),
   "tre-i-rad": (ctx) => ({ theme: "arena", mode: new TargetGameMode(ctx, "tre-i-rad") }),
   dart: (ctx) => ({
