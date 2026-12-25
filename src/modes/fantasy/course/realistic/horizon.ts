@@ -163,7 +163,10 @@ export function buildRealisticHorizon(
   // ridge. (Broad hills with a smooth skyline: no tree can be told at that distance.)
   // (Part of its colour is the air's own and does not come from the sun: lit by a golden evening
   //  sun alone the far hills stood pale beige, as dunes.)
-  const farMat = isForest
+  // (Only where the course asks for it: behind most courses stands painted far scenery of their own,
+  //  and this line of hills drew a grey band across the foot of a painted castle. With no biome given, as before.)
+  const farHills = horizonCfg ? horizonCfg.farHills === true : true;
+  const farMat = isForest && farHills
     ? new THREE.MeshStandardMaterial({ color: new THREE.Color(0.03, 0.048, 0.072), emissive: new THREE.Color(0.04, 0.064, 0.096), roughness: 1, metalness: 0 })
     : null;
   if (farMat) layers.push({ r0: 900, r1: 1650, hMin: 90 * hScale, hMax: 210 * hScale, freq: 1.5, tree: 0, far: true });

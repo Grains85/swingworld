@@ -87,6 +87,12 @@ export type RealisticBiomeProfile = {
     colorB: [number, number, number];
     /** Optional distant ocean plane color (for ocean-bay horizons like Pebble Beach & Pirate Island). */
     oceanColor?: [number, number, number];
+    /**
+     * A third line of hills a mile off behind the wooded ridges, pale with the air in front of it. Only
+     * where the course's painted far scenery does not rise above the ridges itself: in front of a painted
+     * castle or house it stood as a grey band across its foot.
+     */
+    farHills?: boolean;
   };
 };
 
@@ -155,6 +161,10 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
     foliage: {
       ...PARKLAND_BASE.foliage,
       treeDensity: 1.0,
+    },
+    horizon: {
+      ...PARKLAND_BASE.horizon,
+      farHills: true,
     },
   },
 
