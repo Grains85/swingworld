@@ -68,7 +68,7 @@ const HUD_STYLE = [
   ".d2-banner.show{opacity:1;transform:translate(-50%,-50%) scale(1);}",
   ".d2-banner.clear{color:#74f29e;border-color:rgba(116,242,158,0.55);}",
   ".d2-banner.miss{color:#ff9b6a;border-color:rgba(255,155,106,0.45);font-size:18px;}",
-  ".d2-bottom{position:absolute;left:24px;bottom:20px;display:flex;justify-content:flex-start;align-items:flex-end;gap:12px;}",
+  ".d2-bottom{position:absolute;left:16px;bottom:108px;display:flex;justify-content:flex-start;align-items:flex-end;gap:12px;}",
   ".d2-stats{display:flex;gap:12px;background:rgba(14,18,24,0.78);border:1px solid rgba(235,198,128,0.28);border-radius:6px;padding:9px 16px;backdrop-filter:blur(6px);}",
   ".d2-stat{display:flex;flex-direction:column;min-width:74px;}",
   ".d2-stat-lbl{font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#b8ad99;}",

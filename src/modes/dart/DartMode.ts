@@ -77,7 +77,8 @@ const HUD_STYLE = [
   ".dt-callout.gold{border-color:#f6d687;color:#fef0bd;background:rgba(26,20,10,0.94);}",
   ".dt-callout.bust{border-color:#f87171;color:#ffd6d6;background:rgba(38,12,14,0.94);}",
   ".dt-callout.checkout{border-color:#34d399;color:#b8f7dc;background:rgba(10,34,24,0.95);}",
-  ".dt-footer-hint{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:rgba(10,12,16,0.72);border:1px solid rgba(255,255,255,0.1);font-weight:600;font-size:13px;line-height:1;color:rgba(245,241,232,0.68);letter-spacing:0.02em;backdrop-filter:blur(10px);white-space:nowrap;}",
+  ".dt-footer-hint{position:fixed;bottom:60px;left:50%;transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:rgba(10,12,16,0.72);border:1px solid rgba(255,255,255,0.1);font-weight:600;font-size:13px;line-height:1;color:rgba(245,241,232,0.68);letter-spacing:0.02em;backdrop-filter:blur(10px);white-space:nowrap;}",
+  "@media (max-width: 1440px){.dt-footer-hint{bottom:44px;}}",
 ].join("\n");
 
 function formatCallout(hit: DartHit): string {

@@ -152,7 +152,7 @@ export class LostTempleHud {
     const minimapWrap = document.createElement("div");
     minimapWrap.addEventListener("pointerdown", (e) => e.stopPropagation());
     minimapWrap.style.cssText =
-      "position:absolute;bottom:118px;left:16px;display:flex;flex-direction:column;gap:6px;" +
+      "position:absolute;bottom:138px;left:16px;display:flex;flex-direction:column;gap:6px;" +
       "background:linear-gradient(180deg,rgba(30,43,62,0.96),rgba(10,16,28,0.98));" +
       "border:2px solid #64748b;outline:1px solid rgba(56,189,248,0.52);border-radius:7px;padding:8px;" +
       "box-shadow:inset 0 1px 0 rgba(226,232,240,0.28),0 12px 32px rgba(0,0,0,0.72);pointer-events:auto;";

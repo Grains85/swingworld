@@ -110,9 +110,15 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
   backdrop-filter: blur(6px);
   border-radius: 999px;
 }
-@media (max-width: 1380px) {
-  .topbar { bottom: 64px; gap: 6px; }
-  .controls { bottom: 12px; }
+[data-mode="lost-temple"] .topbar {
+  bottom: 88px;
+}
+@media (max-width: 1440px) {
+  .topbar { bottom: 52px; left: 12px; gap: 5px; }
+  .topbar > button { padding: 5px 10px; font-size: 0.78rem; }
+  .controls { bottom: 8px; gap: 4px; flex-wrap: nowrap; max-width: calc(100% - 16px); }
+  .controls button, .controls span { font-size: 0.72rem; padding: 4px 8px; white-space: nowrap; }
+  [data-mode="lost-temple"] .topbar { bottom: 86px; }
 }
 
 .choices {
@@ -798,9 +804,11 @@ body.fantasy-active .sim-status {
 [data-mode="robotfaltet"] .hint,
 [data-mode="zombietaget"] .hint,
 [data-mode="tradgardskriget"] .hint,
+[data-mode="garden-3d"] .hint,
 [data-theme=train][data-dev="1"][data-mode="robotfaltet"] .hint,
 [data-theme=train][data-dev="1"][data-mode="zombietaget"] .hint,
-[data-theme=train][data-dev="1"][data-mode="tradgardskriget"] .hint { top: 20px; bottom: auto; }
+[data-theme=train][data-dev="1"][data-mode="tradgardskriget"] .hint,
+[data-theme=train][data-dev="1"][data-mode="garden-3d"] .hint { top: 20px; bottom: auto; }
 [data-theme=train] .hint:empty { display:none }
 [data-theme=train][data-dev="1"] .train-panel { top:62px }
 [data-theme=train][data-dev="1"] .hint { bottom:92px }
@@ -3441,13 +3449,22 @@ body[data-profile="adult"] .gsp-detail-hero img {
 .bub-sub { font-size: calc(var(--u) * 0.34); font-weight: 700; color: rgba(225, 238, 255, 0.86); letter-spacing: 0.02em; }
 .bub-again { font-size: calc(var(--u) * 0.4); font-weight: 800; color: #ffd98a; animation: bub-low 1.3s ease-in-out infinite; }
 [data-theme="arena"][data-mode="bubble-shooter"] .hint {
-  left: 68%; top: auto; bottom: 18px;
+  left: 68%; top: auto; bottom: 62px;
   max-width: 30vw; width: max-content;
   font-size: clamp(12px, 1.15vw, 20px);
   padding: 8px 18px;
   pointer-events: none;
 }
 [data-theme="arena"][data-mode="bubble-shooter"] .hint:empty { display: none; }
+/* 1280-wide: the raised hint landed on the POÄNG panel, so park it in the right margin under the mode card */
+@media (max-width: 1440px) {
+  [data-theme="arena"][data-mode="bubble-shooter"] .hint {
+    left: 12px; right: auto; transform: none;
+    top: 64px; bottom: auto;
+    max-width: 210px; width: max-content;
+    white-space: normal; text-align: center; line-height: 1.25;
+  }
+}
 /* the swing card and the reward banner stand clear of the launcher and the board */
 body:has([data-mode="bubble-shooter"]) .sw-card { left: auto; right: 16px; bottom: 66px; transform: translateY(10px); }
 body:has([data-mode="bubble-shooter"]) .sw-card.show { transform: none; }
