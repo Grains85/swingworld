@@ -1,3 +1,4 @@
+import { terrainLayersPending } from "../modes/fantasy/course/realistic/terrainTextures";
 import * as THREE from "three";
 import type { PlayableModeId } from "../catalog/types";
 import { WORLD_CATALOG } from "../catalog/world";
@@ -203,6 +204,7 @@ export class Game {
         getDiagnostics: () => this.getDiagnostics(),
         getMode: () => this.mode,
         enterMode: (id: ModeId) => this.enter(id),
+        launch: (id: ModeId) => this.launch(id),
         enterWorld: () => this.enterWorld(),
         restart: () => this.restartMode(),
         emitShot: (shot: Omit<ShotEvent, "at">) => this.bus.emitShot(shot),
@@ -678,7 +680,7 @@ export class Game {
     const pick = this.navigator.onChoice(clamped);
     const side: "left" | "right" = clamped < view.choices.length / 2 ? "left" : "right";
     // A golf course goes straight to its loading page: no moment back in the list of courses first.
-    if (pick.type === "game" && pick.game.group === "fantasy-golf" && this.overlay.courseLoadingShown === false) {
+    if (pick.type === "game" && this.isHeavy(pick.game) && this.overlay.courseLoadingShown === false) {
       this.audio.choose();
       this.startRegisteredGame(pick.game.id);
       return;
@@ -812,11 +814,16 @@ export class Game {
     this.enterWorld();
   }
 
-  /** Start a game: a golf course behind its loading page, anything else at once. */
+  /** Games built as heavily as a golf course: the photoreal ground, trees and sky. They start behind the loading page too. */
+  private isHeavy(def: { id: string; group: string } | undefined): boolean {
+    return def !== undefined && (def.group === "fantasy-golf" || def.id === "bullseye");
+  }
+
+  /** Start a game: a golf course (or a game as heavy as one) behind its loading page, anything else at once. */
   private launch(mode: ModeId): void {
     const def = WORLD_CATALOG.games[mode];
     // (the page must really be there to show: a headless run has none, and starts the course directly)
-    if (def && def.group === "fantasy-golf" && this.overlay.courseLoadingShown === false) this.loadCourse(mode, localizeGame(def).name, def.id);
+    if (def && this.isHeavy(def) && this.overlay.courseLoadingShown === false) this.loadCourse(mode, localizeGame(def).name, def.id);
     else this.enter(mode);
   }
 
@@ -829,7 +836,7 @@ export class Game {
     this.overlay.showCourseLoading({
       title: name,
       art: getCardArtUrl(id),
-      kicker: L("LADDAR BANAN", "LOADING THE COURSE"),
+      kicker: id === "bullseye" ? L("LADDAR SPELET", "LOADING THE GAME") : L("LADDAR BANAN", "LOADING THE COURSE"),
       step: L("Bygger banan …", "Building the course …"),
       progress: 0.08,
     });
@@ -841,7 +848,7 @@ export class Game {
       // the course itself, then its first hole — the page says which, between the two
       this.building = true;
       this.enter(mode, false);
-      this.overlay.setCourseLoading(0.34, L("Lägger ut första hålet …", "Laying out the first hole …"));
+      this.overlay.setCourseLoading(0.34, id === "bullseye" ? L("Målar tavlan …", "Painting the target …") : L("Lägger ut första hålet …", "Laying out the first hole …"));
       window.setTimeout(() => {
         if (token !== this.loadToken) return;
         this.mode?.start();
@@ -854,15 +861,16 @@ export class Game {
   }
 
   /** One frame of the course drawn under the loading page; the page goes when the frames have settled and nothing is still coming in. */
-  private warmFrame(frameMs: number): void {
+  private warmFrame(frameMs: number, more: boolean): void {
     const w = this.warm;
     if (!w) return;
     w.frames += 1;
     w.calm = frameMs < 45 ? w.calm + 1 : 0;
     const waited = performance.now() - w.since;
-    this.overlay.setCourseLoading(0.6 + 0.4 * Math.min(1, Math.max(w.frames / 12, waited / 5000)));
-    const settled = w.frames >= 8 && w.calm >= 5 && !this.assetsLoading;
-    if (settled || waited > 5000) {
+    this.overlay.setCourseLoading(0.6 + 0.4 * Math.min(1, Math.max(this.mode?.warmUp ? 0 : w.frames / 12, waited / 5000)));
+    const settled = w.frames >= 8 && w.calm >= 5 && !this.assetsLoading && terrainLayersPending() === 0 && !more;
+    // (a game that warms itself up is given the time it takes, within reason)
+    if (settled || waited > (this.mode?.warmUp ? 20000 : 5000)) {
       this.warm = null;
       this.overlay.hideCourseLoading();
     }
@@ -974,9 +982,10 @@ export class Game {
         : { ready: false, shot: false };
     this.bus.setGates(gates.ready, gates.shot);
     this.input.update(dt);
+    const more = this.warm && !this.assetsLoading && terrainLayersPending() === 0 ? (this.mode.warmUp?.() ?? false) : false;
     this.mode.update(dt);
     this.mode.render(this.renderer);
-    if (this.warm) this.warmFrame(performance.now() - began); // (how long this frame took to make)
+    if (this.warm) this.warmFrame(performance.now() - began, more); // (how long this frame took to make)
   };
 
   private resize = (): void => {

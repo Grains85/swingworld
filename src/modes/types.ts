@@ -75,6 +75,12 @@ export interface GameMode {
    * `landAt`, and the game plays the ball so that it ends up there (physics/clickShot.ts).
    */
   clickTarget?(event: PointerEvent): { x: number; y: number; z: number } | null;
+  /**
+   * For a game started behind the loading page: called before each frame drawn under it, once the files
+   * are in. The game shows the next of what it will show later (so that nothing is compiled or sent to
+   * the graphics card in the middle of play) and says whether there is more to come.
+   */
+  warmUp?(): boolean;
   restart(): void;
   dispose(): void;
   gates(): { ready: boolean; shot: boolean };

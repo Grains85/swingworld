@@ -10,13 +10,15 @@
 // blades, the mowing stripes and the shadows show through it.
 // ============================================================================
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildRealisticBunkerLips } from "../fantasy/course/realistic/bunkerLips";
 import { getRealisticBiomeProfile, type RealisticBiomeProfile } from "../fantasy/course/realistic/biomeProfiles";
 import { populateRealisticForest, type TreePlacementLike } from "../fantasy/course/realistic/courseForest";
 import { buildGroundData, type GroundMetrics } from "../fantasy/course/realistic/groundData";
 import { buildRealisticTerrainApron } from "../fantasy/course/realistic/terrainApron";
 import { createRealisticTerrainMaterial } from "../fantasy/course/realistic/terrainMaterial";
-import { buildRealisticWater } from "../fantasy/course/realistic/water";
+import { realisticPrePasses } from "../fantasy/course/realistic/renderPipeline";
+import { buildRealisticWater, REALISTIC_NO_REFLECT_LAYER } from "../fantasy/course/realistic/water";
 import type { CourseThemeId } from "../fantasy/course/courseTypes";
 import { BULLSEYE_POINTS, BULLSEYE_RINGS, bullseyeDrop, bullseyeScale } from "./targetGames";
 
@@ -210,7 +212,7 @@ function paintable(material: THREE.MeshStandardMaterial, uniforms: PaintUniforms
           // the paint sits on the blades: thinner where the sward is open, and the turf's own light
           // and dark (blades, tussocks, the mower's stripes) goes on through it
           float sward = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / max(dot(uFairwayColor, vec3(0.3, 0.59, 0.11)), 0.01);
-          cover *= 0.93 - 0.2 * smoothstep(0.5, 0.78, nMid) * (0.35 + 0.65 * nHi) - 0.08 * smoothstep(0.5, 0.72, nLow);
+          cover *= 0.93 - 0.1 * smoothstep(0.5, 0.78, nMid) * (0.35 + 0.65 * nHi) - 0.04 * smoothstep(0.5, 0.72, nLow);
           vec3 paint = pt.rgb * clamp(0.3 + 0.62 * sward, 0.4, 1.2) * 0.72;
           diffuseColor.rgb = mix(diffuseColor.rgb, paint, cover);
           terrTurf *= 1.0 - 0.8 * cover;
@@ -231,26 +233,31 @@ function paintable(material: THREE.MeshStandardMaterial, uniforms: PaintUniforms
 // Things standing on the range
 // ---------------------------------------------------------------------------
 
-/** A distance board of cream enamel on two oak posts. */
-function boardFace(text: string): THREE.CanvasTexture | null {
+const BOARDS = [50, 100, 150, 200, 250] as const;
+
+/** The faces of all the distance boards under one another in one picture: cream figures on green enamel. */
+function boardFaces(): THREE.CanvasTexture | null {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = 512;
-  canvas.height = 288;
+  canvas.height = 288 * BOARDS.length;
   const c = canvas.getContext("2d");
   if (!c) return null;
   c.fillStyle = "#17402b";
-  c.fillRect(0, 0, 512, 288);
-  c.strokeStyle = "#e9e2cc";
-  c.lineWidth = 9;
-  c.beginPath();
-  c.roundRect(20, 20, 472, 248, 22);
-  c.stroke();
-  c.fillStyle = "#f4efdf";
-  c.font = "800 190px 'Avenir Next', 'Helvetica Neue', Arial, sans-serif";
+  c.fillRect(0, 0, canvas.width, canvas.height);
   c.textAlign = "center";
   c.textBaseline = "middle";
-  c.fillText(text, 256, 154);
+  BOARDS.forEach((dist, i) => {
+    const top = i * 288;
+    c.strokeStyle = "#e9e2cc";
+    c.lineWidth = 9;
+    c.beginPath();
+    c.roundRect(20, top + 20, 472, 248, 22);
+    c.stroke();
+    c.fillStyle = "#f4efdf";
+    c.font = "800 190px 'Avenir Next', 'Helvetica Neue', Arial, sans-serif";
+    c.fillText(String(dist), 256, top + 154);
+  });
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
@@ -283,6 +290,8 @@ export type BullseyeRange = {
   readonly group: THREE.Group;
   /** Puts the target `targetM` out and the flag in the middle of it; null puts it away. */
   setTarget(targetM: number | null): void;
+  /** The woods are not all in yet (their models are loaded, and the far trees' pictures made, after the start). */
+  growing(): boolean;
   /** The top of the flagstick (m over the tee's level). */
   readonly flagTop: THREE.Vector3;
   update(t: number): void;
@@ -299,6 +308,7 @@ function bareRange(): BullseyeRange {
     group: new THREE.Group(),
     flagTop,
     setTarget: (targetM) => void (targetM !== null && flagTop.set(0, bullseyeGround(0, -targetM) + STICK_M, -targetM)),
+    growing: () => false,
     update: () => undefined,
     dispose: () => undefined,
   };
@@ -372,10 +382,41 @@ export function buildBullseyeRange(): BullseyeRange {
   group.add(lips.mesh);
   disposables.push(lipMaterial, lips);
 
+  const passesBefore = new Set(realisticPrePasses);
   const water = buildRealisticWater(ground, POND.rx * 3, POND.rz * 3, POND.x, POND.z, [0.018, 0.07, 0.085], 0.06);
   group.add(water.mesh);
   disposables.push(water);
   updaters.push((t) => water.update(t));
+  // The mirror image costs a third of a frame: the whole valley drawn once more. It is made only when
+  // the pond is in the picture, and while the camera stands still (all the time one spends on the tee)
+  // only every now and then, for the wind in the trees.
+  const mirror = [...realisticPrePasses].find((pass) => !passesBefore.has(pass));
+  if (mirror) {
+    const eye = new THREE.Matrix4();
+    const seen = new THREE.Matrix4();
+    const view = new THREE.Frustum();
+    const pondBall = new THREE.Sphere(new THREE.Vector3(POND.x, POND_LEVEL, POND.z), Math.max(POND.rx, POND.rz) * 1.25);
+    let still = 0;
+    let away = true;
+    const sparing: typeof mirror = (renderer, scene, camera) => {
+      eye.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      if (!view.setFromProjectionMatrix(eye).intersectsSphere(pondBall)) {
+        away = true;
+        return;
+      }
+      let moved = 0;
+      for (let i = 0; i < 16; i++) moved = Math.max(moved, Math.abs(eye.elements[i] - seen.elements[i]));
+      seen.copy(eye);
+      still = moved > 2e-3 ? 0 : still + 1;
+      if (still < 8 || still % 5 === 0) mirror(renderer, scene, camera);
+      // (it draws every second time it is asked: a pond that has just come into view is not shown with an old picture)
+      if (away) mirror(renderer, scene, camera);
+      away = false;
+    };
+    realisticPrePasses.delete(mirror);
+    realisticPrePasses.add(sparing);
+    disposables.push({ dispose: () => realisticPrePasses.delete(sparing) });
+  }
 
   // ---- the woods: up both sides of the valley and round its far end, in stands with clearings between ----
   let s = SEED;
@@ -398,37 +439,39 @@ export function buildBullseyeRange(): BullseyeRange {
   }
   populateRealisticForest(group, trees, ground, { autumn: false, seed: SEED, teePos: [0, 0], biome }, disposables, updaters);
 
-  // ---- distance boards down both sides ----
+  // ---- distance boards down both sides: posts, boards and faces are one mesh each (they were eight draws a board, in every shadow map too) ----
   const oak = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.2, 0.125, 0.07), roughness: 0.84 });
   const enamel = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.012, 0.05, 0.026), roughness: 0.45 });
-  disposables.push(oak, enamel);
-  for (let dist = 50; dist <= 250; dist += 50) {
-    const map = boardFace(String(dist));
-    const face = new THREE.MeshStandardMaterial({ color: map ? 0xffffff : 0x17402b, map, roughness: 0.42 });
+  const figures = boardFaces();
+  const face = new THREE.MeshStandardMaterial({ color: figures ? 0xffffff : 0x17402b, map: figures, roughness: 0.42 });
+  disposables.push(oak, enamel, face);
+  if (figures) disposables.push(figures);
+  const parts: { posts: THREE.BufferGeometry[]; boards: THREE.BufferGeometry[]; faces: THREE.BufferGeometry[] } = { posts: [], boards: [], faces: [] };
+  const spot = new THREE.Matrix4();
+  BOARDS.forEach((dist, i) => {
     const k = 1 + dist / 170;
-    const boardGeo = new THREE.BoxGeometry(2.5 * k, 1.4 * k, 0.1);
-    const postGeo = new THREE.BoxGeometry(0.13 * k, 2.5 * k, 0.13 * k);
-    disposables.push(face, boardGeo, postGeo);
-    if (map) disposables.push(map);
     // (clear of the rings of a target set at that distance; on the left the trophy board stands at 50 m)
     const side = BULLSEYE_RINGS[BULLSEYE_RINGS.length - 1] * bullseyeScale(dist) + 6;
     for (const sx of dist === 50 ? [1] : [-1, 1]) {
-      const sign = new THREE.Group();
       const x = sx * side;
-      sign.position.set(x, bullseyeGround(x, -dist), -dist);
-      sign.rotation.y = Math.atan2(-x, dist) * 0.8;
-      const board = new THREE.Mesh(boardGeo, [enamel, enamel, enamel, enamel, face, enamel]);
-      board.position.set(0, 1.75 * k, 0.08 * k);
-      board.castShadow = true;
-      sign.add(board);
-      for (const px of [-0.85, 0.85]) {
-        const post = new THREE.Mesh(postGeo, oak);
-        post.position.set(px * k, 1.1 * k, -0.03 * k);
-        post.castShadow = true;
-        sign.add(post);
-      }
-      group.add(sign);
+      spot.makeRotationY(Math.atan2(-x, dist) * 0.8).setPosition(x, bullseyeGround(x, -dist), -dist);
+      parts.boards.push(new THREE.BoxGeometry(2.5 * k, 1.4 * k, 0.1).translate(0, 1.75 * k, 0.08 * k).applyMatrix4(spot));
+      const front = new THREE.PlaneGeometry(2.5 * k, 1.4 * k).translate(0, 1.75 * k, 0.08 * k + 0.056);
+      const uv = front.attributes.uv as THREE.BufferAttribute;
+      for (let n = 0; n < uv.count; n++) uv.setY(n, (BOARDS.length - 1 - i + uv.getY(n)) / BOARDS.length);
+      parts.faces.push(front.applyMatrix4(spot));
+      for (const px of [-0.85, 0.85]) parts.posts.push(new THREE.BoxGeometry(0.13 * k, 2.5 * k, 0.13 * k).translate(px * k, 1.1 * k, -0.03 * k).applyMatrix4(spot));
     }
+  });
+  for (const [pieces, material, casts] of [[parts.posts, oak, true], [parts.boards, enamel, true], [parts.faces, face, false]] as const) {
+    const whole = mergeGeometries(pieces);
+    for (const piece of pieces) piece.dispose();
+    const mesh = new THREE.Mesh(whole, material);
+    mesh.castShadow = casts;
+    mesh.receiveShadow = true;
+    mesh.layers.set(REALISTIC_NO_REFLECT_LAYER);
+    group.add(mesh);
+    disposables.push(whole);
   }
 
   // ---- the tee's markers: turned oak balls, painted white ----
@@ -470,10 +513,11 @@ export function buildBullseyeRange(): BullseyeRange {
 
   // The far trees are pictures on cards, made once the first frame is about to be drawn. This range is
   // seen from high up with the sun behind the player, and there the cards' gloss turned whole woods silver: matt here.
+  const FAR_TREE_KINDS = 5; // oak, maple, birch and two spruces
+  const woods = group.getObjectByName("realistic-forest") ?? group;
   const matted = new Set<THREE.Material>();
-  let looks = 0;
   const mattFarTrees = (): void => {
-    group.traverse((o) => {
+    woods.children.forEach((o) => {
       if (!(o instanceof THREE.Mesh) || !o.name.endsWith("_impostor")) return;
       const material = o.material as THREE.MeshStandardMaterial;
       if (matted.has(material)) return;
@@ -496,6 +540,7 @@ export function buildBullseyeRange(): BullseyeRange {
   return {
     group,
     flagTop,
+    growing: () => matted.size < FAR_TREE_KINDS,
     setTarget(targetM) {
       flag.visible = targetM !== null;
       if (targetM === null) {
@@ -511,7 +556,8 @@ export function buildBullseyeRange(): BullseyeRange {
     },
     update(t) {
       for (const u of updaters) u(t);
-      if (looks++ < 1200 && looks % 5 === 1) mattFarTrees();
+      // (before each is first drawn: its shader is then made once)
+      if (matted.size < FAR_TREE_KINDS) mattFarTrees();
       if (!flag.visible) return;
       const p = clothGeo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < p.count; i++) {

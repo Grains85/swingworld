@@ -17,6 +17,7 @@ import * as THREE from "three";
 import { L } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
+import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
 import { getParty } from "../../core/party";
 import { createBallState, GRAVITY, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
@@ -38,6 +39,20 @@ type Phase = "ready" | "flight" | "show";
 
 /** What flies up where a ball lies in a ring, the bullseye first (the rings' own colours). */
 const RING_HEX = [0xffd23f, 0xe5383b, 0x2a7de1, 0x6f86b8, 0xf4f6f8];
+/** Where the camera goes under the loading page: x, height over the ground, z, and the spot it looks at (x, z). */
+const TOUR: readonly (readonly [number, number, number, number, number])[] = [
+  [0, 2.9, 5.6, 0, -150],
+  [0, 14, -100, 0, -150],
+  [0, 5, -140, 0, -150],
+  [30, 6, -120, 90, -150],
+  [-30, 6, -120, -100, -186],
+  [0, 8, -240, 0, -330],
+];
+/** ... and how many frames it stays at each (the widest shadow map is drawn every fourth). */
+const TOUR_FRAMES = 4;
+/** How far behind the ball and over it the camera follows (m), as on the courses. */
+const CHASE_BACK_M = 10.5;
+const CHASE_UP_M = 4.4;
 /** How far down the range the trophy board stands. */
 const TROPHIES_Z = -38;
 /** ... and how high its posts lift it, so that it is seen over the brow of the hill (m). */
@@ -84,6 +99,13 @@ export class TargetGameMode implements GameMode {
   private readonly tee = createGolfTee(TEE_TOP_M - 0.012);
   private readonly tracer = new ShotTracer3D(0xffd23f);
   private readonly flown: THREE.Vector3[] = [];
+  /** The camera's way with a shot, the same as on the courses: it stays and sees the ball struck, then goes after it. */
+  private readonly follow = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.course);
+  private shotHeading = 0;
+  /** What is shown under the loading page (see warmUp): frames drawn so far, and when the woods were in. */
+  private tour: { frame: number; grownAt: number } | null = null;
+  private touring = false;
+  private toured = false;
   private phase: Phase = "ready";
   private state: BallState | null = null;
   private roll: RollToRest | null = null;
@@ -255,6 +277,8 @@ export class TargetGameMode implements GameMode {
     // the ball as it was struck, over open ground
     this.state = click?.ball ?? createBallState({ x: 0, y: TEE_TOP_M + BALL_R, z: 0 }, launch.ballSpeedMs, launch.launchAngle, launch.direction, launch.backspinRpm, launch.sidespinRpm);
     this.flightT = 0;
+    this.shotHeading = launch.direction;
+    this.follow.reset();
     this.phase = "flight";
   }
 
@@ -289,6 +313,9 @@ export class TargetGameMode implements GameMode {
         this.announce();
       }
     }
+    // (the loading page was taken away before the round was done)
+    if (this.tour && !this.touring) this.endTour();
+    this.touring = false;
     this.placeCamera(step);
   }
 
@@ -321,6 +348,10 @@ export class TargetGameMode implements GameMode {
     // (the foot of the ball: render() sizes it for the camera and stands it on this)
     this.ball.position.set(p.x, p.y - BALL_R, p.z);
     this.ball.rotation.x -= 0.3;
+    // (its line is made anew each time it grows: by the metre, not in every frame)
+    const last = this.flown[this.flown.length - 1];
+    const step = this.flown.length < 24 ? 0.5 : 1.6;
+    if (last && Math.hypot(p.x - last.x, p.y - last.y, p.z - last.z) < step) return;
     this.flown.push(new THREE.Vector3(p.x, p.y, p.z));
     if (this.flown.length > 2) this.tracer.updatePoints(this.flown);
   }
@@ -373,20 +404,33 @@ export class TargetGameMode implements GameMode {
   // The camera
   // -------------------------------------------------------------------------
 
+  /** The camera's angle on the tee: a far target is brought a little closer. */
+  private teeFov(): number {
+    return clamp(FOV_WIDE - ((this.ringsAtM > 0 ? this.ringsAtM : 150) - 60) * 0.085, FOV_FAR, FOV_WIDE);
+  }
+
   private placeCamera(dt: number): void {
     const want = this.tmp;
     let fov = FOV_WIDE;
     if (this.phase !== "ready" && this.state) {
-      // behind and above the ball, higher the farther out it is
+      // As on the courses: the camera stays behind the tee and sees the ball struck and climb, its eye
+      // on it all the while, and then goes after it, behind it and above it.
       const { x, y, z } = this.state.pos;
-      const out = Math.max(0, -z);
-      const ground = bullseyeGround(x, z);
-      const camZ = z + 8 + out * 0.07;
-      // (the hill is higher behind the ball than under it)
-      want.set(x * 0.6, Math.max(ground + 2.6 + out * 0.055 + (y - ground) * 0.45, bullseyeGround(x * 0.6, camZ) + 1.8), camZ);
-      this.camPos.lerp(want, 1 - Math.exp(-4 * dt));
-      want.set(x, ground + (y - ground) * 0.6, z - 8);
-      this.camLook.lerp(want, 1 - Math.exp(-6 * dt));
+      const out = Math.hypot(x, z);
+      const blend = this.follow.step(dt, out);
+      const dx = Math.sin(this.shotHeading);
+      const dz = -Math.cos(this.shotHeading);
+      // (once the ball lies still the camera rises, to show where among the rings it is)
+      const landed = this.phase === "show";
+      const back = landed ? CHASE_BACK_M + out * 0.07 : CHASE_BACK_M;
+      const up = landed ? CHASE_UP_M + 1.6 + out * 0.085 : CHASE_UP_M;
+      fov = this.teeFov() + (FOV_WIDE - this.teeFov()) * blend;
+      want.set(x - dx * back, y + up, z - dz * back);
+      want.x *= blend;
+      want.y = 2.9 + (want.y - 2.9) * blend;
+      want.z = 5.6 + (want.z - 5.6) * blend;
+      this.camPos.lerp(want, 1 - Math.exp(-(landed ? 2.6 : 5.5) * dt));
+      this.camLook.lerp(want.set(x, y, z), 1 - Math.exp(-13 * dt));
     } else {
       const at = this.ringsAtM > 0 ? this.ringsAtM : 150;
       const ground = bullseyeGround(0, -at);
@@ -401,7 +445,7 @@ export class TargetGameMode implements GameMode {
         this.camLook.lerp(want, 1 - Math.exp(-4 * dt));
       } else {
         // behind the ball on the hill, looking down on the target; a far one is brought a little closer
-        fov = clamp(FOV_WIDE - (at - 60) * 0.085, FOV_FAR, FOV_WIDE);
+        fov = this.teeFov();
         // (and for one close by it stands higher, to see down over the brow of the bank)
         want.set(0, 2.9 + 2.6 * clamp((50 - at) / 35, 0, 1), 5.6);
         this.camPos.lerp(want, 1 - Math.exp(-2.6 * dt));
@@ -424,6 +468,59 @@ export class TargetGameMode implements GameMode {
     }
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+    if (this.tour) this.placeTourCamera(this.tour.frame);
+  }
+
+  // -------------------------------------------------------------------------
+  // Under the loading page
+  // -------------------------------------------------------------------------
+
+  /**
+   * Everything the game will show is drawn once before the page is taken away: the trees near at hand
+   * and far off, the flag and the paint, the sign, the ball's line, and what flies up where it lands.
+   * Whatever is drawn for the first time in the middle of play stops the picture while it is compiled.
+   */
+  warmUp(): boolean {
+    if (!this.realistic || this.toured) return false;
+    this.tour ??= { frame: 0, grownAt: 0 };
+    this.touring = true;
+    const tour = this.tour;
+    if (this.range.growing()) return true;
+    const now = performance.now();
+    if (tour.grownAt === 0) tour.grownAt = now;
+    // (the sun's shadows look for new materials twice a second, and those are then compiled again)
+    if (now - tour.grownAt < 650) return true;
+    if (tour.frame === 0) {
+      this.range.setTarget(150);
+      this.writeSign(150);
+      this.sign?.position.copy(this.range.flagTop);
+      this.tracer.updatePoints([0, 20, 40, 60].map((d) => new THREE.Vector3(0, 6, -d)));
+      const at = new THREE.Vector3(0, bullseyeGround(0, -150) + 0.5, -150);
+      this.fx.spawnShockwave(at, 0xffffff, 6);
+      this.fx.burstSparks(at, 0xffffff, 6);
+      this.fx.burstConfetti(at, 6);
+      this.fx.burstTurfDivots(at, 4);
+      this.fx.burstIceSpray(at, 0, 0, 4);
+    }
+    tour.frame += 1;
+    if (tour.frame < TOUR.length * TOUR_FRAMES) return true;
+    this.toured = true;
+    this.endTour();
+    return false;
+  }
+
+  /** All is put back as it was. */
+  private endTour(): void {
+    this.tour = null;
+    this.fx.update(10);
+    this.resetBall();
+  }
+
+  private placeTourCamera(frame: number): void {
+    const [x, up, z, atX, atZ] = TOUR[Math.min(TOUR.length - 1, Math.floor(frame / TOUR_FRAMES))];
+    this.camera.position.set(x, bullseyeGround(x, z) + up, z);
+    this.camera.lookAt(atX, bullseyeGround(atX, atZ) + 1, atZ);
+    if (this.sign) this.sign.visible = true;
   }
 
   render(renderer: THREE.WebGLRenderer): void {

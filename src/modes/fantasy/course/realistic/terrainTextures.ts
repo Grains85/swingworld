@@ -49,20 +49,46 @@ function makeArray(size: number, fill: (layer: number) => [number, number, numbe
   return tex;
 }
 
+/** Layers of each array still on their way in. */
+const pending = new Map<THREE.DataArrayTexture, number>();
+
+/** How many of the ground's scanned pictures have been asked for and are not in yet. */
+export function terrainLayersPending(): number {
+  let n = 0;
+  for (const v of pending.values()) n += v;
+  return n;
+}
+
+/** One layer is in (or never will be). An array goes to the graphics card once, when its last layer is: each upload builds the mipmaps of all seven anew. */
+function layerDone(tex: THREE.DataArrayTexture): void {
+  const left = (pending.get(tex) ?? 1) - 1;
+  if (left > 0) {
+    pending.set(tex, left);
+    return;
+  }
+  pending.delete(tex);
+  tex.needsUpdate = true;
+}
+
 function loadLayer(tex: THREE.DataArrayTexture, layer: number, url: string, size: number): void {
+  pending.set(tex, (pending.get(tex) ?? 0) + 1);
   const img = new Image();
+  img.onerror = () => layerDone(tex);
   img.decoding = "async";
   img.onload = () => {
     const canvas = document.createElement("canvas");
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return;
+    if (!ctx) {
+      layerDone(tex);
+      return;
+    }
     ctx.drawImage(img, 0, 0, size, size);
     const px = ctx.getImageData(0, 0, size, size).data;
     (tex.image.data as Uint8Array).set(px, layer * size * size * 4);
     tex.addLayerUpdate(layer);
-    tex.needsUpdate = true;
+    layerDone(tex);
   };
   img.src = url;
 }
