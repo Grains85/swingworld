@@ -97,11 +97,11 @@ export const DEFAULT_REALISTIC_FRAME: RealisticFrameSettings = {
   exposure: 0.62,
   aoIntensity: 0.75,
   aoRadius: 0.55,
-  bloomStrength: 0.1,
-  bloomThreshold: 6,
+  bloomStrength: 0.12,
+  bloomThreshold: 4.5,
   toneMapping: "aces",
-  contrast: 1.09,
-  saturation: 1.08,
+  contrast: 1.11,
+  saturation: 1.10,
   sharpen: 0.5,
   vignette: 0.14,
   grain: 0.012,
@@ -276,9 +276,12 @@ void main() {
     // haze glows towards the sun: a tight core around the disc plus a broad warm lobe, so the far
     // ridges melt into light instead of standing as a grey bank
     float sunCos = max(dot(rd, uSunDir), 0.0);
-    float sunAmt = 0.55 * pow(sunCos, 7.0) + 0.3 * sunCos * sunCos;
+    float sunAmt = 0.55 * pow(sunCos, 7.0) + 0.32 * sunCos * sunCos;
     vec3 fogCol = mix(uFogColor, uFogSunColor, sunAmt);
-    col = mix(col, fogCol, fog);
+    // Subtle low-altitude aerial depth layer that softens far 3D-to-vista transitions cleanly
+    float farHorizonVeil = smoothstep(170.0, 560.0, dist) * exp(-max(world.y - uFogBaseY, 0.0) * 0.022) * 0.22;
+    vec3 totalFog = clamp(fog + vec3(farHorizonVeil * 0.85, farHorizonVeil * 0.95, farHorizonVeil * 1.08), 0.0, uFogMax);
+    col = mix(col, fogCol, totalFog);
   }
   gl_FragColor = vec4(col, 1.0);
 }

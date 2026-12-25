@@ -387,8 +387,12 @@ function makeLeafMaterial(def: SpeciesDef, map: THREE.Texture | null, shared: Sh
             vec3 sunL = directionalLights[0].direction;
             float back = saturate(dot(-normal, sunL));
             float toward = saturate(dot(-normalize(vViewPosition), sunL));
-            vec3 transCol = diffuseColor.rgb * vec3(1.25, 1.12, 0.55);
-            reflectedLight.directDiffuse += transCol * directionalLights[0].color * (back * (0.22 + 0.5 * toward * toward) * vBakeAo * vBakeAo * RECIPROCAL_PI);
+            vec3 transCol = diffuseColor.rgb * vec3(1.32, 1.16, 0.54);
+            float wrapTrans = 0.28 + 0.58 * toward * toward;
+            reflectedLight.directDiffuse += transCol * directionalLights[0].color * (back * wrapTrans * vBakeAo * vBakeAo * RECIPROCAL_PI);
+            // Soft sunlit rim on outer canopy leaves so crowns read as light-permeable foliage
+            float outerRim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.2) * saturate(dot(normal, sunL) * 0.5 + 0.5);
+            reflectedLight.directDiffuse += transCol * directionalLights[0].color * (outerRim * 0.12 * vBakeAo * RECIPROCAL_PI);
             // Leaves seen against the light glow through; they do not flash white. (The sheen of a
             // smooth surface under a grazing sun painted the crowns, looking towards the sun, as if
             // with snow.)

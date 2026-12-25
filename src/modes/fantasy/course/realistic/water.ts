@@ -141,8 +141,16 @@ void main() {
   // the ripples come in patches (cat's paws), and a pixel that covers a good part of a tile shows its mean
   float pxW = max(length(dFdx(vWPos.xz)), length(dFdy(vWPos.xz)));
   float patchy = 0.55 + 0.9 * abs(texture2D(tRipple, turned / 213.0 - wind * uTime * 0.00133).r * 2.0 - 1.0);
-  vec2 n2 = (r1 * 0.62 * (1.0 - smoothstep(0.45, 2.2, pxW)) + r2 * 0.38 * (1.0 - smoothstep(0.17, 0.8, pxW))) * (0.1 + 0.16 * uWindDir.z) * calm * patchy;
-  n2 += r0 * (0.1 * uSurf) * mix(1.0, 0.55, far);
+  // 3rd high-frequency capillary ripple layer for crisp close-up water texture even in calm air
+  vec2 uv3 = vWPos.xz / 3.85 - wind * uTime * 0.011 + vec2(wind.y, -wind.x) * uTime * 0.007;
+  vec2 r3 = texture2D(tRipple, uv3).rg * 2.0 - 1.0;
+  float breeze = 0.16 + 0.18 * uWindDir.z;
+  vec2 n2 = (
+    r1 * 0.54 * (1.0 - smoothstep(0.45, 2.2, pxW)) +
+    r2 * 0.34 * (1.0 - smoothstep(0.17, 0.8, pxW)) +
+    r3 * 0.24 * (1.0 - smoothstep(0.055, 0.26, pxW))
+  ) * breeze * calm * patchy;
+  n2 += r0 * (0.12 * uSurf) * mix(1.0, 0.55, far);
   vec3 N = normalize(vec3(n2.x, 1.0, n2.y));
 
   vec2 bedUv = vWPos.xz * uHeightUv.xy + uHeightUv.zw;
@@ -169,22 +177,23 @@ void main() {
   vec3 H = normalize(V + uSunDir);
   float nh = max(dot(N, H), 0.0);
   // near the eye single facets flash; further out thousands of them merge into a broad, softer road of light
-  float glint = pow(nh, mix(1400.0, 420.0, far)) * mix(60.0, 16.0, far) + pow(nh, mix(220.0, 70.0, far)) * mix(1.2, 2.2, far);
-  vec3 sun = uSunColor * min(glint, 40.0) * fres;
+  float glint = pow(nh, mix(1200.0, 360.0, far)) * mix(72.0, 20.0, far) + pow(nh, mix(180.0, 60.0, far)) * mix(1.6, 2.6, far);
+  vec3 sun = uSunColor * min(glint, 48.0) * max(fres, 0.08);
 
-  // optical path through the water down to the bed and back
+  // optical path through the water down to the bed and back: warm translucent shallows -> rich deep tint
   float path = depth / max(V.y * 0.7 + 0.3, 0.3);
-  float trans = exp(-path * 1.35);
-  vec3 body = uBodyColor * (1.0 - exp(-path * 2.2));
+  float trans = exp(-path * 1.25);
+  vec3 shallowTint = uBodyColor * vec3(1.35, 1.55, 1.25) + vec3(0.012, 0.022, 0.014);
+  vec3 body = mix(shallowTint, uBodyColor, smoothstep(0.15, 2.2, depth)) * (1.0 - exp(-path * 2.1));
 
   // ---- the waterline ----
   float shoreN = texture2D(tRipple, vWPos.xz / 18.3 + wind * uTime * 0.00267).r;
   // the edge runs up the shore and falls back (slow on the sea, a quick lap on a lake)
   float swash = 0.5 + 0.5 * sin(uTime * mix(1.1, 0.6, uSurf) + shoreN * 5.0 + vWPos.x * 0.06 + vWPos.z * 0.045);
-  float zone = mix(0.07, 0.5, uSurf) * (0.4 + 0.6 * swash);
+  float zone = mix(0.12, 0.55, uSurf) * (0.45 + 0.55 * swash);
   float edge = 1.0 - smoothstep(0.0, zone, depth);
   float lace = texture2D(tRipple, vWPos.xz / 5.7 + wind * uTime * 0.00833).g * 0.6 + texture2D(tRipple, vWPos.xz / 2.01 - wind * uTime * 0.006).r * 0.4;
-  float foam = edge * smoothstep(0.34, 0.62, lace + edge * 0.5) * mix(0.3, 0.95, uSurf);
+  float foam = edge * smoothstep(0.32, 0.60, lace + edge * 0.52) * mix(0.46, 0.98, uSurf);
   // breakers: crests roll in over the shallows and tip into foam before they reach the shore
   float crestPhase = depth * 2.4 + uTime * 0.45 + shoreN * 3.0;
   float crest = pow(max(0.0, sin(crestPhase)), 7.0);

@@ -224,17 +224,17 @@ const FRAG_MAP = /* glsl */ `
       // mown turf: fairway / fringe / green / tee driven by course biome + season
       vec3 fwAutumn = uFairwayColor * vec3(1.12, 0.95, 0.92);
       vec3 target = mix(uFairwayColor, fwAutumn, uAutumn);
-      vec3 fringeCol = mix(uFairwayColor, uGreenColor, 0.45);
+      vec3 fringeCol = mix(uFairwayColor, uGreenColor, 0.55) * vec3(0.96, 1.04, 0.94);
       target = mix(target, fringeCol, wFringe * (1.0 - wFair));
       target = mix(target, uGreenColor, wGreen);
-      target = mix(target, mix(uFairwayColor, uGreenColor, 0.35), wTee);
+      target = mix(target, mix(uFairwayColor, uGreenColor, 0.38), wTee);
       // (seen low along the cut the two lays differ most: from behind the ball a fairway's stripes are
       //  bold bands of light and dark; from high above they are the faint ones they were)
-      target *= 1.0 + mix(0.19, 0.07, lookDown) * mowAway;
-      target *= vec3(1.0 + (nMacro - 0.5) * 0.22, 1.0 + (nMacro - 0.5) * 0.1, 1.0);
+      target *= 1.0 + mix(0.16, 0.065, lookDown) * mowAway;
+      target *= vec3(1.0 + (nMacro - 0.5) * 0.24, 1.0 + (nMacro - 0.5) * 0.12, 1.0);
       alb = terrainRetint(alb, mean, target, uRetintStrength);
-      nScale = mix(0.75, 0.35, max(wGreen, wTee));
-      nr.b = mix(0.82, 0.72, mowAway * 0.5 + 0.5);
+      nScale = mix(0.82, 0.42, max(wGreen, wTee));
+      nr.b = mix(0.86, 0.66, mowAway * 0.5 + 0.5);
     } else if (i == 1) {
       vec3 semiCol = mix(uRoughColor, uFairwayColor, 0.72); // the first cut: nearer the fairway's green than the rough's
       vec3 target = mix(uRoughColor, semiCol, wSemi);
@@ -304,7 +304,20 @@ const FRAG_MAP = /* glsl */ `
     + (terrGrain(wxz * 5.3 + 17.0) - 0.5) * (1.0 - smoothstep(0.065, 0.19, pxM)) * 0.44
     + (terrGrain(wxz * 16.0 + 5.0) - 0.5) * (1.0 - smoothstep(0.02, 0.062, pxM)) * 0.4;
   tAlb *= 1.0 + grain * terrWild;
-  vec2 tusN = ((tusA.ga - 0.5) * 0.62 + (tusB.rb - 0.5) * 0.34) * terrWild;
+  // Mown turf micro-blade texture: fine anti-aliased blade-cluster & micro-blade grain so foreground
+  // tees, fairways, and greens keep tactile grass crispness instead of reading as smooth matte green.
+  float terrMown = lw[0] / wSum;
+  vec2 mownMicroN = vec2(0.0);
+  if (terrMown > 0.01) {
+    float gMid = (terrGrain(wxz * 8.5 + 13.0) - 0.5) * (1.0 - smoothstep(0.045, 0.16, pxM));
+    float gFine = (terrGrain(wxz * 26.0 + 4.7) - 0.5) * (1.0 - smoothstep(0.014, 0.048, pxM));
+    float gFine2 = (terrGrain(wxz * 26.0 + vec2(19.3, 7.1)) - 0.5) * (1.0 - smoothstep(0.014, 0.048, pxM));
+    float mownScale = mix(1.0, 0.62, max(wGreen, wTee));
+    tAlb *= 1.0 + (gMid * 0.13 + gFine * 0.16) * terrMown * mownScale;
+    tRough = clamp(tRough + (gMid * 0.06 + gFine * 0.08) * terrMown, 0.18, 0.98);
+    mownMicroN = vec2(gFine, gFine2) * (0.24 * terrMown * mownScale);
+  }
+  vec2 tusN = ((tusA.ga - 0.5) * 0.62 + (tusB.rb - 0.5) * 0.34) * terrWild + mownMicroN;
 
   // cut line: the taller first cut / rough shades the edge of the lower mown turf
   float cutShade = (1.0 - mown) * exp(-pow(max(fwSd, 0.0) / 0.22, 2.0)) * (1.0 - wSand);
@@ -314,14 +327,18 @@ const FRAG_MAP = /* glsl */ `
   // bunker lip contact shadow
   tAo *= 1.0 - 0.35 * (1.0 - wSand) * (1.0 - smoothstep(0.995, 1.06, bN));
   // ... and the overhanging turf shades the sand right under the lip
-  tAo *= 1.0 - 0.5 * wSand * smoothstep(0.9, 0.99, bN);
+  tAo *= 1.0 - 0.58 * wSand * smoothstep(0.88, 0.99, bN);
   // A bunker is not one flat pale shape. Its floor lies deeper and damper than its faces, so it is
   // a shade darker in the middle (which is what shows its bowl from the far end of a hole), and it
   // is raked: furrows a hand apart in long, slightly wandering passes, each with a side to the sun
   // and a side away from it. (Drawn only where a pixel is finer than a furrow.)
   vec3 rakeTilt = vec3(0.0);
   if (wSand > 0.01) {
-    tAlb *= mix(1.0, mix(0.88, 1.0, smoothstep(0.25, 0.95, bN)) * (0.95 + 0.1 * nMacro), wSand);
+    float sGrain = (terrGrain(wxz * 19.0 + 3.1) - 0.5) * (1.0 - smoothstep(0.02, 0.09, pxM));
+    float sMacro = (terrGrain(wxz * 2.4 + 11.7) - 0.5) * (1.0 - smoothstep(0.18, 0.65, pxM));
+    vec3 sandBowl = mix(vec3(0.82, 0.79, 0.74), vec3(1.02, 1.0, 0.96), smoothstep(0.2, 0.94, bN));
+    tAlb *= mix(vec3(1.0), sandBowl * (0.95 + 0.1 * nMacro + sMacro * 0.12 + sGrain * 0.16), wSand);
+    tRough = mix(tRough, clamp(0.88 + sGrain * 0.14, 0.75, 0.98), wSand);
     float rFade = wSand * (1.0 - smoothstep(0.25, 0.6, pxM / 0.055)) * (1.0 - 0.8 * smoothstep(0.9, 0.99, bN)) * (0.5 + 0.9 * nMid);
     if (rFade > 0.004) {
       vec2 rDir = normalize(uStripeDir * 0.8 + mowDir * 0.6);
@@ -397,7 +414,11 @@ const FRAG_TURF_LIGHT = /* glsl */ `
     float turfRim = 1.0 - terrTurf * mix(0.45, 0.9, terrWild) * smoothstep(0.35, 0.95, turfGraze);
     reflectedLight.directSpecular *= turfMatte * turfRim;
     reflectedLight.indirectSpecular *= turfMatte * turfRim;
-    reflectedLight.directDiffuse *= 1.0 + terrTurf * towardSun * towardSun * vec3(1.5, 1.3, 0.45);
+    reflectedLight.directDiffuse *= 1.0 + terrTurf * towardSun * towardSun * vec3(1.55, 1.35, 0.48);
+    // Velvety grazing-angle sunlit grass sheen on mown turf: subtle golden tip fuzz catching sunlight
+    float ndlTurf = saturate(dot(normal, directionalLights[0].direction));
+    float velvetSheen = pow(turfGraze, 2.6) * (0.35 + 0.65 * ndlTurf) * terrMown * (1.0 - lookDown * 0.65);
+    reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(1.18, 1.12, 0.72) * (velvetSheen * 0.24 * RECIPROCAL_PI);
     // Blades stand up: a low sun that only grazes the ground lights their sides full on, and that
     // is what the eye sees looking down on turf (flat ground alone takes a third of that light).
     reflectedLight.directDiffuse *= 1.0 + terrTurf * lookDown * 0.42;
@@ -497,7 +518,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#ifndef REALISTIC_LIP\ngl_FragColor.a = 1.0 - 0.72 * terrUnderGrass;\n#endif")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v19" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v20" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {
