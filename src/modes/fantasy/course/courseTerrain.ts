@@ -8,6 +8,7 @@ import { createRealisticTerrainMaterial } from "./realistic/terrainMaterial";
 import { buildRealisticBunkerLips } from "./realistic/bunkerLips";
 import { buildRealisticTerrainApron } from "./realistic/terrainApron";
 import { buildRealisticTeeDetails } from "./realistic/teeDetails";
+import { buildRealisticCourseFurniture } from "./realistic/courseFurniture";
 import { buildRealisticWater, REALISTIC_NO_REFLECT_LAYER, type RealisticWaterHandle } from "./realistic/water";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
@@ -1342,6 +1343,10 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     const teeDetails = buildRealisticTeeDetails(realisticGround, { teePos: hole.teePos, heading: field.teeHeading, holeNumber: hole.holeNumber, par: hole.par });
     group.add(teeDetails.group);
     disposables.push(teeDetails);
+    // ... and what the greenkeeper leaves out on the hole: stakes round the water, a rake by each bunker, distance posts
+    const furniture = buildRealisticCourseFurniture(realisticGround, { bunkers: hole.bunkers, water: hole.waterHazards, centreline: field.samples, seed: hole.holeNumber * 31 + 7 });
+    group.add(furniture.group);
+    disposables.push(furniture);
   }
 
   // -------------------------------------------------------------------------
