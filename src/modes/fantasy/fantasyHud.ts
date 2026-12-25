@@ -205,6 +205,8 @@ const BASE_CSS = [
   ".fg-vtile:last-child{border-bottom:none;}",
   ".fg-vtile-lbl{font-size:8.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:rgba(226,232,240,0.84);line-height:1.1;text-align:center;white-space:nowrap;}",
   ".fg-vtile-val{font-size:18px;font-weight:700;color:#ffffff;line-height:1.08;letter-spacing:-0.01em;}",
+  "@media(max-height:930px){.fg-col-right{display:grid;grid-template-columns:repeat(2,1fr);width:216px}.fg-col-right .fg-vtile{height:42px}.fg-col .fg-vtile-val{font-size:15px}.fg-col-left .fg-vtile{height:clamp(34px,6vh,48px)}body.fantasy-active .gmm-card{width:clamp(136px,calc((100vh - 350px) * .68),216px)}body.fantasy-active .gmm-canvas-wrap{height:auto;aspect-ratio:236/347}}",
+  "@media(max-height:550px){.fg-col-right{width:196px;top:88px}.fg-col-right .fg-vtile{height:32px;padding:2px}.fg-col .fg-vtile-val{font-size:13px}.fg-col .fg-vtile-lbl{font-size:7px}body.fantasy-active .gmm-header{height:24px}body.fantasy-active .gmm-slope-bar{height:22px}}",
   ".fg-vtile-val.muted{color:rgba(255,255,255,0.55);}",
   ".fg-vtile-val{font-variant-numeric:tabular-nums;}",
   // a figure that is still counting: amber, with a mark that it is live
@@ -260,7 +262,8 @@ const BASE_CSS = [
   // ── TURN BANNER & CALLOUT ──
   ".fg-turn-banner{position:fixed;left:50%;top:72px;transform:translate(-50%,-8px);opacity:0;padding:8px 20px;border-radius:2px;background:rgba(16,27,38,0.92);border:1px solid rgba(30,136,229,0.7);font-size:15px;font-weight:800;letter-spacing:0.04em;color:#ffffff;box-shadow:0 10px 28px rgba(0,0,0,0.48);transition:opacity 180ms ease,transform 180ms ease;pointer-events:none;z-index:26;}",
   ".fg-turn-banner.show{opacity:1;transform:translate(-50%,0);}",
-  ".fg-callout{position:fixed;left:50%;top:22%;transform:translate(-50%,10px) scale(0.95);opacity:0;padding:10px 22px;border-radius:2px;background:rgba(16,27,38,0.92);border:1px solid rgba(255,255,255,0.24);font-size:clamp(18px,2.1vw,26px);font-weight:800;color:#ffffff;text-shadow:0 2px 10px rgba(0,0,0,0.6);box-shadow:0 14px 36px rgba(0,0,0,0.55);transition:opacity 180ms ease,transform 180ms ease;pointer-events:none;z-index:26;}",
+  ".fg-callout{position:fixed;left:50%;top:68px;max-width:42vw;transform:translate(-50%,10px) scale(0.95);opacity:0;padding:6px 12px;border-radius:4px;background:rgba(16,27,38,0.78);border:1px solid rgba(255,255,255,0.24);font-size:clamp(12px,1vw,17px);font-weight:800;color:#ffffff;text-shadow:0 2px 10px rgba(0,0,0,0.6);box-shadow:0 14px 36px rgba(0,0,0,0.55);transition:opacity 180ms ease,transform 180ms ease;pointer-events:none;z-index:26;}",
+  ".fg-turn-banner.show ~ .fg-callout{top:120px;}",
   ".fg-callout.show{opacity:1;transform:translate(-50%,0) scale(1);}",
   // the commentator's line: a caption low on the screen, clear of the call-outs
   ".fg-comment{position:fixed;left:50%;bottom:15%;transform:translate(-50%,8px);opacity:0;max-width:min(760px,calc(100vw - 420px));padding:8px 18px 8px 14px;border-radius:2px;background:rgba(16,27,38,0.86);border-left:3px solid #f5c542;font-size:clamp(15px,1.5vw,20px);font-weight:600;color:#f8fafc;text-shadow:0 1px 6px rgba(0,0,0,0.6);box-shadow:0 10px 28px rgba(0,0,0,0.45);transition:opacity 220ms ease,transform 220ms ease;pointer-events:none;z-index:25;}",
@@ -1055,6 +1058,11 @@ export class FantasyHud {
   }
 
   private renderTelemetryColumns(data: ShotTelemetryData | null): void {
+    // A blank column of zeroes hides scenery and suggests a measurement was made.
+    for (const column of [this.leftColEl, this.rightColEl]) {
+      if (column) column.style.display = data ? "" : "none";
+    }
+    if (!data) return;
     type Tile = [label: string, val: string, muted: boolean, live: boolean];
     const vtile = (label: string, val: string, muted = false, live = false): Tile => [label, val, muted, live];
     // (while a shot is live the panels are repainted many times a second: the tiles stay, only
@@ -1519,7 +1527,7 @@ export class FantasyHud {
   }
 
   showTurnBanner(session: FantasySession): void {
-    if (!this.turnBanner) return;
+    if (!this.turnBanner || session.players.length < 2) return;
     const p = getActivePlayer(session);
     this.turnBanner.textContent = L(`${p.name} — DIN TUR`, `${p.name} — YOUR TURN`);
     this.turnBanner.style.borderColor = p.color;

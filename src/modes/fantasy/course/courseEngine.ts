@@ -21,7 +21,7 @@ import { applyAssistToLaunch, assistProfile, getBallDynamics, GRAVITY_SCALE, onB
 import { launchFromShot, type LaunchSource } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
 import { createSkyDome } from "../../../render/sky";
-import { createHorizonCylinder } from "../../arena/proArenaAssets";
+import { createHorizonCylinder, loadArenaTexture } from "../../arena/proArenaAssets";
 import { createRealGolfBall, fitGolfBallToView } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
@@ -202,9 +202,9 @@ export class FantasyCourseMode implements GameMode {
     this.camera = new THREE.PerspectiveCamera(50, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 780);
     this.aaa = createAaaSceneHandle(this.scene, cfg.aaaPreset);
 
-    // Seamless AAA Skybox + Soft-Feathered 360-degree Horizon Panorama (zero upper rim seam!)
+    // The sky extends above the distant scenery when following a high shot.
     this.skyDome = createSkyDome(palette.skyTop, palette.skyHorizon, palette.skyBottom);
-    this.skyDome.visible = false; // Let AAA high-res skybox shine cleanly with zero seam!
+    this.skyDome.visible = false;
     this.visualStyle = onlyLookOf(cfg.id)
       ?? (cfg.defaultVisualStyle && !hasExplicitVisualStyle()
         ? cfg.defaultVisualStyle
@@ -216,39 +216,27 @@ export class FantasyCourseMode implements GameMode {
     this.realisticSky.mesh.visible = false;
     this.scene.add(this.realisticSky.mesh);
 
+    // Four mirrored quarter turns. The shoreline in the artwork is 30% above its base.
     this.horizonPanorama = createHorizonCylinder({
       url: palette.horizonUrl,
-      radius: 345,
-      height: 145,
-      bottomY: -36,
-      repeatX: 2,
+      radius: 600,
+      height: 480,
+      bottomY: -144,
+      repeatX: 4,
       fallbackColor: palette.fogColor,
       fog: false,
     });
-    const hMat = this.horizonPanorama.material as THREE.MeshBasicMaterial;
-    if (palette.horizonTint !== undefined) {
-      hMat.color.setHex(palette.horizonTint);
-    }
-    if (typeof document !== "undefined") {
-      const alphaCanvas = document.createElement("canvas");
-      alphaCanvas.width = 4;
-      alphaCanvas.height = 128;
-      const actx = alphaCanvas.getContext("2d");
-      if (actx) {
-        const g = actx.createLinearGradient(0, 0, 0, 128);
-        g.addColorStop(0.0, "#000000");
-        g.addColorStop(0.32, "#000000");
-        g.addColorStop(0.62, "#ffffff");
-        g.addColorStop(1.0, "#ffffff");
-        actx.fillStyle = g;
-        actx.fillRect(0, 0, 4, 128);
-        const alphaTex = new THREE.CanvasTexture(alphaCanvas);
-        hMat.alphaMap = alphaTex;
-        hMat.transparent = true;
-        hMat.depthWrite = false;
-        hMat.needsUpdate = true;
-      }
-    }
+    const vista = this.horizonPanorama.material as THREE.MeshBasicMaterial;
+    vista.toneMapped = false;
+    vista.depthWrite = false;
+    vista.transparent = true;
+    // Keep the landscape behind even the longest holes and feather the rim into the sky.
+    vista.onBeforeCompile = shader => {
+      shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>",
+        "#include <project_vertex>\n gl_Position.z = gl_Position.w;");
+      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>",
+        "#include <map_fragment>\n#ifdef USE_MAP\n diffuseColor.a *= smoothstep(0., .16, vMapUv.y) * (1. - smoothstep(.83, 1., vMapUv.y));\n#endif");
+    };
     this.scene.add(this.horizonPanorama);
 
     // Enable crisp real-time directional sun shadows
@@ -447,8 +435,14 @@ export class FantasyCourseMode implements GameMode {
     this.skyDome.visible = !isReal;
     // Realistic uses the photographic HDRI dome owned by the realistic scene controller
     this.realisticSky.mesh.visible = false;
-    // In realistic mode the dense 3D forested hillsides & cirrus sky form the horizon organically
-    this.horizonPanorama.visible = !isReal;
+    const landscape = this.horizonPanorama.material as THREE.MeshBasicMaterial;
+    const hour = getRoundSetup().timeOfDay;
+    const autumn = this.cfg.id === "autumn-ridge";
+    // Autumn Ridge already has three rings of 3D wooded hills. Preserve the open HDR sky above them.
+    this.horizonPanorama.visible = !(isReal && autumn);
+    landscape.opacity = !isReal ? 1 : hour === "morning" ? 0.5 : 0.74;
+    landscape.color.setHex(isReal && hour === "evening" ? 0xffe6ce : 0xffffff);
+    this.horizonPanorama.scale.y = isReal ? 0.62 : 0.85;
 
     this.hemiLight.color.setHex(pal.hemiSky);
     this.hemiLight.groundColor.setHex(pal.hemiGround);
@@ -558,6 +552,7 @@ export class FantasyCourseMode implements GameMode {
     this.minimap.setTrees(this.builtFoliage.trees);
     this.refreshBlades();
     this.placeFindBoard();
+    this.placeForwardMarkers();
     const hole = this.field.hole;
     this.positionSunForVisualStyle(
       (hole.teePos[0] + hole.greenPos[0]) * 0.5,
@@ -664,7 +659,16 @@ export class FantasyCourseMode implements GameMode {
     const midX = (hole.teePos[0] + hole.greenPos[0]) * 0.5;
     const midZ = (hole.teePos[1] + hole.greenPos[1]) * 0.5;
     this.positionSunForVisualStyle(midX, midZ, hole.greenElevation);
-    this.horizonPanorama.position.set(midX, 0, midZ);
+    // Fix the view to the hole, never to the player's subsequent changes of aim.
+    const vista = this.horizonPanorama.material as THREE.MeshBasicMaterial;
+    vista.map = loadArenaTexture(this.holeVista(), { repeatX: 4, flipX: true });
+    if (vista.map) {
+      vista.map.wrapS = THREE.MirroredRepeatWrapping;
+      vista.map.wrapT = THREE.ClampToEdgeWrapping;
+    }
+    const bearing = Math.atan2(hole.greenPos[0] - hole.teePos[0], hole.teePos[1] - hole.greenPos[1]);
+    const mirror = this.field.layout.terrain === "coastal-left" || (!hole.coastal && idx % 3 === 1);
+    this.horizonPanorama.rotation.y = (mirror ? -1 : 1) * Math.PI / 4 - bearing + 0.20 * Math.sin(idx * 2.4);
     this.skyDome.position.set(midX, 0, midZ);
     this.realisticSky.mesh.position.set(midX, 0, midZ);
 
@@ -682,6 +686,7 @@ export class FantasyCourseMode implements GameMode {
     this.clearTrail();
 
     this.placeFindBoard();
+    this.placeForwardMarkers();
     this.syncBallToActivePlayer(true);
     this.hud.sync(this.session);
     // what kind of land this hole lies over, said once on the tee
@@ -689,6 +694,29 @@ export class FantasyCourseMode implements GameMode {
       const land = describeLandform(this.field.landform);
       this.hud.showCallout(land.sv, land.en);
     }
+  }
+
+  /** Match distant scenery to the actual landform. The town frames the outward and home holes. */
+  private holeVista(): string {
+    const { hole } = this.field;
+    const n = hole.holeNumber;
+    if (this.cfg.id === "st-andrews" && n > 2 && n < 16) {
+      return n <= 6 || n >= 13 ? "/assets/vistas/links-dunes.webp" : "/assets/vistas/links-fields.webp";
+    }
+    if (this.cfg.id === "pebble-beach") {
+      if (!hole.coastal) return "/assets/vistas/monterey.webp";
+      if (![5, 7, 17, 18].includes(n)) return "/assets/vistas/pacific.webp";
+    }
+    switch (hole.blockBiome) {
+      case "volcano": return "/assets/arenas/blocks-lava.webp";
+      case "mountain-pass": return "/assets/arenas/blocks-ice.webp";
+      case "sky-islands":
+      case "ocean-cliff":
+      case "mesa":
+      case "cave": return `/assets/vistas/${hole.blockBiome}.webp`;
+      case "village": return "/assets/vistas/galekin-minecraft.webp";
+    }
+    return COURSE_PALETTES[this.cfg.id].horizonUrl;
   }
 
   /**
@@ -712,13 +740,53 @@ export class FantasyCourseMode implements GameMode {
       if (left + seg >= want) {
         for (let j = i; j < S.length - 2; j++) {
           const surf = this.field.sampleSurface(S[j].x, S[j].z);
-          if (surf === "fairway" || surf === "fringe") return new THREE.Vector3(S[j].x, this.field.sampleHeight(S[j].x, S[j].z) + 0.16, S[j].z);
+          const y = this.field.sampleHeight(S[j].x, S[j].z);
+          if ((surf === "fairway" || surf === "fringe") && y > this.field.waterLevel + 0.25) {
+            // Leave room for the tee camera as well as the ball around jumps and ramps.
+            if (this.field.hole.features.some(prop => {
+              const clearance = Math.max(11, (prop.width ?? 0) * 0.6 + 6, (prop.radius ?? 0) + 6);
+              return Math.hypot(prop.x - S[j].x, prop.z - S[j].z) < clearance;
+            })) continue;
+            return new THREE.Vector3(S[j].x, y + 0.16, S[j].z);
+          }
         }
         break;
       }
       left += seg;
     }
     return tee;
+  }
+
+  // The main tee already has its own furniture. Give forward tees a pair of low
+  // coloured markers too, on the actual surface and outside the line of play.
+  private readonly forwardTees = new THREE.Group();
+  private readonly teeCap = new THREE.SphereGeometry(0.18, 20, 12);
+  private readonly teeFoot = new THREE.CylinderGeometry(0.15, 0.20, 0.12, 16);
+  private readonly capPaint = new THREE.MeshStandardMaterial({ color: 0xffb526, roughness: 0.32 });
+  private readonly footPaint = new THREE.MeshStandardMaterial({ color: 0x233640 });
+
+  private placeForwardMarkers(): void {
+    this.forwardTees.clear();
+    if (!this.forwardTees.parent) this.scene.add(this.forwardTees);
+    const [tx, tz] = this.field.hole.teePos;
+    const placed: THREE.Vector3[] = [];
+    for (const { pos } of this.playerLies) {
+      if (Math.hypot(pos.x - tx, pos.z - tz) < 6 || placed.some(p => p.distanceTo(pos) < 5)) continue;
+      placed.push(pos);
+      const heading = this.computeAutoAimHeading(pos.x, pos.z, true);
+      for (const side of [-2.7, 2.7]) {
+        const x = pos.x + side * Math.cos(heading);
+        const z = pos.z + side * Math.sin(heading);
+        const y = this.field.sampleHeight(x, z);
+        if (y <= this.field.waterLevel || Math.abs(y - pos.y) > 0.85) continue;
+        const foot = new THREE.Mesh(this.teeFoot, this.footPaint);
+        const cap = new THREE.Mesh(this.teeCap, this.capPaint);
+        foot.position.set(x, y + 0.04, z);
+        cap.position.set(x, y + 0.21, z);
+        foot.castShadow = cap.castShadow = true;
+        this.forwardTees.add(foot, cap);
+      }
+    }
   }
 
   private getActiveLie(): PlayerLie {
@@ -816,6 +884,8 @@ export class FantasyCourseMode implements GameMode {
       { back: 16.0, up: 10.5, minGround: 8.5, lookMult: 0.65 },
       { back: 5.8, up: 2.25, minGround: 1.9, lookMult: 0.35 },
     ];
+    const atTee = this.cameraPresetIdx === 0 && this.getActiveLie().strokes === 0;
+    if (atTee) presets[0] = { back: 13, up: 5.7, minGround: 3.2, lookMult: 0.38 };
     let preset = presets[this.cameraPresetIdx % presets.length] ?? presets[0];
     // Under the trees the camera gets down below the crowns, close behind the ball: the view
     // you have when punching out of the woods, instead of a face full of leaves.
@@ -824,10 +894,23 @@ export class FantasyCourseMode implements GameMode {
     }
     // Step in toward the ball when a tree stands where the camera would: it must not sit in a
     // crown, nor look at the ball through a trunk.
+    // A family tee can start just beyond a hoop or a hurdle. Step in front of it
+    // instead of moving a playable obstacle or changing the length of the hole.
+    if (this.cameraPresetIdx === 0 && getRoundSetup().characters) {
+      for (const prop of this.field.hole.features) {
+        const dx = this.ballPos.x - prop.x;
+        const dz = this.ballPos.z - prop.z;
+        const behind = dx * dirX + dz * dirZ;
+        const half = Math.max(2, (prop.width ?? 0) * 0.6, prop.radius ?? 0);
+        if (behind <= 0 || behind > preset.back + half || Math.abs(dx * dirZ - dz * dirX) > half + 3) continue;
+        const back = Math.min(preset.back, Math.max(4, behind - half - 1));
+        preset = { ...preset, back, up: back * 0.44, minGround: Math.min(3, back * 0.36) };
+      }
+    }
     const back = this.clearCameraBack(dirX, dirZ, preset.back);
     const camX = this.ballPos.x - dirX * back;
     const camZ = this.ballPos.z - dirZ * back;
-    const groundAtCam = this.field.sampleHeight(camX, camZ);
+    const groundAtCam = Math.max(this.field.waterLevel, this.field.sampleHeight(camX, camZ));
     const camY = Math.max(this.ballPos.y + preset.up, groundAtCam + preset.minGround);
     this.camTargetPos.set(camX, camY, camZ);
     const lookDist = Math.min(68, Math.max(16, Math.hypot(this.field.pinPos[0] - this.ballPos.x, this.field.pinPos[1] - this.ballPos.z) * preset.lookMult));
@@ -836,7 +919,10 @@ export class FantasyCourseMode implements GameMode {
     // look at the ground ahead, but never more steeply down than a glance: from a tee high on a cliff
     // the view should take in the hole below, not the turf at your feet
     const lookY = Math.max(this.field.sampleHeight(lookX, lookZ) + 0.45, this.ballPos.y - lookDist * 0.17);
-    this.camLookAt.set(lookX, lookY, lookZ);
+    // Keep the ball just above the lower controls, even when looking uphill.
+    const pitch = Math.atan2(camY - this.ballPos.y, back);
+    const sight = camY - (back + lookDist) * Math.tan(pitch - (atTee ? 0.285 : 0.235));
+    this.camLookAt.set(lookX, this.cameraPresetIdx === 0 ? sight : Math.min(lookY, sight), lookZ);
   }
 
   /** Whether a spot is under the trees: one standing right by it, or a few close round it. */
@@ -2561,6 +2647,8 @@ export class FantasyCourseMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    this.horizonPanorama.position.copy(this.camera.position);
+    this.horizonPanorama.position.y += 96 * this.horizonPanorama.scale.y;
     const ballRadius = this.placeBallMesh(renderer.domElement?.height);
     if (this.visualStyle === "realistic") {
       this.realistic.setBall(this.ballMesh.position, ballRadius, !this.inFlight);
@@ -2607,11 +2695,17 @@ export class FantasyCourseMode implements GameMode {
     window.removeEventListener("pointerup", this.onFreeDragEnd);
     window.removeEventListener("pointercancel", this.onFreeDragEnd);
     this.dropAllLooks();
+    this.teeCap.dispose();
+    this.teeFoot.dispose();
+    this.capPaint.dispose();
+    this.footPaint.dispose();
     this.findBoard?.dispose();
     this.blades.dispose();
     this.minimap.dispose();
     this.tracer.dispose();
     this.hud.dispose();
+    this.horizonPanorama.geometry.dispose();
+    (this.horizonPanorama.material as THREE.MeshBasicMaterial).dispose();
     this.realisticSky.dispose();
     this.unsubDynamics?.();
     this.unsubDynamics = null;

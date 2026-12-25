@@ -126,9 +126,9 @@ export function applyCartoonTurf(mat: THREE.MeshStandardMaterial, edge: TurfEdge
         float inSemi = (1.0 - smoothstep(${SEMI_EDGE} - aa, ${SEMI_EDGE} + aa, fwE)) * mask;
         float stripe = uChecker > 0.0
           ? smoothstep(-0.18, 0.18, sin(crossC / uChecker * 3.14159) * sin(alongC / uChecker * 3.14159))
-          : smoothstep(-0.15, 0.15, sin(crossC / 4.4 * 3.14159));
+          : smoothstep(-0.15, 0.15, sin(alongC / 4.4 * 3.14159));
         // (far away the stripes melt into their mean: no shimmer)
-        float sw = clamp(fwidth(crossC) / 4.4, 0.0, 1.0);
+        float sw = clamp(fwidth(alongC) / 4.4, 0.0, 1.0);
         stripe = mix(stripe, 0.5, smoothstep(0.35, 0.9, sw));
         vec3 c = diffuseColor.rgb;
         c = mix(c, uSemi, inSemi);
@@ -184,8 +184,11 @@ const MOTTLE = /* glsl */ `{
         float near = 1.0 - smoothstep(18.0, 70.0, distance(cameraPosition, vTurfW));
         tint *= mix(1.0, 0.55 + 0.82 * grain, near);
         tint *= mix(vec3(1.0), vec3(0.72, 0.86, 0.9), 0.55 * smoothstep(0.35, 0.76, patches * 0.68 + leaves * 0.32));
-        // (a mown fairway is even: it takes a third of the wild grass's mottling; a green a tenth)
-        diffuseColor.rgb *= mix(vec3(1.0), tint, isGrass * (1.0 - 0.62 * inFairway) * (1.0 - 0.9 * inGreenPx));
+        // (a mown fairway is even: it takes two thirds of the wild grass's mottling; a green a tenth)
+        // Long, soft pools of light break up the mowing pattern on open ground.
+        float light = smoothstep(-0.65, 0.8, sin(p.x * .086 + p.y * .04) + .5 * cos(p.y * .13));
+        diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.59, .73, .86), vec3(1.03, .98, .87), light), isGrass * (1. - inGreenPx));
+        diffuseColor.rgb *= mix(vec3(1.0), tint, isGrass * (1.0 - 0.32 * inFairway) * (1.0 - 0.9 * inGreenPx));
       }`;
 
 /** Blades of grass around the ball: short on the fairway, long in the rough, none on sand or the green. */

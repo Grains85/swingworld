@@ -40,7 +40,7 @@ const C = (r: number, g: number, b: number): THREE.Color => new THREE.Color(r, g
 // linear-space leaf colour targets measured against photos of Scandinavian parkland in October
 const AUTUMN: Record<"oak" | "maple" | "birch", THREE.Color[]> = {
   oak: [C(0.19, 0.085, 0.02), C(0.25, 0.14, 0.026), C(0.1, 0.105, 0.026), C(0.16, 0.085, 0.024), C(0.27, 0.17, 0.03), C(0.22, 0.12, 0.024)],
-  maple: [C(0.33, 0.12, 0.016), C(0.26, 0.055, 0.018), C(0.36, 0.22, 0.026), C(0.31, 0.1, 0.016), C(0.3, 0.17, 0.024), C(0.17, 0.15, 0.028)],
+  maple: [C(0.38, 0.052, 0.009), C(0.30, 0.014, 0.008), C(0.38, 0.16, 0.014), C(0.32, 0.027, 0.006), C(0.35, 0.083, 0.009), C(0.22, 0.10, 0.012)],
   birch: [C(0.38, 0.28, 0.03), C(0.33, 0.21, 0.026), C(0.2, 0.2, 0.033), C(0.4, 0.3, 0.04)],
 };
 const SUMMER_GREEN = [C(0.04, 0.086, 0.018), C(0.052, 0.098, 0.02), C(0.034, 0.074, 0.02), C(0.06, 0.104, 0.02)];

@@ -138,6 +138,20 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
   "autumn-ridge": {
     ...PARKLAND_BASE,
     defaultSeason: "autumn",
+    terrain: {
+      ...PARKLAND_BASE.terrain,
+      fairway: [0.048, 0.135, 0.034],
+      green: [0.072, 0.162, 0.042],
+      retintStrength: 0.64,
+    },
+    sky: {
+      ...PARKLAND_BASE.sky,
+      // Cool skylight in the long shadows, with warmer light on the crowns.
+      bounceSky: [0.73, 0.86, 1.0],
+      bounceGround: [0.58, 0.56, 0.36],
+      bounceIntensity: 1.3,
+      sunIntensity: 0.94,
+    },
     foliage: {
       ...PARKLAND_BASE.foliage,
       treeDensity: 1.0,
