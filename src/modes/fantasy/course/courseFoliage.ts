@@ -107,6 +107,8 @@ import {
 } from "./photorealTextures";
 
 import type { TreeObstacleSpec } from "./treeObstacles";
+import { planTrees } from "./treePlan";
+import { blockPlacements, buildBlockBushes, buildDrawnBushes, buildDrawnConifers, drawnBushPalette, drawnPlacements } from "./plannedFlora";
 
 export type BuiltCourseFeature = {
   spec: CourseFeatureSpec;
@@ -146,6 +148,8 @@ type TreePlacement = {
   rotY: number;
   lean: number;
   tint: number;
+  /** breadth, where a planned tree's differs from `scale` (its height): see plannedFlora.ts */
+  wide?: number;
 };
 
 /**
@@ -290,8 +294,14 @@ export function buildCourseFoliage(
   // -------------------------------------------------------------------------
   // 1. Instanced Photorealistic Trees & Environment Framing
   // -------------------------------------------------------------------------
+  // The hole's trees are planned once, for every look and season (treePlan.ts): the drawn look and
+  // the Block look draw the trees the Realistic look draws, each in its own way, and a ball meets
+  // the same trees in all of them. (The Block Worlds and Jätteträdgården plant themselves: they
+  // have no plan, and their trees are placed here as before.)
+  const plan = planTrees(field);
+  const planned = plan.profile.flora !== "own" && !field.block;
   const treePositions: TreePlacement[] = [];
-  const targetTrees = targetCartoonTreeCount(field);
+  const targetTrees = planned ? 0 : targetCartoonTreeCount(field);
   const teeX = hole.teePos[0];
   const teeZ = hole.teePos[1];
 
@@ -324,7 +334,19 @@ export function buildCourseFoliage(
   }
 
   const isBlockStyle = visualStyle === "block";
-  if (isBlockStyle || theme === "minecraft-golf" || theme === "galekin-minecraft") {
+  if (planned && isBlockStyle) {
+    buildVoxelTreesAndClouds(group, blockPlacements(plan.trees), field, disposables, updaters);
+    buildBlockBushes(group, plan.shrubs, disposables, null);
+  } else if (planned && theme === "space-hop") {
+    buildInstancedLunarPylonsAndSpires(group, drawnPlacements(plan.trees, "spire"), field, disposables);
+  } else if (planned) {
+    // palms, broadleaf and conifers each as the drawn look draws them, and the low growth as bushes
+    buildInstancedTropicalPalms(group, drawnPlacements(plan.trees.filter((t) => t.kind === "palm"), "palm"), theme, disposables);
+    buildInstancedOrganicCanopyTrees(group, drawnPlacements(plan.trees.filter((t) => t.kind !== "palm" && t.kind !== "spruce"), "canopy"), theme, disposables);
+    buildDrawnConifers(group, plan.trees.filter((t) => t.kind === "spruce"), disposables);
+    buildDrawnBushes(group, plan.shrubs, disposables, drawnBushPalette(plan.profile.flora));
+    if (theme === "pvz-golf") buildPvzGardenProps(group, field, disposables);
+  } else if (isBlockStyle || theme === "minecraft-golf" || theme === "galekin-minecraft") {
     // a Block World hole grows its own trees (blockWorld.ts); only the clouds come from here
     buildVoxelTreesAndClouds(group, field.block ? [] : treePositions, field, disposables, updaters);
   } else if (theme === "dino-safari" || theme === "pirate-island") {
@@ -388,7 +410,8 @@ export function buildCourseFoliage(
   return {
     group,
     features,
-    trees: treePositions.map((t) => ({ x: t.x, z: t.z })),
+    trees: (planned ? plan.trees : treePositions).map((t) => ({ x: t.x, z: t.z })),
+    obstacles: planned ? plan.obstacles : undefined,
     update(t: number) {
       for (const fn of updaters) fn(t);
       for (const f of features) f.update(t);
@@ -516,7 +539,9 @@ function buildInstancedOrganicCanopyTrees(
     const tr = trees[i];
     dummy.position.set(tr.x, tr.y - 0.22, tr.z);
     dummy.rotation.set(tr.lean, tr.rotY, tr.lean * 0.6);
-    dummy.scale.set(tr.scale, tr.scale * (0.94 + tr.tint * 0.24), tr.scale);
+    // (a planned tree has a breadth of its own: its trunk is as stout as the mean of the two)
+    const stout = ((tr.wide ?? tr.scale) + tr.scale) / 2;
+    dummy.scale.set(stout, tr.scale * (0.94 + tr.tint * 0.24), stout);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
 
@@ -554,12 +579,14 @@ function buildInstancedOrganicCanopyTrees(
       const hScale = tr.scale * (0.94 + tr.tint * 0.22);
       for (let c = 0; c < cardsPerTree; c++) {
         const [ox, oy, oz, cScale, rx, ry] = cardOffsets[c];
-        const wx = tr.x + (ox * cosR - oz * sinR) * tr.scale;
-        const wz = tr.z + (ox * sinR + oz * cosR) * tr.scale;
+        const wide = tr.wide ?? tr.scale;
+        const wx = tr.x + (ox * cosR - oz * sinR) * wide;
+        const wz = tr.z + (ox * sinR + oz * cosR) * wide;
         const wy = tr.y + oy * hScale;
         dummy.position.set(wx, wy, wz);
         dummy.rotation.set(rx + tr.lean * 0.4, tr.rotY + ry, (c % 2 === 0 ? 1 : -1) * 0.14);
-        dummy.scale.setScalar(tr.scale * cScale);
+        // (on a tall narrow tree the cards still meet each other up the crown)
+        dummy.scale.setScalar(Math.max(wide, tr.scale * 0.8) * cScale);
         dummy.updateMatrix();
         inst.setMatrixAt(idx, dummy.matrix);
 
@@ -1917,130 +1944,16 @@ function buildRealisticCourseFoliage(
   disposables: { dispose(): void }[],
   updaters: ((t: number) => void)[],
 ): { trees: { x: number; z: number }[]; obstacles: TreeObstacleSpec[] } {
-  const { hole, theme, bounds } = field;
+  const { hole, theme } = field;
   const [teeX, teeZ] = hole.teePos;
-  const [greenX, greenZ] = hole.greenPos;
   const biome = getRealisticBiomeProfile(theme);
   const foliageMode = biome.foliage.mode;
-  const density = biome.foliage.treeDensity;
   const isAutumn = theme === "autumn-ridge";
 
-  const trees: TreePlacement[] = [];
-  const isClearOfPlay = (x: number, z: number, minFwMargin = 3.2, minTeeDist = 17.5, minWaterClear = 0.22): boolean => {
-    const surf = field.sampleSurface(x, z);
-    if (surf !== "rough" && surf !== "cliff") return false;
-    if (Math.hypot(x - teeX, z - teeZ) < minTeeDist) return false;
-    const cl = field.closestOnCenterline(x, z);
-    if (field.layout.foliage !== "open-links" && cl.dist < hole.fairwayWidth * 0.5 + minFwMargin) return false;
-    if (field.greenNormDist(x, z) < 1.28) return false;
-    if (!allowsTreeAt(x, z, field, true)) return false;
-    const y = field.sampleHeight(x, z);
-    if (y < field.waterLevel + minWaterClear) return false;
-    return true;
-  };
-
-  // Zone A: Dense lakeside reflection tree wall right down to the rocky water edge & up the far bank!
-  for (const wh of hole.waterHazards) {
-    const bankCount = Math.round((isAutumn ? 320 : 150) * density);
-    for (let i = 0; i < bankCount; i++) {
-      const ang = (i / bankCount) * Math.PI * 2 + (rng() - 0.5) * 0.12;
-      // 3 dense bands: right at water's edge (1.03..1.16), mid-bank (1.16..1.45), upper slope (1.45..1.95)
-      const band = i % 3;
-      const distMult = band === 0 ? 1.1 + rng() * 0.13 : band === 1 ? 1.2 + rng() * 0.3 : 1.42 + rng() * 0.55;
-      const rot = wh.rot ?? 0;
-      const lx = Math.cos(ang) * wh.rx * distMult;
-      const lz = Math.sin(ang) * wh.rz * distMult;
-      const x = wh.x + lx * Math.cos(rot) - lz * Math.sin(rot);
-      const z = wh.z + lx * Math.sin(rot) + lz * Math.cos(rot);
-      if (x < bounds.minX + 2 || x > bounds.maxX - 2 || z < bounds.minZ + 2 || z > bounds.maxZ - 2) continue;
-      // Keep ONLY the fairway-facing near shore open so the mirror lake & its lush far-bank autumn trees stay in full view!
-      const clBank = field.closestOnCenterline(x, z);
-      const clLake = field.closestOnCenterline(wh.x, wh.z);
-      if (clBank.dist < clLake.dist + 2.0) continue;
-      if (clBank.dist < hole.fairwayWidth * 0.5 + 2.4) continue;
-      if (Math.hypot(x - teeX, z - teeZ) < 13.0) continue;
-      if (field.greenNormDist(x, z) < 1.25) continue;
-      const rawY = field.sampleHeight(x, z);
-      // (on the bank, not in the pond: a trunk standing in the water reads as a mistake from across the hole)
-      if (rawY < field.waterLevel + 0.22) continue;
-      const y = rawY;
-      trees.push({
-        x,
-        y,
-        z,
-        scale: band === 0 ? 0.80 + rng() * 0.65 : 0.96 + rng() * 0.92,
-        rotY: rng() * Math.PI * 2,
-        lean: (rng() - 0.5) * 0.10,
-        tint: rng(),
-      });
-    }
-  }
-
-  // Zone M: Dedicated dense multi-tone forest blanket across every mound/hillside (zero bald domes!)
-  if (hole.mounds) {
-    for (const m of hole.mounds) {
-      const moundTrees = Math.round((isAutumn ? 190 : 110) * density);
-      for (let i = 0; i < moundTrees; i++) {
-        const ang = rng() * Math.PI * 2;
-        const r = Math.sqrt(rng()) * m.radius * 0.96;
-        const x = m.x + Math.cos(ang) * r;
-        const z = m.z + Math.sin(ang) * r;
-        if (x < bounds.minX + 2 || x > bounds.maxX - 2 || z < bounds.minZ + 2 || z > bounds.maxZ - 2) continue;
-        if (!isClearOfPlay(x, z, 3.0, 14.0, 0.2)) continue;
-        const y = field.sampleHeight(x, z);
-        trees.push({ x, y, z, scale: 1.05 + rng() * 0.95, rotY: rng() * Math.PI * 2, lean: (rng() - 0.5) * 0.08, tint: rng() });
-      }
-    }
-  }
-
-  // Zone B: Dense forested hillside carpet behind the green and across elevated ridges
-  const cosH = Math.cos(field.teeHeading);
-  const sinH = Math.sin(field.teeHeading);
-  // The counts were set for holes of about 150 m; a full-size hole has two or three times the ground
-  // to wooded, so the woods grow with the hole instead of thinning out.
-  const sizeK = Math.min(2.5, Math.max(1, (hole.distanceM + 120) / 290));
-  const hillTarget = Math.round((isAutumn ? 440 : 290) * density * sizeK);
-  let hillAdded = 0;
-  for (let attempt = 0; attempt < hillTarget * 5 && hillAdded < hillTarget; attempt++) {
-    const forward = -12 + rng() * (hole.distanceM + 95);
-    const side = (rng() - 0.5) * (bounds.maxX - bounds.minX - 10);
-    const x = teeX + sinH * forward + cosH * side;
-    const z = teeZ - cosH * forward + sinH * side;
-    if (x < bounds.minX + 4 || x > bounds.maxX - 4 || z < bounds.minZ + 4 || z > bounds.maxZ - 4) continue;
-    const distPastGreen = (x - greenX) * sinH - (z - greenZ) * cosH;
-    const y = field.sampleHeight(x, z);
-    const isBehindOrHigh = distPastGreen > -18 || y > Math.max(hole.teeElevation, hole.greenElevation) + 2.2;
-    if (!isBehindOrHigh && rng() < 0.72) continue;
-    if (!isClearOfPlay(x, z, 3.4, 15.0)) continue;
-    trees.push({
-      x,
-      y,
-      z,
-      scale: 0.95 + rng() * 0.95,
-      rotY: rng() * Math.PI * 2,
-      lean: (rng() - 0.5) * 0.10,
-      tint: rng(),
-    });
-    hillAdded++;
-  }
-
-  // Zone C: General parkland woods filling remaining outer rough
-  const totalTarget = Math.round((isAutumn ? 760 : 520) * density * sizeK);
-  for (let attempt = 0; attempt < totalTarget * 5 && trees.length < totalTarget; attempt++) {
-    const x = bounds.minX + 6 + rng() * (bounds.maxX - bounds.minX - 12);
-    const z = bounds.minZ + 6 + rng() * (bounds.maxZ - bounds.minZ - 12);
-    if (!isClearOfPlay(x, z, 3.8, 16.0)) continue;
-    const y = field.sampleHeight(x, z);
-    trees.push({
-      x,
-      y,
-      z,
-      scale: 0.85 + rng() * 0.88,
-      rotY: rng() * Math.PI * 2,
-      lean: (rng() - 0.5) * 0.12,
-      tint: rng(),
-    });
-  }
+  // The hole's trees are planned once, for every look and season (treePlan.ts): where each stands,
+  // its kind, its height and its crown. Here they are drawn as the Realistic look draws them.
+  const plan = planTrees(field);
+  const trees: TreePlacement[] = drawnPlacements(plan.trees, "canopy");
 
   // Biome-specific flora for non-parkland courses (palms, lunar spires, candy lollipops, PvZ garden props)
   const ground = getRealisticGroundData(field);
@@ -2053,12 +1966,13 @@ function buildRealisticCourseFoliage(
       buildInstancedOrganicCanopyTrees(parent, broadleaf, theme, disposables);
     }
   } else if (foliageMode === "lunar-spires") {
-    buildInstancedLunarPylonsAndSpires(parent, trees, field, disposables);
+    buildInstancedLunarPylonsAndSpires(parent, drawnPlacements(plan.trees, "spire"), field, disposables);
   } else if (foliageMode === "candy-trees") {
-    const lollipops = trees.filter((_, i) => i % 2 === 0);
-    const blossoms = trees.filter((_, i) => i % 2 === 1);
-    buildInstancedCandyLollipops(parent, lollipops, disposables);
-    buildInstancedOrganicCanopyTrees(parent, blossoms, theme, disposables);
+    // (the veterans are giant lollipops; of the rest every other one is a blossom tree)
+    const lollipops = plan.trees.filter((t, i) => t.veteran || i % 2 === 0);
+    const blossoms = plan.trees.filter((t, i) => !t.veteran && i % 2 === 1);
+    buildInstancedCandyLollipops(parent, drawnPlacements(lollipops, "lollipop"), disposables);
+    buildInstancedOrganicCanopyTrees(parent, drawnPlacements(blossoms, "canopy"), theme, disposables);
   } else if (theme === "pvz-golf") {
     buildPvzGardenProps(parent, field, disposables);
   }
@@ -2067,7 +1981,7 @@ function buildRealisticCourseFoliage(
     // Photo-scanned CC0 trees (for parkland/links/coastal-cypress) + biome horizon + biome-tinted 3D grass
     const obstacles = populateRealisticForest(
       parent,
-      trees,
+      [],
       ground,
       {
         autumn: getSeason(biome.defaultSeason) === "autumn",
@@ -2075,6 +1989,7 @@ function buildRealisticCourseFoliage(
         teePos: [teeX, teeZ],
         biome,
         sea: seaArc(field),
+        plan,
       },
       disposables,
       updaters,
@@ -2084,7 +1999,7 @@ function buildRealisticCourseFoliage(
   buildBranchingBotanicalForest(parent, trees, isAutumn, disposables, updaters, true);
   buildCourseInstancedGrassField(parent, field, rng, disposables, updaters);
   buildRealisticGroundDetails(parent, field, rng, disposables, updaters);
-  return { trees: trees.map((t) => ({ x: t.x, z: t.z })), obstacles: [] };
+  return { trees: trees.map((t) => ({ x: t.x, z: t.z })), obstacles: plan.obstacles };
 }
 
 function buildInstancedCandyLollipops(

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { buildRealisticForest, speciesNativeHeight, speciesNativeRadius, speciesVariantCount, type ForestInstance, type SpeciesId } from "./forest";
 import type { TreeObstacleSpec } from "../treeObstacles";
+import { standNoise, type TreePlan, type TreeProfile } from "../treePlan";
 import { buildRealisticGrass } from "./grass";
 import type { GroundMetrics, RealisticGroundData } from "./groundData";
 import { buildRealisticHorizon } from "./horizon";
@@ -21,20 +22,6 @@ function hash2(x: number, y: number): number {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
   return s - Math.floor(s);
 }
-function vnoise(x: number, y: number): number {
-  const ix = Math.floor(x);
-  const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-  const a = hash2(ix, iy);
-  const b = hash2(ix + 1, iy);
-  const c = hash2(ix, iy + 1);
-  const d = hash2(ix + 1, iy + 1);
-  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
-}
-
 const C = (r: number, g: number, b: number): THREE.Color => new THREE.Color(r, g, b);
 
 // linear-space leaf colour targets measured against photos of Scandinavian parkland in October
@@ -62,59 +49,77 @@ const SIZE: Record<SpeciesId, [number, number]> = {
 };
 
 // ---------------------------------------------------------------------------
-// The veterans of an autumn parkland. A wood in October is carried by a few old
-// trees: a maple or an oak three to five times the height of the wood round it,
-// its crown one cloud of colour over the others. Here and there one of the
-// placements grows into such a tree, in the brightest colours of its kind. They
-// stand well apart, back in the wood and on the land beyond the hole: a crown
-// of thirty metres is kept clear of fairway, green, sand, water and tee, so the
-// hole is played as it was. In summer the wood is the even green wood it has
-// always been: the veterans are what the season looks like from the tee.
+// The veterans. A wood is carried by a few old trees: a maple or an oak several
+// times the height of the wood round it, its crown one cloud of leaves over the
+// others, in autumn in the brightest colours of its kind. Which trees these are
+// on the hole itself is the tree plan's to say (treePlan.ts: the same trees in
+// every look and season, clear of everything played). Here the same is done for
+// the land beyond the hole, and for a ground that has no plan (the range).
 // ---------------------------------------------------------------------------
-type VeteranSpecies = "oak" | "maple" | "birch";
-type Veteran = { x: number; z: number; species: VeteranSpecies; height: number; crownRadius: number; tint: THREE.Color };
-/** Height of a veteran (m); the trees round it are 12 to 22 m. The oak is as broad as it is tall and is kept lower. */
-const VETERAN_HEIGHT: Record<VeteranSpecies, [number, number]> = { maple: [48, 76], oak: [42, 60], birch: [44, 58] };
+type Broadleaf = "oak" | "maple" | "birch";
+type Veteran = { x: number; z: number; species: Broadleaf; height: number; crownRadius: number; dice: number };
+type VeteranRule = { mix: { kind: string; share: number; height: [number, number] }[]; cellM: number; spacingM: number; share: number };
+const DEFAULT_VETERANS: VeteranRule = {
+  mix: [
+    { kind: "maple", share: 0.54, height: [48, 76] },
+    { kind: "oak", share: 0.34, height: [42, 60] },
+    { kind: "birch", share: 0.12, height: [44, 58] },
+  ],
+  cellM: 125,
+  spacingM: 95,
+  share: 0.8,
+};
 /** The brightest of each kind's autumn colours (indices into AUTUMN). */
-const VETERAN_TINT: Record<VeteranSpecies, number[]> = { maple: [0, 2, 4, 1, 3], oak: [1, 4, 5], birch: [0, 3] };
-/** At most one veteran to a square of land this size, and no two nearer each other than the spacing. */
-const VETERAN_CELL_M = 125;
-const VETERAN_SPACING_M = 95;
-const VETERAN_SHARE = 0.8;
+const VETERAN_TINT: Record<Broadleaf, number[]> = { maple: [0, 2, 4, 1, 3], oak: [1, 4, 5], birch: [0, 3] };
 
 /**
  * Which of `points` grow into veterans (by index). Each square of land draws a spot, a kind and a
- * height from a hash of itself; the point nearest the spot that `fits` such a tree becomes it. None
- * of the forest's own dice are thrown, so every other tree stands exactly as it stood.
+ * height from a hash of itself; the point nearest the spot that `fits` such a tree becomes it, if
+ * none of those `standing` already is too near. None of the forest's own dice are thrown.
  */
-function chooseVeterans<T extends { x: number; z: number }>(points: readonly T[], seed: number, standing: Veteran[], fits: (p: T, v: Veteran) => boolean): Map<number, Veteran> {
+function chooseVeterans<T extends { x: number; z: number }>(points: readonly T[], seed: number, rule: VeteranRule, standing: { x: number; z: number }[], fits: (p: T, v: Veteran) => boolean): Map<number, Veteran> {
+  const mix = rule.mix.filter((k) => k.kind === "oak" || k.kind === "maple" || k.kind === "birch");
+  const chosen = new Map<number, Veteran>();
+  if (mix.length === 0) return chosen;
+  let total = 0;
+  for (const k of mix) total += k.share;
   const cellRand = (cx: number, cz: number, k: number): number => hash2(cx * 1.37 + seed * 0.731 + k * 17.3, cz * 2.11 - seed * 0.413 + k * 5.9);
   const best = new Map<string, { index: number; d: number; v: Veteran }>();
   for (let i = 0; i < points.length; i++) {
     const p = points[i];
-    const cx = Math.floor(p.x / VETERAN_CELL_M);
-    const cz = Math.floor(p.z / VETERAN_CELL_M);
-    if (cellRand(cx, cz, 0) > VETERAN_SHARE) continue;
-    const d = Math.hypot(p.x - (cx + 0.18 + 0.64 * cellRand(cx, cz, 1)) * VETERAN_CELL_M, p.z - (cz + 0.18 + 0.64 * cellRand(cx, cz, 2)) * VETERAN_CELL_M);
+    const cx = Math.floor(p.x / rule.cellM);
+    const cz = Math.floor(p.z / rule.cellM);
+    if (cellRand(cx, cz, 0) > rule.share) continue;
+    const d = Math.hypot(p.x - (cx + 0.18 + 0.64 * cellRand(cx, cz, 1)) * rule.cellM, p.z - (cz + 0.18 + 0.64 * cellRand(cx, cz, 2)) * rule.cellM);
     const key = cx + ":" + cz;
     const had = best.get(key);
-    if (d > VETERAN_CELL_M * 0.45 || (had && had.d <= d)) continue;
-    const r = cellRand(cx, cz, 3);
-    const species: VeteranSpecies = r < 0.54 ? "maple" : r < 0.88 ? "oak" : "birch";
-    const [h0, h1] = VETERAN_HEIGHT[species];
-    const height = h0 + (h1 - h0) * Math.pow(cellRand(cx, cz, 4), 1.5);
-    const tints = VETERAN_TINT[species];
-    const tint = AUTUMN[species][tints[Math.min(tints.length - 1, Math.floor(cellRand(cx, cz, 5) * tints.length))]];
-    const v: Veteran = { x: p.x, z: p.z, species, height, crownRadius: speciesNativeRadius(species, 0) * (height / speciesNativeHeight(species, 0)), tint };
+    if (d > rule.cellM * 0.45 || (had && had.d <= d)) continue;
+    let at = cellRand(cx, cz, 3) * total;
+    let spec = mix[mix.length - 1];
+    for (const k of mix) {
+      at -= k.share;
+      if (at <= 0) {
+        spec = k;
+        break;
+      }
+    }
+    const species = spec.kind as Broadleaf;
+    const height = spec.height[0] + (spec.height[1] - spec.height[0]) * Math.pow(cellRand(cx, cz, 4), 1.5);
+    const v: Veteran = { x: p.x, z: p.z, species, height, crownRadius: speciesNativeRadius(species, 0) * (height / speciesNativeHeight(species, 0)), dice: cellRand(cx, cz, 5) };
     if (fits(p, v)) best.set(key, { index: i, d, v });
   }
-  const chosen = new Map<number, Veteran>();
   for (const { index, v } of best.values()) {
-    if (standing.some((o) => Math.hypot(o.x - v.x, o.z - v.z) < VETERAN_SPACING_M)) continue;
+    if (standing.some((o) => Math.hypot(o.x - v.x, o.z - v.z) < rule.spacingM)) continue;
     standing.push(v);
     chosen.set(index, v);
   }
   return chosen;
+}
+
+/** How tall a palm of the course's own stands (m). */
+function palmHeight(profile: TreeProfile, r: number): number | undefined {
+  const spec = profile.mix.find((k) => k.kind === "palm");
+  return spec ? spec.height[0] + (spec.height[1] - spec.height[0]) * r : undefined;
 }
 
 export type RealisticCourseForestOptions = {
@@ -125,6 +130,12 @@ export type RealisticCourseForestOptions = {
   biome?: RealisticBiomeProfile;
   /** Where the open sea lies seen from the hole (direction in the xz plane and width of the arc), if it has one. */
   sea?: { dir: number; span: number };
+  /**
+   * The hole's trees (treePlan.ts). With a plan the trees on the hole are the plan's, drawn here as
+   * scanned trees and palms, and `placements` is not read; without one (the range) the placements
+   * are grown into a wood as before.
+   */
+  plan?: TreePlan;
 };
 
 export function populateRealisticForest(
@@ -146,19 +157,32 @@ export function populateRealisticForest(
   const instances: ForestInstance[] = [];
   const cover: { x: number; z: number; radius: number }[] = [];
   const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
+  const plan = opts.plan;
+  const profile = plan?.profile;
+  /** How tall a kind grows here (m): the course's own trees where it has a plan. */
+  const sizeOf = (species: SpeciesId): [number, number] => {
+    if (profile) {
+      if (species === "shrub") return profile.shrubHeight;
+      if (species === "bush") return profile.bushHeight;
+      const spec = profile.mix.find((k) => k.kind === species) ?? profile.stand?.find((k) => k.kind === species);
+      if (spec) return spec.height;
+    }
+    return SIZE[species];
+  };
 
-  // the veterans standing so far (see chooseVeterans)
-  const veterans: Veteran[] = [];
-  const addTree = (species: SpeciesId, x: number, y: number, z: number, sizeT: number, rotY: number, lean: number, tint: THREE.Color, tintAmount: number, reach?: number, veteran?: Veteran): void => {
+  // the veterans standing so far, the plan's and those chosen here
+  const veterans: { x: number; z: number; height: number }[] = [];
+  /** `fixed`: a tree whose size is already decided (the plan's, a veteran); `planned` ones are in the plan's own list of obstacles. */
+  const addTree = (species: SpeciesId, x: number, y: number, z: number, sizeT: number, rotY: number, lean: number, tint: THREE.Color, tintAmount: number, reach?: number, fixed?: { height: number; slim?: number; veteran?: boolean; planned?: boolean }): void => {
     const variant = Math.floor(rnd() * speciesVariantCount(species));
-    const [h0, h1] = SIZE[species];
-    const height = veteran ? veteran.height : h0 + (h1 - h0) * sizeT;
+    const [h0, h1] = sizeOf(species);
+    const height = fixed ? fixed.height : h0 + (h1 - h0) * sizeT;
     const scale = height / speciesNativeHeight(species, variant);
     // the broadleaf trees are full-grown scans whose crown is already narrowed in the asset pipeline
     const slim = species === "oak" ? 0.94 : species === "maple" ? 0.92 : species === "birch" ? 0.95 : 1;
-    const slimmed = slim * (0.9 + rnd() * 0.22);
+    const slimmed = slim * (fixed?.slim ?? (0.9 + rnd() * 0.22) * (profile?.breadth ?? 1));
     let foot = y - 0.05 * scale;
-    if (veteran) {
+    if (fixed?.veteran) {
       // A trunk some metres through, on a slope: its foot is set at the lowest ground under it (on
       // the land beyond the hole, whose heights are not kept, simply deeper), and it stands straighter.
       const r = 0.55 * scale * slimmed;
@@ -166,15 +190,15 @@ export function populateRealisticForest(
       const v = (z - ground.rect.y) * ground.rect.w;
       if (u > 0.02 && u < 0.98 && v > 0.02 && v < 0.98) foot = Math.min(y, ground.heightAt(x - r, z), ground.heightAt(x + r, z), ground.heightAt(x, z - r), ground.heightAt(x, z + r)) - 0.1 * scale;
       else foot = y - 0.3 * scale;
-      lean *= 0.35;
+      if (!fixed.planned) lean *= 0.35;
     } else if (veterans.some((o) => Math.hypot(o.x - x, o.z - z) < 1.2 + 0.035 * o.height)) {
       // (nothing grows out of a veteran's trunk)
       return;
     }
     instances.push({ species, variant, x, y: foot, z, scale, slim: slimmed, rotY, lean, tint, tintAmount, reach });
     if (species !== "shrub" && species !== "bush") {
-      cover.push({ x, z, radius: height * 0.3 });
-      obstacles.push({ x, z, height, crownRadius: speciesNativeRadius(species, variant) * scale * slimmed, conifer: species === "spruce" });
+      cover.push({ x, z, radius: Math.min(height * 0.3, 22) });
+      if (!fixed?.planned) obstacles.push({ x, z, height, crownRadius: speciesNativeRadius(species, variant) * scale * slimmed, conifer: species === "spruce" });
     }
   };
 
@@ -182,6 +206,15 @@ export function populateRealisticForest(
   const tropical = foliageMode === "tropical-palms";
   const useScannedForest = foliageMode === "parkland" || foliageMode === "links" || foliageMode === "coastal-cypress" || tropical;
   const palms: PalmPlacement[] = [];
+  /** The leaves of a broadleaf or conifer here, this season: colour and how much of the scan's own green it replaces. */
+  const leafTint = (species: "oak" | "maple" | "birch" | "spruce", tint: number, dice: number, veteran: boolean): [THREE.Color, number] => {
+    if (tropical) return [pick(TROPIC_GREEN, tint), 0.88];
+    if (foliageMode === "coastal-cypress") return [pick(CYPRESS_GREEN, tint), 0.86];
+    if (species === "spruce") return [pick(SPRUCE_GREEN, tint), 0.8];
+    if (opts.autumn && veteran) return [AUTUMN[species][pick(VETERAN_TINT[species], dice)], 0.94];
+    if (opts.autumn && dice > 0.1) return [pick(AUTUMN[species], tint), 0.82 + dice * 0.16];
+    return [pick(SUMMER_GREEN, tint), 0.85];
+  };
   // low growth of a tropical shore round the foot of a tree: broad-leaved bushes, none in the way of play
   const tropicalUnderstory = (px: number, pz: number, n: number): void => {
     for (let i = 0; i < n; i++) {
@@ -199,12 +232,13 @@ export function populateRealisticForest(
     }
   };
 
-  const veteranLand = opts.autumn && foliageMode === "parkland";
+  // (a ground without a plan: a veteran here and there among the placements, the year round)
+  const veteranLand = !plan && foliageMode === "parkland";
   // (the tee looks out at the veterans; it does not stand under one)
   const farFromTee = (p: { x: number; z: number }, v: Veteran): boolean => Math.hypot(p.x - opts.teePos[0], p.z - opts.teePos[1]) > v.crownRadius + 45;
   // The ground a hole is played along (tee, fairway, green), as spots 10 m apart: no veteran stands
   // between two of them. A wood of 15 m in the corner of a dogleg is played over; a tree of 60 m
-  // there would close the corner, and the hole would be another hole in autumn than in summer.
+  // there would close the corner.
   const played: [number, number][] = [];
   if (veteranLand) {
     const x1 = ground.rect.x + 1 / ground.rect.z;
@@ -235,7 +269,7 @@ export function populateRealisticForest(
     return clear;
   };
   const grown = veteranLand
-    ? chooseVeterans(placements, opts.seed, veterans, (p, v) => {
+    ? chooseVeterans(placements, opts.seed, DEFAULT_VETERANS, veterans as { x: number; z: number }[], (p, v) => {
         ground.metricsAt(p.x, p.z, m);
         // (its crown clear of the mown ground and of everything played from or over)
         const margin = v.crownRadius * 0.75 + 5;
@@ -244,11 +278,33 @@ export function populateRealisticForest(
       })
     : null;
 
-  if (useScannedForest) for (let pi = 0; pi < placements.length; pi++) {
+  if (plan) {
+    // ---- the hole's own trees, as planned: the same in every look and season ----
+    const coastal = foliageMode === "coastal-cypress";
+    const linksLand = foliageMode === "links";
+    for (const t of plan.trees) if (t.veteran) veterans.push(t);
+    for (const t of plan.trees) {
+      if (t.kind === "spire" || t.kind === "candy") continue;
+      if (t.kind === "palm") {
+        palms.push({ x: t.x, y: t.y, z: t.z, scale: 1, rotY: t.rotY, lean: t.lean, tint: t.tint, height: t.height });
+        continue;
+      }
+      const [tint, amount] = leafTint(t.kind, t.tint, t.dice, t.veteran);
+      // (a sea wind leans every tree the same way)
+      addTree(t.kind, t.x, t.y, t.z, 0, t.rotY, coastal ? Math.abs(t.lean) + 0.08 : t.lean, tint, amount, undefined, { height: t.height, slim: t.slim, veteran: t.veteran, planned: true });
+    }
+    for (const b of plan.shrubs) {
+      const low = b.kind === "bush";
+      const tint = linksLand ? pick(LINKS_GORSE, b.tint) : tropical ? pick(TROPIC_GREEN, b.tint) : coastal ? pick(CYPRESS_GREEN, b.tint) : opts.autumn ? pick(SHRUB_AUTUMN, b.tint) : pick(SUMMER_GREEN, b.tint);
+      // (gorse on a links is drawn far off: the low bushes are the whole landscape there)
+      addTree(b.kind, b.x, b.y, b.z, 0, b.rotY, 0, tint, linksLand ? 0.85 : low ? 0.55 : 0.8, linksLand ? (low ? 4 : 2.6) : undefined, { height: b.height, planned: true });
+    }
+    for (const o of plan.obstacles) obstacles.push(o);
+  } else if (useScannedForest) for (let pi = 0; pi < placements.length; pi++) {
     const p = placements[pi];
     if (tropical) {
-      // A tropical shore (Pirate Island, Dino Safari): coconut palms, three in four, and between them
-      // broad-crowned evergreen trees with bushes round their feet.
+      // A tropical shore: coconut palms, three in four, and between them broad-crowned evergreen
+      // trees with bushes round their feet.
       if (pi % 4 !== 0) {
         palms.push(p);
         if (rnd() < 0.3) tropicalUnderstory(p.x, p.z, 1 + Math.floor(rnd() * 2));
@@ -260,7 +316,6 @@ export function populateRealisticForest(
       continue;
     }
     if (foliageMode === "links") {
-      // Scottish coastal links (St Andrews): open windswept dunes with low golden gorse & heather shrubs, virtually no tall parkland trees!
       // Gorse grows in banks, not as single bushes: each stand is a clump of a handful, low ones
       // round taller ones, most of it dark green and some in yellow flower.
       const n = 3 + Math.floor(rnd() * 4);
@@ -280,37 +335,28 @@ export function populateRealisticForest(
       continue;
     }
     if (foliageMode === "coastal-cypress") {
-      // California coastal links (Pebble Beach): sparse gnarled Monterey cypress & coastal pines
       const species: SpeciesId = rnd() < 0.62 ? "spruce" : "oak";
       const sizeT = Math.min(1, Math.max(0, (p.scale - 0.8) / 1.1)) * 0.65 + rnd() * 0.25;
-      const tint = pick(CYPRESS_GREEN, rnd());
-      addTree(species, p.x, p.y, p.z, sizeT, p.rotY, p.lean * 1.6 + 0.08, tint, 0.86);
+      addTree(species, p.x, p.y, p.z, sizeT, p.rotY, p.lean * 1.6 + 0.08, pick(CYPRESS_GREEN, rnd()), 0.86);
       continue;
     }
-    const stand = vnoise(p.x * 0.013 + 3.1, p.z * 0.013 + 7.7) * 0.7 + vnoise(p.x * 0.041, p.z * 0.041) * 0.3;
+    const stand = standNoise(p.x, p.z);
     const nearWater = ground.hasWater && p.y < ground.waterLevel + 2.6;
     const r = rnd();
-    let species: SpeciesId;
+    let species: "oak" | "maple" | "birch" | "spruce";
     if (stand > 0.6 && !nearWater) species = r < 0.82 ? "spruce" : "birch";
     else if (nearWater) species = r < 0.5 ? "birch" : r < 0.75 ? "maple" : r < 0.9 ? "oak" : "spruce";
     else species = r < 0.36 ? "oak" : r < 0.66 ? "maple" : r < 0.9 ? "birch" : "spruce";
     const sizeT = Math.min(1, Math.max(0, (p.scale - 0.8) / 1.1)) * 0.75 + rnd() * 0.25;
-    let tint: THREE.Color;
-    let amount: number;
-    if (species === "spruce") {
-      tint = pick(SPRUCE_GREEN, rnd());
-      amount = 0.8;
-    } else if (opts.autumn && rnd() > 0.1) {
-      tint = pick(AUTUMN[species as "oak" | "maple" | "birch"], p.tint);
-      amount = 0.82 + rnd() * 0.16;
-    } else {
-      tint = pick(SUMMER_GREEN, rnd());
-      amount = 0.85;
-    }
     const lean = species === "spruce" ? p.lean * 0.3 : p.lean * 1.3 + (rnd() - 0.5) * 0.08;
     const veteran = grown?.get(pi);
-    if (veteran) addTree(veteran.species, p.x, p.y, p.z, sizeT, p.rotY, lean, veteran.tint, 0.94, undefined, veteran);
-    else addTree(species, p.x, p.y, p.z, sizeT, p.rotY, lean, tint, amount);
+    if (veteran) {
+      const [tint, amount] = leafTint(veteran.species, p.tint, veteran.dice, true);
+      addTree(veteran.species, p.x, p.y, p.z, sizeT, p.rotY, lean, tint, amount, undefined, { height: veteran.height, veteran: true });
+    } else {
+      const [tint, amount] = leafTint(species, p.tint, rnd(), false);
+      addTree(species, p.x, p.y, p.z, sizeT, p.rotY, lean, tint, amount);
+    }
 
     // understory: shrubs and low bushes around the trunks, densest at the forest edge
     const shrubs = rnd() < 0.55 ? 1 + Math.floor(rnd() * 2) : 0;
@@ -334,25 +380,39 @@ export function populateRealisticForest(
 
   // The land carries on past the edge of the playable ground, and so do the woods: seen from above
   // (the flyover, a high tee) a hole's trees used to stand as an island on a bare plain. Stands and
-  // clearings out there, thinning toward the far rim; on a links, banks of gorse.
+  // clearings out there, thinning toward the far rim; on a links, banks of gorse. The wood out
+  // there is the course's wood: as tall as the hole's own, with its veterans.
   if (useScannedForest && ground.outerLand) {
     const linksLand = foliageMode === "links";
     const density = opts.biome?.foliage.treeDensity ?? 1;
-    const tries = Math.round((linksLand ? 330 : foliageMode === "coastal-cypress" ? 700 : tropical ? 1300 : 2600) * (linksLand ? 1 : Math.max(0.35, density)));
+    // (a taller wood has broader crowns: fewer trees fill the same land)
+    const tall = profile && profile.mix.length > 0 ? profile.mix.reduce((sum, k) => sum + k.share * (k.height[0] + k.height[1]) * 0.5, 0) / profile.mix.reduce((sum, k) => sum + k.share, 0) : 17.5;
+    const thin = Math.min(1, Math.pow(17.5 / Math.max(17.5, tall), 1.3));
+    const tries = Math.round((linksLand ? 330 : foliageMode === "coastal-cypress" ? 700 : tropical ? 1300 : 2600) * (linksLand ? 1 : Math.max(0.35, density) * thin));
     const outer = ground.outerLand(tries, rnd);
-    const standAt = (x: number, z: number): number => vnoise(x * 0.013 + 3.1, z * 0.013 + 7.7) * 0.7 + vnoise(x * 0.041, z * 0.041) * 0.3;
+    const wooded = (p: { x: number; z: number; out: number }): boolean => standNoise(p.x, p.z) >= 0.34 + 0.2 * (p.out / 140);
+    const rule = profile ? profile.veterans : foliageMode === "parkland" ? DEFAULT_VETERANS : null;
     // (out here nothing is played: a veteran needs only to stand in a wood, on dry land)
-    const grownOuter = veteranLand ? chooseVeterans(outer, opts.seed, veterans, (p, v) => farFromTee(p, v) && !(ground.hasWater && p.y < ground.waterLevel + 0.7) && standAt(p.x, p.z) >= 0.34 + 0.2 * (p.out / 140)) : null;
+    const grownOuter = rule && !linksLand ? chooseVeterans(outer, opts.seed, rule, veterans as { x: number; z: number }[], (p, v) => farFromTee(p, v) && !(ground.hasWater && p.y < ground.waterLevel + 0.7) && wooded(p)) : null;
     for (let oi = 0; oi < outer.length; oi++) {
       const p = outer[oi];
       if (ground.hasWater && p.y < ground.waterLevel + 0.7) continue;
-      const stand = standAt(p.x, p.z);
+      const stand = standNoise(p.x, p.z);
       // (woods close to the hole, opening out into clearings farther off)
-      if (stand < 0.34 + 0.2 * (p.out / 140)) continue;
+      if (!wooded(p)) continue;
       const r = rnd();
+      const veteran = grownOuter?.get(oi);
+      if (veteran) {
+        const [tint, amount] = leafTint(veteran.species, rnd(), veteran.dice, true);
+        addTree(veteran.species, p.x, p.y, p.z, 0, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.1, tint, amount, undefined, { height: veteran.height, veteran: true });
+        continue;
+      }
       if (tropical) {
-        if (r < 0.7) palms.push({ x: p.x, y: p.y, z: p.z, scale: 0.85 + rnd() * 1.0, rotY: rnd() * Math.PI * 2, lean: (rnd() - 0.5) * 0.12, tint: rnd() });
-        else addTree(rnd() < 0.6 ? "oak" : "maple", p.x, p.y, p.z, 0.2 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.1, pick(TROPIC_GREEN, rnd()), 0.88);
+        if (r < 0.7) palms.push({ x: p.x, y: p.y, z: p.z, scale: 0.85 + rnd() * 1.0, rotY: rnd() * Math.PI * 2, lean: (rnd() - 0.5) * 0.12, tint: rnd(), height: profile ? palmHeight(profile, rnd()) : undefined });
+        else {
+          const [tint, amount] = leafTint("oak", rnd(), rnd(), false);
+          addTree(rnd() < 0.6 ? "oak" : "maple", p.x, p.y, p.z, 0.2 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.1, tint, amount);
+        }
         continue;
       }
       if (linksLand) {
@@ -365,31 +425,32 @@ export function populateRealisticForest(
         }
         continue;
       }
-      let species: SpeciesId;
-      let tint: THREE.Color;
-      let amount = 0.85;
-      if (foliageMode === "coastal-cypress") {
-        species = r < 0.62 ? "spruce" : "oak";
-        tint = pick(CYPRESS_GREEN, rnd());
-      } else {
-        species = stand > 0.62 ? (r < 0.8 ? "spruce" : "birch") : r < 0.36 ? "oak" : r < 0.66 ? "maple" : r < 0.9 ? "birch" : "spruce";
-        if (species === "spruce") {
-          tint = pick(SPRUCE_GREEN, rnd());
-          amount = 0.8;
-        } else if (opts.autumn && rnd() > 0.1) {
-          tint = pick(AUTUMN[species as "oak" | "maple" | "birch"], rnd());
-          amount = 0.82 + rnd() * 0.16;
-        } else {
-          tint = pick(SUMMER_GREEN, rnd());
+      let species: "oak" | "maple" | "birch" | "spruce";
+      if (foliageMode === "coastal-cypress") species = r < 0.62 ? "spruce" : "oak";
+      else if (profile && profile.mix.length > 0) {
+        // the course's own wood: its kinds in its shares, conifers in their stands
+        const mix = (profile.stand && stand > 0.62 ? profile.stand : profile.mix).filter((k) => k.kind !== "palm" && k.kind !== "spire" && k.kind !== "candy");
+        let at = r * mix.reduce((sum, k) => sum + k.share, 0);
+        species = "maple";
+        for (const k of mix) {
+          at -= k.share;
+          if (at <= 0) {
+            species = k.kind as typeof species;
+            break;
+          }
         }
-      }
-      const veteran = grownOuter?.get(oi);
-      if (veteran) addTree(veteran.species, p.x, p.y, p.z, 0.3 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.1, veteran.tint, 0.94, undefined, veteran);
-      else addTree(species, p.x, p.y, p.z, 0.3 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.1, tint, amount);
+      } else species = stand > 0.62 ? (r < 0.8 ? "spruce" : "birch") : r < 0.36 ? "oak" : r < 0.66 ? "maple" : r < 0.9 ? "birch" : "spruce";
+      const [tint, amount] = leafTint(species, rnd(), rnd(), false);
+      addTree(species, p.x, p.y, p.z, 0.3 + rnd() * 0.7, rnd() * Math.PI * 2, (rnd() - 0.5) * (foliageMode === "coastal-cypress" ? 0.3 : 0.1), tint, amount);
     }
   }
 
   if (palms.length > 0) {
+    const inside = (x: number, z: number): boolean => {
+      const u = (x - ground.rect.x) * ground.rect.z;
+      const v = (z - ground.rect.y) * ground.rect.w;
+      return u > 0 && u < 1 && v > 0 && v < 1;
+    };
     const stand = buildRealisticPalms(palms);
     parent.add(stand.group);
     disposables.push(stand);
@@ -397,7 +458,8 @@ export function populateRealisticForest(
     for (const q of stand.sizes) {
       // (a palm shades little ground: fallen fronds and husks round its foot)
       cover.push({ x: q.x, z: q.z, radius: 1.6 });
-      obstacles.push({ x: q.x, z: q.z, height: q.height, crownRadius: q.crownRadius, conifer: false });
+      // (the plan's palms are in the plan's obstacles; these are the ones beyond the hole)
+      if (!plan || !inside(q.x, q.z)) obstacles.push({ x: q.x, z: q.z, height: q.height, crownRadius: q.crownRadius, conifer: false });
     }
   }
 

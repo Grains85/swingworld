@@ -15,7 +15,7 @@ import { realisticView } from "./viewState";
 // Three grown palms are modelled once and stood around the hole as instances.
 // ============================================================================
 
-export type PalmPlacement = { x: number; y: number; z: number; scale: number; rotY: number; lean: number; tint: number };
+export type PalmPlacement = { x: number; y: number; z: number; scale: number; rotY: number; lean: number; tint: number; /** to the top of the crown (m), where the hole's tree plan has decided it */ height?: number };
 /** A palm as a ball meets it: full height and the reach of its crown (m). */
 export type PalmSize = { x: number; z: number; height: number; crownRadius: number };
 
@@ -453,7 +453,7 @@ export function buildRealisticPalms(placements: PalmPlacement[]): RealisticPalms
     for (let i = 0; i < mine.length; i++) {
       const p = mine[i];
       // from a young palm of eight metres to an old one of sixteen
-      const scale = 0.68 + Math.min(1, Math.max(0, (p.scale - 0.8) / 1.1)) * 0.42 + p.tint * 0.14;
+      const scale = p.height ? p.height / NATIVE_HEIGHT[v] : 0.68 + Math.min(1, Math.max(0, (p.scale - 0.8) / 1.1)) * 0.42 + p.tint * 0.14;
       dummy.position.set(p.x, p.y, p.z);
       dummy.rotation.set(p.lean * 0.6, p.rotY, p.lean * 0.4, "YXZ");
       dummy.scale.setScalar(scale);

@@ -27,6 +27,8 @@ export type VoxelTreePlacement = {
   scale: number;
   rotY: number;
   tint: number;
+  /** a planned tree's kind (treePlan.ts); without it the kinds are dealt out in turn */
+  kind?: "oak" | "birch" | "spruce";
 };
 
 /**
@@ -4560,9 +4562,9 @@ export function buildVoxelTreesAndClouds(
   boulderGeo.translate(0, 0.55, 0);
   disposables.push(logMat, birchMat, spruceLogMat, leafMat, stoneMat, trunkGeo, crownLowGeo, crownTopGeo, spruceTipGeo, boulderGeo);
 
-  const oakTrees = trees.filter((_, i) => i % 3 === 0);
-  const birchTrees = trees.filter((_, i) => i % 3 === 1);
-  const spruceTrees = trees.filter((_, i) => i % 3 === 2);
+  const oakTrees = trees.filter((t, i) => (t.kind ? t.kind === "oak" : i % 3 === 0));
+  const birchTrees = trees.filter((t, i) => (t.kind ? t.kind === "birch" : i % 3 === 1));
+  const spruceTrees = trees.filter((t, i) => (t.kind ? t.kind === "spruce" : i % 3 === 2));
 
   const buildVoxelBatch = (
     list: VoxelTreePlacement[],
