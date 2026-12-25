@@ -52,8 +52,9 @@ const HELP: Record<AssistLevel, Help> = {
   4: { turn: 0.13, pace: 0.25 },
   5: { turn: 0.32, pace: 0.5 },
 };
-const INTRO_S = 3.6;
+const INTRO_S = 2.2;
 const DOTS = 90;
+const TRAIL_N = 28;
 const SPARKS = 900;
 
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
@@ -87,6 +88,10 @@ export class MiniGolfMode implements GameMode {
   private balls: THREE.Mesh[] = [];
   private ballRing: THREE.Mesh;
   private sink = 0;
+  private trail: THREE.InstancedMesh;
+  private trailPts: { x: number; y: number; z: number }[] = [];
+  private trailAcc = 0;
+  private missStreak: number[] = [0, 0, 0, 0];
   private dots: THREE.InstancedMesh;
   private dotAlpha = 0;
   private line: { x: number; y: number; z: number }[] = [];
@@ -139,10 +144,14 @@ export class MiniGolfMode implements GameMode {
     this.ballRing = new THREE.Mesh(new THREE.RingGeometry(BALL_R * 1.6, BALL_R * 2, 48), new THREE.MeshBasicMaterial({ color: 0xffd84f, transparent: true, depthWrite: false, opacity: 0.8 }));
     this.ballRing.rotation.x = -Math.PI / 2;
     this.scene.add(this.ballRing);
-    this.dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.05, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }), DOTS);
+    this.dots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.068, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }), DOTS);
     this.dots.frustumCulled = false;
     this.dots.count = 0;
     this.scene.add(this.dots);
+    this.trail = new THREE.InstancedMesh(new THREE.SphereGeometry(BALL_R * 0.62, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.52, depthWrite: false }), TRAIL_N);
+    this.trail.frustumCulled = false;
+    this.trail.count = 0;
+    this.scene.add(this.trail);
     this.sparkGeo.setAttribute("position", new THREE.BufferAttribute(this.sp, 3));
     this.sparkGeo.setAttribute("aCol", new THREE.BufferAttribute(this.sc, 3));
     this.sparkGeo.setAttribute("aSize", new THREE.BufferAttribute(new Float32Array(SPARKS), 1));
@@ -185,6 +194,9 @@ export class MiniGolfMode implements GameMode {
   }
 
   restart(): void {
+    this.missStreak = [0, 0, 0, 0];
+    this.trailPts = [];
+    this.trail.count = 0;
     this.players = getParty().count;
     this.round = newRound(this.players, HOLES.length);
     this.ctx.setChoice(null);
@@ -257,7 +269,9 @@ export class MiniGolfMode implements GameMode {
   }
 
   private draw(): void {
-    this.hud.render(this.round, this.names());
+    const s = this.round.seats[this.round.active];
+    const dist = s ? Math.hypot(this.hole.cup[0] - s.x, this.hole.cup[1] - s.z) : undefined;
+    this.hud.render(this.round, this.names(), dist);
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -289,10 +303,14 @@ export class MiniGolfMode implements GameMode {
     const raw = event.rawBallSpeedMs ?? event.ballSpeedMs;
     let speed = measured && raw !== undefined ? feltSpeed(raw * (family ? 1.2 : 1)) : 2 + 7.5 * event.speed;
     let heading = this.heading + THREE.MathUtils.clamp(direction, -1.1, 1.1);
-    const help = HELP[this.level(seat)];
-    if (help.turn > 0) {
+    const baseHelp = HELP[this.level(seat)];
+    if (baseHelp.turn > 0) {
       const s = this.round.seats[seat];
-      const h = helped(this.hole, s.x, s.z, heading, speed, this.clock, family ? KIDS_CUP : CUP, help);
+      // Barn-läge miss-streak assist: after 2 misses on a hole or in a row, widen assist so kids get a joyful cup
+      const mercy = family && (s.strokes >= 2 || (this.missStreak[seat] ?? 0) >= 2);
+      const help: Help = mercy ? { turn: Math.min(0.68, baseHelp.turn + 0.28), pace: Math.min(0.88, baseHelp.pace + 0.34) } : baseHelp;
+      const cupR = family ? (mercy ? { radius: KIDS_CUP.radius * 1.28, speed: KIDS_CUP.speed * 1.22 } : KIDS_CUP) : CUP;
+      const h = helped(this.hole, s.x, s.z, heading, speed, this.clock, cupR, help);
       heading = h.heading;
       speed = h.speed;
     }
@@ -337,6 +355,10 @@ export class MiniGolfMode implements GameMode {
   private hit(heading: number, speed: number): void {
     const s = this.round.seats[this.round.active];
     this.from = [s.x, s.z];
+    this.trailPts = [];
+    this.trailAcc = 0;
+    this.trail.count = 0;
+    (this.trail.material as THREE.MeshBasicMaterial).color.set(this.names()[this.round.active]?.color ?? "#ffffff");
     this.ball = newBall(this.hole, s.x, s.z, this.clock);
     strike(this.ball, heading, speed);
     this.lead = turnTo(this.lead, heading);
@@ -400,6 +422,7 @@ export class MiniGolfMode implements GameMode {
     shotEnded(this.round, how, this.ball.x, this.ball.z, !this.family(seat));
     this.wait = 0.9;
     if (how === "hole") {
+      this.missStreak[seat] = 0;
       const [sv, en] = scoreName(s.strokes, this.hole.par, true);
       const great = s.strokes <= this.hole.par;
       const slag = L("slag", s.strokes === 1 ? "stroke" : "strokes");
@@ -412,6 +435,7 @@ export class MiniGolfMode implements GameMode {
       this.ctx.reward?.({ seat, hit: true, coins: coinsFor(s.strokes, this.hole.par, true) });
       this.wait = 2.6;
     } else {
+      this.missStreak[seat] = (this.missStreak[seat] ?? 0) + 1;
       if (how === "water") this.hud.call(L("Plask!", "Splash!"), "miss", this.family(seat) ? L("Slå om från samma ställe", "Play it again") : L("Ett extra slag", "One extra stroke"));
       this.ctx.reward?.({ seat, hit: how === "rest" && nextTarget(this.hole, this.ball.x, this.ball.z).left < before * 0.6 });
       if (s.done) {
@@ -462,7 +486,9 @@ export class MiniGolfMode implements GameMode {
     if (getParty().count !== this.players) this.restart();
 
     this.spare += dt;
-    const cup = this.family() ? KIDS_CUP : CUP;
+      const activeSeat = this.round.seats[this.round.active];
+      const mercyCup = this.family() && (activeSeat.strokes >= 2 || (this.missStreak[this.round.active] ?? 0) >= 2);
+      const cup = this.family() ? (mercyCup ? { radius: KIDS_CUP.radius * 1.28, speed: KIDS_CUP.speed * 1.22 } : KIDS_CUP) : CUP;
     while (this.spare >= STEP) {
       this.spare -= STEP;
       this.clock += STEP;
@@ -482,6 +508,7 @@ export class MiniGolfMode implements GameMode {
 
     this.stage?.update(this.clock, this.time, dt);
     this.moveBall(dt);
+    this.updateTrail(dt);
     this.updateLine(dt);
     this.updateSparks(dt);
     this.moveCamera(dt);
@@ -538,6 +565,35 @@ export class MiniGolfMode implements GameMode {
     ring.opacity = damp(ring.opacity, aim ? 0.55 + 0.3 * Math.sin(this.time * 4) : 0, 10, dt);
     this.ballRing.position.set(b.x, b.y + 0.012, b.z);
     this.ballRing.scale.setScalar(1 + 0.08 * Math.sin(this.time * 4));
+  }
+
+  private updateTrail(dt: number): void {
+    if (this.phase === "roll" && this.ball.state !== "hole") {
+      this.trailAcc += dt;
+      if (this.trailAcc >= 0.028) {
+        this.trailAcc = 0;
+        const last = this.trailPts[this.trailPts.length - 1];
+        if (!last || Math.hypot(this.ball.x - last.x, this.ball.y - last.y, this.ball.z - last.z) > 0.08) {
+          this.trailPts.push({ x: this.ball.x, y: this.ball.y, z: this.ball.z });
+          if (this.trailPts.length > TRAIL_N) this.trailPts.shift();
+        }
+      }
+    } else if (this.trailPts.length > 0) {
+      this.trailAcc += dt;
+      if (this.trailAcc >= 0.03) {
+        this.trailAcc = 0;
+        this.trailPts.shift();
+      }
+    }
+    const n = this.trailPts.length;
+    for (let i = 0; i < n; i++) {
+      const p = this.trailPts[i];
+      const u = (i + 1) / n;
+      const sc = 0.25 + u * 0.72;
+      this.trail.setMatrixAt(i, this.m.compose(this.w.set(p.x, p.y + BALL_R * 0.55, p.z), this.q.identity(), this.v.set(sc, sc * 0.5, sc)));
+    }
+    this.trail.count = n;
+    if (n > 0) this.trail.instanceMatrix.needsUpdate = true;
   }
 
   /** The line on the felt: straight ahead for everyone, and where a mouse aims while it does. */
@@ -621,10 +677,10 @@ export class MiniGolfMode implements GameMode {
       if (this.phase === "roll" && b.state === "roll" && v > 0.7) this.lead = turnTo(this.lead, this.lead + (turnTo(this.lead, Math.atan2(b.vx, -b.vz)) - this.lead) * Math.min(1, dt * 0.9));
       if (this.phase === "aim") this.lead = damp(this.lead, turnTo(this.lead, this.heading), 5, dt);
       const roll = this.phase === "roll";
-      const back = roll ? 4.3 : 3.7;
+      const back = roll ? 4.5 : 4.35;
       const ground = b.state === "loop" ? 0 : b.y;
-      at.set(b.x - Math.sin(this.lead) * back, ground + (roll ? 2.6 : 2.05), b.z + Math.cos(this.lead) * back);
-      look.set(b.x + Math.sin(this.lead) * (roll ? 2.6 : 4.6), ground + 0.2, b.z - Math.cos(this.lead) * (roll ? 2.6 : 4.6));
+      at.set(b.x - Math.sin(this.lead) * back, ground + (roll ? 2.7 : 2.42), b.z + Math.cos(this.lead) * back);
+      look.set(b.x + Math.sin(this.lead) * (roll ? 2.7 : 3.45), ground + (roll ? 0.28 : 0.48), b.z - Math.cos(this.lead) * (roll ? 2.7 : 3.45));
       k = this.phaseT < 0.8 && this.phase === "aim" ? 3.4 : 5.5;
     }
     if (this.snap) {

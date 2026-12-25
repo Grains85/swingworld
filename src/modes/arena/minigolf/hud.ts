@@ -6,7 +6,7 @@ import { parText, toPar, total, type Round } from "./round";
 export type HudPlayer = { name: string; color: string; level: string };
 
 const CSS = `
-.mg-hud { position: fixed; inset: 0; z-index: 11; pointer-events: none; font-family: inherit; color: #fff; --mg: clamp(9px, 0.98vw, 19px); }
+.mg-hud { position: fixed; inset: 0; z-index: 11; pointer-events: none; font-family: inherit; color: #fff; --mg: clamp(8.5px, 0.92vw, 18px); }
 .mg-plate { position: absolute; left: calc(var(--mg) * 1.4); bottom: calc(var(--mg) * 1.4); width: calc(var(--mg) * 35); border-radius: calc(var(--mg) * 0.9); overflow: hidden;
   background: linear-gradient(180deg, rgba(20, 44, 34, 0.93), rgba(10, 24, 20, 0.95)); box-shadow: 0 calc(var(--mg) * 0.5) calc(var(--mg) * 2) rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 233, 176, 0.3); }
 .mg-top { display: flex; align-items: center; gap: calc(var(--mg) * 0.9); padding: calc(var(--mg) * 0.8) calc(var(--mg) * 1); }
@@ -15,6 +15,8 @@ const CSS = `
 .mg-name { flex: 1; min-width: 0; font-size: calc(var(--mg) * 1.7); font-weight: 900; line-height: 1.12; }
 .mg-par { flex: none; text-align: center; font-size: calc(var(--mg) * 0.85); font-weight: 800; letter-spacing: 0.12em; color: #ffe1a0; }
 .mg-par b { display: block; font-size: calc(var(--mg) * 1.9); letter-spacing: 0; line-height: 1; color: #fff; }
+.mg-dist { flex: none; padding: calc(var(--mg) * 0.32) calc(var(--mg) * 0.72); border-radius: calc(var(--mg) * 0.55); background: rgba(255, 255, 255, 0.09); text-align: center; font-size: calc(var(--mg) * 0.78); font-weight: 800; letter-spacing: 0.08em; color: #bfe6cc; }
+.mg-dist b { display: block; font-size: calc(var(--mg) * 1.45); letter-spacing: 0; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
 .mg-card { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: calc(var(--mg) * 1.05); font-variant-numeric: tabular-nums; }
 .mg-card th, .mg-card td { padding: calc(var(--mg) * 0.36) 0; text-align: center; font-weight: 700; }
 .mg-card thead th { color: #a9cbb4; font-size: calc(var(--mg) * 0.95); background: rgba(255, 255, 255, 0.06); }
@@ -97,7 +99,7 @@ export class MiniGolfHud {
     this.style.remove();
   }
 
-  render(round: Round, players: HudPlayer[]): void {
+  render(round: Round, players: HudPlayer[], distM?: number): void {
     const hole = HOLES[round.hole];
     const sv = getLocale() === "sv" ? 0 : 1;
     const pars = HOLES.map((h) => h.par);
@@ -112,8 +114,9 @@ export class MiniGolfHud {
         return `<tr class="${players.length > 1 && i === round.active ? "on" : ""}"><th><div class="mg-who"><span class="mg-dot" style="background:${p.color}"></span><b>${esc(p.name)}</b><button class="mg-lvl" type="button" data-level="${i}" title="${L("Byt svårighetsnivå", "Change level")}">${p.level}</button></div></th>${cells}<td>${played ? total(round.card[i]) + " (" + parText(toPar(round.card[i], pars)) + ")" : "–"}</td></tr>`;
       })
       .join("");
+    const distHtml = distM !== undefined ? `<div class="mg-dist">${L("KVAR", "LEFT")}<b>${distM.toFixed(1)} m</b></div>` : "";
     this.plate.innerHTML =
-      `<div class="mg-top"><div class="mg-no">${round.hole + 1}</div><div class="mg-name">${hole.name[sv]}</div><div class="mg-par">PAR<b>${hole.par}</b></div></div>` +
+      `<div class="mg-top"><div class="mg-no">${round.hole + 1}</div><div class="mg-name">${hole.name[sv]}</div>${distHtml}<div class="mg-par">PAR<b>${hole.par}</b></div></div>` +
       `<table class="mg-card"><thead><tr><th>${L("Hål", "Hole")}</th>${HOLES.map((h, i) => `<th class="${i === round.hole ? "now" : ""}"><button type="button" data-hole="${i}" title="${h.name[sv]}">${i + 1}</button></th>`).join("")}<th>${L("Summa", "Total")}</th></tr></thead><tbody>${lines}</tbody></table>`;
   }
 

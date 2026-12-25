@@ -3,6 +3,7 @@
 // out of the way of the hole being played.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { getSoftGlowTexture } from "../../shared/proceduralTextures";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import type { Hole } from "./physics";
 import { inside, type P } from "./physics";
@@ -143,7 +144,7 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
   dome.renderOrder = -10;
   dome.rotation.y = -1.15;
   group.add(dome);
-  scene.fog = new THREE.Fog(0xc9b88a, 34, 150);
+  scene.fog = new THREE.Fog(0xd8ca9e, 42, 165);
   new HDRLoader().load(ASSETS + "sky/sky_afternoon_ibl_1k.hdr", (tex) => {
     if (gone) return tex.dispose();
     tex.mapping = THREE.EquirectangularReflectionMapping;
@@ -153,7 +154,7 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
     pm.dispose();
     tex.dispose();
   });
-  const hemi = new THREE.HemisphereLight(0xcfe2ff, 0x6b6a35, 0.55);
+  const hemi = new THREE.HemisphereLight(0xdbeeff, 0x6f7c3c, 0.72);
   group.add(hemi);
   const sun = new THREE.DirectionalLight(0xffdca6, 3.3);
   sun.castShadow = true;
@@ -192,15 +193,43 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
   }
   lupins.castShadow = daisies.castShadow = true;
 
-  // lamps on strings between posts, either side
-  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.75, 0.85) }), 260);
+  // lamps on strings between timber posts, either side
+  const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.052, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 1.38, 0.68) }), 260);
   bulbs.frustumCulled = false;
   const cable = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x2b241c }));
   cable.frustumCulled = false;
-  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.055, 2.9, 8), new THREE.MeshStandardMaterial({ color: 0xe9e2d0, roughness: 0.7 }), 24);
+  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.052, 0.064, 2.9, 10), new THREE.MeshStandardMaterial({ color: 0x5d3e24, roughness: 0.86 }), 24);
   posts.castShadow = true;
   posts.frustumCulled = false;
-  group.add(bulbs, cable, posts);
+  const caps = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.085, 0.12, 10), new THREE.MeshStandardMaterial({ color: 0x2c2925, roughness: 0.45, metalness: 0.55 }), 24);
+  caps.castShadow = true;
+  caps.frustumCulled = false;
+  group.add(bulbs, cable, posts, caps);
+
+  // gentle golden-hour sun motes drifting over the meadow
+  const MOTE_N = 72;
+  const moteBase = new Float32Array(MOTE_N * 3);
+  const motePos = new Float32Array(MOTE_N * 3);
+  const mr = rng(421);
+  for (let i = 0; i < MOTE_N; i++) {
+    moteBase[i * 3] = (mr() - 0.5) * 22;
+    moteBase[i * 3 + 1] = 0.6 + mr() * 3.8;
+    moteBase[i * 3 + 2] = -mr() * 20 + 2;
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+  const moteMat = new THREE.PointsMaterial({
+    map: getSoftGlowTexture(),
+    color: 0xffe49e,
+    size: 0.22,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const motes = new THREE.Points(moteGeo, moteMat);
+  motes.frustumCulled = false;
+  group.add(motes);
 
   // the trees, once they have come in
   const groves: Grove[] = [];
@@ -333,7 +362,8 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
       const step = (b.z1 - b.z0 + 2) / k;
       for (let i = 0; i <= k && np < 24; i++) {
         const z = b.z1 - i * step;
-        posts.setMatrixAt(np++, m.makeTranslation(x, GROUND_Y + 1.45, z));
+        posts.setMatrixAt(np, m.makeTranslation(x, GROUND_Y + 1.45, z));
+        caps.setMatrixAt(np++, m.makeTranslation(x, GROUND_Y + 2.94, z));
         if (i === k) continue;
         const B = 13;
         let [oy, oz] = [2.7, z];
@@ -348,8 +378,8 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
       }
     }
     bulbs.count = nb;
-    posts.count = np;
-    bulbs.instanceMatrix.needsUpdate = posts.instanceMatrix.needsUpdate = true;
+    posts.count = caps.count = np;
+    bulbs.instanceMatrix.needsUpdate = posts.instanceMatrix.needsUpdate = caps.instanceMatrix.needsUpdate = true;
     cable.geometry.dispose();
     cable.geometry = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(line, 3));
   };
@@ -362,6 +392,14 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
     update(time, camera) {
       wind.value = time;
       dome.position.set(camera.position.x, camera.position.y + 26, camera.position.z);
+      const mp = moteGeo.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < MOTE_N; i++) {
+        const bx = moteBase[i * 3];
+        const by = moteBase[i * 3 + 1];
+        const bz = moteBase[i * 3 + 2];
+        mp.setXYZ(i, bx + Math.sin(time * 0.45 + i * 1.3) * 0.55, by + Math.sin(time * 0.7 + i * 0.9) * 0.25, bz + Math.cos(time * 0.35 + i * 1.1) * 0.45);
+      }
+      mp.needsUpdate = true;
     },
     dispose() {
       gone = true;

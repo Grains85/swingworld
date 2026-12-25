@@ -342,8 +342,16 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
   mesh(new THREE.CylinderGeometry(CUP_R, CUP_R, 0.11, 40, 1, true), std(0xd8d4c8, 0.5, { side: THREE.BackSide }), [0, -0.055, 0], cup, false);
   const bottom = mesh(new THREE.CircleGeometry(CUP_R, 40), std(0x101512, 0.9), [0, -0.105, 0], cup, false);
   bottom.rotation.x = -Math.PI / 2;
-  const rim = mesh(new THREE.TorusGeometry(CUP_R + 0.012, 0.016, 8, 48), std(0xffffff, 0.35), [0, 0.004, 0], cup, false);
+  const rim = mesh(new THREE.TorusGeometry(CUP_R + 0.014, 0.018, 10, 48), std(0xffd66b, 0.22, { metalness: 0.78 }), [0, 0.006, 0], cup, false);
   rim.rotation.x = Math.PI / 2;
+  const cupRingMat = new THREE.MeshBasicMaterial({ color: 0xffe494, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
+  const cupRing = mesh(new THREE.RingGeometry(CUP_R + 0.045, CUP_R + 0.095, 48), cupRingMat, [0, 0.01, 0], cup, false);
+  cupRing.rotation.x = -Math.PI / 2;
+  ticks.push((_c, t) => {
+    const p = 0.5 + 0.5 * Math.sin(t * 2.8);
+    cupRing.scale.setScalar(1 + p * 0.14);
+    cupRingMat.opacity = 0.22 + (1 - p) * 0.24;
+  });
   const flag = new THREE.Group();
   cup.add(flag);
   mesh(cyl(0.022, 0.026, 2.1, 12), std(0xfaf6ea, 0.35), [0, 0.98, 0], flag);
@@ -399,7 +407,7 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
       fragmentShader: `varying vec2 vUv; uniform float uTime;
         void main() { float y = vUv.y * 3.0 - abs(vUv.x - 0.5) * 1.5 - uTime * 1.6; float a = smoothstep(0.42, 0.48, fract(y)) * smoothstep(1.0, 0.94, fract(y));
           float e = smoothstep(0.0, 0.04, vUv.x) * smoothstep(1.0, 0.96, vUv.x) * smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.95, vUv.y);
-          vec3 c = mix(vec3(0.05, 0.03, 0.02), vec3(2.0, 1.05, 0.12), a * e); gl_FragColor = vec4(c, 1.0);
+          vec3 c = mix(vec3(0.09, 0.11, 0.13), vec3(1.18, 0.74, 0.14), a * e); gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -606,14 +614,14 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
       c.fillStyle = "#ffd84a";
       c.fillText("PINBALL", 512, 220);
     });
-    mesh(box(5, 2.1, 0.3), std(0xf2b632, 0.4), [0, 1.75, -16.7], back);
-    mesh(new THREE.PlaneGeometry(4.76, 1.88), new THREE.MeshBasicMaterial({ map: art, color: new THREE.Color(1.15, 1.15, 1.15) }), [0, 1.75, -16.54], back, false);
-    for (const x of [-2.1, 2.1]) mesh(box(0.2, 1.6, 0.2), std(0x7d2bd0, 0.4), [x, 0.4, -16.7], back);
-    const bulbs: THREE.MeshBasicMaterial[] = [glow(0xffd070, 2.2), glow(0xffd070, 0.5)];
+    mesh(box(5, 2.1, 0.3), std(0xf2b632, 0.4), [0, 2.32, -16.7], back);
+    mesh(new THREE.PlaneGeometry(4.76, 1.88), new THREE.MeshBasicMaterial({ map: art, color: new THREE.Color(1.1, 1.1, 1.1) }), [0, 2.32, -16.54], back, false);
+    for (const x of [-2.1, 2.1]) mesh(box(0.22, 2.2, 0.22), std(0x7d2bd0, 0.4), [x, 0.7, -16.7], back);
+    const bulbs: THREE.MeshBasicMaterial[] = [glow(0xffd070, 1.85), glow(0xffd070, 0.45)];
     for (let i = 0; i < 34; i++) {
       const u = i / 34;
       const per = 14.2 * u;
-      const [x, y] = per < 5 ? [-2.5 + per, 2.8] : per < 7.1 ? [2.5, 2.8 - (per - 5)] : per < 12.1 ? [2.5 - (per - 7.1), 0.7] : [-2.5, 0.7 + (per - 12.1)];
+      const [x, y] = per < 5 ? [-2.5 + per, 3.37] : per < 7.1 ? [2.5, 3.37 - (per - 5)] : per < 12.1 ? [2.5 - (per - 7.1), 1.27] : [-2.5, 1.27 + (per - 12.1)];
       mesh(new THREE.SphereGeometry(0.06, 10, 8), bulbs[i % 2], [x, y, -16.52], back, false);
     }
     ticks.push((_c, t) => {
@@ -716,15 +724,15 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
     stones(Array.from({ length: 26 }, (_, i): P => [-5.6 + Math.sin(i * 2.4) * (0.35 + i * 0.055), -9.4 + Math.cos(i * 2.4) * (0.35 + i * 0.055)]), group, 0.52, 0x8d8780);
     const bands = 5;
     for (let i = 0; i < bands; i++) {
-      const [r0, r1] = [0.92 - (i / bands) * 0.38, 0.92 - ((i + 1) / bands) * 0.38];
-      mesh(cyl(r1, r0, 0.84, 36), std(i % 2 ? 0xfaf6ea : 0xd8342a, 0.45), [0, 0.55 + i * 0.84, 0], tower);
+      const [r0, r1] = [0.88 - (i / bands) * 0.36, 0.88 - ((i + 1) / bands) * 0.36];
+      mesh(cyl(r1, r0, 0.72, 36), std(i % 2 ? 0xfaf6ea : 0xd8342a, 0.45), [0, 0.48 + i * 0.72, 0], tower);
     }
-    mesh(cyl(0.78, 0.6, 0.14, 36), std(0x26282e, 0.5), [0, 4.44, 0], tower);
-    mesh(new THREE.TorusGeometry(0.74, 0.02, 6, 40), std(0x26282e, 0.4), [0, 4.72, 0], tower).rotation.x = Math.PI / 2;
-    mesh(cyl(0.36, 0.36, 0.6, 24), glow(0xffe2a0, 2.6), [0, 4.8, 0], tower, false);
-    mesh(new THREE.ConeGeometry(0.52, 0.5, 28), std(0xd8342a, 0.45), [0, 5.34, 0], tower);
+    mesh(cyl(0.74, 0.56, 0.14, 36), std(0x26282e, 0.5), [0, 3.82, 0], tower);
+    mesh(new THREE.TorusGeometry(0.7, 0.02, 6, 40), std(0x26282e, 0.4), [0, 4.08, 0], tower).rotation.x = Math.PI / 2;
+    mesh(cyl(0.34, 0.34, 0.54, 24), glow(0xffe2a0, 2.2), [0, 4.16, 0], tower, false);
+    mesh(new THREE.ConeGeometry(0.5, 0.46, 28), std(0xd8342a, 0.45), [0, 4.66, 0], tower);
     const beam = new THREE.Group();
-    beam.position.y = 4.82;
+    beam.position.y = 4.18;
     tower.add(beam);
     const beamMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -772,7 +780,29 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
       buoy.position.set(buoyX(c), 0, -6.2);
       buoy.rotation.z = -0.22 * Math.cos(c * 1.5);
     });
-    for (const b of hole.bumpers) stones([[b.x, b.z], [b.x + 0.1, b.z + 0.05]], group, 0.4, 0x8d8780);
+    // sculpted coastal granite boulders with pebble/moss collars on the felt
+    const rockMat = std(0x9a948a, 0.88, { map: stone });
+    const collarMat = std(0x526b42, 0.92);
+    for (const [bi, b] of hole.bumpers.entries()) {
+      const rg = new THREE.Group();
+      rg.position.set(b.x, 0, b.z);
+      group.add(rg);
+      const rGeo = new THREE.SphereGeometry(b.r * 0.96, 24, 18);
+      const rp = rGeo.getAttribute("position");
+      for (let i = 0; i < rp.count; i++) {
+        const vx = rp.getX(i), vy = rp.getY(i), vz = rp.getZ(i);
+        const n = 0.88 + 0.16 * Math.sin(vx * 7 + bi * 2) * Math.cos(vz * 6 - vy * 5) + 0.07 * Math.sin(vy * 11 + vx * 9);
+        rp.setXYZ(i, vx * n, Math.max(-0.04, vy * n * 0.62), vz * n);
+      }
+      rGeo.computeVertexNormals();
+      mesh(rGeo, rockMat, [0, 0.02, 0], rg);
+      const col = mesh(new THREE.TorusGeometry(b.r * 0.88, 0.045, 8, 28), collarMat, [0, 0.015, 0], rg, false);
+      col.rotation.x = Math.PI / 2;
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * TAU + bi;
+        mesh(new THREE.DodecahedronGeometry(0.08 + (k % 2) * 0.03, 1), rockMat, [Math.cos(a) * b.r * 0.84, 0.04, Math.sin(a) * b.r * 0.84], rg);
+      }
+    }
   }
 
   if (hole.id === "volcano") {
@@ -799,6 +829,45 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
         p.m.opacity = 0.2 * Math.sin(Math.PI * u) * (1 + fury * 2);
         p.m.color.setHex(0x8a7c74).lerp(new THREE.Color(0xff7a2a), Math.max(0, 0.6 - u * 2) + fury * 0.5);
       }
+    });
+    // volcanic basalt crater rim + rising glowing ember particles
+    const rimMat = std(0x3a3230, 0.9, { map: stone });
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * TAU;
+      const dist = 0.62 + (i % 3) * 0.07;
+      const rx = VOLCANO.x + Math.sin(a) * dist;
+      const rz = VOLCANO.z + Math.cos(a) * dist;
+      const ry = hole.height(rx, rz, 0);
+      const cr = mesh(new THREE.DodecahedronGeometry(0.09 + (i % 2) * 0.03, 1), rimMat, [rx, ry + 0.02, rz], group);
+      cr.scale.set(1.3, 0.65, 1.1);
+      cr.rotation.y = a;
+    }
+    const EMBER_N = 24;
+    const emberGeo = new THREE.BufferGeometry();
+    const emberPos = new Float32Array(EMBER_N * 3);
+    emberGeo.setAttribute("position", new THREE.BufferAttribute(emberPos, 3));
+    const emberMat = new THREE.PointsMaterial({
+      map: glowMap,
+      color: 0xff8c2b,
+      size: 0.16,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const embers = new THREE.Points(emberGeo, emberMat);
+    embers.frustumCulled = false;
+    group.add(embers);
+    ticks.push((_c, t) => {
+      const ep = emberGeo.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < EMBER_N; i++) {
+        const u = (t * (0.34 + (i % 5) * 0.05) + i / EMBER_N) % 1;
+        const ang = i * 2.399 + t * 0.8;
+        const rad = 0.18 + u * (0.55 + fury * 0.6);
+        ep.setXYZ(i, VOLCANO.x + Math.cos(ang) * rad, VOLCANO.high + 0.08 + u * (2.2 + fury * 1.8), VOLCANO.z + Math.sin(ang) * rad);
+      }
+      ep.needsUpdate = true;
+      emberMat.size = 0.16 + fury * 0.14;
     });
     const ringStones: P[] = Array.from({ length: 44 }, (_, i): P => [Math.sin((i / 44) * TAU) * (4.95 + 0.2 * Math.sin(i * 5)), VOLCANO.z + Math.cos((i / 44) * TAU) * (4.95 + 0.2 * Math.sin(i * 5))]).filter((p): boolean => !(p[1] > VOLCANO.z + 3.5 && Math.abs(p[0]) < 1.9)) as P[];
     stones(ringStones, group, 0.34, 0x5a504c);
@@ -857,7 +926,7 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
     group.add(hoop);
     const cols = [0xff4f5e, 0xffb52e, 0xfff06a, 0x4fdc7a, 0x46b6ff, 0xa86bff];
     const seg = 24;
-    const lit: THREE.MeshBasicMaterial[] = cols.map((c) => glow(c, 1.3));
+    const lit: THREE.MeshBasicMaterial[] = cols.map((c) => glow(c, 0.95));
     for (let i = 0; i < seg; i++) {
       const g = new THREE.TorusGeometry(1.28, 0.085, 12, 8, TAU / seg - 0.03);
       g.rotateZ((i / seg) * TAU);
@@ -865,7 +934,7 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
     }
     ticks.push((_c, t) => {
       hoop.rotation.z = t * 0.5;
-      lit.forEach((m, i) => m.color.setHex(cols[i]).multiplyScalar(1.05 + 0.6 * Math.max(0, Math.sin(t * 4 - i))));
+      lit.forEach((m, i) => m.color.setHex(cols[i]).multiplyScalar(0.88 + 0.32 * Math.max(0, Math.sin(t * 4 - i))));
     });
     for (const x of [-1.9, 1.9]) mesh(cyl(0.06, 0.07, 2.3, 12), white, [x, 0.95, -7.1], group);
     for (const x of [-1.62, 1.62]) mesh(box(0.6, 0.05, 0.05), white, [x, 1.0, -7.1], group);
