@@ -36,6 +36,7 @@ import {
 } from "./courseTypes";
 import type { VisualStyle } from "./golfLaunchOptions";
 import { BLOCK_CELL, BlockField, BlockType, isBlockTheme, type BlockClosest } from "./blockField";
+import { teeRiseOf } from "./holeSetPieces";
 import { buildBlockWorld, type BuiltBlockWorld } from "./blockWorld";
 import { applyCartoonTurf } from "./cartoonTurf";
 import { getSeason } from "./golfLaunchOptions";
@@ -95,6 +96,8 @@ export class CourseField {
   readonly block: BlockField | null;
   /** The shape of the land the hole is laid over (not in a Block World, whose land is its blocks). */
   readonly landform: Landform | null;
+  /** How far the tee stands above its ground on top of something tall (holeSetPieces.ts); 0 on an ordinary tee. */
+  readonly teeRise: number;
   private readonly along: Float32Array;
   /** The mown shape of the hole. */
   private readonly shape: FairwayShape | null;
@@ -112,6 +115,10 @@ export class CourseField {
     this.shape = wide ? wide.shape : null;
     this.landform = isBlockTheme(theme) ? null : designLandform(hole, theme);
     if (this.landform) hole = { ...hole, teeElevation: this.landform.teeY, greenElevation: this.landform.greenY };
+    // A tee on top of something tall (a tree, a tower): the land is as it was, and the tee's pad
+    // stands that much above it on a pillar of its own.
+    this.teeRise = isBlockTheme(theme) ? 0 : teeRiseOf(theme, hole.holeNumber);
+    if (this.teeRise > 0) hole = { ...hole, teeElevation: hole.teeElevation + this.teeRise };
     this.hole = hole;
     this.theme = theme;
     this.layout = resolveCourseLayout(theme, hole);
@@ -786,7 +793,8 @@ export class CourseField {
       // shoulder of land, not on a pinnacle); in front it is free to fall away
       const ahead = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
       const hold = (1 - smoothstep(9, 26, teeD)) * (1 - smoothstep(2, 11, ahead));
-      h = lerp(h, Math.max(h, this.hole.teeElevation - 1.2 - teeD * 0.1), hold);
+      // (a tee on top of something tall stands over this ground: the shoulder is at the land's level)
+      h = lerp(h, Math.max(h, this.hole.teeElevation - this.teeRise - 1.2 - teeD * 0.1), hold);
     }
     if (this.landform && teeD < 120) {
       // A tee has a view of its hole: the ground in front of it, out to where the fairway begins,
@@ -799,8 +807,12 @@ export class CourseField {
         if (h > cap) h = lerp(h, cap, (1 - smoothstep(14 + ahead * 0.12, 30 + ahead * 0.2, aside)) * (1 - smoothstep(70, 120, ahead)));
       }
     }
-    if (teeD < 11) {
-      const teeBlend = 1 - smoothstep(4.5, 10.5, teeD);
+    // (the top of a tall tee is a broader floor, with room for what stands round a tee, and its
+    //  sides fall straight: the thing it stands on is drawn round them, setPieceMeshes.ts)
+    const padIn = this.teeRise > 0 ? 9.5 : 4.5;
+    const padOut = this.teeRise > 0 ? 13.5 : 10.5;
+    if (teeD < padOut + 0.5) {
+      const teeBlend = 1 - smoothstep(padIn, padOut, teeD);
       h = lerp(h, this.hole.teeElevation + 0.38, teeBlend);
     }
 

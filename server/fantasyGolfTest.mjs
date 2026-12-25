@@ -111,7 +111,8 @@ for (const [id, holes] of allHoleSets) {
       if (hi - lo >= 12) shaped++;
       const fx = Math.sin(f.teeHeading), fz = -Math.cos(f.teeHeading);
       const ty = f.sampleHeight(h.teePos[0], h.teePos[1]);
-      for (const [a, b] of [[0, 14], [0, -14], [-12, 0], [-14, 10], [-14, -10]]) {
+      // (a tee on top of something tall is meant to stand over its ground: holeSetPieces.ts, and its own test)
+      for (const [a, b] of f.teeRise > 0 ? [] : [[0, 14], [0, -14], [-12, 0], [-14, 10], [-14, -10]]) {
         const px = h.teePos[0] + fx * a - fz * b, pz = h.teePos[1] + fz * a + fx * b;
         const surf = f.sampleSurface(px, pz);
         if (surf === "water" || surf === "bunker") continue; // (a tee by a pond or a bunker stands above it)

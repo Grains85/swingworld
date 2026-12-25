@@ -108,6 +108,8 @@ import {
 
 import type { TreeObstacleSpec } from "./treeObstacles";
 import { planTrees } from "./treePlan";
+import { placeSetPieces } from "./holeSetPieces";
+import { buildSetPieceMeshes } from "./setPieceMeshes";
 import { autumnLeafOf, blockPlacements, buildBlockBushes, buildDrawnBushes, buildDrawnConifers, drawnBushPalette, drawnPlacements } from "./plannedFlora";
 
 export type BuiltCourseFeature = {
@@ -261,6 +263,9 @@ export function buildCourseFoliage(
   if (visualStyle === "realistic") {
     const realistic = buildRealisticCourseFoliage(group, field, rng, disposables, updaters);
     const realisticTrees = realistic.trees;
+    // what the hole is remembered for (holeSetPieces.ts): the same things, and the same to a ball, in every look
+    const setPieces = placeSetPieces(field);
+    buildSetPieceMeshes(group, field, setPieces, disposables);
     // Keep EVERY course's signature landmark, atmosphere, living world & interactive features in Realistic mode!
     const landmark =
       theme === "galekin-minecraft"
@@ -282,7 +287,7 @@ export function buildCourseFoliage(
       group,
       features,
       trees: realisticTrees,
-      obstacles: realistic.obstacles,
+      obstacles: setPieces.obstacles.length ? [...realistic.obstacles, ...setPieces.obstacles] : realistic.obstacles,
       update(t: number) {
         for (const fn of updaters) fn(t);
         for (const f of features) f.update(t);
@@ -334,6 +339,10 @@ export function buildCourseFoliage(
       tint: rng(),
     });
   }
+
+  // what the hole is remembered for (holeSetPieces.ts): the same things, and the same to a ball, in every look
+  const setPieces = placeSetPieces(field);
+  buildSetPieceMeshes(group, field, setPieces, disposables);
 
   const isBlockStyle = visualStyle === "block";
   if (planned && isBlockStyle) {
@@ -420,7 +429,7 @@ export function buildCourseFoliage(
     group,
     features,
     trees: (planned ? plan.trees : treePositions).map((t) => ({ x: t.x, z: t.z })),
-    obstacles: planned ? plan.obstacles : undefined,
+    obstacles: planned ? (setPieces.obstacles.length ? [...plan.obstacles, ...setPieces.obstacles] : plan.obstacles) : setPieces.obstacles.length ? setPieces.obstacles : undefined,
     update(t: number) {
       for (const fn of updaters) fn(t);
       for (const f of features) f.update(t);

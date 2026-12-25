@@ -20,7 +20,15 @@
 // ============================================================================
 
 /** A tree as the scenery built it: where it stands, how tall it is and how wide its crown. */
-export type TreeObstacleSpec = { x: number; z: number; height: number; crownRadius: number; conifer: boolean };
+export type TreeObstacleSpec = {
+  x: number;
+  z: number;
+  height: number;
+  crownRadius: number;
+  conifer: boolean;
+  /** A pillar, not a tree: solid from the ground to its top and this far from its middle (m), with no crown (a hole's set pieces: holeSetPieces.ts). */
+  trunkRadius?: number;
+};
 
 export type TreeHit = "trunk" | "branch";
 
@@ -110,7 +118,18 @@ export class TreeField {
     for (const s of specs) {
       if (!(s.height >= MIN_HEIGHT_M) || !(s.crownRadius > 0) || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue;
       const base = groundAt(s.x, s.z);
-      const tree: Tree = s.conifer
+      const tree: Tree = s.trunkRadius
+        ? {
+            // a pillar: all trunk (its "crown" is put above its own top, where no ball is tested)
+            x: s.x, z: s.z, base, top: base + s.height,
+            trunkRadius: s.trunkRadius,
+            trunkTop: base + s.height,
+            crownRadius: s.trunkRadius,
+            crownY: base + s.height + 1,
+            crownHalf: 0.01,
+            conifer: false,
+          }
+        : s.conifer
         ? {
             x: s.x, z: s.z, base, top: base + s.height,
             trunkRadius: 0.1 + 0.01 * s.height,
