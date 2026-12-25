@@ -108,7 +108,7 @@ import {
 
 import type { TreeObstacleSpec } from "./treeObstacles";
 import { planTrees } from "./treePlan";
-import { blockPlacements, buildBlockBushes, buildDrawnBushes, buildDrawnConifers, drawnBushPalette, drawnPlacements } from "./plannedFlora";
+import { autumnLeafOf, blockPlacements, buildBlockBushes, buildDrawnBushes, buildDrawnConifers, drawnBushPalette, drawnPlacements } from "./plannedFlora";
 
 export type BuiltCourseFeature = {
   spec: CourseFeatureSpec;
@@ -150,6 +150,8 @@ type TreePlacement = {
   tint: number;
   /** breadth, where a planned tree's differs from `scale` (its height): see plannedFlora.ts */
   wide?: number;
+  /** the leaf this tree wears where it is not the course's own (an autumn course's reds and golds) */
+  leaf?: LeafClusterVariant;
 };
 
 /**
@@ -342,9 +344,16 @@ export function buildCourseFoliage(
   } else if (planned) {
     // palms, broadleaf and conifers each as the drawn look draws them, and the low growth as bushes
     buildInstancedTropicalPalms(group, drawnPlacements(plan.trees.filter((t) => t.kind === "palm"), "palm"), theme, disposables);
-    buildInstancedOrganicCanopyTrees(group, drawnPlacements(plan.trees.filter((t) => t.kind !== "palm" && t.kind !== "spruce"), "canopy"), theme, disposables);
+    const broadleaf = plan.trees.filter((t) => t.kind !== "palm" && t.kind !== "spruce");
+    const canopies: TreePlacement[] = drawnPlacements(broadleaf, "canopy");
+    // Höstparken is an autumn course in the drawn look too (the look has no season of its own: it
+    // was a green summer wood there): its broadleaf trees in red, orange and gold among the green
+    // of the spruces, and its low growth turned as well.
+    const autumnCourse = theme === "autumn-ridge";
+    if (autumnCourse) canopies.forEach((c, i) => (c.leaf = autumnLeafOf(broadleaf[i])));
+    buildInstancedOrganicCanopyTrees(group, canopies, theme, disposables);
     buildDrawnConifers(group, plan.trees.filter((t) => t.kind === "spruce"), disposables);
-    buildDrawnBushes(group, plan.shrubs, disposables, drawnBushPalette(plan.profile.flora));
+    buildDrawnBushes(group, plan.shrubs, disposables, drawnBushPalette(autumnCourse ? "autumn" : plan.profile.flora));
     if (theme === "pvz-golf") buildPvzGardenProps(group, field, disposables);
   } else if (isBlockStyle || theme === "minecraft-golf" || theme === "galekin-minecraft") {
     // a Block World hole grows its own trees (blockWorld.ts); only the clouds come from here
@@ -567,6 +576,7 @@ function buildInstancedOrganicCanopyTrees(
     list: TreePlacement[],
     mat: THREE.MeshStandardMaterial,
     tints: number[],
+    gain = 1,
   ) => {
     if (list.length === 0) return;
     const inst = new THREE.InstancedMesh(leafCardGeo, mat, list.length * cardsPerTree);
@@ -592,7 +602,7 @@ function buildInstancedOrganicCanopyTrees(
 
         // Natural sunlit top / deeper interior canopy tint
         const baseHex = tints[(Math.floor(tr.tint * 100) + c) % tints.length];
-        color.setHex(baseHex);
+        color.setHex(baseHex).multiplyScalar(gain);
         if (oy >= 6.8) color.multiplyScalar(1.09); // sunlit crown highlight
         else if (oy <= 4.9) color.multiplyScalar(0.84); // deeper lower canopy shade
         inst.setColorAt(idx, color);
@@ -609,7 +619,37 @@ function buildInstancedOrganicCanopyTrees(
     theme === "dino-safari" || theme === "pirate-island"
       ? [0xdfebd8, 0xcde3c2, 0xe8f2d8, 0xc0d9b4, 0xd8ead0]
       : [0xe6f0dc, 0xd4e6c8, 0xf0f4da, 0xc5ddb8, 0xdcebd0];
-  populateLeafInst(greenTrees, leafMat, greenTints);
+  populateLeafInst(greenTrees.filter((t) => !t.leaf), leafMat, greenTints);
+
+  // Trees that wear a leaf of their own (an autumn course's reds, oranges and golds): one batch a leaf.
+  // The autumn leaves are painted in the muted colours of a photograph; the drawn look is a bright
+  // one, so they are lit up (a multiplier over the picture) until a maple is red and a birch gold.
+  const worn = new Map<LeafClusterVariant, TreePlacement[]>();
+  for (const t of greenTrees) {
+    if (!t.leaf) continue;
+    const list = worn.get(t.leaf);
+    if (list) list.push(t);
+    else worn.set(t.leaf, [t]);
+  }
+  const wornTints: Partial<Record<LeafClusterVariant, [number[], number]>> = {
+    "autumn-crimson": [[0xff9a86, 0xff8470, 0xffa890, 0xf47a6a], 2.3],
+    "autumn-orange": [[0xffc28a, 0xffb070, 0xffcf96, 0xf8a868], 2.0],
+    "autumn-gold": [[0xfff0a0, 0xffe488, 0xfff4b4, 0xf6dc80], 1.75],
+    "autumn-olive": [[0xf0f0c0, 0xe4e8b0, 0xf4f0c8], 1.5],
+  };
+  for (const [variant, list] of worn) {
+    const wornMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: getBotanicalLeafClusterTexture(variant) ?? undefined,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.84,
+      metalness: 0.0,
+    });
+    disposables.push(wornMat);
+    const [tints, gain] = wornTints[variant] ?? [greenTints, 1];
+    populateLeafInst(list, wornMat, tints, gain);
+  }
 
   if (blossomTrees.length > 0) {
     const blossomTex = getBotanicalLeafClusterTexture("blossom");

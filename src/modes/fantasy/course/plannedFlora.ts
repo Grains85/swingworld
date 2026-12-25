@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { LeafClusterVariant } from "./photorealTextures";
 import type { PlannedShrub, PlannedTree } from "./treePlan";
 
 // ============================================================================
@@ -13,7 +14,20 @@ import type { PlannedShrub, PlannedTree } from "./treePlan";
 // ============================================================================
 
 /** A tree as the drawn builders take it; `wide` is its breadth where that differs from `scale` (its height). */
-export type DrawnTreePlacement = { x: number; y: number; z: number; scale: number; rotY: number; lean: number; tint: number; wide?: number };
+export type DrawnTreePlacement = { x: number; y: number; z: number; scale: number; rotY: number; lean: number; tint: number; wide?: number; leaf?: LeafClusterVariant };
+
+/**
+ * The leaves a broadleaf of an autumn course wears in the drawn look: a maple mostly red and
+ * orange, an oak orange, gold and brown-green, a birch gold; one in ten still green (no leaf of its
+ * own: the course's summer leaf), and a veteran always in the brightest of its kind.
+ */
+export function autumnLeafOf(t: PlannedTree): LeafClusterVariant | undefined {
+  const r = t.dice;
+  if (t.kind === "maple") return t.veteran ? (r < 0.6 ? "autumn-crimson" : "autumn-orange") : r < 0.42 ? "autumn-crimson" : r < 0.8 ? "autumn-orange" : r < 0.9 ? "autumn-gold" : undefined;
+  if (t.kind === "oak") return t.veteran ? (r < 0.5 ? "autumn-orange" : "autumn-gold") : r < 0.38 ? "autumn-orange" : r < 0.72 ? "autumn-gold" : r < 0.9 ? "autumn-olive" : undefined;
+  if (t.kind === "birch") return t.veteran || r < 0.8 ? "autumn-gold" : r < 0.9 ? "autumn-olive" : undefined;
+  return undefined;
+}
 
 /** A tree of the Block look: its kind decides trunk and crown. */
 export type BlockTreePlacement = { x: number; y: number; z: number; scale: number; rotY: number; tint: number; kind: "oak" | "birch" | "spruce" };
@@ -165,6 +179,7 @@ export function buildDrawnBushes(parent: THREE.Group, shrubs: readonly PlannedSh
 
 /** The drawn bushes' colours on each kind of course. */
 export function drawnBushPalette(flora: string): number[] {
+  if (flora === "autumn") return [0xd9822b, 0xe3a63a, 0xb85a2a, 0xc94a30, 0x8a8f3a, 0xe0b84a];
   if (flora === "links") return [0x3f6b34, 0x4c7a3a, 0x355f30, 0x567d3a, 0xd2ae2c, 0xc79f24];
   if (flora === "tropical") return [0x2f9a4c, 0x48b257, 0x268a45, 0x5cbf5e, 0x3aa35a];
   if (flora === "coastal") return [0x3e6b4a, 0x4b7a52, 0x35604a, 0x587f4c];
