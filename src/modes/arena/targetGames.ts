@@ -24,7 +24,28 @@ export const BULLSEYE_POINTS: readonly number[] = [50, 25, 15, 10, 5];
 export const BULLSEYE_BALLS = 5;
 /** The nearest and farthest a target is set (m). */
 export const BULLSEYE_MIN_M = 12;
-export const BULLSEYE_MAX_M = 230;
+export const BULLSEYE_MAX_M = 260;
+
+// The tee is a deck on a hillside and the range runs down from it into a valley, so that rings on
+// the ground are looked down on. The deck lifts the ball clear of the targets close by; the hill
+// is steepest under it and flattens out. Wherever a target is set, 12 m out or 260, the line of
+// sight comes in well above the slope it lies on.
+/** How high the deck stands over the ground under it, and how far in front of the ball it ends (m). */
+export const BULLSEYE_DECK_M = 5;
+export const BULLSEYE_DECK_EDGE_M = 1.25;
+/** How far the hill falls from there to the valley floor, and how quickly (m). */
+const HILL_M = 34;
+const HILL_LENGTH_M = 90;
+
+/** How far below the tee the ground lies `forwardM` out from it (m), the deck left out. */
+export function bullseyeDrop(forwardM: number): number {
+  return BULLSEYE_DECK_M + HILL_M * (1 - Math.exp(-Math.max(0, forwardM - BULLSEYE_DECK_EDGE_M) / HILL_LENGTH_M));
+}
+
+/** How steeply the range falls `forwardM` out (metres down per metre forward). */
+export function bullseyeSlope(forwardM: number): number {
+  return (bullseyeDrop(forwardM + 0.25) - bullseyeDrop(forwardM - 0.25)) / 0.5;
+}
 
 /** How much bigger or smaller than at 60 m the rings are drawn and counted: a target close by is small, a far one large. */
 export function bullseyeScale(targetM: number): number {
