@@ -51,6 +51,11 @@ export type RealisticFrameSettings = {
   fogBaseY: number;
   fogMax: number;
   /**
+   * Scale on the low, pale veil laid over everything from about 170 m out (1 = as authored).
+   * Realistic Summer turns it down so distant woods keep their own greens.
+   */
+  horizonVeil?: number;
+  /**
    * How much sooner each colour (r, g, b) is scattered than the haze as a whole. Air scatters blue
    * light first: at a few hundred metres its veil is thin and blue and the trees behind it keep
    * their own greens and their shade, and only far off does it close to the haze colour. With one
@@ -90,6 +95,7 @@ export const DEFAULT_REALISTIC_FRAME: RealisticFrameSettings = {
   fogHeightFalloff: 0.012,
   fogBaseY: 0,
   fogMax: 0.86,
+  horizonVeil: 1,
   hazeSpectrum: new THREE.Vector3(0.5, 0.72, 1.1),
   cloudShade: 0.5,
   cloudCover: 0.34,
@@ -222,6 +228,7 @@ uniform float uFogDensity;
 uniform float uFogHeightFalloff;
 uniform float uFogBaseY;
 uniform float uFogMax;
+uniform float uHorizonVeil;
 uniform vec3 uHazeSpectrum;
 uniform float uCloudShade;
 uniform float uCloudCover;
@@ -279,7 +286,7 @@ void main() {
     float sunAmt = 0.55 * pow(sunCos, 7.0) + 0.32 * sunCos * sunCos;
     vec3 fogCol = mix(uFogColor, uFogSunColor, sunAmt);
     // Subtle low-altitude aerial depth layer that softens far 3D-to-vista transitions cleanly
-    float farHorizonVeil = smoothstep(170.0, 560.0, dist) * exp(-max(world.y - uFogBaseY, 0.0) * 0.022) * 0.22;
+    float farHorizonVeil = smoothstep(170.0, 560.0, dist) * exp(-max(world.y - uFogBaseY, 0.0) * 0.022) * 0.22 * uHorizonVeil;
     vec3 totalFog = clamp(fog + vec3(farHorizonVeil * 0.85, farHorizonVeil * 0.95, farHorizonVeil * 1.08), 0.0, uFogMax);
     col = mix(col, fogCol, totalFog);
   }
@@ -463,6 +470,7 @@ export class RealisticRenderPipeline {
       uFogHeightFalloff: { value: 0.02 },
       uFogBaseY: { value: 0 },
       uFogMax: { value: 0.9 },
+      uHorizonVeil: { value: 1 },
       uHazeSpectrum: { value: new THREE.Vector3(1, 1, 1) },
       uCloudShade: { value: 0 },
       uCloudCover: { value: 0.34 },
@@ -570,6 +578,7 @@ export class RealisticRenderPipeline {
     cu.uFogHeightFalloff.value = s.fogHeightFalloff;
     cu.uFogBaseY.value = s.fogBaseY;
     cu.uFogMax.value = s.fogMax;
+    cu.uHorizonVeil.value = s.horizonVeil ?? 1;
     (cu.uHazeSpectrum.value as THREE.Vector3).copy(s.hazeSpectrum);
     this.cloudOffset.addScaledVector(s.cloudWind, dt);
     cu.uCloudShade.value = s.cloudShade;

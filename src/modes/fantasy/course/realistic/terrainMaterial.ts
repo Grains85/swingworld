@@ -232,7 +232,12 @@ const FRAG_MAP = /* glsl */ `
       //  bold bands of light and dark; from high above they are the faint ones they were)
       target *= 1.0 + mix(0.16, 0.065, lookDown) * mowAway;
       target *= vec3(1.0 + (nMacro - 0.5) * 0.24, 1.0 + (nMacro - 0.5) * 0.12, 1.0);
-      alb = terrainRetint(alb, mean, target, uRetintStrength);
+      // Realistic Summer: deep, vivid emerald mown turf with bolder stripes, instead of the pale
+      // yellow-lime that a projector washes out to chalk
+      float summer = 1.0 - uAutumn;
+      target *= mix(vec3(1.0), vec3(0.7, 0.97, 0.6), summer);
+      target *= 1.0 + summer * mix(0.09, 0.035, lookDown) * mowAway;
+      alb = terrainRetint(alb, mean, target, mix(uRetintStrength, min(0.9, uRetintStrength + 0.16), summer));
       nScale = mix(0.82, 0.42, max(wGreen, wTee));
       nr.b = mix(0.86, 0.66, mowAway * 0.5 + 0.5);
     } else if (i == 1) {
@@ -243,7 +248,10 @@ const FRAG_MAP = /* glsl */ `
         target = mix(uRoughColor, uFairwayColor, 0.75);
       #endif
       target *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
-      vec3 tinted = terrainRetint(alb, mean, target, clamp(uRetintStrength + 0.12, 0.55, 0.94));
+      // Realistic Summer: a deeper, richer green rough that frames the bright fairway
+      float summerRough = 1.0 - uAutumn;
+      target *= mix(vec3(1.0), vec3(0.66, 0.9, 0.62), summerRough);
+      vec3 tinted = terrainRetint(alb, mean, target, clamp(uRetintStrength + 0.12 + 0.1 * summerRough, 0.55, 0.94));
       // keep fallen leaves / dry blades of the scan showing through in the deeper rough
       float leafKeep = (1.0 - wSemi) * smoothstep(0.42, 0.7, nMid) * 0.55 * uAutumn;
       alb = mix(tinted, alb * 0.4, leafKeep);
@@ -255,7 +263,9 @@ const FRAG_MAP = /* glsl */ `
       vec3 soil = mix(vec3(0.3, 0.29, 0.25), vec3(0.5, 0.45, 0.4), uAutumn);
       alb *= mix(soil, uRoughColor * 2.2, clamp((uRetintStrength - 0.5) * 1.4, 0.0, 0.85)) * (0.8 + nMacro * 0.4);
     } else if (i == 4) {
-      alb = terrainRetint(alb, mean, uSandColor, clamp(uRetintStrength + 0.15, 0.6, 0.92));
+      // Realistic Summer: warm golden-cream sand rather than blown-out white
+      vec3 sandTarget = uSandColor * mix(vec3(1.0), vec3(0.98, 0.9, 0.7), 1.0 - uAutumn);
+      alb = terrainRetint(alb, mean, sandTarget, clamp(uRetintStrength + 0.15, 0.6, 0.92));
       nScale = 0.8;
     } else if (i == 5) {
       alb *= 0.86;

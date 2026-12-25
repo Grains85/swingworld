@@ -30,8 +30,14 @@ const AUTUMN: Record<"oak" | "maple" | "birch", THREE.Color[]> = {
   maple: [C(0.38, 0.052, 0.009), C(0.30, 0.014, 0.008), C(0.38, 0.16, 0.014), C(0.32, 0.027, 0.006), C(0.35, 0.083, 0.009), C(0.22, 0.10, 0.012)],
   birch: [C(0.38, 0.28, 0.03), C(0.33, 0.21, 0.026), C(0.2, 0.2, 0.033), C(0.4, 0.3, 0.04)],
 };
-const SUMMER_GREEN = [C(0.04, 0.086, 0.018), C(0.052, 0.098, 0.02), C(0.034, 0.074, 0.02), C(0.06, 0.104, 0.02)];
-const SPRUCE_GREEN = [C(0.026, 0.058, 0.018), C(0.034, 0.068, 0.02), C(0.022, 0.05, 0.018)];
+// Rich, saturated summer foliage: deeper emerald with less yellow, so sunlit crowns stay green
+// instead of fading to pale lime under bright fill light.
+const SUMMER_GREEN = [C(0.03, 0.092, 0.014), C(0.04, 0.106, 0.016), C(0.024, 0.076, 0.015), C(0.048, 0.112, 0.016)];
+const SPRUCE_GREEN = [C(0.02, 0.06, 0.016), C(0.026, 0.07, 0.018), C(0.016, 0.05, 0.016)];
+// Autumn keeps the greens it had: the spruces, and the few broadleaves that stay green among the
+// autumn colours, are not part of the summer rework.
+const AUTUMN_SUMMER_GREEN = [C(0.04, 0.086, 0.018), C(0.052, 0.098, 0.02), C(0.034, 0.074, 0.02), C(0.06, 0.104, 0.02)];
+const AUTUMN_SPRUCE_GREEN = [C(0.026, 0.058, 0.018), C(0.034, 0.068, 0.02), C(0.022, 0.05, 0.018)];
 const SHRUB_AUTUMN = [C(0.2, 0.14, 0.025), C(0.19, 0.06, 0.018), C(0.09, 0.1, 0.026), C(0.15, 0.085, 0.022), C(0.24, 0.18, 0.03)];
 const LINKS_GORSE = [C(0.05, 0.1, 0.025), C(0.07, 0.12, 0.03), C(0.045, 0.085, 0.03), C(0.06, 0.1, 0.03), C(0.4, 0.31, 0.02), C(0.34, 0.28, 0.03), C(0.42, 0.33, 0.025), C(0.2, 0.1, 0.13)];
 const CYPRESS_GREEN = [C(0.024, 0.064, 0.026), C(0.032, 0.078, 0.03), C(0.02, 0.052, 0.022)];
@@ -223,10 +229,10 @@ export function populateRealisticForest(
   const leafTint = (species: "oak" | "maple" | "birch" | "spruce", tint: number, dice: number, veteran: boolean): [THREE.Color, number] => {
     if (tropical) return [pick(TROPIC_GREEN, tint), 0.88];
     if (foliageMode === "coastal-cypress") return [pick(CYPRESS_GREEN, tint), 0.86];
-    if (species === "spruce") return [pick(SPRUCE_GREEN, tint), 0.8];
+    if (species === "spruce") return [pick(opts.autumn ? AUTUMN_SPRUCE_GREEN : SPRUCE_GREEN, tint), 0.8];
     if (opts.autumn && veteran) return [AUTUMN[species][pick(VETERAN_TINT[species], dice)], 0.94];
     if (opts.autumn && dice > 0.1) return [pick(AUTUMN[species], tint), 0.82 + dice * 0.16];
-    return [pick(SUMMER_GREEN, tint), 0.85];
+    return [pick(opts.autumn ? AUTUMN_SUMMER_GREEN : SUMMER_GREEN, tint), 0.85];
   };
   // low growth of a tropical shore round the foot of a tree: broad-leaved bushes, none in the way of play
   const tropicalUnderstory = (px: number, pz: number, n: number): void => {

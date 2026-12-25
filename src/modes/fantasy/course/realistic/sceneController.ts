@@ -229,7 +229,6 @@ export class RealisticSceneController {
     // (the evening's own sun is golden and the morning's sky cool: the camera's grade only leans the
     //  same way a little, where it used to have to paint the hour onto one afternoon sky)
     this.applyHourGrade();
-    this.frame.contrast = DEFAULT_REALISTIC_FRAME.contrast * (time === "evening" ? 1.05 : time === "day" ? 0.97 : 1);
     this.applyBiome();
   }
 
@@ -280,7 +279,14 @@ export class RealisticSceneController {
     this.litSummer = summer;
     // (set here, not only when the hour is chosen: a round that starts on the hour the controller
     //  was made with never chooses one, and the sky depends on the biome too)
-    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (this.timeOfDay === "evening" ? 1.08 : this.timeOfDay === "day" ? 1.1 : 1) * realisticSkyExposure(this.skyId) * (summer ? 1.14 : 1);
+    // Realistic Summer used to open the camera, the sun and the sky fill right up so a green canopy
+    // would not read dark. On a projector's bounce light that lift turned the whole picture milky and
+    // pale. Summer now keeps the exposure of the hour (a touch under it by day), and gets its
+    // brightness from the sun while the grade puts the colour and the contrast back.
+    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (this.timeOfDay === "evening" ? 1.08 : this.timeOfDay === "day" ? 1.1 : 1) * realisticSkyExposure(this.skyId) * (summer ? (this.timeOfDay === "day" ? 0.95 : 0.98) : 1);
+    const hourContrast = this.timeOfDay === "evening" ? 1.05 : this.timeOfDay === "day" ? 0.97 : 1;
+    this.frame.contrast = DEFAULT_REALISTIC_FRAME.contrast * hourContrast * (summer && s.mode !== "space" ? 1.1 : 1);
+    this.frame.saturation = DEFAULT_REALISTIC_FRAME.saturation * (summer && s.mode !== "space" ? 1.34 : 1);
     if (s.mode === "space") this.frame.whiteBalance.setRGB(1, 1, 1);
     else this.applyHourGrade();
     this.frame.fogColor.setRGB(s.fogColor[0], s.fogColor[1], s.fogColor[2]);
@@ -297,7 +303,22 @@ export class RealisticSceneController {
     if (summer) {
       // a sunny summer day: fewer, lighter cloud shadows, so the fairway stays in the sun
       this.frame.cloudCover *= 0.7;
-      this.frame.cloudShade *= 0.5;
+      this.frame.cloudShade *= 0.6;
+      // clear summer air: far less of the pale veil that greyed the woods and the far fairway.
+      // The afternoon's cumulus air is trimmed a little further than midday; the evening's own
+      // density is set again below, after the golden hour puts its haze back.
+      const afternoon = this.timeOfDay === "afternoon";
+      this.frame.fogDensity = s.fogDensity * (golden ? 0.42 : afternoon ? 0.42 : 0.5);
+      this.frame.fogMax = golden ? 0.55 : afternoon ? 0.56 : 0.62;
+      this.frame.horizonVeil = 0.3;
+      if (!golden) {
+        // the haze takes the blue of the sky instead of the warm grey that milked distant greens
+        const blueHaze = new THREE.Color(0.5, 0.66, 0.9);
+        this.frame.fogColor.lerp(blueHaze, 0.55);
+      }
+    } else {
+      this.frame.fogMax = DEFAULT_REALISTIC_FRAME.fogMax;
+      this.frame.horizonVeil = 1;
     }
     if (golden) {
       // The golden hour is golden through and through: the low sun lights the air itself, so the
@@ -309,23 +330,25 @@ export class RealisticSceneController {
       this.frame.fogSunColor.setRGB(1.0, 0.78, 0.5);
       // (as thick as by day: under the evening's own low sun the camera is opened up, and haze
       //  thickened as well washed the far end of a hole out)
-      this.frame.fogDensity = s.fogDensity;
       // (the evening sky is a real evening: it needs no tint to turn it)
+      // Realistic Summer keeps its clearer air here: this line used to put the full daytime haze
+      // back, which washed the far trees and the evening sky out to milk.
+      this.frame.fogDensity = summer ? s.fogDensity * 0.42 : s.fogDensity;
       this.dome?.setBiome(s.tint, false);
     } else if (summer) {
       // clear blue summer sky: the cloud deck loses its grey-olive cast and the blue comes through
-      this.dome?.setBiome([s.tint[0] * 0.97, s.tint[1] * 1.0, s.tint[2] * 1.08], false);
+      this.dome?.setBiome([s.tint[0] * 0.9, s.tint[1] * 0.99, s.tint[2] * 1.16], false);
     } else {
       this.dome?.setBiome(s.tint, s.mode === "space");
     }
-    this.dome?.setGainScale(summer ? 1.22 : 1);
+    this.dome?.setGainScale(summer ? 1.0 : 1);
     if (this.bounce) {
       this.bounce.color.setRGB(s.bounceSky[0], s.bounceSky[1], s.bounceSky[2]);
       this.bounce.groundColor.setRGB(s.bounceGround[0], s.bounceGround[1], s.bounceGround[2]);
       // (under the evening's low sun most of what reaches the shade has come off lit ground and
       //  trees: with the bounce turned down, as it was for the tinted afternoon sky, a fairway in
       //  shadow went black)
-      this.bounce.intensity = s.bounceIntensity * (golden ? 1.6 : this.timeOfDay === "day" ? 1.35 : 1) * (summer ? 1.25 : 1);
+      this.bounce.intensity = s.bounceIntensity * (golden ? 1.6 : this.timeOfDay === "day" ? 1.35 : 1) * (summer ? 0.92 : 1);
     }
   }
 
@@ -337,7 +360,7 @@ export class RealisticSceneController {
     const golden = this.timeOfDay === "evening" && s.mode !== "space";
     realisticView.sunColor.copy(sunCol);
     realisticSkyLight(this.skyId, realisticView.skyLight);
-    this.shadows?.setSun(this.sunDir, sunCol, s.sunIntensity * (golden ? 1.3 : 1) * (this.summerDay ? 1.12 : 1));
+    this.shadows?.setSun(this.sunDir, sunCol, s.sunIntensity * (golden ? 1.3 : 1) * (this.summerDay ? 1.06 : 1));
     this.scene.environmentRotation.set(0, this.rotationY, 0);
   }
 
@@ -365,7 +388,7 @@ export class RealisticSceneController {
       this.scene.userData.__aaaSkyApplied = "realistic-hdri";
     }
     // the sky supplies part of the fill; the biome bounce light supplies the rest
-    this.scene.environmentIntensity = this.biome.sky.envIntensity * realisticSkyGain(this.skyId) * (this.summerDay ? 1.28 : 1);
+    this.scene.environmentIntensity = this.biome.sky.envIntensity * realisticSkyGain(this.skyId) * (this.summerDay ? 0.86 : 1);
     this.scene.environmentRotation.set(0, this.rotationY, 0);
     this.scene.fog = null;
     this.camera.updateMatrixWorld();
