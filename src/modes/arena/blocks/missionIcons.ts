@@ -3,13 +3,13 @@
  * own stone, and the star, the heart, the ball and the bang beside it. Drawn as SVG squares, so
  * they are as sharp on the 4 x 3 m screen as on a phone. Strings only: no DOM is needed to make them.
  */
+import { BOSSES, bossRows } from "./bosses";
 import type { IconKind, TargetKind } from "./challenges";
 import type { LandmarkKind, PowerBallId } from "./missions";
 import type { WorldId } from "./worlds";
 
-/** The boss: s the white of its eyes and teeth, p its brows, pupils and mouth. */
 /** w wall, d wall in shade, a the gold or crystal trim, r roof, k a door or window. */
-const BUILDINGS: Record<LandmarkKind, readonly string[]> = {
+const BUILDINGS: Record<Exclude<LandmarkKind, "boss">, readonly string[]> = {
   arch: [
     "......a......",
     "..a.a.a.a.a..",
@@ -136,20 +136,6 @@ const BUILDINGS: Record<LandmarkKind, readonly string[]> = {
     "ww...wdw...ww",
     "ww...www...ww",
   ],
-  boss: [
-    "..a...a...a..",
-    "..aa.aaa.aa..",
-    "..wwwwwwwww..",
-    "..ppwwwwwpp..",
-    "..wppwwwppw..",
-    "..wsswwwssw..",
-    "..wspwwwpsw..",
-    "..wwwwwwwww..",
-    "aawspspspswaa",
-    "wwwpppppppwww",
-    "wwwwwwwwwwwww",
-    "ww.........ww",
-  ],
 };
 
 /** The challenges that are not buildings, in colours of their own. */
@@ -269,8 +255,12 @@ function pixels(rows: readonly string[], colours: Record<string, string>, label:
 export function buildingIcon(kind: IconKind | undefined, worldId: WorldId): string {
   const drawn = TARGETS[kind as TargetKind];
   if (drawn) return pixels(drawn, TARGET_COLOURS, kind ?? "");
-  const stone = { ...(STONE[worldId] ?? STONE["gron-borg"]), s: "#ffffff", p: worldId === "lavaborg" ? "#f7c948" : "#1b1626" };
-  return pixels(BUILDINGS[(kind ?? "tower") as LandmarkKind] ?? BUILDINGS.tower, stone, kind ?? "tower");
+  if (kind === "boss") {
+    const model = BOSSES[worldId] ?? BOSSES["gron-borg"];
+    return pixels(bossRows(model), model.colours, "boss");
+  }
+  const stone = STONE[worldId] ?? STONE["gron-borg"];
+  return pixels(BUILDINGS[(kind ?? "tower") as Exclude<LandmarkKind, "boss">] ?? BUILDINGS.tower, stone, kind ?? "tower");
 }
 
 const STAR = [

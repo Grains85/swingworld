@@ -2392,6 +2392,8 @@ export class BlocksMode implements GameMode {
     this.marker.update(realDt, this.clock, this.camera);
     this.fx.update(dt);
     this.atmosphere?.update(dt);
+    // the sky stands over the player, not over the first tee: the last challenges lie beyond its edge
+    this.atmosphere?.group.position.set(this.liePos.x, 0, this.liePos.z);
     const shakeOff = this.camShake.update(dt);
     if (shakeOff.lengthSq() > 0) {
       this.camera.position.add(shakeOff);

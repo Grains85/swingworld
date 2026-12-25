@@ -13,6 +13,7 @@ registerHooks({
 const M = await import("../src/modes/arena/blocks/missions.ts");
 const { ICON_ROWS, buildingIcon, starIcon } = await import("../src/modes/arena/blocks/missionIcons.ts");
 const { BlocksMode } = await import("../src/modes/arena/BlocksMode.ts");
+const { BOSSES, bossRows } = await import("../src/modes/arena/blocks/bosses.ts");
 const { CHALLENGES, CHALLENGES_PER_WORLD, challengeName, iconOf } = await import("../src/modes/arena/blocks/challenges.ts");
 const { Block, WORLD_THEMES } = await import("../src/modes/arena/blocks/worlds.ts");
 const { setPlayerProfile, applyPlayerProfileToShot } = await import("../src/core/playerProfile.ts");
@@ -319,6 +320,28 @@ for (const profile of ["adult", "kids"]) {
     for (let i = 1; i < list.length; i++) assert.notEqual(iconOf(list[i]), iconOf(list[i - 1]), world + " " + (i + 1));
     for (const c of list) assert(challengeName(world, c).length > 2);
   }
+}
+
+// -- four bosses, none like another: every slice drawn square, dynamite where it can be hit, all of it buildable
+{
+  const seen = new Set();
+  for (const theme of WORLD_THEMES) {
+    const model = BOSSES[theme.id];
+    const [rows, cols] = [model.slices[0].length, model.slices[0][0].length];
+    assert(rows <= 11 && cols % 2 === 1 && cols <= 19, theme.id + ": " + cols + " x " + rows);
+    for (const slice of model.slices) {
+      assert.equal(slice.length, rows, theme.id);
+      for (const row of slice) {
+        assert.equal(row.length, cols, theme.id + ": " + row);
+        for (const c of row) assert(c === "." || (model.blocks[c] !== undefined && model.colours[c]), theme.id + ": " + c);
+        assert.equal([...row].reverse().join(""), row, theme.id + ": the same on both sides");
+      }
+    }
+    const front = bossRows(model);
+    assert(front.join("").includes("T"), theme.id + ": its dynamite is seen from the front");
+    seen.add(front.join("\n").replace(/[^.]/g, "#"));
+  }
+  assert.equal(seen.size, 4, "each has a shape of its own");
 }
 
 // -- every one of the 32 can be jumped to, has nothing in its way, and is done by a child and by a grown-up

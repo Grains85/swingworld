@@ -15,6 +15,7 @@ import {
   type WorldId,
   type WorldTheme,
 } from "./worlds";
+import { BOSSES } from "./bosses";
 import { DEMOLISH_AT, type LandmarkKind } from "./missions";
 
 export type VoxelHit = {
@@ -94,25 +95,6 @@ export type BossSite = {
   faceX: number;
   faceZ: number;
 };
-
-/**
- * The boss: an angry head of blocks, seen from the front, top row first. w wall, a crown, b brow,
- * s the white of an eye and a tooth, p pupil, m the dark of its mouth, T dynamite.
- */
-const BOSS_FACE: readonly string[] = [
-  "a...a...a",
-  "aa.aaa.aa",
-  "wwwwwwwww",
-  "bbwwwwwbb",
-  "wbbwwwbbw",
-  "wsswwwssw",
-  "wspwwwpsw",
-  "wwwwwwwww",
-  "wsmsmsmsw",
-  "wmmmTmmmw",
-  "wwwwwwwww",
-];
-const BOSS_DEPTH = 5;
 
 type RangeChunk = {
   cx: number;
@@ -1509,6 +1491,10 @@ export class BlockWorld {
   prepareBoss(nearX: number, nearZ: number, name: string): BossSite | null {
     if (this.playMode !== "open") return null;
     const vs = this.voxelSize;
+    const model = BOSSES[this.theme.id];
+    const rows = model.slices[0].length;
+    const cols = model.slices[0][0].length;
+    const half = Math.ceil(cols / 2);
     let best: { chunk: OpenChunk; g: number; fx: number; fz: number; score: number } | null = null;
     for (const chunk of this.openChunks.values()) {
       if (chunk.landmarkKey || (chunk.cx === 0 && chunk.cz === 0)) continue;
@@ -1520,15 +1506,15 @@ export class BlockWorld {
       let lo = Infinity;
       let hi = -Infinity;
       let wet = false;
-      for (let dz = -7; dz <= 7; dz++) {
-        for (let dx = -7; dx <= 7; dx++) {
+      for (let dz = -half; dz <= half; dz++) {
+        for (let dx = -half; dx <= half; dx++) {
           const h = this.terrainHeight(x + dx * vs, z + dz * vs);
           lo = Math.min(lo, h);
           hi = Math.max(hi, h);
           if (this.inFluidChannel(x + dx * vs, z + dz * vs)) wet = true;
         }
       }
-      if (wet || lo < this.seaLevel - 1 || hi > OPEN_HEIGHT - BOSS_FACE.length || hi - lo > 3) continue;
+      if (wet || lo < this.seaLevel - 1 || hi > OPEN_HEIGHT - rows || hi - lo > 3) continue;
       for (const [fx, fz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
         const px = x + fx * 27;
         const pz = z + fz * 27;
@@ -1542,35 +1528,28 @@ export class BlockWorld {
     }
     if (!best) return null;
     const { chunk, g, fx, fz } = best;
-    const id = this.theme.id;
-    const wall = id === "oken-pyramider" ? Block.SANDSTONE : id === "isrike" ? Block.ICE : id === "lavaborg" ? Block.OBSIDIAN : Block.COBBLE;
-    const crown = id === "isrike" || id === "lavaborg" ? Block.CRYSTAL : Block.GOLD;
-    const brow = id === "lavaborg" ? Block.GOLD : Block.OBSIDIAN;
-    const paint: Record<string, BlockId> = { w: wall, a: crown, b: brow, s: Block.SNOW, p: Block.OBSIDIAN, m: Block.OBSIDIAN, T: Block.TNT };
     const oix = chunk.cx * OPEN_CHUNK_VOXELS + OPEN_CHUNK_VOXELS / 2;
     const oiz = chunk.cz * OPEN_CHUNK_VOXELS + OPEN_CHUNK_VOXELS / 2;
-    const rows = BOSS_FACE.length;
+    const depth = model.slices.length;
     const layers: { ix: number; iy: number; iz: number; id: BlockId }[][] = [];
     for (let y = 0; y < rows; y++) {
       const layer: { ix: number; iy: number; iz: number; id: BlockId }[] = [];
-      const row = BOSS_FACE[rows - 1 - y];
-      const put = (side: number, back: number, block: BlockId) =>
-        layer.push({ ix: oix - fz * side - fx * back, iy: g + y, iz: oiz + fx * side - fz * back, id: block });
-      for (let i = 0; i < row.length; i++) {
-        const front = paint[row[i]];
-        if (front === undefined) continue;
-        for (let back = 0; back < BOSS_DEPTH; back++) put(i - 4, back - 2, back === 0 ? front : row[i] === "a" ? crown : wall);
-      }
-      // its two fists, on the ground before its shoulders
-      if (y < 4) {
-        for (const s of [-7, -6, 6, 7]) for (let back = -3; back < 0; back++) put(s, back, y === 3 ? crown : wall);
-      }
+      model.slices.forEach((slice, s) => {
+        const row = slice[rows - 1 - y];
+        const back = s - Math.floor(depth / 2);
+        for (let i = 0; i < cols; i++) {
+          const block = model.blocks[row[i]];
+          if (block === undefined) continue;
+          const side = i - (cols - 1) / 2;
+          layer.push({ ix: oix - fz * side - fx * back, iy: g + y, iz: oiz + fx * side - fz * back, id: block });
+        }
+      });
       layers.push(layer);
     }
     // the feet reach down to the land where it falls away under them
     for (const b of [...layers[0]]) {
       const c = this.voxelCenter(b.ix, 0, b.iz);
-      for (let iy = this.terrainHeight(c.x, c.z); iy < g; iy++) layers[0].push({ ...b, iy, id: wall });
+      for (let iy = this.terrainHeight(c.x, c.z); iy < g; iy++) layers[0].push({ ...b, iy, id: model.blocks.w });
     }
     const centre = this.voxelCenter(oix, 0, oiz);
     const lm: LandmarkInfo = {

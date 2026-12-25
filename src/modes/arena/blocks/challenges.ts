@@ -38,11 +38,11 @@ export function iconOf(challenge: Challenge): IconKind {
 
 export function bossName(worldId: WorldId): string {
   return worldId === "oken-pyramider"
-    ? L("Sandkungen", "Sand King")
+    ? L("Jättekobran", "Giant Cobra")
     : worldId === "isrike"
-      ? L("Isjätten", "Ice Giant")
+      ? L("Ismammuten", "Ice Mammoth")
       : worldId === "lavaborg"
-        ? L("Lavatrollet", "Lava Troll")
+        ? L("Lavadraken", "Lava Dragon")
         : L("Stentrollet", "Stone Troll");
 }
 

@@ -20,6 +20,10 @@ export const Block = {
   LAVA: 16,
   CRYSTAL: 17,
   MAGMA: 18,
+  // the bosses' own: teeth and eyes, fur, scales (they shine a little, to be seen against the sun)
+  BONE: 19,
+  FUR: 20,
+  SCALES: 21,
 } as const;
 
 export type BlockId = (typeof Block)[keyof typeof Block];
@@ -41,6 +45,9 @@ export const OPAQUE_BLOCKS: readonly BlockId[] = [
   Block.OBSIDIAN,
   Block.CRYSTAL,
   Block.MAGMA,
+  Block.BONE,
+  Block.FUR,
+  Block.SCALES,
 ];
 
 export const FLUID_BLOCKS: readonly BlockId[] = [Block.WATER, Block.LAVA];
@@ -57,6 +64,9 @@ export const STRUCTURAL_BLOCKS = new Set<number>([
   Block.SNOW,
   Block.OBSIDIAN,
   Block.CRYSTAL,
+  Block.BONE,
+  Block.FUR,
+  Block.SCALES,
 ]);
 
 export const BLOCK_COLORS: Record<number, number> = {
@@ -78,6 +88,9 @@ export const BLOCK_COLORS: Record<number, number> = {
   [Block.LAVA]: 0xff5a1f,
   [Block.CRYSTAL]: 0x55f0ff,
   [Block.MAGMA]: 0xff7a24,
+  [Block.BONE]: 0xfff6e0,
+  [Block.FUR]: 0x9a6232,
+  [Block.SCALES]: 0xc8322a,
 };
 
 import { L } from "../../../i18n/index";
@@ -511,6 +524,41 @@ export function createBlockMaterials(): BlockMaterialPalette {
     }),
   );
   const lavaMap = track(pixelTexture((d, s) => fillNoise(d, s, [236, 120, 40], 60, [255, 226, 120])));
+  const boneMap = track(pixelTexture((d, s) => { fillNoise(d, s, [250, 242, 222], 10, [255, 252, 240]); bevelEdge(d, s, 0.9); }));
+  // hanging strands
+  const furMap = track(
+    pixelTexture((d, s) => {
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const i = (y * s + x) * 4;
+          const strand = hash2(x + 7, Math.floor(y / 9 + hash2(x, 3) * 3));
+          d[i] = 128 + strand * 52;
+          d[i + 1] = 78 + strand * 38;
+          d[i + 2] = 38 + strand * 24;
+          d[i + 3] = 255;
+        }
+      }
+    }),
+  );
+  // rows of round scales, each row half a scale along
+  const scalesMap = track(
+    pixelTexture((d, s) => {
+      for (let y = 0; y < s; y++) {
+        for (let x = 0; x < s; x++) {
+          const i = (y * s + x) * 4;
+          const row = Math.floor(y / 8);
+          const cx = ((x + (row % 2) * 4) % 8) - 3.5;
+          const cy = (y % 8) - 1;
+          const edge = Math.hypot(cx, cy) > 5;
+          const n = hash2(x, y) * 18;
+          d[i] = (edge ? 118 : 206) + n;
+          d[i + 1] = (edge ? 20 : 48) + n * 0.6;
+          d[i + 2] = (edge ? 22 : 38) + n * 0.5;
+          d[i + 3] = 255;
+        }
+      }
+    }),
+  );
   // black rock with the fire showing in its cracks
   const magmaMap = track(
     pixelTexture((d, s) => {
@@ -554,6 +602,10 @@ export function createBlockMaterials(): BlockMaterialPalette {
     return [side, side, top, side, side, side];
   };
   materials.set(Block.STONE, topAndSides(stoneMap, { roughness: 0.82, metalness: 0.08, bumpMap: stoneMap, bumpScale: 0.045 }));
+  const skin = (map: THREE.Texture, glow: number) => std(map, { roughness: 0.85, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: glow });
+  materials.set(Block.BONE, skin(boneMap, 0.45));
+  materials.set(Block.FUR, skin(furMap, 0.3));
+  materials.set(Block.SCALES, skin(scalesMap, 0.38));
   materials.set(
     Block.MAGMA,
     std(magmaMap, { roughness: 0.7, metalness: 0.05, emissive: 0xffffff, emissiveMap: magmaMap, emissiveIntensity: 1.25 }),
