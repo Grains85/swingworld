@@ -192,9 +192,9 @@ const THREAD_POINTS = 640;
 const THREAD_STEP_M = 0.04;
 const THREAD_HALF_M = 0.006;
 const THREAD_OPACITY = 0.7;
-/** Once the putt has stopped the thread stays this long (s), then goes over the last of these (s). */
-const THREAD_STAYS_S = 3.2;
-const THREAD_GOES_S = 1.2;
+/** Once the putt has stopped the thread stays this long (s), then goes over the last of these (s): as the shot tracer does. */
+const THREAD_STAYS_S = 0.7;
+const THREAD_GOES_S = 0.8;
 
 type Bead = {
   /** Where it starts each life, in the survey's frame. */

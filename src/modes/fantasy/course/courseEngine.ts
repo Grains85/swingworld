@@ -81,6 +81,14 @@ const BALL_CARRY_M = 0.15;
 /** The dashed line from the ball along the aim: this many points, 2.2 m apart. */
 const AIM_LINE_POINTS = 15;
 
+/**
+ * Once the ball has stopped its tracer stays this long (s), then goes over this long (s). The view
+ * has moved on to the next shot by then: the line is for watching the ball fly, and it lay across
+ * the next shot's picture for four and a half seconds.
+ */
+const TRACER_STAYS_S = 0.7;
+const TRACER_GOES_S = 0.8;
+
 export class FantasyCourseMode implements GameMode {
   readonly id: CourseThemeId;
   readonly scene: THREE.Scene;
@@ -1948,8 +1956,8 @@ export class FantasyCourseMode implements GameMode {
     if (this.elapsed >= this.warmAt && !this.inFlight) this.warmOtherLook();
     if (!this.inFlight && this.tracerFadeTimer > 0) {
       this.tracerFadeTimer -= clampedDt;
-      if (this.tracerFadeTimer < 1.2) {
-        this.tracer.setOpacity(Math.max(0, this.tracerFadeTimer / 1.2));
+      if (this.tracerFadeTimer < TRACER_GOES_S) {
+        this.tracer.setOpacity(Math.max(0, this.tracerFadeTimer / TRACER_GOES_S));
       }
     }
     this.builtFoliage?.update(this.elapsed);
@@ -2512,7 +2520,7 @@ export class FantasyCourseMode implements GameMode {
 
   private finishShot(): void {
     this.inFlight = false;
-    this.tracerFadeTimer = 4.5;
+    this.tracerFadeTimer = TRACER_STAYS_S + TRACER_GOES_S;
     const totalM = Math.hypot(this.ballPos.x - this.shotStartPos.x, this.ballPos.z - this.shotStartPos.z);
     const [statPinX, statPinZ] = this.field.pinPos;
     const toPinM = Math.hypot(this.ballPos.x - statPinX, this.ballPos.z - statPinZ);
