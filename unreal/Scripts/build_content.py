@@ -306,32 +306,60 @@ PLANT = (unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, unreal.MaterialU
 def plants(tex):
     leafy = dict(shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, two_sided=True)
 
-    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.4, **leafy)
+    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.38, **leafy)
     sample = node(leaf, unreal.MaterialExpressionTextureSampleParameter2D, -900, -300, parameter_name="Albedo", texture=tex["T_oak_2_A"])
-    colour = code(leaf, "float3 c = Tex.rgb; return lerp(c, float3(R, G, B) * clamp(dot(c, 1.0 / 3.0) / 0.075, 0.25, 2.2), Amount);", {"Tex": (sample, "RGB"), **tint_inputs(leaf, 0)}, 3, -200)
+    own_leaf = node(leaf, unreal.MaterialExpressionPerInstanceRandom, -900, 320)
+    colour = code(
+        leaf,
+        """
+float3 c = Tex.rgb;
+float3 tinted = lerp(c, float3(R, G, B) * clamp(dot(c, 1.0 / 3.0) / 0.072, 0.30, 2.3), Amount);
+float lumVar = lerp(0.86, 1.18, Own);
+float3 warmVar = lerp(float3(0.94, 1.03, 0.96), float3(1.10, 0.97, 0.88), frac(Own * 7.31));
+return tinted * lumVar * warmVar;
+""",
+        {"Tex": (sample, "RGB"), "Own": (own_leaf, ""), **tint_inputs(leaf, 0)},
+        3,
+        -200,
+    )
     plug(colour, P.MP_BASE_COLOR)
-    plug(code(leaf, "return C * float3(1.15, 1.05, 0.6);", {"C": (colour, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
+    plug(code(leaf, "return C * float3(1.55, 1.35, 0.72);", {"C": (colour, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
     plug(sample, P.MP_OPACITY_MASK, "A")
-    number(leaf, 0.62, P.MP_ROUGHNESS, 120)
-    number(leaf, 0.3, P.MP_SPECULAR, 180)
-    plug(swaying(leaf, "3.0", 300), P.MP_WORLD_POSITION_OFFSET)
+    number(leaf, 0.54, P.MP_ROUGHNESS, 120)
+    number(leaf, 0.34, P.MP_SPECULAR, 180)
+    plug(swaying(leaf, "3.2", 300), P.MP_WORLD_POSITION_OFFSET)
     done(leaf, *PLANT)
 
     wood = material("M_Wood")
-    plug(node(wood, unreal.MaterialExpressionTextureSampleParameter2D, -700, -200, parameter_name="Albedo", texture=tex["T_oak_0_A"]), P.MP_BASE_COLOR, "RGB")
+    wood_alb = node(wood, unreal.MaterialExpressionTextureSampleParameter2D, -900, -220, parameter_name="Albedo", texture=tex["T_oak_0_A"])
+    own_wood = node(wood, unreal.MaterialExpressionPerInstanceRandom, -900, -40)
+    wood_col = code(wood, "return Tex.rgb * lerp(0.82, 1.18, Own);", {"Tex": (wood_alb, "RGB"), "Own": (own_wood, "")}, 3, -180)
+    plug(wood_col, P.MP_BASE_COLOR)
     plug(node(wood, unreal.MaterialExpressionTextureSampleParameter2D, -700, 100, parameter_name="Normal", texture=tex["T_oak_0_N"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL), P.MP_NORMAL, "RGB")
-    number(wood, 0.9, P.MP_ROUGHNESS, 300)
+    number(wood, 0.84, P.MP_ROUGHNESS, 300)
     done(wood, *PLANT)
 
     grass = material("M_Grass", **leafy)
     uv = {"Uv": (node(grass, unreal.MaterialExpressionTextureCoordinate, -900, -400), "")}
-    # (dark at the foot, dry at the tip)
-    colour = code(grass, "float v = saturate(Uv.y); return float3(R, G, B) * lerp(0.45, 1.35, v) * lerp(float3(1, 1, 1), float3(1.25, 1.08, 0.9), v * v);", {**uv, **tint_inputs(grass, 0)}, 3, -200)
+    own_g = {"Own": (node(grass, unreal.MaterialExpressionPerInstanceRandom, -900, -320), "")}
+    # rich emerald root, sunlit golden-russet tip with per-clump variation
+    colour = code(
+        grass,
+        """
+float v = saturate(Uv.y);
+float var = lerp(0.82, 1.22, Own);
+float3 base = float3(R, G, B) * var * lerp(0.42, 1.38, v);
+return base * lerp(float3(0.95, 1.0, 0.92), float3(1.28, 1.08, 0.82), v * v);
+""",
+        {**uv, **own_g, **tint_inputs(grass, 0)},
+        3,
+        -200,
+    )
     plug(colour, P.MP_BASE_COLOR)
-    plug(code(grass, "return C * 0.9;", {"C": (colour, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
-    number(grass, 0.7, P.MP_ROUGHNESS, 120)
-    number(grass, 0.2, P.MP_SPECULAR, 180)
-    plug(swaying(grass, "2.2 * saturate(Uv.y) * saturate(Uv.y)", 300), P.MP_WORLD_POSITION_OFFSET)
+    plug(code(grass, "return C * float3(1.28, 1.16, 0.68);", {"C": (colour, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
+    number(grass, 0.62, P.MP_ROUGHNESS, 120)
+    number(grass, 0.25, P.MP_SPECULAR, 180)
+    plug(swaying(grass, "2.8 * saturate(Uv.y) * saturate(Uv.y)", 300), P.MP_WORLD_POSITION_OFFSET)
     done(grass, *PLANT)
     return {"leaf": leaf, "wood": wood, "grass": grass}
 
@@ -346,27 +374,99 @@ def plain(name, colour, roughness):
 WAVES = """
 float2 p = Metres * 4000.0;
 float3 n = float3(0, 0, 1);
-for (int i = 0; i < 5; i++)
+for (int i = 0; i < 6; i++)
 {
-    float a = 1.1 + i * 2.4;
-    float k = 0.55 * pow(1.83, i);
+    float a = 0.8 + i * 2.15;
+    float k = 0.42 * pow(1.78, i);
     float2 d = float2(cos(a), sin(a));
-    n.xy += d * cos(dot(p, d) * k + Time * sqrt(9.8 * k) * 0.55) * 0.012;
+    float amp = (i < 2) ? 0.028 : 0.016;
+    n.xy += d * cos(dot(p, d) * k + Time * sqrt(9.8 * k) * 0.65) * amp;
 }
 return normalize(n);
+"""
+
+WATER_COLOR = """
+float ndv = saturate(dot(NormalWS, ViewWS));
+float fresnel = pow(1.0 - ndv, 3.2);
+float3 deep = float3(0.008, 0.030, 0.044);
+float3 skyTint = float3(0.08, 0.17, 0.24);
+return lerp(deep, skyTint, fresnel * 0.65);
 """
 
 
 def water():
     m = material("M_Water", tangent_space_normal=False)
-    plug(node(m, unreal.MaterialExpressionConstant3Vector, -400, -200, constant=unreal.LinearColor(0.012, 0.026, 0.024, 1.0)), P.MP_BASE_COLOR)
-    number(m, 0.06, P.MP_ROUGHNESS, 0)
-    number(m, 0.5, P.MP_SPECULAR, 60)
-    plug(code(m, WAVES, {
-        "Metres": (node(m, unreal.MaterialExpressionTextureCoordinate, -700, 150), ""),
-        "Time": (node(m, unreal.MaterialExpressionTime, -700, 230), ""),
-    }, 3, 150), P.MP_NORMAL)
+    n_wave = code(m, WAVES, {
+        "Metres": (node(m, unreal.MaterialExpressionTextureCoordinate, -900, 150), ""),
+        "Time": (node(m, unreal.MaterialExpressionTime, -900, 230), ""),
+    }, 3, 150)
+    col = code(m, WATER_COLOR, {
+        "NormalWS": (n_wave, ""),
+        "ViewWS": (node(m, unreal.MaterialExpressionCameraVectorWS, -900, -100), ""),
+    }, 3, -180)
+    plug(col, P.MP_BASE_COLOR)
+    number(m, 0.08, P.MP_METALLIC, -40)
+    number(m, 0.025, P.MP_ROUGHNESS, 20)
+    number(m, 0.90, P.MP_SPECULAR, 80)
+    plug(n_wave, P.MP_NORMAL)
     return done(m)
+
+
+FLAG_WAVE = """
+float pin = saturate(Uv.x);
+float w = sin(Time * 5.2 - pin * 6.5) * 4.5 + sin(Time * 8.7 - pin * 11.0 + Uv.y * 3.0) * 1.8;
+return float3(w * pin * pin, 0.0, sin(Time * 3.4 - pin * 4.0) * 1.2 * pin);
+"""
+
+
+def course_details(tex):
+    # Waving tournament crimson flag
+    flag = material("M_Flag", two_sided=True)
+    plug(node(flag, unreal.MaterialExpressionConstant3Vector, -400, -120, constant=unreal.LinearColor(0.82, 0.045, 0.028, 1.0)), P.MP_BASE_COLOR)
+    number(flag, 0.64, P.MP_ROUGHNESS, 0)
+    number(flag, 0.25, P.MP_SPECULAR, 60)
+    plug(code(flag, FLAG_WAVE, {
+        "Time": (node(flag, unreal.MaterialExpressionTime, -700, 160), ""),
+        "Uv": (node(flag, unreal.MaterialExpressionTextureCoordinate, -700, 230), ""),
+    }, 3, 160), P.MP_WORLD_POSITION_OFFSET)
+    done(flag)
+
+    # Glossy fiberglass flagstick
+    pole = material("M_Pole")
+    plug(node(pole, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.95, 0.95, 0.92, 1.0)), P.MP_BASE_COLOR)
+    number(pole, 0.22, P.MP_ROUGHNESS, 40)
+    number(pole, 0.6, P.MP_SPECULAR, 100)
+    done(pole)
+
+    # Brushed championship gold/ivory tee marker
+    marker = material("M_TeeMarker")
+    plug(node(marker, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.86, 0.72, 0.34, 1.0)), P.MP_BASE_COLOR)
+    number(marker, 0.35, P.MP_METALLIC, 0)
+    number(marker, 0.24, P.MP_ROUGHNESS, 60)
+    number(marker, 0.7, P.MP_SPECULAR, 120)
+    done(marker)
+
+    # Natural Nordic mossy granite boulder material (world-aligned triplanar-ish detail + mossy top)
+    rock = material("M_Rock")
+    wp = node(rock, unreal.MaterialExpressionWorldPosition, -1100, -200)
+    wn = node(rock, unreal.MaterialExpressionVertexNormalWS, -1100, -80)
+    fo_tex = node(rock, unreal.MaterialExpressionTextureObject, -1100, 60, texture=tex["T_forest_albedo"])
+    fo_tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    sand_n = node(rock, unreal.MaterialExpressionTextureObject, -1100, 180, texture=tex["T_sand_nr"])
+    sand_n.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    rock_col = code(rock, """
+float2 uv = (Wp.xy + Wp.z * 0.65) / 140.0;
+float3 detail = Texture2DSample(Det, DetSampler, uv).rgb;
+float lum = dot(detail, float3(0.33, 0.34, 0.33));
+float3 granite = float3(0.24, 0.23, 0.21) * lerp(0.65, 1.38, lum);
+float moss = smoothstep(0.55, 0.88, Wn.z + (lum - 0.3) * 0.45);
+float3 mossCol = float3(0.09, 0.13, 0.045) * lerp(0.75, 1.25, lum);
+return lerp(granite, mossCol, moss * 0.58);
+""", {"Wp": (wp, ""), "Wn": (wn, ""), "Det": (fo_tex, "")}, 3, -150)
+    plug(rock_col, P.MP_BASE_COLOR)
+    number(rock, 0.86, P.MP_ROUGHNESS, 80)
+    number(rock, 0.35, P.MP_SPECULAR, 140)
+    done(rock)
 
 
 # ---------------------------------------------------------------------------
@@ -430,7 +530,7 @@ def main():
     tex = pictures()
     parents = plants(tex)
     plain("M_White", (0.86, 0.86, 0.84), 0.35)
-    plain("M_Flag", (0.75, 0.06, 0.03), 0.7)
+    course_details(tex)
     plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
     water()
     meshes(tex, parents)

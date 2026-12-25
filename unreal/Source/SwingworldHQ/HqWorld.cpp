@@ -551,18 +551,141 @@ void AHqWorld::BuildPlants()
 void AHqWorld::BuildMarkers()
 {
 	const FVector Pin = Hq::ToUnreal(Hole.Pin);
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 110), FVector(0.022, 0.022, 2.2)));
-	HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Flag"), Pin + FVector(0, 27, 198), FVector(0.008, 0.52, 0.36)));
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.4), FVector(0.108, 0.108, 0.004)));
-	PinTop = Pin + FVector(0, 0, 250);
-	// the tee markers, either side of the tee and a little ahead
+	// crisp fiberglass flagstick, gold finial, waving crimson flag, white cup liner + dark cup
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Pole"), Pin + FVector(0, 0, 118), FVector(0.020, 0.020, 2.36)));
+	HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Pin + FVector(0, 0, 238), FVector(0.055)));
+	HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Flag"), Pin + FVector(0, 30, 212), FVector(0.008, 0.58, 0.38)));
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), FVector(0.122, 0.122, 0.004)));
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
+	PinTop = Pin + FVector(0, 0, 255);
+
+	// sculpted championship tee markers framing the front of the tee box (visible from tee view)
 	const float C = FMath::Cos(Hole.TeeHeading);
 	const float S = FMath::Sin(Hole.TeeHeading);
-	for (const float Side : { -2.4f, 2.4f })
+	for (const float Side : { -2.25f, 2.25f })
 	{
-		const float X = Hole.Tee.X + C * Side + S * 0.6f;
-		const float Z = Hole.Tee.Z + S * Side - C * 0.6f;
-		HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_White"), Hq::ToUnreal(X, Hole.HeightAt(X, Z) + 0.06, Z), FVector(0.14)));
+		const float X = Hole.Tee.X + C * Side + S * 3.1f;
+		const float Z = Hole.Tee.Z + S * Side - C * 3.1f;
+		const float Y = Hole.HeightAt(X, Z);
+		// dark granite base plinth + brushed-gold championship dome
+		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(X, Y + 0.035, Z), FVector(0.24, 0.24, 0.07)));
+		HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Hq::ToUnreal(X, Y + 0.10, Z), FVector(0.17, 0.17, 0.13)));
+	}
+
+	// procedural Nordic granite boulders along pond shorelines and framing the tee rough
+	UProceduralMeshComponent* Rocks = NewObject<UProceduralMeshComponent>(this);
+	Rocks->SetupAttachment(RootComponent);
+	Rocks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Rocks->bUseAsyncCooking = true;
+	Rocks->RegisterComponent();
+	HoleParts.Add(Rocks);
+
+	TArray<FVector> RVerts, RNorms;
+	TArray<FVector2D> RUvs;
+	TArray<int32> RTris;
+	auto AddBoulder = [&](const FVector& Center, float Rx, float Ry, float Rz, int32 Seed)
+	{
+		constexpr int32 Rings = 7;
+		constexpr int32 Segs = 10;
+		const int32 Base = RVerts.Num();
+		const float PhaseA = (Seed % 97) * 0.37f;
+		const float PhaseB = (Seed % 53) * 0.61f;
+		for (int32 R = 0; R <= Rings; R++)
+		{
+			const float Phi = UE_PI * (float)R / (float)Rings;
+			const float Sp = FMath::Sin(Phi);
+			const float Cp = FMath::Cos(Phi);
+			for (int32 Sg = 0; Sg <= Segs; Sg++)
+			{
+				const float Th = UE_TWO_PI * (float)Sg / (float)Segs;
+				FVector Dir(Sp * FMath::Cos(Th), Sp * FMath::Sin(Th), Cp);
+				// angular rock crags & flat-ish top
+				const float Crag = 1.0f
+				    + 0.22f * FMath::Sin(Dir.X * 3.4f + PhaseA) * FMath::Cos(Dir.Y * 3.1f - PhaseB)
+				    + 0.14f * FMath::Cos(Dir.Z * 4.5f + Dir.X * 2.7f + PhaseB);
+				FVector Local(Dir.X * Rx * Crag, Dir.Y * Ry * Crag, Dir.Z * Rz * Crag * (Dir.Z > 0 ? 0.85f : 0.65f));
+				RVerts.Add(Center + Local);
+				RNorms.Add(Dir.GetSafeNormal());
+				RUvs.Add(FVector2D((float)Sg / Segs, (float)R / Rings));
+			}
+		}
+		for (int32 R = 0; R < Rings; R++)
+		{
+			for (int32 Sg = 0; Sg < Segs; Sg++)
+			{
+				const int32 A = Base + R * (Segs + 1) + Sg;
+				const int32 B = A + Segs + 1;
+				RTris.Append({ A, A + 1, B, A + 1, B + 1, B });
+			}
+		}
+	};
+
+	FRandomStream RockDice(Hole.Number * 431 + 19);
+	// 1) Natural boulders along water shorelines
+	if (Hole.SurfaceRes > 0)
+	{
+		int32 ShoreCount = 0;
+		for (int32 Attempt = 0; Attempt < 1400 && ShoreCount < 28; Attempt++)
+		{
+			const float U = RockDice.FRandRange(0.05f, 0.95f);
+			const float V = RockDice.FRandRange(0.05f, 0.95f);
+			const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
+			const float WaterD = Hole.SurfaceB[I + 1] / 100.f; // ~1.0 at shoreline
+			const float Fairway = (Hole.SurfaceA[I] - 128) / 10.f;
+			const float Tee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
+			if (WaterD < 0.96f || WaterD > 1.16f || Fairway < 2.5f || Tee < 3.0f) continue;
+			const float X = Hole.MinX + U * Hole.Width;
+			const float Z = Hole.MinZ + V * Hole.Depth;
+			const float Y = Hole.HeightAt(X, Z);
+			const float Rx = RockDice.FRandRange(55.f, 145.f);
+			const float Ry = RockDice.FRandRange(50.f, 130.f);
+			const float Rz = RockDice.FRandRange(35.f, 85.f);
+			AddBoulder(Hq::ToUnreal(X, Y - 0.12, Z), Rx, Ry, Rz, Attempt + 1);
+			// occasional companion rock
+			if (RockDice.FRand() < 0.55f)
+			{
+				const float Ang = RockDice.FRand() * UE_TWO_PI;
+				const float Ox = X + FMath::Cos(Ang) * 1.1f;
+				const float Oz = Z + FMath::Sin(Ang) * 1.1f;
+				AddBoulder(Hq::ToUnreal(Ox, Hole.HeightAt(Ox, Oz) - 0.1, Oz), Rx * 0.6f, Ry * 0.65f, Rz * 0.58f, Attempt + 99);
+			}
+			ShoreCount++;
+		}
+	}
+	// 2) Accent boulder clusters framing the tee rough flanks (well off the line of play)
+	for (const float Side : { -6.8f, 7.2f })
+	{
+		const float Fwd = Side < 0 ? 9.5f : 11.0f;
+		const float X = Hole.Tee.X + C * Side + S * Fwd;
+		const float Z = Hole.Tee.Z + S * Side - C * Fwd;
+		const float Y = Hole.HeightAt(X, Z);
+		AddBoulder(Hq::ToUnreal(X, Y - 0.08, Z), 85.f, 70.f, 48.f, Side < 0 ? 17 : 41);
+		AddBoulder(Hq::ToUnreal(X + C * (Side > 0 ? 0.9f : -0.9f), Hole.HeightAt(X, Z) - 0.1, Z + S * 0.6f), 55.f, 48.f, 34.f, Side < 0 ? 23 : 59);
+	}
+	if (RVerts.Num() > 0)
+	{
+		// ensure outward front-face winding & outward normals (matches Unreal left-handed front face)
+		TArray<FVector> OutN;
+		OutN.Init(FVector::ZeroVector, RVerts.Num());
+		for (int32 K = 0; K < RTris.Num(); K += 3)
+		{
+			FVector Face = FVector::CrossProduct(RVerts[RTris[K + 2]] - RVerts[RTris[K]], RVerts[RTris[K + 1]] - RVerts[RTris[K]]);
+			const FVector AvgDir = RNorms[RTris[K]] + RNorms[RTris[K + 1]] + RNorms[RTris[K + 2]];
+			if (FVector::DotProduct(Face, AvgDir) < 0.0)
+			{
+				RTris.Swap(K + 1, K + 2);
+				Face = -Face;
+			}
+			OutN[RTris[K]] += Face;
+			OutN[RTris[K + 1]] += Face;
+			OutN[RTris[K + 2]] += Face;
+		}
+		for (int32 I = 0; I < OutN.Num(); I++) RNorms[I] = OutN[I].GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+		const TArray<FVector2D> EmptyUv;
+		const TArray<FLinearColor> EmptyCol;
+		const TArray<FProcMeshTangent> EmptyTan;
+		Rocks->CreateMeshSection_LinearColor(0, RVerts, RTris, RNorms, RUvs, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+		if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Rocks->SetMaterial(0, RM);
 	}
 }
 
@@ -575,7 +698,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	if (!Clump || Hole.SurfaceRes <= 0) return;
 	if (!Grass)
 	{
-		Grass = AddPlants(Clump, 55.f, 85.f);
+		Grass = AddPlants(Clump, 65.f, 100.f);
 		Grass->SetCastShadow(false);
 	}
 	Grass->ClearInstances();
@@ -584,12 +707,12 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	FRandomStream Dice(Hole.Number * 977 + 5);
 	TArray<FTransform> Where;
 	TArray<float> Tints;
-	Where.Reserve(60000);
-	constexpr int32 Tries = 110000;
+	Where.Reserve(75000);
+	constexpr int32 Tries = 145000;
 	for (int32 K = 0; K < Tries; K++)
 	{
-		// (thicker near by)
-		const float R = 85.f * FMath::Pow(Dice.FRand(), 0.72f);
+		// thicker near by, fading smoothly to 95m
+		const float R = 95.f * FMath::Pow(Dice.FRand(), 0.74f);
 		const float A = Dice.FRand() * UE_TWO_PI;
 		const float X = Cx + FMath::Cos(A) * R;
 		const float Z = Cz + FMath::Sin(A) * R;
@@ -599,19 +722,29 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
 		const float Fairway = (Hole.SurfaceA[I] - 128) / 10.f;
 		const float Tee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
-		if (Fairway < 1.6f || Tee < 1.f || Hole.SurfaceA[I + 1] < 100 + Hole.FringeNorm * 130 || Hole.SurfaceA[I + 2] < 112 || Hole.SurfaceB[I + 1] < 104) continue;
+		// multi-octave organic noise breaks up any straight distance-field edges
+		const float Noise = FMath::Sin(X * 0.21f + Z * 0.17f) * 2.4f
+		                  + FMath::Cos(X * 0.47f - Z * 0.39f) * 1.25f
+		                  + FMath::Sin(X * 1.07f + Z * 0.83f) * 0.5f;
+		const float EdgeFairway = Fairway + Noise * 0.32f;
+		if (EdgeFairway < 1.55f || Tee < 1.15f || Hole.SurfaceA[I + 1] < 100 + Hole.FringeNorm * 130 || Hole.SurfaceA[I + 2] < 114 || Hole.SurfaceB[I + 1] < 105) continue;
 		const float Y = Hole.HeightAt(X, Z);
-		if (Y < Hole.WaterLevel + 0.1f) continue;
-		// thin on the forest floor; taller away from the mown ground
+		if (Y < Hole.WaterLevel + 0.12f) continue;
+		// natural clumping in deeper rough/fescue so drifts & bare ground show organically
 		const float Shade = Hole.SurfaceB[I] / 170.f;
-		if (Dice.FRand() < Shade * 0.75f) continue;
-		const float Tall = FMath::Lerp(0.09f, 0.34f, FMath::SmoothStep(1.6f, 11.f, Fairway)) * Dice.FRandRange(0.7f, 1.3f);
-		const float Wide = Dice.FRandRange(0.35f, 0.6f);
-		Where.Add(FTransform(FRotator(0, Dice.FRand() * 360.f, 0), Hq::ToUnreal(X, Y - 0.01, Z), FVector(Wide, Wide, Tall)));
-		const float Dry = FMath::SmoothStep(5.f, 12.f, Fairway) * (Hole.bAutumn ? 0.75f : 0.35f) * Dice.FRandRange(0.6f, 1.f);
-		const FVector3f Green(0.052f, 0.105f, 0.02f);
-		const FVector3f Straw(0.27f, 0.2f, 0.085f);
-		const FVector3f Tint = FMath::Lerp(Green, Straw, Dry) * Dice.FRandRange(0.8f, 1.15f);
+		if (Dice.FRand() < Shade * 0.72f) continue;
+		const float ClumpWave = 0.5f + 0.5f * FMath::Sin(X * 0.78f + Noise * 0.4f) * FMath::Cos(Z * 0.73f - Noise * 0.35f);
+		if (Fairway > 4.5f && Dice.FRand() > 0.42f + ClumpWave * 0.58f) continue;
+		// graceful height ramp: short plush rough near tee/fairway, taller swaying fescue further out
+		const float TeeRamp = FMath::SmoothStep(1.15f, 6.5f, Tee + Noise * 0.5f);
+		const float FarRamp = FMath::SmoothStep(1.6f, 12.0f, Fairway + Noise * 1.3f);
+		const float Tall = FMath::Lerp(0.065f, 0.31f, FarRamp * FMath::Lerp(0.35f, 1.0f, TeeRamp)) * Dice.FRandRange(0.68f, 1.32f);
+		const float Wide = Dice.FRandRange(0.36f, 0.64f);
+		Where.Add(FTransform(FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRand() * 360.f, Dice.FRandRange(-4.f, 4.f)), Hq::ToUnreal(X, Y - 0.015, Z), FVector(Wide, Wide, Tall)));
+		const float Dry = FMath::SmoothStep(3.5f, 12.5f, Fairway + Noise * 1.85f) * (Hole.bAutumn ? 0.85f : 0.35f) * Dice.FRandRange(0.55f, 1.05f);
+		const FVector3f Green(0.042f, 0.105f, 0.018f);
+		const FVector3f Straw(0.28f, 0.185f, 0.062f);
+		const FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry, 0.f, 1.f)) * Dice.FRandRange(0.78f, 1.18f);
 		Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
 	}
 	const TArray<int32> Ids = Grass->AddInstances(Where, true, true, false);
