@@ -182,21 +182,24 @@ export function populateRealisticForest(
     const slim = species === "oak" ? 0.94 : species === "maple" ? 0.92 : species === "birch" ? 0.95 : 1;
     const slimmed = slim * (fixed?.slim ?? (0.9 + rnd() * 0.22) * (profile?.breadth ?? 1));
     let foot = y - 0.05 * scale;
-    if (fixed?.veteran) {
-      // A trunk some metres through, on a slope: its foot is set at the lowest ground under it (on
-      // the land beyond the hole, whose heights are not kept, simply deeper), and it stands straighter.
+    const tree = species !== "shrub" && species !== "bush";
+    if (!fixed?.veteran && veterans.some((o) => Math.hypot(o.x - x, o.z - z) < 1.2 + 0.035 * o.height)) {
+      // (nothing grows out of a veteran's trunk)
+      return;
+    }
+    if (tree && (fixed?.veteran || height > 20)) {
+      // A trunk a metre and more through, on a slope: its foot is set at the lowest ground under it
+      // (on the land beyond the hole, whose heights are not kept, simply deeper).
       const r = 0.55 * scale * slimmed;
       const u = (x - ground.rect.x) * ground.rect.z;
       const v = (z - ground.rect.y) * ground.rect.w;
       if (u > 0.02 && u < 0.98 && v > 0.02 && v < 0.98) foot = Math.min(y, ground.heightAt(x - r, z), ground.heightAt(x + r, z), ground.heightAt(x, z - r), ground.heightAt(x, z + r)) - 0.1 * scale;
-      else foot = y - 0.3 * scale;
-      if (!fixed.planned) lean *= 0.35;
-    } else if (veterans.some((o) => Math.hypot(o.x - x, o.z - z) < 1.2 + 0.035 * o.height)) {
-      // (nothing grows out of a veteran's trunk)
-      return;
+      else foot = y - (fixed?.veteran ? 0.3 : 0.15) * scale;
+      // (and a veteran stands straighter)
+      if (fixed?.veteran && !fixed.planned) lean *= 0.35;
     }
     instances.push({ species, variant, x, y: foot, z, scale, slim: slimmed, rotY, lean, tint, tintAmount, reach });
-    if (species !== "shrub" && species !== "bush") {
+    if (tree) {
       cover.push({ x, z, radius: Math.min(height * 0.3, 22) });
       if (!fixed?.planned) obstacles.push({ x, z, height, crownRadius: speciesNativeRadius(species, variant) * scale * slimmed, conifer: species === "spruce" });
     }

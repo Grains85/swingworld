@@ -249,23 +249,26 @@ function addTree(b: Buf, kind: TreeKind, x: number, y: number, z: number, r: num
     return;
   }
   if (kind === "spruce" || kind === "snow-spruce") {
-    const hgt = (6 + Math.floor(r * 4)) * u;
+    // a spruce of a forest: 17 to 28 m (it was 11 to 16: a wood of blocks is a tall wood too)
+    const hgt = (10 + Math.floor(r * 8)) * u;
     const leaf: RGB = [0.12, 0.29, 0.16];
     const cap: RGB = kind === "snow-spruce" ? C_SNOW : leaf;
-    b.box(x, y, z, u * 0.9, hgt, u * 0.9, C_DARK_LOG);
-    b.box(x, y + hgt * 0.3, z, u * 5, u, u * 5, leaf, cap, true);
-    b.box(x, y + hgt * 0.52, z, u * 3.6, u, u * 3.6, leaf, cap, true);
-    b.box(x, y + hgt * 0.74, z, u * 2.4, u, u * 2.4, leaf, cap, true);
-    b.box(x, y + hgt, z, u * 1.2, u * 1.4, u * 1.2, leaf, cap);
+    b.box(x, y, z, u * 1.1, hgt, u * 1.1, C_DARK_LOG);
+    b.box(x, y + hgt * 0.24, z, u * 6.4, u, u * 6.4, leaf, cap, true);
+    b.box(x, y + hgt * 0.42, z, u * 5.2, u, u * 5.2, leaf, cap, true);
+    b.box(x, y + hgt * 0.6, z, u * 4, u, u * 4, leaf, cap, true);
+    b.box(x, y + hgt * 0.78, z, u * 2.8, u, u * 2.8, leaf, cap, true);
+    b.box(x, y + hgt, z, u * 1.4, u * 1.4, u * 1.4, leaf, cap);
     return;
   }
   if (kind === "jungle") {
-    const hgt = (11 + Math.floor(r * 8)) * u;
+    // a jungle giant: 32 to 44 m (it was 20 to 31)
+    const hgt = (19 + Math.floor(r * 9)) * u;
     const leaf: RGB = [0.16, 0.44, 0.12];
-    b.box(x, y, z, u * 1.8, hgt, u * 1.8, [0.34, 0.26, 0.12]);
-    b.box(x, y + hgt - u, z, u * 8, u * 2, u * 8, leaf, shade(leaf, 1.12), true);
-    b.box(x, y + hgt + u, z, u * 5, u * 1.5, u * 5, leaf, shade(leaf, 1.15));
-    b.box(x + u * 2.6, y + hgt * 0.55, z - u, u * 3.4, u * 1.4, u * 3.4, leaf, shade(leaf, 1.1), true);
+    b.box(x, y, z, u * 2.4, hgt, u * 2.4, [0.34, 0.26, 0.12]);
+    b.box(x, y + hgt - u, z, u * 11, u * 2.4, u * 11, leaf, shade(leaf, 1.12), true);
+    b.box(x, y + hgt + u * 1.4, z, u * 7, u * 1.6, u * 7, leaf, shade(leaf, 1.15));
+    b.box(x + u * 3.4, y + hgt * 0.55, z - u, u * 4.4, u * 1.6, u * 4.4, leaf, shade(leaf, 1.1), true);
     return;
   }
   if (kind === "acacia") {
@@ -275,11 +278,12 @@ function addTree(b: Buf, kind: TreeKind, x: number, y: number, z: number, r: num
     return;
   }
   const birch = kind === "birch";
-  const hgt = (4 + Math.floor(r * 3)) * u;
+  // an oak or a birch: 13 to 18 m (it was 10 to 13)
+  const hgt = (6 + Math.floor(r * 4)) * u;
   const leaf: RGB = birch ? [0.42, 0.62, 0.26] : shade(C_LEAF, 0.9 + r * 0.25);
   b.box(x, y, z, u * 0.9, hgt, u * 0.9, birch ? [0.86, 0.86, 0.8] : C_LOG);
-  b.box(x, y + hgt - u, z, u * 5, u * 2, u * 5, leaf, shade(leaf, 1.12), true);
-  b.box(x, y + hgt + u, z, u * 3, u * 1.6, u * 3, leaf, shade(leaf, 1.15));
+  b.box(x, y + hgt - u, z, u * 6, u * 2.4, u * 6, leaf, shade(leaf, 1.12), true);
+  b.box(x, y + hgt + u * 1.4, z, u * 3.6, u * 1.6, u * 3.6, leaf, shade(leaf, 1.15));
 }
 
 /** A village house in its own coordinates (door towards +z), 1 unit = 1 m. */

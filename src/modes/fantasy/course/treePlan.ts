@@ -279,8 +279,8 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
     flora: "spires",
     mix: [{ kind: "spire", share: 1, height: [5, 20] }],
     young: 0,
-    cover: 0.024,
-    spacing: 3,
+    cover: 0.02,
+    spacing: 2,
     closed: false,
     veterans: { mix: [{ kind: "spire", share: 1, height: [30, 40] }], cellM: 220, spacingM: 150, share: 0.6 },
     shrubs: 0,
@@ -292,7 +292,7 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
     flora: "candy",
     mix: [{ kind: "candy", share: 1, height: [8, 16] }],
     young: 0,
-    cover: 0.25,
+    cover: 0.13,
     spacing: 0.55,
     closed: false,
     veterans: { mix: [{ kind: "candy", share: 1, height: [25, 35] }], cellM: 200, spacingM: 140, share: 0.7 },
@@ -483,6 +483,8 @@ function makePlan(field: CourseField): TreePlan {
     const teeDist = Math.hypot(x - teeX, z - teeZ);
     if (teeDist < minTeeDist) return 0;
     const cl = field.closestOnCenterline(x, z);
+    // (never in the corridor of the hole, mown or not: a short hole is played over rough from tee to green)
+    if (!links && cl.dist < hole.fairwayWidth * 0.5 + 2.4) return 0;
     if (gate && !woodAllowed(x, z, field, profile.closed, cl)) return 0;
     if (field.sampleHeight(x, z) < field.waterLevel + 0.22) return 0;
     field.surfaceMetrics(x, z, m);
@@ -641,7 +643,7 @@ function makePlan(field: CourseField): TreePlan {
       tryStand(x, z, 15, true);
     }
     // and the rest of the rough
-    const tries = Math.round(16000 * Math.min(1.4, Math.max(0.2, profile.cover)));
+    const tries = Math.round(16000 * Math.min(1.4, Math.max(0.4, profile.cover)));
     for (let i = 0; i < tries && crownM2 < budgetM2; i++) {
       tryStand(bounds.minX + 6 + rnd() * (bounds.maxX - bounds.minX - 12), bounds.minZ + 6 + rnd() * (bounds.maxZ - bounds.minZ - 12), 16, true);
     }
