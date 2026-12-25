@@ -19,6 +19,7 @@ const audio = {
   collapse: noop,
   blockHit: noop,
   sparkle: noop,
+  gate: noop,
 };
 
 let lastChoice = null;

@@ -37,6 +37,13 @@ export function powerName(id: PowerBallId): string {
 
 const MAX_BALLS_DRAWN = 6;
 
+const TRAVEL_SHADES: Record<WorldId, readonly string[]> = {
+  "gron-borg": ["#5aaa3c", "#4f9a35", "#68b948", "#7a5634"],
+  "oken-pyramider": ["#e2cc82", "#dcb46e", "#efdb98", "#c99c55"],
+  isrike: ["#9fe0fa", "#7ed4f7", "#eaf6ff", "#5cb9e4"],
+  lavaborg: ["#3a2f4d", "#2c2340", "#ff5a1f", "#4b3d63"],
+};
+
 const CSS = `
   .bm-card, .bm-callout, .bm-ceremony, .bm-intro {
     --bm: clamp(11px, 1.05vw, 21px);
@@ -160,6 +167,27 @@ const CSS = `
   .bm-intro-sub .bm-star { width: 1.3em; height: 1.3em; }
   .bm-intro-sub .bm-ball { width: .95em; height: .95em; }
 
+  .bm-travel { position: fixed; inset: 0; z-index: 60; display: none; pointer-events: none; font-size: clamp(12px, 1.3vw, 26px); }
+  .bm-travel.show { display: block; }
+  .bm-travel-grid { position: absolute; inset: 0; display: grid; grid-template: repeat(8, 1fr) / repeat(12, 1fr); }
+  .bm-travel-grid i {
+    margin: -.5px; transform: scale(0); box-shadow: inset 0 0 0 .22em rgba(0, 0, 0, .12);
+    animation: bm-block-in .42s cubic-bezier(.3, 1.3, .5, 1) var(--w) forwards;
+  }
+  .bm-travel.open .bm-travel-grid i { animation: bm-block-out .42s ease-in calc(.1s + var(--w)) both; }
+  .bm-travel.open .bm-travel-text { animation: bm-travel-off .25s ease forwards; }
+  .bm-travel-text {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center;
+    font-weight: 900; line-height: 1.1; white-space: nowrap; color: #ffd21f; opacity: 0;
+    padding: .8em 2.2em 1em; background: #121a26; border: .25em solid #ffd21f; border-radius: .4em;
+    animation: bm-travel-word .3s ease .55s forwards;
+  }
+  .bm-travel-text span { font-size: 5em; }
+  .bm-travel-text b { font-size: 3em; color: #fff; }
+  @keyframes bm-block-in { to { transform: scale(1.02); } }
+  @keyframes bm-block-out { from { transform: scale(1.02); } to { transform: scale(0); } }
+  @keyframes bm-travel-word { to { opacity: 1; } }
+  @keyframes bm-travel-off { from { opacity: 1; } to { opacity: 0; } }
   @keyframes bm-hurt { 0% { transform: translateX(0); } 20% { transform: translateX(-.35em); } 45% { transform: translateX(.3em); } 70% { transform: translateX(-.15em); } 100% { transform: translateX(0); } }
   @keyframes bm-fall { 0% { transform: translateY(0) rotate(0); opacity: 1; } 25% { transform: translateY(-.5em) rotate(-12deg); } 100% { transform: translateY(2.6em) rotate(70deg); opacity: 0; } }
   @keyframes bm-pop {
@@ -209,6 +237,8 @@ export class MissionHud {
   private calloutEl: HTMLDivElement | null = null;
   private ceremonyEl: HTMLDivElement | null = null;
   private introEl: HTMLDivElement | null = null;
+  private travelEl: HTMLDivElement | null = null;
+  private travelTimer: ReturnType<typeof setTimeout> | null = null;
   private introTimer: ReturnType<typeof setTimeout> | null = null;
 
   private shownId = "";
@@ -245,7 +275,8 @@ export class MissionHud {
     this.calloutEl = el("div", "bm-callout");
     this.ceremonyEl = el("div", "bm-ceremony");
     this.introEl = el("div", "bm-intro");
-    document.body.append(this.calloutEl, this.ceremonyEl, this.introEl);
+    this.travelEl = el("div", "bm-travel");
+    document.body.append(this.calloutEl, this.ceremonyEl, this.introEl, this.travelEl);
   }
 
   /** The card as the mission stands; null hides it (the range, or nothing left to bring down). */
@@ -385,7 +416,47 @@ export class MissionHud {
     void node.offsetWidth;
     node.classList.add("show");
     if (this.introTimer) clearTimeout(this.introTimer);
-    this.introTimer = setTimeout(() => this.hideIntro(), long ? 8000 : 3000);
+    this.introTimer = setTimeout(() => this.hideIntro(), long ? 10000 : 3000);
+  }
+
+  /** Blocks in the next world's colours close over the screen and say where we are going. They stay until arrive(). */
+  travel(worldId: WorldId, name: string): void {
+    const node = this.travelEl;
+    if (!node) return;
+    this.clear();
+    const shades = TRAVEL_SHADES[worldId];
+    const cols = 12;
+    const rows = 8;
+    let cells = "";
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const shade = shades[(x * 7 + y * 5 + ((x * y) % 3)) % shades.length];
+        // from the lower left corner to the upper right
+        const wait = ((x / cols + (rows - 1 - y) / rows) * 0.32).toFixed(2);
+        cells += `<i style="background:${shade};--w:${wait}s"></i>`;
+      }
+    }
+    node.innerHTML =
+      `<div class="bm-travel-grid">${cells}</div>` +
+      `<div class="bm-travel-text"><span>${L("NY VÄRLD!", "NEW WORLD!")}</span><b></b></div>`;
+    const word = node.querySelector("b");
+    if (word) word.textContent = name;
+    if (this.travelTimer) clearTimeout(this.travelTimer);
+    node.classList.remove("show", "open");
+    void node.offsetWidth;
+    node.classList.add("show");
+  }
+
+  /** The new world stands: the blocks open on it. */
+  arrive(): void {
+    const node = this.travelEl;
+    if (!node) return;
+    node.classList.add("open");
+    if (this.travelTimer) clearTimeout(this.travelTimer);
+    this.travelTimer = setTimeout(() => {
+      node.classList.remove("show", "open");
+      node.innerHTML = "";
+    }, 1200);
   }
 
   hideIntro(): void {
@@ -407,6 +478,8 @@ export class MissionHud {
     this.calloutEl?.remove();
     this.ceremonyEl?.remove();
     this.introEl?.remove();
+    if (this.travelTimer) clearTimeout(this.travelTimer);
+    this.travelEl?.remove();
     this.styleEl?.remove();
   }
 }

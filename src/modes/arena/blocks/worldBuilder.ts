@@ -202,6 +202,8 @@ export class BlockWorld {
   readonly group = new THREE.Group();
   theme: WorldTheme = getWorldTheme(0);
   playMode: PlayMode = "open";
+  /** The time round the worlds: every round has its own buildings (the gate before the tee is always there). */
+  round = 0;
 
   voxelSize = 1;
   width = 60;
@@ -878,7 +880,7 @@ export class BlockWorld {
             : id === "lavaborg"
               ? L("Basaltporten", "Basalt Gate")
               : L("Gyllene Porten", "Golden Gate");
-    } else if (cx === 0 && cz === -2) {
+    } else if (this.round === 0 && cx === 0 && cz === -2) {
       kind = id === "oken-pyramider" ? "pyramid" : "castle";
       baseName =
         id === "oken-pyramider"
@@ -888,7 +890,7 @@ export class BlockWorld {
             : id === "lavaborg"
               ? L("Obsidianborgen", "Obsidian Castle")
               : L("Stora Borgen", "Grand Castle");
-    } else if (cx === -1 && cz === -1) {
+    } else if (this.round === 0 && cx === -1 && cz === -1) {
       kind = id === "oken-pyramider" ? "obelisks" : id === "lavaborg" ? "temple" : "village";
       baseName =
         id === "oken-pyramider"
@@ -898,7 +900,7 @@ export class BlockWorld {
             : id === "lavaborg"
               ? L("Eldkristall-altaret", "Fire Crystal Altar")
               : L("Västra Byn", "West Village");
-    } else if (cx === 1 && cz === -1) {
+    } else if (this.round === 0 && cx === 1 && cz === -1) {
       kind = id === "gron-borg" ? "windmill" : id === "oken-pyramider" ? "temple" : "tower";
       baseName =
         id === "oken-pyramider"
@@ -909,7 +911,7 @@ export class BlockWorld {
               ? L("Magmatornet", "Magma Tower")
               : L("Väderkvarnen", "The Windmill");
     } else {
-      const salt = id === "oken-pyramider" ? 13 : id === "isrike" ? 29 : id === "lavaborg" ? 47 : 3;
+      const salt = (id === "oken-pyramider" ? 13 : id === "isrike" ? 29 : id === "lavaborg" ? 47 : 3) + this.round * 61;
       const roll = hash2(cx * 17.3 + salt, cz * 29.1 + salt * 0.7);
       if (roll < 0.52) return; // ~48% of chunks have a landmark (~430 across 1,440x1,440m!)
 

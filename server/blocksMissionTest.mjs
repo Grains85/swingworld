@@ -86,9 +86,11 @@ const audio = {
   cheer: () => sounds.push("cheer"),
   collapse: noop,
   blockHit: noop,
+  gate: noop,
   sparkle: () => sounds.push("sparkle"),
 };
 let hint = "";
+let choices = 0;
 const rewards = [];
 const ctx = {
   assets: {},
@@ -96,7 +98,7 @@ const ctx = {
   renderer: {},
   overlay: {},
   setHint: (t) => { hint = t; },
-  setChoice: noop,
+  setChoice: (c) => { if (c) choices += 1; },
   showResults: noop,
   showStats: noop,
   switchMode: noop,
@@ -315,9 +317,14 @@ for (const theme of WORLD_THEMES) {
   const swing = applyPlayerProfileToShot({ source: "test", at: 0, speed: 0.35, direction: 0, loft: 0.3 }, "kids");
   let bossBalls = 0;
   let hadPower = false;
-  for (let i = 0; i < 50 && !(mode.boss && mode.boss.lm.demolished); i++) {
+  let boss = null;
+  let coins = 0;
+  for (let i = 0; i < 50 && !boss?.lm.demolished; i++) {
+    boss = mode.boss ?? boss;
     const m = mode.mission;
+    coins = mode.missionStars;
     const shape = mode.world.landmarkShape(m.lm);
+    assert(mode.world.groundHeight(mode.liePos.x, mode.liePos.z) >= mode.world.terrainVoxelHeight(mode.liePos.x, mode.liePos.z) * mode.world.voxelSize - 0.1, "the ball does not lie in a crater");
     if (i > 0) {
       const lane = [mode.liePos.x, mode.liePos.z, shape.centerX, shape.centerZ, shape.radius];
       assert.equal(mode.world.clearLane(...lane, []), 0, theme.id + ": no tree is left before " + m.lm.name);
@@ -340,9 +347,18 @@ for (const theme of WORLD_THEMES) {
     play(mode, swing);
     if (m.boss && !m.lm.demolished) assert(life - mode.missionInfo().life <= 0.52, "one ball takes half a boss at the most");
   }
-  assert(mode.boss?.lm.demolished, theme.id + ": the boss is beaten");
+  assert(boss?.lm.demolished, theme.id + ": the boss is beaten");
+  // and the next world is there by itself, with a mission of its own and nothing to choose
+  const next = WORLD_THEMES[(WORLD_THEMES.indexOf(theme) + 1) % WORLD_THEMES.length];
+  assert.equal(mode.world.theme.id, next.id);
+  assert.equal(mode.phase, "ready");
+  assert.equal(choices, 0, "no signs to choose between");
+  assert.equal(mode.boss, null);
+  assert.equal(mode.mission.lm.kind, "arch");
+  assert.deepEqual([mode.missionInfo().shots, mode.missionInfo().life], [0, 1]);
+  assert(mode.missionStars > coins, "the stars are kept on the way");
+  assert.equal(mode.world.round, next === WORLD_THEMES[0] ? 1 : 0, "round again there are other buildings");
   assert(bossBalls >= 2 && bossBalls <= 8, theme.id + ": in " + bossBalls + " balls");
-  assert.equal(mode.world.landmarkShape(mode.boss.lm), null, "nothing of the boss is left");
   assert(hadPower, theme.id + ": the gold on the way there made a power ball");
   mode.dispose();
 }
