@@ -624,7 +624,7 @@ export class GolfCourseSelector {
     this.root.dataset.profile = activeProfile;
     const bgEl = this.root.querySelector<HTMLImageElement>("[data-gsp-bg]");
     if (bgEl) {
-      const nextBg = getBackdropUrl("fantasy-golf", activeProfile);
+      const nextBg = getBackdropUrl("fantasy-golf");
       if (bgEl.getAttribute("src") !== nextBg) {
         bgEl.onerror = () => {
           bgEl.onerror = null;

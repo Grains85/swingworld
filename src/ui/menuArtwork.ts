@@ -7,6 +7,8 @@ export type MenuThemeMeta = {
 
 const ASSET_BASE = "/assets/menu";
 const BACKDROP_BASE = "/assets/backdrops";
+/** One set of menu pictures for everyone, all in the same light (made by scripts/grade-menu-art.py). */
+const SHARED = "shared";
 
 export type BackdropCategoryId = "world" | "fantasy-golf" | "sports" | "robot-zombie" | "pony-world";
 
@@ -163,6 +165,11 @@ function resolveProfile(profile?: PlayerProfile): PlayerProfile {
   return profile ?? (isKidsMode() ? "kids" : "adult");
 }
 
+/** The golf courses keep two previews each, one for kids and one for adults. */
+function isCourse(id: string): boolean {
+  return id !== "fantasy-golf" && BACKDROP_CATEGORY_MAP[id] === "fantasy-golf";
+}
+
 export function getThemeMeta(id: string): MenuThemeMeta {
   return THEMES[id] ?? THEMES.world;
 }
@@ -172,15 +179,15 @@ export function getFallbackArtUrl(id: string): string {
 }
 
 export function getCardArtUrl(id: string, profile?: PlayerProfile): string {
-  return `${ASSET_BASE}/${resolveProfile(profile)}/${resolveAssetId(id)}.webp`;
+  return `${ASSET_BASE}/${isCourse(id) ? resolveProfile(profile) : SHARED}/${resolveAssetId(id)}.webp`;
 }
 
 export function resolveBackdropCategory(id: string): BackdropCategoryId {
   return BACKDROP_CATEGORY_MAP[id] ?? "world";
 }
 
-export function getBackdropUrl(id: string, profile?: PlayerProfile): string {
-  return `${BACKDROP_BASE}/${resolveProfile(profile)}/${resolveBackdropCategory(id)}.webp`;
+export function getBackdropUrl(id: string): string {
+  return `${BACKDROP_BASE}/${SHARED}/${resolveBackdropCategory(id)}.webp`;
 }
 
 export const getMenuArtwork = getCardArtUrl;

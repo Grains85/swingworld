@@ -947,16 +947,8 @@ body.fantasy-active .sim-status {
   to { transform: scale(1.05); }
 }
 
-/* Bright, warm, airy scrim: equal sunlit brightness in BOTH Adult and Kids modes */
-.world-menu[data-profile="adult"] .gs-bg-layer {
-  filter: brightness(1.14) saturate(1.06);
-}
-.world-menu[data-profile="kids"] .gs-bg-layer {
-  filter: brightness(1.05) saturate(1.08);
-}
-.gs-scrim,
-.world-menu[data-profile="kids"] .gs-scrim,
-.world-menu[data-profile="adult"] .gs-scrim {
+/* The menus look the same for kids and adults: the pictures are already graded alike */
+.gs-scrim {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -1549,17 +1541,12 @@ body.fantasy-active .sim-status {
   transform: scale(1.02);
 }
 
-.gsp-bg-scrim,
-.gspro-selector[data-profile="kids"] .gsp-bg-scrim {
+.gsp-bg-scrim {
   position: absolute;
   inset: 0;
   background:
     radial-gradient(ellipse 76% 66% at 60% 24%, rgba(10, 32, 46, 0.18) 0%, rgba(8, 26, 38, 0.38) 74%, rgba(6, 20, 30, 0.50) 100%),
     linear-gradient(180deg, rgba(8, 26, 38, 0.28) 0%, rgba(8, 26, 38, 0.22) 50%, rgba(6, 20, 30, 0.44) 100%);
-}
-
-.gspro-selector[data-profile="kids"] .gsp-bg-img {
-  filter: saturate(1.12) brightness(1.06);
 }
 
 .gspro-selector > .gsp-topbar,
@@ -2351,7 +2338,7 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
 }
 
 .gs-section-mini .gs-section-kicker {
-  color: #93c5fd;
+  color: #f5d58a;
 }
 
 .gs-cards.gs-cards-home .gs-card-featured {
@@ -2381,7 +2368,6 @@ body:has([data-mode="boss-battle"]) .sim-status { bottom: 122px !important; }
     rgba(8, 16, 24, 0.72) 100%
   );
 }
-body[data-profile="adult"] .gs-card-art,
 body[data-profile="adult"] .gsp-thumb-img,
 body[data-profile="adult"] .gsp-detail-hero img {
   filter: brightness(1.08) saturate(1.04);
@@ -3544,15 +3530,6 @@ body[data-profile="kids"] .sw-card-ico-wrap {
   box-shadow: 0 2px 8px rgba(250, 204, 21, 0.22);
 }
 
-body[data-profile="kids"] .gs-card {
-  border-radius: 18px;
-}
-
-body[data-profile="kids"] .gs-card.focused,
-body[data-profile="kids"] .gs-card:hover {
-  border-color: rgba(253, 224, 71, 0.78);
-}
-
 body[data-profile="kids"] .gsp-thumb-badge {
   background: rgba(15, 23, 42, 0.72);
   border: 1px solid rgba(253, 224, 71, 0.42);
@@ -3569,7 +3546,6 @@ body[data-profile="kids"] .gsp-thumb-badge {
   backdrop-filter: blur(8px);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
 }
-body[data-profile="adult"] .gs-card-art,
 body[data-profile="adult"] .gsp-thumb-img,
 body[data-profile="adult"] .gsp-detail-hero img {
   filter: brightness(1.06) saturate(1.05);
