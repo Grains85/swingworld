@@ -1,4 +1,5 @@
 import { isKidsMode } from "../../../core/playerProfile";
+import { onlyLookOf, type CourseThemeId } from "./courseTypes";
 import type { WindMode } from "./courseWind";
 
 /**
@@ -21,61 +22,74 @@ export type GolfLaunchOptions = {
   visualStyle: VisualStyle;
 };
 
-const VISUAL_STYLE_STORAGE_KEY = "swingworld.visualStyle";
+/** What a look is picked for: one of the eighteen-hole courses, or the Driving Range. */
+export type LookCourseId = CourseThemeId | "driving-range";
 
-function readStoredVisualStyle(): VisualStyle | null {
-  try {
-    if (typeof window === "undefined" || !window.localStorage) return null;
-    const raw = window.localStorage.getItem(VISUAL_STYLE_STORAGE_KEY);
-    if (raw === "cartoon" || raw === "realistic" || raw === "block") return raw;
-  } catch {
-    // ignore storage restrictions
-  }
-  return null;
+/**
+ * The look each course opens in. Every course has one: a look picked on one course is not taken
+ * along to the next, and a course is back in its own look the next time it is opened.
+ */
+export const COURSE_DEFAULT_LOOK: Record<LookCourseId, CourseLookPreset> = {
+  // the real courses and the range: photoreal, in the season that is theirs
+  "pebble-beach": "summer",
+  "st-andrews": "summer",
+  "autumn-ridge": "autumn",
+  "driving-range": "autumn",
+  // the worlds are drawn (their set pieces and finds boards are drawn things)
+  "magic-golf": "cartoon",
+  "dino-safari": "cartoon",
+  "pirate-island": "cartoon",
+  "space-hop": "cartoon",
+  "candy-land": "cartoon",
+  "pvz-golf": "cartoon",
+  "giant-garden": "cartoon",
+  "horse-golf": "cartoon",
+  "robot-golf": "cartoon",
+  // the block worlds are made of blocks
+  "minecraft-golf": "block",
+  "galekin-minecraft": "block",
+};
+
+/** The look a course opens in, or null for something that is not a course. */
+export function getCourseDefaultLook(courseId: string | null): CourseLookPreset | null {
+  return courseId !== null && Object.prototype.hasOwnProperty.call(COURSE_DEFAULT_LOOK, courseId)
+    ? COURSE_DEFAULT_LOOK[courseId as LookCourseId]
+    : null;
 }
 
-function writeStoredVisualStyle(style: VisualStyle): void {
-  try {
-    if (typeof window !== "undefined" && window.localStorage) {
-      window.localStorage.setItem(VISUAL_STYLE_STORAGE_KEY, style);
-    }
-  } catch {
-    // ignore storage restrictions
-  }
-}
+/** The course the look is shown and picked for: the one highlighted in the list, then the one played. */
+let lookCourse: string | null = null;
+/** What the player picked for that course. Gone as soon as another course is taken up. */
+let pickedStyle: VisualStyle | null = null;
+let pickedSeason: Season | null = null;
 
-const SEASON_STORAGE_KEY = "swingworld.season";
-
-function readStoredSeason(): Season | null {
-  try {
-    if (typeof window === "undefined" || !window.localStorage) return null;
-    const raw = window.localStorage.getItem(SEASON_STORAGE_KEY);
-    if (raw === "summer" || raw === "autumn") return raw;
-  } catch {
-    // ignore storage restrictions
-  }
-  return null;
-}
-
-let seasonOverride: Season | null = readStoredSeason();
+const visualStyleListeners = new Set<(style: VisualStyle) => void>();
 const seasonListeners = new Set<(season: Season) => void>();
 
-/** The player's chosen season, or `fallback` (the course's natural season) when none was picked. */
+// (the look used to be kept between sessions, one for every course; what was kept is thrown away)
+try {
+  if (typeof window !== "undefined" && window.localStorage) {
+    window.localStorage.removeItem("swingworld.visualStyle");
+    window.localStorage.removeItem("swingworld.season");
+  }
+} catch {
+  // ignore storage restrictions
+}
+
+function defaultSeasonOf(courseId: string | null): Season | null {
+  const look = getCourseDefaultLook(courseId);
+  return look === "summer" || look === "autumn" ? look : null;
+}
+
+/** The season picked for the course in hand, else that course's own, else `fallback`. */
 export function getSeason(fallback: Season = "autumn"): Season {
-  return seasonOverride ?? fallback;
+  return pickedSeason ?? defaultSeasonOf(lookCourse) ?? fallback;
 }
 
 export function setSeason(season: Season): Season {
   if (season !== "summer" && season !== "autumn") return getSeason();
-  const prev = seasonOverride;
-  seasonOverride = season;
-  try {
-    if (typeof window !== "undefined" && window.localStorage) {
-      window.localStorage.setItem(SEASON_STORAGE_KEY, season);
-    }
-  } catch {
-    // ignore storage restrictions
-  }
+  const prev = pickedSeason;
+  pickedSeason = season;
   if (prev !== season) {
     seasonListeners.forEach((fn) => fn(season));
   }
@@ -87,19 +101,42 @@ export function onSeasonChange(fn: (season: Season) => void): () => void {
   return () => seasonListeners.delete(fn);
 }
 
+/** Another course (or none) is in hand: what was picked for the last one is dropped. */
+function takeUpCourse(courseId: string | null): void {
+  if (lookCourse === courseId) return;
+  const prevStyle = getVisualStyle();
+  const prevSeason = getSeason("summer");
+  lookCourse = courseId;
+  pickedStyle = null;
+  pickedSeason = null;
+  const style = getVisualStyle();
+  const season = getSeason("summer");
+  if (style !== prevStyle) visualStyleListeners.forEach((fn) => fn(style));
+  if (season !== prevSeason) seasonListeners.forEach((fn) => fn(season));
+}
+
+/**
+ * A course is highlighted in the list or about to be played: the look is that course's own, until
+ * the player picks another for it. Naming the course already in hand changes nothing.
+ */
+export function focusCourseLook(courseId: string): void {
+  takeUpCourse(courseId);
+}
+
+/** The course has been left: the look picked for it is not kept for the next visit. */
+export function releaseCourseLook(courseId: string): void {
+  if (lookCourse === courseId) takeUpCourse(null);
+}
+
 let windOverridden = false;
 let gimmeOverridden = false;
-const storedStyle = readStoredVisualStyle();
-let visualStyleOverridden = storedStyle !== null;
-
-const visualStyleListeners = new Set<(style: VisualStyle) => void>();
 
 let currentOptions: GolfLaunchOptions = {
   playerCount: 1,
   startHole: 1,
   windMode: "calm",
   gimmeDistanceM: 3.0,
-  visualStyle: storedStyle ?? "cartoon",
+  visualStyle: "cartoon", // (not read: the look is the course's, see getVisualStyle)
 };
 
 export function getDefaultWindMode(): WindMode {
@@ -110,28 +147,32 @@ export function getDefaultGimmeDistance(): GimmeDistanceM {
   return isKidsMode() ? 3.0 : 2.0;
 }
 
+/** The look of something that is not a course with a look of its own. */
 export function getDefaultVisualStyle(): VisualStyle {
   return isKidsMode() ? "cartoon" : "realistic";
 }
 
-export function hasExplicitVisualStyle(): boolean {
-  return visualStyleOverridden;
+function defaultStyleOf(courseId: string | null): VisualStyle {
+  const look = getCourseDefaultLook(courseId);
+  if (look === null) return getDefaultVisualStyle();
+  return look === "summer" || look === "autumn" ? "realistic" : look;
 }
 
+/** The look of the course in hand: its only one, else the one picked for it, else the one it opens in. */
 export function getVisualStyle(): VisualStyle {
-  return visualStyleOverridden ? currentOptions.visualStyle : getDefaultVisualStyle();
+  return (lookCourse !== null ? onlyLookOf(lookCourse) : null) ?? pickedStyle ?? defaultStyleOf(lookCourse);
 }
 
+/** Pick a look for the course in hand (a course with one look only keeps it). */
 export function setVisualStyle(style: VisualStyle): VisualStyle {
   if (style !== "cartoon" && style !== "realistic" && style !== "block") return getVisualStyle();
   const prev = getVisualStyle();
-  currentOptions.visualStyle = style;
-  visualStyleOverridden = true;
-  writeStoredVisualStyle(style);
-  if (prev !== style) {
-    visualStyleListeners.forEach((fn) => fn(style));
+  pickedStyle = style;
+  const now = getVisualStyle();
+  if (prev !== now) {
+    visualStyleListeners.forEach((fn) => fn(now));
   }
-  return style;
+  return now;
 }
 
 export function getCourseLookPreset(fallbackSeason: Season = "summer"): CourseLookPreset {

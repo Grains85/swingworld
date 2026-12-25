@@ -3,7 +3,7 @@ import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../
 import { CartoonBlades } from "./cartoonTurf";
 import * as THREE from "three";
 import { buildFindBoardForGame, type FindBoard } from "../../shared/findBoard";
-import { getGolfLaunchOptions, getSeason, hasExplicitVisualStyle, setSeason, setVisualStyle, type Season, type VisualStyle, setGolfLaunchOptions } from "./golfLaunchOptions";
+import { focusCourseLook, getGolfLaunchOptions, getSeason, releaseCourseLook, setSeason, setVisualStyle, type Season, type VisualStyle, setGolfLaunchOptions } from "./golfLaunchOptions";
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
 import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
 import { GolfMinimap } from "../../../ui/golfMinimap";
@@ -59,7 +59,6 @@ export type FantasyCourseConfig = {
   gravityScale?: number; // 0.30 for Space Hop, 1.0 default
   waterSkipEnabled?: boolean; // true for Pirate Island
   ballColor?: number;
-  defaultVisualStyle?: VisualStyle;
 };
 
 type PlayerLie = {
@@ -241,10 +240,9 @@ export class FantasyCourseMode implements GameMode {
     // The sky extends above the distant scenery when following a high shot.
     this.skyDome = createSkyDome(palette.skyTop, palette.skyHorizon, palette.skyBottom);
     this.skyDome.visible = false;
-    this.visualStyle = onlyLookOf(cfg.id)
-      ?? (cfg.defaultVisualStyle && !hasExplicitVisualStyle()
-        ? cfg.defaultVisualStyle
-        : getGolfLaunchOptions().visualStyle);
+    // the course opens in its own look (COURSE_DEFAULT_LOOK), or the one just picked for it in the menu
+    focusCourseLook(cfg.id);
+    this.visualStyle = onlyLookOf(cfg.id) ?? getGolfLaunchOptions().visualStyle;
     this.scene.add(this.skyDome);
 
     // Next-gen Realistic mode atmospheric Rayleigh/Mie cumulus sky dome
@@ -417,10 +415,10 @@ export class FantasyCourseMode implements GameMode {
     this.ctx.renderer?.domElement.addEventListener("wheel", this.onFreeWheel, { passive: false });
     this.ctx.showStats(null);
     this.ctx.showResults(false);
+    focusCourseLook(this.cfg.id);
     const launchOpts = getGolfLaunchOptions();
-    // a course with one look of its own keeps it, whatever look is chosen for the others
-    const desiredStyle = onlyLookOf(this.cfg.id)
-      ?? (this.cfg.defaultVisualStyle && !hasExplicitVisualStyle() ? this.cfg.defaultVisualStyle : launchOpts.visualStyle);
+    // a course with one look of its own keeps it; the others open in theirs, not in the last one played
+    const desiredStyle = onlyLookOf(this.cfg.id) ?? launchOpts.visualStyle;
     this.visualStyle = desiredStyle;
     this.hud.setVisualStyle(desiredStyle);
     this.hud.setSeason(getSeason(this.defaultSeason()));
@@ -2922,6 +2920,8 @@ export class FantasyCourseMode implements GameMode {
   }
 
   dispose(): void {
+    // the look picked for this round is not kept for the next
+    releaseCourseLook(this.cfg.id);
     this.ctx.renderer?.domElement.removeEventListener("wheel", this.onFreeWheel);
     this.freeDrag = null;
     window.removeEventListener("pointermove", this.onFreeDragMove);

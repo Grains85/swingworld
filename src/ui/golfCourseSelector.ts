@@ -10,7 +10,7 @@ import {
   setPlayerProfile,
   type PlayerProfile,
 } from "../core/playerProfile";
-import { getCourseLookPreset, getGolfLaunchOptions, onSeasonChange, onVisualStyleChange, resetGolfLaunchDefaultsForProfile, setCourseLookPreset, setGolfLaunchOptions, type CourseLookPreset, type GimmeDistanceM } from "../modes/fantasy/course/golfLaunchOptions";
+import { focusCourseLook, getCourseLookPreset, getGolfLaunchOptions, onSeasonChange, onVisualStyleChange, resetGolfLaunchDefaultsForProfile, setCourseLookPreset, setGolfLaunchOptions, type CourseLookPreset, type GimmeDistanceM } from "../modes/fantasy/course/golfLaunchOptions";
 import type { WindMode } from "../modes/fantasy/course/courseWind";
 import { ASSIST_LEVELS, BOOST_STEPS, getBallDynamics, GRAVITY_PRESETS, onBallDynamicsChange, setBallDynamics, type AssistLevel, type GravityPreset } from "../modes/fantasy/course/ballDynamics";
 import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl } from "./menuArtwork";
@@ -540,6 +540,17 @@ export class GolfCourseSelector {
     }
   }
 
+  /**
+   * The look shown and picked here is the highlighted course's: each course opens in its own
+   * (COURSE_DEFAULT_LOOK), and a look picked for one is dropped when another is highlighted.
+   * (Not while a round is on: then the look belongs to the course being played.)
+   */
+  private focusLookOnSelected(): void {
+    if (!this.visible) return;
+    const id = this.currentView?.choices[this.selectedChoiceIndex]?.id;
+    if (id) focusCourseLook(id);
+  }
+
   private renderDetails(): void {
     const el = this.q("[data-gsp-details]");
     const choice = this.currentView?.choices[this.selectedChoiceIndex];
@@ -547,6 +558,7 @@ export class GolfCourseSelector {
       el.innerHTML = "";
       return;
     }
+    this.focusLookOnSelected();
     const loc = getLocale();
     const meta = COURSE_META[choice.id];
     const badge = meta ? (loc === "en" ? meta.badgeEn : meta.badgeSv) : "GOLF";
@@ -903,6 +915,7 @@ export class GolfCourseSelector {
   }
 
   private syncLaunchControls(): void {
+    this.focusLookOnSelected();
     const launch = getGolfLaunchOptions();
     this.q("[data-gsp-players-pill]").textContent = L(
       `${launch.playerCount} ${launch.playerCount === 1 ? "SPELARE" : "SPELARE"}`,

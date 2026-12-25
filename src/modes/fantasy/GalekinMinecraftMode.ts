@@ -29,7 +29,6 @@ export class GalekinMinecraftMode extends FantasyCourseMode {
     super(ctx, {
       id: "galekin-minecraft",
       aaaPreset: "blocks-fantasy",
-      defaultVisualStyle: "block",
       hudTheme: {
         worldClass: "fantasy-galekin-minecraft",
         badgeEmoji: "⛏️",

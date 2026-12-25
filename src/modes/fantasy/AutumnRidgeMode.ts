@@ -12,7 +12,6 @@ export class AutumnRidgeMode extends FantasyCourseMode {
     super(ctx, {
       id: "autumn-ridge",
       aaaPreset: "countryside-golden",
-      defaultVisualStyle: "realistic",
       hudTheme: {
         worldClass: "fantasy-autumn-ridge",
         badgeEmoji: "🍁",

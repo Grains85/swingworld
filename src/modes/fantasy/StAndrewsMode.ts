@@ -10,7 +10,6 @@ export class StAndrewsMode extends FantasyCourseMode {
     super(ctx, {
       id: "st-andrews",
       aaaPreset: "countryside-golden",
-      defaultVisualStyle: "realistic",
       hudTheme: {
         worldClass: "fantasy-st-andrews",
         badgeEmoji: "🏴󠁧󠁢󠁳󠁣󠁴󠁿",

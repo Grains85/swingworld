@@ -22,7 +22,7 @@ const { AUTUMN_RIDGE_HOLES } = await import("../src/modes/fantasy/AutumnRidgeMod
 const { PEBBLE_BEACH_HOLES } = await import("../src/modes/fantasy/PebbleBeachMode.ts");
 const { ST_ANDREWS_HOLES } = await import("../src/modes/fantasy/StAndrewsMode.ts");
 const { GALEKIN_MINECRAFT_HOLES } = await import("../src/modes/fantasy/GalekinMinecraftMode.ts");
-const { getGolfLaunchOptions, setVisualStyle } = await import("../src/modes/fantasy/course/golfLaunchOptions.ts");
+const { getGolfLaunchOptions, setVisualStyle, COURSE_DEFAULT_LOOK, getCourseDefaultLook, getCourseLookPreset, setCourseLookPreset, focusCourseLook, releaseCourseLook } = await import("../src/modes/fantasy/course/golfLaunchOptions.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { COURSE_PALETTES } = await import("../src/modes/fantasy/course/courseTypes.ts");
 const {
@@ -376,6 +376,44 @@ assert.equal(getGolfLaunchOptions().visualStyle, "block", "visualStyle should sw
 setVisualStyle("cartoon");
 assert.equal(getGolfLaunchOptions().visualStyle, "cartoon", "visualStyle should switch back to cartoon");
 console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 198 holes OK");
+
+// Every course opens in a look of its own, and a look picked on one course is not taken to the next
+{
+  const { onlyLookOf } = await import("../src/modes/fantasy/course/courseTypes.ts");
+  const styleOf = (look) => (look === "summer" || look === "autumn" ? "realistic" : look);
+  for (const id of Object.keys(COURSE_PALETTES)) {
+    const look = getCourseDefaultLook(id);
+    assert.ok(look, id + " has no look to open in");
+    if (onlyLookOf(id)) assert.equal(styleOf(look), onlyLookOf(id), id + " opens in a look it does not have");
+    focusCourseLook(id);
+    assert.equal(getCourseLookPreset(), look, id + " does not open in its own look");
+  }
+  assert.equal(Object.keys(COURSE_DEFAULT_LOOK).length, Object.keys(COURSE_PALETTES).length + 1, "a default look for every course and the range, and nothing else");
+  assert.equal(getCourseDefaultLook("boss-battle"), null, "what is not a course has no course look");
+
+  focusCourseLook("autumn-ridge");
+  assert.equal(getCourseLookPreset(), "autumn", "Höstparken opens in autumn");
+  setCourseLookPreset("cartoon");
+  assert.equal(getGolfLaunchOptions().visualStyle, "cartoon", "a look can be picked for the course in hand");
+  focusCourseLook("autumn-ridge");
+  assert.equal(getGolfLaunchOptions().visualStyle, "cartoon", "naming the course in hand again keeps what was picked for it");
+  focusCourseLook("pebble-beach");
+  assert.equal(getCourseLookPreset(), "summer", "the look picked on Höstparken (and its season) is not taken to Pebble Beach");
+  setCourseLookPreset("autumn");
+  focusCourseLook("candy-land");
+  assert.equal(getCourseLookPreset(), "cartoon", "a drawn world opens drawn after a realistic course");
+  setVisualStyle("realistic");
+  assert.equal(getCourseLookPreset(), "summer", "the season picked on Pebble Beach is not taken along either");
+  releaseCourseLook("candy-land");
+  focusCourseLook("candy-land");
+  assert.equal(getCourseLookPreset(), "cartoon", "a course left and opened again is back in its own look");
+  focusCourseLook("galekin-minecraft");
+  assert.equal(setVisualStyle("cartoon"), "block", "a course with one look keeps it");
+  focusCourseLook("driving-range");
+  assert.equal(getCourseLookPreset(), "autumn", "the range opens in its own look");
+  releaseCourseLook("driving-range");
+  console.log("Course looks verified: every course opens in its own, none is carried to the next");
+}
 
 // No stretch of any hole is a neck: on every course (the Block Worlds too) there is a fair width of
 // fairway to play to all the way from where drives land to short of the green, unless water lies

@@ -10,7 +10,6 @@ export class PebbleBeachMode extends FantasyCourseMode {
     super(ctx, {
       id: "pebble-beach",
       aaaPreset: "countryside-golden",
-      defaultVisualStyle: "realistic",
       hudTheme: {
         worldClass: "fantasy-pebble-beach",
         badgeEmoji: "🌊",

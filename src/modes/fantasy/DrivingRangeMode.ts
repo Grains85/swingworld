@@ -19,7 +19,7 @@ import {
   type GolfWindState,
   type WindMode,
 } from "./course/courseWind";
-import { getGolfLaunchOptions, getSeason, setGolfLaunchOptions, setSeason, setVisualStyle, type Season, type VisualStyle } from "./course/golfLaunchOptions";
+import { focusCourseLook, getGolfLaunchOptions, getSeason, releaseCourseLook, setGolfLaunchOptions, setSeason, setVisualStyle, type Season, type VisualStyle } from "./course/golfLaunchOptions";
 import { buildBranchingBotanicalForest, buildDrivingRangeInstancedGrass, createRealisticSkyDome, type BranchingTreePlacement, type RealisticSkyDomeHandle } from "./course/realisticPipeline";
 import { ShotTracer3D, TRACER_HEX_CSS, TRACER_PALETTE } from "./course/shotTracer";
 import { populateRealisticForest } from "./course/realistic/courseForest";
@@ -389,6 +389,8 @@ export class DrivingRangeMode implements GameMode {
     this.aaa = createAaaSceneHandle(this.scene, "countryside-golden");
     this.fx = new FantasyFxSystem(this.scene);
 
+    // the range opens in its own look, not in the one last played on a course
+    focusCourseLook("driving-range");
     const opts = getGolfLaunchOptions();
     this.wind = generateHoleWind(opts.windMode, 7);
     this.visualStyle = opts.visualStyle;
@@ -2110,6 +2112,7 @@ export class DrivingRangeMode implements GameMode {
   }
 
   dispose(): void {
+    releaseCourseLook("driving-range");
     if (typeof document !== "undefined") {
       document.body.classList.remove("dr-active");
     }
