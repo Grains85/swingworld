@@ -330,7 +330,7 @@ export const GAMES: Record<string, GameDef> = {
   "bubble-shooter": {
     id: "bubble-shooter",
     name: "Bubble Shooter",
-    tagline: "Slå bollen uppför rampen och spräck bubblorna under norrskenet — tre i samma färg smäller, och allt som hängde i dem rasar!",
+    tagline: "Slå bollen uppför rampen och spräck glasbollarna på nattgolfbanan — tre i samma färg smäller, och allt som hängde i dem rasar!",
     group: "sports",
     status: "active",
     preview: "/assets/menu/bubble-shooter.webp",

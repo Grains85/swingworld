@@ -1,4 +1,4 @@
-// Bubble Shooter: the golf ball runs in along the pier, up the ramp and into the bubble waiting in
+// Bubble Shooter: the golf ball runs in along the tee deck, up the ramp and into the bubble waiting in
 // the launcher, which flies up the board (off the side walls if it must) and sticks. Three or more
 // of a colour burst, and whatever hung from them falls. The rules are in bubbleBoard.ts, the scenery
 // in bubbleStage.ts; this file is the game on screen: bubbles, effects, the HUD, the turn of play.
@@ -64,12 +64,12 @@ const BEST_KEY = "swingworld.bubbleBest";
 const MAX_INSTANCES = MAX_ROWS * COLS * 2 + 8;
 /** What each level's silhouette is called on its banner (Swedish, English). */
 const SHAPE_NAMES: Record<string, [string, string]> = {
-  block: ["Muren", "The Wall"],
-  teeth: ["Istapparna", "The Icicles"],
-  wedge: ["Kilen", "The Wedge"],
-  towers: ["Tvillingtornen", "The Twin Towers"],
-  lantern: ["Lyktan", "The Lantern"],
-  arches: ["Valven", "The Arches"],
+  block: ["Fairway", "The Fairway"],
+  teeth: ["Ruffen", "The Rough"],
+  wedge: ["Wedgen", "The Wedge"],
+  towers: ["Tvillingtallarna", "The Twin Pines"],
+  lantern: ["Bunkern", "The Bunker"],
+  arches: ["Doglegen", "The Dogleg"],
 };
 /** Where the bubble that comes next waits, beside the launcher. */
 const NEXT_X = -2.72;
@@ -255,6 +255,7 @@ void main() {
 // northern lights and the two lanterns mirrored in its skin, a rainbow sheen at the rim, a window of
 // light on the upper left. The comet (icon below nought) is fire instead of glass.
 const BUBBLE_FRAG = /* glsl */ `
+#define DIMPLES 2.9
 uniform sampler2D uIcons;
 uniform float uTime;
 uniform float uEnergy;
@@ -267,11 +268,26 @@ float bnoise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(bhash(i), bhash(i + vec2(1.0, 0.0)), f.x), mix(bhash(i + vec2(0.0, 1.0)), bhash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+// Where a point lies in the nearest cell of a honeycomb (cells one apart).
+vec2 dimpleCell(vec2 p) {
+  const vec2 s = vec2(1.0, 1.7320508);
+  vec4 hc = floor(vec4(p, p - vec2(0.5, 1.0)) / s.xyxy) + 0.5;
+  vec4 h = vec4(p - hc.xy * s, p - (hc.zw + 0.5) * s);
+  return dot(h.xy, h.xy) < dot(h.zw, h.zw) ? h.xy : h.zw;
+}
 void main() {
   vec3 n = normalize(vN);
   vec3 v = normalize(vV);
   float ndv = clamp(dot(n, v), 0.0, 1.0);
   float seed = vMisc.w;
+  // a golf ball's dimples: laid out over the face by angle, so they keep their size out to the edge
+  float th = acos(clamp(n.z, -1.0, 1.0));
+  vec2 dp = dimpleCell(n.xy * (th / max(0.001, sin(th))) * DIMPLES);
+  float dd = length(dp) * 2.0;
+  float bowl = 1.0 - smoothstep(0.55, 0.92, dd);
+  float wall = smoothstep(0.2, 0.62, dd) * (1.0 - smoothstep(0.7, 0.98, dd));
+  // (lit from the upper left: the far wall of each bowl catches the light, the near one is in shade)
+  float dimple = wall * dot(dp / max(0.001, length(dp)), vec2(0.54, -0.84)) * smoothstep(0.05, 0.5, ndv);
   float comet = step(vMisc.x, -0.5);
   vec3 base = vColor * 0.86;
   vec3 tint = mix(vColor, vec3(1.0), 0.20);
@@ -282,7 +298,8 @@ void main() {
   // liquid light turning slowly inside
   vec2 q = n.xy * 1.7 + vec2(seed * 1.31, seed * 0.77);
   float swirl = bnoise(q * 1.4 + vec2(uTime * 0.22, -uTime * 0.16)) * 0.6 + bnoise(q * 3.1 - vec2(uTime * 0.19, uTime * 0.27)) * 0.4;
-  col *= 0.90 + 0.26 * swirl;
+  col *= 0.94 + 0.14 * swirl;
+  col *= (1.0 + 0.34 * dimple) * (1.0 - 0.07 * bowl);
   // glass: darker towards the edge, where one looks through more of it
   col *= 0.56 + 0.44 * smoothstep(0.0, 0.75, ndv);
   // light gathered on the inside, opposite the lamp
@@ -319,7 +336,7 @@ void main() {
   vec2 hp = n.xy - vec2(-0.36, 0.50);
   hp = vec2(hp.x * 0.80 + hp.y * 0.60, -hp.x * 0.60 + hp.y * 0.80);
   float win = smoothstep(0.215, 0.085, length(hp * vec2(0.72, 1.95)));
-  col += vec3(1.0) * (win * 0.55 + spec);
+  col += vec3(1.0) * (win * 0.55 * (0.72 + 0.28 * (1.0 - bowl) + 0.5 * max(dimple, 0.0)) + spec);
   col += vec3(1.0) * smoothstep(0.075, 0.02, length(n.xy - vec2(0.43, -0.53))) * 0.30;
   // a bubble the ball in play would pop breathes with light
   float pulse = 0.5 + 0.5 * sin(uTime * 4.2 - vMisc.w * 0.7);
@@ -405,9 +422,12 @@ class Sparks {
             float cross = exp(-abs(p.x) * 26.0) * exp(-abs(p.y) * 5.0) + exp(-abs(p.y) * 26.0) * exp(-abs(p.x) * 5.0);
             a = cross * 0.9 + pow(smoothstep(0.18, 0.0, d), 2.0);
             a *= smoothstep(0.5, 0.3, d);
-          } else {
+          } else if (vKind < 2.5) {
             // a tiny bubble: a ring with a glint
             a = smoothstep(0.08, 0.0, abs(d - 0.36)) * 0.9 + smoothstep(0.1, 0.0, length(p - vec2(-0.14, -0.14))) * 0.8;
+          } else {
+            // a firefly: a hard little light in a soft glow
+            a = pow(smoothstep(0.5, 0.0, d), 2.2) * 0.55 + smoothstep(0.13, 0.03, d);
           }
           gl_FragColor = vec4(vColor * a * vAlpha, 1.0);
           #include <tonemapping_fragment>
@@ -452,6 +472,15 @@ class Sparks {
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
       const f = Math.max(0, this.life[i] / this.max[i]);
+      if (this.kind[i] === 3 || this.kind[i] === 13) {
+        // a firefly wanders, and glows in slow pulses
+        const t = this.life[i] * 0.9 + this.max[i] * 7.3;
+        this.vel[i * 3] += Math.sin(t * 1.3) * 0.9 * dt;
+        this.vel[i * 3 + 1] += Math.cos(t * 1.9) * 0.7 * dt;
+        this.alpha[i] = Math.sin(Math.PI * f) * Math.max(0, Math.sin(t * 1.1)) ** 1.5;
+        this.size[i] = this.base[i];
+        continue;
+      }
       this.alpha[i] = Math.min(1, f * 2.2);
       this.size[i] = this.base[i] * (0.45 + 0.55 * f);
     }
@@ -543,11 +572,11 @@ export class BubbleShooterMode implements GameMode {
   private camD = 20;
   private shake = 0;
   private punch = 0;
-  private snowT = 0;
-  private nearSnowT = 0;
+  private flyT = 0;
+  private moteT = 0;
   private dolly = 0;
-  private snow = new THREE.Color(0.55, 0.62, 0.75);
-  private nearSnow = new THREE.Color(0.06, 0.075, 0.1);
+  private firefly = new THREE.Color(0.95, 1.25, 0.38);
+  private mote = new THREE.Color(0.075, 0.07, 0.04);
   /** where the camera leans in to when something big happens, and how much (dies away) */
   private focusX = 0;
   private focusY = 5;
@@ -699,12 +728,8 @@ export class BubbleShooterMode implements GameMode {
       this.scene.add(this.launchFlash);
     }
 
-    // snow already in the air when the game opens
-    for (let i = 0; i < 170; i++) {
-      const z = -1.5 - Math.random() * 16;
-      const spread = 20 + -z * 0.9;
-      this.sparks.emit((Math.random() - 0.5) * 2 * spread, DECK_Y + Math.random() * (VIEW_TOP - DECK_Y + 3), z, 0.5 + Math.random() * 0.6, -(1.1 + Math.random() * 0.9), 0, this.snow, 0.1 + Math.random() * 0.1, 13, 0, 0, 0);
-    }
+    // fireflies already out over the course when the game opens
+    for (let i = 0; i < 46; i++) this.emitFirefly(1 + Math.random() * 8);
     this.buildHud();
     try {
       this.best = Math.max(0, Number(window.localStorage.getItem(BEST_KEY)) || 0);
@@ -740,7 +765,7 @@ export class BubbleShooterMode implements GameMode {
 
   private labelHud(): void {
     const labels: Record<string, string> = {
-      level: L("NIVÅ", "LEVEL"),
+      level: L("HÅL", "HOLE"),
       best: L("BÄSTA", "BEST"),
       next: L("NÄSTA", "NEXT"),
     };
@@ -914,7 +939,7 @@ export class BubbleShooterMode implements GameMode {
     this.setPhase("intro");
     this.refreshTargets();
     this.refreshHud(true);
-    this.call(L("NIVÅ ", "LEVEL ") + level, "good", SHAPE_NAMES[this.spec.shape]?.[getLocale() === "sv" ? 0 : 1] ?? "");
+    this.call(L("HÅL ", "HOLE ") + level, "good", SHAPE_NAMES[this.spec.shape]?.[getLocale() === "sv" ? 0 : 1] ?? "");
     this.ctx.setHint(L("Gör dig redo …", "Get ready …"));
     this.later(0.5, () => this.ctx.audio.bubble());
   }
@@ -945,6 +970,20 @@ export class BubbleShooterMode implements GameMode {
   }
 
   /** Barn: the shot that would pop the most, shown as a dotted line to aim along. */
+  /** One firefly, somewhere over the two shores or low over the water between them. */
+  private emitFirefly(life: number): void {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = Math.random() < 0.75 ? side * (9.5 + Math.random() * 10) : (Math.random() - 0.5) * 18;
+    const z = -3.5 - Math.random() * 9;
+    const y = LAKE_Y + 0.6 + Math.random() * (Math.abs(x) > 9 ? 5.5 : 2.2);
+    const vx = (Math.random() - 0.5) * 0.5;
+    const vy = (Math.random() - 0.5) * 0.3;
+    const size = 0.26 + Math.random() * 0.14;
+    this.sparks.emit(x, y, z, vx, vy, 0, this.firefly, size, life, 3, 0, 0.6);
+    // (and its image in the water: kind + 10 is drawn mirrored in the pond)
+    if (Math.abs(x) < 12) this.sparks.emit(x, y, z, vx, vy, 0, this.firefly, size, life, 13, 0, 0.6);
+  }
+
   private findTip(): void {
     this.tipAngle = null;
     if (!this.kids()) return;
@@ -1254,9 +1293,9 @@ export class BubbleShooterMode implements GameMode {
         this.later(popEnd * 0.6, () => {
           this.popup(ex, ey - 0.9, "+" + this.fmt(total), CSS_COLOURS[colour], n >= 8);
           if (comet) this.call("KABOOM!", "great");
-          else if (n >= 14) this.call(L("FANTASTISKT!", "FANTASTIC!"), "great");
-          else if (n >= 9) this.call(L("SUPER!", "SUPER!"), "great");
-          else if (n >= 6) this.call(L("SNYGGT!", "NICE!"), "good");
+          else if (n >= 14) this.call(L("ALBATROSS!", "ALBATROSS!"), "great");
+          else if (n >= 9) this.call(L("EAGLE!", "EAGLE!"), "great");
+          else if (n >= 6) this.call(L("BIRDIE!", "BIRDIE!"), "good");
           else if (mult >= 3) this.call(L("SVIT ×", "STREAK ×") + mult, "good");
           // a rocket or two over the lake for the best of them
           if (n >= 12) for (let i = 0; i < 2; i++) this.rocket(0.1 + i * 0.25);
@@ -1456,7 +1495,8 @@ export class BubbleShooterMode implements GameMode {
     this.ctx.setHint(L("Brädet är rensat!", "The board is cleared!"));
     const starHtml = [0, 1, 2].map((i) => `<i class="${i < stars ? "on" : ""}" style="--i:${i}">★</i>`).join("");
     this.showCard(
-      `<h2>${L("NIVÅ KLAR!", "LEVEL CLEAR!")}</h2><div class="bub-stars">${starHtml}</div>` +
+      `<h2>${L("I HÅL!", "IN THE HOLE!")}</h2><div class="bub-stars">${starHtml}</div>` +
+        `<p class="bub-sub" style="letter-spacing:0.34em;font-weight:900;color:#ffd98a">${stars >= 3 ? "EAGLE" : stars === 2 ? "BIRDIE" : "PAR"}</p>` +
         `<p class="bub-bonus">+${this.fmt(bonus)}</p>` +
         `<p class="bub-sub">${this.shotsLeft} ${L("bollar kvar", "balls left")} × ${POINTS_SHOT_LEFT} + ${POINTS_CLEAR}</p>`,
       "win",
@@ -1490,7 +1530,7 @@ export class BubbleShooterMode implements GameMode {
     this.showCard(
       `<h2>${L("SLUT PÅ BOLLAR", "OUT OF BALLS")}</h2>` +
         `<p class="bub-final">${this.fmt(this.score)}</p>` +
-        `<p class="bub-sub">${record ? L("Nytt rekord! · ", "New record! · ") : ""}${L("Nivå ", "Level ")}${this.level} · ${left} ${L("bubblor kvar", "bubbles left")}</p>` +
+        `<p class="bub-sub">${record ? L("Nytt rekord! · ", "New record! · ") : ""}${L("Hål ", "Hole ")}${this.level} · ${left} ${L("bubblor kvar", "bubbles left")}</p>` +
         `<p class="bub-again">${L("Slå eller klicka för en ny omgång", "Swing or click for a new game")}</p>`,
       "over",
     );
@@ -1548,20 +1588,18 @@ export class BubbleShooterMode implements GameMode {
       r.mat.opacity = (1 - k) ** 1.5 * 0.7;
     }
     if (this.launchFlash) this.launchFlash.material.opacity = Math.max(0, this.launchFlash.material.opacity - dt * 5);
-    // snow in the air over the lake behind the board, and a few big soft flakes close to the eye
-    this.snowT += real;
-    while (this.snowT > 0.07) {
-      this.snowT -= 0.07;
-      const z = -1.5 - Math.random() * 16;
-      const spread = 20 + -z * 0.9;
-      this.sparks.emit((Math.random() - 0.5) * 2 * spread, VIEW_TOP + 1.5 + Math.random() * 2, z, 0.5 + Math.random() * 0.6, -(1.1 + Math.random() * 0.9), 0, this.snow, 0.1 + Math.random() * 0.1, 13, 0, 0, 0);
+    // fireflies over the greens and the pond behind the board, and motes of pollen drifting close to the eye
+    this.flyT += real;
+    while (this.flyT > 0.17) {
+      this.flyT -= 0.17;
+      this.emitFirefly(6 + Math.random() * 5);
     }
-    this.nearSnowT += real;
-    while (this.nearSnowT > 0.3) {
-      this.nearSnowT -= 0.3;
+    this.moteT += real;
+    while (this.moteT > 0.45) {
+      this.moteT -= 0.45;
       const z = 6 + Math.random() * 8;
       const reach = (this.camD - z) * 0.42 * this.camera.aspect;
-      this.sparks.emit((Math.random() - 0.5) * 2.2 * reach, this.camY + (this.camD - z) * 0.45, z, 0.5 + Math.random() * 0.7, -(1.4 + Math.random() * 0.9), 0, this.nearSnow, 0.32 + Math.random() * 0.3, 9, 0, 0, 0);
+      this.sparks.emit((Math.random() - 0.5) * 2.2 * reach, this.camY - (this.camD - z) * 0.3 + Math.random() * (this.camD - z) * 0.6, z, 0.25 + Math.random() * 0.3, 0.15 + Math.random() * 0.25, 0, this.mote, 0.3 + Math.random() * 0.3, 9, 0, 0, 0);
     }
     // the northern lights: calm at rest, livelier with a run of popping shots, ablaze when a level is cleared
     this.celebrate = Math.max(0, this.celebrate - real);

@@ -167,7 +167,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   "duck-hunt": { name: "Duck Hunt", tagline: "Launch homing missiles over the lake. Direct hits double your base score!" },
   "bubble-shooter": {
     name: "Bubble Shooter",
-    tagline: "Hit the ball up the ramp and burst the bubbles under the northern lights — three of a colour pop, and everything hanging from them falls!",
+    tagline: "Hit the ball up the ramp and burst the glass balls on the night course — three of a colour pop, and everything hanging from them falls!",
   },
   dart: {
     name: "Dart",

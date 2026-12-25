@@ -1,5 +1,7 @@
-// Bubble Shooter's stage: a pier on a mountain lake under the northern lights, the framed board the
-// bubbles hang in, the lane and ramp the golf ball runs up, the lanterns. Nothing here knows the rules.
+// Bubble Shooter's stage: a tee deck out over the pond of a golf course at night, under the northern
+// lights: a floodlit green with its flag on either shore, bunkers, mown fairway, pines. On the deck the
+// framed board the bubbles hang in, the strip of turf and the ramp the golf ball runs up, the lanterns,
+// a golf bag and a stack of range balls. Nothing here knows the rules.
 import * as THREE from "three";
 import { getRusticWoodTextures, getSoftGlowTexture } from "../shared/proceduralTextures";
 import { COLS, LAUNCH_D, MAX_ROWS, ROW_H } from "./bubbleBoard";
@@ -238,7 +240,7 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
   sky.renderOrder = 100;
   group.add(sky);
 
-  // --- mountains: three ridges, the far ones paler, snow on the tops ------------------------------
+  // --- hills: three wooded ridges, the far ones paler ------------------------------
   const ridge = (z: number, height: number, seed: number, tone: number, snow: number) => {
     const mat = keep(
       new THREE.ShaderMaterial({
@@ -254,7 +256,7 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
           float ridgeH(float x) {
             float n = fbm(vec2(x * 3.0 + uSeed, uSeed * 1.7));
             float sharp = 1.0 - abs(vnoise(vec2(x * 7.0 + uSeed * 3.0, 2.0)) * 2.0 - 1.0);
-            return 0.30 + 0.42 * n + 0.22 * sharp * sharp;
+            return 0.30 + 0.40 * n + 0.07 * sharp * sharp;
           }
           void main() {
             float x = vUv.x * 9.0;
@@ -262,7 +264,7 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
             float edge = hgt - vUv.y;
             if (edge < 0.0) discard;
             float slope = ridgeH(x + 0.02) - hgt;
-            vec3 rock = mix(vec3(0.020, 0.045, 0.085), vec3(0.060, 0.130, 0.190), uTone);
+            vec3 rock = mix(vec3(0.014, 0.046, 0.050), vec3(0.046, 0.128, 0.150), uTone);
             // moonlit from the left: slopes facing it are lighter
             rock *= 0.8 + 0.6 * smoothstep(-0.02, 0.02, slope);
             float cap = smoothstep(0.16, 0.02, edge) * smoothstep(0.44, 0.62, hgt) * uSnow;
@@ -284,8 +286,8 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
     mesh.renderOrder = -80 + Math.round(z / 10);
     group.add(mesh);
   };
-  ridge(-78, 26, 1.3, 1.0, 1.0);
-  ridge(-62, 19, 4.1, 0.55, 0.7);
+  ridge(-78, 22, 1.3, 1.0, 0.0);
+  ridge(-62, 16, 4.1, 0.55, 0.0);
   ridge(-46, 12, 8.6, 0.12, 0.0);
 
   // --- the lake: mirrors the sky, ripples, the moon's path -----------------------------------------
@@ -329,21 +331,178 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
   lake.renderOrder = -60;
   group.add(lake);
 
-  // --- pines on the two shores -----------------------------------------------------------------------
-  const pineMat = keep(new THREE.MeshStandardMaterial({ color: 0x0c2a2b, roughness: 0.95, flatShading: true, envMapIntensity: 0.25 }));
-  const snowMat = keep(new THREE.MeshStandardMaterial({ color: 0x9fc4d8, roughness: 0.8, flatShading: true, envMapIntensity: 0.4 }));
+  // --- the course on the two shores: a floodlit green on a slope, a bunker under it, fairway over the hill ---
+  const greenAt = (side: number) => ({ x: side * 14.2, z: -7.3, r: 2.35 });
+  const bunkerAt = (side: number) => ({ x: side * 12.6, z: -4.9, rx: 1.55, rz: 0.72 });
+  /** How high the ground stands over the water at a point of a shore (below zero: under water). */
+  const landH = (x: number, z: number): number => {
+    const side = x < 0 ? -1 : 1;
+    const ax = Math.abs(x);
+    const shore = 10.9 + 0.6 * Math.sin(z * 0.6 + side * 1.3) + 0.3 * Math.sin(z * 1.7 + 2.0);
+    const inland = Math.min(ax - shore, -z - 3.3 + 0.3 * Math.sin(ax * 0.9));
+    if (inland <= 0) return Math.max(-0.8, inland * 0.8);
+    const rise = 1 - Math.exp(-inland * 0.6);
+    const back = THREE.MathUtils.smoothstep(-z, 4, 17);
+    let h = rise * (0.6 + 4.4 * back) + rise * 0.4 * Math.sin(ax * 0.55 + z * 0.35 + side * 0.8) + rise * 0.22 * Math.sin(ax * 1.3 - z * 0.9);
+    // the green: a shelf, tipped a little toward the deck so its face shows
+    const g = greenAt(side);
+    const dg = Math.hypot(x - g.x, (z - g.z) * 1.15) / g.r;
+    h = THREE.MathUtils.lerp(h, 1.75 + (g.z - z) * 0.3, 1 - THREE.MathUtils.smoothstep(dg, 0.9, 1.75));
+    // the bunker: scooped out of the bank under it
+    const b = bunkerAt(side);
+    const db = Math.hypot((x - b.x) / b.rx, (z - b.z) / b.rz);
+    h = Math.max(0.12, h - 0.3 * (1 - THREE.MathUtils.smoothstep(db, 0.3, 1.15)));
+    return h;
+  };
+  const landFrag =
+    SKY_GLSL +
+    /* glsl */ `
+    uniform vec3 uGreen; uniform vec4 uBunker; uniform float uSide; uniform float uLakeY;
+    varying vec3 vWorld; varying vec3 vNrm;
+    void main() {
+      vec2 p = vWorld.xz;
+      float h = vWorld.y - uLakeY;
+      vec3 n = normalize(vNrm);
+      float dg = length((p - uGreen.xy) * vec2(1.0, 1.15)) / uGreen.z;
+      float green = 1.0 - smoothstep(0.93, 1.0, dg);
+      float fringe = 1.0 - smoothstep(1.16, 1.28, dg);
+      float bn = length((p - uBunker.xy) / uBunker.zw) + (vnoise(p * 2.3) - 0.5) * 0.22;
+      float sand = 1.0 - smoothstep(0.86, 1.0, bn);
+      // the fairway comes down over the hill to the green
+      vec2 dir = normalize(vec2(uSide * 0.8, -1.0));
+      vec2 rel = p - uGreen.xy;
+      float along = dot(rel, dir);
+      float across = dot(rel, vec2(-dir.y, dir.x)) + sin(along * 0.33) * 1.3;
+      float fair = (1.0 - smoothstep(2.7, 3.2, abs(across))) * smoothstep(-3.4, -2.6, along);
+      float stripe = step(0.5, fract(along * 0.4));
+      float mott = fbm(p * 1.7);
+      vec3 rough = mix(vec3(0.030, 0.095, 0.042), vec3(0.058, 0.155, 0.058), mott);
+      vec3 fairC = mix(vec3(0.080, 0.240, 0.080), vec3(0.118, 0.325, 0.100), stripe);
+      float check = step(0.5, fract((p.x + p.y) * 0.85));
+      vec3 greenC = mix(vec3(0.115, 0.370, 0.115), vec3(0.175, 0.490, 0.150), check);
+      vec3 sandC = vec3(0.60, 0.50, 0.31) * (0.8 + 0.3 * vnoise(p * 9.0)) * (0.55 + 0.45 * smoothstep(0.95, 0.45, bn + (p.y - uBunker.y) / uBunker.w * -0.35));
+      vec3 alb = mix(rough, fairC, fair);
+      alb = mix(alb, vec3(0.095, 0.290, 0.095), fringe);
+      alb = mix(alb, greenC, green);
+      alb = mix(alb, sandC, sand);
+      // the moon from the upper left, the sky's own glow, a floodlight on the green
+      float ndl = max(dot(n, normalize(vec3(-0.45, 0.75, 0.6))), 0.0);
+      vec3 light = vec3(0.10, 0.16, 0.24) * (0.55 + 0.45 * n.y) + vec3(0.42, 0.52, 0.70) * ndl * 0.6;
+      vec2 lp = (p - uGreen.xy - vec2(-uSide * 0.7, 0.9)) / (uGreen.z * 1.5);
+      light += vec3(1.0, 0.94, 0.78) * exp(-dot(lp, lp) * 1.3) * 1.3;
+      // what bursts on the board throws its colour over the course; the lights overhead tint it
+      light += uTint * uEnergy * 0.2 + vec3(0.02, 0.11, 0.07) * (0.5 + uEnergy);
+      vec3 col = alb * light;
+      // wet and dark at the water's edge; mist far back
+      col *= 0.4 + 0.6 * smoothstep(0.0, 0.25, h);
+      col = mix(col, vec3(0.085, 0.215, 0.280), smoothstep(-13.0, -21.0, vWorld.z) * 0.6);
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`;
+  /** A flag that flies: the pole stands at its origin, the cloth streams along +x. */
+  const makeFlag = (colour: number, phase: number) => {
+    const mat = keep(
+      new THREE.ShaderMaterial({
+        side: THREE.DoubleSide,
+        uniforms: { uTime: uniforms.uTime, uColor: { value: new THREE.Color(colour) }, uPhase: { value: phase } },
+        vertexShader: /* glsl */ `
+          uniform float uTime; uniform float uPhase;
+          varying vec2 vUv; varying float vWave;
+          void main() {
+            vUv = uv;
+            vec3 p = position;
+            float w = uv.x;
+            float a = uv.x * 6.5 - uTime * 5.2 + uPhase;
+            p.z += sin(a) * 0.11 * w;
+            p.y += sin(a * 0.7 + 1.0) * 0.035 * w - w * w * 0.05;
+            vWave = cos(a) * w;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform vec3 uColor;
+          varying vec2 vUv; varying float vWave;
+          void main() {
+            vec3 col = uColor * (0.78 + 0.34 * vWave) * (0.9 + 0.1 * vUv.y);
+            gl_FragColor = vec4(col, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }),
+    );
+    const cloth = new THREE.Mesh(flagGeo, mat);
+    return { cloth, mat };
+  };
+  const flagGeo = keep(new THREE.PlaneGeometry(1, 0.62, 10, 3).translate(0.5, 0, 0));
+  const pinMat = keep(new THREE.MeshBasicMaterial({ color: 0xe9e4d2 }));
+  const pinGeo = keep(new THREE.CylinderGeometry(0.035, 0.035, 1, 6).translate(0, 0.5, 0));
+  const cupGeo = keep(new THREE.CircleGeometry(0.17, 14));
+  const cupMat = keep(new THREE.MeshBasicMaterial({ color: 0x050805 }));
+  const NX = 54;
+  const NZ = 40;
+  for (const side of [-1, 1]) {
+    const lpos: number[] = [];
+    const lidx: number[] = [];
+    for (let j = 0; j <= NZ; j++) {
+      for (let i = 0; i <= NX; i++) {
+        const x = side * (9.6 + (i / NX) * 27);
+        const z = -2.6 - (j / NZ) * 18;
+        lpos.push(x, LAKE_Y + landH(x, z), z);
+        if (i < NX && j < NZ) {
+          const a = j * (NX + 1) + i;
+          const b = a + NX + 1;
+          if (side > 0) lidx.push(a, a + 1, b, a + 1, b + 1, b);
+          else lidx.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+      }
+    }
+    const landGeo = keep(new THREE.BufferGeometry());
+    landGeo.setAttribute("position", new THREE.Float32BufferAttribute(lpos, 3));
+    landGeo.setIndex(lidx);
+    landGeo.computeVertexNormals();
+    const g = greenAt(side);
+    const b = bunkerAt(side);
+    const land = new THREE.Mesh(
+      landGeo,
+      keep(
+        new THREE.ShaderMaterial({
+          side: THREE.DoubleSide,
+          uniforms: { ...uniforms, uGreen: { value: new THREE.Vector3(g.x, g.z, g.r) }, uBunker: { value: new THREE.Vector4(b.x, b.z, b.rx, b.rz) }, uSide: { value: side }, uLakeY: { value: LAKE_Y } },
+          vertexShader: "varying vec3 vWorld; varying vec3 vNrm; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; vNrm = normal; gl_Position = projectionMatrix * viewMatrix * w; }",
+          fragmentShader: landFrag,
+        }),
+      ),
+    );
+    land.frustumCulled = false;
+    group.add(land);
+    // the pin: a little back of the green's middle, its flag streaming toward the water
+    const px = g.x + side * 0.35;
+    const pz = g.z - 0.5;
+    const py = LAKE_Y + landH(px, pz);
+    const pin = new THREE.Mesh(pinGeo, pinMat);
+    pin.position.set(px, py, pz);
+    pin.scale.set(1, 2.7, 1);
+    group.add(pin);
+    const flag = makeFlag(side < 0 ? 0xff3b30 : 0xffd21f, side * 1.7);
+    flag.cloth.position.set(px, py + 2.36, pz);
+    flag.cloth.scale.set(-side * 1.05, 1, 1);
+    group.add(flag.cloth);
+    const cup = new THREE.Mesh(cupGeo, cupMat);
+    cup.position.set(px, py + 0.03, pz);
+    cup.rotation.x = -Math.PI / 2 + 0.2;
+    group.add(cup);
+  }
+
+  // --- pines behind the greens and along the shores ---------------------------------------------------------
+  const pineMat = keep(new THREE.MeshStandardMaterial({ color: 0x0e3524, roughness: 0.95, flatShading: true, envMapIntensity: 0.25 }));
   const trunkMat = keep(new THREE.MeshStandardMaterial({ color: 0x1a1210, roughness: 1 }));
-  const rockMat = keep(new THREE.MeshStandardMaterial({ color: 0x1b2a35, roughness: 0.92, flatShading: true, envMapIntensity: 0.3 }));
   const tierGeo = keep(new THREE.ConeGeometry(1, 1, 7));
-  const capGeo = keep(new THREE.ConeGeometry(1, 1, 7, 1, true));
   const trunkGeo = keep(new THREE.CylinderGeometry(0.12, 0.17, 1, 6));
-  const rockGeo = keep(new THREE.IcosahedronGeometry(1, 1));
-  // (every tier of every pine is one instance: three draw calls for the whole forest)
+  // (every tier of every pine is one instance: two draw calls for the whole wood)
   const tierMs: THREE.Matrix4[] = [];
-  const capMs: THREE.Matrix4[] = [];
   const trunkMs: THREE.Matrix4[] = [];
   const pine = (x: number, z: number, h: number, lean: number) => {
-    const tree = new THREE.Matrix4().compose(new THREE.Vector3(x, LAKE_Y + 0.5, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, lean)), new THREE.Vector3(1, 1, 1));
+    const tree = new THREE.Matrix4().compose(new THREE.Vector3(x, LAKE_Y + landH(x, z) - 0.15, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, lean)), new THREE.Vector3(1, 1, 1));
     const part = (list: THREE.Matrix4[], y: number, sx: number, sy: number, ry: number) => {
       list.push(new THREE.Matrix4().compose(new THREE.Vector3(0, y, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(sx, sy, sx)).premultiply(tree));
     };
@@ -351,37 +510,21 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
     const tiers = 5;
     for (let i = 0; i < tiers; i++) {
       const t = i / (tiers - 1);
-      const r = h * (0.30 - 0.22 * t);
-      const th = h * (0.36 - 0.1 * t);
-      const y = h * (0.2 + 0.74 * t);
-      part(tierMs, y, r, th, i * 0.9);
-      // a dusting of snow on the upper side of each tier
-      part(capMs, y + th * 0.26, r * 0.72, th * 0.5, i * 0.9);
+      part(tierMs, h * (0.2 + 0.74 * t), h * (0.30 - 0.22 * t), h * (0.36 - 0.1 * t), i * 0.9);
     }
   };
-  const rock = (x: number, z: number, sx: number, sy: number, sz: number, ry: number) => {
-    const m = new THREE.Mesh(rockGeo, rockMat);
-    m.position.set(x, LAKE_Y + sy * 0.2, z);
-    m.scale.set(sx, sy, sz);
-    m.rotation.set(0.2, ry, 0.1);
-    group.add(m);
-  };
   for (const side of [-1, 1]) {
-    rock(side * 17.5, -9, 8.5, 1.5, 4.5, side * 0.4);
-    rock(side * 13.2, -5.5, 3.2, 1.0, 2.2, side * 1.3);
-    rock(side * 23, -4, 5, 1.8, 3.4, side * 2.1);
-    pine(side * 12.6, -6.2, 5.2, side * 0.03);
-    pine(side * 14.8, -8.6, 8.2, -side * 0.02);
-    pine(side * 17.4, -7.4, 6.4, side * 0.04);
-    pine(side * 19.6, -10.2, 10.5, 0);
-    pine(side * 22.4, -8.2, 7.6, -side * 0.03);
-    pine(side * 25.5, -11.5, 12, side * 0.02);
-    pine(side * 21.2, -4.6, 5.4, side * 0.05);
-    pine(side * 28.5, -6.5, 8.8, 0);
+    pine(side * 11.7, -10.6, 6.0, side * 0.03);
+    pine(side * 15.3, -10.4, 8.0, -side * 0.02);
+    pine(side * 18.0, -8.4, 6.2, side * 0.04);
+    pine(side * 19.8, -11.2, 10.2, 0);
+    pine(side * 22.6, -8.8, 7.6, -side * 0.03);
+    pine(side * 25.5, -12, 12, side * 0.02);
+    pine(side * 21.6, -5.6, 5.2, side * 0.05);
+    pine(side * 28.5, -7, 8.8, 0);
   }
   for (const [geo, mat, list] of [
     [tierGeo, pineMat, tierMs],
-    [capGeo, snowMat, capMs],
     [trunkGeo, trunkMat, trunkMs],
   ] as const) {
     const inst = new THREE.InstancedMesh(geo, mat, list.length);
@@ -391,7 +534,7 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
     group.add(inst);
   }
 
-  // --- the pier ----------------------------------------------------------------------------------------
+  // --- the tee deck ----------------------------------------------------------------------------------------
   const wood = getRusticWoodTextures();
   const deckMap = wood?.map ? wood.map.clone() : null;
   const deckBump = wood?.bumpMap ? wood.bumpMap.clone() : null;
@@ -418,6 +561,108 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
   const fascia = new THREE.Mesh(keep(new THREE.BoxGeometry(21.3, 0.62, 0.3)), darkWood);
   fascia.position.set(0, DECK_Y - 0.26, -2.9);
   group.add(fascia);
+  // the tee: turf laid on the deck, mown in bands, a marker either side of the ball's run
+  const turfMap = canvasTexture(256, 256, (c) => {
+    for (let i = 0; i < 4; i++) {
+      c.fillStyle = i % 2 ? "#1f7435" : "#18602b";
+      c.fillRect(0, i * 64, 256, 64);
+    }
+    for (let i = 0; i < 5200; i++) {
+      c.fillStyle = i % 2 ? "rgba(190,255,170,0.07)" : "rgba(0,20,0,0.10)";
+      c.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 3);
+    }
+  });
+  if (turfMap) {
+    keep(turfMap);
+    turfMap.wrapS = turfMap.wrapT = THREE.RepeatWrapping;
+    turfMap.repeat.set(4, 3);
+  }
+  const turf = new THREE.Mesh(keep(new THREE.PlaneGeometry(14.2, 15.4)), keep(new THREE.MeshStandardMaterial({ color: 0xb9c4b4, map: turfMap, roughness: 1, metalness: 0, envMapIntensity: 0.12 })));
+  turf.rotation.x = -Math.PI / 2;
+  turf.position.set(0, DECK_Y + 0.012, 5.2);
+  group.add(turf);
+  const markerGeo = keep(new THREE.SphereGeometry(0.2, 16, 12));
+  const markerMat = keep(new THREE.MeshStandardMaterial({ color: 0xd8262a, roughness: 0.28, metalness: 0.05, envMapIntensity: 1.1 }));
+  for (const side of [-1, 1]) {
+    const marker = new THREE.Mesh(markerGeo, markerMat);
+    marker.position.set(side * 1.6, DECK_Y + 0.2, 7.4);
+    group.add(marker);
+  }
+  // a golf bag by the right-hand lantern
+  {
+    const bag = new THREE.Group();
+    bag.position.set(9.75, DECK_Y, 3.1);
+    bag.rotation.set(0.05, -0.35, -0.07);
+    const cloth = keep(new THREE.MeshStandardMaterial({ color: 0x135a34, roughness: 0.6, envMapIntensity: 0.5 }));
+    const leather = keep(new THREE.MeshStandardMaterial({ color: 0xb37a3a, roughness: 0.5, envMapIntensity: 0.6 }));
+    const steel = keep(new THREE.MeshStandardMaterial({ color: 0xdfe6ee, roughness: 0.22, metalness: 1, envMapIntensity: 1.2 }));
+    const black = keep(new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.25, metalness: 0.3, envMapIntensity: 1.2 }));
+    const body = new THREE.Mesh(keep(new THREE.CylinderGeometry(0.46, 0.4, 2.3, 18)), cloth);
+    body.position.y = 1.15;
+    bag.add(body);
+    const ringGeo = keep(new THREE.TorusGeometry(0.455, 0.055, 8, 22));
+    for (const [y, r] of [[2.28, 1.02], [1.5, 1.0], [0.1, 0.9]] as const) {
+      const ring = new THREE.Mesh(ringGeo, leather);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = y;
+      ring.scale.setScalar(r);
+      bag.add(ring);
+    }
+    const pocket = new THREE.Mesh(keep(new THREE.BoxGeometry(0.56, 0.86, 0.26)), cloth);
+    pocket.position.set(0, 0.86, 0.38);
+    bag.add(pocket);
+    const pocketTrim = new THREE.Mesh(keep(new THREE.BoxGeometry(0.58, 0.07, 0.28)), leather);
+    pocketTrim.position.set(0, 1.2, 0.38);
+    bag.add(pocketTrim);
+    const shaftGeo = keep(new THREE.CylinderGeometry(0.022, 0.022, 1, 6).translate(0, 0.5, 0));
+    const ironGeo = keep(new THREE.BoxGeometry(0.24, 0.1, 0.05));
+    const woodGeo = keep(new THREE.SphereGeometry(0.15, 14, 10));
+    const clubs: [number, number, number, number, boolean][] = [
+      [-0.2, 0.1, 1.15, 0.12, false],
+      [0.05, -0.2, 1.3, -0.05, true],
+      [0.22, 0.08, 1.05, -0.14, false],
+      [-0.05, 0.22, 0.95, 0.02, false],
+      [0.18, -0.16, 1.2, -0.1, false],
+      [-0.22, -0.12, 1.42, 0.1, true],
+    ];
+    for (const [cx, cz, len, tilt, isWood] of clubs) {
+      const club = new THREE.Group();
+      club.position.set(cx, 2.2, cz);
+      club.rotation.set(cz * 0.25, 0, tilt);
+      const shaft = new THREE.Mesh(shaftGeo, steel);
+      shaft.scale.y = len;
+      club.add(shaft);
+      const head = new THREE.Mesh(isWood ? woodGeo : ironGeo, isWood ? black : steel);
+      head.position.set(isWood ? 0.1 : 0.1, len + 0.04, 0);
+      if (isWood) head.scale.set(1.35, 0.85, 1.05);
+      else head.rotation.z = 0.5;
+      club.add(head);
+      bag.add(club);
+    }
+    group.add(bag);
+  }
+  // a stack of range balls by the left-hand one
+  {
+    const tray = new THREE.Mesh(keep(new THREE.BoxGeometry(2.0, 0.12, 2.0)), darkWood);
+    tray.position.set(-9.75, DECK_Y + 0.06, 3.1);
+    tray.rotation.y = 0.3;
+    group.add(tray);
+    const r = 0.21;
+    const spots: THREE.Matrix4[] = [];
+    for (let layer = 0; layer < 4; layer++) {
+      const n = 4 - layer;
+      for (let a = 0; a < n; a++) {
+        for (let b = 0; b < n; b++) {
+          spots.push(new THREE.Matrix4().setPosition((a - (n - 1) / 2) * 2 * r, 0.12 + r + layer * r * 1.42, (b - (n - 1) / 2) * 2 * r));
+        }
+      }
+    }
+    const stack = new THREE.InstancedMesh(keep(new THREE.SphereGeometry(r, 14, 10)), keep(new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.32, envMapIntensity: 0.9 })), spots.length);
+    spots.forEach((m, i) => stack.setMatrixAt(i, m));
+    stack.position.set(-9.75, DECK_Y, 3.1);
+    stack.rotation.y = 0.3;
+    group.add(stack);
+  }
 
   // --- the board: a pane of dark glass in a frame of walnut and gold --------------------------------------
   const gold = keep(new THREE.MeshStandardMaterial({ color: 0xe0a040, metalness: 1, roughness: 0.38, envMapIntensity: 0.7 }));
@@ -439,8 +684,6 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
       vertexShader: SCREEN_VERT,
       fragmentShader: /* glsl */ `
         uniform float uTime; uniform float uLimit; uniform vec2 uSize; uniform float uDanger; uniform float uFlash;
-        float fh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + vec2(1.0, 1.0)), f.x), f.y); }
         varying vec2 vUv; varying vec3 vWorld;
         void main() {
           vec2 q = (vUv - 0.5) * uSize;
@@ -454,12 +697,6 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
           // the edges darker, as glass set in a frame
           float edge = min(min(vUv.x, 1.0 - vUv.x) * uSize.x, min(vUv.y, 1.0 - vUv.y) * uSize.y);
           col *= 0.62 + 0.38 * smoothstep(0.0, 1.6, edge);
-          // frost creeping in from the frame at the sides and the top: feathery, a few crystals glinting in it
-          float rim = min(min(vUv.x, 1.0 - vUv.x) * uSize.x, (1.0 - vUv.y) * uSize.y);
-          float feather = fn(q * 1.1) * 0.6 + fn(q * 3.3 + 9.0) * 0.4;
-          float frost = smoothstep(0.35, 0.95, feather + (1.0 - smoothstep(0.0, 0.9, rim))) * (1.0 - smoothstep(0.05, 1.1, rim));
-          float crystal = pow(fn(q * 26.0 + uTime * 0.12), 12.0) * 2.5;
-          col += vec3(0.36, 0.56, 0.74) * frost * (0.20 + crystal);
           // the line bubbles may not hang below
           float ld = abs(vWorld.y - uLimit);
           float dash = step(0.5, fract(vWorld.x * 0.9 + uTime * 0.12));
@@ -576,12 +813,15 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
   };
   const laneMap = canvasTexture(128, 128, (c) => {
     const g = c.createLinearGradient(0, 0, 128, 0);
-    g.addColorStop(0, "#081434");
-    g.addColorStop(0.5, "#12306e");
-    g.addColorStop(1, "#081434");
+    g.addColorStop(0, "#0c3f1f");
+    g.addColorStop(0.5, "#1c7a3a");
+    g.addColorStop(1, "#0c3f1f");
     c.fillStyle = g;
     c.fillRect(0, 0, 128, 128);
-    drawArrow(c, "#bff4ff", 12);
+    // (mown in bands, as a green is)
+    c.fillStyle = "rgba(255,255,255,0.07)";
+    c.fillRect(0, 0, 128, 64);
+    drawArrow(c, "#eaffd8", 12);
   });
   const laneArrows = canvasTexture(128, 128, (c) => {
     c.fillStyle = "#000";
@@ -698,46 +938,6 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
     lanterns.push({ light, glow, core });
   }
 
-  // --- winter on the frame: snow lying on the beam, icicles under its lip ------------------------------------
-  const snowLump = keep(new THREE.SphereGeometry(1, 14, 10));
-  const snowWhite = keep(new THREE.MeshStandardMaterial({ color: 0xdcecff, roughness: 0.85, envMapIntensity: 0.5, emissive: 0x1c2c48, emissiveIntensity: 0.5 }));
-  const lumps: THREE.Matrix4[] = [];
-  const lump = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => {
-    lumps.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz)));
-  };
-  for (let i = 0; i < 17; i++) {
-    const x = -7.1 + i * 0.89;
-    // (the crest stands in the middle: the snow lies either side of it)
-    if (Math.abs(x) < 2.1) continue;
-    const wob = Math.sin(i * 12.9898) * 0.5 + 0.5;
-    lump(x, TOP_Y + 0.84, 0.45, 0.62 + wob * 0.2, 0.13 + wob * 0.08, 0.6);
-  }
-  for (const side of [-1, 1]) {
-    lump(side * (HALF_W + 2.35 - 1.0), DECK_Y + 5.3, 1.4, 0.34, 0.1, 0.34); // on each lantern
-    lump(side * (HALF_W + 0.45), DECK_Y + 0.3, 1.05, 0.5, 0.1, 0.22); // against each pillar's foot
-  }
-  const snowInst = new THREE.InstancedMesh(snowLump, snowWhite, lumps.length);
-  lumps.forEach((m, i) => snowInst.setMatrixAt(i, m));
-  snowInst.frustumCulled = false;
-  group.add(snowInst);
-  const iceMat = keep(new THREE.MeshStandardMaterial({ color: 0xbfe8ff, roughness: 0.06, metalness: 0.0, envMapIntensity: 2.2, transparent: true, opacity: 0.8, emissive: 0x3a7fb0, emissiveIntensity: 0.55 }));
-  const iceGeo = keep(new THREE.ConeGeometry(1, 1, 6));
-  const ices: THREE.Matrix4[] = [];
-  const down = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI, 0, 0));
-  for (let i = 0; i < 34; i++) {
-    const rnd = (n: number) => {
-      const v = Math.sin(i * 78.233 + n * 37.719) * 43758.5453;
-      return v - Math.floor(v);
-    };
-    const x = -6.9 + (i / 33) * 13.8 + (rnd(1) - 0.5) * 0.25;
-    const len = 0.16 + rnd(2) * rnd(2) * 0.5;
-    ices.push(new THREE.Matrix4().compose(new THREE.Vector3(x, TOP_Y + 0.04 - len / 2, 1.06 + rnd(3) * 0.06), down, new THREE.Vector3(0.045 + rnd(4) * 0.03, len, 0.045 + rnd(4) * 0.03)));
-  }
-  const iceInst = new THREE.InstancedMesh(iceGeo, iceMat, ices.length);
-  ices.forEach((m, i) => iceInst.setMatrixAt(i, m));
-  iceInst.frustumCulled = false;
-  group.add(iceInst);
-
   // --- strings of lights from the frame's corners out to the pines ---------------------------------------------
   const bulbGeo = keep(new THREE.SphereGeometry(0.12, 10, 8));
   const bulbMat = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
@@ -763,7 +963,7 @@ export function buildBubbleStage(scene: THREE.Scene, renderer: THREE.WebGLRender
   for (const side of [-1, 1]) {
     const corner = new THREE.Vector3(side * (HALF_W + 0.95), TOP_Y + 0.7, 0.5);
     for (const [end, sag, count] of [
-      [new THREE.Vector3(side * 15.2, DECK_Y + 9.6, -8.2), 1.5, 11],
+      [new THREE.Vector3(side * 15.3, LAKE_Y + landH(side * 15.3, -10.4) + 7.3, -10.2), 1.5, 12],
       [new THREE.Vector3(side * 26, DECK_Y + 16, -5), 2.6, 17],
     ] as const) {
       const curve = new Swag(corner, end, sag);
