@@ -263,7 +263,7 @@ for(const [id,path] of Object.entries({
   until(()=>pony.phase==="idle");
 }
 
-// 2. KNATTECUPEN reached from Ponnyhagen feeding submenu (both course & free jump)
+// 2. KNATTECUPEN reached from Ponnyhagen feeding submenu (a round at once, and the next one by itself: no signs)
 await shot("straight");
 until(()=>game.choice?.right==="Morot");
 await shot("straight");
@@ -274,21 +274,22 @@ await shot("left"); // Ponnylekar -> Byt ponny | Fler ponnyspel
 await shot("right"); // Fler ponnyspel -> Knattecupen | Runt hagen
 await shot("left"); // Knattecupen
 assert.equal(game.mode.id, "knattecupen");
-await shot("left"); // Hopprunda (5 hinder)
-for (let i = 0; i < 5; i++) {
-  await simShot({ speed: 0.7, direction: 0, loft: 0.25 });
-  until(() => game.mode.phase === "ready" || game.mode.phase === "results");
+assert.equal(game.choice, null, "Knattecupen börjar direkt, utan val");
+for (const [round, fences] of [[1, 5], [2, 6]]) {
+  assert.equal(game.mode.phase, "ready");
+  assert.equal(game.mode.round, round);
+  assert.equal(game.mode.totalObstacles, fences);
+  for (let i = 0; i < fences; i++) {
+    await simShot({ speed: 0.7, direction: 0, loft: 0.25 });
+    until(() => game.mode.phase === "ready" || game.mode.phase === "victory");
+  }
+  assert.equal(game.mode.clearedCount, fences);
+  assert.equal(game.mode.phase, "victory");
+  until(() => game.mode.phase === "ready");
+  assert.equal(game.choice, null, "Nästa runda börjar av sig själv");
 }
-assert.equal(game.mode.phase, "results");
-assert.equal(game.mode.clearedCount, 5);
-await shot("left"); // Spela igen -> choose-course
-await shot("right"); // Fri hoppning
-for (let i = 0; i < 5; i++) {
-  await simShot({ speed: 0.5, direction: 0, loft: 0.15 });
-  until(() => game.mode.phase === "ready" || game.mode.phase === "milestone");
-}
-assert.equal(game.mode.phase, "milestone");
-await shot("right"); // Meny
+assert.equal(game.mode.round, 3);
+game.enterWorld();
 assert.equal(game.mode.id, "menu");
 
 // 3. RUNT HAGEN: 3 consecutive shots preserving ball position without reset
