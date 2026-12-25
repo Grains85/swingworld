@@ -336,6 +336,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/bubble-shooter.webp",
     mode: "bubble-shooter",
   },
+  "mini-golf": {
+    id: "mini-golf",
+    name: "Minigolf",
+    tagline: "Nio hål med väderkvarn, loop, vindbrygga, fyr och vulkan — ta fram puttern och spela 1–4 spelare",
+    group: "sports",
+    status: "active",
+    preview: "/assets/menu/mini-golf.webp",
+    mode: "mini-golf",
+  },
   dart: {
     id: "dart",
     name: "Dart",

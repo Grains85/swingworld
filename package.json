@@ -16,6 +16,7 @@
     "test:players": "node --experimental-strip-types server/playersTest.mjs && node --experimental-strip-types server/voiceTest.mjs && node --experimental-strip-types server/specialBallsTest.mjs && node --experimental-strip-types server/treeObstaclesTest.mjs && node server/treePlanTest.mjs && node server/holeSetPiecesTest.mjs && node server/courseTeesTest.mjs && node --experimental-strip-types server/targetGamesTest.mjs && node --experimental-strip-types server/golfFormatsTest.mjs && node --experimental-strip-types server/collectionTest.mjs && node --experimental-strip-types server/footballCupTest.mjs",
     "test:blocks": "node server/blocksTest.mjs && node server/blocksMissionTest.mjs",
     "test:bubbles": "node --experimental-strip-types server/bubbleShooterTest.mjs",
+    "test:minigolf": "node server/miniGolfTest.mjs",
     "voice": "node --experimental-strip-types scripts/voice/generate.mjs"
   },
   "dependencies": {

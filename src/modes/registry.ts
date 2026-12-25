@@ -21,6 +21,7 @@ import { RailShooterMode } from "./train/RailShooterMode";
 import { ZombieTrainMode } from "./train/ZombieTrainMode";
 import { DuckHuntMode } from "./arena/DuckHuntMode";
 import { BubbleShooterMode } from "./arena/BubbleShooterMode";
+import { MiniGolfMode } from "./arena/MiniGolfMode";
 import { DartMode } from "./dart/DartMode";
 import { TargetGameMode } from "./arena/TargetGameMode";
 import { MagicGolfMode } from "./fantasy/MagicGolfMode";
@@ -245,6 +246,7 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   }),
   "duck-hunt": (ctx) => ({ theme: "arena", mode: new DuckHuntMode(ctx) }),
   "bubble-shooter": (ctx) => ({ theme: "arena", mode: new BubbleShooterMode(ctx) }),
+  "mini-golf": (ctx) => ({ theme: "arena", mode: new MiniGolfMode(ctx) }),
   bullseye: (ctx) => ({ theme: "arena", mode: new TargetGameMode(ctx) }),
   dart: (ctx) => ({
     theme: "arena",

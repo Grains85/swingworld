@@ -38,6 +38,7 @@ const BACKDROP_CATEGORY_MAP: Record<string, BackdropCategoryId> = {
   blocks: "sports",
   "duck-hunt": "sports",
   "bubble-shooter": "sports",
+  "mini-golf": "sports",
   dart: "sports",
   bullseye: "sports",
   "robot-zombie": "robot-zombie",
@@ -88,6 +89,7 @@ const ART_IDS = new Set([
   "dust2-awp",
   "duck-hunt",
   "bubble-shooter",
+  "mini-golf",
   "dart",
   "bullseye",
   "fantasy-golf",
@@ -153,6 +155,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "boss-battle": { id: "boss-battle", accent: "#f97316" },
   "duck-hunt": { id: "duck-hunt", accent: "#ffc447" },
   "bubble-shooter": { id: "bubble-shooter", accent: "#35e0c2" },
+  "mini-golf": { id: "mini-golf", accent: "#4ade80" },
   dart: { id: "dart", accent: "#d6a64f" },
   bullseye: { id: "bullseye", accent: "#e53935" },
 };

@@ -33,6 +33,7 @@ type IconKey =
   | "grid"
   | "duck"
   | "bubble"
+  | "minigolf"
   | "blocks"
   | "boss"
   | "train"
@@ -76,6 +77,7 @@ const ID_TO_ICON: Record<string, IconKey> = {
   bullseye: "target",
   "duck-hunt": "duck",
   "bubble-shooter": "bubble",
+  "mini-golf": "minigolf",
   blocks: "blocks",
   "boss-battle": "boss",
   "hyper-rail": "train",
@@ -122,6 +124,7 @@ const ADULT_SVG: Record<IconKey, string> = {
   grid: '<path d="M9 4v16M15 4v16M4 9h16M4 15h16"/>',
   duck: '<path d="M4 15c2-4 5-5 8-3l4-4 4 1-2 3c0 4-3 7-8 7H6l-2-4Z"/>',
   bubble: '<circle cx="9" cy="9" r="4"/><circle cx="16.5" cy="10.5" r="3"/><circle cx="12" cy="16.5" r="3.5"/>',
+  minigolf: '<path d="M7 20 8.5 11h7L17 20Z"/><path d="M12 8 7 3M12 8l5-5M12 8l-5 5M12 8l5 5"/><path d="M10.5 20v-2.5a1.5 1.5 0 0 1 3 0V20"/><path d="M4 20h16"/>',
   blocks: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="8.5" y="13" width="7" height="7" rx="1"/>',
   boss: '<path d="M4 10 8 4l4 4 4-4 4 6-3 9H7l-3-9Z"/><path d="M9 13h2M13 13h2M9 16h6"/>',
   train: '<rect x="5" y="4" width="14" height="13" rx="3"/><path d="M5 11h14M8 20l2-3M16 20l-2-3M9 14h.01M15 14h.01"/>',
@@ -164,6 +167,7 @@ const KIDS_SVG: Record<IconKey, string> = {
   grid: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2" fill="#38bdf8"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2" fill="#facc15"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2" fill="#f472b6"/><rect x="13" y="13" width="7.5" height="7.5" rx="2" fill="#4ade80"/>',
   duck: '<path d="M4 15c2-4.5 5.5-5.5 8.5-3l4-4 4 1.5-2 3c0 4.5-3 7.5-8.5 7.5H6L4 15Z" fill="#facc15"/><circle cx="15.5" cy="10.5" r="1.2" fill="#1e293b"/>',
   bubble: '<circle cx="9" cy="9" r="4.5" fill="#38bdf8"/><circle cx="16.5" cy="10.5" r="3.5" fill="#f472b6"/><circle cx="12" cy="16.5" r="4" fill="#fde047"/>',
+  minigolf: '<path d="M7 20.5 8.6 9h6.8L17 20.5Z" fill="#ef4444"/><path d="M12 8 6.5 2.5M12 8l5.500-5.500M12 8l-5.500 5.500M12 8l5.500 5.500" stroke="#fde047" stroke-width="2.6" stroke-linecap="round"/><path d="M10 20.500v-3a2 2 0 0 1 4 0v3Z" fill="#1e293b"/><circle cx="5" cy="19" r="2" fill="#ffffff"/>',
   blocks: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2" fill="#ef4444"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2" fill="#38bdf8"/><rect x="8.2" y="13" width="7.5" height="7.5" rx="2" fill="#facc15"/>',
   boss: '<path d="M3.5 10 8 3.5 12 8l4-4.5L20.5 10 17.5 19.5h-11L3.5 10Z" fill="#f97316"/><circle cx="9.5" cy="13" r="1.5" fill="#fde047"/><circle cx="14.5" cy="13" r="1.5" fill="#fde047"/>',
   train: '<rect x="4.5" y="3.5" width="15" height="14" rx="4" fill="#ef4444"/><rect x="7" y="6.5" width="10" height="4.5" rx="1.5" fill="#bae6fd"/><circle cx="8.5" cy="14.2" r="1.4" fill="#fde047"/><circle cx="15.5" cy="14.2" r="1.4" fill="#fde047"/><path d="M7.5 20.5 10 17.5M16.5 20.5 14 17.5" stroke="#fde047" stroke-width="2.2" stroke-linecap="round"/>',

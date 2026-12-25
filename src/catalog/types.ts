@@ -23,6 +23,7 @@ export type PlayableModeId =
   | "dust2-awp"
   | "duck-hunt"
   | "bubble-shooter"
+  | "mini-golf"
   | "dart"
   | "bullseye"
   | "magic-golf"

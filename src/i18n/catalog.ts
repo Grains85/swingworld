@@ -169,6 +169,10 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Bubble Shooter",
     tagline: "Hit the ball up the ramp and burst the glass balls on the night course — three of a colour pop, and everything hanging from them falls!",
   },
+  "mini-golf": {
+    name: "Mini Golf",
+    tagline: "Nine holes with a windmill, a loop, a drawbridge, a lighthouse and a volcano — bring your putter, 1–4 players",
+  },
   dart: {
     name: "Dart",
     tagline: "Competition dartboard in 501, 301, and free practice — razor-sharp precision on the big screen",
