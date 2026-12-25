@@ -2497,7 +2497,7 @@ export class FantasyCourseMode implements GameMode {
     }
   }
 
-  private handleHoled(viaGimme = false, pickedUp = false): void {
+  private handleHoled(viaGimme = false, pickedUp = false, autoPutt = 0): void {
     this.inFlight = false;
     const lie = this.getActiveLie();
     lie.pos.copy(this.ballPos);
@@ -2524,6 +2524,8 @@ export class FantasyCourseMode implements GameMode {
     }
     if (pickedUp) {
       // callout shown above
+    } else if (autoPutt > 0) {
+      this.hud.showCallout("Auto-putt (+" + autoPutt + ") ✓ " + scoreInfo.sv, "Auto-putt (+" + autoPutt + ") ✓ " + scoreInfo.en);
     } else if (viaGimme) {
       this.hud.showCallout("GIMME! ✓ " + scoreInfo.sv, "GIMME! ✓ " + scoreInfo.en);
     } else {
@@ -2578,6 +2580,21 @@ export class FantasyCourseMode implements GameMode {
     // Gimme Circle auto-complete (+1 stroke) when ball settles inside configured Gimme ring
     const [gPinX, gPinZ] = this.field.pinPos;
     const settledDistToPin = Math.hypot(this.ballPos.x - gPinX, this.ballPos.z - gPinZ);
+    // No putting: a ball that comes to rest on the green (or its fringe) is putted out for the player
+    if (this.gimmeDistanceM < 0) {
+      const surf = this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+      if (surf === "green" || surf === "fringe") {
+        const putts = settledDistToPin <= 2.5 ? 1 : settledDistToPin <= 12 ? 2 : this.kidsRules() ? 2 : 3;
+        for (let i = 0; i < putts; i++) this.roundStats.addPutt(this.session.activePlayerIndex);
+        this.mulligan = null;
+        this.renderRoundStats();
+        lie.strokes += putts;
+        this.ballPos.set(gPinX, this.field.sampleHeight(gPinX, gPinZ) + 0.08, gPinZ);
+        this.ballMesh.position.copy(this.ballPos);
+        this.handleHoled(false, false, putts);
+        return;
+      }
+    }
     if (this.gimmeDistanceM > 0.2 && settledDistToPin <= this.gimmeDistanceM) {
       this.roundStats.addPutt(this.session.activePlayerIndex);
       this.mulligan = null;

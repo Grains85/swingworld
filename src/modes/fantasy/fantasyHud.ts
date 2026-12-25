@@ -127,7 +127,7 @@ const CAMERA_NAMES: Record<CameraView, [string, string]> = {
   free: ["Fri", "Free"],
 };
 
-export type RoundOptions = { wind: "calm" | "breeze" | "windy"; gimmeM: 0 | 1.5 | 2.0 | 3.0; sound: boolean; locale: "sv" | "en"; commentary: CommentaryMode };
+export type RoundOptions = { wind: "calm" | "breeze" | "windy"; gimmeM: -1 | 0 | 1.5 | 2.0 | 3.0; sound: boolean; locale: "sv" | "en"; commentary: CommentaryMode };
 export type RoundOptionPatch = Partial<RoundOptions>;
 
 /** What the "Boll" section of the menu can do with the ball in play. */
@@ -1329,8 +1329,8 @@ export class FantasyHud {
       }
       note(s, L("Gimme (bollen räknas som i hål inom)", "Gimme (the ball counts as holed within)"));
       const rg2 = row(s);
-      for (const g of [0, 1.5, 2.0, 3.0] as const) {
-        btn(rg2, g === 0 ? L("Av", "Off") : String(g).replace(".", L(",", ".")) + " m", () => setOpt({ gimmeM: g }), { active: o.gimmeM === g, data: ["fgGimme", String(g)] });
+      for (const g of [0, 1.5, 2.0, 3.0, -1] as const) {
+        btn(rg2, g === -1 ? L("Ingen puttning", "No putting") : g === 0 ? L("Av", "Off") : String(g).replace(".", L(",", ".")) + " m", () => setOpt({ gimmeM: g }), { active: o.gimmeM === g, data: ["fgGimme", String(g)] });
       }
       note(s, L("Ljud och språk", "Sound and language"));
       const rs = row(s);

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { CourseThemeId } from "../courseTypes";
+import { getSeason } from "../golfLaunchOptions";
 import { getRealisticBiomeProfile, type RealisticBiomeProfile } from "./biomeProfiles";
 import { DEFAULT_REALISTIC_FRAME, getRealisticPipeline, type RealisticFrameSettings } from "./renderPipeline";
 import {
@@ -216,18 +217,19 @@ export class RealisticSceneController {
    *   evening   - a low golden sun under lit cloud, over the player's shoulder
    * Call before setSunFromHeading.
    */
-  setTimeOfDay(time: "morning" | "afternoon" | "evening"): void {
+  setTimeOfDay(time: "day" | "morning" | "afternoon" | "evening"): void {
     this.timeOfDay = time;
     // Evening is the golden hour: the sun low over the player's shoulder, so every tree lays a long
     // shadow across the fairway and every swell in the ground has a lit side and a shaded one.
     // (the afternoon's sun stood almost straight behind the player, 2.5: lit square on from the
     //  camera a wood is a flat green wall and a bank has no form)
-    this.sunOffAxis = time === "morning" ? 1.5 : time === "evening" ? 2.05 : 2.2;
-    this.sunElevation = time === "evening" ? 0.2 : time === "morning" ? 0.42 : null;
+    this.sunOffAxis = time === "morning" ? 1.5 : time === "evening" ? 2.05 : time === "day" ? 1.9 : 2.2;
+    // daytime: the sun high (about 50 degrees), so shadows are short and most of the hole is in the sun
+    this.sunElevation = time === "evening" ? 0.2 : time === "morning" ? 0.42 : time === "day" ? 0.88 : null;
     // (the evening's own sun is golden and the morning's sky cool: the camera's grade only leans the
     //  same way a little, where it used to have to paint the hour onto one afternoon sky)
     this.applyHourGrade();
-    this.frame.contrast = DEFAULT_REALISTIC_FRAME.contrast * (time === "evening" ? 1.05 : 1);
+    this.frame.contrast = DEFAULT_REALISTIC_FRAME.contrast * (time === "evening" ? 1.05 : time === "day" ? 0.97 : 1);
     this.applyBiome();
   }
 
@@ -236,6 +238,8 @@ export class RealisticSceneController {
     const time = this.timeOfDay;
     if (time === "morning") this.frame.whiteBalance.setRGB(0.99, 1.0, 1.03);
     else if (time === "evening") this.frame.whiteBalance.setRGB(1.07, 1.0, 0.9);
+    // (midday sun is neutral white; the turf keeps its own fresh green)
+    else if (time === "day") this.frame.whiteBalance.setRGB(1.01, 1.0, 0.99);
     // (under the afternoon's bright, neutral cloud the turf read a cold emerald: a sunlit fairway is
     //  a yellower green, and film of such a day leans warm)
     else this.frame.whiteBalance.setRGB(1.04, 1.0, 0.93);
@@ -248,20 +252,35 @@ export class RealisticSceneController {
     if (this.enabled) this.applySun();
   }
 
-  private timeOfDay: "morning" | "afternoon" | "evening" = "afternoon";
-  /** The sky that is up: the hour's own. (Space has no sky; its light is measured from the cloudless one.) */
+  private timeOfDay: "day" | "morning" | "afternoon" | "evening" = "day";
+  /** The sky that is up: the hour's own. Daytime is the cloudless sky. (Space has no sky; its light is measured from the cloudless one.) */
   private get skyId(): RealisticSkyId {
-    return this.biome.sky.mode === "space" ? "clear" : this.timeOfDay;
+    return this.biome.sky.mode === "space" || this.timeOfDay === "day" ? "clear" : this.timeOfDay;
   }
   /** Height of the sun above the horizon (radians) when the hour sets it; null = as in the captured sky. */
   private sunElevation: number | null = null;
 
+  /**
+   * Realistic Summer is the bright, sunlit season: the same captured skies and the same biome light
+   * as autumn, but a summer canopy is deep green where an autumn one is gold and orange, and the
+   * afternoon's cumulus shade lay heavy on it, so summer read as the darkest look of all. In summer
+   * the camera opens up, the sun and the sky fill are lifted, the cloud shade is lighter and the sky
+   * itself is brighter and a little bluer. Autumn, and Space Hop's own sky, are left as they are.
+   */
+  private get summerDay(): boolean {
+    return this.biome.sky.mode !== "space" && getSeason(this.biome.defaultSeason) === "summer";
+  }
+  /** The season the light was last set up for (null = not yet). */
+  private litSummer: boolean | null = null;
+
   private applyBiome(): void {
     const s = this.biome.sky;
     const golden = this.timeOfDay === "evening" && s.mode !== "space";
+    const summer = this.summerDay;
+    this.litSummer = summer;
     // (set here, not only when the hour is chosen: a round that starts on the hour the controller
     //  was made with never chooses one, and the sky depends on the biome too)
-    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (this.timeOfDay === "evening" ? 1.08 : 1) * realisticSkyExposure(this.skyId);
+    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (this.timeOfDay === "evening" ? 1.08 : this.timeOfDay === "day" ? 1.1 : 1) * realisticSkyExposure(this.skyId) * (summer ? 1.14 : 1);
     if (s.mode === "space") this.frame.whiteBalance.setRGB(1, 1, 1);
     else this.applyHourGrade();
     this.frame.fogColor.setRGB(s.fogColor[0], s.fogColor[1], s.fogColor[2]);
@@ -274,7 +293,12 @@ export class RealisticSceneController {
     // and of the afternoon, a little under the evening's high cloud. (Space has none.)
     const cumulus = this.timeOfDay === "morning" || this.timeOfDay === "afternoon";
     this.frame.cloudCover = cumulus ? 0.45 : DEFAULT_REALISTIC_FRAME.cloudCover;
-    this.frame.cloudShade = s.mode === "space" ? 0 : cumulus ? 0.7 : this.timeOfDay === "evening" ? 0.3 : DEFAULT_REALISTIC_FRAME.cloudShade;
+    this.frame.cloudShade = s.mode === "space" ? 0 : cumulus ? 0.7 : this.timeOfDay === "evening" ? 0.3 : this.timeOfDay === "day" ? 0.18 : DEFAULT_REALISTIC_FRAME.cloudShade;
+    if (summer) {
+      // a sunny summer day: fewer, lighter cloud shadows, so the fairway stays in the sun
+      this.frame.cloudCover *= 0.7;
+      this.frame.cloudShade *= 0.5;
+    }
     if (golden) {
       // The golden hour is golden through and through: the low sun lights the air itself, so the
       // veil between the eye and a wood is warm too, not the thin blue of midday air.
@@ -288,16 +312,20 @@ export class RealisticSceneController {
       this.frame.fogDensity = s.fogDensity;
       // (the evening sky is a real evening: it needs no tint to turn it)
       this.dome?.setBiome(s.tint, false);
+    } else if (summer) {
+      // clear blue summer sky: the cloud deck loses its grey-olive cast and the blue comes through
+      this.dome?.setBiome([s.tint[0] * 0.97, s.tint[1] * 1.0, s.tint[2] * 1.08], false);
     } else {
       this.dome?.setBiome(s.tint, s.mode === "space");
     }
+    this.dome?.setGainScale(summer ? 1.22 : 1);
     if (this.bounce) {
       this.bounce.color.setRGB(s.bounceSky[0], s.bounceSky[1], s.bounceSky[2]);
       this.bounce.groundColor.setRGB(s.bounceGround[0], s.bounceGround[1], s.bounceGround[2]);
       // (under the evening's low sun most of what reaches the shade has come off lit ground and
       //  trees: with the bounce turned down, as it was for the tinted afternoon sky, a fairway in
       //  shadow went black)
-      this.bounce.intensity = s.bounceIntensity * (golden ? 1.6 : 1);
+      this.bounce.intensity = s.bounceIntensity * (golden ? 1.6 : this.timeOfDay === "day" ? 1.35 : 1) * (summer ? 1.25 : 1);
     }
   }
 
@@ -309,7 +337,7 @@ export class RealisticSceneController {
     const golden = this.timeOfDay === "evening" && s.mode !== "space";
     realisticView.sunColor.copy(sunCol);
     realisticSkyLight(this.skyId, realisticView.skyLight);
-    this.shadows?.setSun(this.sunDir, sunCol, s.sunIntensity * (golden ? 1.3 : 1));
+    this.shadows?.setSun(this.sunDir, sunCol, s.sunIntensity * (golden ? 1.3 : 1) * (this.summerDay ? 1.12 : 1));
     this.scene.environmentRotation.set(0, this.rotationY, 0);
   }
 
@@ -326,13 +354,18 @@ export class RealisticSceneController {
     this.lastRenderer = renderer;
     realisticView.renderer = renderer;
     usePcfShadowType(renderer);
+    // (switching Sommar / Höst rebuilds the ground and the trees, not the light: follow the season here)
+    if (this.litSummer !== this.summerDay) {
+      this.applyBiome();
+      this.applySun();
+    }
     const sky = getRealisticSky(renderer, this.skyId);
     if (sky.envMap && this.scene.environment !== sky.envMap) {
       this.scene.environment = sky.envMap;
       this.scene.userData.__aaaSkyApplied = "realistic-hdri";
     }
     // the sky supplies part of the fill; the biome bounce light supplies the rest
-    this.scene.environmentIntensity = this.biome.sky.envIntensity * realisticSkyGain(this.skyId);
+    this.scene.environmentIntensity = this.biome.sky.envIntensity * realisticSkyGain(this.skyId) * (this.summerDay ? 1.28 : 1);
     this.scene.environmentRotation.set(0, this.rotationY, 0);
     this.scene.fog = null;
     this.camera.updateMatrixWorld();

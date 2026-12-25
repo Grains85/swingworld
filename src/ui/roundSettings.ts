@@ -324,7 +324,7 @@ export class RoundSettingsScreen {
         setGolfLaunchOptions({ startHole: Number(val) });
         break;
       case "gimme":
-        setGolfLaunchOptions({ gimmeDistanceM: Number(val) as GimmeDistanceM });
+        setGolfLaunchOptions({ gimmeDistanceM: (val === "none" ? -1 : Number(val)) as GimmeDistanceM });
         break;
       case "mull":
         setRoundSetup({ mulligans: val === "1" });
@@ -454,18 +454,19 @@ export class RoundSettingsScreen {
               { v: "match", label: L("Hålspel", "Hole play"), title: L("Bäst ensam på hålet vinner hålet", "Best alone on a hole wins the hole") },
             ],
             setup.format,
+            "rs-seg-wrap",
           ),
         ) +
         row(L("Starthål", "Starting hole"), `<select class="rs-select" data-rs-start>${holeOpts}</select>`) +
         row(
           L("Gimme", "Gimme"),
-          seg("gimme", [0, 1.5, 2, 3].map((g) => ({ v: String(g), label: g === 0 ? L("Av", "Off") : String(g).replace(".", L(",", ".")) + " m" })), String(o.gimmeDistanceM)),
+          seg("gimme", [0, 1.5, 2, 3].map((g) => ({ v: String(g), label: g === 0 ? L("Av", "Off") : String(g).replace(".", L(",", ".")) + " m" })).concat([{ v: "none", label: L("Ingen puttning", "No putting") }]), o.gimmeDistanceM < 0 ? "none" : String(o.gimmeDistanceM), "rs-seg-wrap rs-seg-gimme"),
           L("så nära flaggan räknas bollen som i hål", "this close to the flag the ball counts as holed"),
         ) +
         row(L("Mulligans", "Mulligans"), seg("mull", [{ v: "1", label: L("På", "On") }, { v: "0", label: L("Av", "Off") }], setup.mulligans ? "1" : "0")) +
         row(
           L("Max slag per hål", "Concede"),
-          seg("cap", STROKE_CAPS.map((c) => ({ v: String(c), label: c === "auto" ? "Auto" : `Par +${c}` })), String(setup.strokeCap), "rs-seg-small"),
+          seg("cap", STROKE_CAPS.map((c) => ({ v: String(c), label: c === "auto" ? "Auto" : `Par +${c}` })), String(setup.strokeCap), "rs-seg-small rs-seg-wrap"),
           L("Auto: par +4 med familjeregler, annars par +5", "Auto: par +4 with the family rules, otherwise par +5"),
         ) +
         `</div>`;
@@ -479,11 +480,11 @@ export class RoundSettingsScreen {
             { v: "autumn", label: L("Höst", "Autumn") },
             { v: "cartoon", label: L("Tecknat", "Cartoon") },
             { v: "block", label: "Block" },
-          ], look, "rs-seg-small"),
+          ], look, "rs-seg-small rs-seg-wrap"),
         ) +
         row(
           L("Tid på dagen", "Time of day"),
-          seg("time", TIMES_OF_DAY.map((t) => ({ v: t, label: t === "morning" ? L("Morgon", "Morning") : t === "afternoon" ? L("Eftermiddag", "Afternoon") : L("Gyllene kväll", "Golden hour") })), setup.timeOfDay, "rs-seg-small"),
+          seg("time", TIMES_OF_DAY.map((t) => ({ v: t, label: t === "day" ? L("På dagen", "Day") : t === "morning" ? L("Morgon", "Morning") : t === "afternoon" ? L("Eftermiddag", "Afternoon") : L("Gyllene kväll", "Golden hour") })), setup.timeOfDay, "rs-seg-small rs-seg-grid2"),
           L("gäller Sommar och Höst", "applies to Summer and Autumn"),
         ) +
         row(L("Vind", "Wind"), seg("wind", [{ v: "calm", label: L("Lugnt", "Calm") }, { v: "breeze", label: L("Bris", "Breeze") }, { v: "windy", label: L("Blåsigt", "Windy") }], o.windMode)) +
@@ -493,7 +494,7 @@ export class RoundSettingsScreen {
           L("robotar, zombier, svampar, boostar m.m.", "robots, zombies, mushrooms, boosts and so on"),
         ) +
         teeRow +
-        row(L("Gravitation", "Gravity"), seg("gravity", GRAVITY_PRESETS.map((g) => ({ v: g, label: L(GRAVITY_LABEL[g][0], GRAVITY_LABEL[g][1]) })), dyn.gravity, "rs-seg-small rs-seg-wrap")) +
+        row(L("Gravitation", "Gravity"), seg("gravity", GRAVITY_PRESETS.map((g) => ({ v: g, label: L(GRAVITY_LABEL[g][0], GRAVITY_LABEL[g][1]) })), dyn.gravity, "rs-seg-small rs-seg-grid2")) +
         `</div>`;
       const mixed = setup.players.slice(0, o.playerCount).some((p) => p.assist !== null);
       const assist =
@@ -506,7 +507,7 @@ export class RoundSettingsScreen {
         `${mixed ? L("Inställt under fliken Spelare. Välj en nivå här för att ge alla samma.", "Set on the Players tab. Pick a level here to give everyone the same.") : L(LEVEL_BLURBS[dyn.assist][0], LEVEL_BLURBS[dyn.assist][1])}</div>` +
         row(
           L("Extra skjutkraft", "Extra ball speed"),
-          seg("boost", BOOST_STEPS.map((b) => ({ v: String(b), label: b + "%" })), String(dyn.boostPct), "rs-seg-small"),
+          seg("boost", BOOST_STEPS.map((b) => ({ v: String(b), label: b + "%" })), String(dyn.boostPct), "rs-seg-small rs-seg-wrap"),
           L("för yngre barn med låg bollfart", "for young children with low ball speed"),
         ) +
         `</div>`;

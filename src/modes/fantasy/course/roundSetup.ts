@@ -12,8 +12,8 @@ import { fairwayTeeSpot, juniorTeeShare, TEE_CHOICES, teeSpot, type TeeChoice, t
 // Pure state with persistence; the course engine reads it when a round starts.
 // ============================================================================
 
-export type TimeOfDay = "morning" | "afternoon" | "evening";
-export const TIMES_OF_DAY: readonly TimeOfDay[] = ["morning", "afternoon", "evening"];
+export type TimeOfDay = "day" | "morning" | "afternoon" | "evening";
+export const TIMES_OF_DAY: readonly TimeOfDay[] = ["day", "morning", "afternoon", "evening"];
 
 /** Strokes over par at which a hole is conceded; "auto" = par + 4 with the family rules, par + 5 without. */
 export type StrokeCap = "auto" | 3 | 4 | 5 | 6;
@@ -56,8 +56,8 @@ function defaults(): RoundSetup {
     players: [0, 1, 2, 3].map((i) => ({ name: "", color: PLAYER_COLORS[i], assist: null, tee: null })),
     mulligans: true,
     strokeCap: "auto",
-    // golden hour: long shadows over the fairway are what make it look alive
-    timeOfDay: "evening",
+    // daytime: a high sun and a clear sky, the bright day most rounds are played on
+    timeOfDay: "day",
     characters: true,
     tee: "auto",
     format: "stroke",

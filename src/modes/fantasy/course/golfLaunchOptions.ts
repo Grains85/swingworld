@@ -7,7 +7,8 @@ import type { WindMode } from "./courseWind";
  * and consumed when any 18-hole FantasyCourseMode or DrivingRangeMode starts.
  */
 
-export type GimmeDistanceM = 0 | 1.5 | 2.0 | 3.0;
+/** Gimme radius in metres; 0 = off; -1 = no putting: on the green the hole is finished by auto-putt. */
+export type GimmeDistanceM = -1 | 0 | 1.5 | 2.0 | 3.0;
 export type VisualStyle = "cartoon" | "realistic" | "block";
 /** Season of the Realistic renderer (foliage colour, leaf litter, rough). */
 export type Season = "summer" | "autumn";
@@ -140,7 +141,8 @@ let currentOptions: GolfLaunchOptions = {
 };
 
 export function getDefaultWindMode(): WindMode {
-  return isKidsMode() ? "calm" : "breeze";
+  // windstill until the players ask for a breeze or wind, in both profiles
+  return "calm";
 }
 
 export function getDefaultGimmeDistance(): GimmeDistanceM {
@@ -221,6 +223,7 @@ export function setGolfLaunchOptions(patch: Partial<GolfLaunchOptions>): GolfLau
     windOverridden = true;
   }
   if (
+    patch.gimmeDistanceM === -1 ||
     patch.gimmeDistanceM === 0 ||
     patch.gimmeDistanceM === 1.5 ||
     patch.gimmeDistanceM === 2.0 ||

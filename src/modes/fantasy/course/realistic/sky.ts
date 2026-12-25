@@ -135,6 +135,7 @@ uniform float uHasSky;
 uniform vec3 uFallback;
 uniform vec3 uTint;
 uniform float uSpaceMode;
+uniform float uGainScale;
 varying vec3 vDir;
 
 float sHash(vec3 p) {
@@ -203,13 +204,15 @@ void main() {
   vec2 uv = vec2(atan(q.z, q.x) * 0.15915494309 + 0.5, asin(clamp(q.y, -1.0, 1.0)) * 0.31830988618 + 0.5);
   // avoid the derivative seam at the +/-PI wrap
   vec3 col = uHasSky > 0.5 ? textureGrad(tSky, uv, vec2(0.0003, 0.0), vec2(0.0, 0.0003)).rgb : uFallback;
-  gl_FragColor = vec4(col * uIntensity * uTint, 1.0);
+  gl_FragColor = vec4(col * uIntensity * uTint * uGainScale, 1.0);
 }
 `;
 
 export type RealisticSkyDome = {
   mesh: THREE.Mesh;
   setBiome(tint: [number, number, number], spaceMode: boolean): void;
+  /** Scale on the sky's own brightness (1 = as captured). Used to open up the summer sky. */
+  setGainScale(scale: number): void;
   /** Call every frame: keeps the dome centred on the camera and hooks up the HDRI when loaded. */
   update(renderer: THREE.WebGLRenderer, camera: THREE.Camera, rotationY: number, id?: RealisticSkyId): void;
   dispose(): void;
@@ -229,6 +232,7 @@ export function createRealisticHdriDome(): RealisticSkyDome {
       uFallback: { value: REALISTIC_HORIZON_COLOR.clone() },
       uTint: { value: new THREE.Vector3(1, 1, 1) },
       uSpaceMode: { value: 0 },
+      uGainScale: { value: 1 },
     },
     side: THREE.BackSide,
     depthWrite: false,
@@ -248,6 +252,9 @@ export function createRealisticHdriDome(): RealisticSkyDome {
     setBiome(tint, spaceMode) {
       (mat.uniforms.uTint.value as THREE.Vector3).set(tint[0], tint[1], tint[2]);
       mat.uniforms.uSpaceMode.value = spaceMode ? 1 : 0;
+    },
+    setGainScale(scale) {
+      mat.uniforms.uGainScale.value = scale;
     },
     update(renderer, camera, rotationY, id = "afternoon") {
       const sky = getRealisticSky(renderer, id);
