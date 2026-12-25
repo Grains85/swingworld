@@ -112,13 +112,19 @@ async function build() {
 }
 async function content() {
   const script = path.join(root, "unreal/Scripts/build_content.py");
-  const made = await run("Gör träd, gräs och material", cmd, [project, "-run=pythonscript", `-script=${script}`, "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], "content.log");
+  const made = await run("Gör träd, gräs och material", cmd, [project, "-run=pythonscript", `-script=${script}`, "-AllowCommandletRendering", "-unattended", "-nosplash", "-nopause", "-stdout", "-FullStdOutLogOutput"], "content.log");
   if (!made.out.includes("[HQ] DONE")) return failed(made, "Innehållet blev inte klart.");
   console.log(made.out.split("\n").filter((l) => l.includes("[HQ]")).map((l) => "  " + l.slice(l.indexOf("[HQ]") + 5)).join("\n"));
   return true;
 }
 
-let ok = (await build()) && (await content());
+/** The content is in place and newer than what it is made from (its ground material is made last). */
+function contentReady() {
+  const last = path.join(root, "unreal/Content/SW/M_Ground.uasset");
+  return existsSync(last) && statSync(last).mtimeMs > changed("Scripts", "SourceAssets");
+}
+
+let ok = (await build()) && (contentReady() || (await content()));
 if (ok && process.argv.includes("--package")) {
   const uat = path.join(batch, win ? "RunUAT.bat" : "RunUAT.sh");
   const pack = await run("Packar HQ till ett eget program (kan ta lång tid)", uat, ["BuildCookRun", `-project=${project}`, "-noP4", `-platform=${platform}`, "-clientconfig=Shipping", "-build", "-cook", "-stage", "-pak", "-archive", `-archivedirectory=${path.join(root, "hq")}`, "-unattended"], "package.log");
@@ -158,7 +164,7 @@ if (watch) {
     await new Promise((r) => setTimeout(r, 1500));
     const [codeNow, madeNow] = [changed("Source", "Config"), changed("Scripts", "SourceAssets")];
     if (codeNow === code && madeNow === made) continue;
-    const newContent = madeNow !== made || !existsSync(path.join(root, "unreal/Content/SW/M_Ground.uasset"));
+    const newContent = madeNow !== made || !contentReady();
     [code, made] = [codeNow, madeNow];
     ok = (await build()) && (!newContent || (await content()));
     if (ok) ready();

@@ -104,10 +104,20 @@ def number(m, value, prop, y):
     plug(node(m, unreal.MaterialExpressionConstant, -250, y, r=value), prop)
 
 
+def compiled(how, m):
+    """Compile a material now, so that a fault in it is said here. Without a renderer it is compiled when it is first shown."""
+    try:
+        how(m)
+    except RuntimeError as e:
+        if "no renderer" not in str(e):
+            raise
+        unreal.log_warning("[HQ] %s is compiled when it is first shown" % m.get_name())
+
+
 def done(m, *usages):
     for usage in usages:
         edit.set_material_usage(m, usage)
-    edit.recompile_material(m)
+    compiled(edit.recompile_material, m)
     assets.save_loaded_asset(m)
     return m
 
@@ -352,7 +362,7 @@ def meshes(tex, parents):
                     edit.set_material_instance_texture_parameter_value(mi, "Albedo", tex[part["albedo"]])
                     if part["normal"]:
                         edit.set_material_instance_texture_parameter_value(mi, "Normal", tex[part["normal"]])
-                    edit.update_material_instance(mi)
+                    compiled(edit.update_material_instance, mi)
                     assets.save_loaded_asset(mi)
                     dress[key] = mi
             mesh.set_material(index, dress[key])
@@ -363,7 +373,8 @@ def meshes(tex, parents):
                 nanite.set_editor_property("preserve_area", True)
             except Exception:
                 nanite.set_editor_property("shape_preservation", unreal.NaniteShapePreservation.PRESERVE_AREA)
-            unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, nanite, True)
+            # (setting the property builds the mesh anew; the editor's subsystem for it is not there in a commandlet)
+            mesh.set_editor_property("nanite_settings", nanite)
         except Exception as e:
             unreal.log_warning("[HQ] Nanite is not on for %s: %s" % (name, e))
         assets.save_loaded_asset(mesh)

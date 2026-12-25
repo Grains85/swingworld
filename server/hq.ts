@@ -56,7 +56,7 @@ export function findHqProgram(root = ROOT, env = process.env, platform = process
     const command = path.join(root, p);
     if (existsSync(command)) return { command, args: screen, kind: "packaged" };
   }
-  const built = platform === "win32" ? "unreal/Binaries/Win64/UnrealEditor-SwingworldHQ.dll" : "unreal/Binaries/Mac/UnrealEditor-SwingworldHQ.dylib";
+  const built = platform === "win32" ? "unreal/Binaries/Win64/UnrealEditor-SwingworldHQ.dll" : "unreal/Binaries/Mac/libUnrealEditor-SwingworldHQ.dylib";
   if (!existsSync(path.join(root, built)) || !existsSync(path.join(root, "unreal/Content/SW/M_Ground.uasset"))) return null;
   const engine = findUnreal(env, platform);
   if (!engine || !existsSync(unrealEditor(engine, platform))) return null;

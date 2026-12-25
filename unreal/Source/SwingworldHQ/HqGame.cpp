@@ -38,11 +38,8 @@ void AHqHud::DrawHUD()
 	if (!Canvas) return;
 	if (!World)
 	{
-		for (TActorIterator<AHqWorld> It(GetWorld()); It; ++It)
-		{
-			World = *It;
-			break;
-		}
+		TActorIterator<AHqWorld> It(GetWorld());
+		if (It) World = *It;
 		if (!World) return;
 	}
 	const float W = Canvas->ClipX;
