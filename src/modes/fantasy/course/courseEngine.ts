@@ -22,6 +22,7 @@ import { launchFromShot, type LaunchSource } from "../../../physics/launch";
 import { CameraShake, createAaaSceneHandle, type AaaPreset, type AaaSceneHandle } from "../../shared/aaaVisuals";
 import { createSkyDome } from "../../../render/sky";
 import { createHorizonCylinder, loadArenaTexture } from "../../arena/proArenaAssets";
+import { hazedVista, hazeForLook, vistaForLook, type VistaHaze } from "./drawnVista";
 import { createRealGolfBall, fitGolfBallToView } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
@@ -138,6 +139,7 @@ export class FantasyCourseMode implements GameMode {
   private readonly sunDirVec = new THREE.Vector3(0.58, 0.44, 0.44).normalize();
   private visualStyle: VisualStyle;
   private readonly horizonPanorama: THREE.Mesh;
+  private readonly vistaHaze: VistaHaze;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly ballMesh: THREE.Mesh;
   private readonly trailLine: THREE.Line;
@@ -253,13 +255,8 @@ export class FantasyCourseMode implements GameMode {
     vista.toneMapped = false;
     vista.depthWrite = false;
     vista.transparent = true;
-    // Keep the landscape behind even the longest holes and feather the rim into the sky.
-    vista.onBeforeCompile = shader => {
-      shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>",
-        "#include <project_vertex>\n gl_Position.z = gl_Position.w;");
-      shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>",
-        "#include <map_fragment>\n#ifdef USE_MAP\n diffuseColor.a *= smoothstep(0., .16, vMapUv.y) * (1. - smoothstep(.83, 1., vMapUv.y));\n#endif");
-    };
+    // Kept behind even the longest holes, its rim feathered into the sky, and in the look's own haze.
+    this.vistaHaze = hazedVista(vista);
     this.scene.add(this.horizonPanorama);
 
     // Enable crisp real-time directional sun shadows
@@ -468,6 +465,7 @@ export class FantasyCourseMode implements GameMode {
     landscape.opacity = !isReal ? 1 : hour === "morning" ? 0.5 : 0.74;
     landscape.color.setHex(isReal && hour === "evening" ? 0xffe6ce : 0xffffff);
     this.horizonPanorama.scale.y = isReal ? 0.62 : 0.85;
+    this.showVista();
 
     this.hemiLight.color.setHex(pal.hemiSky);
     this.hemiLight.groundColor.setHex(pal.hemiGround);
@@ -688,12 +686,7 @@ export class FantasyCourseMode implements GameMode {
     const midZ = (hole.teePos[1] + hole.greenPos[1]) * 0.5;
     this.positionSunForVisualStyle(midX, midZ, hole.greenElevation);
     // Fix the view to the hole, never to the player's subsequent changes of aim.
-    const vista = this.horizonPanorama.material as THREE.MeshBasicMaterial;
-    vista.map = loadArenaTexture(this.holeVista(), { repeatX: 4, flipX: true });
-    if (vista.map) {
-      vista.map.wrapS = THREE.MirroredRepeatWrapping;
-      vista.map.wrapT = THREE.ClampToEdgeWrapping;
-    }
+    this.showVista();
     const bearing = Math.atan2(hole.greenPos[0] - hole.teePos[0], hole.teePos[1] - hole.greenPos[1]);
     const mirror = this.field.layout.terrain === "coastal-left" || (!hole.coastal && idx % 3 === 1);
     this.horizonPanorama.rotation.y = (mirror ? -1 : 1) * Math.PI / 4 - bearing + 0.20 * Math.sin(idx * 2.4);
@@ -745,6 +738,39 @@ export class FantasyCourseMode implements GameMode {
       case "village": return "/assets/vistas/galekin-minecraft.webp";
     }
     return COURSE_PALETTES[this.cfg.id].horizonUrl;
+  }
+
+  /**
+   * The hole's far scenery as the look in use shows it (drawnVista.ts): a photograph is a painting
+   * in Tecknat, the Block look has scenery built of blocks, and both stand in the look's haze.
+   */
+  private showVista(): void {
+    if (!this.field) return;
+    const vista = this.horizonPanorama.material as THREE.MeshBasicMaterial;
+    const at = { course: this.cfg.id, coastal: !!this.field.hole.coastal };
+    const picture = (look: VisualStyle) => {
+      const url = vistaForLook(this.holeVista(), look, at);
+      const map = loadArenaTexture(url, { repeatX: 4, flipX: true });
+      if (map) {
+        map.wrapS = THREE.MirroredRepeatWrapping;
+        map.wrapT = THREE.ClampToEdgeWrapping;
+      }
+      return { url, map };
+    };
+    const oneLook = onlyLookOf(this.cfg.id) !== null;
+    // the other looks' pictures are fetched now, so that changing look does not show an empty horizon
+    if (!oneLook) for (const look of ["cartoon", "block", "realistic"] as const) if (look !== this.visualStyle) picture(look);
+    const shown = picture(this.visualStyle);
+    vista.map = shown.map;
+    // how far the end of the hole is itself faded into the haze: the picture stands behind that
+    const fog = this.scene.fog;
+    const farEnd = fog instanceof THREE.Fog ? (this.field.hole.distanceM - fog.near) / Math.max(1, fog.far - fog.near) : 0;
+    // 1.12: the exposure render() draws the drawn looks with
+    this.vistaHaze.set(
+      hazeForLook(shown.url, this.visualStyle, oneLook, farEnd),
+      getEffectivePalette(this.cfg.id, this.visualStyle).fogColor,
+      1.12,
+    );
   }
 
   /**
