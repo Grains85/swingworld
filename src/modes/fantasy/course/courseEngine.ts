@@ -77,6 +77,12 @@ const FLIGHT_STEP = 1 / 240;
  * far smaller than that: it is set down from there until it rests on the turf.
  */
 const BALL_CARRY_M = 0.15;
+/** The eye of a player standing on the tee, over its turf (m), and the most it is raised to see over the land ahead. */
+const TEE_EYE_M = 1.7;
+const TEE_EYE_MAX_M = 2.3;
+/** The same where the tee stands high up on something: its own edge hides the hole from an eye any lower. */
+const HIGH_TEE_EYE_MAX_M = 4.4;
+const HIGH_TEE_BACK_M = 6.6;
 
 /** The dashed line from the ball along the aim: this many points, 2.2 m apart. */
 const AIM_LINE_POINTS = 15;
@@ -961,6 +967,78 @@ export class FantasyCourseMode implements GameMode {
     }
   }
 
+  /** Whether the view at hand is the player's own from the tee: the ordinary view, before the first stroke. */
+  private standingOnTee(): boolean {
+    return this.cameraPresetIdx === 0 && !this.putting && this.getActiveLie().strokes === 0;
+  }
+
+  /**
+   * How far behind the ball the eye is on the tee. The screen is the wall the player hits at, so
+   * they are to stand on the tee, not look at it from behind: near enough that its turf fills the
+   * foot of the picture from side to side, with a marker standing on either hand (2.25 m out, not
+   * quite two thirds of the way to the picture's edge: clear of the panels in its corners, on a
+   * 4:3 screen too).
+   */
+  private teeBackM(): number {
+    const halfWidth = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * this.camera.aspect;
+    // (the panels keep their size, so they take more of a narrow picture)
+    const share = this.camera.aspect < 1.5 ? 0.6 : 0.63;
+    return Math.min(6.1, Math.max(3.4, 2.25 / (halfWidth * share)));
+  }
+
+  /** Whether the ball is teed up at the top of something tall (a tree, a boot, a tower of blocks). */
+  private onHighTee(): boolean {
+    const { hole, teeRise } = this.field;
+    return (teeRise > 0 || (hole.blockTower ?? 0) > 0) && Math.hypot(this.ballPos.x - hole.teePos[0], this.ballPos.z - hole.teePos[1]) < 6;
+  }
+
+  private teeEye: { field: CourseField; x: number; z: number; eye: number } | null = null;
+
+  /**
+   * The height of the eye over the tee: a standing player's, and only where the land ahead (or the
+   * edge of a tee high up on something) would hide the hole from there, as much more as shows it,
+   * up to TEE_EYE_MAX_M (or HIGH_TEE_EYE_MAX_M).
+   */
+  private teeEyeM(): number {
+    const { x: bx, z: bz } = this.ballPos;
+    const kept = this.teeEye;
+    if (kept && kept.field === this.field && Math.hypot(kept.x - bx, kept.z - bz) < 0.5) return kept.eye;
+    const f = this.field;
+    const [pinX, pinZ] = f.pinPos;
+    const toPin = Math.hypot(pinX - bx, pinZ - bz);
+    const high = this.onHighTee();
+    const back = high ? HIGH_TEE_BACK_M : this.teeBackM();
+    const ground = f.sampleHeight(bx, bz);
+    /** The lowest eye over the tee that sees a point `over` metres above the ground at (x, z). */
+    const eyeFor = (x: number, z: number, over: number): number => {
+      const d = Math.hypot(x - bx, z - bz) || 1;
+      const ex = bx - ((x - bx) / d) * back;
+      const ez = bz - ((z - bz) / d) * back;
+      const y = f.sampleHeight(x, z) + over;
+      let least = 0;
+      for (let s = 2; s < d + back - 3; s += s < 40 ? 1.5 : 4) {
+        const k = s / (d + back);
+        least = Math.max(least, (f.sampleHeight(ex + (x - ex) * k, ez + (z - ez) * k) + 0.1 - y * k) / (1 - k) - ground);
+      }
+      return least;
+    };
+    // the flag, and the fairway from where a drive comes down
+    const needs: number[] = [];
+    const step = Math.max(1, Math.floor(f.samples.length / 16));
+    for (let i = 0; i < f.samples.length; i += step) {
+      const p = f.samples[i];
+      if (Math.hypot(p.x - bx, p.z - bz) < Math.min(60, toPin * 0.5) || Math.hypot(p.x - pinX, p.z - pinZ) > toPin) continue;
+      needs.push(eyeFor(p.x, p.z, 0.3));
+    }
+    needs.sort((a, b) => a - b);
+    // (a third of it in view is a hole to aim at; on a par 3 it is the flag that counts)
+    const fairway = needs.length > 0 ? needs[Math.floor(needs.length / 3)] : 0;
+    const need = f.hole.par === 3 ? eyeFor(pinX, pinZ, 2) : fairway;
+    const eye = Math.min(high ? HIGH_TEE_EYE_MAX_M : TEE_EYE_MAX_M, Math.max(TEE_EYE_M, need + 0.1));
+    this.teeEye = { field: f, x: bx, z: bz, eye };
+    return eye;
+  }
+
   private syncCameraToAim(): void {
     const dirX = Math.sin(this.aimHeading);
     const dirZ = -Math.cos(this.aimHeading);
@@ -978,12 +1056,18 @@ export class FantasyCourseMode implements GameMode {
       this.syncPuttingCamera(dirX, dirZ);
       return;
     }
-    const atTee = this.cameraPresetIdx === 0 && this.getActiveLie().strokes === 0;
-    if (atTee) presets[0] = { back: 13, up: 5.7, minGround: 3.2, lookMult: 0.38 };
+    const atTee = this.standingOnTee();
+    if (atTee) {
+      const up = this.teeEyeM() - BALL_CARRY_M;
+      // (an eye that is raised steps back by as much, so that it looks out over the hole and not down at the turf)
+      const back = Math.min(this.onHighTee() ? HIGH_TEE_BACK_M : 6.2, this.teeBackM() * up / (TEE_EYE_M - BALL_CARRY_M));
+      presets[0] = { back, up, minGround: 1.5, lookMult: 0.38 };
+    }
     let preset = presets[this.cameraPresetIdx % presets.length] ?? presets[0];
     // Under the trees the camera gets down below the crowns, close behind the ball: the view
     // you have when punching out of the woods, instead of a face full of leaves.
-    if (this.cameraPresetIdx !== 1 && this.underCanopy(this.ballPos.x - dirX * preset.back, this.ballPos.z - dirZ * preset.back)) {
+    // (on the tee the eye is under them already)
+    if (!atTee && this.cameraPresetIdx !== 1 && this.underCanopy(this.ballPos.x - dirX * preset.back, this.ballPos.z - dirZ * preset.back)) {
       preset = { back: 5.0, up: 1.7, minGround: 1.5, lookMult: 0.35 };
     }
     // Step in toward the ball when a tree stands where the camera would: it must not sit in a
@@ -998,7 +1082,7 @@ export class FantasyCourseMode implements GameMode {
         const half = Math.max(2, (prop.width ?? 0) * 0.6, prop.radius ?? 0);
         if (behind <= 0 || behind > preset.back + half || Math.abs(dx * dirZ - dz * dirX) > half + 3) continue;
         const back = Math.min(preset.back, Math.max(4, behind - half - 1));
-        preset = { ...preset, back, up: back * 0.44, minGround: Math.min(3, back * 0.36) };
+        preset = atTee ? { ...preset, back } : { ...preset, back, up: back * 0.44, minGround: Math.min(3, back * 0.36) };
       }
     }
     const back = this.clearCameraBack(dirX, dirZ, preset.back);
@@ -1200,7 +1284,10 @@ export class FantasyCourseMode implements GameMode {
       this.freeCam.ref = this.aimHeading;
       this.hud.showCallout("Fri kamera: dra för att se dig om, scrolla för att zooma", "Free camera: drag to look around, scroll to zoom");
     }
-    if (!this.inFlight) this.syncCameraToAim();
+    if (!this.inFlight) {
+      this.syncCameraToAim();
+      this.syncAimChevrons();
+    }
   }
 
   /**
@@ -1369,8 +1456,8 @@ export class FantasyCourseMode implements GameMode {
       const groundY = this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
       this.aimChevronMesh.position.set(this.ballPos.x, groundY + 0.045, this.ballPos.z);
       this.aimChevronMesh.rotation.y = -this.aimHeading;
-      // (sized for a view from eight metres back; the putting view stands close)
-      this.aimChevronMesh.scale.setScalar(this.putting ? 0.4 : 1);
+      // (sized for a view from eight metres back; the putting view and the player on the tee stand close)
+      this.aimChevronMesh.scale.setScalar(this.putting ? 0.4 : this.standingOnTee() ? 0.45 : 1);
     }
   }
 
@@ -2948,6 +3035,8 @@ export class FantasyCourseMode implements GameMode {
   resize(width: number, height: number): void {
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
+    // (how far back the eye is on the tee goes by the shape of the picture)
+    if (this.field && !this.inFlight && !this.flyover && this.playerLies.length > 0 && this.standingOnTee()) this.syncCameraToAim();
   }
 
   dispose(): void {
