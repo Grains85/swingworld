@@ -3133,16 +3133,16 @@ export function buildAaaSignatureLandmark(
   if (kind === "galleon") {
     // Detailed Multi-Deck Wooden Pirate Galleon with Captain's Cabin, Lanterns, 3 Masts & Striped Sails
     const g = new THREE.Group();
-    const lx = gx + side * 42;
     const lz = gz - 34;
-    g.position.set(lx, field.waterLevel + 0.1, lz);
+    // She lies at anchor off the shore, in water deep enough to float her (the place given above
+    // is dry land on every hole of the course: only the tops of her sails stood out of a hill).
+    // In both looks: the ground is the same under them.
+    let off = 42;
+    while (off < 260 && field.sampleHeight(gx + side * off, lz) > field.waterLevel - 4.2) off += 6;
+    const ax = gx + side * (off + 22);
+    g.position.set(ax, field.waterLevel + 0.1, lz);
     g.rotation.y = side > 0 ? -0.78 : 0.78;
     if (realisticLook) {
-      // She lies at anchor off the shore, in water deep enough to float her (the place given above
-      // is often dry land, where only her mastheads stood out of a hill).
-      let off = 42;
-      while (off < 260 && field.sampleHeight(gx + side * off, lz) > field.waterLevel - 4.2) off += 6;
-      const ax = gx + side * (off + 22);
       g.position.set(ax, field.waterLevel, lz);
       const flag = buildRealisticGalleon(g, disposables);
       parent.add(g);
