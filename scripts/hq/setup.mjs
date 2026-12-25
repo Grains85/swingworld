@@ -63,7 +63,8 @@ function run(title, command, args, log) {
       });
     };
     child.on("error", (e) => done(-1, e.message));
-    child.on("close", (code) => done(code ?? -1));
+    // (not "close": Unreal leaves helpers running that hold on to its output for minutes)
+    child.on("exit", (code) => setTimeout(() => done(code ?? -1), 400));
   });
 }
 function failed(r, what) {
