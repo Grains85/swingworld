@@ -12,6 +12,7 @@ import { getIceRinkTextures, getSoftGlowTexture } from "../shared/proceduralText
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
 import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
+import { buildSwedishCrowd, type SwedishCrowdHandle } from "./swedishCrowd";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, createTeeMat, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
@@ -51,6 +52,7 @@ export class HockeyMode implements GameMode {
   private readonly camLook = new THREE.Vector3(0, 0.64, GOAL_Z);
   private readonly netRig = new GoalNetRig(GOAL_HALF_W * 2, GOAL_H, 1.15, 0xf2f8ff);
   private stadium: StadiumHandle | null = null;
+  private crowd: SwedishCrowdHandle | null = null;
   private trophies: FindBoard | null = null;
   private lampHalo: THREE.Sprite | null = null;
   private cheerTimer = 0;
@@ -270,6 +272,17 @@ export class HockeyMode implements GameMode {
     });
     this.scene.add(this.stadium.group);
 
+    // Packed Swedish crowd behind the plexiglass: blue & yellow tiers, waving flags and Tre Kronor banners
+    this.crowd = buildSwedishCrowd({
+      variant: "hockey",
+      backFrontZ: GOAL_Z - 6.2,
+      backHalfWidth: 22,
+      sideInnerX: RINK_HALF_W + 1.6,
+      sideFrontZ: 3,
+      sideBackZ: GOAL_Z - 6.2,
+    });
+    this.scene.add(this.crowd.group);
+
     // The trophies the players have found, on a board in the corner beside the goal
     this.trophies = buildFindBoard("trophies", { width: 2.1 });
     if (this.trophies) {
@@ -449,6 +462,7 @@ export class HockeyMode implements GameMode {
       this.goalLightMat.emissiveIntensity = 2.6;
       if (this.lampHalo) (this.lampHalo.material as THREE.SpriteMaterial).opacity = 0.92;
       this.cheerTimer = 1.6;
+      this.crowd?.triggerCheer();
       this.netRig.triggerImpact(this.pos.x, this.pos.y - GOAL_H * 0.5, 1.35);
       this.fx.burstIceSpray(new THREE.Vector3(this.pos.x, 0.15, GOAL_Z), 0, -1, 22);
       this.fx.burstConfetti(new THREE.Vector3(this.pos.x, GOAL_H * 0.8, GOAL_Z), 34);
@@ -464,6 +478,7 @@ export class HockeyMode implements GameMode {
       this.goalLightMat.emissiveIntensity = 2.6;
       if (this.lampHalo) (this.lampHalo.material as THREE.SpriteMaterial).opacity = 0.92;
       this.cheerTimer = 1.6;
+      this.crowd?.triggerCheer();
       this.netRig.triggerImpact(this.pos.x, this.pos.y - GOAL_H * 0.5, 1.35);
       this.fx.burstIceSpray(new THREE.Vector3(this.pos.x, 0.15, GOAL_Z), 0, -1, 22);
       this.fx.burstConfetti(new THREE.Vector3(this.pos.x, GOAL_H * 0.8, GOAL_Z), 34);
@@ -492,6 +507,7 @@ export class HockeyMode implements GameMode {
     this.fx.update(dt);
     this.cheerTimer = Math.max(0, this.cheerTimer - dt);
     this.stadium?.update(dt, this.cheerTimer > 0 ? 1 : 0);
+    this.crowd?.update(dt);
     this.shake.update(dt);
     // The goalie patrols the crease. On a forgiven shot he has slid the wrong way; on a bounced or
     // curled one he goes for it and comes up a glove short; a puck he has saved he holds.
@@ -645,6 +661,8 @@ export class HockeyMode implements GameMode {
   dispose(): void {
     this.atmosphere?.dispose();
     this.atmosphere = null;
+    this.crowd?.dispose();
+    this.crowd = null;
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();

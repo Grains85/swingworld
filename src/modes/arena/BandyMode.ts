@@ -12,6 +12,7 @@ import { getIceRinkTextures, getSnowflakeTexture } from "../shared/proceduralTex
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
 import { createProGoalie, type ProGoalieHandle } from "./proGoalie";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
+import { buildSwedishCrowd, type SwedishCrowdHandle } from "./swedishCrowd";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, createTeeMat, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
@@ -65,6 +66,7 @@ export class BandyMode implements GameMode {
   private readonly camLook = new THREE.Vector3(0, 0.76, GOAL_Z);
   private readonly netRig = new GoalNetRig(GOAL_HALF_W * 2, GOAL_H, 1.65, 0xf2f8ff);
   private stadium: StadiumHandle | null = null;
+  private crowd: SwedishCrowdHandle | null = null;
   private trophies: FindBoard | null = null;
   private snowPoints: THREE.Points | null = null;
   private cheerTimer = 0;
@@ -221,6 +223,17 @@ export class BandyMode implements GameMode {
     // Photorealistic Nordic outdoor winter bandy stadium surround (zero Lego pegs, zero cone pines!)
     this.stadium = buildStadiumEnclosure({ variant: "bandy", halfWidth: 17.5, backZ: GOAL_Z - 6.5, frontZ: 8 });
     this.scene.add(this.stadium.group);
+
+    // Packed Swedish crowd: blue & yellow stands, waving flags and banners behind the goal
+    this.crowd = buildSwedishCrowd({
+      variant: "bandy",
+      backFrontZ: GOAL_Z - 8.5,
+      backHalfWidth: 30,
+      sideInnerX: 19.5,
+      sideFrontZ: 4,
+      sideBackZ: GOAL_Z - 8.5,
+    });
+    this.scene.add(this.crowd.group);
 
     // The trophies the players have found, on a board beside the goal
     this.trophies = buildFindBoard("trophies", { width: 2.7 });
@@ -425,6 +438,7 @@ export class BandyMode implements GameMode {
     if (scored) {
       this.goals += 1;
       this.cheerTimer = 1.6;
+      this.crowd?.triggerCheer();
       this.netRig.triggerImpact(this.pos.x, this.pos.y - GOAL_H * 0.5, 1.35);
       this.fx.burstIceSpray(new THREE.Vector3(this.pos.x, 0.2, GOAL_Z), 0, -1, 24);
       this.fx.burstConfetti(new THREE.Vector3(this.pos.x, GOAL_H * 0.75, GOAL_Z), 38);
@@ -451,6 +465,7 @@ export class BandyMode implements GameMode {
     this.fx.update(dt);
     this.cheerTimer = Math.max(0, this.cheerTimer - dt);
     this.stadium?.update(dt, this.cheerTimer > 0 ? 1 : 0);
+    this.crowd?.update(dt);
     this.atmosphere?.update(dt);
     this.clock += dt;
     const prevGX = this.goalieX;
@@ -618,6 +633,8 @@ export class BandyMode implements GameMode {
   dispose(): void {
     this.atmosphere?.dispose();
     this.atmosphere = null;
+    this.crowd?.dispose();
+    this.crowd = null;
     this.aaa.dispose();
     this.fx.dispose();
     this.trail.dispose();
