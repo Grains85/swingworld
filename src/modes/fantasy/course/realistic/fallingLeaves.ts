@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { cutoutTextureFromCanvas } from "./cutoutTexture";
 import type { RealisticGroundData } from "./groundData";
 import { realisticView } from "./viewState";
 
@@ -18,10 +19,10 @@ import { realisticView } from "./viewState";
 const PATCH = 80;
 const SPACING = 2.0;
 
-let atlas: THREE.CanvasTexture | null | undefined;
+let atlas: THREE.Texture | null | undefined;
 
 /** Three leaf shapes side by side, pale with darker veins (the colour is given per leaf). */
-function getLeafAtlas(): THREE.CanvasTexture | null {
+function getLeafAtlas(): THREE.Texture | null {
   if (atlas !== undefined) return atlas;
   if (typeof document === "undefined" || typeof document.createElement !== "function") return (atlas = null);
   const c = document.createElement("canvas");
@@ -64,8 +65,8 @@ function getLeafAtlas(): THREE.CanvasTexture | null {
   outline(S, (a) => (0.62 + 0.34 * Math.pow(Math.abs(Math.cos(a / 2)), 3)) * (0.78 + 0.03 * Math.cos(a * 18)) * (0.7 + 0.3 * Math.abs(Math.cos(a))));
   // oak: a long leaf with rounded lobes
   outline(S * 2, (a) => (0.5 + 0.5 * Math.abs(Math.cos(a))) * (0.66 + 0.16 * Math.cos(a * 7)));
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  // (the colour carried out past the cut-out: a leaf a few pixels across keeps its colour)
+  const tex = cutoutTextureFromCanvas(c, ctx);
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { cutoutTextureFromCanvas } from "./cutoutTexture";
 import type { RealisticGroundData } from "./groundData";
 import { realisticView } from "./viewState";
 
@@ -19,10 +20,10 @@ import { realisticView } from "./viewState";
 const PATCH = 96; // side of the square of lattice that follows the camera (m)
 const SPACING = 0.75;
 
-let atlas: THREE.CanvasTexture | null | undefined;
+let atlas: THREE.Texture | null | undefined;
 
 /** Four clumps side by side: daisy, buttercup, red clover, yarrow. Alpha is the cut-out. */
-function getFlowerAtlas(): THREE.CanvasTexture | null {
+function getFlowerAtlas(): THREE.Texture | null {
   if (atlas !== undefined) return atlas;
   if (typeof document === "undefined" || typeof document.createElement !== "function") return (atlas = null);
   const c = document.createElement("canvas");
@@ -114,8 +115,8 @@ function getFlowerAtlas(): THREE.CanvasTexture | null {
       }
     }
   }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  // (the colour carried out past the cut-out: a head a few pixels across keeps its colour)
+  const tex = cutoutTextureFromCanvas(c, ctx);
   tex.wrapS = THREE.ClampToEdgeWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = 4;
@@ -240,7 +241,8 @@ export function buildRealisticWildflowers(ground: RealisticGroundData, amount = 
           // turned to the eye round its stalk
           vec2 toEye = uFlowerEye.xz - at;
           vec2 fwd = toEye / max(length(toEye), 1e-3);
-          vec2 rightV = vec2(-fwd.y, fwd.x);
+          // (its front to the eye: the back of a card is lit as if its normal pointed down, and stood black in the sun)
+          vec2 rightV = vec2(fwd.y, -fwd.x);
           float ph = r1 * 6.28 + at.x * 0.3;
           float nod = (sin(uFlowerTime * 1.7 + ph) * 0.6 + sin(uFlowerTime * 3.1 + ph * 1.7) * 0.4) * 0.05 * (0.4 + uFlowerWind.z) * position.y * position.y;
           vec2 xz = at + rightV * (position.x * wide) + uFlowerWind.xy * (nod * tall * 4.0);
@@ -253,7 +255,7 @@ export function buildRealisticWildflowers(ground: RealisticGroundData, amount = 
       .replace("#include <common>", "#include <common>\nvarying vec2 vFlowerUv;")
       .replace("#include <map_fragment>", "vec4 sampledDiffuseColor = texture2D(map, vFlowerUv);\ndiffuseColor *= sampledDiffuseColor;");
   };
-  mat.customProgramCacheKey = () => "realistic-wildflowers-v2";
+  mat.customProgramCacheKey = () => "realistic-wildflowers-v3";
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
