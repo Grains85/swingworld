@@ -15,6 +15,54 @@ export const SCOUT_MAX_SHARE = 0.45;
 export const SCOUT_RISE_M = 3.2;
 /** Spring rate of the critically damped zoom easing (1/s). */
 export const ZOOM_OMEGA = 9;
+/** Explorer free-look limits while the camera is up (rad). */
+export const LOOK_YAW_LIMIT = 1.15;
+export const LOOK_PITCH_MIN = -0.3;
+export const LOOK_PITCH_MAX = 0.38;
+/** Drag sensitivity at the first zoom step (rad per px). */
+export const LOOK_DRAG_RAD_PER_PX = 0.0024;
+/** Keyboard look speed at the first zoom step (rad per s). */
+export const LOOK_KEY_RAD_PER_S = 0.8;
+/** Easing rate of the free-look (1/s). */
+export const LOOK_EASE = 11;
+/** Below this the look counts as centred (rad). */
+export const LOOK_CENTER_EPS = 0.012;
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/**
+ * How much a drag or key press turns the look, relative to the first zoom step: the stronger the
+ * telephoto, the steadier the pan, so 6.5x never feels twitchy.
+ */
+export function lookSensitivity(zoom: number): number {
+  return clamp(ZOOM_STEPS[1] / Math.max(ZOOM_STEPS[1], zoom), 0.22, 1);
+}
+
+/**
+ * Turn a look point round the eye by yaw (about world Y, + = to the right) and pitch (+ = up),
+ * keeping the distance to the look point. Returns the new look point.
+ */
+export function rotateLook(
+  pos: { x: number; y: number; z: number },
+  look: { x: number; y: number; z: number },
+  yaw: number,
+  pitch: number,
+): { x: number; y: number; z: number } {
+  const dx = look.x - pos.x;
+  const dy = look.y - pos.y;
+  const dz = look.z - pos.z;
+  const len = Math.hypot(dx, dy, dz);
+  if (len < 1e-4 || (Math.abs(yaw) < 1e-6 && Math.abs(pitch) < 1e-6)) return { x: look.x, y: look.y, z: look.z };
+  const heading = Math.atan2(dx, -dz) + yaw;
+  const horiz = Math.hypot(dx, dz);
+  const p = clamp(Math.atan2(dy, horiz) + pitch, -1.35, 1.35);
+  const cp = Math.cos(p);
+  return {
+    x: pos.x + Math.sin(heading) * cp * len,
+    y: pos.y + Math.sin(p) * len,
+    z: pos.z - Math.cos(heading) * cp * len,
+  };
+}
 
 export type ZoomKeyKind = "in" | "out" | "escape" | null;
 
@@ -38,6 +86,75 @@ export class ZoomCamera {
   /** Eased zoom factor, 1 at rest. */
   current = 1;
   private velocity = 0;
+  /** Explorer free-look: where the player wants to look, and the eased look actually shown (rad). */
+  targetYaw = 0;
+  targetPitch = 0;
+  yaw = 0;
+  pitch = 0;
+  /** Held keyboard look: -1 left / +1 right, -1 down / +1 up. */
+  private holdYaw = 0;
+  private holdPitch = 0;
+
+  /** The look is turned away from the player's aim line (or on its way back). */
+  get lookOffCenter(): boolean {
+    return (
+      Math.abs(this.targetYaw) > LOOK_CENTER_EPS ||
+      Math.abs(this.targetPitch) > LOOK_CENTER_EPS ||
+      Math.abs(this.yaw) > LOOK_CENTER_EPS ||
+      Math.abs(this.pitch) > LOOK_CENTER_EPS
+    );
+  }
+
+  /** Turn the wanted look by (dYaw, dPitch) rad, kept inside the explorer limits. */
+  panBy(dYaw: number, dPitch: number): void {
+    if (!this.engaged) return;
+    this.targetYaw = clamp(this.targetYaw + dYaw, -LOOK_YAW_LIMIT, LOOK_YAW_LIMIT);
+    this.targetPitch = clamp(this.targetPitch + dPitch, LOOK_PITCH_MIN, LOOK_PITCH_MAX);
+  }
+
+  /**
+   * A drag of (dx, dy) px. "Grab the view": dragging right pulls the scene right, so the camera
+   * looks left; dragging down pulls the scene down, so the camera looks up.
+   */
+  panDrag(dxPx: number, dyPx: number): void {
+    const k = LOOK_DRAG_RAD_PER_PX * lookSensitivity(this.current);
+    this.panBy(-dxPx * k, dyPx * k);
+  }
+
+  /** Held arrow / WASD look; 0 releases. */
+  setLookHold(yaw: number, pitch: number): void {
+    this.holdYaw = clamp(yaw, -1, 1);
+    this.holdPitch = clamp(pitch, -1, 1);
+  }
+
+  clearLookHold(): void {
+    this.holdYaw = 0;
+    this.holdPitch = 0;
+  }
+
+  /** C / the centre button: look back down the aim line while staying zoomed in. */
+  recenterLook(): void {
+    this.targetYaw = 0;
+    this.targetPitch = 0;
+  }
+
+  private updateLook(d: number): void {
+    if (this.engaged && (this.holdYaw !== 0 || this.holdPitch !== 0)) {
+      const k = LOOK_KEY_RAD_PER_S * lookSensitivity(this.current) * d;
+      this.panBy(this.holdYaw * k, this.holdPitch * k);
+    }
+    if (!this.engaged) {
+      // put away: glide back to the player's true aim line
+      this.targetYaw = 0;
+      this.targetPitch = 0;
+      this.clearLookHold();
+    }
+    const a = 1 - Math.exp(-LOOK_EASE * d);
+    this.yaw += (this.targetYaw - this.yaw) * a;
+    this.pitch += (this.targetPitch - this.pitch) * a;
+    if (Math.abs(this.targetYaw - this.yaw) < 2e-4) this.yaw = this.targetYaw;
+    if (Math.abs(this.targetPitch - this.pitch) < 2e-4) this.pitch = this.targetPitch;
+  }
 
   get target(): number {
     return zoomAtStep(this.step);
@@ -64,11 +181,14 @@ export class ZoomCamera {
   zoomOut(): boolean {
     if (this.step <= 0) return false;
     this.step -= 1;
+    if (this.step === 0) this.recenterLook();
     return true;
   }
 
   /** Esc, a shot, a new hole, a new view: put the camera away (it glides back smoothly). */
   reset(): boolean {
+    this.recenterLook();
+    this.clearLookHold();
     if (this.step === 0) return false;
     this.step = 0;
     return true;
@@ -79,12 +199,15 @@ export class ZoomCamera {
     this.step = 0;
     this.current = 1;
     this.velocity = 0;
+    this.targetYaw = this.targetPitch = this.yaw = this.pitch = 0;
+    this.clearLookHold();
   }
 
   /** Advance the critically damped easing by dt seconds. */
   update(dt: number): number {
     const target = this.target;
     const d = Math.max(0, Math.min(0.1, dt));
+    this.updateLook(d);
     const w = ZOOM_OMEGA;
     const x = this.current - target;
     const temp = (this.velocity + w * x) * d;

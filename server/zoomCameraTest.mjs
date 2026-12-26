@@ -12,6 +12,8 @@ registerHooks({
 
 const Z = await import("../src/modes/fantasy/course/zoomCamera.ts");
 const { ZoomCamera, ZOOM_STEPS, zoomKeyKind, zoomFovDeg, scoutForwardM, scoutRiseM, formatZoom, MAX_ZOOM_FOV_DEG } = Z;
+const { lookSensitivity, rotateLook, LOOK_YAW_LIMIT, LOOK_PITCH_MIN, LOOK_PITCH_MAX } = Z;
+const settle = (c, n = 400) => { for (let i = 0; i < n; i++) c.update(1 / 60); };
 
 let passed = 0;
 const ok = (name, fn) => {
@@ -128,6 +130,149 @@ ok("scout glide: none at 1x, grows with zoom, capped by distance and max", () =>
 ok("format", () => {
   assert.equal(formatZoom(1.8), "1.8\u00d7");
   assert.equal(formatZoom(6.5), "6.5\u00d7");
+});
+
+
+ok("free-look: pan turns the wanted look and eases toward it smoothly", () => {
+  const c = new ZoomCamera();
+  c.zoomIn();
+  c.panBy(0.5, 0.2);
+  assert.equal(c.targetYaw, 0.5);
+  assert.equal(c.yaw, 0, "eased, not jumped");
+  c.update(1 / 60);
+  assert.ok(c.yaw > 0 && c.yaw < 0.5, "part way: " + c.yaw);
+  settle(c);
+  assert.ok(Math.abs(c.yaw - 0.5) < 1e-3 && Math.abs(c.pitch - 0.2) < 1e-3);
+  assert.equal(c.lookOffCenter, true);
+});
+
+ok("free-look: yaw clamped to +/-1.15, pitch to -0.30..+0.38", () => {
+  const c = new ZoomCamera();
+  c.zoomIn();
+  c.panBy(5, 5);
+  assert.equal(c.targetYaw, LOOK_YAW_LIMIT);
+  assert.equal(c.targetPitch, LOOK_PITCH_MAX);
+  c.panBy(-10, -10);
+  assert.equal(c.targetYaw, -LOOK_YAW_LIMIT);
+  assert.equal(c.targetPitch, LOOK_PITCH_MIN);
+});
+
+ok("free-look: panning does nothing while the camera is put away", () => {
+  const c = new ZoomCamera();
+  c.panBy(0.5, 0.2);
+  c.panDrag(100, 100);
+  assert.equal(c.targetYaw, 0);
+  assert.equal(c.targetPitch, 0);
+});
+
+ok("free-look: drag grabs the view (drag right looks left, drag down looks up)", () => {
+  const c = new ZoomCamera();
+  c.zoomIn();
+  c.panDrag(100, 50);
+  assert.ok(c.targetYaw < 0, "drag right -> look left");
+  assert.ok(c.targetPitch > 0, "drag down -> look up");
+});
+
+ok("free-look: sensitivity drops with zoom, steady at 6.5x", () => {
+  assert.equal(lookSensitivity(1.8), 1);
+  let prev = 2;
+  for (const z of ZOOM_STEPS.slice(1)) {
+    const k = lookSensitivity(z);
+    assert.ok(k < prev, "monotonic");
+    prev = k;
+  }
+  assert.ok(lookSensitivity(6.5) < 0.3 && lookSensitivity(6.5) >= 0.22);
+  const a = new ZoomCamera();
+  a.zoomIn();
+  settle(a);
+  a.panDrag(50, 0);
+  const b = new ZoomCamera();
+  for (let i = 0; i < 4; i++) b.zoomIn();
+  settle(b);
+  b.panDrag(50, 0);
+  assert.ok(Math.abs(b.targetYaw) < Math.abs(a.targetYaw) * 0.35, "6.5x pans much less per px");
+});
+
+ok("free-look: held arrow keys pan continuously, release stops", () => {
+  const c = new ZoomCamera();
+  c.zoomIn();
+  c.setLookHold(1, 0);
+  for (let i = 0; i < 30; i++) c.update(1 / 60);
+  const y1 = c.targetYaw;
+  assert.ok(y1 > 0.2, "panned right: " + y1);
+  for (let i = 0; i < 30; i++) c.update(1 / 60);
+  assert.ok(c.targetYaw > y1 + 0.2, "keeps panning while held");
+  c.setLookHold(0, 0);
+  const y2 = c.targetYaw;
+  settle(c, 30);
+  assert.equal(c.targetYaw, y2);
+  c.setLookHold(0, -1);
+  settle(c, 30);
+  assert.ok(c.targetPitch < 0, "down looks down");
+});
+
+ok("free-look: recenterLook glides back to centre and keeps the zoom", () => {
+  const c = new ZoomCamera();
+  c.zoomIn();
+  c.zoomIn();
+  c.panBy(-0.8, 0.3);
+  settle(c);
+  c.recenterLook();
+  assert.equal(c.step, 2);
+  settle(c);
+  assert.ok(Math.abs(c.yaw) < 1e-3 && Math.abs(c.pitch) < 1e-3);
+  assert.equal(c.lookOffCenter, false);
+  assert.equal(c.step, 2);
+});
+
+ok("free-look: zooming back out to 1x / Esc / snap return the look to the aim line", () => {
+  const c = new ZoomCamera();
+  c.zoomIn();
+  c.zoomIn();
+  c.panBy(0.9, -0.2);
+  settle(c);
+  c.zoomOut();
+  assert.equal(c.targetYaw, 0.9, "still zoomed: look kept");
+  c.zoomOut();
+  assert.equal(c.step, 0);
+  assert.equal(c.targetYaw, 0);
+  assert.equal(c.targetPitch, 0);
+  settle(c);
+  assert.ok(Math.abs(c.yaw) < 1e-3 && Math.abs(c.pitch) < 1e-3, "glided back: " + c.yaw);
+
+  const d = new ZoomCamera();
+  d.zoomIn();
+  d.panBy(-0.6, 0.2);
+  d.setLookHold(1, 1);
+  settle(d);
+  d.reset();
+  settle(d);
+  assert.ok(Math.abs(d.yaw) < 1e-3 && Math.abs(d.pitch) < 1e-3);
+  assert.equal(d.targetYaw, 0, "held key released on close");
+
+  const e = new ZoomCamera();
+  e.zoomIn();
+  e.panBy(0.4, 0.1);
+  settle(e);
+  e.snap();
+  assert.equal(e.yaw, 0);
+  assert.equal(e.pitch, 0);
+});
+
+ok("rotateLook: yaw right / pitch up, distance kept, level horizon basis", () => {
+  const pos = { x: 0, y: 2, z: 0 };
+  const look = { x: 0, y: 2, z: -100 };
+  const same = rotateLook(pos, look, 0, 0);
+  assert.deepEqual(same, look);
+  const r = rotateLook(pos, look, 0.5, 0);
+  assert.ok(r.x > 0, "positive yaw looks to the right (+x)");
+  assert.ok(Math.abs(Math.hypot(r.x, r.y - 2, r.z) - 100) < 1e-6);
+  assert.ok(Math.abs(Math.atan2(r.x, -r.z) - 0.5) < 1e-9);
+  const u = rotateLook(pos, look, 0, 0.3);
+  assert.ok(u.y > 2, "positive pitch looks up");
+  assert.ok(Math.abs(Math.hypot(u.x, u.y - 2, u.z) - 100) < 1e-6);
+  const dn = rotateLook(pos, look, -1.15, -0.3);
+  assert.ok(dn.x < 0 && dn.y < 2);
 });
 
 console.log("zoomCameraTest: " + passed + " passed");

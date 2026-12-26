@@ -11,7 +11,7 @@ import { HqBallTracer } from "./hqBallTracer";
 import { HqPuttGrid } from "./hqPuttGrid";
 import { GolfMinimap } from "../../../ui/golfMinimap";
 import { AimClickMarker } from "./aimClickMarker";
-import { scoutForwardM, scoutRiseM, ZoomCamera, zoomFovDeg, zoomKeyKind } from "./zoomCamera";
+import { rotateLook, scoutForwardM, scoutRiseM, ZoomCamera, zoomFovDeg, zoomKeyKind } from "./zoomCamera";
 import { ZoomCameraHud } from "./zoomCameraHud";
 import { getAimChevronTexture } from "./photorealTextures";
 import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realisticPipeline";
@@ -169,6 +169,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private zoomBaseFov = 50;
   private zoomApplied = false;
   private zoomWheelAcc = 0;
+  /** Explorer free-look in camera mode: a drag on the 3D view, and the look keys held down. */
+  private zoomDrag: { x: number; y: number; moved: boolean; down: PointerEvent } | null = null;
+  private readonly zoomLookKeys = new Set<string>();
+  private zoomCursorSaved: string | null = null;
   private mulligansTaken = 0;
   /**
    * Shot Options / Slagval: the state right before the last shot of the hole, kept until the next
@@ -479,7 +483,11 @@ export class FantasyCourseMode implements GameMode, HqSource {
       onIn: () => this.zoomStep(1),
       onOut: () => this.zoomStep(-1),
       onClose: () => this.closeZoomCamera(),
+      onCenter: () => this.recenterZoomLook(),
     });
+    window.addEventListener("keyup", this.onZoomKeyUp, true);
+    window.addEventListener("blur", this.onZoomLookRelease);
+    document.addEventListener("visibilitychange", this.onZoomLookRelease);
     this.ctx.showStats(null);
     this.ctx.showResults(false);
     focusCourseLook(this.cfg.id);
@@ -2075,6 +2083,15 @@ export class FantasyCourseMode implements GameMode, HqSource {
       return true;
     }
     if (this.inFlight || !this.builtTerrain) return true;
+    if (this.zoomCam.engaged && !this.zoomBlocked()) {
+      // explorer camera mode: a drag looks around; only a plain click (no drag) still aims
+      this.zoomDrag = { x: event.clientX, y: event.clientY, moved: false, down: event };
+      window.addEventListener("pointermove", this.onZoomDragMove);
+      window.addEventListener("pointerup", this.onZoomDragEnd);
+      window.addEventListener("pointercancel", this.onZoomDragCancel);
+      this.setZoomCursor("grabbing");
+      return true;
+    }
     if (this.cameraPresetIdx === FREE_VIEW && !event.shiftKey) {
       // the free view: a drag turns the camera (and a plain click still aims, when the press ends)
       this.freeDrag = { x: event.clientX, y: event.clientY, moved: false, down: event };
@@ -3234,6 +3251,94 @@ export class FantasyCourseMode implements GameMode, HqSource {
   // and puts it away again at 1x (zoomCamera.ts).
   // ---------------------------------------------------------------------------
 
+  private readonly onZoomDragMove = (e: PointerEvent): void => {
+    const d = this.zoomDrag;
+    if (!d) return;
+    if (!this.zoomCam.engaged) {
+      this.endZoomDrag();
+      return;
+    }
+    if (!d.moved && Math.hypot(e.clientX - d.down.clientX, e.clientY - d.down.clientY) < 5) return;
+    d.moved = true;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    this.zoomCam.panDrag(dx, dy);
+  };
+
+  private readonly onZoomDragEnd = (): void => {
+    const d = this.zoomDrag;
+    this.endZoomDrag();
+    // a press that looked around never changes the shot aim; a plain click aims, as usual
+    if (d && !d.moved && this.zoomCam.engaged) this.aimAtPointer(d.down);
+  };
+
+  private readonly onZoomDragCancel = (): void => {
+    this.endZoomDrag();
+  };
+
+  private endZoomDrag(): void {
+    this.zoomDrag = null;
+    window.removeEventListener("pointermove", this.onZoomDragMove);
+    window.removeEventListener("pointerup", this.onZoomDragEnd);
+    window.removeEventListener("pointercancel", this.onZoomDragCancel);
+    this.setZoomCursor(this.zoomCam.engaged ? "grab" : null);
+  }
+
+  /** grab / grabbing while the explorer camera is up; the ordinary cursor otherwise. */
+  private setZoomCursor(cursor: "grab" | "grabbing" | null): void {
+    const el = this.ctx.renderer?.domElement;
+    if (!el) return;
+    if (cursor) {
+      if (this.zoomCursorSaved === null) this.zoomCursorSaved = el.style.cursor;
+      if (el.style.cursor !== cursor) el.style.cursor = cursor;
+    } else if (this.zoomCursorSaved !== null) {
+      el.style.cursor = this.zoomCursorSaved;
+      this.zoomCursorSaved = null;
+    }
+  }
+
+  private static lookKeyAxis(e: KeyboardEvent): { yaw: number; pitch: number } | null {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === "ArrowLeft" || k === "a") return { yaw: -1, pitch: 0 };
+    if (k === "ArrowRight" || k === "d") return { yaw: 1, pitch: 0 };
+    if (k === "ArrowUp" || k === "w") return { yaw: 0, pitch: 1 };
+    if (k === "ArrowDown" || k === "s") return { yaw: 0, pitch: -1 };
+    return null;
+  }
+
+  private syncZoomLookHold(): void {
+    let yaw = 0;
+    let pitch = 0;
+    for (const k of this.zoomLookKeys) {
+      if (k === "left") yaw -= 1;
+      else if (k === "right") yaw += 1;
+      else if (k === "up") pitch += 1;
+      else if (k === "down") pitch -= 1;
+    }
+    this.zoomCam.setLookHold(Math.sign(yaw), Math.sign(pitch));
+  }
+
+  private readonly onZoomKeyUp = (e: KeyboardEvent): void => {
+    const ax = FantasyCourseMode.lookKeyAxis(e);
+    if (!ax) return;
+    const name = ax.yaw < 0 ? "left" : ax.yaw > 0 ? "right" : ax.pitch > 0 ? "up" : "down";
+    if (this.zoomLookKeys.delete(name)) this.syncZoomLookHold();
+  };
+
+  /** Window lost focus / tab hidden / camera put away: never leave a look key stuck. */
+  private readonly onZoomLookRelease = (): void => {
+    if (this.zoomLookKeys.size === 0) return;
+    this.zoomLookKeys.clear();
+    this.syncZoomLookHold();
+  };
+
+  private recenterZoomLook(): void {
+    this.zoomCam.recenterLook();
+    this.syncZoomHud();
+  }
+
   private zoomBlocked(): boolean {
     if (!this.field || this.inFlight || this.flyover || this.session.roundFinished) return true;
     if (typeof document === "undefined") return false;
@@ -3242,6 +3347,29 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   private readonly onZoomKeyDown = (e: KeyboardEvent): void => {
+    if (this.zoomCam.engaged && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const el0 = e.target as HTMLElement | null;
+      const typing = !!el0 && (el0.tagName === "INPUT" || el0.tagName === "TEXTAREA" || el0.tagName === "SELECT" || el0.isContentEditable);
+      if (!typing && !this.zoomBlocked()) {
+        const ax = FantasyCourseMode.lookKeyAxis(e);
+        if (ax) {
+          // arrows / WASD look around; they never nudge the shot aim while the camera is up
+          e.preventDefault();
+          e.stopPropagation();
+          const name = ax.yaw < 0 ? "left" : ax.yaw > 0 ? "right" : ax.pitch > 0 ? "up" : "down";
+          this.zoomLookKeys.add(name);
+          this.syncZoomLookHold();
+          return;
+        }
+        if (e.key === "c" || e.key === "C") {
+          // C re-centres the look (instead of opening the scorecard) while the camera is up
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) this.recenterZoomLook();
+          return;
+        }
+      }
+    }
     const kind = zoomKeyKind(e);
     if (!kind) return;
     const el = e.target as HTMLElement | null;
@@ -3286,7 +3414,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   private closeZoomCamera(): void {
+    this.onZoomLookRelease();
     if (this.zoomCam.reset()) this.syncZoomHud();
+    this.setZoomCursor(null);
   }
 
   private syncZoomHud(): void {
@@ -3297,7 +3427,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
       const t = this.zoomTarget();
       dist = Math.hypot(t.x - this.ballPos.x, t.z - this.ballPos.z);
     }
-    this.zoomHud.update(on, Math.max(1, this.zoomCam.step), dist);
+    this.zoomHud.update(on, Math.max(1, this.zoomCam.step), dist, on && this.zoomCam.lookOffCenter);
+    this.setZoomCursor(on ? (this.zoomDrag ? "grabbing" : "grab") : null);
   }
 
   /** What the scout looks at: the clicked aim point, else the flag. */
@@ -3350,6 +3481,15 @@ export class FantasyCourseMode implements GameMode, HqSource {
     }
     // the lens tilts up a touch as it rises, so the target stays where it was in the picture
     this.camCurrentLook.y += rise * 0.55;
+    // explorer free-look: turn the look round the eye (the horizon stays level); the same
+    // position, look point and lens go to Unreal HQ through hqFrame()
+    if (this.zoomCam.yaw !== 0 || this.zoomCam.pitch !== 0) {
+      const p = this.camera.position;
+      const l = rotateLook(p, this.camCurrentLook, this.zoomCam.yaw, this.zoomCam.pitch);
+      this.camCurrentLook.set(l.x, l.y, l.z);
+      this.camera.up.set(0, 1, 0);
+    }
+    if (this.zoomCam.engaged && this.zoomHud) this.syncZoomHud();
     const fov = zoomFovDeg(this.zoomBaseFov, z);
     if (Math.abs(this.camera.fov - fov) > 1e-4) {
       this.camera.fov = fov;
@@ -3785,6 +3925,11 @@ export class FantasyCourseMode implements GameMode, HqSource {
     releaseCourseLook(this.cfg.id);
     this.ctx.renderer?.domElement.removeEventListener("wheel", this.onFreeWheel);
     window.removeEventListener("keydown", this.onZoomKeyDown, true);
+    window.removeEventListener("keyup", this.onZoomKeyUp, true);
+    window.removeEventListener("blur", this.onZoomLookRelease);
+    document.removeEventListener("visibilitychange", this.onZoomLookRelease);
+    this.endZoomDrag();
+    this.setZoomCursor(null);
     window.removeEventListener("wheel", this.onZoomWheel, { capture: true } as EventListenerOptions);
     this.restoreZoomBase();
     this.zoomHud?.dispose();
