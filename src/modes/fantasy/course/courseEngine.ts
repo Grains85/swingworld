@@ -32,7 +32,7 @@ import { clearDayHaze, hazedVista, hazeForLook, heightForLook, mistyHole, turnsF
 import { createRealGolfBall, fitGolfBallToView } from "../../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../../types";
 import { FantasyFxSystem } from "../fantasyFx";
-import { CAMERA_VIEWS, FantasyHud, type BallAction, type CameraView, type FantasyWorldTheme, type RoundOptions, type ShotTelemetryData } from "../fantasyHud";
+import { type ShotOptionChoice, CAMERA_VIEWS, FantasyHud, type BallAction, type CameraView, type FantasyWorldTheme, type RoundOptions, type ShotTelemetryData } from "../fantasyHud";
 import { commentOnShot, getCommentaryMode, setCommentaryMode } from "./commentator";
 
 /** The index of the free view among the camera views. */
@@ -159,6 +159,29 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** Running hole flyover (key O): seconds elapsed, length, and how long the last frame has been held. */
   private flyover: { t: number; duration: number; hold: number } | null = null;
   private mulligansTaken = 0;
+  /**
+   * Shot Options / Slagval: the state right before the last shot of the hole, kept until the next
+   * shot, the next hole or a choice in the card, so any shot can be replayed or dropped afterwards.
+   */
+  private shotOptions: {
+    player: number;
+    hole: number;
+    pos: THREE.Vector3;
+    strokes: number;
+    bonus: number;
+    shotsTaken: number;
+    score: number;
+    aimHeading: number;
+    /** Where the shot left the ball (the drop spot after water / OB). */
+    resultPos: THREE.Vector3;
+    hazard: "water" | "ob" | null;
+    /** Water / OB: the standard drop is placed but its penalty waits for the player's choice. */
+    pending: boolean;
+    /** Multiplayer: the turn stayed with the player who found the hazard until they choose. */
+    turnHeld: boolean;
+  } | null = null;
+  /** The shot in flight found water or went out of bounds. */
+  private shotHazard: "water" | "ob" | null = null;
   private unsubDynamics: (() => void) | null = null;
   private readonly sunDirVec = new THREE.Vector3(0.58, 0.44, 0.44).normalize();
   private visualStyle: VisualStyle;
@@ -414,6 +437,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       // back to the list of courses, through the same door as the back key (it asks before a round is thrown away)
       onExitMenu: () => (this.ctx.leave ? this.ctx.leave() : this.ctx.enterWorld()),
       onMulligan: () => this.takeMulligan(),
+      onShotOption: (choice) => this.applyShotOption(choice),
       onRangeMode: cfg.id === "robot-golf" ? () => this.ctx.switchMode("train") : undefined,
       onSetVisualStyle: onlyLookOf(cfg.id) ? undefined : (style) => this.switchVisualStyle(style),
       onSetSeason: (season) => this.switchSeason(season),
@@ -748,6 +772,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.nextHoleTimer = 0;
     this.settleTimer = 0;
     this.clearTrail();
+    this.shotOptions = null;
+    this.shotHazard = null;
+    this.hud.setShotOptions(false);
 
     this.placeFindBoard();
     this.placeForwardMarkers();
@@ -1878,6 +1905,11 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   onShot(event: ShotEvent): void {
     if (this.inFlight || this.session.roundFinished) return;
+    // A ball in water / OB whose Shot Options card is still open takes the standard drop when the
+    // next shot is played, so the round never waits on the card.
+    this.settlePendingHazard(false);
+    this.shotOptions = null;
+    this.hud.setShotOptions(false);
     const lie = this.getActiveLie();
     if (lie.holed) {
       this.goToNextHole();
@@ -1905,6 +1937,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const lieFactor = prep.lieFactor;
     this.shotStartPos.copy(this.ballPos);
     this.shotStartSurface = currentSurf;
+    this.shotHazard = null;
     this.shotPutt = prep.putt;
     this.shotDropped = false;
     this.hud.hideCommentary();
@@ -1924,6 +1957,15 @@ export class FantasyCourseMode implements GameMode, HqSource {
         bonus: lie.bonusPoints,
         shotsTaken: activeNow.shotsTaken,
         score: activeNow.score,
+      };
+      this.shotOptions = {
+        ...this.mulligan,
+        pos: lie.pos.clone(),
+        aimHeading: this.aimHeading,
+        resultPos: lie.pos.clone(),
+        hazard: null,
+        pending: false,
+        turnHeld: false,
       };
     }
     this.shotBallSpeedMs = launch.ballSpeedMs;
@@ -2413,13 +2455,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
           // Water hazard splash + clean drop
           this.fx.waterPlume(this.ballPos.clone());
           this.ctx.audio.waterSkip();
-          const kids = this.kidsRules();
-          if (!kids) {
-            this.getActiveLie().strokes += 1;
-            this.hud.showCallout("Vattenhinder! Dropp +1 slag 🌊", "Water hazard! Drop +1 stroke 🌊");
-          } else {
-            this.hud.showCallout("Plask! Fri dropp på fairway 🌊", "Splash! Free drop on fairway 🌊");
-          }
+          // The penalty is not taken here: the Shot Options card opens and the player chooses
+          // (a free drop, a mulligan, or the standard drop with its penalty).
+          this.shotHazard = "water";
+          this.hud.showCallout("Vattenhinder! Välj i Slagval 🌊", "Water hazard! Choose in Shot Options 🌊");
           this.shotDropped = true;
           // Drop safely back on nearest fairway centerline before water (falling back to safeDropPos if centerline is water)
           const cl = this.field.closestOnCenterline(this.safeDropPos.x, this.safeDropPos.z);
@@ -2482,6 +2521,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
             distToPinAfterM: 0,
           });
           this.mulligan = null;
+          this.shotOptions = null;
         }
         this.handleHoled();
         this.renderRoundStats();
@@ -2501,7 +2541,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
       ) {
         this.ballPos.copy(this.safeDropPos);
         this.ballVel.set(0, 0, 0);
-        this.hud.showCallout("Utanför banan — droppar tillbaka!", "Out of bounds — dropping back!");
+        this.shotHazard = "ob";
+        this.hud.showCallout("Utanför banan! Välj i Slagval", "Out of bounds! Choose in Shot Options");
         this.shotDropped = true;
         this.finishShot();
         return;
@@ -2897,6 +2938,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         const putts = settledDistToPin <= 2.5 ? 1 : settledDistToPin <= 12 ? 2 : this.kidsRules() ? 2 : 3;
         for (let i = 0; i < putts; i++) this.roundStats.addPutt(this.session.activePlayerIndex);
         this.mulligan = null;
+        this.shotOptions = null;
         this.renderRoundStats();
         lie.strokes += putts;
         this.ballPos.set(gPinX, this.field.sampleHeight(gPinX, gPinZ) + 0.08, gPinZ);
@@ -2908,6 +2950,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (this.gimmeDistanceM > 0.2 && settledDistToPin <= this.gimmeDistanceM) {
       this.roundStats.addPutt(this.session.activePlayerIndex);
       this.mulligan = null;
+      this.shotOptions = null;
       this.renderRoundStats();
       lie.strokes += 1;
       this.ballPos.set(gPinX, this.field.sampleHeight(gPinX, gPinZ) + 0.08, gPinZ);
@@ -2919,7 +2962,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // Max stroke cap (par + 4 in Barn, par + 5 in Vuxen) so nobody ever gets stuck
     const maxStrokes = this.maxStrokes();
     if (lie.strokes >= maxStrokes) {
+      this.shotOptions = null;
       this.handleHoled();
+      this.renderRoundStats();
       return;
     }
 
@@ -2943,8 +2988,18 @@ export class FantasyCourseMode implements GameMode, HqSource {
       }
     }
 
+    // Water / OB: the player who hit chooses in the Shot Options card before the turn moves on
+    const hazard = this.shotHazard;
+    const holdTurn = hazard !== null && this.shotOptions !== null;
+    if (this.shotOptions) {
+      this.shotOptions.resultPos.copy(this.ballPos);
+      this.shotOptions.hazard = hazard;
+      this.shotOptions.pending = hazard !== null;
+      this.shotOptions.turnHeld = holdTurn && this.session.players.length > 1;
+    }
+
     // Rotate turn in multiplayer to next unfinished player
-    if (this.session.players.length > 1) {
+    if (this.session.players.length > 1 && !holdTurn) {
       for (let i = 0; i < this.session.players.length; i++) {
         advanceToNextPlayer(this.session);
         if (!this.getActiveLie().holed) break;
@@ -2955,6 +3010,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.syncBallToActivePlayer(false);
     this.hud.sync(this.session);
     this.renderRoundStats();
+    if (hazard && this.shotOptionsAvailable()) this.hud.openShotOptions(hazard);
   }
 
   /** Round statistics pill (fairways hit, greens in regulation, putts, longest drive) + mulligan. */
@@ -2970,6 +3026,148 @@ export class FantasyCourseMode implements GameMode, HqSource {
       Boolean(lie) &&
       !lie.holed;
     this.hud.setCanMulligan(canMulligan);
+    const so = this.shotOptions;
+    this.hud.setShotOptions(this.shotOptionsAvailable(), so?.pending ? so.hazard : null);
+  }
+
+  /** SLAGVAL shows once a shot has been played on this hole, the ball is at rest and nobody has holed out. */
+  private shotOptionsAvailable(): boolean {
+    const so = this.shotOptions;
+    if (!so || this.inFlight || this.session.roundFinished || !this.field) return false;
+    if (so.hole !== this.field.hole.holeNumber) return false;
+    const lie = this.playerLies[so.player];
+    return Boolean(lie) && !lie.holed && !this.playerLies.every((l) => l.holed);
+  }
+
+  /** The standard drop after water (penalty stroke, none on the family rules) or OB (back where it was played). */
+  private settlePendingHazard(releaseTurn: boolean): void {
+    const so = this.shotOptions;
+    if (!so || !so.pending) return;
+    so.pending = false;
+    const lie = this.playerLies[so.player];
+    if (lie && so.hazard === "water" && !this.kidsRules()) lie.strokes += 1;
+    this.hud.closeShotOptions();
+    if (lie && !lie.holed && lie.strokes >= this.maxStrokes()) {
+      so.turnHeld = false;
+      this.shotOptions = null;
+      this.ballPos.copy(lie.pos);
+      this.handleHoled();
+      this.renderRoundStats();
+      return;
+    }
+    if (releaseTurn) this.releaseHeldTurn();
+    this.hud.sync(this.session);
+  }
+
+  private releaseHeldTurn(): void {
+    const so = this.shotOptions;
+    if (!so || !so.turnHeld) return;
+    so.turnHeld = false;
+    if (this.session.players.length > 1) {
+      for (let i = 0; i < this.session.players.length; i++) {
+        advanceToNextPlayer(this.session);
+        if (!this.getActiveLie().holed) break;
+      }
+      this.hud.showTurnBanner(this.session);
+    }
+  }
+
+  /** Nearest fairway point of the centre line level with (x, z): searched out to both sides along the hole. */
+  private fairwayDropSpot(bx: number, bz: number): { x: number; z: number } | null {
+    const S = this.field.samples;
+    let near = 0;
+    let best = Infinity;
+    for (let i = 0; i < S.length; i++) {
+      const d = (S[i].x - bx) * (S[i].x - bx) + (S[i].z - bz) * (S[i].z - bz);
+      if (d < best) {
+        best = d;
+        near = i;
+      }
+    }
+    for (let d = 0; d < S.length; d++) {
+      for (const i of d === 0 ? [near] : [near - d, near + d]) {
+        if (i < 0 || i >= S.length) continue;
+        if (this.field.sampleSurface(S[i].x, S[i].z) === "fairway") return { x: S[i].x, z: S[i].z };
+      }
+    }
+    return null;
+  }
+
+  /** A choice in the Shot Options card. Every choice is counted from the state before the last shot. */
+  private applyShotOption(choice: ShotOptionChoice): void {
+    const so = this.shotOptions;
+    if (!so || !this.shotOptionsAvailable()) {
+      this.hud.closeShotOptions();
+      return;
+    }
+    if (choice === "continue") {
+      this.settlePendingHazard(true);
+      this.syncBallToActivePlayer(false);
+      this.hud.sync(this.session);
+      this.renderRoundStats();
+      return;
+    }
+    const lie = this.playerLies[so.player];
+    const player = this.session.players[so.player];
+    if (!lie || !player) return;
+    so.pending = false;
+    so.turnHeld = false;
+    // the player who played the shot takes the next one from wherever the choice puts the ball
+    this.session.activePlayerIndex = so.player;
+    let sv = "";
+    let en = "";
+    if (choice === "mulligan") {
+      lie.pos.copy(so.pos);
+      lie.strokes = so.strokes;
+      lie.bonusPoints = so.bonus;
+      player.shotsTaken = so.shotsTaken;
+      player.score = so.score;
+      this.roundStats.undoLast();
+      this.mulligansTaken++;
+      this.hud.setMulliganCount(this.mulligansTaken);
+      sv = "Mulligan: slå om utan plikt";
+      en = "Mulligan: re-hit, no penalty";
+    } else if (choice === "rehit-penalty") {
+      lie.pos.copy(so.pos);
+      lie.strokes = so.strokes + 2;
+      sv = "Slå om: slag och distans, +1 plikt";
+      en = "Re-hit: stroke and distance, +1 penalty";
+    } else {
+      const spot = this.fairwayDropSpot(so.resultPos.x, so.resultPos.z);
+      const pen = choice === "drop-penalty" ? 1 : 0;
+      lie.strokes = so.strokes + 1 + pen;
+      if (spot) {
+        lie.pos.set(spot.x, this.field.sampleHeight(spot.x, spot.z) + 0.16, spot.z);
+        sv = pen ? "Dropp på fairway: +1 plikt" : "Dropp på fairway: ingen plikt";
+        en = pen ? "Drop on fairway: +1 penalty" : "Drop on fairway: no penalty";
+      } else {
+        const tee = this.teeSpotFor(so.player);
+        lie.pos.set(tee.x, this.field.sampleHeight(tee.x, tee.z) + 0.16, tee.z);
+        sv = pen ? "Dropp på tee: +1 plikt" : "Dropp på tee: ingen plikt";
+        en = pen ? "Drop on the tee: +1 penalty" : "Drop on the tee: no penalty";
+      }
+    }
+    this.mulligan = null;
+    this.shotOptions = null;
+    this.hud.setShotOptions(false);
+    this.hqTracer.reset();
+    this.tracer.clear();
+    this.hud.hideShotTelemetry();
+    this.syncBallToActivePlayer(true);
+    if (choice === "mulligan" || choice === "rehit-penalty") {
+      this.aimHeading = so.aimHeading;
+      this.freeCam.ref = this.aimHeading;
+      this.syncAimChevrons();
+      this.updateAimLine();
+    }
+    this.hud.sync(this.session);
+    this.renderRoundStats();
+    this.hud.showCallout(sv, en);
+    // a penalty that reaches the stroke cap finishes the hole, as it would after a played shot
+    if (!lie.holed && lie.strokes >= this.maxStrokes()) {
+      this.handleHoled();
+      this.renderRoundStats();
+    }
   }
 
   /** Names and colours from Round Settings onto the players of this round. */
@@ -3096,6 +3294,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       lie.pos.set(x, this.field.sampleHeight(x, z) + 0.16, z);
       lie.strokes += penalty;
       this.mulligan = null;
+      this.shotOptions = null;
       this.hqTracer.reset();
       this.tracer.clear();
       this.hud.hideShotTelemetry();
@@ -3187,6 +3386,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.shotBonusPoints = 0;
       this.ballPos.copy(lie.pos);
       this.mulligan = null;
+      this.shotOptions = null;
       this.hud.hideShotTelemetry();
       this.handleHoled(false, true);
       this.renderRoundStats();
@@ -3208,6 +3408,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
     active.score = m.score;
     this.roundStats.undoLast();
     this.mulligan = null;
+    this.shotOptions = null;
+    this.hud.setShotOptions(false);
     this.mulligansTaken++;
     this.hud.setMulliganCount(this.mulligansTaken);
     this.hqTracer.reset();

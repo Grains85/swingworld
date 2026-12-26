@@ -96,6 +96,8 @@ export type FantasyHudCallbacks = {
   onRestart: () => void;
   onExitMenu: () => void;
   onMulligan?: () => void;
+  /** A choice in the Shot Options / Slagval card (after a shot, or when the ball found water / OB). */
+  onShotOption?: (choice: ShotOptionChoice) => void;
   onRangeMode?: () => void;
   onSetVisualStyle?: (style: VisualStyle) => void;
   onSetSeason?: (season: Season) => void;
@@ -133,6 +135,10 @@ export type RoundOptions = { wind: "calm" | "breeze" | "windy"; gimmeM: -1 | 0 |
 export type RoundOptionPatch = Partial<RoundOptions>;
 
 /** What the "Boll" section of the menu can do with the ball in play. */
+/** The choices of the GSPro-style Shot Options card. */
+export type ShotOptionChoice = "mulligan" | "drop-free" | "drop-penalty" | "rehit-penalty" | "continue";
+export type ShotOptionHazard = "water" | "ob" | null;
+
 export type BallAction = "mulligan" | "drop-side" | "drop-back" | "fairway" | "tee" | "pickup";
 
 const ASSIST_NAMES: Record<AssistLevel, [string, string]> = {
@@ -323,6 +329,34 @@ const BASE_CSS = [
   ".fg-btn.icon-sq{flex:0 0 32px;padding:7px 0;}",
 
   // ── 18-HOLE PICKER PANEL ──
+  // ── SHOT OPTIONS / SLAGVAL: pill beside the club box after a shot, and its card ──
+  ".fg-shotopt-pill{position:fixed;left:114px;bottom:124px;display:none;align-items:center;gap:8px;height:36px;padding:0 13px 0 11px;border-radius:3px;background:rgba(22,34,46,0.90);border:1px solid rgba(245,197,66,0.80);box-shadow:0 6px 20px rgba(0,0,0,0.42);color:#ffffff;font-family:inherit;font-size:12px;font-weight:800;letter-spacing:0.09em;cursor:pointer;pointer-events:auto;z-index:27;transition:background 120ms ease,border-color 120ms ease;}",
+  ".fg-shotopt-pill.show{display:flex;animation:fgShotOptIn 260ms ease-out;}",
+  ".fg-shotopt-pill:hover{background:rgba(30,64,96,0.95);border-color:#f5c542;}",
+  ".fg-shotopt-pill .fg-shotopt-ico{color:#f5c542;display:flex;}",
+  ".fg-shotopt-pill kbd{font:inherit;font-size:10px;letter-spacing:0;opacity:0.8;border:1px solid rgba(255,255,255,0.30);border-radius:3px;padding:1px 5px;}",
+  "@keyframes fgShotOptIn{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}",
+  ".fg-shotopt{position:fixed;left:114px;bottom:168px;display:none;flex-direction:column;gap:6px;width:min(352px,calc(100vw - 140px));padding:12px;border-radius:4px;background:rgba(16,27,38,0.96);border:1px solid rgba(255,255,255,0.18);box-shadow:0 18px 46px rgba(0,0,0,0.65);backdrop-filter:blur(14px);pointer-events:auto;z-index:32;font-family:'Segoe UI','Inter',system-ui,sans-serif;color:#ffffff;}",
+  ".fg-shotopt.open{display:flex;animation:fgShotOptIn 180ms ease-out;}",
+  ".fg-shotopt-head{display:flex;align-items:center;justify-content:space-between;padding:0 2px 6px;border-bottom:1px solid rgba(255,255,255,0.12);margin-bottom:2px;}",
+  ".fg-shotopt-title{font-size:13px;font-weight:800;letter-spacing:0.12em;color:#f5c542;}",
+  ".fg-shotopt-x{all:unset;cursor:pointer;font-size:18px;line-height:1;padding:0 4px;color:rgba(226,232,240,0.8);}",
+  ".fg-shotopt-x:hover{color:#ffffff;}",
+  ".fg-shotopt-note{font-size:12px;font-weight:700;line-height:1.35;padding:6px 9px;border-radius:3px;background:rgba(30,136,229,0.20);border-left:3px solid #38bdf8;color:#e0f2fe;}",
+  ".fg-shotopt-note.water{background:rgba(14,116,144,0.30);border-left-color:#22d3ee;}",
+  ".fg-shotopt-note.ob{background:rgba(180,83,9,0.28);border-left-color:#fbbf24;}",
+  ".fg-shotopt-btn{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:3px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.10);transition:background 110ms ease,border-color 110ms ease;}",
+  ".fg-shotopt-btn:hover,.fg-shotopt-btn:focus-visible{background:rgba(30,136,229,0.32);border-color:rgba(56,189,248,0.65);}",
+  ".fg-shotopt-txt{display:flex;flex-direction:column;gap:2px;min-width:0;}",
+  ".fg-shotopt-lbl{font-size:13.5px;font-weight:800;color:#ffffff;}",
+  ".fg-shotopt-sub{font-size:11px;font-weight:600;color:rgba(203,213,225,0.82);}",
+  ".fg-shotopt-tag{flex:none;font-size:10.5px;font-weight:800;letter-spacing:0.06em;padding:3px 7px;border-radius:3px;white-space:nowrap;}",
+  ".fg-shotopt-tag.free{background:rgba(34,197,94,0.22);color:#86efac;border:1px solid rgba(34,197,94,0.55);}",
+  ".fg-shotopt-tag.pen{background:rgba(239,68,68,0.20);color:#fca5a5;border:1px solid rgba(239,68,68,0.55);}",
+  ".fg-shotopt-btn.cont{justify-content:center;background:rgba(245,197,66,0.14);border-color:rgba(245,197,66,0.55);margin-top:2px;}",
+  ".fg-shotopt-btn.cont .fg-shotopt-lbl{color:#fde68a;letter-spacing:0.04em;}",
+  "@media(max-height:620px){.fg-shotopt{bottom:120px;left:114px;gap:4px;padding:9px;}.fg-shotopt-btn{padding:6px 9px;}}",
+
   ".fg-hole-panel{position:fixed;top:64px;left:12px;display:none;flex-direction:column;gap:8px;padding:10px;width:min(350px,calc(100vw - 24px));border-radius:2px;background:rgba(16,27,38,0.96);border:1px solid rgba(255,255,255,0.18);box-shadow:0 18px 44px rgba(0,0,0,0.62);pointer-events:auto;z-index:31;}",
   ".fg-hole-panel.open{display:flex;}",
   ".fg-hole-tabs{display:flex;gap:5px;}",
@@ -423,6 +457,12 @@ export class FantasyHud {
   private mulliganCount = 0;
   private tbQuickStyleBtn: HTMLButtonElement | null = null;
   private menuMulliganBtn: HTMLButtonElement | null = null;
+  private shotOptPill: HTMLButtonElement | null = null;
+  private shotOptPillLbl: HTMLSpanElement | null = null;
+  private shotOptCard: HTMLDivElement | null = null;
+  private shotOptAvailable = false;
+  private shotOptHazard: ShotOptionHazard = null;
+  private menuShotOptBtn: HTMLButtonElement | null = null;
   private resumeBtn: HTMLButtonElement | null = null;
   private restartBtn: HTMLButtonElement | null = null;
   private backBtn: HTMLButtonElement | null = null;
@@ -852,6 +892,23 @@ export class FantasyHud {
           else this.toggleScorecard();
           return;
         }
+        // U (or Backspace) opens / closes the Shot Options card once a shot has been played
+        if ((e.key === "u" || e.key === "U" || e.key === "Backspace") && !e.metaKey && !e.ctrlKey && !e.altKey && this.callbacks.onShotOption) {
+          const el = e.target as HTMLElement | null;
+          if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+          if (!this.shotOptAvailable && !this.isShotOptionsOpen()) return;
+          e.preventDefault();
+          // (Backspace otherwise restarts the round: see core/input.ts)
+          e.stopPropagation();
+          if (e.repeat) return;
+          this.toggleShotOptions();
+          return;
+        }
+        if (e.key === "Escape" && this.isShotOptionsOpen()) {
+          e.stopPropagation();
+          this.chooseShotOption("continue");
+          return;
+        }
         if (e.key === "Escape") {
           if (this.flyoverActive && this.callbacks.onFlyover) {
             this.callbacks.onFlyover();
@@ -955,6 +1012,15 @@ export class FantasyHud {
     menuMulliganBtn.style.display = "none";
     this.menuMulliganBtn = menuMulliganBtn;
     menuPanel.appendChild(menuMulliganBtn);
+
+    const menuShotOptBtn = makeMenuBtn(ICO_UNDO, L("Slagval (U)", "Shot Options (U)"), "", () => {
+      setMenuOpen(false);
+      this.openShotOptions();
+    });
+    menuShotOptBtn.style.display = "none";
+    menuShotOptBtn.dataset.fgShotOptionsMenu = "1";
+    this.menuShotOptBtn = menuShotOptBtn;
+    menuPanel.appendChild(menuShotOptBtn);
 
     const div1 = document.createElement("div");
     div1.className = "fg-menu-div";
@@ -1213,6 +1279,7 @@ export class FantasyHud {
     handTile.append(handValEl, handLblEl);
 
     bottomLeft.append(clubTile, handTile);
+    this.buildShotOptions(root);
     this.clubValEl = clubValEl;
     this.clubLblEl = clubLblEl;
     this.handValEl = handValEl;
@@ -1399,6 +1466,8 @@ export class FantasyHud {
     setLbl(this.resumeBtn, L("Fortsätt", "Resume"));
     setLbl(this.scorecardBtn, L("Scorekort", "Scorecard"));
     setLbl(this.menuMulliganBtn, L("Mulligan (Slå om)", "Mulligan"));
+    setLbl(this.menuShotOptBtn, L("Slagval (U)", "Shot Options (U)"));
+    this.renderShotOptionsText();
     setLbl(this.restartBtn, L("Börja om runda", "Restart Round"));
     setLbl(this.rangeModeBtn, L("Range-läge", "Driving Range"));
     setLbl(this.backBtn, L("Avsluta till meny", "Exit to Menu"));
@@ -1694,6 +1763,157 @@ export class FantasyHud {
     if (this.windDirEl) {
       this.windDirEl.textContent = calm ? "—" : compassDirection(wind.dirRad);
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Shot Options / Slagval (GSPro-style): after any shot, and when the ball finds water or OB
+  // ---------------------------------------------------------------------------
+
+  private buildShotOptions(root: HTMLElement): void {
+    const stop = (el: HTMLElement) => {
+      for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) el.addEventListener(ev, (e) => e.stopPropagation());
+    };
+    const pill = document.createElement("button");
+    pill.type = "button";
+    pill.className = "fg-shotopt-pill";
+    pill.dataset.fgShotOptions = "1";
+    const ico = document.createElement("span");
+    ico.className = "fg-shotopt-ico";
+    ico.innerHTML = ICO_UNDO;
+    const lbl = document.createElement("span");
+    this.shotOptPillLbl = lbl;
+    const key = document.createElement("kbd");
+    key.textContent = "U";
+    pill.append(ico, lbl, key);
+    stop(pill);
+    pill.onclick = (e) => {
+      e.stopPropagation();
+      pill.blur();
+      this.toggleShotOptions();
+    };
+    this.shotOptPill = pill;
+    root.appendChild(pill);
+
+    const card = document.createElement("div");
+    card.className = "fg-shotopt";
+    card.dataset.fgShotOptionsCard = "1";
+    card.setAttribute("role", "dialog");
+    stop(card);
+    this.shotOptCard = card;
+    root.appendChild(card);
+    this.renderShotOptionsText();
+  }
+
+  private renderShotOptionsText(): void {
+    if (this.shotOptPillLbl) this.shotOptPillLbl.textContent = L("SLAGVAL", "SHOT OPTIONS");
+    if (this.shotOptPill) this.shotOptPill.title = L("Slagval: slå om eller droppa (U)", "Shot options: re-hit or drop (U)");
+    const card = this.shotOptCard;
+    if (!card) return;
+    card.setAttribute("aria-label", L("Slagval", "Shot Options"));
+    card.replaceChildren();
+    const head = document.createElement("div");
+    head.className = "fg-shotopt-head";
+    const title = document.createElement("div");
+    title.className = "fg-shotopt-title";
+    title.textContent = L("SLAGVAL", "SHOT OPTIONS");
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "fg-shotopt-x";
+    x.textContent = "×";
+    x.title = L("Stäng", "Close");
+    x.onclick = (e) => {
+      e.stopPropagation();
+      this.chooseShotOption("continue");
+    };
+    head.append(title, x);
+    card.appendChild(head);
+    const hz = this.shotOptHazard;
+    if (hz) {
+      const note = document.createElement("div");
+      note.className = "fg-shotopt-note " + hz;
+      note.textContent =
+        hz === "water"
+          ? L("Bollen hamnade i vatten. Välj hur du vill fortsätta.", "The ball found water. Choose how to continue.")
+          : L("Bollen hamnade utanför banan. Välj hur du vill fortsätta.", "The ball went out of bounds. Choose how to continue.");
+      card.appendChild(note);
+    }
+    const opt = (choice: ShotOptionChoice, sv: string, en: string, subSv: string, subEn: string, pen: boolean | null, cls = "") => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "fg-shotopt-btn" + (cls ? " " + cls : "");
+      b.dataset.fgShotOption = choice;
+      const txt = document.createElement("span");
+      txt.className = "fg-shotopt-txt";
+      const l = document.createElement("span");
+      l.className = "fg-shotopt-lbl";
+      l.textContent = L(sv, en);
+      txt.appendChild(l);
+      if (subSv) {
+        const sub = document.createElement("span");
+        sub.className = "fg-shotopt-sub";
+        sub.textContent = L(subSv, subEn);
+        txt.appendChild(sub);
+      }
+      b.appendChild(txt);
+      if (pen !== null) {
+        const tag = document.createElement("span");
+        tag.className = "fg-shotopt-tag " + (pen ? "pen" : "free");
+        tag.textContent = pen ? L("+1 PLIKT", "+1 PENALTY") : L("0 PLIKT", "NO PENALTY");
+        b.appendChild(tag);
+      }
+      b.onclick = (e) => {
+        e.stopPropagation();
+        b.blur();
+        this.chooseShotOption(choice);
+      };
+      card.appendChild(b);
+    };
+    opt("mulligan", "Slå om — Mulligan", "Re-hit — Mulligan", "Bollen tillbaka där slaget slogs, slaget stryks", "Ball back where the shot was played, the stroke is taken away", false);
+    opt("drop-free", "Droppa på fairway", "Drop on fairway", "Närmaste spelbara fairway i höjd med bollen", "Nearest playable fairway level with the ball", false);
+    opt("drop-penalty", "Droppa på fairway", "Drop on fairway", "Närmaste spelbara fairway i höjd med bollen", "Nearest playable fairway level with the ball", true);
+    opt("rehit-penalty", "Slå om", "Re-hit", "Slag och distans: spela igen där slaget slogs", "Stroke and distance: play again from where the shot was played", true);
+    const contSv = hz ? "Fortsätt (vanligt dropp)" : "Fortsätt — spela bollen";
+    const contEn = hz ? "Continue (standard drop)" : "Continue — play as it lies";
+    opt("continue", contSv, contEn, "", "", null, "cont");
+  }
+
+  private chooseShotOption(choice: ShotOptionChoice): void {
+    this.closeShotOptions();
+    this.callbacks.onShotOption?.(choice);
+  }
+
+  isShotOptionsOpen(): boolean {
+    return Boolean(this.shotOptCard?.classList.contains("open"));
+  }
+
+  openShotOptions(hazard: ShotOptionHazard = this.shotOptHazard): void {
+    if (!this.shotOptAvailable || !this.shotOptCard) return;
+    if (hazard !== this.shotOptHazard) {
+      this.shotOptHazard = hazard;
+    }
+    this.renderShotOptionsText();
+    this.shotOptCard.classList.add("open");
+  }
+
+  closeShotOptions(): void {
+    this.shotOptCard?.classList.remove("open");
+  }
+
+  private toggleShotOptions(): void {
+    if (this.isShotOptionsOpen()) this.chooseShotOption("continue");
+    else this.openShotOptions();
+  }
+
+  /** Shows / hides the SLAGVAL pill (and the menu entry) after a shot on the current hole. */
+  setShotOptions(available: boolean, hazard: ShotOptionHazard = null): void {
+    this.shotOptAvailable = available;
+    if (!available) this.closeShotOptions();
+    if (hazard !== this.shotOptHazard || !available) {
+      this.shotOptHazard = available ? hazard : null;
+      this.renderShotOptionsText();
+    }
+    this.shotOptPill?.classList.toggle("show", available);
+    if (this.menuShotOptBtn) this.menuShotOptBtn.style.display = available ? "flex" : "none";
   }
 
   setCanMulligan(can: boolean): void {
