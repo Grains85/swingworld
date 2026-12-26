@@ -537,54 +537,55 @@ export class GolfMinimap {
         ctx.lineTo(pinP.px, pinP.py);
         ctx.stroke();
         ctx.setLineDash([]);
-        // Persistent clicked aim point: gold/cyan crosshair with the distance from the ball, kept
-        // until the next click or the next shot (aimTarget is cleared when a shot is struck).
+        // Persistent clicked aim point: refined premium-golf landing point (thin champagne ring +
+        // tiny warm-white centre dot) with the distance from the ball, kept until the next click
+        // or the next shot (aimTarget is cleared when a shot is struck).
         ctx.setLineDash([]);
         ctx.save();
-        ctx.strokeStyle = "rgba(0,0,0,0.55)";
-        ctx.lineWidth = 6;
+        // hairline dark halo so the thin ring reads on bright sand and dark trees alike
+        ctx.strokeStyle = "rgba(8,12,10,0.45)";
+        ctx.lineWidth = 3.4;
         ctx.beginPath();
-        ctx.arc(ap.px, ap.py, 11, 0, Math.PI * 2);
+        ctx.arc(ap.px, ap.py, 8.5, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = "rgba(255,210,63,0.38)";
-        ctx.strokeStyle = "#ffd23f";
-        ctx.lineWidth = 3.5;
+        ctx.fillStyle = "rgba(14,20,18,0.28)";
+        ctx.strokeStyle = "rgba(230,211,163,0.95)";
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(ap.px, ap.py, 11, 0, Math.PI * 2);
+        ctx.arc(ap.px, ap.py, 8.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.strokeStyle = "#22d3ee";
-        ctx.lineWidth = 3;
+        ctx.fillStyle = "#FAF8F2";
         ctx.beginPath();
-        ctx.moveTo(ap.px - 19, ap.py); ctx.lineTo(ap.px - 6, ap.py);
-        ctx.moveTo(ap.px + 6, ap.py); ctx.lineTo(ap.px + 19, ap.py);
-        ctx.moveTo(ap.px, ap.py - 19); ctx.lineTo(ap.px, ap.py - 6);
-        ctx.moveTo(ap.px, ap.py + 6); ctx.lineTo(ap.px, ap.py + 19);
-        ctx.stroke();
-        ctx.fillStyle = "#ffffff";
-        ctx.beginPath();
-        ctx.arc(ap.px, ap.py, 3, 0, Math.PI * 2);
+        ctx.arc(ap.px, ap.py, 2.4, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = "rgba(8,12,10,0.55)";
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
         ctx.restore();
 
         const dAim = Math.hypot(aimTarget.x - this.state.ballX, aimTarget.z - this.state.ballZ);
         const label = dAim < 40 ? dAim.toFixed(1).replace(".", L(",", ".")) + " m" : Math.round(dAim) + " m";
         ctx.save();
-        ctx.font = "800 24px 'Segoe UI', system-ui, sans-serif";
+        ctx.font = "600 19px 'Segoe UI', system-ui, sans-serif";
         const tw = ctx.measureText(label).width;
         const bw = tw + 18;
-        const bh = 32;
+        const bh = 28;
         // beside the marker, on the side away from the map edge and from the flag
         let lx = ap.px + 24;
         if (lx + bw > w - 6 || (pinP.px > ap.px && pinP.px < lx + bw && Math.abs(pinP.py - ap.py) < 26)) lx = ap.px - 24 - bw;
         lx = Math.max(6, Math.min(w - 6 - bw, lx));
         let ly = ap.py - bh * 0.5;
         ly = Math.max(40, Math.min(h - 6 - bh, ly));
-        ctx.fillStyle = "rgba(8,22,16,0.92)";
-        ctx.strokeStyle = "#ffd23f";
-        ctx.lineWidth = 2.5;
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,0.32)";
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 2;
+        ctx.fillStyle = "rgba(14,20,18,0.80)";
+        ctx.strokeStyle = "rgba(240,232,210,0.38)";
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        const rr = 8;
+        const rr = 7;
         ctx.moveTo(lx + rr, ly);
         ctx.arcTo(lx + bw, ly, lx + bw, ly + bh, rr);
         ctx.arcTo(lx + bw, ly + bh, lx, ly + bh, rr);
@@ -593,7 +594,8 @@ export class GolfMinimap {
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = "#ffffff";
+        ctx.restore();
+        ctx.fillStyle = "#FAF8F2";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
         ctx.fillText(label, lx + 9, ly + bh * 0.5 + 1);

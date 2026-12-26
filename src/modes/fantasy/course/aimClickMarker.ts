@@ -1,4 +1,5 @@
-// Temporary click-to-aim confirmation: a crisp reticle + distance pill projected onto the exact
+// Temporary click-to-aim confirmation: a refined premium-golf landing point (warm-white dot, thin
+// champagne ring, soft turf ripple) + frosted-glass distance badge projected onto the exact
 // spot on the course the player clicked. Drawn as an HTML overlay (pointer-events: none) so it shows
 // both in UNREAL HQ (where Three.js does not render) and in the Web 3D view.
 // Timing: pop-in ~0.12 s, hold crisp ~0.75 s, smooth fade-out ~0.45 s (about 1.3 s in all).
@@ -12,29 +13,29 @@ const STYLE_ID = "swingworld-aim-click-style";
 
 const CSS = [
   ".sw-aim-click{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:18;display:none;will-change:transform;}",
-  ".sw-aim-click .sw-ac-ring{position:absolute;left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:3px solid #34f5a0;box-shadow:0 0 0 2px rgba(6,20,14,0.55),inset 0 0 0 2px rgba(6,20,14,0.45),0 0 14px rgba(52,245,160,0.75);}",
-  ".sw-aim-click .sw-ac-ripple{position:absolute;left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:3px solid #ffd23f;box-shadow:0 0 10px rgba(255,210,63,0.7);}",
-  ".sw-aim-click .sw-ac-cross{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px 0 0 -32px;}",
-  ".sw-aim-click .sw-ac-cross i{position:absolute;background:#ffffff;box-shadow:0 0 0 1.5px rgba(6,20,14,0.6);border-radius:1px;}",
-  ".sw-aim-click .sw-ac-cross i.h{top:30.5px;height:3px;width:11px;}",
-  ".sw-aim-click .sw-ac-cross i.v{left:30.5px;width:3px;height:11px;}",
-  ".sw-aim-click .sw-ac-dot{position:absolute;left:0;top:0;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#ffd23f;box-shadow:0 0 0 2px rgba(6,20,14,0.7);}",
-  ".sw-aim-click .sw-ac-pill{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 32px));display:flex;flex-direction:column;align-items:center;padding:4px 12px 4px;border-radius:999px;background:rgba(8,22,16,0.92);border:2px solid #34f5a0;box-shadow:0 6px 18px rgba(0,0,0,0.5);font-family:'Segoe UI','Inter',system-ui,sans-serif;white-space:nowrap;}",
-  ".sw-aim-click.below .sw-ac-pill{transform:translate(-50%,32px);}",
-  ".sw-aim-click .sw-ac-dist{font-size:20px;font-weight:800;line-height:1.1;color:#ffffff;letter-spacing:-0.01em;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,0.6);}",
-  ".sw-aim-click .sw-ac-elev{font-size:12px;font-weight:700;line-height:1.15;color:#cbd5e1;font-variant-numeric:tabular-nums;}",
-  ".sw-aim-click .sw-ac-elev.up{color:#ffb347;}",
-  ".sw-aim-click .sw-ac-elev.down{color:#5eead4;}",
-  ".sw-aim-click .sw-ac-stem{position:absolute;left:-1px;top:-32px;width:2px;height:8px;background:#34f5a0;}",
-  ".sw-aim-click.below .sw-ac-stem{top:24px;}",
+  ".sw-aim-click .sw-ac-ring{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:1.4px solid rgba(230,211,163,0.95);box-shadow:0 0 0 0.75px rgba(10,14,12,0.42),inset 0 0 0 0.75px rgba(10,14,12,0.32);}",
+  ".sw-aim-click .sw-ac-ripple{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:1px solid rgba(248,246,240,0.9);box-shadow:0 0 0 0.5px rgba(10,14,12,0.22);}",
+  ".sw-aim-click .sw-ac-dot{position:absolute;left:0;top:0;width:5.5px;height:5.5px;margin:-2.75px 0 0 -2.75px;border-radius:50%;background:#FAF8F2;box-shadow:0 0 0 0.75px rgba(10,14,12,0.6),0 1px 2px rgba(0,0,0,0.35);}",
+  ".sw-aim-click .sw-ac-pill{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 21px));display:flex;flex-direction:column;align-items:center;padding:3px 10px 3px;border-radius:7px;background:rgba(14,20,18,0.78);border:1px solid rgba(240,232,210,0.35);-webkit-backdrop-filter:blur(10px) saturate(1.1);backdrop-filter:blur(10px) saturate(1.1);box-shadow:0 3px 10px rgba(0,0,0,0.32),inset 0 1px 0 rgba(255,255,255,0.06);font-family:'Segoe UI','Inter',system-ui,sans-serif;white-space:nowrap;}",
+  ".sw-aim-click.below .sw-ac-pill{transform:translate(-50%,21px);}",
+  ".sw-aim-click .sw-ac-dist{font-size:13.5px;font-weight:600;line-height:1.2;color:#FAF8F2;letter-spacing:0.01em;font-variant-numeric:tabular-nums;}",
+  ".sw-aim-click .sw-ac-elev{font-size:11px;font-weight:600;line-height:1.2;color:rgba(230,211,163,0.92);font-variant-numeric:tabular-nums;letter-spacing:0.01em;}",
+  ".sw-aim-click .sw-ac-elev.up{color:rgba(236,220,180,0.95);}",
+  ".sw-aim-click .sw-ac-elev.down{color:rgba(214,222,214,0.92);}",
+  ".sw-aim-click .sw-ac-stem{position:absolute;left:-0.5px;top:-21px;width:1px;height:9px;background:linear-gradient(to top,rgba(248,246,240,0.35),rgba(248,246,240,0.9));box-shadow:0 0 0 0.4px rgba(10,14,12,0.3);}",
+  ".sw-aim-click.below .sw-ac-stem{top:12px;background:linear-gradient(to bottom,rgba(248,246,240,0.35),rgba(248,246,240,0.9));}",
 ].join("\n");
 
 function ensureStyle(): void {
-  if (typeof document === "undefined" || document.getElementById(STYLE_ID)) return;
-  const s = document.createElement("style");
-  s.id = STYLE_ID;
-  s.textContent = CSS;
-  document.head.appendChild(s);
+  if (typeof document === "undefined") return;
+  let s = document.getElementById(STYLE_ID);
+  if (!s) {
+    s = document.createElement("style");
+    s.id = STYLE_ID;
+    document.head.appendChild(s);
+  }
+  // refresh in place so a hot reload / restart never keeps an older marker style
+  if (s.textContent !== CSS) s.textContent = CSS;
 }
 
 /** Distance text as the HUD writes it: one decimal under 40 m, whole metres otherwise. */
@@ -53,27 +54,29 @@ export function formatAimClickElevation(elevM: number, commaDecimal: boolean): {
   return { dir: r > 0 ? 1 : -1, text: (r > 0 ? "\u25b2 " : "\u25bc ") + (commaDecimal ? t.replace(".", ",") : t) + " m" };
 }
 
-/** Opacity / scale of the reticle at age t (seconds). Returns null once it has faded away. */
+/** Opacity / scale of the landing point at age t (seconds). Returns null once it has faded away. */
 export function aimClickPhase(t: number): { alpha: number; scale: number; ripple: number; rippleAlpha: number } | null {
   if (t < 0 || t >= AIM_CLICK_LIFE_S) return null;
   let alpha = 1;
   let scale = 1;
   if (t < AIM_CLICK_POP_S) {
+    // gentle ease-out settle, no arcade bounce
     const k = t / AIM_CLICK_POP_S;
     const e = 1 - Math.pow(1 - k, 3);
     alpha = e;
-    scale = 0.55 + 0.45 * e + 0.12 * Math.sin(k * Math.PI);
+    scale = 0.8 + 0.2 * e;
   }
   const fadeStart = AIM_CLICK_POP_S + AIM_CLICK_HOLD_S;
   if (t > fadeStart) {
     const k = (t - fadeStart) / AIM_CLICK_FADE_S;
     alpha = 1 - k * k * (3 - 2 * k);
-    scale = 1 + 0.18 * k;
+    scale = 1 + 0.05 * k;
   }
-  // ripple expands out of the ring during the pop and the first part of the hold
-  const rk = Math.min(1, t / 0.6);
-  const ripple = 0.6 + 1.3 * (1 - Math.pow(1 - rk, 2));
-  const rippleAlpha = rk >= 1 ? 0 : (1 - rk) * 0.95;
+  // soft turf ripple: expands smoothly (easeOutCubic) from the ring and fades over ~1.1 s
+  const rk = Math.min(1, t / 1.1);
+  const re = 1 - Math.pow(1 - rk, 3);
+  const ripple = 1 + 1.25 * re;
+  const rippleAlpha = rk >= 1 ? 0 : 0.6 * (1 - re);
   return { alpha, scale, ripple, rippleAlpha };
 }
 
@@ -106,15 +109,6 @@ export class AimClickMarker {
     ripple.className = "sw-ac-ripple";
     const ring = document.createElement("div");
     ring.className = "sw-ac-ring";
-    const cross = document.createElement("div");
-    cross.className = "sw-ac-cross";
-    for (const [cls, side] of [["h", "left:-3px"], ["h", "right:-3px"], ["v", "top:-3px"], ["v", "bottom:-3px"]] as const) {
-      const i = document.createElement("i");
-      i.className = cls;
-      const [prop, val] = side.split(":");
-      (i.style as unknown as Record<string, string>)[prop] = val;
-      cross.appendChild(i);
-    }
     const dot = document.createElement("div");
     dot.className = "sw-ac-dot";
     const stem = document.createElement("div");
@@ -126,7 +120,7 @@ export class AimClickMarker {
     const elevEl = document.createElement("div");
     elevEl.className = "sw-ac-elev";
     pill.append(distEl, elevEl);
-    root.append(ripple, ring, cross, dot, stem, pill);
+    root.append(ripple, ring, dot, stem, pill);
     document.body.appendChild(root);
     this.root = root;
     this.ring = ring;
@@ -160,7 +154,7 @@ export class AimClickMarker {
   }
 
   /**
-   * Place the reticle on its projected screen point for this frame.
+   * Place the landing point on its projected screen point for this frame.
    * `project` returns CSS pixels, or null when the point is behind the camera.
    */
   update(
