@@ -17,7 +17,7 @@ const HQ_COURSES: readonly string[] = ["autumn-ridge", "cliff-coast", "old-heath
 /** HQ has this long to come up (s): the first start compiles its shaders. */
 const START_LIMIT_S = 240;
 /** Keys HQ passes on to the game. */
-const KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Enter", "1", "2", "3", "4", "5", "a", "d", "r", "c", "m", "o", "g"]);
+const KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Enter", "1", "2", "3", "4", "5", "a", "d", "r", "c", "m", "o", "g", "v"]);
 
 /** True when Swingworld is running inside Unreal HQ's embedded Chromium (SWebBrowser). */
 export function isHqHost(): boolean {

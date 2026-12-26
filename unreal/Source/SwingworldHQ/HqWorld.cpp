@@ -2173,7 +2173,7 @@ void AHqWorld::ForwardKeys()
 	static const TPair<FKey, const TCHAR*> Keys[] = {
 		{ EKeys::Escape, TEXT("Escape") }, { EKeys::Left, TEXT("ArrowLeft") }, { EKeys::Right, TEXT("ArrowRight") }, { EKeys::Up, TEXT("ArrowUp") }, { EKeys::Down, TEXT("ArrowDown") },
 		{ EKeys::SpaceBar, TEXT(" ") }, { EKeys::Enter, TEXT("Enter") }, { EKeys::One, TEXT("1") }, { EKeys::Two, TEXT("2") }, { EKeys::Three, TEXT("3") }, { EKeys::Four, TEXT("4") },
-		{ EKeys::Five, TEXT("5") }, { EKeys::A, TEXT("a") }, { EKeys::D, TEXT("d") }, { EKeys::R, TEXT("r") }, { EKeys::C, TEXT("c") }, { EKeys::M, TEXT("m") }, { EKeys::O, TEXT("o") }, { EKeys::G, TEXT("g") },
+		{ EKeys::Five, TEXT("5") }, { EKeys::A, TEXT("a") }, { EKeys::D, TEXT("d") }, { EKeys::R, TEXT("r") }, { EKeys::C, TEXT("c") }, { EKeys::M, TEXT("m") }, { EKeys::O, TEXT("o") }, { EKeys::G, TEXT("g") }, { EKeys::V, TEXT("v") },
 	};
 	for (const TPair<FKey, const TCHAR*>& K : Keys)
 	{

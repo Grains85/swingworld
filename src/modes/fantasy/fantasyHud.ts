@@ -519,6 +519,7 @@ export class FantasyHud {
       b.setAttribute("aria-label", title);
       b.onclick = (e) => {
         e.stopPropagation();
+        b.blur();
         onClick();
       };
       return b;
@@ -734,25 +735,47 @@ export class FantasyHud {
           this.callbacks.onFlyover();
           return;
         }
+        if ((e.key === "v" || e.key === "V") && !e.metaKey && !e.ctrlKey && !e.altKey && this.callbacks.onCycleCamera) {
+          const el = e.target as HTMLElement | null;
+          if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+          e.stopPropagation();
+          if (e.repeat) return;
+          this.callbacks.onCycleCamera();
+          return;
+        }
+        if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !e.metaKey && !e.ctrlKey && !e.altKey && this.callbacks.onNudgeAim) {
+          const el = e.target as HTMLElement | null;
+          if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          this.callbacks.onNudgeAim(e.key === "ArrowLeft" ? -1 : 1);
+          return;
+        }
         if ((e.key === "g" || e.key === "G") && !e.metaKey && !e.ctrlKey && !e.altKey && this.callbacks.onToggleGreenGrid) {
           const el = e.target as HTMLElement | null;
           if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
-          this.callbacks.onToggleGreenGrid();
           e.stopPropagation();
+          if (e.repeat) return;
+          this.callbacks.onToggleGreenGrid();
           return;
         }
-        // For whoever is at the keyboard: M takes the last shot again (a mulligan), C shows the scorecard
-        if ((e.key === "m" || e.key === "M" || e.key === "c" || e.key === "C") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        // For whoever is at the keyboard: M takes a mulligan; C, S or Tab shows the scorecard
+        if ((e.key === "m" || e.key === "M" || e.key === "c" || e.key === "C" || e.key === "s" || e.key === "S" || e.key === "Tab") && !e.metaKey && !e.ctrlKey && !e.altKey) {
           const el = e.target as HTMLElement | null;
           if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+          if (e.key === "Tab") e.preventDefault();
+          e.stopPropagation();
+          if (e.repeat) return;
           if (e.key === "m" || e.key === "M") this.callbacks.onMulligan?.();
           else this.toggleScorecard();
-          e.stopPropagation();
           return;
         }
         if (e.key === "Escape") {
           if (this.flyoverActive && this.callbacks.onFlyover) {
             this.callbacks.onFlyover();
+            e.stopPropagation();
+          } else if (this.pgaScorecard?.isOpen()) {
+            this.pgaScorecard.close();
             e.stopPropagation();
           } else if (menuPanel.classList.contains("open") || this.holePanel?.classList.contains("open")) {
             setMenuOpen(false);
