@@ -95,96 +95,6 @@ function mallard(scene: T.Scene, id: number) {
   return { root, wings, id, delay: 0, dir: id % 2 ? -1 : 1 };
 }
 type Bird = ReturnType<typeof mallard>;
-// The retriever is in front of the flock, behind a fringe of meadow grass.
-/** The pond's own band: a frog in a straw hat on a lily pad. A hit makes him blow his horn, a miss puffs him up. */
-function frog(scene: T.Scene) {
-  const root = group(scene);
-  const green = 0x5fae3a,
-    light = 0xd9e88a,
-    brass = 0xf0b030;
-  oval(root, 0x3f8a3a, 0, -1.02, 0, 1.75, 0.13, 0.8);
-  oval(root, 0x6fb84e, 0, -0.95, 0.05, 1.6, 0.1, 0.72);
-  oval(root, 0xff9ac4, 1.28, -0.72, 0.3, 0.27, 0.22, 0.24);
-  oval(root, 0xfff0a8, 1.28, -0.6, 0.38, 0.13, 0.11, 0.12);
-  for (const s of [-1, 1]) {
-    oval(root, green, s * 0.62, -0.66, 0.1, 0.42, 0.36, 0.42);
-    oval(root, light, s * 0.78, -0.92, 0.42, 0.34, 0.09, 0.26);
-  }
-  const body = group(root);
-  oval(body, green, 0, -0.35, 0, 0.62, 0.6, 0.5);
-  oval(body, light, 0, -0.38, 0.22, 0.47, 0.5, 0.36);
-  oval(body, 0x2f6fc0, 0, 0.04, 0.42, 0.2, 0.11, 0.1);
-  const head = group(body, 0, 0.42, 0.1);
-  oval(head, green, 0, 0, 0, 0.74, 0.46, 0.52);
-  const throat = oval(head, light, 0, -0.17, 0.14, 0.6, 0.3, 0.43);
-  oval(head, 0x7a2f3a, 0, -0.06, 0.53, 0.32, 0.035, 0.05);
-  const lids = [-1, 1].map((s) => {
-    oval(head, green, s * 0.4, 0.36, 0.1, 0.25, 0.27, 0.24);
-    oval(head, white, s * 0.41, 0.38, 0.26, 0.17, 0.19, 0.12);
-    oval(head, dark, s * 0.4, 0.38, 0.36, 0.08, 0.11, 0.05);
-    return oval(head, green, s * 0.41, 0.5, 0.3, 0.2, 0.13, 0.14);
-  });
-  const hat = group(head, 0, 0.62, -0.02);
-  oval(hat, 0xf2d27a, 0, 0, 0, 0.72, 0.06, 0.5);
-  oval(hat, 0xf2d27a, 0, 0.16, 0, 0.4, 0.24, 0.34);
-  oval(hat, 0xd8433c, 0, 0.08, 0, 0.42, 0.07, 0.36);
-  const horn = group(body, 0.28, 0.24, 0.62);
-  const tube = new T.Mesh(new T.CylinderGeometry(0.06, 0.05, 0.85, 14), new T.MeshStandardMaterial({ color: brass, roughness: 0.25, metalness: 0.6 }));
-  tube.position.y = 0.42;
-  const bell = new T.Mesh(new T.CylinderGeometry(0.33, 0.06, 0.36, 24, 1, true), new T.MeshStandardMaterial({ color: brass, roughness: 0.25, metalness: 0.6, side: T.DoubleSide }));
-  bell.position.y = 0.98;
-  horn.add(tube, bell);
-  const arms = [-1, 1].map((s) => oval(body, green, s * 0.55, -0.12, 0.35, 0.15, 0.4, 0.16));
-  const notes = [0, 1, 2].map((i) => {
-    const n = group(scene);
-    oval(n, [0xffd23f, 0xff7ab0, 0x7fe0ff][i], 0, 0, 0, 0.17, 0.12, 0.1, true).rotation.z = 0.4;
-    oval(n, [0xffd23f, 0xff7ab0, 0x7fe0ff][i], 0.14, 0.27, 0, 0.028, 0.29, 0.03, true);
-    oval(n, [0xffd23f, 0xff7ab0, 0x7fe0ff][i], 0.24, 0.5, 0, 0.12, 0.05, 0.03, true).rotation.z = -0.5;
-    n.visible = false;
-    return n;
-  });
-  let clock = 0;
-  let since = 9;
-  let happy = false;
-  return {
-    reset() {
-      since = 9;
-    },
-    react(hit: boolean) {
-      since = 0;
-      happy = hit;
-    },
-    update(dt: number, width: number) {
-      clock += dt;
-      since += dt;
-      const on = Math.max(0, 1 - since / 2);
-      const play = happy ? on : 0;
-      const sulk = happy ? 0 : on;
-      const size = Math.min(0.92, width / 7.4);
-      root.scale.setScalar(size);
-      root.position.set(-width * 0.7, -2.95 + Math.sin(clock * 1.1) * 0.05, 6);
-      root.rotation.z = Math.sin(clock * 0.9) * 0.025;
-      body.position.y = Math.abs(Math.sin(since * 9)) * 0.14 * play;
-      const puff = 1 + 0.55 * sulk * (0.6 + 0.4 * Math.sin(since * 9)) + 0.05 * Math.sin(clock * 3);
-      throat.scale.set(0.6 * puff, 0.3 * puff, 0.43 * puff);
-      head.rotation.z = play * 0.12 * Math.sin(since * 9) - sulk * 0.12;
-      hat.position.y = 0.62 + play * Math.max(0, Math.sin(since * 4.5)) * 0.5;
-      const blink = clock % 3.4 < 0.13;
-      for (const lid of lids) lid.position.y = blink ? 0.4 : 0.57 - sulk * 0.1;
-      horn.rotation.z = -1.5 + play * 1.05;
-      horn.position.y = -0.2 + Math.min(1, play * 4) * 0.5;
-      arms[1].rotation.z = 0.3 + Math.min(1, play * 4) * 0.7;
-      arms[0].rotation.z = -0.3 - play * 0.5 * Math.abs(Math.sin(since * 9));
-      notes.forEach((n, i) => {
-        const t = since - 0.12 - i * 0.28;
-        n.visible = happy && t > 0 && t < 1.3;
-        n.position.set(root.position.x + (1.1 + t * 1.2 + i * 0.1) * size, root.position.y + (1.0 + t * 1.5) * size, 7);
-        n.rotation.z = Math.sin(t * 7) * 0.3;
-        n.scale.setScalar(size * (1.2 - t * 0.5));
-      });
-    },
-  };
-}
 function reticle(scene: T.Scene) {
   const g = group(scene);
   for (let i = 0; i < 4; i++) {
@@ -203,7 +113,6 @@ export class DuckPondMode implements GameMode {
   private ctx: ModeContext;
   private hud = document.createElement("div");
   private birds = Array.from({ length: 4 }, (_, i) => mallard(this.scene, i));
-  private frog = frog(this.scene);
   private missile = group(this.scene);
   private lock = reticle(this.scene);
   private trail = Array.from({ length: 22 }, (_, i) =>
@@ -270,7 +179,6 @@ export class DuckPondMode implements GameMode {
       this.streak =
       this.flash =
         0;
-    this.frog.reset();
     this.done = false;
     this.target = null;
     this.message = "";
@@ -361,7 +269,6 @@ export class DuckPondMode implements GameMode {
   }
   private impact() {
     const b = this.target;
-    this.frog.react(b !== null);
     if (b) {
       this.hits++;
       this.streak++;
@@ -401,7 +308,6 @@ export class DuckPondMode implements GameMode {
   }
   update(dt: number) {
     this.time += dt;
-    this.frog.update(dt, this.width);
     for (const b of this.birds) {
       const { root, id, dir } = b;
       if (b.delay > 0) {
