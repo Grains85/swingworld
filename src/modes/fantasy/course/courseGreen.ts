@@ -6,7 +6,7 @@
 // times as wide as the real fairway (courseFairway.ts) and the green left as it was: a very small
 // target at the end of a hundred metres of mown width. A green is now played at 1.45 times the
 // radius it was drawn with, a little over twice the area: 28 m across where it was 19, 48 on the
-// Old Course's double greens. The courses keep their order (Pebble Beach's are still the smallest).
+// old links' great greens. The courses keep their order (Klippkusten's are still the smallest).
 //
 // Sand and water stood where the real course has them, round a green that was smaller than the
 // real one and a kidney where the real one is its own shape: bunkers lay half on putting surfaces

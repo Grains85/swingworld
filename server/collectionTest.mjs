@@ -34,7 +34,7 @@ const { setRoundPlayer } = await import("../src/modes/fantasy/course/roundSetup.
   const modes = new Set(Object.values(GAMES).map((g) => g.mode).filter(Boolean));
   // Games that are played from the working tree but are not in the committed catalogue yet (their
   // catalogue entries are somebody's work in progress): a world may name them ahead of that.
-  for (const pending of ["hyper-rail", "duck-hunt", "garden-3d"]) modes.add(pending);
+  for (const pending of ["hyper-rail", "duck-pond", "garden-3d"]) modes.add(pending);
   const seen = new Map();
   assert.equal(COLLECTION_WORLDS.length, 6);
   assert.equal(new Set(COLLECTION_WORLDS.map((w) => w.id)).size, COLLECTION_WORLDS.length, "world ids are unique");

@@ -72,7 +72,7 @@ export function computeWindAccel(
 }
 
 /**
- * Computes GSPro / TrackMan "Plays Like" distance in meters,
+ * Computes the "plays like" distance in meters,
  * factoring in elevation change and headwind/tailwind component.
  */
 export function computePlaysLikeDistance(

@@ -1,71 +1,45 @@
-// Trädgårdsförsvar 3D: the zombies' hats and the eleven bosses, all modelled here. Everyone faces +z (the player).
+// The garden's cast, used by every game that plays in it: the sleepwalking zombies and their hats, the garden's
+// friends, the bombs and the eleven bosses. All of them are modelled here. Everyone faces +z (the player).
 import * as THREE from "three";
+import { castShadows, Kit, weld } from "../../shared/figureKit";
 import { createContactShadow } from "../../arena/proArenaAssets";
 import type { BossKind, HatKind } from "./levels";
 
-type Vec = readonly [number, number, number];
-
-/** Builds with shared materials: one of each colour and finish per figure. */
-class Kit {
-  private readonly made = new Map<string, THREE.Material>();
-
-  mat(color: number, rough = 0.6, metal = 0, glow = 0): THREE.Material {
-    const key = [color, rough, metal, glow].join();
-    let m = this.made.get(key);
-    if (!m) {
-      m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...(glow ? { emissive: color, emissiveIntensity: glow } : {}) });
-      this.made.set(key, m);
-    }
-    return m;
-  }
-
-  add(to: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, at: Vec = [0, 0, 0], scale: Vec | number = 1, turn: Vec = [0, 0, 0]): THREE.Mesh {
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(...at);
-    if (typeof scale === "number") mesh.scale.setScalar(scale);
-    else mesh.scale.set(...scale);
-    mesh.rotation.set(...turn);
-    to.add(mesh);
-    return mesh;
-  }
-
-  ball(to: THREE.Object3D, r: number, mat: THREE.Material, at: Vec, scale: Vec | number = 1, turn: Vec = [0, 0, 0]): THREE.Mesh {
-    return this.add(to, new THREE.SphereGeometry(r, 20, 14), mat, at, scale, turn);
-  }
-
-  tube(to: THREE.Object3D, top: number, bottom: number, h: number, mat: THREE.Material, at: Vec, turn: Vec = [0, 0, 0], sides = 18): THREE.Mesh {
-    return this.add(to, new THREE.CylinderGeometry(top, bottom, h, sides), mat, at, 1, turn);
-  }
-
-  box(to: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material, at: Vec, turn: Vec = [0, 0, 0]): THREE.Mesh {
-    return this.add(to, new THREE.BoxGeometry(w, h, d), mat, at, 1, turn);
-  }
-
-  /** Goggling eyes, one bigger than the other, under angry brows. */
-  eyes(to: THREE.Object3D, at: Vec, apart: number, r: number, brow = 0x2a3a1c, iris = 0x111111): void {
-    for (const s of [-1, 1]) {
-      const size = s < 0 ? r : r * 0.8;
-      this.ball(to, size, this.mat(0xffffff, 0.2), [at[0] + s * apart, at[1], at[2]]);
-      this.ball(to, size * 0.45, this.mat(iris, 0.3, 0, iris === 0x111111 ? 0 : 0.8), [at[0] + s * apart * 0.88, at[1] - size * 0.08, at[2] + size * 0.76]);
-      this.box(to, size * 2.1, size * 0.42, size * 0.7, this.mat(brow, 0.8), [at[0] + s * apart, at[1] + size * 1.02, at[2] + size * 0.35], [0, 0, s * 0.34]);
-    }
-  }
-
-  /** A wide grin with a few square teeth. */
-  grin(to: THREE.Object3D, at: Vec, w: number, h: number): void {
-    this.box(to, w, h, h * 0.5, this.mat(0x1a0d12, 0.8), at);
-    for (const [k, up] of [[-0.34, 1], [0.02, -1], [0.32, 1]]) this.box(to, w * 0.15, h * 0.46, h * 0.5, this.mat(0xfffbe8, 0.4), [at[0] + k * w, at[1] + up * h * 0.26, at[2] + h * 0.14]);
-  }
-}
+const SKIN = 0x9adcc2;
+const SKIN_DARK = 0x74bfa6;
 
 // ---------------------------------------------------------------------------------------------- hats
 
 /** A hat for an ordinary zombie; it sits on the head's top (y 0 = the crown's brim). */
-export function buildHat(kind: HatKind): THREE.Group {
+export function buildHat(kind: HatKind | "nightcap" | "flowerpot" | "birdhouse"): THREE.Group {
   const k = new Kit();
   const g = new THREE.Group();
   const disc = (r: number, h: number, m: THREE.Material, y = 0) => k.tube(g, r, r, h, m, [0, y, 0]);
   switch (kind) {
+    case "nightcap":
+      // the cap he went to bed in, its tip hanging over one ear
+      k.tube(g, 0.4, 0.42, 0.16, k.mat(0xfff4de, 1), [0, 0, 0]);
+      k.add(g, new THREE.ConeGeometry(0.38, 0.6, 16), k.mat(0x6a78d8, 0.95), [0.06, 0.34, 0], 1, [0, 0, -0.35]);
+      k.add(g, new THREE.ConeGeometry(0.2, 0.62, 12), k.mat(0x6a78d8, 0.95), [0.42, 0.42, 0], 1, [0, 0, -1.9]);
+      k.ball(g, 0.12, k.mat(0xfff4de, 1), [0.72, 0.28, 0]);
+      break;
+    case "flowerpot":
+      // a flowerpot, upside down, with the daisy still in it
+      k.tube(g, 0.26, 0.4, 0.5, k.mat(0xc8643a, 0.8), [0, 0.22, 0]);
+      k.tube(g, 0.45, 0.45, 0.15, k.mat(0xb4552e, 0.8), [0, -0.04, 0]);
+      k.tube(g, 0.03, 0.03, 0.4, k.mat(0x4a9c38), [0.03, 0.64, 0], [0, 0, -0.12], 6);
+      for (let i = 0; i < 7; i++) k.ball(g, 0.1, k.mat(0xffffff, 0.7), [0.06 + Math.cos((i / 7) * 6.28) * 0.15, 0.88 + Math.sin((i / 7) * 6.28) * 0.15, 0.02], [1, 1, 0.5]);
+      k.ball(g, 0.1, k.mat(0xffc928, 0.6), [0.06, 0.88, 0.06], [1, 1, 0.6]);
+      break;
+    case "birdhouse":
+      // a birdhouse, and somebody lives in it
+      k.box(g, 0.62, 0.52, 0.56, k.mat(0x4a90c8, 0.75), [0, 0.2, 0]);
+      for (const s of [-1, 1]) k.box(g, 0.58, 0.08, 0.76, k.mat(0xd8473f, 0.7), [s * 0.2, 0.6, 0], [0, 0, -s * 0.7]);
+      k.tube(g, 0.14, 0.14, 0.04, k.mat(0x2a1d14, 0.9), [0, 0.24, 0.29], [Math.PI / 2, 0, 0]);
+      k.ball(g, 0.1, k.mat(0xffd23f, 0.7), [0, 0.23, 0.31]);
+      k.add(g, new THREE.ConeGeometry(0.04, 0.1, 6), k.mat(0xff7a1a), [0, 0.22, 0.42], 1, [Math.PI / 2, 0, 0]);
+      k.tube(g, 0.02, 0.02, 0.2, k.mat(0x7a5632), [0, 0.06, 0.36], [Math.PI / 2, 0, 0], 6);
+      break;
     case "cap": {
       // a flat golf cap in checks
       k.ball(g, 0.42, k.mat(0xd8473f, 0.8), [0, 0.02, -0.02], [1.02, 0.5, 1.06]);
@@ -133,6 +107,204 @@ export function buildHat(kind: HatKind): THREE.Group {
       k.ball(g, 0.1, k.mat(0xffffff, 0.9), [0, 0.77, 0]);
       break;
   }
+  weld(g);
+  return g;
+}
+
+// ---------------------------------------------------------------------------------------------- zombies
+
+/**
+ * An ordinary zombie: a sleepwalker in striped pyjamas and fluffy slippers, arms straight out and eyes half shut.
+ * Its parts are named (head, hat, leftArm, rightArm) for whoever makes it walk. About 2.6 m tall.
+ */
+export function buildZombie(hat: Parameters<typeof buildHat>[0], pyjamas: number, variant = 0): THREE.Group {
+  const k = new Kit();
+  const g = new THREE.Group();
+  const cloth = k.mat(pyjamas, 0.85);
+  const stripe = k.mat(new THREE.Color(pyjamas).lerp(new THREE.Color(0xffffff), 0.68).getHex(), 0.85);
+  const skin = k.mat(SKIN, 0.6);
+  const dark = k.mat(SKIN_DARK, 0.65);
+  g.add(createContactShadow(0.74, 0.52));
+
+  // the slippers, and the pyjama legs that are a little too long
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) k.tube(g, 0.2 - i * 0.006, 0.205, 0.17, i % 2 ? stripe : cloth, [s * 0.22, 0.66 - i * 0.17, 0]);
+    k.ball(g, 0.2, k.mat(0xff9ab8, 1), [s * 0.22, 0.13, 0.1], [0.95, 0.65, 1.5]);
+    for (const e of [-1, 1]) k.ball(g, 0.06, k.mat(0xffc4d6, 1), [s * 0.22 + e * 0.08, 0.3, 0.16], [0.7, 1.9, 0.6]);
+  }
+  // a round tummy in stripes
+  const rings: [number, number, number][] = [[0.36, 0.42, 0.8], [0.42, 0.45, 0.97], [0.45, 0.45, 1.14], [0.45, 0.42, 1.31], [0.42, 0.35, 1.48], [0.35, 0.24, 1.65]];
+  rings.forEach(([low, high, y], i) => k.tube(g, high, low, 0.172, i % 2 ? stripe : cloth, [0, y, 0.02], [0, 0, 0], 20));
+  for (let i = 0; i < 3; i++) k.ball(g, 0.05, k.mat(0xfff6dc, 0.4), [0, 1.46 - i * 0.22, 0.46 - (i === 0 ? 0.03 : 0)], [1, 1, 0.6]);
+  k.add(g, new THREE.TorusGeometry(0.24, 0.07, 8, 18), stripe, [0, 1.74, 0.03], 1, [Math.PI / 2, 0, 0]);
+  weld(g);
+
+  for (const [name, s] of [["leftArm", -1], ["rightArm", 1]] as const) {
+    const arm = new THREE.Group();
+    arm.name = name;
+    arm.position.set(s * 0.44, 1.56, 0.05);
+    k.ball(arm, 0.15, cloth, [0, 0, 0]);
+    for (let i = 0; i < 4; i++) k.tube(arm, 0.125 + i * 0.012, 0.12 + i * 0.012, 0.17, i % 2 ? cloth : stripe, [0, 0, 0.14 + i * 0.165], [Math.PI / 2, 0, 0]);
+    k.ball(arm, 0.13, skin, [0, -0.02, 0.8], [1, 0.75, 1.2]);
+    for (const f of [-1, 0, 1]) k.ball(arm, 0.05, skin, [f * 0.08, -0.05, 0.94], [0.8, 0.8, 1.5]);
+    weld(arm);
+    g.add(arm);
+  }
+
+  const head = new THREE.Group();
+  head.name = "head";
+  head.position.set(0, 2.12, 0.06);
+  k.ball(head, 0.44, skin, [0, 0, 0], [1.08, 0.98, 0.98]);
+  for (const s of [-1, 1]) {
+    k.ball(head, 0.11, dark, [s * 0.47, -0.02, 0], [0.5, 1.1, 0.8]);
+    k.ball(head, 0.09, k.mat(0xff9f9a, 0.8), [s * 0.3, -0.14, 0.33], [1, 0.65, 0.4]);
+    // big sleepy eyes, the lids halfway down
+    k.ball(head, 0.15, k.mat(0xffffff, 0.2), [s * 0.17, 0.07, 0.35]);
+    k.ball(head, 0.065, k.mat(0x20182a, 0.2), [s * 0.15 + (variant % 2 ? 0.03 : 0), 0.02, 0.48]);
+    k.add(head, new THREE.SphereGeometry(0.162, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), dark, [s * 0.17, 0.085, 0.35], 1, [0.25, 0, s * (variant % 2 ? 0.12 : -0.1)]);
+  }
+  k.ball(head, 0.07, dark, [0, -0.06, 0.45], [1.1, 0.8, 0.8]);
+  k.ball(head, 0.13, k.mat(0x3a1f33, 0.8), [0.02, -0.24, 0.36], [1.1, variant % 2 ? 0.85 : 0.5, 0.5]); // yawning
+  k.box(head, 0.08, 0.07, 0.05, k.mat(0xfffbe8, 0.3), [0.0, -0.19, 0.43]);
+  weld(head);
+  const top = buildHat(hat);
+  top.name = "hat";
+  top.position.set(0.02, 0.3, 0);
+  top.rotation.z = variant % 2 ? -0.12 : 0.1;
+  head.add(top);
+  g.add(head);
+  castShadows(g);
+  return g;
+}
+
+
+// ---------------------------------------------------------------------------------------------- the garden's friends
+
+export type FriendKind = "sunflower" | "can" | "hedgehog";
+
+/** Those who hold the garden. `head`: the part that nods. They look at the player; the can's spout points the other way, down the lawn. */
+export function buildFriend(kind: FriendKind): { group: THREE.Group; head: THREE.Object3D } {
+  const k = new Kit();
+  const g = new THREE.Group();
+  const head = new THREE.Group();
+  g.add(createContactShadow(0.72, 0.45));
+  if (kind === "sunflower") {
+    // a cool one: sunglasses, a blue pot with white dots, and leaves on the hips
+    const green = k.mat(0x3fae3a, 0.5);
+    k.tube(g, 0.56, 0.4, 0.52, k.mat(0x3f7fd0, 0.35), [0, 0.26, 0], [0, 0, 0], 24);
+    k.add(g, new THREE.TorusGeometry(0.55, 0.07, 10, 26), k.mat(0x2f66b4, 0.35), [0, 0.5, 0], 1, [Math.PI / 2, 0, 0]);
+    for (let i = 0; i < 9; i++) k.ball(g, 0.055, k.mat(0xffffff, 0.4), [Math.cos(i * 0.7) * 0.5, 0.28 + (i % 2) * 0.1 - 0.05, Math.sin(i * 0.7) * 0.5]);
+    k.tube(g, 0.5, 0.5, 0.05, k.mat(0x4a2f1a, 1), [0, 0.5, 0]);
+    k.tube(g, 0.1, 0.13, 1.1, green, [0, 1.02, 0]);
+    for (const s of [-1, 1]) {
+      k.tube(g, 0.05, 0.06, 0.5, green, [s * 0.26, 1.06, 0.04], [0, 0, s * 0.9], 8);
+      k.ball(g, 0.22, green, [s * 0.46, 0.9, 0.1], [1.2, 0.3, 0.8], [0, 0, s * 0.7]);
+    }
+    head.position.set(0, 1.86, 0);
+    for (const [n, r, len, tone, z] of [[15, 0.74, 1.6, 0xffb21e, -0.06], [15, 0.62, 1.35, 0xffd84a, 0.03]] as const) {
+      for (let i = 0; i < n; i++) {
+        const a = ((i + (z > 0 ? 0.5 : 0)) / n) * Math.PI * 2;
+        k.ball(head, 0.2, k.mat(tone, 0.45), [Math.cos(a) * r, Math.sin(a) * r, z], [0.62, len, 0.3], [0, 0, a - Math.PI / 2]);
+      }
+    }
+    k.ball(head, 0.56, k.mat(0x8a4e22, 0.7), [0, 0, 0.02], [1, 1, 0.5]);
+    for (const s of [-1, 1]) {
+      k.ball(head, 0.2, k.mat(0x14161e, 0.08, 0.3), [s * 0.22, 0.12, 0.27], [1.05, 0.8, 0.35]);
+      k.ball(head, 0.05, k.mat(0xffffff, 0.2, 0, 0.5), [s * 0.22 - 0.07, 0.17, 0.345], [1.4, 0.6, 0.3], [0, 0, 0.6]);
+    }
+    k.box(head, 0.2, 0.05, 0.05, k.mat(0x14161e, 0.08, 0.3), [0, 0.17, 0.3]);
+    k.add(head, new THREE.TorusGeometry(0.2, 0.03, 8, 16, Math.PI), k.mat(0x3a1d0c), [0.03, -0.1, 0.27], 1, [0, 0, Math.PI + 0.15]);
+  } else if (kind === "can") {
+    // the watering can: enamel, a big smile, and flowers where the water goes in
+    const enamel = k.mat(0x2fb7a8, 0.25, 0.15);
+    const rim = k.mat(0xf6f1df, 0.4);
+    k.tube(g, 0.5, 0.58, 0.95, enamel, [0, 0.56, 0], [0, 0, 0], 28);
+    k.tube(g, 0.6, 0.6, 0.08, rim, [0, 0.08, 0], [0, 0, 0], 28);
+    k.tube(g, 0.52, 0.52, 0.08, rim, [0, 1.04, 0], [0, 0, 0], 28);
+    k.tube(g, 0.08, 0.15, 1.05, enamel, [0, 0.95, -0.82], [-0.85, 0, 0], 14);
+    k.tube(g, 0.26, 0.1, 0.24, rim, [0, 1.36, -1.24], [-0.85, 0, 0], 18);
+    k.add(g, new THREE.TorusGeometry(0.46, 0.06, 10, 22, Math.PI), rim, [0, 1.0, 0], 1, [0, 0, 0]);
+    for (const s of [-1, 1]) {
+      k.ball(g, 0.17, k.mat(0xffffff, 0.2), [s * 0.2, 0.78, 0.48]);
+      k.ball(g, 0.08, k.mat(0x1c2430, 0.2), [s * 0.18, 0.77, 0.63]);
+      k.ball(g, 0.08, k.mat(0xff9f9a, 0.7), [s * 0.37, 0.52, 0.42], [1, 0.65, 0.4]);
+      k.ball(g, 0.13, k.mat(0xf2a53a, 0.7), [s * 0.26, 0.05, 0.4], [1, 0.6, 1.5]);
+    }
+    k.add(g, new THREE.TorusGeometry(0.16, 0.03, 8, 16, Math.PI), k.mat(0x143a3a), [0, 0.56, 0.57], 1, [0, 0, Math.PI]);
+    head.position.set(0, 1.05, 0);
+    [[-0.22, 0.5, 0xff6a8a], [0.05, 0.66, 0xffd23f], [0.27, 0.46, 0xb084f0]].forEach(([x, h, c], n) => {
+      k.tube(head, 0.03, 0.035, h, k.mat(0x3fae3a), [x, h / 2, (n % 2) * 0.12 - 0.06], [0, 0, -x * 0.4], 6);
+      for (let i = 0; i < 6; i++) k.ball(head, 0.085, k.mat(c, 0.6), [x * 1.15 + Math.cos(i * 1.047) * 0.11, h + Math.sin(i * 1.047) * 0.11, (n % 2) * 0.12 - 0.04], [1, 1, 0.5]);
+      k.ball(head, 0.07, k.mat(0xfff2c0), [x * 1.15, h, (n % 2) * 0.12], [1, 1, 0.6]);
+    });
+  } else {
+    // the hedgehog, in an acorn helmet
+    const back = k.mat(0x6a4a34, 0.95);
+    const tip = k.mat(0xc9a57a, 0.9);
+    k.ball(g, 0.62, back, [0, 0.62, -0.08], [1, 0.95, 1.05]);
+    for (let i = 0; i < 46; i++) {
+      const up = 0.12 + ((i * 0.37) % 1) * 1.35;
+      const a = i * 2.39996;
+      const d = new THREE.Vector3(Math.cos(a) * Math.cos(up), Math.sin(up), Math.sin(a) * Math.cos(up));
+      if (d.z > 0.45 && d.y < 0.8) continue;
+      const spike = k.add(g, new THREE.ConeGeometry(0.075, 0.34, 6), i % 3 ? back : tip, [d.x * 0.7, 0.62 + d.y * 0.68, -0.08 + d.z * 0.72]);
+      spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+    }
+    head.position.set(0, 0.55, 0.36);
+    k.ball(head, 0.38, k.mat(0xf0cfa2, 0.8), [0, 0, 0], [1, 0.9, 0.9]);
+    k.add(head, new THREE.ConeGeometry(0.2, 0.42, 14), k.mat(0xf0cfa2, 0.8), [0, -0.05, 0.4], 1, [Math.PI / 2, 0, 0]);
+    k.ball(head, 0.085, k.mat(0x20161a, 0.2), [0, -0.05, 0.62]);
+    for (const s of [-1, 1]) {
+      k.ball(head, 0.09, k.mat(0x20161a, 0.1), [s * 0.16, 0.12, 0.29]);
+      k.ball(head, 0.03, k.mat(0xffffff, 0.2, 0, 0.6), [s * 0.14, 0.15, 0.37]);
+      k.ball(head, 0.1, k.mat(0xe0b080, 0.8), [s * 0.32, 0.2, -0.02]);
+      k.ball(g, 0.14, k.mat(0xe0b080, 0.8), [s * 0.28, 0.1, 0.36], [1, 0.7, 1.4]);
+    }
+    k.add(head, new THREE.SphereGeometry(0.33, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), k.mat(0x9a6a34, 0.8), [0, 0.2, -0.04], [1.05, 0.8, 1.05]);
+    k.tube(head, 0.03, 0.04, 0.16, k.mat(0x6a4526), [0, 0.52, -0.04], [0.2, 0, 0.2], 6);
+  }
+  weld(g);
+  weld(head);
+  g.add(head);
+  castShadows(g);
+  return { group: g, head };
+}
+
+// ---------------------------------------------------------------------------------------------- the bombs
+
+export type BombKind = "rocket" | "ice" | "tomato";
+export const BOMB_COLOR: Record<BombKind, number> = { rocket: 0xffa21e, ice: 0x45f0ff, tomato: 0xff4326 };
+
+/** What lies on the lawn waiting for a ball: a firework cake, an ice lolly or a giant tomato. Its middle is at 0. */
+export function buildBomb(kind: BombKind): THREE.Group {
+  const k = new Kit();
+  const g = new THREE.Group();
+  if (kind === "rocket") {
+    k.tube(g, 0.52, 0.52, 0.5, k.mat(0x3a4fc8, 0.5), [0, -0.42, 0], [0, 0, 0], 20);
+    k.tube(g, 0.54, 0.54, 0.12, k.mat(0xffd23f, 0.4, 0, 0.3), [0, -0.42, 0], [0, 0, 0], 20);
+    [[-0.24, 0.1, 0xff4f7a, 0.16], [0.26, 0.06, 0x38c8ff, -0.16], [0, -0.22, 0xffd23f, 0], [0.02, 0.24, 0x6be05a, 0]].forEach(([x, z, c, lean]) => {
+      k.tube(g, 0.13, 0.13, 0.62, k.mat(c, 0.4, 0, 0.25), [x, 0.12, z], [0, 0, lean]);
+      k.add(g, new THREE.ConeGeometry(0.19, 0.32, 14), k.mat(0xffffff, 0.4, 0, 0.3), [x - lean * 0.45, 0.58, z], 1, [0, 0, lean]);
+    });
+  } else if (kind === "ice") {
+    k.box(g, 0.74, 1.0, 0.32, k.mat(0x5ee6ff, 0.12, 0, 0.45), [0, 0.12, 0]);
+    k.tube(g, 0.37, 0.37, 0.32, k.mat(0x5ee6ff, 0.12, 0, 0.45), [0, 0.62, 0], [Math.PI / 2, 0, 0], 24);
+    k.box(g, 0.76, 0.28, 0.34, k.mat(0xff7ab8, 0.2, 0, 0.35), [0, -0.12, 0]);
+    k.box(g, 0.76, 0.24, 0.34, k.mat(0xffffff, 0.2, 0, 0.3), [0, 0.16, 0]);
+    k.box(g, 0.17, 0.55, 0.1, k.mat(0xe0b878, 0.8), [0, -0.62, 0]);
+    for (const [x, y] of [[-0.42, 0.75], [0.46, 0.2], [-0.44, -0.2]]) k.add(g, new THREE.OctahedronGeometry(0.12, 0), k.mat(0xe6fbff, 0.1, 0, 0.6), [x, y, 0.16]);
+  } else {
+    for (let i = 0; i < 6; i++) k.ball(g, 0.46, k.mat(0xf03a24, 0.18, 0, 0.18), [Math.cos(i * 1.047) * 0.2, 0, Math.sin(i * 1.047) * 0.2], [1, 1.08, 1]);
+    for (let i = 0; i < 6; i++) k.ball(g, 0.2, k.mat(0x3fae3a, 0.6), [Math.cos(i * 1.047) * 0.24, 0.44, Math.sin(i * 1.047) * 0.24], [1.3, 0.22, 0.5], [0, -i * 1.047, -0.3]);
+    k.tube(g, 0.05, 0.06, 0.26, k.mat(0x2d7a28), [0, 0.56, 0], [0, 0, 0.2], 8);
+    k.ball(g, 0.1, k.mat(0xfff0a0, 0.3, 0, 1.4), [-0.05, 0.74, 0]);
+    for (const s of [-1, 1]) {
+      k.ball(g, 0.13, k.mat(0xffffff, 0.2), [s * 0.2, 0.1, 0.56]);
+      k.ball(g, 0.06, k.mat(0x1c1418, 0.2), [s * 0.18, 0.09, 0.67]);
+    }
+  }
+  weld(g);
+  castShadows(g);
   return g;
 }
 
@@ -169,8 +341,6 @@ function model(root: THREE.Group, body: THREE.Group, radius: number, height: num
   };
 }
 
-const SKIN = 0x7fd257;
-const SKIN_DARK = 0x5ea83f;
 
 /** A big zombie from the feet up: the golf giant, the king, the emperor and the one on the mower are all him. */
 function giant(k: Kit, body: THREE.Group, coat: number, trousers: number): { head: THREE.Group; arms: [THREE.Group, THREE.Group]; legs: [THREE.Group, THREE.Group] } {
@@ -183,8 +353,7 @@ function giant(k: Kit, body: THREE.Group, coat: number, trousers: number): { hea
     return leg;
   }) as [THREE.Group, THREE.Group];
   k.ball(body, 1.12, k.mat(coat, 0.75), [0, 2.35, 0], [1.05, 1.08, 0.85]);
-  k.ball(body, 0.62, k.mat(0xf4eedd, 0.8), [0, 2.42, 0.5], [0.8, 1.3, 0.75]);
-  k.box(body, 0.3, 1.0, 0.1, k.mat(0xe23b3b, 0.5), [0.02, 2.3, 1.0], [0.1, 0, 0.08]);
+  for (let i = 0; i < 3; i++) k.ball(body, 0.12, k.mat(0xfff2d0, 0.4), [0, 2.95 - i * 0.42, 0.86 + (i === 1 ? 0.1 : 0)], [1, 1, 0.6]);
   const arms = [-1, 1].map((s) => {
     const arm = new THREE.Group();
     arm.position.set(s * 1.12, 2.95, 0.1);

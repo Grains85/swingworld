@@ -17,7 +17,7 @@ import * as THREE from "three";
 import { L } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
-import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
+import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { getParty } from "../../core/party";
 import { createBallState, GRAVITY, stepBall, type BallState } from "../../physics/golfBall";
 import { RANGE_GRAVITY, stepRangeBall } from "../../physics/rangeFlight";
@@ -28,7 +28,7 @@ import { AaaFxSystem, CameraShake } from "../shared/aaaVisuals";
 import { createGolfTee, createRealGolfBall, disposeObject3D, fitGolfBallToView } from "../shared/golfBallMesh";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import type { GameMode, ModeContext } from "../types";
-import { drawGsproBeaconCanvas } from "../fantasy/course/photorealTextures";
+import { drawPinBeaconCanvas } from "../fantasy/course/photorealTextures";
 import { REALISTIC_OVERLAY_LAYER, realisticOverlays } from "../fantasy/course/realistic/renderPipeline";
 import { RealisticSceneController } from "../fantasy/course/realistic/sceneController";
 import { realisticView } from "../fantasy/course/realistic/viewState";
@@ -101,7 +101,7 @@ export class TargetGameMode implements GameMode {
   private readonly tracer = new ShotTracer3D(0xffd23f);
   private readonly flown: THREE.Vector3[] = [];
   /** The camera's way with a shot, the same as on the courses: it stays and sees the ball struck, then goes after it. */
-  private readonly follow = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.course);
+  private readonly follow = new FollowTracker(FOLLOW_PRESETS.course);
   private shotHeading = 0;
   /** What is shown under the loading page (see warmUp): frames drawn so far, and when the woods were in. */
   private tour: { frame: number; grownAt: number } | null = null;
@@ -194,7 +194,7 @@ export class TargetGameMode implements GameMode {
   private writeSign(targetM: number): void {
     if (!this.sign || !this.signCanvas) return;
     const below = Math.round(-bullseyeGround(0, -targetM));
-    drawGsproBeaconCanvas(this.signCanvas, `${Math.round(targetM)}m`, -1, `${below}m`, "#ffd23f", false);
+    drawPinBeaconCanvas(this.signCanvas, `${Math.round(targetM)}m`, -1, `${below}m`, "#ffd23f", false);
     const map = this.sign.material.map;
     if (map) map.needsUpdate = true;
   }

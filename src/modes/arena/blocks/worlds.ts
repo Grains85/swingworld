@@ -80,7 +80,7 @@ export const BLOCK_COLORS: Record<number, number> = {
   [Block.PLANKS]: 0xb88848,
   [Block.COBBLE]: 0x7e808a,
   [Block.GOLD]: 0xf7c948,
-  [Block.TNT]: 0xd93829,
+  [Block.TNT]: 0xe27a28,
   [Block.SANDSTONE]: 0xdcb46e,
   [Block.ICE]: 0x7ed4f7,
   [Block.SNOW]: 0xeaf6ff,
@@ -455,27 +455,21 @@ export function createBlockMaterials(): BlockMaterialPalette {
       }
     }),
   );
+  // a powder crate: orange boards in an iron frame with a flame painted on
   const tntMap = track(
     pixelTexture((d, s) => {
+      const flame = ["...#....", "..##....", "..###.#.", ".####.##", ".#######", "##.##.##", "##....##", ".######."];
       for (let y = 0; y < s; y++) {
         for (let x = 0; x < s; x++) {
           const i = (y * s + x) * 4;
-          const band = y >= 5 && y <= 10;
-          const letter = band && y >= 6 && y <= 9 && (x % 4 === 1 || (y === 6 && x % 4 < 3));
-          if (letter) {
-            d[i] = 35;
-            d[i + 1] = 30;
-            d[i + 2] = 30;
-          } else if (band) {
-            d[i] = 242;
-            d[i + 1] = 238;
-            d[i + 2] = 230;
-          } else {
-            const stripe = x % 4 === 0 ? -18 : 0;
-            d[i] = 216 + stripe;
-            d[i + 1] = 48;
-            d[i + 2] = 36;
-          }
+          const u = Math.floor((x / s) * 16);
+          const v = Math.floor((y / s) * 16);
+          const rim = u === 0 || v === 0 || u === 15 || v === 15;
+          const lit = u >= 4 && u < 12 && v >= 4 && v < 12 && flame[v - 4][u - 4] === "#";
+          const c = rim ? [70, 62, 78] : lit ? [255, 224, 96] : v % 4 === 0 ? [176, 84, 24] : [226, 122, 40];
+          d[i] = c[0];
+          d[i + 1] = c[1];
+          d[i + 2] = c[2];
           d[i + 3] = 255;
         }
       }
@@ -619,7 +613,7 @@ export function createBlockMaterials(): BlockMaterialPalette {
     Block.GOLD,
     std(goldMap, { metalness: 0.9, roughness: 0.16, bumpMap: goldMap, bumpScale: 0.03, emissive: 0x6a4806, emissiveIntensity: 0.38 }),
   );
-  materials.set(Block.TNT, std(tntMap, { roughness: 0.74, emissive: 0x3b0b08, emissiveIntensity: 0.28 }));
+  materials.set(Block.TNT, std(tntMap, { roughness: 0.74, emissive: 0x3b1c08, emissiveIntensity: 0.28 }));
   materials.set(Block.SANDSTONE, std(sandstoneMap, { roughness: 0.86, bumpMap: sandstoneMap, bumpScale: 0.05 }));
   materials.set(
     Block.ICE,

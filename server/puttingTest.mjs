@@ -14,9 +14,9 @@ const F = await import("../src/physics/flight.ts");
 const P = await import("../src/modes/fantasy/course/puttingRead.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { AUTUMN_RIDGE_HOLES } = await import("../src/modes/fantasy/AutumnRidgeMode.ts");
-const { PEBBLE_BEACH_HOLES } = await import("../src/modes/fantasy/PebbleBeachMode.ts");
+const { CLIFF_COAST_HOLES } = await import("../src/modes/fantasy/CliffCoastMode.ts");
 const { MAGIC_GOLF_HOLES } = await import("../src/modes/fantasy/MagicGolfMode.ts");
-const { MINECRAFT_GOLF_HOLES } = await import("../src/modes/fantasy/MinecraftGolfMode.ts");
+const { BLOCK_VALLEY_HOLES } = await import("../src/modes/fantasy/BlockValleyMode.ts");
 
 const THREE = await import("three");
 const { PuttingGrid, planeMeshGround } = await import("../src/modes/fantasy/course/puttingGrid.ts");
@@ -81,9 +81,9 @@ const scratch = { h: 0, gu: 0, gv: 0, edge: 0, inside: true };
 
 for (const [id, holes] of [
   ["autumn-ridge", AUTUMN_RIDGE_HOLES],
-  ["pebble-beach", PEBBLE_BEACH_HOLES],
+  ["cliff-coast", CLIFF_COAST_HOLES],
   ["magic-golf", MAGIC_GOLF_HOLES],
-  ["minecraft-golf", MINECRAFT_GOLF_HOLES],
+  ["block-valley", BLOCK_VALLEY_HOLES],
 ]) {
   for (const idx of [0, 4, 8, 13, 17]) {
     const hole = holes[idx];

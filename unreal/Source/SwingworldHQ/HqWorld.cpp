@@ -867,8 +867,8 @@ void AHqWorld::BuildHole()
 	HoleNum = Hole.Number;
 	if (CourseName.IsEmpty())
 	{
-		if (Hole.Key.Contains(TEXT("pebble-beach"))) CourseName = TEXT("Pebble Beach");
-		else if (Hole.Key.Contains(TEXT("st-andrews"))) CourseName = TEXT("St Andrews");
+		if (Hole.Key.Contains(TEXT("cliff-coast"))) CourseName = TEXT("Klippkusten");
+		else if (Hole.Key.Contains(TEXT("old-heath"))) CourseName = TEXT("Gamla Heden");
 		else CourseName = bEnglish ? TEXT("Autumn Ridge") : TEXT("Höstparken");
 	}
 	if (SeasonName.IsEmpty()) SeasonName = Hole.bAutumn ? TEXT("autumn") : TEXT("summer");
@@ -2091,7 +2091,7 @@ void AHqWorld::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	{
 		Super::CalcCamera(DeltaTime, OutResult);
 	}
-	// GSPro-style lateral ball offset on a 4.0 m wide impact screen:
+	// simulator-style lateral ball offset on a 4.0 m wide impact screen:
 	// +cm right shifts the virtual optical center right by ndcX = +(cm / 100) / (4.0 * 0.5) = +cm / 200.
 	// In UE5, ProjectionMatrix.M[2][0] = -OffCenterProjectionOffset.X, so ndcX = -OffCenterProjectionOffset.X.
 	const float ClampedCm = FMath::Clamp(BallOffsetCm, -60.f, 60.f);

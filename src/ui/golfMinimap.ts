@@ -84,7 +84,7 @@ const BLOCK_KINDS: Record<number, string> = {
   [BlockType.Path]: "b-path",
   [BlockType.Void]: "b-void",
   [BlockType.RedSand]: "b-redsand",
-  [BlockType.Netherrack]: "b-netherrack",
+  [BlockType.EmberRock]: "b-ember-rock",
   [BlockType.Jungle]: "b-jungle",
 };
 
@@ -213,7 +213,7 @@ export class GolfMinimap {
       "b-path": [152, 128, 90],
       "b-void": [16, 20, 32],
       "b-redsand": [190, 104, 52],
-      "b-netherrack": [112, 42, 40],
+      "b-ember-rock": [112, 42, 40],
       "b-jungle": [44, 104, 48],
     };
     const heights = new Float32Array(W * H);
@@ -486,7 +486,7 @@ export class GolfMinimap {
     ctx.fillStyle = "#94a3b8";
     ctx.fillRect(tp.px - 8, tp.py - 5, 16, 10);
 
-    // Subtle GSPro distance dots along fairway (midpoint marker on Par 4 / Par 5)
+    // Subtle distance dots along fairway (midpoint marker on Par 4 / Par 5)
     if (this.state && this.field.samples.length >= 4 && hole.distanceM >= 260) {
       const midSample = this.field.samples[Math.floor(this.field.samples.length * 0.52)];
       if (midSample) {
@@ -554,7 +554,7 @@ export class GolfMinimap {
       }
       ctx.restore();
 
-      // Current golf ball dot (GSPro red marker dot on tee/fairway)
+      // Current golf ball dot (red marker dot on tee/fairway)
       ctx.fillStyle = "#ef4444";
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = 2.5;

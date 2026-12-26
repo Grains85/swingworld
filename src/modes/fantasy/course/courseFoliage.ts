@@ -18,17 +18,17 @@ const FALLBACK_CAST: Partial<Record<CourseThemeId, CourseFeatureSpec[]>> = {
     { kind: "horse-jump", x: 0, z: 0, width: 5.6, rot: 0.2 },
     { kind: "golden-apple", x: 0, z: 0, radius: 2.3 },
   ],
-  "pebble-beach": [
+  "cliff-coast": [
     { kind: "treasure", x: 0, z: 0, radius: 2.2 },
     { kind: "barrel", x: 0, z: 0, radius: 2.2 },
     { kind: "treasure", x: 0, z: 0, radius: 2.2 },
   ],
-  "st-andrews": [
+  "old-heath": [
     { kind: "mushroom", x: 0, z: 0, radius: 2.5, color: "#ef4444" },
     { kind: "treasure", x: 0, z: 0, radius: 2.2 },
     { kind: "rainbow", x: 0, z: 0, radius: 4 },
   ],
-  "galekin-minecraft": [
+  "block-kingdom": [
     { kind: "voxel-mob", x: 0, z: 0, radius: 2.2, color: "#4ade80" },
     { kind: "slime-pad", x: 0, z: 0, radius: 2.5 },
     { kind: "tnt-block", x: 0, z: 0, radius: 2.3 },
@@ -95,7 +95,7 @@ export function holeCharacters(field: CourseField): CourseFeatureSpec[] {
 import {
   buildAaaSignatureLandmark,
   buildExtendedCourseFeature,
-  buildPvzGardenProps,
+  buildGardenProps,
   buildVoxelTreesAndClouds,
 } from "./courseLandmarks";
 import {
@@ -159,7 +159,7 @@ type TreePlacement = {
 };
 
 /**
- * Builds GSPro-photorealistic instanced branching trees with alpha-cutout botanical
+ * Builds photorealistic instanced branching trees with alpha-cutout botanical
  * leaf-cluster cards, feathered coconut palms, dense 3D rough grass tufts & shoreline
  * reeds, distant landmarks, and sculpted interactive fantasy course features.
  */
@@ -270,8 +270,8 @@ export function buildCourseFoliage(
     buildSetPieceMeshes(group, field, setPieces, disposables, true);
     // Keep EVERY course's signature landmark, atmosphere, living world & interactive features in Realistic mode!
     const landmark =
-      theme === "galekin-minecraft"
-        ? (hole.signatureLandmark ?? "galekin-keep")
+      theme === "block-kingdom"
+        ? (hole.signatureLandmark ?? "royal-castle")
         : (hole.signatureLandmark ?? defaultLandmarkForTheme(theme, hole.holeNumber));
     buildAaaSignatureLandmark(group, field, landmark, disposables, updaters, true);
     if (theme === "magic-golf" || theme === "space-hop" || theme === "candy-land") {
@@ -365,8 +365,8 @@ export function buildCourseFoliage(
     buildInstancedOrganicCanopyTrees(group, canopies, theme, disposables);
     buildDrawnConifers(group, plan.trees.filter((t) => t.kind === "spruce"), disposables);
     buildDrawnBushes(group, plan.shrubs, disposables, drawnBushPalette(autumnCourse ? "autumn" : plan.profile.flora));
-    if (theme === "pvz-golf") buildPvzGardenProps(group, field, disposables);
-  } else if (isBlockStyle || theme === "minecraft-golf" || theme === "galekin-minecraft") {
+    if (theme === "zombie-garden") buildGardenProps(group, field, disposables);
+  } else if (isBlockStyle || theme === "block-valley" || theme === "block-kingdom") {
     // a Block World hole grows its own trees (blockWorld.ts); only the clouds come from here
     buildVoxelTreesAndClouds(group, field.block ? [] : treePositions, field, disposables, updaters);
   } else if (theme === "dino-safari" || theme === "pirate-island") {
@@ -382,13 +382,13 @@ export function buildCourseFoliage(
     buildGiantGardenFlora(group, treePositions, disposables);
   } else {
     buildInstancedOrganicCanopyTrees(group, treePositions, theme, disposables);
-    if (theme === "pvz-golf") {
-      buildPvzGardenProps(group, field, disposables);
+    if (theme === "zombie-garden") {
+      buildGardenProps(group, field, disposables);
     }
   }
 
   // -------------------------------------------------------------------------
-  // 2. Dense GSPro Rough Grass Tufts, Shoreline Reeds, Leafy Shrubs & Boulders
+  // 2. Dense Rough Grass Tufts, Shoreline Reeds, Leafy Shrubs & Boulders
   // -------------------------------------------------------------------------
   if (!isBlockStyle) {
     buildInstancedGroundDetails(group, field, rng, disposables);
@@ -398,10 +398,10 @@ export function buildCourseFoliage(
   // 3. Signature Distant Landmark (Castle, Volcano, Galleon, Lighthouse, Saturn, Alpine Peaks)
   // -------------------------------------------------------------------------
   const landmark =
-    theme === "galekin-minecraft"
-      ? (hole.signatureLandmark ?? "galekin-keep")
+    theme === "block-kingdom"
+      ? (hole.signatureLandmark ?? "royal-castle")
       : isBlockStyle
-        ? (hole.holeNumber % 3 === 0 ? "nether-portal" : "voxel-village")
+        ? (hole.holeNumber % 3 === 0 ? "star-gate" : "voxel-village")
         : (hole.signatureLandmark ?? defaultLandmarkForTheme(theme, hole.holeNumber));
   buildAaaSignatureLandmark(group, field, landmark, disposables, updaters);
 
@@ -447,14 +447,14 @@ function defaultLandmarkForTheme(theme: CourseThemeId, holeNumber: number): Sign
   if (theme === "dino-safari") return holeNumber % 4 === 0 ? "waterfall" : "volcano";
   if (theme === "pirate-island") return holeNumber % 2 === 0 ? "lighthouse" : "galleon";
   if (theme === "space-hop") return "saturn-dome";
-  if (theme === "minecraft-golf") return holeNumber % 3 === 0 ? "nether-portal" : "voxel-village";
-  if (theme === "galekin-minecraft") return "galekin-keep";
-  if (theme === "pvz-golf") return holeNumber % 3 === 0 ? "zomboss-mansion" : "crazy-dave-house";
+  if (theme === "block-valley") return holeNumber % 3 === 0 ? "star-gate" : "voxel-village";
+  if (theme === "block-kingdom") return "royal-castle";
+  if (theme === "zombie-garden") return holeNumber % 3 === 0 ? "haunted-mansion" : "garden-house";
   if (theme === "giant-garden") return (["garden-flowerpot", "garden-watering-can", "garden-gnome", "garden-wellies", "garden-birdbath"] as const)[holeNumber % 5];
   if (theme === "horse-golf") return holeNumber % 4 === 0 ? "windmill" : "swedish-stable";
   if (theme === "robot-golf") return "robot-factory";
-  if (theme === "st-andrews") return "st-andrews-clubhouse";
-  if (theme === "pebble-beach") return "pebble-lighthouse";
+  if (theme === "old-heath") return "heath-clubhouse";
+  if (theme === "cliff-coast") return "cliff-lighthouse";
   if (theme === "autumn-ridge") return "windmill";
   return "cream-peaks";
 }
@@ -867,7 +867,7 @@ function buildInstancedLunarPylonsAndSpires(
 }
 
 // ---------------------------------------------------------------------------
-// Dense GSPro Rough Grass Tufts, Shoreline Reeds, Leafy Shrubs & Boulders
+// Dense Rough Grass Tufts, Shoreline Reeds, Leafy Shrubs & Boulders
 // ---------------------------------------------------------------------------
 
 function buildCrossedCardGeometry(width: number, height: number): THREE.BufferGeometry {
@@ -972,7 +972,7 @@ function buildInstancedGroundDetails(
   const tufts: [number, number, number, number, number][] = [];
   const [teeX, teeZ] = hole.teePos;
 
-  // Extra dense foreground rough grass right around the tee box edges (like GSPro Image 2!)
+  // Extra dense foreground rough grass right around the tee box edges
   for (let i = 0; i < 620 && tufts.length < 240; i++) {
     const side = rng() < 0.5 ? -1 : 1;
     const localForward = -4 + rng() * 24;
@@ -1022,7 +1022,7 @@ function buildInstancedGroundDetails(
     parent.add(tuftInst);
   }
 
-  // 3. Tall Shoreline Reeds & Leafy Bank Bushes around Water Hazards (GSPro pond bank look!)
+  // 3. Tall Shoreline Reeds & Leafy Bank Bushes around Water Hazards
   if (theme !== "space-hop" && (hole.waterHazards.length > 0 || hole.coastal)) {
     const reedTex = getRoughGrassTuftTexture("reeds");
     const reedGeo = buildCrossedCardGeometry(1.35, 1.45);
@@ -1985,7 +1985,7 @@ function buildCourseFeature(
 
 
 // ---------------------------------------------------------------------------
-// Photorealistic GSPro Forest, Golden Fescue Rough & Rocky Shoreline Builder
+// Photorealistic Forest, Golden Fescue Rough & Rocky Shoreline Builder
 // ---------------------------------------------------------------------------
 
 function buildRealisticCourseFoliage(
@@ -2006,7 +2006,7 @@ function buildRealisticCourseFoliage(
   const plan = planTrees(field);
   const trees: TreePlacement[] = drawnPlacements(plan.trees, "canopy");
 
-  // Biome-specific flora for non-parkland courses (palms, lunar spires, candy lollipops, PvZ garden props)
+  // Biome-specific flora for non-parkland courses (palms, lunar spires, candy lollipops, garden props)
   const ground = getRealisticGroundData(field);
   if (foliageMode === "tropical-palms") {
     // (with the scanned ground the palms and the broadleaf between them are grown by populateRealisticForest)
@@ -2024,8 +2024,8 @@ function buildRealisticCourseFoliage(
     const blossoms = plan.trees.filter((t, i) => !t.veteran && i % 2 === 1);
     buildInstancedCandyLollipops(parent, drawnPlacements(lollipops, "lollipop"), disposables);
     buildInstancedOrganicCanopyTrees(parent, drawnPlacements(blossoms, "canopy"), theme, disposables);
-  } else if (theme === "pvz-golf") {
-    buildPvzGardenProps(parent, field, disposables);
+  } else if (theme === "zombie-garden") {
+    buildGardenProps(parent, field, disposables);
   }
 
   if (ground) {

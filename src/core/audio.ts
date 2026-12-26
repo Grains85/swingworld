@@ -1070,7 +1070,7 @@ export class GameAudio {
       reverb: 0.08,
     });
 
-    // 2. Razor-sharp supersonic initial blast crack (doubles great for Dust 2 AWP!)
+    // 2. Razor-sharp supersonic initial blast crack (doubles great for Ökenskytten!)
     this.playNoise(ctx, {
       buffer: "white",
       start: now,
@@ -1315,7 +1315,7 @@ export class GameAudio {
   }
 
   // ---------------------------------------------------------------------------
-  // Robot Train, Robot Field, Lost Temple & Zombie Train
+  // Robot Train, Robot Field, Kristallfronten & Zombie Train
   // ---------------------------------------------------------------------------
 
   robotImpact(kind: RobotImpactKind): void {

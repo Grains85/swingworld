@@ -2537,7 +2537,7 @@ export class BlockWorld {
       this.beginRangeLandmark("kvarn", L("Väderkvarnen", "Windmill"), 28, -56, 14);
       this.buildWindmill(28, -56, Block.COBBLE, Block.PLANKS);
       this.endRangeLandmark();
-      this.beginRangeLandmark("tnt-75", L("TNT-bunkern", "TNT Bunker"), -8, -68, 12);
+      this.beginRangeLandmark("tnt-75", L("Krutbunkern", "Powder Bunker"), -8, -68, 12);
       this.buildTntBunker(-8, -68, Block.COBBLE, Block.GOLD);
       this.endRangeLandmark();
       // Mid range (100–135 m): irons
@@ -2557,7 +2557,7 @@ export class BlockWorld {
       this.beginRangeLandmark("borg", L("Stora Borgen", "Grand Castle"), 0, -196, 22);
       this.buildCastle(0, -196, Block.COBBLE, Block.GOLD, Block.PLANKS);
       this.endRangeLandmark();
-      this.beginRangeLandmark("fort-230", L("TNT-fästningen", "TNT Fortress"), 18, -228, 16);
+      this.beginRangeLandmark("fort-230", L("Krutfästningen", "Powder Fortress"), 18, -228, 16);
       this.buildTntBunker(18, -228, Block.COBBLE, Block.GOLD);
       this.buildWatchtower(-18, -228, Block.COBBLE, Block.GOLD, 11);
       this.endRangeLandmark();
@@ -2572,7 +2572,7 @@ export class BlockWorld {
       this.beginRangeLandmark("tempel", L("Sfinx-templet", "Sphinx Temple"), 28, -56, 16);
       this.buildTemple(28, -56, Block.SANDSTONE, Block.GOLD);
       this.endRangeLandmark();
-      this.beginRangeLandmark("tnt-75", L("TNT-valvet", "TNT Vault"), -8, -68, 12);
+      this.beginRangeLandmark("tnt-75", L("Krutvalvet", "Powder Vault"), -8, -68, 12);
       this.buildTntBunker(-8, -68, Block.SANDSTONE, Block.GOLD);
       this.endRangeLandmark();
       this.beginRangeLandmark("obelisk-mid", L("Solobelisken", "Sun Obelisk"), 25, -96, 14);
@@ -2590,7 +2590,7 @@ export class BlockWorld {
       this.beginRangeLandmark("pyramid", L("Stora Pyramiden", "Great Pyramid"), 0, -196, 24);
       this.buildPyramid(0, -196, Block.SANDSTONE, Block.GOLD, 8);
       this.endRangeLandmark();
-      this.beginRangeLandmark("fort-230", L("Faraons TNT-mur", "Pharaoh TNT Wall"), 0, -228, 18);
+      this.beginRangeLandmark("fort-230", L("Faraons mur", "The Pharaoh's Wall"), 0, -228, 18);
       this.buildTntBunker(16, -228, Block.SANDSTONE, Block.GOLD);
       this.buildObelisk(-18, -228, Block.SANDSTONE, Block.GOLD, 11);
       this.endRangeLandmark();
@@ -2605,7 +2605,7 @@ export class BlockWorld {
       this.beginRangeLandmark("spira", L("Isspiran", "Ice Spire"), 28, -56, 14);
       this.buildWatchtower(28, -56, Block.ICE, Block.CRYSTAL, 11);
       this.endRangeLandmark();
-      this.beginRangeLandmark("tnt-75", L("Is-TNT-bunkern", "Ice TNT Bunker"), -8, -68, 12);
+      this.beginRangeLandmark("tnt-75", L("Isbunkern", "Ice Bunker"), -8, -68, 12);
       this.buildTntBunker(-8, -68, Block.ICE, Block.CRYSTAL);
       this.endRangeLandmark();
       this.beginRangeLandmark("spira-mid", L("Frosttornet", "Frost Tower"), 25, -96, 14);

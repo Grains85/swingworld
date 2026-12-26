@@ -19,7 +19,7 @@ const { planTrees } = await import("../src/modes/fantasy/course/treePlan.ts");
 
 // ---- the hole ----
 const sun = { x: 0.5, y: 0.6, z: 0.4 };
-for (const [file, name, id] of [["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES", "autumn-ridge"], ["PebbleBeachMode", "PEBBLE_BEACH_HOLES", "pebble-beach"], ["StAndrewsMode", "ST_ANDREWS_HOLES", "st-andrews"]]) {
+for (const [file, name, id] of [["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES", "autumn-ridge"], ["CliffCoastMode", "CLIFF_COAST_HOLES", "cliff-coast"], ["OldHeathMode", "OLD_HEATH_HOLES", "old-heath"]]) {
   const holes = (await import(`../src/modes/fantasy/${file}.ts`))[name];
   for (const hole of holes) {
     const field = new CourseField(hole, id);

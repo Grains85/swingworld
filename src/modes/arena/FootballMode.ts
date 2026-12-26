@@ -20,7 +20,7 @@ import { goalOrGroundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { arenaStrikeSpeed, strikeBlend } from "./strikeSpeed";
 import { BallTrail, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
-import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
+import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 
 type Phase = "ready" | "flight" | "resolve" | "results";
 export type PenaltyOutcome = "goal" | "save" | "post" | "miss";
@@ -53,7 +53,7 @@ export class FootballMode implements GameMode {
   private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(130);
   private readonly shake = new CameraShake();
-  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.football);
+  private readonly followTracker = new FollowTracker(FOLLOW_PRESETS.football);
   private readonly camLook = new THREE.Vector3(0, CAMERA_LOOK_Y, GOAL_Z);
   private readonly netRig = new GoalNetRig(GOAL_HALF_W * 2, GOAL_H, 1.45, 0xf8fbff);
   private stadium: StadiumHandle | null = null;

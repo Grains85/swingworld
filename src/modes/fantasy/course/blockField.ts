@@ -1,4 +1,4 @@
-// The Block World: the analytic side of the Minecraft-style courses.
+// The Block World: the analytic side of the two block courses.
 //
 // Outside the playing corridor (fairway, green, tee, bunkers, ponds) the ground of these courses is
 // made of square columns of whole blocks. This file decides how high every column is and what it is
@@ -35,13 +35,13 @@ export const BlockType = {
   Path: 9,
   Void: 10,
   RedSand: 11,
-  Netherrack: 12,
+  EmberRock: 12,
   Jungle: 13,
 } as const;
 export type BlockType = (typeof BlockType)[keyof typeof BlockType];
 
 export function isBlockTheme(theme: string): boolean {
-  return theme === "minecraft-golf" || theme === "galekin-minecraft";
+  return theme === "block-valley" || theme === "block-kingdom";
 }
 
 /**
@@ -50,7 +50,7 @@ export function isBlockTheme(theme: string): boolean {
  * the sea. Lengths, shapes, bunkers and greens are left exactly as they were.
  */
 export function withBlockWorld(holes: GolfHoleSpec[], theme: CourseThemeId): GolfHoleSpec[] {
-  const shift = theme === "galekin-minecraft" ? 3 : 0;
+  const shift = theme === "block-kingdom" ? 3 : 0;
   return holes.map((h, i) => {
     const biome = BIOME_ORDER[(i + shift) % BIOME_ORDER.length];
     const tower =
@@ -307,7 +307,7 @@ export class BlockField {
         const v = this.volcano!;
         const r = Math.hypot(x - v.x, z - v.z);
         h = g0 + ap * (n3 - 0.3) * 4 + smoothstep(20, 80, d) * n * 16;
-        type = d < 11 + n3 * 8 ? BlockType.Grass : n3 > 0.62 ? BlockType.Netherrack : BlockType.Basalt;
+        type = d < 11 + n3 * 8 ? BlockType.Grass : n3 > 0.62 ? BlockType.EmberRock : BlockType.Basalt;
         if (d > 16 && n2 > 0.64 && r > v.r * 0.95) {
           h = g0 - 2;
           type = BlockType.Lava;
@@ -324,7 +324,7 @@ export class BlockField {
           if (r < v.r) {
             const rim = 12;
             let ch = v.base + v.h * Math.pow(1 - Math.max(rim, r) / v.r, 0.82) + (n3 - 0.5) * 3;
-            let ct: BlockType = n3 > 0.66 ? BlockType.Netherrack : BlockType.Basalt;
+            let ct: BlockType = n3 > 0.66 ? BlockType.EmberRock : BlockType.Basalt;
             if (r < rim) {
               ch -= 5;
               ct = BlockType.Lava;

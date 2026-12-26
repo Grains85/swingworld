@@ -13,14 +13,14 @@ const COURSES = {
   "giant-garden": ["GiantGardenMode", "GIANT_GARDEN_HOLES"],
   "magic-golf": ["MagicGolfMode", "MAGIC_GOLF_HOLES"],
   "dino-safari": ["DinoSafariMode", "DINO_SAFARI_HOLES"],
-  "pvz-golf": ["PvzGolfMode", "PVZ_GOLF_HOLES"],
+  "zombie-garden": ["ZombieGardenMode", "ZOMBIE_GARDEN_HOLES"],
   "pirate-island": ["PirateIslandMode", "PIRATE_ISLAND_HOLES"],
   "space-hop": ["SpaceHopMode", "SPACE_HOP_HOLES"],
   "candy-land": ["CandyLandMode", "CANDY_LAND_HOLES"],
   "horse-golf": ["HorseGolfMode", "HORSE_GOLF_HOLES"],
   "robot-golf": ["RobotGolfMode", "ROBOT_GOLF_HOLES"],
-  "minecraft-golf": ["MinecraftGolfMode", "MINECRAFT_GOLF_HOLES"],
-  "galekin-minecraft": ["GalekinMinecraftMode", "GALEKIN_MINECRAFT_HOLES"],
+  "block-valley": ["BlockValleyMode", "BLOCK_VALLEY_HOLES"],
+  "block-kingdom": ["BlockKingdomMode", "BLOCK_KINGDOM_HOLES"],
 };
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { HOLE_SET_PIECES, placeSetPieces, teeRiseOf } = await import("../src/modes/fantasy/course/holeSetPieces.ts");

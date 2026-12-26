@@ -1,5 +1,5 @@
 // ============================================================================
-// Launch-monitor style shot analytics (Trackman / GSPro inspired).
+// Launch-monitor style shot analytics .
 // Pure functions only - no DOM, no three.js - so they run in the Node tests.
 // ============================================================================
 
@@ -186,7 +186,7 @@ export function shotsToCsv(shots: AnalyticsShot[], unit: DistanceUnit = "m"): st
 }
 
 // ---------------------------------------------------------------------------
-// Round statistics for course play (GSPro / tour style): fairways, greens, putts.
+// Round statistics for course play (as on tour): fairways, greens, putts.
 // ---------------------------------------------------------------------------
 
 export type RoundSurface = "tee" | "fairway" | "rough" | "bunker" | "green" | "fringe" | "water" | "cliff" | string;

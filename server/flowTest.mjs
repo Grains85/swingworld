@@ -187,7 +187,7 @@ async function menuPick(index) {
   flushTimers();
 }
 
-// 0. Root menu checks (GSPro 5-card Home screen)
+// 0. Root menu checks (5-card Home screen)
 assert.equal(game.navigator.view().groupId, "world");
 assert.equal(game.navigator.view().choices.length, 5);
 assert.equal(game.choice.left, "Golf");

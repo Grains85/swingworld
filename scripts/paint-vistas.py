@@ -25,14 +25,14 @@ import sys
 import cv2
 
 PHOTOGRAPHS = [
-    "autumn-ridge", "pebble-beach", "monterey", "pacific",
-    "st-andrews", "links-dunes", "links-fields", "horse-golf",
+    "autumn-ridge", "cliff-coast", "cypress-hills", "pacific",
+    "old-heath", "links-dunes", "links-fields", "horse-golf",
 ]
 
 # name: (from, to) as fractions of the picture's width
 FAR = {
     "autumn-ridge": (0.385, 0.735),  # the far shore and the hills, between the maples on either hand
-    "pebble-beach": (0.44, 0.79),    # the headlands and the surf, between the cypress and the near cliff
+    "cliff-coast": (0.44, 0.79),    # the headlands and the surf, between the cypress and the near cliff
 }
 
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", "assets", "vistas")

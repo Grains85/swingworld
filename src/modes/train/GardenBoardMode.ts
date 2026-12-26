@@ -1179,7 +1179,7 @@ export class GardenBoardMode implements GameMode {
     const b = this.board;
     this.ctx.showResults(
       true,
-      L("Trädgårdskriget: nivå ", "Garden Warfare: level ") + b.level + " · " + b.kills + L(" nedskjutna · ", " knocked out · ") + b.score + L(" poäng", " points"),
+      L("Trädgårdskriget: nivå ", "Garden Battle: level ") + b.level + " · " + b.kills + L(" nedskjutna · ", " knocked out · ") + b.score + L(" poäng", " points"),
     );
     this.ctx.setChoice({
       left: t("common.playAgain"),

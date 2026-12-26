@@ -14,8 +14,8 @@ const F = await import("../src/physics/flight.ts");
 const B = await import("../src/physics/golfBall.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { AUTUMN_RIDGE_HOLES } = await import("../src/modes/fantasy/AutumnRidgeMode.ts");
-const { PEBBLE_BEACH_HOLES } = await import("../src/modes/fantasy/PebbleBeachMode.ts");
-const { MINECRAFT_GOLF_HOLES } = await import("../src/modes/fantasy/MinecraftGolfMode.ts");
+const { CLIFF_COAST_HOLES } = await import("../src/modes/fantasy/CliffCoastMode.ts");
+const { BLOCK_VALLEY_HOLES } = await import("../src/modes/fantasy/BlockValleyMode.ts");
 
 const G = 9.81;
 const MPH = 0.44704, YD = 0.9144, RAD = Math.PI / 180;
@@ -230,7 +230,7 @@ assert.ok(across.x > 0.6, `a putt across a 2° slope breaks ${across.x.toFixed(2
 // ---------------------------------------------------------------------------
 let played = 0, rested = 0, wet = 0, longest = 0, deepest = 0;
 const n3 = { x: 0, y: 1, z: 0 };
-for (const [id, holes] of [["autumn-ridge", AUTUMN_RIDGE_HOLES], ["pebble-beach", PEBBLE_BEACH_HOLES], ["minecraft-golf", MINECRAFT_GOLF_HOLES]]) {
+for (const [id, holes] of [["autumn-ridge", AUTUMN_RIDGE_HOLES], ["cliff-coast", CLIFF_COAST_HOLES], ["block-valley", BLOCK_VALLEY_HOLES]]) {
   for (const hole of holes) {
     const field = new CourseField(hole, id);
     for (const [mph, launch, back, side, aim] of [[150, 12, 2800, 0, 0], [130, 14, 3200, 900, 0.06], [110, 22, 7000, -500, -0.08], [80, 28, 8000, 0, 0.2]]) {

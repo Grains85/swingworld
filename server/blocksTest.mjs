@@ -126,7 +126,7 @@ assert.equal(
   "Crater must persist after chunk unload and reload!",
 );
 
-// 4. GSPro-style click-to-aim & Shift+Click debug shot
+// 4. click-to-aim & Shift+Click debug shot
 mode.rebuild();
 const shiftHandled = mode.onCanvasPointer({ shiftKey: true, clientX: 640, clientY: 360 });
 assert.equal(shiftHandled, false, "Shift+Click must return false to allow debug shot");

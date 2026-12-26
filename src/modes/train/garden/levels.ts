@@ -45,7 +45,7 @@ export const LOOKS: readonly GardenLook[] = [
     sv: "Sommar", en: "Summer",
     sun: 0xfff1cc, sunPower: 1.72, sky: 0xdff5ff, ground: 0x458e34, skyPower: 1.15, ambient: 1, street: 0xffffff,
     veilTop: 0x4aa8f0, veilLow: 0xcfeaff, veil: 0, stars: 0,
-    cover: 0xffffff, coverAmount: 0, leaves: [0x5a8f3a, 0], weather: "none", hat: "cap", jackets: [0x6d4226, 0x43633c],
+    cover: 0xffffff, coverAmount: 0, leaves: [0x5a8f3a, 0], weather: "none", hat: "cap", jackets: [0x3f7fd0, 0xe0604a],
   },
   {
     sv: "Solnedgång", en: "Sunset",

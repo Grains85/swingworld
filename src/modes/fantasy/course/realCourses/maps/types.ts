@@ -4,10 +4,7 @@
  */
 export type RealCourseMap = {
   id: string;
-  /** The real course the layout comes from. */
-  real: string;
-  placeEn: string;
-  placeSv: string;
+  /** The map object the shapes were read from (OpenStreetMap). */
   osm: string;
   width: number;
   height: number;

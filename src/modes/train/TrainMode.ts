@@ -11,7 +11,7 @@ import { trajectory, trajectoryTo } from "./trajectory";
 import type { GameMode } from "../types";
 import { createAaaSceneHandle } from "../shared/aaaVisuals";
 import { TrainWorld, elements } from "./TrainWorld";
-import { GsproCamera } from "./gsproCamera";
+import { ShotCamera } from "./shotCamera";
 
 type Phase = "travel" | "wait" | "ready" | "shot" | "resolve" | "results";
 
@@ -38,7 +38,7 @@ export class TrainMode implements GameMode {
   private readonly composer: EffectComposer;
   private readonly aaa: ReturnType<typeof createAaaSceneHandle>;
   private readonly rendererRef: THREE.WebGLRenderer;
-  private readonly gsproCam = new GsproCamera({
+  private readonly shotCam = new ShotCamera({
     teeOffset: new THREE.Vector3(0, 2.05, 6.2),
     teeLookOffset: new THREE.Vector3(0, 0.95, -18),
     baseFov: 56,
@@ -144,7 +144,7 @@ export class TrainMode implements GameMode {
     this.soundCooldown = 0;
     this.hud.setHint("");
     this.audio.whoosh();
-    this.gsproCam.beginShot(
+    this.shotCam.beginShot(
       this.camera,
       this.world.energy.position,
       this.path,
@@ -205,7 +205,7 @@ export class TrainMode implements GameMode {
     this.hud.showResults(false);
     this.nextStation();
     this.camera.position.set(0, 4.2, 24);
-    this.gsproCam.snapToTee(this.camera, this.world.energy.position);
+    this.shotCam.snapToTee(this.camera, this.world.energy.position);
   }
 
   dispose(): void {
@@ -270,7 +270,7 @@ export class TrainMode implements GameMode {
       w.energy.visible = false;
       this.audio.explode();
       this.audio.tnt();
-      this.gsproCam.triggerImpact(0.62, 0.7);
+      this.shotCam.triggerImpact(0.62, 0.7);
     } else if (hits && this.soundCooldown <= 0) {
       this.audio.robotImpact(type.impact);
       this.soundCooldown = 0.24;
@@ -295,7 +295,7 @@ export class TrainMode implements GameMode {
     const ball = w.energy.position;
     if (this.phase === "shot") {
       const progress = this.duration > 0 ? this.timer / this.duration : 1;
-      this.gsproCam.updateFlight(
+      this.shotCam.updateFlight(
         this.camera,
         ball,
         this.path,
@@ -306,9 +306,9 @@ export class TrainMode implements GameMode {
     } else if (this.phase === "resolve" || this.phase === "results") {
       const pullback =
         this.phase === "resolve" ? 1 - Math.max(0, this.timer) / 1.65 : 1;
-      this.gsproCam.updateResolve(this.camera, ball, pullback, dt);
+      this.shotCam.updateResolve(this.camera, ball, pullback, dt);
     } else {
-      this.gsproCam.updateTee(
+      this.shotCam.updateTee(
         this.camera,
         ball,
         dt,

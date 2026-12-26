@@ -24,7 +24,7 @@ import {
   disposeObject3D,
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
-import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
+import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { BlocksHud } from "./blocks/blocksHud";
 import { MissionHud, powerName, type MissionView } from "./blocks/missionHud";
 import { ChallengeBook } from "./blocks/challengeBook";
@@ -216,7 +216,7 @@ export class BlocksMode implements GameMode {
   private readonly beaconGroup = new THREE.Group();
   private readonly beaconMat: THREE.MeshBasicMaterial;
 
-  // GSPro-style click-to-aim ground reticle & aim line
+  // click-to-aim ground reticle & aim line
   private readonly aimMarkerGroup = new THREE.Group();
   private readonly aimRingMat: THREE.MeshBasicMaterial;
   private readonly aimLine: THREE.Line;
@@ -243,7 +243,7 @@ export class BlocksMode implements GameMode {
   private readonly lookTarget = new THREE.Vector3();
   private readonly camGoal = new THREE.Vector3();
   private readonly readyCamGoal = new THREE.Vector3();
-  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.longRange);
+  private readonly followTracker = new FollowTracker(FOLLOW_PRESETS.longRange);
   private readonly shotTeeCamPos = new THREE.Vector3();
   private readonly chaseCamGoal = new THREE.Vector3();
   private readonly desiredLook = new THREE.Vector3();
@@ -403,7 +403,7 @@ export class BlocksMode implements GameMode {
     this.beaconGroup.add(beam, crown);
     this.beaconGroup.visible = false;
 
-    // GSPro-style aim marker (outer ring + inner dot + vertical target pin)
+    // aim marker (outer ring + inner dot + vertical target pin)
     this.aimRingMat = new THREE.MeshBasicMaterial({
       color: 0x4ef4ff,
       transparent: true,
@@ -703,7 +703,7 @@ export class BlocksMode implements GameMode {
     this.ctx.setHint(
       this.playMode === "open"
         ? L("Öppen värld · ", "Open world · ") + theme.name + L(" (1,4×1,4 km) · Klicka för att sikta!", " (1.4×1.4 km) · Click to aim!")
-        : "Range · " + theme.name + L(" uppbyggd! Klicka för att sikta på torn & TNT!", " built! Click to aim at towers & TNT!"),
+        : "Range · " + theme.name + L(" uppbyggd! Klicka för att sikta på torn & krutlådor!", " built! Click to aim at towers & powder crates!"),
     );
     this.startStage(true);
     this.syncHud();
@@ -1477,7 +1477,7 @@ export class BlocksMode implements GameMode {
     return best;
   }
 
-  /** GSPro-style click-to-aim: plain click aims without firing; Shift+click plays the ball to the spot (clickTarget). */
+  /** click-to-aim: plain click aims without firing; Shift+click plays the ball to the spot (clickTarget). */
   onCanvasPointer(event: PointerEvent): boolean {
     if (this.phase !== "ready") return true;
     if (event.shiftKey) return false; // Game.ts asks clickTarget and plays the shot
@@ -2525,7 +2525,7 @@ export class BlocksMode implements GameMode {
     } else if (this.shotTnt > 0) {
       this.audio.collapse();
       this.ctx.setHint(
-        L("TNT-KEDJEREAKTION! ", "TNT CHAIN REACTION! ") +
+        L("KEDJEREAKTION! ", "CHAIN REACTION! ") +
           this.shotSolids +
           L(" block sprängda", " blocks blasted") +
           (this.shotCollapsed > 6 ? " + " + this.shotCollapsed + L(" föll ihop!", " collapsed!") : "!"),
@@ -2541,7 +2541,7 @@ export class BlocksMode implements GameMode {
       this.audio.blockHit();
       this.ctx.setHint(L("Snygg träff! ", "Nice hit! ") + this.shotSolids + L(" block i kratern.", " blocks in the crater."));
     } else {
-      this.ctx.setHint(L("Klicka på en byggnad för att sikta – röd TNT ger kedjereaktion!", "Click a building to aim – red TNT triggers a chain reaction!"));
+      this.ctx.setHint(L("Klicka på en byggnad för att sikta – krutlådor ger kedjereaktion!", "Click a building to aim – powder crates trigger a chain reaction!"));
     }
   }
 

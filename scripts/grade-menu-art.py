@@ -17,9 +17,9 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public", 
 CARDS = {
     "world": "", "fantasy-golf": "adult", "pony-world": "adult", "sports": "", "robot-zombie": "", "blocks": "",
     "pony": "", "runt-hagen": "", "knattecupen": "", "hopptavling": "", "galopplopp": "", "guldapplejakt": "", "ponnyspa": "",
-    "football": "", "bandy": "", "hockey": "", "bowling": "", "dart": "", "bullseye": "", "duck-hunt": "", "bubble-shooter": "", "mini-golf": "",
+    "football": "", "bandy": "", "hockey": "", "bowling": "", "dart": "", "bullseye": "", "duck-pond": "", "bubble-shooter": "", "mini-golf": "",
     "boss-battle": "", "hyper-rail": "", "train": "", "robotfaltet": "", "zombietaget": "", "tradgardskriget": "", "garden-3d": "",
-    "lost-temple": "", "dust2-awp": "",
+    "crystal-front": "", "desert-marksman": "",
 }
 # sports and robots borrow the two sunset motifs from the cards: their own backdrops were grey and cold
 BACKDROPS = {

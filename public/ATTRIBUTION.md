@@ -1,3 +1,19 @@
+# Ursprung och licenser
+
+## Golfbanornas former (OpenStreetMap)
+
+Banornas grundformer bygger på kartdata:
+
+- **Källa:** © OpenStreetMaps bidragsgivare, https://www.openstreetmap.org/copyright
+- **Licens:** Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+- **Vad som är gjort med dem:** hålen är omnumrerade, de flesta spegelvända, böjda och omskalade, med egna bunkrar, tees, namn och omgivningar. Ingen bana föreställer en namngiven klubb, och ingen klubb har godkänt eller samarbetat kring spelet.
+- **Den bearbetade databasen** (`src/modes/fantasy/course/realCourses/` och `src/modes/fantasy/course/maps/`) lämnas vidare under samma ODbL 1.0. Den som får spelet får också de filerna i läsbar form.
+- **Höjder:** Copernicus DEM GLO-90 via Open-Meteo (https://open-meteo.com, CC BY 4.0). Innehåller ändrad Copernicus-information; © DLR e.V. 2010–2014 och © Airbus Defence and Space GmbH 2014–2018, tillhandahållen inom Copernicus av Europeiska unionen och ESA.
+
+## Andras varumärken
+
+GSPro, ProTee, TrackMan, Uneekor, SkyTrak, Foresight, Garmin, FlightScope, Full Swing, TruGolf, Square Golf och E6 Connect tillhör sina ägare. Namnen används bara för att tala om vad Swingworld går att koppla ihop med. Swingworld är inte knutet till eller godkänt av något av företagen.
+
 # Modellursprung
 
 ## Häst och vit häst
@@ -41,3 +57,7 @@ Ponnyhagens spelbara lager i `public/pony/` är nya illustrationer gjorda för S
 Närbilden vid matning och spelvyn före slaget använder de illustrerade ponnylagren, så att duken kan matcha referensbilderna. De befintliga Quaternius-hästarna finns kvar som 3D-reserv i `public/models/`. En 3D-artist behöver leverera en riggad ponny med rund mule, vit bläs, separata ögon, blinkningar, rörliga öron och käke, målad päls och hårkort om närbilden i 3D ska nå samma kvalitet som `design/matning.png`.
 
 Sol (models/sol.glb) bygger på Quaternius Horse ovan. Swingworlds egna ändringar omfattar form, färger, mule, ögon, man och svans. Skelett och animationsdata är bevarade. Se work/sol-game/build.py.
+
+## Bilderna på Kristallfronten, Ökenskytten, Trädgårdsförsvar 3D, Trädgårdskriget och Zombieträdgården
+
+Bilderna i `public/assets/menu/` för de spelen är skärmbilder ur Swingworld självt, med spelets egna figurer.

@@ -235,14 +235,14 @@ Servern svarar numera med `DistanceToTarget` i varje svar, skickar spelarmeddela
 - **Träd stoppar bollen** i utseendet Realistiskt. Stammen är solid och bollen studsar mot barken. Kronan släpper igenom bollen med en viss chans: för varje meter inne i lövverket kan den möta en gren och falla ner. Träden har samma höjd och kronbredd som de ritas med (ek, lönn, björk, gran). Samma slag slutar alltid på samma ställe. En spelare på familjeregler (hjälpnivå 3–5) flyger igenom träden. De tecknade utseendena och blockvärlden har inga trädkollisioner än.
 - **Specialbollar** vinns med varje nytt klistermärke och varje ny nivå, i tur och ordning: Raket, Fjäder, Laser, Stenstuds, Magnet, Spöke, Klister, Guld. En väska rymmer fem. Bollen spelas av sig själv på spelarens nästa fulla slag i en golfrunda (inte på eller vid green, inte närmare flaggan än 60 m).
 - **Tangenter i en golfrunda:** `M` tar om senaste slaget (mulligan), `C` visar scorekortet, `O` flyger över hålet, `G` visar eller döljer rutnätet på green.
-- **Puttläget** (som i GSPro) slås på av sig självt när bollen ligger på green eller greenkant. Kameran går ner bakom bollen, närmare för en kort putt och längre bak för en lång. Över greenen ligger ett rutnät med en linje per meter. Linjerna har lutningens färg (blek på plan mark, sedan gul, orange och röd där bollen knappt blir liggande), och längs linjerna rinner kulor nedför, fortare ju brantare det är. Rutan bredvid klubban visar puttens längd, hur många centimeter den går uppför eller nedför och vilken längd den spelas som på plan green. Hjälpnivå 2 och uppåt får också veta var man siktar (centimeter vänster eller höger om hålet), och på familjeregler (hjälpnivå 3–5) ritas puttens linje på greenen och siktet ställs in efter den. Pilarna flyttar siktet en halv grad i taget på green. En putt rullar med den fart den slogs med (alla andra slag har en lägsta fart på 5,5 m/s). På familjeregler får putten minst den fart som når hålet. Kameran Hög behåller sin vy uppifrån.
+- **Puttläget** slås på av sig självt när bollen ligger på green eller greenkant. Kameran går ner bakom bollen, närmare för en kort putt och längre bak för en lång. Över greenen ligger ett rutnät med en linje per meter. Linjerna har lutningens färg (blek på plan mark, sedan gul, orange och röd där bollen knappt blir liggande), och längs linjerna rinner kulor nedför, fortare ju brantare det är. Rutan bredvid klubban visar puttens längd, hur många centimeter den går uppför eller nedför och vilken längd den spelas som på plan green. Hjälpnivå 2 och uppåt får också veta var man siktar (centimeter vänster eller höger om hålet), och på familjeregler (hjälpnivå 3–5) ritas puttens linje på greenen och siktet ställs in efter den. Pilarna flyttar siktet en halv grad i taget på green. En putt rullar med den fart den slogs med (alla andra slag har en lägsta fart på 5,5 m/s). På familjeregler får putten minst den fart som når hålet. Kameran Hög behåller sin vy uppifrån.
 - Trädmodellen och specialbollarna följer Sim Clash (MIT), `lib/tree-obstacles.js` och `docs/arcade.md`.
 
 Test: `npm run test:players` (sparade spelare, röst, specialbollar, träd) och `node server/puttingTest.mjs` (greenens uppmätning och puttläsningen mot spelets egen rullfysik; ingår i `npm run test:physics`).
 
 ## 16. Grafik: Default eller HQ (Unreal)
 
-På Höstparken, Pebble Beach och St Andrews väljer du **Grafik** i Rundinställningar: `Default` (three.js) eller `HQ`, där banan ritas av ett Unreal-program på samma dator. Spelet, bollen och poängen är desamma. Saknas HQ, eller stängs det, ritar Default.
+På Höstparken, Klippkusten och Gamla Heden väljer du **Grafik** i Rundinställningar: `Default` (three.js) eller `HQ`, där banan ritas av ett Unreal-program på samma dator. Spelet, bollen och poängen är desamma. Saknas HQ, eller stängs det, ritar Default.
 
 HQ installeras med `npm run hq:setup` när Unreal Engine 5.9 finns på datorn. Mer i [unreal/README.md](unreal/README.md). Test: `npm run test:hq`.
 
@@ -257,3 +257,7 @@ Spelet rullar hela tiden: ingen fråga, ingen paus. Nya zombier klättrar upp ur
 - Nivåplanen står i `src/modes/train/garden/levels.ts`, figurerna i `cast.ts`, himmel, väder och fyrverkeri i `sky.ts`.
 
 Test: `npm run test:garden` (spelar hela vägen från nivå 1 till 99 och omstarten).
+
+## Publicera utan historik
+
+Gamla namn och bilder finns kvar i git-historiken. `sh scripts/clean-export.sh ../swingworld-public` gör en ren kopia i ett nytt förråd med en enda commit; det är den som ska läggas ut. Källor och licenser står i `public/ATTRIBUTION.md`.

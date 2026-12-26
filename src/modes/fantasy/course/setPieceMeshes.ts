@@ -66,9 +66,9 @@ const TINTS: Partial<Record<PillarLook, number[]>> = {
   container: [0xc2452d, 0x2f6fb5, 0x3b8f5a, 0xd6a52c, 0x7a4fb0],
 };
 /** Kinds that stand square to the hole (their face across it). */
-const SQUARE: ReadonlySet<PillarLook> = new Set<PillarLook>(["board", "wafer", "monolith", "container", "girder", "obsidian", "quartz", "tnt", "mast"]);
+const SQUARE: ReadonlySet<PillarLook> = new Set<PillarLook>(["board", "wafer", "monolith", "container", "girder", "runestone", "quartz", "tnt", "mast"]);
 /** Kinds drawn faceted. */
-const FACETED: ReadonlySet<PillarLook> = new Set<PillarLook>(["anthill", "pencil", "termite", "crystal", "monolith", "obsidian", "quartz", "tnt", "girder", "container", "wafer"]);
+const FACETED: ReadonlySet<PillarLook> = new Set<PillarLook>(["anthill", "pencil", "termite", "crystal", "monolith", "runestone", "quartz", "tnt", "girder", "container", "wafer"]);
 
 const stripes = (n: number, lo = 0.78, hi = 1.08) => (x: number, _y: number, z: number): number => {
   const a = Math.atan2(z, x);
@@ -202,12 +202,12 @@ function unitShape(look: PillarLook): THREE.BufferGeometry {
       return paint(pole(1, 1, 16, 9), 0xffffff, (_x, y) => (Math.abs(y - 0.33) < 0.03 || Math.abs(y - 0.66) < 0.03 ? 0.7 : 1));
     case "container":
       return paint(slab(2, 0.85), 0xffffff, (x, _y, z) => 0.82 + 0.18 * Math.sin(x * 26 + z * 26));
-    case "obsidian":
-      return paint(slab(2, 2, 10), 0x1d1430, (x, y, z) => 0.7 + 0.9 * Math.abs(Math.sin(x * 12.9 + y * 78.2 + z * 37.7) * 43758.5 % 1));
+    case "runestone":
+      return paint(slab(2, 2, 10), 0x2c5057, (x, y, z) => 0.7 + 0.9 * Math.abs(Math.sin(x * 12.9 + y * 78.2 + z * 37.7) * 43758.5 % 1));
     case "quartz":
       return paint(slab(2, 2, 13), 0xf2efe9, (_x, y) => (Math.floor(y * 13) % 2 ? 0.92 : 1.04));
     case "tnt":
-      return paint2(slab(2, 2, 6), 0xd23a2e, 0xf4f1e8, (_x, y) => y > 0.34 && y < 0.66);
+      return paint2(slab(2, 2, 6), 0xe8792a, 0x3a2c22, (_x, y) => y < 0.12 || y > 0.88);
     case "pencil": {
       const body = new THREE.CylinderGeometry(1, 1, 0.84, 6);
       body.translate(0, 0.42, 0);
@@ -384,13 +384,13 @@ function buildArch(group: THREE.Group, a: Arch, mat: THREE.Material, flat: THREE
   const span = Math.hypot(a.bx - a.ax, a.bz - a.az);
   const yaw = -Math.atan2(a.bz - a.az, a.bx - a.ax);
   const mid = new THREE.Vector3((a.ax + a.bx) / 2, a.y, (a.az + a.bz) / 2);
-  const beam = a.look === "girder" || a.look === "obsidian" || a.look === "quartz";
+  const beam = a.look === "girder" || a.look === "runestone" || a.look === "quartz";
   let geo: THREE.BufferGeometry;
   if (beam) {
     // a straight beam across the tops (a gantry, the lintel of a portal)
     const box = new THREE.BoxGeometry(span + a.thickness * 2, a.thickness * 2, a.thickness * 2, 24, 1, 1);
     box.translate(0, a.thickness, 0);
-    geo = a.look === "girder" ? paint2(box, 0xf2c21a, 0x202024, (x) => Math.floor((x + span) * 0.35) % 4 === 3) : paint(box, a.look === "obsidian" ? 0x1d1430 : 0xf2efe9);
+    geo = a.look === "girder" ? paint2(box, 0xf2c21a, 0x202024, (x) => Math.floor((x + span) * 0.35) % 4 === 3) : paint(box, a.look === "runestone" ? 0x2c5057 : 0xf2efe9);
   } else {
     const bow = new THREE.TorusGeometry(span / 2, a.thickness, 8, 32, Math.PI);
     geo = a.look === "candy-cane" ? paint2(bow, 0xfbfbf6, 0xd9263a, (x, y) => Math.sin(Math.atan2(y, x) * 14) > 0) : paint(bow, a.look === "portal" ? 0xbdf6ff : a.look === "horseshoe" ? 0xb4bac4 : 0xf4f4f0);
@@ -402,14 +402,14 @@ function buildArch(group: THREE.Group, a: Arch, mat: THREE.Material, flat: THREE
   mesh.rotation.y = yaw;
   mesh.castShadow = true;
   group.add(mesh);
-  if (a.look === "obsidian" || a.look === "portal") {
+  if (a.look === "runestone" || a.look === "portal") {
     // what one plays through: the portal's own light, between the legs (a ball flies through it)
-    const paneMat = new THREE.MeshBasicMaterial({ color: a.look === "obsidian" ? 0x9a4dff : 0x7fe9ff, transparent: true, opacity: a.look === "obsidian" ? 0.42 : 0.16, side: THREE.DoubleSide, depthWrite: false });
-    const height = a.look === "obsidian" ? 30 : 20;
-    const paneGeo = a.look === "obsidian" ? new THREE.PlaneGeometry(span - a.thickness * 2, height) : new THREE.CircleGeometry(span / 2 - a.thickness, 28, 0, Math.PI);
+    const paneMat = new THREE.MeshBasicMaterial({ color: a.look === "runestone" ? 0xffd97a : 0x7fe9ff, transparent: true, opacity: a.look === "runestone" ? 0.42 : 0.16, side: THREE.DoubleSide, depthWrite: false });
+    const height = a.look === "runestone" ? 30 : 20;
+    const paneGeo = a.look === "runestone" ? new THREE.PlaneGeometry(span - a.thickness * 2, height) : new THREE.CircleGeometry(span / 2 - a.thickness, 28, 0, Math.PI);
     d.push(paneMat, paneGeo);
     const pane = new THREE.Mesh(paneGeo, paneMat);
-    pane.position.set(mid.x, a.look === "obsidian" ? a.y - height / 2 : a.y, mid.z);
+    pane.position.set(mid.x, a.look === "runestone" ? a.y - height / 2 : a.y, mid.z);
     pane.rotation.y = yaw;
     group.add(pane);
   }

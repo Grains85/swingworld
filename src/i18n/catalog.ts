@@ -80,7 +80,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   blocks: {
     name: "Block Chaos",
-    tagline: "Blast castles, pyramids, and TNT chains in a huge open voxel world",
+    tagline: "Blast castles, pyramids, and powder chains in a huge open voxel world",
   },
   train: {
     name: "Robot Train",
@@ -97,12 +97,12 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   "garden-3d": { name: "Garden Defence 3D", tagline: "Defend the lawn from waves of zombies and bosses from the tee" },
   tradgardskriget: {
-    name: "Garden Warfare",
+    name: "Garden Battle",
     tagline: "Stop the advancing zombies. Hit bombs and frost to save your carrots!",
   },
-  "lost-temple": {
-    name: "Lost Temple",
-    tagline: "Conquer the classic 4-base Lost Temple map, build Marines & Siege Tanks — or blast swarms in Range",
+  "crystal-front": {
+    name: "Crystal Front",
+    tagline: "Win back the crystal crater base by base with the space cannon — or blast away in Range",
   },
   "magic-golf": {
     name: "Magical Adventure Golf",
@@ -124,13 +124,13 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Candy Land",
     tagline: "18 sweet championship golf holes with giant piñatas, peppermint ramps, gummy bumpers & candy showers!",
   },
-  "minecraft-golf": {
+  "block-valley": {
     name: "Block World",
-    tagline: "18 crisp voxel holes — slime bounces, TNT blasts, redstone tracks, villages & Nether Portal!",
+    tagline: "18 crisp block holes — bouncy slime, dynamite, crystal tracks, villages & a star gate!",
   },
-  "pvz-golf": {
-    name: "Garden Links",
-    tagline: "18 sunny suburban garden holes — Sunflowers, Peashooters, Wall-nuts & goofy Zombies!",
+  "zombie-garden": {
+    name: "Zombie Garden",
+    tagline: "18 sunny back-garden holes — giant sunflowers, corn cannons, pumpkins & goofy zombies!",
   },
   "giant-garden": {
     name: "Giant Garden",
@@ -146,19 +146,19 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   "autumn-ridge": {
     name: "Autumn Ridge",
-    tagline: "Photorealistic 18-hole GSPro championship course — mirror-reflective autumn lake, dense foliage hills & golden fescue!",
+    tagline: "Photorealistic 18-hole championship course — mirror-reflective autumn lake, dense foliage hills & golden fescue!",
   },
-  "pebble-beach": {
-    name: "Pebble Beach Golf Links",
-    tagline: "Real championship course imported from OpenStreetMap + DEM — 18 holes along Carmel Bay, California (Par 72, 6,437 m)",
+  "cliff-coast": {
+    name: "Clifftop Coast",
+    tagline: "18 holes by the sea — nine of them out on the cliff edge (Par 72, 6,776 m)",
   },
-  "st-andrews": {
-    name: "St Andrews — Old Course",
-    tagline: "The Home of Golf imported from OpenStreetMap + DEM — 18 holes with double greens, pot bunkers & the Road Hole (Par 72, 6,362 m)",
+  "old-heath": {
+    name: "The Old Heath",
+    tagline: "Wide-open links golf across the heather — deep pot bunkers, a stone wall and wind (Par 72, 6,324 m)",
   },
-  "galekin-minecraft": {
-    name: "Kingdom of Galekin — Minecraft",
-    tagline: "18 holes across the iconic Kingdom of Galekin Minecraft map — royal keep, lighthouse, desert temple, stone bridge & Nether Portal (Par 72, 6,197 m) · Play in Block, Summer, Autumn or Cartoon style!",
+  "block-kingdom": {
+    name: "Block Kingdom",
+    tagline: "18 holes through a whole kingdom of blocks — castle, towers, volcanoes, caves, villages & floating islands (Par 72) · Play in Block, Summer, Autumn or Cartoon style!",
   },
   "robot-golf": {
     name: "Robot Factory",
@@ -168,7 +168,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Pony Meadow",
     tagline: "18 sunny Swedish horse-farm holes — trotting horses, red timber stables, riding hurdles & golden apples!",
   },
-  "duck-hunt": { name: "Duck Hunt", tagline: "Launch homing missiles over the lake. Direct hits double your base score!" },
+  "duck-pond": { name: "Duck Pond", tagline: "Launch homing missiles over the lake. Direct hits double your base score!" },
   "bubble-shooter": {
     name: "Bubble Shooter",
     tagline: "Hit the ball up the ramp and burst the glass balls on the night course — three of a colour pop, and everything hanging from them falls!",
@@ -185,9 +185,9 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Bullseye",
     tagline: "Your first shot sets the target out — then five balls to hit it again",
   },
-  "dust2-awp": {
-    name: "Dust 2 AWP",
-    tagline: "Rail-shooter with an AWP — your golf ball fires the shot",
+  "desert-marksman": {
+    name: "Desert Marksman",
+    tagline: "Work your way through the desert town — your golf ball fires the shot",
   },
 };
 

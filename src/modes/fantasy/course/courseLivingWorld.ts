@@ -19,7 +19,7 @@ export function buildCourseLivingWorld(
   // The real-look courses have no creatures of their own. With characters on they borrow a fitting
   // cast, so every hole of every course has something alive on it: horses in the Swedish park, the
   // pirates' world on the Pacific coast, the fairy folk on the links.
-  const borrowed: Partial<Record<string, string>> = { "autumn-ridge": "horse-golf", "pebble-beach": "pirate-island", "st-andrews": "magic-golf" };
+  const borrowed: Partial<Record<string, string>> = { "autumn-ridge": "horse-golf", "cliff-coast": "pirate-island", "old-heath": "magic-golf" };
   const theme = borrowed[field.theme] ?? field.theme;
   const teeX = hole.teePos[0];
   const teeZ = hole.teePos[1];
@@ -200,9 +200,9 @@ export function buildCourseLivingWorld(
   }
 
   // =========================================================================
-  // 2. ZOMBIETRÄDGÅRDEN (pvz-golf): Animated Shambling Zombies & Flying Green Peas!
+  // 2. ZOMBIETRÄDGÅRDEN (zombie-garden): Animated Shambling Zombies & Flying Green Peas!
   // =========================================================================
-  if (theme === "pvz-golf") {
+  if (theme === "zombie-garden") {
     const skinMat = new THREE.MeshStandardMaterial({ color: 0x84a97c, roughness: 0.78 });
     const coatMat = new THREE.MeshStandardMaterial({ color: 0x5c4738, roughness: 0.85 });
     const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
@@ -281,10 +281,10 @@ export function buildCourseLivingWorld(
   }
 
   // =========================================================================
-  // 3. BLOCKVÄRLDEN (minecraft-golf): Wandering Voxel Sheep, Pigs, Creepers & Spinning Emeralds!
+  // 3. BLOCKVÄRLDEN (block-valley): wandering block sheep, pigs and blue calves, and spinning gems
   // =========================================================================
-  if (theme === "minecraft-golf" || theme === "galekin-minecraft") {
-    const mobColors = [0xf8fafc, 0xf472b6, 0x4ade80, 0xf8fafc, 0xf472b6]; // Sheep, Pig, Creeper!
+  if (theme === "block-valley" || theme === "block-kingdom") {
+    const mobColors = [0xf8fafc, 0xf472b6, 0x5fa8e0, 0xf8fafc, 0xf472b6];
     const bodyGeo = new THREE.BoxGeometry(1.15, 0.95, 1.55);
     const headGeo = new THREE.BoxGeometry(0.92, 0.92, 0.92);
     const legGeo = new THREE.BoxGeometry(0.35, 0.68, 0.35);

@@ -1,4 +1,4 @@
-// The Block World: the picture side of the Minecraft-style courses (the numbers come from
+// The Block World: the picture side of the two block courses (the numbers come from
 // blockField.ts). Everything here is made of boxes: the columns of the landscape, lava, trees,
 // villages, cave roofs, islands in the sky, a beacon behind every green — and the mobs.
 import * as THREE from "three";
@@ -176,7 +176,7 @@ function topColor(type: BlockType, y: number, r: number): RGB {
     case BlockType.Snow: return shade(C_SNOW, 0.96 + r * 0.04);
     case BlockType.Sand: return shade([0.86, 0.8, 0.56], k);
     case BlockType.Basalt: return shade([0.24, 0.23, 0.27], k);
-    case BlockType.Netherrack: return shade([0.45, 0.17, 0.15], k);
+    case BlockType.EmberRock: return shade([0.45, 0.17, 0.15], k);
     case BlockType.Terracotta: return shade(terraBand(y - 0.01), k);
     case BlockType.Farmland: return shade([0.33, 0.21, 0.12], k);
     case BlockType.Wheat: return shade([0.84, 0.7, 0.24], k);
@@ -198,7 +198,7 @@ function wall(type: BlockType, yTop: number, yBot: number, emit: (y0: number, y1
     }
     return;
   }
-  if (type === BlockType.Basalt || type === BlockType.Netherrack) {
+  if (type === BlockType.Basalt || type === BlockType.EmberRock) {
     emit(yBot, yTop, type === BlockType.Basalt ? [0.21, 0.2, 0.24] : [0.4, 0.15, 0.13]);
     return;
   }
@@ -351,7 +351,7 @@ function addIsland(b: Buf, x: number, y: number, z: number, r: number, seed: num
   }
 }
 
-type MobKind = "pig" | "sheep" | "cow" | "chicken" | "creeper" | "villager" | "mule" | "golem";
+type MobKind = "pig" | "sheep" | "cow" | "chicken" | "sparkler" | "townsman" | "mule" | "golem";
 
 type Mob = { group: THREE.Group; legs: THREE.Object3D[]; kind: MobKind; hx: number; hz: number; rad: number; speed: number; phase: number };
 
@@ -420,25 +420,34 @@ class MobFactory {
       this.part(g, 0.14, 0.18, 0.1, 0xd92626, 0, 0.78, 0.58);
       legs.push(this.part(g, 0.1, 0.35, 0.1, 0xf2b01e, -0.15, 0.35, 0, true));
       legs.push(this.part(g, 0.1, 0.35, 0.1, 0xf2b01e, 0.15, 0.35, 0, true));
-    } else if (kind === "creeper") {
-      this.part(g, 0.6, 1.1, 0.4, 0x49b34a, 0, 0.95, 0);
-      this.part(g, 0.7, 0.7, 0.7, 0x55c456, 0, 1.85, 0);
-      this.part(g, 0.16, 0.16, 0.05, eye, -0.17, 1.95, 0.36);
-      this.part(g, 0.16, 0.16, 0.05, eye, 0.17, 1.95, 0.36);
-      this.part(g, 0.18, 0.28, 0.05, eye, 0, 1.7, 0.36);
-      for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-        legs.push(this.part(g, 0.28, 0.4, 0.28, 0x3f9d40, sx * 0.17, 0.4, sz * 0.32, true));
-      }
-    } else if (kind === "villager") {
-      const robe = r > 0.66 ? 0x7a5230 : r > 0.33 ? 0x3d6b3a : 0x8a8a92;
-      this.part(g, 0.65, 1.0, 0.42, robe, 0, 1.25, 0);
-      this.part(g, 0.6, 0.7, 0.6, 0xc99a7a, 0, 2.1, 0);
-      this.part(g, 0.14, 0.3, 0.14, 0xb5805f, 0, 1.95, 0.36);
-      this.part(g, 0.1, 0.1, 0.05, eye, -0.15, 2.2, 0.31);
-      this.part(g, 0.1, 0.1, 0.05, eye, 0.15, 2.2, 0.31);
-      this.part(g, 0.95, 0.3, 0.3, robe, 0, 1.45, 0.26);
-      legs.push(this.part(g, 0.3, 0.75, 0.32, robe, -0.16, 0.75, 0, true));
-      legs.push(this.part(g, 0.3, 0.75, 0.32, robe, 0.16, 0.75, 0, true));
+    } else if (kind === "sparkler") {
+      // the sparkler: a squat blue fellow on two feet with one big eye and a lit fuse on his head
+      this.part(g, 1.05, 0.95, 0.9, 0x2f7fc4, 0, 0.95, 0);
+      this.part(g, 1.1, 0.22, 0.95, 0xf2a53a, 0, 0.62, 0);
+      this.part(g, 0.5, 0.42, 0.08, 0xffffff, 0, 1.12, 0.47);
+      this.part(g, 0.2, 0.24, 0.06, eye, 0.06, 1.1, 0.52);
+      this.part(g, 0.36, 0.08, 0.06, eye, 0, 0.8, 0.47);
+      this.part(g, 0.16, 0.42, 0.16, 0x7a5a3a, 0, 1.6, 0);
+      this.part(g, 0.26, 0.26, 0.26, 0xffd34a, 0.04, 1.9, 0);
+      this.part(g, 0.2, 0.5, 0.26, 0x2f7fc4, -0.62, 0.95, 0.05);
+      this.part(g, 0.2, 0.5, 0.26, 0x2f7fc4, 0.62, 0.95, 0.05);
+      legs.push(this.part(g, 0.34, 0.5, 0.42, 0x1f5c94, -0.27, 0.5, 0, true));
+      legs.push(this.part(g, 0.34, 0.5, 0.42, 0x1f5c94, 0.27, 0.5, 0, true));
+    } else if (kind === "townsman") {
+      // block folk: every one in a bright shirt, a wide hat and with a smile
+      const shirt = r > 0.75 ? 0xd9534a : r > 0.5 ? 0x3f8fd0 : r > 0.25 ? 0xe8b23a : 0x57a85a;
+      const skin = [0xf1c7a0, 0xc68c5c, 0x8a5a38][Math.floor(r * 97) % 3];
+      this.part(g, 0.72, 0.8, 0.46, shirt, 0, 1.1, 0);
+      this.part(g, 0.58, 0.55, 0.55, skin, 0, 1.8, 0);
+      this.part(g, 0.1, 0.12, 0.05, eye, -0.14, 1.86, 0.28);
+      this.part(g, 0.1, 0.12, 0.05, eye, 0.14, 1.86, 0.28);
+      this.part(g, 0.28, 0.07, 0.05, 0x8a3a30, 0, 1.66, 0.28);
+      this.part(g, 1.0, 0.1, 1.0, 0xe3c06a, 0, 2.12, 0);
+      this.part(g, 0.5, 0.28, 0.5, 0xe3c06a, 0, 2.3, 0);
+      this.part(g, 0.2, 0.7, 0.24, shirt, -0.5, 1.12, 0);
+      this.part(g, 0.2, 0.7, 0.24, shirt, 0.5, 1.12, 0);
+      legs.push(this.part(g, 0.28, 0.7, 0.32, 0x3a4660, -0.18, 0.7, 0, true));
+      legs.push(this.part(g, 0.28, 0.7, 0.32, 0x3a4660, 0.18, 0.7, 0, true));
     } else if (kind === "mule") {
       this.quadruped(g, legs, [0.95, 1.0, 1.8], 0.95, 0.28, 0x5b3d26, 0x4a301d);
       this.part(g, 0.45, 0.9, 0.5, 0x5b3d26, 0, 2.2, 0.85);
@@ -448,21 +457,27 @@ class MobFactory {
       this.part(g, 0.12, 0.6, 0.14, 0x4a301d, 0.17, 3.05, 1.0);
       this.part(g, 0.1, 0.1, 0.05, eye, -0.26, 2.65, 1.5);
       this.part(g, 0.1, 0.1, 0.05, eye, 0.26, 2.65, 1.5);
-      // the chests that make a mule a mule
-      this.part(g, 0.3, 0.6, 0.7, 0xa6772f, -0.62, 1.75, -0.35);
-      this.part(g, 0.3, 0.6, 0.7, 0xa6772f, 0.62, 1.75, -0.35);
+      // two baskets of apples
+      this.part(g, 0.32, 0.4, 0.8, 0xc99a4a, -0.63, 1.65, -0.3);
+      this.part(g, 0.24, 0.16, 0.66, 0xd8382c, -0.63, 1.92, -0.3);
+      this.part(g, 0.32, 0.4, 0.8, 0xc99a4a, 0.63, 1.65, -0.3);
+      this.part(g, 0.24, 0.16, 0.66, 0xd8382c, 0.63, 1.92, -0.3);
       this.part(g, 0.12, 0.7, 0.14, 0x4a301d, 0, 1.6, -0.95);
     } else {
-      this.part(g, 1.4, 1.5, 0.8, 0xdcd6cc, 0, 2.3, 0);
-      this.part(g, 0.8, 0.9, 0.7, 0xdcd6cc, 0, 3.5, 0);
-      this.part(g, 0.2, 0.4, 0.2, 0xc9c2b6, 0, 3.3, 0.42);
-      this.part(g, 0.14, 0.1, 0.05, 0x8b1e1e, -0.2, 3.65, 0.36);
-      this.part(g, 0.14, 0.1, 0.05, 0x8b1e1e, 0.2, 3.65, 0.36);
-      this.part(g, 0.4, 2.2, 0.5, 0xdcd6cc, -0.95, 1.95, 0);
-      this.part(g, 0.4, 2.2, 0.5, 0xdcd6cc, 0.95, 1.95, 0);
-      this.part(g, 0.5, 0.2, 0.06, 0x3f8f3a, 0.3, 2.6, 0.42);
-      legs.push(this.part(g, 0.5, 1.55, 0.5, 0xdcd6cc, -0.35, 1.55, 0, true));
-      legs.push(this.part(g, 0.5, 1.55, 0.5, 0xdcd6cc, 0.35, 1.55, 0, true));
+      // the stone giant: a round-shouldered boulder of a fellow with moss on his back and a crystal heart
+      const rock = 0x6f7a80;
+      this.part(g, 2.0, 1.7, 1.3, rock, 0, 2.1, 0);
+      this.part(g, 2.1, 0.3, 1.4, 0x5a9a48, 0, 3.0, 0);
+      this.part(g, 0.9, 0.7, 0.8, 0x7d888e, 0, 3.05, 0.55);
+      this.part(g, 0.16, 0.16, 0.06, 0x6ff5ff, -0.22, 3.12, 0.96);
+      this.part(g, 0.16, 0.16, 0.06, 0x6ff5ff, 0.22, 3.12, 0.96);
+      this.part(g, 0.5, 0.5, 0.1, 0x6ff5ff, 0, 2.1, 0.66);
+      this.part(g, 0.55, 1.1, 0.6, rock, -1.3, 2.1, 0.1);
+      this.part(g, 0.55, 1.1, 0.6, rock, 1.3, 2.1, 0.1);
+      this.part(g, 0.85, 0.75, 0.85, 0x5d676c, -1.35, 1.25, 0.15);
+      this.part(g, 0.85, 0.75, 0.85, 0x5d676c, 1.35, 1.25, 0.15);
+      legs.push(this.part(g, 0.7, 1.25, 0.75, 0x5d676c, -0.5, 1.25, 0, true));
+      legs.push(this.part(g, 0.7, 1.25, 0.75, 0x5d676c, 0.5, 1.25, 0, true));
     }
     return { group: g, legs };
   }
@@ -799,7 +814,7 @@ export function buildBlockWorld(field: CourseField): BuiltBlockWorld {
   }
 
   if (biome === "cave") {
-    // the roof of the cavern the fairway runs through, hung with stalactites and glowstone
+    // the roof of the cavern the fairway runs through, hung with stalactites and lamp stones
     const reach = halfFw + 15;
     const S2 = field.samples;
     let lightBudget = 4;
@@ -967,11 +982,11 @@ export function buildBlockWorld(field: CourseField): BuiltBlockWorld {
   const factory = new MobFactory();
   disposables.push(factory);
   const cast: MobKind[] =
-    biome === "village" ? ["villager", "villager", "golem", "pig", "chicken", "cow", "mule", "villager", "sheep", "chicken", "mule", "villager"]
-    : biome === "mesa" ? ["mule", "mule", "creeper", "chicken", "mule", "pig", "creeper", "mule"]
-    : biome === "volcano" ? ["creeper", "creeper", "pig", "mule", "creeper", "chicken"]
-    : biome === "cave" ? ["creeper", "sheep", "creeper", "mule", "cow", "creeper", "pig", "chicken"]
-    : ["sheep", "pig", "cow", "mule", "chicken", "sheep", "creeper", "cow", "pig", "mule", "sheep", "chicken"];
+    biome === "village" ? ["townsman", "townsman", "golem", "pig", "chicken", "cow", "mule", "townsman", "sheep", "chicken", "mule", "townsman"]
+    : biome === "mesa" ? ["mule", "mule", "sparkler", "chicken", "mule", "pig", "sparkler", "mule"]
+    : biome === "volcano" ? ["sparkler", "sparkler", "pig", "mule", "sparkler", "chicken"]
+    : biome === "cave" ? ["sparkler", "sheep", "sparkler", "mule", "cow", "sparkler", "pig", "chicken"]
+    : ["sheep", "pig", "cow", "mule", "chicken", "sheep", "sparkler", "cow", "pig", "mule", "sheep", "chicken"];
   const mobs: Mob[] = [];
   for (let i = 0; i < cast.length; i++) {
     for (let attempt = 0; attempt < 6; attempt++) {

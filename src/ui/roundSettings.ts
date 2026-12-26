@@ -35,7 +35,7 @@ import { ensureSwingFocusStyle, NAME_PRESETS, SWING_FOCUS_CLASS, swingHintHtml }
 
 // ============================================================================
 // Round Settings: the screen between choosing a course and playing it, after
-// GSPro's. Three tabs - PLAYERS (how many, names, colour, adult / child and
+// Swingworld's own. Three tabs - PLAYERS (how many, names, colour, adult / child and
 // forgiveness level per player), MATCH (round, course and assistance in three
 // cards) and HOLES (the layout of the course; pick the hole to start on).
 // Every control writes straight to the shared settings the round reads.

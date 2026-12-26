@@ -3,17 +3,17 @@ import type { CourseThemeId, GolfHoleSpec } from "../modes/fantasy/course/course
 import { AUTUMN_RIDGE_HOLES } from "../modes/fantasy/AutumnRidgeMode";
 import { CANDY_LAND_HOLES } from "../modes/fantasy/CandyLandMode";
 import { DINO_SAFARI_HOLES } from "../modes/fantasy/DinoSafariMode";
-import { GALEKIN_MINECRAFT_HOLES } from "../modes/fantasy/GalekinMinecraftMode";
+import { BLOCK_KINGDOM_HOLES } from "../modes/fantasy/BlockKingdomMode";
 import { HORSE_GOLF_HOLES } from "../modes/fantasy/HorseGolfMode";
 import { MAGIC_GOLF_HOLES } from "../modes/fantasy/MagicGolfMode";
-import { MINECRAFT_GOLF_HOLES } from "../modes/fantasy/MinecraftGolfMode";
+import { BLOCK_VALLEY_HOLES } from "../modes/fantasy/BlockValleyMode";
 import { PIRATE_ISLAND_HOLES } from "../modes/fantasy/PirateIslandMode";
-import { PVZ_GOLF_HOLES } from "../modes/fantasy/PvzGolfMode";
+import { ZOMBIE_GARDEN_HOLES } from "../modes/fantasy/ZombieGardenMode";
 import { GIANT_GARDEN_HOLES } from "../modes/fantasy/GiantGardenMode";
 import { ROBOT_GOLF_HOLES } from "../modes/fantasy/RobotGolfMode";
 import { SPACE_HOP_HOLES } from "../modes/fantasy/SpaceHopMode";
-import { PEBBLE_BEACH_HOLES } from "../modes/fantasy/course/realCourses/pebbleBeach";
-import { ST_ANDREWS_HOLES } from "../modes/fantasy/course/realCourses/stAndrews";
+import { CLIFF_COAST_HOLES } from "../modes/fantasy/course/realCourses/cliffCoast";
+import { OLD_HEATH_HOLES } from "../modes/fantasy/course/realCourses/oldHeath";
 import { courseOriginLabel, renderCourseMapSvg } from "./courseMapView";
 import { designLandform } from "../modes/fantasy/course/courseLandform";
 import { TEE_IDS, TEE_INFO, teeSpot, type TeeChoice, type TeeId } from "../modes/fantasy/course/courseTees";
@@ -30,14 +30,14 @@ import { ASSIST_LEVELS, type AssistLevel } from "../modes/fantasy/course/ballDyn
 
 const COURSE_HOLES: Record<string, GolfHoleSpec[]> = {
   "autumn-ridge": AUTUMN_RIDGE_HOLES,
-  "pebble-beach": PEBBLE_BEACH_HOLES,
-  "st-andrews": ST_ANDREWS_HOLES,
-  "galekin-minecraft": GALEKIN_MINECRAFT_HOLES,
+  "cliff-coast": CLIFF_COAST_HOLES,
+  "old-heath": OLD_HEATH_HOLES,
+  "block-kingdom": BLOCK_KINGDOM_HOLES,
   "magic-golf": MAGIC_GOLF_HOLES,
   "dino-safari": DINO_SAFARI_HOLES,
   "pirate-island": PIRATE_ISLAND_HOLES,
-  "minecraft-golf": MINECRAFT_GOLF_HOLES,
-  "pvz-golf": PVZ_GOLF_HOLES,
+  "block-valley": BLOCK_VALLEY_HOLES,
+  "zombie-garden": ZOMBIE_GARDEN_HOLES,
   "giant-garden": GIANT_GARDEN_HOLES,
   "horse-golf": HORSE_GOLF_HOLES,
   "robot-golf": ROBOT_GOLF_HOLES,
@@ -104,7 +104,7 @@ function ellipse(cx: number, cz: number, rx: number, rz: number, rot: number): [
 
 function buildHole(id: string, hole: GolfHoleSpec): HoleLayout {
   // the fall or climb from tee to green is that of the land the hole is laid over (a Block World has its own)
-  const land = id === "minecraft-golf" || id === "galekin-minecraft" ? null : designLandform(hole, id as CourseThemeId);
+  const land = id === "block-valley" || id === "block-kingdom" ? null : designLandform(hole, id as CourseThemeId);
   const field = new CourseField(hole, id as CourseThemeId);
   const [tx, tz] = hole.teePos;
   const [gx, gz] = hole.greenPos;

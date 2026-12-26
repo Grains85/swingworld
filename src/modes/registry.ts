@@ -10,14 +10,14 @@ import { PonyMode } from "./pony/PonyMode";
 import { PonySpaMode } from "./pony/PonySpaMode";
 import { RuntHagenMode } from "./pony/RuntHagenMode";
 import { ShowJumpingMode } from "./pony/ShowJumpingMode";
-import { LostTempleMode } from "./scifi/LostTempleMode";
+import { CrystalFrontMode } from "./scifi/CrystalFrontMode";
 import { HyperRailMode } from "./train/HyperRailMode";
-import { GardenWarfareMode } from "./train/GardenWarfareMode";
+import { GardenDefenceMode } from "./train/GardenDefenceMode";
 import { GardenBoardMode } from "./train/GardenBoardMode";
 import { TrainMode, type TrainStats } from "./train/TrainMode";
 import { RailShooterMode } from "./train/RailShooterMode";
 import { ZombieTrainMode } from "./train/ZombieTrainMode";
-import { DuckHuntMode } from "./arena/DuckHuntMode";
+import { DuckPondMode } from "./arena/DuckPondMode";
 import { BubbleShooterMode } from "./arena/BubbleShooterMode";
 import { MiniGolfMode } from "./arena/MiniGolfMode";
 import { DartMode } from "./dart/DartMode";
@@ -27,18 +27,18 @@ import { DinoSafariMode } from "./fantasy/DinoSafariMode";
 import { PirateIslandMode } from "./fantasy/PirateIslandMode";
 import { SpaceHopMode } from "./fantasy/SpaceHopMode";
 import { CandyLandMode } from "./fantasy/CandyLandMode";
-import { MinecraftGolfMode } from "./fantasy/MinecraftGolfMode";
-import { PvzGolfMode } from "./fantasy/PvzGolfMode";
+import { BlockValleyMode } from "./fantasy/BlockValleyMode";
+import { ZombieGardenMode } from "./fantasy/ZombieGardenMode";
 import { GiantGardenMode } from "./fantasy/GiantGardenMode";
 import { HorseGolfMode } from "./fantasy/HorseGolfMode";
 import { RobotGolfMode } from "./fantasy/RobotGolfMode";
 import { AutumnRidgeMode } from "./fantasy/AutumnRidgeMode";
-import { PebbleBeachMode } from "./fantasy/PebbleBeachMode";
-import { StAndrewsMode } from "./fantasy/StAndrewsMode";
-import { GalekinMinecraftMode } from "./fantasy/GalekinMinecraftMode";
+import { CliffCoastMode } from "./fantasy/CliffCoastMode";
+import { OldHeathMode } from "./fantasy/OldHeathMode";
+import { BlockKingdomMode } from "./fantasy/BlockKingdomMode";
 import { DrivingRangeMode } from "./fantasy/DrivingRangeMode";
 import { BossBattleMode } from "./fantasy/BossBattleMode";
-import { Dust2AwpMode } from "./shooter/Dust2AwpMode";
+import { DesertMarksmanMode } from "./shooter/DesertMarksmanMode";
 import type { GameMode, ModeContext } from "./types";
 
 export type ModeFactory = (ctx: ModeContext) => {
@@ -145,14 +145,14 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     theme: "train",
     mode: new ZombieTrainMode(ctx.audio, ctx),
   }),
-  "garden-3d": (ctx) => ({ theme: "train", mode: new GardenWarfareMode(ctx.audio, ctx) }),
+  "garden-3d": (ctx) => ({ theme: "train", mode: new GardenDefenceMode(ctx.audio, ctx) }),
   tradgardskriget: (ctx) => ({
     theme: "train",
     mode: new GardenBoardMode(ctx.audio, ctx),
   }),
-  "lost-temple": (ctx) => ({
+  "crystal-front": (ctx) => ({
     theme: "arena",
-    mode: new LostTempleMode(ctx.audio, ctx),
+    mode: new CrystalFrontMode(ctx.audio, ctx),
   }),
   blocks: (ctx) => ({
     theme: "arena",
@@ -178,9 +178,9 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     theme: "arena",
     mode: new GoalShotsMode(ctx.audio, ctx, "hockey"),
   }),
-  "dust2-awp": (ctx) => ({
+  "desert-marksman": (ctx) => ({
     theme: "arena",
-    mode: new Dust2AwpMode(ctx),
+    mode: new DesertMarksmanMode(ctx),
   }),
   "magic-golf": (ctx) => ({
     theme: "pony",
@@ -202,13 +202,13 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     theme: "pony",
     mode: new CandyLandMode(ctx.audio, ctx),
   }),
-  "minecraft-golf": (ctx) => ({
+  "block-valley": (ctx) => ({
     theme: "pony",
-    mode: new MinecraftGolfMode(ctx.audio, ctx),
+    mode: new BlockValleyMode(ctx.audio, ctx),
   }),
-  "pvz-golf": (ctx) => ({
+  "zombie-garden": (ctx) => ({
     theme: "pony",
-    mode: new PvzGolfMode(ctx.audio, ctx),
+    mode: new ZombieGardenMode(ctx.audio, ctx),
   }),
   "giant-garden": (ctx) => ({
     theme: "pony",
@@ -234,19 +234,19 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
     theme: "pony",
     mode: new AutumnRidgeMode(ctx.audio, ctx),
   }),
-  "pebble-beach": (ctx) => ({
+  "cliff-coast": (ctx) => ({
     theme: "pony",
-    mode: new PebbleBeachMode(ctx.audio, ctx),
+    mode: new CliffCoastMode(ctx.audio, ctx),
   }),
-  "st-andrews": (ctx) => ({
+  "old-heath": (ctx) => ({
     theme: "pony",
-    mode: new StAndrewsMode(ctx.audio, ctx),
+    mode: new OldHeathMode(ctx.audio, ctx),
   }),
-  "galekin-minecraft": (ctx) => ({
+  "block-kingdom": (ctx) => ({
     theme: "pony",
-    mode: new GalekinMinecraftMode(ctx.audio, ctx),
+    mode: new BlockKingdomMode(ctx.audio, ctx),
   }),
-  "duck-hunt": (ctx) => ({ theme: "arena", mode: new DuckHuntMode(ctx) }),
+  "duck-pond": (ctx) => ({ theme: "arena", mode: new DuckPondMode(ctx) }),
   "bubble-shooter": (ctx) => ({ theme: "arena", mode: new BubbleShooterMode(ctx) }),
   "mini-golf": (ctx) => ({ theme: "arena", mode: new MiniGolfMode(ctx) }),
   bullseye: (ctx) => ({ theme: "arena", mode: new TargetGameMode(ctx) }),

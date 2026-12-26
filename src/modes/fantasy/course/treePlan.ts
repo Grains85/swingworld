@@ -217,7 +217,7 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
     shrubs: 0.45,
   },
   // a garden: garden trees, one old one here and there
-  "pvz-golf": {
+  "zombie-garden": {
     ...WOOD,
     flora: "woodland",
     mix: [
@@ -255,7 +255,7 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
     shrubs: 0.5,
   },
   // sea cliffs: low, broad, wind-bent cypress and a few pines; one landmark tree to a hole or two
-  "pebble-beach": {
+  "cliff-coast": {
     ...WOOD,
     flora: "coastal",
     mix: [
@@ -273,7 +273,7 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
     lean: 1.7,
   },
   // a links: no tree at all, gorse in banks
-  "st-andrews": { ...WOOD, flora: "links", mix: [], young: 0, cover: 0, closed: false, veterans: null, shrubs: 0, shrubHeight: [1.2, 2.5], bushHeight: [0.6, 1.4] },
+  "old-heath": { ...WOOD, flora: "links", mix: [], young: 0, cover: 0, closed: false, veterans: null, shrubs: 0, shrubHeight: [1.2, 2.5], bushHeight: [0.6, 1.4] },
   // the Moon: rock spires, and now and then a monolith
   "space-hop": {
     ...WOOD,
@@ -301,8 +301,8 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
     collide: false,
   },
   "giant-garden": NO_FLORA,
-  "minecraft-golf": NO_FLORA,
-  "galekin-minecraft": NO_FLORA,
+  "block-valley": NO_FLORA,
+  "block-kingdom": NO_FLORA,
 };
 
 export function treeProfileOf(theme: CourseThemeId): TreeProfile {

@@ -29,9 +29,9 @@ import type { VisualStyle } from "./golfLaunchOptions";
  * A photograph is also taken from among near things: a maple, a barn, a cypress on the shore, which
  * round a golf hole stood the height of a hill. The painted copies are shown lower (heightForLook),
  * so that their hills are hills. Where the near things filled the sides of the picture (Höstparken's
- * maples, Pebble Beach's cypress) and stood as twins where the picture meets its mirror image, the
+ * maples, Klippkusten's cypress) and stood as twins where the picture meets its mirror image, the
  * painted copy is of the far scenery between them only, and stands more times round the horizon
- * (TURNS) to keep its proportions. The clubhouse at St Andrews and the barns of Hästgolf are kept:
+ * (TURNS) to keep its proportions. The stone house of Gamla Heden and the barns of Hästgolf are kept:
  * they are the place.
  *
  * Realistic shows the pictures as they are, and so does a course that has one look only (the Block
@@ -40,8 +40,8 @@ import type { VisualStyle } from "./golfLaunchOptions";
 
 /** The photographs. Keep the same as PHOTOGRAPHS in scripts/paint-vistas.py. */
 const PAINTED = new Set([
-  "autumn-ridge", "pebble-beach", "monterey", "pacific",
-  "st-andrews", "links-dunes", "links-fields", "horse-golf",
+  "autumn-ridge", "cliff-coast", "cypress-hills", "pacific",
+  "old-heath", "links-dunes", "links-fields", "horse-golf",
 ]);
 
 /**
@@ -51,7 +51,7 @@ const PAINTED = new Set([
  */
 const TURNS: Record<string, number> = {
   "/assets/vistas/painted/autumn-ridge.webp": 8,
-  "/assets/vistas/painted/pebble-beach.webp": 8,
+  "/assets/vistas/painted/cliff-coast.webp": 8,
 };
 
 /** See TURNS. Always even: the picture has to meet itself where the circle closes. */
@@ -59,7 +59,7 @@ export function turnsForVista(shown: string): number {
   return TURNS[shown] ?? 4;
 }
 
-const BUILT_OF_BLOCKS = /\/(blocks-[a-z-]+|block-forest|galekin-minecraft|sky-islands|ocean-cliff|mesa|cave)\.webp$/;
+const BUILT_OF_BLOCKS = /\/(blocks-[a-z-]+|block-forest|block-kingdom|sky-islands|ocean-cliff|mesa|cave)\.webp$/;
 
 function isPainted(url: string): boolean {
   return url.startsWith("/assets/vistas/painted/");
@@ -80,8 +80,8 @@ export function vistaForLook(
     if (at.course === "space-hop" || at.course === "candy-land") return "/assets/vistas/sky-islands.webp";
     if (at.course === "dino-safari") return "/assets/vistas/mesa.webp";
     // the castle and its town where the course has one of its own; the wooded lake elsewhere
-    if (at.course === "magic-golf" || at.course === "pvz-golf" || at.course === "st-andrews") {
-      return "/assets/vistas/galekin-minecraft.webp";
+    if (at.course === "magic-golf" || at.course === "zombie-garden" || at.course === "old-heath") {
+      return "/assets/vistas/block-kingdom.webp";
     }
     return "/assets/vistas/block-forest.webp";
   }

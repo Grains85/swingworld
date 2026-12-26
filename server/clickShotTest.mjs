@@ -152,7 +152,7 @@ await check("fotboll", async () => new (await load("arena/FootballMode", "Footba
 await check("bandy", async () => new (await load("arena/BandyMode", "BandyMode"))(audio, ctx), { ...rests, ball: (m) => m.bandyBall.position, over: (m) => m.phase === "resolve", limit: 0.7, spots: [[0.4, 0.42], [0.6, 0.4], [0.5, 0.3], [0.45, 0.7], [0.6, 0.65]] });
 await check("hockey", async () => new (await load("arena/HockeyMode", "HockeyMode"))(audio, ctx), { ...rests, ball: (m) => m.puckGroup.position, over: (m) => m.phase === "resolve", limit: 0.7, spots: [[0.4, 0.42], [0.6, 0.4], [0.5, 0.3], [0.45, 0.7], [0.6, 0.65]] });
 await check("bowling", async () => new (await load("arena/BowlingMode", "BowlingMode"))(audio, ctx), { ready: isReady, ball: (m) => m.pos, over: (m, s) => m.pos.z <= s.z, limit: 0.4, spots: [[0.45, 0.45], [0.55, 0.5], [0.5, 0.6], [0.4, 0.4]] });
-await check("garden-3d", async () => new (await load("train/GardenWarfareMode", "GardenWarfareMode"))(audio, ctx), { ready: isReady, ball: (m) => m.peaGroup.position, over: (m) => m.phase !== "shot", limit: 1.05, spots: grass });
+await check("garden-3d", async () => new (await load("train/GardenDefenceMode", "GardenDefenceMode"))(audio, ctx), { ready: isReady, ball: (m) => m.ballGroup.position, over: (m) => m.phase !== "shot", limit: 1.05, spots: grass });
 await check("zombie", async () => new (await load("train/ZombieTrainMode", "ZombieTrainMode"))(audio, ctx), { ready: isReady, ball: (m) => m.ball.position, over: (m) => m.phase === "resolve", spots: grass });
 
 const jumpers = [[0.5, 0.62], [0.3, 0.7], [0.7, 0.75]];
@@ -164,12 +164,12 @@ await check("robotfaltet", async () => {
   const M = await load("train/TrainMode", "TrainMode");
   // (its picture is drawn through a composer that needs a graphics card: the game is run without it)
   const { TrainWorld } = await import("../src/modes/train/TrainWorld.ts");
-  const { GsproCamera } = await import("../src/modes/train/gsproCamera.ts");
+  const { ShotCamera } = await import("../src/modes/train/shotCamera.ts");
   const world = new TrainWorld();
   const quiet = new Proxy({}, { get: () => noop });
   return Object.assign(Object.create(M.prototype), {
     id: "robotfaltet", audio, hud: quiet, composer: quiet, world, scene: world.scene, camera: new THREE.PerspectiveCamera(56, 16 / 9, 0.1, 1250),
-    gsproCam: new GsproCamera({ teeOffset: new THREE.Vector3(0, 2.05, 6.2), teeLookOffset: new THREE.Vector3(0, 0.95, -18), baseFov: 56, zoomFov: 40, impactFov: 50, minHoldTime: 0.65, maxHoldTime: 1.05, holdFraction: 0.36, chaseBack: 9.2, chaseUp: 3.1, chaseSide: 2.7, minY: 2.1 }),
+    shotCam: new ShotCamera({ teeOffset: new THREE.Vector3(0, 2.05, 6.2), teeLookOffset: new THREE.Vector3(0, 0.95, -18), baseFov: 56, zoomFov: 40, impactFov: 50, minHoldTime: 0.65, maxHoldTime: 1.05, holdFraction: 0.36, chaseBack: 9.2, chaseUp: 3.1, chaseSide: 2.7, minY: 2.1 }),
     phase: "travel", shots: 0, knockedTotal: 0, hits: 0, element: 0, timer: 0, soundCooldown: 0, path: [], cursor: 0, duration: 0, heading: 0, speed: 0, previous: new THREE.Vector3(),
   });
 }, { ready: (m) => m.phase === "wait", ball: (m) => m.world.energy.position, over: (m) => m.phase === "resolve", spots: grass });

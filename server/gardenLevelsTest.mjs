@@ -19,8 +19,8 @@ globalThis.window = {
 globalThis.document = { createElement: () => ({ getContext: () => gl, style: {}, width: 0, height: 0 }) };
 
 const { LAST_LEVEL, LOOKS, BOSS_NAMES, ZOMBIES_PER_LEVEL, levelPlan, loadProgress } = await import("../src/modes/train/garden/levels.ts");
-const { buildBoss, buildHat } = await import("../src/modes/train/garden/cast.ts");
-const { GardenWarfareMode } = await import("../src/modes/train/GardenWarfareMode.ts");
+const { buildBoss, buildHat, buildZombie, buildFriend, buildBomb } = await import("../src/modes/train/garden/cast.ts");
+const { GardenDefenceMode } = await import("../src/modes/train/GardenDefenceMode.ts");
 
 // ---- the plan
 {
@@ -49,7 +49,13 @@ for (const kind of Object.keys(BOSS_NAMES)) {
   boss.group.updateMatrixWorld(true);
   boss.group.traverse((o) => assert.ok(o.matrixWorld.elements.every(Number.isFinite), kind + " is all in place"));
 }
-for (const l of LOOKS) assert.ok(buildHat(l.hat).children.length > 1, l.hat);
+for (const hat of [...LOOKS.map((l) => l.hat), "nightcap", "flowerpot", "birdhouse"]) {
+  assert.ok(buildHat(hat).children.length > 0, hat);
+  const z = buildZombie(hat, 0x4466aa, 1);
+  for (const part of ["head", "hat", "leftArm", "rightArm"]) assert.ok(z.getObjectByName(part), `${hat}: the zombie has its ${part}`);
+}
+for (const kind of ["sunflower", "can", "hedgehog"]) assert.ok(buildFriend(kind).group.children.length > 3, kind);
+for (const kind of ["rocket", "ice", "tomato"]) assert.ok(buildBomb(kind).children.length > 2, kind);
 
 // ---- the way from level 1 to 99
 const asked = [];
@@ -61,7 +67,7 @@ const ctx = {
   onPonyReward: noop, onPonySelect: noop, onTrainResults: noop,
 };
 const DT = 1 / 20;
-const mode = new GardenWarfareMode(audio, ctx);
+const mode = new GardenDefenceMode(audio, ctx);
 mode.start();
 
 /** Plays one ball and waits for the tee to be free again; hands back the longest the player had to wait. */
@@ -136,7 +142,7 @@ mode.dispose();
 // ---- coming back another evening, and starting over
 {
   disk.set("swingworld.garden3d", JSON.stringify({ level: 37, shots: 5, zombies: 9, bosses: 1 }));
-  const again = new GardenWarfareMode(audio, ctx);
+  const again = new GardenDefenceMode(audio, ctx);
   again.start();
   assert.equal(again.plan.level, 37, "the game goes on where it was left");
   again.restart();

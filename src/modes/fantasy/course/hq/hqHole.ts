@@ -283,7 +283,7 @@ export type HqFrame = {
   look: [number, number, number];
   /** the camera's opening from top to bottom (degrees) */
   fov: number;
-  /** GSPro-style lateral ball / hitting-position offset in cm (+ right, - left) */
+  /** lateral ball / hitting-position offset in cm (+ right, - left) */
   ballOffsetCm?: number;
   /** the wind: where it blows (radians, 0 = away along -z) and how hard (m/s) */
   wind: [number, number];

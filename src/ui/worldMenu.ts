@@ -213,10 +213,10 @@ export class WorldMenu {
     this.crossfadeBackdrop(view.groupId, true);
     this.scene.style.setProperty("--gs-accent", getThemeMeta(view.groupId).accent);
     if (view.groupId === "fantasy-golf") {
-      this.scene.classList.add("gspro-golf-active");
+      this.scene.classList.add("sw-golf-active");
       this.golfSelector.show(view);
     } else {
-      this.scene.classList.remove("gspro-golf-active");
+      this.scene.classList.remove("sw-golf-active");
       this.golfSelector.hide();
     }
   }
@@ -236,10 +236,10 @@ export class WorldMenu {
       this.applyViewHero(view);
     }
     if (view.groupId === "fantasy-golf") {
-      this.scene.classList.add("gspro-golf-active");
+      this.scene.classList.add("sw-golf-active");
       this.golfSelector.show(view);
     } else {
-      this.scene.classList.remove("gspro-golf-active");
+      this.scene.classList.remove("sw-golf-active");
       this.golfSelector.hide();
     }
   }
@@ -300,7 +300,7 @@ export class WorldMenu {
     this.visible = false;
     this.clearTransitionTimers();
     this.flight.stop();
-    this.scene.classList.remove("gspro-golf-active");
+    this.scene.classList.remove("sw-golf-active");
     this.golfSelector.hide();
     this.root.classList.add("hidden");
   }

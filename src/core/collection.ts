@@ -102,7 +102,7 @@ export const COLLECTION_WORLDS: readonly CollectionWorld[] = [
     enFound: "New building in the village",
     svOne: "hus",
     enOne: "building",
-    games: ["blocks", "minecraft-golf", "galekin-minecraft"],
+    games: ["blocks", "block-valley", "block-kingdom"],
     finds: [
       { id: "koja", sv: "Koja", en: "Hut", look: { kind: "building", shape: "house", wall: "#b98a55", roof: "#6f4a2a" } },
       { id: "stuga", sv: "Stuga", en: "Cottage", look: { kind: "building", shape: "house", wall: "#b23a2e", roof: "#3a3a40" } },
@@ -144,7 +144,7 @@ export const COLLECTION_WORLDS: readonly CollectionWorld[] = [
     enFound: "New animal in the safari book",
     svOne: "djur",
     enOne: "animal",
-    games: ["dino-safari", "duck-hunt", "giant-garden", "magic-golf", "pirate-island"],
+    games: ["dino-safari", "duck-pond", "giant-garden", "magic-golf", "pirate-island"],
     finds: [
       { id: "anden", sv: "And", en: "Duck", look: { kind: "emoji", emoji: "🦆" } },
       { id: "fjaril", sv: "Fjäril", en: "Butterfly", look: { kind: "emoji", emoji: "🦋" } },
@@ -165,7 +165,7 @@ export const COLLECTION_WORLDS: readonly CollectionWorld[] = [
     enFound: "New plant in the garden",
     svOne: "planta",
     enOne: "plant",
-    games: ["zombietaget", "garden-3d", "tradgardskriget", "pvz-golf"],
+    games: ["zombietaget", "garden-3d", "tradgardskriget", "zombie-garden"],
     finds: [
       { id: "solros", sv: "Solros", en: "Sunflower", look: { kind: "emoji", emoji: "🌻" } },
       { id: "morot", sv: "Morot", en: "Carrot", look: { kind: "emoji", emoji: "🥕" } },

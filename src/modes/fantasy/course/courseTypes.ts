@@ -19,22 +19,22 @@ export type CourseThemeId =
   | "pirate-island"
   | "space-hop"
   | "candy-land"
-  | "minecraft-golf"
-  | "pvz-golf"
+  | "block-valley"
+  | "zombie-garden"
   | "giant-garden"
   | "horse-golf"
   | "robot-golf"
   | "autumn-ridge"
-  | "pebble-beach"
-  | "st-andrews"
-  | "galekin-minecraft";
+  | "cliff-coast"
+  | "old-heath"
+  | "block-kingdom";
 
 /**
  * Courses that have one look only: the Block Worlds are made of blocks, and Jätteträdgården is
  * drawn (its plants are flowers and grass blades the size of trees, which only that look has).
  */
 export function onlyLookOf(theme: string): VisualStyle | null {
-  if (theme === "minecraft-golf" || theme === "galekin-minecraft") return "block";
+  if (theme === "block-valley" || theme === "block-kingdom") return "block";
   if (theme === "giant-garden") return "cartoon";
   return null;
 }
@@ -80,12 +80,12 @@ export type CourseFeatureKind =
   | "gummy-bumper"
   | "slime-pad"
   | "tnt-block"
-  | "redstone-boost"
+  | "crystal-boost"
   | "voxel-mob"
   | "sunflower"
-  | "peashooter"
-  | "wallnut"
-  | "pvz-zombie"
+  | "watering-can"
+  | "hedgehog"
+  | "sleepy-zombie"
   | "horse-jump"
   | "golden-apple"
   | "horse-friend"
@@ -119,17 +119,17 @@ export type SignatureLandmarkKind =
   | "waterfall"
   | "windmill"
   | "voxel-village"
-  | "nether-portal"
-  | "crazy-dave-house"
-  | "zomboss-mansion"
+  | "star-gate"
+  | "garden-house"
+  | "haunted-mansion"
   | "swedish-stable"
   | "robot-factory"
-  | "galekin-keep"
-  | "galekin-bridge"
+  | "royal-castle"
+  | "royal-bridge"
   | "desert-pyramid"
   | "dragon-crag"
-  | "st-andrews-clubhouse"
-  | "pebble-lighthouse"
+  | "heath-clubhouse"
+  | "cliff-lighthouse"
   | "garden-flowerpot"
   | "garden-watering-can"
   | "garden-gnome"
@@ -208,11 +208,11 @@ export function resolveCourseLayout(theme: CourseThemeId, hole: GolfHoleSpec): C
   let foliage: FoliageLayoutMode = "clustered-parkland";
 
   switch (theme) {
-    case "st-andrews":
+    case "old-heath":
       terrain = "open-links";
       foliage = "open-links";
       break;
-    case "pebble-beach": {
+    case "cliff-coast": {
       if (hole.coastal) {
         const avgWaterX = hole.waterHazards.length > 0
           ? hole.waterHazards.reduce((s, w) => s + w.x, 0) / hole.waterHazards.length
@@ -238,11 +238,11 @@ export function resolveCourseLayout(theme: CourseThemeId, hole: GolfHoleSpec): C
       terrain = "canyon-chasm";
       foliage = "orbital-void";
       break;
-    case "galekin-minecraft":
+    case "block-kingdom":
       terrain = hole.coastal ? "coastal-right" : (hole.holeNumber % 2 === 1 ? "asymmetric-left" : "asymmetric-right");
       foliage = hole.holeNumber % 2 === 1 ? "asymmetric-left" : "asymmetric-right";
       break;
-    case "minecraft-golf":
+    case "block-valley":
       terrain = "canyon-chasm";
       foliage = hole.holeNumber % 2 === 1 ? "asymmetric-right" : "asymmetric-left";
       break;
@@ -258,7 +258,7 @@ export function resolveCourseLayout(theme: CourseThemeId, hole: GolfHoleSpec): C
       terrain = "island-atoll";
       foliage = "clustered-parkland";
       break;
-    case "pvz-golf":
+    case "zombie-garden":
       terrain = "open-meadow";
       foliage = "open-meadow";
       break;
@@ -512,7 +512,7 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     teeMarkerColor: 0xf472b6,
     bridgeStyle: "wafer",
   },
-  "minecraft-golf": {
+  "block-valley": {
     fairwayLight: [0.35, 0.73, 0.21],
     fairwayDark: [0.27, 0.60, 0.16],
     greenLight: [0.43, 0.82, 0.26],
@@ -551,7 +551,7 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     fairwayPattern: "checker",
     bridgeStyle: "voxel",
   },
-  "pvz-golf": {
+  "zombie-garden": {
     fairwayLight: [0.34, 0.78, 0.22],
     fairwayDark: [0.21, 0.60, 0.16],
     greenLight: [0.41, 0.85, 0.28],
@@ -748,7 +748,7 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     fairwayPattern: "stripes",
     bridgeStyle: "timber",
   },
-  "pebble-beach": {
+  "cliff-coast": {
     fairwayLight: [0.24, 0.58, 0.23],
     fairwayDark: [0.18, 0.48, 0.18],
     greenLight: [0.30, 0.68, 0.27],
@@ -775,7 +775,7 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     skyTop: 0x1a74d8,
     skyHorizon: 0xd4ecff,
     skyBottom: 0x2f5f7a,
-    horizonUrl: "/assets/vistas/pebble-beach.webp",
+    horizonUrl: "/assets/vistas/cliff-coast.webp",
     sunColor: 0xfff1cc,
     sunIntensity: 3.35,
     hemiSky: 0xaddfff,
@@ -787,7 +787,7 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     fairwayPattern: "stripes",
     bridgeStyle: "timber",
   },
-  "st-andrews": {
+  "old-heath": {
     fairwayLight: [0.30, 0.54, 0.22],
     fairwayDark: [0.24, 0.46, 0.18],
     greenLight: [0.34, 0.62, 0.25],
@@ -814,7 +814,7 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     skyTop: 0x3b7bc2,
     skyHorizon: 0xdcebf7,
     skyBottom: 0x456143,
-    horizonUrl: "/assets/vistas/st-andrews.webp",
+    horizonUrl: "/assets/vistas/old-heath.webp",
     sunColor: 0xfff3d6,
     sunIntensity: 3.15,
     hemiSky: 0xb9dcfa,
@@ -826,7 +826,7 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     fairwayPattern: "stripes",
     bridgeStyle: "stone",
   },
-  "galekin-minecraft": {
+  "block-kingdom": {
     fairwayLight: [0.32, 0.67, 0.22],
     fairwayDark: [0.25, 0.56, 0.17],
     greenLight: [0.39, 0.76, 0.27],
@@ -853,7 +853,7 @@ export const COURSE_PALETTES: Record<CourseThemeId, CoursePalette> = {
     skyTop: 0x2d74d6,
     skyHorizon: 0xd6ecff,
     skyBottom: 0x466e38,
-    horizonUrl: "/assets/vistas/galekin-minecraft.webp",
+    horizonUrl: "/assets/vistas/block-kingdom.webp",
     sunColor: 0xfff5db,
     sunIntensity: 3.3,
     hemiSky: 0xb6e1ff,
@@ -949,7 +949,7 @@ export function getEffectivePalette(theme: CourseThemeId, visualStyle: VisualSty
   const base = COURSE_PALETTES[theme];
   if (visualStyle === "block") return BLOCK_VOXEL_PALETTE;
   if (visualStyle !== "realistic") return base;
-  // Photorealistic GSPro parkland override for any course switched to Realistic mode
+  // Photorealistic parkland override for any course switched to Realistic mode
   return {
     ...REALISTIC_PARKLAND_PALETTE,
     flagColor: base.flagColor === 0xec4899 ? 0xdc2626 : base.flagColor,

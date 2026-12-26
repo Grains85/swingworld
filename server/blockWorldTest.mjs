@@ -1,4 +1,4 @@
-// The Block World (the two Minecraft-style courses): every hole stands in a landscape of whole
+// The Block World (the two block courses): every hole stands in a landscape of whole
 // blocks, never flat, and the blocks you see are the blocks the ball hits.
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
@@ -12,13 +12,13 @@ registerHooks({
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { BLOCK_CELL, BlockType } = await import("../src/modes/fantasy/course/blockField.ts");
 const { buildBlockWorld } = await import("../src/modes/fantasy/course/blockWorld.ts");
-const { MINECRAFT_GOLF_HOLES } = await import("../src/modes/fantasy/MinecraftGolfMode.ts");
-const { GALEKIN_MINECRAFT_HOLES } = await import("../src/modes/fantasy/GalekinMinecraftMode.ts");
+const { BLOCK_VALLEY_HOLES } = await import("../src/modes/fantasy/BlockValleyMode.ts");
+const { BLOCK_KINGDOM_HOLES } = await import("../src/modes/fantasy/BlockKingdomMode.ts");
 
 const BIOMES = ["sky-tee", "village", "mountain-pass", "volcano", "cave", "sky-islands", "ocean-cliff", "mesa"];
 let holes = 0, cellsChecked = 0, lavaCells = 0, voidCells = 0, mobs = 0, triangles = 0, worstTriangles = 0, lowestRelief = 1e9, tallestTee = 0;
 
-for (const [id, set] of [["minecraft-golf", MINECRAFT_GOLF_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+for (const [id, set] of [["block-valley", BLOCK_VALLEY_HOLES], ["block-kingdom", BLOCK_KINGDOM_HOLES]]) {
   assert.equal(set.length, 18);
   const seen = new Set(set.map((h) => h.blockBiome));
   for (const b of BIOMES) assert.ok(seen.has(b), `${id}: no ${b} hole`);

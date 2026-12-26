@@ -7,12 +7,12 @@ export type AtmospherePreset =
   | "indoor-hockey-arena"
   | "bowling-lounge"
   | "dart-pub-lounge"
-  | "dust2-desert"
-  | "alien-temple"
+  | "desert-town"
+  | "crystal-crater"
   | "industrial-dusk"
   | "zombie-eclipse"
   | "boss-cathedral"
-  | "boss-zombot"
+  | "boss-scrap"
   | "boss-robot"
   | "boss-dragon"
   | "boss-kraken"
@@ -101,7 +101,7 @@ const SKY_PALETTES: Partial<Record<AtmospherePreset, SkyPalette>> = {
     auroraIntensity: 0.42,
     radius: 360,
   },
-  "dust2-desert": {
+  "desert-town": {
     zenith: 0x1453a8,
     upper: 0x4e94d4,
     horizon: 0xf2d3a0,
@@ -115,7 +115,7 @@ const SKY_PALETTES: Partial<Record<AtmospherePreset, SkyPalette>> = {
     starIntensity: 0,
     radius: 360,
   },
-  "alien-temple": {
+  "crystal-crater": {
     zenith: 0x07131e,
     upper: 0x133346,
     horizon: 0x2f6d6c,
@@ -174,7 +174,7 @@ const SKY_PALETTES: Partial<Record<AtmospherePreset, SkyPalette>> = {
     emberTint: 0xf59e0b,
     radius: 420,
   },
-  "boss-zombot": {
+  "boss-scrap": {
     zenith: 0x071812,
     upper: 0x143828,
     horizon: 0x4c7c3e,
@@ -881,7 +881,7 @@ export function createAtmosphere(
     case "dart-pub-lounge":
       buildDartLoungeSurround(group, disposables);
       break;
-    case "dust2-desert": {
+    case "desert-town": {
       const mesas = buildHorizonRidgeRing({
         radius: 220,
         baseY: -6,
@@ -897,7 +897,7 @@ export function createAtmosphere(
       disposables.push(mesas.geometry, mesas.material as THREE.Material);
       break;
     }
-    case "alien-temple": {
+    case "crystal-crater": {
       const crags = buildHorizonRidgeRing({
         radius: 290,
         baseY: -10,
@@ -931,13 +931,13 @@ export function createAtmosphere(
       break;
     }
     case "boss-cathedral":
-    case "boss-zombot":
+    case "boss-scrap":
     case "boss-robot":
     case "boss-dragon":
     case "boss-kraken": {
       const colorMap: Record<string, number> = {
         "boss-cathedral": 0x1f1930,
-        "boss-zombot": 0x122618,
+        "boss-scrap": 0x122618,
         "boss-robot": 0x112038,
         "boss-dragon": 0x38130b,
         "boss-kraken": 0x0b2230,

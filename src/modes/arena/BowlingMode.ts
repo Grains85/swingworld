@@ -19,7 +19,7 @@ import {
   disposeObject3D,
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
-import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
+import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 
 type Phase = "ready" | "roll" | "resolve" | "results";
 export type BowlingOutcome = "strike" | "pins";
@@ -319,7 +319,7 @@ export class BowlingMode implements GameMode {
   /** The trophies the players have found, on a board beside the lane. */
   private trophies: FindBoard | null = null;
   private readonly shake = new CameraShake();
-  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.bowling);
+  private readonly followTracker = new FollowTracker(FOLLOW_PRESETS.bowling);
   private readonly camLook = new THREE.Vector3(0, 0.85, -14.5);
 
   private hudBtn: HTMLButtonElement | null = null;
@@ -1500,7 +1500,7 @@ export class BowlingMode implements GameMode {
       this.ball.rotation.z -= (this.vel.x / BALL_RADIUS) * stepDt;
       this.trail.push(this.pos.x, this.pos.y, this.pos.z);
 
-      // GSPro-style lane camera: hold calmly at approach while ball rolls out, then glide smoothly after it
+      // lane camera: hold calmly at approach while ball rolls out, then glide smoothly after it
       const distFromTee = Math.hypot(this.pos.x, TEE_Z - this.pos.z);
       const followBlend = this.followTracker.step(stepDt, distFromTee);
       const camZ = READY_CAM_Z - followBlend * 11.4;

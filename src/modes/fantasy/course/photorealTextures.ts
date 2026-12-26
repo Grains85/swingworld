@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 /**
- * GSPro-grade procedural PBR & alpha-cutout botanical textures for Swingworld Golf.
+ * High-grade procedural PBR & alpha-cutout botanical textures for Swingworld Golf.
  * All builders are headless-Node-safe (return null when document is unavailable)
  * and cached for instant hole-to-hole transitions at 60 FPS.
  */
@@ -214,7 +214,7 @@ export function getPhotorealGrassNormalTexture(): THREE.CanvasTexture | null {
 // ---------------------------------------------------------------------------
 // 2. Alpha-Cutout Botanical Leaf-Cluster Card (512x512)
 //    Hundreds of layered organic leaves on woody twig forks — makes trees look
-//    genuinely lush & photographic like GSPro instead of low-poly spheres!
+//    genuinely lush & photographic instead of low-poly spheres!
 // ---------------------------------------------------------------------------
 
 export function getBotanicalLeafClusterTexture(
@@ -602,14 +602,14 @@ export function getBarkBumpTexture(): THREE.CanvasTexture | null {
 }
 
 export function getRailroadTieTimberTexture(): THREE.CanvasTexture | null {
-  const key = "gspro-timber-tie";
+  const key = "sw-timber-tie";
   if (cache.has(key)) return cache.get(key)!;
   const pair = makeCanvas(512, 256);
   if (!pair) return null;
   const [c, ctx] = pair;
   const rng = makeRng(7717);
 
-  // Weathered silver-brown oak railroad tie base (just like GSPro Image 2)
+  // Weathered silver-brown oak railroad tie base
   const bg = ctx.createLinearGradient(0, 0, 0, 256);
   bg.addColorStop(0, "#756555");
   bg.addColorStop(0.5, "#635344");
@@ -668,8 +668,8 @@ export function getWaterRippleBumpTexture(): THREE.CanvasTexture | null {
 }
 
 // ---------------------------------------------------------------------------
-// 6. GSPro Floating Yardage & Elevation Beacon (Dynamic Canvas Texture)
-//    Exact visual language of GSPro Image 2: dark navy card + orange/accent border,
+// 6. Floating Yardage & Elevation Beacon (Dynamic Canvas Texture)
+//    dark navy card + orange/accent border,
 //    bold distance, elevation delta arrow, and bright white downward pointer!
 // ---------------------------------------------------------------------------
 
@@ -678,7 +678,7 @@ export function getWaterRippleBumpTexture(): THREE.CanvasTexture | null {
  * without its sign ("4m", "14cm"), `elevDir` which of the two it is. With `pointerUp` the card
  * hangs under its pointer, whose tip is at the top of the canvas (for a pin with no room over it).
  */
-export function drawGsproBeaconCanvas(
+export function drawPinBeaconCanvas(
   canvas: HTMLCanvasElement,
   distText: string,
   elevDir: -1 | 0 | 1,
@@ -696,7 +696,7 @@ export function drawGsproBeaconCanvas(
   const cardW = W - 112;
   const cardH = 340;
   const cardY = pointerUp ? H - 24 - cardH : 24;
-  const r = 18;
+  const r = 64;
 
   // Bright luminous white pointer triangle from the card to the pin: under the card, or over it
   const ptrBase = pointerUp ? cardY + 4 : cardY + cardH - 4;
@@ -719,39 +719,30 @@ export function drawGsproBeaconCanvas(
   ctx.shadowBlur = 24;
   ctx.shadowOffsetY = 8;
 
-  // Rounded dark-navy top band
+  // A soft white plate ...
   ctx.beginPath();
   ctx.roundRect(cardX, cardY, cardW, cardH, r);
-  ctx.fillStyle = "#0b1a2e";
+  ctx.fillStyle = "#fffdf6";
   ctx.fill();
   ctx.restore();
 
-  // Lower elevation sub-band (slightly brighter navy)
+  // ... with the height difference on a band in the player's colour
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(cardX, cardY, cardW, cardH, r);
   ctx.clip();
-  ctx.fillStyle = "#122645";
+  ctx.fillStyle = accentHex;
   ctx.fillRect(cardX, cardY + 216, cardW, cardH - 216);
-  ctx.fillStyle = "rgba(255,255,255,0.08)";
-  ctx.fillRect(cardX, cardY + 215, cardW, 2);
   ctx.restore();
 
-  // Crisp GSPro orange/accent border
-  ctx.strokeStyle = accentHex;
-  ctx.lineWidth = 14;
-  ctx.beginPath();
-  ctx.roundRect(cardX + 7, cardY + 7, cardW - 14, cardH - 14, r - 4);
-  ctx.stroke();
-
-  // Bold white distance number (e.g. "142m"; narrowed to the card when it is a long one, "19,9m")
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "900 132px 'Arial Narrow', 'Impact', system-ui, sans-serif";
+  // Dark distance number (e.g. "142m"; narrowed to the card when it is a long one, "19,9m")
+  ctx.fillStyle = "#17324a";
+  ctx.font = "900 128px 'Avenir Next', 'Arial Rounded MT Bold', system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const distRoom = cardW - 64;
   const distWide = ctx.measureText(distText).width;
-  if (distWide > distRoom) ctx.font = `900 ${Math.floor((132 * distRoom) / distWide)}px 'Arial Narrow', 'Impact', system-ui, sans-serif`;
+  if (distWide > distRoom) ctx.font = `900 ${Math.floor((128 * distRoom) / distWide)}px 'Avenir Next', 'Arial Rounded MT Bold', system-ui, sans-serif`;
   ctx.fillText(distText, W * 0.5, cardY + 118);
 
   // Elevation delta row (▲ 4m / ▼ 3m / 0m)
@@ -759,7 +750,7 @@ export function drawGsproBeaconCanvas(
 
   if (elevDir !== 0) {
     const up = elevDir > 0;
-    ctx.fillStyle = up ? "#5ef2b8" : "#ff8566";
+    ctx.fillStyle = "#ffffff";
     ctx.beginPath();
     if (up) {
       ctx.moveTo(cardX + 76, cy + 16);
@@ -782,11 +773,11 @@ export function drawGsproBeaconCanvas(
 }
 
 // ---------------------------------------------------------------------------
-// 7. GSPro Turf Aim Chevrons (<<<   >>>) beside the golf ball
+// 7. Turf Aim Chevrons (<<<   >>>) beside the golf ball
 // ---------------------------------------------------------------------------
 
-export function getGsproAimChevronTexture(): THREE.CanvasTexture | null {
-  const key = "gspro-aim-chevrons";
+export function getAimChevronTexture(): THREE.CanvasTexture | null {
+  const key = "sw-aim-chevrons";
   if (cache.has(key)) return cache.get(key)!;
   const pair = makeCanvas(512, 128);
   if (!pair) return null;
@@ -1061,13 +1052,13 @@ export type VoxelTexKind =
   | "stone-bricks"
   | "tnt"
   | "slime"
-  | "obsidian"
-  | "glowstone"
-  | "redstone"
+  | "runestone"
+  | "lampstone"
+  | "power-crystal"
   | "diamond-ore";
 
 /**
- * Pixel-crisp 16x16 Minecraft-inspired procedural block textures with NearestFilter
+ * Pixel-crisp 16x16 procedural block textures with NearestFilter
  * so Blockvärlden looks authentically sharp like Blockkaos with shaders on!
  */
 export function getVoxelBlockTexture(kind: VoxelTexKind): THREE.CanvasTexture | null {
@@ -1125,15 +1116,18 @@ export function getVoxelBlockTexture(kind: VoxelTexKind): THREE.CanvasTexture | 
       return stones[Math.floor(rng() * stones.length)];
     });
   } else if (kind === "tnt") {
+    // a crate of dynamite: orange planks, dark corner irons and a flame on the side
     fillGrid((gx, gy) => {
-      if (gy >= 5 && gy <= 10) return "#f5f5f4";
-      return (gx % 2 === 0 ? "#dc2626" : "#b91c1c");
+      if (gx === 0 || gx === 15 || gy === 0 || gy === 15) return "#3a2c22";
+      if (gy % 5 === 0) return "#b8571a";
+      return rng() > 0.5 ? "#e8792a" : "#dd6d20";
     });
-    ctx.fillStyle = "#18181b";
-    ctx.font = "900 18px monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("TNT", 32, 33);
+    const flame = ["......##......", ".....###......", ".....####.....", "....#####.#...", "...######.##..", "...########...", "..####..####..", "..###....###..", "..###....###..", "...###..###...", "....######...."];
+    flame.forEach((row, y) => [...row].forEach((c, x) => {
+      if (c !== "#") return;
+      ctx.fillStyle = y > 5 ? "#fff0a8" : "#ffd23f";
+      ctx.fillRect((x + 1) * px, (y + 2) * px, px, px);
+    }));
   } else if (kind === "slime") {
     const slimes = ["#59d850", "#48c440", "#6fe866", "#39ad32"];
     fillGrid((gx, gy) => {
@@ -1141,15 +1135,15 @@ export function getVoxelBlockTexture(kind: VoxelTexKind): THREE.CanvasTexture | 
       if (gx >= 4 && gx <= 11 && gy >= 4 && gy <= 11) return "#2f9e28";
       return slimes[Math.floor(rng() * slimes.length)];
     });
-  } else if (kind === "obsidian") {
-    const obs = ["#1a1026", "#231434", "#120a1c", "#2d1a45"];
+  } else if (kind === "runestone") {
+    const obs = ["#2a4a50", "#355a60", "#213d43", "#3f6b70"];
     fillGrid(() => obs[Math.floor(rng() * obs.length)]);
-  } else if (kind === "glowstone") {
+  } else if (kind === "lampstone") {
     const glows = ["#fde047", "#facc15", "#fef08a", "#eab308", "#ca8a04"];
     fillGrid(() => glows[Math.floor(rng() * glows.length)]);
-  } else if (kind === "redstone") {
-    const reds = ["#dc2626", "#ef4444", "#b91c1c", "#f87171"];
-    fillGrid((gx, gy) => (gx === 0 || gy === 0 || gx === 15 || gy === 15 ? "#7f1d1d" : reds[Math.floor(rng() * reds.length)]));
+  } else if (kind === "power-crystal") {
+    const blues = ["#1fa8d8", "#35c4ee", "#168ab8", "#7fe4ff"];
+    fillGrid((gx, gy) => (gx === 0 || gy === 0 || gx === 15 || gy === 15 ? "#0f4a66" : blues[Math.floor(rng() * blues.length)]));
   } else {
     // diamond-ore
     const stones = ["#7e848d", "#727881", "#8a9099"];

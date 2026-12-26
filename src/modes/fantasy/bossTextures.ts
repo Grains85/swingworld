@@ -40,7 +40,7 @@ function seededRand(seed: number): () => number {
 }
 
 /**
- * Procedural riveted & weathered painted steel armor plates (Zombot olive/crimson/slate, MK-IX gunmetal).
+ * Procedural riveted & weathered painted steel armor plates (scrap olive/crimson/slate, MK-IX gunmetal).
  */
 export function getRivetedArmorTextures(
   baseColor: string,

@@ -13,15 +13,15 @@ const { DINO_SAFARI_HOLES } = await import("../src/modes/fantasy/DinoSafariMode.
 const { PIRATE_ISLAND_HOLES } = await import("../src/modes/fantasy/PirateIslandMode.ts");
 const { SPACE_HOP_HOLES } = await import("../src/modes/fantasy/SpaceHopMode.ts");
 const { CANDY_LAND_HOLES } = await import("../src/modes/fantasy/CandyLandMode.ts");
-const { MINECRAFT_GOLF_HOLES } = await import("../src/modes/fantasy/MinecraftGolfMode.ts");
-const { PVZ_GOLF_HOLES } = await import("../src/modes/fantasy/PvzGolfMode.ts");
+const { BLOCK_VALLEY_HOLES } = await import("../src/modes/fantasy/BlockValleyMode.ts");
+const { ZOMBIE_GARDEN_HOLES } = await import("../src/modes/fantasy/ZombieGardenMode.ts");
 const { GIANT_GARDEN_HOLES } = await import("../src/modes/fantasy/GiantGardenMode.ts");
 const { HORSE_GOLF_HOLES } = await import("../src/modes/fantasy/HorseGolfMode.ts");
 const { ROBOT_GOLF_HOLES } = await import("../src/modes/fantasy/RobotGolfMode.ts");
 const { AUTUMN_RIDGE_HOLES } = await import("../src/modes/fantasy/AutumnRidgeMode.ts");
-const { PEBBLE_BEACH_HOLES } = await import("../src/modes/fantasy/PebbleBeachMode.ts");
-const { ST_ANDREWS_HOLES } = await import("../src/modes/fantasy/StAndrewsMode.ts");
-const { GALEKIN_MINECRAFT_HOLES } = await import("../src/modes/fantasy/GalekinMinecraftMode.ts");
+const { CLIFF_COAST_HOLES } = await import("../src/modes/fantasy/CliffCoastMode.ts");
+const { OLD_HEATH_HOLES } = await import("../src/modes/fantasy/OldHeathMode.ts");
+const { BLOCK_KINGDOM_HOLES } = await import("../src/modes/fantasy/BlockKingdomMode.ts");
 const { getGolfLaunchOptions, setVisualStyle, COURSE_DEFAULT_LOOK, getCourseDefaultLook, getCourseLookPreset, setCourseLookPreset, focusCourseLook, releaseCourseLook } = await import("../src/modes/fantasy/course/golfLaunchOptions.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { COURSE_PALETTES } = await import("../src/modes/fantasy/course/courseTypes.ts");
@@ -56,8 +56,8 @@ const allHoleSets = [
   ["pirate-island", PIRATE_ISLAND_HOLES],
   ["space-hop", SPACE_HOP_HOLES],
   ["candy-land", CANDY_LAND_HOLES],
-  ["minecraft-golf", MINECRAFT_GOLF_HOLES],
-  ["pvz-golf", PVZ_GOLF_HOLES],
+  ["block-valley", BLOCK_VALLEY_HOLES],
+  ["zombie-garden", ZOMBIE_GARDEN_HOLES],
   ["giant-garden", GIANT_GARDEN_HOLES],
   ["horse-golf", HORSE_GOLF_HOLES],
   ["robot-golf", ROBOT_GOLF_HOLES],
@@ -98,7 +98,7 @@ for (const [id, holes] of allHoleSets) {
 {
   const { CourseField: Field } = await import("../src/modes/fantasy/course/courseTerrain.ts");
   for (const [id, holes] of allHoleSets) {
-    if (id === "minecraft-golf") continue;
+    if (id === "block-valley") continue;
     let shaped = 0;
     const kinds = new Set();
     for (const h of holes) {
@@ -140,7 +140,7 @@ for (const [id, holes] of allHoleSets) {
 {
   const { CourseField: Field } = await import("../src/modes/fantasy/course/courseTerrain.ts");
   for (const [id, holes] of allHoleSets) {
-    if (id === "minecraft-golf") continue;
+    if (id === "block-valley") continue;
     let lopsided = 0, long = 0;
     for (const h of holes) {
       const f = new Field(h, id);
@@ -186,11 +186,11 @@ for (const [id, holes] of allHoleSets) {
 // at least three characters or props, none of them in water, sand or on the green.
 {
   const { holeCharacters } = await import("../src/modes/fantasy/course/courseFoliage.ts");
-  const { PEBBLE_BEACH_HOLES } = await import("../src/modes/fantasy/course/realCourses/pebbleBeach.ts");
-  const { ST_ANDREWS_HOLES } = await import("../src/modes/fantasy/course/realCourses/stAndrews.ts");
-  const { GALEKIN_MINECRAFT_HOLES } = await import("../src/modes/fantasy/course/realCourses/galekinMinecraft.ts");
+  const { CLIFF_COAST_HOLES } = await import("../src/modes/fantasy/course/realCourses/cliffCoast.ts");
+  const { OLD_HEATH_HOLES } = await import("../src/modes/fantasy/course/realCourses/oldHeath.ts");
+  const { BLOCK_KINGDOM_HOLES } = await import("../src/modes/fantasy/course/realCourses/blockKingdom.ts");
   let cast = 0;
-  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+  for (const [id, holes] of [...allHoleSets, ["cliff-coast", CLIFF_COAST_HOLES], ["old-heath", OLD_HEATH_HOLES], ["block-kingdom", BLOCK_KINGDOM_HOLES]]) {
     for (const h of holes) {
       const field = new CourseField(h, id);
       const chars = holeCharacters(field);
@@ -241,7 +241,7 @@ for (const [id, holes] of allHoleSets) {
       const surf = f.sampleSurface(p.x, p.z);
       if (surf === "fairway" || surf === "semi" || surf === "fringe" || surf === "green" || surf === "tee") dry++;
     }
-    // (a par 3 may be all carry, as the 16th at Augusta is; and the mown walk from its tee is a
+    // (a par 3 may be all carry; and the mown walk from its tee is a
     // pitch long, not a road to the green: what is short grass on its line is the approach and the green)
     assert(dry >= (h.par === 3 ? 1 : 6), `${id} hole ${h.holeNumber}: only ${dry}/9 of the line of play is short grass`);
   }
@@ -342,9 +342,9 @@ const playsDown = computePlaysLikeDistance(150, -8, calmW, 0);
 assert.ok(playsDown < 145, "downhill plays shorter");
 // Real OSM + DEM imported courses (championship lengths 80..620m)
 const realHoleSets = [
-  ["pebble-beach", PEBBLE_BEACH_HOLES],
-  ["st-andrews", ST_ANDREWS_HOLES],
-  ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES],
+  ["cliff-coast", CLIFF_COAST_HOLES],
+  ["old-heath", OLD_HEATH_HOLES],
+  ["block-kingdom", BLOCK_KINGDOM_HOLES],
 ];
 for (const [id, holes] of realHoleSets) {
   assert.equal(holes.length, 18, id + " must have 18 holes");
@@ -397,17 +397,17 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
   assert.equal(getGolfLaunchOptions().visualStyle, "cartoon", "a look can be picked for the course in hand");
   focusCourseLook("autumn-ridge");
   assert.equal(getGolfLaunchOptions().visualStyle, "cartoon", "naming the course in hand again keeps what was picked for it");
-  focusCourseLook("pebble-beach");
-  assert.equal(getCourseLookPreset(), "summer", "the look picked on Höstparken (and its season) is not taken to Pebble Beach");
+  focusCourseLook("cliff-coast");
+  assert.equal(getCourseLookPreset(), "summer", "the look picked on Höstparken (and its season) is not taken to Klippkusten");
   setCourseLookPreset("autumn");
   focusCourseLook("candy-land");
   assert.equal(getCourseLookPreset(), "cartoon", "a drawn world opens drawn after a realistic course");
   setVisualStyle("realistic");
-  assert.equal(getCourseLookPreset(), "summer", "the season picked on Pebble Beach is not taken along either");
+  assert.equal(getCourseLookPreset(), "summer", "the season picked on Klippkusten is not taken along either");
   releaseCourseLook("candy-land");
   focusCourseLook("candy-land");
   assert.equal(getCourseLookPreset(), "cartoon", "a course left and opened again is back in its own look");
-  focusCourseLook("galekin-minecraft");
+  focusCourseLook("block-kingdom");
   assert.equal(setVisualStyle("cartoon"), "block", "a course with one look keeps it");
   focusCourseLook("driving-range");
   assert.equal(getCourseLookPreset(), "autumn", "the range opens in its own look");
@@ -420,7 +420,7 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
 // right across the hole there (a carry).
 {
   let narrowest = Infinity;
-  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+  for (const [id, holes] of [...allHoleSets, ["cliff-coast", CLIFF_COAST_HOLES], ["old-heath", OLD_HEATH_HOLES], ["block-kingdom", BLOCK_KINGDOM_HOLES]]) {
     let sum = 0;
     let count = 0;
     for (const h of holes) {
@@ -460,14 +460,14 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
   let longest = 0;
   let sandKept = 0;
   let sandDropped = 0;
-  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+  for (const [id, holes] of [...allHoleSets, ["cliff-coast", CLIFF_COAST_HOLES], ["old-heath", OLD_HEATH_HOLES], ["block-kingdom", BLOCK_KINGDOM_HOLES]]) {
     for (const h of holes) {
       const f = new CourseField(h, id);
       sandKept += f.hole.bunkers.length;
       sandDropped += h.bunkers.length - f.hole.bunkers.length;
       for (const b of f.hole.bunkers) {
         const gap = Math.hypot(b.x - f.hole.teePos[0], b.z - f.hole.teePos[1]) - Math.max(b.rx, b.rz);
-        assert(gap > 30 || id.includes("minecraft"), `${id} hole ${h.holeNumber}: a bunker ${Math.round(gap)} m from the tee`);
+        assert(gap > 30 || id.startsWith("block-"), `${id} hole ${h.holeNumber}: a bunker ${Math.round(gap)} m from the tee`);
       }
       // (a hole keeps the sand by its green and in its landing area)
       assert(h.bunkers.length === 0 || f.hole.bunkers.length > 0 || h.bunkers.length <= 2, `${id} hole ${h.holeNumber}: lost all ${h.bunkers.length} of its bunkers`);
@@ -501,7 +501,7 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
 // the answers are the ones a walk along every segment, and a measure of every hazard, give.
 {
   let asked = 0;
-  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES]]) {
+  for (const [id, holes] of [...allHoleSets, ["cliff-coast", CLIFF_COAST_HOLES], ["old-heath", OLD_HEATH_HOLES]]) {
     for (const h of [holes[0], holes[6], holes[13], holes[17]]) {
       const f = new CourseField(h, id);
       const S = f.samples;
@@ -546,7 +546,7 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
   const THREE = await import("three");
   const half = THREE.DataUtils.fromHalfFloat;
   let texels = 0, filled = 0, worstSd = 0, worstNorm = 0, measured = 0, measuredQuick = 0;
-  for (const [id, hole] of [["st-andrews", ST_ANDREWS_HOLES[10]], ["pebble-beach", PEBBLE_BEACH_HOLES[6]], ["autumn-ridge", allHoleSets.find(([k]) => k === "autumn-ridge")[1][3]]]) {
+  for (const [id, hole] of [["old-heath", OLD_HEATH_HOLES[10]], ["cliff-coast", CLIFF_COAST_HOLES[6]], ["autumn-ridge", allHoleSets.find(([k]) => k === "autumn-ridge")[1][3]]]) {
     const f = new CourseField(hole, id);
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const s of f.samples) { minX = Math.min(minX, s.x); maxX = Math.max(maxX, s.x); minZ = Math.min(minZ, s.z); maxZ = Math.max(maxZ, s.z); }
@@ -619,7 +619,7 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
 {
   const { courseBridgeSpan } = await import("../src/modes/fantasy/course/courseBridge.ts");
   let stand = 0, moved = 0, furthest = 0;
-  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+  for (const [id, holes] of [...allHoleSets, ["cliff-coast", CLIFF_COAST_HOLES], ["old-heath", OLD_HEATH_HOLES], ["block-kingdom", BLOCK_KINGDOM_HOLES]]) {
     for (const h of holes) {
       const f = new CourseField(h, id);
       const span = courseBridgeSpan(f);
@@ -663,7 +663,7 @@ console.log("VisualStyle toggle verified (cartoon <-> realistic) & 11 courses / 
 {
   const { playGreenRadius } = await import("../src/modes/fantasy/course/courseGreen.ts");
   let greens = 0, smallest = Infinity, largest = 0, area = 0, drawnArea = 0, steepest = 0;
-  for (const [id, holes] of [...allHoleSets, ["pebble-beach", PEBBLE_BEACH_HOLES], ["st-andrews", ST_ANDREWS_HOLES], ["galekin-minecraft", GALEKIN_MINECRAFT_HOLES]]) {
+  for (const [id, holes] of [...allHoleSets, ["cliff-coast", CLIFF_COAST_HOLES], ["old-heath", OLD_HEATH_HOLES], ["block-kingdom", BLOCK_KINGDOM_HOLES]]) {
     for (const h of holes) {
       const where = `${id} hole ${h.holeNumber}`;
       const f = new CourseField(h, id);

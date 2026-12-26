@@ -10,7 +10,7 @@ import { getPlayerProfile, onPlayerProfileChange } from "../core/playerProfile";
 import { focusCourseLook, getGolfLaunchOptions, setGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import { getBackdropUrl, getCardArtUrl, getFallbackArtUrl } from "./menuArtwork";
 
-type CourseStyleKey = "all" | "real" | "realistic" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
+type CourseStyleKey = "all" | "realistic" | "robot" | "voxel" | "garden" | "pony" | "fantasy" | "jungle" | "coastal" | "space" | "candy";
 
 type CourseExtraMeta = {
   style: Exclude<CourseStyleKey, "all">;
@@ -27,35 +27,35 @@ type CourseExtraMeta = {
 };
 
 const COURSE_META: Record<string, CourseExtraMeta> = {
-  "pebble-beach": {
-    style: "real",
-    badgeSv: "VERKLIG BANA",
-    badgeEn: "REAL COURSE",
+  "cliff-coast": {
+    style: "realistic",
+    badgeSv: "KUST",
+    badgeEn: "COASTAL",
     accent: "#0ea5e9",
-    lengthLabel: "18 HÅL · PAR 72 · 6 437 M",
+    lengthLabel: "18 HÅL · PAR 72 · 6 776 M",
     kidRating: "★★★★★",
-    highlightSv: "Importerad från OpenStreetMap + höjddata (DEM): Kaliforniens ikoniska kustbana med 148 bunkrar, klippor & Carmel Bay",
-    highlightEn: "Imported from OpenStreetMap + DEM elevation: California's iconic coastal links with 148 bunkers, ocean cliffs & Carmel Bay",
+    highlightSv: "Nio hål ute på klippkanten, 91 bunkrar och havet hela vägen hem",
+    highlightEn: "Nine holes out on the cliff edge, 91 bunkers and the sea all the way home",
   },
-  "galekin-minecraft": {
+  "block-kingdom": {
     style: "voxel",
-    badgeSv: "MINECRAFT-KARTA",
-    badgeEn: "MINECRAFT MAP",
+    badgeSv: "BLOCK",
+    badgeEn: "BLOCKS",
     accent: "#10b981",
     lengthLabel: "18 HÅL · PAR 72 · 6 197 M",
     kidRating: "★★★★★",
-    highlightSv: "Minecraft-kartan Kingdom of Galekin som 18-håls mästerskapsbana i en riktig blockvärld: utslagstorn, grottor, vulkaner, svävande öar, byar och mobbar — och Borgen Galekin vid horisonten.",
-    highlightEn: "The Kingdom of Galekin Minecraft map as an 18-hole championship course in a true block world: tee towers, caves, volcanoes, floating islands, villages and mobs — and Galekin Keep on the horizon.",
+    highlightSv: "18-håls mästerskapsbana i en riktig blockvärld: utslagstorn, grottor, vulkaner, svävande öar, byar och blockdjur — och kungaborgen vid horisonten.",
+    highlightEn: "An 18-hole championship course in a true block world: tee towers, caves, volcanoes, floating islands, villages and block animals — and the royal castle on the horizon.",
   },
-  "st-andrews": {
-    style: "real",
-    badgeSv: "VERKLIG BANA",
-    badgeEn: "REAL COURSE",
+  "old-heath": {
+    style: "realistic",
+    badgeSv: "LINKS",
+    badgeEn: "LINKS",
     accent: "#10b981",
-    lengthLabel: "18 HÅL · PAR 72 · 6 362 M",
+    lengthLabel: "18 HÅL · PAR 72 · 6 324 M",
     kidRating: "★★★★★",
-    highlightSv: "Importerad från OpenStreetMap + höjddata (DEM): Golfens hemvist i Skottland med 147 pot-bunkrar, dubbelgreener, Swilcan Burn & Road Hole",
-    highlightEn: "Imported from OpenStreetMap + DEM elevation: The Home of Golf in Scotland with 147 pot bunkers, double greens, Swilcan Burn & Road Hole",
+    highlightSv: "Vidöppen ljunghed med 95 grytbunkrar, stora greener, stenmur och bäck",
+    highlightEn: "Wide-open heath with 95 pot bunkers, big greens, a stone wall and a burn",
   },
   "autumn-ridge": {
     style: "realistic",
@@ -90,25 +90,25 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
     highlightSv: "Travande hästar i hagen, faluröda stall, ridhinder & glittrande guldäpplen",
     highlightEn: "Trotting pasture horses, red Swedish stables, riding hurdles & golden apples",
   },
-  "minecraft-golf": {
+  "block-valley": {
     style: "voxel",
     badgeSv: "VOXEL",
     badgeEn: "VOXEL",
     accent: "#4ade80",
     lengthLabel: "18 HÅL · PAR 72",
     kidRating: "★★★★★",
-    highlightSv: "Riktig blockvärld: skyhöga utslagstorn, grottor, vulkaner med lava, svävande öar, byar och mobbar — plus slime-studs och TNT-boost",
-    highlightEn: "A true block world: sky-high tee towers, caves, volcanoes with lava, floating islands, villages and mobs — plus slime pads and TNT boosts",
+    highlightSv: "Riktig blockvärld: skyhöga utslagstorn, grottor, vulkaner med lava, svävande öar, byar och blockdjur — plus slemstuds och dynamit",
+    highlightEn: "A true block world: sky-high tee towers, caves, volcanoes with lava, floating islands, villages and block animals — plus slime pads and dynamite",
   },
-  "pvz-golf": {
+  "zombie-garden": {
     style: "garden",
     badgeSv: "TRÄDGÅRD",
     badgeEn: "GARDEN",
     accent: "#a3e635",
     lengthLabel: "18 HÅL · PAR 72",
     kidRating: "★★★★★",
-    highlightSv: "Rutig trädgårdsfairway med solrosor, ärtskjutare, valnötter & busiga zombies",
-    highlightEn: "Checkered suburban lawn with Sunflowers, Peashooters, Wall-nuts & goofy Zombies",
+    highlightSv: "Rutig trädgårdsfairway med jättesolrosor, majskanoner, pumpor & busiga zombier",
+    highlightEn: "Checkered suburban lawn with giant sunflowers, corn cannons, pumpkins & goofy zombies",
   },
   "giant-garden": {
     style: "garden",
@@ -174,7 +174,6 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
 
 const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
   { key: "all", sv: "ALLA", en: "ALL" },
-  { key: "real", sv: "VERKLIGA", en: "REAL" },
   { key: "realistic", sv: "REALISTISK", en: "REALISTIC" },
   { key: "robot", sv: "ROBOT", en: "ROBOT" },
   { key: "voxel", sv: "VOXEL", en: "VOXEL" },
@@ -195,7 +194,7 @@ export type GolfCourseSelectorCallbacks = {
 };
 
 /**
- * Authentic GSPro-inspired "SELECT COURSE / VÄLJ BANA" screen for Swingworld Golf.
+ * The "SELECT COURSE / VÄLJ BANA" screen for Swingworld Golf.
  * Dark navy/teal UI, course list/grid with large 16:9 photorealistic course images,
  * search bar, style filters, 1–4 player selector, starting hole (1–18), Barn/Vuxen toggle,
  * and Play Random Course button.
@@ -224,7 +223,7 @@ export class GolfCourseSelector {
   constructor(parent: HTMLElement, callbacks: GolfCourseSelectorCallbacks) {
     this.callbacks = callbacks;
     this.root = document.createElement("div");
-    this.root.className = "gspro-selector hidden";
+    this.root.className = "sw-selector hidden";
     this.root.innerHTML = [
       '<div class="gsp-backdrop" aria-hidden="true">',
       '  <img class="gsp-bg-img" data-gsp-bg alt="" draggable="false" />',

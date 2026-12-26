@@ -1,5 +1,5 @@
 // Range flight: the same turf bounce and roll the golf courses use (flight.ts),
-// so a driving range and Bullseye stop where GSPro and the launch monitor do.
+// so a driving range and Bullseye stop where a launch monitor says they do.
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround, type V3 } from "./flight.ts";
 import type { BallState } from "./golfBall.ts";
 

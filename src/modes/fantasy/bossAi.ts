@@ -130,17 +130,17 @@ const BOSS_ATTACKS: Record<BossId, BossAttackDef[]> = {
       projectileColor: 0xfacc15,
     },
   ],
-  zombot: [
+  "scrap-robot": [
     {
-      id: "zombot-pounce",
+      id: "scrap-pounce",
       kind: "lunge",
       minPhase: 1,
-      nameSv: "Zombot-Hopp",
+      nameSv: "Skrothoppet",
       nameEn: "Leaping Pounce Slam",
-      telegraphSv: "⚡ ZOMBOT LADDAR HOPP — SLÅ FÖR KONTRING!",
-      telegraphEn: "⚡ ZOMBOT CHARGING LEAP — HIT TO COUNTER!",
-      impactSv: "💥 ZOMBOT KROSSAR MARKEN!",
-      impactEn: "💥 ZOMBOT POUNCE SLAM!",
+      telegraphSv: "⚡ SKROTROBOTEN LADDAR HOPP — SLÅ FÖR KONTRING!",
+      telegraphEn: "⚡ THE SCRAP ROBOT IS ABOUT TO LEAP — HIT TO COUNTER!",
+      impactSv: "💥 SKROTROBOTEN KROSSAR MARKEN!",
+      impactEn: "💥 SCRAP ROBOT SLAM!",
       lungeZ: 27,
       jumpY: 15.5,
       attackDuration: 1.4,
@@ -169,12 +169,12 @@ const BOSS_ATTACKS: Record<BossId, BossAttackDef[]> = {
       id: "jaw-stomp",
       kind: "sweep",
       minPhase: 2,
-      nameSv: "Zomboss-Kross",
-      nameEn: "Zomboss Jaw Crush",
-      telegraphSv: "🧟 ZOMBOSS GÅR BÄRSÄRK — SLÅ FÖR KONTRING!",
-      telegraphEn: "🧟 ZOMBOSS BERSERK — HIT TO COUNTER!",
-      impactSv: "💥 ZOMBOT SLÄPPER LOSS ZOMBIEVÅG!",
-      impactEn: "💥 ZOMBOT UNLEASHES SHOCKWAVE!",
+      nameSv: "Skrotkrossen",
+      nameEn: "Scrap Crusher",
+      telegraphSv: "⛏️ PROFESSORN GÅR BÄRSÄRK — SLÅ FÖR KONTRING!",
+      telegraphEn: "⛏️ THE PROFESSOR GOES WILD — HIT TO COUNTER!",
+      impactSv: "💥 SKROTROBOTEN SLÄPPER LOSS EN SKROTVÅG!",
+      impactEn: "💥 SCRAP ROBOT SHOCKWAVE!",
       lungeZ: 22,
       jumpY: 6.0,
       attackDuration: 1.5,
@@ -224,7 +224,7 @@ const BOSS_ATTACKS: Record<BossId, BossAttackDef[]> = {
       kind: "barrage",
       minPhase: 2,
       nameSv: "Raket-Salva",
-      nameEn: "Siege Missile Barrage",
+      nameEn: "Missile Barrage",
       telegraphSv: "🚀 LÅSER RAKETER — SLÅ FÖR KONTRING!",
       telegraphEn: "🚀 LOCKING MISSILES — HIT TO COUNTER!",
       impactSv: "🚀 PLASMARAKETER PÅ VÄG!",
@@ -475,7 +475,7 @@ export function computeBossPose(
       rightArmZ = -leftArmZ;
       wingSweepY = (1 - e) * 0.38;
       jawOpen = 0.55 * Math.sin(t * Math.PI);
-    } else if (bossId === "zombot" || bossId === "kraken-ship") {
+    } else if (bossId === "scrap-robot" || bossId === "kraken-ship") {
       // Rises menacingly from courtyard / abyssal sea
       offsetY = (1 - e) * -26;
       rotX = (1 - e) * -0.22;
@@ -509,7 +509,7 @@ export function computeBossPose(
         leftArmZ = 0.45 * w;
         rightArmZ = -0.45 * w;
         wingSweepY = 0.28 * w;
-      } else if (bossId === "zombot") {
+      } else if (bossId === "scrap-robot") {
         // Deep crouch before giant leap!
         offsetY = -4.5 * w;
         rotX = 0.24 * w;

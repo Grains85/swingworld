@@ -19,7 +19,7 @@ assert(
   "Alla aktiva spellägen inklusive bowling och Trädgårdskriget ska finnas",
 );
 
-// Home screen has 6 GSPro-style cards (including Dart)
+// Home screen has 6 cards (including Dart)
 const world = presentGroup(createPresentState(WORLD_CATALOG), "world");
 assert.equal(world.choices.length, 5);
 assert.deepEqual(
@@ -41,14 +41,14 @@ const sports = presentGroup(createPresentState(WORLD_CATALOG), "sports");
 assert.equal(sports.choices.length, 7);
 assert.deepEqual(
   sports.choices.map((c) => c.id),
-  ["goal-shots", "bowling", "dart", "bullseye", "duck-hunt", "bubble-shooter", "mini-golf"],
+  ["goal-shots", "bowling", "dart", "bullseye", "duck-pond", "bubble-shooter", "mini-golf"],
 );
 
 const robotZombie = presentGroup(createPresentState(WORLD_CATALOG), "robot-zombie");
 assert.equal(robotZombie.choices.length, 9);
 assert.deepEqual(
   robotZombie.choices.map((c) => c.id),
-  ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "tradgardskriget", "garden-3d", "lost-temple", "dust2-awp"],
+  ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "tradgardskriget", "garden-3d", "crystal-front", "desert-marksman"],
 );
 // no card in Robotar & Zombies is a folder: the two garden games stand beside the others
 assert(robotZombie.choices.every((c) => c.kind !== "group"), "Robotar & Zombies ska inte ha någon undermapp");
@@ -93,7 +93,7 @@ assert.equal(nav.onChoice(0).game.id, "goal-shots");
 assert.equal(nav.onChoice(1).game.id, "bowling");
 assert.equal(nav.onChoice(2).game.id, "dart");
 assert.equal(nav.onChoice(3).game.id, "bullseye");
-assert.equal(nav.onChoice(4).game.id, "duck-hunt");
+assert.equal(nav.onChoice(4).game.id, "duck-pond");
 assert.equal(nav.goBack().type, "back");
 assert.equal(nav.view().groupId, "world");
 
@@ -179,4 +179,4 @@ assert.equal(pickChoiceIndexFromShot({ speed: 0.65, direction: -0.4, loft: 0.25 
 assert.equal(pickChoiceIndexFromShot({ speed: 0.65, direction: 0, loft: 0.25 }, 3), 1);
 assert.equal(pickChoiceIndexFromShot({ speed: 0.65, direction: 0.4, loft: 0.25 }, 3), 2);
 
-console.log("GSPro-menykatalog (16 aktiva spel, max 2 steg), riktig 3D-bollfysik, zonträffar över N kort och validering OK");
+console.log("Menykatalog (16 aktiva spel, max 2 steg), riktig 3D-bollfysik, zonträffar över N kort och validering OK");

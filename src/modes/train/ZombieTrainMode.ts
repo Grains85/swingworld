@@ -9,7 +9,7 @@ import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { trajectory, trajectoryTo } from "./trajectory";
-import { GsproCamera } from "./gsproCamera";
+import { ShotCamera } from "./shotCamera";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
 import { getSoftGlowTexture } from "../shared/proceduralTextures";
@@ -35,7 +35,7 @@ export class ZombieTrainMode implements GameMode {
   readonly id = "zombietaget" as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(56, 1, 0.1, 340);
-  private readonly gsproCam = new GsproCamera({
+  private readonly shotCam = new ShotCamera({
     teeOffset: new THREE.Vector3(0, 2.9, 6.4),
     teeLookOffset: new THREE.Vector3(0, 1.0, -20),
     baseFov: 56,
@@ -466,7 +466,7 @@ export class ZombieTrainMode implements GameMode {
     this.ball.position.set(0, 0.3, 2.2);
     this.ball.visible = true;
     this.trail.clear();
-    this.gsproCam.snapToTee(this.camera, this.ball.position);
+    this.shotCam.snapToTee(this.camera, this.ball.position);
   }
 
   gates(): { ready: boolean; shot: boolean } {
@@ -503,7 +503,7 @@ export class ZombieTrainMode implements GameMode {
     this.cursor = 1;
     this.phase = "shot";
     this.audio.whoosh();
-    this.gsproCam.beginShot(this.camera, this.ball.position, this.path, this.duration, launch.direction);
+    this.shotCam.beginShot(this.camera, this.ball.position, this.path, this.duration, launch.direction);
     this.ctx.showStats({
       shotLabel: L("Slag ", "Shot ") + this.shots + " / " + TOTAL_SHOTS,
       measured: flight.stats.measured,
@@ -584,17 +584,17 @@ export class ZombieTrainMode implements GameMode {
       }
       const cur = this.path[Math.min(this.cursor - 1, this.path.length - 1)];
       this.ball.position.copy(cur);
-      this.gsproCam.updateFlight(this.camera, cur, this.path, this.cursor, progress, dt);
+      this.shotCam.updateFlight(this.camera, cur, this.path, this.cursor, progress, dt);
 
       if (progress >= 1) {
         this.phase = "resolve";
-        this.gsproCam.triggerImpact(0.18, 0.25);
+        this.shotCam.triggerImpact(0.18, 0.25);
         this.timer = 0;
         this.ctx.setHint(this.currentCombo > 0 ? L("Danskombo ×", "Dance combo ×") + this.currentCombo + "! " + this.dancingTotal + L(" dansande vänner!", " dancing friends!") : L("Prova rakt mot gänget nästa slag!", "Try aiming straight at the crowd next shot!"));
       }
     } else if (this.phase === "resolve") {
       this.timer += dt;
-      this.gsproCam.updateResolve(this.camera, this.ball.position, this.timer / 0.75, dt);
+      this.shotCam.updateResolve(this.camera, this.ball.position, this.timer / 0.75, dt);
       if (this.timer >= 0.75) {
         if (this.shots >= TOTAL_SHOTS) {
           this.phase = "results";

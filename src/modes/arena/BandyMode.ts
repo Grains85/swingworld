@@ -17,7 +17,7 @@ import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import { buildSwedishCrowd, type SwedishCrowdHandle } from "./swedishCrowd";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, createTeeMat, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
-import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
+import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 
 type Phase = "ready" | "glide" | "resolve" | "results";
 
@@ -64,7 +64,7 @@ export class BandyMode implements GameMode {
   private atmosphere: AtmosphereHandle | null = null;
   private readonly fx = new AaaFxSystem(130);
   private readonly shake = new CameraShake();
-  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.bandy);
+  private readonly followTracker = new FollowTracker(FOLLOW_PRESETS.bandy);
   private readonly camLook = new THREE.Vector3(0, 0.76, GOAL_Z);
   private readonly netRig = new GoalNetRig(GOAL_HALF_W * 2, GOAL_H, 1.65, 0xf2f8ff);
   private stadium: StadiumHandle | null = null;

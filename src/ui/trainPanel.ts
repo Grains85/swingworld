@@ -83,7 +83,7 @@ export class TrainPanel {
     );
     this.el("[data-source]").textContent =
       this.el("[data-station]").textContent!.split(" /")[0] +
-      (s.measured ? " · GSPro" : " · " + t("stats.calculated"));
+      (s.measured ? " · " + L("Uppmätt", "Measured") : " · " + t("stats.calculated"));
     this.el("[data-real]").textContent = fmt(s.distance) + " m";
     this.el("[data-game]").textContent = fmt(s.gameDistance) + " m";
     this.el("[data-speed]").textContent = fmt(s.launch.ballSpeedMs) + " m/s";

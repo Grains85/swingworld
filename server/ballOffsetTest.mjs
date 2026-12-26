@@ -106,7 +106,7 @@ assert.ok(
 applyBallOffsetToCamera(cam, 0, 4.0);
 assert.equal(Boolean(cam.view?.enabled), false);
 
-// 5. Three.js OrthographicCamera projection check (flat games like DuckHunt / GardenBoard)
+// 5. Three.js OrthographicCamera projection check (flat games like DuckPond / GardenBoard)
 const ortho = new THREE.OrthographicCamera(-8, 8, 4.5, -4.5, 0.1, 80);
 ortho.position.set(0, 0, 10);
 ortho.lookAt(0, 0, 0);
@@ -143,7 +143,7 @@ for (const cm of [-30, -20, 0, 20, 35]) {
 }
 
 
-// 7. End-to-end NDC-raycast shooter alignment (Dust2AwpMode & HyperRailMode):
+// 7. End-to-end NDC-raycast shooter alignment (DesertMarksmanMode & HyperRailMode):
 //    When camera has lateral offset (+cm right), a straight launch-monitor shot
 //    maps to ndcX = ballOffsetNdcX(cm) and unprojects straight down world x = 0.
 const shooterCam = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 200);

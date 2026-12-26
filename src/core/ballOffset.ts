@@ -1,5 +1,5 @@
 /**
- * GSPro-style lateral ball / hitting-position offset (in cm).
+ * lateral ball / hitting-position offset (in cm).
  *
  * When a launch monitor / hitting mat sits off-center relative to the physical
  * impact screen (e.g. ProTee VX mounted 20 cm to the right of screen center),

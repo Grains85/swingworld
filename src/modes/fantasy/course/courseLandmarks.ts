@@ -1,5 +1,7 @@
 import { buildGiantGardenLandmark, isGiantGardenLandmark } from "./giantGarden";
 import * as THREE from "three";
+import { buildFriend, buildZombie } from "../../train/garden/cast";
+import { disposeObject3D } from "../../shared/golfBallMesh";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { CourseField } from "./courseTerrain";
 import type { CourseFeatureSpec, SignatureLandmarkKind } from "./courseTypes";
@@ -3486,7 +3488,7 @@ export function buildAaaSignatureLandmark(
   }
 
   if (kind === "voxel-village") {
-    // Authentic Handcrafted Minecraft Village House + Stone Watchtower with Pixel-Crisp Block Textures!
+    // Block-built Village House + Stone Watchtower with Pixel-Crisp Block Textures!
     const g = new THREE.Group();
     const lx = gx + side * 28;
     const lz = gz - 42;
@@ -3499,7 +3501,7 @@ export function buildAaaSignatureLandmark(
     const logMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("oak-log") ?? undefined, roughness: 0.86 });
     const brickMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("stone-bricks") ?? undefined, roughness: 0.85 });
     const glowMat = new THREE.MeshStandardMaterial({
-      map: getVoxelBlockTexture("glowstone") ?? undefined,
+      map: getVoxelBlockTexture("lampstone") ?? undefined,
       emissive: 0xfacc15,
       emissiveIntensity: 1.35,
       roughness: 0.3,
@@ -3527,7 +3529,7 @@ export function buildAaaSignatureLandmark(
       p.position.set(px, 4.1, pz);
       g.add(p);
     }
-    // Stepped Minecraft pitched roof
+    // Stepped pitched roof
     for (let step = 0; step < 4; step++) {
       const rGeo = new THREE.BoxGeometry(12.2 - step * 2.2, 1.2, 10.2 - step * 0.4);
       disposables.push(rGeo);
@@ -3543,7 +3545,7 @@ export function buildAaaSignatureLandmark(
       g.add(w);
     }
 
-    // Companion Stone-Brick Watchtower with Battlements & Glowstone Beacon
+    // Companion Stone-Brick Watchtower with Battlements & Lamp Beacon
     const twGeo = new THREE.BoxGeometry(5.6, 15, 5.6);
     const twTopGeo = new THREE.BoxGeometry(6.8, 1.8, 6.8);
     const lanternGeo = new THREE.BoxGeometry(1.6, 1.6, 1.6);
@@ -3561,8 +3563,8 @@ export function buildAaaSignatureLandmark(
     return;
   }
 
-  if (kind === "nether-portal") {
-    // Iconic Giant Glowing Obsidian Nether Portal with Swirling Magenta Vortex + Glowstone Pillars
+  if (kind === "star-gate") {
+    // The star gate: a great ring of pale blocks with coloured gems in it, turning light inside, on a stepped foot
     const g = new THREE.Group();
     const lx = gx + side * 26;
     const lz = gz - 38;
@@ -3570,61 +3572,55 @@ export function buildAaaSignatureLandmark(
     g.position.set(lx, ly - 0.5, lz);
     g.rotation.y = -side * 0.35;
 
-    const obsMat = new THREE.MeshStandardMaterial({
-      map: getVoxelBlockTexture("obsidian") ?? undefined,
-      roughness: 0.45,
-      metalness: 0.25,
-    });
-    const glowMat = new THREE.MeshStandardMaterial({
-      map: getVoxelBlockTexture("glowstone") ?? undefined,
-      emissive: 0xfacc15,
-      emissiveIntensity: 1.6,
-    });
-    const portalMat = new THREE.MeshStandardMaterial({
-      color: 0xc026d3,
-      emissive: 0xa855f7,
-      emissiveIntensity: 2.1,
-      transparent: true,
-      opacity: 0.86,
-      side: THREE.DoubleSide,
-    });
+    const stoneMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("stone-bricks") ?? undefined, color: 0xf6ead0, roughness: 0.8 });
+    const gemMats = [0xff7a3c, 0xffd23f, 0x3fd08a, 0x35b8ff].map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.1, roughness: 0.3 }));
+    const lightMat = new THREE.MeshStandardMaterial({ color: 0x7ff3e4, emissive: 0x2fd8d0, emissiveIntensity: 1.2, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
+    const starMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffd23f, emissiveIntensity: 1.7, side: THREE.DoubleSide });
     const blockGeo = new THREE.BoxGeometry(2.2, 2.2, 2.2);
-    const vortexGeo = new THREE.PlaneGeometry(6.8, 11.2);
-    disposables.push(obsMat, glowMat, portalMat, blockGeo, vortexGeo);
+    const lightGeo = new THREE.CircleGeometry(7.2, 32);
+    const star = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+      const r = i % 2 ? 1.5 : 3.8;
+      if (i) star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      else star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const starGeo = new THREE.ShapeGeometry(star);
+    disposables.push(stoneMat, ...gemMats, lightMat, starMat, blockGeo, lightGeo, starGeo);
 
-    // Build authentic 5x7 obsidian block frame
-    for (let x = -2; x <= 2; x++) {
-      for (let y = 0; y <= 6; y++) {
-        if (x === -2 || x === 2 || y === 0 || y === 6) {
-          const b = new THREE.Mesh(blockGeo, obsMat);
-          b.position.set(x * 2.2, 1.1 + y * 2.2, 0);
-          b.castShadow = true;
-          g.add(b);
-        }
+    const cy = 10;
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const b = new THREE.Mesh(blockGeo, i % 5 === 0 ? gemMats[i / 5] : stoneMat);
+      b.position.set(Math.cos(a) * 7.8, cy + Math.sin(a) * 7.8, 0);
+      b.rotation.z = a;
+      b.castShadow = true;
+      g.add(b);
+    }
+    for (let step = 0; step < 2; step++) {
+      for (let x = -5 + step; x <= 5 - step; x++) {
+        const b = new THREE.Mesh(blockGeo, stoneMat);
+        b.position.set(x * 2.2, -0.6 + step * 1.3, 0);
+        b.castShadow = true;
+        g.add(b);
       }
     }
-    const vortex = new THREE.Mesh(vortexGeo, portalMat);
-    vortex.position.set(0, 7.7, 0);
-    g.add(vortex);
-
-    // Flanking glowstone torches
-    for (const sx of [-7.5, 7.5]) {
-      const post = new THREE.Mesh(blockGeo, obsMat);
-      post.position.set(sx, 1.1, 2.0);
-      const lamp = new THREE.Mesh(blockGeo, glowMat);
-      lamp.position.set(sx, 3.3, 2.0);
-      g.add(post, lamp);
-    }
+    const light = new THREE.Mesh(lightGeo, lightMat);
+    light.position.y = cy;
+    const sign = new THREE.Mesh(starGeo, starMat);
+    sign.position.set(0, cy, 0.2);
+    g.add(light, sign);
 
     parent.add(g);
     updaters.push((t) => {
-      portalMat.emissiveIntensity = 1.7 + Math.sin(t * 3.8) * 0.55;
+      sign.rotation.z = t * 0.5;
+      lightMat.emissiveIntensity = 1.1 + Math.sin(t * 2.4) * 0.4;
     });
     return;
   }
 
-  if (kind === "crazy-dave-house") {
-    // Crazy Dave's Sunny Suburban House with Front Porch, White Picket Fence & Turquoise Van!
+  if (kind === "garden-house") {
+    // The neighbour's sunny house: front porch, white picket fence and a camper in the drive
     const g = new THREE.Group();
     const lx = gx + side * 30;
     const lz = gz - 44;
@@ -3674,7 +3670,7 @@ export function buildAaaSignatureLandmark(
       g.add(w);
     }
 
-    // Crazy Dave's Turquoise RV / Van parked out front!
+    // The camper out front
     const vanBodyGeo = new THREE.BoxGeometry(6.8, 3.4, 3.2);
     const vanRoofGeo = new THREE.BoxGeometry(5.8, 0.6, 2.9);
     const wheelGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.5, 12);
@@ -3785,8 +3781,8 @@ export function buildAaaSignatureLandmark(
     return;
   }
 
-  if (kind === "zomboss-mansion") {
-    // Dr. Zomboss's Spooky Purple-Lit Hilltop Mansion with Gothic Towers & Glowing Purple Windows!
+  if (kind === "haunted-mansion") {
+    // The haunted mansion on the hill: gothic towers and windows lit in purple
     const g = new THREE.Group();
     const lx = gx + side * 32;
     const lz = gz - 50;
@@ -3839,7 +3835,7 @@ export function buildAaaSignatureLandmark(
       g.add(w);
     }
 
-    // Zomboss rotating radar dish on top
+    // The old aerial still turns on the roof
     const dishGeo = new THREE.ConeGeometry(3.2, 1.4, 14, 1, true);
     const dish = new THREE.Mesh(dishGeo, dishMat);
     dish.position.set(0, 20.5, 0);
@@ -4028,8 +4024,8 @@ export function buildAaaSignatureLandmark(
         p.mat.rotation = p.phase * 6 + t * 0.15;
       }
     });
-  } else if (kind === "galekin-keep") {
-    // Iconic Minecraft Kingdom of Galekin Royal Citadel: Stone-Brick Keep, Twin Gate Towers,
+  } else if (kind === "royal-castle") {
+    // Block-built The royal castle: Stone-Brick Keep, Twin Gate Towers,
     // Crenellated Curtain Walls, Warm Lantern Windows & Emerald-Gold Royal Banners!
     const g = new THREE.Group();
     const lx = gx + side * 34;
@@ -4041,7 +4037,7 @@ export function buildAaaSignatureLandmark(
     const cobbleMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("cobblestone") ?? undefined, roughness: 0.9 });
     const oakMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("oak-planks") ?? undefined, roughness: 0.82 });
     const roofMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.55, metalness: 0.12 });
-    const glowMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("glowstone") ?? undefined, emissive: 0xfbbf24, emissiveIntensity: 1.5, roughness: 0.28 });
+    const glowMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("lampstone") ?? undefined, emissive: 0xfbbf24, emissiveIntensity: 1.5, roughness: 0.28 });
     const bannerMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.52, side: THREE.DoubleSide });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.78, roughness: 0.22 });
     const gateMat = new THREE.MeshStandardMaterial({ color: 0x1f1914, roughness: 0.92 });
@@ -4113,8 +4109,8 @@ export function buildAaaSignatureLandmark(
         banners[i].rotation.x = Math.sin(t * 2.4 + i) * 0.08;
       }
     });
-  } else if (kind === "galekin-bridge") {
-    // Grand Minecraft Stone-Brick Arch Bridge with Cobblestone Piers, Battlements & Torch Lanterns!
+  } else if (kind === "royal-bridge") {
+    // Block-built Stone-Brick Arch Bridge with Cobblestone Piers, Battlements & Torch Lanterns!
     const g = new THREE.Group();
     const lx = gx + side * 26;
     const lz = gz - 36;
@@ -4124,7 +4120,7 @@ export function buildAaaSignatureLandmark(
     const brickMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("stone-bricks") ?? undefined, roughness: 0.85 });
     const cobbleMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("cobblestone") ?? undefined, roughness: 0.9 });
     const oakMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("oak-planks") ?? undefined, roughness: 0.82 });
-    const glowMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("glowstone") ?? undefined, emissive: 0xfbbf24, emissiveIntensity: 1.55, roughness: 0.25 });
+    const glowMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("lampstone") ?? undefined, emissive: 0xfbbf24, emissiveIntensity: 1.55, roughness: 0.25 });
     disposables.push(brickMat, cobbleMat, oakMat, glowMat);
     const deckGeo = new THREE.BoxGeometry(36, 2.2, 7.6);
     const pierGeo = new THREE.BoxGeometry(4.0, 12, 8.2);
@@ -4147,7 +4143,7 @@ export function buildAaaSignatureLandmark(
     }
     parent.add(g);
   } else if (kind === "desert-pyramid") {
-    // Classic Minecraft Sandstone Desert Temple with Stepped Pyramid, Twin Towers & Glowing Beacon!
+    // Block-built Sandstone Desert Temple with Stepped Pyramid, Twin Towers & Glowing Beacon!
     const g = new THREE.Group();
     const lx = gx + side * 32;
     const lz = gz - 52;
@@ -4193,13 +4189,13 @@ export function buildAaaSignatureLandmark(
       beaconMat.emissiveIntensity = 1.6 + Math.sin(t * 3.0) * 0.45;
     });
   } else if (kind === "dragon-crag") {
-    // Dramatic Obsidian Dragon Crag Spire with Levitating Rotating End-Crystal Beacon!
+    // Dramatic a dark dragon crag with a crystal turning over it
     const g = new THREE.Group();
     const lx = gx + side * 30;
     const lz = gz - 50;
     const ly = Math.max(field.sampleHeight(lx, lz), field.hole.greenElevation + 2.0);
     g.position.set(lx, ly - 1.5, lz);
-    const obsMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("obsidian") ?? undefined, roughness: 0.42, metalness: 0.28 });
+    const obsMat = new THREE.MeshStandardMaterial({ map: getVoxelBlockTexture("runestone") ?? undefined, roughness: 0.42, metalness: 0.28 });
     const basaltMat = new THREE.MeshStandardMaterial({ map: getVolcanicBasaltTexture() ?? undefined, color: 0x3b3348, roughness: 0.85 });
     const crystalMat = new THREE.MeshStandardMaterial({ color: 0xf0abfc, emissive: 0xc026d3, emissiveIntensity: 2.0, roughness: 0.12, metalness: 0.35 });
     const cageMat = new THREE.MeshStandardMaterial({ color: 0xe9d5ff, emissive: 0xa855f7, emissiveIntensity: 0.8, wireframe: true });
@@ -4223,8 +4219,8 @@ export function buildAaaSignatureLandmark(
       crystal.position.y = 32.5 + bob; crystal.rotation.y = t * 1.4; crystal.rotation.x = t * 0.7;
       cage.position.y = 32.5 + bob; cage.rotation.y = -t * 1.1; cage.rotation.z = t * 0.5;
     });
-  } else if (kind === "st-andrews-clubhouse") {
-    // Classic Scottish Links: grey-stone R&A Clubhouse + iconic low stone dyke wall along the links
+  } else if (kind === "heath-clubhouse") {
+    // A grey stone house by the sea and a low drystone wall along the hole
     const hdg = field.teeHeading;
     const fwdX = Math.sin(hdg);
     const fwdZ = -Math.cos(hdg);
@@ -4320,7 +4316,7 @@ export function buildAaaSignatureLandmark(
       wall.add(piece);
     }
     parent.add(g, wall);
-  } else if ((kind === "pebble-lighthouse" || kind === "lighthouse") && realisticLook) {
+  } else if ((kind === "cliff-lighthouse" || kind === "lighthouse") && realisticLook) {
     // The headland light as it stands on the coast: a craggy outcrop of weathered rock, a rendered
     // tower stained by the weather with one day-mark band, a black gallery and lantern with its
     // glazing bars and dome, and the keeper's house under a hipped shingle roof. (The toy light of
@@ -4467,8 +4463,8 @@ export function buildAaaSignatureLandmark(
     }
     mergeLandmarkParts(g, disposables);
     parent.add(g);
-  } else if (kind === "pebble-lighthouse") {
-    // California Pacific Coastal Headland: dramatic cliff rock + white coastal lighthouse + Monterey cypress
+  } else if (kind === "cliff-lighthouse") {
+    // A headland: cliff rock, a white lighthouse and wind-bent cypresses
     const hdg = field.teeHeading;
     const fwdX = Math.sin(hdg);
     const fwdZ = -Math.cos(hdg);
@@ -4518,7 +4514,7 @@ export function buildAaaSignatureLandmark(
 }
 
 // ---------------------------------------------------------------------------
-// 2. Minecraft Voxel Oak/Birch Trees + Drifting Blocky Sky Clouds
+// 2. Block oaks and birches + Drifting Blocky Sky Clouds
 // ---------------------------------------------------------------------------
 
 export function buildVoxelTreesAndClouds(
@@ -4641,7 +4637,7 @@ export function buildVoxelTreesAndClouds(
     parent.add(boulderInst);
   }
 
-  // Iconic Flat White Blocky Minecraft Sky Clouds!
+  // Block-built Sky Clouds!
   const cloudMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xe2e8f0,
@@ -4675,10 +4671,10 @@ export function buildVoxelTreesAndClouds(
 }
 
 // ---------------------------------------------------------------------------
-// 3. PvZ Suburban White Picket Fences & Colorful Flowerbeds
+// 3. White picket fences and the garden's friends along the hole
 // ---------------------------------------------------------------------------
 
-export function buildPvzGardenProps(
+export function buildGardenProps(
   parent: THREE.Group,
   field: CourseField,
   disposables: { dispose(): void }[],
@@ -4721,8 +4717,8 @@ export function buildPvzGardenProps(
     }
   }
 
-  // The lawn's defenders line the whole hole, lane by lane as on the lawn in the game: sunflowers,
-  // peashooters and wall-nuts in two rows down both sides of the fairway, all facing the line of play.
+  // The garden's friends line the whole hole: sunflowers, watering cans and hedgehogs in two rows down
+  // both sides of the fairway, all facing the line of play.
   type Spot = { x: number; y: number; z: number; rot: number; kind: 0 | 1 | 2; s: number };
   const spots: Spot[] = [];
   const S = field.samples;
@@ -4777,14 +4773,31 @@ export function buildPvzGardenProps(
   const faceGeo = geo(new THREE.CylinderGeometry(0.36, 0.36, 0.16, 14));
   faceGeo.rotateX(Math.PI / 2);
   faceGeo.translate(0, 1.5, 0.1);
-  const headGeo = geo(new THREE.SphereGeometry(0.42, 12, 10));
-  headGeo.translate(0, 1.45, 0);
-  const snoutGeo = geo(new THREE.CylinderGeometry(0.24, 0.19, 0.42, 10));
-  snoutGeo.rotateX(Math.PI / 2);
-  snoutGeo.translate(0, 1.45, 0.5);
-  const nutGeo = geo(new THREE.SphereGeometry(0.62, 12, 10));
-  nutGeo.scale(1, 1.22, 0.9);
-  nutGeo.translate(0, 0.74, 0);
+  const canGeo = geo(new THREE.CylinderGeometry(0.4, 0.46, 0.8, 16));
+  canGeo.translate(0, 0.45, 0);
+  const canRimGeo = geo(new THREE.CylinderGeometry(0.43, 0.43, 0.08, 16));
+  canRimGeo.translate(0, 0.88, 0);
+  const canHandleGeo = geo(new THREE.TorusGeometry(0.36, 0.05, 6, 14, Math.PI));
+  canHandleGeo.translate(0, 0.88, 0);
+  const canSpoutGeo = geo(new THREE.CylinderGeometry(0.17, 0.09, 0.95, 10));
+  canSpoutGeo.rotateZ(-0.85);
+  canSpoutGeo.translate(0.7, 0.8, 0);
+  const canFlowerGeo = geo(new THREE.SphereGeometry(0.17, 8, 6));
+  canFlowerGeo.translate(0.05, 1.3, 0);
+  const hogGeo = geo(new THREE.IcosahedronGeometry(0.62, 1));
+  {
+    // every other corner drawn out to a spike
+    const p = hogGeo.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const k = Math.abs(Math.sin(p.getX(i) * 91 + p.getY(i) * 57 + p.getZ(i) * 33)) > 0.5 ? 1.35 : 0.95;
+      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
+    }
+    hogGeo.computeVertexNormals();
+  }
+  hogGeo.translate(0, 0.6, -0.1);
+  const hogFaceGeo = geo(new THREE.SphereGeometry(0.36, 10, 8));
+  hogFaceGeo.scale(1, 0.9, 1.25);
+  hogFaceGeo.translate(0, 0.5, 0.42);
   const eyeGeo = geo(new THREE.SphereGeometry(0.09, 6, 5));
   const eyesGeo = (y: number, zf: number, dx: number): THREE.BufferGeometry => {
     const l = eyeGeo.clone();
@@ -4813,16 +4826,19 @@ export function buildPvzGardenProps(
   const green = mat(0x3fae3a);
   const dark = mat(0x111827);
   const parts: [THREE.BufferGeometry, THREE.Material, (k: number) => boolean][] = [
-    [stemGeo, green, (k) => k !== 2],
-    [leafGeo, green, (k) => k !== 2],
+    [stemGeo, green, (k) => k === 0],
+    [leafGeo, green, (k) => k === 0],
     [petalGeo, mat(0xfbbf24, 0xfbbf24), (k) => k === 0],
     [faceGeo, mat(0x8a5a2b), (k) => k === 0],
-    [eyesGeo(1.55, 0.2, 0.13), dark, (k) => k === 0],
-    [headGeo, mat(0x5fd35a), (k) => k === 1],
-    [snoutGeo, mat(0x4fbf4a), (k) => k === 1],
-    [eyesGeo(1.62, 0.36, 0.17), dark, (k) => k === 1],
-    [nutGeo, mat(0xb07a3f), (k) => k === 2],
-    [eyesGeo(0.95, 0.52, 0.2), dark, (k) => k === 2],
+    [canGeo, mat(0x2fb7a8), (k) => k === 1],
+    [canSpoutGeo, mat(0x2fb7a8), (k) => k === 1],
+    [canRimGeo, mat(0xf6f1df), (k) => k === 1],
+    [canHandleGeo, mat(0xf6f1df), (k) => k === 1],
+    [canFlowerGeo, mat(0xff6a8a), (k) => k === 1],
+    [eyesGeo(0.6, 0.43, 0.15), dark, (k) => k === 1],
+    [hogGeo, mat(0x7a5a40), (k) => k === 2],
+    [hogFaceGeo, mat(0xf0cfa2), (k) => k === 2],
+    [eyesGeo(0.62, 0.74, 0.14), dark, (k) => k === 2],
   ];
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -4845,7 +4861,7 @@ export function buildPvzGardenProps(
 }
 
 // ---------------------------------------------------------------------------
-// 4. Extended Interactive Features for Minecraft Golf & PvZ Golf
+// 4. Extended Interactive Features for the block courses & the zombie garden
 // ---------------------------------------------------------------------------
 
 export function buildExtendedCourseFeature(
@@ -4882,7 +4898,7 @@ export function buildExtendedCourseFeature(
   }
 
   if (spec.kind === "tnt-block") {
-    // Crisp Pixel-Art Minecraft TNT Block!
+    // Block-built TNT Block!
     const geo = new THREE.BoxGeometry(2.2, 2.2, 2.2);
     const mat = new THREE.MeshStandardMaterial({
       map: getVoxelBlockTexture("tnt") ?? undefined,
@@ -4900,12 +4916,12 @@ export function buildExtendedCourseFeature(
     };
   }
 
-  if (spec.kind === "redstone-boost") {
-    // Glowing Redstone Booster Track Pad!
+  if (spec.kind === "crystal-boost") {
+    // A strip of glowing power crystals between two rails: it speeds the ball on
     const padGeo = new THREE.BoxGeometry(spec.width ?? 4.8, 0.42, spec.length ?? 6.4);
     const padMat = new THREE.MeshStandardMaterial({
-      map: getVoxelBlockTexture("redstone") ?? undefined,
-      emissive: 0xef4444,
+      map: getVoxelBlockTexture("power-crystal") ?? undefined,
+      emissive: 0x18b8e8,
       emissiveIntensity: 0.72,
       roughness: 0.3,
     });
@@ -4925,190 +4941,74 @@ export function buildExtendedCourseFeature(
   }
 
   if (spec.kind === "voxel-mob") {
-    // Cute Blocky Minecraft Creeper or Sheep along the fairway!
-    const isCreeper = spec.color !== "#ffffff";
-    const bodyCol = isCreeper ? 0x4ade80 : 0xf8fafc;
-    const mat = new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.75 });
+    // A block creature by the fairway: a sparkler (one big eye, a lit fuse) or a pink piglet
+    const sparkler = spec.color !== "#f472b6" && spec.color !== "#ffffff";
+    const mat = new THREE.MeshStandardMaterial({ color: sparkler ? 0x2f7fc4 : 0xf2a3b0, roughness: 0.75 });
+    const beltMat = new THREE.MeshStandardMaterial({ color: sparkler ? 0xf2a53a : 0xe58fa0, roughness: 0.7 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
     const darkMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
-    const bodyGeo = new THREE.BoxGeometry(1.1, 1.7, 0.8);
-    const headGeo = new THREE.BoxGeometry(1.15, 1.15, 1.15);
-    const legGeo = new THREE.BoxGeometry(0.45, 0.8, 0.45);
-    const eyeGeo = new THREE.BoxGeometry(0.24, 0.24, 0.1);
-    disposables.push(mat, darkMat, bodyGeo, headGeo, legGeo, eyeGeo);
-
-    const body = new THREE.Mesh(bodyGeo, mat);
-    body.position.y = 1.65;
-    body.castShadow = true;
-    const head = new THREE.Mesh(headGeo, mat);
-    head.position.y = 3.05;
-    head.castShadow = true;
-    for (const [lx, lz] of [[-0.32, 0.3], [0.32, 0.3], [-0.32, -0.3], [0.32, -0.3]]) {
-      const leg = new THREE.Mesh(legGeo, mat);
-      leg.position.set(lx, 0.4, lz);
-      g.add(leg);
+    const fireMat = new THREE.MeshStandardMaterial({ color: 0xffd34a, emissive: 0xffb020, emissiveIntensity: 1.2 });
+    const unit = new THREE.BoxGeometry(1, 1, 1);
+    disposables.push(mat, beltMat, whiteMat, darkMat, fireMat, unit);
+    const creature = new THREE.Group();
+    const box = (m: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const b = new THREE.Mesh(unit, m);
+      b.scale.set(w, h, d);
+      b.position.set(x, y, z);
+      b.castShadow = true;
+      creature.add(b);
+      return b;
+    };
+    for (const lx of [-0.45, 0.45]) box(beltMat, 0.5, 0.7, 0.6, lx, 0.35, 0);
+    box(mat, 1.9, 1.7, 1.5, 0, 1.5, 0);
+    let fire: THREE.Mesh | null = null;
+    if (sparkler) {
+      box(beltMat, 1.98, 0.36, 1.58, 0, 0.95, 0);
+      box(whiteMat, 0.9, 0.75, 0.1, 0, 1.8, 0.78);
+      box(darkMat, 0.36, 0.42, 0.1, 0.08, 1.78, 0.84);
+      box(darkMat, 0.2, 0.7, 0.2, 0, 2.6, 0);
+      fire = box(fireMat, 0.42, 0.42, 0.42, 0, 3.1, 0);
+    } else {
+      box(beltMat, 0.8, 0.5, 0.2, 0, 1.4, 0.84);
+      for (const ex of [-0.5, 0.5]) {
+        box(darkMat, 0.22, 0.26, 0.1, ex, 1.9, 0.78);
+        box(beltMat, 0.4, 0.4, 0.2, ex * 1.4, 2.5, 0);
+      }
     }
-    const eyeL = new THREE.Mesh(eyeGeo, darkMat);
-    eyeL.position.set(-0.26, 3.18, 0.56);
-    const eyeR = new THREE.Mesh(eyeGeo, darkMat);
-    eyeR.position.set(0.26, 3.18, 0.56);
-    g.add(body, head, eyeL, eyeR);
+    g.add(creature);
     return (t) => {
-      head.rotation.y = Math.sin(t * 2.2 + spec.x) * 0.35;
-      g.position.y += Math.sin(t * 3.0 + spec.z) * 0.002;
+      creature.position.y = Math.abs(Math.sin(t * 3.0 + spec.z)) * 0.18;
+      creature.rotation.y = Math.sin(t * 1.4 + spec.x) * 0.35;
+      if (fire) fire.rotation.y = t * 5;
     };
   }
 
-  if (spec.kind === "sunflower") {
-    // Cheerful Smiling PvZ Sunflower with Golden Petals!
-    const stemMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65 });
-    const faceMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.72 });
-    const petalMat = new THREE.MeshStandardMaterial({
-      color: 0xfacc15,
-      emissive: 0xeab308,
-      emissiveIntensity: 0.35,
-      roughness: 0.4,
-    });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.3 });
-    const stemGeo = new THREE.CylinderGeometry(0.18, 0.24, 2.2, 8);
-    const faceGeo = new THREE.CylinderGeometry(0.88, 0.88, 0.36, 16);
-    faceGeo.rotateX(Math.PI / 2);
-    const petalGeo = new THREE.SphereGeometry(0.38, 8, 8);
-    const eyeGeo = new THREE.SphereGeometry(0.11, 8, 8);
-    disposables.push(stemMat, faceMat, petalMat, eyeMat, stemGeo, faceGeo, petalGeo, eyeGeo);
-
-    const stem = new THREE.Mesh(stemGeo, stemMat);
-    stem.position.y = 1.1;
-    const head = new THREE.Group();
-    head.position.set(0, 2.55, 0);
-    const face = new THREE.Mesh(faceGeo, faceMat);
-    head.add(face);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const p = new THREE.Mesh(petalGeo, petalMat);
-      p.position.set(Math.cos(a) * 1.08, Math.sin(a) * 1.08, -0.05);
-      p.scale.set(1.1, 0.68, 0.45);
-      p.rotation.z = a;
-      head.add(p);
-    }
-    const eL = new THREE.Mesh(eyeGeo, eyeMat);
-    eL.position.set(-0.28, 0.18, 0.2);
-    const eR = new THREE.Mesh(eyeGeo, eyeMat);
-    eR.position.set(0.28, 0.18, 0.2);
-    head.add(eL, eR);
-    g.add(stem, head);
+  if (spec.kind === "sunflower" || spec.kind === "watering-can" || spec.kind === "hedgehog") {
+    // the garden's friends, the same ones who hold the lawn in Trädgårdsförsvar
+    const { group, head } = buildFriend(spec.kind === "watering-can" ? "can" : spec.kind);
+    group.scale.setScalar(spec.kind === "hedgehog" ? 1.9 : 1.35);
+    g.add(group);
+    disposables.push({ dispose: () => disposeObject3D(group) });
     return (t) => {
-      head.rotation.z = Math.sin(t * 2.6 + spec.x) * 0.18;
+      head.rotation.z = Math.sin(t * 2.6 + spec.x) * 0.14;
+      group.position.y = Math.abs(Math.sin(t * 1.7 + spec.z)) * 0.1;
     };
   }
 
-  if (spec.kind === "peashooter") {
-    // Classic Bright Green PvZ Peashooter cheering along the fairway!
-    const greenMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.45 });
-    const darkGreenMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.55 });
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.25 });
-    const stemGeo = new THREE.CylinderGeometry(0.18, 0.24, 1.9, 8);
-    const headGeo = new THREE.SphereGeometry(0.85, 14, 12);
-    const snoutGeo = new THREE.CylinderGeometry(0.42, 0.28, 0.95, 12);
-    snoutGeo.rotateX(Math.PI / 2);
-    const eyeGeo = new THREE.SphereGeometry(0.14, 8, 8);
-    disposables.push(greenMat, darkGreenMat, eyeMat, stemGeo, headGeo, snoutGeo, eyeGeo);
-
-    const stem = new THREE.Mesh(stemGeo, darkGreenMat);
-    stem.position.y = 0.95;
-    const head = new THREE.Group();
-    head.position.set(0, 2.2, 0);
-    const skull = new THREE.Mesh(headGeo, greenMat);
-    skull.castShadow = true;
-    const snout = new THREE.Mesh(snoutGeo, greenMat);
-    snout.position.set(0, -0.05, 0.92);
-    const eL = new THREE.Mesh(eyeGeo, eyeMat);
-    eL.position.set(-0.32, 0.28, 0.72);
-    const eR = new THREE.Mesh(eyeGeo, eyeMat);
-    eR.position.set(0.32, 0.28, 0.72);
-    head.add(skull, snout, eL, eR);
-    g.add(stem, head);
+  if (spec.kind === "sleepy-zombie") {
+    // one of the sleepwalkers, wandering where he should not
+    const zombie = buildZombie(spec.color === "#94a3b8" ? "birdhouse" : "nightcap", spec.color === "#94a3b8" ? 0xb8793a : 0x6a78d8, spec.x > 0 ? 1 : 0);
+    zombie.scale.setScalar(1.3);
+    g.add(zombie);
+    disposables.push({ dispose: () => disposeObject3D(zombie) });
+    const armL = zombie.getObjectByName("leftArm")!;
+    const armR = zombie.getObjectByName("rightArm")!;
     return (t) => {
-      head.rotation.x = Math.sin(t * 3.4 + spec.z) * 0.14;
-    };
-  }
-
-  if (spec.kind === "wallnut") {
-    // Friendly Bouncy Armored PvZ Wall-nut Bumper!
-    const nutMat = new THREE.MeshStandardMaterial({ color: 0xb47438, roughness: 0.72 });
-    const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
-    const pupilMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.2 });
-    const nutGeo = new THREE.SphereGeometry(1.35, 16, 14);
-    const eyeGeo = new THREE.SphereGeometry(0.24, 10, 8);
-    const pupilGeo = new THREE.SphereGeometry(0.11, 8, 8);
-    disposables.push(nutMat, eyeWhiteMat, pupilMat, nutGeo, eyeGeo, pupilGeo);
-
-    const nut = new THREE.Mesh(nutGeo, nutMat);
-    nut.scale.set(0.92, 1.24, 0.85);
-    nut.position.y = 1.55;
-    nut.castShadow = true;
-    const eL = new THREE.Mesh(eyeGeo, eyeWhiteMat);
-    eL.position.set(-0.42, 1.85, 1.02);
-    const eR = new THREE.Mesh(eyeGeo, eyeWhiteMat);
-    eR.position.set(0.42, 1.85, 1.02);
-    const pL = new THREE.Mesh(pupilGeo, pupilMat);
-    pL.position.set(-0.42, 1.85, 1.22);
-    const pR = new THREE.Mesh(pupilGeo, pupilMat);
-    pR.position.set(0.42, 1.85, 1.22);
-    g.add(nut, eL, eR, pL, pR);
-    return (t) => {
-      nut.rotation.z = Math.sin(t * 2.2 + spec.x) * 0.06;
-    };
-  }
-
-  if (spec.kind === "pvz-zombie") {
-    // Goofy PvZ Zombie (Conehead or Buckethead) wobbling on fairway shortcuts!
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0x84a97c, roughness: 0.78 });
-    const coatMat = new THREE.MeshStandardMaterial({ color: 0x5c4738, roughness: 0.84 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
-    const tieMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
-    const isBucket = spec.color === "#94a3b8";
-    const hatMat = new THREE.MeshStandardMaterial({
-      color: isBucket ? 0x94a3b8 : 0xf97316,
-      metalness: isBucket ? 0.75 : 0.1,
-      roughness: isBucket ? 0.3 : 0.55,
-    });
-    const torsoGeo = new THREE.BoxGeometry(0.95, 1.25, 0.55);
-    const headGeo = new THREE.SphereGeometry(0.48, 12, 10);
-    const armGeo = new THREE.BoxGeometry(0.28, 0.28, 1.15);
-    const legGeo = new THREE.BoxGeometry(0.32, 1.1, 0.32);
-    const hatGeo = isBucket ? new THREE.CylinderGeometry(0.46, 0.42, 0.72, 12) : new THREE.ConeGeometry(0.48, 1.05, 12);
-    disposables.push(skinMat, coatMat, pantsMat, tieMat, hatMat, torsoGeo, headGeo, armGeo, legGeo, hatGeo);
-
-    const body = new THREE.Group();
-    const torso = new THREE.Mesh(torsoGeo, coatMat);
-    torso.position.y = 1.75;
-    torso.castShadow = true;
-    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.7, 0.08), tieMat);
-    tie.position.set(0, 1.72, 0.3);
-    disposables.push(tie.geometry);
-    const head = new THREE.Mesh(headGeo, skinMat);
-    head.position.y = 2.75;
-    head.castShadow = true;
-    const hat = new THREE.Mesh(hatGeo, hatMat);
-    hat.position.set(0, 3.35, 0);
-    hat.rotation.z = 0.14;
-    const armL = new THREE.Mesh(armGeo, coatMat);
-    armL.position.set(-0.62, 2.05, 0.55);
-    const armR = new THREE.Mesh(armGeo, coatMat);
-    armR.position.set(0.62, 2.05, 0.55);
-    const legL = new THREE.Mesh(legGeo, pantsMat);
-    legL.position.set(-0.26, 0.55, 0);
-    const legR = new THREE.Mesh(legGeo, pantsMat);
-    legR.position.set(0.26, 0.55, 0);
-    body.add(torso, tie, head, hat, armL, armR, legL, legR);
-    g.add(body);
-    return (t) => {
-      body.rotation.z = Math.sin(t * 2.8 + spec.x) * 0.12;
+      zombie.rotation.z = Math.sin(t * 2.8 + spec.x) * 0.1;
       armL.rotation.x = Math.sin(t * 3.1) * 0.18;
       armR.rotation.x = -Math.sin(t * 3.1) * 0.18;
     };
   }
-
 
   if (spec.kind === "horse-jump") {
     // Classic Red & White Striped Equestrian Show-Jumping Hurdle!

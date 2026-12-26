@@ -56,13 +56,13 @@ function rngOf(seed: number): () => number {
 /** How much relief a course's land has (1 = full). */
 function dramaOf(theme: CourseThemeId): number {
   switch (theme) {
-    case "st-andrews":
+    case "old-heath":
       return 0.5; // links: low, but never flat
     case "pirate-island":
       return 0.6; // islands stand in the sea; a little height is a lot
     case "horse-golf":
       return 0.8;
-    case "pebble-beach":
+    case "cliff-coast":
     case "autumn-ridge":
       return 0.9;
     default:
@@ -143,7 +143,7 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
   const floor = sea + 3.2; // the lowest dry ground
   const length = Math.max(90, hole.distanceM);
   const coastal = !!hole.coastal || String(hole.terrainLayout ?? "").startsWith("coastal") || theme === "pirate-island";
-  const links = theme === "st-andrews";
+  const links = theme === "old-heath";
   const real = hole.greenElevation - hole.teeElevation; // which way the real ground went, if any way
 
   // water on or beside the line of play: the land comes down to it

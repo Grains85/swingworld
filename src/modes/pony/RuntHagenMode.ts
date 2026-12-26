@@ -17,7 +17,7 @@ import {
   disposeObject3D,
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
-import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
+import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { HorseActor } from "./HorseActor";
 import {
   buildFarmWorld,
@@ -80,7 +80,7 @@ export class RuntHagenMode implements GameMode {
   private horseDesiredPos = new THREE.Vector3();
   private camDesiredPos = new THREE.Vector3();
   private camLookTarget = new THREE.Vector3();
-  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.course);
+  private readonly followTracker = new FollowTracker(FOLLOW_PRESETS.course);
   private readonly shotTeeCamPos = new THREE.Vector3();
   private readonly chaseCamPos = new THREE.Vector3();
   private readonly desiredLook = new THREE.Vector3();
@@ -406,7 +406,7 @@ export class RuntHagenMode implements GameMode {
       this.ball.position.copy(this.ballPos);
       this.trail.push(this.ballPos.x, this.ballPos.y, this.ballPos.z);
 
-      // GSPro-style flight camera: hold calmly at tee watching launch, then smoothly glide into chase
+      // flight camera: hold calmly at tee watching launch, then smoothly glide into chase
       const distFromTee = Math.hypot(
         this.ballPos.x - this.shotStartPos.x,
         this.ballPos.z - this.shotStartPos.z,

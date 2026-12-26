@@ -127,15 +127,11 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
   backdrop-filter: blur(6px);
   border-radius: 999px;
 }
-[data-mode="lost-temple"] .topbar {
-  bottom: 88px;
-}
 @media (max-width: 1440px) {
   .topbar { bottom: 52px; left: 12px; gap: 5px; }
   .topbar > button { padding: 5px 10px; font-size: 0.78rem; }
   .controls { bottom: 8px; gap: 4px; flex-wrap: nowrap; max-width: calc(100% - 16px); }
   .controls button, .controls span { font-size: 0.72rem; padding: 4px 8px; white-space: nowrap; }
-  [data-mode="lost-temple"] .topbar { bottom: 86px; }
 }
 
 .choices {
@@ -379,7 +375,7 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
   font-size: 1rem;
   line-height: 1;
 }
-/* Golf courses have their own GSPro top-left toolbar (with <- Back at top:12px left:12px) */
+/* Golf courses have their own top-left toolbar (with <- Back at top:12px left:12px) */
 body:has(.fg-hud) .game-back { display: none !important; }
 .world-prompt {
   position: absolute; left: 50%; bottom: 3.4%;
@@ -981,7 +977,7 @@ body.fantasy-active .sim-status {
 [data-theme=train] .hint:empty { display:none }
 [data-theme=train][data-dev="1"] .train-panel { top:62px }
 [data-theme=train][data-dev="1"] .hint { bottom:92px }
-/* Train theme inherits unified top-left GSPro .game-back */
+/* Train theme inherits unified top-left .game-back */
 @media(max-width:720px),(max-height:460px){
   [data-theme=train] .train-panel { font-size:clamp(9px,1.6vw,11px) }
   .train-panel > div { padding:.65em }
@@ -1059,7 +1055,7 @@ body.fantasy-active .sim-status {
 
 
 /* ==========================================================================
-   GSPro-Grade Full-Bleed Scenic Menu (1920x1080 Golf Simulator UI)
+   High-grade Full-Bleed Scenic Menu (1920x1080 Golf Simulator UI)
    ========================================================================== */
 .world-menu {
   position: absolute;
@@ -1138,7 +1134,7 @@ body.fantasy-active .sim-status {
     );
 }
 
-/* Slim matte dark charcoal GSPro top bar */
+/* Slim matte dark charcoal top bar */
 .gs-topbar {
   position: absolute;
   top: 0;
@@ -1288,7 +1284,7 @@ body.fantasy-active .sim-status {
   text-shadow: 0 2px 14px rgba(0, 0, 0, 0.75);
 }
 
-/* GSPro Card Container */
+/* Card Container */
 .gs-cards-wrap {
   position: absolute;
   left: 5.5%;
@@ -1328,7 +1324,7 @@ body.fantasy-active .sim-status {
   max-width: 1620px;
 }
 
-/* Single GSPro Portrait Card (3-5 cards: exact GSPro tall portrait elegance) */
+/* Single Portrait Card (3-5 cards) */
 .gs-card {
   position: relative;
   flex: 1 1 0;
@@ -1457,7 +1453,7 @@ body.fantasy-active .sim-status {
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
 }
 
-/* Crisp restrained GSPro elevation on hover/focus — no neon soup */
+/* Crisp restrained elevation on hover/focus — no neon soup */
 .gs-card.focused,
 .gs-card:hover {
   transform: translateY(-8px) scale(1.03);
@@ -1535,14 +1531,14 @@ body.fantasy-active .sim-status {
   pointer-events: none;
 }
 
-/* Keep GSPro menu completely unobstructed even in ?dev=1 mode */
+/* Keep menu completely unobstructed even in ?dev=1 mode */
 #ui:has(.world-menu:not(.hidden)) .topbar,
 #ui:has(.world-menu:not(.hidden)) .controls {
   display: none !important;
 }
 
 
-/* Sleek GSPro-style SV | EN language pill toggle */
+/* Sleek SV | EN language pill toggle */
 .gs-lang-switch {
   display: inline-flex;
   align-items: center;
@@ -1670,15 +1666,15 @@ body.fantasy-active .sim-status {
 
 
 /* ==========================================================================
-   GSPro-Style "SELECT COURSE / VÄLJ BANA" Golf Course Selector
+   "SELECT COURSE / VÄLJ BANA" Golf Course Selector
    ========================================================================== */
 
-.gs-scene.gspro-golf-active {
+.gs-scene.sw-golf-active {
   opacity: 0;
   pointer-events: none;
 }
 
-.gspro-selector {
+.sw-selector {
   position: fixed;
   inset: 0;
   z-index: 60;
@@ -1718,13 +1714,13 @@ body.fantasy-active .sim-status {
     linear-gradient(180deg, rgba(8, 26, 38, 0.28) 0%, rgba(8, 26, 38, 0.22) 50%, rgba(6, 20, 30, 0.44) 100%);
 }
 
-.gspro-selector > .gsp-topbar,
-.gspro-selector > .gsp-body {
+.sw-selector > .gsp-topbar,
+.sw-selector > .gsp-body {
   position: relative;
   z-index: 1;
 }
 
-.gspro-selector.hidden {
+.sw-selector.hidden {
   display: none;
 }
 
@@ -2287,7 +2283,7 @@ body.fantasy-active .sim-status {
 
 .gsp-opt-row { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
 
-/* Driving Range: own Meny button & bottom TrackMan bar — hide wood sign, lift sim badges */
+/* Driving Range: own Meny button & bottom shot-data bar — hide wood sign, lift sim badges */
 [data-mode="driving-range"] .game-back { display: none !important; }
 body:has([data-mode="driving-range"]) .sim-status { bottom: 128px !important; }
 
@@ -3328,7 +3324,7 @@ body[data-profile="adult"] .gsp-detail-hero img {
 .rail2-call.dim { color: #dbe3ee; }
 
 
-[data-theme="arena"][data-mode="duck-hunt"] .hint {
+[data-theme="arena"][data-mode="duck-pond"] .hint {
   left: 61%;
   top: auto;
   bottom: 20%;
@@ -3674,12 +3670,12 @@ body[data-profile="adult"] .gsp-detail-hero img {
   filter: brightness(1.06) saturate(1.05);
 }
 /* Keep Launch Monitor badge clear of Select Course right map & Options drawer */
-body:has(.gspro-selector:not(.hidden)) .sim-status {
+body:has(.sw-selector:not(.hidden)) .sim-status {
   left: 24px !important;
   right: auto !important;
   bottom: 14px !important;
 }
-body:has(.gspro-selector:not(.hidden)) .sim-popover {
+body:has(.sw-selector:not(.hidden)) .sim-popover {
   left: 0 !important;
   right: auto !important;
 }
@@ -3749,77 +3745,77 @@ body:has(.gspro-selector:not(.hidden)) .sim-popover {
 .gsp-side-other .gsp-dr-btn { width: 100%; }
 
 /* Bright & warm in both profiles: Adult is a light premium simulator, Kids adds colour. */
-.gspro-selector[data-profile="adult"] .gsp-options,
-.gspro-selector:not([data-profile="kids"]) .gsp-options {
+.sw-selector[data-profile="adult"] .gsp-options,
+.sw-selector:not([data-profile="kids"]) .gsp-options {
   background: linear-gradient(180deg, #fffdf8 0%, #f6efe2 100%);
   border-left: 1px solid rgba(180, 140, 70, 0.35);
   box-shadow: -16px 0 40px rgba(60, 45, 20, 0.18);
   color: #1f2a37;
 }
-.gspro-selector:not([data-profile="kids"]) .gsp-options-head { border-bottom-color: rgba(180, 140, 70, 0.28); }
-.gspro-selector:not([data-profile="kids"]) .gsp-options-title { color: #1f2a37; }
-.gspro-selector:not([data-profile="kids"]) .gsp-options-close { color: #334155; border-color: rgba(100, 116, 139, 0.35); }
-.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-side-title { color: #1f2a37; }
-.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-side-count,
-.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-side-label { color: #64748b; }
-.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-pill-btn {
+.sw-selector:not([data-profile="kids"]) .gsp-options-head { border-bottom-color: rgba(180, 140, 70, 0.28); }
+.sw-selector:not([data-profile="kids"]) .gsp-options-title { color: #1f2a37; }
+.sw-selector:not([data-profile="kids"]) .gsp-options-close { color: #334155; border-color: rgba(100, 116, 139, 0.35); }
+.sw-selector:not([data-profile="kids"]) .gsp-options .gsp-side-title { color: #1f2a37; }
+.sw-selector:not([data-profile="kids"]) .gsp-options .gsp-side-count,
+.sw-selector:not([data-profile="kids"]) .gsp-options .gsp-side-label { color: #64748b; }
+.sw-selector:not([data-profile="kids"]) .gsp-options .gsp-pill-btn {
   background: #ffffff;
   border-color: rgba(148, 163, 184, 0.45);
   color: #1f2a37;
 }
-.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-pill-btn.active {
+.sw-selector:not([data-profile="kids"]) .gsp-options .gsp-pill-btn.active {
   background: #1d4f7a;
   border-color: #1d4f7a;
   color: #ffffff;
 }
-.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-reset-btn {
+.sw-selector:not([data-profile="kids"]) .gsp-options .gsp-reset-btn {
   background: #ffffff;
   border-color: rgba(100, 116, 139, 0.4);
   color: #334155;
 }
-.gspro-selector:not([data-profile="kids"]) .gsp-options .gsp-reset-btn:disabled:hover { background: #ffffff; color: #334155; }
-.gspro-selector:not([data-profile="kids"]) .gsp-options-backdrop { background: rgba(60, 45, 20, 0.22); }
-.gspro-selector:not([data-profile="kids"]) .gsp-options-btn {
+.sw-selector:not([data-profile="kids"]) .gsp-options .gsp-reset-btn:disabled:hover { background: #ffffff; color: #334155; }
+.sw-selector:not([data-profile="kids"]) .gsp-options-backdrop { background: rgba(60, 45, 20, 0.22); }
+.sw-selector:not([data-profile="kids"]) .gsp-options-btn {
   background: rgba(255, 253, 248, 0.88);
   border-color: rgba(180, 140, 70, 0.5);
   color: #1f2a37;
 }
-.gspro-selector:not([data-profile="kids"]) .gsp-options-btn:hover,
-.gspro-selector:not([data-profile="kids"]) .gsp-options-btn[aria-expanded="true"] {
+.sw-selector:not([data-profile="kids"]) .gsp-options-btn:hover,
+.sw-selector:not([data-profile="kids"]) .gsp-options-btn[aria-expanded="true"] {
   background: #ffffff;
   border-color: #b48c46;
 }
 
-.gspro-selector[data-profile="kids"] .gsp-options {
+.sw-selector[data-profile="kids"] .gsp-options {
   background: linear-gradient(180deg, #fffaf0 0%, #eaf7ff 100%);
   border-left: 3px solid rgba(56, 189, 248, 0.55);
   box-shadow: -16px 0 40px rgba(14, 116, 144, 0.18);
   color: #1e3a5f;
 }
-.gspro-selector[data-profile="kids"] .gsp-options-head { border-bottom-color: rgba(56, 189, 248, 0.35); }
-.gspro-selector[data-profile="kids"] .gsp-options-title { color: #0f4c81; }
-.gspro-selector[data-profile="kids"] .gsp-options-close { color: #0f4c81; border-color: rgba(14, 116, 144, 0.35); }
-.gspro-selector[data-profile="kids"] .gsp-options .gsp-side-title { color: #0f4c81; }
-.gspro-selector[data-profile="kids"] .gsp-options .gsp-side-count,
-.gspro-selector[data-profile="kids"] .gsp-options .gsp-side-label { color: #0369a1; }
-.gspro-selector[data-profile="kids"] .gsp-options .gsp-pill-btn {
+.sw-selector[data-profile="kids"] .gsp-options-head { border-bottom-color: rgba(56, 189, 248, 0.35); }
+.sw-selector[data-profile="kids"] .gsp-options-title { color: #0f4c81; }
+.sw-selector[data-profile="kids"] .gsp-options-close { color: #0f4c81; border-color: rgba(14, 116, 144, 0.35); }
+.sw-selector[data-profile="kids"] .gsp-options .gsp-side-title { color: #0f4c81; }
+.sw-selector[data-profile="kids"] .gsp-options .gsp-side-count,
+.sw-selector[data-profile="kids"] .gsp-options .gsp-side-label { color: #0369a1; }
+.sw-selector[data-profile="kids"] .gsp-options .gsp-pill-btn {
   background: #ffffff;
   border: 2px solid rgba(56, 189, 248, 0.45);
   color: #0f4c81;
   border-radius: 999px;
 }
-.gspro-selector[data-profile="kids"] .gsp-options .gsp-pill-btn.active {
+.sw-selector[data-profile="kids"] .gsp-options .gsp-pill-btn.active {
   background: #f97316;
   border-color: #ea580c;
   color: #ffffff;
 }
-.gspro-selector[data-profile="kids"] .gsp-options .gsp-reset-btn {
+.sw-selector[data-profile="kids"] .gsp-options .gsp-reset-btn {
   background: #ffffff;
   border-color: rgba(14, 116, 144, 0.35);
   color: #0f4c81;
 }
-.gspro-selector[data-profile="kids"] .gsp-options-backdrop { background: rgba(14, 116, 144, 0.18); }
-.gspro-selector[data-profile="kids"] .gsp-options-btn {
+.sw-selector[data-profile="kids"] .gsp-options-backdrop { background: rgba(14, 116, 144, 0.18); }
+.sw-selector[data-profile="kids"] .gsp-options-btn {
   background: rgba(255, 255, 255, 0.9);
   border-color: rgba(56, 189, 248, 0.6);
   color: #0f4c81;

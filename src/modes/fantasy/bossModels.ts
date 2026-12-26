@@ -24,7 +24,7 @@ export type BossAnimParts = {
   bellClapper?: THREE.Object3D;
   flailGroup?: THREE.Object3D;
   joysticks?: THREE.Object3D[];
-  zombossPilot?: THREE.Object3D;
+  molePilot?: THREE.Object3D;
   jawPivot?: THREE.Object3D;
   tailSegments?: THREE.Object3D[];
   floatingEmbers?: THREE.Points;
@@ -727,10 +727,10 @@ export function buildBellTitanModel(bossRoot: THREE.Group, parts: BossAnimParts)
 }
 
 // ============================================================================
-// BOSS 2: DR. ZOMBOSS ZOMBOT (Reference 1: Layered Olive Mech + Cables + Open Cockpit)
+// BOSS 2: PROFESSOR MOLE'S SCRAP ROBOT
 // ============================================================================
 
-export function buildZombotArena(
+export function buildScrapRobotArena(
   envGroup: THREE.Group,
   parts: BossAnimParts,
   distanceM: number,
@@ -743,12 +743,13 @@ export function buildZombotArena(
     emissiveIntensity: 2.6,
     roughness: 0.2,
   });
-  const zombieSkin = new THREE.MeshStandardMaterial({ color: 0x84cc16, roughness: 0.7 });
-  const coatMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
-  const coneMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.65 });
+  const moleFur = new THREE.MeshStandardMaterial({ color: 0x6a5262, roughness: 0.9 });
+  const moleNose = new THREE.MeshStandardMaterial({ color: 0xf09aa8, roughness: 0.6 });
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0xffb020, roughness: 0.4 });
+  const coatMat = new THREE.MeshStandardMaterial({ color: 0x6a4a34, roughness: 0.98 });
   parts.emissiveMats?.push(mutagenMat);
 
-  // Full moon over the moonlit suburban yard
+  // Full moon over the moonlit yard
   const moon = new THREE.Mesh(
     new THREE.SphereGeometry(14, 20, 16),
     new THREE.MeshBasicMaterial({ color: 0xfef9c3, fog: false }),
@@ -788,35 +789,43 @@ export function buildZombotArena(
     }
   }
 
-  // Hopping zombie minions cheering on the flanks
+  // Moles that hop and cheer on the flanks
   const minions: THREE.Object3D[] = [];
   for (let i = 0; i < 6; i++) {
-    const zmb = new THREE.Group();
+    const mole = new THREE.Group();
     const side = i < 3 ? -1 : 1;
     const idx = i % 3;
-    zmb.position.set(side * (23 + idx * 5.2), 0, -distanceM + 22 + idx * 9);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.1, 3.2, 1.3), coatMat);
-    body.position.y = 2.6;
-    zmb.add(body);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.85, 1.85), zombieSkin);
-    head.position.y = 5.1;
-    zmb.add(head);
-    if (i % 2 === 0) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.3, 8), coneMat);
-      cone.position.y = 6.9;
-      zmb.add(cone);
+    mole.position.set(side * (23 + idx * 5.2), 0, -distanceM + 22 + idx * 9);
+    // a mole in a hard hat, up out of its heap
+    const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1): void => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.scale.set(sx, sy, sz);
+      mole.add(m);
+    };
+    const ball = new THREE.SphereGeometry(1, 18, 14);
+    part(ball, moleFur, 0, 2.2, 0, 1.6, 2.4, 1.4);
+    part(ball, moleNose, 0, 3.0, 1.55, 0.42, 0.36, 0.42);
+    part(ball, moleFur, 0, 2.95, 1.0, 0.8, 0.65, 0.75);
+    for (const s of [-1, 1]) {
+      part(ball, darkMetal, s * 0.55, 3.75, 1.15, 0.16, 0.16, 0.12);
+      part(ball, moleNose, s * 1.6, 2.6, 0.8, 0.6, 0.42, 0.42);
     }
-    envGroup.add(zmb);
-    minions.push(zmb);
+    part(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), hatMat, 0, 4.0, 0, 1.45, 1.1, 1.4);
+    part(new THREE.CylinderGeometry(1, 1, 0.16, 20), hatMat, 0, 4.02, 0.2, 1.65, 1, 1.65);
+    part(ball, mutagenMat, 0, 4.55, 1.2, 0.3, 0.3, 0.2);
+    part(ball, coatMat, 0, 0, 0, 2.6, 0.8, 2.3);
+    envGroup.add(mole);
+    minions.push(mole);
   }
   parts.minions = minions;
 
   addEmberCloud(envGroup, parts, distanceM, 0xa3e635, 130);
 }
 
-export function buildZombotModel(bossRoot: THREE.Group, parts: BossAnimParts): void {
-  const oliveTex = getRivetedArmorTextures("#647c38", "#2d3b16", "#e2e8f0", 2, 2);
-  const crimsonTex = getRivetedArmorTextures("#991b1b", "#450a0a", "#f1f5f9", 2, 1);
+export function buildScrapRobotModel(bossRoot: THREE.Group, parts: BossAnimParts): void {
+  const oliveTex = getRivetedArmorTextures("#3f7f86", "#17383c", "#e2e8f0", 2, 2);
+  const crimsonTex = getRivetedArmorTextures("#c0702c", "#5a2e0c", "#f1f5f9", 2, 1);
   const slateTex = getRivetedArmorTextures("#3b4b5e", "#17202b", "#cbd5e1", 2, 2);
   const bootTex = getRivetedArmorTextures("#594230", "#291c13", "#cbd5e1", 2, 1);
 
@@ -824,7 +833,7 @@ export function buildZombotModel(bossRoot: THREE.Group, parts: BossAnimParts): v
     map: oliveTex?.map,
     bumpMap: oliveTex?.bumpMap,
     bumpScale: 0.42,
-    color: oliveTex ? 0xffffff : 0x647c38,
+    color: oliveTex ? 0xffffff : 0x3f7f86,
     roughness: 0.46,
     metalness: 0.62,
   });
@@ -832,7 +841,7 @@ export function buildZombotModel(bossRoot: THREE.Group, parts: BossAnimParts): v
     map: oliveTex?.map,
     bumpMap: oliveTex?.bumpMap,
     bumpScale: 0.35,
-    color: 0x455825,
+    color: 0x3a6a70,
     roughness: 0.54,
     metalness: 0.65,
   });
@@ -874,7 +883,6 @@ export function buildZombotModel(bossRoot: THREE.Group, parts: BossAnimParts): v
     emissiveIntensity: 3.0,
     roughness: 0.18,
   });
-  const brainMat = new THREE.MeshStandardMaterial({ color: 0x84cc16, roughness: 0.52, metalness: 0.05 });
   const labCoatMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 });
   const redKnobMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.8, roughness: 0.25 });
   parts.emissiveMats?.push(eyeYellowMat, coreGlowMat);
@@ -1011,7 +1019,7 @@ export function buildZombotModel(bossRoot: THREE.Group, parts: BossAnimParts): v
   }
 
   // --- MASSIVE LAYERED DOME SHOULDER PAULDRONS, EXPOSED MULTICOLORED CABLES & ARTICULATED 4-FINGERED HANDS ---
-  const buildZombotArm = (side: number): THREE.Group => {
+  const buildScrapRobotArm = (side: number): THREE.Group => {
     const arm = new THREE.Group();
     arm.position.set(side * 15.2, 30.8, 0.8);
 
@@ -1101,13 +1109,13 @@ export function buildZombotModel(bossRoot: THREE.Group, parts: BossAnimParts): v
     return arm;
   };
 
-  const leftArm = buildZombotArm(-1);
-  const rightArm = buildZombotArm(1);
+  const leftArm = buildScrapRobotArm(-1);
+  const rightArm = buildScrapRobotArm(1);
   bossRoot.add(leftArm, rightArm);
   parts.leftWingOrArm = leftArm;
   parts.rightWingOrArm = rightArm;
 
-  // --- CHUNKY SQUARE ROBOTIC HEAD + JAGGED METAL TEETH + OPEN COCKPIT WITH DR. ZOMBOSS! ---
+  // --- CHUNKY SQUARE ROBOTIC HEAD + JAGGED METAL TEETH + OPEN CAB ---
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 39.2, 1.4);
 
@@ -1162,7 +1170,7 @@ export function buildZombotModel(bossRoot: THREE.Group, parts: BossAnimParts): v
   headGroup.add(jawPivot);
   parts.jawPivot = jawPivot;
 
-  // --- OPEN COCKPIT RIM & DR. ZOMBOSS AT THE CONTROLS! ---
+  // --- OPEN CAB, WITH THE PROFESSOR AT THE CONTROLS ---
   const cockpitRim = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.85, 10, 20), crimsonMat);
   cockpitRim.rotation.x = Math.PI / 2;
   cockpitRim.position.set(0, 3.1, 0.2);
@@ -1204,68 +1212,52 @@ export function buildZombotModel(bossRoot: THREE.Group, parts: BossAnimParts): v
   }
   parts.joysticks = joysticks;
 
-  // DR. ZOMBOSS inside the open cockpit!
+  // Professor Mole at the levers: a round mole in a yellow raincoat, with a miner's lamp and thick glasses
   const pilot = new THREE.Group();
   pilot.position.set(0, 4.2, 0.6);
   pilot.scale.setScalar(1.22);
-
-  // Crisp white lab coat torso & collar
-  const coat = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.9, 3.8, 12), labCoatMat);
-  coat.position.y = 1.4;
-  pilot.add(coat);
-
-  // Lab coat arms reaching forward to grip the twin joysticks!
+  const furMat = new THREE.MeshStandardMaterial({ color: 0x4a3f52, roughness: 0.95 });
+  const rainMat = new THREE.MeshStandardMaterial({ color: 0xffc928, roughness: 0.4 });
+  const pinkMat = new THREE.MeshStandardMaterial({ color: 0xff9fb0, roughness: 0.6 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xcff4ff, roughness: 0.05, transparent: true, opacity: 0.55, clearcoat: 1 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffe27a, emissiveIntensity: 2.4 });
+  const put = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1): THREE.Mesh => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    pilot.add(m);
+    return m;
+  };
+  put(new THREE.CylinderGeometry(2.0, 3.0, 4.0, 16), rainMat, 0, 1.4, 0);
+  put(new THREE.TorusGeometry(2.0, 0.45, 8, 20), rainMat, 0, 3.3, 0).rotation.x = Math.PI / 2;
+  put(new THREE.SphereGeometry(2.7, 18, 14), furMat, 0, 5.4, 0, 1, 0.95, 1);
+  // the long snout with its pink nose, and two big front teeth
+  put(new THREE.ConeGeometry(1.35, 2.8, 16), furMat, 0, 4.9, 3.0).rotation.x = Math.PI / 2;
+  put(new THREE.SphereGeometry(0.6, 12, 10), pinkMat, 0, 4.9, 4.4);
   for (const side of [-1, 1]) {
-    const pArm = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.52, 3.4, 8), labCoatMat);
-    pArm.position.set(side * 2.1, 2.0, 1.6);
-    pArm.rotation.x = Math.PI * 0.42;
-    pArm.rotation.z = side * -0.15;
-    pilot.add(pArm);
-
-    const pHand = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), brainMat);
-    pHand.position.set(side * 2.35, 2.5, 3.1);
-    pilot.add(pHand);
+    put(new THREE.BoxGeometry(0.5, 0.75, 0.25), labCoatMat, side * 0.28, 3.95, 3.3);
+    put(new THREE.SphereGeometry(0.3, 8, 8), darkJointMat, side * 1.05, 5.9, 2.35);
+    put(new THREE.SphereGeometry(0.95, 14, 12), glassMat, side * 1.05, 5.9, 2.15, 1, 1, 0.5);
+    put(new THREE.TorusGeometry(0.95, 0.16, 8, 18), silverMat, side * 1.05, 5.9, 2.4);
+    const arm = put(new THREE.CylinderGeometry(0.62, 0.56, 3.4, 10), rainMat, side * 2.1, 2.0, 1.6);
+    arm.rotation.x = Math.PI * 0.42;
+    arm.rotation.z = side * -0.15;
+    put(new THREE.SphereGeometry(0.85, 10, 8), pinkMat, side * 2.35, 2.5, 3.1, 1.2, 0.6, 1.2);
   }
-
-  // Iconic giant bulbous green brain head!
-  const face = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 2.9), brainMat);
-  face.position.set(0, 4.2, 0.4);
-  pilot.add(face);
-
-  // Sculpted oversized multi-lobe brain hemispheres
-  for (const side of [-1, 1]) {
-    const lobe = new THREE.Mesh(new THREE.SphereGeometry(2.55, 14, 12), brainMat);
-    lobe.scale.set(0.95, 1.08, 1.25);
-    lobe.position.set(side * 1.15, 6.2, -0.2);
-    pilot.add(lobe);
-  }
-  const brainCap = new THREE.Mesh(new THREE.SphereGeometry(2.4, 14, 12), brainMat);
-  brainCap.scale.set(1.2, 0.85, 1.15);
-  brainCap.position.set(0, 7.2, -0.3);
-  pilot.add(brainCap);
-
-  // Bulging yellow eyes & manic grin on Dr. Zomboss
-  for (const side of [-1, 1]) {
-    const zEye = new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 8), eyeYellowMat);
-    zEye.position.set(side * 0.82, 4.45, 1.85);
-    pilot.add(zEye);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), darkJointMat);
-    pupil.position.set(side * 0.82, 4.45, 2.28);
-    pilot.add(pupil);
-  }
-  const grin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.65, 0.4), labCoatMat);
-  grin.position.set(0, 3.4, 1.85);
-  pilot.add(grin);
+  // the helmet and its lamp
+  put(new THREE.SphereGeometry(2.6, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), crimsonMat, 0, 6.3, -0.1, 1.05, 0.85, 1.05);
+  put(new THREE.CylinderGeometry(3.1, 3.1, 0.25, 22), crimsonMat, 0, 6.35, 0.2);
+  put(new THREE.CylinderGeometry(0.75, 0.6, 0.6, 14), lampMat, 0, 7.4, 2.4).rotation.x = Math.PI / 2;
 
   headGroup.add(pilot);
-  parts.zombossPilot = pilot;
+  parts.molePilot = pilot;
 
   bossRoot.add(headGroup);
   parts.headOrDome = headGroup;
 }
 
 // ============================================================================
-// BOSS 3: MEGA-ROBOTEN MK-IX (Colossal Industrial Siege-Mech)
+// BOSS 3: MEGA-ROBOTEN MK-IX (Colossal Industrial fortress robot)
 // ============================================================================
 
 export function buildRobotArena(
@@ -1352,7 +1344,7 @@ export function buildMegaRobotModel(bossRoot: THREE.Group, parts: BossAnimParts)
   const missileRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.5 });
   parts.emissiveMats?.push(cyanMat);
 
-  // --- SPLAYED HYDRAULIC SIEGE LEGS & STABILIZER FEET ---
+  // --- SPLAYED HYDRAULIC LEGS & STABILIZER FEET ---
   for (const side of [-1, 1]) {
     const lx = side * 10.5;
     const foot = new THREE.Mesh(new THREE.BoxGeometry(9.6, 3.4, 14.5), darkMat);
@@ -1416,8 +1408,8 @@ export function buildMegaRobotModel(bossRoot: THREE.Group, parts: BossAnimParts)
     bossRoot.add(bar);
   }
 
-  // --- SHOULDER-MOUNTED 6-TUBE MISSILE PODS & SIEGE ARMS ---
-  const buildSiegeArm = (side: number): THREE.Group => {
+  // --- SHOULDER-MOUNTED 6-TUBE MISSILE PODS & CANNON ARMS ---
+  const buildCannonArm = (side: number): THREE.Group => {
     const arm = new THREE.Group();
     arm.position.set(side * 16.2, 34.5, 0.6);
 
@@ -1467,8 +1459,8 @@ export function buildMegaRobotModel(bossRoot: THREE.Group, parts: BossAnimParts)
     return arm;
   };
 
-  const leftArm = buildSiegeArm(-1);
-  const rightArm = buildSiegeArm(1);
+  const leftArm = buildCannonArm(-1);
+  const rightArm = buildCannonArm(1);
   bossRoot.add(leftArm, rightArm);
   parts.leftWingOrArm = leftArm;
   parts.rightWingOrArm = rightArm;

@@ -2,17 +2,17 @@ import type { RealCourseMap } from "../modes/fantasy/course/realCourses/maps/typ
 import { COURSE_MAP_AUTUMN_RIDGE } from "../modes/fantasy/course/realCourses/maps/autumn-ridge";
 import { COURSE_MAP_CANDY_LAND } from "../modes/fantasy/course/realCourses/maps/candy-land";
 import { COURSE_MAP_DINO_SAFARI } from "../modes/fantasy/course/realCourses/maps/dino-safari";
-import { COURSE_MAP_GALEKIN_MINECRAFT } from "../modes/fantasy/course/realCourses/maps/galekin-minecraft";
+import { COURSE_MAP_BLOCK_KINGDOM } from "../modes/fantasy/course/realCourses/maps/block-kingdom";
 import { COURSE_MAP_HORSE_GOLF } from "../modes/fantasy/course/realCourses/maps/horse-golf";
 import { COURSE_MAP_MAGIC_GOLF } from "../modes/fantasy/course/realCourses/maps/magic-golf";
-import { COURSE_MAP_MINECRAFT_GOLF } from "../modes/fantasy/course/realCourses/maps/minecraft-golf";
-import { COURSE_MAP_PEBBLE_BEACH } from "../modes/fantasy/course/realCourses/maps/pebble-beach";
+import { COURSE_MAP_BLOCK_VALLEY } from "../modes/fantasy/course/realCourses/maps/block-valley";
+import { COURSE_MAP_CLIFF_COAST } from "../modes/fantasy/course/realCourses/maps/cliff-coast";
 import { COURSE_MAP_PIRATE_ISLAND } from "../modes/fantasy/course/realCourses/maps/pirate-island";
-import { COURSE_MAP_PVZ_GOLF } from "../modes/fantasy/course/realCourses/maps/pvz-golf";
+import { COURSE_MAP_ZOMBIE_GARDEN } from "../modes/fantasy/course/realCourses/maps/zombie-garden";
 import { COURSE_MAP_GIANT_GARDEN } from "../modes/fantasy/course/realCourses/maps/giant-garden";
 import { COURSE_MAP_ROBOT_GOLF } from "../modes/fantasy/course/realCourses/maps/robot-golf";
 import { COURSE_MAP_SPACE_HOP } from "../modes/fantasy/course/realCourses/maps/space-hop";
-import { COURSE_MAP_ST_ANDREWS } from "../modes/fantasy/course/realCourses/maps/st-andrews";
+import { COURSE_MAP_OLD_HEATH } from "../modes/fantasy/course/realCourses/maps/old-heath";
 
 // ============================================================================
 // The whole course on one map: every hole where it really lies in relation to
@@ -25,28 +25,26 @@ const MAPS: Record<string, RealCourseMap> = {
   "autumn-ridge": COURSE_MAP_AUTUMN_RIDGE,
   "candy-land": COURSE_MAP_CANDY_LAND,
   "dino-safari": COURSE_MAP_DINO_SAFARI,
-  "galekin-minecraft": COURSE_MAP_GALEKIN_MINECRAFT,
+  "block-kingdom": COURSE_MAP_BLOCK_KINGDOM,
   "horse-golf": COURSE_MAP_HORSE_GOLF,
   "magic-golf": COURSE_MAP_MAGIC_GOLF,
-  "minecraft-golf": COURSE_MAP_MINECRAFT_GOLF,
-  "pebble-beach": COURSE_MAP_PEBBLE_BEACH,
+  "block-valley": COURSE_MAP_BLOCK_VALLEY,
+  "cliff-coast": COURSE_MAP_CLIFF_COAST,
   "pirate-island": COURSE_MAP_PIRATE_ISLAND,
-  "pvz-golf": COURSE_MAP_PVZ_GOLF,
+  "zombie-garden": COURSE_MAP_ZOMBIE_GARDEN,
   "giant-garden": COURSE_MAP_GIANT_GARDEN,
   "robot-golf": COURSE_MAP_ROBOT_GOLF,
   "space-hop": COURSE_MAP_SPACE_HOP,
-  "st-andrews": COURSE_MAP_ST_ANDREWS,
+  "old-heath": COURSE_MAP_OLD_HEATH,
 };
 
 export function getCourseMap(id: string): RealCourseMap | null {
   return MAPS[id] ?? null;
 }
 
-/** The real course a layout comes from, for captions: "Efter Bro Hof Slott Golf Club, Upplands-Bro, Sverige". */
+/** Where a course's shapes come from, for the credit under its map. */
 export function courseOriginLabel(id: string, sv: boolean): string | null {
-  const m = MAPS[id];
-  if (!m) return null;
-  return sv ? `Layout efter ${m.real}, ${m.placeSv}` : `Layout after ${m.real}, ${m.placeEn}`;
+  return MAPS[id] ? (sv ? "Banans former bygger på kartdata" : "The course's shapes are based on map data") : null;
 }
 
 const pts = (poly: number[][]) => poly.map((p) => p[0] + "," + p[1]).join(" ");

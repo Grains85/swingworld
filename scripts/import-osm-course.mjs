@@ -4,9 +4,10 @@
  * for Swingworld.
  *
  * Usage:
- *   node scripts/import-osm-course.mjs --preset pebble-beach
- *   node scripts/import-osm-course.mjs --preset st-andrews
  *   node scripts/import-osm-course.mjs --id hills-gk --osm-rel 123456 --name-en "Hills Golf Club" --name-sv "Hills GK"
+ *
+ * A real club's name, its logo and what is special about its holes may be protected: ask the club before you
+ * share a course that carries its name.
  *
  * Data attribution:
  *   Course geometry © OpenStreetMap contributors (ODbL)
@@ -27,94 +28,6 @@ const OVERPASS_ENDPOINTS = [
 ];
 
 const ELEVATION_ENDPOINT = "https://api.open-meteo.com/v1/elevation";
-
-const PRESETS = {
-  "pebble-beach": {
-    id: "pebble-beach",
-    exportName: "PEBBLE_BEACH_HOLES",
-    metaExportName: "PEBBLE_BEACH_META",
-    outFile: "src/modes/fantasy/course/realCourses/pebbleBeach.ts",
-    osmType: "rel",
-    osmId: 3741806,
-    nameEn: "Pebble Beach Golf Links",
-    nameSv: "Pebble Beach Golf Links",
-    locationEn: "Monterey Peninsula, California",
-    locationSv: "Montereyhalvön, Kalifornien",
-    style: "coastal",
-    defaultFairwayWidth: 26,
-    defaultGreenRadius: 11.2,
-    oceanHoles: {
-      // Side of Carmel Bay / Stillwater Cove relative to hole tee->green direction
-      4: "right",
-      5: "right",
-      6: "right",
-      7: "right",
-      8: "right",
-      9: "right",
-      10: "right",
-      17: "left",
-      18: "left",
-    },
-    holeNames: {
-      1: ["Opening Dogleg", "Öppningshålet"],
-      2: ["Cypress Corridor", "Cypresskorridoren"],
-      3: ["The Turn", "Vändningen"],
-      4: ["Carmel Bay", "Carmelbukten"],
-      5: ["Stillwater Point", "Stillwater Point"],
-      6: ["The Cliffs", "Klipporna"],
-      7: ["The Iconic Short", "Ikoniska Sjuan"],
-      8: ["The Ocean Chasm", "Klippravinen"],
-      9: ["Carmel Beach", "Carmelstranden"],
-      10: ["Beachside Ten", "Strandhålet"],
-      11: ["Inland Climb", "Uppförsbacken"],
-      12: ["Twin Bunkers", "Tvillingbunkrarna"],
-      13: ["The Valley", "Dalen"],
-      14: ["The Long Climb", "Långa Par 5"],
-      15: ["Del Monte Pines", "Tallskogen"],
-      16: ["The Valley Drop", "Dalsänkan"],
-      17: ["The Hourglass", "Timglasgreenen"],
-      18: ["Stillwater Finale", "Finalen vid Havet"],
-    },
-  },
-  "st-andrews": {
-    id: "st-andrews",
-    exportName: "ST_ANDREWS_HOLES",
-    metaExportName: "ST_ANDREWS_META",
-    outFile: "src/modes/fantasy/course/realCourses/stAndrews.ts",
-    osmType: "way",
-    osmId: 1019045811,
-    nameEn: "St Andrews — Old Course",
-    nameSv: "St Andrews — Old Course",
-    locationEn: "St Andrews, Scotland",
-    locationSv: "St Andrews, Skottland",
-    style: "links",
-    defaultFairwayWidth: 34,
-    defaultGreenRadius: 14.5,
-    oceanHoles: {
-      // North Sea / West Sands flanks the outward/inward links subtly
-    },
-    holeNames: {
-      1: ["Burn", "Burn (Swilcanbäcken)"],
-      2: ["Dyke", "Dyke"],
-      3: ["Cartgate (Out)", "Cartgate (Ut)"],
-      4: ["Ginger Beer", "Ginger Beer"],
-      5: ["Hole O'Cross (Out)", "Hole O'Cross (Ut)"],
-      6: ["Heathery (Out)", "Heathery (Ut)"],
-      7: ["High (Out)", "High (Ut)"],
-      8: ["Short", "Short"],
-      9: ["End", "End"],
-      10: ["Bobby Jones", "Bobby Jones"],
-      11: ["High (In)", "High (In)"],
-      12: ["Heathery (In)", "Heathery (In)"],
-      13: ["Hole O'Cross (In)", "Hole O'Cross (In)"],
-      14: ["Long", "Long"],
-      15: ["Cartgate (In)", "Cartgate (In)"],
-      16: ["Corner of the Dyke", "Corner of the Dyke"],
-      17: ["Road", "Road Hole"],
-      18: ["Tom Morris", "Tom Morris"],
-    },
-  },
-};
 
 function parseArgs(argv) {
   const args = {};
@@ -541,7 +454,7 @@ out tags geom;`;
       });
     }
 
-    // Coastal ocean bay water along iconic ocean-hugging holes (e.g. Pebble Beach #4-#10, #17-#18)
+    // Coastal ocean bay water along the holes by the sea
     const oceanSide = cfg.oceanHoles?.[holeNumber] || null;
     if (oceanSide) {
       const sideSign = oceanSide === "right" ? 1 : -1;
@@ -698,19 +611,8 @@ export const ${cfg.exportName}: GolfHoleSpec[] = ${JSON.stringify(golfHoles, nul
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  if (args.preset) {
-    const preset = PRESETS[args.preset];
-    if (!preset) {
-      console.error(`Unknown preset "${args.preset}". Available: ${Object.keys(PRESETS).join(", ")}`);
-      process.exit(1);
-    }
-    await importCourse(preset);
-    return;
-  }
   if (!args.id || (!args["osm-rel"] && !args["osm-way"] && !args.bbox)) {
     console.log("Usage:");
-    console.log("  node scripts/import-osm-course.mjs --preset pebble-beach");
-    console.log("  node scripts/import-osm-course.mjs --preset st-andrews");
     console.log("  node scripts/import-osm-course.mjs --id my-course --osm-rel 12345 --name-en 'My Course' --name-sv 'Min Bana'");
     process.exit(1);
   }

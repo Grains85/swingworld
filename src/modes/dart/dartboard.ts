@@ -587,7 +587,7 @@ export function buildChampionshipDartboard(): ChampionshipDartboard {
     boardGroup.add(arm);
   }
 
-  // 5. Hit-Segment Highlight Mesh & Subtle GSPro Aim Reticle
+  // 5. Hit-Segment Highlight Mesh & Subtle Aim Reticle
   const highlightMat = new THREE.MeshBasicMaterial({
     color: 0xffd166,
     transparent: true,

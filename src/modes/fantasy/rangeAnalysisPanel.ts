@@ -17,7 +17,7 @@ import {
 } from "./golfAnalytics";
 
 // ============================================================================
-// Driving range analysis panel (Trackman / GSPro inspired):
+// Driving range analysis panel :
 //   Slagdata  - every launch-monitor number for one shot, incl. club data and shot shape
 //   Slaglista - session history, pick or delete a shot, CSV export
 //   Klubbor   - bag mapping / gapping per club

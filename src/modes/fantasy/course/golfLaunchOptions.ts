@@ -3,7 +3,7 @@ import { onlyLookOf, type CourseThemeId } from "./courseTypes";
 import type { WindMode } from "./courseWind";
 
 /**
- * Shared launch options set by the GSPro-style Golf Course Selector
+ * Shared launch options set by the Golf Course Selector
  * and consumed when any 18-hole FantasyCourseMode or DrivingRangeMode starts.
  */
 
@@ -32,8 +32,8 @@ export type LookCourseId = CourseThemeId | "driving-range";
  */
 export const COURSE_DEFAULT_LOOK: Record<LookCourseId, CourseLookPreset> = {
   // the real courses and the range: photoreal, in the season that is theirs
-  "pebble-beach": "summer",
-  "st-andrews": "summer",
+  "cliff-coast": "summer",
+  "old-heath": "summer",
   "autumn-ridge": "autumn",
   "driving-range": "autumn",
   // the worlds are drawn (their set pieces and finds boards are drawn things)
@@ -42,13 +42,13 @@ export const COURSE_DEFAULT_LOOK: Record<LookCourseId, CourseLookPreset> = {
   "pirate-island": "cartoon",
   "space-hop": "cartoon",
   "candy-land": "cartoon",
-  "pvz-golf": "cartoon",
+  "zombie-garden": "cartoon",
   "giant-garden": "cartoon",
   "horse-golf": "cartoon",
   "robot-golf": "cartoon",
   // the block worlds are made of blocks
-  "minecraft-golf": "block",
-  "galekin-minecraft": "block",
+  "block-valley": "block",
+  "block-kingdom": "block",
 };
 
 /** The look a course opens in, or null for something that is not a course. */

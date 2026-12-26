@@ -40,7 +40,7 @@ export type RealisticBiomeProfile = {
     sand: [number, number, number];
     /** Strength of retint (0.42 = subtle photographic parkland, up to 0.90 = strong sci-fi/candy/links). */
     retintStrength: number;
-    /** Extra fescue coverage boost (e.g. St Andrews links golden fescue). */
+    /** Extra fescue coverage boost (e.g. the heath's golden fescue). */
     fescueBoost: number;
   };
   water: {
@@ -85,7 +85,7 @@ export type RealisticBiomeProfile = {
     heightScale: number;
     colorA: [number, number, number];
     colorB: [number, number, number];
-    /** Optional distant ocean plane color (for ocean-bay horizons like Pebble Beach & Pirate Island). */
+    /** Optional distant ocean plane color (for ocean-bay horizons like Klippkusten & Pirate Island). */
     oceanColor?: [number, number, number];
     /**
      * A third line of hills a mile off behind the wooded ridges, pale with the air in front of it. Only
@@ -170,7 +170,7 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
     },
   },
 
-  "st-andrews": {
+  "old-heath": {
     defaultSeason: "summer",
     terrain: {
       // Authentic Scottish coastal links: crisp links green fairway + windswept golden-ochre fescue rough!
@@ -215,7 +215,7 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
     },
   },
 
-  "pebble-beach": {
+  "cliff-coast": {
     defaultSeason: "summer",
     terrain: {
       // Sunlit California coastal links: lush emerald fairway, bright white coastal bunker sand
@@ -245,7 +245,7 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
       envIntensity: 0.78,
     },
     foliage: {
-      // Sparse gnarled Monterey cypress & coastal pines leaving the Pacific vista open
+      // Sparse gnarled sea cypress & coastal pines leaving the view of the sea open
       mode: "coastal-cypress",
       treeDensity: 0.3,
       grassEnabled: true,
@@ -445,7 +445,7 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
     },
   },
 
-  "galekin-minecraft": {
+  "block-kingdom": {
     ...PARKLAND_BASE,
     defaultSeason: "summer",
     terrain: {
@@ -473,7 +473,7 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
     },
   },
 
-  "minecraft-golf": {
+  "block-valley": {
     ...PARKLAND_BASE,
     defaultSeason: "summer",
     terrain: {
@@ -549,7 +549,7 @@ export const REALISTIC_BIOME_PROFILES: Record<CourseThemeId, RealisticBiomeProfi
     },
   },
 
-  "pvz-golf": {
+  "zombie-garden": {
     ...PARKLAND_BASE,
     defaultSeason: "summer",
     terrain: {

@@ -60,7 +60,7 @@ export type PillarLook =
   | "drum" // an oil drum
   | "container"
   // a Block World
-  | "obsidian"
+  | "runestone"
   | "quartz"
   | "tnt";
 
@@ -125,7 +125,7 @@ const HAY: Common = { look: "hay", radius: 6.5, height: 9 };
 const GIRDER: Common = { look: "girder", radius: 1.8, height: 28 };
 const DRUM: Common = { look: "drum", radius: 5, height: 12 };
 const CONTAINER: Common = { look: "container", radius: 6, height: 9 };
-const OBSIDIAN: Common = { look: "obsidian", radius: 2.2, height: 30 };
+const RUNESTONE: Common = { look: "runestone", radius: 2.2, height: 30 };
 const QUARTZ: Common = { look: "quartz", radius: 1.6, height: 26 };
 const TNT: Common = { look: "tnt", radius: 3, height: 9 };
 const colonnade = (c: Common, side: -1 | 1 | 0, every: number, beyond: number, from = 0.06, to = 0.97): SetPiece => ({ kind: "colonnade", from, to, side, every, beyond, ...c });
@@ -217,9 +217,9 @@ HOLE_SET_PIECES["dino-safari"] = {
   18: [colonnade(GIANT_TREE, 0, 68, 34), gate(ANTHILL, 0.78, 26)],
 };
 
-// A garden under siege: sunflowers (they are the garden's own) round the greens, in avenues and
+// A garden with visitors: sunflowers (they are the garden's own) round the greens, in avenues and
 // in the way, the picket fence with a board missing, croquet hoops, and the big trees at its edge.
-HOLE_SET_PIECES["pvz-golf"] = {
+HOLE_SET_PIECES["zombie-garden"] = {
   1: [ring(SUNFLOWER, 7, 16)],
   2: [wall(BOARD, 0.5, 34)],
   3: [slalom(SUNFLOWER, ...ZIG3)],
@@ -356,32 +356,32 @@ HOLE_SET_PIECES["robot-golf"] = {
   18: [colonnade(PYLON, 0, 36, 14), gate(GIRDER, 0.82, 28, true), ring(DRUM, 9, 18)],
 };
 
-// The Block Worlds: portals of obsidian to play through, pillars of quartz and obsidian along
+// The Block Worlds: gates of runestone to play through, pillars of quartz and runestone along
 // the holes and round the greens, stacks of TNT in the way. (Their tees stand on towers of their
 // own, and each hole has its own landscape: blockField.ts.)
 const BLOCK_WORLD: Record<number, SetPiece[]> = {
-  1: [gate(OBSIDIAN, 0.5, 28, true)],
+  1: [gate(RUNESTONE, 0.5, 28, true)],
   2: [slalom(TNT, ...ZIG3)],
   3: [colonnade(QUARTZ, 0, 40, 12)],
-  4: [ring(OBSIDIAN, 6, 14)],
+  4: [ring(RUNESTONE, 6, 14)],
   5: [wall(TNT, 0.5, 30)],
-  6: [gate(OBSIDIAN, 0.35, 28, true), gate(OBSIDIAN, 0.68, 26, true)],
+  6: [gate(RUNESTONE, 0.35, 28, true), gate(RUNESTONE, 0.68, 26, true)],
   7: [slalom(QUARTZ, ...ZIG5)],
   8: [ring(TNT, 8, 14)],
-  9: [colonnade(OBSIDIAN, 1, 50, 14)],
+  9: [colonnade(RUNESTONE, 1, 50, 14)],
   10: [gate(QUARTZ, 0.5, 28, true)],
   11: [wall(TNT, 0.35, 34), wall(TNT, 0.7, 28)],
-  12: [slalom(OBSIDIAN, ...ZIG3)],
+  12: [slalom(RUNESTONE, ...ZIG3)],
   13: [ring(QUARTZ, 10, 18)],
-  14: [gate(OBSIDIAN, 0.4, 28, true), slalom(TNT, [0.55, 0.3], [0.7, -0.28])],
-  15: [colonnade(QUARTZ, -1, 36, 12), gate(OBSIDIAN, 0.7, 26, true)],
-  16: [wall(TNT, 0.6, 34), ring(OBSIDIAN, 5, 14)],
+  14: [gate(RUNESTONE, 0.4, 28, true), slalom(TNT, [0.55, 0.3], [0.7, -0.28])],
+  15: [colonnade(QUARTZ, -1, 36, 12), gate(RUNESTONE, 0.7, 26, true)],
+  16: [wall(TNT, 0.6, 34), ring(RUNESTONE, 5, 14)],
   17: [slalom(TNT, ...ZIG5)],
-  18: [colonnade(OBSIDIAN, 0, 44, 14), gate(OBSIDIAN, 0.82, 26, true), ring(TNT, 9, 16)],
+  18: [colonnade(RUNESTONE, 0, 44, 14), gate(RUNESTONE, 0.82, 26, true), ring(TNT, 9, 16)],
 };
-HOLE_SET_PIECES["minecraft-golf"] = BLOCK_WORLD;
+HOLE_SET_PIECES["block-valley"] = BLOCK_WORLD;
 // (the other Block World has the same things on other holes: its first is this one's seventh)
-HOLE_SET_PIECES["galekin-minecraft"] = Object.fromEntries(Object.entries(BLOCK_WORLD).map(([n, pieces]) => [((Number(n) + 11) % 18) + 1, pieces]));
+HOLE_SET_PIECES["block-kingdom"] = Object.fromEntries(Object.entries(BLOCK_WORLD).map(([n, pieces]) => [((Number(n) + 11) % 18) + 1, pieces]));
 
 export function setPiecesOf(theme: CourseThemeId, holeNumber: number): SetPiece[] {
   return HOLE_SET_PIECES[theme]?.[holeNumber] ?? [];

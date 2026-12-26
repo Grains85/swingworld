@@ -18,7 +18,7 @@ export const WORLD_CATALOG: Catalog = {
       name: "Golf",
       tagline: "Välj en bana och slå ut",
       background: "/menu/adventure.jpg",
-      children: ["autumn-ridge", "pebble-beach", "st-andrews", "galekin-minecraft", "magic-golf", "robot-golf", "minecraft-golf", "pvz-golf", "giant-garden", "horse-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "driving-range"],
+      children: ["autumn-ridge", "cliff-coast", "old-heath", "block-kingdom", "magic-golf", "robot-golf", "block-valley", "zombie-garden", "giant-garden", "horse-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "driving-range"],
     },
     "pony-world": {
       id: "pony-world",
@@ -41,14 +41,14 @@ export const WORLD_CATALOG: Catalog = {
       name: "Sport",
       tagline: "Straffar, strikes och bullseye — allt med golfklubban",
       background: "/menu/arena.jpg",
-      children: ["goal-shots", "bowling", "dart", "bullseye", "duck-hunt", "bubble-shooter", "mini-golf"],
+      children: ["goal-shots", "bowling", "dart", "bullseye", "duck-pond", "bubble-shooter", "mini-golf"],
     },
     "robot-zombie": {
       id: "robot-zombie",
       name: "Robotar & Zombies",
       tagline: "Besegra jättebossarna, stoppa robottåget, rensa slagfältet och försvara trädgården mot zombies",
       background: "/menu/adventure.jpg",
-      children: ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "tradgardskriget", "garden-3d", "lost-temple", "dust2-awp"],
+      children: ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "tradgardskriget", "garden-3d", "crystal-front", "desert-marksman"],
     },
   },
 };

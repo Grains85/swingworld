@@ -14,7 +14,7 @@ import { launchFromShot } from "../../physics/launch";
 import { planToRest, type RollToRest } from "../../physics/clickShot";
 import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import type { GameMode } from "../types";
-import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
+import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { HorseActor } from "./HorseActor";
 import { PADDOCK, PaddockWorld, TEE } from "./PaddockWorld";
 
@@ -95,7 +95,7 @@ export class PonyMode implements GameMode {
   private readonly aaa: ReturnType<typeof createAaaSceneHandle>;
   private readonly look = new THREE.Vector3();
   private readonly smoothLook = new THREE.Vector3(-0.2, 1.05, -0.4);
-  private readonly followTracker = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.paddock);
+  private readonly followTracker = new FollowTracker(FOLLOW_PRESETS.paddock);
   private readonly shotTeeCamPos = new THREE.Vector3(0.2, 1.85, 12.6);
   private readonly flightChaseCamPos = new THREE.Vector3();
   private flightWaiting = false;

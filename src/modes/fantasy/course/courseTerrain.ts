@@ -18,7 +18,7 @@ import { L } from "../../../i18n/index";
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import {
-  drawGsproBeaconCanvas,
+  drawPinBeaconCanvas,
   getPhotorealGrassAlbedoTexture,
   getPhotorealGrassBumpTexture,
   getPhotorealGrassNormalTexture,
@@ -93,7 +93,7 @@ export class CourseField {
   readonly teeHeading: number; // radians, angle of initial fairway direction
   readonly pinPos: [number, number];
   readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
-  /** The Block World around the hole (Minecraft-style courses only). */
+  /** The Block World around the hole (the two block courses only). */
   readonly block: BlockField | null;
   /** The shape of the land the hole is laid over (not in a Block World, whose land is its blocks). */
   readonly landform: Landform | null;
@@ -802,7 +802,7 @@ export class CourseField {
       const chasmDrop = smoothstep(halfFw + 10, halfFw + 28, cl.dist - rimOut);
       const farRim = smoothstep(halfFw + 42, halfFw + 78, cl.dist) * (this.hole.hillAmplitude * 0.85);
       let canyonH = -chasmDrop * (baseElev + 6.5) + farRim * (0.45 + 0.55 * hillWave);
-      if (this.theme === "minecraft-golf" || this.theme === "galekin-minecraft") {
+      if (this.theme === "block-valley" || this.theme === "block-kingdom") {
         canyonH = lerp(canyonH, Math.round(canyonH / 1.8) * 1.8, 0.75);
       }
       h += roughBlend * canyonH;
@@ -816,7 +816,7 @@ export class CourseField {
     } else if (tl === "asymmetric-left" || tl === "asymmetric-right") {
       const hillSide = tl === "asymmetric-left" ? -side : side;
       let outerH = hillWave * this.hole.hillAmplitude * 0.75 + ridgeBoost * 0.75;
-      if (this.theme === "minecraft-golf" || this.theme === "galekin-minecraft") {
+      if (this.theme === "block-valley" || this.theme === "block-kingdom") {
         outerH = lerp(outerH, Math.round(outerH / 1.8) * 1.8, 0.65);
       }
       const openH = roughBlend * (hillWave * 2.8 - smoothstep(halfFw + 16, halfFw + 58, -hillSide) * 2.6);
@@ -825,7 +825,7 @@ export class CourseField {
       // Organic valley with natural breaks (not a symmetric corridor wall)
       const gapMask = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(cl.t * Math.PI * 3.0 + lerp(2.8, 0.5, flank(side)) + this.seed));
       let outerH = (hillWave * this.hole.hillAmplitude * 0.78 + ridgeBoost * 0.72) * gapMask;
-      if (this.theme === "minecraft-golf" && roughBlend > 0.35) {
+      if (this.theme === "block-valley" && roughBlend > 0.35) {
         const terraced = Math.round(outerH / 1.8) * 1.8;
         outerH = lerp(outerH, terraced, smoothstep(0.35, 0.85, roughBlend) * 0.72);
       }
@@ -1100,7 +1100,7 @@ function createVoxelGroundAlbedoTexture(): THREE.CanvasTexture | null {
   canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  // 4x4 tiled 16px pixel-art Minecraft-inspired block grid (multiplied by vertex colors)
+  // 4x4 tiled 16px pixel-art block grid (multiplied by vertex colors)
   const blockPx = 16;
   const px = 4;
   let seed = 1337;
@@ -1256,7 +1256,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     if (fwBlend > 0.001) {
       let stripe: number;
       if (palette.fairwayPattern === "checker") {
-        const cell = isBlock || theme === "minecraft-golf" ? 3.8 : 5.2;
+        const cell = isBlock || theme === "block-valley" ? 3.8 : 5.2;
         const cx = Math.sin((crossCoord / cell) * Math.PI);
         const cz = Math.sin((stripeCoord / cell) * Math.PI);
         stripe = smoothstep(-0.18, 0.18, cx * cz);
@@ -1426,7 +1426,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       fringe: lin(palette.fringe),
       heading: [sinH, cosH],
       // (a Block World's squares are two blocks a side, on the grid of its blocks)
-      checker: palette.fairwayPattern === "checker" ? (field.block ? BLOCK_CELL * 2 : isBlock || theme === "minecraft-golf" ? 3.8 : 5.2) : 0,
+      checker: palette.fairwayPattern === "checker" ? (field.block ? BLOCK_CELL * 2 : isBlock || theme === "block-valley" ? 3.8 : 5.2) : 0,
       mottle: !isBlock,
       block: field.block ? BLOCK_CELL : 0,
     });
@@ -1520,7 +1520,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       disposables.push(realisticWater);
       waterMesh = realisticWater.mesh;
     } else if (isRealistic && typeof window !== "undefined") {
-      // GSPro-grade real-time reflective ripple lake: planar Reflector + animated dual-layer
+      // High-grade real-time reflective ripple lake: planar Reflector + animated dual-layer
       // wave UV distortion + physical Schlick Fresnel + deep forest-navy water + sun glints!
       const reflGeo = new THREE.PlaneGeometry(width + 140, depth + 140);
       const reflector = new Reflector(reflGeo, {
@@ -1609,7 +1609,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       disposables.push(reflGeo, reflector);
       waterMesh = reflector;
     } else if (isBlock) {
-      // Crisp pixelated tiled Minecraft-style block water
+      // Crisp pixelated tiled block water
       const voxelWaterTex = createVoxelWaterAlbedoTexture();
       if (voxelWaterTex) {
         voxelWaterTex.repeat.set(Math.max(14, Math.round(width / 5.5)), Math.max(16, Math.round(depth / 5.5)));
@@ -1688,7 +1688,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     }
 
   } else {
-    // GSPro-style crisp matte-white spherical tee markers on short tapered tees
+    // crisp matte-white spherical tee markers on short tapered tees
     const markerGeo = new THREE.SphereGeometry(0.17, 18, 14);
     const markerStemGeo = new THREE.CylinderGeometry(0.032, 0.048, 0.14, 10);
     const markerBaseGeo = new THREE.CylinderGeometry(0.085, 0.095, 0.035, 12);
@@ -1712,7 +1712,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       teeGroup.add(base);
     }
   
-    // GSPro-style weathered horizontal railroad-tie timber retaining wall along tee box front!
+    // weathered horizontal railroad-tie timber retaining wall along tee box front!
     if (theme !== "space-hop") {
       const baseTieTex = getRailroadTieTimberTexture();
       let tieTex: THREE.CanvasTexture | null = null;
@@ -1733,7 +1733,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       const sideCurbGeo = new THREE.BoxGeometry(0.28, 0.24, 6.2);
       disposables.push(timberMat, frontBeamGeo, lowerBeamGeo, sideCurbGeo);
   
-      // Primary tee retaining timber beam right in front of the tee mat (just like GSPro Image 2!)
+      // Primary tee retaining timber beam right in front of the tee mat
       const frontBeam = new THREE.Mesh(frontBeamGeo, timberMat);
       frontBeam.position.set(0, 0.04, -3.55);
       frontBeam.castShadow = true;
@@ -1916,7 +1916,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
   disposables.push(flagGeo, flagMat);
   if (flagTex) disposables.push(flagTex);
 
-  // GSPro-Style Floating Yardage & Elevation Beacon above the Pin
+  // Floating Yardage & Elevation Beacon above the Pin
   // What the board says: whole metres from afar; within BEACON_FINE_M of the pin the distance to the
   // decimetre and a climb or fall of under a metre in centimetres, as the putting read-out has them.
   // Drawn anew only when what it says has changed; returns whether it was.
@@ -1936,7 +1936,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
     if (says === beaconSays) return false;
     beaconSays = says;
     beaconDrawn = [distText, Math.sign(elev) as -1 | 0 | 1, elevText];
-    drawGsproBeaconCanvas(beaconCanvas, ...beaconDrawn, beaconAccent, beaconUnder);
+    drawPinBeaconCanvas(beaconCanvas, ...beaconDrawn, beaconAccent, beaconUnder);
     return true;
   };
   // (the board's height as a part of the picture's; the card is the upper half of it)
@@ -1982,7 +1982,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       if (under !== beaconUnder) {
         beaconUnder = under;
         if (beaconCanvas && beaconTex) {
-          drawGsproBeaconCanvas(beaconCanvas, ...beaconDrawn, beaconAccent, beaconUnder);
+          drawPinBeaconCanvas(beaconCanvas, ...beaconDrawn, beaconAccent, beaconUnder);
           beaconTex.needsUpdate = true;
         }
       }
@@ -2001,9 +2001,9 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       ? "#38bdf8"
       : theme === "candy-land"
         ? "#f472b6"
-        : theme === "minecraft-golf"
+        : theme === "block-valley"
           ? "#4ade80"
-          : theme === "pvz-golf"
+          : theme === "zombie-garden"
             ? "#a3e635"
             : "#ff6b2b";
 

@@ -7,14 +7,14 @@ import { focusCourseLook, getGolfLaunchOptions, getSeason, releaseCourseLook, se
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
 import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
 import { GolfMinimap } from "../../../ui/golfMinimap";
-import { getGsproAimChevronTexture } from "./photorealTextures";
+import { getAimChevronTexture } from "./photorealTextures";
 import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realisticPipeline";
 import { RealisticSceneController } from "./realistic/sceneController";
 import { classifyShotShape, RoundStats } from "../golfAnalytics";
 import { L, getLocale, setLocale } from "../../../i18n/index";
 import { getBallOffsetCm } from "../../../core/ballOffset";
 import { realisticView } from "./realistic/viewState";
-import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../../core/gsproFollow";
+import { FOLLOW_PRESETS, FollowTracker } from "../../../core/followCamera";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { getProfileForgiveness, isKidsMode } from "../../../core/playerProfile";
 import { getRoundSetup, playerAssistLevel, playerName, playerTeeChoice, resolveTee, strokeCapOverPar } from "./roundSetup";
@@ -111,14 +111,14 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private readonly fx: FantasyFxSystem;
   private readonly hud: FantasyHud;
   private readonly shake = new CameraShake();
-  private readonly follow = new GsproFollowTracker(GSPRO_FOLLOW_PRESETS.course);
+  private readonly follow = new FollowTracker(FOLLOW_PRESETS.course);
 
   private readonly sunLight: THREE.DirectionalLight;
   private readonly rimLight: THREE.DirectionalLight;
   private readonly skyDome: THREE.Mesh;
   private readonly realisticSky: RealisticSkyDomeHandle;
   private readonly realistic: RealisticSceneController;
-  // Round statistics (fairways, greens, putts) and a one-shot mulligan, GSPro style
+  // Round statistics (fairways, greens, putts) and a one-shot mulligan
   private readonly roundStats = new RoundStats();
   private statsEl: HTMLDivElement | null = null;
   private mulligan: { player: number; hole: number; pos: THREE.Vector3; strokes: number; bonus: number; shotsTaken: number; score: number } | null = null;
@@ -171,7 +171,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private readonly aimLine: THREE.Line;
   private readonly aimChevronMesh: THREE.Mesh;
   /**
-   * The putting view (as in GSPro): with the ball on the green the camera comes down behind it, a
+   * The putting view (ball at your feet, hole ahead): with the ball on the green the camera comes down behind it, a
    * grid lies on the green with beads running the way it falls, and the putt's length, climb and
    * line are read out. The green is surveyed the first time a ball lies on it (puttingRead.ts).
    */
@@ -345,10 +345,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
       }
     });
 
-    // GSPro-style translucent white chevron aim arrows (<<< ● >>>) flat on the turf beside the ball
+    // translucent white chevron aim arrows (<<< ● >>>) flat on the turf beside the ball
     const chevGeo = new THREE.PlaneGeometry(2.6, 0.65);
     chevGeo.rotateX(-Math.PI / 2);
-    const chevTex = getGsproAimChevronTexture();
+    const chevTex = getAimChevronTexture();
     const chevMat = new THREE.MeshBasicMaterial({
       map: chevTex ?? undefined,
       color: 0xffffff,
@@ -751,11 +751,11 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private holeVista(): string {
     const { hole } = this.field;
     const n = hole.holeNumber;
-    if (this.cfg.id === "st-andrews" && n > 2 && n < 16) {
+    if (this.cfg.id === "old-heath" && n > 2 && n < 16) {
       return n <= 6 || n >= 13 ? "/assets/vistas/links-dunes.webp" : "/assets/vistas/links-fields.webp";
     }
-    if (this.cfg.id === "pebble-beach") {
-      if (!hole.coastal) return "/assets/vistas/monterey.webp";
+    if (this.cfg.id === "cliff-coast") {
+      if (!hole.coastal) return "/assets/vistas/cypress-hills.webp";
       if (![5, 7, 17, 18].includes(n)) return "/assets/vistas/pacific.webp";
     }
     switch (hole.blockBiome) {
@@ -765,7 +765,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       case "ocean-cliff":
       case "mesa":
       case "cave": return `/assets/vistas/${hole.blockBiome}.webp`;
-      case "village": return "/assets/vistas/galekin-minecraft.webp";
+      case "village": return "/assets/vistas/block-kingdom.webp";
     }
     return COURSE_PALETTES[this.cfg.id].horizonUrl;
   }
@@ -930,7 +930,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private computeAutoAimHeading(fromX: number, fromZ: number, fromTee = false): number {
     const [pinX, pinZ] = this.field.pinPos;
     const distToPin = Math.hypot(pinX - fromX, pinZ - fromZ);
-    // GSPro-style: after any shot (and drops/mulligans away from the tee) always aim
+    // after any shot (and drops/mulligans away from the tee) always aim
     // straight at the flag. Only the tee shot on a real dogleg aims at the fairway bend,
     // and only when that bend is actually ahead of the ball (closer to the pin).
     const mid = this.field.samples[Math.floor(this.field.samples.length * 0.48)];
@@ -2467,7 +2467,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         this.ctx.audio.mushroomBoing();
         this.fx.magicSparkles(f.worldPos.clone().add(new THREE.Vector3(0, 1.8, 0)), 0x4ade80);
         this.shotBonusPoints += 140;
-        this.hud.showCallout("SLIME-STUDS! 🟩 +140", "SLIME BOUNCE! 🟩 +140");
+        this.hud.showCallout("SLEMSTUDS! 🟩 +140", "SLIME BOUNCE! 🟩 +140");
       } else if (kind === "tnt-block" && dy < 3.2) {
         f.hitCooldown = 2.0;
         f.group.visible = false;
@@ -2479,8 +2479,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
         this.fx.cannonExplosion(f.worldPos.clone().add(new THREE.Vector3(0, 1.2, 0)));
         this.shake.kick(0.5);
         this.shotBonusPoints += 200;
-        this.hud.showCallout("TNT-BOOST! 🧨 +200", "TNT BLAST BOOST! 🧨 +200");
-      } else if (kind === "redstone-boost" && dy < 3.0) {
+        this.hud.showCallout("KRUTSMÄLL! 🧨 +200", "POWDER BOOST! 🧨 +200");
+      } else if (kind === "crystal-boost" && dy < 3.0) {
         f.hitCooldown = 0.85;
         this.ballVel.x *= 1.42;
         this.ballVel.z *= 1.42;
@@ -2488,7 +2488,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         this.ctx.audio.rainbowBoost();
         this.fx.magicSparkles(this.ballPos.clone(), 0xef4444);
         this.shotBonusPoints += 140;
-        this.hud.showCallout("REDSTONE-TURBO! ⚡ +140", "REDSTONE TURBO! ⚡ +140");
+        this.hud.showCallout("KRISTALLTURBO! ⚡ +140", "CRYSTAL TURBO! ⚡ +140");
       } else if (kind === "voxel-mob" && dy < 3.5) {
         f.hitCooldown = 2.0;
         this.ctx.audio.pinataPop();
@@ -2501,7 +2501,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         this.fx.goldCoinFountain(f.worldPos.clone().add(new THREE.Vector3(0, 2.0, 0)));
         this.shotBonusPoints += 180;
         this.hud.showCallout("SOLROS-SOLPOÄNG! 🌻 +180", "SUNFLOWER SUN BONUS! 🌻 +180");
-      } else if (kind === "peashooter" && dy < 3.6) {
+      } else if (kind === "watering-can" && dy < 3.6) {
         f.hitCooldown = 1.0;
         this.ballVel.x *= 1.34;
         this.ballVel.z *= 1.34;
@@ -2509,8 +2509,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
         this.ctx.audio.rainbowBoost();
         this.fx.magicSparkles(this.ballPos.clone(), 0x4ade80);
         this.shotBonusPoints += 150;
-        this.hud.showCallout("ÄRTSKJUTAR-BOOST! 🌱 +150", "PEASHOOTER BOOST! 🌱 +150");
-      } else if (kind === "wallnut" && dy < 3.4) {
+        this.hud.showCallout("VATTENKANNEBOOST! 💦 +150", "WATERING CAN BOOST! 💦 +150");
+      } else if (kind === "hedgehog" && dy < 3.4) {
         f.hitCooldown = 0.55;
         const [px, pz] = this.field.pinPos;
         const toPinLen = Math.hypot(px - this.ballPos.x, pz - this.ballPos.z) || 1;
@@ -2519,8 +2519,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
         this.ctx.audio.gummyBounce();
         this.fx.magicSparkles(this.ballPos.clone(), 0xd97706);
         this.shotBonusPoints += 100;
-        this.hud.showCallout("VALNÖTS-STUDS! 🥜 +100", "WALL-NUT BOUNCE! 🥜 +100");
-      } else if (kind === "pvz-zombie" && dy < 4.0) {
+        this.hud.showCallout("IGELKOTTSSTUDS! 🦔 +100", "HEDGEHOG BOUNCE! 🦔 +100");
+      } else if (kind === "sleepy-zombie" && dy < 4.0) {
         f.hitCooldown = 2.0;
         f.group.visible = false;
         const [px, pz] = this.field.pinPos;
@@ -2774,7 +2774,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   // ---------------------------------------------------------------------------
-  // Hole flyover (GSPro "Overview"): O, or the button in the toolbar / menu
+  // Hole flyover from tee to green: O, or the button in the toolbar / menu
   // ---------------------------------------------------------------------------
 
   private toggleFlyover(): void {

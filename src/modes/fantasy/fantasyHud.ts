@@ -158,7 +158,7 @@ const ICO_BALL = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" st
 
 const STYLE_ID = "fantasy-golf-hud-style";
 
-// Authentic GSPro crisp monochrome SVG icons
+// crisp monochrome SVG icons
 const ICO_GRID_MENU = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1"/></svg>';
 const ICO_CLIPBOARD = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>';
 const ICO_TARGET_RINGS = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></svg>';
@@ -181,7 +181,7 @@ const BASE_CSS = [
   ".fg-hud{position:fixed;inset:0;pointer-events:none;z-index:20;font-family:'Segoe UI','Inter',system-ui,-apple-system,sans-serif;color:#ffffff;user-select:none;font-variant-numeric:tabular-nums;}",
   ".fg-hud *{box-sizing:border-box;}",
 
-  // ── TOP-LEFT: Horizontal 6-Icon GSPro Toolbar ──
+  // ── TOP-LEFT: Horizontal 6-Icon Toolbar ──
   ".fg-renderer-badge{position:fixed;top:64px;left:12px;z-index:26;display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 11px;border-radius:999px;font:800 13px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:0.08em;pointer-events:none;box-shadow:0 3px 12px rgba(0,0,0,0.35);}",
   ".fg-renderer-badge .fg-renderer-dot{width:10px;height:10px;border-radius:50%;display:inline-block;}",
   ".fg-renderer-badge.unreal{background:#043d32;color:#eafff7;border:2px solid #1ef0b0;}",
@@ -197,7 +197,7 @@ const BASE_CSS = [
   ".fg-tb-btn:disabled{opacity:0.34;cursor:default;}",
   ".fg-tb-btn.wide{width:auto;min-width:68px;padding:0 11px;font-size:10px;font-weight:800;letter-spacing:0.06em;line-height:1;white-space:nowrap;text-align:center;text-transform:uppercase;}",
 
-  // ── TOP-CENTER: GSPro Wind Widget ──
+  // ── TOP-CENTER: Wind Widget ──
   ".fg-top-center{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;pointer-events:none;z-index:22;}",
   ".fg-wind-box{height:34px;min-width:74px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;background:rgba(22,34,46,0.84);border:1px solid rgba(255,255,255,0.14);font-size:13px;font-weight:700;letter-spacing:0.03em;color:#ffffff;box-shadow:0 4px 14px rgba(0,0,0,0.32);}",
   ".fg-wind-box.left{border-radius:2px 0 0 2px;border-right:none;padding-right:16px;}",
@@ -223,7 +223,7 @@ const BASE_CSS = [
   ".fg-player-chip.active{border-color:rgba(30,136,229,0.65);color:#ffffff;}",
   ".fg-p-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;}",
 
-  // ── LEFT & RIGHT VERTICAL TELEMETRY COLUMNS (6 stacked GSPro tiles each) ──
+  // ── LEFT & RIGHT VERTICAL TELEMETRY COLUMNS (6 stacked tiles each) ──
   ".fg-col{position:fixed;display:flex;flex-direction:column;background:rgba(22,34,46,0.82);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 6px 20px rgba(0,0,0,0.36);pointer-events:none;z-index:20;overflow:hidden;}",
   ".fg-col-left{top:68px;left:12px;width:92px;}",
   ".fg-col-right{top:94px;right:12px;width:98px;}",
@@ -266,7 +266,7 @@ const BASE_CSS = [
   ".fg-aim-btn:hover{background:rgba(30,136,229,0.70);border-color:rgba(255,255,255,0.45);}",
   ".fg-aim-btn:active{transform:scale(0.94);}",
 
-  // ── GSPRO PAUSE MENU DROPDOWN (anchored under top-right 4-dot grid button) ──
+  // ── PAUSE MENU DROPDOWN (anchored under top-right 4-dot grid button) ──
   ".fg-menu-panel{display:none;position:fixed;top:66px;right:12px;width:292px;max-height:calc(100vh - 84px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(56,189,248,0.45) transparent;padding:10px 11px 16px;border-radius:4px;background:rgba(16,27,38,0.96);border:1px solid rgba(255,255,255,0.18);box-shadow:0 18px 46px rgba(0,0,0,0.65);backdrop-filter:blur(14px);flex-direction:column;gap:5px;z-index:30;pointer-events:auto;}",
   ".fg-menu-panel.open{display:flex;}",
   ".fg-menu-header{padding:4px 6px 8px;border-bottom:1px solid rgba(255,255,255,0.12);margin-bottom:2px;}",
@@ -500,7 +500,7 @@ export class FantasyHud {
     root.style.setProperty("--fg-accent-soft", this.theme.accentSoft);
     this.root = root;
 
-    // ── 1. TOP-LEFT: Horizontal 6-Icon GSPro Toolbar ──
+    // ── 1. TOP-LEFT: Horizontal 6-Icon Toolbar ──
     const topLeft = document.createElement("div");
     topLeft.className = "fg-top-left";
     topLeft.dataset.fgToolbar = "1";
@@ -609,7 +609,7 @@ export class FantasyHud {
     this.rendererBadgeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
         root.appendChild(badge);
 
-    // ── 2. TOP-CENTER: GSPro Wind Widget ──
+    // ── 2. TOP-CENTER: Wind Widget ──
     const topCenter = document.createElement("div");
     topCenter.className = "fg-top-center";
     topCenter.dataset.fgWind = "1";
@@ -767,7 +767,7 @@ export class FantasyHud {
     this.holeDistEl = holeDistEl;
     root.append(topRight, menuPanel);
 
-    // ── GSPro Pause Menu Drawer Contents ──
+    // ── Pause Menu Drawer Contents ──
     const menuHeader = document.createElement("div");
     menuHeader.className = "fg-menu-header";
     const menuCourse = document.createElement("div");

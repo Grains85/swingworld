@@ -15,15 +15,15 @@ const COURSES = {
   "dino-safari": ["DinoSafariMode", "DINO_SAFARI_HOLES"],
   "pirate-island": ["PirateIslandMode", "PIRATE_ISLAND_HOLES"],
   "horse-golf": ["HorseGolfMode", "HORSE_GOLF_HOLES"],
-  "pvz-golf": ["PvzGolfMode", "PVZ_GOLF_HOLES"],
+  "zombie-garden": ["ZombieGardenMode", "ZOMBIE_GARDEN_HOLES"],
   "robot-golf": ["RobotGolfMode", "ROBOT_GOLF_HOLES"],
-  "pebble-beach": ["PebbleBeachMode", "PEBBLE_BEACH_HOLES"],
-  "st-andrews": ["StAndrewsMode", "ST_ANDREWS_HOLES"],
+  "cliff-coast": ["CliffCoastMode", "CLIFF_COAST_HOLES"],
+  "old-heath": ["OldHeathMode", "OLD_HEATH_HOLES"],
   "space-hop": ["SpaceHopMode", "SPACE_HOP_HOLES"],
   "candy-land": ["CandyLandMode", "CANDY_LAND_HOLES"],
   "giant-garden": ["GiantGardenMode", "GIANT_GARDEN_HOLES"],
-  "minecraft-golf": ["MinecraftGolfMode", "MINECRAFT_GOLF_HOLES"],
-  "galekin-minecraft": ["GalekinMinecraftMode", "GALEKIN_MINECRAFT_HOLES"],
+  "block-valley": ["BlockValleyMode", "BLOCK_VALLEY_HOLES"],
+  "block-kingdom": ["BlockKingdomMode", "BLOCK_KINGDOM_HOLES"],
 };
 
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
@@ -146,8 +146,8 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
 const middle = (theme) => Number(summary.find((s) => s.startsWith(theme + ":")).match(/\/(\d+)\//)[1]);
 assert.ok(middle("autumn-ridge") >= 24, "Höstparken is a tall wood");
 assert.ok(middle("magic-golf") >= middle("autumn-ridge"), "the enchanted wood is at least as tall as Höstparken");
-assert.ok(middle("pebble-beach") <= 14, "the trees of Pebble Beach are low");
-assert.ok(middle("pebble-beach") * 2 <= middle("autumn-ridge"), "a forest course's trees are twice a sea cliff's");
+assert.ok(middle("cliff-coast") <= 14, "the trees of Klippkusten are low");
+assert.ok(middle("cliff-coast") * 2 <= middle("autumn-ridge"), "a forest course's trees are twice a sea cliff's");
 
 console.log(summary.map((s) => "  " + s).join("\n"));
 console.log(`treePlanTest OK: ${holesSeen} holes of ${Object.keys(COURSES).length} courses, ${treesSeen} trees, each on rough and dry land with its crown clear of fairway and green; cover, heights and veterans as each course's profile says`);

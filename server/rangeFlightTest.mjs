@@ -1,5 +1,5 @@
 // Range turf: carry stays with the launch-monitor flight, and the ball stops
-// after a GSPro-like run instead of rolling on like the old minigame ball.
+// after a natural run instead of rolling on like the old minigame ball.
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 

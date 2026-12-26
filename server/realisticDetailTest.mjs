@@ -16,12 +16,12 @@ const sets = [
   ["pirate-island", "PirateIslandMode", "PIRATE_ISLAND_HOLES"],
   // (the Block World courses are not here: they are built of whole blocks — walls and steps are the
   //  point — and are never drawn by the Realistic renderer; server/blockWorldTest.mjs covers them)
-  ["pvz-golf", "PvzGolfMode", "PVZ_GOLF_HOLES"],
+  ["zombie-garden", "ZombieGardenMode", "ZOMBIE_GARDEN_HOLES"],
   ["horse-golf", "HorseGolfMode", "HORSE_GOLF_HOLES"],
   ["robot-golf", "RobotGolfMode", "ROBOT_GOLF_HOLES"],
   ["autumn-ridge", "AutumnRidgeMode", "AUTUMN_RIDGE_HOLES"],
-  ["pebble-beach", "PebbleBeachMode", "PEBBLE_BEACH_HOLES"],
-  ["st-andrews", "StAndrewsMode", "ST_ANDREWS_HOLES"],
+  ["cliff-coast", "CliffCoastMode", "CLIFF_COAST_HOLES"],
+  ["old-heath", "OldHeathMode", "OLD_HEATH_HOLES"],
   ["space-hop", "SpaceHopMode", "SPACE_HOP_HOLES"],
   ["candy-land", "CandyLandMode", "CANDY_LAND_HOLES"],
 ];

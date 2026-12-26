@@ -4,17 +4,17 @@
 export type CourseCopy = { pitchSv: string; pitchEn: string; sv: string; en: string };
 
 export const COURSE_COPY: Record<string, CourseCopy> = {
-  "pebble-beach": {
-    pitchSv: "Slå ut över Stilla havet",
-    pitchEn: "Tee off above the Pacific",
-    sv: "Världens mest berömda kustbana, hål för hål efter verklig kartdata. Klipphålen 4–10 hänger över Carmel Bay, sjuan är bara 98 meter rakt ut mot havet – och 148 bunkrar väntar på den som siktar fel.",
-    en: "The world's most famous seaside course, hole by hole from real map data. The cliff holes 4–10 hang over Carmel Bay, the 7th is just 98 metres straight at the ocean – and 148 bunkers wait for anything off line.",
+  "cliff-coast": {
+    pitchSv: "Slå ut över havet",
+    pitchEn: "Tee off above the ocean",
+    sv: "En egen kustbana där nio hål går ute på klippkanten: ettan, åttan och nian, och sedan hela vägen hem från trettonde. Havet bryter under dig, vinden tar i och 91 bunkrar väntar på den som siktar fel.",
+    en: "A coast course of our own with nine holes out on the cliff edge: the 1st, 8th and 9th, and then all the way home from the 13th. The sea breaks below you, the wind gets up and 91 bunkers wait for anything off line.",
   },
-  "st-andrews": {
-    pitchSv: "Golfens hemvist – utan ett enda träd",
-    pitchEn: "The Home of Golf – not a tree in sight",
-    sv: "Old Course så som den ligger i Skottland: vidöppna linksfairways, 147 djupa pot-bunkrar och jättelika dubbelgreener. Öppna över Swilcan Burn med klubbhuset i fonden och ta dig an Road Hole på sjuttonde.",
-    en: "The Old Course as it lies in Scotland: wide-open links fairways, 147 deep pot bunkers and enormous double greens. Open across the Swilcan Burn with the clubhouse behind the green, and take on the Road Hole at the 17th.",
+  "old-heath": {
+    pitchSv: "Ljunghed och vind – utan ett enda träd",
+    pitchEn: "Heather and wind – not a tree in sight",
+    sv: "Gammaldags linksgolf på en vidöppen hed: böljande fairways, 95 djupa grytbunkrar och stora greener. Slå längs den låga stenmuren, över bäcken och hem mot det gamla stenhuset.",
+    en: "Old-fashioned links golf on a wide-open heath: rolling fairways, 95 deep pot bunkers and big greens. Play along the low stone wall, over the burn and home to the old stone house.",
   },
   "autumn-ridge": {
     pitchSv: "Nordisk höst i lågt solljus",
@@ -22,11 +22,11 @@ export const COURSE_COPY: Record<string, CourseCopy> = {
     sv: "Fotorealistisk parkbana i brinnande höstfärger. Slå ut från höjden över en spegelblank sjö, mellan ek, lönn och björk, mot greener inbäddade i granskog – med gyllene ruff för den som missar fairway.",
     en: "A photoreal parkland course in blazing autumn colour. Tee off from the ridge over a mirror-still lake, between oak, maple and birch, to greens tucked into spruce forest – with golden rough for anyone who misses the fairway.",
   },
-  "galekin-minecraft": {
+  "block-kingdom": {
     pitchSv: "Ett helt kungarike av block",
     pitchEn: "A whole kingdom of blocks",
-    sv: "Minecraft-kartan Kingdom of Galekin som 18 mästerskapshål i en riktig blockvärld: slå ut från torn 50 meter upp, genom grottor med glowstone i taket, mellan snöklädda berg, förbi vulkaner med rinnande lava, över öar som svävar i himlen och genom byar med bybor, mulor och järngolem. Aldrig platt.",
-    en: "The Minecraft map Kingdom of Galekin as 18 championship holes in a true block world: tee off from towers 50 metres up, through caves with glowstone in the roof, between snow-capped mountains, past volcanoes running with lava, across islands hanging in the sky and through villages of villagers, mules and iron golems. Never flat.",
+    sv: "Ett helt kungarike som 18 mästerskapshål i en riktig blockvärld: slå ut från torn 50 meter upp, genom grottor med lysande sten i taket, mellan snöklädda berg, förbi vulkaner med rinnande lava, över öar som svävar i himlen och genom byar med bybor, mulor och stenjättar. Aldrig platt.",
+    en: "A whole kingdom as 18 championship holes in a true block world: tee off from towers 50 metres up, through caves with glowing stone in the roof, between snow-capped mountains, past volcanoes running with lava, across islands hanging in the sky and through villages of block folk, mules and stone giants. Never flat.",
   },
   "robot-golf": {
     pitchSv: "Träffa en robot – se den explodera",
@@ -40,17 +40,17 @@ export const COURSE_COPY: Record<string, CourseCopy> = {
     sv: "Svensk sommaräng med röda stall, hästar som travar förbi och ridhinder att slå över. Plocka guldäpplen på vägen mot green – banan för alla som älskar ponnyer.",
     en: "A Swedish summer meadow with red stables, horses trotting past and riding fences to clear. Collect golden apples on the way to the green – the course for everyone who loves ponies.",
   },
-  "minecraft-golf": {
+  "block-valley": {
     pitchSv: "Utslag från himlen, hål i grottor, lava",
     pitchEn: "Tee off from the sky, play through caves, mind the lava",
-    sv: "En blockvärld på riktigt: varje hål har sin egen miljö – jättehöga utslagstorn, bergspass, vulkaner med lavafall, grottor, byar, öar i himlen, klippkust och randiga mesaberg. Grisar, får, kor, creepers och mulor vandrar längs fairway, och en fyrstråle visar vägen till varje green.",
-    en: "A true block world: every hole has a place of its own – towering tees, mountain passes, volcanoes with lava falls, caves, villages, islands in the sky, sea cliffs and striped mesas. Pigs, sheep, cows, creepers and mules wander beside the fairway, and a beacon marks the way to every green.",
+    sv: "En blockvärld på riktigt: varje hål har sin egen miljö – jättehöga utslagstorn, bergspass, vulkaner med lavafall, grottor, byar, öar i himlen, klippkust och randiga mesaberg. Grisar, får, kor, gnistisar och mulor vandrar längs fairway, och en fyrstråle visar vägen till varje green.",
+    en: "A true block world: every hole has a place of its own – towering tees, mountain passes, volcanoes with lava falls, caves, villages, islands in the sky, sea cliffs and striped mesas. Pigs, sheep, cows, sparklers and mules wander beside the fairway, and a beacon marks the way to every green.",
   },
-  "pvz-golf": {
+  "zombie-garden": {
     pitchSv: "Försvara gräsmattan – med en golfklubba",
     pitchEn: "Defend the lawn – with a golf club",
-    sv: "Rutig villaträdgård full av solrosor, ärtskyttar och valnötter. Fåniga zombier vaggar över fairway – fäll dem på vägen mot hål.",
-    en: "A chequered suburban lawn full of sunflowers, peashooters and wall-nuts. Goofy zombies shuffle across the fairway – knock them over on your way to the hole.",
+    sv: "Rutig villaträdgård full av jättesolrosor, majskanoner och pumpor. Fåniga zombier vaggar över fairway – fäll dem på vägen mot hål.",
+    en: "A chequered suburban lawn full of giant sunflowers, corn cannons and pumpkins. Goofy zombies shuffle across the fairway – knock them over on your way to the hole.",
   },
   "giant-garden": {
     pitchSv: "Golf i en trädgård – sedd från marken",

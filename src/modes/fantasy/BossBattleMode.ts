@@ -23,8 +23,8 @@ import {
   buildKrakenShipModel,
   buildMegaRobotModel,
   buildRobotArena,
-  buildZombotArena,
-  buildZombotModel,
+  buildScrapRobotArena,
+  buildScrapRobotModel,
   type BossAnimParts,
 } from "./bossModels";
 import {
@@ -39,7 +39,7 @@ import {
   type BossAttackDef,
 } from "./bossAi";
 
-export type BossId = "bell-titan" | "zombot" | "mega-robot" | "fire-dragon" | "kraken-ship";
+export type BossId = "bell-titan" | "scrap-robot" | "mega-robot" | "fire-dragon" | "kraken-ship";
 
 type ZoneKey = "crown" | "left" | "right" | "core";
 
@@ -108,14 +108,14 @@ export const BOSS_DEFS: BossDef[] = [
     ],
   },
   {
-    id: "zombot",
-    icon: "🧟",
-    shortSv: "Zombot",
-    shortEn: "Zombot",
-    nameSv: "Dr. Zomboss Zombot",
-    nameEn: "Dr. Zomboss Zombot",
-    subtitleSv: "Månbelyst Zombiegård",
-    subtitleEn: "Moonlit Zombie Courtyard",
+    id: "scrap-robot",
+    icon: "🔩",
+    shortSv: "Skrotis",
+    shortEn: "Scrap",
+    nameSv: "Professor Mullvads Skrotrobot",
+    nameEn: "Professor Mole's Scrap Robot",
+    subtitleSv: "Månbelyst trädgård",
+    subtitleEn: "Moonlit garden",
     distanceM: 96,
     hpKids: 1050,
     hpAdult: 1750,
@@ -129,10 +129,10 @@ export const BOSS_DEFS: BossDef[] = [
     bodyMaxY: 50,
     bodyRadius: 21,
     zones: [
-      { key: "crown", labelSv: "Dr. Zomboss Cockpit", labelEn: "Dr. Zomboss Cockpit", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 42.5, 5.2], radiusKids: 7.2, radiusAdult: 4.8 },
+      { key: "crown", labelSv: "Professor Mullvads hytt", labelEn: "Professor Mole's cab", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 42.5, 5.2], radiusKids: 7.2, radiusAdult: 4.8 },
       { key: "left", labelSv: "Vänster Kabel-Axel", labelEn: "Left Cable Shoulder", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-19.0, 29.0, 5.0], radiusKids: 6.8, radiusAdult: 4.6 },
       { key: "right", labelSv: "Höger Kabel-Axel", labelEn: "Right Cable Shoulder", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [19.0, 29.0, 5.0], radiusKids: 6.8, radiusAdult: 4.6 },
-      { key: "core", labelSv: "Zombot Bröstreaktor", labelEn: "Zombot Chest Core", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 24.4, 8.8], radiusKids: 7.4, radiusAdult: 5.0 },
+      { key: "core", labelSv: "Ångpannan", labelEn: "The boiler", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 24.4, 8.8], radiusKids: 7.4, radiusAdult: 5.0 },
     ],
   },
   {
@@ -158,8 +158,8 @@ export const BOSS_DEFS: BossDef[] = [
     bodyRadius: 21,
     zones: [
       { key: "crown", labelSv: "Radarkrona & Visir", labelEn: "Radar & Visor Crown", hintSv: "HÖG LOBB", hintEn: "HIGH LOB", localOffset: [0, 44.0, 4.5], radiusKids: 7.0, radiusAdult: 4.7 },
-      { key: "left", labelSv: "Vänster Robotkanon", labelEn: "Left Siege Cannon", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-21.0, 23.5, 9.5], radiusKids: 6.8, radiusAdult: 4.6 },
-      { key: "right", labelSv: "Höger Robotkanon", labelEn: "Right Siege Cannon", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [21.0, 23.5, 9.5], radiusKids: 6.8, radiusAdult: 4.6 },
+      { key: "left", labelSv: "Vänster Robotkanon", labelEn: "Left Cannon", hintSv: "VÄNSTER", hintEn: "LEFT AIM", localOffset: [-21.0, 23.5, 9.5], radiusKids: 6.8, radiusAdult: 4.6 },
+      { key: "right", labelSv: "Höger Robotkanon", labelEn: "Right Cannon", hintSv: "HÖGER", hintEn: "RIGHT AIM", localOffset: [21.0, 23.5, 9.5], radiusKids: 6.8, radiusAdult: 4.6 },
       { key: "core", labelSv: "Plasmakärna", labelEn: "Plasma Turbine Core", hintSv: "LÅG STINGER", hintEn: "LOW STINGER", localOffset: [0, 28.8, 8.8], radiusKids: 7.4, radiusAdult: 5.0 },
     ],
   },
@@ -707,7 +707,7 @@ export class BossBattleMode implements GameMode {
     this.atmosphere?.dispose();
     const bossAtmoMap: Record<string, AtmospherePreset> = {
       "bell-titan": "boss-cathedral",
-      zombot: "boss-zombot",
+      "scrap-robot": "boss-scrap",
       "mega-robot": "boss-robot",
       "fire-dragon": "boss-dragon",
       "kraken-ship": "boss-kraken",
@@ -783,9 +783,9 @@ export class BossBattleMode implements GameMode {
     if (def.id === "bell-titan") {
       buildBellTitanArena(this.envGroup, this.bossAnimParts, def.distanceM);
       buildBellTitanModel(this.bossRoot, this.bossAnimParts);
-    } else if (def.id === "zombot") {
-      buildZombotArena(this.envGroup, this.bossAnimParts, def.distanceM);
-      buildZombotModel(this.bossRoot, this.bossAnimParts);
+    } else if (def.id === "scrap-robot") {
+      buildScrapRobotArena(this.envGroup, this.bossAnimParts, def.distanceM);
+      buildScrapRobotModel(this.bossRoot, this.bossAnimParts);
     } else if (def.id === "mega-robot") {
       buildRobotArena(this.envGroup, this.bossAnimParts, def.distanceM);
       buildMegaRobotModel(this.bossRoot, this.bossAnimParts);
@@ -2018,9 +2018,9 @@ export class BossBattleMode implements GameMode {
           stick.rotation.z = Math.cos(this.elapsed * 3.8 * phaseSpeed * frenzy + i) * 0.22;
         });
       }
-      if (this.bossAnimParts.zombossPilot) {
-        this.bossAnimParts.zombossPilot.rotation.z = Math.sin(this.elapsed * 3.8 * phaseSpeed) * 0.14;
-        this.bossAnimParts.zombossPilot.position.y = 4.0 + Math.sin(this.elapsed * 7.2 * phaseSpeed) * 0.32;
+      if (this.bossAnimParts.molePilot) {
+        this.bossAnimParts.molePilot.rotation.z = Math.sin(this.elapsed * 3.8 * phaseSpeed) * 0.14;
+        this.bossAnimParts.molePilot.position.y = 4.0 + Math.sin(this.elapsed * 7.2 * phaseSpeed) * 0.32;
       }
       if (this.bossAnimParts.jawPivot) {
         this.bossAnimParts.jawPivot.rotation.x = pose.jawOpen;

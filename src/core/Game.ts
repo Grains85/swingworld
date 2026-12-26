@@ -461,7 +461,7 @@ export class Game {
       // every game outside golf shares one frame: the game's card, whose turn it is, the tally
       const def = WORLD_CATALOG.games[id] ?? (id === "football" || id === "bandy" || id === "hockey" ? WORLD_CATALOG.games["goal-shots"] : undefined);
       // (golf has its own card, and so do the three games whose own read-out fills that corner)
-      const golf = !def || def.group === "fantasy-golf" || id === "dart" || id === "boss-battle" || id === "lost-temple";
+      const golf = !def || def.group === "fantasy-golf" || id === "dart" || id === "boss-battle" || id === "crystal-front";
       const group = def ? WORLD_CATALOG.groups[def.group] : undefined;
       this.overlay.setGameFrame?.(golf || !def ? null : {
         title: localizeGame(def).name,
