@@ -149,6 +149,8 @@ private:
 	UPROPERTY() TObjectPtr<UTexture2D> SurfaceB;
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> TeeSignTex;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> TeeSignMat;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> FlagTex;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> FlagMat;
 
 	TSharedPtr<IWebSocket> Socket;
 	TSharedPtr<SWebBrowser> WebBrowser;

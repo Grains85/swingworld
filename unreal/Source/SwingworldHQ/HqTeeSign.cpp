@@ -937,3 +937,77 @@ UTexture2D* HqBuildTeeSignTexture(const FHqHole& Hole, UObject* Outer)
 	Tex->UpdateResource();
 	return Tex;
 }
+
+UTexture2D* HqCreateFlagTexture(int32 HoleNumber, bool bKidsOrAlt)
+{
+	constexpr int32 W = 512;
+	constexpr int32 H = 320;
+	FSignCanvas Cv(W, H);
+
+	// 1. Rich championship crimson/scarlet cloth with a soft fold shading and a fine woven grain
+	const FCol TopRed = bKidsOrAlt ? FCol(236, 52, 44) : FCol(214, 26, 22);
+	const FCol BotRed = bKidsOrAlt ? FCol(196, 24, 40) : FCol(168, 12, 16);
+	for (int32 Y = 0; Y < H; Y++)
+	{
+		const float V = (float)Y / (float)(H - 1);
+		for (int32 X = 0; X < W; X++)
+		{
+			const float U = (float)X / (float)(W - 1);
+			const FCol Base = FCol::Lerp(TopRed, BotRed, V * 0.85f + 0.05f);
+			// gentle vertical folds running away from the pole (right edge = pole side is arbitrary; keep symmetric)
+			const float Fold = 0.045f * FMath::Sin(U * 6.2832f * 2.5f + V * 1.3f) + 0.02f * FMath::Sin(U * 6.2832f * 5.5f - V * 2.1f);
+			// fine woven grain
+			const float Weave = (((X & 1) ^ (Y & 1)) ? 0.012f : -0.012f);
+			const float Dx = (U - 0.5f) * 2.f;
+			const float Dy = (V - 0.5f) * 2.f;
+			const float Vig = 1.f - 0.10f * (Dx * Dx * 0.6f + Dy * Dy * 0.6f);
+			const float K = (1.f + Fold + Weave) * Vig;
+			Cv.SetPixel(X, Y,
+				(uint8)FMath::Clamp(FMath::RoundToInt(Base.R * K * 255.f), 0, 255),
+				(uint8)FMath::Clamp(FMath::RoundToInt(Base.G * K * 255.f), 0, 255),
+				(uint8)FMath::Clamp(FMath::RoundToInt(Base.B * K * 255.f), 0, 255));
+		}
+	}
+
+	// 2. Woven gold/cream inner border trim (double line)
+	const FCol Cream(250, 236, 196);
+	const float In = 20.f;
+	Cv.FillRect(In, In, W - In, In + 5.f, Cream);
+	Cv.FillRect(In, H - In - 5.f, W - In, H - In, Cream);
+	Cv.FillRect(In, In, In + 5.f, H - In, Cream);
+	Cv.FillRect(W - In - 5.f, In, W - In, H - In, Cream);
+	const float In2 = 32.f;
+	Cv.FillRect(In2, In2, W - In2, In2 + 2.f, FCol(236, 196, 104, 0.85f));
+	Cv.FillRect(In2, H - In2 - 2.f, W - In2, H - In2, FCol(236, 196, 104, 0.85f));
+	Cv.FillRect(In2, In2, In2 + 2.f, H - In2, FCol(236, 196, 104, 0.85f));
+	Cv.FillRect(W - In2 - 2.f, In2, W - In2, H - In2, FCol(236, 196, 104, 0.85f));
+
+	// 3. Large bold hole number, centred, cream-white with a dark edge and drop shadow
+	const FString Num = FString::Printf(TEXT("%d"), FMath::Clamp(HoleNumber, 1, 99));
+	const float NumH = 196.f;
+	const float Track = 0.06f;
+	const float NumW = MeasureTextWidth(Num, NumH, Track);
+	const float NumX = 0.5f * ((float)W - NumW);
+	const float NumY = 0.5f * ((float)H - NumH) - 2.f;
+	const float Stroke = 15.f;
+	// dark drop shadow
+	DrawVectorText(Cv, Num, NumX + 5.f, NumY + 7.f, NumH, Stroke + 5.f, FCol(60, 4, 6, 0.55f), Track, false);
+	// dark outline (drawn as a thicker stroke underneath)
+	DrawVectorText(Cv, Num, NumX, NumY, NumH, Stroke + 4.5f, FCol(92, 6, 8, 0.95f), Track, false);
+	// main cream-white numeral
+	DrawVectorText(Cv, Num, NumX, NumY, NumH, Stroke, FCol(255, 252, 240), Track, false);
+
+	UTexture2D* Tex = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8);
+	if (!Tex || !Tex->GetPlatformData() || Tex->GetPlatformData()->Mips.Num() == 0) return nullptr;
+	Tex->SRGB = true;
+	Tex->Filter = TF_Bilinear;
+	Tex->AddressX = TA_Clamp;
+	Tex->AddressY = TA_Clamp;
+	Tex->NeverStream = true;
+	FTexture2DMipMap& Mip = Tex->GetPlatformData()->Mips[0];
+	void* Dst = Mip.BulkData.Lock(LOCK_READ_WRITE);
+	FMemory::Memcpy(Dst, Cv.Bgra.GetData(), Cv.Bgra.Num());
+	Mip.BulkData.Unlock();
+	Tex->UpdateResource();
+	return Tex;
+}

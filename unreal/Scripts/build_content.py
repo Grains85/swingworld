@@ -554,9 +554,15 @@ return float3(w * pin * pin, 0.0, sin(Time * 3.4 - pin * 4.0) * 1.2 * pin);
 
 def course_details(tex):
     # Waving tournament crimson flag
+    # Per-hole championship flag cloth: FlagTex (crimson fabric + hole number) on UV1,
+    # while UV0 stays the pole-to-fly coordinate that drives the flutter.
     flag = material("M_Flag", two_sided=True)
-    plug(node(flag, unreal.MaterialExpressionConstant3Vector, -400, -120, constant=unreal.LinearColor(0.82, 0.045, 0.028, 1.0)), P.MP_BASE_COLOR)
-    number(flag, 0.64, P.MP_ROUGHNESS, 0)
+    f_tex = node(flag, unreal.MaterialExpressionTextureSampleParameter2D, -600, -120, parameter_name="FlagTex", texture=tex["T_oak_2_A"])
+    f_tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    f_uv1 = node(flag, unreal.MaterialExpressionTextureCoordinate, -900, -120, coordinate_index=1)
+    edit.connect_material_expressions(f_uv1, "", f_tex, "UVs")
+    plug(f_tex, P.MP_BASE_COLOR, "RGB")
+    number(flag, 0.78, P.MP_ROUGHNESS, 0)
     number(flag, 0.25, P.MP_SPECULAR, 60)
     plug(code(flag, FLAG_WAVE, {
         "Time": (node(flag, unreal.MaterialExpressionTime, -700, 160), ""),

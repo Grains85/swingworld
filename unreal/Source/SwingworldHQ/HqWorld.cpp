@@ -796,6 +796,8 @@ void AHqWorld::ClearHole()
 	Grass = nullptr;
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
+	FlagTex = nullptr;
+	FlagMat = nullptr;
 	ResetTrail();
 	Frames.Reset();
 	bClockSet = false;
@@ -823,6 +825,8 @@ void AHqWorld::BuildHole()
 	Grass = nullptr;
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
+	FlagTex = nullptr;
+	FlagMat = nullptr;
 	ResetTrail();
 	Frames.Reset();
 	bClockSet = false;
@@ -1296,7 +1300,65 @@ void AHqWorld::BuildMarkers()
 	// crisp fiberglass flagstick, gold finial, waving crimson flag, white cup liner + dark cup
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Pole"), Pin + FVector(0, 0, 118), FVector(0.020, 0.020, 2.36)));
 	HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Pin + FVector(0, 0, 238), FVector(0.055)));
-	HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Flag"), Pin + FVector(0, 30, 212), FVector(0.008, 0.58, 0.38)));
+	// Numbered championship flag: two back-to-back cloth faces with clean UVs, so the hole number
+	// reads right-side-up and un-mirrored from both sides. UV0 = pole(0) -> fly end(1) for the flutter,
+	// UV1 = the flag texture (flipped on the back face).
+	{
+		FlagTex = HqCreateFlagTexture(Hole.Number);
+		FlagMat = nullptr;
+		if (UMaterialInterface* BaseFlag = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Flag.M_Flag")))
+		{
+			FlagMat = UMaterialInstanceDynamic::Create(BaseFlag, this);
+			if (FlagMat && FlagTex) FlagMat->SetTextureParameterValue(TEXT("FlagTex"), FlagTex);
+		}
+		UProceduralMeshComponent* Flag = NewObject<UProceduralMeshComponent>(this);
+		Flag->SetupAttachment(RootComponent);
+		Flag->SetMobility(EComponentMobility::Static);
+		Flag->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Flag->bUseAsyncCooking = true;
+		Flag->RegisterComponent();
+		HoleParts.Add(Flag);
+
+		const float PoleY = 1.2f;   // cloth starts just beside the stick
+		const float FlyY = 59.0f;
+		const float TopZ = 231.0f;
+		const float BotZ = 193.0f;
+		const float Sep = 0.25f;
+		TArray<FVector> Verts, Norms;
+		TArray<FVector2D> Uv0, Uv1;
+		TArray<int32> Tris;
+		auto AddFace = [&](float X, bool bFront)
+		{
+			const int32 B = Verts.Num();
+			// corners: pole-top, fly-top, fly-bottom, pole-bottom
+			Verts.Append({ Pin + FVector(X, PoleY, TopZ), Pin + FVector(X, FlyY, TopZ), Pin + FVector(X, FlyY, BotZ), Pin + FVector(X, PoleY, BotZ) });
+			const FVector N = bFront ? FVector(1, 0, 0) : FVector(-1, 0, 0);
+			Norms.Append({ N, N, N, N });
+			Uv0.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1) });
+			if (bFront)
+			{
+				// seen from +X the fly end is on the viewer's left: texture left = fly end
+				Uv1.Append({ FVector2D(1, 0), FVector2D(0, 0), FVector2D(0, 1), FVector2D(1, 1) });
+				// outward +X winding
+				Tris.Append({ B + 0, B + 1, B + 2, B + 0, B + 2, B + 3 });
+			}
+			else
+			{
+				// seen from -X the pole is on the viewer's left: texture left = pole
+				Uv1.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1) });
+				// outward -X winding (as the tee sign face)
+				Tris.Append({ B + 0, B + 2, B + 1, B + 0, B + 3, B + 2 });
+			}
+		};
+		AddFace(Sep, true);
+		AddFace(-Sep, false);
+		const TArray<FVector2D> EmptyUv;
+		const TArray<FLinearColor> EmptyCol;
+		const TArray<FProcMeshTangent> EmptyTan;
+		Flag->CreateMeshSection_LinearColor(0, Verts, Tris, Norms, Uv0, Uv1, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+		if (FlagMat) Flag->SetMaterial(0, FlagMat);
+		else if (UMaterialInterface* BaseFlag = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Flag.M_Flag"))) Flag->SetMaterial(0, BaseFlag);
+	}
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), FVector(0.122, 0.122, 0.004)));
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
 	PinTop = Pin + FVector(0, 0, 255);
