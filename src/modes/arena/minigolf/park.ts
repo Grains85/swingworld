@@ -16,11 +16,11 @@ export const SUN = new THREE.Vector3(-0.72, 0.62, -0.22).normalize();
 
 type Kind = { file: string; nodes: string[]; count: number; near: number; far: number; size: [number, number]; leaf: number };
 const KINDS: Kind[] = [
-  { file: "spruce", nodes: ["spruce_0_LOD1", "spruce_1_LOD1"], count: 44, near: 9, far: 44, size: [0.42, 0.7], leaf: 0xa9c79a },
-  { file: "spruce", nodes: ["spruce_0_LOD2", "spruce_1_LOD2"], count: 240, near: 46, far: 88, size: [0.75, 1.25], leaf: 0x9ab58a },
-  { file: "birch", nodes: ["birch_0_LOD1"], count: 16, near: 5.5, far: 26, size: [0.3, 0.44], leaf: 0xc8dc82 },
-  { file: "oak", nodes: ["oak_0_LOD1"], count: 14, near: 7, far: 34, size: [0.32, 0.5], leaf: 0xa8c46c },
-  { file: "shrub", nodes: ["shrub_0_LOD1", "shrub_1_LOD1", "shrub_2_LOD1"], count: 36, near: 2.6, far: 13, size: [0.4, 0.75], leaf: 0xb4d088 },
+  { file: "spruce", nodes: ["spruce_0_LOD1", "spruce_1_LOD1"], count: 56, near: 9, far: 44, size: [0.45, 0.74], leaf: 0x4e9644 },
+  { file: "spruce", nodes: ["spruce_0_LOD2", "spruce_1_LOD2"], count: 260, near: 46, far: 88, size: [0.78, 1.28], leaf: 0x3e7e38 },
+  { file: "birch", nodes: ["birch_0_LOD1"], count: 26, near: 5.5, far: 26, size: [0.32, 0.48], leaf: 0x90cc3e },
+  { file: "oak", nodes: ["oak_0_LOD1"], count: 22, near: 7, far: 34, size: [0.35, 0.54], leaf: 0x5ca838 },
+  { file: "shrub", nodes: ["shrub_0_LOD1", "shrub_1_LOD1", "shrub_2_LOD1"], count: 58, near: 2.6, far: 13, size: [0.42, 0.78], leaf: 0x6ec044 },
 ];
 
 type Grove = { kind: Kind; meshes: THREE.InstancedMesh[]; at: number };

@@ -147,6 +147,45 @@ export class DuckPondMode implements GameMode {
     const rim = new T.DirectionalLight(0xffd987, 4);
     rim.position.set(3, 3, -4);
     this.scene.add(sun, rim, new T.HemisphereLight(0xe4f6ff, 0xded7cd, 1.65));
+    // 3D foreground marsh cattails/reeds & water-lily pads framing both lower corners for layered depth
+    const reedMat = new T.MeshStandardMaterial({ color: 0x2f6b28, roughness: 0.75 });
+    const cattailMat = new T.MeshStandardMaterial({ color: 0x5c341a, roughness: 0.85 });
+    const padMat = new T.MeshStandardMaterial({ color: 0x2a7a34, roughness: 0.55 });
+    const lotusMat = new T.MeshStandardMaterial({ color: 0xffb8d4, emissive: 0x3a1020, roughness: 0.4 });
+    const stemGeo = new T.CylinderGeometry(0.032, 0.055, 2.5, 6);
+    const headGeo = new T.CapsuleGeometry(0.085, 0.48, 4, 8);
+    const padGeo = new T.CylinderGeometry(0.62, 0.62, 0.06, 14);
+    const lotusGeo = new T.DodecahedronGeometry(0.18, 0);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const rx = side * (6.2 + i * 0.68);
+        const ry = -4.25 + (i % 3) * 0.25;
+        const rz = 4.2 + (i % 2) * 0.7;
+        const stem = new T.Mesh(stemGeo, reedMat);
+        stem.position.set(rx, ry, rz);
+        stem.rotation.z = side * (0.08 + (i % 3) * 0.06);
+        this.scene.add(stem);
+        if (i % 2 === 0) {
+          const head = new T.Mesh(headGeo, cattailMat);
+          head.position.set(rx - side * 0.14, ry + 1.05, rz);
+          head.rotation.z = stem.rotation.z;
+          this.scene.add(head);
+        }
+      }
+      for (let p = 0; p < 3; p++) {
+        const px = side * (3.6 + p * 1.45);
+        const py = -4.65 - (p % 2) * 0.18;
+        const pad = new T.Mesh(padGeo, padMat);
+        pad.position.set(px, py, 3.6 + p * 0.35);
+        pad.rotation.x = 0.32;
+        this.scene.add(pad);
+        if (p === 1) {
+          const flower = new T.Mesh(lotusGeo, lotusMat);
+          flower.position.set(px, py + 0.16, 3.95);
+          this.scene.add(flower);
+        }
+      }
+    }
     oval(this.missile, white, 0, 0, 0, 0.42, 0.124, 0.124);
     oval(this.missile, 0xff4816, 0.265, 0, 0, 0.182, 0.105, 0.106);
     oval(this.missile, dark, -0.249, 0, 0, 0.109, 0.13, 0.132);

@@ -4,7 +4,10 @@ import {
   buildFaluBarn,
   buildNordicSpruce,
   buildOrganicDeciduousTree,
+  buildPennantGarland,
   buildSunlitHills,
+  buildWildflowerMeadow,
+  buildWoodFenceRun,
   createEquestrianHorizon,
   type EquestrianHorizonVariant,
 } from "../pony/ponyScenery";
@@ -54,8 +57,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       bloomRadius: 0.42,
       bloomThreshold: 1.18,
       vignetteStrength: 0.14,
-      contrast: 1.04,
-      saturation: 1.07,
+      contrast: 1.09,
+      saturation: 1.19,
       warmHighlights: 0.28,
       coolShadows: 0.16,
     },
@@ -80,8 +83,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       bloomRadius: 0.46,
       bloomThreshold: 1.14,
       vignetteStrength: 0.17,
-      contrast: 1.05,
-      saturation: 1.06,
+      contrast: 1.10,
+      saturation: 1.18,
       warmHighlights: 0.24,
       coolShadows: 0.3,
     },
@@ -107,8 +110,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       bloomRadius: 0.44,
       bloomThreshold: 1.12,
       vignetteStrength: 0.18,
-      contrast: 1.05,
-      saturation: 1.06,
+      contrast: 1.10,
+      saturation: 1.18,
       warmHighlights: 0.18,
       coolShadows: 0.26,
     },
@@ -120,8 +123,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
     ],
   },
   "dart-lounge": {
-    exposure: 0.94,
-    envIntensity: 0.65,
+    exposure: 1.08,
+    envIntensity: 0.94,
     skyUrl: "/assets/skies/sky-bowling-lounge.webp",
     applyBackground: false,
     bgBlurriness: 0.08,
@@ -134,8 +137,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       bloomRadius: 0.36,
       bloomThreshold: 1.48,
       vignetteStrength: 0.22,
-      contrast: 1.06,
-      saturation: 1.08,
+      contrast: 1.11,
+      saturation: 1.20,
       warmHighlights: 0.22,
       coolShadows: 0.12,
     },
@@ -147,8 +150,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
     ],
   },
   "bowling-neon": {
-    exposure: 1.08,
-    envIntensity: 1.25,
+    exposure: 1.15,
+    envIntensity: 1.38,
     skyUrl: "/assets/skies/sky-bowling-lounge.webp",
     applyBackground: false,
     bgBlurriness: 0.05,
@@ -161,8 +164,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       bloomRadius: 0.48,
       bloomThreshold: 1.08,
       vignetteStrength: 0.22,
-      contrast: 1.06,
-      saturation: 1.09,
+      contrast: 1.11,
+      saturation: 1.22,
       warmHighlights: 0.3,
       coolShadows: 0.24,
     },
@@ -188,8 +191,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       bloomRadius: 0.44,
       bloomThreshold: 1.16,
       vignetteStrength: 0.14,
-      contrast: 1.04,
-      saturation: 1.08,
+      contrast: 1.09,
+      saturation: 1.20,
       warmHighlights: 0.34,
       coolShadows: 0.15,
     },
@@ -213,8 +216,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       bloomRadius: 0.45,
       bloomThreshold: 1.14,
       vignetteStrength: 0.15,
-      contrast: 1.05,
-      saturation: 1.08,
+      contrast: 1.10,
+      saturation: 1.20,
       warmHighlights: 0.3,
       coolShadows: 0.18,
     },
@@ -238,8 +241,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       bloomRadius: 0.4,
       bloomThreshold: 0.93,
       vignetteStrength: 0.14,
-      contrast: 1.05,
-      saturation: 1.06,
+      contrast: 1.10,
+      saturation: 1.18,
       warmHighlights: 0.34,
       coolShadows: 0.16,
     },
@@ -263,8 +266,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       bloomRadius: 0.48,
       bloomThreshold: 1.08,
       vignetteStrength: 0.22,
-      contrast: 1.06,
-      saturation: 1.08,
+      contrast: 1.11,
+      saturation: 1.20,
       warmHighlights: 0.26,
       coolShadows: 0.32,
     },
@@ -289,8 +292,8 @@ const PRESETS: Record<AaaPreset, PresetConfig> = {
       bloomRadius: 0.5,
       bloomThreshold: 1.08,
       vignetteStrength: 0.22,
-      contrast: 1.06,
-      saturation: 1.09,
+      contrast: 1.11,
+      saturation: 1.22,
       warmHighlights: 0.24,
       coolShadows: 0.32,
     },
@@ -1050,8 +1053,8 @@ export function buildCountrysideBackdrop(opts: {
   }
 
   // Organic multi-layered Nordic oaks, white-bark birches & 5-tiered spruces framing the sides
-  for (let i = 0; opts.includeTrees !== false && i < 22; i++) {
-    const ang = -Math.PI * 0.96 + (i / 21) * Math.PI * 0.92;
+  for (let i = 0; opts.includeTrees !== false && i < 34; i++) {
+    const ang = -Math.PI * 0.98 + (i / 33) * Math.PI * 0.96;
     const dist = radius * 0.78 + (i % 3) * 9.5;
     const tx = Math.cos(ang) * dist;
     const tz = Math.sin(ang) * dist - 14;
@@ -1073,6 +1076,23 @@ export function buildCountrysideBackdrop(opts: {
     tree.scale.setScalar(sc);
     group.add(tree);
   }
+
+  // Lush sunlit Swedish wildflower borders, crisp white paddock rails & festive bunting framing the countryside arena
+  group.add(
+    buildWildflowerMeadow({
+      count: 140,
+      minX: -46,
+      maxX: 46,
+      minZ: -44,
+      maxZ: 12,
+      excludeRect: { minX: -15, maxX: 15, minZ: -38, maxZ: 16 },
+      seed: 41,
+    }),
+  );
+  group.add(buildWoodFenceRun(-40, -28, -17.5, -28, "white", 3.8));
+  group.add(buildWoodFenceRun(17.5, -28, 40, -28, "white", 3.8));
+  group.add(buildPennantGarland(-32, -26, -18, -25, 4.4, 0.65));
+  group.add(buildPennantGarland(18, -25, 32, -26, 4.4, 0.65));
 
   // Classic Swedish Falu-red barn with plank siding, white trims & warm glowing windows
   if (opts.includeBarn !== false) {
