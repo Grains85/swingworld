@@ -1024,7 +1024,9 @@ export class Game {
     const more = this.warm && !this.assetsLoading && terrainLayersPending() === 0 ? (this.mode.warmUp?.() ?? false) : false;
     this.mode.update(dt);
     if (!this.warm) this.hq.tick("hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null);
-    if (!this.hq.showing) this.mode.render(this.renderer);
+    // While Unreal HQ draws the course behind the HUD, Three.js does not draw at all.
+    const hqPassthrough = document.documentElement.classList.contains("hq-overlay-active");
+    if (!this.hq.showing && !hqPassthrough) this.mode.render(this.renderer);
     if (this.warm) this.warmFrame(performance.now() - began, more); // (how long this frame took to make)
   }
 

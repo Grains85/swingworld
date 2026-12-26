@@ -147,7 +147,13 @@ export class HqLink {
       this.begin();
     }
     const key = source.hqKey();
-    if (key === null) return this.giveUp(null);
+    // A look HQ does not draw (Tecknat, Block) only pauses HQ: switching back to Sommar or Höst
+    // must hand the picture to Unreal again. Giving up here marked the round as declined, so
+    // after BYT STIL every later hole stayed in Three.js.
+    if (key === null) {
+      if (this.phase !== "off") this.end();
+      return;
+    }
     if (this.phase === "starting" && (performance.now() - this.since) / 1000 > START_LIMIT_S) {
       return this.giveUp(L("HQ kom inte igång. Du spelar i Default.", "HQ did not start. You are playing in Default."));
     }

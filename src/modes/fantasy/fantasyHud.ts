@@ -182,6 +182,13 @@ const BASE_CSS = [
   ".fg-hud *{box-sizing:border-box;}",
 
   // ── TOP-LEFT: Horizontal 6-Icon GSPro Toolbar ──
+  ".fg-renderer-badge{position:fixed;top:64px;left:12px;z-index:26;display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 11px;border-radius:999px;font:800 13px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:0.08em;pointer-events:none;box-shadow:0 3px 12px rgba(0,0,0,0.35);}",
+  ".fg-renderer-badge .fg-renderer-dot{width:10px;height:10px;border-radius:50%;display:inline-block;}",
+  ".fg-renderer-badge.unreal{background:#043d32;color:#eafff7;border:2px solid #1ef0b0;}",
+  ".fg-renderer-badge.unreal .fg-renderer-dot{background:#1ef0b0;box-shadow:0 0 0 3px rgba(30,240,176,0.35);animation:fg-renderer-pulse 1.6s ease-in-out infinite;}",
+  ".fg-renderer-badge.web{background:#3d3428;color:#fff4dc;border:2px solid #f0b429;}",
+  ".fg-renderer-badge.web .fg-renderer-dot{background:#f0b429;}",
+  "@keyframes fg-renderer-pulse{0%,100%{opacity:1}50%{opacity:0.45}}",
   ".fg-top-left{position:fixed;top:12px;left:12px;display:flex;align-items:stretch;height:44px;background:rgba(22,34,46,0.84);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 4px 16px rgba(0,0,0,0.35);pointer-events:auto;z-index:24;}",
   ".fg-tb-btn{all:unset;cursor:pointer;width:44px;height:42px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;color:#e2e8f0;border-right:1px solid rgba(255,255,255,0.09);transition:background 110ms ease,color 110ms ease;}",
   ".fg-tb-btn:last-child{border-right:none;}",
@@ -361,6 +368,7 @@ export class FantasyHud {
   private commentEl: HTMLDivElement | null = null;
   private commentTimer: number | null = null;
   private styleSplashEl: HTMLDivElement | null = null;
+  private rendererBadgeWatch: MutationObserver | null = null;
   private tbMulliganBtn: HTMLButtonElement | null = null;
   private tbFlyoverBtn: HTMLButtonElement | null = null;
   private extraMenuEl: HTMLDivElement | null = null;
@@ -576,6 +584,30 @@ export class FantasyHud {
     // (a course with one look only — the Block World — has no style to change)
     if (this.callbacks.onSetVisualStyle) topLeft.append(tbStyle);
     root.appendChild(topLeft);
+
+    // Which renderer draws the course: Unreal HQ behind the HUD, or this page's Three.js.
+    const badge = document.createElement("div");
+    badge.className = "fg-renderer-badge";
+    badge.dataset.fgRenderer = "1";
+    badge.setAttribute("role", "status");
+    const badgeDot = document.createElement("span");
+    badgeDot.className = "fg-renderer-dot";
+    const badgeText = document.createElement("span");
+    badge.append(badgeDot, badgeText);
+    const syncBadge = () => {
+      const unreal = document.documentElement.classList.contains("hq-overlay-active");
+      badge.classList.toggle("unreal", unreal);
+      badge.classList.toggle("web", !unreal);
+      badgeText.textContent = unreal ? "UNREAL HQ" : "WEB 3D";
+      badge.title = unreal
+        ? L("Banan ritas av Unreal HQ", "The course is drawn by Unreal HQ")
+        : L("Banan ritas av webbens 3D", "The course is drawn by the web 3D");
+    };
+    syncBadge();
+    this.rendererBadgeWatch?.disconnect();
+    this.rendererBadgeWatch = new MutationObserver(syncBadge);
+    this.rendererBadgeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+        root.appendChild(badge);
 
     // ── 2. TOP-CENTER: GSPro Wind Widget ──
     const topCenter = document.createElement("div");
@@ -1727,7 +1759,9 @@ export class FantasyHud {
       document.body.classList.remove("fantasy-active", this.theme.worldClass);
     }
     this.pgaScorecard?.dispose();
-    this.styleSplashEl?.remove();
+    this.rendererBadgeWatch?.disconnect();
+    this.rendererBadgeWatch = null;
+        this.styleSplashEl?.remove();
     this.root?.remove();
   }
 }
