@@ -2180,7 +2180,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const distM = Math.hypot(x - this.ballPos.x, z - this.ballPos.z);
     const ballGroundY = this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
     const elevM = this.field.sampleHeight(x, z) - ballGroundY;
-    this.aimClick.show({ x, y: y + 0.05, z }, distM, elevM, getLocale() !== "en");
+    // horizontal distance left from the clicked point to the flagstick
+    const [pinX, pinZ] = this.field.pinPos;
+    const toPinM = Math.hypot(pinX - x, pinZ - z);
+    this.aimClick.show({ x, y: y + 0.05, z }, distM, elevM, getLocale() !== "en", performance.now(), toPinM);
   }
 
   /** Keep the confirmation reticle on its 3D spot while the camera turns onto the new aim. */
@@ -3868,7 +3871,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (aim) {
       out.aim = {
         x: aim.x, y: aim.y, z: aim.z, age: Math.round(aim.age * 1000) / 1000,
-        distText: aim.distText, elevText: aim.elevText, elevDir: aim.elevDir,
+        distText: aim.distText, elevText: aim.elevText, elevDir: aim.elevDir, remainText: aim.remainText,
       };
     }
     return out;

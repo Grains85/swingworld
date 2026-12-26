@@ -22,6 +22,7 @@ const CSS = [
   ".sw-aim-click .sw-ac-elev{font-size:11px;font-weight:600;line-height:1.2;color:rgba(230,211,163,0.92);font-variant-numeric:tabular-nums;letter-spacing:0.01em;}",
   ".sw-aim-click .sw-ac-elev.up{color:rgba(236,220,180,0.95);}",
   ".sw-aim-click .sw-ac-elev.down{color:rgba(214,222,214,0.92);}",
+  ".sw-aim-click .sw-ac-remain{font-size:11px;font-weight:600;line-height:1.25;color:rgba(236,220,180,0.9);font-variant-numeric:tabular-nums;letter-spacing:0.015em;margin-top:1px;}",
   ".sw-aim-click .sw-ac-stem{position:absolute;left:-0.5px;top:-21px;width:1px;height:9px;background:linear-gradient(to top,rgba(248,246,240,0.35),rgba(248,246,240,0.9));box-shadow:0 0 0 0.4px rgba(10,14,12,0.3);}",
   ".sw-aim-click.below .sw-ac-stem{top:12px;background:linear-gradient(to bottom,rgba(248,246,240,0.35),rgba(248,246,240,0.9));}",
 ].join("\n");
@@ -45,6 +46,16 @@ export function formatAimClickDistance(distM: number, commaDecimal: boolean): st
     return (commaDecimal ? t.replace(".", ",") : t) + " m";
   }
   return Math.round(distM) + " m";
+}
+
+/**
+ * Remaining distance from the clicked point to the pin, as the badge's second line:
+ * "118 m kvar" (sv) / "118 m to pin" (en). Empty when the click sits on the flagstick (< 0.5 m).
+ * Plain Latin text so Unreal's HUD font draws it crisply.
+ */
+export function formatAimClickRemaining(toPinM: number, commaDecimal: boolean, swedish: boolean): string {
+  if (!Number.isFinite(toPinM) || toPinM < 0.5) return "";
+  return formatAimClickDistance(toPinM, commaDecimal) + (swedish ? " kvar" : " to pin");
 }
 
 export function formatAimClickElevation(elevM: number, commaDecimal: boolean): { dir: -1 | 0 | 1; text: string } {
@@ -87,11 +98,13 @@ export class AimClickMarker {
   private pill: HTMLDivElement | null = null;
   private distEl: HTMLDivElement | null = null;
   private elevEl: HTMLDivElement | null = null;
+  private remainEl: HTMLDivElement | null = null;
   private startedAt = -1;
   private world: { x: number; y: number; z: number } | null = null;
   private distText = "";
   private elevText = "";
   private elevDir: -1 | 0 | 1 = 0;
+  private remainText = "";
   /** Swingworld HQ draws the landing point itself (on the exact Unreal frame): keep the HTML copy hidden. */
   private domHidden = false;
 
@@ -124,7 +137,9 @@ export class AimClickMarker {
     distEl.className = "sw-ac-dist";
     const elevEl = document.createElement("div");
     elevEl.className = "sw-ac-elev";
-    pill.append(distEl, elevEl);
+    const remainEl = document.createElement("div");
+    remainEl.className = "sw-ac-remain";
+    pill.append(distEl, elevEl, remainEl);
     root.append(ripple, ring, dot, stem, pill);
     document.body.appendChild(root);
     this.root = root;
@@ -133,10 +148,18 @@ export class AimClickMarker {
     this.pill = pill;
     this.distEl = distEl;
     this.elevEl = elevEl;
+    this.remainEl = remainEl;
   }
 
   /** Show (or restart) the confirmation at a world point. */
-  show(world: { x: number; y: number; z: number }, distM: number, elevM: number, commaDecimal: boolean, nowMs = performance.now()): void {
+  show(
+    world: { x: number; y: number; z: number },
+    distM: number,
+    elevM: number,
+    commaDecimal: boolean,
+    nowMs = performance.now(),
+    toPinM = Number.NaN,
+  ): void {
     this.ensure();
     if (!this.root) return;
     this.world = { ...world };
@@ -151,6 +174,12 @@ export class AimClickMarker {
       if (this.elevEl) this.elevEl.style.display = e.dir === 0 ? "none" : "";
       if (this.elevEl) this.elevEl.classList.toggle("up", e.dir > 0);
       if (this.elevEl) this.elevEl.classList.toggle("down", e.dir < 0);
+    }
+    // remaining distance from the clicked point to the flag (hidden when clicked on the flag)
+    this.remainText = formatAimClickRemaining(toPinM, commaDecimal, commaDecimal);
+    if (this.remainEl) {
+      this.remainEl.textContent = this.remainText;
+      this.remainEl.style.display = this.remainText ? "" : "none";
     }
     this.root.style.display = "block";
   }
@@ -167,7 +196,7 @@ export class AimClickMarker {
    * or null when nothing is showing. Ends it once it has faded, like update() does.
    */
   hqState(nowMs = performance.now()): {
-    x: number; y: number; z: number; age: number; distText: string; elevText: string; elevDir: -1 | 0 | 1;
+    x: number; y: number; z: number; age: number; distText: string; elevText: string; elevDir: -1 | 0 | 1; remainText: string;
   } | null {
     if (!this.world) return null;
     const age = (nowMs - this.startedAt) / 1000;
@@ -175,7 +204,10 @@ export class AimClickMarker {
       this.clear();
       return null;
     }
-    return { x: this.world.x, y: this.world.y, z: this.world.z, age, distText: this.distText, elevText: this.elevText, elevDir: this.elevDir };
+    return {
+      x: this.world.x, y: this.world.y, z: this.world.z, age,
+      distText: this.distText, elevText: this.elevText, elevDir: this.elevDir, remainText: this.remainText,
+    };
   }
 
   clear(): void {

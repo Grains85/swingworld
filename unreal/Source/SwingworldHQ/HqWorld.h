@@ -109,6 +109,8 @@ public:
 	bool bAimMark = false;
 	FVector AimMarkAt = FVector::ZeroVector;
 	FString AimMarkDist, AimMarkElev;
+	/** Remaining distance from the clicked point to the pin ("118 m kvar"), empty when clicked on the flag. */
+	FString AimMarkRemain;
 	int32 AimMarkElevDir = 0;
 	/** Game-clock age (s) of the landing point when its message arrived, and our clock then. */
 	double AimMarkAge = 0.0;

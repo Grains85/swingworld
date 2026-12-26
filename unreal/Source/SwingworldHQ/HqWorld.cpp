@@ -445,6 +445,8 @@ void AHqWorld::Hear(const FString& Text)
 			{
 				(*AimObj)->TryGetStringField(TEXT("distText"), AimMarkDist);
 				(*AimObj)->TryGetStringField(TEXT("elevText"), AimMarkElev);
+				AimMarkRemain.Empty();
+				(*AimObj)->TryGetStringField(TEXT("remainText"), AimMarkRemain);
 				double Dir = 0.0, Age = 0.0;
 				(*AimObj)->TryGetNumberField(TEXT("elevDir"), Dir);
 				(*AimObj)->TryGetNumberField(TEXT("age"), Age);

@@ -705,8 +705,17 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 					GetTextSize(ElevNum, Ew, Eh, Font, 1.f);
 					ElevW = (Eh > 0.f ? Ew * ElevH / Eh : 20.f * S) + 9.f * S;
 				}
-				const float PillW = FMath::Max(DistW, ElevW) + 20.f * S;
-				const float PillH = (3.f + 16.2f + (bElev ? 13.2f : 0.f) + 3.f) * S;
+				// remaining distance from the clicked point to the flag, a smaller champagne line beneath
+				const bool bRemain = !World->AimMarkRemain.IsEmpty();
+				const float RemainH = 11.f * S;
+				float Rw = 0.f, Rh = 1.f, RemainW = 0.f;
+				if (bRemain)
+				{
+					GetTextSize(World->AimMarkRemain, Rw, Rh, Font, 1.f);
+					RemainW = Rh > 0.f ? Rw * RemainH / Rh : 30.f * S;
+				}
+				const float PillW = FMath::Max(FMath::Max(DistW, ElevW), RemainW) + 20.f * S;
+				const float PillH = (3.f + 16.2f + (bElev ? 13.2f : 0.f) + (bRemain ? 14.2f : 0.f) + 3.f) * S;
 				const float PillTop = bBelow ? Cy + 21.f * S : Cy - 21.f * S - PillH;
 				const float PillLeft = Cx - PillW * 0.5f;
 				// stem from the ring to the badge
@@ -731,6 +740,11 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 					else FillTriangle(Ax - Ar, Ay - Ar * 0.7f, Ax + Ar, Ay - Ar * 0.7f, Ax, Ay + Ar * 0.8f, Ec);
 					Letter(ElevNum, Left + 9.f * S, Ey, ElevH, Ec, false);
 					(void)TextW;
+				}
+				if (bRemain)
+				{
+					const float Ry = PillTop + (3.f + 16.2f + (bElev ? 13.2f : 0.f) + 1.f) * S;
+					Letter(World->AimMarkRemain, Cx, Ry, RemainH, FLinearColor(0.925f, 0.863f, 0.706f, 0.90f * PillAlpha), true);
 				}
 			}
 		}

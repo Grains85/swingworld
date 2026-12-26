@@ -531,7 +531,10 @@ export class GolfMinimap {
         const ap = this.worldToCanvas(aimTarget.x, aimTarget.z);
         ctx.lineTo(ap.px, ap.py);
         ctx.stroke();
-        ctx.strokeStyle = "rgba(250,204,21,0.75)";
+        // click -> flag: subtle translucent champagne dashes complete the layup triangle
+        ctx.strokeStyle = "rgba(230,211,163,0.62)";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 6]);
         ctx.beginPath();
         ctx.moveTo(ap.px, ap.py);
         ctx.lineTo(pinP.px, pinP.py);
@@ -566,14 +569,20 @@ export class GolfMinimap {
 
         const dAim = Math.hypot(aimTarget.x - this.state.ballX, aimTarget.z - this.state.ballZ);
         const label = dAim < 40 ? dAim.toFixed(1).replace(".", L(",", ".")) + " m" : Math.round(dAim) + " m";
+        // remaining distance from the clicked point to the flag (hidden when clicked on the flag)
+        const dLeft = Math.hypot(pinX - aimTarget.x, pinZ - aimTarget.z);
+        const remain = dLeft < 0.5 ? "" : (dLeft < 40 ? dLeft.toFixed(1).replace(".", L(",", ".")) : String(Math.round(dLeft))) + " m " + L("kvar", "to pin");
         ctx.save();
         ctx.font = "600 19px 'Segoe UI', system-ui, sans-serif";
         const tw = ctx.measureText(label).width;
-        const bw = tw + 18;
-        const bh = 28;
+        ctx.font = "600 14px 'Segoe UI', system-ui, sans-serif";
+        const rw = remain ? ctx.measureText(remain).width : 0;
+        ctx.font = "600 19px 'Segoe UI', system-ui, sans-serif";
+        const bw = Math.max(tw, rw) + 18;
+        const bh = remain ? 46 : 28;
         // beside the marker, on the side away from the map edge and from the flag
         let lx = ap.px + 24;
-        if (lx + bw > w - 6 || (pinP.px > ap.px && pinP.px < lx + bw && Math.abs(pinP.py - ap.py) < 26)) lx = ap.px - 24 - bw;
+        if (lx + bw > w - 6 || (pinP.px > ap.px && pinP.px < lx + bw && Math.abs(pinP.py - ap.py) < (remain ? 36 : 26))) lx = ap.px - 24 - bw;
         lx = Math.max(6, Math.min(w - 6 - bw, lx));
         let ly = ap.py - bh * 0.5;
         ly = Math.max(40, Math.min(h - 6 - bh, ly));
@@ -598,7 +607,14 @@ export class GolfMinimap {
         ctx.fillStyle = "#FAF8F2";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillText(label, lx + 9, ly + bh * 0.5 + 1);
+        if (remain) {
+          ctx.fillText(label, lx + 9, ly + 15);
+          ctx.font = "600 14px 'Segoe UI', system-ui, sans-serif";
+          ctx.fillStyle = "rgba(236,220,180,0.92)";
+          ctx.fillText(remain, lx + 9, ly + 34);
+        } else {
+          ctx.fillText(label, lx + 9, ly + bh * 0.5 + 1);
+        }
         ctx.restore();
       } else {
         const dirX = Math.sin(this.state.aimHeading);
