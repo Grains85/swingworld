@@ -57,6 +57,27 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	double ParVal = 4.0;
 	Par = O->TryGetNumberField(TEXT("par"), ParVal) ? FMath::Clamp((int32)ParVal, 3, 6) : 4;
 	bAutumn = O->GetBoolField(TEXT("autumn"));
+	Arch = FHqArch();
+	const TSharedPtr<FJsonObject>* ArchObj = nullptr;
+	if (O->TryGetObjectField(TEXT("arch"), ArchObj) && ArchObj && (*ArchObj).IsValid())
+	{
+		(*ArchObj)->TryGetStringField(TEXT("zone"), Arch.Zone);
+		(*ArchObj)->TryGetStringField(TEXT("elevationStory"), Arch.ElevationStory);
+		double V = 0.0;
+		if ((*ArchObj)->TryGetNumberField(TEXT("openness"), V)) Arch.Openness = FMath::Clamp((float)V, 0.f, 1.f);
+		if ((*ArchObj)->TryGetNumberField(TEXT("rockOutcropDensity"), V)) Arch.RockOutcropDensity = FMath::Clamp((float)V, 0.f, 1.f);
+		if ((*ArchObj)->TryGetNumberField(TEXT("fescueProminence"), V)) Arch.FescueProminence = FMath::Clamp((float)V, 0.f, 1.f);
+		(*ArchObj)->TryGetStringField(TEXT("bunkerStyle"), Arch.BunkerStyle);
+		(*ArchObj)->TryGetStringField(TEXT("waterShoreline"), Arch.WaterShoreline);
+		(*ArchObj)->TryGetStringField(TEXT("clubhouseSide"), Arch.ClubhouseSide);
+		if ((*ArchObj)->TryGetNumberField(TEXT("mountainBackdrop"), V)) Arch.MountainBackdrop = FMath::Clamp((float)V, 0.f, 1.f);
+		if ((*ArchObj)->TryGetNumberField(TEXT("autumnAccent"), V)) Arch.AutumnAccent = FMath::Clamp((float)V, 0.f, 1.f);
+		const TArray<TSharedPtr<FJsonValue>>* Feats = nullptr;
+		if ((*ArchObj)->TryGetArrayField(TEXT("signatureFeatures"), Feats) && Feats)
+		{
+			for (const TSharedPtr<FJsonValue>& FV : *Feats) if (FV.IsValid()) Arch.SignatureFeatures.Add(FV->AsString());
+		}
+	}
 	Sun = Vec(O, TEXT("sun"));
 	Tee = Vec(O, TEXT("tee"));
 	Pin = Vec(O, TEXT("pin"));

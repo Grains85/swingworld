@@ -182,7 +182,7 @@ float wSandInnerWall = (1.0 - smoothstep(0.88, 0.98, bunker)) * (1.0 - (1.0 - sm
 float wLip = (1.0 - smoothstep(1.00, 1.18, bunker)) * (1.0 - wSand);
 float wWood = smoothstep(0.32, 0.92, shade + wander * 0.55) * (1.0 - wSemi) * (1.0 - wFringe) * (1.0 - wTee);
 float edgeWarp = sin(xz.x * 0.19 + xz.y * 0.14) * 3.1 + cos(xz.x * 0.43 - xz.y * 0.37) * 1.55 + wander * 5.4;
-float wStraw = smoothstep(1.6, 9.2, fairway + edgeWarp) * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi * 0.78) * lerp(0.48, 0.92, Autumn);
+float wStraw = smoothstep(1.25, 6.8, fairway + edgeWarp * 0.52) * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi * 0.84) * lerp(0.24, 1.0, FescueAmt);
 float wHeather = smoothstep(0.18, 0.65, sin(xz.x * 0.27 - xz.y * 0.21 + wander * 2.4) * cos(xz.x * 0.33 + xz.y * 0.29)) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wWood);
 float wMud = 1.0 - smoothstep(0.96, 1.14, water + wander * 0.06);
 float cartPath = sb.b;
@@ -216,7 +216,7 @@ float rake = 0.92 + 0.08 * sin(dot(xz, along * 0.7 + across * 0.7) * 13.0 + wand
 float3 turfTex = fw * 0.45 + fwMicro * 0.35 + fwBlade * 0.20;
 float3 roughTex = rg * 0.65 + rgMicro * 0.35;
 float3 cRough = lerp(float3(0.024, 0.082, 0.013), float3(0.032, 0.072, 0.014), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.92);
-float3 cStraw = lerp(float3(0.056, 0.118, 0.019), float3(0.195, 0.122, 0.038), Autumn) * lerp(float3(1, 1, 1), fs, 0.95);
+float3 cStraw = lerp(float3(0.072, 0.132, 0.024), float3(0.295, 0.222, 0.092), Autumn) * lerp(float3(1, 1, 1), fs, 0.90);
 float3 cHeather = lerp(float3(0.068, 0.116, 0.026), float3(0.148, 0.082, 0.044), Autumn) * lerp(float3(1, 1, 1), fs, 0.92);
 float3 cSemi = lerp(float3(0.030, 0.102, 0.016), float3(0.038, 0.088, 0.017), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.78);
 // Subtle natural hue shift between mowing directions
@@ -227,10 +227,10 @@ float3 cGreen = lerp(float3(0.048, 0.158, 0.023), float3(0.054, 0.138, 0.024), A
 // Deep earthy pine-needle & warm russet/chestnut fallen-leaf forest floor under trees & shrubs
 float3 cWood = lerp(fo * float3(0.32, 0.52, 0.22), fo * float3(0.76, 0.44, 0.20), Autumn);
 // Warm Nordic crushed-granite gravel cart path with subtle pebble grain
-float3 cPath = float3(0.40, 0.36, 0.30) * lerp(float3(1, 1, 1), sd * 0.55 + sdFine * 0.45, 0.75) * lerp(0.92, 1.08, fine);
+float3 cPath = float3(0.27, 0.26, 0.25) * lerp(float3(1, 1, 1), sd * 0.55 + sdFine * 0.45, 0.65) * lerp(0.94, 1.06, fine);
 float3 cPathEdge = float3(0.11, 0.085, 0.052) * lerp(float3(1, 1, 1), roughTex, 0.65);
-float3 cSand = float3(0.58, 0.49, 0.33) * lerp(float3(1, 1, 1), sd * 0.65 + sdFine * 0.35, 0.88) * rake;
-float3 cSandWall = float3(0.24, 0.18, 0.10) * lerp(float3(1, 1, 1), sd, 0.75);
+float3 cSand = float3(0.79, 0.73, 0.59) * lerp(float3(1, 1, 1), sd * 0.60 + sdFine * 0.40, 0.78) * rake;
+float3 cSandWall = float3(0.36, 0.30, 0.20) * lerp(float3(1, 1, 1), sd, 0.70);
 float3 c = lerp(cRough, cStraw, wStraw);
 c = lerp(c, cHeather, wHeather * 0.48);
 c = lerp(c, cWood, wWood);
@@ -242,7 +242,7 @@ c = lerp(c, cGreen, wGreen);
 c *= 1.0 + clamp(wander, -0.45, 0.45) * lerp(0.42, 0.18, max(max(wFair, wGreen), wTee));
 c *= lerp(1.0, 0.78, smoothstep(0.25, 0.85, shade) * (1.0 - wFair * 0.6));
 c = lerp(c, float3(0.036, 0.030, 0.019), wMud * 0.88);
-c = lerp(c, cSemi * 0.38, wLip);
+c = lerp(c, cSemi * 0.48, wLip);
 c = lerp(c, cPathEdge, wPathEdge * 0.65);
 c = lerp(c, cPath, wPath);
 c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.84), wSand);
@@ -320,6 +320,7 @@ def ground(tex):
         "Autumn": (value("Autumn", 1.0, 100), ""),
         "Fringe": (value("Fringe", 0.2, 170), ""),
         "Heading": (value("Heading", 0.0, 240), ""),
+        "FescueAmt": (value("FescueAmt", 0.68, 300), ""),
         "Forest": (picture("T_forest_albedo", 0), ""),
     }
     colours = {n: (picture("T_%s_albedo" % n.lower(), 100 + 90 * i), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Sand"])}
@@ -512,7 +513,7 @@ for (int i = 0; i < 6; i++)
     float a = 0.8 + i * 2.15;
     float k = 0.42 * pow(1.78, i);
     float2 d = float2(cos(a), sin(a));
-    float amp = (i < 2) ? 0.028 : 0.016;
+    float amp = (i < 2) ? 0.0085 : 0.0045;
     n.xy += d * cos(dot(p, d) * k + Time * sqrt(9.8 * k) * 0.65) * amp;
 }
 return normalize(n);
@@ -521,9 +522,9 @@ return normalize(n);
 WATER_COLOR = """
 float ndv = saturate(dot(NormalWS, ViewWS));
 float fresnel = pow(1.0 - ndv, 3.2);
-float3 deep = float3(0.008, 0.030, 0.044);
-float3 skyTint = float3(0.11, 0.23, 0.34);
-return lerp(deep, skyTint, fresnel * 0.78);
+float3 deep = float3(0.005, 0.018, 0.026);
+float3 skyTint = float3(0.20, 0.32, 0.44);
+return lerp(deep, skyTint, fresnel * 0.86);
 """
 
 
@@ -538,9 +539,9 @@ def water():
         "ViewWS": (node(m, unreal.MaterialExpressionCameraVectorWS, -900, -100), ""),
     }, 3, -180)
     plug(col, P.MP_BASE_COLOR)
-    number(m, 0.08, P.MP_METALLIC, -40)
-    number(m, 0.025, P.MP_ROUGHNESS, 20)
-    number(m, 0.90, P.MP_SPECULAR, 80)
+    number(m, 0.14, P.MP_METALLIC, -40)
+    number(m, 0.035, P.MP_ROUGHNESS, 20)
+    number(m, 0.96, P.MP_SPECULAR, 80)
     plug(n_wave, P.MP_NORMAL)
     return done(m)
 
@@ -658,6 +659,28 @@ return float3(0.085, 0.056, 0.036) * lum;
     number(slate, 0.36, P.MP_SPECULAR, 100)
     done(slate)
 
+    # Architectural reflective dark glass with subtle warm interior glow for Nordic Clubhouse Lodge
+    glass = material("M_Glass")
+    plug(node(glass, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.045, 0.065, 0.085, 1.0)), P.MP_BASE_COLOR)
+    plug(node(glass, unreal.MaterialExpressionConstant3Vector, -400, 180, constant=unreal.LinearColor(0.095, 0.062, 0.024, 1.0)), P.MP_EMISSIVE_COLOR)
+    number(glass, 0.28, P.MP_METALLIC, 0)
+    number(glass, 0.06, P.MP_ROUGHNESS, 60)
+    number(glass, 0.95, P.MP_SPECULAR, 120)
+    done(glass)
+
+    # Distant misty blue-grey mountain range silhouettes (soft aerial perspective)
+    mtn = material("M_DistantMountain")
+    m_uv = node(mtn, unreal.MaterialExpressionTextureCoordinate, -900, -120)
+    m_col = code(mtn, """
+float h = saturate(Uv.y);
+float3 hazeBase = float3(0.46, 0.52, 0.58);
+float3 peakBlue = float3(0.26, 0.33, 0.42);
+return lerp(hazeBase, peakBlue, pow(h, 0.85));
+""", {"Uv": (m_uv, "")}, 3, -120)
+    plug(m_col, P.MP_BASE_COLOR)
+    number(mtn, 0.96, P.MP_ROUGHNESS, 60)
+    number(mtn, 0.04, P.MP_SPECULAR, 120)
+    done(mtn)
     # Craggy Nordic mossy granite rock material (multi-scale triplanar mineral grain + micro-normal + moss/lichen)
     rock = material("M_Rock", tangent_space_normal=False)
     wp = node(rock, unreal.MaterialExpressionWorldPosition, -1100, -240)
@@ -674,7 +697,9 @@ float3 detB = Texture2DSample(Det, DetSampler, uvB).rgb;
 float lumA = dot(detA, float3(0.33, 0.34, 0.33));
 float lumB = dot(detB, float3(0.33, 0.34, 0.33));
 // Nordic granite mineral variation (charcoal-grey + warm feldspar flecks)
-float3 baseRock = lerp(float3(0.11, 0.11, 0.115), float3(0.28, 0.25, 0.22), clamp(lumA * 1.6, 0.0, 1.0));
+float strata = 0.5 + 0.5 * sin(Wp.z * 0.045 + lumA * 4.2 + sin(Wp.x * 0.012) * 1.8);
+float3 baseRock = lerp(float3(0.12, 0.11, 0.105), float3(0.36, 0.32, 0.27), clamp(lumA * 1.35 + strata * 0.32, 0.0, 1.0));
+baseRock *= lerp(0.76, 1.12, saturate(Wn.z * 0.6 + 0.4));
 baseRock *= lerp(0.72, 1.32, clamp(lumB * 1.5, 0.0, 1.0));
 // subtle crevice darkening on steeper/underhang faces
 baseRock *= lerp(0.58, 1.06, saturate(Wn.z * 0.65 + 0.45));
@@ -706,8 +731,8 @@ return normalize(Wn + float3(t.x, t.y, (t.x - t.y) * 0.35));
     r_col = code(reed, """
 float v = saturate(Uv.y);
 float patchVar = 0.85 + 0.30 * sin(Wp.x * 0.015 + Wp.y * 0.019);
-float3 root = float3(0.045, 0.078, 0.020);
-float3 tip = float3(0.24, 0.19, 0.068);
+float3 root = float3(0.085, 0.115, 0.032);
+float3 tip = float3(0.40, 0.32, 0.115);
 return lerp(root, tip, pow(v, 0.85)) * patchVar;
 """, {"Uv": (r_uv, ""), "Wp": (r_wp, "")}, 3, -150)
     plug(r_col, P.MP_BASE_COLOR)

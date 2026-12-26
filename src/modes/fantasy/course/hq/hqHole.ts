@@ -1,6 +1,7 @@
 import { DataUtils } from "three";
 import type { CourseField } from "../courseTerrain";
 import type { GroundMetrics, RealisticGroundData } from "../realistic/groundData";
+import { inferHoleArchitecture, type HoleArchitectureSpec } from "../courseArchitecture";
 import { planTrees, type TreeKind } from "../treePlan";
 
 // ============================================================================
@@ -71,6 +72,7 @@ export type HqHoleHead = {
   hole: number;
   par: number;
   autumn: boolean;
+  arch: HoleArchitectureSpec;
   timeOfDay: string;
   sun: [number, number, number];
   rect: { minX: number; minZ: number; width: number; depth: number };
@@ -153,8 +155,8 @@ function surfaceMaps(field: CourseField, o: HqHoleOptions): { res: number; a: Ui
       }
       pts.push([px, pz]);
     }
-    const halfW = 1.25;
-    const feather = 0.65;
+    const halfW = 1.02;
+    const feather = 0.42;
     const rMax = halfW + feather;
     for (let sIdx = 0; sIdx < pts.length - 1; sIdx++) {
       const [ax, az] = pts[sIdx];
@@ -279,7 +281,9 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
           13.0 * Math.sin((x * 0.8 - z * 0.6) * 0.0095 + hSeed * 1.9) +
           5.5 * Math.cos((x + z) * 0.019 - hSeed);
         // Sweeping 65-125m Nordic forested ridge rising unmistakably behind the green & flanks (visible even on 550m par-5s!)
-        const crest = (32.0 + 48.0 * behindGreen) * flankBias + d * 0.135;
+        const archOpen = field.hole.arch?.openness ?? 0.5;
+        const ridgeScale = 1.15 - archOpen * 0.55;
+        const crest = ((32.0 + 48.0 * behindGreen) * flankBias + d * 0.135) * ridgeScale;
         far = Math.max(field.waterLevel + 2.5, y0 + crest + ridgeWave);
       } else {
         const hills = 5 * Math.sin(x * 0.011 + 1.3) * Math.cos(z * 0.009) + 3 * Math.sin((x + z) * 0.021);
@@ -296,6 +300,7 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
 /** Everything HQ needs to draw a hole. `key` names the hole and how it is dressed. */
 export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): ArrayBuffer {
   const { hole, bounds, theme } = field;
+  const arch = inferHoleArchitecture(hole, theme);
   const width = bounds.maxX - bounds.minX;
   const depth = bounds.maxZ - bounds.minZ;
   const nx = Math.ceil(width) + 1;
@@ -383,6 +388,19 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
       const z = tz - cosH * fwd + sinH * lat;
       placeDecoCluster(x, z, 3 + Math.floor(rnd() * 3), 3.2, 2.2);
     }
+    // 2b) Lakeside golden/crimson autumn bush clusters hugging water banks
+    for (const wh of hole.waterHazards) {
+      const bankClusters = arch.zone === "mirror-lake" ? 14 : 8;
+      for (let k = 0; k < bankClusters; k++) {
+        const ang = (k / bankClusters) * Math.PI * 2 + rnd() * 0.4;
+        const rot = wh.rot ?? 0;
+        const lx = Math.cos(ang) * (wh.rx * (1.12 + rnd() * 0.25));
+        const lz = Math.sin(ang) * (wh.rz * (1.12 + rnd() * 0.25));
+        const bx = wh.x + lx * Math.cos(rot) - lz * Math.sin(rot);
+        const bz = wh.z + lx * Math.sin(rot) + lz * Math.cos(rot);
+        placeDecoCluster(bx, bz, 2 + Math.floor(rnd() * 3), 2.6, 2.4);
+      }
+    }
     // 3) Midground rough bush clusters along the hole
     for (let k = 0; k < 26; k++) {
       const fwd = 70 + rnd() * Math.min(hole.distanceM * 0.78, 280);
@@ -395,7 +413,8 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   }
 
   const mix = plan.profile.mix.filter((k) => scanned(k.kind));
-  const outerCount = theme === "autumn-ridge" ? 4200 : OUTER_PLANTS;
+  const outerScale = Math.max(0.24, Math.min(1.05, 1.18 - arch.openness * 1.02));
+  const outerCount = theme === "autumn-ridge" ? Math.round(3800 * outerScale) : OUTER_PLANTS;
   for (let i = 0; i < outerCount; i++) {
     const ring = Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));
     const at = Math.floor(rnd() * land.around);
@@ -457,6 +476,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     hole: hole.holeNumber,
     par: hole.par,
     autumn: o.autumn,
+    arch,
     timeOfDay: o.timeOfDay,
     sun: [o.sun.x, o.sun.y, o.sun.z],
     rect: { minX: bounds.minX, minZ: bounds.minZ, width, depth },

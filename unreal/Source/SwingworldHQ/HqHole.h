@@ -10,6 +10,22 @@ struct FHqTeeMarker
 	float Ahead = 0.f;
 };
 
+struct FHqArch
+{
+	FString Zone = TEXT("resort-parkland");
+	FString ElevationStory = TEXT("rolling-crest");
+	float Openness = 0.5f;
+	float RockOutcropDensity = 0.25f;
+	float FescueProminence = 0.65f;
+	FString BunkerStyle = TEXT("sculpted-white");
+	FString WaterShoreline = TEXT("reed-stakes");
+	TArray<FString> SignatureFeatures;
+	FString ClubhouseSide;
+	float MountainBackdrop = 0.7f;
+	float AutumnAccent = 0.8f;
+
+	bool HasFeature(const TCHAR* Name) const { return SignatureFeatures.Contains(FString(Name)); }
+};
 /** A hole as Swingworld sends it (src/modes/fantasy/course/hq/hqHole.ts). Metres, in the game's axes. */
 struct FHqHole
 {
@@ -18,6 +34,7 @@ struct FHqHole
 	int32 Number = 1;
 	int32 Par = 4;
 	bool bAutumn = false;
+	FHqArch Arch;
 	FVector3f Sun = FVector3f(0.4f, 0.6f, 0.4f);
 	float MinX = 0.f, MinZ = 0.f, Width = 1.f, Depth = 1.f;
 	int32 Nx = 0, Nz = 0;

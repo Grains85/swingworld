@@ -120,7 +120,7 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
       { kind: "birch", share: 0.20, height: [24, 32] },
     ],
     young: 0.24,
-    cover: 1.38,
+    cover: 0.95,
     closed: false,
     veterans: {
       mix: [
@@ -594,7 +594,8 @@ function makePlan(field: CourseField): TreePlan {
   }
 
   // ---- the wood ----
-  const budgetM2 = profile.cover * plan.roughM2;
+  const openFactor = hole.arch ? Math.max(0.55, Math.min(1.10, 1.36 - hole.arch.openness * 0.82)) : 1.0;
+  const budgetM2 = profile.cover * openFactor * plan.roughM2;
   const cosH = Math.cos(field.teeHeading);
   const sinH = Math.sin(field.teeHeading);
   const tryStand = (x: number, z: number, minTeeDist: number, gate: boolean, young = false): boolean => {
@@ -618,7 +619,8 @@ function makePlan(field: CourseField): TreePlan {
       for (const sideSign of [-1, 1]) {
         for (let attempt = 0; attempt < 24; attempt++) {
           const fwd = 11 + rnd() * 24;
-          const lat = sideSign * (hole.fairwayWidth * 0.5 + 5.5 + rnd() * 14);
+          const openWiden = hole.arch && hole.arch.openness >= 0.65 ? 11.0 : 0.0;
+          const lat = sideSign * (hole.fairwayWidth * 0.5 + 5.5 + openWiden + rnd() * 14);
           const x = teeX + sinH * fwd + cosH * lat;
           const z = teeZ - cosH * fwd + sinH * lat;
           const room = roomAt(x, z, 11, false);

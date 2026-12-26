@@ -54,8 +54,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -575.5
       ]
     ],
-    "teeElevation": 10.3,
-    "greenElevation": 6.6,
+    "teeElevation": 12.5,
+    "greenElevation": 5.8,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "terrainLayout": "ridge-drop",
@@ -154,7 +154,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 12
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.56,
+      "rockOutcropDensity": 0.3,
+      "fescueProminence": 0.62,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "reed-stakes",
+      "signatureFeatures": [
+        "stone-wall-tee",
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.78,
+      "autumnAccent": 0.85
+    }
   },
   {
     "holeNumber": 2,
@@ -192,8 +207,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -438.9
       ]
     ],
-    "teeElevation": 8.4,
-    "greenElevation": 2.8,
+    "teeElevation": 9.8,
+    "greenElevation": 3,
     "hillAmplitude": 13.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -242,8 +257,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       }
     ],
     "features": [],
-    "terrainLayout": "valley",
-    "foliageLayout": "asymmetric-left"
+    "terrainLayout": "open-meadow",
+    "foliageLayout": "open-meadow",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "valley-bowl",
+      "openness": 0.76,
+      "rockOutcropDensity": 0.15,
+      "fescueProminence": 0.92,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.72
+    }
   },
   {
     "holeNumber": 3,
@@ -277,7 +306,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -368
       ]
     ],
-    "teeElevation": 5.1,
+    "teeElevation": 5.4,
     "greenElevation": 2.8,
     "hillAmplitude": 9.7,
     "waterLevel": -0.8,
@@ -335,8 +364,23 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       }
     ],
     "features": [],
-    "terrainLayout": "rolling-hills",
-    "foliageLayout": "clustered-parkland"
+    "terrainLayout": "valley",
+    "foliageLayout": "clustered-parkland",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "lakeside-level",
+      "openness": 0.54,
+      "rockOutcropDensity": 0.28,
+      "fescueProminence": 0.58,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "reed-stakes",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.72,
+      "autumnAccent": 0.9
+    }
   },
   {
     "holeNumber": 4,
@@ -370,8 +414,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -219.2
       ]
     ],
-    "teeElevation": 10.1,
-    "greenElevation": 2.8,
+    "teeElevation": 12.2,
+    "greenElevation": 3.2,
     "hillAmplitude": 11,
     "waterLevel": -0.8,
     "bunkers": [
@@ -420,7 +464,23 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     ],
     "features": [],
     "terrainLayout": "ridge-drop",
-    "foliageLayout": "asymmetric-right"
+    "foliageLayout": "asymmetric-right",
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "terraced-step",
+      "openness": 0.44,
+      "rockOutcropDensity": 0.48,
+      "fescueProminence": 0.52,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "terraced-tees",
+        "stone-wall-tee",
+        "granite-outcrops"
+      ],
+      "mountainBackdrop": 0.74,
+      "autumnAccent": 0.88
+    }
   },
   {
     "holeNumber": 5,
@@ -458,8 +518,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -455.2
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 2.8,
+    "teeElevation": 8.6,
+    "greenElevation": 3.6,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -514,8 +574,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       }
     ],
     "features": [],
-    "terrainLayout": "valley",
-    "foliageLayout": "asymmetric-right"
+    "terrainLayout": "open-meadow",
+    "foliageLayout": "open-meadow",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "rolling-crest",
+      "openness": 0.82,
+      "rockOutcropDensity": 0.12,
+      "fescueProminence": 0.96,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.68
+    }
   },
   {
     "holeNumber": 6,
@@ -553,8 +627,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -464.5
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 6.6,
+    "teeElevation": 13.8,
+    "greenElevation": 4.5,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -608,8 +682,23 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       }
     ],
     "features": [],
-    "terrainLayout": "rolling-hills",
-    "foliageLayout": "asymmetric-left"
+    "terrainLayout": "valley",
+    "foliageLayout": "asymmetric-left",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "valley-bowl",
+      "openness": 0.34,
+      "rockOutcropDensity": 0.96,
+      "fescueProminence": 0.8,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.88,
+      "autumnAccent": 0.84
+    }
   },
   {
     "holeNumber": 7,
@@ -643,7 +732,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -226.5
       ]
     ],
-    "teeElevation": 10.2,
+    "teeElevation": 16.2,
     "greenElevation": 2.8,
     "hillAmplitude": 13.4,
     "waterLevel": -0.8,
@@ -689,7 +778,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     ],
     "features": [],
     "terrainLayout": "ridge-drop",
-    "foliageLayout": "clustered-parkland"
+    "foliageLayout": "clustered-parkland",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.88,
+      "fescueProminence": 0.66,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "terraced-tees"
+      ],
+      "mountainBackdrop": 0.9,
+      "autumnAccent": 0.86
+    }
   },
   {
     "holeNumber": 8,
@@ -715,11 +819,11 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        52,
+        -52,
         -196.4
       ],
       [
-        28,
+        -28,
         -331.7
       ],
       [
@@ -727,27 +831,27 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -436.5
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 2.8,
+    "teeElevation": 3.2,
+    "greenElevation": 10.6,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
       {
-        "x": 58.4,
+        "x": -58.4,
         "z": -255.9,
         "rx": 9.5,
         "rz": 6.8,
         "rot": 0.4
       },
       {
-        "x": -10.8,
+        "x": 10.8,
         "z": -420.8,
         "rx": 8.5,
         "rz": 6.2,
         "rot": 1
       },
       {
-        "x": 15.7,
+        "x": -15.7,
         "z": -430.2,
         "rx": 8,
         "rz": 5.8,
@@ -757,13 +861,13 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     "waterHazards": [],
     "mounds": [
       {
-        "x": 55.2,
+        "x": -55.2,
         "z": -96.2,
         "radius": 38,
         "height": 4.5
       },
       {
-        "x": -16.6,
+        "x": 16.6,
         "z": -243.3,
         "radius": 27,
         "height": 3.2
@@ -771,7 +875,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     ],
     "features": [],
     "terrainLayout": "valley",
-    "foliageLayout": "asymmetric-left"
+    "foliageLayout": "asymmetric-right",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.36,
+      "rockOutcropDensity": 0.84,
+      "fescueProminence": 0.64,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "stone-wall-tee"
+      ],
+      "mountainBackdrop": 0.82,
+      "autumnAccent": 0.88
+    }
   },
   {
     "holeNumber": 9,
@@ -805,8 +924,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -509
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 6.6,
+    "teeElevation": 4.8,
+    "greenElevation": 7.4,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -864,8 +983,24 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       }
     ],
     "features": [],
-    "terrainLayout": "rolling-hills",
-    "foliageLayout": "asymmetric-right"
+    "terrainLayout": "open-meadow",
+    "foliageLayout": "asymmetric-right",
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "rolling-crest",
+      "openness": 0.68,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.84,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "reed-stakes",
+      "signatureFeatures": [
+        "clubhouse-lodge",
+        "peninsula-water"
+      ],
+      "clubhouseSide": "left",
+      "mountainBackdrop": 0.94,
+      "autumnAccent": 0.78
+    }
   },
   {
     "holeNumber": 10,
@@ -903,7 +1038,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -394.4
       ]
     ],
-    "teeElevation": 11.8,
+    "teeElevation": 13,
     "greenElevation": 2.8,
     "hillAmplitude": 14.6,
     "waterLevel": -0.8,
@@ -970,7 +1105,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     ],
     "features": [],
     "terrainLayout": "ridge-drop",
-    "foliageLayout": "asymmetric-left"
+    "foliageLayout": "asymmetric-left",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.52,
+      "rockOutcropDensity": 0.32,
+      "fescueProminence": 0.62,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "reed-stakes",
+      "signatureFeatures": [
+        "twin-ponds",
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.8,
+      "autumnAccent": 0.92
+    }
   },
   {
     "holeNumber": 11,
@@ -1004,8 +1154,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -191.1
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.8,
+    "teeElevation": 3.2,
+    "greenElevation": 7.2,
     "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1056,8 +1206,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       }
     ],
     "features": [],
-    "terrainLayout": "valley",
-    "foliageLayout": "clustered-parkland"
+    "terrainLayout": "open-meadow",
+    "foliageLayout": "open-meadow",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.78,
+      "rockOutcropDensity": 0.18,
+      "fescueProminence": 0.9,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "reed-stakes",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.72
+    }
   },
   {
     "holeNumber": 12,
@@ -1095,8 +1259,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -490.2
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 2.8,
+    "teeElevation": 12.6,
+    "greenElevation": 3.4,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1152,8 +1316,23 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       }
     ],
     "features": [],
-    "terrainLayout": "rolling-hills",
-    "foliageLayout": "asymmetric-right"
+    "terrainLayout": "ridge-drop",
+    "foliageLayout": "asymmetric-right",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "terraced-step",
+      "openness": 0.38,
+      "rockOutcropDensity": 0.94,
+      "fescueProminence": 0.74,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "terraced-tees"
+      ],
+      "mountainBackdrop": 0.86,
+      "autumnAccent": 0.88
+    }
   },
   {
     "holeNumber": 13,
@@ -1191,8 +1370,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -436.3
       ]
     ],
-    "teeElevation": 11.1,
-    "greenElevation": 2.8,
+    "teeElevation": 14.5,
+    "greenElevation": 3,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1249,8 +1428,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       }
     ],
     "features": [],
-    "terrainLayout": "ridge-drop",
-    "foliageLayout": "asymmetric-left"
+    "terrainLayout": "open-meadow",
+    "foliageLayout": "open-meadow",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.8,
+      "rockOutcropDensity": 0.22,
+      "fescueProminence": 0.94,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "reed-stakes",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.7
+    }
   },
   {
     "holeNumber": 14,
@@ -1288,8 +1481,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -386.5
       ]
     ],
-    "teeElevation": 8.6,
-    "greenElevation": 4.3,
+    "teeElevation": 9.8,
+    "greenElevation": 5.2,
     "hillAmplitude": 11.7,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1339,7 +1532,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     ],
     "features": [],
     "terrainLayout": "valley",
-    "foliageLayout": "asymmetric-right"
+    "foliageLayout": "asymmetric-left",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.86,
+      "fescueProminence": 0.68,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "stone-wall-tee"
+      ],
+      "mountainBackdrop": 0.84,
+      "autumnAccent": 0.9
+    }
   },
   {
     "holeNumber": 15,
@@ -1365,7 +1573,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        73.5,
+        -73.5,
         -364.7
       ],
       [
@@ -1373,34 +1581,34 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -534.1
       ]
     ],
-    "teeElevation": 4.3,
-    "greenElevation": 5.6,
+    "teeElevation": 5.2,
+    "greenElevation": 3.2,
     "hillAmplitude": 12.3,
     "waterLevel": -0.8,
     "bunkers": [
       {
-        "x": 5.7,
+        "x": -5.7,
         "z": -513.1,
         "rx": 10.5,
         "rz": 8.6,
         "rot": -0.64
       },
       {
-        "x": 69.7,
+        "x": -69.7,
         "z": -280.2,
         "rx": 10.5,
         "rz": 8.8,
         "rot": -1.36
       },
       {
-        "x": 61.8,
+        "x": -61.8,
         "z": -240.6,
         "rx": 10.5,
         "rz": 10,
         "rot": 1.53
       },
       {
-        "x": -9.1,
+        "x": 9.1,
         "z": -520.5,
         "rx": 8.5,
         "rz": 6,
@@ -1409,7 +1617,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     ],
     "waterHazards": [
       {
-        "x": 29.9,
+        "x": -29.9,
         "z": -67,
         "rx": 45,
         "rz": 38.4,
@@ -1419,21 +1627,36 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     ],
     "mounds": [
       {
-        "x": -13.9,
+        "x": 13.9,
         "z": -207.4,
         "radius": 29,
         "height": 3.7
       },
       {
-        "x": 116.8,
+        "x": -116.8,
         "z": -340,
         "radius": 42,
         "height": 7.1
       }
     ],
     "features": [],
-    "terrainLayout": "rolling-hills",
-    "foliageLayout": "asymmetric-left"
+    "terrainLayout": "valley",
+    "foliageLayout": "asymmetric-right",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "lakeside-level",
+      "openness": 0.56,
+      "rockOutcropDensity": 0.38,
+      "fescueProminence": 0.66,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "reed-stakes",
+      "signatureFeatures": [
+        "peninsula-water",
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.82,
+      "autumnAccent": 0.94
+    }
   },
   {
     "holeNumber": 16,
@@ -1467,7 +1690,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -235.9
       ]
     ],
-    "teeElevation": 6,
+    "teeElevation": 9.4,
     "greenElevation": 4.5,
     "hillAmplitude": 13.4,
     "waterLevel": -0.8,
@@ -1504,7 +1727,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     ],
     "features": [],
     "terrainLayout": "ridge-drop",
-    "foliageLayout": "clustered-parkland"
+    "foliageLayout": "clustered-parkland",
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "terraced-step",
+      "openness": 0.44,
+      "rockOutcropDensity": 0.55,
+      "fescueProminence": 0.58,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "stone-wall-tee"
+      ],
+      "mountainBackdrop": 0.78,
+      "autumnAccent": 0.88
+    }
   },
   {
     "holeNumber": 17,
@@ -1538,7 +1776,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -147.1
       ]
     ],
-    "teeElevation": 8.8,
+    "teeElevation": 10.6,
     "greenElevation": 2.8,
     "hillAmplitude": 12.4,
     "waterLevel": -0.8,
@@ -1558,7 +1796,24 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rot": 1.1
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 30,
+        "z": -102,
+        "rx": 24,
+        "rz": 36,
+        "rot": 0.18,
+        "kind": "pond"
+      },
+      {
+        "x": -34,
+        "z": -128,
+        "rx": 22,
+        "rz": 26,
+        "rot": -0.22,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": -54.9,
@@ -1581,7 +1836,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     ],
     "features": [],
     "terrainLayout": "ridge-drop",
-    "foliageLayout": "asymmetric-right"
+    "foliageLayout": "asymmetric-right",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.58,
+      "rockOutcropDensity": 0.42,
+      "fescueProminence": 0.68,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "reed-stakes",
+      "signatureFeatures": [
+        "peninsula-water",
+        "twin-ponds"
+      ],
+      "mountainBackdrop": 0.86,
+      "autumnAccent": 0.92
+    }
   },
   {
     "holeNumber": 18,
@@ -1615,8 +1885,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         -341.1
       ]
     ],
-    "teeElevation": 10.1,
-    "greenElevation": 7.4,
+    "teeElevation": 8.8,
+    "greenElevation": 4.8,
     "hillAmplitude": 10.6,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1680,7 +1950,23 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       }
     ],
     "features": [],
-    "terrainLayout": "valley",
-    "foliageLayout": "clustered-parkland"
+    "terrainLayout": "open-meadow",
+    "foliageLayout": "clustered-parkland",
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "lakeside-level",
+      "openness": 0.66,
+      "rockOutcropDensity": 0.28,
+      "fescueProminence": 0.88,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "reed-stakes",
+      "signatureFeatures": [
+        "clubhouse-lodge",
+        "peninsula-water"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.84
+    }
   }
 ] as GolfHoleSpec[];

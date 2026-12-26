@@ -166,6 +166,8 @@ export type GolfHoleSpec = FantasyHoleMeta & {
   terrainLayout?: TerrainLayoutMode;
   /** Optional vegetation distribution style overriding the course default. */
   foliageLayout?: FoliageLayoutMode;
+  /** Data-driven hole architecture & uniqueness spec (100-course rulebook). */
+  arch?: import("./courseArchitecture").HoleArchitectureSpec;
   /** Block World courses: what kind of block landscape surrounds the hole (see blockField.ts). */
   blockBiome?: import("./blockField").BlockBiome;
   /** Block World courses: how far the tee stands above the start of the fairway, on its own tower. */

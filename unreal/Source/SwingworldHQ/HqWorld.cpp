@@ -1104,6 +1104,7 @@ void AHqWorld::BuildGround()
 		Turf->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
 		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
+		Turf->SetScalarParameterValue(TEXT("FescueAmt"), Hole.Arch.FescueProminence);
 	}
 
 	const float StepX = Hole.Width / (Hole.Nx - 1);
@@ -1940,7 +1941,7 @@ void AHqWorld::BuildCourseProps()
 	{
 		TArray<FVector2D> Stakes;
 		FRandomStream Dice(Hole.Number * 613 + 7);
-		for (int32 Attempt = 0; Attempt < 1600 && Stakes.Num() < 16; Attempt++)
+		for (int32 Attempt = 0; Attempt < 3200 && Stakes.Num() < 28; Attempt++)
 		{
 			const float U = Dice.FRandRange(0.05f, 0.95f);
 			const float V = Dice.FRandRange(0.05f, 0.95f);
@@ -1948,11 +1949,11 @@ void AHqWorld::BuildCourseProps()
 			const float Z = Hole.MinZ + V * Hole.Depth;
 			float Fw, Gr, Bk, Te, Wa;
 			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-			if (Wa < 1.03f || Wa > 1.11f || Fw < 1.2f || Te < 3.5f || Gr < 1.25f) continue;
+			if (Wa < 1.03f || Wa > 1.13f || Fw < 0.9f || Te < 3.5f || Gr < 1.20f) continue;
 			bool bClose = false;
 			for (const FVector2D& Prev : Stakes)
 			{
-				if (FVector2D::DistSquared(Prev, FVector2D(X, Z)) < 13.f * 13.f) { bClose = true; break; }
+				if (FVector2D::DistSquared(Prev, FVector2D(X, Z)) < 10.5f * 10.5f) { bClose = true; break; }
 			}
 			if (bClose) continue;
 			Stakes.Add(FVector2D(X, Z));
@@ -2001,9 +2002,9 @@ void AHqWorld::BuildCourseProps()
 	}
 
 	// =========================================================================
-	// 6. NORDIC SPLIT-RAIL TIMBER FENCE (along rough/woodland boundary)
+	// 6. NORDIC SPLIT-RAIL TIMBER FENCE (selective parkland landmark)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0)
+	if (Hole.SurfaceRes > 0 && Hole.Arch.Zone == TEXT("resort-parkland") && (Hole.Number % 3 == 1))
 	{
 		TArray<FVector> Posts;
 		for (int32 K = 0; K < 9; K++)
@@ -2044,9 +2045,9 @@ void AHqWorld::BuildCourseProps()
 	}
 
 	// =========================================================================
-	// 7. WOODEN GOLF HALFWAY SHELTER / PAVILION (tucked naturally along tree-line clearing)
+	// 7. WOODEN GOLF HALFWAY SHELTER / PAVILION (selective non-clubhouse landmark)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0)
+	if (Hole.SurfaceRes > 0 && !Hole.Arch.HasFeature(TEXT("clubhouse-lodge")) && (Hole.Number % 4 == 0))
 	{
 		bool bPlaced = false;
 		for (float FwdM = 78.f; FwdM <= 132.f && !bPlaced; FwdM += 9.f)
@@ -2107,7 +2108,7 @@ void AHqWorld::BuildCourseProps()
 		TArray<int32> RT;
 		FRandomStream ReedDice(Hole.Number * 733 + 29);
 		int32 Clumps = 0;
-		for (int32 Attempt = 0; Attempt < 2400 && Clumps < 52; Attempt++)
+		for (int32 Attempt = 0; Attempt < 14000 && Clumps < 360; Attempt++)
 		{
 			const float U = ReedDice.FRandRange(0.05f, 0.95f);
 			const float V = ReedDice.FRandRange(0.05f, 0.95f);
@@ -2115,7 +2116,7 @@ void AHqWorld::BuildCourseProps()
 			const float Z = Hole.MinZ + V * Hole.Depth;
 			float Fw, Gr, Bk, Te, Wa;
 			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-			if (Wa < 0.90f || Wa > 1.05f || Fw < 1.8f || Te < 3.5f || Gr < 1.25f) continue;
+			if (Wa < 0.91f || Wa > 1.065f || Fw < 1.1f || Te < 3.5f || Gr < 1.18f) continue;
 			const float Y = FMath::Max(Hole.WaterLevel - 0.12f, Hole.HeightAt(X, Z));
 			const FVector CenterU = Hq::ToUnreal(X, Y, Z);
 			// 12 slender curved reed blades per clump
@@ -2197,6 +2198,245 @@ void AHqWorld::BuildCourseProps()
 		const TArray<FProcMeshTangent> EmptyTan;
 		Leaves->CreateMeshSection_LinearColor(0, LV, LT, LN, LUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
 		if (UMaterialInterface* LM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_FallingLeaf.M_FallingLeaf"))) Leaves->SetMaterial(0, LM);
+	}
+	// =========================================================================
+	// 9. DISTANT LAYERED MISTY BLUE-GREY MOUNTAIN SILHOUETTES (100-Course Rulebook)
+	// =========================================================================
+	if (Hole.Arch.MountainBackdrop > 0.15f)
+	{
+		UProceduralMeshComponent* Mtns = NewObject<UProceduralMeshComponent>(this);
+		Mtns->SetupAttachment(RootComponent);
+		Mtns->SetMobility(EComponentMobility::Static);
+		Mtns->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Mtns->SetCastShadow(false);
+		Mtns->bUseAsyncCooking = true;
+		Mtns->RegisterComponent();
+		HoleParts.Add(Mtns);
+
+		const float CenterX = Hole.MinX + Hole.Width * 0.5f;
+		const float CenterZ = Hole.MinZ + Hole.Depth * 0.5f;
+		const float BaseY = FMath::Max(Hole.WaterLevel - 8.f, -14.f);
+		const float MScale = Hole.Arch.MountainBackdrop;
+		const float HSeed = Hole.Number * 2.13f + 0.9f;
+		TArray<FVector> MV, MN;
+		TArray<FVector2D> MUv;
+		TArray<int32> MT;
+		for (int32 Layer = 0; Layer < 2; Layer++)
+		{
+			const float RadiusM = (Layer == 0) ? 1420.f : 2080.f;
+			const float PeakBase = (Layer == 0) ? 118.f : 192.f;
+			const float PeakAmp = (Layer == 0) ? 68.f : 112.f;
+			constexpr int32 Segs = 128;
+			const int32 VStart = MV.Num();
+			for (int32 I = 0; I <= Segs; I++)
+			{
+				const float Ang = ((float)I / (float)Segs) * UE_TWO_PI;
+				const float Wx = CenterX + FMath::Cos(Ang) * RadiusM;
+				const float Wz = CenterZ + FMath::Sin(Ang) * RadiusM;
+				const float Wave = 0.50f + 0.30f * FMath::Sin(Ang * 3.f + HSeed + Layer * 1.4f)
+					+ 0.22f * FMath::Sin(Ang * 7.f - HSeed * 1.3f + Layer * 2.1f)
+					+ 0.14f * FMath::Cos(Ang * 13.f + HSeed * 0.7f);
+				const float TopY = BaseY + (PeakBase + PeakAmp * FMath::Max(0.15f, Wave)) * MScale;
+				const FVector BotU = Hq::ToUnreal(Wx, BaseY - 25.f, Wz);
+				const FVector TopU = Hq::ToUnreal(Wx, TopY, Wz);
+				const FVector InN = (Hq::ToUnreal(CenterX, TopY * 0.4f, CenterZ) - TopU).GetSafeNormal();
+				MV.Add(BotU); MV.Add(TopU);
+				MN.Add(InN); MN.Add(InN);
+				MUv.Add(FVector2D((float)I / (float)Segs, 0.f));
+				MUv.Add(FVector2D((float)I / (float)Segs, Layer == 0 ? 0.72f : 1.0f));
+			}
+			for (int32 I = 0; I < Segs; I++)
+			{
+				const int32 A = VStart + I * 2;
+				const int32 B = A + 1;
+				const int32 C2 = A + 2;
+				const int32 D2 = A + 3;
+				MT.Append({ A, B, C2, C2, B, D2 });
+				MT.Append({ A, C2, B, C2, D2, B });
+			}
+		}
+		const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+		Mtns->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+		if (UMaterialInterface* MM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_DistantMountain.M_DistantMountain"))) Mtns->SetMaterial(0, MM);
+	}
+
+	// =========================================================================
+	// 10. MASSIVE SCULPTED GRANITE ROCK OUTCROPS (10-24 m craggy ledges)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0 && (Hole.Arch.RockOutcropDensity >= 0.45f || Hole.Arch.HasFeature(TEXT("granite-outcrops"))))
+	{
+		UProceduralMeshComponent* Outcrops = NewObject<UProceduralMeshComponent>(this);
+		Outcrops->SetupAttachment(RootComponent);
+		Outcrops->SetMobility(EComponentMobility::Static);
+		Outcrops->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Outcrops->SetCastShadow(true);
+		Outcrops->bUseAsyncCooking = true;
+		Outcrops->RegisterComponent();
+		HoleParts.Add(Outcrops);
+
+		TArray<FVector> RV, RN;
+		TArray<FVector2D> RUv;
+		TArray<int32> RT;
+		FRandomStream RockDice(Hole.Number * 1307 + 41);
+
+		// Helper: emit a stratified faceted granite crag mound deeply sunk into the slope
+		auto EmitCrag = [&](float X, float Z, float RxM, float RzM, float HeightM, float YawRad)
+		{
+			const float BaseY = Hole.HeightAt(X, Z) - 2.6f;
+			const float Cy = FMath::Cos(YawRad), Sy = FMath::Sin(YawRad);
+			constexpr int32 Rings = 7;
+			constexpr int32 Secs = 14;
+			const float CragSeed = RockDice.FRandRange(0.f, 60.f);
+			TArray<FVector> Grid;
+			Grid.SetNum((Rings + 1) * (Secs + 1));
+			for (int32 R = 0; R <= Rings; R++)
+			{
+				const float Frac = (float)R / (float)Rings;
+				// Stepped geological strata profile: broad rocky base, angular ledges, craggy flat-ish crest
+				const float RadProf = FMath::Pow(1.f - Frac * 0.92f, 0.58f);
+				const float StepH = Frac + 0.06f * FMath::Sin(Frac * UE_PI * 5.f);
+				for (int32 S2 = 0; S2 <= Secs; S2++)
+				{
+					const float Ang = ((float)(S2 % Secs) / (float)Secs) * UE_TWO_PI;
+					const float Crag = 0.78f + 0.24f * FMath::Sin(Ang * 3.f + CragSeed) + 0.14f * FMath::Cos(Ang * 5.f - CragSeed * 0.7f + Frac * 3.2f) + 0.08f * FMath::Sin(Ang * 7.f + Frac * 5.f);
+					const float Lx = FMath::Cos(Ang) * RxM * RadProf * Crag;
+					const float Lz = FMath::Sin(Ang) * RzM * RadProf * Crag;
+					const float Wx = X + Lx * Cy - Lz * Sy;
+					const float Wz = Z + Lx * Sy + Lz * Cy;
+					const float LocalGround = Hole.HeightAt(Wx, Wz);
+					const float Wy = FMath::Lerp(LocalGround - 2.2f, BaseY + (HeightM + 2.6f) * StepH * (0.86f + 0.18f * Crag), FMath::Pow(Frac, 0.55f));
+					Grid[R * (Secs + 1) + S2] = Hq::ToUnreal(Wx, Wy, Wz);
+				}
+			}
+			for (int32 R = 0; R < Rings; R++)
+			{
+				for (int32 S2 = 0; S2 < Secs; S2++)
+				{
+					const FVector& P00 = Grid[R * (Secs + 1) + S2];
+					const FVector& P10 = Grid[(R + 1) * (Secs + 1) + S2];
+					const FVector& P01 = Grid[R * (Secs + 1) + S2 + 1];
+					const FVector& P11 = Grid[(R + 1) * (Secs + 1) + S2 + 1];
+					// Flat-faceted geological planes for crisp granite fracture shading
+					auto PushTri = [&](const FVector& A, const FVector& B, const FVector& C3)
+					{
+						FVector N = FVector::CrossProduct(C3 - A, B - A).GetSafeNormal();
+						if (N.Z < -0.5f) N = -N;
+						const int32 I0 = RV.Num();
+						RV.Append({ A, B, C3 });
+						RN.Append({ N, N, N });
+						RUv.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(0.5f, 1) });
+						RT.Append({ I0, I0 + 1, I0 + 2 });
+					};
+					PushTri(P00, P01, P10);
+					PushTri(P01, P11, P10);
+				}
+			}
+		};
+
+		// Place dramatic multi-lobe granite outcrops flanking fairway, tee & green
+		const float HoleDist = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+		const int32 OutcropTarget = FMath::Clamp(FMath::RoundToInt(3.f + Hole.Arch.RockOutcropDensity * 5.f), 3, 8);
+		TArray<FVector2D> Placed;
+		// Anchor 1: dramatic foreground/midground right-flank cliff outcrop (visible right from tee, like Ridge Course H6!)
+		const float HeroSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+		for (int32 Slot = 0; Slot < OutcropTarget; Slot++)
+		{
+			const float FwdFrac = (Slot == 0) ? 0.14f : (Slot == 1 ? 0.86f : RockDice.FRandRange(0.18f, 0.94f));
+			const float FwdM = FMath::Clamp(HoleDist * FwdFrac, 28.f, HoleDist + 18.f);
+			const float SideSign = (Slot == 0) ? HeroSide : ((Slot % 2 == 0) ? HeroSide : -HeroSide);
+			for (float LatM = 17.f; LatM <= 42.f; LatM += 2.5f)
+			{
+				const float X = Hole.Tee.X + C * (SideSign * LatM) + S * FwdM;
+				const float Z = Hole.Tee.Z + S * (SideSign * LatM) - C * FwdM;
+				float Fw, Gr, Bk, Te, Wa;
+				if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+				if (Fw < 3.5f || Gr < 1.32f || Bk < 1.22f || Wa < 1.15f || Te < 5.0f) continue;
+				bool bNear = false;
+				for (const FVector2D& Prev : Placed) if (FVector2D::DistSquared(Prev, FVector2D(X, Z)) < 24.f * 24.f) { bNear = true; break; }
+				if (bNear) continue;
+				Placed.Add(FVector2D(X, Z));
+				// Build a 3-lobe compound granite ledge (10..22 m long, 3.2..6.2 m tall)
+				const float MainRx = RockDice.FRandRange(5.5f, 10.5f);
+				const float MainRz = RockDice.FRandRange(4.0f, 7.5f);
+				const float MainH = RockDice.FRandRange(3.2f, 6.2f) * (0.75f + 0.35f * Hole.Arch.RockOutcropDensity);
+				const float Yaw = Hole.TeeHeading + RockDice.FRandRange(-0.55f, 0.55f);
+				EmitCrag(X, Z, MainRx, MainRz, MainH, Yaw);
+				EmitCrag(X + FMath::Cos(Yaw) * MainRx * 0.65f, Z + FMath::Sin(Yaw) * MainRx * 0.65f, MainRx * 0.68f, MainRz * 0.72f, MainH * 0.72f, Yaw + 0.4f);
+				EmitCrag(X - FMath::Cos(Yaw) * MainRx * 0.60f, Z - FMath::Sin(Yaw) * MainRx * 0.60f, MainRx * 0.58f, MainRz * 0.65f, MainH * 0.58f, Yaw - 0.35f);
+				break;
+			}
+		}
+		if (RV.Num() > 0)
+		{
+			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+			Outcrops->CreateMeshSection_LinearColor(0, RV, RT, RN, RUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+			if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Outcrops->SetMaterial(0, RM);
+		}
+	}
+
+	// =========================================================================
+	// 11. NORDIC TIMBER-AND-GLASS CLUBHOUSE LODGE (overlooking turn/finish holes)
+	// =========================================================================
+	if (Hole.Arch.HasFeature(TEXT("clubhouse-lodge")))
+	{
+		auto BuildLodgeWing = [&](const FVector& OriginU, float YawDeg, float WidthCm, float DepthCm, float Floors)
+		{
+			const float FloorH = 330.f;
+			const float WallH = Floors * FloorH;
+			// Deep granite stone plinth sunk into hillside so the lodge never floats
+			PlaceLocalBox(OriginU, YawDeg, FVector(0, 0, -240.f), FVector(DepthCm + 80.f, WidthCm + 80.f, 540.f), TEXT("M_Rock"));
+			// Dark reflective glass curtain core with warm subtle interior glow
+			PlaceLocalBox(OriginU, YawDeg, FVector(0, 0, WallH * 0.5f + 20.f), FVector(DepthCm - 36.f, WidthCm - 36.f, WallH), TEXT("M_Glass"));
+			// Warm cedar horizontal balcony slabs & dark timber fascia across every story
+			for (int32 F = 0; F <= (int32)Floors; F++)
+			{
+				const float Zf = 30.f + F * FloorH;
+				PlaceLocalBox(OriginU, YawDeg, FVector(0, 0, Zf), FVector(DepthCm + 50.f, WidthCm + 50.f, 32.f), TEXT("M_Timber"));
+				if (F > 0 && F < (int32)Floors)
+				{
+					// Balcony guardrail bar
+					PlaceLocalBox(OriginU, YawDeg, FVector(-(DepthCm * 0.5f + 20.f), 0, Zf + 98.f), FVector(10.f, WidthCm + 42.f, 12.f), TEXT("M_DarkTimber"));
+				}
+			}
+			// Vertical warm cedar structural timber columns (creating crisp Nordic resort bays)
+			constexpr int32 Bays = 4;
+			for (int32 B = 0; B <= Bays; B++)
+			{
+				const float By = -WidthCm * 0.5f + (WidthCm * (float)B / (float)Bays);
+				PlaceLocalBox(OriginU, YawDeg, FVector(-(DepthCm * 0.5f + 12.f), By, WallH * 0.5f + 25.f), FVector(28.f, 28.f, WallH + 30.f), TEXT("M_Timber"));
+				PlaceLocalBox(OriginU, YawDeg, FVector(+(DepthCm * 0.5f + 12.f), By, WallH * 0.5f + 25.f), FVector(28.f, 28.f, WallH + 30.f), TEXT("M_Timber"));
+			}
+			// Signature triple-gabled dark charcoal-slate roof peaks (Predator Course lodge silhouette!)
+			const float RoofBaseZ = WallH + 46.f;
+			const float GableW = (WidthCm + 80.f) / 3.f;
+			for (int32 G = -1; G <= 1; G++)
+			{
+				const float Gy = G * GableW;
+				PlaceLocalBox(OriginU, YawDeg, FVector(0, Gy - GableW * 0.24f, RoofBaseZ + 125.f), FVector(DepthCm + 140.f, GableW * 0.58f, 24.f), TEXT("M_SlateRoof"), 0.f, 28.f);
+				PlaceLocalBox(OriginU, YawDeg, FVector(0, Gy + GableW * 0.24f, RoofBaseZ + 125.f), FVector(DepthCm + 140.f, GableW * 0.58f, 24.f), TEXT("M_SlateRoof"), 0.f, -28.f);
+				PlaceLocalBox(OriginU, YawDeg, FVector(0, Gy, RoofBaseZ + 225.f), FVector(DepthCm + 150.f, 26.f, 24.f), TEXT("M_DarkTimber"));
+			}
+		};
+
+		// Position cleanly on the hillside overlooking the green (left on H9, behind-green crest on H18)
+		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
+		const FVector2D FwdDir = (Pin2D - Tee2D).GetSafeNormal();
+		const FVector2D RightDir(-FwdDir.Y, FwdDir.X);
+		float BackOff = 64.f, SideOff = -58.f;
+		if (Hole.Arch.ClubhouseSide == TEXT("right")) { BackOff = 60.f; SideOff = 62.f; }
+		else if (Hole.Arch.ClubhouseSide == TEXT("behind-green")) { BackOff = 78.f; SideOff = -18.f; }
+		const float LX = Pin2D.X + FwdDir.X * BackOff + RightDir.X * SideOff;
+		const float LZ = Pin2D.Y + FwdDir.Y * BackOff + RightDir.Y * SideOff;
+		const float LY = Hole.HeightAt(LX, LZ) + 3.2f;
+		const FVector LodgeU = Hq::ToUnreal(LX, LY, LZ);
+		const float LodgeYaw = FMath::RadiansToDegrees(FMath::Atan2(FwdDir.X, -FwdDir.Y)) + (SideOff < 0.f ? 22.f : -22.f);
+		BuildLodgeWing(LodgeU, LodgeYaw, 2100.f, 1150.f, 3.f);
+		// Sister chalet wing stepped back & angled for authentic golf-resort depth
+		const float SX = LX + RightDir.X * (SideOff < 0.f ? -26.f : 26.f) + FwdDir.X * 14.f;
+		const float SZ = LZ + RightDir.Y * (SideOff < 0.f ? -26.f : 26.f) + FwdDir.Y * 14.f;
+		const FVector SisterU = Hq::ToUnreal(SX, Hole.HeightAt(SX, SZ) + 2.6f, SZ);
+		BuildLodgeWing(SisterU, LodgeYaw + (SideOff < 0.f ? 14.f : -14.f), 1650.f, 1020.f, 3.f);
 	}
 }
 
