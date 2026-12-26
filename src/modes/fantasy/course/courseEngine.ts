@@ -2738,6 +2738,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
     if (allHoled) {
       // (skins and hole play: a little longer, for who took the hole)
       this.nextHoleTimer = this.scoreFormatHole() ? 4.6 : 2.8;
+      // The hole is over: stay at the green where the ball finished. camTargetPos still holds the
+      // view behind the spot the shot was struck from, and with the flight over the camera would
+      // otherwise glide all the way back there while the celebration is on.
+      this.holdCameraAtFinish();
     } else {
       // Advance to next unfinished player
       for (let i = 0; i < this.session.players.length; i++) {
@@ -2748,6 +2752,17 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.hud.sync(this.session);
       this.hud.showTurnBanner(this.session);
     }
+  }
+
+  /**
+   * After the last ball of a hole is in (holed, gimme, auto-putt, stroke cap or picked up): keep the
+   * camera where the shot ended, looking at the cup, until the next hole loads.
+   */
+  private holdCameraAtFinish(): void {
+    if (!this.field) return;
+    this.camTargetPos.copy(this.camera.position);
+    const [px, pz] = this.field.pinPos;
+    this.camLookAt.set(px, this.field.sampleHeight(px, pz) + 0.6, pz);
   }
 
   private finishShot(): void {

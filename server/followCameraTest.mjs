@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   FOLLOW_PRESETS,
   FollowTracker,
@@ -93,5 +94,18 @@ test("FollowTracker prevents camera yank-back on wall rebound and resets cleanly
   assert.equal(tracker.flightTime, 0);
   assert.equal(tracker.step(0.2, 12), 0);
 });
+
+test("after the hole is finished (gimme / holed) the camera stays at the green, not back at the shot origin", async () => {
+  const src = await readFile(new URL("../src/modes/fantasy/course/courseEngine.ts", import.meta.url), "utf8");
+  const holed = src.slice(src.indexOf("private handleHoled("), src.indexOf("private holdCameraAtFinish("));
+  const allHoledBranch = holed.slice(holed.indexOf("if (allHoled)"), holed.indexOf("} else {", holed.indexOf("if (allHoled)")));
+  assert.ok(allHoledBranch.includes("this.holdCameraAtFinish()"), "handleHoled holds the camera at the finish when everyone has holed");
+  const hold = src.slice(src.indexOf("private holdCameraAtFinish("));
+  const body = hold.slice(0, hold.indexOf("\n  }"));
+  assert.ok(body.includes("this.camTargetPos.copy(this.camera.position)"), "camera target becomes where the camera is now (the landing view)");
+  assert.ok(body.includes("this.field.pinPos"), "the held view looks at the cup");
+  assert.ok(!body.includes("shotStartPos"), "never targets the shot origin");
+});
+
 
 console.log("\nAll " + passed + " follow camera tests passed.");
