@@ -105,34 +105,34 @@ const WOOD: Pick<TreeProfile, "shrubHeight" | "bushHeight" | "breadth" | "lean" 
 // north stands 25 to 35 m, a cypress on a sea cliff 8 to 16, a coconut palm 15 to 25. The veterans
 // are taller than any tree of their kind grows: they are there for what a hole feels like.
 export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
-  // Nordic forest course: tall mixed wood closed over the rough on both sides, spruce in stands
+  // Nordic autumn parkland: airy specimen pines, spreading oaks, golden birches & crimson maples with open glades
   "autumn-ridge": {
     ...WOOD,
     flora: "woodland",
     mix: [
-      { kind: "oak", share: 0.28, height: [22, 31] },
-      { kind: "maple", share: 0.3, height: [22, 34] },
-      { kind: "birch", share: 0.27, height: [22, 32] },
-      { kind: "spruce", share: 0.15, height: [26, 38] },
+      { kind: "oak", share: 0.23, height: [22, 31] },
+      { kind: "maple", share: 0.26, height: [22, 34] },
+      { kind: "birch", share: 0.25, height: [22, 32] },
+      { kind: "spruce", share: 0.26, height: [26, 38] },
     ],
     stand: [
-      { kind: "spruce", share: 0.82, height: [27, 40] },
-      { kind: "birch", share: 0.18, height: [24, 32] },
+      { kind: "spruce", share: 0.80, height: [27, 40] },
+      { kind: "birch", share: 0.20, height: [24, 32] },
     ],
-    young: 0.26,
-    cover: 1.7,
-    closed: true,
+    young: 0.24,
+    cover: 1.38,
+    closed: false,
     veterans: {
       mix: [
-        { kind: "maple", share: 0.52, height: [48, 76] },
-        { kind: "oak", share: 0.32, height: [42, 60] },
-        { kind: "birch", share: 0.16, height: [44, 58] },
+        { kind: "maple", share: 0.45, height: [46, 70] },
+        { kind: "oak", share: 0.35, height: [40, 58] },
+        { kind: "birch", share: 0.20, height: [42, 56] },
       ],
-      cellM: 110,
+      cellM: 115,
       spacingM: 85,
-      share: 0.85,
+      share: 0.82,
     },
-    shrubs: 0.7,
+    shrubs: 1.05,
   },
   // the enchanted wood: the tallest of them all
   "magic-golf": {
@@ -607,6 +607,46 @@ function makePlan(field: CourseField): TreePlan {
     return true;
   };
   if (profile.mix.length > 0 && budgetM2 > 0) {
+    // Hero foreground & midground specimen trees on Höstparken: tall slender pines/birches framing the tee
+    // (outside the shot window) so their airy branches cast dappled shadows across the tee and break up the hedge wall!
+    if (field.theme === "autumn-ridge") {
+      const heroSpecs: KindSpec[] = [
+        { kind: "spruce", share: 0.65, height: [26, 34] },
+        { kind: "birch", share: 0.35, height: [23, 30] },
+      ];
+      // 1) Tee-framing foreground specimens (left & right flanks, 12..34m ahead, well outside launch corridor)
+      for (const sideSign of [-1, 1]) {
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const fwd = 11 + rnd() * 24;
+          const lat = sideSign * (hole.fairwayWidth * 0.5 + 5.5 + rnd() * 14);
+          const x = teeX + sinH * fwd + cosH * lat;
+          const z = teeZ - cosH * fwd + sinH * lat;
+          const room = roomAt(x, z, 11, false);
+          if (room <= 0) continue;
+          const t = newTree(pickKind(heroSpecs, rnd()), x, z, room, false, false);
+          if (!t || tooNear(x, z, t.crownRadius)) continue;
+          stand(t);
+          break;
+        }
+      }
+      // 2) Midground sentinel specimens framing dogleg corners & green shoulders
+      for (let sIdx = 0; sIdx < 4; sIdx++) {
+        const u = 0.32 + sIdx * 0.17 + (rnd() - 0.5) * 0.08;
+        const samp = field.samples[Math.min(field.samples.length - 1, Math.max(0, Math.floor(u * (field.samples.length - 1))))];
+        const sideSign = sIdx % 2 === 0 ? -1 : 1;
+        for (let attempt = 0; attempt < 20; attempt++) {
+          const lat = sideSign * (hole.fairwayWidth * 0.5 + 6.0 + rnd() * 14);
+          const x = samp.x - samp.tz * lat;
+          const z = samp.z + samp.tx * lat;
+          const room = roomAt(x, z, 16, false);
+          if (room <= 0) continue;
+          const t = newTree(pickKind(heroSpecs, rnd()), x, z, room, false, false);
+          if (!t || tooNear(x, z, t.crownRadius)) continue;
+          stand(t);
+          break;
+        }
+      }
+    }
     // by the water: trees down to the bank and up the far side, the near shore left open
     for (const wh of hole.waterHazards) {
       const tries = Math.round(260 * Math.min(1.2, Math.max(0.2, profile.cover)));
@@ -717,6 +757,26 @@ function makePlan(field: CourseField): TreePlan {
           if (shrubOk(x, z, 9, 9)) addShrub(x, z, rnd() < 0.4, rnd());
         }
         n -= 1;
+      }
+    }
+  }
+
+  if (field.theme === "autumn-ridge") {
+    // Organic parkland bush clusters in open rough glades & behind bunkers (always >= 9m from fairway)
+    for (let c = 0; c < 18; c++) {
+      const fwd = 18 + rnd() * (hole.distanceM + 20);
+      const sideSign = rnd() < 0.5 ? -1 : 1;
+      const lat = sideSign * (hole.fairwayWidth * 0.5 + 10 + rnd() * 24);
+      const px = teeX + sinH * fwd + cosH * lat;
+      const pz = teeZ - cosH * fwd + sinH * lat;
+      if (!shrubOk(px, pz, 9.2, 10)) continue;
+      const n = 2 + Math.floor(rnd() * 3);
+      for (let k = 0; k < n; k++) {
+        const ang = rnd() * Math.PI * 2;
+        const d = k === 0 ? 0 : 1.0 + rnd() * 3.2;
+        const x = px + Math.cos(ang) * d;
+        const z = pz + Math.sin(ang) * d;
+        if (shrubOk(x, z, 9.2, 10)) addShrub(x, z, k > 0 || rnd() < 0.55, rnd());
       }
     }
   }

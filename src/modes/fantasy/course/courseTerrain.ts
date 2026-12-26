@@ -701,16 +701,24 @@ export class CourseField {
         if (offGreen < 0) offGreen = smoothstep(1, 1 + 2.3 / this.hole.greenRadius, this.greenNormDist(x, z));
         h = lerp(h, this.bunkerLevels[i], (1 - smoothstep(1.05, 2.1, bn)) * 0.8 * offGreen);
       }
-      if (bn < 1.45) {
-        const depth = b.depth ?? 0.92;
+      if (bn < 1.55) {
+        const parkland = this.theme === "autumn-ridge";
+        const depth = b.depth ?? (parkland ? 1.28 : 0.92);
         if (bn < 1.0) {
-          // Smooth bowl recess
+          // Smooth bowl recess (deeper sculptural sand bowls on parkland courses)
           const bowl = Math.cos(bn * Math.PI * 0.5);
-          h -= depth * bowl;
-        } else {
-          // Raised grass lip around bunker rim
-          const lip = Math.sin(((bn - 1.0) / 0.45) * Math.PI);
-          h += 0.28 * lip;
+          h -= depth * (parkland ? Math.pow(bowl, 0.85) : bowl);
+        } else if (bn < (parkland ? 1.55 : 1.45)) {
+          // Sculpted raised grass lip/berm around bunker rim that catches sun & casts crisp shadows
+          const span = parkland ? 0.55 : 0.45;
+          const lip = Math.sin(((bn - 1.0) / span) * Math.PI);
+          let lipH = parkland ? 0.54 : 0.28;
+          if (parkland) {
+            // Subtle asymmetric high-side berm toward the green/outer flank
+            const ang = Math.atan2(z - b.z, x - b.x);
+            lipH *= 0.82 + 0.36 * (0.5 + 0.5 * Math.sin(ang + this.teeHeading + i * 1.3));
+          }
+          h += lipH * lip;
         }
       }
     }
@@ -895,11 +903,23 @@ export class CourseField {
     }
     // (the top of a tall tee is a broader floor, with room for what stands round a tee, and its
     //  sides fall straight: the thing it stands on is drawn round them, setPieceMeshes.ts)
-    const padIn = this.teeRise > 0 ? 9.5 : 4.5;
-    const padOut = this.teeRise > 0 ? 13.5 : 10.5;
+    const isAutumnRidge = this.theme === "autumn-ridge";
+    // Natural rolling fairway undulations & soft flanking containment mounds on Höstparken (zero impact on green)
+    if (isAutumnRidge && this.greenNormDist(x, z) > 1.35 && teeD > 12) {
+      const fwRoll =
+        0.42 * Math.sin(x * 0.045 + z * 0.032 + this.seed * 1.7) * Math.cos(x * 0.028 - z * 0.041) +
+        0.24 * Math.sin(x * 0.088 - z * 0.072 + this.seed * 3.1);
+      const greenFade = smoothstep(1.35, 2.2, this.greenNormDist(x, z));
+      const teeFade = smoothstep(12, 26, teeD);
+      const flankMound = smoothstep(halfFw * 0.92, halfFw + 11, cl.dist) * (1 - smoothstep(halfFw + 22, halfFw + 44, cl.dist)) *
+        (0.85 + 0.75 * (0.5 + 0.5 * Math.sin(x * 0.062 + z * 0.053 + this.seed * 2.4)));
+      h += (fwRoll + flankMound) * greenFade * teeFade;
+    }
+    const padIn = this.teeRise > 0 ? 9.5 : (isAutumnRidge ? 4.7 : 4.5);
+    const padOut = this.teeRise > 0 ? 13.5 : (isAutumnRidge ? 7.6 : 10.5);
     if (teeD < padOut + 0.5) {
       const teeBlend = 1 - smoothstep(padIn, padOut, teeD);
-      h = lerp(h, this.hole.teeElevation + 0.38, teeBlend);
+      h = lerp(h, this.hole.teeElevation + (isAutumnRidge ? 0.54 : 0.38), teeBlend);
     }
     // 4a. The forward tees: a level bench each, cut into the slope and filled out from it at the
     // height the land had at its middle, as the tees of a real hole step down from the back one.

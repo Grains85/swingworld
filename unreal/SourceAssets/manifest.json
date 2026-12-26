@@ -252,6 +252,133 @@
      "normal": null
     }
    ]
+  },
+  "spruce_2": {
+   "file": "Meshes/spruce_2.glb",
+   "slots": [
+    {
+     "slot": "spruce_2_leaf0",
+     "kind": "leaf",
+     "albedo": "T_spruce_1_A",
+     "normal": null
+    },
+    {
+     "slot": "spruce_2_branch1",
+     "kind": "wood",
+     "albedo": "T_spruce_0_A",
+     "normal": "T_spruce_0_N"
+    },
+    {
+     "slot": "spruce_2_branch2",
+     "kind": "wood",
+     "albedo": "T_spruce_2_A",
+     "normal": "T_spruce_2_N"
+    },
+    {
+     "slot": "spruce_2_trunk3",
+     "kind": "wood",
+     "albedo": "T_spruce_4_A",
+     "normal": "T_spruce_4_N"
+    }
+   ]
+  },
+  "spruce_3": {
+   "file": "Meshes/spruce_3.glb",
+   "slots": [
+    {
+     "slot": "spruce_3_leaf0",
+     "kind": "leaf",
+     "albedo": "T_spruce_1_A",
+     "normal": null
+    },
+    {
+     "slot": "spruce_3_branch1",
+     "kind": "wood",
+     "albedo": "T_spruce_0_A",
+     "normal": "T_spruce_0_N"
+    },
+    {
+     "slot": "spruce_3_branch2",
+     "kind": "wood",
+     "albedo": "T_spruce_2_A",
+     "normal": "T_spruce_2_N"
+    },
+    {
+     "slot": "spruce_3_trunk3",
+     "kind": "wood",
+     "albedo": "T_spruce_3_A",
+     "normal": "T_spruce_3_N"
+    }
+   ]
+  },
+  "oak_1": {
+   "file": "Meshes/oak_1.glb",
+   "slots": [
+    {
+     "slot": "oak_1_leaf0",
+     "kind": "leaf",
+     "albedo": "T_oak_2_A",
+     "normal": null
+    },
+    {
+     "slot": "oak_1_branch1",
+     "kind": "wood",
+     "albedo": "T_oak_1_A",
+     "normal": "T_oak_1_N"
+    },
+    {
+     "slot": "oak_1_trunk2",
+     "kind": "wood",
+     "albedo": "T_oak_0_A",
+     "normal": "T_oak_0_N"
+    }
+   ]
+  },
+  "maple_1": {
+   "file": "Meshes/maple_1.glb",
+   "slots": [
+    {
+     "slot": "maple_1_leaf0",
+     "kind": "leaf",
+     "albedo": "T_maple_2_A",
+     "normal": null
+    },
+    {
+     "slot": "maple_1_branch1",
+     "kind": "wood",
+     "albedo": "T_maple_1_A",
+     "normal": "T_maple_1_N"
+    },
+    {
+     "slot": "maple_1_trunk2",
+     "kind": "wood",
+     "albedo": "T_maple_0_A",
+     "normal": "T_maple_0_N"
+    }
+   ]
+  },
+  "birch_1": {
+   "file": "Meshes/birch_1.glb",
+   "slots": [
+    {
+     "slot": "birch_1_leaf0",
+     "kind": "leaf",
+     "albedo": "T_birch_2_A",
+     "normal": null
+    },
+    {
+     "slot": "birch_1_branch1",
+     "kind": "wood",
+     "albedo": "T_birch_1_A",
+     "normal": "T_birch_1_N"
+    },
+    {
+     "slot": "birch_1_trunk2",
+     "kind": "wood",
+     "albedo": "T_birch_0_A",
+     "normal": "T_birch_0_N"
+    }
+   ]
   }
  },
  "textures": {

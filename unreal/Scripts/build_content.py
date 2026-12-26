@@ -351,7 +351,7 @@ def plants(tex):
     leafy = dict(shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, two_sided=True)
 
     # Photorealistic matte foliage with 3D canopy interior AO and restrained warm backlit translucency (zero milky glow)
-    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.42, **leafy)
+    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.46, **leafy)
     sample = node(leaf, unreal.MaterialExpressionTextureSampleParameter2D, -950, -320, parameter_name="Albedo", texture=tex["T_oak_2_A"])
     own_leaf = node(leaf, unreal.MaterialExpressionPerInstanceRandom, -950, 260)
     world_pos = node(leaf, unreal.MaterialExpressionWorldPosition, -950, 340)

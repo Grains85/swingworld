@@ -1235,7 +1235,19 @@ void AHqWorld::BuildPlants()
 		{
 			const float* T = Hole.Plants.GetData() + K;
 			if ((int32)T[0] != Kind) continue;
-			const int32 V = (K / Hole.PlantFloats) % Meshes.Num();
+			int32 V = (K / Hole.PlantFloats) % Meshes.Num();
+			if (!bLow)
+			{
+				const float DistTee = FMath::Sqrt(FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z));
+				if (Name == TEXT("spruce") && Meshes.Num() >= 4 && DistTee < 70.f)
+				{
+					V = 2 + ((K / Hole.PlantFloats) % 2);
+				}
+				else if ((Name == TEXT("oak") || Name == TEXT("maple") || Name == TEXT("birch")) && Meshes.Num() >= 2 && DistTee < 65.f)
+				{
+					V = 1;
+				}
+			}
 			const FBox Box = Meshes[V]->GetBoundingBox();
 			const double Scale = T[4] * 100.0 / FMath::Max(1.0, Box.Max.Z);
 			const FRotator Turn(FMath::RadiansToDegrees(T[7]), -FMath::RadiansToDegrees(T[6]), 0.0);
@@ -1466,6 +1478,44 @@ void AHqWorld::BuildMarkers()
 		const float X4 = X + C * (Side > 0 ? 0.35f : -0.35f) + S * 1.10f;
 		const float Z4 = Z + S * (Side > 0 ? 0.35f : -0.35f) - C * 1.10f;
 		AddCraggyRock(Hq::ToUnreal(X4, Hole.HeightAt(X4, Z4) - 0.04, Z4), 30.f, 26.f, 18.f, BaseSeed + 47);
+	}
+	// 3) Organic Nordic granite boulder accents tucked behind bunker lips & rough slopes (off play line)
+	if (Hole.SurfaceRes > 0)
+	{
+		int32 SlopeRocks = 0;
+		for (int32 Attempt = 0; Attempt < 180 && SlopeRocks < 14; Attempt++)
+		{
+			const float U = RockDice.FRandRange(0.08f, 0.92f);
+			const float V = RockDice.FRandRange(0.08f, 0.92f);
+			const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
+			const float Fairway = (Hole.SurfaceA[I] - 128) / 10.f;
+			const float Green = Hole.SurfaceA[I + 1] / 100.f;
+			const float Bunker = Hole.SurfaceA[I + 2] / 100.f;
+			const float Tee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
+			const float WaterB = Hole.SurfaceB[I + 1] / 100.f;
+			const bool bNearBunkerLip = (Bunker > 1.12f && Bunker < 1.62f && Fairway > 2.2f);
+			const bool bRoughSlope = (Fairway > 5.5f && Fairway < 26.f && RockDice.FRand() < 0.35f);
+			if ((!bNearBunkerLip && !bRoughSlope) || Green < 1.32f || Tee < 5.0f || WaterB < 1.12f) continue;
+			const float X = Hole.MinX + U * Hole.Width;
+			const float Z = Hole.MinZ + V * Hole.Depth;
+			const float Y = Hole.HeightAt(X, Z);
+			if (Y < Hole.WaterLevel + 0.35f) continue;
+			const float Rx = RockDice.FRandRange(65.f, 125.f);
+			const float Ry = RockDice.FRandRange(55.f, 105.f);
+			const float Rz = RockDice.FRandRange(38.f, 72.f);
+			AddCraggyRock(Hq::ToUnreal(X, Y - 0.14, Z), Rx, Ry, Rz, Attempt + 211);
+			// 1-2 smaller companion stones nestled beside the main boulder
+			const int32 Companions = 1 + (Attempt % 2);
+			for (int32 Cp = 0; Cp < Companions; Cp++)
+			{
+				const float Ang = RockDice.FRand() * UE_TWO_PI;
+				const float Dist = RockDice.FRandRange(0.75f, 1.45f);
+				const float Ox = X + FMath::Cos(Ang) * Dist;
+				const float Oz = Z + FMath::Sin(Ang) * Dist;
+				AddCraggyRock(Hq::ToUnreal(Ox, Hole.HeightAt(Ox, Oz) - 0.08, Oz), Rx * 0.48f, Ry * 0.50f, Rz * 0.46f, Attempt + 307 + Cp * 19);
+			}
+			SlopeRocks++;
+		}
 	}
 	if (RVerts.Num() > 0)
 	{

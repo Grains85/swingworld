@@ -162,12 +162,35 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
       const x = cx + ((ex - cx) * (hw + d)) / hw;
       const z = cz + ((ez - cz) * (hd + d)) / hd;
       const y0 = heightAt(ex, ez);
-      // where the hole ends in open water the sea goes on; anywhere else the land rolls and slowly climbs
+      // where the hole ends in open water the sea goes on; anywhere else the land rolls and climbs into ridges
       const sea = y0 < field.waterLevel + 0.1;
-      const hills = 5 * Math.sin(x * 0.011 + 1.3) * Math.cos(z * 0.009) + 3 * Math.sin((x + z) * 0.021);
-      const far = sea ? field.waterLevel - 9 : Math.max(field.waterLevel + 1.5, y0 + hills + d * 0.035);
+      const isParkland = field.theme === "autumn-ridge";
+      let far: number;
+      if (sea) {
+        far = field.waterLevel - 9;
+      } else if (isParkland) {
+        const hSeed = field.hole.holeNumber * 1.73 + 0.6;
+        const [tx, tz] = field.hole.teePos;
+        const sinH = Math.sin(field.teeHeading);
+        const cosH = Math.cos(field.teeHeading);
+        const ahead = (x - tx) * sinH - (z - tz) * cosH;
+        const side = (x - tx) * cosH + (z - tz) * sinH;
+        // Sweeping Nordic mountain/parkland ridge rising 22-48m behind the green and rolling asymmetrically along flanks
+        const behindGreen = smooth(field.hole.distanceM * 0.28, field.hole.distanceM * 0.92 + 120, ahead);
+        const flankBias = 0.55 + 0.45 * Math.sin(hSeed * 2.1 + side * 0.0032);
+        const ridgeWave =
+          22.0 * Math.sin(x * 0.0052 + hSeed) * Math.cos(z * 0.0048 - hSeed * 0.7) +
+          13.0 * Math.sin((x * 0.8 - z * 0.6) * 0.0095 + hSeed * 1.9) +
+          5.5 * Math.cos((x + z) * 0.019 - hSeed);
+        // Sweeping 65-125m Nordic forested ridge rising unmistakably behind the green & flanks (visible even on 550m par-5s!)
+        const crest = (32.0 + 48.0 * behindGreen) * flankBias + d * 0.135;
+        far = Math.max(field.waterLevel + 2.5, y0 + crest + ridgeWave);
+      } else {
+        const hills = 5 * Math.sin(x * 0.011 + 1.3) * Math.cos(z * 0.009) + 3 * Math.sin((x + z) * 0.021);
+        far = Math.max(field.waterLevel + 1.5, y0 + hills + d * 0.035);
+      }
       points[k++] = x;
-      points[k++] = d === 0 ? y0 : y0 + (far - y0) * smooth(0, 220, d);
+      points[k++] = d === 0 ? y0 : y0 + (far - y0) * smooth(0, isParkland ? 185 : 220, d);
       points[k++] = z;
     }
   }
@@ -215,8 +238,69 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   // the woods (on a links: the gorse) beyond the edge, thinning outwards. They stand on the apron's own triangles.
   let seed = Math.max(1, (hole.holeNumber * 7919 + theme.length * 104729) % 2147483647);
   const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+  // For autumn-ridge, tuck organic low bush/shrub clusters behind bunker lips, along tee rough banks, and in open rough drifts
+  if (theme === "autumn-ridge") {
+    const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
+    const [tx, tz] = hole.teePos;
+    const sinH = Math.sin(field.teeHeading);
+    const cosH = Math.cos(field.teeHeading);
+    const placeDecoCluster = (cx: number, cz: number, count: number, spread: number, minFw: number): void => {
+      for (let c = 0; c < count; c++) {
+        const ang = rnd() * Math.PI * 2;
+        const r = c === 0 ? rnd() * 0.6 : 0.7 + rnd() * spread;
+        const x = cx + Math.cos(ang) * r;
+        const z = cz + Math.sin(ang) * r;
+        if (x < bounds.minX + 2 || x > bounds.maxX - 2 || z < bounds.minZ + 2 || z > bounds.maxZ - 2) continue;
+        field.surfaceMetrics(x, z, m);
+        if (m.fairwaySd < minFw || m.greenNorm < 1.24 || m.bunkerNorm < 1.09 || m.waterNorm < 1.08 || m.teeSd < 2.2) continue;
+        // Keep the direct tee-to-fairway launch window completely clear
+        const ahead = (x - tx) * sinH - (z - tz) * cosH;
+        const aside = Math.abs((x - tx) * cosH + (z - tz) * sinH);
+        if (ahead > -2 && ahead < 52 && aside < 8.5) continue;
+        const y = field.sampleHeight(x, z);
+        if (y < field.waterLevel + 0.18) continue;
+        const low = c > 0 || rnd() < 0.62;
+        const h = low ? 0.95 + rnd() * 0.85 : 1.65 + rnd() * 1.25;
+        // Mix rich sunlit olive-green bushes (Whispering Pines look!) with warm autumn shrubs
+        const richGreen: Rgb = [0.048 + rnd() * 0.025, 0.098 + rnd() * 0.032, 0.022 + rnd() * 0.012];
+        const col = rnd() < 0.62 ? richGreen : shrubTint(rnd());
+        add(low ? "bush" : "shrub", x, y - 0.06, z, h, 0.85 + rnd() * 0.35, rnd() * 6.283, 0, col, low ? 0.68 : 0.78);
+      }
+    };
+    // 1) Organic bush accents nestled around bunker backs & shoulders
+    for (const b of hole.bunkers) {
+      const clB = field.closestOnCenterline(b.x, b.z);
+      const outX = b.x - clB.alongX;
+      const outZ = b.z - clB.alongZ;
+      const outLen = Math.hypot(outX, outZ) || 1;
+      const bx = b.x + (outX / outLen) * (Math.max(b.rx, b.rz) * 1.24 + 1.4);
+      const bz = b.z + (outZ / outLen) * (Math.max(b.rx, b.rz) * 1.24 + 1.4);
+      placeDecoCluster(bx, bz, 2 + Math.floor(rnd() * 3), 2.8, 2.2);
+    }
+    // 2) Foreground rough bush clusters framing the tee-to-fairway view (like Whispering Pines!)
+    for (let k = 0; k < 18; k++) {
+      const fwd = 11 + rnd() * 68;
+      const sideSign = k % 2 === 0 ? -1 : 1;
+      const lat = sideSign * (9.5 + rnd() * 19);
+      const x = tx + sinH * fwd + cosH * lat;
+      const z = tz - cosH * fwd + sinH * lat;
+      placeDecoCluster(x, z, 3 + Math.floor(rnd() * 3), 3.2, 2.2);
+    }
+    // 3) Midground rough bush clusters along the hole
+    for (let k = 0; k < 26; k++) {
+      const fwd = 70 + rnd() * Math.min(hole.distanceM * 0.78, 280);
+      const sideSign = rnd() < 0.5 ? -1 : 1;
+      const lat = sideSign * (12 + rnd() * 28);
+      const x = tx + sinH * fwd + cosH * lat;
+      const z = tz - cosH * fwd + sinH * lat;
+      placeDecoCluster(x, z, 2 + Math.floor(rnd() * 3), 3.6, 3.0);
+    }
+  }
+
   const mix = plan.profile.mix.filter((k) => scanned(k.kind));
-  for (let i = 0; i < OUTER_PLANTS; i++) {
+  const outerCount = theme === "autumn-ridge" ? 4200 : OUTER_PLANTS;
+  for (let i = 0; i < outerCount; i++) {
     const ring = Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));
     const at = Math.floor(rnd() * land.around);
     const [u, v] = [rnd(), rnd()];
@@ -233,7 +317,8 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     const spec = mix.find((k) => (left -= k.share) <= 0) ?? mix[0];
     const kind = spec.kind as "oak" | "maple" | "birch" | "spruce";
     const [colour, amount] = leaves(kind, tint, dice);
-    add(kind, x, y - 0.4, z, spec.height[0] + (spec.height[1] - spec.height[0]) * r, 0.9 + rnd() * 0.2, rnd() * 6.283, 0, colour, amount);
+    const farBoost = theme === "autumn-ridge" && ring >= 3 ? 1.28 + ring * 0.08 : 1.0;
+    add(kind, x, y - 0.5, z, (spec.height[0] + (spec.height[1] - spec.height[0]) * r) * farBoost, 0.92 + rnd() * 0.22, rnd() * 6.283, 0, colour, amount);
   }
 
   const parts: { name: keyof HqHoleHead["blobs"]; data: Float32Array | Uint8Array }[] = [
