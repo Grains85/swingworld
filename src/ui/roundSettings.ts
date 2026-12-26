@@ -28,7 +28,7 @@ import {
   type StrokeCap,
   type TimeOfDay,
 } from "../modes/fantasy/course/roundSetup";
-import { resolveTee, TEE_CHOICES, TEE_INFO, type TeeChoice } from "../modes/fantasy/course/courseTees";
+import { TEE_CHOICES, TEE_INFO, type TeeChoice } from "../modes/fantasy/course/courseTees";
 import { getGraphics, hqDraws, hqInstalled, lookForHq, setGraphics } from "../core/hq";
 import { courseTeeTotal, getCourseLayout, metresLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { ensureSwingFocusStyle, NAME_PRESETS, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
@@ -588,11 +588,13 @@ export class RoundSettingsScreen {
         )}</div></div>`;
     } else if (this.tab === "match") {
       const layout = getCourseLayout(this.courseId);
-      const activeTee = resolveTee(setup.players[0]?.tee ?? setup.tee, playerAssistLevel(0));
+      const teeChoice = setup.players[0]?.tee ?? setup.tee;
+      const level0 = playerAssistLevel(0);
       const holeCount = layout?.holes.length ?? 18;
       const holeOpts = Array.from({ length: holeCount }, (_, k) => {
         const h = layout?.holes[k];
-        const info = h ? ` · Par ${h.par} · ${metresLabel(h.tees[activeTee])}` : "";
+        const lenM = h ? (teeChoice === "auto" ? h.byLevel[level0] : h.tees[teeChoice]) : null;
+        const info = h && lenM != null ? ` · Par ${h.par} · ${metresLabel(lenM)}` : "";
         return `<option value="${k + 1}"${o.startHole === k + 1 ? " selected" : ""}>${L("Hål", "Hole")} ${k + 1}${info}</option>`;
       }).join("");
       const round =
