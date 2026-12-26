@@ -103,7 +103,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   "crystal-front": {
     name: "Crystal Front",
-    tagline: "The crabs have taken the crystal crater — roll out with your rover and empty nest after nest",
+    tagline: "The crabs have taken the crystal crater — hold the bunkers in Survival, or roll out on an Expedition and empty nest after nest",
   },
   "magic-golf": {
     name: "Magical Adventure Golf",

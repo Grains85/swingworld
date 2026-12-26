@@ -112,11 +112,22 @@ function leaf(ctx: Ctx2D, x: number, y: number, len: number, rot: number, color:
   ctx.restore();
 }
 
-/**
- * A piece: a round token with one of the horde on it. All five are this game's own figures — the
- * same lopsided face, told apart by what they wear: a headband for the runner, an iron jaw for the
- * brute, leaves for the sneak, a megaphone for the caller.
- */
+const FOE_ORDER: readonly FoeKind[] = ["walker", "runner", "brute", "sneak", "caller"];
+const SHEET_CELL = 384;
+/** The zombies' picture (public/assets/train/board-zombies.webp), once it has been fetched. */
+let foeSheet: HTMLImageElement | null = null;
+
+function fetchFoes(then: () => void): void {
+  if (foeSheet || typeof Image === "undefined") return;
+  const img = new Image();
+  img.onload = () => {
+    foeSheet = img;
+    then();
+  };
+  img.src = "/assets/train/board-zombies.webp";
+}
+
+/** One zombie as it stands on the board: shadow, figure, hits left, ice. */
 function paintFoe(ctx: Ctx2D, kind: FoeKind, hp: number, maxHp: number, state: "normal" | "hidden" | "frozen", stride = 1, size = 256): void {
   const s = size / 256;
   ctx.save();
@@ -162,204 +173,16 @@ function paintFoe(ctx: Ctx2D, kind: FoeKind, hp: number, maxHp: number, state: "
     return;
   }
 
-  // Alternate feet and reaching arms on each stride.
-  for (const side of [-1, 1]) {
-    const lift = side === stride ? 15 : 0;
-    ctx.fillStyle = "#18263c";
-    ctx.fillRect(112 + side * 27, 194, 32, 46 - lift);
-    ctx.fillStyle = "#432a25";
-    ctx.beginPath();
-    ctx.ellipse(128 + side * 31, 235 - lift, 25, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.lineWidth = 23;
-    ctx.strokeStyle = "#273750";
-    ctx.beginPath();
-    ctx.moveTo(128 + side * 40, 165);
-    ctx.lineTo(128 + side * 91, 135 + lift * 2);
-    ctx.stroke();
+  // the figure itself, photographed from the models in garden/zombie.ts: a column to each kind, a row to each stride
+  const place = FOE_ORDER.indexOf(kind);
+  if (foeSheet) ctx.drawImage(foeSheet, place * SHEET_CELL, stride > 0 ? SHEET_CELL : 0, SHEET_CELL, SHEET_CELL, 0, -8, 256, 256);
+  else {
+    // (until the picture is here: a shape in the right colour)
     ctx.fillStyle = KIND_SKIN[kind];
     ctx.beginPath();
-    ctx.arc(128 + side * 91, 135 + lift * 2, 20, 0, Math.PI * 2);
+    ctx.ellipse(128, 128, 46, 98, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.stroke();
   }
-  ctx.save();
-  ctx.translate(0, -37);
-  const wide = kind === "brute" ? 1.2 : 1;
-  // shoulders
-  ctx.fillStyle = kind === "runner" ? "#b91c1c" : kind === "brute" ? "#4c1d95" : kind === "caller" ? "#854d0e" : kind === "sneak" ? "#7c2d12" : "#475569";
-  ctx.beginPath();
-  ctx.moveTo(128 - 78 * wide, 232);
-  ctx.quadraticCurveTo(128 - 70 * wide, 170, 128, 170);
-  ctx.quadraticCurveTo(128 + 70 * wide, 170, 128 + 78 * wide, 232);
-  ctx.closePath();
-  ctx.fill();
-  // head
-  ctx.fillStyle = KIND_SKIN[kind];
-  ctx.strokeStyle = "#2f4a2a";
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.ellipse(128, 120, 52 * wide, 58, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  // ears
-  for (const sx of [-1, 1]) {
-    ctx.beginPath();
-    ctx.ellipse(128 + sx * 54 * wide, 124, 9, 14, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  }
-  // hair: a few tufts
-  ctx.strokeStyle = kind === "caller" ? "#713f12" : "#3f3a2a";
-  ctx.lineWidth = 7;
-  ctx.lineCap = "round";
-  for (const [hx, hy, dx, dy] of [[102, 70, -10, -16], [122, 62, 0, -20], [144, 64, 8, -18], [160, 76, 14, -10]] as const) {
-    ctx.beginPath();
-    ctx.moveTo(hx, hy);
-    ctx.lineTo(hx + dx, hy + dy);
-    ctx.stroke();
-  }
-  // eyes: one big, one small (the sneak's are half shut)
-  const lids = kind === "sneak";
-  for (const [ex, er, pr] of [[108, 17, 6], [150, 12, 5]] as const) {
-    ctx.fillStyle = "#f8fafc";
-    ctx.strokeStyle = "#2f4a2a";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(ex, 112, er, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#111827";
-    ctx.beginPath();
-    ctx.arc(ex + 2, 114, pr, 0, Math.PI * 2);
-    ctx.fill();
-    if (lids) {
-      ctx.fillStyle = KIND_SKIN[kind];
-      ctx.beginPath();
-      ctx.arc(ex, 112, er + 1, Math.PI, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#2f4a2a";
-      ctx.beginPath();
-      ctx.moveTo(ex - er, 112);
-      ctx.lineTo(ex + er, 112);
-      ctx.stroke();
-    }
-  }
-  // brow of the brute
-  if (kind === "brute") {
-    ctx.strokeStyle = "#1f2937";
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(84, 86);
-    ctx.lineTo(126, 98);
-    ctx.moveTo(172, 88);
-    ctx.lineTo(136, 98);
-    ctx.stroke();
-  }
-  // mouth: crooked, two teeth
-  if (kind !== "caller") {
-    ctx.strokeStyle = "#2f2a22";
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(100, 150);
-    ctx.quadraticCurveTo(128, 162, 158, 146);
-    ctx.stroke();
-    ctx.fillStyle = "#fefce8";
-    ctx.fillRect(112, 152, 9, 10);
-    ctx.fillRect(138, 151, 9, 10);
-  }
-  // a stitched scar
-  ctx.strokeStyle = "#3f5a36";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(150, 80);
-  ctx.lineTo(170, 96);
-  for (const k of [0.25, 0.5, 0.75]) {
-    const sx = 150 + 20 * k;
-    const sy = 80 + 16 * k;
-    ctx.moveTo(sx - 5, sy + 5);
-    ctx.lineTo(sx + 5, sy - 5);
-  }
-  ctx.stroke();
-
-  if (kind === "runner") {
-    // headband, its tails flying
-    ctx.fillStyle = "#dc2626";
-    ctx.beginPath();
-    ctx.moveTo(74, 84);
-    ctx.quadraticCurveTo(128, 70, 182, 84);
-    ctx.lineTo(182, 98);
-    ctx.quadraticCurveTo(128, 84, 74, 98);
-    ctx.closePath();
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(180, 88);
-    ctx.lineTo(214, 72);
-    ctx.lineTo(210, 86);
-    ctx.lineTo(220, 100);
-    ctx.lineTo(182, 98);
-    ctx.closePath();
-    ctx.fill();
-    // speed lines
-    ctx.strokeStyle = "rgba(255,255,255,0.75)";
-    ctx.lineWidth = 5;
-    for (const y of [120, 142, 164]) {
-      ctx.beginPath();
-      ctx.moveTo(40, y);
-      ctx.lineTo(64, y);
-      ctx.stroke();
-    }
-  } else if (kind === "brute") {
-    // iron jaw with rivets
-    ctx.fillStyle = "#9ca3af";
-    ctx.strokeStyle = "#374151";
-    ctx.lineWidth = 4;
-    rr(ctx, 84, 136, 88, 40, 12);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#374151";
-    for (const [bx, by] of [[94, 146], [162, 146], [94, 166], [162, 166]] as const) {
-      ctx.beginPath();
-      ctx.arc(bx, by, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.strokeStyle = "#374151";
-    ctx.beginPath();
-    ctx.moveTo(106, 156);
-    ctx.lineTo(150, 156);
-    ctx.stroke();
-  } else if (kind === "sneak") {
-    leaf(ctx, 100, 66, 46, -0.7, "#d97706");
-    leaf(ctx, 132, 56, 50, 0.2, "#c2410c");
-    leaf(ctx, 160, 68, 42, 0.9, "#ca8a04");
-  } else if (kind === "caller") {
-    // megaphone
-    ctx.fillStyle = "#f97316";
-    ctx.strokeStyle = "#7c2d12";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(120, 148);
-    ctx.lineTo(196, 122);
-    ctx.lineTo(196, 190);
-    ctx.lineTo(120, 164);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#fed7aa";
-    ctx.beginPath();
-    ctx.ellipse(196, 156, 9, 34, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(255,255,255,0.85)";
-    ctx.lineWidth = 5;
-    for (const r of [18, 30]) {
-      ctx.beginPath();
-      ctx.arc(204, 156, r, -0.7, 0.7);
-      ctx.stroke();
-    }
-  }
-  ctx.restore(); // body
 
   // hits left, for those that take more than one
   if (maxHp > 1) {
@@ -778,6 +601,14 @@ export class GardenBoardMode implements GameMode {
     this.world.position.y = -0.3; // room for the call-out above the board
     this.scene.add(this.world);
     this.board = new GardenBoard(this.seedBase);
+    fetchFoes(() => {
+      for (const [key, tex] of this.textures) {
+        if (!key.startsWith("foe-")) continue;
+        tex?.dispose();
+        this.textures.delete(key);
+      }
+      for (const v of this.foeViews.values()) v.key = "";
+    });
 
     const boardW = COLS * CW + 1.3;
     const boardH = 11.0;

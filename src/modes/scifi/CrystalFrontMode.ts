@@ -11,6 +11,7 @@ import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import type { GameMode, ModeContext } from "../types";
 import { BUILD_COSTS, ConquestSim, type BuildOptionId, type EnemyStructure, type EnemyUnit, type ImpactOutcome } from "./crystalFront/conquestSim";
 import { CrystalFrontHud } from "./crystalFront/hud";
+import { addOutcome, Siege, waveSize, type SiegeNews } from "./crystalFront/siege";
 import {
   clampToPlayableMap,
   getCrystalFrontMapHeight,
@@ -22,7 +23,7 @@ import {
 } from "./crystalFront/mapLayout";
 import { buildCrystalFrontWorld, type CrystalFrontWorldHandle } from "./crystalFront/mapVisuals";
 
-export type CrystalFrontPlayMode = "conquest" | "range";
+export type CrystalFrontPlayMode = "conquest" | "survival";
 type Phase = "ready" | "flying" | "impact" | "victory";
 
 type CrystalShard = {
@@ -45,6 +46,42 @@ type ShockwaveFx = {
   duration: number;
   maxScale: number;
 };
+
+/** Which of the two ways to play was chosen last, and how far survival has got on this machine. */
+const KEEP = "swingworld.crystal-front";
+type Kept = { play?: CrystalFrontPlayMode; best?: number };
+function kept(): Kept {
+  try {
+    return (JSON.parse(window.localStorage.getItem(KEEP) ?? "{}") as Kept | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+function keep(what: Kept): void {
+  try {
+    window.localStorage.setItem(KEEP, JSON.stringify({ ...kept(), ...what }));
+  } catch {
+    // (no storage here: then it is not kept)
+  }
+}
+
+const GIFT_WORDS: Record<NonNullable<SiegeNews["gift"]>, [string, string]> = {
+  rangers: ["Två utforskare till på muren!", "Two more explorers on the wall!"],
+  rover: ["En rover till – den skjuter med vid varje slag!", "One more rover – it fires along with every shot!"],
+  star: ["Nästa slag blir ett stjärnfall!", "Your next shot is a shooting star!"],
+  dome: ["En skyddskupol har landat!", "A shelter dome has landed!"],
+};
+
+/** Survival goes on round the clock: the light of the crater, one after the other. How much of the sky's light, haze, sun, how much sun, how much sky-light on the ground. */
+const HOURS: readonly (readonly [number, number, number, number, number])[] = [
+  [1, 0xb8e0e6, 0xfff0d2, 2.5, 1.25],
+  [0.92, 0xf0c4a0, 0xffb46a, 2.6, 1.05],
+  [0.55, 0x7a6aa4, 0xff9ac0, 1.7, 0.95],
+  [0.3, 0x2c4070, 0xa8c8ff, 1.5, 0.9],
+  [0.8, 0xe0c0cc, 0xffd0b0, 2.1, 1.15],
+];
+/** So many waves to each. */
+const HOUR_WAVES = 2;
 
 const MAX_SHARDS = 260;
 const MAX_DUST = 200;
@@ -142,7 +179,13 @@ export class CrystalFrontMode implements GameMode {
   private readonly shake = new CameraShake();
   private readonly follow = new FollowTracker(FOLLOW_PRESETS.longRange);
   private readonly world: CrystalFrontWorldHandle;
+  private readonly hemi: THREE.HemisphereLight;
+  private readonly sun: THREE.DirectionalLight;
   private readonly sim = new ConquestSim();
+  /** Survival: who comes, and what holds them. */
+  private readonly siege = new Siege(this.sim);
+  private bestWave = 1;
+  private dusk = 0;
   private readonly hud: CrystalFrontHud;
 
   // Game mode & state
@@ -190,6 +233,8 @@ export class CrystalFrontMode implements GameMode {
   private readonly baseTags: DistanceTag[] = [];
   private readonly rangeRings = new THREE.Group();
   private readonly ringTags: DistanceTag[] = [];
+  private markX = 0;
+  private markZ = 0;
   /** True while the aim point is one the player picked; false when the rover lined itself up. */
   private manualAim = false;
   /** What the rover has lined itself up on (Conquest), followed while it moves. */
@@ -227,10 +272,10 @@ export class CrystalFrontMode implements GameMode {
     this.atmosphere = createAtmosphere(this.scene, "crystal-crater", { centerZ: -30 });
 
     // A bright morning in the crater
-    const hemi = new THREE.HemisphereLight(0xdff4ff, 0x7a9a5a, 1.25);
+    const hemi = (this.hemi = new THREE.HemisphereLight(0xdff4ff, 0x7a9a5a, 1.25));
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff0d2, 2.5);
+    const sun = (this.sun = new THREE.DirectionalLight(0xfff0d2, 2.5));
     sun.position.set(88, 108, 62);
 
     const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
@@ -347,6 +392,9 @@ export class CrystalFrontMode implements GameMode {
     this.hud.mount();
     this.bindInputs();
     this.unsubLocale = onLocaleChange(() => this.syncHud());
+    const last = kept();
+    this.bestWave = Math.max(1, Number(last.best) || 1);
+    if (last.play === "survival") this.playMode = "survival";
     this.resetModeState();
   }
 
@@ -372,6 +420,7 @@ export class CrystalFrontMode implements GameMode {
   setPlayMode(mode: CrystalFrontPlayMode): void {
     if (this.playMode === mode) return;
     this.playMode = mode;
+    keep({ play: mode });
     this.audio.ui();
     this.resetModeState();
   }
@@ -417,15 +466,68 @@ export class CrystalFrontMode implements GameMode {
       this.autoLineUp(false);
       this.ctx.setHint("");
     } else {
-      this.sim.resetRange();
+      this.siege.reset();
       this.world.setRangeOverlayVisible(true);
       this.world.setHeartOwner("neutral");
-      this.aimAtWorldPoint(0, RANGE_TEE_POS.z - 100);
+      this.lookAhead();
       this.ctx.setHint("");
+      this.hud.showToast(L("Krabborna kommer! Slå så skingras de.", "The crabs are coming! Swing to scatter them."), 4);
     }
 
+    this.dusk = 0;
+    this.setHour(0);
     this.snapCameraBehindRover();
     this.syncHud();
+  }
+
+  /** Survival: straight down the lane, where a ball without a side to it goes. */
+  private lookAhead(): void {
+    this.aimAtWorldPoint(RANGE_TEE_POS.x, RANGE_TEE_POS.z - 100, false);
+  }
+
+  /** The light of the day, 0 = morning; the whole numbers are the HOURS. */
+  private setHour(t: number): void {
+    const i = Math.floor(t) % HOURS.length;
+    const [a, b] = [HOURS[i], HOURS[(i + 1) % HOURS.length]];
+    const p = t - Math.floor(t);
+    const mix = (n: 1 | 2) => new THREE.Color(a[n]).lerp(new THREE.Color(b[n]), p);
+    this.scene.backgroundIntensity = a[0] + (b[0] - a[0]) * p;
+    this.scene.fog?.color.copy(mix(1));
+    this.sun.color.copy(mix(2));
+    this.sun.intensity = a[3] + (b[3] - a[3]) * p;
+    // (survival is about seeing them come: more light on the ground, whatever the hour)
+    this.hemi.intensity = a[4] + (b[4] - a[4]) * p + (this.playMode === "survival" ? 1.1 : 0);
+  }
+
+  /** What has happened along the bunkers since last time. */
+  private tell(news: SiegeNews): void {
+    for (const [at, color] of [[news.bunkerDown, 0xffb13d], [news.bunkerUp, 0x39c6e8]] as const) {
+      if (!at) continue;
+      this.spawnShockwave(at, 6, color);
+      this.fx.burstSparks(at, color, 18);
+      if (color === 0xffb13d) this.audio.collapse();
+      else this.audio.sparkle();
+    }
+    if (news.breach) {
+      // somebody got all the way here: the rover sends out a ring of stardust, and off they fly
+      this.spawnShockwave(new THREE.Vector3(this.playerX, getCrystalFrontMapHeight(this.playerX, this.playerZ), this.playerZ), 34, 0xffe08a);
+      this.shake.kick(0.5);
+      this.audio.warpRingChime(3);
+      this.hud.showToast(L("Stjärnringen kastade tillbaka dem!", "The ring of stars threw them back!"), 2.6);
+    }
+    if (news.boss) {
+      this.audio.trexRoar();
+      this.shake.kick(0.8);
+      this.hud.showToast(L("Krabbdrottningen kommer!", "The Crab Queen is coming!"), 4);
+    }
+    if (news.wave) {
+      if (news.gift === "star") this.starArmed = true;
+      if (news.wave > this.bestWave) keep({ best: (this.bestWave = news.wave) });
+      this.audio.cheer();
+      this.audio.gold();
+      this.hud.showToast(L("Våg ", "Wave ") + news.wave + " · " + L(...GIFT_WORDS[news.gift!]), 4.5);
+      for (const b of this.siege.bunkers) this.fx.burstSparks(b.mesh.position.clone().setY(b.mesh.position.y + 4), 0xffe08a, 14);
+    }
   }
 
   private snapCameraBehindRover(): void {
@@ -435,8 +537,8 @@ export class CrystalFrontMode implements GameMode {
     const dirX = dx / len;
     const dirZ = dz / len;
     const py = getCrystalFrontMapHeight(this.playerX, this.playerZ);
-    const camHeight = this.playMode === "range" ? 13.5 : 15.0;
-    const camBack = this.playMode === "range" ? 16.5 : 18.5;
+    const camHeight = this.playMode === "survival" ? 17 : 15.0;
+    const camBack = this.playMode === "survival" ? 17.5 : 18.5;
     this.camPos.set(this.playerX - dirX * camBack, py + camHeight, this.playerZ - dirZ * camBack);
     this.camLook.set(this.playerX + dirX * 42, py + 1.5, this.playerZ + dirZ * 42);
     this.camera.position.copy(this.camPos);
@@ -534,7 +636,17 @@ export class CrystalFrontMode implements GameMode {
 
   private updateDistanceTags(): void {
     const conquest = this.playMode === "conquest" && this.phase !== "victory";
-    if (this.aimTag) {
+    if (this.playMode === "survival" && this.aimTag) {
+      // the thickest band ahead, and how far it is
+      const best = this.phase === "ready" ? this.siege.best() : null;
+      this.aimTag.sprite.visible = best !== null;
+      if (best) {
+        this.markX += (best.x - this.markX) * (Math.hypot(best.x - this.markX, best.z - this.markZ) > 14 ? 1 : 0.12);
+        this.markZ += (best.z - this.markZ) * (Math.abs(best.z - this.markZ) > 14 ? 1 : 0.12);
+        this.aimTag.set(Math.round(Math.hypot(this.markX - this.playerX, this.markZ - this.playerZ)) + " m");
+        this.aimTag.sprite.position.set(this.markX, getCrystalFrontMapHeight(this.markX, this.markZ) + (this.siege.boss ? 15 : 5.5), this.markZ);
+      }
+    } else if (this.aimTag) {
       this.aimTag.sprite.visible = conquest;
       if (conquest) {
         const d = Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ);
@@ -763,7 +875,7 @@ export class CrystalFrontMode implements GameMode {
       sidespinRpm,
     );
 
-    this.shotIsStar = this.playMode === "conquest" && this.starArmed;
+    this.shotIsStar = this.starArmed;
     if (this.shotIsStar) this.starArmed = false;
 
     this.phase = "flying";
@@ -796,13 +908,23 @@ export class CrystalFrontMode implements GameMode {
     this.lastShotDistM = shotDist;
 
     const forgiveness = getProfileForgiveness();
-    const baseRadius = 11.5 * forgiveness.hitRadiusScale;
+    const survival = this.playMode === "survival";
+    const baseRadius = (survival ? 13.5 : 11.5) * forgiveness.hitRadiusScale;
     const outcome = this.sim.applyArtilleryImpact(impactPos.x, impactPos.z, baseRadius, 1.0, this.shotIsStar);
 
     // The allied rovers fire along
     let volley: ImpactOutcome | null = null;
     if (this.playMode === "conquest") {
       volley = this.sim.fireAlliedRoverVolley(impactPos.x, impactPos.z);
+    } else {
+      // the ball bursts into sparks, and each finds a band of crabs of its own: no ball is ever wasted
+      const rovers = this.sim.aliveFriendlyCount("rover");
+      for (const u of this.siege.sparksFrom(impactPos.x, impactPos.z, 70, 3 + rovers)) {
+        this.sim.spark(impactPos.x, impactPos.z, u.x, u.z, 0xffe08a);
+        const at = new THREE.Vector3(u.x, getCrystalFrontMapHeight(u.x, u.z), u.z);
+        addOutcome(outcome, this.sim.applyArtilleryImpact(u.x, u.z, 5.5, 0.6));
+        this.spawnShockwave(at, 6, 0xffe08a);
+      }
     }
 
     const totalKillsHere = outcome.kills + (volley?.kills ?? 0);
@@ -891,11 +1013,30 @@ export class CrystalFrontMode implements GameMode {
         this.audio.goal();
         this.hud.showToast(L("Alla bon är tomma!", "All the nests are empty!"), 5.0);
       }
-    } else if (totalKillsHere >= 4) {
-      this.audio.cheer();
+    } else {
+      const news: SiegeNews = {};
+      const queen = this.siege.boss;
+      this.siege.score(totalKillsHere, news);
+      if (queen && !queen.alive) this.queenFalls(queen.x, queen.z);
+      else if (totalKillsHere >= 10) this.audio.cheer();
+      if (totalKillsHere >= 6 && !news.wave && !news.boss) this.hud.showToast(totalKillsHere + L(" på ett slag!", " with one shot!"), 1.8);
+      this.tell(news);
     }
 
     this.syncHud();
+  }
+
+  /** The queen bursts into crystals, and everybody cheers. */
+  private queenFalls(x: number, z: number): void {
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4;
+      this.scatterShards(x + Math.cos(a) * i * 0.8, z + Math.sin(a) * i * 0.8);
+      if (i % 3 === 0) this.fx.burstSparks(new THREE.Vector3(x, getCrystalFrontMapHeight(x, z) + 4 + i, z), [0xff7ad9, 0xffcf3a, 0x8f7bff][i / 3], 30);
+    }
+    this.spawnShockwave(new THREE.Vector3(x, getCrystalFrontMapHeight(x, z), z), 40, 0xff7ad9, true);
+    this.audio.podiumFanfare();
+    this.shake.kick(1.1);
+    this.hud.showToast(L("Krabbdrottningen sprack i tusen kristaller!", "The Crab Queen burst into a thousand crystals!"), 5);
   }
 
   private spawnShockwave(pos: THREE.Vector3, maxScale: number, colorHex: number, isStar = false): void {
@@ -997,10 +1138,21 @@ export class CrystalFrontMode implements GameMode {
     for (const p of this.dust) p.visible = false;
   }
 
+  private dropShockwave(sw: ShockwaveFx): void {
+    for (const o of [sw.ring, sw.flash, sw.starBurst]) {
+      if (!o) continue;
+      this.scene.remove(o);
+      o.traverse((m) => {
+        if (!(m instanceof THREE.Mesh)) return;
+        m.geometry.dispose();
+        (m.material as THREE.Material).dispose();
+      });
+    }
+  }
+
   private clearShockwaves(): void {
     for (const sw of this.shockwaves) {
-      this.scene.remove(sw.ring);
-      this.scene.remove(sw.flash);
+      this.dropShockwave(sw);
     }
     this.shockwaves.length = 0;
   }
@@ -1022,10 +1174,17 @@ export class CrystalFrontMode implements GameMode {
     // The aim breathes
     const pulse = 1 + Math.sin(this.elapsed * 5.0) * 0.08;
     this.reticleGroup.scale.set(pulse, 1, pulse);
-    const showStar = this.playMode === "conquest" && this.starArmed;
+    const showStar = this.starArmed;
+    this.reticleGroup.visible = this.playMode === "conquest" || this.manualAim || showStar;
     this.reticleRingMat.color.setHex(showStar ? 0xffa51f : 0xffd23f);
     this.updateDistanceTags();
     this.starBeam.visible = showStar;
+
+    if (this.playMode === "survival") {
+      this.tell(this.siege.update(safeDt, this.elapsed));
+      const hour = Math.floor((this.siege.wave - 1) / HOUR_WAVES);
+      if (this.dusk < hour) this.setHour((this.dusk = Math.min(hour, this.dusk + safeDt / 14)));
+    }
 
     // Crabs and expedition
     const simRes = this.sim.update(safeDt, this.elapsed, this.playerX, this.playerZ);
@@ -1076,6 +1235,7 @@ export class CrystalFrontMode implements GameMode {
             if (nextBase) this.aimAtWorldPoint(nextBase.x, nextBase.z, false);
           }
         }
+        if (this.playMode === "survival") this.lookAhead();
         this.syncHud();
       }
     }
@@ -1106,8 +1266,8 @@ export class CrystalFrontMode implements GameMode {
     const dirZ = dz / len;
     const py = getCrystalFrontMapHeight(this.playerX, this.playerZ);
 
-    const camHeight = this.playMode === "range" ? 13.5 : 15.0;
-    const camBack = this.playMode === "range" ? 16.5 : 18.5;
+    const camHeight = this.playMode === "survival" ? 17 : 15.0;
+    const camBack = this.playMode === "survival" ? 17.5 : 18.5;
     const teeCam = new THREE.Vector3(this.playerX - dirX * camBack, py + camHeight, this.playerZ - dirZ * camBack);
     const teeLook = new THREE.Vector3(this.playerX + dirX * 42, py + 1.5, this.playerZ + dirZ * 42);
 
@@ -1160,9 +1320,7 @@ export class CrystalFrontMode implements GameMode {
         });
       }
       if (sw.age >= sw.duration) {
-        this.scene.remove(sw.ring);
-        this.scene.remove(sw.flash);
-        if (sw.starBurst) this.scene.remove(sw.starBurst);
+        this.dropShockwave(sw);
         this.shockwaves.splice(i, 1);
       }
     }
@@ -1251,7 +1409,10 @@ export class CrystalFrontMode implements GameMode {
         starArmed: this.starArmed,
         victory: this.phase === "victory",
         totalShots: this.totalShots,
-        rangeWave: this.sim.getRangeWave(),
+        wave: this.siege.wave,
+        waveDone: Math.min(1, this.siege.scattered / waveSize(this.siege.wave)),
+        bestWave: this.bestWave,
+        queen: this.siege.boss ? Math.max(0, this.siege.boss.hp / this.siege.boss.maxHp) : null,
         playerX: this.playerX,
         playerZ: this.playerZ,
         aimX: this.aimX,
@@ -1289,7 +1450,10 @@ export class CrystalFrontMode implements GameMode {
       targetPlayerX: this.targetPlayerX,
       targetPlayerZ: this.targetPlayerZ,
       dustCount: this.dust.filter((p) => p.visible).length,
-      rangeWave: this.sim.getRangeWave(),
+      wave: this.siege.wave,
+      scattered: this.siege.scattered,
+      bunkers: this.siege.bunkers.filter((b) => b.alive).length,
+      queen: this.siege.boss !== null,
       rangeOverlayVisible: this.world.isRangeOverlayVisible(),
     };
   }

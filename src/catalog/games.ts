@@ -159,7 +159,7 @@ export const GAMES: Record<string, GameDef> = {
   "crystal-front": {
     id: "crystal-front",
     name: "Kristallfronten",
-    tagline: "Krabborna har tagit kristallkratern — rulla fram med din rover och töm bo efter bo",
+    tagline: "Krabborna har tagit kristallkratern — håll bunkrarna i Överlevnad, eller rulla fram på Expedition och töm bo efter bo",
     group: "robot-zombie",
     status: "active",
     preview: "/assets/menu/crystal-front.webp",

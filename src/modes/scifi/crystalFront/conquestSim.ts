@@ -106,7 +106,7 @@ function clamp(v: number, min: number, max: number): number {
 
 /** Height over the ground and width of the health bar, for those who have one. */
 const BAR: Partial<Record<FigureKind, readonly [number, number]>> = {
-  brute: [5.6, 3.6], nest: [8.6, 5.6], "queen-nest": [15.5, 7], thorn: [4.8, 3.4], dome: [4.9, 3.8], rover: [3.8, 3.4],
+  brute: [5.6, 3.6], nest: [8.6, 5.6], "queen-nest": [15.5, 7], thorn: [4.8, 3.4], dome: [4.9, 3.8], rover: [3.8, 3.4], bunker: [6, 4.2], queen: [12.2, 9],
 };
 
 export class ConquestSim {
@@ -119,8 +119,7 @@ export class ConquestSim {
   private readonly thornStrikes: ThornStrike[] = [];
   private nextId = 1;
   private spawnTimer = 0;
-  private rangeWave = 1;
-  private modeKind: "conquest" | "range" = "conquest";
+  private modeKind: "conquest" | "survival" = "conquest";
 
   private readonly tracerGeo = new THREE.BoxGeometry(0.14, 0.14, 2.0);
   private readonly spitGeo = new THREE.SphereGeometry(0.3, 10, 8);
@@ -189,29 +188,66 @@ export class ConquestSim {
     this.spawnRangers(0, 84);
   }
 
-  resetRange(): void {
+  /** Survival (see siege.ts, which sends the crabs): an empty lane with three nests along it. */
+  resetSurvival(): void {
     this.clearAll();
-    this.modeKind = "range";
-    this.spawnTimer = 0;
-    this.rangeWave = 1;
+    this.modeKind = "survival";
     const at = (d: number) => RANGE_TEE_POS.z - d;
-
-    // nests to hit down the lane (they grow back after eight seconds)
-    this.spawnStructure("nest", 13, at(100));
-    this.spawnStructure("nest", -13, at(150));
+    // (they grow back after a while)
+    this.spawnStructure("nest", 21, at(112));
+    this.spawnStructure("nest", -23, at(150));
     this.spawnStructure("queen-nest", -4, at(200));
-
-    this.spawnPack("skitter", 0, at(50), 16, 13);
-    this.spawnPack("skitter", -7, at(100), 16, 14);
-    this.spawnPack("spitter", 4, at(100), 4, 8);
-    this.spawnPack("skitter", 7, at(150), 16, 15);
-    this.spawnPack("spitter", -3, at(150), 4, 8);
-    this.spawnPack("brute", 3, at(176), 2, 10);
-    this.spawnPack("skitter", 2, at(200), 14, 14);
   }
 
-  getRangeWave(): number {
-    return this.rangeWave;
+  /** Somebody on our side, on a spot of their own. */
+  placeFriendly(kind: FriendlyUnitKind, x: number, z: number, hp: number, turn: number): FriendlyUnit {
+    const built = this.build(kind);
+    built.mesh.position.set(x, getCrystalFrontMapHeight(x, z), z);
+    built.mesh.rotation.y = turn;
+    this.group.add(built.mesh);
+    const unit: FriendlyUnit = {
+      id: this.nextId++, kind, mesh: built.mesh, hpFill: built.hpFill, hpWidth: built.hpWidth, muzzleFlash: built.muzzleFlash, flashTimer: 0,
+      x, z, hp, maxHp: hp, alive: true, fireCooldown: 0.3 + (this.nextId % 5) * 0.2, phase: (this.nextId * 0.6) % (Math.PI * 2),
+    };
+    this.friendlies.push(unit);
+    return unit;
+  }
+
+  heal(f: FriendlyUnit): void {
+    f.hp = f.maxHp;
+    if (f.hpFill && f.hpWidth) this.updateHealthBarVisual(f.hpFill, f.hpWidth, f.hp, f.maxHp);
+  }
+
+  damageFriendly(f: FriendlyUnit, much: number): void {
+    f.hp -= much;
+    if (f.hpFill && f.hpWidth) this.updateHealthBarVisual(f.hpFill, f.hpWidth, f.hp, f.maxHp);
+    if (f.hp > 0) return;
+    f.alive = false;
+    f.mesh.visible = false;
+  }
+
+  /** A crab spits at somebody. */
+  spit(u: EnemyUnit, f: FriendlyUnit, up: number): void {
+    this.spawnTracer(
+      new THREE.Vector3(u.x, getCrystalFrontMapHeight(u.x, u.z) + up, u.z),
+      new THREE.Vector3(f.x, getCrystalFrontMapHeight(f.x, f.z) + 1.6, f.z),
+      u.kind === "queen" ? 0xff7ad9 : 0xffb13d, true);
+  }
+
+  /** A spark that jumps from one place to another. */
+  spark(fromX: number, fromZ: number, toX: number, toZ: number, color: number): void {
+    this.spawnTracer(new THREE.Vector3(fromX, getCrystalFrontMapHeight(fromX, fromZ) + 2, fromZ), new THREE.Vector3(toX, getCrystalFrontMapHeight(toX, toZ) + 0.8, toZ), color, true);
+  }
+
+  /** Those who are gone are taken away for good (survival never ends, so they would add up). */
+  sweep(): void {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const u = this.enemies[i];
+      if (u.alive) continue;
+      this.group.remove(u.mesh);
+      u.hpFill?.material.dispose();
+      this.enemies.splice(i, 1);
+    }
   }
 
   private clearAll(): void {
@@ -241,7 +277,7 @@ export class ConquestSim {
     return { mesh, muzzleFlash, hpFill: this.addHealthBar(mesh, bar[0], bar[1]), hpWidth: bar[1] };
   }
 
-  private spawnPack(kind: EnemyUnitKind, cx: number, cz: number, count: number, spread: number): void {
+  spawnPack(kind: EnemyUnitKind, cx: number, cz: number, count: number, spread: number): void {
     for (let i = 0; i < count; i++) {
       const a = (i / Math.max(1, count)) * Math.PI * 2 + (this.nextId % 7) * 0.3;
       const r = count === 1 ? 0 : (0.28 + ((i * 37) % 100) / 135) * spread;
@@ -250,8 +286,8 @@ export class ConquestSim {
       built.mesh.position.set(x, getCrystalFrontMapHeight(x, z), z);
       this.group.add(built.mesh);
 
-      const hp = kind === "skitter" ? 28 : kind === "spitter" ? 65 : 220;
-      const hitRadius = kind === "skitter" ? 1.5 : kind === "spitter" ? 2.1 : 3.2;
+      const hp = kind === "skitter" ? 28 : kind === "spitter" ? 65 : kind === "queen" ? 600 : 220;
+      const hitRadius = kind === "skitter" ? 1.5 : kind === "spitter" ? 2.1 : kind === "queen" ? 7.5 : 3.2;
       const shardReward = kind === "skitter" ? 8 : kind === "spitter" ? 20 : 55;
       const glowReward = kind === "skitter" ? 0 : kind === "spitter" ? 6 : 22;
 
@@ -397,11 +433,18 @@ export class ConquestSim {
     return unit;
   }
 
+  private readonly boltMats = new Map<number, THREE.MeshBasicMaterial>();
+  private boltMat(color: number): THREE.MeshBasicMaterial {
+    let m = this.boltMats.get(color);
+    if (!m) this.boltMats.set(color, (m = new THREE.MeshBasicMaterial({ color })));
+    return m;
+  }
+
   private spawnTracer(start: THREE.Vector3, end: THREE.Vector3, colorHex: number, isSpit = false): void {
     if (this.tracers.length > 56) return;
     const mesh = new THREE.Mesh(
       isSpit ? this.spitGeo : this.tracerGeo,
-      new THREE.MeshBasicMaterial({ color: colorHex }),
+      this.boltMat(colorHex),
     );
     mesh.position.copy(start);
     mesh.lookAt(end);
@@ -478,7 +521,7 @@ export class ConquestSim {
         if (s.hp <= 0) {
           s.alive = false;
           s.mesh.visible = false;
-          s.respawnTimer = this.modeKind === "range" ? 8.0 : 0;
+          s.respawnTimer = this.modeKind === "survival" ? 20 : 0;
           structuresDestroyed++;
           shardsEarned += s.shardReward;
           glowEarned += s.glowReward;
@@ -661,17 +704,6 @@ export class ConquestSim {
           }
         }
       }
-      if (this.spawnTimer >= 5.5 && this.aliveEnemyCount() < 75) {
-        this.spawnTimer = 0;
-        this.rangeWave++;
-        const distChoices = [50, 100, 150, 200];
-        const d = distChoices[this.rangeWave % distChoices.length];
-        const rx = ((this.rangeWave * 17) % 32) - 16;
-        this.spawnPack("skitter", rx, RANGE_TEE_POS.z - d, 10, 11);
-        if (this.rangeWave % 2 === 0) {
-          this.spawnPack("spitter", -rx * 0.6, RANGE_TEE_POS.z - Math.min(180, d + 15), 2, 6);
-        }
-      }
     }
 
     // 4. Explorers, domes and rovers hose down the crabs that come near
@@ -705,17 +737,19 @@ export class ConquestSim {
         }
       }
 
-      const range = f.kind === "dome" ? 34 : f.kind === "rover" ? 42 : 24;
+      const range = f.kind === "dome" ? 34 : f.kind === "rover" ? 42 : f.kind === "bunker" ? 30 : 24;
 
       if (bestUnit && bestUnitDist <= range) {
-        f.mesh.rotation.y = Math.atan2(bestUnit.x - f.x, bestUnit.z - f.z);
+        // (a bunker stands where it stands)
+        if (f.kind !== "bunker") f.mesh.rotation.y = Math.atan2(bestUnit.x - f.x, bestUnit.z - f.z);
         if (f.fireCooldown <= 0) {
-          f.fireCooldown = f.kind === "dome" ? 0.28 : f.kind === "rover" ? 1.8 : 0.42;
+          f.fireCooldown = f.kind === "dome" ? 0.28 : f.kind === "rover" ? 1.8 : f.kind === "bunker" ? 1.1 : 0.42;
           f.flashTimer = 0.09;
-          const from = new THREE.Vector3(f.x, getCrystalFrontMapHeight(f.x, f.z) + 1.25, f.z);
+          const from = new THREE.Vector3(f.x, getCrystalFrontMapHeight(f.x, f.z) + (f.kind === "bunker" ? 2 : 1.25), f.z);
           const to = new THREE.Vector3(bestUnit.x, getCrystalFrontMapHeight(bestUnit.x, bestUnit.z) + 0.6, bestUnit.z);
           this.spawnTracer(from, to, f.kind === "rover" ? 0xffb13d : 0x9ff0ff);
-          bestUnit.hp -= f.kind === "dome" ? 20 : f.kind === "rover" ? 45 : 14;
+          // (in survival they hold the line; it is the balls that clear the ground)
+          bestUnit.hp -= (f.kind === "dome" ? 20 : f.kind === "rover" ? 45 : 14) * (this.modeKind === "survival" ? 0.055 : 1);
           if (bestUnit.hpFill && bestUnit.hpWidth) {
             this.updateHealthBarVisual(bestUnit.hpFill, bestUnit.hpWidth, bestUnit.hp, bestUnit.maxHp);
           }
@@ -727,7 +761,7 @@ export class ConquestSim {
             glow += bestUnit.glowReward;
           }
         }
-      } else if (f.kind === "ranger") {
+      } else if (f.kind === "ranger" && this.modeKind === "conquest") {
         const tx = bestUnit ? bestUnit.x : bestStruct ? bestStruct.x : 0;
         const tz = bestUnit ? bestUnit.z : bestStruct ? bestStruct.z : 0;
         const dx = tx - f.x;
@@ -757,23 +791,11 @@ export class ConquestSim {
       }
     }
 
-    // 5. The crabs move about, spit and snap
+    // 5. The crabs move about, spit and snap (in survival siege.ts leads them)
+    if (this.modeKind === "survival") return { autoKills, shards, glow };
     for (const u of this.enemies) {
       if (!u.alive) continue;
       u.fireCooldown = Math.max(0, u.fireCooldown - dt);
-
-      if (this.modeKind === "range") {
-        const orbitX = u.homeX + Math.sin(elapsed * 0.85 + u.phase) * 5.2;
-        const orbitZ = u.homeZ + Math.cos(elapsed * 0.72 + u.phase) * 3.8;
-        const dx = orbitX - u.x;
-        const dz = orbitZ - u.z;
-        u.x += dx * Math.min(1, dt * 1.8);
-        u.z += dz * Math.min(1, dt * 1.8);
-        const hop = u.kind === "skitter" ? Math.abs(Math.sin(elapsed * 10 + u.phase)) * 0.16 : 0;
-        u.mesh.position.set(u.x, getCrystalFrontMapHeight(u.x, u.z) + hop, u.z);
-        u.mesh.rotation.y = Math.atan2(dx, dz);
-        continue;
-      }
 
       let targetF: FriendlyUnit | null = null;
       let bestFDist = 28;

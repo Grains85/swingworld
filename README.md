@@ -258,6 +258,8 @@ Spelet rullar hela tiden: ingen fråga, ingen paus. Nya zombier klättrar upp ur
 
 Test: `npm run test:garden` (spelar hela vägen från nivå 1 till 99 och omstarten).
 
+Zombierna är skulpterade i kod (`garden/zombie.ts`): tre olika, plus en jätte som bossarna är byggda av. `modes/shared/sculpt.ts` gör formen till ett skal med smuts, mossa och skuggor inbakade. Samma zombier går i Trädgårdsäventyret, i Zombiefältet, på golfbanan och (fotograferade, `public/assets/train/board-zombies.webp`) i Trädgårdskriget.
+
 ## 18. Trädgårdsäventyret
 
 Ett eget kort bredvid Trädgårdsförsvar 3D, som är kvar precis som det var. Någon har tagit den stora väckarklockan, och alla zombier går i sömnen. Man reser 1,5 km genom åtta länder (Trädgården, Pumpafälten, Kvarnbäcken, Svampskogen, Snöberget, Långa stranden, Mullvadsgruvan, Drömslottet) för att hämta den.
@@ -266,10 +268,21 @@ Ett eget kort bredvid Trädgårdsförsvar 3D, som är kvar precis som det var. N
 - **Efter varje slag går det framåt av sig självt:** till fots, med studsande svampar, på kälke, i luftballong eller i gruvvagn. Inget stannar och inget frågar.
 - **Uppdragen:** skjutsa hem zombier, rädda vänner ur burar (de följer med), spräng kuddmurar, välta vakttorn, tänd fyrverkerier, spräng vattentorn, fäll ner broar, och en boss med tre hjärtan i varje land. Sist ringer man i klockan, och nästa boll börjar en ny resa.
 - **Zombierna samlas på olika sätt** (klunga, bowlingkäglor, mänsklig pyramid, långdans, ringdans), murarna är byggda av det som finns i landet, och igelkotten i ryggsäcken pratar på utan att något stannar.
-- **Andra och tredje resan** går i solnedgång och månljus, med nya pyjamasfärger.
+- **Andra och tredje resan** går i solnedgång och månljus, med nya färger på zombiernas kläder.
 - **Platsen sparas efter varje slag.** *Börja om* går till trädgårdens grind. `?mode=garden-adventure&land=5` hoppar till ett land.
 - Berättelsen, länderna och ordningen står i `src/modes/train/journey/story.ts`; `npm run test:garden` spelar igenom hela resan.
 
 ## Publicera utan historik
 
 Gamla namn och bilder finns kvar i git-historiken. `sh scripts/clean-export.sh ../swingworld-public` gör en ren kopia i ett nytt förråd med en enda commit; det är den som ska läggas ut. Källor och licenser står i `public/ATTRIBUTION.md`.
+
+## 19. Kristallfronten: Överlevnad och Expedition
+
+Två sätt att spela, valda med flikarna överst. Valet minns webbläsaren.
+
+- **Överlevnad.** Rovern står still bakom fem bunkrar och krabborna kommer, våg efter våg. Varje boll sprängs, och gnistorna hoppar vidare till de närmaste flockarna, så inget slag är bortkastat. En våg är över när bollarna har skingrat nog många (ungefär 7–20 slag), aldrig av sig själv. Då landar en förstärkning: utforskare, en extra rover, en kupol eller ett stjärnfall. Var femte våg kommer Krabbdrottningen.
+- **Man kan inte förlora.** En bunker som ger vika byggs upp igen efter nio sekunder. Kommer någon ända fram kastar roverns stjärnring tillbaka dem. Inga frågor, inga pauser, inget slut; dagen går över i kväll och natt under tiden. Längsta vågen sparas som rekord (`swingworld.crystal-front`).
+- **Expedition** är det som fanns förut: rulla fram, töm bona och ta kratern. Övningsfältet har gått upp i Överlevnad (avståndsskyltarna är kvar).
+- Vågorna styrs i `src/modes/scifi/crystalFront/siege.ts`.
+
+Test: `node server/crystalFrontTest.mjs`.

@@ -85,6 +85,8 @@ export function isOnRamp(x: number, z: number): boolean {
 export function lakeDepth(x: number, z: number): number {
   let depth = 0;
   for (const l of LAKES) {
+    // (most places are nowhere near a lake)
+    if (Math.abs(x - l.x) > l.radius * 1.2 + 2 || Math.abs(z - l.z) > l.radius * 1.2 + 2) continue;
     const a = Math.atan2(z - l.z, x - l.x);
     const r = l.radius * (1 + 0.12 * Math.sin(a * 2 + l.x) + 0.06 * Math.sin(a * 5));
     depth = Math.max(depth, 1 - smoothstep(r - 6, r + 1.5, Math.hypot(x - l.x, z - l.z)));

@@ -1,6 +1,7 @@
 import { buildGiantGardenLandmark, isGiantGardenLandmark } from "./giantGarden";
 import * as THREE from "three";
 import { buildFriend, buildZombie } from "../../train/garden/cast";
+import { shamble, zombieLimbs } from "../../train/garden/zombie";
 import { disposeObject3D } from "../../shared/golfBallMesh";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { CourseField } from "./courseTerrain";
@@ -4996,17 +4997,15 @@ export function buildExtendedCourseFeature(
   }
 
   if (spec.kind === "sleepy-zombie") {
-    // one of the sleepwalkers, wandering where he should not
-    const zombie = buildZombie(spec.color === "#94a3b8" ? "birdhouse" : "nightcap", spec.color === "#94a3b8" ? 0xb8793a : 0x6a78d8, spec.x > 0 ? 1 : 0);
+    // one of the zombies, wandering where he should not
+    const zombie = buildZombie(spec.color === "#94a3b8" ? "birdhouse" : "moss", spec.color === "#94a3b8" ? 0xb8793a : 0x6a78d8, Math.abs(Math.round(spec.x * 3)));
     zombie.scale.setScalar(1.3);
     g.add(zombie);
     disposables.push({ dispose: () => disposeObject3D(zombie) });
-    const armL = zombie.getObjectByName("leftArm")!;
-    const armR = zombie.getObjectByName("rightArm")!;
+    const limbs = zombieLimbs(zombie);
     return (t) => {
-      zombie.rotation.z = Math.sin(t * 2.8 + spec.x) * 0.1;
-      armL.rotation.x = Math.sin(t * 3.1) * 0.18;
-      armR.rotation.x = -Math.sin(t * 3.1) * 0.18;
+      zombie.rotation.z = Math.sin(t * 1.3 + spec.x) * 0.04;
+      shamble(limbs, t * 2.6 + spec.x, 0.3);
     };
   }
 

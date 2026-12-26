@@ -4,7 +4,7 @@ import { L } from "../../../i18n/index";
 import { BUILD_COSTS, type BuildOptionId, type ConquestSim } from "./conquestSim";
 import { CRYSTAL_FRONT_BASES, isPlayableGround, lakeDepth, MAP_HALF_SIZE, type BaseId, type Owner } from "./mapLayout";
 
-export type HudPlayMode = "conquest" | "range";
+export type HudPlayMode = "conquest" | "survival";
 
 export type CrystalFrontHudState = {
   playMode: HudPlayMode;
@@ -23,7 +23,11 @@ export type CrystalFrontHudState = {
   starArmed: boolean;
   victory: boolean;
   totalShots: number;
-  rangeWave: number;
+  /** Survival: which wave, how much of it is done (0-1), the furthest anybody got here, and what the queen has left (null: she is not here). */
+  wave: number;
+  waveDone: number;
+  bestWave: number;
+  queen: number | null;
   playerX: number;
   playerZ: number;
   aimX: number;
@@ -95,7 +99,7 @@ export class CrystalFrontHud {
     root.addEventListener("pointerdown", (e) => e.stopPropagation());
 
     const top = el("position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;border-radius:999px;padding:6px 20px 6px 7px;" + CARD, root);
-    for (const mode of ["conquest", "range"] as const) {
+    for (const mode of ["survival", "conquest"] as const) {
       const b = document.createElement("button");
       b.type = "button";
       b.onclick = () => this.callbacks.onSwitchMode(mode);
@@ -170,8 +174,8 @@ export class CrystalFrontHud {
     if (!this.root || !this.stats) return;
     this.writeLabels();
     const conquest = state.playMode === "conquest";
-    const names: Record<HudPlayMode, string> = { conquest: L("Expedition", "Expedition"), range: L("Övningsfält", "Practice") };
-    for (const mode of ["conquest", "range"] as const) {
+    const names: Record<HudPlayMode, string> = { conquest: L("Expedition", "Expedition"), survival: L("Överlevnad", "Survival") };
+    for (const mode of ["survival", "conquest"] as const) {
       const b = this.tabs[mode];
       if (!b) continue;
       b.textContent = names[mode];
@@ -186,10 +190,12 @@ export class CrystalFrontHud {
       parts.push(stat(L("Mål", "Aim"), Math.round(state.aimDistM) + " m", ORANGE));
       if (state.nearestEnemyM != null) parts.push(stat(L("Närmaste krabba", "Nearest crab"), Math.round(state.nearestEnemyM) + " m", TEAL));
     } else {
-      parts.push(stat(L("Våg", "Wave"), state.rangeWave, PINK));
-      parts.push(stat(L("Mål", "Aim"), Math.round(state.aimDistM) + " m", ORANGE));
-      parts.push(stat(L("Senaste", "Last"), state.lastShotDistM != null ? Math.round(state.lastShotDistM) + " m" : "–", TEAL));
-      parts.push(stat(L("I rad", "In a row"), state.streak));
+      const queen = state.queen !== null;
+      const full = queen ? state.queen! : state.waveDone;
+      parts.push(stat(L("Våg", "Wave"), state.wave, PINK));
+      parts.push('<span style="display:inline-flex;align-items:center;gap:7px">' + (queen ? L("Drottningen", "The Queen") : "") + '<i style="display:block;width:130px;height:12px;border-radius:9px;background:rgba(36,49,60,.16);overflow:hidden"><i style="display:block;height:100%;border-radius:9px;width:' + Math.round(full * 100) + "%;background:" + (queen ? PINK : TEAL) + '"></i></i></span>');
+      if (state.nearestEnemyM != null) parts.push(stat(L("Närmaste krabba", "Nearest crab"), Math.round(state.nearestEnemyM) + " m", TEAL));
+      if (state.bestWave > state.wave) parts.push(stat(L("Rekord", "Best"), L("våg ", "wave ") + state.bestWave, ORANGE));
     }
     parts.push(stat(L("Skingrade", "Scattered"), state.kills));
     this.stats.innerHTML = parts.join("");

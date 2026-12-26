@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { buildZombie } from "./garden/cast";
+import { shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
 import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
@@ -13,15 +15,15 @@ import { ShotCamera } from "./shotCamera";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
 import { getSoftGlowTexture } from "../shared/proceduralTextures";
-import { createContactShadow, createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
+import { createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
 import { buildNordicSpruce, buildOrganicDeciduousTree } from "../pony/ponyScenery";
 
 type Phase = "ready" | "shot" | "resolve" | "results";
 
 type Zombie = {
   group: THREE.Group;
-  hat: THREE.Mesh;
-  bodyMat: THREE.MeshStandardMaterial;
+  hat: THREE.Object3D;
+  limbs: ZombieLimbs;
   x: number;
   z: number;
   dancing: boolean;
@@ -314,106 +316,28 @@ export class ZombieTrainMode implements GameMode {
     }
   }
 
+  private readonly moulds: THREE.Group[] = [];
+  private readonly danceMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: 0xa82a88, emissiveIntensity: 0.2 });
+
   private spawnZombies(): void {
-    for (const z of this.zombies) {
-      this.scene.remove(z.group);
-      disposeObject3D(z.group);
-    }
+    for (const z of this.zombies) this.scene.remove(z.group);
     this.zombies.length = 0;
-
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0x76cc68, roughness: 0.56 });
-    const darkSkinMat = new THREE.MeshStandardMaterial({ color: 0x59a64f, roughness: 0.65 });
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2b3248, roughness: 0.85 });
-    const bootMat = new THREE.MeshStandardMaterial({ color: 0x1d1a24, roughness: 0.72 });
-    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xe6e0d2, roughness: 0.78 });
-    const tieMat = new THREE.MeshStandardMaterial({ color: 0xd9384a, roughness: 0.55 });
-    const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf4ffd6, emissive: 0x99ff33, emissiveIntensity: 0.65 });
-    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x141022 });
-    const jacketColors = [0x4c3f6e, 0x3b4d63, 0x5c4238, 0x395449];
-    const hatColors = [0xff6ad5, 0x56f5d5, 0xffe45e, 0x9b5de5];
-
+    // (sixty of them: twelve are modelled, a little coarser than those one meets face to face, and the rest are copies)
+    const suits = [0x4c3f6e, 0x3b5a7a, 0x7a4030, 0x3f6a4a];
     for (let row = 0; row < 12; row++) {
       const zPos = -7 - row * 5.2;
       for (let col = -2; col <= 2; col++) {
         const xPos = col * 2.8 + (row % 2) * 1.1;
-        const group = new THREE.Group();
+        const nr = (row * 5 + col + 2) % 12;
+        this.moulds[nr] ??= buildZombie("party", suits[nr % 4], nr % 3, 2.6);
+        const group = this.moulds[nr].clone(true);
+        group.scale.setScalar(0.94);
         group.position.set(xPos, 0, zPos);
-
-        // Grounded contact shadow
-        group.add(createContactShadow(0.68, 0.58));
-
-        // Legs & clunky boots
-        for (const s of [-1, 1]) {
-          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.58, 8), pantsMat);
-          leg.position.set(s * 0.18, 0.34, 0);
-          const boot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.34), bootMat);
-          boot.position.set(s * 0.18, 0.09, 0.06);
-          group.add(leg, boot);
-        }
-
-        // Sculpted hunched tattered jacket torso + collar + tie
-        const bodyMat = new THREE.MeshStandardMaterial({
-          color: jacketColors[(row + col + 10) % jacketColors.length],
-          roughness: 0.72,
-        });
-        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.78, 10), bodyMat);
-        torso.scale.set(1.12, 1, 0.82);
-        torso.position.set(0, 0.96, 0.02);
-        torso.rotation.x = 0.1;
-
-        const shirtV = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 4), shirtMat);
-        shirtV.rotation.x = Math.PI;
-        shirtV.position.set(0, 1.14, 0.25);
-
-        const tie = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.04), tieMat);
-        tie.position.set(0, 1.0, 0.29);
-        tie.rotation.z = 0.1;
-
-        // Hunched shoulders & outstretched goofy arms
-        for (const s of [-1, 1]) {
-          const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 8), bodyMat);
-          shoulder.position.set(s * 0.42, 1.24, 0.06);
-          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.085, 0.56, 8), bodyMat);
-          arm.rotation.x = Math.PI * 0.42;
-          arm.rotation.z = -s * 0.12;
-          arm.position.set(s * 0.44, 1.16, 0.34);
-          const hand = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), skinMat);
-          hand.position.set(s * 0.45, 1.1, 0.62);
-          group.add(shoulder, arm, hand);
-        }
-
-        // Rounded sculpted expressive zombie head + underbite jaw + glowing eyes
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), skinMat);
-        head.scale.set(0.96, 1.08, 0.98);
-        head.position.set(0, 1.66, 0.08);
-        head.rotation.z = ((row + col) % 2 === 0 ? 1 : -1) * 0.12;
-        const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.32), darkSkinMat);
-        jaw.position.set(0, 1.38, 0.16);
-        const brow = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.09, 0.16), darkSkinMat);
-        brow.position.set(0, 1.79, 0.33);
-        brow.rotation.z = (col % 2 === 0 ? 1 : -1) * 0.08;
-
-        for (const [idx, s] of [-0.13, 0.13].entries()) {
-          const eye = new THREE.Mesh(new THREE.SphereGeometry(idx === 0 ? 0.095 : 0.08, 8, 8), scleraMat);
-          eye.position.set(s, 1.68 + (idx === 0 ? 0.02 : -0.01), 0.36);
-          const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), pupilMat);
-          pupil.position.set(s * 1.04, 1.68 + (idx === 0 ? 0.02 : -0.01), 0.43);
-          group.add(eye, pupil);
-        }
-
-        const hat = new THREE.Mesh(
-          new THREE.ConeGeometry(0.28, 0.5, 10),
-          new THREE.MeshStandardMaterial({ color: hatColors[(row + col + 10) % hatColors.length], roughness: 0.38 }),
-        );
-        hat.position.set(0.04, 2.18, 0.06);
-        hat.rotation.z = -0.12;
-        group.add(torso, shirtV, tie, head, jaw, brow, hat);
         this.scene.add(group);
-
         this.zombies.push({
           group,
-          hat,
-          bodyMat,
+          hat: group.getObjectByName("hat")!,
+          limbs: zombieLimbs(group),
           x: xPos,
           z: zPos,
           dancing: false,
@@ -422,6 +346,14 @@ export class ZombieTrainMode implements GameMode {
         });
       }
     }
+  }
+
+  /** Awake: the clothes glow like a dance floor. */
+  private lightUp(group: THREE.Group): void {
+    group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && (m.material as THREE.MeshStandardMaterial).vertexColors) m.material = this.danceMat;
+    });
   }
 
   private burstConfetti(x: number, y: number, z: number): void {
@@ -526,13 +458,15 @@ export class ZombieTrainMode implements GameMode {
 
     for (const z of this.zombies) {
       if (!z.dancing) {
-        z.group.rotation.z = Math.sin(this.clock * 1.4 + z.dancePhase) * 0.08;
+        z.group.rotation.z = Math.sin(this.clock * 1.4 + z.dancePhase) * 0.05;
+        shamble(z.limbs, this.clock * 1.8 + z.dancePhase, 0);
       } else {
         z.dancePhase += dt * 9.5;
         z.group.position.y = Math.abs(Math.sin(z.dancePhase)) * 0.65;
         z.group.rotation.y += dt * 4.5;
         z.group.rotation.z = Math.sin(z.dancePhase) * 0.22;
-        z.hat.position.y = 2.15 + Math.abs(Math.sin(z.dancePhase * 1.3)) * 0.7;
+        z.hat.position.y = 0.23 + Math.abs(Math.sin(z.dancePhase * 1.3)) * 0.7;
+        shamble(z.limbs, z.dancePhase, 1, true);
       }
     }
 
@@ -566,8 +500,7 @@ export class ZombieTrainMode implements GameMode {
           this.fx.burstSparks(new THREE.Vector3(z.x, 1.1, z.z), 0xff77e9, 10);
           this.fx.spawnShockwave(new THREE.Vector3(z.x, 0.08, z.z), 0x7bff6b, 2.0);
           this.shake.kick(0.14);
-            z.bodyMat.color.setHex(0xff6ad5);
-            z.bodyMat.emissive.setHex(0x6b1866);
+            this.lightUp(z.group);
             this.dancingTotal += 1;
             this.currentCombo += 1;
             this.bestCombo = Math.max(this.bestCombo, this.currentCombo);

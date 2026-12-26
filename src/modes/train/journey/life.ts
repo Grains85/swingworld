@@ -1,5 +1,5 @@
 // Trädgårdsäventyret: what is alive along the road besides the zombies. Small animals of each land that take to
-// their heels when it bangs, the Z's that rise from those who sleep, and the drops of sun one runs through.
+// their heels when it bangs, the glowing spores that drift off the zombies, and the drops of sun one runs through.
 import * as THREE from "three";
 import { castShadows, Kit, weld } from "../../shared/figureKit";
 import { makeCanvasTexture } from "../../../render/sky";
@@ -97,37 +97,34 @@ function model(kind: Beast): THREE.Group {
 type Animal = { kind: Beast; group: THREE.Group; wings: THREE.Object3D[]; x: number; z: number; phase: number; fright: number; dir: number };
 
 const DROPS = 6;
-const ZEDS = 14;
+const SPORES = 40;
 
 export class RoadLife {
   readonly group = new THREE.Group();
   private readonly moulds = new Map<Beast, THREE.Group>();
   private readonly animals: Animal[] = [];
-  private readonly zeds: { sprite: THREE.Sprite; age: number }[] = [];
+  private readonly spores: { sprite: THREE.Sprite; age: number }[] = [];
   private readonly drops: THREE.InstancedMesh;
   private readonly taken: boolean[] = [];
-  private nextZed = 0;
+  private nextSpore = 0;
   private clock = 0;
   private stop = 0;
 
   constructor() {
-    const zed = makeCanvasTexture(64, (ctx, size) => {
+    const mote = makeCanvasTexture(64, (ctx, size) => {
       ctx.clearRect(0, 0, size, size);
-      ctx.font = "900 54px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.lineWidth = 9;
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = "#3a4a8a";
-      ctx.strokeText("Z", size / 2, size / 2 + 3);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText("Z", size / 2, size / 2 + 3);
+      const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      g.addColorStop(0, "rgba(255,255,255,1)");
+      g.addColorStop(0.25, "rgba(200,255,150,0.8)");
+      g.addColorStop(1, "rgba(120,220,60,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
     });
-    for (let i = 0; i < ZEDS; i++) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: zed, transparent: true, depthWrite: false }));
+    for (let i = 0; i < SPORES; i++) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: mote, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       sprite.visible = false;
       this.group.add(sprite);
-      this.zeds.push({ sprite, age: 9 });
+      this.spores.push({ sprite, age: 9 });
     }
     this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 2), new THREE.MeshStandardMaterial({ color: 0xffc62e, emissive: 0xffa51e, emissiveIntensity: 0.9, roughness: 0.25 }), DROPS);
     this.drops.frustumCulled = false;
@@ -165,13 +162,13 @@ export class RoadLife {
     for (const a of this.animals) if (a.fright <= 0 && Math.hypot(a.x - at.x, a.z - at.z) < reach) a.fright = 2.6;
   }
 
-  /** A Z over somebody's head. */
-  snore(heads: () => THREE.Vector3 | null, dt: number): void {
-    this.nextZed -= dt;
-    if (this.nextZed > 0) return;
-    this.nextZed = 0.3;
-    const at = heads();
-    const free = this.zeds.find((z) => z.age > 2);
+  /** A spore comes loose from one of them. */
+  breathe(from: () => THREE.Vector3 | null, dt: number): void {
+    this.nextSpore -= dt;
+    if (this.nextSpore > 0) return;
+    this.nextSpore = 0.07;
+    const at = from();
+    const free = this.spores.find((z) => z.age > 2);
     if (!at || !free) return;
     free.age = 0;
     free.sprite.position.copy(at);
@@ -207,13 +204,13 @@ export class RoadLife {
     }
     this.drops.instanceMatrix.needsUpdate = true;
 
-    for (const z of this.zeds) {
+    for (const z of this.spores) {
       z.age += dt;
       z.sprite.visible = z.age < 1.9;
       if (!z.sprite.visible) continue;
-      z.sprite.position.y += dt * 1.05;
+      z.sprite.position.y += dt * 0.55;
       z.sprite.position.x += Math.sin(this.clock * 3 + z.sprite.id) * dt * 0.6;
-      const s = 0.35 + z.age * 0.42;
+      const s = 0.2 + 0.08 * Math.sin(z.age * 9);
       z.sprite.scale.set(s, s, 1);
       z.sprite.material.opacity = Math.min(1, z.age * 5) * Math.min(1, (1.9 - z.age) * 2);
     }

@@ -18,7 +18,7 @@ export type Land = Words & {
   ride: RideKind;
   weather: WeatherKind;
   hats: readonly HatKind[];
-  pyjamas: readonly [number, number];
+  clothes: readonly [number, number];
   /** What is done here, in order, and with how many balls. */
   deeds: readonly (readonly [Exclude<DeedKind, "boss" | "bell">, number])[];
   /** What the hedgehog in the rucksack says on the way in, and when the boss turns up. */
@@ -30,49 +30,49 @@ export const BOSS_HEARTS = 3;
 
 export const LANDS: readonly Land[] = [
   {
-    id: "garden", sv: "Trädgården", en: "The Garden", boss: "gnome", ride: "run", weather: "none", hats: ["cap", "straw"], pyjamas: [0x3f7fd0, 0xe0604a],
+    id: "garden", sv: "Trädgården", en: "The Garden", boss: "gnome", ride: "run", weather: "none", hats: ["cap", "straw"], clothes: [0x3f7fd0, 0xe0604a],
     deeds: [["zombies", 3], ["cage", 2], ["wall", 2], ["cake", 1]],
     hello: { sv: "Någon har tagit väckarklockan! Nu går alla zombier i sömnen.", en: "Somebody took the alarm clock! Now all the zombies walk in their sleep." },
     bossTalk: { sv: "Robottomten vaktar grinden. Tre bollar, sen är vi ute!", en: "The Robot Gnome guards the gate. Three balls and we are out!" },
   },
   {
-    id: "pumpkins", sv: "Pumpafälten", en: "The Pumpkin Fields", boss: "pumpkin", ride: "run", weather: "leaves", hats: ["witch", "straw"], pyjamas: [0xe07a2a, 0x7a4fc0],
+    id: "pumpkins", sv: "Pumpafälten", en: "The Pumpkin Fields", boss: "pumpkin", ride: "run", weather: "leaves", hats: ["witch", "straw"], clothes: [0xe07a2a, 0x7a4fc0],
     deeds: [["zombies", 2], ["tower", 2], ["cage", 2], ["cake", 2]],
     hello: { sv: "Spåren går rakt genom pumporna. Kom!", en: "The tracks go straight through the pumpkins. Come on!" },
     bossTalk: { sv: "Oj. Den pumpan rörde på sig.", en: "Uh-oh. That pumpkin moved." },
   },
   {
-    id: "mill", sv: "Kvarnbäcken", en: "Mill Stream", boss: "snail", ride: "run", weather: "petals", hats: ["flowers", "rainhat"], pyjamas: [0x2f9f8f, 0xe2b13a],
+    id: "mill", sv: "Kvarnbäcken", en: "Mill Stream", boss: "snail", ride: "run", weather: "petals", hats: ["flowers", "rainhat"], clothes: [0x2f9f8f, 0xe2b13a],
     deeds: [["bridge", 1], ["zombies", 2], ["water", 2], ["cage", 2], ["bridge", 1]],
     hello: { sv: "Bron är uppe. Skjut ner den!", en: "The bridge is up. Shoot it down!" },
     bossTalk: { sv: "Supersnigeln! Den hinner vi i alla fall ifatt.", en: "The Super Snail! That one we can catch, at least." },
   },
   {
-    id: "mushrooms", sv: "Svampskogen", en: "The Mushroom Wood", boss: "mushroom", ride: "hop", weather: "fireflies", hats: ["beanie", "horns"], pyjamas: [0xc04a7a, 0x3f6fb8],
+    id: "mushrooms", sv: "Svampskogen", en: "The Mushroom Wood", boss: "mushroom", ride: "hop", weather: "fireflies", hats: ["beanie", "horns"], clothes: [0xc04a7a, 0x3f6fb8],
     deeds: [["zombies", 2], ["cage", 2], ["tower", 2], ["wall", 2]],
     hello: { sv: "Svamparna studsar! Håll i dig!", en: "The mushrooms are bouncy! Hold on!" },
     bossTalk: { sv: "Flugsvampen vill inte släppa förbi oss.", en: "The Toadstool will not let us through." },
   },
   {
-    id: "snow", sv: "Snöberget", en: "Snow Mountain", boss: "snowman", ride: "sled", weather: "snow", hats: ["beanie", "horns"], pyjamas: [0x4a90d8, 0xd84a5a],
+    id: "snow", sv: "Snöberget", en: "Snow Mountain", boss: "snowman", ride: "sled", weather: "snow", hats: ["beanie", "horns"], clothes: [0x4a90d8, 0xd84a5a],
     deeds: [["wall", 2], ["zombies", 3], ["cake", 1], ["cage", 2]],
     hello: { sv: "Brr! Hoppa på kälken.", en: "Brr! Jump on the sledge." },
     bossTalk: { sv: "Snögubben! Sikta på morotsnäsan.", en: "The Snowman! Aim at the carrot." },
   },
   {
-    id: "beach", sv: "Långa stranden", en: "Long Beach", boss: "golfer", ride: "balloon", weather: "glitter", hats: ["sunhat", "straw"], pyjamas: [0xff8a5a, 0x2fa8c8],
+    id: "beach", sv: "Långa stranden", en: "Long Beach", boss: "golfer", ride: "balloon", weather: "glitter", hats: ["sunhat", "straw"], clothes: [0xff8a5a, 0x2fa8c8],
     deeds: [["zombies", 2], ["water", 2], ["tower", 2], ["cage", 1], ["bridge", 1]],
     hello: { sv: "En luftballong! Den lånar vi.", en: "A hot-air balloon! We will borrow that." },
     bossTalk: { sv: "Golfjätten tror att han slår längst. Visa honom!", en: "The Golf Giant thinks he hits furthest. Show him!" },
   },
   {
-    id: "mine", sv: "Mullvadsgruvan", en: "The Mole Mine", boss: "mower", ride: "cart", weather: "embers", hats: ["space", "cap"], pyjamas: [0x7a5fc0, 0xd8902a],
+    id: "mine", sv: "Mullvadsgruvan", en: "The Mole Mine", boss: "mower", ride: "cart", weather: "embers", hats: ["space", "cap"], clothes: [0x7a5fc0, 0xd8902a],
     deeds: [["cake", 2], ["wall", 2], ["zombies", 2], ["tower", 2]],
     hello: { sv: "Fram med gruvvagnen! Här luktar det krut.", en: "Bring out the mine cart! It smells of gunpowder here." },
     bossTalk: { sv: "Gräsklippar-Gunnar har kört fel. Hjälp honom hem!", en: "Mower Morris took a wrong turn. Help him home!" },
   },
   {
-    id: "castle", sv: "Drömslottet", en: "The Dream Castle", boss: "king", ride: "run", weather: "stardust", hats: ["party", "space"], pyjamas: [0x5a6ae0, 0xe05a9a],
+    id: "castle", sv: "Drömslottet", en: "The Dream Castle", boss: "king", ride: "run", weather: "stardust", hats: ["party", "space"], clothes: [0x5a6ae0, 0xe05a9a],
     deeds: [["zombies", 2], ["cage", 2], ["wall", 2], ["cake", 1]],
     hello: { sv: "Där är slottet! Och klockan hänger högst upp.", en: "There is the castle! And the clock is right at the top." },
     bossTalk: { sv: "Zombiekungen snarkar så att marken skakar.", en: "The Zombie King snores so the ground shakes." },
@@ -100,7 +100,7 @@ export const WALL_WORDS: Partial<Record<LandId, Words>> = {
 };
 
 /** A picture for each deed, for those who do not read yet. */
-export const DEED_ICON: Record<DeedKind, string> = { zombies: "😴", cage: "🗝️", wall: "💥", tower: "🗼", cake: "🎆", water: "💧", bridge: "🌉", boss: "👑", bell: "⏰" };
+export const DEED_ICON: Record<DeedKind, string> = { zombies: "🧟", cage: "🗝️", wall: "💥", tower: "🗼", cake: "🎆", water: "💧", bridge: "🌉", boss: "👑", bell: "⏰" };
 
 /** What the hedgehog says now and then: after a good one, after one that went astray, and when nothing happens for a while. */
 export const CHATTER: Record<"good" | "astray" | "waiting", readonly Words[]> = {

@@ -3,9 +3,9 @@
 import * as THREE from "three";
 import { castShadows, Kit, weld } from "../../shared/figureKit";
 
-export type EnemyUnitKind = "skitter" | "spitter" | "brute";
+export type EnemyUnitKind = "skitter" | "spitter" | "brute" | "queen";
 export type EnemyStructureKind = "nest" | "queen-nest" | "thorn";
-export type FriendlyUnitKind = "ranger" | "dome" | "rover";
+export type FriendlyUnitKind = "ranger" | "dome" | "rover" | "bunker";
 export type FigureKind = EnemyUnitKind | EnemyStructureKind | FriendlyUnitKind;
 
 const SHELL = 0x1a383c;
@@ -66,6 +66,44 @@ const BUILD: Record<FigureKind, (k: Kit, g: THREE.Group) => void> = {
     for (const up of [-1, 1]) k.add(g, new THREE.ConeGeometry(0.4, 1.55, 6), k.mat(CRYSTAL[0], 0.15, 0.2, 0.95), [1.75, 1.5 + up * 0.34, 3.4], 1, [Math.PI / 2 - up * 0.18, 0, 0]);
     k.box(g, 0.8, 0.85, 1.25, k.mat(DARK, 0.3, 0.75), [-1.8, 1.3, 1.7]);
   },
+  // The queen herself, as tall as a house: obsidian plates, a mantle and a crown of crystal, two claws
+  queen(k, g) {
+    const plate = k.mat(SHELL, 0.26, 0.68);
+    const dark = k.mat(DARK, 0.3, 0.72);
+    const joint = k.mat(SHELL_LIGHT, 0.3, 0.6);
+    k.ball(g, 4.6, plate, [0, 4.4, -0.3], [1.2, 0.74, 1.02]);
+    k.ball(g, 4.4, k.mat(BELLY, 0.5, 0.45), [0, 3.6, 0.4], [1.1, 0.54, 1.0]);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 8 - 0.5) * 2.7;
+      const size = 3.4 - Math.abs(i - 4) * 0.34;
+      crystals(k, g, [[Math.sin(a) * 3.9, 7.0 - Math.abs(a) * 0.75, -1.7 - Math.cos(a) * 1.1, size, -0.42, -a * 0.42]], CRYSTAL[i % 3]);
+    }
+    // ridges of plate over the back, and the brow they end in
+    for (let i = 0; i < 4; i++) k.add(g, new THREE.TorusGeometry(3.9 - i * 0.5, 0.26, 6, 22, Math.PI), dark, [0, 4.6 + i * 0.1, 2.2 - i * 1.5], [1.2, 0.86, 1]);
+    k.box(g, 5.4, 0.85, 1.5, dark, [0, 6.75, 3.3], [0.35, 0, 0]);
+    for (const s of [-1, 1]) {
+      k.box(g, 1.75, 0.5, 0.4, k.mat(VISOR_ENEMY, 0.12, 0.1, 1.6), [s * 1.25, 6.25, 4.15], [0.1, s * 0.12, s * 0.3]);
+      k.ball(g, 0.2, k.mat(0xffffff, 0.1, 0, 1.4), [s * 1.0, 6.2, 4.36]);
+    }
+    // a crown of shards
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 6 - 0.5) * 2.2;
+      k.add(g, new THREE.ConeGeometry(0.34, 2.1 - Math.abs(i - 3) * 0.28, 6), k.mat(0xd8a03a, 0.24, 0.85, 0.12), [Math.sin(a) * 2.2, 8.0 - Math.abs(a) * 0.35, 2.4], 1, [0.12, 0, -a * 0.42]);
+    }
+    // the mouth: a dark slit with a row of teeth of crystal
+    k.ball(g, 1.6, k.mat(0x0a060e, 0.8), [0, 4.2, 4.0], [1.45, 0.52, 0.6]);
+    for (let i = -4; i <= 4; i++) for (const up of [-1, 1]) k.add(g, new THREE.ConeGeometry(0.17, 0.72 - Math.abs(i) * 0.05, 5), k.mat(0xcfc4e8, 0.25, 0.1, 0.25), [i * 0.44, 4.2 + up * (0.55 - Math.abs(i) * 0.07), 4.85 - Math.abs(i) * 0.13], 1, [up > 0 ? Math.PI : 0, 0, 0]);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        k.tube(g, 0.5, 0.36, 3.4, joint, [s * 5.6, 3.4, -2.6 + i * 1.75], [0, 0, s * 1.15], 8);
+        k.tube(g, 0.42, 0.08, 4.1, plate, [s * 7.4, 1.8, -2.8 + i * 1.95], [0, 0, s * 0.22], 8);
+        k.ball(g, 0.55, k.mat(CRYSTAL[0], 0.15, 0.2, 0.7), [s * 7.0, 3.9, -2.7 + i * 1.85]);
+      }
+      k.tube(g, 0.8, 0.62, 3.2, joint, [s * 4.6, 4.2, 4.0], [1.0, 0, -s * 0.35], 10);
+      k.ball(g, 2.0, dark, [s * 4.3, 4.9, 6.2], [0.82, 0.85, 1.25]);
+      for (const up of [-1, 1]) k.add(g, new THREE.ConeGeometry(0.8, 3.6, 6), k.mat(CRYSTAL[0], 0.15, 0.2, 0.8), [s * 3.9, 4.9 + up * 0.82, 8.9], 1, [Math.PI / 2 - up * 0.2, 0, 0]);
+    }
+  },
   // Volcanic basalt crystal geode
   nest(k, g) {
     geode(k, g, 1);
@@ -120,6 +158,40 @@ const BUILD: Record<FigureKind, (k: Kit, g: THREE.Group) => void> = {
     }
     k.tube(g, 0.05, 0.05, 1.4, k.mat(DARK, 0.4, 0.7), [0, 3.4, 0], [0, 0, 0], 6);
     k.ball(g, 0.2, k.mat(ACCENT, 0.15, 0.1, 1.4), [0, 4.15, 0]);
+  },
+  // A bunker of armour plate: a lit slit, a plasma cannon, a barricade in front and a beacon on top
+  bunker(k, g) {
+    const hull = k.mat(HULL, 0.42, 0.6);
+    const dark = k.mat(DARK, 0.35, 0.72);
+    const glow = k.mat(ACCENT, 0.15, 0.1, 1.3);
+    const turn: [number, number, number] = [0, Math.PI / 8, 0];
+    k.tube(g, 3.1, 4.0, 1.4, hull, [0, 0.7, 0], turn, 8);
+    k.tube(g, 4.05, 4.2, 0.35, dark, [0, 0.18, 0], turn, 8);
+    k.tube(g, 2.7, 2.8, 0.9, dark, [0, 1.75, 0], turn, 8);
+    k.tube(g, 2.86, 2.86, 0.14, glow, [0, 1.75, 0], turn, 8);
+    k.tube(g, 2.2, 3.45, 0.85, hull, [0, 2.6, 0], turn, 8);
+    k.tube(g, 3.5, 3.5, 0.14, dark, [0, 2.2, 0], turn, 8);
+    k.tube(g, 1.25, 1.5, 0.4, dark, [0, 3.15, 0], [0, 0, 0], 12);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      k.box(g, 0.34, 1.6, 0.4, dark, [Math.sin(a) * 3.6, 0.75, Math.cos(a) * 3.6], [-0.57 * Math.cos(a), a, 0.57 * Math.sin(a) * 0]);
+    }
+    k.box(g, 1.1, 1.25, 0.3, dark, [0, 0.8, -3.4], [0.42, 0, 0]);
+    k.box(g, 0.7, 0.12, 0.34, glow, [0, 1.2, -3.27], [0.42, 0, 0]);
+    // the cannon
+    k.ball(g, 0.8, dark, [0, 1.85, 2.3]);
+    k.tube(g, 0.28, 0.38, 2.4, hull, [0, 1.95, 3.5], [Math.PI / 2 - 0.08, 0, 0], 12);
+    for (const z of [3.1, 3.7]) k.tube(g, 0.42, 0.42, 0.16, glow, [0, 1.93 + (z - 3.1) * 0.08, z], [Math.PI / 2 - 0.08, 0, 0], 12);
+    k.tube(g, 0.46, 0.34, 0.45, dark, [0, 2.05, 4.75], [Math.PI / 2 - 0.08, 0, 0], 12);
+    // the barricade: slabs that lean towards whoever comes, with spikes
+    for (let i = 0; i < 5; i++) {
+      const a = (i - 2) * 0.36;
+      k.box(g, 1.55, 1.15, 0.3, i % 2 ? hull : dark, [Math.sin(a) * 5.0, 0.5, Math.cos(a) * 5.0], [-0.4, a, 0]);
+      k.add(g, new THREE.ConeGeometry(0.12, 0.85, 6), dark, [Math.sin(a) * 5.4, 0.95, Math.cos(a) * 5.4], 1, [0.95, a, 0]);
+    }
+    k.tube(g, 0.05, 0.05, 1.9, dark, [-0.7, 4.2, -0.4], [0, 0, 0], 6);
+    k.ball(g, 0.17, glow, [-0.7, 5.2, -0.4]);
+    k.ball(g, 0.42, k.mat(0x9fe8ff, 0.1, 0, 1.2), [0.3, 3.4, 0], [1, 0.7, 1]);
   },
   rover(k, g) {
     roverBody(k, g, 0.72);

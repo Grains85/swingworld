@@ -208,26 +208,87 @@ const sVictory = mode.getStateSnapshot();
 assert.equal(sVictory.nestsLeft, 0, "All 3 nests should be destroyed");
 assert.equal(sVictory.phase, "victory", "Destroying all 3 nests triggers Conquest Victory");
 
-// 6. Switch to single polished Kristallfronten Range mode
-mode.setPlayMode("range");
-const sRange0 = mode.getStateSnapshot();
-assert.equal(sRange0.playMode, "range");
-assert.equal(sRange0.phase, "ready");
-assert.equal(sRange0.rangeOverlayVisible, true, "Range distance markers (50/100/150/200m) must be visible in Range mode");
-assert(sRange0.crabsAlive >= 60, "Range mode should spawn dense crab swarms across 50-200m");
+// 6. Survival: the rover stands still behind its bunkers and the crabs come to it
+mode.setPlayMode("survival");
+const v0 = mode.getStateSnapshot();
+assert.equal(v0.playMode, "survival");
+assert.equal(v0.phase, "ready");
+assert.equal(v0.wave, 1);
+assert.equal(v0.bunkers, 5, "five bunkers stand in front of the rover");
+assert.equal(v0.rangersAlive, 4, "with explorers between them");
+assert.equal(v0.rangeOverlayVisible, true, "the distances are written along the lane");
+assert(mode.siege.bunkers.every((b) => b.z < v0.playerZ - 8), "the bunkers are in front");
+assert(v0.crabsAlive >= 30, "the first crabs are already on their way");
 
-const aim100 = mode.aimAtWorldPoint(0, 2);
-mode.fireDebugShotToDistance(aim100.distanceM);
-stepMode(mode, 7.5);
-const sRange1 = mode.getStateSnapshot();
-assert.equal(sRange1.phase, "ready", "Range mode smoothly returns to ready after every shot");
-assert(sRange1.totalKills >= 1, "Range artillery shot should kill crabs at 100m");
-assert(sRange1.dustCount > 0, "Range kills should leave crystal dust");
+// nobody swings for five minutes: bunkers fall and rise, nobody gets to the rover, and the wave waits for the player
+{
+  let fell = 0;
+  let nearest = 999;
+  for (let i = 0; i < 300 * 30; i++) {
+    mode.update(1 / 30);
+    const up = mode.siege.bunkers.filter((b) => b.alive).length;
+    fell = Math.max(fell, 5 - up);
+    nearest = Math.min(nearest, mode.nearestEnemyDistance() ?? 999);
+  }
+  const idle = mode.getStateSnapshot();
+  assert.equal(idle.phase, "ready", "nothing is ever lost");
+  assert.equal(idle.wave, 1, "a wave is not over until the balls have done it");
+  assert(nearest > 9.5, "nobody gets all the way to the rover (" + nearest.toFixed(1) + " m)");
+  assert(idle.crabsAlive <= 75, "and they do not pile up (" + idle.crabsAlive + ")");
+  assert(fell >= 1, "but the bunkers do have to take something");
+}
+
+// all kinds of players, one after the other: short balls, crooked balls, long balls. Every one of them scatters somebody.
+mode.restart();
+{
+  let queens = 0;
+  let empty = 0;
+  let most = 0;
+  let longest = 0;
+  const shots = [];
+  const kills = [];
+  let before = 0;
+  for (let n = 0; mode.getStateSnapshot().wave < 16 && n < 700; n++) {
+    const was = mode.getStateSnapshot();
+    const speed = [14, 24, 33, 45, 58, 68][n % 6];
+    mode.onShot({ speed: 0.6, direction: (((n * 7) % 11) - 5) * 0.05, loft: 0.3, ballSpeedMs: speed, launchAngle: 0.3, source: "test", at: 0 });
+    let t = 0;
+    for (; t < 15 && mode.getStateSnapshot().phase !== "ready"; t += 1 / 30) mode.update(1 / 30);
+    longest = Math.max(longest, t);
+    stepMode(mode, 3 + (n % 5) * 4, 1 / 30);
+    const now = mode.getStateSnapshot();
+    if (now.queen && !was.queen) queens++;
+    const hit = now.totalKills - was.totalKills;
+    kills.push(hit);
+    if (hit === 0) empty++;
+    most = Math.max(most, now.crabsAlive);
+    assert.equal(now.playerX, was.playerX, "the rover stands still");
+    if (now.wave > was.wave) {
+      shots.push(n + 1 - before);
+      before = n + 1;
+    }
+  }
+  const end = mode.getStateSnapshot();
+  assert.equal(end.wave, 16, "it goes on and on");
+  assert.equal(queens, 3, "the queen comes every fifth wave (" + queens + ")");
+  assert(empty <= kills.length * 0.04, "(almost) no ball is wasted: " + empty + " of " + kills.length);
+  assert(Math.min(...shots) >= 6, "a wave is never over in a moment: " + shots.join(" "));
+  assert(Math.max(...shots) <= 30, "nor does it drag on: " + shots.join(" "));
+  assert(longest < 11, "never a long wait for the next ball: " + longest.toFixed(1));
+  assert(most <= 90 && mode.sim.enemies.length < 120, "those who are gone are gone: " + most);
+  assert(end.alliedRoversAlive >= 2 && end.rangersAlive > 4 && end.domesAlive >= 1, "help has landed along the way");
+  console.log("Survival: " + kills.length + " balls for 15 waves (" + Math.min(...shots) + "-" + Math.max(...shots) + " each), " + (kills.reduce((a, b) => a + b) / kills.length).toFixed(1) + " crabs a ball, " + empty + " empty");
+}
+
+// and back to the expedition, which starts afresh
+mode.setPlayMode("conquest");
+assert.equal(mode.getStateSnapshot().nestsLeft, 3);
+assert.equal(mode.getStateSnapshot().rangeOverlayVisible, false);
 
 // 7. Restart & clean dispose
 mode.restart();
 assert.equal(mode.getStateSnapshot().totalShots, 0);
 mode.dispose();
 
-console.log("Kristallfronten: expedition, call-ins, chart, shooting star, victory and practice range OK");
+console.log("Kristallfronten: expedition, call-ins, chart, shooting star, victory and survival OK");
 

@@ -33,17 +33,16 @@ import {
   type BossKind, type GardenLook, type GardenProgress, type LevelPlan,
 } from "./garden/levels";
 import { Fireworks, GardenSky } from "./garden/sky";
+import { modelZombies, shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
 
 type Phase = "ready" | "shot" | "resolve" | "finale";
-export type ZombieKind = "nightcap" | "hat" | "flowerpot" | "birdhouse" | "boss";
+export type ZombieKind = "moss" | "hat" | "flowerpot" | "birdhouse" | "boss";
 type Gait = "walk" | "hop" | "dance";
 
 type ZombieEntity = {
   kind: ZombieKind;
   group: THREE.Group;
-  leftArm: THREE.Object3D;
-  rightArm: THREE.Object3D;
-  head: THREE.Object3D;
+  limbs: ZombieLimbs;
   hat: THREE.Object3D | null;
   iceBlock: THREE.Mesh;
   x: number;
@@ -200,6 +199,7 @@ export class GardenDefenceMode implements GameMode {
   constructor(audio: GameAudio, ctx: ModeContext) {
     this.audio = audio;
     this.ctx = ctx;
+    modelZombies();
 
     // the golf ball itself, a little larger than life, in a glow of sunlight
     this.ballCore = createGolfBall(0.17);
@@ -551,7 +551,7 @@ export class GardenDefenceMode implements GameMode {
 
     // Translucent ice cube (visible only when frozen by Is-ärta)
     const iceBlock = new THREE.Mesh(
-      new THREE.BoxGeometry(1.25, 2.55, 1.15),
+      new THREE.BoxGeometry(1.5, 2.75, 1.5),
       new THREE.MeshStandardMaterial({
         color: 0x8ef5ff,
         emissive: 0x1680b8,
@@ -562,7 +562,7 @@ export class GardenDefenceMode implements GameMode {
         roughness: 0.08,
       }),
     );
-    iceBlock.position.y = 1.3;
+    iceBlock.position.set(0, 1.4, 0.2);
     iceBlock.visible = false;
     group.add(iceBlock);
 
@@ -572,11 +572,11 @@ export class GardenDefenceMode implements GameMode {
   }
 
   private createZombie(kind: Exclude<ZombieKind, "boss">, x: number, z: number, index: number, look = this.plan.look): ZombieEntity {
-    const group = this.zombieMould(kind, index % 2, look).clone(true);
+    const group = this.zombieMould(kind, index % 6, look).clone(true);
     // (a few hop and a few are small and quick, from the second level on: just for the look of it)
     const later = this.plan.level > 1;
     const small = later && index % 7 === 5;
-    group.scale.setScalar(small ? 0.76 : 1);
+    group.scale.setScalar(small ? 0.86 : 1.14);
     return this.enlist(kind, group, x, z, (0.72 + (index % 4) * 0.1) * (small ? 1.5 : 1) * this.plan.zombieSpeed, index, later && index % 5 === 3 ? "hop" : "walk", null);
   }
 
@@ -594,9 +594,7 @@ export class GardenDefenceMode implements GameMode {
     const entity: ZombieEntity = {
       kind,
       group,
-      leftArm: part("leftArm"),
-      rightArm: part("rightArm"),
-      head: part("head"),
+      limbs: zombieLimbs(group),
       hat: group.getObjectByName("hat") ?? null,
       iceBlock: part("ice") as THREE.Mesh,
       gait,
@@ -681,7 +679,7 @@ export class GardenDefenceMode implements GameMode {
   private nextKind(i: number): Exclude<ZombieKind, "boss"> {
     if (i % 3 === 1) return "flowerpot";
     if (i % 3 === 2) return "birdhouse";
-    return i % 2 === 0 ? "hat" : "nightcap";
+    return i % 2 === 0 ? "hat" : "moss";
   }
 
   /** The first zombies of an evening stand on the lawn when the game opens. */
@@ -978,7 +976,7 @@ export class GardenDefenceMode implements GameMode {
     if (z.hat && !z.hatDetached) {
       const worldPos = new THREE.Vector3();
       z.hat.getWorldPosition(worldPos);
-      z.head.remove(z.hat);
+      z.limbs.head.remove(z.hat);
       z.hat.position.copy(worldPos);
       this.fxContainer.add(z.hat);
       z.hatDetached = true;
@@ -1397,7 +1395,7 @@ export class GardenDefenceMode implements GameMode {
 
       if (z.rise > 0) z.rise = Math.max(0, z.rise - step);
 
-      // Cheerful silly march toward the garden fence (only while actively playing)
+      // They shuffle toward the garden fence (only while actively playing)
       if (this.phase === "ready" || this.phase === "shot") {
         z.z += z.speed * step;
         z.x = clamp(z.x + Math.sin(this.clock * 1.4 + z.wobblePhase) * 0.22 * step, -LAWN_HALF_W + 1, LAWN_HALF_W - 1);
@@ -1417,7 +1415,7 @@ export class GardenDefenceMode implements GameMode {
         }
       }
 
-      const w = this.clock * 5.2 + z.wobblePhase;
+      const w = this.clock * (z.gait === "dance" ? 5.2 : 4.4) + z.wobblePhase;
       // (still under the grass: up it comes, with a little hop at the end)
       const up = clamp(z.rise / RISE_SECONDS, 0, 1);
       const depth = (z.boss ? z.boss.model.height * z.boss.scale + 1 : 3) * up * up;
@@ -1428,14 +1426,11 @@ export class GardenDefenceMode implements GameMode {
         z.group.rotation.y = z.gait === "dance" ? Math.sin(w * 0.5) * 0.5 : 0;
         continue;
       }
-      const hop = z.gait === "hop" ? 0.85 : z.gait === "dance" ? 0.6 : 0.14;
+      const hop = z.gait === "hop" ? 0.85 : z.gait === "dance" ? 0.6 : 0.035;
       z.group.position.set(z.x, Math.abs(Math.sin(w)) * hop - depth, z.z);
-      z.group.rotation.z = Math.sin(w) * (z.gait === "dance" ? 0.24 : 0.11);
+      z.group.rotation.z = Math.sin(w) * (z.gait === "dance" ? 0.2 : 0.055);
       z.group.rotation.y = z.gait === "dance" ? Math.sin(w * 0.5) * 0.7 : 0;
-      const raise = z.gait === "dance" ? -1.3 : 0;
-      z.leftArm.rotation.x = raise + Math.sin(w) * 0.28;
-      z.rightArm.rotation.x = raise - Math.sin(w) * 0.28;
-      z.head.rotation.z = Math.sin(w * 0.7) * 0.12;
+      shamble(z.limbs, w, 1, z.gait === "dance");
     }
 
     // Update active ball flight

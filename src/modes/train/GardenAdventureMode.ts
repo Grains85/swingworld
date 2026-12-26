@@ -17,6 +17,7 @@ import type { GameMode, ModeContext } from "../types";
 import { buildBomb, buildBoss, buildFriend, buildZombie, type BossModel, type FriendKind } from "./garden/cast";
 import { BOSS_NAMES } from "./garden/levels";
 import { Fireworks } from "./garden/sky";
+import { modelZombies, shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
 import { Hero } from "./journey/hero";
 import { JourneyHud } from "./journey/hud";
 import { AHEAD, deedZ, groundY, JourneyWorld, roadX, roadY, stopZ } from "./journey/land";
@@ -25,13 +26,15 @@ import { BOSS_HEARTS, CHATTER, freshJourney, GATHERINGS, LANDS, loadJourney, sav
 
 type Phase = "ready" | "flight" | "sparks" | "blast" | "travel" | "finale" | "away";
 
+/** There may be forty zombies along the road at once: each is modelled a little coarser than in the garden. */
+const CROWD_GRAIN = 1.5;
 /** Reach of the bang where the ball comes down, and of the one that does the deed. */
 const BANG = 9.5;
 /** The clock has been ringing this long before a ball begins the next journey. */
 const FINALE_HOLD = 6;
 const BALL_UP = 0.2;
 
-type Sleeper = { group: THREE.Group; head: THREE.Object3D; arms: THREE.Object3D[]; hat: THREE.Object3D | null; x: number; z: number; y: number; phase: number; turn: number; stop: number; gait: Gathering };
+type Sleeper = { group: THREE.Group; limbs: ZombieLimbs; hat: THREE.Object3D | null; x: number; z: number; y: number; phase: number; turn: number; stop: number; gait: Gathering };
 /** `own`: made for this one thing, so its shapes can go when it has flown. */
 type Flyer = { obj: THREE.Object3D; vel: THREE.Vector3; ang: THREE.Vector3; age: number; life: number; own: boolean };
 /** What stands at a stop and waits for the ball. */
@@ -139,6 +142,7 @@ export class GardenAdventureMode implements GameMode {
   constructor(audio: GameAudio, ctx: ModeContext) {
     this.audio = audio;
     this.ctx = ctx;
+    modelZombies(CROWD_GRAIN);
     this.world = new JourneyWorld(this.scene);
     this.ball = new THREE.Group();
     this.ball.add(createGolfBall(0.15));
@@ -260,12 +264,12 @@ export class GardenAdventureMode implements GameMode {
     const have = this.moulds.get(key);
     if (have) return have;
     const l = LANDS[land];
-    // (the second journey they have changed pyjamas)
+    // (the second journey they have changed clothes)
     const shift = (this.journey.lap - 1) % 3;
-    const hat = i % 4 === 1 ? "flowerpot" : i % 4 === 2 ? "birdhouse" : i % 4 === 3 ? "nightcap" : l.hats[(i >> 2) % 2];
-    const c = new THREE.Color(l.pyjamas[i % 2]);
+    const hat = i % 4 === 1 ? "flowerpot" : i % 4 === 2 ? "birdhouse" : i % 4 === 3 ? "moss" : l.hats[(i >> 2) % 2];
+    const c = new THREE.Color(l.clothes[i % 2]);
     if (shift) c.offsetHSL(shift * 0.31, 0, 0);
-    this.moulds.set(key, buildZombie(hat, c.getHex(), i % 2));
+    this.moulds.set(key, buildZombie(hat, c.getHex(), i + land, CROWD_GRAIN));
     return null;
   }
 
@@ -274,8 +278,7 @@ export class GardenAdventureMode implements GameMode {
     group.position.set(x, y, z);
     group.scale.setScalar(size * 1.18);
     this.scene.add(group);
-    const part = (n: string) => group.getObjectByName(n) ?? new THREE.Object3D();
-    this.sleepers.push({ group, head: part("head"), arms: [part("leftArm"), part("rightArm")], hat: group.getObjectByName("hat") ?? null, x, z, y, phase: i * 1.7 + stop.n, turn: 0, stop: stop.n, gait });
+    this.sleepers.push({ group, limbs: zombieLimbs(group), hat: group.getObjectByName("hat") ?? null, x, z, y, phase: i * 1.7 + stop.n, turn: 0, stop: stop.n, gait });
   }
 
   private build(stop: Stop): void {
@@ -992,10 +995,10 @@ export class GardenAdventureMode implements GameMode {
     // (a ball in the air: every head turns after it)
     const eye = this.phase === "flight" ? this.ball.position : this.hero.group.position;
     if (!party) {
-      this.life.snore(() => {
+      this.life.breathe(() => {
         const near = this.sleepers.filter((s) => s.stop <= this.stop.n + 1 && s.stop >= this.stop.n);
         const s = near[Math.floor(this.clock * 7.3) % Math.max(1, near.length)];
-        return s ? s.group.position.clone().add(new THREE.Vector3(0.3, 3.2 * s.group.scale.y, 0.3)) : null;
+        return s ? s.group.position.clone().add(new THREE.Vector3(((this.clock * 5.1) % 1.6) - 0.8, 0.6 + ((this.clock * 7.7) % 2.2), 0.6)) : null;
       }, step);
     }
     for (const s of this.sleepers) {
@@ -1015,13 +1018,12 @@ export class GardenAdventureMode implements GameMode {
         way = Math.atan2(-Math.sin(a) * rx, Math.cos(s.gait === "ring" ? a : a * 2) * rz * (s.gait === "ring" ? 1 : 2));
       }
       const near = s.stop - this.stop.n > 1 ? 0 : 1;
-      s.group.position.set(x, (high ? s.y : groundY(x, z)) + Math.abs(Math.sin(w)) * (party ? 0.7 : s.gait === "tower" ? 0 : 0.13) * near, z);
+      s.group.position.set(x, (high ? s.y : groundY(x, z)) + Math.abs(Math.sin(w)) * (party ? 0.7 : s.gait === "tower" ? 0 : 0.03) * near, z);
       const face = way ?? Math.atan2(eye.x - x, eye.z - z);
       s.turn += Math.atan2(Math.sin(face - s.turn), Math.cos(face - s.turn)) * Math.min(1, step * (way === null ? 2 : 6));
-      s.group.rotation.set(0, party ? s.turn + Math.sin(w * 0.5) * 0.7 : s.turn + Math.sin(this.clock * 0.6 + s.phase) * 0.35, s.gait === "tower" && !party ? Math.sin(this.clock * 1.6) * 0.05 : Math.sin(w) * (party ? 0.2 : 0.09));
-      s.head.rotation.z = Math.sin(w * 0.7) * 0.14;
-      s.head.rotation.x = party ? -0.15 : this.phase === "flight" ? -0.45 : 0.1 + Math.sin(w * 0.35) * 0.12;
-      s.arms.forEach((a, i) => (a.rotation.x = (party ? -1.4 : 0) + Math.sin(w + i * Math.PI) * 0.26));
+      s.group.rotation.set(0, party ? s.turn + Math.sin(w * 0.5) * 0.7 : s.turn + Math.sin(this.clock * 0.6 + s.phase) * 0.35, s.gait === "tower" && !party ? Math.sin(this.clock * 1.6) * 0.05 : Math.sin(w) * (party ? 0.18 : 0.05));
+      shamble(s.limbs, w, s.gait === "line" || s.gait === "ring" ? 1 : stands ? 0 : 0.35, party);
+      s.limbs.head.rotation.x = party ? -0.15 : this.phase === "flight" ? -0.45 : 0.1 + Math.sin(w * 0.35) * 0.12;
     }
   }
 

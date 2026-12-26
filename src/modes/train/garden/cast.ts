@@ -4,14 +4,13 @@ import * as THREE from "three";
 import { castShadows, Kit, weld } from "../../shared/figureKit";
 import { createContactShadow } from "../../arena/proArenaAssets";
 import type { BossKind, HatKind } from "./levels";
-
-const SKIN = 0x586e5e;
-const SKIN_DARK = 0x3b4d41;
+import { faceDetails, GIANT, sculptedZombie, zombieParts, ZOMBIES } from "./zombie";
+import { castSculpture } from "../../shared/sculpt";
 
 // ---------------------------------------------------------------------------------------------- hats
 
 /** Armored raider headgear for a garden zombie; sits on the head's top (y 0 = the crown's brim). */
-export function buildHat(kind: HatKind | "nightcap" | "flowerpot" | "birdhouse"): THREE.Group {
+export function buildHat(kind: HatKind | "moss" | "flowerpot" | "birdhouse"): THREE.Group {
   const k = new Kit();
   const g = new THREE.Group();
   const iron = k.mat(0x363d46, 0.36, 0.78);
@@ -20,12 +19,17 @@ export function buildHat(kind: HatKind | "nightcap" | "flowerpot" | "birdhouse")
   const emeraldGlow = k.mat(0x34e87a, 0.15, 0.1, 1.25);
   const disc = (r: number, h: number, m: THREE.Material, y = 0) => k.tube(g, r, r, h, m, [0, y, 0]);
   switch (kind) {
-    case "nightcap":
-      // Spiked dark-iron raider kettle helm with bronze band
-      k.ball(g, 0.44, iron, [0, 0.06, 0], [1.04, 0.86, 1.04]);
-      k.tube(g, 0.46, 0.48, 0.1, bronze, [0, 0.0, 0]);
-      k.add(g, new THREE.ConeGeometry(0.08, 0.34, 8), bronze, [0, 0.52, 0]);
+    case "moss": {
+      // no hat at all, but a hundred years of garden: moss, a few mushrooms and a dead branch
+      for (let i = 0; i < 16; i++) k.add(g, new THREE.IcosahedronGeometry(0.1 + (i % 3) * 0.035, 1), k.mat([0x53762a, 0x6f9236, 0x456322][i % 3], 1), [Math.cos(i * 2.4) * 0.095 * Math.sqrt(i), 0.17 - i * 0.012, Math.sin(i * 2.4) * 0.09 * Math.sqrt(i)], [1, 0.62, 1]);
+      for (const [x, z, h] of [[-0.12, 0.1, 0.3], [0.02, 0.16, 0.2], [-0.2, -0.02, 0.17]]) {
+        k.tube(g, 0.028, 0.04, h, k.mat(0xd8ccb0, 0.8), [x, 0.18 + h / 2, z], [0, 0, x * -0.8], 9);
+        k.add(g, new THREE.SphereGeometry(0.05 + h * 0.3, 16, 9, 0, Math.PI * 2, 0, Math.PI / 2), k.mat(0x8a4a2a, 0.55), [x * 1.1, 0.16 + h, z], [1, 0.7, 1]);
+      }
+      k.tube(g, 0.018, 0.035, 0.5, k.mat(0x4a3a2a, 0.95), [0.18, 0.36, -0.05], [0, 0, -0.45], 7);
+      k.tube(g, 0.01, 0.018, 0.24, k.mat(0x4a3a2a, 0.95), [0.32, 0.5, -0.05], [0, 0, 0.35], 6);
       break;
+    }
     case "flowerpot":
       // Weathered bronze siege pot-helm with glowing moss-crystal crest
       k.tube(g, 0.28, 0.43, 0.5, k.mat(0x7c482a, 0.45, 0.65), [0, 0.22, 0]);
@@ -107,86 +111,40 @@ export function buildHat(kind: HatKind | "nightcap" | "flowerpot" | "birdhouse")
       k.add(g, new THREE.OctahedronGeometry(0.1, 0), k.mat(0xff6a28, 0.15, 0.1, 1.3), [0, 0.74, 0]);
       break;
   }
+  wear(g, 0.12);
   weld(g);
   return g;
+}
+
+/** Everything that has been lying in the earth looks like it. */
+function wear(g: THREE.Object3D, much: number): void {
+  const earth = new THREE.Color(0x4a3c2a);
+  g.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (!m?.color || m.vertexColors || m.transparent || m.emissiveIntensity > 1 || m.userData.worn) return;
+    m.userData.worn = true;
+    m.color.lerp(earth, much);
+    m.roughness = Math.min(1, m.roughness + much * 0.75);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------- zombies
 
 /**
- * An armored undead garden raider: weathered slate-moss skin, iron-plated tunic, leather greaves,
- * glowing amber/emerald eyes, and dark iron headgear. Parts named (head, hat, leftArm, rightArm). ~2.6 m tall.
+ * An ordinary zombie, one of the three in zombie.ts (`variant` says which), in clothes of this colour and with
+ * something on its head. Its parts are named (head, hat, leftArm, rightArm, leftLeg, rightLeg) for whoever makes it
+ * walk. About 2.6 m tall.
  */
-export function buildZombie(hat: Parameters<typeof buildHat>[0], pyjamas: number, variant = 0): THREE.Group {
-  const k = new Kit();
-  const g = new THREE.Group();
-  // Shift incoming tunic color into a rich, weathered dark armor/cloak tone
-  const baseTone = new THREE.Color(pyjamas).lerp(new THREE.Color(0x1f262e), 0.58).getHex();
-  const cloth = k.mat(baseTone, 0.62, 0.28);
-  const iron = k.mat(0x2d353e, 0.38, 0.76);
-  const bronze = k.mat(0xb88636, 0.3, 0.8);
-  const leather = k.mat(0x3a281e, 0.75);
-  const skin = k.mat(SKIN, 0.62);
-  const dark = k.mat(SKIN_DARK, 0.68);
-  const eyeGlow = k.mat(variant % 2 ? 0x38ff7a : 0xff9a24, 0.12, 0.1, 1.45);
-  g.add(createContactShadow(0.76, 0.55));
-
-  // Armored greaves & heavy iron-shod boots (no pink bunny slippers!)
-  for (const s of [-1, 1]) {
-    k.tube(g, 0.17, 0.19, 0.54, cloth, [s * 0.22, 0.52, 0], [0, 0, 0], 10);
-    k.tube(g, 0.18, 0.16, 0.26, iron, [s * 0.22, 0.28, 0], [0, 0, 0], 10);
-    k.box(g, 0.24, 0.16, 0.38, leather, [s * 0.22, 0.1, 0.08]);
-  }
-  // Iron-plated armored torso & tattered raider tunic
-  k.box(g, 0.82, 0.88, 0.56, cloth, [0, 1.24, 0.02]);
-  k.box(g, 0.74, 0.52, 0.62, iron, [0, 1.38, 0.04]);
-  // Leather belt with bronze buckle
-  k.box(g, 0.86, 0.14, 0.6, leather, [0, 0.96, 0.02]);
-  k.box(g, 0.2, 0.16, 0.64, bronze, [0, 0.96, 0.04]);
-  // Shoulder pauldrons & collar
-  k.add(g, new THREE.TorusGeometry(0.28, 0.08, 8, 18), iron, [0, 1.72, 0.03], 1, [Math.PI / 2, 0, 0]);
-  for (const s of [-1, 1]) {
-    k.box(g, 0.28, 0.22, 0.42, iron, [s * 0.48, 1.62, 0.04], [0, 0, -s * 0.24]);
-    k.box(g, 0.3, 0.05, 0.44, bronze, [s * 0.48, 1.54, 0.04], [0, 0, -s * 0.24]);
-  }
-  weld(g);
-
-  for (const [name, s] of [["leftArm", -1], ["rightArm", 1]] as const) {
-    const arm = new THREE.Group();
-    arm.name = name;
-    arm.position.set(s * 0.46, 1.54, 0.05);
-    k.ball(arm, 0.14, iron, [0, 0, 0]);
-    k.tube(arm, 0.12, 0.11, 0.56, cloth, [0, 0, 0.32], [Math.PI / 2, 0, 0], 10);
-    k.tube(arm, 0.125, 0.115, 0.24, iron, [0, 0, 0.62], [Math.PI / 2, 0, 0], 10);
-    k.ball(arm, 0.12, skin, [0, -0.02, 0.82], [0.95, 0.78, 1.15]);
-    weld(arm);
-    g.add(arm);
-  }
-
-  const head = new THREE.Group();
-  head.name = "head";
-  head.position.set(0, 2.12, 0.06);
-  k.ball(head, 0.4, skin, [0, 0.02, 0], [1.0, 1.04, 0.98]);
-  // Gaunt armored jaw & brow ridge
-  k.box(head, 0.52, 0.22, 0.34, dark, [0, -0.22, 0.18]);
-  k.box(head, 0.64, 0.11, 0.32, dark, [0, 0.14, 0.26]);
-  for (const s of [-1, 1]) {
-    // Deep shadowed eye sockets with intense glowing eyes (zero rosy blush cheeks!)
-    k.ball(head, 0.11, k.mat(0x101418, 0.8), [s * 0.15, 0.05, 0.34]);
-    k.ball(head, 0.065, eyeGlow, [s * 0.15, 0.05, 0.41]);
-  }
-  // Iron jaw-grille teeth
-  for (let i = -1; i <= 1; i++) {
-    k.box(head, 0.06, 0.08, 0.05, k.mat(0xd8d2be, 0.45), [i * 0.1, -0.2, 0.36]);
-  }
-  weld(head);
+export function buildZombie(hat: Parameters<typeof buildHat>[0], clothes: number, variant = 0, coarse = 1): THREE.Group {
+  const g = sculptedZombie(clothes, variant, coarse);
+  g.add(createContactShadow(0.74, 0.52));
   const top = buildHat(hat);
   top.name = "hat";
-  top.position.set(0, 0.3, 0);
-  top.rotation.z = variant % 2 ? -0.08 : 0.08;
-  head.add(top);
-  g.add(head);
-  castShadows(g);
+  top.scale.setScalar(ZOMBIES[variant % ZOMBIES.length].dress === "coat" ? 0.76 : 0.72);
+  top.position.set(0.01, 0.23, -0.035);
+  top.rotation.set(-0.08, 0, variant % 2 ? -0.13 : 0.1);
+  castShadows(top);
+  g.getObjectByName("head")!.add(top);
   return g;
 }
 
@@ -335,32 +293,39 @@ function model(root: THREE.Group, body: THREE.Group, radius: number, height: num
 
 /** A big zombie from the feet up: the golf giant, the king, the emperor and the one on the mower are all him. */
 function giant(k: Kit, body: THREE.Group, coat: number, trousers: number): { head: THREE.Group; arms: [THREE.Group, THREE.Group]; legs: [THREE.Group, THREE.Group] } {
-  const legs = [-1, 1].map((s) => {
+  const p = zombieParts("giant");
+  const put = (to: THREE.Object3D, s: Parameters<typeof castSculpture>[0], colour: number, scale: number | readonly [number, number, number]) => {
+    const m = castSculpture(s, colour);
+    if (typeof scale === "number") m.scale.setScalar(scale);
+    else m.scale.set(...scale);
+    to.add(m);
+    return m;
+  };
+  const both = (make: (s: number, i: number) => THREE.Group) => [make(-1, 0), make(1, 1)] as [THREE.Group, THREE.Group];
+  const legs = both((s, i) => {
     const leg = new THREE.Group();
-    leg.position.set(s * 0.55, 1.45, 0);
-    k.tube(leg, 0.42, 0.34, 1.3, k.mat(trousers, 0.85), [0, -0.6, 0]);
-    k.ball(leg, 0.42, k.mat(0x2a201c, 0.6), [0, -1.24, 0.16], [0.9, 0.55, 1.45]);
+    leg.position.set(s * 0.46, 1.45, 0);
+    put(leg, p.legs[i], trousers, [2.1, 1.32, 2.1]);
     body.add(leg);
     return leg;
-  }) as [THREE.Group, THREE.Group];
-  k.ball(body, 1.12, k.mat(coat, 0.75), [0, 2.35, 0], [1.05, 1.08, 0.85]);
-  for (let i = 0; i < 3; i++) k.ball(body, 0.12, k.mat(0xfff2d0, 0.4), [0, 2.95 - i * 0.42, 0.86 + (i === 1 ? 0.1 : 0)], [1, 1, 0.6]);
-  const arms = [-1, 1].map((s) => {
+  });
+  put(body, p.torso, coat, 2.05).position.y = 1.45 - 1.1 * 2.05;
+  for (let i = 0; i < 3; i++) k.ball(body, 0.09, k.mat(0xc8a24a, 0.3, 0.7), [0, 2.72 - i * 0.36, 0.86 + i * 0.07], [1, 1, 0.5]);
+  const arms = both((s, i) => {
     const arm = new THREE.Group();
-    arm.position.set(s * 1.12, 2.95, 0.1);
-    k.ball(arm, 0.4, k.mat(coat, 0.75), [0, 0, 0]);
-    k.tube(arm, 0.3, 0.26, 1.35, k.mat(coat, 0.75), [0, -0.12, 0.7], [Math.PI / 2 - 0.15, 0, 0]);
-    k.ball(arm, 0.36, k.mat(SKIN), [0, -0.22, 1.45], [1, 0.85, 1.1]);
+    arm.position.set(s * 0.88, 2.9, 0.3);
+    put(arm, p.arms[i], coat, 1.75);
     body.add(arm);
     return arm;
-  }) as [THREE.Group, THREE.Group];
+  });
   const head = new THREE.Group();
-  head.position.set(0, 3.95, 0.15);
-  k.ball(head, 0.88, k.mat(SKIN), [0, 0, 0], [1, 1.04, 0.95]);
-  k.ball(head, 0.66, k.mat(SKIN_DARK), [0, -0.52, 0.24], [1.1, 0.62, 1]);
-  for (const s of [-1, 1]) k.ball(head, 0.2, k.mat(SKIN_DARK), [s * 0.88, 0, 0], [0.6, 1.1, 0.8]);
-  k.eyes(head, [0, 0.16, 0.7], 0.34, 0.27);
-  k.grin(head, [0, -0.44, 0.86], 0.86, 0.26);
+  head.position.set(0, 3.86, 0.5);
+  put(head, p.head, coat, 2.45);
+  const face = new THREE.Group();
+  faceDetails(k, face, GIANT);
+  weld(face);
+  face.scale.setScalar(2.45);
+  head.add(face);
   body.add(head);
   return { head, arms, legs };
 }
@@ -389,18 +354,19 @@ const BUILD: Record<BossKind, (k: Kit, root: THREE.Group, body: THREE.Group) => 
   golfer(k, root, body) {
     const z = giant(k, body, 0x2f9d6a, 0xe8dcc0);
     for (const s of [-1, 1]) k.box(body, 0.22, 1.7, 0.12, k.mat(0xf6f2d8), [s * 0.62, 2.4, 0.74], [0.05, s * 0.4, 0]);
-    k.ball(z.head, 0.94, k.mat(0xf6f2d8, 0.85), [0, 0.46, -0.04], [1.02, 0.62, 1.05]);
-    k.ball(z.head, 0.62, k.mat(0x2f9d6a, 0.8), [0, 0.5, 0.78], [1, 0.14, 0.9], [0.2, 0, 0]);
-    k.ball(z.head, 0.13, k.mat(0xe23b3b), [0, 1.04, -0.04]);
+    k.ball(z.head, 0.8, k.mat(0xd8ceb0, 0.85), [0.03, 0.62, -0.12], [1.04, 0.4, 1.08], [-0.05, 0, -0.1]);
+    k.ball(z.head, 0.56, k.mat(0x2a6a4a, 0.8), [0, 0.5, 0.52], [1, 0.12, 0.85], [0.22, 0, -0.05]);
+    k.ball(z.head, 0.09, k.mat(0xb23b2b), [0.06, 0.94, -0.14]);
     // the club over his shoulder, and a ball the size of a melon
     const club = new THREE.Group();
     k.tube(club, 0.07, 0.07, 3.6, k.mat(0xc8d0da, 0.25, 0.9), [0, 1.1, 0]);
     k.tube(club, 0.12, 0.1, 0.9, k.mat(0x2a2a30, 0.9), [0, -0.4, 0]);
     k.box(club, 0.95, 0.5, 0.34, k.mat(0xdfe6ee, 0.2, 0.9), [0.4, 2.9, 0], [0, 0, 0.2]);
-    club.position.set(0, -0.2, 1.45);
+    club.position.set(-0.05, -0.36, 1.66);
     club.rotation.set(-0.35, 0.3, -0.3);
     z.arms[1].add(club);
-    k.ball(z.arms[0], 0.42, k.mat(0xffffff, 0.35), [0, 0.2, 1.65]);
+    k.ball(z.arms[0], 0.36, k.mat(0xffffff, 0.35), [0, 0.16, 1.66]);
+    wear(body, 0.2);
     return model(root, body, 1.7, 5.2, (t) => {
       walk(z.legs, z.arms, t);
       z.head.rotation.z = Math.sin(t * 2.1) * 0.1;
@@ -434,12 +400,13 @@ const BUILD: Record<BossKind, (k: Kit, root: THREE.Group, body: THREE.Group) => 
     const man = new THREE.Group();
     const z = giant(k, man, 0x3a62b8, 0x3b4a66);
     z.legs.forEach((l) => (l.visible = false));
-    k.ball(z.head, 0.92, k.mat(0xffc928, 0.7), [0, 0.42, -0.05], [1.02, 0.66, 1.04]);
-    k.ball(z.head, 0.6, k.mat(0xffc928, 0.7), [0, 0.42, 0.8], [1, 0.13, 0.9]);
+    k.ball(z.head, 0.76, k.mat(0xc89a28, 0.7), [0, 0.5, -0.12], [1.04, 0.68, 1.1]);
+    k.ball(z.head, 0.5, k.mat(0xa87f1e, 0.7), [0, 0.5, 0.62], [1, 0.12, 0.8], [0.2, 0, 0]);
     man.scale.setScalar(0.72);
     man.position.set(0, 0.35, -0.55);
     body.add(man);
     k.add(body, new THREE.TorusGeometry(0.42, 0.07, 8, 20), dark, [0, 2.35, 0.55], 1, [1.0, 0, 0]);
+    wear(body, 0.22);
     return model(root, body, 2.0, 4.0, (t) => {
       wheels.forEach((w) => (w.rotation.x = t * 3));
       blade.rotation.y = t * 22;
@@ -691,13 +658,14 @@ const BUILD: Record<BossKind, (k: Kit, root: THREE.Group, body: THREE.Group) => 
 
   king(k, root, body) {
     const z = giant(k, body, 0x6c35d4, 0x3a2570);
-    crown(k, z.head, 0.98, 0.72, 0xff2f5a);
+    crown(k, z.head, 0.78, 0.66, 0xff2f5a);
     cape(k, body, 0xc4223c);
     const staff = new THREE.Group();
     k.tube(staff, 0.09, 0.09, 3.4, k.mat(0xffcf3a, 0.25, 0.85), [0, 0.3, 0]);
     k.ball(staff, 0.4, k.mat(0x6be03a, 0.2, 0, 0.8), [0, 2.2, 0]);
-    staff.position.set(0, -0.2, 1.45);
+    staff.position.set(-0.05, -0.36, 1.68);
     z.arms[1].add(staff);
+    wear(body, 0.16);
     return model(root, body, 1.8, 5.6, (t) => {
       walk(z.legs, z.arms, t);
       z.head.rotation.z = Math.sin(t * 1.9) * 0.09;
@@ -706,12 +674,12 @@ const BUILD: Record<BossKind, (k: Kit, root: THREE.Group, body: THREE.Group) => 
 
   emperor(k, root, body) {
     const z = giant(k, body, 0x1c1c2a, 0x101018);
-    crown(k, z.head, 1.02, 0.86, 0x38e8ff);
-    crown(k, z.head, 1.75, 0.5, 0xff3bd0);
+    crown(k, z.head, 0.8, 0.7, 0x38e8ff);
+    crown(k, z.head, 1.4, 0.42, 0xff3bd0);
     cape(k, body, 0xffb81e);
     for (const s of [-1, 1]) {
-      k.ball(body, 0.66, k.mat(0xffcf3a, 0.22, 0.85, 0.1), [s * 1.2, 3.2, 0], [1, 0.62, 1]);
-      for (let i = 0; i < 3; i++) k.add(body, new THREE.ConeGeometry(0.14, 0.6, 8), k.mat(0xffcf3a, 0.22, 0.85), [s * (1.0 + i * 0.28), 3.75 - i * 0.12, 0], 1, [0, 0, -s * i * 0.3]);
+      k.ball(body, 0.6, k.mat(0xffcf3a, 0.22, 0.85, 0.1), [s * 1.0, 2.98, 0.25], [1, 0.55, 1]);
+      for (let i = 0; i < 3; i++) k.add(body, new THREE.ConeGeometry(0.14, 0.6, 8), k.mat(0xffcf3a, 0.22, 0.85), [s * (0.86 + i * 0.26), 3.42 - i * 0.12, 0.25], 1, [0, 0, -s * i * 0.3]);
     }
     for (let i = 0; i < 4; i++) k.ball(body, 0.12, k.mat(0xffcf3a, 0.22, 0.85), [0.42, 2.9 - i * 0.36, 0.96]);
     // the ten bosses he has sent before him, as gems flying round him
@@ -736,7 +704,7 @@ function cape(k: Kit, body: THREE.Group, color: number): void {
   const geo = new THREE.CylinderGeometry(1.0, 1.75, 3.1, 24, 1, true, Math.PI / 2, Math.PI);
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide });
   k.add(body, geo, m, [0, 1.9, -0.25], [1, 1, 0.8]);
-  k.add(body, new THREE.TorusGeometry(0.95, 0.26, 10, 26), k.mat(0xffffff, 1), [0, 3.3, -0.05], [1, 1, 0.8], [Math.PI / 2, 0, 0]);
+  k.add(body, new THREE.TorusGeometry(0.72, 0.17, 10, 26), k.mat(0xe8e0cc, 1), [0, 2.98, 0.2], [1, 0.95, 1], [Math.PI / 2 - 0.22, 0, 0]);
 }
 
 export function buildBoss(kind: BossKind): BossModel {

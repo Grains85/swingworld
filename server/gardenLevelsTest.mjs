@@ -49,10 +49,10 @@ for (const kind of Object.keys(BOSS_NAMES)) {
   boss.group.updateMatrixWorld(true);
   boss.group.traverse((o) => assert.ok(o.matrixWorld.elements.every(Number.isFinite), kind + " is all in place"));
 }
-for (const hat of [...LOOKS.map((l) => l.hat), "nightcap", "flowerpot", "birdhouse"]) {
+for (const hat of [...LOOKS.map((l) => l.hat), "moss", "flowerpot", "birdhouse"]) {
   assert.ok(buildHat(hat).children.length > 0, hat);
   const z = buildZombie(hat, 0x4466aa, 1);
-  for (const part of ["head", "hat", "leftArm", "rightArm"]) assert.ok(z.getObjectByName(part), `${hat}: the zombie has its ${part}`);
+  for (const part of ["head", "hat", "leftArm", "rightArm", "leftLeg", "rightLeg"]) assert.ok(z.getObjectByName(part), `${hat}: the zombie has its ${part}`);
 }
 for (const kind of ["sunflower", "can", "hedgehog"]) assert.ok(buildFriend(kind).group.children.length > 3, kind);
 for (const kind of ["rocket", "ice", "tomato"]) assert.ok(buildBomb(kind).children.length > 2, kind);

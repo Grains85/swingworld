@@ -140,8 +140,8 @@ function buildLandingSite(root: THREE.Group): { dish: THREE.Group; lamps: THREE.
   const white = k.mat(0xf4f6f8, 0.4);
   const orange = k.mat(0xff8a2a, 0.5);
   // the rocket stands beside the pad on three fins
-  const rx = -20;
-  const rz = -11;
+  const rx = -20.5;
+  const rz = -1.5;
   k.tube(g, 2.1, 2.5, 7.5, white, [rx, 6, rz], [0, 0, 0], 28);
   k.add(g, new THREE.SphereGeometry(2.1, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), orange, [rx, 9.7, rz], [1, 1.7, 1]);
   k.tube(g, 2.35, 2.42, 0.9, orange, [rx, 4.4, rz], [0, 0, 0], 28);
