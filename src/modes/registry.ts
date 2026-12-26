@@ -14,7 +14,7 @@ import { CrystalFrontMode } from "./scifi/CrystalFrontMode";
 import { HyperRailMode } from "./train/HyperRailMode";
 import { GardenDefenceMode } from "./train/GardenDefenceMode";
 import { GardenAdventureMode } from "./train/GardenAdventureMode";
-import { GardenBoardMode } from "./train/GardenBoardMode";
+import { GardenWarMode } from "./train/GardenWarMode";
 import { TrainMode, type TrainStats } from "./train/TrainMode";
 import { RailShooterMode } from "./train/RailShooterMode";
 import { ZombieTrainMode } from "./train/ZombieTrainMode";
@@ -150,7 +150,7 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   "garden-3d": (ctx) => ({ theme: "train", mode: new GardenDefenceMode(ctx.audio, ctx) }),
   tradgardskriget: (ctx) => ({
     theme: "train",
-    mode: new GardenBoardMode(ctx.audio, ctx),
+    mode: new GardenWarMode(ctx.audio, ctx),
   }),
   "crystal-front": (ctx) => ({
     theme: "arena",

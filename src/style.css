@@ -989,12 +989,12 @@ body.fantasy-active .sim-status {
 [data-theme=train] .hint { bottom:4%; padding:.5em 1.2em; font-weight:800; font-size:clamp(14px,1.45vw,26px) }
 [data-mode="robotfaltet"] .hint,
 [data-mode="zombietaget"] .hint,
-[data-mode="tradgardskriget"] .hint,
 [data-mode="garden-3d"] .hint,
 [data-theme=train][data-dev="1"][data-mode="robotfaltet"] .hint,
 [data-theme=train][data-dev="1"][data-mode="zombietaget"] .hint,
-[data-theme=train][data-dev="1"][data-mode="tradgardskriget"] .hint,
 [data-theme=train][data-dev="1"][data-mode="garden-3d"] .hint { top: 20px; bottom: auto; }
+[data-theme=train][data-mode="tradgardskriget"] .hint,
+[data-theme=train][data-dev="1"][data-mode="tradgardskriget"] .hint { top: clamp(66px, 9vh, 120px); bottom: auto; }
 [data-theme=train] .hint:empty { display:none }
 [data-theme=train][data-dev="1"] .train-panel { top:62px }
 [data-theme=train][data-dev="1"] .hint { bottom:92px }
@@ -3238,8 +3238,8 @@ body[data-profile="adult"] .gsp-detail-hero img {
 .gsp-course-list.grid-view .gsp-course-row { grid-template-columns: 1fr !important; }
 .gsp-course-list.grid-view .gsp-row-play { justify-content: center; }
 
-/* Trädgårdskriget: the turn's call-out stays on one line, above the board */
-[data-mode="tradgardskriget"] .hint { max-width: min(1280px, 66vw); white-space: nowrap; top: 12px; padding: 8px 20px; }
+/* Trädgårdskriget: the one line there is, under the level's bar */
+[data-mode="tradgardskriget"] .hint { max-width: min(1280px, 80vw); white-space: nowrap; }
 
 /* The loading page for a golf course: cinematic, same look as the HQ loading curtain above. */
 .course-loader {

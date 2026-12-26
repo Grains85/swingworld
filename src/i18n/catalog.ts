@@ -99,7 +99,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   "garden-3d": { name: "Garden Defence 3D", tagline: "Defend the lawn from waves of zombies and bosses from the tee" },
   tradgardskriget: {
     name: "Garden Battle",
-    tagline: "Stop the advancing zombies. Hit bombs and frost to save your carrots!",
+    tagline: "Three paths up to the wall. Hit left, straight or right: the zombies take one step per swing",
   },
   "crystal-front": {
     name: "Crystal Front",
