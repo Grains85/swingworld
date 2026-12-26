@@ -1,5 +1,5 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,6 +44,69 @@ export function unrealEditor(engine: string, platform = process.platform): strin
     : path.join(engine, "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor");
 }
 
+/**
+ * macOS shows the Dock icon and the menu bar name of the app bundle a program was started from, and the
+ * editor lives in UnrealEditor.app. So HQ runs from Swingworld.app: a copy of that bundle right beside it
+ * (the engine's libraries are found relative to it, exactly as from UnrealEditor.app) with Swingworld's
+ * name and icon. Made again when the engine or the icon changes. Returns the program to start, or null.
+ */
+export function swingworldApp(engine: string, root = ROOT): string | null {
+  const mac = path.join(engine, "Engine/Binaries/Mac");
+  const source = path.join(mac, "UnrealEditor.app");
+  const app = path.join(mac, "Swingworld.app");
+  const program = path.join(app, "Contents/MacOS/UnrealEditor");
+  const icon = path.join(root, "unreal/Build/Mac/Application.icns");
+  if (!existsSync(path.join(source, "Contents/MacOS/UnrealEditor")) || !existsSync(icon)) return existsSync(program) ? program : null;
+  const stamp = path.join(app, "Contents/Resources/.swingworld");
+  const want = [statSync(path.join(source, "Contents/MacOS/UnrealEditor")).mtimeMs, statSync(path.join(source, "Contents/Info.plist")).mtimeMs, statSync(icon).mtimeMs, "v1"].join(" ");
+  try {
+    if (existsSync(program) && existsSync(stamp) && readFileSync(stamp, "utf8") === want) return program;
+  } catch {}
+  const temp = path.join(mac, `.Swingworld-${process.pid}.app`);
+  try {
+    rmSync(temp, { recursive: true, force: true });
+    if (spawnSync("ditto", [source, temp]).status !== 0) throw new Error("ditto");
+    const resources = path.join(temp, "Contents/Resources");
+    // (Unreal's own icon: its .icns and the asset catalog that CFBundleIconName points at)
+    rmSync(path.join(resources, "AppIcon.icns"), { force: true });
+    rmSync(path.join(resources, "Assets.car"), { force: true });
+    copyFileSync(icon, path.join(resources, "Application.icns"));
+    const plist = path.join(temp, "Contents/Info.plist");
+    const set = (key: string, value: string) => {
+      if (spawnSync("plutil", ["-replace", key, "-string", value, plist]).status !== 0) throw new Error(key);
+    };
+    set("CFBundleName", "Swingworld");
+    set("CFBundleDisplayName", "Swingworld");
+    set("CFBundleIdentifier", "com.swingworld.hq");
+    set("CFBundleIconFile", "Application");
+    spawnSync("plutil", ["-remove", "CFBundleIconName", plist]);
+    writeFileSync(path.join(resources, ".swingworld"), want);
+    if (spawnSync("codesign", ["--force", "--deep", "--sign", "-", temp]).status !== 0) throw new Error("codesign");
+    rmSync(app, { recursive: true, force: true });
+    renameSync(temp, app);
+    spawnSync("touch", [app]);
+    spawnSync("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister", ["-f", app]);
+    return program;
+  } catch {
+    rmSync(temp, { recursive: true, force: true });
+    return existsSync(program) ? program : null;
+  }
+}
+
+/**
+ * Unreal checks at startup that it runs from the executable named in the project's target receipt
+ * (Launch: .../UnrealEditor.app/...), and otherwise starts that one instead and quits. Point the receipt
+ * (written anew by every build, not in git) at Swingworld.app so HQ stays in the branded bundle.
+ */
+function pointReceiptAtSwingworld(root: string): void {
+  const receipt = path.join(root, "unreal/Binaries/Mac/SwingworldHQEditor.target");
+  try {
+    const text = readFileSync(receipt, "utf8");
+    const next = text.replace(/("Launch"\s*:\s*"[^"]*\/Binaries\/Mac\/)UnrealEditor\.app\//, "$1Swingworld.app/");
+    if (next !== text) writeFileSync(receipt, next);
+  } catch {}
+}
+
 /** What to start for HQ: a packaged program under hq/, else the Unreal project once `npm run hq:setup` has built it. */
 export function findHqProgram(root = ROOT, env = process.env, platform = process.platform): HqProgram | null {
   // (a window without a frame, over the whole screen: on the Mac, going truly fullscreen while starting
@@ -62,7 +125,11 @@ export function findHqProgram(root = ROOT, env = process.env, platform = process
   if (!existsSync(path.join(root, built)) || !existsSync(path.join(root, "unreal/Content/SW/M_Ground.uasset"))) return null;
   const engine = findUnreal(env, platform);
   if (!engine || !existsSync(unrealEditor(engine, platform))) return null;
-  return { command: unrealEditor(engine, platform), args: [path.join(root, "unreal/SwingworldHQ.uproject"), "-game", ...screen], kind: "editor" };
+  // (on the Mac, Swingworld.app so the Dock and the menu bar say Swingworld instead of UnrealEditor)
+  const branded = platform === "darwin" ? swingworldApp(engine, root) : null;
+  if (branded) pointReceiptAtSwingworld(root);
+  const command = branded ?? unrealEditor(engine, platform);
+  return { command, args: [path.join(root, "unreal/SwingworldHQ.uproject"), "-game", ...screen], kind: "editor" };
 }
 
 /** Only pages served from this computer (and programs, which send no Origin) may use the link. */

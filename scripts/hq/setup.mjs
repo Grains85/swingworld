@@ -6,7 +6,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { findUnreal } from "../../server/hq.ts";
+import { findUnreal, swingworldApp } from "../../server/hq.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const project = path.join(root, "unreal/SwingworldHQ.uproject");
@@ -30,6 +30,8 @@ if (!win && process.platform !== "darwin") stop("HQ byggs på Mac eller Windows.
 const engine = findUnreal();
 if (!engine) stop("Hittar inte Unreal Engine. Installera 5.9 i Epic Games Launcher, eller sätt UE_ROOT till mappen (t.ex. /Users/Shared/Epic Games/UE_5.9).");
 console.log(`Unreal: ${engine}`);
+// (on the Mac, HQ starts from Swingworld.app so the Dock icon and the menu bar say Swingworld)
+if (!win && swingworldApp(engine, root)) console.log("Swingworld.app: egen ikon och eget namn i Dock och menyrad");
 
 /** Runs a program, its words going to a log as they come. */
 function run(title, command, args, log) {
