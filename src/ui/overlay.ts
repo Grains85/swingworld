@@ -119,7 +119,7 @@ export class Overlay {
             <button class="gs-lang-btn" data-overlay-lang="en" type="button">EN</button>
           </div>
         </div>
-        <p class="hint" data-hint></p>
+        <p class="hint hidden" data-hint></p>
         <div class="gf-frame hidden" data-game-frame>
           <div class="gf-card">
             <div class="gf-card-mark" data-gf-mark></div>
@@ -408,7 +408,7 @@ export class Overlay {
   hideWorldMenu(): void {
     this.worldActive = false;
     this.world.hide();
-    this.hintEl.classList.remove("hidden");
+    this.hintEl.classList.toggle("hidden", !(this.hintEl.textContent ?? "").trim());
   }
 
   showPonyPlay(hint = getLocale() === "en" ? "Hit the ball out!" : "Slå ut bollen!", pony: FeedPony = "sol"): void {
@@ -448,7 +448,7 @@ export class Overlay {
     this.ponyActive = false;
     this.ponyFeed = false;
     this.pony.hide();
-    this.hintEl.classList.remove("hidden");
+    this.hintEl.classList.toggle("hidden", !(this.hintEl.textContent ?? "").trim());
     this.setGameBack(false);
   }
 
@@ -460,7 +460,7 @@ export class Overlay {
       this.leftEl.classList.remove("picked", "pending");
       this.rightEl.classList.remove("picked", "pending");
       if (this.ponyActive) this.pony.hideChoices();
-      else if (!this.worldActive) this.hintEl.classList.remove("hidden");
+      else if (!this.worldActive) this.hintEl.classList.toggle("hidden", !(this.hintEl.textContent ?? "").trim());
       return;
     }
     if (this.worldActive) return;

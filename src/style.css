@@ -119,6 +119,7 @@ button.pony { background: linear-gradient(180deg, #f0b45a, #c56a28); color: #2a1
 .topbar > button:hover {
   background: rgba(24, 36, 58, 0.88);
 }
+.hint:empty { display: none !important; }
 .hint {
   position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
   margin: 0; padding: 10px 22px; border-radius: 999px;
