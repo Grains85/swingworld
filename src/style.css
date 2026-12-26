@@ -14,6 +14,33 @@ body { font-family: "Avenir Next", "Segoe UI", sans-serif; color: var(--ink); }
 html.hq-overlay-active, body.hq-overlay-active { background: transparent !important; }
 body.hq-overlay-active #view { opacity: 0 !important; pointer-events: auto !important; }
 
+/* HQ loading curtain: covers the window while Unreal HQ builds and settles a hole (warm, bright, projector-friendly). */
+.hq-load-curtain {
+  position: fixed; inset: 0; z-index: 190;
+  display: none; align-items: center; justify-content: center;
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(255, 236, 170, 0.95) 0%, rgba(255, 236, 170, 0) 60%),
+    linear-gradient(165deg, #f7c948 0%, #8fd14f 48%, #2f9e5b 100%);
+  opacity: 1; transition: opacity 220ms ease;
+  pointer-events: auto;
+}
+.hq-load-curtain.leaving { opacity: 0; pointer-events: none; }
+.hq-load-card {
+  min-width: min(520px, 70vw); padding: 30px 44px 28px; border-radius: 22px; text-align: center;
+  background: rgba(255, 250, 235, 0.94); color: #1d3b22;
+  box-shadow: 0 18px 50px rgba(20, 60, 30, 0.35), 0 0 0 3px rgba(255, 255, 255, 0.7);
+}
+.hq-load-kicker { font-size: 13px; font-weight: 800; letter-spacing: 0.18em; color: #b8740c; }
+.hq-load-title { margin: 8px 0 18px; font-size: clamp(30px, 3.6vw, 52px); font-weight: 900; line-height: 1.05; color: #14532d; }
+.hq-load-bar { height: 10px; border-radius: 999px; background: rgba(20, 83, 45, 0.16); overflow: hidden; }
+.hq-load-bar i {
+  display: block; height: 100%; width: 38%; border-radius: 999px;
+  background: linear-gradient(90deg, #f0a51e, #e07b0c);
+  animation: hq-load-slide 1.3s ease-in-out infinite;
+}
+@keyframes hq-load-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(270%); } }
+.hq-load-step { margin-top: 12px; font-size: 15px; font-weight: 600; color: #2f5d3a; }
+
 /* Renderer badge: UNREAL HQ while Unreal draws the course behind the HUD, otherwise WEB 3D. */
 .fg-renderer-badge {
   position: fixed; top: 64px; left: 12px; z-index: 26;

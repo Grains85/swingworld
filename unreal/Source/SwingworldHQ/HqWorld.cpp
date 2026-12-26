@@ -787,6 +787,10 @@ void AHqWorld::ClearHole()
 	bClockSet = false;
 	bShown = false;
 	ShownAt = 0.0;
+	SkyRecaptureAt = 0.0;
+	bSkyRecaptured = false;
+	SettleFrames = 0;
+	bShownSent = false;
 	GrassAt = FVector(1e9, 1e9, 1e9);
 	if (Ball) Ball->SetWorldLocation(FVector(0, 0, -100000));
 	if (TeePeg) TeePeg->SetWorldLocation(FVector(0, 0, -100000));
@@ -888,13 +892,18 @@ void AHqWorld::BuildHole()
 	BuildCourseProps();
 	PlaceGrass(Hq::ToUnreal(Hole.Tee));
 	bShown = true;
-	if (SkyLight) { SkyLight->RecaptureSky(); SkyRecaptureAt = FPlatformTime::Seconds() + 0.6; }
+	// The sky is captured again on the next tick, once the new SkyDome and hole are registered and drawn.
+	SkyRecaptureAt = -1.0;
+	bSkyRecaptured = false;
+	SettleFrames = 0;
+	BuiltAt = FPlatformTime::Seconds();
+	bShownSent = false;
 	FpsStart = FPlatformTime::Seconds() + 1.5;
 	FpsTime = 0.0;
 	FpsFrames = 0;
 	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) { ShotDue = FPlatformTime::Seconds() + 5.0; ShotFrames = 0; }
 	Status.Reset();
-	ShownAt = FPlatformTime::Seconds() + 0.5;
+	ShownAt = 0.0; // (sent from Tick once the sky, shadows and temporal effects have settled)
 	UE_LOG(LogHq, Display, TEXT("Hole %s is built"), *Hole.Key);
 }
 
@@ -2060,10 +2069,19 @@ void AHqWorld::Tick(float DeltaSeconds)
 	}
 	// (the hole has had a moment to come up on the screen: now the game may hand the picture over)
 	// (-HqShot=<file>: a picture of the hole a few seconds after it is shown, for looking at HQ from outside)
-	if (SkyRecaptureAt > 0.0 && Now >= SkyRecaptureAt)
+	if (bShown && !bShownSent) SettleFrames++;
+	if (SkyRecaptureAt < 0.0 && SettleFrames >= 1)
+	{
+		// First capture with the new hole on screen; a second one a little later catches late sky/streaming changes.
+		if (SkyLight) SkyLight->RecaptureSky();
+		SkyRecaptureAt = Now + 0.35;
+	}
+	else if (SkyRecaptureAt > 0.0 && Now >= SkyRecaptureAt)
 	{
 		SkyRecaptureAt = 0.0;
 		if (SkyLight) SkyLight->RecaptureSky();
+		bSkyRecaptured = true;
+		SkySettledFrame = SettleFrames;
 	}
 	if (bShown && Now >= FpsStart)
 	{
@@ -2088,9 +2106,12 @@ void AHqWorld::Tick(float DeltaSeconds)
 			UE_LOG(LogHq, Display, TEXT("Screenshot to %s (frame %d)"), *ShotFile, ShotFrames);
 		}
 	}
-	if (ShownAt > 0 && Now > ShownAt)
+	// Tell the game the hole is ready only when the sky has been recaptured and the picture has had
+	// time to settle: at least 15 rendered frames and 0.5 s since the build, and a few frames after the
+	// last sky capture, so VSM pages, Nanite LODs, TSR and auto exposure no longer pop after the reveal.
+	if (bShown && !bShownSent && bSkyRecaptured && SettleFrames >= 15 && SettleFrames >= SkySettledFrame + 4 && Now - BuiltAt >= 0.5)
 	{
-		ShownAt = 0;
+		bShownSent = true;
 		Send(FString::Printf(TEXT("{\"type\":\"shown\",\"key\":\"%s\"}"), *Hole.Key));
 	}
 	if (!bWebUiActive) ForwardKeys();

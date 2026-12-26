@@ -67,6 +67,8 @@ export class Game {
   private loadToken = 0;
   /** True between a course being made and its first hole being laid out: nothing is drawn or stepped yet. */
   private building = false;
+  /** The course loading page is held until the HQ loading curtain covers the window (Unreal HQ host). */
+  private hqLoaderHold: number | null = null;
   /** A course being drawn under its loading page (see loadCourse). */
   private warm: { frames: number; calm: number; since: number } | null = null;
   /** True while pictures and other files are still coming in. */
@@ -436,6 +438,7 @@ export class Game {
       // (leaving while a course was loading: the loading page goes with it)
       this.loadToken += 1;
       this.warm = null;
+      this.hqLoaderHold = null;
       this.building = false;
       if (this.overlay.courseLoadingShown === true) this.overlay.hideCourseLoading();
       this.overlay.hidePonyStage?.();
@@ -881,8 +884,10 @@ export class Game {
         this.resize();
         this.building = false;
         if (isHqHost() && hqDraws(id)) {
+          // Keep the loading page up: it goes only once the HQ curtain covers the window (or HQ is
+          // not going to draw this hole), so the Three.js course never flashes before Unreal is ready.
           this.warm = null;
-          this.overlay.hideCourseLoading();
+          this.hqLoaderHold = performance.now();
         } else {
           this.overlay.setCourseLoading(0.6, L("Värmer upp grafiken …", "Warming up the graphics …"));
           this.warm = { frames: 0, calm: 0, since: performance.now() };
@@ -1024,6 +1029,15 @@ export class Game {
     const more = this.warm && !this.assetsLoading && terrainLayersPending() === 0 ? (this.mode.warmUp?.() ?? false) : false;
     this.mode.update(dt);
     if (!this.warm) this.hq.tick("hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null);
+    if (this.hqLoaderHold !== null) {
+      const src = "hqKey" in this.mode ? (this.mode as GameMode & HqSource) : null;
+      const wantsHq = src !== null && src.hqKey() !== null && !src.hqFrame().over;
+      const covered = this.hq.curtainCovering || (this.hq.showing && document.documentElement.classList.contains("hq-overlay-active"));
+      if (!wantsHq || covered || performance.now() - this.hqLoaderHold > 15000) {
+        this.hqLoaderHold = null;
+        if (this.overlay.courseLoadingShown === true) this.overlay.hideCourseLoading();
+      }
+    }
     // While Unreal HQ draws the course behind the HUD, Three.js does not draw at all.
     const hqPassthrough = document.documentElement.classList.contains("hq-overlay-active");
     if (!this.hq.showing && !hqPassthrough) this.mode.render(this.renderer);

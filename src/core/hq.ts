@@ -16,6 +16,8 @@ const STORAGE_KEY = "swingworld.graphics";
 const HQ_COURSES: readonly string[] = ["autumn-ridge", "cliff-coast", "old-heath"];
 /** HQ has this long to come up (s): the first start compiles its shaders. */
 const START_LIMIT_S = 240;
+/** The curtain never stays longer than this (s), whatever HQ does (the first start compiles shaders). */
+const CURTAIN_LIMIT_S = 240;
 /** Keys HQ passes on to the game. */
 const KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Enter", "1", "2", "3", "4", "5", "a", "d", "r", "c", "m", "o", "g", "v"]);
 
@@ -117,6 +119,14 @@ export class HqLink {
   private clock: Worker | null = null;
   private note: HTMLDivElement | null = null;
   private noteTimer = 0;
+  /** The loading curtain over an HQ hole that is not settled yet (hosted in Unreal only). */
+  private curtain: HTMLDivElement | null = null;
+  private curtainUp = false;
+  private curtainSince = 0;
+  private curtainKey = "";
+  private revealQueued = false;
+  private revealToken = 0;
+  private curtainHideTimer = 0;
   private readonly step: () => void;
 
   /** `step`: play one frame. Called when the browser has stopped asking for them, as it does for a page behind another window. */
@@ -129,6 +139,11 @@ export class HqLink {
     return this.phase === "showing";
   }
 
+  /** True while the HQ loading curtain covers the picture (up, not yet fading). */
+  get curtainCovering(): boolean {
+    return this.curtainUp;
+  }
+
   /** Once a frame, with the game being played. */
   tick(source: HqSource | null): void {
     if (this.source !== source) {
@@ -136,14 +151,23 @@ export class HqLink {
       this.source = source;
       this.declined = null;
     }
-    if (!source) return;
+    if (!source) {
+      this.dropCurtain();
+      return;
+    }
     if (this.declined === source) {
-      if (!this.roundEnded || source.hqFrame().over) return;
+      if (!this.roundEnded || source.hqFrame().over) {
+        this.dropCurtain();
+        return;
+      }
       this.declined = null;
     }
     this.roundEnded = false;
     if (this.phase === "off") {
-      if (getGraphics() !== "hq" || source.hqKey() === null || source.hqFrame().over) return;
+      if (getGraphics() !== "hq" || source.hqKey() === null || source.hqFrame().over) {
+        this.dropCurtain();
+        return;
+      }
       this.begin();
     }
     const key = source.hqKey();
@@ -152,8 +176,13 @@ export class HqLink {
     // after BYT STIL every later hole stayed in Three.js.
     if (key === null) {
       if (this.phase !== "off") this.end();
+      this.dropCurtain();
       return;
     }
+    // Cover the picture from the very first frame of an HQ hole until Unreal says it is settled.
+    if (isHqHost() && !(this.phase === "showing" && this.shownKey === key)) this.raiseCurtain(key);
+    else if (isHqHost() && this.curtainUp && this.shownKey === key) this.revealCurtain();
+    if (this.curtainUp && (performance.now() - this.curtainSince) / 1000 > CURTAIN_LIMIT_S) this.dropCurtain();
     if (this.phase === "starting" && (performance.now() - this.since) / 1000 > START_LIMIT_S) {
       return this.giveUp(L("HQ kom inte igång. Du spelar i Default.", "HQ did not start. You are playing in Default."));
     }
@@ -182,6 +211,7 @@ export class HqLink {
     this.sentKey = "";
     this.shownKey = "";
     this.setOverlayActive(false);
+    this.dropCurtain();
     this.clock?.terminate();
     this.clock = null;
     this.showNote(null);
@@ -260,6 +290,7 @@ export class HqLink {
       this.phase = "showing";
       if (isHqHost()) this.setOverlayActive(true);
       this.showNote(null);
+      if (isHqHost()) this.revealCurtain();
     } else if (m.type === "key" && typeof m.key === "string") {
       if (m.key === "Escape") this.giveUp(null);
       else if (KEYS.has(m.key)) {
@@ -282,6 +313,83 @@ export class HqLink {
       URL.revokeObjectURL(url);
     } catch {
       this.clock = null;
+    }
+  }
+
+  /**
+   * The loading curtain: a warm, bright cover over the whole window while Unreal builds and settles
+   * a hole, so neither the Three.js course, an empty Unreal scene nor a half-lit hole is ever seen.
+   */
+  private raiseCurtain(key: string): void {
+    if (typeof document === "undefined") return;
+    if (this.curtainUp && this.curtainKey === key) return;
+    this.curtainKey = key;
+    this.revealToken++;
+    this.revealQueued = false;
+    window.clearTimeout(this.curtainHideTimer);
+    if (!this.curtain) {
+      const el = document.createElement("div");
+      el.className = "hq-load-curtain";
+      el.dataset.hqCurtain = "1";
+      el.setAttribute("aria-live", "polite");
+      el.innerHTML =
+        '<div class="hq-load-card">' +
+        '<div class="hq-load-kicker">SWINGWORLD · UNREAL HQ</div>' +
+        `<div class="hq-load-title">${L("Laddar bana…", "Loading course…")}</div>` +
+        '<div class="hq-load-bar"><i></i></div>' +
+        `<div class="hq-load-step">${L("Bygger hålet och ställer in ljuset …", "Building the hole and setting the light …")}</div>` +
+        "</div>";
+      document.body.append(el);
+      this.curtain = el;
+    }
+    if (!this.curtainUp) this.curtainSince = performance.now();
+    this.curtain.classList.remove("leaving");
+    this.curtain.style.display = "flex";
+    this.curtainUp = true;
+  }
+
+  /** Fade the curtain away once the settled hole, the overlay and the HUD have all had a layout pass. */
+  private revealCurtain(): void {
+    if (!this.curtainUp || this.revealQueued) return;
+    this.revealQueued = true;
+    const token = ++this.revealToken;
+    const key = this.curtainKey;
+    const ready = () =>
+      token === this.revealToken &&
+      this.curtainUp &&
+      this.phase === "showing" &&
+      this.shownKey === key &&
+      this.sentKey === key &&
+      document.documentElement.classList.contains("hq-overlay-active");
+    // Three frames: overlay class applied, HUD + pin beacon laid out, then one painted frame.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (token !== this.revealToken) return;
+          this.revealQueued = false;
+          if (!ready() || !this.curtain) return;
+          this.curtainUp = false;
+          this.curtain.classList.add("leaving");
+          const el = this.curtain;
+          this.curtainHideTimer = window.setTimeout(() => {
+            if (!this.curtainUp) el.style.display = "none";
+          }, 240);
+        }),
+      ),
+    );
+  }
+
+  /** Take the curtain away at once (menu, a look HQ does not draw, HQ lost, timeout). */
+  private dropCurtain(): void {
+    this.revealToken++;
+    this.revealQueued = false;
+    window.clearTimeout(this.curtainHideTimer);
+    if (!this.curtainUp && (!this.curtain || this.curtain.style.display === "none")) return;
+    this.curtainUp = false;
+    this.curtainKey = "";
+    if (this.curtain) {
+      this.curtain.classList.remove("leaving");
+      this.curtain.style.display = "none";
     }
   }
 

@@ -176,6 +176,12 @@ private:
 	double ShotDue = 0.0;
 	int32 ShotFrames = 0;
 	double SkyRecaptureAt = 0.0;
+	/** Settling of a newly built hole before "shown" is sent. */
+	bool bSkyRecaptured = false;
+	bool bShownSent = false;
+	int32 SettleFrames = 0;
+	int32 SkySettledFrame = 0;
+	double BuiltAt = 0.0;
 	double FpsStart = 0.0;
 	double FpsTime = 0.0;
 	int32 FpsFrames = 0;
