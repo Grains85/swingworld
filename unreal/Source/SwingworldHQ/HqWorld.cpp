@@ -1554,7 +1554,23 @@ void AHqWorld::BuildPlants()
 			{
 				const float* T = Hole.Plants.GetData() + K;
 				if ((int32)T[0] != Kind) continue;
-				if (bLow && (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 13.5f * 13.5f || FMath::Square(T[1] - Hole.Pin.X) + FMath::Square(T[3] - Hole.Pin.Z) < 13.f * 13.f)) continue;
+				if (bLow)
+				{
+					if (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 16.5f * 16.5f ||
+						FMath::Square(T[1] - Hole.Pin.X) + FMath::Square(T[3] - Hole.Pin.Z) < 14.5f * 14.5f) continue;
+					if (Hole.SurfaceRes > 0)
+					{
+						const float Su = (T[1] - Hole.MinX) / Hole.Width;
+						const float Sv = (T[3] - Hole.MinZ) / Hole.Depth;
+						if (Su > 0.f && Su < 1.f && Sv > 0.f && Sv < 1.f)
+						{
+							const int32 SIdx = (FMath::FloorToInt(Sv * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(Su * Hole.SurfaceRes)) * 4;
+							const float TeD = (Hole.SurfaceA[SIdx + 3] - 128) / 10.f;
+							const float FwD = (Hole.SurfaceA[SIdx] - 128) / 10.f;
+							if (TeD < 2.5f || FwD < 1.2f) continue;
+						}
+					}
+				}
 				if (bClearClubhouse && !bLow && FMath::Square(T[1] - ClubX) + FMath::Square(T[3] - ClubZ) < 42.f * 42.f) continue;
 				const int32 V = (K / Hole.PlantFloats) % Buckets;
 				const double MeshH = FMath::Max(1.0, SkBox.Max.Z - SkBox.Min.Z);
@@ -1626,7 +1642,23 @@ void AHqWorld::BuildPlants()
 		{
 			const float* T = Hole.Plants.GetData() + K;
 			if ((int32)T[0] != Kind) continue;
-			if (bLow && (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 13.5f * 13.5f || FMath::Square(T[1] - Hole.Pin.X) + FMath::Square(T[3] - Hole.Pin.Z) < 13.f * 13.f)) continue;
+			if (bLow)
+				{
+					if (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 16.5f * 16.5f ||
+						FMath::Square(T[1] - Hole.Pin.X) + FMath::Square(T[3] - Hole.Pin.Z) < 14.5f * 14.5f) continue;
+					if (Hole.SurfaceRes > 0)
+					{
+						const float Su = (T[1] - Hole.MinX) / Hole.Width;
+						const float Sv = (T[3] - Hole.MinZ) / Hole.Depth;
+						if (Su > 0.f && Su < 1.f && Sv > 0.f && Sv < 1.f)
+						{
+							const int32 SIdx = (FMath::FloorToInt(Sv * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(Su * Hole.SurfaceRes)) * 4;
+							const float TeD = (Hole.SurfaceA[SIdx + 3] - 128) / 10.f;
+							const float FwD = (Hole.SurfaceA[SIdx] - 128) / 10.f;
+							if (TeD < 2.5f || FwD < 1.2f) continue;
+						}
+					}
+				}
 				if (bClearClubhouse && !bLow && FMath::Square(T[1] - ClubX) + FMath::Square(T[3] - ClubZ) < 42.f * 42.f) continue;
 			int32 V = (K / Hole.PlantFloats) % Meshes.Num();
 			if (!bLow)
@@ -3333,6 +3365,56 @@ void AHqWorld::BuildCourseProps()
 		if (bTeeWall || bEstateWall || bGreenWall)
 		{
 			FRandomStream WallDice(Hole.Number * 7331 + 37);
+			UProceduralMeshComponent* WallMesh = NewObject<UProceduralMeshComponent>(this);
+			WallMesh->SetupAttachment(RootComponent);
+			WallMesh->SetMobility(EComponentMobility::Static);
+			WallMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			WallMesh->SetCastShadow(true);
+			WallMesh->bUseAsyncCooking = true;
+			WallMesh->RegisterComponent();
+			HoleParts.Add(WallMesh);
+			TArray<FVector> WV, WN;
+			TArray<FVector2D> WUv;
+			TArray<int32> WT;
+			auto EmitChiseledBlock = [&](const FVector& CenterU, const FVector& HalfCm, float YawDeg, float PitchDeg)
+			{
+				const FRotator Rot(PitchDeg, YawDeg, 0.f);
+				const FQuat Q(Rot);
+				// 8 slightly chiseled irregular corners of a hand-laid granite stone block
+				FVector C[8];
+				const float Signs[8][3] = {
+					{-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},
+					{-1,-1, 1},{1,-1, 1},{1,1, 1},{-1,1, 1}
+				};
+				for (int32 i = 0; i < 8; i++)
+				{
+					const float Taper = (Signs[i][2] > 0) ? 0.88f : 1.04f;
+					const FVector Local(
+						Signs[i][0] * HalfCm.X * Taper * WallDice.FRandRange(0.86f, 1.12f),
+						Signs[i][1] * HalfCm.Y * WallDice.FRandRange(0.92f, 1.08f),
+						Signs[i][2] * HalfCm.Z * WallDice.FRandRange(0.88f, 1.10f)
+					);
+					C[i] = CenterU + Q.RotateVector(Local);
+				}
+				const int32 Faces[6][4] = {
+					{4,5,6,7}, {0,3,2,1}, {0,1,5,4}, {2,3,7,6}, {1,2,6,5}, {3,0,4,7}
+				};
+				for (int32 f = 0; f < 6; f++)
+				{
+					const FVector& A = C[Faces[f][0]];
+					const FVector& B = C[Faces[f][1]];
+					const FVector& D = C[Faces[f][2]];
+					const FVector& E = C[Faces[f][3]];
+					FVector N = FVector::CrossProduct(D - A, B - A).GetSafeNormal();
+					if (FVector::DotProduct(N, (A + B + D + E) * 0.25f - CenterU) < 0.f) N = -N;
+					const int32 Base = WV.Num();
+					WV.Append({ A, B, D, E });
+					WN.Append({ N, N, N, N });
+					WUv.Append({ FVector2D(0,0), FVector2D(1,0), FVector2D(1,1), FVector2D(0,1) });
+					WT.Append({ Base, Base+1, Base+2, Base, Base+2, Base+3 });
+					WT.Append({ Base, Base+2, Base+1, Base, Base+3, Base+2 });
+				}
+			};
 			auto EmitStoneWall = [&](const TArray<FVector2D>& Pts, float BaseH, float ThickM, bool bEndPillars)
 			{
 				for (int32 I = 0; I + 1 < Pts.Num(); I++)
@@ -3342,26 +3424,25 @@ void AHqWorld::BuildCourseProps()
 					const float SegLen = FVector2D::Distance(A, B);
 					if (SegLen < 0.8f) continue;
 					const FVector2D Dir = (B - A) / SegLen;
-					const float Yaw = -FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + 90.f;
+					const float Yaw = -FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
 					const float YA = Hole.HeightAt(A.X, A.Y);
 					const float YB = Hole.HeightAt(B.X, B.Y);
 					const float SlopePitch = FMath::RadiansToDegrees(FMath::Atan2(YB - YA, SegLen));
-					// Organic hand-laid Swedish stenmur: rounded fieldstone courses that follow terrain slope smoothly
-					const int32 Stones = FMath::Max(3, FMath::RoundToInt(SegLen / 0.68f));
-					for (int32 Course = 0; Course < 2; Course++)
+					const int32 Stones = FMath::Max(3, FMath::RoundToInt(SegLen / 0.78f));
+					for (int32 Course = 0; Course < 3; Course++)
 					{
 						for (int32 K = 0; K < Stones; K++)
 						{
-							const float Tm = (K + 0.5f + (Course == 1 ? 0.25f : 0.0f)) / (float)Stones;
+							const float Tm = (K + 0.5f + (Course == 1 ? 0.28f : 0.f)) / (float)Stones;
 							if (Tm > 1.0f) continue;
 							const FVector2D P = FMath::Lerp(A, B, Tm);
 							const float GY = Hole.HeightAt(P.X, P.Y);
-							const float ZOff = (Course == 0 ? 0.20f : 0.54f) * BaseH;
-							const float SX = ThickM * WallDice.FRandRange(0.95f, 1.25f);
-							const float SY = (SegLen / (float)Stones) * WallDice.FRandRange(1.15f, 1.45f);
-							const float SZ = BaseH * (Course == 0 ? 0.58f : 0.44f) * WallDice.FRandRange(0.88f, 1.12f);
-							const FRotator Rot(WallDice.FRandRange(-5.f, 5.f), Yaw + WallDice.FRandRange(-12.f, 12.f), SlopePitch + WallDice.FRandRange(-4.f, 4.f));
-							HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_Rock"), Hq::ToUnreal(P.X, GY + ZOff - 0.10f, P.Y), FVector(SX, SY, SZ), Rot));
+							const float CourseH = BaseH / 3.0f;
+							const float ZOff = (Course + 0.5f) * CourseH - 0.16f;
+							const float HalfX = ThickM * 50.f * (Course == 2 ? 0.96f : 1.0f);
+							const float HalfY = (SegLen / (float)Stones) * 52.f;
+							const float HalfZ = CourseH * 54.f;
+							EmitChiseledBlock(Hq::ToUnreal(P.X, GY + ZOff, P.Y), FVector(HalfX, HalfY, HalfZ), Yaw, SlopePitch);
 						}
 					}
 				}
@@ -3371,8 +3452,12 @@ void AHqWorld::BuildCourseProps()
 					{
 						const FVector2D P = Pts[EndIdx];
 						const float GY = Hole.HeightAt(P.X, P.Y);
-						HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(P.X, GY + BaseH * 0.65f, P.Y), FVector(ThickM * 1.65f, ThickM * 1.65f, BaseH * 1.45f)));
-						HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(P.X, GY + BaseH * 1.38f, P.Y), FVector(ThickM * 1.95f, ThickM * 1.95f, 0.16f)));
+						// Natural stacked stone cairn post (3 tapered chiseled stones)
+						for (int32 CIdx = 0; CIdx < 3; CIdx++)
+						{
+							const float R = ThickM * (0.82f - CIdx * 0.10f) * 55.f;
+							EmitChiseledBlock(Hq::ToUnreal(P.X, GY + 0.12f + CIdx * 0.36f, P.Y), FVector(R, R, 20.f), WallDice.FRandRange(0.f, 90.f), 0.f);
+						}
 					}
 				}
 			};
@@ -3437,6 +3522,14 @@ void AHqWorld::BuildCourseProps()
 					}
 				}
 				if (GrnArc.Num() >= 3) EmitStoneWall(GrnArc, 1.15f, 0.75f, false);
+			}
+			if (WV.Num() > 0)
+			{
+				const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+				WallMesh->CreateMeshSection_LinearColor(0, WV, WT, WN, WUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+				if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) WallMesh->SetMaterial(0, RM);
+			}
+			{
 			}
 		}
 	}
