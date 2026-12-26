@@ -18,6 +18,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "ImageUtils.h"
 #include "Engine/World.h"
 #include "RHI.h"
 #include "Misc/App.h"
@@ -570,7 +571,15 @@ UTexture2D* AHqWorld::SurfaceTexture(const TArray<uint8>& Rgba, int32 Res)
 void AHqWorld::ShowSplash()
 {
 	if (!GEngine || !GEngine->GameViewport || bSplashActive) return;
-	SplashTex = LoadObject<UTexture2D>(nullptr, TEXT("/Game/SW/Textures/T_Splash.T_Splash"));
+	const FString DiskSplash = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("../public/assets/loading/hq-splash.jpg"));
+	if (FPaths::FileExists(DiskSplash))
+	{
+		SplashTex = FImageUtils::ImportFileAsTexture2D(DiskSplash);
+	}
+	if (!SplashTex)
+	{
+		SplashTex = LoadObject<UTexture2D>(nullptr, TEXT("/Game/SW/Textures/T_Splash.T_Splash"));
+	}
 	SplashBrush = MakeShared<FSlateBrush>();
 	if (SplashTex)
 	{
@@ -581,12 +590,12 @@ void AHqWorld::ShowSplash()
 	else
 	{
 		SplashBrush->DrawAs = ESlateBrushDrawType::Box;
-		SplashBrush->TintColor = FSlateColor(FLinearColor(0.05f, 0.12f, 0.08f, 1.f));
+		SplashBrush->TintColor = FSlateColor(FLinearColor(0.04f, 0.10f, 0.07f, 1.f));
 	}
 
 	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush("WhiteBrush");
-	const FLinearColor GoldAccent(0.95f, 0.78f, 0.28f, 1.f);
-	const FLinearColor CardBg(0.04f, 0.08f, 0.12f, 0.84f);
+	const FLinearColor GoldAccent(0.96f, 0.79f, 0.30f, 1.f);
+	const FLinearColor GlassBar(0.03f, 0.07f, 0.06f, 0.86f);
 
 	SplashOverlay = SNew(SOverlay)
 		+ SOverlay::Slot()
@@ -598,92 +607,88 @@ void AHqWorld::ShowSplash()
 		]
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Fill)
-		.VAlign(VAlign_Fill)
+		.VAlign(VAlign_Bottom)
 		[
-			SNew(SBorder)
-			.BorderImage(WhiteBrush)
-			.BorderBackgroundColor(FLinearColor(0.02f, 0.05f, 0.08f, 0.30f))
-		]
-		+ SOverlay::Slot()
-		.HAlign(HAlign_Center)
-		.VAlign(VAlign_Center)
-		[
-			SNew(SBox)
-			.WidthOverride(680.f)
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot()
+			.AutoHeight()
 			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				[
-					SNew(SBox)
-					.HeightOverride(5.f)
-					[
-						SNew(SBorder)
-						.BorderImage(WhiteBrush)
-						.BorderBackgroundColor(GoldAccent)
-					]
-				]
-				+ SVerticalBox::Slot()
-				.AutoHeight()
+				SNew(SBox)
+				.HeightOverride(3.f)
 				[
 					SNew(SBorder)
 					.BorderImage(WhiteBrush)
-					.BorderBackgroundColor(CardBg)
-					.Padding(FMargin(48.f, 38.f, 48.f, 40.f))
+					.BorderBackgroundColor(GoldAccent)
+				]
+			]
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			[
+				SNew(SBorder)
+				.BorderImage(WhiteBrush)
+				.BorderBackgroundColor(GlassBar)
+				.Padding(FMargin(56.f, 22.f, 56.f, 26.f))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.Padding(FMargin(0.f, 0.f, 0.f, 14.f))
 					[
-						SNew(SVerticalBox)
-						+ SVerticalBox::Slot()
-						.AutoHeight()
-						.HAlign(HAlign_Center)
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						.VAlign(VAlign_Center)
 						[
-							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot()
-							.AutoWidth()
-							.VAlign(VAlign_Center)
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("SWINGWORLD")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 36))
+							.ColorAndOpacity(FLinearColor(0.99f, 0.98f, 0.95f, 1.f))
+						]
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						.VAlign(VAlign_Center)
+						.Padding(FMargin(14.f, 0.f, 22.f, 0.f))
+						[
+							SNew(SBorder)
+							.BorderImage(WhiteBrush)
+							.BorderBackgroundColor(GoldAccent)
+							.Padding(FMargin(10.f, 3.f))
 							[
 								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("SWINGWORLD")))
-								.Font(FCoreStyle::GetDefaultFontStyle("Bold", 48))
-								.ColorAndOpacity(FLinearColor(0.99f, 0.98f, 0.95f, 1.f))
-							]
-							+ SHorizontalBox::Slot()
-							.AutoWidth()
-							.VAlign(VAlign_Center)
-							.Padding(FMargin(14.f, 0.f, 0.f, 0.f))
-							[
-								SNew(SBorder)
-								.BorderImage(WhiteBrush)
-								.BorderBackgroundColor(GoldAccent)
-								.Padding(FMargin(12.f, 4.f))
-								[
-									SNew(STextBlock)
-									.Text(FText::FromString(TEXT("HQ")))
-									.Font(FCoreStyle::GetDefaultFontStyle("Bold", 24))
-									.ColorAndOpacity(FLinearColor(0.05f, 0.08f, 0.12f, 1.f))
-								]
+								.Text(FText::FromString(TEXT("HQ")))
+								.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
+								.ColorAndOpacity(FLinearColor(0.04f, 0.08f, 0.06f, 1.f))
 							]
 						]
-						+ SVerticalBox::Slot()
-						.AutoHeight()
-						.HAlign(HAlign_Center)
-						.Padding(FMargin(0.f, 14.f, 0.f, 24.f))
+						+ SHorizontalBox::Slot()
+						.FillWidth(1.f)
+						.VAlign(VAlign_Center)
+						[
+							SNew(STextBlock)
+							.Text(FText::FromString(TEXT("Nordic Golf Simulator")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 16))
+							.ColorAndOpacity(FLinearColor(0.76f, 0.84f, 0.78f, 0.85f))
+						]
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						.VAlign(VAlign_Center)
 						[
 							SAssignNew(SplashStatusText, STextBlock)
 							.Text(FText::FromString(TEXT("Startar Swingworld...")))
-							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 20))
-							.ColorAndOpacity(FLinearColor(0.90f, 0.93f, 0.95f, 0.92f))
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 17))
+							.ColorAndOpacity(FLinearColor(0.95f, 0.96f, 0.94f, 0.94f))
 						]
-						+ SVerticalBox::Slot()
-						.AutoHeight()
-						.HAlign(HAlign_Fill)
+					]
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.HAlign(HAlign_Fill)
+					[
+						SNew(SBox)
+						.HeightOverride(6.f)
 						[
-							SNew(SBox)
-							.HeightOverride(10.f)
-							[
-								SAssignNew(SplashProgressBar, SProgressBar)
-								.Percent(0.18f)
-								.FillColorAndOpacity(GoldAccent)
-							]
+							SAssignNew(SplashProgressBar, SProgressBar)
+							.Percent(0.24f)
+							.FillColorAndOpacity(GoldAccent)
 						]
 					]
 				]
@@ -695,7 +700,7 @@ void AHqWorld::ShowSplash()
 	HqSetMacUpperOverlayVisibility(true, 1.0f);
 	SplashStartAt = FPlatformTime::Seconds();
 	SplashFadeStartAt = 0.0;
-	UE_LOG(LogHq, Display, TEXT("Showing Swingworld HQ splash screen (texture=%s)"), SplashTex ? TEXT("T_Splash") : TEXT("fallback"));
+	UE_LOG(LogHq, Display, TEXT("Showing Swingworld HQ splash screen (texture=%s)"), SplashTex ? TEXT("hq-splash.jpg") : TEXT("fallback"));
 }
 
 void AHqWorld::ApplyWebInputMode(bool bActivateWindow)
