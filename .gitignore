@@ -6,3 +6,20 @@ fixtures/replay-work
 fixtures/replay-report.json
 .swi31-v2-shots/
 /hq
+unreal/Content/Megascans/
+unreal/Content/Fab/
+# Local licensed Quixel / Megascans / Megaplants / Fab assets (NEVER commit)
+unreal/Megaplants_*/
+unreal/Megascans*/
+unreal/Fab*/
+unreal/Quixel*/
+unreal/Content/Megaplant_Library/
+unreal/Content/MSPresets/
+unreal/Content/Quixel/
+**/Megaplants_*/
+**/Megaplant_Library/
+**/Megascans/
+**/MSPresets/
+**/Fab/
+*.uasset
+*.umap

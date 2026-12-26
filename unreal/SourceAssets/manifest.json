@@ -7,7 +7,7 @@
      "slot": "oak_0_leaf0",
      "kind": "leaf",
      "albedo": "T_oak_2_A",
-     "normal": null
+     "normal": "T_oak_2_N"
     },
     {
      "slot": "oak_0_branch1",
@@ -30,7 +30,7 @@
      "slot": "maple_0_leaf0",
      "kind": "leaf",
      "albedo": "T_maple_2_A",
-     "normal": null
+     "normal": "T_maple_2_N"
     },
     {
      "slot": "maple_0_branch1",
@@ -53,7 +53,7 @@
      "slot": "birch_0_leaf0",
      "kind": "leaf",
      "albedo": "T_birch_2_A",
-     "normal": null
+     "normal": "T_birch_2_N"
     },
     {
      "slot": "birch_0_branch1",
@@ -76,7 +76,7 @@
      "slot": "spruce_0_leaf0",
      "kind": "leaf",
      "albedo": "T_spruce_1_A",
-     "normal": null
+     "normal": "T_spruce_1_N"
     },
     {
      "slot": "spruce_0_branch1",
@@ -105,7 +105,7 @@
      "slot": "spruce_1_leaf0",
      "kind": "leaf",
      "albedo": "T_spruce_1_A",
-     "normal": null
+     "normal": "T_spruce_1_N"
     },
     {
      "slot": "spruce_1_branch1",
@@ -134,13 +134,13 @@
      "slot": "shrub_0_leaf0",
      "kind": "leaf",
      "albedo": "T_shrub_1_A",
-     "normal": null
+     "normal": "T_shrub_1_N"
     },
     {
      "slot": "shrub_0_leaf1",
      "kind": "leaf",
      "albedo": "T_shrub_2_A",
-     "normal": null
+     "normal": "T_shrub_2_N"
     },
     {
      "slot": "shrub_0_branch2",
@@ -157,13 +157,13 @@
      "slot": "shrub_1_leaf0",
      "kind": "leaf",
      "albedo": "T_shrub_1_A",
-     "normal": null
+     "normal": "T_shrub_1_N"
     },
     {
      "slot": "shrub_1_leaf1",
      "kind": "leaf",
      "albedo": "T_shrub_2_A",
-     "normal": null
+     "normal": "T_shrub_2_N"
     },
     {
      "slot": "shrub_1_branch2",
@@ -180,13 +180,13 @@
      "slot": "shrub_2_leaf0",
      "kind": "leaf",
      "albedo": "T_shrub_1_A",
-     "normal": null
+     "normal": "T_shrub_1_N"
     },
     {
      "slot": "shrub_2_leaf1",
      "kind": "leaf",
      "albedo": "T_shrub_2_A",
-     "normal": null
+     "normal": "T_shrub_2_N"
     },
     {
      "slot": "shrub_2_branch2",
@@ -203,13 +203,13 @@
      "slot": "bush_0_leaf0",
      "kind": "leaf",
      "albedo": "T_bush_2_A",
-     "normal": null
+     "normal": "T_bush_2_N"
     },
     {
      "slot": "bush_0_leaf1",
      "kind": "leaf",
      "albedo": "T_bush_1_A",
-     "normal": null
+     "normal": "T_bush_1_N"
     },
     {
      "slot": "bush_0_branch2",
@@ -226,13 +226,13 @@
      "slot": "bush_1_leaf0",
      "kind": "leaf",
      "albedo": "T_bush_2_A",
-     "normal": null
+     "normal": "T_bush_2_N"
     },
     {
      "slot": "bush_1_leaf1",
      "kind": "leaf",
      "albedo": "T_bush_1_A",
-     "normal": null
+     "normal": "T_bush_1_N"
     },
     {
      "slot": "bush_1_branch2",
@@ -260,7 +260,7 @@
      "slot": "spruce_2_leaf0",
      "kind": "leaf",
      "albedo": "T_spruce_1_A",
-     "normal": null
+     "normal": "T_spruce_1_N"
     },
     {
      "slot": "spruce_2_branch1",
@@ -289,7 +289,7 @@
      "slot": "spruce_3_leaf0",
      "kind": "leaf",
      "albedo": "T_spruce_1_A",
-     "normal": null
+     "normal": "T_spruce_1_N"
     },
     {
      "slot": "spruce_3_branch1",
@@ -318,7 +318,7 @@
      "slot": "oak_1_leaf0",
      "kind": "leaf",
      "albedo": "T_oak_2_A",
-     "normal": null
+     "normal": "T_oak_2_N"
     },
     {
      "slot": "oak_1_branch1",
@@ -341,7 +341,7 @@
      "slot": "maple_1_leaf0",
      "kind": "leaf",
      "albedo": "T_maple_2_A",
-     "normal": null
+     "normal": "T_maple_2_N"
     },
     {
      "slot": "maple_1_branch1",
@@ -364,7 +364,7 @@
      "slot": "birch_1_leaf0",
      "kind": "leaf",
      "albedo": "T_birch_2_A",
-     "normal": null
+     "normal": "T_birch_2_N"
     },
     {
      "slot": "birch_1_branch1",
@@ -553,6 +553,46 @@
   "T_surface_none": {
    "file": "Textures/T_surface_none.jpg",
    "kind": "packed"
+  },
+  "T_oak_2_N": {
+   "file": "Textures/T_oak_2_N.png",
+   "kind": "normal"
+  },
+  "T_maple_2_N": {
+   "file": "Textures/T_maple_2_N.png",
+   "kind": "normal"
+  },
+  "T_birch_2_N": {
+   "file": "Textures/T_birch_2_N.png",
+   "kind": "normal"
+  },
+  "T_spruce_1_N": {
+   "file": "Textures/T_spruce_1_N.png",
+   "kind": "normal"
+  },
+  "T_shrub_1_N": {
+   "file": "Textures/T_shrub_1_N.png",
+   "kind": "normal"
+  },
+  "T_shrub_2_N": {
+   "file": "Textures/T_shrub_2_N.png",
+   "kind": "normal"
+  },
+  "T_bush_1_N": {
+   "file": "Textures/T_bush_1_N.png",
+   "kind": "normal"
+  },
+  "T_bush_2_N": {
+   "file": "Textures/T_bush_2_N.png",
+   "kind": "normal"
+  },
+  "T_grass_A": {
+   "file": "Textures/T_grass_A.jpg",
+   "kind": "albedo"
+  },
+  "T_grass_N": {
+   "file": "Textures/T_grass_N.jpg",
+   "kind": "normal"
   }
  }
 }

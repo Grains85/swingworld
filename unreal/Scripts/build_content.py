@@ -60,6 +60,16 @@ def pictures():
         if kind == "normal":
             tex.set_editor_property("compression_settings", C.TC_NORMALMAP)
             tex.set_editor_property("flip_green_channel", True)  # (made for y up)
+        elif kind == "leaf":
+            # Crisp high-res foliage: BC7 avoids DXT5 blocky artifacts, trilinear + sharpen mips keep
+            # distant canopies crisp, and alpha_coverage_thresholds preserves lush silhouette coverage across mips.
+            tex.set_editor_property("compression_settings", C.TC_BC7)
+            tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN1)
+            tex.set_editor_property("filter", unreal.TextureFilter.TF_TRILINEAR)
+            try:
+                tex.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.44))
+            except Exception as e:
+                unreal.log_warning("[HQ] alpha_coverage_thresholds unavailable for %s: %s" % (name, e))
         elif kind == "packed":
             if name == "T_surface_none":
                 tex.set_editor_property("compression_settings", C.TC_VECTOR_DISPLACEMENTMAP)
@@ -362,7 +372,7 @@ def plants(tex):
     leafy = dict(shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, two_sided=True)
 
     # Photorealistic matte foliage with 3D canopy interior AO and restrained warm backlit translucency (zero milky glow)
-    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.46, **leafy)
+    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.42, **leafy)
     sample = node(leaf, unreal.MaterialExpressionTextureSampleParameter2D, -950, -320, parameter_name="Albedo", texture=tex["T_oak_2_A"])
     own_leaf = node(leaf, unreal.MaterialExpressionPerInstanceRandom, -950, 260)
     world_pos = node(leaf, unreal.MaterialExpressionWorldPosition, -950, 340)
@@ -415,6 +425,23 @@ return max(lerp(float3(luma, luma, luma), outCol, 1.20), 0.0);
         ),
         P.MP_SUBSURFACE_COLOR,
     )
+    leaf_nrm = node(
+        leaf,
+        unreal.MaterialExpressionTextureSampleParameter2D,
+        -700,
+        120,
+        parameter_name="Normal",
+        texture=tex["T_oak_2_N"],
+        sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL,
+    )
+    leaf_nrm_soft = code(
+        leaf,
+        "return normalize(lerp(float3(0.0, 0.0, 1.0), N, 0.65));",
+        {"N": (leaf_nrm, "RGB")},
+        3,
+        120,
+    )
+    plug(leaf_nrm_soft, P.MP_NORMAL)
     plug(sample, P.MP_OPACITY_MASK, "A")
     plug(canopy_ao, P.MP_AMBIENT_OCCLUSION)
     number(leaf, 0.84, P.MP_ROUGHNESS, 120)
@@ -456,19 +483,23 @@ return float3(dx, dy, 0.0);
     grass = material("M_Grass", **leafy)
     uv = {"Uv": (node(grass, unreal.MaterialExpressionTextureCoordinate, -900, -400), "")}
     own_g = {"Own": (node(grass, unreal.MaterialExpressionPerInstanceRandom, -900, -320), "")}
+    grass_alb = node(grass, unreal.MaterialExpressionTextureSampleParameter2D, -900, -240, parameter_name="Albedo", texture=tex["T_grass_A"])
+    grass_nrm = node(grass, unreal.MaterialExpressionTextureSampleParameter2D, -700, 80, parameter_name="Normal", texture=tex["T_grass_N"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     colour = code(
         grass,
         """
 float v = saturate(Uv.y);
 float var = lerp(0.84, 1.18, Own);
-float3 base = float3(R, G, B) * var * lerp(0.78, 1.26, pow(v, 0.65));
+float texLum = clamp(dot(Tex.rgb, float3(0.299, 0.587, 0.114)) / 0.14, 0.52, 1.55);
+float3 base = lerp(Tex.rgb * 1.15, float3(R, G, B) * texLum, 0.72) * var * lerp(0.78, 1.24, pow(v, 0.65));
 return base * lerp(float3(0.94, 1.00, 0.92), float3(1.16, 1.06, 0.86), v * v);
 """,
-        {**uv, **own_g, **tint_inputs(grass, 0)},
+        {"Tex": (grass_alb, "RGB"), **uv, **own_g, **tint_inputs(grass, 0)},
         3,
         -200,
     )
     plug(colour, P.MP_BASE_COLOR)
+    plug(grass_nrm, P.MP_NORMAL, "RGB")
     plug(
         code(grass, "return C * float3(0.22, 0.20, 0.10) * saturate(Uv.y);", {"C": (colour, ""), **uv}, 3, 0),
         P.MP_SUBSURFACE_COLOR,

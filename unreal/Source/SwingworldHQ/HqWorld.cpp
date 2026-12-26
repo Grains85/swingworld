@@ -1,5 +1,6 @@
 #include "HqWorld.h"
 #include "HqTeeSign.h"
+#include "AssetRegistry/AssetRegistryModule.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -1263,6 +1264,82 @@ UHierarchicalInstancedStaticMeshComponent* AHqWorld::AddPlants(UStaticMesh* Mesh
 	return C;
 }
 
+
+namespace
+{
+	/**
+	 * Optional local Megascans / Fab foliage auto-discovery (gitignored under /Game/Megascans and /Game/Fab).
+	 * If the user has installed Megascans/Fab StaticMeshes locally on their machine, automatically prefer
+	 * matching species meshes; otherwise seamlessly fall back to Swingworld's bundled CC0 /Game/SW/Meshes/SM_*.
+	 */
+	TArray<UStaticMesh*> FindLocalMegascansMeshes(const FString& Species)
+	{
+		static TMap<FString, TArray<TWeakObjectPtr<UStaticMesh>>> Cache;
+		if (const TArray<TWeakObjectPtr<UStaticMesh>>* Found = Cache.Find(Species))
+		{
+			TArray<UStaticMesh*> Out;
+			for (const TWeakObjectPtr<UStaticMesh>& Ptr : *Found)
+			{
+				if (UStaticMesh* M = Ptr.Get()) Out.Add(M);
+			}
+			return Out;
+		}
+
+		TArray<FString> Keywords;
+		if (Species == TEXT("birch"))       Keywords = { TEXT("birch") };
+		else if (Species == TEXT("oak"))    Keywords = { TEXT("oak"), TEXT("beech"), TEXT("hornbeam") };
+		else if (Species == TEXT("maple"))  Keywords = { TEXT("maple"), TEXT("alder"), TEXT("aspen") };
+		else if (Species == TEXT("spruce")) Keywords = { TEXT("spruce"), TEXT("pine"), TEXT("fir") };
+		else if (Species == TEXT("shrub"))  Keywords = { TEXT("shrub"), TEXT("fern"), TEXT("bramble") };
+		else if (Species == TEXT("bush"))   Keywords = { TEXT("bush"), TEXT("hedge"), TEXT("heather"), TEXT("juniper") };
+		else if (Species == TEXT("grass"))  Keywords = { TEXT("grass"), TEXT("fescue"), TEXT("meadow") };
+
+		TArray<UStaticMesh*> Results;
+		if (Keywords.Num() > 0 && FModuleManager::Get().IsModuleLoaded(TEXT("AssetRegistry")))
+		{
+			IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+			TArray<FAssetData> Assets;
+			for (const FName RootPath : { FName(TEXT("/Game/Megascans")), FName(TEXT("/Game/Fab")) })
+			{
+				TArray<FAssetData> Sub;
+				Registry.GetAssetsByPath(RootPath, Sub, /*bRecursive=*/true);
+				Assets.Append(Sub);
+			}
+			for (const FAssetData& Data : Assets)
+			{
+				if (Data.AssetClassPath.GetAssetName() != TEXT("StaticMesh")) continue;
+				const FString Lower = (Data.PackagePath.ToString() + TEXT("/") + Data.AssetName.ToString()).ToLower();
+				if (Lower.Contains(TEXT("billboard")) || Lower.Contains(TEXT("impostor")) ||
+					Lower.Contains(TEXT("collision")) || Lower.Contains(TEXT("proxy")) ||
+					Lower.Contains(TEXT("pivot")) || Lower.Contains(TEXT("_lod")))
+				{
+					continue;
+				}
+				bool bMatch = false;
+				for (const FString& Kw : Keywords)
+				{
+					if (Lower.Contains(Kw)) { bMatch = true; break; }
+				}
+				if (!bMatch) continue;
+				if (UStaticMesh* Mesh = Cast<UStaticMesh>(Data.GetAsset()))
+				{
+					Results.AddUnique(Mesh);
+					if (Results.Num() >= 4) break;
+				}
+			}
+		}
+
+		TArray<TWeakObjectPtr<UStaticMesh>> WeakList;
+		for (UStaticMesh* M : Results) WeakList.Add(M);
+		Cache.Add(Species, MoveTemp(WeakList));
+		if (Results.Num() > 0)
+		{
+			UE_LOG(LogHq, Display, TEXT("Megascans/Fab auto-detected %d local mesh(es) for '%s'"), Results.Num(), *Species);
+		}
+		return Results;
+	}
+}
+
 void AHqWorld::BuildPlants()
 {
 	const float Pad = 28.f;
@@ -1276,13 +1353,19 @@ void AHqWorld::BuildPlants()
 		TArray<UStaticMesh*> Meshes;
 		TArray<UHierarchicalInstancedStaticMeshComponent*> WoodsNear;
 		TArray<UHierarchicalInstancedStaticMeshComponent*> WoodsFar;
-		for (int32 V = 0; V < 8; V++)
+		const TArray<UStaticMesh*> LocalMs = FindLocalMegascansMeshes(Name);
+		const int32 VariantCount = LocalMs.Num() > 0 ? LocalMs.Num() : 8;
+		for (int32 V = 0; V < VariantCount; V++)
 		{
-			// (a better tree of the same name in /Game/SW/Own is used in its place: unreal/README.md)
-			const FString Own = FString::Printf(TEXT("/Game/SW/Own/SM_%s_%d.SM_%s_%d"), *Name, V, *Name, V);
-			const FString Ours = FString::Printf(TEXT("/Game/SW/Meshes/SM_%s_%d.SM_%s_%d"), *Name, V, *Name, V);
-			UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *Own, nullptr, LOAD_NoWarn | LOAD_Quiet);
-			if (!M) M = LoadObject<UStaticMesh>(nullptr, *Ours, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			// Priority: optional local Megascans/Fab pack -> /Game/SW/Own -> bundled high-res CC0 /Game/SW/Meshes
+			UStaticMesh* M = LocalMs.Num() > 0 ? LocalMs[V] : nullptr;
+			if (!M)
+			{
+				const FString Own = FString::Printf(TEXT("/Game/SW/Own/SM_%s_%d.SM_%s_%d"), *Name, V, *Name, V);
+				const FString Ours = FString::Printf(TEXT("/Game/SW/Meshes/SM_%s_%d.SM_%s_%d"), *Name, V, *Name, V);
+				M = LoadObject<UStaticMesh>(nullptr, *Own, nullptr, LOAD_NoWarn | LOAD_Quiet);
+				if (!M) M = LoadObject<UStaticMesh>(nullptr, *Ours, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			}
 			if (!M) break;
 			Meshes.Add(M);
 			UHierarchicalInstancedStaticMeshComponent* WNear = AddPlants(M, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
@@ -3022,7 +3105,10 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 {
 	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(2500.0)) return;
 	GrassAt = Round;
-	UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	const TArray<UStaticMesh*> LocalGrass = FindLocalMegascansMeshes(TEXT("grass"));
+	UStaticMesh* Clump = LocalGrass.Num() > 0
+		? LocalGrass[0]
+		: LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Clump || Hole.SurfaceRes <= 0) return;
 	if (!Grass)
 	{
