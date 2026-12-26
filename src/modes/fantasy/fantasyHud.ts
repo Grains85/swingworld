@@ -374,6 +374,8 @@ export class FantasyHud {
   private extraMenuEl: HTMLDivElement | null = null;
   private dynamics: BallDynamics = { gravity: "normal", assist: 1, boostPct: 100 };
   private flyoverActive = false;
+  private lastFlyoverKeyAt = -Infinity;
+  private flyoverKeyHeld = false;
   private canMulligan = false;
   private mulliganCount = 0;
   private tbQuickStyleBtn: HTMLButtonElement | null = null;
@@ -721,8 +723,15 @@ export class FantasyHud {
         if ((e.key === "o" || e.key === "O") && !e.metaKey && !e.ctrlKey && !e.altKey && this.callbacks.onFlyover) {
           const el = e.target as HTMLElement | null;
           if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
-          this.callbacks.onFlyover();
           e.stopPropagation();
+          // A held O repeats keydown: each repeat toggled the flyover on and off again, so the view
+          // jumped back and forth (it looked like blinking in Unreal HQ). One press, one toggle.
+          if (e.repeat || this.flyoverKeyHeld) return;
+          this.flyoverKeyHeld = true;
+          const now = performance.now();
+          if (now - this.lastFlyoverKeyAt < 180) return;
+          this.lastFlyoverKeyAt = now;
+          this.callbacks.onFlyover();
           return;
         }
         if ((e.key === "g" || e.key === "G") && !e.metaKey && !e.ctrlKey && !e.altKey && this.callbacks.onToggleGreenGrid) {
@@ -754,6 +763,15 @@ export class FantasyHud {
       },
       { signal: sig, capture: true },
     );
+    // (releasing O arms the next press of the flyover key)
+    document.addEventListener(
+      "keyup",
+      (e) => {
+        if (e.key === "o" || e.key === "O") this.flyoverKeyHeld = false;
+      },
+      { signal: sig, capture: true },
+    );
+    window.addEventListener("blur", () => { this.flyoverKeyHeld = false; }, { signal: sig });
 
     const playerStripEl = document.createElement("div");
     playerStripEl.className = "fg-player-strip";

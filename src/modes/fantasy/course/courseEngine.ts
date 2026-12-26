@@ -12,7 +12,7 @@ import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realistic
 import { RealisticSceneController } from "./realistic/sceneController";
 import { classifyShotShape, RoundStats } from "../golfAnalytics";
 import { L, getLocale, setLocale } from "../../../i18n/index";
-import { getBallOffsetCm } from "../../../core/ballOffset";
+import { applyBallOffsetToCamera, getBallOffsetCm } from "../../../core/ballOffset";
 import { realisticView } from "./realistic/viewState";
 import { FOLLOW_PRESETS, FollowTracker } from "../../../core/followCamera";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
@@ -1970,6 +1970,14 @@ export class FantasyCourseMode implements GameMode, HqSource {
       (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
       -(event.clientY / Math.max(1, window.innerHeight)) * 2 + 1,
     );
+    // While Unreal HQ draws the course, Three.js never renders, and a render is what normally
+    // refreshes the camera's world matrix and applies the lateral ball offset (setViewOffset) to
+    // its projection. Without this the ray was cast from a stale camera (often the one from before
+    // the last aim or camera move) through an unshifted projection, so a click aimed somewhere else.
+    applyBallOffsetToCamera(this.camera);
+    this.camera.updateProjectionMatrix();
+    this.camera.updateWorldMatrix(true, false);
+    this.builtTerrain.terrainMesh.updateWorldMatrix(true, false);
     this.raycaster.setFromCamera(ndc, this.camera);
     const hits = this.raycaster.intersectObject(this.builtTerrain.terrainMesh, false);
     let aimedPoint: THREE.Vector3 | null = null;
