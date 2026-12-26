@@ -79,13 +79,15 @@ function getIndices(gltf, bin, accIdx) {
   const acc = gltf.accessors[accIdx];
   const bv = gltf.bufferViews[acc.bufferView];
   const offset = (bv.byteOffset || 0) + (acc.byteOffset || 0);
-  if (acc.componentType === 5125) return new Uint32Array(bin.buffer, bin.byteOffset + offset, acc.count);
-  return new Uint16Array(bin.buffer, bin.byteOffset + offset, acc.count);
+  const idx = acc.componentType === 5125 ? new Uint32Array(bin.buffer, bin.byteOffset + offset, acc.count) : new Uint16Array(bin.buffer, bin.byteOffset + offset, acc.count);
+  return { idx, acc };
 }
 
-// Collapse triangles whose centroid fails predicate (cleanly removes lower skirt / makes sky gaps)
-function pruneTriangles(posAcc, idx, keepTri) {
-  if (!idx) return;
+// Compact index buffer to remove pruned triangles cleanly (ZERO degenerate triangles for Nanite!)
+function pruneTriangles(posAcc, idxInfo, keepTri) {
+  if (!idxInfo) return;
+  const { idx, acc } = idxInfo;
+  let write = 0;
   for (let i = 0; i < idx.length; i += 3) {
     const a = posAcc.get(idx[i]);
     const b = posAcc.get(idx[i + 1]);
@@ -93,11 +95,21 @@ function pruneTriangles(posAcc, idx, keepTri) {
     const cx = (a[0] + b[0] + c[0]) / 3;
     const cy = (a[1] + b[1] + c[1]) / 3;
     const cz = (a[2] + b[2] + c[2]) / 3;
-    if (!keepTri(cx, cy, cz, i)) {
-      idx[i + 1] = idx[i];
-      idx[i + 2] = idx[i];
+    if (keepTri(cx, cy, cz, i)) {
+      idx[write] = idx[i];
+      idx[write + 1] = idx[i + 1];
+      idx[write + 2] = idx[i + 2];
+      write += 3;
     }
   }
+  if (write === 0 && idx.length >= 3) {
+    // Keep 1 microscopic buried triangle at origin so glTF primitive stays valid with 0 visible area
+    posAcc.set(idx[0], 0, -2.0, 0);
+    posAcc.set(idx[1], 0.001, -2.0, 0);
+    posAcc.set(idx[2], 0, -2.0, 0.001);
+    write = 3;
+  }
+  acc.count = write;
 }
 
 function sculptVariant(srcName, dstName, transformPrim) {
@@ -211,7 +223,7 @@ sculptVariant("spruce_0", "spruce_3", (kind, slot, posAcc, idx) => {
 
 // 3) oak_1: Open-crown sculptural Parkland Oak (visible lower trunk & sunlit crown pockets)
 sculptVariant("oak_0", "oak_1", (kind, _slot, posAcc, idx) => {
-  if (kind === "leaf") {
+  if (kind === "leaf" || kind === "branch") {
     pruneTriangles(posAcc, idx, (cx, cy, cz) => {
       if (cy < 4.4) return false;
       const p = Math.sin(cx * 0.65 + cy * 0.45) * Math.cos(cz * 0.62 - cy * 0.38);
@@ -229,7 +241,7 @@ sculptVariant("oak_0", "oak_1", (kind, _slot, posAcc, idx) => {
 
 // 4) maple_1: Airy Parkland Autumn Maple (clear lower trunk + irregular sculpted crown)
 sculptVariant("maple_0", "maple_1", (kind, _slot, posAcc, idx) => {
-  if (kind === "leaf") {
+  if (kind === "leaf" || kind === "branch") {
     pruneTriangles(posAcc, idx, (cx, cy, cz) => {
       if (cy < 4.2) return false;
       const p = Math.sin(cx * 0.72 - cy * 0.48) * Math.cos(cz * 0.68 + cy * 0.41);
@@ -246,7 +258,7 @@ sculptVariant("maple_0", "maple_1", (kind, _slot, posAcc, idx) => {
 
 // 5) birch_1: Tall graceful Silver Birch (tall pale bare trunk + delicate airy crown, pruning matching lower branch skirt too)
 sculptVariant("birch_0", "birch_1", (kind, slot, posAcc, idx) => {
-  if (kind === "leaf" || (kind === "wood" && slot.includes("branch"))) {
+  if (kind === "leaf" || kind === "branch") {
     pruneTriangles(posAcc, idx, (cx, cy, cz) => {
       if (cy < 5.6) return false;
       if (kind === "leaf") {

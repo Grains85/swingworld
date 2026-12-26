@@ -913,14 +913,15 @@ export class CourseField {
     //  sides fall straight: the thing it stands on is drawn round them, setPieceMeshes.ts)
     const isAutumnRidge = this.theme === "autumn-ridge";
     // Natural rolling fairway undulations & soft flanking containment mounds on Höstparken (zero impact on green)
-    if (isAutumnRidge && this.greenNormDist(x, z) > 1.35 && teeD > 12) {
+    if (isAutumnRidge && this.greenNormDist(x, z) > 1.40 && teeD > 12) {
+      // Sculpted GSPro-grade rolling fairway waves, swales & flanking containment mounds (fades cleanly before putting green)
       const fwRoll =
-        0.42 * Math.sin(x * 0.045 + z * 0.032 + this.seed * 1.7) * Math.cos(x * 0.028 - z * 0.041) +
-        0.24 * Math.sin(x * 0.088 - z * 0.072 + this.seed * 3.1);
-      const greenFade = smoothstep(1.35, 2.2, this.greenNormDist(x, z));
-      const teeFade = smoothstep(12, 26, teeD);
-      const flankMound = smoothstep(halfFw * 0.92, halfFw + 11, cl.dist) * (1 - smoothstep(halfFw + 22, halfFw + 44, cl.dist)) *
-        (0.85 + 0.75 * (0.5 + 0.5 * Math.sin(x * 0.062 + z * 0.053 + this.seed * 2.4)));
+        1.18 * Math.sin(x * 0.036 + z * 0.029 + this.seed * 1.7) * Math.cos(x * 0.024 - z * 0.034) +
+        0.58 * Math.sin(x * 0.072 - z * 0.064 + this.seed * 3.1);
+      const greenFade = smoothstep(1.40, 2.35, this.greenNormDist(x, z));
+      const teeFade = smoothstep(12, 28, teeD);
+      const flankMound = smoothstep(halfFw * 0.85, halfFw + 13, cl.dist) * (1 - smoothstep(halfFw + 26, halfFw + 52, cl.dist)) *
+        (1.65 + 1.45 * (0.5 + 0.5 * Math.sin(x * 0.054 + z * 0.048 + this.seed * 2.4)));
       h += (fwRoll + flankMound) * greenFade * teeFade;
     }
     const padIn = this.teeRise > 0 ? 9.5 : (isAutumnRidge ? 4.7 : 4.5);

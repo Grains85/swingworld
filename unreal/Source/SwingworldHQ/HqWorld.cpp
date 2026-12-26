@@ -116,9 +116,9 @@ void AHqWorld::BeginPlay()
 	Sun->bAtmosphereSunLight = true;
 	Sun->LightSourceAngle = 0.75f;
 	Sun->IndirectLightingIntensity = 0.95f;
-	Sun->DynamicShadowCascades = 2;
-	Sun->CascadeDistributionExponent = 2.6f;
-	Sun->DynamicShadowDistanceMovableLight = 21000.f;
+	Sun->DynamicShadowCascades = 3;
+	Sun->CascadeDistributionExponent = 2.4f;
+	Sun->DynamicShadowDistanceMovableLight = 32000.f;
 	Sun->RegisterComponent();
 	SunLight = Sun;
 
@@ -195,6 +195,12 @@ void AHqWorld::BeginPlay()
 	Look->Settings.BloomIntensity = 0.06f;
 	Look->Settings.bOverride_BloomThreshold = true;
 	Look->Settings.BloomThreshold = 2.4f;
+	Look->Settings.bOverride_ScreenSpaceReflectionIntensity = true;
+	Look->Settings.ScreenSpaceReflectionIntensity = 100.f;
+	Look->Settings.bOverride_ScreenSpaceReflectionQuality = true;
+	Look->Settings.ScreenSpaceReflectionQuality = 100.f;
+	Look->Settings.bOverride_ScreenSpaceReflectionMaxRoughness = true;
+	Look->Settings.ScreenSpaceReflectionMaxRoughness = 0.35f;
 	Look->Settings.bOverride_AmbientOcclusionIntensity = true;
 	Look->Settings.AmbientOcclusionIntensity = 0.65f;
 	Look->Settings.bOverride_AmbientOcclusionRadius = true;
@@ -885,9 +891,9 @@ void AHqWorld::BuildHole()
 	{
 		// Rich late-afternoon golden-hour cross-light (~24 deg elevation, angled across the hole)
 		// so foreground specimen trees cast long dappled shadows over tees & fairways and bunker lips pop!
-		const float CrossSide = (Hole.Number % 2 == 0) ? -1.12f : 1.12f;
+		const float CrossSide = (Hole.Number % 2 == 0) ? -1.18f : 1.18f;
 		const float Az = Hole.TeeHeading + CrossSide;
-		const float ElevRad = FMath::DegreesToRadians(24.5f);
+		const float ElevRad = FMath::DegreesToRadians(19.5f);
 		const float CosE = FMath::Cos(ElevRad);
 		const FVector3f GoldenGameSun(FMath::Sin(Az) * CosE, FMath::Sin(ElevRad), -FMath::Cos(Az) * CosE);
 		SunDirUnreal = Hq::Direction(GoldenGameSun).GetSafeNormal();
@@ -900,11 +906,11 @@ void AHqWorld::BuildHole()
 	}
 	if (Hole.bAutumn)
 	{
-		SunLight->Temperature = 5080.f;
-		SunLight->SetIntensity(13.0f);
+		SunLight->Temperature = 4850.f;
+		SunLight->SetIntensity(14.4f);
 		if (SkyLight)
 		{
-			SkyLight->SetIntensity(0.98f);
+			SkyLight->SetIntensity(0.84f);
 			SkyLight->LowerHemisphereColor = FLinearColor(0.075f, 0.065f, 0.038f, 1.f);
 		}
 		if (PostProcess)
@@ -2065,20 +2071,22 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 6. NORDIC SPLIT-RAIL TIMBER FENCE (selective parkland landmark)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && Hole.Arch.Zone == TEXT("resort-parkland") && (Hole.Number % 3 == 1))
+	if (Hole.SurfaceRes > 0 && (Hole.Arch.HasFeature(TEXT("split-rail-fence")) || (Hole.Arch.Zone == TEXT("resort-parkland") && (Hole.Number % 3 == 1))))
 	{
 		TArray<FVector> Posts;
-		for (int32 K = 0; K < 9; K++)
+		for (int32 K = 0; K < 14; K++)
 		{
-			const float FwdM = 28.f + K * 4.0f;
+			const float FwdM = 6.f + K * 3.8f;
 			// scan left rough for a clean woodland edge spot (~14m..20m outside fairway)
-			for (float SideM = -16.f; SideM >= -34.f; SideM -= 1.5f)
+			const float FenceSign = (Hole.Number % 2 == 1) ? -1.f : 1.f;
+			for (float Lat = 10.5f; Lat <= 30.f; Lat += 1.4f)
 			{
+				const float SideM = FenceSign * Lat;
 				const float X = Hole.Tee.X + C * SideM + S * FwdM;
 				const float Z = Hole.Tee.Z + S * SideM - C * FwdM;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-				if (Fw >= 6.5f && Fw <= 15.f && Wa > 1.3f && Bk > 1.25f)
+				if (Fw >= 3.0f && Fw <= 18.f && Wa > 1.22f && Bk > 1.20f)
 				{
 					const float Y = Hole.HeightAt(X, Z);
 					Posts.Add(Hq::ToUnreal(X, Y, Z));
@@ -2512,6 +2520,501 @@ void AHqWorld::BuildCourseProps()
 		const FVector SisterU = Hq::ToUnreal(SX, Hole.HeightAt(SX, SZ) + 0.4f, SZ);
 		BuildLodgeWing(SisterU, LodgeYaw + (SideOff < 0.f ? 14.f : -14.f), 1650.f, 1020.f, 3.f);
 	}
+
+	// =========================================================================
+	// 12. WINDING GRAVEL / SLATE CART PATH (GSPro-grade course storytelling)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0 && Hole.Course == TEXT("autumn-ridge"))
+	{
+		UProceduralMeshComponent* PathMesh = NewObject<UProceduralMeshComponent>(this);
+		PathMesh->SetupAttachment(RootComponent);
+		PathMesh->SetMobility(EComponentMobility::Static);
+		PathMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		PathMesh->SetCastShadow(false);
+		PathMesh->bUseAsyncCooking = true;
+		PathMesh->RegisterComponent();
+		HoleParts.Add(PathMesh);
+
+		const float HoleDist = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+		const float PathSide = (Hole.Number % 2 == 1) ? -1.f : 1.f;
+		TArray<FVector2D> PathPts;
+		float PrevSideM = PathSide * 13.5f;
+		for (float FwdM = -8.f; FwdM <= HoleDist + 14.f; FwdM += 4.5f)
+		{
+			const float TargetSide = PathSide * (14.5f + 5.5f * FMath::Sin(FwdM * 0.022f + Hole.Number * 1.1f));
+			float BestSide = PrevSideM;
+			bool bFound = false;
+			for (float Off = 0.f; Off <= 28.f; Off += 2.0f)
+			{
+				for (const float Sign : { 1.f, -1.f })
+				{
+					const float TrySide = TargetSide + Sign * Off;
+					if (TrySide * PathSide < 9.f) continue;
+					const float X = Hole.Tee.X + C * TrySide + S * FwdM;
+					const float Z = Hole.Tee.Z + S * TrySide - C * FwdM;
+					float Fw, Gr, Bk, Te, Wa;
+					if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+					if (Fw >= 2.2f && Fw <= 24.f && Wa > 1.16f && Bk > 1.18f && Gr > 1.24f)
+					{
+						BestSide = FMath::Lerp(PrevSideM, TrySide, 0.22f);
+						bFound = true;
+						break;
+					}
+				}
+				if (bFound) break;
+			}
+			if (bFound)
+			{
+				PrevSideM = BestSide;
+				PathPts.Add(FVector2D(Hole.Tee.X + C * BestSide + S * FwdM, Hole.Tee.Z + S * BestSide - C * FwdM));
+			}
+		}
+
+		if (PathPts.Num() >= 4)
+		{
+			// Smooth path control points twice for organic curves
+			for (int32 Pass = 0; Pass < 2; Pass++)
+			{
+				TArray<FVector2D> Sm = PathPts;
+				for (int32 I = 1; I < PathPts.Num() - 1; I++)
+				{
+					Sm[I] = PathPts[I - 1] * 0.25f + PathPts[I] * 0.50f + PathPts[I + 1] * 0.25f;
+				}
+				PathPts = MoveTemp(Sm);
+			}
+			TArray<FVector> PV, PN;
+			TArray<FVector2D> PUv;
+			TArray<int32> PT;
+			float AccLen = 0.f;
+			constexpr float HalfW = 1.00f;
+			constexpr float EdgeW = 1.32f;
+			for (int32 I = 0; I < PathPts.Num(); I++)
+			{
+				if (I > 0) AccLen += FVector2D::Distance(PathPts[I - 1], PathPts[I]);
+				const FVector2D Prev = PathPts[FMath::Max(0, I - 1)];
+				const FVector2D Next = PathPts[FMath::Min(PathPts.Num() - 1, I + 1)];
+				const FVector2D Tan = (Next - Prev).GetSafeNormal();
+				const FVector2D Perp(-Tan.Y, Tan.X);
+				const float Offs[4] = { -EdgeW, -HalfW, HalfW, EdgeW };
+				const float Lift[4] = { -0.09f, 0.055f, 0.055f, -0.09f };
+				const float Us[4] = { 0.f, 0.15f, 0.85f, 1.f };
+				for (int32 J = 0; J < 4; J++)
+				{
+					const float X = PathPts[I].X + Perp.X * Offs[J];
+					const float Z = PathPts[I].Y + Perp.Y * Offs[J];
+					const float Y = Hole.HeightAt(X, Z) + Lift[J];
+					PV.Add(Hq::ToUnreal(X, Y, Z));
+					PN.Add(FVector::UpVector);
+					PUv.Add(FVector2D(Us[J], AccLen * 0.25f));
+				}
+				if (I > 0)
+				{
+					const int32 B0 = (I - 1) * 4;
+					const int32 B1 = I * 4;
+					for (int32 J = 0; J < 3; J++)
+					{
+						PT.Append({ B0 + J, B1 + J, B0 + J + 1, B0 + J + 1, B1 + J, B1 + J + 1 });
+						PT.Append({ B0 + J, B0 + J + 1, B1 + J, B0 + J + 1, B1 + J + 1, B1 + J });
+					}
+				}
+			}
+			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+			PathMesh->CreateMeshSection_LinearColor(0, PV, PT, PN, PUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+			if (UMaterialInterface* GM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_GravelPath.M_GravelPath"))) PathMesh->SetMaterial(0, GM);
+		}
+	}
+
+	// =========================================================================
+	// 13. ROCKY COBBLESTONE CREEK RAVINE (GSPro Image 4 valley crossing!)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("rocky-creek-ravine")))
+	{
+		UProceduralMeshComponent* Ravine = NewObject<UProceduralMeshComponent>(this);
+		Ravine->SetupAttachment(RootComponent);
+		Ravine->SetMobility(EComponentMobility::Static);
+		Ravine->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Ravine->SetCastShadow(true);
+		Ravine->bUseAsyncCooking = true;
+		Ravine->RegisterComponent();
+		HoleParts.Add(Ravine);
+
+		TArray<FVector> CV, CN;
+		TArray<FVector2D> CUv;
+		TArray<int32> CT;
+		FRandomStream CrkDice(Hole.Number * 1973 + 11);
+
+		auto EmitBoulder = [&](float X, float Z, float RxM, float RzM, float Hm, float YawRad)
+		{
+			const float Cy = FMath::Cos(YawRad), Sy = FMath::Sin(YawRad);
+			constexpr int32 Rings = 4;
+			constexpr int32 Secs = 7;
+			const float Sd = CrkDice.FRandRange(0.f, 40.f);
+			TArray<FVector> G;
+			G.SetNum((Rings + 1) * (Secs + 1));
+			const float BaseY = Hole.HeightAt(X, Z);
+			for (int32 R = 0; R <= Rings; R++)
+			{
+				const float Fr = (float)R / (float)Rings;
+				const float Rp = (R == Rings) ? 0.12f : FMath::Sin((1.f - Fr * 0.85f) * UE_HALF_PI);
+				const float Hp = FMath::Pow(Fr, 0.58f);
+				for (int32 S2 = 0; S2 <= Secs; S2++)
+				{
+					const float Ang = ((float)(S2 % Secs) / (float)Secs) * UE_TWO_PI;
+					const float J = 0.78f + 0.28f * FMath::Sin(Ang * 3.f + Sd) + 0.14f * FMath::Cos(Ang * 5.f - Sd);
+					const float Lx = FMath::Cos(Ang) * RxM * Rp * J;
+					const float Lz = FMath::Sin(Ang) * RzM * Rp * J;
+					const float Wx = X + Lx * Cy - Lz * Sy;
+					const float Wz = Z + Lx * Sy + Lz * Cy;
+					const float Wy = Hole.HeightAt(Wx, Wz) - 0.35f + (Hm + 0.35f) * Hp;
+					G[R * (Secs + 1) + S2] = Hq::ToUnreal(Wx, Wy, Wz);
+				}
+			}
+			const FVector CenterU = Hq::ToUnreal(X, BaseY - 0.45f, Z);
+			const int32 Str = Secs + 1;
+			auto Tri = [&](const FVector& P0, const FVector& P1, const FVector& P2)
+			{
+				FVector A = P0, B = P1, C3 = P2;
+				FVector F = FVector::CrossProduct(C3 - A, B - A);
+				if (FVector::DotProduct(F, ((A + B + C3) / 3.f) - CenterU) < 0.f) { Swap(B, C3); F = -F; }
+				const FVector N = F.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+				const int32 V0 = CV.Num();
+				CV.Append({ A, B, C3 }); CN.Append({ N, N, N });
+				CUv.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(0.5f, 1) });
+				CT.Append({ V0, V0 + 1, V0 + 2 });
+			};
+			for (int32 R = 0; R < Rings; R++)
+			for (int32 S2 = 0; S2 < Secs; S2++)
+			{
+				Tri(G[R * Str + S2], G[R * Str + S2 + 1], G[(R + 1) * Str + S2]);
+				Tri(G[R * Str + S2 + 1], G[(R + 1) * Str + S2 + 1], G[(R + 1) * Str + S2]);
+			}
+			const FVector Apex = Hq::ToUnreal(X, BaseY + Hm * 0.96f, Z);
+			for (int32 S2 = 0; S2 < Secs; S2++) Tri(G[Rings * Str + S2], G[Rings * Str + S2 + 1], Apex);
+		};
+
+		const float HoleDist = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+		const float CrossFwd = FMath::Clamp(HoleDist * 0.44f, 68.f, 155.f);
+		const float DiagSlope = (Hole.Number % 2 == 0) ? 0.36f : -0.36f;
+		// Scatter 85 river cobblestones & flanking boulders along a meandering diagonal valley ravine
+		for (int32 K = 0; K < 132; K++)
+		{
+			const float SideM = FMath::Lerp(-44.f, 44.f, (float)K / 131.f) + CrkDice.FRandRange(-1.4f, 1.4f);
+			const float Meander = 6.5f * FMath::Sin(SideM * 0.11f + Hole.Number);
+			const float BankOff = CrkDice.FRandRange(-3.2f, 3.2f);
+			const float FwdM = CrossFwd + SideM * DiagSlope + Meander + BankOff;
+			const float X = Hole.Tee.X + C * SideM + S * FwdM;
+			const float Z = Hole.Tee.Z + S * SideM - C * FwdM;
+			float Fw, Gr, Bk, Te, Wa;
+			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+			if (Gr < 1.35f || Te < 18.f || Bk < 1.15f) continue;
+			const bool bFlank = FMath::Abs(SideM) > 15.f || FMath::Abs(BankOff) > 1.8f;
+			const float Rx = bFlank ? CrkDice.FRandRange(1.5f, 3.2f) : CrkDice.FRandRange(0.85f, 1.75f);
+			const float Rz = bFlank ? CrkDice.FRandRange(1.2f, 2.6f) : CrkDice.FRandRange(0.70f, 1.45f);
+			const float Hm = bFlank ? CrkDice.FRandRange(1.05f, 2.35f) : CrkDice.FRandRange(0.45f, 0.95f);
+			EmitBoulder(X, Z, Rx, Rz, Hm, CrkDice.FRandRange(0.f, UE_TWO_PI));
+		}
+		if (CV.Num() > 0)
+		{
+			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+			Ravine->CreateMeshSection_LinearColor(0, CV, CT, CN, CUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+			if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Ravine->SetMaterial(0, RM);
+		}
+	}
+
+	// =========================================================================
+	// 14. BOULDER-STREWN HILLSIDE (GSPro Image 2 rocky flank beside cart path!)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("boulder-hillside")))
+	{
+		UProceduralMeshComponent* Boulders = NewObject<UProceduralMeshComponent>(this);
+		Boulders->SetupAttachment(RootComponent);
+		Boulders->SetMobility(EComponentMobility::Static);
+		Boulders->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Boulders->SetCastShadow(true);
+		Boulders->bUseAsyncCooking = true;
+		Boulders->RegisterComponent();
+		HoleParts.Add(Boulders);
+
+		TArray<FVector> BV, BN;
+		TArray<FVector2D> BUv;
+		TArray<int32> BT;
+		FRandomStream BDice(Hole.Number * 2687 + 53);
+
+		auto EmitRock = [&](float X, float Z, float RxM, float RzM, float Hm, float YawRad)
+		{
+			const float Cy = FMath::Cos(YawRad), Sy = FMath::Sin(YawRad);
+			constexpr int32 Rings = 4;
+			constexpr int32 Secs = 8;
+			const float Sd = BDice.FRandRange(0.f, 40.f);
+			TArray<FVector> G;
+			G.SetNum((Rings + 1) * (Secs + 1));
+			const float BaseY = Hole.HeightAt(X, Z);
+			for (int32 R = 0; R <= Rings; R++)
+			{
+				const float Fr = (float)R / (float)Rings;
+				const float Rp = (R == Rings) ? 0.14f : FMath::Pow(1.f - Fr * 0.84f, 0.45f);
+				const float Hp = FMath::Pow(Fr, 0.54f);
+				for (int32 S2 = 0; S2 <= Secs; S2++)
+				{
+					const float Ang = ((float)(S2 % Secs) / (float)Secs) * UE_TWO_PI;
+					const float J = 0.76f + 0.28f * FMath::Sin(Ang * 3.f + Sd) + 0.16f * FMath::Cos(Ang * 5.f - Sd);
+					const float Lx = FMath::Cos(Ang) * RxM * Rp * J;
+					const float Lz = FMath::Sin(Ang) * RzM * Rp * J;
+					const float Wx = X + Lx * Cy - Lz * Sy;
+					const float Wz = Z + Lx * Sy + Lz * Cy;
+					const float Wy = Hole.HeightAt(Wx, Wz) - 0.75f + (Hm + 0.75f) * Hp;
+					G[R * (Secs + 1) + S2] = Hq::ToUnreal(Wx, Wy, Wz);
+				}
+			}
+			const FVector CenterU = Hq::ToUnreal(X, BaseY - 0.85f, Z);
+			const int32 Str = Secs + 1;
+			auto Tri = [&](const FVector& P0, const FVector& P1, const FVector& P2)
+			{
+				FVector A = P0, B = P1, C3 = P2;
+				FVector F = FVector::CrossProduct(C3 - A, B - A);
+				if (FVector::DotProduct(F, ((A + B + C3) / 3.f) - CenterU) < 0.f) { Swap(B, C3); F = -F; }
+				const FVector N = F.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+				const int32 V0 = BV.Num();
+				BV.Append({ A, B, C3 }); BN.Append({ N, N, N });
+				BUv.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(0.5f, 1) });
+				BT.Append({ V0, V0 + 1, V0 + 2 });
+			};
+			for (int32 R = 0; R < Rings; R++)
+			for (int32 S2 = 0; S2 < Secs; S2++)
+			{
+				Tri(G[R * Str + S2], G[R * Str + S2 + 1], G[(R + 1) * Str + S2]);
+				Tri(G[R * Str + S2 + 1], G[(R + 1) * Str + S2 + 1], G[(R + 1) * Str + S2]);
+			}
+			const FVector Apex = Hq::ToUnreal(X, BaseY + Hm * 0.96f, Z);
+			for (int32 S2 = 0; S2 < Secs; S2++) Tri(G[Rings * Str + S2], G[Rings * Str + S2 + 1], Apex);
+		};
+
+		const float HoleDist = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+		const float FlankSign = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+		for (int32 CIdx = 0; CIdx < 24; CIdx++)
+		{
+			const float FwdM = FMath::Lerp(34.f, FMath::Min(HoleDist - 14.f, 235.f), (float)CIdx / 23.f) + BDice.FRandRange(-4.f, 4.f);
+			for (float LatM = 17.5f; LatM <= 36.f; LatM += 2.2f)
+			{
+				const float X = Hole.Tee.X + C * (FlankSign * LatM) + S * FwdM;
+				const float Z = Hole.Tee.Z + S * (FlankSign * LatM) - C * FwdM;
+				float Fw, Gr, Bk, Te, Wa;
+				if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+				if (Fw < 3.5f || Gr < 1.35f || Bk < 1.25f || Wa < 1.18f || Te < 15.f) continue;
+				const float Rx = BDice.FRandRange(1.8f, 4.2f);
+				const float Rz = BDice.FRandRange(1.3f, 3.0f);
+				const float Hm = BDice.FRandRange(1.0f, 2.5f);
+				EmitRock(X, Z, Rx, Rz, Hm, BDice.FRandRange(0.f, UE_TWO_PI));
+				// Companion smaller rock nestled beside it
+				EmitRock(X + BDice.FRandRange(-2.5f, 2.5f), Z + BDice.FRandRange(-2.5f, 2.5f), Rx * 0.52f, Rz * 0.52f, Hm * 0.55f, BDice.FRandRange(0.f, UE_TWO_PI));
+				break;
+			}
+		}
+		if (BV.Num() > 0)
+		{
+			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+			Boulders->CreateMeshSection_LinearColor(0, BV, BT, BN, BUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+			if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Boulders->SetMaterial(0, RM);
+		}
+	}
+
+	// =========================================================================
+	// 15. WILDFLOWER & GOLDEN FESCUE FOREGROUND BANKS (GSPro Images 1 & 3!)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("wildflower-fescue-bank")))
+	{
+		UProceduralMeshComponent* Fescue = NewObject<UProceduralMeshComponent>(this);
+		Fescue->SetupAttachment(RootComponent);
+		Fescue->SetMobility(EComponentMobility::Static);
+		Fescue->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Fescue->SetCastShadow(false);
+		Fescue->bUseAsyncCooking = true;
+		Fescue->RegisterComponent();
+		HoleParts.Add(Fescue);
+
+		TArray<FVector> FV, FN;
+		TArray<FVector2D> FUv;
+		TArray<int32> FT;
+		FRandomStream WfDice(Hole.Number * 3181 + 71);
+		int32 Tufts = 0;
+		for (float FwdM = 5.f; FwdM <= 64.f && Tufts < 420; FwdM += 2.2f)
+		for (float SideM = -30.f; SideM <= 30.f && Tufts < 420; SideM += 2.2f)
+		{
+			if (FMath::Abs(SideM) < 11.5f && FwdM < 36.f) continue;
+			const float X = Hole.Tee.X + C * (SideM + WfDice.FRandRange(-0.9f, 0.9f)) + S * (FwdM + WfDice.FRandRange(-0.9f, 0.9f));
+			const float Z = Hole.Tee.Z + S * (SideM + WfDice.FRandRange(-0.9f, 0.9f)) - C * (FwdM + WfDice.FRandRange(-0.9f, 0.9f));
+			float Fw, Gr, Bk, Te, Wa;
+			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+			if (Fw < 3.5f || Te < 8.5f || Gr < 1.3f || Bk < 1.2f || Wa < 0.96f) continue;
+			const float Y = Hole.HeightAt(X, Z);
+			const FVector CenterU = Hq::ToUnreal(X, Y, Z);
+			for (int32 B = 0; B < 10; B++)
+			{
+				const float Ang = WfDice.FRandRange(0.f, UE_TWO_PI);
+				const float Rad = WfDice.FRandRange(0.f, 75.f);
+				const float H = WfDice.FRandRange(42.f, 92.f);
+				const float Lean = WfDice.FRandRange(12.f, 34.f);
+				const float W = WfDice.FRandRange(5.5f, 9.5f);
+				const FVector Base = CenterU + FVector(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad, -3.f);
+				const FVector Mid = Base + FVector(FMath::Cos(Ang) * Lean * 0.45f, FMath::Sin(Ang) * Lean * 0.45f, H * 0.56f);
+				const FVector Tip = Base + FVector(FMath::Cos(Ang) * Lean, FMath::Sin(Ang) * Lean, H);
+				const FVector Side(-FMath::Sin(Ang) * W, FMath::Cos(Ang) * W, 0.f);
+				const FVector N(FMath::Cos(Ang), FMath::Sin(Ang), 0.45f);
+				const int32 V0 = FV.Num();
+				FV.Append({ Base - Side, Base + Side, Mid - Side * 0.65f, Mid + Side * 0.65f, Tip });
+				for (int32 q = 0; q < 5; q++) FN.Add(N.GetSafeNormal());
+				FUv.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(0, 0.55f), FVector2D(1, 0.55f), FVector2D(0.5f, 1.f) });
+				FT.Append({ V0, V0 + 1, V0 + 2, V0 + 1, V0 + 3, V0 + 2, V0 + 2, V0 + 3, V0 + 4 });
+			}
+			Tufts++;
+		}
+		if (FV.Num() > 0)
+		{
+			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+			Fescue->CreateMeshSection_LinearColor(0, FV, FT, FN, FUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+			if (UMaterialInterface* WM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Wildflower.M_Wildflower"))) Fescue->SetMaterial(0, WM);
+		}
+	}
+
+	// =========================================================================
+	// 16. FORESTED AUTUMN MOUNTAIN BACKDROP (GSPro Image 3 blazing autumn peak!)
+	// =========================================================================
+	if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")))
+	{
+		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
+		const FVector2D FwdMtn = (Pin2D - Tee2D).GetSafeNormal();
+		const FVector2D RightMtn(-FwdMtn.Y, FwdMtn.X);
+		const float HoleDist = FVector2D::Distance(Tee2D, Pin2D);
+		const float PeakDist = HoleDist + 135.f;
+		const float PeakShift = (Hole.Number % 2 == 0) ? -28.f : 28.f;
+		const FVector2D PeakCenter = Tee2D + FwdMtn * PeakDist + RightMtn * PeakShift;
+		const float PeakBaseY = FMath::Max(Hole.Pin.Y - 4.f, Hole.WaterLevel + 0.5f);
+		const float PeakH = 58.f + (Hole.Number % 3) * 11.f;
+		const float HalfSpanU = 195.f;
+		const float HalfSpanV = 95.f;
+
+		auto MtnHeight = [&](float Lu, float Lv) -> float
+		{
+			const float Nu = Lu / HalfSpanU;
+			const float Nv = Lv / HalfSpanV;
+			const float R2 = Nu * Nu + Nv * Nv;
+			if (R2 >= 1.0f) return PeakBaseY - 6.f;
+			const float Dome = FMath::Pow(1.f - R2, 1.35f);
+			const float Ridge = 1.f + 0.16f * FMath::Sin(Nu * 4.5f + Hole.Number) + 0.09f * FMath::Cos(Nv * 5.2f - Hole.Number * 0.7f);
+			return PeakBaseY - 3.f + PeakH * Dome * Ridge;
+		};
+
+		// Sculpted mountain ridge mesh
+		UProceduralMeshComponent* MtnRidge = NewObject<UProceduralMeshComponent>(this);
+		MtnRidge->SetupAttachment(RootComponent);
+		MtnRidge->SetMobility(EComponentMobility::Static);
+		MtnRidge->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		MtnRidge->SetCastShadow(false);
+		MtnRidge->bUseAsyncCooking = true;
+		MtnRidge->RegisterComponent();
+		HoleParts.Add(MtnRidge);
+
+		constexpr int32 NuSeg = 32;
+		constexpr int32 NvSeg = 18;
+		TArray<FVector> MV, MN;
+		TArray<FVector2D> MUv;
+		TArray<int32> MT;
+		for (int32 Iv = 0; Iv <= NvSeg; Iv++)
+		for (int32 Iu = 0; Iu <= NuSeg; Iu++)
+		{
+			const float Lu = FMath::Lerp(-HalfSpanU, HalfSpanU, (float)Iu / NuSeg);
+			const float Lv = FMath::Lerp(-HalfSpanV, HalfSpanV, (float)Iv / NvSeg);
+			const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
+			const float Y = MtnHeight(Lu, Lv);
+			MV.Add(Hq::ToUnreal(W.X, Y, W.Y));
+			MN.Add(FVector::UpVector);
+			MUv.Add(FVector2D((float)Iu / NuSeg, (float)Iv / NvSeg));
+		}
+		for (int32 Iv = 0; Iv < NvSeg; Iv++)
+		for (int32 Iu = 0; Iu < NuSeg; Iu++)
+		{
+			const int32 A = Iv * (NuSeg + 1) + Iu;
+			const int32 B = A + 1;
+			const int32 C2 = A + (NuSeg + 1);
+			const int32 D2 = C2 + 1;
+			MT.Append({ A, C2, B, B, C2, D2 });
+			MT.Append({ A, B, C2, B, D2, C2 });
+		}
+		const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+		MtnRidge->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+		if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"))) MtnRidge->SetMaterial(0, RM);
+
+		// Populate the mountain face with 340 dense multi-toned autumn trees (blazing orange, gold, crimson, copper, pine!)
+		const TCHAR* TreeAssets[4] = {
+			TEXT("/Game/SW/Meshes/SM_maple_0.SM_maple_0"),
+			TEXT("/Game/SW/Meshes/SM_oak_0.SM_oak_0"),
+			TEXT("/Game/SW/Meshes/SM_birch_0.SM_birch_0"),
+			TEXT("/Game/SW/Meshes/SM_spruce_0.SM_spruce_0"),
+		};
+		const FLinearColor AutumnPalette[7] = {
+			FLinearColor(0.48f, 0.14f, 0.012f, 0.96f), // blazing burnt orange
+			FLinearColor(0.44f, 0.045f, 0.010f, 0.96f), // deep crimson maple
+			FLinearColor(0.50f, 0.34f, 0.022f, 0.96f), // radiant golden birch
+			FLinearColor(0.36f, 0.19f, 0.020f, 0.94f), // warm copper oak
+			FLinearColor(0.46f, 0.24f, 0.015f, 0.95f), // amber glow
+			FLinearColor(0.30f, 0.11f, 0.016f, 0.92f), // russet oak
+			FLinearColor(0.028f, 0.062f, 0.020f, 0.85f), // deep Nordic pine accent
+		};
+		TArray<UStaticMesh*> MtnMeshes;
+		TArray<UHierarchicalInstancedStaticMeshComponent*> MtnISMCs;
+		TArray<TArray<FTransform>> MtnXforms;
+		TArray<TArray<float>> MtnTints;
+		for (int32 M = 0; M < 4; M++)
+		{
+			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TreeAssets[M], nullptr, LOAD_NoWarn | LOAD_Quiet);
+			MtnMeshes.Add(Mesh);
+			if (Mesh)
+			{
+				UHierarchicalInstancedStaticMeshComponent* W = AddPlants(Mesh, 0.f, 0.f);
+				W->SetCastShadow(false);
+				W->bEvaluateWorldPositionOffset = false;
+				MtnISMCs.Add(W);
+			}
+			else MtnISMCs.Add(nullptr);
+			MtnXforms.AddDefaulted();
+			MtnTints.AddDefaulted();
+		}
+		FRandomStream MDice(Hole.Number * 4099 + 19);
+		for (int32 TIdx = 0; TIdx < 540; TIdx++)
+		{
+			// Bias trees heavily onto the front-facing slope toward the tee so it reads as a dense blazing autumn forest wall!
+			const float Lu = MDice.FRandRange(-HalfSpanU * 0.88f, HalfSpanU * 0.88f);
+			const float Lv = MDice.FRandRange(-HalfSpanV * 0.88f, HalfSpanV * 0.25f);
+			const float Nu = Lu / HalfSpanU;
+			const float Nv = Lv / HalfSpanV;
+			if (Nu * Nu + Nv * Nv > 0.88f) continue;
+			const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
+			const float Y = MtnHeight(Lu, Lv);
+			if (Y < PeakBaseY + 1.0f) continue;
+			const int32 M = (TIdx % 10 == 0) ? 3 : (TIdx % 3);
+			if (!MtnMeshes[M]) continue;
+			const FBox Box = MtnMeshes[M]->GetBoundingBox();
+			const float TreeH = MDice.FRandRange(18.f, 29.f);
+			const double Scale = TreeH * 100.0 / FMath::Max(1.0, Box.Max.Z);
+			const float Slim = MDice.FRandRange(1.18f, 1.55f);
+			const FRotator Turn(0.f, MDice.FRandRange(0.f, 360.f), 0.f);
+			const FVector At = Hq::ToUnreal(W.X, Y - 1.2f, W.Y);
+			MtnXforms[M].Add(FTransform(Turn, At, FVector(Scale * Slim, Scale * Slim, Scale)));
+			const FLinearColor& Col = (M == 3) ? AutumnPalette[6] : AutumnPalette[MDice.RandRange(0, 5)];
+			MtnTints[M].Append({ Col.R, Col.G, Col.B, Col.A });
+		}
+		for (int32 M = 0; M < 4; M++)
+		{
+			if (MtnISMCs[M] && MtnXforms[M].Num() > 0)
+			{
+				const TArray<int32> Ids = MtnISMCs[M]->AddInstances(MtnXforms[M], true, true, false);
+				for (int32 I = 0; I < Ids.Num(); I++) MtnISMCs[M]->SetCustomData(Ids[I], MakeArrayView(MtnTints[M].GetData() + I * 4, 4), false);
+				MtnISMCs[M]->MarkRenderStateDirty();
+			}
+		}
+	}
+
 }
 
 /** Blades of grass in the rough round the player: laid anew where the ball comes to rest. */

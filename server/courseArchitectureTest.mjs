@@ -45,7 +45,7 @@ for (const h of AUTUMN_RIDGE_HOLES) {
         worstSlope = slopePct;
         worstHole = h.holeNumber;
       }
-      assert.ok(slopePct <= 5.5, "autumn-ridge H" + h.holeNumber + " green slope " + slopePct.toFixed(2) + "% exceeds 5.5%");
+      assert.ok(slopePct <= 5.2, "autumn-ridge H" + h.holeNumber + " green slope " + slopePct.toFixed(2) + "% exceeds 5.2%");
     }
   }
 }
@@ -62,6 +62,16 @@ badDog[1].waypoints = [[0, 0], [45, -200], [0, -430]];
 badDog[2].waypoints = [[0, 0], [45, -180], [0, -360]];
 const badDogRes = validateCourseArchitecture("bad-dog", badDog);
 assert.equal(badDogRes.ok, false, "must reject 3 consecutive identical doglegs");
+
+assert.ok(res.summary.elevatedDropHoles.length >= 3, "must have >= 3 elevated tee-drop holes");
+assert.ok(res.summary.uphillClimbHoles.length >= 3, "must have >= 3 uphill climb holes");
+assert.ok(res.summary.avgHillAmplitude >= 4.2, "avgHillAmplitude must be >= 4.2m");
+assert.ok(res.summary.distinctFeatures.length >= 6, "must have >= 6 distinct SignatureFeatures");
+
+// Negative test: pancake-flat course must be rejected
+const badFlat = structuredClone(AUTUMN_RIDGE_HOLES).map((h) => ({ ...h, teeElevation: 5, greenElevation: 5, hillAmplitude: 1.5, mounds: [] }));
+const badFlatRes = validateCourseArchitecture("bad-flat", badFlat);
+assert.equal(badFlatRes.ok, false, "must reject pancake-flat course");
 
 console.log(
   "courseArchitectureTest OK: autumn-ridge passes all 100-course uniqueness rules (" +

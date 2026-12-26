@@ -63,8 +63,9 @@ function dramaOf(theme: CourseThemeId): number {
     case "horse-golf":
       return 0.8;
     case "cliff-coast":
-    case "autumn-ridge":
       return 0.9;
+    case "autumn-ridge":
+      return 1.0;
     default:
       return 1;
   }
@@ -163,6 +164,8 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
   else if (coastal) kind = hole.par === 3 ? (rand() < 0.5 ? "drop" : "clifftop") : pick<LandformKind>(["clifftop", "clifftop", "downhill", "uphill", "valley"]);
   else if (hole.par === 3) kind = real > 1.6 ? "knob" : real < -1.6 || wetNearGreen ? "drop" : pick<LandformKind>(["drop", "knob", "ravine", "drop"]);
   else if (wet.length && wet[0] > 0.25 && wet[0] < 0.8) kind = "valley";
+  else if (hole.arch?.elevationStory === "amphitheater-climb" && real > 3.5) kind = "uphill";
+  else if (hole.arch?.signatureFeatures.includes("rocky-creek-ravine") && Math.abs(real) < 6) kind = "ravine";
   else if (real > 1.6) kind = pick<LandformKind>(["uphill", "valley", "uphill"]);
   else if (real < -1.6) kind = pick<LandformKind>(["downhill", "downhill", "bowl"]);
   else kind = pick<LandformKind>(["downhill", "valley", "uphill", "hogback", "bowl", "downhill", "ravine"]);

@@ -37,7 +37,12 @@ export type SignatureFeature =
   | "stone-wall-tee"
   | "hero-sentinel-tree"
   | "terraced-tees"
-  | "creek-bridge";
+  | "creek-bridge"
+  | "split-rail-fence"
+  | "rocky-creek-ravine"
+  | "forested-autumn-mountain"
+  | "wildflower-fescue-bank"
+  | "boulder-hillside";
 
 export type BunkerStyle =
   | "sculpted-white"
@@ -165,6 +170,10 @@ export type ArchitectureValidationResult = {
     clubhouseHoles: number[];
     graniteHoles: number[];
     waterHoles: number[];
+    elevatedDropHoles: number[];
+    uphillClimbHoles: number[];
+    undulatingHoles: number;
+    avgHillAmplitude: number;
   };
 };
 
@@ -187,6 +196,10 @@ export function validateCourseArchitecture(
   const clubhouseHoles: number[] = [];
   const graniteHoles: number[] = [];
   const waterHoles: number[] = [];
+  const elevatedDropHoles: number[] = [];
+  const uphillClimbHoles: number[] = [];
+  let undulatingHoles = 0;
+  let hillSum = 0;
 
   if (holes.length < 9) {
     errors.push(`${courseId}: expected at least 9 holes, got ${holes.length}`);
@@ -232,6 +245,11 @@ export function validateCourseArchitecture(
       }
     }
     if (h.waterHazards.length > 0) waterHoles.push(h.holeNumber);
+    if (h.teeElevation - h.greenElevation >= 7.0) elevatedDropHoles.push(h.holeNumber);
+    if (h.greenElevation - h.teeElevation >= 5.5) uphillClimbHoles.push(h.holeNumber);
+    const hillAmp = Number.isFinite(h.hillAmplitude) ? h.hillAmplitude : 0;
+    hillSum += hillAmp;
+    if (hillAmp >= 4.0 || (h.mounds && h.mounds.length > 0)) undulatingHoles++;
     if (
       (a.signatureFeatures.includes("peninsula-water") || a.signatureFeatures.includes("twin-ponds")) &&
       h.waterHazards.length === 0
@@ -279,9 +297,30 @@ export function validateCourseArchitecture(
     if (framedHoles < 3) {
       errors.push(`${courseId}: needs at least 3 framed/dramatic holes with openness <= 0.45 (got ${framedHoles})`);
     }
-    if (features.size < 4) {
-      errors.push(`${courseId}: needs at least 4 distinct SignatureFeatures across the round (got ${features.size})`);
+    const avgHill = holes.length > 0 ? hillSum / holes.length : 0;
+    if (elevatedDropHoles.length < 3) {
+      errors.push(`${courseId}: needs at least 3 elevated tee-drop holes (teeElevation - greenElevation >= 7.0m, got ${elevatedDropHoles.length})`);
     }
+    if (uphillClimbHoles.length < 3) {
+      errors.push(`${courseId}: needs at least 3 uphill climb/amphitheater holes (greenElevation - teeElevation >= 5.5m, got ${uphillClimbHoles.length})`);
+    }
+    if (avgHill < 4.2) {
+      errors.push(`${courseId}: average hillAmplitude must be >= 4.2m to prevent pancake-flat courses (got ${avgHill.toFixed(2)}m)`);
+    }
+    if (undulatingHoles < 10) {
+      errors.push(`${courseId}: needs at least 10 undulating holes with hillAmplitude >= 4.0m or explicit mounds (got ${undulatingHoles})`);
+    }
+    if (features.size < 6) {
+      errors.push(`${courseId}: needs at least 6 distinct SignatureFeatures across the round (got ${features.size})`);
+    }
+    const hasFencing = features.has("split-rail-fence") || features.has("stone-wall-tee");
+    const hasWaterFeature = features.has("peninsula-water") || features.has("twin-ponds") || features.has("creek-bridge");
+    const hasRockFeature = features.has("rocky-creek-ravine") || features.has("boulder-hillside") || features.has("granite-outcrops");
+    const hasMountainBackdrop = features.has("forested-autumn-mountain");
+    if (!hasFencing) errors.push(`${courseId}: needs fencing/border storytelling (split-rail-fence or stone-wall-tee)`);
+    if (!hasWaterFeature) errors.push(`${courseId}: needs water storytelling (peninsula-water, twin-ponds, or creek-bridge)`);
+    if (!hasRockFeature) errors.push(`${courseId}: needs rocky terrain storytelling (rocky-creek-ravine, boulder-hillside, or granite-outcrops)`);
+    if (!hasMountainBackdrop) errors.push(`${courseId}: needs forested-autumn-mountain backdrop on at least one signature hole`);
     if (clubhouseHoles.length > 4) {
       errors.push(`${courseId}: clubhouse-lodge spammed on ${clubhouseHoles.length} holes (keep to turn/finish holes <= 4)`);
     }
@@ -300,6 +339,10 @@ export function validateCourseArchitecture(
       clubhouseHoles,
       graniteHoles,
       waterHoles,
+      elevatedDropHoles,
+      uphillClimbHoles,
+      undulatingHoles,
+      avgHillAmplitude: holes.length > 0 ? Number((hillSum / holes.length).toFixed(2)) : 0,
     },
   };
 }

@@ -514,7 +514,7 @@ for (int i = 0; i < 6; i++)
     float a = 0.8 + i * 2.15;
     float k = 0.42 * pow(1.78, i);
     float2 d = float2(cos(a), sin(a));
-    float amp = (i < 2) ? 0.0085 : 0.0045;
+    float amp = (i < 2) ? 0.0040 : 0.0018;
     n.xy += d * cos(dot(p, d) * k + Time * sqrt(9.8 * k) * 0.65) * amp;
 }
 return normalize(n);
@@ -523,9 +523,9 @@ return normalize(n);
 WATER_COLOR = """
 float ndv = saturate(dot(NormalWS, ViewWS));
 float fresnel = pow(1.0 - ndv, 3.8);
-float3 deep = float3(0.0010, 0.0048, 0.0082);
-float3 skyTint = float3(0.007, 0.019, 0.036);
-return lerp(deep, skyTint, fresnel * 0.52);
+float3 deep = float3(0.0007, 0.0036, 0.0064);
+float3 skyTint = float3(0.005, 0.014, 0.028);
+return lerp(deep, skyTint, fresnel * 0.42);
 """
 
 
@@ -540,9 +540,9 @@ def water():
         "ViewWS": (node(m, unreal.MaterialExpressionCameraVectorWS, -900, -100), ""),
     }, 3, -180)
     plug(col, P.MP_BASE_COLOR)
-    number(m, 0.05, P.MP_METALLIC, -40)
-    number(m, 0.028, P.MP_ROUGHNESS, 20)
-    number(m, 0.68, P.MP_SPECULAR, 80)
+    number(m, 0.08, P.MP_METALLIC, -40)
+    number(m, 0.014, P.MP_ROUGHNESS, 20)
+    number(m, 0.92, P.MP_SPECULAR, 80)
     plug(n_wave, P.MP_NORMAL)
     return done(m)
 
@@ -630,6 +630,52 @@ return float3(0.085, 0.056, 0.036) * lum;
     number(dtimber, 0.82, P.MP_ROUGHNESS, 60)
     number(dtimber, 0.20, P.MP_SPECULAR, 120)
     done(dtimber)
+
+
+    # Warm weathered gravel / slate cart path (GSPro-grade winding paths)
+    gpath = material("M_GravelPath")
+    gp_wp = node(gpath, unreal.MaterialExpressionWorldPosition, -1100, -160)
+    gp_col = code(gpath, """
+float2 p = Wp.xy / 120.0;
+float n1 = frac(sin(dot(floor(p * 18.0), float2(12.9898, 78.233))) * 43758.5453);
+float n2 = 0.5 + 0.5 * sin(p.x * 3.1 + sin(p.y * 2.4)) * cos(p.y * 2.7 - p.x * 1.9);
+float3 base = lerp(float3(0.155, 0.145, 0.130), float3(0.245, 0.230, 0.205), n2 * 0.7 + n1 * 0.3);
+return base;
+""" , {"Wp": (gp_wp, "")}, 3, -120)
+    plug(gp_col, P.MP_BASE_COLOR)
+    number(gpath, 0.88, P.MP_ROUGHNESS, 60)
+    number(gpath, 0.18, P.MP_SPECULAR, 120)
+    done(gpath)
+
+    # Lush golden-ochre tall fescue & autumn wildflower bank tufts
+    wf = material("M_Wildflower", two_sided=True)
+    wf_wp = node(wf, unreal.MaterialExpressionWorldPosition, -1100, -160)
+    wf_uv = node(wf, unreal.MaterialExpressionTextureCoordinate, -1100, -20)
+    wf_col = code(wf, """
+float h = saturate(Uv.y);
+float patch = 0.5 + 0.5 * sin(Wp.x * 0.0085 + cos(Wp.y * 0.0072) * 2.0);
+float blossom = step(0.86, h) * step(0.76, frac(sin(dot(floor(Wp.xy * 0.045), float2(37.1, 91.7))) * 43758.5));
+float3 base = lerp(float3(0.18, 0.14, 0.032), float3(0.48, 0.34, 0.058), h);
+float3 warm = lerp(base, float3(0.42, 0.21, 0.032), patch * 0.45);
+float3 flower = lerp(float3(0.55, 0.44, 0.12), float3(0.48, 0.28, 0.36), frac(Wp.x * 0.013));
+return lerp(warm, flower, blossom);
+""" , {"Wp": (wf_wp, ""), "Uv": (wf_uv, "")}, 3, -120)
+    plug(wf_col, P.MP_BASE_COLOR)
+    number(wf, 0.68, P.MP_ROUGHNESS, 60)
+    number(wf, 0.22, P.MP_SPECULAR, 120)
+    done(wf)
+    # Deep russet-brown & pine-moss autumn forest floor for forested mountain slopes
+    ff = material("M_DarkForestFloor")
+    ff_wp = node(ff, unreal.MaterialExpressionWorldPosition, -1100, -160)
+    ff_col = code(ff, """
+float2 p = Wp.xy / 900.0;
+float n = 0.5 + 0.5 * sin(p.x * 2.3 + cos(p.y * 2.1) * 1.8) * cos(p.y * 1.9 - p.x * 1.4);
+return lerp(float3(0.038, 0.030, 0.012), float3(0.095, 0.052, 0.014), n);
+""", {"Wp": (ff_wp, "")}, 3, -120)
+    plug(ff_col, P.MP_BASE_COLOR)
+    number(ff, 0.94, P.MP_ROUGHNESS, 60)
+    number(ff, 0.08, P.MP_SPECULAR, 120)
+    done(ff)
 
     # Bespoke championship tee sign plaque driven by dynamic per-hole 1024x640 SignTex
     plaque = material("M_Plaque")
@@ -837,7 +883,7 @@ def meshes(tex, parents):
             mesh.set_material(index, dress[key])
         try:
             nanite = mesh.get_editor_property("nanite_settings")
-            nanite.set_editor_property("enabled", True)
+            nanite.set_editor_property("enabled", not name.startswith("birch"))
             try:
                 nanite.set_editor_property("preserve_area", True)
             except Exception:
