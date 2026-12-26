@@ -419,7 +419,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
       onToggleGreenGrid: () => this.toggleGreenGrid(),
       onBallAction: (action) => this.ballAction(action),
       onSetBallDynamics: (patch) => setBallDynamics(patch),
+      onToggleHandedness: (idx) => this.toggleHandedness(idx),
     });
+    this.hud.setHandedness(this.handednessOf(this.session.activePlayerIndex));
     this.hud.setBallDynamics(getBallDynamics());
     this.unsubDynamics = onBallDynamicsChange((d: BallDynamics) => this.hud.setBallDynamics(d));
     this.hud.setVisualStyle(this.visualStyle);
@@ -1517,6 +1519,25 @@ export class FantasyCourseMode implements GameMode, HqSource {
       slopeRightDeg,
     });
     this.hud.setWind(this.wind, this.aimHeading);
+    // GSPro-style player stack (top-left): each player's live distance left to the pin.
+    {
+      const activeIdx = this.session.activePlayerIndex;
+      this.hud.setPlayerHud(
+        this.session.players.map((_p, i) => {
+          const pl = this.playerLies[i];
+          const active = i === activeIdx;
+          const px = active ? this.ballPos.x : (pl?.pos.x ?? this.ballPos.x);
+          const pz = active ? this.ballPos.z : (pl?.pos.z ?? this.ballPos.z);
+          const holed = !!pl?.holed;
+          return {
+            distanceToPinM: holed ? 0 : Math.hypot(pinX - px, pinZ - pz),
+            holeStroke: pl ? (holed ? Math.max(1, pl.strokes) : pl.strokes + 1) : 1,
+            holed,
+          };
+        }),
+      );
+      this.hud.setHandedness(this.handednessOf(activeIdx));
+    }
     this.minimap.update({
       ballX: this.ballPos.x,
       ballZ: this.ballPos.z,
@@ -1530,6 +1551,33 @@ export class FantasyCourseMode implements GameMode, HqSource {
       slopeUpDeg,
       slopeRightDeg,
     });
+  }
+
+  /** RH / LH per player, remembered between rounds (swingworld.handedness). */
+  private handednessOf(idx: number): "RH" | "LH" {
+    try {
+      const raw = localStorage.getItem("swingworld.handedness");
+      const arr = raw ? (JSON.parse(raw) as unknown) : null;
+      return Array.isArray(arr) && arr[idx] === "LH" ? "LH" : "RH";
+    } catch {
+      return "RH";
+    }
+  }
+
+  private toggleHandedness(idx: number): void {
+    const next = this.handednessOf(idx) === "LH" ? "RH" : "LH";
+    try {
+      const raw = localStorage.getItem("swingworld.handedness");
+      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+      const arr: string[] = Array.isArray(parsed) ? (parsed as string[]) : [];
+      while (arr.length <= idx) arr.push("RH");
+      arr[idx] = next;
+      localStorage.setItem("swingworld.handedness", JSON.stringify(arr));
+    } catch {
+      /* storage unavailable: the tile still switches for this round */
+    }
+    if (idx === this.session.activePlayerIndex) this.hud.setHandedness(next);
+    window.dispatchEvent(new CustomEvent("swingworld:handedness", { detail: { player: idx, handed: next } }));
   }
 
   private clearTrail(): void {
