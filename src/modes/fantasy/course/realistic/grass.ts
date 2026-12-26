@@ -170,7 +170,7 @@ vec3 objectNormal;
   float nLow = gTex(tuftC * 0.17).r;
   float nMid = gTex(tuftC * 1.1 + 31.7).g;
   float nMacro = gTex(tuftC * 0.031 + 11.0).b;
-  float fwSd = sa.r + (nLow - 0.5) * 1.5 + (nMid - 0.5) * 0.4;
+  float fwSd = sa.r + (nLow - 0.5) * 1.1 + (nMid - 0.5) * 0.14; // (the terrain shader's own line)
   float wFair = 1.0 - smoothstep(-0.02, 0.06, fwSd);
   float semiSd = fwSd - 8.0 - (nLow - 0.5) * 1.2; // the first cut is 8 m wide (courseFairway.ts SEMI_WIDTH)
   float wSemi = 1.0 - smoothstep(-0.05, 0.12, semiSd);
@@ -196,7 +196,8 @@ vec3 objectNormal;
   roughH = mix(roughH, 0.068 + r3 * 0.03, wSemi);
   float lip = (1.0 - smoothstep(1.0, 1.16, bN)) * step(0.995, bN);
   // taller, ragged tufts along bunker lips, where the first cut meets the rough, and at the water's edge
-  roughH = mix(roughH, 0.2 + r4 * 0.2, lip);
+  // (at a bunker only a little taller: long single blades stood along the lip as stray hairs)
+  roughH = mix(roughH, 0.1 + r4 * 0.08, lip);
   roughH *= 1.0 + 0.4 * (1.0 - wSemi) * exp(-semiSd * semiSd / 0.6);
   roughH = mix(roughH, mix(0.32, 0.78, r4), shore * step(0.2, r1));
   roughH *= mix(1.0, 0.7, smoothstep(0.3, 0.8, forest));
@@ -223,7 +224,10 @@ vec3 objectNormal;
 
   // mown blades are laid over by the mower, alternately along and against its line of travel
   vec2 mowDir = vec2(-uStripeDir.y, uStripeDir.x);
+  // (as on the ground under them: no bands on the fringe or in the pass round the fairway's edge)
+  float greenM = (gN - 1.0) * 2.3 / uFringeNorm;
   float mowLay = smoothstep(-0.16, 0.16, sin(dot(tuftC, uStripeDir) * 1.122)) * 2.0 - 1.0;
+  mowLay *= mix(smoothstep(1.94, 2.06, min(-fwSd, greenM - 2.3)) * mix(0.6, 1.0, smoothstep(3.0, 13.0, greenM)), 1.0, wTee);
   // --- blade geometry ---
   float t = aShape.y;
   float yaw = aBlade.z + r1 * 6.2831;
@@ -260,7 +264,7 @@ vec3 objectNormal;
   float mowLook = smoothstep(0.14, 0.55, (uTrueCam.y - h) / max(length(uTrueCam - vec3(tuftC.x, h, tuftC.y)), 1.0));
   vec3 mownCol = vec3(0.064, 0.103, 0.023) * (1.0 + mix(0.19, 0.07, mowLook) * mowAway);
   mownCol = mix(mownCol, vec3(0.067, 0.112, 0.028), wTee);
-  vec3 roughCol = mix(vec3(0.044, 0.064, 0.021), vec3(0.052, 0.08, 0.023), wSemi);
+  vec3 roughCol = mix(vec3(0.044, 0.064, 0.021), vec3(0.058, 0.093, 0.023), wSemi);
   // Where a biome's rough is not green (a sandy shore, red earth, candy) the ground is retinted to
   // that colour, and the grass that grows on it is that grass: blades left green stood on pale sand
   // as dark thorns. (Divided by the tint, which multiplies every blade at the end.)
@@ -288,12 +292,17 @@ vec3 objectNormal;
   tipLight = mix(tipLight, 1.0, farBlade * 0.88);
   // (on mown turf too a blade is darker at its foot than at its tip: with next to no difference the
   //  blades of a tee melted into one soft felt a few metres from the eye)
-  col *= mix(tipLight, 0.76 + 0.4 * t, mown);
+  // (the first cut is mown turf too, only longer: lit like the rough its blades stood as a dark round
+  //  patch about the ball, the size of the ring they stand in)
+  float cut = max(mown, 0.85 * wSemi);
+  col *= mix(tipLight, 0.76 + 0.4 * t, cut);
   // Mown turf seen from above shows the lit sides of its blades (terrainMaterial.ts lights it for
   // that, the more the steeper the eye looks down). The fine blades standing on it are those same
   // blades: lit only as level ground they stood on the turf as dark specks.
   float lookDownBlade = smoothstep(0.14, 0.55, (uTrueCam.y - h) / max(length(uTrueCam - vec3(tuftC.x, h, tuftC.y)), 1.0));
-  col *= 1.0 + mown * (0.25 + 0.42 * lookDownBlade);
+  col *= 1.0 + cut * (0.25 + 0.42 * lookDownBlade);
+  // (and in summer the same deep green as the mown ground: terrainMaterial.ts)
+  col *= mix(vec3(1.0), vec3(0.74, 0.93, 0.66), cut * (1.0 - uAutumn));
   col = mix(col, col * vec3(1.18, 1.1, 0.72), t * (1.0 - mown) * 0.45 * (1.0 - 0.55 * farBlade));
   col *= uGrassTint;
   vBladeCol = col;
@@ -415,7 +424,7 @@ function makeGrassMaterial(
         `,
       );
   };
-  mat.customProgramCacheKey = () => "realistic-grass-v24-" + spec.segments;
+  mat.customProgramCacheKey = () => "realistic-grass-v26-" + spec.segments;
   return mat;
 }
 

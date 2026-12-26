@@ -103,6 +103,7 @@ function rollToRest(field, x, z, vx, vz) {
 
 let rolls = 0, restInSand = 0, restAtLip = 0, deepestCut = -1, deepestSink = -1;
 let holes = 0, bunkers = 0, lipVerts = 0, items = 0, holesWithAllThree = 0, wallProbes = 0, worstStep = 0, apronVerts = 0;
+let playProbes = 0, partProbes = 0, worstPart = 0, edgeProbes = 0, edgeLeaps = 0, lipCuts = 0, broadLips = 0;
 const short = [];
 for (const [id, file, name] of sets) {
   const mod = await import(`../src/modes/fantasy/${file}.ts`);
@@ -163,6 +164,36 @@ for (const [id, file, name] of sets) {
       apron.dispose();
     }
 
+    // ---- the mown edge as it is drawn round sand ----
+    // It is read off a map of the ground, so it must run evenly across the edge (where it leapt, the
+    // collars were drawn in steps), and it must be the edge the ball is played from.
+    for (const b of field.hole.bunkers) {
+      const reach = Math.max(b.rx, b.rz) * 2.1;
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        let last = null;
+        for (let r = 0; r <= reach; r += 0.2) {
+          const x = b.x + Math.cos(a) * r, z = b.z + Math.sin(a) * r;
+          const sd = field.surfaceMetrics(x, z, m, true).fairwaySd;
+          if (last !== null && Math.min(Math.abs(sd), Math.abs(last)) < 1) {
+            edgeProbes++;
+            if (Math.abs(sd - last) > 0.6) edgeLeaps++;
+          }
+          last = sd;
+          const played = field.surfaceMetrics(x, z, m).fairwaySd;
+          // (corners between two edges are rounded off, so the two may part there by a stride or two; by more
+          //  only right behind a green, where the played edge has a step on the line of play)
+          if (m.greenNorm > 1 + 7 / field.hole.greenRadius) {
+            playProbes++;
+            if (sd > 0 !== played > 0) {
+              partProbes++;
+              worstPart = Math.max(worstPart, Math.abs(sd));
+            }
+          }
+        }
+      }
+    }
+
     // ---- bunker lips ----
     const sand = field.hole.bunkers; // (as the field has them: moved out with the fairway's edge)
     if (sand.length) {
@@ -172,6 +203,12 @@ for (const [id, file, name] of sets) {
       assert.ok(pos.count > 0, `${id} #${hole.holeNumber}: bunkers but no lip geometry`);
       bunkers += sand.length;
       lipVerts += pos.count;
+      // a lip has its full breadth, but where another bunker lies right beside it
+      const rings = 9;
+      for (let i = 0; i < pos.count; i += rings) {
+        lipCuts++;
+        if (Math.hypot(pos.getX(i + rings - 1) - pos.getX(i), pos.getZ(i + rings - 1) - pos.getZ(i)) > 0.7) broadLips++;
+      }
       // only the vertices that triangles use: where the sand runs on into an overlapping bunker the
       // ribbon is cut and its vertices there are left unreferenced
       const used = new Set(lips.mesh.geometry.getIndex().array);
@@ -272,10 +309,14 @@ for (const [id, file, name] of sets) {
     tee.dispose();
   }
 }
+assert.ok(edgeProbes > 1000 && edgeLeaps < edgeProbes * 0.0005, `the mown edge round sand leaps at ${edgeLeaps} of ${edgeProbes} probes: it is drawn in steps`);
+assert.ok(worstPart < 6.5 && partProbes < playProbes * 0.01, `the mown edge drawn round sand is not the one played from: ${partProbes} of ${playProbes} probes differ, by up to ${worstPart.toFixed(2)} m`);
+assert.ok(broadLips > lipCuts * 0.85, `only ${broadLips} of ${lipCuts} cuts through the bunker lips have their full breadth`);
 assert.ok(holesWithAllThree >= holes * 0.85, `tee furniture missing on too many holes: ${short.join(", ")}`);
 console.log(
   `realisticDetailTest OK: crown width/height oak ${crown.oak.ratio.toFixed(2)} / maple ${crown.maple.ratio.toFixed(2)} / birch ${crown.birch.ratio.toFixed(2)}; ${holes} holes, ${bunkers} bunkers with lips (${lipVerts} vertices hug the sand line), ` +
     `${rolls} balls rolled into bunkers with the game's ground model (${restInSand} came to rest in the sand, ${restAtLip} against the lip): deepest cut into a lip ${(deepestCut * 1000).toFixed(1)} mm, into the ground ${(deepestSink * 1000).toFixed(1)} mm, ` +
+    `the mown edge round sand runs evenly (${edgeProbes} probes, ${edgeLeaps} of them on a leap; ${((partProbes / playProbes) * 100).toFixed(1)}% drawn otherwise than played, within ${worstPart.toFixed(2)} m of the edge), ${Math.round((broadLips / lipCuts) * 100)}% of the lips at full breadth, ` +
     `no wall behind any tee or beyond any green (${wallProbes} probes, steepest step ${worstStep.toFixed(2)} m per metre), ` +
     `${apronVerts} apron vertices continue the terrain past its edge, ` +
     `${items} tee furniture pieces clear of water, sand, greens and the line of play (${holesWithAllThree}/${holes} tees fully furnished` +

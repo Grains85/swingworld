@@ -105,13 +105,18 @@ const FRAG_MAP = /* glsl */ `
   float nMacro = gTex(wxz * 0.031 + 11.0).b;
 
   // ---- surface classification from continuous fields (crisp, organically broken edges) ----
-  float fwSd = splA.r + (nLow - 0.5) * 1.5 + (nMid - 0.5) * 0.4 + (nHi - 0.5) * 0.07;
-  float wFair = 1.0 - smoothstep(-0.045, 0.045, fwSd);
+  // (a mower follows its line: long slow bends, not a torn edge; and the line is never drawn finer
+  //  than a pixel, or it breaks up into steps down the fairway)
+  float fwSd = splA.r + (nLow - 0.5) * 1.1 + (nMid - 0.5) * 0.14 + (nHi - 0.5) * 0.05;
+  float fwAa = clamp(0.75 * length(vec2(dFdx(splA.r), dFdy(splA.r))), 0.045, 1.2);
+  float wFair = 1.0 - smoothstep(-fwAa, fwAa, fwSd);
   float semiSd = fwSd - 8.0 - (nLow - 0.5) * 1.2; // the first cut is 8 m wide (courseFairway.ts SEMI_WIDTH)
-  float wSemi = 1.0 - smoothstep(-0.07, 0.07, semiSd);
-  float gN = splA.g + (nMid - 0.5) * 0.012;
-  float wGreen = 1.0 - smoothstep(0.996, 1.004, gN);
-  float wFringe = 1.0 - smoothstep(1.0 + uFringeNorm - 0.006, 1.0 + uFringeNorm + 0.006, gN);
+  float wSemi = 1.0 - smoothstep(-max(0.07, fwAa), max(0.07, fwAa), semiSd);
+  // metres outside the putting surface (the fringe is 2.3 m wide)
+  float greenM = (splA.g - 1.0) * 2.3 / uFringeNorm + (nMid - 0.5) * 0.06;
+  float grAa = clamp(0.75 * length(vec2(dFdx(splA.g), dFdy(splA.g))) * 2.3 / uFringeNorm, 0.035, 1.0);
+  float wGreen = 1.0 - smoothstep(-grAa, grAa, greenM);
+  float wFringe = 1.0 - smoothstep(2.3 - grAa, 2.3 + grAa, greenM);
   float wTee = 1.0 - smoothstep(-0.05, 0.05, splA.a);
   // grass tufts overhang the bunker lip in ~0.4 m scallops; with sculpted lip geometry the sand runs
   // evenly up to (and under) the lip, which supplies the scallops itself
@@ -145,7 +150,9 @@ const FRAG_MAP = /* glsl */ `
 
   #ifdef REALISTIC_LIP
     // the sod of the lip is living grass whatever lies around it (dune fescue, forest litter, shore)
-    wFes = 0.0; wFor = 0.0; wPeb = 0.0; wMud = 0.0;
+    // ... until it goes down into the ground, whose cover it takes on there
+    float lipOut = 1.0 - vLip.y;
+    wFes *= lipOut; wFor *= lipOut; wPeb *= lipOut; wMud *= lipOut;
   #endif
   float lw[7];
   lw[1] = (1.0 - wFes) * (1.0 - wFor);
@@ -166,16 +173,33 @@ const FRAG_MAP = /* glsl */ `
 
   // ---- mowing pattern ----
   float stripeC = dot(wxz, uStripeDir);
-  float stripeFair = smoothstep(-0.16, 0.16, sin(stripeC * 1.122));          // ~2.8 m bands (a fairway five-plex)
-  float stripeGreen = smoothstep(-0.2, 0.2, sin(stripeC * 2.62));            // ~1.2 m bands
-  float stripe = mix(stripeFair, stripeGreen, max(wGreen, wTee));
+  float stripePx = length(vec2(dFdx(stripeC), dFdy(stripeC)));
+  float stripeFair = smoothstep(-1.0, 1.0, sin(stripeC * 1.122) / max(0.16, stripePx * 0.9)) * 2.0 - 1.0; // ~2.8 m bands (a fairway five-plex)
+  float stripeTee = smoothstep(-1.0, 1.0, sin(stripeC * 2.62) / max(0.2, stripePx * 2.0)) * 2.0 - 1.0;    // ~1.2 m bands
+  // The last thing cut on a fairway is a pass round its edge: the bands end against it, not in the
+  // rough, the bunkers' collars or the fringe. And they grow fainter on the apron in front of the
+  // green, so that the putting surface is the picture there.
+  float passM = min(-fwSd, greenM - 2.3);
+  float wPass = 1.0 - smoothstep(2.0 - max(0.06, fwAa), 2.0 + max(0.06, fwAa), passM);
+  stripeFair *= (1.0 - wPass) * mix(0.6, 1.0, smoothstep(3.0, 13.0, greenM));
+  // A green is cut twice, on the two diagonals of the line of play: a fine diamond, quieter than the
+  // fairway's bands and never at odds with them (both ran the same way in different widths). Round
+  // its edge too runs a last pass, and the fringe has no bands at all.
+  vec2 gDirA = vec2(uStripeDir.x - uStripeDir.y, uStripeDir.x + uStripeDir.y) * 0.70711;
+  vec2 gDirB = vec2(-gDirA.y, gDirA.x);
+  float gIn = smoothstep(0.9, 1.0 + grAa, -greenM);
+  float gSoft = max(0.2, stripePx * 1.9);
+  float layGA = (smoothstep(-1.0, 1.0, sin(dot(wxz, gDirA) * 2.244) / gSoft) * 2.0 - 1.0) * gIn;
+  float layGB = (smoothstep(-1.0, 1.0, sin(dot(wxz, gDirB) * 2.244) / gSoft) * 2.0 - 1.0) * gIn;
   // Stripes are a light effect, not paint: the mower lays the blades over, alternately along and
   // against its line of travel. Blades laid away from the eye show their long glossy side (lighter,
   // smoother); blades laid towards it show tips and the shadow between them (darker, rougher).
   vec2 mowDir = vec2(-uStripeDir.y, uStripeDir.x);
-  float mowLay = stripe * 2.0 - 1.0;
+  // which way, and how firmly, the blades are laid here
+  vec2 mowTilt = mowDir * mix(stripeFair * (1.0 - wFringe), stripeTee, wTee);
+  mowTilt = mix(mowTilt, (gDirA * layGB + gDirB * layGA) * 0.5, wGreen);
   vec2 toCamXZ = cameraPosition.xz - wxz;
-  float mowAway = -mowLay * dot(toCamXZ / max(length(toCamXZ), 1e-3), mowDir);
+  float mowAway = -dot(toCamXZ / max(length(toCamXZ), 1e-3), mowTilt);
 
   // ---- sample the active layers ----
   vec3 tAlb = vec3(0.0);
@@ -224,9 +248,11 @@ const FRAG_MAP = /* glsl */ `
       // mown turf: fairway / fringe / green / tee driven by course biome + season
       vec3 fwAutumn = uFairwayColor * vec3(1.12, 0.95, 0.92);
       vec3 target = mix(uFairwayColor, fwAutumn, uAutumn);
-      vec3 fringeCol = mix(uFairwayColor, uGreenColor, 0.55) * vec3(0.96, 1.04, 0.94);
-      target = mix(target, fringeCol, wFringe * (1.0 - wFair));
-      target = mix(target, uGreenColor, wGreen);
+      // the fringe is cut a little higher than the fairway and the green: a shade deeper than either,
+      // a quiet frame round the putting surface
+      vec3 fringeCol = mix(uFairwayColor, uGreenColor, 0.4) * vec3(0.8, 0.87, 0.82);
+      target = mix(target, fringeCol, wFringe);
+      target = mix(target, uGreenColor * mix(vec3(1.0), vec3(1.1, 1.05, 1.16), 1.0 - uAutumn), wGreen);
       target = mix(target, mix(uFairwayColor, uGreenColor, 0.38), wTee);
       // (seen low along the cut the two lays differ most: from behind the ball a fairway's stripes are
       //  bold bands of light and dark; from high above they are the faint ones they were)
@@ -241,11 +267,12 @@ const FRAG_MAP = /* glsl */ `
       nScale = mix(0.82, 0.42, max(wGreen, wTee));
       nr.b = mix(0.86, 0.66, mowAway * 0.5 + 0.5);
     } else if (i == 1) {
-      vec3 semiCol = mix(uRoughColor, uFairwayColor, 0.72); // the first cut: nearer the fairway's green than the rough's
+      vec3 semiCol = mix(uRoughColor, uFairwayColor, 0.8); // the first cut: nearer the fairway's green than the rough's
       vec3 target = mix(uRoughColor, semiCol, wSemi);
       #ifdef REALISTIC_LIP
         // bunker edges are kept as a trimmed collar: closer to the mown turf than to the wild rough
-        target = mix(uRoughColor, uFairwayColor, 0.75);
+        // (the very green of the first cut it lies in: a shade off, it was a second ring round the sand)
+        target = mix(target, semiCol, vLip.y);
       #endif
       target *= vec3(1.0 + (nMacro - 0.5) * 0.5, 1.0 + (nMacro - 0.5) * 0.24, 1.0);
       // Realistic Summer: a deeper, richer green rough that frames the bright fairway
@@ -333,6 +360,8 @@ const FRAG_MAP = /* glsl */ `
   float cutShade = (1.0 - mown) * exp(-pow(max(fwSd, 0.0) / 0.22, 2.0)) * (1.0 - wSand);
   // ... and the rough in its turn stands over the first cut
   cutShade = max(cutShade, 0.7 * (1.0 - mown) * exp(-pow(semiSd / 0.3, 2.0)) * (1.0 - wSand));
+  // ... as the fringe does, by a few millimetres, over the green (a line a hand wide: only near by)
+  cutShade = max(cutShade, 0.5 * wFringe * exp(-pow(greenM / 0.09, 2.0)) * (1.0 - smoothstep(0.08, 0.3, pxM)));
   tAo *= 1.0 - 0.3 * cutShade;
   // bunker lip contact shadow
   tAo *= 1.0 - 0.35 * (1.0 - wSand) * (1.0 - smoothstep(0.995, 1.06, bN));
@@ -349,7 +378,7 @@ const FRAG_MAP = /* glsl */ `
     vec3 sandBowl = mix(vec3(0.82, 0.79, 0.74), vec3(1.02, 1.0, 0.96), smoothstep(0.2, 0.94, bN));
     tAlb *= mix(vec3(1.0), sandBowl * (0.95 + 0.1 * nMacro + sMacro * 0.12 + sGrain * 0.16), wSand);
     tRough = mix(tRough, clamp(0.88 + sGrain * 0.14, 0.75, 0.98), wSand);
-    float rFade = wSand * (1.0 - smoothstep(0.25, 0.6, pxM / 0.055)) * (1.0 - 0.8 * smoothstep(0.9, 0.99, bN)) * (0.5 + 0.9 * nMid);
+    float rFade = wSand * (1.0 - smoothstep(0.14, 0.36, pxM / 0.055)) * (1.0 - 0.8 * smoothstep(0.9, 0.99, bN)) * (0.5 + 0.9 * nMid);
     if (rFade > 0.004) {
       vec2 rDir = normalize(uStripeDir * 0.8 + mowDir * 0.6);
       float rPhase = fract((dot(wxz, rDir) + (gTex(wxz * 0.11 + 3.0).r - 0.5) * 1.6) / 0.055) * 6.2831853;
@@ -396,10 +425,9 @@ const FRAG_MAP = /* glsl */ `
     // cut face of the sod: dark, damp soil with roots, grading into the shaded underside of the turf
     vec3 lipSoil = vec3(0.058, 0.041, 0.026) * (0.55 + 0.9 * nHi) * (0.8 + 0.4 * nMid);
     diffuseColor.rgb = mix(lipSoil, diffuseColor.rgb * mix(0.55, 1.0, smoothstep(0.5, 1.0, vLip.x)), smoothstep(0.0, 0.6, vLip.x));
-    diffuseColor.a = vLip.y;
   #endif
   float terrNormalFade = 1.0 - smoothstep(45.0, 170.0, camDist) * 0.75;
-  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(tusN.x, 0.0, tusN.y) + vec3(mowDir.x, 0.0, mowDir.y) * (mowLay * 0.09 * lw[0] / wSum) + lipTilt + rakeTilt);
+  vec3 terrNw = normalize(terrN + vec3(tNrm.x, 0.0, tNrm.y) * 0.9 * terrNormalFade + vec3(tusN.x, 0.0, tusN.y) + vec3(mowTilt.x, 0.0, mowTilt.y) * (0.09 * lw[0] / wSum) + lipTilt + rakeTilt);
   float terrRoughness = clamp(tRough, 0.12, 1.0);
   // share of living grass in this pixel (mown turf, rough, fescue): it is lit like foliage, not like a solid
   float terrTurf = (lw[0] + lw[1] + lw[2]) / wSum;
@@ -463,7 +491,7 @@ const LAYER_TILE_M: Record<(typeof TERRAIN_LAYERS)[number], number> = {
 export type TerrainMaterialOptions = {
   /** The hole has sculpted bunker lip geometry: keep the sand line even so it runs under the lips. */
   sculptedLips?: boolean;
-  /** Build the variant drawn on the lip ribbon itself (turf everywhere, soil on the cut face, faded outer edge). */
+  /** Build the variant drawn on the lip ribbon itself (turf everywhere, soil on the cut face, the ground's own cover at its outer edge). */
   lip?: boolean;
 };
 
@@ -472,8 +500,7 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.0 });
   if (options.lip) {
     material.defines = { ...(material.defines ?? {}), REALISTIC_LIP: "" };
-    material.transparent = true;
-    // sits a few millimetres above the terrain where it fades out: never let it z-fight
+    // sits a few millimetres above the terrain at its outer edge: never let it z-fight
     material.polygonOffset = true;
     material.polygonOffsetFactor = -1;
     material.polygonOffsetUnits = -2;
@@ -525,10 +552,10 @@ export function createRealisticTerrainMaterial(ground: RealisticGroundData, biom
       // Scene alpha below 1 asks the post pipeline to spare a pixel its ambient occlusion (as the 3D
       // grass does). The ground seen between standing blades needs the same: the blades around it
       // are read as walls and every gap went black, which drew the tufts' lattice as rows of dots.
-      .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#ifndef REALISTIC_LIP\ngl_FragColor.a = 1.0 - 0.72 * terrUnderGrass;\n#endif")
+      .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a = 1.0 - 0.72 * terrUnderGrass;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(terrNw, 0.0)).xyz);");
   };
-  material.customProgramCacheKey = () => "realistic-terrain-v20" + (options.lip ? "-lip" : "");
+  material.customProgramCacheKey = () => "realistic-terrain-v22" + (options.lip ? "-lip" : "");
   return {
     material,
     dispose() {

@@ -585,19 +585,7 @@ export class CourseField {
       const greenFade = smoothstep(0.99, 0.88, cl.t);
       return cl.dist - Math.max(5.5, (halfFw + edgeWobble) * (0.68 + 0.32 * teeFade * greenFade));
     }
-    const u = this.alongOf(cl.t);
-    const side = (x - cl.alongX) * -cl.tz + (z - cl.alongZ) * cl.tx;
-    let half = shape.half(u, side < 0 ? -1 : 1);
-    if (half > 0 && this.fwExtra) {
-      const e = this.fwExtra[side < 0 ? 0 : 1];
-      const f = Math.max(0, Math.min(1, cl.t)) * (e.length - 1);
-      const i = Math.min(e.length - 2, Math.floor(f));
-      half += e[i] + (e[i + 1] - e[i]) * (f - i);
-    }
-    // (short of the fairway's nose the distance is to its tip, so the first cut rounds the nose)
-    let sd = half > 0 ? cl.dist - half : Math.hypot(cl.dist, Math.max(0, shape.start - u) * this.hole.distanceM);
-    // the walk from the tee to where the fairway begins
-    if (sd > 0 && u < shape.walkEnd && cl.dist < shape.walkHalf) sd = Math.min(sd, 2 + (4 * cl.dist) / shape.walkHalf);
+    let sd = this.openFairwaySd(x, z, cl);
     // collars of longer grass round the sand and the water the fairway passes
     if (sd < SEMI_WIDTH - 0.5) {
       // (a hazard further off than its collar reaches is passed over unmeasured: this is asked of
@@ -613,6 +601,78 @@ export class CourseField {
         const wn = this.waterNormDist(x, z, w);
         if (wn < 1.28) sd = Math.max(sd, Math.min(SEMI_WIDTH - 0.5, 1 + (1.28 - wn) * 9));
       }
+    }
+    return sd;
+  }
+
+  /** `fairwaySd` of a hole with a mown shape, before the collars round its sand and water (`drawn`: for the eye, see drawnFairwaySd). */
+  private openFairwaySd(x: number, z: number, cl: ReturnType<CourseField["closestOnCenterline"]>, drawn = false): number {
+    const shape = this.shape;
+    if (!shape) return cl.dist;
+    const u = this.alongOf(cl.t);
+    const side = (x - cl.alongX) * -cl.tz + (z - cl.alongZ) * cl.tx;
+    const halfOn = (s: -1 | 1): number => {
+      const half = shape.half(u, s);
+      if (half <= 0 || !this.fwExtra) return half;
+      const e = this.fwExtra[s < 0 ? 0 : 1];
+      const f = Math.max(0, Math.min(1, cl.t)) * (e.length - 1);
+      const i = Math.min(e.length - 2, Math.floor(f));
+      return half + e[i] + (e[i + 1] - e[i]) * (f - i);
+    };
+    let half: number;
+    // (behind the green the two edges of the fairway meet on the line of play, each as wide as it is:
+    //  drawn, the one goes over into the other instead of ending in a step)
+    const turn = drawn && cl.dist > 0.01 ? side / cl.dist : side < 0 ? -1 : 1;
+    if (Math.abs(turn) < 0.35) {
+      const k = smoothstep(-0.35, 0.35, turn);
+      half = halfOn(-1) * (1 - k) + halfOn(1) * k;
+    } else half = halfOn(turn < 0 ? -1 : 1);
+    // (short of the fairway's nose the distance is to its tip, so the first cut rounds the nose)
+    let sd = half > 0 ? cl.dist - half : Math.hypot(cl.dist, Math.max(0, shape.start - u) * this.hole.distanceM);
+    // the walk from the tee to where the fairway begins
+    if (drawn) {
+      // (the same walk as an even distance to its edge, rounded off at its end)
+      if (sd > 0) sd = Math.min(sd, SEMI_WIDTH - shape.walkHalf + Math.hypot(cl.dist, Math.max(0, u - shape.walkEnd) * this.hole.distanceM));
+    } else if (sd > 0 && u < shape.walkEnd && cl.dist < shape.walkHalf) sd = Math.min(sd, 2 + (4 * cl.dist) / shape.walkHalf);
+    return sd;
+  }
+
+  /**
+   * The mown edge as the Realistic renderer draws it: the same line as `fairwaySd` (whose sign is what
+   * the ball lies on), but a distance that runs evenly across it. Round a bunker `fairwaySd` leaps from
+   * deep inside the fairway to a metre outside it, and a leap read off a map of the ground can only be
+   * drawn in that map's squares: the collar's edge ran in steps. Here the collar is itself a distance in
+   * metres, and where it meets the fairway's own edge the two run together in a curve a mower can
+   * follow, instead of leaving a thorn of fairway between them.
+   */
+  private drawnFairwaySd(x: number, z: number, cl: ReturnType<CourseField["closestOnCenterline"]>): number {
+    const shape = this.shape;
+    if (!shape) return this.fairwaySd(x, z, cl);
+    let sd = this.openFairwaySd(x, z, cl, true);
+    const most = SEMI_WIDTH - 0.5;
+    const join = (collar: number): void => {
+      const c = Math.min(most, collar);
+      const k = 4.5 * (1 - smoothstep(1.5, 5.5, Math.max(sd, c)));
+      const h = k > 0.01 ? Math.max(0, k - Math.abs(sd - c)) / k : 0;
+      sd = Math.max(sd, c) + h * h * k * 0.25;
+    };
+    for (const b of this.hole.bunkers) {
+      if (beyond(x - b.x, z - b.z, 1.9 * Math.max(b.rx, b.rz) + 14)) continue;
+      const bn = this.bunkerNormDist(x, z, b);
+      join(bn > 0.1 ? Math.hypot(x - b.x, z - b.z) * (1.55 / bn - 1) : most);
+    }
+    for (const w of this.hole.waterHazards) {
+      if (w.kind === "bay") continue;
+      if (beyond(x - w.x, z - w.z, 1.56 * Math.max(w.rx, w.rz) + 14)) continue;
+      const wn = this.waterNormDist(x, z, w);
+      join(wn > 0.1 ? Math.hypot(x - w.x, z - w.z) * (1.28 / wn - 1) : most);
+    }
+    // ... and where a collar runs up against the fringe it is rounded off, not drawn out to a point
+    const near = 1 - smoothstep(3, 6, sd);
+    if (near > 0) {
+      const fringe = (this.greenNormDist(x, z) - 1) * this.hole.greenRadius - 2.3;
+      const h = Math.max(0, 4 - Math.abs(sd - fringe)) / 4;
+      sd += (Math.min(sd, fringe) - h * h - sd) * near;
     }
     return sd;
   }
@@ -895,10 +955,11 @@ export class CourseField {
   /**
    * Continuous surface fields for the Realistic renderer (signed distances instead of the
    * discrete classification of sampleSurface). Purely visual - gameplay never reads this.
+   * `drawn`: the fairway's edge as an even distance, for the maps the ground is drawn from.
    */
-  surfaceMetrics(x: number, z: number, out: GroundMetrics): GroundMetrics {
+  surfaceMetrics(x: number, z: number, out: GroundMetrics, drawn = false): GroundMetrics {
     const cl = this.closestOnCenterline(x, z);
-    out.fairwaySd = this.fairwaySd(x, z, cl);
+    out.fairwaySd = drawn ? this.drawnFairwaySd(x, z, cl) : this.fairwaySd(x, z, cl);
     out.greenNorm = this.greenNormDist(x, z);
     // (9 is "nowhere near"; a hazard more than eleven of its radii away is at least that far off
     //  whichever way its outline wobbles, so it is not measured)
@@ -1319,7 +1380,7 @@ export function buildCourseTerrain(field: CourseField, gimmeDistanceM = 0, visua
       heights,
       gridW: segX + 1,
       gridH: segZ + 1,
-      metrics: (x, z, out) => field.surfaceMetrics(x, z, out),
+      metrics: (x, z, out) => field.surfaceMetrics(x, z, out, true),
       smallestHazard: [...hole.bunkers, ...hole.waterHazards].reduce((r, h) => Math.min(r, h.rx, h.rz), 40),
       waterLevel: field.waterLevel,
       hasWater: (hole.coastal || hole.waterHazards.length > 0 || field.layout.terrain === "coastal-left" || field.layout.terrain === "coastal-right" || field.layout.terrain === "island-atoll"),

@@ -17,16 +17,22 @@ export type BunkerLipSource = { x: number; z: number; rx: number; rz: number };
 const SAND_NORM = 0.985;
 /** The sod is cut this far inside the sand line (metres), so the sand always runs in under the lip. */
 const LIP_INSET = 0.1;
-/** Cross-section, from the foot of the soil face to where the lip dissolves into the turf (metres from the edge). */
+/**
+ * Cross-section, from the foot of the soil face to where the lip goes down into the turf (metres from
+ * the edge). `own`: how far the sod has its own trimmed green; at 0 it has taken on that of the ground
+ * around it. (It used to be faded out there. But the ground under it is sand almost to the crown, and
+ * to an eye low across the bunker that sand showed through the faded edge as a pale thread.)
+ */
 const RINGS = [
-  { d: 0.018, grass: 0, alpha: 1 }, // foot of the soil face, buried in the sand
-  { d: -0.022, grass: 0, alpha: 1 }, // top of the soil face: undercut, leans out over the sand
-  { d: -0.034, grass: 0.55, alpha: 1 }, // underside of the sod nose
-  { d: -0.012, grass: 1, alpha: 1 }, // nose
-  { d: 0.06, grass: 1, alpha: 1 }, // crown
-  { d: 0.24, grass: 1, alpha: 1 },
-  { d: 0.5, grass: 1, alpha: 1 },
-  { d: 0.82, grass: 1, alpha: 0 }, // flush with the terrain, faded out
+  { d: 0.018, grass: 0, own: 1 }, // foot of the soil face, buried in the sand
+  { d: -0.022, grass: 0, own: 1 }, // top of the soil face: undercut, leans out over the sand
+  { d: -0.034, grass: 0.55, own: 1 }, // underside of the sod nose
+  { d: -0.012, grass: 1, own: 1 }, // nose
+  { d: 0.06, grass: 1, own: 1 }, // crown
+  { d: 0.24, grass: 1, own: 1 },
+  { d: 0.5, grass: 1, own: 0.6 },
+  { d: 0.72, grass: 1, own: 0.1 },
+  { d: 0.82, grass: 1, own: 0 }, // a finger's breadth under the turf: no edge to see
 ] as const;
 
 export type BunkerLipHandle = { mesh: THREE.Mesh; dispose(): void };
@@ -107,12 +113,18 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
       const top = Math.max(hEdge, hCrown) + lipH;
       const crownLift = top - hCrown;
       // a second bunker close by: the turf between them is narrow, so the lip has to die out sooner
+      // (sand is met again only where the distance turns back down. On a bunker some metres across the
+      //  first decimetres outside the cut are still under 1.0 of its own outline: taken for a second
+      //  bunker, they pressed every lip together to a wall a hand wide, with the sand line bare outside it)
       let room = 0.82;
+      let last = norm(ex[i], ez[i]);
       for (let d = 0.12; d < 0.82; d += 0.07) {
-        if (norm(ex[i] + nx * d, ez[i] + nz * d) < 1.0) {
+        const at = norm(ex[i] + nx * d, ez[i] + nz * d);
+        if (at < 1.0 && at < last) {
           room = Math.max(0.07, d - 0.06);
           break;
         }
+        last = at;
       }
       const squeeze = Math.min(1, (room - 0.06) / (0.82 - 0.06));
       for (let r = 0; r < RINGS.length; r++) {
@@ -128,10 +140,10 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
         else {
           const t = Math.min(1, Math.max(0, (ring.d - 0.06) / (0.82 - 0.06)));
           const ease = 1 - t * t * (3 - 2 * t);
-          y = ground.heightAt(x, z) + crownLift * ease + 0.008;
+          y = ground.heightAt(x, z) + crownLift * ease + (r === RINGS.length - 1 ? -0.014 : 0.008);
         }
         pos.push(x, y, z);
-        lip.push(ring.grass, ring.alpha);
+        lip.push(ring.grass, ring.own);
         lift.push(Math.max(0, y - ground.heightAt(x, z) - 0.004));
       }
     }
@@ -165,6 +177,24 @@ export function buildRealisticBunkerLips(bunkers: ReadonlyArray<BunkerLipSource>
     }
     geometry.setIndex(idx);
     geometry.computeVertexNormals();
+  }
+  // towards its outer edge the sod is lit as the ground it goes down into: lit by its own last few
+  // centimetres of slope it ended in a faint line all round the bunker
+  const lit = geometry.getAttribute("normal") as THREE.BufferAttribute;
+  const E = 0.7;
+  for (let i = 0; i < lit.count; i++) {
+    const own = lip[i * 2 + 1];
+    if (own >= 1) continue;
+    const x = pos[i * 3];
+    const z = pos[i * 3 + 2];
+    const gx = (ground.heightAt(x - E, z) - ground.heightAt(x + E, z)) / (2 * E);
+    const gz = (ground.heightAt(x, z - E) - ground.heightAt(x, z + E)) / (2 * E);
+    const gl = Math.hypot(gx, 1, gz);
+    const nx = lit.getX(i) * own + (gx / gl) * (1 - own);
+    const ny = lit.getY(i) * own + (1 / gl) * (1 - own);
+    const nz = lit.getZ(i) * own + (gz / gl) * (1 - own);
+    const l = Math.hypot(nx, ny, nz) || 1;
+    lit.setXYZ(i, nx / l, ny / l, nz / l);
   }
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "realistic-bunker-lips";

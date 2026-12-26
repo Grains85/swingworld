@@ -34,7 +34,7 @@ export type RealisticGroundData = {
   /** 1 = autumn (leaf litter, yellowed blades), 0 = summer */
   autumn: number;
   stripeDir: THREE.Vector2;
-  /** CPU height lookup (bilinear on the same grid the mesh uses). */
+  /** CPU height lookup: the very triangles the mesh is drawn with. */
   heightAt(x: number, z: number): number;
   metricsAt(x: number, z: number, out: GroundMetrics): GroundMetrics;
   /** Rasterise tree canopies into the forest-cover channel (leaf litter under trees). */
@@ -196,7 +196,9 @@ export function buildGroundData(o: GroundDataOptions): RealisticGroundData {
     const h10 = o.heights[iz * gridW + ix + 1];
     const h01 = o.heights[(iz + 1) * gridW + ix];
     const h11 = o.heights[(iz + 1) * gridW + ix + 1];
-    return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+    // (a cell of the mesh is two triangles, not a curved patch: across a bunker's rim the two differ by
+    //  some centimetres, enough for the ground to show through what is laid on it)
+    return tx + tz <= 1 ? h00 + (h10 - h00) * tx + (h01 - h00) * tz : h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
   };
 
   return {
