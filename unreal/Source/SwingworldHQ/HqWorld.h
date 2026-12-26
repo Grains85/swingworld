@@ -58,11 +58,12 @@ private:
 	void BuildGround();
 	void BuildPlants();
 	void BuildMarkers();
+	void BuildCourseProps();
 	void PlaceGrass(const FVector& Round);
 	void ShowFrame(float DeltaSeconds);
 	void ForwardKeys();
 
-	UStaticMeshComponent* AddShape(const TCHAR* Mesh, const TCHAR* Material, const FVector& At, const FVector& Scale);
+	UStaticMeshComponent* AddShape(const TCHAR* Mesh, const TCHAR* Material, const FVector& At, const FVector& Scale, const FRotator& Rot = FRotator::ZeroRotator);
 	UHierarchicalInstancedStaticMeshComponent* AddPlants(UStaticMesh* Mesh, float CullStartM, float CullEndM);
 	UTexture2D* SurfaceTexture(const TArray<uint8>& Rgba, int32 Res);
 

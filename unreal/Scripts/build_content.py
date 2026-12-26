@@ -438,34 +438,120 @@ def course_details(tex):
     number(pole, 0.6, P.MP_SPECULAR, 100)
     done(pole)
 
-    # Brushed championship gold/ivory tee marker
+    # Brushed championship gold tee marker
     marker = material("M_TeeMarker")
-    plug(node(marker, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.86, 0.72, 0.34, 1.0)), P.MP_BASE_COLOR)
-    number(marker, 0.35, P.MP_METALLIC, 0)
-    number(marker, 0.24, P.MP_ROUGHNESS, 60)
-    number(marker, 0.7, P.MP_SPECULAR, 120)
+    plug(node(marker, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.84, 0.64, 0.20, 1.0)), P.MP_BASE_COLOR)
+    number(marker, 0.72, P.MP_METALLIC, 0)
+    number(marker, 0.22, P.MP_ROUGHNESS, 60)
+    number(marker, 0.80, P.MP_SPECULAR, 120)
     done(marker)
 
-    # Natural Nordic mossy granite boulder material (world-aligned triplanar-ish detail + mossy top)
-    rock = material("M_Rock")
-    wp = node(rock, unreal.MaterialExpressionWorldPosition, -1100, -200)
-    wn = node(rock, unreal.MaterialExpressionVertexNormalWS, -1100, -80)
-    fo_tex = node(rock, unreal.MaterialExpressionTextureObject, -1100, 60, texture=tex["T_forest_albedo"])
+    # Brushed antique bronze / dark metal hardware (collars, plaque trim, rake heads)
+    bronze = material("M_Bronze")
+    plug(node(bronze, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.22, 0.17, 0.11, 1.0)), P.MP_BASE_COLOR)
+    number(bronze, 0.78, P.MP_METALLIC, 0)
+    number(bronze, 0.32, P.MP_ROUGHNESS, 60)
+    number(bronze, 0.70, P.MP_SPECULAR, 120)
+    done(bronze)
+
+    # Warm Nordic larch/cedar timber (bench slats, bridge deck, rake handles, tee peg)
+    timber = material("M_Timber")
+    t_wp = node(timber, unreal.MaterialExpressionWorldPosition, -1100, -160)
+    t_alb = node(timber, unreal.MaterialExpressionTextureObject, -1100, -20, texture=tex["T_oak_0_A"])
+    t_alb.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    t_col = code(timber, """
+float2 uv = float2((Wp.x + Wp.y) / 95.0, Wp.z / 70.0);
+float3 bark = Texture2DSample(Alb, AlbSampler, uv).rgb;
+float lum = clamp(dot(bark, float3(0.33, 0.34, 0.33)) * 2.4, 0.45, 1.35);
+return float3(0.28, 0.17, 0.085) * lum;
+""", {"Wp": (t_wp, ""), "Alb": (t_alb, "")}, 3, -120)
+    plug(t_col, P.MP_BASE_COLOR)
+    number(timber, 0.74, P.MP_ROUGHNESS, 60)
+    number(timber, 0.32, P.MP_SPECULAR, 120)
+    done(timber)
+
+    # Oiled dark walnut / weathered pine timber (posts, bridge rails, bench frame, fence, tee edging)
+    dtimber = material("M_DarkTimber")
+    dt_wp = node(dtimber, unreal.MaterialExpressionWorldPosition, -1100, -160)
+    dt_alb = node(dtimber, unreal.MaterialExpressionTextureObject, -1100, -20, texture=tex["T_oak_0_A"])
+    dt_alb.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    dt_col = code(dtimber, """
+float2 uv = float2((Wp.x + Wp.y) / 110.0, Wp.z / 80.0);
+float3 bark = Texture2DSample(Alb, AlbSampler, uv).rgb;
+float lum = clamp(dot(bark, float3(0.33, 0.34, 0.33)) * 2.2, 0.40, 1.28);
+return float3(0.085, 0.056, 0.036) * lum;
+""", {"Wp": (dt_wp, ""), "Alb": (dt_alb, "")}, 3, -120)
+    plug(dt_col, P.MP_BASE_COLOR)
+    number(dtimber, 0.78, P.MP_ROUGHNESS, 60)
+    number(dtimber, 0.28, P.MP_SPECULAR, 120)
+    done(dtimber)
+
+    # Championship forest-green lacquered tee sign plaque
+    plaque = material("M_Plaque")
+    plug(node(plaque, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.022, 0.095, 0.042, 1.0)), P.MP_BASE_COLOR)
+    number(plaque, 0.30, P.MP_ROUGHNESS, 40)
+    number(plaque, 0.62, P.MP_SPECULAR, 100)
+    done(plaque)
+
+    # Tournament red & yellow enamel paints (hazard stakes, 100m/150m yardage stakes)
+    redp = material("M_RedPaint")
+    plug(node(redp, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.76, 0.035, 0.024, 1.0)), P.MP_BASE_COLOR)
+    number(redp, 0.28, P.MP_ROUGHNESS, 40)
+    number(redp, 0.60, P.MP_SPECULAR, 100)
+    done(redp)
+
+    yel = material("M_YellowPaint")
+    plug(node(yel, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.88, 0.66, 0.03, 1.0)), P.MP_BASE_COLOR)
+    number(yel, 0.28, P.MP_ROUGHNESS, 40)
+    number(yel, 0.60, P.MP_SPECULAR, 100)
+    done(yel)
+
+    # Weathered Nordic charcoal-slate roof for halfway shelter
+    slate = material("M_SlateRoof")
+    plug(node(slate, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.068, 0.075, 0.084, 1.0)), P.MP_BASE_COLOR)
+    number(slate, 0.72, P.MP_ROUGHNESS, 40)
+    number(slate, 0.36, P.MP_SPECULAR, 100)
+    done(slate)
+
+    # Craggy Nordic mossy granite rock material (multi-scale triplanar mineral grain + micro-normal + moss/lichen)
+    rock = material("M_Rock", tangent_space_normal=False)
+    wp = node(rock, unreal.MaterialExpressionWorldPosition, -1100, -240)
+    wn = node(rock, unreal.MaterialExpressionVertexNormalWS, -1100, -120)
+    fo_tex = node(rock, unreal.MaterialExpressionTextureObject, -1100, 20, texture=tex["T_forest_albedo"])
     fo_tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
-    sand_n = node(rock, unreal.MaterialExpressionTextureObject, -1100, 180, texture=tex["T_sand_nr"])
+    sand_n = node(rock, unreal.MaterialExpressionTextureObject, -1100, 160, texture=tex["T_sand_nr"])
     sand_n.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     rock_col = code(rock, """
-float2 uv = (Wp.xy + Wp.z * 0.65) / 140.0;
-float3 detail = Texture2DSample(Det, DetSampler, uv).rgb;
-float lum = dot(detail, float3(0.33, 0.34, 0.33));
-float3 granite = float3(0.24, 0.23, 0.21) * lerp(0.65, 1.38, lum);
-float moss = smoothstep(0.55, 0.88, Wn.z + (lum - 0.3) * 0.45);
-float3 mossCol = float3(0.09, 0.13, 0.045) * lerp(0.75, 1.25, lum);
-return lerp(granite, mossCol, moss * 0.58);
-""", {"Wp": (wp, ""), "Wn": (wn, ""), "Det": (fo_tex, "")}, 3, -150)
+float2 uvA = (Wp.xy + Wp.z * 0.72) / 115.0;
+float2 uvB = (Wp.yz * 1.15 - Wp.x * 0.55) / 42.0;
+float3 detA = Texture2DSample(Det, DetSampler, uvA).rgb;
+float3 detB = Texture2DSample(Det, DetSampler, uvB).rgb;
+float lumA = dot(detA, float3(0.33, 0.34, 0.33));
+float lumB = dot(detB, float3(0.33, 0.34, 0.33));
+// Nordic granite mineral variation (charcoal-grey + warm feldspar flecks)
+float3 baseRock = lerp(float3(0.11, 0.11, 0.115), float3(0.28, 0.25, 0.22), clamp(lumA * 1.6, 0.0, 1.0));
+baseRock *= lerp(0.72, 1.32, clamp(lumB * 1.5, 0.0, 1.0));
+// subtle crevice darkening on steeper/underhang faces
+baseRock *= lerp(0.58, 1.06, saturate(Wn.z * 0.65 + 0.45));
+// olive-emerald moss & pale sage lichen on upward-facing granite ledges
+float mossMask = smoothstep(0.52, 0.84, Wn.z + (lumA - 0.32) * 0.55);
+float3 mossCol = float3(0.065, 0.105, 0.032) * lerp(0.75, 1.30, lumB);
+float lichenMask = smoothstep(0.68, 0.90, Wn.z + (lumB - 0.28) * 0.65) * (1.0 - mossMask * 0.5);
+float3 lichenCol = float3(0.22, 0.24, 0.18);
+float3 col = lerp(baseRock, mossCol, mossMask * 0.68);
+col = lerp(col, lichenCol, lichenMask * 0.28);
+return col;
+""", {"Wp": (wp, ""), "Wn": (wn, ""), "Det": (fo_tex, "")}, 3, -180)
+    rock_n = code(rock, """
+float2 uvN = (Wp.xy + Wp.z * 0.65) / 55.0;
+float3 sn = Texture2DSample(SandN, SandNSampler, uvN).rgb;
+float2 t = (sn.xy * 2.0 - 1.0) * 0.55;
+return normalize(Wn + float3(t.x, t.y, (t.x - t.y) * 0.35));
+""", {"Wp": (wp, ""), "Wn": (wn, ""), "SandN": (sand_n, "")}, 3, 60)
     plug(rock_col, P.MP_BASE_COLOR)
-    number(rock, 0.86, P.MP_ROUGHNESS, 80)
-    number(rock, 0.35, P.MP_SPECULAR, 140)
+    plug(rock_n, P.MP_NORMAL)
+    number(rock, 0.88, P.MP_ROUGHNESS, 180)
+    number(rock, 0.32, P.MP_SPECULAR, 240)
     done(rock)
 
 
@@ -521,7 +607,7 @@ def meshes(tex, parents):
 
 def main():
     if os.environ.get("HQ_REBUILD_ALL") == "1":
-        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole"):
+        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
                 assets.delete_asset("%s/%s" % (SW, name))
         for folder in ("Meshes", "Raw", "Textures"):

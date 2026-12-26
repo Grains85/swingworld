@@ -308,7 +308,7 @@ void AHqWorld::FetchHole(const FString& Key)
 // The hole
 // ---------------------------------------------------------------------------
 
-UStaticMeshComponent* AHqWorld::AddShape(const TCHAR* Mesh, const TCHAR* Material, const FVector& At, const FVector& Scale)
+UStaticMeshComponent* AHqWorld::AddShape(const TCHAR* Mesh, const TCHAR* Material, const FVector& At, const FVector& Scale, const FRotator& Rot)
 {
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 	C->SetupAttachment(RootComponent);
@@ -316,7 +316,7 @@ UStaticMeshComponent* AHqWorld::AddShape(const TCHAR* Mesh, const TCHAR* Materia
 	C->SetStaticMesh(Asset<UStaticMesh>(FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), Mesh, Mesh)));
 	if (UMaterialInterface* M = Asset<UMaterialInterface>(FString::Printf(TEXT("/Game/SW/%s.%s"), Material, Material))) C->SetMaterial(0, M);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	C->SetWorldLocation(At);
+	C->SetWorldLocationAndRotation(At, Rot);
 	C->SetWorldScale3D(Scale);
 	C->RegisterComponent();
 	return C;
@@ -364,6 +364,7 @@ void AHqWorld::BuildHole()
 	BuildGround();
 	BuildPlants();
 	BuildMarkers();
+	BuildCourseProps();
 	PlaceGrass(Hq::ToUnreal(Hole.Tee));
 	bShown = true;
 	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) { ShotDue = FPlatformTime::Seconds() + 6.0; ShotFrames = 0; }
@@ -559,20 +560,20 @@ void AHqWorld::BuildMarkers()
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
 	PinTop = Pin + FVector(0, 0, 255);
 
-	// sculpted championship tee markers framing the front of the tee box (visible from tee view)
+	// sleek championship tee markers framing the front of the tee box (realistic ~11cm gold sphere on bronze collar)
 	const float C = FMath::Cos(Hole.TeeHeading);
 	const float S = FMath::Sin(Hole.TeeHeading);
-	for (const float Side : { -2.25f, 2.25f })
+	for (const float Side : { -2.05f, 2.05f })
 	{
-		const float X = Hole.Tee.X + C * Side + S * 3.1f;
-		const float Z = Hole.Tee.Z + S * Side - C * 3.1f;
+		const float X = Hole.Tee.X + C * Side + S * 3.55f;
+		const float Z = Hole.Tee.Z + S * Side - C * 3.55f;
 		const float Y = Hole.HeightAt(X, Z);
-		// dark granite base plinth + brushed-gold championship dome
-		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(X, Y + 0.035, Z), FVector(0.24, 0.24, 0.07)));
-		HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Hq::ToUnreal(X, Y + 0.10, Z), FVector(0.17, 0.17, 0.13)));
+		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Bronze"), Hq::ToUnreal(X, Y + 0.012, Z), FVector(0.095, 0.095, 0.024)));
+		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Bronze"), Hq::ToUnreal(X, Y + 0.040, Z), FVector(0.022, 0.022, 0.045)));
+		HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Hq::ToUnreal(X, Y + 0.088, Z), FVector(0.112, 0.112, 0.108)));
 	}
 
-	// procedural Nordic granite boulders along pond shorelines and framing the tee rough
+	// Craggy, multi-faceted Nordic granite rock formations (flat fracture planes + sharp ridges + faceted normals)
 	UProceduralMeshComponent* Rocks = NewObject<UProceduralMeshComponent>(this);
 	Rocks->SetupAttachment(RootComponent);
 	Rocks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -583,13 +584,32 @@ void AHqWorld::BuildMarkers()
 	TArray<FVector> RVerts, RNorms;
 	TArray<FVector2D> RUvs;
 	TArray<int32> RTris;
-	auto AddBoulder = [&](const FVector& Center, float Rx, float Ry, float Rz, int32 Seed)
+	auto AddCraggyRock = [&](const FVector& Center, float Rx, float Ry, float Rz, int32 Seed)
 	{
-		constexpr int32 Rings = 7;
-		constexpr int32 Segs = 10;
-		const int32 Base = RVerts.Num();
-		const float PhaseA = (Seed % 97) * 0.37f;
-		const float PhaseB = (Seed % 53) * 0.61f;
+		FRandomStream Rnd(Seed * 7919 + 131);
+		constexpr int32 Rings = 9;
+		constexpr int32 Segs = 12;
+		const float PhaseA = Rnd.FRandRange(0.f, 100.f);
+		const float PhaseB = Rnd.FRandRange(0.f, 100.f);
+		const float Yaw = Rnd.FRandRange(0.f, UE_TWO_PI);
+		const float Cy = FMath::Cos(Yaw);
+		const float Sy = FMath::Sin(Yaw);
+
+		// 6 random fracture cleavage planes that slice angular facets into the granite
+		FVector Planes[6];
+		float PlaneD[6];
+		for (int32 P = 0; P < 6; P++)
+		{
+			const float Th = Rnd.FRandRange(0.f, UE_TWO_PI);
+			const float El = Rnd.FRandRange(-0.15f, 0.88f);
+			Planes[P] = FVector(FMath::Cos(Th) * FMath::Cos(El), FMath::Sin(Th) * FMath::Cos(El), FMath::Sin(El)).GetSafeNormal();
+			PlaneD[P] = Rnd.FRandRange(0.58f, 0.86f);
+		}
+
+		TArray<FVector> Grid;
+		TArray<FVector2D> GridUv;
+		Grid.Reserve((Rings + 1) * (Segs + 1));
+		GridUv.Reserve((Rings + 1) * (Segs + 1));
 		for (int32 R = 0; R <= Rings; R++)
 		{
 			const float Phi = UE_PI * (float)R / (float)Rings;
@@ -598,30 +618,63 @@ void AHqWorld::BuildMarkers()
 			for (int32 Sg = 0; Sg <= Segs; Sg++)
 			{
 				const float Th = UE_TWO_PI * (float)Sg / (float)Segs;
-				FVector Dir(Sp * FMath::Cos(Th), Sp * FMath::Sin(Th), Cp);
-				// angular rock crags & flat-ish top
-				const float Crag = 1.0f
-				    + 0.22f * FMath::Sin(Dir.X * 3.4f + PhaseA) * FMath::Cos(Dir.Y * 3.1f - PhaseB)
-				    + 0.14f * FMath::Cos(Dir.Z * 4.5f + Dir.X * 2.7f + PhaseB);
-				FVector Local(Dir.X * Rx * Crag, Dir.Y * Ry * Crag, Dir.Z * Rz * Crag * (Dir.Z > 0 ? 0.85f : 0.65f));
-				RVerts.Add(Center + Local);
-				RNorms.Add(Dir.GetSafeNormal());
-				RUvs.Add(FVector2D((float)Sg / Segs, (float)R / Rings));
+				FVector D(Sp * FMath::Cos(Th), Sp * FMath::Sin(Th), Cp);
+				// sharp ridged granite crags (1 - |sin|)
+				const float Ridge1 = 1.0f - FMath::Abs(FMath::Sin(D.X * 2.9f + D.Y * 2.1f + PhaseA));
+				const float Ridge2 = 1.0f - FMath::Abs(FMath::Cos(D.Z * 3.7f - D.X * 2.4f + PhaseB));
+				float Rad = 0.78f + 0.28f * Ridge1 + 0.16f * Ridge2;
+				FVector Unit = D * Rad;
+				// slice flat fracture planes so rock has genuine angular granite faces
+				for (int32 P = 0; P < 6; P++)
+				{
+					const float Over = FVector::DotProduct(Unit, Planes[P]) - PlaneD[P];
+					if (Over > 0.f) Unit -= Planes[P] * (Over * 0.92f);
+				}
+				// flatten underside slightly so it anchors naturally into the slope
+				if (Unit.Z < -0.25f) Unit.Z = -0.25f + (Unit.Z + 0.25f) * 0.45f;
+				FVector Scaled(Unit.X * Rx, Unit.Y * Ry, Unit.Z * Rz);
+				FVector Rotated(Scaled.X * Cy - Scaled.Y * Sy, Scaled.X * Sy + Scaled.Y * Cy, Scaled.Z);
+				Grid.Add(Center + Rotated);
+				GridUv.Add(FVector2D((float)Sg / Segs, (float)R / Rings));
 			}
 		}
+
+		// Emit per-triangle vertices with crisp faceted granite normals
+		auto EmitTri = [&](int32 I0, int32 I1, int32 I2)
+		{
+			const FVector& A = Grid[I0];
+			const FVector& B = Grid[I1];
+			const FVector& Vc = Grid[I2];
+			FVector Face = FVector::CrossProduct(Vc - A, B - A);
+			const FVector Centroid = (A + B + Vc) * (1.0 / 3.0) - Center;
+			int32 J1 = I1, J2 = I2;
+			if (FVector::DotProduct(Face, Centroid) < 0.0)
+			{
+				Swap(J1, J2);
+				Face = -Face;
+			}
+			const FVector N = Face.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+			const int32 VBase = RVerts.Num();
+			RVerts.Add(Grid[I0]); RVerts.Add(Grid[J1]); RVerts.Add(Grid[J2]);
+			RNorms.Add(N);        RNorms.Add(N);        RNorms.Add(N);
+			RUvs.Add(GridUv[I0]); RUvs.Add(GridUv[J1]); RUvs.Add(GridUv[J2]);
+			RTris.Append({ VBase, VBase + 1, VBase + 2 });
+		};
+
 		for (int32 R = 0; R < Rings; R++)
 		{
 			for (int32 Sg = 0; Sg < Segs; Sg++)
 			{
-				const int32 A = Base + R * (Segs + 1) + Sg;
+				const int32 A = R * (Segs + 1) + Sg;
 				const int32 B = A + Segs + 1;
-				RTris.Append({ A, A + 1, B, A + 1, B + 1, B });
+				if (R > 0) EmitTri(A, A + 1, B);
+				if (R < Rings - 1) EmitTri(A + 1, B + 1, B);
 			}
 		}
 	};
 
 	FRandomStream RockDice(Hole.Number * 431 + 19);
-	// 1) Natural boulders along water shorelines
+	// 1) Craggy granite outcrops along water shorelines
 	if (Hole.SurfaceRes > 0)
 	{
 		int32 ShoreCount = 0;
@@ -630,62 +683,450 @@ void AHqWorld::BuildMarkers()
 			const float U = RockDice.FRandRange(0.05f, 0.95f);
 			const float V = RockDice.FRandRange(0.05f, 0.95f);
 			const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
-			const float WaterD = Hole.SurfaceB[I + 1] / 100.f; // ~1.0 at shoreline
+			const float WaterD = Hole.SurfaceB[I + 1] / 100.f;
 			const float Fairway = (Hole.SurfaceA[I] - 128) / 10.f;
 			const float Tee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
 			if (WaterD < 0.96f || WaterD > 1.16f || Fairway < 2.5f || Tee < 3.0f) continue;
 			const float X = Hole.MinX + U * Hole.Width;
 			const float Z = Hole.MinZ + V * Hole.Depth;
 			const float Y = Hole.HeightAt(X, Z);
-			const float Rx = RockDice.FRandRange(55.f, 145.f);
-			const float Ry = RockDice.FRandRange(50.f, 130.f);
-			const float Rz = RockDice.FRandRange(35.f, 85.f);
-			AddBoulder(Hq::ToUnreal(X, Y - 0.12, Z), Rx, Ry, Rz, Attempt + 1);
-			// occasional companion rock
-			if (RockDice.FRand() < 0.55f)
+			const float Rx = RockDice.FRandRange(65.f, 155.f);
+			const float Ry = RockDice.FRandRange(55.f, 135.f);
+			const float Rz = RockDice.FRandRange(42.f, 95.f);
+			AddCraggyRock(Hq::ToUnreal(X, Y - 0.14, Z), Rx, Ry, Rz, Attempt + 1);
+			if (RockDice.FRand() < 0.65f)
 			{
 				const float Ang = RockDice.FRand() * UE_TWO_PI;
-				const float Ox = X + FMath::Cos(Ang) * 1.1f;
-				const float Oz = Z + FMath::Sin(Ang) * 1.1f;
-				AddBoulder(Hq::ToUnreal(Ox, Hole.HeightAt(Ox, Oz) - 0.1, Oz), Rx * 0.6f, Ry * 0.65f, Rz * 0.58f, Attempt + 99);
+				const float Ox = X + FMath::Cos(Ang) * 1.15f;
+				const float Oz = Z + FMath::Sin(Ang) * 1.15f;
+				AddCraggyRock(Hq::ToUnreal(Ox, Hole.HeightAt(Ox, Oz) - 0.10, Oz), Rx * 0.58f, Ry * 0.62f, Rz * 0.55f, Attempt + 99);
 			}
 			ShoreCount++;
 		}
 	}
-	// 2) Accent boulder clusters framing the tee rough flanks (well off the line of play)
+	// 2) Multi-rock Nordic granite outcrop clusters framing the tee rough flanks (well off the line of play)
 	for (const float Side : { -6.8f, 7.2f })
 	{
-		const float Fwd = Side < 0 ? 9.5f : 11.0f;
+		const float Fwd = Side < 0 ? 9.8f : 11.4f;
 		const float X = Hole.Tee.X + C * Side + S * Fwd;
 		const float Z = Hole.Tee.Z + S * Side - C * Fwd;
 		const float Y = Hole.HeightAt(X, Z);
-		AddBoulder(Hq::ToUnreal(X, Y - 0.08, Z), 85.f, 70.f, 48.f, Side < 0 ? 17 : 41);
-		AddBoulder(Hq::ToUnreal(X + C * (Side > 0 ? 0.9f : -0.9f), Hole.HeightAt(X, Z) - 0.1, Z + S * 0.6f), 55.f, 48.f, 34.f, Side < 0 ? 23 : 59);
+		const int32 BaseSeed = Side < 0 ? 17 : 41;
+		// main angular granite boulder
+		AddCraggyRock(Hq::ToUnreal(X, Y - 0.08, Z), 95.f, 78.f, 56.f, BaseSeed);
+		// companion leaning slab
+		const float X2 = X + C * (Side > 0 ? 0.95f : -0.95f) + S * 0.45f;
+		const float Z2 = Z + S * (Side > 0 ? 0.95f : -0.95f) - C * 0.45f;
+		AddCraggyRock(Hq::ToUnreal(X2, Hole.HeightAt(X2, Z2) - 0.09, Z2), 62.f, 52.f, 38.f, BaseSeed + 13);
+		// two smaller satellite stones
+		const float X3 = X - C * (Side > 0 ? 0.75f : -0.75f) - S * 0.55f;
+		const float Z3 = Z - S * (Side > 0 ? 0.75f : -0.75f) + C * 0.55f;
+		AddCraggyRock(Hq::ToUnreal(X3, Hole.HeightAt(X3, Z3) - 0.05, Z3), 38.f, 32.f, 24.f, BaseSeed + 29);
+		const float X4 = X + C * (Side > 0 ? 0.35f : -0.35f) + S * 1.10f;
+		const float Z4 = Z + S * (Side > 0 ? 0.35f : -0.35f) - C * 1.10f;
+		AddCraggyRock(Hq::ToUnreal(X4, Hole.HeightAt(X4, Z4) - 0.04, Z4), 30.f, 26.f, 18.f, BaseSeed + 47);
 	}
 	if (RVerts.Num() > 0)
 	{
-		// ensure outward front-face winding & outward normals (matches Unreal left-handed front face)
-		TArray<FVector> OutN;
-		OutN.Init(FVector::ZeroVector, RVerts.Num());
-		for (int32 K = 0; K < RTris.Num(); K += 3)
-		{
-			FVector Face = FVector::CrossProduct(RVerts[RTris[K + 2]] - RVerts[RTris[K]], RVerts[RTris[K + 1]] - RVerts[RTris[K]]);
-			const FVector AvgDir = RNorms[RTris[K]] + RNorms[RTris[K + 1]] + RNorms[RTris[K + 2]];
-			if (FVector::DotProduct(Face, AvgDir) < 0.0)
-			{
-				RTris.Swap(K + 1, K + 2);
-				Face = -Face;
-			}
-			OutN[RTris[K]] += Face;
-			OutN[RTris[K + 1]] += Face;
-			OutN[RTris[K + 2]] += Face;
-		}
-		for (int32 I = 0; I < OutN.Num(); I++) RNorms[I] = OutN[I].GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
 		const TArray<FVector2D> EmptyUv;
 		const TArray<FLinearColor> EmptyCol;
 		const TArray<FProcMeshTangent> EmptyTan;
 		Rocks->CreateMeshSection_LinearColor(0, RVerts, RTris, RNorms, RUvs, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
 		if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Rocks->SetMaterial(0, RM);
+	}
+}
+
+void AHqWorld::BuildCourseProps()
+{
+	const float C = FMath::Cos(Hole.TeeHeading);
+	const float S = FMath::Sin(Hole.TeeHeading);
+	const float TeeYawDeg = FMath::RadiansToDegrees(Hole.TeeHeading);
+
+	// Helper to place a rotated box in game-local frame around an origin (game metres -> Unreal cm)
+	auto PlaceLocalBox = [&](const FVector& OriginU, float BaseYawDeg, const FVector& LocalOffsetCm, const FVector& SizeCm, const TCHAR* Mat, float ExtraPitch = 0.f, float ExtraRoll = 0.f)
+	{
+		const FRotator FrameRot(0.f, BaseYawDeg, 0.f);
+		const FVector WorldPos = OriginU + FrameRot.RotateVector(LocalOffsetCm);
+		const FRotator WorldRot = (FQuat(FrameRot) * FQuat(FRotator(ExtraPitch, 0.f, ExtraRoll))).Rotator();
+		HoleParts.Add(AddShape(TEXT("Cube"), Mat, WorldPos, SizeCm / 100.0, WorldRot));
+	};
+
+	auto SampleSurface = [&](float X, float Z, float& OutFairway, float& OutGreen, float& OutBunker, float& OutTee, float& OutWater) -> bool
+	{
+		if (Hole.SurfaceRes <= 0) return false;
+		const float U = (X - Hole.MinX) / Hole.Width;
+		const float V = (Z - Hole.MinZ) / Hole.Depth;
+		if (U <= 0.01f || V <= 0.01f || U >= 0.99f || V >= 0.99f) return false;
+		const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
+		OutFairway = (Hole.SurfaceA[I] - 128) / 10.f;
+		OutGreen = Hole.SurfaceA[I + 1] / 100.f;
+		OutBunker = Hole.SurfaceA[I + 2] / 100.f;
+		OutTee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
+		OutWater = Hole.SurfaceB[I + 1] / 100.f;
+		return true;
+	};
+
+	// =========================================================================
+	// 1. TEE BOX FURNITURE (Iteration 6): Hole-info sign, Nordic slatted bench, sleeper edging
+	// =========================================================================
+	// 1a) Classic wooden/bronze hole-info tee sign (left flank of tee, angled slightly toward player)
+	{
+		const float X = Hole.Tee.X + C * (-3.65f) + S * 5.0f;
+		const float Z = Hole.Tee.Z + S * (-3.65f) - C * 5.0f;
+		const float Y = Hole.HeightAt(X, Z);
+		const FVector BaseU = Hq::ToUnreal(X, Y, Z);
+		const float SignYaw = TeeYawDeg + 26.f;
+		// granite footing plinth
+		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 5), FVector(28, 96, 14), TEXT("M_Rock"));
+		// two sturdy dark-timber upright posts + pyramid caps
+		for (const float Py : { -38.f, 38.f })
+		{
+			PlaceLocalBox(BaseU, SignYaw, FVector(0, Py, 62), FVector(10, 10, 122), TEXT("M_DarkTimber"));
+			PlaceLocalBox(BaseU, SignYaw, FVector(0, Py, 125), FVector(13, 13, 6), TEXT("M_Bronze"));
+		}
+		// top crossbeam & bottom rail
+		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 114), FVector(12, 92, 8), TEXT("M_DarkTimber"));
+		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 66), FVector(10, 82, 7), TEXT("M_DarkTimber"));
+		// bronze inner frame + deep championship green plaque face + gold accent bar
+		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 90), FVector(6, 70, 44), TEXT("M_Bronze"));
+		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 90), FVector(7.5f, 64, 38), TEXT("M_Plaque"));
+		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 101), FVector(8.2f, 48, 3.2f), TEXT("M_TeeMarker"));
+	}
+
+	// 1b) Nordic slatted timber golf bench (right flank of tee, angled slightly inward)
+	{
+		const float X = Hole.Tee.X + C * 3.95f + S * 4.55f;
+		const float Z = Hole.Tee.Z + S * 3.95f - C * 4.55f;
+		const float Y = Hole.HeightAt(X, Z);
+		const FVector BaseU = Hq::ToUnreal(X, Y, Z);
+		const float BenchYaw = TeeYawDeg - 30.f;
+		// 4 dark-timber legs + side stretchers
+		for (const float Ly : { -66.f, 66.f })
+		{
+			PlaceLocalBox(BaseU, BenchYaw, FVector(-18, Ly, 22), FVector(8, 8, 46), TEXT("M_DarkTimber"));
+			PlaceLocalBox(BaseU, BenchYaw, FVector(18, Ly, 22), FVector(8, 8, 46), TEXT("M_DarkTimber"));
+			PlaceLocalBox(BaseU, BenchYaw, FVector(0, Ly, 42), FVector(46, 8, 7), TEXT("M_DarkTimber"));
+			PlaceLocalBox(BaseU, BenchYaw, FVector(0, Ly, 14), FVector(40, 6, 6), TEXT("M_DarkTimber"));
+			// angled backrest upright
+			PlaceLocalBox(BaseU, BenchYaw, FVector(22, Ly, 64), FVector(7, 8, 46), TEXT("M_DarkTimber"), -12.f, 0.f);
+		}
+		// 3 warm Nordic timber seat slats
+		for (const float Sx : { -14.f, 0.f, 14.f })
+		{
+			PlaceLocalBox(BaseU, BenchYaw, FVector(Sx, 0, 46.5f), FVector(11.5f, 158, 4.2f), TEXT("M_Timber"));
+		}
+		// 2 warm timber backrest slats
+		PlaceLocalBox(BaseU, BenchYaw, FVector(21, 0, 66), FVector(4.f, 158, 12.f), TEXT("M_Timber"), -12.f, 0.f);
+		PlaceLocalBox(BaseU, BenchYaw, FVector(24, 0, 81), FVector(4.f, 158, 12.f), TEXT("M_Timber"), -12.f, 0.f);
+	}
+
+	// 1c) Subtle weathered timber sleeper edging along the front-left & front-right tee margins
+	for (const float Side : { -3.1f, 3.1f })
+	{
+		const float X = Hole.Tee.X + C * Side + S * 3.85f;
+		const float Z = Hole.Tee.Z + S * Side - C * 3.85f;
+		const float Y = Hole.HeightAt(X, Z);
+		const FVector BaseU = Hq::ToUnreal(X, Y, Z);
+		PlaceLocalBox(BaseU, TeeYawDeg, FVector(0, 0, 2.5f), FVector(14, 155, 11), TEXT("M_DarkTimber"));
+	}
+
+	// =========================================================================
+	// 2. WOODEN ARCHED FOOTBRIDGE NEAR POND (Iteration 7)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0)
+	{
+		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+		const FVector2D Fwd2D(S, -C);
+		const FVector2D Right2D(C, S);
+		float BestScore = -1e9f;
+		float BestX = 0.f, BestZ = 0.f, BestDirX = 1.f, BestDirZ = 0.f;
+
+		for (int32 Step = 0; Step < 280; Step++)
+		{
+			const float FwdM = 28.f + (Step % 40) * 2.6f; // 28m..130m ahead of tee
+			const float SideM = -42.f + (Step / 40) * 14.f;
+			const float X = Hole.Tee.X + Right2D.X * SideM + Fwd2D.X * FwdM;
+			const float Z = Hole.Tee.Z + Right2D.Y * SideM + Fwd2D.Y * FwdM;
+			float Fw, Gr, Bk, Te, Wa;
+			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+			if (Wa < 0.96f || Wa > 1.07f || Fw < 2.2f || Te < 4.0f || Gr < 1.3f) continue;
+
+			// Compute shoreline gradient (pointing away from water)
+			float FwP, GrP, BkP, TeP, WaPx, WaMx, WaPz, WaMz;
+			if (!SampleSurface(X + 1.5f, Z, FwP, GrP, BkP, TeP, WaPx)) continue;
+			if (!SampleSurface(X - 1.5f, Z, FwP, GrP, BkP, TeP, WaMx)) continue;
+			if (!SampleSurface(X, Z + 1.5f, FwP, GrP, BkP, TeP, WaPz)) continue;
+			if (!SampleSurface(X, Z - 1.5f, FwP, GrP, BkP, TeP, WaMz)) continue;
+			FVector2D Grad(WaPx - WaMx, WaPz - WaMz);
+			if (Grad.SizeSquared() < 1e-5f) continue;
+			Grad.Normalize();
+			// Bridge runs roughly tangential along the bank/inlet so its arch & rails are clearly visible from tee
+			FVector2D Tang(-Grad.Y, Grad.X);
+			const float Score = 120.f - FMath::Abs(FwdM - 62.f) - FMath::Abs(SideM - 18.f) * 0.6f;
+			if (Score > BestScore)
+			{
+				BestScore = Score;
+				BestX = X - Grad.X * 1.1f; // tuck slightly over the water edge
+				BestZ = Z - Grad.Y * 1.1f;
+				BestDirX = Tang.X;
+				BestDirZ = Tang.Y;
+			}
+		}
+
+		if (BestScore > -1e8f)
+		{
+			const float BridgeLenM = 8.4f;
+			const float BridgeW = 210.f; // cm
+			const float ArchH = 68.f;    // cm
+			const float BankY = FMath::Max(Hole.WaterLevel + 0.25f, Hole.HeightAt(BestX, BestZ));
+			const FVector CenterU = Hq::ToUnreal(BestX, BankY, BestZ);
+			// Bridge forward in Unreal: (-BestDirZ, BestDirX, 0)
+			const float BridgeYaw = FMath::RadiansToDegrees(FMath::Atan2(BestDirX, -BestDirZ));
+
+			// Stone abutment footings at both ends
+			PlaceLocalBox(CenterU, BridgeYaw, FVector(-BridgeLenM * 50.f, 0, -14), FVector(95, BridgeW + 36, 56), TEXT("M_Rock"));
+			PlaceLocalBox(CenterU, BridgeYaw, FVector(BridgeLenM * 50.f, 0, -14), FVector(95, BridgeW + 36, 56), TEXT("M_Rock"));
+
+			// Arched wooden deck planks + curved side stringers
+			constexpr int32 Planks = 22;
+			for (int32 K = 0; K < Planks; K++)
+			{
+				const float T = ((float)K + 0.5f) / (float)Planks * 2.f - 1.f; // -1..+1
+				const float Xcm = T * (BridgeLenM * 50.f);
+				const float Zcm = ArchH * (1.f - T * T);
+				const float SlopeRad = FMath::Atan(-2.f * T * ArchH / (BridgeLenM * 50.f));
+				const float PitchDeg = FMath::RadiansToDegrees(SlopeRad);
+				PlaceLocalBox(CenterU, BridgeYaw, FVector(Xcm, 0, Zcm), FVector(33.f, BridgeW, 7.5f), TEXT("M_Timber"), PitchDeg, 0.f);
+			}
+			// Side stringer beams + vertical posts + arched handrails
+			constexpr int32 Segs = 6;
+			for (const float SideY : { -BridgeW * 0.5f + 6.f, BridgeW * 0.5f - 6.f })
+			{
+				for (int32 P = 0; P <= Segs; P++)
+				{
+					const float T = (float)P / (float)Segs * 2.f - 1.f;
+					const float Xcm = T * (BridgeLenM * 50.f);
+					const float Zcm = ArchH * (1.f - T * T);
+					// sturdy vertical rail post + bronze post cap
+					PlaceLocalBox(CenterU, BridgeYaw, FVector(Xcm, SideY, Zcm + 48.f), FVector(11.f, 11.f, 108.f), TEXT("M_DarkTimber"));
+					PlaceLocalBox(CenterU, BridgeYaw, FVector(Xcm, SideY, Zcm + 104.f), FVector(13.5f, 13.5f, 4.f), TEXT("M_Bronze"));
+				}
+				for (int32 P = 0; P < Segs; P++)
+				{
+					const float T0 = (float)P / (float)Segs * 2.f - 1.f;
+					const float T1 = (float)(P + 1) / (float)Segs * 2.f - 1.f;
+					const float Tm = 0.5f * (T0 + T1);
+					const float X0 = T0 * BridgeLenM * 50.f, Z0 = ArchH * (1.f - T0 * T0);
+					const float X1 = T1 * BridgeLenM * 50.f, Z1 = ArchH * (1.f - T1 * T1);
+					const float SegLen = FMath::Sqrt((X1 - X0) * (X1 - X0) + (Z1 - Z0) * (Z1 - Z0)) + 4.f;
+					const float PitchDeg = FMath::RadiansToDegrees(FMath::Atan2(Z1 - Z0, X1 - X0));
+					const float Xm = 0.5f * (X0 + X1), Zm = 0.5f * (Z0 + Z1);
+					// side deck stringer, mid rail, and top handrail
+					PlaceLocalBox(CenterU, BridgeYaw, FVector(Xm, SideY, Zm - 8.f), FVector(SegLen, 14.f, 18.f), TEXT("M_DarkTimber"), PitchDeg, 0.f);
+					PlaceLocalBox(CenterU, BridgeYaw, FVector(Xm, SideY, Zm + 52.f), FVector(SegLen, 7.f, 7.f), TEXT("M_DarkTimber"), PitchDeg, 0.f);
+					PlaceLocalBox(CenterU, BridgeYaw, FVector(Xm, SideY, Zm + 96.f), FVector(SegLen, 10.f, 8.f), TEXT("M_DarkTimber"), PitchDeg, 0.f);
+				}
+			}
+		}
+	}
+
+	// =========================================================================
+	// 3. FAIRWAY DISTANCE MARKERS: 150m (yellow-banded) & 100m (red-banded) stakes
+	// =========================================================================
+	if (Hole.SurfaceRes > 0)
+	{
+		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
+		const FVector2D ToTee = (Tee2D - Pin2D);
+		const float HoleLen = ToTee.Size();
+		if (HoleLen > 125.f)
+		{
+			const FVector2D Dir = ToTee / HoleLen;
+			const FVector2D Perp(-Dir.Y, Dir.X);
+			for (const float DistM : { 150.f, 100.f })
+			{
+				if (DistM > HoleLen - 35.f) continue;
+				const FVector2D Mid = Pin2D + Dir * DistM;
+				const TCHAR* BandMat = DistM > 120.f ? TEXT("M_YellowPaint") : TEXT("M_RedPaint");
+				// Scan left and right from centerline to find fairway edge
+				for (const float Sign : { -1.f, 1.f })
+				{
+					bool bSawFairway = false;
+					for (float Off = 0.f; Off <= 45.f; Off += 1.2f)
+					{
+						const float X = Mid.X + Perp.X * Sign * Off;
+						const float Z = Mid.Y + Perp.Y * Sign * Off;
+						float Fw, Gr, Bk, Te, Wa;
+						if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) break;
+						if (Fw < 0.2f) bSawFairway = true;
+						if (bSawFairway && Fw >= 1.1f && Fw <= 3.2f && Wa > 1.15f && Bk > 1.15f)
+						{
+							const float Y = Hole.HeightAt(X, Z);
+							const FVector P = Hq::ToUnreal(X, Y, Z);
+							// crisp striped yardage pole (1.35m tall)
+							HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Pole"), P + FVector(0, 0, 67), FVector(0.048, 0.048, 1.35)));
+							HoleParts.Add(AddShape(TEXT("Cylinder"), BandMat, P + FVector(0, 0, 106), FVector(0.052, 0.052, 0.28)));
+							HoleParts.Add(AddShape(TEXT("Sphere"), BandMat, P + FVector(0, 0, 136), FVector(0.056)));
+							break;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// =========================================================================
+	// 4. WATER HAZARD STAKES (angled crisp red stakes around pond perimeter)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0)
+	{
+		TArray<FVector2D> Stakes;
+		FRandomStream Dice(Hole.Number * 613 + 7);
+		for (int32 Attempt = 0; Attempt < 1600 && Stakes.Num() < 16; Attempt++)
+		{
+			const float U = Dice.FRandRange(0.05f, 0.95f);
+			const float V = Dice.FRandRange(0.05f, 0.95f);
+			const float X = Hole.MinX + U * Hole.Width;
+			const float Z = Hole.MinZ + V * Hole.Depth;
+			float Fw, Gr, Bk, Te, Wa;
+			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+			if (Wa < 1.03f || Wa > 1.11f || Fw < 1.2f || Te < 3.5f || Gr < 1.25f) continue;
+			bool bClose = false;
+			for (const FVector2D& Prev : Stakes)
+			{
+				if (FVector2D::DistSquared(Prev, FVector2D(X, Z)) < 13.f * 13.f) { bClose = true; break; }
+			}
+			if (bClose) continue;
+			Stakes.Add(FVector2D(X, Z));
+			const float Y = Hole.HeightAt(X, Z);
+			if (Y < Hole.WaterLevel + 0.15f) continue;
+			const FVector P = Hq::ToUnreal(X, Y, Z);
+			const float Yaw = Dice.FRandRange(0.f, 360.f);
+			HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_RedPaint"), P + FVector(0, 0, 36), FVector(0.036, 0.036, 0.76), FRotator(9.f, Yaw, 0.f)));
+		}
+	}
+
+	// =========================================================================
+	// 5. BUNKER RAKES (resting naturally on the grass lip beside each bunker)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0)
+	{
+		TArray<FVector2D> Rakes;
+		FRandomStream Dice(Hole.Number * 829 + 11);
+		for (int32 Attempt = 0; Attempt < 2200 && Rakes.Num() < 8; Attempt++)
+		{
+			const float U = Dice.FRandRange(0.05f, 0.95f);
+			const float V = Dice.FRandRange(0.05f, 0.95f);
+			const float X = Hole.MinX + U * Hole.Width;
+			const float Z = Hole.MinZ + V * Hole.Depth;
+			float Fw, Gr, Bk, Te, Wa;
+			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+			if (Bk < 1.04f || Bk > 1.15f || Wa < 1.2f) continue;
+			bool bClose = false;
+			for (const FVector2D& Prev : Rakes)
+			{
+				if (FVector2D::DistSquared(Prev, FVector2D(X, Z)) < 14.f * 14.f) { bClose = true; break; }
+			}
+			if (bClose) continue;
+			Rakes.Add(FVector2D(X, Z));
+			const float Y = Hole.HeightAt(X, Z);
+			const FVector BaseU = Hq::ToUnreal(X, Y, Z);
+			const float RakeYaw = Dice.FRandRange(0.f, 360.f);
+			// wooden handle resting on lip + bronze T-head + 7 teeth
+			PlaceLocalBox(BaseU, RakeYaw, FVector(0, 0, 7.f), FVector(138.f, 3.0f, 3.0f), TEXT("M_Timber"), 2.f, 0.f);
+			PlaceLocalBox(BaseU, RakeYaw, FVector(68.f, 0, 6.f), FVector(4.5f, 36.f, 4.5f), TEXT("M_Bronze"));
+			for (int32 T = -3; T <= 3; T++)
+			{
+				PlaceLocalBox(BaseU, RakeYaw, FVector(68.f, T * 5.2f, 2.5f), FVector(2.2f, 1.8f, 7.5f), TEXT("M_Bronze"));
+			}
+		}
+	}
+
+	// =========================================================================
+	// 6. NORDIC SPLIT-RAIL TIMBER FENCE (along rough/woodland boundary)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0)
+	{
+		TArray<FVector> Posts;
+		for (int32 K = 0; K < 9; K++)
+		{
+			const float FwdM = 28.f + K * 4.0f;
+			// scan left rough for a clean woodland edge spot (~14m..20m outside fairway)
+			for (float SideM = -16.f; SideM >= -34.f; SideM -= 1.5f)
+			{
+				const float X = Hole.Tee.X + C * SideM + S * FwdM;
+				const float Z = Hole.Tee.Z + S * SideM - C * FwdM;
+				float Fw, Gr, Bk, Te, Wa;
+				if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+				if (Fw >= 6.5f && Fw <= 15.f && Wa > 1.3f && Bk > 1.25f)
+				{
+					const float Y = Hole.HeightAt(X, Z);
+					Posts.Add(Hq::ToUnreal(X, Y, Z));
+					break;
+				}
+			}
+		}
+		for (int32 K = 0; K < Posts.Num(); K++)
+		{
+			const FVector& P = Posts[K];
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_DarkTimber"), P + FVector(0, 0, 52), FVector(0.12, 0.12, 1.12)));
+			if (K + 1 < Posts.Num())
+			{
+				const FVector Delta = Posts[K + 1] - P;
+				const float Len = Delta.Size();
+				if (Len > 80.f && Len < 750.f)
+				{
+					const FVector Mid = (P + Posts[K + 1]) * 0.5f;
+					const FRotator RailRot = Delta.Rotation();
+					HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Timber"), Mid + FVector(0, 0, 88), FVector(Len / 100.0, 0.06, 0.09), RailRot));
+					HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Timber"), Mid + FVector(0, 0, 48), FVector(Len / 100.0, 0.06, 0.09), RailRot));
+				}
+			}
+		}
+	}
+
+	// =========================================================================
+	// 7. WOODEN GOLF HALFWAY SHELTER / PAVILION (tucked naturally along tree-line clearing)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0)
+	{
+		bool bPlaced = false;
+		for (float FwdM = 78.f; FwdM <= 132.f && !bPlaced; FwdM += 9.f)
+		{
+			for (const float SideM : { -22.f, -26.f, 24.f, 28.f })
+			{
+				const float X = Hole.Tee.X + C * SideM + S * FwdM;
+				const float Z = Hole.Tee.Z + S * SideM - C * FwdM;
+				float Fw, Gr, Bk, Te, Wa;
+				if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+				if (Fw < 8.f || Fw > 24.f || Wa < 1.35f || Bk < 1.3f || Gr < 1.4f) continue;
+				const float Y = Hole.HeightAt(X, Z);
+				const FVector BaseU = Hq::ToUnreal(X, Y, Z);
+				const float ShelterYaw = TeeYawDeg + (SideM < 0 ? 75.f : -75.f);
+				// timber deck floor
+				PlaceLocalBox(BaseU, ShelterYaw, FVector(0, 0, 8), FVector(260, 380, 18), TEXT("M_Timber"));
+				// 4 heavy dark-timber corner posts
+				for (const float Px : { -115.f, 115.f })
+				{
+					for (const float Py : { -172.f, 172.f })
+					{
+						PlaceLocalBox(BaseU, ShelterYaw, FVector(Px, Py, 134), FVector(16, 16, 255), TEXT("M_DarkTimber"));
+					}
+				}
+				// header beams
+				PlaceLocalBox(BaseU, ShelterYaw, FVector(-115, 0, 254), FVector(16, 368, 16), TEXT("M_DarkTimber"));
+				PlaceLocalBox(BaseU, ShelterYaw, FVector(115, 0, 254), FVector(16, 368, 16), TEXT("M_DarkTimber"));
+				// pitched Nordic slate gable roof (left & right slopes)
+				PlaceLocalBox(BaseU, ShelterYaw, FVector(-76, 0, 294), FVector(186, 420, 12), TEXT("M_SlateRoof"), 24.f, 0.f);
+				PlaceLocalBox(BaseU, ShelterYaw, FVector(76, 0, 294), FVector(186, 420, 12), TEXT("M_SlateRoof"), -24.f, 0.f);
+				PlaceLocalBox(BaseU, ShelterYaw, FVector(0, 0, 333), FVector(20, 424, 16), TEXT("M_DarkTimber"));
+				// slatted rear windbreak wall + interior bench
+				PlaceLocalBox(BaseU, ShelterYaw, FVector(-115, 0, 130), FVector(6, 332, 220), TEXT("M_Timber"));
+				PlaceLocalBox(BaseU, ShelterYaw, FVector(-86, 0, 56), FVector(46, 310, 8), TEXT("M_Timber"));
+				bPlaced = true;
+				break;
+			}
+		}
 	}
 }
 
