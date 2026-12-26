@@ -112,6 +112,8 @@ export type FantasyHudCallbacks = {
   onToggleGreenGrid?: () => void;
   onBallAction?: (action: BallAction) => void;
   onSetBallDynamics?: (patch: Partial<BallDynamics>) => void;
+  /** The RH / LH tile bottom-left was clicked: switch that player's handedness. */
+  onToggleHandedness?: (playerIndex: number) => void;
 };
 
 /** The camera views of the in-round menu: behind the ball, high above it, low down, and from the green back. */
@@ -191,11 +193,11 @@ const BASE_CSS = [
   ".fg-pin-beacon.under .fg-pin-beacon-ptr{order:-1;border-top:none;border-bottom:10px solid #ffffff;}",
 
   // ── TOP-LEFT: Horizontal 6-Icon Toolbar ──
-  ".fg-renderer-badge{position:fixed;top:64px;left:12px;z-index:26;display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 11px;border-radius:999px;font:800 13px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:0.08em;pointer-events:none;box-shadow:0 3px 12px rgba(0,0,0,0.35);}",
-  ".fg-renderer-badge .fg-renderer-dot{width:10px;height:10px;border-radius:50%;display:inline-block;}",
-  ".fg-renderer-badge.unreal{background:#043d32;color:#eafff7;border:2px solid #1ef0b0;}",
+  ".fg-renderer-badge{position:static;align-self:center;margin:0 7px 0 2px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 8px;border-radius:999px;font:800 10.5px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:0.08em;pointer-events:none;white-space:nowrap;}",
+  ".fg-renderer-badge .fg-renderer-dot{width:7px;height:7px;border-radius:50%;display:inline-block;}",
+  ".fg-renderer-badge.unreal{background:#043d32;color:#eafff7;border:1.5px solid #1ef0b0;}",
   ".fg-renderer-badge.unreal .fg-renderer-dot{background:#1ef0b0;box-shadow:0 0 0 3px rgba(30,240,176,0.35);animation:fg-renderer-pulse 1.6s ease-in-out infinite;}",
-  ".fg-renderer-badge.web{background:#3d3428;color:#fff4dc;border:2px solid #f0b429;}",
+  ".fg-renderer-badge.web{background:#3d3428;color:#fff4dc;border:1.5px solid #f0b429;}",
   ".fg-renderer-badge.web .fg-renderer-dot{background:#f0b429;}",
   "@keyframes fg-renderer-pulse{0%,100%{opacity:1}50%{opacity:0.45}}",
   ".fg-top-left{position:fixed;top:12px;left:12px;display:flex;align-items:stretch;height:44px;background:rgba(22,34,46,0.84);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 4px 16px rgba(0,0,0,0.35);pointer-events:auto;z-index:24;}",
@@ -225,12 +227,34 @@ const BASE_CSS = [
   ".fg-menu-btn{all:unset;box-sizing:border-box;cursor:pointer;width:48px;height:48px;border-radius:2px;display:inline-flex;align-items:center;justify-content:center;color:#ffffff;background:rgba(22,34,46,0.86);border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 16px rgba(0,0,0,0.38);transition:background 120ms ease,border-color 120ms ease;}",
   ".fg-menu-btn:hover,.fg-menu-btn.active{background:rgba(30,136,229,0.55);border-color:rgba(96,165,250,0.75);}",
 
-  // Slim active player strip directly beneath top-right hole card
-  ".fg-player-strip{display:flex;align-items:center;gap:6px;align-self:flex-end;margin-right:54px;}",
-  ".fg-player-chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 9px;border-radius:2px;background:rgba(16,27,38,0.82);border:1px solid rgba(255,255,255,0.13);font-size:11px;font-weight:700;color:#e2e8f0;cursor:pointer;transition:background 110ms ease;}",
-  ".fg-player-chip:hover{background:rgba(30,136,229,0.32);}",
-  ".fg-player-chip.active{border-color:rgba(30,136,229,0.65);color:#ffffff;}",
+  // GSPro-style player stack top-left, right under the compact ← / BYT STIL bar
+  ".fg-player-strip{position:fixed;top:64px;left:12px;display:flex;flex-direction:column;gap:3px;align-items:stretch;pointer-events:auto;z-index:24;min-width:196px;}",
+  ".fg-player-chip{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:center;padding:6px 11px 6px 13px;border-radius:2px;background:rgba(16,27,38,0.74);border:1px solid rgba(255,255,255,0.10);color:#cbd5e1;cursor:pointer;overflow:hidden;transition:background 110ms ease;}",
+  ".fg-player-chip::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--fg-p-color,#94a3b8);opacity:0.45;}",
+  ".fg-player-chip:hover{background:rgba(30,136,229,0.30);}",
+  ".fg-player-chip.active{background:rgba(18,32,46,0.92);border-color:rgba(255,255,255,0.22);color:#ffffff;box-shadow:0 4px 14px rgba(0,0,0,0.35);}",
+  ".fg-player-chip.active::before{opacity:1;background:var(--fg-accent,#1e88e5);box-shadow:0 0 8px var(--fg-accent,#1e88e5);}",
+  ".fg-p-main{display:flex;flex-direction:column;gap:2px;min-width:0;}",
+  ".fg-p-name{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:800;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+  ".fg-p-turn{font-size:8.5px;font-weight:800;letter-spacing:0.08em;padding:1px 5px;border-radius:2px;background:var(--fg-accent,#1e88e5);color:#ffffff;}",
+  ".fg-p-sub{font-size:10.5px;font-weight:700;letter-spacing:0.03em;color:#a9b8c8;white-space:nowrap;}",
+  ".fg-player-chip.active .fg-p-sub{color:#dbe7f3;}",
+  ".fg-p-dist{font-size:19px;font-weight:800;line-height:1;color:#e2e8f0;white-space:nowrap;font-variant-numeric:tabular-nums;}",
+  ".fg-p-dist small{font-size:10px;font-weight:700;margin-left:2px;opacity:0.8;}",
+  ".fg-player-chip.active .fg-p-dist{color:#ffffff;}",
   ".fg-p-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;}",
+
+  // Quick tools grid inside the in-round menu (moved here from the top-left toolbar)
+  ".fg-quick-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;}",
+  ".fg-quick-grid .fg-tb-btn{width:auto;height:auto;min-height:54px;padding:7px 4px 6px;gap:4px;border:1px solid rgba(255,255,255,0.10);border-radius:3px;background:rgba(255,255,255,0.06);}",
+  ".fg-quick-grid .fg-tb-btn:last-child{border-right:1px solid rgba(255,255,255,0.10);}",
+  ".fg-quick-grid .fg-tb-btn:hover:not(:disabled){background:rgba(30,136,229,0.30);border-color:rgba(30,136,229,0.55);}",
+  ".fg-quick-cap{font-size:9.5px;font-weight:700;line-height:1.15;text-align:center;letter-spacing:0.02em;max-width:100%;overflow:hidden;text-overflow:ellipsis;}",
+  ".fg-top-center.fg-wind-hidden{display:none;}",
+  ".fg-bl-hand{all:unset;box-sizing:border-box;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:auto;cursor:pointer;transition:background 110ms ease;}",
+  ".fg-bl-hand:hover{background:rgba(30,136,229,0.30);}",
+  ".fg-bl-hand:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px;}",
+  ".fg-bl-hand.lh .fg-bl-val{color:#fcd34d;}",
 
   // ── LEFT & RIGHT VERTICAL TELEMETRY COLUMNS (6 stacked tiles each) ──
   ".fg-col{position:fixed;display:flex;flex-direction:column;background:rgba(22,34,46,0.82);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 6px 20px rgba(0,0,0,0.36);pointer-events:none;z-index:20;overflow:hidden;}",
@@ -413,6 +437,13 @@ export class FantasyHud {
   private clubValEl: HTMLDivElement | null = null;
   private clubLblEl: HTMLDivElement | null = null;
   private handValEl: HTMLDivElement | null = null;
+  private handTileEl: HTMLButtonElement | null = null;
+  private handedness: "RH" | "LH" = "RH";
+  private handCarryPct = 100;
+  private activePlayerIndex = 0;
+  private quickTools: [HTMLButtonElement, string, string][] = [];
+  private quickToolsLbl: HTMLDivElement | null = null;
+  private playerHud: { distanceToPinM: number; holeStroke: number; holed: boolean }[] = [];
   private rangeModeBtn: HTMLButtonElement | null = null;
   private scorecardBtn: HTMLButtonElement | null = null;
   private pgaScorecard: GolfScorecardModal | null = null;
@@ -593,13 +624,25 @@ export class FantasyHud {
     tbStyle.dataset.fgQuickStyle = "1";
     this.tbQuickStyleBtn = tbStyle;
 
-    topLeft.append(tbBack, tbScorecard, tbAimPin, tbHolePick, tbCamera);
-    if (this.callbacks.onFlyover) topLeft.append(tbFlyover);
-    if (this.callbacks.onBallAction) topLeft.append(tbBall);
-    topLeft.append(tbMulligan);
+    // Clean top-left bar: only ← (back) and BYT STIL stay out while debugging; every other
+    // tool lives in the in-round menu under "Snabbverktyg" (see below).
+    topLeft.append(tbBack);
     // (a course with one look only — the Block World — has no style to change)
     if (this.callbacks.onSetVisualStyle) topLeft.append(tbStyle);
-    root.appendChild(topLeft);
+    this.quickTools = [
+      [tbScorecard, "Scorekort", "Scorecard"],
+      [tbAimPin, "Sikta mot flagga", "Aim at pin"],
+      [tbHolePick, "Välj hål", "Hole select"],
+      [tbCamera, "Byt kamera", "Camera"],
+    ];
+    if (this.callbacks.onFlyover) this.quickTools.push([tbFlyover, "Överflygning", "Flyover"]);
+    if (this.callbacks.onBallAction) this.quickTools.push([tbBall, "Boll", "Ball"]);
+    this.quickTools.push([tbMulligan, "Mulligan", "Mulligan"]);
+    if (this.callbacks.onToggleGreenGrid) {
+      const tbGrid = mkTb(ICO_GRID_MENU, L("Greengrid (G)", "Green grid (G)"), () => this.callbacks.onToggleGreenGrid?.());
+      tbGrid.dataset.fgGreenGrid = "1";
+      this.quickTools.push([tbGrid, "Greengrid", "Green grid"]);
+    }
 
     // Which renderer draws the course: Unreal HQ behind the HUD, or this page's Three.js.
     const badge = document.createElement("div");
@@ -623,7 +666,8 @@ export class FantasyHud {
     this.rendererBadgeWatch?.disconnect();
     this.rendererBadgeWatch = new MutationObserver(syncBadge);
     this.rendererBadgeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-        root.appendChild(badge);
+    topLeft.appendChild(badge);
+    root.appendChild(topLeft);
     // Floating pin distance & elevation beacon (shown in UNREAL HQ where #view is transparent)
     const pinBeacon = document.createElement("div");
     pinBeacon.className = "fg-pin-beacon";
@@ -646,7 +690,7 @@ export class FantasyHud {
 
     // ── 2. TOP-CENTER: Wind Widget ──
     const topCenter = document.createElement("div");
-    topCenter.className = "fg-top-center";
+    topCenter.className = "fg-top-center fg-wind-hidden";
     topCenter.dataset.fgWind = "1";
 
     const windSpeedEl = document.createElement("div");
@@ -833,12 +877,12 @@ export class FantasyHud {
     this.playerStripEl = playerStripEl;
 
     trRow.append(holeCard, menuBtn);
-    topRight.append(trRow, playerStripEl);
+    topRight.append(trRow);
     this.holeNumEl = holeNumEl;
     this.holeCourseEl = holeCourseEl;
     this.holeParEl = holeParEl;
     this.holeDistEl = holeDistEl;
-    root.append(topRight, menuPanel);
+    root.append(topRight, menuPanel, playerStripEl);
 
     // ── Pause Menu Drawer Contents ──
     const menuHeader = document.createElement("div");
@@ -865,6 +909,31 @@ export class FantasyHud {
     const resumeBtn = makeMenuBtn(ICO_PLAY, L("Fortsätt", "Resume"), "primary", () => setMenuOpen(false));
     this.resumeBtn = resumeBtn;
     menuPanel.appendChild(resumeBtn);
+
+    // Snabbverktyg: the tools that used to crowd the top-left toolbar
+    const quickSec = document.createElement("div");
+    quickSec.className = "fg-menu-sec";
+    quickSec.dataset.fgSec = "quick";
+    const quickLbl = document.createElement("div");
+    quickLbl.className = "fg-menu-seclbl";
+    this.quickToolsLbl = quickLbl;
+    const quickGrid = document.createElement("div");
+    quickGrid.className = "fg-quick-grid";
+    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
+      quickGrid.addEventListener(ev, (e) => e.stopPropagation());
+    }
+    for (const [b, sv, en] of this.quickTools) {
+      const cap = document.createElement("span");
+      cap.className = "fg-quick-cap";
+      cap.dataset.sv = sv;
+      cap.dataset.en = en;
+      cap.textContent = L(sv, en);
+      b.appendChild(cap);
+      quickGrid.appendChild(b);
+    }
+    quickLbl.innerHTML = ICO_GRID_MENU + "<span>" + L("Snabbverktyg", "Quick Tools") + "</span>";
+    quickSec.append(quickLbl, quickGrid);
+    menuPanel.appendChild(quickSec);
 
     const scorecardBtn = makeMenuBtn(ICO_CLIPBOARD, L("Scorekort", "Scorecard"), "", () => {
       setMenuOpen(false);
@@ -1116,8 +1185,19 @@ export class FantasyHud {
     clubLblEl.textContent = L("KLUBBA", "CLUB");
     clubTile.append(clubValEl, clubLblEl);
 
-    const handTile = document.createElement("div");
-    handTile.className = "fg-bl-tile";
+    const handTile = document.createElement("button");
+    handTile.type = "button";
+    handTile.className = "fg-bl-tile fg-bl-hand";
+    handTile.dataset.fgHand = "1";
+    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
+      handTile.addEventListener(ev, (e) => e.stopPropagation());
+    }
+    handTile.onclick = (e) => {
+      e.stopPropagation();
+      handTile.blur();
+      this.callbacks.onToggleHandedness?.(this.activePlayerIndex);
+    };
+    this.handTileEl = handTile;
     const handValEl = document.createElement("div");
     handValEl.className = "fg-bl-val";
     handValEl.textContent = "RH";
@@ -1320,6 +1400,11 @@ export class FantasyHud {
       this.tbQuickStyleBtn.innerHTML = L("BYT<br>STIL", "QUICK<br>STYLE");
     }
     if (this.clubLblEl) this.clubLblEl.textContent = L("KLUBBA", "CLUB");
+    if (this.quickToolsLbl) this.quickToolsLbl.innerHTML = ICO_GRID_MENU + "<span>" + L("Snabbverktyg", "Quick Tools") + "</span>";
+    this.root?.querySelectorAll<HTMLElement>(".fg-quick-cap").forEach((c) => {
+      c.textContent = L(c.dataset.sv ?? "", c.dataset.en ?? "");
+    });
+    this.renderHand();
     if (this.holeSecLbl) this.holeSecLbl.innerHTML = ICO_FLAG + "<span>" + L("Byt hål", "Hole Select") + "</span>";
     if (this.playerSecLbl) this.playerSecLbl.innerHTML = ICO_USERS + "<span>" + L("Spelare", "Players") + "</span>";
     if (this.styleSecLbl) this.styleSecLbl.innerHTML = ICO_PALETTE + "<span>" + L("Grafikstil", "Course Style") + "</span>";
@@ -1537,10 +1622,8 @@ export class FantasyHud {
     if (this.clubValEl) {
       this.clubValEl.textContent = info.suggestedClub ?? "DR";
     }
-    if (this.handValEl) {
-      const carryPct = info.lieCarryPct ?? 100;
-      this.handValEl.textContent = carryPct < 100 ? `RH · ${carryPct}%` : "RH";
-    }
+    this.handCarryPct = info.lieCarryPct ?? 100;
+    this.renderHand();
     if (this.lastSession) {
       this.renderPlayerStrip(this.lastSession);
     }
@@ -1591,6 +1674,8 @@ export class FantasyHud {
   setWind(wind: GolfWindState, aimHeading: number): void {
     this.lastWind = { wind, aimHeading };
     const calm = wind.speedMs <= 0.15;
+    // No wind: keep the sky clean and hide the wind widget entirely.
+    this.root?.querySelector<HTMLElement>(".fg-top-center")?.classList.toggle("fg-wind-hidden", wind.speedMs < 0.05);
     if (this.windSpeedEl) {
       this.windSpeedEl.textContent = `${wind.speedMs.toFixed(1)} m/s`;
     }
@@ -1621,6 +1706,7 @@ export class FantasyHud {
 
   sync(session: FantasySession): void {
     this.lastSession = session;
+    this.activePlayerIndex = session.activePlayerIndex;
     const hole = this.holes[session.currentHole];
     const courseName = L(this.theme.titleSv, this.theme.titleEn);
 
@@ -1664,29 +1750,90 @@ export class FantasyHud {
     }
   }
 
+  /** Per-player live figures for the GSPro-style stack: distance left to the pin and the hole stroke. */
+  setPlayerHud(rows: { distanceToPinM: number; holeStroke: number; holed: boolean }[]): void {
+    this.playerHud = rows;
+    if (this.lastSession) this.renderPlayerStrip(this.lastSession);
+  }
+
+  setHandedness(hand: "RH" | "LH"): void {
+    this.handedness = hand;
+    this.renderHand();
+  }
+
+  private renderHand(): void {
+    const hand = this.handedness;
+    if (this.handValEl) {
+      this.handValEl.textContent = this.handCarryPct < 100 ? `${hand} · ${this.handCarryPct}%` : hand;
+    }
+    if (this.handTileEl) {
+      this.handTileEl.classList.toggle("lh", hand === "LH");
+      const t = hand === "RH" ? L("Högerspelare – klicka för vänster", "Right-handed – click for left-handed") : L("Vänsterspelare – klicka för höger", "Left-handed – click for right-handed");
+      this.handTileEl.title = t;
+      this.handTileEl.setAttribute("aria-label", t);
+    }
+  }
+
   private renderPlayerStrip(session: FantasySession): void {
     if (!this.playerStripEl) return;
     const pars = this.holes.map((h) => h.par ?? 4);
     this.playerStripEl.innerHTML = "";
+    const multi = session.players.length > 1;
 
     session.players.forEach((p, idx) => {
       const active = idx === session.activePlayerIndex;
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "fg-player-chip" + (active ? " active" : "");
+      chip.style.setProperty("--fg-p-color", p.color);
+      chip.dataset.fgPlayer = String(idx);
       const toPar = getPlayerTotalStrokes(p) > 0 ? getPlayerToPar(p, pars) : 0;
       const toParTxt = toPar === 0 ? "E" : toPar > 0 ? `+${toPar}` : `${toPar}`;
-      const strokeTxt = active && this.lastTelemetry ? ` · ${L("Slag", "Shot")} ${this.lastTelemetry.stroke}` : "";
-      chip.innerHTML =
-        `<span class="fg-p-dot" style="background:${p.color}"></span>` +
-        `<span>${p.name}${strokeTxt}</span>` +
-        `<span style="color:#93c5fd">${toParTxt}</span>`;
+      const row = this.playerHud[idx];
+      const stroke = row ? row.holeStroke : active && this.lastTelemetry ? this.lastTelemetry.stroke : 1;
+      const main = document.createElement("span");
+      main.className = "fg-p-main";
+      const name = document.createElement("span");
+      name.className = "fg-p-name";
+      const dot = document.createElement("span");
+      dot.className = "fg-p-dot";
+      dot.style.background = p.color;
+      const nm = document.createElement("span");
+      nm.textContent = p.name;
+      name.append(dot, nm);
+      if (active && multi) {
+        const turn = document.createElement("span");
+        turn.className = "fg-p-turn";
+        turn.textContent = L("TUR", "TURN");
+        name.appendChild(turn);
+      }
+      const sub = document.createElement("span");
+      sub.className = "fg-p-sub";
+      sub.textContent = `${L("Slag", "Shot")} ${stroke} · ${toParTxt}`;
+      main.append(name, sub);
+      const distEl = document.createElement("span");
+      distEl.className = "fg-p-dist";
+      if (row) {
+        const d = Math.max(0, row.distanceToPinM);
+        if (row.holed) distEl.textContent = L("I HÅL", "HOLED");
+        else if (d < 40) distEl.innerHTML = `${d.toFixed(1).replace(".", L(",", "."))}<small>m</small>`;
+        else distEl.innerHTML = `${Math.round(d)}<small>m</small>`;
+      }
+      chip.append(main, distEl);
       chip.onclick = (e) => {
         e.stopPropagation();
         this.toggleScorecard();
       };
       this.playerStripEl?.appendChild(chip);
     });
+    this.placeLeftColumn();
+  }
+
+  /** The shot telemetry column on the left starts below the player stack so they never overlap. */
+  private placeLeftColumn(): void {
+    if (!this.leftColEl || !this.playerStripEl) return;
+    const r = this.playerStripEl.getBoundingClientRect();
+    this.leftColEl.style.top = r.height > 0 ? `${Math.round(r.bottom + 8)}px` : "";
   }
 
   private renderHoleGrid(session: FantasySession): void {
