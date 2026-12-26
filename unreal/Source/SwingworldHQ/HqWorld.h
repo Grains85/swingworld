@@ -147,6 +147,8 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> HoleParts;
 	UPROPERTY() TObjectPtr<UTexture2D> SurfaceA;
 	UPROPERTY() TObjectPtr<UTexture2D> SurfaceB;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> TeeSignTex;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> TeeSignMat;
 
 	TSharedPtr<IWebSocket> Socket;
 	TSharedPtr<SWebBrowser> WebBrowser;

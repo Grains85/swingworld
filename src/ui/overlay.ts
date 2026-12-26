@@ -391,8 +391,8 @@ export class Overlay {
       this.hintEl.classList.add("hidden");
       return;
     }
-    this.hintEl.classList.remove("hidden");
     this.hintEl.textContent = text;
+    this.hintEl.classList.toggle("hidden", !text.trim());
   }
 
   showWorldMenu(view: MenuView, prompt = t("menu.prompt")): void {

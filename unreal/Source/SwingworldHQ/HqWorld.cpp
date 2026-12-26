@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+#include "HqTeeSign.h"
 
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -790,6 +791,8 @@ void AHqWorld::ClearHole()
 	HoleParts.Reset();
 	Ground = nullptr;
 	Grass = nullptr;
+	TeeSignTex = nullptr;
+	TeeSignMat = nullptr;
 	ResetTrail();
 	Frames.Reset();
 	bClockSet = false;
@@ -815,6 +818,8 @@ void AHqWorld::BuildHole()
 	HoleParts.Reset();
 	Ground = nullptr;
 	Grass = nullptr;
+	TeeSignTex = nullptr;
+	TeeSignMat = nullptr;
 	ResetTrail();
 	Frames.Reset();
 	bClockSet = false;
@@ -877,6 +882,7 @@ void AHqWorld::BuildHole()
 	Water->SetWorldLocation(Hq::ToUnreal(0, Hole.WaterLevel, 0));
 	// Sensible HUD defaults from the hole packet until live frames arrive
 	HoleNum = Hole.Number;
+	HolePar = Hole.Par;
 	if (CourseName.IsEmpty())
 	{
 		if (Hole.Key.Contains(TEXT("cliff-coast"))) CourseName = TEXT("Klippkusten");
@@ -1504,28 +1510,70 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 1. TEE BOX FURNITURE (Iteration 6): Hole-info sign, Nordic slatted bench, sleeper edging
 	// =========================================================================
-	// 1a) Classic wooden/bronze hole-info tee sign (left flank of tee, angled slightly toward player)
+	// 1a) Championship golf-club tee sign (left flank of tee, angled toward player, dynamic 1024x640 plaque)
 	{
-		const float X = Hole.Tee.X + C * (-3.95f) + S * 6.75f;
-		const float Z = Hole.Tee.Z + S * (-3.95f) - C * 6.75f;
+		const float X = Hole.Tee.X + C * (-3.75f) + S * 6.45f;
+		const float Z = Hole.Tee.Z + S * (-3.75f) - C * 6.45f;
 		const float Y = Hole.HeightAt(X, Z);
 		const FVector BaseU = Hq::ToUnreal(X, Y, Z);
-		const float SignYaw = TeeYawDeg + 26.f;
+		// Negative yaw rotates local -X (front face) toward the right (+Y), directly facing the player on the tee
+		const float SignYaw = TeeYawDeg - 18.f;
+		const FRotator FrameRot(0.f, SignYaw, 0.f);
+
 		// granite footing plinth
-		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 5), FVector(28, 96, 14), TEXT("M_Rock"));
-		// two sturdy dark-timber upright posts + pyramid caps
-		for (const float Py : { -38.f, 38.f })
+		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 5), FVector(30, 132, 14), TEXT("M_Rock"));
+		// two sturdy dark-timber upright posts + pyramid bronze caps
+		for (const float Py : { -56.f, 56.f })
 		{
-			PlaceLocalBox(BaseU, SignYaw, FVector(0, Py, 62), FVector(10, 10, 122), TEXT("M_DarkTimber"));
-			PlaceLocalBox(BaseU, SignYaw, FVector(0, Py, 125), FVector(13, 13, 6), TEXT("M_Bronze"));
+			PlaceLocalBox(BaseU, SignYaw, FVector(0, Py, 72), FVector(11, 11, 142), TEXT("M_DarkTimber"));
+			PlaceLocalBox(BaseU, SignYaw, FVector(0, Py, 145), FVector(14.5f, 14.5f, 6.5f), TEXT("M_Bronze"));
 		}
 		// top crossbeam & bottom rail
-		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 114), FVector(12, 92, 8), TEXT("M_DarkTimber"));
-		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 66), FVector(10, 82, 7), TEXT("M_DarkTimber"));
-		// bronze inner frame + deep championship green plaque face + gold accent bar
-		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 90), FVector(6, 70, 44), TEXT("M_Bronze"));
-		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 90), FVector(7.5f, 64, 38), TEXT("M_Plaque"));
-		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 101), FVector(8.2f, 48, 3.2f), TEXT("M_TeeMarker"));
+		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 135), FVector(13, 128, 8.5f), TEXT("M_DarkTimber"));
+		PlaceLocalBox(BaseU, SignYaw, FVector(0, 0, 65), FVector(11, 116, 7.5f), TEXT("M_DarkTimber"));
+		// bronze backing frame & beveled trim
+		PlaceLocalBox(BaseU, SignYaw, FVector(0.5f, 0, 100), FVector(6.5f, 104, 68), TEXT("M_Bronze"));
+
+		// Dynamic 1024x640 championship plaque texture on an explicit front-facing UV-mapped quad (96 x 60 cm = 1.6:1)
+		TeeSignTex = HqBuildTeeSignTexture(Hole, this);
+		if (UMaterialInterface* BasePlaque = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Plaque.M_Plaque")))
+		{
+			TeeSignMat = UMaterialInstanceDynamic::Create(BasePlaque, this);
+			if (TeeSignMat && TeeSignTex)
+			{
+				TeeSignMat->SetTextureParameterValue(TEXT("SignTex"), TeeSignTex);
+			}
+		}
+
+		UProceduralMeshComponent* SignFace = NewObject<UProceduralMeshComponent>(this);
+		SignFace->SetupAttachment(RootComponent);
+		SignFace->SetMobility(EComponentMobility::Static);
+		SignFace->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		SignFace->SetCastShadow(false);
+		SignFace->bUseAsyncCooking = true;
+		SignFace->RegisterComponent();
+		HoleParts.Add(SignFace);
+
+		const float HalfW = 48.0f;
+		const float HalfH = 30.0f;
+		const float CenterZ = 100.0f;
+		const float FaceX = -3.35f; // sits 0.6 cm proud of the bronze backing board on the player-facing (-X) side
+		const FVector TL = BaseU + FrameRot.RotateVector(FVector(FaceX, -HalfW, CenterZ + HalfH));
+		const FVector TR = BaseU + FrameRot.RotateVector(FVector(FaceX, +HalfW, CenterZ + HalfH));
+		const FVector BR = BaseU + FrameRot.RotateVector(FVector(FaceX, +HalfW, CenterZ - HalfH));
+		const FVector BL = BaseU + FrameRot.RotateVector(FVector(FaceX, -HalfW, CenterZ - HalfH));
+		const FVector FrontN = FrameRot.RotateVector(FVector(-1.f, 0.f, 0.f)).GetSafeNormal();
+
+		TArray<FVector> Verts = { TL, TR, BR, BL };
+		TArray<FVector> Norms = { FrontN, FrontN, FrontN, FrontN };
+		TArray<FVector2D> Uvs = { FVector2D(0.0, 0.0), FVector2D(1.0, 0.0), FVector2D(1.0, 1.0), FVector2D(0.0, 1.0) };
+		// Outward -X normal winding in UE left-handed coordinates
+		TArray<int32> Tris = { 0, 2, 1, 0, 3, 2 };
+		const TArray<FVector2D> EmptyUv;
+		const TArray<FLinearColor> EmptyCol;
+		const TArray<FProcMeshTangent> EmptyTan;
+		SignFace->CreateMeshSection_LinearColor(0, Verts, Tris, Norms, Uvs, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+		if (TeeSignMat) SignFace->SetMaterial(0, TeeSignMat);
 	}
 
 	// 1b) Nordic slatted timber golf bench (right flank of tee, angled slightly inward)

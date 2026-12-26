@@ -250,7 +250,7 @@ const BASE_CSS = [
   ".fg-quick-grid .fg-tb-btn:last-child{border-right:1px solid rgba(255,255,255,0.10);}",
   ".fg-quick-grid .fg-tb-btn:hover:not(:disabled){background:rgba(30,136,229,0.30);border-color:rgba(30,136,229,0.55);}",
   ".fg-quick-cap{font-size:9.5px;font-weight:700;line-height:1.15;text-align:center;letter-spacing:0.02em;max-width:100%;overflow:hidden;text-overflow:ellipsis;}",
-  ".fg-top-center.fg-wind-hidden{display:none;}",
+  ".fg-top-center.fg-wind-hidden{display:none !important;}",
   ".fg-bl-hand{all:unset;box-sizing:border-box;height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:auto;cursor:pointer;transition:background 110ms ease;}",
   ".fg-bl-hand:hover{background:rgba(30,136,229,0.30);}",
   ".fg-bl-hand:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px;}",

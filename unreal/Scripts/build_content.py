@@ -573,23 +573,13 @@ return float3(0.085, 0.056, 0.036) * lum;
     number(dtimber, 0.20, P.MP_SPECULAR, 120)
     done(dtimber)
 
-    # Bespoke championship forest-green enamel tee sign plaque with brushed gold inset border & header rule
+    # Bespoke championship tee sign plaque driven by dynamic per-hole 1024x640 SignTex
     plaque = material("M_Plaque")
-    p_uv = node(plaque, unreal.MaterialExpressionTextureCoordinate, -800, -120)
-    p_col = code(plaque, """
-float2 u = Uv;
-float edge = min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y));
-float border = (edge > 0.055 && edge < 0.082) ? 1.0 : 0.0;
-float rule = (u.y > 0.23 && u.y < 0.255 && u.x > 0.12 && u.x < 0.88) ? 1.0 : 0.0;
-float crest = (length((u - float2(0.5, 0.14)) * float2(1.0, 1.8)) < 0.045) ? 1.0 : 0.0;
-float goldMask = saturate(border + rule + crest);
-float3 green = lerp(float3(0.014, 0.068, 0.030), float3(0.022, 0.092, 0.042), 1.0 - u.y * 0.45);
-float3 gold = float3(0.76, 0.58, 0.18);
-return lerp(green, gold, goldMask);
-""", {"Uv": (p_uv, "")}, 3, -120)
-    plug(p_col, P.MP_BASE_COLOR)
-    number(plaque, 0.32, P.MP_ROUGHNESS, 40)
-    number(plaque, 0.45, P.MP_SPECULAR, 100)
+    p_tex = node(plaque, unreal.MaterialExpressionTextureSampleParameter2D, -600, -120, parameter_name="SignTex", texture=tex["T_oak_2_A"])
+    p_tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    plug(p_tex, P.MP_BASE_COLOR, "RGB")
+    number(plaque, 0.38, P.MP_ROUGHNESS, 40)
+    number(plaque, 0.34, P.MP_SPECULAR, 100)
     done(plaque)
 
     # Tournament red & yellow enamel paints (hazard stakes, 100m/150m yardage stakes)

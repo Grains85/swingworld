@@ -51,7 +51,11 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 		return false;
 	}
 	Key = O->GetStringField(TEXT("key"));
+	Course.Reset();
+	O->TryGetStringField(TEXT("course"), Course);
 	Number = (int32)O->GetNumberField(TEXT("hole"));
+	double ParVal = 4.0;
+	Par = O->TryGetNumberField(TEXT("par"), ParVal) ? FMath::Clamp((int32)ParVal, 3, 6) : 4;
 	bAutumn = O->GetBoolField(TEXT("autumn"));
 	Sun = Vec(O, TEXT("sun"));
 	Tee = Vec(O, TEXT("tee"));
