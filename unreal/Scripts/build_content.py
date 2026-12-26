@@ -193,77 +193,96 @@ GROUND_COLOUR = GROUND + """
 #define MEAN(T) max(Texture2DSampleLevel(T, T##Sampler, float2(0.5, 0.5), 12).rgb, 0.004)
 #define TWICE(T, s) (lerp(Texture2DSample(T, T##Sampler, xz / s).rgb, Texture2DSample(T, T##Sampler, turned / (s * 1.37)).rgb, blend))
 float3 fw = TWICE(Fairway, 1.9) / MEAN(Fairway);
-float3 fwMicro = Texture2DSample(Fairway, FairwaySampler, xz / 0.85).rgb / MEAN(Fairway);
-float3 rg = TWICE(Rough, 2.5) / MEAN(Rough);
-float3 fs = TWICE(Fescue, 2.8) / MEAN(Fescue);
-float3 fo = TWICE(Forest, 3.1);
-float3 sd = TWICE(Sand, 2.1) / MEAN(Sand);
-// crisp championship mowing stripes along the line of play, tee box stripes, and cross-cut green stripes
+float3 fwMicro = Texture2DSample(Fairway, FairwaySampler, xz / 0.78).rgb / MEAN(Fairway);
+float3 fwBlade = Texture2DSample(Fairway, FairwaySampler, turned / 0.34).rgb / MEAN(Fairway);
+float3 rg = TWICE(Rough, 2.3) / MEAN(Rough);
+float3 rgMicro = Texture2DSample(Rough, RoughSampler, xz / 0.92).rgb / MEAN(Rough);
+float3 fs = TWICE(Fescue, 2.6) / MEAN(Fescue);
+float3 fo = TWICE(Forest, 2.9);
+float3 sd = TWICE(Sand, 1.9) / MEAN(Sand);
+float3 sdFine = Texture2DSample(Sand, SandSampler, turned / 0.55).rgb / MEAN(Sand);
+// Crisp championship mowing stripes with tactile blade grain so stripes read as real cut turf
 float2 along = float2(sin(Heading), -cos(Heading));
 float2 across = float2(cos(Heading), sin(Heading));
-float stripe = smoothstep(-0.10, 0.10, sin(dot(xz, across) * 0.62));
-float teeStripe = smoothstep(-0.12, 0.12, sin(dot(xz, across) * 1.55));
-float fine = smoothstep(-0.15, 0.15, sin(dot(xz, along + across * 0.55) * 2.4));
-float rake = 0.94 + 0.06 * sin(dot(xz, along * 0.7 + across * 0.7) * 11.0 + wander * 3.0);
-// rich, saturated championship golf turf palette (calibrated for projector punch)
-float3 cRough = lerp(float3(0.030, 0.095, 0.016), float3(0.038, 0.082, 0.017), Autumn) * lerp(float3(1, 1, 1), rg, 0.85);
-float3 cStraw = lerp(float3(0.064, 0.136, 0.022), float3(0.225, 0.148, 0.050), Autumn) * lerp(float3(1, 1, 1), fs, 0.9);
-float3 cHeather = lerp(float3(0.085, 0.142, 0.034), float3(0.185, 0.112, 0.058), Autumn) * lerp(float3(1, 1, 1), fs, 0.85);
-float3 cSemi = lerp(float3(0.036, 0.112, 0.018), float3(0.044, 0.098, 0.019), Autumn) * lerp(float3(1, 1, 1), rg, 0.62);
-float3 cFair = lerp(float3(0.044, 0.146, 0.021), float3(0.052, 0.128, 0.022), Autumn) * lerp(float3(1, 1, 1), fw * 0.7 + fwMicro * 0.3, 0.52) * lerp(0.80, 1.18, stripe);
-float3 cTee = lerp(float3(0.048, 0.156, 0.023), float3(0.056, 0.136, 0.024), Autumn) * lerp(float3(1, 1, 1), fw * 0.55 + fwMicro * 0.45, 0.48) * lerp(0.86, 1.14, teeStripe);
-float3 cGreen = lerp(float3(0.052, 0.168, 0.025), float3(0.058, 0.148, 0.026), Autumn) * lerp(float3(1, 1, 1), fwMicro, 0.28) * lerp(0.91, 1.09, fine);
-float3 cWood = lerp(fo * float3(0.46, 0.72, 0.34), fo * float3(0.95, 0.72, 0.44), Autumn);
-float3 cSand = float3(0.62, 0.52, 0.35) * lerp(float3(1, 1, 1), sd, 0.82) * rake;
-float3 cSandWall = float3(0.32, 0.25, 0.15) * lerp(float3(1, 1, 1), sd, 0.7);
+float stripe = smoothstep(-0.14, 0.14, sin(dot(xz, across) * 0.62));
+float teeStripe = smoothstep(-0.16, 0.16, sin(dot(xz, across) * 1.55));
+float fine = smoothstep(-0.18, 0.18, sin(dot(xz, along + across * 0.55) * 2.4));
+float rake = 0.92 + 0.08 * sin(dot(xz, along * 0.7 + across * 0.7) * 13.0 + wander * 3.5);
+// Rich, natural, projector-calibrated Nordic golf turf palette
+float3 turfTex = fw * 0.45 + fwMicro * 0.35 + fwBlade * 0.20;
+float3 roughTex = rg * 0.65 + rgMicro * 0.35;
+float3 cRough = lerp(float3(0.024, 0.082, 0.013), float3(0.032, 0.072, 0.014), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.92);
+float3 cStraw = lerp(float3(0.056, 0.118, 0.019), float3(0.195, 0.122, 0.038), Autumn) * lerp(float3(1, 1, 1), fs, 0.95);
+float3 cHeather = lerp(float3(0.068, 0.116, 0.026), float3(0.148, 0.082, 0.044), Autumn) * lerp(float3(1, 1, 1), fs, 0.92);
+float3 cSemi = lerp(float3(0.030, 0.102, 0.016), float3(0.038, 0.088, 0.017), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.78);
+// Subtle natural hue shift between mowing directions
+float3 stripeTint = lerp(float3(0.84, 0.88, 0.86), float3(1.14, 1.12, 1.04), stripe);
+float3 cFair = lerp(float3(0.040, 0.136, 0.019), float3(0.048, 0.118, 0.020), Autumn) * lerp(float3(1, 1, 1), turfTex, 0.72) * stripeTint;
+float3 cTee = lerp(float3(0.043, 0.144, 0.021), float3(0.051, 0.126, 0.022), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.76) * lerp(0.89, 1.11, teeStripe);
+float3 cGreen = lerp(float3(0.048, 0.158, 0.023), float3(0.054, 0.138, 0.024), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.48) * lerp(0.92, 1.08, fine);
+// Deep earthy pine-needle & fallen-leaf forest floor under trees
+float3 cWood = lerp(fo * float3(0.32, 0.52, 0.22), fo * float3(0.68, 0.46, 0.24), Autumn);
+float3 cSand = float3(0.58, 0.49, 0.33) * lerp(float3(1, 1, 1), sd * 0.65 + sdFine * 0.35, 0.88) * rake;
+float3 cSandWall = float3(0.24, 0.18, 0.10) * lerp(float3(1, 1, 1), sd, 0.75);
 float3 c = lerp(cRough, cStraw, wStraw);
-c = lerp(c, cHeather, wHeather * 0.42);
+c = lerp(c, cHeather, wHeather * 0.48);
 c = lerp(c, cWood, wWood);
 c = lerp(c, cSemi, wSemi);
 c = lerp(c, cFair, wFair);
-c = lerp(c, cSemi * 0.92, wFringe);
+c = lerp(c, cSemi * 0.97, wFringe);
 c = lerp(c, cTee, wTee);
 c = lerp(c, cGreen, wGreen);
-c *= 1.0 + clamp(wander, -0.45, 0.45) * lerp(0.38, 0.14, max(max(wFair, wGreen), wTee));
-// wet shoreline bank darkening
-c = lerp(c, float3(0.045, 0.038, 0.024), wMud * 0.85);
-// sculpted bunker lip: overhanging lush dark-green grass collar + shadowed inner sand wall
-c = lerp(c, cSemi * 0.46, wLip);
-c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.78), wSand);
+c *= 1.0 + clamp(wander, -0.45, 0.45) * lerp(0.42, 0.18, max(max(wFair, wGreen), wTee));
+c *= lerp(1.0, 0.78, smoothstep(0.25, 0.85, shade) * (1.0 - wFair * 0.6));
+c = lerp(c, float3(0.036, 0.030, 0.019), wMud * 0.88);
+c = lerp(c, cSemi * 0.38, wLip);
+c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.84), wSand);
 return c;
 """
 
-GROUND_BUMP = GROUND + """
+GROUND_NR = GROUND + """
 #define READ(T, s) (Texture2DSample(T, T##Sampler, xz / s).rgb)
-float3 fw = lerp(READ(FairwayN, 1.9), READ(FairwayN, 0.85), 0.4);
-float3 rg = READ(RoughN, 2.5);
-float3 fs = READ(FescueN, 2.8);
-float3 fo = READ(ForestN, 3.1);
-float3 sd = READ(SandN, 2.1);
+float3 fw = READ(FairwayN, 1.9) * 0.55 + READ(FairwayN, 0.52) * 0.45;
+float3 rg = READ(RoughN, 2.2);
+float3 fs = READ(FescueN, 2.5);
+float3 fo = READ(ForestN, 2.8);
+float3 sd = READ(SandN, 1.6);
 float2 across = float2(cos(Heading), sin(Heading));
-float stripe = smoothstep(-0.10, 0.10, sin(dot(xz, across) * 0.62));
+float stripe = smoothstep(-0.14, 0.14, sin(dot(xz, across) * 0.62));
 float3 n = lerp(rg, fs, wStraw);
 n = lerp(n, fo, wWood);
-n = lerp(n, lerp(float3(0.5, 0.5, 0.88), fw, 0.68), max(wSemi, wTee));
-n = lerp(n, lerp(float3(0.5, 0.5, 0.84), fw, 0.48), wFair);
-n = lerp(n, lerp(float3(0.5, 0.5, 0.80), fw, 0.28), wGreen);
+n = lerp(n, lerp(float3(0.5, 0.5, 0.88), fw, 0.82), max(wSemi, wTee));
+n = lerp(n, lerp(float3(0.5, 0.5, 0.86), fw, 0.70), wFair);
+n = lerp(n, lerp(float3(0.5, 0.5, 0.82), fw, 0.44), wGreen);
 n = lerp(n, sd, wSand);
-"""
-
-# (the picture's right is the game's x: Unreal's y; its top is away from the viewer: Unreal's x)
-GROUND_NORMAL = GROUND_BUMP + """
-float strength = lerp(1.15, 0.72, max(max(wFair, wGreen), wTee));
+float strength = lerp(1.30, 0.95, max(max(wFair, wGreen), wTee));
 float2 t = (n.xy * 2.0 - 1.0) * strength;
-return normalize(Up + float3(t.y, t.x, 0.0));
+float3 nrm = normalize(Up + float3(t.y, t.x, 0.0));
+float baseR = clamp(n.z, 0.66, 0.96);
+baseR = lerp(baseR, lerp(0.84, 0.72, stripe), wFair * 0.70);
+baseR = lerp(baseR, 0.76, wTee * 0.65);
+baseR = lerp(baseR, 0.74, wGreen * 0.55);
+baseR = lerp(baseR, 0.92, wSand * 0.80);
+baseR = lerp(baseR, 0.24, wMud * 0.82);
+return float4(nrm, baseR);
 """
 
-GROUND_ROUGHNESS = GROUND_BUMP + """
-float baseR = clamp(n.z, 0.52, 0.96);
-// subtle mower-lay sheen difference across fairway stripes
-baseR = lerp(baseR, lerp(0.76, 0.62, stripe), wFair * 0.65);
-baseR = lerp(baseR, 0.68, wGreen * 0.5);
-baseR = lerp(baseR, 0.88, wSand * 0.75);
-return lerp(baseR, 0.22, wMud * 0.8);
+GROUND_AO = """
+bool away = Map.x < -0.5;
+float4 sa = away ? float4(1, 1, 1, 1) : Texture2DSampleLevel(SurfaceA, SurfaceASampler, Map, 0);
+float4 sb = away ? float4(0.45, 1, 0, 1) : Texture2DSampleLevel(SurfaceB, SurfaceBSampler, Map, 0);
+float fairway = (sa.r * 255.0 - 128.0) / 10.0;
+float bunker = sa.b * 2.55;
+float shade = sb.r * 1.5;
+float wFair = 1.0 - smoothstep(-0.08, 0.08, fairway);
+float wSand = 1.0 - smoothstep(0.96, 1.00, bunker);
+float wSandInnerWall = (1.0 - smoothstep(0.88, 0.98, bunker)) * (1.0 - (1.0 - smoothstep(0.82, 0.91, bunker)));
+float wLip = (1.0 - smoothstep(1.00, 1.18, bunker)) * (1.0 - wSand);
+float ao = 1.0;
+ao *= lerp(1.0, 0.64, smoothstep(0.28, 0.90, shade) * (1.0 - wFair * 0.5));
+ao *= lerp(1.0, 0.52, wLip);
+ao *= lerp(1.0, 0.58, wSandInnerWall * wSand);
+return saturate(ao);
 """
 
 
@@ -298,9 +317,12 @@ def ground(tex):
     bumps = {n + "N": (picture("T_%s_nr" % n.lower(), 500 + 90 * i, linear), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Forest", "Sand"])}
     up = {"Up": (node(m, unreal.MaterialExpressionVertexNormalWS, -900, 320), "")}
     plug(code(m, GROUND_COLOUR, {**base, **colours}, 3, -200), P.MP_BASE_COLOR)
-    plug(code(m, GROUND_NORMAL, {**base, **bumps, **up}, 3, 100), P.MP_NORMAL)
-    plug(code(m, GROUND_ROUGHNESS, {**base, **bumps}, 1, 300), P.MP_ROUGHNESS)
-    number(m, 0.28, P.MP_SPECULAR, 420)
+    nr = code(m, GROUND_NR, {**base, **bumps, **up}, 4, 140)
+    plug(code(m, "return NR.xyz;", {"NR": (nr, "")}, 3, 100), P.MP_NORMAL)
+    plug(code(m, "return NR.w;", {"NR": (nr, "")}, 1, 260), P.MP_ROUGHNESS)
+    ao_in = {"Map": base["Map"], "SurfaceA": base["SurfaceA"], "SurfaceB": base["SurfaceB"]}
+    plug(code(m, GROUND_AO, ao_in, 1, 400), P.MP_AMBIENT_OCCLUSION)
+    number(m, 0.15, P.MP_SPECULAR, 560)
     return done(m)
 
 
@@ -328,60 +350,99 @@ PLANT = (unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, unreal.MaterialU
 def plants(tex):
     leafy = dict(shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, two_sided=True)
 
-    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.38, **leafy)
-    sample = node(leaf, unreal.MaterialExpressionTextureSampleParameter2D, -900, -300, parameter_name="Albedo", texture=tex["T_oak_2_A"])
-    own_leaf = node(leaf, unreal.MaterialExpressionPerInstanceRandom, -900, 320)
+    # Photorealistic matte foliage with 3D canopy interior AO and restrained warm backlit translucency (zero milky glow)
+    leaf = material("M_Leaf", blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.42, **leafy)
+    sample = node(leaf, unreal.MaterialExpressionTextureSampleParameter2D, -950, -320, parameter_name="Albedo", texture=tex["T_oak_2_A"])
+    own_leaf = node(leaf, unreal.MaterialExpressionPerInstanceRandom, -950, 260)
+    world_pos = node(leaf, unreal.MaterialExpressionWorldPosition, -950, 340)
+    obj_pos = node(leaf, unreal.MaterialExpressionObjectPositionWS, -950, 420)
+    obj_rad = node(leaf, unreal.MaterialExpressionObjectRadius, -950, 500)
+    vtx_nrm = node(leaf, unreal.MaterialExpressionVertexNormalWS, -950, 580)
+
+    canopy_ao = code(
+        leaf,
+        """
+float rad = max(ObjRad, 150.0);
+float3 rel = (WorldPos - ObjPos) / rad;
+float r = length(rel.xy);
+float h = saturate(rel.z * 0.55 + 0.35);
+float radialAO = smoothstep(0.10, 0.72, r);
+float heightAO = smoothstep(0.05, 0.78, h);
+float upAO = saturate(VtxNrm.z * 0.45 + 0.55);
+float ao = lerp(0.24, 1.0, saturate(radialAO * 0.52 + heightAO * 0.33 + upAO * 0.15));
+return ao;
+""",
+        {"WorldPos": (world_pos, ""), "ObjPos": (obj_pos, ""), "ObjRad": (obj_rad, ""), "VtxNrm": (vtx_nrm, "")},
+        1,
+        360,
+    )
+
     colour = code(
         leaf,
         """
 float3 c = Tex.rgb;
-float3 tinted = lerp(c, float3(R, G, B) * clamp(dot(c, 1.0 / 3.0) / 0.072, 0.30, 2.3), Amount);
-float lumVar = lerp(0.86, 1.18, Own);
-float3 warmVar = lerp(float3(0.94, 1.03, 0.96), float3(1.10, 0.97, 0.88), frac(Own * 7.31));
-return tinted * lumVar * warmVar;
+float3 tinted = lerp(c, float3(R, G, B) * clamp(dot(c, 1.0 / 3.0) / 0.082, 0.28, 2.05), Amount);
+float lumVar = lerp(0.76, 1.12, Own);
+float3 warmVar = lerp(float3(0.92, 1.03, 0.94), float3(1.09, 0.96, 0.86), frac(Own * 7.31));
+float crownDepth = lerp(0.54, 1.04, AO);
+float3 outCol = tinted * lumVar * warmVar * crownDepth;
+float luma = dot(outCol, float3(0.2126, 0.7152, 0.0722));
+return max(lerp(float3(luma, luma, luma), outCol, 1.12), 0.0);
 """,
-        {"Tex": (sample, "RGB"), "Own": (own_leaf, ""), **tint_inputs(leaf, 0)},
+        {"Tex": (sample, "RGB"), "Own": (own_leaf, ""), "AO": (canopy_ao, ""), **tint_inputs(leaf, -40)},
         3,
         -200,
     )
     plug(colour, P.MP_BASE_COLOR)
-    plug(code(leaf, "return C * float3(1.55, 1.35, 0.72);", {"C": (colour, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
+    plug(
+        code(
+            leaf,
+            "return C * float3(0.28, 0.23, 0.10) * smoothstep(0.35, 0.95, AO);",
+            {"C": (colour, ""), "AO": (canopy_ao, "")},
+            3,
+            -20,
+        ),
+        P.MP_SUBSURFACE_COLOR,
+    )
     plug(sample, P.MP_OPACITY_MASK, "A")
-    number(leaf, 0.54, P.MP_ROUGHNESS, 120)
-    number(leaf, 0.34, P.MP_SPECULAR, 180)
-    plug(swaying(leaf, "3.2", 300), P.MP_WORLD_POSITION_OFFSET)
+    plug(canopy_ao, P.MP_AMBIENT_OCCLUSION)
+    number(leaf, 0.84, P.MP_ROUGHNESS, 120)
+    number(leaf, 0.10, P.MP_SPECULAR, 180)
     done(leaf, *PLANT)
 
     wood = material("M_Wood")
     wood_alb = node(wood, unreal.MaterialExpressionTextureSampleParameter2D, -900, -220, parameter_name="Albedo", texture=tex["T_oak_0_A"])
     own_wood = node(wood, unreal.MaterialExpressionPerInstanceRandom, -900, -40)
-    wood_col = code(wood, "return Tex.rgb * lerp(0.82, 1.18, Own);", {"Tex": (wood_alb, "RGB"), "Own": (own_wood, "")}, 3, -180)
+    wood_col = code(wood, "return Tex.rgb * lerp(0.74, 1.08, Own);", {"Tex": (wood_alb, "RGB"), "Own": (own_wood, "")}, 3, -180)
     plug(wood_col, P.MP_BASE_COLOR)
     plug(node(wood, unreal.MaterialExpressionTextureSampleParameter2D, -700, 100, parameter_name="Normal", texture=tex["T_oak_0_N"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL), P.MP_NORMAL, "RGB")
-    number(wood, 0.84, P.MP_ROUGHNESS, 300)
+    number(wood, 0.90, P.MP_ROUGHNESS, 260)
+    number(wood, 0.12, P.MP_SPECULAR, 320)
     done(wood, *PLANT)
 
     grass = material("M_Grass", **leafy)
     uv = {"Uv": (node(grass, unreal.MaterialExpressionTextureCoordinate, -900, -400), "")}
     own_g = {"Own": (node(grass, unreal.MaterialExpressionPerInstanceRandom, -900, -320), "")}
-    # rich emerald root, sunlit golden-russet tip with per-clump variation
     colour = code(
         grass,
         """
 float v = saturate(Uv.y);
-float var = lerp(0.82, 1.22, Own);
-float3 base = float3(R, G, B) * var * lerp(0.42, 1.38, v);
-return base * lerp(float3(0.95, 1.0, 0.92), float3(1.28, 1.08, 0.82), v * v);
+float var = lerp(0.84, 1.18, Own);
+float3 base = float3(R, G, B) * var * lerp(0.78, 1.26, pow(v, 0.65));
+return base * lerp(float3(0.94, 1.00, 0.92), float3(1.16, 1.06, 0.86), v * v);
 """,
         {**uv, **own_g, **tint_inputs(grass, 0)},
         3,
         -200,
     )
     plug(colour, P.MP_BASE_COLOR)
-    plug(code(grass, "return C * float3(1.28, 1.16, 0.68);", {"C": (colour, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
-    number(grass, 0.62, P.MP_ROUGHNESS, 120)
-    number(grass, 0.25, P.MP_SPECULAR, 180)
-    plug(swaying(grass, "2.8 * saturate(Uv.y) * saturate(Uv.y)", 300), P.MP_WORLD_POSITION_OFFSET)
+    plug(
+        code(grass, "return C * float3(0.22, 0.20, 0.10) * saturate(Uv.y);", {"C": (colour, ""), **uv}, 3, 0),
+        P.MP_SUBSURFACE_COLOR,
+    )
+    plug(code(grass, "return lerp(0.78, 1.0, saturate(Uv.y));", uv, 1, 240), P.MP_AMBIENT_OCCLUSION)
+    number(grass, 0.82, P.MP_ROUGHNESS, 120)
+    number(grass, 0.10, P.MP_SPECULAR, 180)
     done(grass, *PLANT)
     return {"leaf": leaf, "wood": wood, "grass": grass}
 
@@ -411,8 +472,8 @@ WATER_COLOR = """
 float ndv = saturate(dot(NormalWS, ViewWS));
 float fresnel = pow(1.0 - ndv, 3.2);
 float3 deep = float3(0.008, 0.030, 0.044);
-float3 skyTint = float3(0.08, 0.17, 0.24);
-return lerp(deep, skyTint, fresnel * 0.65);
+float3 skyTint = float3(0.11, 0.23, 0.34);
+return lerp(deep, skyTint, fresnel * 0.78);
 """
 
 
@@ -488,8 +549,10 @@ float lum = clamp(dot(bark, float3(0.33, 0.34, 0.33)) * 2.4, 0.45, 1.35);
 return float3(0.28, 0.17, 0.085) * lum;
 """, {"Wp": (t_wp, ""), "Alb": (t_alb, "")}, 3, -120)
     plug(t_col, P.MP_BASE_COLOR)
-    number(timber, 0.74, P.MP_ROUGHNESS, 60)
-    number(timber, 0.32, P.MP_SPECULAR, 120)
+    t_nrm = node(timber, unreal.MaterialExpressionTextureSampleParameter2D, -700, 120, parameter_name="Normal", texture=tex["T_oak_0_N"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    plug(t_nrm, P.MP_NORMAL, "RGB")
+    number(timber, 0.78, P.MP_ROUGHNESS, 60)
+    number(timber, 0.22, P.MP_SPECULAR, 120)
     done(timber)
 
     # Oiled dark walnut / weathered pine timber (posts, bridge rails, bench frame, fence, tee edging)
@@ -504,15 +567,29 @@ float lum = clamp(dot(bark, float3(0.33, 0.34, 0.33)) * 2.2, 0.40, 1.28);
 return float3(0.085, 0.056, 0.036) * lum;
 """, {"Wp": (dt_wp, ""), "Alb": (dt_alb, "")}, 3, -120)
     plug(dt_col, P.MP_BASE_COLOR)
-    number(dtimber, 0.78, P.MP_ROUGHNESS, 60)
-    number(dtimber, 0.28, P.MP_SPECULAR, 120)
+    dt_nrm = node(dtimber, unreal.MaterialExpressionTextureSampleParameter2D, -700, 120, parameter_name="Normal", texture=tex["T_oak_0_N"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    plug(dt_nrm, P.MP_NORMAL, "RGB")
+    number(dtimber, 0.82, P.MP_ROUGHNESS, 60)
+    number(dtimber, 0.20, P.MP_SPECULAR, 120)
     done(dtimber)
 
-    # Championship forest-green lacquered tee sign plaque
+    # Bespoke championship forest-green enamel tee sign plaque with brushed gold inset border & header rule
     plaque = material("M_Plaque")
-    plug(node(plaque, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.022, 0.095, 0.042, 1.0)), P.MP_BASE_COLOR)
-    number(plaque, 0.30, P.MP_ROUGHNESS, 40)
-    number(plaque, 0.62, P.MP_SPECULAR, 100)
+    p_uv = node(plaque, unreal.MaterialExpressionTextureCoordinate, -800, -120)
+    p_col = code(plaque, """
+float2 u = Uv;
+float edge = min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y));
+float border = (edge > 0.055 && edge < 0.082) ? 1.0 : 0.0;
+float rule = (u.y > 0.23 && u.y < 0.255 && u.x > 0.12 && u.x < 0.88) ? 1.0 : 0.0;
+float crest = (length((u - float2(0.5, 0.14)) * float2(1.0, 1.8)) < 0.045) ? 1.0 : 0.0;
+float goldMask = saturate(border + rule + crest);
+float3 green = lerp(float3(0.014, 0.068, 0.030), float3(0.022, 0.092, 0.042), 1.0 - u.y * 0.45);
+float3 gold = float3(0.76, 0.58, 0.18);
+return lerp(green, gold, goldMask);
+""", {"Uv": (p_uv, "")}, 3, -120)
+    plug(p_col, P.MP_BASE_COLOR)
+    number(plaque, 0.32, P.MP_ROUGHNESS, 40)
+    number(plaque, 0.45, P.MP_SPECULAR, 100)
     done(plaque)
 
     # Tournament red & yellow enamel paints (hazard stakes, 100m/150m yardage stakes)
@@ -588,7 +665,7 @@ float3 tip = float3(0.24, 0.19, 0.068);
 return lerp(root, tip, pow(v, 0.85)) * patchVar;
 """, {"Uv": (r_uv, ""), "Wp": (r_wp, "")}, 3, -150)
     plug(r_col, P.MP_BASE_COLOR)
-    plug(code(reed, "return C * float3(1.25, 1.15, 0.65);", {"C": (r_col, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
+    plug(code(reed, "return C * float3(0.26, 0.22, 0.10);", {"C": (r_col, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
     number(reed, 0.65, P.MP_ROUGHNESS, 80)
     number(reed, 0.25, P.MP_SPECULAR, 140)
     plug(code(reed, """
@@ -702,9 +779,158 @@ def meshes(tex, parents):
     assets.delete_directory(SW + "/Raw")
 
 
+SKY_DOME_CODE = """
+struct SkyFn
+{
+    float hash(float2 p)
+    {
+        float3 p3 = frac(float3(p.xyx) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return frac((p3.x + p3.y) * p3.z);
+    }
+    float noise(float2 p)
+    {
+        float2 i = floor(p);
+        float2 f = frac(p);
+        float2 u = f * f * (3.0 - 2.0 * f);
+        return lerp(
+            lerp(hash(i), hash(i + float2(1.0, 0.0)), u.x),
+            lerp(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), u.x),
+            u.y
+        );
+    }
+    // Crisp billowy cumulus FBM (4 octaves = 2x faster than 5-octave warped, AND sharper cauliflower silhouettes!)
+    float cumulusFbm(float2 p)
+    {
+        float v = 0.0;
+        float a = 0.52;
+        float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
+        for (int i = 0; i < 4; i++)
+        {
+            float n = noise(p);
+            // Blend smooth puff with subtle billow crest for natural cumulus domes
+            float b = lerp(n, 1.0 - abs(n * 2.0 - 1.0), 0.28);
+            v += a * b;
+            p = mul(rot, p) * 2.12 + float2(17.3, 9.1);
+            a *= 0.48;
+        }
+        return v;
+    }
+};
+SkyFn S;
+
+float3 dir = normalize(WorldPos - CamPos);
+float3 sun = normalize(SunDir.xyz);
+float elev = saturate(dir.z);
+float sunCos = saturate(dot(dir, sun));
+
+// Vivid, crisp, natural Nordic sky blue (zero grey-lavender washout on projector)
+float3 zenithSum = float3(0.025, 0.145, 0.480);
+float3 midSum    = float3(0.095, 0.305, 0.650);
+float3 horizSum  = float3(0.360, 0.585, 0.820);
+
+float3 zenithAut = float3(0.038, 0.155, 0.440);
+float3 midAut    = float3(0.125, 0.300, 0.590);
+float3 horizAut  = float3(0.410, 0.575, 0.745);
+
+float3 zenith = lerp(zenithSum, zenithAut, Autumn);
+float3 midSky = lerp(midSum,    midAut,    Autumn);
+float3 horiz  = lerp(horizSum,  horizAut,  Autumn);
+
+float3 sky = lerp(horiz, midSky, smoothstep(0.0, 0.34, elev));
+sky = lerp(sky, zenith, smoothstep(0.22, 0.88, elev));
+
+// Subtle warm horizon glow toward the sun
+float horizBand = pow(1.0 - elev, 5.0);
+float3 warmHaze = lerp(float3(0.95, 0.85, 0.68), float3(1.00, 0.78, 0.54), Autumn);
+sky = lerp(sky, warmHaze, horizBand * (0.10 + 0.22 * pow(sunCos, 2.5)));
+
+// Crisp solar Mie halo + moderate sun disc
+float mie = pow(sunCos, 12.0) * 0.22 + pow(sunCos, 96.0) * 0.48;
+float disc = smoothstep(0.9994, 0.99975, sunCos) * 2.2;
+sky += float3(1.0, 0.93, 0.80) * (mie + disc) * smoothstep(0.0, 0.05, dir.z);
+
+// Deterministic, 100% flicker-free sculpted Nordic fair-weather cumulus + wispy cirrus
+if (dir.z > 0.006)
+{
+    float2 drift = float2(Time * 0.0032, Time * 0.0012);
+    float2 uv = dir.xy / (dir.z + 0.14);
+    float2 p1 = uv * 0.58 + drift;
+
+    // Two-scale cumulus: macro cloud banks + crisp cauliflower puffs
+    float macro = S.cumulusFbm(p1);
+    float fine  = S.noise(p1 * 5.8 - drift * 2.2) * 0.55 + S.noise(p1 * 11.4 + drift * 1.4) * 0.45;
+    float field = macro * 0.84 + fine * 0.18;
+    float cumulus = smoothstep(0.51, 0.69, field);
+
+    // Directional sun-lit tops + cool shadowed cloud bases (1 extra sample = super fast!)
+    float2 sunStep = normalize(sun.xy + float2(0.0001, 0.0001)) * 0.12;
+    float litSample = S.cumulusFbm(p1 + sunStep);
+    float thickness = smoothstep(0.51, 0.78, field);
+    float lightFace = saturate(0.58 + (macro - litSample) * 3.4 - thickness * 0.22 + pow(sunCos, 4.0) * 0.30);
+
+    float3 cloudLit    = lerp(float3(1.00, 0.99, 0.97), float3(1.00, 0.95, 0.88), Autumn * 0.55);
+    float3 cloudShadow = lerp(float3(0.30, 0.43, 0.60), float3(0.34, 0.42, 0.55), Autumn);
+    float3 cloudCol = lerp(cloudShadow, cloudLit, smoothstep(0.16, 0.84, lightFace));
+    // Subtle sunlit silver-lining on thin cloud edges facing the sun
+    cloudCol += float3(1.0, 0.95, 0.84) * pow(sunCos, 5.0) * (1.0 - thickness) * 0.30;
+
+    // Delicate high-altitude cirrus streaks
+    float2 p2 = uv * float2(1.45, 0.52) + drift * 0.45 + float2(19.4, 7.2);
+    float cirrus = smoothstep(0.58, 0.84, S.noise(p2) * 0.65 + S.noise(p2 * 2.4) * 0.35) * 0.26;
+    float3 cirrusCol = lerp(float3(0.88, 0.93, 1.00), float3(0.96, 0.93, 0.89), Autumn);
+
+    float fade = smoothstep(0.012, 0.16, dir.z);
+    sky = lerp(sky, cirrusCol, cirrus * fade);
+    sky = lerp(sky, cloudCol, cumulus * fade * 0.95);
+}
+
+return sky;
+"""
+
+
+def sky_dome():
+    m = material(
+        "M_SkyDome",
+        shading_model=unreal.MaterialShadingModel.MSM_UNLIT,
+        two_sided=True,
+    )
+    sun_param = node(
+        m,
+        unreal.MaterialExpressionVectorParameter,
+        -900,
+        -220,
+        parameter_name="SunDir",
+        default_value=unreal.LinearColor(0.52, 0.42, 0.44, 1.0),
+    )
+    autumn_param = node(
+        m,
+        unreal.MaterialExpressionScalarParameter,
+        -900,
+        -60,
+        parameter_name="Autumn",
+        default_value=1.0,
+    )
+    sky_col = code(
+        m,
+        SKY_DOME_CODE,
+        {
+            "WorldPos": (node(m, unreal.MaterialExpressionWorldPosition, -900, 60), ""),
+            "CamPos": (node(m, unreal.MaterialExpressionCameraPositionWS, -900, 140), ""),
+            "SunDir": (sun_param, ""),
+            "Autumn": (autumn_param, ""),
+            "Time": (node(m, unreal.MaterialExpressionTime, -900, 220), ""),
+        },
+        3,
+        0,
+    )
+    plug(sky_col, P.MP_EMISSIVE_COLOR)
+    return done(m)
+
+
 def main():
     if os.environ.get("HQ_REBUILD_ALL") == "1":
-        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall"):
+        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
                 assets.delete_asset("%s/%s" % (SW, name))
         for folder in ("Meshes", "Raw", "Textures"):
@@ -716,6 +942,7 @@ def main():
     course_details(tex)
     plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
     water()
+    sky_dome()
     meshes(tex, parents)
     ground(tex)  # last: its file is what says that all of this is in place
     say("DONE")

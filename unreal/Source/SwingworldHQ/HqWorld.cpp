@@ -9,7 +9,6 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/VolumetricCloudComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -107,49 +106,55 @@ void AHqWorld::BeginPlay()
 	UDirectionalLightComponent* Sun = nullptr;
 	Add(Sun);
 	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetIntensity(11.5f);
+	Sun->SetIntensity(12.2f);
 	Sun->bUseTemperature = true;
-	Sun->Temperature = 5600.f;
+	Sun->Temperature = 5450.f;
 	Sun->bAtmosphereSunLight = true;
-	Sun->LightSourceAngle = 0.85f;
-	Sun->IndirectLightingIntensity = 1.6f;
+	Sun->LightSourceAngle = 0.75f;
+	Sun->IndirectLightingIntensity = 0.95f;
 	Sun->DynamicShadowCascades = 2;
-	Sun->CascadeDistributionExponent = 2.5f;
+	Sun->CascadeDistributionExponent = 2.6f;
 	Sun->DynamicShadowDistanceMovableLight = 16000.f;
 	Sun->RegisterComponent();
 	SunLight = Sun;
 
 	USkyAtmosphereComponent* Air = nullptr;
 	Add(Air);
-	Air->RayleighScatteringScale = 0.036f;
-	Air->MieScatteringScale = 0.0045f;
-	Air->MieAnisotropy = 0.82f;
-	Air->AerialPespectiveViewDistanceScale = 0.65f;
+	Air->RayleighScatteringScale = 0.032f;
+	Air->MieScatteringScale = 0.0028f;
+	Air->MieAnisotropy = 0.80f;
+	Air->AerialPespectiveViewDistanceScale = 0.35f;
 	Air->RegisterComponent();
 
-	UVolumetricCloudComponent* Clouds = nullptr;
-	Add(Clouds);
-	if (UMaterialInterface* M = Asset<UMaterialInterface>(TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"))) Clouds->SetMaterial(M);
-	Clouds->RegisterComponent();
+	// Custom flicker-free procedural Nordic sky & cloud dome (replaces noisy VolumetricCloud)
+	SkyDome = AddShape(TEXT("Sphere"), TEXT("M_SkyDome"), FVector(0, 0, 0), FVector(12000.0));
+	SkyDome->SetMobility(EComponentMobility::Static);
+	SkyDome->SetCastShadow(false);
+	SkyDome->bReceivesDecals = false;
+	if (UMaterialInterface* SkyBase = Asset<UMaterialInterface>(TEXT("/Game/SW/M_SkyDome.M_SkyDome")))
+	{
+		SkyDomeMat = UMaterialInstanceDynamic::Create(SkyBase, this);
+		SkyDome->SetMaterial(0, SkyDomeMat);
+	}
 
 	USkyLightComponent* Sky = nullptr;
 	Add(Sky);
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->bRealTimeCapture = false;
-	Sky->SetIntensity(2.15f);
-	Sky->IndirectLightingIntensity = 1.4f;
+	Sky->SetIntensity(1.02f);
+	Sky->IndirectLightingIntensity = 0.88f;
 	Sky->bLowerHemisphereIsBlack = false;
-	Sky->LowerHemisphereColor = FLinearColor(0.18f, 0.20f, 0.12f, 1.f);
+	Sky->LowerHemisphereColor = FLinearColor(0.06f, 0.08f, 0.045f, 1.f);
 	Sky->RegisterComponent();
 	SkyLight = Sky;
 
 	UExponentialHeightFogComponent* Fog = nullptr;
 	Add(Fog);
-	Fog->FogDensity = 0.0018f;
-	Fog->FogHeightFalloff = 0.22f;
-	Fog->StartDistance = 6000.f;
-	Fog->FogMaxOpacity = 0.28f;
-	Fog->FogInscatteringLuminance = FLinearColor(0.55f, 0.68f, 0.88f, 1.f);
+	Fog->FogDensity = 0.00052f;
+	Fog->FogHeightFalloff = 0.28f;
+	Fog->StartDistance = 22000.f;
+	Fog->FogMaxOpacity = 0.16f;
+	Fog->FogInscatteringLuminance = FLinearColor(0.45f, 0.58f, 0.78f, 1.f);
 	Fog->RegisterComponent();
 
 	UPostProcessComponent* Look = nullptr;
@@ -158,39 +163,39 @@ void AHqWorld::BeginPlay()
 	Look->Settings.bOverride_AutoExposureMethod = true;
 	Look->Settings.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
 	Look->Settings.bOverride_AutoExposureBias = true;
-	Look->Settings.AutoExposureBias = 0.28f;
+	Look->Settings.AutoExposureBias = 0.16f;
 	Look->Settings.bOverride_AutoExposureMinBrightness = true;
-	Look->Settings.AutoExposureMinBrightness = 0.25f;
+	Look->Settings.AutoExposureMinBrightness = 0.28f;
 	Look->Settings.bOverride_AutoExposureMaxBrightness = true;
-	Look->Settings.AutoExposureMaxBrightness = 2.6f;
+	Look->Settings.AutoExposureMaxBrightness = 2.4f;
 	Look->Settings.bOverride_AutoExposureSpeedUp = true;
 	Look->Settings.AutoExposureSpeedUp = 2.0f;
 	Look->Settings.bOverride_AutoExposureSpeedDown = true;
 	Look->Settings.AutoExposureSpeedDown = 2.0f;
 	Look->Settings.bOverride_ColorSaturation = true;
-	Look->Settings.ColorSaturation = FVector4(1.16f, 1.16f, 1.16f, 1.f);
+	Look->Settings.ColorSaturation = FVector4(1.18f, 1.18f, 1.18f, 1.f);
 	Look->Settings.bOverride_ColorContrast = true;
-	Look->Settings.ColorContrast = FVector4(1.06f, 1.06f, 1.06f, 1.f);
+	Look->Settings.ColorContrast = FVector4(1.09f, 1.09f, 1.09f, 1.f);
 	Look->Settings.bOverride_ColorGain = true;
 	Look->Settings.ColorGain = FVector4(1.02f, 1.00f, 0.96f, 1.f);
 	Look->Settings.bOverride_FilmSlope = true;
-	Look->Settings.FilmSlope = 0.88f;
+	Look->Settings.FilmSlope = 0.90f;
 	Look->Settings.bOverride_FilmToe = true;
-	Look->Settings.FilmToe = 0.30f;
+	Look->Settings.FilmToe = 0.36f;
 	Look->Settings.bOverride_FilmShoulder = true;
-	Look->Settings.FilmShoulder = 0.26f;
+	Look->Settings.FilmShoulder = 0.24f;
 	Look->Settings.bOverride_BloomIntensity = true;
-	Look->Settings.BloomIntensity = 0.32f;
+	Look->Settings.BloomIntensity = 0.06f;
 	Look->Settings.bOverride_BloomThreshold = true;
-	Look->Settings.BloomThreshold = 1.15f;
+	Look->Settings.BloomThreshold = 2.4f;
 	Look->Settings.bOverride_AmbientOcclusionIntensity = true;
-	Look->Settings.AmbientOcclusionIntensity = 0.32f;
+	Look->Settings.AmbientOcclusionIntensity = 0.65f;
 	Look->Settings.bOverride_AmbientOcclusionRadius = true;
-	Look->Settings.AmbientOcclusionRadius = 120.f;
+	Look->Settings.AmbientOcclusionRadius = 150.f;
 	Look->Settings.bOverride_MotionBlurAmount = true;
-	Look->Settings.MotionBlurAmount = 0.12f;
+	Look->Settings.MotionBlurAmount = 0.06f;
 	Look->Settings.bOverride_VignetteIntensity = true;
-	Look->Settings.VignetteIntensity = 0.08f;
+	Look->Settings.VignetteIntensity = 0.06f;
 	Look->RegisterComponent();
 	PostProcess = Look;
 
@@ -803,30 +808,44 @@ void AHqWorld::BuildHole()
 	bClockSet = false;
 	GrassAt = FVector(1e9, 1e9, 1e9);
 
-	SunLight->SetWorldRotation((-Hq::Direction(Hole.Sun)).Rotation());
+	const FVector SunDirUnreal = Hq::Direction(Hole.Sun).GetSafeNormal();
+	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
+	if (SkyDomeMat)
+	{
+		SkyDomeMat->SetVectorParameterValue(TEXT("SunDir"), FLinearColor(SunDirUnreal.X, SunDirUnreal.Y, SunDirUnreal.Z, 1.f));
+		SkyDomeMat->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
+	}
 	if (Hole.bAutumn)
 	{
-		SunLight->Temperature = 5400.f;
-		SunLight->SetIntensity(14.0f);
-		if (SkyLight) SkyLight->LowerHemisphereColor = FLinearColor(0.20f, 0.19f, 0.12f, 1.f);
+		SunLight->Temperature = 5350.f;
+		SunLight->SetIntensity(12.6f);
+		if (SkyLight)
+		{
+			SkyLight->SetIntensity(1.00f);
+			SkyLight->LowerHemisphereColor = FLinearColor(0.07f, 0.065f, 0.04f, 1.f);
+		}
 		if (PostProcess)
 		{
-			PostProcess->Settings.ColorSaturation = FVector4(1.24f, 1.24f, 1.24f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.09f, 1.09f, 1.09f, 1.f);
-			PostProcess->Settings.ColorGain = FVector4(1.04f, 1.01f, 0.96f, 1.f);
+			PostProcess->Settings.ColorSaturation = FVector4(1.19f, 1.19f, 1.19f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.10f, 1.10f, 1.10f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.96f, 1.f);
 		}
 	}
 	else
 	{
-		// Rich, saturated, high-contrast Nordic summer calibrated for golf simulator projector punch
-		SunLight->Temperature = 5900.f;
-		SunLight->SetIntensity(14.4f);
-		if (SkyLight) SkyLight->LowerHemisphereColor = FLinearColor(0.17f, 0.24f, 0.13f, 1.f);
+		// Rich, natural, high-contrast Nordic summer calibrated for golf simulator projector punch
+		SunLight->Temperature = 5850.f;
+		SunLight->SetIntensity(13.2f);
+		if (SkyLight)
+		{
+			SkyLight->SetIntensity(1.05f);
+			SkyLight->LowerHemisphereColor = FLinearColor(0.055f, 0.095f, 0.045f, 1.f);
+		}
 		if (PostProcess)
 		{
-			PostProcess->Settings.ColorSaturation = FVector4(1.26f, 1.26f, 1.26f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.10f, 1.10f, 1.10f, 1.f);
-			PostProcess->Settings.ColorGain = FVector4(1.01f, 1.03f, 0.99f, 1.f);
+			PostProcess->Settings.ColorSaturation = FVector4(1.22f, 1.22f, 1.22f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.11f, 1.11f, 1.11f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.00f, 1.02f, 0.98f, 1.f);
 		}
 	}
 	// Default teed ball + wooden tee peg centered between tee markers until live frames take over
@@ -1925,7 +1944,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	if (!Clump || Hole.SurfaceRes <= 0) return;
 	if (!Grass)
 	{
-		Grass = AddPlants(Clump, 36.f, 58.f);
+		Grass = AddPlants(Clump, 30.f, 48.f);
 		Grass->bEvaluateWorldPositionOffset = false;
 		Grass->SetMobility(EComponentMobility::Movable);
 		Grass->SetCastShadow(false);
@@ -1937,11 +1956,11 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	TArray<FTransform> Where;
 	TArray<float> Tints;
 	Where.Reserve(30000);
-	constexpr int32 Tries = 18000;
+	constexpr int32 Tries = 11000;
 	for (int32 K = 0; K < Tries; K++)
 	{
 		// thicker near by, fading smoothly to 95m
-		const float R = 58.f * FMath::Pow(Dice.FRand(), 0.68f);
+		const float R = 48.f * FMath::Pow(Dice.FRand(), 0.68f);
 		const float A = Dice.FRand() * UE_TWO_PI;
 		const float X = Cx + FMath::Cos(A) * R;
 		const float Z = Cz + FMath::Sin(A) * R;
@@ -1968,7 +1987,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const float TeeRamp = FMath::SmoothStep(1.15f, 6.5f, Tee + Noise * 0.5f);
 		const float FarRamp = FMath::SmoothStep(1.6f, 12.0f, Fairway + Noise * 1.3f);
 		const float Tall = FMath::Lerp(0.065f, 0.31f, FarRamp * FMath::Lerp(0.35f, 1.0f, TeeRamp)) * Dice.FRandRange(0.68f, 1.32f);
-		const float Wide = Dice.FRandRange(0.58f, 0.92f);
+		const float Wide = Dice.FRandRange(0.68f, 1.08f);
 		Where.Add(FTransform(FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRand() * 360.f, Dice.FRandRange(-4.f, 4.f)), Hq::ToUnreal(X, Y - 0.015, Z), FVector(Wide, Wide, Tall)));
 		const float TeeGapBoost = (Tee > 1.8f && Tee < 20.f) ? FMath::Clamp((Noise + 1.4f) * 0.22f, 0.f, 0.52f) : 0.f;
 		const float Dry = FMath::Clamp(FMath::SmoothStep(1.5f, 9.8f, Fairway + Noise * 3.4f) + TeeGapBoost, 0.f, 1.f) * (Hole.bAutumn ? 0.92f : 0.40f) * Dice.FRandRange(0.55f, 1.08f);
@@ -2041,6 +2060,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 		if (Now > ShotDue && ShotFrames >= 45)
 		{
 			ShotDue = 0;
+			if (FParse::Param(FCommandLine::Get(), TEXT("HqProfile")) && GEngine) GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
 			FScreenshotRequest::RequestScreenshot(ShotFile, true, false);
 			const double AvgFps = FpsTime > 0.0 ? (double)FpsFrames / FpsTime : 0.0;
 			const double AvgMs = FpsFrames > 0 ? (FpsTime * 1000.0) / (double)FpsFrames : 0.0;

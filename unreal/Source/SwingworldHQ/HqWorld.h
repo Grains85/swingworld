@@ -136,6 +136,8 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ball;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> TeePeg;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Water;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> SkyDome;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SkyDomeMat;
 	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Grass;
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> HoleParts;
 	UPROPERTY() TObjectPtr<UTexture2D> SurfaceA;
