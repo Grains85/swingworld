@@ -50,6 +50,8 @@
 DEFINE_LOG_CATEGORY_STATIC(LogHq, Log, All);
 extern bool HqConfigureMacWebView(double* OutWidthPts, double* OutZoom);
 extern bool HqToggleMacFullscreen();
+extern void HqSetMacUpperOverlayVisibility(bool bVisible, float Alpha);
+extern void HqLogMacViewHierarchy(const char* Tag);
 
 namespace
 {
@@ -303,6 +305,7 @@ void AHqWorld::Hear(const FString& Text)
 		if (HqToggleMacFullscreen())
 		{
 			LastWebViewportSize = FIntPoint::ZeroValue;
+			HqSetMacUpperOverlayVisibility(bSplashActive, bSplashActive ? 1.0f : 0.0f);
 			UE_LOG(LogHq, Display, TEXT("Toggled macOS native fullscreen"));
 		}
 #else
@@ -614,6 +617,7 @@ void AHqWorld::ShowSplash()
 
 	GEngine->GameViewport->AddViewportWidgetContent(SplashOverlay.ToSharedRef(), 200);
 	bSplashActive = true;
+	HqSetMacUpperOverlayVisibility(true, 1.0f);
 	SplashStartAt = FPlatformTime::Seconds();
 	SplashFadeStartAt = 0.0;
 	UE_LOG(LogHq, Display, TEXT("Showing Swingworld HQ splash screen (texture=%s)"), SplashTex ? TEXT("T_Splash") : TEXT("fallback"));
@@ -630,6 +634,8 @@ void AHqWorld::DismissSplash()
 	SplashProgressBar.Reset();
 	SplashBrush.Reset();
 	bSplashActive = false;
+	HqSetMacUpperOverlayVisibility(false, 0.0f);
+	if (bWebUiActive) HqLogMacViewHierarchy("AfterDismissSplash");
 	if (bWebUiActive && WebBrowser.IsValid() && FSlateApplication::IsInitialized())
 	{
 		FSlateApplication::Get().SetKeyboardFocus(WebBrowser);
@@ -671,6 +677,7 @@ void AHqWorld::UpdateSplash(double Now)
 		constexpr double FadeDuration = 0.35;
 		const float Alpha = FMath::Clamp(1.f - (float)((Now - SplashFadeStartAt) / FadeDuration), 0.f, 1.f);
 		if (SplashOverlay.IsValid()) SplashOverlay->SetRenderOpacity(Alpha);
+		HqSetMacUpperOverlayVisibility(true, Alpha);
 		if (Now - SplashFadeStartAt >= FadeDuration)
 		{
 			DismissSplash();
