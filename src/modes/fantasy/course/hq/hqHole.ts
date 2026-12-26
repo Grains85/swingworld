@@ -27,9 +27,9 @@ const OUTER_PLANTS = 2600;
 
 type Rgb = readonly [number, number, number];
 const AUTUMN: Record<"oak" | "maple" | "birch", readonly Rgb[]> = {
-  oak: [[0.19, 0.085, 0.02], [0.25, 0.14, 0.026], [0.1, 0.105, 0.026], [0.27, 0.17, 0.03], [0.22, 0.12, 0.024]],
-  maple: [[0.38, 0.052, 0.009], [0.3, 0.014, 0.008], [0.38, 0.16, 0.014], [0.32, 0.027, 0.006], [0.22, 0.1, 0.012]],
-  birch: [[0.38, 0.28, 0.03], [0.33, 0.21, 0.026], [0.2, 0.2, 0.033], [0.4, 0.3, 0.04]],
+  oak: [[0.28, 0.13, 0.018], [0.34, 0.19, 0.022], [0.24, 0.10, 0.015], [0.36, 0.22, 0.024], [0.30, 0.15, 0.020]],
+  maple: [[0.44, 0.055, 0.008], [0.36, 0.018, 0.007], [0.45, 0.17, 0.012], [0.39, 0.032, 0.006], [0.42, 0.11, 0.010]],
+  birch: [[0.45, 0.33, 0.024], [0.40, 0.26, 0.020], [0.34, 0.25, 0.026], [0.48, 0.36, 0.030]],
 };
 const SUMMER: readonly Rgb[] = [[0.04, 0.086, 0.018], [0.052, 0.098, 0.02], [0.034, 0.074, 0.02], [0.06, 0.104, 0.02]];
 const SPRUCE: readonly Rgb[] = [[0.026, 0.058, 0.018], [0.034, 0.068, 0.02], [0.022, 0.05, 0.018]];
@@ -324,7 +324,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   const leaves = (kind: "oak" | "maple" | "birch" | "spruce", tint: number, dice: number): [Rgb, number] => {
     if (coastal) return [pick(CYPRESS, tint), 0.86];
     if (kind === "spruce") return [pick(SPRUCE, tint), 0.8];
-    if (o.autumn && dice > 0.1) return [pick(AUTUMN[kind], tint), 0.82 + dice * 0.16];
+    if (o.autumn && dice > 0.03) return [pick(AUTUMN[kind], tint), 0.86 + dice * 0.13];
     return [pick(SUMMER, tint), 0.85];
   };
   const shrubTint = (tint: number): Rgb => pick(links ? GORSE : coastal ? CYPRESS : o.autumn ? SHRUB_AUTUMN : SUMMER, tint);

@@ -182,7 +182,8 @@ float wSandInnerWall = (1.0 - smoothstep(0.88, 0.98, bunker)) * (1.0 - (1.0 - sm
 float wLip = (1.0 - smoothstep(1.00, 1.18, bunker)) * (1.0 - wSand);
 float wWood = smoothstep(0.32, 0.92, shade + wander * 0.55) * (1.0 - wSemi) * (1.0 - wFringe) * (1.0 - wTee);
 float edgeWarp = sin(xz.x * 0.19 + xz.y * 0.14) * 3.1 + cos(xz.x * 0.43 - xz.y * 0.37) * 1.55 + wander * 5.4;
-float wStraw = smoothstep(1.25, 6.8, fairway + edgeWarp * 0.52) * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi * 0.84) * lerp(0.24, 1.0, FescueAmt);
+float fescuePatch = smoothstep(0.32, 0.84, 0.52 + 0.32 * sin(xz.x * 0.055 + xz.y * 0.042 + wander * 1.6) + 0.22 * cos(xz.x * 0.11 - xz.y * 0.085));
+float wStraw = smoothstep(4.2, 14.5, fairway + edgeWarp * 0.65) * fescuePatch * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi) * lerp(0.16, 0.72, FescueAmt);
 float wHeather = smoothstep(0.18, 0.65, sin(xz.x * 0.27 - xz.y * 0.21 + wander * 2.4) * cos(xz.x * 0.33 + xz.y * 0.29)) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wWood);
 float wMud = 1.0 - smoothstep(0.96, 1.14, water + wander * 0.06);
 float cartPath = sb.b;
@@ -215,21 +216,21 @@ float rake = 0.92 + 0.08 * sin(dot(xz, along * 0.7 + across * 0.7) * 13.0 + wand
 // Rich, natural, projector-calibrated Nordic golf turf palette
 float3 turfTex = fw * 0.45 + fwMicro * 0.35 + fwBlade * 0.20;
 float3 roughTex = rg * 0.65 + rgMicro * 0.35;
-float3 cRough = lerp(float3(0.024, 0.082, 0.013), float3(0.032, 0.072, 0.014), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.92);
-float3 cStraw = lerp(float3(0.072, 0.132, 0.024), float3(0.295, 0.222, 0.092), Autumn) * lerp(float3(1, 1, 1), fs, 0.90);
-float3 cHeather = lerp(float3(0.068, 0.116, 0.026), float3(0.148, 0.082, 0.044), Autumn) * lerp(float3(1, 1, 1), fs, 0.92);
-float3 cSemi = lerp(float3(0.030, 0.102, 0.016), float3(0.038, 0.088, 0.017), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.78);
+float3 cRough = lerp(float3(0.024, 0.084, 0.013), float3(0.036, 0.086, 0.016), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.92);
+float3 cStraw = lerp(float3(0.068, 0.126, 0.022), float3(0.116, 0.092, 0.023), Autumn) * lerp(float3(1, 1, 1), fs, 0.92);
+float3 cHeather = lerp(float3(0.068, 0.116, 0.026), float3(0.132, 0.066, 0.026), Autumn) * lerp(float3(1, 1, 1), fs, 0.92);
+float3 cSemi = lerp(float3(0.030, 0.104, 0.016), float3(0.042, 0.102, 0.018), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.78);
 // Subtle natural hue shift between mowing directions
-float3 stripeTint = lerp(float3(0.84, 0.88, 0.86), float3(1.14, 1.12, 1.04), stripe);
-float3 cFair = lerp(float3(0.040, 0.136, 0.019), float3(0.048, 0.118, 0.020), Autumn) * lerp(float3(1, 1, 1), turfTex, 0.72) * stripeTint;
-float3 cTee = lerp(float3(0.043, 0.144, 0.021), float3(0.051, 0.126, 0.022), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.76) * lerp(0.89, 1.11, teeStripe);
-float3 cGreen = lerp(float3(0.048, 0.158, 0.023), float3(0.054, 0.138, 0.024), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.48) * lerp(0.92, 1.08, fine);
-// Deep earthy pine-needle & warm russet/chestnut fallen-leaf forest floor under trees & shrubs
-float3 cWood = lerp(fo * float3(0.32, 0.52, 0.22), fo * float3(0.76, 0.44, 0.20), Autumn);
+float3 stripeTint = lerp(float3(0.83, 0.88, 0.86), float3(1.15, 1.13, 1.04), stripe);
+float3 cFair = lerp(float3(0.040, 0.138, 0.019), float3(0.046, 0.132, 0.020), Autumn) * lerp(float3(1, 1, 1), turfTex, 0.72) * stripeTint;
+float3 cTee = lerp(float3(0.043, 0.146, 0.021), float3(0.049, 0.140, 0.021), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.76) * lerp(0.89, 1.11, teeStripe);
+float3 cGreen = lerp(float3(0.048, 0.160, 0.023), float3(0.052, 0.152, 0.023), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.48) * lerp(0.92, 1.08, fine);
+// Deep earthy pine-needle & rich copper/chestnut fallen-leaf woodland floor under trees & shrubs
+float3 cWood = lerp(fo * float3(0.32, 0.52, 0.22), fo * float3(0.66, 0.32, 0.11), Autumn);
 // Warm Nordic crushed-granite gravel cart path with subtle pebble grain
 float3 cPath = float3(0.27, 0.26, 0.25) * lerp(float3(1, 1, 1), sd * 0.55 + sdFine * 0.45, 0.65) * lerp(0.94, 1.06, fine);
 float3 cPathEdge = float3(0.11, 0.085, 0.052) * lerp(float3(1, 1, 1), roughTex, 0.65);
-float3 cSand = float3(0.79, 0.73, 0.59) * lerp(float3(1, 1, 1), sd * 0.60 + sdFine * 0.40, 0.78) * rake;
+float3 cSand = float3(0.85, 0.80, 0.67) * lerp(float3(1, 1, 1), sd * 0.60 + sdFine * 0.40, 0.78) * rake;
 float3 cSandWall = float3(0.36, 0.30, 0.20) * lerp(float3(1, 1, 1), sd, 0.70);
 float3 c = lerp(cRough, cStraw, wStraw);
 c = lerp(c, cHeather, wHeather * 0.48);
@@ -397,7 +398,7 @@ float3 warmVar = lerp(float3(0.92, 1.03, 0.94), float3(1.09, 0.96, 0.86), frac(O
 float crownDepth = lerp(0.54, 1.04, AO);
 float3 outCol = tinted * lumVar * warmVar * crownDepth;
 float luma = dot(outCol, float3(0.2126, 0.7152, 0.0722));
-return max(lerp(float3(luma, luma, luma), outCol, 1.12), 0.0);
+return max(lerp(float3(luma, luma, luma), outCol, 1.20), 0.0);
 """,
         {"Tex": (sample, "RGB"), "Own": (own_leaf, ""), "AO": (canopy_ao, ""), **tint_inputs(leaf, -40)},
         3,
@@ -407,7 +408,7 @@ return max(lerp(float3(luma, luma, luma), outCol, 1.12), 0.0);
     plug(
         code(
             leaf,
-            "return C * float3(0.28, 0.23, 0.10) * smoothstep(0.35, 0.95, AO);",
+            "return C * float3(0.36, 0.28, 0.11) * smoothstep(0.30, 0.95, AO);",
             {"C": (colour, ""), "AO": (canopy_ao, "")},
             3,
             -20,
@@ -521,10 +522,10 @@ return normalize(n);
 
 WATER_COLOR = """
 float ndv = saturate(dot(NormalWS, ViewWS));
-float fresnel = pow(1.0 - ndv, 3.2);
-float3 deep = float3(0.002, 0.008, 0.013);
-float3 skyTint = float3(0.042, 0.072, 0.105);
-return lerp(deep, skyTint, fresnel * 0.72);
+float fresnel = pow(1.0 - ndv, 3.8);
+float3 deep = float3(0.0010, 0.0048, 0.0082);
+float3 skyTint = float3(0.007, 0.019, 0.036);
+return lerp(deep, skyTint, fresnel * 0.52);
 """
 
 
@@ -539,9 +540,9 @@ def water():
         "ViewWS": (node(m, unreal.MaterialExpressionCameraVectorWS, -900, -100), ""),
     }, 3, -180)
     plug(col, P.MP_BASE_COLOR)
-    number(m, 0.32, P.MP_METALLIC, -40)
-    number(m, 0.024, P.MP_ROUGHNESS, 20)
-    number(m, 1.00, P.MP_SPECULAR, 80)
+    number(m, 0.05, P.MP_METALLIC, -40)
+    number(m, 0.028, P.MP_ROUGHNESS, 20)
+    number(m, 0.68, P.MP_SPECULAR, 80)
     plug(n_wave, P.MP_NORMAL)
     return done(m)
 
@@ -715,7 +716,7 @@ return col;
     rock_n = code(rock, """
 float2 uvN = (Wp.xy + Wp.z * 0.65) / 55.0;
 float3 sn = Texture2DSample(SandN, SandNSampler, uvN).rgb;
-float2 t = (sn.xy * 2.0 - 1.0) * 0.55;
+float2 t = (sn.xy * 2.0 - 1.0) * 0.88;
 return normalize(Wn + float3(t.x, t.y, (t.x - t.y) * 0.35));
 """, {"Wp": (wp, ""), "Wn": (wn, ""), "SandN": (sand_n, "")}, 3, 60)
     plug(rock_col, P.MP_BASE_COLOR)
@@ -925,14 +926,14 @@ sky += float3(1.0, 0.93, 0.80) * (mie + disc) * smoothstep(0.0, 0.05, dir.z);
 if (dir.z > 0.006)
 {
     float2 drift = float2(Time * 0.0032, Time * 0.0012);
-    float2 uv = dir.xy / (dir.z + 0.14);
-    float2 p1 = uv * 0.58 + drift;
+    float2 uv = dir.xy / (dir.z + 0.19);
+    float2 p1 = uv * 0.94 + drift;
 
-    // Two-scale cumulus: macro cloud banks + crisp cauliflower puffs
+    // Crisp multi-octave autumn fair-weather cumulus (no low-res blur!)
     float macro = S.cumulusFbm(p1);
-    float fine  = S.noise(p1 * 5.8 - drift * 2.2) * 0.55 + S.noise(p1 * 11.4 + drift * 1.4) * 0.45;
-    float field = macro * 0.84 + fine * 0.18;
-    float cumulus = smoothstep(0.51, 0.69, field);
+    float midC  = S.noise(p1 * 4.6 - drift * 1.8) * 0.52 + S.noise(p1 * 9.8 + drift * 1.3) * 0.30 + S.noise(p1 * 19.5 - drift * 0.9) * 0.18;
+    float field = macro * 0.74 + midC * 0.28;
+    float cumulus = smoothstep(0.52, 0.64, field);
 
     // Directional sun-lit tops + cool shadowed cloud bases (1 extra sample = super fast!)
     float2 sunStep = normalize(sun.xy + float2(0.0001, 0.0001)) * 0.12;

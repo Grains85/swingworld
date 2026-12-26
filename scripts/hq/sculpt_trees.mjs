@@ -40,12 +40,39 @@ function writeGlb(filePath, gltf, bin) {
   fs.writeFileSync(filePath, out);
 }
 
-function getAccessorFloat32(gltf, bin, accIdx) {
+// Stride-safe accessor helper (handles interleaved glTF bufferViews cleanly!)
+function getVec3Accessor(gltf, bin, accIdx) {
   const acc = gltf.accessors[accIdx];
   const bv = gltf.bufferViews[acc.bufferView];
-  const offset = (bv.byteOffset || 0) + (acc.byteOffset || 0);
-  const comps = acc.type === "VEC3" ? 3 : acc.type === "VEC2" ? 2 : 1;
-  return { acc, arr: new Float32Array(bin.buffer, bin.byteOffset + offset, acc.count * comps), comps };
+  const baseOffset = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+  const stride = bv.byteStride || 12;
+  const count = acc.count;
+  return {
+    acc,
+    count,
+    get(v) {
+      const o = baseOffset + v * stride;
+      return [bin.readFloatLE(o), bin.readFloatLE(o + 4), bin.readFloatLE(o + 8)];
+    },
+    set(v, x, y, z) {
+      const o = baseOffset + v * stride;
+      bin.writeFloatLE(x, o);
+      bin.writeFloatLE(y, o + 4);
+      bin.writeFloatLE(z, o + 8);
+    },
+    recomputeBounds() {
+      const min = [Infinity, Infinity, Infinity];
+      const max = [-Infinity, -Infinity, -Infinity];
+      for (let v = 0; v < count; v++) {
+        const [x, y, z] = this.get(v);
+        if (x < min[0]) min[0] = x; if (x > max[0]) max[0] = x;
+        if (y < min[1]) min[1] = y; if (y > max[1]) max[1] = y;
+        if (z < min[2]) min[2] = z; if (z > max[2]) max[2] = z;
+      }
+      acc.min = min;
+      acc.max = max;
+    },
+  };
 }
 
 function getIndices(gltf, bin, accIdx) {
@@ -56,18 +83,21 @@ function getIndices(gltf, bin, accIdx) {
   return new Uint16Array(bin.buffer, bin.byteOffset + offset, acc.count);
 }
 
-function recomputeMinMax(acc, arr, comps) {
-  const min = new Array(comps).fill(Infinity);
-  const max = new Array(comps).fill(-Infinity);
-  for (let i = 0; i < arr.length; i += comps) {
-    for (let c = 0; c < comps; c++) {
-      const v = arr[i + c];
-      if (v < min[c]) min[c] = v;
-      if (v > max[c]) max[c] = v;
+// Collapse triangles whose centroid fails predicate (cleanly removes lower skirt / makes sky gaps)
+function pruneTriangles(posAcc, idx, keepTri) {
+  if (!idx) return;
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = posAcc.get(idx[i]);
+    const b = posAcc.get(idx[i + 1]);
+    const c = posAcc.get(idx[i + 2]);
+    const cx = (a[0] + b[0] + c[0]) / 3;
+    const cy = (a[1] + b[1] + c[1]) / 3;
+    const cz = (a[2] + b[2] + c[2]) / 3;
+    if (!keepTri(cx, cy, cz, i)) {
+      idx[i + 1] = idx[i];
+      idx[i + 2] = idx[i];
     }
   }
-  acc.min = min;
-  acc.max = max;
 }
 
 function sculptVariant(srcName, dstName, transformPrim) {
@@ -80,12 +110,11 @@ function sculptVariant(srcName, dstName, transformPrim) {
     const mat = gltf.materials[prim.material];
     const oldSlot = mat.name;
     mat.name = oldSlot.replace(srcName + "_", dstName + "_");
-    const pos = getAccessorFloat32(gltf, bin, prim.attributes.POSITION);
-    const nrm = prim.attributes.NORMAL !== undefined ? getAccessorFloat32(gltf, bin, prim.attributes.NORMAL) : null;
+    const posAcc = getVec3Accessor(gltf, bin, prim.attributes.POSITION);
     const idx = prim.indices !== undefined ? getIndices(gltf, bin, prim.indices) : null;
     const kind = oldSlot.includes("leaf") ? "leaf" : oldSlot.includes("trunk") ? "trunk" : "branch";
-    transformPrim(kind, oldSlot, pos.arr, nrm?.arr || null, idx);
-    recomputeMinMax(pos.acc, pos.arr, 3);
+    transformPrim(kind, oldSlot, posAcc, idx);
+    posAcc.recomputeBounds();
   }
 
   writeGlb(path.join(meshDir, dstName + ".glb"), gltf, bin);
@@ -103,150 +132,127 @@ function sculptVariant(srcName, dstName, transformPrim) {
   console.log("Sculpted", dstName, "from", srcName);
 }
 
-// Collapse triangles whose centroid fails predicate (cleanly removes lower skirt / makes sky gaps)
-function pruneTriangles(pos, idx, keepTri) {
-  if (!idx) return;
-  for (let i = 0; i < idx.length; i += 3) {
-    const a = idx[i] * 3, b = idx[i + 1] * 3, c = idx[i + 2] * 3;
-    const cx = (pos[a] + pos[b] + pos[c]) / 3;
-    const cy = (pos[a + 1] + pos[b + 1] + pos[c + 1]) / 3;
-    const cz = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
-    if (!keepTri(cx, cy, cz, i)) {
-      idx[i + 1] = idx[i];
-      idx[i + 2] = idx[i];
-    }
-  }
-}
-
-// 1) spruce_2: Tall, slender Nordic Scots Pine (54% clear bare curved trunk + asymmetric airy upper tiers)
-sculptVariant("spruce_1", "spruce_2", (kind, slot, pos, _nrm, idx) => {
-  const maxY = 17.5;
-  // Remove low dead branches completely
+// 1) spruce_2: Tall, slender Nordic Scots Pine (44% bare slightly curved trunk + airy tiered upper crown, NO protruding trunk needle)
+sculptVariant("spruce_1", "spruce_2", (kind, slot, posAcc, idx) => {
+  const maxY = 17.4;
   if (slot.includes("branch2")) {
-    pruneTriangles(pos, idx, () => false);
+    pruneTriangles(posAcc, idx, () => false);
     return;
   }
   if (kind === "leaf" || kind === "branch") {
-    pruneTriangles(pos, idx, (cx, cy, cz) => {
+    pruneTriangles(posAcc, idx, (cx, cy, cz) => {
       const hn = cy / maxY;
-      // Clear bare trunk up to 52% height!
-      if (hn < 0.42) return false;
-      // Carve 2 horizontal sky-gap bands between upper branch tiers for airy Whispering Pines silhouette
+      if (hn < 0.36) return false;
       const ang = Math.atan2(cz, cx);
-      const tierWave = Math.sin(hn * 24.0 + Math.sin(ang * 2.0 + 0.7) * 1.4);
-      if (kind === "leaf" && hn > 0.48 && hn < 0.84 && tierWave < -0.82) return false;
+      const tierWave = Math.sin(hn * 22.0 + Math.sin(ang * 2.0 + 0.7) * 1.2);
+      if (kind === "leaf" && hn > 0.44 && hn < 0.80 && tierWave < -0.78) return false;
       return true;
     });
   }
-  for (let i = 0; i < pos.length; i += 3) {
-    let x = pos[i], y = pos[i + 1], z = pos[i + 2];
-    const hn = Math.max(0, Math.min(1.1, y / maxY));
-    // Gentle organic S-curve in the tall bare pine trunk
-    const bendX = Math.sin(hn * 3.1 + 0.4) * 0.65 * hn;
-    const bendZ = Math.cos(hn * 2.4 + 1.1) * 0.42 * hn;
+  for (let v = 0; v < posAcc.count; v++) {
+    let [x, y, z] = posAcc.get(v);
+    const hn = Math.max(0, Math.min(1.05, y / maxY));
+    const bendX = Math.sin(hn * 2.9 + 0.4) * 0.55 * hn;
+    const bendZ = Math.cos(hn * 2.2 + 1.1) * 0.38 * hn;
     if (kind === "trunk") {
-      // Stretch trunk slightly taller and sleeker
-      x = x * 0.72 + bendX;
-      z = z * 0.72 + bendZ;
-      y = y * 1.12;
+      x = x * 0.78 + bendX;
+      z = z * 0.78 + bendZ;
+      // Keep trunk strictly shorter than crown top so no bare needle ever pokes out!
+      y = Math.min(y * 0.96, maxY * 0.84);
     } else {
-      // Spread upper pine crown into wider flat-topped asymmetric umbrella tiers
-      const crownT = Math.max(0, (hn - 0.48) / 0.52);
-      const spread = 0.96 + 0.58 * Math.sin(crownT * Math.PI * 0.92);
-      const asym = 1.0 + 0.18 * Math.sin(Math.atan2(z, x) * 2.0 + 0.8);
+      const crownT = Math.max(0, (hn - 0.40) / 0.60);
+      const spread = 1.0 + 0.38 * Math.sin(crownT * Math.PI * 0.90);
+      const asym = 1.0 + 0.14 * Math.sin(Math.atan2(z, x) * 2.0 + 0.8);
       x = x * spread * asym + bendX;
       z = z * spread * asym + bendZ;
-      y = y * 1.08 + (crownT > 0.75 ? -0.35 * (crownT - 0.75) * maxY : 0);
+      y = y * 1.04;
     }
-    pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
+    posAcc.set(v, x, y, z);
   }
 });
 
-// 2) spruce_3: Second Nordic Scots Pine (even taller 58% bare trunk, different lean & asymmetry)
-sculptVariant("spruce_0", "spruce_3", (kind, slot, pos, _nrm, idx) => {
+// 2) spruce_3: Second Nordic Scots Pine (slightly different lean & umbrella crown, NO protruding needle)
+sculptVariant("spruce_0", "spruce_3", (kind, slot, posAcc, idx) => {
   const maxY = 17.6;
   if (slot.includes("branch2")) {
-    pruneTriangles(pos, idx, () => false);
+    pruneTriangles(posAcc, idx, () => false);
     return;
   }
   if (kind === "leaf" || kind === "branch") {
-    pruneTriangles(pos, idx, (cx, cy, cz) => {
+    pruneTriangles(posAcc, idx, (cx, cy, cz) => {
       const hn = cy / maxY;
-      if (hn < 0.45) return false;
+      if (hn < 0.40) return false;
       const ang = Math.atan2(cz, cx);
-      const tierWave = Math.sin(hn * 21.0 + Math.cos(ang * 3.0 - 0.4) * 1.3);
-      if (kind === "leaf" && hn > 0.50 && hn < 0.84 && tierWave < -0.80) return false;
+      const tierWave = Math.sin(hn * 20.0 + Math.cos(ang * 3.0 - 0.4) * 1.1);
+      if (kind === "leaf" && hn > 0.46 && hn < 0.82 && tierWave < -0.76) return false;
       return true;
     });
   }
-  for (let i = 0; i < pos.length; i += 3) {
-    let x = pos[i], y = pos[i + 1], z = pos[i + 2];
-    const hn = Math.max(0, Math.min(1.1, y / maxY));
-    const bendX = -Math.sin(hn * 2.7 + 0.9) * 0.55 * hn;
-    const bendZ = Math.sin(hn * 2.1 + 0.2) * 0.50 * hn;
+  for (let v = 0; v < posAcc.count; v++) {
+    let [x, y, z] = posAcc.get(v);
+    const hn = Math.max(0, Math.min(1.05, y / maxY));
+    const bendX = -Math.sin(hn * 2.5 + 0.9) * 0.48 * hn;
+    const bendZ = Math.sin(hn * 2.0 + 0.2) * 0.44 * hn;
     if (kind === "trunk") {
-      x = x * 0.68 + bendX;
-      z = z * 0.68 + bendZ;
-      y = y * 1.15;
+      x = x * 0.74 + bendX;
+      z = z * 0.74 + bendZ;
+      y = Math.min(y * 0.95, maxY * 0.82);
     } else {
-      const crownT = Math.max(0, (hn - 0.54) / 0.46);
-      const spread = 0.94 + 0.62 * Math.sin(crownT * Math.PI * 0.90);
-      const asym = 1.0 + 0.22 * Math.cos(Math.atan2(z, x) * 2.0 - 0.5);
+      const crownT = Math.max(0, (hn - 0.44) / 0.56);
+      const spread = 0.98 + 0.42 * Math.sin(crownT * Math.PI * 0.90);
+      const asym = 1.0 + 0.16 * Math.cos(Math.atan2(z, x) * 2.0 - 0.5);
       x = x * spread * asym + bendX;
       z = z * spread * asym + bendZ;
-      y = y * 1.10;
+      y = y * 1.05;
     }
-    pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
+    posAcc.set(v, x, y, z);
   }
 });
 
 // 3) oak_1: Open-crown sculptural Parkland Oak (visible lower trunk & sunlit crown pockets)
-sculptVariant("oak_0", "oak_1", (kind, _slot, pos, _nrm, idx) => {
+sculptVariant("oak_0", "oak_1", (kind, _slot, posAcc, idx) => {
   if (kind === "leaf") {
-    pruneTriangles(pos, idx, (cx, cy, cz) => {
-      if (cy < 4.6) return false;
-      // Carve subtle sunlit pockets so canopy isn't a solid lollipop
+    pruneTriangles(posAcc, idx, (cx, cy, cz) => {
+      if (cy < 4.4) return false;
       const p = Math.sin(cx * 0.65 + cy * 0.45) * Math.cos(cz * 0.62 - cy * 0.38);
       if (cy > 5.5 && cy < 14.5 && p < -0.68) return false;
       return true;
     });
   }
-  for (let i = 0; i < pos.length; i += 3) {
-    let x = pos[i], y = pos[i + 1], z = pos[i + 2];
-    const hn = Math.max(0, Math.min(1.1, y / 16.6));
-    const asym = 1.0 + 0.14 * Math.sin(Math.atan2(z, x) * 2.0 + 1.1) * hn;
-    pos[i] = x * 1.04 * asym;
-    pos[i + 1] = y * 1.02;
-    pos[i + 2] = z * 0.98 * asym;
+  for (let v = 0; v < posAcc.count; v++) {
+    const [x, y, z] = posAcc.get(v);
+    const hn = Math.max(0, Math.min(1.05, y / 16.6));
+    const asym = 1.0 + 0.12 * Math.sin(Math.atan2(z, x) * 2.0 + 1.1) * hn;
+    posAcc.set(v, x * 1.05 * asym, y * 1.02, z * 0.98 * asym);
   }
 });
 
 // 4) maple_1: Airy Parkland Autumn Maple (clear lower trunk + irregular sculpted crown)
-sculptVariant("maple_0", "maple_1", (kind, _slot, pos, _nrm, idx) => {
+sculptVariant("maple_0", "maple_1", (kind, _slot, posAcc, idx) => {
   if (kind === "leaf") {
-    pruneTriangles(pos, idx, (cx, cy, cz) => {
-      if (cy < 4.4) return false;
+    pruneTriangles(posAcc, idx, (cx, cy, cz) => {
+      if (cy < 4.2) return false;
       const p = Math.sin(cx * 0.72 - cy * 0.48) * Math.cos(cz * 0.68 + cy * 0.41);
       if (cy > 5.5 && cy < 15.0 && p < -0.66) return false;
       return true;
     });
   }
-  for (let i = 0; i < pos.length; i += 3) {
-    let x = pos[i], y = pos[i + 1], z = pos[i + 2];
-    const hn = Math.max(0, Math.min(1.1, y / 17.4));
-    pos[i] = x * (0.96 + 0.12 * Math.cos(hn * 4.0));
-    pos[i + 1] = y * 1.04;
-    pos[i + 2] = z * (1.02 - 0.10 * Math.sin(hn * 3.5));
+  for (let v = 0; v < posAcc.count; v++) {
+    const [x, y, z] = posAcc.get(v);
+    const hn = Math.max(0, Math.min(1.05, y / 17.4));
+    posAcc.set(v, x * (0.98 + 0.10 * Math.cos(hn * 4.0)), y * 1.03, z * (1.02 - 0.08 * Math.sin(hn * 3.5)));
   }
 });
 
-// 5) birch_1: Tall graceful Silver Birch (tall pale bare trunk up to 6.8m + delicate airy crown)
-sculptVariant("birch_0", "birch_1", (kind, _slot, pos, _nrm, idx) => {
-  if (kind === "leaf") {
-    pruneTriangles(pos, idx, (cx, cy, cz) => {
-      if (cy < 6.8) return false;
-      const p = Math.sin(cx * 0.85 + cy * 0.55) * Math.cos(cz * 0.82 - cy * 0.44);
-      if (cy > 8.0 && cy < 20.5 && p < -0.60) return false;
+// 5) birch_1: Tall graceful Silver Birch (tall pale bare trunk + delicate airy crown, pruning matching lower branch skirt too)
+sculptVariant("birch_0", "birch_1", (kind, slot, posAcc, idx) => {
+  if (kind === "leaf" || (kind === "wood" && slot.includes("branch"))) {
+    pruneTriangles(posAcc, idx, (cx, cy, cz) => {
+      if (cy < 5.6) return false;
+      if (kind === "leaf") {
+        const p = Math.sin(cx * 0.85 + cy * 0.55) * Math.cos(cz * 0.82 - cy * 0.44);
+        if (cy > 8.0 && cy < 20.5 && p < -0.60) return false;
+      }
       return true;
     });
   }
