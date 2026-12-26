@@ -317,8 +317,10 @@ export class HqLink {
   }
 
   /**
-   * The loading curtain: a warm, bright cover over the whole window while Unreal builds and settles
+   * The loading curtain: a cinematic cover over the whole window while Unreal builds and settles
    * a hole, so neither the Three.js course, an empty Unreal scene nor a half-lit hole is ever seen.
+   * It shares its look with the course loading page (.course-loader), which lies above it until the
+   * curtain is up, so the hand-over between the two is invisible.
    */
   private raiseCurtain(key: string): void {
     if (typeof document === "undefined") return;
@@ -332,19 +334,14 @@ export class HqLink {
       el.className = "hq-load-curtain";
       el.dataset.hqCurtain = "1";
       el.setAttribute("aria-live", "polite");
-      el.innerHTML =
-        '<div class="hq-load-card">' +
-        '<div class="hq-load-kicker">SWINGWORLD · UNREAL HQ</div>' +
-        `<div class="hq-load-title">${L("Laddar bana…", "Loading course…")}</div>` +
-        '<div class="hq-load-bar"><i></i></div>' +
-        `<div class="hq-load-step">${L("Bygger hålet och ställer in ljuset …", "Building the hole and setting the light …")}</div>` +
-        "</div>";
+      el.innerHTML = hqCurtainMarkup();
       document.body.append(el);
       this.curtain = el;
     }
+    paintHqCurtain(this.curtain, key);
     if (!this.curtainUp) this.curtainSince = performance.now();
     this.curtain.classList.remove("leaving");
-    this.curtain.style.display = "flex";
+    this.curtain.style.display = "block";
     this.curtainUp = true;
   }
 
@@ -373,7 +370,7 @@ export class HqLink {
           const el = this.curtain;
           this.curtainHideTimer = window.setTimeout(() => {
             if (!this.curtainUp) el.style.display = "none";
-          }, 240);
+          }, 280);
         }),
       ),
     );
@@ -409,5 +406,63 @@ export class HqLink {
     this.note.textContent = text;
     this.note.style.display = "block";
     if (ms > 0) this.noteTimer = window.setTimeout(() => this.showNote(null), ms);
+  }
+}
+
+/** Courses with their own full-HD loading picture in /assets/loading (same set as the course loading page). */
+const LOADING_ART: ReadonlySet<string> = new Set([
+  "autumn-ridge", "cliff-coast", "old-heath", "driving-range",
+  "magic-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "block-valley",
+  "zombie-garden", "giant-garden", "block-kingdom", "robot-golf", "horse-golf",
+]);
+
+const COURSE_TITLES: Record<string, [sv: string, en: string]> = {
+  "autumn-ridge": ["Höstparken", "Autumn Ridge"],
+  "cliff-coast": ["Klippkusten", "Clifftop Coast"],
+  "old-heath": ["Gamla Heden", "The Old Heath"],
+};
+
+/** The markup of the cinematic loading screen (HQ curtain). Mirrors the course loading page. */
+export function hqCurtainMarkup(): string {
+  return (
+    '<div class="hq-load-art"><img data-hl-art alt="" decoding="sync" draggable="false" /></div>' +
+    '<div class="hq-load-shade"></div>' +
+    '<div class="hq-load-brand"><span class="hq-load-wordmark">SWINGWORLD</span>' +
+    '<span class="hq-load-pill"><i></i>UNREAL HQ</span></div>' +
+    '<div class="hq-load-hero">' +
+    '<div class="hq-load-kicker" data-hl-kicker></div>' +
+    '<div class="hq-load-title" data-hl-title></div>' +
+    '<div class="hq-load-bar"><i></i></div>' +
+    `<div class="hq-load-step">${L("Förbereder bana och ljus i Unreal HQ…", "Preparing course & lighting in Unreal HQ…")}</div>` +
+    "</div>"
+  );
+}
+
+/** Fill the curtain with the course, hole and season of an HQ key ("autumn-ridge/5/autumn/day/..."). */
+function paintHqCurtain(el: HTMLElement, key: string): void {
+  const [course = "", hole = "", season = ""] = key.split("/");
+  const img = el.querySelector<HTMLImageElement>("img[data-hl-art]");
+  const art = LOADING_ART.has(course) ? `/assets/loading/${course}.webp` : "/menu/world.jpg";
+  if (img && img.getAttribute("src") !== art) {
+    img.classList.remove("ready");
+    img.onload = () => img.classList.add("ready");
+    img.onerror = () => {
+      if (img.getAttribute("src") !== "/menu/world.jpg") img.src = "/menu/world.jpg";
+    };
+    img.src = art;
+    if (img.complete && img.naturalWidth > 0) img.classList.add("ready");
+  }
+  const names = COURSE_TITLES[course];
+  const title = el.querySelector<HTMLElement>("[data-hl-title]");
+  if (title) title.textContent = (names ? L(names[0], names[1]) : course.replace(/-/g, " ")).toLocaleUpperCase(L("sv-SE", "en-GB"));
+  const kicker = el.querySelector<HTMLElement>("[data-hl-kicker]");
+  if (kicker) {
+    const parts: string[] = [];
+    const n = Number.parseInt(hole, 10);
+    if (Number.isFinite(n) && n > 0) parts.push(`${L("HÅL", "HOLE")} ${n}`);
+    if (season === "autumn") parts.push(L("HÖST", "AUTUMN"));
+    else if (season === "summer") parts.push(L("SOMMAR", "SUMMER"));
+    kicker.textContent = parts.join(" · ");
+    kicker.style.display = parts.length ? "" : "none";
   }
 }

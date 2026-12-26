@@ -28,6 +28,7 @@ import { launchFromShot } from "../physics/launch";
 import { askConfirm, isConfirmOpen } from "../ui/confirmDialog";
 import { PlayerHud } from "../ui/playerHud";
 import { getRoundSetup, PLAYER_COLORS, playerAssistLevel } from "../modes/fantasy/course/roundSetup";
+import { getCourseLookPreset, getGolfLaunchOptions } from "../modes/fantasy/course/golfLaunchOptions";
 import { assistProfile } from "../modes/fantasy/course/ballDynamics";
 import { Narrator } from "./narrator";
 import { getParty, onPartyPoints } from "./party";
@@ -861,12 +862,15 @@ export class Game {
    * loaded), and only then is it taken away — so the course is the next thing seen, and complete.
    */
   private loadCourse(mode: ModeId, name: string, id: string): void {
+    dressCourseLoader(isHqHost() && hqDraws(id));
     this.overlay.showCourseLoading({
       title: name,
       art: getLoadingArtUrl(id),
       fallbackArt: getCardArtUrl(id),
-      kicker: id === "bullseye" ? L("LADDAR SPELET", "LOADING THE GAME") : L("LADDAR BANAN", "LOADING THE COURSE"),
-      step: L("Bygger banan …", "Building the course …"),
+      kicker: courseLoadingKicker(id),
+      step: isHqHost() && hqDraws(id)
+        ? L("Förbereder bana och ljus i Unreal HQ…", "Preparing course & lighting in Unreal HQ…")
+        : L("Bygger banan …", "Building the course …"),
       progress: 0.08,
     });
     const token = ++this.loadToken;
@@ -877,7 +881,12 @@ export class Game {
       // the course itself, then its first hole — the page says which, between the two
       this.building = true;
       this.enter(mode, false);
-      this.overlay.setCourseLoading(0.34, id === "bullseye" ? L("Målar tavlan …", "Painting the target …") : L("Lägger ut första hålet …", "Laying out the first hole …"));
+      this.overlay.setCourseLoading(
+        0.34,
+        isHqHost() && hqDraws(id)
+          ? L("Förbereder bana och ljus i Unreal HQ…", "Preparing course & lighting in Unreal HQ…")
+          : id === "bullseye" ? L("Målar tavlan …", "Painting the target …") : L("Lägger ut första hålet …", "Laying out the first hole …"),
+      );
       window.setTimeout(() => {
         if (token !== this.loadToken) return;
         this.mode?.start();
@@ -1102,4 +1111,33 @@ export class Game {
     this.post?.dispose();
     this.renderer.dispose();
   }
+}
+
+/** The kicker of the course loading page: "HÅL 5 · HÖST" for a golf course (same as the HQ curtain), else what is loading. */
+function courseLoadingKicker(id: string): string {
+  if (id === "bullseye") return L("LADDAR SPELET", "LOADING THE GAME");
+  if (id === "driving-range") return L("LADDAR BANAN", "LOADING THE COURSE");
+  const hole = Math.max(1, Math.round(getGolfLaunchOptions().startHole || 1));
+  const look = getCourseLookPreset(id === "autumn-ridge" ? "autumn" : "summer");
+  const lookName =
+    look === "autumn" ? L("HÖST", "AUTUMN")
+    : look === "summer" ? L("SOMMAR", "SUMMER")
+    : look === "cartoon" ? L("TECKNAT", "CARTOON")
+    : L("BLOCK", "BLOCK");
+  return `${L("HÅL", "HOLE")} ${hole} · ${lookName}`;
+}
+
+/** Give the course loading page the same brand row as the HQ curtain (SWINGWORLD + UNREAL HQ pill in HQ). */
+function dressCourseLoader(hq: boolean): void {
+  const loader = document.querySelector<HTMLElement>(".course-loader");
+  if (!loader) return;
+  let brand = loader.querySelector<HTMLElement>(".course-loader-brand");
+  if (!brand) {
+    brand = document.createElement("div");
+    brand.className = "course-loader-brand hq-load-brand";
+    brand.innerHTML = '<span class="hq-load-wordmark">SWINGWORLD</span><span class="hq-load-pill" data-cl-pill><i></i>UNREAL HQ</span>';
+    loader.append(brand);
+  }
+  const pill = brand.querySelector<HTMLElement>("[data-cl-pill]");
+  if (pill) pill.style.display = hq ? "" : "none";
 }

@@ -14,33 +14,26 @@ body { font-family: "Avenir Next", "Segoe UI", sans-serif; color: var(--ink); }
 html.hq-overlay-active, body.hq-overlay-active { background: transparent !important; }
 body.hq-overlay-active #view { opacity: 0 !important; pointer-events: auto !important; }
 
-/* HQ loading curtain: covers the window while Unreal HQ builds and settles a hole (warm, bright, projector-friendly). */
+/* HQ loading curtain: cinematic cover while Unreal HQ builds and settles a hole.
+   Same look as the course loading page (.course-loader) below, so the hand-over is invisible. */
 .hq-load-curtain {
   position: fixed; inset: 0; z-index: 190;
-  display: none; align-items: center; justify-content: center;
-  background:
-    radial-gradient(ellipse at 50% 30%, rgba(255, 236, 170, 0.95) 0%, rgba(255, 236, 170, 0) 60%),
-    linear-gradient(165deg, #f7c948 0%, #8fd14f 48%, #2f9e5b 100%);
-  opacity: 1; transition: opacity 220ms ease;
+  display: none; overflow: hidden;
+  background: #04140f;
+  opacity: 1; transition: opacity 260ms ease-out;
   pointer-events: auto;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
 }
 .hq-load-curtain.leaving { opacity: 0; pointer-events: none; }
-.hq-load-card {
-  min-width: min(520px, 70vw); padding: 30px 44px 28px; border-radius: 22px; text-align: center;
-  background: rgba(255, 250, 235, 0.94); color: #1d3b22;
-  box-shadow: 0 18px 50px rgba(20, 60, 30, 0.35), 0 0 0 3px rgba(255, 255, 255, 0.7);
+.hq-load-art { position: absolute; inset: 0; overflow: hidden; }
+.hq-load-art img {
+  display: block; width: 100%; height: 100%; object-fit: cover; object-position: center;
+  opacity: 0; transition: opacity 380ms ease;
+  transform: scale(1.06); transform-origin: 55% 45%;
+  animation: sw-load-kenburns 26s ease-in-out infinite alternate;
+  will-change: transform;
 }
-.hq-load-kicker { font-size: 13px; font-weight: 800; letter-spacing: 0.18em; color: #b8740c; }
-.hq-load-title { margin: 8px 0 18px; font-size: clamp(30px, 3.6vw, 52px); font-weight: 900; line-height: 1.05; color: #14532d; }
-.hq-load-bar { height: 10px; border-radius: 999px; background: rgba(20, 83, 45, 0.16); overflow: hidden; }
-.hq-load-bar i {
-  display: block; height: 100%; width: 38%; border-radius: 999px;
-  background: linear-gradient(90deg, #f0a51e, #e07b0c);
-  animation: hq-load-slide 1.3s ease-in-out infinite;
-}
-@keyframes hq-load-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(270%); } }
-.hq-load-step { margin-top: 12px; font-size: 15px; font-weight: 600; color: #2f5d3a; }
-
+.hq-load-art img.ready { opacity: 1; }
 /* Renderer badge: UNREAL HQ while Unreal draws the course behind the HUD, otherwise WEB 3D. */
 .fg-renderer-badge {
   position: fixed; top: 64px; left: 12px; z-index: 26;
@@ -1105,7 +1098,7 @@ body.fantasy-active .sim-status {
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
 }
 
-/* Full-bleed scenic backdrop with 450ms crossfade + gentle 20s Ken Burns drift */
+/* Full-bleed scenic backdrop with 450ms crossfade + slow 30s Ken Burns pan/zoom (4K art) */
 .gs-backdrop {
   position: absolute;
   inset: 0;
@@ -1131,12 +1124,18 @@ body.fantasy-active .sim-status {
 
 .gs-bg-layer.active {
   opacity: 1;
-  animation: gs-ken-burns 20s ease-in-out infinite alternate;
+  animation: gs-ken-burns 30s ease-in-out infinite alternate;
 }
 
+/* Only the picture layer moves; the wrapper clips it, so title, cards and text stay still.
+   Scale stays >= 1.045 so the slow drift never uncovers an edge. */
 @keyframes gs-ken-burns {
-  from { transform: scale(1.0); }
-  to { transform: scale(1.05); }
+  from { transform: scale(1.045) translate3d(-1.1%, 0.5%, 0); }
+  to { transform: scale(1.11) translate3d(1.2%, -0.7%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-bg-layer.active { animation: none; transform: scale(1.045); }
 }
 
 /* The menus look the same for kids and adults: the pictures are already graded alike */
@@ -1731,7 +1730,19 @@ body.fantasy-active .sim-status {
   object-fit: cover;
   object-position: center 42%;
   filter: saturate(1.08) brightness(1.14);
-  transform: scale(1.02);
+  transform: scale(1.045);
+  will-change: transform;
+  animation: gsp-ken-burns 30s ease-in-out infinite alternate;
+}
+
+/* Course selector backdrop: same slow pan/zoom as the world menu, clipped by .gsp-backdrop */
+@keyframes gsp-ken-burns {
+  from { transform: scale(1.045) translate3d(1.0%, -0.4%, 0); }
+  to { transform: scale(1.11) translate3d(-1.2%, 0.6%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gsp-bg-img { animation: none; transform: scale(1.045); }
 }
 
 .gsp-bg-scrim {
@@ -3229,79 +3240,130 @@ body[data-profile="adult"] .gsp-detail-hero img {
 /* Trädgårdskriget: the turn's call-out stays on one line, above the board */
 [data-mode="tradgardskriget"] .hint { max-width: min(1280px, 66vw); white-space: nowrap; top: 12px; padding: 8px 20px; }
 
-/* The loading page for a golf course */
+/* The loading page for a golf course: cinematic, same look as the HQ loading curtain above. */
 .course-loader {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-start;
-  background: #0b141c;
+  position: fixed; inset: 0; z-index: 200;
+  display: block; overflow: hidden;
+  background: #04140f;
   opacity: 1;
-  transition: opacity 260ms ease;
+  transition: opacity 260ms ease-out;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
 }
 .course-loader.hidden { display: none; }
 .course-loader.leaving { opacity: 0; pointer-events: none; }
-.course-loader-art {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
+.course-loader-art { position: absolute; inset: 0; overflow: hidden; }
 .course-loader-art img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center;
-  opacity: 0;
-  transition: opacity 380ms ease;
+  display: block; width: 100%; height: 100%; object-fit: cover; object-position: center;
+  opacity: 0; transition: opacity 380ms ease;
+  transform: scale(1.06); transform-origin: 55% 45%;
+  animation: sw-load-kenburns 26s ease-in-out infinite alternate;
+  will-change: transform;
 }
 .course-loader-art img.ready { opacity: 1; }
+
+/* Shared cinematic loading look: vignette, brand row, lower-left hero, slim luminous progress bar. */
+.hq-load-shade,
 .course-loader-shade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(8, 14, 20, 0.06) 0%, rgba(8, 14, 20, 0.04) 40%, rgba(8, 14, 20, 0.42) 72%, rgba(8, 14, 20, 0.74) 100%);
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 60% at 78% 18%, rgba(255, 186, 84, 0.20) 0%, rgba(255, 186, 84, 0) 62%),
+    radial-gradient(ellipse 120% 100% at 50% 42%, rgba(4, 20, 15, 0) 34%, rgba(3, 18, 13, 0.46) 72%, rgba(2, 10, 8, 0.82) 100%),
+    linear-gradient(0deg, rgba(2, 14, 10, 0.92) 0%, rgba(3, 18, 13, 0.70) 24%, rgba(3, 18, 13, 0.12) 52%, rgba(2, 12, 9, 0.30) 100%),
+    linear-gradient(90deg, rgba(2, 14, 10, 0.62) 0%, rgba(2, 14, 10, 0.22) 38%, rgba(2, 14, 10, 0) 66%);
 }
+.hq-load-brand,
+.course-loader-brand {
+  position: absolute; top: clamp(22px, 4.2vh, 52px); left: clamp(28px, 6vw, 120px); z-index: 2;
+  display: inline-flex; align-items: center; gap: 14px;
+}
+.hq-load-wordmark {
+  font-size: clamp(15px, 1.25vw, 22px); font-weight: 800; letter-spacing: 0.34em;
+  color: #fff8ea;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.65), 0 0 22px rgba(0, 0, 0, 0.45);
+}
+.hq-load-pill {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 14px 6px 11px; border-radius: 999px;
+  font-size: clamp(11px, 0.85vw, 14px); font-weight: 800; letter-spacing: 0.12em; line-height: 1;
+  background: rgba(4, 61, 50, 0.82); color: #eafff7;
+  border: 1.5px solid rgba(30, 240, 176, 0.9);
+  box-shadow: 0 0 18px rgba(30, 240, 176, 0.35), 0 3px 12px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.hq-load-pill i {
+  width: 9px; height: 9px; border-radius: 50%; display: inline-block;
+  background: #1ef0b0; box-shadow: 0 0 0 3px rgba(30, 240, 176, 0.32), 0 0 12px rgba(30, 240, 176, 0.8);
+  animation: fg-renderer-pulse 1.6s ease-in-out infinite;
+}
+
+.hq-load-hero,
 .course-loader-card {
-  position: relative;
-  width: min(760px, 70vw);
-  margin: 0 0 7vh 6vw;
+  position: absolute; z-index: 2;
+  left: clamp(28px, 6vw, 120px); bottom: clamp(36px, 8vh, 110px);
+  width: min(820px, 64vw); margin: 0;
   color: #ffffff;
 }
+.hq-load-kicker,
 .course-loader-kicker {
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.16em;
-  color: #9fe0ff;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7), 0 2px 14px rgba(0, 0, 0, 0.6);
+  display: flex; align-items: center; gap: 14px;
+  font-size: clamp(13px, 1.05vw, 19px); font-weight: 800; letter-spacing: 0.26em;
+  color: #f3c969; text-transform: uppercase;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 2px 14px rgba(0, 0, 0, 0.6);
 }
+.hq-load-kicker::before,
+.course-loader-kicker::before {
+  content: ""; display: inline-block; width: clamp(28px, 3vw, 54px); height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, #1ef0b0, #f3c969);
+  box-shadow: 0 0 10px rgba(243, 201, 105, 0.55);
+}
+.hq-load-title,
 .course-loader-title {
-  margin: 6px 0 18px;
-  font-size: clamp(34px, 4.2vw, 68px);
-  font-weight: 900;
-  line-height: 1.02;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), 0 4px 26px rgba(0, 0, 0, 0.7);
+  margin: clamp(6px, 0.8vh, 12px) 0 clamp(18px, 2.6vh, 30px);
+  font-size: clamp(44px, 6.2vw, 112px); font-weight: 900; line-height: 0.98;
+  letter-spacing: 0.015em; text-transform: uppercase; color: #fffaf0;
+  padding-top: 0.22em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6), 0 6px 30px rgba(0, 0, 0, 0.7);
 }
+.hq-load-bar,
 .course-loader-bar {
-  height: 8px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.18);
+  position: relative;
+  width: min(560px, 100%); height: 5px; border-radius: 999px;
+  background: rgba(6, 20, 15, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 1px 8px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
+.hq-load-bar i,
+.course-loader-bar i {
+  position: relative; display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #12c98f 0%, #3ff0b4 45%, #f3c969 100%);
+  box-shadow: 0 0 14px rgba(63, 240, 180, 0.65);
   overflow: hidden;
 }
-.course-loader-bar i {
-  display: block;
-  height: 100%;
-  width: 0%;
-  background: #1e88e5;
-  transition: width 220ms ease;
+.course-loader-bar i { width: 0%; transition: width 260ms ease; }
+.hq-load-bar i { width: 100%; }
+.hq-load-bar i::after,
+.course-loader-bar i::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.85) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: sw-load-shimmer 1.8s ease-in-out infinite;
 }
+@keyframes sw-load-shimmer { 0% { transform: translateX(-100%); } 60%, 100% { transform: translateX(100%); } }
+@keyframes sw-load-kenburns {
+  0% { transform: scale(1.06) translate3d(0, 0, 0); }
+  100% { transform: scale(1.15) translate3d(-1.6%, -1.2%, 0); }
+}
+.hq-load-step,
 .course-loader-step {
-  margin-top: 10px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #eef4fa;
+  margin-top: clamp(10px, 1.4vh, 16px);
+  font-size: clamp(14px, 1.05vw, 19px); font-weight: 600; letter-spacing: 0.02em;
+  color: rgba(255, 248, 234, 0.88);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75), 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hq-load-art img, .course-loader-art img { animation: none; }
+  .hq-load-bar i::after, .course-loader-bar i::after { animation: none; }
 }
 
 /* Robottåget (the roof duel): the machine's bar, the balls, the stretch, the slow-motion veil */
