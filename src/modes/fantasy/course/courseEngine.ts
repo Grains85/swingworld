@@ -10,6 +10,7 @@ import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
 import { HqBallTracer } from "./hqBallTracer";
 import { HqPuttGrid } from "./hqPuttGrid";
 import { GolfMinimap } from "../../../ui/golfMinimap";
+import { AimClickMarker } from "./aimClickMarker";
 import { getAimChevronTexture } from "./photorealTextures";
 import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realisticPipeline";
 import { RealisticSceneController } from "./realistic/sceneController";
@@ -227,6 +228,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private wind: GolfWindState = { mode: "calm", speedMs: 0, dirRad: 0 };
   private gimmeDistanceM = 3.0;
   private aimTarget: { x: number; z: number } | null = null;
+  /** Temporary animated confirmation reticle + distance at the spot the player clicked to aim. */
+  private readonly aimClick = new AimClickMarker();
   private tracerFadeTimer = 0;
   private shotStartPos = new THREE.Vector3();
   private shotBallSpeedMs = 0;
@@ -348,6 +351,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         this.updateAimLine();
         this.syncCameraToAim();
         this.updateTelemetry();
+        this.showAimClick(wx, this.field.sampleHeight(wx, wz), wz);
       }
     });
 
@@ -708,6 +712,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.wind = generateHoleWind(launchOpts.windMode, idx + 1);
     this.gimmeDistanceM = launchOpts.gimmeDistanceM;
     this.aimTarget = null;
+    this.aimClick.clear();
     this.minimap.setHole(this.field);
     this.hud.hideShotTelemetry();
     const look = this.buildLook(this.visualStyle);
@@ -951,6 +956,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.ballMesh.position.copy(this.ballPos);
 
     this.aimTarget = null;
+    // (the short click confirmation is left to fade by itself: a ball put down on the launch monitor
+    //  re-syncs the lie and must not wipe the feedback of a click made a moment earlier)
     this.syncPutting();
     // (on the family rules a putt is lined up on its read: struck straight at the right pace, it goes in)
     this.aimHeading = this.putting && this.puttRead && this.kidsRules()
@@ -1259,6 +1266,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private nudgeAim(dir: -1 | 1): void {
     if (this.inFlight) return;
     this.aimTarget = null;
+    this.aimClick.clear();
     // (a putt is lined up in half degrees: 5 cm at the cup of a six-metre putt)
     this.aimHeading += dir * (((this.putting ? 0.5 : 2.5) * Math.PI) / 180);
     this.updateAimLine();
@@ -1269,6 +1277,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private resetAimToPin(): void {
     if (this.inFlight || !this.field) return;
     this.aimTarget = null;
+    this.aimClick.clear();
     const [pinX, pinZ] = this.field.pinPos;
     this.aimHeading = Math.atan2(pinX - this.ballPos.x, -(pinZ - this.ballPos.z));
     this.updateAimLine();
@@ -1923,6 +1932,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.shotCarryM = 0;
     this.shotOfflineM = 0;
     this.aimTarget = null;
+    this.aimClick.clear();
     this.ballVel.set(prep.vel.x, prep.vel.y, prep.vel.z);
     this.ballSpin.x = prep.spin.x;
     this.ballSpin.y = prep.spin.y;
@@ -2073,8 +2083,42 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.updateTelemetry();
     }
     // shift + click plays the shot: the ball comes to rest where the mouse clicked
+    // plain click: confirm where the aim was set with a reticle + distance that fades out shortly
+    // (a Shift+click plays the shot, so there is nothing to confirm)
+    if (!event.shiftKey && aimedPoint && Math.hypot(aimedPoint.x - this.ballPos.x, aimedPoint.z - this.ballPos.z) > 4) {
+      this.showAimClick(aimedPoint.x, aimedPoint.y, aimedPoint.z);
+    }
     if (event.shiftKey && aimedPoint) this.shootAt(aimedPoint.x, aimedPoint.z);
     return true;
+  }
+
+  /** Animated confirmation reticle with the distance from the ball, at a clicked world point. */
+  private showAimClick(x: number, y: number, z: number): void {
+    if (!this.field) return;
+    const distM = Math.hypot(x - this.ballPos.x, z - this.ballPos.z);
+    const ballGroundY = this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
+    const elevM = this.field.sampleHeight(x, z) - ballGroundY;
+    this.aimClick.show({ x, y: y + 0.05, z }, distM, elevM, getLocale() !== "en");
+  }
+
+  /** Keep the confirmation reticle on its 3D spot while the camera turns onto the new aim. */
+  private updateAimClickMarker(): void {
+    if (!this.aimClick.active) return;
+    if (this.flyover || this.session.roundFinished) {
+      this.aimClick.clear();
+      return;
+    }
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    this.aimClick.update((w) => {
+      this.camera.aspect = vw / vh;
+      applyBallOffsetToCamera(this.camera);
+      this.camera.updateProjectionMatrix();
+      this.camera.updateWorldMatrix(true, false);
+      const ndc = new THREE.Vector3(w.x, w.y, w.z).project(this.camera);
+      if (ndc.z < -1 || ndc.z > 1) return null;
+      return { x: (ndc.x * 0.5 + 0.5) * vw, y: (-ndc.y * 0.5 + 0.5) * vh };
+    });
   }
 
   /** A round is under way once a shot has been played, until the last hole is finished. */
@@ -2245,6 +2289,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.camera.lookAt(this.camCurrentLook);
     this.camera.position.sub(sh);
     this.updatePinBeaconOverlay();
+    this.updateAimClickMarker();
     this.hqPuttGrid.update(clampedDt, this.elapsed, this.putting && this.greenGridOn && !this.flyover && !this.session.roundFinished, this.field, this.drawnBall(), this.camera, this.greenSurvey);
     this.hqTracer.update(clampedDt, this.ballPos, this.inFlight, this.camera, this.field ? this.field.sampleHeight(this.ballPos.x, this.ballPos.z) : this.ballPos.y, !!this.flyover || this.session.roundFinished);
   }
@@ -3350,6 +3395,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.blades.dispose();
     this.puttGrid.dispose();
     this.minimap.dispose();
+    this.aimClick.dispose();
     this.tracer.dispose();
     this.hqTracer.dispose();
     this.hqPuttGrid.dispose();

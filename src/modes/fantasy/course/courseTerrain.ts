@@ -718,6 +718,14 @@ export class CourseField {
             const ang = Math.atan2(z - b.z, x - b.x);
             lipH *= 0.82 + 0.36 * (0.5 + 0.5 * Math.sin(ang + this.teeHeading + i * 1.3));
           }
+          // (the lip is added after the green has been levelled, so where a greenside bunker's outer
+          //  berm reaches onto the putting surface it raised a ridge up to ~28 % steep: it is taken
+          //  out across the putting surface and comes back over the fringe)
+          if (lipH > 0) {
+            const gnLip = this.greenNormDist(x, z);
+            const fringeLip = 1 + 2.3 / this.hole.greenRadius;
+            if (gnLip < fringeLip) lipH *= smoothstep(1.0, fringeLip, gnLip);
+          }
           h += lipH * lip;
         }
       }
