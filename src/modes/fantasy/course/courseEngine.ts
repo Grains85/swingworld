@@ -1,4 +1,5 @@
 import { describeLandform } from "./courseLandform";
+import { smartAimHeading } from "./smartAim";
 import { contactTurf, spinFromLaunch, stepVelocity, touchesGround } from "../../../physics/flight";
 import { CartoonBlades } from "./cartoonTurf";
 import * as THREE from "three";
@@ -872,7 +873,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     for (let i = 0; i < this.playerLies.length; i++) {
       const { spot, id } = this.teeOf(i);
       if (Math.hypot(spot.x - tx, spot.z - tz) < 6 || tees.some(p => Math.hypot(p.x - spot.x, p.z - spot.z) < 5)) continue;
-      tees.push({ x: spot.x, z: spot.z, heading: this.computeAutoAimHeading(spot.x, spot.z, true), ahead: 0, id });
+      tees.push({ x: spot.x, z: spot.z, heading: this.computeAutoAimHeading(spot.x, spot.z), ahead: 0, id });
     }
     for (const tee of tees) {
       const cx = tee.x + tee.ahead * Math.sin(tee.heading);
@@ -913,7 +914,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     for (const lie of this.playerLies) {
       if (Math.hypot(pinX - lie.pos.x, pinZ - lie.pos.z) < Math.hypot(pinX - tee.x, pinZ - tee.z)) tee = lie.pos;
     }
-    const heading = this.computeAutoAimHeading(tee.x, tee.z, true);
+    const heading = this.computeAutoAimHeading(tee.x, tee.z);
     const fx = Math.sin(heading);
     const fz = -Math.cos(heading);
     const toPin = Math.hypot(pinX - tee.x, pinZ - tee.z);
@@ -933,21 +934,13 @@ export class FantasyCourseMode implements GameMode, HqSource {
     board.group.visible = true;
   }
 
-  /** Computes smart heading from ball toward pin (or dogleg corner if far from green). */
-  private computeAutoAimHeading(fromX: number, fromZ: number, fromTee = false): number {
-    const [pinX, pinZ] = this.field.pinPos;
-    const distToPin = Math.hypot(pinX - fromX, pinZ - fromZ);
-    // after any shot (and drops/mulligans away from the tee) always aim
-    // straight at the flag. Only the tee shot on a real dogleg aims at the fairway bend,
-    // and only when that bend is actually ahead of the ball (closer to the pin).
-    const mid = this.field.samples[Math.floor(this.field.samples.length * 0.48)];
-    if (fromTee && distToPin > 85 && this.field.hole.waypoints.length >= 3 && mid
-      && Math.hypot(pinX - mid.x, pinZ - mid.z) < distToPin - 25) {
-      if (Math.hypot(mid.x - fromX, mid.z - fromZ) > 25) {
-        return Math.atan2(mid.x - fromX, -(mid.z - fromZ));
-      }
-    }
-    return Math.atan2(pinX - fromX, -(pinZ - fromZ));
+  /**
+   * Where the player is set up to look: down the fairway to the landing zone a drive ahead on a long
+   * hole or a dogleg (smartAim.ts), and straight at the flag inside a wedge's reach and on the green.
+   * Used when a hole starts and whenever the next shot is set up after a stroke, a drop or a mulligan.
+   */
+  private computeAutoAimHeading(fromX: number, fromZ: number): number {
+    return smartAimHeading(this.field, fromX, fromZ, this.field.hole.par);
   }
 
   private syncBallToActivePlayer(snapCamera: boolean): void {
@@ -962,7 +955,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // (on the family rules a putt is lined up on its read: struck straight at the right pace, it goes in)
     this.aimHeading = this.putting && this.puttRead && this.kidsRules()
       ? this.puttRead.heading
-      : this.computeAutoAimHeading(this.ballPos.x, this.ballPos.z, lie.strokes === 0);
+      : this.computeAutoAimHeading(this.ballPos.x, this.ballPos.z);
     this.freeCam.ref = this.aimHeading;
     this.syncAimChevrons();
     this.updateAimLine();
@@ -3191,7 +3184,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         x: spot.x,
         y: this.field.sampleHeight(spot.x, spot.z),
         z: spot.z,
-        heading: this.computeAutoAimHeading(spot.x, spot.z, true),
+        heading: this.computeAutoAimHeading(spot.x, spot.z),
         ahead: 0,
       });
     }
