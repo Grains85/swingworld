@@ -119,11 +119,18 @@ export class MiniGolfMode implements GameMode {
   private q = new THREE.Quaternion();
   private m = new THREE.Matrix4();
   private ray = new THREE.Raycaster();
+  /** With Shift held the line shows the putt a click would play; without it a click only turns the aim. */
   private onMove = (e: PointerEvent) => {
-    const p = this.pointerShot(e);
+    const p = e.shiftKey ? this.pointerShot(e) : null;
     this.hover = p ? { ...p, at: this.time } : null;
   };
   private onLeave = () => (this.hover = null);
+  private onKey = (e: KeyboardEvent) => {
+    if (this.phase !== "aim" || (e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.target as HTMLElement | null)?.closest?.("input, textarea, select")) return;
+    e.preventDefault();
+    this.turnAim(this.heading + (e.key === "ArrowLeft" ? -1 : 1) * THREE.MathUtils.degToRad(e.shiftKey ? 0.5 : 2));
+  };
 
   constructor(ctx: ModeContext) {
     this.ctx = ctx;
@@ -180,6 +187,7 @@ export class MiniGolfMode implements GameMode {
     const canvas = this.ctx.renderer.domElement;
     canvas.addEventListener("pointermove", this.onMove);
     canvas.addEventListener("pointerleave", this.onLeave);
+    window.addEventListener("keydown", this.onKey);
     this.unsubs.push(
       onLocaleChange(() => {
         this.draw();
@@ -259,7 +267,7 @@ export class MiniGolfMode implements GameMode {
 
   private hint(): void {
     const name = this.players > 1 ? this.names()[this.round.active].name + " · " : "";
-    this.ctx.setHint(name + (this.round.seats[this.round.active].strokes === 0 ? this.hole.tip[getLocale() === "sv" ? 0 : 1] : L("Slå mot linjen", "Hit along the line")));
+    this.ctx.setHint(name + (this.round.seats[this.round.active].strokes === 0 ? this.hole.tip[getLocale() === "sv" ? 0 : 1] : L("Slå längs linjen · klicka för att vrida siktet", "Hit along the line · click to turn the aim")));
   }
 
   private names(): HudPlayer[] {
@@ -298,7 +306,8 @@ export class MiniGolfMode implements GameMode {
     const seat = this.round.active;
     const family = this.family(seat);
     // (the Barn profile has already straightened the swing; here the direction is the player's own)
-    const direction = family ? event.direction / getProfileForgiveness("kids").directionScale : event.direction;
+    // (nor has the space bar a direction of its own: it would be wherever the mouse was left after the last click)
+    const direction = event.source === "keyboard" ? 0 : family ? event.direction / getProfileForgiveness("kids").directionScale : event.direction;
     const measured = event.source === "hardware";
     const raw = event.rawBallSpeedMs ?? event.ballSpeedMs;
     let speed = measured && raw !== undefined ? feltSpeed(raw * (family ? 1.2 : 1)) : 2 + 7.5 * event.speed;
@@ -332,9 +341,21 @@ export class MiniGolfMode implements GameMode {
       return true;
     }
     if (this.phase !== "aim") return true;
+    // (as on the golf courses: a click aims, Shift + click plays the ball there)
     const p = this.pointerShot(event);
-    if (p) this.hit(p.heading, p.speed);
+    if (p && event.shiftKey) this.hit(p.heading, p.speed);
+    else if (p) {
+      this.turnAim(p.heading);
+      this.ctx.audio.ui();
+    }
     return true;
+  }
+
+  /** Turns the player, and the camera behind the ball with him, to a new line. */
+  private turnAim(heading: number): void {
+    this.heading = turnTo(this.lead, heading);
+    this.hover = null;
+    this.lineAt = -1;
   }
 
   /** The shot that would roll to where the pointer is, were the ground flat and clear. */
@@ -797,6 +818,7 @@ export class MiniGolfMode implements GameMode {
     const canvas = this.ctx.renderer.domElement;
     canvas.removeEventListener("pointermove", this.onMove);
     canvas.removeEventListener("pointerleave", this.onLeave);
+    window.removeEventListener("keydown", this.onKey);
     this.unsubs.forEach((off) => off());
     this.unsubs.length = 0;
     this.hud.dispose();
