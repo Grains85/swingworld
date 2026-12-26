@@ -639,7 +639,9 @@ void AHqHud::DrawHUD()
 	if (!World->bShown) return;
 
 	// 1. 3D overlays: Putt grid and Ball flight trail
-	DrawPuttGrid(W, H, U);
+	// (the embedded web UI draws the Retina grid with animated slope beads and its own putt bar;
+	//  keep the canvas grid and putting banner for -HqNoWeb)
+	if (!World->IsWebUiActive()) DrawPuttGrid(W, H, U);
 
 	// (the embedded web UI draws the anti-aliased Retina tracer itself; keep the canvas line for -HqNoWeb)
 	if (!World->IsWebUiActive()) DrawBallTrail(U);

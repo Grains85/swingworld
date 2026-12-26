@@ -7,6 +7,7 @@ import { focusCourseLook, getGolfLaunchOptions, getSeason, releaseCourseLook, se
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
 import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
 import { HqBallTracer } from "./hqBallTracer";
+import { HqPuttGrid } from "./hqPuttGrid";
 import { GolfMinimap } from "../../../ui/golfMinimap";
 import { getAimChevronTexture } from "./photorealTextures";
 import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realisticPipeline";
@@ -169,6 +170,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private readonly trailLine: THREE.Line;
   private readonly tracer: ShotTracer3D;
   private readonly hqTracer = new HqBallTracer();
+  private readonly hqPuttGrid = new HqPuttGrid();
   private readonly minimap: GolfMinimap;
   private readonly trailPts: THREE.Vector3[] = [];
   private readonly aimLine: THREE.Line;
@@ -2211,6 +2213,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
     if (this.flyover && !this.inFlight) {
       this.hqTracer.reset();
+      this.hqPuttGrid.update(clampedDt, this.elapsed, false, this.field, this.ballPos, this.camera);
       this.stepFlyover(clampedDt);
       return;
     }
@@ -2244,6 +2247,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.camera.lookAt(this.camCurrentLook);
     this.camera.position.sub(sh);
     this.updatePinBeaconOverlay();
+    this.hqPuttGrid.update(clampedDt, this.elapsed, this.putting && this.greenGridOn && !this.flyover && !this.session.roundFinished, this.field, this.drawnBall(), this.camera, this.greenSurvey);
     this.hqTracer.update(clampedDt, this.ballPos, this.inFlight, this.camera, this.field ? this.field.sampleHeight(this.ballPos.x, this.ballPos.z) : this.ballPos.y, !!this.flyover || this.session.roundFinished);
   }
 
@@ -3350,6 +3354,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.minimap.dispose();
     this.tracer.dispose();
     this.hqTracer.dispose();
+    this.hqPuttGrid.dispose();
     this.hud.dispose();
     this.horizonPanorama.geometry.dispose();
     (this.horizonPanorama.material as THREE.MeshBasicMaterial).dispose();
