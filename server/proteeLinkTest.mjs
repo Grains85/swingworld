@@ -50,6 +50,11 @@ assert.equal(proteeLinkStatusConnected({ raw: "WAITING FOR CONNECTION" }), false
 assert.equal(proteeLinkStatusConnected({ raw: "CONNECTED" }), true);
 
 const compiled = compileProteeLinkBridge();
-assert.equal(compiled.ok, true, `bridge compiles: ${compiled.reason}`);
+if (process.platform === "win32") {
+  assert.equal(compiled.ok, true, `bridge compiles: ${compiled.reason}`);
+} else {
+  assert.equal(compiled.ok, false);
+  assert.equal(compiled.reason, "windows_only");
+}
 
 console.log("proteeLinkTest PASS (ball/club mapping, ready/connected flags, bridge compile)");

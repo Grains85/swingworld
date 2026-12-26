@@ -2229,10 +2229,13 @@ export class FantasyCourseMode implements GameMode, HqSource {
             this.hud.showCallout("Plask! Fri dropp på fairway 🌊", "Splash! Free drop on fairway 🌊");
           }
           this.shotDropped = true;
-          // Drop safely back on nearest fairway centerline before water
+          // Drop safely back on nearest fairway centerline before water (falling back to safeDropPos if centerline is water)
           const cl = this.field.closestOnCenterline(this.safeDropPos.x, this.safeDropPos.z);
-          const dropY = this.field.sampleHeight(cl.alongX, cl.alongZ) + 0.16;
-          this.ballPos.set(cl.alongX, dropY, cl.alongZ);
+          const clSurf = this.field.sampleSurface(cl.alongX, cl.alongZ);
+          const dropX = clSurf === "water" ? this.safeDropPos.x : cl.alongX;
+          const dropZ = clSurf === "water" ? this.safeDropPos.z : cl.alongZ;
+          const dropY = this.field.sampleHeight(dropX, dropZ) + 0.16;
+          this.ballPos.set(dropX, dropY, dropZ);
           this.ballVel.set(0, 0, 0);
           this.finishShot();
           return;

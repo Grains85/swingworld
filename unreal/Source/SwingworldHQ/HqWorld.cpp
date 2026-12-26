@@ -2151,12 +2151,12 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	Ball->SetWorldScale3D(FVector(B.BallR / 50.0));
 	if (TeePeg)
 	{
-		const bool bOnTee = !B.bFlying && FVector::DistSquaredXY(BallAt, Hq::ToUnreal(Hole.Tee)) < FMath::Square(500.0);
+		const bool bOnTee = !B.bFlying && ((StrokeNum <= 1 && (LieName.IsEmpty() || LieName.Equals(TEXT("tee"), ESearchCase::IgnoreCase))) || (StrokeNum == 0 && FVector::DistSquaredXY(BallAt, Hq::ToUnreal(Hole.Tee)) < FMath::Square(500.0)));
 		TeePeg->SetWorldLocation(bOnTee ? BallAt - FVector(0, 0, B.BallR + 2.0) : FVector(0, 0, -100000));
 	}
 	if (B.bFlying)
 	{
-		if (!A.bFlying) Trail.Reset();
+		if (!A.bFlying || (Trail.Num() > 0 && FVector::DistSquared(Trail.Last(), BallAt) > FMath::Square(5000.0))) Trail.Reset();
 		if (Trail.Num() == 0 || FVector::DistSquared(Trail.Last(), BallAt) > FMath::Square(60.0)) Trail.Add(BallAt);
 	}
 	else
