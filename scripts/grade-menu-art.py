@@ -18,7 +18,7 @@ CARDS = {
     "world": "", "fantasy-golf": "adult", "pony-world": "adult", "sports": "", "robot-zombie": "", "blocks": "",
     "pony": "", "runt-hagen": "", "knattecupen": "", "hopptavling": "", "galopplopp": "", "guldapplejakt": "", "ponnyspa": "",
     "football": "", "bandy": "", "hockey": "", "bowling": "", "dart": "", "bullseye": "", "duck-pond": "", "bubble-shooter": "", "mini-golf": "",
-    "boss-battle": "", "hyper-rail": "", "train": "", "robotfaltet": "", "zombietaget": "", "tradgardskriget": "", "garden-3d": "",
+    "boss-battle": "", "hyper-rail": "", "train": "", "robotfaltet": "", "zombietaget": "", "tradgardskriget": "", "garden-3d": "", "garden-adventure": "",
     "crystal-front": "", "desert-marksman": "",
 }
 # sports and robots borrow the two sunset motifs from the cards: their own backdrops were grey and cold

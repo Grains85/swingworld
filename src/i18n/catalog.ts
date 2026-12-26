@@ -95,6 +95,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Zombie Field",
     tagline: "Wake the sleepy zombies out on the field for a dance party — hits in a row build a combo",
   },
+  "garden-adventure": { name: "The Garden Adventure", tagline: "Travel through eight lands to the Dream Castle: free friends, blow up walls and run on after every shot" },
   "garden-3d": { name: "Garden Defence 3D", tagline: "Defend the lawn from waves of zombies and bosses from the tee" },
   tradgardskriget: {
     name: "Garden Battle",

@@ -165,7 +165,7 @@ export const COLLECTION_WORLDS: readonly CollectionWorld[] = [
     enFound: "New plant in the garden",
     svOne: "planta",
     enOne: "plant",
-    games: ["zombietaget", "garden-3d", "tradgardskriget", "zombie-garden"],
+    games: ["zombietaget", "garden-3d", "garden-adventure", "tradgardskriget", "zombie-garden"],
     finds: [
       { id: "solros", sv: "Solros", en: "Sunflower", look: { kind: "emoji", emoji: "🌻" } },
       { id: "morot", sv: "Morot", en: "Carrot", look: { kind: "emoji", emoji: "🥕" } },

@@ -43,6 +43,12 @@ export function castShadows(root: THREE.Object3D): void {
 /** Builds with shared materials: one of each colour and finish per figure. */
 export class Kit {
   private readonly made = new Map<string, THREE.Material>();
+  private readonly round: readonly [number, number];
+
+  /** `coarse`: for what stands by the hundred, or far away. */
+  constructor(coarse = false) {
+    this.round = coarse ? [10, 7] : [20, 14];
+  }
 
   mat(color: number, rough = 0.6, metal = 0, glow = 0): THREE.Material {
     const key = [color, rough, metal, glow].join();
@@ -65,7 +71,7 @@ export class Kit {
   }
 
   ball(to: THREE.Object3D, r: number, mat: THREE.Material, at: Vec, scale: Vec | number = 1, turn: Vec = [0, 0, 0]): THREE.Mesh {
-    return this.add(to, new THREE.SphereGeometry(r, 20, 14), mat, at, scale, turn);
+    return this.add(to, new THREE.SphereGeometry(r, ...this.round), mat, at, scale, turn);
   }
 
   tube(to: THREE.Object3D, top: number, bottom: number, h: number, mat: THREE.Material, at: Vec, turn: Vec = [0, 0, 0], sides = 18): THREE.Mesh {

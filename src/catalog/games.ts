@@ -138,6 +138,15 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/garden-3d.webp",
     mode: "garden-3d",
   },
+  "garden-adventure": {
+    id: "garden-adventure",
+    name: "Trädgårdsäventyret",
+    tagline: "Res genom åtta länder till Drömslottet: rädda vänner, spräng murar och spring vidare efter varje slag",
+    group: "robot-zombie",
+    status: "active",
+    preview: "/assets/menu/garden-adventure.webp",
+    mode: "garden-adventure",
+  },
   tradgardskriget: {
     id: "tradgardskriget",
     name: "Trädgårdskriget",

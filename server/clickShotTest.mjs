@@ -153,6 +153,7 @@ await check("bandy", async () => new (await load("arena/BandyMode", "BandyMode")
 await check("hockey", async () => new (await load("arena/HockeyMode", "HockeyMode"))(audio, ctx), { ...rests, ball: (m) => m.puckGroup.position, over: (m) => m.phase === "resolve", limit: 0.7, spots: [[0.4, 0.42], [0.6, 0.4], [0.5, 0.3], [0.45, 0.7], [0.6, 0.65]] });
 await check("bowling", async () => new (await load("arena/BowlingMode", "BowlingMode"))(audio, ctx), { ready: isReady, ball: (m) => m.pos, over: (m, s) => m.pos.z <= s.z, limit: 0.4, spots: [[0.45, 0.45], [0.55, 0.5], [0.5, 0.6], [0.4, 0.4]] });
 await check("garden-3d", async () => new (await load("train/GardenDefenceMode", "GardenDefenceMode"))(audio, ctx), { ready: isReady, ball: (m) => m.ballGroup.position, over: (m) => m.phase !== "shot", limit: 1.05, spots: grass });
+await check("garden-adventure", async () => new (await load("train/GardenAdventureMode", "GardenAdventureMode"))(audio, ctx), { ready: isReady, ball: (m) => m.ball.position, over: (m) => m.phase !== "flight", limit: 0.5, spots: grass });
 await check("zombie", async () => new (await load("train/ZombieTrainMode", "ZombieTrainMode"))(audio, ctx), { ready: isReady, ball: (m) => m.ball.position, over: (m) => m.phase === "resolve", spots: grass });
 
 const jumpers = [[0.5, 0.62], [0.3, 0.7], [0.7, 0.75]];

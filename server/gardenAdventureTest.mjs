@@ -1,0 +1,110 @@
+// Trädgårdsäventyret: the whole journey is played here, from the gate to the clock and into the next one, with all
+// sorts of swings. One ball is one deed, after every ball one gets on, and nothing ever stops or asks.
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+registerHooks({
+  resolve(id, context, next) {
+    return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
+  },
+});
+
+const noop = () => {};
+const gl = new Proxy({}, { get: (o, k) => (k === "measureText" ? () => ({ width: 10 }) : k in o ? o[k] : () => gl), set: (o, k, v) => ((o[k] = v), true) });
+const disk = new Map();
+globalThis.window = {
+  innerWidth: 1920, innerHeight: 1080, setTimeout: () => 0, clearTimeout: noop, addEventListener: noop, removeEventListener: noop, location: { search: "" },
+  localStorage: { getItem: (k) => disk.get(k) ?? null, setItem: (k, v) => void disk.set(k, String(v)), removeItem: (k) => void disk.delete(k) },
+};
+globalThis.document = { createElement: () => ({ getContext: () => gl, style: {}, width: 0, height: 0 }) };
+
+const { STOPS, LANDS, BOSS_HEARTS, loadJourney, firstStopOf } = await import("../src/modes/train/journey/story.ts");
+const { STREAMS, LEG, stopZ, deedZ, roadX, roadY, groundY, landAt } = await import("../src/modes/train/journey/land.ts");
+const { GardenAdventureMode } = await import("../src/modes/train/GardenAdventureMode.ts");
+
+// ---- the journey on paper
+{
+  assert.equal(LANDS.length, 8);
+  assert.equal(new Set(LANDS.map((l) => l.boss)).size, LANDS.length, "every land has a boss of its own");
+  assert.equal(STOPS.at(-1).kind, "bell");
+  assert.equal(new Set(STOPS.map((s) => s.kind)).size, 9, "every kind of deed is met");
+  for (const [i, l] of LANDS.entries()) {
+    const here = STOPS.filter((s) => s.land === i);
+    assert.equal(here.filter((s) => s.kind === "boss").length, BOSS_HEARTS, l.sv);
+    assert(new Set(here.map((s) => s.kind)).size >= 4, l.sv + ": different things to do");
+    assert.equal(here[0].n, firstStopOf(i));
+    assert(Math.abs(landAt(stopZ(here[2].n)) - i) < 0.01, l.sv + ": the ground is that land's own");
+  }
+  for (let n = 0; n < STOPS.length; n++) {
+    const z = stopZ(n);
+    assert(STREAMS.every((s) => Math.abs(z - s) > 5.5), `stop ${n} is on dry land`);
+    assert(Math.abs(groundY(roadX(z), z) - roadY(z)) < 0.05, `stop ${n}: the road lies on the ground`);
+    assert(Math.abs(roadY(z) - roadY(z - LEG)) < 9, `stop ${n}: no cliff on the way to the next`);
+  }
+  for (const s of STREAMS) assert(groundY(roadX(s), s) < roadY(s) - 2.5, "there is a stream under the bridge");
+}
+
+// ---- and on foot
+let rewards = 0;
+let tally = 0;
+const quiet = new Proxy({}, { get: () => noop });
+const ctx = {
+  assets: {}, audio: quiet, renderer: { domElement: null }, overlay: {}, setHint: noop, setChoice: (c) => assert(!c, "nobody is asked anything"), showResults: (on) => assert(!on, "no results in the way"),
+  showStats: (s) => { if (s && Number(s.scoreValue) > tally) rewards++; tally = s ? Number(s.scoreValue) : tally; }, reward: () => void rewards++, switchMode: noop,
+};
+const mode = new GardenAdventureMode(quiet, ctx);
+mode.start();
+assert.equal(mode.phase, "ready");
+assert.equal(mode.journey.stop, 0);
+
+const swings = [
+  { speed: 0.6, direction: 0, loft: 0.3 }, // as it should be
+  { speed: 0.05, direction: 0.4, loft: 0.1 }, // a topped little thing to the right
+  { speed: 1, direction: -0.6, loft: 0.5, ballSpeedMs: 72, launchAngle: 0.5 }, // a big hook
+  { speed: 0.4, direction: 0.1, loft: 0.9, ballSpeedMs: 20, launchAngle: 0.8 }, // up in the air
+  { speed: 0.7, direction: -0.05, loft: 0.3, ballSpeedMs: 40, launchAngle: 0.25 },
+];
+let longest = 0;
+let total = 0;
+let met = new Set();
+for (let n = 0; n < STOPS.length; n++) {
+  assert.equal(mode.phase, "ready", `ball ${n}: the tee is free`);
+  assert.equal(mode.journey.stop, n, `ball ${n} is hit at stop ${n}`);
+  met.add(STOPS[n].kind);
+  if (STOPS[n].kind === "boss") assert.equal(mode.boss.hearts, BOSS_HEARTS - STOPS[n].i, "every ball costs the boss a heart");
+  const friends = mode.journey.friends;
+  mode.onShot({ source: "test", at: 0, ...swings[n % swings.length] });
+  assert.equal(mode.gates().shot, false, "one ball at a time");
+  let wait = 0;
+  while (!mode.gates().shot && wait < 20) {
+    mode.update(1 / 30);
+    wait += 1 / 30;
+  }
+  if (STOPS[n].kind !== "bell") longest = Math.max(longest, wait);
+  if (STOPS[n].kind === "cage") assert.equal(mode.journey.friends, friends + 1, "a friend is free");
+  assert.equal(rewards, n + 1, `ball ${n} (${STOPS[n].kind}) counts as a hit`);
+  assert(mode.sleepers.length < 48 && mode.flyers.length < 60, "the road behind is cleared");
+  if (n === 40) assert.equal(loadJourney().stop, 41, "the place is remembered");
+}
+assert.equal(mode.phase, "finale", "the clock rings");
+total = mode.journey.zombies;
+assert(longest < 7, `at most a few seconds from ball to ball (${longest.toFixed(1)})`);
+assert.equal(met.size, 9);
+
+// the ball after the last begins the next journey
+mode.onShot({ source: "test", at: 0, ...swings[0] });
+for (let i = 0; i < 80; i++) mode.update(1 / 30);
+assert.equal(mode.phase, "ready");
+assert.deepEqual([mode.journey.stop, mode.journey.lap], [0, 2]);
+assert.deepEqual([loadJourney().stop, loadJourney().lap], [0, 2]);
+
+// taken up again anywhere, it is as if one had never been away
+for (const n of [21, 23, 24, 43, 63, 87]) {
+  mode.begin({ stop: n, lap: 1, shots: 0, zombies: 0, friends: 2 });
+  for (let i = 0; i < 20; i++) mode.update(1 / 30);
+  assert.equal(mode.phase, "ready");
+  if (STOPS[n].kind === "boss") assert(mode.boss, "the boss is there");
+  assert.equal(mode.hero.group.position.y > groundY(mode.hero.group.position.x, mode.hero.group.position.z) - 0.2, true, "on the ground");
+}
+mode.dispose();
+console.log(`gardenAdventureTest OK: ${STOPS.length} balls through ${LANDS.length} lands, ${Math.round(-stopZ(STOPS.length))} m, longest wait ${longest.toFixed(1)} s, ${total} zombies`);

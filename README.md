@@ -258,6 +258,16 @@ Spelet rullar hela tiden: ingen fråga, ingen paus. Nya zombier klättrar upp ur
 
 Test: `npm run test:garden` (spelar hela vägen från nivå 1 till 99 och omstarten).
 
+## 18. Trädgårdsäventyret
+
+Ett eget kort bredvid Trädgårdsförsvar 3D, som är kvar precis som det var. Någon har tagit den stora väckarklockan, och alla zombier går i sömnen. Man reser 1,5 km genom åtta länder (Trädgården, Pumpafälten, Kvarnbäcken, Svampskogen, Snöberget, Långa stranden, Mullvadsgruvan, Drömslottet) för att hämta den.
+
+- **Varje slag klarar sitt uppdrag.** Går bollen fel smäller det där den landar, och en löpeld springer därifrån till rätt ställe. 88 slag är hela resan.
+- **Efter varje slag går det framåt av sig självt:** till fots, med studsande svampar, på kälke, i luftballong eller i gruvvagn. Inget stannar och inget frågar.
+- **Uppdragen:** skjutsa hem zombier, rädda vänner ur burar (de följer med), spräng kuddmurar, välta vakttorn, tänd fyrverkerier, spräng vattentorn, fäll ner broar, och en boss med tre hjärtan i varje land. Sist ringer man i klockan, och nästa boll börjar en ny resa.
+- **Platsen sparas efter varje slag.** *Börja om* går till trädgårdens grind. `?mode=garden-adventure&land=5` hoppar till ett land.
+- Berättelsen, länderna och ordningen står i `src/modes/train/journey/story.ts`; `npm run test:garden` spelar igenom hela resan.
+
 ## Publicera utan historik
 
 Gamla namn och bilder finns kvar i git-historiken. `sh scripts/clean-export.sh ../swingworld-public` gör en ren kopia i ett nytt förråd med en enda commit; det är den som ska läggas ut. Källor och licenser står i `public/ATTRIBUTION.md`.

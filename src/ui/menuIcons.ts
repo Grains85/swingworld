@@ -87,6 +87,7 @@ const ID_TO_ICON: Record<string, IconKey> = {
   zombietaget: "zombie",
   tradgardskriget: "garden",
   "garden-3d": "garden",
+  "garden-adventure": "garden",
   "crystal-front": "temple",
   "desert-marksman": "sniper",
 };

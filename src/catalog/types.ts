@@ -13,6 +13,7 @@ export type PlayableModeId =
   | "hyper-rail"
   | "zombietaget"
   | "garden-3d"
+  | "garden-adventure"
   | "tradgardskriget"
   | "crystal-front"
   | "blocks"
