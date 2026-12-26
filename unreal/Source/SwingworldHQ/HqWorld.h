@@ -74,6 +74,11 @@ public:
 	float ToPin = 0.f;
 	bool bShown = false;
 	TArray<FVector> Trail;
+	/** Where the ball is drawn now: the trail's tip always reaches it, so the line never jumps from point to point. */
+	FVector TrailTip = FVector::ZeroVector;
+	bool bTrailTip = false;
+	/** 1 while the ball flies and rolls, held a moment after it stops, then eased out to 0. */
+	float TrailFade = 0.f;
 	FVector PinTop = FVector::ZeroVector;
 
 	// Extended HUD data
@@ -187,6 +192,14 @@ private:
 	int32 FpsFrames = 0;
 	double AloneSince = 0.0;
 	FVector GrassAt = FVector(1e9, 1e9, 1e9);
+	/** Ball-trail bookkeeping (ShowFrame). */
+	void ResetTrail();
+	void UpdateTrail(const FHqFrame& A, const FHqFrame& B, const FVector& BallAt, float DeltaSeconds);
+	bool bTrailShot = false;
+	bool bTrailSettled = false;
+	FVector TrailPrevBall = FVector::ZeroVector;
+	float TrailSpeed = 0.f;
+	double TrailSettledAt = 0.0;
 
 	// Minimap coordinate transform (rotated so Tee is at bottom, Pin at top)
 	float MapOriginX = 0.f, MapOriginZ = 0.f;

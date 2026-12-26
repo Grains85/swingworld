@@ -782,7 +782,7 @@ void AHqWorld::ClearHole()
 	HoleParts.Reset();
 	Ground = nullptr;
 	Grass = nullptr;
-	Trail.Reset();
+	ResetTrail();
 	Frames.Reset();
 	bClockSet = false;
 	bShown = false;
@@ -807,7 +807,7 @@ void AHqWorld::BuildHole()
 	HoleParts.Reset();
 	Ground = nullptr;
 	Grass = nullptr;
-	Trail.Reset();
+	ResetTrail();
 	Frames.Reset();
 	bClockSet = false;
 	GrassAt = FVector(1e9, 1e9, 1e9);
@@ -2138,6 +2138,83 @@ void AHqWorld::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	}
 }
 
+void AHqWorld::ResetTrail()
+{
+	Trail.Reset();
+	bTrailTip = false;
+	TrailFade = 0.f;
+	bTrailShot = false;
+	bTrailSettled = false;
+	TrailSpeed = 0.f;
+	TrailSettledAt = 0.0;
+}
+
+void AHqWorld::UpdateTrail(const FHqFrame& A, const FHqFrame& B, const FVector& BallAt, float DeltaSeconds)
+{
+	const double Now = FPlatformTime::Seconds();
+	// a new shot: the ball leaves from rest (or jumps back to the tee / a drop after a mulligan)
+	const bool bNewShot = B.bFlying && (!bTrailShot || !A.bFlying || (bTrailTip && FVector::DistSquared(TrailTip, BallAt) > FMath::Square(5000.0)));
+	if (bNewShot)
+	{
+		ResetTrail();
+		bTrailShot = true;
+		TrailSpeed = 100000.f;
+		TrailPrevBall = BallAt;
+		Trail.Add(BallAt);
+	}
+
+	if (bTrailShot && B.bFlying)
+	{
+		// speed of the ball (cm/s), smoothed a little so one uneven frame does not flip the slow-roll rule
+		if (DeltaSeconds > 1e-4f)
+		{
+			const float Instant = (float)(FVector::Dist(BallAt, TrailPrevBall) / DeltaSeconds);
+			TrailSpeed = FMath::Lerp(TrailSpeed, Instant, 0.35f);
+		}
+		TrailPrevBall = BallAt;
+
+		// near or on the ground: the ball's middle is then only a little above the turf
+		const double Gx = BallAt.Y / 100.0, Gz = -BallAt.X / 100.0;
+		const double Above = BallAt.Z / 100.0 - Hole.HeightAt((float)Gx, (float)Gz);
+		const bool bNearGround = Above < 0.45;
+
+		// slow roll on the ground: no more points (tiny terrain steps would zig-zag the line);
+		// the tip below still follows the ball smoothly
+		const bool bSlowRoll = bNearGround && TrailSpeed < 150.f;
+		const double Spacing = bNearGround ? 85.0 : 45.0;
+		if (!bSlowRoll && (Trail.Num() == 0 || FVector::DistSquared(Trail.Last(), BallAt) > FMath::Square(Spacing)))
+		{
+			if (Trail.Num() < 4000) Trail.Add(BallAt);
+		}
+		TrailTip = BallAt;
+		bTrailTip = true;
+		TrailFade = 1.f;
+		bTrailSettled = false;
+	}
+	else if (bTrailShot && !bTrailSettled)
+	{
+		// the ball has stopped: finish the line at its resting place, hold it, then ease it out
+		if (Trail.Num() == 0 || FVector::DistSquared(Trail.Last(), BallAt) > FMath::Square(2.0)) Trail.Add(BallAt);
+		TrailTip = BallAt;
+		bTrailTip = true;
+		bTrailSettled = true;
+		TrailSettledAt = Now;
+	}
+
+	if (bTrailSettled)
+	{
+		constexpr double HoldS = 1.5, FadeS = 1.0;
+		const double Since = Now - TrailSettledAt;
+		if (Since <= HoldS) TrailFade = 1.f;
+		else
+		{
+			const float T = (float)FMath::Clamp((Since - HoldS) / FadeS, 0.0, 1.0);
+			TrailFade = 1.f - T * T * (3.f - 2.f * T);
+			if (T >= 1.f) ResetTrail();
+		}
+	}
+}
+
 void AHqWorld::ShowFrame(float DeltaSeconds)
 {
 	if (Frames.Num() == 0)
@@ -2191,14 +2268,9 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		const bool bOnTee = !B.bFlying && ((StrokeNum <= 1 && (LieName.IsEmpty() || LieName.Equals(TEXT("tee"), ESearchCase::IgnoreCase))) || (StrokeNum == 0 && FVector::DistSquaredXY(BallAt, Hq::ToUnreal(Hole.Tee)) < FMath::Square(500.0)));
 		TeePeg->SetWorldLocation(bOnTee ? BallAt - FVector(0, 0, B.BallR + 2.0) : FVector(0, 0, -100000));
 	}
-	if (B.bFlying)
+	UpdateTrail(A, B, BallAt, DeltaSeconds);
+	if (!B.bFlying)
 	{
-		if (!A.bFlying || (Trail.Num() > 0 && FVector::DistSquared(Trail.Last(), BallAt) > FMath::Square(5000.0))) Trail.Reset();
-		if (Trail.Num() == 0 || FVector::DistSquared(Trail.Last(), BallAt) > FMath::Square(60.0)) Trail.Add(BallAt);
-	}
-	else
-	{
-		Trail.Reset();
 		PlaceGrass(BallAt);
 	}
 }

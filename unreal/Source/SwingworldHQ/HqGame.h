@@ -38,6 +38,7 @@ private:
 	void DrawBottomBar(float W, float H, float U);
 	void DrawTelemetry(float W, float H, float U);
 	void DrawPuttGrid(float W, float H, float U);
+	void DrawBallTrail(float U);
 	void DrawScorecard(float W, float H, float U);
 
 	UPROPERTY() TObjectPtr<AHqWorld> World;

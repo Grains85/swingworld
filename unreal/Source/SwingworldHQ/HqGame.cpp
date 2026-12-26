@@ -493,6 +493,131 @@ void AHqHud::DrawScorecard(float W, float H, float U)
 	Letter(bEn ? TEXT("Press Tab or S to close") : TEXT("Tryck Tab eller S för att stänga"), Mx + Mw * 0.5f, My + Mh - 32.f * U, 16.f * U, FLinearColor(0.72f, 0.82f, 0.94f, 0.90f), true);
 }
 
+namespace
+{
+	/** One projected piece of the ball trail: screen points in front of the camera, in order from the tee towards the ball. */
+	struct FHqTrailRun
+	{
+		TArray<FVector2D> Pts;
+	};
+
+	/** Chaikin corner cutting: each span becomes two points at 1/4 and 3/4, ends kept. No overshoot, so the line never leaves the ball's path. */
+	void HqChaikin(TArray<FVector2D>& Pts)
+	{
+		if (Pts.Num() < 3) return;
+		TArray<FVector2D> Out;
+		Out.Reserve(Pts.Num() * 2 + 2);
+		Out.Add(Pts[0]);
+		for (int32 I = 0; I + 1 < Pts.Num(); I++)
+		{
+			const FVector2D& P = Pts[I];
+			const FVector2D& Q = Pts[I + 1];
+			Out.Add(P * 0.75f + Q * 0.25f);
+			Out.Add(P * 0.25f + Q * 0.75f);
+		}
+		Out.Add(Pts.Last());
+		Pts = MoveTemp(Out);
+	}
+}
+
+void AHqHud::DrawBallTrail(float U)
+{
+	if (!World || World->TrailFade <= 0.005f) return;
+	const float Fade = FMath::Clamp(World->TrailFade, 0.f, 1.f);
+
+	// the recorded path plus the live ball, so the tip is always exactly at the ball and never steps forward in jumps
+	TArray<FVector> Path = World->Trail;
+	if (World->bTrailTip)
+	{
+		if (Path.Num() == 0 || FVector::DistSquared(Path.Last(), World->TrailTip) > FMath::Square(1.0))
+		{
+			Path.Add(World->TrailTip);
+		}
+	}
+	if (Path.Num() < 2) return;
+
+	// project; points behind the camera split the line into separate runs instead of drawing wild lines across the picture
+	TArray<FHqTrailRun> Runs;
+	FHqTrailRun* Run = nullptr;
+	const float DedupPx = 2.5f * U;
+	for (const FVector& W : Path)
+	{
+		const FVector S = Project(W, false);
+		const bool bOk = S.Z > 0.f && FMath::IsFinite(S.X) && FMath::IsFinite(S.Y) && FMath::Abs(S.X) < 1e6f && FMath::Abs(S.Y) < 1e6f;
+		if (!bOk)
+		{
+			Run = nullptr;
+			continue;
+		}
+		if (!Run)
+		{
+			Run = &Runs.AddDefaulted_GetRef();
+		}
+		const FVector2D P(S.X, S.Y);
+		// drop tiny screen-space steps (and small fold-backs) that would make the line shiver
+		if (Run->Pts.Num() > 0 && FVector2D::Distance(Run->Pts.Last(), P) < DedupPx)
+		{
+			continue;
+		}
+		Run->Pts.Add(P);
+	}
+	// keep the very tip on the ball even if it was dropped as a tiny step
+	if (Runs.Num() > 0 && World->bTrailTip)
+	{
+		const FVector S = Project(World->TrailTip, false);
+		if (S.Z > 0.f && FMath::IsFinite(S.X) && FMath::IsFinite(S.Y))
+		{
+			FHqTrailRun& Last = Runs.Last();
+			const FVector2D Tip(S.X, S.Y);
+			if (Last.Pts.Num() > 0 && FVector2D::Distance(Last.Pts.Last(), Tip) > 0.3f && FVector2D::Distance(Last.Pts.Last(), Tip) < DedupPx * 2.f)
+			{
+				if (Last.Pts.Num() > 1) Last.Pts.Last() = Tip; else Last.Pts.Add(Tip);
+			}
+		}
+	}
+
+	for (FHqTrailRun& R : Runs)
+	{
+		if (R.Pts.Num() < 2) continue;
+		HqChaikin(R.Pts);
+		HqChaikin(R.Pts);
+
+		// arc length along the smoothed line, for the taper from the tee (thin, faint) to the ball (full, bright)
+		TArray<float> Along;
+		Along.SetNum(R.Pts.Num());
+		Along[0] = 0.f;
+		for (int32 I = 1; I < R.Pts.Num(); I++) Along[I] = Along[I - 1] + (float)FVector2D::Distance(R.Pts[I - 1], R.Pts[I]);
+		const float Total = Along.Last();
+		if (Total < 1.f) continue;
+
+		for (int32 Pass = 0; Pass < 2; Pass++)
+		{
+			for (int32 I = 1; I < R.Pts.Num(); I++)
+			{
+				const float T = (Along[I - 1] + Along[I]) * 0.5f / Total;
+				const float Ease = T * T * (3.f - 2.f * T);
+				float Width, Alpha;
+				FLinearColor Color;
+				if (Pass == 0)
+				{
+					// soft warm-gold halo
+					Width = FMath::Lerp(2.5f, 7.5f, Ease) * U;
+					Alpha = 0.24f * FMath::Lerp(0.35f, 1.f, Ease) * Fade;
+					Color = FLinearColor(1.f, 0.70f, 0.20f, Alpha);
+				}
+				else
+				{
+					// crisp golden-white core
+					Width = FMath::Lerp(1.0f, 3.2f, Ease) * U;
+					Alpha = FMath::Lerp(0.15f, 0.95f, Ease) * Fade;
+					Color = FLinearColor(1.f, 0.95f, 0.74f, Alpha);
+				}
+				DrawLine(R.Pts[I - 1].X, R.Pts[I - 1].Y, R.Pts[I].X, R.Pts[I].Y, Color, Width);
+			}
+		}
+	}
+}
+
 void AHqHud::DrawHUD()
 {
 	Super::DrawHUD();
@@ -516,12 +641,7 @@ void AHqHud::DrawHUD()
 	// 1. 3D overlays: Putt grid and Ball flight trail
 	DrawPuttGrid(W, H, U);
 
-	for (int32 I = 1; I < World->Trail.Num(); I++)
-	{
-		const FVector A = Project(World->Trail[I - 1], false);
-		const FVector B = Project(World->Trail[I], false);
-		if (A.Z > 0.f && B.Z > 0.f) DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(1.f, 0.85f, 0.25f, 0.90f), 3.f * U);
-	}
+	DrawBallTrail(U);
 
 	// When the embedded Swingworld web UI is active, the real HTML/CSS HUD handles all 2D panels.
 	if (World->IsWebUiActive()) return;
