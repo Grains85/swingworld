@@ -1333,7 +1333,8 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const float Tall = FMath::Lerp(0.065f, 0.31f, FarRamp * FMath::Lerp(0.35f, 1.0f, TeeRamp)) * Dice.FRandRange(0.68f, 1.32f);
 		const float Wide = Dice.FRandRange(0.36f, 0.64f);
 		Where.Add(FTransform(FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRand() * 360.f, Dice.FRandRange(-4.f, 4.f)), Hq::ToUnreal(X, Y - 0.015, Z), FVector(Wide, Wide, Tall)));
-		const float Dry = FMath::SmoothStep(1.6f, 10.2f, Fairway + Noise * 3.1f) * (Hole.bAutumn ? 0.90f : 0.38f) * Dice.FRandRange(0.55f, 1.08f);
+		const float TeeGapBoost = (Tee > 1.8f && Tee < 20.f) ? FMath::Clamp((Noise + 1.4f) * 0.22f, 0.f, 0.52f) : 0.f;
+		const float Dry = FMath::Clamp(FMath::SmoothStep(1.5f, 9.8f, Fairway + Noise * 3.4f) + TeeGapBoost, 0.f, 1.f) * (Hole.bAutumn ? 0.92f : 0.40f) * Dice.FRandRange(0.55f, 1.08f);
 		const FVector3f Green = Hole.bAutumn ? FVector3f(0.042f, 0.105f, 0.018f) : FVector3f(0.036f, 0.132f, 0.018f);
 		const FVector3f Straw = Hole.bAutumn ? FVector3f(0.285f, 0.185f, 0.058f) : FVector3f(0.115f, 0.165f, 0.030f);
 		FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry, 0.f, 1.f)) * Dice.FRandRange(0.78f, 1.18f);
@@ -1401,10 +1402,10 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 				const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
 				const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
 				const FVector2D Dir = (Tee2D - Pin2D).GetSafeNormal();
-				const float Dist = FMath::Min(115.f, FVector2D::Distance(Tee2D, Pin2D) * 0.55f);
+				const float Dist = FMath::Min(54.f, FVector2D::Distance(Tee2D, Pin2D) * 0.42f);
 				const float Cx = Pin2D.X + Dir.X * Dist;
 				const float Cz = Pin2D.Y + Dir.Y * Dist;
-				const FVector From = Hq::ToUnreal(Cx, Hole.HeightAt(Cx, Cz) + 3.6f, Cz);
+				const FVector From = Hq::ToUnreal(Cx, Hole.HeightAt(Cx, Cz) + 5.2f, Cz);
 				const FVector Target = Hq::ToUnreal(Hole.Pin.X, Hole.Pin.Y + 1.2f, Hole.Pin.Z);
 				Camera->SetActorLocationAndRotation(From, (Target - From).Rotation());
 				PlaceGrass(From);

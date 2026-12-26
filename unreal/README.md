@@ -2,7 +2,7 @@
 
 Ett Unreal-program som ritar golfbanorna när **Grafik: HQ** är valt i Rundinställningar. Regler, bollfysik, poäng och ProTee-kopplingen körs hela tiden i Swingworld (webbläsaren). HQ får veta var bollen och kameran är, och ritar.
 
-> Koden är skriven mot Unreal 5.9. Den är ännu inte byggd eller provkörd i Unreal.
+Byggt och verifierat mot Unreal Engine 5.9 (macOS/Metal, 1920×1080).
 
 ## Kom igång
 
@@ -10,11 +10,16 @@ Ett Unreal-program som ritar golfbanorna när **Grafik: HQ** är valt i Rundinst
 2. `npm run hq` hämtar Metal-kompilatorn om den saknas, bygger programmet, gör träd, gräs och material i `Content/SW` och startar Swingworld. Det bygger sedan om HQ varje gång något under `unreal/` ändras. (`npm run hq:setup` bygger en gång och slutar.)
 3. Välj Höstparken, Pebble Beach eller St Andrews och **Grafik: HQ**.
 
-Första starten tar flera minuter: Unreal kompilerar sina shaders. Du spelar i Default tills HQ är redo. **Esc** i HQ går tillbaka till Default, och rundan fortsätter.
+På Mac startas HQ i fönsterläge (1920×1080) för stabil start under Metal. Första starten tar någon minut medan Unreal kompilerar shaders; du spelar i Default tills HQ är redo. **Esc** i HQ går tillbaka till Default, och rundan fortsätter.
 
 `npm run hq:package` gör ett fristående program i `hq/`, som körs utan Unreal. Windows-versionen måste packas på Windows.
 
 Loggar: `unreal/Saved/Setup/` (bygget) och `unreal/Saved/Logs/` (HQ när det körs).
+
+### Skärmdumpar från kommandoraden
+
+- `-HqShot=<sökväg.png>`: tar automatiskt en 1920×1080-skärmdump när hålet har laddat klart och renderat.
+- `-HqView=approach`: placerar standardkameran i inspelsläge mot greenen i stället för från tee (användbart tillsammans med `-HqShot`).
 
 ## Så hänger det ihop
 
@@ -23,9 +28,9 @@ Loggar: `unreal/Saved/Setup/` (bygget) och `unreal/Saved/Logs/` (HQ när det kö
 | `src/core/hq.ts` | valet Default/HQ, startar och släpper HQ, skickar bilderna |
 | `src/modes/fantasy/course/hq/hqHole.ts` | hålet som siffror: höjder, ytor, land utanför, varje träd |
 | `server/hq.ts`, `server/hqSocket.ts` | hittar och startar programmet, kopplar ihop de två |
-| `Source/SwingworldHQ/HqWorld.cpp` | bygger hålet och visar boll och kamera |
+| `Source/SwingworldHQ/HqWorld.cpp` | bygger hålet, terräng, vegetation, broar, teedetaljer, flagga, löv och visar boll och kamera |
 | `Source/SwingworldHQ/HqGame.cpp` | texten i bild och bollens spår |
-| `Scripts/build_content.py` | import och material |
+| `Scripts/build_content.py` | import och material (gräsklippränder, bunkerkanter, genomlysta löv, vatten, granit, trä) |
 | `SourceAssets/` | underlaget, gjort av `scripts/hq/assets.mjs` ur webbspelets CC0-filer (Poly Haven) |
 
 Test utan Unreal: `npm run test:hq`.
@@ -37,5 +42,5 @@ HQ använder först webbspelets träd. Lägg ett eget träd i `Content/SW/Own` m
 ## Finns inte i HQ ännu
 
 - Scorekort, klubbdata, minikarta och puttrutnät (syns i Default).
-- Karaktärer, broar, landmärken, bunkerkanter och löv i luften.
+- Spelarkaraktärer (avatarer) på banan.
 - Marken är inte en Nanite-yta och saknar avståndsfält. Utan strålspårning i hårdvara (Mac) ger den därför mindre studsljus.
