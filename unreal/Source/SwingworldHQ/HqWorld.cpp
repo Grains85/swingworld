@@ -1513,16 +1513,7 @@ void AHqWorld::BuildCourseProps()
 		PlaceLocalBox(BaseU, BenchYaw, FVector(24, 0, 81), FVector(4.f, 158, 12.f), TEXT("M_Timber"), -12.f, 0.f);
 	}
 
-	// 1c) Sleek low granite-and-timber stepping border tucked flush beside the tee sign & bench
-	for (const float Side : { -3.95f, 4.15f })
-	{
-		const float FwdE = Side < 0 ? 5.65f : 5.20f;
-		const float X = Hole.Tee.X + C * Side + S * FwdE;
-		const float Z = Hole.Tee.Z + S * Side - C * FwdE;
-		const float Y = Hole.HeightAt(X, Z);
-		const FVector BaseU = Hq::ToUnreal(X, Y, Z);
-		PlaceLocalBox(BaseU, TeeYawDeg, FVector(0, 0, 1.5f), FVector(16, 125, 6), TEXT("M_DarkTimber"));
-	}
+	// (tee sign plinth & bench rest directly on turf without protruding border planks)
 
 	// =========================================================================
 	// 2. WOODEN ARCHED FOOTBRIDGE NEAR POND (Iteration 7)
@@ -1990,8 +1981,8 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const float Wide = Dice.FRandRange(0.68f, 1.08f);
 		Where.Add(FTransform(FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRand() * 360.f, Dice.FRandRange(-4.f, 4.f)), Hq::ToUnreal(X, Y - 0.015, Z), FVector(Wide, Wide, Tall)));
 		const float TeeGapBoost = (Tee > 1.8f && Tee < 20.f) ? FMath::Clamp((Noise + 1.4f) * 0.22f, 0.f, 0.52f) : 0.f;
-		const float Dry = FMath::Clamp(FMath::SmoothStep(1.5f, 9.8f, Fairway + Noise * 3.4f) + TeeGapBoost, 0.f, 1.f) * (Hole.bAutumn ? 0.92f : 0.40f) * Dice.FRandRange(0.55f, 1.08f);
-		const FVector3f Green = Hole.bAutumn ? FVector3f(0.042f, 0.105f, 0.018f) : FVector3f(0.036f, 0.132f, 0.018f);
+		const float Dry = FMath::Clamp(FMath::SmoothStep(1.5f, 9.8f, Fairway + Noise * 3.4f) + TeeGapBoost + (Hole.bAutumn ? 0.22f : 0.f), 0.f, 1.f) * (Hole.bAutumn ? 0.94f : 0.40f) * Dice.FRandRange(0.55f, 1.08f);
+		const FVector3f Green = Hole.bAutumn ? FVector3f(0.095f, 0.118f, 0.024f) : FVector3f(0.036f, 0.132f, 0.018f);
 		const FVector3f Straw = Hole.bAutumn ? FVector3f(0.285f, 0.185f, 0.058f) : FVector3f(0.115f, 0.165f, 0.030f);
 		FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry, 0.f, 1.f)) * Dice.FRandRange(0.78f, 1.18f);
 		// Subtle Nordic heather / wildflower accents scattered along the rough transition
