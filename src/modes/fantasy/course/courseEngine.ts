@@ -11,6 +11,8 @@ import { HqBallTracer } from "./hqBallTracer";
 import { HqPuttGrid } from "./hqPuttGrid";
 import { GolfMinimap } from "../../../ui/golfMinimap";
 import { AimClickMarker } from "./aimClickMarker";
+import { scoutForwardM, scoutRiseM, ZoomCamera, zoomFovDeg, zoomKeyKind } from "./zoomCamera";
+import { ZoomCameraHud } from "./zoomCameraHud";
 import { getAimChevronTexture } from "./photorealTextures";
 import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realisticPipeline";
 import { RealisticSceneController } from "./realistic/sceneController";
@@ -158,6 +160,15 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private shotAssist: AssistProfile = assistProfile(1);
   /** Running hole flyover (key O): seconds elapsed, length, and how long the last frame has been held. */
   private flyover: { t: number; duration: number; hold: number } | null = null;
+  /** Zoom & scouting camera (+ / -): steps, eased factor. */
+  private readonly zoomCam = new ZoomCamera();
+  private zoomHud: ZoomCameraHud | null = null;
+  /** The ordinary view's pose and field of view, before the zoom camera moved in. */
+  private readonly zoomBasePos = new THREE.Vector3();
+  private readonly zoomBaseLook = new THREE.Vector3();
+  private zoomBaseFov = 50;
+  private zoomApplied = false;
+  private zoomWheelAcc = 0;
   private mulligansTaken = 0;
   /**
    * Shot Options / Slagval: the state right before the last shot of the hole, kept until the next
@@ -462,6 +473,13 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   start(): void {
     this.ctx.renderer?.domElement.addEventListener("wheel", this.onFreeWheel, { passive: false });
+    window.addEventListener("keydown", this.onZoomKeyDown, true);
+    window.addEventListener("wheel", this.onZoomWheel, { passive: false, capture: true });
+    this.zoomHud = new ZoomCameraHud({
+      onIn: () => this.zoomStep(1),
+      onOut: () => this.zoomStep(-1),
+      onClose: () => this.closeZoomCamera(),
+    });
     this.ctx.showStats(null);
     this.ctx.showResults(false);
     focusCourseLook(this.cfg.id);
@@ -559,6 +577,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   /** Change the season of the Realistic renderer (visual only: score, lie and physics are untouched). */
   public switchSeason(season: Season): void {
+    this.closeZoomCamera();
     if (getSeason(this.defaultSeason()) === season) {
       this.hud.setSeason(season);
       return;
@@ -571,6 +590,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   public switchVisualStyle(style: VisualStyle): void {
+    this.closeZoomCamera();
     if (onlyLookOf(this.cfg.id)) return;
     if (this.visualStyle === style) return;
     // from now on the look just left is kept ready on every hole, so switching back is instant
@@ -722,6 +742,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
     private loadHole(holeIndex: number): void {
+    this.closeZoomCamera();
     const idx = selectFantasyHole(this.session, holeIndex);
     const hole = this.cfg.holes[idx] ?? this.cfg.holes[0];
 
@@ -1389,6 +1410,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   };
 
   private readonly onFreeWheel = (e: WheelEvent): void => {
+    if (this.zoomCam.engaged) return;
     if (this.cameraPresetIdx !== FREE_VIEW || this.inFlight || this.flyover) return;
     e.preventDefault();
     this.moveFreeCamera(0, 0, Math.exp(Math.max(-240, Math.min(240, e.deltaY)) * 0.0014));
@@ -1983,6 +2005,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.safeDropPos.copy(this.ballPos);
     lie.strokes += 1;
     this.inFlight = true;
+    this.closeZoomCamera();
     this.flightTime = 0;
     this.flightStepLeft = 0;
     this.settleTimer = 0;
@@ -2296,11 +2319,16 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.puttGrid.update(clampedDt);
 
     if (this.flyover && !this.inFlight) {
+      this.restoreZoomBase();
+      this.zoomCam.snap();
       this.hqTracer.reset();
       this.hqPuttGrid.update(clampedDt, this.elapsed, false, this.field, this.ballPos, this.camera);
       this.stepFlyover(clampedDt);
       return;
     }
+
+    // (the zoom camera is laid over the ordinary view at the end of the frame: ease the ordinary one)
+    this.restoreZoomBase();
 
     // Smooth camera tracking
     if (this.inFlight) {
@@ -2330,6 +2358,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.camera.position.add(sh);
     this.camera.lookAt(this.camCurrentLook);
     this.camera.position.sub(sh);
+    this.applyZoomCamera(clampedDt);
     this.updatePinBeaconOverlay();
     this.updateAimClickMarker();
     this.hqPuttGrid.update(clampedDt, this.elapsed, this.putting && this.greenGridOn && !this.flyover && !this.session.roundFinished, this.field, this.drawnBall(), this.camera, this.greenSurvey);
@@ -3190,6 +3219,134 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   // ---------------------------------------------------------------------------
+  // Zoom & scouting camera: "+" brings up a telephoto camera and zooms in, "-" zooms out
+  // and puts it away again at 1x (zoomCamera.ts).
+  // ---------------------------------------------------------------------------
+
+  private zoomBlocked(): boolean {
+    if (!this.field || this.inFlight || this.flyover || this.session.roundFinished) return true;
+    if (typeof document === "undefined") return false;
+    if (document.querySelector(".fg-menu-panel.open, .fg-hole-panel.open, .fg-shotopt.open, .sw-confirm")) return true;
+    return false;
+  }
+
+  private readonly onZoomKeyDown = (e: KeyboardEvent): void => {
+    const kind = zoomKeyKind(e);
+    if (!kind) return;
+    const el = e.target as HTMLElement | null;
+    if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
+    if (kind === "escape") {
+      // (Esc puts the zoom camera away first; menus and cards keep their own Esc otherwise)
+      if (!this.zoomCam.engaged) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeZoomCamera();
+      return;
+    }
+    if (kind === "out" && !this.zoomCam.engaged) return;
+    if (this.zoomBlocked()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat && kind === "in" && this.zoomCam.step === 0) return;
+    this.zoomStep(kind === "in" ? 1 : -1);
+  };
+
+  private readonly onZoomWheel = (e: WheelEvent): void => {
+    if (!this.zoomCam.engaged || this.zoomBlocked()) return;
+    const t = e.target as HTMLElement | null;
+    if (t && t.closest?.(".fg-menu-panel, .sw-zoom-cam")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.zoomWheelAcc += e.deltaY;
+    if (Math.abs(this.zoomWheelAcc) < 40) return;
+    const dir = this.zoomWheelAcc < 0 ? 1 : -1;
+    this.zoomWheelAcc = 0;
+    this.zoomStep(dir);
+  };
+
+  private zoomStep(dir: 1 | -1): void {
+    if (dir > 0) {
+      if (this.zoomBlocked()) return;
+      this.zoomCam.zoomIn();
+    } else {
+      this.zoomCam.zoomOut();
+    }
+    this.syncZoomHud();
+  }
+
+  private closeZoomCamera(): void {
+    if (this.zoomCam.reset()) this.syncZoomHud();
+  }
+
+  private syncZoomHud(): void {
+    if (!this.zoomHud) return;
+    const on = this.zoomCam.engaged;
+    let dist: number | null = null;
+    if (on && this.field) {
+      const t = this.zoomTarget();
+      dist = Math.hypot(t.x - this.ballPos.x, t.z - this.ballPos.z);
+    }
+    this.zoomHud.update(on, Math.max(1, this.zoomCam.step), dist);
+  }
+
+  /** What the scout looks at: the clicked aim point, else the flag. */
+  private zoomTarget(): { x: number; z: number } {
+    if (this.aimTarget) return { x: this.aimTarget.x, z: this.aimTarget.z };
+    const [x, z] = this.field.pinPos;
+    return { x, z };
+  }
+
+  /** Put the ordinary view's pose back before it is eased, so the zoom never feeds into it. */
+  private restoreZoomBase(): void {
+    if (!this.zoomApplied) return;
+    this.zoomApplied = false;
+    this.camera.position.copy(this.zoomBasePos);
+    this.camCurrentLook.copy(this.zoomBaseLook);
+    if (this.camera.fov !== this.zoomBaseFov) {
+      this.camera.fov = this.zoomBaseFov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  /** After the ordinary view is eased: narrow the lens and glide forward and up toward the target. */
+  private applyZoomCamera(dt: number): void {
+    const z = this.zoomCam.update(dt);
+    if (!this.zoomCam.active) return;
+    if (this.inFlight || this.flyover) {
+      this.zoomCam.snap();
+      this.syncZoomHud();
+      return;
+    }
+    this.zoomBasePos.copy(this.camera.position);
+    this.zoomBaseLook.copy(this.camCurrentLook);
+    this.zoomBaseFov = this.camera.fov;
+    this.zoomApplied = true;
+    if (this.zoomCam.engaged) this.syncZoomHud();
+
+    const target = this.zoomTarget();
+    const dx = target.x - this.zoomBasePos.x;
+    const dz = target.z - this.zoomBasePos.z;
+    const dist = Math.hypot(dx, dz);
+    const fwd = scoutForwardM(z, dist, this.putting);
+    const rise = scoutRiseM(z, this.putting);
+    if (dist > 1e-3 && fwd > 0) {
+      const nx = this.zoomBasePos.x + (dx / dist) * fwd;
+      const nz = this.zoomBasePos.z + (dz / dist) * fwd;
+      const ground = Math.max(this.field.waterLevel, this.field.sampleHeight(nx, nz)) + 1.6;
+      this.camera.position.set(nx, Math.max(this.zoomBasePos.y + rise, ground), nz);
+    } else {
+      this.camera.position.y = this.zoomBasePos.y + rise;
+    }
+    // the lens tilts up a touch as it rises, so the target stays where it was in the picture
+    this.camCurrentLook.y += rise * 0.55;
+    const fov = zoomFovDeg(this.zoomBaseFov, z);
+    if (Math.abs(this.camera.fov - fov) > 1e-4) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.lookAt(this.camCurrentLook);
+  }
+
   // Hole flyover from tee to green: O, or the button in the toolbar / menu
   // ---------------------------------------------------------------------------
 
@@ -3200,6 +3357,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   private startFlyover(): void {
     if (this.inFlight || !this.field || this.session.roundFinished) return;
+    this.closeZoomCamera();
     this.flyover = { t: 0, duration: Math.min(14, Math.max(7.5, 5.5 + this.field.hole.distanceM / 42)), hold: 0 };
     this.aimLine.visible = false;
     this.aimChevronMesh.visible = false;
@@ -3584,6 +3742,11 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // the look picked for this round is not kept for the next
     releaseCourseLook(this.cfg.id);
     this.ctx.renderer?.domElement.removeEventListener("wheel", this.onFreeWheel);
+    window.removeEventListener("keydown", this.onZoomKeyDown, true);
+    window.removeEventListener("wheel", this.onZoomWheel, { capture: true } as EventListenerOptions);
+    this.restoreZoomBase();
+    this.zoomHud?.dispose();
+    this.zoomHud = null;
     this.freeDrag = null;
     window.removeEventListener("pointermove", this.onFreeDragMove);
     window.removeEventListener("pointerup", this.onFreeDragEnd);
