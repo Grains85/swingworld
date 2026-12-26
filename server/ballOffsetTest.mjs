@@ -142,4 +142,30 @@ for (const cm of [-30, -20, 0, 20, 35]) {
   );
 }
 
+
+// 7. End-to-end NDC-raycast shooter alignment (Dust2AwpMode & HyperRailMode):
+//    When camera has lateral offset (+cm right), a straight launch-monitor shot
+//    maps to ndcX = ballOffsetNdcX(cm) and unprojects straight down world x = 0.
+const shooterCam = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 200);
+shooterCam.position.set(0, 1.65, 18);
+shooterCam.lookAt(0, 1.65, 0);
+shooterCam.updateMatrixWorld();
+for (const cm of [-35, -20, 0, 20, 35]) {
+  applyBallOffsetToCamera(shooterCam, cm, 4.0);
+  const straightNdcX = ballOffsetNdcX(cm, 4.0);
+  raycaster.setFromCamera(new THREE.Vector2(straightNdcX, 0), shooterCam);
+  const targetPt = new THREE.Vector3();
+  assert.ok(raycaster.ray.intersectPlane(hitPlane, targetPt), "Shooter ray must hit target plane");
+  assert.ok(
+    Math.abs(targetPt.x) < 1e-4,
+    "Shooter straight shot with " + cm + " cm offset must hit world X=0, got " + targetPt.x,
+  );
+  // Unreal HQ OffCenterProjectionOffset.X = -cm / 200 => ndcX = -OffCenterProjectionOffset.X = +cm / 200
+  const ueOffCenterX = -cm / 200;
+  assert.ok(
+    Math.abs(-ueOffCenterX - straightNdcX) < 1e-9,
+    "Unreal OffCenterProjectionOffset sign/scale must match Three.js ballOffsetNdcX",
+  );
+}
+
 console.log("Alla boll-offset-tester (clamp, localStorage, NDC, Perspective/Ortho-kamera, Dart-kalibrering) OK!");

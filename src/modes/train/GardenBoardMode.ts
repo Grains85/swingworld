@@ -3,6 +3,7 @@ import { L, onLocaleChange, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { getPlayerProfile } from "../../core/playerProfile";
+import { ballOffsetNdcX } from "../../core/ballOffset";
 import { simulateCarry } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import type { GameMode, ModeContext } from "../types";
@@ -991,7 +992,7 @@ export class GardenBoardMode implements GameMode {
 
   onCanvasPointer(event: PointerEvent): boolean {
     const rect = this.ctx.renderer.domElement.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width - 0.5) * (COLS * CW + 1.3);
+    const x = ((event.clientX - rect.left) / rect.width - 0.5 - ballOffsetNdcX() * 0.5) * (COLS * CW + 1.3);
     const y = (0.5 - (event.clientY - rect.top) / rect.height) * 2 * VIEW_HALF_H - this.world.position.y;
     const col = x / CW + (COLS - 1) / 2;
     const row = (y - ROW0_Y) / CH;

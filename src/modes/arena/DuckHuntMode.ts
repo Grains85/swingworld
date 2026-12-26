@@ -1,6 +1,7 @@
 import * as T from "three";
 import { L } from "../../i18n/index";
 import { getPlayerProfile } from "../../core/playerProfile";
+import { ballOffsetNdcX } from "../../core/ballOffset";
 import type { ShotEvent } from "../../core/events";
 import type { GameMode, ModeContext } from "../types";
 import { disposeObject3D } from "../shared/golfBallMesh";
@@ -375,7 +376,7 @@ export class DuckHuntMode implements GameMode {
   onCanvasPointer(e: PointerEvent) {
     const r = this.ctx.renderer.domElement.getBoundingClientRect();
     this.fire(
-      (((e.clientX - r.left) / r.width) * 2 - 1) * this.width,
+      (((e.clientX - r.left) / r.width) * 2 - 1 - ballOffsetNdcX()) * this.width,
       4.5 - (9 * (e.clientY - r.top)) / r.height,
     );
     return true;

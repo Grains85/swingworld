@@ -2,6 +2,7 @@ import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { GameMode, ModeContext } from "../types";
 import type { ShotEvent } from "../../core/events";
+import { applyBallOffsetToCamera, ballOffsetNdcX } from "../../core/ballOffset";
 import { L } from "../../i18n/index";
 import { disposeObject3D, createGolfBall } from "../shared/golfBallMesh";
 
@@ -345,7 +346,7 @@ export class HyperRailMode implements GameMode {
   onBallReady() {}
   onShot(e: ShotEvent) {
     this.fire(
-      (Math.tan(e.direction) * 2) / this.camera.aspect,
+      ballOffsetNdcX() + (Math.tan(e.direction) * 2) / this.camera.aspect,
       ((e.launchAngle ?? e.loft * 0.55) - 0.25) * 1.7,
     );
   }
@@ -372,6 +373,7 @@ export class HyperRailMode implements GameMode {
     const bot = this.bots[this.index];
     const ray = new T.Raycaster();
     bot.g.updateMatrixWorld(true);
+    applyBallOffsetToCamera(this.camera);
     ray.setFromCamera(this.aim, this.camera);
     const hit = ray.intersectObject(bot.g)[0];
     const target = hit?.object.parent;
