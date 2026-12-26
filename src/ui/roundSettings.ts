@@ -32,6 +32,7 @@ import { TEE_CHOICES, TEE_INFO, type TeeChoice } from "../modes/fantasy/course/c
 import { getGraphics, hqDraws, hqInstalled, isHqHost, launchHqWindow, lookForHq, setGraphics, switchToWebBrowser } from "../core/hq";
 import { askConfirm } from "./confirmDialog";
 import { courseTeeTotal, getCourseLayout, metresLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
+import { previewCourseHoles, TeeShotPreview } from "./teeShotPreview";
 import { ensureSwingFocusStyle, NAME_PRESETS, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
 
 // ============================================================================
@@ -219,6 +220,7 @@ export class RoundSettingsScreen {
   private courseName = "";
   private hasRange = false;
   private compare: CompareKind | null = null;
+  private preview: TeeShotPreview | null = null;
   /** A short note after switching between the HQ app and the web browser. */
   private switchNote = "";
   private switching = false;
@@ -268,6 +270,10 @@ export class RoundSettingsScreen {
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopImmediatePropagation();
+          if (this.preview) {
+            this.preview.close();
+            return;
+          }
           if (this.compare) {
             this.compare = null;
             this.render();
@@ -338,6 +344,7 @@ export class RoundSettingsScreen {
 
   close(): void {
     if (!this.open_) return;
+    this.closePreview();
     this.open_ = false;
     this.compare = null;
     this.root.classList.add("hidden");
@@ -471,6 +478,7 @@ export class RoundSettingsScreen {
   }
 
   private play(): void {
+    this.closePreview();
     this.open_ = false;
     this.root.classList.add("hidden");
     this.callbacks.onPlay();
@@ -494,6 +502,7 @@ export class RoundSettingsScreen {
         void this.switchToHqApp();
         return;
       case "range":
+        this.closePreview();
         this.open_ = false;
         this.root.classList.add("hidden");
         this.callbacks.onRange?.();
@@ -520,6 +529,9 @@ export class RoundSettingsScreen {
       case "start":
         setGolfLaunchOptions({ startHole: Number(val) });
         break;
+      case "tee-preview":
+        this.openPreview();
+        return;
       case "gimme":
         setGolfLaunchOptions({ gimmeDistanceM: (val === "none" ? -1 : Number(val)) as GimmeDistanceM });
         this.compare = null;
@@ -580,6 +592,48 @@ export class RoundSettingsScreen {
         return;
     }
     this.render();
+  }
+
+  /** The eye beside Starthål: a look at the tee shot of the chosen starting hole before the round starts. */
+  private previewButtonHtml(withText: boolean): string {
+    if (!previewCourseHoles(this.courseId)) return "";
+    const tip = L("Förhandstitt på utslaget", "Preview tee shot");
+    return (
+      `<button type="button" class="rs-preview-btn${withText ? "" : " rs-preview-btn-inline"}" data-rs="tee-preview" title="${esc(tip)}" aria-label="${esc(tip)}" aria-haspopup="dialog">` +
+      EYE_SVG +
+      (withText ? `<span>${L("Förhandstitt", "Preview")}</span>` : "") +
+      `</button>`
+    );
+  }
+
+  private openPreview(): void {
+    if (this.preview || !previewCourseHoles(this.courseId)) return;
+    this.compare = null;
+    const hole = Math.max(1, Math.round(getGolfLaunchOptions().startHole) || 1);
+    this.root.classList.add("rs-previewing");
+    this.preview = new TeeShotPreview({
+      courseId: this.courseId,
+      courseName: this.courseName,
+      hole,
+      onHole: (h) => {
+        if (getGolfLaunchOptions().startHole !== h) setGolfLaunchOptions({ startHole: h });
+      },
+      onClose: () => {
+        this.preview = null;
+        this.root.classList.remove("rs-previewing");
+        // Closing the tee preview returns to Round Settings; it must stay open and usable.
+        if (this.open_) {
+          this.root.classList.remove("hidden");
+          this.render();
+        }
+      },
+    });
+  }
+
+  private closePreview(): void {
+    const p = this.preview;
+    if (!p) return;
+    p.close();
   }
 
   private render(): void {
@@ -677,7 +731,7 @@ export class RoundSettingsScreen {
           ),
         ) +
         formatPreviewHtml(setup.format) +
-        row(L("Starthål", "Starting hole"), `<select class="rs-select" data-rs-start>${holeOpts}</select>`) +
+        row(L("Starthål", "Starting hole"), `<div class="rs-start-pick"><select class="rs-select" data-rs-start>${holeOpts}</select>${this.previewButtonHtml(true)}</div>`) +
         row(
           `${L("Gimme", "Gimme")}${compareButtonHtml("gimme")}`,
           seg("gimme", [0, 1.5, 2, 3, 5, 8].map((g) => ({ v: String(g), label: g === 0 ? L("Av", "Off") : String(g).replace(".", L(",", ".")) + " m" })).concat([{ v: "none", label: L("Ingen puttning", "No putting") }]), o.gimmeDistanceM < 0 ? "none" : String(o.gimmeDistanceM), "rs-seg-wrap rs-seg-gimme"),
@@ -748,7 +802,7 @@ export class RoundSettingsScreen {
       body = round + course + assist;
     } else {
       body =
-        `<div class="rs-card rs-card-wide rs-holes"><h3>${L("HÅL", "HOLES")} · ${L("starta på hål", "start on hole")} ${o.startHole}</h3>` +
+        `<div class="rs-card rs-card-wide rs-holes"><h3 class="rs-holes-head"><span>${L("HÅL", "HOLES")} · ${L("starta på hål", "start on hole")} ${o.startHole}</span>${this.previewButtonHtml(false)}</h3>` +
         renderCourseLayoutHtml(this.courseId, sv, o.startHole).replace(/data-gsp-hole-tile="(\d+)"/g, 'data-rs="start:$1"').replace(/data-gsp-tee="(\w+)"/g, 'data-rs="tee:$1"') +
         `</div>`;
     }
