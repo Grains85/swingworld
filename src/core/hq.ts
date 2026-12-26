@@ -19,13 +19,42 @@ const START_LIMIT_S = 240;
 /** Keys HQ passes on to the game. */
 const KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Enter", "1", "2", "3", "4", "5", "a", "d", "r", "c", "m", "o", "g"]);
 
-let choice: GraphicsChoice = "default";
+/** True when Swingworld is running inside Unreal HQ's embedded Chromium (SWebBrowser). */
+export function isHqHost(): boolean {
+  try {
+    return typeof window !== "undefined" && new URLSearchParams(window.location.search).get("hqHost") === "1";
+  } catch {
+    return false;
+  }
+}
+
+let choice: GraphicsChoice = isHqHost() ? "hq" : "default";
 try {
   if (typeof window !== "undefined" && window.localStorage?.getItem(STORAGE_KEY) === "hq") choice = "hq";
 } catch {
   // storage is optional
 }
-let installed: boolean | null = null;
+let installed: boolean | null = isHqHost() ? true : null;
+
+/** Launch the Unreal HQ window hosting this Swingworld web app (?hqHost=1). */
+export async function launchHqWindow(): Promise<boolean> {
+  try {
+    const webUrl = `${window.location.origin}/?hqHost=1`;
+    const res = await fetch(`${ORIGIN}/hq/start?webUrl=${encodeURIComponent(webUrl)}`, { method: "POST" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Close the Unreal HQ window. */
+export async function stopHqWindow(): Promise<void> {
+  try {
+    await fetch(`${ORIGIN}/hq/stop`, { method: "POST" });
+  } catch {
+    // ignore
+  }
+}
 
 export function hqDraws(courseId: string): boolean {
   return HQ_COURSES.includes(courseId);
@@ -129,23 +158,32 @@ export class HqLink {
     if (this.shownKey === key) this.send({ type: "frame", ...frame });
   }
 
-  /** HQ is closed and this page draws again; the round goes on. */
+  /** HQ is closed (or cleared when hosted inside Unreal) and this page draws again. */
   end(): void {
     if (this.phase === "off") return;
     this.phase = "off";
     this.connected = false;
     this.sentKey = "";
     this.shownKey = "";
+    this.setOverlayActive(false);
     this.clock?.terminate();
     this.clock = null;
     this.showNote(null);
     const socket = this.socket;
     this.socket = null;
     if (socket) socket.onclose = socket.onmessage = null;
-    // (the program is told to quit before the line to it is let go)
-    void fetch(`${ORIGIN}/hq/stop`, { method: "POST" })
-      .catch(() => undefined)
-      .finally(() => socket?.close());
+    if (isHqHost()) {
+      // Inside Unreal's embedded browser: keep Unreal open and just clear the 3D hole for the menu!
+      if (socket?.readyState === WebSocket.OPEN) {
+        try { socket.send('{"type":"clear"}'); } catch { /* ignore */ }
+      }
+      socket?.close();
+    } else {
+      // External browser: close the separate HQ window.
+      void fetch(`${ORIGIN}/hq/stop`, { method: "POST" })
+        .catch(() => undefined)
+        .finally(() => socket?.close());
+    }
   }
 
   dispose(): void {
@@ -161,24 +199,29 @@ export class HqLink {
     if (why) this.showNote(why, 7000);
   }
 
+  private setOverlayActive(active: boolean): void {
+    if (typeof document === "undefined") return;
+    document.documentElement.classList.toggle("hq-overlay-active", active);
+    document.body.classList.toggle("hq-overlay-active", active);
+  }
+
   private begin(): void {
     this.phase = "starting";
     this.since = performance.now();
-    this.showNote(L("HQ startar … du kan spela så länge", "HQ is starting … you can play meanwhile"));
-    void fetch(`${ORIGIN}/hq/start`, { method: "POST" })
-      .then((res) => {
-        if (!res.ok && this.phase === "starting") this.giveUp(L("HQ hittades inte. Du spelar i Default.", "HQ was not found. You are playing in Default."));
-      })
-      .catch(() => {
-        if (this.phase === "starting") this.giveUp(L("HQ gick inte att starta. Du spelar i Default.", "HQ could not be started. You are playing in Default."));
+    const hosted = isHqHost();
+    if (!hosted) {
+      this.showNote(L("HQ startar … du kan spela så länge", "HQ is starting … you can play meanwhile"));
+      void launchHqWindow().then((ok) => {
+        if (!ok && this.phase === "starting") this.giveUp(L("HQ hittades inte. Du spelar i Default.", "HQ was not found. You are playing in Default."));
       });
-    const socket = new WebSocket(`${ORIGIN.replace("http", "ws")}/hq/link?role=game`);
+    }
+    const socket = new WebSocket(`${ORIGIN.replace("http", "ws")}/hq/link?role=game${hosted ? "&host=1" : ""}`);
     this.socket = socket;
     socket.onmessage = (e) => this.hear(String(e.data));
     socket.onclose = () => {
       if (this.socket === socket) this.giveUp(L("Kontakten med HQ bröts. Du spelar i Default.", "HQ was lost. You are playing in Default."));
     };
-    this.startClock();
+    if (!hosted) this.startClock();
   }
 
   private hear(text: string): void {
@@ -199,6 +242,7 @@ export class HqLink {
     } else if (m.type === "shown" && m.key === this.sentKey) {
       this.shownKey = this.sentKey;
       this.phase = "showing";
+      if (isHqHost()) this.setOverlayActive(true);
       this.showNote(null);
     } else if (m.type === "key" && typeof m.key === "string") {
       if (m.key === "Escape") this.giveUp(null);

@@ -17,6 +17,8 @@ class USkyLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UTexture2D;
+class SWebBrowser;
+class SWidget;
 
 /** One picture of the round as the game describes it, in Unreal's axes. */
 struct FHqFrame
@@ -92,6 +94,7 @@ public:
 	FVector2D WorldToMinimapUV(float X, float Z) const;
 	const FHqHole& GetHole() const { return Hole; }
 	void RequestMenu();
+	bool IsWebUiActive() const { return bWebUiActive; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -102,6 +105,8 @@ private:
 	void Send(const FString& Text);
 	void Hear(const FString& Text);
 	void FetchHole(const FString& Key);
+	void MountWebBrowser();
+	void ClearHole();
 	void BuildHole();
 	void BuildMinimap();
 	void BuildGround();
@@ -130,6 +135,11 @@ private:
 	UPROPERTY() TObjectPtr<UTexture2D> SurfaceB;
 
 	TSharedPtr<IWebSocket> Socket;
+	TSharedPtr<SWebBrowser> WebBrowser;
+	TSharedPtr<SWidget> WebOverlay;
+	bool bWebUiActive = false;
+	bool bShotMenu = false;
+	bool bMacWebTransparent = false;
 	FHqHole Hole;
 	TArray<FHqFrame> Frames;
 	/** The game's clock less ours, so that frames that arrive unevenly are shown evenly. */

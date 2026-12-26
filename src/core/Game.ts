@@ -19,7 +19,7 @@ import { sideFromShot, SwingBus, type ShotEvent, type ShotImpactEvent } from "./
 import { applyBallOffsetToCamera, getBallOffsetCm, setBallOffsetCm, type OffsettableCamera } from "./ballOffset";
 import { applyPlayerProfileToShot, getPlayerProfile, setPlayerProfile, type PlayerProfile } from "./playerProfile";
 import { HardwareLink } from "./hardware";
-import { HqLink } from "./hq";
+import { HqLink, hqDraws, isHqHost } from "./hq";
 import { isStartupChoiceOpen, maybeShowStartupChoice, startupChoiceShot } from "../ui/startupChoice";
 import type { HqSource } from "../modes/fantasy/course/hq/hqHole";
 import { KeyboardControls } from "./input";
@@ -284,6 +284,8 @@ export class Game {
     this.enterWorld();
     this.hardware.start();
     maybeShowStartupChoice();
+    const autoMode = new URLSearchParams(window.location.search).get("mode") as ModeId | null;
+    if (autoMode) window.setTimeout(() => this.launch(autoMode), 250);
     this.last = performance.now();
     this.loop();
   }
@@ -878,8 +880,13 @@ export class Game {
         this.mode?.start();
         this.resize();
         this.building = false;
-        this.overlay.setCourseLoading(0.6, L("Värmer upp grafiken …", "Warming up the graphics …"));
-        this.warm = { frames: 0, calm: 0, since: performance.now() };
+        if (isHqHost() && hqDraws(id)) {
+          this.warm = null;
+          this.overlay.hideCourseLoading();
+        } else {
+          this.overlay.setCourseLoading(0.6, L("Värmer upp grafiken …", "Warming up the graphics …"));
+          this.warm = { frames: 0, calm: 0, since: performance.now() };
+        }
       }, 40);
     }, 60);
   }

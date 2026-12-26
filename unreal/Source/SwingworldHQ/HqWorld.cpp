@@ -35,8 +35,11 @@
 #include "Serialization/JsonSerializer.h"
 #include "TextureResource.h"
 #include "WebSocketsModule.h"
+#include "SWebBrowser.h"
+#include "Widgets/Layout/SBox.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogHq, Log, All);
+extern bool HqEnableMacWebTransparency();
 
 namespace
 {
@@ -78,6 +81,7 @@ AHqWorld::AHqWorld()
 void AHqWorld::BeginPlay()
 {
 	Super::BeginPlay();
+	GAreScreenMessagesEnabled = false;
 	FParse::Value(FCommandLine::Get(), TEXT("HqPort="), Port);
 	AloneSince = FPlatformTime::Seconds();
 
@@ -119,10 +123,10 @@ void AHqWorld::BeginPlay()
 	Add(Sky);
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->bRealTimeCapture = false;
-	Sky->SetIntensity(1.18f);
-	Sky->IndirectLightingIntensity = 1.0f;
+	Sky->SetIntensity(2.15f);
+	Sky->IndirectLightingIntensity = 1.4f;
 	Sky->bLowerHemisphereIsBlack = false;
-	Sky->LowerHemisphereColor = FLinearColor(0.06f, 0.065f, 0.035f, 1.f);
+	Sky->LowerHemisphereColor = FLinearColor(0.18f, 0.20f, 0.12f, 1.f);
 	Sky->RegisterComponent();
 	SkyLight = Sky;
 
@@ -141,11 +145,11 @@ void AHqWorld::BeginPlay()
 	Look->Settings.bOverride_AutoExposureMethod = true;
 	Look->Settings.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
 	Look->Settings.bOverride_AutoExposureBias = true;
-	Look->Settings.AutoExposureBias = -0.05f;
+	Look->Settings.AutoExposureBias = 0.28f;
 	Look->Settings.bOverride_AutoExposureMinBrightness = true;
-	Look->Settings.AutoExposureMinBrightness = 0.35f;
+	Look->Settings.AutoExposureMinBrightness = 0.25f;
 	Look->Settings.bOverride_AutoExposureMaxBrightness = true;
-	Look->Settings.AutoExposureMaxBrightness = 2.2f;
+	Look->Settings.AutoExposureMaxBrightness = 2.6f;
 	Look->Settings.bOverride_AutoExposureSpeedUp = true;
 	Look->Settings.AutoExposureSpeedUp = 2.0f;
 	Look->Settings.bOverride_AutoExposureSpeedDown = true;
@@ -159,7 +163,7 @@ void AHqWorld::BeginPlay()
 	Look->Settings.bOverride_FilmSlope = true;
 	Look->Settings.FilmSlope = 0.88f;
 	Look->Settings.bOverride_FilmToe = true;
-	Look->Settings.FilmToe = 0.42f;
+	Look->Settings.FilmToe = 0.30f;
 	Look->Settings.bOverride_FilmShoulder = true;
 	Look->Settings.FilmShoulder = 0.26f;
 	Look->Settings.bOverride_BloomIntensity = true;
@@ -167,13 +171,13 @@ void AHqWorld::BeginPlay()
 	Look->Settings.bOverride_BloomThreshold = true;
 	Look->Settings.BloomThreshold = 1.15f;
 	Look->Settings.bOverride_AmbientOcclusionIntensity = true;
-	Look->Settings.AmbientOcclusionIntensity = 0.58f;
+	Look->Settings.AmbientOcclusionIntensity = 0.32f;
 	Look->Settings.bOverride_AmbientOcclusionRadius = true;
 	Look->Settings.AmbientOcclusionRadius = 120.f;
 	Look->Settings.bOverride_MotionBlurAmount = true;
 	Look->Settings.MotionBlurAmount = 0.12f;
 	Look->Settings.bOverride_VignetteIntensity = true;
-	Look->Settings.VignetteIntensity = 0.14f;
+	Look->Settings.VignetteIntensity = 0.08f;
 	Look->RegisterComponent();
 	PostProcess = Look;
 
@@ -192,11 +196,25 @@ void AHqWorld::BeginPlay()
 	if (APlayerController* Player = GetWorld()->GetFirstPlayerController()) { Player->SetViewTarget(this); Player->bShowMouseCursor = true; }
 
 	Status = TEXT("Swingworld HQ");
+	if (!FParse::Param(FCommandLine::Get(), TEXT("HqNoWeb"))) MountWebBrowser();
+	if (FParse::Param(FCommandLine::Get(), TEXT("HqShotMenu")) && FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile))
+	{
+		bShotMenu = true;
+		ShotDue = FPlatformTime::Seconds() + 6.0;
+		ShotFrames = 0;
+	}
 	Connect();
 }
 
 void AHqWorld::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (WebOverlay.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(WebOverlay.ToSharedRef());
+	}
+	WebOverlay.Reset();
+	WebBrowser.Reset();
+	bWebUiActive = false;
 	if (Socket.IsValid())
 	{
 		Socket->OnConnected().Clear();
@@ -249,11 +267,20 @@ void AHqWorld::Hear(const FString& Text)
 	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
 	if (!FJsonSerializer::Deserialize(Reader, O) || !O.IsValid()) return;
 	const double Now = FPlatformTime::Seconds();
+	if (bWebUiActive && !bMacWebTransparent)
+	{
+		bMacWebTransparent = HqEnableMacWebTransparency();
+		if (bMacWebTransparent) UE_LOG(LogHq, Display, TEXT("Enabled macOS WKWebView transparency"));
+	}
 	AloneSince = Now;
 	const FString Type = O->GetStringField(TEXT("type"));
 	if (Type == TEXT("quit"))
 	{
 		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+	}
+	else if (Type == TEXT("clear"))
+	{
+		ClearHole();
 	}
 	else if (Type == TEXT("hole"))
 	{
@@ -426,6 +453,66 @@ UTexture2D* AHqWorld::SurfaceTexture(const TArray<uint8>& Rgba, int32 Res)
 	return T;
 }
 
+void AHqWorld::MountWebBrowser()
+{
+	if (!GEngine || !GEngine->GameViewport) return;
+	FString WebUrl = TEXT("http://127.0.0.1:5173/?hqHost=1");
+	FParse::Value(FCommandLine::Get(), TEXT("HqWebUrl="), WebUrl);
+	if (WebUrl.IsEmpty()) return;
+
+	SAssignNew(WebBrowser, SWebBrowser)
+		.InitialURL(WebUrl)
+		.ShowControls(false)
+		.ShowAddressBar(false)
+		.ShowErrorMessage(true)
+		.ShowInitialThrobber(false)
+		.SupportsTransparency(true)
+		.BackgroundColor(FColor(0, 0, 0, 0))
+		.BrowserFrameRate(60);
+
+	WebOverlay = SNew(SBox)
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		[
+			WebBrowser.ToSharedRef()
+		];
+
+	GEngine->GameViewport->AddViewportWidgetContent(WebOverlay.ToSharedRef(), 100);
+	bWebUiActive = true;
+
+	if (APlayerController* Player = GetWorld()->GetFirstPlayerController())
+	{
+		FInputModeGameAndUI InputMode;
+		InputMode.SetWidgetToFocus(WebBrowser);
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		InputMode.SetHideCursorDuringCapture(false);
+		Player->SetInputMode(InputMode);
+		Player->bShowMouseCursor = true;
+	}
+	UE_LOG(LogHq, Display, TEXT("Mounted embedded Swingworld Web UI: %s"), *WebUrl);
+}
+
+void AHqWorld::ClearHole()
+{
+	for (UActorComponent* Part : HoleParts)
+	{
+		if (Part) Part->DestroyComponent();
+	}
+	HoleParts.Reset();
+	Ground = nullptr;
+	Grass = nullptr;
+	Trail.Reset();
+	Frames.Reset();
+	bClockSet = false;
+	bShown = false;
+	ShownAt = 0.0;
+	GrassAt = FVector(1e9, 1e9, 1e9);
+	if (Ball) Ball->SetWorldLocation(FVector(0, 0, -100000));
+	if (TeePeg) TeePeg->SetWorldLocation(FVector(0, 0, -100000));
+	if (Water) Water->SetWorldLocation(FVector(0, 0, -100000));
+	UE_LOG(LogHq, Display, TEXT("Cleared HQ hole (returning to menu)"));
+}
+
 void AHqWorld::BuildHole()
 {
 	for (UActorComponent* Part : HoleParts)
@@ -444,26 +531,26 @@ void AHqWorld::BuildHole()
 	if (Hole.bAutumn)
 	{
 		SunLight->Temperature = 5400.f;
-		SunLight->SetIntensity(13.2f);
-		if (SkyLight) SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.145f, 0.09f, 1.f);
+		SunLight->SetIntensity(14.0f);
+		if (SkyLight) SkyLight->LowerHemisphereColor = FLinearColor(0.20f, 0.19f, 0.12f, 1.f);
 		if (PostProcess)
 		{
-			PostProcess->Settings.ColorSaturation = FVector4(1.25f, 1.25f, 1.25f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.13f, 1.13f, 1.13f, 1.f);
-			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
+			PostProcess->Settings.ColorSaturation = FVector4(1.24f, 1.24f, 1.24f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.09f, 1.09f, 1.09f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.04f, 1.01f, 0.96f, 1.f);
 		}
 	}
 	else
 	{
 		// Rich, saturated, high-contrast Nordic summer calibrated for golf simulator projector punch
 		SunLight->Temperature = 5900.f;
-		SunLight->SetIntensity(13.6f);
-		if (SkyLight) SkyLight->LowerHemisphereColor = FLinearColor(0.12f, 0.185f, 0.095f, 1.f);
+		SunLight->SetIntensity(14.4f);
+		if (SkyLight) SkyLight->LowerHemisphereColor = FLinearColor(0.17f, 0.24f, 0.13f, 1.f);
 		if (PostProcess)
 		{
-			PostProcess->Settings.ColorSaturation = FVector4(1.28f, 1.28f, 1.28f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.14f, 1.14f, 1.14f, 1.f);
-			PostProcess->Settings.ColorGain = FVector4(1.00f, 1.02f, 0.98f, 1.f);
+			PostProcess->Settings.ColorSaturation = FVector4(1.26f, 1.26f, 1.26f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.10f, 1.10f, 1.10f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.01f, 1.03f, 0.99f, 1.f);
 		}
 	}
 	// Default teed ball + wooden tee peg centered between tee markers until live frames take over
@@ -665,6 +752,7 @@ void AHqWorld::BuildGround()
 	Ground->SetupAttachment(RootComponent);
 	Ground->SetMobility(EComponentMobility::Static);
 	Ground->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Ground->SetCastShadow(false);
 	Ground->bUseAsyncCooking = true;
 	Ground->RegisterComponent();
 	HoleParts.Add(Ground);
@@ -1636,7 +1724,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 		RetryAt = 0;
 		Connect();
 	}
-	if (Now - AloneSince > AloneLimitS && !(Socket.IsValid() && Socket->IsConnected()))
+	if (!bWebUiActive && Now - AloneSince > AloneLimitS && !(Socket.IsValid() && Socket->IsConnected()))
 	{
 		UE_LOG(LogHq, Display, TEXT("No game to draw for: closing"));
 		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
@@ -1660,7 +1748,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 		if (Now > ShotDue && ShotFrames >= 45)
 		{
 			ShotDue = 0;
-			FScreenshotRequest::RequestScreenshot(ShotFile, false, false);
+			FScreenshotRequest::RequestScreenshot(ShotFile, true, false);
 			const double AvgFps = FpsTime > 0.0 ? (double)FpsFrames / FpsTime : 0.0;
 			const double AvgMs = FpsFrames > 0 ? (FpsTime * 1000.0) / (double)FpsFrames : 0.0;
 			UE_LOG(LogHq, Display, TEXT("FPS: %.1f (%.2f ms) over %d frames"), AvgFps, AvgMs, FpsFrames);
@@ -1676,7 +1764,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 		ShownAt = 0;
 		Send(FString::Printf(TEXT("{\"type\":\"shown\",\"key\":\"%s\"}"), *Hole.Key));
 	}
-	ForwardKeys();
+	if (!bWebUiActive) ForwardKeys();
 	ShowFrame(DeltaSeconds);
 }
 

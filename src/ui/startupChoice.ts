@@ -1,5 +1,5 @@
 import { L, onLocaleChange, setLocale, getLocale } from "../i18n/index";
-import { hqInstalled, lookForHq, setGraphics, type GraphicsChoice } from "../core/hq";
+import { hqInstalled, isHqHost, launchHqWindow, lookForHq, setGraphics, stopHqWindow, type GraphicsChoice } from "../core/hq";
 import { sideFromShot, type ShotEvent } from "../core/events";
 
 // ============================================================================
@@ -57,6 +57,11 @@ export function maybeShowStartupChoice(): void {
   } catch {
     // no address
   }
+  if (isHqHost()) {
+    setGraphics("hq");
+    markAsked();
+    return;
+  }
   const forced = params.get("graphics")?.toLowerCase();
   if (forced === "web" || forced === "default" || forced === "hq") {
     setGraphics(forced === "hq" ? "hq" : "default");
@@ -74,7 +79,7 @@ class StartupChoice {
   private readonly hqCard: HTMLButtonElement;
   private focus: GraphicsChoice;
   private closing = false;
-  private readonly unsubLocale: () => void;
+  private unsubLocale: () => void;
 
   constructor() {
     const saved = savedChoice();
@@ -175,7 +180,47 @@ class StartupChoice {
     }
     setGraphics(choice);
     markAsked();
+    if (choice === "hq" && !isHqHost()) {
+      void launchHqWindow();
+      this.showHqRunning();
+      return;
+    }
     this.close();
+  }
+
+  private showHqRunning(): void {
+    const card = this.root.querySelector(".sw-start-card") as HTMLElement | null;
+    if (!card) {
+      this.close();
+      return;
+    }
+    const render = () => {
+      card.innerHTML = `
+        <div class="sw-start-head" style="justify-content:center;text-align:center;flex-direction:column;gap:12px;padding:12px 6px;">
+          <div style="font-size:42px;line-height:1;">⛳</div>
+          <h1 class="sw-start-title" style="margin:0;">${L("Swingworld HQ öppnas i Unreal-fönstret", "Swingworld HQ is opening in the Unreal window")}</h1>
+          <p class="sw-start-sub" style="max-width:520px;margin:0 auto;">${L(
+            "Hela Swingworld — alla menyer, minispel, Launch Monitor och HQ-banor — körs nu direkt i Unreal-fönstret.",
+            "All of Swingworld — menus, mini-games, Launch Monitor, and HQ courses — now runs directly inside the Unreal window.",
+          )}</p>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:12px;">
+            <button type="button" class="sw-start-hq-back" style="padding:12px 22px;border-radius:12px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.12);color:#fff;font-weight:700;cursor:pointer;">${L("Byt tillbaka till webb", "Switch back to Web")}</button>
+            <button type="button" class="sw-start-hq-reopen" style="padding:12px 22px;border-radius:12px;border:1px solid rgba(250,204,21,0.55);background:linear-gradient(135deg,#f59e0b,#eab308);color:#111827;font-weight:800;cursor:pointer;">${L("Starta HQ-fönstret igen", "Reopen HQ window")}</button>
+          </div>
+        </div>
+      `;
+      card.querySelector(".sw-start-hq-back")?.addEventListener("click", () => {
+        void stopHqWindow();
+        setGraphics("default");
+        this.close();
+      });
+      card.querySelector(".sw-start-hq-reopen")?.addEventListener("click", () => {
+        void launchHqWindow();
+      });
+    };
+    this.unsubLocale();
+    this.unsubLocale = onLocaleChange(render);
+    render();
   }
 
   private close(): void {

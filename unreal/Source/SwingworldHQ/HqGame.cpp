@@ -507,13 +507,13 @@ void AHqHud::DrawHUD()
 	const float H = Canvas->ClipY;
 	const float U = H / 1080.f;
 
-	if (!World->Status.IsEmpty())
+	if (!World->IsWebUiActive() && !World->Status.IsEmpty())
 	{
 		Letter(World->Status, W * 0.5f, H * 0.46f, 40.f * U, FLinearColor::White, true);
 	}
 	if (!World->bShown) return;
 
-	// 1. 3D overlays: Putt grid, Ball trail, Pin distance flag
+	// 1. 3D overlays: Putt grid and Ball flight trail
 	DrawPuttGrid(W, H, U);
 
 	for (int32 I = 1; I < World->Trail.Num(); I++)
@@ -522,6 +522,9 @@ void AHqHud::DrawHUD()
 		const FVector B = Project(World->Trail[I], false);
 		if (A.Z > 0.f && B.Z > 0.f) DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(1.f, 0.85f, 0.25f, 0.90f), 3.f * U);
 	}
+
+	// When the embedded Swingworld web UI is active, the real HTML/CSS HUD handles all 2D panels.
+	if (World->IsWebUiActive()) return;
 
 	const FVector Pin = Project(World->PinTop, false);
 	if (Pin.Z > 0.f && World->ToPin > 12.f)
@@ -532,7 +535,7 @@ void AHqHud::DrawHUD()
 		Letter(DistLbl, Pin.X, Pin.Y - 36.f * U, 20.f * U, FLinearColor::White, true);
 	}
 
-	// 2. Main HUD panels
+	// 2. Main HUD panels (fallback -HqNoWeb mode only)
 	DrawHeader(W, H, U);
 	DrawMinimap(W, H, U);
 	DrawWind(W, H, U);

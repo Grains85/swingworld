@@ -79,6 +79,8 @@ export class HqBridge {
   private child: ChildProcess | null = null;
   private view: HqSocket | null = null;
   private game: HqSocket | null = null;
+  private gameIsHost = false;
+  private lastWebUrl: string | undefined = undefined;
   private hole: Buffer | null = null;
   private holeKey = "";
   private error: string | null = null;
@@ -106,6 +108,7 @@ export class HqBridge {
         return;
       }
       const isView = role === "view";
+      const isHost = url.searchParams.get("host") === "1";
       const socket = acceptHqSocket(req, stream, head, {
         onMessage: (text) => (isView ? this.game : this.view)?.send(text),
         onClose: () => {
@@ -113,9 +116,11 @@ export class HqBridge {
             this.view = null;
             this.game?.send('{"type":"view","connected":false}');
           } else if (!isView && this.game === socket) {
+            const wasHost = this.gameIsHost;
             this.game = null;
-            // (the game's window was closed or loaded anew: nobody is left to play for)
-            this.view?.send('{"type":"quit"}');
+            this.gameIsHost = false;
+            // Inside Unreal's embedded WebBrowser (host=1), closing/reloading or leaving a hole clears the course without quitting Unreal.
+            this.view?.send(wasHost ? '{"type":"clear"}' : '{"type":"quit"}');
           }
         },
       });
@@ -129,12 +134,14 @@ export class HqBridge {
       } else {
         this.game?.close();
         this.game = socket;
+        this.gameIsHost = isHost;
         socket.send(JSON.stringify({ type: "view", connected: this.view !== null }));
       }
     });
   }
 
-  start(): boolean {
+  start(webUrl?: string): boolean {
+    if (webUrl) this.lastWebUrl = webUrl;
     if (this.child && this.stopping) {
       this.again = true;
       return true;
@@ -143,7 +150,10 @@ export class HqBridge {
     const program = this.find();
     if (!program) return false;
     this.error = null;
-    const child = spawn(program.command, [...program.args, `-HqPort=${this.port}`], { stdio: "ignore" });
+    const args = [...program.args, `-HqPort=${this.port}`];
+    const targetUrl = webUrl ?? this.lastWebUrl ?? "http://127.0.0.1:5173/?hqHost=1";
+    if (hqOriginAllowed(targetUrl)) args.push(`-HqWebUrl=${targetUrl}`);
+    const child = spawn(program.command, args, { stdio: "ignore" });
     this.child = child;
     const gone = (why: string | null): void => {
       if (this.child !== child) return;
@@ -187,7 +197,10 @@ export class HqBridge {
     const what = `${req.method} ${url.pathname}`;
     if (what === "GET /hq/status") json(200, this.status());
     else if (what === "POST /hq/start") {
-      const ok = this.start();
+      const paramUrl = url.searchParams.get("webUrl") ?? undefined;
+      const fallbackOrigin = req.headers.origin && hqOriginAllowed(req.headers.origin) ? `${req.headers.origin}/?hqHost=1` : undefined;
+      const safeUrl = paramUrl && hqOriginAllowed(paramUrl) ? paramUrl : fallbackOrigin;
+      const ok = this.start(safeUrl);
       json(ok ? 200 : 404, { ok, ...this.status() });
     } else if (what === "POST /hq/stop") {
       this.stop();
