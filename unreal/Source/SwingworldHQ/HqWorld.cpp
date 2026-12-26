@@ -2248,7 +2248,13 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		}
 		return;
 	}
-	const double At = FPlatformTime::Seconds() + ClockOffset - ShowLateS;
+	// Aiming, putting and standing still: show the newest camera at once. The HTML pin
+	// badge is projected from that same camera, and the ShowLateS buffer (35 ms, plus the
+	// wait for the next frame) made the 3D flagstick trail the badge while the aim moved.
+	// Keep the delayed interpolation only while the ball is in flight, where it smooths motion.
+	const bool bLiveCam = !Frames.Last().bFlying;
+	if (bLiveCam && Frames.Num() > 1) Frames.RemoveAt(0, Frames.Num() - 1);
+	const double At = bLiveCam ? Frames.Last().At : FPlatformTime::Seconds() + ClockOffset - ShowLateS;
 	while (Frames.Num() > 2 && Frames[1].At <= At) Frames.RemoveAt(0);
 	const FHqFrame& A = Frames[0];
 	const FHqFrame& B = Frames[FMath::Min(1, Frames.Num() - 1)];
