@@ -188,7 +188,7 @@ void AHqWorld::BeginPlay()
 
 	Camera = GetWorld()->SpawnActor<ACameraActor>();
 	Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
-	if (APlayerController* Player = GetWorld()->GetFirstPlayerController()) Player->SetViewTarget(Camera);
+	if (APlayerController* Player = GetWorld()->GetFirstPlayerController()) { Player->SetViewTarget(Camera); Player->bShowMouseCursor = true; }
 
 	Status = TEXT("Swingworld HQ");
 	Connect();
@@ -273,6 +273,75 @@ void AHqWorld::Hear(const FString& Text)
 		Shot = O->GetStringField(TEXT("shot"));
 		Callout = O->GetStringField(TEXT("callout"));
 		ToPin = (float)O->GetNumberField(TEXT("toPin"));
+		const TArray<TSharedPtr<FJsonValue>>* BallArr = nullptr;
+		if (O->TryGetArrayField(TEXT("ball"), BallArr) && BallArr->Num() >= 3)
+		{
+			BallWorldXZ = FVector2D((float)(*BallArr)[0]->AsNumber(), (float)(*BallArr)[2]->AsNumber());
+		}
+		const TArray<TSharedPtr<FJsonValue>>* WindArr = nullptr;
+		if (O->TryGetArrayField(TEXT("wind"), WindArr) && WindArr->Num() >= 2)
+		{
+			WindDirRad = (float)(*WindArr)[0]->AsNumber();
+			WindSpeedMs = (float)(*WindArr)[1]->AsNumber();
+		}
+		FString LangStr;
+		if (O->TryGetStringField(TEXT("lang"), LangStr)) bEnglish = LangStr.Equals(TEXT("en"), ESearchCase::IgnoreCase);
+		O->TryGetStringField(TEXT("course"), CourseName);
+		O->TryGetStringField(TEXT("player"), PlayerName);
+		O->TryGetStringField(TEXT("season"), SeasonName);
+		O->TryGetStringField(TEXT("lie"), LieName);
+		O->TryGetStringField(TEXT("club"), ClubName);
+		double NumTmp = 0.0;
+		if (O->TryGetNumberField(TEXT("holeNum"), NumTmp)) HoleNum = (int32)NumTmp;
+		if (O->TryGetNumberField(TEXT("par"), NumTmp)) HolePar = (int32)NumTmp;
+		if (O->TryGetNumberField(TEXT("stroke"), NumTmp)) StrokeNum = (int32)NumTmp;
+		if (O->TryGetNumberField(TEXT("toPar"), NumTmp)) ToPar = (int32)NumTmp;
+		if (O->TryGetNumberField(TEXT("playsLike"), NumTmp)) PlaysLike = (float)NumTmp;
+		if (O->TryGetNumberField(TEXT("elevM"), NumTmp)) ElevM = (float)NumTmp;
+		if (O->TryGetNumberField(TEXT("aimHeading"), NumTmp)) AimHeading = (float)NumTmp;
+		if (O->TryGetNumberField(TEXT("aimOffsetDeg"), NumTmp)) AimOffsetDeg = (float)NumTmp;
+		bool BoolTmp = false;
+		if (O->TryGetBoolField(TEXT("putting"), BoolTmp)) bPutting = BoolTmp;
+		if (O->TryGetBoolField(TEXT("greenGrid"), BoolTmp)) bGreenGrid = BoolTmp;
+		if (O->TryGetNumberField(TEXT("puttAimOffsetM"), NumTmp)) { bHasPuttAim = true; PuttAimOffsetM = (float)NumTmp; }
+		else bHasPuttAim = false;
+
+		const TSharedPtr<FJsonObject>* TelObj = nullptr;
+		if (O->TryGetObjectField(TEXT("tel"), TelObj) && TelObj && TelObj->IsValid())
+		{
+			Telemetry.bValid = true;
+			Telemetry.Carry = (float)(*TelObj)->GetNumberField(TEXT("carry"));
+			Telemetry.Total = (float)(*TelObj)->GetNumberField(TEXT("total"));
+			Telemetry.BallSpd = (float)(*TelObj)->GetNumberField(TEXT("ballSpd"));
+			Telemetry.Launch = (float)(*TelObj)->GetNumberField(TEXT("launch"));
+			Telemetry.Spin = (int32)(*TelObj)->GetNumberField(TEXT("spin"));
+			Telemetry.Peak = (float)(*TelObj)->GetNumberField(TEXT("peak"));
+			Telemetry.Offline = (float)(*TelObj)->GetNumberField(TEXT("offline"));
+		}
+		else
+		{
+			Telemetry.bValid = false;
+		}
+
+		const TSharedPtr<FJsonObject>* CardObj = nullptr;
+		if (O->TryGetObjectField(TEXT("card"), CardObj) && CardObj && CardObj->IsValid())
+		{
+			Scorecard.Pars.Reset();
+			Scorecard.Scores.Reset();
+			const TArray<TSharedPtr<FJsonValue>>* ParsArr = nullptr;
+			if ((*CardObj)->TryGetArrayField(TEXT("pars"), ParsArr))
+			{
+				for (const auto& V : *ParsArr) Scorecard.Pars.Add((int32)V->AsNumber());
+			}
+			const TArray<TSharedPtr<FJsonValue>>* ScoresArr = nullptr;
+			if ((*CardObj)->TryGetArrayField(TEXT("scores"), ScoresArr))
+			{
+				for (const auto& V : *ScoresArr) Scorecard.Scores.Add((int32)V->AsNumber());
+			}
+			Scorecard.HoleIdx = (int32)(*CardObj)->GetNumberField(TEXT("holeIdx"));
+			Scorecard.TotalStrokes = (int32)(*CardObj)->GetNumberField(TEXT("totalStrokes"));
+			Scorecard.ToPar = (int32)(*CardObj)->GetNumberField(TEXT("toPar"));
+		}
 		// The two clocks: the offset follows slowly, and jumps when they have come far apart (a pause)
 		const double Offset = F.At - Now;
 		if (!bClockSet || FMath::Abs(Offset - ClockOffset) > 0.25)
@@ -410,6 +479,25 @@ void AHqWorld::BuildHole()
 		}
 	}
 	Water->SetWorldLocation(Hq::ToUnreal(0, Hole.WaterLevel, 0));
+	// Sensible HUD defaults from the hole packet until live frames arrive
+	HoleNum = Hole.Number;
+	if (CourseName.IsEmpty())
+	{
+		if (Hole.Key.Contains(TEXT("pebble-beach"))) CourseName = TEXT("Pebble Beach");
+		else if (Hole.Key.Contains(TEXT("st-andrews"))) CourseName = TEXT("St Andrews");
+		else CourseName = bEnglish ? TEXT("Autumn Ridge") : TEXT("Höstparken");
+	}
+	if (SeasonName.IsEmpty()) SeasonName = Hole.bAutumn ? TEXT("autumn") : TEXT("summer");
+	if (PlayerName.IsEmpty()) PlayerName = bEnglish ? TEXT("Player 1") : TEXT("Spelare 1");
+	if (LieName.IsEmpty()) LieName = TEXT("tee");
+	BallWorldXZ = FVector2D(Hole.Tee.X, Hole.Tee.Z);
+	ToPin = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+	PlaysLike = ToPin;
+	ElevM = Hole.Pin.Y - Hole.Tee.Y;
+	AimHeading = Hole.TeeHeading;
+	if (ClubName.IsEmpty()) ClubName = ToPin > 210.f ? TEXT("Driver") : (ToPin > 155.f ? TEXT("5-iron") : TEXT("7-iron"));
+	if (FParse::Param(FCommandLine::Get(), TEXT("HqScorecard"))) bShowScorecard = true;
+	BuildMinimap();
 	BuildGround();
 	BuildPlants();
 	BuildMarkers();
@@ -424,6 +512,149 @@ void AHqWorld::BuildHole()
 	Status.Reset();
 	ShownAt = FPlatformTime::Seconds() + 0.5;
 	UE_LOG(LogHq, Display, TEXT("Hole %s is built"), *Hole.Key);
+}
+
+FVector2D AHqWorld::WorldToMinimapUV(float X, float Z) const
+{
+	const float Dx = X - MapOriginX;
+	const float Dz = Z - MapOriginZ;
+	const float Right = Dx * MapCos + Dz * MapSin;
+	const float Fwd = Dx * MapSin - Dz * MapCos;
+	const float U = (Right - MapMinR) / FMath::Max(1.f, MapMaxR - MapMinR);
+	const float V = 1.f - (Fwd - MapMinF) / FMath::Max(1.f, MapMaxF - MapMinF);
+	return FVector2D(U, V);
+}
+
+void AHqWorld::RequestMenu()
+{
+	Send(TEXT("{\"type\":\"key\",\"key\":\"Escape\"}"));
+}
+
+void AHqWorld::BuildMinimap()
+{
+	if (Hole.SurfaceRes <= 0 || Hole.SurfaceA.Num() < Hole.SurfaceRes * Hole.SurfaceRes * 4) return;
+	MapOriginX = Hole.Tee.X;
+	MapOriginZ = Hole.Tee.Z;
+	MapSin = FMath::Sin(Hole.TeeHeading);
+	MapCos = FMath::Cos(Hole.TeeHeading);
+
+	auto ToRF = [this](float X, float Z, float& OutR, float& OutF)
+	{
+		const float Dx = X - MapOriginX;
+		const float Dz = Z - MapOriginZ;
+		OutR = Dx * MapCos + Dz * MapSin;
+		OutF = Dx * MapSin - Dz * MapCos;
+	};
+
+	float MinR = 1e9f, MaxR = -1e9f, MinF = 1e9f, MaxF = -1e9f;
+	auto Include = [&](float X, float Z)
+	{
+		float R, F;
+		ToRF(X, Z, R, F);
+		MinR = FMath::Min(MinR, R); MaxR = FMath::Max(MaxR, R);
+		MinF = FMath::Min(MinF, F); MaxF = FMath::Max(MaxF, F);
+	};
+	Include(Hole.Tee.X, Hole.Tee.Z);
+	Include(Hole.Pin.X, Hole.Pin.Z);
+
+	const int32 Res = Hole.SurfaceRes;
+	const int32 Step = FMath::Max(1, Res / 96);
+	for (int32 J = 0; J < Res; J += Step)
+	{
+		for (int32 I = 0; I < Res; I += Step)
+		{
+			const int32 Idx = (J * Res + I) * 4;
+			const bool bPlay = Hole.SurfaceA[Idx] < 130 || Hole.SurfaceA[Idx + 1] < 130 || Hole.SurfaceA[Idx + 2] < 126 || Hole.SurfaceA[Idx + 3] < 130;
+			if (!bPlay) continue;
+			const float X = Hole.MinX + ((float)I / (float)(Res - 1)) * Hole.Width;
+			const float Z = Hole.MinZ + ((float)J / (float)(Res - 1)) * Hole.Depth;
+			Include(X, Z);
+		}
+	}
+	const float PadR = 26.f;
+	const float PadF = 24.f;
+	MinR -= PadR; MaxR += PadR;
+	MinF -= PadF; MaxF += PadF;
+
+	constexpr int32 TexW = 160;
+	constexpr int32 TexH = 224;
+	const float Aspect = (float)TexW / (float)TexH;
+	float SpanR = MaxR - MinR;
+	float SpanF = MaxF - MinF;
+	if (SpanR / SpanF < Aspect)
+	{
+		const float Need = SpanF * Aspect - SpanR;
+		MinR -= Need * 0.5f; MaxR += Need * 0.5f;
+	}
+	else
+	{
+		const float Need = SpanR / Aspect - SpanF;
+		MinF -= Need * 0.5f; MaxF += Need * 0.5f;
+	}
+	MapMinR = MinR; MapMaxR = MaxR;
+	MapMinF = MinF; MapMaxF = MaxF;
+
+	MinimapTex = UTexture2D::CreateTransient(TexW, TexH, PF_B8G8R8A8);
+	MinimapTex->SRGB = true;
+	MinimapTex->Filter = TF_Bilinear;
+	MinimapTex->AddressX = TA_Clamp;
+	MinimapTex->AddressY = TA_Clamp;
+	MinimapTex->NeverStream = true;
+	FTexture2DMipMap& Mip = MinimapTex->GetPlatformData()->Mips[0];
+	uint8* Out = static_cast<uint8*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
+
+	for (int32 Py = 0; Py < TexH; Py++)
+	{
+		const float V = (float)Py / (float)(TexH - 1);
+		const float Fwd = MapMaxF - V * (MapMaxF - MapMinF);
+		for (int32 Px = 0; Px < TexW; Px++)
+		{
+			const float U = (float)Px / (float)(TexW - 1);
+			const float Right = MapMinR + U * (MapMaxR - MapMinR);
+			const float X = MapOriginX + Right * MapCos + Fwd * MapSin;
+			const float Z = MapOriginZ + Right * MapSin - Fwd * MapCos;
+			const float Su = (X - Hole.MinX) / Hole.Width;
+			const float Sv = (Z - Hole.MinZ) / Hole.Depth;
+
+			uint8 R = Hole.bAutumn ? 34 : 22;
+			uint8 G = Hole.bAutumn ? 46 : 52;
+			uint8 B = Hole.bAutumn ? 26 : 32;
+
+			if (Su >= 0.f && Su <= 1.f && Sv >= 0.f && Sv <= 1.f)
+			{
+				const int32 Si = FMath::Clamp(FMath::FloorToInt(Su * (Res - 1)), 0, Res - 1);
+				const int32 Sj = FMath::Clamp(FMath::FloorToInt(Sv * (Res - 1)), 0, Res - 1);
+				const int32 Idx = (Sj * Res + Si) * 4;
+				const uint8 Fw = Hole.SurfaceA[Idx];
+				const uint8 Gr = Hole.SurfaceA[Idx + 1];
+				const uint8 Bk = Hole.SurfaceA[Idx + 2];
+				const uint8 Te = Hole.SurfaceA[Idx + 3];
+				const uint8 Wa = Hole.SurfaceB[Idx + 1];
+				const float H = Hole.HeightAt(X, Z);
+
+				if (Hole.bAutumn) { R = 64; G = 68; B = 34; }
+				else { R = 36; G = 78; B = 42; }
+
+				if (Fw < 130)
+				{
+					const bool bStripe = ((FMath::FloorToInt(Fwd / 8.f)) & 1) == 0;
+					R = bStripe ? 74 : 62; G = bStripe ? 164 : 146; B = bStripe ? 70 : 60;
+				}
+				if (Te < 130) { R = 88; G = 182; B = 84; }
+				if (Gr < 132) { R = 82; G = 192; B = 88; }
+				if (Gr < 120) { R = 104; G = 216; B = 106; }
+				if (Bk < 122) { R = 228; G = 204; B = 148; }
+				if (H < Hole.WaterLevel + 0.08f || Wa < 112) { R = 38; G = 132; B = 214; }
+			}
+			const int32 O = (Py * TexW + Px) * 4;
+			Out[O + 0] = B;
+			Out[O + 1] = G;
+			Out[O + 2] = R;
+			Out[O + 3] = 240;
+		}
+	}
+	Mip.BulkData.Unlock();
+	MinimapTex->UpdateResource();
 }
 
 void AHqWorld::BuildGround()
@@ -1523,6 +1754,28 @@ void AHqWorld::ForwardKeys()
 	};
 	for (const TPair<FKey, const TCHAR*>& K : Keys)
 	{
-		if (Player->WasInputKeyJustPressed(K.Key)) Send(FString::Printf(TEXT("{\"type\":\"key\",\"key\":\"%s\"}"), K.Value));
+		if (Player->WasInputKeyJustPressed(K.Key))
+		{
+			if (K.Key == EKeys::G) bGreenGrid = !bGreenGrid;
+			Send(FString::Printf(TEXT("{\"type\":\"key\",\"key\":\"%s\"}"), K.Value));
+		}
+	}
+	if (Player->WasInputKeyJustPressed(EKeys::Tab) || Player->WasInputKeyJustPressed(EKeys::S))
+	{
+		bShowScorecard = !bShowScorecard;
+	}
+	if (Player->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
+		float Mx = 0.f, My = 0.f;
+		if (Player->GetMousePosition(Mx, My))
+		{
+			FVector2D VSize(1920, 1080);
+			if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(VSize);
+			const float U = (float)(VSize.Y / 1080.0);
+			if (Mx >= 24.f * U && Mx <= 198.f * U && My >= 22.f * U && My <= 66.f * U)
+			{
+				RequestMenu();
+			}
+		}
 	}
 }

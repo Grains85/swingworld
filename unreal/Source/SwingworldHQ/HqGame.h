@@ -18,7 +18,7 @@ public:
 	virtual void StartPlay() override;
 };
 
-/** The lettering over the picture: hole, player, distance, call-outs, and the line of the ball in the air. */
+/** Full in-game golf simulator HUD: menu button, hole header, wind compass, minimap, lie/club bar, telemetry, putt grid, and scorecard. */
 UCLASS()
 class AHqHud : public AHUD
 {
@@ -28,7 +28,18 @@ public:
 	virtual void DrawHUD() override;
 
 private:
-	void Letter(const FString& Text, float X, float Y, float Height, const FLinearColor& Colour, bool bCentre);
+	void Letter(const FString& Text, float X, float Y, float Height, const FLinearColor& Colour, bool bCentre = false, bool bRight = false);
+	void Panel(float X, float Y, float W, float H, const FLinearColor& Bg, const FLinearColor& Border, float AccentH = 0.f, const FLinearColor& Accent = FLinearColor(0.95f, 0.78f, 0.28f, 1.f));
+	void DrawCircleOutline(float Cx, float Cy, float Radius, int32 Segs, const FLinearColor& Col, float Thick);
+	void DrawDot(float Cx, float Cy, float R, const FLinearColor& Col);
+	void DrawHeader(float W, float H, float U);
+	void DrawMinimap(float W, float H, float U);
+	void DrawWind(float W, float H, float U);
+	void DrawBottomBar(float W, float H, float U);
+	void DrawTelemetry(float W, float H, float U);
+	void DrawPuttGrid(float W, float H, float U);
+	void DrawScorecard(float W, float H, float U);
 
 	UPROPERTY() TObjectPtr<AHqWorld> World;
 };
+

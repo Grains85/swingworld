@@ -29,7 +29,7 @@ Loggar: `unreal/Saved/Setup/` (bygget) och `unreal/Saved/Logs/` (HQ när det kö
 | `src/modes/fantasy/course/hq/hqHole.ts` | hålet som siffror: höjder, ytor, land utanför, varje träd |
 | `server/hq.ts`, `server/hqSocket.ts` | hittar och startar programmet, kopplar ihop de två |
 | `Source/SwingworldHQ/HqWorld.cpp` | bygger hålet, terräng, vegetation, broar, teedetaljer, flagga, löv och visar boll och kamera |
-| `Source/SwingworldHQ/HqGame.cpp` | texten i bild och bollens spår |
+| `Source/SwingworldHQ/HqGame.cpp` | hela HUD:en (menyknapp, hålhuvud, vindkompass, minikarta, klubb-/slagdata, puttrutnät, scorekort) och bollens spår |
 | `Scripts/build_content.py` | import och material (gräsklippränder, bunkerkanter, genomlysta löv, vatten, granit, trä) |
 | `SourceAssets/` | underlaget, gjort av `scripts/hq/assets.mjs` ur webbspelets CC0-filer (Poly Haven) |
 
@@ -41,6 +41,5 @@ HQ använder först webbspelets träd. Lägg ett eget träd i `Content/SW/Own` m
 
 ## Finns inte i HQ ännu
 
-- Scorekort, klubbdata, minikarta och puttrutnät (syns i Default).
 - Spelarkaraktärer (avatarer) på banan.
 - Marken är inte en Nanite-yta och saknar avståndsfält. Utan strålspårning i hårdvara (Mac) ger den därför mindre studsljus.

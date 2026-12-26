@@ -37,6 +37,8 @@ import {
   advanceToNextPlayer,
   createFantasySession,
   getActivePlayer,
+  getPlayerToPar,
+  getPlayerTotalStrokes,
   recordGolfHoleScore,
   selectFantasyHole,
   setFantasyPlayerCount,
@@ -3020,6 +3022,37 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const hole = this.field.hole;
     const player = getActivePlayer(this.session);
     const strokes = this.getActiveLie().strokes;
+    const toPin = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
+    const surf = this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+    const elevM = this.field.sampleHeight(pinX, pinZ) - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
+    const playsLike = Math.max(1, toPin + elevM * 1.15);
+    const suggestedClub = this.suggestClub(playsLike, toPin, surf);
+    const pinHeading = Math.atan2(pinX - this.ballPos.x, -(pinZ - this.ballPos.z));
+    let aimDiff = ((this.aimHeading - pinHeading + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (aimDiff < -Math.PI) aimDiff += Math.PI * 2;
+    const pars = this.cfg.holes.map((h) => h.par);
+    const toPar = getPlayerToPar(player, pars);
+    const totalStrokes = getPlayerTotalStrokes(player);
+    const lang = getLocale() === "en" ? "en" : "sv";
+    const season = getSeason(this.defaultSeason());
+    const dxShot = this.ballPos.x - this.shotStartPos.x;
+    const dzShot = this.ballPos.z - this.shotStartPos.z;
+    const totalShotM = Math.hypot(dxShot, dzShot);
+    const showTel = this.inFlight || (this.shotCarryM > 1.5 && totalShotM > 1.5);
+    const tel = showTel
+      ? (() => {
+          const st = this.shotTelemetry(this.inFlight);
+          return {
+            carry: Math.round(st.carryM * 10) / 10,
+            total: Math.round(st.totalM * 10) / 10,
+            ballSpd: Math.round(st.ballSpeedMs * 10) / 10,
+            launch: Math.round((st.launchDeg ?? 0) * 10) / 10,
+            spin: Math.round(st.totalSpinRpm ?? 0),
+            peak: Math.round(st.peakM * 10) / 10,
+            offline: Math.round(st.offlineM * 10) / 10,
+          };
+        })()
+      : undefined;
     return {
       t: this.elapsed,
       ball: [b.x, b.y, b.z],
@@ -3031,10 +3064,35 @@ export class FantasyCourseMode implements GameMode, HqSource {
       wind: [this.wind.dirRad, this.wind.speedMs],
       title: `${L("HÅL", "HOLE")} ${hole.holeNumber}  ·  PAR ${hole.par}`,
       info: `${player.name}  ·  ${L("slag", "stroke")} ${this.inFlight ? strokes : strokes + 1}`,
-      toPin: Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z),
+      toPin,
       shot: this.shotCarryM > 0 ? `${L("Carry", "Carry")} ${Math.round(this.shotCarryM)} m` : "",
       callout: this.hud.calloutShown(),
       over: this.session.roundFinished,
+      lang,
+      course: L(this.cfg.hudTheme.titleSv, this.cfg.hudTheme.titleEn),
+      holeNum: hole.holeNumber,
+      par: hole.par,
+      stroke: this.inFlight ? strokes : strokes + 1,
+      player: player.name,
+      toPar,
+      season,
+      lie: surf,
+      club: suggestedClub,
+      playsLike: Math.round(playsLike),
+      elevM: Math.round(elevM * 10) / 10,
+      aimHeading: this.aimHeading,
+      aimOffsetDeg: Math.round((aimDiff * 180) / Math.PI),
+      putting: this.putting,
+      greenGrid: this.greenGridOn,
+      puttAimOffsetM: this.puttRead?.aimOffsetM,
+      tel,
+      card: {
+        pars,
+        scores: player.strokesByHole.slice(0, pars.length),
+        holeIdx: this.session.currentHole,
+        totalStrokes,
+        toPar,
+      },
     };
   }
 

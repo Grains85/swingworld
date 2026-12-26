@@ -295,6 +295,45 @@ export type HqFrame = {
   callout: string;
   /** the round is over: the score is shown in the game's own window */
   over: boolean;
+  /** UI language ("sv" | "en") */
+  lang?: "sv" | "en";
+  /** Course & round header details */
+  course?: string;
+  holeNum?: number;
+  par?: number;
+  stroke?: number;
+  player?: string;
+  toPar?: number;
+  season?: string;
+  /** Lie, club, plays-like & aim */
+  lie?: string;
+  club?: string;
+  playsLike?: number;
+  elevM?: number;
+  aimHeading?: number;
+  aimOffsetDeg?: number;
+  /** Putting view & green grid */
+  putting?: boolean;
+  greenGrid?: boolean;
+  puttAimOffsetM?: number;
+  /** Shot telemetry (shown during flight & after landing) */
+  tel?: {
+    carry: number;
+    total: number;
+    ballSpd: number;
+    launch: number;
+    spin: number;
+    peak: number;
+    offline: number;
+  };
+  /** Active player's scorecard */
+  card?: {
+    pars: number[];
+    scores: number[];
+    holeIdx: number;
+    totalStrokes: number;
+    toPar: number;
+  };
 };
 
 /** What a game must offer to be drawn by HQ. */

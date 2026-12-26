@@ -30,6 +30,29 @@ struct FHqFrame
 	float Fov = 50.f;
 };
 
+/** Launch-monitor / shot telemetry shown during flight and after landing. */
+struct FHqTelemetry
+{
+	bool bValid = false;
+	float Carry = 0.f;
+	float Total = 0.f;
+	float BallSpd = 0.f;
+	float Launch = 0.f;
+	int32 Spin = 0;
+	float Peak = 0.f;
+	float Offline = 0.f;
+};
+
+/** Active player's round scorecard. */
+struct FHqScorecard
+{
+	TArray<int32> Pars;
+	TArray<int32> Scores;
+	int32 HoleIdx = 0;
+	int32 TotalStrokes = 0;
+	int32 ToPar = 0;
+};
+
 /** The course: listens to the game, builds the hole it is sent, and shows the ball and the view it is told. */
 UCLASS()
 class AHqWorld : public AActor
@@ -40,12 +63,33 @@ public:
 	AHqWorld();
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** For the picture's lettering (HqHud.cpp). */
+	/** For the picture's HUD (HqGame.cpp). */
 	FString Title, Info, Shot, Callout, Status;
 	float ToPin = 0.f;
 	bool bShown = false;
 	TArray<FVector> Trail;
 	FVector PinTop = FVector::ZeroVector;
+
+	// Extended HUD data
+	bool bEnglish = false;
+	FString CourseName, PlayerName, SeasonName, LieName, ClubName;
+	int32 HoleNum = 1, HolePar = 4, StrokeNum = 1, ToPar = 0;
+	float PlaysLike = 0.f, ElevM = 0.f;
+	float WindDirRad = 0.f, WindSpeedMs = 0.f;
+	float AimHeading = 0.f, AimOffsetDeg = 0.f;
+	bool bPutting = false, bGreenGrid = true, bHasPuttAim = false;
+	float PuttAimOffsetM = 0.f;
+	bool bShowScorecard = false;
+	FVector2D BallWorldXZ = FVector2D::ZeroVector;
+	FHqTelemetry Telemetry;
+	FHqScorecard Scorecard;
+
+	UPROPERTY() TObjectPtr<UTexture2D> MinimapTex;
+
+	/** Maps a game-space (X, Z) metre coordinate to [0..1, 0..1] UV on MinimapTex (V=0 top/pin, V=1 bottom/tee). */
+	FVector2D WorldToMinimapUV(float X, float Z) const;
+	const FHqHole& GetHole() const { return Hole; }
+	void RequestMenu();
 
 protected:
 	virtual void BeginPlay() override;
@@ -57,6 +101,7 @@ private:
 	void Hear(const FString& Text);
 	void FetchHole(const FString& Key);
 	void BuildHole();
+	void BuildMinimap();
 	void BuildGround();
 	void BuildPlants();
 	void BuildMarkers();
@@ -102,4 +147,11 @@ private:
 	int32 FpsFrames = 0;
 	double AloneSince = 0.0;
 	FVector GrassAt = FVector(1e9, 1e9, 1e9);
+
+	// Minimap coordinate transform (rotated so Tee is at bottom, Pin at top)
+	float MapOriginX = 0.f, MapOriginZ = 0.f;
+	float MapSin = 0.f, MapCos = 1.f;
+	float MapMinR = -40.f, MapMaxR = 40.f;
+	float MapMinF = -20.f, MapMaxF = 200.f;
 };
+
