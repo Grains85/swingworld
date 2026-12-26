@@ -20,7 +20,8 @@ import { Fireworks } from "./garden/sky";
 import { Hero } from "./journey/hero";
 import { JourneyHud } from "./journey/hud";
 import { AHEAD, deedZ, groundY, JourneyWorld, roadX, roadY, stopZ } from "./journey/land";
-import { BOSS_HEARTS, freshJourney, LANDS, loadJourney, saveJourney, STOPS, type Journey, type Stop } from "./journey/story";
+import { RoadLife } from "./journey/life";
+import { BOSS_HEARTS, CHATTER, freshJourney, GATHERINGS, LANDS, loadJourney, saveJourney, STOPS, type Gathering, type Journey, type Stop } from "./journey/story";
 
 type Phase = "ready" | "flight" | "sparks" | "blast" | "travel" | "finale" | "away";
 
@@ -30,12 +31,44 @@ const BANG = 9.5;
 const FINALE_HOLD = 6;
 const BALL_UP = 0.2;
 
-type Sleeper = { group: THREE.Group; head: THREE.Object3D; arms: THREE.Object3D[]; hat: THREE.Object3D | null; x: number; z: number; y: number; phase: number; turn: number; stop: number };
+type Sleeper = { group: THREE.Group; head: THREE.Object3D; arms: THREE.Object3D[]; hat: THREE.Object3D | null; x: number; z: number; y: number; phase: number; turn: number; stop: number; gait: Gathering };
 /** `own`: made for this one thing, so its shapes can go when it has flown. */
 type Flyer = { obj: THREE.Object3D; vel: THREE.Vector3; ang: THREE.Vector3; age: number; life: number; own: boolean };
 /** What stands at a stop and waits for the ball. */
 type Deed = { stop: Stop; group: THREE.Group; pieces: THREE.Object3D[]; at: THREE.Vector3; hinge: THREE.Object3D | null; friend: Pal | null; fallen: number };
 type Pal = { group: THREE.Group; head: THREE.Object3D; phase: number; place: number; x: number; z: number };
+
+/** One piece of a wall: flowerpots in the garden, logs in the wood, snowballs, crates, and pillows in the castle. */
+function brick(k: Kit, g: THREE.Group, land: string, nr: number): void {
+  if (land === "garden") {
+    const clay = k.mat([0xc8653a, 0xd87a4a, 0x3f7fc8, 0xe0a03a][nr % 4], 0.75);
+    k.tube(g, 0.62, 0.44, 0.8, clay, [0, -0.02, 0], [0, 0, 0], 20);
+    k.tube(g, 0.7, 0.68, 0.2, clay, [0, 0.32, 0], [0, 0, 0], 20);
+    k.ball(g, 0.5, k.mat(0x4fa83e, 0.9), [0, 0.42, 0], [1, 0.45, 1]);
+    for (let i = 0; i < 3; i++) k.ball(g, 0.15, k.mat([0xff5a8a, 0xffd23f, 0xffffff][(nr + i) % 3], 0.7), [Math.cos(i * 2.1) * 0.28, 0.66, Math.sin(i * 2.1) * 0.28]);
+  } else if (land === "mushrooms") {
+    k.tube(g, 0.47, 0.47, 1.86, k.mat(0x7a5236, 0.95), [0, 0, 0], [0, 0, Math.PI / 2], 16);
+    for (const s of [-1, 1]) {
+      k.tube(g, 0.4, 0.4, 0.03, k.mat(0xe8c48a, 0.9), [s * 0.94, 0, 0], [0, 0, Math.PI / 2], 16);
+      k.tube(g, 0.2, 0.2, 0.05, k.mat(0xb88a54, 0.9), [s * 0.94, 0, 0], [0, 0, Math.PI / 2], 14);
+    }
+    if (nr % 3 === 0) k.add(g, new THREE.SphereGeometry(0.3, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), k.mat(0xff7a5a, 0.5, 0, 0.3), [0.2, 0.5, 0.2]);
+  } else if (land === "snow") {
+    k.ball(g, 0.86, k.mat(0xffffff, 0.95), [0, 0, 0], [1.04, 0.72, 0.95]);
+    if (nr % 4 === 1) {
+      for (const s of [-1, 1]) k.ball(g, 0.09, k.mat(0x2a2a36, 0.4), [s * 0.24, 0.16, 0.74]);
+      k.add(g, new THREE.ConeGeometry(0.09, 0.4, 8), k.mat(0xff8a2a, 0.6), [0, 0, 0.98], 1, [Math.PI / 2, 0, 0]);
+    }
+  } else if (land === "mine") {
+    k.box(g, 1.7, 0.88, 1.25, k.mat([0xc08448, 0xa8703c, 0xb87a50][nr % 3], 0.85), [0, 0, 0]);
+    for (const y of [-0.36, 0.36]) k.box(g, 1.78, 0.14, 1.33, k.mat(0x6a4630, 0.9), [0, y, 0]);
+    for (const s of [-1, 1]) k.box(g, 0.16, 0.9, 1.33, k.mat(0x6a4630, 0.9), [s * 0.8, 0, 0]);
+    if (nr % 3 === 0) k.ball(g, 0.2, k.mat(0xffd23f, 0.4, 0, 0.6), [0, 0, 0.6], [1, 1.2, 0.4]);
+  } else {
+    k.ball(g, 0.95, k.mat([0xff8ab4, 0x7fb4ff, 0xffd65a, 0x8fe0b0, 0xc49aff][nr % 5], 0.95), [0, 0, 0], [1.12, 0.52, 0.8]);
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.ball(g, 0.14, k.mat(0xffffff, 0.9), [a * 0.95, 0, b * 0.55]);
+  }
+}
 
 /** Gives back the shapes of something that was built for one stop. (Zombies share theirs and are not scrapped.) */
 function scrap(o: THREE.Object3D): void {
@@ -56,6 +89,7 @@ export class GardenAdventureMode implements GameMode {
   private readonly aaa = createAaaSceneHandle(this.scene, "stadium-day");
   private readonly world: JourneyWorld;
   private readonly hero = new Hero();
+  private readonly life = new RoadLife();
   private readonly hud = new JourneyHud();
   private readonly blast = new BombBlast();
   private readonly fx = new AaaFxSystem(160);
@@ -68,17 +102,24 @@ export class GardenAdventureMode implements GameMode {
   private readonly unLocale: () => void;
 
   private readonly moulds = new Map<string, THREE.Group>();
+  private readonly toBuild: (() => boolean)[] = [];
   private readonly kit = new Kit();
   private readonly sleepers: Sleeper[] = [];
   private readonly flyers: Flyer[] = [];
   private readonly deeds = new Map<number, Deed>();
   private readonly pals: Pal[] = [];
-  private boss: { model: BossModel; hearts: number; hurt: number; x: number; z: number; from: number; hop: number; land: number } | null = null;
+  private boss: { model: BossModel; hearts: number; hurt: number; x: number; z: number; from: number; hop: number; land: number; stamp: number } | null = null;
 
   private clock = 0;
   private timer = 0;
   private travel = 0;
   private travelTime = 2;
+  private onFoot = true;
+  private travelBounces = false;
+  private sun = 0;
+  private said = 0;
+  private strayed = false;
+  private idle = 0;
   private finaleTime = 0;
   private nextRocket = 0;
   private knocked = 0;
@@ -110,7 +151,7 @@ export class GardenAdventureMode implements GameMode {
       m.rotation.x = -Math.PI / 2;
       this.aim.add(m);
     }
-    this.scene.add(this.hero.group, this.ball, this.tee, this.ring, this.aim, this.trail.line, this.blast.points, this.fx.group, this.fireworks.points);
+    this.scene.add(this.hero.group, this.life.group, this.ball, this.tee, this.ring, this.aim, this.trail.line, this.blast.points, this.fx.group, this.fireworks.points);
     this.fireworks.onLaunch = () => this.audio.whoosh(0.5);
     this.fireworks.onBurst = (_c, size) => {
       this.world.glow(0.2 * size);
@@ -143,6 +184,7 @@ export class GardenAdventureMode implements GameMode {
     this.knocked = 0;
     this.finaleTime = 0;
     this.world.castle.clock.rotation.set(0, 0, 0);
+    this.world.hour = journey.lap - 1;
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
@@ -158,6 +200,7 @@ export class GardenAdventureMode implements GameMode {
       d.hinge!.rotation.x = 0;
     }
     this.prepare(this.stop.n);
+    this.buildSome(true);
     if (this.stop.kind === "boss" && this.stop.i > 0) {
       this.bossComes(this.stop.land, this.deeds.get(this.stop.n)!.at);
       this.boss!.hearts = BOSS_HEARTS - this.stop.i;
@@ -180,7 +223,18 @@ export class GardenAdventureMode implements GameMode {
       this.scene.remove(this.sleepers[i].group);
       this.sleepers.splice(i, 1);
     }
-    for (let i = n; i < Math.min(STOPS.length, n + 3); i++) if (!this.deeds.has(i)) this.build(STOPS[i]);
+    this.toBuild.length = 0;
+    for (let i = n; i < Math.min(STOPS.length, n + 3); i++) {
+      if (this.deeds.has(i)) continue;
+      const { land } = STOPS[i];
+      for (let z = 0; z < 8; z++) this.toBuild.push(() => this.mould(land, z) === null);
+      this.toBuild.push(() => (this.build(STOPS[i]), true));
+    }
+  }
+
+  /** What is ahead is put up a little at a time while other things are going on, so that no picture has to wait for it. */
+  private buildSome(all = false): void {
+    while (this.toBuild.length) if (this.toBuild.shift()!() && !all) return;
   }
 
   private clearDeed(n: number): void {
@@ -192,28 +246,36 @@ export class GardenAdventureMode implements GameMode {
   }
 
   private zombie(land: number, i: number): THREE.Group {
+    this.mould(land, i);
+    return this.moulds.get(this.mouldKey(land, i))!.clone(true);
+  }
+
+  private mouldKey(land: number, i: number): string {
+    return [land, this.journey.lap % 3, i % 8].join();
+  }
+
+  /** Models one of the eight zombies of a land. Null when it was made just now. */
+  private mould(land: number, i: number): THREE.Group | null {
+    const key = this.mouldKey(land, i);
+    const have = this.moulds.get(key);
+    if (have) return have;
     const l = LANDS[land];
     // (the second journey they have changed pyjamas)
     const shift = (this.journey.lap - 1) % 3;
     const hat = i % 4 === 1 ? "flowerpot" : i % 4 === 2 ? "birdhouse" : i % 4 === 3 ? "nightcap" : l.hats[(i >> 2) % 2];
-    const key = [land, shift, hat, i % 2].join();
-    let m = this.moulds.get(key);
-    if (!m) {
-      const c = new THREE.Color(l.pyjamas[i % 2]);
-      if (shift) c.offsetHSL(shift * 0.31, 0, 0);
-      m = buildZombie(hat, c.getHex(), i % 2);
-      this.moulds.set(key, m);
-    }
-    return m.clone(true);
+    const c = new THREE.Color(l.pyjamas[i % 2]);
+    if (shift) c.offsetHSL(shift * 0.31, 0, 0);
+    this.moulds.set(key, buildZombie(hat, c.getHex(), i % 2));
+    return null;
   }
 
-  private sleeper(stop: Stop, i: number, x: number, z: number, y = groundY(x, z), size = 1): void {
+  private sleeper(stop: Stop, i: number, x: number, z: number, y = groundY(x, z), size = 1, gait: Gathering = "crowd"): void {
     const group = this.zombie(stop.land, i + stop.n);
     group.position.set(x, y, z);
     group.scale.setScalar(size * 1.18);
     this.scene.add(group);
     const part = (n: string) => group.getObjectByName(n) ?? new THREE.Object3D();
-    this.sleepers.push({ group, head: part("head"), arms: [part("leftArm"), part("rightArm")], hat: group.getObjectByName("hat") ?? null, x, z, y, phase: i * 1.7 + stop.n, turn: 0, stop: stop.n });
+    this.sleepers.push({ group, head: part("head"), arms: [part("leftArm"), part("rightArm")], hat: group.getObjectByName("hat") ?? null, x, z, y, phase: i * 1.7 + stop.n, turn: 0, stop: stop.n, gait });
   }
 
   private build(stop: Stop): void {
@@ -252,11 +314,11 @@ export class GardenAdventureMode implements GameMode {
 
     switch (stop.kind) {
       case "zombies":
-        crowd(5 + stop.i + (stop.n % 2), 5.6);
+        this.gather(stop, at, crowd);
         break;
       case "cage": {
         // a friend in a birdcage, and somebody asleep on guard on each side
-        const friend = buildFriend((["sunflower", "can", "hedgehog"] as const)[stop.n % 3] as FriendKind);
+        const friend = this.friend((["sunflower", "can", "hedgehog"] as const)[stop.n % 3]);
         friend.group.position.set(0, 0.35, 0);
         group.add(friend.group);
         deed.friend = { group: friend.group, head: friend.head, phase: stop.n, place: 0, x: 0, z: 0 };
@@ -279,11 +341,9 @@ export class GardenAdventureMode implements GameMode {
       case "wall":
         for (let row = 0; row < 4; row++) {
           for (let i = 0; i < 6 - row; i++) {
-            const c = [0xff8ab4, 0x7fb4ff, 0xffd65a, 0x8fe0b0, 0xc49aff][(i * 2 + row + stop.n) % 5];
-            piece((g) => {
-              k.ball(g, 0.95, k.mat(c, 0.95), [0, 0, 0], [1.12, 0.52, 0.8]);
-              for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.ball(g, 0.14, k.mat(0xffffff, 0.9), [a * 0.95, 0, b * 0.55]);
-            }, (i - (5 - row) / 2) * 1.95, 0.45 + row * 0.92, (row % 2) * 0.2);
+            const land = LANDS[stop.land].id;
+            const nr = i * 2 + row + stop.n;
+            piece((g) => brick(k, g, land, nr), (i - (5 - row) / 2) * 1.95, 0.48 + row * 0.92, (row % 2) * 0.2);
           }
         }
         for (let i = 0; i < 2; i++) this.sleeper(stop, i, at.x + (i ? 1.1 : -1.1), at.z, at.y + 4.0, 0.8);
@@ -362,13 +422,33 @@ export class GardenAdventureMode implements GameMode {
     }
   }
 
+  /** Zombies are not always just a crowd. */
+  private gather(stop: Stop, at: THREE.Vector3, crowd: (n: number, spread: number) => void): void {
+    const how = this.gathering(stop);
+    if (how === "crowd") crowd(6 + (stop.n % 2), 5.6);
+    else if (how === "pins") {
+      // ten of them, set up like skittles
+      for (let row = 0, i = 0; row < 4; row++) for (let n = 0; n <= row; n++, i++) this.sleeper(stop, i, at.x + (n - row / 2) * 1.75, at.z + 1.8 - row * 1.5, undefined, 0.86, how);
+    } else if (how === "tower") {
+      // three, two, one, on each other's shoulders
+      for (let row = 0, i = 0; row < 3; row++) for (let n = 0; n < 3 - row; n++, i++) this.sleeper(stop, i, at.x + (n - (2 - row) / 2) * 1.5, at.z, at.y + row * 2.35 + (row ? 0.01 : 0), 0.95, how);
+    } else if (how === "line") {
+      // one behind the other, all the way over the road and back
+      for (let i = 0; i < 8; i++) this.sleeper(stop, i, at.x, at.z, undefined, 0.92, how);
+    } else for (let i = 0; i < 8; i++) this.sleeper(stop, i, at.x, at.z, undefined, 0.95, how);
+  }
+
+  private gathering(stop: Stop): Gathering {
+    return GATHERINGS[STOPS.slice(0, stop.n).filter((s) => s.kind === "zombies").length % GATHERINGS.length];
+  }
+
   private bossComes(land: number, at: THREE.Vector3): void {
     this.dropBoss();
     const model = buildBoss(LANDS[land].boss);
     model.group.position.copy(at);
     model.group.scale.setScalar(0.92);
     this.scene.add(model.group);
-    this.boss = { model, hearts: BOSS_HEARTS, hurt: 0, x: at.x, z: at.z, from: at.z, hop: 1, land };
+    this.boss = { model, hearts: BOSS_HEARTS, hurt: 0, x: at.x, z: at.z, from: at.z, hop: 1, land, stamp: 2.5 };
   }
 
   private dropBoss(): void {
@@ -379,11 +459,23 @@ export class GardenAdventureMode implements GameMode {
     this.boss = null;
   }
 
+  /** A new friend, of the same shapes as the last of its kind. */
+  private friend(kind: FriendKind): { group: THREE.Group; head: THREE.Object3D } {
+    let m = this.moulds.get(kind);
+    if (!m) {
+      const f = buildFriend(kind);
+      f.head.name = "head";
+      this.moulds.set(kind, (m = f.group));
+    }
+    const group = m.clone(true);
+    return { group, head: group.getObjectByName("head") ?? group };
+  }
+
   /** A friend comes along (the first five; after that they stand by the road and wave). */
   private join(kind: FriendKind | THREE.Group, x: number, z: number, head?: THREE.Object3D): void {
     let group: THREE.Group;
     if (typeof kind === "string") {
-      const f = buildFriend(kind);
+      const f = this.friend(kind);
       group = f.group;
       head = f.head;
     } else group = kind;
@@ -418,6 +510,7 @@ export class GardenAdventureMode implements GameMode {
     this.hero.group.position.copy(this.from).addScaledVector(this.right, -0.86);
     this.hero.group.rotation.y = Math.atan2(this.right.x, this.right.z);
     this.trail.clear();
+    this.life.arrive(s.n);
     const l = LANDS[s.land];
     this.world.setWeather(l.weather);
     this.hud.stop(s, this.boss?.hearts ?? BOSS_HEARTS);
@@ -509,6 +602,7 @@ export class GardenAdventureMode implements GameMode {
     this.fx.burstTurfDivots(at, Math.round(14 * size));
     this.world.glow(0.35 * size);
     this.shake.kick(0.45 * size);
+    this.life.scare(at);
     this.audio.explode();
   }
 
@@ -520,6 +614,7 @@ export class GardenAdventureMode implements GameMode {
     const target = this.goal(deed);
     const off = Math.hypot(at.x - target.x, at.z - target.z);
     this.shot.exact = off < 2.5;
+    this.strayed = false;
     if (off < BANG * 0.7 || this.stop.kind === "bell") {
       this.bang(this.stop.kind === "bell" ? at : at.clone().setY(at.y + 0.3), 1.25);
       this.launchNear(at, BANG);
@@ -531,6 +626,7 @@ export class GardenAdventureMode implements GameMode {
     this.launchNear(at, BANG * 0.8);
     this.sparks = { from: at, to: target, age: 0, time: clamp(off / 38, 0.35, 0.95), next: 0 };
     this.phase = "sparks";
+    this.strayed = true;
     this.audio.spaceLaunch();
   }
 
@@ -585,7 +681,7 @@ export class GardenAdventureMode implements GameMode {
   private done(d: Deed, at: THREE.Vector3): void {
     const { kind, land } = d.stop;
     this.phase = "blast";
-    this.timer = 1.15;
+    this.timer = 1.0;
     this.aim.visible = false;
     if (kind !== "boss") for (let i = this.sleepers.length - 1; i >= 0; i--) if (this.sleepers[i].stop === d.stop.n) this.launch(i, at);
     let word = "";
@@ -604,7 +700,7 @@ export class GardenAdventureMode implements GameMode {
     } else if (kind === "wall" || kind === "tower") {
       this.scatter(d, at, kind === "wall" ? 1.15 : 1);
       this.audio.collapse();
-      word = kind === "wall" ? L("Kuddkrig!", "Pillow fight!") : L("Timmer!", "Timber!");
+      word = kind === "tower" ? L("Timmer!", "Timber!") : LANDS[land].id === "castle" ? L("Kuddkrig!", "Pillow fight!") : L("Vägen är öppen!", "The way is open!");
     } else if (kind === "cake") {
       this.scatter(d, at, 1.4);
       for (let i = 0; i < 9; i++) this.fireworks.rocket(d.at.x + (i - 4) * 5, d.at.z - 20 - (i % 3) * 9, 20 + (i % 4) * 6);
@@ -629,7 +725,7 @@ export class GardenAdventureMode implements GameMode {
     else if (kind === "bell") {
       this.ringTheClock();
       return;
-    } else word = this.lastKnocked >= 6 ? L("Alla flög!", "They all flew!") : L("God natt!", "Good night!");
+    } else word = this.gathering(d.stop) === "pins" ? "Strike!" : this.lastKnocked >= 6 ? L("Alla flög!", "They all flew!") : L("God natt!", "Good night!");
 
     this.fx.burstSparks(at, 0xffe27a, 24);
     this.hero.cheer(1.6);
@@ -643,10 +739,15 @@ export class GardenAdventureMode implements GameMode {
       this.audio.podiumFanfare();
       this.timer = 1.9;
     }
+    else if (!this.hud.talking && kind !== "cage" && this.journey.shots % 3 === 0) this.chat(this.strayed ? "astray" : "good");
     const next = STOPS[Math.min(STOPS.length - 1, this.journey.stop + 1)];
     this.prepare(next.n);
     // (it is the next stop that is remembered: what has been done is done)
     saveJourney({ ...this.journey, stop: next.n });
+  }
+
+  private chat(about: keyof typeof CHATTER): void {
+    this.hud.say(CHATTER[about][this.said++ % CHATTER[about].length]);
   }
 
   private stats(): void {
@@ -699,8 +800,11 @@ export class GardenAdventureMode implements GameMode {
     // the first leg of a deed's worth of road is run on foot; the lands have their own ways of getting on
     const l = LANDS[STOPS[next].land];
     const ride = l.ride !== "run" && next % 3 !== 0 && STOPS[next - 1].land === STOPS[next].land ? l.ride : "run";
-    this.travelTime = { run: 2.15, hop: 2.1, sled: 1.75, cart: 1.7, balloon: 3.0 }[ride];
+    this.travelTime = { run: 1.9, hop: 2.0, sled: 1.6, cart: 1.6, balloon: 2.7 }[ride];
     this.hero.mount(ride);
+    this.sun = 0;
+    this.onFoot = ride === "run";
+    this.travelBounces = ride === "hop";
     if (ride === "hop") this.audio.mushroomBoing();
     else if (ride === "balloon") this.audio.ufoBeam();
     else if (ride !== "run") this.audio.roll();
@@ -716,20 +820,17 @@ export class GardenAdventureMode implements GameMode {
     const lift = this.hero.lift(k);
     const g = this.hero.group;
     g.position.set(roadX(z), roadY(z) + lift, z);
-    const slope = (roadY(z - 1) - roadY(z + 1)) / 2;
     g.rotation.y = Math.atan2(roadX(z - 1.5) - roadX(z + 1.5), -3);
     this.hero.update(step, Math.min(1, Math.min(t, 1 - t) * 9));
-    // sun drops along the road
-    for (let i = 1; i < 6; i++) {
-      if (before < i / 6 && t >= i / 6) {
-        this.fx.burstSparks(new THREE.Vector3(g.position.x, g.position.y + 1.4, z - 1), 0xffe27a, 8);
-        this.audio.warpRingChime(i);
-        if (this.hero.lift(0.25) > 3 && i % 3 === 0) this.audio.mushroomBoing();
-      }
+    // drops of sun along the road, each a note higher than the last
+    for (const p of this.life.collect(z - 0.8)) {
+      this.fx.burstSparks(p, 0xffe27a, 9);
+      this.audio.warpRingChime(++this.sun);
     }
-    if (slope > 2) this.shake.kick(0);
+    if (this.onFoot && Math.floor(before * this.travelTime * 4.2) !== Math.floor(t * this.travelTime * 4.2)) this.audio.bounce(0.14);
+    if (this.travelBounces && before < 0.5 && t >= 0.5) this.audio.mushroomBoing();
     if (t >= 1) {
-      this.prepare(this.stop.n);
+      this.buildSome(true);
       this.arrive();
     }
   }
@@ -777,6 +878,10 @@ export class GardenAdventureMode implements GameMode {
       this.audio.cheer();
       this.fx.burstConfetti(this.hero.group.position.clone().add(new THREE.Vector3(0, 5, -7)), 60);
     }
+    const at = (when: number) => before < when && t >= when;
+    if (at(1.2)) this.trail.clear();
+    if (at(3.6)) this.hud.call(this.journey.shots + L(" slag", " swings"), this.journey.zombies + L(" zombier hem i säng", " zombies sent to bed"), "grand");
+    if (at(7.2)) this.hud.call(this.journey.friends + L(" vänner räddade", " friends set free"), L("Tack för hjälpen!", "Thank you for your help!"), "grand");
     if (before < FINALE_HOLD && t >= FINALE_HOLD) {
       this.hud.invite(true);
       this.ball.visible = this.ring.visible = this.tee.visible = true;
@@ -811,6 +916,13 @@ export class GardenAdventureMode implements GameMode {
   update(dt: number): void {
     const step = Math.min(dt, 0.05);
     this.clock += step;
+    if (this.phase === "travel" || (this.phase === "blast" && this.timer < 0.7)) this.buildSome();
+    // (nobody has hit anything for a while: a friendly word, now and then)
+    this.idle = this.phase === "ready" ? this.idle + step : 0;
+    if (this.idle > 22 && !this.hud.talking) {
+      this.idle = -20;
+      this.chat("waiting");
+    }
     switch (this.phase) {
       case "flight": {
         const f = this.flight;
@@ -865,6 +977,7 @@ export class GardenAdventureMode implements GameMode {
     this.updateDeeds(step);
     this.updateBoss(step);
     this.updatePals(step);
+    this.life.update(step, this.phase === "finale");
     this.updateCamera(step);
     this.world.update(step, this.hero.group.position);
     this.blast.update(step);
@@ -876,19 +989,38 @@ export class GardenAdventureMode implements GameMode {
   /** They walk in their sleep: a step here and a step there, arms out, heads nodding. Woken, they dance. */
   private updateCrowd(step: number): void {
     const party = this.phase === "finale" || this.phase === "away";
-    const eye = this.hero.group.position;
+    // (a ball in the air: every head turns after it)
+    const eye = this.phase === "flight" ? this.ball.position : this.hero.group.position;
+    if (!party) {
+      this.life.snore(() => {
+        const near = this.sleepers.filter((s) => s.stop <= this.stop.n + 1 && s.stop >= this.stop.n);
+        const s = near[Math.floor(this.clock * 7.3) % Math.max(1, near.length)];
+        return s ? s.group.position.clone().add(new THREE.Vector3(0.3, 3.2 * s.group.scale.y, 0.3)) : null;
+      }, step);
+    }
     for (const s of this.sleepers) {
       const w = this.clock * (party ? 7 : 3.4) + s.phase;
+      const stands = s.gait === "pins" || s.gait === "tower" || s.y > groundY(s.x, s.z) + 1;
       const high = s.y > groundY(s.x, s.z) + 1;
-      const x = high ? s.x : s.x + Math.sin(this.clock * 0.5 + s.phase) * 1.1;
-      const z = high ? s.z : s.z + Math.cos(this.clock * 0.37 + s.phase * 1.7) * 0.9;
+      let x = stands ? s.x : s.x + Math.sin(this.clock * 0.5 + s.phase) * 1.1;
+      let z = stands ? s.z : s.z + Math.cos(this.clock * 0.37 + s.phase * 1.7) * 0.9;
+      let way: number | null = null;
+      if (s.gait === "line" || s.gait === "ring") {
+        // (the phase counts them: 1.7 to each)
+        const nr = (s.phase - s.stop) / 1.7;
+        const a = this.clock * (s.gait === "ring" ? 0.55 : 0.42) - nr * (s.gait === "ring" ? Math.PI / 4 : 0.36);
+        const [rx, rz] = s.gait === "ring" ? [3.4, 3.0] : [6.4, 2.2];
+        x = s.x + Math.cos(a) * rx;
+        z = s.z + Math.sin(s.gait === "ring" ? a : a * 2) * rz;
+        way = Math.atan2(-Math.sin(a) * rx, Math.cos(s.gait === "ring" ? a : a * 2) * rz * (s.gait === "ring" ? 1 : 2));
+      }
       const near = s.stop - this.stop.n > 1 ? 0 : 1;
-      s.group.position.set(x, (high ? s.y : groundY(x, z)) + Math.abs(Math.sin(w)) * (party ? 0.7 : 0.13) * near, z);
-      const face = Math.atan2(eye.x - x, eye.z - z);
-      s.turn += (face - s.turn) * Math.min(1, step * 2);
-      s.group.rotation.set(0, party ? s.turn + Math.sin(w * 0.5) * 0.7 : s.turn + Math.sin(this.clock * 0.6 + s.phase) * 0.35, Math.sin(w) * (party ? 0.2 : 0.09));
+      s.group.position.set(x, (high ? s.y : groundY(x, z)) + Math.abs(Math.sin(w)) * (party ? 0.7 : s.gait === "tower" ? 0 : 0.13) * near, z);
+      const face = way ?? Math.atan2(eye.x - x, eye.z - z);
+      s.turn += Math.atan2(Math.sin(face - s.turn), Math.cos(face - s.turn)) * Math.min(1, step * (way === null ? 2 : 6));
+      s.group.rotation.set(0, party ? s.turn + Math.sin(w * 0.5) * 0.7 : s.turn + Math.sin(this.clock * 0.6 + s.phase) * 0.35, s.gait === "tower" && !party ? Math.sin(this.clock * 1.6) * 0.05 : Math.sin(w) * (party ? 0.2 : 0.09));
       s.head.rotation.z = Math.sin(w * 0.7) * 0.14;
-      s.head.rotation.x = party ? -0.15 : 0.1 + Math.sin(w * 0.35) * 0.12;
+      s.head.rotation.x = party ? -0.15 : this.phase === "flight" ? -0.45 : 0.1 + Math.sin(w * 0.35) * 0.12;
       s.arms.forEach((a, i) => (a.rotation.x = (party ? -1.4 : 0) + Math.sin(w + i * Math.PI) * 0.26));
     }
   }
@@ -944,18 +1076,27 @@ export class GardenAdventureMode implements GameMode {
     if (!b) return;
     b.hurt = Math.max(0, b.hurt - step * 1.5);
     b.model.animate(this.clock, b.hurt);
+    // it stamps its foot, to look dangerous
+    b.stamp -= step;
+    if (b.stamp <= 0 && b.hop >= 1 && this.phase === "ready") {
+      b.stamp = 3.6;
+      b.from = b.z;
+      b.hop = 0.35;
+      this.audio.trexRoar();
+    }
     const before = b.hop;
     b.hop = Math.min(1, b.hop + step / 0.95);
     const k = b.hop;
     const z = THREE.MathUtils.lerp(b.from, b.z, k);
     b.x = roadX(b.z);
     const g = b.model.group;
-    g.position.set(roadX(z), groundY(roadX(z), z) + Math.sin(k * Math.PI) * 6, z);
+    g.position.set(roadX(z), groundY(roadX(z), z) + Math.sin(k * Math.PI) * (b.from === b.z ? 2.2 : 6), z);
     const eye = this.hero.group.position;
     g.rotation.y = Math.atan2(eye.x - g.position.x, eye.z - z);
     if (before < 1 && k >= 1) {
       this.shake.kick(0.5);
       this.fx.burstTurfDivots(g.position, 26);
+      this.fx.spawnShockwave(g.position.clone().setY(g.position.y + 0.15), 0xffe0a0, 7);
       this.audio.barrelChainBoom(1);
     }
   }
@@ -991,7 +1132,7 @@ export class GardenAdventureMode implements GameMode {
     let quick = 4.5;
     if (this.phase === "travel") {
       const f = new THREE.Vector3(roadX(h.z - 6) - roadX(h.z), 0, -6).normalize();
-      const far = this.travelTime > 2.6 ? 9.5 : 6.4;
+      const far = this.travelTime > 2.5 ? 9.5 : 6.4;
       at.copy(h).addScaledVector(f, -far).add(new THREE.Vector3(Math.sin(this.travel * Math.PI) * 1.6, 2.9, 0));
       look.copy(h).addScaledVector(f, 9).add(new THREE.Vector3(0, 0.7, 0));
       quick = 5.5;
@@ -999,10 +1140,10 @@ export class GardenAdventureMode implements GameMode {
       at.copy(this.from).addScaledVector(this.heading, -6.9).addScaledVector(this.right, 0.9);
       at.y += 3.5;
       look.copy(this.from).addScaledVector(this.heading, 15);
-      look.y = THREE.MathUtils.lerp(this.from.y, roadY(this.from.z - AHEAD), 0.55) + 0.55;
+      look.y = this.from.y + clamp((roadY(this.from.z - AHEAD) - this.from.y) * 0.55, -2, 1.6) + 0.55;
       if (this.stop.kind === "bell") {
-        look.y += this.phase === "ready" ? 3.6 : 7;
-        at.addScaledVector(this.heading, -2.5);
+        look.y += 3.6;
+        at.addScaledVector(this.heading, this.phase === "finale" ? -4.5 : -2.5);
       }
       if (this.phase === "flight" || this.phase === "sparks" || this.phase === "blast") {
         // in after the ball, close enough to see them fly

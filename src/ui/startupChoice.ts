@@ -305,8 +305,8 @@ class StartupChoice {
     (web.querySelector(".sw-start-badge-web") as HTMLElement).textContent = L("Alltid tillgänglig", "Always available");
     (this.hqCard.querySelector(".sw-start-name") as HTMLElement).textContent = L("Kör HQ (Unreal)", "Run HQ (Unreal)");
     (this.hqCard.querySelector(".sw-start-desc") as HTMLElement).textContent = L(
-      "Högsta grafik i Unreal Engine på riktiga golfbanor.",
-      "Highest graphics in Unreal Engine on real golf courses.",
+      "Högsta grafik i Unreal Engine på golfbanorna.",
+      "Highest graphics in Unreal Engine on the golf courses.",
     );
     for (const go of this.root.querySelectorAll<HTMLElement>(".sw-start-go")) go.textContent = L("Välj  ›", "Choose  ›");
     q(".sw-start-hint").textContent = L(

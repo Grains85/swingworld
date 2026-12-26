@@ -41,10 +41,13 @@ export const STREAMS: readonly number[] = STOPS.filter((s) => s.kind === "bridge
 
 /** The road's own height, over bridges and all. */
 export function roadY(z: number): number {
-  const l = landAt(z);
-  const climb = 15 * smooth(3.4, 4.5, l) - 12 * smooth(4.7, 5.6, l) + 5 * smooth(6.6, 7.6, l);
-  return 3.2 * Math.sin(z / 74) + 1.4 * Math.sin(z / 37 + 2) + climb;
+  // (the climbs are measured along the road, so that they are as gentle as they are long)
+  const ramp = (from: number, to: number) => smooth(-from * LAND_LENGTH, -to * LAND_LENGTH, z);
+  const climb = 11 * ramp(3, 4.4) - 9 * ramp(4.6, 5.8) + 4 * ramp(6.2, 7.2);
+  return 2.6 * Math.sin(z / 74) + 1.0 * Math.sin(z / 37 + 2) + climb;
 }
+
+const LAND_LENGTH = 11 * LEG;
 
 export function groundY(x: number, z: number): number {
   const d = Math.abs(x - roadX(z));
@@ -53,6 +56,44 @@ export function groundY(x: number, z: number): number {
   let y = roadY(z) + hills + bumps * 1.1 * smooth(7, 20, d);
   for (const s of STREAMS) y -= 3.4 * (1 - smooth(2.6, 5.4, Math.abs(z - s + (x - roadX(s)) * 0.12))) * (1 - smooth(60, 110, d));
   return y;
+}
+
+/** Tufts of grass (in the snow: little drifts; on the beach: dry straws) along both sides of the road. */
+function buildTufts(): THREE.InstancedMesh {
+  const blade = new THREE.BufferGeometry();
+  const p: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.047;
+    const lean = 0.16 + (i % 3) * 0.07;
+    const h = 0.34 + (i % 2) * 0.16;
+    const [x, z] = [Math.cos(a) * 0.05, Math.sin(a) * 0.05];
+    p.push(x - Math.sin(a) * 0.045, 0, z + Math.cos(a) * 0.045, x + Math.sin(a) * 0.045, 0, z - Math.cos(a) * 0.045, x + Math.cos(a) * lean, h, z + Math.sin(a) * lean);
+  }
+  // (each blade is there once for either side: lit alike from both)
+  for (let i = 0, n = p.length; i < n; i += 9) p.push(...p.slice(i, i + 3), ...p.slice(i + 6, i + 9), ...p.slice(i + 3, i + 6));
+  blade.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  blade.setAttribute("normal", new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  const places: [number, number, number][] = [];
+  let seed = 4711;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let z = 22; z > ROAD_END + 70; z -= 0.42) {
+    const x = roadX(z) + (r() < 0.5 ? -1 : 1) * (4.0 + r() ** 1.6 * 10);
+    if (STREAMS.every((s) => Math.abs(z - s) > 7)) places.push([x, z, 0.7 + r() * 0.9]);
+  }
+  const mesh = new THREE.InstancedMesh(blade, new THREE.MeshStandardMaterial({ roughness: 0.95 }), places.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const c = new THREE.Color();
+  const other = new THREE.Color();
+  places.forEach(([x, z, s], i) => {
+    m.compose(new THREE.Vector3(x, groundY(x, z) - 0.02, z), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 2.4), new THREE.Vector3(s, s, s));
+    mesh.setMatrixAt(i, m);
+    blendTone(z, i % 2 ? "grass" : "dry", c, other);
+    mesh.setColorAt(i, c.multiplyScalar(0.82 + (i % 5) * 0.08));
+  });
+  mesh.receiveShadow = true;
+  mesh.computeBoundingSphere();
+  return mesh;
 }
 
 type Tone = { grass: number; dry: number; road: number; top: number; low: number; fog: number; sun: number; sunPower: number; sky: number; under: number; skyPower: number; ambient: number; stars: number };
@@ -346,6 +387,13 @@ export function buildCastle(): { group: THREE.Group; clock: THREE.Group } {
   return { group: g, clock };
 }
 
+/** What the second and the third journey do to the light. */
+const HOURS = [
+  null,
+  { top: 0x6a4a9a, low: 0xffa86a, sun: 0xff9a5a, sky: 0xffd0c0, dim: 0.9, stars: 0.15 },
+  { top: 0x0a1440, low: 0x3f5aa8, sun: 0xb8ccff, sky: 0xa8b8ff, dim: 0.72, stars: 1 },
+];
+
 // ---------------------------------------------------------------------------------------------- the world
 
 const FLAKES = 420;
@@ -380,6 +428,8 @@ export class JourneyWorld {
   private flash = 0;
   private clock = 0;
   private ambient = 0.5;
+  /** 0: by day. 1: at sunset. 2: by moonlight. (Each journey at its own time of day.) */
+  hour = 0;
   private readonly scene: THREE.Scene;
 
   constructor(scene: THREE.Scene) {
@@ -388,7 +438,7 @@ export class JourneyWorld {
     const dry = new THREE.Color();
     const lawn = loadArenaTexture("/assets/arenas/garden-lawn-pro.webp", { repeatX: 1, repeatY: 1 });
     const ground = new THREE.Mesh(
-      strip(COLUMNS, 2.5, (z, _off, x, c) => {
+      strip(COLUMNS, 1.25, (z, _off, x, c) => {
         blendTone(z, "grass", c, other);
         blendTone(z, "dry", dry, other);
         c.lerp(dry, 0.5 + 0.5 * Math.sin(x * 0.13 + Math.sin(z * 0.08) * 2) * Math.cos(z * 0.11));
@@ -405,7 +455,7 @@ export class JourneyWorld {
         blendTone(z, "road", c, other);
         c.multiplyScalar(0.94 + 0.06 * Math.sin(z * 1.7 + off * 2.1));
         return Math.abs(off) > 3.5 ? 0 : 1;
-      }, 0.07, inStream, true),
+      }, 0.09, inStream, true),
       new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, roughness: 0.96, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
     );
     road.receiveShadow = true;
@@ -420,6 +470,7 @@ export class JourneyWorld {
       this.water.push(w);
     }
 
+    this.group.add(buildTufts());
     LANDS.forEach((_, i) => {
       const g = this.plant(i);
       this.lands.push(g);
@@ -532,6 +583,24 @@ export class JourneyWorld {
         k.box(g, 0.1, 0.13, 2.05, k.mat(0xffffff, 0.7), [x, y + 0.85, z - 1], [0, Math.atan2(roadX(z) - roadX(z - 2), 2), 0]);
       }
     }
+    if (land > 0) {
+      // an arch over the road where the land begins, hung with little flags
+      const az = stopZ(firstStopOf(land)) + 7;
+      const ax = roadX(az);
+      const ay = roadY(az);
+      const post = k.mat(id === "snow" ? 0xb8d8f0 : id === "castle" ? 0xffc4de : 0xb07a4c, 0.8);
+      for (const s of [-1, 1]) {
+        k.tube(g, 0.32, 0.42, 6.6, post, [ax + s * 4.7, ay + 3, az], [0, 0, 0], 14);
+        k.ball(g, 0.6, k.mat(0xffc83a, 0.4), [ax + s * 4.7, ay + 6.6, az]);
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 11) * Math.PI;
+        const px = ax - Math.cos(a) * 4.7;
+        const py = ay + 6.2 + Math.sin(a) * 2.2;
+        k.ball(g, 0.42, k.mat([0xff5a6a, 0xffd23f, 0x5ac86a, 0x4aa8f0][i % 4], 0.7), [px, py, az]);
+        if (i > 0 && i < 11) k.add(g, new THREE.ConeGeometry(0.32, 0.75, 3), k.mat([0xffd23f, 0x5ac86a, 0x4aa8f0, 0xff5a6a][i % 4], 0.8), [px, py - 0.75, az], [1, 1, 0.25], [Math.PI, 0, 0]);
+      }
+    }
     if (id === "mine") {
       // rails down the middle, and timber frames over them
       for (let z = from - 1; z > to + 2; z -= 1.2) {
@@ -599,6 +668,17 @@ export class JourneyWorld {
     this.ambient = num("ambient");
     this.skyMat.uniforms.uStars.value = num("stars");
     this.skyMat.uniforms.uTime.value = this.clock;
+    const late = HOURS[this.hour % HOURS.length];
+    if (late) {
+      const dim = late.dim;
+      for (const [into, to, much] of [
+        [this.skyMat.uniforms.uTop.value as THREE.Color, late.top, 0.75], [this.skyMat.uniforms.uLow.value as THREE.Color, late.low, 0.7], [this.fog.color, late.low, 0.55],
+        [this.sun.color, late.sun, 0.6], [this.hemi.color, late.sky, 0.45],
+      ] as const) into.lerp(c.set(to), much);
+      this.sun.intensity *= dim;
+      this.hemi.intensity *= 0.55 + dim * 0.45;
+      this.skyMat.uniforms.uStars.value = Math.max(this.skyMat.uniforms.uStars.value, late.stars);
+    }
     this.sky.position.copy(at);
     this.clouds.position.set(at.x, at.y * 0.5, at.z);
     this.clouds.rotation.y += dt * 0.006;

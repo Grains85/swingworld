@@ -103,7 +103,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   "crystal-front": {
     name: "Crystal Front",
-    tagline: "Win back the crystal crater base by base with the space cannon — or blast away in Range",
+    tagline: "The crabs have taken the crystal crater — roll out with your rover and empty nest after nest",
   },
   "magic-golf": {
     name: "Magical Adventure Golf",
@@ -188,7 +188,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   "desert-marksman": {
     name: "Desert Marksman",
-    tagline: "Work your way through the desert town — your golf ball fires the shot",
+    tagline: "The tin foxes took the town's figs — find them behind jars, tents and cloth",
   },
 };
 

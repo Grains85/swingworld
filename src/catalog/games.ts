@@ -159,7 +159,7 @@ export const GAMES: Record<string, GameDef> = {
   "crystal-front": {
     id: "crystal-front",
     name: "Kristallfronten",
-    tagline: "Ta tillbaka kristallkratern bas för bas med rymdkanonen — eller skjut loss i Range",
+    tagline: "Krabborna har tagit kristallkratern — rulla fram med din rover och töm bo efter bo",
     group: "robot-zombie",
     status: "active",
     preview: "/assets/menu/crystal-front.webp",
@@ -357,7 +357,7 @@ export const GAMES: Record<string, GameDef> = {
   "desert-marksman": {
     id: "desert-marksman",
     name: "Ökenskytten",
-    tagline: "Bana dig fram genom ökenstaden — golfbollen avlossar skottet",
+    tagline: "Plåträvarna har tagit stadens fikon — hitta dem bakom krukor, tält och tyg",
     group: "robot-zombie",
     status: "active",
     preview: "/assets/menu/desert-marksman.webp",

@@ -1602,7 +1602,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       { direction: forgiven.directionScale, sidespin: forgiven.sidespinScale },
     );
     const launch = { ...rawLaunch, ballSpeedMs: assisted.ballSpeedMs, direction: assisted.direction, sidespinRpm: assisted.sidespinRpm };
-    // Gentle distance assist in Barn-läge so kids reach greens cleanly on real golf courses
+    // Gentle distance assist in Barn-läge so kids reach greens cleanly on the golf courses
     const surface: CourseSurface = this.getActiveLie().strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
     const lieFactor = this.getLieCarryFactor(surface, kids);
     // (real flight: the measured ball speed is what flies; the family rules keep their gentle lift)

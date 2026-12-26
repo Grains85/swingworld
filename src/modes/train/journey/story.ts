@@ -91,6 +91,43 @@ export const DEED_WORDS: Record<DeedKind, Words> = {
   bell: { sv: "Ring i väckarklockan!", en: "Ring the alarm clock!" },
 };
 
+/** What a wall is made of, and is called, where one is. */
+export const WALL_WORDS: Partial<Record<LandId, Words>> = {
+  garden: { sv: "Spräng krukmuren", en: "Blow up the wall of pots" },
+  mushrooms: { sv: "Spräng timmerstapeln", en: "Blow up the pile of logs" },
+  snow: { sv: "Spräng snöbollsmuren", en: "Blow up the snowball wall" },
+  mine: { sv: "Spräng lådberget", en: "Blow up the heap of crates" },
+};
+
+/** A picture for each deed, for those who do not read yet. */
+export const DEED_ICON: Record<DeedKind, string> = { zombies: "😴", cage: "🗝️", wall: "💥", tower: "🗼", cake: "🎆", water: "💧", bridge: "🌉", boss: "👑", bell: "⏰" };
+
+/** What the hedgehog says now and then: after a good one, after one that went astray, and when nothing happens for a while. */
+export const CHATTER: Record<"good" | "astray" | "waiting", readonly Words[]> = {
+  good: [
+    { sv: "Pang! Där satt den.", en: "Bang! Right on it." },
+    { sv: "Såg du hatten? Den flög högst.", en: "Did you see the hat? It flew the highest." },
+    { sv: "Igen, igen!", en: "Again, again!" },
+    { sv: "Jag blundade. Träffade vi?", en: "I had my eyes shut. Did we hit?" },
+    { sv: "De landar mjukt. Jag har kollat.", en: "They land softly. I have checked." },
+    { sv: "Nu blir det kvällsmat hemma hos zombierna.", en: "Now it is supper time at the zombies'." },
+  ],
+  astray: [
+    { sv: "En löpeld! Det var väl meningen?", en: "A trail of sparks! You meant to do that, right?" },
+    { sv: "Omvägar är också vägar.", en: "A detour is a way as well." },
+    { sv: "Snyggt skruvad!", en: "Nicely curved!" },
+  ],
+  waiting: [
+    { sv: "Ta din tid. De sover ju.", en: "Take your time. They are asleep, after all." },
+    { sv: "Psst. Slå när du vill.", en: "Psst. Swing whenever you like." },
+    { sv: "Jag har ett äpple i ryggsäcken, om det drar ut på tiden.", en: "I have an apple in the rucksack, if this takes a while." },
+  ],
+};
+
+/** How the zombies have gathered this time. */
+export type Gathering = "crowd" | "pins" | "tower" | "line" | "ring";
+export const GATHERINGS: readonly Gathering[] = ["crowd", "pins", "line", "tower", "ring"];
+
 export type Stop = {
   n: number;
   land: number;

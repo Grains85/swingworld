@@ -433,7 +433,7 @@ export class WorldMenu {
         `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" onerror="this.onerror=null;this.src='${fallbackUrl}'" />`,
         '<div class="gs-card-vignette gs-card-vignette-featured"></div>',
         '<div class="gs-card-footer gs-card-footer-featured">',
-        `  <span class="gs-card-title">${choice.name.toUpperCase()}</span>`,
+        `  <span class="gs-card-title${choice.name.length > 15 ? " long" : ""}">${choice.name.toUpperCase()}</span>`,
         '</div>',
       ].join("");
     } else {
@@ -441,7 +441,7 @@ export class WorldMenu {
         `<img class="gs-card-art" src="${artUrl}" alt="" draggable="false" onerror="this.onerror=null;this.src='${fallbackUrl}'" />`,
         '<div class="gs-card-vignette"></div>',
         '<div class="gs-card-footer">',
-        `  <span class="gs-card-title">${choice.name.toUpperCase()}</span>`,
+        `  <span class="gs-card-title${choice.name.length > 15 ? " long" : ""}">${choice.name.toUpperCase()}</span>`,
         '</div>',
       ].join("");
     }

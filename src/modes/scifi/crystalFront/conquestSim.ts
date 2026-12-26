@@ -138,13 +138,15 @@ export class ConquestSim {
   /** A white capsule with a coloured filling, always turned to the camera. */
   private addHealthBar(parent: THREE.Group, y: number, width: number): THREE.Sprite {
     const back = new THREE.Sprite(this.barBack);
-    back.scale.set(width + 0.3, 0.72, 1);
+    back.scale.set(width + 0.24, 0.5, 1);
     back.position.y = y;
     back.renderOrder = 8;
     const fill = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x35c46a, depthWrite: false }));
-    fill.scale.set(width, 0.42, 1);
+    fill.scale.set(width, 0.28, 1);
     fill.position.y = y;
     fill.renderOrder = 9;
+    back.visible = fill.visible = false; // (shown once there is something to show)
+    fill.userData.back = back;
     parent.add(back, fill);
     return fill;
   }
@@ -152,6 +154,7 @@ export class ConquestSim {
   private updateHealthBarVisual(fill: THREE.Sprite | undefined, width: number, hp: number, maxHp: number): void {
     if (!fill) return;
     const ratio = clamp(hp / Math.max(1, maxHp), 0, 1);
+    fill.visible = (fill.userData.back as THREE.Sprite).visible = ratio < 1;
     fill.scale.x = Math.max(0.001, ratio) * width;
     fill.material.color.setHex(ratio > 0.55 ? 0x35c46a : ratio > 0.25 ? 0xffb02e : 0xff5a4a);
   }

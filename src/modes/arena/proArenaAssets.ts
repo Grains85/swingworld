@@ -131,9 +131,12 @@ export function createProSoccerBall(radius = 0.14): THREE.Mesh {
   return mesh;
 }
 
+let shadowMap: THREE.CanvasTexture | null = null;
+
 export function createContactShadow(radius: number, opacity = 0.52): THREE.Mesh {
-  let map: THREE.CanvasTexture | null = null;
-  if (typeof document !== "undefined") {
+  // (one soft round picture for every shadow there is)
+  let map = shadowMap;
+  if (!map && typeof document !== "undefined") {
     const c = document.createElement("canvas");
     c.width = 128;
     c.height = 128;
@@ -149,6 +152,7 @@ export function createContactShadow(radius: number, opacity = 0.52): THREE.Mesh 
       }
       map = new THREE.CanvasTexture(c);
       map.colorSpace = THREE.SRGBColorSpace;
+      shadowMap = map;
     }
   }
   const mesh = new THREE.Mesh(

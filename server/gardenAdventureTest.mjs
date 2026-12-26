@@ -106,5 +106,30 @@ for (const n of [21, 23, 24, 43, 63, 87]) {
   if (STOPS[n].kind === "boss") assert(mode.boss, "the boss is there");
   assert.equal(mode.hero.group.position.y > groundY(mode.hero.group.position.x, mode.hero.group.position.z) - 0.2, true, "on the ground");
 }
+// anything at any time: balls while the last one is still flying, clicks, a tab that slept, a restart in the middle
+{
+  let seed = 7;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  mode.restart();
+  assert.deepEqual([mode.journey.stop, loadJourney().stop], [0, 0]);
+  const count = () => {
+    let n = 0;
+    mode.scene.traverse(() => n++);
+    return n;
+  };
+  let most = 0;
+  for (let i = 0; i < 6000; i++) {
+    const dice = r();
+    if (dice < 0.05) mode.onShot({ source: "test", at: 0, speed: r(), direction: r() * 3 - 1.5, loft: r(), ballSpeedMs: r() * 90, launchAngle: r() * 1.4 - 0.1 });
+    else if (dice < 0.055) mode.onShot({ source: "test", at: 0, speed: 0.6, direction: 0, loft: 0.3, landAt: { x: r() * 60 - 30, y: 0, z: mode.from.z - r() * 50 } });
+    else if (dice < 0.056) mode.restart();
+    else if (dice < 0.06) mode.onBallReady();
+    mode.update(dice > 0.99 ? 5 : 1 / (20 + r() * 124));
+    const p = mode.camera.position;
+    assert(Number.isFinite(p.x + p.y + p.z) && p.y > groundY(p.x, p.z), "the camera is above the ground");
+    most = Math.max(most, count());
+  }
+  assert(most < 2600, `the scene does not grow (${most})`);
+}
 mode.dispose();
 console.log(`gardenAdventureTest OK: ${STOPS.length} balls through ${LANDS.length} lands, ${Math.round(-stopZ(STOPS.length))} m, longest wait ${longest.toFixed(1)} s, ${total} zombies`);
