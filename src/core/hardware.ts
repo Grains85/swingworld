@@ -1,4 +1,11 @@
 import { onLocaleChange, t, type TranslationKey } from "../i18n/index";
+import {
+  BALL_OFFSET_MAX_CM,
+  BALL_OFFSET_MIN_CM,
+  getBallOffsetCm,
+  onBallOffsetChange,
+  setBallOffsetCm,
+} from "./ballOffset";
 import type { SwingBus } from "./events";
 
 type HardwareMessage = {
@@ -142,6 +149,7 @@ export class HardwareLink {
   private readonly badgeBtn = document.createElement("button");
   private readonly badgeIcon = document.createElement("span");
   private readonly badgeLabel = document.createElement("span");
+  private readonly badgeOffset = document.createElement("span");
   private readonly popover = document.createElement("div");
   private readonly popHeaderStatus = document.createElement("span");
   private readonly popTitle = document.createElement("span");
@@ -164,6 +172,14 @@ export class HardwareLink {
   private readonly setupTitle = document.createElement("span");
   private readonly brandSelect = document.createElement("select");
   private readonly guideText = document.createElement("p");
+  private readonly offsetTitleEl = document.createElement("span");
+  private readonly offsetValEl = document.createElement("span");
+  private readonly offsetLeftTag = document.createElement("span");
+  private readonly offsetRightTag = document.createElement("span");
+  private readonly offsetDotEl = document.createElement("span");
+  private readonly offsetSlider = document.createElement("input");
+  private readonly offsetHintEl = document.createElement("p");
+  private readonly offsetPresetBtns: { cm: number; el: HTMLButtonElement }[] = [];
   private readonly resetBtn = document.createElement("button");
   private readonly feedbackEl = document.createElement("div");
 
@@ -181,6 +197,7 @@ export class HardwareLink {
   private feedback: ResetFeedback = null;
 
   private unsubLocale: (() => void) | null = null;
+  private unsubOffset: (() => void) | null = null;
   private readonly glow = document.createElement("div");
   private readonly pill = document.createElement("div");
   private readonly pillText = document.createElement("span");
@@ -312,6 +329,41 @@ export class HardwareLink {
     this.guideText.textContent = t(brand.guideKey, { ip, ocPort, e6Port });
   }
 
+  private renderBallOffset(): void {
+    const cm = getBallOffsetCm();
+    this.offsetTitleEl.textContent = t("hw.offsetTitle");
+    this.offsetValEl.textContent =
+      cm === 0
+        ? t("hw.offsetCentered")
+        : cm > 0
+          ? t("hw.offsetRight", { cm })
+          : t("hw.offsetLeft", { cm: Math.abs(cm) });
+    this.offsetValEl.dataset.active = cm === 0 ? "false" : "true";
+    this.offsetLeftTag.textContent = t("hw.offsetLeftShort");
+    this.offsetRightTag.textContent = t("hw.offsetRightShort");
+    this.offsetSlider.value = String(cm);
+    this.offsetSlider.setAttribute("aria-label", t("hw.offsetAria"));
+    this.offsetHintEl.textContent = t("hw.offsetHint");
+
+    // Map [-60, +60] cm smoothly onto [10%, 90%] of the preview screen bar
+    const span = BALL_OFFSET_MAX_CM - BALL_OFFSET_MIN_CM;
+    const pct = 10 + ((cm - BALL_OFFSET_MIN_CM) / span) * 80;
+    this.offsetDotEl.style.left = pct.toFixed(2) + "%";
+    this.offsetDotEl.dataset.active = cm === 0 ? "false" : "true";
+
+    for (const preset of this.offsetPresetBtns) {
+      preset.el.dataset.active = preset.cm === cm ? "true" : "false";
+    }
+
+    if (cm === 0) {
+      this.badgeOffset.hidden = true;
+      this.badgeOffset.textContent = "";
+    } else {
+      this.badgeOffset.hidden = false;
+      this.badgeOffset.textContent = (cm > 0 ? "+" : "") + cm + " cm";
+    }
+  }
+
   private display(
     gs: Signal,
     vx: Signal,
@@ -369,6 +421,7 @@ export class HardwareLink {
     this.popHbLabel.textContent = t("hw.rowHeartbeat");
     this.popHbVal.textContent = formatClock(maxTimestamp(pl?.lastHeartbeatAt, oc?.lastHeartbeatAt, e6?.lastHeartbeatAt));
 
+    this.renderBallOffset();
     this.renderGuide();
 
     this.resetBtn.textContent = this.resetting ? t("hw.resetting") : t("hw.resetBtn");
@@ -523,7 +576,9 @@ export class HardwareLink {
     this.badgeIcon.className = "sim-status-icon";
     this.badgeIcon.setAttribute("aria-hidden", "true");
     this.badgeLabel.className = "sim-status-label";
-    this.badgeBtn.append(this.badgeIcon, this.badgeLabel);
+    this.badgeOffset.className = "sim-status-offset";
+    this.badgeOffset.hidden = true;
+    this.badgeBtn.append(this.badgeIcon, this.badgeLabel, this.badgeOffset);
 
     this.popover.className = "sim-popover";
     this.popover.setAttribute("role", "dialog");
@@ -599,7 +654,83 @@ export class HardwareLink {
     this.feedbackEl.setAttribute("aria-live", "polite");
     this.feedbackEl.hidden = true;
 
-    this.popover.append(header, grid, setupBox, this.resetBtn, this.feedbackEl);
+    const offsetBox = document.createElement("div");
+    offsetBox.className = "sim-offset-box";
+    offsetBox.dataset.ballOffset = "1";
+
+    const offsetHead = document.createElement("div");
+    offsetHead.className = "sim-offset-head";
+    this.offsetTitleEl.className = "sim-offset-title";
+    this.offsetValEl.className = "sim-offset-val";
+    offsetHead.append(this.offsetTitleEl, this.offsetValEl);
+
+    const preview = document.createElement("div");
+    preview.className = "sim-offset-preview";
+    preview.setAttribute("aria-hidden", "true");
+    this.offsetLeftTag.className = "sim-offset-edge";
+    const track = document.createElement("div");
+    track.className = "sim-offset-track";
+    const centerTick = document.createElement("span");
+    centerTick.className = "sim-offset-center";
+    this.offsetDotEl.className = "sim-offset-dot";
+    track.append(centerTick, this.offsetDotEl);
+    this.offsetRightTag.className = "sim-offset-edge";
+    preview.append(this.offsetLeftTag, track, this.offsetRightTag);
+
+    const ctrlRow = document.createElement("div");
+    ctrlRow.className = "sim-offset-controls";
+
+    const mkStepBtn = (delta: number, label: string) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sim-offset-step";
+      btn.textContent = label;
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        setBallOffsetCm(getBallOffsetCm() + delta);
+      });
+      return btn;
+    };
+
+    this.offsetSlider.type = "range";
+    this.offsetSlider.className = "sim-offset-slider";
+    this.offsetSlider.min = String(BALL_OFFSET_MIN_CM);
+    this.offsetSlider.max = String(BALL_OFFSET_MAX_CM);
+    this.offsetSlider.step = "1";
+    this.offsetSlider.value = String(getBallOffsetCm());
+    this.offsetSlider.addEventListener("input", (ev) => {
+      ev.stopPropagation();
+      setBallOffsetCm(Number(this.offsetSlider.value));
+    });
+
+    ctrlRow.append(
+      mkStepBtn(-5, "-5"),
+      mkStepBtn(-1, "-1"),
+      this.offsetSlider,
+      mkStepBtn(1, "+1"),
+      mkStepBtn(5, "+5"),
+    );
+
+    const presetsRow = document.createElement("div");
+    presetsRow.className = "sim-offset-presets";
+    this.offsetPresetBtns.length = 0;
+    for (const cm of [-20, 0, 20]) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sim-offset-preset";
+      btn.textContent = (cm > 0 ? "+" : "") + cm + " cm";
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        setBallOffsetCm(cm);
+      });
+      this.offsetPresetBtns.push({ cm, el: btn });
+      presetsRow.append(btn);
+    }
+
+    this.offsetHintEl.className = "sim-offset-hint";
+    offsetBox.append(offsetHead, preview, ctrlRow, presetsRow, this.offsetHintEl);
+
+    this.popover.append(header, grid, offsetBox, setupBox, this.resetBtn, this.feedbackEl);
     this.panel.append(this.badgeBtn, this.popover);
 
     // Prevent clicks/pointers on badge or popover from aiming or shooting in-game
@@ -650,6 +781,9 @@ export class HardwareLink {
     this.unsubLocale = onLocaleChange(() => {
       this.display(this.lastGs, this.lastVx, this.lastOc, this.lastE6, this.lastHitAt, this.lastPl);
       this.renderSignal();
+    });
+    this.unsubOffset = onBallOffsetChange(() => {
+      this.renderBallOffset();
     });
     try {
       this.source = new EventSource(OBSERVER_ORIGIN + "/events");
@@ -717,6 +851,8 @@ export class HardwareLink {
   dispose(): void {
     this.unsubLocale?.();
     this.unsubLocale = null;
+    this.unsubOffset?.();
+    this.unsubOffset = null;
     window.clearInterval(this.timer);
     window.clearTimeout(this.feedbackTimer);
     window.clearTimeout(this.copyTimer);

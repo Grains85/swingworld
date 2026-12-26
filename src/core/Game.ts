@@ -16,6 +16,7 @@ import { Overlay } from "../ui/overlay";
 import { loadHorseAssets, type HorseAssets } from "./assets";
 import { GameAudio } from "./audio";
 import { sideFromShot, SwingBus, type ShotEvent, type ShotImpactEvent } from "./events";
+import { applyBallOffsetToCamera, getBallOffsetCm, setBallOffsetCm, type OffsettableCamera } from "./ballOffset";
 import { applyPlayerProfileToShot, getPlayerProfile, setPlayerProfile, type PlayerProfile } from "./playerProfile";
 import { HardwareLink } from "./hardware";
 import { HqLink } from "./hq";
@@ -111,16 +112,21 @@ export class Game {
       };
     }
     this.post = createPostPipeline(this.renderer);
-    if (this.post) {
+    {
       const rawRender = this.renderer.render.bind(this.renderer);
       this.renderer.render = ((scene: THREE.Object3D, camera: THREE.Camera) => {
+        const isMainGameplayRender =
+          !this.inPostPass &&
+          this.renderer.getRenderTarget() === null &&
+          !this.inWorldMenu &&
+          Boolean(this.mode) &&
+          this.mode?.id !== "menu";
+        if (isMainGameplayRender) {
+          applyBallOffsetToCamera(camera as unknown as OffsettableCamera);
+        }
         if (
-          this.inPostPass ||
+          !isMainGameplayRender ||
           !this.post ||
-          this.renderer.getRenderTarget() !== null ||
-          this.inWorldMenu ||
-          !this.mode ||
-          this.mode.id === "menu" ||
           !(scene instanceof THREE.Scene) ||
           // (a flat, drawn scene — a board game — is shown as drawn: no bloom, grade or vignette)
           scene.userData.flat === true
@@ -220,6 +226,8 @@ export class Game {
         setLocale: (loc: Locale) => setLocale(loc),
         getPlayerProfile: () => getPlayerProfile(),
         setPlayerProfile: (profile: PlayerProfile) => setPlayerProfile(profile),
+        getBallOffsetCm: () => getBallOffsetCm(),
+        setBallOffsetCm: (cm: number) => setBallOffsetCm(cm),
         openStickerBook: (show = true) => this.playerHud.toggleBook(show),
         setReadySignalPreview: (state: "ready" | "offline" | "idle" | null) => this.hardware.setReadySignalPreview(state),
       };

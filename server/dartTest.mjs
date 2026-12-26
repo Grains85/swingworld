@@ -182,4 +182,10 @@ const highHit = simulatePhysicalScreenImpact(35, (32 * Math.PI) / 180, 0, 0, 0);
 assert(highHit.screenY > 1.95 && highHit.screenY < 2.25, "High wedge Y mismatch: " + highHit.screenY);
 assert(highHit.ndcY > 0.30 && highHit.ndcY < 0.50);
 
+
+// Lateral ball offset (+20 cm right of center on 4.0 m screen) shifts straight impact to +0.20 m (ndcX ≈ +0.10)
+const offsetHit = simulatePhysicalScreenImpact(35, centerLaunchRad, 0, 0, 0, 3.4, 4.0, 3.0, 0.20);
+assert(Math.abs(offsetHit.screenX - 0.20) < 0.02, "Offset straight shot X mismatch: " + offsetHit.screenX);
+assert(Math.abs(offsetHit.ndcX - 0.10) < 0.02, "Offset straight shot NDC X mismatch: " + offsetHit.ndcX);
+
 console.log("Fysisk duk-kalibrering (3.4m -> 4x3m) OK!");

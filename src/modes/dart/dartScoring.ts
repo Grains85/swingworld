@@ -505,10 +505,12 @@ export function simulatePhysicalScreenImpact(
   screenDistanceM = SIM_SCREEN_DISTANCE_M,
   screenWidthM = SIM_SCREEN_WIDTH_M,
   screenHeightM = SIM_SCREEN_HEIGHT_M,
+  ballOffsetM = 0,
 ): PhysicalScreenImpact {
   const safeSpeed = Math.max(1.5, ballSpeedMs);
+  const startX = Number.isFinite(ballOffsetM) ? ballOffsetM : 0;
   const state = createBallState(
-    { x: 0, y: SIM_TEE_HEIGHT_M, z: screenDistanceM },
+    { x: startX, y: SIM_TEE_HEIGHT_M, z: screenDistanceM },
     safeSpeed,
     launchAngleRad,
     directionRad,

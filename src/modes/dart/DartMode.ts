@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { L, onLocaleChange } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
+import { applyBallOffsetToCamera, ballOffsetMeters } from "../../core/ballOffset";
 import { isKidsMode } from "../../core/playerProfile";
 import { GRAVITY } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
@@ -268,6 +269,7 @@ export class DartMode implements GameMode {
   }
 
   private projectScreenNdcToBoard(ndcX: number, ndcY: number): { localX: number; localY: number } {
+    applyBallOffsetToCamera(this.camera);
     this.camera.updateMatrixWorld();
     this.camera.updateProjectionMatrix();
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
@@ -294,6 +296,10 @@ export class DartMode implements GameMode {
       launch.direction,
       launch.backspinRpm,
       launch.sidespinRpm,
+      undefined,
+      undefined,
+      undefined,
+      ballOffsetMeters(),
     );
     const boardPt = this.projectScreenNdcToBoard(impact.ndcX, impact.ndcY);
     const duration = clamp(impact.flightTimeSec * 1.45, VISUAL_FLIGHT_MIN_SEC, VISUAL_FLIGHT_MAX_SEC);
@@ -350,6 +356,7 @@ export class DartMode implements GameMode {
 
     const ndcX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     const ndcY = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    applyBallOffsetToCamera(this.camera);
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), this.camera);
 
     const pt = new THREE.Vector3();
