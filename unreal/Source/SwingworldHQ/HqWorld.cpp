@@ -211,6 +211,11 @@ void AHqWorld::BeginPlay()
 
 	Camera = GetWorld()->SpawnActor<ACameraActor>();
 	Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
+	// FieldOfView is a horizontal angle. UE5 defaults to MaintainYFOV, which rebuilds the
+	// vertical angle from the camera's AspectRatio (16:9) instead of the real viewport.
+	// Keep the horizontal angle as the horizontal angle at every window shape.
+	Camera->GetCameraComponent()->bOverrideAspectRatioAxisConstraint = true;
+	Camera->GetCameraComponent()->SetAspectRatioAxisConstraint(AspectRatio_MaintainXFOV);
 	if (APlayerController* Player = GetWorld()->GetFirstPlayerController()) { Player->SetViewTarget(this); Player->bShowMouseCursor = true; }
 
 	Status = TEXT("Swingworld HQ");
@@ -2259,7 +2264,14 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	FVector2D Size(1920, 1080);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
 	const double Aspect = Size.Y > 0 ? Size.X / Size.Y : 16.0 / 9.0;
-	Camera->GetCameraComponent()->SetFieldOfView((float)FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(B.Fov * 0.5)) * Aspect)));
+	UCameraComponent* CamComp = Camera->GetCameraComponent();
+	CamComp->bConstrainAspectRatio = false;
+	CamComp->bOverrideAspectRatioAxisConstraint = true;
+	CamComp->SetAspectRatioAxisConstraint(AspectRatio_MaintainXFOV);
+	// If the view ever falls back to MaintainYFOV, recover the vertical angle with the
+	// real viewport aspect rather than the camera default of 16:9.
+	CamComp->SetAspectRatio((float)Aspect);
+	CamComp->SetFieldOfView((float)FMath::RadiansToDegrees(2.0 * FMath::Atan(FMath::Tan(FMath::DegreesToRadians(B.Fov * 0.5)) * Aspect)));
 
 	Ball->SetWorldLocation(BallAt);
 	Ball->SetWorldScale3D(FVector(B.BallR / 50.0));
