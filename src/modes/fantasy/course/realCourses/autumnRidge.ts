@@ -167,7 +167,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "split-rail-fence",
         "wildflower-fescue-bank",
         "forested-autumn-mountain",
-        "peninsula-water"
+        "peninsula-water",
+        "estate-stone-wall",
+        "flagstone-walkway"
       ],
       "mountainBackdrop": 0.94,
       "autumnAccent": 0.94
@@ -272,7 +274,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       "signatureFeatures": [
         "boulder-hillside",
         "wildflower-fescue-bank",
-        "hero-sentinel-tree"
+        "hero-sentinel-tree",
+        "estate-stone-wall",
+        "flagstone-walkway"
       ],
       "mountainBackdrop": 0.82,
       "autumnAccent": 0.9
@@ -382,7 +386,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "peninsula-water",
         "creek-bridge",
         "forested-autumn-mountain",
-        "wildflower-fescue-bank"
+        "wildflower-fescue-bank",
+        "green-terrace-wall",
+        "timber-boardwalk"
       ],
       "mountainBackdrop": 0.96,
       "autumnAccent": 0.96
@@ -483,7 +489,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rocky-creek-ravine",
         "terraced-tees",
         "stone-wall-tee",
-        "granite-outcrops"
+        "granite-outcrops",
+        "creek-bridge",
+        "flagstone-walkway"
       ],
       "mountainBackdrop": 0.78,
       "autumnAccent": 0.92
@@ -595,7 +603,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "wildflower-fescue-bank",
         "split-rail-fence",
         "hero-sentinel-tree",
-        "forested-autumn-mountain"
+        "forested-autumn-mountain",
+        "estate-stone-wall",
+        "green-terrace-wall"
       ],
       "mountainBackdrop": 0.88,
       "autumnAccent": 0.88
@@ -705,7 +715,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       "signatureFeatures": [
         "granite-outcrops",
         "boulder-hillside",
-        "rocky-creek-ravine"
+        "rocky-creek-ravine",
+        "creek-bridge",
+        "stone-wall-tee"
       ],
       "mountainBackdrop": 0.86,
       "autumnAccent": 0.92
@@ -802,7 +814,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "granite-outcrops",
         "terraced-tees",
         "peninsula-water",
-        "forested-autumn-mountain"
+        "forested-autumn-mountain",
+        "green-terrace-wall",
+        "flagstone-walkway"
       ],
       "mountainBackdrop": 0.95,
       "autumnAccent": 0.95
@@ -900,7 +914,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       "signatureFeatures": [
         "granite-outcrops",
         "boulder-hillside",
-        "stone-wall-tee"
+        "stone-wall-tee",
+        "estate-stone-wall",
+        "flagstone-walkway"
       ],
       "mountainBackdrop": 0.84,
       "autumnAccent": 0.9
@@ -1011,7 +1027,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "clubhouse-lodge",
         "peninsula-water",
         "split-rail-fence",
-        "wildflower-fescue-bank"
+        "wildflower-fescue-bank",
+        "green-terrace-wall",
+        "flagstone-walkway"
       ],
       "clubhouseSide": "left",
       "mountainBackdrop": 0.9,
@@ -1134,7 +1152,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "twin-ponds",
         "creek-bridge",
         "wildflower-fescue-bank",
-        "forested-autumn-mountain"
+        "forested-autumn-mountain",
+        "timber-boardwalk",
+        "stone-wall-tee"
       ],
       "mountainBackdrop": 0.94,
       "autumnAccent": 0.94
@@ -1237,7 +1257,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       "signatureFeatures": [
         "boulder-hillside",
         "split-rail-fence",
-        "hero-sentinel-tree"
+        "hero-sentinel-tree",
+        "estate-stone-wall",
+        "green-terrace-wall"
       ],
       "mountainBackdrop": 0.85,
       "autumnAccent": 0.88
@@ -1350,7 +1372,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "granite-outcrops",
         "rocky-creek-ravine",
         "terraced-tees",
-        "forested-autumn-mountain"
+        "forested-autumn-mountain",
+        "creek-bridge",
+        "stone-wall-tee"
       ],
       "mountainBackdrop": 0.92,
       "autumnAccent": 0.93
@@ -1463,7 +1487,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       "signatureFeatures": [
         "wildflower-fescue-bank",
         "split-rail-fence",
-        "hero-sentinel-tree"
+        "hero-sentinel-tree",
+        "estate-stone-wall",
+        "flagstone-walkway"
       ],
       "mountainBackdrop": 0.88,
       "autumnAccent": 0.9
@@ -1568,7 +1594,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       "signatureFeatures": [
         "granite-outcrops",
         "boulder-hillside",
-        "rocky-creek-ravine"
+        "rocky-creek-ravine",
+        "creek-bridge",
+        "green-terrace-wall"
       ],
       "mountainBackdrop": 0.86,
       "autumnAccent": 0.92
@@ -1679,7 +1707,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "peninsula-water",
         "creek-bridge",
         "wildflower-fescue-bank",
-        "forested-autumn-mountain"
+        "forested-autumn-mountain",
+        "timber-boardwalk",
+        "flagstone-walkway"
       ],
       "mountainBackdrop": 0.96,
       "autumnAccent": 0.95
@@ -1766,7 +1796,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       "signatureFeatures": [
         "granite-outcrops",
         "boulder-hillside",
-        "stone-wall-tee"
+        "stone-wall-tee",
+        "estate-stone-wall",
+        "flagstone-walkway"
       ],
       "mountainBackdrop": 0.84,
       "autumnAccent": 0.91
@@ -1878,7 +1910,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "twin-ponds",
         "wildflower-fescue-bank",
         "split-rail-fence",
-        "forested-autumn-mountain"
+        "forested-autumn-mountain",
+        "green-terrace-wall",
+        "timber-boardwalk"
       ],
       "mountainBackdrop": 0.95,
       "autumnAccent": 0.96
@@ -1996,7 +2030,10 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "peninsula-water",
         "split-rail-fence",
         "wildflower-fescue-bank",
-        "forested-autumn-mountain"
+        "forested-autumn-mountain",
+        "estate-stone-wall",
+        "green-terrace-wall",
+        "flagstone-walkway"
       ],
       "clubhouseSide": "behind-green",
       "mountainBackdrop": 0.95,

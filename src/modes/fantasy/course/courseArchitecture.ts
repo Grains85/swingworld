@@ -42,7 +42,11 @@ export type SignatureFeature =
   | "rocky-creek-ravine"
   | "forested-autumn-mountain"
   | "wildflower-fescue-bank"
-  | "boulder-hillside";
+  | "boulder-hillside"
+  | "estate-stone-wall"
+  | "green-terrace-wall"
+  | "flagstone-walkway"
+  | "timber-boardwalk";
 
 export type BunkerStyle =
   | "sculpted-white"

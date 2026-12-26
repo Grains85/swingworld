@@ -7,6 +7,8 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -1264,6 +1266,20 @@ UHierarchicalInstancedStaticMeshComponent* AHqWorld::AddPlants(UStaticMesh* Mesh
 	return C;
 }
 
+UInstancedSkinnedMeshComponent* AHqWorld::AddSkinnedPlants(USkeletalMesh* Mesh, float CullStartM, float CullEndM)
+{
+	UInstancedSkinnedMeshComponent* C = NewObject<UInstancedSkinnedMeshComponent>(this);
+	C->SetupAttachment(RootComponent);
+	C->SetMobility(EComponentMobility::Static);
+	C->SetSkinnedAssetAndUpdate(Mesh);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->bEnableUpdateRateOptimizations = true;
+	if (CullEndM > 0) C->SetCullDistances((int32)(CullStartM * 100), (int32)(CullEndM * 100));
+	C->RegisterComponent();
+	HoleParts.Add(C);
+	return C;
+}
+
 
 namespace
 {
@@ -1338,6 +1354,153 @@ namespace
 		}
 		return Results;
 	}
+	/**
+	 * Optional local Quixel Megaplant Library Nanite Foliage Assembly auto-discovery
+	 * (gitignored under /Game/Megaplant_Library). Maps each logical Swingworld species slot
+	 * to real UE 5.9 USkeletalMesh Nanite Assemblies (e.g. Tree_English_Oak_Forest_01_A..D),
+	 * falling back cleanly to bundled CC0 StaticMeshes when not installed locally.
+	 */
+	TArray<USkeletalMesh*> FindLocalMegaplantAssemblies(const FString& Species)
+	{
+		static TMap<FString, TArray<TWeakObjectPtr<USkeletalMesh>>> Cache;
+		if (const TArray<TWeakObjectPtr<USkeletalMesh>>* Found = Cache.Find(Species))
+		{
+			TArray<USkeletalMesh*> Out;
+			for (const TWeakObjectPtr<USkeletalMesh>& Ptr : *Found)
+			{
+				if (USkeletalMesh* M = Ptr.Get()) Out.Add(M);
+			}
+			return Out;
+		}
+
+		// Strictly 1 curated Nanite Foliage Assembly per species via direct LoadObject (no recursive 42-pack scan -> low RAM on 24 GB Macs!)
+		const TCHAR* AssetPath = nullptr;
+		if (Species == TEXT("oak"))          AssetPath = TEXT("/Game/Megaplant_Library/Tree_English_Oak/Tree_English_Oak_Forest_01/Tree_English_Oak_Forest_01_A.Tree_English_Oak_Forest_01_A");
+		else if (Species == TEXT("maple"))   AssetPath = TEXT("/Game/Megaplant_Library/Tree_Norway_Maple/Tree_Norway_Maple_Forest_01/Tree_Norway_Maple_Forest_01_A.Tree_Norway_Maple_Forest_01_A");
+		else if (Species == TEXT("birch"))   AssetPath = TEXT("/Game/Megaplant_Library/Tree_Silver_Birch/Tree_Silver_Birch_01/Tree_Silver_Birch_01_A.Tree_Silver_Birch_01_A");
+		else if (Species == TEXT("spruce"))  AssetPath = TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A");
+		else if (Species == TEXT("pine"))    AssetPath = TEXT("/Game/Megaplant_Library/Tree_Baltic_Pine/Tree_Baltic_Pine_01/Tree_Baltic_Pine_01_A.Tree_Baltic_Pine_01_A");
+		else if (Species == TEXT("ginkgo"))  AssetPath = TEXT("/Game/Megaplant_Library/Tree_Ginkgo/Tree_Ginkgo_01/Tree_Ginkgo_01_A.Tree_Ginkgo_01_A");
+		else if (Species == TEXT("rowan"))   AssetPath = TEXT("/Game/Megaplant_Library/Tree_Rowan/Tree_Rowan_01/Tree_Rowan_01_A.Tree_Rowan_01_A");
+		else if (Species == TEXT("shrub"))   AssetPath = TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A");
+		else if (Species == TEXT("bush"))    AssetPath = TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A");
+		else if (Species == TEXT("bulrush")) AssetPath = TEXT("/Game/Megaplant_Library/Plant_Bulrush/Plant_Bulrush_01/Plant_Common_Bulrush_01_A.Plant_Common_Bulrush_01_A");
+		else if (Species == TEXT("fern"))    AssetPath = TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A");
+
+		TArray<USkeletalMesh*> Results;
+		if (AssetPath)
+		{
+			if (USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, AssetPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
+			{
+				Results.Add(Mesh);
+			}
+		}
+
+		TArray<TWeakObjectPtr<USkeletalMesh>> WeakList;
+		for (USkeletalMesh* M : Results) WeakList.Add(M);
+		Cache.Add(Species, MoveTemp(WeakList));
+		if (Results.Num() > 0)
+		{
+			UE_LOG(LogHq, Display, TEXT("Megaplant Library loaded curated Nanite Assembly for '%s' (%s)"), *Species, *Results[0]->GetName());
+		}
+		return Results;
+	}
+
+	/** Apply projector-vivid seasonal foliage tint to Megaplant MA_Foliage_Trees material slots. */
+	void ApplyMegaplantSeasonTint(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, const FString& Species, int32 VariantIdx, bool bAutumn)
+	{
+		if (!Comp || !Mesh || !bAutumn) return;
+		if (Species == TEXT("spruce") || Species == TEXT("pine")) return;
+
+		FLinearColor Tint(0.85f, 0.45f, 0.08f, 1.f);
+		FLinearColor TransTint(1.0f, 0.62f, 0.14f, 1.f);
+		if (Species == TEXT("oak"))
+		{
+			static const FLinearColor Pal[4] = {
+				FLinearColor(2.35f, 0.95f, 0.08f, 1.f), // rich golden-amber oak
+				FLinearColor(2.20f, 0.48f, 0.06f, 1.f), // deep russet-copper oak
+				FLinearColor(2.50f, 1.25f, 0.10f, 1.f),
+				FLinearColor(1.95f, 0.42f, 0.07f, 1.f),
+			};
+			Tint = Pal[VariantIdx % 4];
+			TransTint = Tint * 1.18f;
+		}
+		else if (Species == TEXT("maple"))
+		{
+			static const FLinearColor Pal[4] = {
+				FLinearColor(3.10f, 0.24f, 0.03f, 1.f), // blazing crimson maple!
+				FLinearColor(3.00f, 0.68f, 0.04f, 1.f), // fiery scarlet-orange maple!
+				FLinearColor(2.70f, 1.78f, 0.06f, 1.f), // golden maple/ginkgo
+				FLinearColor(2.85f, 0.34f, 0.04f, 1.f),
+			};
+			Tint = Pal[VariantIdx % 4];
+			TransTint = Tint * 1.20f;
+		}
+		else if (Species == TEXT("birch"))
+		{
+			static const FLinearColor Pal[4] = {
+				FLinearColor(2.75f, 1.78f, 0.08f, 1.f), // radiant Nordic autumn gold!
+				FLinearColor(2.45f, 1.85f, 0.14f, 1.f), // sunlit lemon-gold birch!
+				FLinearColor(2.60f, 1.38f, 0.07f, 1.f),
+				FLinearColor(2.70f, 1.60f, 0.08f, 1.f),
+			};
+			Tint = Pal[VariantIdx % 4];
+			TransTint = Tint * 1.16f;
+		}
+		else if (Species == TEXT("ginkgo"))
+		{
+			Tint = FLinearColor(2.90f, 1.95f, 0.06f, 1.f);
+			TransTint = FLinearColor(3.10f, 2.20f, 0.10f, 1.f);
+		}
+		else if (Species == TEXT("rowan"))
+		{
+			Tint = FLinearColor(2.95f, 0.32f, 0.04f, 1.f);
+			TransTint = FLinearColor(3.10f, 0.50f, 0.06f, 1.f);
+		}
+		else if (Species == TEXT("shrub") || Species == TEXT("fern"))
+		{
+			static const FLinearColor Pal[4] = {
+				FLinearColor(2.15f, 1.02f, 0.10f, 1.f), // russet autumn bracken fern
+				FLinearColor(1.85f, 0.68f, 0.08f, 1.f),
+				FLinearColor(1.60f, 0.92f, 0.12f, 1.f),
+				FLinearColor(2.25f, 0.36f, 0.06f, 1.f),
+			};
+			Tint = Pal[VariantIdx % 4];
+			TransTint = Tint * 1.15f;
+		}
+		else if (Species == TEXT("bush"))
+		{
+			static const FLinearColor Pal[4] = {
+				FLinearColor(1.38f, 0.58f, 1.12f, 1.f), // rich Nordic purple heather
+				FLinearColor(1.58f, 0.68f, 0.96f, 1.f),
+				FLinearColor(1.85f, 0.64f, 0.22f, 1.f),
+				FLinearColor(1.65f, 0.72f, 0.20f, 1.f),
+			};
+			Tint = Pal[VariantIdx % 4];
+			TransTint = Tint * 1.15f;
+		}
+		else
+		{
+			return;
+		}
+
+		const TArray<FSkeletalMaterial>& Mats = Mesh->GetMaterials();
+		for (int32 MIdx = 0; MIdx < Mats.Num(); MIdx++)
+		{
+			const FString MatName = Mats[MIdx].MaterialInterface ? Mats[MIdx].MaterialInterface->GetName() : FString();
+			const FString SlotName = Mats[MIdx].MaterialSlotName.ToString();
+			const FString Combined = (MatName + TEXT(" ") + SlotName).ToLower();
+			if (Combined.Contains(TEXT("bark")) || Combined.Contains(TEXT("trunk")) || Combined.Contains(TEXT("stem"))) continue;
+			if (UMaterialInstanceDynamic* Mid = Comp->CreateAndSetMaterialInstanceDynamic(MIdx))
+			{
+				Mid->SetScalarParameterValue(TEXT("Tint BaseColor"), 1.0f);
+				Mid->SetVectorParameterValue(TEXT("BaseColor Tint"), Tint);
+				Mid->SetScalarParameterValue(TEXT("Tint Translucency"), 1.0f);
+				Mid->SetVectorParameterValue(TEXT("Translucency Tint"), TransTint);
+			}
+		}
+	}
+
 }
 
 void AHqWorld::BuildPlants()
@@ -1350,6 +1513,77 @@ void AHqWorld::BuildPlants()
 	{
 		const FString& Name = Hole.PlantNames[Kind];
 		const bool bLow = Name == TEXT("shrub") || Name == TEXT("bush");
+		const bool bClearClubhouse = Hole.Arch.HasFeature(TEXT("clubhouse-lodge"));
+		float ClubX = 0.f, ClubZ = 0.f;
+		if (bClearClubhouse)
+		{
+			const FVector2D FwdC = (FVector2D(Hole.Pin.X, Hole.Pin.Z) - FVector2D(Hole.Tee.X, Hole.Tee.Z)).GetSafeNormal();
+			const FVector2D RightC(-FwdC.Y, FwdC.X);
+			float BackOff = 38.f, SideOff = -36.f;
+			if (Hole.Arch.ClubhouseSide == TEXT("right")) { BackOff = 38.f; SideOff = 38.f; }
+			else if (Hole.Arch.ClubhouseSide == TEXT("behind-green")) { BackOff = 50.f; SideOff = 10.f; }
+			ClubX = Hole.Pin.X + FwdC.X * BackOff + RightC.X * SideOff;
+			ClubZ = Hole.Pin.Z + FwdC.Y * BackOff + RightC.Y * SideOff;
+		}
+
+		// Priority 1: Local Quixel Megaplant Library Nanite Foliage Assemblies (gitignored /Game/Megaplant_Library)
+		const TArray<USkeletalMesh*> LocalMegaplants = FindLocalMegaplantAssemblies(Name);
+		if (LocalMegaplants.Num() > 0)
+		{
+			// Share 1 Megaplant mesh across 2 autumn tint buckets (zero extra mesh/texture RAM, rich multi-tone canopy!)
+			const int32 Buckets = (Hole.bAutumn && Name != TEXT("spruce") && Name != TEXT("pine")) ? 2 : 1;
+			TArray<UInstancedSkinnedMeshComponent*> SkNear, SkFar;
+			USkeletalMesh* SM = LocalMegaplants[0];
+			const FBox SkBox = SM->GetImportedBounds().GetBox();
+			for (int32 V = 0; V < Buckets; V++)
+			{
+				UInstancedSkinnedMeshComponent* WNear = AddSkinnedPlants(SM, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
+				WNear->SetCastShadow(!bLow);
+				ApplyMegaplantSeasonTint(WNear, SM, Name, V, Hole.bAutumn);
+				SkNear.Add(WNear);
+
+				UInstancedSkinnedMeshComponent* WFar = AddSkinnedPlants(SM, bLow ? 180.f : 0.f, bLow ? 240.f : 1100.f);
+				WFar->SetCastShadow(false);
+				ApplyMegaplantSeasonTint(WFar, SM, Name, V, Hole.bAutumn);
+				SkFar.Add(WFar);
+			}
+			TArray<TArray<FTransform>> WhereNear, WhereFar;
+			WhereNear.SetNum(Buckets);
+			WhereFar.SetNum(Buckets);
+			for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
+			{
+				const float* T = Hole.Plants.GetData() + K;
+				if ((int32)T[0] != Kind) continue;
+				if (bLow && (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 13.5f * 13.5f || FMath::Square(T[1] - Hole.Pin.X) + FMath::Square(T[3] - Hole.Pin.Z) < 13.f * 13.f)) continue;
+				if (bClearClubhouse && !bLow && FMath::Square(T[1] - ClubX) + FMath::Square(T[3] - ClubZ) < 42.f * 42.f) continue;
+				const int32 V = (K / Hole.PlantFloats) % Buckets;
+				const double MeshH = FMath::Max(1.0, SkBox.Max.Z - SkBox.Min.Z);
+				const double Scale = T[4] * 100.0 / MeshH;
+				const double GroundZOffCm = -SkBox.Min.Z * Scale;
+				const FRotator Turn(FMath::RadiansToDegrees(T[7]), -FMath::RadiansToDegrees(T[6]), 0.0);
+				FVector At = Hq::ToUnreal(T[1], T[2] - 0.015 * T[4], T[3]);
+				At.Z += GroundZOffCm;
+				const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
+				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(Scale * T[5], Scale * T[5], Scale)));
+			}
+			for (int32 V = 0; V < Buckets; V++)
+			{
+				if (WhereNear[V].Num() > 0)
+				{
+					TArray<int32> Anims; Anims.Init(0, WhereNear[V].Num());
+					SkNear[V]->AddInstances(WhereNear[V], Anims, false, false);
+					SkNear[V]->MarkRenderStateDirty();
+				}
+				if (WhereFar[V].Num() > 0)
+				{
+					TArray<int32> Anims; Anims.Init(0, WhereFar[V].Num());
+					SkFar[V]->AddInstances(WhereFar[V], Anims, false, false);
+					SkFar[V]->MarkRenderStateDirty();
+				}
+			}
+			continue;
+		}
+
 		TArray<UStaticMesh*> Meshes;
 		TArray<UHierarchicalInstancedStaticMeshComponent*> WoodsNear;
 		TArray<UHierarchicalInstancedStaticMeshComponent*> WoodsFar;
@@ -1387,23 +1621,13 @@ void AHqWorld::BuildPlants()
 		TArray<TArray<float>> TintsNear, TintsFar;
 		WhereNear.SetNum(Meshes.Num()); TintsNear.SetNum(Meshes.Num());
 		WhereFar.SetNum(Meshes.Num());  TintsFar.SetNum(Meshes.Num());
-		const bool bClearClubhouse = Hole.Arch.HasFeature(TEXT("clubhouse-lodge"));
-		float ClubX = 0.f, ClubZ = 0.f;
-		if (bClearClubhouse)
-		{
-			const FVector2D FwdC = (FVector2D(Hole.Pin.X, Hole.Pin.Z) - FVector2D(Hole.Tee.X, Hole.Tee.Z)).GetSafeNormal();
-			const FVector2D RightC(-FwdC.Y, FwdC.X);
-			float BackOff = 38.f, SideOff = -36.f;
-			if (Hole.Arch.ClubhouseSide == TEXT("right")) { BackOff = 38.f; SideOff = 38.f; }
-			else if (Hole.Arch.ClubhouseSide == TEXT("behind-green")) { BackOff = 50.f; SideOff = 10.f; }
-			ClubX = Hole.Pin.X + FwdC.X * BackOff + RightC.X * SideOff;
-			ClubZ = Hole.Pin.Z + FwdC.Y * BackOff + RightC.Y * SideOff;
-		}
+
 		for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
 		{
 			const float* T = Hole.Plants.GetData() + K;
 			if ((int32)T[0] != Kind) continue;
-			if (bClearClubhouse && !bLow && FMath::Square(T[1] - ClubX) + FMath::Square(T[3] - ClubZ) < 42.f * 42.f) continue;
+			if (bLow && (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 13.5f * 13.5f || FMath::Square(T[1] - Hole.Pin.X) + FMath::Square(T[3] - Hole.Pin.Z) < 13.f * 13.f)) continue;
+				if (bClearClubhouse && !bLow && FMath::Square(T[1] - ClubX) + FMath::Square(T[3] - ClubZ) < 42.f * 42.f) continue;
 			int32 V = (K / Hole.PlantFloats) % Meshes.Num();
 			if (!bLow)
 			{
@@ -2637,7 +2861,7 @@ void AHqWorld::BuildCourseProps()
 					const float Z = Hole.Tee.Z + S * TrySide - C * FwdM;
 					float Fw, Gr, Bk, Te, Wa;
 					if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-					if (Fw >= 2.2f && Fw <= 24.f && Wa > 1.16f && Bk > 1.18f && Gr > 1.24f)
+					if (Fw >= 5.2f && Fw <= 26.f && Wa > 1.22f && Bk > 1.22f && Gr > 1.30f && Te > 1.12f)
 					{
 						BestSide = FMath::Lerp(PrevSideM, TrySide, 0.22f);
 						bFound = true;
@@ -2669,8 +2893,8 @@ void AHqWorld::BuildCourseProps()
 			TArray<FVector2D> PUv;
 			TArray<int32> PT;
 			float AccLen = 0.f;
-			constexpr float HalfW = 1.00f;
-			constexpr float EdgeW = 1.32f;
+			constexpr float HalfW = 1.22f;
+			constexpr float EdgeW = 1.54f;
 			for (int32 I = 0; I < PathPts.Num(); I++)
 			{
 				if (I > 0) AccLen += FVector2D::Distance(PathPts[I - 1], PathPts[I]);
@@ -2690,7 +2914,7 @@ void AHqWorld::BuildCourseProps()
 					PN.Add(FVector::UpVector);
 					PUv.Add(FVector2D(Us[J], AccLen * 0.25f));
 				}
-				if (I > 0)
+				if (I > 0 && FVector2D::Distance(PathPts[I - 1], PathPts[I]) < 14.0f)
 				{
 					const int32 B0 = (I - 1) * 4;
 					const int32 B1 = I * 4;
@@ -3095,6 +3319,288 @@ void AHqWorld::BuildCourseProps()
 				for (int32 I = 0; I < Ids.Num(); I++) MtnISMCs[M]->SetCustomData(Ids[I], MakeArrayView(MtnTints[M].GetData() + I * 4, 4), false);
 				MtnISMCs[M]->MarkRenderStateDirty();
 			}
+		}
+	}
+
+	// =========================================================================
+	// 17. DRY-STONE WALLS (stone-wall-tee, terraced-tees, estate-stone-wall, green-terrace-wall)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0)
+	{
+		const bool bTeeWall = Hole.Arch.HasFeature(TEXT("stone-wall-tee")) || Hole.Arch.HasFeature(TEXT("terraced-tees"));
+		const bool bEstateWall = Hole.Arch.HasFeature(TEXT("estate-stone-wall"));
+		const bool bGreenWall = Hole.Arch.HasFeature(TEXT("green-terrace-wall"));
+		if (bTeeWall || bEstateWall || bGreenWall)
+		{
+			FRandomStream WallDice(Hole.Number * 7331 + 37);
+			auto EmitStoneWall = [&](const TArray<FVector2D>& Pts, float BaseH, float ThickM, bool bEndPillars)
+			{
+				for (int32 I = 0; I + 1 < Pts.Num(); I++)
+				{
+					const FVector2D A = Pts[I];
+					const FVector2D B = Pts[I + 1];
+					const float SegLen = FVector2D::Distance(A, B);
+					if (SegLen < 0.8f) continue;
+					const FVector2D Dir = (B - A) / SegLen;
+					const float Yaw = -FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + 90.f;
+					const float YA = Hole.HeightAt(A.X, A.Y);
+					const float YB = Hole.HeightAt(B.X, B.Y);
+					const float SlopePitch = FMath::RadiansToDegrees(FMath::Atan2(YB - YA, SegLen));
+					// Organic hand-laid Swedish stenmur: rounded fieldstone courses that follow terrain slope smoothly
+					const int32 Stones = FMath::Max(3, FMath::RoundToInt(SegLen / 0.68f));
+					for (int32 Course = 0; Course < 2; Course++)
+					{
+						for (int32 K = 0; K < Stones; K++)
+						{
+							const float Tm = (K + 0.5f + (Course == 1 ? 0.25f : 0.0f)) / (float)Stones;
+							if (Tm > 1.0f) continue;
+							const FVector2D P = FMath::Lerp(A, B, Tm);
+							const float GY = Hole.HeightAt(P.X, P.Y);
+							const float ZOff = (Course == 0 ? 0.20f : 0.54f) * BaseH;
+							const float SX = ThickM * WallDice.FRandRange(0.95f, 1.25f);
+							const float SY = (SegLen / (float)Stones) * WallDice.FRandRange(1.15f, 1.45f);
+							const float SZ = BaseH * (Course == 0 ? 0.58f : 0.44f) * WallDice.FRandRange(0.88f, 1.12f);
+							const FRotator Rot(WallDice.FRandRange(-5.f, 5.f), Yaw + WallDice.FRandRange(-12.f, 12.f), SlopePitch + WallDice.FRandRange(-4.f, 4.f));
+							HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_Rock"), Hq::ToUnreal(P.X, GY + ZOff - 0.10f, P.Y), FVector(SX, SY, SZ), Rot));
+						}
+					}
+				}
+				if (bEndPillars && Pts.Num() >= 2)
+				{
+					for (const int32 EndIdx : { 0, Pts.Num() - 1 })
+					{
+						const FVector2D P = Pts[EndIdx];
+						const float GY = Hole.HeightAt(P.X, P.Y);
+						HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(P.X, GY + BaseH * 0.65f, P.Y), FVector(ThickM * 1.65f, ThickM * 1.65f, BaseH * 1.45f)));
+						HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(P.X, GY + BaseH * 1.38f, P.Y), FVector(ThickM * 1.95f, ThickM * 1.95f, 0.16f)));
+					}
+				}
+			};
+
+			// 17a) Curved stone retaining wall framing elevated tee box (left & rear flank, never blocking tee shot!)
+			if (bTeeWall)
+			{
+				TArray<FVector2D> TeeArc;
+				const float WallSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+				for (int32 I = 0; I <= 7; I++)
+				{
+					const float FwdOff = -6.5f + I * 2.4f;
+					const float SideOff = WallSide * (6.8f + 1.8f * FMath::Sin(I * 0.45f));
+					TeeArc.Add(FVector2D(Hole.Tee.X + C * SideOff + S * FwdOff, Hole.Tee.Z + S * SideOff - C * FwdOff));
+				}
+				EmitStoneWall(TeeArc, 1.05f, 0.68f, true);
+			}
+
+			// 17b) Meandering Nordic estate dry-stone wall running along rough ridge (visible from tee!)
+			if (bEstateWall)
+			{
+				const float SideSign = (Hole.Number % 2 == 1) ? 1.f : -1.f;
+				TArray<FVector2D> EstatePts;
+				const float HoleDist = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+				const float StartF = 24.f;
+				const float EndF = FMath::Min(HoleDist * 0.58f, 135.f);
+				for (float FwdM = StartF; FwdM <= EndF; FwdM += 6.5f)
+				{
+					const float BaseSide = SideSign * (17.5f + 4.5f * FMath::Sin(FwdM * 0.045f + Hole.Number));
+					for (float Off = 0.f; Off <= 18.f; Off += 2.5f)
+					{
+						const float TrySide = BaseSide + SideSign * Off;
+						const float X = Hole.Tee.X + C * TrySide + S * FwdM;
+						const float Z = Hole.Tee.Z + S * TrySide - C * FwdM;
+						float Fw, Gr, Bk, Te, Wa;
+						if (SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa) && Fw >= 4.5f && Wa > 1.25f && Bk > 1.20f && Gr > 1.30f)
+						{
+							EstatePts.Add(FVector2D(X, Z));
+							break;
+						}
+					}
+				}
+				if (EstatePts.Num() >= 3) EmitStoneWall(EstatePts, 1.10f, 0.72f, true);
+			}
+
+			// 17c) Curved stone retaining terrace cradling the elevated/lakeside green (back/side arc)
+			if (bGreenWall)
+			{
+				TArray<FVector2D> GrnArc;
+				const float GrnR = 14.5f;
+				for (int32 I = 0; I <= 8; I++)
+				{
+					const float Ang = FMath::Lerp(-0.75f, 0.75f, I / 8.f); // behind & flanking green facing tee
+					const float LocalSide = FMath::Sin(Ang) * GrnR;
+					const float LocalFwd = FMath::Cos(Ang) * GrnR;
+					const float X = Hole.Pin.X + C * LocalSide + S * LocalFwd;
+					const float Z = Hole.Pin.Z + S * LocalSide - C * LocalFwd;
+					float Fw, Gr, Bk, Te, Wa;
+					if (SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa) && Gr > 1.05f && Wa > 1.02f)
+					{
+						GrnArc.Add(FVector2D(X, Z));
+					}
+				}
+				if (GrnArc.Num() >= 3) EmitStoneWall(GrnArc, 1.15f, 0.75f, false);
+			}
+		}
+	}
+
+	// =========================================================================
+	// 18. FLAGSTONE STEPPING-STONE WALKWAY (flagstone-walkway: tee -> bench/sign -> cart path)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("flagstone-walkway")))
+	{
+		FRandomStream FlagDice(Hole.Number * 5471 + 19);
+		const float PathSide = (Hole.Number % 2 == 1) ? -1.f : 1.f;
+		// Stepping stones curving from tee flank toward cart path & forward apron
+		for (int32 I = 0; I < 16; I++)
+		{
+			const float T = I / 15.f;
+			const float SideOff = PathSide * FMath::Lerp(4.2f, 13.8f, T) + FMath::Sin(T * 5.2f) * 0.7f;
+			const float FwdOff = FMath::Lerp(-2.5f, 16.5f, T);
+			const float X = Hole.Tee.X + C * SideOff + S * FwdOff;
+			const float Z = Hole.Tee.Z + S * SideOff - C * FwdOff;
+			const float Y = Hole.HeightAt(X, Z);
+			const float SX = FlagDice.FRandRange(0.72f, 1.08f);
+			const float SY = FlagDice.FRandRange(0.58f, 0.92f);
+			const FRotator Rot(0.f, FlagDice.FRandRange(0.f, 180.f), 0.f);
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_GravelPath"), Hq::ToUnreal(X, Y + 0.03f, Z), FVector(SX, SY, 0.09f), Rot));
+		}
+	}
+
+	// =========================================================================
+	// 19. WATERSIDE TIMBER BOARDWALK (timber-boardwalk: Nordic boardwalk hugging pond edge)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("timber-boardwalk")))
+	{
+		TArray<FVector2D> ShorePts;
+		const float HoleDist = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+		for (float FwdM = 18.f; FwdM <= FMath::Min(HoleDist, 180.f); FwdM += 4.2f)
+		{
+			for (float Side = -42.f; Side <= 42.f; Side += 2.2f)
+			{
+				const float X = Hole.Tee.X + C * Side + S * FwdM;
+				const float Z = Hole.Tee.Z + S * Side - C * FwdM;
+				float Fw, Gr, Bk, Te, Wa;
+				if (SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa) && Wa >= 1.02f && Wa <= 1.14f && Fw >= 3.0f)
+				{
+					ShorePts.Add(FVector2D(X, Z));
+					break;
+				}
+			}
+			if (ShorePts.Num() >= 10) break;
+		}
+		for (int32 I = 0; I + 1 < ShorePts.Num(); I++)
+		{
+			const FVector2D A = ShorePts[I];
+			const FVector2D B = ShorePts[I + 1];
+			const float Len = FVector2D::Distance(A, B);
+			if (Len < 1.f || Len > 10.f) continue;
+			const FVector2D Mid = 0.5f * (A + B);
+			const FVector2D Dir = (B - A) / Len;
+			const float Yaw = -FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + 90.f;
+			const float GY = Hole.HeightAt(Mid.X, Mid.Y);
+			const float DeckY = GY + 0.38f;
+			// Timber deck plank section + 2 pilings + outer safety bollard
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Timber"), Hq::ToUnreal(Mid.X, DeckY, Mid.Y), FVector(1.55f, Len * 1.04f, 0.12f), FRotator(0.f, Yaw, 0.f)));
+			HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Hq::ToUnreal(A.X, GY + 0.18f, A.Y), FVector(0.14f, 0.14f, 0.95f)));
+			if (I % 2 == 0)
+			{
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Hq::ToUnreal(A.X, DeckY + 0.45f, A.Y), FVector(0.10f, 0.10f, 0.92f)));
+			}
+		}
+	}
+
+	// =========================================================================
+	// 20. HERO SENTINEL SPECIMEN TREE (hero-sentinel-tree: iconic Oak/Ginkgo + circular stone ring)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("hero-sentinel-tree")))
+	{
+		const float HoleDist = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+		const float TargetF = FMath::Clamp(HoleDist * 0.36f, 48.f, 135.f);
+		const float SideSign = (Hole.Number % 2 == 0) ? -1.f : 1.f;
+		float BestX = 0.f, BestZ = 0.f;
+		bool bFoundSpot = false;
+		for (float SideMag = 17.f; SideMag <= 34.f; SideMag += 2.5f)
+		{
+			const float X = Hole.Tee.X + C * (SideSign * SideMag) + S * TargetF;
+			const float Z = Hole.Tee.Z + S * (SideSign * SideMag) - C * TargetF;
+			float Fw, Gr, Bk, Te, Wa;
+			if (SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa) && Fw >= 4.0f && Wa > 1.25f && Bk > 1.25f && Gr > 1.35f)
+			{
+				BestX = X; BestZ = Z; bFoundSpot = true; break;
+			}
+		}
+		if (bFoundSpot)
+		{
+			const float GY = Hole.HeightAt(BestX, BestZ);
+			// Low circular dry-stone tree ring (12 granite blocks around trunk base)
+			for (int32 K = 0; K < 12; K++)
+			{
+				const float Ang = K * UE_TWO_PI / 12.f;
+				const float RX = BestX + FMath::Cos(Ang) * 2.4f;
+				const float RZ = BestZ + FMath::Sin(Ang) * 2.4f;
+				const float RY = Hole.HeightAt(RX, RZ);
+				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(RX, RY + 0.24f, RZ), FVector(0.55f, 1.15f, 0.56f), FRotator(0.f, -FMath::RadiansToDegrees(Ang), 0.f)));
+			}
+			// Place grand 16 m specimen Megaplant Oak (already DDC-cached!) with golden autumn glow
+			const TArray<USkeletalMesh*> HeroMeshes = FindLocalMegaplantAssemblies(TEXT("oak"));
+			if (HeroMeshes.Num() > 0)
+			{
+				USkeletalMesh* HM = HeroMeshes[0];
+				const FBox Box = HM->GetImportedBounds().GetBox();
+				const double Scale = 16.5 * 100.0 / FMath::Max(1.0, Box.Max.Z - Box.Min.Z);
+				FVector At = Hq::ToUnreal(BestX, GY - 0.22f, BestZ);
+				At.Z += -Box.Min.Z * Scale;
+				UInstancedSkinnedMeshComponent* HC = AddSkinnedPlants(HM, 0.f, 0.f);
+				HC->SetCastShadow(true);
+				ApplyMegaplantSeasonTint(HC, HM, TEXT("ginkgo"), 0, Hole.bAutumn);
+				TArray<FTransform> Xf = { FTransform(FRotator(0.f, Hole.Number * 47.f, 0.f), At, FVector(Scale * 1.15, Scale * 1.15, Scale)) };
+				TArray<int32> An = { 0 };
+				HC->AddInstances(Xf, An, false, false);
+				HC->MarkRenderStateDirty();
+			}
+		}
+	}
+
+	// =========================================================================
+	// 21. RAVINE ARCHED TIMBER & STONE BRIDGE (creek-bridge + rocky-creek-ravine)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("creek-bridge")) && Hole.Arch.HasFeature(TEXT("rocky-creek-ravine")))
+	{
+		const float HoleDist = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+		const float BridgeF = FMath::Clamp(HoleDist * 0.28f, 38.f, 95.f);
+		const float BridgeSide = (Hole.Number % 2 == 1) ? -14.5f : 14.5f;
+		const float BX = Hole.Tee.X + C * BridgeSide + S * BridgeF;
+		const float BZ = Hole.Tee.Z + S * BridgeSide - C * BridgeF;
+		const float BY = Hole.HeightAt(BX, BZ);
+		const float Yaw = -FMath::RadiansToDegrees(Hole.TeeHeading);
+		// Twin stone bridge abutments + arched timber deck + dark timber handrails
+		for (const float End : { -4.2f, 4.2f })
+		{
+			const float AX = BX + S * End;
+			const float AZ = BZ - C * End;
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(AX, Hole.HeightAt(AX, AZ) + 0.55f, AZ), FVector(2.8f, 1.4f, 1.45f), FRotator(0.f, Yaw, 0.f)));
+		}
+		for (int32 Seg = -3; Seg <= 3; Seg++)
+		{
+			const float FOff = Seg * 1.18f;
+			const float ArchY = 0.65f + 0.42f * FMath::Cos(Seg * 0.42f);
+			const float SX = BX + S * FOff;
+			const float SZ = BZ - C * FOff;
+			const float Pitch = -Seg * 3.8f;
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Timber"), Hq::ToUnreal(SX, BY + ArchY, SZ), FVector(2.35f, 1.24f, 0.14f), FRotator(Pitch, Yaw, 0.f)));
+			if (Seg % 2 == 0)
+			{
+				for (const float RailS : { -1.08f, 1.08f })
+				{
+					const float RX = SX + C * RailS;
+					const float RZ = SZ + S * RailS;
+					HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_DarkTimber"), Hq::ToUnreal(RX, BY + ArchY + 0.52f, RZ), FVector(0.11f, 0.11f, 1.05f), FRotator(0.f, Yaw, 0.f)));
+				}
+			}
+		}
+		for (const float RailS : { -1.08f, 1.08f })
+		{
+			const float RX = BX + C * RailS;
+			const float RZ = BZ + S * RailS;
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Timber"), Hq::ToUnreal(RX, BY + 1.48f, RZ), FVector(0.10f, 8.2f, 0.12f), FRotator(0.f, Yaw, 0.f)));
 		}
 	}
 

@@ -10,6 +10,8 @@ class IWebSocket;
 class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UHierarchicalInstancedStaticMeshComponent;
+class UInstancedSkinnedMeshComponent;
+class USkeletalMesh;
 class UMaterialInstanceDynamic;
 class UPostProcessComponent;
 class UProceduralMeshComponent;
@@ -151,6 +153,7 @@ private:
 
 	UStaticMeshComponent* AddShape(const TCHAR* Mesh, const TCHAR* Material, const FVector& At, const FVector& Scale, const FRotator& Rot = FRotator::ZeroRotator);
 	UHierarchicalInstancedStaticMeshComponent* AddPlants(UStaticMesh* Mesh, float CullStartM, float CullEndM);
+	UInstancedSkinnedMeshComponent* AddSkinnedPlants(USkeletalMesh* Mesh, float CullStartM, float CullEndM);
 	UTexture2D* SurfaceTexture(const TArray<uint8>& Rgba, int32 Res);
 
 	UPROPERTY() TObjectPtr<ACameraActor> Camera;
