@@ -22,6 +22,7 @@ import { Hero } from "./journey/hero";
 import { JourneyHud } from "./journey/hud";
 import { AHEAD, deedZ, groundY, JourneyWorld, roadX, roadY, stopZ } from "./journey/land";
 import { RoadLife } from "./journey/life";
+import { weather as wear } from "./journey/nature";
 import { BOSS_HEARTS, CHATTER, freshJourney, GATHERINGS, LANDS, loadJourney, saveJourney, STOPS, type Gathering, type Journey, type Stop } from "./journey/story";
 
 type Phase = "ready" | "flight" | "sparks" | "blast" | "travel" | "finale" | "away";
@@ -41,35 +42,21 @@ type Flyer = { obj: THREE.Object3D; vel: THREE.Vector3; ang: THREE.Vector3; age:
 type Deed = { stop: Stop; group: THREE.Group; pieces: THREE.Object3D[]; at: THREE.Vector3; hinge: THREE.Object3D | null; friend: Pal | null; fallen: number };
 type Pal = { group: THREE.Group; head: THREE.Object3D; phase: number; place: number; x: number; z: number };
 
-/** One piece of a wall: flowerpots in the garden, logs in the wood, snowballs, crates, and pillows in the castle. */
+/** One piece of a wall: blocks of stone, logs in the wood, ice in the snow, crates in the mine. */
 function brick(k: Kit, g: THREE.Group, land: string, nr: number): void {
-  if (land === "garden") {
-    const clay = k.mat([0xc8653a, 0xd87a4a, 0x3f7fc8, 0xe0a03a][nr % 4], 0.75);
-    k.tube(g, 0.62, 0.44, 0.8, clay, [0, -0.02, 0], [0, 0, 0], 20);
-    k.tube(g, 0.7, 0.68, 0.2, clay, [0, 0.32, 0], [0, 0, 0], 20);
-    k.ball(g, 0.5, k.mat(0x4fa83e, 0.9), [0, 0.42, 0], [1, 0.45, 1]);
-    for (let i = 0; i < 3; i++) k.ball(g, 0.15, k.mat([0xff5a8a, 0xffd23f, 0xffffff][(nr + i) % 3], 0.7), [Math.cos(i * 2.1) * 0.28, 0.66, Math.sin(i * 2.1) * 0.28]);
-  } else if (land === "mushrooms") {
-    k.tube(g, 0.47, 0.47, 1.86, k.mat(0x7a5236, 0.95), [0, 0, 0], [0, 0, Math.PI / 2], 16);
-    for (const s of [-1, 1]) {
-      k.tube(g, 0.4, 0.4, 0.03, k.mat(0xe8c48a, 0.9), [s * 0.94, 0, 0], [0, 0, Math.PI / 2], 16);
-      k.tube(g, 0.2, 0.2, 0.05, k.mat(0xb88a54, 0.9), [s * 0.94, 0, 0], [0, 0, Math.PI / 2], 14);
-    }
-    if (nr % 3 === 0) k.add(g, new THREE.SphereGeometry(0.3, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), k.mat(0xff7a5a, 0.5, 0, 0.3), [0.2, 0.5, 0.2]);
+  const askew = Math.sin(nr * 7.7) * 0.05;
+  if (land === "mushrooms") {
+    k.tube(g, 0.47, 0.47, 1.86, k.mat(0x5a4230, 0.95), [0, 0, 0], [askew, 0, Math.PI / 2], 16);
+    for (const s of [-1, 1]) k.tube(g, 0.4, 0.4, 0.03, k.mat(0xb08a5a, 0.9), [s * 0.94, 0, 0], [0, 0, Math.PI / 2], 16);
   } else if (land === "snow") {
-    k.ball(g, 0.86, k.mat(0xffffff, 0.95), [0, 0, 0], [1.04, 0.72, 0.95]);
-    if (nr % 4 === 1) {
-      for (const s of [-1, 1]) k.ball(g, 0.09, k.mat(0x2a2a36, 0.4), [s * 0.24, 0.16, 0.74]);
-      k.add(g, new THREE.ConeGeometry(0.09, 0.4, 8), k.mat(0xff8a2a, 0.6), [0, 0, 0.98], 1, [Math.PI / 2, 0, 0]);
-    }
+    k.box(g, 1.84, 0.88, 1.3, k.mat([0x9cc4d8, 0xb4d4e2, 0x86b2ca][nr % 3], 0.2, 0, 0.06), [0, 0, 0], [0, askew, 0]);
+    k.box(g, 1.7, 0.12, 1.2, k.mat(0xeef4f8, 0.95), [0, 0.44, 0], [0, askew, 0]);
   } else if (land === "mine") {
-    k.box(g, 1.7, 0.88, 1.25, k.mat([0xc08448, 0xa8703c, 0xb87a50][nr % 3], 0.85), [0, 0, 0]);
-    for (const y of [-0.36, 0.36]) k.box(g, 1.78, 0.14, 1.33, k.mat(0x6a4630, 0.9), [0, y, 0]);
-    for (const s of [-1, 1]) k.box(g, 0.16, 0.9, 1.33, k.mat(0x6a4630, 0.9), [s * 0.8, 0, 0]);
-    if (nr % 3 === 0) k.ball(g, 0.2, k.mat(0xffd23f, 0.4, 0, 0.6), [0, 0, 0.6], [1, 1.2, 0.4]);
+    k.box(g, 1.7, 0.88, 1.25, k.mat([0x8a6a44, 0x78583a, 0x82603e][nr % 3], 0.9), [0, 0, 0]);
+    for (const y of [-0.36, 0.36]) k.box(g, 1.78, 0.14, 1.33, k.mat(0x4e3a28, 0.9), [0, y, 0]);
+    for (const s of [-1, 1]) k.box(g, 0.16, 0.9, 1.33, k.mat(0x33363a, 0.5, 0.6), [s * 0.8, 0, 0]);
   } else {
-    k.ball(g, 0.95, k.mat([0xff8ab4, 0x7fb4ff, 0xffd65a, 0x8fe0b0, 0xc49aff][nr % 5], 0.95), [0, 0, 0], [1.12, 0.52, 0.8]);
-    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.ball(g, 0.14, k.mat(0xffffff, 0.9), [a * 0.95, 0, b * 0.55]);
+    k.box(g, 1.86, 0.9, 1.3, k.mat(land === "castle" ? [0x6c6e74, 0x7a7c80, 0x62646c][nr % 3] : [0x9a9284, 0x8a8478, 0xa59c8a][nr % 3], 0.95), [0, 0, 0], [askew * 0.5, askew, 0]);
   }
 }
 
@@ -107,6 +94,8 @@ export class GardenAdventureMode implements GameMode {
   private readonly moulds = new Map<string, THREE.Group>();
   private readonly toBuild: (() => boolean)[] = [];
   private readonly kit = new Kit();
+  private curtain = 1;
+  private waited = 0;
   private readonly sleepers: Sleeper[] = [];
   private readonly flyers: Flyer[] = [];
   private readonly deeds = new Map<number, Deed>();
@@ -292,13 +281,14 @@ export class GardenAdventureMode implements GameMode {
     this.deeds.set(stop.n, deed);
     this.scene.add(group);
     const k = this.kit;
-    const wood = k.mat(0xb07a4c, 0.8);
-    const dark = k.mat(0x6a4630, 0.9);
+    const wood = k.mat(0x80603f, 0.9);
+    const dark = k.mat(0x4e3a28, 0.92);
     // (local: +z is towards the player)
     const piece = (make: (g: THREE.Group) => void, x: number, y: number, pz: number): THREE.Group => {
       const g = new THREE.Group();
       make(g);
       weld(g);
+      wear(g, 0.3);
       castShadows(g);
       g.position.set(x, y, pz);
       group.add(g);
@@ -364,7 +354,7 @@ export class GardenAdventureMode implements GameMode {
         }, 0, 5.5, 0);
         piece((g) => {
           for (const x of [-1.5, 1.5]) for (const q of [-1.5, 1.5]) k.tube(g, 0.09, 0.09, 2.9, wood, [x, -1.4, q], [0, 0, 0], 8);
-          k.add(g, new THREE.ConeGeometry(3, 1.7, 4), k.mat(0xd8553f, 0.8), [0, 0.8, 0], 1, [0, Math.PI / 4, 0]);
+          k.add(g, new THREE.ConeGeometry(3, 1.7, 4), k.mat(0x4c4a48, 0.9), [0, 0.8, 0], 1, [0, Math.PI / 4, 0]);
         }, 0, 8.6, 0);
         this.sleeper(stop, 0, at.x, at.z, at.y + 5.65, 0.85);
         for (let i = 1; i < 5; i++) this.sleeper(stop, i, at.x + (i % 2 ? 1 : -1) * (2.8 + (i >> 1)), at.z + 1.2 - (i >> 1) * 1.8);
@@ -388,10 +378,9 @@ export class GardenAdventureMode implements GameMode {
       case "water": {
         for (let i = 0; i < 4; i++) piece((g) => k.tube(g, 0.2, 0.26, 5, dark, [0, 0, 0], [0, 0, 0], 10), Math.cos(i * 1.571 + 0.785) * 1.7, 2.5, Math.sin(i * 1.571 + 0.785) * 1.7);
         piece((g) => {
-          k.tube(g, 2.3, 2.3, 3.2, k.mat(0x3fa8d8, 0.6), [0, 0, 0], [0, 0, 0], 26);
-          for (const y of [-1.1, 0, 1.1]) k.add(g, new THREE.TorusGeometry(2.33, 0.11, 8, 30), k.mat(0xeaf4fa, 0.4), [0, y, 0], 1, [Math.PI / 2, 0, 0]);
-          k.add(g, new THREE.ConeGeometry(2.7, 1.5, 26), k.mat(0xffffff, 0.7), [0, 2.35, 0]);
-          k.ball(g, 0.75, k.mat(0xbfeeff, 0.1), [0, -0.1, 2.0], [0.8, 1.15, 0.45]);
+          k.tube(g, 2.3, 2.3, 3.2, wood, [0, 0, 0], [0, 0, 0], 26);
+          for (const y of [-1.1, 0, 1.1]) k.add(g, new THREE.TorusGeometry(2.33, 0.11, 8, 30), k.mat(0x33363a, 0.5, 0.6), [0, y, 0], 1, [Math.PI / 2, 0, 0]);
+          k.add(g, new THREE.ConeGeometry(2.7, 1.5, 26), k.mat(0x4c4a48, 0.9), [0, 2.35, 0]);
         }, 0, 6.5, 0);
         crowd(6, 6.4);
         break;
@@ -402,6 +391,7 @@ export class GardenAdventureMode implements GameMode {
         for (let i = 0; i < 9; i++) k.box(deck, 5.4, 0.26, 1.06, i % 2 ? wood : dark, [0, 0, 0.6 + i * 1.14]);
         for (const s of [-1, 1]) k.box(deck, 0.22, 0.9, 10.2, wood, [s * 2.7, 0.35, 5.1]);
         weld(deck);
+        wear(deck, 0.3);
         castShadows(deck);
         deck.position.set(0, 0.06, -5.2);
         deck.rotation.x = -1.42;
@@ -703,7 +693,7 @@ export class GardenAdventureMode implements GameMode {
     } else if (kind === "wall" || kind === "tower") {
       this.scatter(d, at, kind === "wall" ? 1.15 : 1);
       this.audio.collapse();
-      word = kind === "tower" ? L("Timmer!", "Timber!") : LANDS[land].id === "castle" ? L("Kuddkrig!", "Pillow fight!") : L("Vägen är öppen!", "The way is open!");
+      word = kind === "tower" ? L("Timmer!", "Timber!") : L("Vägen är öppen!", "The way is open!");
     } else if (kind === "cake") {
       this.scatter(d, at, 1.4);
       for (let i = 0; i < 9; i++) this.fireworks.rocket(d.at.x + (i - 4) * 5, d.at.z - 20 - (i % 3) * 9, 20 + (i % 4) * 6);
@@ -919,6 +909,12 @@ export class GardenAdventureMode implements GameMode {
   update(dt: number): void {
     const step = Math.min(dt, 0.05);
     this.clock += step;
+    // it opens like a curtain, once the woods stand there (and at the latest after a few seconds)
+    if (this.curtain > 0) {
+      this.waited += step;
+      if (this.world.ready || this.waited > 7) this.curtain = Math.max(0, this.curtain - step * 1.6);
+      this.hud.veil(this.curtain);
+    }
     if (this.phase === "travel" || (this.phase === "blast" && this.timer < 0.7)) this.buildSome();
     // (nobody has hit anything for a while: a friendly word, now and then)
     this.idle = this.phase === "ready" ? this.idle + step : 0;
@@ -980,7 +976,7 @@ export class GardenAdventureMode implements GameMode {
     this.updateDeeds(step);
     this.updateBoss(step);
     this.updatePals(step);
-    this.life.update(step, this.phase === "finale");
+    this.life.update(step);
     this.updateCamera(step);
     this.world.update(step, this.hero.group.position);
     this.blast.update(step);
@@ -1168,7 +1164,7 @@ export class GardenAdventureMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
-    this.world.beforeRender();
+    this.world.beforeRender(renderer, this.camera);
     renderer.render(this.scene, this.camera);
   }
 

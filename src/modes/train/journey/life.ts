@@ -6,87 +6,58 @@ import { makeCanvasTexture } from "../../../render/sky";
 import { groundY, LEG, roadX, roadY, stopZ } from "./land";
 import { LANDS, STOPS, type LandId } from "./story";
 
-type Beast = "butterfly" | "crow" | "frog" | "penguin" | "crab" | "bat" | "sheep";
-const HOME: Record<LandId, Beast> = { garden: "butterfly", pumpkins: "crow", mill: "butterfly", mushrooms: "frog", snow: "penguin", beach: "crab", mine: "bat", castle: "sheep" };
-const FLIES: ReadonlySet<Beast> = new Set(["butterfly", "crow", "bat"]);
+type Beast = "butterfly" | "moth" | "crow" | "gull" | "bat";
+const HOME: Record<LandId, Beast> = { garden: "butterfly", pumpkins: "crow", mill: "butterfly", mushrooms: "moth", snow: "crow", beach: "gull", mine: "bat", castle: "crow" };
+const LIGHT: ReadonlySet<Beast> = new Set(["butterfly", "moth"]);
 
 /** Faces +z. What is named `left` and `right` flaps. */
 function model(kind: Beast): THREE.Group {
   const k = new Kit();
   const g = new THREE.Group();
-  const eyes = (y: number, z: number, x: number, r: number) => {
+  /** Wings cut out of thin air: outlines from the shoulder out (x) and along the body (z, + is forwards). */
+  const wings = (mats: readonly THREE.Material[], outlines: readonly (readonly (readonly [number, number])[])[], at: number, y: number) => {
     for (const s of [-1, 1]) {
-      k.ball(g, r, k.mat(0xffffff, 0.2), [s * x, y, z]);
-      k.ball(g, r * 0.55, k.mat(0x1a1420, 0.2), [s * x, y, z + r * 0.62]);
+      const w = new THREE.Group();
+      w.name = s < 0 ? "left" : "right";
+      outlines.forEach((line, i) => {
+        const shape = new THREE.ShapeGeometry(new THREE.Shape(line.map(([x, z]) => new THREE.Vector2(x * s, z))));
+        shape.rotateX(Math.PI / 2);
+        k.add(w, shape, mats[i % mats.length], [0, i * 0.004, 0]);
+      });
+      w.position.set(s * at, y, 0);
+      g.add(w);
     }
   };
-  const wing = (s: number, build: (w: THREE.Group) => void, x: number, y: number) => {
-    const w = new THREE.Group();
-    w.name = s < 0 ? "left" : "right";
-    build(w);
-    w.position.set(s * x, y, 0);
-    g.add(w);
+  const thin = (color: number, glow = 0) => {
+    const m = k.mat(color, 0.75, 0, glow);
+    m.side = THREE.DoubleSide;
+    return m;
   };
-  if (kind === "butterfly") {
-    k.ball(g, 0.09, k.mat(0x3a2a3a, 0.7), [0, 0, 0], [0.7, 0.7, 2.4]);
-    for (const s of [-1, 1]) wing(s, (w) => {
-      k.ball(w, 0.36, k.mat(0xff8ac8, 0.6, 0, 0.25), [s * 0.34, 0, 0.13], [1, 0.05, 0.85]);
-      k.ball(w, 0.25, k.mat(0xffd65a, 0.6, 0, 0.25), [s * 0.27, 0, -0.2], [1, 0.05, 0.9]);
-    }, 0.03, 0);
-  } else if (kind === "crow") {
-    const c = k.mat(0x3a3850, 0.6);
-    k.ball(g, 0.3, c, [0, 0, 0], [0.8, 0.8, 1.4]);
-    k.ball(g, 0.2, c, [0, 0.18, 0.4]);
-    k.add(g, new THREE.ConeGeometry(0.07, 0.28, 8), k.mat(0xf2a02c, 0.5), [0, 0.16, 0.68], 1, [Math.PI / 2, 0, 0]);
-    eyes(0.25, 0.52, 0.09, 0.055);
-    for (const s of [-1, 1]) wing(s, (w) => k.ball(w, 0.5, c, [s * 0.45, 0, -0.05], [1, 0.08, 0.5]), 0.16, 0.08);
-  } else if (kind === "bat") {
-    const c = k.mat(0x7a5a9a, 0.7);
-    k.ball(g, 0.24, c, [0, 0, 0]);
-    for (const s of [-1, 1]) k.add(g, new THREE.ConeGeometry(0.09, 0.26, 10), c, [s * 0.13, 0.26, 0], 1, [0, 0, -s * 0.25]);
-    eyes(0.05, 0.19, 0.09, 0.07);
-    for (const s of [-1, 1]) wing(s, (w) => {
-      for (let i = 0; i < 3; i++) k.ball(w, 0.24, c, [s * (0.22 + i * 0.22), 0, -i * 0.04], [0.9, 0.07, 1 - i * 0.22]);
-    }, 0.15, 0.03);
-  } else if (kind === "frog") {
-    const c = k.mat(0x6fc83a, 0.5);
-    k.ball(g, 0.34, c, [0, 0.28, 0], [1, 0.75, 1.1]);
-    k.ball(g, 0.28, k.mat(0xe4f0a0, 0.6), [0, 0.22, 0.12], [0.95, 0.65, 1]);
-    for (const s of [-1, 1]) {
-      k.ball(g, 0.17, c, [s * 0.32, 0.14, -0.14], [0.8, 0.9, 1.5]);
-      k.ball(g, 0.12, c, [s * 0.16, 0.54, 0.18]);
-      k.ball(g, 0.075, k.mat(0xffffff, 0.2), [s * 0.16, 0.56, 0.27]);
-      k.ball(g, 0.04, k.mat(0x1a1420, 0.2), [s * 0.16, 0.56, 0.33]);
-    }
-  } else if (kind === "penguin") {
-    k.ball(g, 0.36, k.mat(0x2f3f5a, 0.55), [0, 0.5, 0], [0.9, 1.3, 0.85]);
-    k.ball(g, 0.3, k.mat(0xffffff, 0.7), [0, 0.44, 0.11], [0.82, 1.2, 0.8]);
-    k.add(g, new THREE.ConeGeometry(0.08, 0.22, 8), k.mat(0xffa02c, 0.5), [0, 0.76, 0.36], 1, [Math.PI / 2, 0, 0]);
-    k.add(g, new THREE.TorusGeometry(0.27, 0.07, 8, 18), k.mat(0xe0433a, 0.9), [0, 0.63, 0.02], 1, [Math.PI / 2, 0, 0]);
-    eyes(0.84, 0.25, 0.1, 0.055);
-    for (const s of [-1, 1]) {
-      k.ball(g, 0.12, k.mat(0xffa02c, 0.6), [s * 0.14, 0.05, 0.12], [1, 0.4, 1.4]);
-      wing(s, (w) => k.ball(w, 0.24, k.mat(0x2f3f5a, 0.55), [s * 0.07, -0.18, 0], [0.32, 1, 0.6]), 0.29, 0.66);
-    }
-  } else if (kind === "crab") {
-    const c = k.mat(0xff6a4a, 0.4);
-    k.ball(g, 0.34, c, [0, 0.26, 0], [1.25, 0.6, 0.9]);
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 3; i++) k.tube(g, 0.04, 0.03, 0.3, c, [s * 0.45, 0.13, -0.18 + i * 0.17], [0, 0, s * 0.7], 6);
-      k.tube(g, 0.025, 0.025, 0.22, c, [s * 0.12, 0.5, 0.18], [0, 0, 0], 6);
-      wing(s, (w) => k.ball(w, 0.16, c, [s * 0.12, 0.1, 0.28], [0.8, 0.7, 1.2]), 0.36, 0.3);
-    }
-    eyes(0.62, 0.18, 0.12, 0.075);
+  if (kind === "butterfly" || kind === "moth") {
+    const pale = kind === "moth";
+    k.ball(g, 0.022, k.mat(0x1c1614, 0.8), [0, 0, 0], [0.8, 0.8, 3.4]);
+    wings([thin(pale ? 0x6ab8a4 : 0x2a1c14, pale ? 0.5 : 0), thin(pale ? 0xb8e8d8 : 0xd87a22, pale ? 0.8 : 0)], [
+      [[0, 0.05], [0.09, 0.13], [0.19, 0.14], [0.2, 0.06], [0.12, 0], [0.15, -0.09], [0.08, -0.14], [0, -0.03]],
+      [[0.01, 0.045], [0.09, 0.115], [0.17, 0.12], [0.175, 0.07], [0.1, 0.005], [0.125, -0.08], [0.075, -0.115], [0.01, -0.025]],
+    ], 0.01, 0.01);
+  } else if (kind === "crow" || kind === "gull") {
+    const [back, tip] = kind === "gull" ? [0xe6e8ea, 0x5a6068] : [0x15161b, 0x0c0d11];
+    const c = k.mat(back, 0.55);
+    k.ball(g, 0.13, c, [0, 0, 0], [0.85, 0.8, 2.1]);
+    k.ball(g, 0.085, c, [0, 0.05, 0.29], [0.9, 0.9, 1.15]);
+    k.add(g, new THREE.ConeGeometry(0.028, 0.14, 7), k.mat(kind === "gull" ? 0xd8a02c : 0x1c1c20, 0.5), [0, 0.04, 0.43], 1, [Math.PI / 2, 0, 0]);
+    const tail = new THREE.ShapeGeometry(new THREE.Shape([[-0.05, -0.2], [0.05, -0.2], [0.11, -0.5], [0, -0.54], [-0.11, -0.5]].map(([x, z]) => new THREE.Vector2(x, z))));
+    tail.rotateX(Math.PI / 2);
+    k.add(g, tail, thin(tip), [0, 0.01, 0]);
+    wings([thin(kind === "gull" ? 0xb4bcc4 : back), thin(tip)], [
+      [[0, 0.13], [0.24, 0.17], [0.5, 0.09], [0.5, -0.12], [0.22, -0.17], [0, -0.15]],
+      [[0.44, 0.1], [0.62, 0.03], [0.86, -0.12], [0.74, -0.12], [0.76, -0.19], [0.64, -0.16], [0.62, -0.22], [0.44, -0.15]],
+    ], 0.07, 0.05);
   } else {
-    const wool = k.mat(0xffffff, 1);
-    for (let i = 0; i < 9; i++) k.ball(g, 0.27, wool, [Math.cos(i * 2.4) * 0.24, 0.55 + Math.sin(i * 1.7) * 0.15, Math.sin(i * 2.4) * 0.36]);
-    k.ball(g, 0.2, k.mat(0x4a4258, 0.7), [0, 0.72, 0.56], [0.85, 1, 1.1]);
-    k.ball(g, 0.18, wool, [0, 0.9, 0.48]);
-    eyes(0.78, 0.72, 0.09, 0.05);
-    for (const s of [-1, 1]) {
-      for (const z of [-0.24, 0.24]) k.tube(g, 0.055, 0.055, 0.34, k.mat(0x4a4258, 0.7), [s * 0.17, 0.17, z], [0, 0, 0], 8);
-      k.ball(g, 0.09, k.mat(0x4a4258, 0.7), [s * 0.23, 0.76, 0.5], [1.4, 0.6, 0.7]);
-    }
+    const c = k.mat(0x2a2028, 0.85);
+    k.ball(g, 0.08, c, [0, 0, 0], [0.9, 0.85, 1.5]);
+    for (const s of [-1, 1]) k.add(g, new THREE.ConeGeometry(0.028, 0.09, 6), c, [s * 0.035, 0.09, 0.08], 1, [0, 0, -s * 0.2]);
+    wings([thin(0x35252c)], [[[0, 0.07], [0.2, 0.15], [0.32, 0.08], [0.52, 0.0], [0.42, -0.06], [0.36, -0.14], [0.27, -0.07], [0.2, -0.15], [0.12, -0.07], [0, -0.1]]], 0.04, 0.02);
   }
   weld(g);
   for (const c of g.children) if (c.name) weld(c);
@@ -126,7 +97,7 @@ export class RoadLife {
       this.group.add(sprite);
       this.spores.push({ sprite, age: 9 });
     }
-    this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 2), new THREE.MeshStandardMaterial({ color: 0xffc62e, emissive: 0xffa51e, emissiveIntensity: 0.9, roughness: 0.25 }), DROPS);
+    this.drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.13, 2), new THREE.MeshStandardMaterial({ color: 0xffc62e, emissive: 0xffa51e, emissiveIntensity: 2.2, roughness: 0.3 }), DROPS);
     this.drops.frustumCulled = false;
     this.group.add(this.drops);
   }
@@ -150,7 +121,7 @@ export class RoadLife {
       let m = this.moulds.get(kind);
       if (!m) this.moulds.set(kind, (m = model(kind)));
       const group = m.clone(true);
-      group.scale.setScalar(kind === "sheep" ? 1.15 : 1);
+      group.scale.setScalar(LIGHT.has(kind) ? 1.1 : 1.25);
       this.group.add(group);
       const wings = ["left", "right"].map((w) => group.getObjectByName(w)).filter((w): w is THREE.Object3D => w !== undefined);
       this.animals.push({ kind, group, wings, x, z, phase: i * 1.9 + n, fright: 0, dir: side });
@@ -191,7 +162,7 @@ export class RoadLife {
     return new THREE.Vector3(roadX(z) + Math.sin(i * 1.4 + this.stop) * 0.7, roadY(z) + 1.0, z);
   }
 
-  update(dt: number, dancing: boolean): void {
+  update(dt: number): void {
     this.clock += dt;
     const m = new THREE.Matrix4();
     const turn = new THREE.Quaternion();
@@ -218,33 +189,29 @@ export class RoadLife {
     for (const a of this.animals) {
       const t = this.clock + a.phase;
       const g = a.group;
-      const flies = FLIES.has(a.kind);
-      let lift = 0;
+      const light = LIGHT.has(a.kind);
       if (a.fright > 0) {
         a.fright -= dt;
-        a.x += a.dir * dt * (flies ? 7 : 5.5);
+        a.x += a.dir * dt * (light ? 3 : 8);
         a.z -= dt * 2.5;
         if (a.fright <= 0) a.dir *= -1; // (it comes back from the other side another time)
       }
       const scared = a.fright > 0;
-      if (flies) {
-        lift = (a.kind === "butterfly" ? 1.5 : 3.2) + Math.sin(t * 1.3) * 0.6 + (scared ? (2.6 - a.fright) * 2.2 : 0);
-        const flap = Math.sin(t * (a.kind === "butterfly" ? 15 : scared ? 24 : 11)) * 0.85;
-        a.wings.forEach((w, i) => (w.rotation.z = i ? flap : -flap));
-      } else {
-        // hop, waddle, scuttle
-        const hop = a.kind === "frog" || a.kind === "sheep";
-        const beat = dancing || scared ? 9 : hop ? 2.2 : 5;
-        lift = Math.max(0, Math.sin(t * beat)) * (scared || dancing ? 0.7 : hop ? (a.kind === "sheep" ? 0.55 : 0.4) : 0.06);
-        g.rotation.z = a.kind === "penguin" ? Math.sin(t * beat) * 0.14 : 0;
-        a.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (scared || dancing ? 1.4 + Math.sin(t * 20) * 0.4 : Math.max(0, Math.sin(t * 1.7)) * 0.35)));
-      }
-      const dx = scared ? 0 : Math.sin(t * 0.6) * (flies ? 1.8 : 0.5);
-      const dz = scared ? 0 : Math.cos(t * 0.47) * (flies ? 1.4 : 0.4);
+      const lift = (light ? 1.0 : 5.5) + Math.sin(t * 1.3) * (light ? 0.4 : 1) + (scared ? (2.6 - a.fright) * (light ? 1.4 : 2.8) : 0);
+      // (birds beat their wings a few times and then glide)
+      const glide = light || scared || a.kind === "bat" ? 1 : Math.max(0.08, Math.sin(t * 0.9));
+      const flap = Math.sin(t * (light ? 17 : scared ? 19 : a.kind === "bat" ? 21 : 8)) * 0.8 * glide + 0.12;
+      a.wings.forEach((w, i) => (w.rotation.z = i ? flap : -flap));
+      // round and round over the same place, each its own way
+      const ring = light ? 0.9 : 7;
+      const pace = light ? 0.7 : 0.42;
+      const dx = scared ? 0 : Math.sin(t * pace) * ring;
+      const dz = scared ? 0 : Math.cos(t * pace) * ring * 0.7;
       const x = a.x + dx;
       const z = a.z + dz;
       g.position.set(x, groundY(x, z) + lift, z);
-      g.rotation.y = scared ? (a.dir * Math.PI) / 2 : flies ? Math.atan2(Math.cos(t * 0.6), -Math.sin(t * 0.47)) : Math.sin(t * 0.4) * 1.2 - a.dir * 0.6;
+      g.rotation.y = scared ? (a.dir * Math.PI) / 2 : Math.atan2(Math.cos(t * pace), -Math.sin(t * pace) * 0.7);
+      g.rotation.z = scared || light ? 0 : 0.3;
     }
   }
 }

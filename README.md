@@ -265,11 +265,13 @@ Zombierna är skulpterade i kod (`garden/zombie.ts`): tre olika, plus en jätte 
 Ett eget kort bredvid Trädgårdsförsvar 3D, som är kvar precis som det var. Någon har tagit den stora väckarklockan, och alla zombier går i sömnen. Man reser 1,5 km genom åtta länder (Trädgården, Pumpafälten, Kvarnbäcken, Svampskogen, Snöberget, Långa stranden, Mullvadsgruvan, Drömslottet) för att hämta den.
 
 - **Varje slag klarar sitt uppdrag.** Går bollen fel smäller det där den landar, och en löpeld springer därifrån till rätt ställe. 88 slag är hela resan.
-- **Efter varje slag går det framåt av sig självt:** till fots, med studsande svampar, på kälke, i luftballong eller i gruvvagn. Inget stannar och inget frågar.
-- **Uppdragen:** skjutsa hem zombier, rädda vänner ur burar (de följer med), spräng kuddmurar, välta vakttorn, tänd fyrverkerier, spräng vattentorn, fäll ner broar, och en boss med tre hjärtan i varje land. Sist ringer man i klockan, och nästa boll börjar en ny resa.
+- **Efter varje slag går det framåt av sig självt:** till fots, i långa skutt genom svampskogen, på kälke, i luftballong eller i gruvvagn. Inget stannar och inget frågar.
+- **Uppdragen:** skjutsa hem zombier, rädda vänner ur burar (de följer med), spräng murar av sten, stockar, is eller lådor, välta vakttorn, tänd fyrverkerier, spräng vattentorn, fäll ner broar, och en boss med tre hjärtan i varje land. Sist ringer man i klockan, och nästa boll börjar en ny resa.
 - **Zombierna samlas på olika sätt** (klunga, bowlingkäglor, mänsklig pyramid, långdans, ringdans), murarna är byggda av det som finns i landet, och igelkotten i ryggsäcken pratar på utan att något stannar.
 - **Andra och tredje resan** går i solnedgång och månljus, med nya färger på zombiernas kläder.
 - **Platsen sparas efter varje slag.** *Börja om* går till trädgårdens grind. `?mode=garden-adventure&land=5` hoppar till ett land.
+- **Landskapet** använder samma skannade träd, palmer, mark och himlar som de realistiska golfbanorna (`public/assets/realistic`), plus egna gräs, blommor, stenar, murar, torn och slott. Höst, snö, strand och norrsken görs med färg och ljus. Vägen räknas i `road.ts`, naturen i `nature.ts`, ljuset och byggnaderna i `land.ts`.
+- **Första starten** är mörk en kort stund tills skogen och himlen är hämtade; spelet går under tiden.
 - Berättelsen, länderna och ordningen står i `src/modes/train/journey/story.ts`; `npm run test:garden` spelar igenom hela resan.
 
 ## Publicera utan historik

@@ -82,7 +82,7 @@ export const LANDS: readonly Land[] = [
 export const DEED_WORDS: Record<DeedKind, Words> = {
   zombies: { sv: "Skjutsa hem zombierna", en: "Send the zombies home" },
   cage: { sv: "Rädda vännerna", en: "Free the friends" },
-  wall: { sv: "Spräng kuddmuren", en: "Blow up the pillow wall" },
+  wall: { sv: "Spräng stenmuren", en: "Blow up the stone wall" },
   tower: { sv: "Välta vakttornet", en: "Topple the watchtower" },
   cake: { sv: "Tänd fyrverkerierna", en: "Light the fireworks" },
   water: { sv: "Spräng vattentornet", en: "Burst the water tower" },
@@ -93,9 +93,8 @@ export const DEED_WORDS: Record<DeedKind, Words> = {
 
 /** What a wall is made of, and is called, where one is. */
 export const WALL_WORDS: Partial<Record<LandId, Words>> = {
-  garden: { sv: "Spräng krukmuren", en: "Blow up the wall of pots" },
   mushrooms: { sv: "Spräng timmerstapeln", en: "Blow up the pile of logs" },
-  snow: { sv: "Spräng snöbollsmuren", en: "Blow up the snowball wall" },
+  snow: { sv: "Spräng ismuren", en: "Blow up the wall of ice" },
   mine: { sv: "Spräng lådberget", en: "Blow up the heap of crates" },
 };
 

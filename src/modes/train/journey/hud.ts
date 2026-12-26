@@ -4,8 +4,6 @@ import { L } from "../../../i18n/index";
 import { BOSS_NAMES } from "../garden/levels";
 import { DEED_ICON, DEED_WORDS, WALL_WORDS, LANDS, STOPS, firstStopOf, type Stop } from "./story";
 
-const DOT: Record<string, string> = { garden: "🏡", pumpkins: "🎃", mill: "🌊", mushrooms: "🍄", snow: "❄️", beach: "🏖️", mine: "💎", castle: "⏰" };
-
 export class JourneyHud {
   private readonly root: HTMLElement | null;
   private talk = 0;
@@ -16,7 +14,7 @@ export class JourneyHud {
     if (!this.root) return;
     this.root.className = "gd-hud ja-hud";
     this.root.innerHTML =
-      '<div class="ja-top"><div class="ja-road"><i></i>' + LANDS.map((l, i) => '<span style="left:' + ((firstStopOf(i) + 5) / STOPS.length) * 100 + '%">' + DOT[l.id] + "</span>").join("") +
+      '<div class="ja-top"><div class="ja-road"><i></i>' + LANDS.map((_, i) => '<span style="left:' + ((firstStopOf(i) + 5) / STOPS.length) * 100 + '%"></span>').join("") +
       '<b></b></div><div class="ja-deed"><span></span><strong></strong><em></em></div></div>' +
       '<div class="ja-talk"><span>🦔</span><p></p></div><div class="gd-call"></div><div class="gd-again"></div><div class="ja-veil"></div>';
     document.body.append(this.root);
@@ -34,6 +32,7 @@ export class JourneyHud {
     const at = ((s.n + 0.5) / STOPS.length) * 100;
     (this.q(".ja-road i") as HTMLElement).style.width = at + "%";
     (this.q(".ja-road b") as HTMLElement).style.left = at + "%";
+    this.root?.querySelectorAll(".ja-road span").forEach((el, i) => el.classList.toggle("done", i <= s.land));
     const boss = BOSS_NAMES[LANDS[s.land].boss];
     const words = s.kind === "boss" ? boss : (s.kind === "wall" && WALL_WORDS[LANDS[s.land].id]) || DEED_WORDS[s.kind];
     deed.children[0].textContent = DEED_ICON[s.kind];

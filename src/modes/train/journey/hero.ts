@@ -2,6 +2,7 @@
 // golf staff, and the vehicles ridden between realms.
 import * as THREE from "three";
 import { castShadows, Kit, weld } from "../../shared/figureKit";
+import { weather as wear } from "./nature";
 import type { RideKind } from "./story";
 
 const ease = (t: number): number => t * t * (3 - 2 * t);
@@ -86,34 +87,38 @@ export class Hero {
   }
 
   private buildRides(k: Kit): void {
-    const wood = k.mat(0xc08448, 0.75);
-    const red = k.mat(0xe0433a, 0.4);
+    const wood = k.mat(0x7a5a3c, 0.9);
+    const iron = k.mat(0x3a3d42, 0.5, 0.7);
     const sled = new THREE.Group();
     for (const s of [-1, 1]) {
-      k.tube(sled, 0.045, 0.045, 1.9, red, [s * 0.38, 0.07, 0.05], [Math.PI / 2, 0, 0], 8);
-      k.add(sled, new THREE.TorusGeometry(0.3, 0.045, 8, 14, Math.PI * 0.6), red, [s * 0.38, 0.37, 1.0], 1, [0, -Math.PI / 2, 0]);
-      for (const z of [-0.6, 0.5]) k.box(sled, 0.06, 0.25, 0.06, red, [s * 0.38, 0.2, z]);
+      k.tube(sled, 0.045, 0.045, 1.9, iron, [s * 0.38, 0.07, 0.05], [Math.PI / 2, 0, 0], 8);
+      k.add(sled, new THREE.TorusGeometry(0.3, 0.045, 8, 14, Math.PI * 0.6), iron, [s * 0.38, 0.37, 1.0], 1, [0, -Math.PI / 2, 0]);
+      for (const z of [-0.6, 0.5]) k.box(sled, 0.06, 0.25, 0.06, iron, [s * 0.38, 0.2, z]);
     }
     for (let i = 0; i < 4; i++) k.box(sled, 0.2, 0.05, 1.8, wood, [-0.33 + i * 0.22, 0.34, 0]);
     this.rides.sled = sled;
     const cart = new THREE.Group();
-    k.box(cart, 1.5, 0.12, 1.9, k.mat(0x7a5236, 0.85), [0, 0.42, 0]);
+    k.box(cart, 1.5, 0.12, 1.9, k.mat(0x4e3a28, 0.92), [0, 0.42, 0]);
     for (const s of [-1, 1]) {
       k.box(cart, 0.1, 0.8, 1.9, wood, [s * 0.78, 0.8, 0], [0, 0, -s * 0.12]);
       k.box(cart, 1.6, 0.8, 0.1, wood, [0, 0.8, s * 0.95], [s * 0.12, 0, 0]);
+      k.box(cart, 0.14, 0.1, 2.06, iron, [s * 0.84, 1.2, 0]);
+      k.box(cart, 1.76, 0.1, 0.14, iron, [0, 1.2, s * 1.02]);
+      for (const z of [-0.62, 0.62]) k.box(cart, 0.05, 0.84, 0.12, iron, [s * 0.86, 0.8, z], [0, 0, -s * 0.12]);
       for (const z of [-0.6, 0.6]) k.tube(cart, 0.27, 0.27, 0.12, k.mat(0x4a5462, 0.35, 0.7), [s * 0.75, 0.3, z], [0, 0, Math.PI / 2], 18);
     }
     k.ball(cart, 0.17, k.mat(0xffe08a, 0.3, 0, 1.4), [0, 1.0, 1.1]);
     this.rides.cart = cart;
     const balloon = new THREE.Group();
-    k.tube(balloon, 0.72, 0.6, 0.72, k.mat(0xb8803f, 0.95), [0, 0.38, 0], [0, 0, 0], 14);
+    k.tube(balloon, 0.72, 0.6, 0.72, k.mat(0x7c5a34, 0.98), [0, 0.38, 0], [0, 0, 0], 14);
     k.add(balloon, new THREE.TorusGeometry(0.73, 0.07, 8, 20), wood, [0, 0.74, 0], 1, [Math.PI / 2, 0, 0]);
     for (let i = 0; i < 4; i++) k.tube(balloon, 0.018, 0.018, 2.5, wood, [Math.cos(i * 1.571 + 0.785) * 0.85, 1.95, Math.sin(i * 1.571 + 0.785) * 0.85], [Math.sin(i * 1.571 + 0.785) * 0.13, 0, -Math.cos(i * 1.571 + 0.785) * 0.13], 5);
-    for (let i = 0; i < 10; i++) k.add(balloon, new THREE.SphereGeometry(2.4, 6, 18, (i * Math.PI) / 5, Math.PI / 5), k.mat([0xff5a5a, 0xffffff, 0xffc83a, 0x2fa8c8][i % 4], 0.6), [0, 5.0, 0], [1, 1.12, 1]);
-    k.tube(balloon, 0.62, 0.42, 0.5, red, [0, 2.75, 0], [0, 0, 0], 16);
+    for (let i = 0; i < 10; i++) k.add(balloon, new THREE.SphereGeometry(2.4, 6, 18, (i * Math.PI) / 5, Math.PI / 5), k.mat([0x1f5c3a, 0xd8c8a4][i % 2], 0.92), [0, 5.0, 0], [1, 1.12, 1]);
+    k.tube(balloon, 0.62, 0.42, 0.5, iron, [0, 2.75, 0], [0, 0, 0], 16);
     this.rides.balloon = balloon;
     for (const r of Object.values(this.rides)) {
       weld(r);
+      wear(r, 0.05);
       castShadows(r);
       r.visible = false;
       this.group.add(r);
