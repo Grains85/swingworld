@@ -2823,6 +2823,10 @@ body[data-profile="adult"] .gsp-detail-hero img {
 .rs-holes .gsp-layout-note { font-size:13px; }
 .rs-foot { display:flex; align-items:center; gap:18px; padding:14px 36px 78px; }
 .rs-foot-note { flex:1; font-size:13px; color:rgba(226,232,240,.6); }
+.rs-switch { all:unset; cursor:pointer; padding:14px 22px; border-radius:6px; font-size:15px; font-weight:800; letter-spacing:.04em; color:#fef3c7; border:2px solid rgba(250,204,21,.6); background:rgba(250,204,21,.08); white-space:nowrap; }
+.rs-switch:hover { background:rgba(250,204,21,.2); }
+.rs-switch:focus-visible { outline:3px solid #fde68a; outline-offset:2px; }
+.rs-switch-note { color:#fde68a; font-weight:700; }
 .rs-range { all:unset; cursor:pointer; padding:16px 34px; border-radius:6px; font-size:17px; font-weight:800; letter-spacing:.04em; color:#fff; border:2px solid #1d8cf8; }
 .rs-range:hover { background:rgba(29,140,248,.15); }
 .rs-play { all:unset; cursor:pointer; padding:18px 38px; border-radius:6px; font-size:19px; font-weight:900; letter-spacing:.04em; color:#fff; background:#1d8cf8; box-shadow:0 8px 22px rgba(29,140,248,.35); }

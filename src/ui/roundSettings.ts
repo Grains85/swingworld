@@ -29,7 +29,8 @@ import {
   type TimeOfDay,
 } from "../modes/fantasy/course/roundSetup";
 import { TEE_CHOICES, TEE_INFO, type TeeChoice } from "../modes/fantasy/course/courseTees";
-import { getGraphics, hqDraws, hqInstalled, lookForHq, setGraphics } from "../core/hq";
+import { getGraphics, hqDraws, hqInstalled, isHqHost, launchHqWindow, lookForHq, setGraphics, switchToWebBrowser } from "../core/hq";
+import { askConfirm } from "./confirmDialog";
 import { courseTeeTotal, getCourseLayout, metresLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { ensureSwingFocusStyle, NAME_PRESETS, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
 
@@ -218,6 +219,9 @@ export class RoundSettingsScreen {
   private courseName = "";
   private hasRange = false;
   private compare: CompareKind | null = null;
+  /** A short note after switching between the HQ app and the web browser. */
+  private switchNote = "";
+  private switching = false;
 
   constructor(parent: HTMLElement, callbacks: RoundSettingsCallbacks) {
     this.callbacks = callbacks;
@@ -320,10 +324,11 @@ export class RoundSettingsScreen {
     this.swingKey = null;
     this.open_ = true;
     this.compare = null;
+    this.switchNote = "";
     this.root.classList.remove("hidden");
     this.render();
     // (HQ may have been put on this computer since the last look)
-    if (hqDraws(course.id)) {
+    if (hqDraws(course.id) || !isHqHost()) {
       const before = hqInstalled();
       void lookForHq().then((now) => {
         if (now !== before && this.open_ && this.courseId === course.id) this.render();
@@ -412,6 +417,59 @@ export class RoundSettingsScreen {
     if (!this.root.querySelector("[data-swing-hint]")) this.root.insertAdjacentHTML("beforeend", swingHintHtml());
   }
 
+  /** HQ app → browser, or browser → HQ app (only when HQ is on this computer). */
+  private switchButtonHtml(): string {
+    if (isHqHost()) {
+      return `<button type="button" class="rs-switch" data-rs="switch-web" title="${esc(L("Swingworld-appen avslutas och spelet öppnas i webbläsaren", "The Swingworld app closes and the game opens in the web browser"))}">⧉ ${L("VÄXLA TILL WEBBLÄSARE", "SWITCH TO BROWSER")}</button>`;
+    }
+    if (hqInstalled() !== true) return "";
+    return `<button type="button" class="rs-switch" data-rs="switch-hq" title="${esc(L("Öppnar Swingworld HQ-appen med Unreal-grafik", "Opens the Swingworld HQ app with Unreal graphics"))}">▣ ${L("VÄXLA TILL HQ-APPEN", "SWITCH TO HQ APP")}</button>`;
+  }
+
+  private async switchToBrowser(): Promise<void> {
+    if (this.switching) return;
+    const yes = await askConfirm({
+      title: L("Växla till webbläsare?", "Switch to browser?"),
+      text: L(
+        "Swingworld-appen avslutas och spelet öppnas i din webbläsare i stället.",
+        "The Swingworld desktop app will close and open the game in your web browser instead.",
+      ),
+      yes: L("Växla till webbläsare", "Switch to browser"),
+      no: L("Avbryt", "Cancel"),
+    });
+    if (!yes) return;
+    this.switching = true;
+    setGraphics("default");
+    const ok = await switchToWebBrowser(`${window.location.origin}/?graphics=web`);
+    if (!ok) {
+      this.switching = false;
+      this.switchNote = L("Kunde inte öppna webbläsaren. Försök igen.", "Could not open the web browser. Please try again.");
+      if (this.open_) this.render();
+    }
+  }
+
+  private async switchToHqApp(): Promise<void> {
+    if (this.switching) return;
+    const yes = await askConfirm({
+      title: L("Öppna Swingworld HQ-appen?", "Open the Swingworld HQ app?"),
+      text: L(
+        "Skrivbordsappen startas med Unreal-grafik. Du kan sedan stänga den här webbläsarfliken.",
+        "The desktop app starts with Unreal graphics. You can then close this browser tab.",
+      ),
+      yes: L("Växla till HQ-appen", "Switch to HQ app"),
+      no: L("Avbryt", "Cancel"),
+    });
+    if (!yes) return;
+    this.switching = true;
+    setGraphics("hq");
+    const ok = await launchHqWindow();
+    this.switching = false;
+    this.switchNote = ok
+      ? L("Swingworld HQ-appen startar. Du kan stänga den här fliken.", "The Swingworld HQ app is starting. You can close this tab.")
+      : L("Kunde inte starta HQ-appen. Kontrollera att den är installerad.", "Could not start the HQ app. Check that it is installed.");
+    if (this.open_) this.render();
+  }
+
   private play(): void {
     this.open_ = false;
     this.root.classList.add("hidden");
@@ -428,6 +486,12 @@ export class RoundSettingsScreen {
         return;
       case "play":
         this.play();
+        return;
+      case "switch-web":
+        void this.switchToBrowser();
+        return;
+      case "switch-hq":
+        void this.switchToHqApp();
         return;
       case "range":
         this.open_ = false;
@@ -695,7 +759,9 @@ export class RoundSettingsScreen {
       `<div class="rs-title">${L("RUNDINSTÄLLNINGAR", "ROUND SETTINGS")}<small>${esc(this.courseName)}</small></div><div class="rs-top-spacer"></div></div>` +
       `<div class="rs-tabs">${tabBtn("players", L("SPELARE", "PLAYERS"))}${tabBtn("match", "MATCH")}${tabBtn("holes", L("HÅL", "HOLES"))}</div>` +
       `<div class="rs-body rs-body-${this.tab}">${body}</div>` +
-      `<div class="rs-foot"><div class="rs-foot-note">${L("Inställningarna sparas till nästa runda.", "Settings are kept for the next round.")}</div>` +
+      `<div class="rs-foot"><div class="rs-foot-note">${this.switchNote ? `<span class="rs-switch-note">${esc(this.switchNote)}</span>` : L("Inställningarna sparas till nästa runda.", "Settings are kept for the next round.")}</div>` +
+      this.switchButtonHtml() +
+
       (this.hasRange || this.callbacks.onRange ? `<button type="button" class="rs-range" data-rs="range">${L("TILL RANGEN", "HEAD TO THE RANGE")}</button>` : "") +
       `<button type="button" class="rs-play" data-rs="play" data-rs-play>▶ ${L("SPELA", "PLAY")} ${esc(this.courseName.toUpperCase())}</button></div>` +
       (this.compare ? compareModalHtml(this.compare, setup.timeOfDay, o.gimmeDistanceM) : "");

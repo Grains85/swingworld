@@ -59,6 +59,20 @@ export async function toggleHqFullscreen(): Promise<boolean> {
   }
 }
 
+/**
+ * Leave the Swingworld HQ app for the web browser: the local server opens the game
+ * in the default browser (Web 3D) and then closes the HQ window.
+ */
+export async function switchToWebBrowser(targetUrl?: string): Promise<boolean> {
+  try {
+    const q = targetUrl ? `?url=${encodeURIComponent(targetUrl)}` : "";
+    const res = await fetch(`${ORIGIN}/hq/switch-to-web${q}`, { method: "POST" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Close the Unreal HQ window. */
 export async function stopHqWindow(): Promise<void> {
   try {

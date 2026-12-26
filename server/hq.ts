@@ -12,6 +12,7 @@ import { acceptHqSocket, type HqSocket } from "./hqSocket.ts";
 //   GET  /hq/status   is there an HQ program on this computer, is it running
 //   POST /hq/start    start it
 //   POST /hq/stop     close it
+//   POST /hq/switch-to-web  open Swingworld in the web browser (?url=, this computer only), then close HQ
 //   POST /hq/hole     the browser hands over a hole (hqHole.ts); GET: HQ fetches it
 //   WS   /hq/link     ?role=game (the browser) or ?role=view (HQ): each hears the other
 // ============================================================================
@@ -142,6 +143,35 @@ export function hqOriginAllowed(origin: string | undefined): boolean {
   }
 }
 
+/** Where the browser is sent when HQ hands over to it. */
+export const WEB_FALLBACK_URL = "http://localhost:5173/?graphics=web";
+
+/** A page address on this computer (http/https, localhost / 127.0.0.1 / [::1]), or null. */
+export function localWebUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return null;
+    return u.href;
+  } catch {
+    return null;
+  }
+}
+
+/** Open an address in the computer's own web browser. */
+export function openInDefaultBrowser(url: string, platform = process.platform): void {
+  const [cmd, args]: [string, string[]] =
+    platform === "darwin" ? ["open", [url]] : platform === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
+  try {
+    const child = spawn(cmd, args, { stdio: "ignore", detached: true });
+    child.on("error", () => {});
+    child.unref();
+  } catch {
+    // no browser to open
+  }
+}
+
 export class HqBridge {
   private child: ChildProcess | null = null;
   private view: HqSocket | null = null;
@@ -156,10 +186,18 @@ export class HqBridge {
   private again = false;
   private readonly port: number;
   private readonly find: () => HqProgram | null;
+  private readonly openBrowser: (url: string) => void;
 
-  constructor(port: number, find: () => HqProgram | null = () => findHqProgram()) {
+  constructor(port: number, find: () => HqProgram | null = () => findHqProgram(), openBrowser: (url: string) => void = openInDefaultBrowser) {
     this.port = port;
     this.find = find;
+    this.openBrowser = openBrowser;
+  }
+
+  /** Open Swingworld in the web browser, then close the HQ window once the answer has gone back. */
+  switchToWeb(url: string, delayMs = 400): void {
+    this.openBrowser(url);
+    setTimeout(() => this.stop(), delayMs).unref();
   }
 
   status() {
@@ -277,6 +315,15 @@ export class HqBridge {
       const safeUrl = paramUrl && hqOriginAllowed(paramUrl) ? paramUrl : fallbackOrigin;
       const ok = this.start(safeUrl);
       json(ok ? 200 : 404, { ok, ...this.status() });
+    } else if (what === "POST /hq/switch-to-web") {
+      const asked = url.searchParams.get("url");
+      const target = asked === null || asked === "" ? WEB_FALLBACK_URL : localWebUrl(asked);
+      if (!target) {
+        json(400, { ok: false, error: "url must be a page on this computer" });
+        return true;
+      }
+      this.switchToWeb(target);
+      json(200, { ok: true, url: target });
     } else if (what === "POST /hq/stop") {
       this.stop();
       json(200, { ok: true });

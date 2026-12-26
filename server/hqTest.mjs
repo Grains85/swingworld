@@ -12,7 +12,7 @@ registerHooks({
     return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
   },
 });
-const { HqBridge, findHqProgram, hqOriginAllowed } = await import("./hq.ts");
+const { HqBridge, findHqProgram, hqOriginAllowed, localWebUrl } = await import("./hq.ts");
 const { buildHqHole, HQ_PLANTS, HQ_PLANT_FLOATS } = await import("../src/modes/fantasy/course/hq/hqHole.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 const { planTrees } = await import("../src/modes/fantasy/course/treePlan.ts");
@@ -157,6 +157,36 @@ const exit = await Promise.race([
 ]);
 assert.equal(exit.type, "exit");
 assert.match(exit.error, /3/);
+// ---- switch to the web browser: origin check, address check, browser opened, HQ closed after ----
+{
+  const opened = [];
+  const sw = new HqBridge(0, () => null, (u) => opened.push(u));
+  const swServer = createServer((req, res) => {
+    if (!sw.handle(req, res)) res.writeHead(404).end();
+  });
+  await new Promise((r) => swServer.listen(0, "127.0.0.1", r));
+  const swBase = `http://127.0.0.1:${swServer.address().port}`;
+  const post = async (p, o = {}) => {
+    const r = await fetch(swBase + p, { method: "POST", ...o });
+    return [r.status, await r.json()];
+  };
+  assert.equal((await post("/hq/switch-to-web", { headers: { origin: "https://example.com" } }))[0], 403);
+  assert.equal((await fetch(swBase + "/hq/switch-to-web")).status, 404, "only POST switches");
+  for (const bad of ["https://example.com/", "file:///etc/passwd", "javascript:alert(1)", "http://localhost.example.com/", "not a url"]) {
+    assert.equal((await post(`/hq/switch-to-web?url=${encodeURIComponent(bad)}`))[0], 400, `refused ${bad}`);
+  }
+  assert.equal(opened.length, 0, "nothing opened for refused requests");
+  let [code, body] = await post("/hq/switch-to-web", { headers: { origin: "http://127.0.0.1:5173" } });
+  assert.equal(code, 200);
+  assert.equal(body.url, "http://localhost:5173/?graphics=web");
+  [code, body] = await post(`/hq/switch-to-web?url=${encodeURIComponent("http://127.0.0.1:5173/?graphics=web")}`);
+  assert.equal(code, 200);
+  assert.deepEqual(opened, ["http://localhost:5173/?graphics=web", "http://127.0.0.1:5173/?graphics=web"]);
+  assert.equal(localWebUrl("http://[::1]:5173/"), "http://[::1]:5173/");
+  swServer.close();
+  console.log("Växla till webbläsare OK");
+}
+
 bridge.dispose();
 server.close();
 console.log("HQ-länken OK");
