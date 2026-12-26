@@ -3,6 +3,7 @@
 # (Your own trees in /Game/SW/Own are left alone.)
 import json
 import os
+import shutil
 
 import unreal
 
@@ -68,6 +69,23 @@ def pictures():
                 tex.set_editor_property("compression_settings", C.TC_BC7)
         assets.save_loaded_asset(tex)
         made[name] = tex
+    splash_src = os.path.join(SOURCE, "Textures", "T_splash.png")
+    splash_asset = "%s/Textures/T_Splash" % SW
+    if os.path.exists(splash_src) and (rebuild_all or not assets.does_asset_exist(splash_asset)):
+        bring_in("Textures/T_splash.png", SW + "/Textures", "T_Splash")
+        tex = unreal.load_asset(splash_asset)
+        if tex:
+            tex.set_editor_property("srgb", True)
+            tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+            tex.set_editor_property("never_stream", True)
+            assets.save_loaded_asset(tex)
+            made["T_Splash"] = tex
+            say("splash texture imported")
+    splash_bmp_src = os.path.join(SOURCE, "Splash", "Splash.bmp")
+    splash_bmp_dst = os.path.join(ROOT, "Content", "Splash", "Splash.bmp")
+    if os.path.exists(splash_bmp_src):
+        os.makedirs(os.path.dirname(splash_bmp_dst), exist_ok=True)
+        shutil.copy2(splash_bmp_src, splash_bmp_dst)
     say("%d pictures" % len(made))
     return made
 

@@ -36,7 +36,15 @@
 #include "TextureResource.h"
 #include "WebSocketsModule.h"
 #include "SWebBrowser.h"
+#include "Styling/CoreStyle.h"
+#include "Styling/SlateBrush.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Notifications/SProgressBar.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Text/STextBlock.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogHq, Log, All);
 extern bool HqEnableMacWebTransparency();
@@ -196,11 +204,18 @@ void AHqWorld::BeginPlay()
 	if (APlayerController* Player = GetWorld()->GetFirstPlayerController()) { Player->SetViewTarget(this); Player->bShowMouseCursor = true; }
 
 	Status = TEXT("Swingworld HQ");
+	if (FParse::Param(FCommandLine::Get(), TEXT("HqShotSplash")) && FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile))
+	{
+		bShotSplash = true;
+		ShotDue = FPlatformTime::Seconds() + 2.0;
+		ShotFrames = 0;
+	}
+	ShowSplash();
 	if (!FParse::Param(FCommandLine::Get(), TEXT("HqNoWeb"))) MountWebBrowser();
-	if (FParse::Param(FCommandLine::Get(), TEXT("HqShotMenu")) && FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile))
+	if (!bShotSplash && FParse::Param(FCommandLine::Get(), TEXT("HqShotMenu")) && FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile))
 	{
 		bShotMenu = true;
-		ShotDue = FPlatformTime::Seconds() + 6.0;
+		ShotDue = FPlatformTime::Seconds() + 7.5;
 		ShotFrames = 0;
 	}
 	Connect();
@@ -212,6 +227,7 @@ void AHqWorld::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(WebOverlay.ToSharedRef());
 	}
+	DismissSplash();
 	WebOverlay.Reset();
 	WebBrowser.Reset();
 	bWebUiActive = false;
@@ -453,13 +469,201 @@ UTexture2D* AHqWorld::SurfaceTexture(const TArray<uint8>& Rgba, int32 Res)
 	return T;
 }
 
+void AHqWorld::ShowSplash()
+{
+	if (!GEngine || !GEngine->GameViewport || bSplashActive) return;
+	SplashTex = LoadObject<UTexture2D>(nullptr, TEXT("/Game/SW/Textures/T_Splash.T_Splash"));
+	SplashBrush = MakeShared<FSlateBrush>();
+	if (SplashTex)
+	{
+		SplashBrush->SetResourceObject(SplashTex);
+		SplashBrush->ImageSize = FVector2D(1920.f, 1080.f);
+		SplashBrush->DrawAs = ESlateBrushDrawType::Image;
+	}
+	else
+	{
+		SplashBrush->DrawAs = ESlateBrushDrawType::Box;
+		SplashBrush->TintColor = FSlateColor(FLinearColor(0.05f, 0.12f, 0.08f, 1.f));
+	}
+
+	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush("WhiteBrush");
+	const FLinearColor GoldAccent(0.95f, 0.78f, 0.28f, 1.f);
+	const FLinearColor CardBg(0.04f, 0.08f, 0.12f, 0.84f);
+
+	SplashOverlay = SNew(SOverlay)
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		[
+			SNew(SImage)
+			.Image(SplashBrush.Get())
+		]
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Fill)
+		.VAlign(VAlign_Fill)
+		[
+			SNew(SBorder)
+			.BorderImage(WhiteBrush)
+			.BorderBackgroundColor(FLinearColor(0.02f, 0.05f, 0.08f, 0.30f))
+		]
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		[
+			SNew(SBox)
+			.WidthOverride(680.f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					SNew(SBox)
+					.HeightOverride(5.f)
+					[
+						SNew(SBorder)
+						.BorderImage(WhiteBrush)
+						.BorderBackgroundColor(GoldAccent)
+					]
+				]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					SNew(SBorder)
+					.BorderImage(WhiteBrush)
+					.BorderBackgroundColor(CardBg)
+					.Padding(FMargin(48.f, 38.f, 48.f, 40.f))
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						.HAlign(HAlign_Center)
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot()
+							.AutoWidth()
+							.VAlign(VAlign_Center)
+							[
+								SNew(STextBlock)
+								.Text(FText::FromString(TEXT("SWINGWORLD")))
+								.Font(FCoreStyle::GetDefaultFontStyle("Bold", 48))
+								.ColorAndOpacity(FLinearColor(0.99f, 0.98f, 0.95f, 1.f))
+							]
+							+ SHorizontalBox::Slot()
+							.AutoWidth()
+							.VAlign(VAlign_Center)
+							.Padding(FMargin(14.f, 0.f, 0.f, 0.f))
+							[
+								SNew(SBorder)
+								.BorderImage(WhiteBrush)
+								.BorderBackgroundColor(GoldAccent)
+								.Padding(FMargin(12.f, 4.f))
+								[
+									SNew(STextBlock)
+									.Text(FText::FromString(TEXT("HQ")))
+									.Font(FCoreStyle::GetDefaultFontStyle("Bold", 24))
+									.ColorAndOpacity(FLinearColor(0.05f, 0.08f, 0.12f, 1.f))
+								]
+							]
+						]
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						.HAlign(HAlign_Center)
+						.Padding(FMargin(0.f, 14.f, 0.f, 24.f))
+						[
+							SAssignNew(SplashStatusText, STextBlock)
+							.Text(FText::FromString(TEXT("Startar Swingworld...")))
+							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 20))
+							.ColorAndOpacity(FLinearColor(0.90f, 0.93f, 0.95f, 0.92f))
+						]
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						.HAlign(HAlign_Fill)
+						[
+							SNew(SBox)
+							.HeightOverride(10.f)
+							[
+								SAssignNew(SplashProgressBar, SProgressBar)
+								.Percent(0.18f)
+								.FillColorAndOpacity(GoldAccent)
+							]
+						]
+					]
+				]
+			]
+		];
+
+	GEngine->GameViewport->AddViewportWidgetContent(SplashOverlay.ToSharedRef(), 200);
+	bSplashActive = true;
+	SplashStartAt = FPlatformTime::Seconds();
+	SplashFadeStartAt = 0.0;
+	UE_LOG(LogHq, Display, TEXT("Showing Swingworld HQ splash screen (texture=%s)"), SplashTex ? TEXT("T_Splash") : TEXT("fallback"));
+}
+
+void AHqWorld::DismissSplash()
+{
+	if (SplashOverlay.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(SplashOverlay.ToSharedRef());
+	}
+	SplashOverlay.Reset();
+	SplashStatusText.Reset();
+	SplashProgressBar.Reset();
+	SplashBrush.Reset();
+	bSplashActive = false;
+}
+
+void AHqWorld::UpdateSplash(double Now)
+{
+	if (WebRetryAt > 0.0 && Now >= WebRetryAt && WebBrowser.IsValid() && !MountedWebUrl.IsEmpty())
+	{
+		WebRetryAt = 0.0;
+		UE_LOG(LogHq, Display, TEXT("Retrying embedded Swingworld Web UI: %s"), *MountedWebUrl);
+		WebBrowser->LoadURL(MountedWebUrl);
+	}
+	if (!bSplashActive) return;
+	const double Elapsed = FMath::Max(0.0, Now - SplashStartAt);
+	if (!bShotSplash && SplashFadeStartAt <= 0.0)
+	{
+		if ((bWebUiActive && (bWebLoaded || (WebBrowser.IsValid() && WebBrowser->IsLoaded())))
+			|| (!bWebUiActive && bShown)
+			|| (bWebUiActive && WebRetryAt <= 0.0 && Elapsed > 10.0))
+		{
+			SplashFadeStartAt = Now + (bWebUiActive ? 0.45 : 0.0);
+		}
+	}
+	if (SplashProgressBar.IsValid())
+	{
+		const float Pct = (SplashFadeStartAt > 0.0) ? 1.0f : (0.18f + 0.72f * (1.f - FMath::Exp(-(float)Elapsed * 0.45f)));
+		SplashProgressBar->SetPercent(Pct);
+	}
+	if (SplashStatusText.IsValid() && WebRetryAt <= 0.0 && SplashFadeStartAt <= 0.0)
+	{
+		const int32 Dots = ((int32)(Elapsed * 2.0)) % 3 + 1;
+		const FString Suffix = Dots == 1 ? TEXT(".") : (Dots == 2 ? TEXT("..") : TEXT("..."));
+		SplashStatusText->SetText(FText::FromString(TEXT("Startar Swingworld") + Suffix));
+	}
+	if (SplashFadeStartAt > 0.0 && Now >= SplashFadeStartAt)
+	{
+		constexpr double FadeDuration = 0.35;
+		const float Alpha = FMath::Clamp(1.f - (float)((Now - SplashFadeStartAt) / FadeDuration), 0.f, 1.f);
+		if (SplashOverlay.IsValid()) SplashOverlay->SetRenderOpacity(Alpha);
+		if (Now - SplashFadeStartAt >= FadeDuration)
+		{
+			DismissSplash();
+			UE_LOG(LogHq, Display, TEXT("Dismissed Swingworld HQ splash screen"));
+		}
+	}
+}
+
 void AHqWorld::MountWebBrowser()
 {
 	if (!GEngine || !GEngine->GameViewport) return;
 	FString WebUrl = TEXT("http://127.0.0.1:5173/?hqHost=1");
 	FParse::Value(FCommandLine::Get(), TEXT("HqWebUrl="), WebUrl);
 	if (WebUrl.IsEmpty()) return;
+	MountedWebUrl = WebUrl;
 
+	TWeakObjectPtr<AHqWorld> Me(this);
 	SAssignNew(WebBrowser, SWebBrowser)
 		.InitialURL(WebUrl)
 		.ShowControls(false)
@@ -468,7 +672,28 @@ void AHqWorld::MountWebBrowser()
 		.ShowInitialThrobber(false)
 		.SupportsTransparency(true)
 		.BackgroundColor(FColor(0, 0, 0, 0))
-		.BrowserFrameRate(60);
+		.BrowserFrameRate(60)
+		.OnLoadCompleted_Lambda([Me]()
+		{
+			if (!Me.IsValid()) return;
+			Me->bWebLoaded = true;
+			Me->WebRetryAt = 0.0;
+			UE_LOG(LogHq, Display, TEXT("Embedded Swingworld Web UI loaded"));
+			if (!Me->bShotSplash && Me->bSplashActive && Me->SplashFadeStartAt <= 0.0)
+			{
+				Me->SplashFadeStartAt = FPlatformTime::Seconds() + 0.45;
+			}
+		})
+		.OnLoadError_Lambda([Me]()
+		{
+			if (!Me.IsValid()) return;
+			UE_LOG(LogHq, Warning, TEXT("Embedded Swingworld Web UI failed to load %s - retrying"), *Me->MountedWebUrl);
+			if (Me->SplashStatusText.IsValid())
+			{
+				Me->SplashStatusText->SetText(FText::FromString(TEXT("Ansluter till Swingworld-servern...")));
+			}
+			Me->WebRetryAt = FPlatformTime::Seconds() + 1.5;
+		});
 
 	WebOverlay = SNew(SBox)
 		.HAlign(HAlign_Fill)
@@ -1719,6 +1944,12 @@ void AHqWorld::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const double Now = FPlatformTime::Seconds();
+	UpdateSplash(Now);
+	if (bWebUiActive && bWebLoaded && !bMacWebTransparent)
+	{
+		bMacWebTransparent = HqEnableMacWebTransparency();
+		if (bMacWebTransparent) UE_LOG(LogHq, Display, TEXT("Enabled macOS WKWebView transparency"));
+	}
 	if (RetryAt > 0 && Now > RetryAt)
 	{
 		RetryAt = 0;

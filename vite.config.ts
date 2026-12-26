@@ -47,6 +47,7 @@ function observerPlugin(): Plugin {
 export default defineConfig({
   plugins: [observerPlugin()],
   server: {
+    host: "::",
     port: 5173,
     strictPort: false,
   },

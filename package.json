@@ -6,6 +6,8 @@
   "description": "Swingworld – 3D-spel styrt av riktiga golfslag",
   "scripts": {
     "start": "node server/start.mjs",
+    "web": "node server/start.mjs --web",
+    "start:web": "node server/start.mjs --web",
     "dev": "vite",
     "observe": "node --experimental-strip-types server/observer.ts",
     "test:replay": "node --experimental-strip-types server/replayTest.ts",

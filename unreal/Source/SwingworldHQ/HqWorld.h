@@ -19,6 +19,9 @@ class UStaticMeshComponent;
 class UTexture2D;
 class SWebBrowser;
 class SWidget;
+class STextBlock;
+class SProgressBar;
+struct FSlateBrush;
 
 /** One picture of the round as the game describes it, in Unreal's axes. */
 struct FHqFrame
@@ -105,6 +108,9 @@ private:
 	void Send(const FString& Text);
 	void Hear(const FString& Text);
 	void FetchHole(const FString& Key);
+	void ShowSplash();
+	void UpdateSplash(double Now);
+	void DismissSplash();
 	void MountWebBrowser();
 	void ClearHole();
 	void BuildHole();
@@ -136,10 +142,22 @@ private:
 
 	TSharedPtr<IWebSocket> Socket;
 	TSharedPtr<SWebBrowser> WebBrowser;
+	UPROPERTY() TObjectPtr<UTexture2D> SplashTex;
+	TSharedPtr<FSlateBrush> SplashBrush;
+	TSharedPtr<SWidget> SplashOverlay;
+	TSharedPtr<STextBlock> SplashStatusText;
+	TSharedPtr<SProgressBar> SplashProgressBar;
 	TSharedPtr<SWidget> WebOverlay;
+	FString MountedWebUrl;
 	bool bWebUiActive = false;
+	bool bWebLoaded = false;
+	bool bSplashActive = false;
+	bool bShotSplash = false;
 	bool bShotMenu = false;
 	bool bMacWebTransparent = false;
+	double SplashStartAt = 0.0;
+	double SplashFadeStartAt = 0.0;
+	double WebRetryAt = 0.0;
 	FHqHole Hole;
 	TArray<FHqFrame> Frames;
 	/** The game's clock less ours, so that frames that arrive unevenly are shown evenly. */
