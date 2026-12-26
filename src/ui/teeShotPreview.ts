@@ -264,6 +264,7 @@ export class TeeShotPreview {
   private meta: TeePreviewMeta | null = null;
   private hqKey = "";
   private hadOverlay = false;
+  private hadBodyOverlay = false;
 
   private readonly onKey = (e: KeyboardEvent): void => {
     if (this.closed) return;
@@ -495,6 +496,7 @@ export class TeeShotPreview {
 
   private openHq(): void {
     this.hadOverlay = document.documentElement.classList.contains("hq-overlay-active");
+    this.hadBodyOverlay = document.body.classList.contains("hq-overlay-active");
     document.documentElement.classList.add("sw-tee-preview-hq");
     try {
       const socket = new WebSocket(`${HQ_ORIGIN.replace("http", "ws")}/hq/link?role=game&host=1`);
@@ -531,6 +533,9 @@ export class TeeShotPreview {
       if (this.closed || mine !== this.token) return;
       // Unreal has the hole: let it show through the page
       document.documentElement.classList.add("hq-overlay-active");
+      // The menu's Three.js canvas (#view, sky blue) is only hidden by body.hq-overlay-active,
+      // and the body must be transparent too, or it covers the Unreal picture.
+      document.body.classList.add("hq-overlay-active");
       this.sendHqFrame();
       this.renderBar(meta, false);
     } catch (err) {
@@ -594,6 +599,7 @@ export class TeeShotPreview {
       }
       document.documentElement.classList.remove("sw-tee-preview-hq");
       if (!this.hadOverlay) document.documentElement.classList.remove("hq-overlay-active");
+      if (!this.hadBodyOverlay) document.body.classList.remove("hq-overlay-active");
     }
     this.clearWebHole();
     if (this.sky) {
