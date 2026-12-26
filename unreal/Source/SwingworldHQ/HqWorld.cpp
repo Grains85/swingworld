@@ -52,6 +52,7 @@ extern bool HqConfigureMacWebView(double* OutWidthPts, double* OutZoom);
 extern bool HqToggleMacFullscreen();
 extern void HqSetMacUpperOverlayVisibility(bool bVisible, float Alpha);
 extern void HqLogMacViewHierarchy(const char* Tag);
+extern void HqFocusMacWebView(bool bActivateApp);
 
 namespace
 {
@@ -623,8 +624,34 @@ void AHqWorld::ShowSplash()
 	UE_LOG(LogHq, Display, TEXT("Showing Swingworld HQ splash screen (texture=%s)"), SplashTex ? TEXT("T_Splash") : TEXT("fallback"));
 }
 
+void AHqWorld::ApplyWebInputMode(bool bActivateWindow)
+{
+	if (!bWebUiActive || !WebBrowser.IsValid()) return;
+	if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+		GEngine->GameViewport->SetMouseLockMode(EMouseLockMode::DoNotLock);
+		GEngine->GameViewport->SetHideCursorDuringCapture(false);
+	}
+	if (APlayerController* Player = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		FInputModeUIOnly InputMode;
+		InputMode.SetWidgetToFocus(WebBrowser);
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Player->SetInputMode(InputMode);
+		Player->bShowMouseCursor = true;
+	}
+	if (FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().ReleaseAllPointerCapture();
+		FSlateApplication::Get().SetKeyboardFocus(WebBrowser);
+	}
+	HqFocusMacWebView(bActivateWindow);
+}
+
 void AHqWorld::DismissSplash()
 {
+	const bool bWasSplash = bSplashActive;
 	if (SplashOverlay.IsValid() && GEngine && GEngine->GameViewport)
 	{
 		GEngine->GameViewport->RemoveViewportWidgetContent(SplashOverlay.ToSharedRef());
@@ -635,10 +662,10 @@ void AHqWorld::DismissSplash()
 	SplashBrush.Reset();
 	bSplashActive = false;
 	HqSetMacUpperOverlayVisibility(false, 0.0f);
-	if (bWebUiActive) HqLogMacViewHierarchy("AfterDismissSplash");
-	if (bWebUiActive && WebBrowser.IsValid() && FSlateApplication::IsInitialized())
+	if (bWasSplash && bWebUiActive)
 	{
-		FSlateApplication::Get().SetKeyboardFocus(WebBrowser);
+		HqLogMacViewHierarchy("AfterDismissSplash");
+		ApplyWebInputMode(true);
 	}
 }
 
@@ -737,15 +764,7 @@ void AHqWorld::MountWebBrowser()
 	GEngine->GameViewport->AddViewportWidgetContent(WebOverlay.ToSharedRef(), 100);
 	bWebUiActive = true;
 
-	if (APlayerController* Player = GetWorld()->GetFirstPlayerController())
-	{
-		FInputModeGameAndUI InputMode;
-		InputMode.SetWidgetToFocus(WebBrowser);
-		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		InputMode.SetHideCursorDuringCapture(false);
-		Player->SetInputMode(InputMode);
-		Player->bShowMouseCursor = true;
-	}
+	ApplyWebInputMode(false);
 	UE_LOG(LogHq, Display, TEXT("Mounted embedded Swingworld Web UI: %s"), *WebUrl);
 }
 

@@ -112,6 +112,7 @@ private:
 	void UpdateSplash(double Now);
 	void DismissSplash();
 	void MountWebBrowser();
+	void ApplyWebInputMode(bool bActivateWindow);
 	void ClearHole();
 	void BuildHole();
 	void BuildMinimap();

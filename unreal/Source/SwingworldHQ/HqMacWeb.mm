@@ -10,6 +10,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogHqMacWeb, Log, All);
 
 static bool GMacUpperOverlayVisible = true;
 static double GMacUpperOverlayAlpha = 1.0;
+static bool GMacMouseMonitorInstalled = false;
 
 static id Msg0(id Obj, const char* Sel)
 {
@@ -42,6 +43,36 @@ static CGRect GetViewRect(id View, const char* Sel)
 static void SetViewFrame(id View, CGRect Rect)
 {
 	((void(*)(id, SEL, CGRect))objc_msgSend)(View, sel_registerName("setFrame:"), Rect);
+}
+
+static id FindWKWebView(id View)
+{
+	if (!View) return nil;
+	const char* ClsName = object_getClassName(View);
+	if (ClsName && strstr(ClsName, "WKWebView") != nullptr) return View;
+	id Subs = Msg0(View, "subviews");
+	if (!Subs) return nil;
+	const unsigned long Count = ((unsigned long(*)(id, SEL))objc_msgSend)(Subs, sel_registerName("count"));
+	for (unsigned long I = 0; I < Count; I++)
+	{
+		id Sub = ((id(*)(id, SEL, unsigned long))objc_msgSend)(Subs, sel_registerName("objectAtIndex:"), I);
+		id Found = FindWKWebView(Sub);
+		if (Found) return Found;
+	}
+	return nil;
+}
+
+static bool IsViewOrDescendant(id View, id Ancestor)
+{
+	id Cur = View;
+	id NSViewCls = (id)objc_getClass("NSView");
+	while (Cur)
+	{
+		if (Cur == Ancestor) return true;
+		if (!((signed char(*)(id, SEL, id))objc_msgSend)(Cur, sel_registerName("isKindOfClass:"), NSViewCls)) break;
+		Cur = Msg0(Cur, "superview");
+	}
+	return false;
 }
 
 // UE 5.9's SAppleWebBrowserWidget::UpdateFrameWithViewport divides Slate's point-sized
@@ -77,6 +108,16 @@ static void HqContainerSetFrame(id Self, SEL Cmd, CGRect InFrame)
 	}
 }
 
+static signed char HqContainerAcceptsFirstMouse(id Self, SEL Cmd, id Event)
+{
+	return 1;
+}
+
+static signed char HqContainerMouseDownCanMoveWindow(id Self, SEL Cmd)
+{
+	return 0;
+}
+
 static Class GetOrCreateFullBoundsContainerClass(Class BaseCls)
 {
 	static Class GuardCls = Nil;
@@ -92,6 +133,8 @@ static Class GetOrCreateFullBoundsContainerClass(Class BaseCls)
 				Method M = class_getInstanceMethod(BaseCls, sel_registerName("setFrame:"));
 				const char* Types = M ? method_getTypeEncoding(M) : "v@:{CGRect={CGPoint=dd}{CGSize=dd}}";
 				class_addMethod(GuardCls, sel_registerName("setFrame:"), (IMP)HqContainerSetFrame, Types);
+				class_addMethod(GuardCls, sel_registerName("acceptsFirstMouse:"), (IMP)HqContainerAcceptsFirstMouse, "c@:@");
+				class_addMethod(GuardCls, sel_registerName("mouseDownCanMoveWindow"), (IMP)HqContainerMouseDownCanMoveWindow, "c@:");
 				objc_registerClassPair(GuardCls);
 			}
 		}
@@ -101,18 +144,7 @@ static Class GetOrCreateFullBoundsContainerClass(Class BaseCls)
 
 static bool ViewTreeContainsWKWebView(id View)
 {
-	if (!View) return false;
-	const char* ClsName = object_getClassName(View);
-	if (ClsName && strstr(ClsName, "WKWebView") != nullptr) return true;
-	id Subs = Msg0(View, "subviews");
-	if (!Subs) return false;
-	const unsigned long Count = ((unsigned long(*)(id, SEL))objc_msgSend)(Subs, sel_registerName("count"));
-	for (unsigned long I = 0; I < Count; I++)
-	{
-		id Sub = ((id(*)(id, SEL, unsigned long))objc_msgSend)(Subs, sel_registerName("objectAtIndex:"), I);
-		if (ViewTreeContainsWKWebView(Sub)) return true;
-	}
-	return false;
+	return FindWKWebView(View) != nil;
 }
 
 static void SyncUpperMetalOverlaySubviews(id ContentView, bool bVisible, double Alpha)
@@ -152,6 +184,54 @@ static void SyncUpperMetalOverlaySubviews(id ContentView, bool bVisible, double 
 			}
 		}
 	}
+}
+
+static void EnsureMacMouseMonitorInstalled()
+{
+	if (GMacMouseMonitorInstalled) return;
+	GMacMouseMonitorInstalled = true;
+	id EvCls = (id)objc_getClass("NSEvent");
+	if (!EvCls) return;
+	// Ensure clicks on our Swingworld HQ window always reach WKWebView on the very first click
+	// (even if UnrealEditor was inactive/non-key, or after a fullscreen/resize transition):
+	// activate the window and focus WKWebView right before AppKit dispatches mouseDown.
+	const unsigned long long Mask = (1ULL << 1) | (1ULL << 3); // LeftMouseDown | RightMouseDown
+	((id(*)(id, SEL, unsigned long long, id))objc_msgSend)(
+		EvCls, sel_registerName("addLocalMonitorForEventsMatchingMask:handler:"),
+		Mask,
+		^id(id Event)
+		{
+			if (!Event) return Event;
+			id Win = Msg0(Event, "window");
+			if (!Win) return Event;
+			id Content = Msg0(Win, "contentView");
+			id WebView = FindWKWebView(Content);
+			if (!WebView) return Event;
+
+			if (!GMacUpperOverlayVisible)
+			{
+				SyncUpperMetalOverlaySubviews(Content, false, 0.0);
+			}
+
+			const signed char bKey = ((signed char(*)(id, SEL))objc_msgSend)(Win, sel_registerName("isKeyWindow"));
+			if (!bKey)
+			{
+				id AppCls = (id)objc_getClass("NSApplication");
+				id App = AppCls ? Msg0(AppCls, "sharedApplication") : nil;
+				if (App)
+				{
+					((void(*)(id, SEL, signed char))objc_msgSend)(App, sel_registerName("activateIgnoringOtherApps:"), 1);
+				}
+				((void(*)(id, SEL, id))objc_msgSend)(Win, sel_registerName("makeKeyAndOrderFront:"), nil);
+			}
+
+			id FirstResp = Msg0(Win, "firstResponder");
+			if (!IsViewOrDescendant(FirstResp, WebView))
+			{
+				((signed char(*)(id, SEL, id))objc_msgSend)(Win, sel_registerName("makeFirstResponder:"), WebView);
+			}
+			return Event;
+		});
 }
 
 static bool ApplyConfigToWebViews(id View, double ScaleFactor, double* OutWidthPts, double* OutZoom)
@@ -246,7 +326,37 @@ void HqSetMacUpperOverlayVisibility(bool bVisible, float Alpha)
 		}
 	};
 	if (pthread_main_np()) Work();
-	else dispatch_sync(dispatch_get_main_queue(), Work);
+	else dispatch_async(dispatch_get_main_queue(), Work);
+}
+
+void HqFocusMacWebView(bool bActivateApp)
+{
+	dispatch_block_t Work = ^{
+		EnsureMacMouseMonitorInstalled();
+		id AppCls = (id)objc_getClass("NSApplication");
+		id App = AppCls ? Msg0(AppCls, "sharedApplication") : nil;
+		id Wins = App ? Msg0(App, "windows") : nil;
+		if (!Wins) return;
+		const unsigned long Count = ((unsigned long(*)(id, SEL))objc_msgSend)(Wins, sel_registerName("count"));
+		for (unsigned long I = 0; I < Count; I++)
+		{
+			id Win = ((id(*)(id, SEL, unsigned long))objc_msgSend)(Wins, sel_registerName("objectAtIndex:"), I);
+			if (!Win) continue;
+			id Content = Msg0(Win, "contentView");
+			id WebView = FindWKWebView(Content);
+			if (!WebView) continue;
+			SyncUpperMetalOverlaySubviews(Content, GMacUpperOverlayVisible, GMacUpperOverlayAlpha);
+			if (bActivateApp && App)
+			{
+				((void(*)(id, SEL, signed char))objc_msgSend)(App, sel_registerName("activateIgnoringOtherApps:"), 1);
+				((void(*)(id, SEL, id))objc_msgSend)(Win, sel_registerName("makeKeyAndOrderFront:"), nil);
+			}
+			((signed char(*)(id, SEL, id))objc_msgSend)(Win, sel_registerName("makeFirstResponder:"), WebView);
+			break;
+		}
+	};
+	if (pthread_main_np()) Work();
+	else dispatch_async(dispatch_get_main_queue(), Work);
 }
 
 void HqLogMacViewHierarchy(const char* Tag)
@@ -270,7 +380,7 @@ void HqLogMacViewHierarchy(const char* Tag)
 		}
 	};
 	if (pthread_main_np()) Work();
-	else dispatch_sync(dispatch_get_main_queue(), Work);
+	else dispatch_async(dispatch_get_main_queue(), Work);
 }
 
 bool HqConfigureMacWebView(double* OutWidthPts, double* OutZoom)
@@ -279,6 +389,7 @@ bool HqConfigureMacWebView(double* OutWidthPts, double* OutZoom)
 	__block double WidthPts = 0.0;
 	__block double Zoom = 1.0;
 	dispatch_block_t Work = ^{
+		EnsureMacMouseMonitorInstalled();
 		id AppCls = (id)objc_getClass("NSApplication");
 		id App = AppCls ? Msg0(AppCls, "sharedApplication") : nil;
 		id Wins = App ? Msg0(App, "windows") : nil;
@@ -306,9 +417,9 @@ bool HqEnableMacWebTransparency()
 	return HqConfigureMacWebView(nullptr, nullptr);
 }
 
+
 bool HqToggleMacFullscreen()
 {
-	__block bool bToggled = false;
 	dispatch_block_t Work = ^{
 		id AppCls = (id)objc_getClass("NSApplication");
 		id App = AppCls ? Msg0(AppCls, "sharedApplication") : nil;
@@ -327,15 +438,27 @@ bool HqToggleMacFullscreen()
 			((void(*)(id, SEL, id))objc_msgSend)(Win, sel_registerName("toggleFullScreen:"), nil);
 			id Content = Msg0(Win, "contentView");
 			SyncUpperMetalOverlaySubviews(Content, GMacUpperOverlayVisible, GMacUpperOverlayAlpha);
-			bToggled = true;
+			id WebView = FindWKWebView(Content);
+			if (WebView)
+			{
+				((signed char(*)(id, SEL, id))objc_msgSend)(Win, sel_registerName("makeFirstResponder:"), WebView);
+			}
+			// Re-sync after macOS finishes its native fullscreen animation
+			dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+				id C = Msg0(Win, "contentView");
+				SyncUpperMetalOverlaySubviews(C, GMacUpperOverlayVisible, GMacUpperOverlayAlpha);
+				id WV = FindWKWebView(C);
+				if (WV) ((signed char(*)(id, SEL, id))objc_msgSend)(Win, sel_registerName("makeFirstResponder:"), WV);
+			});
 		}
 	};
 	if (pthread_main_np()) Work();
-	else dispatch_sync(dispatch_get_main_queue(), Work);
-	return bToggled;
+	else dispatch_async(dispatch_get_main_queue(), Work);
+	return true;
 }
 #else
 void HqSetMacUpperOverlayVisibility(bool bVisible, float Alpha) {}
+void HqFocusMacWebView(bool bActivateApp) {}
 void HqLogMacViewHierarchy(const char* Tag) {}
 bool HqConfigureMacWebView(double* OutWidthPts, double* OutZoom)
 {
