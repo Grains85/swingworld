@@ -210,9 +210,10 @@ export const TRANSLATIONS = {
   "hw.offsetRight": { sv: "+{cm} cm höger", en: "+{cm} cm right" },
   "hw.offsetLeft": { sv: "-{cm} cm vänster", en: "-{cm} cm left" },
   "hw.offsetHint": {
-    sv: "Skjuter bildens mitt på 4 m-duken så siktlinje och mål hamnar rakt framför bollen.",
-    en: "Shifts the image center across the 4 m screen so the target line aligns with your ball.",
+    sv: "Skjuter bildens mitt i sidled så att siktlinje och mål hamnar rakt framför bollen.",
+    en: "Shifts the center of the picture sideways so the target line and target sit straight in front of your ball.",
   },
+  "hw.screenWidth": { sv: "Bildens bredd på duken", en: "Picture width on the screen" },
   "hw.offsetLeftShort": { sv: "V", en: "L" },
   "hw.offsetRightShort": { sv: "H", en: "R" },
   "hw.offsetAria": { sv: "Boll-offset i sidled i centimeter", en: "Lateral ball offset in centimeters" },

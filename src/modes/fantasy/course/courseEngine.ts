@@ -14,7 +14,7 @@ import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realistic
 import { RealisticSceneController } from "./realistic/sceneController";
 import { classifyShotShape, RoundStats } from "../golfAnalytics";
 import { L, getLocale, setLocale } from "../../../i18n/index";
-import { applyBallOffsetToCamera, getBallOffsetCm } from "../../../core/ballOffset";
+import { applyBallOffsetToCamera, ballOffsetCmOnDefaultScreen } from "../../../core/ballOffset";
 import { realisticView } from "./realistic/viewState";
 import { FOLLOW_PRESETS, FollowTracker } from "../../../core/followCamera";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
@@ -3253,7 +3253,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       cam: [c.x, c.y, c.z],
       look: [l.x, l.y, l.z],
       fov: this.camera.fov,
-      ballOffsetCm: getBallOffsetCm(),
+      ballOffsetCm: ballOffsetCmOnDefaultScreen(),
       wind: [this.wind.dirRad, this.wind.speedMs],
       title: `${L("HÅL", "HOLE")} ${hole.holeNumber}  ·  PAR ${hole.par}`,
       info: `${player.name}  ·  ${L("slag", "stroke")} ${this.inFlight ? strokes : strokes + 1}`,

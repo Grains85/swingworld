@@ -903,6 +903,22 @@ body.fantasy-active .sim-status {
   border-color: rgba(251, 191, 36, 0.65);
   color: #fde68a;
 }
+.sim-offset-width {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 7px;
+}
+.sim-offset-width-title {
+  flex: 1;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #c8dcf0;
+}
+.sim-offset-width .sim-offset-val {
+  min-width: 44px;
+  text-align: center;
+}
 .sim-offset-hint {
   margin: 0;
   font-size: 11px;

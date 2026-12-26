@@ -1,10 +1,12 @@
-import { onLocaleChange, t, type TranslationKey } from "../i18n/index";
+import { L, onLocaleChange, t, type TranslationKey } from "../i18n/index";
 import {
   BALL_OFFSET_MAX_CM,
   BALL_OFFSET_MIN_CM,
   getBallOffsetCm,
+  getScreenWidthM,
   onBallOffsetChange,
   setBallOffsetCm,
+  setScreenWidthM,
 } from "./ballOffset";
 import type { SwingBus } from "./events";
 
@@ -178,6 +180,8 @@ export class HardwareLink {
   private readonly offsetRightTag = document.createElement("span");
   private readonly offsetDotEl = document.createElement("span");
   private readonly offsetSlider = document.createElement("input");
+  private readonly widthTitleEl = document.createElement("span");
+  private readonly widthValEl = document.createElement("span");
   private readonly offsetHintEl = document.createElement("p");
   private readonly offsetPresetBtns: { cm: number; el: HTMLButtonElement }[] = [];
   private readonly resetBtn = document.createElement("button");
@@ -344,6 +348,8 @@ export class HardwareLink {
     this.offsetSlider.value = String(cm);
     this.offsetSlider.setAttribute("aria-label", t("hw.offsetAria"));
     this.offsetHintEl.textContent = t("hw.offsetHint");
+    this.widthTitleEl.textContent = t("hw.screenWidth");
+    this.widthValEl.textContent = getScreenWidthM().toFixed(1).replace(".", L(",", ".")) + " m";
 
     // Map [-60, +60] cm smoothly onto [10%, 90%] of the preview screen bar
     const span = BALL_OFFSET_MAX_CM - BALL_OFFSET_MIN_CM;
@@ -680,14 +686,14 @@ export class HardwareLink {
     const ctrlRow = document.createElement("div");
     ctrlRow.className = "sim-offset-controls";
 
-    const mkStepBtn = (delta: number, label: string) => {
+    const mkStepBtn = (delta: number, label: string, step = (d: number) => void setBallOffsetCm(getBallOffsetCm() + d)) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "sim-offset-step";
       btn.textContent = label;
       btn.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        setBallOffsetCm(getBallOffsetCm() + delta);
+        step(delta);
       });
       return btn;
     };
@@ -727,8 +733,16 @@ export class HardwareLink {
       presetsRow.append(btn);
     }
 
+    // how wide the picture is: the offset is a share of it
+    const widthRow = document.createElement("div");
+    widthRow.className = "sim-offset-width";
+    this.widthTitleEl.className = "sim-offset-width-title";
+    this.widthValEl.className = "sim-offset-val";
+    const widen = (d: number) => void setScreenWidthM(getScreenWidthM() + d);
+    widthRow.append(this.widthTitleEl, mkStepBtn(-0.1, "\u2212", widen), this.widthValEl, mkStepBtn(0.1, "+", widen));
+
     this.offsetHintEl.className = "sim-offset-hint";
-    offsetBox.append(offsetHead, preview, ctrlRow, presetsRow, this.offsetHintEl);
+    offsetBox.append(offsetHead, preview, ctrlRow, presetsRow, widthRow, this.offsetHintEl);
 
     this.popover.append(header, grid, offsetBox, setupBox, this.resetBtn, this.feedbackEl);
     this.panel.append(this.badgeBtn, this.popover);

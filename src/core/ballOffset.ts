@@ -15,8 +15,11 @@
 export const BALL_OFFSET_STORAGE_KEY = "swingworld.ballOffsetCm";
 export const BALL_OFFSET_MIN_CM = -60;
 export const BALL_OFFSET_MAX_CM = 60;
-/** Default physical impact screen width in meters (4.0 m × 3.0 m bay). */
+/** Width of the picture on the impact screen in meters, until the player says otherwise. */
 export const DEFAULT_SCREEN_WIDTH_M = 4.0;
+export const SCREEN_WIDTH_STORAGE_KEY = "swingworld.screenWidthM";
+export const SCREEN_WIDTH_MIN_M = 2;
+export const SCREEN_WIDTH_MAX_M = 8;
 
 const VIRTUAL_VIEWPORT = 10_000;
 
@@ -51,6 +54,22 @@ export function clampBallOffsetCm(cm: number): number {
   return clamped === 0 ? 0 : clamped;
 }
 
+export function clampScreenWidthM(m: number): number {
+  if (!Number.isFinite(m)) return DEFAULT_SCREEN_WIDTH_M;
+  return Math.min(SCREEN_WIDTH_MAX_M, Math.max(SCREEN_WIDTH_MIN_M, Math.round(m * 10) / 10));
+}
+
+function readInitialScreenWidthM(): number {
+  try {
+    const storage = typeof window !== "undefined" ? window.localStorage : globalThis.localStorage;
+    const raw = storage?.getItem(SCREEN_WIDTH_STORAGE_KEY);
+    if (raw && raw.trim() !== "") return clampScreenWidthM(Number(raw));
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_SCREEN_WIDTH_M;
+}
+
 function readInitialBallOffsetCm(): number {
   try {
     if (typeof window !== "undefined" && window.location && typeof window.location.search === "string") {
@@ -79,6 +98,7 @@ function readInitialBallOffsetCm(): number {
 }
 
 let currentOffsetCm: number = readInitialBallOffsetCm();
+let currentScreenWidthM: number = readInitialScreenWidthM();
 const listeners = new Set<(cm: number) => void>();
 
 export function getBallOffsetCm(): number {
@@ -104,6 +124,36 @@ export function setBallOffsetCm(nextCm: number): number {
   return clamped;
 }
 
+export function getScreenWidthM(): number {
+  return currentScreenWidthM;
+}
+
+/** How wide the picture on the player's own screen is. Listeners to the offset hear of it: the picture moves too. */
+export function setScreenWidthM(nextM: number): number {
+  const clamped = clampScreenWidthM(nextM);
+  const changed = clamped !== currentScreenWidthM;
+  currentScreenWidthM = clamped;
+  try {
+    const storage = typeof window !== "undefined" ? window.localStorage : globalThis.localStorage;
+    if (clamped === DEFAULT_SCREEN_WIDTH_M) storage?.removeItem(SCREEN_WIDTH_STORAGE_KEY);
+    else storage?.setItem(SCREEN_WIDTH_STORAGE_KEY, String(clamped));
+  } catch {
+    // ignore storage errors
+  }
+  if (changed) {
+    for (const fn of [...listeners]) fn(currentOffsetCm);
+  }
+  return clamped;
+}
+
+/**
+ * The offset as it would be on a screen of the default width: the same share of the picture. For those who
+ * reckon with that width themselves (the Unreal picture, the dartboard's impact).
+ */
+export function ballOffsetCmOnDefaultScreen(): number {
+  return (currentOffsetCm * DEFAULT_SCREEN_WIDTH_M) / currentScreenWidthM;
+}
+
 export function onBallOffsetChange(fn: (cm: number) => void): () => void {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -120,7 +170,7 @@ export function ballOffsetMeters(offsetCm: number = currentOffsetCm): number {
  */
 export function ballOffsetNdcX(
   offsetCm: number = currentOffsetCm,
-  screenWidthM: number = DEFAULT_SCREEN_WIDTH_M,
+  screenWidthM: number = currentScreenWidthM,
 ): number {
   const safeWidth = Math.max(0.5, screenWidthM);
   return ballOffsetMeters(offsetCm) / (safeWidth * 0.5);
@@ -139,7 +189,7 @@ export function ballOffsetNdcX(
 export function cameraViewOffsetX(
   fullWidth: number,
   offsetCm: number = currentOffsetCm,
-  screenWidthM: number = DEFAULT_SCREEN_WIDTH_M,
+  screenWidthM: number = currentScreenWidthM,
 ): number {
   const safeWidth = Math.max(0.5, screenWidthM);
   const offsetM = ballOffsetMeters(offsetCm);
@@ -155,7 +205,7 @@ export function cameraViewOffsetX(
 export function applyBallOffsetToCamera(
   camera: OffsettableCamera | null | undefined,
   offsetCm: number = currentOffsetCm,
-  screenWidthM: number = DEFAULT_SCREEN_WIDTH_M,
+  screenWidthM: number = currentScreenWidthM,
 ): void {
   if (!camera || typeof camera.setViewOffset !== "function" || typeof camera.clearViewOffset !== "function") {
     return;

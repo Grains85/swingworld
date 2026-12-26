@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { L, onLocaleChange } from "../../i18n/index";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { clamp, damp } from "../../core/events";
-import { applyBallOffsetToCamera, ballOffsetMeters } from "../../core/ballOffset";
+import { applyBallOffsetToCamera, ballOffsetCmOnDefaultScreen } from "../../core/ballOffset";
 import { isKidsMode } from "../../core/playerProfile";
 import { GRAVITY } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
@@ -299,7 +299,7 @@ export class DartMode implements GameMode {
       undefined,
       undefined,
       undefined,
-      ballOffsetMeters(),
+      ballOffsetCmOnDefaultScreen() / 100,
     );
     const boardPt = this.projectScreenNdcToBoard(impact.ndcX, impact.ndcY);
     const duration = clamp(impact.flightTimeSec * 1.45, VISUAL_FLIGHT_MIN_SEC, VISUAL_FLIGHT_MAX_SEC);

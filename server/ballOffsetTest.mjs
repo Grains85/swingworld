@@ -21,14 +21,18 @@ const {
   BALL_OFFSET_MIN_CM,
   BALL_OFFSET_STORAGE_KEY,
   DEFAULT_SCREEN_WIDTH_M,
+  SCREEN_WIDTH_STORAGE_KEY,
   applyBallOffsetToCamera,
+  ballOffsetCmOnDefaultScreen,
   ballOffsetMeters,
   ballOffsetNdcX,
   cameraViewOffsetX,
   clampBallOffsetCm,
   getBallOffsetCm,
+  getScreenWidthM,
   onBallOffsetChange,
   setBallOffsetCm,
+  setScreenWidthM,
 } = await import("../src/core/ballOffset.ts");
 
 const { simulatePhysicalScreenImpact } = await import("../src/modes/dart/dartScoring.ts");
@@ -166,6 +170,30 @@ for (const cm of [-35, -20, 0, 20, 35]) {
     Math.abs(-ueOffCenterX - straightNdcX) < 1e-9,
     "Unreal OffCenterProjectionOffset sign/scale must match Three.js ballOffsetNdcX",
   );
+}
+
+// 8. Everybody's screen has its own width: the same 20 cm are a larger share of a narrower picture
+{
+  const heard = [];
+  const off = onBallOffsetChange((cm) => heard.push(cm));
+  assert.equal(getScreenWidthM(), DEFAULT_SCREEN_WIDTH_M);
+  setBallOffsetCm(20);
+  assert.ok(Math.abs(ballOffsetNdcX() - 0.1) < 1e-9);
+  assert.equal(setScreenWidthM(3.2), 3.2);
+  assert.equal(store.get(SCREEN_WIDTH_STORAGE_KEY), "3.2");
+  assert.deepEqual(heard, [20, 20], "the picture moves when the width changes");
+  assert.ok(Math.abs(ballOffsetNdcX() - 0.125) < 1e-9);
+  assert.ok(Math.abs(ballOffsetCmOnDefaultScreen() / 200 - ballOffsetNdcX()) < 1e-9, "Unreal and the dartboard get the same share");
+  const cam = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 200);
+  cam.position.set(0, 0, 10);
+  cam.updateMatrixWorld();
+  applyBallOffsetToCamera(cam);
+  assert.ok(Math.abs(new THREE.Vector3(0, 0, 0).project(cam).x - 0.125) < 1e-4);
+  assert.equal(setScreenWidthM(99), 8);
+  assert.equal(setScreenWidthM(Number.NaN), DEFAULT_SCREEN_WIDTH_M);
+  assert.equal(store.has(SCREEN_WIDTH_STORAGE_KEY), false);
+  setBallOffsetCm(0);
+  off();
 }
 
 console.log("Alla boll-offset-tester (clamp, localStorage, NDC, Perspective/Ortho-kamera, Dart-kalibrering) OK!");
