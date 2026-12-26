@@ -28,9 +28,9 @@ import {
   type StrokeCap,
   type TimeOfDay,
 } from "../modes/fantasy/course/roundSetup";
-import { TEE_CHOICES, TEE_INFO, type TeeChoice } from "../modes/fantasy/course/courseTees";
+import { resolveTee, TEE_CHOICES, TEE_INFO, type TeeChoice } from "../modes/fantasy/course/courseTees";
 import { getGraphics, hqDraws, hqInstalled, lookForHq, setGraphics } from "../core/hq";
-import { courseTeeTotal, metresLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
+import { courseTeeTotal, getCourseLayout, metresLabel, renderCourseLayoutHtml } from "./courseLayoutMap";
 import { ensureSwingFocusStyle, NAME_PRESETS, SWING_FOCUS_CLASS, swingHintHtml } from "./swingFocus";
 
 // ============================================================================
@@ -587,7 +587,14 @@ export class RoundSettingsScreen {
           "Every player has their own level: a parent can play Pro while the children play Family or Magnet in the same round. Adult = level 1, Child = level 3; fine-tune in the list. Each can play from their own tee as well.",
         )}</div></div>`;
     } else if (this.tab === "match") {
-      const holeOpts = Array.from({ length: 18 }, (_, k) => `<option value="${k + 1}"${o.startHole === k + 1 ? " selected" : ""}>${L("Hål", "Hole")} ${k + 1}</option>`).join("");
+      const layout = getCourseLayout(this.courseId);
+      const activeTee = resolveTee(setup.players[0]?.tee ?? setup.tee, playerAssistLevel(0));
+      const holeCount = layout?.holes.length ?? 18;
+      const holeOpts = Array.from({ length: holeCount }, (_, k) => {
+        const h = layout?.holes[k];
+        const info = h ? ` · Par ${h.par} · ${metresLabel(h.tees[activeTee])}` : "";
+        return `<option value="${k + 1}"${o.startHole === k + 1 ? " selected" : ""}>${L("Hål", "Hole")} ${k + 1}${info}</option>`;
+      }).join("");
       const round =
         `<div class="rs-card"><h3>${L("RUNDA", "ROUND")}</h3>` +
         row(
