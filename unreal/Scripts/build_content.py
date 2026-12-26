@@ -522,9 +522,9 @@ return normalize(n);
 WATER_COLOR = """
 float ndv = saturate(dot(NormalWS, ViewWS));
 float fresnel = pow(1.0 - ndv, 3.2);
-float3 deep = float3(0.005, 0.018, 0.026);
-float3 skyTint = float3(0.20, 0.32, 0.44);
-return lerp(deep, skyTint, fresnel * 0.86);
+float3 deep = float3(0.002, 0.008, 0.013);
+float3 skyTint = float3(0.042, 0.072, 0.105);
+return lerp(deep, skyTint, fresnel * 0.72);
 """
 
 
@@ -539,9 +539,9 @@ def water():
         "ViewWS": (node(m, unreal.MaterialExpressionCameraVectorWS, -900, -100), ""),
     }, 3, -180)
     plug(col, P.MP_BASE_COLOR)
-    number(m, 0.14, P.MP_METALLIC, -40)
-    number(m, 0.035, P.MP_ROUGHNESS, 20)
-    number(m, 0.96, P.MP_SPECULAR, 80)
+    number(m, 0.32, P.MP_METALLIC, -40)
+    number(m, 0.024, P.MP_ROUGHNESS, 20)
+    number(m, 1.00, P.MP_SPECULAR, 80)
     plug(n_wave, P.MP_NORMAL)
     return done(m)
 
@@ -661,10 +661,10 @@ return float3(0.085, 0.056, 0.036) * lum;
 
     # Architectural reflective dark glass with subtle warm interior glow for Nordic Clubhouse Lodge
     glass = material("M_Glass")
-    plug(node(glass, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.045, 0.065, 0.085, 1.0)), P.MP_BASE_COLOR)
-    plug(node(glass, unreal.MaterialExpressionConstant3Vector, -400, 180, constant=unreal.LinearColor(0.095, 0.062, 0.024, 1.0)), P.MP_EMISSIVE_COLOR)
-    number(glass, 0.28, P.MP_METALLIC, 0)
-    number(glass, 0.06, P.MP_ROUGHNESS, 60)
+    plug(node(glass, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.014, 0.026, 0.040, 1.0)), P.MP_BASE_COLOR)
+    plug(node(glass, unreal.MaterialExpressionConstant3Vector, -400, 180, constant=unreal.LinearColor(0.016, 0.011, 0.004, 1.0)), P.MP_EMISSIVE_COLOR)
+    number(glass, 0.48, P.MP_METALLIC, 0)
+    number(glass, 0.04, P.MP_ROUGHNESS, 60)
     number(glass, 0.95, P.MP_SPECULAR, 120)
     done(glass)
 

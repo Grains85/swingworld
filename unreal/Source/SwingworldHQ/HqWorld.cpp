@@ -1250,10 +1250,23 @@ void AHqWorld::BuildPlants()
 		TArray<TArray<float>> TintsNear, TintsFar;
 		WhereNear.SetNum(Meshes.Num()); TintsNear.SetNum(Meshes.Num());
 		WhereFar.SetNum(Meshes.Num());  TintsFar.SetNum(Meshes.Num());
+		const bool bClearClubhouse = Hole.Arch.HasFeature(TEXT("clubhouse-lodge"));
+		float ClubX = 0.f, ClubZ = 0.f;
+		if (bClearClubhouse)
+		{
+			const FVector2D FwdC = (FVector2D(Hole.Pin.X, Hole.Pin.Z) - FVector2D(Hole.Tee.X, Hole.Tee.Z)).GetSafeNormal();
+			const FVector2D RightC(-FwdC.Y, FwdC.X);
+			float BackOff = 38.f, SideOff = -36.f;
+			if (Hole.Arch.ClubhouseSide == TEXT("right")) { BackOff = 38.f; SideOff = 38.f; }
+			else if (Hole.Arch.ClubhouseSide == TEXT("behind-green")) { BackOff = 50.f; SideOff = 10.f; }
+			ClubX = Hole.Pin.X + FwdC.X * BackOff + RightC.X * SideOff;
+			ClubZ = Hole.Pin.Z + FwdC.Y * BackOff + RightC.Y * SideOff;
+		}
 		for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
 		{
 			const float* T = Hole.Plants.GetData() + K;
 			if ((int32)T[0] != Kind) continue;
+			if (bClearClubhouse && !bLow && FMath::Square(T[1] - ClubX) + FMath::Square(T[3] - ClubZ) < 38.f * 38.f) continue;
 			int32 V = (K / Hole.PlantFloats) % Meshes.Num();
 			if (!bLow)
 			{
@@ -1617,7 +1630,7 @@ void AHqWorld::BuildMarkers()
 		}
 	}
 	// 4) Authentic Nordic mossy dry-stone wall (stengärdesgård) bordering the tee rough flank
-	if (Hole.SurfaceRes > 0)
+	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("stone-wall-tee")))
 	{
 		// Place opposite the cart path side so wall & path frame the tee corridor harmoniously
 		const float WallSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
@@ -2108,25 +2121,24 @@ void AHqWorld::BuildCourseProps()
 		TArray<int32> RT;
 		FRandomStream ReedDice(Hole.Number * 733 + 29);
 		int32 Clumps = 0;
-		for (int32 Attempt = 0; Attempt < 14000 && Clumps < 360; Attempt++)
+		for (float Gz = Hole.MinZ + 4.f; Gz <= Hole.MinZ + Hole.Depth - 4.f && Clumps < 650; Gz += 2.6f)
+		for (float Gx = Hole.MinX + 4.f; Gx <= Hole.MinX + Hole.Width - 4.f && Clumps < 650; Gx += 2.6f)
 		{
-			const float U = ReedDice.FRandRange(0.05f, 0.95f);
-			const float V = ReedDice.FRandRange(0.05f, 0.95f);
-			const float X = Hole.MinX + U * Hole.Width;
-			const float Z = Hole.MinZ + V * Hole.Depth;
+			const float X = Gx + ReedDice.FRandRange(-0.9f, 0.9f);
+			const float Z = Gz + ReedDice.FRandRange(-0.9f, 0.9f);
 			float Fw, Gr, Bk, Te, Wa;
 			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-			if (Wa < 0.91f || Wa > 1.065f || Fw < 1.1f || Te < 3.5f || Gr < 1.18f) continue;
+			if (Wa < 0.90f || Wa > 1.075f || Fw < 0.9f || Te < 3.5f || Gr < 1.15f) continue;
 			const float Y = FMath::Max(Hole.WaterLevel - 0.12f, Hole.HeightAt(X, Z));
 			const FVector CenterU = Hq::ToUnreal(X, Y, Z);
 			// 12 slender curved reed blades per clump
-			for (int32 B = 0; B < 12; B++)
+			for (int32 B = 0; B < 16; B++)
 			{
 				const float Ang = ReedDice.FRandRange(0.f, UE_TWO_PI);
-				const float Rad = ReedDice.FRandRange(0.f, 55.f);
+				const float Rad = ReedDice.FRandRange(0.f, 85.f);
 				const float H = ReedDice.FRandRange(95.f, 175.f);
 				const float Lean = ReedDice.FRandRange(12.f, 38.f);
-				const float W = ReedDice.FRandRange(3.5f, 6.0f);
+				const float W = ReedDice.FRandRange(5.0f, 8.2f);
 				const FVector Base = CenterU + FVector(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad, -4.f);
 				const FVector Mid = Base + FVector(FMath::Cos(Ang) * Lean * 0.45f, FMath::Sin(Ang) * Lean * 0.45f, H * 0.55f);
 				const FVector Tip = Base + FVector(FMath::Cos(Ang) * Lean, FMath::Sin(Ang) * Lean, H);
@@ -2284,8 +2296,8 @@ void AHqWorld::BuildCourseProps()
 		{
 			const float BaseY = Hole.HeightAt(X, Z) - 2.6f;
 			const float Cy = FMath::Cos(YawRad), Sy = FMath::Sin(YawRad);
-			constexpr int32 Rings = 7;
-			constexpr int32 Secs = 14;
+			constexpr int32 Rings = 16;
+			constexpr int32 Secs = 28;
 			const float CragSeed = RockDice.FRandRange(0.f, 60.f);
 			TArray<FVector> Grid;
 			Grid.SetNum((Rings + 1) * (Secs + 1));
@@ -2304,33 +2316,36 @@ void AHqWorld::BuildCourseProps()
 					const float Wx = X + Lx * Cy - Lz * Sy;
 					const float Wz = Z + Lx * Sy + Lz * Cy;
 					const float LocalGround = Hole.HeightAt(Wx, Wz);
-					const float Wy = FMath::Lerp(LocalGround - 2.2f, BaseY + (HeightM + 2.6f) * StepH * (0.86f + 0.18f * Crag), FMath::Pow(Frac, 0.55f));
+					const float Wy = LocalGround - 2.2f + (HeightM + 2.2f) * FMath::Pow(StepH, 0.62f) * (0.86f + 0.20f * Crag);
 					Grid[R * (Secs + 1) + S2] = Hq::ToUnreal(Wx, Wy, Wz);
 				}
 			}
-			for (int32 R = 0; R < Rings; R++)
+			const int32 BaseV = RV.Num();
+			const int32 Stride = Secs + 1;
+			for (int32 R = 0; R <= Rings; R++)
+			for (int32 S2 = 0; S2 <= Secs; S2++)
 			{
-				for (int32 S2 = 0; S2 < Secs; S2++)
-				{
-					const FVector& P00 = Grid[R * (Secs + 1) + S2];
-					const FVector& P10 = Grid[(R + 1) * (Secs + 1) + S2];
-					const FVector& P01 = Grid[R * (Secs + 1) + S2 + 1];
-					const FVector& P11 = Grid[(R + 1) * (Secs + 1) + S2 + 1];
-					// Flat-faceted geological planes for crisp granite fracture shading
-					auto PushTri = [&](const FVector& A, const FVector& B, const FVector& C3)
-					{
-						FVector N = FVector::CrossProduct(C3 - A, B - A).GetSafeNormal();
-						if (N.Z < -0.5f) N = -N;
-						const int32 I0 = RV.Num();
-						RV.Append({ A, B, C3 });
-						RN.Append({ N, N, N });
-						RUv.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(0.5f, 1) });
-						RT.Append({ I0, I0 + 1, I0 + 2 });
-					};
-					PushTri(P00, P01, P10);
-					PushTri(P01, P11, P10);
-				}
+				RV.Add(Grid[R * Stride + S2]);
+				RN.Add(FVector::ZeroVector);
+				RUv.Add(FVector2D((float)S2 / (float)Secs, (float)R / (float)Rings));
 			}
+			for (int32 R = 0; R < Rings; R++)
+			for (int32 S2 = 0; S2 < Secs; S2++)
+			{
+				const int32 I00 = BaseV + R * Stride + S2;
+				const int32 I10 = BaseV + (R + 1) * Stride + S2;
+				const int32 I01 = I00 + 1;
+				const int32 I11 = I10 + 1;
+				auto AddT = [&](int32 A, int32 B, int32 C3) {
+					FVector Face = FVector::CrossProduct(RV[C3] - RV[A], RV[B] - RV[A]);
+					if (Face.Z < 0.f) { Swap(B, C3); Face = -Face; }
+					RT.Append({ A, B, C3 });
+					RN[A] += Face; RN[B] += Face; RN[C3] += Face;
+				};
+				AddT(I00, I01, I10);
+				AddT(I01, I11, I10);
+			}
+			for (int32 V = BaseV; V < RN.Num(); V++) RN[V] = RN[V].GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
 		};
 
 		// Place dramatic multi-lobe granite outcrops flanking fairway, tee & green
@@ -2341,10 +2356,9 @@ void AHqWorld::BuildCourseProps()
 		const float HeroSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
 		for (int32 Slot = 0; Slot < OutcropTarget; Slot++)
 		{
-			const float FwdFrac = (Slot == 0) ? 0.14f : (Slot == 1 ? 0.86f : RockDice.FRandRange(0.18f, 0.94f));
-			const float FwdM = FMath::Clamp(HoleDist * FwdFrac, 28.f, HoleDist + 18.f);
+			const float FwdM = (Slot == 0) ? 44.f : (Slot == 1 ? 84.f : (Slot == 2 ? FMath::Max(110.f, HoleDist - 26.f) : FMath::Clamp(HoleDist * RockDice.FRandRange(0.22f, 0.94f), 32.f, HoleDist + 18.f)));
 			const float SideSign = (Slot == 0) ? HeroSide : ((Slot % 2 == 0) ? HeroSide : -HeroSide);
-			for (float LatM = 17.f; LatM <= 42.f; LatM += 2.5f)
+			for (float LatM = 13.5f; LatM <= 36.f; LatM += 2.0f)
 			{
 				const float X = Hole.Tee.X + C * (SideSign * LatM) + S * FwdM;
 				const float Z = Hole.Tee.Z + S * (SideSign * LatM) - C * FwdM;
@@ -2356,9 +2370,9 @@ void AHqWorld::BuildCourseProps()
 				if (bNear) continue;
 				Placed.Add(FVector2D(X, Z));
 				// Build a 3-lobe compound granite ledge (10..22 m long, 3.2..6.2 m tall)
-				const float MainRx = RockDice.FRandRange(5.5f, 10.5f);
-				const float MainRz = RockDice.FRandRange(4.0f, 7.5f);
-				const float MainH = RockDice.FRandRange(3.2f, 6.2f) * (0.75f + 0.35f * Hole.Arch.RockOutcropDensity);
+				const float MainRx = RockDice.FRandRange(9.0f, 15.5f);
+				const float MainRz = RockDice.FRandRange(6.5f, 11.5f);
+				const float MainH = RockDice.FRandRange(3.6f, 6.0f) * (0.78f + 0.30f * Hole.Arch.RockOutcropDensity);
 				const float Yaw = Hole.TeeHeading + RockDice.FRandRange(-0.55f, 0.55f);
 				EmitCrag(X, Z, MainRx, MainRz, MainH, Yaw);
 				EmitCrag(X + FMath::Cos(Yaw) * MainRx * 0.65f, Z + FMath::Sin(Yaw) * MainRx * 0.65f, MainRx * 0.68f, MainRz * 0.72f, MainH * 0.72f, Yaw + 0.4f);
@@ -2423,19 +2437,19 @@ void AHqWorld::BuildCourseProps()
 		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
 		const FVector2D FwdDir = (Pin2D - Tee2D).GetSafeNormal();
 		const FVector2D RightDir(-FwdDir.Y, FwdDir.X);
-		float BackOff = 64.f, SideOff = -58.f;
-		if (Hole.Arch.ClubhouseSide == TEXT("right")) { BackOff = 60.f; SideOff = 62.f; }
-		else if (Hole.Arch.ClubhouseSide == TEXT("behind-green")) { BackOff = 78.f; SideOff = -18.f; }
+		float BackOff = 38.f, SideOff = -36.f;
+		if (Hole.Arch.ClubhouseSide == TEXT("right")) { BackOff = 38.f; SideOff = 38.f; }
+		else if (Hole.Arch.ClubhouseSide == TEXT("behind-green")) { BackOff = 50.f; SideOff = 10.f; }
 		const float LX = Pin2D.X + FwdDir.X * BackOff + RightDir.X * SideOff;
 		const float LZ = Pin2D.Y + FwdDir.Y * BackOff + RightDir.Y * SideOff;
-		const float LY = Hole.HeightAt(LX, LZ) + 3.2f;
+		const float LY = Hole.HeightAt(LX, LZ) + 0.7f;
 		const FVector LodgeU = Hq::ToUnreal(LX, LY, LZ);
 		const float LodgeYaw = FMath::RadiansToDegrees(FMath::Atan2(FwdDir.X, -FwdDir.Y)) + (SideOff < 0.f ? 22.f : -22.f);
 		BuildLodgeWing(LodgeU, LodgeYaw, 2100.f, 1150.f, 3.f);
 		// Sister chalet wing stepped back & angled for authentic golf-resort depth
 		const float SX = LX + RightDir.X * (SideOff < 0.f ? -26.f : 26.f) + FwdDir.X * 14.f;
 		const float SZ = LZ + RightDir.Y * (SideOff < 0.f ? -26.f : 26.f) + FwdDir.Y * 14.f;
-		const FVector SisterU = Hq::ToUnreal(SX, Hole.HeightAt(SX, SZ) + 2.6f, SZ);
+		const FVector SisterU = Hq::ToUnreal(SX, Hole.HeightAt(SX, SZ) + 0.4f, SZ);
 		BuildLodgeWing(SisterU, LodgeYaw + (SideOff < 0.f ? 14.f : -14.f), 1650.f, 1020.f, 3.f);
 	}
 }
