@@ -118,7 +118,7 @@ void AHqWorld::BeginPlay()
 	Sun->IndirectLightingIntensity = 0.95f;
 	Sun->DynamicShadowCascades = 2;
 	Sun->CascadeDistributionExponent = 2.6f;
-	Sun->DynamicShadowDistanceMovableLight = 16000.f;
+	Sun->DynamicShadowDistanceMovableLight = 21000.f;
 	Sun->RegisterComponent();
 	SunLight = Sun;
 
@@ -154,11 +154,14 @@ void AHqWorld::BeginPlay()
 
 	UExponentialHeightFogComponent* Fog = nullptr;
 	Add(Fog);
-	Fog->FogDensity = 0.00052f;
-	Fog->FogHeightFalloff = 0.28f;
-	Fog->StartDistance = 22000.f;
-	Fog->FogMaxOpacity = 0.16f;
-	Fog->FogInscatteringLuminance = FLinearColor(0.45f, 0.58f, 0.78f, 1.f);
+	Fog->FogDensity = 0.00066f;
+	Fog->FogHeightFalloff = 0.14f;
+	Fog->StartDistance = 16500.f;
+	Fog->FogMaxOpacity = 0.21f;
+	Fog->FogInscatteringLuminance = FLinearColor(0.42f, 0.54f, 0.74f, 1.f);
+	Fog->DirectionalInscatteringExponent = 4.0f;
+	Fog->DirectionalInscatteringStartDistance = 18000.f;
+	Fog->DirectionalInscatteringLuminance = FLinearColor(0.95f, 0.70f, 0.42f, 1.f);
 	Fog->RegisterComponent();
 
 	UPostProcessComponent* Look = nullptr;
@@ -825,7 +828,18 @@ void AHqWorld::BuildHole()
 	bClockSet = false;
 	GrassAt = FVector(1e9, 1e9, 1e9);
 
-	const FVector SunDirUnreal = Hq::Direction(Hole.Sun).GetSafeNormal();
+	FVector SunDirUnreal = Hq::Direction(Hole.Sun).GetSafeNormal();
+	if (Hole.bAutumn)
+	{
+		// Rich late-afternoon golden-hour cross-light (~24 deg elevation, angled across the hole)
+		// so foreground specimen trees cast long dappled shadows over tees & fairways and bunker lips pop!
+		const float CrossSide = (Hole.Number % 2 == 0) ? -1.12f : 1.12f;
+		const float Az = Hole.TeeHeading + CrossSide;
+		const float ElevRad = FMath::DegreesToRadians(24.5f);
+		const float CosE = FMath::Cos(ElevRad);
+		const FVector3f GoldenGameSun(FMath::Sin(Az) * CosE, FMath::Sin(ElevRad), -FMath::Cos(Az) * CosE);
+		SunDirUnreal = Hq::Direction(GoldenGameSun).GetSafeNormal();
+	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
 	if (SkyDomeMat)
 	{
@@ -834,18 +848,18 @@ void AHqWorld::BuildHole()
 	}
 	if (Hole.bAutumn)
 	{
-		SunLight->Temperature = 5350.f;
-		SunLight->SetIntensity(12.6f);
+		SunLight->Temperature = 5080.f;
+		SunLight->SetIntensity(13.0f);
 		if (SkyLight)
 		{
-			SkyLight->SetIntensity(1.00f);
-			SkyLight->LowerHemisphereColor = FLinearColor(0.07f, 0.065f, 0.04f, 1.f);
+			SkyLight->SetIntensity(0.98f);
+			SkyLight->LowerHemisphereColor = FLinearColor(0.075f, 0.065f, 0.038f, 1.f);
 		}
 		if (PostProcess)
 		{
-			PostProcess->Settings.ColorSaturation = FVector4(1.19f, 1.19f, 1.19f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.10f, 1.10f, 1.10f, 1.f);
-			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.96f, 1.f);
+			PostProcess->Settings.ColorSaturation = FVector4(1.21f, 1.21f, 1.21f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.11f, 1.11f, 1.11f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.04f, 1.00f, 0.94f, 1.f);
 		}
 	}
 	else
@@ -1214,7 +1228,7 @@ void AHqWorld::BuildPlants()
 			Meshes.Add(M);
 			UHierarchicalInstancedStaticMeshComponent* WNear = AddPlants(M, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
 			WNear->SetCastShadow(!bLow);
-			WNear->bEvaluateWorldPositionOffset = false;
+			WNear->bEvaluateWorldPositionOffset = true;
 			WoodsNear.Add(WNear);
 
 			UHierarchicalInstancedStaticMeshComponent* WFar = AddPlants(M, bLow ? 180.f : 0.f, bLow ? 240.f : 0.f);
@@ -2134,7 +2148,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	if (!Grass)
 	{
 		Grass = AddPlants(Clump, 30.f, 48.f);
-		Grass->bEvaluateWorldPositionOffset = false;
+		Grass->bEvaluateWorldPositionOffset = true;
 		Grass->SetMobility(EComponentMobility::Movable);
 		Grass->SetCastShadow(false);
 	}

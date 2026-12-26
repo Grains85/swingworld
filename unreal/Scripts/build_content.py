@@ -417,6 +417,28 @@ return max(lerp(float3(luma, luma, luma), outCol, 1.12), 0.0);
     plug(canopy_ao, P.MP_AMBIENT_OCCLUSION)
     number(leaf, 0.84, P.MP_ROUGHNESS, 120)
     number(leaf, 0.10, P.MP_SPECULAR, 180)
+    # Lightweight base-rooted canopy breeze sway (only evaluated on near instances; trunks stay anchored!)
+    leaf_sway = code(
+        leaf,
+        """
+float hW = smoothstep(0.15, 0.95, saturate((WorldPos.z - ObjPos.z) / max(ObjRad, 180.0)));
+float phase = Time * 1.45 + Own * 6.283 + (WorldPos.x + WorldPos.y) * 0.0028;
+float gust = 0.72 + 0.28 * sin(Time * 0.42 + Own * 3.1);
+float dx = (sin(phase) + 0.35 * sin(phase * 2.3 + 1.1)) * 3.4 * hW * gust;
+float dy = (cos(phase * 0.85 + 0.6) + 0.25 * sin(phase * 2.7)) * 2.4 * hW * gust;
+return float3(dx, dy, 0.0);
+""",
+        {
+            "Time": (node(leaf, unreal.MaterialExpressionTime, -950, 660), ""),
+            "Own": (own_leaf, ""),
+            "WorldPos": (world_pos, ""),
+            "ObjPos": (obj_pos, ""),
+            "ObjRad": (obj_rad, ""),
+        },
+        3,
+        660,
+    )
+    plug(leaf_sway, P.MP_WORLD_POSITION_OFFSET)
     done(leaf, *PLANT)
 
     wood = material("M_Wood")
@@ -452,6 +474,25 @@ return base * lerp(float3(0.94, 1.00, 0.92), float3(1.16, 1.06, 0.86), v * v);
     plug(code(grass, "return lerp(0.78, 1.0, saturate(Uv.y));", uv, 1, 240), P.MP_AMBIENT_OCCLUSION)
     number(grass, 0.82, P.MP_ROUGHNESS, 120)
     number(grass, 0.10, P.MP_SPECULAR, 180)
+    # Lightweight root-anchored fescue breeze wave (base stays locked to ground via Uv.y^1.6)
+    grass_sway = code(
+        grass,
+        """
+float tip = pow(saturate(Uv.y), 1.6);
+float phase = Time * 2.1 + Own * 6.283 + (WorldPos.x * 0.0045 + WorldPos.y * 0.0038);
+float w = (sin(phase) + 0.38 * sin(phase * 2.4 + 0.9)) * 2.8 * tip;
+return float3(w, w * 0.55, 0.0);
+""",
+        {
+            "Time": (node(grass, unreal.MaterialExpressionTime, -900, 320), ""),
+            "Own": own_g["Own"],
+            "Uv": uv["Uv"],
+            "WorldPos": (node(grass, unreal.MaterialExpressionWorldPosition, -900, 400), ""),
+        },
+        3,
+        320,
+    )
+    plug(grass_sway, P.MP_WORLD_POSITION_OFFSET)
     done(grass, *PLANT)
     return {"leaf": leaf, "wood": wood, "grass": grass}
 
