@@ -56,6 +56,24 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	Sun = Vec(O, TEXT("sun"));
 	Tee = Vec(O, TEXT("tee"));
 	Pin = Vec(O, TEXT("pin"));
+	Tees.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* TeesArr = nullptr;
+	if (O->TryGetArrayField(TEXT("tees"), TeesArr) && TeesArr)
+	{
+		for (const TSharedPtr<FJsonValue>& V : *TeesArr)
+		{
+			const TSharedPtr<FJsonObject>* TO = nullptr;
+			if (!V.IsValid() || !V->TryGetObject(TO) || !TO || !(*TO).IsValid()) continue;
+			FHqTeeMarker M;
+			(*TO)->TryGetStringField(TEXT("id"), M.Id);
+			M.Pos.X = (float)(*TO)->GetNumberField(TEXT("x"));
+			M.Pos.Y = (float)(*TO)->GetNumberField(TEXT("y"));
+			M.Pos.Z = (float)(*TO)->GetNumberField(TEXT("z"));
+			M.Heading = (float)(*TO)->GetNumberField(TEXT("heading"));
+			M.Ahead = (float)(*TO)->GetNumberField(TEXT("ahead"));
+			Tees.Add(M);
+		}
+	}
 	WaterLevel = (float)O->GetNumberField(TEXT("waterLevel"));
 	TeeHeading = (float)O->GetNumberField(TEXT("teeHeading"));
 	PlantFloats = (int32)O->GetNumberField(TEXT("plantFloats"));

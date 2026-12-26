@@ -180,6 +180,15 @@ const BASE_CSS = [
   "body.fantasy-active .sim-status{left:114px !important;bottom:12px !important;right:auto !important;top:auto !important;font-size:11px !important;padding:4px 10px !important;border-radius:2px !important;background:rgba(22,34,46,0.80) !important;border:1px solid rgba(255,255,255,0.12) !important;opacity:0.78;z-index:19;}",
   ".fg-hud{position:fixed;inset:0;pointer-events:none;z-index:20;font-family:'Segoe UI','Inter',system-ui,-apple-system,sans-serif;color:#ffffff;user-select:none;font-variant-numeric:tabular-nums;}",
   ".fg-hud *{box-sizing:border-box;}",
+  ".fg-pin-beacon{position:fixed;left:0;top:0;display:none;flex-direction:column;align-items:center;pointer-events:none;z-index:18;transform:translate(-50%,-100%);will-change:transform,left,top;}",
+  ".fg-pin-beacon.under{transform:translate(-50%,0);}",
+  ".fg-pin-beacon-card{min-width:74px;padding:6px 11px 5px;border-radius:9px;background:rgba(11,20,36,0.93);border:2px solid var(--fg-beacon-accent,#ff6b2b);box-shadow:0 6px 20px rgba(0,0,0,0.48);display:flex;flex-direction:column;align-items:center;gap:1px;}",
+  ".fg-pin-beacon-dist{font-size:21px;font-weight:800;line-height:1.08;letter-spacing:-0.01em;color:#ffffff;text-shadow:0 1px 4px rgba(0,0,0,0.6);white-space:nowrap;}",
+  ".fg-pin-beacon-elev{font-size:12.5px;font-weight:700;line-height:1.15;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;color:#94a3b8;}",
+  ".fg-pin-beacon-elev.up{color:#ff8a4c;}",
+  ".fg-pin-beacon-elev.down{color:#4ade80;}",
+  ".fg-pin-beacon-ptr{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:10px solid #ffffff;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.5));}",
+  ".fg-pin-beacon.under .fg-pin-beacon-ptr{order:-1;border-top:none;border-bottom:10px solid #ffffff;}",
 
   // ── TOP-LEFT: Horizontal 6-Icon Toolbar ──
   ".fg-renderer-badge{position:fixed;top:64px;left:12px;z-index:26;display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 11px;border-radius:999px;font:800 13px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:0.08em;pointer-events:none;box-shadow:0 3px 12px rgba(0,0,0,0.35);}",
@@ -366,6 +375,10 @@ export class FantasyHud {
   private turnBanner: HTMLDivElement | null = null;
   private calloutEl: HTMLDivElement | null = null;
   private commentEl: HTMLDivElement | null = null;
+  private pinBeaconEl: HTMLDivElement | null = null;
+  private pinBeaconDistEl: HTMLDivElement | null = null;
+  private pinBeaconElevEl: HTMLDivElement | null = null;
+  private pinBeaconKey = "";
   private commentTimer: number | null = null;
   private styleSplashEl: HTMLDivElement | null = null;
   private rendererBadgeWatch: MutationObserver | null = null;
@@ -611,6 +624,25 @@ export class FantasyHud {
     this.rendererBadgeWatch = new MutationObserver(syncBadge);
     this.rendererBadgeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
         root.appendChild(badge);
+    // Floating pin distance & elevation beacon (shown in UNREAL HQ where #view is transparent)
+    const pinBeacon = document.createElement("div");
+    pinBeacon.className = "fg-pin-beacon";
+    pinBeacon.dataset.fgPinBeacon = "1";
+    const pinCard = document.createElement("div");
+    pinCard.className = "fg-pin-beacon-card";
+    const pinDist = document.createElement("div");
+    pinDist.className = "fg-pin-beacon-dist";
+    const pinElev = document.createElement("div");
+    pinElev.className = "fg-pin-beacon-elev";
+    const pinPtr = document.createElement("div");
+    pinPtr.className = "fg-pin-beacon-ptr";
+    pinCard.append(pinDist, pinElev);
+    pinBeacon.append(pinCard, pinPtr);
+    root.appendChild(pinBeacon);
+    this.pinBeaconEl = pinBeacon;
+    this.pinBeaconDistEl = pinDist;
+    this.pinBeaconElevEl = pinElev;
+    this.pinBeaconKey = "";
 
     // ── 2. TOP-CENTER: Wind Widget ──
     const topCenter = document.createElement("div");
@@ -1725,6 +1757,42 @@ export class FantasyHud {
     this.calloutTimer = window.setTimeout(() => {
       this.calloutEl?.classList.remove("show");
     }, duration);
+  }
+
+  /** Position & update the floating pin yardage/elevation beacon (used when Unreal HQ draws 3D). */
+  setPinBeacon(
+    beacon: {
+      x: number;
+      y: number;
+      distText: string;
+      elevDir: -1 | 0 | 1;
+      elevText: string;
+      accentHex?: string;
+      pointerUp?: boolean;
+    } | null,
+  ): void {
+    const el = this.pinBeaconEl;
+    if (!el) return;
+    if (!beacon) {
+      if (el.style.display !== "none") el.style.display = "none";
+      return;
+    }
+    if (el.style.display !== "flex") el.style.display = "flex";
+    el.style.left = beacon.x.toFixed(1) + "px";
+    el.style.top = beacon.y.toFixed(1) + "px";
+    el.classList.toggle("under", Boolean(beacon.pointerUp));
+    if (beacon.accentHex) el.style.setProperty("--fg-beacon-accent", beacon.accentHex);
+    const key = beacon.distText + "|" + beacon.elevDir + "|" + beacon.elevText;
+    if (key !== this.pinBeaconKey) {
+      this.pinBeaconKey = key;
+      if (this.pinBeaconDistEl) this.pinBeaconDistEl.textContent = beacon.distText;
+      if (this.pinBeaconElevEl) {
+        const arrow = beacon.elevDir > 0 ? "▲ " : beacon.elevDir < 0 ? "▼ " : "";
+        this.pinBeaconElevEl.textContent = arrow + beacon.elevText;
+        this.pinBeaconElevEl.classList.toggle("up", beacon.elevDir > 0);
+        this.pinBeaconElevEl.classList.toggle("down", beacon.elevDir < 0);
+      }
+    }
   }
 
   /** The call-out on the screen now, or "" (Swingworld HQ shows it too). */

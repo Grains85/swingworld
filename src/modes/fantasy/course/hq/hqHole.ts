@@ -42,6 +42,15 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+export type HqTeeMarker = {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  ahead: number;
+};
+
 export type HqHoleOptions = {
   autumn: boolean;
   timeOfDay: string;
@@ -51,6 +60,8 @@ export type HqHoleOptions = {
   ground?: RealisticGroundData | null;
   /** Side of the surface maps when they are measured here. */
   surfaceRes?: number;
+  /** Additional active player tee markers (e.g. Orange junior tee on fairway). */
+  extraTees?: HqTeeMarker[];
 };
 
 export type HqHoleHead = {
@@ -70,6 +81,7 @@ export type HqHoleHead = {
   tee: [number, number, number];
   teeHeading: number;
   pin: [number, number, number];
+  tees?: HqTeeMarker[];
   plants: readonly string[];
   plantFloats: number;
   blobs: Record<"heights" | "surfaceA" | "surfaceB" | "apron" | "plants", { at: number; count: number; type: "f32" | "u8" }>;
@@ -239,6 +251,24 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   }
   const [px, pz] = field.pinPos;
   const [tx, tz] = hole.teePos;
+  const tees: HqTeeMarker[] = [];
+  for (const ft of field.forwardTees) {
+    tees.push({
+      id: ft.id,
+      x: ft.x,
+      y: field.sampleHeight(ft.x, ft.z),
+      z: ft.z,
+      heading: Math.atan2(ft.tx, -ft.tz),
+      ahead: 1,
+    });
+  }
+  if (o.extraTees) {
+    for (const et of o.extraTees) {
+      if (Math.hypot(et.x - tx, et.z - tz) < 6) continue;
+      if (tees.some((p) => Math.hypot(p.x - et.x, p.z - et.z) < 5)) continue;
+      tees.push(et);
+    }
+  }
   const head: HqHoleHead = {
     v: HQ_VERSION,
     key,
@@ -256,6 +286,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     tee: [tx, field.sampleHeight(tx, tz), tz],
     teeHeading: field.teeHeading,
     pin: [px, field.sampleHeight(px, pz), pz],
+    tees,
     plants: HQ_PLANTS,
     plantFloats: HQ_PLANT_FLOATS,
     blobs,

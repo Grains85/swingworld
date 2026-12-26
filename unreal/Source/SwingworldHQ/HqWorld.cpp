@@ -1265,6 +1265,31 @@ void AHqWorld::BuildMarkers()
 		HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Hq::ToUnreal(X, Y + 0.088, Z), FVector(0.112, 0.112, 0.108)));
 	}
 
+	// Forward & active player tee markers (Yellow, Blue, Red, Orange junior tee on fairway)
+	for (const FHqTeeMarker& Tee : Hole.Tees)
+	{
+		const float TC = FMath::Cos(Tee.Heading);
+		const float TS = FMath::Sin(Tee.Heading);
+		const float Cx = Tee.Pos.X + TS * Tee.Ahead;
+		const float Cz = Tee.Pos.Z - TC * Tee.Ahead;
+		const float BaseY = Hole.HeightAt(Tee.Pos.X, Tee.Pos.Z);
+		const TCHAR* CapMat = TEXT("M_TeeMarker");
+		if (Tee.Id.Equals(TEXT("white"), ESearchCase::IgnoreCase)) CapMat = TEXT("M_White");
+		else if (Tee.Id.Equals(TEXT("yellow"), ESearchCase::IgnoreCase)) CapMat = TEXT("M_YellowPaint");
+		else if (Tee.Id.Equals(TEXT("red"), ESearchCase::IgnoreCase)) CapMat = TEXT("M_RedPaint");
+		else if (Tee.Id.Equals(TEXT("blue"), ESearchCase::IgnoreCase)) CapMat = TEXT("M_SlateRoof");
+		for (const float Side : { -2.15f, 2.15f })
+		{
+			const float X = Cx + TC * Side;
+			const float Z = Cz + TS * Side;
+			const float Y = Hole.HeightAt(X, Z);
+			if (Y <= Hole.WaterLevel || FMath::Abs(Y - BaseY) > 0.9f) continue;
+			HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Bronze"), Hq::ToUnreal(X, Y + 0.012, Z), FVector(0.095, 0.095, 0.024)));
+			HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Bronze"), Hq::ToUnreal(X, Y + 0.040, Z), FVector(0.022, 0.022, 0.045)));
+			HoleParts.Add(AddShape(TEXT("Sphere"), CapMat, Hq::ToUnreal(X, Y + 0.088, Z), FVector(0.118, 0.118, 0.114)));
+		}
+	}
+
 	// Craggy, multi-faceted Nordic granite rock formations (flat fracture planes + sharp ridges + faceted normals)
 	UProceduralMeshComponent* Rocks = NewObject<UProceduralMeshComponent>(this);
 	Rocks->SetupAttachment(RootComponent);

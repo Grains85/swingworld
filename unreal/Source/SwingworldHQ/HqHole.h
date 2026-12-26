@@ -2,6 +2,14 @@
 
 #include "CoreMinimal.h"
 
+struct FHqTeeMarker
+{
+	FString Id;
+	FVector3f Pos = FVector3f::ZeroVector;
+	float Heading = 0.f;
+	float Ahead = 0.f;
+};
+
 /** A hole as Swingworld sends it (src/modes/fantasy/course/hq/hqHole.ts). Metres, in the game's axes. */
 struct FHqHole
 {
@@ -18,6 +26,7 @@ struct FHqHole
 	float TeeHeading = 0.f;
 	FVector3f Tee = FVector3f::ZeroVector;
 	FVector3f Pin = FVector3f::ZeroVector;
+	TArray<FHqTeeMarker> Tees;
 	TArray<FString> PlantNames;
 	int32 PlantFloats = 12;
 

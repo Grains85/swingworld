@@ -53,7 +53,8 @@ import { applySpecialBallToShot, specialBall, type SpecialBall } from "../../../
 import { buildCourseTerrain, CourseField, getRealisticGroundData, type BuiltCourseTerrain } from "./courseTerrain";
 import { COURSE_PALETTES, getEffectivePalette, onlyLookOf, type CourseSurface, type CourseThemeId, type GolfHoleSpec } from "./courseTypes";
 import { planeMeshGround, PuttingGrid } from "./puttingGrid";
-import { buildHqHole, type HqFrame, type HqSource } from "./hq/hqHole";
+import { buildHqHole, type HqFrame, type HqSource, type HqTeeMarker } from "./hq/hqHole";
+import { distanceToSegment2D, formatPinBeacon, resolvePointerFallback } from "./pointerTarget";
 import { hqDraws } from "../../../core/hq";
 import { puttPaceMs, puttPlaysLikeM, readPutt, surveyGreen, type GreenSurvey, type PuttRead } from "./puttingRead";
 
@@ -1966,28 +1967,57 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** Aim at the spot on the course under the pointer (shift: play a test shot at it). */
   private aimAtPointer(event: PointerEvent): boolean {
     if (this.inFlight || !this.builtTerrain) return true;
-    const ndc = new THREE.Vector2(
-      (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1,
-      -(event.clientY / Math.max(1, window.innerHeight)) * 2 + 1,
-    );
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    const ndc = new THREE.Vector2((event.clientX / vw) * 2 - 1, -(event.clientY / vh) * 2 + 1);
     // While Unreal HQ draws the course, Three.js never renders, and a render is what normally
     // refreshes the camera's world matrix and applies the lateral ball offset (setViewOffset) to
-    // its projection. Without this the ray was cast from a stale camera (often the one from before
-    // the last aim or camera move) through an unshifted projection, so a click aimed somewhere else.
+    // its projection. Always sync aspect + offset + matrices before projecting or raycasting.
+    this.camera.aspect = vw / vh;
     applyBallOffsetToCamera(this.camera);
     this.camera.updateProjectionMatrix();
     this.camera.updateWorldMatrix(true, false);
     this.builtTerrain.terrainMesh.updateWorldMatrix(true, false);
-    this.raycaster.setFromCamera(ndc, this.camera);
-    const hits = this.raycaster.intersectObject(this.builtTerrain.terrainMesh, false);
+
+    const [pinX, pinZ] = this.field.pinPos;
+    const pinY = this.field.sampleHeight(pinX, pinZ);
+    const distToPin = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
     let aimedPoint: THREE.Vector3 | null = null;
-    if (hits.length > 0) {
-      aimedPoint = hits[0].point;
-    } else {
-      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.ballPos.y);
-      const hit = new THREE.Vector3();
-      if (this.raycaster.ray.intersectPlane(plane, hit)) aimedPoint = hit;
+
+    // 1. Check if the click is on or right beside the flagstick/pin first: clicking a tall flag
+    //    on a horizon ridge otherwise shoots a ray over the green onto a far hill or into the sky.
+    const pinBaseNdc = new THREE.Vector3(pinX, pinY, pinZ).project(this.camera);
+    const pinTopNdc = new THREE.Vector3(pinX, pinY + 3.4, pinZ).project(this.camera);
+    if (pinBaseNdc.z >= -1 && pinBaseNdc.z <= 1 && pinTopNdc.z >= -1 && pinTopNdc.z <= 1) {
+      const ax = (pinBaseNdc.x * 0.5 + 0.5) * vw;
+      const ay = (-pinBaseNdc.y * 0.5 + 0.5) * vh;
+      const bx = (pinTopNdc.x * 0.5 + 0.5) * vw;
+      const by = (-pinTopNdc.y * 0.5 + 0.5) * vh;
+      if (distanceToSegment2D(event.clientX, event.clientY, ax, ay, bx, by) <= 32) {
+        aimedPoint = new THREE.Vector3(pinX, pinY, pinZ);
+      }
     }
+
+    // 2. Otherwise raycast the terrain mesh, with a guaranteed horizon/sky fallback so clicks
+    //    never silently fail or overshoot to 1000 m.
+    if (!aimedPoint) {
+      this.raycaster.setFromCamera(ndc, this.camera);
+      const hits = this.raycaster.intersectObject(this.builtTerrain.terrainMesh, false);
+      const maxTerrainDist = Math.max(distToPin + 120, 420);
+      if (hits.length > 0 && Math.hypot(hits[0].point.x - this.ballPos.x, hits[0].point.z - this.ballPos.z) <= maxTerrainDist) {
+        aimedPoint = hits[0].point;
+      } else {
+        const fb = resolvePointerFallback(
+          this.raycaster.ray.origin,
+          this.raycaster.ray.direction,
+          this.ballPos,
+          distToPin,
+          (x, z) => this.field.sampleHeight(x, z),
+        );
+        if (fb) aimedPoint = new THREE.Vector3(fb.x, fb.y, fb.z);
+      }
+    }
+
     if (aimedPoint && Math.hypot(aimedPoint.x - this.ballPos.x, aimedPoint.z - this.ballPos.z) > 4) {
       this.aimTarget = { x: aimedPoint.x, z: aimedPoint.z };
       this.aimHeading = Math.atan2(aimedPoint.x - this.ballPos.x, -(aimedPoint.z - this.ballPos.z));
@@ -2160,6 +2190,67 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.camera.position.add(sh);
     this.camera.lookAt(this.camCurrentLook);
     this.camera.position.sub(sh);
+    this.updatePinBeaconOverlay();
+  }
+
+  /** Projects the pin yardage & elevation card onto the HTML HUD while Unreal HQ draws 3D. */
+  private updatePinBeaconOverlay(): void {
+    const hqActive = typeof document !== "undefined" && document.documentElement.classList.contains("hq-overlay-active");
+    if (!hqActive || !this.field || this.flyover || this.session.roundFinished) {
+      this.hud.setPinBeacon(null);
+      return;
+    }
+    const vw = Math.max(1, window.innerWidth);
+    const vh = Math.max(1, window.innerHeight);
+    this.camera.aspect = vw / vh;
+    applyBallOffsetToCamera(this.camera);
+    this.camera.updateProjectionMatrix();
+    this.camera.updateWorldMatrix(true, false);
+    const [pinX, pinZ] = this.field.pinPos;
+    const pinY = this.field.sampleHeight(pinX, pinZ);
+    const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
+    if (dist < 0.8) {
+      this.hud.setPinBeacon(null);
+      return;
+    }
+    const elevDelta = this.inFlight
+      ? pinY - (this.ballPos.y - 0.14)
+      : pinY - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
+    // Unreal flagstick is 2.38 m tall; anchor pointer tip right above finial (2.65 m).
+    const topNdc = new THREE.Vector3(pinX, pinY + 2.65, pinZ).project(this.camera);
+    if (topNdc.z < -1 || topNdc.z > 1) {
+      this.hud.setPinBeacon(null);
+      return;
+    }
+    const px = (topNdc.x * 0.5 + 0.5) * vw;
+    let py = (-topNdc.y * 0.5 + 0.5) * vh;
+    if (px < -60 || px > vw + 60) {
+      this.hud.setPinBeacon(null);
+      return;
+    }
+    let pointerUp = false;
+    // Keep clear of the top toolbar; if the pin is near the top edge, hang the card below the cup.
+    const minTopY = Math.max(132, vh * 0.16);
+    if (py < minTopY) {
+      const baseNdc = new THREE.Vector3(pinX, pinY, pinZ).project(this.camera);
+      const baseY = (-baseNdc.y * 0.5 + 0.5) * vh;
+      if (baseNdc.z >= -1 && baseNdc.z <= 1 && baseY < minTopY) {
+        pointerUp = true;
+        py = Math.max(66, baseY + 6);
+      } else {
+        py = minTopY;
+      }
+    }
+    const fmt = formatPinBeacon(dist, elevDelta, getLocale() !== "en");
+    this.hud.setPinBeacon({
+      x: px,
+      y: py,
+      distText: fmt.distText,
+      elevDir: fmt.elevDir,
+      elevText: fmt.elevText,
+      accentHex: "#ff6b2b",
+      pointerUp,
+    });
   }
 
   private stepFlight(dt: number): void {
@@ -3012,15 +3103,29 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** The hole and its look, for Swingworld HQ (core/hq.ts); null where HQ does not draw: the drawn looks and the other courses. */
   hqKey(): string | null {
     if (!hqDraws(this.cfg.id) || this.visualStyle !== "realistic") return null;
-    return `${this.cfg.id}/${this.field.hole.holeNumber}/${getSeason(this.defaultSeason())}/${getRoundSetup().timeOfDay}`;
+    const teeIds = this.playerLies.map((_, i) => this.teeOf(i).id).join(",");
+    return `${this.cfg.id}/${this.field.hole.holeNumber}/${getSeason(this.defaultSeason())}/${getRoundSetup().timeOfDay}/${teeIds}`;
   }
 
   hqHole(): ArrayBuffer {
+    const extraTees: HqTeeMarker[] = [];
+    for (let i = 0; i < this.playerLies.length; i++) {
+      const { spot, id } = this.teeOf(i);
+      extraTees.push({
+        id,
+        x: spot.x,
+        y: this.field.sampleHeight(spot.x, spot.z),
+        z: spot.z,
+        heading: this.computeAutoAimHeading(spot.x, spot.z, true),
+        ahead: 0,
+      });
+    }
     return buildHqHole(this.field, this.hqKey() ?? "", {
       autumn: getSeason(this.defaultSeason()) === "autumn",
       timeOfDay: getRoundSetup().timeOfDay,
       sun: this.realistic.sunDir,
       ground: getRealisticGroundData(this.field),
+      extraTees,
     });
   }
 
@@ -3035,7 +3140,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const player = getActivePlayer(this.session);
     const strokes = this.getActiveLie().strokes;
     const toPin = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
-    const surf = this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
+    const surf: CourseSurface = strokes === 0 ? "tee" : this.field.sampleSurface(this.ballPos.x, this.ballPos.z);
     const elevM = this.field.sampleHeight(pinX, pinZ) - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
     const playsLike = Math.max(1, toPin + elevM * 1.15);
     const suggestedClub = this.suggestClub(playsLike, toPin, surf);
