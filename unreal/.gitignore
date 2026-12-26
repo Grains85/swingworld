@@ -9,3 +9,10 @@ Content/
 *.sln
 *.slnx
 .vs/
+# Local licensed Quixel / Megascans / Megaplants / Fab assets (NEVER commit)
+Megaplants_*/
+Megascans*/
+Fab*/
+Quixel*/
+*.uasset
+*.umap
