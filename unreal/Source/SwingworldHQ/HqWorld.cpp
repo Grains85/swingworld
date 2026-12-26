@@ -28,6 +28,7 @@
 #include "Misc/CommandLine.h"
 #include "UnrealClient.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "ProceduralMeshComponent.h"
 #include "Serialization/JsonReader.h"
@@ -52,6 +53,7 @@ extern bool HqToggleMacFullscreen();
 extern void HqSetMacUpperOverlayVisibility(bool bVisible, float Alpha);
 extern void HqLogMacViewHierarchy(const char* Tag);
 extern void HqFocusMacWebView(bool bActivateApp);
+extern void HqApplyMacBranding(const char* IconPathUtf8, const char* WindowTitleUtf8);
 
 namespace
 {
@@ -93,6 +95,7 @@ AHqWorld::AHqWorld()
 void AHqWorld::BeginPlay()
 {
 	Super::BeginPlay();
+	HqApplyMacBranding(TCHAR_TO_UTF8(*(FPaths::ProjectDir() / TEXT("Resources/SwingworldIcon.png"))), "Swingworld");
 	GAreScreenMessagesEnabled = false;
 	FParse::Value(FCommandLine::Get(), TEXT("HqPort="), Port);
 	AloneSince = FPlatformTime::Seconds();

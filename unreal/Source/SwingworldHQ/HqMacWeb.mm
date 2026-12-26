@@ -307,6 +307,78 @@ static void LogViewTree(id View, int Depth, const char* Tag)
 	}
 }
 
+// Swingworld branding: the editor binary (UnrealEditor.app) otherwise shows Unreal's
+// black-and-white "U" in the Dock and a title like "SwingworldHQ (64-bit Development SF_METAL_SM6)".
+static char GHqBrandIconPath[2048] = {0};
+static char GHqBrandTitle[256] = {0};
+static bool GHqBrandTimerStarted = false;
+
+static void HqApplyMacBrandingNow(bool bSetIcon)
+{
+	id AppCls = (id)objc_getClass("NSApplication");
+	id App = AppCls ? Msg0(AppCls, "sharedApplication") : nil;
+	if (!App) return;
+
+	if (bSetIcon && GHqBrandIconPath[0])
+	{
+		id NSPath = MakeNSString(GHqBrandIconPath);
+		id ImgCls = (id)objc_getClass("NSImage");
+		id Img = ((id(*)(id, SEL))objc_msgSend)(ImgCls, sel_registerName("alloc"));
+		Img = Img ? ((id(*)(id, SEL, id))objc_msgSend)(Img, sel_registerName("initWithContentsOfFile:"), NSPath) : nil;
+		if (Img)
+		{
+			((void(*)(id, SEL, id))objc_msgSend)(App, sel_registerName("setApplicationIconImage:"), Img);
+			UE_LOG(LogHqMacWeb, Display, TEXT("Swingworld Dock icon applied from %s"), UTF8_TO_TCHAR(GHqBrandIconPath));
+		}
+		else
+		{
+			UE_LOG(LogHqMacWeb, Warning, TEXT("Swingworld Dock icon not found at %s"), UTF8_TO_TCHAR(GHqBrandIconPath));
+		}
+	}
+
+	if (!GHqBrandTitle[0]) return;
+	id Title = MakeNSString(GHqBrandTitle);
+	id Wins = Msg0(App, "windows");
+	if (!Wins) return;
+	const unsigned long Count = ((unsigned long(*)(id, SEL))objc_msgSend)(Wins, sel_registerName("count"));
+	for (unsigned long I = 0; I < Count; I++)
+	{
+		id Win = ((id(*)(id, SEL, unsigned long))objc_msgSend)(Wins, sel_registerName("objectAtIndex:"), I);
+		if (!Win) continue;
+		// Only real titled app windows (skips tooltips/overlays without a title bar).
+		const unsigned long Style = ((unsigned long(*)(id, SEL))objc_msgSend)(Win, sel_registerName("styleMask"));
+		if ((Style & 1UL) == 0) continue; // NSWindowStyleMaskTitled
+		id Cur = Msg0(Win, "title");
+		const char* CurUtf8 = Cur ? ((const char*(*)(id, SEL))objc_msgSend)(Cur, sel_registerName("UTF8String")) : nullptr;
+		if (CurUtf8 && strcmp(CurUtf8, GHqBrandTitle) == 0) continue;
+		((void(*)(id, SEL, id))objc_msgSend)(Win, sel_registerName("setTitle:"), Title);
+	}
+}
+
+static void HqScheduleMacBrandingTick(void)
+{
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+		HqApplyMacBrandingNow(false);
+		HqScheduleMacBrandingTick();
+	});
+}
+
+void HqApplyMacBranding(const char* IconPathUtf8, const char* WindowTitleUtf8)
+{
+	if (IconPathUtf8) strlcpy(GHqBrandIconPath, IconPathUtf8, sizeof(GHqBrandIconPath));
+	if (WindowTitleUtf8) strlcpy(GHqBrandTitle, WindowTitleUtf8, sizeof(GHqBrandTitle));
+	dispatch_block_t Work = ^{
+		HqApplyMacBrandingNow(true);
+		if (!GHqBrandTimerStarted)
+		{
+			GHqBrandTimerStarted = true;
+			HqScheduleMacBrandingTick();
+		}
+	};
+	if (pthread_main_np()) Work();
+	else dispatch_async(dispatch_get_main_queue(), Work);
+}
+
 void HqSetMacUpperOverlayVisibility(bool bVisible, float Alpha)
 {
 	GMacUpperOverlayVisible = bVisible;
@@ -404,6 +476,7 @@ bool HqConfigureMacWebView(double* OutWidthPts, double* OutZoom)
 			SyncUpperMetalOverlaySubviews(Content, GMacUpperOverlayVisible, GMacUpperOverlayAlpha);
 			if (ApplyConfigToWebViews(Content, ScaleFactor > 0.0 ? ScaleFactor : 1.0, &WidthPts, &Zoom)) bFound = true;
 		}
+		HqApplyMacBrandingNow(false);
 	};
 	if (pthread_main_np()) Work();
 	else dispatch_sync(dispatch_get_main_queue(), Work);
@@ -468,4 +541,5 @@ bool HqConfigureMacWebView(double* OutWidthPts, double* OutZoom)
 }
 bool HqEnableMacWebTransparency() { return true; }
 bool HqToggleMacFullscreen() { return false; }
+void HqApplyMacBranding(const char* IconPathUtf8, const char* WindowTitleUtf8) {}
 #endif
