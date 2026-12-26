@@ -20,6 +20,7 @@ import { applyBallOffsetToCamera, getBallOffsetCm, setBallOffsetCm, type Offsett
 import { applyPlayerProfileToShot, getPlayerProfile, setPlayerProfile, type PlayerProfile } from "./playerProfile";
 import { HardwareLink } from "./hardware";
 import { HqLink } from "./hq";
+import { isStartupChoiceOpen, maybeShowStartupChoice, startupChoiceShot } from "../ui/startupChoice";
 import type { HqSource } from "../modes/fantasy/course/hq/hqHole";
 import { KeyboardControls } from "./input";
 import { createPostPipeline, type PostPipeline } from "./postPipeline";
@@ -282,6 +283,7 @@ export class Game {
     this.overlay.showPlay();
     this.enterWorld();
     this.hardware.start();
+    maybeShowStartupChoice();
     this.last = performance.now();
     this.loop();
   }
@@ -632,6 +634,11 @@ export class Game {
   }
 
   private onShot(event: ShotEvent): void {
+    if (isStartupChoiceOpen()) {
+      // the start question takes the swing: left = web, right = HQ
+      startupChoiceShot(event);
+      return;
+    }
     if (this.warm || this.overlay.courseLoadingShown === true) return; // nothing is played under the loading page
     if (this.playerHud.bookOpen) {
       // the sticker book is closed with a swing, and that swing is not played
