@@ -641,7 +641,8 @@ void AHqHud::DrawHUD()
 	// 1. 3D overlays: Putt grid and Ball flight trail
 	DrawPuttGrid(W, H, U);
 
-	DrawBallTrail(U);
+	// (the embedded web UI draws the anti-aliased Retina tracer itself; keep the canvas line for -HqNoWeb)
+	if (!World->IsWebUiActive()) DrawBallTrail(U);
 
 	// When the embedded Swingworld web UI is active, the real HTML/CSS HUD handles all 2D panels.
 	if (World->IsWebUiActive()) return;

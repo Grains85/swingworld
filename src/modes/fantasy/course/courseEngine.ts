@@ -6,6 +6,7 @@ import { buildFindBoardForGame, type FindBoard } from "../../shared/findBoard";
 import { focusCourseLook, getGolfLaunchOptions, getSeason, releaseCourseLook, setSeason, setVisualStyle, type Season, type VisualStyle, setGolfLaunchOptions } from "./golfLaunchOptions";
 import { computePlaysLikeDistance, computeWindAccel, generateHoleWind, type GolfWindState } from "./courseWind";
 import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
+import { HqBallTracer } from "./hqBallTracer";
 import { GolfMinimap } from "../../../ui/golfMinimap";
 import { getAimChevronTexture } from "./photorealTextures";
 import { createRealisticSkyDome, type RealisticSkyDomeHandle } from "./realisticPipeline";
@@ -167,6 +168,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private readonly ballMesh: THREE.Mesh;
   private readonly trailLine: THREE.Line;
   private readonly tracer: ShotTracer3D;
+  private readonly hqTracer = new HqBallTracer();
   private readonly minimap: GolfMinimap;
   private readonly trailPts: THREE.Vector3[] = [];
   private readonly aimLine: THREE.Line;
@@ -1531,6 +1533,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   private clearTrail(): void {
+    this.hqTracer.reset();
     this.trailPts.length = 0;
     this.trailLine.visible = false;
     this.tracer.clear();
@@ -1894,6 +1897,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     // (the line drawn on the green was the read of the putt now on its way; the putt draws its own thread)
     this.puttGrid.setPath(null);
     if (prep.putt && this.putting) this.puttGrid.threadStart(this.ballPos.x, this.ballPos.z);
+    this.hqTracer.reset();
     this.trailPts.length = 0;
     this.trailPts.push(this.ballPos.clone());
     this.trailLine.visible = false;
@@ -2158,6 +2162,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.puttGrid.update(clampedDt);
 
     if (this.flyover && !this.inFlight) {
+      this.hqTracer.reset();
       this.stepFlyover(clampedDt);
       return;
     }
@@ -2191,6 +2196,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.camera.lookAt(this.camCurrentLook);
     this.camera.position.sub(sh);
     this.updatePinBeaconOverlay();
+    this.hqTracer.update(clampedDt, this.ballPos, this.inFlight, this.camera, this.field ? this.field.sampleHeight(this.ballPos.x, this.ballPos.z) : this.ballPos.y, !!this.flyover || this.session.roundFinished);
   }
 
   /** Projects the pin yardage & elevation card onto the HTML HUD while Unreal HQ draws 3D. */
@@ -2980,6 +2986,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       lie.pos.set(x, this.field.sampleHeight(x, z) + 0.16, z);
       lie.strokes += penalty;
       this.mulligan = null;
+      this.hqTracer.reset();
       this.tracer.clear();
       this.hud.hideShotTelemetry();
       this.syncBallToActivePlayer(true);
@@ -3093,6 +3100,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.mulligan = null;
     this.mulligansTaken++;
     this.hud.setMulliganCount(this.mulligansTaken);
+    this.hqTracer.reset();
     this.tracer.clear();
     this.hud.hideShotTelemetry();
     this.syncBallToActivePlayer(true);
@@ -3278,6 +3286,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.puttGrid.dispose();
     this.minimap.dispose();
     this.tracer.dispose();
+    this.hqTracer.dispose();
     this.hud.dispose();
     this.horizonPanorama.geometry.dispose();
     (this.horizonPanorama.material as THREE.MeshBasicMaterial).dispose();
