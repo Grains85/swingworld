@@ -110,7 +110,13 @@ export class HqBridge {
       const isView = role === "view";
       const isHost = url.searchParams.get("host") === "1";
       const socket = acceptHqSocket(req, stream, head, {
-        onMessage: (text) => (isView ? this.game : this.view)?.send(text),
+        onMessage: (text) => {
+          if (!isView && text.includes('"clear"')) {
+            this.hole = null;
+            this.holeKey = "";
+          }
+          (isView ? this.game : this.view)?.send(text);
+        },
         onClose: () => {
           if (isView && this.view === socket) {
             this.view = null;
@@ -119,6 +125,8 @@ export class HqBridge {
             const wasHost = this.gameIsHost;
             this.game = null;
             this.gameIsHost = false;
+            this.hole = null;
+            this.holeKey = "";
             // Inside Unreal's embedded WebBrowser (host=1), closing/reloading or leaving a hole clears the course without quitting Unreal.
             this.view?.send(wasHost ? '{"type":"clear"}' : '{"type":"quit"}');
           }
@@ -205,6 +213,10 @@ export class HqBridge {
     } else if (what === "POST /hq/stop") {
       this.stop();
       json(200, { ok: true });
+    } else if (what === "POST /hq/fullscreen") {
+      const ok = this.view !== null;
+      this.view?.send('{"type":"fullscreen"}');
+      json(ok ? 200 : 503, { ok });
     } else if (what === "GET /hq/hole") {
       if (!this.hole) json(404, { ok: false });
       else {

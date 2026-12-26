@@ -111,6 +111,14 @@ export class KeyboardControls {
   private onKeyDown = (event: KeyboardEvent): void => {
     if (event.repeat) return;
     const key = event.key.toLowerCase();
+    const target = event.target as HTMLElement | null;
+    if (
+      key !== "escape" &&
+      target &&
+      (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)
+    ) {
+      return;
+    }
 
     if (key === "f") {
       event.preventDefault();

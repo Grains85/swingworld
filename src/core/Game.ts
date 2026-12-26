@@ -19,7 +19,7 @@ import { sideFromShot, SwingBus, type ShotEvent, type ShotImpactEvent } from "./
 import { applyBallOffsetToCamera, getBallOffsetCm, setBallOffsetCm, type OffsettableCamera } from "./ballOffset";
 import { applyPlayerProfileToShot, getPlayerProfile, setPlayerProfile, type PlayerProfile } from "./playerProfile";
 import { HardwareLink } from "./hardware";
-import { HqLink, hqDraws, isHqHost } from "./hq";
+import { HqLink, hqDraws, isHqHost, toggleHqFullscreen } from "./hq";
 import { isStartupChoiceOpen, maybeShowStartupChoice, startupChoiceShot } from "../ui/startupChoice";
 import type { HqSource } from "../modes/fantasy/course/hq/hqHole";
 import { KeyboardControls } from "./input";
@@ -991,6 +991,10 @@ export class Game {
   }
 
   private toggleFullscreen(): void {
+    if (isHqHost()) {
+      void toggleHqFullscreen();
+      return;
+    }
     if (!document.fullscreenElement) void document.documentElement.requestFullscreen();
     else void document.exitFullscreen();
   }

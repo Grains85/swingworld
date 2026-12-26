@@ -35,6 +35,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "TextureResource.h"
 #include "WebSocketsModule.h"
+#include "Framework/Application/SlateApplication.h"
 #include "SWebBrowser.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateBrush.h"
@@ -47,7 +48,8 @@
 #include "Widgets/Text/STextBlock.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogHq, Log, All);
-extern bool HqEnableMacWebTransparency();
+extern bool HqConfigureMacWebView(double* OutWidthPts, double* OutZoom);
+extern bool HqToggleMacFullscreen();
 
 namespace
 {
@@ -285,14 +287,32 @@ void AHqWorld::Hear(const FString& Text)
 	const double Now = FPlatformTime::Seconds();
 	if (bWebUiActive && !bMacWebTransparent)
 	{
-		bMacWebTransparent = HqEnableMacWebTransparency();
-		if (bMacWebTransparent) UE_LOG(LogHq, Display, TEXT("Enabled macOS WKWebView transparency"));
+		double WidthPts = 0.0, Zoom = 1.0;
+		bMacWebTransparent = HqConfigureMacWebView(&WidthPts, &Zoom);
+		if (bMacWebTransparent) UE_LOG(LogHq, Display, TEXT("Configured macOS WKWebView (widthPts=%.0f, pageZoom=%.3f)"), WidthPts, Zoom);
 	}
 	AloneSince = Now;
 	const FString Type = O->GetStringField(TEXT("type"));
 	if (Type == TEXT("quit"))
 	{
 		UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+	}
+	else if (Type == TEXT("fullscreen"))
+	{
+#if PLATFORM_MAC
+		if (HqToggleMacFullscreen())
+		{
+			LastWebViewportSize = FIntPoint::ZeroValue;
+			UE_LOG(LogHq, Display, TEXT("Toggled macOS native fullscreen"));
+		}
+#else
+		if (GEngine && GEngine->GameViewport && GEngine->GameViewport->GetWindow().IsValid())
+		{
+			TSharedPtr<SWindow> Win = GEngine->GameViewport->GetWindow();
+			const EWindowMode::Type NextMode = Win->GetWindowMode() == EWindowMode::Windowed ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed;
+			Win->SetWindowMode(NextMode);
+		}
+#endif
 	}
 	else if (Type == TEXT("clear"))
 	{
@@ -610,6 +630,10 @@ void AHqWorld::DismissSplash()
 	SplashProgressBar.Reset();
 	SplashBrush.Reset();
 	bSplashActive = false;
+	if (bWebUiActive && WebBrowser.IsValid() && FSlateApplication::IsInitialized())
+	{
+		FSlateApplication::Get().SetKeyboardFocus(WebBrowser);
+	}
 }
 
 void AHqWorld::UpdateSplash(double Now)
@@ -678,6 +702,7 @@ void AHqWorld::MountWebBrowser()
 			if (!Me.IsValid()) return;
 			Me->bWebLoaded = true;
 			Me->WebRetryAt = 0.0;
+			Me->LastWebViewportSize = FIntPoint::ZeroValue;
 			UE_LOG(LogHq, Display, TEXT("Embedded Swingworld Web UI loaded"));
 			if (!Me->bShotSplash && Me->bSplashActive && Me->SplashFadeStartAt <= 0.0)
 			{
@@ -1945,10 +1970,21 @@ void AHqWorld::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const double Now = FPlatformTime::Seconds();
 	UpdateSplash(Now);
-	if (bWebUiActive && bWebLoaded && !bMacWebTransparent)
+	if (bWebUiActive && bWebLoaded)
 	{
-		bMacWebTransparent = HqEnableMacWebTransparency();
-		if (bMacWebTransparent) UE_LOG(LogHq, Display, TEXT("Enabled macOS WKWebView transparency"));
+		FVector2D VSize(0, 0);
+		if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(VSize);
+		const FIntPoint CurSize(FMath::RoundToInt(VSize.X), FMath::RoundToInt(VSize.Y));
+		if (!bMacWebTransparent || (CurSize.X > 0 && CurSize != LastWebViewportSize))
+		{
+			double WidthPts = 0.0, Zoom = 1.0;
+			if (HqConfigureMacWebView(&WidthPts, &Zoom))
+			{
+				bMacWebTransparent = true;
+				LastWebViewportSize = CurSize;
+				UE_LOG(LogHq, Display, TEXT("Configured macOS WKWebView (viewport=%dx%d, widthPts=%.0f, pageZoom=%.3f)"), CurSize.X, CurSize.Y, WidthPts, Zoom);
+			}
+		}
 	}
 	if (RetryAt > 0 && Now > RetryAt)
 	{

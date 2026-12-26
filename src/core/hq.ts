@@ -47,6 +47,16 @@ export async function launchHqWindow(): Promise<boolean> {
   }
 }
 
+/** Toggle native fullscreen on the Unreal HQ window (when running inside ?hqHost=1). */
+export async function toggleHqFullscreen(): Promise<boolean> {
+  try {
+    const res = await fetch(`${ORIGIN}/hq/fullscreen`, { method: "POST" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Close the Unreal HQ window. */
 export async function stopHqWindow(): Promise<void> {
   try {

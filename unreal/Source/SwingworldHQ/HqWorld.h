@@ -155,6 +155,7 @@ private:
 	bool bShotSplash = false;
 	bool bShotMenu = false;
 	bool bMacWebTransparent = false;
+	FIntPoint LastWebViewportSize = FIntPoint::ZeroValue;
 	double SplashStartAt = 0.0;
 	double SplashFadeStartAt = 0.0;
 	double WebRetryAt = 0.0;
