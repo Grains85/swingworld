@@ -24,14 +24,14 @@ export type DesertPlace = {
 
 export type DesertMap = { group: THREE.Group; places: DesertPlace[]; dispose(): void };
 
-const CLAY = 0xe2a072;
-const ROSE = 0xd98a78;
-const CHALK = 0xe4d0ac;
-const TEAL = 0x1f9a9a;
-const BLUE = 0x2f62b8;
-const GOLD = 0xf2b632;
-const WOOD = 0x8a5a34;
-const CLOTHS = [0xd8433c, 0xf2b632, 0x1f9a9a, 0x7a4fc0, 0xf28a3c];
+const CLAY = 0xd28b4c;
+const ROSE = 0xb56b3a;
+const CHALK = 0xdec08d;
+const TEAL = 0x245568;
+const BLUE = 0x1e3854;
+const GOLD = 0xe29d22;
+const WOOD = 0x5c3c22;
+const CLOTHS = [0xb83228, 0xd89424, 0x245668, 0x3b444e, 0xc46028];
 
 /** Builds one place: all its furniture goes through here, in coordinates of the place itself. */
 class Place {

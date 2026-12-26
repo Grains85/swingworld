@@ -20,7 +20,7 @@ export type CrystalFrontWorldHandle = {
   triggerRoverMuzzleFlash(): void;
 };
 
-const OWNER_COLOR: Record<Owner, number> = { ours: 0xffa23a, wild: 0xff6ad5, neutral: 0xf4f0dc };
+const OWNER_COLOR: Record<Owner, number> = { ours: 0x00d8ff, wild: 0xd938ff, neutral: 0xcbd5e1 };
 
 function buildTerrain(): THREE.Mesh {
   const geo = new THREE.PlaneGeometry(330, 330, 176, 176);
@@ -29,8 +29,8 @@ function buildTerrain(): THREE.Mesh {
   const colors = new Float32Array(pos.count * 3);
   const c = new THREE.Color();
   const tones = {
-    meadow: new THREE.Color(0x6fb04a), fresh: new THREE.Color(0x9fcf5a), sand: new THREE.Color(0xe8cf98), cliff: new THREE.Color(0xb8795a), cliffDark: new THREE.Color(0x8a5648),
-    top: new THREE.Color(0x8cc060), bed: new THREE.Color(0x2f8f9a), glow: new THREE.Color(0xd08ae0), pad: new THREE.Color(0xd8d2c4),
+    meadow: new THREE.Color(0x28544e), fresh: new THREE.Color(0x3a7668), sand: new THREE.Color(0x6a7688), cliff: new THREE.Color(0x3d334f), cliffDark: new THREE.Color(0x1f1a2e),
+    top: new THREE.Color(0x2f685e), bed: new THREE.Color(0x115872), glow: new THREE.Color(0x9848f2), pad: new THREE.Color(0x5a6a7e),
   };
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);

@@ -282,7 +282,7 @@ export class DesertMarksmanMode implements GameMode {
     this.streak = 0;
     this.bestStreak = 0;
     this.jumpToSector(0);
-    this.showBanner(L("Plåträvarna har tagit fikonen!", "The tin foxes took the figs!"), "clear", 1.8);
+    this.showBanner(L("Ökenspanarna har intagit utposten!", "Armored sentries hold the canyon outpost!"), "clear", 1.8);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
     this.ctx.setChoice(null);

@@ -188,7 +188,7 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
   },
   "desert-marksman": {
     name: "Desert Marksman",
-    tagline: "The tin foxes took the town's figs — find them behind jars, tents and cloth",
+    tagline: "Armored desert sentries hold the canyon outpost — strike their glowing cores behind arches, crates and tarps",
   },
 };
 
