@@ -6,8 +6,13 @@ import { surveyAt, surveyGreen, surveyToWorld, type GreenPoint, type GreenSource
  *
  * While Unreal draws the 3D course (html.hq-overlay-active) the Three.js putting grid inside #view
  * is invisible, and Unreal's own HUD only drew static aliased lines. This canvas draws the same
- * one-metre grid as puttingGrid.ts (same survey, same slope colours) with beads that roll strictly
- * downhill along every grid segment, faster and warmer the steeper the fall. In Web 3D it stays idle.
+ * one-metre grid as puttingGrid.ts (same survey) with one calm bead that rolls strictly downhill
+ * along every grid segment, faster and warmer the steeper the fall. In Web 3D it stays idle.
+ *
+ * Every line piece is clipped in camera space against a near plane 0.35 m in front of the eye before
+ * it is projected, so zooming the scout camera (+ / -) onto or past the green never throws lines
+ * across the screen. The camera matrices are refreshed from the live pose and lens every frame, so
+ * the grid follows the zoomed, panned view exactly.
  */
 
 type Field = GreenSource;
@@ -33,12 +38,19 @@ interface Line {
 }
 
 const LIFT_M = 0.03;
-const FLAT_GRADE = 0.004;
-/** Speed of a bead per unit of slope (m/s for a rise of 1 in 1), as in puttingGrid.ts. */
-const BEAD_SPEED = 15;
-const BEAD_MIN_MS = 0.10;
-const BEAD_MAX_MS = 1.5;
+/** Segments flatter than this (0.35 %) carry no bead. */
+export const FLAT_GRADE = 0.0035;
+/** Camera-space near plane (m along the view direction) that line pieces are clipped against. */
+export const GRID_NEAR_M = 0.35;
+/** Speed of a bead per unit of slope (m/s for a rise of 1 in 1): calm, unhurried rolling. */
+const BEAD_SPEED = 9;
+const BEAD_MIN_MS = 0.06;
+const BEAD_MAX_MS = 0.85;
 const BALL_CLEAR_M: readonly [number, number] = [0.16, 0.42];
+/** Beads are fully visible up to this distance from the camera (m) ... */
+export const BEAD_FADE_START_M = 12;
+/** ... and have faded out completely by this distance (m). */
+export const BEAD_FADE_END_M = 17;
 const SUB = 2;
 
 const smooth = (t: number): number => {
@@ -46,22 +58,61 @@ const smooth = (t: number): number => {
   return k * k * (3 - 2 * k);
 };
 
-/** Slope colour ramp of puttingGrid.ts: pale cyan on level ground, yellow, orange, red where steep. */
-function slopeColor(steep: number): [number, number, number] {
+/**
+ * Clip a line segment against the camera-space near plane zCam = near.
+ * za / zb are the endpoints' depths along the view direction. Returns the parameter range [t0, t1]
+ * of the part in front of the plane, or null when the whole segment is on or behind it.
+ */
+export function clipSegmentNear(za: number, zb: number, near = GRID_NEAR_M): [number, number] | null {
+  const aIn = za > near;
+  const bIn = zb > near;
+  if (!aIn && !bIn) return null;
+  if (aIn && bIn) return [0, 1];
+  const t = (near - za) / (zb - za);
+  const tc = Math.max(0, Math.min(1, t));
+  return aIn ? [0, tc] : [tc, 1];
+}
+
+/** Beads drawn on one grid segment: none on dead-flat ground, otherwise exactly one. */
+export function beadsPerSegment(grade: number): number {
+  return Math.abs(grade) < FLAT_GRADE ? 0 : 1;
+}
+
+/** Smooth distance fade for beads: 1 up to BEAD_FADE_START_M, 0 from BEAD_FADE_END_M. */
+export function beadDistanceFade(distM: number): number {
+  if (distM <= BEAD_FADE_START_M) return 1;
+  if (distM >= BEAD_FADE_END_M) return 0;
+  return 1 - smooth((distM - BEAD_FADE_START_M) / (BEAD_FADE_END_M - BEAD_FADE_START_M));
+}
+
+/** Grid lines soften with distance from the camera, never below a readable floor. */
+export function lineDistanceFade(distM: number): number {
+  if (distM <= 8) return 1;
+  return Math.max(0.38, 1 - (distM - 8) / 30);
+}
+
+/** Calm slope colours: soft pearl-white, warm butter-gold, rich amber, soft coral on the steepest ground. */
+export function slopeColor(steep: number): [number, number, number] {
   const pct = steep * 100;
   const mix = (a: [number, number, number], b: [number, number, number], t: number): [number, number, number] => [
     a[0] + (b[0] - a[0]) * t,
     a[1] + (b[1] - a[1]) * t,
     a[2] + (b[2] - a[2]) * t,
   ];
-  let c: [number, number, number] = mix([0.80, 0.93, 1.0], [1.0, 0.86, 0.22], smooth((pct - 1.2) / 1.8));
-  c = mix(c, [1.0, 0.42, 0.08], smooth((pct - 3.2) / 2.2));
-  c = mix(c, [1.0, 0.10, 0.07], smooth((pct - 5.8) / 2.7));
+  let c: [number, number, number] = mix([0.95, 0.94, 0.90], [0.97, 0.86, 0.56], smooth((pct - 0.8) / 1.6));
+  c = mix(c, [0.93, 0.66, 0.30], smooth((pct - 2.6) / 2.0));
+  c = mix(c, [0.90, 0.50, 0.42], smooth((pct - 5.0) / 2.6));
   return c;
 }
 
 const rgba = (c: [number, number, number], a: number): string =>
   `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a.toFixed(3)})`;
+
+interface CamPt {
+  p: THREE.Vector3;
+  z: number;
+  fade: number;
+}
 
 export class HqPuttGrid {
   private canvas: HTMLCanvasElement | null = null;
@@ -76,6 +127,10 @@ export class HqPuttGrid {
   private clock = 0;
   private readonly at: GreenPoint = { h: 0, gu: 0, gv: 0, edge: 0, inside: false };
   private readonly v = new THREE.Vector3();
+  private readonly camPos = new THREE.Vector3();
+  private readonly camFwd = new THREE.Vector3();
+  private pool: THREE.Vector3[] = [];
+  private poolUsed = 0;
 
   private ensure(): CanvasRenderingContext2D | null {
     if (this.ctx) return this.ctx;
@@ -216,15 +271,25 @@ export class HqPuttGrid {
     }
   }
 
-  private project(s: GreenSurvey, u: number, v: number, camera: THREE.Camera, vw: number, vh: number): { x: number; y: number; w: number } | null {
+  private tmp(): THREE.Vector3 {
+    if (this.poolUsed >= this.pool.length) this.pool.push(new THREE.Vector3());
+    return this.pool[this.poolUsed++];
+  }
+
+  /** World position of a survey point, lifted just above the turf, with its camera-space depth. */
+  private camPoint(s: GreenSurvey, u: number, v: number, fade: number): CamPt {
     const [x, z] = surveyToWorld(s, u, v);
     const y = surveyAt(s, u, v, this.at).h + LIFT_M;
-    this.v.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
-    const w = -this.v.z;
-    if (w < 0.2) return null;
-    this.v.set(x, y, z).project(camera);
+    const p = this.tmp().set(x, y, z);
+    const depth = (x - this.camPos.x) * this.camFwd.x + (y - this.camPos.y) * this.camFwd.y + (z - this.camPos.z) * this.camFwd.z;
+    return { p, z: depth, fade };
+  }
+
+  /** Screen position of a world point that is known to be in front of the near plane. */
+  private projectWorld(p: THREE.Vector3, camera: THREE.Camera, vw: number, vh: number): { x: number; y: number } | null {
+    this.v.copy(p).project(camera);
     if (!Number.isFinite(this.v.x) || !Number.isFinite(this.v.y)) return null;
-    return { x: (this.v.x * 0.5 + 0.5) * vw, y: (-this.v.y * 0.5 + 0.5) * vh, w };
+    return { x: (this.v.x * 0.5 + 0.5) * vw, y: (-this.v.y * 0.5 + 0.5) * vh };
   }
 
   private draw(s: GreenSurvey, ball: THREE.Vector3, camera: THREE.PerspectiveCamera): void {
@@ -247,77 +312,114 @@ export class HqPuttGrid {
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
+    // Exact live camera: refresh the world matrix and its inverse from the current zoomed pose, and
+    // the projection from the current lens, so nothing stale is used while zooming or panning.
+    camera.updateMatrixWorld(true);
+    camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    camera.getWorldPosition(this.camPos);
+    camera.getWorldDirection(this.camFwd);
+    this.poolUsed = 0;
+
     const bx = ball.x, bz = ball.z;
-    const clearAt = (u: number, v: number): number => {
-      const [x, z] = surveyToWorld(s, u, v);
-      return smooth((Math.hypot(x - bx, z - bz) - BALL_CLEAR_M[0]) / (BALL_CLEAR_M[1] - BALL_CLEAR_M[0]));
-    };
+    const clearAt = (x: number, z: number): number =>
+      smooth((Math.hypot(x - bx, z - bz) - BALL_CLEAR_M[0]) / (BALL_CLEAR_M[1] - BALL_CLEAR_M[0]));
     const op = this.shown;
 
-    // 1. Grid lines: thin, soft white-cyan, with a faint dark edge so they read on bright turf.
+    // 1. Grid lines: ultra-thin, soft warm white, with a faint dark edge; softer further away.
     for (const line of this.lines) {
-      let prev: { x: number; y: number } | null = null;
-      let prevA = 0;
+      let prev: CamPt | null = null;
       for (const q of line.pts) {
-        const pr = this.project(s, q.u, q.v, camera, vw, vh);
-        const a = q.fade * clearAt(q.u, q.v);
-        if (pr && prev && Math.max(a, prevA) > 0.01) {
-          const alpha = ((a + prevA) * 0.5) * op;
-          ctx.strokeStyle = `rgba(8, 30, 22, ${(0.20 * alpha).toFixed(3)})`;
-          ctx.lineWidth = 2.6;
-          ctx.beginPath();
-          ctx.moveTo(prev.x, prev.y);
-          ctx.lineTo(pr.x, pr.y);
-          ctx.stroke();
-          ctx.strokeStyle = `rgba(226, 246, 255, ${(0.62 * alpha).toFixed(3)})`;
-          ctx.lineWidth = 1.25;
-          ctx.beginPath();
-          ctx.moveTo(prev.x, prev.y);
-          ctx.lineTo(pr.x, pr.y);
-          ctx.stroke();
-        }
-        prev = pr;
-        prevA = a;
+        const cur = this.camPoint(s, q.u, q.v, q.fade);
+        if (prev) this.drawPiece(ctx, prev, cur, camera, vw, vh, clearAt, op);
+        prev = cur;
       }
     }
 
-    // 2. Slope beads rolling strictly downhill along each segment.
+    // 2. One calm slope bead per segment, rolling strictly downhill.
     const pxScale = vh * 0.5 * camera.projectionMatrix.elements[5];
     for (const seg of this.segs) {
       const grade = Math.abs(seg.dh) / seg.len;
-      if (grade <= FLAT_GRADE || seg.fade <= 0.01) continue;
+      if (beadsPerSegment(grade) === 0 || seg.fade <= 0.01) continue;
       const speed = Math.max(BEAD_MIN_MS, Math.min(BEAD_MAX_MS, grade * BEAD_SPEED));
-      const count = grade > 0.03 ? 2 : 1;
-      // +1: the far end (b+1) is lower, so beads travel from the start toward it
       const downhillForward = seg.dh < 0;
       const col = slopeColor(Math.max(seg.steep, grade));
-      for (let n = 0; n < count; n++) {
-        const t = (this.clock * speed / seg.len + seg.phase + n / count) % 1;
-        // t = 0 at the high end, 1 at the low end
-        const along = downhillForward ? t : 1 - t;
-        const u = seg.u + seg.du * along * seg.len;
-        const v = seg.v + seg.dv * along * seg.len;
-        const life = smooth(t / 0.14) * smooth((1 - t) / 0.14);
-        const alpha = life * seg.fade * clearAt(u, v) * op;
-        if (alpha < 0.01) continue;
-        const pr = this.project(s, u, v, camera, vw, vh);
-        if (!pr) continue;
-        if (pr.x < -20 || pr.y < -20 || pr.x > vw + 20 || pr.y > vh + 20) continue;
-        const r = Math.max(2.2, Math.min(5.0, (pxScale / pr.w) * 0.07));
-        // dark rim so every moving bead pops on the projector
-        ctx.fillStyle = `rgba(6, 22, 16, ${(0.55 * alpha).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(pr.x, pr.y, r + 1.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = rgba(col, 0.95 * alpha);
-        ctx.beginPath();
-        ctx.arc(pr.x, pr.y, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(255, 255, 255, ${(0.75 * alpha).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(pr.x - r * 0.18, pr.y - r * 0.18, r * 0.42, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      const t = (this.clock * speed / seg.len + seg.phase) % 1;
+      // t = 0 at the high end, 1 at the low end
+      const along = downhillForward ? t : 1 - t;
+      const u = seg.u + seg.du * along * seg.len;
+      const v = seg.v + seg.dv * along * seg.len;
+      const cp = this.camPoint(s, u, v, seg.fade);
+      if (cp.z <= GRID_NEAR_M) continue;
+      const distFade = beadDistanceFade(cp.p.distanceTo(this.camPos));
+      if (distFade <= 0.01) continue;
+      const life = smooth(t / 0.18) * smooth((1 - t) / 0.18);
+      const alpha = life * seg.fade * clearAt(cp.p.x, cp.p.z) * op * distFade;
+      if (alpha < 0.01) continue;
+      const pr = this.projectWorld(cp.p, camera, vw, vh);
+      if (!pr) continue;
+      if (pr.x < -20 || pr.y < -20 || pr.x > vw + 20 || pr.y > vh + 20) continue;
+      const r = Math.max(2.0, Math.min(3.2, (pxScale / cp.z) * 0.05));
+      // soft subtle dark halo for legibility on bright turf and the projector
+      ctx.fillStyle = `rgba(10, 18, 16, ${(0.22 * alpha).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, r + 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(10, 18, 16, ${(0.30 * alpha).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, r + 0.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = rgba(col, 0.9 * alpha);
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 252, 244, ${(0.45 * alpha).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(pr.x - r * 0.2, pr.y - r * 0.2, r * 0.36, 0, Math.PI * 2);
+      ctx.fill();
     }
+  }
+
+  /** Draw one line piece between two samples, clipped against the near plane in camera space. */
+  private drawPiece(
+    ctx: CanvasRenderingContext2D,
+    a: CamPt,
+    b: CamPt,
+    camera: THREE.Camera,
+    vw: number,
+    vh: number,
+    clearAt: (x: number, z: number) => number,
+    op: number,
+  ): void {
+    const clip = clipSegmentNear(a.z, b.z);
+    if (!clip) return;
+    const [t0, t1] = clip;
+    if (t1 - t0 < 1e-4) return;
+    const pa = t0 === 0 ? a.p : this.tmp().lerpVectors(a.p, b.p, t0);
+    const pb = t1 === 1 ? b.p : this.tmp().lerpVectors(a.p, b.p, t1);
+    const fa = a.fade + (b.fade - a.fade) * t0;
+    const fb = a.fade + (b.fade - a.fade) * t1;
+    const ca = fa * clearAt(pa.x, pa.z);
+    const cb = fb * clearAt(pb.x, pb.z);
+    if (Math.max(ca, cb) <= 0.01) return;
+    const sa = this.projectWorld(pa, camera, vw, vh);
+    const sb = this.projectWorld(pb, camera, vw, vh);
+    if (!sa || !sb) return;
+    const mid = this.tmp().lerpVectors(pa, pb, 0.5);
+    const df = lineDistanceFade(mid.distanceTo(this.camPos));
+    const alpha = ((ca + cb) * 0.5) * op * df;
+    // thinner in the distance
+    const thin = 0.7 + 0.3 * df;
+    ctx.strokeStyle = `rgba(8, 22, 18, ${(0.14 * alpha).toFixed(3)})`;
+    ctx.lineWidth = 1.9 * thin;
+    ctx.beginPath();
+    ctx.moveTo(sa.x, sa.y);
+    ctx.lineTo(sb.x, sb.y);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(244, 240, 228, ${(0.46 * alpha).toFixed(3)})`;
+    ctx.lineWidth = 0.95 * thin;
+    ctx.beginPath();
+    ctx.moveTo(sa.x, sa.y);
+    ctx.lineTo(sb.x, sb.y);
+    ctx.stroke();
   }
 }

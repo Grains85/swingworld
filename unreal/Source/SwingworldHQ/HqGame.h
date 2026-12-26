@@ -44,6 +44,9 @@ private:
 	void DrawWorldMarkers(float W, float H, float U);
 	void FillTriangle(float X0, float Y0, float X1, float Y1, float X2, float Y2, const FLinearColor& Col);
 	void FillDisc(float Cx, float Cy, float R, const FLinearColor& Col, int32 Segs = 28);
+	void FillRoundedRect(float X, float Y, float W, float H, float R, const FLinearColor& Col);
+	/** Rounded premium golf pill: soft shadow, 1px champagne border, obsidian-slate glass fill. */
+	void DrawPremiumPill(float X, float Y, float W, float H, float R, float Border, float Alpha);
 
 	UPROPERTY() TObjectPtr<AHqWorld> World;
 };

@@ -639,6 +639,33 @@ void AHqHud::FillDisc(float Cx, float Cy, float R, const FLinearColor& Col, int3
 	}
 }
 
+void AHqHud::FillRoundedRect(float X, float Y, float W, float H, float R, const FLinearColor& Col)
+{
+	if (!Canvas || W <= 0.f || H <= 0.f) return;
+	R = FMath::Clamp(R, 0.f, FMath::Min(W, H) * 0.5f);
+	if (R < 0.5f)
+	{
+		DrawRect(Col, X, Y, W, H);
+		return;
+	}
+	// middle band full width, top and bottom bands between the corner discs
+	DrawRect(Col, X, Y + R, W, H - 2.f * R);
+	DrawRect(Col, X + R, Y, W - 2.f * R, R);
+	DrawRect(Col, X + R, Y + H - R, W - 2.f * R, R);
+	FillDisc(X + R, Y + R, R, Col, 24);
+	FillDisc(X + W - R, Y + R, R, Col, 24);
+	FillDisc(X + R, Y + H - R, R, Col, 24);
+	FillDisc(X + W - R, Y + H - R, R, Col, 24);
+}
+
+void AHqHud::DrawPremiumPill(float X, float Y, float W, float H, float R, float Border, float Alpha)
+{
+	// soft drop shadow, crisp warm-ivory/champagne 1px rounded border, deep obsidian-slate glass fill
+	FillRoundedRect(X - 1.f, Y + 1.5f, W + 2.f, H + 2.f, R + 1.f, FLinearColor(0.f, 0.f, 0.f, 0.22f * Alpha));
+	FillRoundedRect(X - Border, Y - Border, W + 2.f * Border, H + 2.f * Border, R + Border, FLinearColor(0.945f, 0.905f, 0.800f, 0.55f * Alpha));
+	FillRoundedRect(X, Y, W, H, R, FLinearColor(0.04f, 0.07f, 0.11f, 0.88f * Alpha));
+}
+
 void AHqHud::DrawWorldMarkers(float W, float H, float U)
 {
 	if (!World || !Canvas) return;
@@ -721,13 +748,7 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 				// stem from the ring to the badge
 				if (bBelow) DrawRect(FLinearColor(0.973f, 0.965f, 0.941f, 0.75f * PillAlpha), Cx - 0.5f * S, Cy + 12.f * S, 1.f * S, 9.f * S);
 				else DrawRect(FLinearColor(0.973f, 0.965f, 0.941f, 0.75f * PillAlpha), Cx - 0.5f * S, Cy - 21.f * S, 1.f * S, 9.f * S);
-				DrawRect(FLinearColor(0.055f, 0.078f, 0.071f, 0.80f * PillAlpha), PillLeft, PillTop, PillW, PillH);
-				const FLinearColor PillBorder(0.941f, 0.910f, 0.824f, 0.35f * PillAlpha);
-				const float B = FMath::Max(1.f, 1.f * S);
-				DrawLine(PillLeft, PillTop, PillLeft + PillW, PillTop, PillBorder, B);
-				DrawLine(PillLeft + PillW, PillTop, PillLeft + PillW, PillTop + PillH, PillBorder, B);
-				DrawLine(PillLeft + PillW, PillTop + PillH, PillLeft, PillTop + PillH, PillBorder, B);
-				DrawLine(PillLeft, PillTop + PillH, PillLeft, PillTop, PillBorder, B);
+				DrawPremiumPill(PillLeft, PillTop, PillW, PillH, FMath::Min(9.f * S, PillH * 0.5f), FMath::Max(1.f, 1.f * S), PillAlpha);
 				Letter(World->AimMarkDist, Cx, PillTop + 3.f * S, DistH, FLinearColor(0.980f, 0.973f, 0.949f, PillAlpha), true);
 				if (bElev)
 				{
@@ -795,18 +816,14 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 				// anchor (Px, Py): tip of the pointer. Pointer up: card hangs below the tip.
 				const float CardTop = bPointerUp ? Py + PtrH : Py - PtrH - CardH;
 				const float CardLeft = Px - CardW * 0.5f;
-				const FLinearColor Accent(1.f, 0.420f, 0.169f, 1.f);
-				DrawRect(FLinearColor(0.043f, 0.078f, 0.141f, 0.93f), CardLeft, CardTop, CardW, CardH);
-				const float B = 2.f * S;
-				DrawLine(CardLeft, CardTop, CardLeft + CardW, CardTop, Accent, B);
-				DrawLine(CardLeft + CardW, CardTop, CardLeft + CardW, CardTop + CardH, Accent, B);
-				DrawLine(CardLeft + CardW, CardTop + CardH, CardLeft, CardTop + CardH, Accent, B);
-				DrawLine(CardLeft, CardTop + CardH, CardLeft, CardTop, Accent, B);
+				// sleek premium golf pill: rounded corners, obsidian-slate glass, thin champagne border
+				DrawPremiumPill(CardLeft, CardTop, CardW, CardH, FMath::Min(11.f * S, CardH * 0.32f), FMath::Max(1.f, 1.f * S), 1.f);
 				Letter(World->PinMarkDist, Px, CardTop + 6.f * S, DistH, FLinearColor::White, true);
 				if (bElev)
 				{
-					const FLinearColor Ec = World->PinMarkElevDir > 0 ? FLinearColor(1.f, 0.549f, 0.298f, 1.f)
-						: World->PinMarkElevDir < 0 ? FLinearColor(0.290f, 0.871f, 0.502f, 1.f) : FLinearColor(0.580f, 0.639f, 0.722f, 1.f);
+					// uphill: soft emerald-gold; downhill: refined warm coral-amber; level: warm ivory
+					const FLinearColor Ec = World->PinMarkElevDir > 0 ? FLinearColor(0.62f, 0.86f, 0.58f, 1.f)
+						: World->PinMarkElevDir < 0 ? FLinearColor(0.96f, 0.64f, 0.42f, 1.f) : FLinearColor(0.86f, 0.83f, 0.76f, 1.f);
 					const float Ey = CardTop + (6.f + 23.7f) * S;
 					const float Left = Px - ElevW * 0.5f;
 					if (World->PinMarkElevDir != 0)
@@ -821,9 +838,25 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 						Letter(World->PinMarkElev, Px, Ey, ElevH, Ec, true);
 					}
 				}
-				const FLinearColor White(1.f, 1.f, 1.f, 1.f);
-				if (bPointerUp) FillTriangle(Px - PtrW, Py + PtrH, Px + PtrW, Py + PtrH, Px, Py, White);
-				else FillTriangle(Px - PtrW, Py - PtrH, Px + PtrW, Py - PtrH, Px, Py, White);
+				// delicate compact pointer tip: champagne rim with the same obsidian-slate glass as the pill
+				{
+					const float TipW = 5.f * S, TipH = PtrH, Rim = FMath::Max(1.f, 1.f * S);
+					const FLinearColor TipRim(0.945f, 0.905f, 0.800f, 0.55f);
+					const FLinearColor TipFill(0.04f, 0.07f, 0.11f, 0.92f);
+					if (bPointerUp)
+					{
+						const float BaseY = Py + TipH;
+						FillTriangle(Px - TipW - Rim, BaseY + Rim, Px + TipW + Rim, BaseY + Rim, Px, Py - Rim, TipRim);
+						FillTriangle(Px - TipW, BaseY + Rim, Px + TipW, BaseY + Rim, Px, Py, TipFill);
+					}
+					else
+					{
+						const float BaseY = Py - TipH;
+						FillTriangle(Px - TipW - Rim, BaseY - Rim, Px + TipW + Rim, BaseY - Rim, Px, Py + Rim, TipRim);
+						FillTriangle(Px - TipW, BaseY - Rim, Px + TipW, BaseY - Rim, Px, Py, TipFill);
+					}
+					(void)PtrW; (void)PtrH;
+				}
 			}
 		}
 	}
