@@ -56,7 +56,7 @@ export class Game {
   private readonly hardware: HardwareLink;
   /** Swingworld HQ, when it is chosen to draw the course (hq.ts). */
   private readonly hq = new HqLink(() => {
-    if (performance.now() - this.last > 30) this.step();
+    if (performance.now() - this.last > 14) this.step();
   });
   private readonly navigator = new MenuNavigator(WORLD_CATALOG);
   private assets: HorseAssets | null = null;

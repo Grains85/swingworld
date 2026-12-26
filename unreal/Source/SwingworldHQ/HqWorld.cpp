@@ -16,6 +16,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "RHI.h"
+#include "Misc/App.h"
 #include "GameFramework/PlayerController.h"
 #include "HttpModule.h"
 #include "IWebSocket.h"
@@ -70,6 +72,7 @@ AHqWorld::AHqWorld()
 {
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Static);
 }
 
 void AHqWorld::BeginPlay()
@@ -93,9 +96,9 @@ void AHqWorld::BeginPlay()
 	Sun->bAtmosphereSunLight = true;
 	Sun->LightSourceAngle = 0.85f;
 	Sun->IndirectLightingIntensity = 1.6f;
-	Sun->DynamicShadowCascades = 4;
+	Sun->DynamicShadowCascades = 2;
 	Sun->CascadeDistributionExponent = 2.5f;
-	Sun->DynamicShadowDistanceMovableLight = 50000.f;
+	Sun->DynamicShadowDistanceMovableLight = 16000.f;
 	Sun->RegisterComponent();
 	SunLight = Sun;
 
@@ -115,11 +118,11 @@ void AHqWorld::BeginPlay()
 	USkyLightComponent* Sky = nullptr;
 	Add(Sky);
 	Sky->SetMobility(EComponentMobility::Movable);
-	Sky->bRealTimeCapture = true;
-	Sky->SetIntensity(2.45f);
-	Sky->IndirectLightingIntensity = 1.95f;
+	Sky->bRealTimeCapture = false;
+	Sky->SetIntensity(1.18f);
+	Sky->IndirectLightingIntensity = 1.0f;
 	Sky->bLowerHemisphereIsBlack = false;
-	Sky->LowerHemisphereColor = FLinearColor(0.14f, 0.145f, 0.09f, 1.f);
+	Sky->LowerHemisphereColor = FLinearColor(0.06f, 0.065f, 0.035f, 1.f);
 	Sky->RegisterComponent();
 	SkyLight = Sky;
 
@@ -128,7 +131,7 @@ void AHqWorld::BeginPlay()
 	Fog->FogDensity = 0.0018f;
 	Fog->FogHeightFalloff = 0.22f;
 	Fog->StartDistance = 6000.f;
-	Fog->FogMaxOpacity = 0.42f;
+	Fog->FogMaxOpacity = 0.28f;
 	Fog->FogInscatteringLuminance = FLinearColor(0.55f, 0.68f, 0.88f, 1.f);
 	Fog->RegisterComponent();
 
@@ -138,7 +141,7 @@ void AHqWorld::BeginPlay()
 	Look->Settings.bOverride_AutoExposureMethod = true;
 	Look->Settings.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
 	Look->Settings.bOverride_AutoExposureBias = true;
-	Look->Settings.AutoExposureBias = 0.08f;
+	Look->Settings.AutoExposureBias = -0.05f;
 	Look->Settings.bOverride_AutoExposureMinBrightness = true;
 	Look->Settings.AutoExposureMinBrightness = 0.35f;
 	Look->Settings.bOverride_AutoExposureMaxBrightness = true;
@@ -164,7 +167,7 @@ void AHqWorld::BeginPlay()
 	Look->Settings.bOverride_BloomThreshold = true;
 	Look->Settings.BloomThreshold = 1.15f;
 	Look->Settings.bOverride_AmbientOcclusionIntensity = true;
-	Look->Settings.AmbientOcclusionIntensity = 0.34f;
+	Look->Settings.AmbientOcclusionIntensity = 0.58f;
 	Look->Settings.bOverride_AmbientOcclusionRadius = true;
 	Look->Settings.AmbientOcclusionRadius = 120.f;
 	Look->Settings.bOverride_MotionBlurAmount = true;
@@ -175,9 +178,12 @@ void AHqWorld::BeginPlay()
 	PostProcess = Look;
 
 	Ball = AddShape(TEXT("Sphere"), TEXT("M_GolfBall"), FVector(0, 0, -100000), FVector(0.048));
+	Ball->SetMobility(EComponentMobility::Movable);
 	TeePeg = AddShape(TEXT("Cylinder"), TEXT("M_Timber"), FVector(0, 0, -100000), FVector(0.011, 0.011, 0.068));
+	TeePeg->SetMobility(EComponentMobility::Movable);
 	FParse::Value(FCommandLine::Get(), TEXT("HqView="), ViewMode);
 	Water = AddShape(TEXT("Plane"), TEXT("M_Water"), FVector(0, 0, -100000), FVector(4000, 4000, 1));
+	Water->SetMobility(EComponentMobility::Movable);
 	Water->SetCastShadow(false);
 
 	Camera = GetWorld()->SpawnActor<ACameraActor>();
@@ -316,7 +322,7 @@ UStaticMeshComponent* AHqWorld::AddShape(const TCHAR* Mesh, const TCHAR* Materia
 {
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 	C->SetupAttachment(RootComponent);
-	C->SetMobility(EComponentMobility::Movable);
+	C->SetMobility(EComponentMobility::Static);
 	C->SetStaticMesh(Asset<UStaticMesh>(FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), Mesh, Mesh)));
 	if (UMaterialInterface* M = Asset<UMaterialInterface>(FString::Printf(TEXT("/Game/SW/%s.%s"), Material, Material))) C->SetMaterial(0, M);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -367,12 +373,12 @@ void AHqWorld::BuildHole()
 	if (Hole.bAutumn)
 	{
 		SunLight->Temperature = 5400.f;
-		SunLight->SetIntensity(11.8f);
+		SunLight->SetIntensity(13.2f);
 		if (SkyLight) SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.145f, 0.09f, 1.f);
 		if (PostProcess)
 		{
-			PostProcess->Settings.ColorSaturation = FVector4(1.16f, 1.16f, 1.16f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.06f, 1.06f, 1.06f, 1.f);
+			PostProcess->Settings.ColorSaturation = FVector4(1.25f, 1.25f, 1.25f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.13f, 1.13f, 1.13f, 1.f);
 			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
 		}
 	}
@@ -380,12 +386,12 @@ void AHqWorld::BuildHole()
 	{
 		// Rich, saturated, high-contrast Nordic summer calibrated for golf simulator projector punch
 		SunLight->Temperature = 5900.f;
-		SunLight->SetIntensity(12.2f);
+		SunLight->SetIntensity(13.6f);
 		if (SkyLight) SkyLight->LowerHemisphereColor = FLinearColor(0.12f, 0.185f, 0.095f, 1.f);
 		if (PostProcess)
 		{
-			PostProcess->Settings.ColorSaturation = FVector4(1.22f, 1.22f, 1.22f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.08f, 1.08f, 1.08f, 1.f);
+			PostProcess->Settings.ColorSaturation = FVector4(1.28f, 1.28f, 1.28f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.14f, 1.14f, 1.14f, 1.f);
 			PostProcess->Settings.ColorGain = FVector4(1.00f, 1.02f, 0.98f, 1.f);
 		}
 	}
@@ -410,7 +416,11 @@ void AHqWorld::BuildHole()
 	BuildCourseProps();
 	PlaceGrass(Hq::ToUnreal(Hole.Tee));
 	bShown = true;
-	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) { ShotDue = FPlatformTime::Seconds() + 6.0; ShotFrames = 0; }
+	if (SkyLight) { SkyLight->RecaptureSky(); SkyRecaptureAt = FPlatformTime::Seconds() + 0.6; }
+	FpsStart = FPlatformTime::Seconds() + 1.5;
+	FpsTime = 0.0;
+	FpsFrames = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) { ShotDue = FPlatformTime::Seconds() + 5.0; ShotFrames = 0; }
 	Status.Reset();
 	ShownAt = FPlatformTime::Seconds() + 0.5;
 	UE_LOG(LogHq, Display, TEXT("Hole %s is built"), *Hole.Key);
@@ -420,6 +430,7 @@ void AHqWorld::BuildGround()
 {
 	Ground = NewObject<UProceduralMeshComponent>(this);
 	Ground->SetupAttachment(RootComponent);
+	Ground->SetMobility(EComponentMobility::Static);
 	Ground->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Ground->bUseAsyncCooking = true;
 	Ground->RegisterComponent();
@@ -529,10 +540,11 @@ UHierarchicalInstancedStaticMeshComponent* AHqWorld::AddPlants(UStaticMesh* Mesh
 {
 	UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 	C->SetupAttachment(RootComponent);
-	C->SetMobility(EComponentMobility::Movable);
+	C->SetMobility(EComponentMobility::Static);
 	C->SetStaticMesh(Mesh);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->NumCustomDataFloats = 4;
+	C->WorldPositionOffsetDisableDistance = 3000;
 	if (CullEndM > 0) C->SetCullDistances((int32)(CullStartM * 100), (int32)(CullEndM * 100));
 	C->RegisterComponent();
 	HoleParts.Add(C);
@@ -541,12 +553,17 @@ UHierarchicalInstancedStaticMeshComponent* AHqWorld::AddPlants(UStaticMesh* Mesh
 
 void AHqWorld::BuildPlants()
 {
+	const float Pad = 28.f;
+	const float NearMinX = Hole.MinX - Pad, NearMaxX = Hole.MinX + Hole.Width + Pad;
+	const float NearMinZ = Hole.MinZ - Pad, NearMaxZ = Hole.MinZ + Hole.Depth + Pad;
+
 	for (int32 Kind = 0; Kind < Hole.PlantNames.Num(); Kind++)
 	{
 		const FString& Name = Hole.PlantNames[Kind];
 		const bool bLow = Name == TEXT("shrub") || Name == TEXT("bush");
 		TArray<UStaticMesh*> Meshes;
-		TArray<UHierarchicalInstancedStaticMeshComponent*> Woods;
+		TArray<UHierarchicalInstancedStaticMeshComponent*> WoodsNear;
+		TArray<UHierarchicalInstancedStaticMeshComponent*> WoodsFar;
 		for (int32 V = 0; V < 8; V++)
 		{
 			// (a better tree of the same name in /Game/SW/Own is used in its place: unreal/README.md)
@@ -556,17 +573,25 @@ void AHqWorld::BuildPlants()
 			if (!M) M = LoadObject<UStaticMesh>(nullptr, *Ours, nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (!M) break;
 			Meshes.Add(M);
-			Woods.Add(AddPlants(M, bLow ? 260.f : 0.f, bLow ? 320.f : 0.f));
+			UHierarchicalInstancedStaticMeshComponent* WNear = AddPlants(M, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
+			WNear->SetCastShadow(!bLow);
+			WNear->bEvaluateWorldPositionOffset = false;
+			WoodsNear.Add(WNear);
+
+			UHierarchicalInstancedStaticMeshComponent* WFar = AddPlants(M, bLow ? 180.f : 0.f, bLow ? 240.f : 0.f);
+			WFar->SetCastShadow(false);
+			WFar->bEvaluateWorldPositionOffset = false;
+			WoodsFar.Add(WFar);
 		}
 		if (Meshes.Num() == 0)
 		{
 			UE_LOG(LogHq, Warning, TEXT("No mesh for %s (run npm run hq:setup)"), *Name);
 			continue;
 		}
-		TArray<TArray<FTransform>> Where;
-		TArray<TArray<float>> Tints;
-		Where.SetNum(Meshes.Num());
-		Tints.SetNum(Meshes.Num());
+		TArray<TArray<FTransform>> WhereNear, WhereFar;
+		TArray<TArray<float>> TintsNear, TintsFar;
+		WhereNear.SetNum(Meshes.Num()); TintsNear.SetNum(Meshes.Num());
+		WhereFar.SetNum(Meshes.Num());  TintsFar.SetNum(Meshes.Num());
 		for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
 		{
 			const float* T = Hole.Plants.GetData() + K;
@@ -575,19 +600,27 @@ void AHqWorld::BuildPlants()
 			const FBox Box = Meshes[V]->GetBoundingBox();
 			const double Scale = T[4] * 100.0 / FMath::Max(1.0, Box.Max.Z);
 			const FRotator Turn(FMath::RadiansToDegrees(T[7]), -FMath::RadiansToDegrees(T[6]), 0.0);
-			// (its foot a little into the ground: no trunk stands clear of a slope)
 			const FVector At = Hq::ToUnreal(T[1], T[2] - 0.012 * T[4], T[3]);
-			Where[V].Add(FTransform(Turn, At, FVector(Scale * T[5], Scale * T[5], Scale)));
-			Tints[V].Append({ T[8], T[9], T[10], T[11] });
+			const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
+			auto& WArr = bNear ? WhereNear[V] : WhereFar[V];
+			auto& TArr = bNear ? TintsNear[V] : TintsFar[V];
+			WArr.Add(FTransform(Turn, At, FVector(Scale * T[5], Scale * T[5], Scale)));
+			TArr.Append({ T[8], T[9], T[10], T[11] });
 		}
 		for (int32 V = 0; V < Meshes.Num(); V++)
 		{
-			const TArray<int32> Ids = Woods[V]->AddInstances(Where[V], true, true, false);
-			for (int32 I = 0; I < Ids.Num(); I++)
+			if (WhereNear[V].Num() > 0)
 			{
-				Woods[V]->SetCustomData(Ids[I], MakeArrayView(Tints[V].GetData() + I * 4, 4), false);
+				const TArray<int32> Ids = WoodsNear[V]->AddInstances(WhereNear[V], true, true, false);
+				for (int32 I = 0; I < Ids.Num(); I++) WoodsNear[V]->SetCustomData(Ids[I], MakeArrayView(TintsNear[V].GetData() + I * 4, 4), false);
+				WoodsNear[V]->MarkRenderStateDirty();
 			}
-			Woods[V]->MarkRenderStateDirty();
+			if (WhereFar[V].Num() > 0)
+			{
+				const TArray<int32> Ids = WoodsFar[V]->AddInstances(WhereFar[V], true, true, false);
+				for (int32 I = 0; I < Ids.Num(); I++) WoodsFar[V]->SetCustomData(Ids[I], MakeArrayView(TintsFar[V].GetData() + I * 4, 4), false);
+				WoodsFar[V]->MarkRenderStateDirty();
+			}
 		}
 	}
 }
@@ -621,6 +654,7 @@ void AHqWorld::BuildMarkers()
 	Rocks->SetupAttachment(RootComponent);
 	Rocks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Rocks->bUseAsyncCooking = true;
+	Rocks->SetMobility(EComponentMobility::Static);
 	Rocks->RegisterComponent();
 	HoleParts.Add(Rocks);
 
@@ -1182,6 +1216,8 @@ void AHqWorld::BuildCourseProps()
 		Reeds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Reeds->SetCastShadow(false);
 		Reeds->bUseAsyncCooking = true;
+		Reeds->SetMobility(EComponentMobility::Static);
+		Reeds->SetCastShadow(false);
 		Reeds->RegisterComponent();
 		HoleParts.Add(Reeds);
 
@@ -1247,6 +1283,8 @@ void AHqWorld::BuildCourseProps()
 		Leaves->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Leaves->SetCastShadow(false);
 		Leaves->bUseAsyncCooking = true;
+		Leaves->SetMobility(EComponentMobility::Static);
+		Leaves->SetCastShadow(false);
 		Leaves->RegisterComponent();
 		HoleParts.Add(Leaves);
 
@@ -1284,13 +1322,15 @@ void AHqWorld::BuildCourseProps()
 /** Blades of grass in the rough round the player: laid anew where the ball comes to rest. */
 void AHqWorld::PlaceGrass(const FVector& Round)
 {
-	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(1500.0)) return;
+	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(2500.0)) return;
 	GrassAt = Round;
 	UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Clump || Hole.SurfaceRes <= 0) return;
 	if (!Grass)
 	{
-		Grass = AddPlants(Clump, 65.f, 100.f);
+		Grass = AddPlants(Clump, 36.f, 58.f);
+		Grass->bEvaluateWorldPositionOffset = false;
+		Grass->SetMobility(EComponentMobility::Movable);
 		Grass->SetCastShadow(false);
 	}
 	Grass->ClearInstances();
@@ -1299,12 +1339,12 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	FRandomStream Dice(Hole.Number * 977 + 5);
 	TArray<FTransform> Where;
 	TArray<float> Tints;
-	Where.Reserve(75000);
-	constexpr int32 Tries = 145000;
+	Where.Reserve(30000);
+	constexpr int32 Tries = 18000;
 	for (int32 K = 0; K < Tries; K++)
 	{
 		// thicker near by, fading smoothly to 95m
-		const float R = 95.f * FMath::Pow(Dice.FRand(), 0.74f);
+		const float R = 58.f * FMath::Pow(Dice.FRand(), 0.68f);
 		const float A = Dice.FRand() * UE_TWO_PI;
 		const float X = Cx + FMath::Cos(A) * R;
 		const float Z = Cz + FMath::Sin(A) * R;
@@ -1331,7 +1371,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const float TeeRamp = FMath::SmoothStep(1.15f, 6.5f, Tee + Noise * 0.5f);
 		const float FarRamp = FMath::SmoothStep(1.6f, 12.0f, Fairway + Noise * 1.3f);
 		const float Tall = FMath::Lerp(0.065f, 0.31f, FarRamp * FMath::Lerp(0.35f, 1.0f, TeeRamp)) * Dice.FRandRange(0.68f, 1.32f);
-		const float Wide = Dice.FRandRange(0.36f, 0.64f);
+		const float Wide = Dice.FRandRange(0.58f, 0.92f);
 		Where.Add(FTransform(FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRand() * 360.f, Dice.FRandRange(-4.f, 4.f)), Hq::ToUnreal(X, Y - 0.015, Z), FVector(Wide, Wide, Tall)));
 		const float TeeGapBoost = (Tee > 1.8f && Tee < 20.f) ? FMath::Clamp((Noise + 1.4f) * 0.22f, 0.f, 0.52f) : 0.f;
 		const float Dry = FMath::Clamp(FMath::SmoothStep(1.5f, 9.8f, Fairway + Noise * 3.4f) + TeeGapBoost, 0.f, 1.f) * (Hole.bAutumn ? 0.92f : 0.40f) * Dice.FRandRange(0.55f, 1.08f);
@@ -1371,6 +1411,16 @@ void AHqWorld::Tick(float DeltaSeconds)
 	}
 	// (the hole has had a moment to come up on the screen: now the game may hand the picture over)
 	// (-HqShot=<file>: a picture of the hole a few seconds after it is shown, for looking at HQ from outside)
+	if (SkyRecaptureAt > 0.0 && Now >= SkyRecaptureAt)
+	{
+		SkyRecaptureAt = 0.0;
+		if (SkyLight) SkyLight->RecaptureSky();
+	}
+	if (bShown && Now >= FpsStart)
+	{
+		FpsTime += DeltaSeconds;
+		FpsFrames++;
+	}
 	if (ShotDue > 0)
 	{
 		ShotFrames++;
@@ -1378,6 +1428,13 @@ void AHqWorld::Tick(float DeltaSeconds)
 		{
 			ShotDue = 0;
 			FScreenshotRequest::RequestScreenshot(ShotFile, false, false);
+			const double AvgFps = FpsTime > 0.0 ? (double)FpsFrames / FpsTime : 0.0;
+			const double AvgMs = FpsFrames > 0 ? (FpsTime * 1000.0) / (double)FpsFrames : 0.0;
+			UE_LOG(LogHq, Display, TEXT("FPS: %.1f (%.2f ms) over %d frames"), AvgFps, AvgMs, FpsFrames);
+			const double GtMs = FPlatformTime::ToMilliseconds(GGameThreadTime);
+			const double RtMs = FPlatformTime::ToMilliseconds(GRenderThreadTime);
+			const double GpuMs = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+			UE_LOG(LogHq, Display, TEXT("UNIT: Game=%.2fms Render=%.2fms GPU=%.2fms Focus=%d GrassInst=%d HoleParts=%d"), GtMs, RtMs, GpuMs, FApp::HasFocus() ? 1 : 0, Grass ? (int32)Grass->GetInstanceCount() : 0, (int32)HoleParts.Num());
 			UE_LOG(LogHq, Display, TEXT("Screenshot to %s (frame %d)"), *ShotFile, ShotFrames);
 		}
 	}

@@ -96,6 +96,10 @@ private:
 	FString ViewMode;
 	double ShotDue = 0.0;
 	int32 ShotFrames = 0;
+	double SkyRecaptureAt = 0.0;
+	double FpsStart = 0.0;
+	double FpsTime = 0.0;
+	int32 FpsFrames = 0;
 	double AloneSince = 0.0;
 	FVector GrassAt = FVector(1e9, 1e9, 1e9);
 };
