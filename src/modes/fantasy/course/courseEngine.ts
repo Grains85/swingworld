@@ -3160,6 +3160,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.hud.closeShotOptions();
       return;
     }
+    if (choice === "replay-hole" || choice === "next-hole") {
+      this.leaveHoleFromShotOptions(choice);
+      return;
+    }
     if (choice === "continue") {
       this.settlePendingHazard(true);
       this.syncBallToActivePlayer(false);
@@ -3228,6 +3232,30 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.handleHoled();
       this.renderRoundStats();
     }
+  }
+
+  /**
+   * Shot Options → "Spela om hålet" / "Nästa hål": the current hole is left as it stands (an unfinished
+   * hole keeps no score, a pending water / OB drop is dropped without its penalty) and the hole is
+   * loaded again from the tee, or the next hole is loaded the same way the menu's hole arrows do.
+   */
+  private leaveHoleFromShotOptions(choice: "replay-hole" | "next-hole"): void {
+    const cur = this.session.currentHole;
+    if (choice === "next-hole" && cur + 1 >= this.session.totalHoles) {
+      this.hud.closeShotOptions();
+      return;
+    }
+    this.hud.closeShotOptions();
+    this.shotOptions = null;
+    this.shotHazard = null;
+    this.hud.setShotOptions(false);
+    this.mulligan = null;
+    this.nextHoleTimer = 0;
+    this.hud.hideShotTelemetry();
+    this.loadHole(choice === "replay-hole" ? cur : cur + 1);
+    this.hud.showTurnBanner(this.session);
+    this.renderRoundStats();
+    if (choice === "replay-hole") this.hud.showCallout("Hålet spelas om från tee", "Replaying the hole from the tee");
   }
 
   /** Names and colours from Round Settings onto the players of this round. */

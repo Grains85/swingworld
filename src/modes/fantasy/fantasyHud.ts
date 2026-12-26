@@ -136,7 +136,7 @@ export type RoundOptionPatch = Partial<RoundOptions>;
 
 /** What the "Boll" section of the menu can do with the ball in play. */
 /** The choices of the GSPro-style Shot Options card. */
-export type ShotOptionChoice = "mulligan" | "drop-free" | "drop-penalty" | "rehit-penalty" | "continue";
+export type ShotOptionChoice = "mulligan" | "drop-free" | "drop-penalty" | "rehit-penalty" | "continue" | "replay-hole" | "next-hole";
 export type ShotOptionHazard = "water" | "ob" | null;
 
 export type BallAction = "mulligan" | "drop-side" | "drop-back" | "fairway" | "tee" | "pickup";
@@ -356,6 +356,13 @@ const BASE_CSS = [
   ".fg-shotopt-btn.cont{justify-content:center;background:rgba(245,197,66,0.14);border-color:rgba(245,197,66,0.55);margin-top:2px;}",
   ".fg-shotopt-btn.cont .fg-shotopt-lbl{color:#fde68a;letter-spacing:0.04em;}",
   "@media(max-height:620px){.fg-shotopt{bottom:120px;left:114px;gap:4px;padding:9px;}.fg-shotopt-btn{padding:6px 9px;}}",
+  ".fg-shotopt-hole{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:2px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);}",
+  ".fg-shotopt-hole.single{grid-template-columns:1fr;}",
+  ".fg-shotopt-hbtn{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;padding:8px 8px;border-radius:3px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.14);font-size:12.5px;font-weight:800;letter-spacing:0.02em;color:#e2e8f0;text-align:center;transition:background 110ms ease,border-color 110ms ease,color 110ms ease;}",
+  ".fg-shotopt-hbtn:hover,.fg-shotopt-hbtn:focus-visible{background:rgba(245,197,66,0.16);border-color:rgba(245,197,66,0.60);color:#fde68a;}",
+  ".fg-shotopt-hico{display:flex;flex:none;color:#f5c542;}",
+  ".fg-shotopt-hico svg{width:15px;height:15px;display:block;}",
+  "@media(max-height:620px){.fg-shotopt-hole{padding-top:5px;}.fg-shotopt-hbtn{padding:5px 6px;}}",
 
   ".fg-hole-panel{position:fixed;top:64px;left:12px;display:none;flex-direction:column;gap:8px;padding:10px;width:min(350px,calc(100vw - 24px));border-radius:2px;background:rgba(16,27,38,0.96);border:1px solid rgba(255,255,255,0.18);box-shadow:0 18px 44px rgba(0,0,0,0.62);pointer-events:auto;z-index:31;}",
   ".fg-hole-panel.open{display:flex;}",
@@ -1875,6 +1882,50 @@ export class FantasyHud {
     const contSv = hz ? "Fortsätt (vanligt dropp)" : "Fortsätt — spela bollen";
     const contEn = hz ? "Continue (standard drop)" : "Continue — play as it lies";
     opt("continue", contSv, contEn, "", "", null, "cont");
+    // Hole actions: replay this hole from the tee, or move on to the next hole (hidden on the last hole)
+    const sess = this.lastSession;
+    const hasNext = !sess || sess.currentHole + 1 < sess.totalHoles;
+    const row = document.createElement("div");
+    row.className = "fg-shotopt-hole" + (hasNext ? "" : " single");
+    row.dataset.fgShotOptionsHole = "1";
+    const holeBtn = (choice: ShotOptionChoice, sv: string, en: string, icon: string, titleSv: string, titleEn: string) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "fg-shotopt-hbtn";
+      b.dataset.fgShotOption = choice;
+      const ic = document.createElement("span");
+      ic.className = "fg-shotopt-hico";
+      ic.innerHTML = icon;
+      const t = document.createElement("span");
+      t.textContent = L(sv, en);
+      b.append(ic, t);
+      b.title = L(titleSv, titleEn);
+      b.onclick = (e) => {
+        e.stopPropagation();
+        b.blur();
+        this.chooseShotOption(choice);
+      };
+      row.appendChild(b);
+    };
+    holeBtn(
+      "replay-hole",
+      "Spela om hålet",
+      "Replay hole",
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>',
+      "Börja om hålet från tee",
+      "Start this hole again from the tee",
+    );
+    if (hasNext) {
+      holeBtn(
+        "next-hole",
+        "Nästa hål",
+        "Next hole",
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>',
+        "Hoppa över till nästa hål",
+        "Skip ahead to the next hole",
+      );
+    }
+    card.appendChild(row);
   }
 
   private chooseShotOption(choice: ShotOptionChoice): void {
