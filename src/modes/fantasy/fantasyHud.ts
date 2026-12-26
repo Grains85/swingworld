@@ -375,6 +375,12 @@ function ensureStyle(): void {
   document.head.appendChild(style);
 }
 
+/** Distance left in a player card: whole metres, decimetres under 40 m (as on the green). */
+function playerDistHtml(distanceToPinM: number): string {
+  const d = Math.max(0, distanceToPinM);
+  return d < 40 ? `${d.toFixed(1).replace(".", L(",", "."))}<small>m</small>` : `${Math.round(d)}<small>m</small>`;
+}
+
 /** A length in metres to the decimetre, with the decimal mark of the language. */
 function metres(m: number): string {
   return L(m.toFixed(1).replace(".", ","), m.toFixed(1));
@@ -1750,6 +1756,36 @@ export class FantasyHud {
     }
   }
 
+  /**
+   * While the active player's ball is flying or rolling: count the distance left to the pin down live
+   * in that player's card (and the hole card). Only the text that changed is touched, and only when
+   * the shown figure (whole metres, or decimetres under 40 m as at rest) actually changes.
+   */
+  setLiveDistanceToPin(distanceToPinM: number): void {
+    const d = Math.max(0, distanceToPinM);
+    const idx = this.activePlayerIndex;
+    const row = this.playerHud[idx];
+    if (row && !row.holed) row.distanceToPinM = d;
+    if (!row?.holed && this.playerStripEl) {
+      const distEl = this.playerStripEl.querySelector<HTMLElement>(`[data-fg-player="${idx}"] .fg-p-dist`);
+      if (distEl) {
+        const html = playerDistHtml(d);
+        if (distEl.dataset.liveDist !== html) {
+          distEl.dataset.liveDist = html;
+          distEl.innerHTML = html;
+        }
+      }
+    }
+    if (this.holeDistEl && this.lastTelemetry) {
+      const info = this.lastTelemetry;
+      const text =
+        (info.lie === "green" || info.lie === "fringe") && d < 40
+          ? `${metres(d)} M`
+          : `${Math.round(d)} M`;
+      if (this.holeDistEl.textContent !== text) this.holeDistEl.textContent = text;
+    }
+  }
+
   /** Per-player live figures for the GSPro-style stack: distance left to the pin and the hole stroke. */
   setPlayerHud(rows: { distanceToPinM: number; holeStroke: number; holed: boolean }[]): void {
     this.playerHud = rows;
@@ -1814,10 +1850,8 @@ export class FantasyHud {
       const distEl = document.createElement("span");
       distEl.className = "fg-p-dist";
       if (row) {
-        const d = Math.max(0, row.distanceToPinM);
         if (row.holed) distEl.textContent = L("I HÅL", "HOLED");
-        else if (d < 40) distEl.innerHTML = `${d.toFixed(1).replace(".", L(",", "."))}<small>m</small>`;
-        else distEl.innerHTML = `${Math.round(d)}<small>m</small>`;
+        else distEl.innerHTML = playerDistHtml(row.distanceToPinM);
       }
       chip.append(main, distEl);
       chip.onclick = (e) => {

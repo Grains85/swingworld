@@ -2195,6 +2195,11 @@ export class FantasyCourseMode implements GameMode, HqSource {
         this.liveTelemetryTimer = 0.066;
         this.hud.showShotTelemetry(this.shotTelemetry(true));
       }
+      // (the active player's "distance left" in the player stack counts down with the ball, every frame)
+      if (this.inFlight && this.field) {
+        const [livePinX, livePinZ] = this.field.pinPos;
+        this.hud.setLiveDistanceToPin(Math.hypot(livePinX - this.ballPos.x, livePinZ - this.ballPos.z));
+      }
     }
 
     // The putting grid keeps clear of the ball where it is drawn, and a rolling putt draws its thread to it
