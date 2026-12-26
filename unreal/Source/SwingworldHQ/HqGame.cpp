@@ -1,6 +1,7 @@
 #include "HqGame.h"
 
 #include "Engine/Canvas.h"
+#include "CanvasItem.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/Texture2D.h"
@@ -618,6 +619,202 @@ void AHqHud::DrawBallTrail(float U)
 	}
 }
 
+
+void AHqHud::FillTriangle(float X0, float Y0, float X1, float Y1, float X2, float Y2, const FLinearColor& Col)
+{
+	if (!Canvas) return;
+	FCanvasTriangleItem Tri(FVector2D(X0, Y0), FVector2D(X1, Y1), FVector2D(X2, Y2), GWhiteTexture);
+	Tri.SetColor(Col);
+	Tri.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Tri);
+}
+
+void AHqHud::FillDisc(float Cx, float Cy, float R, const FLinearColor& Col, int32 Segs)
+{
+	for (int32 I = 0; I < Segs; I++)
+	{
+		const float A0 = UE_TWO_PI * (float)I / (float)Segs;
+		const float A1 = UE_TWO_PI * (float)(I + 1) / (float)Segs;
+		FillTriangle(Cx, Cy, Cx + FMath::Cos(A0) * R, Cy + FMath::Sin(A0) * R, Cx + FMath::Cos(A1) * R, Cy + FMath::Sin(A1) * R, Col);
+	}
+}
+
+void AHqHud::DrawWorldMarkers(float W, float H, float U)
+{
+	if (!World || !Canvas) return;
+	// CSS pixels of the web UI are points; the canvas is in backing pixels.
+	const float S = U;
+
+	// ---- click-to-aim landing point (premium golf: warm-white dot, thin champagne ring, soft ripple) ----
+	if (World->bAimMark)
+	{
+		constexpr float PopS = 0.12f, HoldS = 0.75f, FadeS = 0.45f;
+		const float Age = (float)(World->AimMarkAge + (FPlatformTime::Seconds() - World->AimMarkRecvAt));
+		if (Age >= 0.f && Age < PopS + HoldS + FadeS)
+		{
+			float Alpha = 1.f, Scale = 1.f;
+			if (Age < PopS)
+			{
+				const float K = Age / PopS;
+				const float E = 1.f - FMath::Pow(1.f - K, 3.f);
+				Alpha = E;
+				Scale = 0.8f + 0.2f * E;
+			}
+			if (Age > PopS + HoldS)
+			{
+				const float K = (Age - PopS - HoldS) / FadeS;
+				Alpha = 1.f - K * K * (3.f - 2.f * K);
+				Scale = 1.f + 0.05f * K;
+			}
+			const float Rk = FMath::Min(1.f, Age / 1.1f);
+			const float Re = 1.f - FMath::Pow(1.f - Rk, 3.f);
+			const float Ripple = 1.f + 1.25f * Re;
+			const float RippleAlpha = Rk >= 1.f ? 0.f : 0.6f * (1.f - Re);
+
+			const FVector P = Project(World->AimMarkAt, false);
+			if (P.Z > 0.f && P.X > -80.f * S && P.X < W + 80.f * S && P.Y > -80.f * S && P.Y < H + 80.f * S)
+			{
+				const float Cx = P.X, Cy = P.Y;
+				const float RingR = 11.f * S * Scale;
+				if (RippleAlpha > 0.01f)
+				{
+					DrawCircleOutline(Cx, Cy, 11.f * S * Ripple, 40, FLinearColor(0.973f, 0.965f, 0.941f, 0.9f * RippleAlpha * Alpha), 1.f * S);
+				}
+				// thin dark keyline outside and inside the champagne ring, then the ring itself
+				DrawCircleOutline(Cx, Cy, RingR + 0.9f * S, 40, FLinearColor(0.04f, 0.055f, 0.047f, 0.42f * Alpha), 0.75f * S);
+				DrawCircleOutline(Cx, Cy, RingR, 40, FLinearColor(0.902f, 0.827f, 0.639f, 0.95f * Alpha), 1.4f * S);
+				FillDisc(Cx, Cy, 3.4f * S, FLinearColor(0.04f, 0.055f, 0.047f, 0.6f * Alpha));
+				FillDisc(Cx, Cy, 2.75f * S, FLinearColor(0.980f, 0.973f, 0.949f, Alpha));
+
+				// frosted-glass distance badge above (below when near the top edge)
+				const bool bBelow = Cy < 120.f * S;
+				const float PillAlpha = FMath::Min(1.f, Alpha * 1.15f);
+				const float DistH = 13.5f * S, ElevH = 11.f * S;
+				UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
+				float Dw = 0.f, Dh = 1.f, Ew = 0.f, Eh = 1.f;
+				GetTextSize(World->AimMarkDist, Dw, Dh, Font, 1.f);
+				const float DistW = Dh > 0.f ? Dw * DistH / Dh : 40.f * S;
+				const bool bElev = !World->AimMarkElev.IsEmpty() && World->AimMarkElevDir != 0;
+				FString ElevNum = World->AimMarkElev;
+				// the HTML label starts with an arrow glyph; draw the arrow ourselves
+				ElevNum.ReplaceInline(TEXT("\u25b2 "), TEXT(""));
+				ElevNum.ReplaceInline(TEXT("\u25bc "), TEXT(""));
+				float ElevW = 0.f;
+				if (bElev)
+				{
+					GetTextSize(ElevNum, Ew, Eh, Font, 1.f);
+					ElevW = (Eh > 0.f ? Ew * ElevH / Eh : 20.f * S) + 9.f * S;
+				}
+				const float PillW = FMath::Max(DistW, ElevW) + 20.f * S;
+				const float PillH = (3.f + 16.2f + (bElev ? 13.2f : 0.f) + 3.f) * S;
+				const float PillTop = bBelow ? Cy + 21.f * S : Cy - 21.f * S - PillH;
+				const float PillLeft = Cx - PillW * 0.5f;
+				// stem from the ring to the badge
+				if (bBelow) DrawRect(FLinearColor(0.973f, 0.965f, 0.941f, 0.75f * PillAlpha), Cx - 0.5f * S, Cy + 12.f * S, 1.f * S, 9.f * S);
+				else DrawRect(FLinearColor(0.973f, 0.965f, 0.941f, 0.75f * PillAlpha), Cx - 0.5f * S, Cy - 21.f * S, 1.f * S, 9.f * S);
+				DrawRect(FLinearColor(0.055f, 0.078f, 0.071f, 0.80f * PillAlpha), PillLeft, PillTop, PillW, PillH);
+				const FLinearColor PillBorder(0.941f, 0.910f, 0.824f, 0.35f * PillAlpha);
+				const float B = FMath::Max(1.f, 1.f * S);
+				DrawLine(PillLeft, PillTop, PillLeft + PillW, PillTop, PillBorder, B);
+				DrawLine(PillLeft + PillW, PillTop, PillLeft + PillW, PillTop + PillH, PillBorder, B);
+				DrawLine(PillLeft + PillW, PillTop + PillH, PillLeft, PillTop + PillH, PillBorder, B);
+				DrawLine(PillLeft, PillTop + PillH, PillLeft, PillTop, PillBorder, B);
+				Letter(World->AimMarkDist, Cx, PillTop + 3.f * S, DistH, FLinearColor(0.980f, 0.973f, 0.949f, PillAlpha), true);
+				if (bElev)
+				{
+					const FLinearColor Ec = World->AimMarkElevDir > 0 ? FLinearColor(0.925f, 0.863f, 0.706f, 0.95f * PillAlpha) : FLinearColor(0.839f, 0.871f, 0.839f, 0.92f * PillAlpha);
+					const float Ey = PillTop + (3.f + 16.2f) * S;
+					const float TextW = ElevW - 9.f * S;
+					const float Left = Cx - ElevW * 0.5f;
+					const float Ax = Left + 3.5f * S, Ay = Ey + ElevH * 0.55f, Ar = 3.6f * S;
+					if (World->AimMarkElevDir > 0) FillTriangle(Ax - Ar, Ay + Ar * 0.7f, Ax + Ar, Ay + Ar * 0.7f, Ax, Ay - Ar * 0.8f, Ec);
+					else FillTriangle(Ax - Ar, Ay - Ar * 0.7f, Ax + Ar, Ay - Ar * 0.7f, Ax, Ay + Ar * 0.8f, Ec);
+					Letter(ElevNum, Left + 9.f * S, Ey, ElevH, Ec, false);
+					(void)TextW;
+				}
+			}
+		}
+	}
+
+	// ---- pin distance card over the flagstick ----
+	if (World->bPinMark)
+	{
+		const FVector Top = Project(World->PinMarkAt, false);
+		if (Top.Z > 0.f)
+		{
+			const float Px = Top.X;
+			float Py = Top.Y;
+			if (Px >= -60.f * S && Px <= W + 60.f * S)
+			{
+				bool bPointerUp = false;
+				const float MinTopY = FMath::Max(132.f * S, H * 0.16f);
+				bool bShow = true;
+				if (Py < MinTopY)
+				{
+					const FVector Base = Project(World->PinMarkBase, false);
+					if (Base.Z > 0.f && Base.Y < MinTopY)
+					{
+						bPointerUp = true;
+						Py = FMath::Max(66.f * S, Base.Y + 6.f * S);
+					}
+					else
+					{
+						Py = MinTopY;
+					}
+				}
+				(void)bShow;
+				const bool bElev = !World->PinMarkElev.IsEmpty();
+				UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
+				float Dw = 0.f, Dh = 1.f, Ew = 0.f, Eh = 1.f;
+				GetTextSize(World->PinMarkDist, Dw, Dh, Font, 1.f);
+				const float DistH = 21.f * S, ElevH = 12.5f * S;
+				const float DistW = Dh > 0.f ? Dw * DistH / Dh : 50.f * S;
+				float ElevW = 0.f;
+				if (bElev)
+				{
+					GetTextSize(World->PinMarkElev, Ew, Eh, Font, 1.f);
+					ElevW = (Eh > 0.f ? Ew * ElevH / Eh : 24.f * S) + (World->PinMarkElevDir != 0 ? 12.f * S : 0.f);
+				}
+				const float CardW = FMath::Max(74.f * S, FMath::Max(DistW, ElevW) + 22.f * S);
+				const float CardH = (6.f + 22.7f + (bElev ? 15.4f : 0.f) + 5.f) * S;
+				const float PtrH = 10.f * S, PtrW = 7.f * S;
+				// anchor (Px, Py): tip of the pointer. Pointer up: card hangs below the tip.
+				const float CardTop = bPointerUp ? Py + PtrH : Py - PtrH - CardH;
+				const float CardLeft = Px - CardW * 0.5f;
+				const FLinearColor Accent(1.f, 0.420f, 0.169f, 1.f);
+				DrawRect(FLinearColor(0.043f, 0.078f, 0.141f, 0.93f), CardLeft, CardTop, CardW, CardH);
+				const float B = 2.f * S;
+				DrawLine(CardLeft, CardTop, CardLeft + CardW, CardTop, Accent, B);
+				DrawLine(CardLeft + CardW, CardTop, CardLeft + CardW, CardTop + CardH, Accent, B);
+				DrawLine(CardLeft + CardW, CardTop + CardH, CardLeft, CardTop + CardH, Accent, B);
+				DrawLine(CardLeft, CardTop + CardH, CardLeft, CardTop, Accent, B);
+				Letter(World->PinMarkDist, Px, CardTop + 6.f * S, DistH, FLinearColor::White, true);
+				if (bElev)
+				{
+					const FLinearColor Ec = World->PinMarkElevDir > 0 ? FLinearColor(1.f, 0.549f, 0.298f, 1.f)
+						: World->PinMarkElevDir < 0 ? FLinearColor(0.290f, 0.871f, 0.502f, 1.f) : FLinearColor(0.580f, 0.639f, 0.722f, 1.f);
+					const float Ey = CardTop + (6.f + 23.7f) * S;
+					const float Left = Px - ElevW * 0.5f;
+					if (World->PinMarkElevDir != 0)
+					{
+						const float Ax = Left + 4.f * S, Ay = Ey + ElevH * 0.55f, Ar = 4.f * S;
+						if (World->PinMarkElevDir > 0) FillTriangle(Ax - Ar, Ay + Ar * 0.7f, Ax + Ar, Ay + Ar * 0.7f, Ax, Ay - Ar * 0.8f, Ec);
+						else FillTriangle(Ax - Ar, Ay - Ar * 0.7f, Ax + Ar, Ay - Ar * 0.7f, Ax, Ay + Ar * 0.8f, Ec);
+						Letter(World->PinMarkElev, Left + 12.f * S, Ey, ElevH, Ec, false);
+					}
+					else
+					{
+						Letter(World->PinMarkElev, Px, Ey, ElevH, Ec, true);
+					}
+				}
+				const FLinearColor White(1.f, 1.f, 1.f, 1.f);
+				if (bPointerUp) FillTriangle(Px - PtrW, Py + PtrH, Px + PtrW, Py + PtrH, Px, Py, White);
+				else FillTriangle(Px - PtrW, Py - PtrH, Px + PtrW, Py - PtrH, Px, Py, White);
+			}
+		}
+	}
+}
+
 void AHqHud::DrawHUD()
 {
 	Super::DrawHUD();
@@ -646,8 +843,14 @@ void AHqHud::DrawHUD()
 	// (the embedded web UI draws the anti-aliased Retina tracer itself; keep the canvas line for -HqNoWeb)
 	if (!World->IsWebUiActive()) DrawBallTrail(U);
 
-	// When the embedded Swingworld web UI is active, the real HTML/CSS HUD handles all 2D panels.
-	if (World->IsWebUiActive()) return;
+	// World-locked markers are drawn here, on the frame Unreal renders, even with the web UI active:
+	// the embedded browser composites its HTML overlay asynchronously, so HTML copies slid over the
+	// 3D flagstick and turf while the camera turned.
+	if (World->IsWebUiActive())
+	{
+		DrawWorldMarkers(W, H, U);
+		return;
+	}
 
 	const FVector Pin = Project(World->PinTop, false);
 	if (Pin.Z > 0.f && World->ToPin > 12.f)

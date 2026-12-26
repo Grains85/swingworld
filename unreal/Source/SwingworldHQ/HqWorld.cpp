@@ -338,6 +338,8 @@ void AHqWorld::Hear(const FString& Text)
 	else if (Type == TEXT("clear"))
 	{
 		ClearHole();
+		bPinMark = false;
+		bAimMark = false;
 	}
 	else if (Type == TEXT("hole"))
 	{
@@ -407,6 +409,50 @@ void AHqWorld::Hear(const FString& Text)
 		else
 		{
 			Telemetry.bValid = false;
+		}
+
+		// world-locked markers (pin card, click-to-aim landing point), drawn by the HUD
+		bPinMark = false;
+		bAimMark = false;
+		const TSharedPtr<FJsonObject>* MarksObj = nullptr;
+		if (O->TryGetObjectField(TEXT("markers"), MarksObj) && MarksObj && MarksObj->IsValid())
+		{
+			auto ReadMark = [](const TSharedPtr<FJsonObject>& M, FVector& At) -> bool
+			{
+				double X = 0.0, Y = 0.0, Z = 0.0;
+				if (!M->TryGetNumberField(TEXT("x"), X) || !M->TryGetNumberField(TEXT("y"), Y) || !M->TryGetNumberField(TEXT("z"), Z)) return false;
+				At = Hq::ToUnreal(X, Y, Z);
+				return true;
+			};
+			const TSharedPtr<FJsonObject>* PinObj = nullptr;
+			if ((*MarksObj)->TryGetObjectField(TEXT("pin"), PinObj) && PinObj && PinObj->IsValid() && ReadMark(*PinObj, PinMarkAt))
+			{
+				double BaseY = 0.0;
+				(*PinObj)->TryGetNumberField(TEXT("baseY"), BaseY);
+				double GX = 0.0, GZ = 0.0;
+				(*PinObj)->TryGetNumberField(TEXT("x"), GX);
+				(*PinObj)->TryGetNumberField(TEXT("z"), GZ);
+				PinMarkBase = Hq::ToUnreal(GX, BaseY, GZ);
+				(*PinObj)->TryGetStringField(TEXT("distText"), PinMarkDist);
+				(*PinObj)->TryGetStringField(TEXT("elevText"), PinMarkElev);
+				double Dir = 0.0;
+				(*PinObj)->TryGetNumberField(TEXT("elevDir"), Dir);
+				PinMarkElevDir = (int32)Dir;
+				bPinMark = true;
+			}
+			const TSharedPtr<FJsonObject>* AimObj = nullptr;
+			if ((*MarksObj)->TryGetObjectField(TEXT("aim"), AimObj) && AimObj && AimObj->IsValid() && ReadMark(*AimObj, AimMarkAt))
+			{
+				(*AimObj)->TryGetStringField(TEXT("distText"), AimMarkDist);
+				(*AimObj)->TryGetStringField(TEXT("elevText"), AimMarkElev);
+				double Dir = 0.0, Age = 0.0;
+				(*AimObj)->TryGetNumberField(TEXT("elevDir"), Dir);
+				(*AimObj)->TryGetNumberField(TEXT("age"), Age);
+				AimMarkElevDir = (int32)Dir;
+				AimMarkAge = Age;
+				AimMarkRecvAt = FPlatformTime::Seconds();
+				bAimMark = true;
+			}
 		}
 
 		const TSharedPtr<FJsonObject>* CardObj = nullptr;

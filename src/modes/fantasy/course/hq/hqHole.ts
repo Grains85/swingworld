@@ -568,6 +568,11 @@ export type HqFrame = {
     totalStrokes: number;
     toPar: number;
   };
+  /** World-locked markers Unreal HQ draws on its own rendered frame (game axes, metres). */
+  markers?: {
+    pin?: { x: number; y: number; z: number; baseY: number; distText: string; elevText: string; elevDir: number };
+    aim?: { x: number; y: number; z: number; age: number; distText: string; elevText: string; elevDir: number };
+  };
 };
 
 /** What a game must offer to be drawn by HQ. */

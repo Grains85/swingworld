@@ -96,6 +96,24 @@ public:
 	FHqTelemetry Telemetry;
 	FHqScorecard Scorecard;
 
+	/**
+	 * World-locked markers drawn by the HUD on the frame Unreal renders (HqGame.cpp): the pin
+	 * distance card and the click-to-aim landing point. The HTML copies in the embedded browser are
+	 * composited asynchronously and slid over the 3D picture while the camera turned.
+	 */
+	bool bPinMark = false;
+	FVector PinMarkAt = FVector::ZeroVector;
+	FVector PinMarkBase = FVector::ZeroVector;
+	FString PinMarkDist, PinMarkElev;
+	int32 PinMarkElevDir = 0;
+	bool bAimMark = false;
+	FVector AimMarkAt = FVector::ZeroVector;
+	FString AimMarkDist, AimMarkElev;
+	int32 AimMarkElevDir = 0;
+	/** Game-clock age (s) of the landing point when its message arrived, and our clock then. */
+	double AimMarkAge = 0.0;
+	double AimMarkRecvAt = 0.0;
+
 	UPROPERTY() TObjectPtr<UTexture2D> MinimapTex;
 
 	/** Maps a game-space (X, Z) metre coordinate to [0..1, 0..1] UV on MinimapTex (V=0 top/pin, V=1 bottom/tee). */

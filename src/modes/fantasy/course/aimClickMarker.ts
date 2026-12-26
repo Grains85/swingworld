@@ -89,6 +89,11 @@ export class AimClickMarker {
   private elevEl: HTMLDivElement | null = null;
   private startedAt = -1;
   private world: { x: number; y: number; z: number } | null = null;
+  private distText = "";
+  private elevText = "";
+  private elevDir: -1 | 0 | 1 = 0;
+  /** Swingworld HQ draws the landing point itself (on the exact Unreal frame): keep the HTML copy hidden. */
+  private domHidden = false;
 
   get active(): boolean {
     return this.world !== null;
@@ -136,15 +141,41 @@ export class AimClickMarker {
     if (!this.root) return;
     this.world = { ...world };
     this.startedAt = nowMs;
-    if (this.distEl) this.distEl.textContent = formatAimClickDistance(distM, commaDecimal);
-    if (this.elevEl) {
+    this.distText = formatAimClickDistance(distM, commaDecimal);
+    if (this.distEl) this.distEl.textContent = this.distText;
+    {
       const e = formatAimClickElevation(elevM, commaDecimal);
-      this.elevEl.textContent = e.text;
-      this.elevEl.style.display = e.dir === 0 ? "none" : "";
-      this.elevEl.classList.toggle("up", e.dir > 0);
-      this.elevEl.classList.toggle("down", e.dir < 0);
+      this.elevText = e.text;
+      this.elevDir = e.dir;
+      if (this.elevEl) this.elevEl.textContent = e.text;
+      if (this.elevEl) this.elevEl.style.display = e.dir === 0 ? "none" : "";
+      if (this.elevEl) this.elevEl.classList.toggle("up", e.dir > 0);
+      if (this.elevEl) this.elevEl.classList.toggle("down", e.dir < 0);
     }
     this.root.style.display = "block";
+  }
+
+  /** Hide (true) or show (false) the HTML landing point without ending its life. */
+  setDomHidden(hidden: boolean): void {
+    this.domHidden = hidden;
+    if (hidden && this.root && this.root.style.display !== "none") this.root.style.display = "none";
+    if (!hidden && this.root && this.world && this.root.style.display === "none") this.root.style.display = "block";
+  }
+
+  /**
+   * The landing point as Swingworld HQ draws it natively: its 3D spot, its age (s) and its labels,
+   * or null when nothing is showing. Ends it once it has faded, like update() does.
+   */
+  hqState(nowMs = performance.now()): {
+    x: number; y: number; z: number; age: number; distText: string; elevText: string; elevDir: -1 | 0 | 1;
+  } | null {
+    if (!this.world) return null;
+    const age = (nowMs - this.startedAt) / 1000;
+    if (!aimClickPhase(age)) {
+      this.clear();
+      return null;
+    }
+    return { x: this.world.x, y: this.world.y, z: this.world.z, age, distText: this.distText, elevText: this.elevText, elevDir: this.elevDir };
   }
 
   clear(): void {
@@ -174,6 +205,11 @@ export class AimClickMarker {
       this.root.style.visibility = "hidden";
       return;
     }
+    if (this.domHidden) {
+      if (this.root.style.display !== "none") this.root.style.display = "none";
+      return;
+    }
+    if (this.root.style.display !== "block") this.root.style.display = "block";
     this.root.style.visibility = "visible";
     this.root.style.transform = "translate(" + p.x.toFixed(1) + "px," + p.y.toFixed(1) + "px)";
     this.root.classList.toggle("below", p.y < 120);

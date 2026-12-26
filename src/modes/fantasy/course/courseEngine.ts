@@ -2167,7 +2167,15 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   /** Keep the confirmation reticle on its 3D spot while the camera turns onto the new aim. */
+  /** Swingworld HQ draws the 3D course: its own HUD draws the world-locked markers on the rendered frame. */
+  private hqDrawsMarkers(): boolean {
+    return typeof document !== "undefined" && document.documentElement.classList.contains("hq-overlay-active");
+  }
+
   private updateAimClickMarker(): void {
+    // In HQ the HTML copy would be composited a few frames away from the Unreal picture and slide
+    // over the turf while the camera turns; Unreal draws it instead (see hqFrame markers).
+    this.aimClick.setDomHidden(this.hqDrawsMarkers());
     if (!this.aimClick.active) return;
     if (this.flyover || this.session.roundFinished) {
       this.aimClick.clear();
@@ -2367,7 +2375,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   /** Projects the pin yardage & elevation card onto the HTML HUD while Unreal HQ draws 3D. */
   private updatePinBeaconOverlay(): void {
-    const hqActive = typeof document !== "undefined" && document.documentElement.classList.contains("hq-overlay-active");
+    // The pin card is drawn by Unreal HQ itself, projected on the exact frame it renders, so it
+    // stays glued to the flagstick while the camera turns (the HTML overlay in the embedded
+    // browser is composited asynchronously and slid against the 3D picture).
+    const hqActive = false; // (HTML pin card retired in HQ: Unreal draws it, see hqMarkers)
     if (!hqActive || !this.field || this.flyover || this.session.roundFinished) {
       this.hud.setPinBeacon(null);
       return;
@@ -3689,7 +3700,38 @@ export class FantasyCourseMode implements GameMode, HqSource {
         totalStrokes,
         toPar,
       },
+      markers: this.hqMarkers(),
     };
+  }
+
+  /**
+   * World-locked markers for Unreal HQ to draw on its own rendered frame: the pin distance card
+   * over the flagstick and the click-to-aim landing point. Only their 3D spots and labels travel,
+   * so they stay fixed on the course however late the message or the web overlay arrives.
+   */
+  private hqMarkers(): NonNullable<HqFrame["markers"]> {
+    const out: NonNullable<HqFrame["markers"]> = {};
+    if (!this.field) return out;
+    const idle = !this.flyover && !this.session.roundFinished;
+    const [pinX, pinZ] = this.field.pinPos;
+    const pinY = this.field.sampleHeight(pinX, pinZ);
+    const dist = Math.hypot(pinX - this.ballPos.x, pinZ - this.ballPos.z);
+    if (idle && dist >= 0.8) {
+      const elevDelta = this.inFlight
+        ? pinY - (this.ballPos.y - 0.14)
+        : pinY - this.field.sampleHeight(this.ballPos.x, this.ballPos.z);
+      const fmt = formatPinBeacon(dist, elevDelta, getLocale() !== "en");
+      // Unreal flagstick is 2.38 m tall; the pointer tip sits right above the finial (2.65 m).
+      out.pin = { x: pinX, y: pinY + 2.65, z: pinZ, baseY: pinY, distText: fmt.distText, elevText: fmt.elevText, elevDir: fmt.elevDir };
+    }
+    const aim = idle ? this.aimClick.hqState() : null;
+    if (aim) {
+      out.aim = {
+        x: aim.x, y: aim.y, z: aim.z, age: Math.round(aim.age * 1000) / 1000,
+        distText: aim.distText, elevText: aim.elevText, elevDir: aim.elevDir,
+      };
+    }
+    return out;
   }
 
   render(renderer: THREE.WebGLRenderer): void {

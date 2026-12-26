@@ -40,6 +40,10 @@ private:
 	void DrawPuttGrid(float W, float H, float U);
 	void DrawBallTrail(float U);
 	void DrawScorecard(float W, float H, float U);
+	/** Pin distance card + click-to-aim landing point, projected from the camera of this very frame. */
+	void DrawWorldMarkers(float W, float H, float U);
+	void FillTriangle(float X0, float Y0, float X1, float Y1, float X2, float Y2, const FLinearColor& Col);
+	void FillDisc(float Cx, float Cy, float R, const FLinearColor& Col, int32 Segs = 28);
 
 	UPROPERTY() TObjectPtr<AHqWorld> World;
 };
