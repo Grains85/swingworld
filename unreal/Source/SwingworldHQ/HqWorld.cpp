@@ -1287,17 +1287,41 @@ void AHqWorld::BuildMarkers()
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
 	PinTop = Pin + FVector(0, 0, 255);
 
-	// sleek championship tee markers framing the front of the tee box (realistic ~11cm gold sphere on bronze collar)
+	// Handcrafted rustic Nordic timber & granite tee markers (weathered timber block + colored tournament cap)
 	const float C = FMath::Cos(Hole.TeeHeading);
 	const float S = FMath::Sin(Hole.TeeHeading);
-	for (const float Side : { -2.05f, 2.05f })
+	auto PlaceRusticTeeBlock = [&](float X, float Y, float Z, float HeadingRad, const TCHAR* BandMat)
+	{
+		const float YawDeg = -FMath::RadiansToDegrees(HeadingRad);
+		const FRotator Rot(0.f, YawDeg, 0.f);
+		// Solid dark granite plinth resting flush in the tee turf
+		if (UStaticMeshComponent* Base = AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(X, Y + 0.022, Z), FVector(0.145, 0.255, 0.055)))
+		{
+			Base->SetWorldRotation(Rot);
+			HoleParts.Add(Base);
+		}
+		// Weathered Nordic oak timber block
+		if (UStaticMeshComponent* Timber = AddShape(TEXT("Cube"), TEXT("M_Timber"), Hq::ToUnreal(X, Y + 0.075, Z), FVector(0.120, 0.225, 0.075)))
+		{
+			Timber->SetWorldRotation(Rot);
+			HoleParts.Add(Timber);
+		}
+		// Crisp painted tournament color cap + brass center stud
+		if (UStaticMeshComponent* Band = AddShape(TEXT("Cube"), BandMat, Hq::ToUnreal(X, Y + 0.118, Z), FVector(0.102, 0.195, 0.022)))
+		{
+			Band->SetWorldRotation(Rot);
+			HoleParts.Add(Band);
+		}
+		if (UStaticMeshComponent* Stud = AddShape(TEXT("Cylinder"), TEXT("M_TeeMarker"), Hq::ToUnreal(X, Y + 0.132, Z), FVector(0.036, 0.036, 0.012)))
+		{
+			HoleParts.Add(Stud);
+		}
+	};
+	for (const float Side : { -2.10f, 2.10f })
 	{
 		const float X = Hole.Tee.X + C * Side + S * 3.55f;
 		const float Z = Hole.Tee.Z + S * Side - C * 3.55f;
-		const float Y = Hole.HeightAt(X, Z);
-		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Bronze"), Hq::ToUnreal(X, Y + 0.012, Z), FVector(0.095, 0.095, 0.024)));
-		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Bronze"), Hq::ToUnreal(X, Y + 0.040, Z), FVector(0.022, 0.022, 0.045)));
-		HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Hq::ToUnreal(X, Y + 0.088, Z), FVector(0.112, 0.112, 0.108)));
+		PlaceRusticTeeBlock(X, Hole.HeightAt(X, Z), Z, Hole.TeeHeading, TEXT("M_White"));
 	}
 
 	// Forward & active player tee markers (Yellow, Blue, Red, Orange junior tee on fairway)
@@ -1319,9 +1343,7 @@ void AHqWorld::BuildMarkers()
 			const float Z = Cz + TS * Side;
 			const float Y = Hole.HeightAt(X, Z);
 			if (Y <= Hole.WaterLevel || FMath::Abs(Y - BaseY) > 0.9f) continue;
-			HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Bronze"), Hq::ToUnreal(X, Y + 0.012, Z), FVector(0.095, 0.095, 0.024)));
-			HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Bronze"), Hq::ToUnreal(X, Y + 0.040, Z), FVector(0.022, 0.022, 0.045)));
-			HoleParts.Add(AddShape(TEXT("Sphere"), CapMat, Hq::ToUnreal(X, Y + 0.088, Z), FVector(0.118, 0.118, 0.114)));
+			PlaceRusticTeeBlock(X, Y, Z, Tee.Heading, CapMat);
 		}
 	}
 
@@ -1515,6 +1537,42 @@ void AHqWorld::BuildMarkers()
 				AddCraggyRock(Hq::ToUnreal(Ox, Hole.HeightAt(Ox, Oz) - 0.08, Oz), Rx * 0.48f, Ry * 0.50f, Rz * 0.46f, Attempt + 307 + Cp * 19);
 			}
 			SlopeRocks++;
+		}
+	}
+	// 4) Authentic Nordic mossy dry-stone wall (stengärdesgård) bordering the tee rough flank
+	if (Hole.SurfaceRes > 0)
+	{
+		// Place opposite the cart path side so wall & path frame the tee corridor harmoniously
+		const float WallSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+		const float BaseLat = WallSide * 13.5f;
+		for (int32 WIdx = 0; WIdx < 42; WIdx++)
+		{
+			const float Fwd = 7.5f + WIdx * 0.92f;
+			const float Weave = FMath::Sin(Fwd * 0.14f + Hole.Number) * 1.1f;
+			const float Lat = BaseLat + Weave;
+			const float X = Hole.Tee.X + C * Lat + S * Fwd;
+			const float Z = Hole.Tee.Z + S * Lat - C * Fwd;
+			const float U = (X - Hole.MinX) / Hole.Width;
+			const float V = (Z - Hole.MinZ) / Hole.Depth;
+			if (U <= 0.02f || V <= 0.02f || U >= 0.98f || V >= 0.98f) continue;
+			const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
+			const float Fairway = (Hole.SurfaceA[I] - 128) / 10.f;
+			const float Bunker = Hole.SurfaceA[I + 2] / 100.f;
+			const float WaterB = Hole.SurfaceB[I + 1] / 100.f;
+			if (Fairway < 2.2f || Bunker < 1.18f || WaterB < 1.15f) continue;
+			const float Y = Hole.HeightAt(X, Z);
+			if (Y < Hole.WaterLevel + 0.45f) continue;
+			// Two courses of stacked irregular granite fieldstones
+			const float Rx1 = RockDice.FRandRange(44.f, 62.f);
+			const float Ry1 = RockDice.FRandRange(38.f, 52.f);
+			const float Rz1 = RockDice.FRandRange(30.f, 44.f);
+			AddCraggyRock(Hq::ToUnreal(X, Y + 0.14, Z), Rx1, Ry1, Rz1, WIdx * 13 + Hole.Number * 7);
+			if (WIdx % 5 != 0)
+			{
+				const float Ox = X + S * RockDice.FRandRange(-0.18f, 0.18f) + C * RockDice.FRandRange(-0.12f, 0.12f);
+				const float Oz = Z - C * RockDice.FRandRange(-0.18f, 0.18f) + S * RockDice.FRandRange(-0.12f, 0.12f);
+				AddCraggyRock(Hq::ToUnreal(Ox, Y + 0.56, Oz), Rx1 * 0.78f, Ry1 * 0.74f, Rz1 * 0.74f, WIdx * 29 + 503);
+			}
 		}
 	}
 	if (RVerts.Num() > 0)
@@ -2106,7 +2164,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		                  + FMath::Cos(X * 0.47f - Z * 0.39f) * 1.25f
 		                  + FMath::Sin(X * 1.07f + Z * 0.83f) * 0.5f;
 		const float EdgeFairway = Fairway + Noise * 0.32f;
-		if (EdgeFairway < 1.55f || Tee < 1.15f || Hole.SurfaceA[I + 1] < 100 + Hole.FringeNorm * 130 || Hole.SurfaceA[I + 2] < 114 || Hole.SurfaceB[I + 1] < 105) continue;
+		if (EdgeFairway < 1.55f || Tee < 1.15f || Hole.SurfaceA[I + 1] < 100 + Hole.FringeNorm * 130 || Hole.SurfaceA[I + 2] < 114 || Hole.SurfaceB[I + 1] < 105 || Hole.SurfaceB[I + 2] > 85) continue;
 		const float Y = Hole.HeightAt(X, Z);
 		if (Y < Hole.WaterLevel + 0.12f) continue;
 		// natural clumping in deeper rough/fescue so drifts & bare ground show organically
@@ -2131,6 +2189,34 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			Tint = Hole.bAutumn ? FVector3f(0.24f, 0.095f, 0.085f) : FVector3f(0.26f, 0.22f, 0.055f);
 		}
 		Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
+	}
+	// Lush dense green fescue border ribbon right along the front & sides of the tee deck (Whispering Pines signature!)
+	{
+		const float TC = FMath::Cos(Hole.TeeHeading);
+		const float TS = FMath::Sin(Hole.TeeHeading);
+		for (int32 K = 0; K < 2400; K++)
+		{
+			const float Fwd = Dice.FRandRange(4.4f, 9.2f);
+			const float Lat = Dice.FRandRange(-9.5f, 9.5f);
+			const float X = Hole.Tee.X + TC * Lat + TS * Fwd;
+			const float Z = Hole.Tee.Z + TS * Lat - TC * Fwd;
+			const float U = (X - Hole.MinX) / Hole.Width;
+			const float V = (Z - Hole.MinZ) / Hole.Depth;
+			if (U <= 0.f || V <= 0.f || U >= 1.f || V >= 1.f) continue;
+			const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
+			const float Tee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
+			if (Tee < 0.28f || Tee > 3.9f || Hole.SurfaceB[I + 1] < 105 || Hole.SurfaceB[I + 2] > 85) continue;
+			const float Y = Hole.HeightAt(X, Z);
+			if (Y < Hole.WaterLevel + 0.15f) continue;
+			const float EdgeFade = 1.f - FMath::SmoothStep(2.2f, 3.9f, Tee);
+			const float Tall = FMath::Lerp(0.16f, 0.34f, EdgeFade) * Dice.FRandRange(0.75f, 1.25f);
+			const float Wide = Dice.FRandRange(0.78f, 1.18f);
+			Where.Add(FTransform(FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRand() * 360.f, Dice.FRandRange(-6.f, 6.f)), Hq::ToUnreal(X, Y - 0.02, Z), FVector(Wide, Wide, Tall)));
+			const FVector3f LushGreen = Hole.bAutumn ? FVector3f(0.056f, 0.128f, 0.022f) : FVector3f(0.036f, 0.140f, 0.018f);
+			const FVector3f GoldTip   = FVector3f(0.205f, 0.150f, 0.042f);
+			const FVector3f Tint = FMath::Lerp(LushGreen, GoldTip, FMath::SmoothStep(1.4f, 3.8f, Tee) * 0.55f) * Dice.FRandRange(0.82f, 1.16f);
+			Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
+		}
 	}
 	const TArray<int32> Ids = Grass->AddInstances(Where, true, true, false);
 	for (int32 I = 0; I < Ids.Num(); I++) Grass->SetCustomData(Ids[I], MakeArrayView(Tints.GetData() + I * 4, 4), false);

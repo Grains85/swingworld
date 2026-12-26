@@ -35,19 +35,19 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -575.5
     ],
     "greenRadius": 10.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
         0
       ],
       [
-        0.5,
-        -291.7
+        32,
+        -259
       ],
       [
-        17.3,
-        -494
+        -18,
+        -437.4
       ],
       [
         0,
@@ -69,7 +69,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rot": -0.93
       },
       {
-        "x": 1.1,
+        "x": -8.2,
         "z": -471.4,
         "rx": 9.2,
         "rz": 6,
@@ -83,14 +83,14 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rot": -1.46
       },
       {
-        "x": -12.5,
+        "x": 10.6,
         "z": -272,
         "rx": 10.5,
         "rz": 7.7,
         "rot": 0.73
       },
       {
-        "x": 13.9,
+        "x": 18.7,
         "z": -295.9,
         "rx": 10.5,
         "rz": 7.3,
@@ -104,7 +104,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rot": -1.28
       },
       {
-        "x": 27.2,
+        "x": 19.2,
         "z": -455.6,
         "rx": 10.5,
         "rz": 10.5,
@@ -173,15 +173,19 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -438.9
     ],
     "greenRadius": 10.5,
-    "fairwayWidth": 38,
+    "fairwayWidth": 28,
     "waypoints": [
       [
         0,
         0
       ],
       [
-        -13.1,
-        -340.5
+        -44,
+        -197.5
+      ],
+      [
+        -22,
+        -333.6
       ],
       [
         0,
@@ -194,7 +198,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     "waterLevel": -0.8,
     "bunkers": [
       {
-        "x": -1.2,
+        "x": -28.5,
         "z": -266.1,
         "rx": 10.3,
         "rz": 5,
@@ -206,6 +210,20 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rx": 10.5,
         "rz": 7.7,
         "rot": 1.01
+      },
+      {
+        "x": -51.3,
+        "z": -257.4,
+        "rx": 9.5,
+        "rz": 6.5,
+        "rot": 1
+      },
+      {
+        "x": 12.4,
+        "z": -426.3,
+        "rx": 8.5,
+        "rz": 6,
+        "rot": 0.4
       }
     ],
     "waterHazards": [],
@@ -223,7 +241,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 3.3
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "valley",
+    "foliageLayout": "asymmetric-left"
   },
   {
     "holeNumber": 3,
@@ -242,7 +262,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -368
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
@@ -314,7 +334,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 5.1
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "rolling-hills",
+    "foliageLayout": "clustered-parkland"
   },
   {
     "holeNumber": 4,
@@ -333,7 +355,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -219.2
     ],
     "greenRadius": 11.1,
-    "fairwayWidth": 38,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
@@ -396,7 +418,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 3.9
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "ridge-drop",
+    "foliageLayout": "asymmetric-right"
   },
   {
     "holeNumber": 5,
@@ -415,15 +439,19 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -455.2
     ],
     "greenRadius": 10,
-    "fairwayWidth": 36,
+    "fairwayWidth": 27,
     "waypoints": [
       [
         0,
         0
       ],
       [
-        -37.3,
-        -246.7
+        -56,
+        -204.8
+      ],
+      [
+        -34,
+        -346
       ],
       [
         0,
@@ -448,6 +476,20 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rx": 10.5,
         "rz": 10.5,
         "rot": -0.08
+      },
+      {
+        "x": -60.7,
+        "z": -283.9,
+        "rx": 9.5,
+        "rz": 6.8,
+        "rot": 0.3
+      },
+      {
+        "x": 8.9,
+        "z": -435.5,
+        "rx": 8.5,
+        "rz": 5.8,
+        "rot": 1.1
       }
     ],
     "waterHazards": [],
@@ -471,7 +513,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 5.4
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "valley",
+    "foliageLayout": "asymmetric-right"
   },
   {
     "holeNumber": 6,
@@ -497,8 +541,12 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -15,
-        -321.1
+        48,
+        -209
+      ],
+      [
+        26,
+        -353
       ],
       [
         0,
@@ -518,14 +566,14 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rot": 0.99
       },
       {
-        "x": -7.8,
+        "x": 51.9,
         "z": -281.8,
         "rx": 10.5,
         "rz": 8,
         "rot": 1.14
       },
       {
-        "x": -27.3,
+        "x": 29.7,
         "z": -305.5,
         "rx": 10.5,
         "rz": 8.4,
@@ -559,7 +607,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 10.4
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "rolling-hills",
+    "foliageLayout": "asymmetric-left"
   },
   {
     "holeNumber": 7,
@@ -578,7 +628,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -226.5
     ],
     "greenRadius": 10.1,
-    "fairwayWidth": 28,
+    "fairwayWidth": 25,
     "waypoints": [
       [
         0,
@@ -637,7 +687,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 4.8
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "ridge-drop",
+    "foliageLayout": "clustered-parkland"
   },
   {
     "holeNumber": 8,
@@ -656,15 +708,19 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -436.5
     ],
     "greenRadius": 10.3,
-    "fairwayWidth": 38,
+    "fairwayWidth": 28,
     "waypoints": [
       [
         0,
         0
       ],
       [
-        37.6,
-        -278.1
+        52,
+        -196.4
+      ],
+      [
+        28,
+        -331.7
       ],
       [
         0,
@@ -675,7 +731,29 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     "greenElevation": 2.8,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
-    "bunkers": [],
+    "bunkers": [
+      {
+        "x": 58.4,
+        "z": -255.9,
+        "rx": 9.5,
+        "rz": 6.8,
+        "rot": 0.4
+      },
+      {
+        "x": -10.8,
+        "z": -420.8,
+        "rx": 8.5,
+        "rz": 6.2,
+        "rot": 1
+      },
+      {
+        "x": 15.7,
+        "z": -430.2,
+        "rx": 8,
+        "rz": 5.8,
+        "rot": 0.4
+      }
+    ],
     "waterHazards": [],
     "mounds": [
       {
@@ -691,7 +769,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 3.2
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "valley",
+    "foliageLayout": "asymmetric-left"
   },
   {
     "holeNumber": 9,
@@ -710,7 +790,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -509
     ],
     "greenRadius": 11.3,
-    "fairwayWidth": 27,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
@@ -783,7 +863,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 3.3
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "rolling-hills",
+    "foliageLayout": "asymmetric-right"
   },
   {
     "holeNumber": 10,
@@ -802,15 +884,19 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -394.4
     ],
     "greenRadius": 11.4,
-    "fairwayWidth": 27,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
         0
       ],
       [
-        -7.3,
-        -302.7
+        -46,
+        -177.5
+      ],
+      [
+        -24,
+        -299.7
       ],
       [
         0,
@@ -830,28 +916,28 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rot": 1.05
       },
       {
-        "x": 7.8,
+        "x": -28.9,
         "z": -217.6,
         "rx": 10.5,
         "rz": 9,
         "rot": -1.15
       },
       {
-        "x": -19.1,
+        "x": -52.6,
         "z": -254.1,
         "rx": 10.5,
         "rz": 10.5,
         "rot": -1.47
       },
       {
-        "x": -18.2,
+        "x": -54.9,
         "z": -217.3,
         "rx": 10.5,
         "rz": 9.6,
         "rot": -1.42
       },
       {
-        "x": 7.1,
+        "x": -27.7,
         "z": -243.4,
         "rx": 10.5,
         "rz": 10.1,
@@ -882,7 +968,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 3.4
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "ridge-drop",
+    "foliageLayout": "asymmetric-left"
   },
   {
     "holeNumber": 11,
@@ -901,7 +989,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -191.1
     ],
     "greenRadius": 10.5,
-    "fairwayWidth": 32,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
@@ -934,6 +1022,13 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rx": 9,
         "rz": 5.6,
         "rot": 1.41
+      },
+      {
+        "x": 15,
+        "z": -185.4,
+        "rx": 8,
+        "rz": 5.8,
+        "rot": 1.1
       }
     ],
     "waterHazards": [
@@ -960,7 +1055,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 3.5
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "valley",
+    "foliageLayout": "clustered-parkland"
   },
   {
     "holeNumber": 12,
@@ -979,15 +1076,19 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -490.2
     ],
     "greenRadius": 10.4,
-    "fairwayWidth": 38,
+    "fairwayWidth": 28,
     "waypoints": [
       [
         0,
         0
       ],
       [
-        43.3,
-        -295.7
+        60,
+        -220.6
+      ],
+      [
+        34,
+        -372.6
       ],
       [
         0,
@@ -1007,14 +1108,14 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rot": -0.05
       },
       {
-        "x": 42.3,
+        "x": 56.1,
         "z": -227.6,
         "rx": 10.5,
         "rz": 7.4,
         "rot": 1.15
       },
       {
-        "x": 18.4,
+        "x": 33.4,
         "z": -253.5,
         "rx": 10.5,
         "rz": 8.7,
@@ -1028,7 +1129,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rot": -1.1
       },
       {
-        "x": 57.3,
+        "x": 72.3,
         "z": -263.8,
         "rx": 10.5,
         "rz": 10.5,
@@ -1050,7 +1151,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 3.5
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "rolling-hills",
+    "foliageLayout": "asymmetric-right"
   },
   {
     "holeNumber": 13,
@@ -1069,7 +1172,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -436.3
     ],
     "greenRadius": 10.1,
-    "fairwayWidth": 27,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
@@ -1106,6 +1209,13 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rx": 10.5,
         "rz": 8.6,
         "rot": -1.17
+      },
+      {
+        "x": -117.1,
+        "z": -353.9,
+        "rx": 9.5,
+        "rz": 6.5,
+        "rot": 0.3
       }
     ],
     "waterHazards": [
@@ -1138,7 +1248,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 13.6
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "ridge-drop",
+    "foliageLayout": "asymmetric-left"
   },
   {
     "holeNumber": 14,
@@ -1164,8 +1276,12 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        23.2,
-        -256.6
+        48,
+        -173.9
+      ],
+      [
+        26,
+        -293.7
       ],
       [
         0,
@@ -1178,7 +1294,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     "waterLevel": -0.8,
     "bunkers": [
       {
-        "x": 6.2,
+        "x": 20.2,
         "z": -277.9,
         "rx": 10.5,
         "rz": 9.6,
@@ -1190,6 +1306,20 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rx": 10.5,
         "rz": 10.5,
         "rot": -1.32
+      },
+      {
+        "x": 54,
+        "z": -233.8,
+        "rx": 9.2,
+        "rz": 6.5,
+        "rot": 0.4
+      },
+      {
+        "x": -11.1,
+        "z": -372.6,
+        "rx": 8.5,
+        "rz": 6,
+        "rot": 1
       }
     ],
     "waterHazards": [],
@@ -1207,7 +1337,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 6.8
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "valley",
+    "foliageLayout": "asymmetric-right"
   },
   {
     "holeNumber": 15,
@@ -1226,7 +1358,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -534.1
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
@@ -1266,6 +1398,13 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rx": 10.5,
         "rz": 10,
         "rot": 1.53
+      },
+      {
+        "x": -9.1,
+        "z": -520.5,
+        "rx": 8.5,
+        "rz": 6,
+        "rot": 0.3
       }
     ],
     "waterHazards": [
@@ -1292,7 +1431,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 7.1
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "rolling-hills",
+    "foliageLayout": "asymmetric-left"
   },
   {
     "holeNumber": 16,
@@ -1311,7 +1452,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -235.9
     ],
     "greenRadius": 12.2,
-    "fairwayWidth": 28,
+    "fairwayWidth": 25,
     "waypoints": [
       [
         0,
@@ -1337,6 +1478,13 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rx": 4,
         "rz": 3.1,
         "rot": -1.05
+      },
+      {
+        "x": 15,
+        "z": -228.8,
+        "rx": 8,
+        "rz": 5.6,
+        "rot": 0.4
       }
     ],
     "waterHazards": [],
@@ -1354,7 +1502,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 7.4
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "ridge-drop",
+    "foliageLayout": "clustered-parkland"
   },
   {
     "holeNumber": 17,
@@ -1373,7 +1523,7 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
       -147.1
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 24,
     "waypoints": [
       [
         0,
@@ -1392,7 +1542,22 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
     "greenElevation": 2.8,
     "hillAmplitude": 12.4,
     "waterLevel": -0.8,
-    "bunkers": [],
+    "bunkers": [
+      {
+        "x": -14,
+        "z": -136.8,
+        "rx": 8.2,
+        "rz": 5.8,
+        "rot": 0.3
+      },
+      {
+        "x": 14,
+        "z": -139.7,
+        "rx": 8,
+        "rz": 5.8,
+        "rot": 1.1
+      }
+    ],
     "waterHazards": [],
     "mounds": [
       {
@@ -1414,7 +1579,9 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 7.2
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "ridge-drop",
+    "foliageLayout": "asymmetric-right"
   },
   {
     "holeNumber": 18,
@@ -1473,6 +1640,13 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "rx": 4.5,
         "rz": 3.1,
         "rot": -1.55
+      },
+      {
+        "x": 9.3,
+        "z": -332.2,
+        "rx": 8.5,
+        "rz": 6,
+        "rot": 0.4
       }
     ],
     "waterHazards": [
@@ -1505,6 +1679,8 @@ export const AUTUMN_RIDGE_HOLES: GolfHoleSpec[] = [
         "height": 7.5
       }
     ],
-    "features": []
+    "features": [],
+    "terrainLayout": "valley",
+    "foliageLayout": "clustered-parkland"
   }
 ] as GolfHoleSpec[];

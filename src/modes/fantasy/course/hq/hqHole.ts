@@ -99,25 +99,100 @@ function surfaceMaps(field: CourseField, o: HqHoleOptions): { res: number; a: Ui
   const res = ground ? ground.splatA.image.width : (o.surfaceRes ?? 1024);
   const a = new Uint8Array(res * res * 4);
   const b = new Uint8Array(res * res * 4);
-  const put = (k: number, fairwaySd: number, green: number, bunker: number, teeSd: number, forest: number, water: number): void => {
+  const put = (k: number, fairwaySd: number, green: number, bunker: number, teeSd: number, forest: number, water: number, path = 0): void => {
     a[k] = byte(128 + fairwaySd * 10);
     a[k + 1] = byte(green * 100);
     a[k + 2] = byte(bunker * 100);
     a[k + 3] = byte(128 + teeSd * 10);
     b[k] = byte(forest * 170);
     b[k + 1] = byte(water * 100);
+    b[k + 2] = byte(path * 255);
     b[k + 3] = 255;
+  };
+  // Winding parkland gravel cart path snaking organically along one flank of Höstparken holes
+  const stampCartPath = (): void => {
+    if (field.theme !== "autumn-ridge") return;
+    const { minX, maxX, minZ, maxZ } = field.bounds;
+    const S = field.samples;
+    if (S.length < 2) return;
+    const sideSign = field.hole.holeNumber % 2 === 0 ? -1 : 1;
+    const halfFw = field.hole.fairwayWidth * 0.5;
+    const seed = field.hole.holeNumber * 1.9 + 0.7;
+    const pts: [number, number][] = [];
+    const steps = Math.max(40, Math.round(field.hole.distanceM / 3.2));
+    for (let idx = 0; idx <= steps; idx++) {
+      const u = idx / steps;
+      const fi = u * (S.length - 1);
+      const i0 = Math.min(S.length - 2, Math.floor(fi));
+      const f = fi - i0;
+      const cx = S[i0].x + (S[i0 + 1].x - S[i0].x) * f;
+      const cz = S[i0].z + (S[i0 + 1].z - S[i0].z) * f;
+      const tx = S[i0].tx + (S[i0 + 1].tx - S[i0].tx) * f;
+      const tz = S[i0].tz + (S[i0 + 1].tz - S[i0].tz) * f;
+      const tl = Math.hypot(tx, tz) || 1;
+      // Right perp: (-tz/tl, tx/tl)
+      const rx = -tz / tl, rz = tx / tl;
+      // Hug closer near tee (~11m side) and green (~14m side), weave naturally through the rough in between
+      const teeT = smooth(0.0, 0.14, u);
+      const grnT = 1 - smooth(0.84, 1.0, u);
+      const baseOff = 10.2 + (halfFw + 5.8 - 10.2) * teeT * grnT;
+      const weave = 3.2 * Math.sin(u * 13.0 + seed) + 1.4 * Math.cos(u * 23.0 - seed * 0.6);
+      let off = baseOff + weave * teeT;
+      let px = cx + rx * sideSign * off;
+      let pz = cz + rz * sideSign * off;
+      // Nudge gently outward around bunkers and water hazards so the path never cuts through sand or ponds
+      for (const bk of field.hole.bunkers) {
+        const d = Math.hypot(px - bk.x, pz - bk.z);
+        const minR = Math.max(bk.rx, bk.rz) + 3.8;
+        if (d < minR) { off += minR - d; px = cx + rx * sideSign * off; pz = cz + rz * sideSign * off; }
+      }
+      for (const wh of field.hole.waterHazards) {
+        const d = Math.hypot(px - wh.x, pz - wh.z);
+        const minR = Math.max(wh.rx, wh.rz) + 4.5;
+        if (d < minR) { off += minR - d; px = cx + rx * sideSign * off; pz = cz + rz * sideSign * off; }
+      }
+      pts.push([px, pz]);
+    }
+    const halfW = 1.25;
+    const feather = 0.65;
+    const rMax = halfW + feather;
+    for (let sIdx = 0; sIdx < pts.length - 1; sIdx++) {
+      const [ax, az] = pts[sIdx];
+      const [bx, bz] = pts[sIdx + 1];
+      const segDx = bx - ax, segDz = bz - az;
+      const segLen2 = segDx * segDx + segDz * segDz || 1;
+      const i0 = Math.max(0, Math.floor(((Math.min(ax, bx) - rMax - minX) / (maxX - minX)) * res));
+      const i1 = Math.min(res - 1, Math.ceil(((Math.max(ax, bx) + rMax - minX) / (maxX - minX)) * res));
+      const j0 = Math.max(0, Math.floor(((Math.min(az, bz) - rMax - minZ) / (maxZ - minZ)) * res));
+      const j1 = Math.min(res - 1, Math.ceil(((Math.max(az, bz) + rMax - minZ) / (maxZ - minZ)) * res));
+      for (let j = j0; j <= j1; j++) {
+        const wz = minZ + ((j + 0.5) / res) * (maxZ - minZ);
+        for (let i = i0; i <= i1; i++) {
+          const wx = minX + ((i + 0.5) / res) * (maxX - minX);
+          const t = Math.max(0, Math.min(1, ((wx - ax) * segDx + (wz - az) * segDz) / segLen2));
+          const dist = Math.hypot(wx - (ax + segDx * t), wz - (az + segDz * t));
+          if (dist < rMax) {
+            const w = 1 - smooth(halfW, rMax, dist);
+            const k = (j * res + i) * 4;
+            const v = byte(w * 255);
+            if (v > b[k + 2]) b[k + 2] = v;
+          }
+        }
+      }
+    }
   };
   if (ground) {
     const h = DataUtils.fromHalfFloat;
     const sa = ground.splatA.image.data as unknown as Uint16Array;
     const sb = ground.splatB.image.data as unknown as Uint16Array;
     for (let k = 0; k < sa.length; k += 4) put(k, h(sa[k]), h(sa[k + 1]), h(sa[k + 2]), h(sa[k + 3]), h(sb[k]), h(sb[k + 1]));
+    stampCartPath();
     return { res, a, b };
   }
   const { minX, maxX, minZ, maxZ } = field.bounds;
   const cover = new Float32Array(res * res);
-  for (const t of planTrees(field).trees) {
+  const planForMap = planTrees(field);
+  for (const t of planForMap.trees) {
     const r = Math.min(t.height * 0.3, 22) * 1.6;
     const i0 = Math.max(0, Math.floor(((t.x - r - minX) / (maxX - minX)) * res));
     const i1 = Math.min(res - 1, Math.ceil(((t.x + r - minX) / (maxX - minX)) * res));
@@ -137,6 +212,27 @@ function surfaceMaps(field: CourseField, o: HqHoleOptions): { res: number; a: Ui
       put((j * res + i) * 4, m.fairwaySd, m.greenNorm, m.bunkerNorm, m.teeSd, cover[j * res + i], m.waterNorm);
     }
   }
+  // Add warm fallen-leaf/earth bed beneath shrubs too on autumn-ridge
+  if (field.theme === "autumn-ridge") {
+    for (const sh of planForMap.shrubs) {
+      const r = Math.max(2.2, sh.height * 1.45);
+      const i0 = Math.max(0, Math.floor(((sh.x - r - minX) / (maxX - minX)) * res));
+      const i1 = Math.min(res - 1, Math.ceil(((sh.x + r - minX) / (maxX - minX)) * res));
+      const j0 = Math.max(0, Math.floor(((sh.z - r - minZ) / (maxZ - minZ)) * res));
+      const j1 = Math.min(res - 1, Math.ceil(((sh.z + r - minZ) / (maxZ - minZ)) * res));
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const d = Math.hypot(minX + ((i + 0.5) / res) * (maxX - minX) - sh.x, minZ + ((j + 0.5) / res) * (maxZ - minZ) - sh.z) / r;
+          if (d < 1) {
+            const k = (j * res + i) * 4;
+            const addF = byte((1 - d) * (1 - d) * 115);
+            b[k] = Math.min(255, b[k] + addF);
+          }
+        }
+      }
+    }
+  }
+  stampCartPath();
   return { res, a, b };
 }
 

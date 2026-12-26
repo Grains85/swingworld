@@ -185,6 +185,10 @@ float edgeWarp = sin(xz.x * 0.19 + xz.y * 0.14) * 3.1 + cos(xz.x * 0.43 - xz.y *
 float wStraw = smoothstep(1.6, 9.2, fairway + edgeWarp) * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi * 0.78) * lerp(0.48, 0.92, Autumn);
 float wHeather = smoothstep(0.18, 0.65, sin(xz.x * 0.27 - xz.y * 0.21 + wander * 2.4) * cos(xz.x * 0.33 + xz.y * 0.29)) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wWood);
 float wMud = 1.0 - smoothstep(0.96, 1.14, water + wander * 0.06);
+float cartPath = sb.b;
+float pathMask = (1.0 - wFair) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wTee) * (1.0 - wMud);
+float wPath = smoothstep(0.32, 0.72, cartPath + wander * 0.04) * pathMask;
+float wPathEdge = smoothstep(0.08, 0.38, cartPath) * (1.0 - wPath) * pathMask;
 float2 turned = float2(xz.x * 0.809 - xz.y * 0.588, xz.x * 0.588 + xz.y * 0.809);
 float blend = smoothstep(0.32, 0.68, 0.5 + wander);
 """
@@ -220,8 +224,11 @@ float3 stripeTint = lerp(float3(0.84, 0.88, 0.86), float3(1.14, 1.12, 1.04), str
 float3 cFair = lerp(float3(0.040, 0.136, 0.019), float3(0.048, 0.118, 0.020), Autumn) * lerp(float3(1, 1, 1), turfTex, 0.72) * stripeTint;
 float3 cTee = lerp(float3(0.043, 0.144, 0.021), float3(0.051, 0.126, 0.022), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.76) * lerp(0.89, 1.11, teeStripe);
 float3 cGreen = lerp(float3(0.048, 0.158, 0.023), float3(0.054, 0.138, 0.024), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.48) * lerp(0.92, 1.08, fine);
-// Deep earthy pine-needle & fallen-leaf forest floor under trees
-float3 cWood = lerp(fo * float3(0.32, 0.52, 0.22), fo * float3(0.68, 0.46, 0.24), Autumn);
+// Deep earthy pine-needle & warm russet/chestnut fallen-leaf forest floor under trees & shrubs
+float3 cWood = lerp(fo * float3(0.32, 0.52, 0.22), fo * float3(0.76, 0.44, 0.20), Autumn);
+// Warm Nordic crushed-granite gravel cart path with subtle pebble grain
+float3 cPath = float3(0.40, 0.36, 0.30) * lerp(float3(1, 1, 1), sd * 0.55 + sdFine * 0.45, 0.75) * lerp(0.92, 1.08, fine);
+float3 cPathEdge = float3(0.11, 0.085, 0.052) * lerp(float3(1, 1, 1), roughTex, 0.65);
 float3 cSand = float3(0.58, 0.49, 0.33) * lerp(float3(1, 1, 1), sd * 0.65 + sdFine * 0.35, 0.88) * rake;
 float3 cSandWall = float3(0.24, 0.18, 0.10) * lerp(float3(1, 1, 1), sd, 0.75);
 float3 c = lerp(cRough, cStraw, wStraw);
@@ -236,6 +243,8 @@ c *= 1.0 + clamp(wander, -0.45, 0.45) * lerp(0.42, 0.18, max(max(wFair, wGreen),
 c *= lerp(1.0, 0.78, smoothstep(0.25, 0.85, shade) * (1.0 - wFair * 0.6));
 c = lerp(c, float3(0.036, 0.030, 0.019), wMud * 0.88);
 c = lerp(c, cSemi * 0.38, wLip);
+c = lerp(c, cPathEdge, wPathEdge * 0.65);
+c = lerp(c, cPath, wPath);
 c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.84), wSand);
 return c;
 """
@@ -254,7 +263,7 @@ n = lerp(n, fo, wWood);
 n = lerp(n, lerp(float3(0.5, 0.5, 0.88), fw, 0.82), max(wSemi, wTee));
 n = lerp(n, lerp(float3(0.5, 0.5, 0.86), fw, 0.70), wFair);
 n = lerp(n, lerp(float3(0.5, 0.5, 0.82), fw, 0.44), wGreen);
-n = lerp(n, sd, wSand);
+n = lerp(n, sd, max(wSand, wPath * 0.75));
 float strength = lerp(1.30, 0.95, max(max(wFair, wGreen), wTee));
 float2 t = (n.xy * 2.0 - 1.0) * strength;
 float3 nrm = normalize(Up + float3(t.y, t.x, 0.0));
@@ -262,7 +271,7 @@ float baseR = clamp(n.z, 0.66, 0.96);
 baseR = lerp(baseR, lerp(0.84, 0.72, stripe), wFair * 0.70);
 baseR = lerp(baseR, 0.76, wTee * 0.65);
 baseR = lerp(baseR, 0.74, wGreen * 0.55);
-baseR = lerp(baseR, 0.92, wSand * 0.80);
+baseR = lerp(baseR, 0.92, max(wSand * 0.80, wPath * 0.88));
 baseR = lerp(baseR, 0.24, wMud * 0.82);
 return float4(nrm, baseR);
 """
