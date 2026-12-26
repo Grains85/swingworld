@@ -11,7 +11,9 @@ class UDirectionalLightComponent;
 class UExponentialHeightFogComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
+class UPostProcessComponent;
 class UProceduralMeshComponent;
+class USkyLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UTexture2D;
@@ -70,7 +72,10 @@ private:
 	UPROPERTY() TObjectPtr<ACameraActor> Camera;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Ground;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> SunLight;
+	UPROPERTY() TObjectPtr<USkyLightComponent> SkyLight;
+	UPROPERTY() TObjectPtr<UPostProcessComponent> PostProcess;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ball;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> TeePeg;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Water;
 	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Grass;
 	UPROPERTY() TArray<TObjectPtr<UActorComponent>> HoleParts;
@@ -88,6 +93,7 @@ private:
 	double RetryAt = 0.0;
 	double ShownAt = 0.0;
 	FString ShotFile;
+	FString ViewMode;
 	double ShotDue = 0.0;
 	int32 ShotFrames = 0;
 	double AloneSince = 0.0;

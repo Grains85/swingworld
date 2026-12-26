@@ -116,11 +116,12 @@ void AHqWorld::BeginPlay()
 	Add(Sky);
 	Sky->SetMobility(EComponentMobility::Movable);
 	Sky->bRealTimeCapture = true;
-	Sky->SetIntensity(2.1f);
-	Sky->IndirectLightingIntensity = 1.5f;
+	Sky->SetIntensity(2.45f);
+	Sky->IndirectLightingIntensity = 1.95f;
 	Sky->bLowerHemisphereIsBlack = false;
-	Sky->LowerHemisphereColor = FLinearColor(0.08f, 0.095f, 0.055f, 1.f);
+	Sky->LowerHemisphereColor = FLinearColor(0.14f, 0.145f, 0.09f, 1.f);
 	Sky->RegisterComponent();
+	SkyLight = Sky;
 
 	UExponentialHeightFogComponent* Fog = nullptr;
 	Add(Fog);
@@ -155,7 +156,7 @@ void AHqWorld::BeginPlay()
 	Look->Settings.bOverride_FilmSlope = true;
 	Look->Settings.FilmSlope = 0.88f;
 	Look->Settings.bOverride_FilmToe = true;
-	Look->Settings.FilmToe = 0.50f;
+	Look->Settings.FilmToe = 0.42f;
 	Look->Settings.bOverride_FilmShoulder = true;
 	Look->Settings.FilmShoulder = 0.26f;
 	Look->Settings.bOverride_BloomIntensity = true;
@@ -163,7 +164,7 @@ void AHqWorld::BeginPlay()
 	Look->Settings.bOverride_BloomThreshold = true;
 	Look->Settings.BloomThreshold = 1.15f;
 	Look->Settings.bOverride_AmbientOcclusionIntensity = true;
-	Look->Settings.AmbientOcclusionIntensity = 0.42f;
+	Look->Settings.AmbientOcclusionIntensity = 0.34f;
 	Look->Settings.bOverride_AmbientOcclusionRadius = true;
 	Look->Settings.AmbientOcclusionRadius = 120.f;
 	Look->Settings.bOverride_MotionBlurAmount = true;
@@ -171,8 +172,11 @@ void AHqWorld::BeginPlay()
 	Look->Settings.bOverride_VignetteIntensity = true;
 	Look->Settings.VignetteIntensity = 0.14f;
 	Look->RegisterComponent();
+	PostProcess = Look;
 
-	Ball = AddShape(TEXT("Sphere"), TEXT("M_White"), FVector(0, 0, -100000), FVector(0.043));
+	Ball = AddShape(TEXT("Sphere"), TEXT("M_GolfBall"), FVector(0, 0, -100000), FVector(0.048));
+	TeePeg = AddShape(TEXT("Cylinder"), TEXT("M_Timber"), FVector(0, 0, -100000), FVector(0.011, 0.011, 0.068));
+	FParse::Value(FCommandLine::Get(), TEXT("HqView="), ViewMode);
 	Water = AddShape(TEXT("Plane"), TEXT("M_Water"), FVector(0, 0, -100000), FVector(4000, 4000, 1));
 	Water->SetCastShadow(false);
 
@@ -360,6 +364,45 @@ void AHqWorld::BuildHole()
 	GrassAt = FVector(1e9, 1e9, 1e9);
 
 	SunLight->SetWorldRotation((-Hq::Direction(Hole.Sun)).Rotation());
+	if (Hole.bAutumn)
+	{
+		SunLight->Temperature = 5400.f;
+		SunLight->SetIntensity(11.8f);
+		if (SkyLight) SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.145f, 0.09f, 1.f);
+		if (PostProcess)
+		{
+			PostProcess->Settings.ColorSaturation = FVector4(1.16f, 1.16f, 1.16f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.06f, 1.06f, 1.06f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
+		}
+	}
+	else
+	{
+		// Rich, saturated, high-contrast Nordic summer calibrated for golf simulator projector punch
+		SunLight->Temperature = 5900.f;
+		SunLight->SetIntensity(12.2f);
+		if (SkyLight) SkyLight->LowerHemisphereColor = FLinearColor(0.12f, 0.185f, 0.095f, 1.f);
+		if (PostProcess)
+		{
+			PostProcess->Settings.ColorSaturation = FVector4(1.22f, 1.22f, 1.22f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.08f, 1.08f, 1.08f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.00f, 1.02f, 0.98f, 1.f);
+		}
+	}
+	// Default teed ball + wooden tee peg centered between tee markers until live frames take over
+	{
+		const float Sc = FMath::Cos(Hole.TeeHeading);
+		const float Ss = FMath::Sin(Hole.TeeHeading);
+		const float Bx = Hole.Tee.X + Ss * 3.55f;
+		const float Bz = Hole.Tee.Z - Sc * 3.55f;
+		const float By = Hole.HeightAt(Bx, Bz);
+		if (TeePeg) TeePeg->SetWorldLocation(Hq::ToUnreal(Bx, By + 0.024, Bz));
+		if (Ball)
+		{
+			Ball->SetWorldLocation(Hq::ToUnreal(Bx, By + 0.068, Bz));
+			Ball->SetWorldScale3D(FVector(0.052));
+		}
+	}
 	Water->SetWorldLocation(Hq::ToUnreal(0, Hole.WaterLevel, 0));
 	BuildGround();
 	BuildPlants();
@@ -771,8 +814,8 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 1a) Classic wooden/bronze hole-info tee sign (left flank of tee, angled slightly toward player)
 	{
-		const float X = Hole.Tee.X + C * (-3.65f) + S * 5.0f;
-		const float Z = Hole.Tee.Z + S * (-3.65f) - C * 5.0f;
+		const float X = Hole.Tee.X + C * (-3.95f) + S * 6.75f;
+		const float Z = Hole.Tee.Z + S * (-3.95f) - C * 6.75f;
 		const float Y = Hole.HeightAt(X, Z);
 		const FVector BaseU = Hq::ToUnreal(X, Y, Z);
 		const float SignYaw = TeeYawDeg + 26.f;
@@ -795,8 +838,8 @@ void AHqWorld::BuildCourseProps()
 
 	// 1b) Nordic slatted timber golf bench (right flank of tee, angled slightly inward)
 	{
-		const float X = Hole.Tee.X + C * 3.95f + S * 4.55f;
-		const float Z = Hole.Tee.Z + S * 3.95f - C * 4.55f;
+		const float X = Hole.Tee.X + C * 4.15f + S * 6.25f;
+		const float Z = Hole.Tee.Z + S * 4.15f - C * 6.25f;
 		const float Y = Hole.HeightAt(X, Z);
 		const FVector BaseU = Hq::ToUnreal(X, Y, Z);
 		const float BenchYaw = TeeYawDeg - 30.f;
@@ -820,14 +863,15 @@ void AHqWorld::BuildCourseProps()
 		PlaceLocalBox(BaseU, BenchYaw, FVector(24, 0, 81), FVector(4.f, 158, 12.f), TEXT("M_Timber"), -12.f, 0.f);
 	}
 
-	// 1c) Subtle weathered timber sleeper edging along the front-left & front-right tee margins
-	for (const float Side : { -3.1f, 3.1f })
+	// 1c) Sleek low granite-and-timber stepping border tucked flush beside the tee sign & bench
+	for (const float Side : { -3.95f, 4.15f })
 	{
-		const float X = Hole.Tee.X + C * Side + S * 3.85f;
-		const float Z = Hole.Tee.Z + S * Side - C * 3.85f;
+		const float FwdE = Side < 0 ? 5.65f : 5.20f;
+		const float X = Hole.Tee.X + C * Side + S * FwdE;
+		const float Z = Hole.Tee.Z + S * Side - C * FwdE;
 		const float Y = Hole.HeightAt(X, Z);
 		const FVector BaseU = Hq::ToUnreal(X, Y, Z);
-		PlaceLocalBox(BaseU, TeeYawDeg, FVector(0, 0, 2.5f), FVector(14, 155, 11), TEXT("M_DarkTimber"));
+		PlaceLocalBox(BaseU, TeeYawDeg, FVector(0, 0, 1.5f), FVector(16, 125, 6), TEXT("M_DarkTimber"));
 	}
 
 	// =========================================================================
@@ -841,10 +885,9 @@ void AHqWorld::BuildCourseProps()
 		float BestScore = -1e9f;
 		float BestX = 0.f, BestZ = 0.f, BestDirX = 1.f, BestDirZ = 0.f;
 
-		for (int32 Step = 0; Step < 280; Step++)
+		for (float FwdM = 35.f; FwdM <= 145.f; FwdM += 3.0f)
+		for (float SideM = -44.f; SideM <= 44.f; SideM += 3.0f)
 		{
-			const float FwdM = 28.f + (Step % 40) * 2.6f; // 28m..130m ahead of tee
-			const float SideM = -42.f + (Step / 40) * 14.f;
 			const float X = Hole.Tee.X + Right2D.X * SideM + Fwd2D.X * FwdM;
 			const float Z = Hole.Tee.Z + Right2D.Y * SideM + Fwd2D.Y * FwdM;
 			float Fw, Gr, Bk, Te, Wa;
@@ -1128,6 +1171,114 @@ void AHqWorld::BuildCourseProps()
 			}
 		}
 	}
+
+	// =========================================================================
+	// 8. POND SHORELINE REEDS & CATTAILS (Iteration 8)
+	// =========================================================================
+	if (Hole.SurfaceRes > 0)
+	{
+		UProceduralMeshComponent* Reeds = NewObject<UProceduralMeshComponent>(this);
+		Reeds->SetupAttachment(RootComponent);
+		Reeds->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Reeds->SetCastShadow(false);
+		Reeds->bUseAsyncCooking = true;
+		Reeds->RegisterComponent();
+		HoleParts.Add(Reeds);
+
+		TArray<FVector> RV, RN;
+		TArray<FVector2D> RUv;
+		TArray<int32> RT;
+		FRandomStream ReedDice(Hole.Number * 733 + 29);
+		int32 Clumps = 0;
+		for (int32 Attempt = 0; Attempt < 2400 && Clumps < 52; Attempt++)
+		{
+			const float U = ReedDice.FRandRange(0.05f, 0.95f);
+			const float V = ReedDice.FRandRange(0.05f, 0.95f);
+			const float X = Hole.MinX + U * Hole.Width;
+			const float Z = Hole.MinZ + V * Hole.Depth;
+			float Fw, Gr, Bk, Te, Wa;
+			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
+			if (Wa < 0.90f || Wa > 1.05f || Fw < 1.8f || Te < 3.5f || Gr < 1.25f) continue;
+			const float Y = FMath::Max(Hole.WaterLevel - 0.12f, Hole.HeightAt(X, Z));
+			const FVector CenterU = Hq::ToUnreal(X, Y, Z);
+			// 12 slender curved reed blades per clump
+			for (int32 B = 0; B < 12; B++)
+			{
+				const float Ang = ReedDice.FRandRange(0.f, UE_TWO_PI);
+				const float Rad = ReedDice.FRandRange(0.f, 55.f);
+				const float H = ReedDice.FRandRange(95.f, 175.f);
+				const float Lean = ReedDice.FRandRange(12.f, 38.f);
+				const float W = ReedDice.FRandRange(3.5f, 6.0f);
+				const FVector Base = CenterU + FVector(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad, -4.f);
+				const FVector Mid = Base + FVector(FMath::Cos(Ang) * Lean * 0.45f, FMath::Sin(Ang) * Lean * 0.45f, H * 0.55f);
+				const FVector Tip = Base + FVector(FMath::Cos(Ang) * Lean, FMath::Sin(Ang) * Lean, H);
+				const FVector Side(-FMath::Sin(Ang) * W, FMath::Cos(Ang) * W, 0.f);
+				const FVector N(FMath::Cos(Ang), FMath::Sin(Ang), 0.35f);
+				const int32 V0 = RV.Num();
+				RV.Append({ Base - Side, Base + Side, Mid - Side * 0.65f, Mid + Side * 0.65f, Tip });
+				for (int32 q = 0; q < 5; q++) RN.Add(N.GetSafeNormal());
+				RUv.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(0, 0.55f), FVector2D(1, 0.55f), FVector2D(0.5f, 1.f) });
+				RT.Append({ V0, V0 + 1, V0 + 2, V0 + 1, V0 + 3, V0 + 2, V0 + 2, V0 + 3, V0 + 4 });
+				// Occasional velvety dark-brown cattail head on tall stalks
+				if (B < 3 && Clumps % 2 == 0)
+				{
+					HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cattail"), Tip - FVector(0, 0, 14.f), FVector(0.036, 0.036, 0.24)));
+				}
+			}
+			Clumps++;
+		}
+		if (RV.Num() > 0)
+		{
+			const TArray<FVector2D> EmptyUv;
+			const TArray<FLinearColor> EmptyCol;
+			const TArray<FProcMeshTangent> EmptyTan;
+			Reeds->CreateMeshSection_LinearColor(0, RV, RT, RN, RUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+			if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Reed.M_Reed"))) Reeds->SetMaterial(0, RM);
+		}
+	}
+
+	// =========================================================================
+	// 9. DRIFTING SUNLIT AUTUMN LEAVES (Iteration 8)
+	// =========================================================================
+	if (Hole.bAutumn)
+	{
+		UProceduralMeshComponent* Leaves = NewObject<UProceduralMeshComponent>(this);
+		Leaves->SetupAttachment(RootComponent);
+		Leaves->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Leaves->SetCastShadow(false);
+		Leaves->bUseAsyncCooking = true;
+		Leaves->RegisterComponent();
+		HoleParts.Add(Leaves);
+
+		TArray<FVector> LV, LN;
+		TArray<FVector2D> LUv;
+		TArray<int32> LT;
+		FRandomStream LeafDice(Hole.Number * 521 + 17);
+		for (int32 K = 0; K < 110; K++)
+		{
+			const float FwdM = LeafDice.FRandRange(8.f, 88.f);
+			const float SideM = LeafDice.FRandRange(-28.f, 28.f);
+			const float X = Hole.Tee.X + C * SideM + S * FwdM;
+			const float Z = Hole.Tee.Z + S * SideM - C * FwdM;
+			const float Y = Hole.HeightAt(X, Z) + LeafDice.FRandRange(1.4f, 11.5f);
+			const FVector CenterU = Hq::ToUnreal(X, Y, Z);
+			const float Sz = LeafDice.FRandRange(7.f, 13.f);
+			const FRotator R(LeafDice.FRandRange(-55.f, 55.f), LeafDice.FRandRange(0.f, 360.f), LeafDice.FRandRange(-55.f, 55.f));
+			const FVector Ax = R.RotateVector(FVector(Sz, 0, 0));
+			const FVector Ay = R.RotateVector(FVector(0, Sz * 0.72f, 0));
+			const FVector N = R.RotateVector(FVector(0, 0, 1));
+			const int32 V0 = LV.Num();
+			LV.Append({ CenterU - Ax, CenterU + Ay, CenterU + Ax, CenterU - Ay });
+			for (int32 q = 0; q < 4; q++) LN.Add(N);
+			LUv.Append({ FVector2D(0, 0.5f), FVector2D(0.5f, 1), FVector2D(1, 0.5f), FVector2D(0.5f, 0) });
+			LT.Append({ V0, V0 + 1, V0 + 2, V0, V0 + 2, V0 + 3 });
+		}
+		const TArray<FVector2D> EmptyUv;
+		const TArray<FLinearColor> EmptyCol;
+		const TArray<FProcMeshTangent> EmptyTan;
+		Leaves->CreateMeshSection_LinearColor(0, LV, LT, LN, LUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+		if (UMaterialInterface* LM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_FallingLeaf.M_FallingLeaf"))) Leaves->SetMaterial(0, LM);
+	}
 }
 
 /** Blades of grass in the rough round the player: laid anew where the ball comes to rest. */
@@ -1182,10 +1333,15 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const float Tall = FMath::Lerp(0.065f, 0.31f, FarRamp * FMath::Lerp(0.35f, 1.0f, TeeRamp)) * Dice.FRandRange(0.68f, 1.32f);
 		const float Wide = Dice.FRandRange(0.36f, 0.64f);
 		Where.Add(FTransform(FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRand() * 360.f, Dice.FRandRange(-4.f, 4.f)), Hq::ToUnreal(X, Y - 0.015, Z), FVector(Wide, Wide, Tall)));
-		const float Dry = FMath::SmoothStep(3.5f, 12.5f, Fairway + Noise * 1.85f) * (Hole.bAutumn ? 0.85f : 0.35f) * Dice.FRandRange(0.55f, 1.05f);
-		const FVector3f Green(0.042f, 0.105f, 0.018f);
-		const FVector3f Straw(0.28f, 0.185f, 0.062f);
-		const FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry, 0.f, 1.f)) * Dice.FRandRange(0.78f, 1.18f);
+		const float Dry = FMath::SmoothStep(1.6f, 10.2f, Fairway + Noise * 3.1f) * (Hole.bAutumn ? 0.90f : 0.38f) * Dice.FRandRange(0.55f, 1.08f);
+		const FVector3f Green = Hole.bAutumn ? FVector3f(0.042f, 0.105f, 0.018f) : FVector3f(0.036f, 0.132f, 0.018f);
+		const FVector3f Straw = Hole.bAutumn ? FVector3f(0.285f, 0.185f, 0.058f) : FVector3f(0.115f, 0.165f, 0.030f);
+		FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry, 0.f, 1.f)) * Dice.FRandRange(0.78f, 1.18f);
+		// Subtle Nordic heather / wildflower accents scattered along the rough transition
+		if (Fairway > 2.2f && Dice.FRand() < 0.075f)
+		{
+			Tint = Hole.bAutumn ? FVector3f(0.24f, 0.095f, 0.085f) : FVector3f(0.26f, 0.22f, 0.055f);
+		}
 		Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
 	}
 	const TArray<int32> Ids = Grass->AddInstances(Where, true, true, false);
@@ -1237,11 +1393,27 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 {
 	if (Frames.Num() == 0)
 	{
-		// before the first frame: the hole from its tee
+		// before the first frame: the hole from its tee (or -HqView=approach for greenside/approach inspection)
 		if (bShown)
 		{
-			const FVector From = Hq::ToUnreal(Hole.Tee) + FVector(0, 0, 170);
-			Camera->SetActorLocationAndRotation(From, (Hq::ToUnreal(Hole.Pin) - From).Rotation());
+			if (ViewMode.Equals(TEXT("approach"), ESearchCase::IgnoreCase))
+			{
+				const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+				const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
+				const FVector2D Dir = (Tee2D - Pin2D).GetSafeNormal();
+				const float Dist = FMath::Min(115.f, FVector2D::Distance(Tee2D, Pin2D) * 0.55f);
+				const float Cx = Pin2D.X + Dir.X * Dist;
+				const float Cz = Pin2D.Y + Dir.Y * Dist;
+				const FVector From = Hq::ToUnreal(Cx, Hole.HeightAt(Cx, Cz) + 3.6f, Cz);
+				const FVector Target = Hq::ToUnreal(Hole.Pin.X, Hole.Pin.Y + 1.2f, Hole.Pin.Z);
+				Camera->SetActorLocationAndRotation(From, (Target - From).Rotation());
+				PlaceGrass(From);
+			}
+			else
+			{
+				const FVector From = Hq::ToUnreal(Hole.Tee) + FVector(0, 0, 170);
+				Camera->SetActorLocationAndRotation(From, (Hq::ToUnreal(Hole.Pin) - From).Rotation());
+			}
 		}
 		return;
 	}
@@ -1265,6 +1437,11 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 
 	Ball->SetWorldLocation(BallAt);
 	Ball->SetWorldScale3D(FVector(B.BallR / 50.0));
+	if (TeePeg)
+	{
+		const bool bOnTee = !B.bFlying && FVector::DistSquaredXY(BallAt, Hq::ToUnreal(Hole.Tee)) < FMath::Square(500.0);
+		TeePeg->SetWorldLocation(bOnTee ? BallAt - FVector(0, 0, B.BallR + 2.0) : FVector(0, 0, -100000));
+	}
 	if (B.bFlying)
 	{
 		if (!A.bFlying) Trail.Reset();

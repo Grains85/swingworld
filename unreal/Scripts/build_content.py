@@ -163,7 +163,9 @@ float wSand = 1.0 - smoothstep(0.96, 1.00, bunker);
 float wSandInnerWall = (1.0 - smoothstep(0.88, 0.98, bunker)) * (1.0 - (1.0 - smoothstep(0.82, 0.91, bunker)));
 float wLip = (1.0 - smoothstep(1.00, 1.18, bunker)) * (1.0 - wSand);
 float wWood = smoothstep(0.32, 0.92, shade + wander * 0.55) * (1.0 - wSemi) * (1.0 - wFringe) * (1.0 - wTee);
-float wStraw = smoothstep(3.8, 10.5, fairway + wander * 4.5) * (1.0 - wWood) * (1.0 - wTee) * lerp(0.38, 0.88, Autumn);
+float edgeWarp = sin(xz.x * 0.19 + xz.y * 0.14) * 3.1 + cos(xz.x * 0.43 - xz.y * 0.37) * 1.55 + wander * 5.4;
+float wStraw = smoothstep(1.6, 9.2, fairway + edgeWarp) * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi * 0.78) * lerp(0.48, 0.92, Autumn);
+float wHeather = smoothstep(0.18, 0.65, sin(xz.x * 0.27 - xz.y * 0.21 + wander * 2.4) * cos(xz.x * 0.33 + xz.y * 0.29)) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wWood);
 float wMud = 1.0 - smoothstep(0.96, 1.14, water + wander * 0.06);
 float2 turned = float2(xz.x * 0.809 - xz.y * 0.588, xz.x * 0.588 + xz.y * 0.809);
 float blend = smoothstep(0.32, 0.68, 0.5 + wander);
@@ -186,16 +188,18 @@ float teeStripe = smoothstep(-0.12, 0.12, sin(dot(xz, across) * 1.55));
 float fine = smoothstep(-0.15, 0.15, sin(dot(xz, along + across * 0.55) * 2.4));
 float rake = 0.94 + 0.06 * sin(dot(xz, along * 0.7 + across * 0.7) * 11.0 + wander * 3.0);
 // rich, saturated championship golf turf palette (calibrated for projector punch)
-float3 cRough = float3(0.036, 0.082, 0.017) * lerp(float3(1, 1, 1), rg, 0.85);
-float3 cStraw = lerp(float3(0.105, 0.115, 0.032), float3(0.22, 0.148, 0.052), Autumn) * lerp(float3(1, 1, 1), fs, 0.9);
-float3 cSemi = float3(0.042, 0.098, 0.019) * lerp(float3(1, 1, 1), rg, 0.62);
-float3 cFair = float3(0.052, 0.128, 0.022) * lerp(float3(1, 1, 1), fw * 0.7 + fwMicro * 0.3, 0.52) * lerp(0.80, 1.18, stripe);
-float3 cTee = float3(0.056, 0.136, 0.024) * lerp(float3(1, 1, 1), fw * 0.55 + fwMicro * 0.45, 0.48) * lerp(0.86, 1.14, teeStripe);
-float3 cGreen = float3(0.058, 0.148, 0.026) * lerp(float3(1, 1, 1), fwMicro, 0.28) * lerp(0.91, 1.09, fine);
-float3 cWood = lerp(fo * float3(0.55, 0.68, 0.44), fo * float3(0.95, 0.72, 0.44), Autumn);
+float3 cRough = lerp(float3(0.030, 0.095, 0.016), float3(0.038, 0.082, 0.017), Autumn) * lerp(float3(1, 1, 1), rg, 0.85);
+float3 cStraw = lerp(float3(0.064, 0.136, 0.022), float3(0.225, 0.148, 0.050), Autumn) * lerp(float3(1, 1, 1), fs, 0.9);
+float3 cHeather = lerp(float3(0.085, 0.142, 0.034), float3(0.185, 0.112, 0.058), Autumn) * lerp(float3(1, 1, 1), fs, 0.85);
+float3 cSemi = lerp(float3(0.036, 0.112, 0.018), float3(0.044, 0.098, 0.019), Autumn) * lerp(float3(1, 1, 1), rg, 0.62);
+float3 cFair = lerp(float3(0.044, 0.146, 0.021), float3(0.052, 0.128, 0.022), Autumn) * lerp(float3(1, 1, 1), fw * 0.7 + fwMicro * 0.3, 0.52) * lerp(0.80, 1.18, stripe);
+float3 cTee = lerp(float3(0.048, 0.156, 0.023), float3(0.056, 0.136, 0.024), Autumn) * lerp(float3(1, 1, 1), fw * 0.55 + fwMicro * 0.45, 0.48) * lerp(0.86, 1.14, teeStripe);
+float3 cGreen = lerp(float3(0.052, 0.168, 0.025), float3(0.058, 0.148, 0.026), Autumn) * lerp(float3(1, 1, 1), fwMicro, 0.28) * lerp(0.91, 1.09, fine);
+float3 cWood = lerp(fo * float3(0.46, 0.72, 0.34), fo * float3(0.95, 0.72, 0.44), Autumn);
 float3 cSand = float3(0.62, 0.52, 0.35) * lerp(float3(1, 1, 1), sd, 0.82) * rake;
 float3 cSandWall = float3(0.32, 0.25, 0.15) * lerp(float3(1, 1, 1), sd, 0.7);
 float3 c = lerp(cRough, cStraw, wStraw);
+c = lerp(c, cHeather, wHeather * 0.42);
 c = lerp(c, cWood, wWood);
 c = lerp(c, cSemi, wSemi);
 c = lerp(c, cFair, wFair);
@@ -554,6 +558,81 @@ return normalize(Wn + float3(t.x, t.y, (t.x - t.y) * 0.35));
     number(rock, 0.32, P.MP_SPECULAR, 240)
     done(rock)
 
+    # Shoreline reeds (swaying two-sided foliage) & velvety cattail heads
+    reed = material("M_Reed", shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, two_sided=True)
+    r_uv = node(reed, unreal.MaterialExpressionTextureCoordinate, -900, -200)
+    r_wp = node(reed, unreal.MaterialExpressionWorldPosition, -900, -80)
+    r_col = code(reed, """
+float v = saturate(Uv.y);
+float patchVar = 0.85 + 0.30 * sin(Wp.x * 0.015 + Wp.y * 0.019);
+float3 root = float3(0.045, 0.078, 0.020);
+float3 tip = float3(0.24, 0.19, 0.068);
+return lerp(root, tip, pow(v, 0.85)) * patchVar;
+""", {"Uv": (r_uv, ""), "Wp": (r_wp, "")}, 3, -150)
+    plug(r_col, P.MP_BASE_COLOR)
+    plug(code(reed, "return C * float3(1.25, 1.15, 0.65);", {"C": (r_col, "")}, 3, 0), P.MP_SUBSURFACE_COLOR)
+    number(reed, 0.65, P.MP_ROUGHNESS, 80)
+    number(reed, 0.25, P.MP_SPECULAR, 140)
+    plug(code(reed, """
+float v = saturate(Uv.y);
+float phase = Wp.x * 0.021 + Wp.y * 0.017;
+float sw = sin(Time * 1.9 + phase) * 5.5 + sin(Time * 3.4 + phase * 1.7) * 2.2;
+return float3(sw * v * v, cos(Time * 1.5 + phase) * 3.2 * v * v, 0.0);
+""", {
+        "Time": (node(reed, unreal.MaterialExpressionTime, -900, 220), ""),
+        "Uv": (r_uv, ""),
+        "Wp": (r_wp, ""),
+    }, 3, 240), P.MP_WORLD_POSITION_OFFSET)
+    done(reed)
+
+    cattail = material("M_Cattail")
+    plug(node(cattail, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.085, 0.038, 0.018, 1.0)), P.MP_BASE_COLOR)
+    number(cattail, 0.94, P.MP_ROUGHNESS, 40)
+    number(cattail, 0.12, P.MP_SPECULAR, 100)
+    done(cattail)
+
+    # Drifting sunlit autumn leaves (GPU swirling breeze motion + warm backlit SSS)
+    fleaf = material("M_FallingLeaf", shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, two_sided=True)
+    fl_wp = node(fleaf, unreal.MaterialExpressionWorldPosition, -900, -180)
+    fl_col = code(fleaf, """
+float h = frac(sin(dot(floor(Wp.xy / 35.0), float2(12.9898, 78.233))) * 43758.5453);
+float3 crimson = float3(0.58, 0.08, 0.02);
+float3 amber = float3(0.68, 0.28, 0.03);
+float3 gold = float3(0.76, 0.52, 0.05);
+return h < 0.35 ? lerp(crimson, amber, h / 0.35) : lerp(amber, gold, (h - 0.35) / 0.65);
+""", {"Wp": (fl_wp, "")}, 3, -150)
+    plug(fl_col, P.MP_BASE_COLOR)
+    plug(code(fleaf, "return C * float3(1.6, 1.3, 0.6);", {"C": (fl_col, "")}, 3, -10), P.MP_SUBSURFACE_COLOR)
+    number(fleaf, 0.50, P.MP_ROUGHNESS, 90)
+    plug(code(fleaf, """
+float ph = Wp.x * 0.017 + Wp.y * 0.023 + Wp.z * 0.013;
+float t = Time * 0.85 + ph;
+float driftX = sin(t) * 48.0 + sin(t * 2.1 + ph) * 18.0;
+float driftY = cos(t * 0.78 + ph) * 42.0;
+float driftZ = sin(t * 1.15) * 28.0;
+return float3(driftX, driftY, driftZ);
+""", {
+        "Time": (node(fleaf, unreal.MaterialExpressionTime, -900, 180), ""),
+        "Wp": (fl_wp, ""),
+    }, 3, 200), P.MP_WORLD_POSITION_OFFSET)
+    done(fleaf)
+
+    # Crisp tour-white dimpled golf ball shader
+    gball = material("M_GolfBall", tangent_space_normal=False)
+    gb_wp = node(gball, unreal.MaterialExpressionWorldPosition, -900, -140)
+    gb_wn = node(gball, unreal.MaterialExpressionVertexNormalWS, -900, -20)
+    plug(node(gball, unreal.MaterialExpressionConstant3Vector, -400, -180, constant=unreal.LinearColor(0.95, 0.95, 0.93, 1.0)), P.MP_BASE_COLOR)
+    gb_n = code(gball, """
+float3 p = Wp * 2.6;
+float d = sin(p.x) * sin(p.y) * sin(p.z);
+float3 grad = float3(cos(p.x)*sin(p.y)*sin(p.z), sin(p.x)*cos(p.y)*sin(p.z), sin(p.x)*sin(p.y)*cos(p.z));
+return normalize(Wn + grad * 0.14);
+""", {"Wp": (gb_wp, ""), "Wn": (gb_wn, "")}, 3, 40)
+    plug(gb_n, P.MP_NORMAL)
+    number(gball, 0.16, P.MP_ROUGHNESS, 140)
+    number(gball, 0.88, P.MP_SPECULAR, 200)
+    done(gball)
+
 
 # ---------------------------------------------------------------------------
 # Meshes
@@ -607,7 +686,7 @@ def meshes(tex, parents):
 
 def main():
     if os.environ.get("HQ_REBUILD_ALL") == "1":
-        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof"):
+        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
                 assets.delete_asset("%s/%s" % (SW, name))
         for folder in ("Meshes", "Raw", "Textures"):
