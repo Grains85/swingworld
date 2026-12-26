@@ -56,6 +56,8 @@ export class TrainMode implements GameMode {
   private shots = 0;
   private knockedTotal = 0;
   private hits = 0;
+  /** What the ball itself ran over, before it blew up: that is what the praise is for. */
+  private swept = 0;
   private element = 0;
   private timer = 0;
   private soundCooldown = 0;
@@ -260,11 +262,15 @@ export class TrainMode implements GameMode {
       : start.distanceTo(ball);
     w.roll(spinDistance, this.heading);
     if (this.cursor === this.path.length) {
-      w.swarm.effects.burst(ball, true);
+      // the ball has stopped: it blows up, and takes the robots round it along
       this.phase = "resolve";
       this.timer = 1.65;
-      this.audio.robotImpact(type.impact);
-      this.gsproCam.triggerImpact(0.24, 0.3);
+      this.swept = this.hits + hits;
+      hits += w.swarm.blast(ball, this.camera.position);
+      w.energy.visible = false;
+      this.audio.explode();
+      this.audio.tnt();
+      this.gsproCam.triggerImpact(0.62, 0.7);
     } else if (hits && this.soundCooldown <= 0) {
       this.audio.robotImpact(type.impact);
       this.soundCooldown = 0.24;
@@ -276,10 +282,10 @@ export class TrainMode implements GameMode {
     this.hud.score(this.hits, this.knockedTotal, this.cursor - 1);
     if (this.phase === "resolve")
       this.hud.setHint(
-        this.hits >= 150
-          ? "Fantastiskt slag!"
-          : this.hits
-            ? "Bra slag!"
+        this.swept >= 150
+          ? L("Fantastiskt slag!", "Fantastic shot!")
+          : this.swept
+            ? L("Bra slag!", "Good shot!")
             : L("Prova lite längre!", "Try a little longer!"),
       );
   }

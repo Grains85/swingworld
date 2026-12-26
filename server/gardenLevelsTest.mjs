@@ -1,0 +1,150 @@
+// Trädgårdsförsvar 3D: the 99 levels carry on into each other without ever stopping or asking, and the
+// whole way is played here: level 1, every boss, the finale, and the ball that starts it all again.
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+registerHooks({
+  resolve(id, context, next) {
+    return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
+  },
+});
+
+const noop = () => {};
+const gl = new Proxy({}, { get: (o, k) => (k === "measureText" ? () => ({ width: 10 }) : k in o ? o[k] : () => gl), set: (o, k, v) => ((o[k] = v), true) });
+const disk = new Map();
+globalThis.window = {
+  innerWidth: 1920, innerHeight: 1080, setTimeout: () => 0, clearTimeout: noop, addEventListener: noop, removeEventListener: noop, location: { search: "" },
+  localStorage: { getItem: (k) => disk.get(k) ?? null, setItem: (k, v) => void disk.set(k, String(v)), removeItem: (k) => void disk.delete(k) },
+};
+globalThis.document = { createElement: () => ({ getContext: () => gl, style: {}, width: 0, height: 0 }) };
+
+const { LAST_LEVEL, LOOKS, BOSS_NAMES, ZOMBIES_PER_LEVEL, levelPlan, loadProgress } = await import("../src/modes/train/garden/levels.ts");
+const { buildBoss, buildHat } = await import("../src/modes/train/garden/cast.ts");
+const { GardenWarfareMode } = await import("../src/modes/train/GardenWarfareMode.ts");
+
+// ---- the plan
+{
+  const seen = new Set();
+  for (let n = 1; n <= LAST_LEVEL; n++) {
+    const p = levelPlan(n);
+    assert.equal(p.level, n);
+    assert.ok(p.bosses.every((b) => BOSS_NAMES[b]), `level ${n}: its bosses exist`);
+    assert.equal(new Set(p.bosses).size, p.bosses.length);
+    const key = p.look.sv + "/" + p.bosses.join("+");
+    assert.ok(!seen.has(key), `level ${n} (${key}) is like no other`);
+    seen.add(key);
+    if (n > 1) {
+      const before = levelPlan(n - 1);
+      assert.notEqual(p.look, before.look, `level ${n} looks different from the one before`);
+      assert.notEqual(p.bosses[0], before.bosses[0], `level ${n} has another boss than the one before`);
+    }
+  }
+  assert.deepEqual(levelPlan(LAST_LEVEL).bosses, ["emperor"]);
+  assert.equal(levelPlan(10).bosses.length, 3, "a boss wave in every tenth level");
+  assert.equal(new Set(LOOKS.map((l) => l.hat)).size, LOOKS.length);
+}
+for (const kind of Object.keys(BOSS_NAMES)) {
+  const boss = buildBoss(kind);
+  for (let t = 0; t < 3; t += 0.1) boss.animate(t, Math.max(0, 1 - t));
+  boss.group.updateMatrixWorld(true);
+  boss.group.traverse((o) => assert.ok(o.matrixWorld.elements.every(Number.isFinite), kind + " is all in place"));
+}
+for (const l of LOOKS) assert.ok(buildHat(l.hat).children.length > 1, l.hat);
+
+// ---- the way from level 1 to 99
+const asked = [];
+const audio = new Proxy({}, { get: () => noop });
+const ctx = {
+  assets: {}, audio, renderer: {}, overlay: new Proxy({}, { get: () => noop }),
+  setHint: noop, setChoice: (c) => c && asked.push("choice"), showResults: (show) => show && asked.push("results"), showStats: noop,
+  switchMode: () => asked.push("switch"), enterWorld: () => asked.push("menu"), leave: () => asked.push("leave"),
+  onPonyReward: noop, onPonySelect: noop, onTrainResults: noop,
+};
+const DT = 1 / 20;
+const mode = new GardenWarfareMode(audio, ctx);
+mode.start();
+
+/** Plays one ball and waits for the tee to be free again; hands back the longest the player had to wait. */
+function swing(speed, direction) {
+  assert.ok(mode.gates().shot, "a ball can be hit");
+  mode.onShot({ at: 0, speed: 0.6, direction, loft: 0.28, source: "test", ballSpeedMs: speed, launchAngle: 0.2 });
+  let waited = 0;
+  let flown = false;
+  for (; waited < 30 && !(mode.gates().shot && flown); waited += DT) {
+    mode.update(DT);
+    flown ||= mode.phase !== "shot";
+    if (mode.phase === "finale") return waited;
+  }
+  return waited;
+}
+
+const swings = [];
+let longest = 0;
+let count = 0;
+let level = 1;
+let seed = 7;
+const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+let most = 0;
+let fewest = 99;
+while (mode.phase !== "finale") {
+  // (somebody like the ones at the screen: any speed, any direction, and a few seconds between the balls)
+  longest = Math.max(longest, swing(14 + random() * 44, (random() - 0.5) * 1.2));
+  count += 1;
+  for (let i = 0; i < 4 / DT && mode.phase === "ready"; i++) mode.update(DT);
+  const there = mode.zombies.filter((z) => !z.knocked).length;
+  if (mode.phase !== "finale") fewest = Math.min(fewest, there);
+  most = Math.max(most, mode.zombies.length);
+  if (mode.plan.level !== level) {
+    assert.equal(mode.plan.level, level + 1, "one level at a time");
+    assert.equal(JSON.parse(disk.get("swingworld.garden3d")).level, level + 1, "the level is kept");
+    level += 1;
+    swings.push(count);
+    count = 0;
+  }
+  assert.ok(count < 90, `level ${level} comes to an end`);
+}
+swings.push(count);
+assert.equal(level, LAST_LEVEL);
+assert.deepEqual(asked, [], "nothing is ever asked on the way");
+assert.ok(longest < 6, `the next ball is never more than a moment away (${longest.toFixed(1)} s)`);
+assert.ok(fewest >= 1, "the lawn is never empty");
+assert.ok(most <= 30, `the lawn holds ${most} zombies at most`);
+const mean = swings.reduce((a, b) => a + b, 0) / swings.length;
+assert.ok(mean > 12 && mean < 26, `a level is some fifteen to twenty swings (${mean.toFixed(1)})`);
+assert.ok(Math.min(...swings) >= 7, `no level is over in a few swings (${Math.min(...swings)})`);
+
+// ---- the finale, and the ball that starts it all again
+assert.ok(!mode.gates().shot, "the finale is not skipped by a ball already on its way");
+for (let t = 0; t < 40; t += DT) mode.update(DT);
+assert.equal(mode.phase, "finale", "the fireworks go on until somebody hits a ball");
+assert.ok(mode.gates().shot && mode.gates().ready);
+mode.onShot({ at: 0, speed: 0.6, direction: 0.1, loft: 0.28, source: "test", ballSpeedMs: 30, launchAngle: 0.2 });
+let restartTook = 0;
+while (mode.phase === "finale" && restartTook < 20) {
+  mode.update(DT);
+  restartTook += DT;
+}
+assert.equal(mode.phase, "ready");
+assert.equal(mode.plan.level, 1);
+assert.equal(loadProgress().level, 1);
+assert.ok(restartTook < 5);
+assert.deepEqual(asked, [], "nor is anything asked at the end");
+swing(35, 0);
+assert.ok(mode.levelKnocked > 0, "and the game is on again");
+mode.dispose();
+
+// ---- coming back another evening, and starting over
+{
+  disk.set("swingworld.garden3d", JSON.stringify({ level: 37, shots: 5, zombies: 9, bosses: 1 }));
+  const again = new GardenWarfareMode(audio, ctx);
+  again.start();
+  assert.equal(again.plan.level, 37, "the game goes on where it was left");
+  again.restart();
+  assert.equal(again.plan.level, 1, "Börja om is from level 1");
+  assert.equal(loadProgress().level, 1);
+  disk.set("swingworld.garden3d", "{broken");
+  assert.equal(loadProgress().level, 1);
+  again.dispose();
+}
+
+console.log(`gardenLevelsTest OK: 99 levels, ${Math.min(...swings)}-${Math.max(...swings)} swings each (${mean.toFixed(1)} on average), longest wait ${longest.toFixed(1)} s, ${fewest}-${most} zombies`);

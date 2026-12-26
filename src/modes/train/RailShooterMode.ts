@@ -17,6 +17,7 @@ import { getPlayerProfile } from "../../core/playerProfile";
 import { launchFromShot } from "../../physics/launch";
 import { pointerRay, type ClickSpot } from "../shared/clickPoint";
 import { simulateCarry } from "../../physics/golfBall";
+import { BombBlast } from "../shared/bombBlast";
 import { AaaFxSystem, CameraShake } from "../shared/aaaVisuals";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
@@ -382,6 +383,7 @@ export class RailShooterMode implements GameMode {
   private readonly hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   private readonly key = new THREE.DirectionalLight(0xffffff, 3.4);
   private readonly fx = new AaaFxSystem(260);
+  private readonly blast = new BombBlast(false);
   private readonly shake = new CameraShake();
   private readonly ball = createGolfBall(BALL_R);
   private readonly ballShadow: THREE.Mesh;
@@ -414,6 +416,8 @@ export class RailShooterMode implements GameMode {
   private shotHit: RailHit = "miss";
   private swapped = false;
   private smokeT = 0;
+  private readonly bombAt = new THREE.Vector3();
+  private bombSize = 1;
   private hud: {
     root: HTMLElement;
     name: HTMLElement;
@@ -522,7 +526,7 @@ export class RailShooterMode implements GameMode {
     this.trail.frustumCulled = false;
     this.trail.renderOrder = 2;
     this.ball.renderOrder = 3;
-    this.scene.add(this.hemi, this.key, this.ballShadow, this.trail, this.ball, this.fx.group);
+    this.scene.add(this.hemi, this.key, this.ballShadow, this.trail, this.ball, this.fx.group, this.blast.points);
 
     // what is in the air between you and the machine: spray, embers, rain. Its streaks are as long as
     // the speed, so at a station every drop all but hangs where it is.
@@ -585,6 +589,20 @@ export class RailShooterMode implements GameMode {
     f.mesh.position.copy(at);
     f.mesh.scale.setScalar(size * 0.4);
     f.mesh.visible = true;
+  }
+
+  private bomb(at: THREE.Vector3, size: number): void {
+    this.bombAt.copy(at);
+    this.bombSize = size;
+    this.flash(at, 24 * size, 0xff8a2a, 0.6);
+    this.flash(at, 14 * size, 0xffd27a, 0.42);
+    this.flash(at, 9 * size, 0xffffff, 0.26);
+    this.blast.explode(at, 1.05 * size, false);
+    this.fx.burstSparks(at, 0xffc21a, 60);
+    this.fx.burstSparks(at, 0xff6a1a, 40);
+    this.fx.spawnShockwave(at, 0xffd9a0, 8 * size, true);
+    this.shake.kick(0.75 * size);
+    this.audio.explode();
   }
 
   private scorch(px: number, py: number, size: number): void {
@@ -831,8 +849,9 @@ export class RailShooterMode implements GameMode {
     this.phase = "impact";
     this.phaseT = 0;
     this.ball.visible = false;
+    // the ball is a bomb: wherever it ends up, it goes off
     if (hit === "miss") {
-      this.audio.retry();
+      this.bomb(this.ball.position.clone(), 0.75);
       this.callOut(L("MISS", "MISS"), "dim");
     } else {
       this.bossHp = Math.max(0, this.bossHp - dmg);
@@ -840,15 +859,11 @@ export class RailShooterMode implements GameMode {
       const big = hit !== "armour";
       this.hitGlow = big ? 1 : 0.35;
       this.kick = big ? 1 : 0.4;
-      this.shake.kick(big ? 0.7 : 0.3);
       const at = this.shotTo.clone();
-      this.flash(at, big ? (hit === "bullseye" ? 26 : 19) : 8, big ? 0xffc870 : 0xdfe8ff, big ? 0.5 : 0.28);
-      if (big) this.flash(at, hit === "bullseye" ? 12 : 9, 0xffffff, 0.3);
-      this.fx.burstSparks(at, big ? 0xffc21a : 0xcfd8e6, big ? 46 : 16);
+      this.bomb(at, hit === "bullseye" ? 1.35 : big ? 1.1 : 0.8);
       this.fx.spawnShockwave(at, big ? st.glow : 0xdfe8ff, hit === "bullseye" ? 7 : big ? 4.6 : 2.4, true);
       this.scorch(this.shotPx[0], this.shotPx[1], hit === "bullseye" ? 250 : big ? 210 : 130);
-      if (big) this.audio.explode();
-      else this.audio.blockHit();
+      if (!big) this.audio.blockHit();
       this.callOut(
         hit === "bullseye" ? "BULLSEYE  −" + dmg : hit === "armour" ? L("PANSAR  −", "ARMOUR  −") + dmg : L("TRÄFF  −", "HIT  −") + dmg,
         big ? "hot" : "dim",
@@ -987,6 +1002,13 @@ export class RailShooterMode implements GameMode {
       this.drawTrail(k);
       if (k >= 1) this.strike();
     } else if (this.phase === "impact") {
+      // (and goes on going off for a moment, all round the place it struck)
+      if (this.phaseT < 0.5 && Math.floor(this.phaseT / 0.08) !== Math.floor((this.phaseT - real) / 0.08)) {
+        const a = Math.random() * Math.PI * 2;
+        const at = this.bombAt.clone().add(new THREE.Vector3(Math.cos(a), Math.sin(a), 0).multiplyScalar((1 + Math.random() * 2.2) * this.bombSize));
+        this.flash(at, (8 + Math.random() * 8) * this.bombSize, Math.random() < 0.5 ? 0xff9a2a : 0xff5a1a, 0.42);
+        this.fx.burstSparks(at, 0xffc21a, 14);
+      }
       if (this.phaseT >= 0.95) this.afterImpact();
     } else if (this.phase === "kill") {
       this.burn = clamp(this.phaseT / 1.9, 0, 1);
@@ -1107,6 +1129,7 @@ export class RailShooterMode implements GameMode {
     (this.motes.material as THREE.LineBasicMaterial).opacity = mo.opacity * (0.5 + 0.5 * speedK);
 
     this.fx.update(real * Math.max(ts * 2.2, 0.4));
+    this.blast.update(real);
 
     // ---- read-outs
     const h = this.hud;
@@ -1167,6 +1190,7 @@ export class RailShooterMode implements GameMode {
     this.clearScorches();
     for (const tex of this.plates) tex.dispose();
     this.fx.dispose();
+    this.blast.dispose();
     disposeObject3D(this.scene);
   }
 }

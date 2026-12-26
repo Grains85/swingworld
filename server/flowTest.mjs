@@ -419,7 +419,8 @@ const train=game.mode;
 assert.equal(train.phase,"shot");
 until(()=>train.phase==="resolve");
 assert.equal(lastStats.gameDistance,55);
-assert(train.hits>0 && train.hits<30);
+assert(train.swept>0 && train.swept<30); // the ball ploughs a narrow lane ...
+assert(train.hits>train.swept+30); // ... and blows up where it stops, with the robots round it
 for(const side of ["left","right","left","right"]) {
   await shot(side);
   assert.equal(Math.sign(train.path.at(-1).x),side==="left" ? -1 : 1);

@@ -198,6 +198,23 @@ export class Impacts extends THREE.Group {
       if (finish) f.vel.multiplyScalar(0.45);
     }
   }
+  /** What a bomb throws up round it: rings running out along the ground, and scrap (its fire: shared/bombBlast.ts). */
+  debris(at: THREE.Vector3) {
+    const from = at.clone();
+    from.y = Math.max(0.6, from.y);
+    for (let i = 0; i < 3; i++) {
+      const f = this.particle(from, "rings", 0.38 + i * 0.14, 7 + i * 3);
+      f.color.setRGB(3, 1.7 - i * 0.3, 0.5);
+    }
+    for (let i = 0; i < 110; i++) {
+      const metal = i % 3 === 0;
+      const f = this.particle(from, metal ? "metal" : "shards", 0.6 + Math.random() * 0.8, metal ? 0.14 + Math.random() * 0.24 : 0.05 + Math.random() * 0.09);
+      f.vel.randomDirection().multiplyScalar(7 + Math.random() * 16);
+      f.vel.y = Math.abs(f.vel.y) + 6;
+      if (metal) f.color.setHex(0x5f7da3);
+      else f.color.setRGB(3, 1 + Math.random() * 1.2, 0.2);
+    }
+  }
   update(dt: number) {
     const d = this.dummy;
     for (const mesh of this.children as THREE.InstancedMesh[])

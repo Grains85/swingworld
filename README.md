@@ -245,3 +245,15 @@ Test: `npm run test:players` (sparade spelare, röst, specialbollar, träd) och 
 På Höstparken, Pebble Beach och St Andrews väljer du **Grafik** i Rundinställningar: `Default` (three.js) eller `HQ`, där banan ritas av ett Unreal-program på samma dator. Spelet, bollen och poängen är desamma. Saknas HQ, eller stängs det, ritar Default.
 
 HQ installeras med `npm run hq:setup` när Unreal Engine 5.9 finns på datorn. Mer i [unreal/README.md](unreal/README.md). Test: `npm run test:hq`.
+
+## 17. Trädgårdsförsvar 3D: 99 nivåer utan avbrott
+
+Spelet rullar hela tiden: ingen fråga, ingen paus. Nya zombier klättrar upp ur gräset när det börjar glesna. Efter 40 zombier kommer nivåns boss (tre träffar, och varje boll tar), sedan sveper nästa nivå förbi medan nästa boll redan kan slås. En nivå är ungefär 20 slag.
+
+- Varje nivå har eget väder och ljus, egna hattar och en egen boss; ingen kombination kommer två gånger. Var tionde nivå slutar med en bossvåg på tre, och nivå 99 med Zombiekejsaren.
+- Efter nivå 99: fyrverkeri, alla figurer på gräsmattan och eftertexter, tills någon slår en boll. Då börjar nivå 1 om.
+- Nivån sparas i webbläsaren (`swingworld.garden3d`), så familjen fortsätter där den slutade. **Börja om** går till nivå 1.
+- Titta på en viss nivå: `?mode=garden-3d&level=99`.
+- Nivåplanen står i `src/modes/train/garden/levels.ts`, figurerna i `cast.ts`, himmel, väder och fyrverkeri i `sky.ts`.
+
+Test: `npm run test:garden` (spelar hela vägen från nivå 1 till 99 och omstarten).

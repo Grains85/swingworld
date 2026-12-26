@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { L, t } from "../../i18n/index";
+import { L, getLocale } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
@@ -23,9 +23,19 @@ import {
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { GSPRO_FOLLOW_PRESETS, GsproFollowTracker } from "../../core/gsproFollow";
+import { getParty } from "../../core/party";
+import { buildBoss, buildHat, type BossModel } from "./garden/cast";
+import { GardenHud } from "./garden/hud";
+import {
+  BOSS_NAMES, FINALE_LOOK, LAST_LEVEL, LOOKS, ZOMBIES_PER_LEVEL,
+  freshProgress, levelPlan, loadProgress, saveProgress,
+  type BossKind, type GardenLook, type GardenProgress, type LevelPlan,
+} from "./garden/levels";
+import { Fireworks, GardenSky } from "./garden/sky";
 
-type Phase = "ready" | "shot" | "resolve" | "milestone";
-export type ZombieKind = "normal" | "cone" | "bucket" | "boss";
+type Phase = "ready" | "shot" | "resolve" | "finale";
+export type ZombieKind = "normal" | "hat" | "cone" | "bucket" | "boss";
+type Gait = "walk" | "hop" | "dance";
 export type PowerUpKind = "chili" | "ice" | "cherry";
 
 type ZombieEntity = {
@@ -41,7 +51,6 @@ type ZombieEntity = {
   baseY: number;
   speed: number;
   wobblePhase: number;
-  hp: number;
   frozenTimer: number;
   knocked: boolean;
   flyTimer: number;
@@ -51,7 +60,14 @@ type ZombieEntity = {
   hatPos: THREE.Vector3;
   hatVel: THREE.Vector3;
   hatAngVel: THREE.Vector3;
+  gait: Gait;
+  /** Seconds left of climbing out of the lawn. */
+  rise: number;
+  boss: { kind: BossKind; model: BossModel; scale: number; hearts: number; full: number; hurt: number; hitBy: number } | null;
 };
+
+/** The restart ball of the finale, on its way up. */
+type SkyShot = { time: number; side: number; burst: boolean };
 
 type PowerUpEntity = {
   kind: PowerUpKind;
@@ -89,7 +105,12 @@ type BlastRing = {
   maxScale: number;
 };
 
-const CHECKIN_EVERY = 10;
+/** The lawn is never emptied: when so few zombies are left on it, new ones climb out of the grass. */
+const CROWD = { low: 5, full: 10 };
+const CROWD_WITH_BOSS = { low: 2, full: 5 };
+const RISE_SECONDS = 0.9;
+/** The finale plays for this long before a ball starts the game again (so that nobody misses it). */
+const FINALE_HOLD = 6;
 const TEE_POS = new THREE.Vector3(0, 0.22, 0);
 const FENCE_LIMIT_Z = -6.2;
 const LAWN_HALF_W = 12.0;
@@ -125,6 +146,11 @@ export class GardenWarfareMode implements GameMode {
   /** The plants the players have found for the garden patch, on a board by the fence. */
   private garden: FindBoard | null = null;
   private readonly camShake = new CameraShake();
+  private sky!: GardenSky;
+  private readonly hud = new GardenHud();
+  private readonly fireworks = new Fireworks();
+  /** One of each zombie and bomb is modelled; the ones on the lawn are copies that share its shapes and colours. */
+  private readonly moulds = new Map<string, THREE.Group>();
 
   private readonly camPos = new THREE.Vector3(0, 3.6, 6.6);
   private readonly camLook = new THREE.Vector3(0, 1.5, -24);
@@ -138,8 +164,18 @@ export class GardenWarfareMode implements GameMode {
 
   phase: Phase = "ready";
   shots = 0;
-  wave = 1;
-  wavesCleared = 0;
+  progress: GardenProgress = freshProgress();
+  plan: LevelPlan = levelPlan(1);
+  /** Zombies sent flying in this level, and whether its boss has come out. */
+  levelKnocked = 0;
+  bossOut = false;
+  private bossHit: BossKind | null = null;
+  private spawned = 0;
+  private hintTimer = 0;
+  private finaleTime = 0;
+  private nextRocket = 0;
+  private curtain: BossKind[] = [];
+  private skyShot: SkyShot | null = null;
   zombiesKnocked = 0;
   powerUpsTriggered = 0;
   bossesDefeated = 0;
@@ -158,7 +194,6 @@ export class GardenWarfareMode implements GameMode {
   private shotLaunchAngleDeg = 0;
   private shotMeasured = false;
   private resolveTimer = 0;
-  private waveClearDelay = 0;
   private clock = 0;
   private shieldFlashTimer = 0;
   private shieldLineMat: THREE.MeshBasicMaterial | null = null;
@@ -190,7 +225,12 @@ export class GardenWarfareMode implements GameMode {
     this.buildGardenWorld();
     this.buildFindBoard();
     this.buildDefendingPlants();
-    this.scene.add(this.zombieContainer, this.powerUpContainer, this.fxContainer, this.fx.group);
+    this.scene.add(this.zombieContainer, this.powerUpContainer, this.fxContainer, this.fx.group, this.fireworks.points);
+    this.fireworks.onLaunch = () => this.audio.spaceLaunch();
+    this.fireworks.onBurst = (color, size) => {
+      this.sky.glow(color, 0.28 * size);
+      this.audio.barrelChainBoom(Math.floor(Math.random() * 4));
+    };
 
     this.teeMat.position.set(0, 0.015, 0);
     this.tee.position.set(0, 0.01, 0);
@@ -208,7 +248,8 @@ export class GardenWarfareMode implements GameMode {
     this.atmosphere = createAtmosphere(this.scene, "sunny-countryside", { centerZ: -30, radius: 420 });
 
     // Warm golden afternoon sunlight with crisp 2048x2048 shadows
-    this.scene.add(new THREE.HemisphereLight(0xdff5ff, 0x458e34, 1.15));
+    const hemi = new THREE.HemisphereLight(0xdff5ff, 0x458e34, 1.15);
+    this.scene.add(hemi);
     const sunLight = new THREE.DirectionalLight(0xfff1cc, 1.72);
     sunLight.position.set(28, 46, 20);
     sunLight.castShadow = true;
@@ -224,19 +265,18 @@ export class GardenWarfareMode implements GameMode {
     this.scene.add(sunLight);
 
     // Photorealistic sunny Pixar / Garden-Warfare-2 suburban neighborhood panorama (zero seam!)
-    this.scene.add(
-      createHorizonCylinder({
-        url: "/assets/arenas/garden-suburb-horizon.webp",
-        radius: 175,
-        height: 112,
-        bottomY: -10,
-        centerZ: -44,
-        repeatX: 2,
-        fallbackColor: 0x76c9ff,
-        fog: false,
-        rotationY: Math.PI * 0.5,
-      }),
-    );
+    const street = createHorizonCylinder({
+      url: "/assets/arenas/garden-suburb-horizon.webp",
+      radius: 175,
+      height: 112,
+      bottomY: -10,
+      centerZ: -44,
+      repeatX: 2,
+      fallbackColor: 0x76c9ff,
+      fog: false,
+      rotationY: Math.PI * 0.5,
+    });
+    this.scene.add(street);
 
     const grassPbr = getMeadowGrassTextures();
     const woodPbr = getRusticWoodTextures();
@@ -446,13 +486,24 @@ export class GardenWarfareMode implements GameMode {
       [-15.5, -84, "oak", 1.25],
       [15.5, -86, "oak", 1.25],
     ];
+    // (the leaves get materials of the garden's own: they turn with the season, and other games share the originals)
+    const leaves = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     treeSpots.forEach(([tx, tz, kind, sc], idx) => {
-      const tree = buildOrganicDeciduousTree(kind, 500 + idx).group;
+      const { group: tree, apples } = buildOrganicDeciduousTree(kind, 500 + idx);
+      tree.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh || mesh.geometry.type === "CylinderGeometry" || apples.includes(mesh)) return;
+        const shared = mesh.material as THREE.MeshStandardMaterial;
+        if (!leaves.has(shared)) leaves.set(shared, shared.clone());
+        mesh.material = leaves.get(shared)!;
+      });
       tree.position.set(tx, 0, tz);
       tree.scale.setScalar(sc);
       tree.rotation.y = (idx * 1.37) % (Math.PI * 2);
       this.scene.add(tree);
     });
+
+    this.sky = new GardenSky({ scene: this.scene, sun: sunLight, hemi, street, leaves: [...leaves.values()] }, LOOKS[0]);
   }
 
   private addGardenGnome(x: number, z: number, rotY: number): void {
@@ -676,31 +727,26 @@ export class GardenWarfareMode implements GameMode {
     return { kind: "peashooter", group, head, baseY: 0, phase, cheerTimer: 0 };
   }
 
-  private createZombie(kind: ZombieKind, x: number, z: number, index: number): ZombieEntity {
+  private zombieMould(kind: Exclude<ZombieKind, "boss">, variant: number, look: GardenLook): THREE.Group {
+    // (a cone or a bucket is worn with the same clothes all year round)
+    const key = kind === "cone" || kind === "bucket" ? [kind, variant].join() : [kind, variant, look.hat, look.weather].join();
+    const made = this.moulds.get(key);
+    if (made) return made;
     const group = new THREE.Group();
-    const isBoss = kind === "boss";
-    const scale = isBoss ? 1.72 : 1.0;
+    const index = variant;
 
     // Grounded soft contact shadow
     group.add(createContactShadow(0.74, 0.52));
 
     const skinMat = new THREE.MeshStandardMaterial({
-      color: isBoss ? 0x6fc452 : 0x82d85c,
+      color: 0x82d85c,
       roughness: 0.55,
     });
     const darkSkinMat = new THREE.MeshStandardMaterial({
-      color: isBoss ? 0x58a640 : 0x67b548,
+      color: 0x67b548,
       roughness: 0.64,
     });
-    const shirtColor = isBoss
-      ? 0x6c35d4
-      : kind === "bucket"
-        ? 0x355eb3
-        : kind === "cone"
-          ? 0x7d4c2c
-          : index % 2 === 0
-            ? 0x6d4226
-            : 0x43633c;
+    const shirtColor = kind === "bucket" ? 0x355eb3 : kind === "cone" ? 0x7d4c2c : look.jackets[index % 2];
     const jacketMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.76 });
     const collarMat = new THREE.MeshStandardMaterial({ color: 0xeee8d8, roughness: 0.72 });
     const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2c426b, roughness: 0.84 });
@@ -728,7 +774,7 @@ export class GardenWarfareMode implements GameMode {
 
     const tie = new THREE.Mesh(
       new THREE.BoxGeometry(0.13, 0.54, 0.06),
-      new THREE.MeshStandardMaterial({ color: isBoss ? 0xffd23f : 0xe03434, roughness: 0.46 }),
+      new THREE.MeshStandardMaterial({ color: 0xe03434, roughness: 0.46 }),
     );
     tie.position.set(0, 1.28, 0.28);
     tie.rotation.z = 0.09;
@@ -852,39 +898,10 @@ export class GardenWarfareMode implements GameMode {
       bucketGroup.rotation.z = 0.18;
       head.add(bucketGroup);
       hat = bucketGroup;
-    } else if (kind === "boss") {
-      const crownGroup = new THREE.Group();
-      const goldMat = new THREE.MeshPhysicalMaterial({
-        color: 0xffd942,
-        emissive: 0x6b4800,
-        emissiveIntensity: 0.32,
-        metalness: 0.92,
-        roughness: 0.15,
-        clearcoat: 0.7,
-      });
-      const rubyMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.25, 0.45) });
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.38, 0.28, 16), goldMat);
-      band.position.y = 0.16;
-      for (let p = 0; p < 5; p++) {
-        const a = (p / 5) * Math.PI * 2;
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.3, 8), goldMat);
-        spike.position.set(Math.cos(a) * 0.29, 0.4, Math.sin(a) * 0.29);
-        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), rubyMat);
-        gem.position.set(Math.cos(a) * 0.37, 0.16, Math.sin(a) * 0.37);
-        crownGroup.add(spike, gem);
-      }
-      crownGroup.add(band);
-      crownGroup.position.set(0, 0.34, 0);
-      head.add(crownGroup);
-      hat = crownGroup;
-
-      const aura = new THREE.Mesh(
-        new THREE.RingGeometry(0.7, 0.98, 24),
-        new THREE.MeshBasicMaterial({ color: 0xffd740, side: THREE.DoubleSide, transparent: true, opacity: 0.7 }),
-      );
-      aura.rotation.x = -Math.PI / 2;
-      aura.position.y = 0.04;
-      group.add(aura);
+    } else if (kind === "hat") {
+      hat = buildHat(look.hat);
+      hat.position.set(0, 0.24, 0);
+      head.add(hat);
     }
 
     group.add(head);
@@ -911,24 +928,51 @@ export class GardenWarfareMode implements GameMode {
         obj.castShadow = true;
       }
     });
-    group.scale.setScalar(scale);
+    leftArm.name = "leftArm";
+    rightArm.name = "rightArm";
+    head.name = "head";
+    iceBlock.name = "ice";
+    if (hat) hat.name = "hat";
+    this.moulds.set(key, group);
+    return group;
+  }
+
+  private createZombie(kind: Exclude<ZombieKind, "boss">, x: number, z: number, index: number, look = this.plan.look): ZombieEntity {
+    const group = this.zombieMould(kind, index % 2, look).clone(true);
+    // (a few hop and a few are small and quick, from the second level on: just for the look of it)
+    const later = this.plan.level > 1;
+    const small = later && index % 7 === 5;
+    group.scale.setScalar(small ? 0.76 : 1);
+    return this.enlist(kind, group, x, z, (0.72 + (index % 4) * 0.1) * (small ? 1.5 : 1) * this.plan.zombieSpeed, index, later && index % 5 === 3 ? "hop" : "walk", null);
+  }
+
+  private createBoss(kind: BossKind, x: number, z: number, scale: number, hearts: number): ZombieEntity {
+    const model = buildBoss(kind);
+    model.group.scale.setScalar(scale);
+    return this.enlist("boss", model.group, x, z, 0.55, this.zombies.length, "walk", { kind, model, scale, hearts, full: hearts, hurt: 0, hitBy: -1 });
+  }
+
+  private enlist(kind: ZombieKind, group: THREE.Group, x: number, z: number, speed: number, index: number, gait: Gait, boss: ZombieEntity["boss"]): ZombieEntity {
     group.position.set(x, 0, z);
     this.zombieContainer.add(group);
-
-    return {
+    // (a boss has no such parts: it moves in its own way)
+    const part = (name: string) => group.getObjectByName(name) ?? new THREE.Object3D();
+    const entity: ZombieEntity = {
       kind,
       group,
-      leftArm,
-      rightArm,
-      head,
-      hat,
-      iceBlock,
+      leftArm: part("leftArm"),
+      rightArm: part("rightArm"),
+      head: part("head"),
+      hat: group.getObjectByName("hat") ?? null,
+      iceBlock: part("ice") as THREE.Mesh,
+      gait,
+      rise: 0,
+      boss,
       x,
       z,
       baseY: 0,
-      speed: isBoss ? 0.58 : 0.72 + (index % 4) * 0.1,
+      speed,
       wobblePhase: index * 1.15,
-      hp: 1,
       frozenTimer: 0,
       knocked: false,
       flyTimer: 0,
@@ -939,9 +983,26 @@ export class GardenWarfareMode implements GameMode {
       hatVel: new THREE.Vector3(),
       hatAngVel: new THREE.Vector3(),
     };
+    this.zombies.push(entity);
+    return entity;
+  }
+
+  /** Lets someone climb up out of the lawn instead of just standing there. */
+  private climbOut(z: ZombieEntity, seconds = RISE_SECONDS): void {
+    z.rise = seconds;
+    z.group.position.y = -3;
+    this.fx.burstTurfDivots(new THREE.Vector3(z.x, 0.1, z.z), z.boss ? 24 : 8);
   }
 
   private createPowerUp(kind: PowerUpKind, x: number, z: number, index: number): PowerUpEntity {
+    const mould = this.moulds.get(kind) ?? this.powerUpMould(kind);
+    const group = mould.clone(true);
+    group.position.set(x, 0, z);
+    this.powerUpContainer.add(group);
+    return { kind, group, ring: group.children[0] as THREE.Mesh, x, z, active: true, bobPhase: index * 1.9 };
+  }
+
+  private powerUpMould(kind: PowerUpKind): THREE.Group {
     const group = new THREE.Group();
     const ringColor = kind === "chili" ? 0xff5226 : kind === "ice" ? 0x45f0ff : 0xff2e63;
 
@@ -1020,74 +1081,243 @@ export class GardenWarfareMode implements GameMode {
     }
 
     group.add(icon);
-    group.position.set(x, 0, z);
-    this.powerUpContainer.add(group);
-
-    return {
-      kind,
-      group,
-      ring,
-      x,
-      z,
-      active: true,
-      bobPhase: index * 1.9,
-    };
+    this.moulds.set(kind, group);
+    return group;
   }
 
-  private clearWaveObjects(): void {
-    for (const z of this.zombies) {
-      if (z.hat && z.hatDetached) {
-        this.fxContainer.remove(z.hat);
-        disposeObject3D(z.hat);
-      }
-      this.zombieContainer.remove(z.group);
-      disposeObject3D(z.group);
-    }
-    this.zombies.length = 0;
+  /** Takes a zombie off the lawn. (Only a boss is modelled for itself; the others' shapes belong to the mould.) */
+  private discharge(z: ZombieEntity): void {
+    if (z.hat && z.hatDetached) this.fxContainer.remove(z.hat);
+    this.zombieContainer.remove(z.group);
+    if (z.boss) disposeObject3D(z.group);
+  }
 
-    for (const p of this.powerUps) {
-      this.powerUpContainer.remove(p.group);
-      disposeObject3D(p.group);
-    }
+  private clearLawn(): void {
+    for (const z of this.zombies) this.discharge(z);
+    this.zombies.length = 0;
+    for (const p of this.powerUps) this.powerUpContainer.remove(p.group);
     this.powerUps.length = 0;
   }
 
-  private spawnWave(waveNum: number): void {
-    this.clearWaveObjects();
-    const count = Math.min(8 + waveNum, 12);
-    const hasBoss = waveNum % 2 === 0;
+  private alive(boss: boolean): ZombieEntity[] {
+    return this.zombies.filter((z) => !z.knocked && (z.boss !== null) === boss);
+  }
 
-    for (let i = 0; i < count; i++) {
-      const col = i % 4;
-      const row = Math.floor(i / 4);
-      const jitterX = Math.sin(waveNum * 3.1 + i * 2.3) * 1.3;
-      const x = clamp(-8.2 + col * 5.4 + jitterX, -10.5, 10.5);
-      const z = -19 - row * 10.5 - (i % 2) * 3.2;
+  private nextKind(i: number): Exclude<ZombieKind, "boss"> {
+    if (i % 3 === 1) return "cone";
+    if (i % 3 === 2) return "bucket";
+    return i % 2 === 0 ? "hat" : "normal";
+  }
 
-      let kind: ZombieKind = "normal";
-      if (hasBoss && i === count - 1) {
-        kind = "boss";
-      } else if (i % 3 === 1) {
-        kind = "cone";
-      } else if (i % 3 === 2) {
-        kind = "bucket";
-      }
-
-      const entity = this.createZombie(kind, kind === "boss" ? 0 : x, kind === "boss" ? -38 : z, i);
-      this.zombies.push(entity);
+  /** The first zombies of an evening stand on the lawn when the game opens. */
+  private firstCrowd(): void {
+    this.clearLawn();
+    for (let i = 0; i < 9; i++) {
+      const x = clamp(-8.2 + (i % 4) * 5.4 + Math.sin(3.1 + i * 2.3) * 1.3, -10.5, 10.5);
+      this.createZombie(this.nextKind(i), x, -19 - Math.floor(i / 4) * 10.5 - (i % 2) * 3.2, i);
     }
+    this.spawned = 9;
+    this.layBombs();
+  }
 
-    // Spawn 3 colorful explosive garden power-ups across the lawn!
+  /** Keeps the lawn full: new zombies climb out of the grass, and the bombs that have gone off are laid again. */
+  private fillLawn(): void {
+    const crowd = this.bossOut ? CROWD_WITH_BOSS : CROWD;
+    const there = this.alive(false).length;
+    if (there > crowd.low) return;
+    for (let n = there; n < crowd.full; n++) {
+      let x = 0;
+      let z = 0;
+      for (let tries = 0; tries < 12; tries++) {
+        x = (Math.random() - 0.5) * 20;
+        z = -20 - Math.random() * 28;
+        if (this.zombies.every((o) => o.knocked || Math.hypot(o.x - x, o.z - z) > (o.boss ? 5 : 3.2))) break;
+      }
+      const i = this.spawned++;
+      this.climbOut(this.createZombie(this.nextKind(i), x, z, i), RISE_SECONDS + (n - there) * 0.12);
+    }
+    this.layBombs();
+  }
+
+  private layBombs(): void {
     const layout: Array<[PowerUpKind, number, number]> = [
       ["chili", -6.2, -26],
       ["ice", 0.0, -23],
       ["cherry", 6.2, -28],
     ];
-    for (let i = 0; i < layout.length; i++) {
-      const [kind, px, pz] = layout[i];
-      const shiftX = ((waveNum + i) % 3 - 1) * 1.2;
-      this.powerUps.push(this.createPowerUp(kind, clamp(px + shiftX, -9.5, 9.5), pz - (waveNum % 2) * 2.5, i));
+    layout.forEach(([kind, px, pz], i) => {
+      const old = this.powerUps.findIndex((p) => p.kind === kind);
+      if (old >= 0) {
+        if (this.powerUps[old].active) return;
+        this.powerUpContainer.remove(this.powerUps[old].group);
+        this.powerUps.splice(old, 1);
+      }
+      const shift = (((this.spawned + i) % 3) - 1) * 1.2;
+      this.powerUps.push(this.createPowerUp(kind, clamp(px + shift, -9.5, 9.5), pz - (this.spawned % 2) * 2.5, i));
+    });
+  }
+
+  // ---- the levels: they carry on into each other while the ball is being played
+
+  private showLevel(): void {
+    const bosses = this.alive(true).map((z) => ({ kind: z.boss!.kind, hearts: z.boss!.hearts, full: z.boss!.full }));
+    this.hud.level(this.plan.level, this.levelKnocked / ZOMBIES_PER_LEVEL, bosses);
+  }
+
+  private bossEnters(): void {
+    this.bossOut = true;
+    const { bosses, hearts, bossScale } = this.plan;
+    bosses.forEach((kind, i) => {
+      const boss = this.createBoss(kind, bosses.length > 1 ? (i - 1) * 7 : 0, -30 - (i % 2) * 5, bossScale, hearts);
+      this.climbOut(boss, 1.5 + i * 0.4);
+    });
+    this.audio.trexRoar();
+    this.camShake.kick(0.5);
+    this.hud.call(bosses.length > 1 ? L("Bossvåg!", "Boss wave!") : L(BOSS_NAMES[bosses[0]].sv, BOSS_NAMES[bosses[0]].en) + "!", "", "boss");
+  }
+
+  private levelDone(): void {
+    if (this.plan.level >= LAST_LEVEL) {
+      this.startFinale();
+      return;
     }
+    this.enterLevel(this.plan.level + 1);
+    saveProgress(this.progress);
+    this.audio.podiumFanfare();
+    this.audio.cheer();
+    this.cheerPlants(2.4);
+    for (let i = 0; i < 5; i++) this.fireworks.rocket((i - 2) * 9, -62 - (i % 2) * 10, 17 + (i % 2) * 6);
+    this.hud.call(L("Nivå ", "Level ") + this.plan.level, L(this.plan.look.sv, this.plan.look.en));
+  }
+
+  private enterLevel(level: number, now = false): void {
+    this.plan = levelPlan(level);
+    this.progress.level = this.plan.level;
+    this.levelKnocked = 0;
+    this.bossOut = false;
+    this.wear(this.plan.look, now);
+  }
+
+  private wear(look: GardenLook, now = false): void {
+    this.sky.setLook(look, now);
+    this.fireworks.setNight(look.veil > 0.85);
+  }
+
+  /** After a shot: whatever has come due happens while the next ball is already on the tee. */
+  private carryOn(): void {
+    if (this.bossOut) {
+      if (this.alive(true).length === 0) this.levelDone();
+    } else if (this.levelKnocked >= ZOMBIES_PER_LEVEL) this.bossEnters();
+    if (this.phase === "finale") return;
+    this.fillLawn();
+    this.showLevel();
+    this.phase = "ready";
+    this.resetBallAtTee();
+  }
+
+  // ---- all 99 levels done: fireworks, the whole cast on the lawn, credits, and a ball that starts it all again
+
+  private startFinale(): void {
+    this.phase = "finale";
+    this.finaleTime = 0;
+    this.nextRocket = 0.4;
+    this.skyShot = null;
+    this.ctx.showStats(null);
+    this.ctx.setHint("");
+    this.wear(FINALE_LOOK);
+    this.clearLawn();
+    this.peaGroup.visible = false;
+    this.readyRing.visible = false;
+    this.trail.clear();
+    // every kind of zombie comes out to dance, and behind them the ten bosses take their bow
+    for (let i = 0; i < 12; i++) {
+      const look = LOOKS[i % LOOKS.length];
+      const row = i % 2;
+      const z = this.createZombie(i === 10 ? "cone" : i === 11 ? "bucket" : "hat", -11 + i * 2, -14.5 - row * 3, i, look);
+      z.gait = "dance";
+      this.climbOut(z, 0.8 + i * 0.14);
+    }
+    this.curtain = LOOKS.map((_, i) => levelPlan(i + 1).bosses[0]);
+    this.camTargetPos.set(0, 4.4, 8.2);
+    this.camTargetLook.set(0, 9.2, -34);
+    this.audio.podiumFanfare();
+    this.audio.cheer();
+    this.hud.call(L("Du klarade allt!", "You did it all!"), LAST_LEVEL + L(" nivåer", " levels"), "grand");
+    const sv = getLocale() === "sv";
+    this.hud.credits(this.progress, getParty(sv).players.map((p) => p.name));
+  }
+
+  private updateFinale(step: number): void {
+    const before = this.finaleTime;
+    this.finaleTime += step;
+    const passed = (at: number) => before < at && this.finaleTime >= at;
+    this.cheerPlants(0.6);
+
+    // the bosses, one at a time (each is modelled as it comes, so that no frame has to make them all)
+    if (this.curtain.length && this.finaleTime > 2.2 + (LOOKS.length - this.curtain.length) * 0.3) {
+      const i = LOOKS.length - this.curtain.length;
+      const boss = this.createBoss(this.curtain.shift()!, -12.6 + i * 2.8, -26 - (i % 2) * 2.6, 0.62, 1);
+      boss.gait = "dance";
+      this.climbOut(boss, 1.1);
+    }
+
+    this.nextRocket -= step;
+    if (this.nextRocket <= 0 && !this.skyShot?.burst) {
+      const wild = this.finaleTime < 14 || this.finaleTime % 20 > 15;
+      this.nextRocket = wild ? 0.22 + Math.random() * 0.2 : 0.5 + Math.random() * 0.5;
+      const side = Math.random() * 2 - 1;
+      this.fireworks.rocket(side * 46, -62 - Math.random() * 34, 22 + Math.random() * 20, undefined, undefined, 1 + Math.random() * 0.4);
+    }
+    if (passed(1.4) || Math.floor(before / 21) !== Math.floor(this.finaleTime / 21)) this.fireworks.rocket(Math.floor(this.finaleTime / 21) % 2 ? 30 : -30, -72, 30, "99", 0xffd23f, 1.1);
+    if (Math.floor(before / 9) !== Math.floor(this.finaleTime / 9)) {
+      this.audio.cheer();
+      this.audio.podiumFanfare();
+      this.fx.burstConfetti(new THREE.Vector3(0, 5, -8), 60);
+    }
+    if (passed(FINALE_HOLD)) {
+      this.peaGroup.visible = true;
+      this.peaGroup.position.copy(TEE_POS);
+      this.readyRing.visible = true;
+      this.hud.again(true);
+    }
+
+    const s = this.skyShot;
+    if (!s) return;
+    s.time += step;
+    if (!s.burst) {
+      // the restart ball goes up like a rocket and bursts over the street
+      const k = Math.min(1, s.time / 1.5);
+      const p = this.peaGroup.position;
+      p.set(s.side * 16 * k, TEE_POS.y + Math.sin((k * Math.PI) / 2) * 30, -66 * k);
+      this.fireworks.trail(p.x, p.y, p.z, 0x9dff3b, 1.1);
+      this.fireworks.trail(p.x, p.y, p.z, 0xffffff, 0.7);
+      if (k < 1) return;
+      s.burst = true;
+      s.time = 0;
+      this.peaGroup.visible = false;
+      this.audio.explode();
+      this.audio.cheer();
+      this.camShake.kick(0.8);
+      this.fireworks.burst(p.x, p.y, p.z, "ball", 0x9dff3b, 1.9);
+      this.fireworks.burst(p.x, p.y, p.z, "ring", 0xffd23f, 1.8);
+      for (const [dx, dy, c] of [[-22, 5, 0xff3b5c], [22, 5, 0x38c8ff], [-12, -9, 0xffd23f], [12, -9, 0xb46bff]]) this.fireworks.burst(p.x + dx, p.y + dy, p.z - 8, "ball", c, 1.2);
+      this.hud.again(false);
+    } else if (s.time > 1.6) this.beginAgain();
+  }
+
+  /** From the last firework straight into level 1. */
+  private beginAgain(): void {
+    this.skyShot = null;
+    this.hud.endFinale();
+    this.progress = freshProgress();
+    saveProgress(this.progress);
+    this.enterLevel(1);
+    this.clearLawn();
+    this.fillLawn();
+    this.showLevel();
+    this.phase = "ready";
+    this.resetBallAtTee();
+    this.hud.call(L("Nivå ", "Level ") + 1, L(this.plan.look.sv, this.plan.look.en));
   }
 
   private spawnBurst(pos: THREE.Vector3, colors: number[], count: number, speed = 8.5): void {
@@ -1136,6 +1366,24 @@ export class GardenWarfareMode implements GameMode {
 
   private launchZombie(z: ZombieEntity, blastCenter: THREE.Vector3, strength = 1.0): void {
     if (z.knocked) return;
+    if (z.boss) {
+      // one swing takes one heart, however many bombs it sets off
+      if (z.boss.hitBy === this.shots) return;
+      z.boss.hitBy = this.shots;
+      z.boss.hearts -= 1;
+      this.bossHit = z.boss.kind;
+      this.showLevel();
+      if (z.boss.hearts > 0) {
+        z.boss.hurt = 1;
+        z.z = Math.max(z.z - 5, -44);
+        this.audio.coreHit();
+        this.camShake.kick(0.5);
+        const at = new THREE.Vector3(z.x, z.boss.model.height * 0.6 * z.boss.scale, z.z + 5);
+        this.spawnBurst(at, [0xffd740, 0xff5470, 0xffffff], 18, 9);
+        this.fx.burstSparks(at, 0xffe066, 26);
+        return;
+      }
+    }
     z.knocked = true;
     z.flyTimer = 0;
     z.frozenTimer = 0;
@@ -1166,12 +1414,23 @@ export class GardenWarfareMode implements GameMode {
 
     this.zombiesKnocked += 1;
     this.lastShotKnocked += 1;
-    if (z.kind === "boss") {
+    this.progress.zombies += 1;
+    if (z.boss) {
       this.bossesDefeated += 1;
+      this.progress.bosses += 1;
       this.score += 500;
       this.audio.tnt();
-      this.spawnBurst(new THREE.Vector3(z.x, 2.2, z.z), [0xffd740, 0x9b5de5, 0x7eff3b, 0xff6ad5], 28, 11);
+      this.audio.collapse();
+      const at = new THREE.Vector3(z.x, 2.4, z.z);
+      this.spawnBurst(at, [0xffd740, 0x9b5de5, 0x7eff3b, 0xff6ad5], 46, 14);
+      this.spawnBlastRing(at, 0xffd740, 18);
+      this.fx.spawnShockwave(new THREE.Vector3(z.x, 0.3, z.z), 0xffd740, 14);
+      this.fx.burstConfetti(at, 60);
+      this.camShake.kick(0.9);
+      z.vel.multiplyScalar(1.15);
+      z.vel.y = 17;
     } else {
+      if (!this.bossOut) this.levelKnocked += 1;
       this.score += z.kind === "bucket" ? 150 : z.kind === "cone" ? 120 : 100;
       this.spawnBurst(new THREE.Vector3(z.x, 1.4, z.z), [0x86e060, 0xffe45e, 0xff6b1a, 0x5ef2ff], 10, 7.5);
     }
@@ -1209,7 +1468,7 @@ export class GardenWarfareMode implements GameMode {
         const d = Math.hypot(z.x - p.x, z.z - p.z);
         if (d <= 7.5) {
           this.launchZombie(z, center, 1.1);
-        } else if (d <= 16.0) {
+        } else if (d <= 16.0 && !z.boss) {
           z.frozenTimer = 6.5;
           z.iceBlock.visible = true;
         }
@@ -1250,28 +1509,26 @@ export class GardenWarfareMode implements GameMode {
 
     // Generous splash knockdown around the pea impact
     const splashRadius = 7.0;
-    let bossHit = false;
     for (const z of this.zombies) {
-      if (!z.knocked && Math.hypot(z.x - pos.x, z.z - pos.z) <= splashRadius) {
-        if (z.kind === "boss") bossHit = true;
+      if (!z.knocked && Math.hypot(z.x - pos.x, z.z - pos.z) <= splashRadius + (z.boss ? z.boss.model.radius * z.boss.scale : 0)) {
         this.launchZombie(z, pos, 1.1);
       }
     }
 
     // Super-forgiving kid helper: if zero zombies were caught in splash, knock down the nearest zombie within 11 m!
-    if (this.lastShotKnocked === 0) {
+    // (A boss is hit from anywhere on the lawn: no swing is ever for nothing.)
+    if (this.lastShotKnocked === 0 && this.bossHit === null) {
       let nearest: ZombieEntity | null = null;
       let bestD = 11.5;
       for (const z of this.zombies) {
         if (z.knocked) continue;
-        const d = Math.hypot(z.x - pos.x, z.z - pos.z);
+        const d = z.boss ? Math.min(11.4, Math.hypot(z.x - pos.x, z.z - pos.z)) : Math.hypot(z.x - pos.x, z.z - pos.z);
         if (d < bestD) {
           bestD = d;
           nearest = z;
         }
       }
       if (nearest) {
-        if (nearest.kind === "boss") bossHit = true;
         this.launchZombie(nearest, pos, 1.0);
       }
     }
@@ -1284,8 +1541,10 @@ export class GardenWarfareMode implements GameMode {
 
     // Joyful kid-friendly combo callout
     let banner = "";
-    if (bossHit) {
-      banner = L("JÄTTE-ZOMBIE NERE! 💥 ", "GIANT ZOMBIE DOWN! 💥 ") + this.lastShotKnocked + L(" zombies flög!", " zombies sent flying!");
+    if (this.bossHit) {
+      const name = L(BOSS_NAMES[this.bossHit].sv, BOSS_NAMES[this.bossHit].en);
+      const down = !this.alive(true).some((z) => z.boss!.kind === this.bossHit);
+      banner = down ? name + L(" flög! 💥", " went flying! 💥") : L("Träff på ", "You hit ") + name + "! 💥";
     } else if (this.lastPowerUp === "chili") {
       banner = L("CHILIBOMB! 🔥 ", "CHILI BOMB! 🔥 ") + this.lastShotKnocked + L(" zombies flög i luften!", " zombies launched sky-high!");
     } else if (this.lastPowerUp === "ice") {
@@ -1300,10 +1559,12 @@ export class GardenWarfareMode implements GameMode {
       banner = L("Snyggt försök! Sikta mot zombierna eller bomberna!", "Nice try! Aim at the zombies or the bombs!");
     }
     this.ctx.setHint(banner);
+    this.hintTimer = 3;
+    this.showLevel();
 
     const distM = Math.round(Math.max(4, Math.hypot(pos.x, pos.z)) * 10) / 10;
     const stats: ShotStatsView = {
-      shotLabel: L("Våg ", "Wave ") + this.wave + L(" · Slag ", " · Shot ") + this.shots,
+      shotLabel: L("Nivå ", "Level ") + this.plan.level + L(" · Slag ", " · Shot ") + this.shots,
       measured: this.shotMeasured,
       distanceM: distM,
       ballSpeedMs: this.shotLaunchSpeedMs,
@@ -1312,6 +1573,9 @@ export class GardenWarfareMode implements GameMode {
       scoreValue: String(this.zombiesKnocked),
     };
     this.ctx.showStats(stats);
+
+    // (the tally counts zombies in the air; a boss that is still standing was a hit all the same)
+    if (this.bossHit && this.lastShotKnocked === 0) this.ctx.reward?.({ hit: true });
 
     this.peaGroup.visible = false;
     this.ballState = null;
@@ -1332,73 +1596,45 @@ export class GardenWarfareMode implements GameMode {
     this.camTargetLook.set(0, 1.5, -24);
   }
 
-  private readyHint(): string {
-    const alive = this.zombies.filter((z) => !z.knocked).length;
-    return (
-      L("Trädgårdskriget · Våg ", "Garden Warfare · Wave ") +
-      this.wave +
-      L(" · Zombies kvar: ", " · Zombies left: ") +
-      alive +
-      L(" · Nedslagna: ", " · Knocked out: ") +
-      this.zombiesKnocked
-    );
-  }
-
-  private openMilestoneCheckIn(): void {
-    this.phase = "milestone";
-    this.ctx.setHint(L("Grymt försvar! ", "Awesome defense! ") + this.zombiesKnocked + L(" zombies nedslagna i Våg ", " zombies knocked out in Wave ") + this.wave + "!");
-    this.ctx.setChoice({
-      prompt: L("Fortsätta försvara trädgården?", "Keep defending the garden?"),
-      left: L("Fortsätt försvara", "Keep defending"),
-      right: t("common.menu"),
-      onLeft: () => {
-        this.audio.choose();
-        this.ctx.setChoice(null);
-        this.phase = "ready";
-        this.resetBallAtTee();
-        this.ctx.setHint(this.readyHint());
-      },
-      onRight: () => {
-        this.audio.choose();
-        this.ctx.setChoice(null);
-        this.ctx.enterWorld();
-      },
-      onStraightDouble: () => {
-        this.audio.choose();
-        this.ctx.setChoice(null);
-        this.ctx.enterWorld();
-      },
-    });
-  }
-
   start(): void {
+    this.begin(loadProgress());
+  }
+
+  /** "Börja om" is from the very beginning: level 1. */
+  restart(): void {
+    const fresh = freshProgress();
+    saveProgress(fresh);
+    this.begin(fresh);
+  }
+
+  private begin(progress: GardenProgress): void {
+    this.progress = progress;
     this.shots = 0;
-    this.wave = 1;
-    this.wavesCleared = 0;
     this.zombiesKnocked = 0;
     this.powerUpsTriggered = 0;
     this.bossesDefeated = 0;
     this.score = 0;
     this.lastShotKnocked = 0;
     this.lastPowerUp = null;
+    this.bossHit = null;
+    this.skyShot = null;
     this.phase = "ready";
-    this.waveClearDelay = 0;
+    this.fireworks.clear();
+    this.hud.endFinale();
 
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
+    this.ctx.setHint("");
 
-    this.spawnWave(1);
+    this.enterLevel(progress.level, true);
+    this.firstCrowd();
+    this.showLevel();
     this.resetBallAtTee();
     this.camPos.copy(this.camTargetPos);
     this.camLook.copy(this.camTargetLook);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
-    this.ctx.setHint(this.readyHint());
-  }
-
-  restart(): void {
-    this.start();
   }
 
   onBallReady(_event: BallReadyEvent): void {
@@ -1426,10 +1662,20 @@ export class GardenWarfareMode implements GameMode {
   }
 
   onShot(event: ShotEvent): void {
+    if (this.phase === "finale" && this.finaleOpen()) {
+      this.skyShot = { time: 0, side: clamp(launchFromShot(event).direction * 1.6, -1, 1), burst: false };
+      this.readyRing.visible = false;
+      this.audio.hit(1);
+      this.audio.whoosh(1);
+      this.audio.spaceLaunch();
+      return;
+    }
     if (this.phase !== "ready") return;
 
     const launch = launchFromShot(event);
     this.shots += 1;
+    this.progress.shots += 1;
+    this.bossHit = null;
     this.lastShotKnocked = 0;
     this.lastPowerUp = null;
     this.shotMeasured = Boolean(event.ballSpeedMs && event.ballSpeedMs > 0);
@@ -1466,6 +1712,12 @@ export class GardenWarfareMode implements GameMode {
     this.audio.whoosh(clamp(event.speed, 0.4, 1));
     this.cheerPlants(0.8);
     this.ctx.setHint(L("SUPER-ÄRTA PÅ VÄG! 🟢", "SUPER PEA INCOMING! 🟢"));
+    this.hintTimer = 0;
+  }
+
+  /** The finale has been seen for a while: the next ball starts the game again. */
+  private finaleOpen(): boolean {
+    return this.finaleTime >= FINALE_HOLD && this.skyShot === null;
   }
 
   update(dt: number): void {
@@ -1515,8 +1767,17 @@ export class GardenWarfareMode implements GameMode {
       p.ring.scale.set(s, s, 1);
     }
 
+    // Those that have flown their way are taken off the lawn
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      if (this.zombies[i].knocked && this.zombies[i].flyTimer > 1.5) this.discharge(this.zombies.splice(i, 1)[0]);
+    }
+
     // Animate zombies (marching, frozen, or hilariously flying!)
     for (const z of this.zombies) {
+      if (z.boss) {
+        z.boss.hurt = Math.max(0, z.boss.hurt - step * 1.6);
+        z.boss.model.animate(this.clock + z.wobblePhase, z.boss.hurt);
+      }
       if (z.knocked) {
         z.flyTimer += step;
         z.vel.y -= 21 * step;
@@ -1559,6 +1820,8 @@ export class GardenWarfareMode implements GameMode {
         continue;
       }
 
+      if (z.rise > 0) z.rise = Math.max(0, z.rise - step);
+
       // Cheerful silly march toward the garden fence (only while actively playing)
       if (this.phase === "ready" || this.phase === "shot") {
         z.z += z.speed * step;
@@ -1574,15 +1837,29 @@ export class GardenWarfareMode implements GameMode {
         this.spawnBlastRing(new THREE.Vector3(z.x, 0.2, FENCE_LIMIT_Z), 0xffe45e, 4.5);
         this.spawnBurst(new THREE.Vector3(z.x, 1.2, FENCE_LIMIT_Z), [0xffe45e, 0xffffff, 0x9dff3b], 12, 7);
         if (this.phase === "ready") {
+          this.hintTimer = 3;
           this.ctx.setHint(L("Solrosorna knuffade tillbaka en zombie! 🌻 Slå ut bollen!", "The sunflowers pushed back a zombie! 🌻 Hit the ball!"));
         }
       }
 
       const w = this.clock * 5.2 + z.wobblePhase;
-      z.group.position.set(z.x, Math.abs(Math.sin(w)) * 0.14, z.z);
-      z.group.rotation.z = Math.sin(w) * 0.11;
-      z.leftArm.rotation.x = Math.sin(w) * 0.28;
-      z.rightArm.rotation.x = -Math.sin(w) * 0.28;
+      // (still under the grass: up it comes, with a little hop at the end)
+      const up = clamp(z.rise / RISE_SECONDS, 0, 1);
+      const depth = (z.boss ? z.boss.model.height * z.boss.scale + 1 : 3) * up * up;
+      if (z.boss) {
+        // (a boss that is hit slides back rather than jumping there)
+        const back = z.group.position.z;
+        z.group.position.set(z.x, -depth + (z.gait === "dance" ? Math.abs(Math.sin(w)) * 0.7 : 0), back + (z.z - back) * (1 - Math.exp(-9 * step)));
+        z.group.rotation.y = z.gait === "dance" ? Math.sin(w * 0.5) * 0.5 : 0;
+        continue;
+      }
+      const hop = z.gait === "hop" ? 0.85 : z.gait === "dance" ? 0.6 : 0.14;
+      z.group.position.set(z.x, Math.abs(Math.sin(w)) * hop - depth, z.z);
+      z.group.rotation.z = Math.sin(w) * (z.gait === "dance" ? 0.24 : 0.11);
+      z.group.rotation.y = z.gait === "dance" ? Math.sin(w * 0.5) * 0.7 : 0;
+      const raise = z.gait === "dance" ? -1.3 : 0;
+      z.leftArm.rotation.x = raise + Math.sin(w) * 0.28;
+      z.rightArm.rotation.x = raise - Math.sin(w) * 0.28;
       z.head.rotation.z = Math.sin(w * 0.7) * 0.12;
     }
 
@@ -1643,8 +1920,8 @@ export class GardenWarfareMode implements GameMode {
       if (!directHit && !through) {
         for (const z of this.zombies) {
           if (z.knocked) continue;
-          const hitR = z.kind === "boss" ? 2.2 : 1.5;
-          const hitH = z.kind === "boss" ? 4.4 : 2.9;
+          const hitR = z.boss ? Math.max(1.8, z.boss.model.radius * z.boss.scale) : 1.5;
+          const hitH = z.boss ? z.boss.model.height * z.boss.scale : 2.9;
           if (Math.hypot(peaPos.x - z.x, peaPos.z - z.z) < hitR && peaPos.y < hitH) {
             directHit = true;
             break;
@@ -1665,36 +1942,14 @@ export class GardenWarfareMode implements GameMode {
       }
     }
 
-    // Resolve phase -> wave clear check -> next shot or optional 10-shot check-in
+    // A moment to see them fly, and the next ball is on the tee. Nothing ever stops to ask.
     if (this.phase === "resolve") {
       this.resolveTimer -= step;
-      if (this.resolveTimer <= 0) {
-        const remaining = this.zombies.filter((z) => !z.knocked).length;
-        if (remaining === 0) {
-          this.wavesCleared += 1;
-          this.wave += 1;
-          this.audio.cheer();
-          this.cheerPlants(1.8);
-          this.spawnBurst(new THREE.Vector3(0, 3, -18), [0xffe45e, 0x9dff3b, 0xff6ad5, 0x45f0ff], 36, 10);
-          this.spawnWave(this.wave);
-          this.waveClearDelay = 0.2;
-          this.ctx.setHint(
-            L("VÅG ", "WAVE ") + (this.wave - 1) + L(" KLAR! 🎉 Våg ", " CLEARED! 🎉 Wave ") + this.wave + (this.wave % 2 === 0 ? L(" (JÄTTE-ZOMBIE!)", " (GIANT ZOMBIE!)") : "") + L(" marscherar in!", " marching in!"),
-          );
-        }
-
-        if (this.shots > 0 && this.shots % CHECKIN_EVERY === 0) {
-          this.openMilestoneCheckIn();
-        } else {
-          this.phase = "ready";
-          this.resetBallAtTee();
-          if (this.waveClearDelay <= 0) {
-            this.ctx.setHint(this.readyHint());
-          } else {
-            this.waveClearDelay = 0;
-          }
-        }
-      }
+      if (this.resolveTimer <= 0) this.carryOn();
+    } else if (this.phase === "finale") this.updateFinale(step);
+    if (this.hintTimer > 0) {
+      this.hintTimer -= step;
+      if (this.hintTimer <= 0) this.ctx.setHint("");
     }
 
     // Update particles
@@ -1734,6 +1989,8 @@ export class GardenWarfareMode implements GameMode {
     }
 
     this.fx.update(step);
+    this.sky.update(step);
+    this.fireworks.update(step);
     this.atmosphere?.update(step);
     const shakeOff = this.camShake.update(step);
 
@@ -1747,6 +2004,7 @@ export class GardenWarfareMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
+    this.sky.beforeRender();
     renderer.render(this.scene, this.camera);
   }
 
@@ -1756,10 +2014,8 @@ export class GardenWarfareMode implements GameMode {
   }
 
   gates(): { ready: boolean; shot: boolean } {
-    return {
-      ready: this.phase === "ready",
-      shot: this.phase === "ready",
-    };
+    const open = this.phase === "ready" || (this.phase === "finale" && this.finaleOpen());
+    return { ready: open, shot: open };
   }
 
   dispose(): void {
@@ -1769,7 +2025,12 @@ export class GardenWarfareMode implements GameMode {
     this.aaa.dispose();
     this.ctx.setChoice(null);
     this.ctx.showStats(null);
-    this.clearWaveObjects();
+    this.hud.dispose();
+    this.sky.dispose();
+    this.fireworks.dispose();
+    this.clearLawn();
+    for (const mould of this.moulds.values()) disposeObject3D(mould);
+    this.moulds.clear();
     for (const p of this.particles) {
       this.fxContainer.remove(p.mesh);
       p.mesh.geometry.dispose();

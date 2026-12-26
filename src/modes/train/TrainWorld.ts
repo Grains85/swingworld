@@ -88,6 +88,7 @@ export class TrainWorld {
       this.trail,
       this.swarm.bots,
       this.swarm.effects,
+      this.swarm.bomb.points,
     );
     this.buildTrain();
     this.train.add(this.crew.group);
@@ -240,6 +241,7 @@ export class TrainWorld {
     });
     this.atmosphere.dispose();
     this.fx.dispose();
+    this.swarm.bomb.dispose();
     this.crew.dispose();
     resources.forEach((r) => r.dispose());
   }

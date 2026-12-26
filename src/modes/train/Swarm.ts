@@ -1,5 +1,6 @@
 import { batch, Impacts, type Impact } from "./Impacts";
 import * as THREE from "three";
+import { BombBlast } from "../shared/bombBlast";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 function robotGeometry() {
@@ -64,12 +65,14 @@ export class Swarm {
     7600,
   );
   readonly effects = new Impacts();
+  readonly bomb = new BombBlast();
   private impact: Impact = "ice";
   private readonly actors = Array.from({ length: 7600 }, () => ({
     pos: new THREE.Vector3(),
     vel: new THREE.Vector3(),
     life: 0,
     spin: 0,
+    blown: false,
   }));
   private size = 0;
   private readonly dummy = new THREE.Object3D();
@@ -80,6 +83,7 @@ export class Swarm {
     this.size = 0;
     this.impact = impact;
     this.effects.reset(impact);
+    this.bomb.clear();
     // Arc-shaped ranks give straight and angled shots comparable density.
     for (let row = 0; row < 81; row++) {
       const depth = 4 + row * 1.2;
@@ -91,6 +95,7 @@ export class Swarm {
         const a = this.actors[this.size++];
         a.pos.set(Math.sin(angle) * depth, 0.82, z - Math.cos(angle) * depth);
         a.life = 0;
+        a.blown = false;
         a.spin = -angle;
       }
     }
@@ -148,6 +153,36 @@ export class Swarm {
     return hits;
   }
 
+  /**
+   * The ball blows up where it stopped: every robot near it is thrown outwards. Hands back how many.
+   * `eye`: the camera, so that no robot is left standing or thrown right in front of it.
+   */
+  blast(at: THREE.Vector3, eye: THREE.Vector3, radius = 11) {
+    this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), 1.15);
+    this.effects.debris(at);
+    let hits = 0;
+    for (let i = 0; i < this.size; i++) {
+      const a = this.actors[i];
+      if (a.life !== 0) continue;
+      const dx = a.pos.x - at.x;
+      const dz = a.pos.z - at.z;
+      const d = Math.hypot(dx, dz);
+      const inTheWay = a.pos.distanceTo(eye) < 5;
+      if (d > radius) {
+        if (inTheWay) a.life = -1;
+        continue;
+      }
+      hits++;
+      const near = 1 - d / radius;
+      const out = 9 + near * 13 + Math.random() * 5;
+      a.blown = true;
+      a.life = inTheWay ? -1 : 0.9 + Math.random() * 0.6;
+      a.spin = (Math.random() > 0.5 ? 1 : -1) * (5 + Math.random() * 8);
+      a.vel.set((dx / (d || 1)) * out, 9 + near * 13 + Math.random() * 5, (dz / (d || 1)) * out * (dz > 0 ? 0.25 : 1));
+    }
+    return hits;
+  }
+
   update(dt: number) {
     const d = this.dummy;
     let n = 0;
@@ -160,14 +195,15 @@ export class Swarm {
         a.pos.y = Math.max(0.82, a.pos.y - dt * 4);
       if (a.life > 0) {
         a.pos.addScaledVector(a.vel, dt);
-        if (this.impact !== "ice") a.vel.y -= 24 * dt;
+        const ice = this.impact === "ice" && !a.blown;
+        if (!ice) a.vel.y -= 24 * dt;
         a.life -= dt;
         if (a.life <= 0 || a.pos.y < 0.3) {
-          if (this.impact === "ice") this.effects.burst(a.pos);
+          if (ice) this.effects.burst(a.pos);
           a.life = -1;
           continue;
         }
-        if (this.impact === "ice") {
+        if (ice) {
           this.effects.freeze(a.pos, a.life);
           d.rotation.set(0, a.spin, 0);
         } else d.rotation.set(a.life * a.spin, a.spin, a.life * 8);
@@ -179,5 +215,6 @@ export class Swarm {
     this.bots.count = n;
     this.bots.instanceMatrix.needsUpdate = true;
     this.effects.update(dt);
+    this.bomb.update(dt);
   }
 }
