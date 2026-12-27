@@ -43,16 +43,16 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        16.5,
-        -269.6
+        -56,
+        -179.9
       ],
       [
         0,
         -359.8
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 2.8,
+    "teeElevation": 18.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
     "terrainLayout": "courtyard",
@@ -166,7 +166,30 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#a855f7"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "strategicTrees": [
+      {
+        "x": -38.3,
+        "z": -201.5,
+        "height": 20,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 2,
@@ -192,16 +215,20 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -98.9,
-        -236.6
+        55,
+        -194.7
+      ],
+      [
+        -36,
+        -343.1
       ],
       [
         0,
         -463.6
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 3.6,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -275,11 +302,11 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "kind": "pond"
       },
       {
-        "x": -12.4,
-        "z": -257.5,
-        "rx": 38.8,
-        "rz": 15.6,
-        "rot": 0.72,
+        "x": 13.8,
+        "z": -262,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
         "kind": "stream"
       }
     ],
@@ -356,7 +383,26 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#84cc16"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "hasBridge": true,
+    "bridgePos": [
+      13.8,
+      -262
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 3,
@@ -382,16 +428,16 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -42.5,
-        -231.4
+        -48,
+        -154.9
       ],
       [
         0,
         -336.8
       ]
     ],
-    "teeElevation": 7.6,
-    "greenElevation": 4.3,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -463,6 +509,14 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "rx": 20.9,
         "rz": 11.4,
         "rot": -1.08,
+        "kind": "pond"
+      },
+      {
+        "x": -19.7,
+        "z": -262.3,
+        "rx": 36,
+        "rz": 17,
+        "rot": -0.12,
         "kind": "pond"
       }
     ],
@@ -564,7 +618,21 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#a855f7"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 4,
@@ -590,16 +658,16 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        36.7,
-        -248.5
+        57,
+        -214.1
       ],
       [
         0,
         -428.2
       ]
     ],
-    "teeElevation": 5.8,
-    "greenElevation": 3.6,
+    "teeElevation": 11.5,
+    "greenElevation": 6.5,
     "hillAmplitude": 11.6,
     "waterLevel": -0.8,
     "bunkers": [
@@ -761,7 +829,30 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#84cc16"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "strategicTrees": [
+      {
+        "x": 43.7,
+        "z": -205.5,
+        "height": 19,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 5,
@@ -788,15 +879,15 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -37.5
+        -93.45
       ],
       [
         0,
         -186.9
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 7.8,
+    "teeElevation": 21.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 11.7,
     "waterLevel": -0.8,
     "bunkers": [
@@ -915,7 +1006,19 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#84cc16"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 6,
@@ -941,16 +1044,16 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -34,
-        -294.4
+        49,
+        -193
       ],
       [
         0,
         -419.6
       ]
     ],
-    "teeElevation": 7.1,
-    "greenElevation": 4.2,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 12.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1053,7 +1156,19 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#84cc16"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 7,
@@ -1079,16 +1194,20 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        54.9,
-        -287.4
+        -62,
+        -211
+      ],
+      [
+        35,
+        -371.8
       ],
       [
         0,
         -502.4
       ]
     ],
-    "teeElevation": 9.4,
-    "greenElevation": 3.6,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1208,7 +1327,30 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#a855f7"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "strategicTrees": [
+      {
+        "x": -7.6,
+        "z": -283,
+        "height": 22,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 8,
@@ -1242,8 +1384,8 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         -177.4
       ]
     ],
-    "teeElevation": 5.7,
-    "greenElevation": 3.7,
+    "teeElevation": 11.5,
+    "greenElevation": 6.5,
     "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1270,6 +1412,14 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "rz": 17.4,
         "rot": 1.49,
         "kind": "stream"
+      },
+      {
+        "x": 0,
+        "z": -99.3,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -1341,7 +1491,27 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#84cc16"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -99.3
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 9,
@@ -1367,16 +1537,16 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -57.2,
-        -277.7
+        -50,
+        -197.4
       ],
       [
         0,
         -429.2
       ]
     ],
-    "teeElevation": 7.6,
-    "greenElevation": 4.3,
+    "teeElevation": 19.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 12.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1403,6 +1573,14 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "rz": 45,
         "rot": 1.54,
         "kind": "pond"
+      },
+      {
+        "x": -29.7,
+        "z": -291.3,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -1486,7 +1664,28 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#f97316"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "hasBridge": true,
+    "bridgePos": [
+      -29.7,
+      -291.3
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "right",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 10,
@@ -1512,16 +1711,16 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        15.7,
-        -276.8
+        59,
+        -198.5
       ],
       [
         0,
         -397
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 10.3,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 12.9,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1630,7 +1829,19 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#f97316"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 11,
@@ -1656,16 +1867,20 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        22.6,
-        -354.2
+        -58,
+        -219.2
+      ],
+      [
+        27,
+        -386.1
       ],
       [
         0,
         -521.8
       ]
     ],
-    "teeElevation": 5.9,
-    "greenElevation": 3.5,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 12.9,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1821,7 +2036,30 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#f97316"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "strategicTrees": [
+      {
+        "x": -9.5,
+        "z": -292.8,
+        "height": 22,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 12,
@@ -1847,17 +2085,17 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -2.8,
-        -289.7
+        51,
+        -200.6
       ],
       [
         0,
         -436.1
       ]
     ],
-    "teeElevation": 7,
-    "greenElevation": 2.8,
-    "hillAmplitude": 10,
+    "teeElevation": 20.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1925,6 +2163,14 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "rz": 45,
         "rot": 1.4,
         "kind": "pond"
+      },
+      {
+        "x": 41.7,
+        "z": -243.5,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -2028,7 +2274,26 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#ef4444"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "hasBridge": true,
+    "bridgePos": [
+      41.7,
+      -243.5
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 13,
@@ -2054,16 +2319,16 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        16.2,
-        -281.1
+        -60,
+        -218.7
       ],
       [
         0,
         -437.4
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 16.8,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -2178,7 +2443,19 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#84cc16"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 14,
@@ -2205,15 +2482,15 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -94.6
+        -108.05
       ],
       [
         0,
         -216.1
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.1,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 9.7,
     "waterLevel": -0.8,
     "bunkers": [
@@ -2246,6 +2523,14 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "rx": 23,
         "rz": 13.8,
         "rot": -0.69,
+        "kind": "pond"
+      },
+      {
+        "x": 0,
+        "z": -121,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
         "kind": "pond"
       }
     ],
@@ -2318,7 +2603,27 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#f97316"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -121
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 15,
@@ -2344,16 +2649,16 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -12.2,
-        -308.9
+        -52,
+        -195.5
       ],
       [
         0,
         -425
       ]
     ],
-    "teeElevation": 4.5,
-    "greenElevation": 8.8,
+    "teeElevation": 21.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 12.4,
     "waterLevel": -1.4,
     "coastal": true,
@@ -2459,7 +2764,30 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#f97316"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "strategicTrees": [
+      {
+        "x": -42.5,
+        "z": -237.2,
+        "height": 22,
+        "kind": "spruce",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 16,
@@ -2485,16 +2813,20 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        8.9,
-        -364
+        65,
+        -230.4
+      ],
+      [
+        -26,
+        -406
       ],
       [
         0,
         -548.6
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 4.7,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 13,
     "waterLevel": -0.8,
     "bunkers": [
@@ -2520,6 +2852,14 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "rx": 45,
         "rz": 45,
         "rot": 1.46,
+        "kind": "pond"
+      },
+      {
+        "x": -23,
+        "z": -422.6,
+        "rx": 36,
+        "rz": 17,
+        "rot": 0.12,
         "kind": "pond"
       }
     ],
@@ -2606,7 +2946,21 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#84cc16"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 17,
@@ -2633,15 +2987,15 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -103.6
+        -103.65
       ],
       [
         0,
         -207.3
       ]
     ],
-    "teeElevation": 8.7,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 16.8,
     "hillAmplitude": 10.6,
     "waterLevel": -0.8,
     "bunkers": [
@@ -2740,7 +3094,19 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#84cc16"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 18,
@@ -2766,16 +3132,16 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        77.9,
-        -278.8
+        53,
+        -199.4
       ],
       [
         0,
         -433.5
       ]
     ],
-    "teeElevation": 5.1,
-    "greenElevation": 4.3,
+    "teeElevation": 17.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 12.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -2905,6 +3271,31 @@ export const ROBOT_GOLF_HOLES: GolfHoleSpec[] = [
         "color": "#a855f7"
       }
     ],
-    "signatureLandmark": "robot-factory"
+    "signatureLandmark": "robot-factory",
+    "strategicTrees": [
+      {
+        "x": 51.3,
+        "z": -207.1,
+        "height": 21,
+        "kind": "spruce",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.5,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   }
 ] as GolfHoleSpec[];

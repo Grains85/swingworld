@@ -43,20 +43,20 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -26.4,
-        -214.1
+        65,
+        -188.9
       ],
       [
-        -21.8,
-        -345.1
+        -29,
+        -332.8
       ],
       [
         0,
         -449.7
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 11.8,
+    "teeElevation": 20.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 14.6,
     "waterLevel": -0.8,
     "terrainLayout": "open-meadow",
@@ -140,7 +140,30 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "strategicTrees": [
+      {
+        "x": 12.5,
+        "z": -252.4,
+        "height": 20,
+        "kind": "birch",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 2,
@@ -166,15 +189,15 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        46.7,
-        -235.2
+        -62,
+        -156.8
       ],
       [
         0,
         -290.3
       ]
     ],
-    "teeElevation": 2.8,
+    "teeElevation": 3.6,
     "greenElevation": 14.8,
     "hillAmplitude": 16.8,
     "waterLevel": -0.8,
@@ -201,7 +224,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rot": -1.44
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -58.5,
+        "z": -164.3,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
+      }
+    ],
     "mounds": [
       {
         "x": -34.9,
@@ -236,7 +268,26 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "hasBridge": true,
+    "bridgePos": [
+      -58.5,
+      -164.3
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 3,
@@ -263,15 +314,15 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -131.2
+        -71.7
       ],
       [
         0,
         -143.4
       ]
     ],
-    "teeElevation": 11.1,
-    "greenElevation": 2.8,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -304,6 +355,14 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rx": 25.6,
         "rz": 18.9,
         "rot": -0.31,
+        "kind": "pond"
+      },
+      {
+        "x": 0,
+        "z": -80.3,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
         "kind": "pond"
       }
     ],
@@ -349,7 +408,27 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -80.3
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 4,
@@ -375,20 +454,20 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        40.4,
-        -195.3
+        -50,
+        -160.6
       ],
       [
-        77.6,
-        -321.2
+        32,
+        -283
       ],
       [
         0,
         -382.5
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 2.8,
+    "teeElevation": 21.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -456,7 +535,30 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "windmill"
+    "signatureLandmark": "windmill",
+    "strategicTrees": [
+      {
+        "x": -20.4,
+        "z": -188.4,
+        "height": 19,
+        "kind": "birch",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "heathland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 5,
@@ -490,8 +592,8 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         -195.4
       ]
     ],
-    "teeElevation": 11.1,
-    "greenElevation": 2.8,
+    "teeElevation": 14.5,
+    "greenElevation": 7.5,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -510,7 +612,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rot": -0.58
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -109.4,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 42.3,
@@ -546,7 +657,27 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -109.4
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 6,
@@ -572,16 +703,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        9.8,
-        -234.3
+        -46,
+        -155.2
       ],
       [
         0,
         -337.5
       ]
     ],
-    "teeElevation": 8.2,
-    "greenElevation": 7,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
     "hillAmplitude": 12.6,
     "waterLevel": -0.8,
     "bunkers": [
@@ -600,7 +731,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rot": -1.25
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -37.7,
+        "z": -188.2,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
+      }
+    ],
     "mounds": [
       {
         "x": -30.6,
@@ -629,7 +769,26 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "hasBridge": true,
+    "bridgePos": [
+      -37.7,
+      -188.2
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 7,
@@ -655,16 +814,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -54.3,
-        -196.7
+        55,
+        -165.2
       ],
       [
         0,
         -330.5
       ]
     ],
-    "teeElevation": 5.1,
-    "greenElevation": 9.6,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -751,7 +910,19 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rot": 0
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 8,
@@ -777,16 +948,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -32.3,
-        -249.4
+        -38,
+        -188.8
       ],
       [
         0,
         -349.6
       ]
     ],
-    "teeElevation": 8.8,
-    "greenElevation": 2.8,
+    "teeElevation": 19.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 12.4,
     "waterLevel": -0.8,
     "bunkers": [
@@ -885,7 +1056,30 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "windmill"
+    "signatureLandmark": "windmill",
+    "strategicTrees": [
+      {
+        "x": -22.9,
+        "z": -168.4,
+        "height": 19,
+        "kind": "birch",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "heathland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 9,
@@ -911,16 +1105,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -9.2,
-        -169.5
+        47,
+        -136.1
       ],
       [
         0,
         -295.9
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 7.3,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -983,6 +1177,14 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rz": 4.4,
         "rot": 0.95,
         "kind": "stream"
+      },
+      {
+        "x": 28,
+        "z": -200.6,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -1023,9 +1225,25 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
     "signatureLandmark": "swedish-stable",
     "hasBridge": true,
     "bridgePos": [
-      -5,
-      -227.4
-    ]
+      28,
+      -200.6
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "right",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 10,
@@ -1051,16 +1269,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        36.6,
-        -248.7
+        -56,
+        -194.2
       ],
       [
         0,
         -388.4
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 4.3,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 9.7,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1172,7 +1390,21 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
     "bridgePos": [
       13.8,
       -335.6
-    ]
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 11,
@@ -1199,15 +1431,15 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -69.5
+        -69.55
       ],
       [
         0,
         -139.1
       ]
     ],
-    "teeElevation": 11.1,
-    "greenElevation": 2.8,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1248,6 +1480,14 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rz": 27.5,
         "rot": 1.52,
         "kind": "pond"
+      },
+      {
+        "x": 0,
+        "z": -77.9,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -1272,7 +1512,27 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -77.9
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 12,
@@ -1298,21 +1558,21 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -45.6,
-        -242.9
+        -66,
+        -216.5
       ],
       [
-        -31,
-        -366.6
+        34,
+        -381.5
       ],
       [
         0,
         -515.5
       ]
     ],
-    "teeElevation": 8.1,
-    "greenElevation": 5.8,
-    "hillAmplitude": 9.7,
+    "teeElevation": 17.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1404,7 +1664,30 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "strategicTrees": [
+      {
+        "x": -44.6,
+        "z": -251.8,
+        "height": 19,
+        "kind": "birch",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "heathland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 13,
@@ -1430,20 +1713,20 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        56,
-        -282
+        53,
+        -218.9
       ],
       [
-        55.2,
-        -424.7
+        -23,
+        -385.6
       ],
       [
         0,
         -521.1
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 12.9,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 11.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1491,6 +1774,14 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rz": 27.5,
         "rot": -1.26,
         "kind": "pond"
+      },
+      {
+        "x": -7.6,
+        "z": -351.7,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -1533,7 +1824,26 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "windmill"
+    "signatureLandmark": "windmill",
+    "hasBridge": true,
+    "bridgePos": [
+      -7.6,
+      -351.7
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 14,
@@ -1559,16 +1869,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -68.7,
-        -224.6
+        -40,
+        -179.2
       ],
       [
         0,
         -331.9
       ]
     ],
-    "teeElevation": 9.1,
-    "greenElevation": 4.3,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 12.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1662,7 +1972,30 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "strategicTrees": [
+      {
+        "x": -24.7,
+        "z": -160,
+        "height": 21,
+        "kind": "birch",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 15,
@@ -1688,16 +2021,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -42.8,
-        -238.5
+        49,
+        -172.5
       ],
       [
         0,
         -375.1
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.8,
+    "teeElevation": 18.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 13.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1760,7 +2093,19 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 16,
@@ -1794,8 +2139,8 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         -172.6
       ]
     ],
-    "teeElevation": 6.9,
-    "greenElevation": 3.9,
+    "teeElevation": 3.6,
+    "greenElevation": 16.8,
     "hillAmplitude": 15.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1821,6 +2166,14 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rx": 15.7,
         "rz": 12.9,
         "rot": 0.05,
+        "kind": "pond"
+      },
+      {
+        "x": 0,
+        "z": -96.7,
+        "rx": 44,
+        "rz": 22,
+        "rot": -0.12,
         "kind": "pond"
       }
     ],
@@ -1853,7 +2206,27 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rot": -0.08
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -96.7
+    ],
+    "arch": {
+      "zone": "heathland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 17,
@@ -1879,16 +2252,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -37.4,
-        -264.7
+        41,
+        -201.1
       ],
       [
         0,
         -372.5
       ]
     ],
-    "teeElevation": 8.2,
-    "greenElevation": 2.8,
+    "teeElevation": 17.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 15.6,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1900,7 +2273,16 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "rot": -1.04
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 28.4,
+        "z": -253.8,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "stream"
+      }
+    ],
     "mounds": [
       {
         "x": 28.9,
@@ -1935,7 +2317,26 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "windmill"
+    "signatureLandmark": "windmill",
+    "hasBridge": true,
+    "bridgePos": [
+      28.4,
+      -253.8
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 18,
@@ -1961,8 +2362,8 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -14.9,
-        -249
+        -50,
+        -165.7
       ],
       [
         0,
@@ -1970,8 +2371,8 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
       ]
     ],
     "teeElevation": 3.6,
-    "greenElevation": 5.8,
-    "hillAmplitude": 9.7,
+    "greenElevation": 14.8,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -2083,6 +2484,31 @@ export const HORSE_GOLF_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "swedish-stable"
+    "signatureLandmark": "swedish-stable",
+    "strategicTrees": [
+      {
+        "x": -48.4,
+        "z": -171.9,
+        "height": 21,
+        "kind": "birch",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   }
 ] as GolfHoleSpec[];

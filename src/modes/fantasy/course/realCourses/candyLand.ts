@@ -43,17 +43,17 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        21.8,
-        -233.7
+        -50,
+        -194.4
       ],
       [
         0,
         -388.9
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.8,
-    "hillAmplitude": 10.2,
+    "teeElevation": 17.5,
+    "greenElevation": 4.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "terrainLayout": "island-atoll",
     "foliageLayout": "clustered-parkland",
@@ -133,7 +133,30 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "color": "#f472b6"
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "strategicTrees": [
+      {
+        "x": -33,
+        "z": -217.8,
+        "height": 20,
+        "kind": "maple",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 2,
@@ -159,16 +182,20 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -14.6,
-        -262.6
+        49,
+        -205.6
+      ],
+      [
+        -36,
+        -362.2
       ],
       [
         0,
         -489.5
       ]
     ],
-    "teeElevation": 7.7,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 12.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -223,6 +250,14 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "rz": 10,
         "rot": 1.55,
         "kind": "stream"
+      },
+      {
+        "x": 10.4,
+        "z": -276.7,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -252,9 +287,23 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
     "signatureLandmark": "cream-peaks",
     "hasBridge": true,
     "bridgePos": [
-      -7.9,
-      -366.2
-    ]
+      10.4,
+      -276.7
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 3,
@@ -281,15 +330,15 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -15
+        -83
       ],
       [
         0,
         -166
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 8.9,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 12.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -316,6 +365,14 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "rz": 12.9,
         "rot": 1.28,
         "kind": "stream"
+      },
+      {
+        "x": 0,
+        "z": -93,
+        "rx": 44,
+        "rz": 22,
+        "rot": -0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -359,7 +416,22 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
     "bridgePos": [
       0,
       -132.4
-    ]
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 4,
@@ -385,16 +457,16 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        15.2,
-        -239.3
+        51,
+        -178.4
       ],
       [
         0,
         -356.9
       ]
     ],
-    "teeElevation": 9.5,
-    "greenElevation": 4.4,
+    "teeElevation": 18.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 12.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -498,7 +570,31 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
     "bridgePos": [
       2.5,
       -337.8
-    ]
+    ],
+    "strategicTrees": [
+      {
+        "x": 38,
+        "z": -171.3,
+        "height": 19,
+        "kind": "maple",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 5,
@@ -524,16 +620,16 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        38,
-        -288.2
+        -60,
+        -224.9
       ],
       [
         0,
         -416.5
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 8.1,
+    "teeElevation": 14.5,
+    "greenElevation": 7.5,
     "hillAmplitude": 11.9,
     "waterLevel": -0.8,
     "bunkers": [
@@ -603,6 +699,14 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "rz": 11.7,
         "rot": 1.57,
         "kind": "stream"
+      },
+      {
+        "x": -41.5,
+        "z": -284.1,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -641,7 +745,26 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "radius": 3
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "hasBridge": true,
+    "bridgePos": [
+      -41.5,
+      -284.1
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "valley-bowl",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 6,
@@ -667,16 +790,16 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -8.3,
-        -228
+        43,
+        -163.9
       ],
       [
         0,
         -356.2
       ]
     ],
-    "teeElevation": 6.5,
-    "greenElevation": 5.5,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 13.9,
     "waterLevel": -0.8,
     "bunkers": [
@@ -793,7 +916,19 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "color": "#fbbf24"
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 7,
@@ -819,20 +954,16 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        14.5,
-        -271.5
-      ],
-      [
-        7.3,
-        -361.2
+        -52,
+        -205.3
       ],
       [
         0,
         -410.6
       ]
     ],
-    "teeElevation": 8.2,
-    "greenElevation": 2.8,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 14.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -962,7 +1093,30 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "radius": 3
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "strategicTrees": [
+      {
+        "x": -34.8,
+        "z": -229.9,
+        "height": 22,
+        "kind": "maple",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 8,
@@ -989,15 +1143,15 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -108.4
+        -108.45
       ],
       [
         0,
         -216.9
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 7.2,
+    "teeElevation": 11.5,
+    "greenElevation": 6.5,
     "hillAmplitude": 13.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1059,6 +1213,14 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "rz": 12.2,
         "rot": 1.44,
         "kind": "stream"
+      },
+      {
+        "x": 0,
+        "z": -121.5,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -1085,7 +1247,27 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "radius": 3.4
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -121.5
+    ],
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 9,
@@ -1111,20 +1293,20 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        35.8,
-        -246.7
+        -54,
+        -219.6
       ],
       [
-        -5.8,
-        -424.8
+        31,
+        -386.9
       ],
       [
         0,
         -522.8
       ]
     ],
-    "teeElevation": 6.8,
-    "greenElevation": 3.8,
+    "teeElevation": 18.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 11.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1173,20 +1355,20 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
     ],
     "waterHazards": [
       {
-        "x": 25.6,
-        "z": -337.2,
-        "rx": 45,
-        "rz": 16.9,
-        "rot": 1.26,
-        "kind": "stream"
-      },
-      {
         "x": -37.9,
         "z": -56.4,
         "rx": 35.3,
         "rz": 31.6,
         "rot": 1.42,
         "kind": "pond"
+      },
+      {
+        "x": 14,
+        "z": -353.4,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -1214,9 +1396,25 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
     "signatureLandmark": "cream-peaks",
     "hasBridge": true,
     "bridgePos": [
-      15.2,
-      -334.8
-    ]
+      14,
+      -353.4
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "right",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 10,
@@ -1242,16 +1440,16 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -48.1,
-        -231.6
+        53,
+        -183
       ],
       [
         0,
         -366.1
       ]
     ],
-    "teeElevation": 8,
-    "greenElevation": 4.3,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 11.7,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1310,7 +1508,30 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "radius": 3
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "strategicTrees": [
+      {
+        "x": 39.9,
+        "z": -175.7,
+        "height": 21,
+        "kind": "maple",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 11,
@@ -1336,20 +1557,20 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -48.6,
-        -274
+        -52,
+        -218
       ],
       [
-        -45.2,
-        -432.7
+        27,
+        -384.1
       ],
       [
         0,
         -519.1
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 2.8,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1410,7 +1631,19 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "radius": 3.3
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 12,
@@ -1436,16 +1669,16 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -27.7,
-        -224.6
+        45,
+        -138.7
       ],
       [
         0,
         -301.6
       ]
     ],
-    "teeElevation": 5.8,
-    "greenElevation": 2.8,
+    "teeElevation": 19.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1480,6 +1713,14 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "rz": 23.9,
         "rot": -1.09,
         "kind": "pond"
+      },
+      {
+        "x": 36.9,
+        "z": -168.1,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -1517,7 +1758,26 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "color": "#38bdf8"
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "hasBridge": true,
+    "bridgePos": [
+      36.9,
+      -168.1
+    ],
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 13,
@@ -1544,15 +1804,15 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -80.3
+        -80.35
       ],
       [
         0,
         -160.7
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 2.8,
+    "teeElevation": 14.5,
+    "greenElevation": 7.5,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1586,6 +1846,14 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "rz": 35.4,
         "rot": 1.57,
         "kind": "pond"
+      },
+      {
+        "x": 0,
+        "z": -90,
+        "rx": 44,
+        "rz": 22,
+        "rot": -0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -1612,7 +1880,27 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "radius": 3.4
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -90
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 14,
@@ -1638,20 +1926,16 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -6.6,
-        -271.2
-      ],
-      [
-        -16,
-        -317.2
+        63,
+        -231.6
       ],
       [
         0,
         -428.8
       ]
     ],
-    "teeElevation": 4.3,
-    "greenElevation": 11.1,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 13,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1738,7 +2022,30 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "radius": 3
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "strategicTrees": [
+      {
+        "x": 45.3,
+        "z": -207.1,
+        "height": 21,
+        "kind": "maple",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 15,
@@ -1764,16 +2071,16 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        52.3,
-        -285.8
+        -46,
+        -187.8
       ],
       [
         0,
         -408.3
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 8.8,
+    "teeElevation": 20.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 12.4,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1867,7 +2174,21 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
     "bridgePos": [
       20.8,
       -113.5
-    ]
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 16,
@@ -1893,20 +2214,20 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -42.7,
-        -253.1
+        59,
+        -197.4
       ],
       [
-        3.6,
-        -394.2
+        -26,
+        -347.7
       ],
       [
         0,
         -469.9
       ]
     ],
-    "teeElevation": 6.7,
-    "greenElevation": 3.8,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 12.9,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1969,6 +2290,14 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "rz": 34.5,
         "rot": -0.99,
         "kind": "pond"
+      },
+      {
+        "x": 21.6,
+        "z": -263.6,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -1993,7 +2322,26 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "radius": 3
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "hasBridge": true,
+    "bridgePos": [
+      21.6,
+      -263.6
+    ],
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 17,
@@ -2020,15 +2368,15 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -63
+        -63.05
       ],
       [
         0,
         -126.1
       ]
     ],
-    "teeElevation": 8,
-    "greenElevation": 2.8,
+    "teeElevation": 19.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 13,
     "waterLevel": -0.8,
     "bunkers": [
@@ -2040,7 +2388,16 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "rot": -0.17
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -70.6,
+        "rx": 44,
+        "rz": 22,
+        "rot": -0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 45.4,
@@ -2065,7 +2422,27 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "radius": 3.4
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -70.6
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 18,
@@ -2091,16 +2468,16 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -47.8,
-        -256
+        47,
+        -183.9
       ],
       [
         0,
         -399.8
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.8,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -2171,6 +2548,31 @@ export const CANDY_LAND_HOLES: GolfHoleSpec[] = [
         "radius": 3.2
       }
     ],
-    "signatureLandmark": "cream-peaks"
+    "signatureLandmark": "cream-peaks",
+    "strategicTrees": [
+      {
+        "x": 45.4,
+        "z": -191.1,
+        "height": 21,
+        "kind": "maple",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   }
 ] as GolfHoleSpec[];

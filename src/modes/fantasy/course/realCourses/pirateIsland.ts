@@ -43,17 +43,17 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -5.7,
-        -254.9
+        55,
+        -185.8
       ],
       [
         0,
         -371.7
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.1,
-    "hillAmplitude": 9.7,
+    "teeElevation": 17.5,
+    "greenElevation": 4.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "terrainLayout": "island-atoll",
     "foliageLayout": "island-archipelago",
@@ -104,7 +104,30 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "galleon"
+    "signatureLandmark": "galleon",
+    "strategicTrees": [
+      {
+        "x": 37.4,
+        "z": -208.1,
+        "height": 20,
+        "kind": "palm",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "coastal-cliff",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 2,
@@ -130,20 +153,20 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        34,
-        -232.9
+        -54,
+        -189.9
       ],
       [
-        20.3,
-        -402.1
+        36,
+        -334.6
       ],
       [
         0,
         -452.2
       ]
     ],
-    "teeElevation": 5.8,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 16.8,
     "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -184,6 +207,14 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "rz": 10.7,
         "rot": -0.76,
         "kind": "pond"
+      },
+      {
+        "x": -13.1,
+        "z": -255.7,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -208,7 +239,26 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.1
       }
     ],
-    "signatureLandmark": "lighthouse"
+    "signatureLandmark": "lighthouse",
+    "hasBridge": true,
+    "bridgePos": [
+      -13.1,
+      -255.7
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 3,
@@ -234,16 +284,16 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -24.8,
-        -270.6
+        47,
+        -182.4
       ],
       [
         0,
         -396.5
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 6,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 11,
     "waterLevel": -0.8,
     "bunkers": [
@@ -313,6 +363,14 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "rz": 4.6,
         "rot": 1.18,
         "kind": "stream"
+      },
+      {
+        "x": 19.2,
+        "z": -308.9,
+        "rx": 36,
+        "rz": 17,
+        "rot": 0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -355,7 +413,21 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "galleon"
+    "signatureLandmark": "galleon",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 4,
@@ -382,16 +454,16 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -87.6
+        -87.65
       ],
       [
         0,
         -175.3
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.8,
-    "hillAmplitude": 10.2,
+    "teeElevation": 18.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -440,7 +512,19 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "lighthouse"
+    "signatureLandmark": "lighthouse",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 5,
@@ -466,20 +550,20 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -74.5,
-        -218.1
+        63,
+        -199.4
       ],
       [
-        -20.6,
-        -368.5
+        -39,
+        -351.4
       ],
       [
         0,
         -474.8
       ]
     ],
-    "teeElevation": 10.3,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 13.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -584,7 +668,19 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "galleon"
+    "signatureLandmark": "galleon",
+    "arch": {
+      "zone": "coastal-cliff",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 6,
@@ -610,16 +706,16 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        43.5,
-        -255.1
+        -48,
+        -169.6
       ],
       [
         0,
         -368.7
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 6.6,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -668,12 +764,12 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     ],
     "waterHazards": [
       {
-        "x": -43.7,
-        "z": -186,
-        "rx": 45,
-        "rz": 22.5,
-        "rot": 0.1,
-        "kind": "pond"
+        "x": -39.3,
+        "z": -205.7,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -704,7 +800,26 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "lighthouse"
+    "signatureLandmark": "lighthouse",
+    "hasBridge": true,
+    "bridgePos": [
+      -39.3,
+      -205.7
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "valley-bowl",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 7,
@@ -731,25 +846,25 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -89.5
+        -89.55
       ],
       [
         0,
         -179.1
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 3.6,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 11,
     "waterLevel": -0.8,
     "bunkers": [],
     "waterHazards": [
       {
-        "x": 14.8,
-        "z": -119.5,
-        "rx": 45,
-        "rz": 24.6,
-        "rot": 1.24,
+        "x": 0,
+        "z": -100.3,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
         "kind": "pond"
       }
     ],
@@ -781,7 +896,27 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "galleon"
+    "signatureLandmark": "galleon",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -100.3
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 8,
@@ -807,16 +942,16 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -62.1,
-        -256.8
+        -40,
+        -223.6
       ],
       [
         0,
         -414
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 13,
+    "teeElevation": 21.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 15.4,
     "waterLevel": -0.8,
     "bunkers": [
@@ -883,7 +1018,30 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "lighthouse"
+    "signatureLandmark": "lighthouse",
+    "strategicTrees": [
+      {
+        "x": -24.6,
+        "z": -199.3,
+        "height": 19,
+        "kind": "palm",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 9,
@@ -909,17 +1067,17 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -10.6,
-        -229.2
+        49,
+        -136.8
       ],
       [
         0,
         -297.3
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 5.1,
-    "hillAmplitude": 9.7,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -952,6 +1110,14 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "rz": 20.1,
         "rot": -1.23,
         "kind": "pond"
+      },
+      {
+        "x": 29.3,
+        "z": -201.5,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -988,7 +1154,28 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "galleon"
+    "signatureLandmark": "galleon",
+    "hasBridge": true,
+    "bridgePos": [
+      29.3,
+      -201.5
+    ],
+    "arch": {
+      "zone": "coastal-cliff",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "right",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 10,
@@ -1014,16 +1201,16 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -43.1,
-        -270.4
+        -58,
+        -200.8
       ],
       [
         0,
         -401.7
       ]
     ],
-    "teeElevation": 7.4,
-    "greenElevation": 5.1,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 16.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1087,7 +1274,19 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "lighthouse"
+    "signatureLandmark": "lighthouse",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 11,
@@ -1113,16 +1312,16 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -21.9,
-        -273.3
+        41,
+        -213.4
       ],
       [
         0,
         -395.2
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 8.8,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 11.9,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1186,7 +1385,30 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "galleon"
+    "signatureLandmark": "galleon",
+    "strategicTrees": [
+      {
+        "x": 28.1,
+        "z": -221.9,
+        "height": 22,
+        "kind": "palm",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 12,
@@ -1212,16 +1434,16 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        41.4,
-        -266.1
+        -50,
+        -175.6
       ],
       [
         0,
         -381.8
       ]
     ],
-    "teeElevation": 8.3,
-    "greenElevation": 4.3,
+    "teeElevation": 19.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 11,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1291,7 +1513,19 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "lighthouse"
+    "signatureLandmark": "lighthouse",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 13,
@@ -1317,16 +1551,16 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -24.6,
-        -238.2
+        59,
+        -167.4
       ],
       [
         0,
         -334.9
       ]
     ],
-    "teeElevation": 5.8,
-    "greenElevation": 2.8,
+    "teeElevation": 14.5,
+    "greenElevation": 7.5,
     "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1367,6 +1601,14 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "rz": 14.4,
         "rot": 1.24,
         "kind": "stream"
+      },
+      {
+        "x": 26,
+        "z": -261.2,
+        "rx": 36,
+        "rz": 17,
+        "rot": 0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -1391,7 +1633,21 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "galleon"
+    "signatureLandmark": "galleon",
+    "arch": {
+      "zone": "coastal-cliff",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 14,
@@ -1425,8 +1681,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         -171.6
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.8,
+    "teeElevation": 3.6,
+    "greenElevation": 16.8,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1495,7 +1751,21 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "bridgePos": [
       0,
       -144.2
-    ]
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 15,
@@ -1521,20 +1791,20 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -39.1,
-        -311.5
+        53,
+        -215.9
       ],
       [
-        -44.7,
-        -453.7
+        -37,
+        -380.4
       ],
       [
         0,
         -514.1
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 8.1,
+    "teeElevation": 20.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 11.9,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1599,7 +1869,30 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.1
       }
     ],
-    "signatureLandmark": "galleon"
+    "signatureLandmark": "galleon",
+    "strategicTrees": [
+      {
+        "x": 12.3,
+        "z": -290.4,
+        "height": 22,
+        "kind": "palm",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 16,
@@ -1625,16 +1918,16 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -82.2,
-        -273.6
+        -60,
+        -169.6
       ],
       [
         0,
         -339.3
       ]
     ],
-    "teeElevation": 11.8,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
     "hillAmplitude": 14.6,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1667,7 +1960,16 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "rot": -1.11
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -26.4,
+        "z": -264.7,
+        "rx": 36,
+        "rz": 17,
+        "rot": -0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": -93.9,
@@ -1696,7 +1998,21 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "lighthouse"
+    "signatureLandmark": "lighthouse",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 17,
@@ -1730,8 +2046,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         -195.4
       ]
     ],
-    "teeElevation": 10.3,
-    "greenElevation": 2.8,
+    "teeElevation": 19.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 13.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1803,7 +2119,19 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "galleon"
+    "signatureLandmark": "galleon",
+    "arch": {
+      "zone": "coastal-cliff",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 18,
@@ -1829,8 +2157,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -30.4,
-        -278.7
+        -52,
+        -196.1
       ],
       [
         0,
@@ -1838,7 +2166,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       ]
     ],
     "teeElevation": 3.6,
-    "greenElevation": 7,
+    "greenElevation": 16.8,
     "hillAmplitude": 11.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1915,6 +2243,31 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "galleon"
+    "signatureLandmark": "galleon",
+    "strategicTrees": [
+      {
+        "x": -50.3,
+        "z": -203.6,
+        "height": 21,
+        "kind": "palm",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   }
 ] as GolfHoleSpec[];

@@ -43,17 +43,17 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -41.6,
-        -230
+        57,
+        -183.3
       ],
       [
         0,
         -366.7
       ]
     ],
-    "teeElevation": 6.4,
-    "greenElevation": 3.6,
-    "hillAmplitude": 8.3,
+    "teeElevation": 19.5,
+    "greenElevation": 4.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "terrainLayout": "canyon-chasm",
     "foliageLayout": "orbital-void",
@@ -178,7 +178,30 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "strategicTrees": [
+      {
+        "x": 39.1,
+        "z": -205.3,
+        "height": 20,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 2,
@@ -204,17 +227,21 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        20,
-        -342.5
+        -56,
+        -226
+      ],
+      [
+        36,
+        -398.2
       ],
       [
         0,
         -538.1
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.8,
-    "hillAmplitude": 6.9,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -310,6 +337,14 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "rz": 26.6,
         "rot": 1.32,
         "kind": "pond"
+      },
+      {
+        "x": -14.6,
+        "z": -303.4,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "chasm"
       }
     ],
     "mounds": [
@@ -334,7 +369,26 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 3.2
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "hasBridge": true,
+    "bridgePos": [
+      -14.6,
+      -303.4
+    ],
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 3,
@@ -368,9 +422,9 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         -167
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 2.8,
-    "hillAmplitude": 7.6,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
+    "hillAmplitude": 8.8,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -458,7 +512,16 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "rot": 0.59
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -93.5,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
+        "kind": "chasm"
+      }
+    ],
     "mounds": [
       {
         "x": 49.6,
@@ -487,7 +550,27 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 4.2
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -93.5
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 4,
@@ -513,17 +596,17 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -25.5,
-        -263.2
+        -58,
+        -218.2
       ],
       [
         0,
         -436.4
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.1,
-    "hillAmplitude": 6.9,
+    "teeElevation": 20.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -646,7 +729,30 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 3.2
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "strategicTrees": [
+      {
+        "x": -44.7,
+        "z": -209.5,
+        "height": 19,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 5,
@@ -672,21 +778,21 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        132.8,
-        -257.4
+        65,
+        -186.3
       ],
       [
-        -2.2,
-        -370.7
+        -39,
+        -328.2
       ],
       [
         0,
         -443.5
       ]
     ],
-    "teeElevation": 5.1,
-    "greenElevation": 2.8,
-    "hillAmplitude": 6.6,
+    "teeElevation": 14.5,
+    "greenElevation": 7.5,
+    "hillAmplitude": 8.8,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -782,6 +888,14 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "rz": 45,
         "rot": 1.47,
         "kind": "pond"
+      },
+      {
+        "x": -17.3,
+        "z": -298.6,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "chasm"
       }
     ],
     "mounds": [
@@ -812,7 +926,26 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 4
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "hasBridge": true,
+    "bridgePos": [
+      -17.3,
+      -298.6
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "valley-bowl",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 6,
@@ -838,17 +971,17 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        35.5,
-        -263.2
+        -50,
+        -163.5
       ],
       [
         0,
         -355.5
       ]
     ],
-    "teeElevation": 5,
-    "greenElevation": 4.3,
-    "hillAmplitude": 8.7,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -965,7 +1098,19 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 7,
@@ -999,9 +1144,9 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         -202.8
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 7.3,
-    "hillAmplitude": 7.6,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
+    "hillAmplitude": 8.8,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1089,7 +1234,16 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "rot": 1.51
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -113.6,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
+        "kind": "chasm"
+      }
+    ],
     "mounds": [
       {
         "x": 45.6,
@@ -1124,7 +1278,27 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 4.2
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -113.6
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 8,
@@ -1150,17 +1324,17 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        54.5,
-        -262
+        -42,
+        -235
       ],
       [
         0,
         -435.2
       ]
     ],
-    "teeElevation": 6.4,
-    "greenElevation": 3.6,
-    "hillAmplitude": 9.6,
+    "teeElevation": 18.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1277,7 +1451,30 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 3.3
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "strategicTrees": [
+      {
+        "x": -26.4,
+        "z": -209.5,
+        "height": 19,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 9,
@@ -1303,17 +1500,17 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        18.8,
-        -278.8
+        51,
+        -185.7
       ],
       [
         0,
         -403.8
       ]
     ],
-    "teeElevation": 9.6,
-    "greenElevation": 2.8,
-    "hillAmplitude": 8.7,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1401,7 +1598,16 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "rot": -0.92
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 30.4,
+        "z": -274,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "chasm"
+      }
+    ],
     "mounds": [
       {
         "x": 60.6,
@@ -1442,7 +1648,28 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 4
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "hasBridge": true,
+    "bridgePos": [
+      30.4,
+      -274
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "right",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 10,
@@ -1468,17 +1695,17 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -61.5,
-        -234.6
+        -60,
+        -162
       ],
       [
         0,
         -324.1
       ]
     ],
-    "teeElevation": 4.8,
-    "greenElevation": 4.2,
-    "hillAmplitude": 8.2,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
+    "hillAmplitude": 8.8,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1589,7 +1816,19 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 3.3
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 11,
@@ -1615,17 +1854,21 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        90.9,
-        -260.9
+        59,
+        -230.4
+      ],
+      [
+        -27,
+        -406
       ],
       [
         0,
         -548.6
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 7.5,
-    "hillAmplitude": 8.5,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
+    "hillAmplitude": 8.8,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1736,7 +1979,30 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 3.2
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "strategicTrees": [
+      {
+        "x": 10.1,
+        "z": -307.7,
+        "height": 22,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 12,
@@ -1763,16 +2029,16 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -61.2
+        -61.25
       ],
       [
         0,
         -122.5
       ]
     ],
-    "teeElevation": 5.9,
-    "greenElevation": 3.8,
-    "hillAmplitude": 9.1,
+    "teeElevation": 21.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1839,7 +2105,16 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "rot": 1.55
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -68.6,
+        "rx": 44,
+        "rz": 22,
+        "rot": -0.12,
+        "kind": "chasm"
+      }
+    ],
     "mounds": [
       {
         "x": -50.7,
@@ -1868,7 +2143,27 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 2.5
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -68.6
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 13,
@@ -1894,17 +2189,17 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        40.6,
-        -201.8
+        61,
+        -175.5
       ],
       [
         0,
         -351
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 8.1,
-    "hillAmplitude": 8,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1992,7 +2287,16 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "rot": 1.08
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 39,
+        "z": -238.7,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "chasm"
+      }
+    ],
     "mounds": [
       {
         "x": 66.6,
@@ -2021,7 +2325,26 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 4
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "hasBridge": true,
+    "bridgePos": [
+      39,
+      -238.7
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 14,
@@ -2047,16 +2370,16 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -52.5,
-        -254.8
+        -44,
+        -181.8
       ],
       [
         0,
         -336.6
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.6,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 10,
     "waterLevel": -0.8,
     "bunkers": [
@@ -2160,7 +2483,19 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 2.5
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 15,
@@ -2186,17 +2521,17 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        13.6,
-        -279.6
+        53,
+        -210.3
       ],
       [
         0,
         -457.2
       ]
     ],
-    "teeElevation": 8.1,
-    "greenElevation": 2.8,
-    "hillAmplitude": 8,
+    "teeElevation": 17.5,
+    "greenElevation": 4.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -2313,7 +2648,30 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 3.1
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "strategicTrees": [
+      {
+        "x": 43.3,
+        "z": -255.3,
+        "height": 22,
+        "kind": "spruce",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 16,
@@ -2339,8 +2697,12 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -51.2,
-        -403.8
+        -66,
+        -203.6
+      ],
+      [
+        26,
+        -358.8
       ],
       [
         0,
@@ -2348,8 +2710,8 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
       ]
     ],
     "teeElevation": 3.6,
-    "greenElevation": 7.7,
-    "hillAmplitude": 8.9,
+    "greenElevation": 16.8,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -2437,7 +2799,16 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "rot": 0.66
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 23.3,
+        "z": -372.1,
+        "rx": 36,
+        "rz": 17,
+        "rot": -0.12,
+        "kind": "chasm"
+      }
+    ],
     "mounds": [
       {
         "x": -56,
@@ -2466,7 +2837,21 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 3.4
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 17,
@@ -2500,8 +2885,8 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         -224.2
       ]
     ],
-    "teeElevation": 5.5,
-    "greenElevation": 3.4,
+    "teeElevation": 21.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 12,
     "waterLevel": -0.8,
     "bunkers": [
@@ -2613,7 +2998,19 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 4
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 18,
@@ -2639,17 +3036,17 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        68.8,
-        -262.7
+        -54,
+        -196
       ],
       [
         0,
         -426.1
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 11.1,
-    "hillAmplitude": 9.4,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -2772,6 +3169,31 @@ export const SPACE_HOP_HOLES: GolfHoleSpec[] = [
         "radius": 4.4
       }
     ],
-    "signatureLandmark": "saturn-dome"
+    "signatureLandmark": "saturn-dome",
+    "strategicTrees": [
+      {
+        "x": -52.2,
+        "z": -203.5,
+        "height": 21,
+        "kind": "spruce",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   }
 ] as GolfHoleSpec[];

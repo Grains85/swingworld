@@ -43,16 +43,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        2.6,
-        -228.9
+        49,
+        -190.8
       ],
       [
         0,
         -381.7
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 4.3,
+    "teeElevation": 21.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 12.9,
     "waterLevel": -0.8,
     "terrainLayout": "canyon-chasm",
@@ -130,7 +130,30 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "strategicTrees": [
+      {
+        "x": 32.1,
+        "z": -213.7,
+        "height": 20,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 2,
@@ -156,16 +179,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -31.6,
-        -308.8
+        -58,
+        -241.1
       ],
       [
         0,
         -446.5
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -219,7 +242,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "rot": -1.29
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -55.2,
+        "z": -251.1,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "river"
+      }
+    ],
     "mounds": [
       {
         "x": -58.1,
@@ -255,7 +287,26 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "color": "#ffffff"
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "hasBridge": true,
+    "bridgePos": [
+      -55.2,
+      -251.1
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 3,
@@ -289,8 +340,8 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         -217.8
       ]
     ],
-    "teeElevation": 5.1,
-    "greenElevation": 2.8,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -309,7 +360,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "rot": -0.66
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -122,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 43.2,
@@ -352,7 +412,27 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "star-gate"
+    "signatureLandmark": "star-gate",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -122
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 4,
@@ -378,16 +458,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -78.5,
-        -239.5
+        -50,
+        -203
       ],
       [
         0,
         -406
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 7.3,
+    "teeElevation": 11.5,
+    "greenElevation": 6.5,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -450,7 +530,30 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "strategicTrees": [
+      {
+        "x": -37,
+        "z": -194.9,
+        "height": 19,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 5,
@@ -476,16 +579,20 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -51.7,
-        -257.1
+        57,
+        -198.1
+      ],
+      [
+        -39,
+        -349.1
       ],
       [
         0,
         -471.7
       ]
     ],
-    "teeElevation": 7.6,
-    "greenElevation": 6.3,
+    "teeElevation": 19.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 13.7,
     "waterLevel": -0.8,
     "bunkers": [
@@ -525,7 +632,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "rot": -1.3
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -19.8,
+        "z": -318.9,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "river"
+      }
+    ],
     "mounds": [
       {
         "x": 15.5,
@@ -561,7 +677,26 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "color": "#ffffff"
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "hasBridge": true,
+    "bridgePos": [
+      -19.8,
+      -318.9
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 6,
@@ -587,16 +722,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        10.1,
-        -243.8
+        -42,
+        -173.4
       ],
       [
         0,
         -377
       ]
     ],
-    "teeElevation": 10.6,
-    "greenElevation": 3.6,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
     "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -645,7 +780,19 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "star-gate"
+    "signatureLandmark": "star-gate",
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 7,
@@ -671,16 +818,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        4.8,
-        -196.1
+        51,
+        -146.2
       ],
       [
         0,
         -292.5
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 6.8,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -743,7 +890,30 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "strategicTrees": [
+      {
+        "x": 33.9,
+        "z": -163.8,
+        "height": 22,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 8,
@@ -770,15 +940,15 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -97.5
+        -97.55
       ],
       [
         0,
         -195.1
       ]
     ],
-    "teeElevation": 6.3,
-    "greenElevation": 5.4,
+    "teeElevation": 11.5,
+    "greenElevation": 6.5,
     "hillAmplitude": 12,
     "waterLevel": -0.8,
     "bunkers": [
@@ -811,7 +981,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "rot": 1.36
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -109.3,
+        "rx": 44,
+        "rz": 22,
+        "rot": -0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": -36.1,
@@ -847,7 +1026,27 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -109.3
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 9,
@@ -873,17 +1072,17 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        32.4,
-        -141
+        43,
+        -167.8
       ],
       [
         0,
         -364.8
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.1,
-    "hillAmplitude": 9.7,
+    "teeElevation": 17.5,
+    "greenElevation": 4.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -915,7 +1114,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "rot": -0.97
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 25.6,
+        "z": -247.6,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "river"
+      }
+    ],
     "mounds": [
       {
         "x": 78.9,
@@ -947,7 +1155,28 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "color": "#4ade80"
       }
     ],
-    "signatureLandmark": "star-gate"
+    "signatureLandmark": "star-gate",
+    "hasBridge": true,
+    "bridgePos": [
+      25.6,
+      -247.6
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "right",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 10,
@@ -973,16 +1202,20 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        17.9,
-        -316.4
+        -64,
+        -203.7
+      ],
+      [
+        38,
+        -358.8
       ],
       [
         0,
         -484.9
       ]
     ],
-    "teeElevation": 12.6,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
     "hillAmplitude": 15.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1037,7 +1270,19 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 11,
@@ -1063,16 +1308,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        22.5,
-        -180
+        61,
+        -162.6
       ],
       [
         0,
         -301.1
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 14.1,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 16.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1141,7 +1386,30 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "strategicTrees": [
+      {
+        "x": 46.6,
+        "z": -170.2,
+        "height": 22,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 12,
@@ -1168,15 +1436,15 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -91.4
+        -91.45
       ],
       [
         0,
         -182.9
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 6.6,
+    "teeElevation": 18.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 12.4,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1195,7 +1463,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "rot": 1.2
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -102.4,
+        "rx": 44,
+        "rz": 22,
+        "rot": -0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": -39.7,
@@ -1244,7 +1521,27 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "star-gate"
+    "signatureLandmark": "star-gate",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -102.4
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 13,
@@ -1270,16 +1567,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        16.5,
-        -278.2
+        53,
+        -207.9
       ],
       [
         0,
         -415.9
       ]
     ],
-    "teeElevation": 12.7,
-    "greenElevation": 6.6,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 11,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1319,7 +1616,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "rot": 1.27
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 33.9,
+        "z": -282.8,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "river"
+      }
+    ],
     "mounds": [
       {
         "x": 66.9,
@@ -1349,7 +1655,26 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "hasBridge": true,
+    "bridgePos": [
+      33.9,
+      -282.8
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 14,
@@ -1375,16 +1700,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -34.6,
-        -237.3
+        -62,
+        -196.6
       ],
       [
         0,
         -364
       ]
     ],
-    "teeElevation": 9.6,
-    "greenElevation": 2.8,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 13.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1439,7 +1764,30 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "color": "#4ade80"
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "strategicTrees": [
+      {
+        "x": -44.5,
+        "z": -176.1,
+        "height": 21,
+        "kind": "spruce",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 15,
@@ -1466,15 +1814,15 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -90.8
+        -90.85
       ],
       [
         0,
         -181.7
       ]
     ],
-    "teeElevation": 22,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 18,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1486,7 +1834,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "rot": 0.68
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -101.8,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 49.8,
@@ -1515,7 +1872,27 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "star-gate"
+    "signatureLandmark": "star-gate",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -101.8
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 16,
@@ -1541,16 +1918,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        33.6,
-        -242.6
+        -54,
+        -174.2
       ],
       [
         0,
         -348.4
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 17.8,
+    "teeElevation": 21.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 18,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1606,7 +1983,19 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "rot": -0.08
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 17,
@@ -1632,20 +2021,20 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -56.8,
-        -223.2
+        69,
+        -189
       ],
       [
-        -41.8,
-        -387.4
+        -33,
+        -333
       ],
       [
         0,
         -450
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 11.8,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 14.6,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1685,7 +2074,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "rot": 1.52
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -10.9,
+        "z": -301.8,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "river"
+      }
+    ],
     "mounds": [
       {
         "x": 5.1,
@@ -1727,7 +2125,26 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "color": "#4ade80"
       }
     ],
-    "signatureLandmark": "voxel-village"
+    "signatureLandmark": "voxel-village",
+    "hasBridge": true,
+    "bridgePos": [
+      -10.9,
+      -301.8
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 18,
@@ -1753,16 +2170,16 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        3.8,
-        -299
+        -46,
+        -204.4
       ],
       [
         0,
         -444.4
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 6.6,
+    "teeElevation": 20.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1838,6 +2255,31 @@ export const BLOCK_VALLEY_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "star-gate"
+    "signatureLandmark": "star-gate",
+    "strategicTrees": [
+      {
+        "x": -44.4,
+        "z": -212.6,
+        "height": 21,
+        "kind": "spruce",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   }
 ] as GolfHoleSpec[];

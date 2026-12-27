@@ -43,16 +43,16 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        21.6,
-        -307.2
+        -52,
+        -203.8
       ],
       [
         0,
         -407.7
       ]
     ],
-    "teeElevation": 8.1,
-    "greenElevation": 6,
+    "teeElevation": 19.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 10.7,
     "waterLevel": -0.8,
     "foliageLayout": "clustered-parkland",
@@ -177,7 +177,30 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "garden-flowerpot"
+    "signatureLandmark": "garden-flowerpot",
+    "strategicTrees": [
+      {
+        "x": -34.7,
+        "z": -228.3,
+        "height": 20,
+        "kind": "oak",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 2,
@@ -204,15 +227,15 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -88.8
+        -88.85
       ],
       [
         0,
         -177.7
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 7.1,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "foliageLayout": "asymmetric-left",
@@ -292,14 +315,6 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "kind": "pond"
       },
       {
-        "x": 26.2,
-        "z": -112.2,
-        "rx": 19.6,
-        "rz": 15.6,
-        "rot": 1.08,
-        "kind": "pond"
-      },
-      {
         "x": 13.4,
         "z": -208.9,
         "rx": 10.1,
@@ -314,6 +329,14 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "rz": 16.7,
         "rot": 1.33,
         "kind": "stream"
+      },
+      {
+        "x": 0,
+        "z": -99.5,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -351,7 +374,27 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#ef4444"
       }
     ],
-    "signatureLandmark": "garden-watering-can"
+    "signatureLandmark": "garden-watering-can",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -99.5
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 3,
@@ -377,20 +420,20 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -20.6,
-        -328
+        -62,
+        -216.4
       ],
       [
-        -1.5,
-        -431.6
+        25,
+        -381.2
       ],
       [
         0,
         -515.2
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 5.5,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
     "hillAmplitude": 12,
     "waterLevel": -0.8,
     "foliageLayout": "clustered-parkland",
@@ -461,12 +504,12 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
     ],
     "waterHazards": [
       {
-        "x": 4.7,
-        "z": -358,
-        "rx": 14.4,
-        "rz": 7.2,
-        "rot": 1.54,
-        "kind": "pond"
+        "x": 6.8,
+        "z": -346.7,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -516,7 +559,26 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.6
       }
     ],
-    "signatureLandmark": "garden-wellies"
+    "signatureLandmark": "garden-wellies",
+    "hasBridge": true,
+    "bridgePos": [
+      6.8,
+      -346.7
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 4,
@@ -542,16 +604,16 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        28,
-        -261.8
+        53,
+        -204.1
       ],
       [
         0,
         -408.2
       ]
     ],
-    "teeElevation": 8.8,
-    "greenElevation": 2.8,
+    "teeElevation": 11.5,
+    "greenElevation": 6.5,
     "hillAmplitude": 11.5,
     "waterLevel": -0.8,
     "foliageLayout": "asymmetric-right",
@@ -672,7 +734,30 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.6
       }
     ],
-    "signatureLandmark": "garden-birdbath"
+    "signatureLandmark": "garden-birdbath",
+    "strategicTrees": [
+      {
+        "x": 39.9,
+        "z": -195.9,
+        "height": 19,
+        "kind": "oak",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 5,
@@ -698,16 +783,16 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -22.9,
-        -238.3
+        -62,
+        -197.8
       ],
       [
         0,
         -366.3
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.8,
+    "teeElevation": 17.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 12.1,
     "waterLevel": -0.8,
     "foliageLayout": "clustered-parkland",
@@ -865,7 +950,19 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "garden-shed"
+    "signatureLandmark": "garden-shed",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 6,
@@ -892,15 +989,15 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -75.8
+        -75.85
       ],
       [
         0,
         -151.7
       ]
     ],
-    "teeElevation": 6.1,
-    "greenElevation": 4.6,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 10.3,
     "waterLevel": -0.8,
     "foliageLayout": "asymmetric-left",
@@ -1028,7 +1125,19 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.6
       }
     ],
-    "signatureLandmark": "garden-flowerpot"
+    "signatureLandmark": "garden-flowerpot",
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 7,
@@ -1054,16 +1163,16 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -34.6,
-        -192.9
+        -54,
+        -141.9
       ],
       [
         0,
         -283.8
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 8.1,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 10.9,
     "waterLevel": -0.8,
     "foliageLayout": "clustered-parkland",
@@ -1153,7 +1262,16 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "rot": -0.71
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -23.8,
+        "z": -221.4,
+        "rx": 36,
+        "rz": 17,
+        "rot": -0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 15.6,
@@ -1189,7 +1307,21 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.6
       }
     ],
-    "signatureLandmark": "garden-gnome"
+    "signatureLandmark": "garden-gnome",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 8,
@@ -1216,15 +1348,15 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -89.3
+        -89.35
       ],
       [
         0,
         -178.7
       ]
     ],
-    "teeElevation": 8,
-    "greenElevation": 4.4,
+    "teeElevation": 18.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 11,
     "waterLevel": -0.8,
     "foliageLayout": "asymmetric-right",
@@ -1280,7 +1412,19 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.6
       }
     ],
-    "signatureLandmark": "garden-picnic-table"
+    "signatureLandmark": "garden-picnic-table",
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 9,
@@ -1306,16 +1450,16 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -18.3,
-        -235
+        -46,
+        -180
       ],
       [
         0,
         -391.3
       ]
     ],
-    "teeElevation": 6.3,
-    "greenElevation": 2.8,
+    "teeElevation": 14.5,
+    "greenElevation": 7.5,
     "hillAmplitude": 11.6,
     "waterLevel": -0.8,
     "foliageLayout": "clustered-parkland",
@@ -1405,7 +1549,16 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "rot": -0.68
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -27.4,
+        "z": -265.6,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
+      }
+    ],
     "mounds": [
       {
         "x": 31.8,
@@ -1447,7 +1600,28 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#ef4444"
       }
     ],
-    "signatureLandmark": "garden-picnic-table"
+    "signatureLandmark": "garden-picnic-table",
+    "hasBridge": true,
+    "bridgePos": [
+      -27.4,
+      -265.6
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "valley-bowl",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "right",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 10,
@@ -1473,8 +1647,8 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        41.3,
-        -212
+        55,
+        -174
       ],
       [
         0,
@@ -1482,7 +1656,7 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
       ]
     ],
     "teeElevation": 3.6,
-    "greenElevation": 7.5,
+    "greenElevation": 17.8,
     "hillAmplitude": 12.7,
     "waterLevel": -0.8,
     "foliageLayout": "asymmetric-left",
@@ -1649,7 +1823,19 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#ef4444"
       }
     ],
-    "signatureLandmark": "garden-watering-can"
+    "signatureLandmark": "garden-watering-can",
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 11,
@@ -1676,15 +1862,15 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -74.8
+        -74.85
       ],
       [
         0,
         -149.7
       ]
     ],
-    "teeElevation": 7.5,
-    "greenElevation": 4.3,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 9.8,
     "waterLevel": -0.8,
     "foliageLayout": "clustered-parkland",
@@ -1800,7 +1986,19 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.6
       }
     ],
-    "signatureLandmark": "garden-wellies"
+    "signatureLandmark": "garden-wellies",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 12,
@@ -1826,17 +2024,17 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -23.4,
-        -239.6
+        47,
+        -212.5
       ],
       [
         0,
         -461.9
       ]
     ],
-    "teeElevation": 4.5,
-    "greenElevation": 7.4,
-    "hillAmplitude": 10.4,
+    "teeElevation": 21.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -1.4,
     "coastal": true,
     "terrainLayout": "coastal-left",
@@ -1939,6 +2137,14 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "rz": 267.9,
         "rot": 0,
         "kind": "bay"
+      },
+      {
+        "x": 19.2,
+        "z": -360,
+        "rx": 36,
+        "rz": 17,
+        "rot": 0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -1988,7 +2194,21 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "garden-wellies"
+    "signatureLandmark": "garden-wellies",
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 13,
@@ -2014,20 +2234,20 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        36.8,
-        -317.8
+        -52,
+        -219.6
       ],
       [
-        9,
-        -446.2
+        23,
+        -386.9
       ],
       [
         0,
         -522.8
       ]
     ],
-    "teeElevation": 6.1,
-    "greenElevation": 3.8,
+    "teeElevation": 3.6,
+    "greenElevation": 16.8,
     "hillAmplitude": 11,
     "waterLevel": -0.8,
     "foliageLayout": "clustered-parkland",
@@ -2125,6 +2345,14 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "rz": 13.4,
         "rot": -1.16,
         "kind": "stream"
+      },
+      {
+        "x": 7.8,
+        "z": -353,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -2167,7 +2395,26 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "garden-birdbath"
+    "signatureLandmark": "garden-birdbath",
+    "hasBridge": true,
+    "bridgePos": [
+      7.8,
+      -353
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 14,
@@ -2194,15 +2441,15 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -106.9
+        -106.95
       ],
       [
         0,
         -213.9
       ]
     ],
-    "teeElevation": 9.8,
-    "greenElevation": 4.5,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 12.7,
     "waterLevel": -1.4,
     "coastal": true,
@@ -2303,7 +2550,19 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#ef4444"
       }
     ],
-    "signatureLandmark": "garden-flowerpot"
+    "signatureLandmark": "garden-flowerpot",
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 15,
@@ -2329,16 +2588,20 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -8.3,
-        -373.4
+        -50,
+        -201.6
+      ],
+      [
+        37,
+        -355.1
       ],
       [
         0,
         -479.9
       ]
     ],
-    "teeElevation": 4.5,
-    "greenElevation": 12.5,
+    "teeElevation": 17.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 13.4,
     "waterLevel": -1.4,
     "coastal": true,
@@ -2448,7 +2711,19 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.6
       }
     ],
-    "signatureLandmark": "garden-gnome"
+    "signatureLandmark": "garden-gnome",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 16,
@@ -2474,16 +2749,16 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        42.3,
-        -218.1
+        57,
+        -172.5
       ],
       [
         0,
         -345
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 6.9,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 11,
     "waterLevel": -1.4,
     "coastal": true,
@@ -2549,6 +2824,14 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "rz": 200.1,
         "rot": 0,
         "kind": "bay"
+      },
+      {
+        "x": 25.1,
+        "z": -269.1,
+        "rx": 36,
+        "rz": 17,
+        "rot": 0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -2586,7 +2869,21 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.6
       }
     ],
-    "signatureLandmark": "garden-watering-can"
+    "signatureLandmark": "garden-watering-can",
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 17,
@@ -2612,16 +2909,16 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        21.8,
-        -225.2
+        -40,
+        -189.3
       ],
       [
         0,
         -350.5
       ]
     ],
-    "teeElevation": 5.3,
-    "greenElevation": 9.9,
+    "teeElevation": 21.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 10.5,
     "waterLevel": -1.4,
     "coastal": true,
@@ -2701,6 +2998,14 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "rz": 203.3,
         "rot": 0,
         "kind": "bay"
+      },
+      {
+        "x": -27.7,
+        "z": -238.8,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -2737,7 +3042,26 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "garden-shed"
+    "signatureLandmark": "garden-shed",
+    "hasBridge": true,
+    "bridgePos": [
+      -27.7,
+      -238.8
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 18,
@@ -2763,16 +3087,20 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        50.4,
-        -249.7
+        59,
+        -181.4
+      ],
+      [
+        -22,
+        -319.5
       ],
       [
         0,
         -431.8
       ]
     ],
-    "teeElevation": 9.2,
-    "greenElevation": 6,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 11.6,
     "waterLevel": -1.4,
     "coastal": true,
@@ -2873,6 +3201,31 @@ export const GIANT_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.6
       }
     ],
-    "signatureLandmark": "garden-shed"
+    "signatureLandmark": "garden-shed",
+    "strategicTrees": [
+      {
+        "x": 42.5,
+        "z": -209.5,
+        "height": 21,
+        "kind": "oak",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.2,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   }
 ] as GolfHoleSpec[];

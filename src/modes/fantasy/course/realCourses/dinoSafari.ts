@@ -43,20 +43,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        3,
-        -251.5
-      ],
-      [
-        14.9,
-        -282.1
+        51,
+        -183.9
       ],
       [
         0,
         -367.9
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 11.1,
+    "teeElevation": 18.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
     "terrainLayout": "ridge-drop",
@@ -148,7 +144,30 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "strategicTrees": [
+      {
+        "x": 33.9,
+        "z": -206,
+        "height": 20,
+        "kind": "palm",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 2,
@@ -174,16 +193,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        62.5,
-        -271.7
+        -60,
+        -197.6
       ],
       [
         0,
         -366
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 16.8,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -216,7 +235,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -1.39
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -56.9,
+        "z": -206.3,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "river"
+      }
+    ],
     "mounds": [
       {
         "x": -22,
@@ -245,7 +273,26 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "hasBridge": true,
+    "bridgePos": [
+      -56.9,
+      -206.3
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 3,
@@ -271,16 +318,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        0.2,
-        -166
+        0,
+        -86.1
       ],
       [
         0,
         -172.2
       ]
     ],
-    "teeElevation": 9.4,
-    "greenElevation": 2.8,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 16.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -306,7 +353,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": 1.52
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -96.4,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 39.5,
@@ -343,7 +399,27 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -0.4
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -96.4
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 4,
@@ -369,16 +445,20 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        12.2,
-        -306.6
+        -48,
+        -225.1
+      ],
+      [
+        32,
+        -396.6
       ],
       [
         0,
         -536
       ]
     ],
-    "teeElevation": 5.1,
-    "greenElevation": 6.4,
+    "teeElevation": 19.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 13.9,
     "waterLevel": -0.8,
     "bunkers": [
@@ -434,6 +514,14 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rz": 4,
         "rot": 1.39,
         "kind": "pond"
+      },
+      {
+        "x": -12.2,
+        "z": -301.9,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "river"
       }
     ],
     "mounds": [
@@ -477,7 +565,26 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "waterfall"
+    "signatureLandmark": "waterfall",
+    "hasBridge": true,
+    "bridgePos": [
+      -12.2,
+      -301.9
+    ],
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 5,
@@ -503,16 +610,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -43.5,
-        -233.6
+        61,
+        -182.1
       ],
       [
         0,
         -337.3
       ]
     ],
-    "teeElevation": 10.3,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 13.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -637,7 +744,30 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -0.4
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "strategicTrees": [
+      {
+        "x": 46.8,
+        "z": -190.4,
+        "height": 20,
+        "kind": "palm",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 6,
@@ -664,15 +794,15 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -74
+        -74.05
       ],
       [
         0,
         -148.1
       ]
     ],
-    "teeElevation": 10.3,
-    "greenElevation": 2.8,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 15.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -733,7 +863,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -0.16
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -82.9,
+        "rx": 44,
+        "rz": 22,
+        "rot": -0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": -46.8,
@@ -762,7 +901,27 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -82.9
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 7,
@@ -788,16 +947,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -1.8,
-        -271.2
+        53,
+        -221.4
       ],
       [
         0,
         -442.8
       ]
     ],
-    "teeElevation": 7.9,
-    "greenElevation": 5.9,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 18,
     "waterLevel": -0.8,
     "bunkers": [
@@ -874,7 +1033,19 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -0.6
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 8,
@@ -900,16 +1071,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -14.8,
-        -212.8
+        -62,
+        -172.5
       ],
       [
         0,
         -319.5
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 10.3,
+    "teeElevation": 17.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 13.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -979,7 +1150,30 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": 0.7
       }
     ],
-    "signatureLandmark": "waterfall"
+    "signatureLandmark": "waterfall",
+    "strategicTrees": [
+      {
+        "x": -44.7,
+        "z": -154.9,
+        "height": 19,
+        "kind": "palm",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 9,
@@ -1005,16 +1199,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -5.6,
-        -264.3
+        45,
+        -184.9
       ],
       [
         0,
         -402
       ]
     ],
-    "teeElevation": 8.1,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 11.9,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1047,7 +1241,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -1.52
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 26.8,
+        "z": -272.9,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "river"
+      }
+    ],
     "mounds": [
       {
         "x": 41,
@@ -1077,7 +1280,28 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -0.5
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "hasBridge": true,
+    "bridgePos": [
+      26.8,
+      -272.9
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "right",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 10,
@@ -1103,16 +1327,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        51.7,
-        -224.5
+        -54,
+        -168.1
       ],
       [
         0,
         -336.3
       ]
     ],
-    "teeElevation": 4.3,
-    "greenElevation": 8.1,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1207,7 +1431,19 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -0.6
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 11,
@@ -1233,24 +1469,20 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        3.3,
-        -293.6
+        53,
+        -212.4
       ],
       [
-        -6.4,
-        -369.3
-      ],
-      [
-        3.6,
-        -449.1
+        -27,
+        -374.3
       ],
       [
         0,
         -505.8
       ]
     ],
-    "teeElevation": 15.6,
-    "greenElevation": 2.8,
+    "teeElevation": 18.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 17.4,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1340,7 +1572,30 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "waterfall"
+    "signatureLandmark": "waterfall",
+    "strategicTrees": [
+      {
+        "x": 6.6,
+        "z": -284.1,
+        "height": 22,
+        "kind": "palm",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 12,
@@ -1367,15 +1622,15 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -187.3
+        -96.05
       ],
       [
         0,
         -192.1
       ]
     ],
-    "teeElevation": 11.1,
-    "greenElevation": 2.8,
+    "teeElevation": 11.5,
+    "greenElevation": 6.5,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1394,7 +1649,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": 1.2
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -107.6,
+        "rx": 44,
+        "rz": 22,
+        "rot": -0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": -47.9,
@@ -1437,7 +1701,27 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": 0.6
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -107.6
+    ],
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 13,
@@ -1463,16 +1747,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        22,
-        -259.1
+        55,
+        -189.8
       ],
       [
         0,
         -379.6
       ]
     ],
-    "teeElevation": 14.1,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 16.3,
     "waterLevel": -0.8,
     "bunkers": [],
@@ -1505,7 +1789,30 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "strategicTrees": [
+      {
+        "x": 37.4,
+        "z": -212.6,
+        "height": 20,
+        "kind": "palm",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 14,
@@ -1531,16 +1838,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        4.3,
-        -211.6
+        -38,
+        -180.7
       ],
       [
         0,
         -334.6
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 17.8,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 18,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1580,7 +1887,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -1.04
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -36.2,
+        "z": -188,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "river"
+      }
+    ],
     "mounds": [
       {
         "x": -41.7,
@@ -1610,7 +1926,26 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -0.5
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "hasBridge": true,
+    "bridgePos": [
+      -36.2,
+      -188
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "valley-bowl",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 15,
@@ -1637,15 +1972,15 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -202
+        -103.2
       ],
       [
         0,
         -206.4
       ]
     ],
-    "teeElevation": 6.2,
-    "greenElevation": 3.6,
+    "teeElevation": 21.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1707,7 +2042,19 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "radius": 2.4
       }
     ],
-    "signatureLandmark": "waterfall"
+    "signatureLandmark": "waterfall",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 16,
@@ -1733,16 +2080,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        31.6,
-        -247.4
+        -56,
+        -190.7
       ],
       [
         0,
         -381.5
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 9.6,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
     "hillAmplitude": 13,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1782,7 +2129,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": 1.5
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -24.6,
+        "z": -297.6,
+        "rx": 36,
+        "rz": 17,
+        "rot": -0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": -37.7,
@@ -1806,7 +2162,21 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -0.4
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "arch": {
+      "zone": "alpine-bowl",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 17,
@@ -1832,20 +2202,20 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        39.2,
-        -257.6
+        71,
+        -199.7
       ],
       [
-        32.8,
-        -393
+        -33,
+        -351.9
       ],
       [
         0,
         -475.5
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 6.6,
+    "teeElevation": 20.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1922,6 +2292,14 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rz": 9.8,
         "rot": -1.35,
         "kind": "stream"
+      },
+      {
+        "x": -10.5,
+        "z": -319,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "river"
       }
     ],
     "mounds": [
@@ -1947,7 +2325,26 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -0.5
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "hasBridge": true,
+    "bridgePos": [
+      -10.5,
+      -319
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 18,
@@ -1973,20 +2370,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -44.4,
-        -225.6
-      ],
-      [
-        -17.4,
-        -315.1
+        -48,
+        -187.6
       ],
       [
         0,
         -407.9
       ]
     ],
-    "teeElevation": 14.1,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 16.8,
     "hillAmplitude": 16.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -2082,6 +2475,31 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": -0.6
       }
     ],
-    "signatureLandmark": "volcano"
+    "signatureLandmark": "volcano",
+    "strategicTrees": [
+      {
+        "x": -46.4,
+        "z": -195,
+        "height": 21,
+        "kind": "palm",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   }
 ] as GolfHoleSpec[];

@@ -43,17 +43,17 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -44,
-        -238.3
+        -58,
+        -182.8
       ],
       [
         0,
         -365.7
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.1,
-    "hillAmplitude": 9.7,
+    "teeElevation": 20.5,
+    "greenElevation": 4.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "terrainLayout": "open-meadow",
     "foliageLayout": "open-meadow",
@@ -109,7 +109,30 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#f97316"
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "strategicTrees": [
+      {
+        "x": -40,
+        "z": -204.8,
+        "height": 20,
+        "kind": "oak",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 2,
@@ -135,20 +158,20 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -47.7,
-        -223.8
+        57,
+        -207.9
       ],
       [
-        -32.1,
-        -421.6
+        -36,
+        -366.4
       ],
       [
         0,
         -495.1
       ]
     ],
-    "teeElevation": 8.8,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 12.4,
     "waterLevel": -0.8,
     "bunkers": [
@@ -189,6 +212,14 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "rz": 45,
         "rot": 1.35,
         "kind": "pond"
+      },
+      {
+        "x": 15,
+        "z": -279.4,
+        "rx": 46,
+        "rz": 10,
+        "rot": 0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -219,7 +250,26 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "hasBridge": true,
+    "bridgePos": [
+      15,
+      -279.4
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 3,
@@ -245,16 +295,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        0,
-        -184
+        -50,
+        -169.3
       ],
       [
         0,
         -368
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 2.8,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -280,7 +330,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "rot": 1.44
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -20.5,
+        "z": -286.6,
+        "rx": 36,
+        "rz": 17,
+        "rot": -0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 38.8,
@@ -316,7 +375,21 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "haunted-mansion"
+    "signatureLandmark": "haunted-mansion",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 4,
@@ -343,15 +416,15 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -84.8
+        -84.85
       ],
       [
         0,
         -169.7
       ]
     ],
-    "teeElevation": 7.7,
-    "greenElevation": 5.8,
+    "teeElevation": 21.5,
+    "greenElevation": 3.5,
     "hillAmplitude": 11.9,
     "waterLevel": -0.8,
     "bunkers": [
@@ -421,7 +494,21 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
     "bridgePos": [
       0,
       -145.1
-    ]
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 5,
@@ -447,16 +534,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -61.6,
-        -219.3
+        -42,
+        -163.7
       ],
       [
         0,
         -303.1
       ]
     ],
-    "teeElevation": 8.2,
-    "greenElevation": 4.3,
+    "teeElevation": 14.5,
+    "greenElevation": 7.5,
     "hillAmplitude": 12,
     "waterLevel": -0.8,
     "bunkers": [
@@ -504,6 +591,14 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "rz": 8.4,
         "rot": -0.81,
         "kind": "stream"
+      },
+      {
+        "x": -29,
+        "z": -206.7,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -541,7 +636,26 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#94a3b8"
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "hasBridge": true,
+    "bridgePos": [
+      -29,
+      -206.7
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "valley-bowl",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 6,
@@ -567,16 +681,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -13,
-        -268.3
+        51,
+        -168.4
       ],
       [
         0,
         -366
       ]
     ],
-    "teeElevation": 7.8,
-    "greenElevation": 6.1,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 13.7,
     "waterLevel": -0.8,
     "bunkers": [
@@ -641,7 +755,19 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#f97316"
       }
     ],
-    "signatureLandmark": "haunted-mansion"
+    "signatureLandmark": "haunted-mansion",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 7,
@@ -675,8 +801,8 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         -173.4
       ]
     ],
-    "teeElevation": 8.3,
-    "greenElevation": 3.6,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -688,7 +814,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "rot": 1.26
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -97.1,
+        "rx": 44,
+        "rz": 22,
+        "rot": -0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 47.2,
@@ -723,7 +858,27 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "hasBridge": true,
+    "bridgePos": [
+      0,
+      -97.1
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 8,
@@ -749,17 +904,21 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        0,
-        -235.8
+        51,
+        -198.1
+      ],
+      [
+        -24,
+        -349
       ],
       [
         0,
         -471.6
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.8,
-    "hillAmplitude": 10.2,
+    "teeElevation": 19.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -847,7 +1006,30 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "strategicTrees": [
+      {
+        "x": 24.7,
+        "z": -229,
+        "height": 19,
+        "kind": "oak",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 9,
@@ -873,16 +1055,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        0,
-        -181.2
+        -52,
+        -166.7
       ],
       [
         0,
         -362.5
       ]
     ],
-    "teeElevation": 5.8,
-    "greenElevation": 4.5,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
     "hillAmplitude": 12.6,
     "waterLevel": -0.8,
     "bunkers": [
@@ -908,7 +1090,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "rot": 1.36
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -31,
+        "z": -245.8,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
+      }
+    ],
     "mounds": [
       {
         "x": 52.6,
@@ -950,7 +1141,28 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#f97316"
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "hasBridge": true,
+    "bridgePos": [
+      -31,
+      -245.8
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "right",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 10,
@@ -976,7 +1188,7 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        0,
+        61,
         -170.7
       ],
       [
@@ -984,8 +1196,8 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         -341.5
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.1,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 9.7,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1040,7 +1252,19 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 11,
@@ -1074,8 +1298,8 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         -167.4
       ]
     ],
-    "teeElevation": 9.2,
-    "greenElevation": 4.3,
+    "teeElevation": 12.5,
+    "greenElevation": 9.5,
     "hillAmplitude": 13.2,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1124,7 +1348,19 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 12,
@@ -1150,17 +1386,17 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        34.1,
-        -245.6
+        53,
+        -146.6
       ],
       [
         0,
         -318.7
       ]
     ],
-    "teeElevation": 5.9,
-    "greenElevation": 3.6,
-    "hillAmplitude": 10.3,
+    "teeElevation": 17.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1207,6 +1443,14 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "rz": 6.1,
         "rot": 1.51,
         "kind": "pond"
+      },
+      {
+        "x": 21.8,
+        "z": -248.1,
+        "rx": 36,
+        "rz": 17,
+        "rot": 0.12,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -1244,7 +1488,21 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "haunted-mansion"
+    "signatureLandmark": "haunted-mansion",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 13,
@@ -1270,17 +1528,21 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -106.9,
-        -274.3
+        -58,
+        -172.5
+      ],
+      [
+        23,
+        -303.9
       ],
       [
         0,
         -410.7
       ]
     ],
-    "teeElevation": 5.1,
-    "greenElevation": 2.8,
-    "hillAmplitude": 9.7,
+    "teeElevation": 3.6,
+    "greenElevation": 14.8,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1319,7 +1581,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "rot": -1.15
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 5.5,
+        "z": -275.5,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
+      }
+    ],
     "mounds": [
       {
         "x": -12.4,
@@ -1349,7 +1620,26 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#f97316"
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "hasBridge": true,
+    "bridgePos": [
+      5.5,
+      -275.5
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 14,
@@ -1383,8 +1673,8 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         -189.6
       ]
     ],
-    "teeElevation": 5.1,
-    "greenElevation": 2.8,
+    "teeElevation": 13.5,
+    "greenElevation": 8.5,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1431,7 +1721,19 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.2
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "rolling-crest",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 15,
@@ -1457,16 +1759,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        29.7,
-        -285.9
+        -54,
+        -180.3
       ],
       [
         0,
         -392
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 10.3,
+    "teeElevation": 18.5,
+    "greenElevation": 4.5,
     "hillAmplitude": 13.5,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1522,7 +1824,19 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#94a3b8"
       }
     ],
-    "signatureLandmark": "haunted-mansion"
+    "signatureLandmark": "haunted-mansion",
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 16,
@@ -1548,20 +1862,29 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -23.2,
-        -262.5
+        63,
+        -190
       ],
       [
         0,
         -380.1
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 17.8,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
     "bunkers": [],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 27.7,
+        "z": -296.5,
+        "rx": 36,
+        "rz": 17,
+        "rot": 0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": -62.1,
@@ -1596,7 +1919,21 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 17,
@@ -1622,17 +1959,21 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        38.2,
-        -326.7
+        -54,
+        -190
+      ],
+      [
+        33,
+        -334.8
       ],
       [
         0,
         -452.4
       ]
     ],
-    "teeElevation": 7.6,
-    "greenElevation": 3.6,
-    "hillAmplitude": 10.4,
+    "teeElevation": 17.5,
+    "greenElevation": 4.5,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1671,7 +2012,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "rot": 1.49
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 15.4,
+        "z": -305.5,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
+      }
+    ],
     "mounds": [
       {
         "x": 68.6,
@@ -1708,7 +2058,26 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "color": "#94a3b8"
       }
     ],
-    "signatureLandmark": "garden-house"
+    "signatureLandmark": "garden-house",
+    "hasBridge": true,
+    "bridgePos": [
+      15.4,
+      -305.5
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge"
+      ],
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   },
   {
     "holeNumber": 18,
@@ -1734,16 +2103,16 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -43.8,
-        -314.4
+        55,
+        -175.4
       ],
       [
         0,
         -381.2
       ]
     ],
-    "teeElevation": 6.6,
-    "greenElevation": 2.8,
+    "teeElevation": 3.6,
+    "greenElevation": 15.8,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
     "bunkers": [
@@ -1810,6 +2179,31 @@ export const ZOMBIE_GARDEN_HOLES: GolfHoleSpec[] = [
         "radius": 2.3
       }
     ],
-    "signatureLandmark": "haunted-mansion"
+    "signatureLandmark": "haunted-mansion",
+    "strategicTrees": [
+      {
+        "x": 53.3,
+        "z": -181.8,
+        "height": 21,
+        "kind": "oak",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "sculpted-white",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "clubhouse-lodge"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.6,
+      "autumnAccent": 0.25
+    }
   }
 ] as GolfHoleSpec[];
