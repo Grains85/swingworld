@@ -25,8 +25,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 372,
     "nameSv": "Piratviken & Ö-Greenen",
     "nameEn": "Buccaneer Cape & Cove",
-    "tipSv": "Hål 1: par 4, 372 m, uppför till green, vatten i spel.",
-    "tipEn": "Hole 1: par 4, 372 m, uphill to the green, water in play.",
+    "tipSv": "Hål 1 (Pirat-Cape): 372 m från 15 m högt klipptee ner längs turkos smugglarvik med ankrat piratskepp!",
+    "tipEn": "Hole 1 (Buccaneer Cape): 372 m plunging 15 m from a cliff tee along a turquoise smuggler's cove with an anchored galleon!",
     "teePos": [
       0,
       0
@@ -36,7 +36,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       -371.7
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 22,
+    "fairwayWidth": 28,
     "waypoints": [
       [
         0,
@@ -51,7 +51,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         -371.7
       ]
     ],
-    "teeElevation": 17.5,
+    "teeElevation": 19.5,
     "greenElevation": 4.5,
     "hillAmplitude": 10.5,
     "waterLevel": -0.8,
@@ -117,16 +117,18 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "coastal-cliff",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.88,
+      "rockOutcropDensity": 0.82,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "peninsula-water",
+        "granite-outcrops",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.05
     }
   },
   {
@@ -135,8 +137,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 459,
     "nameSv": "Fyrklippan",
     "nameEn": "Lighthouse Point",
-    "tipSv": "Hål 2: par 5, 459 m, dogleg vänster, nedför från tee, vatten i spel, 4 bunkrar.",
-    "tipEn": "Hole 2: par 5, 459 m, dogleg left, downhill from the tee, water in play, 4 bunkers.",
+    "tipSv": "Hål 2 (Pebble Beach #6-par 5): 459 m uppför längs havsklipporna förbi piratfortet — våga satsa på två slag!",
+    "tipEn": "Hole 2 (Pebble Beach #6 par 5): 459 m climb along coastal cliffs past the pirate fort — bold drives open an eagle chance!",
     "teePos": [
       0,
       0
@@ -146,7 +148,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       -452.2
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 30,
     "waypoints": [
       [
         0,
@@ -246,19 +248,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       -255.7
     ],
     "arch": {
-      "zone": "mirror-lake",
+      "zone": "coastal-cliff",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.84,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.38,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge"
+        "granite-outcrops",
+        "stone-wall-tee",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.9,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-right"
   },
   {
     "holeNumber": 3,
@@ -266,8 +271,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 400,
     "nameSv": "Galeonens Udde",
     "nameEn": "Galleon Peninsula",
-    "tipSv": "Hål 3: par 4, 400 m, dogleg höger, vatten i spel, 7 bunkrar.",
-    "tipEn": "Hole 3: par 4, 400 m, dogleg right, water in play, 7 bunkers.",
+    "tipSv": "Hål 3 (Cape Kidnappers-halvön): 400 m smal kusthalvö omgiven av tre havsvikar och sju korallvita bunkrar.",
+    "tipEn": "Hole 3 (Cape Kidnappers peninsula): 400 m narrow coastal peninsula flanked by three ocean coves and seven coral-white bunkers.",
     "teePos": [
       0,
       0
@@ -415,19 +420,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     ],
     "signatureLandmark": "galleon",
     "arch": {
-      "zone": "granite-ridge",
+      "zone": "coastal-cliff",
       "elevationStory": "rolling-crest",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.86,
+      "rockOutcropDensity": 0.85,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "peninsula-water"
+        "peninsula-water",
+        "granite-outcrops",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-left"
   },
   {
     "holeNumber": 4,
@@ -435,8 +443,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 175,
     "nameSv": "Palmstranden",
     "nameEn": "Coconut Beach",
-    "tipSv": "Hål 4: par 3, 175 m, uppför till green, vatten i spel.",
-    "tipEn": "Hole 4: par 3, 175 m, uphill to the green, water in play.",
+    "tipSv": "Hål 4 (Pebble Beach #7-par 3): 175 m brant nedför (-16 m) mot en palmklädd strandgreen i havsbrisen!",
+    "tipEn": "Hole 4 (Pebble Beach #7 par 3): 175 m plunging 16 m onto a palm-framed ocean beach green in the sea breeze!",
     "teePos": [
       0,
       0
@@ -461,7 +469,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         -175.3
       ]
     ],
-    "teeElevation": 18.5,
+    "teeElevation": 19.5,
     "greenElevation": 3.5,
     "hillAmplitude": 10.5,
     "waterLevel": -0.8,
@@ -472,6 +480,27 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         "rx": 3.2,
         "rz": 2.4,
         "rot": -0.86
+      },
+      {
+        "x": -13,
+        "z": -167.3,
+        "rx": 5.5,
+        "rz": 3.8,
+        "rot": -0.4
+      },
+      {
+        "x": 14,
+        "z": -182.3,
+        "rx": 6,
+        "rz": 4,
+        "rot": 0.5
+      },
+      {
+        "x": -10,
+        "z": -188.3,
+        "rx": 5.2,
+        "rz": 3.5,
+        "rot": 0.2
       }
     ],
     "waterHazards": [
@@ -514,17 +543,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     ],
     "signatureLandmark": "lighthouse",
     "arch": {
-      "zone": "open-meadow",
+      "zone": "coastal-cliff",
       "elevationStory": "ridge-drop",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.92,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.3,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "peninsula-water",
+        "timber-boardwalk",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 0.94,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "island-atoll"
   },
   {
     "holeNumber": 5,
@@ -532,8 +566,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 499,
     "nameSv": "Kanonkullen",
     "nameEn": "Cannon Bluff",
-    "tipSv": "Hål 5: par 5, 499 m, dogleg höger, nedför från tee, vatten i spel, 8 bunkrar.",
-    "tipEn": "Hole 5: par 5, 499 m, dogleg right, downhill from the tee, water in play, 8 bunkers.",
+    "tipSv": "Hål 5 (St Andrews #14-par 5): 499 m klättring förbi kanonbatteriet med åtta strategiska bunkrar.",
+    "tipEn": "Hole 5 (St Andrews #14 par 5): 499 m uphill climb past the cannon bluff with eight strategic coral bunkers.",
     "teePos": [
       0,
       0
@@ -543,7 +577,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       -474.8
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 30,
     "waypoints": [
       [
         0,
@@ -672,15 +706,20 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "coastal-cliff",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.8,
+      "rockOutcropDensity": 0.78,
+      "fescueProminence": 0.42,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "boulder-hillside",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 0.9,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-right"
   },
   {
     "holeNumber": 6,
@@ -688,8 +727,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 380,
     "nameSv": "Skattkammarön",
     "nameEn": "Treasure Atoll",
-    "tipSv": "Hål 6: par 4, 380 m, dogleg vänster, uppför till green, vatten i spel, 6 bunkrar.",
-    "tipEn": "Hole 6: par 4, 380 m, dogleg left, uphill to the green, water in play, 6 bunkers.",
+    "tipSv": "Hål 6 (Teeth of the Dog-atollen): 380 m nedförs-dogleg tätt längs korallviken till en bunkervaktad skattatoll.",
+    "tipEn": "Hole 6 (Teeth of the Dog atoll): 380 m downhill dogleg hugging the coral bay to a bunker-ringed treasure atoll.",
     "teePos": [
       0,
       0
@@ -807,19 +846,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       -205.7
     ],
     "arch": {
-      "zone": "mirror-lake",
-      "elevationStory": "valley-bowl",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "zone": "coastal-cliff",
+      "elevationStory": "terraced-step",
+      "openness": 0.86,
+      "rockOutcropDensity": 0.74,
+      "fescueProminence": 0.3,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge"
+        "peninsula-water",
+        "hero-sentinel-tree",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "island-atoll"
   },
   {
     "holeNumber": 7,
@@ -827,8 +869,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 179,
     "nameSv": "Smugglarpasset",
     "nameEn": "Smuggler's Passage",
-    "tipSv": "Hål 7: par 3, 179 m, vatten i spel.",
-    "tipEn": "Hole 7: par 3, 179 m, water in play.",
+    "tipSv": "Hål 7 (Cypress Point #16-passagen): 179 m över smugglarpassagen till en klippig green bakom tre djupa korallbunkrar!",
+    "tipEn": "Hole 7 (Cypress Point #16 passage): 179 m ocean carry across Smuggler's Passage to a cliff green defended by three deep coral bunkers!",
     "teePos": [
       0,
       0
@@ -857,7 +899,29 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "greenElevation": 9.5,
     "hillAmplitude": 11,
     "waterLevel": -0.8,
-    "bunkers": [],
+    "bunkers": [
+      {
+        "x": -12,
+        "z": -170.1,
+        "rx": 5.8,
+        "rz": 4,
+        "rot": -0.3
+      },
+      {
+        "x": 13,
+        "z": -173.1,
+        "rx": 5.2,
+        "rz": 3.6,
+        "rot": 0.4
+      },
+      {
+        "x": 10,
+        "z": -191.1,
+        "rx": 5.5,
+        "rz": 3.8,
+        "rot": -0.6
+      }
+    ],
     "waterHazards": [
       {
         "x": 0,
@@ -903,20 +967,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       -100.3
     ],
     "arch": {
-      "zone": "granite-ridge",
-      "elevationStory": "rolling-crest",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
-      "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "zone": "coastal-cliff",
+      "elevationStory": "ridge-drop",
+      "openness": 0.9,
+      "rockOutcropDensity": 0.88,
+      "fescueProminence": 0.32,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge",
-        "peninsula-water"
+        "granite-outcrops",
+        "peninsula-water",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.95,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-left"
   },
   {
     "holeNumber": 8,
@@ -924,8 +990,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 433,
     "nameSv": "Korallklippan",
     "nameEn": "Coral Cliff",
-    "tipSv": "Hål 8: par 4, 433 m, dogleg höger, vatten i spel.",
-    "tipEn": "Hole 8: par 4, 433 m, dogleg right, water in play.",
+    "tipSv": "Hål 8 (Old Head #12-klippan): 433 m med mäktigt 19 m höjdfall längs korallklippan över tre havsvikar!",
+    "tipEn": "Hole 8 (Old Head #12 cliff): 433 m plunging 19 m along a sheer coral bluff past three dramatic ocean inlets!",
     "teePos": [
       0,
       0
@@ -950,7 +1016,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         -414
       ]
     ],
-    "teeElevation": 21.5,
+    "teeElevation": 22.5,
     "greenElevation": 3.5,
     "hillAmplitude": 15.4,
     "waterLevel": -0.8,
@@ -1029,19 +1095,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "open-meadow",
+      "zone": "coastal-cliff",
       "elevationStory": "ridge-drop",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.9,
+      "rockOutcropDensity": 0.9,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "granite-outcrops",
+        "peninsula-water",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-right"
   },
   {
     "holeNumber": 9,
@@ -1049,8 +1118,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 298,
     "nameSv": "Kaptenshamnen",
     "nameEn": "Captain's Harbor",
-    "tipSv": "Hål 9: par 4, 298 m, nedför från tee, vatten i spel.",
-    "tipEn": "Hole 9: par 4, 298 m, downhill from the tee, water in play.",
+    "tipSv": "Hål 9 (Riviera #10-hamnhålet): 298 m drivbar par 4 uppför runt Kaptenens hamn — satsa rakt över viken för eagle!",
+    "tipEn": "Hole 9 (Riviera #10 harbor par 4): 298 m drivable uphill par 4 curving around Captain's Harbor — attack over the cove for eagle!",
     "teePos": [
       0,
       0
@@ -1060,7 +1129,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       -297.3
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 33,
+    "fairwayWidth": 34,
     "waypoints": [
       [
         0,
@@ -1163,19 +1232,21 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "coastal-cliff",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.86,
+      "rockOutcropDensity": 0.72,
+      "fescueProminence": 0.32,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "timber-bulkhead",
       "signatureFeatures": [
-        "creek-bridge",
-        "clubhouse-lodge"
+        "peninsula-water",
+        "timber-boardwalk",
+        "forested-autumn-mountain"
       ],
       "clubhouseSide": "right",
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "island-atoll"
   },
   {
     "holeNumber": 10,
@@ -1183,8 +1254,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 412,
     "nameSv": "Skeppsbrottsviken",
     "nameEn": "Shipwreck Cove",
-    "tipSv": "Hål 10: par 4, 412 m, dogleg höger, vatten i spel.",
-    "tipEn": "Hole 10: par 4, 412 m, dogleg right, water in play.",
+    "tipSv": "Hål 10 (Pebble Beach #8-skeppsvraket): 412 m längs kusten med utsikt över det förlista skeppet — modigt inspel över viken.",
+    "tipEn": "Hole 10 (Pebble Beach #8 shipwreck): 412 m coastal par 4 overlooking the shipwreck cove — demands a brave approach over the inlet.",
     "teePos": [
       0,
       0
@@ -1276,17 +1347,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     ],
     "signatureLandmark": "lighthouse",
     "arch": {
-      "zone": "mirror-lake",
-      "elevationStory": "rolling-crest",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "zone": "coastal-cliff",
+      "elevationStory": "terraced-step",
+      "openness": 0.88,
+      "rockOutcropDensity": 0.82,
+      "fescueProminence": 0.36,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "peninsula-water",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 0.94,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-left"
   },
   {
     "holeNumber": 11,
@@ -1294,8 +1370,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 398,
     "nameSv": "Krakens Sund",
     "nameEn": "Kraken Strait",
-    "tipSv": "Hål 11: par 4, 398 m, dogleg höger, uppför till green, vatten i spel.",
-    "tipEn": "Hole 11: par 4, 398 m, dogleg right, uphill to the green, water in play.",
+    "tipSv": "Hål 11 (Biarritz-sundet): 398 m längs Krakens sund mot en djup kustgreen vaktad av djupa bunkrar.",
+    "tipEn": "Hole 11 (Biarritz strait): 398 m threading Kraken Strait to a deep coastal green guarded by sculpted sand traps.",
     "teePos": [
       0,
       0
@@ -1396,19 +1472,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "granite-ridge",
+      "zone": "coastal-cliff",
       "elevationStory": "rolling-crest",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.84,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.38,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "granite-outcrops",
+        "boulder-hillside",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-right"
   },
   {
     "holeNumber": 12,
@@ -1416,8 +1495,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 392,
     "nameSv": "Guldstrandens Båge",
     "nameEn": "Gold Coast Arc",
-    "tipSv": "Hål 12: par 4, 392 m, dogleg vänster, vatten i spel.",
-    "tipEn": "Hole 12: par 4, 392 m, dogleg left, water in play.",
+    "tipSv": "Hål 12 (Bandon Dunes #4-bågen): 392 m nedför 17 m i en svepande båge mot havshorisonten och gyllene sandbunkrar.",
+    "tipEn": "Hole 12 (Bandon Dunes #4 arc): 392 m dropping 17 m in a sweeping arc toward the shimmering ocean horizon.",
     "teePos": [
       0,
       0
@@ -1442,7 +1521,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         -381.8
       ]
     ],
-    "teeElevation": 19.5,
+    "teeElevation": 20.5,
     "greenElevation": 3.5,
     "hillAmplitude": 11,
     "waterLevel": -0.8,
@@ -1515,17 +1594,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     ],
     "signatureLandmark": "lighthouse",
     "arch": {
-      "zone": "open-meadow",
+      "zone": "coastal-cliff",
       "elevationStory": "ridge-drop",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.9,
+      "rockOutcropDensity": 0.78,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "peninsula-water",
+        "hero-sentinel-tree",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 0.95,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-left"
   },
   {
     "holeNumber": 13,
@@ -1533,8 +1617,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 339,
     "nameSv": "Lagunpromenaden",
     "nameEn": "Lagoon Promenade",
-    "tipSv": "Hål 13: par 4, 339 m, dogleg höger, nedför från tee, vatten i spel, 4 bunkrar.",
-    "tipEn": "Hole 13: par 4, 339 m, dogleg right, downhill from the tee, water in play, 4 bunkers.",
+    "tipSv": "Hål 13 (Harbour Town #18-promenaden): 339 m där två turkosa laguner smalnar av landningszonen — precision slår längd.",
+    "tipEn": "Hole 13 (Harbour Town #18): 339 m where two turquoise lagoons pinch the landing zone — precision beats raw power.",
     "teePos": [
       0,
       0
@@ -1636,18 +1720,21 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "signatureLandmark": "galleon",
     "arch": {
       "zone": "coastal-cliff",
-      "elevationStory": "rolling-crest",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "elevationStory": "terraced-step",
+      "openness": 0.86,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.3,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "timber-bulkhead",
       "signatureFeatures": [
-        "peninsula-water"
+        "twin-ponds",
+        "timber-boardwalk",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "island-atoll"
   },
   {
     "holeNumber": 14,
@@ -1655,8 +1742,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 172,
     "nameSv": "Korsarens Klippa",
     "nameEn": "Corsair Bluff",
-    "tipSv": "Hål 14: par 3, 172 m, uppför till green, vatten i spel.",
-    "tipEn": "Hole 14: par 3, 172 m, uphill to the green, water in play.",
+    "tipSv": "Hål 14 (Redan uppför): 172 m uppför 13 m till en vinklad klippgreen bakom djupa frontbunkrar.",
+    "tipEn": "Hole 14 (Uphill Redan): 172 m climbing 13 m to an angled bluff green defended by deep front-left sand traps.",
     "teePos": [
       0,
       0
@@ -1753,19 +1840,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       -144.2
     ],
     "arch": {
-      "zone": "mirror-lake",
+      "zone": "coastal-cliff",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
-      "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "openness": 0.84,
+      "rockOutcropDensity": 0.84,
+      "fescueProminence": 0.36,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge"
+        "granite-outcrops",
+        "green-terrace-wall",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-right"
   },
   {
     "holeNumber": 15,
@@ -1773,8 +1863,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 531,
     "nameSv": "Kompassrosen",
     "nameEn": "Compass Rose",
-    "tipSv": "Hål 15: par 5, 531 m, dogleg höger, uppför till green, vatten i spel, 4 bunkrar.",
-    "tipEn": "Hole 15: par 5, 531 m, dogleg right, uphill to the green, water in play, 4 bunkers.",
+    "tipSv": "Hål 15 (Turnberry #10-par 5): 531 m episk nedförs-par 5 (-17 m) längs klippkusten med panoramavy över hav och berg.",
+    "tipEn": "Hole 15 (Turnberry #10 par 5): 531 m epic 17 m downhill par 5 sweeping along the rocky coast with mountain-and-sea panorama.",
     "teePos": [
       0,
       0
@@ -1784,7 +1874,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       -514.1
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 32,
     "waypoints": [
       [
         0,
@@ -1803,7 +1893,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         -514.1
       ]
     ],
-    "teeElevation": 20.5,
+    "teeElevation": 21.5,
     "greenElevation": 4.5,
     "hillAmplitude": 11.9,
     "waterLevel": -0.8,
@@ -1880,19 +1970,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "granite-ridge",
+      "zone": "coastal-cliff",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.92,
+      "rockOutcropDensity": 0.86,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "granite-outcrops",
+        "peninsula-water",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.98,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-left"
   },
   {
     "holeNumber": 16,
@@ -1900,8 +1993,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 391,
     "nameSv": "Skattkartans Krök",
     "nameEn": "Treasure Map Bend",
-    "tipSv": "Hål 16: par 4, 391 m, dogleg höger, nedför från tee, 4 bunkrar.",
-    "tipEn": "Hole 16: par 4, 391 m, dogleg right, downhill from the tee, 4 bunkers.",
+    "tipSv": "Hål 16 (Road Hole vid fortet): 391 m uppförs-dogleg runt piratfortets mur och en djup pottbunker i framkant av green.",
+    "tipEn": "Hole 16 (Fort Road Hole): 391 m uphill dogleg around the pirate fort wall and a deep pot bunker guarding the front apron.",
     "teePos": [
       0,
       0
@@ -2000,19 +2093,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     ],
     "signatureLandmark": "lighthouse",
     "arch": {
-      "zone": "open-meadow",
+      "zone": "coastal-cliff",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
-      "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "openness": 0.82,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.38,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "peninsula-water"
+        "stone-wall-tee",
+        "granite-outcrops",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-right"
   },
   {
     "holeNumber": 17,
@@ -2020,8 +2116,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 195,
     "nameSv": "Piratbron",
     "nameEn": "Buccaneer Bridge",
-    "tipSv": "Hål 17: par 3, 195 m, nedför från tee, vatten i spel, 5 bunkrar.",
-    "tipEn": "Hole 17: par 3, 195 m, downhill from the tee, water in play, 5 bunkers.",
+    "tipSv": "Hål 17 (Sawgrass #17-ögreen): 195 m ikoniskt nedförs-par 3 (-16 m) ut till en bunkervaktad ö-green i smugglarviken!",
+    "tipEn": "Hole 17 (Sawgrass #17 island): 195 m iconic 16 m downhill par 3 onto a bunker-ringed island green in Smuggler's Cove!",
     "teePos": [
       0,
       0
@@ -2046,7 +2142,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
         -195.4
       ]
     ],
-    "teeElevation": 19.5,
+    "teeElevation": 20.5,
     "greenElevation": 4.5,
     "hillAmplitude": 13.5,
     "waterLevel": -0.8,
@@ -2123,15 +2219,20 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "coastal-cliff",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.94,
+      "rockOutcropDensity": 0.78,
+      "fescueProminence": 0.28,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "waterShoreline": "timber-bulkhead",
+      "signatureFeatures": [
+        "peninsula-water",
+        "timber-boardwalk",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "island-atoll"
   },
   {
     "holeNumber": 18,
@@ -2139,8 +2240,8 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
     "distanceM": 431,
     "nameSv": "Kaptenens Final",
     "nameEn": "Captain's Finale",
-    "tipSv": "Hål 18: par 4, 431 m, dogleg höger, vatten i spel.",
-    "tipEn": "Hole 18: par 4, 431 m, dogleg right, water in play.",
+    "tipSv": "Hål 18 (Pebble Beach #18-final): 431 m mäktig avslutning uppför längs två havsvikar tillbaka till flaggskeppet och fortet!",
+    "tipEn": "Hole 18 (Pebble Beach #18 closer): 431 m grand uphill coastal finisher hugging two turquoise bays back to the fort & flagship!",
     "teePos": [
       0,
       0
@@ -2150,7 +2251,7 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       -426.2
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 32,
     "waypoints": [
       [
         0,
@@ -2254,20 +2355,22 @@ export const PIRATE_ISLAND_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "mirror-lake",
+      "zone": "coastal-cliff",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.65,
-      "fescueProminence": 0.55,
+      "openness": 0.9,
+      "rockOutcropDensity": 0.86,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree",
-        "clubhouse-lodge"
+        "peninsula-water",
+        "granite-outcrops",
+        "forested-autumn-mountain"
       ],
       "clubhouseSide": "behind-green",
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 1,
+      "autumnAccent": 0.05
+    },
+    "terrainLayout": "coastal-left"
   }
-] as GolfHoleSpec[];
+];

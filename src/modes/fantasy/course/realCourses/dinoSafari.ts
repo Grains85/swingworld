@@ -25,8 +25,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 371,
     "nameSv": "Vulkanbranten",
     "nameEn": "Volcano Overlook",
-    "tipSv": "Hål 1: par 4, 371 m, dogleg vänster, uppför till green, 7 bunkrar.",
-    "tipEn": "Hole 1: par 4, 371 m, dogleg left, uphill to the green, 7 bunkers.",
+    "tipSv": "Hål 1 (Cape Kidnappers-dropp): 371 m par 4 med 16 m höjdfall från vulkanbranten ner mot en bunkervaktad green.",
+    "tipEn": "Hole 1 (Cape Kidnappers drop): 371 m par 4 plunging 16 m from a volcanic rim to a bunker-ringed green.",
     "teePos": [
       0,
       0
@@ -51,7 +51,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         -367.9
       ]
     ],
-    "teeElevation": 18.5,
+    "teeElevation": 20.5,
     "greenElevation": 4.5,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
@@ -157,16 +157,18 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "granite-ridge",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "openness": 0.82,
+      "rockOutcropDensity": 0.85,
+      "fescueProminence": 0.45,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "granite-outcrops",
+        "hero-sentinel-tree",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
+      "mountainBackdrop": 0.95,
+      "autumnAccent": 0.15
     }
   },
   {
@@ -175,8 +177,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 392,
     "nameSv": "Lagunövergången",
     "nameEn": "Lagoon Crossing",
-    "tipSv": "Hål 2: par 4, 392 m, dogleg vänster, nedför från tee, 4 bunkrar.",
-    "tipEn": "Hole 2: par 4, 392 m, dogleg left, downhill from the tee, 4 bunkers.",
+    "tipSv": "Hål 2 (Augusta #13-dogleg): 392 m uppför runt dinosaurielagunen — vågat utslag över hörnet ger kort inspel.",
+    "tipEn": "Hole 2 (Augusta #13 dogleg): 392 m climb sweeping around the prehistoric lagoon — bold drives over the corner shorten the approach.",
     "teePos": [
       0,
       0
@@ -186,7 +188,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -366
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 32,
     "waypoints": [
       [
         0,
@@ -280,19 +282,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -206.3
     ],
     "arch": {
-      "zone": "forest-valley",
+      "zone": "mirror-lake",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "openness": 0.72,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
       "waterShoreline": "natural-bank",
       "signatureFeatures": [
-        "creek-bridge"
+        "peninsula-water",
+        "boulder-hillside",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.9,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "asymmetric-left"
   },
   {
     "holeNumber": 3,
@@ -300,8 +305,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 172,
     "nameSv": "Brachiosaurus-dalen",
     "nameEn": "Brachiosaurus Valley",
-    "tipSv": "Hål 3: par 3, 172 m.",
-    "tipEn": "Hole 3: par 3, 172 m.",
+    "tipSv": "Hål 3 (Redan par 3): 172 m till en diagonal green bakom lagun och djupt frontvänster hinder — använd högerkanten.",
+    "tipEn": "Hole 3 (Redan par 3): 172 m to an angled green behind a lagoon and deep front-left bunker — use the right kicker slope.",
     "teePos": [
       0,
       0
@@ -311,7 +316,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -172.2
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 38,
+    "fairwayWidth": 34,
     "waypoints": [
       [
         0,
@@ -406,20 +411,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -96.4
     ],
     "arch": {
-      "zone": "mirror-lake",
-      "elevationStory": "rolling-crest",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "zone": "alpine-bowl",
+      "elevationStory": "valley-bowl",
+      "openness": 0.76,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge",
-        "peninsula-water"
+        "granite-outcrops",
+        "rocky-creek-ravine",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "valley"
   },
   {
     "holeNumber": 4,
@@ -427,8 +434,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 537,
     "nameSv": "Triceratops-slätten",
     "nameEn": "Triceratops Plain",
-    "tipSv": "Hål 4: par 5, 537 m, dogleg vänster, vatten i spel, 5 bunkrar.",
-    "tipEn": "Hole 4: par 5, 537 m, dogleg left, water in play, 5 bunkers.",
+    "tipSv": "Hål 4 (Kapalua #18-par 5): 537 m nedför 18 m genom vulkankanjonen över tre vattenhinder — nåbar på två för långtslående!",
+    "tipEn": "Hole 4 (Kapalua #18 par 5): 537 m plunging 18 m through a volcanic canyon past three water hazards — reachable in two!",
     "teePos": [
       0,
       0
@@ -438,7 +445,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -536
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 34,
     "waypoints": [
       [
         0,
@@ -457,7 +464,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         -536
       ]
     ],
-    "teeElevation": 19.5,
+    "teeElevation": 21.5,
     "greenElevation": 3.5,
     "hillAmplitude": 13.9,
     "waterLevel": -0.8,
@@ -572,19 +579,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -301.9
     ],
     "arch": {
-      "zone": "alpine-bowl",
+      "zone": "granite-ridge",
       "elevationStory": "ridge-drop",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "openness": 0.85,
+      "rockOutcropDensity": 0.88,
+      "fescueProminence": 0.5,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge"
+        "granite-outcrops",
+        "creek-bridge",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.98,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "canyon-chasm"
   },
   {
     "holeNumber": 5,
@@ -592,8 +602,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 350,
     "nameSv": "Vulkankammen",
     "nameEn": "Volcano Ridge",
-    "tipSv": "Hål 5: par 4, 350 m, dogleg höger, nedför från tee, vatten i spel, 7 bunkrar.",
-    "tipEn": "Hole 5: par 4, 350 m, dogleg right, downhill from the tee, water in play, 7 bunkers.",
+    "tipSv": "Hål 5 (Pebble Beach #8-inspel): 350 m uppför till platån, sedan ett nervkittlande inspel över lagunravinen.",
+    "tipEn": "Hole 5 (Pebble Beach #8 approach): 350 m climb to a ridge plateau, then a heroic approach across the lagoon chasm.",
     "teePos": [
       0,
       0
@@ -758,16 +768,19 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       "zone": "granite-ridge",
       "elevationStory": "amphitheater-climb",
       "openness": 0.74,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "rockOutcropDensity": 0.85,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "granite-outcrops",
+        "twin-ponds",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "canyon-chasm"
   },
   {
     "holeNumber": 6,
@@ -775,8 +788,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 148,
     "nameSv": "Äggnäste-ön",
     "nameEn": "Nesting Island",
-    "tipSv": "Hål 6: par 3, 148 m, nedför från tee, 8 bunkrar.",
-    "tipEn": "Hole 6: par 3, 148 m, downhill from the tee, 8 bunkers.",
+    "tipSv": "Hål 6 (Sawgrass #17-ögreen): 148 m nedför till en bunkervaktad ö-green mitt i dinosaurielagunen — ren precision!",
+    "tipEn": "Hole 6 (Sawgrass #17 island): 148 m downhill to a bunker-ringed island green in the prehistoric lagoon — pure precision!",
     "teePos": [
       0,
       0
@@ -908,20 +921,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -82.9
     ],
     "arch": {
-      "zone": "forest-valley",
-      "elevationStory": "rolling-crest",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.86,
+      "rockOutcropDensity": 0.6,
+      "fescueProminence": 0.3,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "timber-bulkhead",
       "signatureFeatures": [
-        "creek-bridge",
-        "peninsula-water"
+        "peninsula-water",
+        "timber-boardwalk",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.95,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "island-atoll"
   },
   {
     "holeNumber": 7,
@@ -929,8 +944,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 443,
     "nameSv": "Ormbunksravinen",
     "nameEn": "Fern Canyon",
-    "tipSv": "Hål 7: par 4, 443 m, 5 bunkrar.",
-    "tipEn": "Hole 7: par 4, 443 m, 5 bunkers.",
+    "tipSv": "Hål 7 (Pine Valley-kanjon): 443 m långt mästerskapshål genom ormbunkskanjonen till en djupt inramad green.",
+    "tipEn": "Hole 7 (Pine Valley canyon): 443 m championship par 4 threading a fern canyon to a deeply framed amphitheater green.",
     "teePos": [
       0,
       0
@@ -940,7 +955,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -442.8
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 38,
+    "fairwayWidth": 32,
     "waypoints": [
       [
         0,
@@ -1035,17 +1050,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     ],
     "signatureLandmark": "volcano",
     "arch": {
-      "zone": "mirror-lake",
+      "zone": "forest-valley",
       "elevationStory": "rolling-crest",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
-      "bunkerStyle": "sculpted-white",
+      "openness": 0.64,
+      "rockOutcropDensity": 0.78,
+      "fescueProminence": 0.45,
+      "bunkerStyle": "natural-waste",
       "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "signatureFeatures": [
+        "granite-outcrops",
+        "boulder-hillside",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 0.88,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "valley"
   },
   {
     "holeNumber": 8,
@@ -1053,8 +1073,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 321,
     "nameSv": "Basaltplatån",
     "nameEn": "Basalt Plateau",
-    "tipSv": "Hål 8: par 4, 321 m, dogleg höger, uppför till green, 5 bunkrar.",
-    "tipEn": "Hole 8: par 4, 321 m, dogleg right, uphill to the green, 5 bunkers.",
+    "tipSv": "Hål 8 (Riviera #10-drivbar par 4): 321 m brant nedför (-15 m) — satsa på eagle över bunkrarna eller spela klokt vänster!",
+    "tipEn": "Hole 8 (Riviera #10 drivable par 4): 321 m plunging 15 m downhill — blast for eagle over the bunkers or lay up left!",
     "teePos": [
       0,
       0
@@ -1064,7 +1084,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -319.5
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 38,
+    "fairwayWidth": 36,
     "waypoints": [
       [
         0,
@@ -1079,7 +1099,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         -319.5
       ]
     ],
-    "teeElevation": 17.5,
+    "teeElevation": 18.5,
     "greenElevation": 3.5,
     "hillAmplitude": 13.5,
     "waterLevel": -0.8,
@@ -1161,19 +1181,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "alpine-bowl",
+      "zone": "granite-ridge",
       "elevationStory": "ridge-drop",
-      "openness": 0.4,
+      "openness": 0.84,
       "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "fescueProminence": 0.45,
       "bunkerStyle": "sculpted-white",
       "waterShoreline": "natural-bank",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "granite-outcrops",
+        "hero-sentinel-tree",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.94,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "ridge-drop"
   },
   {
     "holeNumber": 9,
@@ -1181,8 +1204,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 402,
     "nameSv": "T-Rex Utblick",
     "nameEn": "T-Rex Overlook",
-    "tipSv": "Hål 9: par 4, 402 m, nedför från tee, 4 bunkrar.",
-    "tipEn": "Hole 9: par 4, 402 m, downhill from the tee, 4 bunkers.",
+    "tipSv": "Hål 9 (Alps-hålet): 402 m uppför över vulkanryggen mot en naturlig skålgreen bakom djupa vaktbunkrar.",
+    "tipEn": "Hole 9 (Alps template): 402 m uphill over a volcanic crest into a punchbowl green behind deep guard bunkers.",
     "teePos": [
       0,
       0
@@ -1287,21 +1310,23 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -272.9
     ],
     "arch": {
-      "zone": "granite-ridge",
+      "zone": "alpine-bowl",
       "elevationStory": "amphitheater-climb",
       "openness": 0.74,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "rockOutcropDensity": 0.82,
+      "fescueProminence": 0.5,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge",
-        "clubhouse-lodge"
+        "granite-outcrops",
+        "green-terrace-wall",
+        "forested-autumn-mountain"
       ],
       "clubhouseSide": "right",
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "asymmetric-right"
   },
   {
     "holeNumber": 10,
@@ -1309,8 +1334,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 354,
     "nameSv": "Kauai-korridoren",
     "nameEn": "Kauai Corridor",
-    "tipSv": "Hål 10: par 4, 354 m, dogleg vänster, uppför till green, vatten i spel, 5 bunkrar.",
-    "tipEn": "Hole 10: par 4, 354 m, dogleg left, uphill to the green, water in play, 5 bunkers.",
+    "tipSv": "Hål 10 (Cape-hålet): 354 m klassiskt risk/belönings-dogleg längs tre lagunvikar — skär av så mycket vatten du vågar!",
+    "tipEn": "Hole 10 (Cape hole): 354 m heroic dogleg hugging three lagoon bays — bite off as much water as you dare!",
     "teePos": [
       0,
       0
@@ -1433,17 +1458,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     ],
     "signatureLandmark": "volcano",
     "arch": {
-      "zone": "forest-valley",
-      "elevationStory": "rolling-crest",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "zone": "mirror-lake",
+      "elevationStory": "terraced-step",
+      "openness": 0.8,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.38,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "peninsula-water",
+        "twin-ponds",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 0.94,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "asymmetric-left"
   },
   {
     "holeNumber": 11,
@@ -1451,8 +1481,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 507,
     "nameSv": "Vattenfallsgläntan",
     "nameEn": "Waterfall Glade",
-    "tipSv": "Hål 11: par 5, 507 m, nedför från tee, 8 bunkrar.",
-    "tipEn": "Hole 11: par 5, 507 m, downhill from the tee, 8 bunkers.",
+    "tipSv": "Hål 11 (Augusta #15-vattenfallspar 5): 507 m nedför 16 m mot en vattenfallsinramad green med lagun till höger.",
+    "tipEn": "Hole 11 (Augusta #15 waterfall par 5): 507 m dropping 16 m into a waterfall glade with a lagoon guarding the right of the green.",
     "teePos": [
       0,
       0
@@ -1481,7 +1511,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         -505.8
       ]
     ],
-    "teeElevation": 18.5,
+    "teeElevation": 20.5,
     "greenElevation": 4.5,
     "hillAmplitude": 17.4,
     "waterLevel": -0.8,
@@ -1543,7 +1573,16 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         "rot": 1.47
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 22,
+        "z": -445.1,
+        "rx": 18,
+        "rz": 28,
+        "rot": 0.25,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 53.6,
@@ -1583,19 +1622,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "mirror-lake",
+      "zone": "alpine-bowl",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "openness": 0.82,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "granite-outcrops",
+        "rocky-creek-ravine",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.98,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "valley"
   },
   {
     "holeNumber": 12,
@@ -1603,8 +1645,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 192,
     "nameSv": "Stegosaurus-svängen",
     "nameEn": "Stegosaurus Bend",
-    "tipSv": "Hål 12: par 3, 192 m, nedför från tee.",
-    "tipEn": "Hole 12: par 3, 192 m, downhill from the tee.",
+    "tipSv": "Hål 12 (Cypress Point #16-ravin): 192 m långt nedförs-par 3 över ravinen och lagunen till en bred dubbel-green.",
+    "tipEn": "Hole 12 (Cypress Point #16 chasm): 192 m downhill cliff-carry par 3 over a deep ravine and lagoon to a broad green.",
     "teePos": [
       0,
       0
@@ -1614,7 +1656,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -192.1
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 20,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
@@ -1708,20 +1750,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -107.6
     ],
     "arch": {
-      "zone": "alpine-bowl",
-      "elevationStory": "rolling-crest",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "zone": "granite-ridge",
+      "elevationStory": "ridge-drop",
+      "openness": 0.84,
+      "rockOutcropDensity": 0.9,
+      "fescueProminence": 0.45,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge",
-        "peninsula-water"
+        "granite-outcrops",
+        "boulder-hillside",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "canyon-chasm"
   },
   {
     "holeNumber": 13,
@@ -1729,8 +1773,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 383,
     "nameSv": "Smaragdsjön",
     "nameEn": "Emerald Lake",
-    "tipSv": "Hål 13: par 4, 383 m, dogleg vänster, nedför från tee.",
-    "tipEn": "Hole 13: par 4, 383 m, dogleg left, downhill from the tee.",
+    "tipSv": "Hål 13 (Amen Corner — Smaragdsjön): 383 m uppför med Smaragdsjön tätt till vänster om greenen och fyra vaktbunkrar!",
+    "tipEn": "Hole 13 (Amen Corner — Emerald Lake): 383 m climb with Emerald Lake hugging the left of the green and four sculpted bunkers!",
     "teePos": [
       0,
       0
@@ -1759,8 +1803,46 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "greenElevation": 15.8,
     "hillAmplitude": 16.3,
     "waterLevel": -0.8,
-    "bunkers": [],
-    "waterHazards": [],
+    "bunkers": [
+      {
+        "x": 14,
+        "z": -369.6,
+        "rx": 6.5,
+        "rz": 4.2,
+        "rot": -0.5
+      },
+      {
+        "x": -15,
+        "z": -385.6,
+        "rx": 6,
+        "rz": 4,
+        "rot": 0.4
+      },
+      {
+        "x": 12,
+        "z": -393.6,
+        "rx": 5.5,
+        "rz": 3.8,
+        "rot": 0.8
+      },
+      {
+        "x": -16,
+        "z": -331.6,
+        "rx": 8.5,
+        "rz": 5,
+        "rot": -0.3
+      }
+    ],
+    "waterHazards": [
+      {
+        "x": -24,
+        "z": -326.5,
+        "rx": 20,
+        "rz": 34,
+        "rot": 0.25,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 48.7,
@@ -1800,19 +1882,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "granite-ridge",
+      "zone": "mirror-lake",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "openness": 0.76,
+      "rockOutcropDensity": 0.72,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
       "waterShoreline": "natural-bank",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "peninsula-water",
+        "granite-outcrops",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.94,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "asymmetric-left"
   },
   {
     "holeNumber": 14,
@@ -1820,8 +1905,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 335,
     "nameSv": "Lavaåsen",
     "nameEn": "Obsidian Ridge",
-    "tipSv": "Hål 14: par 4, 335 m, uppför till green, 5 bunkrar.",
-    "tipEn": "Hole 14: par 4, 335 m, uphill to the green, 5 bunkers.",
+    "tipSv": "Hål 14 (Road Hole-dogleg): 335 m strategiskt dogleg där en djup vulkanisk pottbunker vaktar greenens framkant.",
+    "tipEn": "Hole 14 (Road Hole dogleg): 335 m strategic dogleg where a deep volcanic pot bunker guards the front apron of the green.",
     "teePos": [
       0,
       0
@@ -1933,19 +2018,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -188
     ],
     "arch": {
-      "zone": "forest-valley",
-      "elevationStory": "valley-bowl",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
-      "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "zone": "granite-ridge",
+      "elevationStory": "rolling-crest",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.82,
+      "fescueProminence": 0.48,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge"
+        "granite-outcrops",
+        "stone-wall-tee",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "asymmetric-right"
   },
   {
     "holeNumber": 15,
@@ -1953,8 +2041,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 206,
     "nameSv": "Fossilskålen",
     "nameEn": "Fossil Bowl",
-    "tipSv": "Hål 15: par 3, 206 m, 4 bunkrar.",
-    "tipEn": "Hole 15: par 3, 206 m, 4 bunkers.",
+    "tipSv": "Hål 15 (Banff Springs #4 Devil's Cauldron): 206 m par 3 med 20 m fritt fall från klipptee ner i en vulkankittel!",
+    "tipEn": "Hole 15 (Banff Springs #4 Devil's Cauldron): 206 m par 3 plunging 20 m from a cliff tee into a volcanic amphitheater bowl!",
     "teePos": [
       0,
       0
@@ -1979,7 +2067,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         -206.4
       ]
     ],
-    "teeElevation": 21.5,
+    "teeElevation": 24.5,
     "greenElevation": 4.5,
     "hillAmplitude": 11.3,
     "waterLevel": -0.8,
@@ -2044,17 +2132,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     ],
     "signatureLandmark": "waterfall",
     "arch": {
-      "zone": "mirror-lake",
+      "zone": "alpine-bowl",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "openness": 0.88,
+      "rockOutcropDensity": 0.92,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "boulder-hillside",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 1,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "ridge-drop"
   },
   {
     "holeNumber": 16,
@@ -2062,8 +2155,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 387,
     "nameSv": "Raptor-svängen",
     "nameEn": "Raptor Bend",
-    "tipSv": "Hål 16: par 4, 387 m, dogleg vänster, uppför till green, 5 bunkrar.",
-    "tipEn": "Hole 16: par 4, 387 m, dogleg left, uphill to the green, 5 bunkers.",
+    "tipSv": "Hål 16 (Royal County Down-krön): 387 m uppför över ett dramatiskt åskrön mot en bergsinramad dalgreen.",
+    "tipEn": "Hole 16 (Royal County Down crest): 387 m uphill over a dramatic ridge crest toward a mountain-framed valley green.",
     "teePos": [
       0,
       0
@@ -2166,17 +2259,20 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "alpine-bowl",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "openness": 0.78,
+      "rockOutcropDensity": 0.76,
+      "fescueProminence": 0.5,
       "bunkerStyle": "sculpted-white",
       "waterShoreline": "natural-bank",
       "signatureFeatures": [
-        "peninsula-water"
+        "granite-outcrops",
+        "hero-sentinel-tree",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.94,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "valley"
   },
   {
     "holeNumber": 17,
@@ -2184,8 +2280,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 485,
     "nameSv": "Djungelfloden",
     "nameEn": "Jungle River",
-    "tipSv": "Hål 17: par 5, 485 m, dogleg vänster, uppför till green, vatten i spel, 8 bunkrar.",
-    "tipEn": "Hole 17: par 5, 485 m, dogleg left, uphill to the green, water in play, 8 bunkers.",
+    "tipSv": "Hål 17 (Dubbel-dogleg längs djungelfloden): 485 m par 5 nedför 17 m i S-kurva med tre flodkrökar och halvögreen.",
+    "tipEn": "Hole 17 (Double-dogleg jungle river): 485 m par 5 plunging 17 m in an S-curve past three river bends to a peninsula green.",
     "teePos": [
       0,
       0
@@ -2214,7 +2310,7 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
         -475.5
       ]
     ],
-    "teeElevation": 20.5,
+    "teeElevation": 21.5,
     "greenElevation": 4.5,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
@@ -2332,19 +2428,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       -319
     ],
     "arch": {
-      "zone": "granite-ridge",
+      "zone": "mirror-lake",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "openness": 0.82,
+      "rockOutcropDensity": 0.78,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge"
+        "peninsula-water",
+        "creek-bridge",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "canyon-chasm"
   },
   {
     "holeNumber": 18,
@@ -2352,8 +2451,8 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
     "distanceM": 418,
     "nameSv": "Vulkanens Final",
     "nameEn": "Volcano Finale",
-    "tipSv": "Hål 18: par 4, 418 m, dogleg höger, nedför från tee, vatten i spel.",
-    "tipEn": "Hole 18: par 4, 418 m, dogleg right, downhill from the tee, water in play.",
+    "tipSv": "Hål 18 (Vulkanfinalen): 418 m mäktigt avslutningshål uppför längs fyra lagunvikar under vulkanmassivet!",
+    "tipEn": "Hole 18 (Volcano Finale): 418 m heroic uphill closer skirting four lagoon coves beneath towering volcanic peaks!",
     "teePos": [
       0,
       0
@@ -2486,20 +2585,22 @@ export const DINO_SAFARI_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "forest-valley",
+      "zone": "granite-ridge",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.75,
-      "fescueProminence": 0.55,
+      "openness": 0.86,
+      "rockOutcropDensity": 0.88,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree",
-        "clubhouse-lodge"
+        "granite-outcrops",
+        "green-terrace-wall",
+        "forested-autumn-mountain"
       ],
       "clubhouseSide": "behind-green",
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 1,
+      "autumnAccent": 0.15
+    },
+    "terrainLayout": "asymmetric-right"
   }
-] as GolfHoleSpec[];
+];

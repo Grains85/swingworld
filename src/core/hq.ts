@@ -13,7 +13,7 @@ export type GraphicsChoice = "default" | "hq";
 const ORIGIN = "http://127.0.0.1:8787";
 const STORAGE_KEY = "swingworld.graphics";
 /** The courses HQ draws. */
-const HQ_COURSES: readonly string[] = ["autumn-ridge", "cliff-coast", "old-heath"];
+const HQ_COURSES: readonly string[] = ["autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "magic-golf"];
 /** HQ has this long to come up (s): the first start compiles its shaders. */
 const START_LIMIT_S = 240;
 /** The curtain never stays longer than this (s), whatever HQ does (the first start compiles shaders). */
@@ -425,7 +425,7 @@ export class HqLink {
 
 /** Courses with their own full-HD loading picture in /assets/loading (same set as the course loading page). */
 const LOADING_ART: ReadonlySet<string> = new Set([
-  "autumn-ridge", "cliff-coast", "old-heath", "driving-range",
+  "autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "magic-golf", "driving-range",
   "magic-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "block-valley",
   "zombie-garden", "giant-garden", "block-kingdom", "robot-golf", "horse-golf",
 ]);
@@ -434,6 +434,9 @@ const COURSE_TITLES: Record<string, [sv: string, en: string]> = {
   "autumn-ridge": ["Höstparken", "Autumn Ridge"],
   "cliff-coast": ["Klippkusten", "Clifftop Coast"],
   "old-heath": ["Körsbärsdalen", "Sakura Valley"],
+  "dino-safari": ["Dino Safari", "Dino Safari"],
+  "pirate-island": ["Piratön", "Pirate Island"],
+  "magic-golf": ["Magisk Golf", "Magic Golf"],
 };
 
 /** The markup of the cinematic loading screen (HQ curtain). Mirrors the course loading page. */

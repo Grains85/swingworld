@@ -1946,6 +1946,76 @@ void AHqWorld::BuildPlants()
 			ClubZ = Hole.Pin.Z + FwdC.Y * BackOff + RightC.Y * SideOff;
 		}
 
+		// Priority 0: Real Imported Fab Palms (Alexandra, Tropical & Chinese Fan Palms under /Game/Fab/Palms/)
+		if (Name == TEXT("palm"))
+		{
+			static const TCHAR* PalmPaths[] = {
+				TEXT("/Game/Fab/Palms/Alexandra_Palm/ukgkcilia_tier_1/StaticMeshes/SM_ukgkcilia_VarA.SM_ukgkcilia_VarA"),
+				TEXT("/Game/Fab/Palms/Alexandra_Palm/ukgkcilia_tier_1/StaticMeshes/SM_ukgkcilia_VarB.SM_ukgkcilia_VarB"),
+				TEXT("/Game/Fab/Palms/Alexandra_Palm/ukgkcilia_tier_1/StaticMeshes/SM_ukgkcilia_VarC.SM_ukgkcilia_VarC"),
+				TEXT("/Game/Fab/Palms/Tropical_Palm/rkqjj_tier_1/StaticMeshes/SM_rkqjj_VarA.SM_rkqjj_VarA"),
+				TEXT("/Game/Fab/Palms/Tropical_Palm/rkqjj_tier_1/StaticMeshes/SM_rkqjj_VarC.SM_rkqjj_VarC"),
+				TEXT("/Game/Fab/Palms/Chinese_Fan_Palm/ud4geejja_tier_1/StaticMeshes/SM_ud4geejja_VarA.SM_ud4geejja_VarA"),
+			};
+			TArray<UStaticMesh*> PalmMeshes;
+			for (const TCHAR* PP : PalmPaths)
+			{
+				if (UStaticMesh* PM = LoadObject<UStaticMesh>(nullptr, PP, nullptr, LOAD_NoWarn | LOAD_Quiet)) PalmMeshes.Add(PM);
+			}
+			if (PalmMeshes.Num() > 0)
+			{
+				TArray<UHierarchicalInstancedStaticMeshComponent*> PNear, PFar;
+				TArray<FBox> PBoxes;
+				TArray<TArray<FTransform>> XNear, XFar;
+				for (UStaticMesh* PM : PalmMeshes)
+				{
+					PBoxes.Add(PM->GetBoundingBox());
+					UHierarchicalInstancedStaticMeshComponent* HN = AddPlants(PM, 0.f, 0.f);
+					HN->SetCastShadow(true);
+					PNear.Add(HN);
+					UHierarchicalInstancedStaticMeshComponent* HF = AddPlants(PM, 0.f, 1100.f);
+					HF->SetCastShadow(false);
+					PFar.Add(HF);
+					XNear.AddDefaulted();
+					XFar.AddDefaulted();
+				}
+				for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
+				{
+					const float* T = Hole.Plants.GetData() + K;
+					if ((int32)T[0] != Kind) continue;
+					const int32 V = FMath::Abs(FMath::RoundToInt(T[1] * 31.f + T[3] * 17.f)) % PalmMeshes.Num();
+					const FBox& B = PBoxes[V];
+					const double BoxH = FMath::Max(50.0, B.Max.Z - B.Min.Z);
+					const bool bFanPalm = (V == PalmMeshes.Num() - 1 && PalmMeshes.Num() >= 6);
+					const double TargetH = bFanPalm ? FMath::Clamp((double)T[4] * 0.45, 3.8, 7.2) : FMath::Clamp((double)T[4] * 0.92, 8.0, 17.5);
+					const double Scale = (TargetH * 100.0) / BoxH;
+					const float GroundY = (T[1] >= Hole.MinX && T[1] <= Hole.MinX + Hole.Width && T[3] >= Hole.MinZ && T[3] <= Hole.MinZ + Hole.Depth)
+						? Hole.HeightAt(T[1], T[3]) : T[2];
+					// Slope-aware root sinking so zero palms ever float on coastal cliffs or canyon slopes
+					float Slope = 0.f;
+					if (T[1] >= Hole.MinX + 2.f && T[1] <= Hole.MinX + Hole.Width - 2.f && T[3] >= Hole.MinZ + 2.f && T[3] <= Hole.MinZ + Hole.Depth - 2.f)
+					{
+						const float Sx = FMath::Abs(Hole.HeightAt(T[1] + 1.5f, T[3]) - Hole.HeightAt(T[1] - 1.5f, T[3])) / 3.f;
+						const float Sz = FMath::Abs(Hole.HeightAt(T[1], T[3] + 1.5f) - Hole.HeightAt(T[1], T[3] - 1.5f)) / 3.f;
+						Slope = FMath::Max(Sx, Sz);
+					}
+					const float RootSink = 0.30f + Slope * 1.15f;
+					FVector At = Hq::ToUnreal(T[1], GroundY - RootSink, T[3]);
+					At.Z += -B.Min.Z * Scale;
+					const float LeanDeg = FMath::Clamp(T[7] * 38.f, -14.f, 14.f);
+					const FRotator Turn(LeanDeg * 0.7f, FMath::RadiansToDegrees(T[6]), LeanDeg * 0.45f);
+					const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
+					(bNear ? XNear[V] : XFar[V]).Add(FTransform(Turn, At, FVector(Scale * T[5], Scale * T[5], Scale)));
+				}
+				for (int32 V = 0; V < PalmMeshes.Num(); V++)
+				{
+					if (XNear[V].Num() > 0) { PNear[V]->AddInstances(XNear[V], false, true, false); PNear[V]->MarkRenderStateDirty(); }
+					if (XFar[V].Num() > 0) { PFar[V]->AddInstances(XFar[V], false, true, false); PFar[V]->MarkRenderStateDirty(); }
+				}
+				continue;
+			}
+		}
+
 		// Priority 1: Local Quixel Megaplant Library Nanite Foliage Assemblies (gitignored /Game/Megaplant_Library)
 		FString BiomeSpecies = Name;
 		if (Hole.Course == TEXT("cliff-coast"))
@@ -1987,11 +2057,11 @@ void AHqWorld::BuildPlants()
 		}
 		else if (Hole.Course == TEXT("magic-golf"))
 		{
-			// Majestic cathedral alpine forest: Towering Norway Spruce, dense Japanese Cypress, ancient broad English Oak, European Ash & Lavender
+			// Majestic cathedral alpine forest: Towering Norway Spruce, dense Japanese Cypress, lush evergreen Medlar, sculptural Aleppo Pine & Lavender
 			if (Name == TEXT("spruce")) BiomeSpecies = TEXT("spruce");
 			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("cypress");
-			else if (Name == TEXT("oak")) BiomeSpecies = TEXT("oak");
-			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("birch");
+			else if (Name == TEXT("oak")) BiomeSpecies = TEXT("medlar");
+			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("aleppo");
 			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
 			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("lavender");
 		}
@@ -2025,6 +2095,10 @@ void AHqWorld::BuildPlants()
 			{
 				const float* T = Hole.Plants.GetData() + K;
 				if ((int32)T[0] != Kind) continue;
+				if (!bLow && (Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf")))
+				{
+					if (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 15.0f * 15.0f) continue;
+				}
 				if (bLow)
 				{
 					if (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 16.5f * 16.5f ||
@@ -3245,7 +3319,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 9. DISTANT LAYERED MISTY BLUE-GREY MOUNTAIN SILHOUETTES (100-Course Rulebook)
 	// =========================================================================
-	if (Hole.Arch.MountainBackdrop > 0.15f && Hole.Course != TEXT("cliff-coast"))
+	if (Hole.Arch.MountainBackdrop > 0.15f && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("dino-safari") && Hole.Course != TEXT("pirate-island") && Hole.Course != TEXT("magic-golf"))
 	{
 		UProceduralMeshComponent* Mtns = NewObject<UProceduralMeshComponent>(this);
 		Mtns->SetupAttachment(RootComponent);
@@ -4217,6 +4291,185 @@ void AHqWorld::BuildCourseProps()
 			}
 		}
 
+		// Pirate Island: Real Smuggler's Cove Galleons, Coastal Fort, Wooden Pier, Cannons, Boats & Treasure Chests!
+		if (bPirateC)
+		{
+			auto SpawnStaticAsset = [&](const TCHAR* MeshPath, const FVector& WorldLoc, const FRotator& Rot, const FVector& Scale, bool bShadow = true) -> UStaticMeshComponent*
+			{
+				UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+				if (!SM) return nullptr;
+				UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+				Comp->SetupAttachment(RootComponent);
+				Comp->SetMobility(EComponentMobility::Static);
+				Comp->SetStaticMesh(SM);
+				Comp->SetWorldLocationAndRotation(WorldLoc, Rot);
+				Comp->SetWorldScale3D(Scale);
+				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Comp->SetCastShadow(bShadow);
+				Comp->RegisterComponent();
+				HoleParts.Add(Comp);
+				return Comp;
+			};
+
+			// 1) Two full-rigged Age-of-Sail Pirate Galleons anchored in the turquoise coves (visible from tee & approach!)
+			struct ShipSpec { const TCHAR* Hull; const TCHAR* Sails; float Scale; };
+			static const ShipSpec Ships[] = {
+				{ TEXT("/Game/Smugglers_cove/meshes/ships/SM_dutch_ship_large_01_hull.SM_dutch_ship_large_01_hull"), TEXT("/Game/Smugglers_cove/meshes/ships/SM_dutch_ship_large_01_sails.SM_dutch_ship_large_01_sails"), 1.05f },
+				{ TEXT("/Game/Smugglers_cove/meshes/ships/SM_ship_pinnace.SM_ship_pinnace"), TEXT("/Game/Smugglers_cove/meshes/ships/SM_ship_pinnace_sails.SM_ship_pinnace_sails"), 0.95f },
+				{ TEXT("/Game/Smugglers_cove/meshes/ships/SM_dutch_ship_medium_hull.SM_dutch_ship_medium_hull"), TEXT("/Game/Smugglers_cove/meshes/ships/SM_dutch_ship_medium_sails.SM_dutch_ship_medium_sails"), 1.12f },
+			};
+			for (int32 Gi = 0; Gi < 2; Gi++)
+			{
+				const float ShipSide = (Gi == 0) ? -HeroSide : HeroSide;
+				const float Along = (Gi == 0) ? FMath::Clamp(HoleDistW * 0.62f, 130.f, 270.f) : (HoleDistW + 95.f);
+				const float Lat = ShipSide * (Gi == 0 ? 118.f : 88.f);
+				FVector2D ShipXZ = TeeW + FwdW * Along + RightW * Lat;
+				if (!IsClearOfPlay(ShipXZ.X, ShipXZ.Y, 26.f))
+				{
+					if (!PushClearOfPlay(ShipXZ, RightW * ShipSide, 28.f, ShipXZ)) continue;
+				}
+				// Only float ships in open water or push outward to open ocean
+				if (Hole.HeightAt(ShipXZ.X, ShipXZ.Y) > Hole.WaterLevel + 0.6f)
+				{
+					ShipXZ += RightW * ShipSide * 65.f;
+				}
+				const ShipSpec& Sp = Ships[(Hole.Number + Gi) % 3];
+				const FVector Loc = Hq::ToUnreal(ShipXZ.X, Hole.WaterLevel - 0.35f, ShipXZ.Y);
+				const FRotator SRot((Gi == 0 ? 1.8f : -1.5f), CourseYawDeg + (Gi == 0 ? 52.f : -118.f) + (Hole.Number % 5) * 14.f, 2.2f);
+				SpawnStaticAsset(Sp.Hull, Loc, SRot, FVector(Sp.Scale), true);
+				SpawnStaticAsset(Sp.Sails, Loc, SRot, FVector(Sp.Scale), true);
+			}
+
+			// 2) Smuggler's Cove Coastal Stone Fort Tower + Cannon Battery perched on dry flank bluff!
+			{
+				const float FortAlong = FMath::Clamp(HoleDistW * 0.56f, 115.f, 230.f);
+				const float FortLat = HeroSide * 64.f;
+				FVector2D FortXZ;
+				if (PushClearOfPlay(TeeW + FwdW * FortAlong + RightW * FortLat, RightW * HeroSide, 20.f, FortXZ))
+				{
+					const float FortY = Hole.HeightAt(FortXZ.X, FortXZ.Y);
+					if (FortY > Hole.WaterLevel + 0.8f)
+					{
+						const FRotator FRot(0.f, CourseYawDeg + (HeroSide > 0 ? -90.f : 90.f), 0.f);
+						SpawnStaticAsset(TEXT("/Game/Smugglers_cove/meshes/structures/SM_fort_01_tower_round.SM_fort_01_tower_round"),
+							Hq::ToUnreal(FortXZ.X, FortY - 1.6f, FortXZ.Y), FRot, FVector(0.95f), true);
+						// Flanking cannons aiming toward the cove
+						const FVector2D CanPos = FortXZ - RightW * HeroSide * 9.5f;
+						if (IsClearOfPlay(CanPos.X, CanPos.Y, 10.f))
+						{
+							const float CanY = Hole.HeightAt(CanPos.X, CanPos.Y);
+							SpawnStaticAsset(TEXT("/Game/Smugglers_cove/meshes/props/SM_cannon_01.SM_cannon_01"),
+								Hq::ToUnreal(CanPos.X, CanY - 0.12f, CanPos.Y), FRot, FVector(1.35f), true);
+						}
+					}
+				}
+			}
+
+			// 3) Foreground Pirate Treasure Chest, Barrels & Wooden Harbour Boat beside tee overlook (strictly clear of play!)
+			{
+				const FVector2D RawProp = TeeW + FwdW * 24.f - RightW * HeroSide * 18.f;
+				FVector2D PropXZ;
+				if (PushClearOfPlay(RawProp, -RightW * HeroSide, 8.f, PropXZ))
+				{
+					const float PY = Hole.HeightAt(PropXZ.X, PropXZ.Y);
+					if (PY > Hole.WaterLevel + 0.3f)
+					{
+						const FRotator PRot(0.f, CourseYawDeg + 35.f, 0.f);
+						SpawnStaticAsset(TEXT("/Game/Smugglers_cove/meshes/props/SM_treasure_chest.SM_treasure_chest"),
+							Hq::ToUnreal(PropXZ.X, PY - 0.08f, PropXZ.Y), PRot, FVector(1.45f), true);
+						const FVector2D BarXZ = PropXZ + FwdW * 2.2f - RightW * HeroSide * 1.4f;
+						SpawnStaticAsset(TEXT("/Game/Smugglers_cove/meshes/props/SM_wooden_barrels_01_a.SM_wooden_barrels_01_a"),
+							Hq::ToUnreal(BarXZ.X, Hole.HeightAt(BarXZ.X, BarXZ.Y) - 0.08f, BarXZ.Y), FRotator(0.f, CourseYawDeg - 20.f, 0.f), FVector(1.25f), true);
+						const FVector2D BoatXZ = PropXZ + FwdW * 7.5f - RightW * HeroSide * 5.0f;
+						if (IsClearOfPlay(BoatXZ.X, BoatXZ.Y, 7.f))
+						{
+							SpawnStaticAsset(TEXT("/Game/Fab/Pirate/Harbour_Boat/historic_medieval_harbour_boat_wood_old_xiviffv_high/StaticMeshes/historic_medieval_harbour_boat_wood_old_xiviffv_high.historic_medieval_harbour_boat_wood_old_xiviffv_high"),
+								Hq::ToUnreal(BoatXZ.X, Hole.HeightAt(BoatXZ.X, BoatXZ.Y) - 0.16f, BoatXZ.Y), FRotator(0.f, CourseYawDeg + 65.f, 5.f), FVector(1.15f), true);
+						}
+					}
+				}
+			}
+
+			// 4) Wooden Smuggler's Pier jutting into the cove with a small sailboat moored beside it!
+			{
+				const FVector2D RawPier = TeeW + FwdW * FMath::Clamp(HoleDistW * 0.34f, 65.f, 145.f) - RightW * HeroSide * 52.f;
+				FVector2D PierXZ;
+				if (PushClearOfPlay(RawPier, -RightW * HeroSide, 14.f, PierXZ))
+				{
+					const FRotator PierRot(0.f, CourseYawDeg + (HeroSide > 0 ? 180.f : 0.f), 0.f);
+					SpawnStaticAsset(TEXT("/Game/Smugglers_cove/meshes/structures/SM_wooden_pier_section_01.SM_wooden_pier_section_01"),
+						Hq::ToUnreal(PierXZ.X, Hole.WaterLevel + 0.25f, PierXZ.Y), PierRot, FVector(1.1f), true);
+					const FVector2D SbXZ = PierXZ - RightW * HeroSide * 10.f + FwdW * 6.f;
+					SpawnStaticAsset(TEXT("/Game/Smugglers_cove/meshes/ships/SM_boat_dutch_small_01.SM_boat_dutch_small_01"),
+						Hq::ToUnreal(SbXZ.X, Hole.WaterLevel - 0.15f, SbXZ.Y), FRotator(1.f, CourseYawDeg + 25.f, -2.f), FVector(1.05f), true);
+				}
+			}
+		}
+
+		// Curated Foreground Hero Palm Groves on Pirate Island & Dino Safari (Framing tee & approach sightlines!)
+		if (bPirateC || bDinoC)
+		{
+			static const TCHAR* HeroPalmPaths[] = {
+				TEXT("/Game/Fab/Palms/Alexandra_Palm/ukgkcilia_tier_1/StaticMeshes/SM_ukgkcilia_VarA.SM_ukgkcilia_VarA"),
+				TEXT("/Game/Fab/Palms/Alexandra_Palm/ukgkcilia_tier_1/StaticMeshes/SM_ukgkcilia_VarB.SM_ukgkcilia_VarB"),
+				TEXT("/Game/Fab/Palms/Tropical_Palm/rkqjj_tier_1/StaticMeshes/SM_rkqjj_VarA.SM_rkqjj_VarA"),
+				TEXT("/Game/Fab/Palms/Tropical_Palm/rkqjj_tier_1/StaticMeshes/SM_rkqjj_VarC.SM_rkqjj_VarC"),
+				TEXT("/Game/Fab/Palms/Chinese_Fan_Palm/ud4geejja_tier_1/StaticMeshes/SM_ud4geejja_VarA.SM_ud4geejja_VarA"),
+			};
+			TArray<UStaticMesh*> HPM;
+			for (const TCHAR* PP : HeroPalmPaths)
+			{
+				if (UStaticMesh* PM = LoadObject<UStaticMesh>(nullptr, PP, nullptr, LOAD_NoWarn | LOAD_Quiet)) HPM.Add(PM);
+			}
+			if (HPM.Num() > 0)
+			{
+				TArray<UHierarchicalInstancedStaticMeshComponent*> HHisms;
+				TArray<FBox> HBoxes;
+				TArray<TArray<FTransform>> HX;
+				for (UStaticMesh* PM : HPM)
+				{
+					UHierarchicalInstancedStaticMeshComponent* H = AddPlants(PM, 0.f, 0.f);
+					H->SetCastShadow(true);
+					HHisms.Add(H); HBoxes.Add(PM->GetBoundingBox()); HX.AddDefaulted();
+				}
+				FRandomStream PalmDice(Hole.Number * 4219 + (bPirateC ? 17 : 83));
+				const int32 NumGroves = bPirateC ? 18 : 14;
+				for (int32 Gi = 0; Gi < NumGroves; Gi++)
+				{
+					const float SideS = (Gi % 2 == 0) ? 1.f : -1.f;
+					const float Along = 18.f + ((float)Gi / (float)NumGroves) * (HoleDistW + 30.f);
+					const float Lat = SideS * PalmDice.FRandRange(22.f, 52.f);
+					FVector2D BaseXZ;
+					if (!PushClearOfPlay(TeeW + FwdW * Along + RightW * Lat, RightW * SideS, 8.5f, BaseXZ)) continue;
+					const int32 ClusterN = bPirateC ? 3 : 2;
+					for (int32 Ci = 0; Ci < ClusterN; Ci++)
+					{
+						const FVector2D PX = BaseXZ + FVector2D(PalmDice.FRandRange(-4.5f, 4.5f), PalmDice.FRandRange(-4.5f, 4.5f));
+						if (!IsClearOfPlay(PX.X, PX.Y, 6.5f)) continue;
+						const float PY = Hole.HeightAt(PX.X, PX.Y);
+						if (PY < Hole.WaterLevel + 0.35f) continue;
+						const int32 V = (Gi + Ci) % HPM.Num();
+						const FBox& B = HBoxes[V];
+						const double BoxH = FMath::Max(50.0, B.Max.Z - B.Min.Z);
+						const bool bFan = (V == HPM.Num() - 1 && HPM.Num() >= 5);
+						const double TargetH = bFan ? PalmDice.FRandRange(4.0, 6.8) : PalmDice.FRandRange(9.5, 16.5);
+						const double Sc = (TargetH * 100.0) / BoxH;
+						const float Sx = FMath::Abs(Hole.HeightAt(PX.X + 1.5f, PX.Y) - Hole.HeightAt(PX.X - 1.5f, PX.Y)) / 3.f;
+						const float Sz = FMath::Abs(Hole.HeightAt(PX.X, PX.Y + 1.5f) - Hole.HeightAt(PX.X, PX.Y - 1.5f)) / 3.f;
+						const float RootSink = 0.32f + FMath::Max(Sx, Sz) * 1.15f;
+						FVector At = Hq::ToUnreal(PX.X, PY - RootSink, PX.Y);
+						At.Z += -B.Min.Z * Sc;
+						const FRotator Rot(PalmDice.FRandRange(-8.f, 8.f), PalmDice.FRandRange(0.f, 360.f), PalmDice.FRandRange(-6.f, 6.f));
+						HX[V].Add(FTransform(Rot, At, FVector(Sc, Sc, Sc)));
+					}
+				}
+				for (int32 V = 0; V < HPM.Num(); V++)
+				{
+					if (HX[V].Num() > 0) { HHisms[V]->AddInstances(HX[V], false, true, false); HHisms[V]->MarkRenderStateDirty(); }
+				}
+			}
+		}
+
 		// Magic Golf: Glowing enchanted crystal clusters beside tee overlooks & flanking crags!
 		if (bMagicC)
 		{
@@ -4704,49 +4957,69 @@ void AHqWorld::BuildCourseProps()
 		const bool bMagicMtn = (Hole.Course == TEXT("magic-golf"));
 		const bool bEpicRange = bDinoMtn || bPirateMtn || bMagicMtn;
 		const float HoleDist = FVector2D::Distance(Tee2D, Pin2D);
-		// Load real 3D-scanned Quixel Megascans Cliff meshes to kitbash photorealistic distant mountain massifs!
+		// Load REAL photorealistic 3D mountain meshes (Iceland Mountain Tops + Snow Mountain Peak Photoscan)!
 		TArray<UStaticMesh*> MassifMeshes;
+		TArray<UMaterialInterface*> MassifOverrideMats;
+		bool bUsingRealMountains = false;
 		if (bEpicRange)
 		{
-			TArray<const TCHAR*> MassifPaths;
-			if (bDinoMtn)
+			TArray<const TCHAR*> RealMtnPaths;
+			if (bMagicMtn)
 			{
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Volcanic_Dolerite_Cliff/volcanic_dolerite_cliff_qegwv_high/StaticMeshes/volcanic_dolerite_cliff_qegwv_high.volcanic_dolerite_cliff_qegwv_high"));
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"));
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"));
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"));
+				RealMtnPaths.Add(TEXT("/Game/Fab/Mountains/Snow_Mountain_Peak/Snow_Mountain_Peak.Snow_Mountain_Peak"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_02.SM_Mountain_02"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_05.SM_Mountain_05"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_07.SM_Mountain_07"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_09.SM_Mountain_09"));
 			}
-			else if (bPirateMtn)
+			else if (bDinoMtn)
 			{
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"));
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"));
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Volcanic_Dolerite_Cliff/volcanic_dolerite_cliff_qegwv_high/StaticMeshes/volcanic_dolerite_cliff_qegwv_high.volcanic_dolerite_cliff_qegwv_high"));
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Nordic_Beach_Rock_Formation/nordic_beach_rock_formation_vflrejtfa_high/StaticMeshes/nordic_beach_rock_formation_vflrejtfa_high.nordic_beach_rock_formation_vflrejtfa_high"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_02.SM_Mountain_02"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_05.SM_Mountain_05"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_Plateu_01.SM_Mountain_Plateu_01"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_07.SM_Mountain_07"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_09.SM_Mountain_09"));
 			}
 			else
 			{
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"));
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"));
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"));
-				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_03.SM_Mountain_03"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_06.SM_Mountain_06"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_07.SM_Mountain_07"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_Plateu_01.SM_Mountain_Plateu_01"));
+				RealMtnPaths.Add(TEXT("/Game/Iceland_Environment/Static_Meshes/SM_Mountain_09.SM_Mountain_09"));
 			}
-			for (const TCHAR* MP : MassifPaths)
+			UMaterialInterface* IceMatA = LoadObject<UMaterialInterface>(nullptr, bMagicMtn
+				? TEXT("/Game/Iceland_Environment/Materials/MI_Iceland_Mountains_01.MI_Iceland_Mountains_01")
+				: (bDinoMtn ? TEXT("/Game/Iceland_Environment/Materials/MI_Iceland_Mountains_04.MI_Iceland_Mountains_04")
+				            : TEXT("/Game/Iceland_Environment/Materials/MI_Iceland_Mountains_05.MI_Iceland_Mountains_05")), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			UMaterialInterface* IceMatB = LoadObject<UMaterialInterface>(nullptr, bMagicMtn
+				? TEXT("/Game/Iceland_Environment/Materials/MI_Iceland_Mountains_02.MI_Iceland_Mountains_02")
+				: (bDinoMtn ? TEXT("/Game/Iceland_Environment/Materials/MI_Iceland_Mountains_03.MI_Iceland_Mountains_03")
+				            : TEXT("/Game/Iceland_Environment/Materials/MI_Iceland_Mountains_06.MI_Iceland_Mountains_06")), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			for (int32 Ri = 0; Ri < RealMtnPaths.Num(); Ri++)
 			{
-				if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, MP, nullptr, LOAD_NoWarn | LOAD_Quiet)) MassifMeshes.Add(M);
+				if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, RealMtnPaths[Ri], nullptr, LOAD_NoWarn | LOAD_Quiet))
+				{
+					MassifMeshes.Add(M);
+					// Keep Snow_Mountain_Peak's own photoscan material; apply themed Iceland materials to Iceland meshes
+					const bool bIsSnowScan = FString(RealMtnPaths[Ri]).Contains(TEXT("Snow_Mountain_Peak"));
+					MassifOverrideMats.Add(bIsSnowScan ? nullptr : ((Ri % 2 == 0) ? IceMatA : IceMatB));
+				}
 			}
+			bUsingRealMountains = MassifMeshes.Num() > 0;
 		}
 		const bool bUseQuixelMassifs = bEpicRange && MassifMeshes.Num() > 0;
-
-		const float PeakDist = bEpicRange ? (HoleDist + (bPirateMtn ? 330.f : 275.f)) : (bSakuraRange ? (HoleDist + 235.f) : (HoleDist + 150.f));
+		const float PeakDist = bEpicRange
+			? FMath::Clamp(HoleDist + 390.f, 640.f, 980.f)
+			: (bSakuraRange ? FMath::Clamp(HoleDist + 235.f, 440.f, 680.f) : FMath::Clamp(HoleDist + 165.f, 340.f, 520.f));
 		const float PeakShift = (Hole.Number % 2 == 0) ? -28.f : 28.f;
 		const FVector2D PeakCenter = Tee2D + FwdMtn * PeakDist + RightMtn * PeakShift;
-		const float PeakBaseY = bPirateMtn ? (Hole.WaterLevel - 3.f) : FMath::Max(Hole.Pin.Y - 8.f, Hole.WaterLevel + 0.5f);
-		// When photorealistic Quixel cliff massifs form the towering peaks, MtnRidge serves as lush rolling forested foothills!
+		const float PeakBaseY = bPirateMtn ? (Hole.WaterLevel - 4.f) : FMath::Max(Hole.Pin.Y - 10.f, Hole.WaterLevel + 0.5f);
 		const float PeakH = bUseQuixelMassifs
-			? (54.f + (Hole.Number % 3) * 8.f)
+			? (46.f + (Hole.Number % 3) * 7.f)
 			: (bEpicRange ? (140.f + (Hole.Number % 3) * 18.f)
 			: (bSakuraRange ? (64.f + (Hole.Number % 3) * 10.f) : (58.f + (Hole.Number % 3) * 11.f)));
-		const float HalfSpanU = bEpicRange ? 680.f : (bSakuraRange ? 520.f : 195.f);
+		const float HalfSpanU = bEpicRange ? 760.f : (bSakuraRange ? 520.f : 195.f);
 		const float HalfSpanV = bEpicRange ? 210.f : (bSakuraRange ? 165.f : 95.f);
 
 		auto MtnHeight = [&](float Lu, float Lv) -> float
@@ -4762,7 +5035,7 @@ void AHqWorld::BuildCourseProps()
 			return PeakBaseY - 5.f + PeakH * Dome * FMath::Max(0.25f, Ridge);
 		};
 
-		// Sculpted mountain ridge mesh (64x32 grid with true topographic normals & seamless M_Ground turf on Sakura Valley)
+		// Sculpted rolling forested foothills (MtnRidge) seamlessly bridging the course to our towering real 3D mountains
 		UProceduralMeshComponent* MtnRidge = NewObject<UProceduralMeshComponent>(this);
 		MtnRidge->SetupAttachment(RootComponent);
 		MtnRidge->SetMobility(EComponentMobility::Static);
@@ -4810,51 +5083,51 @@ void AHqWorld::BuildCourseProps()
 		MtnRidge->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, (bSakuraRange || bEpicRange) ? MMap : EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
 		if (bUseQuixelMassifs)
 		{
-			// Lush green forested foothills seamlessly matching M_Ground, topped by colossal 3D-scanned Quixel mountain massifs!
 			if (GroundTurf) MtnRidge->SetMaterial(0, GroundTurf);
-
 			TArray<UHierarchicalInstancedStaticMeshComponent*> MassifHisms;
 			TArray<FBox> MassifBoxes;
 			TArray<TArray<FTransform>> MassifXforms;
-			for (UStaticMesh* MM : MassifMeshes)
+			for (int32 Mi = 0; Mi < MassifMeshes.Num(); Mi++)
 			{
+				UStaticMesh* MM = MassifMeshes[Mi];
 				UHierarchicalInstancedStaticMeshComponent* MH = AddPlants(MM, 0.f, 0.f);
 				MH->SetCastShadow(false);
+				if (Mi < MassifOverrideMats.Num() && MassifOverrideMats[Mi]) MH->SetMaterial(0, MassifOverrideMats[Mi]);
 				MassifHisms.Add(MH);
 				MassifBoxes.Add(MM->GetBoundingBox());
 				MassifXforms.AddDefaulted();
 			}
 			const float MtnYawBase = -FMath::RadiansToDegrees(Hole.TeeHeading);
 			FRandomStream MassifDice(Hole.Number * 7919 + (bDinoMtn ? 13 : (bPirateMtn ? 37 : 71)));
-			// 22 overlapping colossal photogrammetry 3D cliff massifs forming a true 1,350m wide panoramic mountain range!
-			constexpr int32 NumMassifs = 22;
+			// 16 monumental photorealistic 3D mountain peaks spanning a 1,900m wide panoramic alpine/volcanic/island range!
+			constexpr int32 NumMassifs = 16;
 			for (int32 Mi = 0; Mi < NumMassifs; Mi++)
 			{
-				const float Frac = ((float)Mi + 0.5f) / (float)NumMassifs; // 0..1 across horizon
-				const float U = FMath::Lerp(-680.f, 680.f, Frac) + MassifDice.FRandRange(-28.f, 28.f);
-				// Stagger back-row taller peaks behind mid-row rocky shoulders for deep parallax!
+				const float Frac = ((float)Mi + 0.5f) / (float)NumMassifs;
+				const float U = FMath::Lerp(-940.f, 940.f, Frac) + MassifDice.FRandRange(-35.f, 35.f);
 				const bool bBackRow = (Mi % 2 == 0);
-				const float DepthOff = bBackRow ? MassifDice.FRandRange(105.f, 185.f) : MassifDice.FRandRange(28.f, 82.f);
+				const float DepthOff = bBackRow ? MassifDice.FRandRange(220.f, 380.f) : MassifDice.FRandRange(60.f, 155.f);
 				const FVector2D W = PeakCenter + RightMtn * U + FwdMtn * DepthOff;
-				// Dramatic silhouette modulation: towering central & flanking summits with scenic mountain passes!
-				const float HorizonEnv = 0.62f + 0.38f * FMath::Cos((Frac - 0.5f) * PI * 1.45f);
-				const float SummitWave = 0.72f + 0.42f * FMath::Abs(FMath::Sin(Frac * PI * 2.6f + Hole.Number * 0.9f));
-				const float BaseTargetH = bMagicMtn ? (bBackRow ? 265.f : 165.f)
-					: (bDinoMtn ? (bBackRow ? 245.f : 155.f)
-					: (bBackRow ? 215.f : 138.f));
-				const float TargetH = BaseTargetH * HorizonEnv * SummitWave * MassifDice.FRandRange(0.86f, 1.18f);
-				const float TargetW = TargetH * MassifDice.FRandRange(1.55f, 2.25f);
-				const int32 Ci = (Mi + Hole.Number) % MassifMeshes.Num();
+				const float HorizonEnv = 0.68f + 0.32f * FMath::Cos((Frac - 0.5f) * PI * 1.35f);
+				const float SummitWave = 0.78f + 0.36f * FMath::Abs(FMath::Sin(Frac * PI * 2.4f + Hole.Number * 0.85f));
+				const float BaseTargetH = bMagicMtn ? (bBackRow ? 335.f : 210.f)
+					: (bDinoMtn ? (bBackRow ? 275.f : 175.f)
+					: (bBackRow ? 215.f : 142.f));
+				const float TargetH = BaseTargetH * HorizonEnv * SummitWave * MassifDice.FRandRange(0.88f, 1.12f);
+				const int32 Ci = (bMagicMtn && bBackRow && (Mi == 4 || Mi == 6 || Mi == 8 || Mi == 10)) ? 0 : ((Mi + Hole.Number) % MassifMeshes.Num());
+				const bool bIsSnowHero = (bMagicMtn && Ci == 0);
+				// Broad majestic mountain sweeps (3.2-3.9x width for Iceland peaks, 2.5-3.0x for Snow_Mountain_Peak photoscan)
+				const float TargetW = TargetH * (bIsSnowHero ? MassifDice.FRandRange(2.55f, 3.10f) : MassifDice.FRandRange(3.25f, 3.95f));
 				const FBox& B = MassifBoxes[Ci];
 				const double Bz = FMath::Max(10.0, B.Max.Z - B.Min.Z);
 				const double Bxy = FMath::Max(10.0, FMath::Max(B.Max.X - B.Min.X, B.Max.Y - B.Min.Y));
 				const double Sz = (TargetH * 100.0) / Bz;
 				const double Sxy = (TargetW * 100.0) / Bxy;
-				const float SinkY = PeakBaseY - TargetH * 0.14f;
+				const float SinkY = PeakBaseY - TargetH * 0.12f;
 				FVector At = Hq::ToUnreal(W.X, SinkY, W.Y);
 				At.Z += -B.Min.Z * Sz;
-				const FRotator Rot(MassifDice.FRandRange(-7.f, 7.f), MtnYawBase + MassifDice.FRandRange(-180.f, 180.f), MassifDice.FRandRange(-7.f, 7.f));
-				MassifXforms[Ci].Add(FTransform(Rot, At, FVector(Sxy, Sxy * MassifDice.FRandRange(0.75f, 1.15f), Sz)));
+				const FRotator Rot(0.f, MtnYawBase + MassifDice.FRandRange(-180.f, 180.f), 0.f);
+				MassifXforms[Ci].Add(FTransform(Rot, At, FVector(Sxy, Sxy * MassifDice.FRandRange(0.85f, 1.15f), Sz)));
 			}
 			for (int32 Ci = 0; Ci < MassifHisms.Num(); Ci++)
 			{

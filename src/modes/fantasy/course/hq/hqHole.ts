@@ -18,7 +18,7 @@ import { planTrees, type TreeKind } from "../treePlan";
 
 export const HQ_VERSION = 1;
 /** What the plants are called in the packet, by their number. */
-export const HQ_PLANTS = ["oak", "maple", "birch", "spruce", "shrub", "bush"] as const;
+export const HQ_PLANTS = ["oak", "maple", "birch", "spruce", "palm", "shrub", "bush"] as const;
 /** Numbers per plant: plant, x, y, z, height, slim, rotY, lean, tint r, g, b, how much of the tint. */
 export const HQ_PLANT_FLOATS = 12;
 /** The land past the edge of the hole: rings this far out (m). */
@@ -372,14 +372,15 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   };
   const coastal = plan.profile.flora === "coastal";
   const links = plan.profile.flora === "links";
-  const leaves = (kind: "oak" | "maple" | "birch" | "spruce", tint: number, dice: number): [Rgb, number] => {
+  const leaves = (kind: "oak" | "maple" | "birch" | "spruce" | "palm", tint: number, dice: number): [Rgb, number] => {
     if (coastal) return [pick(CYPRESS, tint), 0.86];
     if (kind === "spruce") return [pick(SPRUCE, tint), 0.8];
+    if (kind === "palm") return [pick(SUMMER, tint), 0.72];
     if (o.autumn && dice > 0.03) return [pick(AUTUMN[kind], tint), 0.86 + dice * 0.13];
     return [pick(SUMMER, tint), 0.85];
   };
   const shrubTint = (tint: number): Rgb => pick(links ? GORSE : coastal ? CYPRESS : o.autumn ? SHRUB_AUTUMN : SUMMER, tint);
-  const scanned = (kind: TreeKind): kind is "oak" | "maple" | "birch" | "spruce" => kind === "oak" || kind === "maple" || kind === "birch" || kind === "spruce";
+  const scanned = (kind: TreeKind): kind is "oak" | "maple" | "birch" | "spruce" | "palm" => kind === "oak" || kind === "maple" || kind === "birch" || kind === "spruce" || kind === "palm";
   for (const t of plan.trees) {
     if (!scanned(t.kind)) continue;
     const [tint, amount] = leaves(t.kind, t.tint, t.dice);
@@ -481,7 +482,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     }
     let left = rnd() * mix.reduce((s, k) => s + k.share, 0);
     const spec = mix.find((k) => (left -= k.share) <= 0) ?? mix[0];
-    const kind = spec.kind as "oak" | "maple" | "birch" | "spruce";
+    const kind = spec.kind as "oak" | "maple" | "birch" | "spruce" | "palm";
     const [colour, amount] = leaves(kind, tint, dice);
     const farBoost = (theme === "autumn-ridge" || theme === "old-heath" || theme === "dino-safari" || theme === "magic-golf") && ring >= 3 ? 1.28 + ring * 0.08 : 1.0;
     add(kind, x, y - 0.5, z, (spec.height[0] + (spec.height[1] - spec.height[0]) * r) * farBoost, 0.92 + rnd() * 0.22, rnd() * 6.283, 0, colour, amount);

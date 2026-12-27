@@ -25,8 +25,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 409,
     "nameSv": "Älvdalens S-Kurva",
     "nameEn": "Fairy River S-Bend",
-    "tipSv": "Hål 1: par 4, 409 m, dogleg vänster, uppför till green.",
-    "tipEn": "Hole 1: par 4, 409 m, dogleg left, uphill to the green.",
+    "tipSv": "Hål 1 (Crans-sur-Sierre-dropp): 409 m med 18 m fall ner i en smaragdgrön alpdal under snöklädda bergstoppar!",
+    "tipEn": "Hole 1 (Crans-sur-Sierre drop): 409 m plunging 18 m into an emerald alpine valley beneath snow-dusted mountain peaks!",
     "teePos": [
       0,
       0
@@ -36,7 +36,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -405.8
     ],
     "greenRadius": 12.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 34,
     "waypoints": [
       [
         0,
@@ -51,11 +51,11 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
         -405.8
       ]
     ],
-    "teeElevation": 21.5,
+    "teeElevation": 22.5,
     "greenElevation": 4.5,
     "hillAmplitude": 11.9,
     "waterLevel": -0.8,
-    "terrainLayout": "valley",
+    "terrainLayout": "ridge-drop",
     "foliageLayout": "clustered-parkland",
     "bunkers": [
       {
@@ -127,18 +127,20 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "forest-valley",
+      "zone": "alpine-bowl",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.86,
+      "rockOutcropDensity": 0.78,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "granite-outcrops",
+        "hero-sentinel-tree",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
+      "mountainBackdrop": 1,
+      "autumnAccent": 0.1
     }
   },
   {
@@ -147,8 +149,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 531,
     "nameSv": "Krystalbäcken",
     "nameEn": "Crystal Brook",
-    "tipSv": "Hål 2: par 5, 531 m, dogleg höger, nedför från tee.",
-    "tipEn": "Hole 2: par 5, 531 m, dogleg right, downhill from the tee.",
+    "tipSv": "Hål 2 (Augusta #13-bäcken): 531 m uppförs-par 5 längs kristallbäcken — ett djärvt andraslag över vattnet ger eaglechans!",
+    "tipEn": "Hole 2 (Augusta #13 brook): 531 m uphill par 5 hugging Crystal Brook — a brave second shot over the stream sets up eagle!",
     "teePos": [
       0,
       0
@@ -158,7 +160,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -498.7
     ],
     "greenRadius": 12.2,
-    "fairwayWidth": 27,
+    "fairwayWidth": 32,
     "waypoints": [
       [
         0,
@@ -252,17 +254,20 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "mirror-lake",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.76,
+      "rockOutcropDensity": 0.68,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
       "waterShoreline": "natural-bank",
       "signatureFeatures": [
-        "creek-bridge"
+        "creek-bridge",
+        "rocky-creek-ravine",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.94,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "asymmetric-left"
   },
   {
     "holeNumber": 3,
@@ -270,8 +275,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 315,
     "nameSv": "Väderkvarnens Dogleg",
     "nameEn": "Windmill Dogleg",
-    "tipSv": "Hål 3: par 4, 315 m, dogleg vänster, uppför till green, 4 bunkrar.",
-    "tipEn": "Hole 3: par 4, 315 m, dogleg left, uphill to the green, 4 bunkers.",
+    "tipSv": "Hål 3 (Merion #10-dogleg): 315 m kort och tajt strategiskt par 4 där placering förbi fyra bunkrar avgör allt.",
+    "tipEn": "Hole 3 (Merion #10 dogleg): 315 m tight strategic par 4 where placement past four sculpted bunkers is everything.",
     "teePos": [
       0,
       0
@@ -281,7 +286,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -313.7
     ],
     "greenRadius": 10.2,
-    "fairwayWidth": 27,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
@@ -378,19 +383,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "granite-ridge",
+      "zone": "forest-valley",
       "elevationStory": "rolling-crest",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.66,
+      "rockOutcropDensity": 0.6,
+      "fescueProminence": 0.42,
       "bunkerStyle": "sculpted-white",
       "waterShoreline": "natural-bank",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "hero-sentinel-tree",
+        "stone-wall-tee",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.9,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "valley"
   },
   {
     "holeNumber": 4,
@@ -398,8 +406,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 223,
     "nameSv": "Körsbärslunden",
     "nameEn": "Blossom Grove",
-    "tipSv": "Hål 4: par 3, 223 m, nedför från tee.",
-    "tipEn": "Hole 4: par 3, 223 m, downhill from the tee.",
+    "tipSv": "Hål 4 (Oakmont #8-lång par 3): 223 m mästerskaps-par 3 nedför över kristalldammen till en stor böljande green.",
+    "tipEn": "Hole 4 (Oakmont #8 long par 3): 223 m championship downhill par 3 over a crystal pond to a large undulating green.",
     "teePos": [
       0,
       0
@@ -409,7 +417,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -223.3
     ],
     "greenRadius": 12.3,
-    "fairwayWidth": 27,
+    "fairwayWidth": 30,
     "waypoints": [
       [
         0,
@@ -496,20 +504,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -125
     ],
     "arch": {
-      "zone": "resort-parkland",
-      "elevationStory": "rolling-crest",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "zone": "alpine-bowl",
+      "elevationStory": "ridge-drop",
+      "openness": 0.82,
+      "rockOutcropDensity": 0.72,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge",
-        "peninsula-water"
+        "granite-outcrops",
+        "peninsula-water",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "valley"
   },
   {
     "holeNumber": 5,
@@ -517,8 +527,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 452,
     "nameSv": "Regnbågspasset",
     "nameEn": "Rainbow Pass",
-    "tipSv": "Hål 5: par 4, 452 m, dogleg höger.",
-    "tipEn": "Hole 5: par 4, 452 m, dogleg right.",
+    "tipSv": "Hål 5 (Shinnecock Hills-passet): 452 m svepande 16 m nedför förbi regnbågssjön mot en öppen mästerskapsgreen.",
+    "tipEn": "Hole 5 (Shinnecock Hills pass): 452 m sweeping 16 m downhill past the crystal lake to an open-fronted championship green.",
     "teePos": [
       0,
       0
@@ -528,7 +538,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -439
     ],
     "greenRadius": 14,
-    "fairwayWidth": 27,
+    "fairwayWidth": 35,
     "waypoints": [
       [
         0,
@@ -543,7 +553,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
         -439
       ]
     ],
-    "teeElevation": 19.5,
+    "teeElevation": 20.5,
     "greenElevation": 4.5,
     "hillAmplitude": 11.8,
     "waterLevel": -0.8,
@@ -610,19 +620,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -298.9
     ],
     "arch": {
-      "zone": "forest-valley",
+      "zone": "alpine-bowl",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.86,
+      "rockOutcropDensity": 0.76,
+      "fescueProminence": 0.45,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge"
+        "granite-outcrops",
+        "wildflower-fescue-bank",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.98,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "ridge-drop"
   },
   {
     "holeNumber": 6,
@@ -630,8 +643,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 170,
     "nameSv": "Smaragdön",
     "nameEn": "Emerald Island",
-    "tipSv": "Hål 6: par 3, 170 m, nedför från tee, vatten i spel.",
-    "tipEn": "Hole 6: par 3, 170 m, downhill from the tee, water in play.",
+    "tipSv": "Hål 6 (Augusta #12 Golden Bell): 170 m uppför över dubbla smaragdlaguner till en grund, diagonal ö-green!",
+    "tipEn": "Hole 6 (Augusta #12 Golden Bell): 170 m uphill across twin emerald lagoons to a shallow diagonal island green!",
     "teePos": [
       0,
       0
@@ -641,7 +654,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -170.5
     ],
     "greenRadius": 11.9,
-    "fairwayWidth": 27,
+    "fairwayWidth": 28,
     "waypoints": [
       [
         0,
@@ -738,18 +751,20 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "mirror-lake",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.84,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.3,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
+        "twin-ponds",
         "creek-bridge",
-        "peninsula-water"
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.95,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "island-atoll"
   },
   {
     "holeNumber": 7,
@@ -757,8 +772,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 410,
     "nameSv": "Sagoåsen",
     "nameEn": "Storybook Ridge",
-    "tipSv": "Hål 7: par 4, 410 m.",
-    "tipEn": "Hole 7: par 4, 410 m.",
+    "tipSv": "Hål 7 (Royal County Down-ryggen): 410 m svepande alprygg med snöklädda toppar och granitklippor längs flanken.",
+    "tipEn": "Hole 7 (Royal County Down ridge): 410 m sweeping alpine ridge framed by snow-capped peaks and granite outcrops.",
     "teePos": [
       0,
       0
@@ -768,7 +783,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -410.1
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 32,
     "waypoints": [
       [
         0,
@@ -851,15 +866,20 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "granite-ridge",
       "elevationStory": "rolling-crest",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.82,
+      "rockOutcropDensity": 0.85,
+      "fescueProminence": 0.48,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "boulder-hillside",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "asymmetric-right"
   },
   {
     "holeNumber": 8,
@@ -867,8 +887,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 524,
     "nameSv": "Guldgläntan",
     "nameEn": "Golden Glade",
-    "tipSv": "Hål 8: par 5, 524 m, dogleg höger, uppför till green.",
-    "tipEn": "Hole 8: par 5, 524 m, dogleg right, uphill to the green.",
+    "tipSv": "Hål 8 (St Andrews #5-gläntan): 524 m generös 38 m bred alpäng med strategiska tvärbunkrar före greenen.",
+    "tipEn": "Hole 8 (St Andrews #5 glade): 524 m wide 38 m sunlit alpine meadow with strategic cross-bunkers guarding the approach.",
     "teePos": [
       0,
       0
@@ -878,7 +898,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -516.9
     ],
     "greenRadius": 11.3,
-    "fairwayWidth": 27,
+    "fairwayWidth": 38,
     "waypoints": [
       [
         0,
@@ -908,6 +928,34 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
         "rx": 10.5,
         "rz": 10.5,
         "rot": -1.54
+      },
+      {
+        "x": -14,
+        "z": -508.9,
+        "rx": 6.2,
+        "rz": 4.2,
+        "rot": -0.4
+      },
+      {
+        "x": 15,
+        "z": -522.9,
+        "rx": 6.5,
+        "rz": 4.5,
+        "rot": 0.3
+      },
+      {
+        "x": -10,
+        "z": -376.9,
+        "rx": 8,
+        "rz": 5,
+        "rot": 0.2
+      },
+      {
+        "x": 16,
+        "z": -341.9,
+        "rx": 8.5,
+        "rz": 4.8,
+        "rot": -0.3
       }
     ],
     "waterHazards": [],
@@ -963,19 +1011,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "resort-parkland",
-      "elevationStory": "rolling-crest",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "zone": "open-meadow",
+      "elevationStory": "valley-bowl",
+      "openness": 0.88,
+      "rockOutcropDensity": 0.62,
+      "fescueProminence": 0.52,
       "bunkerStyle": "sculpted-white",
       "waterShoreline": "natural-bank",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "wildflower-fescue-bank",
+        "hero-sentinel-tree",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.98,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "open-meadow"
   },
   {
     "holeNumber": 9,
@@ -983,8 +1034,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 426,
     "nameSv": "Slottsporten",
     "nameEn": "Castle Gate",
-    "tipSv": "Hål 9: par 4, 426 m, dogleg höger, nedför från tee.",
-    "tipEn": "Hole 9: par 4, 426 m, dogleg right, downhill from the tee.",
+    "tipSv": "Hål 9 (Muirfield #9-slottsporten): 426 m nedför 13 m förbi kristallgraven in mot en stenmurad amfiteatergreen.",
+    "tipEn": "Hole 9 (Muirfield #9 Castle Gate): 426 m dropping 13 m past a crystal moat into a stone-walled amphitheater green.",
     "teePos": [
       0,
       0
@@ -994,7 +1045,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -403.4
     ],
     "greenRadius": 11.1,
-    "fairwayWidth": 27,
+    "fairwayWidth": 30,
     "waypoints": [
       [
         0,
@@ -1075,21 +1126,23 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -273.8
     ],
     "arch": {
-      "zone": "forest-valley",
+      "zone": "alpine-bowl",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.8,
+      "rockOutcropDensity": 0.78,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge",
-        "clubhouse-lodge"
+        "estate-stone-wall",
+        "granite-outcrops",
+        "forested-autumn-mountain"
       ],
       "clubhouseSide": "right",
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "ridge-drop"
   },
   {
     "holeNumber": 10,
@@ -1097,8 +1150,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 463,
     "nameSv": "Trollskogens Port",
     "nameEn": "Enchanted Woods Gate",
-    "tipSv": "Hål 10: par 4, 463 m, dogleg höger, nedför från tee.",
-    "tipEn": "Hole 10: par 4, 463 m, dogleg right, downhill from the tee.",
+    "tipSv": "Hål 10 (Augusta #10-skogsporten): 463 m mäktig uppförskorridor genom katedralskogen mot en vaktad green.",
+    "tipEn": "Hole 10 (Augusta #10 woods gate): 463 m championship uphill corridor through cathedral alpine forest to a guarded green.",
     "teePos": [
       0,
       0
@@ -1108,7 +1161,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -449.6
     ],
     "greenRadius": 10.8,
-    "fairwayWidth": 27,
+    "fairwayWidth": 30,
     "waypoints": [
       [
         0,
@@ -1141,6 +1194,20 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
         "rx": 10.5,
         "rz": 5.7,
         "rot": 1.25
+      },
+      {
+        "x": 14,
+        "z": -437.6,
+        "rx": 6,
+        "rz": 4,
+        "rot": -0.5
+      },
+      {
+        "x": -14,
+        "z": -457.6,
+        "rx": 6.2,
+        "rz": 4.2,
+        "rot": 0.4
       }
     ],
     "waterHazards": [],
@@ -1169,17 +1236,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     ],
     "signatureLandmark": "castle",
     "arch": {
-      "zone": "mirror-lake",
+      "zone": "forest-valley",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.68,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
       "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "boulder-hillside",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 0.92,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "valley"
   },
   {
     "holeNumber": 11,
@@ -1187,8 +1259,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 485,
     "nameSv": "Älvabron",
     "nameEn": "Elven Bridge",
-    "tipSv": "Hål 11: par 4, 485 m, dogleg vänster, nedför från tee, vatten i spel.",
-    "tipEn": "Hole 11: par 4, 485 m, dogleg left, downhill from the tee, water in play.",
+    "tipSv": "Hål 11 (Augusta #11-alvbron): 485 m utmanande par 4 med dubbla kristalldammar som vaktar inspelet över alvbron.",
+    "tipEn": "Hole 11 (Augusta #11 Elven Bridge): 485 m demanding par 4 with twin crystal lagoons guarding the approach across Elven Bridge.",
     "teePos": [
       0,
       0
@@ -1198,7 +1270,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -481.8
     ],
     "greenRadius": 12.3,
-    "fairwayWidth": 27,
+    "fairwayWidth": 32,
     "waypoints": [
       [
         0,
@@ -1278,19 +1350,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "granite-ridge",
+      "zone": "mirror-lake",
       "elevationStory": "rolling-crest",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.78,
+      "rockOutcropDensity": 0.74,
+      "fescueProminence": 0.36,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "creek-bridge",
+        "twin-ponds",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.94,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "asymmetric-left"
   },
   {
     "holeNumber": 12,
@@ -1298,8 +1373,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 143,
     "nameSv": "Enhörningens Dal",
     "nameEn": "Unicorn Valley",
-    "tipSv": "Hål 12: par 3, 143 m, nedför från tee, vatten i spel.",
-    "tipEn": "Hole 12: par 3, 143 m, downhill from the tee, water in play.",
+    "tipSv": "Hål 12 (Banff Springs #4-enhörningsdalen): 143 m par 3 med 17 m fritt fall ner i en kristallomgiven skålgreen!",
+    "tipEn": "Hole 12 (Banff Springs #4 Unicorn Valley): 143 m par 3 plunging 17 m into a crystal-ringed valley bowl with three shimmering ponds!",
     "teePos": [
       0,
       0
@@ -1309,7 +1384,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -142.7
     ],
     "greenRadius": 9.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
@@ -1324,7 +1399,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
         -142.7
       ]
     ],
-    "teeElevation": 18.5,
+    "teeElevation": 20.5,
     "greenElevation": 3.5,
     "hillAmplitude": 14.1,
     "waterLevel": -0.8,
@@ -1419,20 +1494,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -79.9
     ],
     "arch": {
-      "zone": "resort-parkland",
+      "zone": "alpine-bowl",
       "elevationStory": "ridge-drop",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.88,
+      "rockOutcropDensity": 0.88,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge",
-        "peninsula-water"
+        "granite-outcrops",
+        "twin-ponds",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 1,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "ridge-drop"
   },
   {
     "holeNumber": 13,
@@ -1440,8 +1517,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 490,
     "nameSv": "Stjärndammen",
     "nameEn": "Starlight Pond",
-    "tipSv": "Hål 13: par 5, 490 m, dogleg höger, uppför till green, vatten i spel, 5 bunkrar.",
-    "tipEn": "Hole 13: par 5, 490 m, dogleg right, uphill to the green, water in play, 5 bunkers.",
+    "tipSv": "Hål 13 (Augusta #15-stjärndammen): 490 m nåbar uppförs-par 5 med två kristalldammar och fem bunkrar — satsa på eagle!",
+    "tipEn": "Hole 13 (Augusta #15 Starlight Pond): 490 m reachable uphill par 5 with two crystal ponds and five bunkers — go for it in two!",
     "teePos": [
       0,
       0
@@ -1451,7 +1528,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -417.3
     ],
     "greenRadius": 13.5,
-    "fairwayWidth": 27,
+    "fairwayWidth": 34,
     "waypoints": [
       [
         0,
@@ -1565,19 +1642,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -280.6
     ],
     "arch": {
-      "zone": "forest-valley",
+      "zone": "mirror-lake",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.8,
+      "rockOutcropDensity": 0.72,
+      "fescueProminence": 0.38,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge"
+        "twin-ponds",
+        "granite-outcrops",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "asymmetric-right"
   },
   {
     "holeNumber": 14,
@@ -1585,8 +1665,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 399,
     "nameSv": "Drakryggen",
     "nameEn": "Dragon's Spine",
-    "tipSv": "Hål 14: par 4, 399 m, dogleg höger, uppför till green.",
-    "tipEn": "Hole 14: par 4, 399 m, dogleg right, uphill to the green.",
+    "tipSv": "Hål 14 (Alps — Drakryggen): 399 m dramatiskt åskrön med fem utskulpterade bunkrar och en glittrande alpsjö till höger!",
+    "tipEn": "Hole 14 (Alps — Dragon's Spine): 399 m dramatic alpine ridge crest with five sculpted bunkers and a flanking crystal tarn!",
     "teePos": [
       0,
       0
@@ -1596,7 +1676,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -394.8
     ],
     "greenRadius": 14.2,
-    "fairwayWidth": 27,
+    "fairwayWidth": 28,
     "waypoints": [
       [
         0,
@@ -1615,8 +1695,53 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "greenElevation": 8.5,
     "hillAmplitude": 10.8,
     "waterLevel": -0.8,
-    "bunkers": [],
-    "waterHazards": [],
+    "bunkers": [
+      {
+        "x": -15,
+        "z": -384.8,
+        "rx": 6.5,
+        "rz": 4.2,
+        "rot": -0.4
+      },
+      {
+        "x": 16,
+        "z": -388.8,
+        "rx": 6,
+        "rz": 4,
+        "rot": 0.5
+      },
+      {
+        "x": 10,
+        "z": -409.8,
+        "rx": 5.8,
+        "rz": 3.8,
+        "rot": -0.2
+      },
+      {
+        "x": -18,
+        "z": -299.8,
+        "rx": 8.2,
+        "rz": 4.8,
+        "rot": 0.3
+      },
+      {
+        "x": 17,
+        "z": -264.8,
+        "rx": 7.8,
+        "rz": 4.5,
+        "rot": -0.3
+      }
+    ],
+    "waterHazards": [
+      {
+        "x": 28,
+        "z": -296.1,
+        "rx": 18,
+        "rz": 30,
+        "rot": 0.25,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": -59.8,
@@ -1657,19 +1782,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "mirror-lake",
+      "zone": "granite-ridge",
       "elevationStory": "rolling-crest",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.84,
+      "rockOutcropDensity": 0.9,
+      "fescueProminence": 0.45,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree"
+        "granite-outcrops",
+        "boulder-hillside",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.98,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "canyon-chasm"
   },
   {
     "holeNumber": 15,
@@ -1677,8 +1805,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 506,
     "nameSv": "Svampcirkeln",
     "nameEn": "Fairy Ring",
-    "tipSv": "Hål 15: par 5, 506 m, nedför från tee, vatten i spel.",
-    "tipEn": "Hole 15: par 5, 506 m, downhill from the tee, water in play.",
+    "tipSv": "Hål 15 (Punchbowl-par 5): 506 m nedför 16 m runt kristalldammen in i en naturlig skålgreen under alpmassivet.",
+    "tipEn": "Hole 15 (Punchbowl par 5): 506 m sweeping 16 m downhill around a glowing pond into a natural amphitheater punchbowl green.",
     "teePos": [
       0,
       0
@@ -1688,7 +1816,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -505.9
     ],
     "greenRadius": 11.4,
-    "fairwayWidth": 27,
+    "fairwayWidth": 36,
     "waypoints": [
       [
         0,
@@ -1707,7 +1835,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
         -505.9
       ]
     ],
-    "teeElevation": 19.5,
+    "teeElevation": 20.5,
     "greenElevation": 4.5,
     "hillAmplitude": 10.5,
     "waterLevel": -0.8,
@@ -1718,6 +1846,27 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
         "rx": 10.5,
         "rz": 4.8,
         "rot": 1.26
+      },
+      {
+        "x": -14,
+        "z": -493.9,
+        "rx": 6.2,
+        "rz": 4,
+        "rot": -0.4
+      },
+      {
+        "x": 15,
+        "z": -515.9,
+        "rx": 6.5,
+        "rz": 4.2,
+        "rot": 0.5
+      },
+      {
+        "x": -16,
+        "z": -420.9,
+        "rx": 8,
+        "rz": 4.5,
+        "rot": 0.2
       }
     ],
     "waterHazards": [
@@ -1762,17 +1911,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     ],
     "signatureLandmark": "windmill",
     "arch": {
-      "zone": "granite-ridge",
+      "zone": "alpine-bowl",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.86,
+      "rockOutcropDensity": 0.78,
+      "fescueProminence": 0.42,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
-      "signatureFeatures": [],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "peninsula-water",
+        "granite-outcrops",
+        "forested-autumn-mountain"
+      ],
+      "mountainBackdrop": 0.98,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "ridge-drop"
   },
   {
     "holeNumber": 16,
@@ -1780,8 +1934,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 162,
     "nameSv": "Månstensravinen",
     "nameEn": "Moonstone Ravine",
-    "tipSv": "Hål 16: par 3, 162 m, vatten i spel.",
-    "tipEn": "Hole 16: par 3, 162 m, water in play.",
+    "tipSv": "Hål 16 (Redan över månravinen): 162 m brant uppför (+14 m) över två kristalldammar till en vinklad alpterrass.",
+    "tipEn": "Hole 16 (Moonstone Redan): 162 m steep 14 m uphill carry across twin ponds to an angled alpine terrace green.",
     "teePos": [
       0,
       0
@@ -1791,7 +1945,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -162.1
     ],
     "greenRadius": 12.6,
-    "fairwayWidth": 27,
+    "fairwayWidth": 26,
     "waypoints": [
       [
         0,
@@ -1893,20 +2047,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -90.8
     ],
     "arch": {
-      "zone": "resort-parkland",
+      "zone": "alpine-bowl",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.82,
+      "rockOutcropDensity": 0.86,
+      "fescueProminence": 0.36,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge",
-        "peninsula-water"
+        "twin-ponds",
+        "green-terrace-wall",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "valley"
   },
   {
     "holeNumber": 17,
@@ -1914,8 +2070,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 415,
     "nameSv": "Kvarndammen",
     "nameEn": "Mill Pond",
-    "tipSv": "Hål 17: par 4, 415 m, uppför till green, vatten i spel, 6 bunkrar.",
-    "tipEn": "Hole 17: par 4, 415 m, uphill to the green, water in play, 6 bunkers.",
+    "tipSv": "Hål 17 (Sawgrass #18-kvarndammen): 415 m nedförs-Cape längs tre dammar med sex bunkrar som vaktar säkra sidan!",
+    "tipEn": "Hole 17 (Sawgrass #18 Mill Pond): 415 m downhill Cape par 4 hugging three shimmering ponds with six bunkers guarding the bailout!",
     "teePos": [
       0,
       0
@@ -1925,7 +2081,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -414.8
     ],
     "greenRadius": 11.7,
-    "fairwayWidth": 27,
+    "fairwayWidth": 32,
     "waypoints": [
       [
         0,
@@ -2050,19 +2206,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -282.5
     ],
     "arch": {
-      "zone": "forest-valley",
+      "zone": "mirror-lake",
       "elevationStory": "ridge-drop",
-      "openness": 0.74,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.84,
+      "rockOutcropDensity": 0.74,
+      "fescueProminence": 0.35,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "creek-bridge"
+        "peninsula-water",
+        "twin-ponds",
+        "forested-autumn-mountain"
       ],
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 0.96,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "asymmetric-left"
   },
   {
     "holeNumber": 18,
@@ -2070,8 +2229,8 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
     "distanceM": 433,
     "nameSv": "Kungliga Finalen",
     "nameEn": "Royal Castle Finale",
-    "tipSv": "Hål 18: par 4, 433 m, dogleg vänster, uppför till green.",
-    "tipEn": "Hole 18: par 4, 433 m, dogleg left, uphill to the green.",
+    "tipSv": "Hål 18 (Augusta #18-slottsfinalen): 433 m grandios klättring genom höga granar till en bunkervaktad finalgreen under alptopparna!",
+    "tipEn": "Hole 18 (Augusta #18 Royal Finale): 433 m grand uphill closer through cathedral evergreens to a bunker-ringed green beneath snowy peaks!",
     "teePos": [
       0,
       0
@@ -2081,7 +2240,7 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       -420.2
     ],
     "greenRadius": 10.8,
-    "fairwayWidth": 27,
+    "fairwayWidth": 34,
     "waypoints": [
       [
         0,
@@ -2183,20 +2342,22 @@ export const MAGIC_GOLF_HOLES: GolfHoleSpec[] = [
       }
     ],
     "arch": {
-      "zone": "mirror-lake",
+      "zone": "alpine-bowl",
       "elevationStory": "amphitheater-climb",
-      "openness": 0.4,
-      "rockOutcropDensity": 0.55,
-      "fescueProminence": 0.55,
+      "openness": 0.86,
+      "rockOutcropDensity": 0.84,
+      "fescueProminence": 0.4,
       "bunkerStyle": "sculpted-white",
-      "waterShoreline": "natural-bank",
+      "waterShoreline": "rock-ledge",
       "signatureFeatures": [
-        "hero-sentinel-tree",
-        "clubhouse-lodge"
+        "granite-outcrops",
+        "green-terrace-wall",
+        "forested-autumn-mountain"
       ],
       "clubhouseSide": "behind-green",
-      "mountainBackdrop": 0.6,
-      "autumnAccent": 0.25
-    }
+      "mountainBackdrop": 1,
+      "autumnAccent": 0.1
+    },
+    "terrainLayout": "valley"
   }
-] as GolfHoleSpec[];
+];

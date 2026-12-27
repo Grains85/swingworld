@@ -19,7 +19,7 @@ const { planTrees } = await import("../src/modes/fantasy/course/treePlan.ts");
 
 // ---- the hole ----
 const sun = { x: 0.5, y: 0.6, z: 0.4 };
-for (const [file, name, id] of [["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES", "autumn-ridge"], ["CliffCoastMode", "CLIFF_COAST_HOLES", "cliff-coast"], ["OldHeathMode", "OLD_HEATH_HOLES", "old-heath"]]) {
+for (const [file, name, id] of [["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES", "autumn-ridge"], ["CliffCoastMode", "CLIFF_COAST_HOLES", "cliff-coast"], ["OldHeathMode", "OLD_HEATH_HOLES", "old-heath"], ["DinoSafariMode", "DINO_SAFARI_HOLES", "dino-safari"], ["PirateIslandMode", "PIRATE_ISLAND_HOLES", "pirate-island"], ["MagicGolfMode", "MAGIC_GOLF_HOLES", "magic-golf"]]) {
   const holes = (await import(`../src/modes/fantasy/${file}.ts`))[name];
   for (const hole of holes) {
     const field = new CourseField(hole, id);
@@ -70,7 +70,7 @@ for (const [file, name, id] of [["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES", "autum
     for (const t of planTrees(field).obstacles) assert.ok(sent.has(`${Math.fround(t.x).toFixed(2)},${Math.fround(t.z).toFixed(2)},${Math.fround(t.height).toFixed(1)}`), `${at}: a tree at ${t.x}, ${t.z} is not drawn`);
   }
 }
-console.log("Hål för HQ OK: 54 hål");
+console.log("Hål för HQ OK: 108 hål");
 
 // ---- what is there to start ----
 const root = mkdtempSync(path.join(tmpdir(), "hq-"));
