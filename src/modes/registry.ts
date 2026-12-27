@@ -8,6 +8,7 @@ import { GoldenAppleMode } from "./pony/GoldenAppleMode";
 import { KnattecupenMode } from "./pony/KnattecupenMode";
 import { PonyMode } from "./pony/PonyMode";
 import { PonySpaMode } from "./pony/PonySpaMode";
+import { HorseForestWalkMode } from "./pony/HorseForestWalkMode";
 import { RuntHagenMode } from "./pony/RuntHagenMode";
 import { ShowJumpingMode } from "./pony/ShowJumpingMode";
 import { CrystalFrontMode } from "./scifi/CrystalFrontMode";
@@ -86,6 +87,10 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   ponnyspa: (ctx) => ({
     theme: "pony",
     mode: new PonySpaMode(ctx.assets, ctx.audio, ctx),
+  }),
+  "horse-walk": (ctx) => ({
+    theme: "pony",
+    mode: new HorseForestWalkMode(ctx.assets, ctx.audio, ctx),
   }),
   train: (ctx) => ({
     theme: "train",

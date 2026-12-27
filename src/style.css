@@ -4361,6 +4361,9 @@ body:has(.gd-hud.finale) :is(.train-panel, .stats, .shot-stats, .hint) { opacity
 .ja-top { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: min(46vw, 860px); text-align: center; }
 .ja-road { position: relative; height: 14px; margin: 12px 0 18px; border-radius: 99px; background: rgba(10, 15, 20, 0.62); border: 1px solid rgba(255, 224, 160, 0.28); box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4); }
 .ja-road i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; background: linear-gradient(90deg, #6d5320, #e8bd5c); transition: width 1.6s ease-in-out; }
+.fw-road i { background: linear-gradient(90deg, #16a34a, #84cc16, #facc15); }
+.fw-coat-btn { position: fixed; top: 102px; right: 18px; z-index: 36; pointer-events: auto; cursor: pointer; padding: 9px 16px; border-radius: 999px; border: 2px solid rgba(255, 240, 190, 0.72); background: rgba(18, 42, 24, 0.78); color: #fef9c3; font: 700 15px/1.2 system-ui, sans-serif; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); backdrop-filter: blur(8px); transition: transform 0.14s ease, background 0.14s ease; }
+.fw-coat-btn:hover { transform: translateY(-1px); background: rgba(24, 62, 32, 0.9); }
 .ja-road span { position: absolute; top: 50%; width: 13px; height: 13px; transform: translate(-50%, -50%) rotate(45deg); border-radius: 2px; background: #121920; border: 2px solid #b8954c; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.5); transition: background 1.6s; }
 .ja-road span.done { background: #ffdf94; border-color: #fff0c8; }
 .ja-road b { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #eafff4 0 28%, #37e08e 34% 62%, #0f3d2a 66%); border: 2px solid #e8bd5c; box-shadow: 0 0 14px rgba(60, 230, 150, 0.75); transition: left 1.6s ease-in-out; }

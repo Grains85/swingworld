@@ -60,6 +60,7 @@ const BACKDROP_CATEGORY_MAP: Record<string, BackdropCategoryId> = {
   galopplopp: "pony-world",
   guldapplejakt: "pony-world",
   ponnyspa: "pony-world",
+  "horse-walk": "pony-world",
 };
 
 const ART_IDS = new Set([
@@ -74,6 +75,7 @@ const ART_IDS = new Set([
   "galopplopp",
   "guldapplejakt",
   "ponnyspa",
+  "horse-walk",
   "goal-shots",
   "football",
   "bandy",
@@ -123,6 +125,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   galopplopp: { id: "galopplopp", accent: "#f97316" },
   guldapplejakt: { id: "guldapplejakt", accent: "#eab308" },
   ponnyspa: { id: "ponnyspa", accent: "#38bdf8" },
+  "horse-walk": { id: "horse-walk", accent: "#22c55e" },
   sports: { id: "sports", accent: "#22c55e" },
   "goal-shots": { id: "goal-shots", accent: "#22c55e" },
   football: { id: "football", accent: "#22c55e" },

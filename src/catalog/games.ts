@@ -9,7 +9,7 @@ export const GAMES: Record<string, GameDef> = {
     status: "active",
     preview: "/assets/menu/pony.webp",
     mode: "pony",
-    subgames: ["knattecupen", "runt-hagen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa"],
+    subgames: ["knattecupen", "runt-hagen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa", "horse-walk"],
   },
   "runt-hagen": {
     id: "runt-hagen",
@@ -64,6 +64,15 @@ export const GAMES: Record<string, GameDef> = {
     status: "active",
     preview: "/assets/menu/ponnyspa.webp",
     mode: "ponnyspa",
+  },
+  "horse-walk": {
+    id: "horse-walk",
+    name: "Skogspromenad med häst",
+    tagline: "Promenera på en magisk skogsstig med din häst — ät bär, drick ur bäcken och möt skogens djur",
+    group: "pony-world",
+    status: "active",
+    preview: "/assets/menu/horse-walk.webp",
+    mode: "horse-walk",
   },
   "goal-shots": {
     id: "goal-shots",

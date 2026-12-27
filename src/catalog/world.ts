@@ -34,6 +34,7 @@ export const WORLD_CATALOG: Catalog = {
         "galopplopp",
         "guldapplejakt",
         "ponnyspa",
+        "horse-walk",
       ],
     },
     sports: {

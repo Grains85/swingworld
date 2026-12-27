@@ -59,7 +59,7 @@ export const COLLECTION_WORLDS: readonly CollectionWorld[] = [
     enFound: "New horse in the stable",
     svOne: "häst",
     enOne: "horse",
-    games: ["pony", "runt-hagen", "knattecupen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa", "horse-golf"],
+    games: ["pony", "runt-hagen", "knattecupen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa", "horse-walk", "horse-golf"],
     // the same horses, by the same ids, as the ones that walk into Ponnyhagen (modes/pony/herd.ts)
     finds: [
       { id: "karamell", sv: "Karamell", en: "Caramel", look: { kind: "horse", coat: "#5c3823", mane: "#f0d9a0", mark: "blaze" } },

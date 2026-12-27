@@ -26,7 +26,8 @@
     "hq:setup": "node --experimental-strip-types scripts/hq/setup.mjs",
     "hq:package": "node --experimental-strip-types scripts/hq/setup.mjs --package",
     "voice": "node --experimental-strip-types scripts/voice/generate.mjs",
-    "test:holescore": "node --experimental-strip-types server/holeResultFeedbackTest.mjs"
+    "test:holescore": "node --experimental-strip-types server/holeResultFeedbackTest.mjs",
+    "test:horsewalk": "node --experimental-strip-types server/horseForestWalkTest.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"
