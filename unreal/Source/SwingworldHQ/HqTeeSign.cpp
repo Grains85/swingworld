@@ -555,8 +555,11 @@ namespace
 	FString CourseTitleFor(const FHqHole& Hole)
 	{
 		const FString Id = Hole.Course.IsEmpty() ? Hole.Key : Hole.Course;
-		if (Id.Contains(TEXT("cliff-coast"))) return TEXT("KLIPPKUSTEN");
-		if (Id.Contains(TEXT("old-heath")))   return TEXT("KÖRSBÄRSDALEN");
+		if (Id.Contains(TEXT("cliff-coast")))   return TEXT("KLIPPKUSTEN");
+		if (Id.Contains(TEXT("old-heath")))     return TEXT("KÖRSBÄRSDALEN");
+		if (Id.Contains(TEXT("dino-safari")))   return TEXT("DINO SAFARI");
+		if (Id.Contains(TEXT("pirate-island"))) return TEXT("PIRATÖN");
+		if (Id.Contains(TEXT("magic-golf")))    return TEXT("MAGISK GOLF");
 		return TEXT("HÖSTPARKEN");
 	}
 

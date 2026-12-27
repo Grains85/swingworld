@@ -919,19 +919,19 @@ void AHqWorld::BuildHole()
 	bClockSet = false;
 	GrassAt = FVector(1e9, 1e9, 1e9);
 
-	const bool bCoastal = (Hole.Course == TEXT("cliff-coast"));
+	const bool bDino = (Hole.Course == TEXT("dino-safari"));
+	const bool bPirate = (Hole.Course == TEXT("pirate-island"));
+	const bool bMagic = (Hole.Course == TEXT("magic-golf"));
+	const bool bCoastal = (Hole.Course == TEXT("cliff-coast")) || bPirate;
 	const bool bHeath = (Hole.Course == TEXT("old-heath"));
 	FVector SunDirUnreal = Hq::Direction(Hole.Sun).GetSafeNormal();
 	{
-		// Dramatic golden-hour raking cross-light tailored per biome:
-		// Clifftop Coast: low 14 deg warm coastal sun creating golden ocean glints & long dramatic shadows across fairways/cliffs!
-		// Old Heath: 16.5 deg late-afternoon Scottish links cross-light
-		// Autumn Ridge: 19.5 deg golden-hour parkland cross-light
+		// Dramatic raking cross-light tailored per biome for vivid projector contrast:
 		const float CrossSide = bCoastal
 			? ((Hole.Number % 2 == 0) ? -0.92f : 0.92f)
 			: ((Hole.Number % 2 == 0) ? -1.18f : 1.18f);
 		const float Az = Hole.TeeHeading + CrossSide;
-		const float ElevDeg = bCoastal ? 14.0f : (bHeath ? 18.5f : 19.5f);
+		const float ElevDeg = bPirate ? 22.0f : (bCoastal ? 14.0f : (bDino ? 17.5f : (bMagic ? 16.0f : (bHeath ? 18.5f : 19.5f))));
 		const float ElevRad = FMath::DegreesToRadians(ElevDeg);
 		const float CosE = FMath::Cos(ElevRad);
 		const FVector3f GoldenGameSun(FMath::Sin(Az) * CosE, FMath::Sin(ElevRad), -FMath::Cos(Az) * CosE);
@@ -947,7 +947,37 @@ void AHqWorld::BuildHole()
 	}
 	if (HeightFog)
 	{
-		if (bCoastal)
+		if (bPirate)
+		{
+			// Pirate Island: crystal-clear vivid Caribbean azure sky & sparkling distant volcanic peaks
+			HeightFog->FogDensity = 0.00024f;
+			HeightFog->FogHeightFalloff = 0.11f;
+			HeightFog->StartDistance = 30000.f;
+			HeightFog->FogMaxOpacity = 0.24f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.22f, 0.56f, 0.78f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.08f, 0.86f, 0.48f, 1.f);
+		}
+		else if (bDino)
+		{
+			// Dino Safari: warm sunlit Jurassic canyon mist with lush emerald-gold atmospheric depth
+			HeightFog->FogDensity = 0.00032f;
+			HeightFog->FogHeightFalloff = 0.12f;
+			HeightFog->StartDistance = 26000.f;
+			HeightFog->FogMaxOpacity = 0.28f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.26f, 0.48f, 0.42f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.12f, 0.78f, 0.36f, 1.f);
+		}
+		else if (bMagic)
+		{
+			// Magic Golf: bright enchanted alpine golden-sapphire atmosphere (high projector punch!)
+			HeightFog->FogDensity = 0.00028f;
+			HeightFog->FogHeightFalloff = 0.11f;
+			HeightFog->StartDistance = 28000.f;
+			HeightFog->FogMaxOpacity = 0.26f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.30f, 0.42f, 0.74f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.10f, 0.76f, 0.48f, 1.f);
+		}
+		else if (bCoastal)
 		{
 			HeightFog->FogDensity = 0.00034f;
 			HeightFog->FogHeightFalloff = 0.12f;
@@ -1082,6 +1112,9 @@ void AHqWorld::BuildHole()
 	{
 		if (Hole.Key.Contains(TEXT("cliff-coast"))) CourseName = TEXT("Klippkusten");
 		else if (Hole.Key.Contains(TEXT("old-heath"))) CourseName = TEXT("Körsbärsdalen");
+		else if (Hole.Key.Contains(TEXT("dino-safari"))) CourseName = TEXT("Dino Safari");
+		else if (Hole.Key.Contains(TEXT("pirate-island"))) CourseName = bEnglish ? TEXT("Pirate Island") : TEXT("Piratön");
+		else if (Hole.Key.Contains(TEXT("magic-golf"))) CourseName = bEnglish ? TEXT("Magic Golf") : TEXT("Magisk Golf");
 		else CourseName = bEnglish ? TEXT("Autumn Ridge") : TEXT("Höstparken");
 	}
 	if (SeasonName.IsEmpty()) SeasonName = Hole.bAutumn ? TEXT("autumn") : TEXT("summer");
@@ -1911,6 +1944,36 @@ void AHqWorld::BuildPlants()
 			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
 			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("lavender");
 		}
+		else if (Hole.Course == TEXT("dino-safari"))
+		{
+			// Prehistoric Jurassic jungle: Giant Bamboo, ancient Japanese Cypress, Ginkgo, Aleppo Pine & Giant Ferns
+			if (Name == TEXT("oak")) BiomeSpecies = TEXT("bamboo");
+			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("cypress");
+			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("ginkgo");
+			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("aleppo");
+			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
+			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("fern");
+		}
+		else if (Hole.Course == TEXT("pirate-island"))
+		{
+			// Tropical island coves: Tall Giant Bamboo, sunlit coastal Aleppo Pine, Cedar, Cypress & coastal ferns/beach rose
+			if (Name == TEXT("oak")) BiomeSpecies = TEXT("bamboo");
+			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("aleppo");
+			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("cedar");
+			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("cypress");
+			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
+			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("beach_rose");
+		}
+		else if (Hole.Course == TEXT("magic-golf"))
+		{
+			// Enchanted alpine highland: Towering Cypress, Norway Spruce, Yoshino Cherry blossoms, Silver Birch & Lavender beds
+			if (Name == TEXT("oak")) BiomeSpecies = TEXT("cypress");
+			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("yoshino_cherry");
+			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("birch");
+			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("spruce");
+			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
+			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("lavender");
+		}
 		const TArray<USkeletalMesh*> LocalMegaplants = FindLocalMegaplantAssemblies(BiomeSpecies);
 		if (LocalMegaplants.Num() > 0)
 		{
@@ -2115,8 +2178,8 @@ void AHqWorld::BuildPlants()
 	// Tier-2 Mid-Story Saplings (Maple Sapling, Common Hazel, European Beech Sapling) & Tier-3 Forest-Floor Undergrowth (Bracken Fern, Bilberry)
 	// Anchors tall canopy tree bases into lush, multi-layered Nordic parkland forest edges (strictly outside fairway/green/tee/bunker/water/sightlines)!
 	{
-		const bool bCoastBiome = (Hole.Course == TEXT("cliff-coast"));
-		const bool bHeathBiome = (Hole.Course == TEXT("old-heath"));
+		const bool bCoastBiome = (Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("pirate-island"));
+		const bool bHeathBiome = (Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("magic-golf"));
 		const FString SapKey = bCoastBiome ? TEXT("coastal_sapling") : (bHeathBiome ? TEXT("heath_sapling") : TEXT("sapling"));
 		const FString UndKey = bCoastBiome ? TEXT("coastal_understory") : TEXT("understory");
 		const TArray<USkeletalMesh*> Saplings = FindLocalMegaplantAssemblies(SapKey);
@@ -3789,6 +3852,353 @@ void AHqWorld::BuildCourseProps()
 		}
 	}
 
+
+	// =========================================================================
+	// 10D. TOWERING CLIFFS, ANIMATED WATERFALLS & COURSE LANDMARKS
+	//      (Dino Safari, Pirate Island & Magic Golf)
+	// =========================================================================
+	if (Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf"))
+	{
+		const bool bDinoC = (Hole.Course == TEXT("dino-safari"));
+		const bool bPirateC = (Hole.Course == TEXT("pirate-island"));
+		const bool bMagicC = (Hole.Course == TEXT("magic-golf"));
+
+		const FVector2D TeeW(Hole.Tee.X, Hole.Tee.Z);
+		const FVector2D PinW(Hole.Pin.X, Hole.Pin.Z);
+		const float HoleDistW = FVector2D::Distance(TeeW, PinW);
+		const FVector2D FwdW = (PinW - TeeW).GetSafeNormal();
+		const FVector2D RightW(-FwdW.Y, FwdW.X);
+		const float CourseYawDeg = -FMath::RadiansToDegrees(Hole.TeeHeading);
+
+		// Load course-curated local Quixel Megascans 3D Cliffs (gitignored; automatic CC0 M_Rock fallback)
+		TArray<const TCHAR*> CliffPaths;
+		if (bDinoC)
+		{
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Volcanic_Dolerite_Cliff/volcanic_dolerite_cliff_qegwv_high/StaticMeshes/volcanic_dolerite_cliff_qegwv_high.volcanic_dolerite_cliff_qegwv_high"));
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"));
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"));
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"));
+		}
+		else if (bPirateC)
+		{
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"));
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"));
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Nordic_Beach_Rock_Formation/nordic_beach_rock_formation_vflrejtfa_high/StaticMeshes/nordic_beach_rock_formation_vflrejtfa_high.nordic_beach_rock_formation_vflrejtfa_high"));
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Volcanic_Dolerite_Cliff/volcanic_dolerite_cliff_qegwv_high/StaticMeshes/volcanic_dolerite_cliff_qegwv_high.volcanic_dolerite_cliff_qegwv_high"));
+		}
+		else
+		{
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"));
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"));
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"));
+			CliffPaths.Add(TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"));
+		}
+		TArray<UStaticMesh*> EpicCliffs;
+		TArray<UHierarchicalInstancedStaticMeshComponent*> EpicCliffHisms;
+		TArray<FBox> EpicCliffBoxes;
+		TArray<TArray<FTransform>> EpicCliffXforms;
+		for (const TCHAR* CP : CliffPaths)
+		{
+			if (UStaticMesh* CM = LoadObject<UStaticMesh>(nullptr, CP, nullptr, LOAD_NoWarn | LOAD_Quiet))
+			{
+				EpicCliffs.Add(CM);
+				UHierarchicalInstancedStaticMeshComponent* H = AddPlants(CM, 0.f, 0.f);
+				H->SetCastShadow(true);
+				EpicCliffHisms.Add(H);
+				EpicCliffBoxes.Add(CM->GetBoundingBox());
+				EpicCliffXforms.AddDefaulted();
+			}
+		}
+
+		auto AddCliffBlock = [&](int32 Idx, float CX, float BaseY, float CZ, float TargetH, float TargetW, float YawDeg)
+		{
+			if (EpicCliffs.Num() > 0)
+			{
+				const int32 Ci = FMath::Abs(Idx) % EpicCliffs.Num();
+				const FBox& B = EpicCliffBoxes[Ci];
+				const double Bz = FMath::Max(10.0, B.Max.Z - B.Min.Z);
+				const double Bxy = FMath::Max(10.0, FMath::Max(B.Max.X - B.Min.X, B.Max.Y - B.Min.Y));
+				const double Sz = (TargetH * 100.0) / Bz;
+				const double Sxy = (TargetW * 100.0) / Bxy;
+				FVector At = Hq::ToUnreal(CX, BaseY - TargetH * 0.14f, CZ);
+				At.Z += -B.Min.Z * Sz;
+				EpicCliffXforms[Ci].Add(FTransform(FRotator(0.f, YawDeg, 0.f), At, FVector(Sxy, Sxy, Sz)));
+			}
+			else
+			{
+				// CC0 M_Rock sculptural crag fallback
+				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(CX, BaseY + TargetH * 0.36f, CZ), FVector(TargetW * 0.72f, TargetW * 0.58f, TargetH * 0.92f), FRotator(0.f, YawDeg, 0.f)));
+			}
+		};
+
+		// Shared dynamic waterfall material tuned per biome
+		UMaterialInstanceDynamic* WfMat = nullptr;
+		if (UMaterialInterface* WfBase = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Waterfall.M_Waterfall")))
+		{
+			WfMat = UMaterialInstanceDynamic::Create(WfBase, this);
+			if (bDinoC)
+			{
+				WfMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.06f, 0.74f, 0.66f, 1.f));
+				WfMat->SetScalarParameterValue(TEXT("Glow"), 0.22f);
+			}
+			else if (bPirateC)
+			{
+				WfMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.08f, 0.80f, 0.95f, 1.f));
+				WfMat->SetScalarParameterValue(TEXT("Glow"), 0.26f);
+			}
+			else
+			{
+				WfMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.18f, 0.84f, 1.00f, 1.f));
+				WfMat->SetScalarParameterValue(TEXT("Glow"), 0.58f);
+			}
+		}
+
+		UMaterialInterface* FoamMatW = Asset<UMaterialInterface>(TEXT("/Game/SW/M_OceanFoam.M_OceanFoam"));
+
+		// Reusable helper: spawns a massive cliff backdrop + curved animated waterfall ribbon + frothy splash pool!
+		auto SpawnWaterfall = [&](int32 WfSeed, const FVector2D& BaseXZ, float BaseY, float FallH, float FallW, const FVector2D& OutDir)
+		{
+			const FVector2D Dir = OutDir.GetSafeNormal();
+			const FVector2D Perp(-Dir.Y, Dir.X);
+			const float CliffYaw = -FMath::RadiansToDegrees(FMath::Atan2(Dir.X, -Dir.Y));
+
+			// 1) Towering 3D cliff wall directly behind & flanking the waterfall crest so water visibly pours off rock!
+			const FVector2D BackCenter = BaseXZ - Dir * (FallW * 0.62f);
+			AddCliffBlock(WfSeed, BackCenter.X, BaseY - 2.0f, BackCenter.Y, FallH * 1.24f, FallW * 2.65f, CliffYaw);
+			const FVector2D FlankL = BackCenter - Perp * (FallW * 1.05f) + Dir * (FallW * 0.18f);
+			const FVector2D FlankR = BackCenter + Perp * (FallW * 1.05f) + Dir * (FallW * 0.18f);
+			AddCliffBlock(WfSeed + 1, FlankL.X, BaseY - 1.5f, FlankL.Y, FallH * 1.06f, FallW * 1.85f, CliffYaw + 24.f);
+			AddCliffBlock(WfSeed + 2, FlankR.X, BaseY - 1.5f, FlankR.Y, FallH * 0.98f, FallW * 1.75f, CliffYaw - 28.f);
+
+			// 2) Curved parabolic waterfall ribbon (12x24 grid) pouring out from cliff lip down into splash pool
+			UProceduralMeshComponent* WfMesh = NewObject<UProceduralMeshComponent>(this);
+			WfMesh->SetupAttachment(RootComponent);
+			WfMesh->SetMobility(EComponentMobility::Static);
+			WfMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			WfMesh->SetCastShadow(false);
+			WfMesh->bUseAsyncCooking = true;
+			WfMesh->RegisterComponent();
+			HoleParts.Add(WfMesh);
+
+			constexpr int32 WfU = 12;
+			constexpr int32 WfV = 24;
+			TArray<FVector> WV, WN;
+			TArray<FVector2D> WUv;
+			TArray<int32> WT;
+			const float ArcOut = FMath::Clamp(FallW * 0.42f, 2.2f, 7.5f);
+			for (int32 Iv = 0; Iv <= WfV; Iv++)
+			{
+				const float V = (float)Iv / (float)WfV; // 0 = top crest, 1 = bottom splash
+				const float Y = BaseY + FallH * (1.f - V) - 0.6f;
+				const float Out = ArcOut * FMath::Sqrt(FMath::Max(0.02f, V)) + 0.35f * FMath::Sin(V * PI * 3.f);
+				const float Spread = FallW * (0.44f + 0.16f * V);
+				for (int32 Iu = 0; Iu <= WfU; Iu++)
+				{
+					const float U = (float)Iu / (float)WfU;
+					const float Across = (U - 0.5f) * 2.f * Spread;
+					const float Billow = 0.55f * FMath::Sin(U * PI) * (0.5f + 0.5f * V);
+					const FVector2D P2 = BaseXZ + Dir * (Out + Billow) + Perp * Across;
+					WV.Add(Hq::ToUnreal(P2.X, Y, P2.Y));
+					WN.Add(Hq::Direction(FVector3f(Dir.X, 0.22f, Dir.Y)).GetSafeNormal());
+					WUv.Add(FVector2D(U, V));
+				}
+			}
+			for (int32 Iv = 0; Iv < WfV; Iv++)
+			for (int32 Iu = 0; Iu < WfU; Iu++)
+			{
+				const int32 A = Iv * (WfU + 1) + Iu;
+				const int32 B = A + 1;
+				const int32 C2 = A + (WfU + 1);
+				const int32 D2 = C2 + 1;
+				WT.Append({ A, C2, B, B, C2, D2 });
+			}
+			const TArray<FVector2D> E2; const TArray<FLinearColor> EC; const TArray<FProcMeshTangent> ET;
+			WfMesh->CreateMeshSection_LinearColor(0, WV, WT, WN, WUv, E2, E2, E2, EC, ET, false);
+			if (WfMat) WfMesh->SetMaterial(0, WfMat);
+			else if (FoamMatW) WfMesh->SetMaterial(0, FoamMatW);
+
+			// 3) Turbulent splash foam disc at the waterfall base (+ plunge pool disc if elevated above waterLevel)
+			const FVector2D SplashXZ = BaseXZ + Dir * (ArcOut * 0.96f);
+			if (FoamMatW)
+			{
+				UProceduralMeshComponent* Splash = NewObject<UProceduralMeshComponent>(this);
+				Splash->SetupAttachment(RootComponent);
+				Splash->SetMobility(EComponentMobility::Static);
+				Splash->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Splash->SetCastShadow(false);
+				Splash->bUseAsyncCooking = true;
+				Splash->RegisterComponent();
+				HoleParts.Add(Splash);
+
+				constexpr int32 Segs = 20;
+				const float PoolR = FallW * 0.92f;
+				TArray<FVector> SV, SN;
+				TArray<FVector2D> SUv;
+				TArray<int32> ST;
+				SV.Add(Hq::ToUnreal(SplashXZ.X, BaseY + 0.35f, SplashXZ.Y));
+				SN.Add(FVector::UpVector);
+				SUv.Add(FVector2D(0.5f, 0.5f));
+				for (int32 S = 0; S <= Segs; S++)
+				{
+					const float Ang = ((float)S / (float)Segs) * 2.f * PI;
+					const float Rx = FMath::Cos(Ang) * PoolR * 1.15f;
+					const float Ry = FMath::Sin(Ang) * PoolR * 0.85f;
+					const FVector2D P2 = SplashXZ + Perp * Rx + Dir * Ry;
+					SV.Add(Hq::ToUnreal(P2.X, BaseY + 0.18f, P2.Y));
+					SN.Add(FVector::UpVector);
+					SUv.Add(FVector2D(0.5f + 0.5f * FMath::Cos(Ang), 0.5f + 0.5f * FMath::Sin(Ang)));
+				}
+				for (int32 S = 0; S < Segs; S++) ST.Append({ 0, S + 1, S + 2 });
+				Splash->CreateMeshSection_LinearColor(0, SV, ST, SN, SUv, E2, E2, E2, EC, ET, false);
+				Splash->SetMaterial(0, FoamMatW);
+			}
+		};
+
+		// Place 3 dramatic waterfalls per hole in clear sightlines from the tee (zero fairway/green obstruction!)
+		const float HeroSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+		// Waterfall 1: Mid-hole Hero Cliffside Waterfall on the canyon/coastal/alpine flank facing the tee!
+		{
+			const float Along = FMath::Clamp(HoleDistW * 0.50f, 110.f, 225.f);
+			const float Lat = HeroSide * FMath::Clamp(66.f + (Hole.Number % 3) * 14.f, 64.f, 98.f);
+			const FVector2D WPos = TeeW + FwdW * Along + RightW * Lat;
+			const float BaseY = bPirateC ? Hole.WaterLevel : FMath::Max(Hole.WaterLevel + 0.4f, Hole.HeightAt(WPos.X, WPos.Y) - 1.5f);
+			const FVector2D FaceDir = (-RightW * HeroSide * 0.82f - FwdW * 0.57f).GetSafeNormal();
+			const float FallH = bMagicC ? 34.f : (bDinoC ? 30.f : 26.f);
+			const float FallW = bMagicC ? 9.5f : (bDinoC ? 8.5f : 7.5f);
+			SpawnWaterfall(Hole.Number * 17 + 1, WPos, BaseY, FallH, FallW, FaceDir);
+		}
+		// Waterfall 2: Monumental Rear Vista Waterfall plunging down the towering mountain/cliff behind the green!
+		{
+			const float Along = HoleDistW + FMath::Clamp(135.f + (Hole.Number % 3) * 24.f, 130.f, 195.f);
+			const float Lat = -HeroSide * (36.f + (Hole.Number % 4) * 14.f);
+			const FVector2D WPos = TeeW + FwdW * Along + RightW * Lat;
+			const float BaseY = bPirateC ? Hole.WaterLevel : FMath::Max(Hole.WaterLevel + 0.5f, Hole.Pin.Y - 4.f);
+			const FVector2D FaceDir = (-FwdW * 0.92f + RightW * HeroSide * 0.38f).GetSafeNormal();
+			const float FallH = bMagicC ? 64.f : (bDinoC ? 56.f : 48.f);
+			const float FallW = bMagicC ? 15.f : (bDinoC ? 13.5f : 12.f);
+			SpawnWaterfall(Hole.Number * 17 + 5, WPos, BaseY, FallH, FallW, FaceDir);
+		}
+		// Waterfall 3: Opposite-flank cascade for panoramic multi-waterfall drama!
+		{
+			const float Along = FMath::Clamp(HoleDistW * 0.78f, 165.f, 310.f);
+			const float Lat = -HeroSide * (78.f + (Hole.Number % 3) * 16.f);
+			const FVector2D WPos = TeeW + FwdW * Along + RightW * Lat;
+			const float BaseY = bPirateC ? Hole.WaterLevel : FMath::Max(Hole.WaterLevel + 0.4f, Hole.HeightAt(WPos.X, WPos.Y) - 1.5f);
+			const FVector2D FaceDir = (RightW * HeroSide * 0.78f - FwdW * 0.62f).GetSafeNormal();
+			const float FallH = bMagicC ? 28.f : (bDinoC ? 25.f : 22.f);
+			const float FallW = bMagicC ? 7.5f : (bDinoC ? 7.0f : 6.2f);
+			SpawnWaterfall(Hole.Number * 17 + 9, WPos, BaseY, FallH, FallW, FaceDir);
+		}
+
+		// Dramatic Flanking 3D Cliffs & Drop-off Overlooks framing the valley/cove!
+		FRandomStream CliffDice(Hole.Number * 5237 + (bDinoC ? 11 : (bPirateC ? 29 : 47)));
+		for (int32 Ci = 0; Ci < 14; Ci++)
+		{
+			const float T = 0.14f + (float)Ci * 0.068f;
+			const float SideS = (Ci % 2 == 0) ? HeroSide : -HeroSide;
+			const float Along = HoleDistW * T + CliffDice.FRandRange(-14.f, 14.f);
+			const float Lat = SideS * CliffDice.FRandRange(64.f, 132.f);
+			const FVector2D P = TeeW + FwdW * Along + RightW * Lat;
+			const float BaseY = bPirateC ? FMath::Min(Hole.HeightAt(P.X, P.Y), Hole.WaterLevel + 1.5f) : (Hole.HeightAt(P.X, P.Y) - 2.5f);
+			const float CH = CliffDice.FRandRange(bMagicC ? 22.f : 18.f, bMagicC ? 46.f : 38.f);
+			const float CW = CliffDice.FRandRange(20.f, 38.f);
+			AddCliffBlock(Ci + Hole.Number, P.X, BaseY, P.Y, CH, CW, CourseYawDeg + CliffDice.FRandRange(-55.f, 55.f));
+		}
+
+		// Pirate Island: Dramatic ocean sea-stacks with breaking M_OceanFoam surf rings off the flanks!
+		if (bPirateC)
+		{
+			for (int32 Si = 0; Si < 5; Si++)
+			{
+				const float SideS = (Si % 2 == 0) ? -HeroSide : HeroSide;
+				const float Along = HoleDistW * (0.28f + Si * 0.22f);
+				const float Lat = SideS * (135.f + (Si % 3) * 42.f);
+				const FVector2D SP = TeeW + FwdW * Along + RightW * Lat;
+				const float StackH = 26.f + (Si % 3) * 14.f;
+				const float StackW = 24.f + (Si % 2) * 12.f;
+				AddCliffBlock(Si + 3, SP.X, Hole.WaterLevel - 3.f, SP.Y, StackH, StackW, CourseYawDeg + Si * 67.f);
+				if (FoamMatW)
+				{
+					UProceduralMeshComponent* Surf = NewObject<UProceduralMeshComponent>(this);
+					Surf->SetupAttachment(RootComponent);
+					Surf->SetMobility(EComponentMobility::Static);
+					Surf->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Surf->SetCastShadow(false);
+					Surf->bUseAsyncCooking = true;
+					Surf->RegisterComponent();
+					HoleParts.Add(Surf);
+					constexpr int32 Segs = 18;
+					const float RIn = StackW * 0.38f;
+					const float ROut = StackW * 0.72f;
+					TArray<FVector> FV, FN; TArray<FVector2D> FUv; TArray<int32> FT;
+					for (int32 K = 0; K <= Segs; K++)
+					{
+						const float Ang = ((float)K / (float)Segs) * 2.f * PI;
+						const float Ca = FMath::Cos(Ang), Sa = FMath::Sin(Ang);
+						FV.Add(Hq::ToUnreal(SP.X + Ca * RIn, Hole.WaterLevel + 0.16f, SP.Y + Sa * RIn));
+						FN.Add(FVector::UpVector); FUv.Add(FVector2D((float)K / Segs * 3.f, 0.f));
+						FV.Add(Hq::ToUnreal(SP.X + Ca * ROut, Hole.WaterLevel + 0.12f, SP.Y + Sa * ROut));
+						FN.Add(FVector::UpVector); FUv.Add(FVector2D((float)K / Segs * 3.f, 1.f));
+					}
+					for (int32 K = 0; K < Segs; K++)
+					{
+						const int32 I0 = K * 2;
+						FT.Append({ I0, I0 + 1, I0 + 2, I0 + 2, I0 + 1, I0 + 3 });
+					}
+					const TArray<FVector2D> E2; const TArray<FLinearColor> EC; const TArray<FProcMeshTangent> ET;
+					Surf->CreateMeshSection_LinearColor(0, FV, FT, FN, FUv, E2, E2, E2, EC, ET, false);
+					Surf->SetMaterial(0, FoamMatW);
+				}
+			}
+		}
+
+		// Magic Golf: Glowing enchanted crystal clusters beside tee overlooks & flanking crags!
+		if (bMagicC)
+		{
+			if (UMaterialInterface* CrysBase = Asset<UMaterialInterface>(TEXT("/Game/SW/M_MagicCrystal.M_MagicCrystal")))
+			{
+				UMaterialInstanceDynamic* CyanCrys = UMaterialInstanceDynamic::Create(CrysBase, this);
+				CyanCrys->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.12f, 0.84f, 1.00f, 1.f));
+				UMaterialInstanceDynamic* VioletCrys = UMaterialInstanceDynamic::Create(CrysBase, this);
+				VioletCrys->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.70f, 0.24f, 1.00f, 1.f));
+
+				auto PlaceCrystalCluster = [&](const FVector2D& CP, float Scale, bool bViolet)
+				{
+					const float CY = Hole.HeightAt(CP.X, CP.Y);
+					if (CY < Hole.WaterLevel + 0.2f) return;
+					UMaterialInstanceDynamic* CM = bViolet ? VioletCrys : CyanCrys;
+					for (int32 Sp = 0; Sp < 3; Sp++)
+					{
+						const float Ang = Sp * 2.1f + Hole.Number;
+						const float Rad = (Sp == 0) ? 0.f : 0.72f * Scale;
+						const float H = (Sp == 0 ? 3.2f : (Sp == 1 ? 2.2f : 1.6f)) * Scale;
+						const float W = (Sp == 0 ? 0.58f : 0.42f) * Scale;
+						UStaticMeshComponent* Spire = AddShape(TEXT("Cone"), TEXT("M_MagicCrystal"),
+							Hq::ToUnreal(CP.X + FMath::Cos(Ang) * Rad, CY + H * 0.42f, CP.Y + FMath::Sin(Ang) * Rad),
+							FVector(W, W, H),
+							FRotator(Sp == 0 ? 4.f : 16.f, FMath::RadiansToDegrees(Ang), Sp == 2 ? -14.f : 10.f));
+						if (Spire) { Spire->SetMaterial(0, CM); HoleParts.Add(Spire); }
+					}
+				};
+				// Flanking tee sentinel crystal clusters (safely outside tee box) & mid-hole overlooks
+				PlaceCrystalCluster(TeeW + FwdW * 15.f + RightW * 16.f, 1.05f, false);
+				PlaceCrystalCluster(TeeW + FwdW * 20.f - RightW * 17.f, 0.95f, true);
+				PlaceCrystalCluster(TeeW + FwdW * (HoleDistW * 0.42f) + RightW * (HeroSide * 52.f), 1.85f, false);
+				PlaceCrystalCluster(TeeW + FwdW * (HoleDistW * 0.68f) - RightW * (HeroSide * 54.f), 1.95f, true);
+			}
+		}
+
+		// Commit all instanced Quixel 3D cliff transforms
+		for (int32 Ci = 0; Ci < EpicCliffHisms.Num(); Ci++)
+		{
+			if (EpicCliffXforms[Ci].Num() > 0)
+			{
+				EpicCliffHisms[Ci]->AddInstances(EpicCliffXforms[Ci], false, true, false);
+				EpicCliffHisms[Ci]->MarkRenderStateDirty();
+			}
+		}
+	}
+
 	// 11. NORDIC TIMBER-AND-GLASS CLUBHOUSE LODGE (overlooking turn/finish holes)
 	// =========================================================================
 	if (Hole.Arch.HasFeature(TEXT("clubhouse-lodge")))
@@ -4211,28 +4621,48 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 16. FORESTED AUTUMN MOUNTAIN BACKDROP (GSPro Image 3 blazing autumn peak!)
 	// =========================================================================
-	if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath"))
+	if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf"))
 	{
 		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
 		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
 		const FVector2D FwdMtn = (Pin2D - Tee2D).GetSafeNormal();
 		const FVector2D RightMtn(-FwdMtn.Y, FwdMtn.X);
 		const bool bSakuraRange = (Hole.Course == TEXT("old-heath"));
+		const bool bDinoMtn = (Hole.Course == TEXT("dino-safari"));
+		const bool bPirateMtn = (Hole.Course == TEXT("pirate-island"));
+		const bool bMagicMtn = (Hole.Course == TEXT("magic-golf"));
+		const bool bEpicRange = bDinoMtn || bPirateMtn || bMagicMtn;
 		const float HoleDist = FVector2D::Distance(Tee2D, Pin2D);
-		const float PeakDist = bSakuraRange ? (HoleDist + 235.f) : (HoleDist + 150.f);
+		const float PeakDist = bEpicRange ? (HoleDist + (bPirateMtn ? 360.f : 310.f)) : (bSakuraRange ? (HoleDist + 235.f) : (HoleDist + 150.f));
 		const float PeakShift = (Hole.Number % 2 == 0) ? -28.f : 28.f;
 		const FVector2D PeakCenter = Tee2D + FwdMtn * PeakDist + RightMtn * PeakShift;
-		const float PeakBaseY = FMath::Max(Hole.Pin.Y - 6.f, Hole.WaterLevel + 0.5f);
-		const float PeakH = bSakuraRange ? (64.f + (Hole.Number % 3) * 10.f) : (58.f + (Hole.Number % 3) * 11.f);
-		const float HalfSpanU = bSakuraRange ? 520.f : 195.f;
-		const float HalfSpanV = bSakuraRange ? 165.f : 95.f;
+		const float PeakBaseY = bPirateMtn ? (Hole.WaterLevel - 3.f) : FMath::Max(Hole.Pin.Y - 8.f, Hole.WaterLevel + 0.5f);
+		const float PeakH = bMagicMtn ? (195.f + (Hole.Number % 3) * 26.f)
+			: (bDinoMtn ? (175.f + (Hole.Number % 3) * 22.f)
+			: (bPirateMtn ? (148.f + (Hole.Number % 3) * 18.f)
+			: (bSakuraRange ? (64.f + (Hole.Number % 3) * 10.f) : (58.f + (Hole.Number % 3) * 11.f))));
+		const float HalfSpanU = bEpicRange ? 820.f : (bSakuraRange ? 520.f : 195.f);
+		const float HalfSpanV = bEpicRange ? 255.f : (bSakuraRange ? 165.f : 95.f);
 
 		auto MtnHeight = [&](float Lu, float Lv) -> float
 		{
 			const float Nu = Lu / HalfSpanU;
 			const float Nv = Lv / HalfSpanV;
 			const float R2 = Nu * Nu + Nv * Nv;
-			if (R2 >= 1.0f) return PeakBaseY - 8.f;
+			if (R2 >= 1.0f) return PeakBaseY - 10.f;
+			if (bEpicRange)
+			{
+				// Monumental multi-peak alpine/volcanic range with sharp jagged summits & deep saddle valleys!
+				const float Env = FMath::Pow(1.f - R2, 1.08f);
+				const float P1 = FMath::Exp(-FMath::Square((Nu + 0.34f) * 3.2f) - FMath::Square((Nv - 0.05f) * 2.4f));
+				const float P2 = FMath::Exp(-FMath::Square((Nu - 0.06f) * 3.6f) - FMath::Square((Nv + 0.08f) * 2.6f)) * 1.12f;
+				const float P3 = FMath::Exp(-FMath::Square((Nu - 0.42f) * 3.4f) - FMath::Square((Nv - 0.04f) * 2.5f)) * 0.96f;
+				const float Crag = 0.62f + 0.22f * FMath::Abs(FMath::Sin(Nu * 9.5f + Hole.Number * 1.3f))
+					+ 0.14f * FMath::Cos(Nu * 17.0f - Nv * 6.5f + Hole.Number)
+					+ 0.08f * FMath::Sin(Nv * 11.0f);
+				const float Summit = FMath::Max(0.28f, (0.38f + P1 * 0.72f + P2 * 0.85f + P3 * 0.68f) * Crag);
+				return PeakBaseY - 6.f + PeakH * Env * Summit;
+			}
 			const float Dome = FMath::Pow(1.f - R2, bSakuraRange ? 1.25f : 1.35f);
 			const float Ridge = bSakuraRange
 				? (0.95f + 0.28f * FMath::Sin(Nu * 5.4f + Hole.Number * 1.1f) + 0.16f * FMath::Cos(Nu * 9.2f - Hole.Number * 0.7f) + 0.10f * FMath::Cos(Nv * 4.8f))
@@ -4271,7 +4701,7 @@ void AHqWorld::BuildCourseProps()
 			if (Nrm.Z < 0.f) Nrm = -Nrm;
 			MV.Add(P0);
 			MN.Add(Nrm);
-			MUv.Add(bSakuraRange ? FVector2D(W.X, W.Y) : FVector2D((float)Iu / NuSeg, (float)Iv / NvSeg));
+			MUv.Add((bSakuraRange || bEpicRange) ? FVector2D(W.X, W.Y) : FVector2D((float)Iu / NuSeg, (float)Iv / NvSeg));
 			MMap.Add(FVector2D(-1.f, -1.f));
 		}
 		for (int32 Iv = 0; Iv < NvSeg; Iv++)
@@ -4285,17 +4715,66 @@ void AHqWorld::BuildCourseProps()
 			MT.Append({ A, B, C2, B, D2, C2 });
 		}
 		const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
-		MtnRidge->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, bSakuraRange ? MMap : EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
-		if (bSakuraRange && GroundTurf) MtnRidge->SetMaterial(0, GroundTurf);
+		MtnRidge->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, (bSakuraRange || bEpicRange) ? MMap : EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+		if ((bSakuraRange || bEpicRange) && GroundTurf) MtnRidge->SetMaterial(0, GroundTurf);
 		else if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"))) MtnRidge->SetMaterial(0, RM);
+
+		// On epic mountain courses, add a jagged rocky crag cap soaring above the treeline (M_Rock) so the towering peaks read as monumental alpine/volcanic summits!
+		if (bEpicRange)
+		{
+			UProceduralMeshComponent* PeakCap = NewObject<UProceduralMeshComponent>(this);
+			PeakCap->SetupAttachment(RootComponent);
+			PeakCap->SetMobility(EComponentMobility::Static);
+			PeakCap->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			PeakCap->SetCastShadow(false);
+			PeakCap->bUseAsyncCooking = true;
+			PeakCap->RegisterComponent();
+			HoleParts.Add(PeakCap);
+
+			const float TreelineY = PeakBaseY + PeakH * 0.48f;
+			TArray<FVector> CV, CN;
+			TArray<FVector2D> CUv;
+			TArray<int32> CT;
+			for (int32 Iv = 0; Iv <= NvSeg; Iv++)
+			for (int32 Iu = 0; Iu <= NuSeg; Iu++)
+			{
+				const float Lu = FMath::Lerp(-HalfSpanU, HalfSpanU, (float)Iu / NuSeg);
+				const float Lv = FMath::Lerp(-HalfSpanV, HalfSpanV, (float)Iv / NvSeg);
+				const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
+				const float RawY = MtnHeight(Lu, Lv);
+				// Push summit rock slightly proud above treeline & tuck below turf beneath treeline
+				const float CapY = (RawY > TreelineY) ? (RawY + 1.8f + (RawY - TreelineY) * 0.08f) : (RawY - 4.5f);
+				CV.Add(Hq::ToUnreal(W.X, CapY, W.Y));
+				CN.Add(MN[Iv * (NuSeg + 1) + Iu]);
+				CUv.Add(FVector2D(W.X * 0.04f, W.Y * 0.04f));
+			}
+			for (int32 Iv = 0; Iv < NvSeg; Iv++)
+			for (int32 Iu = 0; Iu < NuSeg; Iu++)
+			{
+				const int32 A = Iv * (NuSeg + 1) + Iu;
+				const int32 B = A + 1;
+				const int32 C2 = A + (NuSeg + 1);
+				const int32 D2 = C2 + 1;
+				if (CV[A].Z > TreelineY * 100.f - 400.f || CV[B].Z > TreelineY * 100.f - 400.f || CV[C2].Z > TreelineY * 100.f - 400.f)
+				{
+					CT.Append({ A, C2, B, B, C2, D2 });
+					CT.Append({ A, B, C2, B, D2, C2 });
+				}
+			}
+			if (CT.Num() > 0)
+			{
+				PeakCap->CreateMeshSection_LinearColor(0, CV, CT, CN, CUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+				if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) PeakCap->SetMaterial(0, RM);
+			}
+		}
 
 		// Populate the mountain face with dense multi-toned Megaplant Nanite trees (reusing already-loaded assemblies -> 0 extra RAM!), with CC0 fallback
 		const bool bSakuraMtn = (Hole.Course == TEXT("old-heath"));
 		const FString MtnSpecies[4] = {
-			bSakuraMtn ? TEXT("cypress") : TEXT("maple"),
-			bSakuraMtn ? TEXT("yoshino_cherry") : TEXT("oak"),
-			bSakuraMtn ? TEXT("ginkgo") : TEXT("birch"),
-			bSakuraMtn ? TEXT("cypress") : TEXT("spruce")
+			bDinoMtn ? TEXT("cypress") : (bPirateMtn ? TEXT("aleppo") : (bMagicMtn ? TEXT("spruce") : (bSakuraMtn ? TEXT("cypress") : TEXT("maple")))),
+			bDinoMtn ? TEXT("bamboo")  : (bPirateMtn ? TEXT("bamboo") : (bMagicMtn ? TEXT("cypress") : (bSakuraMtn ? TEXT("yoshino_cherry") : TEXT("oak")))),
+			bDinoMtn ? TEXT("ginkgo")  : (bPirateMtn ? TEXT("cypress") : (bMagicMtn ? TEXT("yoshino_cherry") : (bSakuraMtn ? TEXT("ginkgo") : TEXT("birch")))),
+			bDinoMtn ? TEXT("aleppo")  : (bPirateMtn ? TEXT("cedar")  : (bMagicMtn ? TEXT("birch")   : (bSakuraMtn ? TEXT("cypress") : TEXT("spruce"))))
 		};
 		TArray<USkeletalMesh*> MtnMegaMeshes;
 		bool bHasMtnMega = true;
@@ -4320,7 +4799,7 @@ void AHqWorld::BuildCourseProps()
 				MtnSkXforms.AddDefaulted();
 			}
 			FRandomStream MDice(Hole.Number * 4099 + 19);
-			const int32 MtnTreeCount = bSakuraMtn ? 1280 : 480;
+			const int32 MtnTreeCount = bEpicRange ? 1420 : (bSakuraMtn ? 1280 : 480);
 			for (int32 TIdx = 0; TIdx < MtnTreeCount; TIdx++)
 			{
 				const float Lu = MDice.FRandRange(-HalfSpanU * 0.94f, HalfSpanU * 0.94f);
@@ -4331,6 +4810,7 @@ void AHqWorld::BuildCourseProps()
 				const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
 				const float Y = MtnHeight(Lu, Lv);
 				if (Y < PeakBaseY - 1.5f) continue;
+				if (bEpicRange && Y > PeakBaseY + PeakH * 0.50f) continue; // Keep rocky alpine/volcanic summits crisp above treeline!
 				const float DyDu = (MtnHeight(Lu + 2.f, Lv) - MtnHeight(Lu - 2.f, Lv)) * 0.25f;
 				const float DyDv = (MtnHeight(Lu, Lv + 2.f) - MtnHeight(Lu, Lv - 2.f)) * 0.25f;
 				const float MtnSlope = FMath::Sqrt(DyDu * DyDu + DyDv * DyDv);
@@ -4347,7 +4827,7 @@ void AHqWorld::BuildCourseProps()
 					: MDice.FRandRange(20.f, 32.f);
 				const double Scale = TreeH * 100.0 / FMath::Max(1.0, Box.Max.Z - Box.Min.Z);
 				const float Slim = bSakuraMtn ? MDice.FRandRange(1.45f, 1.95f) : MDice.FRandRange(1.25f, 1.55f);
-				const float MtnSink = FMath::Clamp(2.0f + MtnSlope * 2.4f, 2.0f, 4.8f);
+				const float MtnSink = FMath::Clamp(2.2f + MtnSlope * 2.8f, 2.2f, 6.2f);
 				FVector At = Hq::ToUnreal(W.X, Y - MtnSink, W.Y);
 				At.Z += -Box.Min.Z * Scale;
 				MtnSkXforms[M].Add(FTransform(FRotator(0.f, MDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Scale * Slim, Scale * Slim, Scale)));

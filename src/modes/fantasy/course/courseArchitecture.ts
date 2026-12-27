@@ -142,6 +142,48 @@ export function inferHoleArchitecture(hole: GolfHoleSpec, theme: CourseThemeId |
       autumnAccent: 0.3,
     };
   }
+  if (theme === "dino-safari") {
+    return {
+      zone: "granite-ridge",
+      elevationStory: hole.teeElevation - hole.greenElevation > 4 ? "ridge-drop" : "valley-bowl",
+      openness: 0.62,
+      rockOutcropDensity: 0.85,
+      fescueProminence: 0.25,
+      bunkerStyle: "natural-waste",
+      waterShoreline: "rock-ledge",
+      signatureFeatures: ["granite-outcrops", "rocky-creek-ravine"],
+      mountainBackdrop: 1.0,
+      autumnAccent: 0.0,
+    };
+  }
+  if (theme === "pirate-island") {
+    return {
+      zone: "coastal-cliff",
+      elevationStory: hole.teeElevation - hole.greenElevation > 4 ? "ridge-drop" : "rolling-crest",
+      openness: 0.85,
+      rockOutcropDensity: 0.78,
+      fescueProminence: 0.32,
+      bunkerStyle: "sculpted-white",
+      waterShoreline: "rock-ledge",
+      signatureFeatures: ["granite-outcrops"],
+      mountainBackdrop: 0.9,
+      autumnAccent: 0.0,
+    };
+  }
+  if (theme === "magic-golf") {
+    return {
+      zone: "alpine-bowl",
+      elevationStory: hole.teeElevation - hole.greenElevation > 4 ? "ridge-drop" : "amphitheater-climb",
+      openness: 0.72,
+      rockOutcropDensity: 0.82,
+      fescueProminence: 0.28,
+      bunkerStyle: "sculpted-white",
+      waterShoreline: "rock-ledge",
+      signatureFeatures: ["granite-outcrops", "creek-bridge"],
+      mountainBackdrop: 1.0,
+      autumnAccent: 0.0,
+    };
+  }
   return {
     zone: hole.waterHazards.length > 0 ? "mirror-lake" : "resort-parkland",
     elevationStory:

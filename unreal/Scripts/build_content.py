@@ -626,8 +626,54 @@ def water():
     plug(f_col, P.MP_BASE_COLOR)
     plug(code(foam, "return saturate(F * 0.88);", {"F": (froth, "")}, 1, 100), P.MP_OPACITY)
     number(foam, 0.32, P.MP_ROUGHNESS, 180)
-    return done(foam)
+    done(foam)
 
+    # Animated cascading waterfall sheet (scrolling foam ribbons, parameterized Tint & Glow)
+    wf = material("M_Waterfall", blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True)
+    wf_wp = node(wf, unreal.MaterialExpressionWorldPosition, -950, -140)
+    wf_uv = node(wf, unreal.MaterialExpressionTextureCoordinate, -950, -20)
+    wf_tm = node(wf, unreal.MaterialExpressionTime, -950, 90)
+    wf_tint = node(wf, unreal.MaterialExpressionVectorParameter, -950, 210, parameter_name="Tint", default_value=unreal.LinearColor(0.10, 0.68, 0.82, 1.0))
+    wf_glow = node(wf, unreal.MaterialExpressionScalarParameter, -950, 340, parameter_name="Glow", default_value=0.18)
+    wf_data = code(wf, WATERFALL_CODE, {"WorldPos": (wf_wp, ""), "Uv": (wf_uv, ""), "Time": (wf_tm, "")}, 2, -20)
+    wf_col = code(wf, "return lerp(Tint.rgb, float3(0.95, 0.99, 1.00), smoothstep(0.18, 0.78, D.x));", {"D": (wf_data, ""), "Tint": (wf_tint, "")}, 3, -140)
+    wf_em = code(wf, "return lerp(Tint.rgb * 0.65, float3(0.92, 0.98, 1.00), D.x) * Glow;", {"D": (wf_data, ""), "Tint": (wf_tint, ""), "Glow": (wf_glow, "")}, 3, 20)
+    wf_op = code(wf, "return saturate(D.y * 0.92);", {"D": (wf_data, "")}, 1, 140)
+    plug(wf_col, P.MP_BASE_COLOR)
+    plug(wf_em, P.MP_EMISSIVE_COLOR)
+    plug(wf_op, P.MP_OPACITY)
+    number(wf, 0.16, P.MP_ROUGHNESS, 220)
+    number(wf, 0.85, P.MP_SPECULAR, 280)
+    done(wf)
+
+    # Radiant enchanted crystal spire material for Magic Golf (parameterized Tint)
+    crys = material("M_MagicCrystal")
+    c_tint = node(crys, unreal.MaterialExpressionVectorParameter, -700, -80, parameter_name="Tint", default_value=unreal.LinearColor(0.18, 0.72, 1.0, 1.0))
+    c_col = code(crys, "return Tint.rgb * 0.85 + float3(0.15, 0.15, 0.18);", {"Tint": (c_tint, "")}, 3, -100)
+    c_em = code(crys, "return Tint.rgb * 1.35;", {"Tint": (c_tint, "")}, 3, 40)
+    plug(c_col, P.MP_BASE_COLOR)
+    plug(c_em, P.MP_EMISSIVE_COLOR)
+    number(crys, 0.10, P.MP_ROUGHNESS, 140)
+    number(crys, 0.95, P.MP_SPECULAR, 200)
+    return done(crys)
+
+
+
+WATERFALL_CODE = """
+// Cascading vertical waterfall shader: scrolling foam ribbons, turbulent spray & soft feathered ends
+float vScroll1 = frac(Uv.y - Time * 0.72);
+float vScroll2 = frac(Uv.y * 1.85 - Time * 1.18);
+float uWarp = Uv.x * 6.0 + sin(Uv.y * 9.0 - Time * 5.2) * 0.25 + cos(WorldPos.x * 0.008 + WorldPos.y * 0.008) * 0.8;
+float streak1 = 0.5 + 0.5 * sin(uWarp * 3.1 + sin(vScroll1 * 18.84) * 1.4);
+float streak2 = 0.5 + 0.5 * cos(uWarp * 5.7 - vScroll2 * 12.56);
+float cascade = saturate(streak1 * 0.62 + streak2 * 0.48);
+float crest = smoothstep(0.0, 0.14, Uv.y) * smoothstep(1.0, 0.84, Uv.y);
+float topSplash = (1.0 - smoothstep(0.0, 0.20, Uv.y)) * 0.85;
+float botSplash = smoothstep(0.76, 1.0, Uv.y) * 0.95;
+float sideFade = smoothstep(0.0, 0.14, Uv.x) * smoothstep(1.0, 0.86, Uv.x);
+float foam = saturate(smoothstep(0.38, 0.86, cascade) * 0.88 + topSplash + botSplash);
+return float2(foam, saturate((0.55 + foam * 0.45) * crest * sideFade + (topSplash + botSplash) * 0.55 * sideFade));
+"""
 
 FLAG_WAVE = """
 float pin = saturate(Uv.x);
@@ -1214,7 +1260,7 @@ def import_local_megascans(tex):
 
 def main():
     if os.environ.get("HQ_REBUILD_ALL") == "1":
-        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome"):
+        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome", "M_Waterfall", "M_MagicCrystal"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
                 assets.delete_asset("%s/%s" % (SW, name))
         for folder in ("Meshes", "Raw", "Textures"):

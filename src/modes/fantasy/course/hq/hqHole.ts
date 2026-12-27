@@ -264,8 +264,10 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
       const z = cz + ((ez - cz) * (hd + d)) / hd;
       const y0 = heightAt(ex, ez);
       // where the hole ends in open water the sea goes on; anywhere else the land rolls and climbs into ridges
-      const isCoastal = field.theme === "cliff-coast";
+      const isCoastal = field.theme === "cliff-coast" || field.theme === "pirate-island";
       const isHeath = field.theme === "old-heath";
+      const isDino = field.theme === "dino-safari";
+      const isMagic = field.theme === "magic-golf";
       const sea = y0 < field.waterLevel + (isCoastal ? 0.45 : 0.1);
       const isParkland = field.theme === "autumn-ridge";
       let far: number;
@@ -295,6 +297,25 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
           4.2 * Math.cos((x + z) * 0.018 - hSeed);
         const crest = (22.0 + 40.0 * behindGreen) * flankBias + d * 0.11;
         far = Math.max(field.waterLevel + 2.0, y0 + crest + valleyWave);
+      } else if (isDino || isMagic) {
+        // Monumental Jurassic canyon walls (dino-safari) & towering enchanted alpine amphitheater (magic-golf)
+        const hSeed = field.hole.holeNumber * (isDino ? 2.17 : 1.83) + 1.1;
+        const [tx, tz] = field.hole.teePos;
+        const sinH = Math.sin(field.teeHeading);
+        const cosH = Math.cos(field.teeHeading);
+        const ahead = (x - tx) * sinH - (z - tz) * cosH;
+        const side = (x - tx) * cosH + (z - tz) * sinH;
+        const behindGreen = smooth(field.hole.distanceM * 0.25, field.hole.distanceM * 0.85 + 150, ahead);
+        // Carve a dramatic deep canyon/valley drop on one side while towering mountain flanks rise steeply on the other & behind!
+        const valleySide = (field.hole.holeNumber % 2 === 0 ? 1 : -1) * side;
+        const canyonDrop = smooth(45, 220, valleySide) * (1 - behindGreen * 0.72);
+        const wallRise = smooth(-20, 170, -valleySide);
+        const strataWave =
+          26.0 * Math.sin(x * 0.0052 + hSeed) * Math.cos(z * 0.0046 - hSeed * 0.7) +
+          14.0 * Math.sin((x * 0.78 - z * 0.62) * 0.0098 + hSeed * 1.6) +
+          6.5 * Math.cos((x + z) * 0.017 - hSeed);
+        const peakBoost = (isMagic ? 34.0 : 28.0) + (isMagic ? 64.0 : 54.0) * behindGreen + (isMagic ? 36.0 : 32.0) * wallRise + d * 0.16;
+        far = Math.max(field.waterLevel + 1.8, y0 + peakBoost + strataWave - canyonDrop * 44.0);
       } else if (isParkland) {
         const hSeed = field.hole.holeNumber * 1.73 + 0.6;
         const [tx, tz] = field.hole.teePos;
@@ -444,7 +465,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
 
   const mix = plan.profile.mix.filter((k) => scanned(k.kind));
   const outerScale = Math.max(0.24, Math.min(1.05, 1.18 - arch.openness * 1.02));
-  const outerCount = theme === "autumn-ridge" ? Math.round(3800 * outerScale) : theme === "old-heath" ? Math.round(3200 * outerScale) : OUTER_PLANTS;
+  const outerCount = theme === "autumn-ridge" ? Math.round(3800 * outerScale) : (theme === "old-heath" || theme === "dino-safari" || theme === "magic-golf") ? Math.round(3400 * outerScale) : theme === "pirate-island" ? Math.round(2200 * outerScale) : OUTER_PLANTS;
   for (let i = 0; i < outerCount; i++) {
     const ring = Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));
     const at = Math.floor(rnd() * land.around);
@@ -462,7 +483,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     const spec = mix.find((k) => (left -= k.share) <= 0) ?? mix[0];
     const kind = spec.kind as "oak" | "maple" | "birch" | "spruce";
     const [colour, amount] = leaves(kind, tint, dice);
-    const farBoost = (theme === "autumn-ridge" || theme === "old-heath") && ring >= 3 ? 1.25 + ring * 0.07 : 1.0;
+    const farBoost = (theme === "autumn-ridge" || theme === "old-heath" || theme === "dino-safari" || theme === "magic-golf") && ring >= 3 ? 1.28 + ring * 0.08 : 1.0;
     add(kind, x, y - 0.5, z, (spec.height[0] + (spec.height[1] - spec.height[0]) * r) * farBoost, 0.92 + rnd() * 0.22, rnd() * 6.283, 0, colour, amount);
   }
 
