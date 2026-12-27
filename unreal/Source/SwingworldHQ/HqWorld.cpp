@@ -5076,7 +5076,7 @@ void AHqWorld::BuildCourseProps()
 			if (FVector2D::Distance(FVector2D(X, Z), Pin2) < 15.f + MarginM) return false;
 			float Fw = 99.f, Gr = 99.f, Bk = 99.f, Te = 99.f, Wa = 99.f;
 			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) return true; // beyond surface map = safe outer land
-			if (Fw < MarginM || Gr < MarginM || Te < MarginM || Bk < MarginM * 0.6f) return false;
+			if (Fw < MarginM || Te < MarginM || Gr < 1.35f || Bk < 1.35f || Wa < 1.35f) return false;
 			return true;
 		};
 
@@ -5174,7 +5174,7 @@ void AHqWorld::BuildCourseProps()
 			{
 				const float Side = (isl % 2 == 0) ? -1.f : 1.f;
 				const float FwdM = HoleDistM * (0.45f + isl * 0.32f) + 55.f;
-				const float LatM = 75.f + isl * 32.f;
+				const float LatM = 88.f + isl * 36.f;
 				const FVector2D IP = Tee2 + Fwd2 * FwdM + Right2 * (Side * LatM);
 				const float BaseY = FMath::Max(Hole.Tee.Y, Hole.Pin.Y) + 34.f + isl * 12.f;
 				// Tapered hanging stone underside
@@ -5294,17 +5294,18 @@ void AHqWorld::BuildCourseProps()
 				AddMatShape(TEXT("Sphere"), CherryRed, Hq::ToUnreal(AP.X, GY + 13.0f, AP.Y), FVector(1.6f));
 			}
 
-			// 4) Towering Whipped-Cream Peaks with Cherry Tops on the far horizon!
-			for (int32 pk = 0; pk < 5; pk++)
+			// 4) Multi-Scoop Frosted Cream Hills on land ridges (never pointy cones in open water!)
+			for (int32 pk = 0; pk < 4; pk++)
 			{
-				const float Ang = -0.55f + pk * 0.275f;
-				const float Dist = HoleDistM + 190.f + (pk % 2) * 70.f;
-				const FVector2D CP = Tee2 + (Fwd2 * FMath::Cos(Ang) + Right2 * FMath::Sin(Ang)) * Dist;
+				const float Side = (pk % 2 == 0) ? -1.f : 1.f;
+				FVector2D CP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.35f + pk * 0.22f)) + Right2 * (Side * 58.f), Side, 14.f, CP)) continue;
 				const float GY = Hole.HeightAt(CP.X, CP.Y);
-				const float H = 58.f + (pk % 3) * 18.f;
-				const float R = 48.f + (pk % 2) * 14.f;
-				AddMatShape(TEXT("Cone"), (pk % 2 == 0) ? WhiteFrost : PinkCandy, Hq::ToUnreal(CP.X, GY + H * 0.35f - 8.f, CP.Y), FVector(R, R, H));
-				AddMatShape(TEXT("Sphere"), CherryRed, Hq::ToUnreal(CP.X, GY + H * 0.85f - 6.f, CP.Y), FVector(8.5f));
+				if (GY < Hole.WaterLevel + 0.5f) continue;
+				const float R = 16.f + (pk % 2) * 5.f;
+				AddMatShape(TEXT("Sphere"), (pk % 2 == 0) ? WhiteFrost : PinkCandy, Hq::ToUnreal(CP.X, GY + R * 0.15f, CP.Y), FVector(R * 1.4f, R * 1.4f, R * 0.9f));
+				AddMatShape(TEXT("Sphere"), (pk % 2 == 0) ? PinkCandy : MintCandy, Hq::ToUnreal(CP.X, GY + R * 0.62f, CP.Y), FVector(R * 0.95f, R * 0.95f, R * 0.65f));
+				AddMatShape(TEXT("Sphere"), CherryRed, Hq::ToUnreal(CP.X, GY + R * 1.02f, CP.Y), FVector(3.8f));
 			}
 
 			// 5) Gingerbread Candy Cottage on a scenic ridge
@@ -5350,7 +5351,7 @@ void AHqWorld::BuildCourseProps()
 				for (int32 sp = 0; sp < 5; sp++)
 				{
 					const float A = sp * 1.256f + i;
-					AddMatShape(TEXT("Sphere"), WhiteSpot, Hq::ToUnreal(P.X + FMath::Cos(A) * CapW * 0.32f, GY + StalkH + CapW * 0.22f, P.Y + FMath::Sin(A) * CapW * 0.32f), FVector(1.2f, 1.2f, 0.65f));
+					AddMatShape(TEXT("Sphere"), WhiteSpot, Hq::ToUnreal(P.X + FMath::Cos(A) * CapW * 0.32f, GY + StalkH + CapW * 0.27f, P.Y + FMath::Sin(A) * CapW * 0.32f), FVector(1.2f, 1.2f, 0.65f));
 				}
 			}
 
@@ -5400,12 +5401,20 @@ void AHqWorld::BuildCourseProps()
 				AddMatShape(TEXT("Sphere"), BlackMat, Hq::ToUnreal(LP.X + Fwd2.X * 1.9f, GY + 0.9f, LP.Y + Fwd2.Y * 1.9f), FVector(1.5f));
 			}
 
-			// 5) Giant White Backyard Picket Fence along the far perimeter
-			for (int32 pf = -8; pf <= 8; pf++)
+			// 5) Giant White Backyard Picket Fence with pointed tops & horizontal cross-rails!
+			for (int32 pf = -7; pf <= 7; pf++)
 			{
-				const FVector2D FP = Pin2 + Fwd2 * 95.f + Right2 * (pf * 11.f);
+				const FVector2D FP = Pin2 + Fwd2 * 105.f + Right2 * (pf * 12.f);
 				const float GY = Hole.HeightAt(FP.X, FP.Y);
-				AddMatShape(TEXT("Cube"), WhiteSpot, Hq::ToUnreal(FP.X, GY + 14.f, FP.Y), FVector(1.6f, 6.5f, 32.f), FRotator(0.f, CourseYaw, 0.f));
+				AddMatShape(TEXT("Cube"), WhiteSpot, Hq::ToUnreal(FP.X, GY + 11.f, FP.Y), FVector(1.4f, 6.2f, 28.f), FRotator(0.f, CourseYaw, 0.f));
+				AddMatShape(TEXT("Cone"), WhiteSpot, Hq::ToUnreal(FP.X, GY + 27.5f, FP.Y), FVector(4.4f, 6.2f, 6.5f), FRotator(0.f, CourseYaw, 0.f));
+				if (pf < 7)
+				{
+					const FVector2D MidP = Pin2 + Fwd2 * 105.f + Right2 * ((pf + 0.5f) * 12.f);
+					const float MY = Hole.HeightAt(MidP.X, MidP.Y);
+					AddMatShape(TEXT("Cube"), WhiteSpot, Hq::ToUnreal(MidP.X, MY + 18.f, MidP.Y), FVector(1.6f, 12.5f, 2.6f), FRotator(0.f, CourseYaw, 0.f));
+					AddMatShape(TEXT("Cube"), WhiteSpot, Hq::ToUnreal(MidP.X, MY + 8.f, MidP.Y),  FVector(1.6f, 12.5f, 2.6f), FRotator(0.f, CourseYaw, 0.f));
+				}
 			}
 		}
 
@@ -5540,15 +5549,18 @@ void AHqWorld::BuildCourseProps()
 				AddMatShape(TEXT("Cylinder"), BotOrange, Hq::ToUnreal(BP.X, GY + 5.7f, BP.Y), FVector(2.8f, 2.8f, 0.9f));
 			}
 
-			// 3) Solar-Punk Factory Towers & Geodesic Domes on the horizon!
+			// 3) Varied Solar-Punk Command Towers & Geodesic Domes on the horizon!
 			for (int32 t = 0; t < 3; t++)
 			{
-				const float Side = (t == 1) ? 0.f : ((t == 0) ? -1.f : 1.f);
-				const FVector2D TP = Pin2 + Fwd2 * (110.f + t * 28.f) + Right2 * (Side * 62.f);
+				const float Side = (t == 1) ? 0.15f : ((t == 0) ? -1.1f : 1.1f);
+				const FVector2D TP = Pin2 + Fwd2 * (120.f + t * 34.f) + Right2 * (Side * 68.f);
 				const float GY = Hole.HeightAt(TP.X, TP.Y);
-				AddMatShape(TEXT("Cylinder"), SteelMat, Hq::ToUnreal(TP.X, GY + 18.f, TP.Y), FVector(14.f, 14.f, 44.f));
-				AddMatShape(TEXT("Sphere"),   NeonCyan, Hq::ToUnreal(TP.X, GY + 41.f, TP.Y), FVector(11.f, 11.f, 6.f), FRotator::ZeroRotator, false);
-				AddMatShape(TEXT("Sphere"),   SteelMat, Hq::ToUnreal(TP.X + 20.f, GY + 4.f, TP.Y), FVector(24.f, 24.f, 18.f));
+				const float TH = (t == 1) ? 46.f : (t == 0 ? 32.f : 38.f);
+				AddMatShape(TEXT("Cube"),     DarkMetal, Hq::ToUnreal(TP.X, GY + TH * 0.45f - 4.f, TP.Y), FVector(13.f, 13.f, TH + 8.f), FRotator(0.f, CourseYaw + t * 22.f, 0.f));
+				AddMatShape(TEXT("Cube"),     (t % 2 == 0) ? BotOrange : BotBlue, Hq::ToUnreal(TP.X, GY + TH * 0.65f, TP.Y), FVector(14.5f, 14.5f, 4.5f), FRotator(0.f, CourseYaw + t * 22.f, 0.f));
+				AddMatShape(TEXT("Cylinder"), NeonCyan,  Hq::ToUnreal(TP.X, GY + TH * 0.85f, TP.Y), FVector(15.f, 15.f, 2.2f), FRotator::ZeroRotator, false);
+				AddMatShape(TEXT("Cylinder"), SteelMat,  Hq::ToUnreal(TP.X, GY + TH + 6.f, TP.Y),   FVector(1.8f, 1.8f, 14.f));
+				AddMatShape(TEXT("Sphere"),   NeonAmber, Hq::ToUnreal(TP.X, GY + TH + 13.5f, TP.Y), FVector(3.2f), FRotator::ZeroRotator, false);
 			}
 		}
 
@@ -5644,7 +5656,7 @@ void AHqWorld::BuildCourseProps()
 			{
 				const float Side = (f % 2 == 0) ? -1.f : 1.f;
 				FVector2D FP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.10f + f * 0.09f)) + Right2 * (Side * (21.f + (f % 3) * 7.f)), Side, 6.f, FP)) continue;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.18f + f * 0.085f)) + Right2 * (Side * (21.f + (f % 3) * 7.f)), Side, 6.f, FP)) continue;
 				const float GY = Hole.HeightAt(FP.X, FP.Y);
 				if (GY < Hole.WaterLevel + 0.2f) continue;
 				const float H = 7.5f + (f % 3) * 2.0f;
