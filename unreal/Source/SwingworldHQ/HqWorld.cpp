@@ -4639,7 +4639,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 		{
 			ShotDue = 0;
 			if (FParse::Param(FCommandLine::Get(), TEXT("HqProfile")) && GEngine) GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
-			FScreenshotRequest::RequestScreenshot(ShotFile, true, false);
+			FScreenshotRequest::RequestScreenshot(ShotFile, !FParse::Param(FCommandLine::Get(), TEXT("HqClean")), false);
 			const double AvgFps = FpsTime > 0.0 ? (double)FpsFrames / FpsTime : 0.0;
 			const double AvgMs = FpsFrames > 0 ? (FpsTime * 1000.0) / (double)FpsFrames : 0.0;
 			UE_LOG(LogHq, Display, TEXT("FPS: %.1f (%.2f ms) over %d frames"), AvgFps, AvgMs, FpsFrames);
