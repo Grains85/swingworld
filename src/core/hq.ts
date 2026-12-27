@@ -433,7 +433,7 @@ const LOADING_ART: ReadonlySet<string> = new Set([
 const COURSE_TITLES: Record<string, [sv: string, en: string]> = {
   "autumn-ridge": ["Höstparken", "Autumn Ridge"],
   "cliff-coast": ["Klippkusten", "Clifftop Coast"],
-  "old-heath": ["Gamla Heden", "The Old Heath"],
+  "old-heath": ["Körsbärsdalen", "Sakura Valley"],
 };
 
 /** The markup of the cinematic loading screen (HQ curtain). Mirrors the course loading page. */

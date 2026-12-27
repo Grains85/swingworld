@@ -220,8 +220,8 @@ export function resolveCourseLayout(theme: CourseThemeId, hole: GolfHoleSpec): C
 
   switch (theme) {
     case "old-heath":
-      terrain = "open-links";
-      foliage = "open-links";
+      terrain = "valley";
+      foliage = hole.holeNumber % 2 === 1 ? "asymmetric-right" : "clustered-parkland";
       break;
     case "cliff-coast": {
       if (hole.coastal) {

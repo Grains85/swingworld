@@ -930,7 +930,7 @@ void AHqWorld::BuildHole()
 			? ((Hole.Number % 2 == 0) ? -0.92f : 0.92f)
 			: ((Hole.Number % 2 == 0) ? -1.18f : 1.18f);
 		const float Az = Hole.TeeHeading + CrossSide;
-		const float ElevDeg = bCoastal ? 14.0f : (bHeath ? 16.5f : 19.5f);
+		const float ElevDeg = bCoastal ? 14.0f : (bHeath ? 18.5f : 19.5f);
 		const float ElevRad = FMath::DegreesToRadians(ElevDeg);
 		const float CosE = FMath::Cos(ElevRad);
 		const FVector3f GoldenGameSun(FMath::Sin(Az) * CosE, FMath::Sin(ElevRad), -FMath::Cos(Az) * CosE);
@@ -940,7 +940,7 @@ void AHqWorld::BuildHole()
 	if (SkyAtmo)
 	{
 		SkyAtmo->RayleighScatteringScale = bCoastal ? 0.036f : 0.033f;
-		SkyAtmo->MieScatteringScale = bCoastal ? 0.0058f : (bHeath ? 0.0038f : 0.0042f);
+		SkyAtmo->MieScatteringScale = bCoastal ? 0.0058f : (bHeath ? 0.0045f : 0.0042f);
 		SkyAtmo->MieAnisotropy = bCoastal ? 0.85f : 0.80f;
 		SkyAtmo->MarkRenderStateDirty();
 	}
@@ -954,6 +954,16 @@ void AHqWorld::BuildHole()
 			HeightFog->FogMaxOpacity = 0.34f;
 			HeightFog->FogInscatteringLuminance = FLinearColor(0.28f, 0.38f, 0.48f, 1.f);
 			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.05f, 0.66f, 0.30f, 1.f);
+		}
+		else if (bHeath)
+		{
+			// Körsbärsdalen (Sakura Valley): crisp sunlit spring valley with soft warm misty mountain depth
+			HeightFog->FogDensity = 0.00038f;
+			HeightFog->FogHeightFalloff = 0.13f;
+			HeightFog->StartDistance = 24000.f;
+			HeightFog->FogMaxOpacity = 0.26f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.38f, 0.44f, 0.62f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.08f, 0.72f, 0.48f, 1.f);
 		}
 		else
 		{
@@ -1070,7 +1080,7 @@ void AHqWorld::BuildHole()
 	if (CourseName.IsEmpty())
 	{
 		if (Hole.Key.Contains(TEXT("cliff-coast"))) CourseName = TEXT("Klippkusten");
-		else if (Hole.Key.Contains(TEXT("old-heath"))) CourseName = TEXT("Gamla Heden");
+		else if (Hole.Key.Contains(TEXT("old-heath"))) CourseName = TEXT("Körsbärsdalen");
 		else CourseName = bEnglish ? TEXT("Autumn Ridge") : TEXT("Höstparken");
 	}
 	if (SeasonName.IsEmpty()) SeasonName = Hole.bAutumn ? TEXT("autumn") : TEXT("summer");
@@ -1418,6 +1428,8 @@ namespace
 		else if (Species == TEXT("shrub"))  Keywords = { TEXT("shrub"), TEXT("fern"), TEXT("bramble") };
 		else if (Species == TEXT("bush"))   Keywords = { TEXT("bush"), TEXT("hedge"), TEXT("heather"), TEXT("juniper") };
 		else if (Species == TEXT("grass"))  Keywords = { TEXT("grass"), TEXT("fescue"), TEXT("meadow") };
+		else if (Species == TEXT("lantern")) Keywords = { TEXT("lantern"), TEXT("toro"), TEXT("stone_lantern") };
+		else if (Species == TEXT("torii"))   Keywords = { TEXT("torii"), TEXT("shrine_gate") };
 
 		TArray<UStaticMesh*> Results;
 		if (Keywords.Num() > 0 && FModuleManager::Get().IsModuleLoaded(TEXT("AssetRegistry")))
@@ -1537,6 +1549,22 @@ namespace
 		else if (Species == TEXT("cypress"))
 		{
 			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Japanese_Cypress/Tree_Japanese_Cypress_01/Tree_Japanese_Cypress_01_A.Tree_Japanese_Cypress_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Japanese_Cypress/Tree_Japanese_Cypress_01/Tree_Japanese_Cypress_01_B.Tree_Japanese_Cypress_01_B"));
+		}
+		else if (Species == TEXT("yoshino_cherry"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Tree_Yoshino_Cherry_01/Tree_Yoshino_Cherry_01_A.Tree_Yoshino_Cherry_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Tree_Yoshino_Cherry_01/Tree_Yoshino_Cherry_01_B.Tree_Yoshino_Cherry_01_B"));
+		}
+		else if (Species == TEXT("bamboo"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Giant_Bamboo/Tree_Giant_Bamboo_01/Tree_Giant_Bamboo_01_A.Tree_Giant_Bamboo_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Giant_Bamboo/Tree_Giant_Bamboo_01/Tree_Giant_Bamboo_01_B.Tree_Giant_Bamboo_01_B"));
+		}
+		else if (Species == TEXT("lavender"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Lavender/Plant_Lavender_01/Plant_Lavender_01_A.Plant_Lavender_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Lavender/Plant_Lavender_01/Plant_Lavender_01_B.Plant_Lavender_01_B"));
 		}
 		else if (Species == TEXT("juniper")) Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Utah_Juniper/Tree_Utah_Juniper_01/Tree_Utah_Juniper_01_A.Tree_Utah_Juniper_01_A"));
 		else if (Species == TEXT("coastal_sapling"))
@@ -1551,8 +1579,8 @@ namespace
 		}
 		else if (Species == TEXT("heath_sapling"))
 		{
-			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Baltic_Pine/Tree_Baltic_Pine_Saplings_01/Tree_Baltic_Pine_Sapling_01_A.Tree_Baltic_Pine_Sapling_01_A"));
-			Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Giant_Bamboo/Tree_Giant_Bamboo_01/Tree_Giant_Bamboo_01_A.Tree_Giant_Bamboo_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Lavender/Plant_Lavender_01/Plant_Lavender_01_A.Plant_Lavender_01_A"));
 		}
 		else if (Species == TEXT("beach_rose")) Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/Shrub_Beach_Rose_01_A.Shrub_Beach_Rose_01_A"));
 		else if (Species == TEXT("sand_verbena")) Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Sand_Verbena/Plant_Sand_Verbena_01/Plant_Sand_Verbena_01_A.Plant_Sand_Verbena_01_A"));
@@ -1637,6 +1665,60 @@ namespace
 				RoughStrength = 0.88f;
 			}
 			SeasonStr = 0.0f;
+		}
+		else if (Species == TEXT("yoshino_cherry"))
+		{
+			// Luminous sunlit pink-white Japanese Yoshino Sakura blossoms (never muddy brown or green!)
+			static const FLinearColor SakuraBase[4] = {
+				FLinearColor(0.96f, 0.44f, 0.58f, 1.f),
+				FLinearColor(1.02f, 0.56f, 0.68f, 1.f),
+				FLinearColor(0.88f, 0.36f, 0.50f, 1.f),
+				FLinearColor(1.00f, 0.50f, 0.64f, 1.f),
+			};
+			BaseTint = SakuraBase[VariantIdx % 4];
+			SeasonCol1 = BaseTint;
+			SeasonCol2 = BaseTint * 0.80f;
+			TransTint = FLinearColor(1.12f, 0.58f, 0.72f, 1.f);
+			TintBaseWeight = 0.76f;
+			SeasonStr = 0.0f;
+			AoStrength = 1.28f;
+			RoughStrength = 0.78f;
+		}
+		else if (Species == TEXT("lavender"))
+		{
+			// Rich cool violet-purple spring lavender banks (stays vibrant purple under warm golden sun!)
+			static const FLinearColor LavBase[4] = {
+				FLinearColor(0.22f, 0.08f, 0.72f, 1.f),
+				FLinearColor(0.28f, 0.12f, 0.82f, 1.f),
+				FLinearColor(0.18f, 0.07f, 0.64f, 1.f),
+				FLinearColor(0.25f, 0.10f, 0.76f, 1.f),
+			};
+			BaseTint = LavBase[VariantIdx % 4];
+			SeasonCol1 = BaseTint;
+			SeasonCol2 = BaseTint * 0.72f;
+			TransTint = FLinearColor(0.34f, 0.15f, 0.88f, 1.f);
+			TintBaseWeight = 0.76f;
+			SeasonStr = 0.0f;
+			AoStrength = 1.38f;
+			RoughStrength = 0.84f;
+		}
+		else if (Species == TEXT("bamboo"))
+		{
+			// Lush fresh emerald Japanese Giant Bamboo
+			static const FLinearColor BamBase[4] = {
+				FLinearColor(0.048f, 0.22f, 0.062f, 1.f),
+				FLinearColor(0.062f, 0.26f, 0.072f, 1.f),
+				FLinearColor(0.040f, 0.19f, 0.054f, 1.f),
+				FLinearColor(0.058f, 0.24f, 0.066f, 1.f),
+			};
+			BaseTint = BamBase[VariantIdx % 4];
+			SeasonCol1 = BaseTint;
+			SeasonCol2 = BaseTint * 0.70f;
+			TransTint = FLinearColor(0.088f, 0.34f, 0.072f, 1.f);
+			TintBaseWeight = 0.64f;
+			SeasonStr = 0.0f;
+			AoStrength = 1.50f;
+			RoughStrength = 0.84f;
 		}
 		else if (!bAutumn)
 		{
@@ -1820,8 +1902,12 @@ void AHqWorld::BuildPlants()
 		}
 		else if (Hole.Course == TEXT("old-heath"))
 		{
-			if (Name == TEXT("spruce")) BiomeSpecies = TEXT("pine");
-			else if (Name == TEXT("shrub") || Name == TEXT("bush")) BiomeSpecies = TEXT("heather");
+			if (Name == TEXT("maple")) BiomeSpecies = TEXT("yoshino_cherry");
+			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("cypress");
+			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("bamboo");
+			else if (Name == TEXT("oak")) BiomeSpecies = TEXT("ginkgo");
+			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
+			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("lavender");
 		}
 		const TArray<USkeletalMesh*> LocalMegaplants = FindLocalMegaplantAssemblies(BiomeSpecies);
 		if (LocalMegaplants.Num() > 0)
@@ -2020,7 +2106,7 @@ void AHqWorld::BuildPlants()
 			{
 				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Saplings[I], 220.f, 340.f);
 				C->SetCastShadow(true);
-				const FString SapTint = bCoastBiome ? TEXT("coastal_sapling") : (bHeathBiome ? (I == 0 ? TEXT("pine") : TEXT("heather")) : ((I == 0) ? TEXT("maple") : TEXT("sapling")));
+				const FString SapTint = bCoastBiome ? TEXT("coastal_sapling") : (bHeathBiome ? (I == 0 ? TEXT("bamboo") : TEXT("lavender")) : ((I == 0) ? TEXT("maple") : TEXT("sapling")));
 				ApplyMegaplantSeasonTint(C, Saplings[I], SapTint, I, Hole.bAutumn);
 				SapComps.Add(C);
 				SapBoxes.Add(Saplings[I]->GetImportedBounds().GetBox());
@@ -3058,7 +3144,7 @@ void AHqWorld::BuildCourseProps()
 		const float CenterX = Hole.MinX + Hole.Width * 0.5f;
 		const float CenterZ = Hole.MinZ + Hole.Depth * 0.5f;
 		const float BaseY = FMath::Max(Hole.WaterLevel - 8.f, -14.f);
-		const float MScale = Hole.Arch.MountainBackdrop;
+		const float MScale = (Hole.Course == TEXT("old-heath")) ? 0.62f : Hole.Arch.MountainBackdrop;
 		const float HSeed = Hole.Number * 2.13f + 0.9f;
 		TArray<FVector> MV, MN;
 		TArray<FVector2D> MUv;
@@ -3423,6 +3509,262 @@ void AHqWorld::BuildCourseProps()
 	}
 
 	// =========================================================================
+	// =========================================================================
+	// 10C. KÖRSBÄRSDALEN (SAKURA VALLEY): GRANITE GARDEN CRAGS, STONE LANTERNS (TORO), FLAGSTONE WALKWAYS & VERMILION FOOTBRIDGE
+	// =========================================================================
+	if (Hole.Course == TEXT("old-heath") && Hole.SurfaceRes > 0)
+	{
+		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
+		const FVector2D FwdS = (Pin2D - Tee2D).GetSafeNormal();
+		const FVector2D RightS(-FwdS.Y, FwdS.X);
+		const float HoleLen = FVector2D::Distance(Tee2D, Pin2D);
+		const float SakuraYawDeg = -FMath::RadiansToDegrees(Hole.TeeHeading);
+
+		// A) Local Quixel Megascans Granite Cliffs / Garden Boulders along valley flanks & water banks (CC0 M_Rock fallback)
+		TArray<UStaticMesh*> SakuraRocks;
+		for (const TCHAR* RockPath : {
+			TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
+			TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"),
+			TEXT("/Game/Megascans/Cliffs/Nordic_Beach_Rock_Formation/nordic_beach_rock_formation_vflrejtfa_high/StaticMeshes/nordic_beach_rock_formation_vflrejtfa_high.nordic_beach_rock_formation_vflrejtfa_high"),
+		})
+		{
+			if (UStaticMesh* RM = LoadObject<UStaticMesh>(nullptr, RockPath, nullptr, LOAD_NoWarn | LOAD_Quiet)) SakuraRocks.Add(RM);
+		}
+		if (SakuraRocks.Num() > 0)
+		{
+			TArray<UHierarchicalInstancedStaticMeshComponent*> RockComps;
+			TArray<TArray<FTransform>> RockXforms;
+			for (UStaticMesh* RM : SakuraRocks)
+			{
+				UHierarchicalInstancedStaticMeshComponent* RC = AddPlants(RM, 0.f, 750.f);
+				RC->SetCastShadow(true);
+				RockComps.Add(RC);
+				RockXforms.AddDefaulted();
+			}
+			FRandomStream RDice(Hole.Number * 7919 + 41);
+			for (int32 K = 0; K < 26; K++)
+			{
+				const float Along = RDice.FRandRange(18.f, FMath::Max(60.f, HoleLen * 0.96f));
+				const float SideSign = (K % 2 == 0) ? -1.f : 1.f;
+				const float Lat = SideSign * RDice.FRandRange(22.f, 56.f);
+				const FVector2D P = Tee2D + FwdS * Along + RightS * Lat;
+				const float Y = Hole.HeightAt(P.X, P.Y);
+				if (Y < Hole.WaterLevel - 1.2f) continue;
+				const int32 MIdx = K % SakuraRocks.Num();
+				const FBox Box = SakuraRocks[MIdx]->GetBoundingBox();
+				const double MeshH = FMath::Max(50.0, Box.Max.Z - Box.Min.Z);
+				const float TargetH = RDice.FRandRange(2.4f, 6.2f);
+				const double Sc = (TargetH * 100.0) / MeshH;
+				FVector At = Hq::ToUnreal(P.X, Y - TargetH * 0.28f, P.Y);
+				At.Z += -Box.Min.Z * Sc;
+				const FRotator Rot(RDice.FRandRange(-4.f, 4.f), RDice.FRandRange(0.f, 360.f), RDice.FRandRange(-4.f, 4.f));
+				RockXforms[MIdx].Add(FTransform(Rot, At, FVector(Sc * RDice.FRandRange(0.9f, 1.35f), Sc * RDice.FRandRange(0.9f, 1.35f), Sc)));
+			}
+			for (int32 MIdx = 0; MIdx < RockComps.Num(); MIdx++)
+			{
+				if (RockXforms[MIdx].Num() > 0) { RockComps[MIdx]->AddInstances(RockXforms[MIdx], false); RockComps[MIdx]->MarkRenderStateDirty(); }
+			}
+		}
+
+		// B) Carved Granite Stone Lanterns (Toro) — auto-uses local Fab lantern if installed, else crisp procedural Japanese Toro
+		const TArray<UStaticMesh*> LocalLanterns = FindLocalMegascansMeshes(TEXT("lantern"));
+		auto PlaceStoneLantern = [&](float LX, float LZ, float Scale)
+		{
+			const float LY = Hole.HeightAt(LX, LZ);
+			if (LY < Hole.WaterLevel + 0.15f) return;
+			if (LocalLanterns.Num() > 0)
+			{
+				UStaticMeshComponent* LC = NewObject<UStaticMeshComponent>(this);
+				LC->SetStaticMesh(LocalLanterns[0]);
+				LC->SetupAttachment(RootComponent);
+				LC->SetMobility(EComponentMobility::Static);
+				LC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				const FBox B = LocalLanterns[0]->GetBoundingBox();
+				const double Sc = (195.0 * Scale) / FMath::Max(20.0, B.Max.Z - B.Min.Z);
+				FVector At = Hq::ToUnreal(LX, LY, LZ);
+				At.Z += -B.Min.Z * Sc;
+				LC->SetWorldTransform(FTransform(FRotator(0.f, SakuraYawDeg, 0.f), At, FVector(Sc)));
+				LC->RegisterComponent();
+				HoleParts.Add(LC);
+				return;
+			}
+			// Procedural Yukimi / Kasuga Granite Stone Lantern (pedestal + shaft + platform + glowing firebox + pagoda roof + lotus finial)
+			HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 0.18f * Scale, LZ), FVector(0.76f * Scale, 0.76f * Scale, 0.36f * Scale), FRotator::ZeroRotator));
+			HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 0.78f * Scale, LZ), FVector(0.32f * Scale, 0.32f * Scale, 0.96f * Scale), FRotator::ZeroRotator));
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 1.32f * Scale, LZ), FVector(0.72f * Scale, 0.72f * Scale, 0.18f * Scale), FRotator(0.f, SakuraYawDeg, 0.f)));
+			// Warm glowing lantern firebox
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_YellowPaint"), Hq::ToUnreal(LX, LY + 1.62f * Scale, LZ), FVector(0.42f * Scale, 0.42f * Scale, 0.44f * Scale), FRotator(0.f, SakuraYawDeg, 0.f)));
+			// Corner mullions around firebox
+			for (const float OX : { -0.22f, 0.22f }) for (const float OZ : { -0.22f, 0.22f })
+				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(LX + OX * Scale, LY + 1.62f * Scale, LZ + OZ * Scale), FVector(0.09f * Scale, 0.09f * Scale, 0.46f * Scale), FRotator::ZeroRotator));
+			// Stepped pagoda stone roof + lotus finial
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 1.94f * Scale, LZ), FVector(1.06f * Scale, 1.06f * Scale, 0.18f * Scale), FRotator(0.f, SakuraYawDeg, 0.f)));
+			HoleParts.Add(AddShape(TEXT("Cone"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 2.18f * Scale, LZ), FVector(0.92f * Scale, 0.92f * Scale, 0.36f * Scale), FRotator::ZeroRotator));
+			HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 2.40f * Scale, LZ), FVector(0.20f * Scale, 0.20f * Scale, 0.24f * Scale), FRotator::ZeroRotator));
+		};
+
+		// Place stone lanterns flanking the tee garden approach & near green
+		const FVector2D L1 = Tee2D + FwdS * 12.5f - RightS * 9.5f;
+		const FVector2D L2 = Tee2D + FwdS * 16.5f + RightS * 10.5f;
+		const FVector2D L3 = Pin2D - FwdS * 14.0f + RightS * ((Hole.Number % 2 == 0) ? -17.5f : 17.5f);
+		PlaceStoneLantern(L1.X, L1.Y, 1.05f);
+		PlaceStoneLantern(L2.X, L2.Y, 0.95f);
+		PlaceStoneLantern(L3.X, L3.Y, 1.00f);
+
+		// C) Flagstone garden stepping stones beside the tee approach
+		const float PathSide = (Hole.Number % 2 == 0) ? -1.f : 1.f;
+		for (int32 SIdx = 0; SIdx < 9; SIdx++)
+		{
+			const float F = 6.0f + SIdx * 2.4f;
+			const float Lat = PathSide * (8.4f + 0.65f * FMath::Sin(SIdx * 0.85f));
+			const FVector2D SP = Tee2D + FwdS * F + RightS * Lat;
+			const float SY = Hole.HeightAt(SP.X, SP.Y);
+			if (SY > Hole.WaterLevel + 0.25f)
+			{
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(SP.X, SY + 0.03f, SP.Y), FVector(1.05f, 0.82f, 0.09f), FRotator(0.f, SakuraYawDeg + SIdx * 17.f, 0.f)));
+			}
+		}
+
+		// Helper: check if (X,Z) is cleanly in the rough (never on mown fairway or tee!)
+		auto IsCleanRough = [&](float X, float Z, float MinFairwaySd) -> bool
+		{
+			const float U = (X - Hole.MinX) / Hole.Width;
+			const float V = (Z - Hole.MinZ) / Hole.Depth;
+			if (U <= 0.02f || V <= 0.02f || U >= 0.98f || V >= 0.98f) return false;
+			const int32 Idx = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
+			const float FwSd = (Hole.SurfaceA[Idx] - 128) / 10.f;
+			const float TeeSd = (Hole.SurfaceA[Idx + 3] - 128) / 10.f;
+			return FwSd >= MinFairwaySd && TeeSd >= 4.0f;
+		};
+
+		// C2) Vibrant purple Lavender flower beds around tee lanterns, flagstones & granite boulders + Bamboo & Cypress foreground framing
+		{
+			const TArray<USkeletalMesh*> LavMeshes = FindLocalMegaplantAssemblies(TEXT("lavender"));
+			const TArray<USkeletalMesh*> BamMeshes = FindLocalMegaplantAssemblies(TEXT("bamboo"));
+			const TArray<USkeletalMesh*> CypMeshes = FindLocalMegaplantAssemblies(TEXT("cypress"));
+			FRandomStream GDice(Hole.Number * 3571 + 17);
+			if (LavMeshes.Num() > 0)
+			{
+				UInstancedSkinnedMeshComponent* LavC = AddSkinnedPlants(LavMeshes[0], 0.f, 220.f);
+				LavC->SetCastShadow(false);
+				ApplyMegaplantSeasonTint(LavC, LavMeshes[0], TEXT("lavender"), 1, false);
+				const FBox LBox = LavMeshes[0]->GetImportedBounds().GetBox();
+				const double LMeshH = FMath::Max(1.0, LBox.Max.Z - LBox.Min.Z);
+				TArray<FTransform> LXf;
+				// Dense lavender banks right beside both tee lanterns & along the foreground rough flanks
+				const FVector2D Anchors[2] = { L1, L2 };
+				for (int32 A = 0; A < 2; A++)
+				{
+					for (int32 J = 0; J < 14; J++)
+					{
+						const float Ang = GDice.FRandRange(0.f, UE_TWO_PI);
+						const float Rad = GDice.FRandRange(0.9f, 5.8f);
+						const FVector2D P = Anchors[A] + FVector2D(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad);
+						if (!IsCleanRough(P.X, P.Y, 1.5f)) continue;
+						const float Y = Hole.HeightAt(P.X, P.Y);
+						if (Y < Hole.WaterLevel + 0.15f) continue;
+						const double Sc = (GDice.FRandRange(0.46f, 0.80f) * 100.0) / LMeshH;
+						FVector At = Hq::ToUnreal(P.X, Y - 0.05f, P.Y);
+						At.Z += -LBox.Min.Z * Sc;
+						LXf.Add(FTransform(FRotator(0.f, GDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Sc * 1.25f, Sc * 1.25f, Sc)));
+					}
+				}
+				if (LXf.Num() > 0) { TArray<int32> Anims; Anims.Init(0, LXf.Num()); LavC->AddInstances(LXf, Anims, false, false); LavC->MarkRenderStateDirty(); }
+			}
+			if (BamMeshes.Num() > 0)
+			{
+				UInstancedSkinnedMeshComponent* BamC = AddSkinnedPlants(BamMeshes[0], 0.f, 450.f);
+				BamC->SetCastShadow(true);
+				ApplyMegaplantSeasonTint(BamC, BamMeshes[0], TEXT("bamboo"), 0, false);
+				const FBox BBox = BamMeshes[0]->GetImportedBounds().GetBox();
+				const double BMeshH = FMath::Max(1.0, BBox.Max.Z - BBox.Min.Z);
+				TArray<FTransform> BXf;
+				for (int32 J = 0; J < 16; J++)
+				{
+					const float SideSign = (J % 2 == 0) ? -1.f : 1.f;
+					const float F = GDice.FRandRange(18.f, 58.f);
+					const float Lat = SideSign * GDice.FRandRange(16.f, 30.f);
+					const FVector2D P = Tee2D + FwdS * F + RightS * Lat;
+					if (!IsCleanRough(P.X, P.Y, 5.0f)) continue;
+					const float Y = Hole.HeightAt(P.X, P.Y);
+					if (Y < Hole.WaterLevel + 0.1f) continue;
+					const double Sc = (GDice.FRandRange(11.f, 16.5f) * 100.0) / BMeshH;
+					FVector At = Hq::ToUnreal(P.X, Y - 0.2f, P.Y);
+					At.Z += -BBox.Min.Z * Sc;
+					BXf.Add(FTransform(FRotator(0.f, GDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Sc * 1.15f, Sc * 1.15f, Sc)));
+				}
+				if (BXf.Num() > 0) { TArray<int32> Anims; Anims.Init(0, BXf.Num()); BamC->AddInstances(BXf, Anims, false, false); BamC->MarkRenderStateDirty(); }
+			}
+			if (CypMeshes.Num() > 0)
+			{
+				UInstancedSkinnedMeshComponent* CypC = AddSkinnedPlants(CypMeshes[0], 0.f, 550.f);
+				CypC->SetCastShadow(true);
+				ApplyMegaplantSeasonTint(CypC, CypMeshes[0], TEXT("cypress"), 0, false);
+				const FBox CBox = CypMeshes[0]->GetImportedBounds().GetBox();
+				const double CMeshH = FMath::Max(1.0, CBox.Max.Z - CBox.Min.Z);
+				TArray<FTransform> CXf;
+				for (int32 J = 0; J < 10; J++)
+				{
+					const float SideSign = (J % 2 == 0) ? -1.f : 1.f;
+					const float F = GDice.FRandRange(24.f, 75.f);
+					const float Lat = SideSign * GDice.FRandRange(18.f, 34.f);
+					const FVector2D P = Tee2D + FwdS * F + RightS * Lat;
+					if (!IsCleanRough(P.X, P.Y, 6.0f)) continue;
+					const float Y = Hole.HeightAt(P.X, P.Y);
+					if (Y < Hole.WaterLevel + 0.1f) continue;
+					const double Sc = (GDice.FRandRange(13.f, 20.f) * 100.0) / CMeshH;
+					FVector At = Hq::ToUnreal(P.X, Y - 0.25f, P.Y);
+					At.Z += -CBox.Min.Z * Sc;
+					CXf.Add(FTransform(FRotator(0.f, GDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Sc * 1.10f, Sc * 1.10f, Sc)));
+				}
+				if (CXf.Num() > 0) { TArray<int32> Anims; Anims.Init(0, CXf.Num()); CypC->AddInstances(CXf, Anims, false, false); CypC->MarkRenderStateDirty(); }
+			}
+		}
+
+		// D) Scenic arched vermilion Japanese garden footbridge on non-bridge holes (strictly in rough, NEVER on fairway!)
+		if (!Hole.Bridge.bValid)
+		{
+			const float BridgeAlong = FMath::Clamp(HoleLen * 0.24f, 28.f, 68.f);
+			const float BridgeLat = ((Hole.Number % 2 == 1) ? -1.f : 1.f) * 24.f;
+			const FVector2D BC = Tee2D + FwdS * BridgeAlong + RightS * BridgeLat;
+			const float BY = Hole.HeightAt(BC.X, BC.Y);
+			if (IsCleanRough(BC.X, BC.Y, 7.5f) && BY > Hole.WaterLevel - 0.4f) {
+
+			const float Span = 11.5f;
+			const float ArchH = 1.45f;
+			const int32 Segs = 11;
+			const float SegL = Span / (float)Segs;
+			// Angle bridge across the side path so its iconic red arch is visible in 3/4 profile from the tee
+			const float BYaw = SakuraYawDeg + ((Hole.Number % 2 == 1) ? 32.f : -32.f);
+			const float BRad = FMath::DegreesToRadians(BYaw);
+			const FVector2D BDir(FMath::Sin(BRad), -FMath::Cos(BRad));
+			const FVector2D BPerp(-BDir.Y, BDir.X);
+			for (int32 I = 0; I < Segs; I++)
+			{
+				const float T = ((float)I + 0.5f) / (float)Segs;
+				const float Off = (T - 0.5f) * Span;
+				const FVector2D P = BC + BDir * Off;
+				const float AY = ArchH * FMath::Sin(T * PI);
+				const float Pitch = FMath::RadiansToDegrees(FMath::Atan((ArchH * PI * FMath::Cos(T * PI)) / Span));
+				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Timber"), Hq::ToUnreal(P.X, BY + AY + 0.25f, P.Y), FVector(SegL * 1.08f, 2.3f, 0.18f), FRotator(Pitch, BYaw, 0.f)));
+				for (const float Side : { -1.12f, 1.12f })
+				{
+					const FVector2D RP = P + BPerp * Side;
+					HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_RedPaint"), Hq::ToUnreal(RP.X, BY + AY + 1.12f, RP.Y), FVector(SegL * 1.10f, 0.14f, 0.14f), FRotator(Pitch, BYaw, 0.f)));
+					HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_RedPaint"), Hq::ToUnreal(RP.X, BY + AY + 0.68f, RP.Y), FVector(SegL * 1.08f, 0.09f, 0.09f), FRotator(Pitch, BYaw, 0.f)));
+					if (I % 2 == 0 || I == Segs - 1)
+					{
+						HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_RedPaint"), Hq::ToUnreal(RP.X, BY + AY + 0.68f, RP.Y), FVector(0.15f, 0.15f, 1.02f), FRotator(0.f, BYaw, 0.f)));
+						if (I == 0 || I == Segs - 1 || I == Segs / 2)
+							HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_Bronze"), Hq::ToUnreal(RP.X, BY + AY + 1.30f, RP.Y), FVector(0.20f, 0.20f, 0.22f), FRotator::ZeroRotator));
+					}
+				}
+			}
+			}
+		}
+	}
+
 	// 11. NORDIC TIMBER-AND-GLASS CLUBHOUSE LODGE (overlooking turn/finish holes)
 	// =========================================================================
 	if (Hole.Arch.HasFeature(TEXT("clubhouse-lodge")))
@@ -3787,7 +4129,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 15. WILDFLOWER & GOLDEN FESCUE FOREGROUND BANKS (GSPro Images 1 & 3!)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("wildflower-fescue-bank")))
+	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("wildflower-fescue-bank")) && Hole.Course != TEXT("old-heath"))
 	{
 		UProceduralMeshComponent* Fescue = NewObject<UProceduralMeshComponent>(this);
 		Fescue->SetupAttachment(RootComponent);
@@ -3845,7 +4187,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 16. FORESTED AUTUMN MOUNTAIN BACKDROP (GSPro Image 3 blazing autumn peak!)
 	// =========================================================================
-	if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")))
+	if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath"))
 	{
 		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
 		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
@@ -3856,9 +4198,10 @@ void AHqWorld::BuildCourseProps()
 		const float PeakShift = (Hole.Number % 2 == 0) ? -28.f : 28.f;
 		const FVector2D PeakCenter = Tee2D + FwdMtn * PeakDist + RightMtn * PeakShift;
 		const float PeakBaseY = FMath::Max(Hole.Pin.Y - 4.f, Hole.WaterLevel + 0.5f);
-		const float PeakH = 58.f + (Hole.Number % 3) * 11.f;
-		const float HalfSpanU = 195.f;
-		const float HalfSpanV = 95.f;
+		const bool bSakuraRange = (Hole.Course == TEXT("old-heath"));
+		const float PeakH = bSakuraRange ? (56.f + (Hole.Number % 3) * 10.f) : (58.f + (Hole.Number % 3) * 11.f);
+		const float HalfSpanU = bSakuraRange ? 440.f : 195.f;
+		const float HalfSpanV = bSakuraRange ? 135.f : 95.f;
 
 		auto MtnHeight = [&](float Lu, float Lv) -> float
 		{
@@ -3866,9 +4209,11 @@ void AHqWorld::BuildCourseProps()
 			const float Nv = Lv / HalfSpanV;
 			const float R2 = Nu * Nu + Nv * Nv;
 			if (R2 >= 1.0f) return PeakBaseY - 6.f;
-			const float Dome = FMath::Pow(1.f - R2, 1.35f);
-			const float Ridge = 1.f + 0.16f * FMath::Sin(Nu * 4.5f + Hole.Number) + 0.09f * FMath::Cos(Nv * 5.2f - Hole.Number * 0.7f);
-			return PeakBaseY - 3.f + PeakH * Dome * Ridge;
+			const float Dome = FMath::Pow(1.f - R2, bSakuraRange ? 1.15f : 1.35f);
+			const float Ridge = bSakuraRange
+				? (0.95f + 0.30f * FMath::Sin(Nu * 5.4f + Hole.Number * 1.1f) + 0.18f * FMath::Cos(Nu * 9.2f - Hole.Number * 0.7f) + 0.10f * FMath::Cos(Nv * 4.8f))
+				: (1.f + 0.16f * FMath::Sin(Nu * 4.5f + Hole.Number) + 0.09f * FMath::Cos(Nv * 5.2f - Hole.Number * 0.7f));
+			return PeakBaseY - 3.f + PeakH * Dome * FMath::Max(0.25f, Ridge);
 		};
 
 		// Sculpted mountain ridge mesh
@@ -3909,10 +4254,16 @@ void AHqWorld::BuildCourseProps()
 		}
 		const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
 		MtnRidge->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
-		if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"))) MtnRidge->SetMaterial(0, RM);
+		if (UMaterialInterface* RM = Asset<UMaterialInterface>(bSakuraRange ? TEXT("/Game/SW/M_DistantMountain.M_DistantMountain") : TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"))) MtnRidge->SetMaterial(0, RM);
 
 		// Populate the mountain face with dense multi-toned Megaplant Nanite trees (reusing already-loaded assemblies -> 0 extra RAM!), with CC0 fallback
-		const FString MtnSpecies[4] = { TEXT("maple"), TEXT("oak"), TEXT("birch"), TEXT("spruce") };
+		const bool bSakuraMtn = (Hole.Course == TEXT("old-heath"));
+		const FString MtnSpecies[4] = {
+			bSakuraMtn ? TEXT("cypress") : TEXT("maple"),
+			bSakuraMtn ? TEXT("yoshino_cherry") : TEXT("oak"),
+			bSakuraMtn ? TEXT("ginkgo") : TEXT("birch"),
+			bSakuraMtn ? TEXT("cypress") : TEXT("spruce")
+		};
 		TArray<USkeletalMesh*> MtnMegaMeshes;
 		bool bHasMtnMega = true;
 		for (int32 M = 0; M < 4; M++)
@@ -3936,21 +4287,28 @@ void AHqWorld::BuildCourseProps()
 				MtnSkXforms.AddDefaulted();
 			}
 			FRandomStream MDice(Hole.Number * 4099 + 19);
-			for (int32 TIdx = 0; TIdx < 480; TIdx++)
+			const int32 MtnTreeCount = bSakuraMtn ? 1280 : 480;
+			for (int32 TIdx = 0; TIdx < MtnTreeCount; TIdx++)
 			{
-				const float Lu = MDice.FRandRange(-HalfSpanU * 0.88f, HalfSpanU * 0.88f);
-				const float Lv = MDice.FRandRange(-HalfSpanV * 0.88f, HalfSpanV * 0.25f);
+				const float Lu = MDice.FRandRange(-HalfSpanU * 0.94f, HalfSpanU * 0.94f);
+				const float Lv = MDice.FRandRange(-HalfSpanV * 0.92f, HalfSpanV * 0.20f);
 				const float Nu = Lu / HalfSpanU;
 				const float Nv = Lv / HalfSpanV;
-				if (Nu * Nu + Nv * Nv > 0.88f) continue;
+				if (Nu * Nu + Nv * Nv > 0.92f) continue;
 				const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
 				const float Y = MtnHeight(Lu, Lv);
-				if (Y < PeakBaseY + 1.0f) continue;
-				const int32 M = (TIdx % 5 == 0) ? 3 : (TIdx % 3);
+				if (Y < PeakBaseY + 0.5f) continue;
+				int32 M = (TIdx % 5 == 0) ? 3 : (TIdx % 3);
+				if (bSakuraMtn)
+				{
+					// 86% deep emerald Japanese Cypress & Ginkgo canopy; 14% pink Sakura blossoms tucked into lower foothills!
+					const bool bFoothill = (Y < PeakBaseY + PeakH * 0.50f);
+					M = (bFoothill && (TIdx % 7 == 0)) ? 1 : ((TIdx % 4 == 0) ? 2 : 0);
+				}
 				const FBox& Box = MtnSkBoxes[M];
-				const float TreeH = MDice.FRandRange(20.f, 32.f);
+				const float TreeH = bSakuraMtn ? MDice.FRandRange(24.f, 36.f) : MDice.FRandRange(20.f, 32.f);
 				const double Scale = TreeH * 100.0 / FMath::Max(1.0, Box.Max.Z - Box.Min.Z);
-				const float Slim = MDice.FRandRange(1.25f, 1.55f);
+				const float Slim = bSakuraMtn ? MDice.FRandRange(1.55f, 2.05f) : MDice.FRandRange(1.25f, 1.55f);
 				FVector At = Hq::ToUnreal(W.X, Y - 1.2f, W.Y);
 				At.Z += -Box.Min.Z * Scale;
 				MtnSkXforms[M].Add(FTransform(FRotator(0.f, MDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Scale * Slim, Scale * Slim, Scale)));
@@ -4342,7 +4700,7 @@ void AHqWorld::BuildCourseProps()
 		FString Spec = ST.Kind;
 		if (Hole.Course == TEXT("cliff-coast") && (Spec == TEXT("pine") || Spec == TEXT("spruce"))) Spec = TEXT("aleppo");
 		else if (Hole.Course == TEXT("cliff-coast") && Spec == TEXT("oak")) Spec = TEXT("cypress");
-		else if (Hole.Course == TEXT("old-heath") && Spec == TEXT("spruce")) Spec = TEXT("pine");
+		else if (Hole.Course == TEXT("old-heath")) Spec = (Spec == TEXT("spruce") || Spec == TEXT("pine")) ? TEXT("cypress") : TEXT("yoshino_cherry");
 		TArray<USkeletalMesh*> SMList = FindLocalMegaplantAssemblies(Spec);
 		if (SMList.Num() == 0) SMList = FindLocalMegaplantAssemblies(TEXT("oak"));
 		if (SMList.Num() > 0)
@@ -4404,14 +4762,25 @@ void AHqWorld::BuildCourseProps()
 			const float Slope = ((Hole.Bridge.By - Hole.Bridge.Ay) + ArchPeak * PI * FMath::Cos(T * PI)) / SpanLen;
 			const float PitchDeg = FMath::RadiansToDegrees(FMath::Atan(Slope));
 			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Timber"), Hq::ToUnreal(SX, BaseY + ArchY, SZ), FVector(StepLen * 1.06f, 3.1f, 0.22f), FRotator(PitchDeg, BridgeYaw, 0.f)));
+			const bool bSakuraBridge = (Hole.Course == TEXT("old-heath"));
+			const TCHAR* RailMat = bSakuraBridge ? TEXT("M_RedPaint") : TEXT("M_DarkTimber");
 			for (const float Side : { -1.48f, 1.48f })
 			{
 				const float RX = SX + PerpX * Side;
 				const float RZ = SZ + PerpZ * Side;
-				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_DarkTimber"), Hq::ToUnreal(RX, BaseY + ArchY + 0.96f, RZ), FVector(StepLen * 1.08f, 0.14f, 0.14f), FRotator(PitchDeg, BridgeYaw, 0.f)));
+				HoleParts.Add(AddShape(TEXT("Cube"), RailMat, Hq::ToUnreal(RX, BaseY + ArchY + 0.98f, RZ), FVector(StepLen * 1.08f, 0.16f, 0.15f), FRotator(PitchDeg, BridgeYaw, 0.f)));
+				if (bSakuraBridge)
+				{
+					HoleParts.Add(AddShape(TEXT("Cube"), RailMat, Hq::ToUnreal(RX, BaseY + ArchY + 0.52f, RZ), FVector(StepLen * 1.06f, 0.10f, 0.10f), FRotator(PitchDeg, BridgeYaw, 0.f)));
+				}
 				if (I % 2 == 0 || I == Steps - 1)
 				{
-					HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_DarkTimber"), Hq::ToUnreal(RX, BaseY + ArchY + 0.48f, RZ), FVector(0.16f, 0.16f, 1.08f), FRotator(0.f, BridgeYaw, 0.f)));
+					HoleParts.Add(AddShape(TEXT("Cube"), RailMat, Hq::ToUnreal(RX, BaseY + ArchY + 0.50f, RZ), FVector(0.18f, 0.18f, 1.14f), FRotator(0.f, BridgeYaw, 0.f)));
+					if (bSakuraBridge && (I == 0 || I == Steps - 1 || I == Steps / 2))
+					{
+						// Giboshi bronze post finial on vermilion bridge posts
+						HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_Bronze"), Hq::ToUnreal(RX, BaseY + ArchY + 1.18f, RZ), FVector(0.22f, 0.22f, 0.24f), FRotator::ZeroRotator));
+					}
 				}
 			}
 			if (I > 0 && I < Steps - 1 && I % 4 == 0)

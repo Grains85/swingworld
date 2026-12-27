@@ -11,10 +11,10 @@ export const COURSE_COPY: Record<string, CourseCopy> = {
     en: "A coast course of our own with nine holes out on the cliff edge: the 1st, 8th and 9th, and then all the way home from the 13th. The sea breaks below you, the wind gets up and 91 bunkers wait for anything off line.",
   },
   "old-heath": {
-    pitchSv: "Ljunghed och vind – utan ett enda träd",
-    pitchEn: "Heather and wind – not a tree in sight",
-    sv: "Gammaldags linksgolf på en vidöppen hed: böljande fairways, 95 djupa grytbunkrar och stora greener. Slå längs den låga stenmuren, över bäcken och hem mot det gamla stenhuset.",
-    en: "Old-fashioned links golf on a wide-open heath: rolling fairways, 95 deep pot bunkers and big greens. Play along the low stone wall, over the burn and home to the old stone house.",
+    pitchSv: "Körsbärsblom, bambu & röda broar i vårdalen",
+    pitchEn: "Cherry blossoms, bamboo & arched bridges in a spring valley",
+    sv: "En japansk vårdal i full körsbärsblom: böljande smaragdgröna fairways, skarpa vita bunkrar, spegeldammar, välvda röda broar, bambudungar, lavendel och skulpturala cypresser mot solbelysta bergsryggar.",
+    en: "A Japanese spring valley in full Yoshino cherry bloom: rolling emerald fairways, crisp white bunkers, mirror koi ponds, arched vermilion bridges, bamboo thickets, lavender banks and sculpted cypresses beneath sunlit mountain ridges.",
   },
   "autumn-ridge": {
     pitchSv: "Nordisk höst i lågt solljus",

@@ -49,13 +49,13 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
   },
   "old-heath": {
     style: "realistic",
-    badgeSv: "LINKS",
-    badgeEn: "LINKS",
-    accent: "#10b981",
-    lengthLabel: "18 HÅL · PAR 72 · 6 324 M",
+    badgeSv: "VÅRDAL",
+    badgeEn: "SAKURA VALLEY",
+    accent: "#f472b6",
+    lengthLabel: "18 HÅL · PAR 72",
     kidRating: "★★★★★",
-    highlightSv: "Vidöppen ljunghed med 95 grytbunkrar, stora greener, stenmur och bäck",
-    highlightEn: "Wide-open heath with 95 pot bunkers, big greens, a stone wall and a burn",
+    highlightSv: "Japansk vårdal i körsbärsblom med cypresser, bambudungar, röda broar, lavendel & spegeldammar",
+    highlightEn: "Japanese spring valley in full cherry bloom with cypress groves, bamboo, arched bridges, lavender & koi ponds",
   },
   "autumn-ridge": {
     style: "realistic",
@@ -171,6 +171,9 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
     highlightEn: "Blossoming meadow course with cream peaks, piñatas, candy ramps & gummy bumpers",
   },
 };
+
+/** Flagship courses with full custom-3D-asset Unreal HQ overhauls (no TODO badge). */
+const FINISHED_HQ_COURSES = new Set<string>(["autumn-ridge", "cliff-coast", "old-heath"]);
 
 const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
   { key: "all", sv: "ALLA", en: "ALL" },
@@ -494,6 +497,7 @@ export class GolfCourseSelector {
       '<div class="gsp-details-art">',
       `  <img src="${getCardArtUrl(choice.id)}" alt="${choice.name}" draggable="false" onerror="this.onerror=null;this.src='${getFallbackArtUrl(choice.id)}'" />`,
       `  <span class="gsp-thumb-badge">${badge}</span>`,
+      !FINISHED_HQ_COURSES.has(choice.id) ? `  <span class="gsp-thumb-todo" data-gsp-todo-badge>${L("TODO · UNDER ARBETE", "TODO")}</span>` : "",
       '</div>',
       `<div class="gsp-details-kicker">${L("VALD BANA", "SELECTED COURSE")}</div>`,
       `<h2 class="gsp-details-name" data-gsp-details-name>${choice.name}</h2>`,
@@ -778,7 +782,7 @@ export class GolfCourseSelector {
       row.innerHTML = [
         '<div class="gsp-thumb-wrap">',
         `  <img class="gsp-thumb" src="${artUrl}" alt="${choice.name}" draggable="false" onerror="this.onerror=null;this.src='${getFallbackArtUrl(choice.id)}'" />`,
-        `  <span class="gsp-thumb-badge">${badge}</span>`,
+        `  <span class="gsp-thumb-badge">${badge}</span>${!FINISHED_HQ_COURSES.has(choice.id) ? `<span class="gsp-thumb-todo" data-gsp-todo-badge>${L("TODO · UNDER ARBETE", "TODO")}</span>` : ""}`,
         '</div>',
         '<div class="gsp-course-info">',
         '  <div class="gsp-course-top">',

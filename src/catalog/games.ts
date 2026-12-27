@@ -275,8 +275,8 @@ export const GAMES: Record<string, GameDef> = {
   },
   "old-heath": {
     id: "old-heath",
-    name: "Gamla Heden",
-    tagline: "Vidöppen linksgolf över ljunghed — djupa grytbunkrar, stenmur och vind (Par 72, 6 324 m)",
+    name: "Körsbärsdalen",
+    tagline: "Japansk vårdal i körsbärsblom — japansk cypress, bambu, spegeldammar, röda broar & lavendel (Par 72, 6 324 m)",
     group: "fantasy-golf",
     status: "active",
     preview: "/assets/menu/old-heath.webp",

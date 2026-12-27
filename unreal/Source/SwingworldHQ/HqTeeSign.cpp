@@ -556,7 +556,7 @@ namespace
 	{
 		const FString Id = Hole.Course.IsEmpty() ? Hole.Key : Hole.Course;
 		if (Id.Contains(TEXT("cliff-coast"))) return TEXT("KLIPPKUSTEN");
-		if (Id.Contains(TEXT("old-heath")))   return TEXT("GAMLA HEDEN");
+		if (Id.Contains(TEXT("old-heath")))   return TEXT("KÖRSBÄRSDALEN");
 		return TEXT("HÖSTPARKEN");
 	}
 

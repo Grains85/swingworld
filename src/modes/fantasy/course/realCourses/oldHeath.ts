@@ -20,8 +20,8 @@ export type RealCourseSourceMeta = {
 
 export const OLD_HEATH_META: RealCourseSourceMeta = {
   "id": "old-heath",
-  "nameEn": "The Old Heath",
-  "nameSv": "Gamla Heden",
+  "nameEn": "Sakura Valley",
+  "nameSv": "Körsbärsdalen",
   "elevationSource": "Open-Meteo Elevation API (Copernicus DEM)",
   "importedAt": "2026-12-23",
   "holeCount": 18,
@@ -37,8 +37,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 1,
     "par": 4,
     "distanceM": 388,
-    "nameSv": "Ljungporten",
-    "nameEn": "Heather Gate",
+    "nameSv": "Körsbärsallén",
+    "nameEn": "Cherry Avenue",
     "tipSv": "Hål 1: par 4, 388 m, 7 bunkrar.",
     "tipEn": "Hole 1: par 4, 388 m, 7 bunkers.",
     "teePos": [
@@ -148,7 +148,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "heathland",
       "elevationStory": "ridge-drop",
-      "openness": 0.84,
+      "openness": 0.62,
       "rockOutcropDensity": 0.3,
       "fescueProminence": 0.88,
       "bunkerStyle": "pot-revetted",
@@ -158,7 +158,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "hero-sentinel-tree",
         "stone-wall-tee"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -166,8 +166,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 2,
     "par": 3,
     "distanceM": 140,
-    "nameSv": "Lärkan",
-    "nameEn": "The Lark",
+    "nameSv": "Koi-dammen",
+    "nameEn": "Koi Pond",
     "tipSv": "Hål 2: par 3, 140 m, 4 bunkrar.",
     "tipEn": "Hole 2: par 3, 140 m, 4 bunkers.",
     "teePos": [
@@ -266,7 +266,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "peninsula-water",
         "timber-boardwalk"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -274,8 +274,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 3,
     "par": 4,
     "distanceM": 272,
-    "nameSv": "Torvmossen",
-    "nameEn": "Peat Moss",
+    "nameSv": "Bambubäcken",
+    "nameEn": "Bamboo Creek",
     "tipSv": "Hål 3: par 4, 272 m, 6 bunkrar.",
     "tipEn": "Hole 3: par 4, 272 m, 6 bunkers.",
     "teePos": [
@@ -379,7 +379,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "green-terrace-wall",
         "boulder-hillside"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -387,8 +387,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 4,
     "par": 4,
     "distanceM": 357,
-    "nameSv": "Kvarnvallen",
-    "nameEn": "Mill Bank",
+    "nameSv": "Cypressåsen",
+    "nameEn": "Cypress Ridge",
     "tipSv": "Hål 4: par 4, 357 m, 5 bunkrar.",
     "tipEn": "Hole 4: par 4, 357 m, 5 bunkers.",
     "teePos": [
@@ -499,7 +499,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "estate-stone-wall",
         "wildflower-fescue-bank"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -507,8 +507,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 5,
     "par": 5,
     "distanceM": 442,
-    "nameSv": "Hareskuttet",
-    "nameEn": "Hare's Leap",
+    "nameSv": "Lavendelslänten",
+    "nameEn": "Lavender Slope",
     "tipSv": "Hål 5: par 5, 442 m, dogleg höger, 5 bunkrar.",
     "tipEn": "Hole 5: par 5, 442 m, dogleg right, 5 bunkers.",
     "teePos": [
@@ -618,7 +618,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "estate-stone-wall",
         "split-rail-fence"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -626,8 +626,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 6,
     "par": 4,
     "distanceM": 381,
-    "nameSv": "Långa Muren",
-    "nameEn": "The Long Wall",
+    "nameSv": "Röda Bron",
+    "nameEn": "Crimson Bridge",
     "tipSv": "Hål 6: par 4, 381 m, dogleg höger, 4 bunkrar.",
     "tipEn": "Hole 6: par 4, 381 m, dogleg right, 4 bunkers.",
     "teePos": [
@@ -717,7 +717,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "green-terrace-wall",
         "stone-wall-tee"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -725,8 +725,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 7,
     "par": 4,
     "distanceM": 353,
-    "nameSv": "Blåklockan",
-    "nameEn": "Bluebell",
+    "nameSv": "Stenlyktan",
+    "nameEn": "Stone Lantern",
     "tipSv": "Hål 7: par 4, 353 m, 8 bunkrar.",
     "tipEn": "Hole 7: par 4, 353 m, 8 bunkers.",
     "teePos": [
@@ -853,7 +853,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "terraced-tees",
         "estate-stone-wall"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -861,8 +861,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 8,
     "par": 4,
     "distanceM": 363,
-    "nameSv": "Vadstället",
-    "nameEn": "The Ford",
+    "nameSv": "Spegelviken",
+    "nameEn": "Mirror Cove",
     "tipSv": "Hål 8: par 4, 363 m, dogleg höger, vatten i spel, 2 bunkrar.",
     "tipEn": "Hole 8: par 4, 363 m, dogleg right, water in play, 2 bunkers.",
     "teePos": [
@@ -968,7 +968,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "timber-boardwalk",
         "wildflower-fescue-bank"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -976,8 +976,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 9,
     "par": 4,
     "distanceM": 359,
-    "nameSv": "Kråkboet",
-    "nameEn": "Crow's Nest",
+    "nameSv": "Tempelterrassen",
+    "nameEn": "Temple Terrace",
     "tipSv": "Hål 9: par 4, 359 m, vatten i spel, 1 bunker.",
     "tipEn": "Hole 9: par 4, 359 m, water in play, 1 bunker.",
     "teePos": [
@@ -1096,7 +1096,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "estate-stone-wall"
       ],
       "clubhouseSide": "right",
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -1104,8 +1104,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 10,
     "par": 4,
     "distanceM": 302,
-    "nameSv": "Sandrevet",
-    "nameEn": "Sand Ridge",
+    "nameSv": "Vårvinden",
+    "nameEn": "Spring Breeze",
     "tipSv": "Hål 10: par 4, 302 m, dogleg vänster, vatten i spel.",
     "tipEn": "Hole 10: par 4, 302 m, dogleg left, water in play.",
     "teePos": [
@@ -1212,7 +1212,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "peninsula-water",
         "timber-boardwalk"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -1220,8 +1220,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 11,
     "par": 4,
     "distanceM": 406,
-    "nameSv": "Ginstsnåret",
-    "nameEn": "Gorse Thicket",
+    "nameSv": "Ginkgodungen",
+    "nameEn": "Ginkgo Grove",
     "tipSv": "Hål 11: par 4, 406 m, vatten i spel, 7 bunkrar.",
     "tipEn": "Hole 11: par 4, 406 m, water in play, 7 bunkers.",
     "teePos": [
@@ -1341,7 +1341,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "boulder-hillside",
         "estate-stone-wall"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -1349,8 +1349,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 12,
     "par": 4,
     "distanceM": 391,
-    "nameSv": "Herdens Sten",
-    "nameEn": "Shepherd's Stone",
+    "nameSv": "Mossklippan",
+    "nameEn": "Mossy Crag",
     "tipSv": "Hål 12: par 4, 391 m, dogleg höger, 7 bunkrar.",
     "tipEn": "Hole 12: par 4, 391 m, dogleg right, 7 bunkers.",
     "teePos": [
@@ -1460,7 +1460,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "arch": {
       "zone": "heathland",
       "elevationStory": "ridge-drop",
-      "openness": 0.82,
+      "openness": 0.62,
       "rockOutcropDensity": 0.32,
       "fescueProminence": 0.88,
       "bunkerStyle": "pot-revetted",
@@ -1470,7 +1470,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "stone-wall-tee",
         "split-rail-fence"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -1478,8 +1478,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 13,
     "par": 4,
     "distanceM": 455,
-    "nameSv": "Vipan",
-    "nameEn": "The Lapwing",
+    "nameSv": "Blomsterdalen",
+    "nameEn": "Blossom Valley",
     "tipSv": "Hål 13: par 4, 455 m, 7 bunkrar.",
     "tipEn": "Hole 13: par 4, 455 m, 7 bunkers.",
     "teePos": [
@@ -1590,7 +1590,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "green-terrace-wall",
         "estate-stone-wall"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -1598,8 +1598,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 14,
     "par": 5,
     "distanceM": 448,
-    "nameSv": "Dimbanken",
-    "nameEn": "Mist Bank",
+    "nameSv": "Dimdalen",
+    "nameEn": "Misty Glen",
     "tipSv": "Hål 14: par 5, 448 m, 9 bunkrar.",
     "tipEn": "Hole 14: par 5, 448 m, 9 bunkers.",
     "teePos": [
@@ -1737,7 +1737,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "wildflower-fescue-bank",
         "terraced-tees"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -1745,8 +1745,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 15,
     "par": 4,
     "distanceM": 406,
-    "nameSv": "Tranbärskärret",
-    "nameEn": "Cranberry Bog",
+    "nameSv": "Näckrosdammen",
+    "nameEn": "Lotus Pond",
     "tipSv": "Hål 15: par 4, 406 m, 7 bunkrar.",
     "tipEn": "Hole 15: par 4, 406 m, 7 bunkers.",
     "teePos": [
@@ -1871,7 +1871,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "timber-boardwalk",
         "estate-stone-wall"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -1879,8 +1879,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 16,
     "par": 4,
     "distanceM": 378,
-    "nameSv": "Den Tysta",
-    "nameEn": "The Quiet One",
+    "nameSv": "Stilla Bäcken",
+    "nameEn": "Still Brook",
     "tipSv": "Hål 16: par 4, 378 m, dogleg vänster, 4 bunkrar.",
     "tipEn": "Hole 16: par 4, 378 m, dogleg left, 4 bunkers.",
     "teePos": [
@@ -1979,7 +1979,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "hero-sentinel-tree",
         "stone-wall-tee"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -1987,8 +1987,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 17,
     "par": 3,
     "distanceM": 185,
-    "nameSv": "Vindflöjeln",
-    "nameEn": "Weather Vane",
+    "nameSv": "Bergsutsikten",
+    "nameEn": "Mountain Overlook",
     "tipSv": "Hål 17: par 3, 185 m, 3 bunkrar.",
     "tipEn": "Hole 17: par 3, 185 m, 3 bunkers.",
     "teePos": [
@@ -2080,7 +2080,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "rocky-creek-ravine",
         "peninsula-water"
       ],
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   },
@@ -2088,8 +2088,8 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
     "holeNumber": 18,
     "par": 4,
     "distanceM": 298,
-    "nameSv": "Kvällsklockan",
-    "nameEn": "Evening Bell",
+    "nameSv": "Paviljongen",
+    "nameEn": "The Pavilion",
     "tipSv": "Hål 18: par 4, 298 m, dogleg vänster, 9 bunkrar.",
     "tipEn": "Hole 18: par 4, 298 m, dogleg left, 9 bunkers.",
     "teePos": [
@@ -2216,7 +2216,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "estate-stone-wall"
       ],
       "clubhouseSide": "behind-green",
-      "mountainBackdrop": 0.55,
+      "mountainBackdrop": 0.88,
       "autumnAccent": 0.35
     }
   }

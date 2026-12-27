@@ -273,8 +273,33 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
     breadth: 1.18,
     lean: 1.7,
   },
-  // a links: no tree at all, gorse in banks
-  "old-heath": { ...WOOD, flora: "links", mix: [], young: 0, cover: 0, closed: false, veterans: null, shrubs: 0, shrubHeight: [1.2, 2.5], bushHeight: [0.6, 1.4] },
+  // Körsbärsdalen (Sakura Valley): blooming Yoshino cherry avenues, Japanese cypress, giant bamboo & ginkgo
+  "old-heath": {
+    ...WOOD,
+    flora: "woodland",
+    mix: [
+      { kind: "maple", share: 0.42, height: [10, 16] },
+      { kind: "spruce", share: 0.32, height: [13, 20] },
+      { kind: "birch", share: 0.16, height: [11, 17] },
+      { kind: "oak", share: 0.10, height: [12, 18] },
+    ],
+    young: 0.14,
+    cover: 0.24,
+    spacing: 0.65,
+    closed: false,
+    veterans: {
+      mix: [
+        { kind: "maple", share: 0.6, height: [17, 22] },
+        { kind: "spruce", share: 0.4, height: [20, 26] },
+      ],
+      cellM: 280,
+      spacingM: 180,
+      share: 0.72,
+    },
+    shrubs: 0.55,
+    shrubHeight: [1.1, 2.2],
+    bushHeight: [0.55, 1.25],
+  },
   // the Moon: rock spires, and now and then a monolith
   "space-hop": {
     ...WOOD,

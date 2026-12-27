@@ -152,7 +152,7 @@ const THEMES: Record<string, MenuThemeMeta> = {
   "horse-golf": { id: "horse-golf", accent: "#fbbf24" },
   "autumn-ridge": { id: "autumn-ridge", accent: "#d97706" },
   "cliff-coast": { id: "cliff-coast", accent: "#0ea5e9" },
-  "old-heath": { id: "old-heath", accent: "#10b981" },
+  "old-heath": { id: "old-heath", accent: "#f472b6" },
   "block-kingdom": { id: "block-kingdom", accent: "#10b981" },
   "robot-golf": { id: "robot-golf", accent: "#06b6d4" },
   "driving-range": { id: "driving-range", accent: "#38bdf8" },

@@ -154,8 +154,8 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     tagline: "18 holes by the sea — nine of them out on the cliff edge (Par 72, 6,776 m)",
   },
   "old-heath": {
-    name: "The Old Heath",
-    tagline: "Wide-open links golf across the heather — deep pot bunkers, a stone wall and wind (Par 72, 6,324 m)",
+    name: "Sakura Valley",
+    tagline: "Japanese spring valley in full cherry bloom — cypress groves, bamboo, mirror ponds, arched bridges & lavender (Par 72, 6,324 m)",
   },
   "block-kingdom": {
     name: "Block Kingdom",
