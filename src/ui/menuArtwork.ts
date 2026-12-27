@@ -202,8 +202,8 @@ export function resolveBackdropCategory(id: string): BackdropCategoryId {
   return BACKDROP_CATEGORY_MAP[id] ?? "world";
 }
 
-export function getBackdropUrl(id: string): string {
-  return `${BACKDROP_BASE}/${SHARED}/${resolveBackdropCategory(id)}.webp`;
+export function getBackdropUrl(id: string, profile?: PlayerProfile): string {
+  return `${BACKDROP_BASE}/${resolveProfile(profile)}/${resolveBackdropCategory(id)}.webp`;
 }
 
 export const getMenuArtwork = getCardArtUrl;

@@ -1372,11 +1372,11 @@ body.fantasy-active .sim-status {
 .gs-card {
   position: relative;
   flex: 1 1 0;
-  max-width: 312px;
-  min-width: 210px;
-  aspect-ratio: 0.79;
+  max-width: 348px;
+  min-width: 224px;
+  aspect-ratio: 16 / 10;
   padding: 0;
-  border-radius: 14px;
+  border-radius: 16px;
   overflow: hidden;
   border: 2px solid rgba(255, 255, 255, 0.74);
   background: #0d131c;
@@ -1456,13 +1456,6 @@ body.fantasy-active .sim-status {
   );
 }
 
-.gs-card[data-choice-id="bandy"] .gs-card-art {
-  object-position: 78% center;
-}
-
-.gs-card[data-choice-id="bowling"] .gs-card-art {
-  object-position: 56% center;
-}
 
 .gs-card-footer {
   position: absolute;
@@ -1491,10 +1484,10 @@ body.fantasy-active .sim-status {
 }
 
 .gs-card-sub {
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  color: rgba(255, 255, 255, 0.74);
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.88);
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
 }
 
@@ -4464,3 +4457,21 @@ body:has(.sw-selector:not(.hidden)) .sim-status { top: 13px !important; left: 15
 .gs-title { text-shadow: 0 3px 18px rgba(0, 0, 0, 0.72), 0 1px 4px rgba(0, 0, 0, 0.85); }
 .gs-subtitle { color: rgba(255, 255, 255, 0.94); text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.95); }
 .gs-kicker { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85); }
+
+/* Unified studio menu polish */
+.world-menu[data-profile="kids"] .gs-card.focused,
+.world-menu[data-profile="kids"] .gs-card:hover {
+  border-color: #ffe066;
+  box-shadow:
+    0 24px 48px rgba(0, 0, 0, 0.62),
+    0 0 0 2px rgba(255, 224, 102, 0.92),
+    0 0 28px rgba(255, 200, 55, 0.34);
+}
+.world-menu[data-profile="adult"] .gs-card.focused,
+.world-menu[data-profile="adult"] .gs-card:hover {
+  border-color: #ffffff;
+  box-shadow:
+    0 24px 48px rgba(0, 0, 0, 0.68),
+    0 0 0 2px rgba(255, 255, 255, 0.95),
+    0 0 24px color-mix(in srgb, var(--gs-accent, #1d8cf8) 38%, transparent);
+}
