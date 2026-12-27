@@ -125,10 +125,9 @@ const GIMME_BLURB: Record<string, [string, string]> = {
 };
 
 const TIME_BLURB: Record<TimeOfDay, [string, string]> = {
-  day: ["Klart, ljust dagsljus och högt stående sol.", "Bright, crisp daylight with high sun."],
-  morning: ["Svalt, friskt morgonljus med mjukt dis.", "Fresh, cool morning light with soft mist."],
-  afternoon: ["Varmt eftermiddagsljus med längre skuggor.", "Warm afternoon sun with longer shadows."],
-  evening: ["Låg kvällssol och gyllene skymningsljus.", "Low evening sun and rich golden-hour glow."],
+  day: ["Hög, klar mitt-på-dagen-sol utan mörka skuggor på tee och fairway.", "High, bright midday sun with crisp sunlit tees and fairways."],
+  afternoon: ["Varmt, ljust eftermiddagsljus med hög sol och mjuk gyllene ton.", "Warm, bright sunlit afternoon with high sun and gentle golden warmth."],
+  soft: ["Ljust och mjukt dagsljus med lätt molnslöja och mjukare skuggor.", "Bright, even daylight with light cloud cover and soft shading."],
 };
 
 type CompareKind = "time" | "gimme";
@@ -163,16 +162,15 @@ function compareModalHtml(kind: CompareKind, time: TimeOfDay, gimme: number): st
   if (kind === "time") {
     title = L("Jämför tid på dagen", "Compare time of day");
     sub = L("Samma utslag på hål 1 på Autumn Ridge, i sommarljus.", "The same tee shot on Autumn Ridge hole 1, in summer.");
-    const order: TimeOfDay[] = ["day", "morning", "afternoon", "evening"];
+    const order: TimeOfDay[] = ["day", "afternoon", "soft"];
     const names: Record<TimeOfDay, string> = {
-      day: L("På dagen", "Day"),
-      morning: L("Morgon", "Morning"),
-      afternoon: L("Eftermiddag", "Afternoon"),
-      evening: L("Gyllene kväll", "Golden Evening"),
+      day: L("Mitt på dagen", "Midday Sun"),
+      afternoon: L("Eftermiddag", "Sunlit Afternoon"),
+      soft: L("Lätt skuggigt", "Lightly Shaded"),
     };
     body =
       `<div class="rs-compare-grid rs-compare-grid-time">` +
-      order.map((t) => compareCardHtml(`time:${t}`, t === time, names[t], L(TIME_BLURB[t][0], TIME_BLURB[t][1]), `/assets/previews/time-${t}.webp`)).join("") +
+      order.map((t) => compareCardHtml(`time:${t}`, t === time, names[t], L(TIME_BLURB[t][0], TIME_BLURB[t][1]), t === "soft" ? "/assets/previews/time-day.webp" : `/assets/previews/time-${t}.webp`)).join("") +
       `</div>`;
   } else {
     title = L("Jämför gimme", "Compare gimme");
@@ -759,7 +757,7 @@ export class RoundSettingsScreen {
         ) +
         row(
           `${L("Tid på dagen", "Time of day")}${compareButtonHtml("time")}`,
-          seg("time", TIMES_OF_DAY.map((t) => ({ v: t, label: t === "day" ? L("På dagen", "Day") : t === "morning" ? L("Morgon", "Morning") : t === "afternoon" ? L("Eftermiddag", "Afternoon") : L("Gyllene kväll", "Golden hour") })), setup.timeOfDay, "rs-seg-small rs-seg-grid2"),
+          seg("time", TIMES_OF_DAY.map((t) => ({ v: t, label: t === "day" ? L("Mitt på dagen", "Midday Sun") : t === "afternoon" ? L("Eftermiddag", "Afternoon") : L("Lätt skuggigt", "Light Shade") })), setup.timeOfDay, "rs-seg-small"),
           L("gäller Sommar och Höst", "applies to Summer and Autumn"),
         ) +
         row(L("Vind", "Wind"), seg("wind", [{ v: "calm", label: L("Lugnt", "Calm") }, { v: "breeze", label: L("Bris", "Breeze") }, { v: "windy", label: L("Blåsigt", "Windy") }], o.windMode)) +

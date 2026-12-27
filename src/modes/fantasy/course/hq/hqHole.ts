@@ -298,24 +298,12 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
         const crest = (22.0 + 40.0 * behindGreen) * flankBias + d * 0.11;
         far = Math.max(field.waterLevel + 2.0, y0 + crest + valleyWave);
       } else if (isDino || isMagic) {
-        // Monumental Jurassic canyon walls (dino-safari) & towering enchanted alpine amphitheater (magic-golf)
+        // Gentle rolling forested valley foothills (low & natural so real 3D LandscapePackOne / Snow_Mountain_Peak alpine horizon stays 100% unobstructed!)
         const hSeed = field.hole.holeNumber * (isDino ? 2.17 : 1.83) + 1.1;
-        const [tx, tz] = field.hole.teePos;
-        const sinH = Math.sin(field.teeHeading);
-        const cosH = Math.cos(field.teeHeading);
-        const ahead = (x - tx) * sinH - (z - tz) * cosH;
-        const side = (x - tx) * cosH + (z - tz) * sinH;
-        const behindGreen = smooth(field.hole.distanceM * 0.25, field.hole.distanceM * 0.85 + 150, ahead);
-        // Carve a dramatic deep canyon/valley drop on one side while towering mountain flanks rise steeply on the other & behind!
-        const valleySide = (field.hole.holeNumber % 2 === 0 ? 1 : -1) * side;
-        const canyonDrop = smooth(45, 220, valleySide) * (1 - behindGreen * 0.72);
-        const wallRise = smooth(-20, 170, -valleySide);
-        const strataWave =
-          26.0 * Math.sin(x * 0.0052 + hSeed) * Math.cos(z * 0.0046 - hSeed * 0.7) +
-          14.0 * Math.sin((x * 0.78 - z * 0.62) * 0.0098 + hSeed * 1.6) +
-          6.5 * Math.cos((x + z) * 0.017 - hSeed);
-        const peakBoost = (isMagic ? 34.0 : 28.0) + (isMagic ? 64.0 : 54.0) * behindGreen + (isMagic ? 36.0 : 32.0) * wallRise + d * 0.16;
-        far = Math.max(field.waterLevel + 1.8, y0 + peakBoost + strataWave - canyonDrop * 44.0);
+        const gentleWave =
+          5.5 * Math.sin(x * 0.0065 + hSeed) * Math.cos(z * 0.0058 - hSeed * 0.7) +
+          2.8 * Math.sin((x * 0.8 - z * 0.6) * 0.012 + hSeed * 1.4);
+        far = Math.max(field.waterLevel + 1.5, y0 + 4.0 + gentleWave + d * 0.025);
       } else if (isParkland) {
         const hSeed = field.hole.holeNumber * 1.73 + 0.6;
         const [tx, tz] = field.hole.teePos;

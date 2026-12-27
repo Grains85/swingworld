@@ -12,8 +12,8 @@ import { fairwayTeeSpot, juniorTeeShare, TEE_CHOICES, teeSpot, type TeeChoice, t
 // Pure state with persistence; the course engine reads it when a round starts.
 // ============================================================================
 
-export type TimeOfDay = "day" | "morning" | "afternoon" | "evening";
-export const TIMES_OF_DAY: readonly TimeOfDay[] = ["day", "morning", "afternoon", "evening"];
+export type TimeOfDay = "day" | "afternoon" | "soft";
+export const TIMES_OF_DAY: readonly TimeOfDay[] = ["day", "afternoon", "soft"];
 
 /** Strokes over par at which a hole is conceded; "auto" = par + 4 with the family rules, par + 5 without. */
 export type StrokeCap = "auto" | 3 | 4 | 5 | 6;

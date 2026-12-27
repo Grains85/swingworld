@@ -564,8 +564,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const autumn = this.cfg.id === "autumn-ridge";
     // Autumn Ridge already has three rings of 3D wooded hills. Preserve the open HDR sky above them.
     this.horizonPanorama.visible = !(isReal && autumn);
-    landscape.opacity = !isReal ? 1 : hour === "morning" ? 0.5 : 0.74;
-    landscape.color.setHex(isReal && hour === "evening" ? 0xffe6ce : 0xffffff);
+    landscape.opacity = !isReal ? 1 : hour === "soft" ? 0.64 : 0.78;
+    landscape.color.setHex(isReal && hour === "afternoon" ? 0xfff6ea : 0xffffff);
     this.horizonPanorama.scale.y = isReal ? 0.62 : 0.85;
     this.showVista();
 

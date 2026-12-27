@@ -217,8 +217,8 @@ export class RealisticSceneController {
    *   evening   - a low golden sun under lit cloud, over the player's shoulder
    * Call before setSunFromHeading.
    */
-  setTimeOfDay(time: "day" | "morning" | "afternoon" | "evening"): void {
-    this.timeOfDay = time;
+  setTimeOfDay(time: "day" | "afternoon" | "soft" | "morning" | "evening"): void {
+    this.timeOfDay = (time === "afternoon" || time === "soft") ? time : "day";
     // Evening is the golden hour: the sun low over the player's shoulder, so every tree lays a long
     // shadow across the fairway and every swell in the ground has a lit side and a shaded one.
     // (the afternoon's sun stood almost straight behind the player, 2.5: lit square on from the
@@ -235,8 +235,7 @@ export class RealisticSceneController {
   /** The camera's lean for the hour (white balance). Also applied for the hour a round starts on without choosing one. */
   private applyHourGrade(): void {
     const time = this.timeOfDay;
-    if (time === "morning") this.frame.whiteBalance.setRGB(0.99, 1.0, 1.03);
-    else if (time === "evening") this.frame.whiteBalance.setRGB(1.07, 1.0, 0.9);
+    if (time === "soft") this.frame.whiteBalance.setRGB(0.99, 1.0, 1.02);
     // (midday sun is neutral white; the turf keeps its own fresh green)
     else if (time === "day") this.frame.whiteBalance.setRGB(1.01, 1.0, 0.99);
     // (under the afternoon's bright, neutral cloud the turf read a cold emerald: a sunlit fairway is
@@ -251,10 +250,10 @@ export class RealisticSceneController {
     if (this.enabled) this.applySun();
   }
 
-  private timeOfDay: "day" | "morning" | "afternoon" | "evening" = "day";
-  /** The sky that is up: the hour's own. Daytime is the cloudless sky. (Space has no sky; its light is measured from the cloudless one.) */
+  private timeOfDay: "day" | "afternoon" | "soft" = "day";
+  /** The sky that is up: always bright clear/afternoon daylight (never dark morning/evening). */
   private get skyId(): RealisticSkyId {
-    return this.biome.sky.mode === "space" || this.timeOfDay === "day" ? "clear" : this.timeOfDay;
+    return this.biome.sky.mode === "space" || this.timeOfDay === "day" ? "clear" : "afternoon";
   }
   /** Height of the sun above the horizon (radians) when the hour sets it; null = as in the captured sky. */
   private sunElevation: number | null = null;
@@ -274,7 +273,7 @@ export class RealisticSceneController {
 
   private applyBiome(): void {
     const s = this.biome.sky;
-    const golden = this.timeOfDay === "evening" && s.mode !== "space";
+    const golden = false;
     const summer = this.summerDay;
     this.litSummer = summer;
     // (set here, not only when the hour is chosen: a round that starts on the hour the controller
@@ -283,8 +282,8 @@ export class RealisticSceneController {
     // would not read dark. On a projector's bounce light that lift turned the whole picture milky and
     // pale. Summer now keeps the exposure of the hour (a touch under it by day), and gets its
     // brightness from the sun while the grade puts the colour and the contrast back.
-    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (this.timeOfDay === "evening" ? 1.08 : this.timeOfDay === "day" ? 1.1 : 1) * realisticSkyExposure(this.skyId) * (summer ? (this.timeOfDay === "day" ? 0.95 : 0.98) : 1);
-    const hourContrast = this.timeOfDay === "evening" ? 1.05 : this.timeOfDay === "day" ? 0.97 : 1;
+    this.frame.exposure = DEFAULT_REALISTIC_FRAME.exposure * (this.timeOfDay === "day" ? 1.12 : this.timeOfDay === "soft" ? 1.06 : 1.08) * realisticSkyExposure(this.skyId) * (summer ? (this.timeOfDay === "day" ? 0.95 : 0.98) : 1);
+    const hourContrast = this.timeOfDay === "day" ? 0.98 : this.timeOfDay === "soft" ? 0.95 : 1.01;
     this.frame.contrast = DEFAULT_REALISTIC_FRAME.contrast * hourContrast * (summer && s.mode !== "space" ? 1.1 : 1);
     this.frame.saturation = DEFAULT_REALISTIC_FRAME.saturation * (summer && s.mode !== "space" ? 1.34 : 1);
     if (s.mode === "space") this.frame.whiteBalance.setRGB(1, 1, 1);
@@ -297,9 +296,9 @@ export class RealisticSceneController {
     else this.frame.hazeSpectrum.copy(DEFAULT_REALISTIC_FRAME.hazeSpectrum);
     // The shade of clouds drifts over the land: most and deepest under the cumulus of the morning
     // and of the afternoon, a little under the evening's high cloud. (Space has none.)
-    const cumulus = this.timeOfDay === "morning" || this.timeOfDay === "afternoon";
+    const cumulus = this.timeOfDay === "soft" || this.timeOfDay === "afternoon";
     this.frame.cloudCover = cumulus ? 0.45 : DEFAULT_REALISTIC_FRAME.cloudCover;
-    this.frame.cloudShade = s.mode === "space" ? 0 : cumulus ? 0.7 : this.timeOfDay === "evening" ? 0.3 : this.timeOfDay === "day" ? 0.18 : DEFAULT_REALISTIC_FRAME.cloudShade;
+    this.frame.cloudShade = s.mode === "space" ? 0 : cumulus ? 0.7 : this.timeOfDay === "soft" ? 0.38 : this.timeOfDay === "day" ? 0.10 : 0.22;
     if (summer) {
       // a sunny summer day: fewer, lighter cloud shadows, so the fairway stays in the sun
       this.frame.cloudCover *= 0.7;
@@ -357,7 +356,7 @@ export class RealisticSceneController {
     const s = this.biome.sky;
     // the hour's own sun: the evening's is golden as it was measured, not tinted to be
     const sunCol = realisticSunColor(this.skyId).multiply(new THREE.Color(s.sunTint[0], s.sunTint[1], s.sunTint[2]));
-    const golden = this.timeOfDay === "evening" && s.mode !== "space";
+    const golden = false;
     realisticView.sunColor.copy(sunCol);
     realisticSkyLight(this.skyId, realisticView.skyLight);
     this.shadows?.setSun(this.sunDir, sunCol, s.sunIntensity * (golden ? 1.3 : 1) * (this.summerDay ? 1.06 : 1));
