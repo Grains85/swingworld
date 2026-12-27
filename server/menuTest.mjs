@@ -45,10 +45,10 @@ assert.deepEqual(
 );
 
 const robotZombie = presentGroup(createPresentState(WORLD_CATALOG), "robot-zombie");
-assert.equal(robotZombie.choices.length, 10);
+assert.equal(robotZombie.choices.length, 9);
 assert.deepEqual(
   robotZombie.choices.map((c) => c.id),
-  ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "tradgardskriget", "garden-3d", "garden-adventure", "crystal-front", "desert-marksman"],
+  ["boss-battle", "train", "robotfaltet", "zombietaget", "tradgardskriget", "garden-3d", "garden-adventure", "crystal-front", "desert-marksman"],
 );
 // no card in Robotar & Zombies is a folder: the garden games stand beside the others
 assert(robotZombie.choices.every((c) => c.kind !== "group"), "Robotar & Zombies ska inte ha någon undermapp");

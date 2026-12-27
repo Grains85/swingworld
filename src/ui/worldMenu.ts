@@ -542,17 +542,33 @@ export class WorldMenu {
 
   private crossfadeBackdrop(artId: string, instant: boolean): void {
     const url = getBackdropUrl(artId);
-    if (artId === this.lastBgId && url === this.lastBgUrl && !instant) return;
+    // Same resolved backdrop image (e.g. hovering sibling games in the same submenu):
+    // do nothing so the background never blinks, reloads, or restarts its crossfade.
+    if (url === this.lastBgUrl && !instant) {
+      this.lastBgId = artId;
+      return;
+    }
     this.lastBgId = artId;
     this.lastBgUrl = url;
 
-    const applySafeSrc = (img: HTMLImageElement, src: string) => {
+    const applySafeSrc = (img: HTMLImageElement, src: string, onReady?: () => void) => {
       img.onerror = () => {
         img.onerror = null;
+        img.onload = null;
         img.src = getFallbackArtUrl(artId);
+        onReady?.();
+      };
+      img.onload = () => {
+        img.onload = null;
+        onReady?.();
       };
       img.hidden = false;
-      img.src = src;
+      if (img.getAttribute("src") === src && img.complete && img.naturalWidth > 0) {
+        img.onload = null;
+        onReady?.();
+      } else {
+        img.src = src;
+      }
     };
 
     if (instant) {
@@ -565,10 +581,13 @@ export class WorldMenu {
 
     const nextLayer = this.activeBgLayer === "a" ? this.bgB : this.bgA;
     const prevLayer = this.activeBgLayer === "a" ? this.bgA : this.bgB;
-    applySafeSrc(nextLayer, url);
-    nextLayer.classList.add("active");
-    prevLayer.classList.remove("active");
-    this.activeBgLayer = this.activeBgLayer === "a" ? "b" : "a";
+    const targetUrl = url;
+    applySafeSrc(nextLayer, url, () => {
+      if (this.lastBgUrl !== targetUrl) return;
+      nextLayer.classList.add("active");
+      prevLayer.classList.remove("active");
+      this.activeBgLayer = this.activeBgLayer === "a" ? "b" : "a";
+    });
   }
 
   private nudgeCard(index: number): void {

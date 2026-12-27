@@ -49,7 +49,7 @@ export const WORLD_CATALOG: Catalog = {
       name: "Robotar & Zombies",
       tagline: "Besegra jättebossarna, stoppa robottåget, rensa slagfältet och försvara trädgården mot zombies",
       background: "/menu/adventure.jpg",
-      children: ["boss-battle", "hyper-rail", "train", "robotfaltet", "zombietaget", "tradgardskriget", "garden-3d", "garden-adventure", "crystal-front", "desert-marksman"],
+      children: ["boss-battle", "train", "robotfaltet", "zombietaget", "tradgardskriget", "garden-3d", "garden-adventure", "crystal-front", "desert-marksman"],
     },
   },
 };

@@ -120,15 +120,6 @@ export const GAMES: Record<string, GameDef> = {
     preview: "/assets/menu/robotfaltet.webp",
     mode: "robotfaltet",
   },
-  "hyper-rail": {
-    id: "hyper-rail",
-    name: "Hyper Rail",
-    tagline: "Stoppa tio robotar i slowmotion på taket av ett snabbtåg",
-    group: "robot-zombie",
-    status: "active",
-    preview: "/assets/menu/hyper-rail.webp",
-    mode: "hyper-rail",
-  },
   zombietaget: {
     id: "zombietaget",
     name: "Zombiefältet",

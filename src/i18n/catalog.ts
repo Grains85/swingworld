@@ -94,7 +94,6 @@ export const GAME_EN: Record<string, LocalizedMeta> = {
     name: "Robot Field",
     tagline: "Thousands of robots and five shots — ice, fire, spikes and water. Send the ball straight through the swarm",
   },
-  "hyper-rail": { name: "Hyper Rail", tagline: "Stop ten robots in slow motion atop a bullet train" },
   zombietaget: {
     name: "Zombie Field",
     tagline: "Wake the sleepy zombies out on the field for a dance party — hits in a row build a combo",

@@ -11,7 +11,6 @@ export type PlayableModeId =
   | "horse-walk"
   | "train"
   | "robotfaltet"
-  | "hyper-rail"
   | "zombietaget"
   | "garden-3d"
   | "garden-adventure"

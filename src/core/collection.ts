@@ -81,7 +81,7 @@ export const COLLECTION_WORLDS: readonly CollectionWorld[] = [
     enFound: "Robot rescued",
     svOne: "robot",
     enOne: "robot",
-    games: ["train", "robotfaltet", "hyper-rail", "robot-golf", "boss-battle", "space-hop"],
+    games: ["train", "robotfaltet", "robot-golf", "boss-battle", "space-hop"],
     finds: [
       { id: "bulten", sv: "Bulten", en: "Bolt", look: { kind: "robot", body: "#f2b233", eye: "#2b2f3a", head: "square", antennae: 1 } },
       { id: "kuggis", sv: "Kuggis", en: "Coggy", look: { kind: "robot", body: "#58b56b", eye: "#fff7c9", head: "round", antennae: 2 } },

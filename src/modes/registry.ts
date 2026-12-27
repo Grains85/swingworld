@@ -12,7 +12,6 @@ import { HorseForestWalkMode } from "./pony/HorseForestWalkMode";
 import { RuntHagenMode } from "./pony/RuntHagenMode";
 import { ShowJumpingMode } from "./pony/ShowJumpingMode";
 import { CrystalFrontMode } from "./scifi/CrystalFrontMode";
-import { HyperRailMode } from "./train/HyperRailMode";
 import { GardenDefenceMode } from "./train/GardenDefenceMode";
 import { GardenAdventureMode } from "./train/GardenAdventureMode";
 import { GardenWarMode } from "./train/GardenWarMode";
@@ -146,7 +145,6 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
       ),
     };
   },
-  "hyper-rail": (ctx) => ({ theme: "train", mode: new HyperRailMode(ctx) }),
   zombietaget: (ctx) => ({
     theme: "train",
     mode: new ZombieTrainMode(ctx.audio, ctx),

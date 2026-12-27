@@ -82,7 +82,6 @@ const ID_TO_ICON: Record<string, IconKey> = {
   "mini-golf": "minigolf",
   blocks: "blocks",
   "boss-battle": "boss",
-  "hyper-rail": "train",
   train: "train",
   robotfaltet: "robot",
   zombietaget: "zombie",
