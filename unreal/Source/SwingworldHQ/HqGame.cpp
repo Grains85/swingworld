@@ -865,7 +865,7 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 void AHqHud::DrawHUD()
 {
 	Super::DrawHUD();
-	if (!Canvas) return;
+	if (!Canvas || FParse::Param(FCommandLine::Get(), TEXT("HqClean"))) return;
 	if (!World)
 	{
 		TActorIterator<AHqWorld> It(GetWorld());
