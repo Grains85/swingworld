@@ -16,3 +16,6 @@ Fab*/
 Quixel*/
 *.uasset
 *.umap
+# Any Fab / Quixel download folder under unreal/ (named '<Title>-<8hex>/') & resume files
+*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]/
+*.fabresume

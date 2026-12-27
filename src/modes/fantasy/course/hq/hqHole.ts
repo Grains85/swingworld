@@ -264,11 +264,25 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
       const z = cz + ((ez - cz) * (hd + d)) / hd;
       const y0 = heightAt(ex, ez);
       // where the hole ends in open water the sea goes on; anywhere else the land rolls and climbs into ridges
-      const sea = y0 < field.waterLevel + 0.1;
+      const isCoastal = field.theme === "cliff-coast";
+      const isHeath = field.theme === "old-heath";
+      const sea = y0 < field.waterLevel + (isCoastal ? 0.45 : 0.1);
       const isParkland = field.theme === "autumn-ridge";
       let far: number;
       if (sea) {
-        far = field.waterLevel - 9;
+        far = field.waterLevel - 14;
+      } else if (isCoastal) {
+        // Coastal cliff headland: keep rocky bluff shoulder near the hole, then plunge steeply into open ocean!
+        if (d >= 64) {
+          far = field.waterLevel - 14;
+        } else {
+          const bluff = 1.6 * Math.sin(x * 0.025 + z * 0.019);
+          far = Math.max(field.waterLevel + 1.2, y0 + bluff - d * 0.09);
+        }
+      } else if (isHeath) {
+        // Open rolling Scottish/Nordic heather moorland fading naturally into atmospheric horizon
+        const moor = 4.2 * Math.sin(x * 0.0085 + 1.3) * Math.cos(z * 0.0075) + 2.2 * Math.sin((x + z) * 0.016);
+        far = Math.max(field.waterLevel + 1.2, y0 + moor + d * 0.012);
       } else if (isParkland) {
         const hSeed = field.hole.holeNumber * 1.73 + 0.6;
         const [tx, tz] = field.hole.teePos;
@@ -293,7 +307,8 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
         far = Math.max(field.waterLevel + 1.5, y0 + hills + d * 0.035);
       }
       points[k++] = x;
-      points[k++] = d === 0 ? y0 : y0 + (far - y0) * smooth(0, isParkland ? 185 : 220, d);
+      const blendDist = isCoastal ? (sea ? 18 : 130) : isParkland ? 185 : 220;
+      points[k++] = d === 0 ? y0 : y0 + (far - y0) * smooth(0, blendDist, d);
       points[k++] = z;
     }
   }

@@ -12,6 +12,7 @@
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
@@ -131,22 +132,36 @@ void AHqWorld::BeginPlay()
 
 	USkyAtmosphereComponent* Air = nullptr;
 	Add(Air);
-	Air->RayleighScatteringScale = 0.032f;
-	Air->MieScatteringScale = 0.0028f;
-	Air->MieAnisotropy = 0.80f;
-	Air->AerialPespectiveViewDistanceScale = 0.35f;
+	Air->RayleighScatteringScale = 0.034f;
+	Air->MieScatteringScale = 0.0044f;
+	Air->MieAnisotropy = 0.82f;
+	Air->AerialPespectiveViewDistanceScale = 0.42f;
 	Air->RegisterComponent();
+	SkyAtmo = Air;
 
-	// Custom flicker-free procedural Nordic sky & cloud dome (replaces noisy VolumetricCloud)
+	// Real UE 5.9 Volumetric Clouds + SkyAtmosphere (crisp sunlit clouds & golden-hour horizon, zero blurry skybox!)
+	UVolumetricCloudComponent* Clouds = nullptr;
+	Add(Clouds);
+	Clouds->SetLayerBottomAltitude(2.6f);
+	Clouds->SetLayerHeight(5.4f);
+	Clouds->SetTracingStartMaxDistance(350.f);
+	Clouds->SetTracingMaxDistance(60.f);
+	Clouds->bUsePerSampleAtmosphericLightTransmittance = true;
+	if (UMaterialInterface* CloudMat = LoadObject<UMaterialInterface>(
+		nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		Clouds->SetMaterial(CloudMat);
+	}
+	Clouds->RegisterComponent();
+	CloudComp = Clouds;
+
+	// Fallback SkyDome kept hidden while real SkyAtmosphere + VolumetricCloud renders the sky
 	SkyDome = AddShape(TEXT("Sphere"), TEXT("M_SkyDome"), FVector(0, 0, 0), FVector(12000.0));
 	SkyDome->SetMobility(EComponentMobility::Static);
 	SkyDome->SetCastShadow(false);
 	SkyDome->bReceivesDecals = false;
-	if (UMaterialInterface* SkyBase = Asset<UMaterialInterface>(TEXT("/Game/SW/M_SkyDome.M_SkyDome")))
-	{
-		SkyDomeMat = UMaterialInstanceDynamic::Create(SkyBase, this);
-		SkyDome->SetMaterial(0, SkyDomeMat);
-	}
+	SkyDome->SetVisibility(false);
+	SkyDome->SetHiddenInGame(true);
 
 	USkyLightComponent* Sky = nullptr;
 	Add(Sky);
@@ -170,6 +185,7 @@ void AHqWorld::BeginPlay()
 	Fog->DirectionalInscatteringStartDistance = 18000.f;
 	Fog->DirectionalInscatteringLuminance = FLinearColor(0.95f, 0.70f, 0.42f, 1.f);
 	Fog->RegisterComponent();
+	HeightFog = Fog;
 
 	UPostProcessComponent* Look = nullptr;
 	Add(Look);
@@ -225,9 +241,14 @@ void AHqWorld::BeginPlay()
 	TeePeg->SetMobility(EComponentMobility::Movable);
 	FParse::Value(FCommandLine::Get(), TEXT("HqView="), ViewMode);
 	FParse::Value(FCommandLine::Get(), TEXT("HqBallOffsetCm="), BallOffsetCm);
-	Water = AddShape(TEXT("Plane"), TEXT("M_Water"), FVector(0, 0, -100000), FVector(4000, 4000, 1));
+	Water = AddShape(TEXT("Plane"), TEXT("M_Water"), FVector(0, 0, -100000), FVector(6000, 6000, 1));
 	Water->SetMobility(EComponentMobility::Movable);
 	Water->SetCastShadow(false);
+	if (UMaterialInterface* WaterBase = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Water.M_Water")))
+	{
+		WaterMat = UMaterialInstanceDynamic::Create(WaterBase, this);
+		Water->SetMaterial(0, WaterMat);
+	}
 
 	Camera = GetWorld()->SpawnActor<ACameraActor>();
 	Camera->GetCameraComponent()->SetConstraintAspectRatio(false);
@@ -897,23 +918,53 @@ void AHqWorld::BuildHole()
 	bClockSet = false;
 	GrassAt = FVector(1e9, 1e9, 1e9);
 
+	const bool bCoastal = (Hole.Course == TEXT("cliff-coast"));
+	const bool bHeath = (Hole.Course == TEXT("old-heath"));
 	FVector SunDirUnreal = Hq::Direction(Hole.Sun).GetSafeNormal();
-	if (Hole.bAutumn)
 	{
-		// Rich late-afternoon golden-hour cross-light (~24 deg elevation, angled across the hole)
-		// so foreground specimen trees cast long dappled shadows over tees & fairways and bunker lips pop!
-		const float CrossSide = (Hole.Number % 2 == 0) ? -1.18f : 1.18f;
+		// Dramatic golden-hour raking cross-light tailored per biome:
+		// Clifftop Coast: low 14 deg warm coastal sun creating golden ocean glints & long dramatic shadows across fairways/cliffs!
+		// Old Heath: 16.5 deg late-afternoon Scottish links cross-light
+		// Autumn Ridge: 19.5 deg golden-hour parkland cross-light
+		const float CrossSide = bCoastal
+			? ((Hole.Number % 2 == 0) ? -0.92f : 0.92f)
+			: ((Hole.Number % 2 == 0) ? -1.18f : 1.18f);
 		const float Az = Hole.TeeHeading + CrossSide;
-		const float ElevRad = FMath::DegreesToRadians(19.5f);
+		const float ElevDeg = bCoastal ? 14.0f : (bHeath ? 16.5f : 19.5f);
+		const float ElevRad = FMath::DegreesToRadians(ElevDeg);
 		const float CosE = FMath::Cos(ElevRad);
 		const FVector3f GoldenGameSun(FMath::Sin(Az) * CosE, FMath::Sin(ElevRad), -FMath::Cos(Az) * CosE);
 		SunDirUnreal = Hq::Direction(GoldenGameSun).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
-	if (SkyDomeMat)
+	if (SkyAtmo)
 	{
-		SkyDomeMat->SetVectorParameterValue(TEXT("SunDir"), FLinearColor(SunDirUnreal.X, SunDirUnreal.Y, SunDirUnreal.Z, 1.f));
-		SkyDomeMat->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
+		SkyAtmo->RayleighScatteringScale = bCoastal ? 0.036f : 0.033f;
+		SkyAtmo->MieScatteringScale = bCoastal ? 0.0058f : (bHeath ? 0.0038f : 0.0042f);
+		SkyAtmo->MieAnisotropy = bCoastal ? 0.85f : 0.80f;
+		SkyAtmo->MarkRenderStateDirty();
+	}
+	if (HeightFog)
+	{
+		if (bCoastal)
+		{
+			HeightFog->FogDensity = 0.00034f;
+			HeightFog->FogHeightFalloff = 0.12f;
+			HeightFog->StartDistance = 26000.f;
+			HeightFog->FogMaxOpacity = 0.34f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.28f, 0.38f, 0.48f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.05f, 0.66f, 0.30f, 1.f);
+		}
+		else
+		{
+			HeightFog->FogDensity = 0.00050f;
+			HeightFog->FogHeightFalloff = 0.14f;
+			HeightFog->StartDistance = 19000.f;
+			HeightFog->FogMaxOpacity = 0.24f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.32f, 0.42f, 0.58f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(0.95f, 0.68f, 0.38f, 1.f);
+		}
+		HeightFog->MarkRenderStateDirty();
 	}
 	if (UMaterialParameterCollection* FoliageMpc = LoadObject<UMaterialParameterCollection>(
 		nullptr, TEXT("/ProceduralVegetationEditor/SampleAssets/Materials/MaterialFunctions/MPC_GlobalFoliageActor.MPC_GlobalFoliageActor"), nullptr, LOAD_NoWarn | LOAD_Quiet))
@@ -954,21 +1005,44 @@ void AHqWorld::BuildHole()
 			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
 		}
 	}
-	else
+	else if (bCoastal)
 	{
-		// Rich, natural, high-contrast Nordic summer calibrated for golf simulator projector punch
-		SunLight->Temperature = 5850.f;
-		SunLight->SetIntensity(13.2f);
+		// Golden-hour Pebble Beach / Clifftop Coast lighting matching the showcase loading screen!
+		SunLight->Temperature = 4450.f;
+		SunLight->SetIntensity(13.8f);
 		if (SkyLight)
 		{
-			SkyLight->SetIntensity(1.05f);
-			SkyLight->LowerHemisphereColor = FLinearColor(0.055f, 0.095f, 0.045f, 1.f);
+			SkyLight->SetIntensity(0.64f);
+			SkyLight->LowerHemisphereColor = FLinearColor(0.024f, 0.044f, 0.052f, 1.f);
 		}
 		if (PostProcess)
 		{
-			PostProcess->Settings.ColorSaturation = FVector4(1.22f, 1.22f, 1.22f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.11f, 1.11f, 1.11f, 1.f);
-			PostProcess->Settings.ColorGain = FVector4(1.00f, 1.02f, 0.98f, 1.f);
+			PostProcess->Settings.AutoExposureBias = 0.06f;
+			PostProcess->Settings.ColorSaturation = FVector4(1.16f, 1.16f, 1.16f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.14f, 1.14f, 1.14f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.94f, 1.f);
+			PostProcess->Settings.FilmToe = 0.42f;
+			PostProcess->Settings.FilmSlope = 0.92f;
+		}
+	}
+	else
+	{
+		// Rich late-afternoon Scottish/Nordic links & summer lighting with crisp shadows and natural foliage depth
+		SunLight->Temperature = 4900.f;
+		SunLight->SetIntensity(13.5f);
+		if (SkyLight)
+		{
+			SkyLight->SetIntensity(0.68f);
+			SkyLight->LowerHemisphereColor = FLinearColor(0.036f, 0.052f, 0.030f, 1.f);
+		}
+		if (PostProcess)
+		{
+			PostProcess->Settings.AutoExposureBias = 0.10f;
+			PostProcess->Settings.ColorSaturation = FVector4(1.16f, 1.16f, 1.16f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.12f, 1.12f, 1.12f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.02f, 1.00f, 0.96f, 1.f);
+			PostProcess->Settings.FilmToe = 0.39f;
+			PostProcess->Settings.FilmSlope = 0.91f;
 		}
 	}
 	// Default teed ball + wooden tee peg centered between tee markers until live frames take over
@@ -985,7 +1059,11 @@ void AHqWorld::BuildHole()
 			Ball->SetWorldScale3D(FVector(0.052));
 		}
 	}
-	Water->SetWorldLocation(Hq::ToUnreal(0, Hole.WaterLevel, 0));
+	const float HoleMidX = Hole.MinX + Hole.Width * 0.5f;
+	const float HoleMidZ = Hole.MinZ + Hole.Depth * 0.5f;
+	Water->SetWorldLocation(Hq::ToUnreal(HoleMidX, Hole.WaterLevel, HoleMidZ));
+	Water->SetWorldScale3D(bCoastal ? FVector(28000.0, 28000.0, 1.0) : FVector(6000.0, 6000.0, 1.0));
+	if (WaterMat) WaterMat->SetScalarParameterValue(TEXT("Coastal"), bCoastal ? 1.f : 0.f);
 	// Sensible HUD defaults from the hole packet until live frames arrive
 	HoleNum = Hole.Number;
 	HolePar = Hole.Par;
@@ -1446,9 +1524,36 @@ namespace
 		else if (Species == TEXT("bush"))    Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"));
 		else if (Species == TEXT("bulrush")) Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bulrush/Plant_Bulrush_01/Plant_Common_Bulrush_01_A.Plant_Common_Bulrush_01_A"));
 		else if (Species == TEXT("fern"))    Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A"));
-		else if (Species == TEXT("aleppo"))  Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Aleppo_Pine/Tree_Aleppo_Pine_01/Tree_Aleppo_Pine_01_A.Tree_Aleppo_Pine_01_A"));
-		else if (Species == TEXT("cypress")) Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Japanese_Cypress/Tree_Japanese_Cypress_01/Tree_Japanese_Cypress_01_A.Tree_Japanese_Cypress_01_A"));
+		else if (Species == TEXT("aleppo"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Aleppo_Pine/Tree_Aleppo_Pine_01/Tree_Aleppo_Pine_01_A.Tree_Aleppo_Pine_01_A"));
+		}
+		else if (Species == TEXT("cedar"))
+		{
+			// Fast, wind-sculpted coastal pine & cypress canopy mix (avoids Himalayan Cedar DDC stall)
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Aleppo_Pine/Tree_Aleppo_Pine_01/Tree_Aleppo_Pine_01_A.Tree_Aleppo_Pine_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Baltic_Pine/Tree_Baltic_Pine_01/Tree_Baltic_Pine_01_A.Tree_Baltic_Pine_01_A"));
+		}
+		else if (Species == TEXT("cypress"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Japanese_Cypress/Tree_Japanese_Cypress_01/Tree_Japanese_Cypress_01_A.Tree_Japanese_Cypress_01_A"));
+		}
 		else if (Species == TEXT("juniper")) Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Utah_Juniper/Tree_Utah_Juniper_01/Tree_Utah_Juniper_01_A.Tree_Utah_Juniper_01_A"));
+		else if (Species == TEXT("coastal_sapling"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Utah_Juniper/Tree_Utah_Juniper_01/Tree_Utah_Juniper_01_A.Tree_Utah_Juniper_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/Shrub_Beach_Rose_01_A.Shrub_Beach_Rose_01_A"));
+		}
+		else if (Species == TEXT("coastal_understory"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/Shrub_Beach_Rose_01_A.Shrub_Beach_Rose_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"));
+		}
+		else if (Species == TEXT("heath_sapling"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Baltic_Pine/Tree_Baltic_Pine_Saplings_01/Tree_Baltic_Pine_Sapling_01_A.Tree_Baltic_Pine_Sapling_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"));
+		}
 		else if (Species == TEXT("beach_rose")) Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/Shrub_Beach_Rose_01_A.Shrub_Beach_Rose_01_A"));
 		else if (Species == TEXT("sand_verbena")) Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Sand_Verbena/Plant_Sand_Verbena_01/Plant_Sand_Verbena_01_A.Plant_Sand_Verbena_01_A"));
 		else if (Species == TEXT("heather")) Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"));
@@ -1477,7 +1582,10 @@ namespace
 	{
 		if (!Comp || !Mesh) return;
 
-		const bool bConifer = (Species == TEXT("spruce") || Species == TEXT("pine"));
+		const bool bConifer = (Species == TEXT("spruce") || Species == TEXT("pine")
+			|| Species == TEXT("aleppo") || Species == TEXT("cypress")
+			|| Species == TEXT("cedar") || Species == TEXT("juniper")
+			|| Species == TEXT("coastal_sapling"));
 		FLinearColor BaseTint(0.88f, 0.88f, 0.88f, 1.f);
 		FLinearColor SeasonCol1(0.62f, 0.28f, 0.03f, 1.f);
 		FLinearColor SeasonCol2(0.42f, 0.10f, 0.02f, 1.f);
@@ -1504,20 +1612,58 @@ namespace
 			};
 			SeasonCol1 = ConiferS1[VariantIdx % 4];
 			SeasonCol2 = ConiferS2[VariantIdx % 4];
-			BaseTint = FLinearColor(0.15f, 0.54f, 0.28f, 1.f);
-			TransTint = FLinearColor(0.08f, 0.36f, 0.16f, 1.f);
+			const bool bCoastEvergreen = (Species == TEXT("aleppo") || Species == TEXT("cypress") || Species == TEXT("cedar") || Species == TEXT("juniper") || Species == TEXT("coastal_sapling"));
+			if (bCoastEvergreen)
+			{
+				// Deep dark Monterey-cypress / coastal pine emerald in Unreal linear space (rich shadow depth, zero neon!)
+				static const FLinearColor CoastBase[4] = {
+					FLinearColor(0.032f, 0.168f, 0.068f, 1.f),
+					FLinearColor(0.040f, 0.188f, 0.074f, 1.f),
+					FLinearColor(0.026f, 0.148f, 0.062f, 1.f),
+					FLinearColor(0.046f, 0.195f, 0.066f, 1.f),
+				};
+				BaseTint = CoastBase[VariantIdx % 4];
+				TransTint = FLinearColor(0.028f, 0.155f, 0.050f, 1.f);
+				TintBaseWeight = 0.70f;
+				AoStrength = 1.68f;
+				RoughStrength = 0.90f;
+			}
+			else
+			{
+				BaseTint = FLinearColor(0.075f, 0.24f, 0.11f, 1.f);
+				TransTint = FLinearColor(0.045f, 0.18f, 0.075f, 1.f);
+				TintBaseWeight = 0.76f;
+				AoStrength = 1.65f;
+				RoughStrength = 0.88f;
+			}
 			SeasonStr = 0.0f;
-			TintBaseWeight = 0.80f;
-			AoStrength = 1.55f;
-			RoughStrength = 0.88f;
 		}
 		else if (!bAutumn)
 		{
-			BaseTint = FLinearColor(0.76f, 0.92f, 0.66f, 1.f);
-			TransTint = FLinearColor(0.58f, 0.88f, 0.24f, 1.f);
+			// Natural deep Nordic summer & heathland foliage in linear space (ZERO radioactive lime!)
+			const bool bHeatherLike = (Species == TEXT("heather") || Species == TEXT("beach_rose") || Species == TEXT("coastal_understory") || Species == TEXT("bush"));
+			if (bHeatherLike)
+			{
+				BaseTint = FLinearColor(0.11f, 0.14f, 0.085f, 1.f);
+				TransTint = FLinearColor(0.10f, 0.14f, 0.06f, 1.f);
+				TintBaseWeight = 0.58f;
+				AoStrength = 1.62f;
+			}
+			else
+			{
+				static const FLinearColor SumBase[4] = {
+					FLinearColor(0.095f, 0.195f, 0.058f, 1.f),
+					FLinearColor(0.115f, 0.215f, 0.064f, 1.f),
+					FLinearColor(0.082f, 0.172f, 0.052f, 1.f),
+					FLinearColor(0.125f, 0.220f, 0.068f, 1.f),
+				};
+				BaseTint = SumBase[VariantIdx % 4];
+				TransTint = FLinearColor(0.11f, 0.22f, 0.042f, 1.f);
+				TintBaseWeight = 0.56f;
+				AoStrength = 1.58f;
+			}
 			SeasonStr = 0.0f;
-			TintBaseWeight = 0.30f;
-			AoStrength = 1.32f;
+			RoughStrength = 0.88f;
 		}
 		else if (Species == TEXT("oak"))
 		{
@@ -1666,11 +1812,11 @@ void AHqWorld::BuildPlants()
 		FString BiomeSpecies = Name;
 		if (Hole.Course == TEXT("cliff-coast"))
 		{
-			if (Name == TEXT("spruce")) BiomeSpecies = TEXT("aleppo");
-			else if (Name == TEXT("oak") || Name == TEXT("maple")) BiomeSpecies = TEXT("cypress");
-			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("juniper");
+			if (Name == TEXT("spruce") || Name == TEXT("birch")) BiomeSpecies = TEXT("aleppo");
+			else if (Name == TEXT("oak")) BiomeSpecies = TEXT("cedar");
+			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("cypress");
 			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("beach_rose");
-			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("sand_verbena");
+			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("heather");
 		}
 		else if (Hole.Course == TEXT("old-heath"))
 		{
@@ -1682,7 +1828,7 @@ void AHqWorld::BuildPlants()
 		{
 			// Multi-variant meshes x 2 tint buckets each -> rich species diversity & zero silhouette clones!
 			const int32 NumMeshes = LocalMegaplants.Num();
-			const int32 TintsPerMesh = (!bLow && Hole.bAutumn) ? 2 : 1;
+			const int32 TintsPerMesh = !bLow ? 2 : 1;
 			const int32 Buckets = NumMeshes * TintsPerMesh;
 			TArray<UInstancedSkinnedMeshComponent*> SkNear, SkFar;
 			TArray<FBox> SkBoxes;
@@ -1692,12 +1838,12 @@ void AHqWorld::BuildPlants()
 				SkBoxes.Add(SM->GetImportedBounds().GetBox());
 				UInstancedSkinnedMeshComponent* WNear = AddSkinnedPlants(SM, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
 				WNear->SetCastShadow(!bLow);
-				ApplyMegaplantSeasonTint(WNear, SM, Name, V, Hole.bAutumn);
+				ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, Hole.bAutumn);
 				SkNear.Add(WNear);
 
 				UInstancedSkinnedMeshComponent* WFar = AddSkinnedPlants(SM, bLow ? 180.f : 0.f, bLow ? 240.f : 1100.f);
 				WFar->SetCastShadow(false);
-				ApplyMegaplantSeasonTint(WFar, SM, Name, V, Hole.bAutumn);
+				ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, Hole.bAutumn);
 				SkFar.Add(WFar);
 			}
 			TArray<TArray<FTransform>> WhereNear, WhereFar;
@@ -1859,8 +2005,12 @@ void AHqWorld::BuildPlants()
 	// Tier-2 Mid-Story Saplings (Maple Sapling, Common Hazel, European Beech Sapling) & Tier-3 Forest-Floor Undergrowth (Bracken Fern, Bilberry)
 	// Anchors tall canopy tree bases into lush, multi-layered Nordic parkland forest edges (strictly outside fairway/green/tee/bunker/water/sightlines)!
 	{
-		const TArray<USkeletalMesh*> Saplings = FindLocalMegaplantAssemblies(TEXT("sapling"));
-		const TArray<USkeletalMesh*> Understory = FindLocalMegaplantAssemblies(TEXT("understory"));
+		const bool bCoastBiome = (Hole.Course == TEXT("cliff-coast"));
+		const bool bHeathBiome = (Hole.Course == TEXT("old-heath"));
+		const FString SapKey = bCoastBiome ? TEXT("coastal_sapling") : (bHeathBiome ? TEXT("heath_sapling") : TEXT("sapling"));
+		const FString UndKey = bCoastBiome ? TEXT("coastal_understory") : TEXT("understory");
+		const TArray<USkeletalMesh*> Saplings = FindLocalMegaplantAssemblies(SapKey);
+		const TArray<USkeletalMesh*> Understory = FindLocalMegaplantAssemblies(UndKey);
 		if (Saplings.Num() > 0 || Understory.Num() > 0)
 		{
 			TArray<UInstancedSkinnedMeshComponent*> SapComps, UndComps;
@@ -1870,7 +2020,8 @@ void AHqWorld::BuildPlants()
 			{
 				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Saplings[I], 220.f, 340.f);
 				C->SetCastShadow(true);
-				ApplyMegaplantSeasonTint(C, Saplings[I], (I == 0) ? TEXT("maple") : TEXT("sapling"), I, Hole.bAutumn);
+				const FString SapTint = bCoastBiome ? TEXT("coastal_sapling") : (bHeathBiome ? (I == 0 ? TEXT("pine") : TEXT("heather")) : ((I == 0) ? TEXT("maple") : TEXT("sapling")));
+				ApplyMegaplantSeasonTint(C, Saplings[I], SapTint, I, Hole.bAutumn);
 				SapComps.Add(C);
 				SapBoxes.Add(Saplings[I]->GetImportedBounds().GetBox());
 				SapXforms.AddDefaulted();
@@ -1879,7 +2030,7 @@ void AHqWorld::BuildPlants()
 			{
 				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Understory[I], 140.f, 210.f);
 				C->SetCastShadow(false);
-				ApplyMegaplantSeasonTint(C, Understory[I], TEXT("understory"), I + 1, Hole.bAutumn);
+				ApplyMegaplantSeasonTint(C, Understory[I], bCoastBiome ? TEXT("coastal_understory") : TEXT("understory"), I + 1, Hole.bAutumn);
 				UndComps.Add(C);
 				UndBoxes.Add(Understory[I]->GetImportedBounds().GetBox());
 				UndXforms.AddDefaulted();
@@ -2893,7 +3044,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 9. DISTANT LAYERED MISTY BLUE-GREY MOUNTAIN SILHOUETTES (100-Course Rulebook)
 	// =========================================================================
-	if (Hole.Arch.MountainBackdrop > 0.15f)
+	if (Hole.Arch.MountainBackdrop > 0.15f && Hole.Course != TEXT("cliff-coast"))
 	{
 		UProceduralMeshComponent* Mtns = NewObject<UProceduralMeshComponent>(this);
 		Mtns->SetupAttachment(RootComponent);
@@ -3076,6 +3227,198 @@ void AHqWorld::BuildCourseProps()
 			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
 			Outcrops->CreateMeshSection_LinearColor(0, RV, RT, RN, RUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
 			if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) Outcrops->SetMaterial(0, RM);
+		}
+	}
+
+	// =========================================================================
+	// 10B. CLIFFTOP COAST: DRAMATIC COASTAL GRANITE CLIFF HEADLANDS & OCEAN SURF FOAM
+	// Auto-uses local /Game/Megascans/ coastal cliff StaticMeshes when installed, with faceted granite crags fallback.
+	// =========================================================================
+	if (Hole.Course == TEXT("cliff-coast") && Hole.SurfaceRes > 0)
+	{
+		// Optional local Quixel Megascans coastal cliff rock discovery hook (gitignored under /Game/Megascans)
+		TArray<UStaticMesh*> LocalCliffMeshes;
+		static const TCHAR* CliffCandidates[] = {
+			TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"),
+			TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"),
+			TEXT("/Game/Megascans/Cliffs/Nordic_Beach_Rock_Formation/nordic_beach_rock_formation_vflrejtfa_high/StaticMeshes/nordic_beach_rock_formation_vflrejtfa_high.nordic_beach_rock_formation_vflrejtfa_high"),
+			TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
+		};
+		for (const TCHAR* Cand : CliffCandidates)
+		{
+			if (UStaticMesh* CM = LoadObject<UStaticMesh>(nullptr, Cand, nullptr, LOAD_NoWarn | LOAD_Quiet)) LocalCliffMeshes.Add(CM);
+		}
+		TArray<UHierarchicalInstancedStaticMeshComponent*> CliffHisms;
+		TArray<FBox> CliffBoxes;
+		TArray<TArray<FTransform>> CliffXforms;
+		for (UStaticMesh* CM : LocalCliffMeshes)
+		{
+			UHierarchicalInstancedStaticMeshComponent* H = AddPlants(CM, 750.f, 1200.f);
+			H->SetCastShadow(true);
+			CliffHisms.Add(H);
+			CliffBoxes.Add(CM->GetBoundingBox());
+			CliffXforms.AddDefaulted();
+		}
+
+		UProceduralMeshComponent* CliffMesh = NewObject<UProceduralMeshComponent>(this);
+		CliffMesh->SetupAttachment(RootComponent);
+		CliffMesh->SetMobility(EComponentMobility::Static);
+		CliffMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		CliffMesh->SetCastShadow(true);
+		CliffMesh->bUseAsyncCooking = true;
+		CliffMesh->RegisterComponent();
+		HoleParts.Add(CliffMesh);
+
+		UProceduralMeshComponent* FoamMesh = NewObject<UProceduralMeshComponent>(this);
+		FoamMesh->SetupAttachment(RootComponent);
+		FoamMesh->SetMobility(EComponentMobility::Static);
+		FoamMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		FoamMesh->SetCastShadow(false);
+		FoamMesh->bUseAsyncCooking = true;
+		FoamMesh->RegisterComponent();
+		HoleParts.Add(FoamMesh);
+
+		TArray<FVector> CV, CN, FV, FN;
+		TArray<FVector2D> CUv, FUv;
+		TArray<int32> CT, FT;
+		FRandomStream CoastDice(Hole.Number * 4931 + 19);
+
+		auto EmitCoastalCrag = [&](float X, float Z, float BaseY, float TopY, float RxM, float RzM, float YawRad)
+		{
+			const float Cy = FMath::Cos(YawRad), Sy = FMath::Sin(YawRad);
+			constexpr int32 Rings = 6;
+			constexpr int32 Secs = 10;
+			const float Seed = CoastDice.FRandRange(0.f, 50.f);
+			const float HSpan = FMath::Max(2.5f, TopY - BaseY);
+			TArray<FVector> G;
+			G.SetNum((Rings + 1) * (Secs + 1));
+			for (int32 R = 0; R <= Rings; R++)
+			{
+				const float Frac = (float)R / (float)Rings;
+				const float RadProf = (R == Rings) ? 0.18f : FMath::Pow(1.f - Frac * 0.78f, 0.36f);
+				for (int32 S2 = 0; S2 <= Secs; S2++)
+				{
+					const float Ang = ((float)(S2 % Secs) / (float)Secs) * UE_TWO_PI;
+					const float Jag = 0.70f + 0.30f * FMath::Sin(Ang * 3.f + Seed) + 0.18f * FMath::Cos(Ang * 5.f - Seed + (float)R * 1.1f);
+					const float Lx = FMath::Cos(Ang) * RxM * RadProf * Jag;
+					const float Lz = FMath::Sin(Ang) * RzM * RadProf * Jag;
+					const float Wx = X + Lx * Cy - Lz * Sy;
+					const float Wz = Z + Lx * Sy + Lz * Cy;
+					const float Wy = BaseY + HSpan * FMath::Pow(Frac, 0.58f) * (0.86f + 0.16f * Jag);
+					G[R * (Secs + 1) + S2] = Hq::ToUnreal(Wx, Wy, Wz);
+				}
+			}
+			const FVector MidU = Hq::ToUnreal(X, BaseY + HSpan * 0.3f, Z);
+			const int32 Stride = Secs + 1;
+			auto Facet = [&](const FVector& P0, const FVector& P1, const FVector& P2, const FVector2D& U0, const FVector2D& U1, const FVector2D& U2)
+			{
+				FVector A = P0, B = P1, C3 = P2;
+				FVector Face = FVector::CrossProduct(C3 - A, B - A);
+				if (FVector::DotProduct(Face, ((A + B + C3) * (1.f / 3.f)) - MidU) < 0.f) { Swap(B, C3); Face = -Face; }
+				const FVector N = Face.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+				const int32 V0 = CV.Num();
+				CV.Add(A); CV.Add(B); CV.Add(C3);
+				CN.Add(N); CN.Add(N); CN.Add(N);
+				CUv.Add(U0); CUv.Add(U1); CUv.Add(U2);
+				CT.Append({ V0, V0 + 1, V0 + 2 });
+			};
+			for (int32 R = 0; R < Rings; R++)
+			for (int32 S2 = 0; S2 < Secs; S2++)
+			{
+				const FVector& P00 = G[R * Stride + S2];
+				const FVector& P10 = G[(R + 1) * Stride + S2];
+				const FVector& P01 = G[R * Stride + S2 + 1];
+				const FVector& P11 = G[(R + 1) * Stride + S2 + 1];
+				Facet(P00, P01, P10, FVector2D(0, 0), FVector2D(1, 0), FVector2D(0, 1));
+				Facet(P01, P11, P10, FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1));
+			}
+		};
+
+		auto EmitFoamPatch = [&](float X, float Z, float OutX, float OutZ, float LenM, float WidthM)
+		{
+			const FVector2D Out = FVector2D(OutX, OutZ).GetSafeNormal();
+			const FVector2D Tan(-Out.Y, Out.X);
+			const float Fy = Hole.WaterLevel + 0.08f;
+			const FVector P0 = Hq::ToUnreal(X - Tan.X * LenM * 0.5f - Out.X * 1.5f, Fy, Z - Tan.Y * LenM * 0.5f - Out.Y * 1.5f);
+			const FVector P1 = Hq::ToUnreal(X + Tan.X * LenM * 0.5f - Out.X * 1.5f, Fy, Z + Tan.Y * LenM * 0.5f - Out.Y * 1.5f);
+			const FVector P2 = Hq::ToUnreal(X - Tan.X * LenM * 0.5f + Out.X * WidthM, Fy, Z - Tan.Y * LenM * 0.5f + Out.Y * WidthM);
+			const FVector P3 = Hq::ToUnreal(X + Tan.X * LenM * 0.5f + Out.X * WidthM, Fy, Z + Tan.Y * LenM * 0.5f + Out.Y * WidthM);
+			const int32 V0 = FV.Num();
+			FV.Append({ P0, P1, P2, P3 });
+			FN.Append({ FVector::UpVector, FVector::UpVector, FVector::UpVector, FVector::UpVector });
+			FUv.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(0, 1), FVector2D(1, 1) });
+			FT.Append({ V0, V0 + 2, V0 + 1, V0 + 1, V0 + 2, V0 + 3 });
+		};
+
+		// Scan the hole grid for coastal shoreline transitions AND dramatic headland cliff rims!
+		TArray<FVector2D> CoastPlaced;
+		const int32 Step = 12;
+		for (float Wz = Hole.MinZ + 6.f; Wz < Hole.MinZ + Hole.Depth - 6.f; Wz += Step)
+		for (float Wx = Hole.MinX + 6.f; Wx < Hole.MinX + Hole.Width - 6.f; Wx += Step)
+		{
+			const float Y = Hole.HeightAt(Wx, Wz);
+			if (Y < Hole.WaterLevel - 1.2f || Y > Hole.WaterLevel + 18.0f) continue;
+			// Check 14 m neighborhood for ocean drop-off
+			const float Ypx = Hole.HeightAt(Wx + 14.f, Wz);
+			const float Ynx = Hole.HeightAt(Wx - 14.f, Wz);
+			const float Ypz = Hole.HeightAt(Wx, Wz + 14.f);
+			const float Ynz = Hole.HeightAt(Wx, Wz - 14.f);
+			const float MinN = FMath::Min(FMath::Min(Ypx, Ynx), FMath::Min(Ypz, Ynz));
+			if (MinN > Hole.WaterLevel + 0.4f) continue;
+			float Fw, Gr, Bk, Te, Wa;
+			if (SampleSurface(Wx, Wz, Fw, Gr, Bk, Te, Wa) && (Fw < 4.5f || Gr < 1.35f || Te < 10.0f)) continue;
+			bool bNear = false;
+			for (const FVector2D& Prev : CoastPlaced) if (FVector2D::DistSquared(Prev, FVector2D(Wx, Wz)) < 19.f * 19.f) { bNear = true; break; }
+			if (bNear) continue;
+			CoastPlaced.Add(FVector2D(Wx, Wz));
+			const float OutX = Ynx - Ypx;
+			const float OutZ = Ynz - Ypz;
+			const FVector2D OutDir = FVector2D(OutX, OutZ).GetSafeNormal();
+			// Wide frothy breaking ocean surf wrapping naturally around coastal cliff bases
+			EmitFoamPatch(Wx + OutDir.X * 6.f, Wz + OutDir.Y * 6.f, OutX, OutZ, CoastDice.FRandRange(24.f, 38.f), CoastDice.FRandRange(18.f, 28.f));
+			if (LocalCliffMeshes.Num() > 0 && CoastPlaced.Num() <= 48)
+			{
+				const int32 MIdx = (CoastPlaced.Num() - 1) % LocalCliffMeshes.Num();
+				const FBox& B = CliffBoxes[MIdx];
+				const FVector BSize = B.GetSize();
+				const double MaxHoriz = FMath::Max(10.0, FMath::Max(BSize.X, BSize.Y));
+				// Dramatic 22-38 m wide photo-scanned Quixel coastal granite cliff headlands!
+				const double TargetW = CoastDice.FRandRange(2200.0, 3800.0);
+				const double UniformS = TargetW / MaxHoriz;
+				const float OutYawDeg = FMath::RadiansToDegrees(FMath::Atan2(OutZ, OutX)) + CoastDice.FRandRange(-35.f, 35.f);
+				const float TopTargetY = FMath::Max(Y + 1.8f, Hole.WaterLevel + CoastDice.FRandRange(5.5f, 11.5f));
+				// Nudge cliff center slightly seaward so its jagged rock face juts out into the turquoise surf
+				FVector PosU = Hq::ToUnreal(Wx + OutDir.X * 4.5f, TopTargetY, Wz + OutDir.Y * 4.5f);
+				const double ZScale = UniformS * CoastDice.FRandRange(1.05f, 1.45f);
+				PosU.Z -= B.Max.Z * ZScale;
+				CliffXforms[MIdx].Add(FTransform(FRotator(CoastDice.FRandRange(-5.f, 5.f), OutYawDeg, CoastDice.FRandRange(-5.f, 5.f)), PosU, FVector(UniformS, UniformS, ZScale)));
+			}
+			else if (LocalCliffMeshes.Num() == 0 && CoastPlaced.Num() <= 36)
+			{
+				const float Rx = CoastDice.FRandRange(5.5f, 10.5f);
+				const float Rz = CoastDice.FRandRange(4.5f, 8.5f);
+				EmitCoastalCrag(Wx, Wz, Hole.WaterLevel - 3.2f, FMath::Max(Y + 1.2f, Hole.WaterLevel + CoastDice.FRandRange(2.2f, 5.2f)), Rx, Rz, CoastDice.FRandRange(0.f, UE_TWO_PI));
+			}
+		}
+		for (int32 MIdx = 0; MIdx < CliffHisms.Num(); MIdx++)
+		{
+			if (CliffXforms[MIdx].Num() > 0)
+			{
+				CliffHisms[MIdx]->AddInstances(CliffXforms[MIdx], false, false);
+				CliffHisms[MIdx]->MarkRenderStateDirty();
+			}
+		}
+		if (CV.Num() > 0)
+		{
+			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+			CliffMesh->CreateMeshSection_LinearColor(0, CV, CT, CN, CUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+			if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) CliffMesh->SetMaterial(0, RM);
+		}
+		if (FV.Num() > 0)
+		{
+			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+			FoamMesh->CreateMeshSection_LinearColor(0, FV, FT, FN, FUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+			if (UMaterialInterface* FM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_OceanFoam.M_OceanFoam"))) FoamMesh->SetMaterial(0, FM);
 		}
 	}
 

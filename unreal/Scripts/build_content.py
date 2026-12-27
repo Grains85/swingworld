@@ -2,6 +2,7 @@
 # the materials. Run by `npm run hq:setup`; it can be run again at any time and starts from scratch.
 # (Your own trees in /Game/SW/Own are left alone.)
 import json
+import glob
 import os
 import shutil
 
@@ -257,6 +258,13 @@ c = lerp(c, cSemi * 0.48, wLip);
 c = lerp(c, cPathEdge, wPathEdge * 0.65);
 c = lerp(c, cPath, wPath);
 c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.84), wSand);
+// Steep coastal/mountain cliff face automatically exposes layered weathered granite rock
+float cliffMask = smoothstep(0.76, 0.44, saturate(Up.z)) * (1.0 - max(wFair, max(wGreen, max(wSand, wTee))));
+float strata = 0.5 + 0.5 * sin(xz.x * 0.14 + xz.y * 0.11 + sin(xz.x * 0.04) * 3.0);
+float3 rockDark = float3(0.032, 0.030, 0.028);
+float3 rockWarm = float3(0.088, 0.078, 0.064);
+float3 cliffCol = lerp(rockDark, rockWarm, strata * 0.72 + 0.18);
+c = lerp(c, cliffCol, cliffMask * 0.92);
 return c;
 """
 
@@ -337,7 +345,7 @@ def ground(tex):
     colours = {n: (picture("T_%s_albedo" % n.lower(), 100 + 90 * i), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Sand"])}
     bumps = {n + "N": (picture("T_%s_nr" % n.lower(), 500 + 90 * i, linear), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Forest", "Sand"])}
     up = {"Up": (node(m, unreal.MaterialExpressionVertexNormalWS, -900, 320), "")}
-    plug(code(m, GROUND_COLOUR, {**base, **colours}, 3, -200), P.MP_BASE_COLOR)
+    plug(code(m, GROUND_COLOUR, {**base, **colours, **up}, 3, -200), P.MP_BASE_COLOR)
     nr = code(m, GROUND_NR, {**base, **bumps, **up}, 4, 140)
     plug(code(m, "return NR.xyz;", {"NR": (nr, "")}, 3, 100), P.MP_NORMAL)
     plug(code(m, "return NR.w;", {"NR": (nr, "")}, 1, 260), P.MP_ROUGHNESS)
@@ -538,44 +546,87 @@ def plain(name, colour, roughness):
 
 
 WAVES = """
-float2 p = Metres * 4000.0;
+// World-space metres so waves scale physically on both 4 km lakes and 28 km coastal oceans
+float2 p = WorldPos.xy / 100.0;
 float3 n = float3(0, 0, 1);
+float boost = lerp(1.0, 3.8, Coastal);
 for (int i = 0; i < 6; i++)
 {
-    float a = 0.8 + i * 2.15;
-    float k = 0.42 * pow(1.78, i);
+    float a = 0.65 + i * 1.92;
+    float k = lerp(0.42, 0.16, Coastal) * pow(1.72, i);
     float2 d = float2(cos(a), sin(a));
-    float amp = (i < 2) ? 0.0040 : 0.0018;
-    n.xy += d * cos(dot(p, d) * k + Time * sqrt(9.8 * k) * 0.65) * amp;
+    float amp = ((i < 2) ? 0.0052 : 0.0024) * boost;
+    n.xy += d * cos(dot(p, d) * k + Time * sqrt(9.8 * k) * 0.72) * amp;
 }
 return normalize(n);
 """
 
 WATER_COLOR = """
 float ndv = saturate(dot(NormalWS, ViewWS));
-float fresnel = pow(1.0 - ndv, 3.8);
-float3 deep = float3(0.0007, 0.0036, 0.0064);
-float3 skyTint = float3(0.005, 0.014, 0.028);
-return lerp(deep, skyTint, fresnel * 0.42);
+float fresnel = pow(1.0 - ndv, 3.6);
+float2 p = WorldPos.xy / 100.0;
+float swell = 0.5 + 0.5 * sin(p.x * 0.055 + p.y * 0.038 + Time * 0.55) * cos(p.x * 0.032 - p.y * 0.048 - Time * 0.42);
+// Inland mirror lake
+float3 lakeDeep = float3(0.0007, 0.0036, 0.0064);
+float3 lakeTint = float3(0.005, 0.014, 0.028);
+float3 lakeCol = lerp(lakeDeep, lakeTint, fresnel * 0.42);
+// Shimmering coastal turquoise-teal & deep Atlantic ocean (Pebble Beach / Clifftop Coast)
+float3 seaDeep = float3(0.004, 0.044, 0.078);
+float3 seaTurq = float3(0.012, 0.138, 0.158);
+float3 seaCrest = float3(0.058, 0.195, 0.205);
+float3 seaBase = lerp(seaDeep, seaTurq, saturate(swell * 0.65 + (1.0 - fresnel) * 0.48));
+float3 seaCol = lerp(seaBase, seaCrest, fresnel * 0.42);
+return lerp(lakeCol, seaCol, Coastal);
+"""
+
+OCEAN_FOAM_CODE = """
+float2 p = WorldPos.xy / 100.0;
+float2 c = (Uv - 0.5) * 2.0;
+float radial = saturate(1.0 - dot(c, c));
+float n1 = 0.5 + 0.5 * sin(p.x * 0.35 + p.y * 0.28 + Time * 1.3);
+float n2 = 0.5 + 0.5 * cos(p.x * 0.82 - p.y * 0.74 - Time * 0.95);
+float n3 = 0.5 + 0.5 * sin(p.x * 1.9 + p.y * 1.6 + Time * 1.8);
+float surf = radial * (0.45 + 0.55 * n1) * (0.52 + 0.48 * n2) * (0.65 + 0.35 * n3);
+return saturate(surf * 1.35);
 """
 
 
 def water():
     m = material("M_Water", tangent_space_normal=False)
+    wp = node(m, unreal.MaterialExpressionWorldPosition, -1100, 120)
+    coastal = node(m, unreal.MaterialExpressionScalarParameter, -1100, 260, parameter_name="Coastal", default_value=0.0)
+    tm = node(m, unreal.MaterialExpressionTime, -1100, 340)
     n_wave = code(m, WAVES, {
-        "Metres": (node(m, unreal.MaterialExpressionTextureCoordinate, -900, 150), ""),
-        "Time": (node(m, unreal.MaterialExpressionTime, -900, 230), ""),
+        "WorldPos": (wp, ""),
+        "Time": (tm, ""),
+        "Coastal": (coastal, ""),
     }, 3, 150)
     col = code(m, WATER_COLOR, {
         "NormalWS": (n_wave, ""),
         "ViewWS": (node(m, unreal.MaterialExpressionCameraVectorWS, -900, -100), ""),
+        "WorldPos": (wp, ""),
+        "Time": (tm, ""),
+        "Coastal": (coastal, ""),
     }, 3, -180)
+    rough = code(m, "return lerp(0.015, 0.095, Coastal);", {"Coastal": (coastal, "")}, 1, 20)
     plug(col, P.MP_BASE_COLOR)
-    number(m, 0.08, P.MP_METALLIC, -40)
-    number(m, 0.014, P.MP_ROUGHNESS, 20)
-    number(m, 0.92, P.MP_SPECULAR, 80)
+    number(m, 0.06, P.MP_METALLIC, -40)
+    plug(rough, P.MP_ROUGHNESS)
+    number(m, 0.94, P.MP_SPECULAR, 80)
     plug(n_wave, P.MP_NORMAL)
-    return done(m)
+    done(m)
+
+    # Frothy turquoise-white breaking shoreline surf & sea foam along coastal cliffs
+    foam = material("M_OceanFoam", blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True)
+    f_wp = node(foam, unreal.MaterialExpressionWorldPosition, -900, -100)
+    f_uv = node(foam, unreal.MaterialExpressionTextureCoordinate, -900, 20)
+    f_tm = node(foam, unreal.MaterialExpressionTime, -900, 120)
+    froth = code(foam, OCEAN_FOAM_CODE, {"WorldPos": (f_wp, ""), "Uv": (f_uv, ""), "Time": (f_tm, "")}, 1, 0)
+    f_col = code(foam, "return lerp(float3(0.04, 0.44, 0.48), float3(0.95, 0.98, 1.00), smoothstep(0.14, 0.56, F));", {"F": (froth, "")}, 3, -120)
+    plug(f_col, P.MP_BASE_COLOR)
+    plug(code(foam, "return saturate(F * 0.88);", {"F": (froth, "")}, 1, 100), P.MP_OPACITY)
+    number(foam, 0.32, P.MP_ROUGHNESS, 180)
+    return done(foam)
 
 
 FLAG_WAVE = """
@@ -751,8 +802,8 @@ return lerp(float3(0.038, 0.030, 0.012), float3(0.095, 0.052, 0.014), n);
     m_uv = node(mtn, unreal.MaterialExpressionTextureCoordinate, -900, -120)
     m_col = code(mtn, """
 float h = saturate(Uv.y);
-float3 hazeBase = float3(0.46, 0.52, 0.58);
-float3 peakBlue = float3(0.26, 0.33, 0.42);
+float3 hazeBase = float3(0.105, 0.125, 0.155);
+float3 peakBlue = float3(0.055, 0.075, 0.105);
 return lerp(hazeBase, peakBlue, pow(h, 0.85));
 """, {"Uv": (m_uv, "")}, 3, -120)
     plug(m_col, P.MP_BASE_COLOR)
@@ -1077,6 +1128,90 @@ def sky_dome():
     return done(m)
 
 
+
+def import_local_megascans(tex):
+    """Optional local Quixel Megascans importer (gitignored under unreal/*-<8hex>/ -> /Game/Megascans/).
+    Automatically skipped when local Fab packs are absent so open-source builds keep clean CC0 fallback."""
+    ms_root = "/Game/Megascans"
+    cliff_specs = [
+        ("Huge Nordic Coastal Cliff-*", "Huge_Nordic_Coastal_Cliff"),
+        ("Massive Nordic Coastal Cliff-*", "Massive_Nordic_Coastal_Cliff"),
+        ("Nordic Beach Rock Formation-*", "Nordic_Beach_Rock_Formation"),
+        ("Granite Cliff-*", "Granite_Cliff"),
+        ("Nordic Forest Cliff Large-*", "Nordic_Forest_Cliff_Large"),
+        ("Volcanic Dolerite Cliff-*", "Volcanic_Dolerite_Cliff"),
+    ]
+    imported_cliffs = 0
+    for pattern, slug in cliff_specs:
+        dirs = sorted(glob.glob(os.path.join(ROOT, pattern)))
+        if not dirs:
+            continue
+        glbs = sorted(glob.glob(os.path.join(dirs[0], "*_high.glb")))
+        if not glbs:
+            glbs = sorted(glob.glob(os.path.join(dirs[0], "*.glb")))
+        if not glbs:
+            continue
+        src = glbs[0]
+        if os.path.exists(src + ".fabresume"):
+            continue
+        dest_folder = "%s/Cliffs/%s" % (ms_root, slug)
+        existing = assets.list_assets(dest_folder, recursive=True) if assets.does_directory_exist(dest_folder) else []
+        if any(isinstance(unreal.load_asset(p), unreal.StaticMesh) for p in existing):
+            imported_cliffs += 1
+            continue
+        say("Importing local Megascans cliff: %s" % slug)
+        task = unreal.AssetImportTask()
+        task.set_editor_property("filename", src)
+        task.set_editor_property("destination_path", dest_folder)
+        task.set_editor_property("automated", True)
+        task.set_editor_property("replace_existing", True)
+        task.set_editor_property("save", True)
+        tools.import_asset_tasks([task])
+        # Enable Nanite on imported StaticMeshes for crisp detail & low draw cost
+        for p in assets.list_assets(dest_folder, recursive=True):
+            obj = unreal.load_asset(p)
+            if isinstance(obj, unreal.StaticMesh):
+                try:
+                    ns = obj.get_editor_property("nanite_settings")
+                    ns.enabled = True
+                    obj.set_editor_property("nanite_settings", ns)
+                    obj.post_edit_change()
+                    assets.save_loaded_asset(obj)
+                except Exception as e:
+                    unreal.log_warning("[HQ] Nanite enable skipped for %s: %s" % (p, e))
+        imported_cliffs += 1
+    if imported_cliffs:
+        say("%d local Megascans cliff packs ready under %s/Cliffs" % (imported_cliffs, ms_root))
+
+    # Optional local 4K Megascans bunker sand (Rippled Sand or Beach Sand) -> upgrades M_Ground sand locally
+    sand_dirs = sorted(glob.glob(os.path.join(ROOT, "Beach Sand-*", "*"))) + sorted(glob.glob(os.path.join(ROOT, "Rippled Sand-*", "*")))
+    for sdir in sand_dirs:
+        if not os.path.isdir(sdir):
+            continue
+        albedos = glob.glob(os.path.join(sdir, "*_BaseColor.jpg"))
+        if not albedos or os.path.exists(albedos[0] + ".fabresume"):
+            continue
+        dest_tex = "%s/Textures" % ms_root
+        alb_asset = "%s/T_MS_Sand_Albedo" % dest_tex
+        if not assets.does_asset_exist(alb_asset):
+            say("Importing local Megascans 4K sand albedo from %s" % os.path.basename(sdir))
+            task = unreal.AssetImportTask()
+            task.set_editor_property("filename", albedos[0])
+            task.set_editor_property("destination_path", dest_tex)
+            task.set_editor_property("destination_name", "T_MS_Sand_Albedo")
+            task.set_editor_property("automated", True)
+            task.set_editor_property("replace_existing", True)
+            task.set_editor_property("save", True)
+            tools.import_asset_tasks([task])
+        ms_sand = unreal.load_asset(alb_asset)
+        if ms_sand:
+            ms_sand.set_editor_property("srgb", True)
+            assets.save_loaded_asset(ms_sand)
+            tex["T_sand_albedo"] = ms_sand
+            say("M_Ground upgraded locally with 4K Megascans sand albedo")
+        break
+
+
 def main():
     if os.environ.get("HQ_REBUILD_ALL") == "1":
         for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome"):
@@ -1086,6 +1221,7 @@ def main():
             if assets.does_directory_exist("%s/%s" % (SW, folder)):
                 assets.delete_directory("%s/%s" % (SW, folder))
     tex = pictures()
+    import_local_megascans(tex)
     parents = plants(tex)
     plain("M_White", (0.86, 0.86, 0.84), 0.35)
     course_details(tex)
