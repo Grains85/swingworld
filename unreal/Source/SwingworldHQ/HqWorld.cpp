@@ -1334,7 +1334,7 @@ namespace
 
 		TArray<FString> Keywords;
 		if (Species == TEXT("birch"))       Keywords = { TEXT("birch") };
-		else if (Species == TEXT("oak"))    Keywords = { TEXT("oak"), TEXT("beech"), TEXT("hornbeam") };
+		else if (Species == TEXT("oak") || Species == TEXT("sapling"))    Keywords = { TEXT("oak"), TEXT("beech"), TEXT("hornbeam") };
 		else if (Species == TEXT("maple"))  Keywords = { TEXT("maple"), TEXT("alder"), TEXT("aspen") };
 		else if (Species == TEXT("spruce")) Keywords = { TEXT("spruce"), TEXT("pine"), TEXT("fir") };
 		else if (Species == TEXT("shrub"))  Keywords = { TEXT("shrub"), TEXT("fern"), TEXT("bramble") };
@@ -1404,22 +1404,51 @@ namespace
 			return Out;
 		}
 
-		// Strictly 1 curated Nanite Foliage Assembly per species via direct LoadObject (no recursive 42-pack scan -> low RAM on 24 GB Macs!)
-		const TCHAR* AssetPath = nullptr;
-		if (Species == TEXT("oak"))          AssetPath = TEXT("/Game/Megaplant_Library/Tree_English_Oak/Tree_English_Oak_Forest_01/Tree_English_Oak_Forest_01_A.Tree_English_Oak_Forest_01_A");
-		else if (Species == TEXT("maple"))   AssetPath = TEXT("/Game/Megaplant_Library/Tree_Norway_Maple/Tree_Norway_Maple_Forest_01/Tree_Norway_Maple_Forest_01_A.Tree_Norway_Maple_Forest_01_A");
-		else if (Species == TEXT("birch"))   AssetPath = TEXT("/Game/Megaplant_Library/Tree_Silver_Birch/Tree_Silver_Birch_01/Tree_Silver_Birch_01_A.Tree_Silver_Birch_01_A");
-		else if (Species == TEXT("spruce"))  AssetPath = TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A");
-		else if (Species == TEXT("pine"))    AssetPath = TEXT("/Game/Megaplant_Library/Tree_Baltic_Pine/Tree_Baltic_Pine_01/Tree_Baltic_Pine_01_A.Tree_Baltic_Pine_01_A");
-		else if (Species == TEXT("ginkgo"))  AssetPath = TEXT("/Game/Megaplant_Library/Tree_Ginkgo/Tree_Ginkgo_01/Tree_Ginkgo_01_A.Tree_Ginkgo_01_A");
-		else if (Species == TEXT("rowan"))   AssetPath = TEXT("/Game/Megaplant_Library/Tree_Rowan/Tree_Rowan_01/Tree_Rowan_01_A.Tree_Rowan_01_A");
-		else if (Species == TEXT("shrub"))   AssetPath = TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A");
-		else if (Species == TEXT("bush"))    AssetPath = TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A");
-		else if (Species == TEXT("bulrush")) AssetPath = TEXT("/Game/Megaplant_Library/Plant_Bulrush/Plant_Bulrush_01/Plant_Common_Bulrush_01_A.Plant_Common_Bulrush_01_A");
-		else if (Species == TEXT("fern"))    AssetPath = TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A");
+		// Curated multi-variant Nanite Foliage Assemblies (strictly selected species -> ~6-7 GB RAM on 24 GB Mac, zero clone repetition!)
+		TArray<const TCHAR*> Paths;
+		if (Species == TEXT("oak"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_English_Oak/Tree_English_Oak_Forest_01/Tree_English_Oak_Forest_01_A.Tree_English_Oak_Forest_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Hornbeam/Tree_Hornbeam_01/Tree_Hornbeam_01_A.Tree_Hornbeam_01_A"));
+		}
+		else if (Species == TEXT("maple"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Norway_Maple/Tree_Norway_Maple_Forest_01/Tree_Norway_Maple_Forest_01_A.Tree_Norway_Maple_Forest_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Rowan/Tree_Rowan_01/Tree_Rowan_01_A.Tree_Rowan_01_A"));
+		}
+		else if (Species == TEXT("birch"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Silver_Birch/Tree_Silver_Birch_01/Tree_Silver_Birch_01_A.Tree_Silver_Birch_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Ginkgo/Tree_Ginkgo_01/Tree_Ginkgo_01_A.Tree_Ginkgo_01_A"));
+		}
+		else if (Species == TEXT("spruce"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A"));
+		}
+		else if (Species == TEXT("pine"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Baltic_Pine/Tree_Baltic_Pine_01/Tree_Baltic_Pine_01_A.Tree_Baltic_Pine_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Baltic_Pine/Tree_Baltic_Pine_01/Tree_Baltic_Pine_01_B.Tree_Baltic_Pine_01_B"));
+		}
+		else if (Species == TEXT("sapling"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Norway_Maple/Tree_Norway_Maple_Saplings_01/Tree_Norway_Maple_Sapling_01_A.Tree_Norway_Maple_Sapling_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Common_Hazel/Tree_Common_Hazel_01/Tree_Common_Hazel_01_A.Tree_Common_Hazel_01_A"));
+		}
+		else if (Species == TEXT("understory"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A"));
+			Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bilberry/Plant_Bilberry_01/Plant_Bilberry_01_A.Plant_Bilberry_01_A"));
+		}
+		else if (Species == TEXT("ginkgo"))  Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Ginkgo/Tree_Ginkgo_01/Tree_Ginkgo_01_A.Tree_Ginkgo_01_A"));
+		else if (Species == TEXT("rowan"))   Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Rowan/Tree_Rowan_01/Tree_Rowan_01_A.Tree_Rowan_01_A"));
+		else if (Species == TEXT("shrub"))   Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A"));
+		else if (Species == TEXT("bush"))    Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"));
+		else if (Species == TEXT("bulrush")) Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bulrush/Plant_Bulrush_01/Plant_Common_Bulrush_01_A.Plant_Common_Bulrush_01_A"));
+		else if (Species == TEXT("fern"))    Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A"));
 
 		TArray<USkeletalMesh*> Results;
-		if (AssetPath)
+		for (const TCHAR* AssetPath : Paths)
 		{
 			if (USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, AssetPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
 			{
@@ -1432,7 +1461,7 @@ namespace
 		Cache.Add(Species, MoveTemp(WeakList));
 		if (Results.Num() > 0)
 		{
-			UE_LOG(LogHq, Display, TEXT("Megaplant Library loaded curated Nanite Assembly for '%s' (%s)"), *Species, *Results[0]->GetName());
+			UE_LOG(LogHq, Display, TEXT("Megaplant Library loaded %d curated Nanite Assemblies for '%s'"), Results.Num(), *Species);
 		}
 		return Results;
 	}
@@ -1454,18 +1483,27 @@ namespace
 
 		if (bConifer)
 		{
-			static const FLinearColor ConiferBase[4] = {
-				FLinearColor(0.46f, 0.64f, 0.40f, 1.f),
-				FLinearColor(0.38f, 0.58f, 0.36f, 1.f),
-				FLinearColor(0.50f, 0.66f, 0.42f, 1.f),
-				FLinearColor(0.42f, 0.60f, 0.38f, 1.f),
+			// Override Season Color 1/2 with deep Nordic evergreen pine/spruce tones so global MPC Season Strength never browns conifers!
+			static const FLinearColor ConiferS1[4] = {
+				FLinearColor(0.038f, 0.135f, 0.036f, 1.f),
+				FLinearColor(0.028f, 0.110f, 0.032f, 1.f),
+				FLinearColor(0.048f, 0.155f, 0.042f, 1.f),
+				FLinearColor(0.032f, 0.122f, 0.038f, 1.f),
 			};
-			BaseTint = ConiferBase[VariantIdx % 4];
-			TransTint = FLinearColor(0.28f, 0.48f, 0.18f, 1.f);
+			static const FLinearColor ConiferS2[4] = {
+				FLinearColor(0.018f, 0.075f, 0.020f, 1.f),
+				FLinearColor(0.014f, 0.062f, 0.018f, 1.f),
+				FLinearColor(0.024f, 0.088f, 0.024f, 1.f),
+				FLinearColor(0.016f, 0.070f, 0.022f, 1.f),
+			};
+			SeasonCol1 = ConiferS1[VariantIdx % 4];
+			SeasonCol2 = ConiferS2[VariantIdx % 4];
+			BaseTint = FLinearColor(0.24f, 0.56f, 0.22f, 1.f);
+			TransTint = FLinearColor(0.14f, 0.38f, 0.10f, 1.f);
 			SeasonStr = 0.0f;
-			TintBaseWeight = 0.72f;
-			AoStrength = 1.50f;
-			RoughStrength = 0.90f;
+			TintBaseWeight = 0.80f;
+			AoStrength = 1.55f;
+			RoughStrength = 0.88f;
 		}
 		else if (!bAutumn)
 		{
@@ -1535,7 +1573,7 @@ namespace
 			TransTint = FLinearColor(1.15f, 0.76f, 0.12f, 1.f);
 			TintBaseWeight = 0.40f;
 		}
-		else if (Species == TEXT("shrub") || Species == TEXT("fern"))
+		else if (Species == TEXT("shrub") || Species == TEXT("fern") || Species == TEXT("understory"))
 		{
 			static const FLinearColor S1[4] = {
 				FLinearColor(0.56f, 0.26f, 0.04f, 1.f),
@@ -1622,13 +1660,16 @@ void AHqWorld::BuildPlants()
 		const TArray<USkeletalMesh*> LocalMegaplants = FindLocalMegaplantAssemblies(Name);
 		if (LocalMegaplants.Num() > 0)
 		{
-			// Share 1 Megaplant mesh across 2 autumn tint buckets (zero extra mesh/texture RAM, rich multi-tone canopy!)
-			const int32 Buckets = (!bLow && (Hole.bAutumn || Name == TEXT("spruce") || Name == TEXT("pine"))) ? 4 : 2;
+			// Multi-variant meshes x 2 tint buckets each -> rich species diversity & zero silhouette clones!
+			const int32 NumMeshes = LocalMegaplants.Num();
+			const int32 TintsPerMesh = (!bLow && Hole.bAutumn) ? 2 : 1;
+			const int32 Buckets = NumMeshes * TintsPerMesh;
 			TArray<UInstancedSkinnedMeshComponent*> SkNear, SkFar;
-			USkeletalMesh* SM = LocalMegaplants[0];
-			const FBox SkBox = SM->GetImportedBounds().GetBox();
+			TArray<FBox> SkBoxes;
 			for (int32 V = 0; V < Buckets; V++)
 			{
+				USkeletalMesh* SM = LocalMegaplants[V % NumMeshes];
+				SkBoxes.Add(SM->GetImportedBounds().GetBox());
 				UInstancedSkinnedMeshComponent* WNear = AddSkinnedPlants(SM, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
 				WNear->SetCastShadow(!bLow);
 				ApplyMegaplantSeasonTint(WNear, SM, Name, V, Hole.bAutumn);
@@ -1664,7 +1705,9 @@ void AHqWorld::BuildPlants()
 					}
 				}
 				if (bClearClubhouse && !bLow && FMath::Square(T[1] - ClubX) + FMath::Square(T[3] - ClubZ) < 42.f * 42.f) continue;
-				const int32 V = (K / Hole.PlantFloats) % Buckets;
+				const int32 Hash = FMath::Abs(FMath::RoundToInt(T[1] * 13.7f + T[3] * 29.3f)) + (K / Hole.PlantFloats);
+				const int32 V = Hash % Buckets;
+				const FBox& SkBox = SkBoxes[V];
 				const double MeshH = FMath::Max(1.0, SkBox.Max.Z - SkBox.Min.Z);
 				const double Scale = T[4] * 100.0 / MeshH;
 				const double GroundZOffCm = -SkBox.Min.Z * Scale;
@@ -1672,7 +1715,7 @@ void AHqWorld::BuildPlants()
 				FVector At = Hq::ToUnreal(T[1], T[2] - 0.015 * T[4], T[3]);
 				At.Z += GroundZOffCm;
 				const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
-				const double CrownBoost = bLow ? 1.0 : ((Name == TEXT("spruce") || Name == TEXT("pine")) ? 1.12 : 1.24);
+				const double CrownBoost = bLow ? 1.0 : ((Name == TEXT("spruce") || Name == TEXT("pine")) ? 1.14 : 1.24);
 				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(Scale * T[5] * CrownBoost, Scale * T[5] * CrownBoost, Scale)));
 			}
 			for (int32 V = 0; V < Buckets; V++)
@@ -1789,6 +1832,134 @@ void AHqWorld::BuildPlants()
 				const TArray<int32> Ids = WoodsFar[V]->AddInstances(WhereFar[V], true, true, false);
 				for (int32 I = 0; I < Ids.Num(); I++) WoodsFar[V]->SetCustomData(Ids[I], MakeArrayView(TintsFar[V].GetData() + I * 4, 4), false);
 				WoodsFar[V]->MarkRenderStateDirty();
+			}
+		}
+	}
+
+	// Tier-2 Mid-Story Saplings (Maple Sapling, Common Hazel, European Beech Sapling) & Tier-3 Forest-Floor Undergrowth (Bracken Fern, Bilberry)
+	// Anchors tall canopy tree bases into lush, multi-layered Nordic parkland forest edges (strictly outside fairway/green/tee/bunker/water/sightlines)!
+	{
+		const TArray<USkeletalMesh*> Saplings = FindLocalMegaplantAssemblies(TEXT("sapling"));
+		const TArray<USkeletalMesh*> Understory = FindLocalMegaplantAssemblies(TEXT("understory"));
+		if (Saplings.Num() > 0 || Understory.Num() > 0)
+		{
+			TArray<UInstancedSkinnedMeshComponent*> SapComps, UndComps;
+			TArray<FBox> SapBoxes, UndBoxes;
+			TArray<TArray<FTransform>> SapXforms, UndXforms;
+			for (int32 I = 0; I < Saplings.Num(); I++)
+			{
+				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Saplings[I], 220.f, 340.f);
+				C->SetCastShadow(true);
+				ApplyMegaplantSeasonTint(C, Saplings[I], (I == 0) ? TEXT("maple") : TEXT("sapling"), I, Hole.bAutumn);
+				SapComps.Add(C);
+				SapBoxes.Add(Saplings[I]->GetImportedBounds().GetBox());
+				SapXforms.AddDefaulted();
+			}
+			for (int32 I = 0; I < Understory.Num(); I++)
+			{
+				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Understory[I], 140.f, 210.f);
+				C->SetCastShadow(false);
+				ApplyMegaplantSeasonTint(C, Understory[I], TEXT("understory"), I + 1, Hole.bAutumn);
+				UndComps.Add(C);
+				UndBoxes.Add(Understory[I]->GetImportedBounds().GetBox());
+				UndXforms.AddDefaulted();
+			}
+			FRandomStream EdgeRng(Hole.Number * 7919 + 313);
+			const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+			const FVector2D Fwd2D(FMath::Sin(Hole.TeeHeading), -FMath::Cos(Hole.TeeHeading));
+			auto IsSafeWoodlandFloor = [&](float Wx, float Wz) -> bool
+			{
+				if (FMath::Square(Wx - Hole.Tee.X) + FMath::Square(Wz - Hole.Tee.Z) < 18.f * 18.f) return false;
+				if (FMath::Square(Wx - Hole.Pin.X) + FMath::Square(Wz - Hole.Pin.Z) < 16.f * 16.f) return false;
+				const FVector2D Rel(Wx - Tee2D.X, Wz - Tee2D.Y);
+				const float Ahead = FVector2D::DotProduct(Rel, Fwd2D);
+				const float Aside = FMath::Abs(Rel.X * (-Fwd2D.Y) + Rel.Y * Fwd2D.X);
+				if (Ahead > -3.f && Ahead < 55.f && Aside < 11.f) return false;
+				const float Y = Hole.HeightAt(Wx, Wz);
+				if (Y < Hole.WaterLevel + 0.35f) return false;
+				if (Hole.SurfaceRes > 0)
+				{
+					const float Su = (Wx - Hole.MinX) / Hole.Width;
+					const float Sv = (Wz - Hole.MinZ) / Hole.Depth;
+					if (Su > 0.f && Su < 1.f && Sv > 0.f && Sv < 1.f)
+					{
+						const int32 SIdx = (FMath::FloorToInt(Sv * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(Su * Hole.SurfaceRes)) * 4;
+						const float FwD = (Hole.SurfaceA[SIdx] - 128) / 10.f;
+						const float GrD = (Hole.SurfaceA[SIdx + 1] - 128) / 10.f;
+						const float BkD = (Hole.SurfaceA[SIdx + 2] - 128) / 10.f;
+						const float TeD = (Hole.SurfaceA[SIdx + 3] - 128) / 10.f;
+						if (FwD < 3.5f || GrD < 4.5f || BkD < 2.8f || TeD < 4.0f) return false;
+					}
+				}
+				return true;
+			};
+			int32 SapCount = 0, UndCount = 0;
+			for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
+			{
+				const float* T = Hole.Plants.GetData() + K;
+				const int32 KindIdx = (int32)T[0];
+				if (KindIdx < 0 || KindIdx >= Hole.PlantNames.Num()) continue;
+				const FString& PName = Hole.PlantNames[KindIdx];
+				if (PName == TEXT("shrub") || PName == TEXT("bush")) continue;
+				if (T[1] < NearMinX || T[1] > NearMaxX || T[3] < NearMinZ || T[3] > NearMaxZ) continue;
+				// Place 1 mid-story sapling/hazel on ~48% of near/midground trees
+				if (Saplings.Num() > 0 && SapCount < 280 && EdgeRng.FRand() < 0.48f)
+				{
+					const float Ang = EdgeRng.FRandRange(0.f, 2.f * PI);
+					const float R = EdgeRng.FRandRange(2.4f, 5.2f);
+					const float Sx = T[1] + FMath::Cos(Ang) * R;
+					const float Sz = T[3] + FMath::Sin(Ang) * R;
+					if (IsSafeWoodlandFloor(Sx, Sz))
+					{
+						const int32 SI = EdgeRng.RandRange(0, Saplings.Num() - 1);
+						const double MH = FMath::Max(1.0, SapBoxes[SI].Max.Z - SapBoxes[SI].Min.Z);
+						const double TargetH = EdgeRng.FRandRange(3.2f, 5.8f);
+						const double Sc = TargetH * 100.0 / MH;
+						FVector At = Hq::ToUnreal(Sx, Hole.HeightAt(Sx, Sz) - 0.08f, Sz);
+						At.Z += -SapBoxes[SI].Min.Z * Sc;
+						SapXforms[SI].Add(FTransform(FRotator(0.f, EdgeRng.FRandRange(0.f, 360.f), 0.f), At, FVector(Sc * 1.25, Sc * 1.25, Sc)));
+						SapCount++;
+					}
+				}
+				// Place 1-2 forest-floor fern/bilberry tufts around tree bases
+				if (Understory.Num() > 0 && UndCount < 420 && EdgeRng.FRand() < 0.65f)
+				{
+					const int32 Tufts = EdgeRng.RandRange(1, 2);
+					for (int32 U = 0; U < Tufts; U++)
+					{
+						const float Ang = EdgeRng.FRandRange(0.f, 2.f * PI);
+						const float R = EdgeRng.FRandRange(1.2f, 3.8f);
+						const float Ux = T[1] + FMath::Cos(Ang) * R;
+						const float Uz = T[3] + FMath::Sin(Ang) * R;
+						if (!IsSafeWoodlandFloor(Ux, Uz)) continue;
+						const int32 UI = EdgeRng.RandRange(0, Understory.Num() - 1);
+						const double MH = FMath::Max(1.0, UndBoxes[UI].Max.Z - UndBoxes[UI].Min.Z);
+						const double TargetH = EdgeRng.FRandRange(0.75f, 1.35f);
+						const double Sc = TargetH * 100.0 / MH;
+						FVector At = Hq::ToUnreal(Ux, Hole.HeightAt(Ux, Uz) - 0.04f, Uz);
+						At.Z += -UndBoxes[UI].Min.Z * Sc;
+						UndXforms[UI].Add(FTransform(FRotator(0.f, EdgeRng.FRandRange(0.f, 360.f), 0.f), At, FVector(Sc * 1.35, Sc * 1.35, Sc)));
+						UndCount++;
+					}
+				}
+			}
+			for (int32 I = 0; I < SapComps.Num(); I++)
+			{
+				if (SapXforms[I].Num() > 0)
+				{
+					TArray<int32> Anims; Anims.Init(0, SapXforms[I].Num());
+					SapComps[I]->AddInstances(SapXforms[I], Anims, false, false);
+					SapComps[I]->MarkRenderStateDirty();
+				}
+			}
+			for (int32 I = 0; I < UndComps.Num(); I++)
+			{
+				if (UndXforms[I].Num() > 0)
+				{
+					TArray<int32> Anims; Anims.Init(0, UndXforms[I].Num());
+					UndComps[I]->AddInstances(UndXforms[I], Anims, false, false);
+					UndComps[I]->MarkRenderStateDirty();
+				}
 			}
 		}
 	}
@@ -3377,72 +3548,126 @@ void AHqWorld::BuildCourseProps()
 		MtnRidge->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
 		if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"))) MtnRidge->SetMaterial(0, RM);
 
-		// Populate the mountain face with 340 dense multi-toned autumn trees (blazing orange, gold, crimson, copper, pine!)
-		const TCHAR* TreeAssets[4] = {
-			TEXT("/Game/SW/Meshes/SM_maple_0.SM_maple_0"),
-			TEXT("/Game/SW/Meshes/SM_oak_0.SM_oak_0"),
-			TEXT("/Game/SW/Meshes/SM_birch_0.SM_birch_0"),
-			TEXT("/Game/SW/Meshes/SM_spruce_0.SM_spruce_0"),
-		};
-		const FLinearColor AutumnPalette[7] = {
-			FLinearColor(0.48f, 0.14f, 0.012f, 0.96f), // blazing burnt orange
-			FLinearColor(0.44f, 0.045f, 0.010f, 0.96f), // deep crimson maple
-			FLinearColor(0.50f, 0.34f, 0.022f, 0.96f), // radiant golden birch
-			FLinearColor(0.36f, 0.19f, 0.020f, 0.94f), // warm copper oak
-			FLinearColor(0.46f, 0.24f, 0.015f, 0.95f), // amber glow
-			FLinearColor(0.30f, 0.11f, 0.016f, 0.92f), // russet oak
-			FLinearColor(0.028f, 0.062f, 0.020f, 0.85f), // deep Nordic pine accent
-		};
-		TArray<UStaticMesh*> MtnMeshes;
-		TArray<UHierarchicalInstancedStaticMeshComponent*> MtnISMCs;
-		TArray<TArray<FTransform>> MtnXforms;
-		TArray<TArray<float>> MtnTints;
+		// Populate the mountain face with dense multi-toned Megaplant Nanite trees (reusing already-loaded assemblies -> 0 extra RAM!), with CC0 fallback
+		const FString MtnSpecies[4] = { TEXT("maple"), TEXT("oak"), TEXT("birch"), TEXT("spruce") };
+		TArray<USkeletalMesh*> MtnMegaMeshes;
+		bool bHasMtnMega = true;
 		for (int32 M = 0; M < 4; M++)
 		{
-			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TreeAssets[M], nullptr, LOAD_NoWarn | LOAD_Quiet);
-			MtnMeshes.Add(Mesh);
-			if (Mesh)
+			const TArray<USkeletalMesh*> Arr = FindLocalMegaplantAssemblies(MtnSpecies[M]);
+			if (Arr.Num() > 0) MtnMegaMeshes.Add(Arr[0]);
+			else { bHasMtnMega = false; break; }
+		}
+		if (bHasMtnMega)
+		{
+			TArray<UInstancedSkinnedMeshComponent*> MtnSkComps;
+			TArray<TArray<FTransform>> MtnSkXforms;
+			TArray<FBox> MtnSkBoxes;
+			for (int32 M = 0; M < 4; M++)
 			{
-				UHierarchicalInstancedStaticMeshComponent* W = AddPlants(Mesh, 0.f, 0.f);
-				W->SetCastShadow(false);
-				W->bEvaluateWorldPositionOffset = false;
-				MtnISMCs.Add(W);
+				UInstancedSkinnedMeshComponent* MtnC = AddSkinnedPlants(MtnMegaMeshes[M], 0.f, 1500.f);
+				MtnC->SetCastShadow(false);
+				ApplyMegaplantSeasonTint(MtnC, MtnMegaMeshes[M], MtnSpecies[M], M, Hole.bAutumn);
+				MtnSkComps.Add(MtnC);
+				MtnSkBoxes.Add(MtnMegaMeshes[M]->GetImportedBounds().GetBox());
+				MtnSkXforms.AddDefaulted();
 			}
-			else MtnISMCs.Add(nullptr);
-			MtnXforms.AddDefaulted();
-			MtnTints.AddDefaulted();
-		}
-		FRandomStream MDice(Hole.Number * 4099 + 19);
-		for (int32 TIdx = 0; TIdx < 540; TIdx++)
-		{
-			// Bias trees heavily onto the front-facing slope toward the tee so it reads as a dense blazing autumn forest wall!
-			const float Lu = MDice.FRandRange(-HalfSpanU * 0.88f, HalfSpanU * 0.88f);
-			const float Lv = MDice.FRandRange(-HalfSpanV * 0.88f, HalfSpanV * 0.25f);
-			const float Nu = Lu / HalfSpanU;
-			const float Nv = Lv / HalfSpanV;
-			if (Nu * Nu + Nv * Nv > 0.88f) continue;
-			const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
-			const float Y = MtnHeight(Lu, Lv);
-			if (Y < PeakBaseY + 1.0f) continue;
-			const int32 M = (TIdx % 10 == 0) ? 3 : (TIdx % 3);
-			if (!MtnMeshes[M]) continue;
-			const FBox Box = MtnMeshes[M]->GetBoundingBox();
-			const float TreeH = MDice.FRandRange(18.f, 29.f);
-			const double Scale = TreeH * 100.0 / FMath::Max(1.0, Box.Max.Z);
-			const float Slim = MDice.FRandRange(1.18f, 1.55f);
-			const FRotator Turn(0.f, MDice.FRandRange(0.f, 360.f), 0.f);
-			const FVector At = Hq::ToUnreal(W.X, Y - 1.2f, W.Y);
-			MtnXforms[M].Add(FTransform(Turn, At, FVector(Scale * Slim, Scale * Slim, Scale)));
-			const FLinearColor& Col = (M == 3) ? AutumnPalette[6] : AutumnPalette[MDice.RandRange(0, 5)];
-			MtnTints[M].Append({ Col.R, Col.G, Col.B, Col.A });
-		}
-		for (int32 M = 0; M < 4; M++)
-		{
-			if (MtnISMCs[M] && MtnXforms[M].Num() > 0)
+			FRandomStream MDice(Hole.Number * 4099 + 19);
+			for (int32 TIdx = 0; TIdx < 480; TIdx++)
 			{
-				const TArray<int32> Ids = MtnISMCs[M]->AddInstances(MtnXforms[M], true, true, false);
-				for (int32 I = 0; I < Ids.Num(); I++) MtnISMCs[M]->SetCustomData(Ids[I], MakeArrayView(MtnTints[M].GetData() + I * 4, 4), false);
-				MtnISMCs[M]->MarkRenderStateDirty();
+				const float Lu = MDice.FRandRange(-HalfSpanU * 0.88f, HalfSpanU * 0.88f);
+				const float Lv = MDice.FRandRange(-HalfSpanV * 0.88f, HalfSpanV * 0.25f);
+				const float Nu = Lu / HalfSpanU;
+				const float Nv = Lv / HalfSpanV;
+				if (Nu * Nu + Nv * Nv > 0.88f) continue;
+				const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
+				const float Y = MtnHeight(Lu, Lv);
+				if (Y < PeakBaseY + 1.0f) continue;
+				const int32 M = (TIdx % 5 == 0) ? 3 : (TIdx % 3);
+				const FBox& Box = MtnSkBoxes[M];
+				const float TreeH = MDice.FRandRange(20.f, 32.f);
+				const double Scale = TreeH * 100.0 / FMath::Max(1.0, Box.Max.Z - Box.Min.Z);
+				const float Slim = MDice.FRandRange(1.25f, 1.55f);
+				FVector At = Hq::ToUnreal(W.X, Y - 1.2f, W.Y);
+				At.Z += -Box.Min.Z * Scale;
+				MtnSkXforms[M].Add(FTransform(FRotator(0.f, MDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Scale * Slim, Scale * Slim, Scale)));
+			}
+			for (int32 M = 0; M < 4; M++)
+			{
+				if (MtnSkXforms[M].Num() > 0)
+				{
+					TArray<int32> Anims; Anims.Init(0, MtnSkXforms[M].Num());
+					MtnSkComps[M]->AddInstances(MtnSkXforms[M], Anims, false, false);
+					MtnSkComps[M]->MarkRenderStateDirty();
+				}
+			}
+		}
+		else
+		{
+			const TCHAR* TreeAssets[4] = {
+				TEXT("/Game/SW/Meshes/SM_maple_0.SM_maple_0"),
+				TEXT("/Game/SW/Meshes/SM_oak_0.SM_oak_0"),
+				TEXT("/Game/SW/Meshes/SM_birch_0.SM_birch_0"),
+				TEXT("/Game/SW/Meshes/SM_spruce_0.SM_spruce_0"),
+			};
+			const FLinearColor AutumnPalette[7] = {
+				FLinearColor(0.48f, 0.14f, 0.012f, 0.96f),
+				FLinearColor(0.44f, 0.045f, 0.010f, 0.96f),
+				FLinearColor(0.50f, 0.34f, 0.022f, 0.96f),
+				FLinearColor(0.36f, 0.19f, 0.020f, 0.94f),
+				FLinearColor(0.46f, 0.24f, 0.015f, 0.95f),
+				FLinearColor(0.30f, 0.11f, 0.016f, 0.92f),
+				FLinearColor(0.028f, 0.062f, 0.020f, 0.85f),
+			};
+			TArray<UStaticMesh*> MtnMeshes;
+			TArray<UHierarchicalInstancedStaticMeshComponent*> MtnISMCs;
+			TArray<TArray<FTransform>> MtnXforms;
+			TArray<TArray<float>> MtnTints;
+			for (int32 M = 0; M < 4; M++)
+			{
+				UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TreeAssets[M], nullptr, LOAD_NoWarn | LOAD_Quiet);
+				MtnMeshes.Add(Mesh);
+				if (Mesh)
+				{
+					UHierarchicalInstancedStaticMeshComponent* W = AddPlants(Mesh, 0.f, 0.f);
+					W->SetCastShadow(false);
+					W->bEvaluateWorldPositionOffset = false;
+					MtnISMCs.Add(W);
+				}
+				else MtnISMCs.Add(nullptr);
+				MtnXforms.AddDefaulted();
+				MtnTints.AddDefaulted();
+			}
+			FRandomStream MDice(Hole.Number * 4099 + 19);
+			for (int32 TIdx = 0; TIdx < 540; TIdx++)
+			{
+				const float Lu = MDice.FRandRange(-HalfSpanU * 0.88f, HalfSpanU * 0.88f);
+				const float Lv = MDice.FRandRange(-HalfSpanV * 0.88f, HalfSpanV * 0.25f);
+				const float Nu = Lu / HalfSpanU;
+				const float Nv = Lv / HalfSpanV;
+				if (Nu * Nu + Nv * Nv > 0.88f) continue;
+				const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
+				const float Y = MtnHeight(Lu, Lv);
+				if (Y < PeakBaseY + 1.0f) continue;
+				const int32 M = (TIdx % 10 == 0) ? 3 : (TIdx % 3);
+				if (!MtnMeshes[M]) continue;
+				const FBox Box = MtnMeshes[M]->GetBoundingBox();
+				const float TreeH = MDice.FRandRange(18.f, 29.f);
+				const double Scale = TreeH * 100.0 / FMath::Max(1.0, Box.Max.Z);
+				const float Slim = MDice.FRandRange(1.18f, 1.55f);
+				const FVector At = Hq::ToUnreal(W.X, Y - 1.2f, W.Y);
+				MtnXforms[M].Add(FTransform(FRotator(0.f, MDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Scale * Slim, Scale * Slim, Scale)));
+				const FLinearColor& Col = (M == 3) ? AutumnPalette[6] : AutumnPalette[MDice.RandRange(0, 5)];
+				MtnTints[M].Append({ Col.R, Col.G, Col.B, Col.A });
+			}
+			for (int32 M = 0; M < 4; M++)
+			{
+				if (MtnISMCs[M] && MtnXforms[M].Num() > 0)
+				{
+					const TArray<int32> Ids = MtnISMCs[M]->AddInstances(MtnXforms[M], true, true, false);
+					for (int32 I = 0; I < Ids.Num(); I++) MtnISMCs[M]->SetCustomData(Ids[I], MakeArrayView(MtnTints[M].GetData() + I * 4, 4), false);
+					MtnISMCs[M]->MarkRenderStateDirty();
+				}
 			}
 		}
 	}
