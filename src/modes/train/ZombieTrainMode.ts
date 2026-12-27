@@ -95,11 +95,11 @@ export class ZombieTrainMode implements GameMode {
     this.scene.fog = new THREE.Fog(0x132234, 98, 290);
 
     this.atmosphere = createAtmosphere(this.scene, "zombie-eclipse", { centerZ: -40 });
-    this.scene.add(new THREE.HemisphereLight(0x88f0dc, 0x1c2b2f, 1.15));
-    const moonLight = new THREE.DirectionalLight(0xc2fff0, 1.55);
+    this.scene.add(new THREE.HemisphereLight(0xa8fff0, 0x2a454d, 1.65));
+    const moonLight = new THREE.DirectionalLight(0xd4fff5, 1.95);
     moonLight.position.set(22, 38, -26);
     this.scene.add(moonLight);
-    const fillLight = new THREE.DirectionalLight(0xa38cff, 0.7);
+    const fillLight = new THREE.DirectionalLight(0xb89eff, 1.15);
     fillLight.position.set(-20, 18, 26);
     this.scene.add(fillLight);
 
@@ -128,7 +128,7 @@ export class ZombieTrainMode implements GameMode {
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(260, 260),
       new THREE.MeshStandardMaterial({
-        color: groundTex ? 0x3b5752 : 0x1d3533,
+        color: groundTex ? 0x58827a : 0x2b504d,
         ...(groundTex ? { map: groundTex } : {}),
         roughness: 0.92,
       }),

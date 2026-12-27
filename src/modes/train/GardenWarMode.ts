@@ -98,10 +98,10 @@ export class GardenWarMode implements GameMode {
 
   private buildWorld(): GardenSky {
     const scene = this.scene;
-    scene.background = new THREE.Color(0x8fc4dc);
-    scene.fog = new THREE.Fog(0xa8cfdc, 90, 300);
-    const hemi = new THREE.HemisphereLight(0xdff5ff, 0x458e34, 1.15);
-    const sun = new THREE.DirectionalLight(0xfff1cc, 1.8);
+    scene.background = new THREE.Color(0x52b6f5);
+    scene.fog = new THREE.Fog(0x98dcfa, 110, 320);
+    const hemi = new THREE.HemisphereLight(0xeef8ff, 0x4ca832, 1.45);
+    const sun = new THREE.DirectionalLight(0xfff2c2, 2.25);
     sun.position.set(26, 40, 16);
     sun.target.position.set(0, 0, -18);
     sun.castShadow = true;
@@ -120,12 +120,23 @@ export class GardenWarMode implements GameMode {
       return p;
     };
     const lawn = loadArenaTexture("/assets/arenas/garden-lawn-pro.webp", { repeatX: 26, repeatY: 26 });
-    flat(340, 340, new THREE.MeshStandardMaterial({ color: lawn ? 0xb4cc98 : 0x4da840, ...(lawn ? { map: lawn } : {}), roughness: 0.94 }), 0, 0, -30);
+    flat(340, 340, new THREE.MeshStandardMaterial({ color: lawn ? 0x9ef070 : 0x42b838, ...(lawn ? { map: lawn } : {}), roughness: 0.88 }), 0, 0, -30);
 
     // the three paths, with a line of light along each side of them
     const stone = getStoneCourtyardTextures();
     const length = ROWS * STEP + 5;
-    const slabs = new THREE.MeshStandardMaterial({ color: stone ? 0xb9b4aa : 0xa8a090, roughness: 0.92 });
+    const slabs = new THREE.MeshStandardMaterial({ color: stone ? 0xdad2c0 : 0xc8beaa, roughness: 0.86 });
+    // Colorful blooming garden flowers dotting the hedge borders for projector vibrancy
+    const flowerCols = [0xff5d8f, 0xffd23f, 0xff7b47, 0xb87dff, 0x4cc9f0];
+    const flowerGeo = new THREE.SphereGeometry(0.24, 7, 6);
+    for (let fz = -2; fz >= -44; fz -= 3.5) {
+      for (const fx of [-10.5, -3.7, 3.7, 10.5]) {
+        const col = flowerCols[Math.abs(Math.round(fx * 3 + fz)) % flowerCols.length];
+        const fl = new THREE.Mesh(flowerGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.14, roughness: 0.45 }));
+        fl.position.set(fx + (Math.sin(fz * 1.7 + fx) * 0.45), 1.45, fz);
+        scene.add(fl);
+      }
+    }
     if (stone) {
       slabs.map = stone.map.clone();
       slabs.map.wrapS = slabs.map.wrapT = THREE.RepeatWrapping;

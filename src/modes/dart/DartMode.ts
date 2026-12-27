@@ -160,25 +160,25 @@ export class DartMode implements GameMode {
     this.camera.position.copy(this.baseCamPos);
     this.camera.lookAt(this.baseCamLook);
 
-    this.scene.background = new THREE.Color(0x231710);
-    this.scene.fog = new THREE.FogExp2(0x231710, 0.011);
+    this.scene.background = new THREE.Color(0x3a2417);
+    this.scene.fog = new THREE.FogExp2(0x3a2417, 0.008);
 
     this.aaa = createAaaSceneHandle(this.scene, "dart-lounge");
     this.atmosphere = createAtmosphere(this.scene, "dart-pub-lounge");
 
-    // Balanced warm championship lounge lighting (zero sisal blowout!)
-    const hemi = new THREE.HemisphereLight(0xffecc9, 0x302218, 0.56);
+    // Warm luxury English pub lounge lighting (projector-rich, zero sisal blowout!)
+    const hemi = new THREE.HemisphereLight(0xfff0d4, 0x563924, 0.95);
     this.scene.add(hemi);
     // Warm brass lounge sconces framing the dart cabinet for cozy depth on projector
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a44a, roughness: 0.28, metalness: 0.82 });
-    const shadeMat = new THREE.MeshStandardMaterial({ color: 0xffe4a8, emissive: 0xffb84d, emissiveIntensity: 0.9, roughness: 0.35 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xe0b254, roughness: 0.24, metalness: 0.84 });
+    const shadeMat = new THREE.MeshStandardMaterial({ color: 0xffe9b8, emissive: 0xffc15e, emissiveIntensity: 1.45, roughness: 0.3 });
     for (const side of [-1, 1]) {
       const mount = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.32, 12), brassMat);
       mount.position.set(side * 2.55, BOARD_CENTER_Y + 0.55, BOARD_Z - 0.18);
       const shade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.34, 14, 1, true), shadeMat);
       shade.position.set(side * 2.55, BOARD_CENTER_Y + 0.82, BOARD_Z - 0.10);
-      const sconceLight = new THREE.PointLight(0xffcf82, 3.8, 12, 1.5);
-      sconceLight.position.set(side * 2.55, BOARD_CENTER_Y + 0.72, BOARD_Z + 0.25);
+      const sconceLight = new THREE.PointLight(0xffd28a, 7.2, 15, 1.35);
+      sconceLight.position.set(side * 2.55, BOARD_CENTER_Y + 0.72, BOARD_Z + 0.35);
       this.scene.add(mount, shade, sconceLight);
     }
 

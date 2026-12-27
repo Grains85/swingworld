@@ -278,9 +278,12 @@ export class CrystalFrontMode implements GameMode {
     const sun = (this.sun = new THREE.DirectionalLight(0xfff0d2, 2.5));
     sun.position.set(88, 108, 62);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.55);
+    const rimLight = new THREE.DirectionalLight(0x52d4ff, 0.98);
     rimLight.position.set(-90, 55, -85);
     this.scene.add(rimLight);
+    const warmFill = new THREE.DirectionalLight(0xffe8b8, 0.52);
+    warmFill.position.set(70, 65, 85);
+    this.scene.add(warmFill);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 10;

@@ -29,9 +29,9 @@ float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a
 // The night sky at a point of the screen (uv 0..1, y up): dusk gradient, northern lights, stars, moon.
 vec3 skyColor(vec2 uv, float stars) {
   float h = clamp((uv.y - uHorizon) / (1.0 - uHorizon), 0.0, 1.0);
-  vec3 zen = vec3(0.012, 0.020, 0.075);
-  vec3 mid = vec3(0.022, 0.070, 0.170);
-  vec3 hor = vec3(0.075, 0.215, 0.290);
+  vec3 zen = vec3(0.028, 0.048, 0.145);
+  vec3 mid = vec3(0.045, 0.135, 0.295);
+  vec3 hor = vec3(0.130, 0.340, 0.435);
   vec3 col = mix(hor, mid, smoothstep(0.0, 0.42, h));
   col = mix(col, zen, smoothstep(0.34, 1.0, h));
   col += vec3(0.42, 0.14, 0.16) * exp(-h * 8.0) * 0.30;
