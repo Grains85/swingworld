@@ -233,6 +233,24 @@ function esc(s: string): string {
 
 const HQ_ORIGIN = "http://127.0.0.1:8787";
 
+/** Overlay timing: grace before it appears, minimum time on screen, fade-out, and the safety cap. */
+const LOADER_GRACE_MS = 90;
+const LOADER_MIN_MS = 300;
+const LOADER_FADE_MS = 220;
+const LOADER_MAX_MS = 20000;
+
+/** Courses with their own loading picture in /assets/loading. */
+const LOADING_ART: ReadonlySet<string> = new Set([
+  "autumn-ridge", "cliff-coast", "old-heath", "driving-range",
+  "magic-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "block-valley",
+  "zombie-garden", "giant-garden", "block-kingdom", "robot-golf", "horse-golf",
+]);
+
+/** Pre-rendered tee-shot picture of a hole, if one has been rendered for it. */
+export function stillPreviewUrl(courseId: string, hole: number): string {
+  return "/assets/previews/" + courseId + "/h" + String(hole).padStart(2, "0") + ".webp";
+}
+
 export type TeeShotPreviewOptions = {
   courseId: string;
   courseName: string;
@@ -265,6 +283,19 @@ export class TeeShotPreview {
   private hqKey = "";
   private hadOverlay = false;
   private hadBodyOverlay = false;
+  // Loading overlay (covers the empty sky / floating tee while a hole is built)
+  private loader: HTMLDivElement | null = null;
+  private loaderShownAt = 0;
+  private loaderUp = false;
+  private loaderDelay = 0;
+  private loaderHideTimer = 0;
+  private loaderGoneTimer = 0;
+  private loaderMaxTimer = 0;
+  // Pre-rendered hole pictures (/assets/previews/<course>/hNN.webp)
+  private still: HTMLImageElement | null = null;
+  private stillProbe: HTMLImageElement | null = null;
+  private stillShownFor = 0;
+  private static readonly missingStills = new Set<string>();
 
   private readonly onKey = (e: KeyboardEvent): void => {
     if (this.closed) return;
@@ -310,8 +341,7 @@ export class TeeShotPreview {
     document.body.append(root);
     window.addEventListener("keydown", this.onKey, true);
     window.addEventListener("resize", this.onResize);
-    if (this.hq) this.openHq();
-    else this.openWeb();
+    this.ensureLayers();
     this.show(this.hole);
   }
 
@@ -329,11 +359,69 @@ export class TeeShotPreview {
     this.o.onHole(hole);
     const meta = teePreviewMeta(this.o.courseId, hole);
     this.meta = meta;
-    this.renderBar(meta, true);
+    this.renderBar(meta, false);
     const mine = ++this.token;
-    // (let the bar and the loading note paint before the hole is built)
+    this.beginLoad(meta);
+    if (!meta) {
+      this.failLoad(mine);
+      return;
+    }
+    // A pre-rendered picture of this hole shows at once, with no Unreal build at all.
+    const url = stillPreviewUrl(this.o.courseId, hole);
+    if (!TeeShotPreview.missingStills.has(url)) {
+      const probe = new Image();
+      this.stillProbe = probe;
+      probe.decoding = "async";
+      probe.onload = () => {
+        if (this.closed || mine !== this.token) return;
+        if (probe.naturalWidth > 0) this.showStill(probe, hole, mine);
+        else this.stillMissing(url, meta, mine);
+      };
+      probe.onerror = () => {
+        if (this.closed || mine !== this.token) return;
+        this.stillMissing(url, meta, mine);
+      };
+      probe.src = url;
+      if (probe.complete && probe.naturalWidth > 0) this.showStill(probe, hole, mine);
+      return;
+    }
+    this.startLive(meta, mine);
+  }
+
+  private stillMissing(url: string, meta: TeePreviewMeta, mine: number): void {
+    TeeShotPreview.missingStills.add(url);
+    this.startLive(meta, mine);
+  }
+
+  private showStill(img: HTMLImageElement, hole: number, mine: number): void {
+    if (this.stillShownFor === hole && this.still?.getAttribute("src") === img.src && this.still.classList.contains("on")) return;
+    this.stillShownFor = hole;
+    this.ensureLayers();
+    const still = this.still!;
+    if (still.getAttribute("src") !== img.src) still.src = img.src;
+    still.classList.add("on");
+    this.root.dataset.teePreviewSource = "still";
+    // Nothing to build: the picture is the preview.
+    this.hqKey = "";
+    this.finishLoad(mine, 0);
+  }
+
+  private hideStill(): void {
+    this.stillShownFor = 0;
+    this.still?.classList.remove("on");
+  }
+
+  private startLive(meta: TeePreviewMeta, mine: number): void {
+    if (this.closed || mine !== this.token) return;
+    this.hideStill();
+    this.root.dataset.teePreviewSource = this.hq ? "hq" : "web";
+    if (this.hq && !this.frameTimer) this.openHq();
+    if (!this.hq && !this.renderer) this.openWeb();
+    // The live build is coming: make sure the overlay is up (it may still be in its short grace delay).
+    this.showLoaderNow(mine);
+    // (let the bar and the loading overlay paint before the hole is built)
     window.setTimeout(() => {
-      if (this.closed || mine !== this.token || !meta) return;
+      if (this.closed || mine !== this.token) return;
       try {
         if (this.hq) {
           void this.showHq(meta, mine);
@@ -341,12 +429,152 @@ export class TeeShotPreview {
         }
         this.showWeb(meta);
         this.renderBar(meta, false);
+        // Web 3D is drawn synchronously: reveal after the next painted frame.
+        requestAnimationFrame(() => requestAnimationFrame(() => this.finishLoad(mine)));
       } catch (err) {
         console.warn("tee preview failed", err);
-        this.renderBar(meta, false, true);
+        this.failLoad(mine);
       }
     }, 30);
   }
+
+  // ------------------------------------------------------ loading overlay ----
+
+  private ensureLayers(): void {
+    if (!this.still) {
+      const img = document.createElement("img");
+      img.className = "tp-still";
+      img.alt = "";
+      img.draggable = false;
+      img.decoding = "async";
+      this.still = img;
+    }
+    if (!this.loader) {
+      const el = document.createElement("div");
+      el.className = "tp-load";
+      el.dataset.tpLoad = "1";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      el.style.display = "none";
+      el.innerHTML =
+        '<div class="tp-load-art" data-tp-load-art></div>' +
+        '<div class="tp-load-shade"></div>' +
+        '<div class="tp-load-card">' +
+        '<div class="tp-load-ring" aria-hidden="true"><i></i></div>' +
+        '<div class="tp-load-kicker">' + L("FÖRHANDSTITT PÅ UTSLAGET", "TEE SHOT PREVIEW") + "</div>" +
+        '<div class="tp-load-course" data-tp-load-course></div>' +
+        '<div class="tp-load-badge" data-tp-load-badge></div>' +
+        '<div class="tp-load-status" data-tp-load-status></div>' +
+        "</div>";
+      this.loader = el;
+    }
+    if (this.still.parentElement !== this.root) this.root.append(this.still);
+    if (this.loader.parentElement !== this.root) this.root.append(this.loader);
+  }
+
+  private paintLoader(meta: TeePreviewMeta | null, failed = false): void {
+    const el = this.loader;
+    if (!el) return;
+    const course = el.querySelector<HTMLElement>("[data-tp-load-course]");
+    const badge = el.querySelector<HTMLElement>("[data-tp-load-badge]");
+    const status = el.querySelector<HTMLElement>("[data-tp-load-status]");
+    const art = el.querySelector<HTMLElement>("[data-tp-load-art]");
+    if (course) course.textContent = this.o.courseName;
+    if (badge) badge.textContent = meta ? L("Hål", "Hole") + " " + meta.holeNumber + " · Par " + meta.par + " · " + meta.lengthM + "\u00a0m" : "";
+    if (status) status.textContent = failed ? L("Förhandstitten kunde inte visas.", "The preview could not be shown.") : L("Laddar hålvy…", "Loading hole preview…");
+    el.classList.toggle("failed", failed);
+    if (art) {
+      const pic = LOADING_ART.has(this.o.courseId) ? "/assets/loading/" + this.o.courseId + ".webp" : "/assets/loading/hq-splash.jpg";
+      if (art.dataset.pic !== pic) {
+        art.dataset.pic = pic;
+        art.style.backgroundImage = 'url("' + pic + '")';
+      }
+    }
+  }
+
+  /** A new hole is on its way: arm the overlay (shown after a short grace so instant pictures never flash it). */
+  private beginLoad(meta: TeePreviewMeta | null): void {
+    this.ensureLayers();
+    window.clearTimeout(this.loaderDelay);
+    window.clearTimeout(this.loaderHideTimer);
+    window.clearTimeout(this.loaderGoneTimer);
+    window.clearTimeout(this.loaderMaxTimer);
+    this.paintLoader(meta);
+    const mine = this.token;
+    if (this.loaderUp) {
+      // Already covering (quick stepping): keep it up and just update the text.
+      this.loader!.classList.remove("leaving");
+      this.loader!.style.display = "flex";
+    } else {
+      this.loaderDelay = window.setTimeout(() => this.showLoaderNow(mine), LOADER_GRACE_MS);
+    }
+    // Never stuck: whatever happens, the overlay leaves after the safety timeout.
+    this.loaderMaxTimer = window.setTimeout(() => this.finishLoad(mine, 0), LOADER_MAX_MS);
+  }
+
+  private showLoaderNow(mine: number): void {
+    if (this.closed || mine !== this.token || !this.loader) return;
+    window.clearTimeout(this.loaderDelay);
+    if (this.loaderUp) return;
+    this.loaderUp = true;
+    this.loaderShownAt = performance.now();
+    this.loader.classList.remove("leaving");
+    this.loader.style.display = "flex";
+    this.root.classList.add("tp-loading-active");
+  }
+
+  /** The hole (or its picture) is ready: fade the overlay out, honouring the minimum display time. */
+  private finishLoad(mine: number, minMs = LOADER_MIN_MS): void {
+    if (this.closed || mine !== this.token) return;
+    window.clearTimeout(this.loaderDelay);
+    window.clearTimeout(this.loaderMaxTimer);
+    if (!this.loaderUp || !this.loader) {
+      this.root.classList.remove("tp-loading-active");
+      if (this.loader) this.loader.style.display = "none";
+      return;
+    }
+    const wait = Math.max(0, minMs - (performance.now() - this.loaderShownAt));
+    window.clearTimeout(this.loaderHideTimer);
+    this.loaderHideTimer = window.setTimeout(() => {
+      if (this.closed || mine !== this.token || !this.loader) return;
+      this.loaderUp = false;
+      this.loader.classList.add("leaving");
+      this.root.classList.remove("tp-loading-active");
+      const el = this.loader;
+      window.clearTimeout(this.loaderGoneTimer);
+      this.loaderGoneTimer = window.setTimeout(() => {
+        if (!this.loaderUp) {
+          el.style.display = "none";
+          el.classList.remove("leaving");
+        }
+      }, LOADER_FADE_MS + 40);
+    }, wait);
+  }
+
+  private failLoad(mine: number): void {
+    if (this.closed || mine !== this.token) return;
+    this.paintLoader(this.meta, true);
+    this.showLoaderNow(mine);
+    // Leave the message up briefly, then uncover the view so the player can step or go back.
+    window.clearTimeout(this.loaderMaxTimer);
+    this.loaderMaxTimer = window.setTimeout(() => this.finishLoad(mine, 0), 2600);
+  }
+
+  private teardownLoader(): void {
+    window.clearTimeout(this.loaderDelay);
+    window.clearTimeout(this.loaderHideTimer);
+    window.clearTimeout(this.loaderGoneTimer);
+    window.clearTimeout(this.loaderMaxTimer);
+    if (this.stillProbe) {
+      this.stillProbe.onload = null;
+      this.stillProbe.onerror = null;
+      this.stillProbe = null;
+    }
+    this.loaderUp = false;
+    this.loader?.remove();
+    this.still?.remove();
+  }
+
 
   private renderBar(meta: TeePreviewMeta | null, loading: boolean, failed = false): void {
     const sv = getLocale() !== "en";
@@ -355,9 +583,9 @@ export class TeeShotPreview {
     const zone = meta ? (sv ? meta.zoneSv : meta.zoneEn) : "";
     const tee = meta ? TEE_INFO[meta.teeId] : null;
     const canvas = this.renderer?.domElement ?? null;
+    // (innerHTML drops the persistent picture + loading layers: they are re-attached below)
     this.root.innerHTML =
       `<div class="tp-stage" data-tp-stage></div>` +
-      (loading ? `<div class="tp-loading"><span class="tp-spinner"></span>${L("Bygger utslaget …", "Building the tee shot …")}</div>` : "") +
       (failed ? `<div class="tp-loading">${L("Förhandstitten kunde inte visas.", "The preview could not be shown.")}</div>` : "") +
       `<div class="tp-top"><span class="tp-kicker">${L("FÖRHANDSTITT PÅ UTSLAGET", "TEE SHOT PREVIEW")} · ${esc(this.o.courseName)}</span></div>` +
       `<div class="tp-bar" role="dialog" aria-label="${esc(L("Förhandstitt på utslaget", "Tee shot preview"))}">` +
@@ -371,6 +599,8 @@ export class TeeShotPreview {
       `</div>`;
     const stage = this.root.querySelector("[data-tp-stage]");
     if (canvas && stage) stage.append(canvas);
+    if (this.still || this.loader) this.ensureLayers();
+    void loading;
   }
 
   // ---------------------------------------------------------------- web ----
@@ -504,6 +734,17 @@ export class TeeShotPreview {
       socket.onclose = () => {
         if (this.socket === socket) this.socket = null;
       };
+      // Unreal reports {type:"shown", key} once the hole is built and the picture has settled.
+      socket.onmessage = (e) => {
+        let m: { type?: string; key?: string; connected?: boolean };
+        try {
+          m = JSON.parse(String(e.data));
+        } catch {
+          return;
+        }
+        if (m.type === "shown" && this.hqKey && m.key === this.hqKey) this.finishLoad(this.token);
+        else if (m.type === "view" && m.connected === false && this.hqKey) this.finishLoad(this.token, 0);
+      };
     } catch {
       this.socket = null;
     }
@@ -538,9 +779,10 @@ export class TeeShotPreview {
       document.body.classList.add("hq-overlay-active");
       this.sendHqFrame();
       this.renderBar(meta, false);
+      // (the overlay stays until Unreal says "shown" for this key, or the safety timeout)
     } catch (err) {
       console.warn("tee preview (HQ) failed", err);
-      if (!this.closed && mine === this.token) this.renderBar(meta, false, true);
+      if (!this.closed && mine === this.token) this.failLoad(mine);
     }
   }
 
@@ -584,6 +826,7 @@ export class TeeShotPreview {
     window.removeEventListener("resize", this.onResize);
     cancelAnimationFrame(this.raf);
     window.clearInterval(this.frameTimer);
+    this.teardownLoader();
     if (this.hq) {
       const s = this.socket;
       this.socket = null;
