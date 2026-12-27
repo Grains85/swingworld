@@ -370,7 +370,7 @@ export function validateCourseArchitecture(
     if (!hasFencing) errors.push(`${courseId}: needs fencing/border storytelling (split-rail-fence or stone-wall-tee)`);
     if (!hasWaterFeature) errors.push(`${courseId}: needs water storytelling (peninsula-water, twin-ponds, or creek-bridge)`);
     if (!hasRockFeature) errors.push(`${courseId}: needs rocky terrain storytelling (rocky-creek-ravine, boulder-hillside, or granite-outcrops)`);
-    if (!hasMountainBackdrop) errors.push(`${courseId}: needs forested-autumn-mountain backdrop on at least one signature hole`);
+    if (courseId === "autumn-ridge" && !hasMountainBackdrop) errors.push(`${courseId}: needs forested-autumn-mountain backdrop on at least one signature hole`);
     if (clubhouseHoles.length > 4) {
       errors.push(`${courseId}: clubhouse-lodge spammed on ${clubhouseHoles.length} holes (keep to turn/finish holes <= 4)`);
     }

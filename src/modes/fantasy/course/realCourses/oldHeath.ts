@@ -57,17 +57,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        14,
-        -193.5
+        42,
+        -193.4
       ],
       [
         0,
         -386.9
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.5,
+    "teeElevation": 16.5,
+    "greenElevation": 4,
+    "hillAmplitude": 9.8,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -135,7 +135,32 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": 32.3,
+        "z": -201.2,
+        "height": 17,
+        "kind": "pine",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "heathland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.84,
+      "rockOutcropDensity": 0.3,
+      "fescueProminence": 0.88,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "estate-stone-wall",
+        "hero-sentinel-tree",
+        "stone-wall-tee"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 2,
@@ -162,16 +187,16 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -70
+        -70.1
       ],
       [
         0,
         -140.2
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 2.8,
-    "hillAmplitude": 5.9,
+    "teeElevation": 14.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 8.6,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -203,7 +228,16 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "rot": 1.16
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -80,
+        "rx": 40,
+        "rz": 20,
+        "rot": 0.08,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 53.9,
@@ -218,7 +252,23 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "valley-bowl",
+      "openness": 0.78,
+      "rockOutcropDensity": 0.48,
+      "fescueProminence": 0.82,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "peninsula-water",
+        "timber-boardwalk"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 3,
@@ -244,17 +294,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -13.4,
-        -135.1
+        -38,
+        -140.6
       ],
       [
         0,
         -270.3
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.1,
-    "hillAmplitude": 5.6,
+    "teeElevation": 3.8,
+    "greenElevation": 14.8,
+    "hillAmplitude": 9.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -315,7 +365,23 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.42,
+      "rockOutcropDensity": 0.68,
+      "fescueProminence": 0.84,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "green-terrace-wall",
+        "boulder-hillside"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 4,
@@ -341,7 +407,7 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -9.1,
+        38,
         -178.1
       ],
       [
@@ -349,9 +415,9 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         -356.3
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 5.1,
-    "hillAmplitude": 5.6,
+    "teeElevation": 13,
+    "greenElevation": 4.2,
+    "hillAmplitude": 9.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -390,7 +456,16 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "rot": -0.54
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 33.4,
+        "z": -199.5,
+        "rx": 44,
+        "rz": 9,
+        "rot": -0.18,
+        "kind": "stream"
+      }
+    ],
     "mounds": [
       {
         "x": 44.8,
@@ -405,7 +480,28 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "hasBridge": true,
+    "bridgePos": [
+      33.4,
+      -199.5
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "valley-bowl",
+      "openness": 0.76,
+      "rockOutcropDensity": 0.25,
+      "fescueProminence": 0.86,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "estate-stone-wall",
+        "wildflower-fescue-bank"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 5,
@@ -431,17 +527,21 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -19.9,
-        -220.1
+        -48,
+        -193.7
+      ],
+      [
+        -20,
+        -325.7
       ],
       [
         0,
         -440.2
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.5,
+    "teeElevation": 17.5,
+    "greenElevation": 4.5,
+    "hillAmplitude": 10.4,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -495,7 +595,32 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": -32.5,
+        "z": -210.1,
+        "height": 18,
+        "kind": "pine",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "heathland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.8,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.9,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "estate-stone-wall",
+        "split-rail-fence"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 6,
@@ -521,17 +646,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -17.1,
-        -189.9
+        44,
+        -197.5
       ],
       [
         0,
         -379.9
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.9,
+    "teeElevation": 4,
+    "greenElevation": 15.2,
+    "hillAmplitude": 9.8,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -578,7 +703,23 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.72,
+      "fescueProminence": 0.8,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "green-terrace-wall",
+        "stone-wall-tee"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 7,
@@ -604,17 +745,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -10.4,
-        -176
+        -40,
+        -175.9
       ],
       [
         0,
         -351.9
       ]
     ],
-    "teeElevation": 4.3,
-    "greenElevation": 2.8,
-    "hillAmplitude": 5.2,
+    "teeElevation": 15.5,
+    "greenElevation": 4.2,
+    "hillAmplitude": 9.4,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -689,7 +830,32 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": -32.8,
+        "z": -190,
+        "height": 17,
+        "kind": "birch",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "terraced-step",
+      "openness": 0.44,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.76,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "terraced-tees",
+        "estate-stone-wall"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 8,
@@ -715,17 +881,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -15.6,
-        -180.6
+        36,
+        -187.9
       ],
       [
         0,
         -361.4
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.5,
+    "teeElevation": 13.5,
+    "greenElevation": 4,
+    "hillAmplitude": 9,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -759,6 +925,14 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "rz": 7,
         "rot": 0.73,
         "kind": "stream"
+      },
+      {
+        "x": 27,
+        "z": -231.5,
+        "rx": 46,
+        "rz": 9,
+        "rot": 0.2,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -775,7 +949,28 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "hasBridge": true,
+    "bridgePos": [
+      27,
+      -231.5
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "valley-bowl",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.3,
+      "fescueProminence": 0.82,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "timber-boardwalk",
+        "wildflower-fescue-bank"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 9,
@@ -801,17 +996,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        9.9,
-        -179.1
+        -40,
+        -186.3
       ],
       [
         0,
         -358.2
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 4.3,
-    "hillAmplitude": 5.9,
+    "teeElevation": 4.2,
+    "greenElevation": 14.8,
+    "hillAmplitude": 9.8,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -862,6 +1057,14 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "rz": 19.4,
         "rot": -1.38,
         "kind": "pond"
+      },
+      {
+        "x": -27.7,
+        "z": -129.2,
+        "rx": 44,
+        "rz": 9,
+        "rot": -0.15,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -872,7 +1075,30 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 11.2
       }
     ],
-    "features": []
+    "features": [],
+    "hasBridge": true,
+    "bridgePos": [
+      -27.7,
+      -129.2
+    ],
+    "arch": {
+      "zone": "heathland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.72,
+      "rockOutcropDensity": 0.4,
+      "fescueProminence": 0.84,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "clubhouse-lodge",
+        "creek-bridge",
+        "flagstone-walkway",
+        "estate-stone-wall"
+      ],
+      "clubhouseSide": "right",
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 10,
@@ -898,17 +1124,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        16.2,
-        -159.7
+        42,
+        -162.1
       ],
       [
         0,
         -300.2
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.9,
+    "teeElevation": 16,
+    "greenElevation": 3.8,
+    "hillAmplitude": 9.4,
     "waterLevel": -0.8,
     "bunkers": [],
     "waterHazards": [
@@ -943,6 +1169,14 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "rz": 16.3,
         "rot": -1.39,
         "kind": "pond"
+      },
+      {
+        "x": 25.4,
+        "z": -216.7,
+        "rx": 44,
+        "rz": 9,
+        "rot": 0.16,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -959,7 +1193,28 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "hasBridge": true,
+    "bridgePos": [
+      25.4,
+      -216.7
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.76,
+      "rockOutcropDensity": 0.3,
+      "fescueProminence": 0.8,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "peninsula-water",
+        "timber-boardwalk"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 11,
@@ -985,17 +1240,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        8.2,
-        -283.9
+        -44,
+        -235.5
       ],
       [
         0,
         -406.1
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.5,
+    "teeElevation": 6.5,
+    "greenElevation": 14.2,
+    "hillAmplitude": 9.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1072,7 +1327,23 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "rolling-crest",
+      "openness": 0.42,
+      "rockOutcropDensity": 0.66,
+      "fescueProminence": 0.84,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "boulder-hillside",
+        "estate-stone-wall"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 12,
@@ -1098,17 +1369,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -16.5,
-        -194.5
+        46,
+        -194.6
       ],
       [
         0,
         -389.2
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.9,
+    "teeElevation": 17.2,
+    "greenElevation": 4,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1176,7 +1447,32 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": 34,
+        "z": -194.6,
+        "height": 18,
+        "kind": "pine",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "heathland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.82,
+      "rockOutcropDensity": 0.32,
+      "fescueProminence": 0.88,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "stone-wall-tee",
+        "split-rail-fence"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 13,
@@ -1202,17 +1498,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        9.6,
-        -311
+        -46,
+        -254.6
       ],
       [
         0,
         -454.6
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 3.6,
-    "hillAmplitude": 4.9,
+    "teeElevation": 3.8,
+    "greenElevation": 16,
+    "hillAmplitude": 10.6,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1280,7 +1576,23 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.74,
+      "fescueProminence": 0.82,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "green-terrace-wall",
+        "estate-stone-wall"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 14,
@@ -1306,17 +1618,21 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        8.5,
-        -300.6
+        50,
+        -206.1
+      ],
+      [
+        22,
+        -340.5
       ],
       [
         0,
         -448
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 3.6,
-    "hillAmplitude": 4.9,
+    "teeElevation": 16.8,
+    "greenElevation": 4.5,
+    "hillAmplitude": 10,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1398,7 +1714,32 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": 38.6,
+        "z": -232.2,
+        "height": 18,
+        "kind": "pine",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "terraced-step",
+      "openness": 0.78,
+      "rockOutcropDensity": 0.3,
+      "fescueProminence": 0.86,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "hero-sentinel-tree",
+        "wildflower-fescue-bank",
+        "terraced-tees"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 15,
@@ -1424,17 +1765,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        12.6,
-        -202.3
+        -44,
+        -210.5
       ],
       [
         0,
         -404.8
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.9,
+    "teeElevation": 14,
+    "greenElevation": 3.8,
+    "hillAmplitude": 9.6,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1487,7 +1828,16 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "rot": -1.32
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": -38.4,
+        "z": -235.1,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.22,
+        "kind": "stream"
+      }
+    ],
     "mounds": [
       {
         "x": 74.7,
@@ -1502,7 +1852,28 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "hasBridge": true,
+    "bridgePos": [
+      -38.4,
+      -235.1
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "valley-bowl",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.82,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "creek-bridge",
+        "timber-boardwalk",
+        "estate-stone-wall"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 16,
@@ -1528,17 +1899,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        34.7,
-        -276.5
+        54,
+        -228.8
       ],
       [
         0,
         -369.1
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.5,
+    "teeElevation": 17.5,
+    "greenElevation": 4.2,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1585,7 +1956,32 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": 37.3,
+        "z": -217.6,
+        "height": 18,
+        "kind": "birch",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "forest-valley",
+      "elevationStory": "ridge-drop",
+      "openness": 0.42,
+      "rockOutcropDensity": 0.55,
+      "fescueProminence": 0.8,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "hero-sentinel-tree",
+        "stone-wall-tee"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 17,
@@ -1612,16 +2008,16 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -92.6
+        -92.55
       ],
       [
         0,
         -185.1
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.5,
+    "teeElevation": 15.8,
+    "greenElevation": 3.6,
+    "hillAmplitude": 9.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1646,7 +2042,16 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "rot": -0.42
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -108,
+        "rx": 44,
+        "rz": 22,
+        "rot": 0,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 62.1,
@@ -1661,7 +2066,23 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "terraced-step",
+      "openness": 0.68,
+      "rockOutcropDensity": 0.7,
+      "fescueProminence": 0.84,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "rocky-creek-ravine",
+        "peninsula-water"
+      ],
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   },
   {
     "holeNumber": 18,
@@ -1687,17 +2108,17 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        18.4,
-        -148.1
+        42,
+        -154
       ],
       [
         0,
         -296.1
       ]
     ],
-    "teeElevation": 3.6,
-    "greenElevation": 2.8,
-    "hillAmplitude": 4.9,
+    "teeElevation": 4,
+    "greenElevation": 15.8,
+    "hillAmplitude": 10.4,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1779,6 +2200,24 @@ export const OLD_HEATH_HOLES: GolfHoleSpec[] = [
         "height": 7
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "heathland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.76,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.86,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "natural-bank",
+      "signatureFeatures": [
+        "clubhouse-lodge",
+        "flagstone-walkway",
+        "green-terrace-wall",
+        "estate-stone-wall"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.55,
+      "autumnAccent": 0.35
+    }
   }
 ];

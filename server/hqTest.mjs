@@ -66,6 +66,7 @@ for (const [file, name, id] of [["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES", "autum
       assert.ok(plants[k + 4] > 0.3 && plants[k + 4] < 90, `${at}: a plant ${plants[k + 4]} m tall`);
       sent.add(`${plants[k + 1].toFixed(2)},${plants[k + 3].toFixed(2)},${plants[k + 4].toFixed(1)}`);
     }
+    for (const st of head.strategicTrees ?? []) sent.add(`${Math.fround(st.x).toFixed(2)},${Math.fround(st.z).toFixed(2)},${Math.fround(st.height).toFixed(1)}`);
     for (const t of planTrees(field).obstacles) assert.ok(sent.has(`${Math.fround(t.x).toFixed(2)},${Math.fround(t.z).toFixed(2)},${Math.fround(t.height).toFixed(1)}`), `${at}: a tree at ${t.x}, ${t.z} is not drawn`);
   }
 }

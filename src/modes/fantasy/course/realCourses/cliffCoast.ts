@@ -57,17 +57,17 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        46.4,
-        -287
+        52,
+        -252.4
       ],
       [
         0,
         -450.7
       ]
     ],
-    "teeElevation": 17.3,
+    "teeElevation": 21.5,
     "greenElevation": 4.5,
-    "hillAmplitude": 16.9,
+    "hillAmplitude": 11.5,
     "waterLevel": -1.4,
     "coastal": true,
     "bunkers": [
@@ -117,7 +117,32 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "kind": "bay"
       }
     ],
-    "features": []
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": 34.6,
+        "z": -235.7,
+        "height": 18,
+        "kind": "cypress",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "coastal-cliff",
+      "elevationStory": "ridge-drop",
+      "openness": 0.82,
+      "rockOutcropDensity": 0.78,
+      "fescueProminence": 0.62,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "stone-wall-tee",
+        "hero-sentinel-tree"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 2,
@@ -143,21 +168,21 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -5.3,
-        -170.3
+        -42,
+        -179.7
       ],
       [
-        5.2,
-        -275.5
+        -18,
+        -296.9
       ],
       [
         0,
         -390.7
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 21.6,
-    "hillAmplitude": 18,
+    "teeElevation": 3.5,
+    "greenElevation": 19.5,
+    "hillAmplitude": 11,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -191,7 +216,23 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "height": 10.4
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.42,
+      "rockOutcropDensity": 0.82,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "green-terrace-wall",
+        "boulder-hillside"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 3,
@@ -218,16 +259,16 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -102.9
+        -103
       ],
       [
         0,
         -206
       ]
     ],
-    "teeElevation": 17.8,
-    "greenElevation": 2.8,
-    "hillAmplitude": 18,
+    "teeElevation": 20.5,
+    "greenElevation": 3.8,
+    "hillAmplitude": 10.5,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -259,7 +300,16 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "rot": -0.21
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 0,
+        "z": -115,
+        "rx": 48,
+        "rz": 26,
+        "rot": 0.12,
+        "kind": "pond"
+      }
+    ],
     "mounds": [
       {
         "x": 0,
@@ -268,7 +318,23 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "height": 10.4
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "coastal-cliff",
+      "elevationStory": "terraced-step",
+      "openness": 0.86,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.52,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "peninsula-water",
+        "timber-boardwalk"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 4,
@@ -294,17 +360,17 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        9.4,
-        -252.9
+        44,
+        -197.4
       ],
       [
         0,
         -365.5
       ]
     ],
-    "teeElevation": 5.1,
-    "greenElevation": 8.1,
-    "hillAmplitude": 11.9,
+    "teeElevation": 14.5,
+    "greenElevation": 4.5,
+    "hillAmplitude": 9.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -350,7 +416,16 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "rot": -0.23
       }
     ],
-    "waterHazards": [],
+    "waterHazards": [
+      {
+        "x": 41.9,
+        "z": -205.4,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.2,
+        "kind": "stream"
+      }
+    ],
     "mounds": [
       {
         "x": 0,
@@ -359,7 +434,28 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "height": 14.4
       }
     ],
-    "features": []
+    "features": [],
+    "hasBridge": true,
+    "bridgePos": [
+      41.9,
+      -205.4
+    ],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "valley-bowl",
+      "openness": 0.72,
+      "rockOutcropDensity": 0.4,
+      "fescueProminence": 0.74,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "creek-bridge",
+        "estate-stone-wall",
+        "wildflower-fescue-bank"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 5,
@@ -385,17 +481,17 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        107.2,
-        -234.1
+        86,
+        -218.4
       ],
       [
         0,
         -455.1
       ]
     ],
-    "teeElevation": 4.3,
-    "greenElevation": 12.6,
-    "hillAmplitude": 13.6,
+    "teeElevation": 4.2,
+    "greenElevation": 16.5,
+    "hillAmplitude": 11.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -442,7 +538,32 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
       }
     ],
     "waterHazards": [],
-    "features": []
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": 69.6,
+        "z": -217.3,
+        "height": 19,
+        "kind": "pine",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.74,
+      "fescueProminence": 0.6,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "hero-sentinel-tree",
+        "green-terrace-wall"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 6,
@@ -468,17 +589,17 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        4.3,
-        -275.5
+        -46,
+        -201.8
       ],
       [
         0,
         -388
       ]
     ],
-    "teeElevation": 7.3,
-    "greenElevation": 3.6,
-    "hillAmplitude": 10.3,
+    "teeElevation": 17,
+    "greenElevation": 4,
+    "hillAmplitude": 9.6,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -518,7 +639,22 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
       }
     ],
     "waterHazards": [],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.44,
+      "rockOutcropDensity": 0.35,
+      "fescueProminence": 0.65,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "stone-wall-tee",
+        "flagstone-walkway"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 7,
@@ -544,21 +680,17 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        37.9,
-        -202.8
-      ],
-      [
-        7.3,
-        -313
+        48,
+        -175.3
       ],
       [
         0,
         -337.1
       ]
     ],
-    "teeElevation": 18.6,
-    "greenElevation": 2.8,
-    "hillAmplitude": 18,
+    "teeElevation": 21,
+    "greenElevation": 3.5,
+    "hillAmplitude": 11.4,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -604,8 +736,42 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "rot": 0.54
       }
     ],
-    "waterHazards": [],
-    "features": []
+    "waterHazards": [
+      {
+        "x": 14,
+        "z": -268,
+        "rx": 36,
+        "rz": 18,
+        "rot": 0.15,
+        "kind": "pond"
+      }
+    ],
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": 34.3,
+        "z": -169,
+        "height": 18,
+        "kind": "cypress",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "coastal-cliff",
+      "elevationStory": "terraced-step",
+      "openness": 0.8,
+      "rockOutcropDensity": 0.75,
+      "fescueProminence": 0.58,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "hero-sentinel-tree",
+        "timber-boardwalk"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 8,
@@ -632,16 +798,16 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -90.6
+        -90.65
       ],
       [
         0,
         -181.3
       ]
     ],
-    "teeElevation": 9,
-    "greenElevation": 4.5,
-    "hillAmplitude": 10.8,
+    "teeElevation": 16.5,
+    "greenElevation": 4.2,
+    "hillAmplitude": 9.5,
     "waterLevel": -1.4,
     "coastal": true,
     "bunkers": [
@@ -689,9 +855,33 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "rz": 105.1,
         "rot": 0,
         "kind": "bay"
+      },
+      {
+        "x": 4,
+        "z": -102,
+        "rx": 44,
+        "rz": 24,
+        "rot": -0.08,
+        "kind": "pond"
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "ridge-drop",
+      "openness": 0.76,
+      "rockOutcropDensity": 0.6,
+      "fescueProminence": 0.55,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "peninsula-water",
+        "terraced-tees"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 9,
@@ -717,16 +907,12 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -29.8,
-        -108.8
+        -48,
+        -172.2
       ],
       [
-        -66.2,
-        -226.7
-      ],
-      [
-        -53.8,
-        -422
+        -64,
+        -334.6
       ],
       [
         0,
@@ -734,8 +920,8 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
       ]
     ],
     "teeElevation": 4.5,
-    "greenElevation": 15,
-    "hillAmplitude": 15.2,
+    "greenElevation": 17.2,
+    "hillAmplitude": 11.8,
     "waterLevel": -1.4,
     "coastal": true,
     "bunkers": [
@@ -790,6 +976,14 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "rz": 285.4,
         "rot": 0,
         "kind": "bay"
+      },
+      {
+        "x": -50.1,
+        "z": -368.7,
+        "rx": 50,
+        "rz": 11,
+        "rot": 0.24,
+        "kind": "stream"
       }
     ],
     "mounds": [
@@ -800,7 +994,30 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "height": 11.2
       }
     ],
-    "features": []
+    "features": [],
+    "hasBridge": true,
+    "bridgePos": [
+      -50.1,
+      -368.7
+    ],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.7,
+      "rockOutcropDensity": 0.45,
+      "fescueProminence": 0.6,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "clubhouse-lodge",
+        "creek-bridge",
+        "flagstone-walkway",
+        "estate-stone-wall"
+      ],
+      "clubhouseSide": "left",
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 10,
@@ -826,17 +1043,17 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        77.9,
-        -221.3
+        72,
+        -199.1
       ],
       [
         0,
         -368.7
       ]
     ],
-    "teeElevation": 2.8,
-    "greenElevation": 8.8,
-    "hillAmplitude": 15.2,
+    "teeElevation": 4,
+    "greenElevation": 14.8,
+    "hillAmplitude": 10.2,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -877,7 +1094,32 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "height": 19.2
       }
     ],
-    "features": []
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": 54,
+        "z": -193.6,
+        "height": 19,
+        "kind": "pine",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "rolling-crest",
+      "openness": 0.42,
+      "rockOutcropDensity": 0.76,
+      "fescueProminence": 0.64,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "hero-sentinel-tree",
+        "boulder-hillside"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 11,
@@ -903,17 +1145,21 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        13.2,
-        -300.9
+        -46,
+        -229.7
+      ],
+      [
+        26,
+        -396.7
       ],
       [
         0,
         -522
       ]
     ],
-    "teeElevation": 8.1,
-    "greenElevation": 5.1,
-    "hillAmplitude": 9.7,
+    "teeElevation": 18,
+    "greenElevation": 4.8,
+    "hillAmplitude": 10.6,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -961,7 +1207,23 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "height": 11.2
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "open-meadow",
+      "elevationStory": "ridge-drop",
+      "openness": 0.74,
+      "rockOutcropDensity": 0.3,
+      "fescueProminence": 0.78,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "wildflower-fescue-bank",
+        "estate-stone-wall",
+        "split-rail-fence"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 12,
@@ -987,17 +1249,17 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -39.4,
-        -263.8
+        -48,
+        -219.1
       ],
       [
         0,
         -391.3
       ]
     ],
-    "teeElevation": 14.1,
-    "greenElevation": 2.8,
-    "hillAmplitude": 15.8,
+    "teeElevation": 16.5,
+    "greenElevation": 3.5,
+    "hillAmplitude": 10.4,
     "waterLevel": -0.8,
     "bunkers": [
       {
@@ -1057,8 +1319,47 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "rot": -0.49
       }
     ],
-    "waterHazards": [],
-    "features": []
+    "waterHazards": [
+      {
+        "x": -41.1,
+        "z": -243.8,
+        "rx": 46,
+        "rz": 10,
+        "rot": -0.18,
+        "kind": "stream"
+      }
+    ],
+    "features": [],
+    "hasBridge": true,
+    "bridgePos": [
+      -41.1,
+      -243.8
+    ],
+    "strategicTrees": [
+      {
+        "x": -29.7,
+        "z": -181.1,
+        "height": 18,
+        "kind": "cypress",
+        "role": "split-fairway"
+      }
+    ],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "valley-bowl",
+      "openness": 0.44,
+      "rockOutcropDensity": 0.4,
+      "fescueProminence": 0.6,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "creek-bridge",
+        "hero-sentinel-tree",
+        "timber-boardwalk"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 13,
@@ -1084,21 +1385,17 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -5.3,
-        -40
-      ],
-      [
-        -8.7,
-        -261.2
+        42,
+        -178.9
       ],
       [
         0,
         -344.1
       ]
     ],
-    "teeElevation": 4.5,
+    "teeElevation": 14,
     "greenElevation": 4.5,
-    "hillAmplitude": 10.8,
+    "hillAmplitude": 9.8,
     "waterLevel": -1.4,
     "coastal": true,
     "bunkers": [
@@ -1153,6 +1450,14 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "rz": 199.6,
         "rot": 0,
         "kind": "bay"
+      },
+      {
+        "x": 6,
+        "z": -272,
+        "rx": 38,
+        "rz": 18,
+        "rot": 0.1,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -1163,7 +1468,23 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "height": 12.8
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "coastal-cliff",
+      "elevationStory": "lakeside-level",
+      "openness": 0.84,
+      "rockOutcropDensity": 0.72,
+      "fescueProminence": 0.56,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "peninsula-water",
+        "stone-wall-tee"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 14,
@@ -1197,9 +1518,9 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         -193
       ]
     ],
-    "teeElevation": 6,
-    "greenElevation": 4.5,
-    "hillAmplitude": 8.6,
+    "teeElevation": 4.2,
+    "greenElevation": 15.5,
+    "hillAmplitude": 10,
     "waterLevel": -1.4,
     "coastal": true,
     "bunkers": [
@@ -1242,7 +1563,23 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "kind": "bay"
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.4,
+      "rockOutcropDensity": 0.8,
+      "fescueProminence": 0.58,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "green-terrace-wall",
+        "terraced-tees"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 15,
@@ -1268,17 +1605,21 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        -12.3,
-        -268.5
+        -54,
+        -253.8
+      ],
+      [
+        -24,
+        -401.8
       ],
       [
         0,
         -528.7
       ]
     ],
-    "teeElevation": 22,
-    "greenElevation": 4.5,
-    "hillAmplitude": 18,
+    "teeElevation": 22.5,
+    "greenElevation": 4.2,
+    "hillAmplitude": 12.2,
     "waterLevel": -1.4,
     "coastal": true,
     "bunkers": [
@@ -1333,9 +1674,38 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "rz": 306.7,
         "rot": 0,
         "kind": "bay"
+      },
+      {
+        "x": -32.6,
+        "z": -359.1,
+        "rx": 52,
+        "rz": 11,
+        "rot": 0.22,
+        "kind": "stream"
       }
     ],
-    "features": []
+    "features": [],
+    "hasBridge": true,
+    "bridgePos": [
+      -32.6,
+      -359.1
+    ],
+    "arch": {
+      "zone": "coastal-cliff",
+      "elevationStory": "ridge-drop",
+      "openness": 0.86,
+      "rockOutcropDensity": 0.78,
+      "fescueProminence": 0.62,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "creek-bridge",
+        "timber-boardwalk"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 16,
@@ -1362,16 +1732,16 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
       ],
       [
         0,
-        -63.4
+        -63.45
       ],
       [
         0,
         -126.9
       ]
     ],
-    "teeElevation": 4.5,
-    "greenElevation": 6,
-    "hillAmplitude": 8.6,
+    "teeElevation": 15.5,
+    "greenElevation": 4.5,
+    "hillAmplitude": 9,
     "waterLevel": -1.4,
     "coastal": true,
     "bunkers": [
@@ -1412,9 +1782,33 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "rz": 73.6,
         "rot": 0,
         "kind": "bay"
+      },
+      {
+        "x": 0,
+        "z": -74,
+        "rx": 42,
+        "rz": 20,
+        "rot": 0,
+        "kind": "pond"
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "mirror-lake",
+      "elevationStory": "valley-bowl",
+      "openness": 0.8,
+      "rockOutcropDensity": 0.68,
+      "fescueProminence": 0.5,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "peninsula-water",
+        "timber-boardwalk"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 17,
@@ -1440,12 +1834,8 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        54.6,
-        -221.4
-      ],
-      [
-        43.9,
-        -271.5
+        58,
+        -220.3
       ],
       [
         0,
@@ -1453,8 +1843,8 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
       ]
     ],
     "teeElevation": 4.5,
-    "greenElevation": 18.8,
-    "hillAmplitude": 18,
+    "greenElevation": 19.2,
+    "hillAmplitude": 11.8,
     "waterLevel": -1.4,
     "coastal": true,
     "bunkers": [
@@ -1505,7 +1895,32 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "height": 13.6
       }
     ],
-    "features": []
+    "features": [],
+    "strategicTrees": [
+      {
+        "x": 41.9,
+        "z": -212.4,
+        "height": 19,
+        "kind": "pine",
+        "role": "dogleg-elbow"
+      }
+    ],
+    "arch": {
+      "zone": "granite-ridge",
+      "elevationStory": "amphitheater-climb",
+      "openness": 0.42,
+      "rockOutcropDensity": 0.82,
+      "fescueProminence": 0.6,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "granite-outcrops",
+        "hero-sentinel-tree",
+        "green-terrace-wall"
+      ],
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   },
   {
     "holeNumber": 18,
@@ -1531,21 +1946,17 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         0
       ],
       [
-        38.4,
-        -277.9
-      ],
-      [
-        2.3,
-        -441.3
+        46,
+        -243.5
       ],
       [
         0,
         -450.9
       ]
     ],
-    "teeElevation": 14.3,
+    "teeElevation": 18.5,
     "greenElevation": 4.5,
-    "hillAmplitude": 14.7,
+    "hillAmplitude": 11.4,
     "waterLevel": -1.4,
     "coastal": true,
     "bunkers": [
@@ -1586,6 +1997,14 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "rz": 261.5,
         "rot": 0,
         "kind": "bay"
+      },
+      {
+        "x": 4,
+        "z": -365,
+        "rx": 40,
+        "rz": 20,
+        "rot": -0.14,
+        "kind": "pond"
       }
     ],
     "mounds": [
@@ -1596,6 +2015,24 @@ export const CLIFF_COAST_HOLES: GolfHoleSpec[] = [
         "height": 12.8
       }
     ],
-    "features": []
+    "features": [],
+    "arch": {
+      "zone": "resort-parkland",
+      "elevationStory": "ridge-drop",
+      "openness": 0.76,
+      "rockOutcropDensity": 0.65,
+      "fescueProminence": 0.6,
+      "bunkerStyle": "pot-revetted",
+      "waterShoreline": "rock-ledge",
+      "signatureFeatures": [
+        "clubhouse-lodge",
+        "granite-outcrops",
+        "flagstone-walkway",
+        "estate-stone-wall"
+      ],
+      "clubhouseSide": "behind-green",
+      "mountainBackdrop": 0.45,
+      "autumnAccent": 0.15
+    }
   }
 ];

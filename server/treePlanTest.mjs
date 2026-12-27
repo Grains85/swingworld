@@ -98,9 +98,9 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
       }
     }
     // a ball meets the plan's trees, and only where the course's trees stop one
-    assert.equal(plan.obstacles.length, profile.collide ? plan.trees.length : 0, `${where}: obstacles`);
+    assert.equal(plan.obstacles.length, (profile.collide ? plan.trees.length : 0) + plan.strategicTrees.length, `${where}: obstacles`);
     if (plan.obstacles.length) {
-      const stops = plan.trees.filter((t) => t.height >= 4).length;
+      const stops = plan.trees.filter((t) => t.height >= 4).length + plan.strategicTrees.filter((t) => t.height >= 4).length;
       assert.equal(new TreeField(plan.obstacles, (x, z) => field.sampleHeight(x, z)).count, stops, `${where}: every tree of 4 m and more stops a ball`);
     }
     for (const b of plan.shrubs) {

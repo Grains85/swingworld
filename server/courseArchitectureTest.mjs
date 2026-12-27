@@ -11,11 +11,13 @@ registerHooks({
 });
 
 const { AUTUMN_RIDGE_HOLES } = await import("../src/modes/fantasy/course/realCourses/autumnRidge.ts");
+const { CLIFF_COAST_HOLES } = await import("../src/modes/fantasy/course/realCourses/cliffCoast.ts");
+const { OLD_HEATH_HOLES } = await import("../src/modes/fantasy/course/realCourses/oldHeath.ts");
 const { validateCourseArchitecture } = await import("../src/modes/fantasy/course/courseArchitecture.ts");
 const { CourseField } = await import("../src/modes/fantasy/course/courseTerrain.ts");
 
 // 1. Validate Höstparken (autumn-ridge) against all 100-course uniqueness & architectural rules
-const res = validateCourseArchitecture("autumn-ridge", AUTUMN_RIDGE_HOLES);
+const res = validateCourseArchitecture("autumn-ridge", AUTUMN_RIDGE_HOLES, { enforceAdventure: true });
 if (!res.ok) {
   console.error("Architecture validation errors:", res.errors);
 }
@@ -73,6 +75,25 @@ const badFlat = structuredClone(AUTUMN_RIDGE_HOLES).map((h) => ({ ...h, teeEleva
 const badFlatRes = validateCourseArchitecture("bad-flat", badFlat);
 assert.equal(badFlatRes.ok, false, "must reject pancake-flat course");
 
+for (const [cid, list] of [["cliff-coast", CLIFF_COAST_HOLES], ["old-heath", OLD_HEATH_HOLES]]) {
+  const cr = validateCourseArchitecture(cid, list, { enforceAdventure: true });
+  if (!cr.ok) console.error(cid + " errors:", cr.errors);
+  assert.equal(cr.ok, true, cid + " must pass validateCourseArchitecture with adventure rules");
+  for (const h of list) {
+    const field = new CourseField(h, cid);
+    const [gx, gz] = h.greenPos;
+    const r = h.greenRadius * 0.92;
+    for (let dx = -r; dx <= r; dx += 1.5) {
+      for (let dz = -r; dz <= r; dz += 1.5) {
+        if (dx * dx + dz * dz > r * r) continue;
+        const x = gx + dx, z = gz + dz;
+        const slopePct = Math.hypot(field.sampleHeight(x + 0.5, z) - field.sampleHeight(x - 0.5, z), field.sampleHeight(x, z + 0.5) - field.sampleHeight(x, z - 0.5)) * 100;
+        assert.ok(slopePct <= 5.2, cid + " H" + h.holeNumber + " green slope " + slopePct.toFixed(2) + "% exceeds 5.2%");
+      }
+    }
+  }
+  console.log(cid + " OK: " + cr.summary.crossWaterHoles.length + " cross-water, " + cr.summary.bridgeHoles.length + " bridges, " + cr.summary.strategicTreeHoles.length + " strategic trees, " + cr.summary.sharpDoglegHoles.length + " sharp doglegs, " + cr.summary.elevatedDropHoles.length + " drops, " + cr.summary.uphillClimbHoles.length + " climbs");
+}
 console.log(
   "courseArchitectureTest OK: autumn-ridge passes all 100-course uniqueness rules (" +
     res.summary.distinctZones.length + " zones: " + res.summary.distinctZones.join(", ") + "; " +
