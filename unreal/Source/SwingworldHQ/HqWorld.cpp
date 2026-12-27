@@ -2965,11 +2965,10 @@ void AHqWorld::BuildCourseProps()
 		const TCHAR* Fallback = TEXT("/Game/Fab/Bridges/Japanese_Arched_Wooden_Bridge");
 		bool bIsDyavolski = false;
 
-		if (bMagicB && (bGrandStone || Hole.Number == 11 || Hole.Number % 2 == 1))
+		if (bMagicB)
 		{
-			Primary = TEXT("/Game/Fab/Bridges/Dyavolski_Most");
-			Fallback = TEXT("/Game/Fab/Bridges/Japanese_Stone_Bridge");
-			bIsDyavolski = true;
+			Primary = TEXT("/Game/Fab/Bridges/Japanese_Stone_Bridge");
+			Fallback = TEXT("/Game/Fab/Bridges/Japanese_Arched_Wooden_Bridge");
 		}
 		else if (bSakura)
 		{
@@ -2987,20 +2986,11 @@ void AHqWorld::BuildCourseProps()
 		}
 		else
 		{
-			// autumn-ridge & cliff-coast: weathered stone & arched timber bridges (+ Dyavolski Most on grand ravine crossings)
-			if (bGrandStone && SpanM >= 11.f)
-			{
-				Primary = TEXT("/Game/Fab/Bridges/Dyavolski_Most");
-				Fallback = TEXT("/Game/Fab/Bridges/Japanese_Stone_Bridge");
-				bIsDyavolski = true;
-			}
-			else
-			{
-				Primary = (Hole.Number % 2 == 1)
-					? TEXT("/Game/Fab/Bridges/Japanese_Stone_Bridge")
-					: TEXT("/Game/Fab/Bridges/Japanese_Arched_Wooden_Bridge");
-				Fallback = TEXT("/Game/Fab/Bridges/Japanese_Arched_Wooden_Bridge");
-			}
+			// autumn-ridge & cliff-coast: weathered Quixel stone & arched timber bridges
+			Primary = (bGrandStone || Hole.Number % 2 == 1)
+				? TEXT("/Game/Fab/Bridges/Japanese_Stone_Bridge")
+				: TEXT("/Game/Fab/Bridges/Japanese_Arched_Wooden_Bridge");
+			Fallback = TEXT("/Game/Fab/Bridges/Japanese_Arched_Wooden_Bridge");
 		}
 
 		const FFabGroup* G = &LoadFabGroup(Primary);
@@ -4529,12 +4519,16 @@ void AHqWorld::BuildCourseProps()
 				FVector2D PierXZ;
 				if (PushClearOfPlay(RawPier, -RightW * HeroSide, 14.f, PierXZ))
 				{
+					const float PierBedY = Hole.HeightAt(PierXZ.X, PierXZ.Y);
+					if (PierBedY > Hole.WaterLevel - 2.2f && PierBedY < Hole.WaterLevel + 2.0f)
+					{
 					const FRotator PierRot(0.f, CourseYawDeg + (HeroSide > 0 ? 180.f : 0.f), 0.f);
 					SpawnStaticAsset(TEXT("/Game/Smugglers_cove/meshes/structures/SM_wooden_pier_section_01.SM_wooden_pier_section_01"),
 						Hq::ToUnreal(PierXZ.X, Hole.WaterLevel + 0.25f, PierXZ.Y), PierRot, FVector(1.1f), true);
 					const FVector2D SbXZ = PierXZ - RightW * HeroSide * 10.f + FwdW * 6.f;
 					SpawnStaticAsset(TEXT("/Game/Smugglers_cove/meshes/ships/SM_boat_dutch_small_01.SM_boat_dutch_small_01"),
 						Hq::ToUnreal(SbXZ.X, Hole.WaterLevel - 0.15f, SbXZ.Y), FRotator(1.f, CourseYawDeg + 25.f, -2.f), FVector(1.05f), true);
+					}
 				}
 			}
 		}
@@ -4603,72 +4597,130 @@ void AHqWorld::BuildCourseProps()
 			}
 		}
 
-		// Dino Safari: Real 3D Fab Dinosaurs (Argentinosaurus, T-Rex, Spinosaurus, Jurassic Scan, Lagoon Plesiosaurus/Mosasaurus) & Mammoth Skeleton!
+		// Dino Safari: Natural, Multi-Point Grounded 3D Fab Dinosaurs & Fossils (SWI-143 Pass 2)
 		if (bDinoC)
 		{
 			FRandomStream DinoDice(Hole.Number * 7331 + 29);
+			TArray<FVector2D> PlacedDinos;
 
-			auto PlaceLandDino = [&](const TCHAR* FolderPath, float AlongM, float LatM, float SideSign, float TargetH, float ExtraYawDeg, float ClearM)
+			auto IsFarFromOtherDinos = [&](const FVector2D& P, float MinDistM) -> bool
 			{
-				FVector2D Pos;
-				if (!PushClearOfPlay(TeeW + FwdW * AlongM + RightW * (SideSign * LatM), RightW * SideSign, ClearM, Pos)) return;
-				const float Y = Hole.HeightAt(Pos.X, Pos.Y);
-				if (Y < Hole.WaterLevel + 0.35f) return;
-				const float Sx = FMath::Abs(Hole.HeightAt(Pos.X + 2.f, Pos.Y) - Hole.HeightAt(Pos.X - 2.f, Pos.Y)) / 4.f;
-				const float Sz = FMath::Abs(Hole.HeightAt(Pos.X, Pos.Y + 2.f) - Hole.HeightAt(Pos.X, Pos.Y - 2.f)) / 4.f;
-				const float SinkM = 0.28f + FMath::Max(Sx, Sz) * 1.4f;
-				const float FacingYaw = CourseYawDeg + (SideSign > 0.f ? -115.f : 115.f) + ExtraYawDeg;
-				SpawnFabAtHeight(FolderPath, Hq::ToUnreal(Pos.X, Y, Pos.Y), FRotator(0.f, FacingYaw, 0.f), TargetH, SinkM, true);
+				for (const FVector2D& Q : PlacedDinos)
+				{
+					if (FVector2D::Distance(P, Q) < MinDistM) return false;
+				}
+				return true;
 			};
 
-			// 1) Towering Argentinosaurus rising ABOVE the Jurassic jungle canopy (unmistakable silhouette from tee!)
-			PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Argentinosaurus"),
-				FMath::Clamp(HoleDistW * 0.42f, 72.f, 155.f), 28.f, HeroSide,
-				DinoDice.FRandRange(26.0f, 31.0f), DinoDice.FRandRange(-15.f, 15.f), 12.f);
+			auto PlaceLandDino = [&](const TCHAR* FolderPath, float AlongM, float LatM, float SideSign, float TargetH, float ExtraYawDeg, float ClearM, float FootprintR, float MinSpacingM = 30.f) -> bool
+			{
+				// Never crowd dinosaurs right in front of the tee sign/bench
+				if (AlongM < 54.f) return false;
+				FVector2D Pos;
+				if (!PushClearOfPlay(TeeW + FwdW * AlongM + RightW * (SideSign * LatM), RightW * SideSign, ClearM, Pos)) return false;
+				if (FVector2D::Distance(Pos, TeeW) < 52.f) return false;
+				if (!IsFarFromOtherDinos(Pos, MinSpacingM)) return false;
 
-			// 2) T-Rex & Spinosaurus guarding opposite flanking ridges along the tee/approach sightline
-			const bool bTRexFirst = (Hole.Number % 2 == 1);
-			PlaceLandDino(bTRexFirst ? TEXT("/Game/Fab/Dinosaurs/TRex") : TEXT("/Game/Fab/Dinosaurs/Spinosaurus"),
-				FMath::Clamp(HoleDistW * 0.30f, 48.f, 118.f), 30.f, -HeroSide,
-				DinoDice.FRandRange(6.8f, 8.4f), DinoDice.FRandRange(-25.f, 25.f), 11.f);
-			PlaceLandDino(bTRexFirst ? TEXT("/Game/Fab/Dinosaurs/Spinosaurus") : TEXT("/Game/Fab/Dinosaurs/TRex"),
-				FMath::Clamp(HoleDistW * 0.74f, 120.f, 290.f), 34.f, HeroSide,
-				DinoDice.FRandRange(7.0f, 8.6f), DinoDice.FRandRange(-25.f, 25.f), 12.f);
+				// Multi-point terrain grounding (center + 4 perimeter corners)
+				const float Hc = Hole.HeightAt(Pos.X, Pos.Y);
+				float MinH = Hc, MaxH = Hc;
+				const FVector2D Offs[4] = {
+					FVector2D(FootprintR, 0.f), FVector2D(-FootprintR, 0.f),
+					FVector2D(0.f, FootprintR), FVector2D(0.f, -FootprintR)
+				};
+				for (int32 K = 0; K < 4; K++)
+				{
+					const float Hk = Hole.HeightAt(Pos.X + Offs[K].X, Pos.Y + Offs[K].Y);
+					MinH = FMath::Min(MinH, Hk);
+					MaxH = FMath::Max(MaxH, Hk);
+				}
+				// Stay dry on solid ground and avoid sheer cliffs
+				if (MinH < Hole.WaterLevel + 0.55f) return false;
+				if ((MaxH - MinH) > 4.8f) return false;
 
-			// 3) Foreground Jurassic Dinosaur sentinel near tee clearing (clear of play, great framing!)
-			PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Jurassic_Scan"),
-				26.f, 24.f, HeroSide,
-				DinoDice.FRandRange(4.8f, 6.2f), DinoDice.FRandRange(-30.f, 30.f), 9.5f);
+				const float SinkM = 0.24f + (MaxH - MinH) * 0.20f;
+				const float FacingYaw = CourseYawDeg + (SideSign > 0.f ? -105.f : 105.f) + ExtraYawDeg;
+				if (SpawnFabAtHeight(FolderPath, Hq::ToUnreal(Pos.X, MinH, Pos.Y), FRotator(0.f, FacingYaw, 0.f), TargetH, SinkM, true))
+				{
+					PlacedDinos.Add(Pos);
+					return true;
+				}
+				return false;
+			};
 
-			// 4) Prehistoric Mammoth Skeleton centerpiece on Hole 15 (Fossil Bowl) + fossil ridges on Holes 4 & 9
+			// 1) Towering Argentinosaurus rising cleanly above/behind the mid-to-far jungle treeline (never in foreground rough!)
+			if ((Hole.Number % 2 == 1 || Hole.Number == 18) && HoleDistW >= 140.f)
+			{
+				const float ArgAlong = FMath::Clamp(HoleDistW * 0.50f, 105.f, 175.f);
+				const float ArgLat = DinoDice.FRandRange(24.f, 30.f);
+				PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Argentinosaurus"),
+					ArgAlong, ArgLat, HeroSide,
+					DinoDice.FRandRange(28.0f, 33.0f), DinoDice.FRandRange(-18.f, 18.f), 13.f, 4.5f, 34.f);
+			}
+
+			// 2) Natural per-hole carnivore/herbivore variety visible along jungle clearing edges (no copy-pasted 4-dino spam!)
+			const bool bHasTRex = (Hole.Number % 3 != 0) && (Hole.Number != 15);
+			const bool bHasSpino = (Hole.Number % 3 != 1) && (Hole.Number != 15);
+			const bool bHasJurassic = (Hole.Number % 2 == 0) && (Hole.Number != 6) && (Hole.Number != 15);
+
+			if (bHasTRex)
+			{
+				PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/TRex"),
+					FMath::Clamp(HoleDistW * 0.36f, 64.f, 130.f), DinoDice.FRandRange(21.f, 27.f), -HeroSide,
+					DinoDice.FRandRange(6.8f, 8.2f), DinoDice.FRandRange(-20.f, 20.f), 12.f, 2.8f, 32.f);
+			}
+			if (bHasSpino)
+			{
+				PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Spinosaurus"),
+					FMath::Clamp(HoleDistW * 0.48f, 76.f, 165.f), DinoDice.FRandRange(22.f, 28.f), HeroSide,
+					DinoDice.FRandRange(7.0f, 8.4f), DinoDice.FRandRange(-20.f, 20.f), 12.f, 3.0f, 32.f);
+			}
+			if (bHasJurassic)
+			{
+				PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Jurassic_Scan"),
+					FMath::Clamp(HoleDistW * 0.32f, 58.f, 118.f), DinoDice.FRandRange(20.f, 26.f), -HeroSide,
+					DinoDice.FRandRange(5.0f, 6.2f), DinoDice.FRandRange(-25.f, 25.f), 11.5f, 2.4f, 30.f);
+			}
+
+			// 3) Prehistoric Mammoth Skeleton centerpiece on Hole 15 (Fossil Bowl) + fossil ridges on Holes 4 & 9
 			if (Hole.Number == 15)
 			{
-				PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Mammoth_Skeleton"), FMath::Clamp(HoleDistW * 0.36f, 45.f, 120.f), 25.f, -HeroSide, 6.8f, 18.f, 10.f);
-				PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Mammoth_Skeleton"), FMath::Clamp(HoleDistW * 0.68f, 85.f, 210.f), 28.f, HeroSide, 7.4f, -22.f, 10.f);
+				PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Mammoth_Skeleton"), FMath::Clamp(HoleDistW * 0.38f, 60.f, 105.f), 20.f, -HeroSide, 6.8f, 22.f, 11.f, 2.6f, 34.f);
+				PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Mammoth_Skeleton"), FMath::Clamp(HoleDistW * 0.66f, 98.f, 175.f), 22.f, HeroSide, 7.4f, -20.f, 12.f, 2.6f, 34.f);
 			}
-			else if (Hole.Number == 4 || Hole.Number == 9 || Hole.Number == 18)
+			else if (Hole.Number == 4 || Hole.Number == 9)
 			{
-				PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Mammoth_Skeleton"), FMath::Clamp(HoleDistW * 0.44f, 60.f, 155.f), 33.f, -HeroSide, 6.0f, 15.f, 11.f);
+				PlaceLandDino(TEXT("/Game/Fab/Dinosaurs/Mammoth_Skeleton"), FMath::Clamp(HoleDistW * 0.48f, 70.f, 145.f), 24.f, -HeroSide, 6.2f, 15.f, 12.f, 2.6f, 32.f);
 			}
 
-			// 5) Aquatic Plesiosaurus & Mosasaurus emerging dramatically from lakes & lagoons (anchored to WaterLevel!)
+			// 4) Aquatic Plesiosaurus & Mosasaurus gracefully emerging from center/far side of lakes (never jammed against tee!)
 			{
 				int32 WaterPlaced = 0;
-				for (float AlongFrac : { 0.46f, 0.72f, 0.28f, 0.88f })
+				const float MinWaterAlong = FMath::Max(55.f, HoleDistW * 0.40f);
+				for (float AlongFrac : { 0.58f, 0.74f, 0.46f, 0.86f })
 				{
 					if (WaterPlaced >= 2) break;
-					const float AlongM = FMath::Clamp(HoleDistW * AlongFrac, 36.f, HoleDistW + 30.f);
-					for (float LatM : { 18.f, -18.f, 34.f, -34.f, 52.f, -52.f, 0.f })
+					const float AlongM = FMath::Clamp(HoleDistW * AlongFrac, MinWaterAlong, HoleDistW + 30.f);
+					for (float LatM : { 22.f, -22.f, 38.f, -38.f, 54.f, -54.f, 10.f, -10.f })
 					{
 						const FVector2D WP = TeeW + FwdW * AlongM + RightW * LatM;
-						if (Hole.HeightAt(WP.X, WP.Y) < Hole.WaterLevel - 0.35f && IsClearOfPlay(WP.X, WP.Y, 9.f))
+						if (FVector2D::Distance(WP, TeeW) < 52.f) continue;
+						if (!IsFarFromOtherDinos(WP, 34.f)) continue;
+						const bool bOpenWater =
+							Hole.HeightAt(WP.X, WP.Y) < Hole.WaterLevel - 0.55f &&
+							Hole.HeightAt(WP.X + 4.f, WP.Y) < Hole.WaterLevel - 0.15f &&
+							Hole.HeightAt(WP.X - 4.f, WP.Y) < Hole.WaterLevel - 0.15f &&
+							Hole.HeightAt(WP.X, WP.Y + 4.f) < Hole.WaterLevel - 0.15f &&
+							Hole.HeightAt(WP.X, WP.Y - 4.f) < Hole.WaterLevel - 0.15f;
+						if (bOpenWater && IsClearOfPlay(WP.X, WP.Y, 12.f))
 						{
 							const TCHAR* SeaDino = ((Hole.Number + WaterPlaced) % 2 == 0)
 								? TEXT("/Game/Fab/Dinosaurs/Plesiosaurus")
 								: TEXT("/Game/Fab/Dinosaurs/Mosasaurus");
-							const float TargetH = (WaterPlaced == 0) ? 4.4f : 5.0f;
-							const float Yaw = CourseYawDeg + (LatM >= 0.f ? -125.f : 125.f) + DinoDice.FRandRange(-20.f, 20.f);
-							SpawnFabAtHeight(SeaDino, Hq::ToUnreal(WP.X, Hole.WaterLevel, WP.Y), FRotator(6.f, Yaw, 0.f), TargetH, 0.95f, true);
+							const float TargetH = (WaterPlaced == 0) ? 4.2f : 4.8f;
+							const float Yaw = CourseYawDeg + (LatM >= 0.f ? -115.f : 115.f) + DinoDice.FRandRange(-20.f, 20.f);
+							SpawnFabAtHeight(SeaDino, Hq::ToUnreal(WP.X, Hole.WaterLevel, WP.Y), FRotator(4.f, Yaw, 0.f), TargetH, 1.05f, true);
+							PlacedDinos.Add(WP);
 							WaterPlaced++;
 							break;
 						}
@@ -4677,51 +4729,84 @@ void AHqWorld::BuildCourseProps()
 			}
 		}
 
-		// Magic Golf: Fairytale Castles (Schwerin & Hohenzollern), Medieval Stone Archways & Elven Stone Bridge!
+		// Magic Golf: Grounded Fairytale Castle (Schwerin), Medieval Stone Watchtowers & Clean Megascans Stone Bridges (SWI-143 Pass 2)
 		if (bMagicC)
 		{
-			// 1) Fairytale Hero Castle nestled on the distant horizon ridge WELL BEYOND the green (base hidden by forest & hills, spires crowning the sky!)
+			auto SpawnMagicStatic = [&](const TCHAR* MeshPath, const FVector& WorldLoc, const FRotator& Rot, const FVector& Scale, bool bShadow = true) -> UStaticMeshComponent*
+			{
+				UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+				if (!SM) return nullptr;
+				UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+				Comp->SetupAttachment(RootComponent);
+				Comp->SetMobility(EComponentMobility::Static);
+				Comp->SetStaticMesh(SM);
+				Comp->SetWorldLocationAndRotation(WorldLoc, Rot);
+				Comp->SetWorldScale3D(Scale);
+				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Comp->SetCastShadow(bShadow);
+				Comp->RegisterComponent();
+				HoleParts.Add(Comp);
+				return Comp;
+			};
+
+			// 1) Fairytale Hero Castle (verified upright Schwerin_Castle) deeply grounded with 9-point terrain sampling (NO floating RidgeY, NO primitive cylinder!)
 			{
 				const bool bFinale = (Hole.Number == 18);
-				const bool bUseSchwerin = bFinale || (Hole.Number % 2 == 1);
-				const TCHAR* CastlePath = bUseSchwerin
-					? TEXT("/Game/Fab/Castles/Schwerin_Castle")
-					: TEXT("/Game/Fab/Castles/Hohenzollern_Castle");
-				// Always place beyond the green behind the treeline, with angle-calibrated elevation so base hides behind canopy & spires soar into the sky!
-				const float CastleAlong = HoleDistW + (bFinale ? 85.f : 105.f);
-				const float CastleLat = bFinale ? (HeroSide * 32.f) : (HeroSide * 54.f);
+				const TCHAR* CastlePath = TEXT("/Game/Fab/Castles/Schwerin_Castle");
+				const float CastleAlong = HoleDistW + (bFinale ? 88.f : (102.f + (Hole.Number % 3) * 16.f));
+				const float SideBias = (Hole.Number % 2 == 1) ? HeroSide : -HeroSide;
+				const float CastleLat = bFinale ? (HeroSide * 28.f) : (SideBias * (36.f + (Hole.Number % 3) * 10.f));
 				const FVector2D CastleXZ = TeeW + FwdW * CastleAlong + RightW * CastleLat;
-				const float GroundY = FMath::Max(Hole.WaterLevel + 2.5f, Hole.HeightAt(CastleXZ.X, CastleXZ.Y));
-				const float TeeY = Hole.HeightAt(TeeW.X, TeeW.Y);
-				// Grounded cleanly on terrain behind the treeline (deep-sunk 16m so base NEVER floats; spires soar above canopy!)
-				const float RidgeY = FMath::Max(GroundY - 2.0f, TeeY + CastleAlong * 0.045f);
-				const float CastleH = FMath::Clamp(CastleAlong * 0.28f, 74.f, 120.f);
-				const float CastleYaw = CourseYawDeg + 135.f;
-				SpawnFabAtHeight(CastlePath, Hq::ToUnreal(CastleXZ.X, RidgeY, CastleXZ.Y), FRotator(0.f, CastleYaw, 0.f), CastleH, 16.0f, true);
+				const float CastleH = FMath::Clamp(CastleAlong * 0.29f, 80.f, 126.f);
+				const float FootR = CastleH * 0.38f;
+
+				// 9-point terrain sample (center + 8 perimeter points) so ZERO corners can ever float!
+				float MinGroundY = Hole.HeightAt(CastleXZ.X, CastleXZ.Y);
+				for (int32 Pi = 0; Pi < 8; Pi++)
+				{
+					const float Ang = (float)Pi * (PI * 0.25f);
+					const float Py = Hole.HeightAt(CastleXZ.X + FMath::Cos(Ang) * FootR, CastleXZ.Y + FMath::Sin(Ang) * FootR);
+					MinGroundY = FMath::Min(MinGroundY, Py);
+				}
+				const float BaseY = FMath::Max(Hole.WaterLevel + 1.0f, MinGroundY);
+				// Sunk 8-12m below MinGroundY so base sits solidly behind the forest canopy while the golden spires crown the sky!
+				const float SinkM = FMath::Clamp(CastleH * 0.10f, 7.f, 12.f);
+				// Keep grand palace spire facade facing the golfer with gentle per-hole angle variety
+				const float CastleYaw = CourseYawDeg + 132.f + ((Hole.Number % 3) - 1) * 14.f;
+				SpawnFabAtHeight(CastlePath, Hq::ToUnreal(CastleXZ.X, BaseY, CastleXZ.Y), FRotator(0.f, CastleYaw, 0.f), CastleH, SinkM, true);
 			}
 
-			// 2) Medieval Village Stone Archway framing tee overlook & mid-hole clearing (deep-sunk so zero scan base shows!)
+			// 2) Clean Medieval Stone Watchtower overlooking mid-hole ridges (deeply grounded, clear of play)
+			if (Hole.Number % 2 == 0 || Hole.Number == 1 || Hole.Number == 11)
 			{
-				FVector2D ArchXZ;
-				if (PushClearOfPlay(TeeW + FwdW * 42.f - RightW * HeroSide * 27.f, -RightW * HeroSide, 11.f, ArchXZ))
+				const float TowerAlong = FMath::Clamp(HoleDistW * 0.48f, 72.f, 160.f);
+				const float TowerSide = (Hole.Number % 2 == 0) ? HeroSide : -HeroSide;
+				FVector2D TowXZ;
+				if (PushClearOfPlay(TeeW + FwdW * TowerAlong + RightW * TowerSide * 30.f, RightW * TowerSide, 15.f, TowXZ))
 				{
-					const float AY = Hole.HeightAt(ArchXZ.X, ArchXZ.Y);
-					if (AY > Hole.WaterLevel + 0.35f)
+					float MinTY = Hole.HeightAt(TowXZ.X, TowXZ.Y);
+					for (int32 K = 0; K < 4; K++)
 					{
-						SpawnFabAtHeight(TEXT("/Game/Fab/Ruins/Stone_Archway"),
-							Hq::ToUnreal(ArchXZ.X, AY, ArchXZ.Y), FRotator(0.f, CourseYawDeg + (HeroSide > 0.f ? 28.f : -28.f), 0.f), 11.0f, 2.35f, true);
+						const float A = K * (PI * 0.5f);
+						MinTY = FMath::Min(MinTY, Hole.HeightAt(TowXZ.X + FMath::Cos(A) * 5.f, TowXZ.Y + FMath::Sin(A) * 5.f));
+					}
+					if (MinTY > Hole.WaterLevel + 0.8f)
+					{
+						SpawnMagicStatic(TEXT("/Game/Smugglers_cove/meshes/structures/SM_fort_01_tower_round.SM_fort_01_tower_round"),
+							Hq::ToUnreal(TowXZ.X, MinTY - 1.8f, TowXZ.Y),
+							FRotator(0.f, CourseYawDeg + TowerSide * 35.f, 0.f), FVector(1.35f, 1.35f, 1.55f), true);
 					}
 				}
 			}
 
-			// 3) Dedicated epic Dyavolski Most medieval stone arch bridge on Hole 11 (Elven Bridge) & scenic valley crossings
+			// 3) Scenic Quixel Megascans Japanese Stone Bridge on Hole 11 (Elven Bridge) & valley crossings (when hole has no auto-bridge)
 			if ((Hole.Number == 11 || Hole.Number == 3 || Hole.Number == 14) && !Hole.Bridge.bValid)
 			{
 				FVector2D BrXZ;
-				if (PushClearOfPlay(TeeW + FwdW * FMath::Clamp(HoleDistW * 0.35f, 52.f, 115.f) + RightW * HeroSide * 28.f, RightW * HeroSide, 12.f, BrXZ))
+				if (PushClearOfPlay(TeeW + FwdW * FMath::Clamp(HoleDistW * 0.38f, 58.f, 120.f) + RightW * HeroSide * 30.f, RightW * HeroSide, 14.f, BrXZ))
 				{
-					const float BrY = FMath::Max(Hole.WaterLevel + 0.6f, Hole.HeightAt(BrXZ.X, BrXZ.Y));
-					SpawnFabBridge(Hq::ToUnreal(BrXZ.X, BrY, BrXZ.Y), CourseYawDeg + (HeroSide > 0.f ? -38.f : 38.f), 15.5f, 4.2f, true);
+					const float BrY = FMath::Max(Hole.WaterLevel + 0.45f, Hole.HeightAt(BrXZ.X, BrXZ.Y));
+					SpawnFabBridge(Hq::ToUnreal(BrXZ.X, BrY, BrXZ.Y), CourseYawDeg + (HeroSide > 0.f ? -38.f : 38.f), 13.5f, 3.8f, true);
 				}
 			}
 		}
@@ -5232,7 +5317,7 @@ void AHqWorld::BuildCourseProps()
 		// Always skip procedural MtnRidge dome on ALL 3 themed courses (pirate, dino, magic)!
 		const bool bUseQuixelMassifs = bEpicRange;
 		const float PeakDist = bMagicMtn
-			? FMath::Clamp(HoleDist + 780.f, 960.f, 1320.f)
+			? FMath::Clamp(HoleDist + 680.f, 860.f, 1180.f)
 			: (bSakuraRange ? FMath::Clamp(HoleDist + 235.f, 440.f, 680.f) : FMath::Clamp(HoleDist + 165.f, 340.f, 520.f));
 		const float PeakShift = (Hole.Number % 2 == 0) ? -28.f : 28.f;
 		const FVector2D PeakCenter = Tee2D + FwdMtn * PeakDist + RightMtn * PeakShift;
@@ -5334,15 +5419,15 @@ void AHqWorld::BuildCourseProps()
 				const float DepthOff = bBackRow ? MassifDice.FRandRange(120.f, 300.f) : MassifDice.FRandRange(-40.f, 100.f);
 				const FVector2D W = PeakCenter + RightMtn * U + FwdMtn * DepthOff;
 				const float HorizonEnv = 0.78f + 0.22f * FMath::Cos((Frac - 0.5f) * PI * 1.2f);
-				const float TargetH = (bBackRow ? 340.f : 245.f) * HorizonEnv * MassifDice.FRandRange(0.90f, 1.10f);
+				const float TargetH = (bBackRow ? 380.f : 275.f) * HorizonEnv * MassifDice.FRandRange(0.90f, 1.10f);
 				const float TargetW = TargetH * MassifDice.FRandRange(2.8f, 3.5f);
 				const FBox& B = MassifBoxes[0];
 				const double Bz = FMath::Max(10.0, B.Max.Z - B.Min.Z);
 				const double Bxy = FMath::Max(10.0, FMath::Max(B.Max.X - B.Min.X, B.Max.Y - B.Min.Y));
 				const double Sz = (TargetH * 100.0) / Bz;
 				const double Sxy = (TargetW * 100.0) / Bxy;
-				// Deeply grounded (30% sunk below PeakBaseY) so NO sky gap can ever show underneath!
-				const float SinkY = PeakBaseY - TargetH * 0.30f;
+				// Deeply grounded (34% sunk below PeakBaseY) so NO sky gap can ever show underneath!
+				const float SinkY = PeakBaseY - TargetH * 0.34f;
 				FVector At = Hq::ToUnreal(W.X, SinkY, W.Y);
 				At.Z += -B.Min.Z * Sz;
 				const FRotator Rot(0.f, MtnYawBase + MassifDice.FRandRange(-180.f, 180.f), 0.f);
