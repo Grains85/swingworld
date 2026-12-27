@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck and build
+        run: npm run build
+
+      - name: Unit tests
+        run: |
+          set -euo pipefail
+          for s in test:replay test:protee-link test:physics test:flow test:players test:blocks test:garden test:bubbles test:minigolf test:hq test:holescore test:horsewalk; do
+            echo "::group::npm run $s"
+            npm run "$s"
+            echo "::endgroup::"
+          done
+
+  asset-guard:
+    name: Open-Source Asset Guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Block proprietary or oversized assets
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -uo pipefail
+          fail=0
+          MAX=$((10 * 1024 * 1024))
+
+          # 1) Forbidden proprietary / Unreal binary assets anywhere in the tracked tree.
+          while IFS= read -r -d '' f; do
+            lf=$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')
+            bad=0
+            case "$lf" in
+              *.uasset|*.umap|*.fabresume) bad=1 ;;
+              unreal/content/megaplant_library/*|unreal/content/megascans/*|unreal/content/mspresets/*|unreal/content/fab/*) bad=1 ;;
+              unreal/megaplants_*/*) bad=1 ;;
+            esac
+            if [ "$bad" = 1 ]; then
+              echo "::error file=$f::Forbidden proprietary/Unreal asset is tracked: $f (Fab/Quixel/Megascans/Megaplants and .uasset/.umap must never be committed)"
+              fail=1
+            fi
+          done < <(git ls-files -z)
+
+          # 2) Newly added or modified files larger than 10 MB.
+          if [ "${EVENT_NAME:-}" = "pull_request" ]; then
+            base="${PR_BASE_SHA:-}"
+          else
+            base="${PUSH_BEFORE_SHA:-}"
+          fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            if git rev-parse -q --verify 'HEAD^' >/dev/null; then base=$(git rev-parse 'HEAD^'); else base=$(git hash-object -t tree /dev/null); fi
+          fi
+          echo "Comparing $base..HEAD for files larger than 10 MB"
+          while IFS= read -r -d '' f; do
+            size=$(git cat-file -s "HEAD:$f" 2>/dev/null || echo 0)
+            if [ "$size" -gt "$MAX" ]; then
+              echo "::error file=$f::File is $((size / 1024 / 1024)) MB, larger than the 10 MB limit for new/modified files: $f"
+              fail=1
+            fi
+          done < <(git diff --name-only -z --diff-filter=ACMR "$base" HEAD)
+
+          if [ "$fail" = 0 ]; then
+            echo "Asset guard passed: no proprietary Fab/Quixel/Megascans/Megaplants assets tracked, no new/modified file over 10 MB."
+          fi
+          exit $fail
