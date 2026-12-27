@@ -454,7 +454,15 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
 
   const mix = plan.profile.mix.filter((k) => scanned(k.kind));
   const outerScale = Math.max(0.24, Math.min(1.05, 1.18 - arch.openness * 1.02));
-  const outerCount = theme === "autumn-ridge" ? Math.round(3800 * outerScale) : (theme === "old-heath" || theme === "dino-safari" || theme === "magic-golf") ? Math.round(3400 * outerScale) : theme === "pirate-island" ? Math.round(2200 * outerScale) : OUTER_PLANTS;
+  const outerCount =
+    theme === "space-hop" ? 0
+    : theme === "robot-golf" ? Math.round(260 * outerScale)
+    : theme === "giant-garden" ? Math.round(420 * outerScale)
+    : (theme === "block-kingdom" || theme === "block-valley") ? Math.round(850 * outerScale)
+    : theme === "autumn-ridge" ? Math.round(3800 * outerScale)
+    : (theme === "old-heath" || theme === "dino-safari" || theme === "magic-golf") ? Math.round(3400 * outerScale)
+    : (theme === "pirate-island" || theme === "horse-golf" || theme === "candy-land" || theme === "zombie-garden") ? Math.round(2100 * outerScale)
+    : OUTER_PLANTS;
   for (let i = 0; i < outerCount; i++) {
     const ring = Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));
     const at = Math.floor(rnd() * land.around);

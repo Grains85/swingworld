@@ -173,7 +173,11 @@ const COURSE_META: Record<string, CourseExtraMeta> = {
 };
 
 /** Flagship courses with full custom-3D-asset Unreal HQ overhauls (no TODO badge). */
-const FINISHED_HQ_COURSES = new Set<string>(["autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "magic-golf"]);
+const FINISHED_HQ_COURSES = new Set<string>([
+  "autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "magic-golf",
+  "block-kingdom", "block-valley", "candy-land", "giant-garden",
+  "horse-golf", "robot-golf", "space-hop", "zombie-garden",
+]);
 
 const STYLE_FILTERS: { key: CourseStyleKey; sv: string; en: string }[] = [
   { key: "all", sv: "ALLA", en: "ALL" },

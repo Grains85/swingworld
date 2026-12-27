@@ -56,18 +56,29 @@ function rngOf(seed: number): () => number {
 /** How much relief a course's land has (1 = full). */
 function dramaOf(theme: CourseThemeId): number {
   switch (theme) {
-    case "old-heath":
-      return 0.82; // rolling Nordic/Scottish heathland ridges, burns & climbs
-    case "pirate-island":
-      return 0.82; // dramatic skull cliffs, lagoon drops & ridge climbs
+    case "space-hop":
+      return 1.48; // colossal lunar crater drops & deep chasm carries
+    case "candy-land":
+      return 1.38; // towering whipped-cream peaks & plunging frosted valleys
+    case "robot-golf":
+      return 1.35; // elevated industrial sky-decks & dramatic tiered factory bowls
+    case "giant-garden":
+      return 1.32; // ant-scale towering backyard ridges & sunken garden beds
+    case "zombie-garden":
+      return 1.30; // dramatic terraced hillside lawn & ravine carries
     case "horse-golf":
-      return 0.92;
+      return 1.28; // sweeping Swedish highland pastures & dramatic ridge drops
+    case "dino-safari":
+    case "magic-golf":
     case "cliff-coast":
-      return 1.0;
+      return 1.22; // exaggerated Top-200 cliffs, drops & amphitheater drama
     case "autumn-ridge":
-      return 1.0;
+      return 1.18;
+    case "old-heath":
+    case "pirate-island":
+      return 1.12;
     default:
-      return 1;
+      return 1.25;
   }
 }
 
@@ -332,11 +343,11 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
   green.t = greenFrom;
 
   // a fairway is walked and played: beyond the tee shot's carry it is never steeper than a hillside one can stand on
-  const steepest = hole.par === 3 ? 0.3 : 0.085;
-  const carry = hole.par === 3 ? 0 : 0.2;
+  const steepest = hole.par === 3 ? 0.38 : 0.135;
+  const carry = hole.par === 3 ? 0 : 0.24;
   // (where two points are too far apart in height the higher one comes down: water and banks are
   // low points and stay, and nothing is ever pushed up past what its banks can carry)
-  const most = (a: Knot, b: Knot) => (a.t < carry ? 0.3 : steepest) * (b.t - a.t) * length;
+  const most = (a: Knot, b: Knot) => (a.t < carry ? 0.42 : steepest) * (b.t - a.t) * length;
   for (let pass = 0; pass < 8; pass++) {
     for (let i = 0; i < knots.length - 1; i++) {
       const a = knots[i];

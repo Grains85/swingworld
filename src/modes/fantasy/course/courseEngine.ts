@@ -3816,7 +3816,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   /** The hole and its look, for Swingworld HQ (core/hq.ts); null where HQ does not draw: the drawn looks and the other courses. */
   hqKey(): string | null {
-    if (!hqDraws(this.cfg.id) || this.visualStyle !== "realistic") return null;
+    if (!hqDraws(this.cfg.id)) return null;
+    if (this.visualStyle !== "realistic" && !onlyLookOf(this.cfg.id)) return null;
     const teeIds = this.playerLies.map((_, i) => this.teeOf(i).id).join(",");
     return `${this.cfg.id}/${this.field.hole.holeNumber}/${getSeason(this.defaultSeason())}/${getRoundSetup().timeOfDay}/${teeIds}`;
   }

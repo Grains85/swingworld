@@ -19,8 +19,23 @@ const { planTrees } = await import("../src/modes/fantasy/course/treePlan.ts");
 
 // ---- the hole ----
 const sun = { x: 0.5, y: 0.6, z: 0.4 };
-for (const [file, name, id] of [["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES", "autumn-ridge"], ["CliffCoastMode", "CLIFF_COAST_HOLES", "cliff-coast"], ["OldHeathMode", "OLD_HEATH_HOLES", "old-heath"], ["DinoSafariMode", "DINO_SAFARI_HOLES", "dino-safari"], ["PirateIslandMode", "PIRATE_ISLAND_HOLES", "pirate-island"], ["MagicGolfMode", "MAGIC_GOLF_HOLES", "magic-golf"]]) {
-  const holes = (await import(`../src/modes/fantasy/${file}.ts`))[name];
+for (const [file, name, id] of [
+  ["realCourses/autumnRidge", "AUTUMN_RIDGE_HOLES", "autumn-ridge"],
+  ["realCourses/cliffCoast", "CLIFF_COAST_HOLES", "cliff-coast"],
+  ["realCourses/oldHeath", "OLD_HEATH_HOLES", "old-heath"],
+  ["realCourses/dinoSafari", "DINO_SAFARI_HOLES", "dino-safari"],
+  ["realCourses/pirateIsland", "PIRATE_ISLAND_HOLES", "pirate-island"],
+  ["realCourses/magicGolf", "MAGIC_GOLF_HOLES", "magic-golf"],
+  ["realCourses/blockKingdom", "BLOCK_KINGDOM_HOLES", "block-kingdom"],
+  ["realCourses/blockValley", "BLOCK_VALLEY_HOLES", "block-valley"],
+  ["realCourses/candyLand", "CANDY_LAND_HOLES", "candy-land"],
+  ["realCourses/giantGarden", "GIANT_GARDEN_HOLES", "giant-garden"],
+  ["realCourses/horseGolf", "HORSE_GOLF_HOLES", "horse-golf"],
+  ["realCourses/robotGolf", "ROBOT_GOLF_HOLES", "robot-golf"],
+  ["realCourses/spaceHop", "SPACE_HOP_HOLES", "space-hop"],
+  ["realCourses/zombieGarden", "ZOMBIE_GARDEN_HOLES", "zombie-garden"],
+]) {
+  const holes = (await import(`../src/modes/fantasy/course/${file}.ts`))[name];
   for (const hole of holes) {
     const field = new CourseField(hole, id);
     const at = `${id} ${hole.holeNumber}`;
@@ -70,7 +85,7 @@ for (const [file, name, id] of [["AutumnRidgeMode", "AUTUMN_RIDGE_HOLES", "autum
     for (const t of planTrees(field).obstacles) assert.ok(sent.has(`${Math.fround(t.x).toFixed(2)},${Math.fround(t.z).toFixed(2)},${Math.fround(t.height).toFixed(1)}`), `${at}: a tree at ${t.x}, ${t.z} is not drawn`);
   }
 }
-console.log("Hål för HQ OK: 108 hål");
+console.log("Hål för HQ OK: 252 hål (alla 14 banor)");
 
 // ---- what is there to start ----
 const root = mkdtempSync(path.join(tmpdir(), "hq-"));

@@ -13,7 +13,11 @@ export type GraphicsChoice = "default" | "hq";
 const ORIGIN = "http://127.0.0.1:8787";
 const STORAGE_KEY = "swingworld.graphics";
 /** The courses HQ draws. */
-const HQ_COURSES: readonly string[] = ["autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "magic-golf"];
+const HQ_COURSES: readonly string[] = [
+  "autumn-ridge", "cliff-coast", "old-heath", "dino-safari", "pirate-island", "magic-golf",
+  "block-kingdom", "block-valley", "candy-land", "giant-garden",
+  "horse-golf", "robot-golf", "space-hop", "zombie-garden",
+];
 /** HQ has this long to come up (s): the first start compiles its shaders. */
 const START_LIMIT_S = 240;
 /** The curtain never stays longer than this (s), whatever HQ does (the first start compiles shaders). */
