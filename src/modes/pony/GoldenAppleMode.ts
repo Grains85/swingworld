@@ -3,7 +3,7 @@ import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { getRusticWoodTextures } from "../shared/proceduralTextures";
-import { buildOrganicDeciduousTree, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
+import { buildFlowerPlanterBox, buildOrchardCrateCluster, buildOrganicDeciduousTree, buildPennantGarland, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
 import { buildSwedishCountryside } from "./swedishCountryside";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -199,6 +199,24 @@ export class GoldenAppleMode implements GameMode {
       [0, -24],
     ];
     for (const [x, z] of ringSpots) this.addGoldenRing(x, z);
+
+    // Orchard charm: apple crates, cider barrels, flower planters & festive garlands
+    for (const [cx, cz, rot] of [[-12.5, -2.5, 0.45], [12.5, -3.5, -0.5], [-16.5, -16, 0.8], [16.5, -18, -0.7]] as const) {
+      const cluster = buildOrchardCrateCluster(Math.abs(Math.round(cx + cz)));
+      cluster.position.set(cx, 0, cz);
+      cluster.rotation.y = rot;
+      this.scene.add(cluster);
+    }
+    for (let z = 2; z >= -34; z -= 12) {
+      for (const side of [-1, 1]) {
+        const box = buildFlowerPlanterBox(Math.abs(z) + (side > 0 ? 9 : 3));
+        box.position.set(side * 19.8, 0, z);
+        box.rotation.y = Math.PI / 2;
+        this.scene.add(box);
+      }
+    }
+    this.scene.add(buildPennantGarland(-21, -6, -21, -24, 2.7, 0.45));
+    this.scene.add(buildPennantGarland(21, -6, 21, -24, 2.7, 0.45));
 
     this.teeMat.position.set(TEE_POS.x, 0.015, TEE_POS.z);
     this.readyRing.position.set(TEE_POS.x, 0.03, TEE_POS.z);

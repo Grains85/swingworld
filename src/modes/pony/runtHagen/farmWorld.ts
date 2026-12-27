@@ -3,7 +3,7 @@ import { getRusticWoodTextures } from "../../shared/proceduralTextures";
 import { createArenaSandMaterial, createPastureGroundMaterial } from "../ponyScenery";
 import { buildSwedishCountryside } from "../swedishCountryside";
 import { createAtmosphere } from "../../../core/atmosphere";
-import { buildFlowerBox, buildOrganicDeciduousTree } from "../ponyScenery";
+import { buildFlowerBox, buildFlowerPlanterBox, buildOrganicDeciduousTree, buildPennantGarland } from "../ponyScenery";
 import {
   BRIDGE_CENTER,
   CHECKPOINTS,
@@ -274,6 +274,18 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
   yardPad.position.set(6, 0.02, 16);
   yardPad.receiveShadow = true;
   scene.add(yardPad);
+  for (const [fx, fz, rot] of [
+    [-7.2, 8.5, 0.25], [7.2, 8.5, -0.25],
+    [-9.5, 2.0, 1.4], [9.5, 2.0, -1.4],
+    [-5.8, -5.2, 0.1], [5.8, -5.2, -0.1],
+  ] as const) {
+    const box = buildFlowerPlanterBox(Math.abs(Math.round(fx * 5 + fz)));
+    box.position.set(fx, 0, fz);
+    box.rotation.y = rot;
+    scene.add(box);
+  }
+  scene.add(buildPennantGarland(-11, 10, -11, -6, 3.0, 0.45));
+  scene.add(buildPennantGarland(11, 10, 11, -6, 3.0, 0.45));
 
   const faluRed = new THREE.MeshStandardMaterial({
     color: 0xa62620,

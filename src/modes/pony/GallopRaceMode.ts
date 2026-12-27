@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
-import { buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
+import { buildFlowerPlanterBox, buildSpectatorStand, buildWildflowerMeadow, createPastureGroundMaterial } from "./ponyScenery";
 import { buildSwedishCountryside } from "./swedishCountryside";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -133,9 +133,9 @@ export class GallopRaceMode implements GameMode {
     meadow.receiveShadow = true;
     this.scene.add(meadow);
 
-    // Four alternating sunlit mowed racing turf lanes
-    const laneMatLight = createPastureGroundMaterial(0.8, 36, 0xebf8d8);
-    const laneMatDark = createPastureGroundMaterial(0.8, 36, 0xd0e6bc);
+    // Four vivid alternating sunlit Swedish Derby racing turf lanes
+    const laneMatLight = createPastureGroundMaterial(0.8, 36, 0xbef87a);
+    const laneMatDark = createPastureGroundMaterial(0.8, 36, 0x86db54);
     for (let i = 0; i < 4; i++) {
       const lane = new THREE.Mesh(
         new THREE.PlaneGeometry(2.6, 150),
@@ -187,6 +187,24 @@ export class GallopRaceMode implements GameMode {
         seed: 55,
       }),
     );
+    // Derby spectator grandstands + flower planter boxes lining both rails
+    for (let i = 0; i < 3; i++) {
+      const gz = -14 - i * 38;
+      const rightStand = buildSpectatorStand({ length: 13, seed: 41 + i * 5, facing: -1 });
+      rightStand.position.set(10.8, 0, gz);
+      const leftStand = buildSpectatorStand({ length: 13, seed: 61 + i * 5, facing: 1 });
+      leftStand.position.set(-10.8, 0, gz - 14);
+      this.scene.add(rightStand, leftStand);
+    }
+    for (let z = 0; z >= -110; z -= 14) {
+      for (const side of [-1, 1]) {
+        const box = buildFlowerPlanterBox(Math.abs(z) + (side > 0 ? 4 : 1));
+        box.position.set(side * 7.2, 0, z);
+        box.rotation.y = Math.PI / 2;
+        this.scene.add(box);
+      }
+    }
+
     // Checkered Finish Arch at FINISH_Z
     const archGroup = new THREE.Group();
     archGroup.position.set(0, 0, FINISH_Z);

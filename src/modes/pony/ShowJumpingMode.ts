@@ -3,7 +3,7 @@ import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { getFaluRedPlankTextures, getRusticWoodTextures } from "../shared/proceduralTextures";
-import { buildFlowerBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
+import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildSpectatorStand, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
 import { buildSwedishCountryside } from "./swedishCountryside";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -208,39 +208,23 @@ export class ShowJumpingMode implements GameMode {
     });
     const standWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f3ea, roughness: 0.65 });
     const standRoofMat = new THREE.MeshStandardMaterial({ color: 0x3b3531, roughness: 0.82 });
+    void standBackMat; void standWhiteMat; void standRoofMat;
     for (let i = 0; i < 3; i++) {
       const gz = -8 - i * 32;
-      const pav = new THREE.Group();
+      const pav = buildSpectatorStand({ length: 12.0, seed: 30 + i * 7, facing: -1 });
       pav.position.set(14.8, 0, gz);
-      // Back Falu-red wall
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.2, 11.6), standBackMat);
-      back.position.set(1.8, 1.6, 0);
-      back.castShadow = true;
-      pav.add(back);
-      // Tiered wooden seating benches
-      for (let tier = 0; tier < 3; tier++) {
-        const bench = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.42 + tier * 0.4, 11.2), curbMat);
-        bench.position.set(-0.9 + tier * 0.95, 0.21 + tier * 0.2, 0);
-        bench.castShadow = true;
-        bench.receiveShadow = true;
-        pav.add(bench);
-      }
-      // White timber pillars
-      for (const pz of [-5.5, -1.8, 1.8, 5.5]) {
-        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.6, 0.18), standWhiteMat);
-        pillar.position.set(-1.7, 1.8, pz);
-        pillar.castShadow = true;
-        pav.add(pillar);
-      }
-      // Pitched slate pavilion roof + white fascia
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.2, 12.6), standRoofMat);
-      roof.position.set(0.1, 3.65, 0);
-      roof.rotation.z = 0.16;
-      roof.castShadow = true;
-      const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 12.65), standWhiteMat);
-      fascia.position.set(-2.22, 3.26, 0);
-      pav.add(roof, fascia);
       this.scene.add(pav);
+    }
+    const leftPav = buildSpectatorStand({ length: 12.0, seed: 91, facing: 1 });
+    leftPav.position.set(-14.8, 0, -24);
+    this.scene.add(leftPav);
+    for (let z = 0; z >= -64; z -= 10) {
+      for (const side of [-1, 1]) {
+        const planter = buildFlowerPlanterBox(Math.abs(z) + (side > 0 ? 5 : 2));
+        planter.position.set(side * 9.0, 0, z);
+        planter.rotation.y = Math.PI / 2;
+        this.scene.add(planter);
+      }
     }
 
     // Organic Nordic birches, oaks & spruces framing the ring

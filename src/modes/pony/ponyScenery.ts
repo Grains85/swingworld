@@ -48,7 +48,7 @@ export function createEquestrianHorizon(
 export function createPastureGroundMaterial(
   repeatX: number,
   repeatY: number,
-  tint = 0xf8fbe8,
+  tint = 0xbff47a,
 ): THREE.MeshStandardMaterial {
   const map = loadArenaTexture("/assets/arenas/pasture-grass-pro.webp", { repeatX, repeatY });
   const proc = getMeadowGrassTextures();
@@ -72,7 +72,7 @@ export function createPastureGroundMaterial(
 export function createArenaSandMaterial(
   repeatX: number,
   repeatY: number,
-  tint = 0xfff8ea,
+  tint = 0xffedd2,
 ): THREE.MeshStandardMaterial {
   const map = loadArenaTexture("/assets/arenas/arena-sand-pro.webp", { repeatX, repeatY });
   const proc = getArenaSandTextures();
@@ -1068,5 +1068,249 @@ export function buildWildflowerMeadow(opts: {
   bloomMesh.instanceMatrix.needsUpdate = true;
   if (bloomMesh.instanceColor) bloomMesh.instanceColor.needsUpdate = true;
   g.add(bloomMesh);
+  return g;
+}
+
+
+/** Charming white wooden equestrian flower planter box overflowing with summer blooms. */
+export function buildFlowerPlanterBox(seed = 1): THREE.Group {
+  const rand = seeded(seed * 97 + 13);
+  const g = new THREE.Group();
+  const boxMat = new THREE.MeshStandardMaterial({ color: 0xfbf8f0, roughness: 0.62 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xd9cbb4, roughness: 0.72 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x4b331e, roughness: 0.95 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x2d8a32, roughness: 0.75 });
+
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.44, 0.56), boxMat);
+  box.position.y = 0.22;
+  box.castShadow = true;
+  box.receiveShadow = true;
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.64), trimMat);
+  rim.position.y = 0.45;
+  const soil = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.06, 0.46), soilMat);
+  soil.position.y = 0.43;
+  g.add(box, rim, soil);
+
+  const bloomColors = [0xff5d8f, 0xffd23f, 0xff7b47, 0xb87dff, 0xfff5f8, 0x4cc9f0];
+  for (let i = 0; i < 6; i++) {
+    const lx = -0.55 + i * 0.22 + (rand() - 0.5) * 0.06;
+    const lz = (rand() - 0.5) * 0.2;
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + rand() * 0.06, 0), leafMat);
+    bush.position.set(lx, 0.56 + rand() * 0.06, lz);
+    bush.scale.set(1.05, 0.85, 1.0);
+    g.add(bush);
+  }
+  for (let i = 0; i < 11; i++) {
+    const col = bloomColors[Math.floor(rand() * bloomColors.length)];
+    const fl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.075 + rand() * 0.03, 7, 6),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.42, emissive: col, emissiveIntensity: 0.08 }),
+    );
+    fl.position.set(-0.6 + rand() * 1.2, 0.66 + rand() * 0.14, (rand() - 0.5) * 0.34);
+    g.add(fl);
+  }
+  return g;
+}
+
+/** Swedish Falu-red & white wooden equestrian grandstand with cheering spectators and fluttering flags. */
+export function buildSpectatorStand(opts: { length?: number; seed?: number; facing?: 1 | -1 } = {}): THREE.Group {
+  const len = opts.length ?? 11.5;
+  const facing = opts.facing ?? -1; // -1 = faces -X (for stands on right side), +1 = faces +X (left side)
+  const rand = seeded((opts.seed ?? 7) * 53);
+  const g = new THREE.Group();
+
+  const faluTex = getFaluRedPlankTextures();
+  const faluMat = new THREE.MeshStandardMaterial({
+    color: faluTex ? 0xffffff : 0xb22820,
+    ...(faluTex ? { map: faluTex.map, ...(faluTex.bumpMap ? { bumpMap: faluTex.bumpMap, bumpScale: 0.05 } : {}) } : {}),
+    roughness: 0.78,
+  });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfaf7ef, roughness: 0.58 });
+  const benchMat = new THREE.MeshStandardMaterial({ color: 0xc9965b, roughness: 0.8 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x353b42, roughness: 0.8 });
+
+  // Back wall
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.3, len), faluMat);
+  back.position.set(-facing * 1.85, 1.65, 0);
+  back.castShadow = true;
+  g.add(back);
+
+  // Side walls
+  for (const sz of [-len / 2 + 0.14, len / 2 - 0.14]) {
+    const side = new THREE.Mesh(new THREE.BoxGeometry(3.5, 2.2, 0.22), faluMat);
+    side.position.set(-facing * 0.15, 1.1, sz);
+    g.add(side);
+  }
+
+  // 3 tiered wooden benches + colorful spectators
+  const shirtColors = [0xe63946, 0x2a9d8f, 0xf4a261, 0x3b82f6, 0xfbbf24, 0xec4899, 0x22c55e, 0x8b5cf6];
+  const skinColors = [0xf6cfa6, 0xebb98a, 0xd89f72, 0xf9dcc0];
+  const hairColors = [0x3b2614, 0xd4a34a, 0x6b3a1e, 0x1f1b18, 0xb85228];
+
+  for (let tier = 0; tier < 3; tier++) {
+    const bx = facing * (0.95 - tier * 0.95);
+    const bh = 0.44 + tier * 0.46;
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(0.84, bh, len - 0.4), benchMat);
+    bench.position.set(bx, bh / 2, 0);
+    bench.castShadow = true;
+    bench.receiveShadow = true;
+    g.add(bench);
+
+    // Spectators along this tier
+    const seats = Math.floor((len - 1.2) / 1.05);
+    for (let s = 0; s < seats; s++) {
+      if (rand() < 0.22) continue;
+      const sz = -(len - 1.6) / 2 + s * 1.05 + (rand() - 0.5) * 0.22;
+      const person = new THREE.Group();
+      person.position.set(bx + facing * 0.08, bh, sz);
+      const shirt = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.22, 0.52, 8),
+        new THREE.MeshStandardMaterial({ color: shirtColors[Math.floor(rand() * shirtColors.length)], roughness: 0.72 }),
+      );
+      shirt.position.y = 0.28;
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 8, 8),
+        new THREE.MeshStandardMaterial({ color: skinColors[Math.floor(rand() * skinColors.length)], roughness: 0.65 }),
+      );
+      head.position.y = 0.68;
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.148, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshStandardMaterial({ color: hairColors[Math.floor(rand() * hairColors.length)], roughness: 0.75 }),
+      );
+      cap.position.y = 0.70;
+      person.add(shirt, head, cap);
+      g.add(person);
+    }
+  }
+
+  // White front pillars
+  for (const pz of [-len / 2 + 0.3, -len / 6, len / 6, len / 2 - 0.3]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.6, 0.18), whiteMat);
+    pillar.position.set(facing * 1.7, 1.8, pz);
+    pillar.castShadow = true;
+    g.add(pillar);
+  }
+
+  // Pitched roof + white fascia + Swedish & club roof flags
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.2, len + 0.9), roofMat);
+  roof.position.set(-facing * 0.1, 3.68, 0);
+  roof.rotation.z = -facing * 0.16;
+  roof.castShadow = true;
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, len + 0.95), whiteMat);
+  fascia.position.set(facing * 2.22, 3.3, 0);
+  g.add(roof, fascia);
+
+  const flagColors = [0x006aa7, 0xfecc00, 0xe63946, 0x006aa7];
+  for (let i = 0; i < 4; i++) {
+    const fz = -len * 0.4 + (i / 3) * len * 0.8;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.15, 6), whiteMat);
+    pole.position.set(facing * 2.15, 4.0, fz);
+    const flag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.36, 0.62),
+      new THREE.MeshStandardMaterial({ color: flagColors[i % flagColors.length], roughness: 0.45 }),
+    );
+    flag.position.set(facing * 2.15, 4.35, fz + 0.3);
+    g.add(pole, flag);
+  }
+  return g;
+}
+
+/** Flowering timber garden pergola arch with climbing rose/lavender blossoms and warm glowing fairy lights. */
+export function buildSpaPergolaArch(span = 11.4, height = 4.3): THREE.Group {
+  const g = new THREE.Group();
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfaf6ee, roughness: 0.58 });
+  const vineMat = new THREE.MeshStandardMaterial({ color: 0x2f8f38, roughness: 0.78 });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3b0,
+    emissive: 0xffc857,
+    emissiveIntensity: 1.8,
+    roughness: 0.2,
+  });
+
+  for (const sx of [-span / 2, span / 2]) {
+    for (const sz of [-0.9, 0.9]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, height, 0.24), whiteMat);
+      post.position.set(sx, height / 2, sz);
+      post.castShadow = true;
+      g.add(post);
+    }
+    const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 2.3), whiteMat);
+    sideBeam.position.set(sx, height, 0);
+    g.add(sideBeam);
+  }
+  for (const sz of [-0.9, 0.9]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(span + 1.1, 0.24, 0.2), whiteMat);
+    beam.position.set(0, height + 0.14, sz);
+    beam.castShadow = true;
+    g.add(beam);
+  }
+  // Cross slats
+  for (let i = -5; i <= 5; i++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 2.5), whiteMat);
+    slat.position.set((i / 5) * (span * 0.48), height + 0.3, 0);
+    g.add(slat);
+  }
+  // Climbing rose & lavender garlands + fairy lights
+  const petalCols = [0xff6b9d, 0xffa6c9, 0xc77dff, 0xffe66d];
+  for (let i = 0; i < 26; i++) {
+    const t = i / 25;
+    const x = -span / 2 + t * span;
+    const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), vineMat);
+    leaf.position.set(x, height + 0.22 + Math.sin(t * Math.PI) * 0.15, (i % 2 ? 0.88 : -0.88));
+    g.add(leaf);
+    const col = petalCols[i % petalCols.length];
+    const bloom = new THREE.Mesh(
+      new THREE.SphereGeometry(0.13, 7, 6),
+      new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.12, roughness: 0.4 }),
+    );
+    bloom.position.set(x + 0.1, height + 0.16, (i % 2 ? 1.02 : -1.02));
+    g.add(bloom);
+  }
+  for (let i = 0; i < 11; i++) {
+    const t = i / 10;
+    const x = -span * 0.45 + t * span * 0.9;
+    const sag = Math.sin(t * Math.PI) * 0.36;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), glowMat);
+    bulb.position.set(x, height - 0.12 - sag, 0.92);
+    g.add(bulb);
+  }
+  return g;
+}
+
+/** Rustic orchard apple crates overflowing with red & gold apples plus an oak cider barrel. */
+export function buildOrchardCrateCluster(seed = 1): THREE.Group {
+  const rand = seeded(seed * 73 + 5);
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xb67d43, roughness: 0.84 });
+  const hoopMat = new THREE.MeshStandardMaterial({ color: 0x3b3c42, roughness: 0.55, metalness: 0.5 });
+  const redApple = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.32 });
+  const goldApple = new THREE.MeshStandardMaterial({ color: 0xffd12a, emissive: 0xffa600, emissiveIntensity: 0.25, roughness: 0.24, metalness: 0.2 });
+
+  // Oak cider barrel
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.98, 12), woodMat);
+  barrel.position.set(-0.55, 0.49, 0);
+  barrel.castShadow = true;
+  g.add(barrel);
+  for (const hy of [0.22, 0.76]) {
+    const hoop = new THREE.Mesh(new THREE.CylinderGeometry(0.435, 0.435, 0.06, 12), hoopMat);
+    hoop.position.set(-0.55, hy, 0);
+    g.add(hoop);
+  }
+
+  // Two stacked wooden apple crates
+  for (let c = 0; c < 2; c++) {
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.46, 0.62), woodMat);
+    crate.position.set(0.32 + c * 0.12, 0.23 + c * 0.46, c * 0.1);
+    crate.rotation.y = (c ? 0.28 : -0.14);
+    crate.castShadow = true;
+    g.add(crate);
+    if (c === 1) {
+      for (let a = 0; a < 9; a++) {
+        const apple = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), a % 3 === 0 ? goldApple : redApple);
+        apple.position.set(0.15 + rand() * 0.55, 0.95 + rand() * 0.08, -0.12 + rand() * 0.42);
+        g.add(apple);
+      }
+    }
+  }
   return g;
 }

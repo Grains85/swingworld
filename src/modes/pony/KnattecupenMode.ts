@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
-import { buildFlowerBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
+import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildSpectatorStand, buildWildflowerMeadow, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
 import { buildSwedishCountryside } from "./swedishCountryside";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -165,11 +165,24 @@ export class KnattecupenMode implements GameMode {
       }),
     );
 
-    // Festive equestrian bunting garlands framing the Knattecupen sand arena
+    // Festive equestrian bunting garlands + colorful flower boxes + cheering spectator stands
     for (let z = 4; z >= -50; z -= 14) {
       this.scene.add(buildPennantGarland(-9.8, z, -9.8, z - 14, 2.45, 0.4));
       this.scene.add(buildPennantGarland(9.8, z, 9.8, z - 14, 2.45, 0.4));
     }
+    for (let z = 2; z >= -54; z -= 9) {
+      for (const side of [-1, 1]) {
+        const box = buildFlowerPlanterBox(Math.abs(z) + (side > 0 ? 3 : 1));
+        box.position.set(side * 8.6, 0, z);
+        box.rotation.y = Math.PI / 2;
+        this.scene.add(box);
+      }
+    }
+    const leftStand = buildSpectatorStand({ length: 12, seed: 11, facing: 1 });
+    leftStand.position.set(-14.6, 0, -14);
+    const rightStand = buildSpectatorStand({ length: 12, seed: 23, facing: -1 });
+    rightStand.position.set(14.6, 0, -14);
+    this.scene.add(leftStand, rightStand);
     this.scene.add(this.readyRing, this.tee, this.ball, this.trail.line);
   }
 

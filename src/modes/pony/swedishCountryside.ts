@@ -194,9 +194,9 @@ function terrainHeight(L: Layout, x: number, z: number): number {
 function terrainColor(L: Layout, x: number, z: number, h: number, slope: number, out: THREE.Color): void {
   const dist = Math.hypot(x - L.centerX, z - L.centerZ);
   const patch = fbm(x * 0.03, z * 0.03, L.seed + 21, 3);
-  const meadow = new THREE.Color(0x66a83a);
-  const sunlit = new THREE.Color(0x8cc24c);
-  const deep = new THREE.Color(0x4f8a36);
+  const meadow = new THREE.Color(0x52b638);
+  const sunlit = new THREE.Color(0x86dc44);
+  const deep = new THREE.Color(0x3a822c);
   out.copy(meadow).lerp(sunlit, smoothstep(0.42, 0.7, patch)).lerp(deep, smoothstep(0.4, 0.2, patch) * 0.7);
   // Forest patches on the hills: darker blue-green
   const forest = fbm(x * 0.018 + 5.5, z * 0.018 + 1.7, L.seed + 31, 3);

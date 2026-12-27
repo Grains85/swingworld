@@ -3,7 +3,7 @@ import { L, t } from "../../i18n/index";
 import { AaaFxSystem, buildCountrysideBackdrop, createAaaSceneHandle, type CountrysideHandle } from "../shared/aaaVisuals";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { getRusticWoodTextures, getSoftGlowTexture, getStoneCourtyardTextures } from "../shared/proceduralTextures";
-import { buildFaluBarn, buildFlowerBox, buildWildflowerMeadow, buildWoodFenceRun , createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
+import { buildFaluBarn, buildFlowerBox, buildFlowerPlanterBox, buildSpaPergolaArch, buildWildflowerMeadow, buildWoodFenceRun, createArenaSandMaterial, createPastureGroundMaterial } from "./ponyScenery";
 import { buildSwedishCountryside } from "./swedishCountryside";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -234,6 +234,37 @@ export class PonySpaMode implements GameMode {
         seed: 64,
       }),
     );
+
+    // Flowering timber garden pergola framing the spa courtyard + flower planter boxes + ambient bubbles
+    const pergola = buildSpaPergolaArch(13.2, 4.4);
+    pergola.position.set(0, 0, -11.4);
+    this.scene.add(pergola);
+    for (const [fx, fz, rot] of [
+      [-9.8, -1.5, 0.4], [9.8, -1.5, -0.4],
+      [-11.8, -8.5, 1.3], [11.8, -8.5, -1.3],
+      [-5.2, 1.8, 0.15], [5.2, 1.8, -0.15],
+    ] as const) {
+      const box = buildFlowerPlanterBox(Math.abs(Math.round(fx * 3 + fz)));
+      box.position.set(fx, 0, fz);
+      box.rotation.y = rot;
+      this.scene.add(box);
+    }
+    const bubbleMat = new THREE.MeshStandardMaterial({
+      color: 0xd8f8ff,
+      emissive: 0x7ae7ff,
+      emissiveIntensity: 0.35,
+      transparent: true,
+      opacity: 0.55,
+      roughness: 0.1,
+      metalness: 0.25,
+    });
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2;
+      const r = 3.2 + (i % 4) * 1.45;
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.11 + (i % 3) * 0.05, 10, 10), bubbleMat);
+      b.position.set(Math.cos(a) * r, 1.5 + (i % 5) * 0.55, -5.8 + Math.sin(a) * (r * 0.55));
+      this.scene.add(b);
+    }
 
     // Build 4 big, unmistakable colorful grooming stations in a wide arc!
     this.addStation("brush", L("Borsta", "Brush"), 0xff6b8b, new THREE.Vector3(-7.4, 0, -5.2));
