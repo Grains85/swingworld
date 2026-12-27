@@ -41,7 +41,7 @@ const MINIMAP_CSS = [
   ".gmm-slope-bar{height:28px;display:grid;grid-template-columns:1fr 1fr;background:rgba(14,23,32,0.95);border-top:1px solid rgba(255,255,255,0.12);font-variant-numeric:tabular-nums;}",
   ".gmm-slope-cell{display:flex;align-items:center;justify-content:center;gap:4px;font-size:13px;font-weight:800;color:#ffffff;letter-spacing:0.02em;}",
   ".gmm-slope-cell:first-child{border-right:1px solid rgba(255,255,255,0.12);}",
-  ".gmm-slope-lbl{font-size:11px;font-weight:800;color:#cbd5e1;letter-spacing:0.05em;}",
+  ".gmm-slope-lbl{font-size:13px;font-weight:800;color:#cbd5e1;letter-spacing:0.05em;}",
 ].join("\n");
 
 function ensureMinimapStyle(): void {

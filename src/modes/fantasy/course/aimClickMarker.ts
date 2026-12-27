@@ -19,10 +19,10 @@ const CSS = [
   ".sw-aim-click .sw-ac-pill{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 21px));display:flex;flex-direction:column;align-items:center;padding:3px 10px 3px;border-radius:7px;background:rgba(14,20,18,0.78);border:1px solid rgba(240,232,210,0.35);-webkit-backdrop-filter:blur(10px) saturate(1.1);backdrop-filter:blur(10px) saturate(1.1);box-shadow:0 3px 10px rgba(0,0,0,0.32),inset 0 1px 0 rgba(255,255,255,0.06);font-family:'Segoe UI','Inter',system-ui,sans-serif;white-space:nowrap;}",
   ".sw-aim-click.below .sw-ac-pill{transform:translate(-50%,21px);}",
   ".sw-aim-click .sw-ac-dist{font-size:13.5px;font-weight:600;line-height:1.2;color:#FAF8F2;letter-spacing:0.01em;font-variant-numeric:tabular-nums;}",
-  ".sw-aim-click .sw-ac-elev{font-size:11px;font-weight:600;line-height:1.2;color:rgba(230,211,163,0.92);font-variant-numeric:tabular-nums;letter-spacing:0.01em;}",
+  ".sw-aim-click .sw-ac-elev{font-size:13px;font-weight:600;line-height:1.2;color:rgba(230,211,163,0.92);font-variant-numeric:tabular-nums;letter-spacing:0.01em;}",
   ".sw-aim-click .sw-ac-elev.up{color:rgba(236,220,180,0.95);}",
   ".sw-aim-click .sw-ac-elev.down{color:rgba(214,222,214,0.92);}",
-  ".sw-aim-click .sw-ac-remain{font-size:11px;font-weight:600;line-height:1.25;color:rgba(236,220,180,0.9);font-variant-numeric:tabular-nums;letter-spacing:0.015em;margin-top:1px;}",
+  ".sw-aim-click .sw-ac-remain{font-size:13px;font-weight:600;line-height:1.25;color:rgba(236,220,180,0.9);font-variant-numeric:tabular-nums;letter-spacing:0.015em;margin-top:1px;}",
   ".sw-aim-click .sw-ac-stem{position:absolute;left:-0.5px;top:-21px;width:1px;height:9px;background:linear-gradient(to top,rgba(248,246,240,0.35),rgba(248,246,240,0.9));box-shadow:0 0 0 0.4px rgba(10,14,12,0.3);}",
   ".sw-aim-click.below .sw-ac-stem{top:12px;background:linear-gradient(to bottom,rgba(248,246,240,0.35),rgba(248,246,240,0.9));}",
 ].join("\n");

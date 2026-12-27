@@ -284,7 +284,7 @@ const BASE_CSS = [
   ".fg-bl-tile{height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-bottom:1px solid rgba(255,255,255,0.13);}",
   ".fg-bl-tile:last-child{border-bottom:none;}",
   ".fg-bl-val{font-size:18px;font-weight:800;color:#ffffff;line-height:1.05;letter-spacing:0.02em;}",
-  ".fg-bl-lbl{font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:rgba(241,245,249,0.92);}",
+  ".fg-bl-lbl{font-size:13px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:rgba(241,245,249,0.92);}",
 
   // ── PUTTING READ-OUT: beside the club box while the ball is on the green ──
   ".fg-putt{position:fixed;left:114px;bottom:48px;display:none;align-items:stretch;background:rgba(22,34,46,0.84);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 6px 20px rgba(0,0,0,0.38);pointer-events:none;z-index:20;overflow:hidden;}",
@@ -293,7 +293,7 @@ const BASE_CSS = [
   ".fg-putt-tile{min-width:86px;height:54px;padding:4px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-right:1px solid rgba(255,255,255,0.13);}",
   ".fg-putt-tile:last-child{border-right:none;}",
   ".fg-putt-val{font-size:18px;font-weight:800;color:#ffffff;line-height:1.05;white-space:nowrap;}",
-  ".fg-putt-lbl{font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:rgba(241,245,249,0.92);white-space:nowrap;}",
+  ".fg-putt-lbl{font-size:13px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:rgba(241,245,249,0.92);white-space:nowrap;}",
   ".fg-putt-tile.up .fg-putt-val{color:#fca5a5;}",
   ".fg-putt-tile.down .fg-putt-val{color:#93c5fd;}",
   ".fg-putt-tile.aim .fg-putt-val{color:#67e8f9;}",
