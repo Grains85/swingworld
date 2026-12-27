@@ -92,6 +92,7 @@ function formatCallout(hit: DartHit): string {
 }
 
 export class DartMode implements GameMode {
+  private kidsMissStreak = 0;
   readonly id = "dart" as const;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
@@ -305,8 +306,17 @@ export class DartMode implements GameMode {
     const duration = clamp(impact.flightTimeSec * 1.45, VISUAL_FLIGHT_MIN_SEC, VISUAL_FLIGHT_MAX_SEC);
     const arcHeight = clamp(0.08 + 0.14 * Math.sin(launch.launchAngle) + 0.004 * GRAVITY * impact.flightTimeSec, 0.08, 0.38);
 
-    const localX = isKidsMode() ? boardPt.localX * 0.72 : boardPt.localX;
-    const localY = isKidsMode() ? boardPt.localY * 0.72 : boardPt.localY;
+    let localX = isKidsMode() ? boardPt.localX * 0.72 : boardPt.localX;
+    let localY = isKidsMode() ? boardPt.localY * 0.72 : boardPt.localY;
+    // Barn-läge miss-streak assist: after 2 misses in a row, guide dart inside the scoring ring
+    if (isKidsMode() && this.kidsMissStreak >= 2) {
+      const r = Math.hypot(localX, localY);
+      if (r > BOARD_RADIUS * 0.78) {
+        const scale = (BOARD_RADIUS * 0.65) / Math.max(0.001, r);
+        localX *= scale;
+        localY *= scale;
+      }
+    }
     this.launchVisualFlight(localX, localY, duration, arcHeight, launch.ballSpeedMs);
   }
 
@@ -426,6 +436,8 @@ export class DartMode implements GameMode {
     this.ballMesh.visible = false;
 
     const hit = scoreDartHit(localX, localY, BOARD_RADIUS);
+    if (hit.ring === "miss") this.kidsMissStreak++;
+    else this.kidsMissStreak = 0;
     const res = applyDartHit(this.match, hit);
     const slotIdx = Math.max(0, this.match.visitDarts.length - 1);
 

@@ -216,6 +216,7 @@ export class RoundSettingsScreen {
   private readonly callbacks: RoundSettingsCallbacks;
   private tab: Tab = "match";
   private open_ = false;
+  private readonly ac = new AbortController();
   private courseId = "";
   private courseName = "";
   private hasRange = false;
@@ -289,8 +290,13 @@ export class RoundSettingsScreen {
           e.stopImmediatePropagation();
         }
       },
-      true,
+      { capture: true, signal: this.ac.signal },
     );
+  }
+
+  dispose(): void {
+    this.ac.abort();
+    this.root.remove();
   }
 
   isOpen(): boolean {

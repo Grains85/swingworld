@@ -105,7 +105,7 @@ class StartupChoice {
       '<span class="sw-start-foot"><span class="sw-start-badge sw-start-badge-web"></span><span class="sw-start-go"></span></span></span>' +
       "</button>" +
       '<button type="button" class="sw-start-card" data-choice="hq">' +
-      '<span class="sw-start-art"><img src="/assets/loading/autumn-ridge.webp" alt="" draggable="false" />' +
+      '<span class="sw-start-art"><img src="/assets/loading/hq-splash.jpg" alt="" draggable="false" />' +
       '<span class="sw-start-tag sw-start-tag-hq">UNREAL ENGINE</span></span>' +
       '<span class="sw-start-body"><span class="sw-start-name"></span><span class="sw-start-desc"></span>' +
       '<span class="sw-start-foot"><span class="sw-start-badge sw-start-badge-hq" data-hq-badge></span><span class="sw-start-go"></span></span></span>' +

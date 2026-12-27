@@ -388,6 +388,7 @@ export class GolfCourseSelector {
   }
 
   dispose(): void {
+    this.ac.abort();
     this.unsubLocale();
     this.unsubProfile();
     this.unsubTee();
@@ -538,6 +539,7 @@ export class GolfCourseSelector {
   }
 
   private optionsOpen = false;
+  private readonly ac = new AbortController();
 
   isOptionsOpen(): boolean {
     return this.optionsOpen || this.roundSettings.isOpen();
@@ -557,7 +559,7 @@ export class GolfCourseSelector {
       e.preventDefault();
       e.stopImmediatePropagation();
       this.setOptionsOpen(false);
-    }, true);
+    }, { capture: true, signal: this.ac.signal });
     // Never let pointer events inside the selector bubble to the world-menu surface:
     // that surface treats any tap as a virtual "shot" picked by screen-x, which used to
     // launch choice #0 (Autumn Ridge) whenever a course card was clicked.

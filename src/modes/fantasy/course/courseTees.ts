@@ -37,7 +37,7 @@ export const MID_TEES: readonly MidTeeId[] = ["yellow", "blue", "red"];
  * holds them to that); a hole takes its own share of it, by where its ground lets a tee stand.
  */
 const COURSE_TEE_SHARES: Record<string, Record<MidTeeId, number>> = {
-  "autumn-ridge": { yellow: 0.845, blue: 0.765, red: 0.73 },
+  "autumn-ridge": { yellow: 0.845, blue: 0.765, red: 0.692 },
   "cliff-coast": { yellow: 0.89, blue: 0.815, red: 0.735 },
   "old-heath": { yellow: 0.95, blue: 0.88, red: 0.81 },
   "block-kingdom": { yellow: 0.821, blue: 0.74, red: 0.664 },

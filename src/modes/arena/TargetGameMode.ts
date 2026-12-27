@@ -15,6 +15,7 @@
 // ============================================================================
 import * as THREE from "three";
 import { L } from "../../i18n/index";
+import { isKidsMode } from "../../core/playerProfile";
 import type { BallReadyEvent, ShotEvent } from "../../core/events";
 import { clamp } from "../../core/events";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
@@ -114,6 +115,7 @@ export class TargetGameMode implements GameMode {
   private flightT = 0;
   private showT = 0;
   private shooter = 0;
+  private kidsMissStreak: number[] = [];
   private shotSpeedMs = 0;
   private shotAngleDeg = 0;
   /** Flat-ground carry of the launch, the same figure a launch monitor calls carry. */
@@ -401,7 +403,22 @@ export class TargetGameMode implements GameMode {
 
   private resolveBullseye(forwardM: number, sideM: number): void {
     const p = this.players[this.shooter];
-    const res = bullseyeBall(p, forwardM, sideM);
+    let adjF = forwardM;
+    let adjS = sideM;
+    const prevStreak = this.kidsMissStreak[this.shooter] ?? 0;
+    if (p.targetM !== null && isKidsMode() && prevStreak >= 2) {
+      const dx = adjF - p.targetM;
+      const dist = Math.hypot(dx, adjS);
+      const maxRing = 14 * bullseyeScale(p.targetM);
+      if (dist > maxRing) {
+        const pull = (9.5 * bullseyeScale(p.targetM)) / Math.max(0.001, dist);
+        adjF = p.targetM + dx * pull;
+        adjS = adjS * pull;
+      }
+    }
+    const res = bullseyeBall(p, adjF, adjS);
+    if (res.kind === "set" || res.points > 0) this.kidsMissStreak[this.shooter] = 0;
+    else this.kidsMissStreak[this.shooter] = prevStreak + 1;
     const at = this.tmp.set(sideM, bullseyeGround(sideM, -forwardM) + 0.15, -forwardM).clone();
     if (res.kind === "set") {
       this.showTargetFor(this.shooter);

@@ -129,6 +129,7 @@ export class DuckPondMode implements GameMode {
   private score = 0;
   private hits = 0;
   private streak = 0;
+  private kidsMissStreak = 0;
   private bonus = false;
   private flash = 0;
   private message = "";
@@ -215,6 +216,7 @@ export class DuckPondMode implements GameMode {
       this.shots =
       this.hits =
       this.flight =
+      this.kidsMissStreak = 0;
       this.streak =
       this.flash =
         0;
@@ -294,7 +296,13 @@ export class DuckPondMode implements GameMode {
         this.target = b;
       }
     }
+    const nearest = this.target;
     if (best > (getPlayerProfile() === "kids" ? 4.8 : 3.35)) this.target = null;
+    // Barn-läge miss-streak assist: after 2 consecutive misses, guide shot onto nearest visible duck
+    if (!this.target && nearest && getPlayerProfile() === "kids" && this.kidsMissStreak >= 2) {
+      this.target = nearest;
+      best = 1.2;
+    }
     this.bonus = best < 0.88;
     this.shots++;
     this.flight = 0.72;
@@ -311,6 +319,7 @@ export class DuckPondMode implements GameMode {
     if (b) {
       this.hits++;
       this.streak++;
+      this.kidsMissStreak = 0;
       const pts = (this.bonus ? 200 : 100) + Math.min(5, this.streak - 1) * 20;
       this.score += pts;
       this.message =
@@ -325,6 +334,7 @@ export class DuckPondMode implements GameMode {
       this.target = null;
     } else {
       this.streak = 0;
+      this.kidsMissStreak++;
       this.message = L(
         "Nära! • Sikta närmare flocken",
         "Close! • Aim nearer to the flock",
