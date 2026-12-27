@@ -99,6 +99,36 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 			Tees.Add(M);
 		}
 	}
+	Bridge = FHqBridge();
+	const TSharedPtr<FJsonObject>* BridgeObj = nullptr;
+	if (O->TryGetObjectField(TEXT("bridge"), BridgeObj) && BridgeObj && (*BridgeObj).IsValid())
+	{
+		Bridge.bValid = true;
+		Bridge.Ax = (float)(*BridgeObj)->GetNumberField(TEXT("ax"));
+		Bridge.Az = (float)(*BridgeObj)->GetNumberField(TEXT("az"));
+		Bridge.Ay = (float)(*BridgeObj)->GetNumberField(TEXT("ay"));
+		Bridge.Bx = (float)(*BridgeObj)->GetNumberField(TEXT("bx"));
+		Bridge.Bz = (float)(*BridgeObj)->GetNumberField(TEXT("bz"));
+		Bridge.By = (float)(*BridgeObj)->GetNumberField(TEXT("by"));
+		(*BridgeObj)->TryGetBoolField(TEXT("jetty"), Bridge.bJetty);
+	}
+	StrategicTrees.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* StArr = nullptr;
+	if (O->TryGetArrayField(TEXT("strategicTrees"), StArr) && StArr)
+	{
+		for (const TSharedPtr<FJsonValue>& V : *StArr)
+		{
+			const TSharedPtr<FJsonObject>* SO = nullptr;
+			if (!V.IsValid() || !V->TryGetObject(SO) || !SO || !(*SO).IsValid()) continue;
+			FHqStrategicTree ST;
+			ST.X = (float)(*SO)->GetNumberField(TEXT("x"));
+			ST.Y = (float)(*SO)->GetNumberField(TEXT("y"));
+			ST.Z = (float)(*SO)->GetNumberField(TEXT("z"));
+			ST.Height = (float)(*SO)->GetNumberField(TEXT("height"));
+			(*SO)->TryGetStringField(TEXT("kind"), ST.Kind);
+			StrategicTrees.Add(ST);
+		}
+	}
 	WaterLevel = (float)O->GetNumberField(TEXT("waterLevel"));
 	TeeHeading = (float)O->GetNumberField(TEXT("teeHeading"));
 	PlantFloats = (int32)O->GetNumberField(TEXT("plantFloats"));

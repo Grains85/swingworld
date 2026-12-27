@@ -57,6 +57,14 @@ export type WaterHazardSpec = {
   kind?: "pond" | "stream" | "bay" | "river" | "chasm" | "lava";
 };
 
+export type StrategicTreeSpec = {
+  x: number;
+  z: number;
+  height: number;
+  kind?: string;
+  role?: "dogleg-elbow" | "split-fairway" | "green-guard" | "vista-frame";
+};
+
 export type ElevationFeature = {
   x: number;
   z: number;
@@ -154,6 +162,7 @@ export type GolfHoleSpec = FantasyHoleMeta & {
   bunkers: BunkerSpec[];
   waterHazards: WaterHazardSpec[];
   mounds?: ElevationFeature[];
+  strategicTrees?: StrategicTreeSpec[];
   features: CourseFeatureSpec[];
   hasBridge?: boolean;
   bridgePos?: [number, number];

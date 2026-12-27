@@ -2,6 +2,21 @@
 
 #include "CoreMinimal.h"
 
+struct FHqBridge
+{
+	bool bValid = false;
+	float Ax = 0.f, Az = 0.f, Ay = 0.f;
+	float Bx = 0.f, Bz = 0.f, By = 0.f;
+	bool bJetty = false;
+};
+
+struct FHqStrategicTree
+{
+	float X = 0.f, Y = 0.f, Z = 0.f;
+	float Height = 16.f;
+	FString Kind = TEXT("oak");
+};
+
 struct FHqTeeMarker
 {
 	FString Id;
@@ -46,6 +61,8 @@ struct FHqHole
 	FVector3f Tee = FVector3f::ZeroVector;
 	FVector3f Pin = FVector3f::ZeroVector;
 	TArray<FHqTeeMarker> Tees;
+	FHqBridge Bridge;
+	TArray<FHqStrategicTree> StrategicTrees;
 	TArray<FString> PlantNames;
 	int32 PlantFloats = 12;
 

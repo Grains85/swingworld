@@ -57,13 +57,13 @@ function rngOf(seed: number): () => number {
 function dramaOf(theme: CourseThemeId): number {
   switch (theme) {
     case "old-heath":
-      return 0.5; // links: low, but never flat
+      return 0.82; // rolling Nordic/Scottish heathland ridges, burns & climbs
     case "pirate-island":
-      return 0.6; // islands stand in the sea; a little height is a lot
+      return 0.82; // dramatic skull cliffs, lagoon drops & ridge climbs
     case "horse-golf":
-      return 0.8;
+      return 0.92;
     case "cliff-coast":
-      return 0.9;
+      return 1.0;
     case "autumn-ridge":
       return 1.0;
     default:
@@ -160,15 +160,28 @@ export function designLandform(hole: GolfHoleSpec, theme: CourseThemeId): Landfo
   // ---- which shape
   let kind: LandformKind;
   const pick = <T,>(list: T[]): T => list[Math.floor(rand() * list.length) % list.length];
-  if (links) kind = "links";
-  else if (coastal) kind = hole.par === 3 ? (rand() < 0.5 ? "drop" : "clifftop") : pick<LandformKind>(["clifftop", "clifftop", "downhill", "uphill", "valley"]);
-  else if (hole.par === 3) kind = real > 1.6 ? "knob" : real < -1.6 || wetNearGreen ? "drop" : pick<LandformKind>(["drop", "knob", "ravine", "drop"]);
-  else if (wet.length && wet[0] > 0.25 && wet[0] < 0.8) kind = "valley";
-  else if (hole.arch?.elevationStory === "amphitheater-climb" && real > 3.5) kind = "uphill";
-  else if (hole.arch?.signatureFeatures.includes("rocky-creek-ravine") && Math.abs(real) < 6) kind = "ravine";
-  else if (real > 1.6) kind = pick<LandformKind>(["uphill", "valley", "uphill"]);
-  else if (real < -1.6) kind = pick<LandformKind>(["downhill", "downhill", "bowl"]);
-  else kind = pick<LandformKind>(["downhill", "valley", "uphill", "hogback", "bowl", "downhill", "ravine"]);
+  const story = hole.arch?.elevationStory;
+  if (story === "amphitheater-climb" || real >= 7.5) {
+    kind = hole.par === 3 ? "knob" : "uphill";
+  } else if (story === "ridge-drop" || real <= -8.5) {
+    kind = hole.par === 3 ? "drop" : "downhill";
+  } else if (story === "valley-bowl" || (wet.length && wet[0] > 0.2 && wet[0] < 0.82 && Math.abs(real) < 7.5)) {
+    kind = "valley";
+  } else if (hole.arch?.signatureFeatures.includes("rocky-creek-ravine") && Math.abs(real) < 7) {
+    kind = "ravine";
+  } else if (links) {
+    kind = real > 3.5 ? "uphill" : real < -3.5 ? "downhill" : "links";
+  } else if (coastal) {
+    kind = hole.par === 3 ? (real > 2 ? "knob" : "drop") : pick<LandformKind>(["clifftop", "downhill", "uphill", "valley"]);
+  } else if (hole.par === 3) {
+    kind = real > 1.6 ? "knob" : real < -1.6 || wetNearGreen ? "drop" : pick<LandformKind>(["drop", "knob", "ravine", "drop"]);
+  } else if (real > 1.6) {
+    kind = pick<LandformKind>(["uphill", "valley", "uphill"]);
+  } else if (real < -1.6) {
+    kind = pick<LandformKind>(["downhill", "downhill", "bowl"]);
+  } else {
+    kind = pick<LandformKind>(["downhill", "valley", "uphill", "hogback", "bowl", "downhill", "ravine"]);
+  }
 
   // ---- the line of play, as heights at a few points
   // A high tee stands on the lip of its bluff: the ground falls away a few steps in front of it, steeply

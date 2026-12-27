@@ -174,6 +174,10 @@ export type ArchitectureValidationResult = {
     clubhouseHoles: number[];
     graniteHoles: number[];
     waterHoles: number[];
+    crossWaterHoles: number[];
+    bridgeHoles: number[];
+    strategicTreeHoles: number[];
+    sharpDoglegHoles: number[];
     elevatedDropHoles: number[];
     uphillClimbHoles: number[];
     undulatingHoles: number;
@@ -190,6 +194,7 @@ const inUnitRange = (v: number): boolean => Number.isFinite(v) && v >= 0 && v <=
 export function validateCourseArchitecture(
   courseId: string,
   holes: readonly GolfHoleSpec[],
+  options?: { enforceAdventure?: boolean },
 ): ArchitectureValidationResult {
   const errors: string[] = [];
   const zones = new Set<LandscapeZone>();
@@ -200,6 +205,10 @@ export function validateCourseArchitecture(
   const clubhouseHoles: number[] = [];
   const graniteHoles: number[] = [];
   const waterHoles: number[] = [];
+  const crossWaterHoles: number[] = [];
+  const bridgeHoles: number[] = [];
+  const strategicTreeHoles: number[] = [];
+  const sharpDoglegHoles: number[] = [];
   const elevatedDropHoles: number[] = [];
   const uphillClimbHoles: number[] = [];
   let undulatingHoles = 0;
@@ -249,6 +258,37 @@ export function validateCourseArchitecture(
       }
     }
     if (h.waterHazards.length > 0) waterHoles.push(h.holeNumber);
+    if (h.hasBridge) bridgeHoles.push(h.holeNumber);
+    if (h.strategicTrees && h.strategicTrees.length > 0) {
+      strategicTreeHoles.push(h.holeNumber);
+      const [tx, tz] = h.teePos;
+      for (const st of h.strategicTrees) {
+        if (Math.hypot(st.x - tx, st.z - tz) < 40) {
+          errors.push(tag + ": strategicTree within 40 m of tee");
+        }
+      }
+    }
+    let crossesWater = false;
+    for (const w of h.waterHazards) {
+      for (let i = 0; i < h.waypoints.length - 1; i++) {
+        const [ax, az] = h.waypoints[i];
+        const [bx, bz] = h.waypoints[i + 1];
+        const vx = bx - ax, vz = bz - az;
+        const u = Math.max(0.05, Math.min(0.95, ((w.x - ax) * vx + (w.z - az) * vz) / (vx * vx + vz * vz || 1)));
+        if (Math.hypot(w.x - (ax + vx * u), w.z - (az + vz * u)) < Math.min(w.rx, w.rz) + 8) crossesWater = true;
+      }
+    }
+    if (crossesWater) crossWaterHoles.push(h.holeNumber);
+    {
+      const [tx, tz] = h.teePos, [gx, gz] = h.greenPos;
+      const dx = gx - tx, dz = gz - tz, len = Math.hypot(dx, dz) || 1;
+      const rx = -dz / len, rz = dx / len;
+      let maxBend = 0;
+      for (let i = 1; i < h.waypoints.length - 1; i++) {
+        maxBend = Math.max(maxBend, Math.abs((h.waypoints[i][0] - tx) * rx + (h.waypoints[i][1] - tz) * rz));
+      }
+      if (maxBend >= 25) sharpDoglegHoles.push(h.holeNumber);
+    }
     if (h.teeElevation - h.greenElevation >= 7.0) elevatedDropHoles.push(h.holeNumber);
     if (h.greenElevation - h.teeElevation >= 5.5) uphillClimbHoles.push(h.holeNumber);
     const hillAmp = Number.isFinite(h.hillAmplitude) ? h.hillAmplitude : 0;
@@ -314,6 +354,12 @@ export function validateCourseArchitecture(
     if (undulatingHoles < 10) {
       errors.push(`${courseId}: needs at least 10 undulating holes with hillAmplitude >= 4.0m or explicit mounds (got ${undulatingHoles})`);
     }
+    if (options?.enforceAdventure) {
+      if (crossWaterHoles.length < 3) errors.push(courseId + ": needs >= 3 cross-water / water-carry holes (got " + crossWaterHoles.length + ")");
+      if (bridgeHoles.length < 2) errors.push(courseId + ": needs >= 2 bridge holes (got " + bridgeHoles.length + ")");
+      if (strategicTreeHoles.length < 3) errors.push(courseId + ": needs >= 3 strategic in-play hero tree holes (got " + strategicTreeHoles.length + ")");
+      if (sharpDoglegHoles.length < 4) errors.push(courseId + ": needs >= 4 sharp dogleg holes (got " + sharpDoglegHoles.length + ")");
+    }
     if (features.size < 6) {
       errors.push(`${courseId}: needs at least 6 distinct SignatureFeatures across the round (got ${features.size})`);
     }
@@ -343,6 +389,10 @@ export function validateCourseArchitecture(
       clubhouseHoles,
       graniteHoles,
       waterHoles,
+      crossWaterHoles,
+      bridgeHoles,
+      strategicTreeHoles,
+      sharpDoglegHoles,
       elevatedDropHoles,
       uphillClimbHoles,
       undulatingHoles,

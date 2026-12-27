@@ -49,6 +49,7 @@ export type PlannedShrub = { kind: ShrubKind; x: number; y: number; z: number; h
 export type TreePlan = {
   profile: TreeProfile;
   trees: PlannedTree[];
+  strategicTrees: PlannedTree[];
   shrubs: PlannedShrub[];
   /** the trees a ball can meet (treeObstacles.ts) */
   obstacles: TreeObstacleSpec[];
@@ -411,7 +412,34 @@ export function planTrees(field: CourseField): TreePlan {
 
 function makePlan(field: CourseField): TreePlan {
   const profile = treeProfileOf(field.theme);
-  const plan: TreePlan = { profile, trees: [], shrubs: [], obstacles: [], roughM2: 0, cover: 0 };
+  const plan: TreePlan = { profile, trees: [], strategicTrees: [], shrubs: [], obstacles: [], roughM2: 0, cover: 0 };
+  const appendStrategicTrees = () => {
+    if (!hole.strategicTrees || hole.strategicTrees.length === 0) return;
+    const [tx, tz] = hole.teePos;
+    const validKinds = new Set<TreeKind>(["oak", "maple", "birch", "spruce", "palm"]);
+    for (let idx = 0; idx < hole.strategicTrees.length; idx++) {
+      const st = hole.strategicTrees[idx];
+      if (Math.hypot(st.x - tx, st.z - tz) < 40) continue;
+      const y = field.sampleHeight(st.x, st.z);
+      if (y <= field.waterLevel + 0.2) continue;
+      const mappedKind: TreeKind = validKinds.has(st.kind as TreeKind)
+        ? (st.kind as TreeKind)
+        : st.kind === "pine" || st.kind === "cypress" || st.kind === "juniper"
+          ? "spruce"
+          : field.theme === "pirate-island" || field.theme === "dino-safari"
+            ? "palm"
+            : "oak";
+      const height = Math.max(9, Math.min(28, st.height));
+      const slim = mappedKind === "spruce" ? 0.92 : 1.08;
+      const crownRadius = CROWN_RATIO[mappedKind] * height * slim;
+      const pt: PlannedTree = {
+        x: st.x, y, z: st.z, kind: mappedKind, height, crownRadius, slim,
+        rotY: (hole.holeNumber * 1.73 + idx * 2.17) % (Math.PI * 2), lean: 0.02, tint: 0.55, dice: 0.5, veteran: true,
+      };
+      plan.strategicTrees.push(pt);
+      plan.obstacles.push({ x: pt.x, z: pt.z, height: pt.height, crownRadius: pt.crownRadius, conifer: pt.kind === "spruce" });
+    }
+  };
   if (profile.flora === "own" || field.block) return plan;
 
   const { hole, bounds } = field;
@@ -783,6 +811,7 @@ function makePlan(field: CourseField): TreePlan {
     }
   }
 
+  appendStrategicTrees();
   if (profile.collide) {
     for (const t of plan.trees) plan.obstacles.push({ x: t.x, z: t.z, height: t.height, crownRadius: t.crownRadius, conifer: t.kind === "spruce" });
   }

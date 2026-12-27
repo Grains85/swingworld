@@ -1446,6 +1446,12 @@ namespace
 		else if (Species == TEXT("bush"))    Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"));
 		else if (Species == TEXT("bulrush")) Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bulrush/Plant_Bulrush_01/Plant_Common_Bulrush_01_A.Plant_Common_Bulrush_01_A"));
 		else if (Species == TEXT("fern"))    Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A"));
+		else if (Species == TEXT("aleppo"))  Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Aleppo_Pine/Tree_Aleppo_Pine_01/Tree_Aleppo_Pine_01_A.Tree_Aleppo_Pine_01_A"));
+		else if (Species == TEXT("cypress")) Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Japanese_Cypress/Tree_Japanese_Cypress_01/Tree_Japanese_Cypress_01_A.Tree_Japanese_Cypress_01_A"));
+		else if (Species == TEXT("juniper")) Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Utah_Juniper/Tree_Utah_Juniper_01/Tree_Utah_Juniper_01_A.Tree_Utah_Juniper_01_A"));
+		else if (Species == TEXT("beach_rose")) Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/Shrub_Beach_Rose_01_A.Shrub_Beach_Rose_01_A"));
+		else if (Species == TEXT("sand_verbena")) Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Sand_Verbena/Plant_Sand_Verbena_01/Plant_Sand_Verbena_01_A.Plant_Sand_Verbena_01_A"));
+		else if (Species == TEXT("heather")) Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"));
 
 		TArray<USkeletalMesh*> Results;
 		for (const TCHAR* AssetPath : Paths)
@@ -1657,7 +1663,21 @@ void AHqWorld::BuildPlants()
 		}
 
 		// Priority 1: Local Quixel Megaplant Library Nanite Foliage Assemblies (gitignored /Game/Megaplant_Library)
-		const TArray<USkeletalMesh*> LocalMegaplants = FindLocalMegaplantAssemblies(Name);
+		FString BiomeSpecies = Name;
+		if (Hole.Course == TEXT("cliff-coast"))
+		{
+			if (Name == TEXT("spruce")) BiomeSpecies = TEXT("aleppo");
+			else if (Name == TEXT("oak") || Name == TEXT("maple")) BiomeSpecies = TEXT("cypress");
+			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("juniper");
+			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("beach_rose");
+			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("sand_verbena");
+		}
+		else if (Hole.Course == TEXT("old-heath"))
+		{
+			if (Name == TEXT("spruce")) BiomeSpecies = TEXT("pine");
+			else if (Name == TEXT("shrub") || Name == TEXT("bush")) BiomeSpecies = TEXT("heather");
+		}
+		const TArray<USkeletalMesh*> LocalMegaplants = FindLocalMegaplantAssemblies(BiomeSpecies);
 		if (LocalMegaplants.Num() > 0)
 		{
 			// Multi-variant meshes x 2 tint buckets each -> rich species diversity & zero silhouette clones!
@@ -3971,9 +3991,102 @@ void AHqWorld::BuildCourseProps()
 	}
 
 	// =========================================================================
+	// 20b. EXPLICIT IN-PLAY STRATEGIC HERO OBSTACLE TREES (stort träd i vägen)
+	// =========================================================================
+	for (int32 StIdx = 0; StIdx < Hole.StrategicTrees.Num(); StIdx++)
+	{
+		const FHqStrategicTree& ST = Hole.StrategicTrees[StIdx];
+		FString Spec = ST.Kind;
+		if (Hole.Course == TEXT("cliff-coast") && (Spec == TEXT("pine") || Spec == TEXT("spruce"))) Spec = TEXT("aleppo");
+		else if (Hole.Course == TEXT("cliff-coast") && Spec == TEXT("oak")) Spec = TEXT("cypress");
+		else if (Hole.Course == TEXT("old-heath") && Spec == TEXT("spruce")) Spec = TEXT("pine");
+		TArray<USkeletalMesh*> SMList = FindLocalMegaplantAssemblies(Spec);
+		if (SMList.Num() == 0) SMList = FindLocalMegaplantAssemblies(TEXT("oak"));
+		if (SMList.Num() > 0)
+		{
+			USkeletalMesh* HM = SMList[StIdx % SMList.Num()];
+			const FBox Box = HM->GetImportedBounds().GetBox();
+			const double MeshH = FMath::Max(1.0, (double)(Box.Max.Z - Box.Min.Z));
+			const double Scale = (double)ST.Height * 100.0 / MeshH;
+			const float GroundY = Hole.HeightAt(ST.X, ST.Z);
+			const FVector At = Hq::ToUnreal(ST.X, GroundY - 0.35f, ST.Z) - FVector(0.0, 0.0, (double)Box.Min.Z * Scale);
+			UInstancedSkinnedMeshComponent* HC = NewObject<UInstancedSkinnedMeshComponent>(this);
+			HC->SetupAttachment(RootComponent);
+			HC->SetMobility(EComponentMobility::Static);
+			HC->SetSkinnedAsset(HM);
+			HC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			HC->SetCastShadow(true);
+			HC->RegisterComponent();
+			HoleParts.Add(HC);
+			ApplyMegaplantSeasonTint(HC, HM, Spec, StIdx % 2, Hole.bAutumn);
+			TArray<FTransform> Xf = { FTransform(FRotator(0.f, (Hole.Number * 53.f + StIdx * 119.f), 0.f), At, FVector(Scale * 1.12, Scale * 1.12, Scale)) };
+			TArray<int32> An = { 0 };
+			HC->AddInstances(Xf, An, false, false);
+			HC->MarkRenderStateDirty();
+		}
+	}
+
+	// =========================================================================
+	// 20c. REAL BANK-TO-BANK CROSS-FAIRWAY WATER BRIDGE (courseBridgeSpan)
+	// =========================================================================
+	if (Hole.Bridge.bValid)
+	{
+		const float DX = Hole.Bridge.Bx - Hole.Bridge.Ax;
+		const float DZ = Hole.Bridge.Bz - Hole.Bridge.Az;
+		const float SpanLen = FMath::Max(4.0f, FMath::Sqrt(DX * DX + DZ * DZ));
+		const float DirX = DX / SpanLen;
+		const float DirZ = DZ / SpanLen;
+		const float PerpX = -DirZ;
+		const float PerpZ = DirX;
+		const FVector UDir = Hq::ToUnreal(DirX, 0.f, DirZ);
+		const float BridgeYaw = FMath::RadiansToDegrees(FMath::Atan2(UDir.Y, UDir.X));
+		const float ArchPeak = FMath::Clamp(SpanLen * 0.085f, 0.65f, 2.2f);
+		// Heavy granite abutments on both banks
+		for (const float EndT : { 0.0f, 1.0f })
+		{
+			const float EX = FMath::Lerp(Hole.Bridge.Ax, Hole.Bridge.Bx, EndT);
+			const float EZ = FMath::Lerp(Hole.Bridge.Az, Hole.Bridge.Bz, EndT);
+			const float EY = FMath::Lerp(Hole.Bridge.Ay, Hole.Bridge.By, EndT);
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_GraniteRock"), Hq::ToUnreal(EX, EY - 0.55f, EZ), FVector(2.2f, 3.6f, 2.4f), FRotator(0.f, BridgeYaw, 0.f)));
+		}
+		const int32 Steps = FMath::Clamp(FMath::CeilToInt(SpanLen / 1.35f), 5, 36);
+		const float StepLen = SpanLen / (float)Steps;
+		for (int32 I = 0; I < Steps; I++)
+		{
+			const float T = ((float)I + 0.5f) / (float)Steps;
+			const float SX = FMath::Lerp(Hole.Bridge.Ax, Hole.Bridge.Bx, T);
+			const float SZ = FMath::Lerp(Hole.Bridge.Az, Hole.Bridge.Bz, T);
+			const float BaseY = FMath::Lerp(Hole.Bridge.Ay, Hole.Bridge.By, T);
+			const float ArchY = ArchPeak * FMath::Sin(T * PI);
+			const float Slope = ((Hole.Bridge.By - Hole.Bridge.Ay) + ArchPeak * PI * FMath::Cos(T * PI)) / SpanLen;
+			const float PitchDeg = FMath::RadiansToDegrees(FMath::Atan(Slope));
+			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Timber"), Hq::ToUnreal(SX, BaseY + ArchY, SZ), FVector(StepLen * 1.06f, 3.1f, 0.22f), FRotator(PitchDeg, BridgeYaw, 0.f)));
+			for (const float Side : { -1.48f, 1.48f })
+			{
+				const float RX = SX + PerpX * Side;
+				const float RZ = SZ + PerpZ * Side;
+				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_DarkTimber"), Hq::ToUnreal(RX, BaseY + ArchY + 0.96f, RZ), FVector(StepLen * 1.08f, 0.14f, 0.14f), FRotator(PitchDeg, BridgeYaw, 0.f)));
+				if (I % 2 == 0 || I == Steps - 1)
+				{
+					HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_DarkTimber"), Hq::ToUnreal(RX, BaseY + ArchY + 0.48f, RZ), FVector(0.16f, 0.16f, 1.08f), FRotator(0.f, BridgeYaw, 0.f)));
+				}
+			}
+			if (I > 0 && I < Steps - 1 && I % 4 == 0)
+			{
+				for (const float Side : { -1.2f, 1.2f })
+				{
+					const float PX = SX + PerpX * Side;
+					const float PZ = SZ + PerpZ * Side;
+					HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Hq::ToUnreal(PX, BaseY + ArchY - 1.6f, PZ), FVector(0.24f, 0.24f, 3.4f), FRotator::ZeroRotator));
+				}
+			}
+		}
+	}
+
+	// =========================================================================
 	// 21. RAVINE ARCHED TIMBER & STONE BRIDGE (creek-bridge + rocky-creek-ravine)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("creek-bridge")) && Hole.Arch.HasFeature(TEXT("rocky-creek-ravine")))
+	if (!Hole.Bridge.bValid && Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("creek-bridge")) && Hole.Arch.HasFeature(TEXT("rocky-creek-ravine")))
 	{
 		const float HoleDist = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
 		const float BridgeF = FMath::Clamp(HoleDist * 0.28f, 38.f, 95.f);

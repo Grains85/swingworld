@@ -346,16 +346,17 @@ export function buildCourseFoliage(
   const setPieces = placeSetPieces(field);
   buildSetPieceMeshes(group, field, setPieces, disposables);
 
+  const allPlannedTrees = plan.strategicTrees.length ? [...plan.trees, ...plan.strategicTrees] : plan.trees;
   const isBlockStyle = visualStyle === "block";
   if (planned && isBlockStyle) {
-    buildVoxelTreesAndClouds(group, blockPlacements(plan.trees), field, disposables, updaters);
+    buildVoxelTreesAndClouds(group, blockPlacements(allPlannedTrees), field, disposables, updaters);
     buildBlockBushes(group, plan.shrubs, disposables, null);
   } else if (planned && theme === "space-hop") {
-    buildInstancedLunarPylonsAndSpires(group, drawnPlacements(plan.trees, "spire"), field, disposables);
+    buildInstancedLunarPylonsAndSpires(group, drawnPlacements(allPlannedTrees, "spire"), field, disposables);
   } else if (planned) {
     // palms, broadleaf and conifers each as the drawn look draws them, and the low growth as bushes
-    buildInstancedTropicalPalms(group, drawnPlacements(plan.trees.filter((t) => t.kind === "palm"), "palm"), theme, disposables);
-    const broadleaf = plan.trees.filter((t) => t.kind !== "palm" && t.kind !== "spruce");
+    buildInstancedTropicalPalms(group, drawnPlacements(allPlannedTrees.filter((t) => t.kind === "palm"), "palm"), theme, disposables);
+    const broadleaf = allPlannedTrees.filter((t) => t.kind !== "palm" && t.kind !== "spruce");
     const canopies: TreePlacement[] = drawnPlacements(broadleaf, "canopy");
     // Höstparken is an autumn course in the drawn look too (the look has no season of its own: it
     // was a green summer wood there): its broadleaf trees in red, orange and gold among the green
@@ -363,7 +364,7 @@ export function buildCourseFoliage(
     const autumnCourse = theme === "autumn-ridge";
     if (autumnCourse) canopies.forEach((c, i) => (c.leaf = autumnLeafOf(broadleaf[i])));
     buildInstancedOrganicCanopyTrees(group, canopies, theme, disposables);
-    buildDrawnConifers(group, plan.trees.filter((t) => t.kind === "spruce"), disposables);
+    buildDrawnConifers(group, allPlannedTrees.filter((t) => t.kind === "spruce"), disposables);
     buildDrawnBushes(group, plan.shrubs, disposables, drawnBushPalette(autumnCourse ? "autumn" : plan.profile.flora));
     if (theme === "zombie-garden") buildGardenProps(group, field, disposables);
   } else if (isBlockStyle || theme === "block-valley" || theme === "block-kingdom") {

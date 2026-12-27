@@ -1,3 +1,4 @@
+import { courseBridgeSpan } from "../courseBridge";
 import { DataUtils } from "three";
 import type { CourseField } from "../courseTerrain";
 import type { GroundMetrics, RealisticGroundData } from "../realistic/groundData";
@@ -84,6 +85,8 @@ export type HqHoleHead = {
   teeHeading: number;
   pin: [number, number, number];
   tees?: HqTeeMarker[];
+  bridge?: { ax: number; az: number; ay: number; bx: number; bz: number; by: number; jetty: boolean };
+  strategicTrees?: { x: number; y: number; z: number; height: number; kind: string }[];
   plants: readonly string[];
   plantFloats: number;
   blobs: Record<"heights" | "surfaceA" | "surfaceB" | "apron" | "plants", { at: number; count: number; type: "f32" | "u8" }>;
@@ -469,6 +472,16 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
       tees.push(et);
     }
   }
+  const bridgeSpan = courseBridgeSpan(field);
+  const strategicTrees = (hole.strategicTrees ?? [])
+    .filter((st) => Math.hypot(st.x - tx, st.z - tz) >= 40 && field.sampleHeight(st.x, st.z) > field.waterLevel + 0.2)
+    .map((st) => ({
+      x: st.x,
+      y: field.sampleHeight(st.x, st.z),
+      z: st.z,
+      height: Math.max(9, Math.min(28, st.height)),
+      kind: st.kind ?? "oak",
+    }));
   const head: HqHoleHead = {
     v: HQ_VERSION,
     key,
@@ -488,6 +501,8 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     teeHeading: field.teeHeading,
     pin: [px, field.sampleHeight(px, pz), pz],
     tees,
+    ...(bridgeSpan ? { bridge: bridgeSpan } : {}),
+    ...(strategicTrees.length ? { strategicTrees } : {}),
     plants: HQ_PLANTS,
     plantFloats: HQ_PLANT_FLOATS,
     blobs,
