@@ -28,6 +28,8 @@
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -123,6 +125,7 @@ void AHqWorld::BeginPlay()
 	Sun->DynamicShadowCascades = 3;
 	Sun->CascadeDistributionExponent = 2.4f;
 	Sun->DynamicShadowDistanceMovableLight = 32000.f;
+	Sun->ContactShadowLength = 0.08f;
 	Sun->RegisterComponent();
 	SunLight = Sun;
 
@@ -912,20 +915,43 @@ void AHqWorld::BuildHole()
 		SkyDomeMat->SetVectorParameterValue(TEXT("SunDir"), FLinearColor(SunDirUnreal.X, SunDirUnreal.Y, SunDirUnreal.Z, 1.f));
 		SkyDomeMat->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
 	}
+	if (UMaterialParameterCollection* FoliageMpc = LoadObject<UMaterialParameterCollection>(
+		nullptr, TEXT("/ProceduralVegetationEditor/SampleAssets/Materials/MaterialFunctions/MPC_GlobalFoliageActor.MPC_GlobalFoliageActor"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		if (Hole.bAutumn)
+		{
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), 0.90f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), 0.96f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), 1.15f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Health"), 0.72f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Overall Color Variation"), 0.68f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Random Color Variation"), 0.78f);
+		}
+		else
+		{
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), 0.0f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), 1.0f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), 1.08f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Health"), 0.92f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Overall Color Variation"), 0.48f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Random Color Variation"), 0.55f);
+		}
+		UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), FoliageMpc, TEXT("Directional Light"), FLinearColor(SunDirUnreal.X, SunDirUnreal.Y, SunDirUnreal.Z, 1.f));
+	}
 	if (Hole.bAutumn)
 	{
-		SunLight->Temperature = 4850.f;
-		SunLight->SetIntensity(14.4f);
+		SunLight->Temperature = 4750.f;
+		SunLight->SetIntensity(14.2f);
 		if (SkyLight)
 		{
-			SkyLight->SetIntensity(0.84f);
-			SkyLight->LowerHemisphereColor = FLinearColor(0.075f, 0.065f, 0.038f, 1.f);
+			SkyLight->SetIntensity(0.70f);
+			SkyLight->LowerHemisphereColor = FLinearColor(0.055f, 0.048f, 0.032f, 1.f);
 		}
 		if (PostProcess)
 		{
-			PostProcess->Settings.ColorSaturation = FVector4(1.21f, 1.21f, 1.21f, 1.f);
-			PostProcess->Settings.ColorContrast = FVector4(1.11f, 1.11f, 1.11f, 1.f);
-			PostProcess->Settings.ColorGain = FVector4(1.04f, 1.00f, 0.94f, 1.f);
+			PostProcess->Settings.ColorSaturation = FVector4(1.16f, 1.16f, 1.16f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.13f, 1.13f, 1.13f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.03f, 1.00f, 0.95f, 1.f);
 		}
 	}
 	else
@@ -1411,78 +1437,131 @@ namespace
 		return Results;
 	}
 
-	/** Apply projector-vivid seasonal foliage tint to Megaplant MA_Foliage_Trees material slots. */
+	/** Apply physically-based botanical seasonal colors, backlit Subsurface Scattering, AO depth & leaf roughness to Megaplant MA_Foliage_Trees materials. */
 	void ApplyMegaplantSeasonTint(UInstancedSkinnedMeshComponent* Comp, USkeletalMesh* Mesh, const FString& Species, int32 VariantIdx, bool bAutumn)
 	{
-		if (!Comp || !Mesh || !bAutumn) return;
-		if (Species == TEXT("spruce") || Species == TEXT("pine")) return;
+		if (!Comp || !Mesh) return;
 
-		FLinearColor Tint(0.85f, 0.45f, 0.08f, 1.f);
-		FLinearColor TransTint(1.0f, 0.62f, 0.14f, 1.f);
-		if (Species == TEXT("oak"))
+		const bool bConifer = (Species == TEXT("spruce") || Species == TEXT("pine"));
+		FLinearColor BaseTint(0.88f, 0.88f, 0.88f, 1.f);
+		FLinearColor SeasonCol1(0.62f, 0.28f, 0.03f, 1.f);
+		FLinearColor SeasonCol2(0.42f, 0.10f, 0.02f, 1.f);
+		FLinearColor TransTint(0.95f, 0.56f, 0.12f, 1.f);
+		float SeasonStr = bAutumn ? 0.90f : 0.0f;
+		float TintBaseWeight = 0.0f;
+		float AoStrength = 1.38f;
+		float RoughStrength = 0.84f;
+
+		if (bConifer)
 		{
-			static const FLinearColor Pal[4] = {
-				FLinearColor(2.35f, 0.95f, 0.08f, 1.f), // rich golden-amber oak
-				FLinearColor(2.20f, 0.48f, 0.06f, 1.f), // deep russet-copper oak
-				FLinearColor(2.50f, 1.25f, 0.10f, 1.f),
-				FLinearColor(1.95f, 0.42f, 0.07f, 1.f),
+			static const FLinearColor ConiferBase[4] = {
+				FLinearColor(0.46f, 0.64f, 0.40f, 1.f),
+				FLinearColor(0.38f, 0.58f, 0.36f, 1.f),
+				FLinearColor(0.50f, 0.66f, 0.42f, 1.f),
+				FLinearColor(0.42f, 0.60f, 0.38f, 1.f),
 			};
-			Tint = Pal[VariantIdx % 4];
-			TransTint = Tint * 1.18f;
+			BaseTint = ConiferBase[VariantIdx % 4];
+			TransTint = FLinearColor(0.28f, 0.48f, 0.18f, 1.f);
+			SeasonStr = 0.0f;
+			TintBaseWeight = 0.72f;
+			AoStrength = 1.50f;
+			RoughStrength = 0.90f;
 		}
-		else if (Species == TEXT("maple"))
+		else if (!bAutumn)
 		{
-			static const FLinearColor Pal[4] = {
-				FLinearColor(3.10f, 0.24f, 0.03f, 1.f), // blazing crimson maple!
-				FLinearColor(3.00f, 0.68f, 0.04f, 1.f), // fiery scarlet-orange maple!
-				FLinearColor(2.70f, 1.78f, 0.06f, 1.f), // golden maple/ginkgo
-				FLinearColor(2.85f, 0.34f, 0.04f, 1.f),
+			BaseTint = FLinearColor(0.76f, 0.92f, 0.66f, 1.f);
+			TransTint = FLinearColor(0.58f, 0.88f, 0.24f, 1.f);
+			SeasonStr = 0.0f;
+			TintBaseWeight = 0.30f;
+			AoStrength = 1.32f;
+		}
+		else if (Species == TEXT("oak"))
+		{
+			static const FLinearColor S1[4] = {
+				FLinearColor(0.68f, 0.34f, 0.04f, 1.f),
+				FLinearColor(0.54f, 0.18f, 0.03f, 1.f),
+				FLinearColor(0.72f, 0.44f, 0.06f, 1.f),
+				FLinearColor(0.46f, 0.20f, 0.04f, 1.f),
 			};
-			Tint = Pal[VariantIdx % 4];
-			TransTint = Tint * 1.20f;
-		}
-		else if (Species == TEXT("birch"))
-		{
-			static const FLinearColor Pal[4] = {
-				FLinearColor(2.75f, 1.78f, 0.08f, 1.f), // radiant Nordic autumn gold!
-				FLinearColor(2.45f, 1.85f, 0.14f, 1.f), // sunlit lemon-gold birch!
-				FLinearColor(2.60f, 1.38f, 0.07f, 1.f),
-				FLinearColor(2.70f, 1.60f, 0.08f, 1.f),
+			static const FLinearColor S2[4] = {
+				FLinearColor(0.38f, 0.13f, 0.02f, 1.f),
+				FLinearColor(0.30f, 0.08f, 0.02f, 1.f),
+				FLinearColor(0.48f, 0.22f, 0.03f, 1.f),
+				FLinearColor(0.26f, 0.12f, 0.02f, 1.f),
 			};
-			Tint = Pal[VariantIdx % 4];
-			TransTint = Tint * 1.16f;
+			SeasonCol1 = S1[VariantIdx % 4];
+			SeasonCol2 = S2[VariantIdx % 4];
+			BaseTint = FLinearColor(0.92f, 0.62f, 0.24f, 1.f);
+			TransTint = FLinearColor(1.05f, 0.52f, 0.08f, 1.f);
+			TintBaseWeight = 0.42f;
 		}
-		else if (Species == TEXT("ginkgo"))
+		else if (Species == TEXT("maple") || Species == TEXT("rowan"))
 		{
-			Tint = FLinearColor(2.90f, 1.95f, 0.06f, 1.f);
-			TransTint = FLinearColor(3.10f, 2.20f, 0.10f, 1.f);
+			static const FLinearColor S1[4] = {
+				FLinearColor(0.66f, 0.09f, 0.02f, 1.f),
+				FLinearColor(0.76f, 0.22f, 0.02f, 1.f),
+				FLinearColor(0.78f, 0.44f, 0.03f, 1.f),
+				FLinearColor(0.56f, 0.11f, 0.02f, 1.f),
+			};
+			static const FLinearColor S2[4] = {
+				FLinearColor(0.38f, 0.04f, 0.01f, 1.f),
+				FLinearColor(0.50f, 0.10f, 0.01f, 1.f),
+				FLinearColor(0.52f, 0.18f, 0.02f, 1.f),
+				FLinearColor(0.34f, 0.05f, 0.01f, 1.f),
+			};
+			SeasonCol1 = S1[VariantIdx % 4];
+			SeasonCol2 = S2[VariantIdx % 4];
+			BaseTint = FLinearColor(0.95f, 0.42f, 0.16f, 1.f);
+			TransTint = FLinearColor(1.18f, 0.34f, 0.05f, 1.f);
+			TintBaseWeight = 0.48f;
 		}
-		else if (Species == TEXT("rowan"))
+		else if (Species == TEXT("birch") || Species == TEXT("ginkgo"))
 		{
-			Tint = FLinearColor(2.95f, 0.32f, 0.04f, 1.f);
-			TransTint = FLinearColor(3.10f, 0.50f, 0.06f, 1.f);
+			static const FLinearColor S1[4] = {
+				FLinearColor(0.80f, 0.54f, 0.05f, 1.f),
+				FLinearColor(0.74f, 0.46f, 0.04f, 1.f),
+				FLinearColor(0.84f, 0.62f, 0.08f, 1.f),
+				FLinearColor(0.68f, 0.38f, 0.04f, 1.f),
+			};
+			static const FLinearColor S2[4] = {
+				FLinearColor(0.52f, 0.28f, 0.03f, 1.f),
+				FLinearColor(0.46f, 0.22f, 0.02f, 1.f),
+				FLinearColor(0.56f, 0.34f, 0.04f, 1.f),
+				FLinearColor(0.42f, 0.20f, 0.02f, 1.f),
+			};
+			SeasonCol1 = S1[VariantIdx % 4];
+			SeasonCol2 = S2[VariantIdx % 4];
+			BaseTint = FLinearColor(0.95f, 0.72f, 0.18f, 1.f);
+			TransTint = FLinearColor(1.15f, 0.76f, 0.12f, 1.f);
+			TintBaseWeight = 0.40f;
 		}
 		else if (Species == TEXT("shrub") || Species == TEXT("fern"))
 		{
-			static const FLinearColor Pal[4] = {
-				FLinearColor(2.15f, 1.02f, 0.10f, 1.f), // russet autumn bracken fern
-				FLinearColor(1.85f, 0.68f, 0.08f, 1.f),
-				FLinearColor(1.60f, 0.92f, 0.12f, 1.f),
-				FLinearColor(2.25f, 0.36f, 0.06f, 1.f),
+			static const FLinearColor S1[4] = {
+				FLinearColor(0.56f, 0.26f, 0.04f, 1.f),
+				FLinearColor(0.44f, 0.18f, 0.03f, 1.f),
+				FLinearColor(0.48f, 0.30f, 0.06f, 1.f),
+				FLinearColor(0.58f, 0.16f, 0.03f, 1.f),
 			};
-			Tint = Pal[VariantIdx % 4];
-			TransTint = Tint * 1.15f;
+			SeasonCol1 = S1[VariantIdx % 4];
+			SeasonCol2 = S1[(VariantIdx + 1) % 4] * 0.65f;
+			BaseTint = FLinearColor(0.86f, 0.54f, 0.20f, 1.f);
+			TransTint = FLinearColor(0.92f, 0.46f, 0.10f, 1.f);
+			TintBaseWeight = 0.45f;
 		}
 		else if (Species == TEXT("bush"))
 		{
-			static const FLinearColor Pal[4] = {
-				FLinearColor(1.38f, 0.58f, 1.12f, 1.f), // rich Nordic purple heather
-				FLinearColor(1.58f, 0.68f, 0.96f, 1.f),
-				FLinearColor(1.85f, 0.64f, 0.22f, 1.f),
-				FLinearColor(1.65f, 0.72f, 0.20f, 1.f),
+			static const FLinearColor S1[4] = {
+				FLinearColor(0.52f, 0.26f, 0.44f, 1.f),
+				FLinearColor(0.58f, 0.30f, 0.38f, 1.f),
+				FLinearColor(0.54f, 0.28f, 0.12f, 1.f),
+				FLinearColor(0.46f, 0.26f, 0.10f, 1.f),
 			};
-			Tint = Pal[VariantIdx % 4];
-			TransTint = Tint * 1.15f;
+			SeasonCol1 = S1[VariantIdx % 4];
+			SeasonCol2 = S1[(VariantIdx + 2) % 4] * 0.72f;
+			BaseTint = FLinearColor(0.82f, 0.68f, 0.76f, 1.f);
+			TransTint = FLinearColor(0.75f, 0.42f, 0.55f, 1.f);
+			TintBaseWeight = 0.35f;
 		}
 		else
 		{
@@ -1498,19 +1577,27 @@ namespace
 			if (Combined.Contains(TEXT("bark")) || Combined.Contains(TEXT("trunk")) || Combined.Contains(TEXT("stem"))) continue;
 			if (UMaterialInstanceDynamic* Mid = Comp->CreateAndSetMaterialInstanceDynamic(MIdx))
 			{
-				Mid->SetScalarParameterValue(TEXT("Tint BaseColor"), 1.0f);
-				Mid->SetVectorParameterValue(TEXT("BaseColor Tint"), Tint);
-				Mid->SetScalarParameterValue(TEXT("Tint Translucency"), 1.0f);
+				Mid->SetScalarParameterValue(TEXT("Season Strength"), SeasonStr);
+				Mid->SetVectorParameterValue(TEXT("Season Color 1"), SeasonCol1);
+				Mid->SetVectorParameterValue(TEXT("Season Color 2"), SeasonCol2);
+				Mid->SetScalarParameterValue(TEXT("Tint BaseColor"), TintBaseWeight);
+				Mid->SetVectorParameterValue(TEXT("BaseColor Tint"), BaseTint);
+				Mid->SetVectorParameterValue(TEXT("BaseColor Tint Leaves"), BaseTint);
+				Mid->SetScalarParameterValue(TEXT("Tint Translucency"), 0.85f);
 				Mid->SetVectorParameterValue(TEXT("Translucency Tint"), TransTint);
+				Mid->SetVectorParameterValue(TEXT("Translucency Tint Leaves"), TransTint);
+				Mid->SetScalarParameterValue(TEXT("AO Strength"), AoStrength);
+				Mid->SetScalarParameterValue(TEXT("AO Min"), 0.12f);
+				Mid->SetScalarParameterValue(TEXT("Roughness Leaves Strength"), RoughStrength);
+				Mid->SetScalarParameterValue(TEXT("Specular Leaves"), 0.42f);
 			}
 		}
 	}
-
 }
 
 void AHqWorld::BuildPlants()
 {
-	const float Pad = 28.f;
+	const float Pad = 95.f;
 	const float NearMinX = Hole.MinX - Pad, NearMaxX = Hole.MinX + Hole.Width + Pad;
 	const float NearMinZ = Hole.MinZ - Pad, NearMaxZ = Hole.MinZ + Hole.Depth + Pad;
 
@@ -1536,7 +1623,7 @@ void AHqWorld::BuildPlants()
 		if (LocalMegaplants.Num() > 0)
 		{
 			// Share 1 Megaplant mesh across 2 autumn tint buckets (zero extra mesh/texture RAM, rich multi-tone canopy!)
-			const int32 Buckets = (Hole.bAutumn && Name != TEXT("spruce") && Name != TEXT("pine")) ? 2 : 1;
+			const int32 Buckets = (!bLow && (Hole.bAutumn || Name == TEXT("spruce") || Name == TEXT("pine"))) ? 4 : 2;
 			TArray<UInstancedSkinnedMeshComponent*> SkNear, SkFar;
 			USkeletalMesh* SM = LocalMegaplants[0];
 			const FBox SkBox = SM->GetImportedBounds().GetBox();
@@ -1585,7 +1672,8 @@ void AHqWorld::BuildPlants()
 				FVector At = Hq::ToUnreal(T[1], T[2] - 0.015 * T[4], T[3]);
 				At.Z += GroundZOffCm;
 				const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
-				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(Scale * T[5], Scale * T[5], Scale)));
+				const double CrownBoost = bLow ? 1.0 : ((Name == TEXT("spruce") || Name == TEXT("pine")) ? 1.12 : 1.24);
+				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(Scale * T[5] * CrownBoost, Scale * T[5] * CrownBoost, Scale)));
 			}
 			for (int32 V = 0; V < Buckets; V++)
 			{
@@ -3997,7 +4085,45 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		// before the first frame: the hole from its tee (or -HqView=approach for greenside/approach inspection)
 		if (bShown)
 		{
-			if (ViewMode.Equals(TEXT("approach"), ESearchCase::IgnoreCase))
+			if (ViewMode.Equals(TEXT("canopy"), ESearchCase::IgnoreCase))
+			{
+				FVector BestTree(0, 0, 0);
+				float BestDist = 1e9f;
+				const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+				const FVector2D Fwd2D(FMath::Sin(Hole.TeeHeading), -FMath::Cos(Hole.TeeHeading));
+				for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
+				{
+					const float* T = Hole.Plants.GetData() + K;
+					const int32 KindIdx = (int32)T[0];
+					if (KindIdx < 0 || KindIdx >= Hole.PlantNames.Num()) continue;
+					const FString& PName = Hole.PlantNames[KindIdx];
+					if (PName == TEXT("shrub") || PName == TEXT("bush")) continue;
+					const FVector2D D(T[1] - Tee2D.X, T[3] - Tee2D.Y);
+					const float Ahead = FVector2D::DotProduct(D, Fwd2D);
+					const float Dist = D.Size();
+					if (Ahead > 12.f && Dist > 18.f && Dist < 65.f && Dist < BestDist)
+					{
+						BestDist = Dist;
+						BestTree = FVector(T[1], T[2] + T[4] * 0.42f, T[3]);
+					}
+				}
+				if (BestDist < 1e8f)
+				{
+					const FVector2D ToTree = FVector2D(BestTree.X - Tee2D.X, BestTree.Z - Tee2D.Y).GetSafeNormal();
+					const float Cx = BestTree.X - ToTree.X * 19.f;
+					const float Cz = BestTree.Z - ToTree.Y * 19.f;
+					const FVector From = Hq::ToUnreal(Cx, Hole.HeightAt(Cx, Cz) + 3.2f, Cz);
+					const FVector Target = Hq::ToUnreal(BestTree.X, BestTree.Y, BestTree.Z);
+					Camera->SetActorLocationAndRotation(From, (Target - From).Rotation());
+					PlaceGrass(From);
+				}
+				else
+				{
+					const FVector From = Hq::ToUnreal(Hole.Tee) + FVector(0, 0, 170);
+					Camera->SetActorLocationAndRotation(From, (Hq::ToUnreal(Hole.Pin) - From).Rotation());
+				}
+			}
+			else if (ViewMode.Equals(TEXT("approach"), ESearchCase::IgnoreCase))
 			{
 				const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
 				const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
