@@ -1485,21 +1485,21 @@ namespace
 		{
 			// Override Season Color 1/2 with deep Nordic evergreen pine/spruce tones so global MPC Season Strength never browns conifers!
 			static const FLinearColor ConiferS1[4] = {
-				FLinearColor(0.038f, 0.135f, 0.036f, 1.f),
-				FLinearColor(0.028f, 0.110f, 0.032f, 1.f),
-				FLinearColor(0.048f, 0.155f, 0.042f, 1.f),
-				FLinearColor(0.032f, 0.122f, 0.038f, 1.f),
+				FLinearColor(0.016f, 0.135f, 0.052f, 1.f),
+				FLinearColor(0.012f, 0.108f, 0.046f, 1.f),
+				FLinearColor(0.022f, 0.155f, 0.058f, 1.f),
+				FLinearColor(0.015f, 0.120f, 0.050f, 1.f),
 			};
 			static const FLinearColor ConiferS2[4] = {
-				FLinearColor(0.018f, 0.075f, 0.020f, 1.f),
-				FLinearColor(0.014f, 0.062f, 0.018f, 1.f),
-				FLinearColor(0.024f, 0.088f, 0.024f, 1.f),
-				FLinearColor(0.016f, 0.070f, 0.022f, 1.f),
+				FLinearColor(0.008f, 0.072f, 0.030f, 1.f),
+				FLinearColor(0.006f, 0.058f, 0.026f, 1.f),
+				FLinearColor(0.011f, 0.084f, 0.034f, 1.f),
+				FLinearColor(0.008f, 0.066f, 0.028f, 1.f),
 			};
 			SeasonCol1 = ConiferS1[VariantIdx % 4];
 			SeasonCol2 = ConiferS2[VariantIdx % 4];
-			BaseTint = FLinearColor(0.24f, 0.56f, 0.22f, 1.f);
-			TransTint = FLinearColor(0.14f, 0.38f, 0.10f, 1.f);
+			BaseTint = FLinearColor(0.15f, 0.54f, 0.28f, 1.f);
+			TransTint = FLinearColor(0.08f, 0.36f, 0.16f, 1.f);
 			SeasonStr = 0.0f;
 			TintBaseWeight = 0.80f;
 			AoStrength = 1.55f;
@@ -1516,16 +1516,16 @@ namespace
 		else if (Species == TEXT("oak"))
 		{
 			static const FLinearColor S1[4] = {
-				FLinearColor(0.68f, 0.34f, 0.04f, 1.f),
-				FLinearColor(0.54f, 0.18f, 0.03f, 1.f),
-				FLinearColor(0.72f, 0.44f, 0.06f, 1.f),
-				FLinearColor(0.46f, 0.20f, 0.04f, 1.f),
+				FLinearColor(0.74f, 0.44f, 0.04f, 1.f), // warm golden-ochre oak/hornbeam
+				FLinearColor(0.38f, 0.34f, 0.05f, 1.f), // late-autumn Nordic olive-bronze
+				FLinearColor(0.62f, 0.24f, 0.03f, 1.f), // rich russet copper oak
+				FLinearColor(0.78f, 0.52f, 0.06f, 1.f), // sunlit honey-amber hornbeam
 			};
 			static const FLinearColor S2[4] = {
-				FLinearColor(0.38f, 0.13f, 0.02f, 1.f),
-				FLinearColor(0.30f, 0.08f, 0.02f, 1.f),
-				FLinearColor(0.48f, 0.22f, 0.03f, 1.f),
-				FLinearColor(0.26f, 0.12f, 0.02f, 1.f),
+				FLinearColor(0.42f, 0.20f, 0.02f, 1.f),
+				FLinearColor(0.18f, 0.20f, 0.03f, 1.f),
+				FLinearColor(0.34f, 0.10f, 0.02f, 1.f),
+				FLinearColor(0.46f, 0.26f, 0.03f, 1.f),
 			};
 			SeasonCol1 = S1[VariantIdx % 4];
 			SeasonCol2 = S2[VariantIdx % 4];
@@ -1556,10 +1556,10 @@ namespace
 		else if (Species == TEXT("birch") || Species == TEXT("ginkgo"))
 		{
 			static const FLinearColor S1[4] = {
-				FLinearColor(0.80f, 0.54f, 0.05f, 1.f),
-				FLinearColor(0.74f, 0.46f, 0.04f, 1.f),
-				FLinearColor(0.84f, 0.62f, 0.08f, 1.f),
-				FLinearColor(0.68f, 0.38f, 0.04f, 1.f),
+				FLinearColor(0.88f, 0.62f, 0.04f, 1.f), // radiant Nordic autumn gold
+				FLinearColor(0.82f, 0.54f, 0.04f, 1.f), // rich honey-gold birch/ginkgo
+				FLinearColor(0.92f, 0.70f, 0.07f, 1.f), // bright sunlit yellow ginkgo
+				FLinearColor(0.76f, 0.46f, 0.04f, 1.f), // warm amber birch
 			};
 			static const FLinearColor S2[4] = {
 				FLinearColor(0.52f, 0.28f, 0.03f, 1.f),
