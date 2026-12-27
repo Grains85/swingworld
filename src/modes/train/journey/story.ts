@@ -3,9 +3,12 @@
 // eight lands to the Dream Castle, one swing at a time: every ball gets something done, and after every ball one
 // runs on. Pure data and saving; how it looks is land.ts, how it plays GardenAdventureMode.ts.
 import type { BossKind, HatKind, WeatherKind } from "../garden/levels";
+import { firstStationOf, layTrail, readSaved, whole, writeSaved, type Station } from "./trail";
+
+export { trailProgress, entersStretch } from "./trail";
 
 /** What a stop is about. Whatever it is, one ball does it. */
-export type DeedKind = "zombies" | "cage" | "wall" | "tower" | "cake" | "water" | "bridge" | "boss" | "bell";
+export type DeedKind = "zombies" | "cage" | "wall" | "tower" | "cake" | "water" | "bridge" | "lantern" | "chest" | "boss" | "bell";
 /** How one gets on to the next stop. */
 export type RideKind = "run" | "hop" | "sled" | "balloon" | "cart";
 export type LandId = "garden" | "pumpkins" | "mill" | "mushrooms" | "snow" | "beach" | "mine" | "castle";
@@ -31,49 +34,49 @@ export const BOSS_HEARTS = 3;
 export const LANDS: readonly Land[] = [
   {
     id: "garden", sv: "Trädgården", en: "The Garden", boss: "gnome", ride: "run", weather: "none", hats: ["cap", "straw"], clothes: [0x3f7fd0, 0xe0604a],
-    deeds: [["zombies", 3], ["cage", 2], ["wall", 2], ["cake", 1]],
+    deeds: [["zombies", 3], ["cage", 2], ["lantern", 1], ["wall", 2], ["cake", 1]],
     hello: { sv: "Någon har tagit väckarklockan! Nu går alla zombier i sömnen.", en: "Somebody took the alarm clock! Now all the zombies walk in their sleep." },
     bossTalk: { sv: "Robottomten vaktar grinden. Tre bollar, sen är vi ute!", en: "The Robot Gnome guards the gate. Three balls and we are out!" },
   },
   {
     id: "pumpkins", sv: "Pumpafälten", en: "The Pumpkin Fields", boss: "pumpkin", ride: "run", weather: "leaves", hats: ["witch", "straw"], clothes: [0xe07a2a, 0x7a4fc0],
-    deeds: [["zombies", 2], ["tower", 2], ["cage", 2], ["cake", 2]],
+    deeds: [["zombies", 2], ["tower", 2], ["chest", 1], ["cage", 2], ["cake", 2]],
     hello: { sv: "Spåren går rakt genom pumporna. Kom!", en: "The tracks go straight through the pumpkins. Come on!" },
     bossTalk: { sv: "Oj. Den pumpan rörde på sig.", en: "Uh-oh. That pumpkin moved." },
   },
   {
     id: "mill", sv: "Kvarnbäcken", en: "Mill Stream", boss: "snail", ride: "run", weather: "petals", hats: ["flowers", "rainhat"], clothes: [0x2f9f8f, 0xe2b13a],
-    deeds: [["bridge", 1], ["zombies", 2], ["water", 2], ["cage", 2], ["bridge", 1]],
+    deeds: [["bridge", 1], ["zombies", 2], ["water", 2], ["lantern", 1], ["cage", 2], ["bridge", 1]],
     hello: { sv: "Bron är uppe. Skjut ner den!", en: "The bridge is up. Shoot it down!" },
     bossTalk: { sv: "Supersnigeln! Den hinner vi i alla fall ifatt.", en: "The Super Snail! That one we can catch, at least." },
   },
   {
     id: "mushrooms", sv: "Svampskogen", en: "The Mushroom Wood", boss: "mushroom", ride: "hop", weather: "fireflies", hats: ["beanie", "horns"], clothes: [0xc04a7a, 0x3f6fb8],
-    deeds: [["zombies", 2], ["cage", 2], ["tower", 2], ["wall", 2]],
+    deeds: [["zombies", 2], ["cage", 2], ["lantern", 1], ["tower", 2], ["chest", 1], ["wall", 2]],
     hello: { sv: "Svamparna studsar! Håll i dig!", en: "The mushrooms are bouncy! Hold on!" },
     bossTalk: { sv: "Flugsvampen vill inte släppa förbi oss.", en: "The Toadstool will not let us through." },
   },
   {
     id: "snow", sv: "Snöberget", en: "Snow Mountain", boss: "snowman", ride: "sled", weather: "snow", hats: ["beanie", "horns"], clothes: [0x4a90d8, 0xd84a5a],
-    deeds: [["wall", 2], ["zombies", 3], ["cake", 1], ["cage", 2]],
+    deeds: [["wall", 2], ["zombies", 3], ["chest", 1], ["cake", 1], ["cage", 2]],
     hello: { sv: "Brr! Hoppa på kälken.", en: "Brr! Jump on the sledge." },
     bossTalk: { sv: "Snögubben! Sikta på morotsnäsan.", en: "The Snowman! Aim at the carrot." },
   },
   {
     id: "beach", sv: "Långa stranden", en: "Long Beach", boss: "golfer", ride: "balloon", weather: "glitter", hats: ["sunhat", "straw"], clothes: [0xff8a5a, 0x2fa8c8],
-    deeds: [["zombies", 2], ["water", 2], ["tower", 2], ["cage", 1], ["bridge", 1]],
+    deeds: [["zombies", 2], ["water", 2], ["chest", 1], ["tower", 2], ["cage", 1], ["bridge", 1]],
     hello: { sv: "En luftballong! Den lånar vi.", en: "A hot-air balloon! We will borrow that." },
     bossTalk: { sv: "Golfjätten tror att han slår längst. Visa honom!", en: "The Golf Giant thinks he hits furthest. Show him!" },
   },
   {
     id: "mine", sv: "Mullvadsgruvan", en: "The Mole Mine", boss: "mower", ride: "cart", weather: "embers", hats: ["space", "cap"], clothes: [0x7a5fc0, 0xd8902a],
-    deeds: [["cake", 2], ["wall", 2], ["zombies", 2], ["tower", 2]],
+    deeds: [["cake", 2], ["wall", 2], ["lantern", 1], ["zombies", 2], ["tower", 2]],
     hello: { sv: "Fram med gruvvagnen! Här luktar det krut.", en: "Bring out the mine cart! It smells of gunpowder here." },
     bossTalk: { sv: "Gräsklippar-Gunnar har kört fel. Hjälp honom hem!", en: "Mower Morris took a wrong turn. Help him home!" },
   },
   {
     id: "castle", sv: "Drömslottet", en: "The Dream Castle", boss: "king", ride: "run", weather: "stardust", hats: ["party", "space"], clothes: [0x5a6ae0, 0xe05a9a],
-    deeds: [["zombies", 2], ["cage", 2], ["wall", 2], ["cake", 1]],
+    deeds: [["zombies", 2], ["cage", 2], ["chest", 1], ["wall", 2], ["lantern", 1], ["cake", 1]],
     hello: { sv: "Där är slottet! Och klockan hänger högst upp.", en: "There is the castle! And the clock is right at the top." },
     bossTalk: { sv: "Zombiekungen snarkar så att marken skakar.", en: "The Zombie King snores so the ground shakes." },
   },
@@ -88,6 +91,8 @@ export const DEED_WORDS: Record<DeedKind, Words> = {
   water: { sv: "Spräng vattentornet", en: "Burst the water tower" },
   bridge: { sv: "Fäll ner bron", en: "Bring down the bridge" },
   boss: { sv: "Boss", en: "Boss" },
+  lantern: { sv: "Tänd lyktorna", en: "Light the lanterns" },
+  chest: { sv: "Öppna skattkistan", en: "Open the treasure chest" },
   bell: { sv: "Ring i väckarklockan!", en: "Ring the alarm clock!" },
 };
 
@@ -99,7 +104,7 @@ export const WALL_WORDS: Partial<Record<LandId, Words>> = {
 };
 
 /** A picture for each deed, for those who do not read yet. */
-export const DEED_ICON: Record<DeedKind, string> = { zombies: "🧟", cage: "🗝️", wall: "💥", tower: "🗼", cake: "🎆", water: "💧", bridge: "🌉", boss: "👑", bell: "⏰" };
+export const DEED_ICON: Record<DeedKind, string> = { zombies: "🧟", cage: "🗝️", wall: "💥", tower: "🗼", cake: "🎆", water: "💧", bridge: "🌉", lantern: "🏮", chest: "🎁", boss: "👑", bell: "⏰" };
 
 /** What the hedgehog says now and then: after a good one, after one that went astray, and when nothing happens for a while. */
 export const CHATTER: Record<"good" | "astray" | "waiting", readonly Words[]> = {
@@ -127,30 +132,17 @@ export const CHATTER: Record<"good" | "astray" | "waiting", readonly Words[]> = 
 export type Gathering = "crowd" | "pins" | "tower" | "line" | "ring";
 export const GATHERINGS: readonly Gathering[] = ["crowd", "pins", "line", "tower", "ring"];
 
-export type Stop = {
-  n: number;
-  land: number;
-  kind: DeedKind;
-  /** Ball `i` of `of` for the deed at hand. */
-  i: number;
-  of: number;
-};
+export type Stop = Station<DeedKind>;
 
 /** Every stop from the garden gate to the clock. */
-export const STOPS: readonly Stop[] = (() => {
-  const stops: Stop[] = [];
-  const put = (land: number, kind: DeedKind, of: number) => {
-    for (let i = 0; i < of; i++) stops.push({ n: stops.length, land, kind, i, of });
-  };
-  LANDS.forEach((l, land) => {
-    for (const [kind, of] of l.deeds) put(land, kind, of);
-    put(land, "boss", BOSS_HEARTS);
-  });
-  put(LANDS.length - 1, "bell", 1);
-  return stops;
-})();
+export const STOPS: readonly Stop[] = layTrail<Exclude<DeedKind, "boss" | "bell">, "boss", "bell">(
+  LANDS.map((l) => ({ stations: l.deeds })),
+  { kind: "boss", balls: BOSS_HEARTS },
+  "bell",
+);
 
-export const firstStopOf = (land: number): number => STOPS.findIndex((s) => s.land === land);
+export const firstStopOf = (land: number): number => firstStationOf(STOPS, land);
+
 
 // ---- where one has got to is remembered after every ball
 
@@ -159,13 +151,10 @@ const SAVE_KEY = "swingworld.gardenAdventure";
 
 export const freshJourney = (): Journey => ({ stop: 0, lap: 1, shots: 0, zombies: 0, friends: 0 });
 
-const whole = (v: unknown, least: number, most: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(least, Math.min(most, Math.round(v))) : least);
-
 export function loadJourney(): Journey {
   const j = freshJourney();
   try {
-    if (typeof window === "undefined") return j;
-    const saved = JSON.parse(window.localStorage?.getItem(SAVE_KEY) ?? "null") as Partial<Journey> | null;
+    const saved = readSaved<Journey>(SAVE_KEY);
     if (saved) {
       j.stop = whole(saved.stop, 0, STOPS.length - 1);
       j.lap = whole(saved.lap, 1, 999);
@@ -183,9 +172,5 @@ export function loadJourney(): Journey {
 }
 
 export function saveJourney(j: Journey): void {
-  try {
-    if (typeof window !== "undefined") window.localStorage?.setItem(SAVE_KEY, JSON.stringify(j));
-  } catch {
-    // storage refused: the journey goes on, only the place is forgotten
-  }
+  writeSaved(SAVE_KEY, j);
 }

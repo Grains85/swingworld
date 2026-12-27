@@ -34,6 +34,10 @@ const BANG = 9.5;
 /** The clock has been ringing this long before a ball begins the next journey. */
 const FINALE_HOLD = 6;
 const BALL_UP = 0.2;
+/** How far the drawbridge leans back while it is up (radians; it used to stand straight up like a door). */
+const BRIDGE_UP = -1.12;
+/** ...and turned a little to the side, so one sees its railings and thickness instead of a flat face. */
+const BRIDGE_TURN = 0.62;
 
 type Sleeper = { group: THREE.Group; limbs: ZombieLimbs; hat: THREE.Object3D | null; x: number; z: number; y: number; phase: number; turn: number; stop: number; gait: Gathering };
 /** `own`: made for this one thing, so its shapes can go when it has flown. */
@@ -49,8 +53,12 @@ function brick(k: Kit, g: THREE.Group, land: string, nr: number): void {
     k.tube(g, 0.47, 0.47, 1.86, k.mat(0x5a4230, 0.95), [0, 0, 0], [askew, 0, Math.PI / 2], 16);
     for (const s of [-1, 1]) k.tube(g, 0.4, 0.4, 0.03, k.mat(0xb08a5a, 0.9), [s * 0.94, 0, 0], [0, 0, Math.PI / 2], 16);
   } else if (land === "snow") {
-    k.box(g, 1.84, 0.88, 1.3, k.mat([0x9cc4d8, 0xb4d4e2, 0x86b2ca][nr % 3], 0.2, 0, 0.06), [0, 0, 0], [0, askew, 0]);
-    k.box(g, 1.7, 0.12, 1.2, k.mat(0xeef4f8, 0.95), [0, 0.44, 0], [0, askew, 0]);
+    // clear, deep crystal blue with bright edges, so the wall stands out against the snow
+    const ice = k.mat([0x2f8fe0, 0x3fb4ee, 0x2576cc][nr % 3], 0.12, 0.05, 0.22);
+    k.box(g, 1.84, 0.88, 1.3, ice, [0, 0, 0], [0, askew, 0]);
+    k.box(g, 1.86, 0.07, 1.32, k.mat(0xd8fbff, 0.2, 0, 0.9), [0, 0.4, 0], [0, askew, 0]);
+    k.box(g, 1.86, 0.06, 1.32, k.mat(0x1b4f9c, 0.3, 0, 0.05), [0, -0.41, 0], [0, askew, 0]);
+    if (nr % 2 === 0) k.add(g, new THREE.OctahedronGeometry(0.34, 0), k.mat(0x8ff0ff, 0.1, 0, 0.7), [Math.sin(nr * 3.1) * 0.5, 0.62, 0.1], [0.7, 1.4, 1.1]);
   } else if (land === "mine") {
     k.box(g, 1.7, 0.88, 1.25, k.mat([0x8a6a44, 0x78583a, 0x82603e][nr % 3], 0.9), [0, 0, 0]);
     for (const y of [-0.36, 0.36]) k.box(g, 1.78, 0.14, 1.33, k.mat(0x4e3a28, 0.9), [0, y, 0]);
@@ -386,24 +394,92 @@ export class GardenAdventureMode implements GameMode {
         break;
       }
       case "bridge": {
-        // the bridge stands on end on the far side; its rope runs over a post with a red knot to shoot at
+        // a drawbridge pulled up on the far side, leaning back so one sees its deck, with railings, ropes and a striped beam:
+        // never a flat dark door. Its ropes run over two posts with red knobs to shoot at.
+        const plank = k.mat(0xc08a4e, 0.85);
+        const plankDark = k.mat(0x9a6836, 0.88);
+        const rail = k.mat(0xe0b070, 0.8);
         const deck = new THREE.Group();
-        for (let i = 0; i < 9; i++) k.box(deck, 5.4, 0.26, 1.06, i % 2 ? wood : dark, [0, 0, 0.6 + i * 1.14]);
-        for (const s of [-1, 1]) k.box(deck, 0.22, 0.9, 10.2, wood, [s * 2.7, 0.35, 5.1]);
+        for (let i = 0; i < 9; i++) k.box(deck, 5.4, 0.26, 1.06, i % 2 ? plank : plankDark, [0, 0, 0.6 + i * 1.14]);
+        for (const sx of [-1, 1]) {
+          for (let i = 0; i < 4; i++) k.box(deck, 0.2, 1.25, 0.2, rail, [sx * 2.7, 0.75, 0.7 + i * 3.1]);
+          k.box(deck, 0.22, 0.2, 10.2, rail, [sx * 2.7, 1.4, 5.1]);
+          k.box(deck, 0.14, 0.12, 10.2, plankDark, [sx * 2.7, 0.8, 5.1]);
+        }
+        // striped beams across the top end, and bright diagonal braces on both faces so whichever side shows reads as a bridge
+        for (let i = 0; i < 6; i++) for (const yy of [-0.2, 0.2]) k.box(deck, 0.9, 0.5, 0.12, k.mat(i % 2 ? 0xf4f0e4 : 0xe0433a, 0.6), [-2.25 + i * 0.9, yy, 10.25]);
+        for (const yy of [-0.2, 0.34]) {
+          const len = Math.hypot(5.0, 8.6);
+          const ang = Math.atan2(5.0, 8.6);
+          for (const sx of [-1, 1]) k.box(deck, 0.26, 0.12, len, k.mat(0xf2c27a, 0.8), [0, yy, 5.1], [0, sx * ang, 0]);
+        }
+        for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) k.box(deck, 0.2, 1.25, 0.2, rail, [sx * 2.7, -0.75, 0.7 + i * 3.1]);
+        for (const sx of [-1, 1]) k.box(deck, 0.22, 0.2, 10.2, rail, [sx * 2.7, -1.4, 5.1]);
         weld(deck);
-        wear(deck, 0.3);
+        wear(deck, 0.18);
         castShadows(deck);
         deck.position.set(0, 0.06, -5.2);
-        deck.rotation.x = -1.42;
+        deck.rotation.x = BRIDGE_UP;
+        deck.rotation.y = BRIDGE_TURN;
         group.add(deck);
         deed.hinge = deck;
-        for (const s of [-1, 1]) {
+        for (const sx of [-1, 1]) {
           piece((g) => {
             k.tube(g, 0.3, 0.36, 6.4, wood, [0, 0, 0], [0, 0, 0], 12);
             k.ball(g, 0.5, k.mat(0xe0433a, 0.4), [0, 3.4, 0]);
-          }, s * 3.3, 3.2, -4.6);
+            k.tube(g, 0.07, 0.07, 3.6, k.mat(0xe8d8a8, 0.9), [0, 3.1, 1.6], [1.15, 0, 0], 8);
+          }, sx * 3.3, 3.2, -4.6);
         }
         for (let i = 0; i < 5; i++) this.sleeper(stop, i, at.x + (i - 2) * 1.9, at.z - 8 - (i % 2) * 1.8);
+        break;
+      }
+      case "lantern": {
+        // a string of paper lanterns hung between two poles across the road, dark until the ball lights them
+        for (const sx of [-1, 1]) {
+          piece((g) => {
+            k.tube(g, 0.16, 0.2, 5.6, wood, [0, 2.8, 0], [0, 0, 0], 10);
+            k.ball(g, 0.26, k.mat(0xf0b83a, 0.35, 0.6), [0, 5.7, 0]);
+          }, sx * 4.2, 0, 0);
+        }
+        piece((g) => k.tube(g, 0.035, 0.035, 8.4, dark, [0, 0, 0], [0, 0, Math.PI / 2], 6), 0, 5.35, 0);
+        const colors = [0xff3b4e, 0xffb020, 0xff4fa8, 0xff7a1a, 0xf43f6e, 0xffc83a];
+        for (let i = 0; i < 6; i++) {
+          const x = -3.3 + i * 1.32;
+          const y = 4.55 - Math.sin((i / 5) * Math.PI) * 0.55;
+          piece((g) => {
+            k.tube(g, 0.025, 0.025, 0.5, dark, [0, 0.62, 0], [0, 0, 0], 6);
+            const paper = k.mat(colors[i], 0.55, 0, 0.12);
+            k.ball(g, 0.46, paper, [0, 0, 0], [1, 1.2, 1]);
+            for (const yy of [-0.5, 0.5]) k.tube(g, 0.17, 0.17, 0.1, k.mat(0x3a2a20, 0.7), [0, yy, 0], [0, 0, 0], 12);
+            k.tube(g, 0.03, 0.03, 0.34, k.mat(0xffd24a, 0.6), [0, -0.7, 0], [0, 0, 0], 6);
+          }, x, y, 0);
+        }
+        for (let i = 0; i < 3; i++) this.sleeper(stop, i, at.x + (i - 1) * 3.2, at.z - 3.2);
+        break;
+      }
+      case "chest": {
+        // a big treasure chest: warm wood, gold bands and lock, a rounded lid with a gold ridge
+        const chestWood = k.mat(0xd0702c, 0.7);
+        const chestDark = k.mat(0x8a4418, 0.8);
+        const gold = k.mat(0xffcc3a, 0.28, 0.75, 0.25);
+        piece((g) => {
+          k.box(g, 4.2, 1.9, 2.7, chestWood, [0, 0.95, 0]);
+          k.box(g, 4.26, 0.22, 2.76, chestDark, [0, 0.2, 0]);
+          for (const sx of [-1.35, 1.35]) k.box(g, 0.36, 1.94, 2.76, gold, [sx, 0.95, 0]);
+          k.box(g, 4.3, 0.2, 2.8, gold, [0, 1.86, 0]);
+        }, 0, 0, 0);
+        const lid = piece((g) => {
+          k.box(g, 4.2, 0.7, 2.7, chestWood, [0, 0.35, -1.35]);
+          const dome = new THREE.CylinderGeometry(1.35, 1.35, 4.2, 20, 1, false, 0, Math.PI);
+          dome.rotateZ(Math.PI / 2);
+          dome.rotateY(Math.PI / 2);
+          k.add(g, dome, chestWood, [0, 0.7, -1.35]);
+          for (const sx of [-1.35, 1.35]) k.box(g, 0.38, 0.74, 2.76, gold, [sx, 0.35, -1.35]);
+          k.box(g, 0.7, 0.9, 0.18, gold, [0, 0.2, 0.06]);
+          k.box(g, 0.22, 0.3, 0.22, chestDark, [0, 0.12, 0.1]);
+        }, 0, 1.92, 1.35);
+        lid.name = "lid";
+        for (let i = 0; i < 4; i++) this.sleeper(stop, i, at.x + (i % 2 ? 1 : -1) * (3.6 + (i >> 1) * 1.4), at.z - (i >> 1) * 1.8 + 0.6);
         break;
       }
       case "boss":
@@ -520,6 +596,8 @@ export class GardenAdventureMode implements GameMode {
     } else if (s.kind === "bell") {
       this.hud.say({ sv: "Där hänger den! Slå på klockan så att hela världen vaknar!", en: "There it hangs! Hit the clock and wake the whole world!" });
     } else if (s.i === 0 && s.kind === "cage") this.hud.say({ sv: "Hör du? Någon ropar inifrån buren!", en: "Do you hear? Somebody is calling from the cage!" });
+    else if (s.i === 0 && s.kind === "lantern") this.hud.say({ sv: "Lyktorna är släckta. Tänd dem, så blir det fest!", en: "The lanterns are out. Light them, and the party begins!" });
+    else if (s.i === 0 && s.kind === "chest") this.hud.say({ sv: "En skattkista! Vad kan det vara i den?", en: "A treasure chest! What could be inside?" });
     else if (s.i === 0 && s.kind === "bridge" && s.n > 30) this.hud.say({ sv: "En bro till. Du vet hur man gör!", en: "Another bridge. You know what to do!" });
   }
 
@@ -709,6 +787,31 @@ export class GardenAdventureMode implements GameMode {
       this.launchNear(d.at, 24);
       this.audio.waterSkip();
       word = L("Plask!", "Splash!");
+    } else if (kind === "lantern") {
+      // the lanterns light up warm and bright, bob up on their strings and let go of a shower of sparks
+      for (const p of d.pieces.slice(2)) {
+        p.traverse((c) => {
+          const m = (c as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+          if (m?.isMeshStandardMaterial) m.emissiveIntensity = 2.6;
+        });
+        this.fx.burstSparks(p.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.4, 0)), 0xffc23a, 10);
+      }
+      d.fallen = 0;
+      this.world.glow(0.8);
+      this.audio.fairyChime();
+      this.fx.burstConfetti(d.at.clone().setY(d.at.y + 4), 40);
+      word = L("Lyktorna lyser!", "The lanterns are lit!");
+    } else if (kind === "chest") {
+      const lid = d.group.getObjectByName("lid");
+      if (lid) lid.rotation.x = -1.9;
+      const w = d.at.clone().setY(d.at.y + 1.8);
+      this.fx.burstConfetti(w, 60);
+      this.fx.burstSparks(w, 0xffd84a, 40);
+      for (let i = 0; i < 5; i++) this.fireworks.rocket(d.at.x + (i - 2) * 6, d.at.z - 18 - (i % 2) * 8, 18 + (i % 3) * 6);
+      this.audio.fairyChime();
+      this.audio.cheer();
+      this.timer = 1.6;
+      word = L("En skatt!", "Treasure!");
     } else if (kind === "bridge") {
       d.fallen = 0.001;
       this.timer = 1.75;
@@ -875,6 +978,7 @@ export class GardenAdventureMode implements GameMode {
     if (at(1.2)) this.trail.clear();
     if (at(3.6)) this.hud.call(this.journey.shots + L(" slag", " swings"), this.journey.zombies + L(" zombier hem i säng", " zombies sent to bed"), "grand");
     if (at(7.2)) this.hud.call(this.journey.friends + L(" vänner räddade", " friends set free"), L("Tack för hjälpen!", "Thank you for your help!"), "grand");
+    if (at(10.4)) this.hud.call(L("Vilken resa!", "What a journey!"), LANDS.length + L(" länder, ", " lands, ") + this.journey.shots + L(" slag och massor av skratt", " swings and lots of laughter"), "grand");
     if (before < FINALE_HOLD && t >= FINALE_HOLD) {
       this.hud.invite(true);
       this.ball.visible = this.ring.visible = this.tee.visible = true;
@@ -1060,7 +1164,8 @@ export class GardenAdventureMode implements GameMode {
       d.fallen = Math.min(1, d.fallen + step * 1.05);
       const k = d.fallen;
       const a = k < 0.7 ? (k / 0.7) ** 2.4 : 1 - Math.sin(((k - 0.7) / 0.3) * Math.PI) * 0.06;
-      d.hinge.rotation.x = -1.42 * (1 - a);
+      d.hinge.rotation.x = BRIDGE_UP * (1 - a);
+      d.hinge.rotation.y = BRIDGE_TURN * (1 - a);
       if (before < 0.7 && k >= 0.7) {
         this.shake.kick(0.6);
         this.audio.collapse();

@@ -34,12 +34,18 @@ export const BORDERS = LANDS.map((_, i) => stopZ(firstStopOf(i)) - 8);
 /** Streams that cross the road, one under every bridge. */
 export const STREAMS: readonly number[] = STOPS.filter((s) => s.kind === "bridge").map((s) => deedZ(s.n));
 
-const LAND_LENGTH = 11 * LEG;
+/** Where a climb starts and ends, counted in lands: 3 is where land 3 begins, 4.4 is four tenths of the way through land 4. */
+const along = (land: number) => {
+  const i = Math.floor(land);
+  const a = BORDERS[i] ?? ROAD_END;
+  const b = BORDERS[i + 1] ?? ROAD_END;
+  return a + (land - i) * (b - a);
+};
 
 /** The road's own height, over bridges and all. */
 export function roadY(z: number): number {
-  // (the climbs are measured along the road, so that they are as gentle as they are long)
-  const ramp = (from: number, to: number) => smooth(-from * LAND_LENGTH, -to * LAND_LENGTH, z);
+  // (the climbs are measured along the road, so that they are as gentle as they are long, and follow the lands however long they are)
+  const ramp = (from: number, to: number) => smooth(along(from), along(to), z);
   const climb = 11 * ramp(3, 4.4) - 9 * ramp(4.6, 5.8) + 4 * ramp(6.2, 7.2);
   return 2.6 * Math.sin(z / 74) + 1.0 * Math.sin(z / 37 + 2) + climb;
 }

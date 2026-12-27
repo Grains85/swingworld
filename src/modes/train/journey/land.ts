@@ -18,11 +18,11 @@ const TONES: Record<LandId, Tone> = {
   garden: { tint: 0xffffff, fog: 0xb4c6cf, from: 40, to: 330, sun: 0xffe6bd, sunPower: 4.4, sky: 0xcfe2f2, under: 0x5a5a34, skyPower: 0.75, ambient: 0.75, dusk: 0, night: 0, lights: 0 },
   pumpkins: { tint: 0xffe2bc, fog: 0xd2b48c, from: 24, to: 260, sun: 0xffc583, sunPower: 4.6, sky: 0xe8d4b8, under: 0x6a4a28, skyPower: 0.7, ambient: 0.65, dusk: 0.6, night: 0, lights: 0 },
   mill: { tint: 0xf4fbff, fog: 0xbccdd2, from: 30, to: 300, sun: 0xffefd0, sunPower: 4.2, sky: 0xd4e6f0, under: 0x4e5c34, skyPower: 0.8, ambient: 0.78, dusk: 0, night: 0, lights: 0 },
-  mushrooms: { tint: 0x7f9c9c, fog: 0x2f4c4c, from: 8, to: 130, sun: 0xb8e0d0, sunPower: 1.7, sky: 0x7fb0a8, under: 0x24302a, skyPower: 0.7, ambient: 0.4, dusk: 0.8, night: 0.45, lights: 0 },
+  mushrooms: { tint: 0xd8f0ea, fog: 0x6f9a98, from: 22, to: 240, sun: 0xffe8c8, sunPower: 3.6, sky: 0xb8e0dc, under: 0x4a6a44, skyPower: 1.05, ambient: 0.85, dusk: 0.18, night: 0.04, lights: 0 },
   snow: { tint: 0xf2f7ff, fog: 0xc0cedb, from: 18, to: 250, sun: 0xffe9d2, sunPower: 2.9, sky: 0xc4d8ee, under: 0x8c9cb0, skyPower: 0.6, ambient: 0.6, dusk: 0.15, night: 0, lights: 0 },
   beach: { tint: 0xffffff, fog: 0xbcd2d8, from: 60, to: 420, sun: 0xffe8c4, sunPower: 4.0, sky: 0xd0e6f0, under: 0x9a8660, skyPower: 0.7, ambient: 0.7, dusk: 0.2, night: 0, lights: 0 },
   mine: { tint: 0xc08a78, fog: 0x5e4440, from: 14, to: 190, sun: 0xff9a5c, sunPower: 3.0, sky: 0xb08a90, under: 0x3a2a26, skyPower: 0.65, ambient: 0.45, dusk: 1, night: 0.25, lights: 0 },
-  castle: { tint: 0x8090c0, fog: 0x1d2b40, from: 16, to: 260, sun: 0xa8c4f4, sunPower: 1.9, sky: 0x7898cc, under: 0x1e2a34, skyPower: 0.85, ambient: 0.32, dusk: 1, night: 0.94, lights: 1 },
+  castle: { tint: 0xdde4ff, fog: 0x7a8cc0, from: 40, to: 380, sun: 0xe8ecff, sunPower: 3.8, sky: 0xc4d4f8, under: 0x56667a, skyPower: 1.25, ambient: 0.95, dusk: 0.35, night: 0.22, lights: 1 },
 };
 const toneAt = (i: number): Tone => TONES[LANDS[Math.min(LANDS.length - 1, Math.max(0, i))].id];
 
@@ -403,7 +403,7 @@ export class JourneyWorld {
     }
     const beach = LANDS.findIndex((l) => l.id === "beach");
     const mid = (BORDERS[beach] + (BORDERS[beach + 1] ?? ROAD_END)) / 2;
-    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), water(0x0f5264, 0.94, 60));
+    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), water(0x12a8c4, 0.94, 60));
     this.sea.rotation.x = -Math.PI / 2;
     this.sea.position.set(roadX(mid) + 462, SEA_Y, mid);
     this.sea.receiveShadow = true;

@@ -27,7 +27,7 @@ const { GardenAdventureMode } = await import("../src/modes/train/GardenAdventure
   assert.equal(LANDS.length, 8);
   assert.equal(new Set(LANDS.map((l) => l.boss)).size, LANDS.length, "every land has a boss of its own");
   assert.equal(STOPS.at(-1).kind, "bell");
-  assert.equal(new Set(STOPS.map((s) => s.kind)).size, 9, "every kind of deed is met");
+  assert.equal(new Set(STOPS.map((s) => s.kind)).size, 11, "every kind of deed is met");
   for (const [i, l] of LANDS.entries()) {
     const here = STOPS.filter((s) => s.land === i);
     assert.equal(here.filter((s) => s.kind === "boss").length, BOSS_HEARTS, l.sv);
@@ -89,7 +89,9 @@ for (let n = 0; n < STOPS.length; n++) {
 assert.equal(mode.phase, "finale", "the clock rings");
 total = mode.journey.zombies;
 assert(longest < 7, `at most a few seconds from ball to ball (${longest.toFixed(1)})`);
-assert.equal(met.size, 9);
+assert.equal(met.size, 11);
+  assert(STOPS.some((s) => s.kind === "lantern") && STOPS.some((s) => s.kind === "chest"), "the new lantern and treasure stops are on the trail");
+  assert(STOPS.length >= 96, `the journey is longer than before (${STOPS.length} balls)`);
 
 // the ball after the last begins the next journey
 mode.onShot({ source: "test", at: 0, ...swings[0] });
@@ -99,7 +101,7 @@ assert.deepEqual([mode.journey.stop, mode.journey.lap], [0, 2]);
 assert.deepEqual([loadJourney().stop, loadJourney().lap], [0, 2]);
 
 // taken up again anywhere, it is as if one had never been away
-for (const n of [21, 23, 24, 43, 63, 87]) {
+for (const n of [21, 23, 24, 43, 63, 87, STOPS.length - 2]) {
   mode.begin({ stop: n, lap: 1, shots: 0, zombies: 0, friends: 2 });
   for (let i = 0; i < 20; i++) mode.update(1 / 30);
   assert.equal(mode.phase, "ready");

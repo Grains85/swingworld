@@ -31,11 +31,11 @@ export const NATURE: Record<LandId, Nature> = {
   garden: { ground: [1, 0.12, 0, 0], tone: 0x5a7034, patch: 0x7c7a3e, road: 0x8a7354, blade: 0x7f9a3c, thick: 1, tall: 1 },
   pumpkins: { ground: [0.7, 0.55, 0, 0], tone: 0x7d7036, patch: 0x8f6a34, road: 0x80644a, blade: 0xb39a4a, thick: 0.85, tall: 1.05 },
   mill: { ground: [1, 0.05, 0, 0], tone: 0x4d7236, patch: 0x6c8440, road: 0x8c7a5e, blade: 0x7da446, thick: 1, tall: 1.2 },
-  mushrooms: { ground: [0.3, 0.9, 0, 0], tone: 0x3a4a2e, patch: 0x54452e, road: 0x54483a, blade: 0x5a7a44, thick: 0.45, tall: 0.75 },
+  mushrooms: { ground: [0.3, 0.9, 0, 0], tone: 0x4e7a3c, patch: 0x6a5a38, road: 0x7a6648, blade: 0x6faa4c, thick: 0.45, tall: 0.75 },
   snow: { ground: [0, 0, 1, 0.12], tone: 0xdfe6ee, patch: 0xc4d0de, road: 0xa9b4c2, blade: 0xb5a888, thick: 0.16, tall: 1.1 },
-  beach: { ground: [0.08, 0, 1, 0], tone: 0xc7b084, patch: 0xb49c70, road: 0xb09a72, blade: 0xa5a868, thick: 0.42, tall: 1.25 },
+  beach: { ground: [0.08, 0, 1, 0], tone: 0xf0c46a, patch: 0xe0a850, road: 0xd8a85c, blade: 0xc8c04a, thick: 0.42, tall: 1.25 },
   mine: { ground: [0, 0.15, 0.2, 1], tone: 0x5e544c, patch: 0x4a4038, road: 0x4e443c, blade: 0x8a7a52, thick: 0.14, tall: 0.9 },
-  castle: { ground: [0.7, 0.5, 0, 0.1], tone: 0x3d4a38, patch: 0x46443a, road: 0x5c5a58, blade: 0x5d7a5a, thick: 0.7, tall: 1.05 },
+  castle: { ground: [0.7, 0.5, 0, 0.1], tone: 0x4e7048, patch: 0x5a5a44, road: 0x7a7480, blade: 0x6a9a5e, thick: 0.7, tall: 1.05 },
 };
 const natureAt = (i: number): Nature => NATURE[LANDS[Math.min(LANDS.length - 1, Math.max(0, i))].id];
 
