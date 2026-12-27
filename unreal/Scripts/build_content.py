@@ -655,24 +655,75 @@ def water():
     plug(c_em, P.MP_EMISSIVE_COLOR)
     number(crys, 0.10, P.MP_ROUGHNESS, 140)
     number(crys, 0.95, P.MP_SPECULAR, 200)
-    return done(crys)
+    done(crys)
+
+    # Monumental textured alpine/volcanic mountain range material (parameterized RockTint, SnowAmt, BaseZ, PeakH)
+    peak = material("M_AlpinePeak")
+    pk_wp = node(peak, unreal.MaterialExpressionWorldPosition, -980, -180)
+    pk_wn = node(peak, unreal.MaterialExpressionVertexNormalWS, -980, -60)
+    pk_rt = node(peak, unreal.MaterialExpressionVectorParameter, -980, 60, parameter_name="RockTint", default_value=unreal.LinearColor(0.18, 0.20, 0.22, 1.0))
+    pk_sn = node(peak, unreal.MaterialExpressionScalarParameter, -980, 190, parameter_name="SnowAmt", default_value=0.0)
+    pk_bz = node(peak, unreal.MaterialExpressionScalarParameter, -980, 300, parameter_name="BaseZ", default_value=0.0)
+    pk_ph = node(peak, unreal.MaterialExpressionScalarParameter, -980, 410, parameter_name="PeakH", default_value=18000.0)
+    pk_col = code(peak, ALPINE_PEAK_CODE, {
+        "WorldPos": (pk_wp, ""),
+        "WorldNrm": (pk_wn, ""),
+        "RockTint": (pk_rt, ""),
+        "SnowAmt": (pk_sn, ""),
+        "BaseZ": (pk_bz, ""),
+        "PeakH": (pk_ph, ""),
+    }, 3, -40)
+    plug(pk_col, P.MP_BASE_COLOR)
+    number(peak, 0.88, P.MP_ROUGHNESS, 140)
+    number(peak, 0.24, P.MP_SPECULAR, 200)
+    return done(peak)
 
 
 
 WATERFALL_CODE = """
-// Cascading vertical waterfall shader: scrolling foam ribbons, turbulent spray & soft feathered ends
-float vScroll1 = frac(Uv.y - Time * 0.72);
-float vScroll2 = frac(Uv.y * 1.85 - Time * 1.18);
-float uWarp = Uv.x * 6.0 + sin(Uv.y * 9.0 - Time * 5.2) * 0.25 + cos(WorldPos.x * 0.008 + WorldPos.y * 0.008) * 0.8;
-float streak1 = 0.5 + 0.5 * sin(uWarp * 3.1 + sin(vScroll1 * 18.84) * 1.4);
-float streak2 = 0.5 + 0.5 * cos(uWarp * 5.7 - vScroll2 * 12.56);
-float cascade = saturate(streak1 * 0.62 + streak2 * 0.48);
-float crest = smoothstep(0.0, 0.14, Uv.y) * smoothstep(1.0, 0.84, Uv.y);
-float topSplash = (1.0 - smoothstep(0.0, 0.20, Uv.y)) * 0.85;
-float botSplash = smoothstep(0.76, 1.0, Uv.y) * 0.95;
-float sideFade = smoothstep(0.0, 0.14, Uv.x) * smoothstep(1.0, 0.86, Uv.x);
-float foam = saturate(smoothstep(0.38, 0.86, cascade) * 0.88 + topSplash + botSplash);
-return float2(foam, saturate((0.55 + foam * 0.45) * crest * sideFade + (topSplash + botSplash) * 0.55 * sideFade));
+// Fine photorealistic cascading waterfall spray: multi-frequency vertical water filaments + soft feathered mist
+float v1 = Uv.y * 3.5 - Time * 1.45;
+float v2 = Uv.y * 7.2 - Time * 2.35;
+float v3 = Uv.y * 14.0 - Time * 3.60;
+float u = Uv.x;
+float f1 = 0.5 + 0.5 * sin(u * 26.0 + sin(v1 * 6.283 + u * 9.0) * 1.8);
+float f2 = 0.5 + 0.5 * cos(u * 48.0 - v2 * 6.283 + sin(u * 17.0) * 2.1);
+float f3 = 0.5 + 0.5 * sin(u * 85.0 + v3 * 6.283 + WorldPos.z * 0.015);
+float ribbons = saturate(f1 * 0.45 + f2 * 0.35 + f3 * 0.25);
+float centerStream = exp(-pow((u - 0.5) * 2.35, 2.0));
+float sideStream1 = exp(-pow((u - 0.26) * 5.2, 2.0)) * 0.72;
+float sideStream2 = exp(-pow((u - 0.74) * 5.2, 2.0)) * 0.68;
+float streamMask = saturate(centerStream + sideStream1 + sideStream2);
+float topFade = smoothstep(0.0, 0.10, Uv.y);
+float botFade = smoothstep(1.0, 0.82, Uv.y);
+float sideFade = smoothstep(0.02, 0.20, u) * smoothstep(0.98, 0.80, u);
+float topMist = (1.0 - smoothstep(0.0, 0.18, Uv.y)) * 0.75 * streamMask;
+float botMist = smoothstep(0.72, 1.0, Uv.y) * 0.92 * streamMask;
+float foam = saturate(smoothstep(0.28, 0.80, ribbons * (0.65 + 0.45 * streamMask)) + topMist + botMist);
+float alpha = saturate((0.38 + foam * 0.58) * streamMask * topFade * sideFade * (0.35 + 0.65 * botFade) + botMist * 0.45 * sideFade);
+return float2(foam, alpha);
+"""
+
+ALPINE_PEAK_CODE = """
+// Triplanar rocky alpine/volcanic mountain strata with slope-dependent cliffs, forested base & optional snow-dusted peaks
+float3 n = normalize(WorldNrm);
+float slope = 1.0 - saturate(n.z);
+float h = saturate((WorldPos.z - BaseZ) / max(1000.0, PeakH));
+float2 p = WorldPos.xy * 0.00014;
+float n1 = 0.5 + 0.5 * sin(p.x * 9.3 + p.y * 7.1 + WorldPos.z * 0.0007);
+float n2 = 0.5 + 0.5 * cos(p.x * 21.7 - p.y * 18.4 - WorldPos.z * 0.0014);
+float n3 = 0.5 + 0.5 * sin(p.x * 47.0 + cos(p.y * 39.0) * 1.7 + WorldPos.z * 0.0031);
+float crag = saturate(n1 * 0.48 + n2 * 0.34 + n3 * 0.18);
+float3 rockDark = RockTint.rgb * (0.58 + 0.24 * crag);
+float3 rockLight = RockTint.rgb * (0.90 + 0.22 * crag);
+float3 rockCol = lerp(rockDark, rockLight, saturate(slope * 0.85 + crag * 0.35));
+float3 lushCol = lerp(float3(0.034, 0.100, 0.028), float3(0.064, 0.152, 0.040), crag);
+float rockMask = smoothstep(0.22, 0.56, h + slope * 0.48 - 0.10 * crag);
+float3 col = lerp(lushCol, rockCol, rockMask);
+// Natural high-altitude alpine snow ridges when SnowAmt > 0 (e.g. Magic Golf alpine peaks)
+float snowMask = smoothstep(0.54, 0.78, h - slope * 0.30 + (crag - 0.5) * 0.18) * SnowAmt;
+col = lerp(col, float3(0.86, 0.91, 0.97), saturate(snowMask));
+return col;
 """
 
 FLAG_WAVE = """
@@ -1260,7 +1311,7 @@ def import_local_megascans(tex):
 
 def main():
     if os.environ.get("HQ_REBUILD_ALL") == "1":
-        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome", "M_Waterfall", "M_MagicCrystal"):
+        for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome", "M_Waterfall", "M_MagicCrystal", "M_AlpinePeak"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
                 assets.delete_asset("%s/%s" % (SW, name))
         for folder in ("Meshes", "Raw", "Textures"):
