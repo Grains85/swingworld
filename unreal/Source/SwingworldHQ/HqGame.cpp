@@ -666,6 +666,209 @@ void AHqHud::DrawPremiumPill(float X, float Y, float W, float H, float R, float 
 	FillRoundedRect(X, Y, W, H, R, FLinearColor(0.04f, 0.07f, 0.11f, 0.88f * Alpha));
 }
 
+namespace
+{
+	float HqSdRoundBox(float Px, float Py, float Bx, float By, float R)
+	{
+		const float Qx = FMath::Abs(Px) - Bx + R;
+		const float Qy = FMath::Abs(Py) - By + R;
+		const float Ox = FMath::Max(Qx, 0.f), Oy = FMath::Max(Qy, 0.f);
+		return FMath::Sqrt(Ox * Ox + Oy * Oy) + FMath::Min(FMath::Max(Qx, Qy), 0.f) - R;
+	}
+
+	float HqSdTriangle(const FVector2D& P, const FVector2D& A, const FVector2D& B, const FVector2D& C)
+	{
+		const FVector2D E0 = B - A, E1 = C - B, E2 = A - C;
+		const FVector2D V0 = P - A, V1 = P - B, V2 = P - C;
+		auto Seg = [](const FVector2D& V, const FVector2D& E) { return V - E * FMath::Clamp((float)FVector2D::DotProduct(V, E) / (float)FVector2D::DotProduct(E, E), 0.f, 1.f); };
+		const FVector2D Pq0 = Seg(V0, E0), Pq1 = Seg(V1, E1), Pq2 = Seg(V2, E2);
+		const float S = FMath::Sign(E0.X * E2.Y - E0.Y * E2.X);
+		const float D = FMath::Min3((float)Pq0.SizeSquared(), (float)Pq1.SizeSquared(), (float)Pq2.SizeSquared());
+		const float Sg = FMath::Min3(S * (V0.X * E0.Y - V0.Y * E0.X), S * (V1.X * E1.Y - V1.Y * E1.X), S * (V2.X * E2.Y - V2.Y * E2.X));
+		return -FMath::Sqrt(D) * FMath::Sign(Sg);
+	}
+
+	float HqCover(float D) { return FMath::Clamp(0.5f - D, 0.f, 1.f); }
+
+	/** Straight-alpha "over" composite; Dst holds straight (non-premultiplied) linear RGBA. */
+	void HqOver(float* Dst, float R, float G, float B, float A)
+	{
+		if (A <= 0.f) return;
+		const float OutA = A + Dst[3] * (1.f - A);
+		if (OutA <= 0.f) return;
+		Dst[0] = (R * A + Dst[0] * Dst[3] * (1.f - A)) / OutA;
+		Dst[1] = (G * A + Dst[1] * Dst[3] * (1.f - A)) / OutA;
+		Dst[2] = (B * A + Dst[2] * Dst[3] * (1.f - A)) / OutA;
+		Dst[3] = OutA;
+	}
+
+	uint8 HqToSrgbByte(float Lin)
+	{
+		Lin = FMath::Clamp(Lin, 0.f, 1.f);
+		const float S = Lin <= 0.0031308f ? Lin * 12.92f : 1.055f * FMath::Pow(Lin, 1.f / 2.4f) - 0.055f;
+		return (uint8)FMath::Clamp(FMath::RoundToInt(S * 255.f), 0, 255);
+	}
+}
+
+float AHqHud::EnsurePinCard(int32 CardW, int32 CardH, float Radius, float Border, float PtrH, float PtrHalfW, float Pad, bool bPointer)
+{
+	CardW = FMath::Max(8, CardW);
+	CardH = FMath::Max(8, CardH);
+	const int32 IPad = FMath::CeilToInt(Pad);
+	const int32 IPtr = bPointer ? FMath::CeilToInt(PtrH) : 0;
+	const int32 TexW = CardW + 2 * IPad;
+	const int32 TexH = CardH + 2 * IPad + IPtr;
+	const int32 Key = (FMath::RoundToInt(Radius * 4.f) * 7) ^ (FMath::RoundToInt(Border * 4.f) * 131) ^ (FMath::RoundToInt(PtrHalfW * 4.f) * 17);
+	TObjectPtr<UTexture2D>& Slot = bPointer ? PinCardTex : AimCardTex;
+	int32& SlotW = bPointer ? PinCardW : AimCardW;
+	int32& SlotH = bPointer ? PinCardH : AimCardH;
+	int32& SlotKey = bPointer ? PinCardKey : AimCardKey;
+	if (Slot && SlotW == TexW && SlotH == TexH && SlotKey == Key) return (float)IPad;
+
+	TArray<uint8> Bgra;
+	Bgra.SetNumZeroed(TexW * TexH * 4);
+	const float Cx = IPad + CardW * 0.5f;
+	const float Cy = IPad + CardH * 0.5f;
+	const float CardBottom = (float)(IPad + CardH);
+	// needle base tucked up into the white frame so it grows straight out of it
+	const float BaseY = CardBottom - Border * 0.6f;
+	const float TipY = CardBottom + PtrH;
+	const FVector2D TA(Cx - PtrHalfW, BaseY), TB(Cx + PtrHalfW, BaseY), TC(Cx, TipY);
+	const FLinearColor Fill = FLinearColor(FColor(0x0b, 0x0f, 0x14));
+
+	for (int32 Y = 0; Y < TexH; Y++)
+	{
+		for (int32 X = 0; X < TexW; X++)
+		{
+			const float Px = X + 0.5f, Py = Y + 0.5f;
+			const float DOut = HqSdRoundBox(Px - Cx, Py - Cy, CardW * 0.5f, CardH * 0.5f, Radius);
+			const float DIn = HqSdRoundBox(Px - Cx, Py - Cy, CardW * 0.5f - Border, CardH * 0.5f - Border, FMath::Max(1.f, Radius - Border));
+			float DNeedle = 1e6f;
+			float DShape = DOut;
+			float DShadow = HqSdRoundBox(Px - Cx, Py - 2.f - Cy, CardW * 0.5f, CardH * 0.5f, Radius);
+			if (bPointer)
+			{
+				DNeedle = HqSdTriangle(FVector2D(Px, Py), TA, TB, TC);
+				DShape = FMath::Min(DOut, DNeedle);
+				DShadow = FMath::Min(DShadow, HqSdTriangle(FVector2D(Px, Py - 2.f), TA, TB, TC));
+			}
+			float Pix[4] = { 0.f, 0.f, 0.f, 0.f };
+			// soft outer drop shadow
+			const float Shadow = 0.55f * FMath::Exp(-FMath::Max(DShadow, 0.f) / (Pad * 0.36f));
+			HqOver(Pix, 0.f, 0.f, 0.f, Shadow);
+			// crisp pure-white frame (+ needle)
+			float White = HqCover(DOut);
+			if (bPointer) White = FMath::Max(White, HqCover(DNeedle));
+			HqOver(Pix, 1.f, 1.f, 1.f, White);
+			// solid opaque deep obsidian fill
+			HqOver(Pix, Fill.R, Fill.G, Fill.B, HqCover(DIn));
+			// below the frame's inner edge the needle stays pure white
+			if (bPointer && Py > CardBottom - Border)
+			{
+				HqOver(Pix, 1.f, 1.f, 1.f, HqCover(DNeedle));
+			}
+			(void)DShape;
+
+			uint8* O = &Bgra[(Y * TexW + X) * 4];
+			O[0] = HqToSrgbByte(Pix[2]);
+			O[1] = HqToSrgbByte(Pix[1]);
+			O[2] = HqToSrgbByte(Pix[0]);
+			O[3] = (uint8)FMath::Clamp(FMath::RoundToInt(Pix[3] * 255.f), 0, 255);
+		}
+	}
+
+	UTexture2D* Tex = UTexture2D::CreateTransient(TexW, TexH, PF_B8G8R8A8);
+	if (!Tex || !Tex->GetPlatformData() || Tex->GetPlatformData()->Mips.Num() == 0) return (float)IPad;
+	Tex->SRGB = true;
+	Tex->Filter = TF_Bilinear;
+	Tex->AddressX = TA_Clamp;
+	Tex->AddressY = TA_Clamp;
+	Tex->NeverStream = true;
+	FTexture2DMipMap& Mip = Tex->GetPlatformData()->Mips[0];
+	void* Dst = Mip.BulkData.Lock(LOCK_READ_WRITE);
+	FMemory::Memcpy(Dst, Bgra.GetData(), Bgra.Num());
+	Mip.BulkData.Unlock();
+	Tex->UpdateResource();
+	Slot = Tex;
+	SlotW = TexW;
+	SlotH = TexH;
+	SlotKey = Key;
+	return (float)IPad;
+}
+
+void AHqHud::DrawPinCard(float CardLeft, float CardTop, float CardW, float CardH, float S, bool bPointer, bool bPointerUp, float Alpha)
+{
+	const float Radius = FMath::Min(9.f * S, CardH * 0.22f);
+	const float Border = FMath::Max(2.f, 3.f * S);
+	const float PtrH = bPointer ? 30.f * S : 0.f;
+	const float PtrHalfW = 6.5f * S;
+	const float Pad = FMath::Max(6.f, 11.f * S);
+	const int32 IW = FMath::RoundToInt(CardW), IH = FMath::RoundToInt(CardH);
+	const float IPad = EnsurePinCard(IW, IH, Radius, Border, PtrH, PtrHalfW, Pad, bPointer);
+	UTexture2D* Tex = bPointer ? PinCardTex.Get() : AimCardTex.Get();
+	if (!Tex) return;
+	const float DrawW = (float)Tex->GetSizeX(), DrawH = (float)Tex->GetSizeY();
+	const float X = FMath::RoundToFloat(CardLeft) - IPad;
+	const float PtrSpan = bPointer ? FMath::CeilToFloat(PtrH) : 0.f;
+	const FLinearColor Tint(1.f, 1.f, 1.f, Alpha);
+	if (bPointer && bPointerUp)
+	{
+		// pointer-up: the same picture mirrored vertically, needle rising from the card's top edge
+		const float Y = FMath::RoundToFloat(CardTop) - IPad - PtrSpan;
+		DrawTexture(Tex, X, Y, DrawW, DrawH, 0.f, 1.f, 1.f, -1.f, Tint, BLEND_Translucent);
+	}
+	else
+	{
+		const float Y = FMath::RoundToFloat(CardTop) - IPad;
+		DrawTexture(Tex, X, Y, DrawW, DrawH, 0.f, 0.f, 1.f, 1.f, Tint, BLEND_Translucent);
+	}
+}
+
+void AHqHud::EnsurePinTriangles()
+{
+	if (PinTriUpTex && PinTriDownTex) return;
+	const int32 N = 64;
+	for (int32 Dir = 0; Dir < 2; Dir++)
+	{
+		TArray<uint8> Bgra;
+		Bgra.SetNumZeroed(N * N * 4);
+		const bool bUp = Dir == 0;
+		const FVector2D A = bUp ? FVector2D(4.f, 50.f) : FVector2D(4.f, 14.f);
+		const FVector2D B = bUp ? FVector2D(60.f, 50.f) : FVector2D(60.f, 14.f);
+		const FVector2D C = bUp ? FVector2D(32.f, 10.f) : FVector2D(32.f, 54.f);
+		for (int32 Y = 0; Y < N; Y++)
+		{
+			for (int32 X = 0; X < N; X++)
+			{
+				const float D = HqSdTriangle(FVector2D(X + 0.5f, Y + 0.5f), A, B, C);
+				uint8* O = &Bgra[(Y * N + X) * 4];
+				O[0] = O[1] = O[2] = 255;
+				O[3] = (uint8)FMath::Clamp(FMath::RoundToInt(HqCover(D) * 255.f), 0, 255);
+			}
+		}
+		UTexture2D* Tex = UTexture2D::CreateTransient(N, N, PF_B8G8R8A8);
+		if (!Tex) return;
+		Tex->SRGB = true;
+		Tex->Filter = TF_Bilinear;
+		Tex->NeverStream = true;
+		FTexture2DMipMap& Mip = Tex->GetPlatformData()->Mips[0];
+		void* Dst = Mip.BulkData.Lock(LOCK_READ_WRITE);
+		FMemory::Memcpy(Dst, Bgra.GetData(), Bgra.Num());
+		Mip.BulkData.Unlock();
+		Tex->UpdateResource();
+		if (bUp) PinTriUpTex = Tex; else PinTriDownTex = Tex;
+	}
+}
+
+void AHqHud::DrawPinTriangle(float Cx, float Cy, float Size, bool bUp, const FLinearColor& Colour)
+{
+	EnsurePinTriangles();
+	UTexture2D* Tex = bUp ? PinTriUpTex.Get() : PinTriDownTex.Get();
+	if (!Tex) return;
+	DrawTexture(Tex, Cx - Size * 0.5f, Cy - Size * 0.5f, Size, Size, 0.f, 0.f, 1.f, 1.f, Colour, BLEND_Translucent);
+}
+
+
 void AHqHud::DrawWorldMarkers(float W, float H, float U)
 {
 	if (!World || !Canvas) return;
@@ -730,7 +933,7 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 				if (bElev)
 				{
 					GetTextSize(ElevNum, Ew, Eh, Font, 1.f);
-					ElevW = (Eh > 0.f ? Ew * ElevH / Eh : 20.f * S) + 9.f * S;
+					ElevW = (Eh > 0.f ? Ew * ElevH / Eh : 20.f * S) + 10.f * S;
 				}
 				// remaining distance from the clicked point to the flag, a smaller champagne line beneath
 				const bool bRemain = !World->AimMarkRemain.IsEmpty();
@@ -746,20 +949,19 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 				const float PillTop = bBelow ? Cy + 21.f * S : Cy - 21.f * S - PillH;
 				const float PillLeft = Cx - PillW * 0.5f;
 				// stem from the ring to the badge
-				if (bBelow) DrawRect(FLinearColor(0.973f, 0.965f, 0.941f, 0.75f * PillAlpha), Cx - 0.5f * S, Cy + 12.f * S, 1.f * S, 9.f * S);
-				else DrawRect(FLinearColor(0.973f, 0.965f, 0.941f, 0.75f * PillAlpha), Cx - 0.5f * S, Cy - 21.f * S, 1.f * S, 9.f * S);
-				DrawPremiumPill(PillLeft, PillTop, PillW, PillH, FMath::Min(9.f * S, PillH * 0.5f), FMath::Max(1.f, 1.f * S), PillAlpha);
-				Letter(World->AimMarkDist, Cx, PillTop + 3.f * S, DistH, FLinearColor(0.980f, 0.973f, 0.949f, PillAlpha), true);
+				if (bBelow) DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.9f * PillAlpha), Cx - 1.f * S, Cy + 12.f * S, 2.f * S, 9.f * S);
+				else DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.9f * PillAlpha), Cx - 1.f * S, Cy - 21.f * S, 2.f * S, 9.f * S);
+				DrawPinCard(FMath::RoundToFloat(PillLeft), FMath::RoundToFloat(PillTop), FMath::RoundToFloat(PillW), FMath::RoundToFloat(PillH), S, false, false, FMath::Min(1.f, PillAlpha * 1.1f));
+				Letter(World->AimMarkDist, Cx, PillTop + 3.f * S, DistH, FLinearColor(1.f, 1.f, 1.f, PillAlpha), true);
 				if (bElev)
 				{
-					const FLinearColor Ec = World->AimMarkElevDir > 0 ? FLinearColor(0.925f, 0.863f, 0.706f, 0.95f * PillAlpha) : FLinearColor(0.839f, 0.871f, 0.839f, 0.92f * PillAlpha);
+					const FLinearColor Tc = World->AimMarkElevDir > 0 ? FLinearColor(FColor(0xff, 0x7a, 0x45)) : FLinearColor(FColor(0x22, 0xd3, 0x6b));
 					const float Ey = PillTop + (3.f + 16.2f) * S;
 					const float TextW = ElevW - 9.f * S;
 					const float Left = Cx - ElevW * 0.5f;
-					const float Ax = Left + 3.5f * S, Ay = Ey + ElevH * 0.55f, Ar = 3.6f * S;
-					if (World->AimMarkElevDir > 0) FillTriangle(Ax - Ar, Ay + Ar * 0.7f, Ax + Ar, Ay + Ar * 0.7f, Ax, Ay - Ar * 0.8f, Ec);
-					else FillTriangle(Ax - Ar, Ay - Ar * 0.7f, Ax + Ar, Ay - Ar * 0.7f, Ax, Ay + Ar * 0.8f, Ec);
-					Letter(ElevNum, Left + 9.f * S, Ey, ElevH, Ec, false);
+					const float Ax = Left + 4.f * S, Ay = Ey + ElevH * 0.55f;
+					DrawPinTriangle(Ax, Ay, 9.f * S, World->AimMarkElevDir > 0, FLinearColor(Tc.R, Tc.G, Tc.B, PillAlpha));
+					Letter(ElevNum, Left + 10.f * S, Ey, ElevH, FLinearColor(1.f, 1.f, 1.f, PillAlpha), false);
 					(void)TextW;
 				}
 				if (bRemain)
@@ -802,60 +1004,50 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 				UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
 				float Dw = 0.f, Dh = 1.f, Ew = 0.f, Eh = 1.f;
 				GetTextSize(World->PinMarkDist, Dw, Dh, Font, 1.f);
-				const float DistH = 21.f * S, ElevH = 12.5f * S;
+				const float DistH = 23.f * S, ElevH = 13.f * S;
 				const float DistW = Dh > 0.f ? Dw * DistH / Dh : 50.f * S;
-				float ElevW = 0.f;
+				const float TriS = 11.f * S, TriGap = 5.f * S;
+				float ElevNumW = 0.f, ElevW = 0.f;
 				if (bElev)
 				{
 					GetTextSize(World->PinMarkElev, Ew, Eh, Font, 1.f);
-					ElevW = (Eh > 0.f ? Ew * ElevH / Eh : 24.f * S) + (World->PinMarkElevDir != 0 ? 12.f * S : 0.f);
+					ElevNumW = Eh > 0.f ? Ew * ElevH / Eh : 24.f * S;
+					ElevW = ElevNumW + (World->PinMarkElevDir != 0 ? TriS + TriGap : 0.f);
 				}
-				const float CardW = FMath::Max(74.f * S, FMath::Max(DistW, ElevW) + 22.f * S);
-				const float CardH = (6.f + 22.7f + (bElev ? 15.4f : 0.f) + 5.f) * S;
-				const float PtrH = 10.f * S, PtrW = 7.f * S;
-				// anchor (Px, Py): tip of the pointer. Pointer up: card hangs below the tip.
-				const float CardTop = bPointerUp ? Py + PtrH : Py - PtrH - CardH;
-				const float CardLeft = Px - CardW * 0.5f;
-				// sleek premium golf pill: rounded corners, obsidian-slate glass, thin champagne border
-				DrawPremiumPill(CardLeft, CardTop, CardW, CardH, FMath::Min(11.f * S, CardH * 0.32f), FMath::Max(1.f, 1.f * S), 1.f);
-				Letter(World->PinMarkDist, Px, CardTop + 6.f * S, DistH, FLinearColor::White, true);
+				const float Border = FMath::Max(2.f, 3.f * S);
+				const float CardW = FMath::RoundToFloat(FMath::Max(80.f * S, FMath::Max(DistW, ElevW) + 2.f * Border + 24.f * S));
+				// layout inside the frame: pad, distance, gap, hairline, gap, elevation, pad
+				const float CardH = FMath::RoundToFloat((bElev ? 7.f + 25.f + 4.f + 1.f + 4.f + 15.f + 6.f : 7.f + 25.f + 6.f) * S + 2.f * Border);
+				const float PtrH = 30.f * S;
+				// anchor (Px, Py): tip of the pointer needle. Pointer up: card hangs below the tip.
+				const float CardTop = FMath::RoundToFloat(bPointerUp ? Py + PtrH : Py - PtrH - CardH);
+				const float CardLeft = FMath::RoundToFloat(Px - CardW * 0.5f);
+				const float Cx = CardLeft + CardW * 0.5f;
+				// GSPro-grade card: opaque obsidian fill, crisp anti-aliased pure-white frame, soft shadow, tapered white needle
+				DrawPinCard(CardLeft, CardTop, CardW, CardH, S, true, bPointerUp, 1.f);
+				const float DistTop = CardTop + Border + 6.f * S;
+				Letter(World->PinMarkDist, Cx, DistTop, DistH, FLinearColor::White, true);
+				// faux-bold: a second pass a fraction of a pixel to the right
+				if (Font) DrawText(World->PinMarkDist, FLinearColor::White, Cx - DistW * 0.5f + FMath::Max(0.6f, 0.7f * S), DistTop, Font, DistH / FMath::Max(Dh, 1.f));
 				if (bElev)
 				{
-					// uphill: soft emerald-gold; downhill: refined warm coral-amber; level: warm ivory
-					const FLinearColor Ec = World->PinMarkElevDir > 0 ? FLinearColor(0.62f, 0.86f, 0.58f, 1.f)
-						: World->PinMarkElevDir < 0 ? FLinearColor(0.96f, 0.64f, 0.42f, 1.f) : FLinearColor(0.86f, 0.83f, 0.76f, 1.f);
-					const float Ey = CardTop + (6.f + 23.7f) * S;
-					const float Left = Px - ElevW * 0.5f;
+					const float LineY = FMath::RoundToFloat(CardTop + Border + (7.f + 25.f + 4.f) * S);
+					const float Inset = Border + 9.f * S;
+					DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.20f), CardLeft + Inset, LineY, CardW - 2.f * Inset, FMath::Max(1.f, 1.f * S));
+					// uphill: warm coral-amber triangle; downhill: vivid emerald triangle; the figure itself pure white
+					const FLinearColor Tc = World->PinMarkElevDir > 0 ? FLinearColor(FColor(0xff, 0x7a, 0x45)) : FLinearColor(FColor(0x22, 0xd3, 0x6b));
+					const float Ey = LineY + FMath::Max(1.f, 1.f * S) + 4.f * S;
+					const float Left = Cx - ElevW * 0.5f;
 					if (World->PinMarkElevDir != 0)
 					{
-						const float Ax = Left + 4.f * S, Ay = Ey + ElevH * 0.55f, Ar = 4.f * S;
-						if (World->PinMarkElevDir > 0) FillTriangle(Ax - Ar, Ay + Ar * 0.7f, Ax + Ar, Ay + Ar * 0.7f, Ax, Ay - Ar * 0.8f, Ec);
-						else FillTriangle(Ax - Ar, Ay - Ar * 0.7f, Ax + Ar, Ay - Ar * 0.7f, Ax, Ay + Ar * 0.8f, Ec);
-						Letter(World->PinMarkElev, Left + 12.f * S, Ey, ElevH, Ec, false);
+						DrawPinTriangle(Left + TriS * 0.5f, Ey + ElevH * 0.58f, TriS, World->PinMarkElevDir > 0, Tc);
+						Letter(World->PinMarkElev, Left + TriS + TriGap, Ey, ElevH, FLinearColor::White, false);
+						if (Font) DrawText(World->PinMarkElev, FLinearColor::White, Left + TriS + TriGap + FMath::Max(0.5f, 0.55f * S), Ey, Font, ElevH / FMath::Max(Eh, 1.f));
 					}
 					else
 					{
-						Letter(World->PinMarkElev, Px, Ey, ElevH, Ec, true);
+						Letter(World->PinMarkElev, Cx, Ey, ElevH, FLinearColor::White, true);
 					}
-				}
-				// delicate compact pointer tip: champagne rim with the same obsidian-slate glass as the pill
-				{
-					const float TipW = 5.f * S, TipH = PtrH, Rim = FMath::Max(1.f, 1.f * S);
-					const FLinearColor TipRim(0.945f, 0.905f, 0.800f, 0.55f);
-					const FLinearColor TipFill(0.04f, 0.07f, 0.11f, 0.92f);
-					if (bPointerUp)
-					{
-						const float BaseY = Py + TipH;
-						FillTriangle(Px - TipW - Rim, BaseY + Rim, Px + TipW + Rim, BaseY + Rim, Px, Py - Rim, TipRim);
-						FillTriangle(Px - TipW, BaseY + Rim, Px + TipW, BaseY + Rim, Px, Py, TipFill);
-					}
-					else
-					{
-						const float BaseY = Py - TipH;
-						FillTriangle(Px - TipW - Rim, BaseY - Rim, Px + TipW + Rim, BaseY - Rim, Px, Py + Rim, TipRim);
-						FillTriangle(Px - TipW, BaseY - Rim, Px + TipW, BaseY - Rim, Px, Py, TipFill);
-					}
-					(void)PtrW; (void)PtrH;
 				}
 			}
 		}

@@ -3,6 +3,8 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
+class UTexture2D;
+
 #include "HqGame.generated.h"
 
 class AHqWorld;
@@ -48,6 +50,18 @@ private:
 	/** Rounded premium golf pill: soft shadow, 1px champagne border, obsidian-slate glass fill. */
 	void DrawPremiumPill(float X, float Y, float W, float H, float R, float Border, float Alpha);
 
+	/** GSPro-grade marker card: opaque obsidian fill, crisp anti-aliased white frame, soft shadow, tapered white needle (SDF texture built at the card's own pixel size). */
+	float EnsurePinCard(int32 CardW, int32 CardH, float Radius, float Border, float PtrH, float PtrHalfW, float Pad, bool bPointer);
+	void DrawPinCard(float CardLeft, float CardTop, float CardW, float CardH, float S, bool bPointer, bool bPointerUp, float Alpha);
+	void EnsurePinTriangles();
+	void DrawPinTriangle(float Cx, float Cy, float Size, bool bUp, const FLinearColor& Colour);
+
 	UPROPERTY() TObjectPtr<AHqWorld> World;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> PinCardTex;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> AimCardTex;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> PinTriUpTex;
+	UPROPERTY(Transient) TObjectPtr<UTexture2D> PinTriDownTex;
+	int32 PinCardW = 0, PinCardH = 0, PinCardKey = 0;
+	int32 AimCardW = 0, AimCardH = 0, AimCardKey = 0;
 };
 

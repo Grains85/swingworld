@@ -669,8 +669,8 @@ export function getWaterRippleBumpTexture(): THREE.CanvasTexture | null {
 
 // ---------------------------------------------------------------------------
 // 6. Floating Yardage & Elevation Beacon (Dynamic Canvas Texture)
-//    dark navy card + orange/accent border,
-//    bold distance, elevation delta arrow, and bright white downward pointer!
+//    GSPro-grade: opaque obsidian card, crisp white frame, bold white distance,
+//    hairline divider, coloured elevation triangle + white figure, tapered white needle!
 // ---------------------------------------------------------------------------
 
 /**
@@ -691,85 +691,105 @@ export function drawPinBeaconCanvas(
   const W = canvas.width;
   const H = canvas.height;
   ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  // pointer-up: draw the pointer-down picture mirrored vertically
+  if (pointerUp) {
+    ctx.translate(0, H);
+    ctx.scale(1, -1);
+  }
 
-  const cardX = 56;
-  const cardW = W - 112;
-  const cardH = 340;
-  const cardY = pointerUp ? H - 24 - cardH : 24;
-  const r = 64;
+  const cardX = 30;
+  const cardW = W - 60;
+  const cardY = 26;
+  const cardH = 404;
+  const r = 46;
+  const border = 20;
+  const ptrBase = cardY + cardH - border * 0.6;
+  const ptrTip = H - 16;
+  const ptrHalf = 40;
 
-  // Bright luminous white pointer triangle from the card to the pin: under the card, or over it
-  const ptrBase = pointerUp ? cardY + 4 : cardY + cardH - 4;
-  const ptrTip = pointerUp ? 18 : H - 18;
-  const ptrGrad = ctx.createLinearGradient(W * 0.5, ptrBase, W * 0.5, ptrTip);
-  ptrGrad.addColorStop(0, "rgba(255,255,255,0.98)");
-  ptrGrad.addColorStop(0.65, "rgba(240,248,255,0.88)");
-  ptrGrad.addColorStop(1, "rgba(255,255,255,0.12)");
-  ctx.fillStyle = ptrGrad;
-  ctx.beginPath();
-  ctx.moveTo(W * 0.5 - 46, ptrBase);
-  ctx.lineTo(W * 0.5 + 46, ptrBase);
-  ctx.lineTo(W * 0.5, ptrTip);
-  ctx.closePath();
-  ctx.fill();
+  const cardPath = (inset: number, radius: number) => {
+    ctx.beginPath();
+    ctx.roundRect(cardX + inset, cardY + inset, cardW - 2 * inset, cardH - 2 * inset, Math.max(2, radius));
+  };
+  const needlePath = () => {
+    ctx.beginPath();
+    ctx.moveTo(W * 0.5 - ptrHalf, ptrBase);
+    ctx.lineTo(W * 0.5 + ptrHalf, ptrBase);
+    ctx.lineTo(W * 0.5, ptrTip);
+    ctx.closePath();
+  };
 
-  // Outer card glow shadow
+  // soft outer drop shadow
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.55)";
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 8;
-
-  // A soft white plate ...
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, r);
-  ctx.fillStyle = "#fffdf6";
+  ctx.shadowBlur = 26;
+  ctx.shadowOffsetY = pointerUp ? -8 : 8;
+  cardPath(0, r);
+  ctx.fillStyle = "#0b0f14";
   ctx.fill();
   ctx.restore();
 
-  // ... with the height difference on a band in the player's colour
-  ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, r);
-  ctx.clip();
-  ctx.fillStyle = accentHex;
-  ctx.fillRect(cardX, cardY + 216, cardW, cardH - 216);
-  ctx.restore();
+  // crisp pure-white frame + tapered white needle growing out of it
+  cardPath(0, r);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  needlePath();
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
 
-  // Dark distance number (e.g. "142m"; narrowed to the card when it is a long one, "19,9m")
-  ctx.fillStyle = "#17324a";
-  ctx.font = "900 128px 'Avenir Next', 'Arial Rounded MT Bold', system-ui, sans-serif";
+  // solid opaque deep obsidian fill (no background bleed-through)
+  cardPath(border, r - border);
+  ctx.fillStyle = "#0b0f14";
+  ctx.fill();
+
+  // bold pure-white distance
+  const font = (px: number, weight = 800) =>
+    weight + " " + px + "px 'Avenir Next', 'Helvetica Neue', system-ui, -apple-system, sans-serif";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = font(132, 800);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const distRoom = cardW - 64;
+  const distRoom = cardW - 2 * border - 56;
   const distWide = ctx.measureText(distText).width;
-  if (distWide > distRoom) ctx.font = `900 ${Math.floor((128 * distRoom) / distWide)}px 'Avenir Next', 'Arial Rounded MT Bold', system-ui, sans-serif`;
-  ctx.fillText(distText, W * 0.5, cardY + 118);
+  const distPx = distWide > distRoom ? Math.floor((132 * distRoom) / distWide) : 132;
+  ctx.font = font(distPx, 800);
+  ctx.fillText(distText, W * 0.5, cardY + 128);
 
-  // Elevation delta row (▲ 4m / ▼ 3m / 0m)
-  const cy = cardY + 278;
+  // subtle crisp hairline divider
+  ctx.fillStyle = "rgba(255,255,255,0.20)";
+  ctx.fillRect(cardX + border + 44, cardY + 236, cardW - 2 * border - 88, 5);
 
+  // elevation: vivid emerald ▼ (downhill) / warm coral-amber ▲ (uphill) + pure-white figure
+  const cy = cardY + 318;
+  ctx.font = font(74, 700);
+  const numW = ctx.measureText(elevText).width;
+  const triW = 52;
+  const gap = 20;
+  const rowW = numW + (elevDir !== 0 ? triW + gap : 0);
+  const left = W * 0.5 - rowW * 0.5;
   if (elevDir !== 0) {
     const up = elevDir > 0;
-    ctx.fillStyle = "#ffffff";
+    const tx = left + triW * 0.5;
+    ctx.fillStyle = up ? "#ff7a45" : "#22d36b";
     ctx.beginPath();
     if (up) {
-      ctx.moveTo(cardX + 76, cy + 16);
-      ctx.lineTo(cardX + 124, cy + 16);
-      ctx.lineTo(cardX + 100, cy - 18);
+      ctx.moveTo(tx - triW * 0.5, cy + 20);
+      ctx.lineTo(tx + triW * 0.5, cy + 20);
+      ctx.lineTo(tx, cy - 24);
     } else {
-      ctx.moveTo(cardX + 76, cy - 18);
-      ctx.lineTo(cardX + 124, cy - 18);
-      ctx.lineTo(cardX + 100, cy + 16);
+      ctx.moveTo(tx - triW * 0.5, cy - 20);
+      ctx.lineTo(tx + triW * 0.5, cy - 20);
+      ctx.lineTo(tx, cy + 24);
     }
     ctx.closePath();
     ctx.fill();
   }
-
-  ctx.fillStyle = "#e6f2ff";
-  ctx.font = "800 66px system-ui, -apple-system, sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(elevText, W * 0.5 + (elevDir !== 0 ? 22 : 0), cy + 2);
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "left";
+  ctx.fillText(elevText, left + (elevDir !== 0 ? triW + gap : 0), cy + 2);
+  ctx.restore();
+  void accentHex;
 }
 
 // ---------------------------------------------------------------------------

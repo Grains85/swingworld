@@ -195,13 +195,13 @@ const BASE_CSS = [
   ".fg-hud *{box-sizing:border-box;}",
   ".fg-pin-beacon{position:fixed;left:0;top:0;display:none;flex-direction:column;align-items:center;pointer-events:none;z-index:18;transform:translate(-50%,-100%);will-change:transform,left,top;}",
   ".fg-pin-beacon.under{transform:translate(-50%,0);}",
-  ".fg-pin-beacon-card{min-width:74px;padding:6px 11px 5px;border-radius:9px;background:rgba(11,20,36,0.93);border:2px solid var(--fg-beacon-accent,#ff6b2b);box-shadow:0 6px 20px rgba(0,0,0,0.48);display:flex;flex-direction:column;align-items:center;gap:1px;}",
+  ".fg-pin-beacon-card{min-width:80px;padding:7px 12px 6px;border-radius:9px;background:#0b0f14;border:3px solid #ffffff;box-shadow:0 3px 12px rgba(0,0,0,0.55),0 0 2px rgba(0,0,0,0.6);display:flex;flex-direction:column;align-items:center;gap:0;}",
   ".fg-pin-beacon-dist{font-size:21px;font-weight:800;line-height:1.08;letter-spacing:-0.01em;color:#ffffff;text-shadow:0 1px 4px rgba(0,0,0,0.6);white-space:nowrap;}",
-  ".fg-pin-beacon-elev{font-size:12.5px;font-weight:700;line-height:1.15;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;color:#94a3b8;}",
-  ".fg-pin-beacon-elev.up{color:#ff8a4c;}",
-  ".fg-pin-beacon-elev.down{color:#4ade80;}",
-  ".fg-pin-beacon-ptr{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-top:10px solid #ffffff;filter:drop-shadow(0 2px 3px rgba(0,0,0,0.5));}",
-  ".fg-pin-beacon.under .fg-pin-beacon-ptr{order:-1;border-top:none;border-bottom:10px solid #ffffff;}",
+  ".fg-pin-beacon-elev{align-self:stretch;margin-top:4px;padding-top:4px;border-top:1px solid rgba(255,255,255,0.20);font-size:13px;font-weight:700;line-height:1.15;display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;color:#ffffff;}",
+  ".fg-pin-beacon-elev.up .fg-pin-beacon-arrow{color:#ff7a45;}",
+  ".fg-pin-beacon-elev.down .fg-pin-beacon-arrow{color:#22d36b;}",
+  ".fg-pin-beacon-ptr{width:13px;height:30px;margin-top:-3px;background:#ffffff;clip-path:polygon(0 0,100% 0,50% 100%);filter:drop-shadow(0 2px 3px rgba(0,0,0,0.5));}",
+  ".fg-pin-beacon.under .fg-pin-beacon-ptr{order:-1;margin-top:0;margin-bottom:-3px;clip-path:polygon(50% 0,100% 100%,0 100%);}",
 
   // ── TOP-LEFT: Horizontal 6-Icon Toolbar ──
   ".fg-renderer-badge{position:static;align-self:center;margin:0 7px 0 2px;display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 8px;border-radius:999px;font:800 10.5px/1 'Segoe UI',system-ui,sans-serif;letter-spacing:0.08em;pointer-events:none;white-space:nowrap;}",
@@ -2286,8 +2286,16 @@ export class FantasyHud {
       this.pinBeaconKey = key;
       if (this.pinBeaconDistEl) this.pinBeaconDistEl.textContent = beacon.distText;
       if (this.pinBeaconElevEl) {
-        const arrow = beacon.elevDir > 0 ? "▲ " : beacon.elevDir < 0 ? "▼ " : "";
-        this.pinBeaconElevEl.textContent = arrow + beacon.elevText;
+        const arrow = beacon.elevDir > 0 ? "▲" : beacon.elevDir < 0 ? "▼" : "";
+        this.pinBeaconElevEl.replaceChildren();
+        if (arrow) {
+          const arrowEl = document.createElement("span");
+          arrowEl.className = "fg-pin-beacon-arrow";
+          arrowEl.textContent = arrow;
+          this.pinBeaconElevEl.append(arrowEl, document.createTextNode(" " + beacon.elevText));
+        } else {
+          this.pinBeaconElevEl.textContent = beacon.elevText;
+        }
         this.pinBeaconElevEl.classList.toggle("up", beacon.elevDir > 0);
         this.pinBeaconElevEl.classList.toggle("down", beacon.elevDir < 0);
       }
