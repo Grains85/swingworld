@@ -494,6 +494,166 @@ function buildButterflies(): { group: THREE.Group; animate: (t: number, excited:
   };
 }
 
+
+function buildFrog(): { group: THREE.Group; animate: (t: number, excited: boolean, near: boolean) => void } {
+  const g = new THREE.Group();
+  const lilyMat = mat(0x22a846, 0.72);
+  const lotusMat = mat(0xf472b6, 0.45, 0x831843);
+  const green = mat(0x32d63b, 0.45);
+  const belly = mat(0xd9f99d, 0.65);
+  const gold = mat(0xfacc15, 0.25);
+  const dark = mat(0x141414, 0.3);
+
+  // Giant green lily pad with a pink lotus blossom
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.06, 16), lilyMat);
+  pad.position.y = 0.03;
+  g.add(pad);
+  for (let p = 0; p < 5; p++) {
+    const a = (p / 5) * Math.PI * 2;
+    const petal = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 6), lotusMat);
+    petal.position.set(-0.48 + Math.cos(a) * 0.12, 0.16, -0.3 + Math.sin(a) * 0.12);
+    petal.rotation.z = Math.cos(a) * 0.45;
+    petal.rotation.x = Math.sin(a) * 0.45;
+    g.add(petal);
+  }
+
+  const frog = new THREE.Group();
+  frog.position.set(0.12, 0.12, 0.08);
+  g.add(frog);
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), green);
+  body.scale.set(1.2, 0.85, 1.0);
+  body.position.y = 0.18;
+  frog.add(body);
+
+  const throat = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), belly);
+  throat.position.set(0.14, 0.14, 0);
+  frog.add(throat);
+
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), gold);
+    eye.position.set(0.16, 0.36, s * 0.12);
+    frog.add(eye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.038, 6, 6), dark);
+    pupil.position.set(0.22, 0.37, s * 0.12);
+    frog.add(pupil);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.16, 6, 8), green);
+    leg.position.set(-0.14, 0.1, s * 0.2);
+    leg.rotation.z = 0.6;
+    frog.add(leg);
+  }
+
+  shadow(g);
+  return {
+    group: g,
+    animate(t, excited, near) {
+      const rate = excited ? 6.5 : near ? 3.8 : 2.1;
+      const hop = Math.max(0, Math.sin(t * rate));
+      frog.position.y = 0.12 + hop * (excited ? 0.58 : 0.32);
+      frog.rotation.z = hop * 0.25;
+      throat.scale.setScalar(1 + Math.sin(t * 5) * 0.15);
+    },
+  };
+}
+
+function buildEagle(): { group: THREE.Group; animate: (t: number, excited: boolean, near: boolean) => void } {
+  const g = new THREE.Group();
+  const darkBrown = mat(0x5c3618, 0.68);
+  const white = mat(0xfaf8f0, 0.72);
+  const gold = mat(0xfacc15, 0.4);
+
+  const bird = new THREE.Group();
+  g.add(bird);
+
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.65, 8, 10), darkBrown);
+  body.rotation.z = Math.PI / 2;
+  bird.add(body);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 10), white);
+  head.position.set(0.52, 0.06, 0);
+  bird.add(head);
+
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.22, 6), gold);
+  beak.rotation.z = -Math.PI / 2;
+  beak.position.set(0.75, 0.02, 0);
+  bird.add(beak);
+
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.06, 0.36), white);
+  tail.position.set(-0.58, 0, 0);
+  bird.add(tail);
+
+  const wingGeo = new THREE.BoxGeometry(0.52, 0.07, 1.45);
+  const wingL = new THREE.Mesh(wingGeo, darkBrown);
+  wingL.position.set(0.05, 0.04, 0.85);
+  bird.add(wingL);
+  const wingR = new THREE.Mesh(wingGeo, darkBrown);
+  wingR.position.set(0.05, 0.04, -0.85);
+  bird.add(wingR);
+
+  return {
+    group: g,
+    animate(t, excited) {
+      const a = t * (excited ? 0.95 : 0.55);
+      const rad = 6.2;
+      bird.position.set(Math.cos(a) * rad, 5.8 + Math.sin(t * 1.4) * 0.9, Math.sin(a) * rad);
+      bird.rotation.y = -a + Math.PI / 2;
+      bird.rotation.x = 0.16;
+      const flap = Math.sin(t * 3.8) * 0.28;
+      wingL.rotation.x = flap;
+      wingR.rotation.x = -flap;
+    },
+  };
+}
+
+function buildHare(): { group: THREE.Group; animate: (t: number, excited: boolean, near: boolean) => void } {
+  const g = new THREE.Group();
+  const snowWhite = mat(0xf8fbff, 0.78);
+  const earTip = mat(0x1f242c, 0.5);
+  const pink = mat(0xf9a8d4, 0.6);
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 10), snowWhite);
+  body.scale.set(1.3, 0.95, 0.92);
+  body.position.set(0, 0.25, 0);
+  g.add(body);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), snowWhite);
+  head.position.set(0.25, 0.42, 0);
+  g.add(head);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), pink);
+  nose.position.set(0.4, 0.41, 0);
+  g.add(nose);
+
+  const ears: THREE.Mesh[] = [];
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.28, 6, 8), snowWhite);
+    ear.position.set(0.2, 0.68, s * 0.07);
+    ear.rotation.set(s * 0.15, 0, -0.1);
+    g.add(ear);
+    ears.push(ear);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), earTip);
+    tip.position.set(0.22, 0.82, s * 0.09);
+    g.add(tip);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), earTip);
+    eye.position.set(0.34, 0.46, s * 0.09);
+    g.add(eye);
+  }
+
+  shadow(g);
+  return {
+    group: g,
+    animate(t, excited, near) {
+      const rate = excited ? 7.8 : near ? 5.2 : 3.0;
+      const hop = Math.max(0, Math.sin(t * rate));
+      g.position.y = hop * (excited ? 0.48 : 0.26);
+      g.rotation.z = hop * 0.18;
+      ears.forEach((ear, i) => {
+        ear.rotation.z = -0.1 + Math.sin(t * 6.5 + i) * 0.14;
+      });
+    },
+  };
+}
+
 export function spawnWoodlandAnimal(
   kind: AnimalKind,
   stopIndex: number,
@@ -515,7 +675,13 @@ export function spawnWoodlandAnimal(
                 ? buildDucks()
                 : kind === "birds"
                   ? buildBirds()
-                  : buildButterflies();
+                  : kind === "frog"
+                    ? buildFrog()
+                    : kind === "eagle"
+                      ? buildEagle()
+                      : kind === "hare"
+                        ? buildHare()
+                        : buildButterflies();
 
   const wrapper = new THREE.Group();
   wrapper.position.copy(pos);

@@ -34,7 +34,7 @@ const ponyWorld = presentGroup(createPresentState(WORLD_CATALOG), "pony-world");
 assert.equal(ponyWorld.choices.length, 8);
 assert.deepEqual(
   ponyWorld.choices.map((c) => c.id),
-  ["pony", "runt-hagen", "knattecupen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa", "horse-walk"],
+  ["horse-walk", "pony", "runt-hagen", "knattecupen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa"],
 );
 
 const sports = presentGroup(createPresentState(WORLD_CATALOG), "sports");

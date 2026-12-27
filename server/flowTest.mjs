@@ -213,10 +213,10 @@ await Promise.resolve();
 flushTimers();
 assert.equal(game.navigator.view().groupId, "world");
 await menuPick(1);
-assert.equal(game.choice.left, "Ponnyhagen");
+assert.equal(game.choice.left, "Skogspromenad med häst");
 
 // 1. PONNYHAGEN: 3 feedings, all 10 ponies fetch, submenu -> Havre -> Meny
-await menuPick(0);
+await menuPick(1);
 const pony = game.mode;
 assert.deepEqual(game.assets.sol.animations.map(c=>c.name), game.assets.chestnut.animations.map(c=>c.name));
 assert.equal(pony.horses.length,10);
@@ -294,7 +294,7 @@ assert.equal(game.mode.id, "menu");
 
 // 3. RUNT HAGEN: 3 consecutive shots preserving ball position without reset
 await menuPick(1); // Häst
-await menuPick(0); // Ponnyhagen
+await menuPick(1); // Ponnyhagen
 await shot("straight");
 until(()=>game.choice?.right==="Morot");
 await shot("straight");
@@ -764,7 +764,7 @@ console.log("Bowling OK:", {
 
 // 12. HOPPTÄVLING: endless rolling show jumping with forgiving rosette awards + 10-shot milestone
 await menuPick(1); // Häst
-await menuPick(3); // Hopptävling
+await menuPick(4); // Hopptävling
 assert.equal(game.mode.id, "hopptavling");
 const sj = game.mode;
 for (let i = 0; i < 10; i++) {
@@ -780,7 +780,7 @@ assert.equal(game.mode.id, "menu");
 
 // 13. GALOPPLOPP: 4-pony meadow race with rubber-band rivals & rolling finish
 await menuPick(1); // Häst
-await menuPick(4); // Galopplopp
+await menuPick(5); // Galopplopp
 assert.equal(game.mode.id, "galopplopp");
 const gr = game.mode;
 for (let i = 0; i < 4; i++) {
@@ -793,7 +793,7 @@ assert.equal(game.mode.id, "menu");
 
 // 14. GULDÄPPLEJAKT: orchard treasure hunt with pony trotting & munching
 await menuPick(1); // Häst
-await menuPick(5); // Guldäpplejakt
+await menuPick(6); // Guldäpplejakt
 assert.equal(game.mode.id, "guldapplejakt");
 const ga = game.mode;
 for (const dir of [-0.25, 0, 0.28]) {
@@ -807,7 +807,7 @@ assert.equal(game.mode.id, "menu");
 
 // 15. PONNYSPA: 4 grooming stations + flower crown + happiness hearts
 await menuPick(1); // Häst
-await menuPick(6); // Ponnyspa
+await menuPick(7); // Ponnyspa
 assert.equal(game.mode.id, "ponnyspa");
 const spa = game.mode;
 const seenStations = new Set();

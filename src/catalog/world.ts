@@ -27,6 +27,7 @@ export const WORLD_CATALOG: Catalog = {
       background: "/menu/adventure.jpg",
       blink: "/menu/adventure-blink.jpg",
       children: [
+        "horse-walk",
         "pony",
         "runt-hagen",
         "knattecupen",
@@ -34,7 +35,6 @@ export const WORLD_CATALOG: Catalog = {
         "galopplopp",
         "guldapplejakt",
         "ponnyspa",
-        "horse-walk",
       ],
     },
     sports: {

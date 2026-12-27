@@ -112,6 +112,7 @@ export class HorseForestWalkMode implements GameMode {
   private readonly hud: ForestWalkHud;
   private readonly fog: THREE.Fog;
   private readonly sun: THREE.DirectionalLight;
+  private readonly hemi: THREE.HemisphereLight;
   private readonly assets: HorseAssets;
   private readonly audio: GameAudio;
   private readonly ctx?: ModeContext;
@@ -152,8 +153,8 @@ export class HorseForestWalkMode implements GameMode {
     this.fog = new THREE.Fog(FOREST_STRETCHES[0].fog, 55, 195);
     this.scene.fog = this.fog;
 
-    const hemi = new THREE.HemisphereLight(0xdff5ff, 0x3b8a34, 1.35);
-    this.scene.add(hemi);
+    this.hemi = new THREE.HemisphereLight(0xdff5ff, 0x3b8a34, 1.35);
+    this.scene.add(this.hemi);
 
     this.sun = new THREE.DirectionalLight(FOREST_STRETCHES[0].sun, 2.05);
     this.sun.castShadow = true;
@@ -185,8 +186,20 @@ export class HorseForestWalkMode implements GameMode {
     this.onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "c" || e.key === "C") this.cycleCoat();
     };
-    if (typeof window !== "undefined") window.addEventListener("keydown", this.onKeyDown);
+    if (typeof window !== "undefined") window.addEventListener?.("keydown", this.onKeyDown);
 
+    if (typeof window !== "undefined" && window.location?.search) {
+      const qs = new URLSearchParams(window.location.search);
+      const qStop = qs.get("stop");
+      const qLand = qs.get("land");
+      if (qStop !== null && Number.isFinite(Number(qStop))) {
+        this.save.stop = clamp(Math.round(Number(qStop)), 0, WALK_STOPS.length - 1);
+      } else if (qLand !== null && Number.isFinite(Number(qLand))) {
+        const li = clamp(Math.round(Number(qLand)), 0, FOREST_STRETCHES.length - 1);
+        const first = WALK_STOPS.findIndex((s) => s.land === li);
+        if (first >= 0) this.save.stop = first;
+      }
+    }
     this.begin(this.save, true);
   }
 
@@ -313,7 +326,8 @@ export class HorseForestWalkMode implements GameMode {
     const camY = Math.max(hy + 2.95, groundY(camX, camZ) + 1.85);
 
     const lookX = hx * 0.65 + prop.lookAt.x * 0.35;
-    const lookY = hy + 1.35;
+    const aheadY = pathY(hz - 8);
+    const lookY = Math.max(hy + 1.35, aheadY + 0.9);
     const lookZ = hz - 3.6;
     return {
       pos: new THREE.Vector3(camX, camY, camZ),
@@ -586,7 +600,7 @@ export class HorseForestWalkMode implements GameMode {
     // Update forest world (atmosphere, ripples, rustling bushes, falling apples, lanterns, woodland animals)
     const horseEating = this.phase === "ready" && currentProp.stop.kind === "eat";
     const horseDrinking = this.phase === "ready" && currentProp.stop.kind === "drink";
-    this.world.updateAtmosphere(this.horse.position.x, this.horse.position.y, this.horse.position.z, this.fog, this.sun, this.clock);
+    this.world.updateAtmosphere(this.horse.position.x, this.horse.position.y, this.horse.position.z, this.fog, this.sun, this.hemi, this.clock);
     this.world.update(this.clock, dt, this.save.stop, this.horse.position, horseEating, horseDrinking, this.excitedStop);
 
     // Keep directional sun shadow centered on the horse
@@ -647,7 +661,7 @@ export class HorseForestWalkMode implements GameMode {
 
   dispose(): void {
     this.stopLocale();
-    if (typeof window !== "undefined") window.removeEventListener("keydown", this.onKeyDown);
+    if (typeof window !== "undefined") window.removeEventListener?.("keydown", this.onKeyDown);
     this.hud.dispose();
     for (const sp of this.sparks) {
       this.scene.remove(sp.mesh);

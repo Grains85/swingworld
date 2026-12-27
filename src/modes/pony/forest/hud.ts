@@ -1,4 +1,4 @@
-// Skogspromenad med häst: projector-friendly HUD with trail beads, horse activity prompt, animal callout, and coat picker.
+// Skogspromenad med häst: projector-friendly 7-biome HUD with biome markers, active biome label, animal callout, and coat picker.
 import { L } from "../../../i18n/index";
 import { herd, type PonyChoice } from "../herd";
 import {
@@ -26,7 +26,14 @@ export class ForestWalkHud {
     this.root.className = "gd-hud ja-hud fw-hud";
     this.root.innerHTML =
       '<div class="ja-top"><div class="ja-road fw-road"><i></i>' +
-      FOREST_STRETCHES.map((_, i) => '<span style="left:' + ((firstWalkStopOf(i) + 1) / WALK_STOPS.length) * 100 + '%"></span>').join("") +
+      FOREST_STRETCHES.map(
+        (st, i) =>
+          '<span title="' +
+          st.sv +
+          '" style="left:' +
+          ((firstWalkStopOf(i) + 1) / WALK_STOPS.length) * 100 +
+          '%"></span>',
+      ).join("") +
       '<b></b></div><div class="ja-deed fw-deed"><span></span><strong></strong><em></em></div></div>' +
       '<button type="button" class="fw-coat-btn" aria-label="Byt häst"></button>' +
       '<div class="ja-talk fw-talk"><span>🐾</span><p></p></div>' +
@@ -63,9 +70,10 @@ export class ForestWalkHud {
     if (marker) marker.style.left = at + "%";
     this.root?.querySelectorAll(".fw-road span").forEach((el, i) => el.classList.toggle("done", i <= s.land));
 
+    const st = FOREST_STRETCHES[s.land];
     const prompt = WALK_PROMPT[s.kind];
-    deed.children[0].textContent = WALK_ICON[s.kind];
-    deed.children[1].textContent = L(prompt.sv, prompt.en);
+    deed.children[0].textContent = `${st.icon} ${WALK_ICON[s.kind]}`;
+    deed.children[1].textContent = `${L(st.sv, st.en)} — ${L(prompt.sv, prompt.en)}`;
     deed.children[2].textContent = `${s.n + 1}/${WALK_STOPS.length}`;
     deed.classList.toggle("boss", s.kind === "finale");
     deed.style.opacity = "1";
@@ -109,7 +117,7 @@ export class ForestWalkHud {
   invite(on: boolean): void {
     const el = this.q(".gd-again");
     if (!el) return;
-    el.textContent = L("Slå en boll för en ny magisk skogspromenad!", "Hit a ball for a new magical forest walk!");
+    el.textContent = L("Slå en boll för en ny magisk vandring!", "Hit a ball for a new magical trek!");
     el.classList.toggle("show", on);
   }
 
