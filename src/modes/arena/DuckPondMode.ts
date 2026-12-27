@@ -154,6 +154,27 @@ export class DuckPondMode implements GameMode {
     const padMat = new T.MeshStandardMaterial({ color: 0x2a7a34, roughness: 0.55 });
     const lotusMat = new T.MeshStandardMaterial({ color: 0xffb8d4, emissive: 0x3a1020, roughness: 0.4 });
     const stemGeo = new T.CylinderGeometry(0.032, 0.055, 2.5, 6);
+    // Foreground wooden dock pilings & golden water-ripple rings for layered lake depth
+    const pilingMat = new T.MeshStandardMaterial({ color: 0x6b472a, roughness: 0.88 });
+    const ropeMat = new T.MeshStandardMaterial({ color: 0xc9a96e, roughness: 0.92 });
+    const rippleMat = new T.MeshBasicMaterial({ color: 0xfff2c6, transparent: true, opacity: 0.32 });
+    for (const side of [-1, 1]) {
+      const post = new T.Mesh(new T.CylinderGeometry(0.26, 0.30, 3.2, 12), pilingMat);
+      post.position.set(side * 10.1, -4.4, 5.2);
+      post.rotation.z = side * -0.04;
+      const cap = new T.Mesh(new T.CylinderGeometry(0.29, 0.28, 0.14, 12), pilingMat);
+      cap.position.set(side * 10.04, -2.78, 5.2);
+      const wrap = new T.Mesh(new T.TorusGeometry(0.29, 0.06, 8, 16), ropeMat);
+      wrap.position.set(side * 10.06, -3.15, 5.2);
+      wrap.rotation.x = Math.PI / 2;
+      this.scene.add(post, cap, wrap);
+    }
+    for (let r = 0; r < 5; r++) {
+      const ring = new T.Mesh(new T.RingGeometry(0.32 + r * 0.12, 0.38 + r * 0.12, 24), rippleMat);
+      ring.position.set(-4.2 + r * 2.1, -3.75 - (r % 2) * 0.35, 2.6 + (r % 3) * 0.4);
+      ring.rotation.x = -Math.PI / 2.2;
+      this.scene.add(ring);
+    }
     const headGeo = new T.CapsuleGeometry(0.085, 0.48, 4, 8);
     const padGeo = new T.CylinderGeometry(0.62, 0.62, 0.06, 14);
     const lotusGeo = new T.DodecahedronGeometry(0.18, 0);

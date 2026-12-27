@@ -160,15 +160,27 @@ export class DartMode implements GameMode {
     this.camera.position.copy(this.baseCamPos);
     this.camera.lookAt(this.baseCamLook);
 
-    this.scene.background = new THREE.Color(0x0c0a09);
-    this.scene.fog = new THREE.FogExp2(0x0c0a09, 0.015);
+    this.scene.background = new THREE.Color(0x231710);
+    this.scene.fog = new THREE.FogExp2(0x231710, 0.011);
 
     this.aaa = createAaaSceneHandle(this.scene, "dart-lounge");
     this.atmosphere = createAtmosphere(this.scene, "dart-pub-lounge");
 
     // Balanced warm championship lounge lighting (zero sisal blowout!)
-    const hemi = new THREE.HemisphereLight(0xffe8c6, 0x1a1410, 0.34);
+    const hemi = new THREE.HemisphereLight(0xffecc9, 0x302218, 0.56);
     this.scene.add(hemi);
+    // Warm brass lounge sconces framing the dart cabinet for cozy depth on projector
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a44a, roughness: 0.28, metalness: 0.82 });
+    const shadeMat = new THREE.MeshStandardMaterial({ color: 0xffe4a8, emissive: 0xffb84d, emissiveIntensity: 0.9, roughness: 0.35 });
+    for (const side of [-1, 1]) {
+      const mount = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.32, 12), brassMat);
+      mount.position.set(side * 2.55, BOARD_CENTER_Y + 0.55, BOARD_Z - 0.18);
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.34, 14, 1, true), shadeMat);
+      shade.position.set(side * 2.55, BOARD_CENTER_Y + 0.82, BOARD_Z - 0.10);
+      const sconceLight = new THREE.PointLight(0xffcf82, 3.8, 12, 1.5);
+      sconceLight.position.set(side * 2.55, BOARD_CENTER_Y + 0.72, BOARD_Z + 0.25);
+      this.scene.add(mount, shade, sconceLight);
+    }
 
     const boardSpot = new THREE.SpotLight(0xfff1d6, 22, 28, Math.PI / 3.2, 0.68, 1.65);
     boardSpot.position.set(0, 8.2, 6.0);

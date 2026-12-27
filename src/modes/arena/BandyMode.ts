@@ -9,6 +9,7 @@ import { RollToRest } from "../../physics/clickShot";
 import { goalOrGroundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { arenaStrikeSpeed } from "./strikeSpeed";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
+import { buildNordicSpruce } from "../pony/ponyScenery";
 import { AaaFxSystem, buildStadiumEnclosure, CameraShake, createAaaSceneHandle, GoalNetRig, type StadiumHandle } from "../shared/aaaVisuals";
 import { getIceRinkTextures, getSnowflakeTexture } from "../shared/proceduralTextures";
 import { createContactShadow, loadArenaTexture } from "./proArenaAssets";
@@ -225,6 +226,23 @@ export class BandyMode implements GameMode {
 
     // Photorealistic Nordic outdoor winter bandy stadium surround (zero Lego pegs, zero cone pines!)
     this.stadium = buildStadiumEnclosure({ variant: "bandy", halfWidth: 17.5, backZ: GOAL_Z - 6.5, frontZ: 8 });
+    // Snow-dusted Nordic pines & Swedish corner flags framing the outdoor winter bandy rink
+    const flagPoleMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.5 });
+    const flagBlueMat = new THREE.MeshStandardMaterial({ color: 0x005aa7, roughness: 0.65, side: THREE.DoubleSide });
+    const flagGoldMat = new THREE.MeshStandardMaterial({ color: 0xffcd00, roughness: 0.55, side: THREE.DoubleSide });
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const tree = buildNordicSpruce(i * 19 + (side > 0 ? 7 : 3));
+        tree.scale.setScalar(0.85 + (i % 3) * 0.2);
+        tree.position.set(side * (21.5 + (i % 2) * 3.8), -0.04, -22 + i * 6.8);
+        this.scene.add(tree);
+      }
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.55, 8), flagPoleMat);
+      pole.position.set(side * 16.7, 0.78, GOAL_Z);
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.42), side < 0 ? flagBlueMat : flagGoldMat);
+      cloth.position.set(side * 16.7 - side * 0.34, 1.32, GOAL_Z);
+      this.scene.add(pole, cloth);
+    }
     this.scene.add(this.stadium.group);
 
     // Packed Swedish crowd: blue & yellow stands, waving flags and banners behind the goal

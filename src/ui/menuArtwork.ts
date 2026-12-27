@@ -7,8 +7,6 @@ export type MenuThemeMeta = {
 
 const ASSET_BASE = "/assets/menu";
 const BACKDROP_BASE = "/assets/backdrops";
-/** One set of menu pictures for everyone, all in the same light (made by scripts/grade-menu-art.py). */
-const SHARED = "shared";
 
 export type BackdropCategoryId = "world" | "fantasy-golf" | "sports" | "robot-zombie" | "pony-world";
 
