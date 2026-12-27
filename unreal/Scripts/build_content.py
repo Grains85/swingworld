@@ -591,7 +591,7 @@ return saturate(surf * 1.35);
 """
 
 
-def water():
+def water(tex):
     m = material("M_Water", tangent_space_normal=False)
     wp = node(m, unreal.MaterialExpressionWorldPosition, -1100, 120)
     coastal = node(m, unreal.MaterialExpressionScalarParameter, -1100, 260, parameter_name="Coastal", default_value=0.0)
@@ -657,50 +657,79 @@ def water():
     number(crys, 0.95, P.MP_SPECULAR, 200)
     done(crys)
 
-    # Monumental textured alpine/volcanic mountain range material (parameterized RockTint, SnowAmt, BaseZ, PeakH)
-    peak = material("M_AlpinePeak")
-    pk_wp = node(peak, unreal.MaterialExpressionWorldPosition, -980, -180)
-    pk_wn = node(peak, unreal.MaterialExpressionVertexNormalWS, -980, -60)
-    pk_rt = node(peak, unreal.MaterialExpressionVectorParameter, -980, 60, parameter_name="RockTint", default_value=unreal.LinearColor(0.18, 0.20, 0.22, 1.0))
-    pk_sn = node(peak, unreal.MaterialExpressionScalarParameter, -980, 190, parameter_name="SnowAmt", default_value=0.0)
-    pk_bz = node(peak, unreal.MaterialExpressionScalarParameter, -980, 300, parameter_name="BaseZ", default_value=0.0)
-    pk_ph = node(peak, unreal.MaterialExpressionScalarParameter, -980, 410, parameter_name="PeakH", default_value=18000.0)
-    pk_col = code(peak, ALPINE_PEAK_CODE, {
-        "WorldPos": (pk_wp, ""),
-        "WorldNrm": (pk_wn, ""),
-        "RockTint": (pk_rt, ""),
-        "SnowAmt": (pk_sn, ""),
-        "BaseZ": (pk_bz, ""),
-        "PeakH": (pk_ph, ""),
-    }, 3, -40)
+    # Monumental textured alpine/volcanic mountain range material with real triplanar rock normal mapping & crag texture
+    peak = material("M_AlpinePeak", tangent_space_normal=False)
+    pk_wp = node(peak, unreal.MaterialExpressionWorldPosition, -1100, -240)
+    pk_wn = node(peak, unreal.MaterialExpressionVertexNormalWS, -1100, -120)
+    pk_rt = node(peak, unreal.MaterialExpressionVectorParameter, -1100, 0, parameter_name="RockTint", default_value=unreal.LinearColor(0.18, 0.20, 0.22, 1.0))
+    pk_sn = node(peak, unreal.MaterialExpressionScalarParameter, -1100, 130, parameter_name="SnowAmt", default_value=0.0)
+    pk_bz = node(peak, unreal.MaterialExpressionScalarParameter, -1100, 240, parameter_name="BaseZ", default_value=0.0)
+    pk_ph = node(peak, unreal.MaterialExpressionScalarParameter, -1100, 350, parameter_name="PeakH", default_value=18000.0)
+    pk_det = node(peak, unreal.MaterialExpressionTextureObject, -1100, 470, texture=tex["T_forest_albedo"])
+    pk_det.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    pk_nrm_t = node(peak, unreal.MaterialExpressionTextureObject, -1100, 600, texture=tex["T_sand_nr"])
+    pk_nrm_t.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    pk_col = code(peak, """
+float3 n = normalize(WorldNrm);
+float slope = 1.0 - saturate(n.z);
+float h = saturate((WorldPos.z - BaseZ) / max(1000.0, PeakH));
+float2 uvA = (WorldPos.xy + WorldPos.z * 0.7) / 1400.0;
+float2 uvB = (WorldPos.yz * 1.1 - WorldPos.x * 0.6) / 420.0;
+float lumA = dot(Texture2DSample(Det, DetSampler, uvA).rgb, float3(0.33, 0.34, 0.33));
+float lumB = dot(Texture2DSample(Det, DetSampler, uvB).rgb, float3(0.33, 0.34, 0.33));
+float crag = saturate(lumA * 1.2 + lumB * 0.85);
+float3 rockCol = RockTint.rgb * lerp(0.52, 1.38, crag);
+float3 lushCol = lerp(float3(0.028, 0.088, 0.024), float3(0.055, 0.135, 0.036), crag);
+float rockMask = smoothstep(0.20, 0.54, h + slope * 0.65 - (lumA - 0.3) * 0.4);
+float3 col = lerp(lushCol, rockCol, rockMask);
+float snowMask = smoothstep(0.58, 0.82, h - slope * 0.38 + (lumB - 0.3) * 0.35) * SnowAmt;
+col = lerp(col, float3(0.84, 0.89, 0.96), saturate(snowMask));
+return col;
+""", {
+        "WorldPos": (pk_wp, ""), "WorldNrm": (pk_wn, ""), "RockTint": (pk_rt, ""),
+        "SnowAmt": (pk_sn, ""), "BaseZ": (pk_bz, ""), "PeakH": (pk_ph, ""), "Det": (pk_det, ""),
+    }, 3, -80)
+    pk_nrm = code(peak, """
+float2 uvN1 = (WorldPos.xy + WorldPos.z * 0.65) / 680.0;
+float2 uvN2 = (WorldPos.yz - WorldPos.x * 0.55) / 240.0;
+float3 s1 = Texture2DSample(NrmT, NrmTSampler, uvN1).rgb * 2.0 - 1.0;
+float3 s2 = Texture2DSample(NrmT, NrmTSampler, uvN2).rgb * 2.0 - 1.0;
+float2 t = s1.xy * 0.75 + s2.xy * 0.55;
+return normalize(WorldNrm + float3(t.x, t.y, (t.x - t.y) * 0.30));
+""", {"WorldPos": (pk_wp, ""), "WorldNrm": (pk_wn, ""), "NrmT": (pk_nrm_t, "")}, 3, 140)
     plug(pk_col, P.MP_BASE_COLOR)
-    number(peak, 0.88, P.MP_ROUGHNESS, 140)
-    number(peak, 0.24, P.MP_SPECULAR, 200)
+    plug(pk_nrm, P.MP_NORMAL)
+    number(peak, 0.90, P.MP_ROUGHNESS, 220)
+    number(peak, 0.18, P.MP_SPECULAR, 280)
     return done(peak)
 
 
 
 WATERFALL_CODE = """
-// Fine photorealistic cascading waterfall spray: multi-frequency vertical water filaments + soft feathered mist
-float v1 = Uv.y * 3.5 - Time * 1.45;
-float v2 = Uv.y * 7.2 - Time * 2.35;
-float v3 = Uv.y * 14.0 - Time * 3.60;
-float u = Uv.x;
-float f1 = 0.5 + 0.5 * sin(u * 26.0 + sin(v1 * 6.283 + u * 9.0) * 1.8);
-float f2 = 0.5 + 0.5 * cos(u * 48.0 - v2 * 6.283 + sin(u * 17.0) * 2.1);
-float f3 = 0.5 + 0.5 * sin(u * 85.0 + v3 * 6.283 + WorldPos.z * 0.015);
-float ribbons = saturate(f1 * 0.45 + f2 * 0.35 + f3 * 0.25);
-float centerStream = exp(-pow((u - 0.5) * 2.35, 2.0));
-float sideStream1 = exp(-pow((u - 0.26) * 5.2, 2.0)) * 0.72;
-float sideStream2 = exp(-pow((u - 0.74) * 5.2, 2.0)) * 0.68;
-float streamMask = saturate(centerStream + sideStream1 + sideStream2);
-float topFade = smoothstep(0.0, 0.10, Uv.y);
-float botFade = smoothstep(1.0, 0.82, Uv.y);
-float sideFade = smoothstep(0.02, 0.20, u) * smoothstep(0.98, 0.80, u);
-float topMist = (1.0 - smoothstep(0.0, 0.18, Uv.y)) * 0.75 * streamMask;
-float botMist = smoothstep(0.72, 1.0, Uv.y) * 0.92 * streamMask;
-float foam = saturate(smoothstep(0.28, 0.80, ribbons * (0.65 + 0.45 * streamMask)) + topMist + botMist);
-float alpha = saturate((0.38 + foam * 0.58) * streamMask * topFade * sideFade * (0.35 + 0.65 * botFade) + botMist * 0.45 * sideFade);
+// Photorealistic ragged cascading water ribbons: organic undulating edges + translucent gaps + mist plume
+float v1 = Uv.y * 3.2 - Time * 1.55;
+float v2 = Uv.y * 7.8 - Time * 2.65;
+float v3 = Uv.y * 16.5 - Time * 4.10;
+// Organic irregular edge wobble so the waterfall NEVER looks like a rectangular card!
+float edgeWobble = 0.07 * sin(Uv.y * 11.0 - Time * 3.2) + 0.04 * cos(Uv.y * 23.0 - Time * 5.1);
+float u = saturate(Uv.x + edgeWobble);
+float f1 = 0.5 + 0.5 * sin(u * 28.0 + sin(v1 * 6.283 + u * 8.0) * 1.9);
+float f2 = 0.5 + 0.5 * cos(u * 54.0 - v2 * 6.283 + sin(u * 19.0) * 2.2);
+float f3 = 0.5 + 0.5 * sin(u * 96.0 + v3 * 6.283 + WorldPos.z * 0.02);
+float ribbons = saturate(f1 * 0.42 + f2 * 0.36 + f3 * 0.28);
+// Tapered organic multi-stream silhouette (narrow crest at top, widening into misty spray at base)
+float spread = lerp(0.55, 1.05, Uv.y);
+float sMain = exp(-pow((u - 0.50) / (0.19 * spread), 2.0));
+float sLeft = exp(-pow((u - 0.29) / (0.10 * spread), 2.0)) * 0.72;
+float sRight = exp(-pow((u - 0.72) / (0.11 * spread), 2.0)) * 0.68;
+float streamMask = saturate(sMain + sLeft + sRight);
+float topFade = smoothstep(0.0, 0.14, Uv.y);
+float botFade = smoothstep(1.0, 0.80, Uv.y);
+float sideFade = smoothstep(0.06, 0.26, u) * smoothstep(0.94, 0.74, u);
+float botMist = smoothstep(0.68, 1.0, Uv.y) * 0.82 * streamMask;
+float foam = saturate(smoothstep(0.32, 0.84, ribbons * (0.55 + 0.55 * streamMask)) + botMist * 0.75);
+// Translucent gaps between water filaments so dark wet cliff rock shows through naturally!
+float alpha = saturate((0.18 + foam * 0.68) * streamMask * topFade * sideFade * (0.28 + 0.72 * botFade) + botMist * 0.38 * sideFade);
 return float2(foam, alpha);
 """
 
@@ -1323,7 +1352,7 @@ def main():
     plain("M_White", (0.86, 0.86, 0.84), 0.35)
     course_details(tex)
     plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
-    water()
+    water(tex)
     sky_dome()
     meshes(tex, parents)
     ground(tex)  # last: its file is what says that all of this is in place

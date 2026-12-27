@@ -1620,6 +1620,26 @@ namespace
 		else if (Species == TEXT("beach_rose")) Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/Shrub_Beach_Rose_01_A.Shrub_Beach_Rose_01_A"));
 		else if (Species == TEXT("sand_verbena")) Paths.Add(TEXT("/Game/Megaplant_Library/Plant_Sand_Verbena/Plant_Sand_Verbena_01/Plant_Sand_Verbena_01_A.Plant_Sand_Verbena_01_A"));
 		else if (Species == TEXT("heather")) Paths.Add(TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"));
+		else if (Species == TEXT("cottonwood"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Cottonwood/Tree_Cottonwood_01/Tree_Cottonwood_01_A.Tree_Cottonwood_01_A"));
+		}
+		else if (Species == TEXT("medlar"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Japanese_Medlar/Tree_Japanese_Medlar_01/Tree_Japanese_Medlar_01_A.Tree_Japanese_Medlar_01_A"));
+		}
+		else if (Species == TEXT("spruce"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Nordmann_Fir/Tree_Nordmann_Fir_01/Tree_Nordmann_Fir_01_A.Tree_Nordmann_Fir_01_A"));
+		}
+		else if (Species == TEXT("birch"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_European_Ash/Tree_European_Ash_01/Tree_European_Ash_01_A.Tree_European_Ash_01_A"));
+		}
+		else if (Species == TEXT("willow"))
+		{
+			Paths.Add(TEXT("/Game/Megaplant_Library/Tree_Goat_Willow/Tree_Goat_Willow_01/Tree_Goat_Willow_01_A.Tree_Goat_Willow_01_A"));
+		}
 
 		TArray<USkeletalMesh*> Results;
 		for (const TCHAR* AssetPath : Paths)
@@ -1648,6 +1668,7 @@ namespace
 		const bool bConifer = (Species == TEXT("spruce") || Species == TEXT("pine")
 			|| Species == TEXT("aleppo") || Species == TEXT("cypress")
 			|| Species == TEXT("cedar") || Species == TEXT("juniper")
+			|| Species == TEXT("spruce") || Species == TEXT("medlar")
 			|| Species == TEXT("coastal_sapling"));
 		FLinearColor BaseTint(0.88f, 0.88f, 0.88f, 1.f);
 		FLinearColor SeasonCol1(0.62f, 0.28f, 0.03f, 1.f);
@@ -1946,31 +1967,31 @@ void AHqWorld::BuildPlants()
 		}
 		else if (Hole.Course == TEXT("dino-safari"))
 		{
-			// Prehistoric Jurassic jungle: Giant Bamboo, ancient Japanese Cypress, Ginkgo, Aleppo Pine & Giant Ferns
-			if (Name == TEXT("oak")) BiomeSpecies = TEXT("bamboo");
-			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("cypress");
-			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("ginkgo");
-			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("aleppo");
+			// Lush prehistoric broad-canopy jungle: Massive Cottonwood giants, glossy broad Medlar, Giant Bamboo groves & deep Cypress + Ferns
+			if (Name == TEXT("oak")) BiomeSpecies = TEXT("cottonwood");
+			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("medlar");
+			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("bamboo");
+			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("cypress");
 			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
 			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("fern");
 		}
 		else if (Hole.Course == TEXT("pirate-island"))
 		{
-			// Tropical island coves: Tall Giant Bamboo, sunlit coastal Aleppo Pine, Cedar, Cypress & coastal ferns/beach rose
-			if (Name == TEXT("oak")) BiomeSpecies = TEXT("bamboo");
+			// Breezy tropical island groves: Broad glossy Medlar evergreens, sculptural umbrella Aleppo Pines, Giant Bamboo & Goat Willow
+			if (Name == TEXT("oak")) BiomeSpecies = TEXT("medlar");
 			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("aleppo");
-			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("cedar");
-			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("cypress");
+			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("bamboo");
+			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("willow");
 			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
 			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("beach_rose");
 		}
 		else if (Hole.Course == TEXT("magic-golf"))
 		{
-			// Enchanted alpine highland: Deep emerald Cypress, Alpine Pine, Norway Spruce, Silver Birch & glowing Lavender beds
-			if (Name == TEXT("oak")) BiomeSpecies = TEXT("cypress");
-			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("pine");
+			// Majestic cathedral alpine forest: Towering Norway Spruce, dense Japanese Cypress, ancient broad English Oak, European Ash & Lavender
+			if (Name == TEXT("spruce")) BiomeSpecies = TEXT("spruce");
+			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("cypress");
+			else if (Name == TEXT("oak")) BiomeSpecies = TEXT("oak");
 			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("birch");
-			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("spruce");
 			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
 			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("lavender");
 		}
@@ -2026,7 +2047,12 @@ void AHqWorld::BuildPlants()
 				const int32 V = Hash % Buckets;
 				const FBox& SkBox = SkBoxes[V];
 				const double MeshH = FMath::Max(1.0, SkBox.Max.Z - SkBox.Min.Z);
-				const double Scale = T[4] * 100.0 / MeshH;
+				const bool bHeroScaleCourse = (Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf"));
+				if (!bLow && bHeroScaleCourse && FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 25.f * 25.f) continue;
+				const double HeightMult = (!bLow && bHeroScaleCourse)
+					? ((Hole.Course == TEXT("magic-golf")) ? 1.28 : ((Hole.Course == TEXT("dino-safari")) ? 1.12 : 1.20))
+					: 1.0;
+				const double Scale = (T[4] * HeightMult) * 100.0 / MeshH;
 				const double GroundZOffCm = -SkBox.Min.Z * Scale;
 				const FRotator Turn(FMath::RadiansToDegrees(T[7]), -FMath::RadiansToDegrees(T[6]), 0.0);
 				const bool bInPlayGrid = (T[1] >= Hole.MinX && T[1] <= Hole.MinX + Hole.Width && T[3] >= Hole.MinZ && T[3] <= Hole.MinZ + Hole.Depth);
@@ -2043,7 +2069,9 @@ void AHqWorld::BuildPlants()
 				FVector At = Hq::ToUnreal(T[1], GroundY - RootSink, T[3]);
 				At.Z += GroundZOffCm;
 				const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
-				const double CrownBoost = bLow ? 1.0 : ((Name == TEXT("spruce") || Name == TEXT("pine")) ? 1.14 : 1.24);
+				const double CrownBoost = bLow ? 1.0 : (bHeroScaleCourse
+					? ((Hole.Course == TEXT("dino-safari")) ? 1.32 : ((Hole.Course == TEXT("pirate-island")) ? 1.40 : 1.32))
+					: ((Name == TEXT("spruce") || Name == TEXT("pine")) ? 1.14 : 1.24));
 				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(Scale * T[5] * CrownBoost, Scale * T[5] * CrownBoost, Scale)));
 			}
 			for (int32 V = 0; V < Buckets; V++)
@@ -3965,18 +3993,18 @@ void AHqWorld::BuildCourseProps()
 			WfMat = UMaterialInstanceDynamic::Create(WfBase, this);
 			if (bDinoC)
 			{
-				WfMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.06f, 0.74f, 0.66f, 1.f));
-				WfMat->SetScalarParameterValue(TEXT("Glow"), 0.22f);
+				WfMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.04f, 0.42f, 0.40f, 1.f));
+				WfMat->SetScalarParameterValue(TEXT("Glow"), 0.04f);
 			}
 			else if (bPirateC)
 			{
-				WfMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.08f, 0.80f, 0.95f, 1.f));
-				WfMat->SetScalarParameterValue(TEXT("Glow"), 0.26f);
+				WfMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.05f, 0.52f, 0.64f, 1.f));
+				WfMat->SetScalarParameterValue(TEXT("Glow"), 0.05f);
 			}
 			else
 			{
-				WfMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.18f, 0.84f, 1.00f, 1.f));
-				WfMat->SetScalarParameterValue(TEXT("Glow"), 0.58f);
+				WfMat->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.10f, 0.58f, 0.78f, 1.f));
+				WfMat->SetScalarParameterValue(TEXT("Glow"), 0.12f);
 			}
 		}
 
@@ -3989,13 +4017,13 @@ void AHqWorld::BuildCourseProps()
 			const FVector2D Perp(-Dir.Y, Dir.X);
 			const float CliffYaw = -FMath::RadiansToDegrees(FMath::Atan2(Dir.X, -Dir.Y));
 
-			// 1) Towering 3D cliff wall directly behind & flanking the waterfall crest so water visibly pours off rock!
-			const FVector2D BackCenter = BaseXZ - Dir * (FallW * 0.62f);
-			AddCliffBlock(WfSeed, BackCenter.X, BaseY - 2.0f, BackCenter.Y, FallH * 1.24f, FallW * 2.65f, CliffYaw);
-			const FVector2D FlankL = BackCenter - Perp * (FallW * 1.05f) + Dir * (FallW * 0.18f);
-			const FVector2D FlankR = BackCenter + Perp * (FallW * 1.05f) + Dir * (FallW * 0.18f);
-			AddCliffBlock(WfSeed + 1, FlankL.X, BaseY - 1.5f, FlankL.Y, FallH * 1.06f, FallW * 1.85f, CliffYaw + 24.f);
-			AddCliffBlock(WfSeed + 2, FlankR.X, BaseY - 1.5f, FlankR.Y, FallH * 0.98f, FallW * 1.75f, CliffYaw - 28.f);
+			// 1) Wide recessed 3-cliff Quixel rocky gorge framing the waterfall behind & on both shoulders!
+			const FVector2D BackCenter = BaseXZ - Dir * (FallW * 0.52f);
+			AddCliffBlock(WfSeed, BackCenter.X, BaseY - 3.0f, BackCenter.Y, FallH * 1.32f, FallW * 3.80f, CliffYaw);
+			const FVector2D FlankL = BackCenter - Perp * (FallW * 1.25f) + Dir * (FallW * 0.35f);
+			const FVector2D FlankR = BackCenter + Perp * (FallW * 1.25f) + Dir * (FallW * 0.35f);
+			AddCliffBlock(WfSeed + 1, FlankL.X, BaseY - 2.5f, FlankL.Y, FallH * 1.18f, FallW * 2.60f, CliffYaw + 28.f);
+			AddCliffBlock(WfSeed + 2, FlankR.X, BaseY - 2.5f, FlankR.Y, FallH * 1.12f, FallW * 2.50f, CliffYaw - 32.f);
 
 			// 2) Curved parabolic waterfall ribbon (12x24 grid) pouring out from cliff lip down into splash pool
 			UProceduralMeshComponent* WfMesh = NewObject<UProceduralMeshComponent>(this);
@@ -4676,16 +4704,50 @@ void AHqWorld::BuildCourseProps()
 		const bool bMagicMtn = (Hole.Course == TEXT("magic-golf"));
 		const bool bEpicRange = bDinoMtn || bPirateMtn || bMagicMtn;
 		const float HoleDist = FVector2D::Distance(Tee2D, Pin2D);
-		const float PeakDist = bEpicRange ? (HoleDist + (bPirateMtn ? 360.f : 310.f)) : (bSakuraRange ? (HoleDist + 235.f) : (HoleDist + 150.f));
+		// Load real 3D-scanned Quixel Megascans Cliff meshes to kitbash photorealistic distant mountain massifs!
+		TArray<UStaticMesh*> MassifMeshes;
+		if (bEpicRange)
+		{
+			TArray<const TCHAR*> MassifPaths;
+			if (bDinoMtn)
+			{
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Volcanic_Dolerite_Cliff/volcanic_dolerite_cliff_qegwv_high/StaticMeshes/volcanic_dolerite_cliff_qegwv_high.volcanic_dolerite_cliff_qegwv_high"));
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"));
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"));
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"));
+			}
+			else if (bPirateMtn)
+			{
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"));
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"));
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Volcanic_Dolerite_Cliff/volcanic_dolerite_cliff_qegwv_high/StaticMeshes/volcanic_dolerite_cliff_qegwv_high.volcanic_dolerite_cliff_qegwv_high"));
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Nordic_Beach_Rock_Formation/nordic_beach_rock_formation_vflrejtfa_high/StaticMeshes/nordic_beach_rock_formation_vflrejtfa_high.nordic_beach_rock_formation_vflrejtfa_high"));
+			}
+			else
+			{
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"));
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"));
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"));
+				MassifPaths.Add(TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"));
+			}
+			for (const TCHAR* MP : MassifPaths)
+			{
+				if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, MP, nullptr, LOAD_NoWarn | LOAD_Quiet)) MassifMeshes.Add(M);
+			}
+		}
+		const bool bUseQuixelMassifs = bEpicRange && MassifMeshes.Num() > 0;
+
+		const float PeakDist = bEpicRange ? (HoleDist + (bPirateMtn ? 330.f : 275.f)) : (bSakuraRange ? (HoleDist + 235.f) : (HoleDist + 150.f));
 		const float PeakShift = (Hole.Number % 2 == 0) ? -28.f : 28.f;
 		const FVector2D PeakCenter = Tee2D + FwdMtn * PeakDist + RightMtn * PeakShift;
 		const float PeakBaseY = bPirateMtn ? (Hole.WaterLevel - 3.f) : FMath::Max(Hole.Pin.Y - 8.f, Hole.WaterLevel + 0.5f);
-		const float PeakH = bMagicMtn ? (195.f + (Hole.Number % 3) * 26.f)
-			: (bDinoMtn ? (175.f + (Hole.Number % 3) * 22.f)
-			: (bPirateMtn ? (148.f + (Hole.Number % 3) * 18.f)
-			: (bSakuraRange ? (64.f + (Hole.Number % 3) * 10.f) : (58.f + (Hole.Number % 3) * 11.f))));
-		const float HalfSpanU = bEpicRange ? 820.f : (bSakuraRange ? 520.f : 195.f);
-		const float HalfSpanV = bEpicRange ? 255.f : (bSakuraRange ? 165.f : 95.f);
+		// When photorealistic Quixel cliff massifs form the towering peaks, MtnRidge serves as lush rolling forested foothills!
+		const float PeakH = bUseQuixelMassifs
+			? (54.f + (Hole.Number % 3) * 8.f)
+			: (bEpicRange ? (140.f + (Hole.Number % 3) * 18.f)
+			: (bSakuraRange ? (64.f + (Hole.Number % 3) * 10.f) : (58.f + (Hole.Number % 3) * 11.f)));
+		const float HalfSpanU = bEpicRange ? 680.f : (bSakuraRange ? 520.f : 195.f);
+		const float HalfSpanV = bEpicRange ? 210.f : (bSakuraRange ? 165.f : 95.f);
 
 		auto MtnHeight = [&](float Lu, float Lv) -> float
 		{
@@ -4693,28 +4755,9 @@ void AHqWorld::BuildCourseProps()
 			const float Nv = Lv / HalfSpanV;
 			const float R2 = Nu * Nu + Nv * Nv;
 			if (R2 >= 1.0f) return PeakBaseY - 10.f;
-			if (bEpicRange)
-			{
-				// Sharp jagged ridged-multifractal alpine & volcanic mountain range (no smooth round domes!)
-				const float Env = FMath::Pow(FMath::Max(0.f, 1.f - R2), 0.92f);
-				const float S = Hole.Number * 1.37f;
-				// Sharp triangular/ridged mountain spires (1 - |x| falloff instead of round Gaussian!)
-				const float Spire1 = FMath::Max(0.f, 1.f - (FMath::Abs(Nu + 0.44f) * 2.6f + FMath::Abs(Nv - 0.06f) * 1.9f));
-				const float Spire2 = FMath::Max(0.f, 1.f - (FMath::Abs(Nu + 0.04f) * 2.4f + FMath::Abs(Nv + 0.08f) * 1.8f)) * 1.18f;
-				const float Spire3 = FMath::Max(0.f, 1.f - (FMath::Abs(Nu - 0.38f) * 2.5f + FMath::Abs(Nv - 0.04f) * 1.8f)) * 1.04f;
-				const float Spire4 = FMath::Max(0.f, 1.f - (FMath::Abs(Nu - 0.66f) * 3.1f + FMath::Abs(Nv + 0.05f) * 2.2f)) * 0.82f;
-				const float Spine = FMath::Max(FMath::Max(Spire1, Spire2), FMath::Max(Spire3, Spire4));
-				// 4 octaves of sharp ridged noise (1 - |sin|) carving crisp rocky facets & gullies
-				const float R1 = 1.f - FMath::Abs(FMath::Sin(Nu * 7.8f + Nv * 3.4f + S));
-				const float R2o = 1.f - FMath::Abs(FMath::Sin(Nu * 15.6f - Nv * 7.2f - S * 1.4f));
-				const float R3o = 1.f - FMath::Abs(FMath::Sin(Nu * 29.0f + Nv * 13.5f + S * 2.1f));
-				const float Ridged = R1 * R1 * 0.52f + R2o * R2o * 0.32f + R3o * R3o * 0.16f;
-				const float Summit = FMath::Clamp(0.24f + Spine * 0.78f + Ridged * (0.28f + 0.42f * Spine), 0.18f, 1.38f);
-				return PeakBaseY - 8.f + PeakH * Env * Summit;
-			}
-			const float Dome = FMath::Pow(1.f - R2, bSakuraRange ? 1.25f : 1.35f);
-			const float Ridge = bSakuraRange
-				? (0.95f + 0.28f * FMath::Sin(Nu * 5.4f + Hole.Number * 1.1f) + 0.16f * FMath::Cos(Nu * 9.2f - Hole.Number * 0.7f) + 0.10f * FMath::Cos(Nv * 4.8f))
+			const float Dome = FMath::Pow(1.f - R2, (bSakuraRange || bEpicRange) ? 1.25f : 1.35f);
+			const float Ridge = (bSakuraRange || bEpicRange)
+				? (0.92f + 0.26f * FMath::Sin(Nu * 5.2f + Hole.Number * 1.1f) + 0.14f * FMath::Cos(Nu * 9.4f - Hole.Number * 0.7f) + 0.10f * FMath::Cos(Nv * 4.5f))
 				: (1.f + 0.16f * FMath::Sin(Nu * 4.5f + Hole.Number) + 0.09f * FMath::Cos(Nv * 5.2f - Hole.Number * 0.7f));
 			return PeakBaseY - 5.f + PeakH * Dome * FMath::Max(0.25f, Ridge);
 		};
@@ -4765,7 +4808,64 @@ void AHqWorld::BuildCourseProps()
 		}
 		const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
 		MtnRidge->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, (bSakuraRange || bEpicRange) ? MMap : EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
-		if (bEpicRange)
+		if (bUseQuixelMassifs)
+		{
+			// Lush green forested foothills seamlessly matching M_Ground, topped by colossal 3D-scanned Quixel mountain massifs!
+			if (GroundTurf) MtnRidge->SetMaterial(0, GroundTurf);
+
+			TArray<UHierarchicalInstancedStaticMeshComponent*> MassifHisms;
+			TArray<FBox> MassifBoxes;
+			TArray<TArray<FTransform>> MassifXforms;
+			for (UStaticMesh* MM : MassifMeshes)
+			{
+				UHierarchicalInstancedStaticMeshComponent* MH = AddPlants(MM, 0.f, 0.f);
+				MH->SetCastShadow(false);
+				MassifHisms.Add(MH);
+				MassifBoxes.Add(MM->GetBoundingBox());
+				MassifXforms.AddDefaulted();
+			}
+			const float MtnYawBase = -FMath::RadiansToDegrees(Hole.TeeHeading);
+			FRandomStream MassifDice(Hole.Number * 7919 + (bDinoMtn ? 13 : (bPirateMtn ? 37 : 71)));
+			// 22 overlapping colossal photogrammetry 3D cliff massifs forming a true 1,350m wide panoramic mountain range!
+			constexpr int32 NumMassifs = 22;
+			for (int32 Mi = 0; Mi < NumMassifs; Mi++)
+			{
+				const float Frac = ((float)Mi + 0.5f) / (float)NumMassifs; // 0..1 across horizon
+				const float U = FMath::Lerp(-680.f, 680.f, Frac) + MassifDice.FRandRange(-28.f, 28.f);
+				// Stagger back-row taller peaks behind mid-row rocky shoulders for deep parallax!
+				const bool bBackRow = (Mi % 2 == 0);
+				const float DepthOff = bBackRow ? MassifDice.FRandRange(105.f, 185.f) : MassifDice.FRandRange(28.f, 82.f);
+				const FVector2D W = PeakCenter + RightMtn * U + FwdMtn * DepthOff;
+				// Dramatic silhouette modulation: towering central & flanking summits with scenic mountain passes!
+				const float HorizonEnv = 0.62f + 0.38f * FMath::Cos((Frac - 0.5f) * PI * 1.45f);
+				const float SummitWave = 0.72f + 0.42f * FMath::Abs(FMath::Sin(Frac * PI * 2.6f + Hole.Number * 0.9f));
+				const float BaseTargetH = bMagicMtn ? (bBackRow ? 265.f : 165.f)
+					: (bDinoMtn ? (bBackRow ? 245.f : 155.f)
+					: (bBackRow ? 215.f : 138.f));
+				const float TargetH = BaseTargetH * HorizonEnv * SummitWave * MassifDice.FRandRange(0.86f, 1.18f);
+				const float TargetW = TargetH * MassifDice.FRandRange(1.55f, 2.25f);
+				const int32 Ci = (Mi + Hole.Number) % MassifMeshes.Num();
+				const FBox& B = MassifBoxes[Ci];
+				const double Bz = FMath::Max(10.0, B.Max.Z - B.Min.Z);
+				const double Bxy = FMath::Max(10.0, FMath::Max(B.Max.X - B.Min.X, B.Max.Y - B.Min.Y));
+				const double Sz = (TargetH * 100.0) / Bz;
+				const double Sxy = (TargetW * 100.0) / Bxy;
+				const float SinkY = PeakBaseY - TargetH * 0.14f;
+				FVector At = Hq::ToUnreal(W.X, SinkY, W.Y);
+				At.Z += -B.Min.Z * Sz;
+				const FRotator Rot(MassifDice.FRandRange(-7.f, 7.f), MtnYawBase + MassifDice.FRandRange(-180.f, 180.f), MassifDice.FRandRange(-7.f, 7.f));
+				MassifXforms[Ci].Add(FTransform(Rot, At, FVector(Sxy, Sxy * MassifDice.FRandRange(0.75f, 1.15f), Sz)));
+			}
+			for (int32 Ci = 0; Ci < MassifHisms.Num(); Ci++)
+			{
+				if (MassifXforms[Ci].Num() > 0)
+				{
+					MassifHisms[Ci]->AddInstances(MassifXforms[Ci], false, true, false);
+					MassifHisms[Ci]->MarkRenderStateDirty();
+				}
+			}
+		}
+		else if (bEpicRange)
 		{
 			if (UMaterialInterface* AlpineBase = Asset<UMaterialInterface>(TEXT("/Game/SW/M_AlpinePeak.M_AlpinePeak")))
 			{
@@ -4797,10 +4897,10 @@ void AHqWorld::BuildCourseProps()
 		// Populate the mountain face with dense multi-toned Megaplant Nanite trees (reusing already-loaded assemblies -> 0 extra RAM!), with CC0 fallback
 		const bool bSakuraMtn = (Hole.Course == TEXT("old-heath"));
 		const FString MtnSpecies[4] = {
-			bDinoMtn ? TEXT("cypress") : (bPirateMtn ? TEXT("aleppo") : (bMagicMtn ? TEXT("spruce") : (bSakuraMtn ? TEXT("cypress") : TEXT("maple")))),
-			bDinoMtn ? TEXT("bamboo")  : (bPirateMtn ? TEXT("bamboo") : (bMagicMtn ? TEXT("cypress") : (bSakuraMtn ? TEXT("yoshino_cherry") : TEXT("oak")))),
-			bDinoMtn ? TEXT("ginkgo")  : (bPirateMtn ? TEXT("cypress") : (bMagicMtn ? TEXT("pine") : (bSakuraMtn ? TEXT("ginkgo") : TEXT("birch")))),
-			bDinoMtn ? TEXT("aleppo")  : (bPirateMtn ? TEXT("cedar")  : (bMagicMtn ? TEXT("birch")   : (bSakuraMtn ? TEXT("cypress") : TEXT("spruce"))))
+			bDinoMtn ? TEXT("cottonwood") : (bPirateMtn ? TEXT("medlar")  : (bMagicMtn ? TEXT("spruce") : (bSakuraMtn ? TEXT("cypress") : TEXT("maple")))),
+			bDinoMtn ? TEXT("medlar")     : (bPirateMtn ? TEXT("aleppo")  : (bMagicMtn ? TEXT("spruce")       : (bSakuraMtn ? TEXT("yoshino_cherry") : TEXT("oak")))),
+			bDinoMtn ? TEXT("cypress")    : (bPirateMtn ? TEXT("bamboo")  : (bMagicMtn ? TEXT("oak")          : (bSakuraMtn ? TEXT("ginkgo") : TEXT("birch")))),
+			bDinoMtn ? TEXT("bamboo")     : (bPirateMtn ? TEXT("cypress") : (bMagicMtn ? TEXT("birch")          : (bSakuraMtn ? TEXT("cypress") : TEXT("spruce"))))
 		};
 		TArray<USkeletalMesh*> MtnMegaMeshes;
 		bool bHasMtnMega = true;
@@ -4836,10 +4936,11 @@ void AHqWorld::BuildCourseProps()
 				const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
 				const float Y = MtnHeight(Lu, Lv);
 				if (Y < PeakBaseY - 1.5f) continue;
-				if (bEpicRange && Y > PeakBaseY + PeakH * 0.50f) continue; // Keep rocky alpine/volcanic summits crisp above treeline!
+				if (bEpicRange && !bUseQuixelMassifs && Y > PeakBaseY + PeakH * 0.50f) continue; // Keep rocky summits crisp above treeline!
 				const float DyDu = (MtnHeight(Lu + 2.f, Lv) - MtnHeight(Lu - 2.f, Lv)) * 0.25f;
 				const float DyDv = (MtnHeight(Lu, Lv + 2.f) - MtnHeight(Lu, Lv - 2.f)) * 0.25f;
 				const float MtnSlope = FMath::Sqrt(DyDu * DyDu + DyDv * DyDv);
+				if (bEpicRange && MtnSlope > (bUseQuixelMassifs ? 0.72f : 0.45f)) continue; // Strict slope guard: ZERO trees on sheer rock faces!
 				int32 M = (TIdx % 5 == 0) ? 3 : (TIdx % 3);
 				const bool bFoothill = (Y < PeakBaseY + PeakH * 0.45f);
 				if (bSakuraMtn)
