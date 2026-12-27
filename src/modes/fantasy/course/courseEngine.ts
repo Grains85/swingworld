@@ -1688,7 +1688,12 @@ export class FantasyCourseMode implements GameMode, HqSource {
   onImpact(_event: ShotImpactEvent): void {
     if (this.cfg.id === "pirate-island") this.ctx.audio.cannonBoom();
     else if (this.cfg.id === "space-hop") this.ctx.audio.spaceLaunch();
-    else this.ctx.audio.ui();
+    else {
+      const lie = this.getActiveLie();
+      const distM = Math.hypot(this.ballPos.x - this.field.pinPos[0], this.ballPos.z - this.field.pinPos[1]);
+      const club = this.putting ? "putter" : (lie.strokes === 0 && this.field.hole.par >= 4 && distM > 180 ? "driver" : (distM < 105 ? "wedge" : "iron"));
+      this.ctx.audio.clubHit(club, club === "putter" ? 0.55 : 0.92);
+    }
   }
 
   /**
@@ -2268,7 +2273,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   private onTreeHit(hit: TreeHit): void {
-    this.ctx.audio.bounce(hit === "trunk" ? 0.95 : 0.55);
+    this.ctx.audio.treeHit(hit === "trunk" ? "trunk" : "canopy");
     if (hit === "trunk") this.hud.showCallout("I stammen! 🌳", "Off the trunk! 🌳");
     else this.hud.showCallout("I grenarna! 🍃", "Into the branches! 🍃");
   }
@@ -2514,7 +2519,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
         } else {
           // Water hazard splash + clean drop
           this.fx.waterPlume(this.ballPos.clone());
-          this.ctx.audio.waterSkip();
+          this.ctx.audio.surfaceLand("water", 0.9);
           // The penalty is not taken here: the Shot Options card opens and the player chooses
           // (a free drop, a mulligan, or the standard drop with its penalty).
           this.shotHazard = "water";
@@ -2548,6 +2553,16 @@ export class FantasyCourseMode implements GameMode, HqSource {
           const dz = this.ballPos.z - this.shotStartPos.z;
           // Lateral offset perpendicular to aimHeading (positive = right, negative = left)
           this.shotOfflineM = dx * Math.cos(this.aimHeading) + dz * Math.sin(this.aimHeading);
+          // First touchdown after a real flight: surface-specific landing thud (not for putts rolling along the turf)
+          const downSpeed = -this.ballVel.y;
+          if (!this.putting || downSpeed > 1.5) {
+            const landKind =
+              surf === "bunker" ? "bunker" :
+              surf === "rough" || surf === "semi" ? "rough" :
+              surf === "green" || surf === "fringe" ? "green" :
+              "fairway";
+            this.ctx.audio.surfaceLand(landKind, Math.min(1.25, Math.max(0.3, downSpeed / 14)));
+          }
         }
         contactTurf(this.ballVel, this.ballSpin, n, surf, gravity, h);
         if (this.shotBall?.sticky && !this.shotStuck) {
@@ -2915,7 +2930,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.ctx.audio.ui();
       this.hud.showCallout(`Bollen upplockad: ${lie.strokes} slag`, `Picked up: ${lie.strokes} strokes`);
     } else {
-      this.ctx.audio.treasureOpen();
+      this.ctx.audio.cupDrop();
+      if (!this.putting) this.ctx.audio.flagstickClank();
+      this.ctx.audio.golfScoreFanfare(lie.strokes - this.field.hole.par, lie.strokes === 1);
       this.fx.confettiBurst(this.ballPos.clone().add(new THREE.Vector3(0, 1.4, 0)), 56, 1.3);
     }
     if (pickedUp) {

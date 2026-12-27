@@ -1464,7 +1464,7 @@ export class BowlingMode implements GameMode {
       if (this.strikeRate === 0) {
         if (!this.inGutter && Math.abs(this.pos.x) >= BUMPER_LIMIT_X + 0.1 && this.pos.z < -1.65) {
           this.inGutter = true;
-          this.audio.boardBounce();
+          this.audio.gutterThud();
           this.ctx.setHint(L("I rännan!", "In the gutter!"));
         }
       } else

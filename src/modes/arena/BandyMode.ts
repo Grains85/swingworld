@@ -489,6 +489,7 @@ export class BandyMode implements GameMode {
       this.shake.kick(0.45);
       const bonus = this.lastShotGates > 0 ? 100 : 50;
       this.score += bonus;
+      this.audio.hockeyGoalHorn();
       this.audio.goal();
       this.ctx.setHint(this.lastShotGates > 0 ? L("PORT-MÅÅÅL! +", "GATE GOAL! +") + bonus + L(" poäng!", " points!") : (luckyHint ?? L("MÅÅÅL! Snyggt bandyskott!", "GOAAAL! Great bandy shot!")));
     } else {

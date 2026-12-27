@@ -10,6 +10,7 @@ export type WorldMenuCallbacks = {
   onLaunchMode?: (modeId: PlayableModeId) => void;
   onBack?: () => void;
   onFullscreen?: () => void;
+  onHover?: () => void;
 };
 
 export class WorldMenu {
@@ -446,7 +447,10 @@ export class WorldMenu {
       ].join("");
     }
 
-    btn.addEventListener("pointerenter", () => this.focusIndex(index));
+    btn.addEventListener("pointerenter", () => {
+      if (index !== this.focusedIndex) this.callbacks.onHover?.();
+      this.focusIndex(index);
+    });
     btn.addEventListener("focus", () => this.focusIndex(index));
     btn.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;

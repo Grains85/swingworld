@@ -347,6 +347,7 @@ export class DuckPondMode implements GameMode {
         (this.bonus ? L("Fullträff! ", "Bullseye! ") : L("Träff! ", "Hit! ")) +
         "+" +
         pts;
+      this.ctx.audio.duckQuack();
       this.ctx.audio.sparkle();
       this.flash = 0.75;
       this.sparks.forEach((p) => p.position.copy(this.missile.position));
@@ -360,6 +361,7 @@ export class DuckPondMode implements GameMode {
         "Nära! • Sikta närmare flocken",
         "Close! • Aim nearer to the flock",
       );
+      this.ctx.audio.surfaceLand("water", 0.72);
       this.ctx.audio.retry();
     }
     if (this.shots === total) {

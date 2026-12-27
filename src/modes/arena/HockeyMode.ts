@@ -493,6 +493,7 @@ export class HockeyMode implements GameMode {
       this.fx.burstConfetti(new THREE.Vector3(this.pos.x, GOAL_H * 0.8, GOAL_Z), 34);
       this.fx.spawnShockwave(new THREE.Vector3(this.pos.x, 0.08, GOAL_Z), 0xff2b3a, 2.8);
       this.shake.kick(0.45);
+      this.audio.hockeyGoalHorn();
       this.audio.goal();
       this.ctx.setHint(this.pendingLuckyHint ?? L("SARG-MÅÅÅL! +100 bonuspoäng!", "BOARD BANK GOAL! +100 bonus points!"));
     } else if (outcome === "direct-goal") {
@@ -509,6 +510,7 @@ export class HockeyMode implements GameMode {
       this.fx.burstConfetti(new THREE.Vector3(this.pos.x, GOAL_H * 0.8, GOAL_Z), 34);
       this.fx.spawnShockwave(new THREE.Vector3(this.pos.x, 0.08, GOAL_Z), 0xff2b3a, 2.8);
       this.shake.kick(0.45);
+      this.audio.hockeyGoalHorn();
       this.audio.goal();
       this.ctx.setHint(this.pendingLuckyHint ?? L("DIREKTMÅL! +50 poäng!", "DIRECT GOAL! +50 points!"));
     } else if (outcome === "save") {

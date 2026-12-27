@@ -27,6 +27,7 @@ export type OverlayHandlers = {
   onPointer: (clientX: number, side?: "left" | "right") => void;
   onMenuChoice?: (index: number) => void;
   onLaunchMode?: (modeId: PlayableModeId) => void;
+  onMenuHover?: () => void;
 };
 
 export type ChoiceView = {
@@ -185,6 +186,7 @@ export class Overlay {
     this.world = new WorldMenu(this.root, {
       onSelectChoice: (index) => handlers.onMenuChoice?.(index),
       onLaunchMode: (modeId) => handlers.onLaunchMode?.(modeId),
+      onHover: () => handlers.onMenuHover?.(),
       onBack: handlers.onBack,
       onFullscreen: handlers.onFullscreen,
     });

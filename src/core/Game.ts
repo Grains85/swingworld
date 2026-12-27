@@ -17,7 +17,7 @@ import { loadHorseAssets, type HorseAssets } from "./assets";
 import { GameAudio } from "./audio";
 import { sideFromShot, SwingBus, type ShotEvent, type ShotImpactEvent } from "./events";
 import { applyBallOffsetToCamera, getBallOffsetCm, setBallOffsetCm, type OffsettableCamera } from "./ballOffset";
-import { applyPlayerProfileToShot, getPlayerProfile, setPlayerProfile, type PlayerProfile } from "./playerProfile";
+import { applyPlayerProfileToShot, getPlayerProfile, onPlayerProfileChange, setPlayerProfile, type PlayerProfile } from "./playerProfile";
 import { HardwareLink } from "./hardware";
 import { HqLink, hqDraws, isHqHost, toggleHqFullscreen } from "./hq";
 import { isStartupChoiceOpen, maybeShowStartupChoice, startupChoiceShot } from "../ui/startupChoice";
@@ -91,6 +91,7 @@ export class Game {
   private inWorldMenu = false;
 
   constructor(canvas: HTMLCanvasElement, uiRoot: HTMLElement) {
+    onPlayerProfileChange(() => this.audio.uiProfileSwitch());
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -164,6 +165,7 @@ export class Game {
       onPointer: (clientX, side) => this.firePointer(clientX, side),
       onMenuChoice: (index) => this.selectMenuChoice(index),
       onLaunchMode: (modeId) => this.launch(modeId),
+      onMenuHover: () => this.audio.uiHover(),
     });
 
     this.input = new KeyboardControls(this.bus, {
@@ -316,11 +318,13 @@ export class Game {
     if (this.navigator.currentGamePreview()) {
       this.clearPreviewTimer();
       this.navigator.closePreview();
+      this.audio.uiBack();
       this.showWorldMenu();
       return;
     }
     if (this.inWorldMenu) {
       if (this.navigator.isRoot()) return;
+      this.audio.uiBack();
       this.applyMenuPick(this.navigator.goBack(), "left");
       return;
     }
@@ -339,6 +343,7 @@ export class Game {
         return;
       }
       this.clearMenuTimers();
+      this.audio.uiBack();
       this.inWorldMenu = true;
       this.enter("menu");
     }

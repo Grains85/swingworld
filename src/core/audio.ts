@@ -7,6 +7,8 @@ import {
 
 export type RobotImpactKind = "ice" | "fire" | "water" | "spikes";
 export type DartRingKind = "inner-bull" | "outer-bull" | "triple" | "double" | "single" | "miss";
+export type GolfClubKind = "driver" | "iron" | "wedge" | "putter";
+export type GolfSurfaceKind = "fairway" | "green" | "rough" | "bunker" | "water";
 
 type ScheduledNode = OscillatorNode | AudioBufferSourceNode;
 
@@ -2716,6 +2718,199 @@ export class GameAudio {
         reverb: 0.6,
       });
     });
+  }
+
+
+  // ---------------------------------------------------------------------------
+  // Upgraded Golf, UI & Mini-Game Signature SFX
+  // ---------------------------------------------------------------------------
+
+  clubHit(club: GolfClubKind = "iron", power = 0.85): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("clubHit", 28, 95)) return;
+    const p = this.clamp(power, 0.25, 1.35);
+    const now = ctx.currentTime;
+    const pan = this.microPan(0.06);
+
+    if (club === "putter") {
+      // Delicate damped milled-face tap
+      this.playOsc(ctx, { type: "triangle", start: now, dur: 0.055, freqStart: this.jitter(1180, 0.04), freqEnd: 540, gain: 0.14 * p, attack: 0.001, pan, reverb: 0.14 });
+      this.playNoise(ctx, { buffer: "white", start: now, dur: 0.016, gain: 0.06 * p, filterType: "bandpass", freqStart: 2400, freqEnd: 1400, q: 1.8, attack: 0.0008, pan, reverb: 0.12 });
+      return;
+    }
+
+    if (club === "driver") {
+      // Crisp hollow titanium driver crack + high-Q metallic shell ping + compressed punch
+      this.playNoise(ctx, { buffer: "white", start: now, dur: 0.032, gain: 0.22 * p, filterType: "bandpass", freqStart: this.jitter(4400, 0.05), freqEnd: 2300, q: 1.4, attack: 0.0006, pan, reverb: 0.34 });
+      this.playOsc(ctx, { type: "sine", start: now, dur: 0.14, freqStart: this.jitter(2680, 0.03), freqEnd: 2420, gain: 0.12 * p, attack: 0.001, pan, reverb: 0.38 });
+      this.playOsc(ctx, { type: "triangle", start: now, dur: 0.11, freqStart: this.jitter(420, 0.05), freqEnd: 135, gain: 0.24 * p, attack: 0.001, pan, reverb: 0.25 });
+      this.whoosh(p * 0.85);
+      return;
+    }
+
+    if (club === "wedge") {
+      // Crisp grooved wedge nip + soft turf brush
+      this.playNoise(ctx, { buffer: "white", start: now, dur: 0.024, gain: 0.15 * p, filterType: "bandpass", freqStart: this.jitter(3250, 0.06), freqEnd: 1950, q: 2.1, attack: 0.0008, pan, reverb: 0.2 });
+      this.playOsc(ctx, { type: "triangle", start: now, dur: 0.068, freqStart: this.jitter(1480, 0.05), freqEnd: 580, gain: 0.13 * p, attack: 0.001, pan, reverb: 0.18 });
+      this.playNoise(ctx, { buffer: "pink", start: now + 0.012, dur: 0.075, gain: 0.09 * p, filterType: "bandpass", freqStart: 1200, freqEnd: 650, q: 0.9, attack: 0.004, pan, reverb: 0.16 });
+      return;
+    }
+
+    // Forged iron strike + clean turf divot thump
+    this.playNoise(ctx, { buffer: "white", start: now, dur: 0.026, gain: 0.19 * p, filterType: "bandpass", freqStart: this.jitter(3700, 0.05), freqEnd: 1850, q: 1.6, attack: 0.0007, pan, reverb: 0.26 });
+    this.playOsc(ctx, { type: "triangle", start: now, dur: 0.095, freqStart: this.jitter(1860, 0.04), freqEnd: 740, gain: 0.14 * p, attack: 0.001, pan, reverb: 0.24 });
+    this.playNoise(ctx, { buffer: "brown", start: now + 0.01, dur: 0.09, gain: 0.15 * p, filterType: "lowpass", freqStart: 420, freqEnd: 150, q: 0.8, attack: 0.003, pan, reverb: 0.2 });
+    this.whoosh(p * 0.65);
+  }
+
+  surfaceLand(surface: GolfSurfaceKind, intensity = 0.75): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("surfaceLand:" + surface, 45, 85)) return;
+    const k = this.clamp(intensity, 0.2, 1.3);
+    const now = ctx.currentTime;
+    const pan = this.microPan(0.16);
+
+    if (surface === "water") {
+      // Deep water plop + bubbly splash tail
+      this.playOsc(ctx, { type: "sine", start: now, dur: 0.14, freqStart: 360, freqEnd: 120, gain: 0.2 * k, attack: 0.002, pan, reverb: 0.35 });
+      this.playOsc(ctx, { type: "sine", start: now + 0.045, dur: 0.12, freqStart: 520, freqEnd: 940, gain: 0.11 * k, attack: 0.006, pan, reverb: 0.32 });
+      this.playNoise(ctx, { buffer: "pink", start: now + 0.015, dur: 0.36, gain: 0.22 * k, filterType: "bandpass", freqStart: 1850, freqEnd: 620, q: 0.85, attack: 0.012, pan, reverb: 0.42 });
+      return;
+    }
+    if (surface === "bunker") {
+      // Gritty dry bunker sand splash
+      this.playNoise(ctx, { buffer: "white", start: now, dur: 0.24, gain: 0.18 * k, filterType: "bandpass", freqStart: 2800, freqEnd: 950, q: 0.9, attack: 0.006, pan, reverb: 0.22 });
+      this.playNoise(ctx, { buffer: "brown", start: now, dur: 0.12, gain: 0.14 * k, filterType: "lowpass", freqStart: 320, freqEnd: 110, q: 0.7, attack: 0.003, pan, reverb: 0.15 });
+      return;
+    }
+    if (surface === "rough") {
+      // Heavy grassy rustle + damped thud
+      this.playNoise(ctx, { buffer: "pink", start: now, dur: 0.18, gain: 0.15 * k, filterType: "bandpass", freqStart: 1550, freqEnd: 700, q: 1.0, attack: 0.004, pan, reverb: 0.18 });
+      this.playOsc(ctx, { type: "sine", start: now, dur: 0.075, freqStart: 145, freqEnd: 62, gain: 0.15 * k, attack: 0.002, pan, reverb: 0.12 });
+      return;
+    }
+    // Crisp fairway / green turf thud
+    this.playOsc(ctx, { type: "sine", start: now, dur: 0.07, freqStart: this.jitter(170, 0.06), freqEnd: 74, gain: 0.17 * k, attack: 0.0015, pan, reverb: 0.16 });
+    this.playNoise(ctx, { buffer: "pink", start: now, dur: 0.055, gain: 0.09 * k, filterType: "lowpass", freqStart: 950, freqEnd: 380, q: 0.8, attack: 0.002, pan, reverb: 0.15 });
+  }
+
+  treeHit(kind: "trunk" | "canopy" = "trunk"): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("treeHit:" + kind, 55, 85)) return;
+    const now = ctx.currentTime;
+    const pan = this.microPan(0.2);
+    if (kind === "trunk") {
+      // Resonant hollow hardwood trunk knock
+      this.playOsc(ctx, { type: "triangle", start: now, dur: 0.12, freqStart: this.jitter(310, 0.08), freqEnd: 145, gain: 0.24, attack: 0.001, pan, reverb: 0.34 });
+      this.playOsc(ctx, { type: "sine", start: now, dur: 0.08, freqStart: this.jitter(640, 0.07), freqEnd: 380, gain: 0.13, attack: 0.001, pan, reverb: 0.3 });
+      this.playNoise(ctx, { buffer: "white", start: now, dur: 0.025, gain: 0.12, filterType: "bandpass", freqStart: 1900, freqEnd: 900, q: 1.4, attack: 0.001, pan, reverb: 0.24 });
+    } else {
+      // Crisp dry autumn/summer leaf canopy rustle
+      this.playNoise(ctx, { buffer: "pink", start: now, dur: 0.26, gain: 0.17, filterType: "bandpass", freqStart: 2900, freqEnd: 1400, q: 0.75, attack: 0.008, pan, reverb: 0.32 });
+      this.playNoise(ctx, { buffer: "white", start: now + 0.03, dur: 0.18, gain: 0.09, filterType: "highpass", freqStart: 3200, freqEnd: 2400, q: 0.7, attack: 0.01, pan, reverb: 0.28 });
+    }
+  }
+
+  flagstickClank(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("flagstickClank", 60, 85)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, { type: "triangle", start: now, dur: 0.16, freqStart: 1420, freqEnd: 1360, gain: 0.16, attack: 0.001, reverb: 0.32 });
+    this.playOsc(ctx, { type: "sine", start: now, dur: 0.12, freqStart: 2890, freqEnd: 2740, gain: 0.09, attack: 0.001, reverb: 0.36 });
+  }
+
+  cupDrop(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("cupDrop", 120, 90)) return;
+    const now = ctx.currentTime;
+    // Authentic 3-bounce hollow cup liner rattle
+    const taps = [
+      { t: 0.0, f: 740, g: 0.2 },
+      { t: 0.075, f: 860, g: 0.15 },
+      { t: 0.135, f: 680, g: 0.11 },
+    ];
+    for (const tap of taps) {
+      this.playOsc(ctx, { type: "triangle", start: now + tap.t, dur: 0.055, freqStart: tap.f, freqEnd: tap.f * 0.72, gain: tap.g, attack: 0.001, reverb: 0.35 });
+      this.playNoise(ctx, { buffer: "white", start: now + tap.t, dur: 0.018, gain: tap.g * 0.45, filterType: "bandpass", freqStart: 1650, freqEnd: 1100, q: 2.2, attack: 0.0008, reverb: 0.28 });
+    }
+  }
+
+  golfScoreFanfare(relativeToPar: number, isAce = false): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("golfScoreFanfare", 250, 90)) return;
+    const now = ctx.currentTime + 0.18;
+    if (isAce || relativeToPar <= -2) {
+      // Triumphant Eagle / Hole-in-One brassy chord + crowd applause
+      const notes = isAce ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((f, i) => {
+        this.playOsc(ctx, { type: "triangle", start: now + i * 0.08, dur: 0.45, freqStart: f, freqEnd: f, gain: 0.14, attack: 0.012, reverb: 0.5 });
+      });
+      this.playCrowdSwell(ctx, now + 0.06, isAce ? 1.8 : 1.2, isAce ? 0.26 : 0.18);
+    } else if (relativeToPar === -1) {
+      // Tasteful bright Birdie chime + warm gallery clap
+      [587.33, 739.99, 880].forEach((f, i) => {
+        this.playOsc(ctx, { type: "sine", start: now + i * 0.075, dur: 0.34, freqStart: f, freqEnd: f, gain: 0.12, attack: 0.01, reverb: 0.42 });
+      });
+      this.playCrowdSwell(ctx, now + 0.08, 0.9, 0.14);
+    } else if (relativeToPar === 0) {
+      // Clean warm Par confirmation chord
+      [523.25, 659.25].forEach((f, i) => {
+        this.playOsc(ctx, { type: "sine", start: now + i * 0.06, dur: 0.24, freqStart: f, freqEnd: f, gain: 0.09, attack: 0.008, reverb: 0.3 });
+      });
+    }
+  }
+
+  duckQuack(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("duckQuack", 70, 85)) return;
+    const now = ctx.currentTime;
+    // Playful resonant two-syllable duck quack
+    for (let i = 0; i < 2; i++) {
+      const t = now + i * 0.11;
+      this.playOsc(ctx, { type: "sawtooth", start: t, dur: 0.09, freqStart: this.jitter(680 - i * 60, 0.05), freqEnd: 460 - i * 40, gain: 0.11, attack: 0.006, reverb: 0.22 });
+      this.playNoise(ctx, { buffer: "pink", start: t, dur: 0.08, gain: 0.08, filterType: "bandpass", freqStart: 1350, freqEnd: 920, q: 3.2, attack: 0.005, reverb: 0.2 });
+    }
+  }
+
+  hockeyGoalHorn(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("hockeyGoalHorn", 300, 90)) return;
+    const now = ctx.currentTime;
+    // Dual-detuned authentic arena brass goal horn + crowd roar
+    for (const freq of [118, 148.5, 236]) {
+      this.playOsc(ctx, { type: "sawtooth", start: now, dur: 0.95, freqStart: freq, freqEnd: freq * 0.992, gain: 0.095, attack: 0.025, reverb: 0.55 });
+    }
+    this.playCrowdSwell(ctx, now + 0.05, 1.4, 0.22);
+  }
+
+  gutterThud(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("gutterThud", 120, 80)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, { type: "sine", start: now, dur: 0.14, freqStart: 125, freqEnd: 58, gain: 0.18, attack: 0.003, reverb: 0.26 });
+    this.playNoise(ctx, { buffer: "brown", start: now, dur: 0.18, gain: 0.12, filterType: "lowpass", freqStart: 280, freqEnd: 110, q: 0.7, attack: 0.005, reverb: 0.22 });
+  }
+
+  uiHover(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("uiHover", 55, 75)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, { type: "sine", start: now, dur: 0.032, freqStart: 780, freqEnd: 920, gain: 0.045, attack: 0.002, reverb: 0.1 });
+  }
+
+  uiBack(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("uiBack", 80, 80)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, { type: "triangle", start: now, dur: 0.075, freqStart: 520, freqEnd: 340, gain: 0.075, attack: 0.003, reverb: 0.14 });
+  }
+
+  uiProfileSwitch(): void {
+    const ctx = this.ready();
+    if (!ctx || !this.canTrigger("uiProfileSwitch", 90, 80)) return;
+    const now = ctx.currentTime;
+    this.playOsc(ctx, { type: "sine", start: now, dur: 0.08, freqStart: 523.25, freqEnd: 523.25, gain: 0.07, attack: 0.003, reverb: 0.18 });
+    this.playOsc(ctx, { type: "sine", start: now + 0.055, dur: 0.11, freqStart: 783.99, freqEnd: 783.99, gain: 0.08, attack: 0.003, reverb: 0.22 });
   }
 
 }
