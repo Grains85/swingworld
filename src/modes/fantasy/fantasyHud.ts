@@ -1,4 +1,9 @@
 import { L, onLocaleChange } from "../../i18n/index";
+import {
+  formatToPar,
+  type HoleOutBannerModel,
+  type PrevHoleResults,
+} from "./holeResultFeedback";
 import { ASSIST_LEVELS, BOOST_STEPS, GRAVITY_PRESETS, type AssistLevel, type BallDynamics, type GravityPreset } from "./course/ballDynamics";
 import { GolfScorecardModal } from "../../ui/golfScorecard";
 import { computeWindRelativeAngle, type GolfWindState } from "./course/courseWind";
@@ -401,6 +406,45 @@ const BASE_CSS = [
   ".fg-podium-actions{display:flex;justify-content:center;gap:10px;}",
   ".fg-next-btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:2px;font-size:13.5px;font-weight:800;color:#ffffff;background:#1e88e5;border:1px solid #60a5fa;}",
   ".fg-next-btn:hover{background:#1976d2;}",
+  // ── HOLE-OUT SCORE BANNER: big, projector-legible, across the upper centre when a ball is holed ──
+  ".fg-holeout{position:fixed;left:50%;top:19%;transform:translate(-50%,-18px) scale(0.9);opacity:0;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:min(560px,64vw);max-width:min(1100px,86vw);padding:18px 56px 22px;border-radius:10px;background:linear-gradient(180deg,rgba(8,16,26,0.96) 0%,rgba(6,12,20,0.94) 100%);border:4px solid var(--fg-ho-accent,#ffd23f);box-shadow:0 0 0 2px rgba(0,0,0,0.55),0 26px 70px rgba(0,0,0,0.7),0 0 60px var(--fg-ho-glow,rgba(255,210,63,0.45));pointer-events:none;z-index:34;text-align:center;}",
+  ".fg-holeout.show{opacity:1;transform:translate(-50%,0) scale(1);}",
+  ".fg-holeout.tone-gold{--fg-ho-accent:#ffc928;--fg-ho-glow:rgba(255,201,40,0.55);--fg-ho-term:#ffd84a;}",
+  ".fg-holeout.tone-birdie{--fg-ho-accent:#1fe08a;--fg-ho-glow:rgba(31,224,138,0.5);--fg-ho-term:#3dffa6;}",
+  ".fg-holeout.tone-par{--fg-ho-accent:#2fd8e6;--fg-ho-glow:rgba(47,216,230,0.42);--fg-ho-term:#ffffff;}",
+  ".fg-holeout.tone-bogey{--fg-ho-accent:#ff9f2e;--fg-ho-glow:rgba(255,159,46,0.45);--fg-ho-term:#ffb454;}",
+  ".fg-holeout.tone-over{--fg-ho-accent:#ff6b57;--fg-ho-glow:rgba(255,107,87,0.42);--fg-ho-term:#ff8a78;}",
+  ".fg-holeout-kind{font-size:clamp(16px,1.6vw,28px);font-weight:900;letter-spacing:0.16em;text-transform:uppercase;color:#ffffff;padding:3px 14px;border-radius:4px;background:rgba(255,255,255,0.14);}",
+  ".fg-holeout-kind:empty{display:none;}",
+  ".fg-holeout-term{font-size:clamp(60px,8.2vw,150px);font-weight:900;line-height:0.98;letter-spacing:0.02em;color:var(--fg-ho-term,#ffffff);text-transform:uppercase;white-space:nowrap;text-shadow:0 3px 0 rgba(0,0,0,0.65),0 6px 22px rgba(0,0,0,0.7);}",
+  ".fg-holeout-player{display:flex;align-items:center;gap:12px;font-size:clamp(24px,2.6vw,46px);font-weight:900;color:#ffffff;line-height:1.1;text-shadow:0 2px 8px rgba(0,0,0,0.7);}",
+  ".fg-holeout-dot{width:0.8em;height:0.8em;border-radius:50%;background:var(--fg-ho-player,#ffffff);border:3px solid #ffffff;box-shadow:0 0 14px var(--fg-ho-player,#ffffff);flex:0 0 auto;}",
+  ".fg-holeout-detail{display:flex;align-items:center;gap:14px;font-size:clamp(20px,2vw,36px);font-weight:800;color:#ffffff;line-height:1.15;}",
+  ".fg-holeout-total{padding:2px 14px;border-radius:6px;background:rgba(255,255,255,0.14);border:2px solid rgba(255,255,255,0.35);font-variant-numeric:tabular-nums;}",
+  ".fg-holeout-total small{font-size:0.62em;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;margin-right:8px;color:#dbe7f3;}",
+  // ── PREVIOUS-HOLE RESULTS: left, under the player stack, until the first shot of the new hole ──
+  ".fg-prevres{position:fixed;left:12px;top:180px;width:min(400px,calc(100vw - 380px));min-width:320px;display:flex;flex-direction:column;border-radius:6px;background:rgba(8,16,26,0.94);border:2px solid rgba(255,210,63,0.85);box-shadow:0 16px 44px rgba(0,0,0,0.65);opacity:0;transform:translateX(-16px);pointer-events:none;z-index:27;overflow:hidden;}",
+  ".fg-prevres.show{opacity:1;transform:translateX(0);pointer-events:auto;cursor:pointer;}",
+  ".fg-prevres-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px 9px 14px;background:linear-gradient(90deg,#f5b700 0%,#ffd84a 100%);color:#101820;}",
+  ".fg-prevres-title{font-size:clamp(17px,1.45vw,24px);font-weight:900;letter-spacing:0.03em;text-transform:uppercase;white-space:nowrap;}",
+  ".fg-prevres-x{all:unset;cursor:pointer;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:4px;font-size:20px;font-weight:900;color:#101820;background:rgba(16,24,32,0.14);}",
+  ".fg-prevres-x:hover{background:rgba(16,24,32,0.28);}",
+  ".fg-prevres-cols,.fg-prevres-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;column-gap:12px;align-items:center;padding:7px 14px;}",
+  ".fg-prevres-cols{padding-top:8px;padding-bottom:2px;font-size:clamp(11px,0.85vw,14px);font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#c9d6e4;}",
+  ".fg-prevres-cols span:not(:first-child),.fg-prevres-row>span:not(:first-child){text-align:center;}",
+  ".fg-prevres-row{border-top:1px solid rgba(255,255,255,0.12);}",
+  ".fg-prevres-name{display:flex;align-items:center;gap:9px;font-size:clamp(17px,1.4vw,24px);font-weight:800;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}",
+  ".fg-prevres-dot{width:14px;height:14px;border-radius:50%;flex:0 0 auto;border:2px solid #ffffff;background:var(--fg-pr-color,#ffffff);}",
+  ".fg-prevres-strokes{min-width:38px;font-size:clamp(22px,1.9vw,32px);font-weight:900;color:#ffffff;font-variant-numeric:tabular-nums;}",
+  ".fg-prevres-badge{min-width:92px;padding:3px 10px;border-radius:4px;font-size:clamp(13px,1.05vw,18px);font-weight:900;letter-spacing:0.03em;text-transform:uppercase;color:#0b1220;background:#ffffff;white-space:nowrap;}",
+  ".fg-prevres-badge.tone-gold{background:#ffc928;color:#1a1200;}",
+  ".fg-prevres-badge.tone-birdie{background:#1fe08a;color:#03200f;}",
+  ".fg-prevres-badge.tone-par{background:#e8f6f8;color:#0b2a30;}",
+  ".fg-prevres-badge.tone-bogey{background:#ffb454;color:#241200;}",
+  ".fg-prevres-badge.tone-over{background:#ff8a78;color:#2a0703;}",
+  ".fg-prevres-total{min-width:46px;font-size:clamp(19px,1.6vw,28px);font-weight:900;color:#ffe27a;font-variant-numeric:tabular-nums;}",
+  ".fg-prevres-foot{padding:5px 14px 7px;border-top:1px solid rgba(255,255,255,0.12);font-size:clamp(11px,0.85vw,14px);font-weight:700;color:#c9d6e4;text-align:center;}",
+  "@media(max-height:700px){.fg-prevres{min-width:290px}.fg-prevres-row{padding:4px 12px}.fg-holeout{top:16%;padding:12px 36px 14px}}",
 ].join("\n");
 
 function ensureStyle(): void {
@@ -541,6 +585,8 @@ export class FantasyHud {
       this.renderTelemetryColumns(this.lastShot);
       this.setPutting(this.lastPutt);
       this.syncMenuLabels();
+      if (this.holeOutEl?.classList.contains("show")) this.renderHoleOutBanner();
+      if (this.prevResModel) this.renderPreviousHoleResults();
     });
   }
 
@@ -1347,6 +1393,7 @@ export class FantasyHud {
     calloutEl.className = "fg-callout";
     this.calloutEl = calloutEl;
     root.appendChild(calloutEl);
+    this.mountResultFeedback(root);
     const commentEl = document.createElement("div");
     commentEl.className = "fg-comment";
     commentEl.dataset.fgComment = "1";
@@ -2249,6 +2296,10 @@ export class FantasyHud {
 
   /** The call-out on the screen now, or "" (Swingworld HQ shows it too). */
   calloutShown(): string {
+    if (this.holeOutEl?.classList.contains("show") && this.holeOutModel) {
+      const m = this.holeOutModel;
+      return m.playerName + " · " + L(m.term.sv, m.term.en);
+    }
     return this.calloutEl?.classList.contains("show") ? (this.calloutEl.textContent ?? "") : "";
   }
 
@@ -2310,7 +2361,202 @@ export class FantasyHud {
     this.podiumBackdrop.classList.add("open");
   }
 
+
+  // ── HOLE-OUT BANNER & PREVIOUS-HOLE RESULTS ──
+  private holeOutEl: HTMLDivElement | null = null;
+  private holeOutTimer: number | null = null;
+  private holeOutModel: HoleOutBannerModel | null = null;
+  private prevResEl: HTMLDivElement | null = null;
+  private prevResModel: PrevHoleResults | null = null;
+  private prevResPlaceTimer: number | null = null;
+
+  private mountResultFeedback(root: HTMLElement): void {
+    const holeOut = document.createElement("div");
+    holeOut.className = "fg-holeout";
+    holeOut.dataset.fgHoleout = "1";
+    holeOut.setAttribute("role", "status");
+    holeOut.setAttribute("aria-live", "polite");
+    this.holeOutEl = holeOut;
+    root.appendChild(holeOut);
+
+    const prev = document.createElement("div");
+    prev.className = "fg-prevres";
+    prev.dataset.fgPrevres = "1";
+    prev.setAttribute("role", "status");
+    prev.title = L("Klicka för att dölja", "Click to hide");
+    prev.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.hidePreviousHoleResults();
+    });
+    this.prevResEl = prev;
+    root.appendChild(prev);
+  }
+
+  /** Big celebratory banner: what the player who just holed out scored. */
+  showHoleOutBanner(model: HoleOutBannerModel, duration = 3600): void {
+    const el = this.holeOutEl;
+    if (!el) return;
+    this.holeOutModel = model;
+    this.renderHoleOutBanner();
+    el.classList.remove("show");
+    // restart the pop animation when one player holes out right after another
+    void el.offsetWidth;
+    el.classList.add("show");
+    if (this.holeOutTimer !== null) window.clearTimeout(this.holeOutTimer);
+    this.holeOutTimer = window.setTimeout(() => {
+      this.holeOutTimer = null;
+      this.holeOutEl?.classList.remove("show");
+    }, duration);
+  }
+
+  hideHoleOutBanner(): void {
+    if (this.holeOutTimer !== null) window.clearTimeout(this.holeOutTimer);
+    this.holeOutTimer = null;
+    this.holeOutEl?.classList.remove("show");
+  }
+
+  private renderHoleOutBanner(): void {
+    const el = this.holeOutEl;
+    const m = this.holeOutModel;
+    if (!el || !m) return;
+    el.classList.remove("tone-gold", "tone-birdie", "tone-par", "tone-bogey", "tone-over");
+    el.classList.add("tone-" + m.term.tone);
+    el.style.setProperty("--fg-ho-player", m.color);
+    el.replaceChildren();
+    const kindText =
+      m.kind === "gimme"
+        ? "GIMME ✓"
+        : m.kind === "autoputt"
+          ? L("AUTO-PUTT (+" + m.autoPutt + ") ✓", "AUTO-PUTT (+" + m.autoPutt + ") ✓")
+          : m.kind === "pickedup"
+            ? L("Bollen upplockad", "Picked up")
+            : "";
+    const kind = document.createElement("div");
+    kind.className = "fg-holeout-kind";
+    kind.textContent = kindText;
+    const term = document.createElement("div");
+    term.className = "fg-holeout-term";
+    term.textContent = L(m.term.sv, m.term.en);
+    const player = document.createElement("div");
+    player.className = "fg-holeout-player";
+    const dot = document.createElement("span");
+    dot.className = "fg-holeout-dot";
+    const name = document.createElement("span");
+    name.textContent = m.playerName;
+    player.append(dot, name);
+    const detail = document.createElement("div");
+    detail.className = "fg-holeout-detail";
+    const strokes = document.createElement("span");
+    strokes.textContent =
+      m.strokes === 1
+        ? L("1 slag (Par " + m.par + ")", "1 stroke (Par " + m.par + ")")
+        : L(m.strokes + " slag (Par " + m.par + ")", m.strokes + " strokes (Par " + m.par + ")");
+    const total = document.createElement("span");
+    total.className = "fg-holeout-total";
+    const totalLbl = document.createElement("small");
+    totalLbl.textContent = L("Totalt", "Total");
+    total.append(totalLbl, document.createTextNode(formatToPar(m.toPar)));
+    detail.append(strokes, total);
+    el.append(kind, term, player, detail);
+  }
+
+  /** Results of the hole just played, on the next hole until its first shot. */
+  showPreviousHoleResults(model: PrevHoleResults): void {
+    if (!this.prevResEl) return;
+    this.prevResModel = model;
+    this.renderPreviousHoleResults();
+    this.prevResEl.classList.remove("show");
+    void this.prevResEl.offsetWidth;
+    this.prevResEl.classList.add("show");
+    this.placePreviousHoleResults();
+    // the player stack is laid out a frame later on a fresh hole
+    if (this.prevResPlaceTimer !== null) window.clearTimeout(this.prevResPlaceTimer);
+    this.prevResPlaceTimer = window.setTimeout(() => {
+      this.prevResPlaceTimer = null;
+      this.placePreviousHoleResults();
+    }, 120);
+  }
+
+  hidePreviousHoleResults(): void {
+    this.prevResModel = null;
+    this.prevResEl?.classList.remove("show");
+    if (this.prevResPlaceTimer !== null) window.clearTimeout(this.prevResPlaceTimer);
+    this.prevResPlaceTimer = null;
+  }
+
+  previousHoleResultsShown(): boolean {
+    return Boolean(this.prevResEl?.classList.contains("show"));
+  }
+
+  private placePreviousHoleResults(): void {
+    const el = this.prevResEl;
+    if (!el || !this.playerStripEl) return;
+    const r = this.playerStripEl.getBoundingClientRect();
+    if (r.height > 0) el.style.top = Math.round(r.bottom + 12) + "px";
+  }
+
+  private renderPreviousHoleResults(): void {
+    const el = this.prevResEl;
+    const m = this.prevResModel;
+    if (!el || !m) return;
+    el.replaceChildren();
+    el.title = L("Klicka för att dölja", "Click to hide");
+    const head = document.createElement("div");
+    head.className = "fg-prevres-head";
+    const title = document.createElement("div");
+    title.className = "fg-prevres-title";
+    title.textContent = L(
+      "Resultat Hål " + m.holeNumber + " · Par " + m.par,
+      "Hole " + m.holeNumber + " Results · Par " + m.par,
+    );
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "fg-prevres-x";
+    x.setAttribute("aria-label", L("Dölj", "Hide"));
+    x.textContent = "×";
+    head.append(title, x);
+    const cols = document.createElement("div");
+    cols.className = "fg-prevres-cols";
+    for (const t of [L("Spelare", "Player"), L("Slag", "Strokes"), L("Resultat", "Score"), L("Totalt", "Total")]) {
+      const s = document.createElement("span");
+      s.textContent = t;
+      cols.appendChild(s);
+    }
+    el.append(head, cols);
+    for (const row of m.rows) {
+      const r = document.createElement("div");
+      r.className = "fg-prevres-row";
+      const name = document.createElement("span");
+      name.className = "fg-prevres-name";
+      const dot = document.createElement("span");
+      dot.className = "fg-prevres-dot";
+      dot.style.setProperty("--fg-pr-color", row.color);
+      const nm = document.createElement("span");
+      nm.textContent = row.name;
+      nm.style.overflow = "hidden";
+      nm.style.textOverflow = "ellipsis";
+      name.append(dot, nm);
+      const strokes = document.createElement("span");
+      strokes.className = "fg-prevres-strokes";
+      strokes.textContent = row.strokes > 0 ? String(row.strokes) : "–";
+      const badge = document.createElement("span");
+      badge.className = "fg-prevres-badge tone-" + row.term.tone;
+      badge.textContent = row.strokes > 0 ? L(row.term.badgeSv, row.term.badgeEn) : "–";
+      const total = document.createElement("span");
+      total.className = "fg-prevres-total";
+      total.textContent = formatToPar(row.toPar);
+      r.append(name, strokes, badge, total);
+      el.appendChild(r);
+    }
+    const foot = document.createElement("div");
+    foot.className = "fg-prevres-foot";
+    foot.textContent = L("Visas tills första slaget · klicka för att dölja", "Shown until the first shot · click to hide");
+    el.appendChild(foot);
+  }
+
   dispose(): void {
+    this.hideHoleOutBanner();
+    this.hidePreviousHoleResults();
     this.setMenuOpen(false);
     this.menuAbort.abort();
     this.unsubLocale();

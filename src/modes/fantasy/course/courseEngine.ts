@@ -10,6 +10,11 @@ import { ShotTracer3D, TRACER_PALETTE } from "./shotTracer";
 import { HqBallTracer } from "./hqBallTracer";
 import { HqPuttGrid } from "./hqPuttGrid";
 import { GolfMinimap } from "../../../ui/golfMinimap";
+import {
+  PreviousHoleResultsState,
+  buildHoleOutBanner,
+  buildPrevHoleResults,
+} from "../holeResultFeedback";
 import { AimClickMarker } from "./aimClickMarker";
 import { rotateLook, scoutForwardM, scoutRiseM, ZoomCamera, zoomFovDeg, zoomKeyKind } from "./zoomCamera";
 import { ZoomCameraHud } from "./zoomCameraHud";
@@ -259,6 +264,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private flightTime = 0;
   private settleTimer = 0;
   private nextHoleTimer = 0;
+  private readonly prevHoleResults = new PreviousHoleResultsState();
+  /** Set while the next hole is loaded because the previous one was played out. */
+  private advancingAfterHole = false;
   private waterSkips = 0;
   private aimHeading = 0;
   private elapsed = 0;
@@ -508,6 +516,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   restart(): void {
+    this.prevHoleResults.reset();
+    this.hud.hidePreviousHoleResults();
+    this.hud.hideHoleOutBanner();
     const count = this.session.players.length;
     this.session = createFantasySession(count, this.cfg.holes.length);
     this.applyRoster();
@@ -750,6 +761,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
     private loadHole(holeIndex: number): void {
+    const naturalAdvance = this.advancingAfterHole;
+    this.advancingAfterHole = false;
     this.closeZoomCamera();
     const idx = selectFantasyHole(this.session, holeIndex);
     const hole = this.cfg.holes[idx] ?? this.cfg.holes[0];
@@ -809,6 +822,10 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.placeForwardMarkers();
     this.syncBallToActivePlayer(true);
     this.hud.sync(this.session);
+    // Results of the hole just played stay on this hole until its first shot
+    const prevResults = this.prevHoleResults.holeLoaded(idx, naturalAdvance);
+    if (prevResults) this.hud.showPreviousHoleResults(prevResults);
+    else this.hud.hidePreviousHoleResults();
     // what kind of land this hole lies over, said once on the tee
     if (this.field.landform) {
       const land = describeLandform(this.field.landform);
@@ -1653,6 +1670,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private goToNextHole(): void {
     this.nextHoleTimer = 0;
     const res = advanceFantasyHole(this.session);
+    this.advancingAfterHole = !res.finished;
     if (res.finished) {
       this.ctx.audio.podiumFanfare();
       this.hud.openPodium(this.session);
@@ -2018,6 +2036,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.safeDropPos.copy(this.ballPos);
     lie.strokes += 1;
     this.inFlight = true;
+    // the first shot of a new hole: the previous hole's results have been read
+    this.prevHoleResults.firstShot();
+    this.hud.hidePreviousHoleResults();
     this.closeZoomCamera();
     this.flightTime = 0;
     this.flightStepLeft = 0;
@@ -2935,20 +2956,36 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.ctx.audio.golfScoreFanfare(lie.strokes - this.field.hole.par, lie.strokes === 1);
       this.fx.confettiBurst(this.ballPos.clone().add(new THREE.Vector3(0, 1.4, 0)), 56, 1.3);
     }
-    if (pickedUp) {
-      // callout shown above
-    } else if (autoPutt > 0) {
-      this.hud.showCallout("Auto-putt (+" + autoPutt + ") ✓ " + scoreInfo.sv, "Auto-putt (+" + autoPutt + ") ✓ " + scoreInfo.en);
-    } else if (viaGimme) {
-      this.hud.showCallout("GIMME! ✓ " + scoreInfo.sv, "GIMME! ✓ " + scoreInfo.en);
-    } else {
-      this.hud.showCallout(scoreInfo.sv, scoreInfo.en);
-    }
+    // One big banner across the screen says what the player scored (replaces the small call-out,
+    // so the two never stack). It holds ~3.6 s and may carry over onto the next hole.
+    const kind = pickedUp ? "pickedup" : autoPutt > 0 ? "autoputt" : viaGimme ? "gimme" : "holed";
+    this.hud.showHoleOutBanner(
+      buildHoleOutBanner(
+        this.session,
+        this.cfg.holes.map((h) => h.par),
+        Math.max(1, lie.strokes),
+        this.field.hole.par,
+        this.field.hole.holeNumber,
+        kind,
+        autoPutt,
+      ),
+    );
     this.hud.sync(this.session);
 
     // Check if all players have holed out on this hole
     const allHoled = this.playerLies.every((p) => p.holed);
     if (allHoled) {
+      const holeIdx = this.session.currentHole;
+      this.prevHoleResults.remember(
+        buildPrevHoleResults(
+          this.session,
+          this.cfg.holes.map((h) => h.par),
+          holeIdx,
+          this.field.hole.holeNumber,
+          this.field.hole.par,
+          this.playerLies.map((l) => l.strokes),
+        ),
+      );
       // (skins and hole play: a little longer, for who took the hole)
       this.nextHoleTimer = this.scoreFormatHole() ? 4.6 : 2.8;
       // The hole is over: stay at the green where the ball finished. camTargetPos still holds the
@@ -3969,6 +4006,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   }
 
   dispose(): void {
+    this.prevHoleResults.reset();
     // the look picked for this round is not kept for the next
     releaseCourseLook(this.cfg.id);
     this.ctx.renderer?.domElement.removeEventListener("wheel", this.onFreeWheel);

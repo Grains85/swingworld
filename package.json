@@ -25,7 +25,8 @@
     "hq": "node --experimental-strip-types scripts/hq/setup.mjs --watch",
     "hq:setup": "node --experimental-strip-types scripts/hq/setup.mjs",
     "hq:package": "node --experimental-strip-types scripts/hq/setup.mjs --package",
-    "voice": "node --experimental-strip-types scripts/voice/generate.mjs"
+    "voice": "node --experimental-strip-types scripts/voice/generate.mjs",
+    "test:holescore": "node --experimental-strip-types server/holeResultFeedbackTest.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"
