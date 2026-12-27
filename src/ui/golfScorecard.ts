@@ -8,24 +8,24 @@ const SCORECARD_CSS = [
   ".pga-sc-backdrop.open{display:flex;}",
   ".pga-sc-modal{width:min(1120px,95vw);max-height:88vh;overflow:auto;padding:22px 26px;border-radius:22px;background:linear-gradient(160deg,#0c1526,#09101d);border:1.5px solid rgba(56,189,248,0.38);box-shadow:0 28px 80px rgba(0,0,0,0.72);display:flex;flex-direction:column;gap:16px;}",
   ".pga-sc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;}",
-  ".pga-sc-title{font-size:24px;font-weight:900;letter-spacing:0.03em;display:flex;align-items:center;gap:10px;}",
-  ".pga-sc-sub{font-size:13px;font-weight:700;color:#94a3b8;}",
-  ".pga-sc-close{appearance:none;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#f8fafc;font-weight:900;font-size:14px;padding:8px 16px;border-radius:10px;cursor:pointer;}",
+  ".pga-sc-title{font-size:28px;font-weight:900;letter-spacing:0.03em;display:flex;align-items:center;gap:10px;}",
+  ".pga-sc-sub{font-size:15px;font-weight:700;color:#cbd5e1;}",
+  ".pga-sc-close{appearance:none;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#f8fafc;font-weight:900;font-size:15px;padding:9px 18px;border-radius:10px;cursor:pointer;}",
   ".pga-sc-close:hover{background:rgba(255,255,255,0.18);}",
-  ".pga-sc-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px;}",
-  ".pga-sc-table th,.pga-sc-table td{padding:7px 5px;text-align:center;border:1px solid rgba(255,255,255,0.1);}",
-  ".pga-sc-table th{background:rgba(255,255,255,0.06);color:#94a3b8;font-weight:900;font-size:11px;letter-spacing:0.06em;text-transform:uppercase;}",
+  ".pga-sc-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px;}",
+  ".pga-sc-table th,.pga-sc-table td{padding:9px 6px;text-align:center;border:1px solid rgba(255,255,255,0.1);}",
+  ".pga-sc-table th{background:rgba(255,255,255,0.06);color:#cbd5e1;font-weight:900;font-size:13px;letter-spacing:0.06em;text-transform:uppercase;}",
   ".pga-sc-table th.pga-cur{background:rgba(56,189,248,0.24);color:#38bdf8;}",
   ".pga-sc-table td.pga-name{text-align:left;padding:7px 12px;font-weight:900;min-width:130px;white-space:nowrap;}",
   ".pga-sc-table tr.pga-par-row td{background:rgba(56,189,248,0.08);color:#cbd5e1;font-weight:800;}",
   ".pga-sc-table td.pga-tot{background:rgba(255,255,255,0.05);font-weight:900;color:#fff;}",
-  ".pga-mark{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;font-weight:900;font-size:13px;line-height:1;}",
+  ".pga-mark{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;font-weight:900;font-size:15px;line-height:1;}",
   ".pga-mark.eagle{border-radius:50%;border:2px solid #facc15;box-shadow:inset 0 0 0 2px #0c1526, inset 0 0 0 4px #facc15;color:#fef08a;background:rgba(250,204,21,0.16);}",
   ".pga-mark.birdie{border-radius:50%;border:2px solid #f87171;color:#fecaca;background:rgba(239,68,68,0.18);}",
   ".pga-mark.par{color:#e2e8f0;}",
   ".pga-mark.bogey{border-radius:4px;border:2px solid #60a5fa;color:#bfdbfe;background:rgba(59,130,246,0.16);}",
   ".pga-mark.double{border-radius:4px;border:2px solid #818cf8;box-shadow:inset 0 0 0 2px #0c1526, inset 0 0 0 4px #818cf8;color:#c7d2fe;background:rgba(99,102,241,0.18);}",
-  ".pga-sc-legend{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:12px;font-weight:700;color:#94a3b8;padding-top:4px;}",
+  ".pga-sc-legend{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:14px;font-weight:700;color:#cbd5e1;padding-top:4px;}",
   ".pga-sc-legend-item{display:inline-flex;align-items:center;gap:6px;}",
 ].join("\n");
 
@@ -53,6 +53,12 @@ function formatToPar(diff: number): string {
 }
 
 export class GolfScorecardModal {
+  private readonly onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && this.backdrop?.classList.contains("open")) {
+      e.preventDefault();
+      this.close();
+    }
+  };
   private readonly backdrop: HTMLDivElement | null = null;
   private readonly contentEl: HTMLDivElement | null = null;
   private openState = false;
@@ -68,6 +74,7 @@ export class GolfScorecardModal {
     });
     document.body.appendChild(bd);
     this.backdrop = bd;
+    window.addEventListener("keydown", this.onKeyDown);
     this.contentEl = bd.querySelector<HTMLDivElement>("[data-pga-sc-body]");
   }
 
@@ -182,6 +189,7 @@ export class GolfScorecardModal {
   }
 
   dispose(): void {
+    window.removeEventListener("keydown", this.onKeyDown);
     this.backdrop?.remove();
   }
 }

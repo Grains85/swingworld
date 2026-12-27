@@ -4434,3 +4434,33 @@ html.sw-tee-preview-hq .world-menu { background: transparent !important; }
 html.sw-tee-preview-hq .world-menu > :not(.sw-selector) { visibility: hidden !important; }
 html.sw-tee-preview-hq .sw-selector { background: transparent !important; }
 html.sw-tee-preview-hq .sw-selector > :not(.rs-screen) { visibility: hidden !important; }
+
+/* === PROJECTOR READABILITY & BARN/VUXEN POLISH === */
+.gs-topbar { height: 60px; background: rgba(10, 17, 26, 0.94); border-bottom: 1px solid rgba(255, 255, 255, 0.14); }
+.gs-top-tag { font-size: 0.88rem; font-weight: 700; color: rgba(255, 255, 255, 0.82); }
+.gs-top-btn { font-size: 0.9rem; padding: 7px 13px; color: rgba(255, 255, 255, 0.95); }
+.gs-lang-btn { font-size: 0.86rem; padding: 5px 11px; }
+.gs-footer-hint { font-size: 0.96rem; font-weight: 700; color: rgba(255, 255, 255, 0.95); background: rgba(10, 18, 28, 0.72); border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(8px); padding: 7px 18px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
+.gs-card::after { background: linear-gradient(180deg, transparent 42%, rgba(6, 12, 20, 0.78) 100%); }
+.gs-card-title { text-shadow: 0 2px 12px rgba(0, 0, 0, 0.92), 0 1px 3px rgba(0, 0, 0, 0.95); }
+/* Barn-läge playful sunlit accents vs Vuxen-läge crisp premium accents */
+.world-menu[data-profile="kids"] .gs-card { border-color: rgba(250, 204, 21, 0.48); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(52, 211, 153, 0.24); }
+.world-menu[data-profile="kids"] .gs-card:hover, .world-menu[data-profile="kids"] .gs-card.focused { border-color: #facc15; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5), 0 0 24px rgba(250, 204, 21, 0.45); }
+.world-menu[data-profile="adult"] .gs-card { border-color: rgba(255, 255, 255, 0.26); }
+.world-menu[data-profile="adult"] .gs-card:hover, .world-menu[data-profile="adult"] .gs-card.focused { border-color: #38bdf8; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.52), 0 0 22px rgba(56, 189, 248, 0.38); }
+/* Course Selector & Round Settings projector legibility */
+.gsp-layout-head, .gsp-layout-sig, .gsp-layout-facts span { font-size: 13px; }
+.gsp-hole-tile-no { font-size: 12px; }
+.gsp-hole-tile-meta { font-size: 10.5px; color: rgba(255, 255, 255, 0.94); background: rgba(0, 0, 0, 0.52); }
+.controls button, .controls span { font-size: 0.86rem; padding: 6px 11px; }
+/* Boot/loading screen warmth */
+.loading, #loading { background: radial-gradient(ellipse at 50% 40%, #102a22 0%, #09131c 62%, #050a10 100%); font-size: 1.15rem; font-weight: 700; letter-spacing: 0.04em; color: #f8fafc; }
+
+/* === UX POLISH ROUND 2: COURSE SELECTOR & HERO CONTRAST === */
+/* Move sim-status pill into empty topbar slot when Course Selector is open so it never overlaps course cards */
+body:has(.sw-selector:not(.hidden)) .sim-status { top: 13px !important; left: 158px !important; bottom: auto !important; right: auto !important; z-index: 40; }
+.gsp-list { padding-bottom: 36px; }
+/* Stronger projector contrast on menu hero title & subtitle over bright sky backdrops */
+.gs-title { text-shadow: 0 3px 18px rgba(0, 0, 0, 0.72), 0 1px 4px rgba(0, 0, 0, 0.85); }
+.gs-subtitle { color: rgba(255, 255, 255, 0.94); text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 1px 3px rgba(0, 0, 0, 0.95); }
+.gs-kicker { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85); }

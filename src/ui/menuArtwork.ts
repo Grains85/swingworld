@@ -174,11 +174,6 @@ function resolveProfile(profile?: PlayerProfile): PlayerProfile {
   return profile ?? (isKidsMode() ? "kids" : "adult");
 }
 
-/** The golf courses keep two previews each, one for kids and one for adults. */
-function isCourse(id: string): boolean {
-  return id !== "fantasy-golf" && BACKDROP_CATEGORY_MAP[id] === "fantasy-golf";
-}
-
 export function getThemeMeta(id: string): MenuThemeMeta {
   return THEMES[id] ?? THEMES.world;
 }
@@ -188,7 +183,7 @@ export function getFallbackArtUrl(id: string): string {
 }
 
 export function getCardArtUrl(id: string, profile?: PlayerProfile): string {
-  return `${ASSET_BASE}/${isCourse(id) ? resolveProfile(profile) : SHARED}/${resolveAssetId(id)}.webp`;
+  return `${ASSET_BASE}/${resolveProfile(profile)}/${resolveAssetId(id)}.webp`;
 }
 
 /** Golf courses (and the driving range) with their own full-HD 1920x1080 loading picture in /assets/loading. */
