@@ -280,9 +280,21 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
           far = Math.max(field.waterLevel + 1.2, y0 + bluff - d * 0.09);
         }
       } else if (isHeath) {
-        // Open rolling Scottish/Nordic heather moorland fading naturally into atmospheric horizon
-        const moor = 4.2 * Math.sin(x * 0.0085 + 1.3) * Math.cos(z * 0.0075) + 2.2 * Math.sin((x + z) * 0.016);
-        far = Math.max(field.waterLevel + 1.2, y0 + moor + d * 0.012);
+        // Körsbärsdalen (Sakura Valley): sweeping lush green spring-valley foothills & forested ridges rising smoothly behind the green & flanks
+        const hSeed = field.hole.holeNumber * 1.91 + 0.8;
+        const [tx, tz] = field.hole.teePos;
+        const sinH = Math.sin(field.teeHeading);
+        const cosH = Math.cos(field.teeHeading);
+        const ahead = (x - tx) * sinH - (z - tz) * cosH;
+        const side = (x - tx) * cosH + (z - tz) * sinH;
+        const behindGreen = smooth(field.hole.distanceM * 0.35, field.hole.distanceM * 0.95 + 140, ahead);
+        const flankBias = 0.58 + 0.42 * Math.sin(hSeed * 1.9 + side * 0.0036);
+        const valleyWave =
+          16.0 * Math.sin(x * 0.0058 + hSeed) * Math.cos(z * 0.0052 - hSeed * 0.6) +
+          9.5 * Math.sin((x * 0.75 - z * 0.65) * 0.0105 + hSeed * 1.7) +
+          4.2 * Math.cos((x + z) * 0.018 - hSeed);
+        const crest = (22.0 + 40.0 * behindGreen) * flankBias + d * 0.11;
+        far = Math.max(field.waterLevel + 2.0, y0 + crest + valleyWave);
       } else if (isParkland) {
         const hSeed = field.hole.holeNumber * 1.73 + 0.6;
         const [tx, tz] = field.hole.teePos;
@@ -307,7 +319,7 @@ function apron(field: CourseField, heightAt: (x: number, z: number) => number): 
         far = Math.max(field.waterLevel + 1.5, y0 + hills + d * 0.035);
       }
       points[k++] = x;
-      const blendDist = isCoastal ? (sea ? 18 : 130) : isParkland ? 185 : 220;
+      const blendDist = isCoastal ? (sea ? 18 : 130) : (isParkland || isHeath) ? 185 : 220;
       points[k++] = d === 0 ? y0 : y0 + (far - y0) * smooth(0, blendDist, d);
       points[k++] = z;
     }
@@ -432,7 +444,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
 
   const mix = plan.profile.mix.filter((k) => scanned(k.kind));
   const outerScale = Math.max(0.24, Math.min(1.05, 1.18 - arch.openness * 1.02));
-  const outerCount = theme === "autumn-ridge" ? Math.round(3800 * outerScale) : OUTER_PLANTS;
+  const outerCount = theme === "autumn-ridge" ? Math.round(3800 * outerScale) : theme === "old-heath" ? Math.round(3200 * outerScale) : OUTER_PLANTS;
   for (let i = 0; i < outerCount; i++) {
     const ring = Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));
     const at = Math.floor(rnd() * land.around);
@@ -450,7 +462,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     const spec = mix.find((k) => (left -= k.share) <= 0) ?? mix[0];
     const kind = spec.kind as "oak" | "maple" | "birch" | "spruce";
     const [colour, amount] = leaves(kind, tint, dice);
-    const farBoost = theme === "autumn-ridge" && ring >= 3 ? 1.28 + ring * 0.08 : 1.0;
+    const farBoost = (theme === "autumn-ridge" || theme === "old-heath") && ring >= 3 ? 1.25 + ring * 0.07 : 1.0;
     add(kind, x, y - 0.5, z, (spec.height[0] + (spec.height[1] - spec.height[0]) * r) * farBoost, 0.92 + rnd() * 0.22, rnd() * 6.283, 0, colour, amount);
   }
 

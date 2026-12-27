@@ -160,6 +160,7 @@ private:
 
 	UPROPERTY() TObjectPtr<ACameraActor> Camera;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Ground;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> GroundTurf;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> SunLight;
 	UPROPERTY() TObjectPtr<USkyAtmosphereComponent> SkyAtmo;
 	UPROPERTY() TObjectPtr<UVolumetricCloudComponent> CloudComp;

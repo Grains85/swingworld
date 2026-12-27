@@ -879,6 +879,7 @@ void AHqWorld::ClearHole()
 	}
 	HoleParts.Reset();
 	Ground = nullptr;
+	GroundTurf = nullptr;
 	Grass = nullptr;
 	TeeSignTex = nullptr;
 	TeeSignMat = nullptr;
@@ -1282,6 +1283,7 @@ void AHqWorld::BuildGround()
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
 		Turf->SetScalarParameterValue(TEXT("FescueAmt"), Hole.Arch.FescueProminence);
 	}
+	GroundTurf = Turf;
 
 	const float StepX = Hole.Width / (Hole.Nx - 1);
 	const float StepZ = Hole.Depth / (Hole.Nz - 1);
@@ -1964,7 +1966,18 @@ void AHqWorld::BuildPlants()
 				const double Scale = T[4] * 100.0 / MeshH;
 				const double GroundZOffCm = -SkBox.Min.Z * Scale;
 				const FRotator Turn(FMath::RadiansToDegrees(T[7]), -FMath::RadiansToDegrees(T[6]), 0.0);
-				FVector At = Hq::ToUnreal(T[1], T[2] - 0.015 * T[4], T[3]);
+				const bool bInPlayGrid = (T[1] >= Hole.MinX && T[1] <= Hole.MinX + Hole.Width && T[3] >= Hole.MinZ && T[3] <= Hole.MinZ + Hole.Depth);
+				float GroundY = T[2];
+				float RootSink = bLow ? 0.16f : FMath::Clamp(0.55f + 0.04f * T[4], 0.55f, 2.0f);
+				if (bInPlayGrid)
+				{
+					GroundY = Hole.HeightAt(T[1], T[3]);
+					const float DhDx = (Hole.HeightAt(T[1] + 1.5f, T[3]) - Hole.HeightAt(T[1] - 1.5f, T[3])) / 3.0f;
+					const float DhDz = (Hole.HeightAt(T[1], T[3] + 1.5f) - Hole.HeightAt(T[1], T[3] - 1.5f)) / 3.0f;
+					const float LocalSlope = FMath::Sqrt(DhDx * DhDx + DhDz * DhDz);
+					RootSink = bLow ? (0.12f + LocalSlope * 0.35f) : FMath::Clamp(0.45f + 0.035f * T[4] + LocalSlope * 1.25f, 0.45f, 2.4f);
+				}
+				FVector At = Hq::ToUnreal(T[1], GroundY - RootSink, T[3]);
 				At.Z += GroundZOffCm;
 				const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
 				const double CrownBoost = bLow ? 1.0 : ((Name == TEXT("spruce") || Name == TEXT("pine")) ? 1.14 : 1.24);
@@ -2064,7 +2077,18 @@ void AHqWorld::BuildPlants()
 			const FBox Box = Meshes[V]->GetBoundingBox();
 			const double Scale = T[4] * 100.0 / FMath::Max(1.0, Box.Max.Z);
 			const FRotator Turn(FMath::RadiansToDegrees(T[7]), -FMath::RadiansToDegrees(T[6]), 0.0);
-			const FVector At = Hq::ToUnreal(T[1], T[2] - 0.012 * T[4], T[3]);
+			const bool bInPlayGrid = (T[1] >= Hole.MinX && T[1] <= Hole.MinX + Hole.Width && T[3] >= Hole.MinZ && T[3] <= Hole.MinZ + Hole.Depth);
+			float GroundY = T[2];
+			float RootSink = bLow ? 0.14f : FMath::Clamp(0.50f + 0.035f * T[4], 0.50f, 1.8f);
+			if (bInPlayGrid)
+			{
+				GroundY = Hole.HeightAt(T[1], T[3]);
+				const float DhDx = (Hole.HeightAt(T[1] + 1.5f, T[3]) - Hole.HeightAt(T[1] - 1.5f, T[3])) / 3.0f;
+				const float DhDz = (Hole.HeightAt(T[1], T[3] + 1.5f) - Hole.HeightAt(T[1], T[3] - 1.5f)) / 3.0f;
+				const float LocalSlope = FMath::Sqrt(DhDx * DhDx + DhDz * DhDz);
+				RootSink = bLow ? (0.12f + LocalSlope * 0.35f) : FMath::Clamp(0.42f + 0.032f * T[4] + LocalSlope * 1.2f, 0.42f, 2.2f);
+			}
+			const FVector At = Hq::ToUnreal(T[1], GroundY - RootSink, T[3]);
 			const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
 			auto& WArr = bNear ? WhereNear[V] : WhereFar[V];
 			auto& TArr = bNear ? TintsNear[V] : TintsFar[V];
@@ -4193,30 +4217,30 @@ void AHqWorld::BuildCourseProps()
 		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
 		const FVector2D FwdMtn = (Pin2D - Tee2D).GetSafeNormal();
 		const FVector2D RightMtn(-FwdMtn.Y, FwdMtn.X);
+		const bool bSakuraRange = (Hole.Course == TEXT("old-heath"));
 		const float HoleDist = FVector2D::Distance(Tee2D, Pin2D);
-		const float PeakDist = HoleDist + 135.f;
+		const float PeakDist = bSakuraRange ? (HoleDist + 235.f) : (HoleDist + 150.f);
 		const float PeakShift = (Hole.Number % 2 == 0) ? -28.f : 28.f;
 		const FVector2D PeakCenter = Tee2D + FwdMtn * PeakDist + RightMtn * PeakShift;
-		const float PeakBaseY = FMath::Max(Hole.Pin.Y - 4.f, Hole.WaterLevel + 0.5f);
-		const bool bSakuraRange = (Hole.Course == TEXT("old-heath"));
-		const float PeakH = bSakuraRange ? (56.f + (Hole.Number % 3) * 10.f) : (58.f + (Hole.Number % 3) * 11.f);
-		const float HalfSpanU = bSakuraRange ? 440.f : 195.f;
-		const float HalfSpanV = bSakuraRange ? 135.f : 95.f;
+		const float PeakBaseY = FMath::Max(Hole.Pin.Y - 6.f, Hole.WaterLevel + 0.5f);
+		const float PeakH = bSakuraRange ? (64.f + (Hole.Number % 3) * 10.f) : (58.f + (Hole.Number % 3) * 11.f);
+		const float HalfSpanU = bSakuraRange ? 520.f : 195.f;
+		const float HalfSpanV = bSakuraRange ? 165.f : 95.f;
 
 		auto MtnHeight = [&](float Lu, float Lv) -> float
 		{
 			const float Nu = Lu / HalfSpanU;
 			const float Nv = Lv / HalfSpanV;
 			const float R2 = Nu * Nu + Nv * Nv;
-			if (R2 >= 1.0f) return PeakBaseY - 6.f;
-			const float Dome = FMath::Pow(1.f - R2, bSakuraRange ? 1.15f : 1.35f);
+			if (R2 >= 1.0f) return PeakBaseY - 8.f;
+			const float Dome = FMath::Pow(1.f - R2, bSakuraRange ? 1.25f : 1.35f);
 			const float Ridge = bSakuraRange
-				? (0.95f + 0.30f * FMath::Sin(Nu * 5.4f + Hole.Number * 1.1f) + 0.18f * FMath::Cos(Nu * 9.2f - Hole.Number * 0.7f) + 0.10f * FMath::Cos(Nv * 4.8f))
+				? (0.95f + 0.28f * FMath::Sin(Nu * 5.4f + Hole.Number * 1.1f) + 0.16f * FMath::Cos(Nu * 9.2f - Hole.Number * 0.7f) + 0.10f * FMath::Cos(Nv * 4.8f))
 				: (1.f + 0.16f * FMath::Sin(Nu * 4.5f + Hole.Number) + 0.09f * FMath::Cos(Nv * 5.2f - Hole.Number * 0.7f));
-			return PeakBaseY - 3.f + PeakH * Dome * FMath::Max(0.25f, Ridge);
+			return PeakBaseY - 5.f + PeakH * Dome * FMath::Max(0.25f, Ridge);
 		};
 
-		// Sculpted mountain ridge mesh
+		// Sculpted mountain ridge mesh (64x32 grid with true topographic normals & seamless M_Ground turf on Sakura Valley)
 		UProceduralMeshComponent* MtnRidge = NewObject<UProceduralMeshComponent>(this);
 		MtnRidge->SetupAttachment(RootComponent);
 		MtnRidge->SetMobility(EComponentMobility::Static);
@@ -4226,10 +4250,10 @@ void AHqWorld::BuildCourseProps()
 		MtnRidge->RegisterComponent();
 		HoleParts.Add(MtnRidge);
 
-		constexpr int32 NuSeg = 32;
-		constexpr int32 NvSeg = 18;
+		constexpr int32 NuSeg = 64;
+		constexpr int32 NvSeg = 32;
 		TArray<FVector> MV, MN;
-		TArray<FVector2D> MUv;
+		TArray<FVector2D> MUv, MMap;
 		TArray<int32> MT;
 		for (int32 Iv = 0; Iv <= NvSeg; Iv++)
 		for (int32 Iu = 0; Iu <= NuSeg; Iu++)
@@ -4238,9 +4262,17 @@ void AHqWorld::BuildCourseProps()
 			const float Lv = FMath::Lerp(-HalfSpanV, HalfSpanV, (float)Iv / NvSeg);
 			const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
 			const float Y = MtnHeight(Lu, Lv);
-			MV.Add(Hq::ToUnreal(W.X, Y, W.Y));
-			MN.Add(FVector::UpVector);
-			MUv.Add(FVector2D((float)Iu / NuSeg, (float)Iv / NvSeg));
+			const FVector P0 = Hq::ToUnreal(W.X, Y, W.Y);
+			const FVector2D Wu = PeakCenter + RightMtn * (Lu + 3.f) + FwdMtn * Lv;
+			const FVector2D Wv = PeakCenter + RightMtn * Lu + FwdMtn * (Lv + 3.f);
+			const FVector Pu = Hq::ToUnreal(Wu.X, MtnHeight(Lu + 3.f, Lv), Wu.Y);
+			const FVector Pv = Hq::ToUnreal(Wv.X, MtnHeight(Lu, Lv + 3.f), Wv.Y);
+			FVector Nrm = FVector::CrossProduct(Pv - P0, Pu - P0).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
+			if (Nrm.Z < 0.f) Nrm = -Nrm;
+			MV.Add(P0);
+			MN.Add(Nrm);
+			MUv.Add(bSakuraRange ? FVector2D(W.X, W.Y) : FVector2D((float)Iu / NuSeg, (float)Iv / NvSeg));
+			MMap.Add(FVector2D(-1.f, -1.f));
 		}
 		for (int32 Iv = 0; Iv < NvSeg; Iv++)
 		for (int32 Iu = 0; Iu < NuSeg; Iu++)
@@ -4253,8 +4285,9 @@ void AHqWorld::BuildCourseProps()
 			MT.Append({ A, B, C2, B, D2, C2 });
 		}
 		const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
-		MtnRidge->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
-		if (UMaterialInterface* RM = Asset<UMaterialInterface>(bSakuraRange ? TEXT("/Game/SW/M_DistantMountain.M_DistantMountain") : TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"))) MtnRidge->SetMaterial(0, RM);
+		MtnRidge->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, bSakuraRange ? MMap : EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+		if (bSakuraRange && GroundTurf) MtnRidge->SetMaterial(0, GroundTurf);
+		else if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"))) MtnRidge->SetMaterial(0, RM);
 
 		// Populate the mountain face with dense multi-toned Megaplant Nanite trees (reusing already-loaded assemblies -> 0 extra RAM!), with CC0 fallback
 		const bool bSakuraMtn = (Hole.Course == TEXT("old-heath"));
@@ -4297,19 +4330,25 @@ void AHqWorld::BuildCourseProps()
 				if (Nu * Nu + Nv * Nv > 0.92f) continue;
 				const FVector2D W = PeakCenter + RightMtn * Lu + FwdMtn * Lv;
 				const float Y = MtnHeight(Lu, Lv);
-				if (Y < PeakBaseY + 0.5f) continue;
+				if (Y < PeakBaseY - 1.5f) continue;
+				const float DyDu = (MtnHeight(Lu + 2.f, Lv) - MtnHeight(Lu - 2.f, Lv)) * 0.25f;
+				const float DyDv = (MtnHeight(Lu, Lv + 2.f) - MtnHeight(Lu, Lv - 2.f)) * 0.25f;
+				const float MtnSlope = FMath::Sqrt(DyDu * DyDu + DyDv * DyDv);
 				int32 M = (TIdx % 5 == 0) ? 3 : (TIdx % 3);
+				const bool bFoothill = (Y < PeakBaseY + PeakH * 0.45f);
 				if (bSakuraMtn)
 				{
 					// 86% deep emerald Japanese Cypress & Ginkgo canopy; 14% pink Sakura blossoms tucked into lower foothills!
-					const bool bFoothill = (Y < PeakBaseY + PeakH * 0.50f);
 					M = (bFoothill && (TIdx % 7 == 0)) ? 1 : ((TIdx % 4 == 0) ? 2 : 0);
 				}
 				const FBox& Box = MtnSkBoxes[M];
-				const float TreeH = bSakuraMtn ? MDice.FRandRange(24.f, 36.f) : MDice.FRandRange(20.f, 32.f);
+				const float TreeH = bSakuraMtn
+					? (bFoothill ? MDice.FRandRange(16.f, 25.f) : MDice.FRandRange(22.f, 34.f))
+					: MDice.FRandRange(20.f, 32.f);
 				const double Scale = TreeH * 100.0 / FMath::Max(1.0, Box.Max.Z - Box.Min.Z);
-				const float Slim = bSakuraMtn ? MDice.FRandRange(1.55f, 2.05f) : MDice.FRandRange(1.25f, 1.55f);
-				FVector At = Hq::ToUnreal(W.X, Y - 1.2f, W.Y);
+				const float Slim = bSakuraMtn ? MDice.FRandRange(1.45f, 1.95f) : MDice.FRandRange(1.25f, 1.55f);
+				const float MtnSink = FMath::Clamp(2.0f + MtnSlope * 2.4f, 2.0f, 4.8f);
+				FVector At = Hq::ToUnreal(W.X, Y - MtnSink, W.Y);
 				At.Z += -Box.Min.Z * Scale;
 				MtnSkXforms[M].Add(FTransform(FRotator(0.f, MDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Scale * Slim, Scale * Slim, Scale)));
 			}
@@ -4376,7 +4415,7 @@ void AHqWorld::BuildCourseProps()
 				const float TreeH = MDice.FRandRange(18.f, 29.f);
 				const double Scale = TreeH * 100.0 / FMath::Max(1.0, Box.Max.Z);
 				const float Slim = MDice.FRandRange(1.18f, 1.55f);
-				const FVector At = Hq::ToUnreal(W.X, Y - 1.2f, W.Y);
+				const FVector At = Hq::ToUnreal(W.X, Y - 2.4f, W.Y);
 				MtnXforms[M].Add(FTransform(FRotator(0.f, MDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Scale * Slim, Scale * Slim, Scale)));
 				const FLinearColor& Col = (M == 3) ? AutumnPalette[6] : AutumnPalette[MDice.RandRange(0, 5)];
 				MtnTints[M].Append({ Col.R, Col.G, Col.B, Col.A });
@@ -4710,7 +4749,11 @@ void AHqWorld::BuildCourseProps()
 			const double MeshH = FMath::Max(1.0, (double)(Box.Max.Z - Box.Min.Z));
 			const double Scale = (double)ST.Height * 100.0 / MeshH;
 			const float GroundY = Hole.HeightAt(ST.X, ST.Z);
-			const FVector At = Hq::ToUnreal(ST.X, GroundY - 0.35f, ST.Z) - FVector(0.0, 0.0, (double)Box.Min.Z * Scale);
+			const float DhDx = (Hole.HeightAt(ST.X + 1.5f, ST.Z) - Hole.HeightAt(ST.X - 1.5f, ST.Z)) / 3.0f;
+			const float DhDz = (Hole.HeightAt(ST.X, ST.Z + 1.5f) - Hole.HeightAt(ST.X, ST.Z - 1.5f)) / 3.0f;
+			const float StSlope = FMath::Sqrt(DhDx * DhDx + DhDz * DhDz);
+			const float StSink = FMath::Clamp(0.50f + StSlope * 1.15f, 0.50f, 1.8f);
+			const FVector At = Hq::ToUnreal(ST.X, GroundY - StSink, ST.Z) - FVector(0.0, 0.0, (double)Box.Min.Z * Scale);
 			UInstancedSkinnedMeshComponent* HC = NewObject<UInstancedSkinnedMeshComponent>(this);
 			HC->SetupAttachment(RootComponent);
 			HC->SetMobility(EComponentMobility::Static);

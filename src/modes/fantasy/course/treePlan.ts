@@ -278,10 +278,10 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
     ...WOOD,
     flora: "woodland",
     mix: [
-      { kind: "maple", share: 0.42, height: [10, 16] },
-      { kind: "spruce", share: 0.32, height: [13, 20] },
-      { kind: "birch", share: 0.16, height: [11, 17] },
-      { kind: "oak", share: 0.10, height: [12, 18] },
+      { kind: "spruce", share: 0.40, height: [13, 21] },
+      { kind: "maple", share: 0.28, height: [10, 16] },
+      { kind: "oak", share: 0.18, height: [12, 18] },
+      { kind: "birch", share: 0.14, height: [11, 17] },
     ],
     young: 0.14,
     cover: 0.24,
@@ -289,8 +289,8 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
     closed: false,
     veterans: {
       mix: [
-        { kind: "maple", share: 0.6, height: [17, 22] },
-        { kind: "spruce", share: 0.4, height: [20, 26] },
+        { kind: "spruce", share: 0.52, height: [19, 26] },
+        { kind: "maple", share: 0.48, height: [16, 21] },
       ],
       cellM: 280,
       spacingM: 180,
