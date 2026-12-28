@@ -238,11 +238,13 @@ float3 heathSummer = lerp(float3(0.048, 0.088, 0.022), float3(0.128, 0.032, 0.14
 float3 heathAutumn = lerp(float3(0.135, 0.064, 0.020), float3(0.118, 0.038, 0.074), isHeath);
 float3 cHeather = lerp(heathSummer, heathAutumn, Autumn) * lerp(float3(1, 1, 1), fs, 0.76);
 float3 cSemi = lerp(float3(0.020, 0.068, 0.014), float3(0.030, 0.068, 0.016), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.68);
-// Directional mowing stripe sheen (cool deep emerald vs warm sunlit emerald-olive)
-float3 stripeTint = lerp(float3(0.84, 0.89, 0.86), float3(1.14, 1.12, 1.03), stripe);
-// Championship fairway & greens stay healthy, crisp emerald-pine even in autumn!
-float3 cFair = lerp(float3(0.025, 0.082, 0.017), float3(0.027, 0.075, 0.018), Autumn) * lerp(float3(1, 1, 1), turfTex, 0.58) * stripeTint;
-float3 cTee = lerp(float3(0.028, 0.089, 0.019), float3(0.030, 0.082, 0.019), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.60) * lerp(0.90, 1.10, teeStripe);
+// Ultra-subtle photographic championship mowing stripe sheen (Cape Kidnappers / Pebble Beach #7)
+float3 stripeTint = lerp(float3(0.94, 0.95, 0.94), float3(1.05, 1.05, 1.01), stripe);
+// Warm sunlit coastal olive-emerald on Cliff Coast; crisp emerald-pine elsewhere (healthy green in Autumn too!)
+float3 fairBase = lerp(float3(0.025, 0.082, 0.017), float3(0.038, 0.092, 0.015), isCoast);
+float3 fairAut  = lerp(float3(0.027, 0.075, 0.018), float3(0.036, 0.082, 0.016), isCoast);
+float3 cFair = lerp(fairBase, fairAut, Autumn) * lerp(float3(1, 1, 1), turfTex, 0.60) * stripeTint;
+float3 cTee  = lerp(fairBase * 1.08, fairAut * 1.08, Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.62) * lerp(0.94, 1.06, teeStripe);
 float3 cGreen = lerp(float3(0.031, 0.098, 0.022), float3(0.032, 0.090, 0.021), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.42) * lerp(0.93, 1.07, fine);
 // Deep mossy forest floor (Summer) & blazing crimson-copper-gold fallen maple/birch leaf carpet (Autumn)
 float3 autumnLeaf = lerp(float3(0.76, 0.22, 0.05), float3(0.88, 0.48, 0.08), smoothstep(0.25, 0.75, 0.5 + wander));
@@ -524,7 +526,7 @@ return float3(dx, dy, 0.0);
 float v = saturate(Uv.y);
 float var = lerp(0.84, 1.18, Own);
 float texLum = clamp(dot(Tex.rgb, float3(0.299, 0.587, 0.114)) / 0.14, 0.52, 1.55);
-float3 base = lerp(Tex.rgb * 1.15, float3(R, G, B) * texLum, 0.72) * var * lerp(0.78, 1.24, pow(v, 0.65));
+float3 base = lerp(Tex.rgb * 1.28, float3(R, G, B) * texLum * 1.18, 0.76) * var * lerp(0.84, 1.32, pow(v, 0.60));
 return base * lerp(float3(0.94, 1.00, 0.92), float3(1.16, 1.06, 0.86), v * v);
 """,
         {"Tex": (grass_alb, "RGB"), **uv, **own_g, **tint_inputs(grass, 0)},
@@ -574,7 +576,7 @@ WAVES = """
 // 8 golden-angle non-aligned multi-scale Gerstner wave octaves + fine micro-ripples (ZERO horizontal banding!)
 float2 p = WorldPos.xy / 100.0;
 float3 n = float3(0, 0, 1);
-float boost = lerp(1.0, 2.8, Coastal);
+float boost = lerp(1.0, 3.3, Coastal);
 for (int i = 0; i < 8; i++)
 {
     float a = 0.42 + i * 2.39996;
@@ -596,24 +598,40 @@ float swell = 0.5 + 0.5 * sin(p.x * 0.045 + p.y * 0.062 + Time * 0.48) * cos(p.x
 float3 lakeDeep = lerp(float3(0.001, 0.011, 0.024), float3(0.002, 0.012, 0.028), Autumn);
 float3 lakeRefl = lerp(float3(0.032, 0.088, 0.175), float3(0.048, 0.068, 0.115), Autumn);
 float3 lakeCol = lerp(lakeDeep, lakeRefl, saturate(fresnel * 0.36 + 0.04));
-// Legendary Coastal Ocean: deep Atlantic sapphire + jewel turquoise shallows + crisp marine Fresnel highlight (ZERO washed-out grey!)
-float3 seaDeep = lerp(float3(0.002, 0.024, 0.072), float3(0.004, 0.026, 0.064), Autumn);
-float3 seaTurq = lerp(float3(0.005, 0.118, 0.148), float3(0.008, 0.088, 0.112), Autumn);
-float3 seaSkyRefl = lerp(float3(0.055, 0.155, 0.275), float3(0.085, 0.125, 0.185), Autumn);
-float3 seaBase = lerp(seaDeep, seaTurq, saturate(swell * 0.52 + (1.0 - fresnel) * 0.44));
-float3 seaCol = lerp(seaBase, seaSkyRefl, saturate(fresnel * 0.34));
+// Photorealistic Atlantic / Pacific Coastal Ocean (Cape Kidnappers / Pebble Beach / Old Head — rich marine sapphire-slate, zero pool-cyan!)
+float3 seaDeep = lerp(float3(0.0022, 0.016, 0.044), float3(0.0035, 0.018, 0.042), Autumn);
+float3 seaMid  = lerp(float3(0.0065, 0.044, 0.068), float3(0.0085, 0.038, 0.058), Autumn);
+float3 seaSkyRefl = lerp(float3(0.068, 0.135, 0.225), float3(0.095, 0.118, 0.165), Autumn);
+float3 seaBase = lerp(seaDeep, seaMid, saturate(swell * 0.52 + (1.0 - fresnel) * 0.32));
+float3 seaCol = lerp(seaBase, seaSkyRefl, saturate(fresnel * 0.48));
 return lerp(lakeCol, seaCol, Coastal);
 """
 
 OCEAN_FOAM_CODE = """
+// Organic domain-warped lacy Atlantic breaking surf (golden-angle rotated octaves — ZERO grid/polka-dots!)
 float2 p = WorldPos.xy / 100.0;
 float2 c = (Uv - 0.5) * 2.0;
-float radial = saturate(1.0 - dot(c, c));
-float n1 = 0.5 + 0.5 * sin(p.x * 0.35 + p.y * 0.28 + Time * 1.3);
-float n2 = 0.5 + 0.5 * cos(p.x * 0.82 - p.y * 0.74 - Time * 0.95);
-float n3 = 0.5 + 0.5 * sin(p.x * 1.9 + p.y * 1.6 + Time * 1.8);
-float surf = radial * (0.45 + 0.55 * n1) * (0.52 + 0.48 * n2) * (0.65 + 0.35 * n3);
-return saturate(surf * 1.35);
+float dist2 = dot(c, c);
+float warpX = sin(p.x * 0.27 + p.y * 0.19 + Time * 0.55) + 0.5 * cos(p.x * 0.61 - p.y * 0.48 - Time * 0.42);
+float warpY = cos(p.x * 0.23 - p.y * 0.31 + Time * 0.48) + 0.5 * sin(p.x * 0.53 + p.y * 0.67 + Time * 0.38);
+float2 q = p + float2(warpX, warpY) * 1.85;
+float edgeWarp = (warpX * 0.14 + warpY * 0.11);
+float radial = pow(saturate(1.0 - dist2 + edgeWarp), 1.45);
+float fbm = 0.0;
+float amp = 0.52;
+for (int i = 0; i < 4; i++)
+{
+    float ang = 0.37 + i * 2.39996;
+    float2 d = float2(cos(ang), sin(ang));
+    float freq = 0.34 * pow(1.88, i);
+    fbm += (0.5 + 0.5 * sin(dot(q, d) * freq + Time * (0.8 + i * 0.35) + i * 1.9)) * amp;
+    amp *= 0.54;
+}
+float lace = pow(smoothstep(0.32, 0.84, fbm), 1.65);
+float fine = 0.5 + 0.5 * sin(q.x * 2.1 - q.y * 1.7 + Time * 1.4) * cos(q.x * 1.5 + q.y * 2.4 - Time * 1.1);
+float surfRing = smoothstep(0.08, 0.55, radial) * (0.18 + 0.82 * lace) * (0.62 + 0.38 * fine);
+float core = pow(radial, 3.0) * (0.42 + 0.58 * fine);
+return saturate(surfRing * 1.15 + core * 0.72);
 """
 
 
@@ -636,7 +654,7 @@ def water(tex):
         "Coastal": (coastal, ""),
         "Autumn": (autumn, ""),
     }, 3, -180)
-    rough = code(m, "return lerp(0.022, 0.068, Coastal);", {"Coastal": (coastal, "")}, 1, 20)
+    rough = code(m, "return lerp(0.022, 0.044, Coastal);", {"Coastal": (coastal, "")}, 1, 20)
     plug(col, P.MP_BASE_COLOR)
     number(m, 0.06, P.MP_METALLIC, -40)
     plug(rough, P.MP_ROUGHNESS)
@@ -650,9 +668,9 @@ def water(tex):
     f_uv = node(foam, unreal.MaterialExpressionTextureCoordinate, -900, 20)
     f_tm = node(foam, unreal.MaterialExpressionTime, -900, 120)
     froth = code(foam, OCEAN_FOAM_CODE, {"WorldPos": (f_wp, ""), "Uv": (f_uv, ""), "Time": (f_tm, "")}, 1, 0)
-    f_col = code(foam, "return lerp(float3(0.04, 0.44, 0.48), float3(0.95, 0.98, 1.00), smoothstep(0.14, 0.56, F));", {"F": (froth, "")}, 3, -120)
+    f_col = code(foam, "return lerp(float3(0.14, 0.28, 0.36), float3(0.94, 0.97, 0.99), smoothstep(0.18, 0.62, F));", {"F": (froth, "")}, 3, -120)
     plug(f_col, P.MP_BASE_COLOR)
-    plug(code(foam, "return saturate(F * 0.88);", {"F": (froth, "")}, 1, 100), P.MP_OPACITY)
+    plug(code(foam, "return saturate(pow(F, 1.25) * 0.76);", {"F": (froth, "")}, 1, 100), P.MP_OPACITY)
     number(foam, 0.32, P.MP_ROUGHNESS, 180)
     done(foam)
 

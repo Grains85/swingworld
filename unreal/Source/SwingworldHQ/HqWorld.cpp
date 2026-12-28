@@ -893,6 +893,7 @@ void AHqWorld::ClearHole()
 {
 	VoxelEngine.Reset();
 	BlockKingdomViews = FHqBlockKingdomViews{};
+	CliffCoastViews = FHqCliffCoastViews{};
 	for (UActorComponent* Part : HoleParts)
 	{
 		if (Part) Part->DestroyComponent();
@@ -987,6 +988,7 @@ void AHqWorld::BuildHole()
 {
 	VoxelEngine.Reset();
 	BlockKingdomViews = FHqBlockKingdomViews{};
+	CliffCoastViews = FHqCliffCoastViews{};
 	for (UActorComponent* Part : HoleParts)
 	{
 		if (Part) Part->DestroyComponent();
@@ -1220,23 +1222,23 @@ void AHqWorld::BuildHole()
 		}
 		else if (bCoastal)
 		{
-			// Cliff Coast: seamless marine horizon blend (kills pale straight horizon seam!)
+			// Cliff Coast: crisp sunlit foreground + rich marine aerial perspective over distant Atlantic islands
 			if (Hole.bAutumn)
 			{
-				HeightFog->FogDensity = 0.00028f;
-				HeightFog->FogHeightFalloff = 0.11f;
-				HeightFog->StartDistance = 42000.f;
-				HeightFog->FogMaxOpacity = 0.30f;
-				HeightFog->FogInscatteringLuminance = FLinearColor(0.46f, 0.46f, 0.52f, 1.f);
-				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.18f, 0.74f, 0.34f, 1.f);
+				HeightFog->FogDensity = 0.00040f;
+				HeightFog->FogHeightFalloff = 0.095f;
+				HeightFog->StartDistance = 26000.f;
+				HeightFog->FogMaxOpacity = 0.44f;
+				HeightFog->FogInscatteringLuminance = FLinearColor(0.56f, 0.54f, 0.58f, 1.f);
+				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.20f, 0.78f, 0.38f, 1.f);
 			}
 			else
 			{
-				HeightFog->FogDensity = 0.00024f;
-				HeightFog->FogHeightFalloff = 0.12f;
-				HeightFog->StartDistance = 44000.f;
-				HeightFog->FogMaxOpacity = 0.26f;
-				HeightFog->FogInscatteringLuminance = FLinearColor(0.28f, 0.50f, 0.84f, 1.f);
+				HeightFog->FogDensity = 0.00044f;
+				HeightFog->FogHeightFalloff = 0.085f;
+				HeightFog->StartDistance = 24000.f;
+				HeightFog->FogMaxOpacity = 0.54f;
+				HeightFog->FogInscatteringLuminance = FLinearColor(0.46f, 0.62f, 0.84f, 1.f);
 				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.04f, 0.86f, 0.56f, 1.f);
 			}
 		}
@@ -1970,7 +1972,7 @@ namespace
 					const double MaxDim = FMath::Max3(Ext.X, Ext.Y, Ext.Z);
 					const double Limit = (Species == TEXT("grass")) ? 250.0 : 3000.0;
 					if (MaxDim > Limit) continue;
-					if (Lower.Contains(TEXT("/clubhouses/")) || Lower.Contains(TEXT("/coast/positano"))) continue;
+					if (Lower.Contains(TEXT("/clubhouses/")) || Lower.Contains(TEXT("/coast/positano")) || Lower.Contains(TEXT("/voxel/")) || Lower.Contains(TEXT("grassmushrooms")) || Lower.Contains(TEXT("mushroom"))) continue;
 					Results.AddUnique(Mesh);
 					if (Results.Num() >= 4) break;
 				}
@@ -3115,7 +3117,7 @@ void AHqWorld::BuildMarkers()
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), FVector(0.122, 0.122, 0.004)));
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
 	PinTop = Pin + FVector(0, 0, 255);
-	if (Hole.Course == TEXT("block-kingdom")) return; // World-specific medieval voxel furniture built in HqBlockKingdom
+	if (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast")) return; // World-specific tee markers & real sculpted boulders built in dedicated world module
 
 	// Handcrafted rustic Nordic timber & granite tee markers (weathered timber block + colored tournament cap)
 	const float C = FMath::Cos(Hole.TeeHeading);
@@ -3448,7 +3450,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 1. TEE BOX FURNITURE (Iteration 6): Hole-info sign, Nordic slatted bench, sleeper edging
 	// =========================================================================
-	if (Hole.Course != TEXT("block-kingdom"))
+	if (Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("cliff-coast"))
 	{
 	// 1a) Championship golf-club tee sign (left flank of tee, angled toward player, dynamic 1024x640 plaque)
 	{
@@ -4311,7 +4313,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 10. MASSIVE SCULPTED GRANITE ROCK OUTCROPS (10-24 m craggy ledges)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && (Hole.Arch.RockOutcropDensity >= 0.45f || Hole.Arch.HasFeature(TEXT("granite-outcrops"))))
+	if (Hole.SurfaceRes > 0 && Hole.Course != TEXT("cliff-coast") && (Hole.Arch.RockOutcropDensity >= 0.45f || Hole.Arch.HasFeature(TEXT("granite-outcrops"))))
 	{
 		UProceduralMeshComponent* Outcrops = NewObject<UProceduralMeshComponent>(this);
 		Outcrops->SetupAttachment(RootComponent);
@@ -4437,198 +4439,13 @@ void AHqWorld::BuildCourseProps()
 	}
 
 	// =========================================================================
-	// 10B. CLIFFTOP COAST: DRAMATIC COASTAL GRANITE CLIFF HEADLANDS & OCEAN SURF FOAM
-	// Auto-uses local /Game/Megascans/ coastal cliff StaticMeshes when installed, with faceted granite crags fallback.
+	// 10B. CLIFFTOP COAST: COMMERCIAL-GRADE REALISTIC VERTICAL SLICE (HqCliffCoast.h/.cpp)
 	// =========================================================================
 	if (Hole.Course == TEXT("cliff-coast") && Hole.SurfaceRes > 0)
 	{
-		// Optional local Quixel Megascans coastal cliff rock discovery hook (gitignored under /Game/Megascans)
-		TArray<UStaticMesh*> LocalCliffMeshes;
-		static const TCHAR* CliffCandidates[] = {
-			TEXT("/Game/Megascans/Cliffs/Huge_Nordic_Coastal_Cliff/huge_nordic_coastal_cliff_venrdcgga_high/StaticMeshes/huge_nordic_coastal_cliff_venrdcgga_high.huge_nordic_coastal_cliff_venrdcgga_high"),
-			TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"),
-			TEXT("/Game/Megascans/Cliffs/Nordic_Beach_Rock_Formation/nordic_beach_rock_formation_vflrejtfa_high/StaticMeshes/nordic_beach_rock_formation_vflrejtfa_high.nordic_beach_rock_formation_vflrejtfa_high"),
-			TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
-		};
-		for (const TCHAR* Cand : CliffCandidates)
-		{
-			if (UStaticMesh* CM = LoadObject<UStaticMesh>(nullptr, Cand, nullptr, LOAD_NoWarn | LOAD_Quiet)) LocalCliffMeshes.Add(CM);
-		}
-		TArray<UHierarchicalInstancedStaticMeshComponent*> CliffHisms;
-		TArray<FBox> CliffBoxes;
-		TArray<TArray<FTransform>> CliffXforms;
-		for (UStaticMesh* CM : LocalCliffMeshes)
-		{
-			UHierarchicalInstancedStaticMeshComponent* H = AddPlants(CM, 750.f, 1200.f);
-			H->SetCastShadow(true);
-			CliffHisms.Add(H);
-			CliffBoxes.Add(CM->GetBoundingBox());
-			CliffXforms.AddDefaulted();
-		}
-
-		UProceduralMeshComponent* CliffMesh = NewObject<UProceduralMeshComponent>(this);
-		CliffMesh->SetupAttachment(RootComponent);
-		CliffMesh->SetMobility(EComponentMobility::Static);
-		CliffMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		CliffMesh->SetCastShadow(true);
-		CliffMesh->bUseAsyncCooking = true;
-		CliffMesh->RegisterComponent();
-		HoleParts.Add(CliffMesh);
-
-		UProceduralMeshComponent* FoamMesh = NewObject<UProceduralMeshComponent>(this);
-		FoamMesh->SetupAttachment(RootComponent);
-		FoamMesh->SetMobility(EComponentMobility::Static);
-		FoamMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		FoamMesh->SetCastShadow(false);
-		FoamMesh->bUseAsyncCooking = true;
-		FoamMesh->RegisterComponent();
-		HoleParts.Add(FoamMesh);
-
-		TArray<FVector> CV, CN, FV, FN;
-		TArray<FVector2D> CUv, FUv;
-		TArray<int32> CT, FT;
-		FRandomStream CoastDice(Hole.Number * 4931 + 19);
-
-		auto EmitCoastalCrag = [&](float X, float Z, float BaseY, float TopY, float RxM, float RzM, float YawRad)
-		{
-			const float Cy = FMath::Cos(YawRad), Sy = FMath::Sin(YawRad);
-			constexpr int32 Rings = 6;
-			constexpr int32 Secs = 10;
-			const float Seed = CoastDice.FRandRange(0.f, 50.f);
-			const float HSpan = FMath::Max(2.5f, TopY - BaseY);
-			TArray<FVector> G;
-			G.SetNum((Rings + 1) * (Secs + 1));
-			for (int32 R = 0; R <= Rings; R++)
-			{
-				const float Frac = (float)R / (float)Rings;
-				const float RadProf = (R == Rings) ? 0.18f : FMath::Pow(1.f - Frac * 0.78f, 0.36f);
-				for (int32 S2 = 0; S2 <= Secs; S2++)
-				{
-					const float Ang = ((float)(S2 % Secs) / (float)Secs) * UE_TWO_PI;
-					const float Jag = 0.70f + 0.30f * FMath::Sin(Ang * 3.f + Seed) + 0.18f * FMath::Cos(Ang * 5.f - Seed + (float)R * 1.1f);
-					const float Lx = FMath::Cos(Ang) * RxM * RadProf * Jag;
-					const float Lz = FMath::Sin(Ang) * RzM * RadProf * Jag;
-					const float Wx = X + Lx * Cy - Lz * Sy;
-					const float Wz = Z + Lx * Sy + Lz * Cy;
-					const float Wy = BaseY + HSpan * FMath::Pow(Frac, 0.58f) * (0.86f + 0.16f * Jag);
-					G[R * (Secs + 1) + S2] = Hq::ToUnreal(Wx, Wy, Wz);
-				}
-			}
-			const FVector MidU = Hq::ToUnreal(X, BaseY + HSpan * 0.3f, Z);
-			const int32 Stride = Secs + 1;
-			auto Facet = [&](const FVector& P0, const FVector& P1, const FVector& P2, const FVector2D& U0, const FVector2D& U1, const FVector2D& U2)
-			{
-				FVector A = P0, B = P1, C3 = P2;
-				FVector Face = FVector::CrossProduct(C3 - A, B - A);
-				if (FVector::DotProduct(Face, ((A + B + C3) * (1.f / 3.f)) - MidU) < 0.f) { Swap(B, C3); Face = -Face; }
-				const FVector N = Face.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
-				const int32 V0 = CV.Num();
-				CV.Add(A); CV.Add(B); CV.Add(C3);
-				CN.Add(N); CN.Add(N); CN.Add(N);
-				CUv.Add(U0); CUv.Add(U1); CUv.Add(U2);
-				CT.Append({ V0, V0 + 1, V0 + 2 });
-			};
-			for (int32 R = 0; R < Rings; R++)
-			for (int32 S2 = 0; S2 < Secs; S2++)
-			{
-				const FVector& P00 = G[R * Stride + S2];
-				const FVector& P10 = G[(R + 1) * Stride + S2];
-				const FVector& P01 = G[R * Stride + S2 + 1];
-				const FVector& P11 = G[(R + 1) * Stride + S2 + 1];
-				Facet(P00, P01, P10, FVector2D(0, 0), FVector2D(1, 0), FVector2D(0, 1));
-				Facet(P01, P11, P10, FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1));
-			}
-		};
-
-		auto EmitFoamPatch = [&](float X, float Z, float OutX, float OutZ, float LenM, float WidthM)
-		{
-			const FVector2D Out = FVector2D(OutX, OutZ).GetSafeNormal();
-			const FVector2D Tan(-Out.Y, Out.X);
-			const float Fy = Hole.WaterLevel + 0.08f;
-			const FVector P0 = Hq::ToUnreal(X - Tan.X * LenM * 0.5f - Out.X * 1.5f, Fy, Z - Tan.Y * LenM * 0.5f - Out.Y * 1.5f);
-			const FVector P1 = Hq::ToUnreal(X + Tan.X * LenM * 0.5f - Out.X * 1.5f, Fy, Z + Tan.Y * LenM * 0.5f - Out.Y * 1.5f);
-			const FVector P2 = Hq::ToUnreal(X - Tan.X * LenM * 0.5f + Out.X * WidthM, Fy, Z - Tan.Y * LenM * 0.5f + Out.Y * WidthM);
-			const FVector P3 = Hq::ToUnreal(X + Tan.X * LenM * 0.5f + Out.X * WidthM, Fy, Z + Tan.Y * LenM * 0.5f + Out.Y * WidthM);
-			const int32 V0 = FV.Num();
-			FV.Append({ P0, P1, P2, P3 });
-			FN.Append({ FVector::UpVector, FVector::UpVector, FVector::UpVector, FVector::UpVector });
-			FUv.Append({ FVector2D(0, 0), FVector2D(1, 0), FVector2D(0, 1), FVector2D(1, 1) });
-			FT.Append({ V0, V0 + 2, V0 + 1, V0 + 1, V0 + 2, V0 + 3 });
-		};
-
-		// Scan the hole grid for coastal shoreline transitions AND dramatic headland cliff rims!
-		TArray<FVector2D> CoastPlaced;
-		const int32 Step = 12;
-		for (float Wz = Hole.MinZ + 6.f; Wz < Hole.MinZ + Hole.Depth - 6.f; Wz += Step)
-		for (float Wx = Hole.MinX + 6.f; Wx < Hole.MinX + Hole.Width - 6.f; Wx += Step)
-		{
-			const float Y = Hole.HeightAt(Wx, Wz);
-			if (Y < Hole.WaterLevel - 1.2f || Y > Hole.WaterLevel + 18.0f) continue;
-			// Check 14 m neighborhood for ocean drop-off
-			const float Ypx = Hole.HeightAt(Wx + 14.f, Wz);
-			const float Ynx = Hole.HeightAt(Wx - 14.f, Wz);
-			const float Ypz = Hole.HeightAt(Wx, Wz + 14.f);
-			const float Ynz = Hole.HeightAt(Wx, Wz - 14.f);
-			const float MinN = FMath::Min(FMath::Min(Ypx, Ynx), FMath::Min(Ypz, Ynz));
-			if (MinN > Hole.WaterLevel + 0.4f) continue;
-			float Fw, Gr, Bk, Te, Wa;
-			if (SampleSurface(Wx, Wz, Fw, Gr, Bk, Te, Wa) && (Fw < 4.5f || Gr < 1.35f || Te < 10.0f)) continue;
-			bool bNear = false;
-			for (const FVector2D& Prev : CoastPlaced) if (FVector2D::DistSquared(Prev, FVector2D(Wx, Wz)) < 19.f * 19.f) { bNear = true; break; }
-			if (bNear) continue;
-			CoastPlaced.Add(FVector2D(Wx, Wz));
-			const float OutX = Ynx - Ypx;
-			const float OutZ = Ynz - Ypz;
-			const FVector2D OutDir = FVector2D(OutX, OutZ).GetSafeNormal();
-			// Wide frothy breaking ocean surf wrapping naturally around coastal cliff bases
-			EmitFoamPatch(Wx + OutDir.X * 6.f, Wz + OutDir.Y * 6.f, OutX, OutZ, CoastDice.FRandRange(24.f, 38.f), CoastDice.FRandRange(18.f, 28.f));
-			if (LocalCliffMeshes.Num() > 0 && CoastPlaced.Num() <= 48)
-			{
-				const int32 MIdx = (CoastPlaced.Num() - 1) % LocalCliffMeshes.Num();
-				const FBox& B = CliffBoxes[MIdx];
-				const FVector BSize = B.GetSize();
-				const double MaxHoriz = FMath::Max(10.0, FMath::Max(BSize.X, BSize.Y));
-				// Dramatic 22-38 m wide photo-scanned Quixel coastal granite cliff headlands!
-				const double TargetW = CoastDice.FRandRange(2200.0, 3800.0);
-				const double UniformS = TargetW / MaxHoriz;
-				const float OutYawDeg = FMath::RadiansToDegrees(FMath::Atan2(OutZ, OutX)) + CoastDice.FRandRange(-35.f, 35.f);
-				const float TopTargetY = FMath::Max(Y + 1.8f, Hole.WaterLevel + CoastDice.FRandRange(5.5f, 11.5f));
-				// Nudge cliff center slightly seaward so its jagged rock face juts out into the turquoise surf
-				FVector PosU = Hq::ToUnreal(Wx + OutDir.X * 4.5f, TopTargetY, Wz + OutDir.Y * 4.5f);
-				const double ZScale = UniformS * CoastDice.FRandRange(1.05f, 1.45f);
-				PosU.Z -= B.Max.Z * ZScale;
-				CliffXforms[MIdx].Add(FTransform(FRotator(CoastDice.FRandRange(-5.f, 5.f), OutYawDeg, CoastDice.FRandRange(-5.f, 5.f)), PosU, FVector(UniformS, UniformS, ZScale)));
-			}
-			else if (LocalCliffMeshes.Num() == 0 && CoastPlaced.Num() <= 36)
-			{
-				const float Rx = CoastDice.FRandRange(5.5f, 10.5f);
-				const float Rz = CoastDice.FRandRange(4.5f, 8.5f);
-				EmitCoastalCrag(Wx, Wz, Hole.WaterLevel - 3.2f, FMath::Max(Y + 1.2f, Hole.WaterLevel + CoastDice.FRandRange(2.2f, 5.2f)), Rx, Rz, CoastDice.FRandRange(0.f, UE_TWO_PI));
-			}
-		}
-		for (int32 MIdx = 0; MIdx < CliffHisms.Num(); MIdx++)
-		{
-			if (CliffXforms[MIdx].Num() > 0)
-			{
-				CliffHisms[MIdx]->AddInstances(CliffXforms[MIdx], false, false);
-				CliffHisms[MIdx]->MarkRenderStateDirty();
-			}
-		}
-		if (CV.Num() > 0)
-		{
-			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
-			CliffMesh->CreateMeshSection_LinearColor(0, CV, CT, CN, CUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
-			if (UMaterialInterface* RM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock"))) CliffMesh->SetMaterial(0, RM);
-		}
-		if (FV.Num() > 0)
-		{
-			const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
-			FoamMesh->CreateMeshSection_LinearColor(0, FV, FT, FN, FUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
-			if (UMaterialInterface* FM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_OceanFoam.M_OceanFoam"))) FoamMesh->SetMaterial(0, FM);
-		}
+		HqCliffCoast::Build(this, Hole, HoleParts, CliffCoastViews);
 	}
 
-	// =========================================================================
 	// =========================================================================
 	// 10C. KÖRSBÄRSDALEN (SAKURA VALLEY): GRANITE GARDEN CRAGS, STONE LANTERNS (TORO), FLAGSTONE WALKWAYS & VERMILION FOOTBRIDGE
 	// =========================================================================
@@ -7306,63 +7123,7 @@ void AHqWorld::BuildCourseProps()
 		}
 		else if (CourseF == TEXT("cliff-coast"))
 		{
-			// 1) Sailing sloop in the sparkling left coastal bay
-			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 118.f, -72.f, 5.f, 25.f, 0.4f, 38.f);
-
-			// 2) ICONIC HISTORIC COASTAL LIGHTHOUSE + KEEPER'S COTTAGE prominently framed from Tee 1 on the seaward headland!
-			{
-				const FVector2D LhPos = TeeF + FwdF * FMath::Clamp(DistF * 0.86f, 210.f, 280.f) + RightF * (-86.f);
-				const float LhY = FMath::Max(Hole.HeightAt(LhPos.X, LhPos.Y), Hole.WaterLevel + 4.5f);
-				// Granite cliff foundation plinth
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(LhPos.X, LhY - 1.5f, LhPos.Y), FVector(9.5f, 9.5f, 6.5f), FRotator::ZeroRotator));
-				// Tapered whitewashed masonry tower with bold maritime crimson warning bands (28m tall!)
-				const float BaseZ = LhY + 1.5f;
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"),    Hq::ToUnreal(LhPos.X, BaseZ + 3.5f,  LhPos.Y), FVector(6.2f, 6.2f, 7.2f), FRotator::ZeroRotator));
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_RedPaint"), Hq::ToUnreal(LhPos.X, BaseZ + 9.2f,  LhPos.Y), FVector(5.5f, 5.5f, 4.4f), FRotator::ZeroRotator));
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"),    Hq::ToUnreal(LhPos.X, BaseZ + 14.5f, LhPos.Y), FVector(4.9f, 4.9f, 6.4f), FRotator::ZeroRotator));
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_RedPaint"), Hq::ToUnreal(LhPos.X, BaseZ + 19.6f, LhPos.Y), FVector(4.4f, 4.4f, 4.0f), FRotator::ZeroRotator));
-				// Cantilevered dark-slate gallery deck + railing ring
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_SlateRoof"), Hq::ToUnreal(LhPos.X, BaseZ + 22.0f, LhPos.Y), FVector(5.6f, 5.6f, 0.85f), FRotator::ZeroRotator));
-				// Warm glowing lantern room + cupola dome + spire
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_YellowPaint"), Hq::ToUnreal(LhPos.X, BaseZ + 24.0f, LhPos.Y), FVector(3.6f, 3.6f, 3.2f), FRotator::ZeroRotator));
-				HoleParts.Add(AddShape(TEXT("Cone"),     TEXT("M_SlateRoof"),   Hq::ToUnreal(LhPos.X, BaseZ + 27.0f, LhPos.Y), FVector(4.3f, 4.3f, 3.0f), FRotator::ZeroRotator));
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Pole"),        Hq::ToUnreal(LhPos.X, BaseZ + 29.2f, LhPos.Y), FVector(0.28f, 0.28f, 2.2f), FRotator::ZeroRotator));
-				// Whitewashed Keeper's Cottage with pitched slate roof beside the tower
-				const FVector2D CotP = LhPos + RightF * 9.5f - FwdF * 3.5f;
-				const float CotY = FMath::Max(Hole.HeightAt(CotP.X, CotP.Y), LhY - 1.0f);
-				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_White"),     Hq::ToUnreal(CotP.X, CotY + 2.2f, CotP.Y), FVector(8.5f, 5.8f, 4.6f), FRotator(0.f, YawF + 18.f, 0.f)));
-				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_SlateRoof"), Hq::ToUnreal(CotP.X, CotY + 5.0f, CotP.Y), FVector(9.2f, 6.6f, 1.3f), FRotator(0.f, YawF + 18.f, 0.f)));
-				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"),      Hq::ToUnreal(CotP.X + RightF.X * 2.5f, CotY + 6.5f, CotP.Y + RightF.Y * 2.5f), FVector(1.2f, 1.2f, 2.6f), FRotator(0.f, YawF + 18.f, 0.f)));
-			}
-
-			// 3) MONUMENTAL NATURAL COASTAL ROCK ARCH & DRAMATIC SEA STACKS in the left ocean bay!
-			{
-				const float WL = Hole.WaterLevel;
-				// Coastal Rock Arch spanning the turquoise surf
-				const FVector2D ArchP = TeeF + FwdF * 185.f + RightF * (-118.f);
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(ArchP.X - FwdF.X * 11.f, WL + 7.5f, ArchP.Y - FwdF.Y * 11.f), FVector(9.5f, 8.5f, 22.f), FRotator(4.f, YawF + 12.f, -5.f)));
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(ArchP.X + FwdF.X * 11.f, WL + 6.5f, ArchP.Y + FwdF.Y * 11.f), FVector(8.5f, 7.8f, 20.f), FRotator(-3.f, YawF - 8.f, 6.f)));
-				HoleParts.Add(AddShape(TEXT("Cube"),     TEXT("M_Rock"), Hq::ToUnreal(ArchP.X, WL + 16.5f, ArchP.Y), FVector(28.f, 9.2f, 6.2f), FRotator(2.f, YawF + 90.f, -3.f)));
-				// Surf foam collar around arch legs
-				HoleParts.Add(AddShape(TEXT("Plane"), TEXT("M_OceanFoam"), Hq::ToUnreal(ArchP.X, WL + 0.10f, ArchP.Y), FVector(0.38f, 0.24f, 1.f), FRotator(0.f, YawF + 90.f, 0.f)));
-				// Sculpted craggy offshore granite sea-stack clusters (multi-boulder organic silhouettes — ZERO geometric cones!)
-				const FVector2D Stack1 = TeeF + FwdF * 255.f + RightF * (-148.f);
-				const FVector2D Stack2 = TeeF + FwdF * 305.f + RightF * (-122.f);
-				auto EmitCragCluster = [&](const FVector2D& CPos, float BaseScale)
-				{
-					HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_Rock"), Hq::ToUnreal(CPos.X, WL + 3.5f * BaseScale, CPos.Y), FVector(14.f * BaseScale, 11.f * BaseScale, 15.f * BaseScale), FRotator(8.f, YawF + 18.f, -12.f)));
-					HoleParts.Add(AddShape(TEXT("Cube"),   TEXT("M_Rock"), Hq::ToUnreal(CPos.X + 4.f * BaseScale, WL + 6.5f * BaseScale, CPos.Y - 2.f), FVector(7.5f * BaseScale, 9.0f * BaseScale, 16.f * BaseScale), FRotator(-6.f, YawF + 42.f, 14.f)));
-					HoleParts.Add(AddShape(TEXT("Cube"),   TEXT("M_Rock"), Hq::ToUnreal(CPos.X - 5.f * BaseScale, WL + 4.5f * BaseScale, CPos.Y + 3.f), FVector(8.5f * BaseScale, 6.5f * BaseScale, 11.f * BaseScale), FRotator(11.f, YawF - 24.f, -9.f)));
-					HoleParts.Add(AddShape(TEXT("Plane"),  TEXT("M_OceanFoam"), Hq::ToUnreal(CPos.X, WL + 0.10f, CPos.Y), FVector(0.32f * BaseScale, 0.28f * BaseScale, 1.f), FRotator(0.f, YawF + 15.f, 0.f)));
-				};
-				EmitCragCluster(Stack1, 1.15f);
-				EmitCragCluster(Stack2, 0.85f);
-				// White sandy beach cove tucked into the left coastal inlet
-				const FVector2D CoveP = TeeF + FwdF * 92.f + RightF * (-52.f);
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_GravelPath"), Hq::ToUnreal(CoveP.X, WL + 0.18f, CoveP.Y), FVector(22.f, 11.f, 0.5f), FRotator(0.f, YawF + 22.f, 0.f)));
-			}
-			// Coastal wildflowers near tee
-			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarE"), 5, 16.f, 7.f, 0.85f, 0.05f);
+			// Built in dedicated HqCliffCoast::Build (Megascans cliffs/sea stacks, architectural lighthouse & cottage, sailing sloops)
 		}
 		else if (CourseF == TEXT("magic-golf"))
 		{
@@ -8271,7 +8032,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 17. DRY-STONE WALLS (stone-wall-tee, terraced-tees, estate-stone-wall, green-terrace-wall)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0)
+	if (Hole.SurfaceRes > 0 && Hole.Course != TEXT("cliff-coast"))
 	{
 		const bool bTeeWall = Hole.Arch.HasFeature(TEXT("stone-wall-tee")) || Hole.Arch.HasFeature(TEXT("terraced-tees"));
 		const bool bEstateWall = Hole.Arch.HasFeature(TEXT("estate-stone-wall"));
@@ -8744,7 +8505,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	}
 	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(2500.0)) return;
 	GrassAt = Round;
-	const TArray<UStaticMesh*> LocalGrass = FindLocalMegascansMeshes(TEXT("grass"));
+	const TArray<UStaticMesh*> LocalGrass = (Hole.Course == TEXT("cliff-coast")) ? TArray<UStaticMesh*>() : FindLocalMegascansMeshes(TEXT("grass"));
 	UStaticMesh* Clump = LocalGrass.Num() > 0
 		? LocalGrass[0]
 		: LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -8790,16 +8551,23 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		if (Dice.FRand() < Shade * 0.72f) continue;
 		const float ClumpWave = 0.5f + 0.5f * FMath::Sin(X * 0.78f + Noise * 0.4f) * FMath::Cos(Z * 0.73f - Noise * 0.35f);
 		if (Fairway > 4.5f && Dice.FRand() > 0.42f + ClumpWave * 0.58f) continue;
-		// graceful height ramp: short plush rough near tee/fairway, taller swaying fescue further out
-		const float TeeRamp = FMath::SmoothStep(1.15f, 6.5f, Tee + Noise * 0.5f);
+		// Natural coastal fescue ramp: clean manicured tee collar (no thick dark wall right in front of Tee 1!), airy swaying fescue in rough
+		if (Hole.Course == TEXT("cliff-coast"))
+		{
+			if (Tee < 3.2f) continue;
+			if (Tee < 11.0f && Dice.FRand() < 0.72f) continue;
+		}
+		const float TeeRamp = FMath::SmoothStep(2.8f, 12.0f, Tee + Noise * 0.5f);
 		const float FarRamp = FMath::SmoothStep(1.6f, 12.0f, Fairway + Noise * 1.3f);
-		const float Tall = FMath::Lerp(0.065f, 0.31f, FarRamp * FMath::Lerp(0.35f, 1.0f, TeeRamp)) * Dice.FRandRange(0.68f, 1.32f);
-		const float Wide = Dice.FRandRange(0.68f, 1.08f);
+		const float Tall = FMath::Lerp(0.052f, 0.26f, FarRamp * FMath::Lerp(0.24f, 1.0f, TeeRamp)) * Dice.FRandRange(0.68f, 1.25f);
+		const float Wide = Dice.FRandRange(0.60f, 0.96f);
 		Where.Add(FTransform(FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRand() * 360.f, Dice.FRandRange(-4.f, 4.f)), Hq::ToUnreal(X, Y - 0.015, Z), FVector(Wide, Wide, Tall)));
-		const float TeeGapBoost = (Tee > 1.8f && Tee < 20.f) ? FMath::Clamp((Noise + 1.4f) * 0.22f, 0.f, 0.52f) : 0.f;
-		const float Dry = FMath::Clamp(FMath::SmoothStep(1.5f, 9.8f, Fairway + Noise * 3.4f) + TeeGapBoost + (Hole.bAutumn ? 0.22f : 0.f), 0.f, 1.f) * (Hole.bAutumn ? 0.94f : 0.40f) * Dice.FRandRange(0.55f, 1.08f);
-		const FVector3f Green = Hole.bAutumn ? FVector3f(0.095f, 0.118f, 0.024f) : FVector3f(0.036f, 0.132f, 0.018f);
-		const FVector3f Straw = Hole.bAutumn ? FVector3f(0.285f, 0.185f, 0.058f) : FVector3f(0.115f, 0.165f, 0.030f);
+		const float TeeGapBoost = (Tee > 1.5f && Tee < 22.f) ? FMath::Clamp((Noise + 1.4f) * 0.22f, 0.f, 0.52f) : 0.f;
+		const float Dry = Hole.bAutumn
+			? FMath::Clamp(0.76f + Dice.FRandRange(0.f, 0.24f), 0.f, 1.f)
+			: FMath::Clamp(FMath::SmoothStep(1.4f, 9.0f, Fairway + Noise * 3.4f) + TeeGapBoost + 0.12f, 0.f, 1.f) * 0.48f * Dice.FRandRange(0.62f, 1.08f);
+		const FVector3f Green = Hole.bAutumn ? FVector3f(0.215f, 0.138f, 0.032f) : FVector3f(0.052f, 0.148f, 0.024f);
+		const FVector3f Straw = Hole.bAutumn ? FVector3f(0.340f, 0.205f, 0.056f) : FVector3f(0.180f, 0.192f, 0.048f);
 		FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry, 0.f, 1.f)) * Dice.FRandRange(0.78f, 1.18f);
 		// Subtle Nordic heather / wildflower accents scattered along the rough transition
 		if (Fairway > 2.2f && Dice.FRand() < 0.075f)
@@ -8809,6 +8577,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
 	}
 	// Lush dense green fescue border ribbon right along the front & sides of the tee deck (Whispering Pines signature!)
+	if (Hole.Course != TEXT("cliff-coast"))
 	{
 		const float TC = FMath::Cos(Hole.TeeHeading);
 		const float TS = FMath::Sin(Hole.TeeHeading);
@@ -9103,6 +8872,26 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 			{
 				Camera->SetActorLocationAndRotation(BlockKingdomViews.OverviewCam, (BlockKingdomViews.OverviewLook - BlockKingdomViews.OverviewCam).Rotation());
 				PlaceGrass(BlockKingdomViews.OverviewCam);
+			}
+			else if (CliffCoastViews.bValid && ViewMode.Equals(TEXT("cliffs"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(CliffCoastViews.CliffsCam, (CliffCoastViews.CliffsLook - CliffCoastViews.CliffsCam).Rotation());
+				PlaceGrass(CliffCoastViews.CliffsCam);
+			}
+			else if (CliffCoastViews.bValid && ViewMode.Equals(TEXT("lighthouse"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(CliffCoastViews.LighthouseCam, (CliffCoastViews.LighthouseLook - CliffCoastViews.LighthouseCam).Rotation());
+				PlaceGrass(CliffCoastViews.LighthouseCam);
+			}
+			else if (CliffCoastViews.bValid && ViewMode.Equals(TEXT("grass"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(CliffCoastViews.GrassCam, (CliffCoastViews.GrassLook - CliffCoastViews.GrassCam).Rotation());
+				PlaceGrass(CliffCoastViews.GrassCam);
+			}
+			else if (CliffCoastViews.bValid && ViewMode.Equals(TEXT("overview"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(CliffCoastViews.OverviewCam, (CliffCoastViews.OverviewLook - CliffCoastViews.OverviewCam).Rotation());
+				PlaceGrass(CliffCoastViews.OverviewCam);
 			}
 			else if (ViewMode.Equals(TEXT("approach"), ESearchCase::IgnoreCase))
 			{
