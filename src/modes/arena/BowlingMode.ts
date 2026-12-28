@@ -1,3 +1,5 @@
+import type { HqFrame, HqMgProp, HqSource } from "../fantasy/course/hq/hqHole";
+import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import * as THREE from "three";
 import { L, onLocaleChange, t } from "../../i18n/index";
 import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVisuals";
@@ -278,7 +280,7 @@ function saveStrikeRate(rate: StrikeRateMode): void {
   }
 }
 
-export class BowlingMode implements GameMode {
+export class BowlingMode implements GameMode, HqSource {
   readonly id = "bowling" as const;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 180);
@@ -1591,5 +1593,48 @@ export class BowlingMode implements GameMode {
     this.trophies?.dispose();
     disposeObject3D(this.scene);
   }
-}
 
+  // Unreal HQ Integration (HqSource)
+  hqKey(): string | null {
+    return "bowling/1/summer/day/";
+  }
+
+  hqHole(): ArrayBuffer {
+    return buildMiniGameHqHole("bowling", this.hqKey()!, { tee: [0, 0, 6.0], pin: [0, 0.2, -17.4] });
+  }
+
+  hqFrame(): HqFrame {
+    const bp = this.ball.position;
+    const cp = this.camera.position;
+    const lp = this.camLook;
+    const mgProps: HqMgProp[] = this.pins.slice(0, 10).map((pin, idx) => ({
+      id: `pin_${idx}`,
+      x: pin.pos.x,
+      y: pin.pos.y,
+      z: pin.pos.z,
+      rx: pin.rot.x,
+      ry: pin.rot.y,
+      rz: pin.rot.z,
+      visible: pin.mesh.visible,
+      state: pin.knocked ? "down" : "up",
+    }));
+    return {
+      t: performance.now() * 0.001,
+      ball: [bp.x, bp.y, bp.z],
+      ballR: 0.11,
+      flying: this.phase === "roll",
+      cam: [cp.x, cp.y, cp.z],
+      look: [lp.x, lp.y, lp.z],
+      fov: this.camera.fov,
+      wind: [0, 0],
+      title: "Bowling",
+      info: "",
+      toPin: 23,
+      shot: "",
+      callout: "",
+      over: false,
+      course: "bowling",
+      mgProps,
+    };
+  }
+}

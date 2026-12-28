@@ -129,6 +129,7 @@ public:
 	double AimMarkRecvAt = 0.0;
 
 	UPROPERTY() TObjectPtr<UTexture2D> MinimapTex;
+	UPROPERTY() TArray<TObjectPtr<UTexture2D>> DynamicSignTextures;
 
 	/** Maps a game-space (X, Z) metre coordinate to [0..1, 0..1] UV on MinimapTex (V=0 top/pin, V=1 bottom/tee). */
 	FVector2D WorldToMinimapUV(float X, float Z) const;

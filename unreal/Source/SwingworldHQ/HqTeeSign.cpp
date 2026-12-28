@@ -296,6 +296,8 @@ namespace
 		{
 		case TEXT(' '): G.Advance = 0.42f; break;
 		case TEXT('-'): G.Advance = 0.52f; AddPoly(G, { {0.10f, 0.52f}, {0.44f, 0.52f} }); break;
+		case TEXT('/'): G.Advance = 0.54f; AddPoly(G, { {0.08f, 0.96f}, {0.46f, 0.04f} }); break;
+		case TEXT(':'): G.Advance = 0.34f; G.Dots.Add(FVector3f(0.17f, 0.32f, 1.25f)); G.Dots.Add(FVector3f(0.17f, 0.72f, 1.25f)); break;
 		case 0x00B7:    G.Advance = 0.38f; G.Dots.Add(FVector3f(0.19f, 0.50f, 1.3f)); break;
 
 		// Digits 0-9 (smooth classic serif-free championship numerals)
@@ -999,6 +1001,165 @@ UTexture2D* HqCreateFlagTexture(int32 HoleNumber, bool bKidsOrAlt)
 	DrawVectorText(Cv, Num, NumX, NumY, NumH, Stroke + 4.5f, FCol(92, 6, 8, 0.95f), Track, false);
 	// main cream-white numeral
 	DrawVectorText(Cv, Num, NumX, NumY, NumH, Stroke, FCol(255, 252, 240), Track, false);
+
+	UTexture2D* Tex = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8);
+	if (!Tex || !Tex->GetPlatformData() || Tex->GetPlatformData()->Mips.Num() == 0) return nullptr;
+	Tex->SRGB = true;
+	Tex->Filter = TF_Bilinear;
+	Tex->AddressX = TA_Clamp;
+	Tex->AddressY = TA_Clamp;
+	Tex->NeverStream = true;
+	FTexture2DMipMap& Mip = Tex->GetPlatformData()->Mips[0];
+	void* Dst = Mip.BulkData.Lock(LOCK_READ_WRITE);
+	FMemory::Memcpy(Dst, Cv.Bgra.GetData(), Cv.Bgra.Num());
+	Mip.BulkData.Unlock();
+	Tex->UpdateResource();
+	return Tex;
+}
+
+
+UTexture2D* HqBuildSignPlaqueTexture(
+	const FString& MainText,
+	const FString& SubText,
+	const FColor& BgTop,
+	const FColor& BgBot,
+	const FColor& BorderCol,
+	const FColor& TextCol,
+	const FColor& SubCol,
+	int32 W,
+	int32 H)
+{
+	W = FMath::Clamp(W, 64, 1024);
+	H = FMath::Clamp(H, 64, 1024);
+	FSignCanvas Cv(W, H);
+
+	const FCol TopC(BgTop.R, BgTop.G, BgTop.B);
+	const FCol BotC(BgBot.R, BgBot.G, BgBot.B);
+	const FCol Bord(BorderCol.R, BorderCol.G, BorderCol.B);
+	const FCol BordSoft(BorderCol.R, BorderCol.G, BorderCol.B, 0.45f);
+	const FCol Txt(TextCol.R, TextCol.G, TextCol.B);
+	const FCol Sub(SubCol.R, SubCol.G, SubCol.B);
+
+	for (int32 Y = 0; Y < H; Y++)
+	{
+		const float V = (float)Y / (float)FMath::Max(1, H - 1);
+		const FCol RowC = FCol::Lerp(TopC, BotC, V);
+		for (int32 X = 0; X < W; X++)
+		{
+			const float U = ((float)X / (float)FMath::Max(1, W - 1)) * 2.f - 1.f;
+			const float Vig = 1.f - 0.14f * U * U;
+			Cv.SetPixel(X, Y,
+				(uint8)FMath::Clamp(FMath::RoundToInt(RowC.R * 255.f * Vig), 0, 255),
+				(uint8)FMath::Clamp(FMath::RoundToInt(RowC.G * 255.f * Vig), 0, 255),
+				(uint8)FMath::Clamp(FMath::RoundToInt(RowC.B * 255.f * Vig), 0, 255));
+		}
+	}
+
+	const float Pad = FMath::Max(6.f, FMath::Min((float)W, (float)H) * 0.055f);
+	const float Cham = FMath::Min(18.f, Pad * 1.1f);
+	Cv.StrokeChamferRect(Pad, Pad, (float)W - Pad, (float)H - Pad, Cham, FMath::Max(2.2f, Pad * 0.24f), Bord);
+	if (W >= 256 && H >= 128)
+	{
+		const float Pad2 = Pad + FMath::Max(6.f, Pad * 0.52f);
+		Cv.StrokeChamferRect(Pad2, Pad2, (float)W - Pad2, (float)H - Pad2, Cham * 0.65f, 1.5f, BordSoft);
+	}
+
+	const bool bHasSub = !SubText.IsEmpty();
+	const float MaxW = (float)W - Pad * 3.6f;
+
+	float MainH = bHasSub ? ((float)H * 0.36f) : ((float)H * 0.50f);
+	const float MainTrack = 0.14f;
+	float MainW = MeasureTextWidth(MainText, MainH, MainTrack);
+	if (MainW > MaxW && MainW > 1.f)
+	{
+		MainH *= (MaxW / MainW);
+		MainW = MeasureTextWidth(MainText, MainH, MainTrack);
+	}
+	const float MainX = 0.5f * ((float)W - MainW);
+	const float MainY = bHasSub ? ((float)H * 0.20f) : (0.5f * ((float)H - MainH));
+	const float MainStroke = FMath::Clamp(MainH * 0.095f, 2.2f, 11.5f);
+	DrawVectorText(Cv, MainText, MainX, MainY, MainH, MainStroke, Txt, MainTrack, true);
+
+	if (bHasSub)
+	{
+		const float RuleY = MainY + MainH + (float)H * 0.08f;
+		Cv.FillRect(Pad * 2.4f, RuleY - 1.5f, (float)W - Pad * 2.4f, RuleY + 1.5f, BordSoft);
+
+		float SubH = (float)H * 0.16f;
+		const float SubTrack = 0.20f;
+		float SubW = MeasureTextWidth(SubText, SubH, SubTrack);
+		if (SubW > MaxW && SubW > 1.f)
+		{
+			SubH *= (MaxW / SubW);
+			SubW = MeasureTextWidth(SubText, SubH, SubTrack);
+		}
+		const float SubX = 0.5f * ((float)W - SubW);
+		const float SubY = RuleY + (float)H * 0.06f;
+		const float SubStroke = FMath::Clamp(SubH * 0.10f, 1.8f, 6.0f);
+		DrawVectorText(Cv, SubText, SubX, SubY, SubH, SubStroke, Sub, SubTrack, true);
+	}
+
+	UTexture2D* Tex = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8);
+	if (!Tex || !Tex->GetPlatformData() || Tex->GetPlatformData()->Mips.Num() == 0) return nullptr;
+	Tex->SRGB = true;
+	Tex->Filter = TF_Bilinear;
+	Tex->AddressX = TA_Clamp;
+	Tex->AddressY = TA_Clamp;
+	Tex->NeverStream = true;
+	FTexture2DMipMap& Mip = Tex->GetPlatformData()->Mips[0];
+	void* Dst = Mip.BulkData.Lock(LOCK_READ_WRITE);
+	FMemory::Memcpy(Dst, Cv.Bgra.GetData(), Cv.Bgra.Num());
+	Mip.BulkData.Unlock();
+	Tex->UpdateResource();
+	return Tex;
+}
+
+UTexture2D* HqBuildDartChalkboardTexture(const FString& PlayerTitle, int32 StartScore)
+{
+	constexpr int32 W = 512;
+	constexpr int32 H = 768;
+	FSignCanvas Cv(W, H);
+
+	for (int32 Y = 0; Y < H; Y++)
+	{
+		const float V = (float)Y / (float)(H - 1);
+		for (int32 X = 0; X < W; X++)
+		{
+			const float U = (float)X / (float)(W - 1);
+			const float Dust = 0.5f + 0.5f * FMath::Sin(U * 11.f + V * 7.f) * FMath::Cos(U * 17.f - V * 13.f);
+			const uint8 Base = (uint8)FMath::Clamp(FMath::RoundToInt(22.f + Dust * 10.f + (1.f - V) * 6.f), 16, 42);
+			Cv.SetPixel(X, Y, Base, (uint8)(Base + 5), (uint8)(Base + 4));
+		}
+	}
+
+	const FCol Gold(224, 186, 94);
+	const FCol Chalk(244, 240, 224);
+	const FCol ChalkDim(210, 206, 188, 0.72f);
+	const FCol Rule(220, 214, 192, 0.42f);
+
+	Cv.StrokeChamferRect(18.f, 18.f, W - 18.f, H - 18.f, 12.f, 3.0f, Gold);
+	Cv.FillRect(30.f, 32.f, W - 30.f, 118.f, FCol(46, 36, 22, 0.85f));
+	const float Th = 42.f;
+	const float Tw = MeasureTextWidth(PlayerTitle, Th, 0.16f);
+	DrawVectorText(Cv, PlayerTitle, 0.5f * (W - Tw), 54.f, Th, 4.0f, Gold, 0.16f, true);
+
+	const FString ScoreStr = FString::Printf(TEXT("%d"), StartScore);
+	const float Sh = 122.f;
+	const float Sw = MeasureTextWidth(ScoreStr, Sh, 0.12f);
+	DrawVectorText(Cv, ScoreStr, 0.5f * (W - Sw), 156.f, Sh, 10.5f, Chalk, 0.12f, true);
+
+	Cv.FillRect(34.f, 310.f, W - 34.f, 314.f, Gold);
+	Cv.FillRect(W * 0.52f, 314.f, W * 0.52f + 3.f, H - 40.f, Rule);
+
+	const TCHAR* Rounds[] = { TEXT("R1"), TEXT("R2"), TEXT("R3"), TEXT("R4"), TEXT("R5") };
+	const TCHAR* Vals[]   = { TEXT("60"), TEXT("45"), TEXT("81"), TEXT("26"), TEXT("--") };
+	for (int32 i = 0; i < 5; i++)
+	{
+		const float Ry = 342.f + i * 78.f;
+		DrawVectorText(Cv, Rounds[i], 64.f, Ry, 38.f, 3.5f, ChalkDim, 0.14f, true);
+		DrawVectorText(Cv, Vals[i], W * 0.62f, Ry, 38.f, 3.6f, Chalk, 0.14f, true);
+		if (i < 4) Cv.FillRect(38.f, Ry + 56.f, W - 38.f, Ry + 58.f, Rule);
+	}
 
 	UTexture2D* Tex = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8);
 	if (!Tex || !Tex->GetPlatformData() || Tex->GetPlatformData()->Mips.Num() == 0) return nullptr;

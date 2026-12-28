@@ -555,10 +555,10 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		// Pass 3 Fine-Scale Stepped PBR Voxel Horizon Mountain Panorama (12 terraced strata per peak, ZERO giant boxes!)
 		const float MtnZ = FMath::Min(-215.f, TargetZ - 115.f);
 		{
-			UInstancedStaticMeshComponent* FootISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(38, 74, 34)), false, 0.30f, false), false);
-			UInstancedStaticMeshComponent* RockISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(58, 76, 102)), false, 0.08f, false), false);
-			UInstancedStaticMeshComponent* MidISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(82, 98, 122)), false, 0.08f, false), false);
-			UInstancedStaticMeshComponent* SnowISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(238, 244, 252)), false, 0.95f, false), false);
+			UInstancedStaticMeshComponent* FootISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(44, 92, 42)), false, 0.30f, false), false);
+			UInstancedStaticMeshComponent* RockISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(102, 94, 84)), false, 0.08f, false), false);
+			UInstancedStaticMeshComponent* MidISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(126, 118, 106)), false, 0.08f, false), false);
+			UInstancedStaticMeshComponent* SnowISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(246, 248, 252)), false, 0.95f, false), false);
 			TArray<FTransform> TF, TR, TM, TS;
 			for (int32 pi = 0; pi < 20; pi++)
 			{
@@ -604,9 +604,9 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_B_Snow.SM_Cliff_B_Snow"),  -46.f, 0.f, MtnZ - 8.f,  52.f, -10.f, 2.f, false);
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_C_Snow.SM_Cliff_C_Snow"),   44.f, 0.f, MtnZ - 6.f,  50.f,  25.f, 2.f, false);
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"),  106.f, 0.f, MtnZ + 14.f, 42.f, -20.f, 2.f, false);
-		for (int32 pf = -5; pf <= 5; pf++)
+		for (int32 pf = -10; pf <= 10; pf++)
 		{
-			SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Pine_L.SM_Pine_L"), (float)pf * 22.f, 0.f, MtnZ + 38.f + (float)((FMath::Abs(pf) % 2) * 8), 16.f, (float)pf * 31.f, 0.4f, false);
+			SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Pine_L.SM_Pine_L"), (float)pf * 13.5f, 0.f, MtnZ + 44.f + (float)((FMath::Abs(pf) % 2) * 8), 16.f, (float)pf * 31.f, 0.4f, false);
 		}
 
 		// Animated Cube Pets cheering near the tee meadow!

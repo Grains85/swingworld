@@ -1,3 +1,4 @@
+import type { HqFrame, HqMgProp } from "../fantasy/course/hq/hqHole";
 import * as THREE from "three";
 import { L, t } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
@@ -684,6 +685,35 @@ export class HockeyMode implements GameMode {
   resize(width: number, height: number): void {
     this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix();
+  }
+
+  getHqFrame(): HqFrame {
+    const bp = this.pos;
+    const cp = this.camera.position;
+    const lp = this.camLook;
+    const kp = this.goalieRig.group.position;
+    const kr = this.goalieRig.group.rotation;
+    const mgProps: HqMgProp[] = [
+      { id: "keeper", x: kp.x, y: kp.y, z: kp.z, rx: kr.x, ry: kr.y, rz: kr.z, visible: true, state: this.phase },
+    ];
+    return {
+      t: performance.now() * 0.001,
+      ball: [bp.x, bp.y, bp.z],
+      ballR: 0.06,
+      flying: this.phase === "glide",
+      cam: [cp.x, cp.y, cp.z],
+      look: [lp.x, lp.y, lp.z],
+      fov: this.camera.fov,
+      wind: [0, 0],
+      title: "Ishockey",
+      info: "",
+      toPin: Math.abs(GOAL_Z),
+      shot: "",
+      callout: "",
+      over: false,
+      course: "goal-shots",
+      mgProps,
+    };
   }
 
   dispose(): void {

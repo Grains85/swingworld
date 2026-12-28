@@ -1,3 +1,4 @@
+import type { HqFrame, HqMgProp } from "../fantasy/course/hq/hqHole";
 import * as THREE from "three";
 import { getLocale, L, t } from "../../i18n/index";
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
@@ -674,6 +675,38 @@ export class FootballMode implements GameMode {
   resize(width: number, height: number): void {
     this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix();
+  }
+
+  getHqFrame(): HqFrame {
+    const bp = this.ball.position;
+    const cp = this.camera.position;
+    const lp = this.camLook;
+    const kp = this.keeper.position;
+    const kr = this.keeper.rotation;
+    const mgProps: HqMgProp[] = [
+      { id: "keeper", x: kp.x, y: kp.y, z: kp.z, rx: kr.x, ry: kr.y, rz: kr.z, visible: true, state: this.phase },
+      { id: "ring_0", x: -2.4, y: 1.95, z: GOAL_Z + 0.08, visible: true, state: "active" },
+      { id: "ring_1", x: 0.0, y: 1.35, z: GOAL_Z + 0.08, visible: true, state: "active" },
+      { id: "ring_2", x: 2.4, y: 1.95, z: GOAL_Z + 0.08, visible: true, state: "active" },
+    ];
+    return {
+      t: performance.now() * 0.001,
+      ball: [bp.x, bp.y, bp.z],
+      ballR: 0.11,
+      flying: this.phase === "flight",
+      cam: [cp.x, cp.y, cp.z],
+      look: [lp.x, lp.y, lp.z],
+      fov: this.camera.fov,
+      wind: [0, 0],
+      title: "Målskott",
+      info: "",
+      toPin: Math.abs(GOAL_Z),
+      shot: "",
+      callout: "",
+      over: false,
+      course: "goal-shots",
+      mgProps,
+    };
   }
 
   dispose(): void {

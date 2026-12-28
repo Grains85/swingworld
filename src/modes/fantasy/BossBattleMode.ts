@@ -1,3 +1,5 @@
+import type { HqFrame, HqMgProp, HqSource } from "./course/hq/hqHole";
+import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import * as THREE from "three";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../core/events";
 import { isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
@@ -445,7 +447,7 @@ function segmentToPointDistSq(a: THREE.Vector3, b: THREE.Vector3, p: THREE.Vecto
   return { distSq: closest.distanceToSquared(p), closest };
 }
 
-export class BossBattleMode implements GameMode {
+export class BossBattleMode implements GameMode, HqSource {
   readonly id = "boss-battle" as const;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
@@ -2331,5 +2333,48 @@ export class BossBattleMode implements GameMode {
     this.fx.dispose();
     disposeObject3D(this.ballMesh);
     this.aaa.dispose();
+  }
+
+  // Unreal HQ Integration (HqSource)
+  hqKey(): string | null {
+    return "boss-battle/1/summer/day/";
+  }
+
+  hqHole(): ArrayBuffer {
+    return buildMiniGameHqHole("boss-battle", this.hqKey()!, { tee: [0, 0, 0], pin: [0, 14, -94] });
+  }
+
+  hqFrame(): HqFrame {
+    const bp = this.ballMesh.position;
+    const cp = this.camera.position;
+    const br = this.bossRoot.position;
+    const brot = this.bossRoot.rotation;
+    const bs = this.bossRoot.scale;
+    const bossZ = br.z || -94;
+    const state = this.bossDefeated ? "defeated" : `phase${this.bossPhase}`;
+    const mgProps: HqMgProp[] = [
+      { id: "boss", x: br.x, y: br.y, z: bossZ, rx: brot.x, ry: brot.y, rz: brot.z, sx: bs.x, sy: bs.y, sz: bs.z, visible: !this.bossDefeated, state },
+      { id: "weak_0", x: br.x, y: br.y + 15.6, z: bossZ + 4.4, visible: !this.bossDefeated, state },
+      { id: "weak_1", x: br.x - 8.2, y: br.y + 20.6, z: bossZ + 2.8, visible: !this.bossDefeated, state },
+      { id: "weak_2", x: br.x + 8.2, y: br.y + 20.6, z: bossZ + 2.8, visible: !this.bossDefeated, state },
+    ];
+    return {
+      t: performance.now() * 0.001,
+      ball: [bp.x, bp.y, bp.z],
+      ballR: 0.045,
+      flying: this.inFlight,
+      cam: [cp.x, cp.y, cp.z],
+      look: [br.x, 21.8, bossZ],
+      fov: this.camera.fov,
+      wind: [0, 0],
+      title: "Boss Battle",
+      info: "",
+      toPin: Math.abs(bossZ),
+      shot: "",
+      callout: "",
+      over: false,
+      course: "boss-battle",
+      mgProps,
+    };
   }
 }

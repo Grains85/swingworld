@@ -1,3 +1,5 @@
+import type { HqFrame, HqMgProp, HqSource } from "../fantasy/course/hq/hqHole";
+import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 // Minigolf: nine holes, each with a piece of its own to get past, played with the putter (or any club:
 // a full swing is held to what the course can take). The ball rolls by the rules in minigolf/physics.ts;
 // this file is the round on screen: whose turn it is, the camera, the ball, the effects, the calls.
@@ -60,7 +62,7 @@ const SPARKS = 900;
 const damp = (a: number, b: number, k: number, dt: number) => a + (b - a) * (1 - Math.exp(-k * dt));
 const turnTo = (a: number, b: number) => a + (((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
 
-export class MiniGolfMode implements GameMode {
+export class MiniGolfMode implements GameMode, HqSource {
   readonly id = "mini-golf";
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.15, 400);
@@ -826,5 +828,41 @@ export class MiniGolfMode implements GameMode {
     this.park.dispose();
     disposeObject3D(this.scene);
     this.ctx.showStats(null);
+  }
+
+  // Unreal HQ Integration (HqSource)
+  hqKey(): string | null {
+    return "mini-golf/1/summer/day/";
+  }
+
+  hqHole(): ArrayBuffer {
+    return buildMiniGameHqHole("mini-golf", this.hqKey()!, { tee: [0, 0, 4], pin: [0, 0, -18] });
+  }
+
+  hqFrame(): HqFrame {
+    const b = this.ball;
+    const cp = this.camera.position;
+    const lp = this.look;
+    const mgProps: HqMgProp[] = [
+      { id: "windmill_blades", x: 0, y: 2.85, z: -8.35, rz: this.time * 1.15, visible: true, state: "spin" },
+    ];
+    return {
+      t: performance.now() * 0.001,
+      ball: [b.x, b.y + 0.021335, b.z],
+      ballR: 0.021335,
+      flying: this.phase === "roll",
+      cam: [cp.x, cp.y, cp.z],
+      look: [lp.x, lp.y, lp.z],
+      fov: this.camera.fov,
+      wind: [0, 0],
+      title: "Mini-Golf",
+      info: "",
+      toPin: Math.hypot(this.hole.cup[0] - b.x, this.hole.cup[1] - b.z),
+      shot: "",
+      callout: "",
+      over: false,
+      course: "mini-golf",
+      mgProps,
+    };
   }
 }

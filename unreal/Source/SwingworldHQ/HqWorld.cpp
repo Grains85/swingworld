@@ -528,6 +528,11 @@ void AHqWorld::Hear(const FString& Text)
 		{
 			VoxelEngine.ApplyFrameDelta(*VoxelObj);
 		}
+		const TArray<TSharedPtr<FJsonValue>>* MgPropsArr = nullptr;
+		if (O->TryGetArrayField(TEXT("mgProps"), MgPropsArr) && MgPropsArr)
+		{
+			HqMiniGames::ApplyProps(this, *MgPropsArr);
+		}
 	}
 }
 
@@ -893,6 +898,8 @@ void AHqWorld::MountWebBrowser()
 void AHqWorld::ClearHole()
 {
 	VoxelEngine.Reset();
+	HqMiniGames::Clear();
+	DynamicSignTextures.Reset();
 	BlockKingdomViews = FHqBlockKingdomViews{};
 	BlockValleyViews = FHqBlockValleyViews{};
 	CliffCoastViews = FHqCliffCoastViews{};

@@ -1,15 +1,26 @@
 #include "HqMiniGames.h"
 #include "HqWorld.h"
 #include "HqHole.h"
+#include "HqTeeSign.h"
 
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 
 namespace HqMiniGames
 {
+	namespace
+	{
+		TMap<FString, TWeakObjectPtr<USceneComponent>> GDynProps;
+	}
+
 	bool IsMiniGame(const FString& Course)
 	{
 		return Course == TEXT("driving-range")
@@ -21,8 +32,83 @@ namespace HqMiniGames
 			|| Course == TEXT("boss-battle");
 	}
 
+	void Clear()
+	{
+		GDynProps.Reset();
+	}
+
+	void ApplyProps(AHqWorld* World, const TArray<TSharedPtr<FJsonValue>>& Props)
+	{
+		if (!World || GDynProps.Num() == 0) return;
+		for (const TSharedPtr<FJsonValue>& Val : Props)
+		{
+			if (!Val.IsValid() || Val->Type != EJson::Object) continue;
+			const TSharedPtr<FJsonObject> Obj = Val->AsObject();
+			FString Id;
+			if (!Obj->TryGetStringField(TEXT("id"), Id)) continue;
+			TWeakObjectPtr<USceneComponent>* Found = GDynProps.Find(Id);
+			if (!Found || !Found->IsValid()) continue;
+			USceneComponent* Comp = Found->Get();
+
+			double X = 0.0, Y = 0.0, Z = 0.0;
+			if (Obj->TryGetNumberField(TEXT("x"), X) && Obj->TryGetNumberField(TEXT("y"), Y) && Obj->TryGetNumberField(TEXT("z"), Z))
+			{
+				Comp->SetWorldLocation(Hq::ToUnreal(X, Y, Z));
+			}
+
+			double Rx = 0.0, Ry = 0.0, Rz = 0.0;
+			const bool bHasRx = Obj->TryGetNumberField(TEXT("rx"), Rx);
+			const bool bHasRy = Obj->TryGetNumberField(TEXT("ry"), Ry);
+			const bool bHasRz = Obj->TryGetNumberField(TEXT("rz"), Rz);
+			if (bHasRx || bHasRy || bHasRz)
+			{
+				const float PitchDeg = bHasRx ? FMath::RadiansToDegrees((float)Rx) : 0.f;
+				const float YawDeg   = bHasRy ? -FMath::RadiansToDegrees((float)Ry) : 0.f;
+				const float RollDeg  = bHasRz ? -FMath::RadiansToDegrees((float)Rz) : 0.f;
+				Comp->SetWorldRotation(FRotator(PitchDeg, YawDeg, RollDeg));
+			}
+
+			double Sx = 1.0, Sy = 1.0, Sz = 1.0;
+			const bool bHasSx = Obj->TryGetNumberField(TEXT("sx"), Sx);
+			const bool bHasSy = Obj->TryGetNumberField(TEXT("sy"), Sy);
+			const bool bHasSz = Obj->TryGetNumberField(TEXT("sz"), Sz);
+			if (bHasSx || bHasSy || bHasSz)
+			{
+				Comp->SetWorldScale3D(FVector(
+					FMath::Max(0.01, bHasSz ? Sz : 1.0),
+					FMath::Max(0.01, bHasSx ? Sx : 1.0),
+					FMath::Max(0.01, bHasSy ? Sy : 1.0)));
+			}
+
+			bool bVis = true;
+			if (Obj->TryGetBoolField(TEXT("visible"), bVis))
+			{
+				Comp->SetVisibility(bVis, true);
+			}
+		}
+	}
+
 	namespace
 	{
+		UStaticMesh* FindFirstMeshInFolder(const TCHAR* FolderPath, const TCHAR* NameHint = nullptr)
+		{
+			FAssetRegistryModule& ARM = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
+			TArray<FAssetData> Assets;
+			ARM.Get().GetAssetsByPath(FName(FolderPath), Assets, true);
+			UStaticMesh* Fallback = nullptr;
+			for (const FAssetData& AD : Assets)
+			{
+				if (AD.AssetClassPath.GetAssetName() != FName(TEXT("StaticMesh"))) continue;
+				const FString NameStr = AD.AssetName.ToString();
+				if (NameHint && NameStr.Contains(NameHint))
+				{
+					if (UStaticMesh* M = Cast<UStaticMesh>(AD.GetAsset())) return M;
+				}
+				if (!Fallback) Fallback = Cast<UStaticMesh>(AD.GetAsset());
+			}
+			return Fallback;
+		}
+
 		struct FMiniGameCtx
 		{
 			AHqWorld* World = nullptr;
@@ -33,9 +119,13 @@ namespace HqMiniGames
 			UStaticMesh* Cyl = nullptr;
 			UStaticMesh* Sphere = nullptr;
 			UStaticMesh* Cone = nullptr;
+			UStaticMesh* FlowerA = nullptr;
+			UStaticMesh* FlowerB = nullptr;
+			UStaticMesh* FlowerC = nullptr;
 			UMaterialInterface* VoxelMat = nullptr;
 			UMaterialInterface* BasicMat = nullptr;
 			UMaterialInterface* GlowMat = nullptr;
+			UMaterialInterface* PlaqueMat = nullptr;
 			TMap<uint64, UMaterialInstanceDynamic*> MatCache;
 
 			void Init(AHqWorld* W, const FHqHole& H, TArray<TObjectPtr<UActorComponent>>& Parts)
@@ -51,6 +141,10 @@ namespace HqMiniGames
 				BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 				GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelEmissive.M_VoxelEmissive"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 				if (!GlowMat) GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_MagicCrystal.M_MagicCrystal"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+				PlaqueMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_Plaque.M_Plaque"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+				FlowerA = FindFirstMeshInFolder(TEXT("/Game/Fab/Flowers/Bigleaf_Hydrangea"), TEXT("VarC"));
+				FlowerB = FindFirstMeshInFolder(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarC"));
+				FlowerC = FindFirstMeshInFolder(TEXT("/Game/Fab/Flowers/Phlox_Candystrip"));
 			}
 
 			UMaterialInterface* SwMat(const TCHAR* Name)
@@ -86,6 +180,35 @@ namespace HqMiniGames
 				return M;
 			}
 
+			USceneComponent* CreateDynRoot(const FString& PropId, float X, float Y, float Z)
+			{
+				USceneComponent* Root = NewObject<USceneComponent>(World);
+				Root->SetupAttachment(World->GetRootComponent());
+				Root->SetMobility(EComponentMobility::Movable);
+				Root->SetWorldLocation(Hq::ToUnreal(X, Y, Z));
+				Root->RegisterComponent();
+				OutParts->Add(Root);
+				GDynProps.Add(PropId, Root);
+				return Root;
+			}
+
+			UStaticMeshComponent* SpawnMeshAttached(USceneComponent* Parent, UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& RelLocU, const FRotator& RelRot, const FVector& Scale, bool bShadow = true)
+			{
+				if (!Mesh || !Parent) return nullptr;
+				UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(World);
+				C->SetupAttachment(Parent);
+				C->SetMobility(EComponentMobility::Movable);
+				C->SetStaticMesh(Mesh);
+				if (Mat) C->SetMaterial(0, Mat);
+				C->SetRelativeLocationAndRotation(RelLocU, RelRot);
+				C->SetRelativeScale3D(Scale);
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				C->SetCastShadow(bShadow);
+				C->RegisterComponent();
+				OutParts->Add(C);
+				return C;
+			}
+
 			UStaticMeshComponent* SpawnMesh(UStaticMesh* Mesh, UMaterialInterface* Mat, const FVector& LocU, const FRotator& Rot, const FVector& Scale, bool bShadow = true)
 			{
 				if (!Mesh) return nullptr;
@@ -98,99 +221,179 @@ namespace HqMiniGames
 				C->SetWorldScale3D(Scale);
 				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				C->SetCastShadow(bShadow);
-				C->bAffectDistanceFieldLighting = false;
-				C->bReceivesDecals = false;
-				C->SetCanEverAffectNavigation(false);
 				C->RegisterComponent();
 				OutParts->Add(C);
 				return C;
 			}
 
-			void Box(float GX, float GY, float GZ, float SX, float SY, float SZ, UMaterialInterface* Mat, float YawDeg = 0.f, float PitchDeg = 0.f, bool bShadow = true)
+			void Box(float X, float Y, float Z, float W, float H, float D, UMaterialInterface* Mat, float YawDeg = 0.f, float PitchDeg = 0.f, bool bShadow = true)
 			{
-				// Game axes: GX right -> U.Y, GY up -> U.Z, GZ back -> -U.X
-				// Scale in U: (SZ_depth, SX_width, SY_height)
-				SpawnMesh(Cube, Mat, Hq::ToUnreal(GX, GY, GZ), FRotator(PitchDeg, YawDeg, 0.f), FVector(SZ, SX, SY), bShadow);
+				SpawnMesh(Cube, Mat, Hq::ToUnreal(X, Y, Z), FRotator(PitchDeg, YawDeg, 0.f), FVector(D, W, H), bShadow);
 			}
 
-			void Cylinder(float GX, float GY, float GZ, float RadiusM, float HeightM, UMaterialInterface* Mat, const FRotator& Rot = FRotator::ZeroRotator, bool bShadow = true)
+			void CylP(float X, float Y, float Z, float R, float H, UMaterialInterface* Mat, float PitchDeg = 0.f, float YawDeg = 0.f, float RollDeg = 0.f, bool bShadow = true)
 			{
-				const float D = RadiusM * 2.f;
-				SpawnMesh(Cyl, Mat, Hq::ToUnreal(GX, GY, GZ), Rot, FVector(D, D, HeightM), bShadow);
+				SpawnMesh(Cyl, Mat, Hq::ToUnreal(X, Y, Z), FRotator(PitchDeg, YawDeg, RollDeg), FVector(R * 2.f, R * 2.f, H), bShadow);
 			}
 
-			void Ball(float GX, float GY, float GZ, float RadiusM, UMaterialInterface* Mat, bool bShadow = true)
+			void Ball(float X, float Y, float Z, float R, UMaterialInterface* Mat, bool bShadow = true)
 			{
-				const float D = RadiusM * 2.f;
-				SpawnMesh(Sphere, Mat, Hq::ToUnreal(GX, GY, GZ), FRotator::ZeroRotator, FVector(D, D, D), bShadow);
+				SpawnMesh(Sphere, Mat, Hq::ToUnreal(X, Y, Z), FRotator::ZeroRotator, FVector(R * 2.f), bShadow);
 			}
 
-			void SpawnAsset(const TCHAR* AssetPath, float GX, float GY, float GZ, float TargetH, float YawDeg, float SinkM = 0.15f, bool bShadow = true, UMaterialInterface* OverrideMat = nullptr)
+			void ConeP(float X, float Y, float Z, float R, float H, UMaterialInterface* Mat, bool bShadow = true)
 			{
-				UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, AssetPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
-				if (!SM) return;
-				const FBox B = SM->GetBoundingBox();
-				const double BoxH = FMath::Max(15.0, B.Max.Z - B.Min.Z);
-				const double Sc = (TargetH * 100.0) / BoxH;
-				FVector Loc = Hq::ToUnreal(GX, GY - SinkM, GZ);
-				Loc.Z += -B.Min.Z * Sc;
-				UStaticMeshComponent* C = SpawnMesh(SM, OverrideMat, Loc, FRotator(0.f, YawDeg, 0.f), FVector(Sc), bShadow);
-				(void)C;
+				SpawnMesh(Cone, Mat, Hq::ToUnreal(X, Y, Z), FRotator::ZeroRotator, FVector(R * 2.f, R * 2.f, H), bShadow);
 			}
 
-			void SpawnRing(float CenterX, float CenterY, float CenterZ, float RadiusM, float ThickM, float DepthM, UMaterialInterface* Mat, bool bVertical, int32 Segs = 28)
+			/** Spawns a crisp front-facing dynamic UTexture2D sign quad using /Game/SW/M_Plaque. */
+			void SpawnSignQuad(float X, float Y, float Z, float WidthM, float HeightM, UTexture2D* Tex, float YawDeg = 0.f, float PitchDeg = 0.f)
 			{
-				const float Step = UE_TWO_PI / (float)Segs;
-				const float Chord = 2.f * RadiusM * FMath::Sin(Step * 0.5f) * 1.12f;
-				for (int32 i = 0; i < Segs; i++)
+				if (!Tex || !PlaqueMat) return;
+				World->DynamicSignTextures.Add(Tex);
+				UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(PlaqueMat, World);
+				if (!Mat) return;
+				Mat->SetTextureParameterValue(TEXT("SignTex"), Tex);
+
+				UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(World);
+				PM->SetupAttachment(World->GetRootComponent());
+				PM->SetMobility(EComponentMobility::Static);
+				PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				PM->SetCastShadow(false);
+				PM->bUseAsyncCooking = true;
+				PM->RegisterComponent();
+				OutParts->Add(PM);
+
+				const FVector CenterU = Hq::ToUnreal(X, Y, Z);
+				const FRotator Rot(PitchDeg, YawDeg, 0.f);
+				const float HW = WidthM * 50.f;
+				const float HH = HeightM * 50.f;
+				const FVector TL = CenterU + Rot.RotateVector(FVector(0.f, -HW, +HH));
+				const FVector TR = CenterU + Rot.RotateVector(FVector(0.f, +HW, +HH));
+				const FVector BR = CenterU + Rot.RotateVector(FVector(0.f, +HW, -HH));
+				const FVector BL = CenterU + Rot.RotateVector(FVector(0.f, -HW, -HH));
+				const FVector N  = Rot.RotateVector(FVector(-1.f, 0.f, 0.f)).GetSafeNormal();
+
+				TArray<FVector> Verts = { TL, TR, BR, BL };
+				TArray<FVector> Norms = { N, N, N, N };
+				TArray<FVector2D> Uvs = { FVector2D(0.0, 0.0), FVector2D(1.0, 0.0), FVector2D(1.0, 1.0), FVector2D(0.0, 1.0) };
+				TArray<int32> Tris = { 0, 2, 1, 0, 3, 2 };
+				const TArray<FVector2D> EmptyUv;
+				const TArray<FLinearColor> EmptyCol;
+				const TArray<FProcMeshTangent> EmptyTan;
+				PM->CreateMeshSection_LinearColor(0, Verts, Tris, Norms, Uvs, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+				PM->SetMaterial(0, Mat);
+			}
+
+			/** Spawns a stone/timber planter filled with real Megascans flowers (zero sphere-blobs!). */
+			void SpawnBotanicalPlanter(float X, float BaseY, float Z, float W, float H, float D, int32 Seed)
+			{
+				UMaterialInterface* Stone = SwMat(TEXT("M_Rock"));
+				UMaterialInterface* DarkTimber = SwMat(TEXT("M_DarkTimber"));
+				UMaterialInterface* Soil = ColorMat(FColor(54, 42, 30), false, 0.08f);
+				Box(X, BaseY + H * 0.5f, Z, W, H, D, Stone, 0.f, 0.f, true);
+				Box(X, BaseY + H + 0.04f, Z, W + 0.12f, 0.08f, D + 0.12f, DarkTimber, 0.f, 0.f, true);
+				Box(X, BaseY + H - 0.02f, Z, W - 0.16f, 0.08f, D - 0.16f, Soil, 0.f, 0.f, false);
+
+				UStaticMesh* Flowers[3] = { FlowerA, FlowerB, FlowerC };
+				const int32 SafeSeed = FMath::Abs(Seed);
+				const int32 Count = FMath::Clamp(FMath::RoundToInt(W * 2.5f), 3, 7);
+				for (int32 i = 0; i < Count; i++)
 				{
-					const float A = (i + 0.5f) * Step;
-					if (bVertical)
+					const float Fr = (Count > 1) ? ((float)i / (float)(Count - 1) - 0.5f) : 0.f;
+					const float FX = X + Fr * (W * 0.72f);
+					const float FZ = Z + (((i + SafeSeed) % 2 == 0) ? 0.12f : -0.12f) * D;
+					UStaticMesh* Pick = Flowers[(i + SafeSeed) % 3];
+					if (!Pick) Pick = FlowerA ? FlowerA : (FlowerB ? FlowerB : FlowerC);
+					if (Pick)
 					{
-						// Facing +Z (towards camera in game axes)
-						const float X = CenterX + FMath::Cos(A) * RadiusM;
-						const float Y = CenterY + FMath::Sin(A) * RadiusM;
-						const float RollDeg = FMath::RadiansToDegrees(A) + 90.f;
-						SpawnMesh(Cube, Mat, Hq::ToUnreal(X, Y, CenterZ), FRotator(0.f, 0.f, RollDeg), FVector(DepthM, Chord, ThickM), false);
+						const float Sc = 1.45f + (float)((i * 7 + SafeSeed) % 4) * 0.22f;
+						SpawnMesh(Pick, nullptr, Hq::ToUnreal(FX, BaseY + H - 0.03f, FZ), FRotator(0.f, (float)((i * 67 + SafeSeed * 29) % 360), 0.f), FVector(Sc), true);
 					}
 					else
 					{
-						// Flat on ground (XZ plane)
-						const float X = CenterX + FMath::Cos(A) * RadiusM;
-						const float Z = CenterZ + FMath::Sin(A) * RadiusM;
-						const float YawDeg = -FMath::RadiansToDegrees(A);
-						SpawnMesh(Cube, Mat, Hq::ToUnreal(X, CenterY, Z), FRotator(0.f, YawDeg, 0.f), FVector(Chord, ThickM, DepthM), false);
+						// Foliage cluster fallback (never a giant pastel balloon)
+						const FColor LeafCol = ((i + SafeSeed) % 2 == 0) ? FColor(44, 114, 52) : FColor(56, 134, 60);
+						CylP(FX, BaseY + H + 0.22f, FZ, 0.22f, 0.44f, ColorMat(LeafCol, false, 0.30f), 0.f, 0.f, 0.f, false);
 					}
 				}
 			}
 
-			void SpawnFlag(float GX, float GZ, float PoleH, const FColor& ClothColor)
+			void SpawnVerticalRing(float Cx, float Cy, float Cz, float OuterR, float InnerR, float Thick, UMaterialInterface* Mat, USceneComponent* AttachParent = nullptr, int32 Segs = 32)
 			{
-				const float GY = Hole->HeightAt(GX, GZ);
-				Cylinder(GX, GY + PoleH * 0.5f, GZ, 0.045f, PoleH, SwMat(TEXT("M_White")), FRotator::ZeroRotator, true);
-				Box(GX + 0.65f, GY + PoleH - 0.42f, GZ, 1.3f, 0.80f, 0.04f, ColorMat(ClothColor, false, 0.95f), 8.f, 0.f, true);
-				Ball(GX, GY + PoleH + 0.07f, GZ, 0.09f, SwMat(TEXT("M_Bronze")), false);
+				UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(World);
+				PM->SetupAttachment(AttachParent ? AttachParent : World->GetRootComponent());
+				PM->SetMobility(AttachParent ? EComponentMobility::Movable : EComponentMobility::Static);
+				PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				PM->SetCastShadow(false);
+				PM->bUseAsyncCooking = true;
+				PM->RegisterComponent();
+				OutParts->Add(PM);
+
+				TArray<FVector> V;
+				TArray<FVector> N;
+				TArray<int32> T;
+				TArray<FVector2D> UV;
+				const float HalfT = Thick * 50.f;
+				const float OR = OuterR * 100.f;
+				const float IR = InnerR * 100.f;
+				const FVector CenterU = AttachParent ? FVector(-Cz * 100.f, Cx * 100.f, Cy * 100.f) : Hq::ToUnreal(Cx, Cy, Cz);
+				for (int32 s = 0; s < Segs; s++)
+				{
+					const float A0 = (float)s / (float)Segs * TWO_PI;
+					const float A1 = (float)(s + 1) / (float)Segs * TWO_PI;
+					const FVector P0O(CenterU.X - HalfT, CenterU.Y + FMath::Cos(A0) * OR, CenterU.Z + FMath::Sin(A0) * OR);
+					const FVector P1O(CenterU.X - HalfT, CenterU.Y + FMath::Cos(A1) * OR, CenterU.Z + FMath::Sin(A1) * OR);
+					const FVector P0I(CenterU.X - HalfT, CenterU.Y + FMath::Cos(A0) * IR, CenterU.Z + FMath::Sin(A0) * IR);
+					const FVector P1I(CenterU.X - HalfT, CenterU.Y + FMath::Cos(A1) * IR, CenterU.Z + FMath::Sin(A1) * IR);
+					const int32 Base = V.Num();
+					V.Add(P0I); V.Add(P0O); V.Add(P1O); V.Add(P1I);
+					for (int32 k = 0; k < 4; k++) { N.Add(FVector(-1, 0, 0)); UV.Add(FVector2D(0, 0)); }
+					T.Add(Base + 0); T.Add(Base + 1); T.Add(Base + 2);
+					T.Add(Base + 0); T.Add(Base + 2); T.Add(Base + 3);
+					T.Add(Base + 0); T.Add(Base + 2); T.Add(Base + 1);
+					T.Add(Base + 0); T.Add(Base + 3); T.Add(Base + 2);
+				}
+				const TArray<FLinearColor> EmptyC;
+				const TArray<FProcMeshTangent> EmptyTan;
+				PM->CreateMeshSection_LinearColor(0, V, T, N, UV, {}, {}, {}, EmptyC, EmptyTan, false);
+				if (Mat) PM->SetMaterial(0, Mat);
 			}
 
-			void SpawnParklandBackdrop(float DistZ, float HalfSpanX, float CliffScale = 34.f)
+			void SpawnVerticalDisc(float Cx, float Cy, float Cz, float Radius, UMaterialInterface* Mat, int32 Segs = 40)
 			{
-				const TCHAR* Cliffs[] = {
-					TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
-					TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"),
-				};
-				for (int32 i = 0; i < 6; i++)
+				SpawnVerticalRing(Cx, Cy, Cz, Radius, 0.001f, 0.04f, Mat, nullptr, Segs);
+			}
+
+			void SpawnFlag(float X, float Z, float Height, const FColor& FlagColor)
+			{
+				const float GY = Hole->HeightAt(X, Z);
+				CylP(X, GY + Height * 0.5f, Z, 0.045f, Height, SwMat(TEXT("M_White")), 0.f, 0.f, 0.f, true);
+				Ball(X, GY + Height + 0.06f, Z, 0.08f, SwMat(TEXT("M_Bronze")), false);
+				Box(X + 0.55f, GY + Height - 0.36f, Z, 1.05f, 0.62f, 0.03f, ColorMat(FlagColor, false, 0.95f), 0.f, 0.f, true);
+			}
+
+			void SpawnParklandBackdrop(float BackZ, float HalfW, float RockScale = 24.f)
+			{
+				UStaticMesh* CliffA = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fab/Megascans/3D/Mossy_Rock_Formation_rhgdd/Medium/rhgdd_tier_2.rhgdd_tier_2"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+				UStaticMesh* CliffB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fab/Megascans/3D/Nordic_Coastal_Cliffs_vd1iecf/Medium/vd1iecf_tier_2.vd1iecf_tier_2"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+				if (!CliffA) CliffA = CliffB;
+				if (!CliffB) CliffB = CliffA;
+				if (!CliffA) return;
+				for (int32 i = -3; i <= 3; i++)
 				{
-					const float Frac = ((float)i / 5.f) * 2.f - 1.f;
-					const float CX = Frac * HalfSpanX;
-					const float CZ = DistZ - FMath::Abs(Frac) * 18.f - (i % 2) * 12.f;
-					const float H = CliffScale * (0.85f + 0.35f * FMath::Abs(FMath::Sin(i * 1.4f)));
-					SpawnAsset(Cliffs[i % 2], CX, Hole->HeightAt(CX, CZ), CZ, H, i * 37.f - 25.f, 3.5f, false);
+					const float X = (float)i * (HalfW * 0.62f);
+					const float Z = BackZ - 24.f - FMath::Abs((float)i) * 10.f;
+					const float GY = Hole->HeightAt(X, Z);
+					UStaticMesh* M = ((i & 1) == 0) ? CliffA : CliffB;
+					const float Sc = RockScale * (0.90f + 0.16f * FMath::Abs(FMath::Sin((float)i * 1.9f)));
+					SpawnMesh(M, nullptr, Hq::ToUnreal(X, GY - 2.0f, Z), FRotator(0.f, (float)(i * 47), 0.f), FVector(Sc * 0.045f), false);
 				}
 			}
 		};
 
 		// =========================================================================
-		// 1. DRIVING RANGE — Championship Stadium Practice Facility (8 target greens)
+		// 1. DRIVING RANGE — Championship Stadium Practice Arena + Crisp UTexture2D Yardage Boards
 		// =========================================================================
 		void BuildDrivingRange(FMiniGameCtx& C)
 		{
@@ -198,624 +401,638 @@ namespace HqMiniGames
 			UMaterialInterface* Timber = C.SwMat(TEXT("M_Timber"));
 			UMaterialInterface* Bronze = C.SwMat(TEXT("M_Bronze"));
 			UMaterialInterface* White = C.SwMat(TEXT("M_White"));
-			UMaterialInterface* MatRubber = C.ColorMat(FColor(42, 62, 44), false, 0.30f);
-			UMaterialInterface* MatBorder = C.ColorMat(FColor(38, 42, 48), false, 0.08f);
-			UMaterialInterface* RoofSlate = C.SwMat(TEXT("M_SlateRoof"));
+			UMaterialInterface* Slate = C.ColorMat(FColor(42, 48, 56), false, 0.08f);
+			UMaterialInterface* TurfMat = C.ColorMat(FColor(28, 128, 54), false, 0.30f);
 
-			// Hitting mat + tee bay dividers (flanking the player without blocking sightline!)
-			C.Box(0.f, 0.025f, 0.f, 2.2f, 0.05f, 2.0f, MatBorder, 0.f, 0.f, false);
-			C.Box(0.f, 0.045f, 0.f, 1.95f, 0.04f, 1.75f, MatRubber, 0.f, 0.f, false);
-			// Golf ball pyramid tray on right side of hitting mat
-			C.Box(1.55f, 0.08f, -0.35f, 0.52f, 0.14f, 0.52f, DarkTimber, 0.f, 0.f, true);
-			for (int32 bx = -1; bx <= 1; bx++)
-				for (int32 bz = -1; bz <= 1; bz++)
-					C.Ball(1.55f + bx * 0.11f, 0.20f, -0.35f + bz * 0.11f, 0.055f, White, false);
-			C.Ball(1.55f, 0.30f, -0.35f, 0.055f, White, false);
-
-			// Covered championship range bays flanking left & right (X = +-4.5m..+-26m, Z = +1.5m..+6.5m)
-			for (int32 bay = -4; bay <= 4; bay++)
+			// Foreground tee-bay dividers & rubber hitting mats framing the player view
+			for (int32 bay = -3; bay <= 3; bay++)
 			{
-				const float BX = bay * 4.8f;
-				if (bay != 0)
-				{
-					// Adjacent hitting mat
-					C.Box(BX, 0.03f, 0.f, 1.95f, 0.05f, 1.75f, MatRubber, 0.f, 0.f, false);
-				}
-				// Low white-and-timber bay divider
-				const float DivX = BX - 2.4f;
-				if (FMath::Abs(DivX) > 2.0f)
-				{
-					C.Box(DivX, 0.42f, 0.8f, 0.12f, 0.84f, 3.6f, White, 0.f, 0.f, true);
-					C.Box(DivX, 0.86f, 0.8f, 0.16f, 0.08f, 3.68f, DarkTimber, 0.f, 0.f, true);
-				}
-				// Timber pergola upright posts behind the tee line (Z = +4.2m)
-				C.Box(BX - 2.4f, 2.3f, 4.4f, 0.26f, 4.6f, 0.26f, DarkTimber, 0.f, 0.f, true);
+				const float BX = (float)bay * 4.6f;
+				const float GY = C.Hole->HeightAt(BX, 0.f);
+				C.Box(BX, GY + 0.02f, 0.0f, 2.3f, 0.04f, 1.85f, TurfMat, 0.f, 0.f, false);
+				C.Box(BX, GY + 0.015f, 0.0f, 2.48f, 0.03f, 2.04f, Slate, 0.f, 0.f, false);
+				C.Box(BX + 2.3f, GY + 0.32f, -0.25f, 0.16f, 0.64f, 2.35f, DarkTimber, 0.f, 0.f, true);
+				C.Box(BX + 2.3f, GY + 0.66f, -0.25f, 0.22f, 0.06f, 2.42f, Bronze, 0.f, 0.f, false);
 			}
-			// Overhead pitched pergola canopy behind the tee (Z = +4.4m, well clear of camera & loft!)
-			C.Box(0.f, 4.7f, 4.4f, 42.f, 0.28f, 5.2f, RoofSlate, 0.f, -6.f, true);
-			C.Box(0.f, 4.52f, 1.9f, 42.2f, 0.22f, 0.22f, Timber, 0.f, 0.f, true);
 
-			// All 8 exact championship target greens (50m .. 260m) with crisp color-coded flags & yardage boards!
-			struct FRangeTarget { float Dist; float X; float Z; float R; FColor Col; };
+			// Championship Driving Range header gantry (high above so it never blocks high ball flights, crisp branding)
+			const float HeaderZ = -26.f;
+			for (float S : { -1.f, 1.f })
+			{
+				const float PX = S * 26.f;
+				const float PY = C.Hole->HeightAt(PX, HeaderZ);
+				C.Box(PX, PY + 3.8f, HeaderZ, 0.65f, 7.6f, 0.65f, DarkTimber, 0.f, 0.f, true);
+				C.Box(PX, PY + 7.65f, HeaderZ, 0.85f, 0.20f, 0.85f, Bronze, 0.f, 0.f, false);
+				// Side distance pylon signs on left/right range edge
+				const FString SideLbl = (S < 0) ? TEXT("DRIVING RANGE") : TEXT("SWINGWORLD HQ");
+				C.Box(PX, PY + 2.6f, HeaderZ + 0.35f, 4.4f, 1.7f, 0.18f, DarkTimber, S * -20.f, 0.f, true);
+				UTexture2D* SideTex = HqBuildSignPlaqueTexture(SideLbl, TEXT("CHAMPIONSHIP"), FColor(12, 54, 34), FColor(8, 34, 22), FColor(224, 186, 94), FColor(250, 246, 234), FColor(224, 186, 94), 512, 256);
+				C.SpawnSignQuad(PX, PY + 2.6f, HeaderZ + 0.48f, 4.1f, 1.48f, SideTex, S * -20.f, 0.f);
+			}
+
+			// Crisp dynamic UTexture2D Yardage Boards (50m to 260m) + Championship Flags on Target Greens!
+			struct FRangeTarget { float X; float Z; int32 Dist; FColor Col; };
 			const FRangeTarget Targets[] = {
-				{  50.f, -10.f,  -50.f,  6.2f, FColor(239,  68,  68) },
-				{  80.f,  12.f,  -80.f,  6.8f, FColor(249, 115,  22) },
-				{ 100.f, -14.f, -100.f,  7.4f, FColor(250, 204,  21) },
-				{ 125.f,  11.f, -125.f,  8.0f, FColor( 34, 197,  94) },
-				{ 150.f,  -9.f, -150.f,  8.6f, FColor( 56, 189, 248) },
-				{ 180.f,  14.f, -180.f,  9.2f, FColor(168,  85, 247) },
-				{ 220.f, -11.f, -220.f,  9.8f, FColor(244,  63,  94) },
-				{ 260.f,   6.f, -260.f, 10.6f, FColor(248, 250, 252) },
+				{ -10.f,  -50.f,  50, FColor(224,  58,  52) },
+				{  12.f,  -75.f,  75, FColor(246, 178,  36) },
+				{ -14.f, -100.f, 100, FColor( 44, 134, 232) },
+				{  11.f, -125.f, 125, FColor(232,  64,  58) },
+				{  -9.f, -150.f, 150, FColor(248, 194,  42) },
+				{  14.f, -175.f, 175, FColor( 48, 146, 238) },
+				{ -11.f, -200.f, 200, FColor(228,  56,  52) },
+				{   6.f, -230.f, 230, FColor(244, 184,  40) },
+				{  -4.f, -260.f, 260, FColor( 54, 156, 240) },
 			};
 			for (const FRangeTarget& T : Targets)
 			{
 				const float GY = C.Hole->HeightAt(T.X, T.Z);
-				// Crisp white target ring outlining the sculpted green
-				C.SpawnRing(T.X, GY + 0.08f, T.Z, T.R * 0.96f, 0.32f, 0.08f, White, false, 32);
-				C.SpawnRing(T.X, GY + 0.10f, T.Z, T.R * 0.48f, 0.24f, 0.08f, C.ColorMat(T.Col, false, 0.95f), false, 24);
-				// Tall championship pin flag
-				C.SpawnFlag(T.X, T.Z, 6.2f + T.Dist * 0.016f, T.Col);
-				// Angled distance marker board beside the green
-				const float BoardX = T.X + (T.X < 0 ? -T.R - 2.4f : T.R + 2.4f);
-				const float BoardY = C.Hole->HeightAt(BoardX, T.Z + 2.f);
-				C.Box(BoardX, BoardY + 1.25f, T.Z + 2.f, 3.6f, 2.0f, 0.24f, DarkTimber, 0.f, -14.f, true);
-				C.Box(BoardX, BoardY + 1.28f, T.Z + 2.14f, 3.15f, 1.55f, 0.06f, C.ColorMat(T.Col, false, 0.95f), 0.f, -14.f, false);
+				C.SpawnFlag(T.X, T.Z, 4.6f, T.Col);
+
+				// Large crisp readable yardage board next to each target green
+				const float ScaleF = 1.0f + FMath::Clamp((-T.Z - 50.f) / 180.f, 0.f, 1.35f);
+				const float BW = 4.6f * ScaleF;
+				const float BH = 2.25f * ScaleF;
+				const float SignX = T.X + ((T.X < 0.f) ? -5.8f : 5.8f);
+				const float SY = C.Hole->HeightAt(SignX, T.Z);
+				C.Box(SignX - BW * 0.36f, SY + BH * 0.45f, T.Z, 0.24f, BH * 0.95f, 0.24f, DarkTimber, 0.f, 0.f, true);
+				C.Box(SignX + BW * 0.36f, SY + BH * 0.45f, T.Z, 0.24f, BH * 0.95f, 0.24f, DarkTimber, 0.f, 0.f, true);
+				C.Box(SignX, SY + BH * 0.88f, T.Z, BW + 0.28f, BH + 0.24f, 0.22f, DarkTimber, 0.f, -10.f, true);
+				C.Box(SignX, SY + BH * 0.88f, T.Z + 0.04f, BW + 0.14f, BH + 0.12f, 0.18f, Bronze, 0.f, -10.f, false);
+
+				const FString DistStr = FString::Printf(TEXT("%dm"), T.Dist);
+				UTexture2D* YTex = HqBuildSignPlaqueTexture(DistStr, TEXT("TARGET"), FColor(12, 58, 36), FColor(8, 36, 22), FColor(232, 194, 96), FColor(255, 252, 240), T.Col, 512, 256);
+				C.SpawnSignQuad(SignX, SY + BH * 0.88f, T.Z + 0.16f, BW, BH, YTex, 0.f, -10.f);
 			}
 
-			// Championship distance lane markers down both range flanks (50, 100, 150, 200, 250m)
-			for (int32 m = 50; m <= 250; m += 50)
+			// Boundary yardage markers & white posts along both flanks
+			for (float Z = -40.f; Z >= -260.f; Z -= 30.f)
 			{
-				for (float Side : { -42.f, 42.f })
+				for (float S : { -1.f, 1.f })
 				{
-					const float Y = C.Hole->HeightAt(Side, -(float)m);
-					C.Cylinder(Side, Y + 1.6f, -(float)m, 0.14f, 3.2f, White, FRotator::ZeroRotator, true);
-					C.Ball(Side, Y + 3.35f, -(float)m, 0.26f, Bronze, false);
+					const float X = S * 44.f;
+					const float GY = C.Hole->HeightAt(X, Z);
+					C.CylP(X, GY + 1.15f, Z, 0.14f, 2.3f, White, 0.f, 0.f, 0.f, true);
+					C.Ball(X, GY + 2.35f, Z, 0.18f, Bronze, false);
 				}
 			}
 
-			// Dramatic Megascans granite mountain ridge behind the 260m range
-			C.SpawnParklandBackdrop(-315.f, 165.f, 52.f);
+			C.SpawnParklandBackdrop(-305.f, 115.f, 34.f);
 		}
 
 		// =========================================================================
-		// 2. GOAL SHOTS (MÅLSKOTT) — Sunlit European Championship Football Stadium
+		// 2. MÅLSKOTT — Sunlit European Football Stadium + Live Goalkeeper & Rings + Crisp LED Scoreboard
 		// =========================================================================
 		void BuildGoalShots(FMiniGameCtx& C)
 		{
+			const float GoalZ = -14.0f;
+			const float HalfW = 3.66f;
+			const float GoalH = 2.44f;
+			const float GoalD = 1.90f;
+
 			UMaterialInterface* White = C.SwMat(TEXT("M_White"));
-			UMaterialInterface* NetMat = C.ColorMat(FColor(235, 242, 250), false, 0.95f);
-			UMaterialInterface* Concrete = C.ColorMat(FColor(168, 174, 182), false, 0.08f);
-			UMaterialInterface* StandDark = C.ColorMat(FColor(54, 62, 74), false, 0.08f);
-			UMaterialInterface* RedBanner = C.ColorMat(FColor(214, 42, 48), false, 0.95f);
-			UMaterialInterface* BlueBanner = C.ColorMat(FColor(28, 96, 206), false, 0.95f);
-			UMaterialInterface* GoldGlow = C.ColorMat(FColor(255, 212, 64), true);
-			UMaterialInterface* RedGlow = C.ColorMat(FColor(255, 76, 68), true);
-			UMaterialInterface* FloodGlow = C.ColorMat(FColor(255, 250, 232), true);
+			UMaterialInterface* NetMat = C.ColorMat(FColor(246, 249, 254), false, 0.95f);
+			UMaterialInterface* Concrete = C.ColorMat(FColor(196, 200, 206), false, 0.08f);
+			UMaterialInterface* Steel = C.ColorMat(FColor(66, 76, 92), false, 0.08f);
+			UMaterialInterface* Navy = C.ColorMat(FColor(20, 44, 96), false, 0.08f);
+			UMaterialInterface* BlueSeat = C.ColorMat(FColor(34, 96, 202), false, 0.95f);
+			UMaterialInterface* RedSeat = C.ColorMat(FColor(206, 42, 46), false, 0.95f);
+			UMaterialInterface* GoldGlow = C.ColorMat(FColor(255, 212, 54), true);
+			UMaterialInterface* CoralGlow = C.ColorMat(FColor(255, 92, 62), true);
 
-			constexpr float GoalZ = -14.f;
-			constexpr float HalfW = 3.75f;
-			constexpr float GoalH = 2.55f;
+			// Crisp white pitch lines + penalty box + penalty spot + goal line
+			C.Box(0.f, 0.02f, GoalZ, 38.f, 0.03f, 0.14f, White, 0.f, 0.f, false);
+			C.Box(0.f, 0.02f, GoalZ + 5.5f, 18.3f, 0.03f, 0.14f, White, 0.f, 0.f, false);
+			C.Box(-9.15f, 0.02f, GoalZ + 2.75f, 0.14f, 0.03f, 5.5f, White, 0.f, 0.f, false);
+			C.Box( 9.15f, 0.02f, GoalZ + 2.75f, 0.14f, 0.03f, 5.5f, White, 0.f, 0.f, false);
+			C.Box(0.f, 0.02f, GoalZ + 11.0f, 32.0f, 0.03f, 0.14f, White, 0.f, 0.f, false);
+			C.Box(-16.0f, 0.02f, GoalZ + 5.5f, 0.14f, 0.03f, 11.0f, White, 0.f, 0.f, false);
+			C.Box( 16.0f, 0.02f, GoalZ + 5.5f, 0.14f, 0.03f, 11.0f, White, 0.f, 0.f, false);
+			C.CylP(0.f, 0.025f, GoalZ + 11.0f, 0.16f, 0.03f, White, 0.f, 0.f, 0.f, false);
+			// Corner flags
+			for (float S : { -1.f, 1.f }) C.SpawnFlag(S * 17.5f, GoalZ + 0.1f, 1.8f, FColor(250, 204, 21));
 
-			// Crisp white pitch lines (goal line, 6-yard box, 18-yard penalty box, penalty spot)
-			C.Box(0.f, 0.03f, GoalZ, 44.f, 0.04f, 0.16f, White, 0.f, 0.f, false);
-			C.Box(0.f, 0.03f, GoalZ + 4.5f, 11.f, 0.04f, 0.14f, White, 0.f, 0.f, false);
-			C.Box(-5.5f, 0.03f, GoalZ + 2.25f, 0.14f, 0.04f, 4.5f, White, 0.f, 0.f, false);
-			C.Box( 5.5f, 0.03f, GoalZ + 2.25f, 0.14f, 0.04f, 4.5f, White, 0.f, 0.f, false);
-			C.Box(0.f, 0.03f, GoalZ + 12.5f, 20.f, 0.04f, 0.14f, White, 0.f, 0.f, false);
-			C.Box(-10.f, 0.03f, GoalZ + 6.25f, 0.14f, 0.04f, 12.5f, White, 0.f, 0.f, false);
-			C.Box( 10.f, 0.03f, GoalZ + 6.25f, 0.14f, 0.04f, 12.5f, White, 0.f, 0.f, false);
-			C.Cylinder(0.f, 0.03f, 0.f, 0.16f, 0.04f, White, FRotator::ZeroRotator, false);
-
-			// Authentic 3D championship goalpost + crossbar + back stanchions + net lattice
+			// Regulation football goal frame + crisp fine net mesh
 			for (float S : { -1.f, 1.f })
 			{
-				C.Cylinder(S * HalfW, GoalH * 0.5f, GoalZ, 0.085f, GoalH, White, FRotator::ZeroRotator, true);
-				C.Cylinder(S * HalfW, GoalH * 0.5f, GoalZ - 1.55f, 0.04f, GoalH, White, FRotator::ZeroRotator, true);
-				C.Box(S * HalfW, GoalH - 0.04f, GoalZ - 0.78f, 0.07f, 0.07f, 1.55f, White, 0.f, 0.f, true);
-				C.Box(S * HalfW, 0.04f, GoalZ - 0.78f, 0.07f, 0.07f, 1.55f, White, 0.f, 0.f, false);
+				C.CylP(S * HalfW, GoalH * 0.5f, GoalZ, 0.075f, GoalH, White, 0.f, 0.f, 0.f, true);
+				C.CylP(S * HalfW, GoalH * 0.48f, GoalZ - GoalD, 0.055f, GoalH * 0.96f, Steel, 0.f, 0.f, 0.f, true);
+				C.Box(S * HalfW, 0.05f, GoalZ - GoalD * 0.5f, 0.08f, 0.08f, GoalD, White, 0.f, 0.f, false);
+				C.Box(S * HalfW, GoalH - 0.04f, GoalZ - GoalD * 0.5f, 0.07f, 0.07f, GoalD, White, 0.f, 0.f, false);
 			}
-			C.Box(0.f, GoalH, GoalZ, HalfW * 2.f + 0.18f, 0.15f, 0.15f, White, 0.f, 0.f, true);
-			C.Box(0.f, GoalH - 0.04f, GoalZ - 1.55f, HalfW * 2.f, 0.06f, 0.06f, White, 0.f, 0.f, false);
-			// Crisp vertical & horizontal goal net strands
-			for (int32 nx = -8; nx <= 8; nx++)
+			C.CylP(0.f, GoalH, GoalZ, 0.075f, HalfW * 2.f + 0.12f, White, 0.f, 0.f, 90.f, true);
+			C.Box(0.f, 0.05f, GoalZ - GoalD, HalfW * 2.f, 0.08f, 0.08f, White, 0.f, 0.f, false);
+			for (int32 i = -11; i <= 11; i++)
 			{
-				const float X = (nx / 8.f) * HalfW;
-				C.Box(X, GoalH * 0.5f, GoalZ - 1.55f, 0.025f, GoalH, 0.025f, NetMat, 0.f, 0.f, false);
-				C.Box(X, GoalH - 0.03f, GoalZ - 0.78f, 0.022f, 0.022f, 1.55f, NetMat, 0.f, 0.f, false);
+				const float X = (float)i * (HalfW / 11.5f);
+				C.Box(X, GoalH * 0.5f, GoalZ - GoalD, 0.018f, GoalH, 0.018f, NetMat, 0.f, 0.f, false);
+				C.Box(X, GoalH - 0.02f, GoalZ - GoalD * 0.5f, 0.018f, 0.018f, GoalD, NetMat, 0.f, 0.f, false);
 			}
-			for (int32 ny = 1; ny <= 6; ny++)
+			for (int32 j = 1; j <= 8; j++)
 			{
-				const float Y = (ny / 7.f) * GoalH;
-				C.Box(0.f, Y, GoalZ - 1.55f, HalfW * 2.f, 0.024f, 0.024f, NetMat, 0.f, 0.f, false);
-				C.Box(-HalfW, Y, GoalZ - 0.78f, 0.024f, 0.024f, 1.55f, NetMat, 0.f, 0.f, false);
-				C.Box( HalfW, Y, GoalZ - 0.78f, 0.024f, 0.024f, 1.55f, NetMat, 0.f, 0.f, false);
+				const float Y = (float)j * (GoalH / 9.f);
+				C.Box(0.f, Y, GoalZ - GoalD, HalfW * 2.f, 0.018f, 0.018f, NetMat, 0.f, 0.f, false);
+				for (float S : { -1.f, 1.f }) C.Box(S * HalfW, Y, GoalZ - GoalD * 0.5f, 0.018f, 0.018f, GoalD, NetMat, 0.f, 0.f, false);
 			}
 
-			// Glowing top-corner target rings inside the goal (signature Målskott targets!)
-			C.SpawnRing(-2.55f, 1.85f, GoalZ - 0.12f, 0.52f, 0.09f, 0.06f, GoldGlow, true, 24);
-			C.SpawnRing( 2.55f, 1.85f, GoalZ - 0.12f, 0.52f, 0.09f, 0.06f, GoldGlow, true, 24);
-			C.SpawnRing( 0.00f, 1.25f, GoalZ - 0.12f, 0.62f, 0.09f, 0.06f, RedGlow,  true, 24);
-
-			// Corner flags
-			C.SpawnFlag(-21.f, GoalZ, 1.75f, FColor(239, 68, 68));
-			C.SpawnFlag( 21.f, GoalZ, 1.75f, FColor(239, 68, 68));
-
-			// Perimeter LED advertising boards behind goal & flanks
-			C.Box(0.f, 0.55f, GoalZ - 5.2f, 38.f, 1.1f, 0.25f, BlueBanner, 0.f, 0.f, true);
-			C.Box(-11.f, 0.57f, GoalZ - 5.05f, 9.5f, 0.75f, 0.05f, RedBanner, 0.f, 0.f, false);
-			C.Box( 11.f, 0.57f, GoalZ - 5.05f, 9.5f, 0.75f, 0.05f, RedBanner, 0.f, 0.f, false);
-
-			// Tiered sunlit stadium grandstands behind the goal & flanking left/right!
-			for (int32 tier = 0; tier < 6; tier++)
+			// Dynamic Goalkeeper ("keeper") — athletic crouching stance, synced live by mgProps!
 			{
-				const float TZ = GoalZ - 8.5f - tier * 1.65f;
-				const float TY = 1.2f + tier * 1.05f;
-				C.Box(0.f, TY, TZ, 46.f, 1.05f, 1.75f, (tier % 2 == 0) ? Concrete : StandDark, 0.f, 0.f, true);
-				// Colorful stadium seating strip
-				C.Box(0.f, TY + 0.56f, TZ + 0.35f, 44.f, 0.28f, 0.55f, (tier % 2 == 0) ? BlueBanner : RedBanner, 0.f, 0.f, false);
-				// Side stands
-				for (float S : { -1.f, 1.f })
+				USceneComponent* KeeperRoot = C.CreateDynRoot(TEXT("keeper"), 0.f, 0.f, GoalZ + 0.55f);
+				UMaterialInterface* Jersey = C.ColorMat(FColor(52, 224, 96), false, 0.95f);
+				UMaterialInterface* Shorts = C.ColorMat(FColor(20, 26, 36), false, 0.08f);
+				UMaterialInterface* Skin   = C.ColorMat(FColor(236, 194, 158), false, 0.95f);
+				UMaterialInterface* Glove  = C.ColorMat(FColor(255, 244, 62), true);
+				// Legs
+				C.SpawnMeshAttached(KeeperRoot, C.Cyl, Shorts, FVector(0, -18, 42), FRotator::ZeroRotator, FVector(0.18f, 0.18f, 0.84f));
+				C.SpawnMeshAttached(KeeperRoot, C.Cyl, Shorts, FVector(0,  18, 42), FRotator::ZeroRotator, FVector(0.18f, 0.18f, 0.84f));
+				// Torso
+				C.SpawnMeshAttached(KeeperRoot, C.Cube, Jersey, FVector(0, 0, 112), FRotator::ZeroRotator, FVector(0.28f, 0.54f, 0.66f));
+				// Head
+				C.SpawnMeshAttached(KeeperRoot, C.Sphere, Skin, FVector(0, 0, 162), FRotator::ZeroRotator, FVector(0.30f));
+				// Outstretched arms + glowing goalie gloves
+				C.SpawnMeshAttached(KeeperRoot, C.Cube, Jersey, FVector(-8, -46, 126), FRotator(0, 0, 22), FVector(0.14f, 0.48f, 0.14f));
+				C.SpawnMeshAttached(KeeperRoot, C.Cube, Jersey, FVector(-8,  46, 126), FRotator(0, 0, -22), FVector(0.14f, 0.48f, 0.14f));
+				C.SpawnMeshAttached(KeeperRoot, C.Sphere, Glove, FVector(-14, -72, 134), FRotator::ZeroRotator, FVector(0.22f), false);
+				C.SpawnMeshAttached(KeeperRoot, C.Sphere, Glove, FVector(-14,  72, 134), FRotator::ZeroRotator, FVector(0.22f), false);
+			}
+
+			// Dynamic Glowing Corner & Center Target Rings ("ring_0", "ring_1", "ring_2")
+			{
+				USceneComponent* R0 = C.CreateDynRoot(TEXT("ring_0"), -2.4f, 1.88f, GoalZ + 0.08f);
+				C.SpawnVerticalRing(0, 0, 0, 0.58f, 0.46f, 0.06f, GoldGlow, R0);
+				USceneComponent* R1 = C.CreateDynRoot(TEXT("ring_1"),  0.0f, 1.32f, GoalZ + 0.08f);
+				C.SpawnVerticalRing(0, 0, 0, 0.66f, 0.54f, 0.06f, CoralGlow, R1);
+				USceneComponent* R2 = C.CreateDynRoot(TEXT("ring_2"),  2.4f, 1.88f, GoalZ + 0.08f);
+				C.SpawnVerticalRing(0, 0, 0, 0.58f, 0.46f, 0.06f, GoldGlow, R2);
+			}
+
+			// Pitch-side LED advertising fascia boards with crisp dynamic UTexture2D graphics
+			const float StandZ = GoalZ - 8.2f;
+			C.Box(0.f, 0.60f, StandZ + 2.4f, 44.f, 1.20f, 0.35f, Navy, 0.f, 0.f, true);
+			UTexture2D* FasciaTex = HqBuildSignPlaqueTexture(TEXT("SWINGWORLD CUP"), TEXT("GOAL SHOTS ARENA"), FColor(12, 34, 86), FColor(8, 22, 58), FColor(250, 206, 56), FColor(255, 255, 255), FColor(250, 206, 56), 1024, 256);
+			for (float Fx : { -11.5f, 0.f, 11.5f })
+			{
+				C.SpawnSignQuad(Fx, 0.62f, StandZ + 2.60f, 10.6f, 1.04f, FasciaTex, 0.f, 0.f);
+			}
+
+			// Tiered European stadium stands with stepped rows + colorful crowd micro-blocks
+			for (int32 r = 0; r < 6; r++)
+			{
+				const float RY = 1.45f + (float)r * 0.78f;
+				const float RZ = StandZ + 1.4f - (float)r * 1.15f;
+				C.Box(0.f, RY, RZ, 46.f, 0.74f, 1.20f, Concrete, 0.f, 0.f, true);
+				C.Box(0.f, RY + 0.44f, RZ + 0.15f, 44.f, 0.28f, 0.56f, (r % 2 == 0) ? BlueSeat : RedSeat, 0.f, 0.f, false);
+				// Subtle colorful spectator silhouettes along the rows for authentic stadium life
+				for (int32 c = -16; c <= 16; c += 2)
 				{
-					const float SX = S * (24.f + tier * 1.55f);
-					C.Box(SX, TY, -4.f, 1.65f, 1.05f, 34.f, (tier % 2 == 0) ? Concrete : StandDark, 0.f, 0.f, true);
-					C.Box(SX - S * 0.35f, TY + 0.56f, -4.f, 0.52f, 0.28f, 32.f, (tier % 2 == 0) ? RedBanner : BlueBanner, 0.f, 0.f, false);
+					if (((c + r * 3) & 3) == 0) continue;
+					const FColor Shirt = ((c + r) % 3 == 0) ? FColor(246, 208, 56) : (((c + r) % 3 == 1) ? FColor(238, 242, 248) : FColor(224, 62, 58));
+					C.Box((float)c * 1.25f + ((r & 1) ? 0.35f : 0.f), RY + 0.72f, RZ + 0.10f, 0.42f, 0.48f, 0.30f, C.ColorMat(Shirt, false, 0.95f), 0.f, 0.f, false);
 				}
 			}
-			// Stadium canopy roof behind the goal
-			C.Box(0.f, 11.4f, GoalZ - 14.5f, 48.f, 0.45f, 11.5f, White, 0.f, -8.f, true);
 
-			// Round 3 Stadium Depth: vertical structural stand ribs, gold fascia & in-frame floodlight towers
-			for (int32 rib = -4; rib <= 4; rib++)
+			// Stadium cantilevered roof canopy + crisp overhead LED Scoreboard ("MÅLSKOTT ARENA")
+			C.Box(0.f, 8.6f, StandZ - 3.6f, 48.f, 0.42f, 7.6f, Steel, 0.f, -5.f, true);
+			C.Box(0.f, 8.2f, StandZ + 0.2f, 12.6f, 2.6f, 0.40f, Navy, 0.f, 0.f, true);
+			UTexture2D* ScoreTex = HqBuildSignPlaqueTexture(TEXT("MÅLSKOTT ARENA"), TEXT("SWINGWORLD CUP  ·  0 - 0"), FColor(10, 24, 62), FColor(6, 14, 38), FColor(250, 208, 62), FColor(255, 248, 224), FColor(84, 220, 255), 1024, 256);
+			C.SpawnSignQuad(0.f, 8.2f, StandZ + 0.44f, 12.0f, 2.35f, ScoreTex, 0.f, 0.f);
+
+			// Tall European stadium floodlight towers on both flanks
+			for (float S : { -1.f, 1.f })
 			{
-				C.Box(rib * 5.2f, 6.2f, GoalZ - 14.5f, 0.36f, 10.5f, 0.42f, Concrete, 0.f, 0.f, true);
-			}
-			C.Box(0.f, 11.1f, GoalZ - 8.7f, 48.2f, 0.35f, 0.32f, GoldGlow, 0.f, 0.f, false);
-			for (float SX : { -16.5f, 16.5f })
-			{
-				C.Cylinder(SX, 7.2f, GoalZ - 11.5f, 0.24f, 14.4f, Concrete, FRotator::ZeroRotator, true);
-				C.Box(SX, 14.4f, GoalZ - 11.5f, 3.6f, 1.7f, 0.45f, StandDark, SX < 0 ? 18.f : -18.f, 14.f, true);
-				C.Box(SX, 14.4f, GoalZ - 11.2f, 3.2f, 1.3f, 0.12f, FloodGlow, SX < 0 ? 18.f : -18.f, 14.f, false);
+				const float FX = S * 20.5f;
+				const float FZ = StandZ + 1.5f;
+				C.CylP(FX, 7.0f, FZ, 0.28f, 14.0f, Steel, 0.f, 0.f, 0.f, true);
+				C.Box(FX, 14.2f, FZ + 0.4f, 3.2f, 1.5f, 0.45f, Steel, S * -18.f, -15.f, false);
+				C.Box(FX, 14.2f, FZ + 0.65f, 2.8f, 1.15f, 0.12f, C.ColorMat(FColor(255, 250, 232), true), S * -18.f, -15.f, false);
 			}
 
-			// 4 Towering stadium floodlight pylons
-			for (float SX : { -25.f, 25.f })
-			{
-				for (float SZ : { GoalZ - 10.f, 8.f })
-				{
-					C.Cylinder(SX, 9.5f, SZ, 0.32f, 19.f, Concrete, FRotator::ZeroRotator, true);
-					C.Box(SX, 19.2f, SZ, 4.2f, 2.2f, 0.5f, StandDark, SX < 0 ? 25.f : -25.f, 18.f, true);
-					C.Box(SX, 19.2f, SZ + 0.28f, 3.8f, 1.8f, 0.12f, FloodGlow, SX < 0 ? 25.f : -25.f, 18.f, false);
-				}
-			}
+			C.SpawnParklandBackdrop(-42.f, 52.f, 26.f);
 		}
 
 		// =========================================================================
-		// 3. BOWLING — Sunlit Boutique Resort Bowling Pavilion
+		// 3. RESORT BOWLING — Polished Maple Lane + Live 10-Pin Physics + Overhead LED Screen
 		// =========================================================================
 		void BuildBowling(FMiniGameCtx& C)
 		{
-			UMaterialInterface* LaneWood = C.ColorMat(FColor(214, 168, 104), false, 0.55f);
-			UMaterialInterface* LanePlank = C.ColorMat(FColor(198, 150, 88), false, 0.55f);
-			UMaterialInterface* Gutter = C.SwMat(TEXT("M_DarkTimber"));
-			UMaterialInterface* Timber = C.SwMat(TEXT("M_Timber"));
-			UMaterialInterface* Bronze = C.SwMat(TEXT("M_Bronze"));
-			UMaterialInterface* White = C.SwMat(TEXT("M_White"));
-			UMaterialInterface* Crimson = C.ColorMat(FColor(216, 36, 44), false, 0.95f);
-			UMaterialInterface* WarmGlow = C.ColorMat(FColor(255, 224, 138), true);
-			UMaterialInterface* Stone = C.SwMat(TEXT("M_Rock"));
+			const float LaneZ0 = 6.5f;
+			const float LaneZ1 = -20.5f;
+			const float LaneMidZ = 0.5f * (LaneZ0 + LaneZ1);
+			const float LaneLen = LaneZ0 - LaneZ1;
 
-			constexpr float HalfW = 2.65f;
-			constexpr float PinHeadZ = -17.4f;
-			constexpr float RowStep = 0.66f;
-			constexpr float ColStep = 0.82f;
+			UMaterialInterface* MapleLight = C.ColorMat(FColor(232, 192, 128), false, 0.95f);
+			UMaterialInterface* MapleMid   = C.ColorMat(FColor(210, 166, 102), false, 0.95f);
+			UMaterialInterface* DarkTimber = C.SwMat(TEXT("M_DarkTimber"));
+			UMaterialInterface* Bronze     = C.SwMat(TEXT("M_Bronze"));
+			UMaterialInterface* GutterMat  = C.ColorMat(FColor(38, 44, 56), false, 0.08f);
+			UMaterialInterface* PinWhite   = C.ColorMat(FColor(252, 252, 255), false, 0.95f);
+			UMaterialInterface* PinRed     = C.ColorMat(FColor(220, 38, 42), false, 0.95f);
+			UMaterialInterface* WarmGlow   = C.ColorMat(FColor(255, 232, 164), true);
 
-			// Polished honey-maple bowling lane deck + subtle plank lanes
-			C.Box(0.f, 0.08f, -5.0f, HalfW * 2.f, 0.16f, 32.f, LaneWood, 0.f, 0.f, true);
-			for (int32 p = -2; p <= 2; p++)
+			// Polished varnished maple planks (alternating boards for rich specular lane grain)
+			for (int32 b = -3; b <= 3; b++)
 			{
-				C.Box(p * 1.02f, 0.165f, -5.0f, 0.24f, 0.015f, 31.8f, LanePlank, 0.f, 0.f, false);
+				C.Box((float)b * 0.42f, 0.03f, LaneMidZ, 0.40f, 0.06f, LaneLen, ((b & 1) == 0) ? MapleLight : MapleMid, 0.f, 0.f, false);
 			}
-			// Foul line + inlaid directional approach arrows
-			C.Box(0.f, 0.175f, 3.2f, HalfW * 2.f, 0.02f, 0.14f, Crimson, 0.f, 0.f, false);
+			// Crisp red foul line & directional chevron arrows
+			C.Box(0.f, 0.065f, 3.2f, 3.1f, 0.015f, 0.14f, PinRed, 0.f, 0.f, false);
 			for (int32 a = -2; a <= 2; a++)
 			{
-				C.Box(a * 0.72f, 0.175f, -2.5f - FMath::Abs(a) * 0.55f, 0.14f, 0.02f, 0.55f, Gutter, 0.f, 0.f, false);
+				C.Box((float)a * 0.44f, 0.066f, -1.8f - FMath::Abs((float)a) * 0.25f, 0.10f, 0.012f, 0.48f, DarkTimber, 0.f, 0.f, false);
 			}
-
-			// Dark walnut gutters & raised resort curbing
+			// Recessed dark gutters + warm timber bumper rails
 			for (float S : { -1.f, 1.f })
 			{
-				C.Box(S * (HalfW + 0.36f), 0.02f, -5.0f, 0.62f, 0.12f, 32.f, Gutter, 0.f, 0.f, true);
-				C.Box(S * (HalfW + 0.92f), 0.18f, -5.0f, 0.52f, 0.36f, 32.4f, Timber, 0.f, 0.f, true);
-				C.Box(S * (HalfW + 0.72f), 0.38f, -5.0f, 0.12f, 0.06f, 32.4f, Bronze, 0.f, 0.f, false);
+				C.Box(S * 1.82f, 0.015f, LaneMidZ, 0.56f, 0.04f, LaneLen, GutterMat, 0.f, 0.f, false);
+				C.Box(S * 2.28f, 0.22f, LaneMidZ, 0.34f, 0.42f, LaneLen, DarkTimber, 0.f, 0.f, true);
+				C.Box(S * 2.28f, 0.44f, LaneMidZ, 0.38f, 0.05f, LaneLen, Bronze, 0.f, 0.f, false);
 			}
 
-			// 10 Sculpted 3D White Bowling Pins with twin crimson neck bands!
+			// Pinsetter back housing & crisp overhead LED Scoring Screen ("LANE 01 · X  X  9/")
+			C.Box(0.f, 1.75f, LaneZ1 - 0.6f, 5.4f, 3.5f, 1.4f, GutterMat, 0.f, 0.f, true);
+			C.Box(0.f, 3.55f, LaneZ1 - 0.4f, 5.8f, 0.22f, 1.6f, DarkTimber, 0.f, 0.f, true);
+			UTexture2D* ScoreTex = HqBuildSignPlaqueTexture(TEXT("LANE 01 · X  X  9/"), TEXT("RESORT BOWLING"), FColor(12, 22, 42), FColor(6, 12, 24), FColor(250, 198, 62), FColor(255, 244, 184), FColor(112, 224, 255), 1024, 256);
+			C.SpawnSignQuad(0.f, 2.68f, LaneZ1 + 0.14f, 4.4f, 1.10f, ScoreTex, 0.f, 0.f);
+
+			// 10 Sculpted Dynamic Bowling Pins ("pin_0" .. "pin_9") synced live by mgProps!
+			const float PinBaseZ = -17.4f;
+			int32 PinIdx = 0;
 			for (int32 row = 0; row < 4; row++)
 			{
-				const float PZ = PinHeadZ - row * RowStep;
+				const float PZ = PinBaseZ - (float)row * 0.44f;
 				for (int32 col = 0; col <= row; col++)
 				{
-					const float PX = ((float)col - (float)row * 0.5f) * ColStep;
-					// Pin belly, waist, neck, twin crimson stripes, and rounded head
-					C.Ball(PX, 0.34f, PZ, 0.19f, White, true);
-					C.Cylinder(PX, 0.44f, PZ, 0.14f, 0.46f, White, FRotator::ZeroRotator, true);
-					C.Cylinder(PX, 0.66f, PZ, 0.09f, 0.055f, Crimson, FRotator::ZeroRotator, false);
-					C.Cylinder(PX, 0.75f, PZ, 0.085f, 0.055f, Crimson, FRotator::ZeroRotator, false);
-					C.Ball(PX, 0.88f, PZ, 0.115f, White, true);
+					const float PX = ((float)col - (float)row * 0.5f) * 0.46f;
+					USceneComponent* PinRoot = C.CreateDynRoot(FString::Printf(TEXT("pin_%d"), PinIdx++), PX, 0.06f, PZ);
+					C.SpawnMeshAttached(PinRoot, C.Cyl, PinWhite, FVector(0, 0, 16), FRotator::ZeroRotator, FVector(0.14f, 0.14f, 0.32f));
+					C.SpawnMeshAttached(PinRoot, C.Cyl, PinRed,   FVector(0, 0, 34), FRotator::ZeroRotator, FVector(0.085f, 0.085f, 0.04f), false);
+					C.SpawnMeshAttached(PinRoot, C.Cyl, PinWhite, FVector(0, 0, 38), FRotator::ZeroRotator, FVector(0.08f, 0.08f, 0.04f), false);
+					C.SpawnMeshAttached(PinRoot, C.Cyl, PinRed,   FVector(0, 0, 42), FRotator::ZeroRotator, FVector(0.085f, 0.085f, 0.04f), false);
+					C.SpawnMeshAttached(PinRoot, C.Sphere, PinWhite, FVector(0, 0, 50), FRotator::ZeroRotator, FVector(0.135f));
 				}
 			}
 
-			// Architectural Timber & Bronze Pin-Deck Pavilion Arch + Backstop
-			C.Box(0.f, 1.85f, PinHeadZ - 3.6f, HalfW * 2.f + 3.2f, 3.7f, 0.55f, Gutter, 0.f, 0.f, true);
-			C.Box(0.f, 2.35f, PinHeadZ - 3.28f, HalfW * 2.f + 1.4f, 1.55f, 0.12f, WarmGlow, 0.f, 0.f, false);
-			for (float S : { -1.f, 1.f })
+			// Warm dark-timber resort pergola arches + hanging brass lanterns + real Megascans flower planters (zero sphere blobs!)
+			for (float Z : { 1.5f, -5.5f, -12.5f })
 			{
-				C.Box(S * (HalfW + 1.45f), 2.55f, PinHeadZ + 0.6f, 0.46f, 5.1f, 0.46f, Gutter, 0.f, 0.f, true);
-				C.Box(S * (HalfW + 1.45f), 2.55f, PinHeadZ - 3.4f, 0.46f, 5.1f, 0.46f, Gutter, 0.f, 0.f, true);
+				for (float S : { -1.f, 1.f })
+				{
+					C.Box(S * 3.15f, 2.1f, Z, 0.28f, 4.2f, 0.28f, DarkTimber, 0.f, 0.f, true);
+					C.CylP(S * 2.75f, 1.45f, Z + 1.6f, 0.06f, 2.9f, DarkTimber, 0.f, 0.f, 0.f, true);
+					C.Ball(S * 2.75f, 2.98f, Z + 1.6f, 0.16f, WarmGlow, false);
+				}
+				C.Box(0.f, 4.22f, Z, 6.8f, 0.28f, 0.34f, DarkTimber, 0.f, 0.f, true);
 			}
-			C.Box(0.f, 5.15f, PinHeadZ - 1.4f, HalfW * 2.f + 4.4f, 0.42f, 5.2f, Timber, 0.f, -4.f, true);
-			C.Box(0.f, 4.78f, PinHeadZ + 0.85f, HalfW * 2.f + 2.8f, 0.35f, 0.22f, Bronze, 0.f, 0.f, true);
-			// Warm overhead pin-deck lamps
-			for (float LX : { -1.6f, 0.f, 1.6f })
+			for (float Z : { 0.8f, -7.2f, -14.5f })
 			{
-				C.Ball(LX, 4.55f, PinHeadZ + 0.4f, 0.22f, WarmGlow, false);
+				for (float S : { -1.f, 1.f })
+				{
+					C.SpawnBotanicalPlanter(S * 3.55f, 0.f, Z, 1.5f, 0.68f, 2.2f, (int32)(Z * 7.f + S * 11.f));
+				}
 			}
 
-			// Flanking sunlit resort stone planters + benches + warm lantern posts
-			for (int32 i = 0; i < 4; i++)
-			{
-				const float FZ = 2.f - i * 6.0f;
-				for (float S : { -1.f, 1.f })
-				{
-					C.Box(S * 5.8f, 0.45f, FZ, 1.5f, 0.9f, 2.6f, Stone, 0.f, 0.f, true);
-					C.Box(S * 5.8f, 1.0f, FZ, 1.2f, 0.35f, 2.2f, C.ColorMat(FColor(52, 92, 46), false, 0.30f), 0.f, 0.f, false);
-					C.Cylinder(S * 5.8f, 1.95f, FZ + 1.5f, 0.08f, 2.9f, Gutter, FRotator::ZeroRotator, true);
-					C.Ball(S * 5.8f, 3.50f, FZ + 1.5f, 0.22f, WarmGlow, false);
-				}
-			}
-			// Round 3 Resort Pergola: warm timber overhead arches & blooming flowers in planters
-			const FColor BowlFlowers[] = { FColor(246, 102, 134), FColor(255, 206, 62), FColor(168, 118, 242), FColor(255, 138, 64) };
-			for (int32 pi = 0; pi < 3; pi++)
-			{
-				const float PZ = -1.5f - pi * 6.0f;
-				for (float S : { -1.f, 1.f })
-				{
-					C.Box(S * 4.55f, 2.75f, PZ, 0.28f, 5.5f, 0.28f, Timber, 0.f, 0.f, true);
-					C.Ball(S * 5.8f, 1.32f, PZ + 0.5f, 0.34f, C.ColorMat(BowlFlowers[pi % 4], false, 0.95f), false);
-					C.Ball(S * 5.8f, 1.28f, PZ - 0.5f, 0.30f, C.ColorMat(BowlFlowers[(pi + 2) % 4], false, 0.95f), false);
-				}
-				C.Box(0.f, 5.55f, PZ, 9.8f, 0.32f, 0.34f, Timber, 0.f, 0.f, true);
-				C.Box(0.f, 5.32f, PZ, 9.2f, 0.14f, 0.16f, Bronze, 0.f, 0.f, false);
-			}
-			C.SpawnParklandBackdrop(-46.f, 48.f, 24.f);
+			C.SpawnParklandBackdrop(-36.f, 44.f, 22.f);
 		}
 
 		// =========================================================================
-		// 4. DART — Championship Sunlit Outdoor Dartboard Arena
+		// 4. DART ARENA — Championship 20-Sector Dartboard + Crisp Radial Numbers & Chalk Scoreboards
 		// =========================================================================
 		void BuildDart(FMiniGameCtx& C)
 		{
+			const float BoardZ = 0.0f;
+			const float CenterY = 3.15f;
+			const float BoardR = 2.55f;
+
 			UMaterialInterface* DarkTimber = C.SwMat(TEXT("M_DarkTimber"));
-			UMaterialInterface* Timber = C.SwMat(TEXT("M_Timber"));
-			UMaterialInterface* Bronze = C.SwMat(TEXT("M_Bronze"));
-			UMaterialInterface* Obsidian = C.ColorMat(FColor(24, 26, 30), false, 0.08f);
-			UMaterialInterface* Ivory = C.ColorMat(FColor(238, 228, 202), false, 0.95f);
-			UMaterialInterface* Crimson = C.ColorMat(FColor(214, 38, 44), false, 0.95f);
-			UMaterialInterface* Emerald = C.ColorMat(FColor(34, 146, 68), false, 0.95f);
-			UMaterialInterface* BullGlow = C.ColorMat(FColor(246, 52, 52), true);
-			UMaterialInterface* WarmGlow = C.ColorMat(FColor(255, 226, 142), true);
+			UMaterialInterface* Bronze     = C.SwMat(TEXT("M_Bronze"));
+			UMaterialInterface* SlateRoof  = C.SwMat(TEXT("M_SlateRoof"));
+			UMaterialInterface* Obsidian   = C.ColorMat(FColor(18, 22, 28), false, 0.08f);
+			UMaterialInterface* Cream      = C.ColorMat(FColor(246, 236, 206), false, 0.95f);
+			UMaterialInterface* Red        = C.ColorMat(FColor(214, 34, 38), false, 0.95f);
+			UMaterialInterface* Green      = C.ColorMat(FColor(22, 138, 62), false, 0.95f);
+			UMaterialInterface* WarmGlow   = C.ColorMat(FColor(255, 234, 176), true);
 
-			constexpr float BoardZ = 0.f;
-			constexpr float CenterY = 3.68f;
-			constexpr float BoardR = 2.25f;
+			// Oak tournament cabinet + brass moldings + pitched slate canopy
+			C.Box(0.f, 0.42f, BoardZ + 0.35f, 7.6f, 0.84f, 1.85f, DarkTimber, 0.f, 0.f, true);
+			C.Box(0.f, CenterY, BoardZ - 0.32f, 6.9f, 6.3f, 0.48f, DarkTimber, 0.f, 0.f, true);
+			C.Box(0.f, CenterY + 3.65f, BoardZ - 0.35f, 9.2f, 0.36f, 2.3f, SlateRoof, 0.f, -10.f, true);
+			C.Box(0.f, CenterY + 3.12f, BoardZ - 0.04f, 6.4f, 0.56f, 0.14f, Bronze, 0.f, 0.f, false);
 
-			// Grand architectural dark-timber & bronze championship stage behind the dartboard
-			C.Box(0.f, 0.35f, BoardZ - 0.5f, 9.6f, 0.70f, 3.6f, Timber, 0.f, 0.f, true);
-			C.Box(0.f, CenterY, BoardZ - 0.42f, 6.8f, 6.4f, 0.48f, DarkTimber, 0.f, 0.f, true);
-			C.Box(0.f, CenterY + 3.25f, BoardZ - 0.35f, 7.4f, 0.38f, 0.85f, Bronze, 0.f, 0.f, true);
+			// Crisp header plaque ("DART ARENA · CHAMPIONSHIP")
+			UTexture2D* HeaderTex = HqBuildSignPlaqueTexture(TEXT("DART ARENA"), TEXT("SWINGWORLD CHAMPIONSHIP"), FColor(28, 20, 14), FColor(16, 12, 8), FColor(228, 188, 92), FColor(250, 240, 210), FColor(228, 188, 92), 1024, 256);
+			C.SpawnSignQuad(0.f, CenterY + 3.12f, BoardZ + 0.06f, 4.6f, 0.78f, HeaderTex, 0.f, 0.f);
 
-			// Catch ring backing disc (obsidian)
-			C.Cylinder(0.f, CenterY, BoardZ - 0.14f, BoardR * 1.24f, 0.18f, Obsidian, FRotator(90.f, 0.f, 0.f), true);
+			// Outer black number ring backing
+			C.SpawnVerticalDisc(0.f, CenterY, BoardZ - 0.04f, BoardR * 1.18f, Obsidian, 48);
 
-			// 20 Exact ProceduralMesh pie-slice championship dartboard wedges (zero overlapping rectangles!)
-			auto BuildAnnulusBatch = [&](UMaterialInterface* Mat, TFunctionRef<void(TArray<FVector>&, TArray<int32>&, TArray<FVector>&)> Fill)
+			// Authentic 20-sector championship dartboard in UProceduralMeshComponent
 			{
 				UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(C.World);
 				PM->SetupAttachment(C.World->GetRootComponent());
 				PM->SetMobility(EComponentMobility::Static);
 				PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				PM->SetCastShadow(false);
-				TArray<FVector> V, N;
-				TArray<int32> T;
-				TArray<FVector2D> UV;
-				Fill(V, T, N);
-				UV.Init(FVector2D(0.5f, 0.5f), V.Num());
-				PM->CreateMeshSection(0, V, T, N, UV, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
-				if (Mat) PM->SetMaterial(0, Mat);
+				PM->bUseAsyncCooking = true;
 				PM->RegisterComponent();
 				C.OutParts->Add(PM);
-			};
-			auto AddPieSector = [&](TArray<FVector>& V, TArray<int32>& T, TArray<FVector>& N, float A0, float A1, float RIn, float ROut, float ZOff)
-			{
-				const int32 Base = V.Num();
-				const FVector P0 = Hq::ToUnreal(FMath::Cos(A0) * RIn,  CenterY + FMath::Sin(A0) * RIn,  BoardZ + ZOff);
-				const FVector P1 = Hq::ToUnreal(FMath::Cos(A1) * RIn,  CenterY + FMath::Sin(A1) * RIn,  BoardZ + ZOff);
-				const FVector P2 = Hq::ToUnreal(FMath::Cos(A1) * ROut, CenterY + FMath::Sin(A1) * ROut, BoardZ + ZOff);
-				const FVector P3 = Hq::ToUnreal(FMath::Cos(A0) * ROut, CenterY + FMath::Sin(A0) * ROut, BoardZ + ZOff);
-				V.Add(P0); V.Add(P1); V.Add(P2); V.Add(P3);
-				for (int32 k = 0; k < 4; k++) N.Add(FVector(-1.f, 0.f, 0.f));
-				T.Add(Base); T.Add(Base + 2); T.Add(Base + 1);
-				T.Add(Base); T.Add(Base + 3); T.Add(Base + 2);
-				T.Add(Base); T.Add(Base + 1); T.Add(Base + 2);
-				T.Add(Base); T.Add(Base + 2); T.Add(Base + 3);
-			};
-			constexpr int32 Wedges = 20;
-			const float Step = UE_TWO_PI / (float)Wedges;
-			BuildAnnulusBatch(Obsidian, [&](auto& V, auto& T, auto& N) {
-				for (int32 i = 0; i < Wedges; i += 2) {
-					AddPieSector(V, T, N, i * Step, (i + 1) * Step, BoardR * 0.12f, BoardR * 0.56f, 0.00f);
-					AddPieSector(V, T, N, i * Step, (i + 1) * Step, BoardR * 0.64f, BoardR * 0.92f, 0.00f);
-				}
-			});
-			BuildAnnulusBatch(Ivory, [&](auto& V, auto& T, auto& N) {
-				for (int32 i = 1; i < Wedges; i += 2) {
-					AddPieSector(V, T, N, i * Step, (i + 1) * Step, BoardR * 0.12f, BoardR * 0.56f, 0.00f);
-					AddPieSector(V, T, N, i * Step, (i + 1) * Step, BoardR * 0.64f, BoardR * 0.92f, 0.00f);
-				}
-			});
-			BuildAnnulusBatch(Crimson, [&](auto& V, auto& T, auto& N) {
-				for (int32 i = 0; i < Wedges; i += 2) {
-					AddPieSector(V, T, N, i * Step, (i + 1) * Step, BoardR * 0.56f, BoardR * 0.64f, 0.01f);
-					AddPieSector(V, T, N, i * Step, (i + 1) * Step, BoardR * 0.92f, BoardR * 1.00f, 0.01f);
-				}
-			});
-			BuildAnnulusBatch(Emerald, [&](auto& V, auto& T, auto& N) {
-				for (int32 i = 1; i < Wedges; i += 2) {
-					AddPieSector(V, T, N, i * Step, (i + 1) * Step, BoardR * 0.56f, BoardR * 0.64f, 0.01f);
-					AddPieSector(V, T, N, i * Step, (i + 1) * Step, BoardR * 0.92f, BoardR * 1.00f, 0.01f);
-				}
-			});
-			// 10 Clean full-diameter bronze spider wires crossing the center
-			for (int32 i = 0; i < 10; i++)
-			{
-				const float AW = i * Step;
-				C.SpawnMesh(C.Cube, Bronze, Hq::ToUnreal(0.f, CenterY, BoardZ + 0.03f), FRotator(0.f, 0.f, FMath::RadiansToDegrees(AW)), FVector(0.025f, BoardR * 2.0f, 0.024f), false);
-			}
-			// Concentric brushed-bronze wire rings + outer bull (emerald) + glowing inner bull (crimson)
-			C.SpawnRing(0.f, CenterY, BoardZ + 0.025f, BoardR * 1.00f, 0.038f, 0.03f, Bronze, true, 40);
-			C.SpawnRing(0.f, CenterY, BoardZ + 0.025f, BoardR * 0.92f, 0.032f, 0.03f, Bronze, true, 40);
-			C.SpawnRing(0.f, CenterY, BoardZ + 0.025f, BoardR * 0.64f, 0.032f, 0.03f, Bronze, true, 36);
-			C.SpawnRing(0.f, CenterY, BoardZ + 0.025f, BoardR * 0.56f, 0.032f, 0.03f, Bronze, true, 36);
-			C.Cylinder(0.f, CenterY, BoardZ + 0.01f, BoardR * 0.12f, 0.06f, Emerald, FRotator(90.f, 0.f, 0.f), false);
-			C.Cylinder(0.f, CenterY, BoardZ + 0.025f, BoardR * 0.055f, 0.07f, BullGlow, FRotator(90.f, 0.f, 0.f), false);
 
-			// Warm tournament sconce lamps & fluttering championship pennants flanking the board!
-			for (float S : { -1.f, 1.f })
-			{
-				C.Box(S * 3.15f, CenterY + 1.4f, BoardZ + 0.18f, 0.25f, 0.18f, 0.65f, Bronze, 0.f, 0.f, true);
-				C.Ball(S * 3.15f, CenterY + 1.25f, BoardZ + 0.42f, 0.22f, WarmGlow, false);
-				C.SpawnFlag(S * 6.2f, BoardZ + 1.5f, 5.4f, S < 0 ? FColor(214, 38, 44) : FColor(250, 204, 21));
-				C.SpawnFlag(S * 9.5f, BoardZ + 5.0f, 4.6f, S < 0 ? FColor(250, 204, 21) : FColor(214, 38, 44));
+				const float R0 = BoardR * 0.10f;
+				const float R1 = BoardR * 0.54f;
+				const float R2 = BoardR * 0.62f;
+				const float R3 = BoardR * 0.92f;
+				const float R4 = BoardR * 1.00f;
+				const FVector CenterU = Hq::ToUnreal(0.f, CenterY, BoardZ);
+
+				struct FBand { float RIn; float ROut; int32 MatA; int32 MatB; };
+				const FBand Bands[4] = {
+					{ R0, R1, 0, 1 },
+					{ R1, R2, 2, 3 },
+					{ R2, R3, 0, 1 },
+					{ R3, R4, 2, 3 },
+				};
+				UMaterialInterface* SecMats[4] = { Obsidian, Cream, Red, Green };
+				TArray<FVector> V[4], N[4];
+				TArray<FVector2D> UV[4];
+				TArray<int32> T[4];
+
+				for (int32 sec = 0; sec < 20; sec++)
+				{
+					const float A0 = ((float)sec - 0.5f) / 20.f * TWO_PI + HALF_PI;
+					const float A1 = ((float)sec + 0.5f) / 20.f * TWO_PI + HALF_PI;
+					for (const FBand& B : Bands)
+					{
+						const int32 M = ((sec & 1) == 0) ? B.MatA : B.MatB;
+						const int32 Base = V[M].Num();
+						const float InC = B.RIn * 100.f, OutC = B.ROut * 100.f;
+						V[M].Add(FVector(CenterU.X - 4.f, CenterU.Y + FMath::Cos(A0) * InC,  CenterU.Z + FMath::Sin(A0) * InC));
+						V[M].Add(FVector(CenterU.X - 4.f, CenterU.Y + FMath::Cos(A0) * OutC, CenterU.Z + FMath::Sin(A0) * OutC));
+						V[M].Add(FVector(CenterU.X - 4.f, CenterU.Y + FMath::Cos(A1) * OutC, CenterU.Z + FMath::Sin(A1) * OutC));
+						V[M].Add(FVector(CenterU.X - 4.f, CenterU.Y + FMath::Cos(A1) * InC,  CenterU.Z + FMath::Sin(A1) * InC));
+						for (int32 k = 0; k < 4; k++) { N[M].Add(FVector(-1, 0, 0)); UV[M].Add(FVector2D(0, 0)); }
+						T[M].Add(Base + 0); T[M].Add(Base + 1); T[M].Add(Base + 2);
+						T[M].Add(Base + 0); T[M].Add(Base + 2); T[M].Add(Base + 3);
+					}
+				}
+				const TArray<FLinearColor> EmptyC;
+				const TArray<FProcMeshTangent> EmptyTan;
+				for (int32 m = 0; m < 4; m++)
+				{
+					PM->CreateMeshSection_LinearColor(m, V[m], T[m], N[m], UV[m], {}, {}, {}, EmptyC, EmptyTan, false);
+					PM->SetMaterial(m, SecMats[m]);
+				}
 			}
-			// Round 3 Dart Pavilion: angled scoreboard side wings, pitched canopy & flower planters
-			UMaterialInterface* SlateRoof = C.SwMat(TEXT("M_SlateRoof"));
-			UMaterialInterface* Stone = C.SwMat(TEXT("M_Rock"));
-			C.Box(0.f, CenterY + 3.72f, BoardZ - 0.35f, 8.6f, 0.36f, 2.2f, SlateRoof, 0.f, -10.f, true);
+			// Bullseye & spider wire rings
+			C.SpawnVerticalDisc(0.f, CenterY, BoardZ + 0.05f, BoardR * 0.10f, Green, 32);
+			C.SpawnVerticalDisc(0.f, CenterY, BoardZ + 0.065f, BoardR * 0.045f, Red, 24);
+			C.SpawnVerticalRing(0.f, CenterY, BoardZ + 0.055f, BoardR * 1.015f, BoardR * 0.995f, 0.04f, Bronze);
+			C.SpawnVerticalRing(0.f, CenterY, BoardZ + 0.055f, BoardR * 0.625f, BoardR * 0.610f, 0.04f, Bronze);
+
+			// CRISP RADIAL DARTBOARD NUMBERS (20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5)
+			const int32 DartNums[20] = { 20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5 };
+			const float NumR = BoardR * 1.095f;
+			for (int32 i = 0; i < 20; i++)
+			{
+				const float Ang = HALF_PI - ((float)i / 20.f) * TWO_PI; // 20 at top (12 o'clock), clockwise
+				const float NX = FMath::Cos(Ang) * NumR;
+				const float NY = CenterY + FMath::Sin(Ang) * NumR;
+				UTexture2D* NTex = HqBuildSignPlaqueTexture(FString::Printf(TEXT("%d"), DartNums[i]), TEXT(""), FColor(16, 20, 26), FColor(12, 16, 22), FColor(186, 156, 84), FColor(252, 250, 244), FColor(252, 250, 244), 128, 128);
+				C.SpawnSignQuad(NX, NY, BoardZ + 0.07f, 0.44f, 0.44f, NTex, 0.f, 0.f);
+			}
+
+			// Warm brass sconce lamps + angled tournament chalk scoreboards + real Megascans flower planters
 			for (float S : { -1.f, 1.f })
 			{
-				// Angled tournament chalkboard scoreboard wing
-				C.Box(S * 4.55f, CenterY - 0.15f, BoardZ + 0.15f, 2.1f, 4.4f, 0.28f, DarkTimber, S * -18.f, 0.f, true);
-				C.Box(S * 4.50f, CenterY - 0.15f, BoardZ + 0.30f, 1.72f, 3.85f, 0.06f, Obsidian, S * -18.f, 0.f, false);
-				C.Box(S * 4.50f, CenterY + 1.55f, BoardZ + 0.34f, 1.55f, 0.28f, 0.04f, Bronze, S * -18.f, 0.f, false);
-				// Base stone flower planter box
-				C.Box(S * 4.35f, 0.42f, BoardZ + 1.55f, 2.2f, 0.84f, 1.1f, Stone, 0.f, 0.f, true);
-				C.Ball(S * 3.95f, 1.05f, BoardZ + 1.55f, 0.30f, C.ColorMat(FColor(246, 88, 108), false, 0.95f), false);
-				C.Ball(S * 4.75f, 1.02f, BoardZ + 1.55f, 0.28f, C.ColorMat(FColor(255, 206, 62), false, 0.95f), false);
+				C.Ball(S * 3.18f, CenterY + 1.65f, BoardZ + 0.20f, 0.22f, WarmGlow, false);
+				C.SpawnFlag(S * 8.6f, BoardZ + 4.4f, 4.6f, S < 0 ? FColor(250, 204, 21) : FColor(214, 38, 44));
+
+				// Angled scoreboard wing with crisp dynamic chalkboard UTexture2D
+				C.Box(S * 4.65f, CenterY - 0.15f, BoardZ + 0.20f, 2.25f, 4.35f, 0.28f, DarkTimber, S * -18.f, 0.f, true);
+				UTexture2D* ChalkTex = HqBuildDartChalkboardTexture(S < 0 ? TEXT("PLAYER 1") : TEXT("PLAYER 2"), 301);
+				C.SpawnSignQuad(S * 4.58f, CenterY - 0.15f, BoardZ + 0.42f, 1.92f, 3.85f, ChalkTex, S * -18.f, 0.f);
+
+				// Real Megascans botanical planter box (zero pastel sphere blobs!)
+				C.SpawnBotanicalPlanter(S * 5.95f, 0.f, BoardZ + 1.35f, 1.9f, 0.72f, 1.05f, (S < 0) ? 13 : 29);
 			}
 			C.SpawnParklandBackdrop(-36.f, 44.f, 22.f);
 		}
 
 		// =========================================================================
-		// 5. BULLSEYE — Olympic Sunlit Target Arena
+		// 5. BULLSEYE — Olympic Sunlit Target Arena + Crisp UTexture2D Point Plaques
 		// =========================================================================
 		void BuildBullseye(FMiniGameCtx& C)
 		{
 			UMaterialInterface* DarkTimber = C.SwMat(TEXT("M_DarkTimber"));
-			UMaterialInterface* Timber = C.SwMat(TEXT("M_Timber"));
+			UMaterialInterface* Bronze = C.SwMat(TEXT("M_Bronze"));
 			UMaterialInterface* White = C.SwMat(TEXT("M_White"));
 			UMaterialInterface* Gold = C.ColorMat(FColor(255, 210, 62), true);
 			UMaterialInterface* Red = C.ColorMat(FColor(229, 56, 59), false, 0.95f);
 			UMaterialInterface* Blue = C.ColorMat(FColor(42, 125, 225), false, 0.95f);
 			UMaterialInterface* Slate = C.ColorMat(FColor(48, 58, 76), false, 0.08f);
 
-			// Hero elevated Olympic Bullseye target grandstand at Z = -58m (immediately dramatic from tee!)
-			const float GrandZ = -58.f;
-			const float GrandY = 9.5f;
-			C.Box(0.f, 2.0f, GrandZ - 1.2f, 18.f, 4.0f, 3.2f, Timber, 0.f, 0.f, true);
-			C.Box(-7.5f, 6.0f, GrandZ - 1.2f, 0.65f, 12.f, 0.65f, DarkTimber, 0.f, 0.f, true);
-			C.Box( 7.5f, 6.0f, GrandZ - 1.2f, 0.65f, 12.f, 0.65f, DarkTimber, 0.f, 0.f, true);
-			// 5 Concentric Olympic Bullseye discs on grandstand
-			C.Cylinder(0.f, GrandY, GrandZ - 0.35f, 6.8f, 0.25f, White, FRotator(90.f, 0.f, 0.f), true);
-			C.Cylinder(0.f, GrandY, GrandZ - 0.25f, 5.4f, 0.25f, Slate, FRotator(90.f, 0.f, 0.f), false);
-			C.Cylinder(0.f, GrandY, GrandZ - 0.15f, 4.1f, 0.25f, Blue,  FRotator(90.f, 0.f, 0.f), false);
-			C.Cylinder(0.f, GrandY, GrandZ - 0.05f, 2.7f, 0.25f, Red,   FRotator(90.f, 0.f, 0.f), false);
-			C.Cylinder(0.f, GrandY, GrandZ + 0.05f, 1.3f, 0.28f, Gold,  FRotator(90.f, 0.f, 0.f), false);
+			auto BuildStand = [&](float X, float Z, float R, const TCHAR* PtsText, const TCHAR* DistText)
+			{
+				const float GY = C.Hole->HeightAt(X, Z);
+				const float CY = GY + R * 1.12f + 1.6f;
+				C.Box(X, GY + 1.25f, Z, R * 1.65f, 2.5f, 2.2f, DarkTimber, 0.f, 0.f, true);
+				C.Box(X, GY + 2.55f, Z, R * 1.72f, 0.14f, 2.3f, Bronze, 0.f, 0.f, false);
+				C.SpawnVerticalDisc(X, CY, Z + 1.16f, R * 1.00f, White, 44);
+				C.SpawnVerticalDisc(X, CY, Z + 1.19f, R * 0.80f, Slate, 44);
+				C.SpawnVerticalDisc(X, CY, Z + 1.22f, R * 0.60f, Blue,  44);
+				C.SpawnVerticalDisc(X, CY, Z + 1.25f, R * 0.40f, Red,   40);
+				C.SpawnVerticalDisc(X, CY, Z + 1.28f, R * 0.20f, Gold,  32);
 
-			// Giant ground bullseye target rings at Z = -150m (exact gameplay target!)
-			const float GroundRings[] = { 22.f, 17.5f, 13.f, 8.5f, 4.2f };
-			UMaterialInterface* GroundMats[] = { White, Slate, Blue, Red, Gold };
-			for (int32 r = 0; r < 5; r++)
-			{
-				C.SpawnRing(0.f, 0.10f + r * 0.02f, -150.f, GroundRings[r], 1.1f, 0.12f, GroundMats[r], false, 40);
-			}
-			C.SpawnFlag(0.f, -150.f, 8.5f, FColor(255, 210, 62));
+				// Crisp UTexture2D point-value & yardage plaque on the timber pedestal!
+				UTexture2D* PTex = HqBuildSignPlaqueTexture(PtsText, DistText, FColor(14, 44, 72), FColor(8, 26, 46), FColor(250, 206, 62), FColor(255, 248, 224), FColor(250, 206, 62), 512, 256);
+				C.SpawnSignQuad(X, GY + 1.35f, Z + 1.20f, R * 1.35f, 1.85f, PTex, 0.f, 0.f);
+			};
 
-			// Flanking tournament pennants along the fairway corridor
-			for (int32 i = 0; i < 5; i++)
+			BuildStand(  0.f, -150.f, 10.2f, TEXT("100 PTS"), TEXT("150m OLYMPIC"));
+			BuildStand(-24.f, -108.f,  6.4f, TEXT("50 PTS"),  TEXT("108m BONUS"));
+			BuildStand( 24.f, -108.f,  6.4f, TEXT("50 PTS"),  TEXT("108m BONUS"));
+
+			// Crisp distance chalk lines & championship flags
+			for (float Z : { -50.f, -100.f, -150.f })
 			{
-				const float FZ = -20.f - i * 28.f;
-				C.SpawnFlag(-24.f, FZ, 5.2f, i % 2 == 0 ? FColor(229, 56, 59) : FColor(42, 125, 225));
-				C.SpawnFlag( 24.f, FZ, 5.2f, i % 2 == 0 ? FColor(42, 125, 225) : FColor(255, 210, 62));
+				const float GY = C.Hole->HeightAt(0.f, Z);
+				C.Box(0.f, GY + 0.03f, Z, 74.f, 0.03f, 0.35f, White, 0.f, 0.f, false);
 			}
-			// Round 3 Bullseye Depth: flanking bonus target towers + crisp yardage stripes across the turf
-			for (float S : { -1.f, 1.f })
+			for (int32 i = -3; i <= 3; i++)
 			{
-				const float BX = S * 15.5f;
-				const float BZ = -46.f;
-				C.Box(BX, 1.4f, BZ - 0.6f, 6.2f, 2.8f, 1.8f, Timber, S * -12.f, 0.f, true);
-				C.Cylinder(BX, 5.2f, BZ - 0.2f, 3.2f, 0.22f, White, FRotator(90.f, S * -12.f, 0.f), true);
-				C.Cylinder(BX, 5.2f, BZ - 0.1f, 2.1f, 0.22f, Red,   FRotator(90.f, S * -12.f, 0.f), false);
-				C.Cylinder(BX, 5.2f, BZ + 0.0f, 1.0f, 0.24f, Gold,  FRotator(90.f, S * -12.f, 0.f), false);
+				if (i == 0) continue;
+				C.SpawnFlag((float)i * 14.5f, -72.f, 5.2f, ((i & 1) == 0) ? FColor(42, 125, 225) : FColor(246, 198, 46));
 			}
-			// Crisp championship yardage stripes & lane marker bollards
-			for (int32 yd = 1; yd <= 3; yd++)
-			{
-				const float YZ = -yd * 16.f;
-				C.Box(0.f, 0.04f, YZ, 34.f, 0.03f, 0.24f, White, 0.f, 0.f, false);
-				for (float S : { -17.5f, 17.5f })
-				{
-					C.Cylinder(S, 1.1f, YZ, 0.16f, 2.2f, White, FRotator::ZeroRotator, true);
-					C.Ball(S, 2.35f, YZ, 0.28f, yd == 2 ? Gold : Red, false);
-				}
-			}
-			C.SpawnParklandBackdrop(-235.f, 145.f, 46.f);
+			C.SpawnParklandBackdrop(-225.f, 92.f, 30.f);
 		}
 
 		// =========================================================================
-		// 6. MINI-GOLF — Lush Mediterranean Resort Adventure Mini-Golf Garden
+		// 6. MINI-GOLF GARDEN — Sculpted Dutch Windmill + Live Spinning Blades + Crisp Resort Sign
 		// =========================================================================
 		void BuildMiniGolf(FMiniGameCtx& C)
 		{
-			UMaterialInterface* Timber = C.SwMat(TEXT("M_Timber"));
 			UMaterialInterface* DarkTimber = C.SwMat(TEXT("M_DarkTimber"));
-			UMaterialInterface* Stone = C.SwMat(TEXT("M_Rock"));
+			UMaterialInterface* Timber = C.SwMat(TEXT("M_Timber"));
+			UMaterialInterface* Bronze = C.SwMat(TEXT("M_Bronze"));
 			UMaterialInterface* White = C.SwMat(TEXT("M_White"));
-			UMaterialInterface* Terracotta = C.ColorMat(FColor(196, 86, 58), false, 0.08f);
-			UMaterialInterface* WarmGlow = C.ColorMat(FColor(255, 224, 136), true);
+			UMaterialInterface* CreamStucco = C.ColorMat(FColor(248, 240, 222), false, 0.95f);
+			UMaterialInterface* RoofRed = C.ColorMat(FColor(186, 62, 42), false, 0.95f);
+			UMaterialInterface* WarmGlow = C.ColorMat(FColor(255, 232, 152), true);
 
-			// Chamfered timber bumper rails framing the putting green (X = +-4.2m, Z = +6m .. -20m)
-			C.Box(-4.2f, 0.24f, -7.f, 0.34f, 0.48f, 26.5f, Timber, 0.f, 0.f, true);
-			C.Box( 4.2f, 0.24f, -7.f, 0.34f, 0.48f, 26.5f, Timber, 0.f, 0.f, true);
-			C.Box( 0.0f, 0.24f, -20.2f, 8.7f, 0.48f, 0.34f, Timber, 0.f, 0.f, true);
-			C.Box( 0.0f, 0.24f,   6.2f, 8.7f, 0.48f, 0.34f, Timber, 0.f, 0.f, true);
-
-			// Charming Hero Dutch Windmill straddling the fairway at Z = -12.5m (open ball tunnel + centered crossed sails!)
-			C.Box(-1.9f, 1.15f, -12.5f, 1.4f, 2.3f, 1.9f, White, 0.f, 0.f, true);
-			C.Box( 1.9f, 1.15f, -12.5f, 1.4f, 2.3f, 1.9f, White, 0.f, 0.f, true);
-			C.Box( 0.0f, 3.25f, -12.5f, 4.4f, 2.1f, 2.0f, White, 0.f, 0.f, true);
-			C.SpawnMesh(C.Cone, Terracotta, Hq::ToUnreal(0.f, 5.25f, -12.5f), FRotator::ZeroRotator, FVector(3.1f, 3.1f, 2.0f), true);
-			// Two clean crossed diagonal wooden windmill sails centered dead-on the hub!
-			C.SpawnMesh(C.Cube, DarkTimber, Hq::ToUnreal(0.f, 3.6f, -11.35f), FRotator(0.f, 0.f,  32.f), FVector(0.08f, 4.8f, 0.36f), true);
-			C.SpawnMesh(C.Cube, DarkTimber, Hq::ToUnreal(0.f, 3.6f, -11.35f), FRotator(0.f, 0.f, 122.f), FVector(0.08f, 4.8f, 0.36f), true);
-			C.Ball(0.f, 3.6f, -11.24f, 0.28f, Terracotta, false);
-
-			// Championship cup & bright red mini-golf flag at Z = -18m
-			C.SpawnFlag(0.f, -18.f, 2.8f, FColor(239, 68, 68));
-
-			// Resort garden stone walls, blooming flowerbeds & warm brass garden lanterns
-			const FColor FlowerCols[] = { FColor(244, 102, 138), FColor(252, 204, 58), FColor(156, 108, 240), FColor(255, 132, 68) };
-			for (int32 i = 0; i < 6; i++)
+			// Stone-trimmed timber bumper rails along the putting green
+			for (float S : { -1.f, 1.f })
 			{
-				const float FZ = 3.f - i * 4.4f;
-				for (float S : { -1.f, 1.f })
+				C.Box(S * 2.55f, 0.22f, -6.5f, 0.30f, 0.44f, 24.5f, Timber, 0.f, 0.f, true);
+				C.Box(S * 2.55f, 0.45f, -6.5f, 0.34f, 0.05f, 24.6f, DarkTimber, 0.f, 0.f, false);
+			}
+			C.Box(0.f, 0.22f, -18.8f, 5.4f, 0.44f, 0.32f, Timber, 0.f, 0.f, true);
+
+			// Sculpted Dutch Windmill with tapered tower, timber cross-bracing, arched doorway & pitched roof!
+			const float WZ = -8.6f;
+			for (float S : { -1.f, 1.f })
+			{
+				C.Box(S * 1.18f, 0.72f, WZ, 0.96f, 1.44f, 2.15f, CreamStucco, 0.f, 0.f, true);
+				C.Box(S * 1.66f, 0.72f, WZ, 0.12f, 1.48f, 2.22f, DarkTimber, 0.f, 0.f, true);
+			}
+			C.Box(0.f, 1.85f, WZ, 3.30f, 0.92f, 2.10f, CreamStucco, 0.f, 0.f, true);
+			C.Box(0.f, 2.85f, WZ, 2.65f, 1.15f, 1.85f, CreamStucco, 0.f, 0.f, true);
+			C.Box(0.f, 3.72f, WZ, 2.10f, 0.65f, 1.55f, CreamStucco, 0.f, 0.f, true);
+			// Timber trim bands & pitched terracotta roof cone
+			C.Box(0.f, 1.42f, WZ, 3.42f, 0.14f, 2.22f, DarkTimber, 0.f, 0.f, false);
+			C.Box(0.f, 2.34f, WZ, 2.80f, 0.14f, 1.96f, DarkTimber, 0.f, 0.f, false);
+			C.ConeP(0.f, 4.65f, WZ, 1.62f, 1.45f, RoofRed, true);
+			C.Ball(0.f, 5.42f, WZ, 0.16f, Bronze, false);
+
+			// Dynamic Rotating Windmill Blades ("windmill_blades") synced live by mgProps!
+			{
+				USceneComponent* BladesRoot = C.CreateDynRoot(TEXT("windmill_blades"), 0.f, 2.95f, WZ + 1.02f);
+				C.SpawnMeshAttached(BladesRoot, C.Cyl, Bronze, FVector(0, 0, 0), FRotator(90.f, 0.f, 0.f), FVector(0.32f, 0.32f, 0.24f));
+				for (int32 b = 0; b < 4; b++)
 				{
-					C.Box(S * 6.4f, 0.35f, FZ, 1.6f, 0.7f, 3.2f, Stone, 0.f, 0.f, true);
-					C.Box(S * 6.4f, 0.80f, FZ, 1.3f, 0.28f, 2.8f, C.ColorMat(FColor(48, 92, 46), false, 0.30f), 0.f, 0.f, false);
-					C.Ball(S * 6.4f, 1.05f, FZ - 0.6f, 0.32f, C.ColorMat(FlowerCols[i % 4], false, 0.95f), false);
-					C.Ball(S * 6.4f, 1.02f, FZ + 0.6f, 0.28f, C.ColorMat(FlowerCols[(i + 2) % 4], false, 0.95f), false);
-					if (i % 2 == 0)
-					{
-						C.Cylinder(S * 5.2f, 1.3f, FZ, 0.06f, 2.6f, DarkTimber, FRotator::ZeroRotator, true);
-						C.Ball(S * 5.2f, 2.65f, FZ, 0.18f, WarmGlow, false);
-					}
+					const float Ang = (float)b * 90.f + 35.f;
+					const FRotator R(0.f, 0.f, Ang);
+					const FVector ArmOff = R.RotateVector(FVector(-6.f, 0.f, 118.f));
+					C.SpawnMeshAttached(BladesRoot, C.Cube, DarkTimber, ArmOff, R, FVector(0.08f, 0.14f, 2.35f));
+					const FVector SailOff = R.RotateVector(FVector(-9.f, 26.f, 138.f));
+					C.SpawnMeshAttached(BladesRoot, C.Cube, White, SailOff, R, FVector(0.03f, 0.42f, 1.65f), false);
 				}
 			}
-			C.SpawnParklandBackdrop(-48.f, 48.f, 22.f);
+
+			// Crisp dynamic UTexture2D Wooden Resort Sign ("MINI-GOLF · HOLE 1 · PAR 2") — placed cleanly forward of planters
+			C.Box(-2.85f, 1.38f, 1.35f, 1.95f, 0.88f, 0.14f, DarkTimber, 22.f, 0.f, true);
+			C.CylP(-2.85f, 0.58f, 1.35f, 0.08f, 1.15f, DarkTimber, 0.f, 0.f, 0.f, true);
+			UTexture2D* MgTex = HqBuildSignPlaqueTexture(TEXT("MINI-GOLF"), TEXT("HOLE 1 · PAR 2"), FColor(28, 72, 40), FColor(16, 46, 26), FColor(238, 198, 94), FColor(255, 250, 232), FColor(238, 198, 94), 512, 256);
+			C.SpawnSignQuad(-2.79f, 1.38f, 1.46f, 1.78f, 0.76f, MgTex, 22.f, 0.f);
+
+			// Cup & red championship mini-flag
+			C.CylP(0.f, 0.03f, -17.2f, 0.16f, 0.05f, C.ColorMat(FColor(16, 20, 24)), 0.f, 0.f, 0.f, false);
+			C.SpawnFlag(0.f, -17.2f, 2.4f, FColor(236, 56, 52));
+
+			// Warm brass garden lanterns + real Megascans flower planters (zero sphere blobs!)
+			for (float Z : { -2.4f, -7.2f, -13.0f })
+			{
+				for (float S : { -1.f, 1.f })
+				{
+					C.SpawnBotanicalPlanter(S * 4.55f, 0.f, Z, 1.85f, 0.60f, 3.0f, (int32)(Z * 5.f + S * 17.f));
+					C.CylP(S * 3.05f, 1.15f, Z, 0.06f, 2.3f, DarkTimber, 0.f, 0.f, 0.f, true);
+					C.Ball(S * 3.05f, 2.35f, Z, 0.14f, WarmGlow, false);
+				}
+			}
+			C.SpawnParklandBackdrop(-42.f, 48.f, 24.f);
 		}
 
 		// =========================================================================
-		// 7. BOSS BATTLE — Sunlit Fantasy-Scifi Titan Colosseum
+		// 7. BOSS COLOSSEUM — Sculpted Towering Titan + Live Weak-Zone Sync + Colosseum Banners
 		// =========================================================================
 		void BuildBossBattle(FMiniGameCtx& C)
 		{
-			UMaterialInterface* Stone = C.SwMat(TEXT("M_Rock"));
-			UMaterialInterface* Bronze = C.SwMat(TEXT("M_Bronze"));
-			UMaterialInterface* Crystal = C.ColorMat(FColor(64, 228, 255), true);
-			UMaterialInterface* CoreGlow = C.ColorMat(FColor(255, 112, 42), true);
-			UMaterialInterface* ArmorDark = C.ColorMat(FColor(46, 54, 68), false, 0.08f);
-			UMaterialInterface* GoldGlow = C.ColorMat(FColor(255, 212, 68), true);
+			const float BossZ = -94.0f;
+			UMaterialInterface* Stone      = C.SwMat(TEXT("M_Rock"));
+			UMaterialInterface* Bronze     = C.SwMat(TEXT("M_Bronze"));
+			UMaterialInterface* Obsidian   = C.ColorMat(FColor(26, 30, 44), false, 0.08f);
+			UMaterialInterface* ArmorPlate = C.ColorMat(FColor(44, 52, 74), false, 0.08f);
+			UMaterialInterface* CyanGlow   = C.ColorMat(FColor(62, 224, 255), true);
+			UMaterialInterface* GoldGlow   = C.ColorMat(FColor(255, 206, 52), true);
+			UMaterialInterface* FlameGlow  = C.ColorMat(FColor(255, 118, 36), true);
 
-			// Ancient sunlit colosseum pillars with glowing cyan crystal obelisks lining the arena!
-			for (int32 i = 0; i < 6; i++)
+			// Colosseum raised arena dais with stepped bronze trim
+			C.Box(0.f, 1.2f, BossZ, 30.f, 2.4f, 22.f, Stone, 0.f, 0.f, true);
+			C.Box(0.f, 2.5f, BossZ, 31.f, 0.28f, 23.f, Bronze, 0.f, 0.f, false);
+
+			// Sculpted Multi-Part Towering Titan Colossus ("boss") synced live by mgProps!
 			{
-				const float PZ = -18.f - i * 16.f;
+				USceneComponent* BossRoot = C.CreateDynRoot(TEXT("boss"), 0.f, 0.f, BossZ);
+				// Massive armored legs & knee guards
 				for (float S : { -1.f, 1.f })
 				{
-					const float PX = S * (24.f + (i % 2) * 4.f);
-					C.Cylinder(PX, 5.5f, PZ, 1.35f, 11.f, Stone, FRotator::ZeroRotator, true);
-					C.Box(PX, 11.3f, PZ, 3.2f, 0.7f, 3.2f, Bronze, 0.f, 0.f, true);
-					C.SpawnMesh(C.Cone, Crystal, Hq::ToUnreal(PX, 13.5f, PZ), FRotator::ZeroRotator, FVector(1.2f, 1.2f, 3.8f), false);
+					C.SpawnMeshAttached(BossRoot, C.Cube, Obsidian,   FVector(0, S * 420.f, 650.f), FRotator::ZeroRotator, FVector(4.6f, 4.2f, 9.5f));
+					C.SpawnMeshAttached(BossRoot, C.Cube, Bronze,     FVector(-240.f, S * 420.f, 740.f), FRotator::ZeroRotator, FVector(0.8f, 3.6f, 2.2f));
+					// Huge shoulder pauldrons + spiked crests
+					C.SpawnMeshAttached(BossRoot, C.Cube, ArmorPlate, FVector(0, S * 960.f, 2020.f), FRotator(0, 0, S * 14.f), FVector(5.8f, 5.4f, 4.4f));
+					C.SpawnMeshAttached(BossRoot, C.Cone, Bronze,     FVector(0, S * 1120.f, 2320.f), FRotator(0, 0, S * -18.f), FVector(2.2f, 2.2f, 3.4f));
+					// Articulated colossal arms & gauntlets
+					C.SpawnMeshAttached(BossRoot, C.Cube, Obsidian,   FVector(-120.f, S * 1180.f, 1460.f), FRotator(0, 0, S * 8.f), FVector(3.8f, 3.4f, 7.6f));
+					C.SpawnMeshAttached(BossRoot, C.Cube, Bronze,     FVector(-220.f, S * 1240.f, 1020.f), FRotator::ZeroRotator, FVector(4.4f, 4.0f, 3.2f));
+				}
+				// Armored torso + bronze chest ribs + glowing arcane reactor core
+				C.SpawnMeshAttached(BossRoot, C.Cube, ArmorPlate, FVector(0, 0, 1580.f), FRotator::ZeroRotator, FVector(7.2f, 12.2f, 10.2f));
+				C.SpawnMeshAttached(BossRoot, C.Cube, Bronze,     FVector(-380.f, 0, 1780.f), FRotator::ZeroRotator, FVector(0.8f, 10.4f, 1.2f));
+				C.SpawnMeshAttached(BossRoot, C.Cube, Bronze,     FVector(-380.f, 0, 1340.f), FRotator::ZeroRotator, FVector(0.8f, 9.2f, 1.2f));
+				C.SpawnMeshAttached(BossRoot, C.Sphere, GoldGlow, FVector(-390.f, 0, 1560.f), FRotator::ZeroRotator, FVector(4.6f), false);
+				// Crowned colossus helm + glowing cyan visor + horns
+				C.SpawnMeshAttached(BossRoot, C.Cube, Obsidian,   FVector(0, 0, 2380.f), FRotator::ZeroRotator, FVector(5.4f, 6.2f, 5.4f));
+				C.SpawnMeshAttached(BossRoot, C.Cube, CyanGlow,   FVector(-290.f, 0, 2400.f), FRotator::ZeroRotator, FVector(0.6f, 4.6f, 1.2f), false);
+				for (float S : { -1.f, 1.f })
+				{
+					C.SpawnMeshAttached(BossRoot, C.Cone, Bronze, FVector(0, S * 340.f, 2740.f), FRotator(0, 0, S * -24.f), FVector(1.8f, 1.8f, 4.2f));
+				}
+				// Floating arcane golden halo behind the Titan's head
+				C.SpawnVerticalRing(0, 21.5f, 0, 10.5f, 9.5f, 0.35f, GoldGlow, BossRoot, 40);
+			}
+
+			// Dynamic Glowing Weak-Zone Target Rings ("weak_0", "weak_1", "weak_2") synced live by mgProps!
+			{
+				USceneComponent* W0 = C.CreateDynRoot(TEXT("weak_0"),  0.0f, 15.6f, BossZ + 4.4f);
+				C.SpawnVerticalRing(0, 0, 0, 4.6f, 3.8f, 0.35f, GoldGlow, W0);
+				USceneComponent* W1 = C.CreateDynRoot(TEXT("weak_1"), -9.6f, 20.2f, BossZ + 3.2f);
+				C.SpawnVerticalRing(0, 0, 0, 3.2f, 2.5f, 0.30f, CyanGlow, W1);
+				USceneComponent* W2 = C.CreateDynRoot(TEXT("weak_2"),  9.6f, 20.2f, BossZ + 3.2f);
+				C.SpawnVerticalRing(0, 0, 0, 3.2f, 2.5f, 0.30f, CyanGlow, W2);
+			}
+
+			// Flanking Colosseum Crystal Obelisks with flaming bronze braziers + crisp Arena Banners!
+			const float ObZ[3] = { -32.f, -62.f, -92.f };
+			for (int32 i = 0; i < 3; i++)
+			{
+				for (float S : { -1.f, 1.f })
+				{
+					const float X = S * (22.f + (float)i * 6.5f);
+					const float GY = C.Hole->HeightAt(X, ObZ[i]);
+					C.CylP(X, GY + 6.8f, ObZ[i], 1.55f, 13.6f, Stone, 0.f, 0.f, 0.f, true);
+					C.Box(X, GY + 13.8f, ObZ[i], 3.8f, 0.6f, 3.8f, Bronze, 0.f, 0.f, false);
+					C.ConeP(X, GY + 16.0f, ObZ[i], 1.35f, 3.4f, (i == 1) ? FlameGlow : CyanGlow, false);
+					if (i == 0)
+					{
+						UTexture2D* BanTex = HqBuildSignPlaqueTexture(TEXT("BOSS"), TEXT("COLOSSEUM"), FColor(72, 16, 20), FColor(38, 8, 12), FColor(238, 192, 74), FColor(255, 244, 212), FColor(238, 192, 74), 512, 256);
+						C.SpawnSignQuad(X, GY + 7.5f, ObZ[i] + 1.68f, 3.2f, 1.65f, BanTex, S * -18.f, 0.f);
+					}
 				}
 			}
 
-			// Hero Titan Boss Centerpiece at Z = -94m (exact BossBattleMode distance!)
-			const float BZ = -64.f;
-			// Elevated boss dais
-			C.Cylinder(0.f, 1.5f, BZ, 14.f, 3.0f, Stone, FRotator::ZeroRotator, true);
-			C.SpawnRing(0.f, 3.08f, BZ, 13.2f, 0.55f, 0.14f, Crystal, false, 36);
-			// Towering armored Titan mech silhouette + glowing weak-zone target rings!
-			C.Box(-4.2f, 8.5f, BZ, 3.2f, 11.f, 3.6f, ArmorDark, 0.f, 0.f, true);
-			C.Box( 4.2f, 8.5f, BZ, 3.2f, 11.f, 3.6f, ArmorDark, 0.f, 0.f, true);
-			C.Box( 0.0f, 18.5f, BZ, 12.5f, 11.f, 6.2f, ArmorDark, 0.f, 0.f, true);
-			C.Box(-9.5f, 21.5f, BZ + 0.5f, 5.2f, 5.2f, 5.2f, Bronze, 12.f, 0.f, true);
-			C.Box( 9.5f, 21.5f, BZ + 0.5f, 5.2f, 5.2f, 5.2f, Bronze, -12.f, 0.f, true);
-			C.Box( 0.0f, 26.8f, BZ + 0.4f, 5.4f, 4.6f, 4.8f, Bronze, 0.f, 0.f, true);
-			// Glowing visor + chest core + 3 weak-zone target rings
-			C.Box(0.f, 27.2f, BZ + 2.9f, 3.8f, 1.1f, 0.3f, Crystal, 0.f, 0.f, false);
-			C.Ball(0.f, 18.5f, BZ + 3.2f, 2.4f, CoreGlow, false);
-			C.SpawnRing( 0.0f, 18.5f, BZ + 3.6f, 3.5f, 0.36f, 0.16f, GoldGlow, true, 28);
-			C.SpawnRing(-9.5f, 21.5f, BZ + 3.4f, 2.2f, 0.28f, 0.14f, Crystal, true, 24);
-			C.SpawnRing( 9.5f, 21.5f, BZ + 3.4f, 2.2f, 0.28f, 0.14f, Crystal, true, 24);
-
-			// Dramatic encircling Megascans granite cliffs
-			C.SpawnParklandBackdrop(-138.f, 115.f, 56.f);
+			C.SpawnParklandBackdrop(-172.f, 110.f, 38.f);
 		}
 	}
 
 	void Build(AHqWorld* World, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent>>& OutParts)
 	{
 		if (!World) return;
-		FMiniGameCtx Ctx;
-		Ctx.Init(World, Hole, OutParts);
+		GDynProps.Reset();
+		FMiniGameCtx C;
+		C.Init(World, Hole, OutParts);
 
-		if (Hole.Course == TEXT("driving-range"))
-		{
-			BuildDrivingRange(Ctx);
-		}
-		else if (Hole.Course == TEXT("goal-shots"))
-		{
-			BuildGoalShots(Ctx);
-		}
-		else if (Hole.Course == TEXT("bowling"))
-		{
-			BuildBowling(Ctx);
-		}
-		else if (Hole.Course == TEXT("dart"))
-		{
-			BuildDart(Ctx);
-		}
-		else if (Hole.Course == TEXT("bullseye"))
-		{
-			BuildBullseye(Ctx);
-		}
-		else if (Hole.Course == TEXT("mini-golf"))
-		{
-			BuildMiniGolf(Ctx);
-		}
-		else if (Hole.Course == TEXT("boss-battle"))
-		{
-			BuildBossBattle(Ctx);
-		}
+		if (Hole.Course == TEXT("driving-range"))    BuildDrivingRange(C);
+		else if (Hole.Course == TEXT("goal-shots"))  BuildGoalShots(C);
+		else if (Hole.Course == TEXT("bowling"))     BuildBowling(C);
+		else if (Hole.Course == TEXT("dart"))        BuildDart(C);
+		else if (Hole.Course == TEXT("bullseye"))    BuildBullseye(C);
+		else if (Hole.Course == TEXT("mini-golf"))   BuildMiniGolf(C);
+		else if (Hole.Course == TEXT("boss-battle")) BuildBossBattle(C);
 	}
 }

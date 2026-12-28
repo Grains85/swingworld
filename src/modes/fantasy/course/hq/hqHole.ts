@@ -690,6 +690,8 @@ export type HqFrame = {
     pin?: { x: number; y: number; z: number; baseY: number; distText: string; elevText: string; elevDir: number };
     aim?: { x: number; y: number; z: number; age: number; distText: string; elevText: string; elevDir: number; remainText?: string };
   };
+  /** Optional live dynamic prop transforms for Unreal HQ mini-games (goalkeeper, pins, windmill, boss). */
+  mgProps?: HqMgProp[];
   /** Optional real-time voxel deltas & explosions for Blockkaos Trilogy in Unreal HQ. */
   voxel?: {
     removed?: number[];
@@ -697,6 +699,21 @@ export type HqFrame = {
     mobs?: number[];
     charge?: { x: number; y: number; z: number; t: number } | null;
   };
+};
+
+export type HqMgProp = {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  rx?: number;
+  ry?: number;
+  rz?: number;
+  sx?: number;
+  sy?: number;
+  sz?: number;
+  visible?: boolean;
+  state?: string;
 };
 
 /** What a game must offer to be drawn by HQ. */
