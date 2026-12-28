@@ -3853,9 +3853,11 @@ export class FantasyCourseMode implements GameMode, HqSource {
   /** The hole and its look, for Swingworld HQ (core/hq.ts); null where HQ does not draw: the drawn looks and the other courses. */
   hqKey(): string | null {
     if (!hqDraws(this.cfg.id)) return null;
-    if (this.visualStyle !== "realistic" && !onlyLookOf(this.cfg.id)) return null;
+    const isBlock = this.visualStyle === "block";
+    if (this.visualStyle !== "realistic" && !isBlock && !onlyLookOf(this.cfg.id)) return null;
     const teeIds = this.playerLies.map((_, i) => this.teeOf(i).id).join(",");
-    return `${this.cfg.id}/${this.field.hole.holeNumber}/${getSeason(this.defaultSeason())}/${getRoundSetup().timeOfDay}/${teeIds}`;
+    const styleTag = isBlock ? "block" : getSeason(this.defaultSeason());
+    return `${this.cfg.id}/${this.field.hole.holeNumber}/${styleTag}/${getRoundSetup().timeOfDay}/${teeIds}`;
   }
 
   hqHole(): ArrayBuffer {
@@ -3873,6 +3875,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     }
     return buildHqHole(this.field, this.hqKey() ?? "", {
       autumn: getSeason(this.defaultSeason()) === "autumn",
+      block: this.visualStyle === "block",
       timeOfDay: getRoundSetup().timeOfDay,
       sun: this.realistic.sunDir,
       ground: getRealisticGroundData(this.field),

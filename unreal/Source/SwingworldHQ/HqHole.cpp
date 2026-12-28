@@ -57,6 +57,9 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 	double ParVal = 4.0;
 	Par = O->TryGetNumberField(TEXT("par"), ParVal) ? FMath::Clamp((int32)ParVal, 3, 6) : 4;
 	bAutumn = O->GetBoolField(TEXT("autumn"));
+	bBlock = false;
+	O->TryGetBoolField(TEXT("block"), bBlock);
+	if (Key.Contains(TEXT("/block/"))) bBlock = true;
 	Arch = FHqArch();
 	const TSharedPtr<FJsonObject>* ArchObj = nullptr;
 	if (O->TryGetObjectField(TEXT("arch"), ArchObj) && ArchObj && (*ArchObj).IsValid())

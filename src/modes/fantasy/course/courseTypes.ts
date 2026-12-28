@@ -956,9 +956,43 @@ export const BLOCK_VOXEL_PALETTE: CoursePalette = {
   bridgeStyle: "voxel",
 };
 
+function boostCartoonRgb(rgb: [number, number, number], satBoost = 1.24, lumBoost = 1.07): [number, number, number] {
+  const [r, g, b] = rgb;
+  const avg = (r + g + b) / 3;
+  const cl = (v: number) => Math.max(0.02, Math.min(0.99, v));
+  return [
+    cl((avg + (r - avg) * satBoost) * lumBoost),
+    cl((avg + (g - avg) * satBoost) * lumBoost),
+    cl((avg + (b - avg) * satBoost) * lumBoost),
+  ];
+}
+
 export function getEffectivePalette(theme: CourseThemeId, visualStyle: VisualStyle): CoursePalette {
   const base = COURSE_PALETTES[theme];
   if (visualStyle === "block") return BLOCK_VOXEL_PALETTE;
+  if (visualStyle === "cartoon") {
+    return {
+      ...base,
+      fairwayLight: boostCartoonRgb(base.fairwayLight, 1.26, 1.09),
+      fairwayDark: boostCartoonRgb(base.fairwayDark, 1.24, 1.06),
+      greenLight: boostCartoonRgb(base.greenLight, 1.26, 1.09),
+      greenDark: boostCartoonRgb(base.greenDark, 1.24, 1.06),
+      fringe: boostCartoonRgb(base.fringe, 1.24, 1.07),
+      teeLight: boostCartoonRgb(base.teeLight, 1.25, 1.08),
+      teeDark: boostCartoonRgb(base.teeDark, 1.22, 1.05),
+      roughLight: boostCartoonRgb(base.roughLight, 1.28, 1.07),
+      roughDark: boostCartoonRgb(base.roughDark, 1.26, 1.05),
+      bunkerLight: boostCartoonRgb(base.bunkerLight, 1.16, 1.04),
+      bunkerDark: boostCartoonRgb(base.bunkerDark, 1.16, 1.03),
+      skyTop: base.skyTop === 0x2878e5 ? 0x1680f8 : base.skyTop,
+      sunIntensity: Math.max(base.sunIntensity, 3.65),
+      hemiIntensity: Math.max(base.hemiIntensity, 1.06),
+      fogDensity: Math.min(base.fogDensity, 0.0012),
+      fogNear: Math.max(base.fogNear, 190),
+      fogFar: Math.max(base.fogFar, 460),
+      waterEmissiveIntensity: Math.max(base.waterEmissiveIntensity, 0.22),
+    };
+  }
   if (visualStyle !== "realistic") return base;
   // Photorealistic parkland override for any course switched to Realistic mode
   return {

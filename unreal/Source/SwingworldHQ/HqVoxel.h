@@ -74,6 +74,16 @@ struct FHqVoxelShockwave
 	float MaxLife = 0.45f;
 };
 
+struct FHqVoxelFirework
+{
+	FVector Pos = FVector::ZeroVector;
+	FVector Vel = FVector::ZeroVector;
+	float Scale = 0.45f;
+	float Life = 0.f;
+	float MaxLife = 1.4f;
+	uint8 ColorIdx = 0;
+};
+
 struct FHqVoxelMobRuntime
 {
 	uint32 Id = 0;
@@ -90,8 +100,9 @@ struct FHqVoxelMobRuntime
 
 /**
  * Open-source Instanced PBR Voxel Engine for Blockkaos Trilogy in Unreal HQ.
- * Uses UInstancedStaticMeshComponent batches over UE BasicShapes/Cube + dynamic PBR materials
- * so thousands of destructible voxels, 500 mobs, and 1,200+ debris cubes run smoothly on 24 GB Macs.
+ * Combines UInstancedStaticMeshComponent destructible voxel batches with real imported
+ * Unreal HQ voxel biome landmarks (VoxelMeadow, VoxelWinter, VoxelHalloween, Windmill,
+ * Enchanted Crystal, Animated Cube Pets & Animated Blocky Zombies) and native fireworks bursts.
  */
 class FHqVoxelEngine
 {
@@ -128,10 +139,11 @@ private:
 	TArray<FHqVoxelMobRuntime> Mobs;
 	TMap<uint32, int32> MobIndexById;
 
-	// Pooled tumbling voxel debris & glowing shockwave rings
+	// Pooled tumbling voxel debris, glowing shockwave rings, and native emissive fireworks sparks
 	UInstancedStaticMeshComponent* DebrisISM = nullptr;
 	UInstancedStaticMeshComponent* ShockwaveISM = nullptr;
+	UInstancedStaticMeshComponent* FireworkISM[3] = { nullptr, nullptr, nullptr };
 	TArray<FHqVoxelDebris> Debris;
 	TArray<FHqVoxelShockwave> Shockwaves;
+	TArray<FHqVoxelFirework> Fireworks;
 };
-

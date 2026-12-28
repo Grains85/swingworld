@@ -55,6 +55,7 @@ export type HqTeeMarker = {
 
 export type HqHoleOptions = {
   autumn: boolean;
+  block?: boolean;
   timeOfDay: string;
   /** Towards the sun. */
   sun: { x: number; y: number; z: number };
@@ -73,6 +74,7 @@ export type HqHoleHead = {
   hole: number;
   par: number;
   autumn: boolean;
+  block?: boolean;
   arch: HoleArchitectureSpec;
   timeOfDay: string;
   sun: [number, number, number];
@@ -586,6 +588,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     hole: hole.holeNumber,
     par: hole.par,
     autumn: o.autumn,
+    ...(o.block ? { block: true } : {}),
     arch,
     timeOfDay: o.timeOfDay,
     sun: [o.sun.x, o.sun.y, o.sun.z],

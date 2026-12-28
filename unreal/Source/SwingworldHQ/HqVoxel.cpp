@@ -1,9 +1,13 @@
 #include "HqVoxel.h"
 #include "HqWorld.h"
 
+#include "Animation/AnimationAsset.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Serialization/JsonReader.h"
@@ -17,6 +21,17 @@ namespace
 		const uint8 G = (Hex >> 8) & 0xFF;
 		const uint8 B = Hex & 0xFF;
 		return FLinearColor::FromSRGBColor(FColor(R, G, B, 255));
+	}
+
+	FLinearColor BoostProjectorColor(const FLinearColor& C, float Sat = 1.18f, float Lum = 1.05f)
+	{
+		const float Avg = (C.R + C.G + C.B) / 3.f;
+		return FLinearColor(
+			FMath::Clamp((Avg + (C.R - Avg) * Sat) * Lum, 0.005f, 1.f),
+			FMath::Clamp((Avg + (C.G - Avg) * Sat) * Lum, 0.005f, 1.f),
+			FMath::Clamp((Avg + (C.B - Avg) * Sat) * Lum, 0.005f, 1.f),
+			1.f
+		);
 	}
 
 	FVector3f ReadVec3f(const TSharedPtr<FJsonObject>& O, const TCHAR* Name, const FVector3f& Fallback)
@@ -165,8 +180,10 @@ void FHqVoxelEngine::Reset()
 	MobIndexById.Reset();
 	DebrisISM = nullptr;
 	ShockwaveISM = nullptr;
+	for (int32 i = 0; i < 3; i++) FireworkISM[i] = nullptr;
 	Debris.Reset();
 	Shockwaves.Reset();
+	Fireworks.Reset();
 }
 
 void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts)
@@ -183,19 +200,20 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	TMap<uint64, UMaterialInstanceDynamic*> MatCache;
 	auto MakeMat = [&](const FLinearColor& Col, bool bGlow) -> UMaterialInstanceDynamic*
 	{
-		const FColor Q = Col.ToFColor(true);
+		const FLinearColor Vivid = bGlow ? Col : BoostProjectorColor(Col);
+		const FColor Q = Vivid.ToFColor(true);
 		const uint64 Key = ((uint64)Q.R) | ((uint64)Q.G << 8) | ((uint64)Q.B << 16) | ((uint64)(bGlow ? 1 : 0) << 24);
 		if (UMaterialInstanceDynamic** Found = MatCache.Find(Key)) return *Found;
 		UMaterialInstanceDynamic* M = nullptr;
 		if (bGlow && GlowMat)
 		{
 			M = UMaterialInstanceDynamic::Create(GlowMat, World);
-			M->SetVectorParameterValue(TEXT("Tint"), Col);
+			M->SetVectorParameterValue(TEXT("Tint"), Vivid);
 		}
 		else if (BasicMat)
 		{
 			M = UMaterialInstanceDynamic::Create(BasicMat, World);
-			M->SetVectorParameterValue(TEXT("Color"), Col);
+			M->SetVectorParameterValue(TEXT("Color"), Vivid);
 		}
 		if (M) MatCache.Add(Key, M);
 		return M;
@@ -218,7 +236,59 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		return C;
 	};
 
-	// 1. Group voxel instances by palette material for minimal draw calls
+	auto SpawnVoxelStatic = [&](const TCHAR* MeshPath, float GX, float GY, float GZ, float TargetH, float YawDeg, float SinkM = 0.15f, bool bShadow = true)
+	{
+		UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!SM) return;
+		const FBox B = SM->GetBoundingBox();
+		const double BoxH = FMath::Max(20.0, B.Max.Z - B.Min.Z);
+		const double Sc = (TargetH * 100.0) / BoxH;
+		FVector Loc = Hq::ToUnreal(GX, GY - SinkM, GZ);
+		Loc.Z += -B.Min.Z * Sc;
+		UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(World);
+		Comp->SetupAttachment(World->GetRootComponent());
+		Comp->SetMobility(EComponentMobility::Static);
+		Comp->SetStaticMesh(SM);
+		Comp->SetWorldLocationAndRotation(Loc, FRotator(0.f, YawDeg, 0.f));
+		Comp->SetWorldScale3D(FVector(Sc));
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetCastShadow(bShadow);
+		Comp->bAffectDistanceFieldLighting = false;
+		Comp->bReceivesDecals = false;
+		Comp->SetCanEverAffectNavigation(false);
+		Comp->RegisterComponent();
+		OutParts.Add(Comp);
+	};
+
+	auto SpawnVoxelSkel = [&](const TCHAR* MeshPath, const TCHAR* AnimPath, float GX, float GY, float GZ, float TargetH, float YawDeg, float SinkM = 0.1f)
+	{
+		USkeletalMesh* SK = LoadObject<USkeletalMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!SK) return;
+		const FBox B = SK->GetImportedBounds().GetBox();
+		const double BoxH = FMath::Max(20.0, B.Max.Z - B.Min.Z);
+		const double Sc = (TargetH * 100.0) / BoxH;
+		FVector Loc = Hq::ToUnreal(GX, GY - SinkM, GZ);
+		Loc.Z += -B.Min.Z * Sc;
+		USkeletalMeshComponent* Comp = NewObject<USkeletalMeshComponent>(World);
+		Comp->SetupAttachment(World->GetRootComponent());
+		Comp->SetMobility(EComponentMobility::Movable);
+		Comp->SetSkeletalMesh(SK);
+		Comp->SetWorldLocationAndRotation(Loc, FRotator(0.f, YawDeg, 0.f));
+		Comp->SetWorldScale3D(FVector(Sc));
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetCastShadow(true);
+		Comp->RegisterComponent();
+		if (AnimPath && AnimPath[0] != 0)
+		{
+			if (UAnimationAsset* Anim = LoadObject<UAnimationAsset>(nullptr, AnimPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
+			{
+				Comp->PlayAnimation(Anim, true);
+			}
+		}
+		OutParts.Add(Comp);
+	};
+
+	// 1. Group playable destructible voxel instances by palette material
 	const int32 VCount = Packet.Voxels.Num();
 	VoxelMatByIndex.SetNum(VCount);
 	VoxelInstByIndex.SetNum(VCount);
@@ -231,8 +301,6 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		const FHqVoxelItem& V = Packet.Voxels[I];
 		const int32 MatId = (int32)V.Mat;
 		VoxelMatByIndex[I] = MatId;
-		// BasicShapes/Cube is 100cm (1m) across, so scale in game metres maps 1:1!
-		// Game axes (x right, y up, z back) -> Unreal (x ahead = -z, y right = x, z up = y)
 		const FVector PosU = Hq::ToUnreal(V.X, V.Y, V.Z);
 		const FVector ScaleU(V.Sz, V.Sx, V.Sy);
 		Buckets.FindOrAdd(MatId).Add(FTransform(FRotator::ZeroRotator, PosU, ScaleU));
@@ -244,7 +312,6 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		const int32 MatId = Pair.Key;
 		const FHqVoxelPal Pal = Packet.Palette.IsValidIndex(MatId) ? Packet.Palette[MatId] : FHqVoxelPal();
 		const bool bGlow = Pal.Emissive >= 0.45f;
-		// Slightly boost saturation so colors pop vividly on Johan's simulator projector!
 		UMaterialInstanceDynamic* DynMat = MakeMat(Pal.Color, bGlow);
 		UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, DynMat, !bGlow);
 		ISM->AddInstances(Pair.Value, false, false);
@@ -254,6 +321,157 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		for (int32 K = 0; K < Indices.Num(); K++)
 		{
 			VoxelInstByIndex[Indices[K]] = K;
+		}
+	}
+
+	// 1B. Lush Striped Emerald Voxel Fairway & Rolling Meadow Backdrop (matches magical Blockkaos cards!)
+	const bool bIsStory = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
+	const bool bIsBomb = Packet.Mode.Equals(TEXT("bomb"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/bomb/"));
+	const bool bIsRange = Packet.Mode.Equals(TEXT("range"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/range/"));
+	const bool bZombieRange = Packet.Mechanic.Contains(TEXT("zombie"), ESearchCase::IgnoreCase);
+	const float TargetZ = FMath::Min(-72.f, Packet.Target.Z);
+
+	{
+		UInstancedStaticMeshComponent* StripeLightISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(64, 154, 54)), false), false);
+		UInstancedStaticMeshComponent* StripeDarkISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(48, 128, 42)), false), false);
+		UInstancedStaticMeshComponent* MeadowISM      = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(40, 114, 38)), false), false);
+		UInstancedStaticMeshComponent* HillDirtISM    = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(118, 78, 44)), false), true);
+
+		TArray<FTransform> SL, SD, MD, HD;
+		// Wide lush base meadow under everything (sunk to Y=-0.55 so zero Z-fighting with arena blocks at Y=0)
+		MD.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(0.f, -0.55f, -110.f), FVector(380.f, 420.f, 1.0f)));
+		// Alternating mowed emerald fairway stripes from behind tee out past target!
+		for (int32 s = 0; s < 26; s++)
+		{
+			const float StripeZ = 22.f - s * 8.f;
+			const FTransform Tr(FRotator::ZeroRotator, Hq::ToUnreal(0.f, -0.14f, StripeZ), FVector(8.f, 36.f, 0.22f));
+			if (s % 2 == 0) SL.Add(Tr); else SD.Add(Tr);
+		}
+		// Stepped emerald & dirt voxel hills rising softly on both flanks (|X| >= 28m)
+		for (int32 h = 0; h < 12; h++)
+		{
+			const float Side = (h % 2 == 0) ? -1.f : 1.f;
+			const float HZ = -14.f - h * 15.f;
+			const float HX = Side * (40.f + (h % 3) * 14.f);
+			const float HH = 3.5f + (h % 4) * 2.4f;
+			const float HW = 22.f + (h % 3) * 8.f;
+			HD.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(HX, HH * 0.5f - 0.5f, HZ), FVector(HW, HW, HH)));
+			MD.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(HX, HH + 0.35f, HZ), FVector(HW * 1.02f, HW * 1.02f, 1.1f)));
+		}
+		StripeLightISM->AddInstances(SL, false, false);
+		StripeDarkISM->AddInstances(SD, false, false);
+		MeadowISM->AddInstances(MD, false, false);
+		HillDirtISM->AddInstances(HD, false, false);
+	}
+
+	// 1C. Real Imported Unreal HQ PBR Voxel Landmarks framing Story, Bomb & Range!
+	{
+		// Wooden voxel fence lining the tee flanks (X = +-17m)
+		for (int32 f = 0; f < 5; f++)
+		{
+			const float FZ = 2.f - f * 6.5f;
+			SpawnVoxelStatic(TEXT("/Game/VoxelMeadow/Meshes/SM_Mod_Fence_Wood.SM_Mod_Fence_Wood"), -17.5f, 0.f, FZ, 1.75f, 90.f, 0.08f, true);
+			SpawnVoxelStatic(TEXT("/Game/VoxelMeadow/Meshes/SM_Mod_Fence_Wood.SM_Mod_Fence_Wood"),  17.5f, 0.f, FZ, 1.75f, 90.f, 0.08f, true);
+		}
+		// Cozy meadow props near the tee
+		SpawnVoxelStatic(TEXT("/Game/VoxelMeadow/Meshes/SM_Picnic.SM_Picnic"), -22.f, 0.f, -8.f, 1.8f, 25.f, 0.05f, true);
+		SpawnVoxelStatic(TEXT("/Game/VoxelMeadow/Meshes/SM_HayBale_Round.SM_HayBale_Round"), 22.f, 0.f, -10.f, 2.0f, 15.f, 0.05f, true);
+		SpawnVoxelStatic(TEXT("/Game/VoxelMeadow/Meshes/SM_Signpost.SM_Signpost"), 16.5f, 0.f, -4.f, 2.6f, -30.f, 0.05f, true);
+
+		// Lush VoxelMeadow trees, bushes, rocks & wildflower clusters along both flanks
+		const TCHAR* TreeList[] = {
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_A.SM_Oak_A"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_AppleTree.SM_AppleTree"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_A.SM_Birch_A"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_B.SM_Oak_B"),
+			TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Orange.SM_Tree_Autumn_Orange"),
+		};
+		const TCHAR* FlowerList[] = {
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Lavender.SM_Flowers_Lavender"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Daisy.SM_Flowers_Daisy"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Blue.SM_Flowers_Blue"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Mushrooms_Red.SM_Mushrooms_Red"),
+		};
+		for (int32 i = 0; i < 20; i++)
+		{
+			const float Side = (i % 2 == 0) ? -1.f : 1.f;
+			const float TZ = -10.f - (i / 2) * 14.5f;
+			const float TX = Side * (24.5f + ((i * 7) % 18));
+			const int32 TIdx = (bIsBomb && i % 3 == 0) ? 4 : (i % 4);
+			SpawnVoxelStatic(TreeList[TIdx], TX, 0.f, TZ, 8.5f + (i % 4) * 2.1f, i * 43.f, 0.25f, true);
+			SpawnVoxelStatic(FlowerList[i % 4], TX - Side * 4.2f, 0.f, TZ + 2.5f, 1.35f, i * 31.f, 0.05f, false);
+			if (i % 3 == 0)
+			{
+				SpawnVoxelStatic(TEXT("/Game/VoxelMeadow/Meshes/SM_Bush_Lilac.SM_Bush_Lilac"), TX - Side * 5.2f, 0.f, TZ - 2.0f, 2.2f, i * 23.f, 0.1f, false);
+			}
+		}
+
+		// Hero Spinning Voxel Windmill on the scenic ridge!
+		const float WmX = bIsBomb ? 38.f : -34.f;
+		const float WmZ = bIsBomb ? -64.f : -52.f;
+		SpawnVoxelSkel(
+			TEXT("/Game/Fab/Voxel/Windmill/low_poly_windmill/SkeletalMeshes/low_poly_windmill.low_poly_windmill"),
+			TEXT("/Game/Fab/Voxel/Windmill/low_poly_windmill/SkeletalMeshes/low_poly_windmill_Anim.low_poly_windmill_Anim"),
+			WmX, 0.f, WmZ, 17.5f, bIsBomb ? -145.f : -35.f, 0.2f);
+
+		// Cozy Voxel Cabin + Watchtower + Mushroom House + Well
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cabin_A.SM_Cabin_A"), 32.f, 0.f, -38.f, 10.5f, -130.f, 0.3f, true);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Well.SM_Well"), 26.f, 0.f, -28.f, 3.8f, 20.f, 0.1f, true);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Watchtower.SM_Watchtower"), -42.f, 0.f, -86.f, 17.f, 35.f, 0.4f, true);
+		SpawnVoxelStatic(TEXT("/Game/Fab/Voxel/GrassMushrooms/mushroom_house/mushroom_house/StaticMeshes/mushroom_house.mushroom_house"), -28.f, 0.f, -28.f, 7.6f, 55.f, 0.2f, true);
+
+		if (bIsBomb)
+		{
+			SpawnVoxelStatic(TEXT("/Game/VoxelHalloween/Meshes/SM_Farmhouse.SM_Farmhouse"), -38.f, 0.f, -54.f, 12.f, 45.f, 0.3f, true);
+			SpawnVoxelStatic(TEXT("/Game/VoxelHalloween/Meshes/SM_Witch_Cottage.SM_Witch_Cottage"), 44.f, 0.f, -92.f, 11.5f, -120.f, 0.3f, true);
+		}
+
+		// Glowing Enchanted Crystal Cave & Ice Crystal Outcrops on both rocky flanks!
+		SpawnVoxelStatic(TEXT("/Game/VoxelMeadow/Meshes/SM_Rock_Large.SM_Rock_Large"), 29.f, 0.f, -62.f, 6.5f, 15.f, 0.4f, true);
+		SpawnVoxelStatic(TEXT("/Game/Fab/Voxel/EnchantedCrystal/enchanted_crystal/StaticMeshes/enchanted_crystal.enchanted_crystal"), 25.5f, 0.f, -60.f, 5.4f, -30.f, 0.1f, false);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Cyan.SM_IceCrystal_Cyan"), -27.f, 0.f, -68.f, 5.2f, 20.f, 0.1f, false);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Violet.SM_IceCrystal_Violet"), 31.f, 0.f, -78.f, 4.8f, -15.f, 0.1f, false);
+
+		// Majestic Snowy Voxel Horizon Mountains framing the far distance behind the target!
+		const float MtnZ = FMath::Min(-145.f, TargetZ - 55.f);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"), -85.f, 0.f, MtnZ - 15.f, 54.f,  15.f, 2.f, false);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_B_Snow.SM_Cliff_B_Snow"), -32.f, 0.f, MtnZ - 32.f, 66.f, -10.f, 2.f, false);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_C_Snow.SM_Cliff_C_Snow"),  28.f, 0.f, MtnZ - 28.f, 62.f,  25.f, 2.f, false);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"),  88.f, 0.f, MtnZ - 10.f, 52.f, -20.f, 2.f, false);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Boulder_XL_Snow.SM_Boulder_XL_Snow"), 0.f, 0.f, MtnZ - 48.f, 42.f, 5.f, 2.f, false);
+
+		// Animated Cube Pets cheering near the tee meadow!
+		SpawnVoxelSkel(
+			TEXT("/Game/Fab/Voxel/Pets/Bunny/Bunny/SkeletalMeshes/Bunny.Bunny"),
+			TEXT("/Game/Fab/Voxel/Pets/Bunny/Bunny/SkeletalMeshes/BunnyJump.BunnyJump"),
+			-13.5f, 0.f, -11.f, 1.5f, 55.f, 0.02f);
+		SpawnVoxelSkel(
+			TEXT("/Game/Fab/Voxel/Pets/Chick/Chick/SkeletalMeshes/Chick.Chick"),
+			TEXT("/Game/Fab/Voxel/Pets/Chick/Chick/SkeletalMeshes/ChickJump.ChickJump"),
+			13.5f, 0.f, -13.f, 1.3f, -65.f, 0.02f);
+		if (bIsStory)
+		{
+			SpawnVoxelSkel(
+				TEXT("/Game/Fab/Voxel/Pets/Ladybug/Ladybug/SkeletalMeshes/Ladybug.Ladybug"),
+				TEXT("/Game/Fab/Voxel/Pets/Ladybug/Ladybug/SkeletalMeshes/LadybugJump.LadybugJump"),
+				-14.5f, 0.f, -18.f, 1.2f, 40.f, 0.02f);
+		}
+
+		// Real Animated Blocky Zombies on Blockkaos Range (especially Zombie Range!)
+		if (bIsRange || bZombieRange)
+		{
+			SpawnVoxelSkel(
+				TEXT("/Game/Fab/Voxel/Zombies/Hazmat/HazmatZombie/SkeletalMeshes/HazmatZombie.HazmatZombie"),
+				TEXT("/Game/Fab/Voxel/Zombies/Hazmat/HazmatZombie/SkeletalMeshes/HazmatZombieidle.HazmatZombieidle"),
+				-21.f, 0.f, -34.f, 2.8f, 35.f, 0.05f);
+			SpawnVoxelSkel(
+				TEXT("/Game/Fab/Voxel/Zombies/Nurse/NurseZombie/SkeletalMeshes/NurseZombie.NurseZombie"),
+				TEXT("/Game/Fab/Voxel/Zombies/Nurse/NurseZombie/SkeletalMeshes/NurseZombieidle.NurseZombieidle"),
+				21.5f, 0.f, -40.f, 2.8f, -40.f, 0.05f);
+			SpawnVoxelSkel(
+				TEXT("/Game/Fab/Voxel/Zombies/Prisoner/PrisonerZombie/SkeletalMeshes/PrisonerZombie.PrisonerZombie"),
+				TEXT("/Game/Fab/Voxel/Zombies/Prisoner/PrisonerZombie/SkeletalMeshes/PrisonerZombieidle.PrisonerZombieidle"),
+				-22.f, 0.f, -54.f, 2.8f, 25.f, 0.05f);
 		}
 	}
 
@@ -283,12 +501,15 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		SyncMobsISM();
 	}
 
-	// 3. Pooled tumbling debris & glowing shockwave ISMs
+	// 3. Pooled tumbling debris, glowing shockwaves, and native glowing fireworks sparks!
 	DebrisISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 178, 52)), false), false);
 	if (SphereMesh)
 	{
 		ShockwaveISM = MakeISM(SphereMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 152, 32)), true), false);
 	}
+	FireworkISM[0] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 224, 64)), true), false);  // Gold
+	FireworkISM[1] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(48, 240, 255)), true), false);  // Cyan
+	FireworkISM[2] = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 76, 188)), true), false);  // Magenta
 
 	// 4. Default crisp tee camera for instant viewing & -HqShot captures
 	const bool bGlobe = Packet.Mechanic.Equals(TEXT("tnt-globe-500"), ESearchCase::IgnoreCase);
@@ -316,7 +537,6 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 {
 	if (!bActive || !VoxelObj.IsValid()) return;
 
-	// 1. Removed voxel indices
 	const TArray<TSharedPtr<FJsonValue>>* RemArr = nullptr;
 	if (VoxelObj->TryGetArrayField(TEXT("removed"), RemArr) && RemArr && RemArr->Num() > 0)
 	{
@@ -329,7 +549,6 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 		RemoveVoxelIndices(Indices);
 	}
 
-	// 2. Explosion events (debris bursts + shockwaves + native 500-mob launch!)
 	const TArray<TSharedPtr<FJsonValue>>* ExpArr = nullptr;
 	if (VoxelObj->TryGetArrayField(TEXT("explosions"), ExpArr) && ExpArr)
 	{
@@ -346,7 +565,6 @@ void FHqVoxelEngine::ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj)
 		}
 	}
 
-	// 3. Roaming mob position sync (flat array: [id, x, y, z, yaw, alive, ...])
 	const TArray<TSharedPtr<FJsonValue>>* MobArr = nullptr;
 	if (VoxelObj->TryGetArrayField(TEXT("mobs"), MobArr) && MobArr && MobArr->Num() >= 6)
 	{
@@ -398,14 +616,12 @@ void FHqVoxelEngine::RemoveVoxelIndices(const TArray<int32>& Indices)
 
 void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind)
 {
-	// Expanding shockwave sphere
 	FHqVoxelShockwave Sw;
 	Sw.Pos = PosU;
 	Sw.MaxRadiusCm = FMath::Clamp(RadiusM * 120.f, 250.f, 3600.f);
 	Sw.MaxLife = Kind == TEXT("mob") ? 0.85f : 0.48f;
 	Shockwaves.Add(Sw);
 
-	// Spawn tumbling voxel debris cubes
 	const int32 SpawnN = Kind == TEXT("mob") ? 140 : (Kind == TEXT("tnt") ? 45 : 28);
 	for (int32 I = 0; I < SpawnN; I++)
 	{
@@ -422,7 +638,23 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 		Debris.Add(D);
 	}
 
-	// Native C++ 500-Mob Blast Physics!
+	// Native Glowing Emissive Fireworks Bursts!
+	const int32 FwN = Kind == TEXT("mob") ? 90 : (Kind == TEXT("tnt") ? 48 : 32);
+	for (int32 I = 0; I < FwN; I++)
+	{
+		if (Fireworks.Num() >= 900) Fireworks.RemoveAt(0);
+		FHqVoxelFirework Fw;
+		Fw.Pos = PosU + FVector(0.f, 0.f, 140.f);
+		const float Az = FMath::FRandRange(0.f, UE_TWO_PI);
+		const float El = FMath::FRandRange(0.15f, 1.35f);
+		const float Spd = FMath::FRandRange(900.f, 2600.f);
+		Fw.Vel = FVector(FMath::Cos(Az) * FMath::Cos(El) * Spd, FMath::Sin(Az) * FMath::Cos(El) * Spd, FMath::Sin(El) * Spd + 450.f);
+		Fw.Scale = FMath::FRandRange(0.28f, 0.65f);
+		Fw.MaxLife = FMath::FRandRange(0.9f, 1.9f);
+		Fw.ColorIdx = (uint8)(I % 3);
+		Fireworks.Add(Fw);
+	}
+
 	if (Kind == TEXT("mob") && Mobs.Num() > 0)
 	{
 		for (FHqVoxelMobRuntime& M : Mobs)
@@ -444,7 +676,6 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 	if (!bActive) return;
 	const float Dt = FMath::Min(DeltaSeconds, 0.05f);
 
-	// 1. Step tumbling debris
 	if (Debris.Num() > 0)
 	{
 		for (int32 I = Debris.Num() - 1; I >= 0; I--)
@@ -469,7 +700,23 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 		}
 	}
 
-	// 2. Step expanding shockwaves
+	if (Fireworks.Num() > 0)
+	{
+		for (int32 I = Fireworks.Num() - 1; I >= 0; I--)
+		{
+			FHqVoxelFirework& Fw = Fireworks[I];
+			Fw.Life += Dt;
+			if (Fw.Life >= Fw.MaxLife)
+			{
+				Fireworks.RemoveAtSwap(I);
+				continue;
+			}
+			Fw.Vel.Z -= 1150.f * Dt;
+			Fw.Vel *= (1.f - 0.55f * Dt);
+			Fw.Pos += Fw.Vel * Dt;
+		}
+	}
+
 	if (Shockwaves.Num() > 0)
 	{
 		for (int32 I = Shockwaves.Num() - 1; I >= 0; I--)
@@ -482,7 +729,6 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 		}
 	}
 
-	// 3. Step blasted voxel mobs (all 500 flying & tumbling smoothly!)
 	bool bAnyBlastedMob = false;
 	for (FHqVoxelMobRuntime& M : Mobs)
 	{
@@ -573,5 +819,22 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			ShockwaveISM->AddInstances(Tr, false, false);
 		}
 	}
+	TArray<FTransform> FwTr[3];
+	for (const FHqVoxelFirework& Fw : Fireworks)
+	{
+		const float Fade = 1.f - FMath::Clamp(Fw.Life / Fw.MaxLife, 0.f, 1.f);
+		const float Sc = Fw.Scale * Fade;
+		if (Sc > 0.02f)
+		{
+			FwTr[Fw.ColorIdx % 3].Add(FTransform(FRotator(Fw.Life * 420.f, Fw.Life * 310.f, 0.f), Fw.Pos, FVector(Sc)));
+		}
+	}
+	for (int32 c = 0; c < 3; c++)
+	{
+		if (FireworkISM[c])
+		{
+			FireworkISM[c]->ClearInstances();
+			if (FwTr[c].Num() > 0) FireworkISM[c]->AddInstances(FwTr[c], false, false);
+		}
+	}
 }
-

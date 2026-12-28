@@ -1002,7 +1002,7 @@ void AHqWorld::BuildHole()
 	const bool bMagic = (Hole.Course == TEXT("magic-golf"));
 	const bool bBlockKingdom = (Hole.Course == TEXT("block-kingdom"));
 	const bool bBlockValley = (Hole.Course == TEXT("block-valley"));
-	const bool bBlockCourse = bBlockKingdom || bBlockValley;
+	const bool bBlockCourse = bBlockKingdom || bBlockValley || Hole.bBlock;
 	const bool bCandy = (Hole.Course == TEXT("candy-land"));
 	const bool bGiantGarden = (Hole.Course == TEXT("giant-garden"));
 	const bool bHorse = (Hole.Course == TEXT("horse-golf"));
@@ -2078,10 +2078,100 @@ void AHqWorld::BuildPlants()
 	const float NearMinZ = Hole.MinZ - Pad, NearMaxZ = Hole.MinZ + Hole.Depth + Pad;
 
 	if (Hole.Course == TEXT("space-hop")) return;
+	const bool bVoxelFoliage = Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley");
 	for (int32 Kind = 0; Kind < Hole.PlantNames.Num(); Kind++)
 	{
 		const FString& Name = Hole.PlantNames[Kind];
 		const bool bLow = Name == TEXT("shrub") || Name == TEXT("bush");
+
+		// Priority 0: True Unreal HQ PBR Voxel Foliage for Block style & Block courses!
+		if (bVoxelFoliage)
+		{
+			TArray<UStaticMesh*> VoxelMeshes;
+			auto TryAddVox = [&](const TCHAR* Path)
+			{
+				if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet))
+					VoxelMeshes.Add(M);
+			};
+			if (bLow)
+			{
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Bush_Wild.SM_Bush_Wild"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Bush_Lilac.SM_Bush_Lilac"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Lavender.SM_Flowers_Lavender"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Daisy.SM_Flowers_Daisy"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Blue.SM_Flowers_Blue"));
+			}
+			else if (Hole.bAutumn || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("zombie-garden"))
+			{
+				TryAddVox(TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Orange.SM_Tree_Autumn_Orange"));
+				TryAddVox(TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Red.SM_Tree_Autumn_Red"));
+				TryAddVox(TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Yellow.SM_Tree_Autumn_Yellow"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_A.SM_Oak_A"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_A.SM_Birch_A"));
+			}
+			else if (Name == TEXT("spruce"))
+			{
+				TryAddVox(TEXT("/Game/VoxelWinter/Meshes/SM_Pine_S_B.SM_Pine_S_B"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_B.SM_Oak_B"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_B.SM_Birch_B"));
+			}
+			else if (Name == TEXT("birch"))
+			{
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_A.SM_Birch_A"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_B.SM_Birch_B"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_AppleTree.SM_AppleTree"));
+			}
+			else
+			{
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_A.SM_Oak_A"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_B.SM_Oak_B"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_AppleTree.SM_AppleTree"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_A.SM_Birch_A"));
+			}
+
+			if (VoxelMeshes.Num() > 0)
+			{
+				TArray<UHierarchicalInstancedStaticMeshComponent*> VNear, VFar;
+				TArray<TArray<FTransform>> XNear, XFar;
+				TArray<FBox> VBoxes;
+				for (UStaticMesh* VM : VoxelMeshes)
+				{
+					VBoxes.Add(VM->GetBoundingBox());
+					UHierarchicalInstancedStaticMeshComponent* HN = AddPlants(VM, 0.f, 0.f);
+					HN->SetCastShadow(!bLow);
+					VNear.Add(HN);
+					UHierarchicalInstancedStaticMeshComponent* HF = AddPlants(VM, 0.f, 1200.f);
+					HF->SetCastShadow(false);
+					VFar.Add(HF);
+					XNear.AddDefaulted();
+					XFar.AddDefaulted();
+				}
+				for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
+				{
+					const float* T = Hole.Plants.GetData() + K;
+					if ((int32)T[0] != Kind) continue;
+					const int32 V = FMath::Abs(FMath::RoundToInt(T[1] * 31.f + T[3] * 17.f)) % VoxelMeshes.Num();
+					const FBox& B = VBoxes[V];
+					const double BoxH = FMath::Max(30.0, B.Max.Z - B.Min.Z);
+					const double TargetH = bLow ? FMath::Clamp((double)T[4] * 0.72, 1.1, 3.2) : FMath::Clamp((double)T[4] * 0.88, 6.5, 16.5);
+					const double Scale = (TargetH * 100.0) / BoxH;
+					const float GroundY = (T[1] >= Hole.MinX && T[1] <= Hole.MinX + Hole.Width && T[3] >= Hole.MinZ && T[3] <= Hole.MinZ + Hole.Depth)
+						? Hole.HeightAt(T[1], T[3]) : T[2];
+					const float RootSink = bLow ? 0.12f : 0.45f;
+					FVector At = Hq::ToUnreal(T[1], GroundY - RootSink, T[3]);
+					At.Z += -B.Min.Z * Scale;
+					const FRotator Turn(0.f, FMath::RadiansToDegrees(T[6]), 0.f);
+					const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
+					(bNear ? XNear[V] : XFar[V]).Add(FTransform(Turn, At, FVector(Scale, Scale, Scale)));
+				}
+				for (int32 V = 0; V < VoxelMeshes.Num(); V++)
+				{
+					if (XNear[V].Num() > 0) { VNear[V]->AddInstances(XNear[V], false, true, false); VNear[V]->MarkRenderStateDirty(); }
+					if (XFar[V].Num() > 0) { VFar[V]->AddInstances(XFar[V], false, true, false); VFar[V]->MarkRenderStateDirty(); }
+				}
+				continue;
+			}
+		}
 		const bool bClearClubhouse = Hole.Arch.HasFeature(TEXT("clubhouse-lodge"));
 		float ClubX = 0.f, ClubZ = 0.f;
 		if (bClearClubhouse)
@@ -5290,7 +5380,7 @@ void AHqWorld::BuildCourseProps()
 	//      (block-kingdom, block-valley, candy-land, giant-garden,
 	//       horse-golf, robot-golf, space-hop, zombie-garden)
 	// =========================================================================
-	if (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley") ||
+	if (Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley") ||
 	    Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("giant-garden") ||
 	    Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("robot-golf") ||
 	    Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden"))
@@ -5384,9 +5474,9 @@ void AHqWorld::BuildCourseProps()
 		// =====================================================================
 		// A. BLOCK KINGDOM & BLOCK VALLEY — True Voxel Championship Worlds
 		// =====================================================================
-		if (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))
+		if (Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))
 		{
-			const bool bKingdom = (Hole.Course == TEXT("block-kingdom"));
+			const bool bKingdom = (Hole.Course == TEXT("block-kingdom")) || (Hole.bBlock && Hole.Course != TEXT("block-valley"));
 			UMaterialInterface* GrassVox  = MakeColorMat(FLinearColor(0.14f, 0.56f, 0.16f));
 			UMaterialInterface* DirtVox   = MakeColorMat(FLinearColor(0.36f, 0.22f, 0.11f));
 			UMaterialInterface* StoneVox  = MakeColorMat(FLinearColor(0.42f, 0.44f, 0.47f));
@@ -5424,21 +5514,67 @@ void AHqWorld::BuildCourseProps()
 				}
 			}
 
-			// 2) Blocky Voxel Trees along outer ridges
-			for (int32 i = 0; i < 14; i++)
+			auto SpawnVoxMesh = [&](const TCHAR* MeshPath, const FVector2D& Pos2, float TargetH, float YawDeg, float SinkM = 0.25f, bool bShadow = true)
+			{
+				UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+				if (!SM) return;
+				const FBox B = SM->GetBoundingBox();
+				const double BoxH = FMath::Max(20.0, B.Max.Z - B.Min.Z);
+				const double Sc = (TargetH * 100.0) / BoxH;
+				const float GY = FMath::Max(Hole.HeightAt(Pos2.X, Pos2.Y), Hole.WaterLevel + 0.1f);
+				FVector Loc = Hq::ToUnreal(Pos2.X, GY - SinkM, Pos2.Y);
+				Loc.Z += -B.Min.Z * Sc;
+				UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+				Comp->SetupAttachment(RootComponent);
+				Comp->SetMobility(EComponentMobility::Static);
+				Comp->SetStaticMesh(SM);
+				Comp->SetWorldLocationAndRotation(Loc, FRotator(0.f, YawDeg, 0.f));
+				Comp->SetWorldScale3D(FVector(Sc));
+				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Comp->SetCastShadow(bShadow);
+				Comp->bAffectDistanceFieldLighting = false;
+				Comp->bReceivesDecals = false;
+				Comp->SetCanEverAffectNavigation(false);
+				Comp->RegisterComponent();
+				HoleParts.Add(Comp);
+			};
+
+			// 2) Real Imported PBR Voxel Trees, Wildflower Clusters & Wooden Fences along fairway flanks!
+			const TCHAR* VoxTrees[] = {
+				TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_A.SM_Oak_A"),
+				TEXT("/Game/VoxelMeadow/Meshes/SM_AppleTree.SM_AppleTree"),
+				TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_A.SM_Birch_A"),
+				TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_B.SM_Oak_B"),
+				TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Orange.SM_Tree_Autumn_Orange"),
+			};
+			const TCHAR* VoxFlowers[] = {
+				TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Lavender.SM_Flowers_Lavender"),
+				TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Daisy.SM_Flowers_Daisy"),
+				TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Blue.SM_Flowers_Blue"),
+				TEXT("/Game/VoxelMeadow/Meshes/SM_Mushrooms_Red.SM_Mushrooms_Red"),
+			};
+			for (int32 i = 0; i < 16; i++)
 			{
 				const float Side = (i % 2 == 0) ? 1.f : -1.f;
-				const float FwdFrac = 0.08f + (i / 14.f) * 0.95f;
-				const float LatM = 24.f + ((i * 11 + Seed) % 28);
+				const float FwdFrac = 0.08f + (i / 16.f) * 0.92f;
+				const float LatM = 23.f + ((i * 11 + Seed) % 24);
 				FVector2D P;
 				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * LatM), Side, 6.f, P)) continue;
 				const float GY = Hole.HeightAt(P.X, P.Y);
 				if (GY < Hole.WaterLevel + 0.3f) continue;
-				const float TrunkH = 6.0f + (i % 4) * 1.6f;
-				AddMatShape(TEXT("Cube"), WoodVox, Hq::ToUnreal(P.X, GY + TrunkH * 0.5f - 1.0f, P.Y), FVector(1.8f, 1.8f, TrunkH + 2.0f));
-				AddMatShape(TEXT("Cube"), LeafVox, Hq::ToUnreal(P.X, GY + TrunkH + 1.4f, P.Y), FVector(6.2f, 6.2f, 3.0f));
-				AddMatShape(TEXT("Cube"), LeafVox, Hq::ToUnreal(P.X, GY + TrunkH + 3.8f, P.Y), FVector(4.2f, 4.2f, 2.4f));
-				AddMatShape(TEXT("Cube"), LeafVox, Hq::ToUnreal(P.X, GY + TrunkH + 5.4f, P.Y), FVector(2.4f, 2.4f, 1.6f));
+				const int32 TIdx = ((Hole.bAutumn || Hole.Course == TEXT("autumn-ridge")) && (i % 2 == 0)) ? 4 : (i % 4);
+				SpawnVoxMesh(VoxTrees[TIdx], P, 9.5f + (i % 4) * 2.2f, CourseYaw + i * 47.f, 0.35f, true);
+				SpawnVoxMesh(VoxFlowers[i % 4], P + Right2 * (-Side * 3.8f), 1.35f, CourseYaw + i * 29.f, 0.08f, false);
+			}
+			for (int32 f = 0; f < 6; f++)
+			{
+				const float Side = (f < 3) ? -1.f : 1.f;
+				const float FwdM = 22.f + (f % 3) * 9.f;
+				FVector2D FP;
+				if (FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * 19.f), Side, 3.f, FP))
+				{
+					SpawnVoxMesh(TEXT("/Game/VoxelMeadow/Meshes/SM_Mod_Fence_Wood.SM_Mod_Fence_Wood"), FP, 1.85f, CourseYaw + 90.f, 0.10f, true);
+				}
 			}
 
 			// 3) Floating Sky Islands high off the flanks with cascading waterfalls!
@@ -5466,24 +5602,58 @@ void AHqWorld::BuildCourseProps()
 				}
 			}
 
-			// 4) Voxel Village Cottages + TNT Stacks + Slime Pads on outer mounds
-			for (int32 c = 0; c < 3; c++)
+			// 4) Real Imported Unreal HQ Voxel Cabins, Watchtower, Mushroom House, Glowing Crystals, Snowy Cliffs & Spinning Windmill!
 			{
-				const float Side = (c % 2 == 0) ? 1.f : -1.f;
-				FVector2D CP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.28f + c * 0.28f)) + Right2 * (Side * 38.f), Side, 10.f, CP)) continue;
-				const float GY = Hole.HeightAt(CP.X, CP.Y);
-				if (GY < Hole.WaterLevel + 0.5f) continue;
-				// Cottage walls + stepped voxel roof + glowing windows
-				AddMatShape(TEXT("Cube"), StoneVox, Hq::ToUnreal(CP.X, GY + 0.5f, CP.Y), FVector(9.2f, 8.2f, 3.0f));
-				AddMatShape(TEXT("Cube"), WoodVox,  Hq::ToUnreal(CP.X, GY + 4.2f, CP.Y), FVector(8.6f, 7.6f, 5.2f));
-				AddMatShape(TEXT("Cube"), DirtVox,  Hq::ToUnreal(CP.X, GY + 7.6f, CP.Y), FVector(9.8f, 8.8f, 1.8f));
-				AddMatShape(TEXT("Cube"), DirtVox,  Hq::ToUnreal(CP.X, GY + 9.2f, CP.Y), FVector(7.2f, 6.4f, 1.6f));
-				AddMatShape(TEXT("Cube"), GlowWin,  Hq::ToUnreal(CP.X, GY + 4.4f, CP.Y), FVector(8.8f, 2.2f, 1.8f), FRotator::ZeroRotator, false);
-				// Nearby TNT stack + glowing slime pad
-				AddMatShape(TEXT("Cube"), TntRed,   Hq::ToUnreal(CP.X + 7.f, GY + 1.1f, CP.Y), FVector(2.2f, 2.2f, 2.4f));
-				AddMatShape(TEXT("Cube"), TntWhite, Hq::ToUnreal(CP.X + 7.f, GY + 1.1f, CP.Y), FVector(2.26f, 2.26f, 0.7f));
-				AddMatShape(TEXT("Cube"), SlimeVox, Hq::ToUnreal(CP.X - 7.f, GY + 0.45f, CP.Y), FVector(3.4f, 3.4f, 1.1f), FRotator::ZeroRotator, false);
+				FVector2D CP0;
+				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.30f) + Right2 * 34.f, 1.f, 10.f, CP0))
+				{
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Cabin_A.SM_Cabin_A"), CP0, 10.5f, CourseYaw - 125.f, 0.4f, true);
+					SpawnVoxMesh(TEXT("/Game/VoxelMeadow/Meshes/SM_Picnic.SM_Picnic"), CP0 - Right2 * 6.5f, 1.8f, CourseYaw - 20.f, 0.08f, true);
+				}
+				FVector2D CP1;
+				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.56f) - Right2 * 36.f, -1.f, 10.f, CP1))
+				{
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Watchtower.SM_Watchtower"), CP1, 16.5f, CourseYaw + 35.f, 0.5f, true);
+					SpawnVoxMesh(TEXT("/Game/Fab/Voxel/EnchantedCrystal/enchanted_crystal/StaticMeshes/enchanted_crystal.enchanted_crystal"), CP1 + Right2 * 7.5f, 5.2f, CourseYaw, 0.15f, false);
+				}
+				FVector2D CP2;
+				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.42f) - Right2 * 28.f, -1.f, 8.f, CP2))
+				{
+					SpawnVoxMesh(TEXT("/Game/Fab/Voxel/GrassMushrooms/mushroom_house/mushroom_house/StaticMeshes/mushroom_house.mushroom_house"), CP2, 7.8f, CourseYaw + 55.f, 0.25f, true);
+				}
+				for (int32 m = 0; m < 4; m++)
+				{
+					const float Side = (m % 2 == 0) ? -1.f : 1.f;
+					const FVector2D MP = Pin2 + Fwd2 * (75.f + m * 35.f) + Right2 * (Side * (55.f + m * 28.f));
+					SpawnVoxMesh((m % 2 == 0) ? TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow") : TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_B_Snow.SM_Cliff_B_Snow"), MP, 36.f + m * 8.f, CourseYaw + m * 55.f, 2.0f, true);
+				}
+				FVector2D WP;
+				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.72f) + Right2 * 40.f, 1.f, 10.f, WP))
+				{
+					if (USkeletalMesh* WmSkel = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Fab/Voxel/Windmill/low_poly_windmill/SkeletalMeshes/low_poly_windmill.low_poly_windmill"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+					{
+						const FBox B = WmSkel->GetImportedBounds().GetBox();
+						const double BoxH = FMath::Max(20.0, B.Max.Z - B.Min.Z);
+						const double Sc = (16.5 * 100.0) / BoxH;
+						const float GY = FMath::Max(Hole.HeightAt(WP.X, WP.Y), Hole.WaterLevel + 0.2f);
+						FVector Loc = Hq::ToUnreal(WP.X, GY - 0.35f, WP.Y);
+						Loc.Z += -B.Min.Z * Sc;
+						USkeletalMeshComponent* Sk = NewObject<USkeletalMeshComponent>(this);
+						Sk->SetupAttachment(RootComponent);
+						Sk->SetMobility(EComponentMobility::Movable);
+						Sk->SetSkeletalMesh(WmSkel);
+						Sk->SetWorldLocationAndRotation(Loc, FRotator(0.f, CourseYaw - 140.f, 0.f));
+						Sk->SetWorldScale3D(FVector(Sc));
+						Sk->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+						Sk->SetCastShadow(true);
+						Sk->RegisterComponent();
+						if (UAnimationAsset* WmAnim = LoadObject<UAnimationAsset>(nullptr, TEXT("/Game/Fab/Voxel/Windmill/low_poly_windmill/SkeletalMeshes/low_poly_windmill_Anim.low_poly_windmill_Anim"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+						{
+							Sk->PlayAnimation(WmAnim, true);
+						}
+						HoleParts.Add(Sk);
+					}
+				}
 			}
 
 			// 4b) Iconic Glowing Golden Voxel Portal Gate on block-valley ridge (matching menu card!)
@@ -6382,7 +6552,7 @@ void AHqWorld::BuildCourseProps()
 			}
 			PutCam(TEXT("/Game/Fab/Horses/Bronze_Statue"), 44.f, -19.f, 3.8f, 0.1f, 100.f);
 			PutCam(TEXT("/Game/Fab/Horses/Farm_Wagon"), DistF * 0.50f, 40.f, 3.0f, 0.15f, 30.f);
-			PutCam(TEXT("/Game/Fab/Horses/Obstacle_Set"), 150.f, 46.f, 2.2f, 0.1f, 0.f);
+			PutCam(TEXT("/Game/Fab/Horses/Obstacle_Set"), 45.f, 18.f, 2.4f, 0.05f, 15.f);
 			// Show-jump vertical: two standards + pole, scaled up so it reads from the tee
 			{
 				FVector2D P;
@@ -6444,18 +6614,18 @@ void AHqWorld::BuildCourseProps()
 			// Halloween props in the foreground tee flanks, in the tee camera frame.
 			// Scarecrow folder: Plane_005_Scarecrow_0 IS the scarecrow figure; only the Wheat field mesh is excluded.
 			ScatterVar(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), TEXT(""), 8, 16.f, 8.f, 0.9f, 0.05f);
-			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 30.f, -17.f, 1.6f, 0.05f, 20.f);
-			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 36.f, -21.f, 1.3f, 0.05f, 140.f);
-			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 42.f, -16.f, 1.4f, 0.05f, 60.f);
-			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 34.f, 18.f, 1.5f, 0.05f, 80.f);
-			PutCamMesh(TEXT("/Game/HalloweenPumpkin/Mesh/SK_Pumpkin.SK_Pumpkin"), 40.f, 21.f, 1.6f, 0.05f, 180.f);
-			PutCamMesh(TEXT("/Game/HalloweenPumpkin/Mesh/SK_Pumpkin.SK_Pumpkin"), 50.f, -20.f, 1.4f, 0.05f, 150.f);
-			PutCam(TEXT("/Game/Fab/Halloween/Scarecrow"), 52.f, 20.f, 4.2f, 0.05f, 180.f, TEXT(""), TEXT("Wheat"), TEXT(""));
-			PutCam(TEXT("/Game/Fab/Halloween/Latin_Cross"), 46.f, -20.f, 2.6f, 0.05f, 10.f);
-			PutCam(TEXT("/Game/Fab/Halloween/Slate_Headstone"), 48.f, -17.f, 2.0f, 0.05f, 0.f);
-			PutCam(TEXT("/Game/Fab/Halloween/Round_Headstone"), 54.f, -21.f, 2.1f, 0.05f, 8.f);
-			PutCam(TEXT("/Game/Fab/Halloween/Wooden_Cross"), 55.f, 17.f, 2.4f, 0.05f, -6.f);
-			PutCam(TEXT("/Game/Fab/Halloween/Fallen_Headstone"), 44.f, 16.f, 1.2f, 0.05f, 25.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 28.f, -16.f, 1.9f, 0.0f, 20.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 34.f, -20.f, 1.7f, 0.0f, 140.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 40.f, -15.f, 1.8f, 0.0f, 60.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 32.f, 17.f, 1.9f, 0.0f, 80.f);
+			PutCamMesh(TEXT("/Game/HalloweenPumpkin/Mesh/SK_Pumpkin.SK_Pumpkin"), 38.f, 20.f, 2.0f, 0.0f, 180.f);
+			PutCamMesh(TEXT("/Game/HalloweenPumpkin/Mesh/SK_Pumpkin.SK_Pumpkin"), 46.f, -19.f, 1.8f, 0.0f, 150.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Scarecrow"), 48.f, 19.f, 4.4f, 0.0f, 180.f, TEXT(""), TEXT("Wheat"), TEXT(""));
+			PutCam(TEXT("/Game/Fab/Halloween/Latin_Cross"), 42.f, -19.f, 2.6f, 0.0f, 10.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Slate_Headstone"), 44.f, -16.f, 2.2f, 0.0f, 0.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Round_Headstone"), 50.f, -20.f, 2.2f, 0.0f, 8.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Wooden_Cross"), 51.f, 16.f, 2.5f, 0.0f, -6.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Fallen_Headstone"), 41.f, 15.f, 1.6f, 0.0f, 25.f);
 			PutCam(TEXT("/Game/Fab/Halloween/Railing"), 55.f, -22.f, 1.8f, 0.05f, 90.f);
 			PutCam(TEXT("/Game/Fab/Ruins/Stone_Archway"), DistF * 0.72f, -40.f, 9.0f, 0.6f, 90.f);
 			PutCam(TEXT("/Game/Fab/Castles/Medieval_Tower"), DistF * 0.58f, 52.f, 22.f, 1.5f, 0.f);
@@ -6463,8 +6633,8 @@ void AHqWorld::BuildCourseProps()
 		else if (CourseF == TEXT("pirate-island"))
 		{
 			// Kraken + sloop in the open water of the tee pond / sea inside the forward cone, scaled as epic landmarks.
-			PutCamWaterMesh(TEXT("/Game/Kraken/Meshes/KRAKEN.KRAKEN"), 46.f, -24.f, 4.f, 13.2f, 1.6f, 180.f);
-			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 50.f, -10.f, 3.5f, 18.f, 0.4f, 70.f);
+			PutCamWaterMesh(TEXT("/Game/Kraken/Meshes/KRAKEN.KRAKEN"), 30.f, -24.f, 3.f, 8.5f, 1.1f, 145.f);
+			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 52.f, -8.f, 3.5f, 17.5f, 0.4f, 70.f);
 			PutCam(TEXT("/Game/Fab/Pirate/Cannon_Wood_02"), 70.f, 28.f, 1.8f, 0.08f, -90.f);
 			PutCam(TEXT("/Game/Fab/Pirate/Treasure_Chest"), 40.f, 22.f, 1.1f, 0.05f, 30.f);
 			PutCam(TEXT("/Game/Fab/Pirate/Wooden_Boat"), 60.f, 30.f, 1.4f, 0.1f, 70.f);
@@ -6472,7 +6642,7 @@ void AHqWorld::BuildCourseProps()
 		else if (CourseF == TEXT("cliff-coast"))
 		{
 			// Big sloop in the left bay, inside the tee view. Positano removed: the photogrammetry mesh read as a tilted rock slab.
-			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 235.f, -98.f, 8.f, 26.f, 0.4f, 35.f);
+			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 115.f, -68.f, 5.f, 24.f, 0.4f, 35.f);
 		}
 		else if (CourseF == TEXT("magic-golf"))
 		{
