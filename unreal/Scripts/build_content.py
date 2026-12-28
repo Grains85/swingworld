@@ -318,6 +318,67 @@ if (isCartoon > 0.01)
     cc = lerp(cc, cCliffC, cliffMask * 0.92);
     c = lerp(c, cc, isCartoon);
 }
+
+// Pass 3 (Claude Sonnet 5.6): Multi-scale photographic Scottish Heathland, Autumn Ridge rough & crisp recessed GSPro bunkers!
+{
+    #define SW_N(P) (lerp(lerp(frac(sin(dot(floor(P), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 0.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), lerp(frac(sin(dot(floor(P) + float2(0.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), frac(P).y * frac(P).y * (3.0 - 2.0 * frac(P).y)))
+    float swPx = max(length(ddx(xz)), length(ddy(xz)));
+    float swFadeTuft = saturate(1.5 - swPx * 3.0);
+    float swFadeFine = saturate(1.5 - swPx * 14.0);
+    float2 swWarp = float2(SW_N(xz / 17.0), SW_N(xz / 17.0 + 41.7)) - 0.5;
+    float swMacro = SW_N(xz / 43.0 + swWarp * 1.3);
+    float swDrift = SW_N(float2(dot(xz, float2(0.80, 0.60)) / 19.0, dot(xz, float2(-0.60, 0.80)) / 7.0) + swWarp * 2.0);
+    float swPatch = SW_N(xz / 5.3 + swWarp * 3.0 + 13.1);
+    float swClump = lerp(0.5, SW_N(xz / 0.85 + 7.3), saturate(1.5 - swPx * 1.2));
+    float swTuft = lerp(0.5, SW_N(xz / 0.23), swFadeTuft);
+    float swFine = lerp(0.5, SW_N(xz / 0.055), swFadeFine);
+
+    float swHeath = isHeath * (1.0 - isCartoon);
+    float swAut = saturate(Autumn) * (1.0 - swHeath) * (1.0 - isCartoon);
+    float swReal = 1.0 - isCartoon;
+    float swKeep = max(max(max(wGreen, wFringe), max(wTee, wFair)), max(wSemi, wSand));
+    swKeep = max(swKeep, max(max(wPath, wPathEdge), wWood));
+    float swRough = 1.0 - saturate(swKeep);
+
+    // Old Heath: rich Scottish highland emerald-olive turf, golden fescue drifts, muted plum heather, sandy pine soil & granite slopes
+    float3 swH = lerp(float3(0.018, 0.048, 0.013), float3(0.054, 0.095, 0.022), smoothstep(0.20, 0.78, swMacro * 0.6 + swPatch * 0.4));
+    float swGold = smoothstep(0.46, 0.74, swDrift + (swClump - 0.5) * 0.35 + saturate(wStraw) * 0.28);
+    swH = lerp(swH, lerp(float3(0.115, 0.098, 0.028), float3(0.205, 0.165, 0.048), swTuft), swGold * 0.62);
+    float swPlum = saturate(wHeather) * smoothstep(0.36, 0.72, swPatch + (swClump - 0.5) * 0.5);
+    swH = lerp(swH, lerp(float3(0.078, 0.038, 0.048), float3(0.135, 0.068, 0.082), swTuft), swPlum * 0.70);
+    float swSandy = smoothstep(0.68, 0.85, SW_N(xz / 2.7 + 91.0) * 0.7 + swClump * 0.3);
+    swH = lerp(swH, lerp(float3(0.145, 0.092, 0.042), float3(0.280, 0.200, 0.105), swFine), swSandy * 0.48);
+    swH = lerp(swH, float3(0.055, 0.038, 0.022), saturate(wMud) * 0.55);
+
+    // Autumn Ridge: rich olive-moss-golden rough with scattered autumn leaves (ZERO bare flat mustard-yellow hills!)
+    float3 swA = lerp(float3(0.055, 0.088, 0.018), float3(0.215, 0.162, 0.032), smoothstep(0.28, 0.74, swDrift));
+    swA = lerp(swA, float3(0.034, 0.068, 0.015), smoothstep(0.48, 0.72, swMacro * 0.5 + swPatch * 0.5));
+    float swLeaf = smoothstep(0.60, 0.80, swClump * 0.55 + swTuft * 0.45) * smoothstep(0.28, 0.65, swPatch);
+    swA = lerp(swA, lerp(float3(0.190, 0.056, 0.012), float3(0.420, 0.185, 0.026), swFine), swLeaf * 0.82);
+    swA = lerp(swA, float3(0.065, 0.042, 0.020), saturate(wMud) * 0.50);
+
+    float3 swGround = lerp(swH, swA, swAut);
+    swGround *= lerp(0.72, 1.26, swClump * 0.45 + swTuft * 0.35 + swFine * 0.20);
+
+    // Steep faces on Heath: broken sandy earth then weathered granite bedrock
+    float swSlope = 1.0 - saturate(normalize(Up).z) + (swPatch - 0.5) * 0.08;
+    float swScarp = smoothstep(0.10, 0.22, swSlope);
+    float swRock = smoothstep(0.20, 0.34, swSlope);
+    float3 swSoil = lerp(float3(0.175, 0.120, 0.062), float3(0.320, 0.240, 0.135), swTuft);
+    float3 swStone = lerp(float3(0.080, 0.076, 0.070), float3(0.220, 0.205, 0.182), SW_N(xz / 1.4 + swWarp * 4.0) * 0.7 + swFine * 0.3);
+    swGround = lerp(swGround, swSoil, swScarp * smoothstep(0.35, 0.65, swClump) * swHeath * 0.80);
+    swGround = lerp(swGround, swStone, swRock * swHeath * 0.88);
+
+    c = lerp(c, swGround, swRough * max(swHeath, swAut));
+
+    // Crisp recessed GSPro championship bunkers (clean cream-white sand + dark sculpted undercut lip!)
+    float swRake = sin(dot(xz, float2(0.80, 0.60)) * 42.0 + swWarp.x * 8.0) * saturate(1.0 - swPx * 14.0);
+    float3 swSandCol = float3(0.86, 0.80, 0.68) * (0.95 + 0.09 * swFine + 0.020 * swRake);
+    float3 swWallCol = float3(0.26, 0.20, 0.13) * lerp(0.82, 1.12, swTuft);
+    c = lerp(c, lerp(swSandCol, swWallCol, saturate(wSandInnerWall) * 0.85), saturate(wSand) * swReal);
+    c = lerp(c, c * 0.36, saturate(wLip) * 0.92 * swReal);
+    #undef SW_N
+}
 return c;
 """
 
@@ -609,54 +670,79 @@ def plain(name, colour, roughness):
 
 
 WAVES = """
-// 8 golden-angle non-aligned multi-scale Gerstner wave octaves + fine micro-ripples (ZERO horizontal banding!)
+// Pass 3 (Claude Sonnet 5.6): Multi-scale anti-aliased wind-chopped Atlantic swells (ocean) + gentle ripples (inland mirror lake)
 float2 p = WorldPos.xy / 100.0;
+float isOcean = saturate(Coastal) * (1.0 - step(1.5, Coastal));
 float3 n = float3(0, 0, 1);
-float boost = lerp(1.0, 3.3, Coastal);
-for (int i = 0; i < 8; i++)
+for (int i = 0; i < 6; i++)
 {
     float a = 0.42 + i * 2.39996;
-    float k = lerp(0.55, 0.24, Coastal) * pow(1.52, i);
+    float k = 0.55 * pow(1.52, i);
     float2 d = float2(cos(a), sin(a));
-    float amp = ((i < 3) ? 0.0042 : ((i < 6) ? 0.0024 : 0.0014)) * boost;
+    float amp = (i < 3) ? 0.0034 : 0.0018;
     float phase = dot(p, d) * k + Time * sqrt(9.8 * k) * 0.68 + i * 1.73;
     n.xy += d * cos(phase) * amp;
 }
-return normalize(n);
+float3 lakeN = normalize(n);
+float swPx = max(length(ddx(p)), length(ddy(p)));
+float2 grad = float2(0.0, 0.0);
+float lenW = 46.0;
+float ang = 0.6435;
+for (int oi = 0; oi < 8; oi++)
+{
+    float a = ang + sin(float(oi) * 2.399) * 0.75;
+    float2 d = float2(cos(a), sin(a));
+    float k = 6.2831853 / lenW;
+    float2 side = float2(-d.y, d.x);
+    float bend = sin(dot(p, side) * k * 0.37 + float(oi) * 1.7) * 1.4;
+    float ph = dot(p, d) * k - Time * sqrt(9.81 * k) + bend + float(oi) * 4.13;
+    float aa = saturate((lenW / max(swPx, 0.001) - 2.5) / 3.5);
+    float slope = lerp(0.085, 0.125, saturate(float(oi) / 5.0));
+    float crest = exp(sin(ph) - 1.0);
+    grad += d * cos(ph) * crest * slope * 1.45 * aa;
+    lenW *= 0.66;
+}
+float3 seaN = normalize(float3(-grad, 1.0));
+return normalize(lerp(lakeN, seaN, isOcean));
 """
 
 WATER_COLOR = """
+#define SW_WN(P) (lerp(lerp(frac(sin(dot(floor(P), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 0.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), lerp(frac(sin(dot(floor(P) + float2(0.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(sin(dot(floor(P) + float2(1.0, 1.0), float2(127.1, 311.7))) * 43758.5453), frac(P).x * frac(P).x * (3.0 - 2.0 * frac(P).x)), frac(P).y * frac(P).y * (3.0 - 2.0 * frac(P).y)))
 float ndv = saturate(dot(NormalWS, ViewWS));
 float fresnel = pow(1.0 - ndv, 4.0);
 float2 p = WorldPos.xy / 100.0;
 float swell = 0.5 + 0.5 * sin(p.x * 0.045 + p.y * 0.062 + Time * 0.48) * cos(p.x * 0.058 - p.y * 0.036 - Time * 0.38);
-// Inland mountain/parkland mirror lake: deep crystal sapphire-emerald letting SSR reflect blazing autumn trees & alpine sky!
-float3 lakeDeep = lerp(float3(0.001, 0.011, 0.024), float3(0.002, 0.012, 0.028), Autumn);
-float3 lakeRefl = lerp(float3(0.032, 0.088, 0.175), float3(0.048, 0.068, 0.115), Autumn);
-float3 lakeCol = lerp(lakeDeep, lakeRefl, saturate(fresnel * 0.36 + 0.04));
-// Photorealistic Atlantic / Pacific Coastal Ocean (Cape Kidnappers / Pebble Beach / Old Head — rich marine sapphire-slate, zero pool-cyan!)
-float2 wpO = p + 3.0 * sin(p.yx * float2(0.043, 0.037));
-float2 oGrad = float2(0.0, 0.0);
-float oH = 0.0;
-const float4 OW[4] = { float4(0.80,0.60,31.0,0.40), float4(0.95,0.31,17.0,0.30), float4(0.45,0.89,8.3,0.20), float4(0.99,-0.14,3.7,0.10) };
-for (int oi = 0; oi < 4; oi++) {
-    float ok = 6.2832 / OW[oi].z;
-    float oph = dot(wpO, OW[oi].xy) * ok - sqrt(9.81 * ok) * Time;
-    float ofade = saturate(1.0 - fwidth(oph) * 0.5);
-    float os = 0.5 + 0.5 * sin(oph);
-    oH += OW[oi].w * lerp(0.375, os * os, ofade);
-    oGrad += OW[oi].xy * cos(oph) * OW[oi].w * ofade;
-}
-float3 oN = normalize(NormalWS + float3(-oGrad * 0.38, 0.0));
-float3 oV = normalize(ViewWS);
-float3 oR = reflect(-oV, oN);
-float oF = min(0.02 + 0.98 * pow(1.0 - saturate(dot(oN, oV)), 5.0), 0.28);
-float3 oBody = lerp(float3(0.002, 0.018, 0.058), float3(0.005, 0.088, 0.112), smoothstep(0.15, 0.75, oH));
-float3 oSky = lerp(float3(0.11, 0.24, 0.42), float3(0.020, 0.085, 0.26), saturate(oR.z * 2.0));
-float oLace = sin(wpO.x * 2.7 + sin(wpO.y * 1.9 + Time)) * sin(wpO.y * 3.1 + sin(wpO.x * 2.3 - Time * 0.7));
-oLace = lerp(0.30, smoothstep(-0.20, 0.60, oLace), saturate(1.0 - length(fwidth(wpO)) * 1.5));
-float oFoam = smoothstep(0.64, 0.88, oH + 0.14 * length(oGrad)) * oLace;
-float3 seaCol = lerp(lerp(oBody, oSky, oF), float3(0.68, 0.76, 0.80), oFoam * 0.92);
+// Inland mirror lake: deep crystal sapphire-emerald letting SSR reflect blazing autumn trees & sky!
+float3 lakeDeep = lerp(float3(0.002, 0.014, 0.022), float3(0.002, 0.012, 0.030), Autumn);
+float3 lakeRefl = lerp(float3(0.028, 0.072, 0.135), float3(0.044, 0.068, 0.125), Autumn);
+float3 lakeCol = lerp(lakeDeep, lakeRefl, saturate(fresnel * 0.34 + 0.04));
+
+// Pass 3 R2: Zero-banding wind-chopped deep Atlantic Ocean (3 non-parallel domain-warped octaves + intermittent broken whitecaps!)
+float swPx = max(length(ddx(p)), length(ddy(p)));
+float2 warp1 = float2(SW_WN(p / 31.0 + Time * 0.04), SW_WN(p / 31.0 + float2(17.3, 9.1) - Time * 0.03)) - 0.5;
+float2 pW = p + warp1 * 18.0;
+// 3 non-parallel rotated coordinates (zero horizontal horizon banding!)
+float2 r1 = float2(dot(pW, float2(0.84, 0.54)), dot(pW, float2(-0.54, 0.84)));
+float2 r2 = float2(dot(pW, float2(-0.32, 0.95)), dot(pW, float2(-0.95, -0.32)));
+float2 r3 = float2(dot(pW, float2(0.58, -0.81)), dot(pW, float2(0.81, 0.58)));
+float nMacro = SW_WN(r1 / 62.0 - float2(Time * 0.03, 0.0));
+float nMid   = SW_WN(r2 / 19.0 + float2(Time * 0.09, -Time * 0.06));
+float nChop  = SW_WN(r3 / 5.8  - float2(Time * 0.22, Time * 0.14));
+float oWave = saturate(nMacro * 0.40 + nMid * 0.38 + nChop * 0.22);
+// Deep marine Atlantic sapphire-navy to rich coastal marine teal (never washed pale silver!)
+float3 seaDeep = float3(0.004, 0.024, 0.072);
+float3 seaTeal = float3(0.008, 0.076, 0.118);
+float3 seaCol = lerp(seaDeep, seaTeal, smoothstep(0.22, 0.82, oWave));
+seaCol *= lerp(0.82, 1.24, nMacro);
+// Intermittent organic broken whitecaps (strictly localized to steep chop crests, zero horizontal bars!)
+float crestNoise = SW_WN(r3 / 3.4 + warp1 * 3.5 - Time * 0.35) * 0.55 + SW_WN(r2 / 8.5 + Time * 0.18) * 0.45;
+float farFlecks = SW_WN(r1 / 14.0 + warp1 * 2.2 - Time * 0.12) * SW_WN(r2 / 11.5 + 7.3);
+float capNear = smoothstep(0.66, 0.86, crestNoise * 0.55 + oWave * 0.45);
+float capFar  = smoothstep(0.52, 0.74, farFlecks) * 0.58;
+float foamMask = lerp(capNear, capFar, smoothstep(0.45, 2.4, swPx));
+foamMask *= smoothstep(0.32, 0.70, nMacro);
+seaCol = lerp(seaCol, float3(0.82, 0.88, 0.92), saturate(foamMask * 0.88));
+
 float isFantasyWater = smoothstep(1.5, 2.5, Coastal);
 float3 baseWater = lerp(lakeCol, seaCol, saturate(Coastal));
 float patchN = 0.5 + 0.5 * sin(p.x * 0.08 + p.y * 0.06 + Time * 0.12) * cos(p.x * 0.05 - p.y * 0.09);
@@ -669,6 +755,7 @@ float3 fanRefl = float3(0.22, 0.48, 0.68);
 float3 fanCol = lerp(fanDeep, fanEmerald, smoothstep(0.25, 0.75, patchN * 0.65 + swell * 0.35));
 fanCol += float3(0.025, 0.165, 0.145) * caustic * (0.25 + 0.75 * ndv);
 fanCol = lerp(fanCol, fanRefl, saturate(fresnel * 0.62));
+#undef SW_WN
 return lerp(baseWater, fanCol, isFantasyWater);
 """
 
@@ -719,11 +806,12 @@ def water(tex):
         "Coastal": (coastal, ""),
         "Autumn": (autumn, ""),
     }, 3, -180)
-    rough = code(m, "float isOcean = saturate(Coastal) * (1.0 - step(1.5, Coastal)); return lerp(0.022, 0.145, isOcean);", {"Coastal": (coastal, "")}, 1, 20)
+    rough = code(m, "float isOcean = saturate(Coastal) * (1.0 - step(1.5, Coastal)); return lerp(0.020, 0.28, isOcean);", {"Coastal": (coastal, "")}, 1, 20)
+    spec = code(m, "float isOcean = saturate(Coastal) * (1.0 - step(1.5, Coastal)); return lerp(0.72, 0.08, isOcean);", {"Coastal": (coastal, "")}, 1, 90)
+    plug(spec, P.MP_SPECULAR)
     plug(col, P.MP_BASE_COLOR)
     number(m, 0.06, P.MP_METALLIC, -40)
     plug(rough, P.MP_ROUGHNESS)
-    number(m, 0.94, P.MP_SPECULAR, 80)
     plug(n_wave, P.MP_NORMAL)
     done(m)
 
@@ -754,7 +842,6 @@ def water(tex):
     plug(wf_em, P.MP_EMISSIVE_COLOR)
     plug(wf_op, P.MP_OPACITY)
     number(wf, 0.16, P.MP_ROUGHNESS, 220)
-    number(wf, 0.85, P.MP_SPECULAR, 280)
     done(wf)
 
     # Radiant enchanted crystal spire material for Magic Golf (parameterized Tint)
@@ -765,7 +852,6 @@ def water(tex):
     plug(c_col, P.MP_BASE_COLOR)
     plug(c_em, P.MP_EMISSIVE_COLOR)
     number(crys, 0.10, P.MP_ROUGHNESS, 140)
-    number(crys, 0.95, P.MP_SPECULAR, 200)
     done(crys)
 
     # Monumental textured alpine/volcanic mountain range material with real triplanar rock normal mapping & crag texture
@@ -811,7 +897,6 @@ return normalize(WorldNrm + float3(t.x, t.y, (t.x - t.y) * 0.30));
     plug(pk_col, P.MP_BASE_COLOR)
     plug(pk_nrm, P.MP_NORMAL)
     number(peak, 0.90, P.MP_ROUGHNESS, 220)
-    number(peak, 0.18, P.MP_SPECULAR, 280)
     return done(peak)
 
 

@@ -519,21 +519,81 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const FBox Box = FernSK->GetImportedBounds().GetBox();
 			const float MeshH = FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
 			TArray<FTransform> FXf;
-			for (int32 K = 0; K < 140; K++)
+			for (int32 K = 0; K < 420; K++)
 			{
-				const float FwdM = Dice.FRandRange(10.f, FMath::Min(HoleLen * 0.65f, 220.f));
-				const float SideSign = (K % 2 == 0) ? -1.f : 1.f;
-				const float LatM = SideSign * Dice.FRandRange(10.5f, 38.f);
+				const float FwdM = Dice.FRandRange(8.f, FMath::Min(HoleLen * 0.78f, 240.f));
+				const float SideSign = (K < 260) ? -1.f : 1.f;
+				const float LatM = SideSign * Dice.FRandRange(9.5f, 52.f);
 				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-				if (Fw < 3.2f || Te < 5.5f || Bk < 1.25f || Wa < 1.15f) continue;
+				const bool bBunkerLip = (Bk >= 0.96f && Bk <= 1.24f && Fw >= 0.5f && Gr >= 1.05f);
+				if (!bBunkerLip && (Fw < 2.2f || Te < 4.5f || Bk < 1.18f || Wa < 1.10f)) continue;
 				const float Y = Hole.HeightAt(P.X, P.Y);
-				if (Y < Hole.WaterLevel + 0.25f) continue;
-				const float S = (Dice.FRandRange(0.55f, 1.15f) * 100.f) / MeshH;
+				if (Y < Hole.WaterLevel + 0.18f) continue;
+				const float S = (Dice.FRandRange(0.62f, 1.35f) * 100.f) / MeshH;
 				FXf.Add(FTransform(FRotator(0.f, Dice.FRandRange(0.f, 360.f), 0.f), Hq::ToUnreal(P.X, Y - 0.05f, P.Y), FVector(S, S, S)));
 			}
 			if (FXf.Num() > 0) { TArray<int32> Idx; Idx.Init(0, FXf.Num()); FernC->AddInstances(FXf, Idx, false); }
+		}
+		if (USkeletalMesh* ReedSK = LoadSK(TEXT("/Game/Megaplant_Library/Plant_Dry_Common_Reeds/Plant_Dry_Common_Reeds_01/Plant_Dry_Common_Reeds_01_A.Plant_Dry_Common_Reeds_01_A")))
+		{
+			UInstancedSkinnedMeshComponent* ReedC = NewObject<UInstancedSkinnedMeshComponent>(Owner);
+			ReedC->SetupAttachment(Owner->GetRootComponent());
+			ReedC->SetMobility(EComponentMobility::Static);
+			ReedC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			ReedC->SetSkinnedAsset(ReedSK);
+			ReedC->SetCastShadow(false);
+			ReedC->SetCullDistances(0, 34000);
+			ReedC->RegisterComponent();
+			HoleParts.Add(ReedC);
+			const FBox RBox = ReedSK->GetImportedBounds().GetBox();
+			const float RMeshH = FMath::Max(10.f, (float)(RBox.Max.Z - RBox.Min.Z));
+			TArray<FTransform> RXf;
+			for (int32 Ri = 0; Ri < 4800; Ri++)
+			{
+				const float FwdM = Dice.FRandRange(10.f, FMath::Min(HoleLen + 35.f, 290.f));
+				const float LatM = Dice.FRandRange(-65.f, 65.f);
+				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
+				float Fw, Gr, Bk, Te, Wa;
+				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
+				if (Wa < 0.84f || Wa > 1.32f || Fw < 1.0f || Gr < 1.08f) continue;
+				const float Y = FMath::Max(Hole.HeightAt(P.X, P.Y), Hole.WaterLevel - 0.18f);
+				const float S = (Dice.FRandRange(1.05f, 1.85f) * 100.f) / RMeshH;
+				RXf.Add(FTransform(FRotator(0.f, Dice.FRandRange(0.f, 360.f), 0.f), Hq::ToUnreal(P.X, Y - 0.10f, P.Y), FVector(S * 1.45f, S * 1.45f, S)));
+			}
+			if (RXf.Num() > 0) { TArray<int32> Idx; Idx.Init(0, RXf.Num()); ReedC->AddInstances(RXf, Idx, false); }
+		}
+		// Pass 3 R2: Dense golden-olive grass tufts covering bare left slope & framing foreground bunker lip!
+		{
+			TArray<UStaticMesh*> AutGrass;
+			for (const TCHAR* GP : { TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch.SM_Grass_patch"), TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_02.SM_Grass_patch_02"), TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_03.SM_Grass_patch_03") })
+			{
+				if (UStaticMesh* GM = LoadSM(GP)) AutGrass.Add(GM);
+			}
+			if (AutGrass.Num() > 0)
+			{
+				TArray<UHierarchicalInstancedStaticMeshComponent*> AGComps;
+				TArray<TArray<FTransform>> AGXfs;
+				for (UStaticMesh* GM : AutGrass) { AGComps.Add(MakeHISM(Owner, HoleParts, GM, 250.f, false)); AGXfs.AddDefaulted(); }
+				for (int32 K = 0; K < 2600; K++)
+				{
+					const float FwdM = Dice.FRandRange(4.f, FMath::Min(HoleLen * 0.85f, 210.f));
+					const float LatM = (K < 1800) ? Dice.FRandRange(-62.f, -8.f) : Dice.FRandRange(8.f, 52.f);
+					const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
+					float Fw, Gr, Bk, Te, Wa;
+					if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
+					const bool bLip = (Bk >= 0.96f && Bk <= 1.24f && Fw >= 0.5f && Gr >= 1.05f);
+					if (!bLip && (Fw < 1.8f || Te < 2.2f || Gr < 1.15f || Bk < 1.10f || Wa < 1.02f)) continue;
+					const float Y = Hole.HeightAt(P.X, P.Y);
+					if (Y < Hole.WaterLevel + 0.10f) continue;
+					const int32 Gi = K % AutGrass.Num();
+					const FBox Box = AutGrass[Gi]->GetBoundingBox();
+					const float S = (Dice.FRandRange(0.28f, 0.54f) * 100.f) / FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
+					AGXfs[Gi].Add(FTransform(FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-6.f, 6.f)), Hq::ToUnreal(P.X, Y - 0.08f, P.Y) - FVector(0.f, 0.f, Box.Min.Z * S), FVector(S * Dice.FRandRange(2.5f, 4.2f), S * Dice.FRandRange(2.5f, 4.2f), S)));
+				}
+				for (int32 i = 0; i < AGComps.Num(); i++) if (AGXfs[i].Num() > 0) AGComps[i]->AddInstances(AGXfs[i], false);
+			}
 		}
 	}
 

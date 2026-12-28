@@ -930,7 +930,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// 6. DISTANT HIGH SKY-CRAGS (TECKNAT/CARTOON BACKDROP ONLY, ZERO SHADOWS!)
 	//    Eliminated completely in Realistic/Sommar & Host; never low over fairway!
 	// =========================================================================
-	if (bCartoon && (Archetype == 0 || Archetype == 1) && CliffGranite)
+	if ((false) && bCartoon && (Archetype == 0 || Archetype == 1) && CliffGranite)
 	{
 		const float SkyCrags[][4] = {
 			{ HoleDist + 135.f, -HoleSide * 95.f, 108.f, 24.f },

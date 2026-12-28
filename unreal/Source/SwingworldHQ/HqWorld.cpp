@@ -124,7 +124,7 @@ void AHqWorld::BeginPlay()
 	Sun->Temperature = 5450.f;
 	Sun->bAtmosphereSunLight = true;
 	Sun->LightSourceAngle = 0.75f;
-	Sun->IndirectLightingIntensity = 0.95f;
+	Sun->IndirectLightingIntensity = 1.25f;
 	Sun->DynamicShadowCascades = 3;
 	Sun->CascadeDistributionExponent = 2.4f;
 	Sun->DynamicShadowDistanceMovableLight = 32000.f;
@@ -1039,8 +1039,8 @@ void AHqWorld::BuildHole()
 	if (bMagic && !bBlockCourse)
 	{
 		// Warm magical sunlit golden-afternoon angle (45 deg elevation: luminous volumetric god-rays, ZERO dark tee shadows!)
-		const float ElevRadMG = FMath::DegreesToRadians(Hole.bAutumn ? 50.0f : 54.0f);
-		const float AzMG = Hole.TeeHeading + 0.42f;
+		const float ElevRadMG = FMath::DegreesToRadians(Hole.bAutumn ? 58.0f : 64.0f);
+		const float AzMG = Hole.TeeHeading + 1.35f;
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMG) * FMath::Cos(ElevRadMG), FMath::Sin(ElevRadMG), -FMath::Cos(AzMG) * FMath::Cos(ElevRadMG))).GetSafeNormal();
 	}
 	if (bBlockKingdom && !Hole.bAutumn)
@@ -2594,7 +2594,9 @@ void AHqWorld::BuildPlants()
 					FVector At = Hq::ToUnreal(T[1], GroundY - RootSink, T[3]);
 					At.Z += -B.Min.Z * Scale;
 					const FRotator Turn(0.f, FMath::RadiansToDegrees(T[6]), 0.f);
-					const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
+					const float DistSqTee = FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z);
+				const bool bNoTeeShadow = (Hole.Course == TEXT("magic-golf") && DistSqTee < 68.f * 68.f);
+				const bool bNear = !bNoTeeShadow && (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
 					(bNear ? XNear[V] : XFar[V]).Add(FTransform(Turn, At, FVector(Scale, Scale, Scale)));
 				}
 				for (int32 V = 0; V < VoxelMeshes.Num(); V++)
@@ -3017,8 +3019,8 @@ void AHqWorld::BuildPlants()
 			for (int32 I = 0; I < Saplings.Num(); I++)
 			{
 				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(Saplings[I], 220.f, 340.f);
-				C->SetCastShadow(true);
-				const FString SapTint = bCoastBiome ? TEXT("coastal_sapling") : (bHeathBiome ? (I == 0 ? TEXT("bamboo") : TEXT("lavender")) : ((I == 0) ? TEXT("maple") : TEXT("sapling")));
+				C->SetCastShadow(Hole.Course != TEXT("magic-golf"));
+				const FString SapTint = bCoastBiome ? TEXT("coastal_sapling") : (bHeathBiome ? TEXT("sapling") : ((I == 0) ? TEXT("maple") : TEXT("sapling")));
 				ApplyMegaplantSeasonTint(C, Saplings[I], SapTint, I, Hole.bAutumn);
 				SapComps.Add(C);
 				SapBoxes.Add(Saplings[I]->GetImportedBounds().GetBox());
@@ -3038,7 +3040,8 @@ void AHqWorld::BuildPlants()
 			const FVector2D Fwd2D(FMath::Sin(Hole.TeeHeading), -FMath::Cos(Hole.TeeHeading));
 			auto IsSafeWoodlandFloor = [&](float Wx, float Wz) -> bool
 			{
-				if (FMath::Square(Wx - Hole.Tee.X) + FMath::Square(Wz - Hole.Tee.Z) < 18.f * 18.f) return false;
+				const float SapTeeClr = (Hole.Course == TEXT("magic-golf")) ? 36.f : 18.f;
+				if (FMath::Square(Wx - Hole.Tee.X) + FMath::Square(Wz - Hole.Tee.Z) < SapTeeClr * SapTeeClr) return false;
 				if (FMath::Square(Wx - Hole.Pin.X) + FMath::Square(Wz - Hole.Pin.Z) < 16.f * 16.f) return false;
 				const FVector2D Rel(Wx - Tee2D.X, Wz - Tee2D.Y);
 				const float Ahead = FVector2D::DotProduct(Rel, Fwd2D);
@@ -3514,7 +3517,9 @@ void AHqWorld::BuildCourseProps()
 		const FRotator FrameRot(0.f, BaseYawDeg, 0.f);
 		const FVector WorldPos = OriginU + FrameRot.RotateVector(LocalOffsetCm);
 		const FRotator WorldRot = (FQuat(FrameRot) * FQuat(FRotator(ExtraPitch, 0.f, ExtraRoll))).Rotator();
-		HoleParts.Add(AddShape(TEXT("Cube"), Mat, WorldPos, SizeCm / 100.0, WorldRot));
+		UStaticMeshComponent* BoxC = AddShape(TEXT("Cube"), Mat, WorldPos, SizeCm / 100.0, WorldRot);
+		if (BoxC && Hole.Course == TEXT("magic-golf")) BoxC->SetCastShadow(false);
+		HoleParts.Add(BoxC);
 	};
 
 	auto SampleSurface = [&](float X, float Z, float& OutFairway, float& OutGreen, float& OutBunker, float& OutTee, float& OutWater) -> bool

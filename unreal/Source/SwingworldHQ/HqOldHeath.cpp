@@ -239,7 +239,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			}
 		}
 
-		const float CragTopY = CastleGroundY + 4.8f;
+		const float CragTopY = CastleGroundY + 8.5f;
 		auto PlaceCastlePiece = [&](UStaticMesh* M, const FVector2D& OffsetLocal, float TargetHeightM, float LocalYaw)
 		{
 			if (!M) return;
@@ -254,26 +254,24 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		const int32 RuinStyle = FMath::Abs(Hole.Number) % 3;
 		if (RuinStyle == 0 && MaridalenChurch)
 		{
-			PlaceCastlePiece(MaridalenChurch, FVector2D(  0.f,   0.f), 16.5f,  24.f);
-			PlaceCastlePiece(MaridalenSlabs,  FVector2D(  2.f,  -4.f),  2.8f,  24.f);
-			PlaceCastlePiece(TowerSM,         FVector2D(-18.f, -12.f), 26.0f,  42.f);
-			PlaceCastlePiece(StoneArchSM,     FVector2D( 16.f, -10.f),  8.5f, -18.f);
+			PlaceCastlePiece(MaridalenChurch, FVector2D(  0.f,   0.f), 18.0f,  24.f);
+			PlaceCastlePiece(MaridalenMod2 ? MaridalenMod2 : StoneArchSM, FVector2D(-16.f, -10.f), 13.5f, 42.f);
+			PlaceCastlePiece(MaridalenSlabs,  FVector2D(  2.f,  -4.f),  3.0f,  24.f);
+			PlaceCastlePiece(StoneArchSM,     FVector2D( 15.f,  -9.f),  9.0f, -18.f);
 		}
 		else if (RuinStyle == 2 && (MaridalenMod1 || DruidThroneSM))
 		{
-			PlaceCastlePiece(MaridalenMod1 ? MaridalenMod1 : WallSM, FVector2D(  0.f,   0.f), 14.0f,  15.f);
-			PlaceCastlePiece(MaridalenMod2 ? MaridalenMod2 : GateSM, FVector2D(-14.f,  -8.f), 13.5f, -35.f);
-			PlaceCastlePiece(DruidThroneSM,   FVector2D( 12.f,  -9.f),  9.0f,  55.f);
-			PlaceCastlePiece(StoneArchSM,     FVector2D( -6.f,  12.f),  8.5f,  80.f);
+			PlaceCastlePiece(MaridalenMod1 ? MaridalenMod1 : StoneArchSM, FVector2D(  0.f,   0.f), 15.5f,  15.f);
+			PlaceCastlePiece(MaridalenMod2 ? MaridalenMod2 : DruidThroneSM, FVector2D(-14.f,  -8.f), 14.0f, -35.f);
+			PlaceCastlePiece(DruidThroneSM,   FVector2D( 12.f,  -9.f),  9.5f,  55.f);
+			PlaceCastlePiece(StoneArchSM,     FVector2D( -6.f,  12.f),  8.8f,  80.f);
 		}
 		else
 		{
-			PlaceCastlePiece(TowerSM,         FVector2D(  0.f,   0.f), 30.f,  18.f);
-			PlaceCastlePiece(WallSM,          FVector2D(-11.f,  -9.f), 14.5f, 35.f);
-			PlaceCastlePiece(MaridalenChurch ? MaridalenChurch : GateSM, FVector2D(15.f, -11.f), 15.0f, -24.f);
-			PlaceCastlePiece(TowerSM,         FVector2D(-20.f, -16.f), 21.f,  64.f);
-			PlaceCastlePiece(GuardSM,         FVector2D(  5.f,  13.f), 14.f, -45.f);
-			PlaceCastlePiece(StoneArchSM,     FVector2D( 24.f,   2.f),  8.0f,  12.f);
+			PlaceCastlePiece(MaridalenChurch ? MaridalenChurch : StoneArchSM, FVector2D(  0.f,   0.f), 22.5f,  18.f);
+			PlaceCastlePiece(MaridalenMod2 ? MaridalenMod2 : WallSM, FVector2D(-14.f, -10.f), 14.5f, 38.f);
+			PlaceCastlePiece(DruidThroneSM ? DruidThroneSM : GuardSM, FVector2D( 13.f,  -9.f), 10.5f, -24.f);
+			PlaceCastlePiece(StoneArchSM,     FVector2D( 20.f,   4.f),  8.8f,  16.f);
 		}
 	}
 	else if (bHasRuinsLandmark && MatVoxel)
@@ -324,7 +322,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// 3. AUTHENTIC WEATHERED SCOTTISH DRY-STONE HEATHLAND WALL (Real StoneWall!)
 	// =========================================================================
 	// Replaces ugly giant EmitChiseledBlock cubes with real weathered StoneWall + mossy granite fieldstones
-	if (!Hole.bBlock && BoulderMeshes.Num() > 0)
+	// Pass 3: Remove lined-up smooth gray potato boulders in favor of fractured Megascans granite outcrops
+	if ((false) && !Hole.bBlock && BoulderMeshes.Num() > 0)
 	{
 		// Authentic weathered Scottish dry-stone dyke built from overlapping mossy granite fieldstones (zero white plaster panels!)
 		TArray<UHierarchicalInstancedStaticMeshComponent*> DykeComps;
@@ -407,35 +406,36 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		}
 	}
 
-	if (!Hole.bBlock && BoulderMeshes.Num() > 0)
+	if (!Hole.bBlock && (CliffMeshes.Num() > 0 || BoulderMeshes.Num() > 0))
 	{
+		const TArray<UStaticMesh*>& OutcropPool = (CliffMeshes.Num() > 0) ? CliffMeshes : BoulderMeshes;
 		TArray<UHierarchicalInstancedStaticMeshComponent*> RockComps;
 		TArray<TArray<FTransform>> RockXforms;
-		for (UStaticMesh* BM : BoulderMeshes)
+		for (UStaticMesh* BM : OutcropPool)
 		{
 			RockComps.Add(MakeHISM(Owner, HoleParts, BM, 600.f, true));
 			RockXforms.AddDefaulted();
 		}
 		int32 Placed = 0;
-		for (int32 Attempt = 0; Attempt < 1600 && Placed < 58; Attempt++)
+		for (int32 Attempt = 0; Attempt < 1400 && Placed < 38; Attempt++)
 		{
-			const float U = Dice.FRandRange(0.05f, 0.95f);
-			const float V = Dice.FRandRange(0.05f, 0.95f);
+			const float U = Dice.FRandRange(0.06f, 0.94f);
+			const float V = Dice.FRandRange(0.06f, 0.94f);
 			const float X = Hole.MinX + U * Hole.Width;
 			const float Z = Hole.MinZ + V * Hole.Depth;
 			float Fw, Gr, Bk, Te, Wa;
 			if (!SampleSurface(Hole, X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-			if (Fw < 7.5f || Te < 8.0f || Bk < 1.25f || Wa < 1.15f || Gr < 1.35f) continue;
+			if (Fw < 8.5f || Te < 10.0f || Bk < 1.30f || Wa < 1.15f || Gr < 1.40f) continue;
 			const float Y = Hole.HeightAt(X, Z);
-			if (Y < Hole.WaterLevel + 0.15f) continue;
-			const int32 Idx = Dice.RandRange(0, BoulderMeshes.Num() - 1);
-			const FBox Box = BoulderMeshes[Idx]->GetBoundingBox();
-			const float TargetH = Dice.FRandRange(0.85f, 2.4f);
+			if (Y < Hole.WaterLevel + 0.20f) continue;
+			const int32 Idx = Dice.RandRange(0, OutcropPool.Num() - 1);
+			const FBox Box = OutcropPool[Idx]->GetBoundingBox();
+			const float TargetH = Dice.FRandRange(1.25f, 3.10f);
 			const float S = (TargetH * 100.f) / FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
-			const FVector Loc = Hq::ToUnreal(X, Y - TargetH * 0.25f, Z) - FVector(0.f, 0.f, Box.Min.Z * S);
+			const FVector Loc = Hq::ToUnreal(X, Y - TargetH * 0.36f, Z) - FVector(0.f, 0.f, Box.Min.Z * S);
 			RockXforms[Idx].Add(FTransform(
-				FRotator(Dice.FRandRange(-8.f, 8.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-8.f, 8.f)),
-				Loc, FVector(S * Dice.FRandRange(1.0f, 1.45f), S * Dice.FRandRange(0.95f, 1.35f), S * Dice.FRandRange(0.68f, 1.0f))));
+				FRotator(Dice.FRandRange(-7.f, 7.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-7.f, 7.f)),
+				Loc, FVector(S * Dice.FRandRange(1.05f, 1.55f), S * Dice.FRandRange(1.0f, 1.45f), S * Dice.FRandRange(0.70f, 0.95f))));
 			Placed++;
 		}
 		for (int32 i = 0; i < RockComps.Num(); i++)
@@ -468,27 +468,94 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				GComps.Add(MakeHISM(Owner, HoleParts, GM, 240.f, false));
 				GXfs.AddDefaulted();
 			}
-			const float FwdMax = FMath::Min(HoleLen * 0.95f, 220.f);
-			for (int32 K = 0; K < 1650; K++)
+			const float FwdMax = FMath::Min(HoleLen * 0.98f, 250.f);
+			for (int32 K = 0; K < 4600; K++)
 			{
-				const bool bNear = (K < 950);
-				const float FwdM = bNear ? Dice.FRandRange(4.f, 95.f) : Dice.FRandRange(45.f, FMath::Max(80.f, FwdMax));
-				const float LatM = bNear ? Dice.FRandRange(-42.f, 42.f) : Dice.FRandRange(-62.f, 62.f);
+				const bool bNear = (K < 2600);
+				const float FwdM = bNear ? Dice.FRandRange(3.f, 115.f) : Dice.FRandRange(50.f, FMath::Max(90.f, FwdMax));
+				const float LatM = bNear ? Dice.FRandRange(-52.f, 52.f) : Dice.FRandRange(-78.f, 78.f);
 				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-				if (Fw < 1.4f || Te < 2.0f || Gr < 1.18f || Bk < 1.10f || Wa < 1.03f) continue;
+				const bool bBunkerLip = (Bk >= 0.97f && Bk <= 1.24f && Fw >= 0.5f && Gr >= 1.05f);
+				if (!bBunkerLip && (Fw < 1.3f || Te < 1.8f || Gr < 1.15f || Bk < 1.06f || Wa < 1.02f)) continue;
 				const float Y = Hole.HeightAt(P.X, P.Y);
-				if (Y < Hole.WaterLevel + 0.12f) continue;
+				if (Y < Hole.WaterLevel + 0.08f) continue;
 				const int32 Gi = K % GrassTufts.Num();
 				const FBox Box = GrassTufts[Gi]->GetBoundingBox();
 				const float MeshH = FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
-				const float TargetH = Dice.FRandRange(0.18f, 0.36f);
+				const float TargetH = bBunkerLip ? Dice.FRandRange(0.28f, 0.44f) : Dice.FRandRange(0.26f, 0.52f);
 				const float S = (TargetH * 100.f) / MeshH;
 				GXfs[Gi].Add(FTransform(
 					FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-6.f, 6.f)),
 					Hq::ToUnreal(P.X, Y - 0.08f, P.Y) - FVector(0.f, 0.f, Box.Min.Z * S),
-					FVector(S * Dice.FRandRange(2.0f, 3.2f), S * Dice.FRandRange(2.0f, 3.2f), S)));
+					FVector(S * Dice.FRandRange(2.6f, 4.4f), S * Dice.FRandRange(2.6f, 4.4f), S)));
+			}
+			if (USkeletalMesh* ReedSK = LoadSK(TEXT("/Game/Megaplant_Library/Plant_Dry_Common_Reeds/Plant_Dry_Common_Reeds_01/Plant_Dry_Common_Reeds_01_A.Plant_Dry_Common_Reeds_01_A")))
+			{
+				UInstancedSkinnedMeshComponent* ReedC = NewObject<UInstancedSkinnedMeshComponent>(Owner);
+				ReedC->SetupAttachment(Owner->GetRootComponent());
+				ReedC->SetMobility(EComponentMobility::Static);
+				ReedC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				ReedC->SetSkinnedAsset(ReedSK);
+				ReedC->SetCastShadow(false);
+				ReedC->SetCullDistances(0, 32000);
+				ReedC->RegisterComponent();
+				HoleParts.Add(ReedC);
+				const FBox RBox = ReedSK->GetImportedBounds().GetBox();
+				const float RMeshH = FMath::Max(10.f, (float)(RBox.Max.Z - RBox.Min.Z));
+				TArray<FTransform> RXf;
+				for (int32 Ri = 0; Ri < 2400; Ri++)
+				{
+					const float FwdM = Dice.FRandRange(12.f, FMath::Min(HoleLen + 30.f, 280.f));
+					const float LatM = Dice.FRandRange(-62.f, 62.f);
+					const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
+					float Fw, Gr, Bk, Te, Wa;
+					if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
+					if (Wa < 0.86f || Wa > 1.30f || Fw < 1.1f || Gr < 1.10f) continue;
+					const float Y = FMath::Max(Hole.HeightAt(P.X, P.Y), Hole.WaterLevel - 0.18f);
+					const float S = (Dice.FRandRange(0.95f, 1.75f) * 100.f) / RMeshH;
+					RXf.Add(FTransform(FRotator(0.f, Dice.FRandRange(0.f, 360.f), 0.f), Hq::ToUnreal(P.X, Y - 0.10f, P.Y), FVector(S * 1.35f, S * 1.35f, S)));
+				}
+				if (RXf.Num() > 0) { TArray<int32> Idx; Idx.Init(0, RXf.Num()); ReedC->AddInstances(RXf, Idx, false); }
+			}
+			// Pass 3 R2: Clustered Scottish Scots Pine groves on bare left & right background ridges (zero uniform polka-dot scatter!)
+			if (USkeletalMesh* PineSK = LoadSK(TEXT("/Game/Megaplant_Library/Tree_Baltic_Pine/Tree_Baltic_Pine_01/Tree_Baltic_Pine_01_A.Tree_Baltic_Pine_01_A")))
+			{
+				UInstancedSkinnedMeshComponent* PineC = NewObject<UInstancedSkinnedMeshComponent>(Owner);
+				PineC->SetupAttachment(Owner->GetRootComponent());
+				PineC->SetMobility(EComponentMobility::Static);
+				PineC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				PineC->SetSkinnedAsset(PineSK);
+				PineC->SetCastShadow(true);
+				PineC->SetCullDistances(0, 75000);
+				PineC->RegisterComponent();
+				HoleParts.Add(PineC);
+				const FBox PBox = PineSK->GetImportedBounds().GetBox();
+				const float PMeshH = FMath::Max(10.f, (float)(PBox.Max.Z - PBox.Min.Z));
+				TArray<FTransform> PXf;
+				const float GroveCenters[][2] = {
+					{ 85.f, -68.f }, { 145.f, -82.f }, { 210.f, -92.f },
+					{ 95.f,  66.f }, { 165.f,  78.f }, { 230.f,  86.f },
+					{ 275.f, -45.f }, { 285.f,  48.f }
+				};
+				for (int32 gi = 0; gi < 8; gi++)
+				{
+					for (int32 ti = 0; ti < 11; ti++)
+					{
+						const float Ang = Dice.FRandRange(0.f, UE_TWO_PI);
+						const float Rad = Dice.FRandRange(3.f, 24.f);
+						const FVector2D P = Tee2D + Fwd * (GroveCenters[gi][0] + FMath::Cos(Ang) * Rad) + Right * (GroveCenters[gi][1] + FMath::Sin(Ang) * Rad);
+						float Fw, Gr, Bk, Te, Wa;
+						if (SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa) && (Fw < 14.f || Gr < 2.0f || Te < 18.f || Wa < 1.3f)) continue;
+						if (Hole.IsInsideLandmarkExclusion(P.X, P.Y, 6.f)) continue;
+						const float Y = Hole.HeightAt(P.X, P.Y);
+						if (Y < Hole.WaterLevel + 0.5f) continue;
+						const float S = (Dice.FRandRange(12.f, 21.f) * 100.f) / PMeshH;
+						PXf.Add(FTransform(FRotator(0.f, Dice.FRandRange(0.f, 360.f), 0.f), Hq::ToUnreal(P.X, Y - 0.6f, P.Y), FVector(S, S, S)));
+					}
+				}
+				if (PXf.Num() > 0) { TArray<int32> Idx; Idx.Init(0, PXf.Num()); PineC->AddInstances(PXf, Idx, false); }
 			}
 			for (int32 i = 0; i < GComps.Num(); i++)
 			{

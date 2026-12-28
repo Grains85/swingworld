@@ -513,10 +513,12 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		// B) Subtle distant misty coastal peninsulas (1600-2000m out — soft Pebble Beach horizon silhouette!)
 		{
 			const FVector2D CapeL = Tee2 + Fwd * 1620.f + Right * (-920.f);
-			AddCliff(1, CapeL.X, CapeL.Y, WL + 36.f, 640.f, TeeYawDeg + 18.f, 0.f, 0.f, 0.24f);
-			AddCliff(2, CapeL.X + Right.X * 240.f + Fwd.X * 60.f, CapeL.Y + Right.Y * 240.f + Fwd.Y * 60.f, WL + 22.f, 420.f, TeeYawDeg + 142.f, 0.f, 0.f, 0.20f);
+			// Pass 3: Dramatic vertical stratified coastal sea-stack headlands (ZERO flat pancake slab!)
+			AddCliff(1, CapeL.X, CapeL.Y, WL + 72.f, 220.f, TeeYawDeg + 18.f, 0.f, 0.f, 0.88f);
+			AddCliff(0, CapeL.X + Right.X * 145.f - Fwd.X * 40.f, CapeL.Y + Right.Y * 145.f - Fwd.Y * 40.f, WL + 52.f, 155.f, TeeYawDeg + 132.f, 0.f, 0.f, 0.94f);
+			AddCliff(2, CapeL.X - Right.X * 120.f + Fwd.X * 65.f, CapeL.Y - Right.Y * 120.f + Fwd.Y * 65.f, WL + 44.f, 140.f, TeeYawDeg - 52.f, 0.f, 0.f, 0.84f);
 			const FVector2D CapeR = Tee2 + Fwd * 1950.f + Right * 260.f;
-			AddCliff(2, CapeR.X, CapeR.Y, WL + 28.f, 520.f, TeeYawDeg - 58.f, 0.f, 0.f, 0.22f);
+			AddCliff(2, CapeR.X, CapeR.Y, WL + 58.f, 195.f, TeeYawDeg - 58.f, 0.f, 0.f, 0.84f);
 		}
 	}
 
@@ -526,22 +528,78 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// Monumental layered Megascans coastal granite escarpment along the visible left ocean cliff edge!
 	if (!Hole.bBlock)
 	{
+		// Pass 3 R2: Continuous 3-layer monumental overlapping Megascans coastal cliff escarpment!
 		const float EscarpSpots[][4] = {
-			{ 58.f,  -46.f, 26.f,  15.f },
-			{ 96.f,  -56.f, 34.f, -22.f },
-			{ 148.f, -64.f, 40.f,  48.f },
-			{ 210.f, -72.f, 46.f, -35.f },
-			{ 275.f, -82.f, 52.f,  72.f },
+			{  24.f, -34.f, 28.f,  12.f },
+			{  48.f, -40.f, 34.f, -16.f },
+			{  76.f, -46.f, 38.f,  18.f },
+			{ 106.f, -52.f, 44.f, -14.f },
+			{ 138.f, -58.f, 48.f,  22.f },
+			{ 174.f, -64.f, 54.f, -18.f },
+			{ 212.f, -70.f, 58.f,  15.f },
+			{ 252.f, -76.f, 62.f, -20.f },
+			{ 296.f, -84.f, 68.f,  24.f },
 		};
-		for (int32 ei = 0; ei < 5; ei++)
+		for (int32 ei = 0; ei < 9; ei++)
 		{
 			FVector2D EP = Tee2 + Fwd * EscarpSpots[ei][0] + Right * EscarpSpots[ei][1];
-			if (Hole.FindClearLandmarkSpot(EP, -Right, 18.f, EP, 80.f))
+			if (Hole.FindClearLandmarkSpot(EP, -Right, 16.f, EP, 70.f))
 			{
-				const float EY = FMath::Max(Hole.HeightAt(EP.X, EP.Y) + 1.5f, WL + 10.f + ei * 3.5f);
-				AddCliff(ei % 3, EP.X, EP.Y, EY, EscarpSpots[ei][2], TeeYawDeg + EscarpSpots[ei][3], 0.f, 0.f, 1.15f);
-				EmitSurfFoam(EP.X - Right.X * 16.f, EP.Y - Right.Y * 16.f, -Right.X, -Right.Y, 44.f, 26.f, 0.05f);
-				Hole.AddLandmarkExclusion(EP.X, EP.Y, 16.f);
+				const float EY = FMath::Max(Hole.HeightAt(EP.X, EP.Y) + 14.0f, WL + 26.f + ei * 3.8f);
+				AddCliff(ei % 3, EP.X, EP.Y, EY, EscarpSpots[ei][2], TeeYawDeg + EscarpSpots[ei][3], 0.f, 0.f, 1.38f);
+				EmitSurfFoam(EP.X - Right.X * 16.f, EP.Y - Right.Y * 16.f, -Right.X, -Right.Y, 48.f, 28.f, 0.05f);
+				Hole.AddLandmarkExclusion(EP.X, EP.Y, 15.f);
+			}
+		}
+		// Dense coastal golden fescue grass tufts breaking up smooth hills & framing tee edges!
+		{
+			TArray<UStaticMesh*> CoastGrass;
+			for (const TCHAR* GP : { TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch.SM_Grass_patch"), TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_02.SM_Grass_patch_02"), TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_03.SM_Grass_patch_03") })
+			{
+				if (UStaticMesh* GM = LoadObject<UStaticMesh>(nullptr, GP, nullptr, LOAD_NoWarn | LOAD_Quiet)) CoastGrass.Add(GM);
+			}
+			if (CoastGrass.Num() > 0)
+			{
+				TArray<UHierarchicalInstancedStaticMeshComponent*> CGComps;
+				TArray<TArray<FTransform>> CGXfs;
+				for (UStaticMesh* GM : CoastGrass)
+				{
+					UHierarchicalInstancedStaticMeshComponent* H = NewObject<UHierarchicalInstancedStaticMeshComponent>(Owner);
+					H->SetupAttachment(Owner->GetRootComponent());
+					H->SetMobility(EComponentMobility::Static);
+					H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					H->SetStaticMesh(GM);
+					H->SetCastShadow(false);
+					H->SetCullDistances(0, 26000);
+					H->RegisterComponent();
+					HoleParts.Add(H);
+					CGComps.Add(H);
+					CGXfs.AddDefaulted();
+				}
+				for (int32 K = 0; K < 2600; K++)
+				{
+					const float FwdM = Dice.FRandRange(4.f, FMath::Min(FVector2D::Distance(Tee2, Pin2) * 0.92f, 240.f));
+					const float LatM = Dice.FRandRange(-42.f, 76.f);
+					const FVector2D P = Tee2 + Fwd * FwdM + Right * LatM;
+					const float U = (P.X - Hole.MinX) / Hole.Width;
+					const float V = (P.Y - Hole.MinZ) / Hole.Depth;
+					if (U <= 0.01f || V <= 0.01f || U >= 0.99f || V >= 0.99f) continue;
+					const int32 SI = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
+					if (SI + 3 >= Hole.SurfaceA.Num() || SI + 1 >= Hole.SurfaceB.Num()) continue;
+					const float Fw = (Hole.SurfaceA[SI] - 128) / 10.f;
+					const float Gr = Hole.SurfaceA[SI + 1] / 100.f;
+					const float Bk = Hole.SurfaceA[SI + 2] / 100.f;
+					const float Te = (Hole.SurfaceA[SI + 3] - 128) / 10.f;
+					const float Wa = Hole.SurfaceB[SI + 1] / 100.f;
+					if (Fw < 1.8f || Te < 2.2f || Gr < 1.20f || Bk < 1.15f || Wa < 1.05f) continue;
+					const float Y = Hole.HeightAt(P.X, P.Y);
+					if (Y < WL + 1.0f) continue;
+					const int32 Gi = K % CoastGrass.Num();
+					const FBox Box = CoastGrass[Gi]->GetBoundingBox();
+					const float S = (Dice.FRandRange(0.28f, 0.58f) * 100.f) / FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
+					CGXfs[Gi].Add(FTransform(FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-6.f, 6.f)), Hq::ToUnreal(P.X, Y - 0.08f, P.Y) - FVector(0.f, 0.f, Box.Min.Z * S), FVector(S * Dice.FRandRange(2.4f, 4.0f), S * Dice.FRandRange(2.4f, 4.0f), S)));
+				}
+				for (int32 i = 0; i < CGComps.Num(); i++) if (CGXfs[i].Num() > 0) CGComps[i]->AddInstances(CGXfs[i], false);
 			}
 		}
 	}
@@ -577,9 +635,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		// B) Smooth 32-segment tapered masonry tower (23.5m tall above plinth) with heritage crimson bands
 		const float Z0 = 235.f;
 		BWhite.AddSmoothFrustum(BaseU + FVector(0, 0, Z0),          395.f, 350.f, 560.f, 32, false, false, 6.f, 2.5f);
-		BRed.AddSmoothFrustum(  BaseU + FVector(0, 0, Z0 + 560.f),  350.f, 322.f, 360.f, 32, false, false, 6.f, 1.5f);
+		// Pass 3: Stately classic white-washed stone coastal lighthouse (zero toy candy-striped cone!)
+		BWhite.AddSmoothFrustum(BaseU + FVector(0, 0, Z0 + 560.f),  350.f, 322.f, 360.f, 32, false, false, 6.f, 1.5f);
 		BWhite.AddSmoothFrustum(BaseU + FVector(0, 0, Z0 + 920.f),  322.f, 282.f, 520.f, 32, false, false, 6.f, 2.2f);
-		BRed.AddSmoothFrustum(  BaseU + FVector(0, 0, Z0 + 1440.f), 282.f, 256.f, 340.f, 32, false, false, 6.f, 1.4f);
+		BWhite.AddSmoothFrustum(BaseU + FVector(0, 0, Z0 + 1440.f), 282.f, 256.f, 340.f, 32, false, false, 6.f, 1.4f);
 		BWhite.AddSmoothFrustum(BaseU + FVector(0, 0, Z0 + 1780.f), 256.f, 240.f, 210.f, 32, true,  false, 6.f, 1.0f);
 
 		// Subtle stone stringcourses & 16 corbeled stone brackets supporting the cantilevered gallery
