@@ -6,6 +6,7 @@
 #include "HqVoxel.h"
 #include "HqBlockKingdom.h"
 #include "HqCliffCoast.h"
+#include "HqMagicGolf.h"
 #include "HqWorld.generated.h"
 
 class ACameraActor;
@@ -211,6 +212,7 @@ private:
 	FHqVoxelEngine VoxelEngine;
 	FHqBlockKingdomViews BlockKingdomViews;
 	FHqCliffCoastViews CliffCoastViews;
+	FHqMagicGolfViews MagicGolfViews;
 	TArray<FHqFrame> Frames;
 	/** The game's clock less ours, so that frames that arrive unevenly are shown evenly. */
 	double ClockOffset = 0.0;

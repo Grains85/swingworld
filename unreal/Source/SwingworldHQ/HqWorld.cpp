@@ -894,6 +894,7 @@ void AHqWorld::ClearHole()
 	VoxelEngine.Reset();
 	BlockKingdomViews = FHqBlockKingdomViews{};
 	CliffCoastViews = FHqCliffCoastViews{};
+	MagicGolfViews = FHqMagicGolfViews{};
 	for (UActorComponent* Part : HoleParts)
 	{
 		if (Part) Part->DestroyComponent();
@@ -989,6 +990,7 @@ void AHqWorld::BuildHole()
 	VoxelEngine.Reset();
 	BlockKingdomViews = FHqBlockKingdomViews{};
 	CliffCoastViews = FHqCliffCoastViews{};
+	MagicGolfViews = FHqMagicGolfViews{};
 	for (UActorComponent* Part : HoleParts)
 	{
 		if (Part) Part->DestroyComponent();
@@ -1034,6 +1036,13 @@ void AHqWorld::BuildHole()
 		const float CosE = FMath::Cos(ElevRad);
 		const FVector3f MiddaySun(FMath::Sin(Az) * CosE, FMath::Sin(ElevRad), -FMath::Cos(Az) * CosE);
 		SunDirUnreal = Hq::Direction(MiddaySun).GetSafeNormal();
+	}
+	if (bMagic && !bBlockCourse)
+	{
+		// Warm magical sunlit golden-afternoon angle (45 deg elevation: luminous volumetric god-rays, ZERO dark tee shadows!)
+		const float ElevRadMG = FMath::DegreesToRadians(Hole.bAutumn ? 50.0f : 54.0f);
+		const float AzMG = Hole.TeeHeading + 0.42f;
+		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzMG) * FMath::Cos(ElevRadMG), FMath::Sin(ElevRadMG), -FMath::Cos(AzMG) * FMath::Cos(ElevRadMG))).GetSafeNormal();
 	}
 	if (bBlockKingdom && !Hole.bAutumn)
 	{
@@ -1823,7 +1832,7 @@ void AHqWorld::BuildGround()
 		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
 		Turf->SetScalarParameterValue(TEXT("FescueAmt"), Hole.Arch.FescueProminence);
-		const float BiomeVal = (Hole.Course == TEXT("cliff-coast")) ? 1.f : ((Hole.Course == TEXT("old-heath")) ? 2.f : 0.f);
+		const float BiomeVal = Hole.bCartoon ? 5.0f : ((Hole.Course == TEXT("cliff-coast")) ? 1.0f : ((Hole.Course == TEXT("old-heath")) ? 2.0f : 0.0f));
 		Turf->SetScalarParameterValue(TEXT("CourseBiome"), BiomeVal);
 	}
 	GroundTurf = Turf;
@@ -4495,6 +4504,10 @@ void AHqWorld::BuildCourseProps()
 	{
 		HqCliffCoast::Build(this, Hole, HoleParts, CliffCoastViews);
 	}
+	if (Hole.Course == TEXT("magic-golf"))
+	{
+		HqMagicGolf::Build(this, Hole, HoleParts, MagicGolfViews);
+	}
 
 	// =========================================================================
 	// 10C. KÖRSBÄRSDALEN (SAKURA VALLEY): GRANITE GARDEN CRAGS, STONE LANTERNS (TORO), FLAGSTONE WALKWAYS & VERMILION FOOTBRIDGE
@@ -4734,7 +4747,7 @@ void AHqWorld::BuildCourseProps()
 	// 10D. TOWERING CLIFFS, ANIMATED WATERFALLS & COURSE LANDMARKS
 	//      (Dino Safari, Pirate Island & Magic Golf)
 	// =========================================================================
-	if (Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf"))
+	if (Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island"))
 	{
 		const bool bDinoC = (Hole.Course == TEXT("dino-safari"));
 		const bool bPirateC = (Hole.Course == TEXT("pirate-island"));
@@ -7177,12 +7190,7 @@ void AHqWorld::BuildCourseProps()
 		}
 		else if (CourseF == TEXT("magic-golf"))
 		{
-			// Medieval tower on the high right crest, gatehouse on the left flank, both off-fairway and in the tee view.
-			PutCam(TEXT("/Game/Fab/Castles/Medieval_Tower"), 135.f, 62.f, 36.f, 1.6f, 0.f);
-			PutCam(TEXT("/Game/Fab/Castles/Medieval_Gatehouse"), 165.f, -52.f, 26.f, 1.2f, 90.f);
-			PutCam(TEXT("/Game/Fab/Ruins/Stone_Archway"), DistF * 0.70f, 48.f, 9.f, 0.6f, 90.f);
-			ScatterVar(TEXT("/Game/Fab/Flowers/Bigleaf_Hydrangea"), TEXT("VarC"), 5, 17.f, 8.f, 1.5f, 0.08f);
-			PutCam(TEXT("/Game/Fab/Garden/Wisteria_Pergola"), 70.f, -28.f, 3.8f, 0.15f, 90.f, TEXT(""), TEXT("Garden_Base"));
+			// Dedicated animated fantasy / 4-style vertical slice built in HqMagicGolf::Build
 		}
 		else if (CourseF == TEXT("dino-safari"))
 		{
@@ -8962,6 +8970,26 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 			{
 				Camera->SetActorLocationAndRotation(CliffCoastViews.OverviewCam, (CliffCoastViews.OverviewLook - CliffCoastViews.OverviewCam).Rotation());
 				PlaceGrass(CliffCoastViews.OverviewCam);
+			}
+			else if (MagicGolfViews.bValid && ViewMode.Equals(TEXT("tree"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(MagicGolfViews.TreeCam, (MagicGolfViews.TreeLook - MagicGolfViews.TreeCam).Rotation());
+				PlaceGrass(MagicGolfViews.TreeCam);
+			}
+			else if (MagicGolfViews.bValid && ViewMode.Equals(TEXT("ruins"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(MagicGolfViews.RuinsCam, (MagicGolfViews.RuinsLook - MagicGolfViews.RuinsCam).Rotation());
+				PlaceGrass(MagicGolfViews.RuinsCam);
+			}
+			else if (MagicGolfViews.bValid && ViewMode.Equals(TEXT("grass"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(MagicGolfViews.GrassCam, (MagicGolfViews.GrassLook - MagicGolfViews.GrassCam).Rotation());
+				PlaceGrass(MagicGolfViews.GrassCam);
+			}
+			else if (MagicGolfViews.bValid && ViewMode.Equals(TEXT("overview"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(MagicGolfViews.OverviewCam, (MagicGolfViews.OverviewLook - MagicGolfViews.OverviewCam).Rotation());
+				PlaceGrass(MagicGolfViews.OverviewCam);
 			}
 			else if (ViewMode.Equals(TEXT("approach"), ESearchCase::IgnoreCase))
 			{

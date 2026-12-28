@@ -3854,9 +3854,11 @@ export class FantasyCourseMode implements GameMode, HqSource {
   hqKey(): string | null {
     if (!hqDraws(this.cfg.id)) return null;
     const isBlock = this.visualStyle === "block";
-    if (this.visualStyle !== "realistic" && !isBlock && !onlyLookOf(this.cfg.id)) return null;
+    const isCartoon = this.visualStyle === "cartoon";
+    if (this.visualStyle !== "realistic" && !isBlock && !isCartoon && !onlyLookOf(this.cfg.id)) return null;
     const teeIds = this.playerLies.map((_, i) => this.teeOf(i).id).join(",");
-    const styleTag = isBlock ? "block" : getSeason(this.defaultSeason());
+    const season = getSeason(this.defaultSeason());
+    const styleTag = isBlock ? "block" : isCartoon ? (season === "autumn" ? "cartoon-autumn" : "cartoon") : season;
     return `${this.cfg.id}/${this.field.hole.holeNumber}/${styleTag}/${getRoundSetup().timeOfDay}/${teeIds}`;
   }
 
@@ -3876,6 +3878,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
     return buildHqHole(this.field, this.hqKey() ?? "", {
       autumn: getSeason(this.defaultSeason()) === "autumn",
       block: this.visualStyle === "block",
+      cartoon: this.visualStyle === "cartoon",
       timeOfDay: getRoundSetup().timeOfDay,
       sun: this.realistic.sunDir,
       ground: getRealisticGroundData(this.field),

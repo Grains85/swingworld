@@ -285,6 +285,37 @@ float3 rockDark = lerp(float3(0.034, 0.036, 0.040), float3(0.042, 0.038, 0.044),
 float3 rockWarm = lerp(float3(0.096, 0.088, 0.076), float3(0.088, 0.076, 0.068), isCoast);
 float3 cliffCol = lerp(rockDark, rockWarm, strata * 0.68 + fineRock * 0.22);
 c = lerp(c, cliffCol, cliffMask * 0.94);
+// Painterly animated fantasy golf turf (CourseBiome >= 4.5 -> Tecknat / Cartoon style, Kena / Pixar quality — ZERO neon lime!)
+float isCartoon = smoothstep(4.5, 5.5, CourseBiome);
+if (isCartoon > 0.01)
+{
+    float2 acrossC = float2(cos(Heading), sin(Heading));
+    float stripeC = smoothstep(-0.16, 0.16, sin(dot(xz, acrossC) * 0.56));
+    float brush = smoothstep(0.18, 0.82, 0.5 + wander * 0.65);
+    float fineBrush = 0.5 + 0.5 * sin(xz.x * 0.42 + xz.y * 0.35 + wander * 2.4);
+    float3 cFairA = lerp(float3(0.068, 0.245, 0.052), float3(0.105, 0.235, 0.048), Autumn);
+    float3 cFairB = lerp(float3(0.108, 0.335, 0.072), float3(0.148, 0.305, 0.064), Autumn);
+    float3 cFairC = lerp(cFairA, cFairB, stripeC * 0.64 + brush * 0.36);
+    float3 cGreenC = lerp(float3(0.095, 0.315, 0.074), float3(0.132, 0.365, 0.088), stripeC * 0.42 + brush * 0.28);
+    float3 cRoughC = lerp(float3(0.055, 0.205, 0.052), float3(0.125, 0.195, 0.048), Autumn);
+    cRoughC = lerp(cRoughC, float3(0.088, 0.265, 0.068), brush * 0.55 + fineBrush * 0.20);
+    float flwDot = smoothstep(0.86, 0.96, sin(xz.x * 1.9 + wander * 6.0) * cos(xz.y * 2.1 - wander * 5.0));
+    float3 flwCol = lerp(float3(0.58, 0.34, 0.72), float3(0.92, 0.72, 0.22), smoothstep(0.3, 0.7, fineBrush));
+    cRoughC = lerp(cRoughC, flwCol, flwDot * 0.28 * (1.0 - wSemi));
+    float3 cWoodC = lerp(float3(0.048, 0.145, 0.046), float3(0.34, 0.14, 0.042), Autumn) * lerp(0.85, 1.18, brush);
+    float3 cSandC = float3(0.84, 0.75, 0.54) * lerp(0.92, 1.06, fineBrush);
+    float3 cPathC = float3(0.38, 0.35, 0.31) * lerp(0.90, 1.08, brush);
+    float3 cCliffC = lerp(float3(0.14, 0.17, 0.16), float3(0.24, 0.28, 0.22), strata * 0.7 + fineBrush * 0.3);
+    float3 cc = cRoughC;
+    cc = lerp(cc, cWoodC, wWood);
+    cc = lerp(cc, lerp(cRoughC, cFairC, 0.55), wSemi);
+    cc = lerp(cc, cFairC, max(wFair, wTee));
+    cc = lerp(cc, cGreenC, wGreen);
+    cc = lerp(cc, cSandC, wSand);
+    cc = lerp(cc, cPathC, wPath);
+    cc = lerp(cc, cCliffC, cliffMask * 0.92);
+    c = lerp(c, cc, isCartoon);
+}
 return c;
 """
 
@@ -318,6 +349,9 @@ baseR = lerp(baseR, 0.75, wGreen * 0.55);
 baseR = lerp(baseR, 0.92, max(wSand * 0.80, wPath * 0.88));
 baseR = lerp(baseR, 0.84, cliffMask * 0.90);
 baseR = lerp(baseR, 0.24, wMud * 0.82);
+float isCartoonN = smoothstep(4.5, 5.5, CourseBiome);
+nrm = normalize(lerp(nrm, Up, isCartoonN * 0.42));
+baseR = lerp(baseR, clamp(baseR * 0.96, 0.74, 0.88), isCartoonN);
 return float4(nrm, baseR);
 """
 
@@ -604,7 +638,15 @@ float3 seaMid  = lerp(float3(0.0065, 0.044, 0.068), float3(0.0085, 0.038, 0.058)
 float3 seaSkyRefl = lerp(float3(0.068, 0.135, 0.225), float3(0.095, 0.118, 0.165), Autumn);
 float3 seaBase = lerp(seaDeep, seaMid, saturate(swell * 0.52 + (1.0 - fresnel) * 0.32));
 float3 seaCol = lerp(seaBase, seaSkyRefl, saturate(fresnel * 0.48));
-return lerp(lakeCol, seaCol, Coastal);
+float isFantasyWater = smoothstep(1.5, 2.5, Coastal);
+float3 baseWater = lerp(lakeCol, seaCol, saturate(Coastal));
+float sparkle = pow(saturate(0.5 + 0.5 * sin(p.x * 0.65 + p.y * 0.48 + Time * 1.4) * cos(p.x * 0.42 - p.y * 0.72 - Time * 1.1)), 3.0);
+float3 fanDeep = lerp(float3(0.014, 0.28, 0.34), float3(0.018, 0.24, 0.32), Autumn);
+float3 fanShallow = lerp(float3(0.045, 0.54, 0.56), float3(0.055, 0.46, 0.52), Autumn);
+float3 fanRefl = float3(0.28, 0.76, 0.82);
+float3 fanCol = lerp(fanDeep, fanShallow, saturate(swell * 0.62 + sparkle * 0.28));
+fanCol = lerp(fanCol, fanRefl, saturate(fresnel * 0.44 + sparkle * 0.16));
+return lerp(baseWater, fanCol, isFantasyWater);
 """
 
 OCEAN_FOAM_CODE = """
@@ -1459,6 +1501,118 @@ def import_local_megascans(tex):
         break
 
 
+
+
+def magic_golf_materials():
+    bark = material("M_EnchantedBark", tangent_space_normal=False)
+    wp_b = node(bark, unreal.MaterialExpressionWorldPosition, -1000, -100)
+    uv_b = node(bark, unreal.MaterialExpressionTextureCoordinate, -1000, 20)
+    up_b = node(bark, unreal.MaterialExpressionVertexNormalWS, -1000, 140)
+    rune_s = node(bark, unreal.MaterialExpressionScalarParameter, -1000, 240, parameter_name="RuneStrength", default_value=1.0)
+    tm_b = node(bark, unreal.MaterialExpressionTime, -1000, 320)
+    bark_col = code(bark, """
+float2 p = WorldPos.xy / 100.0;
+float z = WorldPos.z / 100.0;
+float grain = 0.5 + 0.5 * sin(Uv.x * 26.0 + sin(z * 2.2) * 3.5) * cos(z * 5.2 + Uv.x * 8.0);
+float ridge = smoothstep(0.25, 0.78, grain);
+float3 darkBark = float3(0.065, 0.044, 0.032);
+float3 warmBark = float3(0.145, 0.098, 0.064);
+float3 moss = float3(0.055, 0.195, 0.052);
+float mossMask = smoothstep(0.28, 0.72, Up.z) * smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(p.x * 1.4 + p.y * 1.1));
+return lerp(lerp(darkBark, warmBark, ridge), moss, mossMask * 0.65);
+""", {"WorldPos": (wp_b, ""), "Uv": (uv_b, ""), "Up": (up_b, "")}, 3, -140)
+    plug(bark_col, P.MP_BASE_COLOR)
+    rune_em = code(bark, """
+float z = WorldPos.z / 100.0;
+float ang = Uv.x * 6.28318;
+float spiralA = abs(sin(ang * 2.0 + z * 1.65 + sin(z * 0.9) * 1.4));
+float spiralB = abs(sin(ang * 3.0 - z * 1.15 + cos(ang * 2.0) * 1.1));
+float lineA = 1.0 - smoothstep(0.0, 0.085, spiralA);
+float lineB = 1.0 - smoothstep(0.0, 0.065, spiralB);
+float pulse = 0.82 + 0.18 * sin(Time * 2.2 + z * 1.8);
+float bandMask = smoothstep(0.25, 0.85, sin(z * 0.65 + ang) * 0.5 + 0.5);
+float glow = saturate(lineA * 0.95 + lineB * 0.55) * bandMask * RuneStrength * pulse;
+return float3(0.12, 0.92, 1.0) * glow * 5.2;
+""", {"WorldPos": (wp_b, ""), "Uv": (uv_b, ""), "RuneStrength": (rune_s, ""), "Time": (tm_b, "")}, 3, 120)
+    plug(rune_em, P.MP_EMISSIVE_COLOR)
+    number(bark, 0.86, P.MP_ROUGHNESS, 260)
+    number(bark, 0.10, P.MP_SPECULAR, 340)
+    done(bark, *PLANT)
+
+    lant = material("M_LanternGlow")
+    tm_l = node(lant, unreal.MaterialExpressionTime, -900, 100)
+    plug(node(lant, unreal.MaterialExpressionConstant3Vector, -600, -100, constant=unreal.LinearColor(1.0, 0.72, 0.24, 1.0)), P.MP_BASE_COLOR)
+    plug(code(lant, "float f = 0.92 + 0.08 * sin(Time * 3.1); return float3(7.5, 3.8, 0.85) * f;", {"Time": (tm_l, "")}, 3, 80), P.MP_EMISSIVE_COLOR)
+    number(lant, 0.22, P.MP_ROUGHNESS, 200)
+    done(lant, *PLANT)
+
+    toad = material("M_ToadstoolCap", tangent_space_normal=False)
+    uv_t = node(toad, unreal.MaterialExpressionTextureCoordinate, -950, -60)
+    up_t = node(toad, unreal.MaterialExpressionVertexNormalWS, -950, 80)
+    toad_col = code(toad, """
+float2 u = Uv * float2(6.0, 3.2);
+float2 cell = floor(u);
+float2 f = frac(u) - 0.5;
+float h = frac(sin(dot(cell, float2(127.1, 311.7))) * 43758.5453);
+float2 off = float2(frac(h * 13.7) - 0.5, frac(h * 29.3) - 0.5) * 0.34;
+float r = lerp(0.15, 0.26, frac(h * 53.1));
+float spot = (1.0 - smoothstep(r * 0.72, r, length(f - off))) * step(0.18, h) * smoothstep(0.18, 0.42, Up.z);
+float3 redCap = lerp(float3(0.42, 0.032, 0.028), float3(0.76, 0.075, 0.048), smoothstep(0.15, 0.85, Up.z));
+float3 creamDot = float3(0.95, 0.91, 0.80);
+return lerp(redCap, creamDot, spot);
+""", {"Uv": (uv_t, ""), "Up": (up_t, "")}, 3, -60)
+    plug(toad_col, P.MP_BASE_COLOR)
+    number(toad, 0.58, P.MP_ROUGHNESS, 140)
+    number(toad, 0.28, P.MP_SPECULAR, 220)
+    done(toad, *PLANT)
+
+    beam = material("M_Sunbeam", blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True)
+    beam.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    uv_s = node(beam, unreal.MaterialExpressionTextureCoordinate, -950, 0)
+    plug(node(beam, unreal.MaterialExpressionConstant3Vector, -600, -100, constant=unreal.LinearColor(1.45, 1.18, 0.62, 1.0)), P.MP_EMISSIVE_COLOR)
+    beam_op = code(beam, """
+float xFade = sin(saturate(Uv.x) * 3.14159);
+float yFade = pow(sin(saturate(Uv.y) * 3.14159), 1.35);
+float streak = 0.72 + 0.28 * sin(Uv.x * 18.0);
+return saturate(pow(xFade, 1.8) * yFade * streak * 0.14);
+""", {"Uv": (uv_s, "")}, 1, 80)
+    plug(beam_op, P.MP_OPACITY)
+    done(beam)
+
+    lily = material("M_Waterlily", two_sided=True)
+    uv_w = node(lily, unreal.MaterialExpressionTextureCoordinate, -950, 0)
+    lily_col = code(lily, """
+float r = length(Uv - 0.5) * 2.0;
+float3 pad = lerp(float3(0.06, 0.28, 0.08), float3(0.14, 0.42, 0.12), saturate(r));
+float3 petal = lerp(float3(0.98, 0.88, 0.92), float3(0.95, 0.46, 0.68), smoothstep(0.0, 0.45, r));
+return lerp(petal, pad, smoothstep(0.32, 0.44, r));
+""", {"Uv": (uv_w, "")}, 3, -60)
+    plug(lily_col, P.MP_BASE_COLOR)
+    plug(code(lily, "float r = length(Uv - 0.5) * 2.0; return float3(0.85, 0.42, 0.62) * (1.0 - smoothstep(0.0, 0.36, r)) * 0.55;", {"Uv": (uv_w, "")}, 3, 100), P.MP_EMISSIVE_COLOR)
+    number(lily, 0.45, P.MP_ROUGHNESS, 220)
+    done(lily, *PLANT)
+    # 6. M_StylizedFoliage: soft painterly animated-film foliage (uses vertex color + warm sun top / cool shadow underside)
+    sfol = material("M_StylizedFoliage", tangent_space_normal=False)
+    vc_f = node(sfol, unreal.MaterialExpressionVertexColor, -950, -140)
+    wp_f = node(sfol, unreal.MaterialExpressionWorldPosition, -950, -20)
+    up_f = node(sfol, unreal.MaterialExpressionVertexNormalWS, -950, 100)
+    sfol_col = code(sfol, """
+float3 p = WorldPos / 100.0;
+float dapple = 0.5 + 0.5 * sin(p.x * 2.4 + p.y * 1.9 + p.z * 2.1) * cos(p.x * 1.7 - p.y * 2.6 + p.z * 1.4);
+float fine = 0.5 + 0.5 * sin(p.x * 6.5 - p.y * 5.8 + p.z * 5.2);
+float sunLift = smoothstep(-0.35, 0.85, Up.z);
+float3 base = VCol.rgb;
+float3 shadowCol = base * float3(0.46, 0.62, 0.72);
+float3 sunlitCol = base * float3(1.24, 1.18, 0.92);
+return lerp(shadowCol, sunlitCol, saturate(sunLift * 0.72 + dapple * 0.22 + fine * 0.08));
+""", {"VCol": (vc_f, ""), "WorldPos": (wp_f, ""), "Up": (up_f, "")}, 3, -80)
+    plug(sfol_col, P.MP_BASE_COLOR)
+    number(sfol, 0.78, P.MP_ROUGHNESS, 140)
+    number(sfol, 0.12, P.MP_SPECULAR, 220)
+    done(sfol, *PLANT)
+
+
+
 def main():
     if os.environ.get("HQ_REBUILD_ALL") == "1":
         for name in ("M_Ground", "M_Leaf", "M_Wood", "M_Grass", "M_White", "M_Flag", "M_Cup", "M_Water", "M_Rock", "M_TeeMarker", "M_Pole", "M_Bronze", "M_Timber", "M_DarkTimber", "M_Plaque", "M_RedPaint", "M_YellowPaint", "M_SlateRoof", "M_Reed", "M_Cattail", "M_FallingLeaf", "M_GolfBall", "M_SkyDome", "M_Waterfall", "M_MagicCrystal", "M_AlpinePeak"):
@@ -1474,6 +1628,7 @@ def main():
     course_details(tex)
     plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
     water(tex)
+    magic_golf_materials()
     sky_dome()
     meshes(tex, parents)
     ground(tex)  # last: its file is what says that all of this is in place

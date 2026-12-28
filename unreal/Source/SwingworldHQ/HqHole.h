@@ -50,6 +50,7 @@ struct FHqHole
 	int32 Par = 4;
 	bool bAutumn = false;
 	bool bBlock = false;
+	bool bCartoon = false;
 	FHqArch Arch;
 	FVector3f Sun = FVector3f(0.4f, 0.6f, 0.4f);
 	float MinX = 0.f, MinZ = 0.f, Width = 1.f, Depth = 1.f;
