@@ -26,11 +26,11 @@ namespace
 	FLinearColor BoostProjectorColor(const FLinearColor& C, float Sat = 1.06f, float Lum = 1.00f)
 	{
 		// Prevent acid-neon green grass on Blockkaos ground while keeping vibrant sunlit emerald!
-		if (C.G > 0.22f && C.G > C.R * 1.45f && C.G > C.B * 1.45f)
+		if (C.G > 0.16f && C.G > C.R * 1.25f && C.G > C.B * 1.25f)
 		{
 			return FLinearColor(
 				FMath::Clamp(C.R * 0.72f + 0.025f, 0.02f, 0.22f),
-				FMath::Clamp(C.G * 0.42f + 0.055f, 0.06f, 0.34f),
+				FMath::Clamp(C.G * 0.36f + 0.048f, 0.05f, 0.27f),
 				FMath::Clamp(C.B * 0.75f + 0.018f, 0.015f, 0.14f),
 				1.f
 			);
@@ -352,10 +352,10 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 	{
 		// Pass 3 non-fluorescent natural moss/emerald/olive PBR voxel grass (MatChannel 0.30 grass, 0.08 stone/earth)
-		UInstancedStaticMeshComponent* StripeLightISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(66, 98, 48)), false, 0.30f, false), false);
-		UInstancedStaticMeshComponent* StripeDarkISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(54, 84, 40)), false, 0.30f, false), false);
-		UInstancedStaticMeshComponent* MeadowISM      = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(46, 74, 36)), false, 0.30f, false), false);
-		UInstancedStaticMeshComponent* MossTerrISM    = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(64, 98, 48)), false, 0.30f, false), true);
+		UInstancedStaticMeshComponent* StripeLightISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(50, 80, 38)), false, 0.30f, false), false);
+		UInstancedStaticMeshComponent* StripeDarkISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(42, 68, 32)), false, 0.30f, false), false);
+		UInstancedStaticMeshComponent* MeadowISM      = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(40, 66, 32)), false, 0.30f, false), false);
+		UInstancedStaticMeshComponent* MossTerrISM    = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(52, 82, 40)), false, 0.30f, false), true);
 		UInstancedStaticMeshComponent* HillDirtISM    = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(98, 72, 48)), false, 0.08f, false), true);
 		UInstancedStaticMeshComponent* LanternISM     = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 198, 86)), true), false);
 		UInstancedStaticMeshComponent* PostISM        = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(96, 68, 42)), false, 0.55f), true);
@@ -470,9 +470,69 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Cyan.SM_IceCrystal_Cyan"), -27.f, 0.f, -68.f, 5.2f, 20.f, 0.1f, false);
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Violet.SM_IceCrystal_Violet"), 31.f, 0.f, -78.f, 4.8f, -15.f, 0.1f, false);
 
+		
+		// Wave D Hero Voxel Waterfall & Turquoise Creek on Left Ridge Flank + Stone Keep on Right Ridge!
+		{
+			UInstancedStaticMeshComponent* WfRockISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(86, 96, 108)), false, 0.08f, false), true);
+			UInstancedStaticMeshComponent* WfMossISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(48, 78, 38)), false, 0.30f, false), true);
+			UInstancedStaticMeshComponent* WfWaterISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(46, 198, 224)), true), false);
+			UInstancedStaticMeshComponent* WfFoamISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(228, 246, 255)), true), false);
+			UInstancedStaticMeshComponent* KeepISM    = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(118, 122, 130)), false, 0.08f, false), true);
+			UInstancedStaticMeshComponent* BannerISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(214, 42, 52)), false, 0.95f, false), false);
+
+			TArray<FTransform> WR, WM, WW, WF, KP, BN;
+			// Stepped rocky waterfall cliff on left flank (X = -38..-26, Z = -76..-54)
+			for (int32 step = 0; step < 9; step++)
+			{
+				const float Y = step * 2.1f + 1.0f;
+				const float W = 16.f - step * 1.1f;
+				WR.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(-36.f - step * 0.8f, Y, -66.f), FVector(14.f - step * 0.6f, W, 2.2f)));
+				if (step % 2 == 1)
+					WM.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(-35.f - step * 0.8f, Y + 1.1f, -66.f), FVector(12.f - step * 0.5f, W * 0.88f, 0.55f)));
+			}
+			// Cascading 2-channel turquoise waterfall stream + white splash mist + turquoise creek
+			for (int32 wi = 0; wi < 12; wi++)
+			{
+				const float WY = 1.0f + wi * 1.55f;
+				const float WX = -28.5f - wi * 0.38f;
+				WW.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(WX, WY, -64.5f), FVector(3.2f, 1.3f, 1.7f)));
+				WW.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(WX - 0.6f, WY - 0.4f, -68.0f), FVector(2.2f, 1.1f, 1.6f)));
+			}
+			for (int32 fi = 0; fi < 10; fi++)
+			{
+				const float FX = -27.5f + ((fi % 3) - 1) * 1.8f;
+				const float FZ = -63.f - fi * 0.8f;
+				WF.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(FX, 0.65f + (fi % 2) * 0.55f, FZ), FVector(1.6f, 1.6f, 1.2f)));
+			}
+			// Winding turquoise voxel creek along left meadow edge
+			for (int32 ci = 0; ci < 14; ci++)
+			{
+				const float CZ = -58.f + ci * 3.8f;
+				const float CX = -24.5f + FMath::Sin(ci * 0.45f) * 2.8f;
+				WW.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX, 0.04f, CZ), FVector(4.2f, 4.8f, 0.25f)));
+			}
+			// Stately stepped voxel stone castle keep on right alpine ridge (X = +46, Z = -98)
+			KP.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(46.f, 7.0f, -98.f), FVector(14.f, 14.f, 14.f)));
+			KP.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(46.f, 16.5f, -98.f), FVector(10.f, 10.f, 7.f)));
+			for (float CX : { -6.5f, 6.5f })
+			{
+				for (float CZ : { -6.5f, 6.5f })
+				{
+					KP.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(46.f + CX, 12.f, -98.f + CZ), FVector(3.8f, 3.8f, 24.f)));
+					BN.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(46.f + CX, 25.5f, -98.f + CZ), FVector(0.35f, 2.2f, 3.2f)));
+				}
+			}
+			WfRockISM->AddInstances(WR, false, true, false);
+			WfMossISM->AddInstances(WM, false, true, false);
+			WfWaterISM->AddInstances(WW, false, true, false);
+			WfFoamISM->AddInstances(WF, false, true, false);
+			KeepISM->AddInstances(KP, false, true, false);
+			BannerISM->AddInstances(BN, false, true, false);
+		}
+
 		// Sculpted Multi-Puff 3D Cumulus Voxel Clouds across the Blockkaos sky!
 		{
-			UInstancedStaticMeshComponent* CloudTopISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(246, 250, 255)), false, 0.95f), false);
+			UInstancedStaticMeshComponent* CloudTopISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(252, 248, 240)), false, 0.95f), false);
 			UInstancedStaticMeshComponent* CloudBotISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(204, 222, 244)), false, 0.95f), false);
 			TArray<FTransform> CT, CB;
 			for (int32 Ci = 0; Ci < 18; Ci++)
@@ -495,10 +555,10 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		// Pass 3 Fine-Scale Stepped PBR Voxel Horizon Mountain Panorama (12 terraced strata per peak, ZERO giant boxes!)
 		const float MtnZ = FMath::Min(-215.f, TargetZ - 115.f);
 		{
-			UInstancedStaticMeshComponent* FootISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(52, 88, 46)), false, 0.30f, false), false);
-			UInstancedStaticMeshComponent* RockISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(76, 92, 112)), false, 0.08f, false), false);
-			UInstancedStaticMeshComponent* MidISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(106, 120, 138)), false, 0.08f, false), false);
-			UInstancedStaticMeshComponent* SnowISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(226, 236, 248)), false, 0.95f, false), false);
+			UInstancedStaticMeshComponent* FootISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(38, 74, 34)), false, 0.30f, false), false);
+			UInstancedStaticMeshComponent* RockISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(58, 76, 102)), false, 0.08f, false), false);
+			UInstancedStaticMeshComponent* MidISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(82, 98, 122)), false, 0.08f, false), false);
+			UInstancedStaticMeshComponent* SnowISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(238, 244, 252)), false, 0.95f, false), false);
 			TArray<FTransform> TF, TR, TM, TS;
 			for (int32 pi = 0; pi < 20; pi++)
 			{

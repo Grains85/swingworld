@@ -29,6 +29,8 @@ import { AaaFxSystem, CameraShake } from "../shared/aaaVisuals";
 import { createGolfTee, createRealGolfBall, disposeObject3D, fitGolfBallToView } from "../shared/golfBallMesh";
 import { buildFindBoard, type FindBoard } from "../shared/findBoard";
 import type { GameMode, ModeContext } from "../types";
+import type { HqFrame, HqSource } from "../fantasy/course/hq/hqHole";
+import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import { drawPinBeaconCanvas } from "../fantasy/course/photorealTextures";
 import { REALISTIC_OVERLAY_LAYER, realisticOverlays } from "../fantasy/course/realistic/renderPipeline";
 import { RealisticSceneController } from "../fantasy/course/realistic/sceneController";
@@ -84,7 +86,7 @@ function ballOn(x: number, z: number): number {
   return bullseyeGround(x, z) + BALL_R;
 }
 
-export class TargetGameMode implements GameMode {
+export class TargetGameMode implements GameMode, HqSource {
   readonly id = "bullseye";
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV_WIDE, 1, 0.25, 780);
@@ -604,5 +606,37 @@ export class TargetGameMode implements GameMode {
     this.range.dispose();
     this.trophies?.dispose();
     disposeObject3D(this.scene);
+  }
+
+  // Unreal HQ Integration (HqSource)
+  hqKey(): string | null {
+    return "bullseye/1/summer/day/";
+  }
+
+  hqHole(): ArrayBuffer {
+    return buildMiniGameHqHole("bullseye", this.hqKey()!);
+  }
+
+  hqFrame(): HqFrame {
+    const bp = this.ball.position;
+    const cp = this.camera.position;
+    const lp = this.camLook;
+    return {
+      t: performance.now() * 0.001,
+      ball: [bp.x, bp.y + 0.021335, bp.z],
+      ballR: 0.021335,
+      flying: this.phase === "flight",
+      cam: [cp.x, cp.y, cp.z],
+      look: [lp.x, lp.y, lp.z],
+      fov: this.camera.fov,
+      wind: [0, 0],
+      title: "Bullseye",
+      info: "",
+      toPin: 150,
+      shot: "",
+      callout: "",
+      over: false,
+      course: "bullseye",
+    };
   }
 }

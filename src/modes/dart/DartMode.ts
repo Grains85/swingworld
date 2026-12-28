@@ -10,6 +10,8 @@ import { AaaFxSystem, CameraShake, createAaaSceneHandle, type AaaSceneHandle } f
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { createGolfBall } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
+import type { HqFrame, HqSource } from "../fantasy/course/hq/hqHole";
+import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import {
   BOARD_CENTER_Y,
   BOARD_RADIUS,
@@ -91,7 +93,7 @@ function formatCallout(hit: DartHit): string {
   return "MISS · 0";
 }
 
-export class DartMode implements GameMode {
+export class DartMode implements GameMode, HqSource {
   private kidsMissStreak = 0;
   readonly id = "dart" as const;
   readonly scene = new THREE.Scene();
@@ -799,5 +801,37 @@ export class DartMode implements GameMode {
   private setStat(index: number, label: string, value: string): void {
     if (this.statLabelEls[index]) this.statLabelEls[index].textContent = label;
     if (this.statValEls[index]) this.statValEls[index].textContent = value;
+  }
+
+  // Unreal HQ Integration (HqSource)
+  hqKey(): string | null {
+    return "dart/1/summer/day/";
+  }
+
+  hqHole(): ArrayBuffer {
+    return buildMiniGameHqHole("dart", this.hqKey()!, { tee: [0, 0, TEE_Z], pin: [0, BOARD_CENTER_Y, BOARD_Z] });
+  }
+
+  hqFrame(): HqFrame {
+    const bp = this.ballMesh.position;
+    const cp = this.camera.position;
+    const lp = this.baseCamLook;
+    return {
+      t: performance.now() * 0.001,
+      ball: [bp.x, bp.y, bp.z],
+      ballR: 0.045,
+      flying: this.ballMesh.position.z < TEE_Z - 0.2,
+      cam: [cp.x, cp.y, cp.z],
+      look: [lp.x, lp.y, lp.z],
+      fov: this.camera.fov,
+      wind: [0, 0],
+      title: "Dart",
+      info: "",
+      toPin: 11,
+      shot: "",
+      callout: "",
+      over: false,
+      course: "dart",
+    };
   }
 }

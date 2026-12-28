@@ -13,6 +13,8 @@ import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../share
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { createRealGolfBall, fitGolfBallToView } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
+import type { HqFrame, HqSource } from "./course/hq/hqHole";
+import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import {
   computeWindAccel,
   computeWindRelativeAngle,
@@ -304,7 +306,7 @@ const RANGE_SHOT_MAX_S = 20;
 /** The length of one step of a ball's flight and run on the range (s). */
 const RANGE_STEP_S = 1 / 240;
 
-export class DrivingRangeMode implements GameMode {
+export class DrivingRangeMode implements GameMode, HqSource {
   readonly id = "driving-range" as const;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
@@ -2151,5 +2153,38 @@ export class DrivingRangeMode implements GameMode {
     for (const d of this.disposables) d.dispose();
     this.realistic?.dispose();
     this.aaa.dispose();
+  }
+
+  // Unreal HQ Integration (HqSource)
+  hqKey(): string | null {
+    return "driving-range/1/" + getSeason() + "/day/";
+  }
+
+  hqHole(): ArrayBuffer {
+    return buildMiniGameHqHole("driving-range", this.hqKey()!, { autumn: getSeason() === "autumn" });
+  }
+
+  hqFrame(): HqFrame {
+    const bp = this.ballFoot;
+    const cp = this.camera.position;
+    const lp = this.camCurrentLook;
+    return {
+      t: performance.now() * 0.001,
+      ball: [bp.x, bp.y + this.ballDrawRadius, bp.z],
+      ballR: this.ballDrawRadius,
+      flying: this.inFlight,
+      cam: [cp.x, cp.y, cp.z],
+      look: [lp.x, lp.y, lp.z],
+      fov: this.camera.fov,
+      wind: [this.wind.dirRad, this.wind.speedMs],
+      title: "Driving Range",
+      info: this.selectedClub,
+      toPin: 150,
+      shot: "",
+      callout: "",
+      over: false,
+      course: "driving-range",
+      season: getSeason(),
+    };
   }
 }

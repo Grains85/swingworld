@@ -1,4 +1,5 @@
 #include "HqWorld.h"
+#include "HqMiniGames.h"
 #include "HqTeeSign.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 
@@ -953,10 +954,10 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	}
 	if (HeightFog)
 	{
-		HeightFog->FogDensity = 0.00038f;
+		HeightFog->FogDensity = 0.00022f;
 		HeightFog->FogHeightFalloff = 0.12f;
-		HeightFog->StartDistance = 26000.f;
-		HeightFog->FogMaxOpacity = 0.42f;
+		HeightFog->StartDistance = 45000.f;
+		HeightFog->FogMaxOpacity = 0.22f;
 		HeightFog->FogInscatteringLuminance = Packet.Fog;
 		HeightFog->MarkRenderStateDirty();
 	}
@@ -3182,7 +3183,7 @@ void AHqWorld::BuildMarkers()
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), FVector(0.122, 0.122, 0.004)));
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
 	PinTop = Pin + FVector(0, 0, 255);
-	if (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath")) return; // World-specific tee markers & real sculpted boulders built in dedicated world module
+	if (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqMiniGames::IsMiniGame(Hole.Course)) return; // World-specific tee markers & real sculpted boulders built in dedicated world module
 
 	// Handcrafted rustic Nordic timber & granite tee markers (weathered timber block + colored tournament cap)
 	const float C = FMath::Cos(Hole.TeeHeading);
@@ -3515,7 +3516,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 1. TEE BOX FURNITURE (Iteration 6): Hole-info sign, Nordic slatted bench, sleeper edging
 	// =========================================================================
-	if (Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath") && !HqThemedWorlds::IsThemedCourse(Hole.Course))
+	if (Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath") && !HqThemedWorlds::IsThemedCourse(Hole.Course) && !HqMiniGames::IsMiniGame(Hole.Course))
 	{
 	// 1a) Championship golf-club tee sign (left flank of tee, angled toward player, dynamic 1024x640 plaque)
 	{
@@ -4525,6 +4526,10 @@ void AHqWorld::BuildCourseProps()
 	if (HqThemedWorlds::IsThemedCourse(Hole.Course) && Hole.SurfaceRes > 0)
 	{
 		HqThemedWorlds::Build(this, Hole, HoleParts);
+	}
+	if (HqMiniGames::IsMiniGame(Hole.Course) && Hole.SurfaceRes > 0)
+	{
+		HqMiniGames::Build(this, Hole, HoleParts);
 	}
 
 	// Legacy 10C Sakura Valley block disabled — replaced by authentic Scottish Highlands HqOldHeath::Build
@@ -8119,7 +8124,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 17. DRY-STONE WALLS (stone-wall-tee, terraced-tees, estate-stone-wall, green-terrace-wall)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath") && !HqThemedWorlds::IsThemedCourse(Hole.Course))
+	if (Hole.SurfaceRes > 0 && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath") && !HqThemedWorlds::IsThemedCourse(Hole.Course) && !HqMiniGames::IsMiniGame(Hole.Course))
 	{
 		const bool bTeeWall = Hole.Arch.HasFeature(TEXT("stone-wall-tee")) || Hole.Arch.HasFeature(TEXT("terraced-tees"));
 		const bool bEstateWall = Hole.Arch.HasFeature(TEXT("estate-stone-wall"));
@@ -8592,7 +8597,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	}
 	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(2500.0)) return;
 	GrassAt = Round;
-	const bool bCleanGrassCourse = (Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqThemedWorlds::IsThemedCourse(Hole.Course));
+	const bool bCleanGrassCourse = (Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqThemedWorlds::IsThemedCourse(Hole.Course) || HqMiniGames::IsMiniGame(Hole.Course));
 	const TArray<UStaticMesh*> LocalGrass = bCleanGrassCourse ? TArray<UStaticMesh*>() : FindLocalMegascansMeshes(TEXT("grass"));
 	UStaticMesh* Clump = LocalGrass.Num() > 0
 		? LocalGrass[0]
