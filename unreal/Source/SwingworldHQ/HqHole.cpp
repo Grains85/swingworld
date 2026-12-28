@@ -192,3 +192,90 @@ float FHqHole::HeightAt(float X, float Z) const
 	const float* H = Heights.GetData() + Idx;
 	return FMath::Lerp(FMath::Lerp(H[0], H[1], A), FMath::Lerp(H[Nx], H[Nx + 1], A), B);
 }
+
+bool FHqHole::SampleSurface(float X, float Z, FSurfaceSample& Out) const
+{
+	if (SurfaceRes < 2 || Width <= 1e-4f || Depth <= 1e-4f) return false;
+	const float U = (X - MinX) / Width;
+	const float V = (Z - MinZ) / Depth;
+	if (U <= 0.005f || U >= 0.995f || V <= 0.005f || V >= 0.995f) return false;
+	const int32 Col = FMath::Clamp(FMath::FloorToInt(U * SurfaceRes), 0, SurfaceRes - 1);
+	const int32 Row = FMath::Clamp(FMath::FloorToInt(V * SurfaceRes), 0, SurfaceRes - 1);
+	const int32 I = (Row * SurfaceRes + Col) * 4;
+	if (I + 3 >= SurfaceA.Num() || I + 1 >= SurfaceB.Num()) return false;
+	Out.Fairway = (SurfaceA[I] - 128) / 10.f;
+	Out.Green   = SurfaceA[I + 1] / 100.f;
+	Out.Bunker  = SurfaceA[I + 2] / 100.f;
+	Out.Tee     = (SurfaceA[I + 3] - 128) / 10.f;
+	Out.Water   = SurfaceB[I + 1] / 100.f;
+	return true;
+}
+
+bool FHqHole::IsClearOfPlayable(float X, float Z, float MarginM) const
+{
+	const FVector2D P(X, Z);
+	const FVector2D T(Tee.X, Tee.Z);
+	const FVector2D G(Pin.X, Pin.Z);
+	if (FVector2D::Distance(P, T) < MarginM + 10.f) return false;
+	if (FVector2D::Distance(P, G) < MarginM + 18.f) return false;
+	const FVector2D Closest = FMath::ClosestPointOnSegment2D(P, T, G);
+	if (FVector2D::Distance(P, Closest) < FMath::Max(MarginM, 18.f)) return false;
+
+	const float Direct = FMath::Min(MarginM, 11.5f);
+	FSurfaceSample S;
+	if (SampleSurface(X, Z, S))
+	{
+		if (S.Fairway < Direct || S.Tee < Direct || S.Green < 1.35f || S.Bunker < 1.25f) return false;
+	}
+
+	static const FVector2D Dirs[] = {
+		{1.f, 0.f}, {-1.f, 0.f}, {0.f, 1.f}, {0.f, -1.f},
+		{0.707f, 0.707f}, {-0.707f, 0.707f}, {0.707f, -0.707f}, {-0.707f, -0.707f}
+	};
+	auto HitsPlayable = [this](const FVector2D& Q) -> bool
+	{
+		FSurfaceSample C;
+		return SampleSurface(Q.X, Q.Y, C) &&
+			(C.Fairway <= 2.5f || C.Tee <= 2.5f || C.Green < 1.20f || C.Bunker < 1.10f);
+	};
+	if (HitsPlayable(P)) return false;
+	for (const FVector2D& D : Dirs)
+	{
+		if (HitsPlayable(P + D * (MarginM * 0.5f)) || HitsPlayable(P + D * MarginM)) return false;
+	}
+	return true;
+}
+
+bool FHqHole::IsInsideLandmarkExclusion(float X, float Z, float PadM) const
+{
+	for (const FVector3f& E : LandmarkExclusions)
+	{
+		const float R = E.Z + PadM;
+		if (FMath::Square(X - E.X) + FMath::Square(Z - E.Y) < R * R) return true;
+	}
+	return false;
+}
+
+bool FHqHole::FindClearLandmarkSpot(const FVector2D& DesiredXZ, const FVector2D& PushDir, float MarginM, FVector2D& OutXZ, float MaxPushM) const
+{
+	FVector2D Dir = PushDir.GetSafeNormal();
+	if (Dir.IsNearlyZero())
+		Dir = (DesiredXZ - FVector2D(Tee.X + Pin.X, Tee.Z + Pin.Z) * 0.5f).GetSafeNormal();
+	if (Dir.IsNearlyZero()) Dir = FVector2D(1.f, 0.f);
+	const FVector2D Side(-Dir.Y, Dir.X);
+
+	for (float Push = 0.f; Push <= MaxPushM; Push += 6.f)
+	{
+		for (const float Lat : { 0.f, 14.f, -14.f, 28.f, -28.f })
+		{
+			const FVector2D Q = DesiredXZ + Dir * Push + Side * Lat;
+			if (IsClearOfPlayable(Q.X, Q.Y, MarginM) && !IsInsideLandmarkExclusion(Q.X, Q.Y, MarginM * 0.5f))
+			{
+				OutXZ = Q;
+				return true;
+			}
+		}
+	}
+	OutXZ = DesiredXZ;
+	return false;
+}

@@ -201,46 +201,45 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	}
 
 	// =========================================================================
-	// 1. DRAMATIC HISTORIC SCOTTISH STONE CASTLE RUINS COMPLEX (Highland Crest!)
+	// 1. AUTHENTIC PHOTOGRAMMETRY HIGHLAND RUINS (MaridalenRuins + Fab/Castles + Fab/Ruins + DRUID_THRONE)
+	//    Cleared strictly from playable corridor on ALL 18 holes & varied by Hole.Number!
 	// =========================================================================
-	const float CastleFwd = FMath::Clamp(HoleLen * 0.64f, 185.f, 255.f);
-	// Place proudly on the elevated opposing Highland crest (never on the dogleg fairway!)
+	const float CastleFwd = FMath::Clamp(HoleLen * 0.56f, 130.f, 225.f);
 	FVector2D CastlePos = Tee2D + Fwd * CastleFwd - Right * (HS * 64.f);
-	for (float TryLat = 48.f; TryLat <= 110.f; TryLat += 8.f)
-	{
-		const FVector2D Cand = Tee2D + Fwd * CastleFwd - Right * (HS * TryLat);
-		float Fw, Gr, Bk, Te, Wa;
-		if (SampleSurface(Hole, Cand.X, Cand.Y, Fw, Gr, Bk, Te, Wa) && Fw > 16.f && Gr > 1.45f && Wa > 1.20f)
-		{
-			CastlePos = Cand;
-			break;
-		}
-	}
+	const bool bHasRuinsLandmark = Hole.FindClearLandmarkSpot(CastlePos, -Right * HS + Fwd * 0.25f, 30.f, CastlePos, 150.f);
 	const float CastleGroundY = FMath::Max(Hole.HeightAt(CastlePos.X, CastlePos.Y), Hole.WaterLevel + 6.f);
 
-	if (!Hole.bBlock)
-	{
-		UStaticMesh* TowerSM     = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Tower/SM_F16_Tower_Round_r400/StaticMeshes/SM_F16_Tower_Round_r400.SM_F16_Tower_Round_r400"));
-		UStaticMesh* WallSM      = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Wall_10m/SM_F16_Curtain_Wall_10m/StaticMeshes/SM_F16_Curtain_Wall_10m.SM_F16_Curtain_Wall_10m"));
-		UStaticMesh* GateSM      = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Gatehouse/SM_F16_Gatehouse_Block/StaticMeshes/SM_F16_Gatehouse_Block.SM_F16_Gatehouse_Block"));
-		UStaticMesh* GuardSM     = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Guard_Chamber/SM_F16_Guard_Chamber_Shell/StaticMeshes/SM_F16_Guard_Chamber_Shell.SM_F16_Guard_Chamber_Shell"));
+	UStaticMesh* TowerSM         = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Tower/SM_F16_Tower_Round_r400/StaticMeshes/SM_F16_Tower_Round_r400.SM_F16_Tower_Round_r400"));
+	UStaticMesh* WallSM          = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Wall_10m/SM_F16_Curtain_Wall_10m/StaticMeshes/SM_F16_Curtain_Wall_10m.SM_F16_Curtain_Wall_10m"));
+	UStaticMesh* GateSM          = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Gatehouse/SM_F16_Gatehouse_Block/StaticMeshes/SM_F16_Gatehouse_Block.SM_F16_Gatehouse_Block"));
+	UStaticMesh* GuardSM         = LoadSM(TEXT("/Game/Fab/Castles/Medieval_Guard_Chamber/SM_F16_Guard_Chamber_Shell/StaticMeshes/SM_F16_Guard_Chamber_Shell.SM_F16_Guard_Chamber_Shell"));
+	UStaticMesh* MaridalenChurch = LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChuchModule_01.SM_ChuchModule_01"));
+	UStaticMesh* MaridalenSlabs  = LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_MargaretakirkenSlabs.SM_MargaretakirkenSlabs"));
+	UStaticMesh* MaridalenMod1   = LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChuchModule_01.SM_ChuchModule_01"));
+	UStaticMesh* MaridalenMod2   = LoadSM(TEXT("/Game/Maridalen/Meshes/Ruins/SM_ChurchModule_02.SM_ChurchModule_02"));
+	UStaticMesh* StoneArchSM     = LoadSM(TEXT("/Game/Fab/Ruins/Stone_Archway/medieval_village_stone_archway/StaticMeshes/Model_material0_0.Model_material0_0"));
+	UStaticMesh* DruidThroneSM   = LoadSM(TEXT("/Game/DRUID_THRONE/MESHES/SM_Druidic_Throne_Base.SM_Druidic_Throne_Base"));
 
-		// Ground the castle complex on a dramatic Megascans granite crag outcrop
+	if (bHasRuinsLandmark && !Hole.bBlock)
+	{
+		Hole.AddLandmarkExclusion(CastlePos.X, CastlePos.Y, 36.f);
+
 		if (CliffMeshes.Num() > 0)
 		{
 			for (int32 c = 0; c < 4; c++)
 			{
 				UStaticMesh* CM = CliffMeshes[c % CliffMeshes.Num()];
 				const FBox Box = CM->GetBoundingBox();
-				const float S = (14.5f * 100.f) / FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
+				const float MeshH = FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
+				const float S = (13.f * 100.f) / MeshH;
 				const float Ang = c * 1.57f + 0.35f;
 				const FVector2D CP = CastlePos + FVector2D(FMath::Cos(Ang) * 11.f, FMath::Sin(Ang) * 11.f);
-				const FVector Loc = Hq::ToUnreal(CP.X, CastleGroundY - 3.5f, CP.Y) - FVector(0.f, 0.f, Box.Min.Z * S);
+				const FVector Loc = Hq::ToUnreal(CP.X, CastleGroundY - 2.5f, CP.Y) - FVector(0.f, 0.f, Box.Min.Z * S);
 				SpawnSM(Owner, HoleParts, CM, Loc, FRotator(0.f, YawDeg + c * 82.f, 0.f), FVector(S * 1.35f, S * 1.2f, S * 0.85f), true);
 			}
 		}
 
-		const float CragTopY = CastleGroundY + 5.2f;
+		const float CragTopY = CastleGroundY + 4.8f;
 		auto PlaceCastlePiece = [&](UStaticMesh* M, const FVector2D& OffsetLocal, float TargetHeightM, float LocalYaw)
 		{
 			if (!M) return;
@@ -252,17 +251,34 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			SpawnSM(Owner, HoleParts, M, Loc, FRotator(0.f, YawDeg + LocalYaw, 0.f), FVector(S, S, S), true);
 		};
 
-		// Coherent Scottish Highland fortress ruin silhouette: main keep + curtain walls + gatehouse + secondary turret + ruined hall
-		PlaceCastlePiece(TowerSM, FVector2D(  0.f,   0.f), 32.f,  18.f);
-		PlaceCastlePiece(WallSM,  FVector2D(-11.f,  -9.f), 15.f,  35.f);
-		PlaceCastlePiece(WallSM,  FVector2D( 11.f, -10.f), 13.5f, -22.f);
-		PlaceCastlePiece(GateSM,  FVector2D(-21.f, -17.f), 20.f,  28.f);
-		PlaceCastlePiece(TowerSM, FVector2D( 19.f, -18.f), 22.f,  64.f);
-		PlaceCastlePiece(GuardSM, FVector2D(  5.f,  13.f), 14.f, -45.f);
+		const int32 RuinStyle = FMath::Abs(Hole.Number) % 3;
+		if (RuinStyle == 0 && MaridalenChurch)
+		{
+			PlaceCastlePiece(MaridalenChurch, FVector2D(  0.f,   0.f), 16.5f,  24.f);
+			PlaceCastlePiece(MaridalenSlabs,  FVector2D(  2.f,  -4.f),  2.8f,  24.f);
+			PlaceCastlePiece(TowerSM,         FVector2D(-18.f, -12.f), 26.0f,  42.f);
+			PlaceCastlePiece(StoneArchSM,     FVector2D( 16.f, -10.f),  8.5f, -18.f);
+		}
+		else if (RuinStyle == 2 && (MaridalenMod1 || DruidThroneSM))
+		{
+			PlaceCastlePiece(MaridalenMod1 ? MaridalenMod1 : WallSM, FVector2D(  0.f,   0.f), 14.0f,  15.f);
+			PlaceCastlePiece(MaridalenMod2 ? MaridalenMod2 : GateSM, FVector2D(-14.f,  -8.f), 13.5f, -35.f);
+			PlaceCastlePiece(DruidThroneSM,   FVector2D( 12.f,  -9.f),  9.0f,  55.f);
+			PlaceCastlePiece(StoneArchSM,     FVector2D( -6.f,  12.f),  8.5f,  80.f);
+		}
+		else
+		{
+			PlaceCastlePiece(TowerSM,         FVector2D(  0.f,   0.f), 30.f,  18.f);
+			PlaceCastlePiece(WallSM,          FVector2D(-11.f,  -9.f), 14.5f, 35.f);
+			PlaceCastlePiece(MaridalenChurch ? MaridalenChurch : GateSM, FVector2D(15.f, -11.f), 15.0f, -24.f);
+			PlaceCastlePiece(TowerSM,         FVector2D(-20.f, -16.f), 21.f,  64.f);
+			PlaceCastlePiece(GuardSM,         FVector2D(  5.f,  13.f), 14.f, -45.f);
+			PlaceCastlePiece(StoneArchSM,     FVector2D( 24.f,   2.f),  8.0f,  12.f);
+		}
 	}
-	else if (MatVoxel)
+	else if (bHasRuinsLandmark && MatVoxel)
 	{
-		// Clean fine-scale PBR voxel Scottish castle ruin in Block style
+		Hole.AddLandmarkExclusion(CastlePos.X, CastlePos.Y, 30.f);
 		FMeshBuf VoxCastle;
 		const FVector BaseU = Hq::ToUnreal(CastlePos.X, CastleGroundY, CastlePos.Y);
 		VoxCastle.AddBox(BaseU + FVector(0, 0, 1100.f), FVector(450.f, 450.f, 1100.f), FRotator(0, YawDeg, 0));
@@ -290,7 +306,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				const float Ang = ((float)s / Stones) * UE_TWO_PI + 0.4f;
 				const FVector2D SP = RingCenter + FVector2D(FMath::Cos(Ang) * 8.5f, FMath::Sin(Ang) * 8.5f);
 				float Fw, Gr, Bk, Te, Wa;
-				if (SampleSurface(Hole, SP.X, SP.Y, Fw, Gr, Bk, Te, Wa) && Fw < 5.f) continue;
+				if (!Hole.IsClearOfPlayable(SP.X, SP.Y, 10.f)) continue;
 				const float Y = Hole.HeightAt(SP.X, SP.Y);
 				if (Y < Hole.WaterLevel + 0.5f) continue;
 				const float TargetH = Dice.FRandRange(2.4f, 3.9f);
@@ -429,28 +445,118 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	}
 
 	// =========================================================================
-	// 5. AUTHENTIC SCOTTISH HEATHLAND ECOSYSTEM: PURPLE HEATHER, GORSE, FESCUE & SCOTS PINES
+	// 5. DENSE SCOTTISH HEATHLAND ECOSYSTEM (75-85% FOREGROUND COVERAGE, ZERO BALD SLOPES, ZERO PURPLE TREES!)
 	// =========================================================================
 	if (!Hole.bBlock)
 	{
-		struct FPlantSpec { const TCHAR* Path; FLinearColor SumTint; FLinearColor AutTint; float MinH; float MaxH; int32 Count; float MinFw; float MaxFwd; float CullM; bool bShadow; };
+		// 5A. Dense layered fescue / heathland grass tufts blanketing foreground & rough slopes (DRUID_THRONE grass patches!)
+		TArray<UStaticMesh*> GrassTufts;
+		for (const TCHAR* GP : {
+			TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch.SM_Grass_patch"),
+			TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_02.SM_Grass_patch_02"),
+			TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_03.SM_Grass_patch_03"),
+		})
+		{
+			if (UStaticMesh* GM = LoadSM(GP)) GrassTufts.Add(GM);
+		}
+		if (GrassTufts.Num() > 0)
+		{
+			TArray<UHierarchicalInstancedStaticMeshComponent*> GComps;
+			TArray<TArray<FTransform>> GXfs;
+			for (UStaticMesh* GM : GrassTufts)
+			{
+				GComps.Add(MakeHISM(Owner, HoleParts, GM, 240.f, false));
+				GXfs.AddDefaulted();
+			}
+			const float FwdMax = FMath::Min(HoleLen * 0.95f, 220.f);
+			for (int32 K = 0; K < 1650; K++)
+			{
+				const bool bNear = (K < 950);
+				const float FwdM = bNear ? Dice.FRandRange(4.f, 95.f) : Dice.FRandRange(45.f, FMath::Max(80.f, FwdMax));
+				const float LatM = bNear ? Dice.FRandRange(-42.f, 42.f) : Dice.FRandRange(-62.f, 62.f);
+				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
+				float Fw, Gr, Bk, Te, Wa;
+				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
+				if (Fw < 1.4f || Te < 2.0f || Gr < 1.18f || Bk < 1.10f || Wa < 1.03f) continue;
+				const float Y = Hole.HeightAt(P.X, P.Y);
+				if (Y < Hole.WaterLevel + 0.12f) continue;
+				const int32 Gi = K % GrassTufts.Num();
+				const FBox Box = GrassTufts[Gi]->GetBoundingBox();
+				const float MeshH = FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
+				const float TargetH = Dice.FRandRange(0.18f, 0.36f);
+				const float S = (TargetH * 100.f) / MeshH;
+				GXfs[Gi].Add(FTransform(
+					FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-6.f, 6.f)),
+					Hq::ToUnreal(P.X, Y - 0.08f, P.Y) - FVector(0.f, 0.f, Box.Min.Z * S),
+					FVector(S * Dice.FRandRange(2.0f, 3.2f), S * Dice.FRandRange(2.0f, 3.2f), S)));
+			}
+			for (int32 i = 0; i < GComps.Num(); i++)
+			{
+				if (GXfs[i].Num() > 0) GComps[i]->AddInstances(GXfs[i], false);
+			}
+		}
+
+		// 5B. Stone-lined pond banks (GSPro Ombergs / Heathland benchmark: zero bare muddy water seams!)
+		if (BoulderMeshes.Num() > 0)
+		{
+			TArray<UHierarchicalInstancedStaticMeshComponent*> ShoreRocks;
+			TArray<TArray<FTransform>> SRXfs;
+			for (UStaticMesh* BM : BoulderMeshes)
+			{
+				ShoreRocks.Add(MakeHISM(Owner, HoleParts, BM, 380.f, true));
+				SRXfs.AddDefaulted();
+			}
+			for (int32 S = 0; S < 900; S++)
+			{
+				const float FwdM = Dice.FRandRange(15.f, FMath::Min(HoleLen + 30.f, 280.f));
+				const float LatM = Dice.FRandRange(-55.f, 55.f);
+				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
+				float Fw, Gr, Bk, Te, Wa;
+				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
+				if (Wa < 0.92f || Wa > 1.24f || Fw < 1.2f || Gr < 1.15f) continue;
+				const int32 Bi = S % BoulderMeshes.Num();
+				const FBox Box = BoulderMeshes[Bi]->GetBoundingBox();
+				const float TargetH = Dice.FRandRange(0.45f, 1.15f);
+				const float Sc = (TargetH * 100.f) / FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
+				const float Y = Hole.HeightAt(P.X, P.Y);
+				SRXfs[Bi].Add(FTransform(
+					FRotator(Dice.FRandRange(-10.f, 10.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-10.f, 10.f)),
+					Hq::ToUnreal(P.X, Y - TargetH * 0.30f, P.Y) - FVector(0.f, 0.f, Box.Min.Z * Sc),
+					FVector(Sc * Dice.FRandRange(1.1f, 1.6f), Sc * Dice.FRandRange(1.0f, 1.5f), Sc * 0.78f)));
+			}
+			for (int32 i = 0; i < ShoreRocks.Num(); i++)
+			{
+				if (SRXfs[i].Num() > 0) ShoreRocks[i]->AddInstances(SRXfs[i], false);
+			}
+		}
+
+		// 5C. Layered Megaplant Bracken Fern, Muted Heather & Clustered Green Scots Pine Woodlands (ZERO purple trees!)
+		struct FPlantSpec { const TCHAR* Path; FLinearColor SumTint; FLinearColor AutTint; float MinH; float MaxH; int32 Count; float MinFw; float MaxFwd; float CullM; bool bShadow; bool bClusteredTree; };
 		const FPlantSpec Ecosystem[] = {
-			// Rich rolling purple-violet Scottish heather drifts blanketing the foreground heathland!
-			{ TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"),
-			  FLinearColor(0.56f, 0.18f, 0.66f), FLinearColor(0.50f, 0.20f, 0.44f), 0.55f, 1.20f, 420, 1.9f, 260.f, 290.f, false },
-			{ TEXT("/Game/Megaplant_Library/Plant_Lavender/Plant_Lavender_01/Plant_Lavender_01_A.Plant_Lavender_01_A"),
-			  FLinearColor(0.62f, 0.22f, 0.76f), FLinearColor(0.52f, 0.22f, 0.46f), 0.52f, 1.10f, 360, 1.8f, 220.f, 250.f, false },
-			// Natural muted olive-russet Scottish bracken fern & subtle gorse accents (ZERO oversaturated yellow!)
 			{ TEXT("/Game/Megaplant_Library/Plant_Bracken_Fern/Plant_Bracken_Fern_01/Plant_Bracken_Fern_01_A.Plant_Bracken_Fern_01_A"),
-			  FLinearColor(0.24f, 0.38f, 0.14f), FLinearColor(0.54f, 0.30f, 0.10f), 0.50f, 1.05f, 180, 2.5f, 220.f, 240.f, false },
+			  FLinearColor(0.18f, 0.34f, 0.11f), FLinearColor(0.48f, 0.26f, 0.09f), 0.32f, 0.72f, 820, 1.6f, 220.f, 260.f, false, false },
+			{ TEXT("/Game/Megaplant_Library/Shrub_Heather/Shrub_Heather_01/Shrub_Heather_01_A.Shrub_Heather_01_A"),
+			  FLinearColor(0.28f, 0.22f, 0.30f), FLinearColor(0.36f, 0.24f, 0.24f), 0.24f, 0.52f, 720, 1.8f, 240.f, 280.f, false, false },
+			{ TEXT("/Game/Megaplant_Library/Plant_Lavender/Plant_Lavender_01/Plant_Lavender_01_A.Plant_Lavender_01_A"),
+			  FLinearColor(0.30f, 0.20f, 0.34f), FLinearColor(0.34f, 0.22f, 0.26f), 0.22f, 0.46f, 360, 1.8f, 210.f, 250.f, false, false },
 			{ TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/Shrub_Beach_Rose_01_A.Shrub_Beach_Rose_01_A"),
-			  FLinearColor(0.56f, 0.46f, 0.14f), FLinearColor(0.50f, 0.34f, 0.12f), 0.75f, 1.45f, 55,  5.0f, 240.f, 320.f, true },
-			// Windswept Scots / Baltic Pines framing the heathland ridges (Gleneagles / Sunningdale!)
+			  FLinearColor(0.32f, 0.42f, 0.16f), FLinearColor(0.48f, 0.32f, 0.12f), 0.70f, 1.35f, 120, 4.0f, 240.f, 320.f, true, false },
+			// Natural rich green Scots / Baltic Pines in organic woodland masses (NEVER purple!)
 			{ TEXT("/Game/Megaplant_Library/Tree_Baltic_Pine/Tree_Baltic_Pine_01/Tree_Baltic_Pine_01_A.Tree_Baltic_Pine_01_A"),
-			  FLinearColor(0.14f, 0.34f, 0.16f), FLinearColor(0.15f, 0.30f, 0.14f), 7.f, 21.f, 42, 11.f, 340.f, 950.f, true },
+			  FLinearColor(0.14f, 0.34f, 0.15f), FLinearColor(0.15f, 0.30f, 0.14f), 9.f, 22.f, 96, 11.f, 360.f, 980.f, true, true },
 			{ TEXT("/Game/Megaplant_Library/Tree_Aleppo_Pine/Tree_Aleppo_Pine_01/Tree_Aleppo_Pine_01_A.Tree_Aleppo_Pine_01_A"),
-			  FLinearColor(0.16f, 0.36f, 0.17f), FLinearColor(0.16f, 0.32f, 0.14f), 10.f, 16.f, 20, 13.f, 340.f, 950.f, true },
+			  FLinearColor(0.16f, 0.36f, 0.16f), FLinearColor(0.16f, 0.32f, 0.14f), 10.f, 18.f, 54, 13.f, 360.f, 980.f, true, true },
 		};
+
+		// Generate 10 organic woodland cluster centers on midground/background ridges so pines form real groves (zero polka-dots!)
+		TArray<FVector2D> Groves;
+		for (int32 G = 0; G < 10; G++)
+		{
+			const float Side = (G % 2 == 0) ? -1.f : 1.f;
+			const float GFwd = Dice.FRandRange(45.f, FMath::Max(160.f, HoleLen + 80.f));
+			const float GLat = Side * Dice.FRandRange(28.f, 82.f);
+			Groves.Add(Tee2D + Fwd * GFwd + Right * GLat);
+		}
 
 		for (const FPlantSpec& PS : Ecosystem)
 		{
@@ -471,24 +577,35 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const float MeshH = FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
 			TArray<FTransform> Xfs;
 			Xfs.Reserve(PS.Count);
-			const float FwdCap = FMath::Min(HoleLen * 0.96f, PS.MaxFwd);
+			const float FwdCap = FMath::Min(HoleLen * 0.98f, PS.MaxFwd);
 			for (int32 K = 0; K < PS.Count; K++)
 			{
-				const bool bLowHeather = (PS.MaxH < 1.3f && K < PS.Count / 3);
-				const float FwdM = bLowHeather ? Dice.FRandRange(9.f, 75.f) : Dice.FRandRange(8.5f, FMath::Max(45.f, FwdCap));
-				const float SideSign = (K % 2 == 0) ? -1.f : 1.f;
-				const float LatM = bLowHeather ? Dice.FRandRange(-24.f, 24.f) : (SideSign * Dice.FRandRange(4.8f, 56.f));
-				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
+				FVector2D P;
+				if (PS.bClusteredTree && Groves.Num() > 0)
+				{
+					const FVector2D& Ctr = Groves[K % Groves.Num()];
+					const float Ang = Dice.FRandRange(0.f, UE_TWO_PI);
+					const float Rad = Dice.FRandRange(3.f, 22.f);
+					P = Ctr + FVector2D(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad);
+				}
+				else
+				{
+					const bool bNear = (K < PS.Count / 2);
+					const float FwdM = bNear ? Dice.FRandRange(6.f, 88.f) : Dice.FRandRange(14.f, FMath::Max(55.f, FwdCap));
+					const float LatM = bNear ? Dice.FRandRange(-36.f, 36.f) : (((K % 2 == 0) ? -1.f : 1.f) * Dice.FRandRange(4.f, 58.f));
+					P = Tee2D + Fwd * FwdM + Right * LatM;
+				}
+				if (Hole.IsInsideLandmarkExclusion(P.X, P.Y, 2.5f)) continue;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-				if (Fw < PS.MinFw || Te < 2.2f || Bk < 1.25f || Wa < 1.15f || Gr < 1.35f) continue;
+				if (Fw < PS.MinFw || Te < 2.5f || Gr < 1.25f || Bk < 1.12f || Wa < 1.06f) continue;
 				const float Y = Hole.HeightAt(P.X, P.Y);
-				if (Y < Hole.WaterLevel + 0.25f) continue;
+				if (Y < Hole.WaterLevel + 0.20f) continue;
 				const float H = Dice.FRandRange(PS.MinH, PS.MaxH);
 				const float S = (H * 100.f) / MeshH;
 				Xfs.Add(FTransform(
 					FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-4.f, 4.f)),
-					Hq::ToUnreal(P.X, Y - (PS.MinH > 5.f ? 0.35f : 0.05f), P.Y),
+					Hq::ToUnreal(P.X, Y - (PS.MinH > 5.f ? 0.45f : 0.06f), P.Y),
 					FVector(S * Dice.FRandRange(0.95f, 1.35f), S * Dice.FRandRange(0.95f, 1.35f), S)));
 			}
 			if (Xfs.Num() > 0) { TArray<int32> Idx; Idx.Init(0, Xfs.Num()); Comp->AddInstances(Xfs, Idx, false); }

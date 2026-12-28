@@ -523,7 +523,31 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// =========================================================================
 	// 4. HEADLAND LIGHTHOUSE, KEEPER'S COTTAGE & STONE PARAPET (ARCHITECTURAL 32-SEG MESH)
 	// =========================================================================
-	const FVector2D LhPos = Tee2 + Fwd * FMath::Clamp(HoleDist * 0.40f, 158.f, 205.f) + Right * (-66.f);
+	// Monumental layered Megascans coastal granite escarpment along the visible left ocean cliff edge!
+	if (!Hole.bBlock)
+	{
+		const float EscarpSpots[][4] = {
+			{ 58.f,  -46.f, 26.f,  15.f },
+			{ 96.f,  -56.f, 34.f, -22.f },
+			{ 148.f, -64.f, 40.f,  48.f },
+			{ 210.f, -72.f, 46.f, -35.f },
+			{ 275.f, -82.f, 52.f,  72.f },
+		};
+		for (int32 ei = 0; ei < 5; ei++)
+		{
+			FVector2D EP = Tee2 + Fwd * EscarpSpots[ei][0] + Right * EscarpSpots[ei][1];
+			if (Hole.FindClearLandmarkSpot(EP, -Right, 18.f, EP, 80.f))
+			{
+				const float EY = FMath::Max(Hole.HeightAt(EP.X, EP.Y) + 1.5f, WL + 10.f + ei * 3.5f);
+				AddCliff(ei % 3, EP.X, EP.Y, EY, EscarpSpots[ei][2], TeeYawDeg + EscarpSpots[ei][3], 0.f, 0.f, 1.15f);
+				EmitSurfFoam(EP.X - Right.X * 16.f, EP.Y - Right.Y * 16.f, -Right.X, -Right.Y, 44.f, 26.f, 0.05f);
+				Hole.AddLandmarkExclusion(EP.X, EP.Y, 16.f);
+			}
+		}
+	}
+	FVector2D LhPos = Tee2 + Fwd * FMath::Clamp(HoleDist * 0.34f, 110.f, 162.f) + Right * (-52.f);
+	Hole.FindClearLandmarkSpot(LhPos, -Right + Fwd * 0.25f, 24.f, LhPos, 140.f);
+	Hole.AddLandmarkExclusion(LhPos.X, LhPos.Y, 26.f);
 	const float LhTerrainY = Hole.HeightAt(LhPos.X, LhPos.Y);
 	const float LhY = FMath::Max(LhTerrainY + 2.5f, WL + 13.8f);
 	{

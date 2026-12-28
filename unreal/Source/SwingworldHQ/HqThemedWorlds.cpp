@@ -185,6 +185,7 @@ namespace
 
 	bool IsClearOfPlay(const FHqHole& Hole, const FVector2D& P, float MinFairwayClearM = 10.f)
 	{
+		if (!Hole.IsClearOfPlayable(P.X, P.Y, MinFairwayClearM)) return false;
 		const FVector2D Tee2(Hole.Tee.X, Hole.Tee.Z);
 		const FVector2D Pin2(Hole.Pin.X, Hole.Pin.Z);
 		if (FVector2D::DistSquared(P, Tee2) < FMath::Square(18.f)) return false;

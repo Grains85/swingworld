@@ -241,7 +241,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// Framed cleanly on the right-center valley flank beyond the mirror lake so Tee 1 & Overview see it immediately
 	const float WfFwd = FMath::Clamp(HoleLen * 0.66f, 240.f, 380.f);
 	const float WfLat = HS * 46.f;
-	const FVector2D WfPos = Tee2D + Fwd * WfFwd + Right * WfLat;
+	FVector2D WfPos = Tee2D + Fwd * WfFwd + Right * WfLat;
+	Hole.FindClearLandmarkSpot(WfPos, (WfPos - (Tee2D + Fwd * (HoleLen * 0.5f))).GetSafeNormal(), 28.f, WfPos, 140.f);
+	Hole.AddLandmarkExclusion(WfPos.X, WfPos.Y, 34.f);
 	const float WfBaseY = FMath::Max(Hole.WaterLevel - 0.3f, Hole.HeightAt(WfPos.X, WfPos.Y) - 0.5f);
 	const FVector2D WfFaceDir = (Tee2D + Fwd * (WfFwd * 0.45f) - WfPos).GetSafeNormal();
 	const float WfYaw = FMath::RadiansToDegrees(FMath::Atan2(WfFaceDir.X, -WfFaceDir.Y));
@@ -568,6 +570,45 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	}
 
 	// =========================================================================
+	// 6B. ROUND 2 POLISH: COVER BARE LEFT HILLSIDE WITH LAYERED AUTUMN MEADOW TUFTS & STONE-LINED LAKE SHORE
+	if (!Hole.bBlock)
+	{
+		TArray<UStaticMesh*> AutumnTufts;
+		for (const TCHAR* GP : {
+			TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch.SM_Grass_patch"),
+			TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_02.SM_Grass_patch_02"),
+			TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_03.SM_Grass_patch_03"),
+		})
+		{
+			if (UStaticMesh* GM = LoadSM(GP)) AutumnTufts.Add(GM);
+		}
+		if (AutumnTufts.Num() > 0)
+		{
+			TArray<UHierarchicalInstancedStaticMeshComponent*> AComps;
+			TArray<TArray<FTransform>> AXfs;
+			for (UStaticMesh* GM : AutumnTufts) { AComps.Add(MakeHISM(Owner, HoleParts, GM, 260.f, false)); AXfs.AddDefaulted(); }
+			for (int32 K = 0; K < 1100; K++)
+			{
+				const float FwdM = Dice.FRandRange(6.f, 145.f);
+				const float LatM = (K < 750) ? Dice.FRandRange(-52.f, -3.5f) : Dice.FRandRange(4.f, 48.f);
+				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
+				float Fw, Gr, Bk, Te, Wa;
+				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
+				if (Fw < 1.5f || Te < 2.2f || Gr < 1.18f || Bk < 1.10f || Wa < 1.04f) continue;
+				const float Y = Hole.HeightAt(P.X, P.Y);
+				if (Y < Hole.WaterLevel + 0.12f) continue;
+				const int32 Gi = K % AutumnTufts.Num();
+				const FBox Box = AutumnTufts[Gi]->GetBoundingBox();
+				const float S = (Dice.FRandRange(0.45f, 0.95f) * 100.f) / FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
+				AXfs[Gi].Add(FTransform(
+					FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-6.f, 6.f)),
+					Hq::ToUnreal(P.X, Y - 0.08f, P.Y) - FVector(0.f, 0.f, Box.Min.Z * S),
+					FVector(S * Dice.FRandRange(1.3f, 2.2f), S * Dice.FRandRange(1.3f, 2.2f), S)));
+			}
+			for (int32 i = 0; i < AComps.Num(); i++) if (AXfs[i].Num() > 0) AComps[i]->AddInstances(AXfs[i], false);
+		}
+	}
+
 	// 7. BENCHMARK CAMERA VIEWS (Overview showcasing Valley, Lake, Bridge, Waterfall & Peaks)
 	// =========================================================================
 	{

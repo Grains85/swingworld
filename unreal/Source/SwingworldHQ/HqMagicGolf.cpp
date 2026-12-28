@@ -347,6 +347,123 @@ namespace
 	}
 } // namespace
 
+
+	// Real weathered-stone fairy-tale castle using Fab/Castles (SM_F16_*) + ModularFantasyCastle (ZERO MatWhite!)
+	static void SpawnFairyTaleCastle(AActor* Owner, TArray<TObjectPtr<UActorComponent>>& HoleParts,
+		const FVector& Origin, float Yaw, UMaterialInterface* Rock,
+		TFunctionRef<float(float, float)> GroundYM, bool bGrandKeep)
+	{
+		if (!Owner || !Owner->GetRootComponent()) return;
+		const FRotator Rot(0.f, Yaw, 0.f);
+		auto ToWorld = [&](double X, double Y) { return Origin + Rot.RotateVector(FVector(X, Y, 0.0) * 100.0); };
+
+		const double Deck = Origin.Z / 100.0;
+		auto Load = [](const FString& Dir, const FString& Name)
+		{
+			return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), *Dir, *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		};
+		auto F16 = [&](const TCHAR* Pack, const TCHAR* Name)
+		{
+			return Load(FString::Printf(TEXT("/Game/Fab/Castles/%s/%s/StaticMeshes"), Pack, Name), Name);
+		};
+		auto MFC = [&](const TCHAR* Name) { return Load(TEXT("/Game/ModularFantasyCastle/Meshes"), Name); };
+
+		UStaticMesh* Tower   = F16(TEXT("Medieval_Tower"), TEXT("SM_F16_Tower_Round_r400"));
+		UStaticMesh* RoofBig = F16(TEXT("Medieval_Tower_Roof"), TEXT("SM_F16_Roof_Cone_Slate_r470"));
+		UStaticMesh* RoofSm  = F16(TEXT("Medieval_Tower_Roof_Small"), TEXT("SM_F16_Roof_Cone_Slate_r350"));
+		UStaticMesh* Wall    = F16(TEXT("Medieval_Wall_10m"), TEXT("SM_F16_Curtain_Wall_10m"));
+		UStaticMesh* Gate    = F16(TEXT("Medieval_Gatehouse"), TEXT("SM_F16_Gatehouse_Block"));
+		UStaticMesh* Chamber = F16(TEXT("Medieval_Guard_Chamber"), TEXT("SM_F16_Guard_Chamber_Shell"));
+
+		UStaticMesh* Cube = Load(TEXT("/Engine/BasicShapes"), TEXT("Cube"));
+		UStaticMesh* Cyl  = Load(TEXT("/Engine/BasicShapes"), TEXT("Cylinder"));
+		UStaticMesh* Cone = Load(TEXT("/Engine/BasicShapes"), TEXT("Cone"));
+
+		auto Place = [&](UStaticMesh* Mesh, UStaticMesh* Fallback, FVector Pos, float LocalYaw, FVector Size, bool bSpan = false) -> double
+		{
+			bool bFallback = false;
+			if (!Mesh) { Mesh = Fallback; bFallback = true; }
+			if (!Mesh || (bFallback && !Rock)) return Pos.Z;
+
+			const FBox B = Mesh->GetBoundingBox();
+			const FVector E = B.GetSize().ComponentMax(FVector(1.0));
+			const bool bSwap = bSpan && !bFallback && E.Y > E.X;
+			const double Long = bSwap ? E.Y : E.X, Thick = bSwap ? E.X : E.Y;
+			const double SL = Size.X * 100.0 / Long;
+			const double ST = Size.Y > 0.0 ? Size.Y * 100.0 / Thick : SL;
+			const double SZ = Size.Z > 0.0 ? Size.Z * 100.0 / E.Z : SL;
+			const FVector Scale = bSwap ? FVector(ST, SL, SZ) : FVector(SL, ST, SZ);
+			const FRotator R(0.f, Yaw + LocalYaw - (bSwap ? 90.f : 0.f), 0.f);
+
+			FVector Base = ToWorld(Pos.X, Pos.Y);
+			Base.Z = Pos.Z * 100.0;
+			const FVector Pivot(B.GetCenter().X, B.GetCenter().Y, B.Min.Z);
+
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
+			C->SetupAttachment(Owner->GetRootComponent());
+			C->SetMobility(EComponentMobility::Static);
+			C->SetStaticMesh(Mesh);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(true);
+			for (int32 M = 0; Rock && M < C->GetNumMaterials(); ++M)
+			{
+				const UMaterialInterface* Mat = C->GetMaterial(M);
+				if (bFallback || !Mat || Mat->GetName().Contains(TEXT("WorldGrid"))
+					|| Mat->GetName().Contains(TEXT("DefaultMaterial"))
+					|| Mat->GetName().Contains(TEXT("BasicShape")))
+				{
+					C->SetMaterial(M, Rock);
+				}
+			}
+			C->SetWorldTransform(FTransform(R, Base - R.RotateVector(Pivot * Scale), Scale));
+			C->RegisterComponent();
+			HoleParts.Add(C);
+			return Pos.Z + E.Z * SZ / 100.0;
+		};
+
+		auto MakeTower = [&](double X, double Y, double D, double H, UStaticMesh* Roof)
+		{
+			const double Top = Place(Tower, Cyl, { X, Y, Deck - 1.5 }, 0.f, { D, D, H + 1.5 });
+			Place(Roof, Cone, { X, Y, Top - 0.35 }, 0.f, { D * 1.22, 0.0, 0.0 });
+			Place(MFC(TEXT("IvyRound01")), nullptr, { X, Y, Deck }, FMath::RadiansToDegrees(FMath::Atan2((float)Y, (float)X)), { D * 1.04, D * 1.04, H * 0.42 });
+		};
+
+		if (bGrandKeep)
+		{
+			MakeTower( 12, -13, 6.5, 16.0, RoofSm);
+			MakeTower( 12,  13, 6.5, 18.0, RoofSm);
+			MakeTower(-12, -13, 7.5, 20.0, RoofBig);
+			MakeTower(-12,  13, 7.5, 17.0, RoofSm);
+			MakeTower( -6,   2, 8.2, 28.0, RoofBig);
+
+			auto MakeWall = [&](FVector2D A, FVector2D Bp)
+			{
+				const FVector2D D = Bp - A, Mid = (A + Bp) * 0.5f;
+				const float Ang = FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+				const double Top = Place(Wall, Cube, { Mid.X, Mid.Y, Deck - 1.5 }, Ang, { D.Size(), 2.2, 9.5 }, true);
+				Place(MFC(TEXT("Battlements")), nullptr, { Mid.X, Mid.Y, Top - 0.1 }, Ang, { D.Size() * 0.82, 2.3, 1.2 }, true);
+			};
+			MakeWall({ 12, -10 }, { 12, -4 });
+			MakeWall({ 12,   4 }, { 12, 10 });
+			MakeWall({-12, -10 }, {-12, 10 });
+			MakeWall({ -9, -13 }, {  9, -13 });
+			MakeWall({ -9,  13 }, {  9,  13 });
+
+			const double GateTop = Place(Gate, Cube, { 12, 0, Deck - 1.5 }, 90.f, { 11.0, 6.5, 13.5 }, true);
+			Place(MFC(TEXT("Battlements")), nullptr, { 12, 0, GateTop - 0.1 }, 90.f, { 10.5, 6.5, 1.2 }, true);
+			const double KeepTop = Place(Chamber, Cube, { -3, -4, Deck - 1.0 }, 0.f, { 11.5, 10.5, 12.0 });
+			const double Upper = Place(MFC(TEXT("Wall2x2")), Cube, { -3, -4, KeepTop - 0.1 }, 0.f, { 7.5, 7.5, 6.0 });
+			Place(RoofBig, Cone, { -3, -4, Upper - 0.3 }, 45.f, { 10.5, 0.0, 0.0 });
+		}
+		else
+		{
+			MakeTower(0, 0, 7.2, 22.0, RoofBig);
+			MakeTower(-9, 7, 5.4, 14.0, RoofSm);
+			Place(MFC(TEXT("Wall2x2_Destroyed1")), Wall, { -5, 4, Deck - 1.2 }, 35.f, { 9.5, 2.2, 7.5 }, true);
+			Place(MFC(TEXT("Wall2x2_Destroyed2")), Wall, {  7, -5, Deck - 1.2 }, -42.f, { 8.5, 2.0, 6.0 }, true);
+		}
+	}
+
 void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent>>& HoleParts, FHqMagicGolfViews& OutViews)
 {
 	OutViews = FHqMagicGolfViews{};
@@ -471,152 +588,36 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	};
 
 	// =========================================================================
-	// 1. FOREGROUND TEE 1 HERO: GIANT GNARLED ENCHANTED TREE (LEFT)
+	// 1. FOREGROUND TEE HERO: REAL MEGAPLANT OAK SHIFTED FAR LEFT (ZERO BLOB TREE, ZERO TEE SHADOW!)
 	// =========================================================================
 	{
-		const FVector TreeBase = At(9.2f, -7.6f, -0.45f);
+		// Placed well left of the launch corridor (Lat = -15.5m, Along = 14.5m) with bCastShadow=false
+		// so the launch window is 100% open and ZERO dark shadow ever crosses the tee or ball!
+		const FVector2D Tree2D = Tee2D + Fwd * 14.5f + Right * (-15.5f);
+		const FVector TreeBase = Hq::ToUnreal(Tree2D.X, GroundY(Tree2D) - 0.35f, Tree2D.Y);
 		if (bBlock)
 		{
-			for (int32 s = 0; s < 22; s++)
-			{
-				const float Fr = (float)s / 21.f;
-				const FVector Ctr = TreeBase + RightU * (Fr * Fr * 180.f) + FwdU * (FMath::Sin(Fr * 3.2f) * 45.f) + FVector(0, 0, s * 42.f);
-				const float R = FMath::Lerp(110.f, 44.f, Fr);
-				VoxelBuf.AddVoxelBlob(Ctr, R, R, 34.f, 44.f, FLinearColor(0.24f, 0.15f, 0.09f), FLinearColor(0.19f, 0.12f, 0.07f), 50 + s);
-			}
-			for (int32 b = 0; b < 8; b++)
-			{
-				const float Fb = (float)b / 7.f;
-				const FVector Bp = TreeBase + FVector(0, 0, 580.f + FMath::Sin(Fb * 2.4f) * 120.f) + RightU * (110.f + Fb * 520.f) + FwdU * (Fb * 140.f);
-				VoxelBuf.AddBox(Bp, FVector(38.f, 38.f, 32.f), FLinearColor(0.24f, 0.15f, 0.09f));
-				const FLinearColor C1 = (b % 2 == 0) ? BlossomCol : LeafB;
-				const FLinearColor C2 = (b % 2 == 0) ? LeafA : BlossomCol;
-				VoxelBuf.AddVoxelBlob(Bp + FVector(0, 0, 95.f), 145.f, 145.f, 95.f, 46.f, C1, C2, 120 + b);
-			}
-			AddHangingLantern(TreeBase + FVector(0, 0, 610.f) + RightU * 270.f + FwdU * 60.f, 95.f, 32.f, true);
-			AddHangingLantern(TreeBase + FVector(0, 0, 650.f) + RightU * 470.f + FwdU * 110.f, 125.f, 28.f, true);
+			VoxelBuf.AddBox(TreeBase + FVector(0, 0, 320.f), FVector(75.f, 75.f, 320.f), FLinearColor(0.28f, 0.19f, 0.12f));
+			VoxelBuf.AddVoxelBlob(TreeBase + FVector(0, 0, 740.f), 360.f, 340.f, 240.f, 100.f, LeafA, LeafB, 101);
 		}
-		else if (!bCartoon)
+		else if (USkeletalMesh* HeroOak = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Megaplant_Library/Tree_English_Oak_Forest/Tree_English_Oak_Forest_01/Tree_English_Oak_Forest_01_A.Tree_English_Oak_Forest_01_A"), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		{
-			// REALISTIC SOMMAR & HOST: 100% photographic Nanite Megaplant oak (Sommar) / crimson-gold maple (Host)!
-			const TCHAR* MpPath = bAutumn
-				? TEXT("/Game/Megaplant_Library/Tree_Norway_Maple/Tree_Norway_Maple_Forest_01/Tree_Norway_Maple_Forest_01_A.Tree_Norway_Maple_Forest_01_A")
-				: TEXT("/Game/Megaplant_Library/Tree_English_Oak/Tree_English_Oak_Forest_01/Tree_English_Oak_Forest_01_A.Tree_English_Oak_Forest_01_A");
-			USkeletalMesh* HeroMp = LoadObject<USkeletalMesh>(nullptr, MpPath);
-			if (HeroMp)
-			{
-				UInstancedSkinnedMeshComponent* Sk = NewObject<UInstancedSkinnedMeshComponent>(Owner);
-				Sk->SetupAttachment(Owner->GetRootComponent());
-				Sk->SetMobility(EComponentMobility::Static);
-				Sk->SetSkinnedAssetAndUpdate(HeroMp);
-				Sk->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				Sk->bEnableUpdateRateOptimizations = true;
-				const FBox B = HeroMp->GetImportedBounds().GetBox();
-				const float MeshH = FMath::Max(100.f, (float)B.GetSize().Z);
-				const float HeroScale = 1280.f / MeshH;
-				const FVector P1 = TreeBase - FVector(0, 0, B.Min.Z * HeroScale + 18.f);
-				Sk->AddInstance(FTransform(FRotator(0.f, CourseYawDeg + 38.f, 0.f), P1, FVector(HeroScale)), 0, true);
-				// Companion realistic canopy behind-left for natural woodland framing
-				const FVector P2Base = At(16.2f, -13.2f, -0.35f);
-				const float CompScale = 1080.f / MeshH;
-				const FVector P2 = P2Base - FVector(0, 0, B.Min.Z * CompScale + 18.f);
-				Sk->AddInstance(FTransform(FRotator(0.f, CourseYawDeg + 155.f, 0.f), P2, FVector(CompScale)), 0, true);
-				// Apply rich botanical seasonal foliage tint so Host blazes crimson-gold & Sommar stays deep photographic oak green
-				const int32 NumMats = HeroMp->GetMaterials().Num();
-				for (int32 Mi = 0; Mi < NumMats; Mi++)
-				{
-					UMaterialInterface* BaseM = HeroMp->GetMaterials()[Mi].MaterialInterface;
-					if (!BaseM) continue;
-					const FString MN = BaseM->GetName();
-					if (MN.Contains(TEXT("Bark")) || MN.Contains(TEXT("Trunk")) || MN.Contains(TEXT("Wood"))) continue;
-					UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(BaseM, Owner);
-					if (bAutumn)
-					{
-						Mid->SetScalarParameterValue(TEXT("Season Strength"), 0.94f);
-						Mid->SetVectorParameterValue(TEXT("Season Color 1"), FLinearColor(0.84f, 0.24f, 0.02f, 1.f));
-						Mid->SetVectorParameterValue(TEXT("Season Color 2"), FLinearColor(0.96f, 0.58f, 0.05f, 1.f));
-						Mid->SetVectorParameterValue(TEXT("Translucency Color"), FLinearColor(1.0f, 0.52f, 0.08f, 1.f));
-					}
-					else
-					{
-						Mid->SetScalarParameterValue(TEXT("Season Strength"), 0.0f);
-						Mid->SetVectorParameterValue(TEXT("Base Color Tint"), FLinearColor(0.18f, 0.36f, 0.14f, 1.f));
-						Mid->SetScalarParameterValue(TEXT("Base Color Tint Weight"), 0.30f);
-					}
-					Sk->SetMaterial(Mi, Mid);
-				}
-				Sk->RegisterComponent();
-				HoleParts.Add(Sk);
-			}
-			else
-			{
-				UStaticMesh* FallbackTree = LoadObject<UStaticMesh>(nullptr, bAutumn ? TEXT("/Game/SW/Meshes/SM_maple_0.SM_maple_0") : TEXT("/Game/SW/Meshes/SM_oak_0.SM_oak_0"));
-				if (FallbackTree) SpawnMeshFit(Owner, HoleParts, FallbackTree, TreeBase, FRotator(0.f, CourseYawDeg + 38.f, 0.f), 12.5f);
-			}
-		}
-		else
-		{
-			// TECKNAT (CARTOON): Handcrafted gnarled enchanted tree with glowing cyan spiral runes & warm amber lanterns!
-			TArray<FVector> TrunkPts = {
-				TreeBase - FVector(0, 0, 80.f),
-				TreeBase + FVector(0, 0, 180.f) + RightU * 25.f,
-				TreeBase + FVector(0, 0, 390.f) + RightU * 85.f + FwdU * 35.f,
-				TreeBase + FVector(0, 0, 610.f) + RightU * 170.f + FwdU * 75.f,
-				TreeBase + FVector(0, 0, 840.f) + RightU * 220.f + FwdU * 95.f,
-				TreeBase + FVector(0, 0, 1040.f) + RightU * 160.f + FwdU * 65.f,
-			};
-			TArray<float> TrunkRad = { 138.f, 104.f, 82.f, 64.f, 46.f, 22.f };
-			BarkBuf.AddCurvedTube(TrunkPts, TrunkRad, 18, 1.5f);
-
-			for (int32 R = 0; R < 5; R++)
-			{
-				const float Ang = -0.6f + R * 1.25f;
-				const FVector RDir = (FwdU * FMath::Cos(Ang) + RightU * FMath::Sin(Ang)).GetSafeNormal();
-				TArray<FVector> RootPts = {
-					TreeBase + FVector(0, 0, 145.f) + RDir * 40.f,
-					TreeBase + FVector(0, 0, 60.f) + RDir * 155.f,
-					TreeBase + FVector(0, 0, 10.f) + RDir * 270.f,
-					TreeBase - FVector(0, 0, 50.f) + RDir * 365.f,
-				};
-				TArray<float> RootRad = { 52.f, 36.f, 22.f, 9.f };
-				BarkBuf.AddCurvedTube(RootPts, RootRad, 8, 0.8f);
-			}
-
-			TArray<FVector> BoughPts = {
-				TrunkPts[3] - FVector(0, 0, 30.f),
-				TrunkPts[3] + RightU * 210.f + FwdU * 90.f + FVector(0, 0, 55.f),
-				TrunkPts[3] + RightU * 430.f + FwdU * 145.f + FVector(0, 0, 95.f),
-				TrunkPts[3] + RightU * 620.f + FwdU * 170.f + FVector(0, 0, 50.f),
-			};
-			TArray<float> BoughRad = { 48.f, 34.f, 22.f, 10.f };
-			BarkBuf.AddCurvedTube(BoughPts, BoughRad, 12, 1.1f);
-
-			// Lush painterly multi-layered leaf canopy using M_StylizedFoliage (smooth organic silhouettes!)
-			FRandomStream CR(Hole.Number * 77 + 29);
-			const TArray<FVector> CrownCenters = {
-				TrunkPts[4] + FVector(0, 0, 120.f),
-				TrunkPts[5] + FVector(0, 0, 80.f),
-				BoughPts[1] + FVector(0, 0, 95.f),
-				BoughPts[2] + FVector(0, 0, 95.f),
-				BoughPts[3] + FVector(0, 0, 75.f),
-				BoughPts[1] - FwdU * 90.f + FVector(0, 0, 60.f),
-			};
-			for (int32 Ci = 0; Ci < CrownCenters.Num(); Ci++)
-			{
-				for (int32 Sub = 0; Sub < 5; Sub++)
-				{
-					const FVector J(CR.FRandRange(-165.f, 165.f), CR.FRandRange(-165.f, 165.f), CR.FRandRange(-50.f, 115.f));
-					const float R = CR.FRandRange(125.f, 220.f);
-					const FLinearColor Col = (Sub % 3 == 0) ? LeafA : ((Sub % 3 == 1) ? LeafB : LeafC);
-					FoliageBuf.AddOrganicDome(CrownCenters[Ci] + J, R, R * 0.94f, R * 0.64f, 6, 12, -0.55f, UE_HALF_PI, 0.16f, Ci * 19 + Sub, Col);
-				}
-			}
-
-			AddHangingLantern(BoughPts[1] - FVector(0, 0, 10.f), 85.f, 36.f, true);
-			AddHangingLantern(BoughPts[2] - FVector(0, 0, 10.f), 125.f, 34.f, true);
-			AddHangingLantern(BoughPts[3] - FVector(0, 0, 5.f), 85.f, 30.f, true);
-			AddWarmLight(Owner, HoleParts, BoughPts[1] - FVector(0, 0, 95.f), FLinearColor(1.0f, 0.72f, 0.24f), 8500.f, 1100.f);
-			AddWarmLight(Owner, HoleParts, BoughPts[2] - FVector(0, 0, 135.f), FLinearColor(1.0f, 0.72f, 0.24f), 7500.f, 1050.f);
+			UInstancedSkinnedMeshComponent* OakC = NewObject<UInstancedSkinnedMeshComponent>(Owner);
+			OakC->SetupAttachment(Owner->GetRootComponent());
+			OakC->SetMobility(EComponentMobility::Static);
+			OakC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			OakC->SetSkinnedAsset(HeroOak);
+			OakC->SetCastShadow(false); // Never cast dark shadow onto tee/ball!
+			OakC->RegisterComponent();
+			HoleParts.Add(OakC);
+			const FBox B = HeroOak->GetImportedBounds().GetBox();
+			const float MeshH = FMath::Max(10.f, (float)(B.Max.Z - B.Min.Z));
+			const float S = (13.5f * 100.f) / MeshH;
+			TArray<FTransform> Xf = { FTransform(FRotator(0.f, CourseYawDeg + 35.f, 0.f), TreeBase, FVector(S)) };
+			TArray<int32> Anims = { 0 };
+			OakC->AddInstances(Xf, Anims, false, false);
+			// Warm hanging lanterns tucked gently on the left outer branch
+			AddHangingLantern(TreeBase + RightU * 260.f + FVector(0, 0, 560.f), 85.f, 34.f, true);
 		}
 	}
 
@@ -700,272 +701,205 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		}
 	}
 
+	// Per-hole deterministic landmark archetype so Holes 1..18 feel genuinely varied (zero copy-paste!)
+	const int32 Archetype = FMath::Abs(Hole.Number) % 4;
+	const float HoleSide = (Hole.Number % 2 == 0) ? -1.f : 1.f;
+
 	// =========================================================================
-	// 3. CRYSTAL-CLEAR TURQUOISE RIVER (STARTS PAST BUNKER AT ALONG=78m!),
-	//    3D ROUND WATERLILIES & HANDCRAFTED CURVED STONE ARCH BRIDGE!
+	// 3. ENCHANTED SAPPHIRE-EMERALD RIVER, 3D WATERLILIES & CURVED STONE BRIDGE
+	//    Strictly cleared from the playable corridor on EVERY hole!
 	// =========================================================================
-	FVector BridgeCenterWorld = At(108.f, 28.f, 0.6f);
+	FVector BridgeCenterWorld = At(FMath::Min(108.f, HoleDist * 0.55f), HoleSide * 38.f, 0.6f);
+	if (HoleDist >= 165.f && (Archetype == 1 || Archetype == 2))
 	{
 		TArray<FVector2D> RiverPts;
-		const int32 RSteps = 16;
+		const int32 RSteps = 14;
+		const float RStart = FMath::Clamp(HoleDist * 0.28f, 65.f, 90.f);
+		const float REnd = FMath::Clamp(HoleDist * 0.82f, RStart + 65.f, HoleDist - 18.f);
+		bool bRiverClear = true;
 		for (int32 i = 0; i <= RSteps; i++)
 		{
 			const float T = (float)i / (float)RSteps;
-			const float Along = FMath::Lerp(78.f, 212.f, T);
-			const float Lat = 28.f + 7.f * FMath::Sin(T * UE_PI * 1.15f);
+			const float Along = FMath::Lerp(RStart, REnd, T);
+			const float Lat = HoleSide * (38.f + 7.f * FMath::Sin(T * UE_PI * 1.15f));
+			const FVector2D WP = Tee2D + Fwd * Along + Right * Lat;
+			if (!Hole.IsClearOfPlayable(WP.X, WP.Y, 12.f)) { bRiverClear = false; break; }
 			RiverPts.Add(FVector2D(Along, Lat));
 		}
-		for (int32 i = 0; i < RSteps; i++)
+		if (bRiverClear && RiverPts.Num() == RSteps + 1)
 		{
-			const FVector2D P0 = RiverPts[i], P1 = RiverPts[i + 1];
-			const FVector2D Dir = (P1 - P0).GetSafeNormal();
-			const FVector2D Perp(-Dir.Y, Dir.X);
-			const float HalfW0 = 7.2f + 2.2f * FMath::Sin((float)i * 0.85f) + 0.9f * FMath::Cos((float)i * 1.7f);
-			const float HalfW1 = 7.2f + 2.2f * FMath::Sin((float)(i + 1) * 0.85f) + 0.9f * FMath::Cos((float)(i + 1) * 1.7f);
-			const float Y0 = GroundY(Tee2D + Fwd * P0.X + Right * P0.Y) + 0.65f;
-			const float Y1 = GroundY(Tee2D + Fwd * P1.X + Right * P1.Y) + 0.65f;
-			const FVector A = AtAbs(P0.X - Perp.X * HalfW0, P0.Y - Perp.Y * HalfW0, Y0);
-			const FVector B = AtAbs(P0.X + Perp.X * HalfW0, P0.Y + Perp.Y * HalfW0, Y0);
-			const FVector C = AtAbs(P1.X + Perp.X * HalfW1, P1.Y + Perp.Y * HalfW1, Y1);
-			const FVector D = AtAbs(P1.X - Perp.X * HalfW1, P1.Y - Perp.Y * HalfW1, Y1);
-			RiverBuf.AddQuad(A, B, C, D, FVector2D(0, i), FVector2D(1, i), FVector2D(1, i + 1), FVector2D(0, i + 1));
-
-			// 3D circular notched emerald lily pads + glowing pink/white lotus blossoms floating cleanly on top!
-			if (i >= 1 && i <= 13)
+			for (int32 i = 0; i < RSteps; i++)
 			{
-				for (int32 Li = 0; Li < 3; Li++)
+				const FVector2D P0 = RiverPts[i], P1 = RiverPts[i + 1];
+				const FVector2D Dir = (P1 - P0).GetSafeNormal();
+				const FVector2D Perp(-Dir.Y, Dir.X);
+				const float HalfW0 = 6.5f + 1.8f * FMath::Sin((float)i * 0.85f);
+				const float HalfW1 = 6.5f + 1.8f * FMath::Sin((float)(i + 1) * 0.85f);
+				const float Y0 = GroundY(Tee2D + Fwd * P0.X + Right * P0.Y) + 0.55f;
+				const float Y1 = GroundY(Tee2D + Fwd * P1.X + Right * P1.Y) + 0.55f;
+				const FVector A = AtAbs(P0.X - Perp.X * HalfW0, P0.Y - Perp.Y * HalfW0, Y0);
+				const FVector B = AtAbs(P0.X + Perp.X * HalfW0, P0.Y + Perp.Y * HalfW0, Y0);
+				const FVector C = AtAbs(P1.X + Perp.X * HalfW1, P1.Y + Perp.Y * HalfW1, Y1);
+				const FVector D = AtAbs(P1.X - Perp.X * HalfW1, P1.Y - Perp.Y * HalfW1, Y1);
+				RiverBuf.AddQuad(A, B, C, D, FVector2D(0, i), FVector2D(1, i), FVector2D(1, i + 1), FVector2D(0, i + 1));
+
+				if (i >= 1 && i <= RSteps - 2)
 				{
-					const float Fr = 0.22f + Li * 0.28f + 0.08f * FMath::Sin((float)(i * 3 + Li));
-					const FVector MidAB = FMath::Lerp(A, B, Fr);
-					const FVector MidDC = FMath::Lerp(D, C, Fr);
-					const FVector LP = FMath::Lerp(MidAB, MidDC, 0.35f + (Li % 2) * 0.32f) + FVector(0, 0, 18.f);
-					const float LR = 72.f + ((i + Li) % 3) * 20.f;
-					const FLinearColor LCol = ((i + Li) % 2 == 0) ? FLinearColor(0.98f, 0.48f, 0.72f) : FLinearColor(0.99f, 0.94f, 0.96f);
-					FoliageBuf.AddLilyPad(LP, LR, (float)(i * 1.3 + Li * 2.1), FLinearColor(0.08f, 0.38f, 0.11f), LCol, true);
+					for (int32 Li = 0; Li < 2; Li++)
+					{
+						const float Fr = 0.28f + Li * 0.36f;
+						const FVector LP = FMath::Lerp(FMath::Lerp(A, B, Fr), FMath::Lerp(D, C, Fr), 0.45f) + FVector(0, 0, 14.f);
+						const float LR = 68.f + ((i + Li) % 3) * 18.f;
+						const FLinearColor LCol = ((i + Li) % 2 == 0) ? FLinearColor(0.98f, 0.48f, 0.72f) : FLinearColor(0.99f, 0.94f, 0.96f);
+						FoliageBuf.AddLilyPad(LP, LR, (float)(i * 1.3 + Li * 2.1), FLinearColor(0.08f, 0.38f, 0.11f), LCol, true);
+					}
+				}
+				for (int32 Bi = 0; Bi < 2; Bi++)
+				{
+					const FVector BankP = (Bi == 0) ? FMath::Lerp(A, D, 0.35f) : FMath::Lerp(B, C, 0.65f);
+					const float RScale = 0.75f + 0.45f * FMath::Abs(FMath::Sin((float)(i * 2.3 + Bi * 1.7)));
+					if (bBlock) VoxelBuf.AddBox(BankP + FVector(0, 0, 18.f), FVector(80.f * RScale, 80.f * RScale, 44.f * RScale), FLinearColor(0.35f, 0.42f, 0.34f));
+					else StoneBuf.AddOrganicDome(BankP + FVector(0, 0, 4.f), 135.f * RScale, 110.f * RScale, 68.f * RScale, 4, 9, -0.35f, UE_HALF_PI, 0.22f, 700 + i * 3 + Bi, FLinearColor(0.34f, 0.40f, 0.33f));
 				}
 			}
-			// Staggered organic mossy riverbank boulders & shoreline clusters framing both banks naturally
-			for (int32 Bi = 0; Bi < 2; Bi++)
+
+			const FVector2D BrP = RiverPts[4];
+			const float BrY = GroundY(Tee2D + Fwd * BrP.X + Right * BrP.Y) + 0.55f;
+			BridgeCenterWorld = AtAbs(BrP.X, BrP.Y, BrY);
+			const int32 ArchSegs = 12;
+			const float HalfSpan = 920.f;
+			const float ArchRise = 280.f;
+			const float DeckHalfW = 195.f;
+			for (int32 s = -ArchSegs / 2; s <= ArchSegs / 2; s++)
 			{
-				const FVector BankP = (Bi == 0) ? FMath::Lerp(A, D, 0.35f) : FMath::Lerp(B, C, 0.65f);
-				const float RScale = 0.75f + 0.55f * FMath::Abs(FMath::Sin((float)(i * 2.3 + Bi * 1.7)));
-				if (bBlock) VoxelBuf.AddBox(BankP + FVector(0, 0, 18.f), FVector(85.f * RScale, 85.f * RScale, 46.f * RScale), FLinearColor(0.35f, 0.42f, 0.34f));
+				const float Fr = (float)s / (float)(ArchSegs / 2);
+				const float ArchZ = (1.f - Fr * Fr) * ArchRise + 60.f;
+				const FVector SegPos = BridgeCenterWorld + RightU * (Fr * HalfSpan) + FVector(0, 0, ArchZ);
+				if (bBlock) VoxelBuf.AddBox(SegPos, FVector(95.f, DeckHalfW, 48.f), FLinearColor(0.55f, 0.52f, 0.47f));
 				else
 				{
-					StoneBuf.AddOrganicDome(BankP + FVector(0, 0, 6.f), 145.f * RScale, 118.f * RScale, 74.f * RScale, 4, 9, -0.35f, UE_HALF_PI, 0.22f, 700 + i * 3 + Bi, FLinearColor(0.34f, 0.40f, 0.33f));
-					StoneBuf.AddOrganicDome(BankP + FwdU * 140.f + FVector(0, 0, 2.f), 95.f * RScale, 82.f * RScale, 50.f * RScale, 4, 8, -0.35f, UE_HALF_PI, 0.20f, 750 + i * 3 + Bi, FLinearColor(0.30f, 0.38f, 0.30f));
+					StoneBuf.AddOrientedBox(SegPos, RightU, FwdU, FVector::UpVector, FVector(96.f, DeckHalfW, 46.f), FLinearColor(0.56f, 0.53f, 0.48f));
+					StoneBuf.AddOrientedBox(SegPos + FwdU * (DeckHalfW - 22.f) + FVector(0, 0, 74.f), RightU, FwdU, FVector::UpVector, FVector(96.f, 22.f, 52.f), FLinearColor(0.49f, 0.47f, 0.43f));
+					StoneBuf.AddOrientedBox(SegPos - FwdU * (DeckHalfW - 22.f) + FVector(0, 0, 74.f), RightU, FwdU, FVector::UpVector, FVector(96.f, 22.f, 52.f), FLinearColor(0.49f, 0.47f, 0.43f));
 				}
-			}
-		}
-
-		// HANDCRAFTED CURVED STONE ARCH BRIDGE (ZERO broken Fab submeshes!) spanning river at i = 4 (along ~111m)
-		const FVector2D BrP = RiverPts[4];
-		const float BrY = GroundY(Tee2D + Fwd * BrP.X + Right * BrP.Y) + 0.65f;
-		BridgeCenterWorld = AtAbs(BrP.X, BrP.Y, BrY);
-		const int32 ArchSegs = 12;
-		const float HalfSpan = 1020.f; // 20.4m total span from bank to bank!
-		const float ArchRise = 310.f;
-		const float DeckHalfW = 210.f;
-		for (int32 s = -ArchSegs / 2; s <= ArchSegs / 2; s++)
-		{
-			const float Fr = (float)s / (float)(ArchSegs / 2);
-			const float ArchZ = (1.f - Fr * Fr) * ArchRise + 65.f;
-			const float Slope = -2.f * Fr * ArchRise / HalfSpan;
-			const FVector Tang = (RightU + FVector(0, 0, Slope)).GetSafeNormal();
-			const FVector UpN = FVector::CrossProduct(FwdU, Tang).GetSafeNormal();
-			const FVector Sp = BridgeCenterWorld + RightU * (Fr * HalfSpan) + FVector(0, 0, ArchZ);
-			const float SegHalfL = (HalfSpan / (ArchSegs * 0.5f)) * 0.56f;
-			if (bBlock)
-			{
-				VoxelBuf.AddBox(Sp, FVector(SegHalfL, DeckHalfW, 48.f), FLinearColor(0.54f, 0.52f, 0.48f));
-				VoxelBuf.AddBox(Sp + FwdU * (DeckHalfW - 22.f) + FVector(0, 0, 74.f), FVector(SegHalfL * 0.96f, 26.f, 52.f), FLinearColor(0.45f, 0.48f, 0.42f));
-				VoxelBuf.AddBox(Sp - FwdU * (DeckHalfW - 22.f) + FVector(0, 0, 74.f), FVector(SegHalfL * 0.96f, 26.f, 52.f), FLinearColor(0.45f, 0.48f, 0.42f));
-			}
-			else
-			{
-				// Sculpted stone arch deck + stone parapet walls + mossy coping stones
-				StoneBuf.AddOrientedBox(Sp, Tang, FwdU, UpN, FVector(SegHalfL, DeckHalfW, 46.f), FLinearColor(0.50f, 0.49f, 0.44f));
-				StoneBuf.AddOrientedBox(Sp + FwdU * (DeckHalfW - 22.f) + UpN * 76.f, Tang, FwdU, UpN, FVector(SegHalfL * 0.96f, 24.f, 50.f), FLinearColor(0.44f, 0.47f, 0.41f));
-				StoneBuf.AddOrientedBox(Sp - FwdU * (DeckHalfW - 22.f) + UpN * 76.f, Tang, FwdU, UpN, FVector(SegHalfL * 0.96f, 24.f, 50.f), FLinearColor(0.44f, 0.47f, 0.41f));
-			}
-		}
-		// Stone bridge abutments anchoring cleanly into both riverbanks
-		for (float Side : { -1.f, 1.f })
-		{
-			const FVector Abut = BridgeCenterWorld + RightU * (Side * HalfSpan) - FVector(0, 0, 60.f);
-			if (bBlock) VoxelBuf.AddBox(Abut, FVector(160.f, DeckHalfW + 30.f, 180.f), FLinearColor(0.40f, 0.43f, 0.38f));
-			else StoneBuf.AddBox(Abut, FVector(160.f, DeckHalfW + 30.f, 180.f), FLinearColor(0.40f, 0.43f, 0.38f));
-		}
-		// 4 Warm glowing amber lanterns perched proudly on stone posts above the bridge parapets!
-		for (float Side : { -0.42f, 0.42f })
-		{
-			const float Z = (1.f - Side * Side) * ArchRise + 185.f;
-			for (float FSide : { -1.f, 1.f })
-			{
-				const FVector PostBase = BridgeCenterWorld + RightU * (Side * HalfSpan) + FwdU * (FSide * (DeckHalfW - 22.f)) + FVector(0, 0, Z);
-				if (bBlock)
-				{
-					VoxelBuf.AddBox(PostBase + FVector(0, 0, 42.f), FVector(20.f, 20.f, 44.f), FLinearColor(0.44f, 0.46f, 0.42f));
-					VoxelGlowBuf.AddBox(PostBase + FVector(0, 0, 108.f), FVector(22.f, 22.f, 26.f), FLinearColor(1.0f, 0.72f, 0.20f));
-				}
-				else
-				{
-					StoneBuf.AddSmoothFrustum(PostBase, 22.f, 18.f, 72.f, 6, true, true, 1.f, 1.f, FLinearColor(0.42f, 0.45f, 0.40f));
-					LanternBuf.AddSmoothFrustum(PostBase + FVector(0, 0, 72.f), 16.f, 21.f, 42.f, 6, true, true);
-					MetalBuf.AddSmoothFrustum(PostBase + FVector(0, 0, 114.f), 28.f, 5.f, 20.f, 6, true, true);
-				}
-				if (Side > 0.f && FSide > 0.f) AddWarmLight(Owner, HoleParts, PostBase + FVector(0, 0, 96.f), FLinearColor(1.0f, 0.68f, 0.24f), 4600.f, 780.f);
 			}
 		}
 	}
 
 	// =========================================================================
-	// 4. SOARING WATERFALL CLIFF & ARCHITECTURAL FAIRY-TALE SPIRE CASTLE!
-	//    Positioned in the OPEN SKY GAP (along = 228m, lat = +22m) so it frames
-	//    heroically from Tee 1 AND RuinsCam with ZERO trees blocking it!
+	// 4. SOARING WATERFALL CLIFF & REAL STONE FAIRY-TALE CASTLE (MODULAR FAB ASSETS!)
+	//    STRICTLY PLAYABLE-CORRIDOR CLEARED ON EVERY HOLE (Hole 1..18) + VARIED BY ARCHETYPE!
 	// =========================================================================
-	const float CliffAlong = FMath::Clamp(HoleDist * 0.56f, 200.f, 232.f);
-	const float CliffLat = 22.f;
-	const FVector2D Cliff2D = Tee2D + Fwd * CliffAlong + Right * CliffLat;
+	const float DesiredAlong = (Archetype == 0 || Archetype == 2)
+		? (HoleDist + 58.f)
+		: FMath::Clamp(HoleDist * 0.72f, 130.f, HoleDist + 45.f);
+	const float DesiredLat = HoleSide * (Archetype == 3 ? 62.f : 50.f);
+	const FVector2D DesiredCliff2D = Tee2D + Fwd * DesiredAlong + Right * DesiredLat;
+	FVector2D Cliff2D = DesiredCliff2D;
+	const bool bHasCliffLandmark = Hole.FindClearLandmarkSpot(
+		DesiredCliff2D, (Right * HoleSide + Fwd * 0.45f).GetSafeNormal(), 34.f, Cliff2D, 160.f);
 	const float CliffBaseY = GroundY(Cliff2D) - 2.0f;
-	const float CliffTopY = CliffBaseY + 38.f;
-	const FVector CastleBaseWorld = AtAbs(CliffAlong + 6.f, CliffLat + 2.f, CliffTopY - 2.0f);
+	const float CliffTopY = CliffBaseY + 34.f;
+	const FVector CastleBaseWorld = Hq::ToUnreal(Cliff2D.X, CliffTopY - 2.5f, Cliff2D.Y);
+
+	if (bHasCliffLandmark)
 	{
+		Hole.AddLandmarkExclusion(Cliff2D.X, Cliff2D.Y, 38.f);
+
 		if (bBlock)
 		{
-			FRandomStream CR(808);
-			for (int32 Layer = 0; Layer < 11; Layer++)
+			FRandomStream CR(808 + Hole.Number * 17);
+			for (int32 Layer = 0; Layer < 10; Layer++)
 			{
-				const float Fr = (float)Layer / 10.f;
-				const float R = FMath::Lerp(2400.f, 1480.f, Fr);
-				const FVector Ctr = AtAbs(CliffAlong + 5.f, CliffLat + 2.f, CliffBaseY + Layer * 3.6f);
-				VoxelBuf.AddBox(Ctr, FVector(R, R * 0.85f, 210.f), (Layer >= 9) ? LeafA : FLinearColor(0.34f, 0.37f, 0.34f));
-				for (int32 k = 0; k < 3; k++)
-				{
-					const FVector Off(CR.FRandRange(-R * 0.5f, R * 0.5f), CR.FRandRange(-R * 0.5f, R * 0.5f), 0.f);
-					VoxelBuf.AddBox(Ctr + Off, FVector(R * 0.42f, R * 0.38f, 195.f), (Layer >= 9) ? LeafB : FLinearColor(0.30f, 0.35f, 0.31f));
-				}
+				const float Fr = (float)Layer / 9.f;
+				const float R = FMath::Lerp(2200.f, 1400.f, Fr);
+				const FVector Ctr = Hq::ToUnreal(Cliff2D.X, CliffBaseY + Layer * 3.4f, Cliff2D.Y);
+				VoxelBuf.AddBox(Ctr, FVector(R, R * 0.85f, 200.f), (Layer >= 8) ? LeafA : FLinearColor(0.34f, 0.37f, 0.34f));
 			}
 		}
 		else
 		{
 			const float Offsets[][4] = {
-				{  0.f,  0.f, 42.f,   0.f },
-				{ 14.f, 12.f, 38.f,  68.f },
-				{-12.f, 14.f, 36.f, -52.f },
-				{ 16.f,-10.f, 34.f, 135.f },
-				{-10.f,-12.f, 30.f, 210.f },
+				{  0.f,  0.f, 38.f,   0.f },
+				{ 13.f, 11.f, 34.f,  68.f },
+				{-11.f, 13.f, 33.f, -52.f },
+				{ 14.f,-10.f, 30.f, 135.f },
+				{-10.f,-11.f, 28.f, 210.f },
 			};
 			for (int32 i = 0; i < 5; i++)
 			{
 				UStaticMesh* M = (i % 2 == 0) ? CliffGranite : CliffForest;
-				if (M) SpawnMeshFit(Owner, HoleParts, M, AtAbs(CliffAlong + Offsets[i][0], CliffLat + Offsets[i][1], CliffBaseY), FRotator(0.f, CourseYawDeg + Offsets[i][3], 0.f), Offsets[i][2], 3.5f, true);
+				const FVector2D CP = Cliff2D + Fwd * Offsets[i][0] + Right * Offsets[i][1];
+				if (M) SpawnMeshFit(Owner, HoleParts, M, Hq::ToUnreal(CP.X, CliffBaseY, CP.Y), FRotator(0.f, CourseYawDeg + Offsets[i][3], 0.f), Offsets[i][2], 3.5f, true);
 			}
 		}
 
-		// 3 Organic Multi-Channel Cascading Waterfalls plunging down the cliff face facing Tee 1!
-		const FVector2D FaceDir = (-Fwd * 0.88f - Right * 0.47f).GetSafeNormal();
-		const FVector2D FacePerp(-FaceDir.Y, FaceDir.X);
-		const float Channels[][3] = {
-			{ -4.5f, 5.4f, 36.f },
-			{  1.8f, 6.8f, 38.f },
-			{  8.0f, 4.4f, 32.f },
-		};
-		for (int32 Ci = 0; Ci < 3; Ci++)
+		// Organic Multi-Channel Cascading Waterfalls on Archetypes 0, 1, 2 (Archetype 3 = pure dry woodland citadel)
+		// UVs strictly [0..1] in V so WATERFALL_CODE top crest + dissolving mist foot render with ZERO horizontal bar!
+		if (Archetype != 3)
 		{
-			const float LatOff = Channels[Ci][0];
-			const float HalfW = Channels[Ci][1] * 0.5f;
-			const float FallH = Channels[Ci][2];
-			const int32 Steps = 10;
-			for (int32 s = 0; s < Steps; s++)
+			const FVector2D FaceDir = (Tee2D + Fwd * (HoleDist * 0.45f) - Cliff2D).GetSafeNormal();
+			const FVector2D FacePerp(-FaceDir.Y, FaceDir.X);
+			const float Channels[][3] = {
+				{ -4.2f, 4.6f, 32.f },
+				{  1.6f, 5.8f, 34.f },
+				{  7.4f, 3.8f, 29.f },
+			};
+			const int32 NumCh = (Archetype == 2) ? 2 : 3;
+			for (int32 Ci = 0; Ci < NumCh; Ci++)
 			{
-				const float T0 = (float)s / (float)Steps;
-				const float T1 = (float)(s + 1) / (float)Steps;
-				const float Out0 = 17.5f + FMath::Pow(T0, 1.25f) * 12.5f;
-				const float Out1 = 17.5f + FMath::Pow(T1, 1.25f) * 12.5f;
-				const float Y0 = CliffBaseY + FallH * (1.f - T0);
-				const float Y1 = CliffBaseY + FallH * (1.f - T1);
-				const FVector2D C0 = Cliff2D + FaceDir * Out0 + FacePerp * LatOff;
-				const FVector2D C1 = Cliff2D + FaceDir * Out1 + FacePerp * LatOff;
-				WaterfallBuf.AddQuad(
-					Hq::ToUnreal(C0.X - FacePerp.X * HalfW, Y0, C0.Y - FacePerp.Y * HalfW),
-					Hq::ToUnreal(C0.X + FacePerp.X * HalfW, Y0, C0.Y + FacePerp.Y * HalfW),
-					Hq::ToUnreal(C1.X + FacePerp.X * HalfW, Y1, C1.Y + FacePerp.Y * HalfW),
-					Hq::ToUnreal(C1.X - FacePerp.X * HalfW, Y1, C1.Y - FacePerp.Y * HalfW),
-					FVector2D(0, T0 * 3.f), FVector2D(1, T0 * 3.f), FVector2D(1, T1 * 3.f), FVector2D(0, T1 * 3.f));
+				const float LatOff = Channels[Ci][0];
+				const float HalfW = Channels[Ci][1] * 0.5f;
+				const float FallH = Channels[Ci][2];
+				const int32 Steps = 10;
+				for (int32 s = 0; s < Steps; s++)
+				{
+					const float T0 = (float)s / (float)Steps;
+					const float T1 = (float)(s + 1) / (float)Steps;
+					const float Out0 = 15.5f + FMath::Pow(T0, 1.30f) * 9.5f;
+					const float Out1 = 15.5f + FMath::Pow(T1, 1.30f) * 9.5f;
+					const float Y0 = CliffBaseY + FallH * (1.f - T0);
+					const float Y1 = CliffBaseY + FallH * (1.f - T1);
+					const FVector2D C0 = Cliff2D + FaceDir * Out0 + FacePerp * LatOff;
+					const FVector2D C1 = Cliff2D + FaceDir * Out1 + FacePerp * LatOff;
+					WaterfallBuf.AddQuad(
+						Hq::ToUnreal(C0.X - FacePerp.X * HalfW, Y0, C0.Y - FacePerp.Y * HalfW),
+						Hq::ToUnreal(C0.X + FacePerp.X * HalfW, Y0, C0.Y + FacePerp.Y * HalfW),
+						Hq::ToUnreal(C1.X + FacePerp.X * HalfW, Y1, C1.Y + FacePerp.Y * HalfW),
+						Hq::ToUnreal(C1.X - FacePerp.X * HalfW, Y1, C1.Y - FacePerp.Y * HalfW),
+						FVector2D(0.f, T0), FVector2D(1.f, T0), FVector2D(1.f, T1), FVector2D(0.f, T1));
+				}
+				const FVector2D Splash2D = Cliff2D + FaceDir * 25.5f + FacePerp * LatOff;
+				const FVector Sp = Hq::ToUnreal(Splash2D.X, CliffBaseY + 1.4f, Splash2D.Y);
+				const float PR = 520.f;
+				FoamBuf.AddQuad(Sp + FVector(-PR, -PR, 0), Sp + FVector(PR, -PR, 0), Sp + FVector(PR, PR, 0), Sp + FVector(-PR, PR, 0));
 			}
-			const FVector2D Splash2D = Cliff2D + FaceDir * 30.5f + FacePerp * LatOff;
-			const FVector Sp = Hq::ToUnreal(Splash2D.X, CliffBaseY + 2.2f, Splash2D.Y);
-			const float PR = 1050.f;
-			FoamBuf.AddQuad(Sp + FVector(-PR, -PR, 0), Sp + FVector(PR, -PR, 0), Sp + FVector(PR, PR, 0), Sp + FVector(-PR, PR, 0));
 		}
 
-		// HANDCRAFTED ARCHITECTURAL FAIRY-TALE SPIRE CASTLE (ZERO broken Fab submeshes!)
+		// Real textured stone castle (SM_F16_* + ModularFantasyCastle) — ZERO glowing flat-white MatWhite!
 		if (bBlock)
 		{
-			VoxelBuf.AddBox(CastleBaseWorld + FVector(0, 0, 700.f), FVector(1100.f, 950.f, 700.f), FLinearColor(0.76f, 0.74f, 0.68f));
-			const float Towers[][4] = {
-				{  0.f,    0.f, 2300.f, 360.f },
-				{-900.f,  750.f, 1680.f, 280.f },
-				{ 900.f,  750.f, 1780.f, 280.f },
-				{-850.f, -750.f, 1580.f, 260.f },
-				{ 850.f, -750.f, 1620.f, 260.f },
-			};
-			for (int32 Ti = 0; Ti < 5; Ti++)
-			{
-				const FVector TP = CastleBaseWorld + FVector(Towers[Ti][0], Towers[Ti][1], 0.f);
-				const float TH = Towers[Ti][2], TW = Towers[Ti][3];
-				VoxelBuf.AddBox(TP + FVector(0, 0, TH * 0.5f), FVector(TW, TW, TH * 0.5f), FLinearColor(0.80f, 0.78f, 0.72f));
-				for (int32 R = 0; R < 6; R++)
-				{
-					const float Fr = 1.f - (float)R / 6.f;
-					VoxelBuf.AddBox(TP + FVector(0, 0, TH + R * 135.f + 70.f), FVector(TW * 1.15f * Fr, TW * 1.15f * Fr, 72.f), FLinearColor(0.16f, 0.28f, 0.52f));
-				}
-				VoxelGlowBuf.AddBox(TP + FVector(-TW - 8.f, 0.f, TH * 0.72f), FVector(12.f, 55.f, 95.f), FLinearColor(1.0f, 0.74f, 0.24f));
-			}
+			VoxelBuf.AddBox(CastleBaseWorld + FVector(0, 0, 700.f), FVector(1100.f, 950.f, 700.f), FLinearColor(0.58f, 0.56f, 0.52f));
+			VoxelBuf.AddBox(CastleBaseWorld + FVector(0, 0, 1500.f), FVector(650.f, 580.f, 450.f), FLinearColor(0.52f, 0.50f, 0.46f));
 		}
 		else
 		{
-			// Grand cream-limestone fairy-tale castle keep, curtain walls, 5 tall turrets, royal-blue conical spires & golden finials!
-			const FLinearColor WarmStone(0.82f, 0.79f, 0.72f);
-			const FLinearColor TrimStone(0.70f, 0.68f, 0.62f);
-			// Curtain wall base & central palace keep (heroic skyline scale!)
-			CastleWallBuf.AddBox(CastleBaseWorld + FVector(0, 0, 640.f), FVector(1420.f, 1200.f, 680.f), WarmStone);
-			CastleWallBuf.AddBox(CastleBaseWorld + FVector(0, 0, 1440.f), FVector(960.f, 820.f, 590.f), WarmStone * 1.03f);
-			// Steep palace gable roof
-			CastleRoofBuf.AddSmoothFrustum(CastleBaseWorld + FVector(0, 0, 2000.f), 1060.f, 95.f, 940.f, 4, true, true, 4.f, 3.f);
-
-			const float Towers[][5] = {
-				// dx, dy, heightCm, radCm, spireH
-				{     0.f,    0.f, 2900.f, 410.f, 1680.f }, // Grand central spire
-				{ -1140.f,  940.f, 2220.f, 310.f, 1220.f },
-				{  1140.f,  940.f, 2320.f, 320.f, 1280.f },
-				{ -1080.f, -920.f, 2020.f, 295.f, 1140.f },
-				{  1080.f, -920.f, 2100.f, 300.f, 1180.f },
-			};
-			for (int32 Ti = 0; Ti < 5; Ti++)
-			{
-				const FVector TP = CastleBaseWorld + RightU * Towers[Ti][0] + FwdU * Towers[Ti][1];
-				const float TH = Towers[Ti][2], TR = Towers[Ti][3], SH = Towers[Ti][4];
-				// Tower shaft + flared corbel collar
-				CastleWallBuf.AddSmoothFrustum(TP - FVector(0, 0, 120.f), TR * 1.08f, TR * 0.94f, TH + 120.f, 12, true, false, 3.f, 5.f, WarmStone);
-				CastleWallBuf.AddSmoothFrustum(TP + FVector(0, 0, TH - 90.f), TR * 0.96f, TR * 1.14f, 110.f, 12, true, true, 3.f, 1.f, TrimStone);
-				// Tall fairy-tale conical spire roof + golden finial!
-				CastleRoofBuf.AddSmoothFrustum(TP + FVector(0, 0, TH + 15.f), TR * 1.24f, 14.f, SH, 12, false, true, 4.f, 4.f);
-				GoldBuf.AddSmoothFrustum(TP + FVector(0, 0, TH + SH), 18.f, 4.f, 240.f, 6, true, true);
-				// Warm glowing arched tower windows facing Tee 1!
-				const FVector WinPos = TP - FwdU * (TR * 0.98f) + FVector(0, 0, TH * 0.76f);
-				LanternBuf.AddOrientedBox(WinPos, RightU, FwdU, FVector::UpVector, FVector(52.f, 14.f, 96.f));
-			}
-			AddWarmLight(Owner, HoleParts, CastleBaseWorld + FVector(0, 0, 1800.f), FLinearColor(1.0f, 0.78f, 0.36f), 22000.f, 4200.f);
+			const bool bGrandKeep = (Archetype == 1 || Archetype == 3);
+			SpawnFairyTaleCastle(Owner, HoleParts, CastleBaseWorld, CourseYawDeg + (HoleSide > 0.f ? 28.f : -28.f),
+				MatRock, [&](float X, float Z) { return Hole.HeightAt(X, Z); }, bGrandKeep);
+			AddWarmLight(Owner, HoleParts, CastleBaseWorld + FVector(0, 0, 1400.f), FLinearColor(1.0f, 0.78f, 0.38f), 16000.f, 3400.f);
 		}
 	}
 
 	// =========================================================================
 	// 5. ANCIENT MAGICAL SANCTUARY RUINS WITH GLOWING FLOATING CYAN CRYSTAL
+	//    Cleared from playable corridor on opposite flank!
 	// =========================================================================
-	const FVector RuinsPos = At(FMath::Clamp(HoleDist * 0.34f, 128.f, 148.f), 14.f, -0.2f);
+	FVector2D Ruins2D = Tee2D + Fwd * FMath::Clamp(HoleDist * 0.42f, 95.f, 155.f) + Right * (-HoleSide * 38.f);
+	if (Hole.FindClearLandmarkSpot(Ruins2D, -Right * HoleSide, 18.f, Ruins2D, 120.f))
 	{
+		Hole.AddLandmarkExclusion(Ruins2D.X, Ruins2D.Y, 15.f);
+		const FVector RuinsPos = Hq::ToUnreal(Ruins2D.X, GroundY(Ruins2D) - 0.2f, Ruins2D.Y);
 		if (bBlock)
 		{
 			VoxelBuf.AddBox(RuinsPos + FVector(0, -240.f, 340.f), FVector(95.f, 95.f, 340.f), FLinearColor(0.46f, 0.49f, 0.44f));
@@ -975,105 +909,57 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		}
 		else
 		{
-			// Sculpted mossy stone sanctuary arch + 5 runic standing stones + levitating cyan crystal!
-			StoneBuf.AddSmoothFrustum(RuinsPos - RightU * 240.f, 86.f, 68.f, 640.f, 8, true, false, 2.f, 3.f, FLinearColor(0.42f, 0.46f, 0.40f));
-			StoneBuf.AddSmoothFrustum(RuinsPos + RightU * 240.f, 86.f, 68.f, 640.f, 8, true, false, 2.f, 3.f, FLinearColor(0.42f, 0.46f, 0.40f));
-			StoneBuf.AddOrientedBox(RuinsPos + FVector(0, 0, 675.f), RightU, FwdU, FVector::UpVector, FVector(340.f, 95.f, 75.f), FLinearColor(0.38f, 0.45f, 0.36f));
-			for (int32 Si = 0; Si < 5; Si++)
+			UStaticMesh* ArchSM = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fab/Ruins/Stone_Archway/medieval_village_stone_archway/StaticMeshes/Model_material0_0.Model_material0_0"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (ArchSM)
 			{
-				const float Ang = Si * (UE_TWO_PI / 5.f) + 0.3f;
-				const FVector SP = RuinsPos + FVector(FMath::Cos(Ang) * 520.f, FMath::Sin(Ang) * 520.f, -30.f);
-				StoneBuf.AddSmoothFrustum(SP, 72.f, 44.f, 310.f + (Si % 3) * 80.f, 6, true, false, 2.f, 2.f, FLinearColor(0.40f, 0.45f, 0.39f));
+				SpawnMeshFit(Owner, HoleParts, ArchSM, RuinsPos, FRotator(0.f, CourseYawDeg + 20.f, 0.f), 8.5f, 0.4f, true);
 			}
-			const FVector CPos = RuinsPos + FVector(0, 0, 380.f);
-			CrystalBuf.AddSmoothFrustum(CPos, 95.f, 12.f, 240.f, 6);
-			CrystalBuf.AddSmoothFrustum(CPos - FVector(0, 0, 195.f), 12.f, 95.f, 195.f, 6);
+			else
+			{
+				StoneBuf.AddSmoothFrustum(RuinsPos - RightU * 240.f, 86.f, 68.f, 640.f, 8, true, false, 2.f, 3.f, FLinearColor(0.42f, 0.46f, 0.40f));
+				StoneBuf.AddSmoothFrustum(RuinsPos + RightU * 240.f, 86.f, 68.f, 640.f, 8, true, false, 2.f, 3.f, FLinearColor(0.42f, 0.46f, 0.40f));
+				StoneBuf.AddOrientedBox(RuinsPos + FVector(0, 0, 675.f), RightU, FwdU, FVector::UpVector, FVector(340.f, 95.f, 75.f), FLinearColor(0.38f, 0.45f, 0.36f));
+			}
+			CrystalBuf.AddSmoothFrustum(RuinsPos + FVector(0, 0, 260.f), 46.f, 8.f, 220.f, 6, true, true);
+			CrystalBuf.AddSmoothFrustum(RuinsPos + FVector(0, 0, 260.f), 46.f, 8.f, -150.f, 6, true, true);
 		}
-		AddWarmLight(Owner, HoleParts, RuinsPos + FVector(0, 0, 420.f), FLinearColor(0.18f, 0.90f, 1.0f), 9500.f, 1400.f);
+		AddWarmLight(Owner, HoleParts, RuinsPos + FVector(0, 0, 320.f), FLinearColor(0.18f, 0.85f, 1.0f), 9000.f, 1600.f);
 	}
 
 	// =========================================================================
-	// 6. 3 CRAGGY SEAMLESS FLOATING ENCHANTED ISLANDS (ZERO GAP, ZERO CONES!)
+	// 6. DISTANT HIGH SKY-CRAGS (TECKNAT/CARTOON BACKDROP ONLY, ZERO SHADOWS!)
+	//    Eliminated completely in Realistic/Sommar & Host; never low over fairway!
 	// =========================================================================
-	const float Islands[][5] = {
-		{ 205.f, -48.f, 74.f, 18.f, 40.f },
-		{ 282.f, -12.f, 90.f, 23.f, 48.f },
-		{ 332.f,  62.f, 84.f, 19.f, 44.f },
-	};
-	for (int32 Ii = 0; Ii < 3; Ii++)
+	if (bCartoon && (Archetype == 0 || Archetype == 1) && CliffGranite)
 	{
-		const float IAlong = Islands[Ii][0], ILat = Islands[Ii][1];
-		const float IElev = Islands[Ii][2];
-		const float IRad = Islands[Ii][3] * 100.f;
-		const float IFall = Islands[Ii][4] * 100.f;
-		const FVector ICtr = AtAbs(IAlong, ILat, IElev);
-
-		if (bBlock)
+		const float SkyCrags[][4] = {
+			{ HoleDist + 135.f, -HoleSide * 95.f, 108.f, 24.f },
+			{ HoleDist + 185.f,  HoleSide * 115.f, 128.f, 28.f },
+		};
+		for (int32 Ii = 0; Ii < 2; Ii++)
 		{
-			VoxelBuf.AddVoxelBlob(ICtr + FVector(0, 0, 120.f), IRad, IRad * 0.90f, 160.f, 130.f, LeafA, LeafB, 600 + Ii);
-			VoxelBuf.AddVoxelBlob(ICtr - FVector(0, 0, 260.f), IRad * 0.78f, IRad * 0.74f, 260.f, 140.f, FLinearColor(0.36f, 0.35f, 0.32f), FLinearColor(0.28f, 0.31f, 0.29f), 620 + Ii);
-			VoxelBuf.AddVoxelBlob(ICtr - FVector(0, 0, 620.f), IRad * 0.36f, IRad * 0.34f, 240.f, 130.f, FLinearColor(0.26f, 0.29f, 0.27f), FLinearColor(0.22f, 0.24f, 0.24f), 640 + Ii);
-			for (int32 t = 0; t < 3; t++)
-			{
-				const float Ang = t * 2.1f + Ii;
-				const FVector TP = ICtr + FVector(FMath::Cos(Ang) * IRad * 0.42f, FMath::Sin(Ang) * IRad * 0.42f, 280.f);
-				VoxelBuf.AddBox(TP + FVector(0, 0, 220.f), FVector(65.f, 65.f, 220.f), FLinearColor(0.26f, 0.17f, 0.10f));
-				VoxelBuf.AddVoxelBlob(TP + FVector(0, 0, 520.f), 280.f, 280.f, 210.f, 95.f, (t == 0) ? BlossomCol : LeafB, LeafA, 660 + Ii * 5 + t);
-			}
+			const FVector2D SC2D = Tee2D + Fwd * SkyCrags[Ii][0] + Right * SkyCrags[Ii][1];
+			const FVector ICtr = Hq::ToUnreal(SC2D.X, GroundY(SC2D) + SkyCrags[Ii][2], SC2D.Y);
+			SpawnMeshFit(Owner, HoleParts, CliffGranite, ICtr, FRotator(180.f, CourseYawDeg + Ii * 85.f, 0.f), SkyCrags[Ii][3], 0.f, false);
+			if (CliffForest)
+				SpawnMeshFit(Owner, HoleParts, CliffForest, ICtr + FVector(0, 0, 120.f), FRotator(8.f, CourseYawDeg + Ii * 130.f, -6.f), SkyCrags[Ii][3] * 0.72f, 0.f, false);
 		}
-		else
-		{
-			if (CliffGranite)
-			{
-				SpawnMeshFit(Owner, HoleParts, CliffGranite, ICtr - FVector(0, 0, IRad * 0.12f), FRotator(180.f, CourseYawDeg + Ii * 75.f, 0.f), Islands[Ii][3] * 1.15f, 0.f, true);
-				SpawnMeshFit(Owner, HoleParts, CliffForest ? CliffForest : CliffGranite, ICtr + FVector(IRad * 0.26f, -IRad * 0.16f, -IRad * 0.08f), FRotator(172.f, CourseYawDeg + Ii * 110.f + 50.f, 8.f), Islands[Ii][3] * 0.85f, 0.f, true);
-				SpawnMeshFit(Owner, HoleParts, CliffGranite, ICtr + FVector(-IRad * 0.24f, IRad * 0.18f, -IRad * 0.10f), FRotator(175.f, CourseYawDeg + Ii * 140.f + 130.f, -6.f), Islands[Ii][3] * 0.78f, 0.f, true);
-			}
-			// Seamlessly draped mossy grass plateau wrapping OVER the rock rim (ZERO air gap!)
-			FoliageBuf.AddOrganicDome(ICtr - FVector(0, 0, IRad * 0.12f), IRad * 1.08f, IRad * 0.98f, IRad * 0.34f, 5, 14, -0.30f, UE_HALF_PI, 0.12f, 1100 + Ii, LeafA);
-			for (int32 t = 0; t < 4; t++)
-			{
-				const float Ang = t * 1.58f + Ii * 0.9f;
-				const FVector TP = ICtr + FVector(FMath::Cos(Ang) * IRad * 0.44f, FMath::Sin(Ang) * IRad * 0.44f, IRad * 0.06f);
-				BarkBuf.AddSmoothFrustum(TP, 62.f, 30.f, 440.f + (t % 2) * 140.f, 7);
-				FoliageBuf.AddOrganicDome(TP + FVector(0, 0, 500.f + (t % 2) * 120.f), 340.f, 320.f, 260.f, 5, 10, -0.45f, UE_HALF_PI, 0.16f, 1200 + Ii * 7 + t, (t % 2 == 1) ? LeafB : LeafA);
-			}
-			CrystalBuf.AddSmoothFrustum(ICtr + FVector(0, 0, IRad * 0.14f), 85.f, 14.f, 340.f, 6);
-		}
-		const FVector Rim = ICtr - FwdU * (IRad * 0.72f) - FVector(0, 0, IRad * 0.08f);
-		const float WfTop = 140.f, WfMid = 175.f, WfBot = 65.f;
-		WaterfallBuf.AddQuad(
-			Rim - RightU * WfTop, Rim + RightU * WfTop,
-			Rim + RightU * WfMid - FVector(0, 0, IFall * 0.68f), Rim - RightU * WfMid - FVector(0, 0, IFall * 0.68f),
-			FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 2.5f), FVector2D(0, 2.5f));
-		WaterfallBuf.AddQuad(
-			Rim - RightU * WfMid - FVector(0, 0, IFall * 0.68f), Rim + RightU * WfMid - FVector(0, 0, IFall * 0.68f),
-			Rim + RightU * WfBot - FVector(0, 0, IFall), Rim - RightU * WfBot - FVector(0, 0, IFall),
-			FVector2D(0, 2.5f), FVector2D(1, 2.5f), FVector2D(1, 3.8f), FVector2D(0, 3.8f));
-		// Soft dispersing mist plume at bottom of floating island cascade
-		const FVector MistCtr = Rim - FVector(0, 0, IFall * 0.94f);
-		FoamBuf.AddQuad(MistCtr - RightU * 380.f + FVector(0,0,260.f), MistCtr + RightU * 380.f + FVector(0,0,260.f),
-		                MistCtr + RightU * 420.f - FVector(0,0,220.f), MistCtr - RightU * 420.f - FVector(0,0,220.f));
 	}
 
 	// =========================================================================
-	// 7. VOLUMETRIC GOLDEN SUNBEAMS & MAGIC FIREFLY MOTES
+	// 7. SUBTLE ATMOSPHERIC SUNBEAMS (TECKNAT ONLY) & MAGIC FIREFLY MOTES
 	// =========================================================================
 	if (bCartoon)
 	{
-		// Rich volumetric golden god-rays streaming through the enchanted canopy (Tecknat signature!)
 		const float Beams[][4] = {
-			{ 18.f,  -5.f, 2500.f, 360.f },
-			{ 36.f,   4.f, 2800.f, 420.f },
-			{ 62.f,  14.f, 3200.f, 460.f },
-			{ 106.f, 24.f, 3800.f, 540.f },
-			{ 165.f, 20.f, 4800.f, 680.f },
-			{ 230.f, -8.f, 5600.f, 760.f },
+			{ 42.f,  HoleSide * 26.f, 2600.f, 170.f },
+			{ 98.f,  HoleSide * 34.f, 3400.f, 210.f },
+			{ 165.f, HoleSide * 38.f, 4200.f, 240.f },
 		};
-		for (int32 Bi = 0; Bi < 6; Bi++)
+		for (int32 Bi = 0; Bi < 3; Bi++)
 		{
-			const FVector Bot = At(Beams[Bi][0], Beams[Bi][1], 0.5f);
-			const FVector Top = Bot + RightU * (Beams[Bi][2] * 0.48f) + FVector(0, 0, Beams[Bi][2]);
+			const FVector Bot = At(Beams[Bi][0], Beams[Bi][1], 1.5f);
+			const FVector Top = Bot + RightU * (Beams[Bi][2] * 0.36f) + FVector(0, 0, Beams[Bi][2]);
 			const FVector HalfW = (RightU * 0.5f + FwdU * 0.5f).GetSafeNormal() * Beams[Bi][3];
 			SunbeamBuf.AddQuad(Bot - HalfW, Bot + HalfW, Top + HalfW, Top - HalfW);
 		}
@@ -1081,21 +967,20 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 
 	{
 		FRandomStream MR(Hole.Number * 991 + 13);
-		for (int32 Mi = 0; Mi < 34; Mi++)
+		for (int32 Mi = 0; Mi < 28; Mi++)
 		{
-			const bool bNearTee = (Mi < 22);
-			const float Along = bNearTee ? MR.FRandRange(5.f, 22.f) : MR.FRandRange(82.f, 138.f);
+			const bool bNearTee = (Mi < 18);
+			const float Along = bNearTee ? MR.FRandRange(5.f, 22.f) : MR.FRandRange(75.f, FMath::Min(135.f, HoleDist * 0.7f));
 			const float Side = (Mi % 2 == 0) ? -1.f : 1.f;
-			const float Lat = bNearTee ? (Side * MR.FRandRange(5.4f, 11.0f)) : MR.FRandRange(18.f, 40.f);
+			const float Lat = bNearTee ? (Side * MR.FRandRange(5.4f, 11.0f)) : (HoleSide * MR.FRandRange(22.f, 44.f));
 			const FVector MP = At(Along, Lat, MR.FRandRange(0.7f, 3.8f));
-			const float R = MR.FRandRange(6.f, 11.f);
+			const float R = MR.FRandRange(6.f, 10.f);
 			if (bBlock) VoxelGlowBuf.AddBox(MP, FVector(R, R, R), (Mi % 3 == 0) ? FLinearColor(0.20f, 0.95f, 1.0f) : FLinearColor(1.0f, 0.80f, 0.28f));
 			else if (Mi % 3 == 0) CrystalBuf.AddOrganicDome(MP, R, R, R, 3, 6, -UE_HALF_PI, UE_HALF_PI, 0.f, 1400 + Mi);
 			else LanternBuf.AddOrganicDome(MP, R, R, R, 3, 6, -UE_HALF_PI, UE_HALF_PI, 0.f, 1400 + Mi);
 		}
 	}
 
-	// Realistic Autumn (Höst): scatter golden-crimson fallen maple leaf clusters around Tee 1 border!
 	if (bAutumn && !bBlock)
 	{
 		FRandomStream ALR(Hole.Number * 613 + 31);
@@ -1112,10 +997,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		}
 	}
 
-	BarkBuf.Commit(Owner, HoleParts, MatBark ? (UMaterialInterface*)MatBark : MatTimber, true);
-	FoliageBuf.Commit(Owner, HoleParts, MatStylFol ? MatStylFol : MatVoxel, true);
+	BarkBuf.Commit(Owner, HoleParts, MatBark ? (UMaterialInterface*)MatBark : MatTimber, false);
+	FoliageBuf.Commit(Owner, HoleParts, MatStylFol ? MatStylFol : MatVoxel, false);
 	StoneBuf.Commit(Owner, HoleParts, MatRock, true);
-	CastleWallBuf.Commit(Owner, HoleParts, MatWhite, true);
 	CastleRoofBuf.Commit(Owner, HoleParts, MatSlate, true);
 	GoldBuf.Commit(Owner, HoleParts, MatBronze, true);
 	TimberBuf.Commit(Owner, HoleParts, MatTimber, true);

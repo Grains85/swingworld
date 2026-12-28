@@ -693,27 +693,12 @@ void AHqWorld::ShowSplash()
 							.ColorAndOpacity(FLinearColor(0.99f, 0.98f, 0.95f, 1.f))
 						]
 						+ SHorizontalBox::Slot()
-						.AutoWidth()
-						.VAlign(VAlign_Center)
-						.Padding(FMargin(14.f, 0.f, 22.f, 0.f))
-						[
-							SNew(SBorder)
-							.BorderImage(WhiteBrush)
-							.BorderBackgroundColor(GoldAccent)
-							.Padding(FMargin(10.f, 3.f))
-							[
-								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("HQ")))
-								.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
-								.ColorAndOpacity(FLinearColor(0.04f, 0.08f, 0.06f, 1.f))
-							]
-						]
-						+ SHorizontalBox::Slot()
 						.FillWidth(1.f)
 						.VAlign(VAlign_Center)
+						.Padding(FMargin(18.f, 0.f, 0.f, 0.f))
 						[
 							SNew(STextBlock)
-							.Text(FText::FromString(TEXT("Nordic Golf Simulator")))
+							.Text(FText::FromString(TEXT("Golf Simulator")))
 							.Font(FCoreStyle::GetDefaultFontStyle("Regular", 16))
 							.ColorAndOpacity(FLinearColor(0.76f, 0.84f, 0.78f, 0.85f))
 						]
@@ -2494,6 +2479,33 @@ namespace
 
 void AHqWorld::BuildPlants()
 {
+	Hole.LandmarkExclusions.Reset();
+	// Run dedicated course/mini-game world builders first so Hole.LandmarkExclusions prevents trees clipping into cliffs/castles/ruins
+	if (Hole.Course == TEXT("cliff-coast") && Hole.SurfaceRes > 0)
+	{
+		HqCliffCoast::Build(this, Hole, HoleParts, CliffCoastViews);
+	}
+	if (Hole.Course == TEXT("magic-golf"))
+	{
+		HqMagicGolf::Build(this, Hole, HoleParts, MagicGolfViews);
+	}
+	if (Hole.Course == TEXT("autumn-ridge") && Hole.SurfaceRes > 0)
+	{
+		HqAutumnRidge::Build(this, Hole, HoleParts, AutumnRidgeViews);
+	}
+	if (Hole.Course == TEXT("old-heath") && Hole.SurfaceRes > 0)
+	{
+		HqOldHeath::Build(this, Hole, HoleParts, OldHeathViews);
+	}
+	if (HqThemedWorlds::IsThemedCourse(Hole.Course) && Hole.SurfaceRes > 0)
+	{
+		HqThemedWorlds::Build(this, Hole, HoleParts);
+	}
+	if (HqMiniGames::IsMiniGame(Hole.Course) && Hole.SurfaceRes > 0)
+	{
+		HqMiniGames::Build(this, Hole, HoleParts);
+	}
+
 	const float Pad = 95.f;
 	const float NearMinX = Hole.MinX - Pad, NearMaxX = Hole.MinX + Hole.Width + Pad;
 	const float NearMinZ = Hole.MinZ - Pad, NearMaxZ = Hole.MinZ + Hole.Depth + Pad;
@@ -2569,7 +2581,7 @@ void AHqWorld::BuildPlants()
 				}
 				for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
 				{
-					const float* T = Hole.Plants.GetData() + K;
+					const float* T = Hole.Plants.GetData() + K; if (Hole.IsInsideLandmarkExclusion(T[1], T[3], 3.5f)) continue;
 					if ((int32)T[0] != Kind) continue;
 					const int32 V = FMath::Abs(FMath::RoundToInt(T[1] * 31.f + T[3] * 17.f)) % VoxelMeshes.Num();
 					const FBox& B = VBoxes[V];
@@ -2641,7 +2653,7 @@ void AHqWorld::BuildPlants()
 				}
 				for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
 				{
-					const float* T = Hole.Plants.GetData() + K;
+					const float* T = Hole.Plants.GetData() + K; if (Hole.IsInsideLandmarkExclusion(T[1], T[3], 3.5f)) continue;
 					if ((int32)T[0] != Kind) continue;
 					const int32 V = FMath::Abs(FMath::RoundToInt(T[1] * 31.f + T[3] * 17.f)) % PalmMeshes.Num();
 					const FBox& B = PBoxes[V];
@@ -2799,11 +2811,11 @@ void AHqWorld::BuildPlants()
 			WhereFar.SetNum(Buckets);
 			for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
 			{
-				const float* T = Hole.Plants.GetData() + K;
+				const float* T = Hole.Plants.GetData() + K; if (Hole.IsInsideLandmarkExclusion(T[1], T[3], 3.5f)) continue;
 				if ((int32)T[0] != Kind) continue;
 				if (!bLow && (Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf")))
 				{
-					if (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 15.0f * 15.0f) continue;
+					const float TeeClr = (Hole.Course == TEXT("magic-golf")) ? 30.0f : 18.0f; if (FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < TeeClr * TeeClr) continue;
 				}
 				if (bLow)
 				{
@@ -2917,7 +2929,7 @@ void AHqWorld::BuildPlants()
 
 		for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
 		{
-			const float* T = Hole.Plants.GetData() + K;
+			const float* T = Hole.Plants.GetData() + K; if (Hole.IsInsideLandmarkExclusion(T[1], T[3], 3.5f)) continue;
 			if ((int32)T[0] != Kind) continue;
 			if (bLow)
 				{
@@ -3053,7 +3065,7 @@ void AHqWorld::BuildPlants()
 			int32 SapCount = 0, UndCount = 0;
 			for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
 			{
-				const float* T = Hole.Plants.GetData() + K;
+				const float* T = Hole.Plants.GetData() + K; if (Hole.IsInsideLandmarkExclusion(T[1], T[3], 3.5f)) continue;
 				const int32 KindIdx = (int32)T[0];
 				if (KindIdx < 0 || KindIdx >= Hole.PlantNames.Num()) continue;
 				const FString& PName = Hole.PlantNames[KindIdx];
@@ -4511,33 +4523,7 @@ void AHqWorld::BuildCourseProps()
 		}
 	}
 
-	// =========================================================================
-	// 10B. CLIFFTOP COAST: COMMERCIAL-GRADE REALISTIC VERTICAL SLICE (HqCliffCoast.h/.cpp)
-	// =========================================================================
-	if (Hole.Course == TEXT("cliff-coast") && Hole.SurfaceRes > 0)
-	{
-		HqCliffCoast::Build(this, Hole, HoleParts, CliffCoastViews);
-	}
-	if (Hole.Course == TEXT("magic-golf"))
-	{
-		HqMagicGolf::Build(this, Hole, HoleParts, MagicGolfViews);
-	}
-	if (Hole.Course == TEXT("autumn-ridge") && Hole.SurfaceRes > 0)
-	{
-		HqAutumnRidge::Build(this, Hole, HoleParts, AutumnRidgeViews);
-	}
-	if (Hole.Course == TEXT("old-heath") && Hole.SurfaceRes > 0)
-	{
-		HqOldHeath::Build(this, Hole, HoleParts, OldHeathViews);
-	}
-	if (HqThemedWorlds::IsThemedCourse(Hole.Course) && Hole.SurfaceRes > 0)
-	{
-		HqThemedWorlds::Build(this, Hole, HoleParts);
-	}
-	if (HqMiniGames::IsMiniGame(Hole.Course) && Hole.SurfaceRes > 0)
-	{
-		HqMiniGames::Build(this, Hole, HoleParts);
-	}
+	// (Dedicated world builders now run at top of BuildPlants so LandmarkExclusions prune overlapping trees)
 
 	// Legacy 10C Sakura Valley block disabled — replaced by authentic Scottish Highlands HqOldHeath::Build
 	if (Hole.Course == TEXT("__disabled_legacy_sakura__") && Hole.SurfaceRes > 0)
@@ -8923,7 +8909,7 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 				const FVector2D Fwd2D(FMath::Sin(Hole.TeeHeading), -FMath::Cos(Hole.TeeHeading));
 				for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
 				{
-					const float* T = Hole.Plants.GetData() + K;
+					const float* T = Hole.Plants.GetData() + K; if (Hole.IsInsideLandmarkExclusion(T[1], T[3], 3.5f)) continue;
 					const int32 KindIdx = (int32)T[0];
 					if (KindIdx < 0 || KindIdx >= Hole.PlantNames.Num()) continue;
 					const FString& PName = Hole.PlantNames[KindIdx];

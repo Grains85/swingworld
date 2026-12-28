@@ -635,19 +635,40 @@ float3 lakeDeep = lerp(float3(0.001, 0.011, 0.024), float3(0.002, 0.012, 0.028),
 float3 lakeRefl = lerp(float3(0.032, 0.088, 0.175), float3(0.048, 0.068, 0.115), Autumn);
 float3 lakeCol = lerp(lakeDeep, lakeRefl, saturate(fresnel * 0.36 + 0.04));
 // Photorealistic Atlantic / Pacific Coastal Ocean (Cape Kidnappers / Pebble Beach / Old Head — rich marine sapphire-slate, zero pool-cyan!)
-float3 seaDeep = lerp(float3(0.0022, 0.016, 0.044), float3(0.0035, 0.018, 0.042), Autumn);
-float3 seaMid  = lerp(float3(0.0065, 0.044, 0.068), float3(0.0085, 0.038, 0.058), Autumn);
-float3 seaSkyRefl = lerp(float3(0.068, 0.135, 0.225), float3(0.095, 0.118, 0.165), Autumn);
-float3 seaBase = lerp(seaDeep, seaMid, saturate(swell * 0.52 + (1.0 - fresnel) * 0.32));
-float3 seaCol = lerp(seaBase, seaSkyRefl, saturate(fresnel * 0.48));
+float2 wpO = p + 3.0 * sin(p.yx * float2(0.043, 0.037));
+float2 oGrad = float2(0.0, 0.0);
+float oH = 0.0;
+const float4 OW[4] = { float4(0.80,0.60,31.0,0.40), float4(0.95,0.31,17.0,0.30), float4(0.45,0.89,8.3,0.20), float4(0.99,-0.14,3.7,0.10) };
+for (int oi = 0; oi < 4; oi++) {
+    float ok = 6.2832 / OW[oi].z;
+    float oph = dot(wpO, OW[oi].xy) * ok - sqrt(9.81 * ok) * Time;
+    float ofade = saturate(1.0 - fwidth(oph) * 0.5);
+    float os = 0.5 + 0.5 * sin(oph);
+    oH += OW[oi].w * lerp(0.375, os * os, ofade);
+    oGrad += OW[oi].xy * cos(oph) * OW[oi].w * ofade;
+}
+float3 oN = normalize(NormalWS + float3(-oGrad * 0.38, 0.0));
+float3 oV = normalize(ViewWS);
+float3 oR = reflect(-oV, oN);
+float oF = min(0.02 + 0.98 * pow(1.0 - saturate(dot(oN, oV)), 5.0), 0.28);
+float3 oBody = lerp(float3(0.002, 0.018, 0.058), float3(0.005, 0.088, 0.112), smoothstep(0.15, 0.75, oH));
+float3 oSky = lerp(float3(0.11, 0.24, 0.42), float3(0.020, 0.085, 0.26), saturate(oR.z * 2.0));
+float oLace = sin(wpO.x * 2.7 + sin(wpO.y * 1.9 + Time)) * sin(wpO.y * 3.1 + sin(wpO.x * 2.3 - Time * 0.7));
+oLace = lerp(0.30, smoothstep(-0.20, 0.60, oLace), saturate(1.0 - length(fwidth(wpO)) * 1.5));
+float oFoam = smoothstep(0.64, 0.88, oH + 0.14 * length(oGrad)) * oLace;
+float3 seaCol = lerp(lerp(oBody, oSky, oF), float3(0.68, 0.76, 0.80), oFoam * 0.92);
 float isFantasyWater = smoothstep(1.5, 2.5, Coastal);
 float3 baseWater = lerp(lakeCol, seaCol, saturate(Coastal));
-float sparkle = pow(saturate(0.5 + 0.5 * sin(p.x * 0.65 + p.y * 0.48 + Time * 1.4) * cos(p.x * 0.42 - p.y * 0.72 - Time * 1.1)), 3.0);
-float3 fanDeep = lerp(float3(0.014, 0.28, 0.34), float3(0.018, 0.24, 0.32), Autumn);
-float3 fanShallow = lerp(float3(0.045, 0.54, 0.56), float3(0.055, 0.46, 0.52), Autumn);
-float3 fanRefl = float3(0.28, 0.76, 0.82);
-float3 fanCol = lerp(fanDeep, fanShallow, saturate(swell * 0.62 + sparkle * 0.28));
-fanCol = lerp(fanCol, fanRefl, saturate(fresnel * 0.44 + sparkle * 0.16));
+float patchN = 0.5 + 0.5 * sin(p.x * 0.08 + p.y * 0.06 + Time * 0.12) * cos(p.x * 0.05 - p.y * 0.09);
+float c1 = 1.0 - abs(sin(p.x * 1.15 + p.y * 0.85 + Time * 0.95));
+float c2 = 1.0 - abs(cos(p.x * 0.92 - p.y * 1.25 - Time * 0.82));
+float caustic = pow(saturate(c1 * c2), 4.0);
+float3 fanDeep = lerp(float3(0.005, 0.032, 0.095), float3(0.010, 0.030, 0.075), Autumn);
+float3 fanEmerald = lerp(float3(0.008, 0.115, 0.098), float3(0.016, 0.092, 0.082), Autumn);
+float3 fanRefl = float3(0.22, 0.48, 0.68);
+float3 fanCol = lerp(fanDeep, fanEmerald, smoothstep(0.25, 0.75, patchN * 0.65 + swell * 0.35));
+fanCol += float3(0.025, 0.165, 0.145) * caustic * (0.25 + 0.75 * ndv);
+fanCol = lerp(fanCol, fanRefl, saturate(fresnel * 0.62));
 return lerp(baseWater, fanCol, isFantasyWater);
 """
 
@@ -698,7 +719,7 @@ def water(tex):
         "Coastal": (coastal, ""),
         "Autumn": (autumn, ""),
     }, 3, -180)
-    rough = code(m, "return lerp(0.022, 0.044, Coastal);", {"Coastal": (coastal, "")}, 1, 20)
+    rough = code(m, "float isOcean = saturate(Coastal) * (1.0 - step(1.5, Coastal)); return lerp(0.022, 0.145, isOcean);", {"Coastal": (coastal, "")}, 1, 20)
     plug(col, P.MP_BASE_COLOR)
     number(m, 0.06, P.MP_METALLIC, -40)
     plug(rough, P.MP_ROUGHNESS)
@@ -796,30 +817,39 @@ return normalize(WorldNrm + float3(t.x, t.y, (t.x - t.y) * 0.30));
 
 
 WATERFALL_CODE = """
-// Photorealistic ragged cascading water ribbons: organic undulating edges + translucent gaps + mist plume
-float v1 = Uv.y * 3.2 - Time * 1.55;
-float v2 = Uv.y * 7.8 - Time * 2.65;
-float v3 = Uv.y * 16.5 - Time * 4.10;
-// Organic irregular edge wobble so the waterfall NEVER looks like a rectangular card!
-float edgeWobble = 0.07 * sin(Uv.y * 11.0 - Time * 3.2) + 0.04 * cos(Uv.y * 23.0 - Time * 5.1);
-float u = saturate(Uv.x + edgeWobble);
-float f1 = 0.5 + 0.5 * sin(u * 28.0 + sin(v1 * 6.283 + u * 8.0) * 1.9);
-float f2 = 0.5 + 0.5 * cos(u * 54.0 - v2 * 6.283 + sin(u * 19.0) * 2.2);
-float f3 = 0.5 + 0.5 * sin(u * 96.0 + v3 * 6.283 + WorldPos.z * 0.02);
-float ribbons = saturate(f1 * 0.42 + f2 * 0.36 + f3 * 0.28);
-// Tapered organic multi-stream silhouette (narrow crest at top, widening into misty spray at base)
-float spread = lerp(0.55, 1.05, Uv.y);
-float sMain = exp(-pow((u - 0.50) / (0.19 * spread), 2.0));
-float sLeft = exp(-pow((u - 0.29) / (0.10 * spread), 2.0)) * 0.72;
-float sRight = exp(-pow((u - 0.72) / (0.11 * spread), 2.0)) * 0.68;
-float streamMask = saturate(sMain + sLeft + sRight);
-float topFade = smoothstep(0.0, 0.14, Uv.y);
-float botFade = smoothstep(1.0, 0.80, Uv.y);
-float sideFade = smoothstep(0.06, 0.26, u) * smoothstep(0.94, 0.74, u);
-float botMist = smoothstep(0.68, 1.0, Uv.y) * 0.82 * streamMask;
-float foam = saturate(smoothstep(0.32, 0.84, ribbons * (0.55 + 0.55 * streamMask)) + botMist * 0.75);
-// Translucent gaps between water filaments so dark wet cliff rock shows through naturally!
-float alpha = saturate((0.18 + foam * 0.68) * streamMask * topFade * sideFade * (0.28 + 0.72 * botFade) + botMist * 0.38 * sideFade);
+// Translucent 3-layer cascading water filaments + wispy organic sides + dissolving mist foot (ZERO horizontal bar!)
+struct FWf
+{
+    float H(float2 p) { float3 q = frac(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+    float N(float2 p)
+    {
+        float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f);
+        return lerp(lerp(H(i), H(i + float2(1.0, 0.0)), f.x), lerp(H(i + float2(0.0, 1.0)), H(i + 1.0), f.x), f.y);
+    }
+    float F(float2 p) { return 0.57 * N(p) + 0.29 * N(p * 2.03 + 11.7) + 0.14 * N(p * 4.01 + 37.1); }
+} W;
+float u = saturate(Uv.x), v = saturate(Uv.y), t = Time;
+float seed = (WorldPos.x + WorldPos.y) * 0.0006;
+float fall = sqrt(v + 0.12);
+float warp = (W.F(float2(u * 3.0 + seed, v * 3.0 - t * 0.55)) - 0.5) * 0.11;
+float x = u + warp * (0.35 + v);
+float a = W.F(float2(x *  9.0 + seed,       fall *  4.0 - t * 1.10));
+float b = W.F(float2(x * 19.0 + seed + 5.3, fall *  7.0 - t * 2.05));
+float c = W.F(float2(x * 41.0 + seed + 9.1, fall * 11.0 - t * 3.20));
+float body    = smoothstep(0.40, 0.72, a);
+float strands = smoothstep(0.48, 0.76, b);
+float streaks = smoothstep(0.62, 0.84, c);
+float gaps    = smoothstep(0.30, 0.52, W.F(float2(x * 6.0 - seed, fall * 2.2 - t * 0.7)));
+float wisp = (W.F(float2(v * 9.0 - t * 1.4, u * 3.0 + seed)) - 0.5) * 0.20;
+float side = smoothstep(0.02, 0.27, min(u, 1.0 - u) + wisp) * smoothstep(0.0, 0.06, min(u, 1.0 - u));
+float n     = W.F(float2(u * 11.0 + seed, t * 0.8));
+float crest = smoothstep(0.0, 0.18, v - n * 0.07);
+float foot  = (1.0 - smoothstep(0.68, 0.98, v + (n - 0.5) * 0.22)) * (1.0 - smoothstep(0.90, 1.0, v));
+float water = saturate(body * 0.34 + strands * 0.36 + streaks * 0.30) * lerp(0.18, 1.0, gaps);
+float puff  = W.F(float2(u * 7.0 + t * 0.18, v * 9.0 - t * 0.45));
+float mist  = smoothstep(0.66, 0.84, v) * (1.0 - smoothstep(0.86, 1.0, v)) * smoothstep(0.30, 0.80, puff);
+float alpha = saturate(water * foot * 0.86 + mist * 0.30) * side * crest;
+float foam  = saturate(strands * 0.40 + streaks * 0.55 + mist * 0.50 + body * 0.12);
 return float2(foam, alpha);
 """
 
@@ -1575,12 +1605,13 @@ return lerp(redCap, creamDot, spot);
     beam = material("M_Sunbeam", blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True)
     beam.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     uv_s = node(beam, unreal.MaterialExpressionTextureCoordinate, -950, 0)
-    plug(node(beam, unreal.MaterialExpressionConstant3Vector, -600, -100, constant=unreal.LinearColor(2.15, 1.68, 0.82, 1.0)), P.MP_EMISSIVE_COLOR)
+    plug(node(beam, unreal.MaterialExpressionConstant3Vector, -600, -100, constant=unreal.LinearColor(1.05, 0.92, 0.68, 1.0)), P.MP_EMISSIVE_COLOR)
     beam_op = code(beam, """
-float xFade = sin(saturate(Uv.x) * 3.14159);
-float yFade = pow(sin(saturate(Uv.y) * 3.14159), 1.35);
-float streak = 0.72 + 0.28 * sin(Uv.x * 18.0);
-return saturate(pow(xFade, 1.65) * yFade * streak * 0.26);
+float x = Uv.x * 2.0 - 1.0, y = saturate(Uv.y);
+float radial = exp(-4.5 * x * x) * (1.0 - smoothstep(0.65, 1.0, abs(x)));
+float along  = smoothstep(0.0, 0.30, y) * (1.0 - smoothstep(0.42, 1.0, y));
+float rays   = 0.72 + 0.18 * sin(x * 17.0 + sin(x * 5.0) * 2.0) + 0.10 * sin(x * 41.0 + y * 2.0);
+return saturate(0.062 * radial * along * saturate(rays));
 """, {"Uv": (uv_s, "")}, 1, 80)
     plug(beam_op, P.MP_OPACITY)
     done(beam)

@@ -78,6 +78,14 @@ struct FHqHole
 
 	/** Height of the ground (m) at a spot on the hole. */
 	float HeightAt(float X, float Z) const;
+
+	struct FSurfaceSample { float Fairway = 12.f, Green = 2.f, Bunker = 2.f, Tee = 12.f, Water = 2.f; };
+	mutable TArray<FVector3f> LandmarkExclusions; // (X, Z, RadiusM)
+	bool SampleSurface(float X, float Z, FSurfaceSample& Out) const;
+	bool IsClearOfPlayable(float X, float Z, float MarginM = 14.f) const;
+	bool FindClearLandmarkSpot(const FVector2D& DesiredXZ, const FVector2D& PushDir, float MarginM, FVector2D& OutXZ, float MaxPushM = 180.f) const;
+	void AddLandmarkExclusion(float X, float Z, float RadiusM) const { LandmarkExclusions.Emplace(X, Z, RadiusM); }
+	bool IsInsideLandmarkExclusion(float X, float Z, float PadM = 0.f) const;
 };
 
 namespace Hq
