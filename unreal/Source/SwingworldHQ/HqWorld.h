@@ -5,6 +5,7 @@
 #include "HqHole.h"
 #include "HqVoxel.h"
 #include "HqBlockKingdom.h"
+#include "HqBlockValley.h"
 #include "HqCliffCoast.h"
 #include "HqMagicGolf.h"
 #include "HqWorld.generated.h"
@@ -211,6 +212,7 @@ private:
 	FHqHole Hole;
 	FHqVoxelEngine VoxelEngine;
 	FHqBlockKingdomViews BlockKingdomViews;
+	FHqBlockValleyViews BlockValleyViews;
 	FHqCliffCoastViews CliffCoastViews;
 	FHqMagicGolfViews MagicGolfViews;
 	TArray<FHqFrame> Frames;

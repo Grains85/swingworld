@@ -2,7 +2,9 @@
 #include "ProceduralMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -494,8 +496,67 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			AddHangingLantern(TreeBase + FVector(0, 0, 610.f) + RightU * 270.f + FwdU * 60.f, 95.f, 32.f, true);
 			AddHangingLantern(TreeBase + FVector(0, 0, 650.f) + RightU * 470.f + FwdU * 110.f, 125.f, 28.f, true);
 		}
+		else if (!bCartoon)
+		{
+			// REALISTIC SOMMAR & HOST: 100% photographic Nanite Megaplant oak (Sommar) / crimson-gold maple (Host)!
+			const TCHAR* MpPath = bAutumn
+				? TEXT("/Game/Megaplant_Library/Tree_Norway_Maple/Tree_Norway_Maple_Forest_01/Tree_Norway_Maple_Forest_01_A.Tree_Norway_Maple_Forest_01_A")
+				: TEXT("/Game/Megaplant_Library/Tree_English_Oak/Tree_English_Oak_Forest_01/Tree_English_Oak_Forest_01_A.Tree_English_Oak_Forest_01_A");
+			USkeletalMesh* HeroMp = LoadObject<USkeletalMesh>(nullptr, MpPath);
+			if (HeroMp)
+			{
+				UInstancedSkinnedMeshComponent* Sk = NewObject<UInstancedSkinnedMeshComponent>(Owner);
+				Sk->SetupAttachment(Owner->GetRootComponent());
+				Sk->SetMobility(EComponentMobility::Static);
+				Sk->SetSkinnedAssetAndUpdate(HeroMp);
+				Sk->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Sk->bEnableUpdateRateOptimizations = true;
+				const FBox B = HeroMp->GetImportedBounds().GetBox();
+				const float MeshH = FMath::Max(100.f, (float)B.GetSize().Z);
+				const float HeroScale = 1280.f / MeshH;
+				const FVector P1 = TreeBase - FVector(0, 0, B.Min.Z * HeroScale + 18.f);
+				Sk->AddInstance(FTransform(FRotator(0.f, CourseYawDeg + 38.f, 0.f), P1, FVector(HeroScale)), 0, true);
+				// Companion realistic canopy behind-left for natural woodland framing
+				const FVector P2Base = At(16.2f, -13.2f, -0.35f);
+				const float CompScale = 1080.f / MeshH;
+				const FVector P2 = P2Base - FVector(0, 0, B.Min.Z * CompScale + 18.f);
+				Sk->AddInstance(FTransform(FRotator(0.f, CourseYawDeg + 155.f, 0.f), P2, FVector(CompScale)), 0, true);
+				// Apply rich botanical seasonal foliage tint so Host blazes crimson-gold & Sommar stays deep photographic oak green
+				const int32 NumMats = HeroMp->GetMaterials().Num();
+				for (int32 Mi = 0; Mi < NumMats; Mi++)
+				{
+					UMaterialInterface* BaseM = HeroMp->GetMaterials()[Mi].MaterialInterface;
+					if (!BaseM) continue;
+					const FString MN = BaseM->GetName();
+					if (MN.Contains(TEXT("Bark")) || MN.Contains(TEXT("Trunk")) || MN.Contains(TEXT("Wood"))) continue;
+					UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(BaseM, Owner);
+					if (bAutumn)
+					{
+						Mid->SetScalarParameterValue(TEXT("Season Strength"), 0.94f);
+						Mid->SetVectorParameterValue(TEXT("Season Color 1"), FLinearColor(0.84f, 0.24f, 0.02f, 1.f));
+						Mid->SetVectorParameterValue(TEXT("Season Color 2"), FLinearColor(0.96f, 0.58f, 0.05f, 1.f));
+						Mid->SetVectorParameterValue(TEXT("Translucency Color"), FLinearColor(1.0f, 0.52f, 0.08f, 1.f));
+					}
+					else
+					{
+						Mid->SetScalarParameterValue(TEXT("Season Strength"), 0.0f);
+						Mid->SetVectorParameterValue(TEXT("Base Color Tint"), FLinearColor(0.18f, 0.36f, 0.14f, 1.f));
+						Mid->SetScalarParameterValue(TEXT("Base Color Tint Weight"), 0.30f);
+					}
+					Sk->SetMaterial(Mi, Mid);
+				}
+				Sk->RegisterComponent();
+				HoleParts.Add(Sk);
+			}
+			else
+			{
+				UStaticMesh* FallbackTree = LoadObject<UStaticMesh>(nullptr, bAutumn ? TEXT("/Game/SW/Meshes/SM_maple_0.SM_maple_0") : TEXT("/Game/SW/Meshes/SM_oak_0.SM_oak_0"));
+				if (FallbackTree) SpawnMeshFit(Owner, HoleParts, FallbackTree, TreeBase, FRotator(0.f, CourseYawDeg + 38.f, 0.f), 12.5f);
+			}
+		}
 		else
 		{
+			// TECKNAT (CARTOON): Handcrafted gnarled enchanted tree with glowing cyan spiral runes & warm amber lanterns!
 			TArray<FVector> TrunkPts = {
 				TreeBase - FVector(0, 0, 80.f),
 				TreeBase + FVector(0, 0, 180.f) + RightU * 25.f,
@@ -551,9 +612,11 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				}
 			}
 
-			AddHangingLantern(BoughPts[1] - FVector(0, 0, 10.f), 85.f, 32.f, true);
-			AddHangingLantern(BoughPts[2] - FVector(0, 0, 10.f), 125.f, 30.f, true);
-			AddHangingLantern(BoughPts[3] - FVector(0, 0, 5.f), 85.f, 26.f, false);
+			AddHangingLantern(BoughPts[1] - FVector(0, 0, 10.f), 85.f, 36.f, true);
+			AddHangingLantern(BoughPts[2] - FVector(0, 0, 10.f), 125.f, 34.f, true);
+			AddHangingLantern(BoughPts[3] - FVector(0, 0, 5.f), 85.f, 30.f, true);
+			AddWarmLight(Owner, HoleParts, BoughPts[1] - FVector(0, 0, 95.f), FLinearColor(1.0f, 0.72f, 0.24f), 8500.f, 1100.f);
+			AddWarmLight(Owner, HoleParts, BoughPts[2] - FVector(0, 0, 135.f), FLinearColor(1.0f, 0.72f, 0.24f), 7500.f, 1050.f);
 		}
 	}
 
@@ -866,19 +929,19 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			// Grand cream-limestone fairy-tale castle keep, curtain walls, 5 tall turrets, royal-blue conical spires & golden finials!
 			const FLinearColor WarmStone(0.82f, 0.79f, 0.72f);
 			const FLinearColor TrimStone(0.70f, 0.68f, 0.62f);
-			// Curtain wall base & central palace keep
-			CastleWallBuf.AddBox(CastleBaseWorld + FVector(0, 0, 520.f), FVector(1150.f, 980.f, 560.f), WarmStone);
-			CastleWallBuf.AddBox(CastleBaseWorld + FVector(0, 0, 1180.f), FVector(780.f, 660.f, 480.f), WarmStone * 1.03f);
+			// Curtain wall base & central palace keep (heroic skyline scale!)
+			CastleWallBuf.AddBox(CastleBaseWorld + FVector(0, 0, 640.f), FVector(1420.f, 1200.f, 680.f), WarmStone);
+			CastleWallBuf.AddBox(CastleBaseWorld + FVector(0, 0, 1440.f), FVector(960.f, 820.f, 590.f), WarmStone * 1.03f);
 			// Steep palace gable roof
-			CastleRoofBuf.AddSmoothFrustum(CastleBaseWorld + FVector(0, 0, 1640.f), 860.f, 80.f, 760.f, 4, true, true, 4.f, 3.f);
+			CastleRoofBuf.AddSmoothFrustum(CastleBaseWorld + FVector(0, 0, 2000.f), 1060.f, 95.f, 940.f, 4, true, true, 4.f, 3.f);
 
 			const float Towers[][5] = {
 				// dx, dy, heightCm, radCm, spireH
-				{    0.f,    0.f, 2350.f, 340.f, 1350.f }, // Grand central spire
-				{ -920.f,  780.f, 1780.f, 250.f,  980.f },
-				{  920.f,  780.f, 1860.f, 260.f, 1040.f },
-				{ -880.f, -760.f, 1620.f, 240.f,  920.f },
-				{  880.f, -760.f, 1680.f, 245.f,  950.f },
+				{     0.f,    0.f, 2900.f, 410.f, 1680.f }, // Grand central spire
+				{ -1140.f,  940.f, 2220.f, 310.f, 1220.f },
+				{  1140.f,  940.f, 2320.f, 320.f, 1280.f },
+				{ -1080.f, -920.f, 2020.f, 295.f, 1140.f },
+				{  1080.f, -920.f, 2100.f, 300.f, 1180.f },
 			};
 			for (int32 Ti = 0; Ti < 5; Ti++)
 			{
@@ -933,9 +996,9 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// 6. 3 CRAGGY SEAMLESS FLOATING ENCHANTED ISLANDS (ZERO GAP, ZERO CONES!)
 	// =========================================================================
 	const float Islands[][5] = {
-		{ 215.f, -52.f, 78.f, 15.f, 36.f },
-		{ 295.f, -14.f, 94.f, 19.f, 44.f },
-		{ 345.f,  68.f, 88.f, 16.f, 40.f },
+		{ 205.f, -48.f, 74.f, 18.f, 40.f },
+		{ 282.f, -12.f, 90.f, 23.f, 48.f },
+		{ 332.f,  62.f, 84.f, 19.f, 44.f },
 	};
 	for (int32 Ii = 0; Ii < 3; Ii++)
 	{
@@ -996,18 +1059,21 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// =========================================================================
 	// 7. VOLUMETRIC GOLDEN SUNBEAMS & MAGIC FIREFLY MOTES
 	// =========================================================================
-	if (!bBlock)
+	if (bCartoon)
 	{
+		// Rich volumetric golden god-rays streaming through the enchanted canopy (Tecknat signature!)
 		const float Beams[][4] = {
-			{ 22.f,  -4.f, 2400.f, 320.f },
-			{ 46.f,  10.f, 2900.f, 380.f },
-			{ 104.f, 24.f, 3600.f, 480.f },
-			{ 175.f, 22.f, 4800.f, 620.f },
+			{ 18.f,  -5.f, 2500.f, 360.f },
+			{ 36.f,   4.f, 2800.f, 420.f },
+			{ 62.f,  14.f, 3200.f, 460.f },
+			{ 106.f, 24.f, 3800.f, 540.f },
+			{ 165.f, 20.f, 4800.f, 680.f },
+			{ 230.f, -8.f, 5600.f, 760.f },
 		};
-		for (int32 Bi = 0; Bi < 4; Bi++)
+		for (int32 Bi = 0; Bi < 6; Bi++)
 		{
 			const FVector Bot = At(Beams[Bi][0], Beams[Bi][1], 0.5f);
-			const FVector Top = Bot + RightU * (Beams[Bi][2] * 0.52f) + FVector(0, 0, Beams[Bi][2]);
+			const FVector Top = Bot + RightU * (Beams[Bi][2] * 0.48f) + FVector(0, 0, Beams[Bi][2]);
 			const FVector HalfW = (RightU * 0.5f + FwdU * 0.5f).GetSafeNormal() * Beams[Bi][3];
 			SunbeamBuf.AddQuad(Bot - HalfW, Bot + HalfW, Top + HalfW, Top - HalfW);
 		}

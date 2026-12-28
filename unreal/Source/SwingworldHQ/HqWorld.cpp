@@ -893,6 +893,7 @@ void AHqWorld::ClearHole()
 {
 	VoxelEngine.Reset();
 	BlockKingdomViews = FHqBlockKingdomViews{};
+	BlockValleyViews = FHqBlockValleyViews{};
 	CliffCoastViews = FHqCliffCoastViews{};
 	MagicGolfViews = FHqMagicGolfViews{};
 	for (UActorComponent* Part : HoleParts)
@@ -989,6 +990,7 @@ void AHqWorld::BuildHole()
 {
 	VoxelEngine.Reset();
 	BlockKingdomViews = FHqBlockKingdomViews{};
+	BlockValleyViews = FHqBlockValleyViews{};
 	CliffCoastViews = FHqCliffCoastViews{};
 	MagicGolfViews = FHqMagicGolfViews{};
 	for (UActorComponent* Part : HoleParts)
@@ -5704,7 +5706,11 @@ void AHqWorld::BuildCourseProps()
 		{
 			HqBlockKingdom::Build(this, Hole, HoleParts, BlockKingdomViews);
 		}
-		else if (Hole.bBlock || Hole.Course == TEXT("block-valley"))
+		else if (Hole.Course == TEXT("block-valley"))
+		{
+			HqBlockValley::Build(this, Hole, HoleParts, BlockValleyViews);
+		}
+		else if (Hole.bBlock)
 		{
 			const bool bValley = (Hole.Course == TEXT("block-valley"));
 			const bool bKingdom = (Hole.Course == TEXT("block-kingdom"));
@@ -7636,7 +7642,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 16. HORIZON MOUNTAIN BACKDROP (TRUE 3D STEPPED VOXEL MOUNTAINS IN BLOCK WORLDS!)
 	// =========================================================================
-	const bool bBlockMtnWorld = (Hole.bBlock && Hole.Course != TEXT("block-kingdom")) || Hole.Course == TEXT("block-valley");
+	const bool bBlockMtnWorld = (Hole.bBlock && Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("block-valley"));
 	if (Hole.Course == TEXT("block-kingdom")) { /* Fine-scale voxel alpine mountains built in HqBlockKingdom::Build */ }
 	else if (bBlockMtnWorld)
 	{
@@ -8910,6 +8916,21 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 					const FVector From = Hq::ToUnreal(Hole.Tee) + FVector(0, 0, 170);
 					Camera->SetActorLocationAndRotation(From, (Hq::ToUnreal(Hole.Pin) - From).Rotation());
 				}
+			}
+			else if (BlockValleyViews.bValid && ViewMode.Equals(TEXT("canyon"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockValleyViews.CanyonCam, (BlockValleyViews.CanyonLook - BlockValleyViews.CanyonCam).Rotation());
+				PlaceGrass(BlockValleyViews.CanyonCam);
+			}
+			else if (BlockValleyViews.bValid && ViewMode.Equals(TEXT("waterfall"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockValleyViews.WaterfallCam, (BlockValleyViews.WaterfallLook - BlockValleyViews.WaterfallCam).Rotation());
+				PlaceGrass(BlockValleyViews.WaterfallCam);
+			}
+			else if (BlockValleyViews.bValid && ViewMode.Equals(TEXT("overview"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockValleyViews.OverviewCam, (BlockValleyViews.OverviewLook - BlockValleyViews.OverviewCam).Rotation());
+				PlaceGrass(BlockValleyViews.OverviewCam);
 			}
 			else if (BlockKingdomViews.bValid && ViewMode.Equals(TEXT("castle"), ESearchCase::IgnoreCase))
 			{

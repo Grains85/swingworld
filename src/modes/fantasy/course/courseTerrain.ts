@@ -336,13 +336,13 @@ export class CourseField {
   private baseElevation(t: number): number {
     if (this.landform) return this.landform.profile(this.alongOf(t));
     const teeBase = this.hole.teeElevation - (this.hole.blockTower ?? 0);
-    if (this.theme === "block-kingdom") {
-      // Dramatic downhill voxel valley: drop quickly off the elevated tee deck into a rolling valley,
+    if (this.theme === "block-kingdom" || this.theme === "block-valley") {
+      // Dramatic downhill voxel valley / canyon: drop off the elevated tee deck into a rolling valley,
       // then climb subtly onto a sculpted elevated green plateau!
-      const drop = smoothstep(0.0, 0.36, t);
-      const valley = lerp(teeBase, this.hole.greenElevation - 2.2, drop);
-      const greenRise = smoothstep(0.74, 1.0, t) * 4.4;
-      const midWave = Math.sin(t * Math.PI * 2.4 + this.seed * 0.6) * 2.9 * Math.sin(t * Math.PI);
+      const drop = smoothstep(0.0, this.theme === "block-valley" ? 0.32 : 0.36, t);
+      const valley = lerp(teeBase, this.hole.greenElevation - (this.theme === "block-valley" ? 2.6 : 2.2), drop);
+      const greenRise = smoothstep(0.74, 1.0, t) * (this.theme === "block-valley" ? 4.2 : 4.4);
+      const midWave = Math.sin(t * Math.PI * 2.4 + this.seed * 0.6) * (this.theme === "block-valley" ? 3.2 : 2.9) * Math.sin(t * Math.PI);
       return valley + greenRise + midWave;
     }
     return lerp(teeBase, this.hole.greenElevation, smoothstep(0.0, 1.0, t));
@@ -712,8 +712,8 @@ export class CourseField {
         h = lerp(h, this.bunkerLevels[i], (1 - smoothstep(1.05, 2.1, bn)) * 0.8 * offGreen);
       }
       if (bn < 1.55) {
-        const parkland = this.theme === "autumn-ridge" || this.theme === "block-kingdom";
-        const depth = b.depth ?? (this.theme === "block-kingdom" ? 1.42 : (parkland ? 1.28 : 0.92));
+        const parkland = this.theme === "autumn-ridge" || this.theme === "block-kingdom" || this.theme === "block-valley";
+        const depth = b.depth ?? ((this.theme === "block-kingdom" || this.theme === "block-valley") ? 1.42 : (parkland ? 1.28 : 0.92));
         if (bn < 1.0) {
           // Smooth bowl recess (deeper sculptural sand bowls on parkland courses)
           const bowl = Math.cos(bn * Math.PI * 0.5);
@@ -787,6 +787,32 @@ export class CourseField {
       if (k > 0) h = lerp(h, this.block.at(x, z).h, k);
       // Block Kingdom Hole 1: carve an open scenic river gorge on the right flank (Fwd 68..268m, Lat 24..64m)
       // so the sparkling turquoise river, arched stone bridge, village & waterfall plunge pool are never buried!
+      // Block Valley Hole 1: carve an open scenic canyon river channel on the left flank (Fwd 48..295m, Lat -68..-18m)
+      // so the sparkling turquoise canyon river & multi-channel waterfall plunge pool sit cleanly below the tee & fairway!
+      if (this.theme === "block-valley" && this.hole.holeNumber === 1) {
+        const gx = this.hole.greenPos[0] - this.hole.teePos[0];
+        const gz = this.hole.greenPos[1] - this.hole.teePos[1];
+        const glen = Math.hypot(gx, gz) || 1;
+        const fwdX = gx / glen;
+        const fwdZ = gz / glen;
+        const rightX = -fwdZ;
+        const rightZ = fwdX;
+        const dxT = x - this.hole.teePos[0];
+        const dzT = z - this.hole.teePos[1];
+        const fwdM = dxT * fwdX + dzT * fwdZ;
+        const latM = dxT * rightX + dzT * rightZ;
+        if (fwdM > 42 && fwdM < 295 && latM < -14 && latM > -82) {
+          const rCenter = -42 + Math.sin((fwdM - 55) / 28 * 0.65) * 9.0;
+          const distR = Math.abs(latM - rCenter);
+          const channelW = 1 - smoothstep(10, 26, distR);
+          const endFade = smoothstep(42, 68, fwdM) * (1 - smoothstep(260, 295, fwdM));
+          const cut = channelW * endFade;
+          if (cut > 0.01) {
+            const bedTarget = Math.min(this.waterLevel - 1.6, h - 4.5);
+            h = lerp(h, bedTarget, cut * 0.92);
+          }
+        }
+      }
       if (this.theme === "block-kingdom" && this.hole.holeNumber === 1) {
         const gx = this.hole.greenPos[0] - this.hole.teePos[0];
         const gz = this.hole.greenPos[1] - this.hole.teePos[1];

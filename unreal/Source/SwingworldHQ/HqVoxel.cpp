@@ -203,22 +203,31 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* VoxelMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelBlock.M_VoxelBlock"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UMaterialInterface* BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UMaterialInterface* GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_MagicCrystal.M_MagicCrystal"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelEmissive.M_VoxelEmissive"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!GlowMat) GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_MagicCrystal.M_MagicCrystal"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!CubeMesh) return;
 
 	TMap<uint64, UMaterialInstanceDynamic*> MatCache;
-	auto MakeMat = [&](const FLinearColor& Col, bool bGlow) -> UMaterialInstanceDynamic*
+	auto MakeMat = [&](const FLinearColor& Col, bool bGlow, float MatChannel = 0.08f, bool bBoost = true) -> UMaterialInstanceDynamic*
 	{
-		const FLinearColor Vivid = bGlow ? Col : BoostProjectorColor(Col);
+		const FLinearColor Vivid = (bGlow || !bBoost) ? Col : BoostProjectorColor(Col);
 		const FColor Q = Vivid.ToFColor(true);
-		const uint64 Key = ((uint64)Q.R) | ((uint64)Q.G << 8) | ((uint64)Q.B << 16) | ((uint64)(bGlow ? 1 : 0) << 24);
+		const uint32 ChBucket = (uint32)FMath::Clamp(FMath::RoundToInt(MatChannel * 10.f), 0, 15);
+		const uint64 Key = ((uint64)Q.R) | ((uint64)Q.G << 8) | ((uint64)Q.B << 16) | ((uint64)(bGlow ? 1 : 0) << 24) | ((uint64)ChBucket << 26);
 		if (UMaterialInstanceDynamic** Found = MatCache.Find(Key)) return *Found;
 		UMaterialInstanceDynamic* M = nullptr;
 		if (bGlow && GlowMat)
 		{
 			M = UMaterialInstanceDynamic::Create(GlowMat, World);
 			M->SetVectorParameterValue(TEXT("Tint"), Vivid);
+		}
+		else if (VoxelMat)
+		{
+			M = UMaterialInstanceDynamic::Create(VoxelMat, World);
+			M->SetVectorParameterValue(TEXT("Tint"), Vivid);
+			M->SetScalarParameterValue(TEXT("MatChannel"), MatChannel);
 		}
 		else if (BasicMat)
 		{
@@ -342,36 +351,55 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	const float TargetZ = FMath::Min(-72.f, Packet.Target.Z);
 
 	{
-		UInstancedStaticMeshComponent* StripeLightISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(64, 154, 54)), false), false);
-		UInstancedStaticMeshComponent* StripeDarkISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(48, 128, 42)), false), false);
-		UInstancedStaticMeshComponent* MeadowISM      = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(40, 114, 38)), false), false);
-		UInstancedStaticMeshComponent* HillDirtISM    = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(118, 78, 44)), false), true);
+		// Pass 3 non-fluorescent natural moss/emerald/olive PBR voxel grass (MatChannel 0.30 grass, 0.08 stone/earth)
+		UInstancedStaticMeshComponent* StripeLightISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(66, 98, 48)), false, 0.30f, false), false);
+		UInstancedStaticMeshComponent* StripeDarkISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(54, 84, 40)), false, 0.30f, false), false);
+		UInstancedStaticMeshComponent* MeadowISM      = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(46, 74, 36)), false, 0.30f, false), false);
+		UInstancedStaticMeshComponent* MossTerrISM    = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(64, 98, 48)), false, 0.30f, false), true);
+		UInstancedStaticMeshComponent* HillDirtISM    = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(98, 72, 48)), false, 0.08f, false), true);
+		UInstancedStaticMeshComponent* LanternISM     = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(255, 198, 86)), true), false);
+		UInstancedStaticMeshComponent* PostISM        = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(96, 68, 42)), false, 0.55f), true);
 
-		TArray<FTransform> SL, SD, MD, HD;
-		// Wide lush base meadow under everything (sunk to Y=-0.55 so zero Z-fighting with arena blocks at Y=0)
+		TArray<FTransform> SL, SD, MD, MT, HD, LT, PT;
 		MD.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(0.f, -0.55f, -110.f), FVector(380.f, 420.f, 1.0f)));
-		// Alternating mowed emerald fairway stripes from behind tee out past target!
 		for (int32 s = 0; s < 26; s++)
 		{
 			const float StripeZ = 22.f - s * 8.f;
 			const FTransform Tr(FRotator::ZeroRotator, Hq::ToUnreal(0.f, -0.14f, StripeZ), FVector(8.f, 36.f, 0.22f));
 			if (s % 2 == 0) SL.Add(Tr); else SD.Add(Tr);
 		}
-		// Stepped emerald & dirt voxel hills rising softly on both flanks (|X| >= 28m)
-		for (int32 h = 0; h < 12; h++)
+		// Multi-tiered terraced mossy voxel embankments on both flanks (ZERO single-box mounds!)
+		for (int32 h = 0; h < 16; h++)
 		{
 			const float Side = (h % 2 == 0) ? -1.f : 1.f;
-			const float HZ = -14.f - h * 15.f;
-			const float HX = Side * (40.f + (h % 3) * 14.f);
-			const float HH = 3.5f + (h % 4) * 2.4f;
-			const float HW = 22.f + (h % 3) * 8.f;
-			HD.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(HX, HH * 0.5f - 0.5f, HZ), FVector(HW, HW, HH)));
-			MD.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(HX, HH + 0.35f, HZ), FVector(HW * 1.02f, HW * 1.02f, 1.1f)));
+			const float HZ = -10.f - h * 13.f;
+			const float HX = Side * (38.f + (h % 3) * 12.f);
+			const float BaseW = 24.f + (h % 3) * 7.f;
+			for (int32 tier = 0; tier < 3; tier++)
+			{
+				const float W = BaseW * (1.0f - tier * 0.24f);
+				const float Y = tier * 2.2f;
+				HD.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(HX + Side * tier * 2.5f, Y + 0.8f, HZ), FVector(W, W, 1.6f)));
+				MT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(HX + Side * tier * 2.5f, Y + 1.85f, HZ), FVector(W * 1.02f, W * 1.02f, 0.65f)));
+			}
+		}
+		// Warm voxel lantern posts framing the tee corridor
+		for (int32 lp = 0; lp < 3; lp++)
+		{
+			const float LZ = 1.f - lp * 13.f;
+			for (float Side : { -18.5f, 18.5f })
+			{
+				PT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(Side, 1.3f, LZ), FVector(0.45f, 0.45f, 2.6f)));
+				LT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(Side, 2.85f, LZ), FVector(0.65f, 0.65f, 0.65f)));
+			}
 		}
 		StripeLightISM->AddInstances(SL, false, false);
 		StripeDarkISM->AddInstances(SD, false, false);
 		MeadowISM->AddInstances(MD, false, false);
+		MossTerrISM->AddInstances(MT, false, false);
 		HillDirtISM->AddInstances(HD, false, false);
+		PostISM->AddInstances(PT, false, false);
+		LanternISM->AddInstances(LT, false, false);
 	}
 
 	// 1C. Real Imported Unreal HQ PBR Voxel Landmarks framing Story, Bomb & Range!
@@ -442,48 +470,70 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Cyan.SM_IceCrystal_Cyan"), -27.f, 0.f, -68.f, 5.2f, 20.f, 0.1f, false);
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Violet.SM_IceCrystal_Violet"), 31.f, 0.f, -78.f, 4.8f, -15.f, 0.1f, false);
 
-		// Floating Sunlit White 3D Voxel Clouds across the Blockkaos sky!
+		// Sculpted Multi-Puff 3D Cumulus Voxel Clouds across the Blockkaos sky!
 		{
-			UInstancedStaticMeshComponent* CloudTopISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(248, 251, 255)), false), false);
-			UInstancedStaticMeshComponent* CloudBotISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(210, 226, 246)), false), false);
+			UInstancedStaticMeshComponent* CloudTopISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(246, 250, 255)), false, 0.95f), false);
+			UInstancedStaticMeshComponent* CloudBotISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(204, 222, 244)), false, 0.95f), false);
 			TArray<FTransform> CT, CB;
 			for (int32 Ci = 0; Ci < 18; Ci++)
 			{
-				const float CX = -180.f + (float)((Ci * 73) % 360);
-				const float CZ = -40.f - (float)((Ci * 37) % 260);
-				const float CY = 68.f + (float)((Ci * 19) % 42);
-				const float CW = 18.f + (float)(Ci % 4) * 6.f;
-				const float CD = 10.f + (float)(Ci % 3) * 4.f;
-				CT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX, CY + 1.8f, CZ), FVector(CD, CW, 3.6f)));
-				CB.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX, CY - 0.6f, CZ), FVector(CD * 0.9f, CW * 0.9f, 1.8f)));
-				CT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX + 3.f, CY + 4.4f, CZ), FVector(CD * 0.6f, CW * 0.55f, 2.8f)));
+				const float CX = -185.f + (float)((Ci * 73) % 370);
+				const float CZ = -45.f - (float)((Ci * 37) % 250);
+				const float CY = 66.f + (float)((Ci * 19) % 44);
+				const float CW = 16.f + (float)(Ci % 4) * 5.f;
+				const float CD = 10.f + (float)(Ci % 3) * 3.5f;
+				CB.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX, CY - 0.8f, CZ), FVector(CD * 0.92f, CW * 0.95f, 2.0f)));
+				CT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX, CY + 1.4f, CZ), FVector(CD, CW, 3.2f)));
+				CT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX - CW * 0.28f, CY + 3.6f, CZ + 1.2f), FVector(CD * 0.68f, CW * 0.46f, 3.0f)));
+				CT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX + CW * 0.16f, CY + 4.8f, CZ - 1.0f), FVector(CD * 0.62f, CW * 0.44f, 3.8f)));
+				CT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX + CW * 0.34f, CY + 2.8f, CZ + 0.8f), FVector(CD * 0.52f, CW * 0.32f, 2.4f)));
 			}
 			CloudTopISM->AddInstances(CT, false, true, false);
 			CloudBotISM->AddInstances(CB, false, true, false);
 		}
 
-		// Multi-layered Stepped 3D Voxel Horizon Mountain Panorama (distant peaks + mid-ground snow cliffs + pine foothills!)
+		// Pass 3 Fine-Scale Stepped PBR Voxel Horizon Mountain Panorama (12 terraced strata per peak, ZERO giant boxes!)
 		const float MtnZ = FMath::Min(-215.f, TargetZ - 115.f);
 		{
-			UInstancedStaticMeshComponent* FootISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(56, 118, 56)), false), false);
-			UInstancedStaticMeshComponent* RockISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(102, 118, 138)), false), false);
-			UInstancedStaticMeshComponent* MidISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(134, 148, 168)), false), false);
-			UInstancedStaticMeshComponent* SnowISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(236, 244, 252)), false), false);
+			UInstancedStaticMeshComponent* FootISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(52, 88, 46)), false, 0.30f, false), false);
+			UInstancedStaticMeshComponent* RockISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(76, 92, 112)), false, 0.08f, false), false);
+			UInstancedStaticMeshComponent* MidISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(106, 120, 138)), false, 0.08f, false), false);
+			UInstancedStaticMeshComponent* SnowISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(226, 236, 248)), false, 0.95f, false), false);
 			TArray<FTransform> TF, TR, TM, TS;
-			for (int32 pi = 0; pi < 15; pi++)
+			for (int32 pi = 0; pi < 20; pi++)
 			{
-				const float Frac = ((float)pi / 14.f) * 2.f - 1.f;
-				const float PX = Frac * 290.f;
-				const float PZ = MtnZ - 40.f - (float)((pi * 31) % 85);
-				const float Mod = 0.65f + 0.50f * FMath::Abs(FMath::Sin(pi * 1.23f));
-				const float PH = (76.f + (float)((pi * 23) % 52)) * Mod;
-				const float BW = 68.f + (float)((pi * 19) % 38);
-				const float Sh = ((pi % 2 == 0) ? 1.f : -1.f) * BW * 0.16f;
-				TF.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(PX, PH * 0.14f - 6.f, PZ), FVector(BW * 0.9f, BW * 1.15f, PH * 0.30f)));
-				TR.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(PX + Sh * 0.4f, PH * 0.36f - 4.f, PZ), FVector(BW * 0.7f, BW * 0.85f, PH * 0.28f)));
-				TM.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(PX + Sh, PH * 0.58f - 2.f, PZ), FVector(BW * 0.5f, BW * 0.60f, PH * 0.24f)));
-				TS.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(PX + Sh, PH * 0.78f, PZ), FVector(BW * 0.32f, BW * 0.38f, PH * 0.18f)));
-				TS.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(PX + Sh * 1.15f, PH * 0.92f, PZ), FVector(BW * 0.16f, BW * 0.20f, PH * 0.14f)));
+				const float Frac = ((float)pi / 19.f) * 2.f - 1.f;
+				const float PX = Frac * 310.f;
+				const float PZ = MtnZ - 35.f - (float)((pi * 31) % 90);
+				const float Mod = 0.62f + 0.52f * FMath::Abs(FMath::Sin(pi * 1.19f));
+				const float PH = (74.f + (float)((pi * 23) % 54)) * Mod;
+				const float BW = 58.f + (float)((pi * 19) % 34);
+				const float Sh = ((pi % 2 == 0) ? 1.f : -1.f) * BW * 0.20f;
+				constexpr int32 Steps = 12;
+				const float StepH = PH / (float)Steps;
+				for (int32 st = 0; st < Steps; st++)
+				{
+					const float Fr = (float)st / (float)(Steps - 1);
+					const float W = BW * 0.62f * FMath::Pow(1.0f - Fr * 0.84f, 1.15f);
+					const float D = W * 0.82f;
+					const float Y = st * StepH + StepH * 0.5f - 4.f;
+					const float OX = Sh * Fr + FMath::Sin(st * 1.7f + pi) * W * 0.14f;
+					const FTransform TrMain(FRotator::ZeroRotator, Hq::ToUnreal(PX + OX, Y, PZ), FVector(D, W, StepH + 0.6f));
+					auto Push = [&](const FTransform& T, float FVal) {
+						if (FVal < 0.34f) TF.Add(T);
+						else if (FVal < 0.58f) TR.Add(T);
+						else if (FVal < 0.76f) TM.Add(T);
+						else TS.Add(T);
+					};
+					Push(TrMain, Fr);
+					// Staggered flanking ridge shoulders break up flat vertical walls into craggy alpine silhouettes!
+					if (st < Steps - 3)
+					{
+						const float SideS = ((st + pi) % 2 == 0) ? 1.f : -1.f;
+						const FTransform TrSh(FRotator::ZeroRotator, Hq::ToUnreal(PX + OX + SideS * W * 0.52f, Y - StepH * 0.35f, PZ + 4.f), FVector(D * 0.72f, W * 0.58f, StepH + 0.5f));
+						Push(TrSh, FMath::Max(0.f, Fr - 0.10f));
+					}
+				}
 			}
 			FootISM->AddInstances(TF, false, true, false);
 			RockISM->AddInstances(TR, false, true, false);

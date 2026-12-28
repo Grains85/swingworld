@@ -293,17 +293,18 @@ if (isCartoon > 0.01)
     float stripeC = smoothstep(-0.16, 0.16, sin(dot(xz, acrossC) * 0.56));
     float brush = smoothstep(0.18, 0.82, 0.5 + wander * 0.65);
     float fineBrush = 0.5 + 0.5 * sin(xz.x * 0.42 + xz.y * 0.35 + wander * 2.4);
-    float3 cFairA = lerp(float3(0.068, 0.245, 0.052), float3(0.105, 0.235, 0.048), Autumn);
-    float3 cFairB = lerp(float3(0.108, 0.335, 0.072), float3(0.148, 0.305, 0.064), Autumn);
-    float3 cFairC = lerp(cFairA, cFairB, stripeC * 0.64 + brush * 0.36);
-    float3 cGreenC = lerp(float3(0.095, 0.315, 0.074), float3(0.132, 0.365, 0.088), stripeC * 0.42 + brush * 0.28);
-    float3 cRoughC = lerp(float3(0.055, 0.205, 0.052), float3(0.125, 0.195, 0.048), Autumn);
-    cRoughC = lerp(cRoughC, float3(0.088, 0.265, 0.068), brush * 0.55 + fineBrush * 0.20);
-    float flwDot = smoothstep(0.86, 0.96, sin(xz.x * 1.9 + wander * 6.0) * cos(xz.y * 2.1 - wander * 5.0));
-    float3 flwCol = lerp(float3(0.58, 0.34, 0.72), float3(0.92, 0.72, 0.22), smoothstep(0.3, 0.7, fineBrush));
-    cRoughC = lerp(cRoughC, flwCol, flwDot * 0.28 * (1.0 - wSemi));
-    float3 cWoodC = lerp(float3(0.048, 0.145, 0.046), float3(0.34, 0.14, 0.042), Autumn) * lerp(0.85, 1.18, brush);
-    float3 cSandC = float3(0.84, 0.75, 0.54) * lerp(0.92, 1.06, fineBrush);
+    float3 cFairA = lerp(float3(0.048, 0.195, 0.044), float3(0.088, 0.190, 0.042), Autumn);
+    float3 cFairB = lerp(float3(0.132, 0.365, 0.072), float3(0.158, 0.325, 0.062), Autumn);
+    float3 cFairC = lerp(cFairA, cFairB, stripeC * 0.78 + brush * 0.22);
+    float3 cGreenC = lerp(float3(0.088, 0.315, 0.070), float3(0.145, 0.395, 0.088), stripeC * 0.55 + brush * 0.25);
+    float3 cRoughC = lerp(float3(0.048, 0.188, 0.046), float3(0.125, 0.185, 0.044), Autumn);
+    cRoughC = lerp(cRoughC, float3(0.084, 0.260, 0.064), brush * 0.55 + fineBrush * 0.20);
+    float flwDot = smoothstep(0.84, 0.95, sin(xz.x * 1.9 + wander * 6.0) * cos(xz.y * 2.1 - wander * 5.0));
+    float3 flwCol = lerp(float3(0.62, 0.36, 0.78), float3(0.95, 0.75, 0.22), smoothstep(0.3, 0.7, fineBrush));
+    cRoughC = lerp(cRoughC, flwCol, flwDot * 0.32 * (1.0 - wSemi));
+    float3 cWoodC = lerp(float3(0.044, 0.138, 0.042), float3(0.36, 0.14, 0.040), Autumn) * lerp(0.85, 1.18, brush);
+    float3 cSandC = float3(0.88, 0.78, 0.55) * lerp(0.92, 1.06, fineBrush) * lerp(0.94, 1.06, rake);
+    float3 cSandWallC = float3(0.42, 0.31, 0.17) * lerp(0.90, 1.08, fineBrush);
     float3 cPathC = float3(0.38, 0.35, 0.31) * lerp(0.90, 1.08, brush);
     float3 cCliffC = lerp(float3(0.14, 0.17, 0.16), float3(0.24, 0.28, 0.22), strata * 0.7 + fineBrush * 0.3);
     float3 cc = cRoughC;
@@ -311,7 +312,8 @@ if (isCartoon > 0.01)
     cc = lerp(cc, lerp(cRoughC, cFairC, 0.55), wSemi);
     cc = lerp(cc, cFairC, max(wFair, wTee));
     cc = lerp(cc, cGreenC, wGreen);
-    cc = lerp(cc, cSandC, wSand);
+    cc = lerp(cc, cRoughC * 0.48, wLip * 0.88);
+    cc = lerp(cc, lerp(cSandC, cSandWallC, wSandInnerWall * 0.86), wSand);
     cc = lerp(cc, cPathC, wPath);
     cc = lerp(cc, cCliffC, cliffMask * 0.92);
     c = lerp(c, cc, isCartoon);
@@ -991,30 +993,33 @@ return lerp(float3(0.038, 0.030, 0.012), float3(0.095, 0.052, 0.014), n);
     number(bg, 0.10, P.MP_SPECULAR, 100)
     done(bg)
 
-    # Commercial-grade PBR micro-textured voxel block shader (reads VertexColor RGB=albedo*AO, A=material channel)
+    # Commercial-grade PBR micro-textured voxel block shader (supports BOTH VertexColor ProceduralMesh AND ISM Tint+MatChannel!)
     vb = material("M_VoxelBlock", tangent_space_normal=False)
     vb_vc = node(vb, unreal.MaterialExpressionVertexColor, -1100, -240)
     vb_wp = node(vb, unreal.MaterialExpressionWorldPosition, -1100, -100)
     vb_wn = node(vb, unreal.MaterialExpressionVertexNormalWS, -1100, 40)
+    vb_tint = node(vb, unreal.MaterialExpressionVectorParameter, -1100, 180, parameter_name="Tint", default_value=unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+    vb_mch  = node(vb, unreal.MaterialExpressionScalarParameter, -1100, 320, parameter_name="MatChannel", default_value=-1.0)
     vb_col = code(vb, """
 float3 cell16 = floor(Wp / 16.0);
 float3 cell50 = floor(Wp / 50.0);
 float h16 = frac(sin(dot(cell16, float3(12.9898, 78.233, 37.719))) * 43758.5453);
 float h50 = frac(sin(dot(cell50, float3(93.989, 67.345, 29.117))) * 24634.6345);
-float3 col = Vc.rgb;
-float matId = VcA;
+float3 col = Vc.rgb * Tint.rgb;
+float matId = (MatCh >= 0.0) ? MatCh : VcA;
+float3 f100 = frac(Wp / 100.0);
+float edge = min(min(min(f100.x, 1.0 - f100.x), min(f100.y, 1.0 - f100.y)), min(f100.z, 1.0 - f100.z));
 if (matId < 0.18) {
-    // Craggy alpine stone / castle masonry: pixel grain + horizontal rock/brick strata
-    float strata = sin(cell50.z * 1.35 + h50 * 2.4) * 0.085;
-    float grain = (h16 - 0.5) * 0.22 + (h50 - 0.5) * 0.14 + strata;
+    // Craggy alpine stone / castle masonry: crisp pixel grain + horizontal rock/brick strata + voxel edge bevel
+    float strata = sin(cell50.z * 1.35 + h50 * 2.4) * 0.11;
+    float grain = (h16 - 0.5) * 0.28 + (h50 - 0.5) * 0.18 + strata;
     col *= (1.0 + grain);
-    float3 f100 = frac(Wp / 100.0);
-    float edge = min(min(min(f100.x, 1.0 - f100.x), min(f100.y, 1.0 - f100.y)), min(f100.z, 1.0 - f100.z));
-    col *= lerp(0.84, 1.0, smoothstep(0.0, 0.06, edge));
+    col *= lerp(0.78, 1.0, smoothstep(0.0, 0.075, edge));
 } else if (matId < 0.42) {
-    // Lush voxel grass & mossy ledges: organic pixel speckle
-    float grain = (h16 - 0.5) * 0.20 + (h50 - 0.5) * 0.10;
+    // Lush voxel grass & mossy ledges: organic pixel speckle + subtle block seam
+    float grain = (h16 - 0.5) * 0.26 + (h50 - 0.5) * 0.14;
     col *= (1.0 + grain);
+    col *= lerp(0.88, 1.0, smoothstep(0.0, 0.055, edge));
 } else if (matId < 0.65) {
     // Medieval timber & half-timber: elongated wood plank grain
     float3 plankCell = floor(float3(Wp.x / 48.0, Wp.y / 48.0, Wp.z / 14.0));
@@ -1030,7 +1035,7 @@ if (matId < 0.18) {
     col *= (0.94 + h16 * 0.12);
 }
 return max(col, float3(0.005, 0.005, 0.005));
-""", {"Vc": (vb_vc, ""), "VcA": (vb_vc, "A"), "Wp": (vb_wp, "")}, 3, -200)
+""", {"Vc": (vb_vc, ""), "VcA": (vb_vc, "A"), "Wp": (vb_wp, ""), "Tint": (vb_tint, ""), "MatCh": (vb_mch, "")}, 3, -200)
     vb_n = code(vb, """
 float3 c1 = floor(Wp / 16.0);
 float hA = frac(sin(dot(c1, float3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5;
@@ -1047,15 +1052,16 @@ return clamp(baseR + (h16 - 0.5) * 0.12, 0.35, 0.96);
     plug(vb_n, P.MP_NORMAL)
     plug(vb_r, P.MP_ROUGHNESS)
     number(vb, 0.28, P.MP_SPECULAR, 220)
-    done(vb)
+    done(vb, *PLANT)
 
-    # Warm glowing voxel lantern & castle/cottage window emissive shader
+    # Warm glowing voxel lantern, crystal & castle/cottage window emissive shader (ProceduralMesh + ISM)
     ve = material("M_VoxelEmissive")
-    ve_vc = node(ve, unreal.MaterialExpressionVertexColor, -600, -120)
-    plug(ve_vc, P.MP_BASE_COLOR)
-    plug(code(ve, "return Vc.rgb * 4.2;", {"Vc": (ve_vc, "")}, 3, 20), P.MP_EMISSIVE_COLOR)
-    number(ve, 0.35, P.MP_ROUGHNESS, 120)
-    done(ve)
+    ve_vc = node(ve, unreal.MaterialExpressionVertexColor, -750, -120)
+    ve_tint = node(ve, unreal.MaterialExpressionVectorParameter, -750, 40, parameter_name="Tint", default_value=unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+    plug(code(ve, "return Vc.rgb * Tint.rgb;", {"Vc": (ve_vc, ""), "Tint": (ve_tint, "")}, 3, -100), P.MP_BASE_COLOR)
+    plug(code(ve, "return Vc.rgb * Tint.rgb * 4.6;", {"Vc": (ve_vc, ""), "Tint": (ve_tint, "")}, 3, 20), P.MP_EMISSIVE_COLOR)
+    number(ve, 0.32, P.MP_ROUGHNESS, 120)
+    done(ve, *PLANT)
 
     # Tournament red & yellow enamel paints (hazard stakes, 100m/150m yardage stakes)
     redp = material("M_RedPaint")
@@ -1527,12 +1533,12 @@ float z = WorldPos.z / 100.0;
 float ang = Uv.x * 6.28318;
 float spiralA = abs(sin(ang * 2.0 + z * 1.65 + sin(z * 0.9) * 1.4));
 float spiralB = abs(sin(ang * 3.0 - z * 1.15 + cos(ang * 2.0) * 1.1));
-float lineA = 1.0 - smoothstep(0.0, 0.085, spiralA);
-float lineB = 1.0 - smoothstep(0.0, 0.065, spiralB);
-float pulse = 0.82 + 0.18 * sin(Time * 2.2 + z * 1.8);
-float bandMask = smoothstep(0.25, 0.85, sin(z * 0.65 + ang) * 0.5 + 0.5);
-float glow = saturate(lineA * 0.95 + lineB * 0.55) * bandMask * RuneStrength * pulse;
-return float3(0.12, 0.92, 1.0) * glow * 5.2;
+float lineA = 1.0 - smoothstep(0.0, 0.12, spiralA);
+float lineB = 1.0 - smoothstep(0.0, 0.095, spiralB);
+float pulse = 0.86 + 0.14 * sin(Time * 2.2 + z * 1.8);
+float bandMask = lerp(0.35, 1.0, smoothstep(0.18, 0.82, sin(z * 0.65 + ang) * 0.5 + 0.5));
+float glow = saturate(lineA * 1.0 + lineB * 0.68) * bandMask * RuneStrength * pulse;
+return float3(0.14, 0.95, 1.0) * glow * 9.5;
 """, {"WorldPos": (wp_b, ""), "Uv": (uv_b, ""), "RuneStrength": (rune_s, ""), "Time": (tm_b, "")}, 3, 120)
     plug(rune_em, P.MP_EMISSIVE_COLOR)
     number(bark, 0.86, P.MP_ROUGHNESS, 260)
@@ -1542,7 +1548,7 @@ return float3(0.12, 0.92, 1.0) * glow * 5.2;
     lant = material("M_LanternGlow")
     tm_l = node(lant, unreal.MaterialExpressionTime, -900, 100)
     plug(node(lant, unreal.MaterialExpressionConstant3Vector, -600, -100, constant=unreal.LinearColor(1.0, 0.72, 0.24, 1.0)), P.MP_BASE_COLOR)
-    plug(code(lant, "float f = 0.92 + 0.08 * sin(Time * 3.1); return float3(7.5, 3.8, 0.85) * f;", {"Time": (tm_l, "")}, 3, 80), P.MP_EMISSIVE_COLOR)
+    plug(code(lant, "float f = 0.92 + 0.08 * sin(Time * 3.1); return float3(12.5, 6.4, 1.35) * f;", {"Time": (tm_l, "")}, 3, 80), P.MP_EMISSIVE_COLOR)
     number(lant, 0.22, P.MP_ROUGHNESS, 200)
     done(lant, *PLANT)
 
@@ -1569,12 +1575,12 @@ return lerp(redCap, creamDot, spot);
     beam = material("M_Sunbeam", blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True)
     beam.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     uv_s = node(beam, unreal.MaterialExpressionTextureCoordinate, -950, 0)
-    plug(node(beam, unreal.MaterialExpressionConstant3Vector, -600, -100, constant=unreal.LinearColor(1.45, 1.18, 0.62, 1.0)), P.MP_EMISSIVE_COLOR)
+    plug(node(beam, unreal.MaterialExpressionConstant3Vector, -600, -100, constant=unreal.LinearColor(2.15, 1.68, 0.82, 1.0)), P.MP_EMISSIVE_COLOR)
     beam_op = code(beam, """
 float xFade = sin(saturate(Uv.x) * 3.14159);
 float yFade = pow(sin(saturate(Uv.y) * 3.14159), 1.35);
 float streak = 0.72 + 0.28 * sin(Uv.x * 18.0);
-return saturate(pow(xFade, 1.8) * yFade * streak * 0.14);
+return saturate(pow(xFade, 1.65) * yFade * streak * 0.26);
 """, {"Uv": (uv_s, "")}, 1, 80)
     plug(beam_op, P.MP_OPACITY)
     done(beam)
