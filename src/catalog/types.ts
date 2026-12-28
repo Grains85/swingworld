@@ -16,7 +16,7 @@ export type PlayableModeId =
   | "garden-adventure"
   | "tradgardskriget"
   | "crystal-front"
-  | "blocks"
+  | "blocks" | "blockkaos-story" | "blockkaos-bomb" | "blockkaos-range"
   | "bowling"
   | "goal-shots"
   | "football"

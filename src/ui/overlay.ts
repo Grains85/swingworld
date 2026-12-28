@@ -1,3 +1,4 @@
+import { isKidsMode } from "../core/playerProfile";
 import { getParty, partyScore, partyShot, partyShotDelivered, resetParty, setPartyCount } from "../core/party";
 import { playerAssistLevel, setRoundPlayer } from "../modes/fantasy/course/roundSetup";
 import type { AssistLevel } from "../modes/fantasy/course/ballDynamics";
@@ -65,6 +66,7 @@ export class Overlay {
   private leftBadgeEl!: HTMLElement;
   private rightBadgeEl!: HTMLElement;
   private lastStats: ShotStatsView | null = null;
+  private statsExpandedInKids = false;
   /** The swing behind the stats on screen: where the club data rows come from, in every game. */
   private lastShot: ShotEvent | null = null;
   /** Counts stats panels shown, so the game can tell whether a mode showed one for a shot. */
@@ -733,18 +735,34 @@ export class Overlay {
       "<path d=\"M 8 36 Q " + ctrlX.toFixed(1) + " " + ctrlY.toFixed(1) + " " + endX.toFixed(1) + " 36\" fill=\"none\" stroke=\"#62e8ff\" stroke-width=\"3\" stroke-linecap=\"round\"/>" +
       "<circle cx=\"" + endX.toFixed(1) + "\" cy=\"36\" r=\"4.2\" fill=\"#fff7d6\" stroke=\"#62e8ff\" stroke-width=\"1.6\"/>" +
       "</svg>";
+    const kids = isKidsMode();
+    if (kids && !this.statsExpandedInKids) {
+      this.statsEl.innerHTML =
+        '<button type="button" data-stats-toggle style="all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;padding:4px 8px;font-weight:800;font-size:13px;color:#e0f2fe;">' +
+        '<span>📊 ' + stats.distanceM + ' m</span>' +
+        '<span style="opacity:0.75;font-size:11px;">▾</span>' +
+        '</button>';
+      const btn = this.statsEl.querySelector<HTMLButtonElement>('[data-stats-toggle]');
+      if (btn) btn.onclick = () => { this.statsExpandedInKids = true; this.showStats(this.lastStats); };
+      return;
+    }
+    const collapseBtn = kids
+      ? '<button type="button" data-stats-toggle style="all:unset;cursor:pointer;margin-left:auto;padding:0 6px;font-size:12px;opacity:0.8;">▴</button>'
+      : '';
     this.statsEl.innerHTML =
-      "<div class=\"stat-head\">" + stats.shotLabel + " · " + src + "</div>" +
+      '<div class="stat-head" style="display:flex;align-items:center;gap:6px;"><span>' + stats.shotLabel + ' · ' + src + '</span>' + collapseBtn + '</div>' +
       arcSvg +
-      "<div class=\"stat-grid\">" +
-      "<div><span>" + t("stats.distance") + "</span><strong>" + stats.distanceM + " m</strong></div>" +
+      '<div class="stat-grid">' +
+      '<div><span>' + t('stats.distance') + '</span><strong>' + stats.distanceM + ' m</strong></div>' +
       gameRow +
       totalRow +
-      "<div><span>" + t("stats.ballSpeed") + "</span><strong>" + stats.ballSpeedMs.toFixed(1) + " m/s</strong></div>" +
-      "<div><span>" + t("stats.angle") + "</span><strong>" + stats.launchAngleDeg.toFixed(1) + "°</strong></div>" +
+      '<div><span>' + t('stats.ballSpeed') + '</span><strong>' + stats.ballSpeedMs.toFixed(1) + ' m/s</strong></div>' +
+      '<div><span>' + t('stats.angle') + '</span><strong>' + stats.launchAngleDeg.toFixed(1) + '°</strong></div>' +
       scoreRow +
-      "</div>" +
+      '</div>' +
       this.clubDataRows();
+    const cbtn = this.statsEl.querySelector<HTMLButtonElement>('[data-stats-toggle]');
+    if (cbtn) cbtn.onclick = () => { this.statsExpandedInKids = false; this.showStats(this.lastStats); };
   }
 
   setTheme(mode: "menu" | "pony" | "train" | "arena", modeId?: string): void {

@@ -60,7 +60,10 @@ assert.equal(nav.onUnknown().type, "ignore");
 assert.equal(nav.view().groupId, "world");
 
 // 1-step direct launches from Home
-assert.equal(nav.onChoice(3).game.id, "blocks");
+const blocksStep = nav.onChoice(3);
+assert.equal(blocksStep.view.groupId, "blocks");
+assert.deepEqual(blocksStep.view.choices.map((c) => c.id), ["blockkaos-story", "blockkaos-bomb", "blockkaos-range"]);
+assert.equal(nav.goBack().type, "back");
 
 // 2-step launches: Home -> Fantasi-golf -> all 5 fantasy worlds
 const fantasyGroup = presentGroup(createPresentState(WORLD_CATALOG), "fantasy-golf");

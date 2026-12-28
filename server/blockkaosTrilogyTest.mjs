@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+registerHooks({
+  resolve(id, context, next) {
+    return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, context);
+  },
+});
+
+const { BlockkaosTrilogyMode, STORY_STAGES, BOMB_LEVELS, RANGE_MODES } = await import(
+  "../src/modes/arena/blockkaos/BlockkaosTrilogyMode.ts"
+);
+const { VOXEL_FLAG_TNT } = await import("../src/modes/arena/blockkaos/palette.ts");
+
+const noop = () => {};
+const audio = { hit: noop, whoosh: noop, explode: noop, cheer: noop, sparkle: noop };
+let lastStats = null;
+const ctx = {
+  assets: {},
+  audio,
+  renderer: {},
+  overlay: {},
+  setHint: noop,
+  setChoice: noop,
+  showResults: noop,
+  showStats: (s) => { lastStats = s; },
+  switchMode: noop,
+  enterWorld: noop,
+  onPonyReward: noop,
+  onPonySelect: noop,
+  onTrainResults: noop,
+};
+
+function stepUntil(mode, pred, maxFrames = 900) {
+  for (let i = 0; i < maxFrames; i++) {
+    if (pred()) return true;
+    mode.update(1 / 60);
+  }
+  return pred();
+}
+
+// 1. Blockkaos Story — all 15 chapters (~30 min adventure)
+assert.equal(STORY_STAGES.length, 15, "Story must have 15 chapters");
+const story = new BlockkaosTrilogyMode(audio, ctx, "story", "blockkaos-story");
+story.start();
+for (let i = 0; i < STORY_STAGES.length; i++) {
+  story.loadStage(i);
+  assert(story.spec.voxels.length > 80, "Story stage " + i + " must have rich voxels");
+  const pkt = story.hqHole();
+  const u8 = new Uint8Array(pkt);
+  assert.equal(String.fromCharCode(u8[0], u8[1], u8[2], u8[3]), "BKVX", "Packet must start with BKVX");
+  assert(story.hqKey().startsWith("blockkaos/story/"), "HQ key must start with blockkaos/story/");
+}
+story.loadStage(0);
+story.onShot({ speed: 0.72, direction: 0, loft: 0.16 });
+assert(stepUntil(story, () => story.phase === "ready" || story.phase === "stageClear"), "Story shot should settle");
+assert(story.destroyedCount > 0, "Story shot should destroy blocks");
+assert(lastStats !== null, "Unified ball-data stats should be emitted");
+
+// 2. Blockkaos Bomb — all 18 escalating destruction levels
+assert.equal(BOMB_LEVELS.length, 18, "Bomb must have 18 escalating levels");
+const bomb = new BlockkaosTrilogyMode(audio, ctx, "bomb", "blockkaos-bomb");
+bomb.start();
+for (let i = 0; i < BOMB_LEVELS.length; i++) {
+  bomb.loadStage(i);
+  assert(bomb.spec.voxels.length > 60, "Bomb level " + (i + 1) + " must have voxels");
+}
+
+// 2a. Wrecking-Ball Rip-Through (Level 2)
+bomb.loadStage(1);
+assert.equal(bomb.spec.mechanic, "wrecking-ball");
+bomb.onShot({ speed: 0.85, direction: 0, loft: 0.08 });
+assert(stepUntil(bomb, () => bomb.phase === "ready" || bomb.phase === "stageClear"), "Wrecking-Ball shot should settle");
+assert(bomb.destroyedCount >= 12, "Wrecking-Ball must rip through multiple voxel walls (got " + bomb.destroyedCount + ")");
+
+// 2b. Signature Level 17: 500 Mobs Blast Arena!
+bomb.loadStage(16);
+assert.equal(bomb.spec.mechanic, "mobs-blast-500");
+assert.equal(bomb.spec.mobs.length, 500, "Level 17 must spawn exactly 500 voxel mobs");
+bomb.onShot({ speed: 0.62, direction: 0, loft: 0.24 });
+assert(stepUntil(bomb, () => bomb.phase === "charging", 400), "Ball landing in 500-Mobs Arena must enter charging phase");
+assert(stepUntil(bomb, () => bomb.phase === "detonating", 150), "Charging must detonate and blast all 500 mobs");
+assert.equal(bomb.mobsBlasted, 500, "All 500 mobs must be launched sky-high!");
+const mobFrame = bomb.hqFrame();
+assert(mobFrame.voxel?.explosions?.some((e) => e.kind === "mob"), "HQ frame must emit native 500-mob blast event");
+
+// 2c. Signature Level 18: 500 TNT Globe Apocalypse!
+bomb.loadStage(17);
+assert.equal(bomb.spec.mechanic, "tnt-globe-500");
+const tntBlocks = bomb.spec.voxels.filter((v) => (v.flags & VOXEL_FLAG_TNT) !== 0).length;
+assert(tntBlocks >= 500, "Level 18 must have >= 500 TNT blocks on the globe (got " + tntBlocks + ")");
+bomb.onShot({ speed: 0.68, direction: 0, loft: 0.42 });
+assert(stepUntil(bomb, () => bomb.phase === "detonating", 400), "Striking the 500-TNT Globe must trigger detonation");
+assert(stepUntil(bomb, () => bomb.phase === "stageClear" || bomb.phase === "ready", 600), "500-TNT cascade should complete");
+assert(bomb.destroyedCount >= 400, "500-TNT Globe cascade should destroy >= 400 blocks (got " + bomb.destroyedCount + ")");
+
+// 3. Blockkaos Range — all 5 switchable adult-friendly driving ranges
+assert.equal(RANGE_MODES.length, 5, "Range must have 5 switchable modes");
+const range = new BlockkaosTrilogyMode(audio, ctx, "range", "blockkaos-range");
+range.start();
+for (let i = 0; i < RANGE_MODES.length; i++) {
+  range.loadStage(i);
+  assert(range.spec.voxels.length > 60, "Range mode " + i + " must have voxels");
+}
+// Verify Zombie Range has advancing zombies
+range.loadStage(2);
+assert.equal(range.spec.mechanic, "range-zombie");
+assert(range.spec.mobs.length >= 40, "Zombie Range must have advancing zombie horde");
+const z0Before = range.spec.mobs[0].z;
+for (let f = 0; f < 60; f++) range.update(1 / 60);
+assert(range.spec.mobs[0].z > z0Before, "Zombies must advance toward the tee");
+
+// Verify Scattered Greens has 7 greens
+range.loadStage(3);
+assert.equal(range.spec.mechanic, "range-greens");
+assert.equal(range.spec.greens.length, 7, "Scattered Greens must have 7 distinct target greens");
+
+console.log(JSON.stringify({
+  ok: true,
+  storyStages: STORY_STAGES.length,
+  bombLevels: BOMB_LEVELS.length,
+  rangeModes: RANGE_MODES.length,
+  tntGlobeBlocks: tntBlocks,
+  tntGlobeDestroyed: bomb.destroyedCount,
+  mobsArenaCount: 500,
+}, null, 2));
+

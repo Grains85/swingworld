@@ -1,6 +1,7 @@
 import { L } from "../i18n/index";
 import type { PlayableModeId } from "../catalog/types";
 import { BlocksMode } from "./arena/BlocksMode";
+import { BlockkaosTrilogyMode } from "./arena/blockkaos/BlockkaosTrilogyMode";
 import { BowlingMode } from "./arena/BowlingMode";
 import { GoalShotsMode } from "./arena/GoalShotsMode";
 import { GallopRaceMode } from "./pony/GallopRaceMode";
@@ -162,6 +163,18 @@ export const MODE_REGISTRY: Record<PlayableModeId, ModeFactory> = {
   blocks: (ctx) => ({
     theme: "arena",
     mode: new BlocksMode(ctx.audio, ctx),
+  }),
+  "blockkaos-story": (ctx) => ({
+    theme: "arena",
+    mode: new BlockkaosTrilogyMode(ctx.audio, ctx, "story", "blockkaos-story"),
+  }),
+  "blockkaos-bomb": (ctx) => ({
+    theme: "arena",
+    mode: new BlockkaosTrilogyMode(ctx.audio, ctx, "bomb", "blockkaos-bomb"),
+  }),
+  "blockkaos-range": (ctx) => ({
+    theme: "arena",
+    mode: new BlockkaosTrilogyMode(ctx.audio, ctx, "range", "blockkaos-range"),
   }),
   bowling: (ctx) => ({
     theme: "arena",

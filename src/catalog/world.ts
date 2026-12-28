@@ -44,6 +44,13 @@ export const WORLD_CATALOG: Catalog = {
       background: "/menu/arena.jpg",
       children: ["goal-shots", "bowling", "dart", "bullseye", "duck-pond", "bubble-shooter", "mini-golf"],
     },
+    blocks: {
+      id: "blocks",
+      name: "Blockkaos",
+      tagline: "Välj ditt blockäventyr i Unreal HQ — Story, Bomb (500 TNT & 500 Mobs) eller 5 Voxel Ranges!",
+      background: "/menu/arena.jpg",
+      children: ["blockkaos-story", "blockkaos-bomb", "blockkaos-range"],
+    },
     "robot-zombie": {
       id: "robot-zombie",
       name: "Robotar & Zombies",

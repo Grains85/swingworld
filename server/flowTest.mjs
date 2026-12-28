@@ -445,22 +445,17 @@ assert(zt.bestCombo >= 1);
 await shot("right"); // Meny
 assert.equal(game.mode.id, "menu");
 
-// 7. BLOCKKAOS: 1-step direct from Home screen
-await menuPick(3); // Blockkaos
-assert.equal(game.mode.id, "blocks");
+// 7. BLOCKKAOS TRILOGY: Home -> Blockkaos group -> Story
+await menuPick(3); // Blockkaos group
+await menuPick(0); // Blockkaos Story
+assert.equal(game.mode.id, "blockkaos-story");
 const blk = game.mode;
-await simShot({ speed: 0.72, direction: 0.08, loft: 0.12 });
-until(() => blk.phase === "ready" || blk.phase === "milestone");
+await simShot({ speed: 0.72, direction: 0, loft: 0.16 });
+until(() => blk.phase === "ready" || blk.phase === "stageClear");
 const d1 = blk.destroyedCount;
-assert(d1 > 0, "Blockkaos ska slå bort block");
-if (blk.phase === "ready") {
-  await simShot({ speed: 0.72, direction: -0.08, loft: 0.12 });
-  until(() => blk.phase === "ready" || blk.phase === "milestone");
-  assert(blk.destroyedCount >= d1, "Skada ska sparas mellan slag");
-}
+assert(d1 > 0, "Blockkaos Story ska slå bort block");
 blk.rebuild();
 assert.equal(blk.destroyedCount, 0);
-assert(blk.blocks.every(b => b.state === "intact"));
 game.enterWorld();
 
 function sampleFlight(mode, getPos) {

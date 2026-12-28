@@ -441,6 +441,7 @@ const COURSE_TITLES: Record<string, [sv: string, en: string]> = {
   "dino-safari": ["Dino Safari", "Dino Safari"],
   "pirate-island": ["Piratön", "Pirate Island"],
   "magic-golf": ["Magisk Golf", "Magic Golf"],
+  "blockkaos": ["Blockkaos HQ", "Blockkaos HQ"],
 };
 
 /** The markup of the cinematic loading screen (HQ curtain). Mirrors the course loading page. */

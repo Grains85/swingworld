@@ -633,6 +633,13 @@ export type HqFrame = {
     pin?: { x: number; y: number; z: number; baseY: number; distText: string; elevText: string; elevDir: number };
     aim?: { x: number; y: number; z: number; age: number; distText: string; elevText: string; elevDir: number; remainText?: string };
   };
+  /** Optional real-time voxel deltas & explosions for Blockkaos Trilogy in Unreal HQ. */
+  voxel?: {
+    removed?: number[];
+    explosions?: Array<{ x: number; y: number; z: number; r: number; p: number; kind: string; color?: number }>;
+    mobs?: number[];
+    charge?: { x: number; y: number; z: number; t: number } | null;
+  };
 };
 
 /** What a game must offer to be drawn by HQ. */
