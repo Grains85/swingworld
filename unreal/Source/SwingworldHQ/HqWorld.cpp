@@ -14,6 +14,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -1617,6 +1618,13 @@ namespace
 				if (!bMatch) continue;
 				if (UStaticMesh* Mesh = Cast<UStaticMesh>(Data.GetAsset()))
 				{
+					// SWI-151: whole-scene Fab imports (e.g. French Chateau "Circle_001_Grass_0", a 21x34 m ground
+					// patch) must never be mistaken for a grass clump / shrub and scattered thousands of times.
+					const FVector Ext = Mesh->GetBoundingBox().GetSize();
+					const double MaxDim = FMath::Max3(Ext.X, Ext.Y, Ext.Z);
+					const double Limit = (Species == TEXT("grass")) ? 250.0 : 3000.0;
+					if (MaxDim > Limit) continue;
+					if (Lower.Contains(TEXT("/clubhouses/")) || Lower.Contains(TEXT("/coast/positano"))) continue;
 					Results.AddUnique(Mesh);
 					if (Results.Num() >= 4) break;
 				}
@@ -3178,6 +3186,131 @@ void AHqWorld::BuildCourseProps()
 		const double Sc = (TargetHeightM * 100.0) / H;
 		return SpawnFabGroup(FolderPath, WorldLoc, Rot, FVector(Sc), true, true, SinkM * 100.f, bShadow);
 	};
+
+	// SWI-151 filtered Fab placement helpers
+	auto SpawnFabPick = [&](const TCHAR* FolderPath, const FVector& WorldLoc, const FRotator& Rot,
+		float TargetHeightM, float SinkM, const TCHAR* MustContain, const TCHAR* ExcludeA, const TCHAR* ExcludeB = TEXT(""), bool bShadow = true) -> bool
+	{
+		FAssetRegistryModule& ARM = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry");
+		TArray<FAssetData> Assets;
+		ARM.Get().GetAssetsByPath(FName(FolderPath), Assets, true);
+		TArray<UStaticMesh*> Meshes;
+		TArray<USkeletalMesh*> Skels;
+		FBox Union(ForceInit);
+		TSet<FString> Seen;
+		const FString Must(MustContain), ExA(ExcludeA), ExB(ExcludeB);
+		for (const FAssetData& AD : Assets)
+		{
+			const FString Name = AD.AssetName.ToString();
+			if (Name.Contains(TEXT("LOD1")) || Name.Contains(TEXT("LOD2")) || Name.Contains(TEXT("LOD3")) || Name.Contains(TEXT("Billboard"))) continue;
+			if (!Must.IsEmpty() && !Name.Contains(Must)) continue;
+			if (!ExA.IsEmpty() && Name.Contains(ExA)) continue;
+			if (!ExB.IsEmpty() && Name.Contains(ExB)) continue;
+			const FString Obj = AD.GetSoftObjectPath().ToString();
+			if (Seen.Contains(Obj)) continue;
+			Seen.Add(Obj);
+			if (AD.AssetClassPath == UStaticMesh::StaticClass()->GetClassPathName())
+			{
+				if (UStaticMesh* SM = Cast<UStaticMesh>(AD.GetAsset()))
+				{
+					if (!IsValid(SM)) continue;
+					Meshes.Add(SM);
+					Union += SM->GetBoundingBox();
+				}
+			}
+			else if (AD.AssetClassPath == USkeletalMesh::StaticClass()->GetClassPathName())
+			{
+				if (USkeletalMesh* SK = Cast<USkeletalMesh>(AD.GetAsset()))
+				{
+					if (!IsValid(SK)) continue;
+					Skels.Add(SK);
+					Union += SK->GetBounds().GetBox();
+				}
+			}
+		}
+		if (Meshes.Num() + Skels.Num() == 0 || !Union.IsValid) return false;
+		const double H = FMath::Max(1.0, (double)Union.GetSize().Z);
+		const double Sc = (TargetHeightM * 100.0) / H;
+		const FVector Ctr = Union.GetCenter();
+		const FVector LocalShift(-Ctr.X, -Ctr.Y, -Union.Min.Z);
+		const FVector FinalLoc = WorldLoc + Rot.RotateVector(LocalShift * Sc) - FVector(0.0, 0.0, (double)SinkM * 100.0);
+		int32 Spawned = 0;
+		for (UStaticMesh* SM : Meshes)
+		{
+			UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+			Comp->SetupAttachment(RootComponent);
+			Comp->SetMobility(EComponentMobility::Static);
+			Comp->SetStaticMesh(SM);
+			Comp->SetWorldLocationAndRotation(FinalLoc, Rot);
+			Comp->SetWorldScale3D(FVector(Sc));
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCastShadow(bShadow);
+			Comp->RegisterComponent();
+			HoleParts.Add(Comp);
+			Spawned++;
+		}
+		for (USkeletalMesh* SK : Skels)
+		{
+			USkeletalMeshComponent* Comp = NewObject<USkeletalMeshComponent>(this);
+			Comp->SetupAttachment(RootComponent);
+			Comp->SetMobility(EComponentMobility::Movable);
+			Comp->SetSkeletalMesh(SK);
+			Comp->SetWorldLocationAndRotation(FinalLoc, Rot);
+			Comp->SetWorldScale3D(FVector(Sc));
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCastShadow(bShadow);
+			Comp->RegisterComponent();
+			HoleParts.Add(Comp);
+			Spawned++;
+		}
+		return Spawned > 0;
+	};
+
+	auto SpawnMeshAtHeight = [&](const TCHAR* MeshPath, const FVector& WorldLoc, const FRotator& Rot, float TargetHeightM, float SinkM, bool bShadow = true) -> bool
+	{
+		UObject* Obj = LoadObject<UObject>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Obj) return false;
+		FBox Box(ForceInit);
+		UStaticMesh* SM = Cast<UStaticMesh>(Obj);
+		USkeletalMesh* SK = Cast<USkeletalMesh>(Obj);
+		if (SM) Box = SM->GetBoundingBox();
+		else if (SK) Box = SK->GetBounds().GetBox();
+		else return false;
+		if (!Box.IsValid) return false;
+		const double H = FMath::Max(1.0, (double)Box.GetSize().Z);
+		const double Sc = (TargetHeightM * 100.0) / H;
+		const FVector Ctr = Box.GetCenter();
+		const FVector LocalShift(-Ctr.X, -Ctr.Y, -Box.Min.Z);
+		const FVector FinalLoc = WorldLoc + Rot.RotateVector(LocalShift * Sc) - FVector(0.0, 0.0, (double)SinkM * 100.0);
+		USceneComponent* Added = nullptr;
+		if (SM)
+		{
+			UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+			Comp->SetupAttachment(RootComponent);
+			Comp->SetMobility(EComponentMobility::Static);
+			Comp->SetStaticMesh(SM);
+			Added = Comp;
+		}
+		else
+		{
+			USkeletalMeshComponent* Comp = NewObject<USkeletalMeshComponent>(this);
+			Comp->SetupAttachment(RootComponent);
+			Comp->SetMobility(EComponentMobility::Movable);
+			Comp->SetSkeletalMesh(SK);
+			Added = Comp;
+		}
+		Added->SetWorldLocationAndRotation(FinalLoc, Rot);
+		Added->SetWorldScale3D(FVector(Sc));
+		if (UPrimitiveComponent* Prim = Cast<UPrimitiveComponent>(Added))
+		{
+			Prim->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Prim->SetCastShadow(bShadow);
+		}
+		Added->RegisterComponent();
+		HoleParts.Add(Added);
+		return true;
+	};
+
 
 	auto SpawnFabBridge = [&](const FVector& CenterU, float BridgeYawDeg, float SpanM, float WidthM, bool bGrandStone) -> bool
 	{
@@ -5992,6 +6125,402 @@ void AHqWorld::BuildCourseProps()
 	}
 
 	// =========================================================================
+	// =========================================================================
+	// SWI-151 FAB SHOWCASE PASS — new lightweight Fab packs wired into every
+	// fitting course. Not season-gated, so Sommar and Höst both get them.
+	// Deleted heavy packs (YunseondoGarden, StarterBundle, ParagonMuriel, KT_Props)
+	// are intentionally never referenced.
+	// =========================================================================
+	{
+		const FString CourseF = Hole.Course;
+		const FVector2D TeeF(Hole.Tee.X, Hole.Tee.Z);
+		const FVector2D PinF(Hole.Pin.X, Hole.Pin.Z);
+		const float DistF = FMath::Max(80.f, FVector2D::Distance(TeeF, PinF));
+		const FVector2D FwdF = (PinF - TeeF).GetSafeNormal();
+		const FVector2D RightF(-FwdF.Y, FwdF.X);
+		const float YawF = -FMath::RadiansToDegrees(Hole.TeeHeading);
+
+		auto GroundMin = [&](const FVector2D& P, float R) -> float
+		{
+			float MinY = Hole.HeightAt(P.X, P.Y);
+			for (int32 i = 0; i < 8; i++)
+			{
+				const float A = i * PI * 0.25f;
+				MinY = FMath::Min(MinY, Hole.HeightAt(P.X + FMath::Cos(A) * R, P.Y + FMath::Sin(A) * R));
+			}
+			return MinY;
+		};
+		auto LatOf = [&](const FVector2D& P) -> float { return FMath::Abs(FVector2D::DotProduct(P - TeeF, RightF)); };
+		auto AlongOf = [&](const FVector2D& P) -> float { return FVector2D::DotProduct(P - TeeF, FwdF); };
+		// Dry land, outside the tee corridor, not on top of tee/pin.
+		// Doglegs bend away from the straight tee-pin line, so lateral offset alone
+		// can still land a prop on the fairway. Use the surface map's fairway distance.
+		auto ClearOfPlay = [&](const FVector2D& P, float FootR) -> bool
+		{
+			float Fw = 99.f, Gr = 99.f, Bk = 99.f, Te = 99.f, Wa = 99.f;
+			if (!SampleSurface(P.X, P.Y, Fw, Gr, Bk, Te, Wa)) return true;
+			// Surface bytes saturate: fairway distance at +12.7 m, green/bunker norms at 2.55.
+			// The old thresholds (Need up to 16, Gr < 3) therefore rejected EVERY point.
+			const float Need = FMath::Clamp(FootR * 0.5f, 4.f, 10.f);
+			if (Fw < Need || Te < 2.f || Gr < 1.3f) return false;
+			// Footprint samples: a wide landmark must not overhang the fairway.
+			for (int32 i = 0; i < 8; i++)
+			{
+				const float A = i * PI * 0.25f;
+				float F2 = 99.f, G2 = 99.f, B2 = 99.f, T2 = 99.f, W2 = 99.f;
+				if (SampleSurface(P.X + FMath::Cos(A) * FootR, P.Y + FMath::Sin(A) * FootR, F2, G2, B2, T2, W2))
+				{
+					if (F2 < 2.5f || G2 < 1.1f || T2 < 1.5f) return false;
+				}
+			}
+			return true;
+		};
+		auto DryFlank = [&](const FVector2D& P, float MinLat, float FootR) -> bool
+		{
+			if (LatOf(P) < MinLat) return false;
+			if (FVector2D::Distance(P, TeeF) < 22.f + FootR) return false;
+			if (FVector2D::Distance(P, PinF) < 14.f + FootR) return false;
+			if (!ClearOfPlay(P, FootR)) return false;
+			return GroundMin(P, FootR) > Hole.WaterLevel + 0.25f;
+		};
+		auto OpenWater = [&](const FVector2D& P, float R) -> bool
+		{
+			if (Hole.HeightAt(P.X, P.Y) > Hole.WaterLevel - 0.6f) return false;
+			for (int32 i = 0; i < 8; i++)
+			{
+				const float A = i * PI * 0.25f;
+				if (Hole.HeightAt(P.X + FMath::Cos(A) * R, P.Y + FMath::Sin(A) * R) > Hole.WaterLevel - 0.1f) return false;
+			}
+			return LatOf(P) > 18.f || AlongOf(P) > DistF + 20.f;
+		};
+		// Place a folder asset on dry flank. Returns true if placed.
+		auto PutFlank = [&](const TCHAR* Folder, float Along, float Lat, float Side, float HeightM, float SinkM, float YawAdd,
+			const TCHAR* Must = TEXT(""), const TCHAR* ExA = TEXT(""), const TCHAR* ExB = TEXT("")) -> bool
+		{
+			FVector2D P = TeeF + FwdF * Along + RightF * (Side * Lat);
+			const float FootR = FMath::Clamp(HeightM * 0.45f, 2.f, 30.f);
+			if (!DryFlank(P, 16.f, FootR))
+			{
+				bool bFound = false;
+				for (float Push = 8.f; Push <= 48.f && !bFound; Push += 8.f)
+				{
+					const FVector2D Q = P + RightF * (Side * Push);
+					if (DryFlank(Q, 16.f, FootR)) { P = Q; bFound = true; }
+				}
+				if (!bFound) return false;
+			}
+			const float GY = GroundMin(P, FootR);
+			return SpawnFabPick(Folder, Hq::ToUnreal(P.X, GY, P.Y), FRotator(0.f, YawF + YawAdd, 0.f), HeightM, SinkM, Must, ExA, ExB, true);
+		};
+		auto PutMeshFlank = [&](const TCHAR* Mesh, float Along, float Lat, float Side, float HeightM, float SinkM, float YawAdd) -> bool
+		{
+			FVector2D P = TeeF + FwdF * Along + RightF * (Side * Lat);
+			const float FootR = FMath::Clamp(HeightM * 0.4f, 1.5f, 20.f);
+			if (!DryFlank(P, 15.f, FootR))
+			{
+				bool bFound = false;
+				for (float Push = 8.f; Push <= 48.f && !bFound; Push += 8.f)
+				{
+					const FVector2D Q = P + RightF * (Side * Push);
+					if (DryFlank(Q, 15.f, FootR)) { P = Q; bFound = true; }
+				}
+				if (!bFound) return false;
+			}
+			const float GY = GroundMin(P, FootR);
+			return SpawnMeshAtHeight(Mesh, Hq::ToUnreal(P.X, GY, P.Y), FRotator(0.f, YawF + YawAdd, 0.f), HeightM, SinkM, true);
+		};
+		auto FindWater = [&](float Along, float Lat, float Side, float R, FVector2D& Out) -> bool
+		{
+			for (float Extra : { 0.f, 20.f, 40.f, 65.f, 90.f, 120.f })
+			{
+				const FVector2D P = TeeF + FwdF * Along + RightF * (Side * (Lat + Extra));
+				if (OpenWater(P, R)) { Out = P; return true; }
+			}
+			for (float Extra : { 40.f, 80.f, 130.f })
+			{
+				const FVector2D P = TeeF + FwdF * (DistF + Extra) + RightF * (Side * Lat);
+				if (OpenWater(P, R)) { Out = P; return true; }
+			}
+			return false;
+		};
+
+
+		// SWI-151 visibility pass: place landmarks in the TEE CAMERA frame (tee heading),
+		// not the straight tee->pin line, so dogleg holes keep them inside the 56 deg forward cone.
+		const FVector2D CamFwdF(FMath::Sin(Hole.TeeHeading), -FMath::Cos(Hole.TeeHeading));
+		const FVector2D CamRightF(-CamFwdF.Y, CamFwdF.X);
+		auto CamDry = [&](const FVector2D& P, float FootR) -> bool
+		{
+			if (FVector2D::Distance(P, TeeF) < 20.f + FootR) return false;
+			if (FVector2D::Distance(P, PinF) < 12.f + FootR) return false;
+			if (!ClearOfPlay(P, FootR)) return false;
+			return GroundMin(P, FootR) > Hole.WaterLevel + 0.25f;
+		};
+		// Signed camera-lateral Lat (negative = left). Tries the spot, then pushes outward / along.
+		auto CamFlankPoint = [&](float Along, float Lat, float FootR, FVector2D& Out) -> bool
+		{
+			const float Side = Lat < 0.f ? -1.f : 1.f;
+			const float Cand[][2] = { {0.f, 0.f}, {0.f, 6.f}, {0.f, 12.f}, {0.f, 18.f}, {0.f, 26.f}, {-12.f, 4.f}, {12.f, 4.f}, {-12.f, 12.f}, {12.f, 12.f}, {0.f, 36.f}, {24.f, 10.f} };
+			for (const auto& C : Cand)
+			{
+				const FVector2D P = TeeF + CamFwdF * (Along + C[0]) + CamRightF * (Lat + Side * C[1]);
+				if (CamDry(P, FootR)) { Out = P; return true; }
+			}
+			return false;
+		};
+		auto PutCam = [&](const TCHAR* Folder, float Along, float Lat, float HeightM, float SinkM, float YawAdd,
+			const TCHAR* Must = TEXT(""), const TCHAR* ExA = TEXT(""), const TCHAR* ExB = TEXT("")) -> bool
+		{
+			const float FootR = FMath::Clamp(HeightM * 0.4f, 2.f, 26.f);
+			FVector2D P;
+			if (!CamFlankPoint(Along, Lat, FootR, P)) { UE_LOG(LogTemp, Warning, TEXT("[SWI151] flank miss %s"), Folder); return false; }
+			const float GY = GroundMin(P, FootR);
+			const bool bOk = SpawnFabPick(Folder, Hq::ToUnreal(P.X, GY, P.Y), FRotator(0.f, YawF + YawAdd, 0.f), HeightM, SinkM, Must, ExA, ExB, true);
+			UE_LOG(LogTemp, Warning, TEXT("[SWI151] flank %s ok=%d at %.0f,%.0f"), Folder, bOk ? 1 : 0, P.X, P.Y);
+			return bOk;
+		};
+		auto PutCamMesh = [&](const TCHAR* Mesh, float Along, float Lat, float HeightM, float SinkM, float YawAdd) -> bool
+		{
+			const float FootR = FMath::Clamp(HeightM * 0.35f, 1.5f, 16.f);
+			FVector2D P;
+			if (!CamFlankPoint(Along, Lat, FootR, P)) { UE_LOG(LogTemp, Warning, TEXT("[SWI151] flank miss %s"), Mesh); return false; }
+			const float GY = GroundMin(P, FootR);
+			return SpawnMeshAtHeight(Mesh, Hq::ToUnreal(P.X, GY, P.Y), FRotator(0.f, YawF + YawAdd, 0.f), HeightM, SinkM, true);
+		};
+		auto CamWaterAt = [&](const FVector2D& P, float R) -> bool
+		{
+			if (Hole.HeightAt(P.X, P.Y) > Hole.WaterLevel - 0.5f) return false;
+			for (int32 i = 0; i < 8; i++)
+			{
+				const float A = i * PI * 0.25f;
+				if (Hole.HeightAt(P.X + FMath::Cos(A) * R, P.Y + FMath::Sin(A) * R) > Hole.WaterLevel - 0.05f) return false;
+			}
+			return true;
+		};
+		// Find open water near a camera-frame spot; keeps the result inside the forward cone.
+		auto FindCamWater = [&](float Along, float Lat, float R, FVector2D& Out) -> bool
+		{
+			for (float Rad : { 0.f, 6.f, 12.f, 18.f, 26.f, 36.f, 48.f })
+			{
+				const int32 N = Rad == 0.f ? 1 : 12;
+				for (int32 i = 0; i < N; i++)
+				{
+					const float A = i * 2.f * PI / N;
+					const float D = Along + FMath::Cos(A) * Rad;
+					const float L = Lat + FMath::Sin(A) * Rad;
+					if (D < 25.f) continue;
+					if (FMath::Abs(FMath::Atan2(L, D)) > FMath::DegreesToRadians(26.f)) continue;
+					const FVector2D P = TeeF + CamFwdF * D + CamRightF * L;
+					if (CamWaterAt(P, R)) { Out = P; return true; }
+				}
+			}
+			return false;
+		};
+		auto PutCamWaterMesh = [&](const TCHAR* Mesh, float Along, float Lat, float R, float HeightM, float DepthM, float YawAdd) -> bool
+		{
+			FVector2D W;
+			if (!FindCamWater(Along, Lat, R, W)) { UE_LOG(LogTemp, Warning, TEXT("[SWI151] water miss %s"), Mesh); return false; }
+			UE_LOG(LogTemp, Warning, TEXT("[SWI151] water %s at %.0f,%.0f"), Mesh, W.X, W.Y);
+			return SpawnMeshAtHeight(Mesh, Hq::ToUnreal(W.X, Hole.WaterLevel - DepthM, W.Y), FRotator(0.f, YawF + YawAdd, 0.f), HeightM, 0.f, true);
+		};
+		auto PutCamWater = [&](const TCHAR* Folder, float Along, float Lat, float R, float HeightM, float DepthM, float YawAdd) -> bool
+		{
+			FVector2D W;
+			if (!FindCamWater(Along, Lat, R, W)) { UE_LOG(LogTemp, Warning, TEXT("[SWI151] water miss %s"), Folder); return false; }
+			UE_LOG(LogTemp, Warning, TEXT("[SWI151] water %s at %.0f,%.0f"), Folder, W.X, W.Y);
+			return SpawnFabPick(Folder, Hq::ToUnreal(W.X, Hole.WaterLevel - DepthM, W.Y), FRotator(0.f, YawF + YawAdd, 0.f), HeightM, 0.f, TEXT(""), TEXT(""), TEXT(""), true);
+		};
+
+		const float HS = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+		const int32 HN = Hole.Number;
+
+		// ---------- Flower / plant scatter using one variant per placement ----------
+		auto ScatterVar = [&](const TCHAR* Folder, const TCHAR* Var, int32 Count, float Lat0, float LatSpan, float HeightM, float SinkM, float Along0 = 0.08f, float Along1 = 0.95f)
+		{
+			for (int32 i = 0; i < Count; i++)
+			{
+				const float Side = (i % 2 == 0) ? -1.f : 1.f;
+				const float Frac = Along0 + (Along1 - Along0) * ((float)i / (float)FMath::Max(1, Count - 1));
+				const float Lat = Lat0 + (float)((i * 7 + HN) % 5) * (LatSpan / 5.f);
+				PutFlank(Folder, DistF * Frac, Lat, Side, HeightM * (0.85f + 0.08f * (i % 4)), SinkM, (float)((i * 47 + HN * 13) % 360), Var);
+			}
+		};
+
+		if (CourseF == TEXT("candy-land"))
+		{
+			PutFlank(TEXT("/Game/Fab/Garden/Wisteria_Pergola"), DistF * 0.30f, 24.f, -HS, 3.4f, 0.15f, 90.f, TEXT(""), TEXT("Garden_Base"));
+			PutFlank(TEXT("/Game/Fab/Garden/Wisteria_Pergola"), DistF * 0.62f, 26.f, HS, 3.4f, 0.15f, -90.f, TEXT(""), TEXT("Garden_Base"));
+			ScatterVar(TEXT("/Game/Fab/Flowers/Bigleaf_Hydrangea"), TEXT("VarC"), 8, 16.f, 10.f, 1.5f, 0.08f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Phlox_Candystrip"), TEXT(""), 6, 15.f, 8.f, 0.7f, 0.05f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarC"), 8, 15.f, 8.f, 0.9f, 0.05f);
+			PutMeshFlank(TEXT("/Game/YellowMaiSample/YellowMai_Y015/SM_YellowMai_Y015.SM_YellowMai_Y015"), DistF * 0.22f, 28.f, HS, 5.5f, 0.25f, 20.f);
+			PutMeshFlank(TEXT("/Game/YellowMaiSample/YellowMai_Y015/SM_YellowMai_Y015.SM_YellowMai_Y015"), DistF * 0.74f, 30.f, -HS, 6.0f, 0.25f, 140.f);
+			PutFlank(TEXT("/Game/Fab/Park/Stone_Fountain"), DistF * 0.46f, 27.f, HS, 2.4f, 0.2f, 0.f);
+			PutFlank(TEXT("/Game/Fab/Park/Stone_Bench"), DistF * 0.46f, 32.f, HS, 0.9f, 0.08f, 180.f);
+		}
+		else if (CourseF == TEXT("giant-garden"))
+		{
+			ScatterVar(TEXT("/Game/Fab/Flowers/Bird_Of_Paradise"), TEXT("VarA"), 7, 17.f, 12.f, 4.2f, 0.15f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Canna_Lily"), TEXT("VarA"), 7, 16.f, 10.f, 3.6f, 0.15f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Pink_Cordyline"), TEXT("VarD"), 6, 18.f, 10.f, 3.2f, 0.12f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Lucky_Bamboo"), TEXT("VarH"), 5, 16.f, 8.f, 2.8f, 0.1f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Bigleaf_Hydrangea"), TEXT("VarC"), 6, 16.f, 8.f, 1.8f, 0.08f);
+			PutFlank(TEXT("/Game/Fab/Palms/Livistona_Fan_Palm"), DistF * 0.35f, 26.f, HS, 9.0f, 0.3f, 0.f, TEXT("LIVISTONA"));
+			PutFlank(TEXT("/Game/Fab/Palms/Livistona_Fan_Palm"), DistF * 0.68f, 28.f, -HS, 10.0f, 0.3f, 70.f, TEXT("LIVISTONA"));
+			PutMeshFlank(TEXT("/Game/YellowMaiSample/YellowMai_Y015/SM_YellowMai_Y015.SM_YellowMai_Y015"), DistF * 0.52f, 32.f, HS, 7.5f, 0.3f, 40.f);
+			PutFlank(TEXT("/Game/Fab/Garden/Wisteria_Pergola"), DistF * 0.18f, 25.f, -HS, 3.6f, 0.15f, 90.f, TEXT(""), TEXT("Garden_Base"));
+		}
+		else if (CourseF == TEXT("horse-golf"))
+		{
+			// Gripenberg manor on the raised left ridge overlooking the dogleg fairway, inside the tee view.
+			{
+				FVector2D P;
+				if (!CamFlankPoint(190.f, -64.f, 22.f, P)) P = TeeF + CamFwdF * 190.f + CamRightF * -70.f;
+				const float GY = GroundMin(P, 22.f);
+				const float BaseY = FMath::Max(GY, Hole.WaterLevel + 0.4f);
+				SpawnFabPick(TEXT("/Game/Fab/Clubhouses/Gripenberg"), Hq::ToUnreal(P.X, BaseY, P.Y), FRotator(0.f, YawF + 180.f, 0.f), 30.f, 2.0f, TEXT(""), TEXT(""), TEXT(""), true);
+			}
+			PutCam(TEXT("/Game/Fab/Horses/Bronze_Statue"), 44.f, -19.f, 3.8f, 0.1f, 100.f);
+			PutCam(TEXT("/Game/Fab/Horses/Farm_Wagon"), DistF * 0.50f, 40.f, 3.0f, 0.15f, 30.f);
+			PutCam(TEXT("/Game/Fab/Horses/Obstacle_Set"), 150.f, 46.f, 2.2f, 0.1f, 0.f);
+			// Show-jump vertical: two standards + pole, scaled up so it reads from the tee
+			{
+				FVector2D P;
+				if (CamFlankPoint(50.f, 19.f, 3.f, P))
+				{
+					const float GY = GroundMin(P, 3.f);
+					const FVector2D A = P - CamFwdF * 1.9f;
+					const FVector2D B = P + CamFwdF * 1.9f;
+					SpawnMeshAtHeight(TEXT("/Game/PK_Equestrian/Meshes/JumpVertical/SM_Jump_Standard_01.SM_Jump_Standard_01"), Hq::ToUnreal(A.X, GY, A.Y), FRotator(0.f, YawF, 0.f), 2.8f, 0.05f);
+					SpawnMeshAtHeight(TEXT("/Game/PK_Equestrian/Meshes/JumpVertical/SM_Jump_Standard_01.SM_Jump_Standard_01"), Hq::ToUnreal(B.X, GY, B.Y), FRotator(0.f, YawF, 0.f), 2.8f, 0.05f);
+					SpawnMeshAtHeight(TEXT("/Game/PK_Equestrian/Meshes/JumpVertical/SM_Jump_Pole_3m_01.SM_Jump_Pole_3m_01"), Hq::ToUnreal(P.X, GY + 1.7f, P.Y), FRotator(0.f, YawF, 0.f), 0.18f, 0.f);
+				}
+			}
+			PutCam(TEXT("/Game/Fab/Park/Stone_Fountain"), DistF * 0.26f, -34.f, 3.2f, 0.2f, 0.f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarC"), 6, 16.f, 8.f, 0.8f, 0.05f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Bigleaf_Hydrangea"), TEXT("VarD"), 5, 17.f, 8.f, 1.4f, 0.08f);
+		}
+		else if (CourseF == TEXT("robot-golf"))
+		{
+			{
+				const FVector2D P = TeeF + FwdF * (DistF + 120.f) - RightF * (HS * 20.f);
+				const float GY = FMath::Max(GroundMin(P, 30.f), Hole.WaterLevel + 0.4f);
+				SpawnFabPick(TEXT("/Game/Fab/Clubhouses/Solarpunk_Village"), Hq::ToUnreal(P.X, GY, P.Y), FRotator(0.f, YawF + 160.f, 0.f), 22.f, 2.5f, TEXT(""), TEXT(""), TEXT(""), true);
+			}
+			PutFlank(TEXT("/Game/Fab/Clubhouses/Desert_Courtyard"), DistF * 0.55f, 55.f, HS, 14.f, 1.2f, 90.f);
+			PutFlank(TEXT("/Game/Fab/Robots/Delivery_Robot"), DistF * 0.20f, 20.f, -HS, 1.1f, 0.05f, 180.f);
+			PutFlank(TEXT("/Game/Fab/Robots/Unitree_Go2"), DistF * 0.38f, 21.f, HS, 0.9f, 0.05f, HS > 0 ? 110.f : -110.f);
+			PutMeshFlank(TEXT("/Game/Robot_scout_R_21/Mesh/SK_Robot_scout_R21.SK_Robot_scout_R21"), DistF * 0.64f, 22.f, -HS, 2.4f, 0.05f, 180.f);
+			// hovering drone
+			{
+				const FVector2D P = TeeF + FwdF * (DistF * 0.48f) + RightF * (-HS * 24.f);
+				const float GY = Hole.HeightAt(P.X, P.Y);
+				SpawnFabPick(TEXT("/Game/Fab/Robots/SciFi_Drone"), Hq::ToUnreal(P.X, GY + 6.5f, P.Y), FRotator(0.f, YawF + 30.f, 0.f), 1.2f, 0.f, TEXT(""), TEXT(""), TEXT(""), true);
+			}
+			ScatterVar(TEXT("/Game/Fab/Flowers/Lucky_Bamboo"), TEXT("VarA"), 4, 17.f, 6.f, 2.2f, 0.08f);
+		}
+		else if (CourseF == TEXT("space-hop"))
+		{
+			// Real Saturn replaces nothing physical on the ground; sits in the bright sky.
+			{
+				const FVector2D P = TeeF + FwdF * (DistF + 620.f) + RightF * 150.f;
+				SpawnFabPick(TEXT("/Game/Fab/Space/Saturn"), Hq::ToUnreal(P.X, Hole.Tee.Y + 210.f, P.Y), FRotator(18.f, YawF + 20.f, 8.f), 150.f, 0.f, TEXT(""), TEXT("Mimas"), TEXT("Enceladus"), false);
+			}
+			PutFlank(TEXT("/Game/Fab/Space/Scifi_Spaceship"), DistF * 0.40f, 42.f, -HS, 6.5f, 0.3f, 25.f);
+			PutMeshFlank(TEXT("/Game/StarSparrow/Meshes/Examples/SM_StarSparrow01.SM_StarSparrow01"), DistF * 0.70f, 46.f, HS, 4.5f, 0.2f, -30.f);
+			PutFlank(TEXT("/Game/Fab/Space/Space_Dome"), DistF * 0.58f, 48.f, -HS, 8.f, 0.4f, 0.f, TEXT(""), TEXT("Background"));
+			PutFlank(TEXT("/Game/Fab/Space/Rover"), DistF * 0.24f, 24.f, HS, 2.2f, 0.1f, 40.f);
+			PutFlank(TEXT("/Game/Fab/Space/MMSEV"), DistF * 0.82f, 36.f, -HS, 4.5f, 0.3f, 15.f);
+			PutFlank(TEXT("/Game/Fab/Space/Asteroid"), DistF * 0.30f, 34.f, HS, 5.5f, 1.2f, 0.f);
+			PutFlank(TEXT("/Game/Fab/Space/Asteroid"), DistF * 0.66f, 38.f, -HS, 7.0f, 1.6f, 80.f);
+			{
+				const FVector2D P = TeeF + FwdF * (DistF + 260.f) + RightF * (-HS * 90.f);
+				const float GY = GroundMin(P, 40.f);
+				SpawnFabPick(TEXT("/Game/Fab/Space/Scifi_Buildings"), Hq::ToUnreal(P.X, GY, P.Y), FRotator(0.f, YawF + 180.f, 0.f), 55.f, 4.f, TEXT(""), TEXT(""), TEXT(""), true);
+			}
+		}
+		else if (CourseF == TEXT("zombie-garden"))
+		{
+			// Halloween props in the foreground tee flanks, in the tee camera frame.
+			// Scarecrow folder: Plane_005_Scarecrow_0 IS the scarecrow figure; only the Wheat field mesh is excluded.
+			ScatterVar(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), TEXT(""), 8, 16.f, 8.f, 0.9f, 0.05f);
+			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 30.f, -17.f, 1.6f, 0.05f, 20.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 36.f, -21.f, 1.3f, 0.05f, 140.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 42.f, -16.f, 1.4f, 0.05f, 60.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Pumpkin_Scan"), 34.f, 18.f, 1.5f, 0.05f, 80.f);
+			PutCamMesh(TEXT("/Game/HalloweenPumpkin/Mesh/SK_Pumpkin.SK_Pumpkin"), 40.f, 21.f, 1.6f, 0.05f, 180.f);
+			PutCamMesh(TEXT("/Game/HalloweenPumpkin/Mesh/SK_Pumpkin.SK_Pumpkin"), 50.f, -20.f, 1.4f, 0.05f, 150.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Scarecrow"), 52.f, 20.f, 4.2f, 0.05f, 180.f, TEXT(""), TEXT("Wheat"), TEXT(""));
+			PutCam(TEXT("/Game/Fab/Halloween/Latin_Cross"), 46.f, -20.f, 2.6f, 0.05f, 10.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Slate_Headstone"), 48.f, -17.f, 2.0f, 0.05f, 0.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Round_Headstone"), 54.f, -21.f, 2.1f, 0.05f, 8.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Wooden_Cross"), 55.f, 17.f, 2.4f, 0.05f, -6.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Fallen_Headstone"), 44.f, 16.f, 1.2f, 0.05f, 25.f);
+			PutCam(TEXT("/Game/Fab/Halloween/Railing"), 55.f, -22.f, 1.8f, 0.05f, 90.f);
+			PutCam(TEXT("/Game/Fab/Ruins/Stone_Archway"), DistF * 0.72f, -40.f, 9.0f, 0.6f, 90.f);
+			PutCam(TEXT("/Game/Fab/Castles/Medieval_Tower"), DistF * 0.58f, 52.f, 22.f, 1.5f, 0.f);
+		}
+		else if (CourseF == TEXT("pirate-island"))
+		{
+			// Kraken + sloop in the open water of the tee pond / sea inside the forward cone, scaled as epic landmarks.
+			PutCamWaterMesh(TEXT("/Game/Kraken/Meshes/KRAKEN.KRAKEN"), 46.f, -24.f, 4.f, 13.2f, 1.6f, 180.f);
+			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 50.f, -10.f, 3.5f, 18.f, 0.4f, 70.f);
+			PutCam(TEXT("/Game/Fab/Pirate/Cannon_Wood_02"), 70.f, 28.f, 1.8f, 0.08f, -90.f);
+			PutCam(TEXT("/Game/Fab/Pirate/Treasure_Chest"), 40.f, 22.f, 1.1f, 0.05f, 30.f);
+			PutCam(TEXT("/Game/Fab/Pirate/Wooden_Boat"), 60.f, 30.f, 1.4f, 0.1f, 70.f);
+		}
+		else if (CourseF == TEXT("cliff-coast"))
+		{
+			// Big sloop in the left bay, inside the tee view. Positano removed: the photogrammetry mesh read as a tilted rock slab.
+			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 235.f, -98.f, 8.f, 26.f, 0.4f, 35.f);
+		}
+		else if (CourseF == TEXT("magic-golf"))
+		{
+			// Medieval tower on the high right crest, gatehouse on the left flank, both off-fairway and in the tee view.
+			PutCam(TEXT("/Game/Fab/Castles/Medieval_Tower"), 135.f, 62.f, 36.f, 1.6f, 0.f);
+			PutCam(TEXT("/Game/Fab/Castles/Medieval_Gatehouse"), 165.f, -52.f, 26.f, 1.2f, 90.f);
+			PutCam(TEXT("/Game/Fab/Ruins/Stone_Archway"), DistF * 0.70f, 48.f, 9.f, 0.6f, 90.f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Bigleaf_Hydrangea"), TEXT("VarC"), 5, 17.f, 8.f, 1.5f, 0.08f);
+			PutCam(TEXT("/Game/Fab/Garden/Wisteria_Pergola"), 70.f, -28.f, 3.8f, 0.15f, 90.f, TEXT(""), TEXT("Garden_Base"));
+		}
+		else if (CourseF == TEXT("dino-safari"))
+		{
+			ScatterVar(TEXT("/Game/Fab/Flowers/Bird_Of_Paradise"), TEXT("VarC"), 5, 18.f, 10.f, 3.8f, 0.15f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Canna_Lily"), TEXT("VarB"), 4, 17.f, 8.f, 3.2f, 0.12f);
+			PutFlank(TEXT("/Game/Fab/Palms/Livistona_Fan_Palm"), DistF * 0.40f, 28.f, HS, 10.f, 0.3f, 0.f, TEXT("LIVISTONA"));
+		}
+		else if (CourseF == TEXT("old-heath"))
+		{
+			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarE"), 6, 16.f, 8.f, 0.8f, 0.05f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Phlox_Candystrip"), TEXT(""), 5, 16.f, 7.f, 0.65f, 0.05f);
+			PutMeshFlank(TEXT("/Game/YellowMaiSample/YellowMai_Y015/SM_YellowMai_Y015.SM_YellowMai_Y015"), DistF * 0.36f, 28.f, HS, 5.5f, 0.25f, 15.f);
+			PutFlank(TEXT("/Game/Fab/Park/Stone_Bench"), DistF * 0.20f, 22.f, -HS, 0.9f, 0.06f, 90.f);
+			PutFlank(TEXT("/Game/Fab/Garden/Wisteria_Pergola"), DistF * 0.58f, 26.f, HS, 3.3f, 0.15f, 90.f, TEXT(""), TEXT("Garden_Base"));
+		}
+		else if (CourseF == TEXT("autumn-ridge") || CourseF == TEXT("parkland"))
+		{
+			const TCHAR* Manor = (HN % 3 == 0) ? TEXT("/Game/Fab/Clubhouses/Karlova_Koruna")
+				: (HN % 3 == 1) ? TEXT("/Game/Fab/Clubhouses/Brissac")
+				: TEXT("/Game/Fab/Clubhouses/Mirwart_Castle");
+			{
+				const FVector2D P = TeeF + FwdF * (DistF + 110.f) + RightF * (HS * 36.f);
+				const float GY = FMath::Max(GroundMin(P, 24.f), Hole.WaterLevel + 0.4f);
+				SpawnFabPick(Manor, Hq::ToUnreal(P.X, GY, P.Y), FRotator(0.f, YawF + 180.f, 0.f), 22.f, 3.0f, TEXT(""), TEXT(""), TEXT(""), true);
+			}
+			if (HN % 2 == 0)
+			{
+				const FVector2D P = TeeF + FwdF * (DistF + 150.f) - RightF * (HS * 70.f);
+				const float GY = FMath::Max(GroundMin(P, 30.f), Hole.WaterLevel + 0.4f);
+				SpawnFabPick(TEXT("/Game/Fab/Clubhouses/French_Chateau"), Hq::ToUnreal(P.X, GY, P.Y), FRotator(0.f, YawF + 200.f, 0.f), 24.f, 3.5f, TEXT(""), TEXT("Sky"), TEXT(""), true);
+			}
+			PutFlank(TEXT("/Game/Fab/Park/Stone_Fountain"), DistF * 0.42f, 30.f, -HS, 2.8f, 0.2f, 0.f);
+			PutFlank(TEXT("/Game/Fab/Park/Stone_Bench"), DistF * 0.42f, 35.f, -HS, 0.9f, 0.06f, 180.f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Bigleaf_Hydrangea"), TEXT("VarC"), 5, 17.f, 8.f, 1.5f, 0.08f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarC"), 5, 16.f, 7.f, 0.8f, 0.05f);
+		}
+	}
+
+
 	// 12. WINDING GRAVEL / SLATE CART PATH (GSPro-grade course storytelling)
 	// =========================================================================
 	if (Hole.SurfaceRes > 0 && Hole.Course == TEXT("autumn-ridge"))
