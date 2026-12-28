@@ -164,12 +164,25 @@ bool FHqHole::Read(const TArray<uint8>& Bytes, FString& Error)
 
 float FHqHole::HeightAt(float X, float Z) const
 {
-	const float U = FMath::Clamp((X - MinX) / Width, 0.f, 1.f) * (Nx - 1);
-	const float V = FMath::Clamp((Z - MinZ) / Depth, 0.f, 1.f) * (Nz - 1);
-	const int32 I = FMath::Min((int32)U, Nx - 2);
-	const int32 J = FMath::Min((int32)V, Nz - 2);
-	const float A = U - I;
-	const float B = V - J;
-	const float* H = Heights.GetData() + J * Nx + I;
+	if (Nx < 2 || Nz < 2 || Width <= 1e-4f || Depth <= 1e-4f || Heights.Num() < Nx * Nz)
+	{
+		return 0.f;
+	}
+	if (!FMath::IsFinite(X) || !FMath::IsFinite(Z))
+	{
+		return 0.f;
+	}
+	const float U = FMath::Clamp((X - MinX) / Width, 0.f, 1.f) * (float)(Nx - 1);
+	const float V = FMath::Clamp((Z - MinZ) / Depth, 0.f, 1.f) * (float)(Nz - 1);
+	const int32 I = FMath::Clamp((int32)U, 0, Nx - 2);
+	const int32 J = FMath::Clamp((int32)V, 0, Nz - 2);
+	const int32 Idx = J * Nx + I;
+	if (Idx < 0 || Idx + Nx + 1 >= Heights.Num())
+	{
+		return 0.f;
+	}
+	const float A = FMath::Clamp(U - (float)I, 0.f, 1.f);
+	const float B = FMath::Clamp(V - (float)J, 0.f, 1.f);
+	const float* H = Heights.GetData() + Idx;
 	return FMath::Lerp(FMath::Lerp(H[0], H[1], A), FMath::Lerp(H[Nx], H[Nx + 1], A), B);
 }

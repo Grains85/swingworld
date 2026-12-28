@@ -370,9 +370,10 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
   const shrubTint = (tint: number): Rgb => pick(links ? GORSE : coastal ? CYPRESS : o.autumn ? SHRUB_AUTUMN : SUMMER, tint);
   const scanned = (kind: TreeKind): kind is "oak" | "maple" | "birch" | "spruce" | "palm" => kind === "oak" || kind === "maple" || kind === "birch" || kind === "spruce" || kind === "palm";
   for (const t of plan.trees) {
-    if (!scanned(t.kind)) continue;
-    const [tint, amount] = leaves(t.kind, t.tint, t.dice);
-    add(t.kind, t.x, t.y, t.z, t.height, t.slim, t.rotY, coastal ? Math.abs(t.lean) + 0.08 : t.lean, tint, amount);
+    const hqKind = t.kind === "candy" ? "maple" : scanned(t.kind) ? t.kind : null;
+    if (!hqKind) continue;
+    const [tint, amount] = leaves(hqKind, t.tint, t.dice);
+    add(hqKind, t.x, t.y, t.z, t.height, t.slim, t.rotY, coastal ? Math.abs(t.lean) + 0.08 : t.lean, tint, amount);
   }
   for (const s of plan.shrubs) add(s.kind, s.x, s.y, s.z, s.height, 1, s.rotY, 0, shrubTint(s.tint), s.kind === "bush" ? 0.55 : 0.8);
 
@@ -452,16 +453,67 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     }
   }
 
-  const mix = plan.profile.mix.filter((k) => scanned(k.kind));
+  // Giant Garden in Unreal HQ: towering ancient botanical trees (32-54m) & lush giant ferns framing the fairways so the golfer feels ant-sized!
+  if (theme === "giant-garden") {
+    const m: GroundMetrics = { fairwaySd: 0, greenNorm: 9, bunkerNorm: 9, teeSd: 9, waterNorm: 9 };
+    const [tx, tz] = hole.teePos;
+    const sinH = Math.sin(field.teeHeading);
+    const cosH = Math.cos(field.teeHeading);
+    const giantKinds: ("oak" | "maple" | "birch" | "spruce")[] = ["oak", "maple", "birch", "spruce"];
+    for (let k = 0; k < 220; k++) {
+      const x = bounds.minX + 6 + rnd() * (width - 12);
+      const z = bounds.minZ + 6 + rnd() * (depth - 12);
+      field.surfaceMetrics(x, z, m);
+      if (m.fairwaySd < 9.5 || m.greenNorm < 1.35 || m.bunkerNorm < 1.2 || m.waterNorm < 1.12 || m.teeSd < 6.0) continue;
+      const ahead = (x - tx) * sinH - (z - tz) * cosH;
+      const aside = Math.abs((x - tx) * cosH + (z - tz) * sinH);
+      if (ahead > -4 && ahead < 60 && aside < 13) continue;
+      const y = field.sampleHeight(x, z);
+      if (y < field.waterLevel + 0.35) continue;
+      const kind = giantKinds[Math.floor(rnd() * giantKinds.length)];
+      const [col, amt] = leaves(kind, rnd(), rnd());
+      add(kind, x, y - 0.8, z, 32 + rnd() * 24, 1.05 + rnd() * 0.25, rnd() * 6.283, (rnd() - 0.5) * 0.06, col, amt);
+      // Tuck 2 giant fern/bush clusters around the base of each towering tree
+      for (let b = 0; b < 2; b++) {
+        const ang = rnd() * 6.283;
+        const bx = x + Math.cos(ang) * (3.5 + rnd() * 5.0);
+        const bz = z + Math.sin(ang) * (3.5 + rnd() * 5.0);
+        if (bx < bounds.minX + 3 || bx > bounds.maxX - 3 || bz < bounds.minZ + 3 || bz > bounds.maxZ - 3) continue;
+        field.surfaceMetrics(bx, bz, m);
+        if (m.fairwaySd < 4.5 || m.greenNorm < 1.25 || m.bunkerNorm < 1.1 || m.waterNorm < 1.05 || m.teeSd < 4.0) continue;
+        const by = field.sampleHeight(bx, bz);
+        if (by < field.waterLevel + 0.2) continue;
+        add(b === 0 ? "shrub" : "bush", bx, by - 0.1, bz, 3.2 + rnd() * 2.8, 1.15, rnd() * 6.283, 0, shrubTint(rnd()), 0.78);
+      }
+    }
+  }
+
+  const baseMix = plan.profile.mix.filter((k) => scanned(k.kind));
+  const mix =
+    baseMix.length > 0 ? baseMix
+    : theme === "candy-land" ? [{ kind: "maple" as const, share: 1, height: [20, 34] as [number, number] }]
+    : theme === "giant-garden" ? [
+        { kind: "oak" as const, share: 0.35, height: [36, 58] as [number, number] },
+        { kind: "maple" as const, share: 0.25, height: [34, 54] as [number, number] },
+        { kind: "birch" as const, share: 0.20, height: [30, 48] as [number, number] },
+        { kind: "spruce" as const, share: 0.20, height: [40, 62] as [number, number] },
+      ]
+    : (theme === "block-kingdom" || theme === "block-valley") ? [
+        { kind: "oak" as const, share: 0.45, height: [22, 34] as [number, number] },
+        { kind: "spruce" as const, share: 0.35, height: [24, 38] as [number, number] },
+        { kind: "birch" as const, share: 0.20, height: [20, 30] as [number, number] },
+      ]
+    : baseMix;
   const outerScale = Math.max(0.24, Math.min(1.05, 1.18 - arch.openness * 1.02));
   const outerCount =
     theme === "space-hop" ? 0
-    : theme === "robot-golf" ? Math.round(260 * outerScale)
-    : theme === "giant-garden" ? Math.round(420 * outerScale)
-    : (theme === "block-kingdom" || theme === "block-valley") ? Math.round(850 * outerScale)
+    : theme === "robot-golf" ? Math.round(1150 * outerScale)
+    : theme === "giant-garden" ? Math.round(2400 * outerScale)
+    : (theme === "block-kingdom" || theme === "block-valley") ? Math.round(1500 * outerScale)
     : theme === "autumn-ridge" ? Math.round(3800 * outerScale)
     : (theme === "old-heath" || theme === "dino-safari" || theme === "magic-golf") ? Math.round(3400 * outerScale)
-    : (theme === "pirate-island" || theme === "horse-golf" || theme === "candy-land" || theme === "zombie-garden") ? Math.round(2100 * outerScale)
+    : theme === "candy-land" ? Math.round(2800 * outerScale)
+    : (theme === "pirate-island" || theme === "horse-golf" || theme === "zombie-garden") ? Math.round(2200 * outerScale)
     : OUTER_PLANTS;
   for (let i = 0; i < outerCount; i++) {
     const ring = Math.min(APRON.length - 4, 1 + Math.floor(rnd() * rnd() * (APRON.length - 3)));

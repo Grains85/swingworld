@@ -96,7 +96,7 @@ export const CROWN_RATIO: Record<TreeKind, number> = {
   spruce: 3.53 / 17,
   palm: 3.9 / 12.3,
   spire: 0.15,
-  candy: 0.26,
+  candy: 0.46,
 };
 
 const NO_FLORA: TreeProfile = { flora: "own", mix: [], young: 0, cover: 0, spacing: 0.6, closed: false, veterans: null, shrubs: 0, shrubHeight: [2.2, 4.2], bushHeight: [0.9, 1.8], breadth: 1, lean: 1, collide: false };
@@ -206,54 +206,62 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
     ...WOOD,
     flora: "woodland",
     mix: [
-      { kind: "oak", share: 0.5, height: [16, 26] },
-      { kind: "maple", share: 0.24, height: [16, 24] },
-      { kind: "birch", share: 0.16, height: [16, 24] },
-      { kind: "spruce", share: 0.1, height: [18, 26] },
+      { kind: "oak", share: 0.44, height: [18, 28] },
+      { kind: "maple", share: 0.22, height: [18, 26] },
+      { kind: "birch", share: 0.24, height: [18, 27] },
+      { kind: "spruce", share: 0.1, height: [20, 29] },
     ],
-    young: 0.1,
-    cover: 0.38,
+    young: 0.12,
+    cover: 0.52,
     closed: false,
-    veterans: { mix: [{ kind: "oak", share: 1, height: [30, 40] }], cellM: 200, spacingM: 140, share: 0.75 },
-    shrubs: 0.45,
+    veterans: { mix: [{ kind: "oak", share: 1, height: [34, 44] }], cellM: 185, spacingM: 130, share: 0.78 },
+    shrubs: 0.65,
   },
   // a garden: garden trees, one old one here and there
   "zombie-garden": {
     ...WOOD,
     flora: "woodland",
     mix: [
-      { kind: "oak", share: 0.3, height: [10, 18] },
-      { kind: "maple", share: 0.4, height: [10, 18] },
-      { kind: "birch", share: 0.3, height: [10, 16] },
+      { kind: "oak", share: 0.34, height: [17, 27] },
+      { kind: "maple", share: 0.42, height: [17, 28] },
+      { kind: "birch", share: 0.24, height: [16, 25] },
     ],
-    young: 0.1,
-    cover: 0.3,
+    young: 0.14,
+    cover: 0.55,
     closed: false,
     veterans: {
       mix: [
-        { kind: "maple", share: 0.6, height: [25, 30] },
-        { kind: "oak", share: 0.4, height: [25, 30] },
+        { kind: "maple", share: 0.6, height: [34, 44] },
+        { kind: "oak", share: 0.4, height: [34, 44] },
       ],
-      cellM: 240,
-      spacingM: 160,
-      share: 0.65,
+      cellM: 190,
+      spacingM: 135,
+      share: 0.72,
     },
-    shrubs: 0.6,
+    shrubs: 0.85,
   },
   // an industrial yard: what has seeded itself along the fences
   "robot-golf": {
     ...WOOD,
     flora: "woodland",
     mix: [
-      { kind: "maple", share: 0.5, height: [10, 15] },
-      { kind: "birch", share: 0.3, height: [10, 16] },
-      { kind: "spruce", share: 0.2, height: [10, 16] },
+      { kind: "maple", share: 0.42, height: [16, 24] },
+      { kind: "birch", share: 0.28, height: [16, 24] },
+      { kind: "spruce", share: 0.30, height: [17, 26] },
     ],
-    young: 0.15,
-    cover: 0.15,
+    young: 0.14,
+    cover: 0.36,
     closed: false,
-    veterans: null,
-    shrubs: 0.5,
+    veterans: {
+      mix: [
+        { kind: "maple", share: 0.5, height: [28, 36] },
+        { kind: "spruce", share: 0.5, height: [30, 38] },
+      ],
+      cellM: 195,
+      spacingM: 140,
+      share: 0.7,
+    },
+    shrubs: 0.72,
   },
   // sea cliffs: low, broad, wind-bent cypress and a few pines; one landmark tree to a hole or two
   "cliff-coast": {
@@ -317,13 +325,13 @@ export const TREE_PROFILES: Record<CourseThemeId, TreeProfile> = {
   "candy-land": {
     ...WOOD,
     flora: "candy",
-    mix: [{ kind: "candy", share: 1, height: [8, 16] }],
-    young: 0,
-    cover: 0.13,
-    spacing: 0.55,
+    mix: [{ kind: "candy", share: 1, height: [18, 28] }],
+    young: 0.16,
+    cover: 0.68,
+    spacing: 0.48,
     closed: false,
-    veterans: { mix: [{ kind: "candy", share: 1, height: [25, 35] }], cellM: 200, spacingM: 140, share: 0.7 },
-    shrubs: 0,
+    veterans: { mix: [{ kind: "candy", share: 1, height: [36, 48] }], cellM: 155, spacingM: 110, share: 0.78 },
+    shrubs: 0.75,
     collide: false,
   },
   "giant-garden": NO_FLORA,
@@ -800,7 +808,7 @@ function makePlan(field: CourseField): TreePlan {
     }
   } else if (profile.shrubs > 0) {
     for (const t of [...plan.trees]) {
-      if (t.kind === "spire" || t.kind === "candy") continue;
+      if (t.kind === "spire") continue;
       let n = profile.shrubs * (t.veteran ? 3 : 1);
       while (n > 0) {
         if (rnd() < Math.min(1, n)) {

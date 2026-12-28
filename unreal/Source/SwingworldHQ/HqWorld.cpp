@@ -1880,6 +1880,24 @@ namespace
 			AoStrength = 1.38f;
 			RoughStrength = 0.84f;
 		}
+		else if (Species == TEXT("beach_rose"))
+		{
+			// Vibrant sunlit rose-magenta & blossom-pink wildflower shrub banks
+			static const FLinearColor RoseBase[4] = {
+				FLinearColor(0.84f, 0.16f, 0.44f, 1.f),
+				FLinearColor(0.96f, 0.34f, 0.58f, 1.f),
+				FLinearColor(0.74f, 0.12f, 0.38f, 1.f),
+				FLinearColor(0.92f, 0.44f, 0.66f, 1.f),
+			};
+			BaseTint = RoseBase[VariantIdx % 4];
+			SeasonCol1 = BaseTint;
+			SeasonCol2 = BaseTint * 0.78f;
+			TransTint = FLinearColor(1.04f, 0.36f, 0.62f, 1.f);
+			TintBaseWeight = 0.74f;
+			SeasonStr = 0.0f;
+			AoStrength = 1.32f;
+			RoughStrength = 0.80f;
+		}
 		else if (Species == TEXT("bamboo"))
 		{
 			// Lush fresh emerald Japanese Giant Bamboo
@@ -2207,11 +2225,12 @@ void AHqWorld::BuildPlants()
 		}
 		else if (Hole.Course == TEXT("giant-garden"))
 		{
-			// Low flowering garden foliage so 15-20m giant props own the ant-scale illusion
-			if (Name == TEXT("oak") || Name == TEXT("maple")) BiomeSpecies = TEXT("yoshino_cherry");
-			else if (Name == TEXT("birch") || Name == TEXT("spruce")) BiomeSpecies = TEXT("bamboo");
-			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("beach_rose");
-			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("fern");
+			// Towering ancient botanical redwood/oak/bamboo & giant fern valley (true ant-scale!)
+			if (Name == TEXT("oak")) BiomeSpecies = TEXT("oak");
+			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("maple");
+			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("bamboo");
+			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("spruce");
+			else if (Name == TEXT("shrub") || Name == TEXT("bush")) BiomeSpecies = TEXT("fern");
 		}
 		else if (Hole.Course == TEXT("zombie-garden"))
 		{
@@ -2245,12 +2264,13 @@ void AHqWorld::BuildPlants()
 				SkBoxes.Add(SM->GetImportedBounds().GetBox());
 				UInstancedSkinnedMeshComponent* WNear = AddSkinnedPlants(SM, bLow ? 160.f : 0.f, bLow ? 220.f : 0.f);
 				WNear->SetCastShadow(!bLow);
-				ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, Hole.bAutumn);
+				const bool bCourseAutumn = Hole.bAutumn || (Hole.Course == TEXT("zombie-garden"));
+				ApplyMegaplantSeasonTint(WNear, SM, BiomeSpecies, V, bCourseAutumn);
 				SkNear.Add(WNear);
 
 				UInstancedSkinnedMeshComponent* WFar = AddSkinnedPlants(SM, bLow ? 180.f : 0.f, bLow ? 240.f : 1100.f);
 				WFar->SetCastShadow(false);
-				ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, Hole.bAutumn);
+				ApplyMegaplantSeasonTint(WFar, SM, BiomeSpecies, V, bCourseAutumn);
 				SkFar.Add(WFar);
 			}
 			TArray<TArray<FTransform>> WhereNear, WhereFar;
@@ -2287,10 +2307,13 @@ void AHqWorld::BuildPlants()
 				const FBox& SkBox = SkBoxes[V];
 				const double MeshH = FMath::Max(1.0, SkBox.Max.Z - SkBox.Min.Z);
 				const bool bHeroScaleCourse = (Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf"));
+				if (!bLow && (Hole.Course == TEXT("giant-garden") || Hole.Course == TEXT("candy-land")) && FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 25.f * 25.f) continue;
 				if (!bLow && bHeroScaleCourse && FMath::Square(T[1] - Hole.Tee.X) + FMath::Square(T[3] - Hole.Tee.Z) < 25.f * 25.f) continue;
-				const double HeightMult = (!bLow && bHeroScaleCourse)
-					? ((Hole.Course == TEXT("magic-golf")) ? 1.28 : ((Hole.Course == TEXT("dino-safari")) ? 1.12 : 1.20))
-					: 1.0;
+				const double HeightMult = bLow
+					? ((Hole.Course == TEXT("giant-garden")) ? 1.55 : ((Hole.Course == TEXT("candy-land")) ? 1.30 : 1.0))
+					: (bHeroScaleCourse
+						? ((Hole.Course == TEXT("magic-golf")) ? 1.28 : ((Hole.Course == TEXT("dino-safari")) ? 1.12 : 1.20))
+						: ((Hole.Course == TEXT("giant-garden")) ? 1.26 : ((Hole.Course == TEXT("candy-land")) ? 1.18 : ((Hole.Course == TEXT("zombie-garden")) ? 1.12 : 1.0))));
 				const double Scale = (T[4] * HeightMult) * 100.0 / MeshH;
 				const double GroundZOffCm = -SkBox.Min.Z * Scale;
 				const FRotator Turn(FMath::RadiansToDegrees(T[7]), -FMath::RadiansToDegrees(T[6]), 0.0);
@@ -2308,9 +2331,11 @@ void AHqWorld::BuildPlants()
 				FVector At = Hq::ToUnreal(T[1], GroundY - RootSink, T[3]);
 				At.Z += GroundZOffCm;
 				const bool bNear = (T[1] >= NearMinX && T[1] <= NearMaxX && T[3] >= NearMinZ && T[3] <= NearMaxZ);
-				const double CrownBoost = bLow ? 1.0 : (bHeroScaleCourse
-					? ((Hole.Course == TEXT("dino-safari")) ? 1.32 : ((Hole.Course == TEXT("pirate-island")) ? 1.40 : 1.32))
-					: ((Name == TEXT("spruce") || Name == TEXT("pine")) ? 1.14 : 1.24));
+				const double CrownBoost = bLow
+					? ((Hole.Course == TEXT("giant-garden")) ? 1.45 : ((Hole.Course == TEXT("candy-land")) ? 1.25 : 1.0))
+					: (bHeroScaleCourse
+						? ((Hole.Course == TEXT("dino-safari")) ? 1.32 : ((Hole.Course == TEXT("pirate-island")) ? 1.40 : 1.32))
+						: ((Hole.Course == TEXT("candy-land")) ? 1.38 : ((Hole.Course == TEXT("giant-garden")) ? 1.36 : ((Name == TEXT("spruce") || Name == TEXT("pine")) ? 1.14 : 1.24))));
 				(bNear ? WhereNear[V] : WhereFar[V]).Add(FTransform(Turn, At, FVector(Scale * T[5] * CrownBoost, Scale * T[5] * CrownBoost, Scale)));
 			}
 			for (int32 V = 0; V < Buckets; V++)
@@ -5154,15 +5179,10 @@ void AHqWorld::BuildCourseProps()
 			const uint64 Key = ((uint64)Q.R) | ((uint64)Q.G << 8) | ((uint64)Q.B << 16) | ((uint64)Q.A << 24) | ((uint64)(bGlow ? 1 : 0) << 32);
 			if (UMaterialInstanceDynamic** Found = ColorMatCache.Find(Key)) return *Found;
 			UMaterialInstanceDynamic* Created = nullptr;
-			if (bGlow && CrystalBase)
-			{
-				Created = UMaterialInstanceDynamic::Create(CrystalBase, this);
-				Created->SetVectorParameterValue(TEXT("Tint"), Col);
-			}
-			else if (BasicShapeBase)
+			if (BasicShapeBase)
 			{
 				Created = UMaterialInstanceDynamic::Create(BasicShapeBase, this);
-				Created->SetVectorParameterValue(TEXT("Color"), Col);
+				Created->SetVectorParameterValue(TEXT("Color"), bGlow ? (Col * 2.2f) : Col);
 			}
 			if (Created) ColorMatCache.Add(Key, Created);
 			return Created;
@@ -5333,6 +5353,22 @@ void AHqWorld::BuildCourseProps()
 				AddMatShape(TEXT("Cube"), SlimeVox, Hq::ToUnreal(CP.X - 7.f, GY + 0.45f, CP.Y), FVector(3.4f, 3.4f, 1.1f), FRotator::ZeroRotator, false);
 			}
 
+			// 4b) Iconic Glowing Golden Voxel Portal Gate on block-valley ridge (matching menu card!)
+			if (!bKingdom)
+			{
+				const float PSide = (Hole.Number % 2 == 0) ? -1.f : 1.f;
+				FVector2D GP;
+				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.45f) + Right2 * (PSide * 30.f), PSide, 9.f, GP))
+				{
+					const float GY = Hole.HeightAt(GP.X, GP.Y);
+					const FRotator PRot(0.f, CourseYaw + PSide * 22.f, 0.f);
+					AddMatShape(TEXT("Cube"), StoneVox, Hq::ToUnreal(GP.X - Right2.X * 6.f, GY + 8.f, GP.Y - Right2.Y * 6.f), FVector(3.2f, 3.2f, 18.f), PRot);
+					AddMatShape(TEXT("Cube"), StoneVox, Hq::ToUnreal(GP.X + Right2.X * 6.f, GY + 8.f, GP.Y + Right2.Y * 6.f), FVector(3.2f, 3.2f, 18.f), PRot);
+					AddMatShape(TEXT("Cube"), GoldVox,  Hq::ToUnreal(GP.X, GY + 17.5f, GP.Y), FVector(3.6f, 15.6f, 3.2f), PRot);
+					AddMatShape(TEXT("Cube"), GlowWin,  Hq::ToUnreal(GP.X, GY + 8.5f, GP.Y), FVector(1.0f, 9.4f, 14.5f), PRot, false);
+				}
+			}
+
 			// 5) Royal Voxel Castle Silhouette on block-kingdom horizon!
 			if (bKingdom)
 			{
@@ -5352,223 +5388,277 @@ void AHqWorld::BuildCourseProps()
 		}
 
 		// =====================================================================
-		// B. CANDY LAND — Giant Lollipops, Candy Cane Arches, Cream Peaks & Gumdrops
+		// SHARED HELPERS FOR REALISTIC MAGICAL THEMED WORLDS (SWI-147)
 		// =====================================================================
-		else if (Hole.Course == TEXT("candy-land"))
+		auto MinGround9 = [&](float X, float Z, float RadiusM) -> float
 		{
-			UMaterialInterface* WhiteFrost = MakeColorMat(FLinearColor(0.98f, 0.96f, 0.99f));
-			UMaterialInterface* PinkCandy  = MakeColorMat(FLinearColor(0.98f, 0.24f, 0.62f));
-			UMaterialInterface* MintCandy  = MakeColorMat(FLinearColor(0.14f, 0.88f, 0.72f));
-			UMaterialInterface* LemonCandy = MakeColorMat(FLinearColor(1.00f, 0.84f, 0.14f));
-			UMaterialInterface* GrapeCandy = MakeColorMat(FLinearColor(0.62f, 0.28f, 0.96f));
-			UMaterialInterface* CherryRed  = MakeColorMat(FLinearColor(0.94f, 0.12f, 0.18f));
-			UMaterialInterface* BiscuitMat = MakeColorMat(FLinearColor(0.76f, 0.48f, 0.24f));
-			UMaterialInterface* CandyColors[4] = { PinkCandy, MintCandy, LemonCandy, GrapeCandy };
+			float MinY = Hole.HeightAt(X, Z);
+			for (int32 Pi = 0; Pi < 8; Pi++)
+			{
+				const float Ang = (float)Pi * (PI * 0.25f);
+				MinY = FMath::Min(MinY, Hole.HeightAt(X + FMath::Cos(Ang) * RadiusM, Z + FMath::Sin(Ang) * RadiusM));
+			}
+			return MinY;
+		};
 
-			// 1) Giant Swirled Lollipops lining outer ridges (grounded 2m deep!)
-			for (int32 i = 0; i < 16; i++)
+		auto SpawnStaticAsset = [&](const TCHAR* MeshPath, const FVector& WorldLoc, const FRotator& Rot, const FVector& Scale, bool bShadow = true) -> UStaticMeshComponent*
+		{
+			UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!SM) return nullptr;
+			UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+			Comp->SetupAttachment(RootComponent);
+			Comp->SetMobility(EComponentMobility::Static);
+			Comp->SetStaticMesh(SM);
+			Comp->SetWorldLocationAndRotation(WorldLoc, Rot);
+			Comp->SetWorldScale3D(Scale);
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCastShadow(bShadow);
+			Comp->bAffectDistanceFieldLighting = false;
+			Comp->bReceivesDecals = false;
+			Comp->SetCanEverAffectNavigation(false);
+			Comp->RegisterComponent();
+			HoleParts.Add(Comp);
+			return Comp;
+		};
+
+		auto SpawnSkinnedGrove = [&](const FString& Species, const TArray<FTransform>& Transforms, bool bUseAutumn, bool bShadow) -> void
+		{
+			if (Transforms.Num() == 0) return;
+			const TArray<USkeletalMesh*> Meshes = FindLocalMegaplantAssemblies(Species);
+			if (Meshes.Num() == 0) return;
+			const int32 Buckets = FMath::Min(Meshes.Num() * 2, 4);
+			TArray<TArray<FTransform>> BucketXforms;
+			BucketXforms.SetNum(Buckets);
+			for (int32 i = 0; i < Transforms.Num(); i++)
+			{
+				const int32 B = i % Buckets;
+				USkeletalMesh* SM = Meshes[B % Meshes.Num()];
+				const FBox Box = SM->GetImportedBounds().GetBox();
+				const double MeshH = FMath::Max(1.0, (double)(Box.Max.Z - Box.Min.Z));
+				const double TargetH = Transforms[i].GetScale3D().Z;
+				const double WideMult = Transforms[i].GetScale3D().X;
+				const double Sc = TargetH * 100.0 / MeshH;
+				FVector Loc = Transforms[i].GetLocation();
+				Loc.Z += -Box.Min.Z * Sc;
+				BucketXforms[B].Add(FTransform(Transforms[i].GetRotation(), Loc, FVector(Sc * WideMult, Sc * WideMult, Sc)));
+			}
+			for (int32 B = 0; B < Buckets; B++)
+			{
+				if (BucketXforms[B].Num() == 0) continue;
+				USkeletalMesh* SM = Meshes[B % Meshes.Num()];
+				UInstancedSkinnedMeshComponent* C = AddSkinnedPlants(SM, 0.f, 950.f);
+				C->SetCastShadow(bShadow);
+				ApplyMegaplantSeasonTint(C, SM, Species, B, bUseAutumn);
+				TArray<int32> Anims;
+				Anims.Init(0, BucketXforms[B].Num());
+				C->AddInstances(BucketXforms[B], Anims, false, false);
+				C->MarkRenderStateDirty();
+			}
+		};
+
+		// =====================================================================
+		// B. CANDY LAND — Blommande Körsbärs- & Pastellträdgård (ZERO plastic primitives!)
+		// =====================================================================
+		if (Hole.Course == TEXT("candy-land"))
+		{
+			TArray<FTransform> SakuraGroves, RoseMeadows, LavenderDrifts;
+
+			// 1) Lush foreground & flank Yoshino Cherry blossom groves + rose/lavender meadows
+			for (int32 i = 0; i < 24; i++)
 			{
 				const float Side = (i % 2 == 0) ? -1.f : 1.f;
-				const float FwdFrac = 0.08f + (i / 16.f) * 0.96f;
-				const float LatM = 20.f + ((i * 9 + Seed) % 24);
+				const float FwdFrac = 0.06f + (i / 24.f) * 0.96f;
+				const float LatM = 21.f + ((i * 11 + Seed) % 24);
 				FVector2D P;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * LatM), Side, 6.f, P)) continue;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * LatM), Side, 8.5f, P)) continue;
 				const float GY = Hole.HeightAt(P.X, P.Y);
 				if (GY < Hole.WaterLevel + 0.3f) continue;
-				const float StickH = 8.5f + (i % 4) * 2.2f;
-				const float HeadR = 3.2f + (i % 3) * 0.7f;
-				AddMatShape(TEXT("Cylinder"), WhiteFrost, Hq::ToUnreal(P.X, GY + StickH * 0.5f - 1.0f, P.Y), FVector(0.45f, 0.45f, StickH + 2.0f));
-				AddMatShape(TEXT("Cylinder"), CandyColors[i % 4], Hq::ToUnreal(P.X, GY + StickH + HeadR * 0.45f, P.Y), FVector(HeadR * 2.f, HeadR * 2.f, 0.9f), FRotator(90.f, CourseYaw + (i * 23.f), 0.f));
-				AddMatShape(TEXT("Cylinder"), WhiteFrost, Hq::ToUnreal(P.X, GY + StickH + HeadR * 0.45f, P.Y), FVector(HeadR * 1.15f, HeadR * 1.15f, 1.02f), FRotator(90.f, CourseYaw + (i * 23.f), 0.f));
-			}
+				const float TreeH = 16.f + ((i * 7 + Hole.Number) % 12);
+				SakuraGroves.Add(FTransform(FRotator(0.f, (float)((i * 53 + Seed) % 360), 0.f), Hq::ToUnreal(P.X, GY - 0.8f, P.Y), FVector(1.32, 1.32, TreeH)));
 
-			// 2) Giant Candy Cane Pillars & Gumdrop Clusters
-			for (int32 i = 0; i < 12; i++)
-			{
-				const float Side = (i % 2 == 0) ? 1.f : -1.f;
-				FVector2D P;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.12f + i * 0.08f)) + Right2 * (Side * (18.f + (i % 3) * 8.f)), Side, 5.f, P)) continue;
-				const float GY = Hole.HeightAt(P.X, P.Y);
-				if (GY < Hole.WaterLevel + 0.2f) continue;
-				// Glossy gumdrop cluster (3 domes)
-				for (int32 g = 0; g < 3; g++)
+				for (int32 f = 0; f < 5; f++)
 				{
-					const float Ox = (g - 1) * 2.4f;
-					const float Oz = ((g % 2) ? 1.6f : -1.2f);
-					const float GumS = 2.4f + (g == 1 ? 1.1f : 0.f);
-					AddMatShape(TEXT("Sphere"), CandyColors[(i + g) % 4], Hq::ToUnreal(P.X + Ox, GY + GumS * 0.25f, P.Y + Oz), FVector(GumS, GumS, GumS * 1.15f));
+					const float Ang = f * 1.256f + i * 0.7f;
+					const float Dist = 2.8f + (f % 3) * 2.4f;
+					const float FX = P.X + FMath::Cos(Ang) * Dist;
+					const float FZ = P.Y + FMath::Sin(Ang) * Dist;
+					if (!IsSafeSpot(FX, FZ, 2.5f)) continue;
+					const float FY = Hole.HeightAt(FX, FZ);
+					if (FY < Hole.WaterLevel + 0.15f) continue;
+					const float FH = 1.6f + (f % 3) * 0.55f;
+					FTransform XF(FRotator(0.f, (float)((i * 37 + f * 71) % 360), 0.f), Hq::ToUnreal(FX, FY - 0.12f, FZ), FVector(1.35, 1.35, FH));
+					if ((i + f) % 2 == 0) RoseMeadows.Add(XF);
+					else LavenderDrifts.Add(XF);
 				}
 			}
 
-			// 3) Giant Candy Cane Arch flanking the green approach!
-			for (const float Side : { -1.f, 1.f })
+			// 2) Vibrant wildflower ribbons flanking the tee view & green approach
+			for (int32 r = 0; r < 22; r++)
 			{
-				FVector2D AP;
-				if (!FindSafeSpot(Pin2 - Fwd2 * 22.f + Right2 * (Side * 22.f), Side, 5.f, AP)) continue;
-				const float GY = Hole.HeightAt(AP.X, AP.Y);
-				for (int32 seg = 0; seg < 6; seg++)
-				{
-					AddMatShape(TEXT("Cylinder"), (seg % 2 == 0) ? CherryRed : WhiteFrost, Hq::ToUnreal(AP.X, GY + seg * 2.1f + 0.5f, AP.Y), FVector(1.2f, 1.2f, 2.2f));
-				}
-				AddMatShape(TEXT("Sphere"), CherryRed, Hq::ToUnreal(AP.X, GY + 13.0f, AP.Y), FVector(1.6f));
+				const float Side = (r % 2 == 0) ? -1.f : 1.f;
+				const float FwdM = 18.f + (r / 22.f) * (HoleDistM * 0.88f);
+				FVector2D RP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * (14.f + (r % 4) * 3.5f)), Side, 3.0f, RP)) continue;
+				const float GY = Hole.HeightAt(RP.X, RP.Y);
+				if (GY < Hole.WaterLevel + 0.15f) continue;
+				FTransform XF(FRotator(0.f, (float)((r * 61 + Seed) % 360), 0.f), Hq::ToUnreal(RP.X, GY - 0.10f, RP.Y), FVector(1.45, 1.45, 1.5f + (r % 3) * 0.45f));
+				if (r % 3 == 0) LavenderDrifts.Add(XF);
+				else RoseMeadows.Add(XF);
 			}
 
-			// 4) Multi-Scoop Frosted Cream Hills on land ridges (never pointy cones in open water!)
-			for (int32 pk = 0; pk < 4; pk++)
+			SpawnSkinnedGrove(TEXT("yoshino_cherry"), SakuraGroves, false, true);
+			SpawnSkinnedGrove(TEXT("beach_rose"), RoseMeadows, false, false);
+			SpawnSkinnedGrove(TEXT("lavender"), LavenderDrifts, false, false);
+
+			// 3) Graceful Quixel Japanese Arched Wooden & Stone Bridges framing scenic crossings
+			if (!Hole.Bridge.bValid)
 			{
-				const float Side = (pk % 2 == 0) ? -1.f : 1.f;
-				FVector2D CP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.35f + pk * 0.22f)) + Right2 * (Side * 58.f), Side, 14.f, CP)) continue;
-				const float GY = Hole.HeightAt(CP.X, CP.Y);
-				if (GY < Hole.WaterLevel + 0.5f) continue;
-				const float R = 16.f + (pk % 2) * 5.f;
-				AddMatShape(TEXT("Sphere"), (pk % 2 == 0) ? WhiteFrost : PinkCandy, Hq::ToUnreal(CP.X, GY + R * 0.15f, CP.Y), FVector(R * 1.4f, R * 1.4f, R * 0.9f));
-				AddMatShape(TEXT("Sphere"), (pk % 2 == 0) ? PinkCandy : MintCandy, Hq::ToUnreal(CP.X, GY + R * 0.62f, CP.Y), FVector(R * 0.95f, R * 0.95f, R * 0.65f));
-				AddMatShape(TEXT("Sphere"), CherryRed, Hq::ToUnreal(CP.X, GY + R * 1.02f, CP.Y), FVector(3.8f));
+				const float BrSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+				FVector2D BrXZ;
+				if (FindSafeSpot(Tee2 + Fwd2 * FMath::Clamp(HoleDistM * 0.42f, 55.f, 130.f) + Right2 * (BrSide * 26.f), BrSide, 10.f, BrXZ))
+				{
+					const float BrY = FMath::Max(Hole.WaterLevel + 0.40f, Hole.HeightAt(BrXZ.X, BrXZ.Y));
+					SpawnFabBridge(Hq::ToUnreal(BrXZ.X, BrY, BrXZ.Y), CourseYaw + (BrSide > 0.f ? -35.f : 35.f), 13.f, 3.6f, false);
+				}
 			}
 
-			// 5) Gingerbread Candy Cottage on a scenic ridge
+			// 4) Mossy Granite Garden Boulders tucked along outer banks
+			const TCHAR* GardenRocks[2] = {
+				TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
+				TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"),
+			};
+			for (int32 rk = 0; rk < 5; rk++)
 			{
-				FVector2D GP;
-				if (FindSafeSpot(Pin2 + Fwd2 * 34.f + Right2 * ((Hole.Number % 2 == 0) ? -34.f : 34.f), 1.f, 10.f, GP))
-				{
-					const float GY = Hole.HeightAt(GP.X, GP.Y);
-					AddMatShape(TEXT("Cube"), BiscuitMat, Hq::ToUnreal(GP.X, GY + 3.5f, GP.Y), FVector(11.f, 9.f, 8.f));
-					AddMatShape(TEXT("Cone"), WhiteFrost, Hq::ToUnreal(GP.X, GY + 10.5f, GP.Y), FVector(14.5f, 14.5f, 7.5f));
-					AddMatShape(TEXT("Sphere"), PinkCandy, Hq::ToUnreal(GP.X, GY + 14.5f, GP.Y), FVector(2.2f));
-				}
+				const float Side = (rk % 2 == 0) ? -1.f : 1.f;
+				FVector2D RP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.20f + rk * 0.17f)) + Right2 * (Side * 30.f), Side, 9.f, RP)) continue;
+				const float MinY = MinGround9(RP.X, RP.Y, 5.f);
+				if (MinY < Hole.WaterLevel - 0.5f) continue;
+				const float Sc = 1.6f + (rk % 3) * 0.45f;
+				SpawnStaticAsset(GardenRocks[rk % 2], Hq::ToUnreal(RP.X, MinY - 2.2f, RP.Y), FRotator(0.f, CourseYaw + rk * 73.f, 0.f), FVector(Sc, Sc, Sc * 0.78f), true);
+			}
+
+			// 5) Distant Grounded Fairytale Palace crowning the sakura valley horizon (9-point grounded, ZERO floating!)
+			{
+				const float CastleAlong = HoleDistM + 115.f + (Hole.Number % 3) * 18.f;
+				const float CastleSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+				const FVector2D CastleXZ = Tee2 + Fwd2 * CastleAlong + Right2 * (CastleSide * 44.f);
+				const float CastleH = FMath::Clamp(CastleAlong * 0.24f, 68.f, 108.f);
+				const float MinY = MinGround9(CastleXZ.X, CastleXZ.Y, CastleH * 0.35f);
+				const float BaseY = FMath::Max(Hole.WaterLevel + 0.8f, MinY);
+				const float SinkM = FMath::Clamp(CastleH * 0.11f, 7.f, 12.f);
+				SpawnFabAtHeight(TEXT("/Game/Fab/Castles/Schwerin_Castle"), Hq::ToUnreal(CastleXZ.X, BaseY, CastleXZ.Y), FRotator(0.f, CourseYaw + 135.f, 0.f), CastleH, SinkM, true);
 			}
 		}
 
 		// =====================================================================
-		// C. GIANT GARDEN — Ant-Sized Backyard (Colossal Pots, Toadstools & Daisies!)
+		// C. GIANT GARDEN — Botanisk Jätte-Urskogsdal (ZERO cartoon toadstools/pots/fences!)
 		// =====================================================================
 		else if (Hole.Course == TEXT("giant-garden"))
 		{
-			UMaterialInterface* Terracotta = MakeColorMat(FLinearColor(0.76f, 0.30f, 0.14f));
-			UMaterialInterface* SoilMat    = MakeColorMat(FLinearColor(0.22f, 0.13f, 0.07f));
-			UMaterialInterface* RedCap     = MakeColorMat(FLinearColor(0.90f, 0.10f, 0.12f));
-			UMaterialInterface* CreamStalk = MakeColorMat(FLinearColor(0.96f, 0.91f, 0.78f));
-			UMaterialInterface* WhiteSpot  = MakeColorMat(FLinearColor(0.99f, 0.99f, 0.99f));
-			UMaterialInterface* StemGreen  = MakeColorMat(FLinearColor(0.14f, 0.56f, 0.16f));
-			UMaterialInterface* PetalYel   = MakeColorMat(FLinearColor(1.00f, 0.84f, 0.10f));
-			UMaterialInterface* CanBlue    = MakeColorMat(FLinearColor(0.12f, 0.52f, 0.88f));
-			UMaterialInterface* BlackMat   = MakeColorMat(FLinearColor(0.08f, 0.08f, 0.10f));
-
-			// 1) Giant Red-and-White Spotted Toadstools (9-15m tall!)
-			for (int32 i = 0; i < 12; i++)
+			// 1) Colossal Giant Tropical Ferns & Broadleaf Botanical Plants (6-14m tall!) framing both flanks
+			const TCHAR* GiantBotany[8] = {
+				TEXT("/Game/Smugglers_cove/meshes/foliage/SM_fern_02_fern_02_a.SM_fern_02_fern_02_a"),
+				TEXT("/Game/Smugglers_cove/meshes/foliage/SM_fern_02_fern_02_b.SM_fern_02_fern_02_b"),
+				TEXT("/Game/Smugglers_cove/meshes/foliage/SM_calathea_orbifolia_01_a.SM_calathea_orbifolia_01_a"),
+				TEXT("/Game/Smugglers_cove/meshes/foliage/SM_calathea_orbifolia_01_c.SM_calathea_orbifolia_01_c"),
+				TEXT("/Game/Smugglers_cove/meshes/foliage/SM_anthurium_botany_01_a.SM_anthurium_botany_01_a"),
+				TEXT("/Game/Smugglers_cove/meshes/foliage/SM_anthurium_botany_01_d.SM_anthurium_botany_01_d"),
+				TEXT("/Game/Smugglers_cove/meshes/foliage/SM_pachira_aquatica_01_a.SM_pachira_aquatica_01_a"),
+				TEXT("/Game/Smugglers_cove/meshes/foliage/SM_pachira_aquatica_01_c.SM_pachira_aquatica_01_c"),
+			};
+			for (int32 i = 0; i < 38; i++)
 			{
 				const float Side = (i % 2 == 0) ? -1.f : 1.f;
+				const float FwdFrac = 0.05f + (i / 38.f) * 0.98f;
+				const float LatM = 17.f + ((i * 13 + Seed) % 26);
 				FVector2D P;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.10f + i * 0.08f)) + Right2 * (Side * (22.f + (i % 3) * 9.f)), Side, 7.f, P)) continue;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * LatM), Side, 6.0f, P)) continue;
 				const float GY = Hole.HeightAt(P.X, P.Y);
-				if (GY < Hole.WaterLevel + 0.3f) continue;
-				const float StalkH = 7.5f + (i % 4) * 1.8f;
-				const float CapW = 7.0f + (i % 3) * 1.8f;
-				AddMatShape(TEXT("Cylinder"), CreamStalk, Hq::ToUnreal(P.X, GY + StalkH * 0.5f - 1.5f, P.Y), FVector(2.2f, 2.2f, StalkH + 3.0f));
-				AddMatShape(TEXT("Sphere"), RedCap, Hq::ToUnreal(P.X, GY + StalkH + 0.6f, P.Y), FVector(CapW, CapW, CapW * 0.52f));
-				for (int32 sp = 0; sp < 5; sp++)
-				{
-					const float A = sp * 1.256f + i;
-					AddMatShape(TEXT("Sphere"), WhiteSpot, Hq::ToUnreal(P.X + FMath::Cos(A) * CapW * 0.32f, GY + StalkH + CapW * 0.27f, P.Y + FMath::Sin(A) * CapW * 0.32f), FVector(1.2f, 1.2f, 0.65f));
-				}
+				if (GY < Hole.WaterLevel + 0.2f) continue;
+				const float Sc = 4.6f + ((i * 7 + Hole.Number) % 5) * 0.95f;
+				SpawnStaticAsset(GiantBotany[i % 8], Hq::ToUnreal(P.X, GY - 0.85f, P.Y), FRotator(0.f, (float)((i * 67 + Seed) % 360), 0.f), FVector(Sc, Sc, Sc * 1.08f), true);
 			}
 
-			// 2) Colossal Terracotta Flowerpots (12-18m tall!)
-			for (int32 p = 0; p < 5; p++)
+			// 2) Dense Giant Bracken Fern & Blooming Rose Understory Glades
+			TArray<FTransform> GiantFerns, GiantBlooms;
+			for (int32 f = 0; f < 36; f++)
 			{
-				const float Side = (p % 2 == 0) ? 1.f : -1.f;
-				FVector2D P;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.20f + p * 0.18f)) + Right2 * (Side * 38.f), Side, 11.f, P)) continue;
-				const float GY = Hole.HeightAt(P.X, P.Y);
-				const float PotH = 11.f + (p % 3) * 2.5f;
-				const float PotW = 9.5f + (p % 2) * 2.0f;
-				AddMatShape(TEXT("Cylinder"), Terracotta, Hq::ToUnreal(P.X, GY + PotH * 0.5f - 2.0f, P.Y), FVector(PotW, PotW, PotH + 4.0f));
-				AddMatShape(TEXT("Cylinder"), Terracotta, Hq::ToUnreal(P.X, GY + PotH - 0.8f, P.Y), FVector(PotW * 1.16f, PotW * 1.16f, 2.2f));
-				AddMatShape(TEXT("Cylinder"), SoilMat,    Hq::ToUnreal(P.X, GY + PotH + 0.1f, P.Y), FVector(PotW * 0.96f, PotW * 0.96f, 0.6f));
-				// Giant flower sprouting out of the pot!
-				AddMatShape(TEXT("Cylinder"), StemGreen, Hq::ToUnreal(P.X, GY + PotH + 6.0f, P.Y), FVector(1.0f, 1.0f, 12.f));
-				AddMatShape(TEXT("Sphere"), PetalYel, Hq::ToUnreal(P.X, GY + PotH + 12.5f, P.Y), FVector(3.8f));
-				for (int32 pet = 0; pet < 6; pet++)
-				{
-					const float A = pet * 1.047f;
-					AddMatShape(TEXT("Sphere"), WhiteSpot, Hq::ToUnreal(P.X + FMath::Cos(A) * 4.2f, GY + PotH + 12.5f, P.Y + FMath::Sin(A) * 4.2f), FVector(3.2f, 3.2f, 1.4f));
-				}
-			}
-
-			// 3) Giant Blue Watering Can landmark on a prominent ridge!
-			{
-				const float Side = (Hole.Number % 2 == 0) ? -1.f : 1.f;
-				FVector2D WP;
-				if (FindSafeSpot(Pin2 + Fwd2 * 28.f + Right2 * (Side * 34.f), Side, 10.f, WP))
-				{
-					const float GY = Hole.HeightAt(WP.X, WP.Y);
-					AddMatShape(TEXT("Cylinder"), CanBlue, Hq::ToUnreal(WP.X, GY + 7.5f, WP.Y), FVector(11.f, 11.f, 16.f));
-					AddMatShape(TEXT("Cylinder"), CanBlue, Hq::ToUnreal(WP.X + 8.f, GY + 11.f, WP.Y), FVector(2.2f, 2.2f, 15.f), FRotator(48.f, CourseYaw, 0.f));
-					AddMatShape(TEXT("Cone"),     CanBlue, Hq::ToUnreal(WP.X + 14.f, GY + 16.f, WP.Y), FVector(4.5f, 4.5f, 3.2f), FRotator(48.f, CourseYaw, 0.f));
-				}
-			}
-
-			// 4) Giant Cute Ladybugs resting near outer fairways!
-			for (int32 lb = 0; lb < 4; lb++)
-			{
-				const float Side = (lb % 2 == 0) ? -1.f : 1.f;
-				FVector2D LP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.22f + lb * 0.22f)) + Right2 * (Side * 19.f), Side, 4.5f, LP)) continue;
-				const float GY = Hole.HeightAt(LP.X, LP.Y);
-				AddMatShape(TEXT("Sphere"), RedCap,   Hq::ToUnreal(LP.X, GY + 1.1f, LP.Y), FVector(3.8f, 3.0f, 2.4f));
-				AddMatShape(TEXT("Sphere"), BlackMat, Hq::ToUnreal(LP.X + Fwd2.X * 1.9f, GY + 0.9f, LP.Y + Fwd2.Y * 1.9f), FVector(1.5f));
-			}
-
-			// 5) Giant White Backyard Picket Fence with pointed tops & horizontal cross-rails!
-			for (int32 pf = -7; pf <= 7; pf++)
-			{
-				const FVector2D FP = Pin2 + Fwd2 * 105.f + Right2 * (pf * 12.f);
+				const float Side = (f % 2 == 0) ? 1.f : -1.f;
+				const float FwdFrac = 0.06f + (f / 36.f) * 0.94f;
+				FVector2D FP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * (14.f + (f % 5) * 4.5f)), Side, 3.5f, FP)) continue;
 				const float GY = Hole.HeightAt(FP.X, FP.Y);
-				AddMatShape(TEXT("Cube"), WhiteSpot, Hq::ToUnreal(FP.X, GY + 11.f, FP.Y), FVector(1.4f, 6.2f, 28.f), FRotator(0.f, CourseYaw, 0.f));
-				AddMatShape(TEXT("Cone"), WhiteSpot, Hq::ToUnreal(FP.X, GY + 27.5f, FP.Y), FVector(4.4f, 6.2f, 6.5f), FRotator(0.f, CourseYaw, 0.f));
-				if (pf < 7)
-				{
-					const FVector2D MidP = Pin2 + Fwd2 * 105.f + Right2 * ((pf + 0.5f) * 12.f);
-					const float MY = Hole.HeightAt(MidP.X, MidP.Y);
-					AddMatShape(TEXT("Cube"), WhiteSpot, Hq::ToUnreal(MidP.X, MY + 18.f, MidP.Y), FVector(1.6f, 12.5f, 2.6f), FRotator(0.f, CourseYaw, 0.f));
-					AddMatShape(TEXT("Cube"), WhiteSpot, Hq::ToUnreal(MidP.X, MY + 8.f, MidP.Y),  FVector(1.6f, 12.5f, 2.6f), FRotator(0.f, CourseYaw, 0.f));
-				}
+				if (GY < Hole.WaterLevel + 0.15f) continue;
+				const float FH = 3.2f + (f % 4) * 0.9f;
+				FTransform XF(FRotator(0.f, (float)((f * 49 + Seed) % 360), 0.f), Hq::ToUnreal(FP.X, GY - 0.25f, FP.Y), FVector(1.55, 1.55, FH));
+				if (f % 4 == 0) GiantBlooms.Add(XF);
+				else GiantFerns.Add(XF);
+			}
+			SpawnSkinnedGrove(TEXT("fern"), GiantFerns, false, false);
+			SpawnSkinnedGrove(TEXT("beach_rose"), GiantBlooms, false, false);
+
+			// 3) Mossy Megalith Boulders & Ancient Forest Cliffs flanking the valley
+			const TCHAR* Megaliths[2] = {
+				TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"),
+				TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
+			};
+			for (int32 m = 0; m < 8; m++)
+			{
+				const float Side = (m % 2 == 0) ? -1.f : 1.f;
+				FVector2D MP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.14f + m * 0.11f)) + Right2 * (Side * 34.f), Side, 11.f, MP)) continue;
+				const float MinY = MinGround9(MP.X, MP.Y, 7.f);
+				if (MinY < Hole.WaterLevel - 1.f) continue;
+				const float Sc = 2.6f + (m % 3) * 0.7f;
+				SpawnStaticAsset(Megaliths[m % 2], Hq::ToUnreal(MP.X, MinY - 3.5f, MP.Y), FRotator(0.f, CourseYaw + m * 57.f, 0.f), FVector(Sc, Sc, Sc * 0.92f), true);
 			}
 		}
 
 		// =====================================================================
-		// D. HORSE GOLF — Swedish Summer Equestrian Estate (Falun Red Barns, White Fences, Hurdles & Ponies!)
+		// D. HORSE GOLF — Svensk Sommarherrgård & Stuteri (Clean realism, ZERO balloon ponies!)
 		// =====================================================================
 		else if (Hole.Course == TEXT("horse-golf"))
 		{
-			UMaterialInterface* FalunRed   = MakeColorMat(FLinearColor(0.56f, 0.09f, 0.07f));
+			UMaterialInterface* FalunRed   = MakeColorMat(FLinearColor(0.54f, 0.085f, 0.065f));
 			UMaterialInterface* WhiteTrim  = MakeColorMat(FLinearColor(0.96f, 0.96f, 0.94f));
 			UMaterialInterface* HayGold    = MakeColorMat(FLinearColor(0.84f, 0.68f, 0.24f));
 			UMaterialInterface* JumpBlue   = MakeColorMat(FLinearColor(0.10f, 0.36f, 0.78f));
-			UMaterialInterface* JumpRed    = MakeColorMat(FLinearColor(0.88f, 0.14f, 0.14f));
-			UMaterialInterface* Chestnut   = MakeColorMat(FLinearColor(0.42f, 0.19f, 0.08f));
-			UMaterialInterface* Palomino   = MakeColorMat(FLinearColor(0.76f, 0.56f, 0.28f));
+			UMaterialInterface* JumpRed    = MakeColorMat(FLinearColor(0.86f, 0.14f, 0.14f));
+			UMaterialInterface* SlateRoof  = MakeColorMat(FLinearColor(0.14f, 0.16f, 0.21f));
+			UMaterialInterface* StoneMat   = MakeColorMat(FLinearColor(0.40f, 0.41f, 0.42f));
+			UMaterialInterface* SweBlue    = MakeColorMat(FLinearColor(0.02f, 0.32f, 0.68f));
+			UMaterialInterface* SweYellow  = MakeColorMat(FLinearColor(0.99f, 0.80f, 0.04f));
 
-			// 1) Authentic Falun-Red Swedish Stables & Barns on scenic ridges
+			// 1) Authentic Falun-Red Swedish Stables & Barns on scenic ridges (9-point grounded, pitched roof!)
 			for (int32 b = 0; b < 2; b++)
 			{
 				const float Side = (b == 0) ? -1.f : 1.f;
 				FVector2D BP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (b == 0 ? 0.52f : 0.98f)) + Right2 * (Side * 38.f), Side, 11.f, BP)) continue;
-				const float GY = Hole.HeightAt(BP.X, BP.Y);
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (b == 0 ? 0.48f : 0.94f)) + Right2 * (Side * 38.f), Side, 12.f, BP)) continue;
+				const float GY = MinGround9(BP.X, BP.Y, 9.f);
+				if (GY < Hole.WaterLevel + 0.5f) continue;
 				const FRotator BarnRot(0.f, CourseYaw + Side * 18.f, 0.f);
-				// Stone plinth sunk 2.5m
-				AddMatShape(TEXT("Cube"), Asset<UMaterialInterface>(TEXT("/Game/SW/M_Rock.M_Rock")), Hq::ToUnreal(BP.X, GY - 0.5f, BP.Y), FVector(19.f, 11.f, 4.0f), BarnRot);
-				// Falun red walls
-				AddMatShape(TEXT("Cube"), FalunRed, Hq::ToUnreal(BP.X, GY + 4.0f, BP.Y), FVector(18.f, 10.f, 6.5f), BarnRot);
-				// Crisp white corner trim bands
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 4.0f, BP.Y), FVector(18.3f, 0.6f, 6.6f), BarnRot);
-				// Dark slate pitched roof
-				AddMatShape(TEXT("Cube"), Asset<UMaterialInterface>(TEXT("/Game/SW/M_SlateRoof.M_SlateRoof")), Hq::ToUnreal(BP.X, GY + 8.6f, BP.Y), FVector(19.5f, 11.8f, 3.8f), BarnRot);
+				AddMatShape(TEXT("Cube"), StoneMat,  Hq::ToUnreal(BP.X, GY - 0.8f, BP.Y), FVector(19.f, 11.f, 4.2f), BarnRot);
+				AddMatShape(TEXT("Cube"), FalunRed,  Hq::ToUnreal(BP.X, GY + 4.0f, BP.Y), FVector(18.f, 10.f, 6.2f), BarnRot);
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 4.0f, BP.Y), FVector(18.25f, 0.45f, 6.3f), BarnRot);
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(BP.X, GY + 4.0f, BP.Y), FVector(0.45f, 10.25f, 6.3f), BarnRot);
+				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 8.0f, BP.Y), FVector(19.6f, 11.6f, 2.2f), BarnRot);
+				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 9.8f, BP.Y), FVector(19.2f, 7.6f, 2.0f), BarnRot);
+				AddMatShape(TEXT("Cube"), SlateRoof, Hq::ToUnreal(BP.X, GY + 11.2f, BP.Y), FVector(18.8f, 3.4f, 1.4f), BarnRot);
+				// Classic Swedish flagpole beside the barn!
+				if (b == 0)
+				{
+					const FVector2D FP = BP - Right2 * (Side * 13.f) - Fwd2 * 4.f;
+					const float FGY = Hole.HeightAt(FP.X, FP.Y);
+					AddMatShape(TEXT("Cylinder"), WhiteTrim, Hq::ToUnreal(FP.X, FGY + 7.5f, FP.Y), FVector(0.24f, 0.24f, 16.f));
+					AddMatShape(TEXT("Cube"), SweBlue,   Hq::ToUnreal(FP.X + Right2.X * 2.1f, FGY + 14.0f, FP.Y + Right2.Y * 2.1f), FVector(0.18f, 4.2f, 2.6f), FRotator(0.f, CourseYaw, 0.f));
+					AddMatShape(TEXT("Cube"), SweYellow, Hq::ToUnreal(FP.X + Right2.X * 2.1f, FGY + 14.0f, FP.Y + Right2.Y * 2.1f), FVector(0.24f, 4.22f, 0.52f), FRotator(0.f, CourseYaw, 0.f));
+					AddMatShape(TEXT("Cube"), SweYellow, Hq::ToUnreal(FP.X + Right2.X * 1.4f, FGY + 14.0f, FP.Y + Right2.Y * 1.4f), FVector(0.24f, 0.52f, 2.62f), FRotator(0.f, CourseYaw, 0.f));
+				}
 			}
 
-			// 2) White Wooden Paddock Fences lining both outer flanks!
+			// 2) Neat White Wooden Paddock Fences lining both outer flanks
 			for (const float Side : { -1.f, 1.f })
 			{
 				for (int32 seg = 0; seg < 10; seg++)
@@ -5577,259 +5667,306 @@ void AHqWorld::BuildCourseProps()
 					FVector2D FP;
 					if (!FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * 22.f), Side, 4.f, FP)) continue;
 					const float GY = Hole.HeightAt(FP.X, FP.Y);
-					if (GY < Hole.WaterLevel + 0.2f) continue;
-					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 0.8f, FP.Y), FVector(0.25f, 0.25f, 2.2f), FRotator(0.f, CourseYaw, 0.f));
-					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 1.45f, FP.Y), FVector(7.5f, 0.16f, 0.22f), FRotator(0.f, CourseYaw, 0.f));
-					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 0.90f, FP.Y), FVector(7.5f, 0.16f, 0.22f), FRotator(0.f, CourseYaw, 0.f));
+					if (GY < Hole.WaterLevel + 0.25f) continue;
+					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 0.7f, FP.Y), FVector(0.22f, 0.22f, 2.2f), FRotator(0.f, CourseYaw, 0.f));
+					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 1.42f, FP.Y), FVector(7.2f, 0.14f, 0.18f), FRotator(0.f, CourseYaw, 0.f));
+					AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(FP.X, GY + 0.88f, FP.Y), FVector(7.2f, 0.14f, 0.18f), FRotator(0.f, CourseYaw, 0.f));
 				}
 			}
 
-			// 3) Colorful Show-Jumping Hurdles (Ridhinder) + Golden Hay Bales + Grazing Ponies
+			// 3) Show-Jumping Hurdles + Golden Hay Bales + Swedish Dry-Stone Walls
+			const TCHAR* StoneWalls[3] = {
+				TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
+				TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"),
+				TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
+			};
 			for (int32 j = 0; j < 6; j++)
 			{
 				const float Side = (j % 2 == 0) ? 1.f : -1.f;
 				FVector2D JP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.18f + j * 0.13f)) + Right2 * (Side * 26.f), Side, 5.f, JP)) continue;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.16f + j * 0.13f)) + Right2 * (Side * 26.f), Side, 5.5f, JP)) continue;
 				const float GY = Hole.HeightAt(JP.X, JP.Y);
-				if (GY < Hole.WaterLevel + 0.2f) continue;
-				// Show jump wings + striped pole
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(JP.X - Right2.X * 2.4f, GY + 1.1f, JP.Y - Right2.Y * 2.4f), FVector(0.4f, 0.6f, 2.4f), FRotator(0.f, CourseYaw, 0.f));
-				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(JP.X + Right2.X * 2.4f, GY + 1.1f, JP.Y + Right2.Y * 2.4f), FVector(0.4f, 0.6f, 2.4f), FRotator(0.f, CourseYaw, 0.f));
-				AddMatShape(TEXT("Cylinder"), (j % 2 == 0) ? JumpRed : JumpBlue, Hq::ToUnreal(JP.X, GY + 1.35f, JP.Y), FVector(0.24f, 0.24f, 5.0f), FRotator(0.f, CourseYaw, 90.f));
-				// Golden hay bale nearby
-				AddMatShape(TEXT("Cylinder"), HayGold, Hq::ToUnreal(JP.X + Right2.X * Side * 6.5f, GY + 0.9f, JP.Y + Right2.Y * Side * 6.5f), FVector(2.0f, 2.0f, 1.8f), FRotator(90.f, CourseYaw + j * 30.f, 0.f));
-				// Stylized grazing pony in the outer paddock
-				if (j < 4)
+				if (GY < Hole.WaterLevel + 0.25f) continue;
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(JP.X - Right2.X * 2.3f, GY + 1.0f, JP.Y - Right2.Y * 2.3f), FVector(0.35f, 0.55f, 2.2f), FRotator(0.f, CourseYaw, 0.f));
+				AddMatShape(TEXT("Cube"), WhiteTrim, Hq::ToUnreal(JP.X + Right2.X * 2.3f, GY + 1.0f, JP.Y + Right2.Y * 2.3f), FVector(0.35f, 0.55f, 2.2f), FRotator(0.f, CourseYaw, 0.f));
+				AddMatShape(TEXT("Cylinder"), (j % 2 == 0) ? JumpRed : JumpBlue, Hq::ToUnreal(JP.X, GY + 1.32f, JP.Y), FVector(0.20f, 0.20f, 4.8f), FRotator(0.f, CourseYaw, 90.f));
+				AddMatShape(TEXT("Cylinder"), HayGold, Hq::ToUnreal(JP.X + Right2.X * Side * 6.0f, GY + 0.85f, JP.Y + Right2.Y * Side * 6.0f), FVector(1.9f, 1.9f, 1.7f), FRotator(90.f, CourseYaw + j * 30.f, 0.f));
 				{
-					const FVector2D PP = JP + Right2 * (Side * 10.f);
-					const float PY = Hole.HeightAt(PP.X, PP.Y);
-					UMaterialInterface* Coat = (j % 3 == 0) ? Chestnut : ((j % 3 == 1) ? Palomino : WhiteTrim);
-					const FRotator PRot(0.f, CourseYaw + j * 55.f, 0.f);
-					AddMatShape(TEXT("Cube"), Coat, Hq::ToUnreal(PP.X, PY + 1.45f, PP.Y), FVector(2.2f, 0.85f, 0.95f), PRot);
-					AddMatShape(TEXT("Cube"), Coat, Hq::ToUnreal(PP.X, PY + 2.15f, PP.Y) + PRot.RotateVector(FVector(105.f, 0.f, 0.f)), FVector(0.55f, 0.50f, 1.05f), PRot);
-					for (const float Lx : { -80.f, 80.f })
-					for (const float Ly : { -28.f, 28.f })
+					FVector2D RkP;
+					if (FindSafeSpot(JP + Right2 * (Side * 11.f), Side, 7.f, RkP))
 					{
-						AddMatShape(TEXT("Cylinder"), Coat, Hq::ToUnreal(PP.X, PY + 0.55f, PP.Y) + PRot.RotateVector(FVector(Lx, Ly, 0.f)), FVector(0.20f, 0.20f, 1.25f));
+						const float RkY = MinGround9(RkP.X, RkP.Y, 4.5f);
+						if (RkY > Hole.WaterLevel + 0.2f)
+							SpawnStaticAsset(StoneWalls[j % 3], Hq::ToUnreal(RkP.X, RkY - 2.4f, RkP.Y), FRotator(0.f, CourseYaw + j * 42.f, 0.f), FVector(0.75f, 0.75f, 0.55f), true);
 					}
 				}
 			}
+
+			// 4) Sunlit Midsummer Wildflower Meadows
+			TArray<FTransform> MeadowLav, MeadowRose;
+			for (int32 m = 0; m < 26; m++)
+			{
+				const float Side = (m % 2 == 0) ? -1.f : 1.f;
+				FVector2D MP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.08f + m * 0.035f)) + Right2 * (Side * (16.f + (m % 4) * 5.f)), Side, 3.0f, MP)) continue;
+				const float GY = Hole.HeightAt(MP.X, MP.Y);
+				if (GY < Hole.WaterLevel + 0.2f) continue;
+				FTransform XF(FRotator(0.f, (float)((m * 59 + Seed) % 360), 0.f), Hq::ToUnreal(MP.X, GY - 0.1f, MP.Y), FVector(1.3, 1.3, 1.35f + (m % 3) * 0.35f));
+				if (m % 2 == 0) MeadowLav.Add(XF);
+				else MeadowRose.Add(XF);
+			}
+			SpawnSkinnedGrove(TEXT("lavender"), MeadowLav, false, false);
+			SpawnSkinnedGrove(TEXT("beach_rose"), MeadowRose, false, false);
 		}
 
 		// =====================================================================
-		// E. ROBOT GOLF — Solar-Punk Sci-Fi Factory Arena (Robots, Neon Gates & Batteries!)
+		// E. ROBOT GOLF — Ljus Solarpunk-Resort (ZERO crude block-stack toy robots!)
 		// =====================================================================
 		else if (Hole.Course == TEXT("robot-golf"))
 		{
-			UMaterialInterface* SteelMat   = MakeColorMat(FLinearColor(0.52f, 0.58f, 0.66f));
-			UMaterialInterface* DarkMetal  = MakeColorMat(FLinearColor(0.18f, 0.22f, 0.28f));
-			UMaterialInterface* BotOrange  = MakeColorMat(FLinearColor(0.98f, 0.46f, 0.08f));
-			UMaterialInterface* BotBlue    = MakeColorMat(FLinearColor(0.10f, 0.54f, 0.94f));
-			UMaterialInterface* BotYellow  = MakeColorMat(FLinearColor(0.98f, 0.82f, 0.12f));
-			UMaterialInterface* NeonCyan   = MakeColorMat(FLinearColor(0.08f, 0.92f, 1.00f), true);
-			UMaterialInterface* NeonLime   = MakeColorMat(FLinearColor(0.24f, 1.00f, 0.28f), true);
-			UMaterialInterface* NeonAmber  = MakeColorMat(FLinearColor(1.00f, 0.58f, 0.08f), true);
-			UMaterialInterface* BotPaints[3] = { BotOrange, BotBlue, BotYellow };
+			UMaterialInterface* Travertine = MakeColorMat(FLinearColor(0.94f, 0.94f, 0.92f));
+			UMaterialInterface* WarmGold   = MakeColorMat(FLinearColor(0.84f, 0.68f, 0.32f));
+			UMaterialInterface* GlassTint  = MakeColorMat(FLinearColor(0.28f, 0.72f, 0.86f));
+			UMaterialInterface* CyanGlow   = MakeColorMat(FLinearColor(0.14f, 0.90f, 1.00f), true);
+			UMaterialInterface* StonePlinth = MakeColorMat(FLinearColor(0.36f, 0.39f, 0.43f));
 
-			// 1) Giant Friendly Stylized Robots standing along outer ridges!
-			for (int32 r = 0; r < 8; r++)
+			// 1) Sleek Modern Solarpunk Terrace Pavilions
+			for (int32 p = 0; p < 3; p++)
 			{
-				const float Side = (r % 2 == 0) ? -1.f : 1.f;
+				const float Side = (p % 2 == 0) ? -1.f : 1.f;
+				FVector2D PP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.28f + p * 0.32f)) + Right2 * (Side * 34.f), Side, 11.f, PP)) continue;
+				const float GY = MinGround9(PP.X, PP.Y, 9.f);
+				if (GY < Hole.WaterLevel + 0.5f) continue;
+				const FRotator Rot(0.f, CourseYaw + Side * 22.f, 0.f);
+				AddMatShape(TEXT("Cube"), StonePlinth, Hq::ToUnreal(PP.X, GY - 0.6f, PP.Y), FVector(18.f, 12.f, 3.6f), Rot);
+				AddMatShape(TEXT("Cube"), Travertine,  Hq::ToUnreal(PP.X, GY + 1.5f, PP.Y), FVector(19.f, 13.f, 0.7f), Rot);
+				AddMatShape(TEXT("Cube"), GlassTint,   Hq::ToUnreal(PP.X, GY + 4.4f, PP.Y), FVector(13.5f, 8.2f, 5.2f), Rot);
+				AddMatShape(TEXT("Cube"), Travertine,  Hq::ToUnreal(PP.X, GY + 7.4f, PP.Y), FVector(21.f, 14.5f, 0.9f), Rot);
+				AddMatShape(TEXT("Cube"), CyanGlow,    Hq::ToUnreal(PP.X, GY + 7.95f, PP.Y), FVector(19.8f, 13.6f, 0.22f), Rot, false);
+				AddMatShape(TEXT("Cube"), Travertine,  Hq::ToUnreal(PP.X, GY + 10.6f, PP.Y), FVector(12.f, 8.0f, 0.7f), Rot);
+				AddMatShape(TEXT("Cube"), GlassTint,   Hq::ToUnreal(PP.X, GY + 9.2f, PP.Y), FVector(9.2f, 6.0f, 2.8f), Rot);
+				for (int32 c = 0; c < 4; c++)
+				{
+					const float Cx = (c < 2 ? -7.8f : 7.8f);
+					const float Cz = (c % 2 == 0 ? -5.0f : 5.0f);
+					AddMatShape(TEXT("Cylinder"), WarmGold, Hq::ToUnreal(PP.X + Cx * 0.7f, GY + 4.4f, PP.Y + Cz * 0.7f), FVector(0.45f, 0.45f, 5.8f));
+				}
+			}
+
+			// 2) Grand Futuristic Solarpunk Resort Tower & Glowing Turquoise Water-Garden Boulders (matching menu card!)
+			{
+				const float Side = (Hole.Number % 2 == 0) ? -1.f : 1.f;
+				FVector2D HP;
+				if (FindSafeSpot(Pin2 + Fwd2 * 28.f + Right2 * (Side * 38.f), Side, 14.f, HP))
+				{
+					const float GY = MinGround9(HP.X, HP.Y, 14.f);
+					const FRotator Rot(0.f, CourseYaw + Side * 28.f, 0.f);
+					AddMatShape(TEXT("Cylinder"), StonePlinth, Hq::ToUnreal(HP.X, GY - 1.5f, HP.Y), FVector(28.f, 22.f, 6.f), Rot);
+					AddMatShape(TEXT("Cylinder"), Travertine,  Hq::ToUnreal(HP.X, GY + 4.5f, HP.Y), FVector(26.f, 20.f, 6.f), Rot);
+					AddMatShape(TEXT("Cylinder"), GlassTint,   Hq::ToUnreal(HP.X, GY + 10.5f, HP.Y), FVector(21.f, 16.f, 8.f), Rot);
+					AddMatShape(TEXT("Cylinder"), Travertine,  Hq::ToUnreal(HP.X, GY + 15.2f, HP.Y), FVector(29.f, 22.f, 1.4f), Rot);
+					AddMatShape(TEXT("Cylinder"), CyanGlow,    Hq::ToUnreal(HP.X, GY + 16.1f, HP.Y), FVector(27.f, 20.5f, 0.45f), Rot, false);
+					AddMatShape(TEXT("Cylinder"), Travertine,  Hq::ToUnreal(HP.X, GY + 24.f, HP.Y), FVector(13.f, 13.f, 18.f), Rot);
+					AddMatShape(TEXT("Cylinder"), GlassTint,   Hq::ToUnreal(HP.X, GY + 24.f, HP.Y), FVector(14.2f, 10.2f, 12.f), Rot);
+					AddMatShape(TEXT("Cylinder"), CyanGlow,    Hq::ToUnreal(HP.X, GY + 33.2f, HP.Y), FVector(11.f, 11.f, 0.55f), Rot, false);
+				}
+			}
+			const TCHAR* ResortRock = TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high");
+			for (int32 rk = 0; rk < 6; rk++)
+			{
+				const float Side = (rk % 2 == 0) ? -1.f : 1.f;
 				FVector2D RP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.14f + r * 0.11f)) + Right2 * (Side * (24.f + (r % 3) * 8.f)), Side, 7.f, RP)) continue;
-				const float GY = Hole.HeightAt(RP.X, RP.Y);
-				if (GY < Hole.WaterLevel + 0.2f) continue;
-				const float Yaw = CourseYaw + (Side > 0.f ? 115.f : -115.f);
-				const FRotator RRot(0.f, Yaw, 0.f);
-				UMaterialInterface* Paint = BotPaints[r % 3];
-				// Legs sunk 1.5m into ground
-				AddMatShape(TEXT("Cube"), DarkMetal, Hq::ToUnreal(RP.X, GY + 1.8f, RP.Y) + RRot.RotateVector(FVector(0, -140, 0)), FVector(1.8f, 1.6f, 5.0f), RRot);
-				AddMatShape(TEXT("Cube"), DarkMetal, Hq::ToUnreal(RP.X, GY + 1.8f, RP.Y) + RRot.RotateVector(FVector(0,  140, 0)), FVector(1.8f, 1.6f, 5.0f), RRot);
-				// Torso + glowing chest core
-				AddMatShape(TEXT("Cube"), Paint, Hq::ToUnreal(RP.X, GY + 6.4f, RP.Y), FVector(3.8f, 5.2f, 5.0f), RRot);
-				AddMatShape(TEXT("Sphere"), NeonCyan, Hq::ToUnreal(RP.X, GY + 6.6f, RP.Y) + RRot.RotateVector(FVector(195, 0, 0)), FVector(1.35f), RRot, false);
-				// Head + glowing visor eyes + antenna
-				AddMatShape(TEXT("Cube"), SteelMat, Hq::ToUnreal(RP.X, GY + 10.6f, RP.Y), FVector(3.0f, 3.8f, 2.8f), RRot);
-				AddMatShape(TEXT("Cube"), NeonCyan, Hq::ToUnreal(RP.X, GY + 10.8f, RP.Y) + RRot.RotateVector(FVector(155, 0, 0)), FVector(0.35f, 2.8f, 0.85f), RRot, false);
-				AddMatShape(TEXT("Cylinder"), SteelMat, Hq::ToUnreal(RP.X, GY + 13.0f, RP.Y), FVector(0.28f, 0.28f, 2.2f));
-				AddMatShape(TEXT("Sphere"), NeonAmber, Hq::ToUnreal(RP.X, GY + 14.3f, RP.Y), FVector(0.75f), FRotator::ZeroRotator, false);
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.14f + rk * 0.14f)) + Right2 * (Side * 24.f), Side, 7.f, RP)) continue;
+				const float MinY = MinGround9(RP.X, RP.Y, 4.f);
+				if (MinY < Hole.WaterLevel - 0.5f) continue;
+				SpawnStaticAsset(ResortRock, Hq::ToUnreal(RP.X, MinY - 2.0f, RP.Y), FRotator(0.f, CourseYaw + rk * 61.f, 0.f), FVector(1.0f, 1.0f, 0.65f), true);
+				AddMatShape(TEXT("Cylinder"), CyanGlow, Hq::ToUnreal(RP.X, MinY + 0.35f, RP.Y), FVector(3.8f, 3.8f, 0.25f), FRotator::ZeroRotator, false);
 			}
 
-			// 2) Giant Glowing Power Batteries + Neon Portal Pylons
-			for (int32 b = 0; b < 8; b++)
+			// 3) Manicured Architectural Cypress, Ginkgo & Lavender Resort Gardens
+			TArray<FTransform> ResortCypress, ResortGinkgo, ResortLav;
+			for (int32 g = 0; g < 22; g++)
 			{
-				const float Side = (b % 2 == 0) ? 1.f : -1.f;
-				FVector2D BP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.12f + b * 0.11f)) + Right2 * (Side * 19.f), Side, 5.f, BP)) continue;
-				const float GY = Hole.HeightAt(BP.X, BP.Y);
+				const float Side = (g % 2 == 0) ? -1.f : 1.f;
+				FVector2D GP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.08f + g * 0.042f)) + Right2 * (Side * (18.f + (g % 3) * 5.5f)), Side, 4.5f, GP)) continue;
+				const float GY = Hole.HeightAt(GP.X, GP.Y);
 				if (GY < Hole.WaterLevel + 0.2f) continue;
-				AddMatShape(TEXT("Cylinder"), DarkMetal, Hq::ToUnreal(BP.X, GY + 0.8f, BP.Y), FVector(2.8f, 2.8f, 2.6f));
-				AddMatShape(TEXT("Cylinder"), (b % 2 == 0) ? NeonLime : NeonCyan, Hq::ToUnreal(BP.X, GY + 3.4f, BP.Y), FVector(2.4f, 2.4f, 4.0f), FRotator::ZeroRotator, false);
-				AddMatShape(TEXT("Cylinder"), BotOrange, Hq::ToUnreal(BP.X, GY + 5.7f, BP.Y), FVector(2.8f, 2.8f, 0.9f));
+				if (g % 3 == 0)
+					ResortGinkgo.Add(FTransform(FRotator(0.f, (float)(g * 47), 0.f), Hq::ToUnreal(GP.X, GY - 0.5f, GP.Y), FVector(1.15, 1.15, 14.f + (g % 4) * 2.5f)));
+				else
+					ResortCypress.Add(FTransform(FRotator(0.f, (float)(g * 63), 0.f), Hq::ToUnreal(GP.X, GY - 0.5f, GP.Y), FVector(1.05, 1.05, 16.f + (g % 4) * 2.8f)));
+				ResortLav.Add(FTransform(FRotator(0.f, (float)(g * 31), 0.f), Hq::ToUnreal(GP.X - Right2.X * Side * 2.6f, GY - 0.1f, GP.Y - Right2.Y * Side * 2.6f), FVector(1.25, 1.25, 1.3f)));
 			}
-
-			// 3) Varied Solar-Punk Command Towers & Geodesic Domes on the horizon!
-			for (int32 t = 0; t < 3; t++)
-			{
-				const float Side = (t == 1) ? 0.15f : ((t == 0) ? -1.1f : 1.1f);
-				const FVector2D TP = Pin2 + Fwd2 * (120.f + t * 34.f) + Right2 * (Side * 68.f);
-				const float GY = Hole.HeightAt(TP.X, TP.Y);
-				const float TH = (t == 1) ? 46.f : (t == 0 ? 32.f : 38.f);
-				AddMatShape(TEXT("Cube"),     DarkMetal, Hq::ToUnreal(TP.X, GY + TH * 0.45f - 4.f, TP.Y), FVector(13.f, 13.f, TH + 8.f), FRotator(0.f, CourseYaw + t * 22.f, 0.f));
-				AddMatShape(TEXT("Cube"),     (t % 2 == 0) ? BotOrange : BotBlue, Hq::ToUnreal(TP.X, GY + TH * 0.65f, TP.Y), FVector(14.5f, 14.5f, 4.5f), FRotator(0.f, CourseYaw + t * 22.f, 0.f));
-				AddMatShape(TEXT("Cylinder"), NeonCyan,  Hq::ToUnreal(TP.X, GY + TH * 0.85f, TP.Y), FVector(15.f, 15.f, 2.2f), FRotator::ZeroRotator, false);
-				AddMatShape(TEXT("Cylinder"), SteelMat,  Hq::ToUnreal(TP.X, GY + TH + 6.f, TP.Y),   FVector(1.8f, 1.8f, 14.f));
-				AddMatShape(TEXT("Sphere"),   NeonAmber, Hq::ToUnreal(TP.X, GY + TH + 13.5f, TP.Y), FVector(3.2f), FRotator::ZeroRotator, false);
-			}
+			SpawnSkinnedGrove(TEXT("cypress"), ResortCypress, false, true);
+			SpawnSkinnedGrove(TEXT("ginkgo"), ResortGinkgo, false, true);
+			SpawnSkinnedGrove(TEXT("lavender"), ResortLav, false, false);
 		}
 
 		// =====================================================================
-		// F. SPACE HOP — Ringed Saturn, Warp Rings, Floating Asteroids, Colony Domes & UFOs!
+		// F. SPACE HOP — Dramatisk Basalt- & Kristall-Exoplanet (ZERO white balls on sticks!)
 		// =====================================================================
 		else if (Hole.Course == TEXT("space-hop"))
 		{
-			UMaterialInterface* SaturnGold = MakeColorMat(FLinearColor(0.94f, 0.72f, 0.36f));
-			UMaterialInterface* RingCream  = MakeColorMat(FLinearColor(0.92f, 0.86f, 0.74f));
-			UMaterialInterface* MoonSilver = MakeColorMat(FLinearColor(0.76f, 0.80f, 0.86f));
-			UMaterialInterface* DomeWhite  = MakeColorMat(FLinearColor(0.92f, 0.95f, 0.98f));
-			UMaterialInterface* UfoChrome  = MakeColorMat(FLinearColor(0.70f, 0.76f, 0.84f));
-			UMaterialInterface* WarpCyan   = MakeColorMat(FLinearColor(0.10f, 0.92f, 1.00f), true);
-			UMaterialInterface* WarpViolet = MakeColorMat(FLinearColor(0.74f, 0.24f, 1.00f), true);
+			UMaterialInterface* Titanium   = MakeColorMat(FLinearColor(0.76f, 0.80f, 0.86f));
+			UMaterialInterface* ObsGlass   = MakeColorMat(FLinearColor(0.18f, 0.62f, 0.84f));
+			UMaterialInterface* CyanCryst  = MakeColorMat(FLinearColor(0.12f, 0.90f, 1.00f), true);
+			UMaterialInterface* ViolCryst  = MakeColorMat(FLinearColor(0.62f, 0.24f, 1.00f), true);
+			UMaterialInterface* SapphCryst = MakeColorMat(FLinearColor(0.20f, 0.52f, 1.00f), true);
+			UMaterialInterface* SaturnGold = MakeColorMat(FLinearColor(0.95f, 0.78f, 0.44f));
+			UMaterialInterface* RingCream  = MakeColorMat(FLinearColor(0.90f, 0.84f, 0.68f));
+			UMaterialInterface* CrystMats[3] = { CyanCryst, ViolCryst, SapphCryst };
 
-			// 1) Colossal Ringed Saturn Planet + Silver Moon high in the sky ahead of the tee!
+			// 1) Majestic Ringed Saturn + Moon high in the sunlit exoplanet sky
 			{
-				const FVector2D SatP = Tee2 + Fwd2 * (HoleDistM + 680.f) + Right2 * ((Hole.Number % 2 == 0) ? -210.f : 210.f);
-				const float SatY = Hole.Tee.Y + 255.f;
-				AddMatShape(TEXT("Sphere"), SaturnGold, Hq::ToUnreal(SatP.X, SatY, SatP.Y), FVector(128.f), FRotator::ZeroRotator, false);
-				AddMatShape(TEXT("Cylinder"), RingCream, Hq::ToUnreal(SatP.X, SatY, SatP.Y), FVector(265.f, 265.f, 3.5f), FRotator(18.f, CourseYaw + 25.f, 22.f), false);
-				const FVector2D MoonP = Tee2 + Fwd2 * (HoleDistM + 540.f) + Right2 * ((Hole.Number % 2 == 0) ? 240.f : -240.f);
-				AddMatShape(TEXT("Sphere"), MoonSilver, Hq::ToUnreal(MoonP.X, Hole.Tee.Y + 190.f, MoonP.Y), FVector(58.f), FRotator::ZeroRotator, false);
+				const FVector2D SkyP = Tee2 + Fwd2 * (HoleDistM + 580.f) + Right2 * 170.f;
+				const float SkyY = Hole.Tee.Y + 235.f;
+				AddMatShape(TEXT("Sphere"),   SaturnGold, Hq::ToUnreal(SkyP.X, SkyY, SkyP.Y), FVector(120.f), FRotator::ZeroRotator, false);
+				AddMatShape(TEXT("Cylinder"), RingCream,  Hq::ToUnreal(SkyP.X, SkyY, SkyP.Y), FVector(270.f, 270.f, 2.2f), FRotator(22.f, CourseYaw + 20.f, 15.f), false);
+				const FVector2D MoonP = Tee2 + Fwd2 * (HoleDistM + 480.f) - Right2 * 210.f;
+				AddMatShape(TEXT("Sphere"),   Titanium,   Hq::ToUnreal(MoonP.X, Hole.Tee.Y + 190.f, MoonP.Y), FVector(52.f), FRotator::ZeroRotator, false);
 			}
 
-			// 2) Glowing Cyan & Violet Warp-Rings framing the outer corridor!
-			for (int32 w = 0; w < 6; w++)
+			// 2) Real Textured Volcanic Basalt & Dolerite Cliff Formations + Luminous Crystal Clusters
+			const TCHAR* BasaltPaths[2] = {
+				TEXT("/Game/Megascans/Cliffs/Volcanic_Dolerite_Cliff/volcanic_dolerite_cliff_qegwv_high/StaticMeshes/volcanic_dolerite_cliff_qegwv_high.volcanic_dolerite_cliff_qegwv_high"),
+				TEXT("/Game/Megascans/Cliffs/Massive_Nordic_Coastal_Cliff/massive_nordic_coastal_cliff_vdssailfa_high/StaticMeshes/massive_nordic_coastal_cliff_vdssailfa_high.massive_nordic_coastal_cliff_vdssailfa_high"),
+			};
+			for (int32 r = 0; r < 14; r++)
 			{
-				const float Side = (w % 2 == 0) ? -1.f : 1.f;
-				FVector2D WP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.18f + w * 0.14f)) + Right2 * (Side * 24.f), Side, 6.f, WP)) continue;
-				const float GY = Hole.HeightAt(WP.X, WP.Y);
-				UMaterialInterface* RingMat = (w % 2 == 0) ? WarpCyan : WarpViolet;
-				// Glowing portal arch made of two pillars + glowing overhead ring bar
-				AddMatShape(TEXT("Cylinder"), DomeWhite, Hq::ToUnreal(WP.X - Right2.X * 3.5f, GY + 5.5f, WP.Y - Right2.Y * 3.5f), FVector(1.0f, 1.0f, 13.f));
-				AddMatShape(TEXT("Cylinder"), DomeWhite, Hq::ToUnreal(WP.X + Right2.X * 3.5f, GY + 5.5f, WP.Y + Right2.Y * 3.5f), FVector(1.0f, 1.0f, 13.f));
-				AddMatShape(TEXT("Cylinder"), RingMat,   Hq::ToUnreal(WP.X, GY + 11.5f, WP.Y), FVector(1.3f, 1.3f, 8.5f), FRotator(0.f, CourseYaw, 90.f), false);
-				AddMatShape(TEXT("Sphere"),   RingMat,   Hq::ToUnreal(WP.X, GY + 12.2f, WP.Y), FVector(2.2f), FRotator::ZeroRotator, false);
-			}
+				const float Side = (r % 2 == 0) ? -1.f : 1.f;
+				FVector2D RP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.08f + r * 0.072f)) + Right2 * (Side * (24.f + (r % 3) * 10.f)), Side, 9.f, RP)) continue;
+				const float MinY = MinGround9(RP.X, RP.Y, 6.f);
+				const float Sc = 2.0f + (r % 4) * 0.65f;
+				SpawnStaticAsset(BasaltPaths[r % 2], Hq::ToUnreal(RP.X, MinY - 3.2f, RP.Y), FRotator(0.f, (float)(r * 61 + Seed), 0.f), FVector(Sc, Sc, Sc * 0.95f), true);
 
-			// 3) Jagged Volcanic Basalt Cliffs + Floating Crystal Asteroids!
-			UStaticMesh* BasaltMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Megascans/Cliffs/Volcanic_Dolerite_Cliff/volcanic_dolerite_cliff_qegwv_high/StaticMeshes/volcanic_dolerite_cliff_qegwv_high.volcanic_dolerite_cliff_qegwv_high"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-			for (int32 a = 0; a < 8; a++)
-			{
-				const float Side = (a % 2 == 0) ? 1.f : -1.f;
-				FVector2D AP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.14f + a * 0.12f)) + Right2 * (Side * (36.f + (a % 3) * 14.f)), Side, 9.f, AP)) continue;
-				const float GY = Hole.HeightAt(AP.X, AP.Y);
-				if (BasaltMesh)
+				const int32 Spires = 4 + (r % 2);
+				for (int32 sp = 0; sp < Spires; sp++)
 				{
-					const float BasS = 0.045f + (a % 3) * 0.015f;
-					PlaceStaticMesh(BasaltMesh, Hq::ToUnreal(AP.X, GY - 2.5f, AP.Y), FVector(BasS), FRotator(0.f, a * 47.f, 0.f));
+					// Place glowing crystal clusters on the tee-facing & fairway-facing flanks of each basalt outcrop so they burst visibly from the rock!
+					const FVector2D TowardPlay = (-Right2 * Side * 0.85f - Fwd2 * 0.45f).GetSafeNormal();
+					const float Spread = (sp - 1.5f) * 3.6f;
+					const FVector2D CP = RP + TowardPlay * (7.5f + (sp % 2) * 3.0f) + Fwd2 * Spread;
+					const float CY = Hole.HeightAt(CP.X, CP.Y);
+					const float H = 5.5f + ((r + sp * 3) % 4) * 2.1f;
+					const float W = 1.5f + (sp == 0 ? 0.9f : 0.35f);
+					const float Tilt = (sp == 0) ? 10.f : (18.f + sp * 5.f);
+					AddMatShape(TEXT("Cone"), CrystMats[(r + sp) % 3],
+						Hq::ToUnreal(CP.X, CY + H * 0.42f - 1.2f, CP.Y),
+						FVector(W, W, H), FRotator(Tilt, (float)(r * 45 + sp * 95), 0.f), false);
 				}
-				// Floating crystal asteroid high above!
-				const float FloatY = GY + 20.f + (a % 4) * 7.f;
-				AddMatShape(TEXT("Sphere"), MoonSilver, Hq::ToUnreal(AP.X, FloatY, AP.Y), FVector(5.5f, 4.2f, 3.8f), FRotator(a * 20.f, a * 35.f, 0.f));
-				AddMatShape(TEXT("Cone"), (a % 2 == 0) ? WarpCyan : WarpViolet, Hq::ToUnreal(AP.X, FloatY + 3.4f, AP.Y), FVector(2.2f, 2.2f, 5.2f), FRotator::ZeroRotator, false);
 			}
 
-			// 4) Pressurized Lunar Colony Domes + Retro Chrome UFO Saucers!
+			// 2b) Iconic Glowing Stargate Portal Ring on the left/right mid-ridge (matching Space Hop menu card!)
+			{
+				const float PortalSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+				FVector2D GP;
+				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.52f) + Right2 * (PortalSide * 38.f), PortalSide, 12.f, GP))
+				{
+					const float GY = MinGround9(GP.X, GP.Y, 10.f);
+					constexpr int32 RingSegs = 16;
+					const float RingR = 14.f;
+					for (int32 rs = 0; rs < RingSegs; rs++)
+					{
+						const float A = (rs / (float)RingSegs) * 2.f * PI;
+						const FVector2D Off = Right2 * (FMath::Cos(A) * RingR);
+						const float ZOff = FMath::Sin(A) * RingR + RingR + 1.f;
+						AddMatShape(TEXT("Cube"), (rs % 2 == 0) ? Titanium : CyanCryst, Hq::ToUnreal(GP.X + Off.X, GY + ZOff, GP.Y + Off.Y), FVector(2.2f, 4.2f, 4.2f), FRotator(0.f, CourseYaw, FMath::RadiansToDegrees(A)), false);
+					}
+				}
+			}
+
+			// 3) Sleek Glass & Titanium Observatory Domes perched on distant basalt mesas
 			for (int32 d = 0; d < 2; d++)
 			{
 				const float Side = (d == 0) ? -1.f : 1.f;
 				FVector2D DP;
-				if (!FindSafeSpot(Pin2 + Fwd2 * (26.f + d * 24.f) + Right2 * (Side * 38.f), Side, 11.f, DP)) continue;
-				const float GY = Hole.HeightAt(DP.X, DP.Y);
-				AddMatShape(TEXT("Sphere"), DomeWhite, Hq::ToUnreal(DP.X, GY + 1.5f, DP.Y), FVector(16.f, 16.f, 12.f));
-				AddMatShape(TEXT("Cylinder"), WarpCyan, Hq::ToUnreal(DP.X, GY + 4.0f, DP.Y), FVector(16.4f, 16.4f, 1.4f), FRotator::ZeroRotator, false);
-				// Hovering UFO saucer above the dome!
-				AddMatShape(TEXT("Cylinder"), UfoChrome, Hq::ToUnreal(DP.X, GY + 28.f, DP.Y), FVector(12.f, 12.f, 1.8f));
-				AddMatShape(TEXT("Sphere"),   WarpCyan,  Hq::ToUnreal(DP.X, GY + 29.8f, DP.Y), FVector(5.5f, 5.5f, 3.8f), FRotator::ZeroRotator, false);
+				if (!FindSafeSpot(Pin2 + Fwd2 * (28.f + d * 24.f) + Right2 * (Side * 42.f), Side, 12.f, DP)) continue;
+				const float GY = MinGround9(DP.X, DP.Y, 9.f);
+				AddMatShape(TEXT("Cylinder"), Titanium,  Hq::ToUnreal(DP.X, GY - 0.5f, DP.Y), FVector(16.f, 16.f, 4.5f));
+				AddMatShape(TEXT("Sphere"),   ObsGlass,  Hq::ToUnreal(DP.X, GY + 2.2f, DP.Y), FVector(14.5f, 14.5f, 11.5f));
+				AddMatShape(TEXT("Cylinder"), CyanCryst, Hq::ToUnreal(DP.X, GY + 2.4f, DP.Y), FVector(15.6f, 15.6f, 0.45f), FRotator::ZeroRotator, false);
 			}
 		}
 
 		// =====================================================================
-		// G. ZOMBIE GARDEN — Bright Sunny PvZ Backyard (Sunflowers, Pumpkins, Goofy Zombies & Picket Fences!)
+		// G. ZOMBIE GARDEN — Mystisk Höst- & Ruinpark i Dagsljus (ZERO cartoon zombies/boxes!)
 		// =====================================================================
 		else if (Hole.Course == TEXT("zombie-garden"))
 		{
-			UMaterialInterface* WhitePicket = MakeColorMat(FLinearColor(0.96f, 0.96f, 0.94f));
-			UMaterialInterface* StemGreen   = MakeColorMat(FLinearColor(0.14f, 0.58f, 0.16f));
-			UMaterialInterface* SunYellow   = MakeColorMat(FLinearColor(1.00f, 0.84f, 0.08f));
-			UMaterialInterface* SunBrown    = MakeColorMat(FLinearColor(0.36f, 0.20f, 0.08f));
-			UMaterialInterface* PumpOrange  = MakeColorMat(FLinearColor(0.98f, 0.44f, 0.06f));
-			UMaterialInterface* ZomGreen    = MakeColorMat(FLinearColor(0.34f, 0.78f, 0.24f));
-			UMaterialInterface* CoatBrown   = MakeColorMat(FLinearColor(0.42f, 0.28f, 0.16f));
-			UMaterialInterface* SlimeGlow   = MakeColorMat(FLinearColor(0.34f, 1.00f, 0.16f), true);
-			UMaterialInterface* ManorPurp   = MakeColorMat(FLinearColor(0.38f, 0.28f, 0.48f));
+			UMaterialInterface* StonePost  = MakeColorMat(FLinearColor(0.38f, 0.38f, 0.37f));
+			UMaterialInterface* AmberGlow  = MakeColorMat(FLinearColor(1.00f, 0.68f, 0.16f), true);
 
-			// 1) Giant Smiling Sunflowers along both flanks!
-			for (int32 f = 0; f < 10; f++)
+			// 1) Authentic Weathered Medieval Stone Ruins & Watchtowers
+			const TCHAR* RuinWalls[4] = {
+				TEXT("/Game/Smugglers_cove/meshes/structures/SM_fort_01_tower_round.SM_fort_01_tower_round"),
+				TEXT("/Game/Smugglers_cove/meshes/structures/SM_fort_01_wall_thin_gate_01.SM_fort_01_wall_thin_gate_01"),
+				TEXT("/Game/Smugglers_cove/meshes/structures/SM_fort_01_wall_thick_straight_01.SM_fort_01_wall_thick_straight_01"),
+				TEXT("/Game/Smugglers_cove/meshes/structures/SM_fort_01_wall_thick_corner_01.SM_fort_01_wall_thick_corner_01"),
+			};
+			for (int32 r = 0; r < 6; r++)
 			{
-				const float Side = (f % 2 == 0) ? -1.f : 1.f;
-				FVector2D FP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.18f + f * 0.085f)) + Right2 * (Side * (21.f + (f % 3) * 7.f)), Side, 6.f, FP)) continue;
-				const float GY = Hole.HeightAt(FP.X, FP.Y);
-				if (GY < Hole.WaterLevel + 0.2f) continue;
-				const float H = 7.5f + (f % 3) * 2.0f;
-				AddMatShape(TEXT("Cylinder"), StemGreen, Hq::ToUnreal(FP.X, GY + H * 0.5f - 1.0f, FP.Y), FVector(0.85f, 0.85f, H + 2.0f));
-				AddMatShape(TEXT("Cylinder"), SunYellow, Hq::ToUnreal(FP.X, GY + H + 0.8f, FP.Y), FVector(5.4f, 5.4f, 0.7f), FRotator(90.f, CourseYaw, 0.f));
-				AddMatShape(TEXT("Cylinder"), SunBrown,  Hq::ToUnreal(FP.X, GY + H + 0.8f, FP.Y), FVector(3.1f, 3.1f, 0.9f), FRotator(90.f, CourseYaw, 0.f));
+				const float Side = (r % 2 == 0) ? -1.f : 1.f;
+				FVector2D RP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.16f + r * 0.15f)) + Right2 * (Side * (28.f + (r % 2) * 8.f)), Side, 10.f, RP)) continue;
+				const float MinY = MinGround9(RP.X, RP.Y, 6.f);
+				if (MinY < Hole.WaterLevel + 0.4f) continue;
+				const float Sc = (r % 4 == 0) ? 1.35f : 1.15f;
+				SpawnStaticAsset(RuinWalls[r % 4], Hq::ToUnreal(RP.X, MinY - 1.8f, RP.Y), FRotator(0.f, CourseYaw + Side * 28.f + r * 35.f, 0.f), FVector(Sc, Sc, Sc * 1.1f), true);
 			}
 
-			// 2) Giant Orange Pumpkin Clusters + Goofy Cartoon Garden Zombies (with traffic cone hats!)
-			for (int32 z = 0; z < 8; z++)
+			// 2) Mossy Granite & Forest Cliff Outcrops + Quixel Japanese Stone Bridge
+			const TCHAR* RuinRocks[2] = {
+				TEXT("/Game/Megascans/Cliffs/Nordic_Forest_Cliff_Large/nordic_forest_cliff_large_xibldbu_high/StaticMeshes/nordic_forest_cliff_large_xibldbu_high.nordic_forest_cliff_large_xibldbu_high"),
+				TEXT("/Game/Megascans/Cliffs/Granite_Cliff/granite_cliff_rivav_high/StaticMeshes/granite_cliff_rivav_high.granite_cliff_rivav_high"),
+			};
+			for (int32 rk = 0; rk < 7; rk++)
 			{
-				const float Side = (z % 2 == 0) ? 1.f : -1.f;
-				FVector2D ZP;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.14f + z * 0.11f)) + Right2 * (Side * 24.f), Side, 5.5f, ZP)) continue;
-				const float GY = Hole.HeightAt(ZP.X, ZP.Y);
-				if (GY < Hole.WaterLevel + 0.2f) continue;
-				// Giant pumpkin + stem
-				AddMatShape(TEXT("Sphere"),   PumpOrange, Hq::ToUnreal(ZP.X, GY + 1.3f, ZP.Y), FVector(3.6f, 3.6f, 2.8f));
-				AddMatShape(TEXT("Cylinder"), StemGreen,  Hq::ToUnreal(ZP.X, GY + 2.8f, ZP.Y), FVector(0.45f, 0.45f, 1.1f));
-				// Goofy cartoon garden zombie beside the pumpkin
-				const FVector2D GP = ZP + Right2 * (Side * 4.5f);
-				const float ZY = Hole.HeightAt(GP.X, GP.Y);
-				const FRotator ZRot(0.f, CourseYaw + (Side > 0.f ? 110.f : -110.f), 0.f);
-				AddMatShape(TEXT("Cube"), CoatBrown, Hq::ToUnreal(GP.X, ZY + 2.2f, GP.Y), FVector(1.5f, 2.1f, 3.2f), ZRot);
-				AddMatShape(TEXT("Sphere"), ZomGreen, Hq::ToUnreal(GP.X, ZY + 4.6f, GP.Y), FVector(2.0f), ZRot);
-				// Traffic-cone hat!
-				AddMatShape(TEXT("Cone"), PumpOrange, Hq::ToUnreal(GP.X, ZY + 6.4f, GP.Y), FVector(1.7f, 1.7f, 2.2f), FRotator(8.f, CourseYaw, 0.f));
+				const float Side = (rk % 2 == 0) ? 1.f : -1.f;
+				FVector2D KP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.12f + rk * 0.13f)) + Right2 * (Side * 26.f), Side, 8.f, KP)) continue;
+				const float MinY = MinGround9(KP.X, KP.Y, 5.f);
+				if (MinY < Hole.WaterLevel - 0.5f) continue;
+				const float Sc = 1.8f + (rk % 3) * 0.45f;
+				SpawnStaticAsset(RuinRocks[rk % 2], Hq::ToUnreal(KP.X, MinY - 2.4f, KP.Y), FRotator(0.f, CourseYaw + rk * 67.f, 0.f), FVector(Sc, Sc, Sc * 0.85f), true);
 			}
-
-			// 3) White Suburban Picket Fence segments + Glowing Slime Cauldrons + Whimsical Manor
-			for (const float Side : { -1.f, 1.f })
+			if (!Hole.Bridge.bValid)
 			{
-				for (int32 seg = 0; seg < 8; seg++)
+				const float BrSide = (Hole.Number % 2 == 0) ? -1.f : 1.f;
+				FVector2D BrXZ;
+				if (FindSafeSpot(Tee2 + Fwd2 * FMath::Clamp(HoleDistM * 0.45f, 55.f, 130.f) + Right2 * (BrSide * 26.f), BrSide, 10.f, BrXZ))
 				{
-					FVector2D PP;
-					if (!FindSafeSpot(Tee2 + Fwd2 * (28.f + seg * (HoleDistM * 0.10f)) + Right2 * (Side * 20.f), Side, 4.f, PP)) continue;
-					const float GY = Hole.HeightAt(PP.X, PP.Y);
-					AddMatShape(TEXT("Cube"), WhitePicket, Hq::ToUnreal(PP.X, GY + 0.9f, PP.Y), FVector(6.5f, 0.25f, 2.0f), FRotator(0.f, CourseYaw, 0.f));
+					const float BrY = FMath::Max(Hole.WaterLevel + 0.40f, Hole.HeightAt(BrXZ.X, BrXZ.Y));
+					SpawnFabBridge(Hq::ToUnreal(BrXZ.X, BrY, BrXZ.Y), CourseYaw + (BrSide > 0.f ? -32.f : 32.f), 13.f, 3.6f, true);
 				}
 			}
-			// Whimsical Victorian Manor + Glowing Slime Cauldron behind the green!
+
+			// 3) Overgrown Ferns, Golden-Crimson Autumn Oaks & Warm Glowing Amber Stone Lanterns
+			TArray<FTransform> RuinFerns, RuinOaks;
+			for (int32 i = 0; i < 16; i++)
 			{
-				const float Side = (Hole.Number % 2 == 0) ? -1.f : 1.f;
-				FVector2D MP;
-				if (FindSafeSpot(Pin2 + Fwd2 * 38.f + Right2 * (Side * 34.f), Side, 11.f, MP))
+				const float Side = (i % 2 == 0) ? -1.f : 1.f;
+				FVector2D LP;
+				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * (0.08f + i * 0.056f)) + Right2 * (Side * (18.f + (i % 3) * 5.f)), Side, 4.5f, LP)) continue;
+				const float GY = Hole.HeightAt(LP.X, LP.Y);
+				if (GY < Hole.WaterLevel + 0.25f) continue;
+				RuinFerns.Add(FTransform(FRotator(0.f, (float)(i * 53), 0.f), Hq::ToUnreal(LP.X, GY - 0.15f, LP.Y), FVector(1.4, 1.4, 1.9f + (i % 3) * 0.5f)));
+				if (i % 2 == 0)
 				{
-					const float GY = Hole.HeightAt(MP.X, MP.Y);
-					AddMatShape(TEXT("Cube"), ManorPurp, Hq::ToUnreal(MP.X, GY + 6.5f, MP.Y), FVector(16.f, 12.f, 15.f), FRotator(0.f, CourseYaw, 0.f));
-					AddMatShape(TEXT("Cone"), Asset<UMaterialInterface>(TEXT("/Game/SW/M_SlateRoof.M_SlateRoof")), Hq::ToUnreal(MP.X, GY + 17.5f, MP.Y), FVector(19.f, 19.f, 10.f));
-					AddMatShape(TEXT("Sphere"), SlimeGlow, Hq::ToUnreal(MP.X - Right2.X * Side * 12.f, GY + 1.4f, MP.Y - Right2.Y * Side * 12.f), FVector(4.5f, 4.5f, 2.2f), FRotator::ZeroRotator, false);
+					AddMatShape(TEXT("Cylinder"), StonePost, Hq::ToUnreal(LP.X, GY + 1.0f, LP.Y), FVector(0.45f, 0.45f, 2.6f));
+					AddMatShape(TEXT("Sphere"),   AmberGlow, Hq::ToUnreal(LP.X, GY + 2.45f, LP.Y), FVector(0.68f), FRotator::ZeroRotator, false);
+					AddMatShape(TEXT("Cone"),     StonePost, Hq::ToUnreal(LP.X, GY + 2.95f, LP.Y), FVector(1.15f, 1.15f, 0.55f));
+				}
+				if (i % 2 == 0)
+				{
+					RuinOaks.Add(FTransform(FRotator(0.f, (float)(i * 77), 0.f), Hq::ToUnreal(LP.X + Right2.X * Side * 6.f, GY - 0.7f, LP.Y + Right2.Y * Side * 6.f), FVector(1.38, 1.38, 20.f + (i % 4) * 3.5f)));
 				}
 			}
+			SpawnSkinnedGrove(TEXT("fern"), RuinFerns, false, false);
+			SpawnSkinnedGrove(TEXT("maple"), RuinOaks, true, true);
 		}
-
 		// Flush all batched themed biome shapes as InstancedStaticMeshComponents (minimal draw calls & fast hole switches!)
 		UMaterialInterface* DefaultWhiteMat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_White.M_White"));
 		for (auto& Pair : ShapeBatches)
@@ -6212,7 +6349,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 16. FORESTED AUTUMN MOUNTAIN BACKDROP (GSPro Image 3 blazing autumn peak!)
 	// =========================================================================
-	if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("block-kingdom"))
+	if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley") || Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("robot-golf") || Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden"))
 	{
 		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
 		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
@@ -6221,7 +6358,7 @@ void AHqWorld::BuildCourseProps()
 		const bool bSakuraRange = (Hole.Course == TEXT("old-heath"));
 		const bool bDinoMtn = (Hole.Course == TEXT("dino-safari"));
 		const bool bPirateMtn = (Hole.Course == TEXT("pirate-island"));
-		const bool bMagicMtn = (Hole.Course == TEXT("magic-golf")) || (Hole.Course == TEXT("block-kingdom"));
+		const bool bMagicMtn = (Hole.Course == TEXT("magic-golf")) || (Hole.Course == TEXT("block-kingdom")) || (Hole.Course == TEXT("block-valley")) || (Hole.Course == TEXT("candy-land")) || (Hole.Course == TEXT("horse-golf")) || (Hole.Course == TEXT("robot-golf")) || (Hole.Course == TEXT("space-hop")) || (Hole.Course == TEXT("zombie-garden"));
 		const bool bEpicRange = bDinoMtn || bPirateMtn || bMagicMtn;
 		const float HoleDist = FVector2D::Distance(Tee2D, Pin2D);
 		// Horizon design:
@@ -7234,6 +7371,10 @@ void AHqWorld::ResetTrail()
 
 void AHqWorld::UpdateTrail(const FHqFrame& A, const FHqFrame& B, const FVector& BallAt, float DeltaSeconds)
 {
+	if (!FMath::IsFinite(BallAt.X) || !FMath::IsFinite(BallAt.Y) || !FMath::IsFinite(BallAt.Z))
+	{
+		return;
+	}
 	const double Now = FPlatformTime::Seconds();
 	// a new shot: the ball leaves from rest (or jumps back to the tee / a drop after a mulligan)
 	const bool bNewShot = B.bFlying && (!bTrailShot || !A.bFlying || (bTrailTip && FVector::DistSquared(TrailTip, BallAt) > FMath::Square(5000.0)));
@@ -7258,7 +7399,9 @@ void AHqWorld::UpdateTrail(const FHqFrame& A, const FHqFrame& B, const FVector& 
 
 		// near or on the ground: the ball's middle is then only a little above the turf
 		const double Gx = BallAt.Y / 100.0, Gz = -BallAt.X / 100.0;
-		const double Above = BallAt.Z / 100.0 - Hole.HeightAt((float)Gx, (float)Gz);
+		const bool bHasHeightGrid = (Hole.Nx >= 2 && Hole.Nz >= 2 && Hole.Heights.Num() >= Hole.Nx * Hole.Nz);
+		const double GroundY = bHasHeightGrid ? (double)Hole.HeightAt((float)Gx, (float)Gz) : 0.0;
+		const double Above = BallAt.Z / 100.0 - GroundY;
 		const bool bNearGround = Above < 0.45;
 
 		// slow roll on the ground: no more points (tiny terrain steps would zig-zag the line);

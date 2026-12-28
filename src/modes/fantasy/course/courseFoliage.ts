@@ -524,8 +524,9 @@ function buildInstancedOrganicCanopyTrees(
 
   // Optional secondary blossom accent cards (~18% of Magic/Candy trees have soft fairy-tale blossoms)
   const useBlossomAccent = theme === "magic-golf" || theme === "candy-land";
-  const blossomTrees = useBlossomAccent ? trees.filter((t) => t.tint > 0.82) : [];
-  const greenTrees = useBlossomAccent ? trees.filter((t) => t.tint <= 0.82) : trees;
+  const blossomCutoff = theme === "candy-land" ? 0.42 : 0.82;
+  const blossomTrees = useBlossomAccent ? trees.filter((t) => t.tint > blossomCutoff) : [];
+  const greenTrees = useBlossomAccent ? trees.filter((t) => t.tint <= blossomCutoff) : trees;
 
   const cardsPerTree = 18;
   const cardOffsets: [number, number, number, number, number, number][] = [
