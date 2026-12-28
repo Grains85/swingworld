@@ -931,6 +931,72 @@ return lerp(float3(0.038, 0.030, 0.012), float3(0.095, 0.052, 0.014), n);
     number(bg, 0.10, P.MP_SPECULAR, 100)
     done(bg)
 
+    # Commercial-grade PBR micro-textured voxel block shader (reads VertexColor RGB=albedo*AO, A=material channel)
+    vb = material("M_VoxelBlock", tangent_space_normal=False)
+    vb_vc = node(vb, unreal.MaterialExpressionVertexColor, -1100, -240)
+    vb_wp = node(vb, unreal.MaterialExpressionWorldPosition, -1100, -100)
+    vb_wn = node(vb, unreal.MaterialExpressionVertexNormalWS, -1100, 40)
+    vb_col = code(vb, """
+float3 cell16 = floor(Wp / 16.0);
+float3 cell50 = floor(Wp / 50.0);
+float h16 = frac(sin(dot(cell16, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+float h50 = frac(sin(dot(cell50, float3(93.989, 67.345, 29.117))) * 24634.6345);
+float3 col = Vc.rgb;
+float matId = VcA;
+if (matId < 0.18) {
+    // Craggy alpine stone / castle masonry: pixel grain + horizontal rock/brick strata
+    float strata = sin(cell50.z * 1.35 + h50 * 2.4) * 0.085;
+    float grain = (h16 - 0.5) * 0.22 + (h50 - 0.5) * 0.14 + strata;
+    col *= (1.0 + grain);
+    float3 f100 = frac(Wp / 100.0);
+    float edge = min(min(min(f100.x, 1.0 - f100.x), min(f100.y, 1.0 - f100.y)), min(f100.z, 1.0 - f100.z));
+    col *= lerp(0.84, 1.0, smoothstep(0.0, 0.06, edge));
+} else if (matId < 0.42) {
+    // Lush voxel grass & mossy ledges: organic pixel speckle
+    float grain = (h16 - 0.5) * 0.20 + (h50 - 0.5) * 0.10;
+    col *= (1.0 + grain);
+} else if (matId < 0.65) {
+    // Medieval timber & half-timber: elongated wood plank grain
+    float3 plankCell = floor(float3(Wp.x / 48.0, Wp.y / 48.0, Wp.z / 14.0));
+    float hp = frac(sin(dot(plankCell, float3(41.1, 19.7, 73.3))) * 19384.23);
+    col *= (0.88 + hp * 0.24 + (h16 - 0.5) * 0.10);
+} else if (matId < 0.88) {
+    // Warm terracotta roof tiles: overlapping horizontal shingle bands
+    float row = frac(Wp.z / 28.0);
+    float tile = frac(sin(dot(floor(Wp / 24.0), float3(17.3, 53.7, 91.1))) * 31823.7);
+    col *= (0.86 + tile * 0.24) * lerp(0.82, 1.06, smoothstep(0.0, 0.22, row));
+} else {
+    // Alpine snow: subtle crisp sparkle
+    col *= (0.94 + h16 * 0.12);
+}
+return max(col, float3(0.005, 0.005, 0.005));
+""", {"Vc": (vb_vc, ""), "VcA": (vb_vc, "A"), "Wp": (vb_wp, "")}, 3, -200)
+    vb_n = code(vb, """
+float3 c1 = floor(Wp / 16.0);
+float hA = frac(sin(dot(c1, float3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5;
+float hB = frac(sin(dot(c1, float3(39.346, 11.135, 83.155))) * 43758.5453) - 0.5;
+float str = (VcA < 0.18) ? 0.20 : ((VcA < 0.88) ? 0.13 : 0.07);
+return normalize(Wn + float3(hA * str, hB * str, (hA - hB) * str * 0.4));
+""", {"Wp": (vb_wp, ""), "Wn": (vb_wn, ""), "VcA": (vb_vc, "A")}, 3, 20)
+    vb_r = code(vb, """
+float h16 = frac(sin(dot(floor(Wp / 16.0), float3(12.9898, 78.233, 37.719))) * 43758.5453);
+float baseR = (VcA < 0.18) ? 0.84 : ((VcA < 0.42) ? 0.89 : ((VcA < 0.65) ? 0.78 : ((VcA < 0.88) ? 0.64 : 0.50)));
+return clamp(baseR + (h16 - 0.5) * 0.12, 0.35, 0.96);
+""", {"Wp": (vb_wp, ""), "VcA": (vb_vc, "A")}, 1, 140)
+    plug(vb_col, P.MP_BASE_COLOR)
+    plug(vb_n, P.MP_NORMAL)
+    plug(vb_r, P.MP_ROUGHNESS)
+    number(vb, 0.28, P.MP_SPECULAR, 220)
+    done(vb)
+
+    # Warm glowing voxel lantern & castle/cottage window emissive shader
+    ve = material("M_VoxelEmissive")
+    ve_vc = node(ve, unreal.MaterialExpressionVertexColor, -600, -120)
+    plug(ve_vc, P.MP_BASE_COLOR)
+    plug(code(ve, "return Vc.rgb * 4.2;", {"Vc": (ve_vc, "")}, 3, 20), P.MP_EMISSIVE_COLOR)
+    number(ve, 0.35, P.MP_ROUGHNESS, 120)
+    done(ve)
+
     # Tournament red & yellow enamel paints (hazard stakes, 100m/150m yardage stakes)
     redp = material("M_RedPaint")
     plug(node(redp, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.76, 0.035, 0.024, 1.0)), P.MP_BASE_COLOR)

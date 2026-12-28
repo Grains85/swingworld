@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "HqHole.h"
 #include "HqVoxel.h"
+#include "HqBlockKingdom.h"
 #include "HqWorld.generated.h"
 
 class ACameraActor;
@@ -207,6 +208,7 @@ private:
 	double WebRetryAt = 0.0;
 	FHqHole Hole;
 	FHqVoxelEngine VoxelEngine;
+	FHqBlockKingdomViews BlockKingdomViews;
 	TArray<FHqFrame> Frames;
 	/** The game's clock less ours, so that frames that arrive unevenly are shown evenly. */
 	double ClockOffset = 0.0;

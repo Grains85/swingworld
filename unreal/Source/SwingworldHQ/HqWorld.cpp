@@ -892,6 +892,7 @@ void AHqWorld::MountWebBrowser()
 void AHqWorld::ClearHole()
 {
 	VoxelEngine.Reset();
+	BlockKingdomViews = FHqBlockKingdomViews{};
 	for (UActorComponent* Part : HoleParts)
 	{
 		if (Part) Part->DestroyComponent();
@@ -985,6 +986,7 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 void AHqWorld::BuildHole()
 {
 	VoxelEngine.Reset();
+	BlockKingdomViews = FHqBlockKingdomViews{};
 	for (UActorComponent* Part : HoleParts)
 	{
 		if (Part) Part->DestroyComponent();
@@ -1043,9 +1045,10 @@ void AHqWorld::BuildHole()
 	const bool bCliffCoast = (Hole.Course == TEXT("cliff-coast"));
 	if (CloudComp)
 	{
-		CloudComp->SetVisibility(!bBlockCourse);
-		CloudComp->SetHiddenInGame(bBlockCourse);
-		if (!bBlockCourse)
+		const bool bHideVolClouds = bBlockCourse && !bBlockKingdom;
+		CloudComp->SetVisibility(!bHideVolClouds);
+		CloudComp->SetHiddenInGame(bHideVolClouds);
+		if (!bHideVolClouds)
 		{
 			// Distinct cloud layer altitude & thickness per realistic world & season
 			if (bCliffCoast)
@@ -1184,21 +1187,29 @@ void AHqWorld::BuildHole()
 			HeightFog->FogInscatteringLuminance = FLinearColor(0.54f, 0.68f, 0.88f, 1.f);
 			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.06f, 0.86f, 0.62f, 1.f);
 		}
+		else if (bBlockKingdom)
+		{
+			// Block Kingdom: crisp foreground + soft alpine valley mist layering the fine-scale voxel peaks (Ref 1!)
+			HeightFog->FogDensity = Hole.bAutumn ? 0.00058f : 0.00052f;
+			HeightFog->FogHeightFalloff = 0.095f;
+			HeightFog->StartDistance = 16000.f;
+			HeightFog->FogMaxOpacity = Hole.bAutumn ? 0.58f : 0.54f;
+			HeightFog->FogInscatteringLuminance = Hole.bAutumn ? FLinearColor(0.74f, 0.62f, 0.48f, 1.f) : FLinearColor(0.56f, 0.74f, 0.94f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = Hole.bAutumn ? FLinearColor(1.22f, 0.80f, 0.40f, 1.f) : FLinearColor(1.14f, 0.94f, 0.62f, 1.f);
+		}
 		else if (bBlockCourse)
 		{
 			if (Hole.bAutumn)
 			{
-				// Block Autumn: warm golden harvest atmosphere (Block Kingdom) / atmospheric canyon mist (Block Valley)
-				HeightFog->FogDensity = bBlockValley ? 0.00062f : 0.00050f;
+				HeightFog->FogDensity = 0.00062f;
 				HeightFog->FogHeightFalloff = 0.08f;
 				HeightFog->StartDistance = 28000.f;
 				HeightFog->FogMaxOpacity = 0.58f;
-				HeightFog->FogInscatteringLuminance = bBlockValley ? FLinearColor(0.68f, 0.56f, 0.50f, 1.f) : FLinearColor(0.76f, 0.60f, 0.44f, 1.f);
+				HeightFog->FogInscatteringLuminance = FLinearColor(0.68f, 0.56f, 0.50f, 1.f);
 				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.16f, 0.78f, 0.42f, 1.f);
 			}
 			else
 			{
-				// Block Summer: crystal-clear bright voxel-world blue sky
 				HeightFog->FogDensity = 0.00046f;
 				HeightFog->FogHeightFalloff = 0.08f;
 				HeightFog->StartDistance = 36000.f;
@@ -1628,22 +1639,23 @@ void AHqWorld::BuildGround()
 					else if (Te < 0.0f)
 					{
 						// Clean crisp voxel tee turf with mowing stripes
-						R = (bStripe ? 74 : 64) + Var / 2; G = (bStripe ? 158 : 144) + Var / 2; B = (bStripe ? 62 : 54) + Var / 2;
+						R = (bStripe ? 48 : 42) + Var / 3; G = (bStripe ? 114 : 104) + Var / 3; B = (bStripe ? 40 : 34) + Var / 3;
 					}
 					else if (Fw < 0.0f)
 					{
 						// Sunlit two-tone emerald voxel mowing stripes (zero neon green!)
 						if (Hole.bAutumn)
 						{
-							R = (bStripe ? 92 : 79) + Var / 2;
-							G = (bStripe ? 142 : 126) + Var / 2;
-							B = (bStripe ? 58 : 49) + Var / 2;
+							// Healthy rich emerald championship fairway in Autumn (ZERO orange/brown grass!)
+							R = (bStripe ? 56 : 48) + Var / 3;
+							G = (bStripe ? 120 : 108) + Var / 3;
+							B = (bStripe ? 42 : 36) + Var / 3;
 						}
 						else
 						{
-							R = (bStripe ? 70 : 58) + Var / 2;
-							G = (bStripe ? 152 : 136) + Var / 2;
-							B = (bStripe ? 58 : 50) + Var / 2;
+							R = (bStripe ? 52 : 44) + Var / 3;
+							G = (bStripe ? 122 : 110) + Var / 3;
+							B = (bStripe ? 42 : 36) + Var / 3;
 						}
 					}
 					else if (Path < 0.0f)
@@ -1675,17 +1687,19 @@ void AHqWorld::BuildGround()
 						// Rich voxel meadow rough (Sommar emerald vs Höst golden harvest / amber canyon)
 						if (Hole.bAutumn)
 						{
-							const int32 Pat = (int32)((Hh >> 4) % 5u);
-							if (Pat == 0)      { R = 158 + Var; G = 104 + Var; B = 46 + Var; } // warm amber
-							else if (Pat == 1) { R = 144 + Var; G = 116 + Var; B = 50 + Var; } // golden ochre
-							else if (Pat == 2) { R = 104 + Var; G = 122 + Var; B = 48 + Var; } // olive meadow
-							else               { R = 122 + Var; G = 116 + Var; B = 48 + Var; } // harvest grass
+							// Cohesive lush meadow-olive rough with gentle organic clover/moss patches (ZERO orange checkerboard!)
+							const float Patch = 0.5f + 0.5f * FMath::Sin(Wx * 0.08f + FMath::Cos(Wz * 0.07f) * 1.4f);
+							R = FMath::RoundToInt(FMath::Lerp(46.f, 64.f, Patch)) + Var / 3;
+							G = FMath::RoundToInt(FMath::Lerp(94.f, 106.f, Patch)) + Var / 3;
+							B = FMath::RoundToInt(FMath::Lerp(32.f, 40.f, Patch)) + Var / 3;
 						}
 						else
 						{
-							R = (bChecker ? 52 : 44) + Var;
-							G = (bChecker ? 120 : 106) + Var;
-							B = (bChecker ? 44 : 38) + Var;
+							// Natural lush meadow rough with organic low-frequency patches (no distracting big checker!)
+							const float Patch = 0.5f + 0.5f * FMath::Sin(Wx * 0.09f + FMath::Cos(Wz * 0.08f) * 1.3f);
+							R = FMath::RoundToInt(FMath::Lerp(36.f, 48.f, Patch)) + Var / 3;
+							G = FMath::RoundToInt(FMath::Lerp(88.f, 104.f, Patch)) + Var / 3;
+							B = FMath::RoundToInt(FMath::Lerp(32.f, 40.f, Patch)) + Var / 3;
 						}
 					}
 
@@ -1720,10 +1734,7 @@ void AHqWorld::BuildGround()
 				int32 R = 48 + Var, G = 112 + Var, B = 42 + Var;
 				if (Hole.bAutumn)
 				{
-					const int32 Pat = (int32)((Hh >> 4) % 4u);
-					if (Pat == 0)      { R = 152 + Var; G = 104 + Var; B = 46 + Var; }
-					else if (Pat == 1) { R = 138 + Var; G = 114 + Var; B = 50 + Var; }
-					else               { R = 112 + Var; G = 118 + Var; B = 48 + Var; }
+					R = 60 + Var / 2; G = 116 + Var / 2; B = 44 + Var / 2;
 				}
 				const int32 O = (V * ApRes + U) * 4;
 				Px[O + 0] = (uint8)FMath::Clamp(B, 0, 255);
@@ -3104,6 +3115,7 @@ void AHqWorld::BuildMarkers()
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), FVector(0.122, 0.122, 0.004)));
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
 	PinTop = Pin + FVector(0, 0, 255);
+	if (Hole.Course == TEXT("block-kingdom")) return; // World-specific medieval voxel furniture built in HqBlockKingdom
 
 	// Handcrafted rustic Nordic timber & granite tee markers (weathered timber block + colored tournament cap)
 	const float C = FMath::Cos(Hole.TeeHeading);
@@ -3436,6 +3448,8 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 1. TEE BOX FURNITURE (Iteration 6): Hole-info sign, Nordic slatted bench, sleeper edging
 	// =========================================================================
+	if (Hole.Course != TEXT("block-kingdom"))
+	{
 	// 1a) Championship golf-club tee sign (left flank of tee, angled toward player, dynamic 1024x640 plaque)
 	{
 		const float X = Hole.Tee.X + C * (-3.75f) + S * 6.45f;
@@ -3529,6 +3543,7 @@ void AHqWorld::BuildCourseProps()
 		PlaceLocalBox(BaseU, BenchYaw, FVector(24, 0, 81), FVector(4.f, 158, 12.f), TEXT("M_Timber"), -12.f, 0.f);
 	}
 
+	}
 	// (tee sign plinth & bench rest directly on turf without protruding border planks)
 
 	// =========================================================================
@@ -5805,7 +5820,11 @@ void AHqWorld::BuildCourseProps()
 		//    - Block Kingdom: Monumental multi-tower medieval voxel castle + living village
 		//    - Block Valley:  Towering stepped canyon cliffs + monumental stone arch + crystal cave + cascading voxel waterfalls
 		// ---------------------------------------------------------------------
-		if (Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))
+		if (Hole.Course == TEXT("block-kingdom"))
+		{
+			HqBlockKingdom::Build(this, Hole, HoleParts, BlockKingdomViews);
+		}
+		else if (Hole.bBlock || Hole.Course == TEXT("block-valley"))
 		{
 			const bool bValley = (Hole.Course == TEXT("block-valley"));
 			const bool bKingdom = (Hole.Course == TEXT("block-kingdom"));
@@ -7798,8 +7817,9 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 16. HORIZON MOUNTAIN BACKDROP (TRUE 3D STEPPED VOXEL MOUNTAINS IN BLOCK WORLDS!)
 	// =========================================================================
-	const bool bBlockMtnWorld = Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley");
-	if (bBlockMtnWorld)
+	const bool bBlockMtnWorld = (Hole.bBlock && Hole.Course != TEXT("block-kingdom")) || Hole.Course == TEXT("block-valley");
+	if (Hole.Course == TEXT("block-kingdom")) { /* Fine-scale voxel alpine mountains built in HqBlockKingdom::Build */ }
+	else if (bBlockMtnWorld)
 	{
 		// ZERO smooth Snow_Mountain_Peak or smooth MtnRidge in Block worlds!
 		// Build a monumental multi-layered stepped 3D voxel mountain range wrapping the horizon.
@@ -9063,6 +9083,26 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 					const FVector From = Hq::ToUnreal(Hole.Tee) + FVector(0, 0, 170);
 					Camera->SetActorLocationAndRotation(From, (Hq::ToUnreal(Hole.Pin) - From).Rotation());
 				}
+			}
+			else if (BlockKingdomViews.bValid && ViewMode.Equals(TEXT("castle"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockKingdomViews.CastleCam, (BlockKingdomViews.CastleLook - BlockKingdomViews.CastleCam).Rotation());
+				PlaceGrass(BlockKingdomViews.CastleCam);
+			}
+			else if (BlockKingdomViews.bValid && ViewMode.Equals(TEXT("forest"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockKingdomViews.ForestCam, (BlockKingdomViews.ForestLook - BlockKingdomViews.ForestCam).Rotation());
+				PlaceGrass(BlockKingdomViews.ForestCam);
+			}
+			else if (BlockKingdomViews.bValid && ViewMode.Equals(TEXT("river"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockKingdomViews.RiverCam, (BlockKingdomViews.RiverLook - BlockKingdomViews.RiverCam).Rotation());
+				PlaceGrass(BlockKingdomViews.RiverCam);
+			}
+			else if (BlockKingdomViews.bValid && ViewMode.Equals(TEXT("overview"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockKingdomViews.OverviewCam, (BlockKingdomViews.OverviewLook - BlockKingdomViews.OverviewCam).Rotation());
+				PlaceGrass(BlockKingdomViews.OverviewCam);
 			}
 			else if (ViewMode.Equals(TEXT("approach"), ESearchCase::IgnoreCase))
 			{
