@@ -1031,24 +1031,75 @@ void AHqWorld::BuildHole()
 		const FVector3f MiddaySun(FMath::Sin(Az) * CosE, FMath::Sin(ElevRad), -FMath::Cos(Az) * CosE);
 		SunDirUnreal = Hq::Direction(MiddaySun).GetSafeNormal();
 	}
-	if (bBlockCourse && Hole.bAutumn)
+	if (Hole.bAutumn && (bBlockCourse || Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath")))
 	{
-		// Warm golden harvest afternoon sun for Block Autumn worlds (still bright for projector!)
-		const float ElevRadA = FMath::DegreesToRadians(44.0f);
+		// Warm golden autumn sunlight (46-47 deg realistic / 44 deg block: cinematic warmth with ZERO dark fairway shadows on projector!)
+		const float ElevRadA = FMath::DegreesToRadians(bBlockCourse ? 44.0f : 46.5f);
 		const float AzA = Hole.TeeHeading + ((Hole.Number % 2 == 0) ? -0.72f : 0.72f);
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzA) * FMath::Cos(ElevRadA), FMath::Sin(ElevRadA), -FMath::Cos(AzA) * FMath::Cos(ElevRadA))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
+	const bool bAutumnRidge = (Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("parkland"));
+	const bool bCliffCoast = (Hole.Course == TEXT("cliff-coast"));
 	if (CloudComp)
 	{
 		CloudComp->SetVisibility(!bBlockCourse);
 		CloudComp->SetHiddenInGame(bBlockCourse);
+		if (!bBlockCourse)
+		{
+			// Distinct cloud layer altitude & thickness per realistic world & season
+			if (bCliffCoast)
+			{
+				CloudComp->SetLayerBottomAltitude(Hole.bAutumn ? 2.1f : 3.2f);
+				CloudComp->SetLayerHeight(Hole.bAutumn ? 6.2f : 4.2f);
+			}
+			else if (bHeath)
+			{
+				CloudComp->SetLayerBottomAltitude(Hole.bAutumn ? 1.9f : 2.3f);
+				CloudComp->SetLayerHeight(Hole.bAutumn ? 6.8f : 5.8f);
+			}
+			else if (bAutumnRidge)
+			{
+				CloudComp->SetLayerBottomAltitude(Hole.bAutumn ? 2.8f : 3.6f);
+				CloudComp->SetLayerHeight(Hole.bAutumn ? 5.0f : 3.8f);
+			}
+			else
+			{
+				CloudComp->SetLayerBottomAltitude(2.6f);
+				CloudComp->SetLayerHeight(5.4f);
+			}
+			CloudComp->MarkRenderStateDirty();
+		}
 	}
 	if (SkyAtmo)
 	{
-		SkyAtmo->RayleighScatteringScale = bCoastal ? 0.036f : 0.033f;
-		SkyAtmo->MieScatteringScale = bCoastal ? 0.0058f : (bHeath ? 0.0045f : 0.0042f);
-		SkyAtmo->MieAnisotropy = bCoastal ? 0.85f : 0.80f;
+		if (bCliffCoast)
+		{
+			// Legendary Coast: vivid crisp marine-blue summer sky vs dramatic golden-slate Atlantic autumn sky
+			SkyAtmo->RayleighScatteringScale = Hole.bAutumn ? 0.036f : 0.044f;
+			SkyAtmo->MieScatteringScale = Hole.bAutumn ? 0.0086f : 0.0038f;
+			SkyAtmo->MieAnisotropy = Hole.bAutumn ? 0.88f : 0.84f;
+		}
+		else if (bHeath)
+		{
+			// Ancient Scottish Highlands: cool dramatic highland blue vs moody copper-amber autumn sky
+			SkyAtmo->RayleighScatteringScale = Hole.bAutumn ? 0.028f : 0.030f;
+			SkyAtmo->MieScatteringScale = Hole.bAutumn ? 0.0094f : 0.0064f;
+			SkyAtmo->MieAnisotropy = Hole.bAutumn ? 0.84f : 0.78f;
+		}
+		else if (bAutumnRidge)
+		{
+			// Golden Alpine Valley: crystal-clear alpine sapphire (Summer) vs radiant Vermont golden autumn sky
+			SkyAtmo->RayleighScatteringScale = Hole.bAutumn ? 0.035f : 0.040f;
+			SkyAtmo->MieScatteringScale = Hole.bAutumn ? 0.0076f : 0.0030f;
+			SkyAtmo->MieAnisotropy = Hole.bAutumn ? 0.86f : 0.76f;
+		}
+		else
+		{
+			SkyAtmo->RayleighScatteringScale = bCoastal ? 0.036f : 0.033f;
+			SkyAtmo->MieScatteringScale = bCoastal ? 0.0058f : 0.0042f;
+			SkyAtmo->MieAnisotropy = bCoastal ? 0.85f : 0.80f;
+		}
 		SkyAtmo->MarkRenderStateDirty();
 	}
 	if (HeightFog)
@@ -1158,31 +1209,69 @@ void AHqWorld::BuildHole()
 		}
 		else if (bCoastal)
 		{
-			HeightFog->FogDensity = 0.00034f;
-			HeightFog->FogHeightFalloff = 0.12f;
-			HeightFog->StartDistance = 26000.f;
-			HeightFog->FogMaxOpacity = 0.34f;
-			HeightFog->FogInscatteringLuminance = FLinearColor(0.28f, 0.38f, 0.48f, 1.f);
-			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.05f, 0.66f, 0.30f, 1.f);
+			// Cliff Coast: seamless marine horizon blend (kills pale straight horizon seam!)
+			if (Hole.bAutumn)
+			{
+				HeightFog->FogDensity = 0.00028f;
+				HeightFog->FogHeightFalloff = 0.11f;
+				HeightFog->StartDistance = 42000.f;
+				HeightFog->FogMaxOpacity = 0.30f;
+				HeightFog->FogInscatteringLuminance = FLinearColor(0.46f, 0.46f, 0.52f, 1.f);
+				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.18f, 0.74f, 0.34f, 1.f);
+			}
+			else
+			{
+				HeightFog->FogDensity = 0.00024f;
+				HeightFog->FogHeightFalloff = 0.12f;
+				HeightFog->StartDistance = 44000.f;
+				HeightFog->FogMaxOpacity = 0.26f;
+				HeightFog->FogInscatteringLuminance = FLinearColor(0.28f, 0.50f, 0.84f, 1.f);
+				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.04f, 0.86f, 0.56f, 1.f);
+			}
 		}
 		else if (bHeath)
 		{
-			// Körsbärsdalen (Sakura Valley): crisp sunlit spring valley with soft warm misty mountain depth
-			HeightFog->FogDensity = 0.00038f;
-			HeightFog->FogHeightFalloff = 0.13f;
-			HeightFog->StartDistance = 24000.f;
-			HeightFog->FogMaxOpacity = 0.26f;
-			HeightFog->FogInscatteringLuminance = FLinearColor(0.38f, 0.44f, 0.62f, 1.f);
-			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.08f, 0.72f, 0.48f, 1.f);
+			// Old Heath (Ancient Scottish Highlands): atmospheric highland purple-slate haze vs golden-copper autumn mist
+			if (Hole.bAutumn)
+			{
+				HeightFog->FogDensity = 0.00054f;
+				HeightFog->FogHeightFalloff = 0.095f;
+				HeightFog->StartDistance = 20000.f;
+				HeightFog->FogMaxOpacity = 0.46f;
+				HeightFog->FogInscatteringLuminance = FLinearColor(0.60f, 0.48f, 0.42f, 1.f);
+				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.20f, 0.72f, 0.34f, 1.f);
+			}
+			else
+			{
+				HeightFog->FogDensity = 0.00046f;
+				HeightFog->FogHeightFalloff = 0.10f;
+				HeightFog->StartDistance = 22000.f;
+				HeightFog->FogMaxOpacity = 0.42f;
+				HeightFog->FogInscatteringLuminance = FLinearColor(0.42f, 0.48f, 0.72f, 1.f);
+				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.04f, 0.84f, 0.62f, 1.f);
+			}
 		}
 		else
 		{
-			HeightFog->FogDensity = 0.00050f;
-			HeightFog->FogHeightFalloff = 0.14f;
-			HeightFog->StartDistance = 19000.f;
-			HeightFog->FogMaxOpacity = 0.24f;
-			HeightFog->FogInscatteringLuminance = FLinearColor(0.32f, 0.42f, 0.58f, 1.f);
-			HeightFog->DirectionalInscatteringLuminance = FLinearColor(0.95f, 0.68f, 0.38f, 1.f);
+			// Autumn Ridge (The Golden Valley): crisp alpine sapphire mist (Summer) vs luminous golden-blue autumn valley mist (Autumn)
+			if (Hole.bAutumn)
+			{
+				HeightFog->FogDensity = 0.00058f;
+				HeightFog->FogHeightFalloff = 0.095f;
+				HeightFog->StartDistance = 19000.f;
+				HeightFog->FogMaxOpacity = 0.48f;
+				HeightFog->FogInscatteringLuminance = FLinearColor(0.54f, 0.50f, 0.62f, 1.f);
+				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.26f, 0.80f, 0.34f, 1.f);
+			}
+			else
+			{
+				HeightFog->FogDensity = 0.00042f;
+				HeightFog->FogHeightFalloff = 0.11f;
+				HeightFog->StartDistance = 24000.f;
+				HeightFog->FogMaxOpacity = 0.36f;
+				HeightFog->FogInscatteringLuminance = FLinearColor(0.36f, 0.54f, 0.84f, 1.f);
+				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.04f, 0.86f, 0.58f, 1.f);
+			}
 		}
 		HeightFog->MarkRenderStateDirty();
 	}
@@ -1209,25 +1298,35 @@ void AHqWorld::BuildHole()
 		}
 		UKismetMaterialLibrary::SetVectorParameterValue(GetWorld(), FoliageMpc, TEXT("Directional Light"), FLinearColor(SunDirUnreal.X, SunDirUnreal.Y, SunDirUnreal.Z, 1.f));
 	}
-	// Bright, crisp midday projector lighting across ALL courses (optional warm afternoon / lightly shaded bright daylight)
-	const float SunBaseTemp = bAfternoon ? 5250.f : (bSoftDay ? 6000.f : (Hole.bAutumn ? 5500.f : 5750.f));
+	// Bright, crisp midday projector lighting calibrated per world & season
+	const bool bRealBenchmark = bCliffCoast || bHeath || bAutumnRidge;
+	float SunBaseTemp = bAfternoon ? 5250.f : (bSoftDay ? 6000.f : (Hole.bAutumn ? 5150.f : 5800.f));
+	if (!bAfternoon && !bSoftDay && bRealBenchmark)
+	{
+		if (bCliffCoast)       SunBaseTemp = Hole.bAutumn ? 5100.f : 5850.f;
+		else if (bHeath)       SunBaseTemp = Hole.bAutumn ? 5000.f : 5600.f;
+		else if (bAutumnRidge) SunBaseTemp = Hole.bAutumn ? 4900.f : 5900.f;
+	}
 	const float SunBaseInt = bSoftDay ? 10.8f : (bAfternoon ? 14.2f : 14.8f);
-	const float SkyBaseInt = bSoftDay ? 1.48f : (bAfternoon ? 1.02f : 1.12f);
+	const float SkyBaseInt = bSoftDay ? 1.48f : (bAfternoon ? 1.02f : (Hole.bAutumn && bRealBenchmark ? 1.06f : 1.14f));
 	SunLight->Temperature = SunBaseTemp;
 	SunLight->SetIntensity(SunBaseInt);
 	if (SkyLight)
 	{
 		SkyLight->SetIntensity(SkyBaseInt);
 		SkyLight->LowerHemisphereColor = Hole.bAutumn
-			? FLinearColor(0.085f, 0.072f, 0.048f, 1.f)
-			: (bCoastal ? FLinearColor(0.048f, 0.082f, 0.095f, 1.f) : FLinearColor(0.062f, 0.090f, 0.054f, 1.f));
+			? FLinearColor(0.095f, 0.072f, 0.044f, 1.f)
+			: (bCoastal ? FLinearColor(0.045f, 0.088f, 0.105f, 1.f) : (bHeath ? FLinearColor(0.068f, 0.062f, 0.085f, 1.f) : FLinearColor(0.056f, 0.084f, 0.052f, 1.f)));
 	}
 	if (PostProcess)
 	{
-		PostProcess->Settings.AutoExposureBias = bSoftDay ? 0.32f : 0.28f;
-		PostProcess->Settings.ColorSaturation = FVector4(1.18f, 1.18f, 1.18f, 1.f);
-		PostProcess->Settings.ColorContrast = FVector4(1.10f, 1.10f, 1.10f, 1.f);
-		PostProcess->Settings.ColorGain = bAfternoon ? FVector4(1.03f, 1.00f, 0.96f, 1.f) : FVector4(1.02f, 1.01f, 0.99f, 1.f);
+		const float Sat = bRealBenchmark ? 1.08f : 1.18f;
+		PostProcess->Settings.AutoExposureBias = bSoftDay ? 0.32f : (bRealBenchmark ? 0.24f : 0.28f);
+		PostProcess->Settings.ColorSaturation = FVector4(Sat, Sat, Sat, 1.f);
+		PostProcess->Settings.ColorContrast = FVector4(bRealBenchmark ? 1.08f : 1.10f, bRealBenchmark ? 1.08f : 1.10f, bRealBenchmark ? 1.08f : 1.10f, 1.f);
+		PostProcess->Settings.ColorGain = (bAfternoon || (Hole.bAutumn && bRealBenchmark))
+			? FVector4(1.04f, 1.00f, 0.94f, 1.f)
+			: FVector4(1.01f, 1.01f, 1.00f, 1.f);
 		PostProcess->Settings.FilmToe = 0.34f;
 		PostProcess->Settings.FilmSlope = 0.90f;
 	}
@@ -1249,14 +1348,18 @@ void AHqWorld::BuildHole()
 	const float HoleMidZ = Hole.MinZ + Hole.Depth * 0.5f;
 	Water->SetWorldLocation(Hq::ToUnreal(HoleMidX, Hole.WaterLevel, HoleMidZ));
 	Water->SetWorldScale3D(bCoastal ? FVector(28000.0, 28000.0, 1.0) : FVector(6000.0, 6000.0, 1.0));
-	if (WaterMat) WaterMat->SetScalarParameterValue(TEXT("Coastal"), bCoastal ? 1.f : 0.f);
+	if (WaterMat)
+	{
+		WaterMat->SetScalarParameterValue(TEXT("Coastal"), bCoastal ? 1.f : 0.f);
+		WaterMat->SetScalarParameterValue(TEXT("Autumn"), Hole.bAutumn ? 1.f : 0.f);
+	}
 	// Sensible HUD defaults from the hole packet until live frames arrive
 	HoleNum = Hole.Number;
 	HolePar = Hole.Par;
 	if (CourseName.IsEmpty())
 	{
 		if (Hole.Key.Contains(TEXT("cliff-coast"))) CourseName = TEXT("Klippkusten");
-		else if (Hole.Key.Contains(TEXT("old-heath"))) CourseName = TEXT("Körsbärsdalen");
+		else if (Hole.Key.Contains(TEXT("old-heath"))) CourseName = bEnglish ? TEXT("Old Heath") : TEXT("Gamla Heden");
 		else if (Hole.Key.Contains(TEXT("dino-safari"))) CourseName = TEXT("Dino Safari");
 		else if (Hole.Key.Contains(TEXT("pirate-island"))) CourseName = bEnglish ? TEXT("Pirate Island") : TEXT("Piratön");
 		else if (Hole.Key.Contains(TEXT("magic-golf"))) CourseName = bEnglish ? TEXT("Magic Golf") : TEXT("Magisk Golf");
@@ -1632,7 +1735,9 @@ void AHqWorld::BuildGround()
 			BlockApronTex->UpdateResource();
 		}
 
-		if (UMaterialInterface* BasePlaque = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Plaque.M_Plaque")))
+		UMaterialInterface* BasePlaque = Asset<UMaterialInterface>(TEXT("/Game/SW/M_BlockGround.M_BlockGround"));
+		if (!BasePlaque) BasePlaque = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Plaque.M_Plaque"));
+		if (BasePlaque)
 		{
 			if (BlockGroundTex)
 			{
@@ -1655,6 +1760,8 @@ void AHqWorld::BuildGround()
 		Turf->SetScalarParameterValue(TEXT("Fringe"), Hole.FringeNorm);
 		Turf->SetScalarParameterValue(TEXT("Heading"), Hole.TeeHeading);
 		Turf->SetScalarParameterValue(TEXT("FescueAmt"), Hole.Arch.FescueProminence);
+		const float BiomeVal = (Hole.Course == TEXT("cliff-coast")) ? 1.f : ((Hole.Course == TEXT("old-heath")) ? 2.f : 0.f);
+		Turf->SetScalarParameterValue(TEXT("CourseBiome"), BiomeVal);
 	}
 	GroundTurf = Turf;
 
@@ -2487,20 +2594,22 @@ void AHqWorld::BuildPlants()
 		FString BiomeSpecies = Name;
 		if (Hole.Course == TEXT("cliff-coast"))
 		{
-			if (Name == TEXT("spruce") || Name == TEXT("birch")) BiomeSpecies = TEXT("aleppo");
-			else if (Name == TEXT("oak")) BiomeSpecies = TEXT("cedar");
+			if (Name == TEXT("spruce")) BiomeSpecies = TEXT("aleppo");
+			else if (Name == TEXT("birch")) BiomeSpecies = Hole.bAutumn ? TEXT("birch") : TEXT("aleppo");
+			else if (Name == TEXT("oak")) BiomeSpecies = Hole.bAutumn ? TEXT("oak") : TEXT("cedar");
 			else if (Name == TEXT("maple")) BiomeSpecies = TEXT("cypress");
 			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("beach_rose");
 			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("heather");
 		}
 		else if (Hole.Course == TEXT("old-heath"))
 		{
-			if (Name == TEXT("maple")) BiomeSpecies = TEXT("yoshino_cherry");
-			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("cypress");
-			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("bamboo");
-			else if (Name == TEXT("oak")) BiomeSpecies = TEXT("ginkgo");
+			// Authentic Scottish Highlands: hardy Scots pine, highland spruce, golden birch, windswept oak, bracken fern & purple heather!
+			if (Name == TEXT("maple")) BiomeSpecies = TEXT("oak");
+			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("pine");
+			else if (Name == TEXT("birch")) BiomeSpecies = TEXT("birch");
+			else if (Name == TEXT("oak")) BiomeSpecies = TEXT("oak");
 			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
-			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("lavender");
+			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("heather");
 		}
 		else if (Hole.Course == TEXT("dino-safari"))
 		{
@@ -4167,7 +4276,21 @@ void AHqWorld::BuildCourseProps()
 		}
 		const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
 		Mtns->CreateMeshSection_LinearColor(0, MV, MT, MN, MUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
-		if (UMaterialInterface* MM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_DistantMountain.M_DistantMountain"))) Mtns->SetMaterial(0, MM);
+		if (UMaterialInterface* MM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_DistantMountain.M_DistantMountain")))
+		{
+			UMaterialInstanceDynamic* MtnMid = UMaterialInstanceDynamic::Create(MM, this);
+			if (Hole.Course == TEXT("old-heath"))
+			{
+				MtnMid->SetVectorParameterValue(TEXT("HazeTint"), Hole.bAutumn ? FLinearColor(0.32f, 0.24f, 0.22f, 1.f) : FLinearColor(0.20f, 0.22f, 0.34f, 1.f));
+				MtnMid->SetVectorParameterValue(TEXT("PeakTint"), Hole.bAutumn ? FLinearColor(0.14f, 0.10f, 0.09f, 1.f) : FLinearColor(0.08f, 0.09f, 0.16f, 1.f));
+			}
+			else
+			{
+				MtnMid->SetVectorParameterValue(TEXT("HazeTint"), Hole.bAutumn ? FLinearColor(0.30f, 0.25f, 0.28f, 1.f) : FLinearColor(0.18f, 0.27f, 0.42f, 1.f));
+				MtnMid->SetVectorParameterValue(TEXT("PeakTint"), Hole.bAutumn ? FLinearColor(0.12f, 0.10f, 0.14f, 1.f) : FLinearColor(0.06f, 0.11f, 0.20f, 1.f));
+			}
+			Mtns->SetMaterial(0, MtnMid);
+		}
 	}
 
 	// =========================================================================
@@ -4551,60 +4674,34 @@ void AHqWorld::BuildCourseProps()
 
 		// B) Carved Granite Stone Lanterns (Toro) — auto-uses local Fab lantern if installed, else crisp procedural Japanese Toro
 		const TArray<UStaticMesh*> LocalLanterns = FindLocalMegascansMeshes(TEXT("lantern"));
-		auto PlaceStoneLantern = [&](float LX, float LZ, float Scale)
+		// B) Ancient Scottish Highland Standing Stones (weathered granite monoliths framing the heath)
 		{
-			const float LY = Hole.HeightAt(LX, LZ);
-			if (LY < Hole.WaterLevel + 0.15f) return;
-			if (LocalLanterns.Num() > 0)
+			FRandomStream StoneDice(Hole.Number * 6131 + 29);
+			const float RingSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+			const FVector2D CircleCenter = Tee2D + FwdS * 74.f + RightS * (RingSide * 34.f);
+			for (int32 Si = 0; Si < 7; Si++)
 			{
-				UStaticMeshComponent* LC = NewObject<UStaticMeshComponent>(this);
-				LC->SetStaticMesh(LocalLanterns[0]);
-				LC->SetupAttachment(RootComponent);
-				LC->SetMobility(EComponentMobility::Static);
-				LC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				const FBox B = LocalLanterns[0]->GetBoundingBox();
-				const double Sc = (195.0 * Scale) / FMath::Max(20.0, B.Max.Z - B.Min.Z);
-				FVector At = Hq::ToUnreal(LX, LY, LZ);
-				At.Z += -B.Min.Z * Sc;
-				LC->SetWorldTransform(FTransform(FRotator(0.f, SakuraYawDeg, 0.f), At, FVector(Sc)));
-				LC->RegisterComponent();
-				HoleParts.Add(LC);
-				return;
+				const float Ang = ((float)Si / 7.f) * UE_TWO_PI + 0.35f;
+				const float Rad = 7.5f + StoneDice.FRandRange(-1.2f, 1.4f);
+				const FVector2D SP = CircleCenter + FVector2D(FMath::Cos(Ang) * Rad, FMath::Sin(Ang) * Rad);
+				const float SY = Hole.HeightAt(SP.X, SP.Y);
+				if (SY < Hole.WaterLevel + 0.4f) continue;
+				const float MonH = StoneDice.FRandRange(3.2f, 5.4f);
+				const float MonW = StoneDice.FRandRange(0.95f, 1.45f);
+				const float MonD = StoneDice.FRandRange(0.55f, 0.85f);
+				const FRotator MonRot(StoneDice.FRandRange(-7.f, 7.f), SakuraYawDeg + Si * 51.f, StoneDice.FRandRange(-6.f, 6.f));
+				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(SP.X, SY + MonH * 0.44f, SP.Y), FVector(MonW, MonD, MonH), MonRot));
 			}
-			// Procedural Yukimi / Kasuga Granite Stone Lantern (pedestal + shaft + platform + glowing firebox + pagoda roof + lotus finial)
-			HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 0.18f * Scale, LZ), FVector(0.76f * Scale, 0.76f * Scale, 0.36f * Scale), FRotator::ZeroRotator));
-			HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 0.78f * Scale, LZ), FVector(0.32f * Scale, 0.32f * Scale, 0.96f * Scale), FRotator::ZeroRotator));
-			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 1.32f * Scale, LZ), FVector(0.72f * Scale, 0.72f * Scale, 0.18f * Scale), FRotator(0.f, SakuraYawDeg, 0.f)));
-			// Warm glowing lantern firebox
-			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_YellowPaint"), Hq::ToUnreal(LX, LY + 1.62f * Scale, LZ), FVector(0.42f * Scale, 0.42f * Scale, 0.44f * Scale), FRotator(0.f, SakuraYawDeg, 0.f)));
-			// Corner mullions around firebox
-			for (const float OX : { -0.22f, 0.22f }) for (const float OZ : { -0.22f, 0.22f })
-				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(LX + OX * Scale, LY + 1.62f * Scale, LZ + OZ * Scale), FVector(0.09f * Scale, 0.09f * Scale, 0.46f * Scale), FRotator::ZeroRotator));
-			// Stepped pagoda stone roof + lotus finial
-			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 1.94f * Scale, LZ), FVector(1.06f * Scale, 1.06f * Scale, 0.18f * Scale), FRotator(0.f, SakuraYawDeg, 0.f)));
-			HoleParts.Add(AddShape(TEXT("Cone"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 2.18f * Scale, LZ), FVector(0.92f * Scale, 0.92f * Scale, 0.36f * Scale), FRotator::ZeroRotator));
-			HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_Rock"), Hq::ToUnreal(LX, LY + 2.40f * Scale, LZ), FVector(0.20f * Scale, 0.20f * Scale, 0.24f * Scale), FRotator::ZeroRotator));
-		};
-
-		// Place stone lanterns flanking the tee garden approach & near green
-		const FVector2D L1 = Tee2D + FwdS * 12.5f - RightS * 9.5f;
-		const FVector2D L2 = Tee2D + FwdS * 16.5f + RightS * 10.5f;
-		const FVector2D L3 = Pin2D - FwdS * 14.0f + RightS * ((Hole.Number % 2 == 0) ? -17.5f : 17.5f);
-		PlaceStoneLantern(L1.X, L1.Y, 1.05f);
-		PlaceStoneLantern(L2.X, L2.Y, 0.95f);
-		PlaceStoneLantern(L3.X, L3.Y, 1.00f);
-
-		// C) Flagstone garden stepping stones beside the tee approach
-		const float PathSide = (Hole.Number % 2 == 0) ? -1.f : 1.f;
-		for (int32 SIdx = 0; SIdx < 9; SIdx++)
-		{
-			const float F = 6.0f + SIdx * 2.4f;
-			const float Lat = PathSide * (8.4f + 0.65f * FMath::Sin(SIdx * 0.85f));
-			const FVector2D SP = Tee2D + FwdS * F + RightS * Lat;
-			const float SY = Hole.HeightAt(SP.X, SP.Y);
-			if (SY > Hole.WaterLevel + 0.25f)
+			// Pair of weathered flanking trail marker cairns near tee approach
+			for (const float SideSign : { -1.f, 1.f })
 			{
-				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(SP.X, SY + 0.03f, SP.Y), FVector(1.05f, 0.82f, 0.09f), FRotator(0.f, SakuraYawDeg + SIdx * 17.f, 0.f)));
+				const FVector2D CP = Tee2D + FwdS * 14.5f + RightS * (SideSign * 10.5f);
+				const float CY = Hole.HeightAt(CP.X, CP.Y);
+				if (CY > Hole.WaterLevel + 0.3f)
+				{
+					HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_Rock"), Hq::ToUnreal(CP.X, CY + 0.35f, CP.Y), FVector(1.05f, 0.95f, 0.72f), FRotator(0.f, SideSign * 22.f, 0.f)));
+					HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_Rock"), Hq::ToUnreal(CP.X + 0.08f, CY + 0.82f, CP.Y - 0.05f), FVector(0.68f, 0.62f, 0.52f), FRotator(0.f, SideSign * 47.f, 0.f)));
+				}
 			}
 		}
 
@@ -4623,7 +4720,7 @@ void AHqWorld::BuildCourseProps()
 		// C2) Vibrant purple Lavender flower beds around tee lanterns, flagstones & granite boulders + Bamboo & Cypress foreground framing
 		{
 			const TArray<USkeletalMesh*> LavMeshes = FindLocalMegaplantAssemblies(TEXT("lavender"));
-			const TArray<USkeletalMesh*> BamMeshes = FindLocalMegaplantAssemblies(TEXT("bamboo"));
+			const TArray<USkeletalMesh*> BamMeshes = FindLocalMegaplantAssemblies(TEXT("heather"));
 			const TArray<USkeletalMesh*> CypMeshes = FindLocalMegaplantAssemblies(TEXT("cypress"));
 			FRandomStream GDice(Hole.Number * 3571 + 17);
 			if (LavMeshes.Num() > 0)
@@ -4635,7 +4732,7 @@ void AHqWorld::BuildCourseProps()
 				const double LMeshH = FMath::Max(1.0, LBox.Max.Z - LBox.Min.Z);
 				TArray<FTransform> LXf;
 				// Dense lavender banks right beside both tee lanterns & along the foreground rough flanks
-				const FVector2D Anchors[2] = { L1, L2 };
+				const FVector2D Anchors[2] = { Tee2D + FwdS * 14.5f - RightS * 10.5f, Tee2D + FwdS * 14.5f + RightS * 10.5f };
 				for (int32 A = 0; A < 2; A++)
 				{
 					for (int32 J = 0; J < 14; J++)
@@ -4656,25 +4753,25 @@ void AHqWorld::BuildCourseProps()
 			}
 			if (BamMeshes.Num() > 0)
 			{
-				UInstancedSkinnedMeshComponent* BamC = AddSkinnedPlants(BamMeshes[0], 0.f, 450.f);
-				BamC->SetCastShadow(true);
-				ApplyMegaplantSeasonTint(BamC, BamMeshes[0], TEXT("bamboo"), 0, false);
+				UInstancedSkinnedMeshComponent* BamC = AddSkinnedPlants(BamMeshes[0], 0.f, 320.f);
+				BamC->SetCastShadow(false);
+				ApplyMegaplantSeasonTint(BamC, BamMeshes[0], TEXT("heather"), 0, Hole.bAutumn);
 				const FBox BBox = BamMeshes[0]->GetImportedBounds().GetBox();
 				const double BMeshH = FMath::Max(1.0, BBox.Max.Z - BBox.Min.Z);
 				TArray<FTransform> BXf;
-				for (int32 J = 0; J < 16; J++)
+				for (int32 J = 0; J < 48; J++)
 				{
 					const float SideSign = (J % 2 == 0) ? -1.f : 1.f;
-					const float F = GDice.FRandRange(18.f, 58.f);
-					const float Lat = SideSign * GDice.FRandRange(16.f, 30.f);
+					const float F = GDice.FRandRange(14.f, 120.f);
+					const float Lat = SideSign * GDice.FRandRange(12.f, 44.f);
 					const FVector2D P = Tee2D + FwdS * F + RightS * Lat;
-					if (!IsCleanRough(P.X, P.Y, 5.0f)) continue;
+					if (!IsCleanRough(P.X, P.Y, 2.5f)) continue;
 					const float Y = Hole.HeightAt(P.X, P.Y);
 					if (Y < Hole.WaterLevel + 0.1f) continue;
-					const double Sc = (GDice.FRandRange(11.f, 16.5f) * 100.0) / BMeshH;
-					FVector At = Hq::ToUnreal(P.X, Y - 0.2f, P.Y);
+					const double Sc = (GDice.FRandRange(0.75f, 1.45f) * 100.0) / BMeshH;
+					FVector At = Hq::ToUnreal(P.X, Y - 0.08f, P.Y);
 					At.Z += -BBox.Min.Z * Sc;
-					BXf.Add(FTransform(FRotator(0.f, GDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Sc * 1.15f, Sc * 1.15f, Sc)));
+					BXf.Add(FTransform(FRotator(0.f, GDice.FRandRange(0.f, 360.f), 0.f), At, FVector(Sc * 1.35f, Sc * 1.35f, Sc)));
 				}
 				if (BXf.Num() > 0) { TArray<int32> Anims; Anims.Init(0, BXf.Num()); BamC->AddInstances(BXf, Anims, false, false); BamC->MarkRenderStateDirty(); }
 			}
@@ -4690,9 +4787,9 @@ void AHqWorld::BuildCourseProps()
 				{
 					const float SideSign = (J % 2 == 0) ? -1.f : 1.f;
 					const float F = GDice.FRandRange(24.f, 75.f);
-					const float Lat = SideSign * GDice.FRandRange(18.f, 34.f);
+					const float Lat = SideSign * GDice.FRandRange(28.f, 48.f);
 					const FVector2D P = Tee2D + FwdS * F + RightS * Lat;
-					if (!IsCleanRough(P.X, P.Y, 6.0f)) continue;
+					if (!IsCleanRough(P.X, P.Y, 8.0f)) continue;
 					const float Y = Hole.HeightAt(P.X, P.Y);
 					if (Y < Hole.WaterLevel + 0.1f) continue;
 					const double Sc = (GDice.FRandRange(13.f, 20.f) * 100.0) / CMeshH;
@@ -4704,8 +4801,8 @@ void AHqWorld::BuildCourseProps()
 			}
 		}
 
-		// D) Scenic arched vermilion Japanese garden footbridge on non-bridge holes (strictly in rough, NEVER on fairway!)
-		if (!Hole.Bridge.bValid)
+		// D) Disabled vermilion Japanese footbridge on Ancient Scottish Highlands (old-heath)
+		if ((false) && !Hole.Bridge.bValid)
 		{
 			const float BridgeAlong = FMath::Clamp(HoleLen * 0.24f, 28.f, 68.f);
 			const float BridgeLat = ((Hole.Number % 2 == 1) ? -1.f : 1.f) * 24.f;
@@ -5873,9 +5970,17 @@ void AHqWorld::BuildCourseProps()
 						const bool bOuterRidge = (FMath::Abs(LatM) > 64.f) || (Slope > 0.28f);
 						if (!bOuterRidge) continue;
 
-						// Quantize elevation to crisp 3.0m voxel terrace steps, lifted cleanly above ground
-						const float Lift = bValley ? 4.2f : 2.2f;
-						const float StepY = FMath::FloorToFloat((GY + Lift) / 3.0f) * 3.0f + 1.5f;
+						// Sample 4 corners of this 7m voxel cell so the terrace top ALWAYS clears steep slopes with ZERO diagonal clipping!
+						const float HalfCell = GridStep * 0.52f;
+						float MaxGY = GY;
+						for (const float Sx : { -HalfCell, HalfCell })
+						for (const float Sz : { -HalfCell, HalfCell })
+						{
+							const FVector2D CP = WP + Fwd2 * Sx + Right2 * Sz;
+							MaxGY = FMath::Max(MaxGY, Hole.HeightAt(CP.X, CP.Y));
+						}
+						const float Lift = bValley ? 3.0f : 1.4f;
+						const float StepY = FMath::CeilToFloat((MaxGY + Lift) / 3.0f) * 3.0f + 0.5f;
 						const float ColH = 11.0f;
 						const uint32 CellH = (uint32)(FMath::RoundToInt(FwdM) * 37 ^ FMath::RoundToInt(LatM) * 91);
 						const FVector TopPos = Hq::ToUnreal(WP.X, StepY, WP.Y);
@@ -7182,8 +7287,63 @@ void AHqWorld::BuildCourseProps()
 		}
 		else if (CourseF == TEXT("cliff-coast"))
 		{
-			// Big sloop in the left bay, inside the tee view. Positano removed: the photogrammetry mesh read as a tilted rock slab.
-			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 115.f, -68.f, 5.f, 24.f, 0.4f, 35.f);
+			// 1) Sailing sloop in the sparkling left coastal bay
+			PutCamWater(TEXT("/Game/Fab/Coast/Sailing_Sloop"), 118.f, -72.f, 5.f, 25.f, 0.4f, 38.f);
+
+			// 2) ICONIC HISTORIC COASTAL LIGHTHOUSE + KEEPER'S COTTAGE prominently framed from Tee 1 on the seaward headland!
+			{
+				const FVector2D LhPos = TeeF + FwdF * FMath::Clamp(DistF * 0.86f, 210.f, 280.f) + RightF * (-86.f);
+				const float LhY = FMath::Max(Hole.HeightAt(LhPos.X, LhPos.Y), Hole.WaterLevel + 4.5f);
+				// Granite cliff foundation plinth
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(LhPos.X, LhY - 1.5f, LhPos.Y), FVector(9.5f, 9.5f, 6.5f), FRotator::ZeroRotator));
+				// Tapered whitewashed masonry tower with bold maritime crimson warning bands (28m tall!)
+				const float BaseZ = LhY + 1.5f;
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"),    Hq::ToUnreal(LhPos.X, BaseZ + 3.5f,  LhPos.Y), FVector(6.2f, 6.2f, 7.2f), FRotator::ZeroRotator));
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_RedPaint"), Hq::ToUnreal(LhPos.X, BaseZ + 9.2f,  LhPos.Y), FVector(5.5f, 5.5f, 4.4f), FRotator::ZeroRotator));
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"),    Hq::ToUnreal(LhPos.X, BaseZ + 14.5f, LhPos.Y), FVector(4.9f, 4.9f, 6.4f), FRotator::ZeroRotator));
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_RedPaint"), Hq::ToUnreal(LhPos.X, BaseZ + 19.6f, LhPos.Y), FVector(4.4f, 4.4f, 4.0f), FRotator::ZeroRotator));
+				// Cantilevered dark-slate gallery deck + railing ring
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_SlateRoof"), Hq::ToUnreal(LhPos.X, BaseZ + 22.0f, LhPos.Y), FVector(5.6f, 5.6f, 0.85f), FRotator::ZeroRotator));
+				// Warm glowing lantern room + cupola dome + spire
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_YellowPaint"), Hq::ToUnreal(LhPos.X, BaseZ + 24.0f, LhPos.Y), FVector(3.6f, 3.6f, 3.2f), FRotator::ZeroRotator));
+				HoleParts.Add(AddShape(TEXT("Cone"),     TEXT("M_SlateRoof"),   Hq::ToUnreal(LhPos.X, BaseZ + 27.0f, LhPos.Y), FVector(4.3f, 4.3f, 3.0f), FRotator::ZeroRotator));
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Pole"),        Hq::ToUnreal(LhPos.X, BaseZ + 29.2f, LhPos.Y), FVector(0.28f, 0.28f, 2.2f), FRotator::ZeroRotator));
+				// Whitewashed Keeper's Cottage with pitched slate roof beside the tower
+				const FVector2D CotP = LhPos + RightF * 9.5f - FwdF * 3.5f;
+				const float CotY = FMath::Max(Hole.HeightAt(CotP.X, CotP.Y), LhY - 1.0f);
+				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_White"),     Hq::ToUnreal(CotP.X, CotY + 2.2f, CotP.Y), FVector(8.5f, 5.8f, 4.6f), FRotator(0.f, YawF + 18.f, 0.f)));
+				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_SlateRoof"), Hq::ToUnreal(CotP.X, CotY + 5.0f, CotP.Y), FVector(9.2f, 6.6f, 1.3f), FRotator(0.f, YawF + 18.f, 0.f)));
+				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"),      Hq::ToUnreal(CotP.X + RightF.X * 2.5f, CotY + 6.5f, CotP.Y + RightF.Y * 2.5f), FVector(1.2f, 1.2f, 2.6f), FRotator(0.f, YawF + 18.f, 0.f)));
+			}
+
+			// 3) MONUMENTAL NATURAL COASTAL ROCK ARCH & DRAMATIC SEA STACKS in the left ocean bay!
+			{
+				const float WL = Hole.WaterLevel;
+				// Coastal Rock Arch spanning the turquoise surf
+				const FVector2D ArchP = TeeF + FwdF * 185.f + RightF * (-118.f);
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(ArchP.X - FwdF.X * 11.f, WL + 7.5f, ArchP.Y - FwdF.Y * 11.f), FVector(9.5f, 8.5f, 22.f), FRotator(4.f, YawF + 12.f, -5.f)));
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Rock"), Hq::ToUnreal(ArchP.X + FwdF.X * 11.f, WL + 6.5f, ArchP.Y + FwdF.Y * 11.f), FVector(8.5f, 7.8f, 20.f), FRotator(-3.f, YawF - 8.f, 6.f)));
+				HoleParts.Add(AddShape(TEXT("Cube"),     TEXT("M_Rock"), Hq::ToUnreal(ArchP.X, WL + 16.5f, ArchP.Y), FVector(28.f, 9.2f, 6.2f), FRotator(2.f, YawF + 90.f, -3.f)));
+				// Surf foam collar around arch legs
+				HoleParts.Add(AddShape(TEXT("Plane"), TEXT("M_OceanFoam"), Hq::ToUnreal(ArchP.X, WL + 0.10f, ArchP.Y), FVector(0.38f, 0.24f, 1.f), FRotator(0.f, YawF + 90.f, 0.f)));
+				// Sculpted craggy offshore granite sea-stack clusters (multi-boulder organic silhouettes — ZERO geometric cones!)
+				const FVector2D Stack1 = TeeF + FwdF * 255.f + RightF * (-148.f);
+				const FVector2D Stack2 = TeeF + FwdF * 305.f + RightF * (-122.f);
+				auto EmitCragCluster = [&](const FVector2D& CPos, float BaseScale)
+				{
+					HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_Rock"), Hq::ToUnreal(CPos.X, WL + 3.5f * BaseScale, CPos.Y), FVector(14.f * BaseScale, 11.f * BaseScale, 15.f * BaseScale), FRotator(8.f, YawF + 18.f, -12.f)));
+					HoleParts.Add(AddShape(TEXT("Cube"),   TEXT("M_Rock"), Hq::ToUnreal(CPos.X + 4.f * BaseScale, WL + 6.5f * BaseScale, CPos.Y - 2.f), FVector(7.5f * BaseScale, 9.0f * BaseScale, 16.f * BaseScale), FRotator(-6.f, YawF + 42.f, 14.f)));
+					HoleParts.Add(AddShape(TEXT("Cube"),   TEXT("M_Rock"), Hq::ToUnreal(CPos.X - 5.f * BaseScale, WL + 4.5f * BaseScale, CPos.Y + 3.f), FVector(8.5f * BaseScale, 6.5f * BaseScale, 11.f * BaseScale), FRotator(11.f, YawF - 24.f, -9.f)));
+					HoleParts.Add(AddShape(TEXT("Plane"),  TEXT("M_OceanFoam"), Hq::ToUnreal(CPos.X, WL + 0.10f, CPos.Y), FVector(0.32f * BaseScale, 0.28f * BaseScale, 1.f), FRotator(0.f, YawF + 15.f, 0.f)));
+				};
+				EmitCragCluster(Stack1, 1.15f);
+				EmitCragCluster(Stack2, 0.85f);
+				// White sandy beach cove tucked into the left coastal inlet
+				const FVector2D CoveP = TeeF + FwdF * 92.f + RightF * (-52.f);
+				HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_GravelPath"), Hq::ToUnreal(CoveP.X, WL + 0.18f, CoveP.Y), FVector(22.f, 11.f, 0.5f), FRotator(0.f, YawF + 22.f, 0.f)));
+			}
+			// Coastal wildflowers near tee
+			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarE"), 5, 16.f, 7.f, 0.85f, 0.05f);
 		}
 		else if (CourseF == TEXT("magic-golf"))
 		{
@@ -7202,11 +7362,12 @@ void AHqWorld::BuildCourseProps()
 		}
 		else if (CourseF == TEXT("old-heath"))
 		{
-			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarE"), 6, 16.f, 8.f, 0.8f, 0.05f);
-			ScatterVar(TEXT("/Game/Fab/Flowers/Phlox_Candystrip"), TEXT(""), 5, 16.f, 7.f, 0.65f, 0.05f);
-			PutMeshFlank(TEXT("/Game/YellowMaiSample/YellowMai_Y015/SM_YellowMai_Y015.SM_YellowMai_Y015"), DistF * 0.36f, 28.f, HS, 5.5f, 0.25f, 15.f);
-			PutFlank(TEXT("/Game/Fab/Park/Stone_Bench"), DistF * 0.20f, 22.f, -HS, 0.9f, 0.06f, 90.f);
-			PutFlank(TEXT("/Game/Fab/Garden/Wisteria_Pergola"), DistF * 0.58f, 26.f, HS, 3.3f, 0.15f, 90.f, TEXT(""), TEXT("Garden_Base"));
+			// HISTORIC SCOTTISH STONE CASTLE RUINS prominently framed on the highland crest in Tee 1 vista!
+			PutCam(TEXT("/Game/Fab/Castles/Medieval_Tower"),     FMath::Clamp(DistF * 0.78f, 150.f, 225.f),  52.f, 34.f, 2.2f, 24.f);
+			PutCam(TEXT("/Game/Fab/Castles/Medieval_Gatehouse"), FMath::Clamp(DistF * 0.88f, 175.f, 250.f), -48.f, 24.f, 1.8f, 85.f);
+			PutCam(TEXT("/Game/Fab/Ruins/Stone_Archway"),        FMath::Clamp(DistF * 0.52f, 95.f,  145.f),  36.f, 10.f, 0.8f, 75.f);
+			PutFlank(TEXT("/Game/Fab/Park/Stone_Bench"), DistF * 0.18f, 20.f, -HS, 0.9f, 0.06f, 90.f);
+			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarE"), 4, 16.f, 8.f, 0.75f, 0.05f);
 		}
 		else if (CourseF == TEXT("autumn-ridge") || CourseF == TEXT("parkland"))
 		{
@@ -7228,6 +7389,54 @@ void AHqWorld::BuildCourseProps()
 			PutFlank(TEXT("/Game/Fab/Park/Stone_Bench"), DistF * 0.42f, 35.f, -HS, 0.9f, 0.06f, 180.f);
 			ScatterVar(TEXT("/Game/Fab/Flowers/Bigleaf_Hydrangea"), TEXT("VarC"), 5, 17.f, 8.f, 1.5f, 0.08f);
 			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarC"), 5, 16.f, 7.f, 0.8f, 0.05f);
+
+			// SPECTACULAR DISTANT ALPINE WATERFALL + GRANITE CLIFF GORGE framed beyond the valley fairway!
+			{
+				const FVector2D WfP = TeeF + FwdF * FMath::Clamp(DistF + 135.f, 285.f, 430.f) + RightF * (-HS * 48.f);
+				const float WfBaseY = FMath::Max(Hole.Pin.Y - 4.f, Hole.WaterLevel + 1.0f);
+				// Towering granite waterfall cliff flanks
+				HoleParts.Add(AddShape(TEXT("Cone"), TEXT("M_Rock"), Hq::ToUnreal(WfP.X - RightF.X * 16.f, WfBaseY + 18.f, WfP.Y - RightF.Y * 16.f), FVector(24.f, 20.f, 52.f), FRotator(0.f, YawF + 14.f, 0.f)));
+				HoleParts.Add(AddShape(TEXT("Cone"), TEXT("M_Rock"), Hq::ToUnreal(WfP.X + RightF.X * 16.f, WfBaseY + 16.f, WfP.Y + RightF.Y * 16.f), FVector(22.f, 18.f, 48.f), FRotator(0.f, YawF - 18.f, 0.f)));
+				HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Rock"), Hq::ToUnreal(WfP.X + FwdF.X * 8.f,   WfBaseY + 16.f, WfP.Y + FwdF.Y * 8.f),   FVector(26.f, 16.f, 38.f), FRotator(0.f, YawF, 0.f)));
+				// Cascading animated M_Waterfall curtain + mist pool
+				const FVector WfLoc = Hq::ToUnreal(WfP.X - FwdF.X * 2.5f, WfBaseY + 17.5f, WfP.Y - FwdF.Y * 2.5f);
+				UStaticMeshComponent* WfRibbon = AddShape(TEXT("Plane"), TEXT("M_Waterfall"), WfLoc, FVector(0.11f, 0.34f, 1.f), FRotator(90.f, YawF + 180.f, 0.f));
+				WfRibbon->SetCastShadow(false);
+				HoleParts.Add(WfRibbon);
+				HoleParts.Add(AddShape(TEXT("Plane"), TEXT("M_OceanFoam"), Hq::ToUnreal(WfP.X - FwdF.X * 4.5f, WfBaseY + 0.6f, WfP.Y - FwdF.Y * 4.5f), FVector(0.24f, 0.18f, 1.f), FRotator(0.f, YawF, 0.f)));
+			}
+
+			// LAYERED 4K PHOTOGRAMMETRY ALPINE PEAKS framing the far Golden Valley horizon (deeply grounded, zero floating!)
+			if (UStaticMesh* PeakMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fab/Mountains/Snow_Mountain_Peak/Snow_Mountain_Peak.Snow_Mountain_Peak"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+			{
+				UHierarchicalInstancedStaticMeshComponent* AlpineH = AddPlants(PeakMesh, 0.f, 0.f);
+				AlpineH->SetCastShadow(false);
+				const FBox PB = PeakMesh->GetBoundingBox();
+				const double Pz = FMath::Max(10.0, PB.Max.Z - PB.Min.Z);
+				const double Pxy = FMath::Max(10.0, FMath::Max(PB.Max.X - PB.Min.X, PB.Max.Y - PB.Min.Y));
+				TArray<FTransform> PX;
+				const float ValleyBaseY = FMath::Max(Hole.Pin.Y - 12.f, Hole.WaterLevel - 2.f);
+				const float Offsets[5][3] = {
+					{ -540.f, 780.f, 370.f },
+					{ -140.f, 960.f, 460.f },
+					{  280.f, 880.f, 420.f },
+					{  680.f, 920.f, 385.f },
+					{ -920.f, 900.f, 340.f },
+				};
+				for (int32 Pi = 0; Pi < 5; Pi++)
+				{
+					const FVector2D WP = TeeF + FwdF * (DistF + Offsets[Pi][1]) + RightF * Offsets[Pi][0];
+					const float TH = Offsets[Pi][2];
+					const float TW = TH * 3.1f;
+					const double Sz = (TH * 100.0) / Pz;
+					const double Sxy = (TW * 100.0) / Pxy;
+					FVector At = Hq::ToUnreal(WP.X, ValleyBaseY - TH * 0.36f, WP.Y);
+					At.Z += -PB.Min.Z * Sz;
+					PX.Add(FTransform(FRotator(0.f, YawF + Pi * 53.f, 0.f), At, FVector(Sxy, Sxy * 0.92, Sz)));
+				}
+				AlpineH->AddInstances(PX, false, true, false);
+				AlpineH->MarkRenderStateDirty();
+			}
 		}
 	}
 
@@ -7896,10 +8105,10 @@ void AHqWorld::BuildCourseProps()
 		{
 		const bool bSakuraMtn = (Hole.Course == TEXT("old-heath"));
 		const FString MtnSpecies[4] = {
-			bDinoMtn ? TEXT("cottonwood") : (bPirateMtn ? TEXT("medlar")  : (bMagicMtn ? TEXT("spruce") : (bSakuraMtn ? TEXT("cypress") : TEXT("maple")))),
-			bDinoMtn ? TEXT("medlar")     : (bPirateMtn ? TEXT("aleppo")  : (bMagicMtn ? TEXT("spruce")       : (bSakuraMtn ? TEXT("yoshino_cherry") : TEXT("oak")))),
-			bDinoMtn ? TEXT("cypress")    : (bPirateMtn ? TEXT("bamboo")  : (bMagicMtn ? TEXT("oak")          : (bSakuraMtn ? TEXT("ginkgo") : TEXT("birch")))),
-			bDinoMtn ? TEXT("bamboo")     : (bPirateMtn ? TEXT("cypress") : (bMagicMtn ? TEXT("birch")          : (bSakuraMtn ? TEXT("cypress") : TEXT("spruce"))))
+			bDinoMtn ? TEXT("cottonwood") : (bPirateMtn ? TEXT("medlar")  : (bMagicMtn ? TEXT("spruce") : (bSakuraMtn ? TEXT("pine")   : TEXT("maple")))),
+			bDinoMtn ? TEXT("medlar")     : (bPirateMtn ? TEXT("aleppo")  : (bMagicMtn ? TEXT("spruce")       : (bSakuraMtn ? TEXT("spruce") : TEXT("oak")))),
+			bDinoMtn ? TEXT("cypress")    : (bPirateMtn ? TEXT("bamboo")  : (bMagicMtn ? TEXT("oak")          : (bSakuraMtn ? TEXT("birch")  : TEXT("birch")))),
+			bDinoMtn ? TEXT("bamboo")     : (bPirateMtn ? TEXT("cypress") : (bMagicMtn ? TEXT("birch")          : (bSakuraMtn ? TEXT("oak")    : TEXT("spruce"))))
 		};
 		TArray<USkeletalMesh*> MtnMegaMeshes;
 		bool bHasMtnMega = true;
@@ -8348,7 +8557,7 @@ void AHqWorld::BuildCourseProps()
 		if (Hole.Course == TEXT("candy-land")) Spec = TEXT("yoshino_cherry");
 		if (Hole.Course == TEXT("cliff-coast") && (Spec == TEXT("pine") || Spec == TEXT("spruce"))) Spec = TEXT("aleppo");
 		else if (Hole.Course == TEXT("cliff-coast") && Spec == TEXT("oak")) Spec = TEXT("cypress");
-		else if (Hole.Course == TEXT("old-heath")) Spec = (Spec == TEXT("spruce") || Spec == TEXT("pine")) ? TEXT("cypress") : TEXT("yoshino_cherry");
+		else if (Hole.Course == TEXT("old-heath")) Spec = (Spec == TEXT("spruce") || Spec == TEXT("pine")) ? TEXT("pine") : TEXT("oak");
 		TArray<USkeletalMesh*> SMList = FindLocalMegaplantAssemblies(Spec);
 		if (SMList.Num() == 0) SMList = FindLocalMegaplantAssemblies(TEXT("oak"));
 		if (SMList.Num() > 0)
@@ -8419,7 +8628,7 @@ void AHqWorld::BuildCourseProps()
 			const float Slope = ((Hole.Bridge.By - Hole.Bridge.Ay) + ArchPeak * PI * FMath::Cos(T * PI)) / SpanLen;
 			const float PitchDeg = FMath::RadiansToDegrees(FMath::Atan(Slope));
 			HoleParts.Add(AddShape(TEXT("Cube"), TEXT("M_Timber"), Hq::ToUnreal(SX, BaseY + ArchY, SZ), FVector(StepLen * 1.06f, 3.1f, 0.22f), FRotator(PitchDeg, BridgeYaw, 0.f)));
-			const bool bSakuraBridge = (Hole.Course == TEXT("old-heath"));
+			const bool bSakuraBridge = false;
 			const TCHAR* RailMat = bSakuraBridge ? TEXT("M_RedPaint") : TEXT("M_DarkTimber");
 			for (const float Side : { -1.48f, 1.48f })
 			{

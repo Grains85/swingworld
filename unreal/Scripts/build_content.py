@@ -208,89 +208,113 @@ float blend = smoothstep(0.32, 0.68, 0.5 + wander);
 GROUND_COLOUR = GROUND + """
 #define MEAN(T) max(Texture2DSampleLevel(T, T##Sampler, float2(0.5, 0.5), 12).rgb, 0.004)
 #define TWICE(T, s) (lerp(Texture2DSample(T, T##Sampler, xz / s).rgb, Texture2DSample(T, T##Sampler, turned / (s * 1.37)).rgb, blend))
-float3 fw = TWICE(Fairway, 1.9) / MEAN(Fairway);
-float3 fwMicro = Texture2DSample(Fairway, FairwaySampler, xz / 0.78).rgb / MEAN(Fairway);
-float3 fwBlade = Texture2DSample(Fairway, FairwaySampler, turned / 0.34).rgb / MEAN(Fairway);
-float3 rg = TWICE(Rough, 2.3) / MEAN(Rough);
-float3 rgMicro = Texture2DSample(Rough, RoughSampler, xz / 0.92).rgb / MEAN(Rough);
-float3 fs = TWICE(Fescue, 2.6) / MEAN(Fescue);
-float3 fo = TWICE(Forest, 2.9);
-float3 sd = TWICE(Sand, 1.9) / MEAN(Sand);
-float3 sdFine = Texture2DSample(Sand, SandSampler, turned / 0.55).rgb / MEAN(Sand);
-// Crisp championship mowing stripes with tactile blade grain so stripes read as real cut turf
+float3 fw = TWICE(Fairway, 2.2) / MEAN(Fairway);
+float3 fwMicro = Texture2DSample(Fairway, FairwaySampler, xz / 0.85).rgb / MEAN(Fairway);
+float3 fwBlade = Texture2DSample(Fairway, FairwaySampler, turned / 0.36).rgb / MEAN(Fairway);
+float3 rg = TWICE(Rough, 2.6) / MEAN(Rough);
+float3 rgMicro = Texture2DSample(Rough, RoughSampler, xz / 1.05).rgb / MEAN(Rough);
+float3 fs = TWICE(Fescue, 2.9) / MEAN(Fescue);
+float3 fo = TWICE(Forest, 3.1);
+float3 sd = TWICE(Sand, 2.0) / MEAN(Sand);
+float3 sdFine = Texture2DSample(Sand, SandSampler, turned / 0.58).rgb / MEAN(Sand);
+float isCoast = smoothstep(0.5, 1.5, CourseBiome) * (1.0 - smoothstep(1.5, 2.5, CourseBiome));
+float isHeath = smoothstep(1.5, 2.5, CourseBiome);
+// Crisp championship mowing stripes (EA Sports PGA Tour / Augusta / Pebble Beach)
 float2 along = float2(sin(Heading), -cos(Heading));
 float2 across = float2(cos(Heading), sin(Heading));
-float stripe = smoothstep(-0.14, 0.14, sin(dot(xz, across) * 0.62));
-float teeStripe = smoothstep(-0.16, 0.16, sin(dot(xz, across) * 1.55));
-float fine = smoothstep(-0.18, 0.18, sin(dot(xz, along + across * 0.55) * 2.4));
-float rake = 0.92 + 0.08 * sin(dot(xz, along * 0.7 + across * 0.7) * 13.0 + wander * 3.5);
-// Rich, natural, projector-calibrated Nordic golf turf palette
+float stripe = smoothstep(-0.12, 0.12, sin(dot(xz, across) * 0.58));
+float teeStripe = smoothstep(-0.14, 0.14, sin(dot(xz, across) * 1.45));
+float fine = smoothstep(-0.16, 0.16, sin(dot(xz, along + across * 0.55) * 2.3));
+float rake = 0.93 + 0.07 * sin(dot(xz, along * 0.7 + across * 0.7) * 12.0 + wander * 3.2);
+// Natural championship emerald-olive golf turf (ZERO artificial neon-green carpet!)
 float3 turfTex = fw * 0.45 + fwMicro * 0.35 + fwBlade * 0.20;
 float3 roughTex = rg * 0.65 + rgMicro * 0.35;
-float3 cRough = lerp(float3(0.024, 0.084, 0.013), float3(0.036, 0.086, 0.016), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.92);
-float3 cStraw = lerp(float3(0.068, 0.126, 0.022), float3(0.116, 0.092, 0.023), Autumn) * lerp(float3(1, 1, 1), fs, 0.92);
-float3 cHeather = lerp(float3(0.068, 0.116, 0.026), float3(0.132, 0.066, 0.026), Autumn) * lerp(float3(1, 1, 1), fs, 0.92);
-float3 cSemi = lerp(float3(0.030, 0.104, 0.016), float3(0.042, 0.102, 0.018), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.78);
-// Subtle natural hue shift between mowing directions
-float3 stripeTint = lerp(float3(0.83, 0.88, 0.86), float3(1.15, 1.13, 1.04), stripe);
-float3 cFair = lerp(float3(0.040, 0.138, 0.019), float3(0.046, 0.132, 0.020), Autumn) * lerp(float3(1, 1, 1), turfTex, 0.72) * stripeTint;
-float3 cTee = lerp(float3(0.043, 0.146, 0.021), float3(0.049, 0.140, 0.021), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.76) * lerp(0.89, 1.11, teeStripe);
-float3 cGreen = lerp(float3(0.048, 0.160, 0.023), float3(0.052, 0.152, 0.023), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.48) * lerp(0.92, 1.08, fine);
-// Deep earthy pine-needle & rich copper/chestnut fallen-leaf woodland floor under trees & shrubs
-float3 cWood = lerp(fo * float3(0.32, 0.52, 0.22), fo * float3(0.66, 0.32, 0.11), Autumn);
-// Warm Nordic crushed-granite gravel cart path with subtle pebble grain
-float3 cPath = float3(0.27, 0.26, 0.25) * lerp(float3(1, 1, 1), sd * 0.55 + sdFine * 0.45, 0.65) * lerp(0.94, 1.06, fine);
-float3 cPathEdge = float3(0.11, 0.085, 0.052) * lerp(float3(1, 1, 1), roughTex, 0.65);
-float3 cSand = float3(0.85, 0.80, 0.67) * lerp(float3(1, 1, 1), sd * 0.60 + sdFine * 0.40, 0.78) * rake;
-float3 cSandWall = float3(0.36, 0.30, 0.20) * lerp(float3(1, 1, 1), sd, 0.70);
-float3 c = lerp(cRough, cStraw, wStraw);
-c = lerp(c, cHeather, wHeather * 0.48);
+// Healthy, lush emerald-pine rough in summer; cohesive golden-olive autumn rough (ZERO muddy brown patches!)
+float3 cRough = lerp(float3(0.015, 0.052, 0.011), float3(0.052, 0.056, 0.015), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.78);
+// Sunlit windswept coastal & highland golden fescue (warm gold in summer, burnished amber in autumn)
+float3 cStraw = lerp(float3(0.098, 0.094, 0.026), float3(0.158, 0.084, 0.018), Autumn) * lerp(float3(1, 1, 1), fs, 0.80);
+// Scottish purple-violet heather on Old Heath (CourseBiome=2), warm wildflower/bracken elsewhere
+float3 heathSummer = lerp(float3(0.048, 0.088, 0.022), float3(0.128, 0.032, 0.148), isHeath);
+float3 heathAutumn = lerp(float3(0.135, 0.064, 0.020), float3(0.118, 0.038, 0.074), isHeath);
+float3 cHeather = lerp(heathSummer, heathAutumn, Autumn) * lerp(float3(1, 1, 1), fs, 0.76);
+float3 cSemi = lerp(float3(0.020, 0.068, 0.014), float3(0.030, 0.068, 0.016), Autumn) * lerp(float3(1, 1, 1), roughTex, 0.68);
+// Directional mowing stripe sheen (cool deep emerald vs warm sunlit emerald-olive)
+float3 stripeTint = lerp(float3(0.84, 0.89, 0.86), float3(1.14, 1.12, 1.03), stripe);
+// Championship fairway & greens stay healthy, crisp emerald-pine even in autumn!
+float3 cFair = lerp(float3(0.025, 0.082, 0.017), float3(0.027, 0.075, 0.018), Autumn) * lerp(float3(1, 1, 1), turfTex, 0.58) * stripeTint;
+float3 cTee = lerp(float3(0.028, 0.089, 0.019), float3(0.030, 0.082, 0.019), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.55 + fwBlade * 0.45, 0.60) * lerp(0.90, 1.10, teeStripe);
+float3 cGreen = lerp(float3(0.031, 0.098, 0.022), float3(0.032, 0.090, 0.021), Autumn) * lerp(float3(1, 1, 1), fwMicro * 0.5 + fwBlade * 0.5, 0.42) * lerp(0.93, 1.07, fine);
+// Deep mossy forest floor (Summer) & blazing crimson-copper-gold fallen maple/birch leaf carpet (Autumn)
+float3 autumnLeaf = lerp(float3(0.76, 0.22, 0.05), float3(0.88, 0.48, 0.08), smoothstep(0.25, 0.75, 0.5 + wander));
+float3 cWood = lerp(fo * float3(0.24, 0.42, 0.18), fo * autumnLeaf, Autumn);
+// Warm crushed-granite gravel cart path
+float3 cPath = float3(0.26, 0.24, 0.22) * lerp(float3(1, 1, 1), sd * 0.55 + sdFine * 0.45, 0.60) * lerp(0.95, 1.05, fine);
+float3 cPathEdge = float3(0.09, 0.072, 0.045) * lerp(float3(1, 1, 1), roughTex, 0.60);
+// Sculpted creamy-golden championship bunker sand
+float3 cSand = float3(0.76, 0.67, 0.50) * lerp(float3(1, 1, 1), sd * 0.60 + sdFine * 0.40, 0.70) * rake;
+float3 cSandWall = float3(0.32, 0.26, 0.17) * lerp(float3(1, 1, 1), sd, 0.68);
+// Organic sweeping coastal fescue & Scottish heather drifts
+float strawBoost = lerp(wStraw, saturate(wStraw * 1.45 + smoothstep(6.0, 18.0, fairway) * 0.35 * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi)), max(isCoast, isHeath));
+float heatherSweep = smoothstep(0.08, 0.58, 0.42 + 0.38 * sin(xz.x * 0.065 - xz.y * 0.052 + wander * 1.8) * cos(xz.x * 0.048 + xz.y * 0.072)) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wSemi) * (1.0 - wWood * 0.6);
+float wHeathFinal = lerp(wHeather * 0.42, saturate(max(wHeather, heatherSweep) * 0.88), isHeath);
+float3 c = lerp(cRough, cStraw, strawBoost);
+c = lerp(c, cHeather, wHeathFinal);
 c = lerp(c, cWood, wWood);
 c = lerp(c, cSemi, wSemi);
 c = lerp(c, cFair, wFair);
-c = lerp(c, cSemi * 0.97, wFringe);
+c = lerp(c, cSemi * 0.96, wFringe);
 c = lerp(c, cTee, wTee);
 c = lerp(c, cGreen, wGreen);
-c *= 1.0 + clamp(wander, -0.45, 0.45) * lerp(0.42, 0.18, max(max(wFair, wGreen), wTee));
-c *= lerp(1.0, 0.78, smoothstep(0.25, 0.85, shade) * (1.0 - wFair * 0.6));
-c = lerp(c, float3(0.036, 0.030, 0.019), wMud * 0.88);
-c = lerp(c, cSemi * 0.48, wLip);
-c = lerp(c, cPathEdge, wPathEdge * 0.65);
+// Restrained organic tone variation (kills patchy blotchy noise!)
+c *= 1.0 + clamp(wander, -0.35, 0.35) * lerp(0.18, 0.09, max(max(wFair, wGreen), wTee));
+c *= lerp(1.0, 0.80, smoothstep(0.25, 0.85, shade) * (1.0 - wFair * 0.65));
+c = lerp(c, float3(0.036, 0.030, 0.020), wMud * 0.85);
+c = lerp(c, cSemi * 0.50, wLip);
+c = lerp(c, cPathEdge, wPathEdge * 0.60);
 c = lerp(c, cPath, wPath);
-c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.84), wSand);
-// Steep coastal/mountain cliff face automatically exposes layered weathered granite rock
-float cliffMask = smoothstep(0.76, 0.44, saturate(Up.z)) * (1.0 - max(wFair, max(wGreen, max(wSand, wTee))));
-float strata = 0.5 + 0.5 * sin(xz.x * 0.14 + xz.y * 0.11 + sin(xz.x * 0.04) * 3.0);
-float3 rockDark = float3(0.032, 0.030, 0.028);
-float3 rockWarm = float3(0.088, 0.078, 0.064);
-float3 cliffCol = lerp(rockDark, rockWarm, strata * 0.72 + 0.18);
-c = lerp(c, cliffCol, cliffMask * 0.92);
+c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.82), wSand);
+// Slope-dependent layered granite/slate cliff rock (coastal cliffs expose at ~26 deg, highlands at ~28 deg, alpine at ~32 deg)
+float cliffStart = lerp(0.84, lerp(0.90, 0.88, isHeath), max(isCoast, isHeath));
+float cliffFull = cliffStart - 0.26;
+float cliffMask = smoothstep(cliffStart, cliffFull, saturate(Up.z)) * (1.0 - max(wFair, max(wGreen, max(wSand, wTee))));
+float strata = 0.5 + 0.5 * sin(xz.x * 0.16 + xz.y * 0.12 + sin(xz.x * 0.045) * 3.2 + wander * 2.2);
+float fineRock = 0.5 + 0.5 * sin(xz.x * 0.85 - xz.y * 0.72 + strata * 2.5);
+float3 rockDark = lerp(float3(0.034, 0.036, 0.040), float3(0.042, 0.038, 0.044), isHeath);
+float3 rockWarm = lerp(float3(0.096, 0.088, 0.076), float3(0.088, 0.076, 0.068), isCoast);
+float3 cliffCol = lerp(rockDark, rockWarm, strata * 0.68 + fineRock * 0.22);
+c = lerp(c, cliffCol, cliffMask * 0.94);
 return c;
 """
 
 GROUND_NR = GROUND + """
 #define READ(T, s) (Texture2DSample(T, T##Sampler, xz / s).rgb)
-float3 fw = READ(FairwayN, 1.9) * 0.55 + READ(FairwayN, 0.52) * 0.45;
-float3 rg = READ(RoughN, 2.2);
-float3 fs = READ(FescueN, 2.5);
-float3 fo = READ(ForestN, 2.8);
-float3 sd = READ(SandN, 1.6);
+float3 fw = READ(FairwayN, 2.0) * 0.55 + READ(FairwayN, 0.55) * 0.45;
+float3 rg = READ(RoughN, 2.4);
+float3 fs = READ(FescueN, 2.6);
+float3 fo = READ(ForestN, 2.9);
+float3 sd = READ(SandN, 1.7);
+float isCoast = smoothstep(0.5, 1.5, CourseBiome) * (1.0 - smoothstep(1.5, 2.5, CourseBiome));
+float isHeath = smoothstep(1.5, 2.5, CourseBiome);
+float cliffStart = lerp(0.84, lerp(0.90, 0.88, isHeath), max(isCoast, isHeath));
+float cliffMask = smoothstep(cliffStart, cliffStart - 0.26, saturate(Up.z)) * (1.0 - max(wFair, max(wGreen, max(wSand, wTee))));
 float2 across = float2(cos(Heading), sin(Heading));
-float stripe = smoothstep(-0.14, 0.14, sin(dot(xz, across) * 0.62));
+float stripe = smoothstep(-0.12, 0.12, sin(dot(xz, across) * 0.58));
 float3 n = lerp(rg, fs, wStraw);
 n = lerp(n, fo, wWood);
-n = lerp(n, lerp(float3(0.5, 0.5, 0.88), fw, 0.82), max(wSemi, wTee));
-n = lerp(n, lerp(float3(0.5, 0.5, 0.86), fw, 0.70), wFair);
-n = lerp(n, lerp(float3(0.5, 0.5, 0.82), fw, 0.44), wGreen);
-n = lerp(n, sd, max(wSand, wPath * 0.75));
-float strength = lerp(1.30, 0.95, max(max(wFair, wGreen), wTee));
+n = lerp(n, lerp(float3(0.5, 0.5, 0.88), fw, 0.80), max(wSemi, wTee));
+n = lerp(n, lerp(float3(0.5, 0.5, 0.86), fw, 0.68), wFair);
+n = lerp(n, lerp(float3(0.5, 0.5, 0.82), fw, 0.42), wGreen);
+n = lerp(n, sd, max(wSand, max(wPath * 0.75, cliffMask * 0.85)));
+float strength = lerp(1.25, 0.90, max(max(wFair, wGreen), wTee));
+strength = lerp(strength, 1.55, cliffMask);
 float2 t = (n.xy * 2.0 - 1.0) * strength;
 float3 nrm = normalize(Up + float3(t.y, t.x, 0.0));
-float baseR = clamp(n.z, 0.66, 0.96);
-baseR = lerp(baseR, lerp(0.84, 0.72, stripe), wFair * 0.70);
-baseR = lerp(baseR, 0.76, wTee * 0.65);
-baseR = lerp(baseR, 0.74, wGreen * 0.55);
+float baseR = clamp(n.z, 0.70, 0.96);
+baseR = lerp(baseR, lerp(0.86, 0.74, stripe), wFair * 0.72);
+baseR = lerp(baseR, 0.78, wTee * 0.65);
+baseR = lerp(baseR, 0.75, wGreen * 0.55);
 baseR = lerp(baseR, 0.92, max(wSand * 0.80, wPath * 0.88));
+baseR = lerp(baseR, 0.84, cliffMask * 0.90);
 baseR = lerp(baseR, 0.24, wMud * 0.82);
 return float4(nrm, baseR);
 """
@@ -340,6 +364,7 @@ def ground(tex):
         "Fringe": (value("Fringe", 0.2, 170), ""),
         "Heading": (value("Heading", 0.0, 240), ""),
         "FescueAmt": (value("FescueAmt", 0.68, 300), ""),
+        "CourseBiome": (value("CourseBiome", 0.0, 360), ""),
         "Forest": (picture("T_forest_albedo", 0), ""),
     }
     colours = {n: (picture("T_%s_albedo" % n.lower(), 100 + 90 * i), "") for i, n in enumerate(["Fairway", "Rough", "Fescue", "Sand"])}
@@ -546,36 +571,37 @@ def plain(name, colour, roughness):
 
 
 WAVES = """
-// World-space metres so waves scale physically on both 4 km lakes and 28 km coastal oceans
+// 8 golden-angle non-aligned multi-scale Gerstner wave octaves + fine micro-ripples (ZERO horizontal banding!)
 float2 p = WorldPos.xy / 100.0;
 float3 n = float3(0, 0, 1);
-float boost = lerp(1.0, 3.8, Coastal);
-for (int i = 0; i < 6; i++)
+float boost = lerp(1.0, 2.8, Coastal);
+for (int i = 0; i < 8; i++)
 {
-    float a = 0.65 + i * 1.92;
-    float k = lerp(0.42, 0.16, Coastal) * pow(1.72, i);
+    float a = 0.42 + i * 2.39996;
+    float k = lerp(0.55, 0.24, Coastal) * pow(1.52, i);
     float2 d = float2(cos(a), sin(a));
-    float amp = ((i < 2) ? 0.0052 : 0.0024) * boost;
-    n.xy += d * cos(dot(p, d) * k + Time * sqrt(9.8 * k) * 0.72) * amp;
+    float amp = ((i < 3) ? 0.0042 : ((i < 6) ? 0.0024 : 0.0014)) * boost;
+    float phase = dot(p, d) * k + Time * sqrt(9.8 * k) * 0.68 + i * 1.73;
+    n.xy += d * cos(phase) * amp;
 }
 return normalize(n);
 """
 
 WATER_COLOR = """
 float ndv = saturate(dot(NormalWS, ViewWS));
-float fresnel = pow(1.0 - ndv, 3.6);
+float fresnel = pow(1.0 - ndv, 4.0);
 float2 p = WorldPos.xy / 100.0;
-float swell = 0.5 + 0.5 * sin(p.x * 0.055 + p.y * 0.038 + Time * 0.55) * cos(p.x * 0.032 - p.y * 0.048 - Time * 0.42);
-// Inland mirror lake
-float3 lakeDeep = float3(0.0007, 0.0036, 0.0064);
-float3 lakeTint = float3(0.005, 0.014, 0.028);
-float3 lakeCol = lerp(lakeDeep, lakeTint, fresnel * 0.42);
-// Shimmering coastal turquoise-teal & deep Atlantic ocean (Pebble Beach / Clifftop Coast)
-float3 seaDeep = float3(0.004, 0.044, 0.078);
-float3 seaTurq = float3(0.012, 0.138, 0.158);
-float3 seaCrest = float3(0.058, 0.195, 0.205);
-float3 seaBase = lerp(seaDeep, seaTurq, saturate(swell * 0.65 + (1.0 - fresnel) * 0.48));
-float3 seaCol = lerp(seaBase, seaCrest, fresnel * 0.42);
+float swell = 0.5 + 0.5 * sin(p.x * 0.045 + p.y * 0.062 + Time * 0.48) * cos(p.x * 0.058 - p.y * 0.036 - Time * 0.38);
+// Inland mountain/parkland mirror lake: deep crystal sapphire-emerald letting SSR reflect blazing autumn trees & alpine sky!
+float3 lakeDeep = lerp(float3(0.001, 0.011, 0.024), float3(0.002, 0.012, 0.028), Autumn);
+float3 lakeRefl = lerp(float3(0.032, 0.088, 0.175), float3(0.048, 0.068, 0.115), Autumn);
+float3 lakeCol = lerp(lakeDeep, lakeRefl, saturate(fresnel * 0.36 + 0.04));
+// Legendary Coastal Ocean: deep Atlantic sapphire + jewel turquoise shallows + crisp marine Fresnel highlight (ZERO washed-out grey!)
+float3 seaDeep = lerp(float3(0.002, 0.024, 0.072), float3(0.004, 0.026, 0.064), Autumn);
+float3 seaTurq = lerp(float3(0.005, 0.118, 0.148), float3(0.008, 0.088, 0.112), Autumn);
+float3 seaSkyRefl = lerp(float3(0.055, 0.155, 0.275), float3(0.085, 0.125, 0.185), Autumn);
+float3 seaBase = lerp(seaDeep, seaTurq, saturate(swell * 0.52 + (1.0 - fresnel) * 0.44));
+float3 seaCol = lerp(seaBase, seaSkyRefl, saturate(fresnel * 0.34));
 return lerp(lakeCol, seaCol, Coastal);
 """
 
@@ -595,7 +621,8 @@ def water(tex):
     m = material("M_Water", tangent_space_normal=False)
     wp = node(m, unreal.MaterialExpressionWorldPosition, -1100, 120)
     coastal = node(m, unreal.MaterialExpressionScalarParameter, -1100, 260, parameter_name="Coastal", default_value=0.0)
-    tm = node(m, unreal.MaterialExpressionTime, -1100, 340)
+    autumn = node(m, unreal.MaterialExpressionScalarParameter, -1100, 310, parameter_name="Autumn", default_value=0.0)
+    tm = node(m, unreal.MaterialExpressionTime, -1100, 370)
     n_wave = code(m, WAVES, {
         "WorldPos": (wp, ""),
         "Time": (tm, ""),
@@ -607,8 +634,9 @@ def water(tex):
         "WorldPos": (wp, ""),
         "Time": (tm, ""),
         "Coastal": (coastal, ""),
+        "Autumn": (autumn, ""),
     }, 3, -180)
-    rough = code(m, "return lerp(0.015, 0.095, Coastal);", {"Coastal": (coastal, "")}, 1, 20)
+    rough = code(m, "return lerp(0.022, 0.068, Coastal);", {"Coastal": (coastal, "")}, 1, 20)
     plug(col, P.MP_BASE_COLOR)
     number(m, 0.06, P.MP_METALLIC, -40)
     plug(rough, P.MP_ROUGHNESS)
@@ -894,6 +922,15 @@ return lerp(float3(0.038, 0.030, 0.012), float3(0.095, 0.052, 0.014), n);
     number(plaque, 0.34, P.MP_SPECULAR, 100)
     done(plaque)
 
+    # Matte voxel turf ground material (zero glossy white glare on Block Kingdom / Block Valley hills!)
+    bg = material("M_BlockGround")
+    bg_tex = node(bg, unreal.MaterialExpressionTextureSampleParameter2D, -600, -120, parameter_name="SignTex", texture=tex["T_oak_2_A"])
+    bg_tex.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    plug(bg_tex, P.MP_BASE_COLOR, "RGB")
+    number(bg, 0.90, P.MP_ROUGHNESS, 40)
+    number(bg, 0.10, P.MP_SPECULAR, 100)
+    done(bg)
+
     # Tournament red & yellow enamel paints (hazard stakes, 100m/150m yardage stakes)
     redp = material("M_RedPaint")
     plug(node(redp, unreal.MaterialExpressionConstant3Vector, -400, -80, constant=unreal.LinearColor(0.76, 0.035, 0.024, 1.0)), P.MP_BASE_COLOR)
@@ -926,12 +963,12 @@ return lerp(float3(0.038, 0.030, 0.012), float3(0.095, 0.052, 0.014), n);
     # Distant misty blue-grey mountain range silhouettes (soft aerial perspective)
     mtn = material("M_DistantMountain")
     m_uv = node(mtn, unreal.MaterialExpressionTextureCoordinate, -900, -120)
+    m_haze = node(mtn, unreal.MaterialExpressionVectorParameter, -900, -40, parameter_name="HazeTint", default_value=unreal.LinearColor(0.18, 0.24, 0.34, 1.0))
+    m_peak = node(mtn, unreal.MaterialExpressionVectorParameter, -900, 40, parameter_name="PeakTint", default_value=unreal.LinearColor(0.06, 0.09, 0.14, 1.0))
     m_col = code(mtn, """
 float h = saturate(Uv.y);
-float3 hazeBase = float3(0.105, 0.125, 0.155);
-float3 peakBlue = float3(0.055, 0.075, 0.105);
-return lerp(hazeBase, peakBlue, pow(h, 0.85));
-""", {"Uv": (m_uv, "")}, 3, -120)
+return lerp(HazeTint.rgb, PeakTint.rgb, pow(h, 0.82));
+""", {"Uv": (m_uv, ""), "HazeTint": (m_haze, ""), "PeakTint": (m_peak, "")}, 3, -120)
     plug(m_col, P.MP_BASE_COLOR)
     number(mtn, 0.96, P.MP_ROUGHNESS, 60)
     number(mtn, 0.04, P.MP_SPECULAR, 120)
