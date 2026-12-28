@@ -1035,11 +1035,18 @@ void AHqWorld::BuildHole()
 		const FVector3f MiddaySun(FMath::Sin(Az) * CosE, FMath::Sin(ElevRad), -FMath::Cos(Az) * CosE);
 		SunDirUnreal = Hq::Direction(MiddaySun).GetSafeNormal();
 	}
+	if (bBlockKingdom && !Hole.bAutumn)
+	{
+		// Cinematic warm cross-lighting for Block Kingdom Summer (43 deg elevation: dimensional voxel block shadows, bright sunlit tee & valley!)
+		const float ElevRadBK = FMath::DegreesToRadians(43.0f);
+		const float AzBK = Hole.TeeHeading + 0.88f;
+		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzBK) * FMath::Cos(ElevRadBK), FMath::Sin(ElevRadBK), -FMath::Cos(AzBK) * FMath::Cos(ElevRadBK))).GetSafeNormal();
+	}
 	if (Hole.bAutumn && (bBlockCourse || Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath")))
 	{
-		// Warm golden autumn sunlight (46-47 deg realistic / 44 deg block: cinematic warmth with ZERO dark fairway shadows on projector!)
-		const float ElevRadA = FMath::DegreesToRadians(bBlockCourse ? 44.0f : 46.5f);
-		const float AzA = Hole.TeeHeading + ((Hole.Number % 2 == 0) ? -0.72f : 0.72f);
+		// Warm golden autumn sunlight (46-47 deg realistic / 39-44 deg block: cinematic warmth with ZERO dark fairway shadows on projector!)
+		const float ElevRadA = FMath::DegreesToRadians(bBlockKingdom ? 39.0f : (bBlockCourse ? 44.0f : 46.5f));
+		const float AzA = Hole.TeeHeading + ((Hole.Number % 2 == 0) ? -0.78f : 0.78f);
 		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzA) * FMath::Cos(ElevRadA), FMath::Sin(ElevRadA), -FMath::Cos(AzA) * FMath::Cos(ElevRadA))).GetSafeNormal();
 	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
@@ -1047,7 +1054,7 @@ void AHqWorld::BuildHole()
 	const bool bCliffCoast = (Hole.Course == TEXT("cliff-coast"));
 	if (CloudComp)
 	{
-		const bool bHideVolClouds = bBlockCourse && !bBlockKingdom;
+		const bool bHideVolClouds = bBlockCourse;
 		CloudComp->SetVisibility(!bHideVolClouds);
 		CloudComp->SetHiddenInGame(bHideVolClouds);
 		if (!bHideVolClouds)
@@ -1605,103 +1612,146 @@ void AHqWorld::BuildGround()
 					const float Path = (Hole.SurfaceB[SIdx + 1] - 128) / 10.f;
 					const float WaterD = (Hole.SurfaceB[SIdx + 2] - 128) / 10.f;
 
-					// Deterministic per-block hash for handcrafted voxel pixel variation
+					// Deterministic multi-scale per-block hash for handcrafted pixel-cluster variation
 					const uint32 Hh = (uint32)(U * 73856093u ^ V * 19349663u ^ (Hole.Number * 83492791u));
+					const uint32 Hc = (uint32)((U / 2) * 2654435761u ^ (V / 2) * 2246822519u ^ 49157u);
 					const int32 Var = (int32)((Hh & 15u)) - 8; // -8..+7
-					const float StripeCoord = (Wx * CosH + Wz * SinH) * 0.24f;
+					const int32 Clust = (int32)((Hc & 7u)) - 4; // -4..+3 subtle 2x2 pixel clusters
+					const float StripeCoord = (Wx * CosH + Wz * SinH) * 0.22f;
 					const bool bStripe = (FMath::FloorToInt(StripeCoord) & 1) == 0;
 					const bool bChecker = ((U ^ V) & 1) == 0;
 
-					// Slope check for stepped voxel dirt/cliff sides
+					// Slope check for stepped voxel soil/cliff embankments
 					const float H0 = Hole.HeightAt(Wx, Wz);
 					const float Hx = Hole.HeightAt(Wx + 1.5f, Wz);
 					const float Hz = Hole.HeightAt(Wx, Wz + 1.5f);
 					const float Slope = FMath::Sqrt(FMath::Square(Hx - H0) + FMath::Square(Hz - H0)) / 1.5f;
 
-					int32 R = 52, G = 122, B = 46;
-					if (WaterD > 0.2f || H0 < Hole.WaterLevel + 0.15f)
+					// Organic macro variation for natural moss/olive/sage/earth modulation (ZERO fluorescent lime!)
+					const float PatchA = 0.5f + 0.5f * FMath::Sin(Wx * 0.055f + FMath::Cos(Wz * 0.052f) * 1.4f);
+					const float PatchB = 0.5f + 0.5f * FMath::Cos(Wx * 0.13f - Wz * 0.11f + FMath::Sin(Wx * 0.04f) * 1.2f);
+					const bool bSpeck = ((Hh >> 8) & 15u) == 0u;
+					const bool bSoilFleck = ((Hh >> 12) & 31u) == 0u;
+
+					int32 R = 74, G = 104, B = 52;
+					if (WaterD > 0.2f || H0 < Hole.WaterLevel + 0.18f)
 					{
-						// Voxel riverbed / sandy shore
-						R = 148 + Var; G = 138 + Var; B = 104 + Var;
+						// Pebbled warm voxel riverbank / wet earth shore
+						R = 132 + Var + Clust; G = 122 + Var + Clust; B = 94 + Var / 2;
 					}
 					else if (Bk < 0.0f)
 					{
-						// Warm golden-cream voxel bunker sand
-						R = (bChecker ? 228 : 216) + Var;
-						G = (bChecker ? 206 : 194) + Var;
-						B = (bChecker ? 144 : 132) + Var;
+						// Warm creamy-ochre voxel bunker sand with darker stepped outer rim
+						const bool bBunkerRim = (Bk > -0.75f);
+						if (bBunkerRim)
+						{
+							R = 166 + Var; G = 148 + Var; B = 104 + Var;
+						}
+						else
+						{
+							R = (bChecker ? 216 : 206) + Var / 2;
+							G = (bChecker ? 198 : 188) + Var / 2;
+							B = (bChecker ? 148 : 138) + Var / 2;
+						}
 					}
 					else if (Gr < 0.0f)
 					{
-						// Plush jade-emerald voxel green with crisp subtle checker
-						R = (bChecker ? 78 : 68) + Var / 2;
-						G = (bChecker ? 164 : 150) + Var / 2;
-						B = (bChecker ? 68 : 60) + Var / 2;
+						// Refined velvety jade-emerald putting green (controlled saturation, crisp subtle pixel check)
+						R = (bChecker ? 86 : 80) + Var / 3;
+						G = (bChecker ? 128 : 120) + Var / 3;
+						B = (bChecker ? 64 : 58) + Var / 3;
+					}
+					else if (Gr < 2.1f)
+					{
+						// Distinct crisp green fringe collar
+						R = 68 + Clust + Var / 3; G = 106 + Clust + Var / 3; B = 52 + Var / 3;
 					}
 					else if (Te < 0.0f)
 					{
-						// Clean crisp voxel tee turf with mowing stripes
-						R = (bStripe ? 48 : 42) + Var / 3; G = (bStripe ? 114 : 104) + Var / 3; B = (bStripe ? 40 : 34) + Var / 3;
+						// Refined deep moss-emerald tee deck with crisp subtle mowing stripes & pixel texture
+						R = (bStripe ? 78 : 68) + Clust + Var / 2;
+						G = (bStripe ? 116 : 102) + Clust + Var / 2;
+						B = (bStripe ? 55 : 48) + Var / 3;
 					}
 					else if (Fw < 0.0f)
 					{
-						// Sunlit two-tone emerald voxel mowing stripes (zero neon green!)
+						// Controlled natural moss/emerald fairway with multi-scale pixel variation & gentle contour shading (ZERO neon!)
+						const int32 MacroShift = FMath::RoundToInt((PatchA - 0.5f) * 10.f + (PatchB - 0.5f) * 6.f);
+						const int32 ElevTint = FMath::Clamp(FMath::RoundToInt((H0 - Hole.Pin.Y) * 0.45f), -6, 8);
+						const int32 TuftPix = bSpeck ? 6 : 0;
 						if (Hole.bAutumn)
 						{
-							// Healthy rich emerald championship fairway in Autumn (ZERO orange/brown grass!)
-							R = (bStripe ? 56 : 48) + Var / 3;
-							G = (bStripe ? 120 : 108) + Var / 3;
-							B = (bStripe ? 42 : 36) + Var / 3;
+							// Healthy rich sage-emerald autumn fairway (crisp contrast against golden/amber rough & trees)
+							R = (bStripe ? 78 : 71) + MacroShift + ElevTint + Clust + Var / 3 + TuftPix / 2;
+							G = (bStripe ? 112 : 103) + MacroShift + ElevTint + Clust + Var / 3 + TuftPix;
+							B = (bStripe ? 54 : 48) + ElevTint / 2 + Var / 3;
 						}
 						else
 						{
-							R = (bStripe ? 52 : 44) + Var / 3;
-							G = (bStripe ? 122 : 110) + Var / 3;
-							B = (bStripe ? 42 : 36) + Var / 3;
+							R = (bStripe ? 82 : 70) + MacroShift + ElevTint + Clust + Var / 2 + TuftPix / 2;
+							G = (bStripe ? 120 : 104) + MacroShift + ElevTint + Clust + Var / 2 + TuftPix;
+							B = (bStripe ? 56 : 47) + ElevTint / 2 + Var / 3;
 						}
+					}
+					else if (Fw < 2.6f)
+					{
+						// First-cut transition collar framing the fairway cleanly
+						R = 66 + Clust + Var / 3;
+						G = 98 + Clust + Var / 3;
+						B = 48 + Var / 3;
 					}
 					else if (Path < 0.0f)
 					{
-						// Warm voxel cobblestone path
-						R = (bChecker ? 164 : 144) + Var;
-						G = (bChecker ? 154 : 136) + Var;
-						B = (bChecker ? 138 : 122) + Var;
+						// Handcrafted voxel cobblestone path
+						R = (bChecker ? 156 : 138) + Var;
+						G = (bChecker ? 148 : 132) + Var;
+						B = (bChecker ? 134 : 118) + Var;
 					}
-					else if (Slope > 0.34f)
+					else if (Slope > 0.27f)
 					{
-						// Stepped voxel stone / terracotta cliff slope
-						if (bBlockValleyGround && Hole.bAutumn)
+						// Stepped voxel soil & mossy stone embankment walls (authentic voxel block-side stratification!)
+						if (Slope < 0.44f)
 						{
-							R = (bChecker ? 168 : 148) + Var;
-							G = (bChecker ? 106 : 90) + Var;
-							B = (bChecker ? 70 : 58) + Var;
+							// Rich exposed voxel dirt / earthy turf ledge
+							R = (bChecker ? 108 : 96) + Var;
+							G = (bChecker ? 82 : 72) + Var / 2;
+							B = (bChecker ? 56 : 48) + Var / 2;
+						}
+						else if (bBlockValleyGround && Hole.bAutumn)
+						{
+							R = (bChecker ? 162 : 144) + Var;
+							G = (bChecker ? 102 : 88) + Var;
+							B = (bChecker ? 68 : 56) + Var;
 						}
 						else
 						{
-							// Rich matte mossy voxel cliff face (no sun-glare blowout on steep ridges!)
-							R = (bChecker ? 64 : 56) + Var / 2;
-							G = (bChecker ? 92 : 82) + Var / 2;
-							B = (bChecker ? 58 : 52) + Var / 2;
+							// Mossy slate cliff rock
+							R = (bChecker ? 82 : 72) + Var / 2;
+							G = (bChecker ? 92 : 84) + Var / 2;
+							B = (bChecker ? 78 : 72) + Var / 2;
 						}
 					}
 					else
 					{
-						// Rich voxel meadow rough (Sommar emerald vs Höst golden harvest / amber canyon)
+						// Layered rough, deep rough & forest floor with moss/olive/sage/earth pixel clusters
+						const bool bDeepRough = (Fw > 11.5f);
 						if (Hole.bAutumn)
 						{
-							// Cohesive lush meadow-olive rough with gentle organic clover/moss patches (ZERO orange checkerboard!)
-							const float Patch = 0.5f + 0.5f * FMath::Sin(Wx * 0.08f + FMath::Cos(Wz * 0.07f) * 1.4f);
-							R = FMath::RoundToInt(FMath::Lerp(46.f, 64.f, Patch)) + Var / 3;
-							G = FMath::RoundToInt(FMath::Lerp(94.f, 106.f, Patch)) + Var / 3;
-							B = FMath::RoundToInt(FMath::Lerp(32.f, 40.f, Patch)) + Var / 3;
+							// Warm olive-sage autumn rough with subtle fallen amber/russet leaf clusters (zero garish orange checker!)
+							R = FMath::RoundToInt(FMath::Lerp(bDeepRough ? 72.f : 68.f, bDeepRough ? 96.f : 86.f, PatchA)) + Clust + Var / 3;
+							G = FMath::RoundToInt(FMath::Lerp(bDeepRough ? 82.f : 90.f, bDeepRough ? 98.f : 104.f, PatchB)) + Clust + Var / 3;
+							B = FMath::RoundToInt(FMath::Lerp(42.f, 52.f, PatchA)) + Var / 3;
+							if (bDeepRough && bSpeck) { R += 36; G += 14; B -= 6; } // scattered fallen golden leaves
+							else if (bSoilFleck) { R = 98 + Var; G = 76 + Var; B = 50 + Var; } // exposed earth fleck
 						}
 						else
 						{
-							// Natural lush meadow rough with organic low-frequency patches (no distracting big checker!)
-							const float Patch = 0.5f + 0.5f * FMath::Sin(Wx * 0.09f + FMath::Cos(Wz * 0.08f) * 1.3f);
-							R = FMath::RoundToInt(FMath::Lerp(36.f, 48.f, Patch)) + Var / 3;
-							G = FMath::RoundToInt(FMath::Lerp(88.f, 104.f, Patch)) + Var / 3;
-							B = FMath::RoundToInt(FMath::Lerp(32.f, 40.f, Patch)) + Var / 3;
+							// Natural moss/olive/forest-green rough & deep forest floor
+							R = FMath::RoundToInt(FMath::Lerp(bDeepRough ? 52.f : 58.f, bDeepRough ? 70.f : 76.f, PatchA)) + Clust + Var / 3;
+							G = FMath::RoundToInt(FMath::Lerp(bDeepRough ? 76.f : 88.f, bDeepRough ? 92.f : 102.f, PatchB)) + Clust + Var / 3;
+							B = FMath::RoundToInt(FMath::Lerp(38.f, 52.f, PatchA)) + Var / 3;
+							if (bDeepRough && bSoilFleck) { R = 92 + Var; G = 74 + Var; B = 50 + Var; } // natural forest loam
+							else if (bSpeck) { R += 10; G += 12; B += 4; } // warm sage/clover highlight cluster
 						}
 					}
 
@@ -1733,10 +1783,10 @@ void AHqWorld::BuildGround()
 			{
 				const uint32 Hh = (uint32)(U * 73856093u ^ V * 19349663u ^ 9187u);
 				const int32 Var = (int32)(Hh & 15u) - 8;
-				int32 R = 48 + Var, G = 112 + Var, B = 42 + Var;
+				int32 R = 64 + Var / 2, G = 92 + Var / 2, B = 46 + Var / 2;
 				if (Hole.bAutumn)
 				{
-					R = 60 + Var / 2; G = 116 + Var / 2; B = 44 + Var / 2;
+					R = 78 + Var / 2; G = 92 + Var / 2; B = 46 + Var / 2;
 				}
 				const int32 O = (V * ApRes + U) * 4;
 				Px[O + 0] = (uint8)FMath::Clamp(B, 0, 255);
@@ -8872,6 +8922,26 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 			{
 				Camera->SetActorLocationAndRotation(BlockKingdomViews.OverviewCam, (BlockKingdomViews.OverviewLook - BlockKingdomViews.OverviewCam).Rotation());
 				PlaceGrass(BlockKingdomViews.OverviewCam);
+			}
+			else if (BlockKingdomViews.bValid && ViewMode.Equals(TEXT("fairway"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockKingdomViews.FairwayCam, (BlockKingdomViews.FairwayLook - BlockKingdomViews.FairwayCam).Rotation());
+				PlaceGrass(BlockKingdomViews.FairwayCam);
+			}
+			else if (BlockKingdomViews.bValid && ViewMode.Equals(TEXT("grass"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockKingdomViews.GrassCam, (BlockKingdomViews.GrassLook - BlockKingdomViews.GrassCam).Rotation());
+				PlaceGrass(BlockKingdomViews.GrassCam);
+			}
+			else if (BlockKingdomViews.bValid && ViewMode.Equals(TEXT("waterfall"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockKingdomViews.WaterfallCam, (BlockKingdomViews.WaterfallLook - BlockKingdomViews.WaterfallCam).Rotation());
+				PlaceGrass(BlockKingdomViews.WaterfallCam);
+			}
+			else if (BlockKingdomViews.bValid && ViewMode.Equals(TEXT("green"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(BlockKingdomViews.GreenCam, (BlockKingdomViews.GreenLook - BlockKingdomViews.GreenCam).Rotation());
+				PlaceGrass(BlockKingdomViews.GreenCam);
 			}
 			else if (CliffCoastViews.bValid && ViewMode.Equals(TEXT("cliffs"), ESearchCase::IgnoreCase))
 			{

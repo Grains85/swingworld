@@ -17,6 +17,14 @@ struct FHqBlockKingdomViews
 	FVector RiverLook = FVector::ZeroVector;
 	FVector OverviewCam = FVector::ZeroVector;
 	FVector OverviewLook = FVector::ZeroVector;
+	FVector FairwayCam = FVector::ZeroVector;
+	FVector FairwayLook = FVector::ZeroVector;
+	FVector GrassCam = FVector::ZeroVector;
+	FVector GrassLook = FVector::ZeroVector;
+	FVector WaterfallCam = FVector::ZeroVector;
+	FVector WaterfallLook = FVector::ZeroVector;
+	FVector GreenCam = FVector::ZeroVector;
+	FVector GreenLook = FVector::ZeroVector;
 };
 
 namespace HqBlockKingdom

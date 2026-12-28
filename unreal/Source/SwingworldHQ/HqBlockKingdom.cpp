@@ -99,6 +99,16 @@ namespace
 		VM_BannerRed,
 		VM_BannerBlue,
 		VM_Foam,
+		VM_WaterDeep,
+		VM_WaterBright,
+		VM_WaterMist,
+		VM_WetRock,
+		VM_CloudBright,
+		VM_CloudShade,
+		VM_BlossomPink,
+		VM_BlossomLight,
+		VM_AutumnRed,
+		VM_Smoke,
 		VM_GlowWindow,
 		VM_GlowLantern
 	};
@@ -117,9 +127,9 @@ namespace
 		case VM_SlateDark:       return { FColor(56, 62, 74),    0.08f, false };
 		case VM_SlateMid:        return { FColor(78, 86, 98),    0.08f, false };
 		case VM_SlateLight:      return { FColor(112, 118, 128), 0.08f, false };
-		case VM_MossyRock:       return { bAutumn ? FColor(92, 96, 64) : FColor(66, 98, 60), 0.10f, false };
-		case VM_Grass:           return { bAutumn ? FColor(84, 124, 52) : FColor(64, 138, 52), 0.30f, false };
-		case VM_GrassDark:       return { bAutumn ? FColor(68, 102, 42) : FColor(46, 112, 42), 0.30f, false };
+		case VM_MossyRock:       return { bAutumn ? FColor(88, 92, 62) : FColor(72, 94, 62), 0.10f, false };
+		case VM_Grass:           return { bAutumn ? FColor(82, 104, 52) : FColor(76, 112, 54), 0.30f, false };
+		case VM_GrassDark:       return { bAutumn ? FColor(66, 86, 44) : FColor(58, 90, 44), 0.30f, false };
 		case VM_AutumnGold:      return { FColor(196, 146, 46),  0.30f, false };
 		case VM_AutumnAmber:     return { FColor(178, 92, 38),   0.30f, false };
 		case VM_Dirt:            return { FColor(114, 78, 50),   0.30f, false };
@@ -136,7 +146,17 @@ namespace
 		case VM_Gold:            return { FColor(236, 188, 54),  0.76f, false };
 		case VM_BannerRed:       return { FColor(198, 40, 42),   0.54f, false };
 		case VM_BannerBlue:      return { FColor(42, 98, 186),   0.54f, false };
-		case VM_Foam:            return { FColor(236, 248, 255), 0.95f, false };
+		case VM_Foam:            return { FColor(236, 248, 254), 0.95f, false };
+		case VM_WaterDeep:       return { FColor(34, 118, 166),  0.88f, false };
+		case VM_WaterBright:     return { FColor(78, 174, 212),  0.90f, false };
+		case VM_WaterMist:       return { FColor(198, 232, 246), 0.94f, false };
+		case VM_WetRock:         return { FColor(38, 46, 54),    0.08f, false };
+		case VM_CloudBright:     return { FColor(246, 248, 252), 0.95f, false };
+		case VM_CloudShade:      return { FColor(194, 210, 228), 0.95f, false };
+		case VM_BlossomPink:     return { FColor(232, 146, 174), 0.30f, false };
+		case VM_BlossomLight:    return { FColor(248, 196, 212), 0.30f, false };
+		case VM_AutumnRed:       return { FColor(194, 62, 36),   0.30f, false };
+		case VM_Smoke:           return { FColor(220, 224, 230), 0.95f, false };
 		case VM_GlowWindow:      return { FColor(255, 204, 102), 0.95f, true };
 		case VM_GlowLantern:     return { FColor(255, 224, 132), 0.95f, true };
 		default:                 return { FColor(120, 120, 120), 0.08f, false };
@@ -743,15 +763,146 @@ namespace
 		UMaterialInterface* VoxMat, UMaterialInterface* EmisMat,
 		const FVector& OriginU, const FRotator& Rot, bool bAutumn)
 	{
-		// Carved voxel stone tee marker pedestal with gold royal crest!
+		// Refined compact voxel stone tee marker with subtle gold royal cap (no oversized foreground blocks!)
 		FVoxelGrid G;
-		G.Init(4, 4, 5, 0.22f);
-		G.FillBox(0, 0, 0, 3, 3, 1, VM_CastleStoneDark);
-		G.FillBox(1, 1, 2, 2, 2, 3, VM_CastleStone);
-		G.FillBox(1, 1, 4, 2, 2, 4, VM_Gold);
+		G.Init(4, 4, 4, 0.088f);
+		G.FillBox(0, 0, 0, 3, 3, 0, VM_CastleStoneDark);
+		G.FillBox(1, 1, 1, 2, 2, 2, VM_CastleStone);
+		G.FillBox(1, 1, 3, 2, 2, 3, VM_Gold);
 		FVoxMeshData Solid, Emis;
 		G.BuildMesh(bAutumn, Solid, Emis);
-		const FVector Centered = OriginU - Rot.RotateVector(FVector(44.f, 44.f, 10.f));
+		const FVector Centered = OriginU - Rot.RotateVector(FVector(17.6f, 17.6f, 4.f));
+		SpawnProcMesh(Owner, HoleParts, Solid, VoxMat, Centered, Rot, true);
+	}
+
+	void BuildTeeLanternPillar(
+		AActor* Owner, TArray<TObjectPtr<UActorComponent>>& HoleParts,
+		UMaterialInterface* VoxMat, UMaterialInterface* EmisMat,
+		const FVector& OriginU, const FRotator& Rot, bool bAutumn)
+	{
+		// Compact mossy stone-block pillar topped with warm glowing amber voxel lantern!
+		FVoxelGrid G;
+		G.Init(6, 6, 11, 0.185f);
+		G.FillBox(1, 1, 0, 4, 4, 1, VM_CastleStoneDark);
+		G.Set(1, 1, 1, VM_MossyRock); G.Set(4, 4, 1, VM_MossyRock);
+		G.FillBox(2, 2, 2, 3, 3, 6, VM_CastleStone);
+		G.Set(2, 3, 3, VM_MossyRock); G.Set(3, 2, 5, VM_CastleStoneDark);
+		G.FillBox(1, 1, 7, 4, 4, 7, VM_CastleTrim);
+		// Warm glowing amber lantern cage
+		G.FillBox(2, 2, 8, 3, 3, 9, VM_GlowLantern);
+		G.Set(1, 1, 8, VM_TimberDark); G.Set(4, 1, 8, VM_TimberDark);
+		G.Set(1, 4, 8, VM_TimberDark); G.Set(4, 4, 8, VM_TimberDark);
+		G.FillBox(1, 1, 10, 4, 4, 10, VM_TimberDark);
+		G.FillBox(2, 2, 10, 3, 3, 10, VM_SlateRoof);
+		FVoxMeshData Solid, Emis;
+		G.BuildMesh(bAutumn, Solid, Emis);
+		const FVector Centered = OriginU - Rot.RotateVector(FVector(55.5f, 55.5f, 10.f));
+		SpawnProcMesh(Owner, HoleParts, Solid, VoxMat, Centered, Rot, true);
+		SpawnProcMesh(Owner, HoleParts, Emis, EmisMat, Centered, Rot, false);
+
+		UPointLightComponent* PL = NewObject<UPointLightComponent>(Owner);
+		PL->SetupAttachment(Owner->GetRootComponent());
+		PL->SetWorldLocation(OriginU + FVector(0.f, 0.f, 175.f));
+		PL->SetLightColor(FLinearColor(1.0f, 0.72f, 0.30f));
+		PL->SetIntensity(14000.f);
+		PL->SetAttenuationRadius(1100.f);
+		PL->SetCastShadows(false);
+		PL->RegisterComponent();
+		HoleParts.Add(PL);
+	}
+
+	void BuildVoxelCloud(
+		AActor* Owner, TArray<TObjectPtr<UActorComponent>>& HoleParts,
+		UMaterialInterface* VoxMat, const FVector& OriginU, const FRotator& Rot, int32 Seed, float ScaleM)
+	{
+		// Majestic broad flat-bottomed cumulus 3D voxel cloud (volumetric sunlit domes + cool shaded base!)
+		FVoxelGrid G;
+		G.Init(28, 16, 8, ScaleM);
+		FRandomStream Rnd(Seed);
+		struct FPuff { float Cx, Cy, Rx, Ry, H; };
+		TArray<FPuff> Puffs;
+		const int32 NumPuffs = 6;
+		for (int32 i = 0; i < NumPuffs; i++)
+		{
+			const float T = (float)i / (float)(NumPuffs - 1);
+			FPuff Pf;
+			Pf.Cx = 5.0f + T * 18.f + Rnd.FRandRange(-1.4f, 1.4f);
+			Pf.Cy = 8.0f + Rnd.FRandRange(-2.5f, 2.5f);
+			Pf.Rx = Rnd.FRandRange(3.8f, 6.2f);
+			Pf.Ry = Rnd.FRandRange(3.2f, 5.2f);
+			Pf.H  = 2.6f + (1.f - FMath::Abs(T - 0.45f) * 1.35f) * 3.2f + Rnd.FRandRange(-0.4f, 0.6f);
+			Puffs.Add(Pf);
+		}
+		for (int32 Y = 1; Y < 15; Y++)
+		for (int32 X = 1; X < 27; X++)
+		{
+			float MaxZ = 0.f;
+			for (const FPuff& Pf : Puffs)
+			{
+				const float Dx = (X - Pf.Cx) / Pf.Rx;
+				const float Dy = (Y - Pf.Cy) / Pf.Ry;
+				const float D2 = Dx * Dx + Dy * Dy;
+				if (D2 < 1.0f) MaxZ = FMath::Max(MaxZ, 1.0f + Pf.H * FMath::Sqrt(1.0f - D2));
+			}
+			const int32 TopZ = FMath::Clamp(FMath::RoundToInt(MaxZ), 0, 7);
+			for (int32 Z = 1; Z <= TopZ; Z++)
+			{
+				G.Set(X, Y, Z, (Z == 1) ? VM_CloudShade : VM_CloudBright);
+			}
+		}
+		FVoxMeshData Solid, Emis;
+		G.BuildMesh(false, Solid, Emis);
+		const FVector Centered = OriginU - Rot.RotateVector(FVector(14.f * ScaleM * 100.f, 8.f * ScaleM * 100.f, 0.f));
+		SpawnProcMesh(Owner, HoleParts, Solid, VoxMat, Centered, Rot, false);
+	}
+
+	void BuildAccentVoxelTree(
+		AActor* Owner, TArray<TObjectPtr<UActorComponent>>& HoleParts,
+		UMaterialInterface* VoxMat, const FVector& OriginU, const FRotator& Rot, bool bAutumn, int32 Seed, bool bOverhangBough)
+	{
+		// Handcrafted voxel Cherry-Blossom (Summer) or Crimson-Gold Maple (Autumn) tree with optional overhanging bough!
+		FVoxelGrid G;
+		G.Init(20, 22, 22, 0.43f);
+		FRandomStream Rnd(Seed);
+		const int32 Cx = 9, Cy = 9;
+		// Gnarled trunk + roots
+		G.FillBox(Cx - 1, Cy - 1, 0, Cx + 1, Cy + 1, 1, VM_TimberDark);
+		G.FillBox(Cx, Cy, 1, Cx + 1, Cy + 1, 10, VM_TimberDark);
+		G.Set(Cx - 1, Cy, 2, VM_Timber); G.Set(Cx + 1, Cy + 2, 1, VM_MossyRock);
+		const uint8 LeafA = bAutumn ? VM_AutumnRed : VM_BlossomPink;
+		const uint8 LeafB = bAutumn ? VM_AutumnGold : VM_BlossomLight;
+		const uint8 LeafC = bAutumn ? VM_AutumnAmber : VM_Grass;
+
+		auto FillCanopy = [&](float Ox, float Oy, float Oz, float Rx, float Ry, float Rz)
+		{
+			for (int32 Z = FMath::Max(5, (int32)(Oz - Rz)); Z <= FMath::Min(20, (int32)(Oz + Rz)); Z++)
+			for (int32 Y = FMath::Max(1, (int32)(Oy - Ry)); Y <= FMath::Min(20, (int32)(Oy + Ry)); Y++)
+			for (int32 X = FMath::Max(1, (int32)(Ox - Rx)); X <= FMath::Min(18, (int32)(Ox + Rx)); X++)
+			{
+				const float Dx = (X - Ox) / Rx;
+				const float Dy = (Y - Oy) / Ry;
+				const float Dz = (Z - Oz) / Rz;
+				const float D2 = Dx * Dx + Dy * Dy + Dz * Dz;
+				if (D2 <= 1.0f + (Hash2D(X, Y + Z * 7, Seed) - 0.5f) * 0.25f)
+				{
+					const float R = Hash2D(X * 3 + Z, Y * 5, Seed + 17);
+					const uint8 M = (R < 0.52f) ? LeafA : ((R < 0.88f) ? LeafB : LeafC);
+					G.Set(X, Y, Z, M);
+				}
+			}
+		};
+		FillCanopy((float)Cx, (float)Cy, 14.5f, 5.5f, 5.5f, 4.2f);
+		FillCanopy((float)Cx - 3.f, (float)Cy + 2.f, 12.0f, 3.8f, 3.8f, 3.0f);
+		FillCanopy((float)Cx + 3.f, (float)Cy - 2.f, 12.5f, 3.6f, 3.6f, 2.8f);
+		if (bOverhangBough)
+		{
+			// Graceful overhanging bough reaching toward +Y (into upper-left tee frame without blocking corridor!)
+			G.FillBox(Cx, Cy + 1, 9, Cx + 1, Cy + 7, 10, VM_TimberDark);
+			FillCanopy((float)Cx + 1.f, (float)Cy + 7.5f, 12.0f, 4.2f, 4.8f, 3.0f);
+		}
+		FVoxMeshData Solid, Emis;
+		G.BuildMesh(bAutumn, Solid, Emis);
+		const FVector Centered = OriginU - Rot.RotateVector(FVector(Cx * 43.f, Cy * 43.f, 18.f));
 		SpawnProcMesh(Owner, HoleParts, Solid, VoxMat, Centered, Rot, true);
 	}
 } // anonymous namespace
@@ -881,8 +1032,15 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				EdgeEnv = OuterTaper;
 			}
 
+			// Asymmetric alpine ridgelines + carved scenic valley pass behind the green (no uniform circular bowl wall!)
+			const float RidgeSwell = 0.78f + 0.44f * Fbm2D(FwdM * 0.0038f + 3.1f, LatM * 0.0038f - 1.9f, LayerSeed + 211, 2);
+			const float SideAsym = ((LatM < 0.f) ? 1.18f : 0.84f) * RidgeSwell;
+			const float PassCenter = -28.f + FMath::Sin(FwdM * 0.008f) * 24.f;
+			const float PassMask = (bAvoidFairway && FwdM > HoleDistM - 20.f)
+				? FMath::Lerp(0.32f, 1.0f, FMath::SmoothStep(18.f, 95.f, FMath::Abs(LatM - PassCenter)))
+				: 1.0f;
 			const float PeakShape = FMath::Pow(FMath::Clamp(Ridge * 0.72f + Broad * 0.42f, 0.f, 1.f), 1.38f);
-			const float ElevM = PeakShape * MaxPeakM * EdgeEnv;
+			const float ElevM = PeakShape * MaxPeakM * EdgeEnv * SideAsym * PassMask;
 			if (ElevM < 2.2f) continue;
 
 			const float WorldYM = ValleyBaseY + ElevM;
@@ -969,7 +1127,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	const float CastFwd = FMath::Clamp(HoleDistM * 0.64f, 195.f, 275.f);
 	const float CastLat = 82.f;
 	const FVector2D CastXZ = HoleXZ(CastFwd, CastLat);
-	const float CastBaseY = FMath::Max(ValleyBaseY + 2.f, Hole.HeightAt(CastXZ.X, CastXZ.Y) - 2.f);
+	const float CastBaseY = FMath::Clamp(Hole.HeightAt(CastXZ.X, CastXZ.Y) - 2.f, ValleyBaseY + 6.f, ValleyBaseY + 22.f);
 	const FRotator CastRot(0.f, CourseYaw - 24.f, 0.f);
 	const FVector CastOriginU = Hq::ToUnreal(CastXZ.X, CastBaseY, CastXZ.Y);
 	BuildMonumentalCastle(Owner, HoleParts, VoxMat, EmisMat, CastOriginU, CastRot, bAut);
@@ -981,22 +1139,16 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	const float BridgeFwd = 178.f;
 	const float BridgeLat = 45.f;
 	const FVector2D BridgeXZ = HoleXZ(BridgeFwd, BridgeLat);
-	// Compute max terrain height along the river reach so water NEVER clips below smooth golf terrain!
-	float MaxRiverGroundY = Hole.HeightAt(BridgeXZ.X, BridgeXZ.Y);
-	for (int32 Ri = 0; Ri < 12; Ri++)
-	{
-		const float RFwd = 84.f + Ri * 17.f;
-		const float RLat = 45.f + FMath::Sin(Ri * 0.52f) * 6.5f;
-		const FVector2D RXZ = HoleXZ(RFwd, RLat);
-		MaxRiverGroundY = FMath::Max(MaxRiverGroundY, Hole.HeightAt(RXZ.X, RXZ.Y));
-	}
-	const float RiverY = MaxRiverGroundY + 0.85f;
+	// Seat river firmly on the real valley floor (NEVER lift to high outer mountain blocks!)
+	const FVector2D MidFwXZ = HoleXZ(BridgeFwd, 12.f);
+	const float ValleyFloorY = FMath::Min(ValleyBaseY + 2.2f, Hole.HeightAt(MidFwXZ.X, MidFwXZ.Y));
+	const float RiverY = ValleyFloorY + 0.65f;
 
-	// Stepped mossy voxel riverbank walls framing both shores of the turquoise river!
+	// Stepped mossy voxel riverbank walls grounded deep into the valley floor (ZERO floating banks!)
 	{
 		const int32 BGx = 120, BGy = 32;
 		const float BStep = 1.6f;
-		const float BBaseY = RiverY - 3.6f;
+		const float BBaseY = RiverY - 12.0f;
 		TArray<int32> BSteps; BSteps.Init(-1, BGx * BGy);
 		TArray<uint8> BTop; BTop.Init(VM_Grass, BGx * BGy);
 		TArray<uint8> BSide; BSide.Init(VM_MossyRock, BGx * BGy);
@@ -1051,73 +1203,145 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		Hq::ToUnreal(BridgeXZ.X, RiverY + 0.6f, BridgeXZ.Y),
 		FRotator(0.f, CourseYaw + 86.f, 0.f), bAut);
 
-	// Genuine 3-Tier Cascading Voxel Waterfall facing directly toward the river & RiverCam (Ref 3!)
-	const float WfFwd = 212.f;
-	const float WfLat = 26.f;
-	const FVector2D WfXZ = HoleXZ(WfFwd, WfLat);
+	// Organic Asymmetrical S-Curving Mountainside Voxel Waterfall with Staggered Mossy Ledges & Billowing Mist!
 	{
+		const FVector2D WfXZ = HoleXZ(228.f, 44.f);
 		FVoxelGrid WG;
-		WG.Init(30, 36, 36, 1.0f);
-		// Natural tapered mossy alpine crag with 3 stepped waterfall ledges & terraced shoulders (Ref 3!)
-		for (int32 Y = 1; Y < 35; Y++)
-		for (int32 X = 1; X < 29; X++)
+		WG.Init(48, 58, 46, 1.0f);
+
+		// 1) Broad irregular rocky mountainside bastion seamlessly rising toward the castle ridge (+Y) and mountain wall (+X)
+		for (int32 Y = 1; Y < 57; Y++)
+		for (int32 X = 1; X < 47; X++)
 		{
-			const float DistC = FMath::Abs(Y - 18.f);
-			const float SideTaper = FMath::Clamp(1.f - FMath::Max(0.f, DistC - 4.5f) / 13.f, 0.f, 1.f);
-			const float BackTaper = FMath::Clamp(1.f - FMath::Max(0.f, (float)X - 21.f) / 8.f, 0.f, 1.f);
-			int32 BaseH = 0;
-			if (X >= 17)      BaseH = 31; // Upper mountain source crag
-			else if (X >= 12) BaseH = 21; // Tier 2 mossy ledge
-			else if (X >= 7)  BaseH = 11; // Tier 3 mossy ledge
-			else              BaseH = 2;  // Splash pool rim
-			const float N = Fbm2D(X * 0.22f, Y * 0.22f, 517, 3);
-			int32 H = FMath::RoundToInt((float)BaseH * (0.25f + 0.75f * FMath::Pow(SideTaper, 0.75f)) * BackTaper + (N - 0.45f) * 5.f);
-			if (DistC < 4.2f && X >= 6 && X <= 20) H = FMath::Max(1, BaseH - 1); // crisp carved cascade chute
-			if (SideTaper <= 0.04f || BackTaper <= 0.04f) continue;
-			H = FMath::Clamp(H, 0, 34);
+			const float Xn = (float)X / 47.f;
+			const float Yn = (float)Y / 57.f;
+			const float LeftTaper  = FMath::SmoothStep(0.01f, 0.24f, Yn);
+			const float RightTaper = FMath::SmoothStep(0.01f, 0.18f, 1.f - Yn);
+			const float CastleRise = FMath::Lerp(0.62f, 1.24f, Yn);
+			const float BackRise   = FMath::SmoothStep(0.04f, 0.85f, Xn);
+			const float CragN = RidgedFbm2D(X * 0.085f + 1.4f, Y * 0.085f - 2.1f, 811, 3);
+			const float RoughN = Fbm2D(X * 0.17f, Y * 0.17f, 823, 3);
+
+			// Staggered organic cliff height (asymmetric ledges, NO flat uniform tiers or trapezoid silhouette!)
+			float RawH = (BackRise * 34.f * CastleRise + CragN * 11.f + (RoughN - 0.5f) * 6.5f) * LeftTaper * RightTaper;
+
+			// S-curving main cascade gorge + mid-cliff pool shelf + split side veil around mossy rock outcrop
+			const float MainY = 26.f + FMath::Sin(Xn * 4.8f - 0.4f) * 5.2f;
+			const float MainD = FMath::Abs((float)Y - MainY);
+			const bool bMainGorge = (X >= 9 && X <= 42 && MainD < (3.8f + FMath::Sin(Xn * 7.f) * 0.9f));
+
+			// Secondary delicate split cascade curving to the castle side (splits at X=28, Y=37)
+			const float VeilY = 38.5f + FMath::Cos(Xn * 4.2f) * 2.6f;
+			const float VeilD = FMath::Abs((float)Y - VeilY);
+			const bool bVeilGorge = (X >= 11 && X <= 36 && VeilD < 2.1f);
+
+			// Carve a natural sunken turquoise plunge pool basin at the front base (X=2..14, Y=16..42)
+			const float Pdx = ((float)X - 7.5f) / 7.5f;
+			const float Pdy = ((float)Y - 29.0f) / 15.0f;
+			if (Pdx * Pdx + Pdy * Pdy < 1.0f) RawH = FMath::Min(RawH, 2.f);
+
+			if (bMainGorge)
+			{
+				// Staggered organic drop profile: upper lip (X>30), mid-cliff turquoise pool shelf (X=19..24), lower plunge (X<16)
+				if (X >= 31) RawH = FMath::Min(RawH, 31.f + (RoughN - 0.5f) * 2.f);
+				else if (X >= 19) RawH = FMath::Min(RawH, 17.5f + (RoughN - 0.5f) * 2.5f);
+				else RawH = FMath::Min(RawH, 6.5f + (RoughN - 0.5f) * 1.5f);
+			}
+			else if (bVeilGorge)
+			{
+				// Asymmetric higher shelf on the castle side so left & right drops NEVER align horizontally!
+				if (X >= 25) RawH = FMath::Min(RawH, 24.5f + (RoughN - 0.5f) * 2.f);
+				else RawH = FMath::Min(RawH, 10.5f + (RoughN - 0.5f) * 1.5f);
+			}
+
+			const int32 H = FMath::Clamp(FMath::RoundToInt(RawH), 0, 43);
+			if (H <= 0) continue;
+
+			const bool bWet = (MainD < 6.2f || VeilD < 3.8f || (Pdx * Pdx + Pdy * Pdy < 1.35f));
 			for (int32 Z = 0; Z <= H; Z++)
 			{
-				uint8 M = (Z == H) ? ((DistC > 4.6f) ? VM_Grass : VM_MossyRock) : ((Z % 3 == 0) ? VM_SlateDark : VM_SlateMid);
+				uint8 M = VM_SlateMid;
+				if (Z == H)
+				{
+					if (bWet) M = (Hash2D(X, Y, 911) < 0.58f) ? VM_MossyRock : VM_WetRock;
+					else M = (Hash2D(X, Y, 919) < 0.35f) ? VM_MossyRock : ((Hash2D(X, Y, 923) < 0.68f) ? VM_Grass : VM_GrassDark);
+				}
+				else if (Z == H - 1 && !bWet) M = VM_Dirt;
+				else
+				{
+					const float R = Hash2D(X * 3 + Z, Y * 5, 937);
+					M = bWet ? ((R < 0.58f) ? VM_WetRock : VM_MossyRock) : ((R < 0.38f) ? VM_SlateDark : ((R < 0.80f) ? VM_SlateMid : VM_SlateLight));
+				}
 				WG.Set(X, Y, Z, M);
 			}
 		}
-		// Rich white voxel splash foam at every cascade landing
-		for (int32 Y = 14; Y <= 22; Y++)
-		{
-			WG.Set(16, Y, 20, VM_Foam); WG.Set(15, Y, 20, VM_Foam);
-			WG.Set(11, Y, 10, VM_Foam); WG.Set(10, Y, 10, VM_Foam);
-			WG.Set(6,  Y, 2,  VM_Foam); WG.Set(5,  Y, 2,  VM_Foam);
-		}
-		FVoxMeshData Solid, Emis;
-		WG.BuildMesh(bAut, Solid, Emis);
-		const FRotator WfRot(0.f, CourseYaw - 15.f, 0.f);
-		const FVector WfOriginU = Hq::ToUnreal(WfXZ.X, RiverY - 1.2f, WfXZ.Y);
-		const FVector WfCentered = WfOriginU - WfRot.RotateVector(FVector(1300.f, 1800.f, 0.f));
-		SpawnProcMesh(Owner, HoleParts, Solid, VoxMat, WfCentered, WfRot, true);
 
-		// 3 animated cascading M_Waterfall ribbons pouring cleanly down the front (-X) face!
-		if (PlaneMesh && WfMat)
+		// 2) Sculpt organic S-curving 3D water sheets, foaming mid-cliff pools & billowing mist clouds!
+		auto PourOrganicFall = [&](float BaseY, float HalfW, int32 XStart, int32 XEnd, float Freq, float Phase, float Amp, int32 CSeed)
 		{
-			const float TierX[3] = { 16.2f, 11.2f, 6.2f };
-			const float TierZ[3] = { 26.5f, 16.0f, 6.5f };
-			const float TierH[3] = { 12.0f, 11.5f, 10.5f };
-			for (int32 Ti = 0; Ti < 3; Ti++)
+			int32 PrevTopZ = 34;
+			for (int32 X = XEnd; X >= XStart; X--)
 			{
-				UStaticMeshComponent* Rib = NewObject<UStaticMeshComponent>(Owner);
-				Rib->SetupAttachment(Owner->GetRootComponent());
-				Rib->SetMobility(EComponentMobility::Static);
-				Rib->SetStaticMesh(PlaneMesh);
-				Rib->SetMaterial(0, WfMat);
-				const FVector LocalU((TierX[Ti] - 13.f) * 100.f, 0.f, TierZ[Ti] * 100.f);
-				Rib->SetWorldLocationAndRotation(WfOriginU + WfRot.RotateVector(LocalU), FRotator(90.f, WfRot.Yaw + 180.f, 0.f));
-				Rib->SetWorldScale3D(FVector(TierH[Ti], 8.8f, 1.f));
-				Rib->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-				Rib->SetCastShadow(false);
-				Rib->RegisterComponent();
-				HoleParts.Add(Rib);
+				const float Xn = (float)X / 47.f;
+				const float Cy = BaseY + FMath::Sin(Xn * Freq + Phase) * Amp;
+				int32 ShelfZ = 3;
+				const int32 YiC = FMath::Clamp(FMath::RoundToInt(Cy), 2, 55);
+				for (int32 Z = 42; Z >= 1; Z--) { if (WG.Get(X, YiC, Z) != VM_Air) { ShelfZ = Z; break; } }
+				const int32 WaterTop = FMath::Clamp(ShelfZ + 1, 4, 38);
+				const int32 FallBot = FMath::Max(4, FMath::Min(WaterTop, PrevTopZ));
+				const int32 FallTop = FMath::Max(WaterTop, PrevTopZ);
+				const bool bSteepDrop = (FallTop - FallBot) >= 3;
+
+				for (int32 Y = FMath::Max(2, FMath::FloorToInt(Cy - HalfW)); Y <= FMath::Min(55, FMath::CeilToInt(Cy + HalfW)); Y++)
+				{
+					const float Edge = FMath::Abs((float)Y - Cy) / FMath::Max(0.5f, HalfW);
+					// Organic irregular edges (skip occasional outer blocks so water edge isn't ruler-straight!)
+					if (Edge > 0.82f && Hash2D(X * 3, Y * 5, CSeed + 19) < 0.45f) continue;
+					for (int32 Z = FallBot; Z <= FallTop; Z++)
+					{
+						const float R = Hash2D(X * 7 + Z * 3, Y * 11, CSeed);
+						uint8 WM = VM_WaterDeep;
+						if (bSteepDrop && (Edge > 0.60f || R > 0.62f)) WM = VM_WaterMist;
+						else if (R > 0.34f) WM = VM_WaterBright;
+						if (Z <= FallBot + 1 && bSteepDrop && R > 0.30f) WM = VM_Foam;
+						WG.Set(X, Y, Z, WM);
+					}
+					// Billowing splash foam & rising mist puffs at every cascade landing!
+					if (bSteepDrop && X > 3)
+					{
+						if (Hash2D(X, Y, CSeed + 51) > 0.20f) { WG.Set(X - 1, Y, FallBot, VM_Foam); WG.Set(X - 1, Y, FallBot + 1, VM_Foam); }
+						if (Hash2D(X, Y, CSeed + 79) > 0.42f) { WG.Set(X - 2, Y, FallBot + 1, VM_WaterMist); WG.Set(X - 1, Y, FallBot + 2, VM_WaterMist); }
+						if (Hash2D(X, Y, CSeed + 97) > 0.68f) WG.Set(X - 2, Y, FallBot + 3, VM_WaterMist);
+					}
+				}
+				PrevTopZ = WaterTop;
+			}
+		};
+		PourOrganicFall(26.f, 3.6f, 9, 42, 4.8f, -0.4f, 5.2f, 2101);
+		PourOrganicFall(38.5f, 1.8f, 11, 36, 4.2f, 1.57f, 2.6f, 2201);
+
+		// 3) Billowing organic mist & whitewater foam cloud around the natural plunge pool
+		for (int32 Y = 15; Y <= 43; Y++)
+		for (int32 X = 5; X <= 13; X++)
+		{
+			const float R = Hash2D(X * 5, Y * 7, 2409);
+			const bool bNearSplash = (X >= 7 && X <= 12) && (FMath::Abs(Y - 25) <= 6 || FMath::Abs(Y - 38) <= 3);
+			if (bNearSplash)
+			{
+				if (R > 0.22f) { WG.Set(X, Y, 4, VM_Foam); WG.Set(X, Y, 5, VM_Foam); }
+				if (R > 0.48f) WG.Set(X, Y, 6, VM_WaterMist);
+				if (R > 0.74f) WG.Set(X, Y, 7, VM_WaterMist);
 			}
 		}
-		// Sparkling turquoise splash pool at base of waterfall merging into the river
+
+		FVoxMeshData Solid, Emis;
+		WG.BuildMesh(bAut, Solid, Emis);
+		const FRotator WfRot(0.f, CourseYaw - 12.f, 0.f);
+		const FVector WfOriginU = Hq::ToUnreal(WfXZ.X, RiverY - 4.2f, WfXZ.Y);
+		const FVector WfCentered = WfOriginU - WfRot.RotateVector(FVector(1600.f, 2900.f, 0.f));
+		SpawnProcMesh(Owner, HoleParts, Solid, VoxMat, WfCentered, WfRot, true);
+
+		// Sparkling natural turquoise plunge pool merging seamlessly into the valley river
 		if (PlaneMesh && WaterMat)
 		{
 			UStaticMeshComponent* Pool = NewObject<UStaticMeshComponent>(Owner);
@@ -1125,8 +1349,8 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			Pool->SetMobility(EComponentMobility::Static);
 			Pool->SetStaticMesh(PlaneMesh);
 			Pool->SetMaterial(0, WaterMat);
-			Pool->SetWorldLocationAndRotation(WfOriginU + WfRot.RotateVector(FVector(-1150.f, 0.f, 125.f)), WfRot);
-			Pool->SetWorldScale3D(FVector(28.f, 28.f, 1.f));
+			Pool->SetWorldLocationAndRotation(Hq::ToUnreal(WfXZ.X, RiverY + 0.05f, WfXZ.Y) + WfRot.RotateVector(FVector(-920.f, 0.f, 0.f)), WfRot);
+			Pool->SetWorldScale3D(FVector(38.f, 40.f, 1.f));
 			Pool->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Pool->SetCastShadow(false);
 			Pool->RegisterComponent();
@@ -1419,7 +1643,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		const float FwdM = FDice.FRandRange(-12.f, HoleDistM + 60.f);
 		const float Side = (i % 2 == 0) ? -1.f : 1.f;
 		const float LatM = Side * FDice.FRandRange(18.f, 118.f);
-		if (FwdM > 62.f && FwdM < 318.f && LatM > 35.f && LatM < 53.f) continue;
+		if (FwdM > 56.f && FwdM < 322.f && LatM > 20.f && LatM < 68.f) continue;
 		const FVector2D XZ = HoleXZ(FwdM, LatM);
 		if (!ClearOfPlay(XZ.X, XZ.Y, 3.0f)) continue;
 
@@ -1475,51 +1699,214 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	FlushPool(AutumnExtraPool);
 
 	// =========================================================================
-	// F) WORLD-SPECIFIC MEDIEVAL VOXEL GOLF FURNITURE AT ELEVATED TEE 1
+	// F) HERO ELEVATED TEE 1 VOXEL DECK, FOREGROUND FRAMING, ACCENT TREES & 3D VOXEL CLOUDS
 	// =========================================================================
-	const FVector2D TeeL = HoleXZ(3.4f, -3.0f);
-	const FVector2D TeeR = HoleXZ(3.4f,  3.0f);
-	BuildMedievalTeeMarker(Owner, HoleParts, VoxMat, EmisMat,
-		Hq::ToUnreal(TeeL.X, Hole.HeightAt(TeeL.X, TeeL.Y), TeeL.Y), FRotator(0.f, CourseYaw, 0.f), bAut);
-	BuildMedievalTeeMarker(Owner, HoleParts, VoxMat, EmisMat,
-		Hq::ToUnreal(TeeR.X, Hole.HeightAt(TeeR.X, TeeR.Y), TeeR.Y), FRotator(0.f, CourseYaw, 0.f), bAut);
-	SpawnProp(TEXT("/Game/VoxelMeadow/Meshes/SM_Signpost.SM_Signpost"), HoleXZ(10.5f, -7.8f), -0.10f, 2.6f, CourseYaw + 28.f);
-	SpawnProp(TEXT("/Game/VoxelWinter/Meshes/SM_LanternPost.SM_LanternPost"), HoleXZ(11.2f, 8.2f), -0.12f, 3.6f, CourseYaw - 22.f);
-	// Add enchanted forest trail lanterns on the left-mid forest grove
-	SpawnProp(TEXT("/Game/VoxelWinter/Meshes/SM_LanternPost.SM_LanternPost"), HoleXZ(92.f, -48.f), -0.12f, 3.8f, CourseYaw + 15.f);
-	SpawnProp(TEXT("/Game/VoxelWinter/Meshes/SM_LanternPost.SM_LanternPost"), HoleXZ(112.f, -62.f), -0.12f, 3.8f, CourseYaw - 15.f);
+	{
+		const float TeeY = Hole.HeightAt(Hole.Tee.X, Hole.Tee.Z);
+
+		// 1) Compact refined medieval voxel tee markers (small, crisp, never oversized!)
+		const FVector2D TeeL = HoleXZ(3.2f, -2.5f);
+		const FVector2D TeeR = HoleXZ(3.2f,  2.5f);
+		BuildMedievalTeeMarker(Owner, HoleParts, VoxMat, EmisMat,
+			Hq::ToUnreal(TeeL.X, Hole.HeightAt(TeeL.X, TeeL.Y), TeeL.Y), FRotator(0.f, CourseYaw, 0.f), bAut);
+		BuildMedievalTeeMarker(Owner, HoleParts, VoxMat, EmisMat,
+			Hq::ToUnreal(TeeR.X, Hole.HeightAt(TeeR.X, TeeR.Y), TeeR.Y), FRotator(0.f, CourseYaw, 0.f), bAut);
+
+		// 2) Stepped mossy stone-block retaining wall & exposed dirt/grass voxel ledges framing Tee 1 shoulders!
+		{
+			FVoxelGrid TG;
+			TG.Init(18, 28, 12, 0.50f);
+			for (int32 Y = 0; Y < 28; Y++)
+			for (int32 X = 0; X < 18; X++)
+			{
+				const float Dy = FMath::Abs((float)Y - 13.5f);
+				// Only build retaining walls on the front lip (X >= 11) and outer left/right flanks (Dy >= 9.5)
+				const bool bFlank = (Dy >= 9.2f && Dy <= 13.5f && X >= 2 && X <= 15);
+				const bool bFrontLip = (X >= 12 && X <= 16 && Dy <= 11.5f);
+				if (!bFlank && !bFrontLip) continue;
+				int32 TopZ = 7;
+				if (bFrontLip) TopZ = FMath::Max(1, 7 - (X - 11) * 2);
+				else TopZ = FMath::Max(2, 8 - FMath::RoundToInt((Dy - 9.2f) * 1.4f));
+				for (int32 Z = 0; Z <= TopZ; Z++)
+				{
+					uint8 M = VM_CastleStoneDark;
+					if (Z == TopZ) M = (Hash2D(X, Y, 301) < 0.65f) ? VM_Grass : VM_MossyRock;
+					else if (Z == TopZ - 1) M = (Hash2D(X, Y, 307) < 0.60f) ? VM_Dirt : VM_MossyRock;
+					else M = ((X + Y + Z) & 1) == 0 ? VM_CastleStoneDark : VM_CastleStone;
+					TG.Set(X, Y, Z, M);
+				}
+			}
+			FVoxMeshData Solid, Emis;
+			TG.BuildMesh(bAut, Solid, Emis);
+			const FRotator TRot(0.f, CourseYaw, 0.f);
+			const FVector TOrg = Hq::ToUnreal(Hole.Tee.X, TeeY - 4.25f, Hole.Tee.Z);
+			const FVector TCentered = TOrg - TRot.RotateVector(FVector(50.f, 700.f, 0.f));
+			SpawnProcMesh(Owner, HoleParts, Solid, VoxMat, TCentered, TRot, true);
+		}
+
+		// 3) Compact mossy stone-block pillars topped with warm glowing amber voxel lanterns framing Tee 1!
+		const FVector2D PilL = HoleXZ(8.2f, -5.4f);
+		const FVector2D PilR = HoleXZ(8.2f,  5.4f);
+		BuildTeeLanternPillar(Owner, HoleParts, VoxMat, EmisMat,
+			Hq::ToUnreal(PilL.X, Hole.HeightAt(PilL.X, PilL.Y), PilL.Y), FRotator(0.f, CourseYaw, 0.f), bAut);
+		BuildTeeLanternPillar(Owner, HoleParts, VoxMat, EmisMat,
+			Hq::ToUnreal(PilR.X, Hole.HeightAt(PilR.X, PilR.Y), PilR.Y), FRotator(0.f, CourseYaw, 0.f), bAut);
+
+		// 4) Low timber post-and-rail voxel fences flanking the elevated tee shoulders
+		for (const float Side : { -1.f, 1.f })
+		{
+			SpawnProp(TEXT("/Game/VoxelMeadow/Meshes/SM_Mod_Fence_Wood.SM_Mod_Fence_Wood"), HoleXZ(7.8f, Side * 6.0f), -0.05f, 1.05f, CourseYaw + Side * 20.f);
+			SpawnProp(TEXT("/Game/VoxelMeadow/Meshes/SM_Mod_Fence_Wood.SM_Mod_Fence_Wood"), HoleXZ(10.8f, Side * 7.2f), -0.05f, 1.05f, CourseYaw + Side * 14.f);
+			SpawnProp(TEXT("/Game/VoxelMeadow/Meshes/SM_Mod_Fence_Wood.SM_Mod_Fence_Wood"), HoleXZ(14.0f, Side * 8.2f), -0.05f, 1.05f, CourseYaw + Side * 8.f);
+		}
+
+		// 5) Lush foreground botanical framing on both sides of Tee 1 (lupines, wildflowers, red toadstools, grass tufts, mossy stones!)
+		const TCHAR* FgFlowers[] = {
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Lavender.SM_Flowers_Lavender"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Blue.SM_Flowers_Blue"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Wild.SM_Flowers_Wild"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Daisy.SM_Flowers_Daisy"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Mushrooms_Red.SM_Mushrooms_Red"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Grass_Tuft_A.SM_Grass_Tuft_A"),
+			TEXT("/Game/VoxelMeadow/Meshes/SM_Grass_Tuft_B.SM_Grass_Tuft_B"),
+		};
+		FRandomStream FgRnd(Seed + 551);
+		for (int32 i = 0; i < 64; i++)
+		{
+			const float Side = (i % 2 == 0) ? -1.f : 1.f;
+			const float Fwd = FgRnd.FRandRange(2.2f, 18.5f);
+			const float Lat = Side * FgRnd.FRandRange(4.1f, 11.5f);
+			const TCHAR* MeshPath = FgFlowers[i % 7];
+			const float TargetH = (i % 7 == 4) ? FgRnd.FRandRange(0.38f, 0.68f) : FgRnd.FRandRange(0.42f, 0.88f);
+			SpawnProp(MeshPath, HoleXZ(Fwd, Lat), -0.05f, TargetH, FgRnd.FRandRange(0.f, 360.f), false);
+		}
+		// Mossy boulders & fallen log framing tee shoulder edges
+		SpawnProp(TEXT("/Game/VoxelHalloween/Meshes/SM_Boulder_Mossy.SM_Boulder_Mossy"), HoleXZ(6.8f, -6.8f), -0.25f, 1.85f, CourseYaw + 35.f);
+		SpawnProp(TEXT("/Game/VoxelHalloween/Meshes/SM_Boulder_Mossy.SM_Boulder_Mossy"), HoleXZ(8.4f,  6.9f), -0.25f, 1.65f, CourseYaw - 42.f);
+		SpawnProp(TEXT("/Game/VoxelMeadow/Meshes/SM_Log_Fallen.SM_Log_Fallen"), HoleXZ(13.2f, -10.2f), -0.10f, 1.25f, CourseYaw + 58.f);
+		SpawnProp(TEXT("/Game/VoxelMeadow/Meshes/SM_Signpost.SM_Signpost"), HoleXZ(11.5f, -8.8f), -0.10f, 2.35f, CourseYaw + 28.f);
+		if (bAut)
+		{
+			SpawnProp(TEXT("/Game/VoxelHalloween/Meshes/SM_Pumpkin_Large.SM_Pumpkin_Large"), HoleXZ(4.8f, -4.4f), -0.05f, 0.72f, CourseYaw + 22.f);
+			SpawnProp(TEXT("/Game/VoxelHalloween/Meshes/SM_Pumpkin_Large.SM_Pumpkin_Large"), HoleXZ(6.2f,  4.5f), -0.05f, 0.65f, CourseYaw - 18.f);
+		}
+
+		// 6) Overhanging mature voxel Cherry-Blossom (Summer) / Crimson Maple (Autumn) tree framing upper-left Tee 1!
+		{
+			const FVector2D BoughXZ = HoleXZ(9.8f, -10.2f);
+			BuildAccentVoxelTree(Owner, HoleParts, VoxMat,
+				Hq::ToUnreal(BoughXZ.X, Hole.HeightAt(BoughXZ.X, BoughXZ.Y) + 1.1f, BoughXZ.Y),
+				FRotator(0.f, CourseYaw, 0.f), bAut, Seed + 901, true);
+		}
+
+		// 7) Strategic Cherry-Blossom / Crimson-Maple accent trees along fairway-to-forest transitions & village!
+		const FVector2D AccentSpots[] = {
+			{ 38.f, -26.f }, { 78.f, -34.f }, { 132.f, -44.f }, { 195.f, -52.f },
+			{ 46.f,  26.f }, { 96.f,  30.f }, { 168.f,  58.f }, { 248.f,  42.f },
+			{ 310.f, -28.f }, { 348.f, 26.f }
+		};
+		for (int32 Ai = 0; Ai < UE_ARRAY_COUNT(AccentSpots); Ai++)
+		{
+			const FVector2D XZ = HoleXZ(AccentSpots[Ai].X, AccentSpots[Ai].Y);
+			if (!ClearOfPlay(XZ.X, XZ.Y, 3.8f)) continue;
+			bool bOnMtn = false;
+			const float GY = SampleSlopeY(AccentSpots[Ai].X, AccentSpots[Ai].Y, bOnMtn);
+			BuildAccentVoxelTree(Owner, HoleParts, VoxMat,
+				Hq::ToUnreal(XZ.X, GY, XZ.Y), FRotator(0.f, CourseYaw + Ai * 47.f, 0.f), bAut, Seed + 1200 + Ai * 37, false);
+		}
+
+		// 8) Dense Fairway-to-Rough transition band (wildflowers, grass tufts, mushrooms, mossy stones along both corridor edges!)
+		FRandomStream TrRnd(Seed + 777);
+		for (int32 Ti = 0; Ti < 240; Ti++)
+		{
+			const float FwdM = TrRnd.FRandRange(18.f, HoleDistM + 10.f);
+			const float Side = (Ti % 2 == 0) ? -1.f : 1.f;
+			const float ValleyShift = -18.f * FMath::Sin(FMath::Clamp(FwdM / HoleDistM, 0.f, 1.f) * PI);
+			const float LatM = ValleyShift + Side * TrRnd.FRandRange(15.5f, 26.5f);
+			const FVector2D XZ = HoleXZ(FwdM, LatM);
+			if (!ClearOfPlay(XZ.X, XZ.Y, 2.2f)) continue;
+			const TCHAR* MP = FgFlowers[Ti % 7];
+			SpawnProp(MP, XZ, -0.05f, TrRnd.FRandRange(0.55f, 1.35f), TrRnd.FRandRange(0.f, 360.f), false);
+		}
+
+		// 9) Enchanted forest trail lanterns along left-mid forest grove
+		SpawnProp(TEXT("/Game/VoxelWinter/Meshes/SM_LanternPost.SM_LanternPost"), HoleXZ(92.f, -48.f), -0.12f, 3.8f, CourseYaw + 15.f);
+		SpawnProp(TEXT("/Game/VoxelWinter/Meshes/SM_LanternPost.SM_LanternPost"), HoleXZ(112.f, -62.f), -0.12f, 3.8f, CourseYaw - 15.f);
+
+		// 10) Stylized Multi-Block Volumetric-Shaded 3D Voxel Clouds across the alpine sky!
+		FRandomStream ClRnd(Seed + 2027);
+		for (int32 Ci = 0; Ci < 15; Ci++)
+		{
+			const float CFwd = ClRnd.FRandRange(-40.f, HoleDistM + 360.f);
+			const float CLat = ClRnd.FRandRange(-320.f, 340.f);
+			const float CAlt = ValleyBaseY + ClRnd.FRandRange(138.f, 215.f);
+			const FVector2D CXZ = HoleXZ(CFwd, CLat);
+			BuildVoxelCloud(Owner, HoleParts, VoxMat,
+				Hq::ToUnreal(CXZ.X, CAlt, CXZ.Y),
+				FRotator(0.f, CourseYaw + ClRnd.FRandRange(-25.f, 25.f), 0.f),
+				Seed + 3100 + Ci * 71, ClRnd.FRandRange(3.6f, 5.2f));
+		}
+	}
 
 	// =========================================================================
 	// G) STORE DETERMINISTIC HERO BENCHMARK CAMERA VIEWPOINTS (-HqView=...)
 	// =========================================================================
 	OutViews.bValid = true;
-	// 1) Monumental Castle & Clustered Village Hero Close-Up (Ref 2 framing!)
+	// 1) Monumental Castle & Clustered Village Hero Close-Up
 	{
 		const FVector2D CamXZ = HoleXZ(CastFwd - 102.f, CastLat - 46.f);
 		const FVector2D LookXZ = HoleXZ(CastFwd, CastLat + 4.f);
 		OutViews.CastleCam  = Hq::ToUnreal(CamXZ.X, CastBaseY + 52.f, CamXZ.Y);
 		OutViews.CastleLook = Hq::ToUnreal(LookXZ.X, CastBaseY + 36.f, LookXZ.Y);
 	}
-	// 2) Detailed Layered Voxel Forest & Slope-Climbing Pines View (Ref 1 / Ref 4 density!)
+	// 2) Detailed Layered Voxel Forest & Slope-Climbing Pines View
 	{
 		const FVector2D CamXZ = HoleXZ(64.f, -34.f);
 		const FVector2D LookXZ = HoleXZ(135.f, -88.f);
 		OutViews.ForestCam  = Hq::ToUnreal(CamXZ.X, Hole.HeightAt(CamXZ.X, CamXZ.Y) + 6.5f, CamXZ.Y);
 		OutViews.ForestLook = Hq::ToUnreal(LookXZ.X, ValleyBaseY + 24.f, LookXZ.Y);
 	}
-	// 3) Sparkling Turquoise River, Arched Stone Bridge & Front-Facing 3-Tier Waterfall View (Ref 3!)
+	// 3) Sparkling Turquoise River, Arched Stone Bridge & Reconstructed Asymmetrical Cliff Waterfall
 	{
-		const FVector2D CamXZ = HoleXZ(136.f, 46.f);
-		const FVector2D LookXZ = HoleXZ(212.f, 34.f);
-		OutViews.RiverCam  = Hq::ToUnreal(CamXZ.X, FMath::Max(RiverY + 12.f, Hole.HeightAt(CamXZ.X, CamXZ.Y) + 10.f), CamXZ.Y);
-		OutViews.RiverLook = Hq::ToUnreal(LookXZ.X, RiverY + 13.f, LookXZ.Y);
+		const FVector2D CamXZ = HoleXZ(132.f, 44.f);
+		const FVector2D LookXZ = HoleXZ(228.f, 46.f);
+		OutViews.RiverCam  = Hq::ToUnreal(CamXZ.X, RiverY + 14.f, CamXZ.Y);
+		OutViews.RiverLook = Hq::ToUnreal(LookXZ.X, RiverY + 15.f, LookXZ.Y);
 	}
-	// 4) Elevated World Overview (proving foreground-to-horizon voxel continuity!)
+	// 4) Elevated World Overview (proving playable terrain integration + foreground-to-horizon continuity!)
 	{
 		const FVector2D CamXZ = HoleXZ(-45.f, -95.f);
 		const FVector2D LookXZ = HoleXZ(HoleDistM * 0.58f, 32.f);
 		OutViews.OverviewCam  = Hq::ToUnreal(CamXZ.X, ValleyBaseY + 115.f, CamXZ.Y);
 		OutViews.OverviewLook = Hq::ToUnreal(LookXZ.X, ValleyBaseY + 18.f, LookXZ.Y);
+	}
+	// 5) Ground-Level Fairway Elevation & Undulation View (Pass 3)
+	{
+		const FVector2D CamXZ = HoleXZ(95.f, -14.f);
+		const FVector2D LookXZ = HoleXZ(240.f, -18.f);
+		OutViews.FairwayCam  = Hq::ToUnreal(CamXZ.X, Hole.HeightAt(CamXZ.X, CamXZ.Y) + 3.8f, CamXZ.Y);
+		OutViews.FairwayLook = Hq::ToUnreal(LookXZ.X, Hole.HeightAt(LookXZ.X, LookXZ.Y) + 5.5f, LookXZ.Y);
+	}
+	// 6) Grass / Rough / Wildflower Transition Close-Up (Pass 3)
+	{
+		const FVector2D CamXZ = HoleXZ(54.f, -12.f);
+		const FVector2D LookXZ = HoleXZ(82.f, -26.f);
+		OutViews.GrassCam  = Hq::ToUnreal(CamXZ.X, Hole.HeightAt(CamXZ.X, CamXZ.Y) + 2.4f, CamXZ.Y);
+		OutViews.GrassLook = Hq::ToUnreal(LookXZ.X, Hole.HeightAt(LookXZ.X, LookXZ.Y) + 1.2f, LookXZ.Y);
+	}
+	// 7) Reconstructed Asymmetrical Multi-Channel Waterfall Close-Up (Pass 3)
+	{
+		const FVector2D CamXZ = HoleXZ(172.f, 44.f);
+		const FVector2D LookXZ = HoleXZ(228.f, 44.f);
+		OutViews.WaterfallCam  = Hq::ToUnreal(CamXZ.X, RiverY + 13.f, CamXZ.Y);
+		OutViews.WaterfallLook = Hq::ToUnreal(LookXZ.X, RiverY + 15.f, LookXZ.Y);
+	}
+	// 8) Elevated Green Approach & Guarded Bunkers View (Pass 3)
+	{
+		const FVector2D CamXZ = HoleXZ(HoleDistM - 68.f, -16.f);
+		const FVector2D LookXZ = HoleXZ(HoleDistM, 0.f);
+		OutViews.GreenCam  = Hq::ToUnreal(CamXZ.X, Hole.HeightAt(CamXZ.X, CamXZ.Y) + 5.5f, CamXZ.Y);
+		OutViews.GreenLook = Hq::ToUnreal(LookXZ.X, Hole.HeightAt(LookXZ.X, LookXZ.Y) + 2.2f, LookXZ.Y);
 	}
 }
 } // namespace HqBlockKingdom
