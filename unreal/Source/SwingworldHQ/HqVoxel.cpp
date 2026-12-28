@@ -23,8 +23,18 @@ namespace
 		return FLinearColor::FromSRGBColor(FColor(R, G, B, 255));
 	}
 
-	FLinearColor BoostProjectorColor(const FLinearColor& C, float Sat = 1.18f, float Lum = 1.05f)
+	FLinearColor BoostProjectorColor(const FLinearColor& C, float Sat = 1.06f, float Lum = 1.00f)
 	{
+		// Prevent acid-neon green grass on Blockkaos ground while keeping vibrant sunlit emerald!
+		if (C.G > 0.22f && C.G > C.R * 1.45f && C.G > C.B * 1.45f)
+		{
+			return FLinearColor(
+				FMath::Clamp(C.R * 0.72f + 0.025f, 0.02f, 0.22f),
+				FMath::Clamp(C.G * 0.42f + 0.055f, 0.06f, 0.34f),
+				FMath::Clamp(C.B * 0.75f + 0.018f, 0.015f, 0.14f),
+				1.f
+			);
+		}
 		const float Avg = (C.R + C.G + C.B) / 3.f;
 		return FLinearColor(
 			FMath::Clamp((Avg + (C.R - Avg) * Sat) * Lum, 0.005f, 1.f),
@@ -432,13 +442,62 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Cyan.SM_IceCrystal_Cyan"), -27.f, 0.f, -68.f, 5.2f, 20.f, 0.1f, false);
 		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Violet.SM_IceCrystal_Violet"), 31.f, 0.f, -78.f, 4.8f, -15.f, 0.1f, false);
 
-		// Majestic Snowy Voxel Horizon Mountains framing the far distance behind the target!
-		const float MtnZ = FMath::Min(-145.f, TargetZ - 55.f);
-		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"), -85.f, 0.f, MtnZ - 15.f, 54.f,  15.f, 2.f, false);
-		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_B_Snow.SM_Cliff_B_Snow"), -32.f, 0.f, MtnZ - 32.f, 66.f, -10.f, 2.f, false);
-		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_C_Snow.SM_Cliff_C_Snow"),  28.f, 0.f, MtnZ - 28.f, 62.f,  25.f, 2.f, false);
-		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"),  88.f, 0.f, MtnZ - 10.f, 52.f, -20.f, 2.f, false);
-		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Boulder_XL_Snow.SM_Boulder_XL_Snow"), 0.f, 0.f, MtnZ - 48.f, 42.f, 5.f, 2.f, false);
+		// Floating Sunlit White 3D Voxel Clouds across the Blockkaos sky!
+		{
+			UInstancedStaticMeshComponent* CloudTopISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(248, 251, 255)), false), false);
+			UInstancedStaticMeshComponent* CloudBotISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(210, 226, 246)), false), false);
+			TArray<FTransform> CT, CB;
+			for (int32 Ci = 0; Ci < 18; Ci++)
+			{
+				const float CX = -180.f + (float)((Ci * 73) % 360);
+				const float CZ = -40.f - (float)((Ci * 37) % 260);
+				const float CY = 68.f + (float)((Ci * 19) % 42);
+				const float CW = 18.f + (float)(Ci % 4) * 6.f;
+				const float CD = 10.f + (float)(Ci % 3) * 4.f;
+				CT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX, CY + 1.8f, CZ), FVector(CD, CW, 3.6f)));
+				CB.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX, CY - 0.6f, CZ), FVector(CD * 0.9f, CW * 0.9f, 1.8f)));
+				CT.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(CX + 3.f, CY + 4.4f, CZ), FVector(CD * 0.6f, CW * 0.55f, 2.8f)));
+			}
+			CloudTopISM->AddInstances(CT, false, true, false);
+			CloudBotISM->AddInstances(CB, false, true, false);
+		}
+
+		// Multi-layered Stepped 3D Voxel Horizon Mountain Panorama (distant peaks + mid-ground snow cliffs + pine foothills!)
+		const float MtnZ = FMath::Min(-215.f, TargetZ - 115.f);
+		{
+			UInstancedStaticMeshComponent* FootISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(56, 118, 56)), false), false);
+			UInstancedStaticMeshComponent* RockISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(102, 118, 138)), false), false);
+			UInstancedStaticMeshComponent* MidISM  = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(134, 148, 168)), false), false);
+			UInstancedStaticMeshComponent* SnowISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(FColor(236, 244, 252)), false), false);
+			TArray<FTransform> TF, TR, TM, TS;
+			for (int32 pi = 0; pi < 15; pi++)
+			{
+				const float Frac = ((float)pi / 14.f) * 2.f - 1.f;
+				const float PX = Frac * 290.f;
+				const float PZ = MtnZ - 40.f - (float)((pi * 31) % 85);
+				const float Mod = 0.65f + 0.50f * FMath::Abs(FMath::Sin(pi * 1.23f));
+				const float PH = (76.f + (float)((pi * 23) % 52)) * Mod;
+				const float BW = 68.f + (float)((pi * 19) % 38);
+				const float Sh = ((pi % 2 == 0) ? 1.f : -1.f) * BW * 0.16f;
+				TF.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(PX, PH * 0.14f - 6.f, PZ), FVector(BW * 0.9f, BW * 1.15f, PH * 0.30f)));
+				TR.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(PX + Sh * 0.4f, PH * 0.36f - 4.f, PZ), FVector(BW * 0.7f, BW * 0.85f, PH * 0.28f)));
+				TM.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(PX + Sh, PH * 0.58f - 2.f, PZ), FVector(BW * 0.5f, BW * 0.60f, PH * 0.24f)));
+				TS.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(PX + Sh, PH * 0.78f, PZ), FVector(BW * 0.32f, BW * 0.38f, PH * 0.18f)));
+				TS.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(PX + Sh * 1.15f, PH * 0.92f, PZ), FVector(BW * 0.16f, BW * 0.20f, PH * 0.14f)));
+			}
+			FootISM->AddInstances(TF, false, true, false);
+			RockISM->AddInstances(TR, false, true, false);
+			MidISM->AddInstances(TM, false, true, false);
+			SnowISM->AddInstances(TS, false, true, false);
+		}
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"), -105.f, 0.f, MtnZ + 12.f, 44.f,  15.f, 2.f, false);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_B_Snow.SM_Cliff_B_Snow"),  -46.f, 0.f, MtnZ - 8.f,  52.f, -10.f, 2.f, false);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_C_Snow.SM_Cliff_C_Snow"),   44.f, 0.f, MtnZ - 6.f,  50.f,  25.f, 2.f, false);
+		SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"),  106.f, 0.f, MtnZ + 14.f, 42.f, -20.f, 2.f, false);
+		for (int32 pf = -5; pf <= 5; pf++)
+		{
+			SpawnVoxelStatic(TEXT("/Game/VoxelWinter/Meshes/SM_Pine_L.SM_Pine_L"), (float)pf * 22.f, 0.f, MtnZ + 38.f + (float)((FMath::Abs(pf) % 2) * 8), 16.f, (float)pf * 31.f, 0.4f, false);
+		}
 
 		// Animated Cube Pets cheering near the tee meadow!
 		SpawnVoxelSkel(

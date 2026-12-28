@@ -904,6 +904,8 @@ void AHqWorld::ClearHole()
 	TeeSignMat = nullptr;
 	FlagTex = nullptr;
 	FlagMat = nullptr;
+	BlockGroundTex = nullptr;
+	BlockApronTex = nullptr;
 	ResetTrail();
 	Frames.Reset();
 	bClockSet = false;
@@ -953,6 +955,8 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 		HeightFog->MarkRenderStateDirty();
 	}
 
+	if (CloudComp) { CloudComp->SetVisibility(false); CloudComp->SetHiddenInGame(true); }
+	Status.Reset();
 	VoxelEngine.Build(this, Packet, HoleParts);
 
 	// Place ball on tee
@@ -992,6 +996,8 @@ void AHqWorld::BuildHole()
 	TeeSignMat = nullptr;
 	FlagTex = nullptr;
 	FlagMat = nullptr;
+	BlockGroundTex = nullptr;
+	BlockApronTex = nullptr;
 	ResetTrail();
 	Frames.Reset();
 	bClockSet = false;
@@ -1025,7 +1031,19 @@ void AHqWorld::BuildHole()
 		const FVector3f MiddaySun(FMath::Sin(Az) * CosE, FMath::Sin(ElevRad), -FMath::Cos(Az) * CosE);
 		SunDirUnreal = Hq::Direction(MiddaySun).GetSafeNormal();
 	}
+	if (bBlockCourse && Hole.bAutumn)
+	{
+		// Warm golden harvest afternoon sun for Block Autumn worlds (still bright for projector!)
+		const float ElevRadA = FMath::DegreesToRadians(44.0f);
+		const float AzA = Hole.TeeHeading + ((Hole.Number % 2 == 0) ? -0.72f : 0.72f);
+		SunDirUnreal = Hq::Direction(FVector3f(FMath::Sin(AzA) * FMath::Cos(ElevRadA), FMath::Sin(ElevRadA), -FMath::Cos(AzA) * FMath::Cos(ElevRadA))).GetSafeNormal();
+	}
 	SunLight->SetWorldRotation((-SunDirUnreal).Rotation());
+	if (CloudComp)
+	{
+		CloudComp->SetVisibility(!bBlockCourse);
+		CloudComp->SetHiddenInGame(bBlockCourse);
+	}
 	if (SkyAtmo)
 	{
 		SkyAtmo->RayleighScatteringScale = bCoastal ? 0.036f : 0.033f;
@@ -1117,13 +1135,26 @@ void AHqWorld::BuildHole()
 		}
 		else if (bBlockCourse)
 		{
-			// Block Kingdom & Block Valley: crystal-clear bright voxel-world blue sky
-			HeightFog->FogDensity = 0.00046f;
-			HeightFog->FogHeightFalloff = 0.08f;
-			HeightFog->StartDistance = 36000.f;
-			HeightFog->FogMaxOpacity = 0.54f;
-			HeightFog->FogInscatteringLuminance = FLinearColor(0.44f, 0.68f, 0.94f, 1.f);
-			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.08f, 0.90f, 0.60f, 1.f);
+			if (Hole.bAutumn)
+			{
+				// Block Autumn: warm golden harvest atmosphere (Block Kingdom) / atmospheric canyon mist (Block Valley)
+				HeightFog->FogDensity = bBlockValley ? 0.00062f : 0.00050f;
+				HeightFog->FogHeightFalloff = 0.08f;
+				HeightFog->StartDistance = 28000.f;
+				HeightFog->FogMaxOpacity = 0.58f;
+				HeightFog->FogInscatteringLuminance = bBlockValley ? FLinearColor(0.68f, 0.56f, 0.50f, 1.f) : FLinearColor(0.76f, 0.60f, 0.44f, 1.f);
+				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.16f, 0.78f, 0.42f, 1.f);
+			}
+			else
+			{
+				// Block Summer: crystal-clear bright voxel-world blue sky
+				HeightFog->FogDensity = 0.00046f;
+				HeightFog->FogHeightFalloff = 0.08f;
+				HeightFog->StartDistance = 36000.f;
+				HeightFog->FogMaxOpacity = 0.54f;
+				HeightFog->FogInscatteringLuminance = FLinearColor(0.44f, 0.68f, 0.96f, 1.f);
+				HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.08f, 0.92f, 0.62f, 1.f);
+			}
 		}
 		else if (bCoastal)
 		{
@@ -1419,8 +1450,203 @@ void AHqWorld::BuildGround()
 
 	SurfaceA = SurfaceTexture(Hole.SurfaceA, Hole.SurfaceRes);
 	SurfaceB = SurfaceTexture(Hole.SurfaceB, Hole.SurfaceRes);
+	const bool bBlockGround = Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley");
+	const bool bBlockValleyGround = (Hole.Course == TEXT("block-valley"));
 	UMaterialInstanceDynamic* Turf = nullptr;
-	if (UMaterialInterface* M = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Ground.M_Ground")))
+	UMaterialInstanceDynamic* ApronTurf = nullptr;
+	if (bBlockGround && Hole.SurfaceRes > 0 && Hole.SurfaceA.Num() >= Hole.SurfaceRes * Hole.SurfaceRes * 4)
+	{
+		// Crisp TF_Nearest pixel-tiled voxel turf (smooth golf physics preserved, zero photographic noise or neon green!)
+		constexpr int32 VoxTexRes = 1024;
+		BlockGroundTex = UTexture2D::CreateTransient(VoxTexRes, VoxTexRes, PF_B8G8R8A8);
+		if (BlockGroundTex)
+		{
+			BlockGroundTex->SRGB = true;
+			BlockGroundTex->Filter = TF_Nearest;
+			BlockGroundTex->AddressX = TA_Clamp;
+			BlockGroundTex->AddressY = TA_Clamp;
+			BlockGroundTex->CompressionSettings = TC_VectorDisplacementmap;
+			const int32 SRes = Hole.SurfaceRes;
+			const float CosH = FMath::Cos(Hole.TeeHeading);
+			const float SinH = FMath::Sin(Hole.TeeHeading);
+			FTexture2DMipMap& Mip = BlockGroundTex->GetPlatformData()->Mips[0];
+			uint8* Px = (uint8*)Mip.BulkData.Lock(LOCK_READ_WRITE);
+			for (int32 V = 0; V < VoxTexRes; V++)
+			{
+				const float Vn = ((float)V + 0.5f) / (float)VoxTexRes;
+				const int32 Sj = FMath::Clamp(FMath::FloorToInt(Vn * SRes), 0, SRes - 1);
+				const float Wz = Hole.MinZ + Vn * Hole.Depth;
+				for (int32 U = 0; U < VoxTexRes; U++)
+				{
+					const float Un = ((float)U + 0.5f) / (float)VoxTexRes;
+					const int32 Si = FMath::Clamp(FMath::FloorToInt(Un * SRes), 0, SRes - 1);
+					const float Wx = Hole.MinX + Un * Hole.Width;
+					const int32 SIdx = (Sj * SRes + Si) * 4;
+					const float Fw = (Hole.SurfaceA[SIdx] - 128) / 10.f;
+					const float Gr = (Hole.SurfaceA[SIdx + 1] - 128) / 10.f;
+					const float Bk = (Hole.SurfaceA[SIdx + 2] - 128) / 10.f;
+					const float Te = (Hole.SurfaceA[SIdx + 3] - 128) / 10.f;
+					const float Path = (Hole.SurfaceB[SIdx + 1] - 128) / 10.f;
+					const float WaterD = (Hole.SurfaceB[SIdx + 2] - 128) / 10.f;
+
+					// Deterministic per-block hash for handcrafted voxel pixel variation
+					const uint32 Hh = (uint32)(U * 73856093u ^ V * 19349663u ^ (Hole.Number * 83492791u));
+					const int32 Var = (int32)((Hh & 15u)) - 8; // -8..+7
+					const float StripeCoord = (Wx * CosH + Wz * SinH) * 0.24f;
+					const bool bStripe = (FMath::FloorToInt(StripeCoord) & 1) == 0;
+					const bool bChecker = ((U ^ V) & 1) == 0;
+
+					// Slope check for stepped voxel dirt/cliff sides
+					const float H0 = Hole.HeightAt(Wx, Wz);
+					const float Hx = Hole.HeightAt(Wx + 1.5f, Wz);
+					const float Hz = Hole.HeightAt(Wx, Wz + 1.5f);
+					const float Slope = FMath::Sqrt(FMath::Square(Hx - H0) + FMath::Square(Hz - H0)) / 1.5f;
+
+					int32 R = 52, G = 122, B = 46;
+					if (WaterD > 0.2f || H0 < Hole.WaterLevel + 0.15f)
+					{
+						// Voxel riverbed / sandy shore
+						R = 148 + Var; G = 138 + Var; B = 104 + Var;
+					}
+					else if (Bk < 0.0f)
+					{
+						// Warm golden-cream voxel bunker sand
+						R = (bChecker ? 228 : 216) + Var;
+						G = (bChecker ? 206 : 194) + Var;
+						B = (bChecker ? 144 : 132) + Var;
+					}
+					else if (Gr < 0.0f)
+					{
+						// Plush jade-emerald voxel green with crisp subtle checker
+						R = (bChecker ? 78 : 68) + Var / 2;
+						G = (bChecker ? 164 : 150) + Var / 2;
+						B = (bChecker ? 68 : 60) + Var / 2;
+					}
+					else if (Te < 0.0f)
+					{
+						// Clean crisp voxel tee turf with mowing stripes
+						R = (bStripe ? 74 : 64) + Var / 2; G = (bStripe ? 158 : 144) + Var / 2; B = (bStripe ? 62 : 54) + Var / 2;
+					}
+					else if (Fw < 0.0f)
+					{
+						// Sunlit two-tone emerald voxel mowing stripes (zero neon green!)
+						if (Hole.bAutumn)
+						{
+							R = (bStripe ? 92 : 79) + Var / 2;
+							G = (bStripe ? 142 : 126) + Var / 2;
+							B = (bStripe ? 58 : 49) + Var / 2;
+						}
+						else
+						{
+							R = (bStripe ? 70 : 58) + Var / 2;
+							G = (bStripe ? 152 : 136) + Var / 2;
+							B = (bStripe ? 58 : 50) + Var / 2;
+						}
+					}
+					else if (Path < 0.0f)
+					{
+						// Warm voxel cobblestone path
+						R = (bChecker ? 164 : 144) + Var;
+						G = (bChecker ? 154 : 136) + Var;
+						B = (bChecker ? 138 : 122) + Var;
+					}
+					else if (Slope > 0.34f)
+					{
+						// Stepped voxel stone / terracotta cliff slope
+						if (bBlockValleyGround && Hole.bAutumn)
+						{
+							R = (bChecker ? 168 : 148) + Var;
+							G = (bChecker ? 106 : 90) + Var;
+							B = (bChecker ? 70 : 58) + Var;
+						}
+						else
+						{
+							// Rich matte mossy voxel cliff face (no sun-glare blowout on steep ridges!)
+							R = (bChecker ? 64 : 56) + Var / 2;
+							G = (bChecker ? 92 : 82) + Var / 2;
+							B = (bChecker ? 58 : 52) + Var / 2;
+						}
+					}
+					else
+					{
+						// Rich voxel meadow rough (Sommar emerald vs Höst golden harvest / amber canyon)
+						if (Hole.bAutumn)
+						{
+							const int32 Pat = (int32)((Hh >> 4) % 5u);
+							if (Pat == 0)      { R = 158 + Var; G = 104 + Var; B = 46 + Var; } // warm amber
+							else if (Pat == 1) { R = 144 + Var; G = 116 + Var; B = 50 + Var; } // golden ochre
+							else if (Pat == 2) { R = 104 + Var; G = 122 + Var; B = 48 + Var; } // olive meadow
+							else               { R = 122 + Var; G = 116 + Var; B = 48 + Var; } // harvest grass
+						}
+						else
+						{
+							R = (bChecker ? 52 : 44) + Var;
+							G = (bChecker ? 120 : 106) + Var;
+							B = (bChecker ? 44 : 38) + Var;
+						}
+					}
+
+					const int32 O = (V * VoxTexRes + U) * 4;
+					Px[O + 0] = (uint8)FMath::Clamp(B, 0, 255);
+					Px[O + 1] = (uint8)FMath::Clamp(G, 0, 255);
+					Px[O + 2] = (uint8)FMath::Clamp(R, 0, 255);
+					Px[O + 3] = 255;
+				}
+			}
+			Mip.BulkData.Unlock();
+			BlockGroundTex->UpdateResource();
+		}
+
+		// Matching 64x64 TF_Nearest voxel apron texture
+		constexpr int32 ApRes = 64;
+		BlockApronTex = UTexture2D::CreateTransient(ApRes, ApRes, PF_B8G8R8A8);
+		if (BlockApronTex)
+		{
+			BlockApronTex->SRGB = true;
+			BlockApronTex->Filter = TF_Nearest;
+			BlockApronTex->AddressX = TA_Wrap;
+			BlockApronTex->AddressY = TA_Wrap;
+			BlockApronTex->CompressionSettings = TC_VectorDisplacementmap;
+			FTexture2DMipMap& Mip = BlockApronTex->GetPlatformData()->Mips[0];
+			uint8* Px = (uint8*)Mip.BulkData.Lock(LOCK_READ_WRITE);
+			for (int32 V = 0; V < ApRes; V++)
+			for (int32 U = 0; U < ApRes; U++)
+			{
+				const uint32 Hh = (uint32)(U * 73856093u ^ V * 19349663u ^ 9187u);
+				const int32 Var = (int32)(Hh & 15u) - 8;
+				int32 R = 48 + Var, G = 112 + Var, B = 42 + Var;
+				if (Hole.bAutumn)
+				{
+					const int32 Pat = (int32)((Hh >> 4) % 4u);
+					if (Pat == 0)      { R = 152 + Var; G = 104 + Var; B = 46 + Var; }
+					else if (Pat == 1) { R = 138 + Var; G = 114 + Var; B = 50 + Var; }
+					else               { R = 112 + Var; G = 118 + Var; B = 48 + Var; }
+				}
+				const int32 O = (V * ApRes + U) * 4;
+				Px[O + 0] = (uint8)FMath::Clamp(B, 0, 255);
+				Px[O + 1] = (uint8)FMath::Clamp(G, 0, 255);
+				Px[O + 2] = (uint8)FMath::Clamp(R, 0, 255);
+				Px[O + 3] = 255;
+			}
+			Mip.BulkData.Unlock();
+			BlockApronTex->UpdateResource();
+		}
+
+		if (UMaterialInterface* BasePlaque = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Plaque.M_Plaque")))
+		{
+			if (BlockGroundTex)
+			{
+				Turf = UMaterialInstanceDynamic::Create(BasePlaque, this);
+				Turf->SetTextureParameterValue(TEXT("SignTex"), BlockGroundTex);
+			}
+			if (BlockApronTex)
+			{
+				ApronTurf = UMaterialInstanceDynamic::Create(BasePlaque, this);
+				ApronTurf->SetTextureParameterValue(TEXT("SignTex"), BlockApronTex);
+			}
+		}
+	}
+	else if (UMaterialInterface* M = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Ground.M_Ground")))
 	{
 		Turf = UMaterialInstanceDynamic::Create(M, this);
 		Turf->SetTextureParameterValue(TEXT("SurfaceA"), SurfaceA);
@@ -1467,8 +1693,9 @@ void AHqWorld::BuildGround()
 					const float Z = Hole.MinZ + J * StepZ;
 					P.Add(Hq::ToUnreal(X, Height(I, J), Z));
 					N.Add(SlopeNormal((Height(I + 1, J) - Height(I - 1, J)) / (2 * StepX), (Height(I, J + 1) - Height(I, J - 1)) / (2 * StepZ)));
-					Uv.Add(FVector2D(X, Z));
-					Map.Add(FVector2D((double)I / (Hole.Nx - 1), (double)J / (Hole.Nz - 1)));
+					const FVector2D MapUv((double)I / (Hole.Nx - 1), (double)J / (Hole.Nz - 1));
+					Uv.Add(bBlockGround ? MapUv : FVector2D(X, Z));
+					Map.Add(MapUv);
 				}
 			}
 			for (int32 J = 0; J < D; J++)
@@ -1496,7 +1723,7 @@ void AHqWorld::BuildGround()
 			const float* A = Hole.Apron.GetData() + K * 3;
 			P.Add(Hq::ToUnreal(A[0], A[1], A[2]));
 			N.Add(FVector::ZeroVector);
-			Uv.Add(FVector2D(A[0], A[2]));
+			Uv.Add(bBlockGround ? FVector2D(A[0] / 32.0, A[2] / 32.0) : FVector2D(A[0], A[2]));
 			Map.Add(FVector2D(-1, -1));
 		}
 		for (int32 R = 0; R < Hole.ApronRings - 1; R++)
@@ -1521,7 +1748,8 @@ void AHqWorld::BuildGround()
 		}
 		for (FVector& V : N) V = V.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
 		Ground->CreateMeshSection_LinearColor(Section, P, Tri, N, Uv, Map, None, None, NoColour, NoTangent, false);
-		if (Turf) Ground->SetMaterial(Section, Turf);
+		if (ApronTurf) Ground->SetMaterial(Section, ApronTurf);
+		else if (Turf) Ground->SetMaterial(Section, Turf);
 	}
 }
 
@@ -5472,57 +5700,76 @@ void AHqWorld::BuildCourseProps()
 		const int32 Seed = Hole.Number * 73 + Hole.Course.Len() * 19;
 
 		// =====================================================================
-		// A. BLOCK KINGDOM & BLOCK VALLEY — True Voxel Championship Worlds
-		// =====================================================================
+		// ---------------------------------------------------------------------
+		// A. DREAMWORLD TRUE 100% VOXEL WORLDS (Block Kingdom, Block Valley & Block Style)
+		//    - Zero smooth terrain hills, zero realistic grass, zero smooth mountains
+		//    - GPU-instanced 3D stepped voxel rough terraces & riverbanks
+		//    - Floating sunlit white 3D voxel clouds across the sky
+		//    - Block Kingdom: Monumental multi-tower medieval voxel castle + living village
+		//    - Block Valley:  Towering stepped canyon cliffs + monumental stone arch + crystal cave + cascading voxel waterfalls
+		// ---------------------------------------------------------------------
 		if (Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))
 		{
-			const bool bKingdom = (Hole.Course == TEXT("block-kingdom")) || (Hole.bBlock && Hole.Course != TEXT("block-valley"));
-			UMaterialInterface* GrassVox  = MakeColorMat(FLinearColor(0.14f, 0.56f, 0.16f));
-			UMaterialInterface* DirtVox   = MakeColorMat(FLinearColor(0.36f, 0.22f, 0.11f));
-			UMaterialInterface* StoneVox  = MakeColorMat(FLinearColor(0.42f, 0.44f, 0.47f));
-			UMaterialInterface* WoodVox   = MakeColorMat(FLinearColor(0.48f, 0.30f, 0.14f));
-			UMaterialInterface* LeafVox   = MakeColorMat(FLinearColor(0.09f, 0.44f, 0.14f));
-			UMaterialInterface* GoldVox   = MakeColorMat(FLinearColor(0.95f, 0.76f, 0.14f));
-			UMaterialInterface* TntRed    = MakeColorMat(FLinearColor(0.86f, 0.12f, 0.10f));
-			UMaterialInterface* TntWhite  = MakeColorMat(FLinearColor(0.96f, 0.96f, 0.94f));
-			UMaterialInterface* SlimeVox  = MakeColorMat(FLinearColor(0.28f, 0.92f, 0.22f), true);
-			UMaterialInterface* LavaVox   = MakeColorMat(FLinearColor(1.00f, 0.34f, 0.04f), true);
-			UMaterialInterface* DiamVox   = MakeColorMat(FLinearColor(0.16f, 0.88f, 1.00f), true);
-			UMaterialInterface* GlowWin   = MakeColorMat(FLinearColor(1.00f, 0.84f, 0.28f), true);
+			const bool bValley = (Hole.Course == TEXT("block-valley"));
+			const bool bKingdom = (Hole.Course == TEXT("block-kingdom"));
+			const bool bAutumnVox = Hole.bAutumn;
 
-			// 1) Stepped Voxel Cliff Pillars flanking the fairway (grounded 4m deep!)
-			for (int32 i = 0; i < 10; i++)
+			// Curated PBR voxel block materials (zero neon green, zero cheap flat plastic!)
+			UMaterialInterface* GrassVox  = bAutumnVox
+				? MakeColorMat(FLinearColor::FromSRGBColor(FColor(156, 122, 48)))   // golden harvest meadow
+				: MakeColorMat(FLinearColor::FromSRGBColor(FColor(54, 132, 48)));   // rich sunlit emerald
+			UMaterialInterface* GrassAltVox = bAutumnVox
+				? MakeColorMat(FLinearColor::FromSRGBColor(FColor(178, 96, 42)))    // warm autumn amber
+				: MakeColorMat(FLinearColor::FromSRGBColor(FColor(44, 114, 42)));   // deep forest emerald
+			UMaterialInterface* DirtVox   = MakeColorMat(FLinearColor::FromSRGBColor(FColor(126, 86, 54)));
+			UMaterialInterface* StoneVox  = (bValley && bAutumnVox)
+				? MakeColorMat(FLinearColor::FromSRGBColor(FColor(172, 106, 68)))   // warm terracotta canyon
+				: MakeColorMat(FLinearColor::FromSRGBColor(FColor(126, 132, 140))); // crisp castle/canyon stone
+			UMaterialInterface* StoneDark = (bValley && bAutumnVox)
+				? MakeColorMat(FLinearColor::FromSRGBColor(FColor(138, 82, 52)))    // deep canyon ochre
+				: MakeColorMat(FLinearColor::FromSRGBColor(FColor(92, 98, 108)));   // shadowed slate stone
+			UMaterialInterface* SlateRoof = MakeColorMat(FLinearColor::FromSRGBColor(FColor(54, 68, 96)));
+			UMaterialInterface* WoodVox   = MakeColorMat(FLinearColor::FromSRGBColor(FColor(118, 76, 44)));
+			UMaterialInterface* DarkWood  = MakeColorMat(FLinearColor::FromSRGBColor(FColor(74, 48, 28)));
+			UMaterialInterface* GoldVox   = MakeColorMat(FLinearColor::FromSRGBColor(FColor(238, 192, 48)));
+			UMaterialInterface* BannerRed = MakeColorMat(FLinearColor::FromSRGBColor(FColor(196, 42, 46)));
+			UMaterialInterface* BannerBlu = MakeColorMat(FLinearColor::FromSRGBColor(FColor(42, 104, 198)));
+			UMaterialInterface* WaterVox  = MakeColorMat(FLinearColor::FromSRGBColor(FColor(42, 186, 214)));
+			UMaterialInterface* FoamVox   = MakeColorMat(FLinearColor::FromSRGBColor(FColor(236, 248, 255)));
+			UMaterialInterface* CloudTop  = MakeColorMat(FLinearColor::FromSRGBColor(FColor(250, 252, 255)));
+			UMaterialInterface* CloudBot  = MakeColorMat(FLinearColor::FromSRGBColor(FColor(214, 228, 246)));
+			UMaterialInterface* CaveDark  = MakeColorMat(FLinearColor::FromSRGBColor(FColor(20, 24, 34)));
+			UMaterialInterface* GlowLantern = MakeColorMat(FLinearColor::FromSRGBColor(FColor(255, 206, 92)), true);
+			UMaterialInterface* GlowCyan  = MakeColorMat(FLinearColor::FromSRGBColor(FColor(64, 232, 255)), true);
+			UMaterialInterface* GlowViol  = MakeColorMat(FLinearColor::FromSRGBColor(FColor(178, 96, 255)), true);
+
+			UStaticMesh* VoxCube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			auto MakeVoxISM = [&](UMaterialInterface* Mat, bool bShadow) -> UInstancedStaticMeshComponent*
 			{
-				const float Side = (i % 2 == 0) ? -1.f : 1.f;
-				const float FwdFrac = 0.14f + (i / 10.f) * 0.82f;
-				const float LatM = 34.f + ((i * 13 + Seed) % 24);
-				FVector2D P;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * LatM), Side, 9.f, P)) continue;
-				const float GY = Hole.HeightAt(P.X, P.Y);
-				const float BaseW = 7.f + ((i * 5) % 5);
-				const float TotalH = 8.f + ((i * 7 + Hole.Number) % 10);
-				// Stone base sunk 4m into ground
-				AddMatShape(TEXT("Cube"), StoneVox, Hq::ToUnreal(P.X, GY + TotalH * 0.35f - 2.0f, P.Y), FVector(BaseW, BaseW, TotalH * 0.7f + 4.f));
-				// Dirt band
-				AddMatShape(TEXT("Cube"), DirtVox, Hq::ToUnreal(P.X, GY + TotalH * 0.82f, P.Y), FVector(BaseW * 0.86f, BaseW * 0.86f, TotalH * 0.26f));
-				// Emerald grass top cap
-				AddMatShape(TEXT("Cube"), GrassVox, Hq::ToUnreal(P.X, GY + TotalH + 0.6f, P.Y), FVector(BaseW * 0.90f, BaseW * 0.90f, 1.4f));
-				// Occasional glowing diamond/lava vein
-				if (i % 3 == 0)
-				{
-					AddMatShape(TEXT("Cube"), (i % 6 == 0) ? LavaVox : DiamVox, Hq::ToUnreal(P.X, GY + TotalH * 0.55f, P.Y), FVector(BaseW * 0.52f, BaseW * 1.04f, 1.8f), FRotator::ZeroRotator, false);
-				}
-			}
+				UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
+				C->SetupAttachment(RootComponent);
+				C->SetMobility(EComponentMobility::Static);
+				C->SetStaticMesh(VoxCube);
+				if (Mat) C->SetMaterial(0, Mat);
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				C->SetCastShadow(bShadow);
+				C->bAffectDistanceFieldLighting = false;
+				C->bReceivesDecals = false;
+				C->SetCanEverAffectNavigation(false);
+				C->RegisterComponent();
+				HoleParts.Add(C);
+				return C;
+			};
 
-			auto SpawnVoxMesh = [&](const TCHAR* MeshPath, const FVector2D& Pos2, float TargetH, float YawDeg, float SinkM = 0.25f, bool bShadow = true)
+			auto SpawnVoxMesh = [&](const TCHAR* MeshPath, const FVector2D& WPos, float TargetH, float YawDeg, float SinkM = 0.2f, bool bShadow = true)
 			{
 				UStaticMesh* SM = LoadObject<UStaticMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 				if (!SM) return;
 				const FBox B = SM->GetBoundingBox();
 				const double BoxH = FMath::Max(20.0, B.Max.Z - B.Min.Z);
 				const double Sc = (TargetH * 100.0) / BoxH;
-				const float GY = FMath::Max(Hole.HeightAt(Pos2.X, Pos2.Y), Hole.WaterLevel + 0.1f);
-				FVector Loc = Hq::ToUnreal(Pos2.X, GY - SinkM, Pos2.Y);
+				const float GY = Hole.HeightAt(WPos.X, WPos.Y);
+				FVector Loc = Hq::ToUnreal(WPos.X, GY - SinkM, WPos.Y);
 				Loc.Z += -B.Min.Z * Sc;
 				UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
 				Comp->SetupAttachment(RootComponent);
@@ -5539,157 +5786,451 @@ void AHqWorld::BuildCourseProps()
 				HoleParts.Add(Comp);
 			};
 
-			// 2) Real Imported PBR Voxel Trees, Wildflower Clusters & Wooden Fences along fairway flanks!
-			const TCHAR* VoxTrees[] = {
-				TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_A.SM_Oak_A"),
-				TEXT("/Game/VoxelMeadow/Meshes/SM_AppleTree.SM_AppleTree"),
-				TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_A.SM_Birch_A"),
-				TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_B.SM_Oak_B"),
-				TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Orange.SM_Tree_Autumn_Orange"),
-			};
-			const TCHAR* VoxFlowers[] = {
-				TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Lavender.SM_Flowers_Lavender"),
-				TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Daisy.SM_Flowers_Daisy"),
-				TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Blue.SM_Flowers_Blue"),
-				TEXT("/Game/VoxelMeadow/Meshes/SM_Mushrooms_Red.SM_Mushrooms_Red"),
-			};
-			for (int32 i = 0; i < 16; i++)
+			auto SpawnVoxSkel = [&](const TCHAR* MeshPath, const TCHAR* AnimPath, const FVector2D& WPos, float TargetH, float YawDeg, float SinkM = 0.04f)
 			{
-				const float Side = (i % 2 == 0) ? 1.f : -1.f;
-				const float FwdFrac = 0.08f + (i / 16.f) * 0.92f;
-				const float LatM = 23.f + ((i * 11 + Seed) % 24);
-				FVector2D P;
-				if (!FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * FwdFrac) + Right2 * (Side * LatM), Side, 6.f, P)) continue;
-				const float GY = Hole.HeightAt(P.X, P.Y);
-				if (GY < Hole.WaterLevel + 0.3f) continue;
-				const int32 TIdx = ((Hole.bAutumn || Hole.Course == TEXT("autumn-ridge")) && (i % 2 == 0)) ? 4 : (i % 4);
-				SpawnVoxMesh(VoxTrees[TIdx], P, 9.5f + (i % 4) * 2.2f, CourseYaw + i * 47.f, 0.35f, true);
-				SpawnVoxMesh(VoxFlowers[i % 4], P + Right2 * (-Side * 3.8f), 1.35f, CourseYaw + i * 29.f, 0.08f, false);
-			}
-			for (int32 f = 0; f < 6; f++)
-			{
-				const float Side = (f < 3) ? -1.f : 1.f;
-				const float FwdM = 22.f + (f % 3) * 9.f;
-				FVector2D FP;
-				if (FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * 19.f), Side, 3.f, FP))
+				USkeletalMesh* SK = LoadObject<USkeletalMesh>(nullptr, MeshPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+				if (!SK) return;
+				const FBox B = SK->GetImportedBounds().GetBox();
+				const double BoxH = FMath::Max(20.0, B.Max.Z - B.Min.Z);
+				const double Sc = (TargetH * 100.0) / BoxH;
+				const float GY = Hole.HeightAt(WPos.X, WPos.Y);
+				FVector Loc = Hq::ToUnreal(WPos.X, GY - SinkM, WPos.Y);
+				Loc.Z += -B.Min.Z * Sc;
+				USkeletalMeshComponent* Comp = NewObject<USkeletalMeshComponent>(this);
+				Comp->SetupAttachment(RootComponent);
+				Comp->SetMobility(EComponentMobility::Movable);
+				Comp->SetSkeletalMesh(SK);
+				Comp->SetWorldLocationAndRotation(Loc, FRotator(0.f, YawDeg, 0.f));
+				Comp->SetWorldScale3D(FVector(Sc));
+				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Comp->SetCastShadow(true);
+				Comp->RegisterComponent();
+				if (AnimPath && AnimPath[0] != 0)
 				{
-					SpawnVoxMesh(TEXT("/Game/VoxelMeadow/Meshes/SM_Mod_Fence_Wood.SM_Mod_Fence_Wood"), FP, 1.85f, CourseYaw + 90.f, 0.10f, true);
+					if (UAnimationAsset* Anim = LoadObject<UAnimationAsset>(nullptr, AnimPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
+						Comp->PlayAnimation(Anim, true);
 				}
+				HoleParts.Add(Comp);
+			};
+
+			// =================================================================
+			// 1) FLOATING SUNLIT WHITE 3D VOXEL CLOUDS (ALL BLOCK WORLDS!)
+			// =================================================================
+			if (VoxCube)
+			{
+				UInstancedStaticMeshComponent* CloudTopISM = MakeVoxISM(CloudTop, false);
+				UInstancedStaticMeshComponent* CloudBotISM = MakeVoxISM(CloudBot, false);
+				TArray<FTransform> TopX, BotX;
+				FRandomStream CloudDice(Hole.Number * 491 + (bValley ? 77 : 19));
+				for (int32 Ci = 0; Ci < 26; Ci++)
+				{
+					const float FwdM = CloudDice.FRandRange(40.f, HoleDistM + 480.f);
+					const float LatM = CloudDice.FRandRange(-380.f, 380.f);
+					const float AltM = FMath::Max(Hole.Tee.Y, Hole.Pin.Y) + CloudDice.FRandRange(92.f, 158.f);
+					const FVector2D CP = Tee2 + Fwd2 * FwdM + Right2 * LatM;
+					const float CW = CloudDice.FRandRange(22.f, 44.f);
+					const float CD = CloudDice.FRandRange(14.f, 28.f);
+					const float CH = CloudDice.FRandRange(4.0f, 7.0f);
+					const FRotator CRot(0.f, CourseYaw, 0.f);
+					// Main bright white upper slab + soft sky-blue underside slab + stepped upper puff
+					TopX.Add(FTransform(CRot, Hq::ToUnreal(CP.X, AltM + CH * 0.4f, CP.Y), FVector(CD, CW, CH)));
+					BotX.Add(FTransform(CRot, Hq::ToUnreal(CP.X, AltM - CH * 0.25f, CP.Y), FVector(CD * 0.92f, CW * 0.92f, CH * 0.45f)));
+					const float PuffOff = CloudDice.FRandRange(-CW * 0.22f, CW * 0.22f);
+					const FVector2D PP = CP + Right2 * PuffOff;
+					TopX.Add(FTransform(CRot, Hq::ToUnreal(PP.X, AltM + CH * 1.15f, PP.Y), FVector(CD * 0.62f, CW * 0.54f, CH * 0.72f)));
+				}
+				CloudTopISM->AddInstances(TopX, false, true, false);
+				CloudBotISM->AddInstances(BotX, false, true, false);
 			}
 
-			// 3) Floating Sky Islands high off the flanks with cascading waterfalls!
-			for (int32 isl = 0; isl < 3; isl++)
+			// =================================================================
+			// 2) GPU-INSTANCED 3D STEPPED VOXEL TERRAIN TERRACES (ZERO Z-FIGHTING!)
+			//    Only on outer flanks & riverbanks (cleanly lifted above smooth mesh)
+			// =================================================================
+			if (VoxCube && Hole.SurfaceRes > 0)
 			{
-				const float Side = (isl % 2 == 0) ? -1.f : 1.f;
-				const float FwdM = HoleDistM * (0.45f + isl * 0.32f) + 55.f;
-				const float LatM = 88.f + isl * 36.f;
-				const FVector2D IP = Tee2 + Fwd2 * FwdM + Right2 * (Side * LatM);
-				const float BaseY = FMath::Max(Hole.Tee.Y, Hole.Pin.Y) + 34.f + isl * 12.f;
-				// Tapered hanging stone underside
-				AddMatShape(TEXT("Cube"), StoneVox, Hq::ToUnreal(IP.X, BaseY - 8.f, IP.Y), FVector(8.f, 8.f, 8.f));
-				AddMatShape(TEXT("Cube"), StoneVox, Hq::ToUnreal(IP.X, BaseY - 2.f, IP.Y), FVector(15.f, 15.f, 6.f));
-				AddMatShape(TEXT("Cube"), DirtVox,  Hq::ToUnreal(IP.X, BaseY + 2.5f, IP.Y), FVector(19.f, 19.f, 3.5f));
-				AddMatShape(TEXT("Cube"), GrassVox, Hq::ToUnreal(IP.X, BaseY + 5.0f, IP.Y), FVector(20.f, 20.f, 2.0f));
-				// Mini voxel tree on the floating island
-				AddMatShape(TEXT("Cube"), WoodVox, Hq::ToUnreal(IP.X + 3.f, BaseY + 8.5f, IP.Y), FVector(1.8f, 1.8f, 5.5f));
-				AddMatShape(TEXT("Cube"), LeafVox, Hq::ToUnreal(IP.X + 3.f, BaseY + 12.5f, IP.Y), FVector(5.5f, 5.5f, 3.5f));
-				// Cascading waterfall ribbon down toward ground
-				if (UMaterialInterface* WfMat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_Waterfall.M_Waterfall")))
+				UInstancedStaticMeshComponent* TerrGrassISM = MakeVoxISM(GrassVox, true);
+				UInstancedStaticMeshComponent* TerrAltISM   = MakeVoxISM(GrassAltVox, true);
+				UInstancedStaticMeshComponent* TerrDirtISM  = MakeVoxISM(DirtVox, true);
+				UInstancedStaticMeshComponent* TerrStoneISM = MakeVoxISM(StoneVox, true);
+				TArray<FTransform> TG, TA, TD, TS;
+				const float GridStep = 7.0f;
+				const FRotator GridRot(0.f, CourseYaw, 0.f);
+				for (float FwdM = 15.f; FwdM <= HoleDistM + 145.f; FwdM += GridStep)
 				{
-					const float GroundBelow = Hole.HeightAt(IP.X, IP.Y);
-					const float DropH = FMath::Max(12.f, BaseY - GroundBelow);
-					AddMatShape(TEXT("Cube"), WfMat, Hq::ToUnreal(IP.X - 6.f, GroundBelow + DropH * 0.5f, IP.Y), FVector(1.8f, 3.2f, DropH), FRotator::ZeroRotator, false);
-				}
-			}
-
-			// 4) Real Imported Unreal HQ Voxel Cabins, Watchtower, Mushroom House, Glowing Crystals, Snowy Cliffs & Spinning Windmill!
-			{
-				FVector2D CP0;
-				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.30f) + Right2 * 34.f, 1.f, 10.f, CP0))
-				{
-					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Cabin_A.SM_Cabin_A"), CP0, 10.5f, CourseYaw - 125.f, 0.4f, true);
-					SpawnVoxMesh(TEXT("/Game/VoxelMeadow/Meshes/SM_Picnic.SM_Picnic"), CP0 - Right2 * 6.5f, 1.8f, CourseYaw - 20.f, 0.08f, true);
-				}
-				FVector2D CP1;
-				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.56f) - Right2 * 36.f, -1.f, 10.f, CP1))
-				{
-					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Watchtower.SM_Watchtower"), CP1, 16.5f, CourseYaw + 35.f, 0.5f, true);
-					SpawnVoxMesh(TEXT("/Game/Fab/Voxel/EnchantedCrystal/enchanted_crystal/StaticMeshes/enchanted_crystal.enchanted_crystal"), CP1 + Right2 * 7.5f, 5.2f, CourseYaw, 0.15f, false);
-				}
-				FVector2D CP2;
-				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.42f) - Right2 * 28.f, -1.f, 8.f, CP2))
-				{
-					SpawnVoxMesh(TEXT("/Game/Fab/Voxel/GrassMushrooms/mushroom_house/mushroom_house/StaticMeshes/mushroom_house.mushroom_house"), CP2, 7.8f, CourseYaw + 55.f, 0.25f, true);
-				}
-				for (int32 m = 0; m < 4; m++)
-				{
-					const float Side = (m % 2 == 0) ? -1.f : 1.f;
-					const FVector2D MP = Pin2 + Fwd2 * (75.f + m * 35.f) + Right2 * (Side * (55.f + m * 28.f));
-					SpawnVoxMesh((m % 2 == 0) ? TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow") : TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_B_Snow.SM_Cliff_B_Snow"), MP, 36.f + m * 8.f, CourseYaw + m * 55.f, 2.0f, true);
-				}
-				FVector2D WP;
-				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.72f) + Right2 * 40.f, 1.f, 10.f, WP))
-				{
-					if (USkeletalMesh* WmSkel = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Fab/Voxel/Windmill/low_poly_windmill/SkeletalMeshes/low_poly_windmill.low_poly_windmill"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+					for (float LatM = -140.f; LatM <= 140.f; LatM += GridStep)
 					{
-						const FBox B = WmSkel->GetImportedBounds().GetBox();
-						const double BoxH = FMath::Max(20.0, B.Max.Z - B.Min.Z);
-						const double Sc = (16.5 * 100.0) / BoxH;
-						const float GY = FMath::Max(Hole.HeightAt(WP.X, WP.Y), Hole.WaterLevel + 0.2f);
-						FVector Loc = Hq::ToUnreal(WP.X, GY - 0.35f, WP.Y);
-						Loc.Z += -B.Min.Z * Sc;
-						USkeletalMeshComponent* Sk = NewObject<USkeletalMeshComponent>(this);
-						Sk->SetupAttachment(RootComponent);
-						Sk->SetMobility(EComponentMobility::Movable);
-						Sk->SetSkeletalMesh(WmSkel);
-						Sk->SetWorldLocationAndRotation(Loc, FRotator(0.f, CourseYaw - 140.f, 0.f));
-						Sk->SetWorldScale3D(FVector(Sc));
-						Sk->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-						Sk->SetCastShadow(true);
-						Sk->RegisterComponent();
-						if (UAnimationAsset* WmAnim = LoadObject<UAnimationAsset>(nullptr, TEXT("/Game/Fab/Voxel/Windmill/low_poly_windmill/SkeletalMeshes/low_poly_windmill_Anim.low_poly_windmill_Anim"), nullptr, LOAD_NoWarn | LOAD_Quiet))
-						{
-							Sk->PlayAnimation(WmAnim, true);
-						}
-						HoleParts.Add(Sk);
+						if (FMath::Abs(LatM) < 44.f) continue; // keep mid-ground crisp & z-fight-free
+						const FVector2D WP = Tee2 + Fwd2 * FwdM + Right2 * LatM;
+						float Fw, Gr, Bk, Te, Wa;
+						const bool bInSurf = SampleSurface(WP.X, WP.Y, Fw, Gr, Bk, Te, Wa);
+						if (bInSurf && (Fw < 8.0f || Gr < 8.0f || Bk < 6.0f || Te < 8.0f)) continue;
+						const float GY = Hole.HeightAt(WP.X, WP.Y);
+						if (GY < Hole.WaterLevel - 0.5f) continue;
+						const float Hx = Hole.HeightAt(WP.X + 3.0f, WP.Y);
+						const float Hz = Hole.HeightAt(WP.X, WP.Y + 3.0f);
+						const float Slope = FMath::Sqrt(FMath::Square(Hx - GY) + FMath::Square(Hz - GY)) / 3.0f;
+						const bool bOuterRidge = (FMath::Abs(LatM) > 64.f) || (Slope > 0.28f);
+						if (!bOuterRidge) continue;
+
+						// Quantize elevation to crisp 3.0m voxel terrace steps, lifted cleanly above ground
+						const float Lift = bValley ? 4.2f : 2.2f;
+						const float StepY = FMath::FloorToFloat((GY + Lift) / 3.0f) * 3.0f + 1.5f;
+						const float ColH = 11.0f;
+						const uint32 CellH = (uint32)(FMath::RoundToInt(FwdM) * 37 ^ FMath::RoundToInt(LatM) * 91);
+						const FVector TopPos = Hq::ToUnreal(WP.X, StepY, WP.Y);
+						const FVector SidePos = Hq::ToUnreal(WP.X, StepY - ColH * 0.5f - 0.55f, WP.Y);
+						if ((CellH & 3u) == 0u) TA.Add(FTransform(GridRot, TopPos, FVector(GridStep + 0.1f, GridStep + 0.1f, 1.15f)));
+						else TG.Add(FTransform(GridRot, TopPos, FVector(GridStep + 0.1f, GridStep + 0.1f, 1.15f)));
+						if (Slope > 0.30f || bValley)
+							TS.Add(FTransform(GridRot, SidePos, FVector(GridStep + 0.05f, GridStep + 0.05f, ColH)));
+						else
+							TD.Add(FTransform(GridRot, SidePos, FVector(GridStep + 0.05f, GridStep + 0.05f, ColH)));
+					}
+				}
+				if (TG.Num() > 0) TerrGrassISM->AddInstances(TG, false, true, false);
+				if (TA.Num() > 0) TerrAltISM->AddInstances(TA, false, true, false);
+				if (TD.Num() > 0) TerrDirtISM->AddInstances(TD, false, true, false);
+				if (TS.Num() > 0) TerrStoneISM->AddInstances(TS, false, true, false);
+			}
+
+			// =================================================================
+			// 3) VOXEL ROUGH GROUND COVER (Tufts, Wildflowers, Autumn Leaf Piles)
+			// =================================================================
+			{
+				const TCHAR* GroundPropsSummer[] = {
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Grass_Tuft_A.SM_Grass_Tuft_A"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Grass_Tuft_B.SM_Grass_Tuft_B"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Lavender.SM_Flowers_Lavender"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Daisy.SM_Flowers_Daisy"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Flowers_Blue.SM_Flowers_Blue"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Mushrooms_Red.SM_Mushrooms_Red"),
+				};
+				const TCHAR* GroundPropsAutumn[] = {
+					TEXT("/Game/VoxelHalloween/Meshes/SM_Leaf_Pile.SM_Leaf_Pile"),
+					TEXT("/Game/VoxelHalloween/Meshes/SM_Leaf_Pile_Small.SM_Leaf_Pile_Small"),
+					TEXT("/Game/VoxelHalloween/Meshes/SM_Bush_Autumn.SM_Bush_Autumn"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Mushrooms_Red.SM_Mushrooms_Red"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Grass_Tuft_A.SM_Grass_Tuft_A"),
+					TEXT("/Game/VoxelHalloween/Meshes/SM_Pumpkin_Small.SM_Pumpkin_Small"),
+				};
+				FRandomStream GDice(Hole.Number * 733 + 11);
+				for (int32 gi = 0; gi < 42; gi++)
+				{
+					const float Side = (gi % 2 == 0) ? -1.f : 1.f;
+					const float FwdM = GDice.FRandRange(10.f, FMath::Min(HoleDistM + 20.f, 210.f));
+					const float LatM = GDice.FRandRange(14.f, 44.f);
+					FVector2D GP;
+					if (!FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * LatM), Side, 3.f, GP)) continue;
+					const float GY = Hole.HeightAt(GP.X, GP.Y);
+					if (GY < Hole.WaterLevel + 0.3f) continue;
+					const TCHAR* MPath = bAutumnVox ? GroundPropsAutumn[gi % 6] : GroundPropsSummer[gi % 6];
+					SpawnVoxMesh(MPath, GP, GDice.FRandRange(0.95f, 1.75f), CourseYaw + gi * 37.f, 0.06f, false);
+				}
+			}
+
+			// =================================================================
+			// 3B) LUSH FRAMING VOXEL FORESTS ALONG TEE & FAIRWAY FLANKS!
+			// =================================================================
+			{
+				const TCHAR* SummerTreesK[] = {
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_A.SM_Oak_A"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_AppleTree.SM_AppleTree"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_A.SM_Birch_A"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_B.SM_Oak_B"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_B.SM_Birch_B"),
+				};
+				const TCHAR* SummerTreesV[] = {
+					TEXT("/Game/VoxelWinter/Meshes/SM_Pine_L.SM_Pine_L"),
+					TEXT("/Game/VoxelWinter/Meshes/SM_Pine_M.SM_Pine_M"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_A.SM_Oak_A"),
+					TEXT("/Game/VoxelWinter/Meshes/SM_Pine_L_B.SM_Pine_L_B"),
+					TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_A.SM_Birch_A"),
+				};
+				const TCHAR* AutumnTrees[] = {
+					TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Orange.SM_Tree_Autumn_Orange"),
+					TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Red.SM_Tree_Autumn_Red"),
+					TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Yellow.SM_Tree_Autumn_Yellow"),
+					TEXT("/Game/VoxelWinter/Meshes/SM_Pine_L.SM_Pine_L"),
+					TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Orange.SM_Tree_Autumn_Orange"),
+				};
+				FRandomStream TDice(Hole.Number * 1093 + (bValley ? 41 : 7));
+				for (int32 ti = 0; ti < 34; ti++)
+				{
+					const float Side = (ti % 2 == 0) ? -1.f : 1.f;
+					const float FwdM = TDice.FRandRange(16.f, FMath::Min(HoleDistM + 65.f, 240.f));
+					const float LatM = TDice.FRandRange(22.f, 64.f);
+					FVector2D TP;
+					if (!FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * LatM), Side, 6.f, TP)) continue;
+					const float GY = Hole.HeightAt(TP.X, TP.Y);
+					if (GY < Hole.WaterLevel + 0.3f) continue;
+					const TCHAR* TPath = bAutumnVox ? AutumnTrees[ti % 5] : (bValley ? SummerTreesV[ti % 5] : SummerTreesK[ti % 5]);
+					SpawnVoxMesh(TPath, TP, TDice.FRandRange(10.5f, 16.5f), CourseYaw + ti * 53.f, 0.4f, true);
+				}
+			}
+
+			// =================================================================
+			// 4A) BLOCK KINGDOM — LIVING MEDIEVAL VOXEL CIVILIZATION
+			// =================================================================
+			if (bKingdom)
+			{
+				// 1) HERO LANDMARK: Monumental Multi-Tower Medieval Voxel Castle framed prominently from Tee 1!
+				const float CastSide = (Hole.Number % 2 == 0) ? -1.f : 1.f;
+				FVector2D CastP = Tee2 + Fwd2 * (HoleDistM * 0.66f + 42.f) + Right2 * (CastSide * 44.f);
+				FVector2D SafeCast;
+				if (FindSafeSpot(CastP, CastSide, 22.f, SafeCast)) CastP = SafeCast;
+				const float CY = FMath::Max(Hole.HeightAt(CastP.X, CastP.Y), FMath::Max(Hole.Tee.Y, Hole.Pin.Y) + 4.f);
+				const FRotator CastRot(0.f, CourseYaw + (CastSide > 0 ? -18.f : 18.f), 0.f);
+				const FVector CastOriginU = Hq::ToUnreal(CastP.X, CY, CastP.Y);
+				constexpr float CastScale = 1.38f;
+				auto PlaceCastleBlock = [&](UMaterialInterface* Mat, const FVector& LocalM, const FVector& SizeM, bool bShadow = true)
+				{
+					const FVector WorldOff = CastRot.RotateVector(FVector(LocalM.X * 100.f * CastScale, LocalM.Y * 100.f * CastScale, LocalM.Z * 100.f * CastScale));
+					AddMatShape(TEXT("Cube"), Mat, CastOriginU + WorldOff, SizeM * CastScale, CastRot, bShadow);
+				};
+
+				// Stepped voxel hill promontory under the castle (grounded deeply!)
+				PlaceCastleBlock(StoneDark, FVector(0, 0, -9.f),  FVector(46.f, 54.f, 16.f));
+				PlaceCastleBlock(GrassVox,  FVector(0, 0, -0.5f), FVector(48.f, 56.f, 2.0f));
+				// Outer curtain wall + battlements (merlons)
+				PlaceCastleBlock(StoneVox,  FVector(0, 0, 5.5f),  FVector(36.f, 44.f, 11.f));
+				PlaceCastleBlock(StoneDark, FVector(0, 0, 11.5f), FVector(37.5f, 45.5f, 1.8f));
+				for (int32 m = -18; m <= 18; m += 6)
+				{
+					PlaceCastleBlock(StoneVox, FVector(-18.2f, (float)m, 13.5f), FVector(2.0f, 2.6f, 2.4f));
+					PlaceCastleBlock(StoneVox, FVector( 18.2f, (float)m, 13.5f), FVector(2.0f, 2.6f, 2.4f));
+				}
+				// Grand Gatehouse facing the tee (-X in local space) with dark oak portcullis & warm lanterns
+				PlaceCastleBlock(StoneDark,   FVector(-19.5f, 0, 7.5f),   FVector(6.f, 14.f, 15.f));
+				PlaceCastleBlock(DarkWood,    FVector(-22.2f, 0, 4.5f),   FVector(1.2f, 7.5f, 9.0f));
+				PlaceCastleBlock(GoldVox,     FVector(-22.4f, 0, 9.8f),   FVector(1.4f, 8.6f, 1.4f));
+				PlaceCastleBlock(GlowLantern, FVector(-22.6f, -5.2f, 7.5f), FVector(1.2f, 1.2f, 1.6f), false);
+				PlaceCastleBlock(GlowLantern, FVector(-22.6f,  5.2f, 7.5f), FVector(1.2f, 1.2f, 1.6f), false);
+				// Towering Central Royal Keep + stepped slate roof + glowing royal windows
+				PlaceCastleBlock(StoneVox,    FVector(3.f, 0, 19.f),      FVector(20.f, 24.f, 22.f));
+				PlaceCastleBlock(SlateRoof,   FVector(3.f, 0, 32.f),      FVector(22.f, 26.f, 4.5f));
+				PlaceCastleBlock(SlateRoof,   FVector(3.f, 0, 36.f),      FVector(16.f, 20.f, 4.0f));
+				PlaceCastleBlock(SlateRoof,   FVector(3.f, 0, 39.5f),     FVector(10.f, 13.f, 3.5f));
+				PlaceCastleBlock(GoldVox,     FVector(3.f, 0, 42.5f),     FVector(3.f, 3.f, 4.0f));
+				PlaceCastleBlock(BannerRed,   FVector(3.f, 2.5f, 43.2f),  FVector(0.8f, 4.5f, 2.2f));
+				for (const float Wy : { -6.f, 0.f, 6.f })
+					PlaceCastleBlock(GlowLantern, FVector(-7.2f, Wy, 21.f), FVector(0.8f, 2.2f, 4.0f), false);
+				// 4 Corner Battlement Towers with pointed voxel roofs & crimson/azure banners!
+				const float Tx[2] = { -17.5f, 17.5f };
+				const float Ty[2] = { -21.5f, 21.5f };
+				for (int32 ti = 0; ti < 2; ti++)
+				for (int32 tj = 0; tj < 2; tj++)
+				{
+					const float Xc = Tx[ti], Yc = Ty[tj];
+					PlaceCastleBlock(StoneVox,  FVector(Xc, Yc, 15.f),  FVector(8.5f, 8.5f, 30.f));
+					PlaceCastleBlock(StoneDark, FVector(Xc, Yc, 30.5f), FVector(9.8f, 9.8f, 2.2f));
+					PlaceCastleBlock(SlateRoof, FVector(Xc, Yc, 33.5f), FVector(8.8f, 8.8f, 4.0f));
+					PlaceCastleBlock(SlateRoof, FVector(Xc, Yc, 37.0f), FVector(5.5f, 5.5f, 3.5f));
+					PlaceCastleBlock(GoldVox,   FVector(Xc, Yc, 39.8f), FVector(2.2f, 2.2f, 2.8f));
+					UMaterialInterface* BanM = ((ti + tj) % 2 == 0) ? BannerRed : BannerBlu;
+					PlaceCastleBlock(BanM, FVector(Xc - 4.5f, Yc, 22.f), FVector(0.6f, 2.6f, 7.5f));
+					PlaceCastleBlock(GlowLantern, FVector(Xc - 4.4f, Yc, 27.5f), FVector(0.7f, 1.8f, 2.2f), false);
+				}
+
+				// 2) Living Voxel Village framing both flanks (cabins, windmill, watchtower, market, well, fences, pets!)
+				FVector2D V0, V1, V2, V3, V4;
+				if (FindSafeSpot(Tee2 + Fwd2 * 52.f + Right2 * (-CastSide * 30.f), -CastSide, 12.f, V0))
+				{
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Cabin_A.SM_Cabin_A"), V0, 10.5f, CourseYaw + (CastSide > 0 ? 45.f : -135.f), 0.35f, true);
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Well.SM_Well"), V0 + Right2 * (CastSide * 7.5f), 3.6f, CourseYaw, 0.15f, true);
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_LanternPost.SM_LanternPost"), V0 + Fwd2 * -6.5f + Right2 * (CastSide * 5.f), 4.2f, CourseYaw, 0.1f, true);
+				}
+				if (FindSafeSpot(Tee2 + Fwd2 * 64.f + Right2 * (-CastSide * 26.f), -CastSide, 10.f, V1))
+				{
+					SpawnVoxMesh(TEXT("/Game/Fab/Voxel/Windmill/low_poly_windmill/StaticMeshes/low_poly_windmill.low_poly_windmill"), V1, 18.5f, CourseYaw + (CastSide > 0 ? -125.f : 55.f), 0.45f, true);
+					SpawnVoxMesh(TEXT("/Game/VoxelMeadow/Meshes/SM_HayBale_Round.SM_HayBale_Round"), V1 - Right2 * (CastSide * 7.f), 2.1f, CourseYaw + 20.f, 0.1f, true);
+				}
+				if (FindSafeSpot(Tee2 + Fwd2 * 108.f + Right2 * (-CastSide * 36.f), -CastSide, 12.f, V2))
+				{
+					SpawnVoxMesh(TEXT("/Game/VoxelHalloween/Meshes/SM_Farmhouse.SM_Farmhouse"), V2, 11.5f, CourseYaw + (CastSide > 0 ? 60.f : -120.f), 0.35f, true);
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_MarketStall.SM_MarketStall"), V2 + Fwd2 * -9.f + Right2 * (CastSide * 4.f), 4.2f, CourseYaw + 90.f, 0.12f, true);
+				}
+				if (FindSafeSpot(Tee2 + Fwd2 * 138.f + Right2 * (CastSide * 38.f), CastSide, 10.f, V3))
+				{
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Watchtower.SM_Watchtower"), V3, 16.0f, CourseYaw + 30.f, 0.4f, true);
+				}
+				if (FindSafeSpot(Tee2 + Fwd2 * 36.f + Right2 * (CastSide * 24.f), CastSide, 6.f, V4))
+				{
+					SpawnVoxMesh(TEXT("/Game/VoxelMeadow/Meshes/SM_Picnic.SM_Picnic"), V4, 1.9f, CourseYaw - 15.f, 0.08f, true);
+					SpawnVoxMesh(TEXT("/Game/VoxelMeadow/Meshes/SM_Wheelbarrow.SM_Wheelbarrow"), V4 + Fwd2 * 3.5f, 1.4f, CourseYaw + 35.f, 0.06f, true);
+					SpawnVoxSkel(
+						TEXT("/Game/Fab/Voxel/Pets/Bunny/Bunny/SkeletalMeshes/Bunny.Bunny"),
+						TEXT("/Game/Fab/Voxel/Pets/Bunny/Bunny/SkeletalMeshes/BunnyJump.BunnyJump"),
+						V4 - Right2 * (CastSide * 3.5f), 1.4f, CourseYaw + 50.f);
+					SpawnVoxSkel(
+						TEXT("/Game/Fab/Voxel/Pets/Chick/Chick/SkeletalMeshes/Chick.Chick"),
+						TEXT("/Game/Fab/Voxel/Pets/Chick/Chick/SkeletalMeshes/ChickJump.ChickJump"),
+						V4 - Right2 * (CastSide * 5.2f) + Fwd2 * 2.f, 1.15f, CourseYaw - 40.f);
+				}
+				// Wooden village fences along tee flanks
+				for (int32 f = 0; f < 8; f++)
+				{
+					const float Side = (f < 4) ? -1.f : 1.f;
+					FVector2D FP;
+					if (FindSafeSpot(Tee2 + Fwd2 * (18.f + (f % 4) * 8.5f) + Right2 * (Side * 19.f), Side, 3.f, FP))
+						SpawnVoxMesh(TEXT("/Game/VoxelMeadow/Meshes/SM_Mod_Fence_Wood.SM_Mod_Fence_Wood"), FP, 1.85f, CourseYaw + 90.f, 0.10f, true);
+				}
+				// Autumn Harvest Kingdom accents (pumpkins, lanterns, hay wagon, corn shocks!)
+				if (bAutumnVox)
+				{
+					const TCHAR* HarvestProps[] = {
+						TEXT("/Game/VoxelHalloween/Meshes/SM_Jack_O_Lantern_Giant.SM_Jack_O_Lantern_Giant"),
+						TEXT("/Game/VoxelHalloween/Meshes/SM_Pumpkin_Cart.SM_Pumpkin_Cart"),
+						TEXT("/Game/VoxelHalloween/Meshes/SM_Pumpkin_Stack.SM_Pumpkin_Stack"),
+						TEXT("/Game/VoxelHalloween/Meshes/SM_Corn_Shock.SM_Corn_Shock"),
+						TEXT("/Game/VoxelHalloween/Meshes/SM_Hay_Wagon.SM_Hay_Wagon"),
+						TEXT("/Game/VoxelHalloween/Meshes/SM_Lantern_Hook_Post.SM_Lantern_Hook_Post"),
+					};
+					for (int32 hi = 0; hi < 12; hi++)
+					{
+						const float Side = (hi % 2 == 0) ? -1.f : 1.f;
+						FVector2D HP;
+						if (FindSafeSpot(Tee2 + Fwd2 * (20.f + hi * 11.f) + Right2 * (Side * (18.f + (hi % 3) * 5.f)), Side, 4.f, HP))
+							SpawnVoxMesh(HarvestProps[hi % 6], HP, (hi % 6 == 5) ? 4.4f : 2.6f, CourseYaw + hi * 35.f, 0.08f, true);
 					}
 				}
 			}
-
-			// 4b) Iconic Glowing Golden Voxel Portal Gate on block-valley ridge (matching menu card!)
-			if (!bKingdom)
+			// =================================================================
+			// 4B) BLOCK VALLEY — VAST UNEXPLORED VOXEL WILDERNESS
+			//     ZERO castles, ZERO villages! Towering stepped canyon cliffs,
+			//     monumental natural stone arch, glowing crystal cave, cascading
+			//     multi-tier voxel waterfalls, and rustic explorer camp!
+			// =================================================================
+			else if (bValley)
 			{
-				const float PSide = (Hole.Number % 2 == 0) ? -1.f : 1.f;
-				FVector2D GP;
-				if (FindSafeSpot(Tee2 + Fwd2 * (HoleDistM * 0.45f) + Right2 * (PSide * 30.f), PSide, 9.f, GP))
+				// 1) Multi-Stepped Voxel Canyon Cliff Strata framing BOTH left and right flanks!
+				const TCHAR* CanyonCliffs[] = {
+					bAutumnVox ? TEXT("/Game/VoxelHalloween/Meshes/SM_Cliff_Spooky_A.SM_Cliff_Spooky_A") : TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"),
+					bAutumnVox ? TEXT("/Game/VoxelHalloween/Meshes/SM_Cliff_Spooky_B.SM_Cliff_Spooky_B") : TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_B_Snow.SM_Cliff_B_Snow"),
+					TEXT("/Game/VoxelHalloween/Meshes/SM_Boulder_Mossy.SM_Boulder_Mossy"),
+					TEXT("/Game/VoxelWinter/Meshes/SM_Rock_L.SM_Rock_L"),
+				};
+				if (VoxCube)
 				{
-					const float GY = Hole.HeightAt(GP.X, GP.Y);
-					const FRotator PRot(0.f, CourseYaw + PSide * 22.f, 0.f);
-					AddMatShape(TEXT("Cube"), StoneVox, Hq::ToUnreal(GP.X - Right2.X * 6.f, GY + 8.f, GP.Y - Right2.Y * 6.f), FVector(3.2f, 3.2f, 18.f), PRot);
-					AddMatShape(TEXT("Cube"), StoneVox, Hq::ToUnreal(GP.X + Right2.X * 6.f, GY + 8.f, GP.Y + Right2.Y * 6.f), FVector(3.2f, 3.2f, 18.f), PRot);
-					AddMatShape(TEXT("Cube"), GoldVox,  Hq::ToUnreal(GP.X, GY + 17.5f, GP.Y), FVector(3.6f, 15.6f, 3.2f), PRot);
-					AddMatShape(TEXT("Cube"), GlowWin,  Hq::ToUnreal(GP.X, GY + 8.5f, GP.Y), FVector(1.0f, 9.4f, 14.5f), PRot, false);
+					UInstancedStaticMeshComponent* CanStoneISM = MakeVoxISM(StoneVox, true);
+					UInstancedStaticMeshComponent* CanDarkISM  = MakeVoxISM(StoneDark, true);
+					UInstancedStaticMeshComponent* CanTopISM   = MakeVoxISM(GrassVox, true);
+					TArray<FTransform> CS, CD, CT;
+					const FRotator CanRot(0.f, CourseYaw, 0.f);
+					for (int32 ci = 0; ci < 14; ci++)
+					{
+						const float Side = (ci % 2 == 0) ? -1.f : 1.f;
+						const float FwdM = 44.f + (ci / 2) * 32.f;
+						const float LatM = 52.f + (ci % 3) * 14.f;
+						FVector2D CP;
+						if (!FindSafeSpot(Tee2 + Fwd2 * FwdM + Right2 * (Side * LatM), Side, 16.f, CP)) continue;
+						const float GY = Hole.HeightAt(CP.X, CP.Y);
+						const float BaseH = 20.f + (ci % 4) * 8.f;
+						// 5 crisp horizontal stepped canyon strata (tapered, natural geological terraces!)
+						CD.Add(FTransform(CanRot, Hq::ToUnreal(CP.X, GY + BaseH * 0.14f - 3.f, CP.Y), FVector(28.f, 22.f, BaseH * 0.34f + 6.f)));
+						CS.Add(FTransform(CanRot, Hq::ToUnreal(CP.X + Right2.X * (Side * 3.5f), GY + BaseH * 0.40f, CP.Y + Right2.Y * (Side * 3.5f)), FVector(22.f, 18.f, BaseH * 0.24f)));
+						CD.Add(FTransform(CanRot, Hq::ToUnreal(CP.X + Right2.X * (Side * 6.5f), GY + BaseH * 0.62f, CP.Y + Right2.Y * (Side * 6.5f)), FVector(17.f, 14.f, BaseH * 0.22f)));
+						CS.Add(FTransform(CanRot, Hq::ToUnreal(CP.X + Right2.X * (Side * 9.0f), GY + BaseH * 0.82f, CP.Y + Right2.Y * (Side * 9.0f)), FVector(13.f, 11.f, BaseH * 0.20f)));
+						CT.Add(FTransform(CanRot, Hq::ToUnreal(CP.X + Right2.X * (Side * 9.0f), GY + BaseH * 0.94f, CP.Y + Right2.Y * (Side * 9.0f)), FVector(13.5f, 11.5f, 2.0f)));
+						CT.Add(FTransform(CanRot, Hq::ToUnreal(CP.X + Right2.X * (Side * 1.0f), GY + BaseH * 0.31f, CP.Y + Right2.Y * (Side * 1.0f)), FVector(26.f, 6.f, 1.6f)));
+						SpawnVoxMesh(CanyonCliffs[ci % 4], CP - Right2 * (Side * 9.f), 7.5f + (ci % 3) * 2.5f, CourseYaw + ci * 45.f, 0.5f, true);
+					}
+					CanStoneISM->AddInstances(CS, false, true, false);
+					CanDarkISM->AddInstances(CD, false, true, false);
+					CanTopISM->AddInstances(CT, false, true, false);
+				}
+
+				// 2) HERO LANDMARK: Monumental Natural Stepped Voxel Stone Arch spanning high over the valley vista!
+				{
+					const FVector2D ArchCenter = Tee2 + Fwd2 * (HoleDistM * 0.62f + 38.f);
+					const float AY = FMath::Max(Hole.Tee.Y, Hole.Pin.Y);
+					const FRotator ArchRot(0.f, CourseYaw, 0.f);
+					const float HalfSpan = 34.f; // 68m clear span — completely clear of fairway!
+					const float ArchH = 36.f;
+					for (const float Sgn : { -1.f, 1.f })
+					{
+						const FVector2D PillarP = ArchCenter + Right2 * (Sgn * HalfSpan);
+						const float PY = Hole.HeightAt(PillarP.X, PillarP.Y);
+						AddMatShape(TEXT("Cube"), StoneDark, Hq::ToUnreal(PillarP.X, PY + ArchH * 0.35f - 6.f, PillarP.Y), FVector(14.f, 16.f, ArchH * 0.75f + 12.f), ArchRot);
+						AddMatShape(TEXT("Cube"), StoneVox,  Hq::ToUnreal(PillarP.X - Right2.X * (Sgn * 4.f), AY + ArchH * 0.76f, PillarP.Y - Right2.Y * (Sgn * 4.f)), FVector(12.f, 14.f, 10.f), ArchRot);
+						AddMatShape(TEXT("Cube"), StoneVox,  Hq::ToUnreal(PillarP.X - Right2.X * (Sgn * 12.f), AY + ArchH * 0.90f, PillarP.Y - Right2.Y * (Sgn * 12.f)), FVector(11.f, 14.f, 8.f), ArchRot);
+					}
+					// Stepped keystone span + lush mossy voxel grass cap high overhead
+					AddMatShape(TEXT("Cube"), StoneVox,  Hq::ToUnreal(ArchCenter.X, AY + ArchH, ArchCenter.Y), FVector(11.f, 38.f, 7.5f), ArchRot);
+					AddMatShape(TEXT("Cube"), GrassVox,  Hq::ToUnreal(ArchCenter.X, AY + ArchH + 4.2f, ArchCenter.Y), FVector(11.5f, 40.f, 2.0f), ArchRot);
+					AddMatShape(TEXT("Cube"), GrassAltVox, Hq::ToUnreal(ArchCenter.X + Right2.X * 14.f, AY + ArchH + 2.5f, ArchCenter.Y + Right2.Y * 14.f), FVector(11.5f, 16.f, 2.0f), ArchRot);
+					AddMatShape(TEXT("Cube"), GrassAltVox, Hq::ToUnreal(ArchCenter.X - Right2.X * 14.f, AY + ArchH + 2.5f, ArchCenter.Y - Right2.Y * 14.f), FVector(11.5f, 16.f, 2.0f), ArchRot);
+				}
+
+				// 3) HERO LANDMARK: Glowing Crystal Cave Entrance carved into the canyon wall!
+				{
+					const float CaveSide = (Hole.Number % 2 == 0) ? 1.f : -1.f;
+					FVector2D CaveP;
+					if (FindSafeSpot(Tee2 + Fwd2 * 58.f + Right2 * (CaveSide * 26.f), CaveSide, 10.f, CaveP))
+					{
+						const float GY = Hole.HeightAt(CaveP.X, CaveP.Y);
+						const FRotator CaveRot(0.f, CourseYaw + (CaveSide > 0 ? -70.f : 70.f), 0.f);
+						// Stepped stone cave arch + deep dark cave mouth
+						AddMatShape(TEXT("Cube"), StoneDark, Hq::ToUnreal(CaveP.X, GY + 6.5f, CaveP.Y), FVector(12.f, 16.f, 15.f), CaveRot);
+						AddMatShape(TEXT("Cube"), GrassVox,  Hq::ToUnreal(CaveP.X, GY + 14.5f, CaveP.Y), FVector(12.5f, 16.5f, 2.0f), CaveRot);
+						AddMatShape(TEXT("Cube"), CaveDark,  Hq::ToUnreal(CaveP.X - Right2.X * (CaveSide * 4.2f), GY + 4.0f, CaveP.Y - Right2.Y * (CaveSide * 4.2f)), FVector(5.f, 8.f, 8.5f), CaveRot, false);
+						// Glowing voxel crystal formations framing the cave!
+						SpawnVoxMesh(TEXT("/Game/Fab/Voxel/EnchantedCrystal/enchanted_crystal/StaticMeshes/enchanted_crystal.enchanted_crystal"), CaveP - Right2 * (CaveSide * 6.5f) + Fwd2 * -4.f, 6.8f, CourseYaw + 20.f, 0.2f, false);
+						SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Cyan.SM_IceCrystal_Cyan"), CaveP - Right2 * (CaveSide * 7.5f) + Fwd2 * 4.5f, 6.2f, CourseYaw - 15.f, 0.2f, false);
+						SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_IceCrystal_Violet.SM_IceCrystal_Violet"), CaveP - Right2 * (CaveSide * 6.f) + Fwd2 * 7.f, 5.4f, CourseYaw + 45.f, 0.2f, false);
+						SpawnVoxMesh(TEXT("/Game/VoxelHalloween/Meshes/SM_Mushroom_Glow_Cluster.SM_Mushroom_Glow_Cluster"), CaveP - Right2 * (CaveSide * 8.5f), 2.4f, CourseYaw, 0.1f, false);
+						// Emissive voxel crystal pillars glowing from inside the cave mouth
+						AddMatShape(TEXT("Cube"), GlowCyan, Hq::ToUnreal(CaveP.X - Right2.X * (CaveSide * 3.5f), GY + 3.2f, CaveP.Y - Right2.Y * (CaveSide * 3.5f)), FVector(1.2f, 1.2f, 4.5f), CaveRot, false);
+						AddMatShape(TEXT("Cube"), GlowViol, Hq::ToUnreal(CaveP.X - Right2.X * (CaveSide * 3.5f) + Fwd2.X * 2.2f, GY + 2.4f, CaveP.Y - Right2.Y * (CaveSide * 3.5f) + Fwd2.Y * 2.2f), FVector(1.0f, 1.0f, 3.4f), CaveRot, false);
+					}
+				}
+
+				// 4) HERO LANDMARK: Multi-Tier Cascading 3D Voxel Waterfalls + Turquoise Pool!
+				for (int32 wf = 0; wf < 2; wf++)
+				{
+					const float WfSide = (wf == 0) ? ((Hole.Number % 2 == 0) ? -1.f : 1.f) : ((Hole.Number % 2 == 0) ? 1.f : -1.f);
+					FVector2D WfP;
+					if (!FindSafeSpot(Tee2 + Fwd2 * (76.f + wf * 48.f) + Right2 * (WfSide * 28.f), WfSide, 12.f, WfP)) continue;
+					const float GY = Hole.HeightAt(WfP.X, WfP.Y);
+					const FRotator WfRot(0.f, CourseYaw, 0.f);
+					// Natural 3-tier stepped rock cliff pyramid backing the cascading voxel waterfall!
+					AddMatShape(TEXT("Cube"), StoneDark, Hq::ToUnreal(WfP.X + Right2.X * (WfSide * 6.f), GY + 5.5f,  WfP.Y + Right2.Y * (WfSide * 6.f)), FVector(24.f, 16.f, 13.f), WfRot);
+					AddMatShape(TEXT("Cube"), StoneVox,  Hq::ToUnreal(WfP.X + Right2.X * (WfSide * 7.f), GY + 15.5f, WfP.Y + Right2.Y * (WfSide * 7.f)), FVector(18.f, 13.f, 10.f), WfRot);
+					AddMatShape(TEXT("Cube"), StoneDark, Hq::ToUnreal(WfP.X + Right2.X * (WfSide * 8.f), GY + 23.5f, WfP.Y + Right2.Y * (WfSide * 8.f)), FVector(13.f, 10.f, 8.f),  WfRot);
+					AddMatShape(TEXT("Cube"), GrassVox,  Hq::ToUnreal(WfP.X + Right2.X * (WfSide * 8.f), GY + 28.0f, WfP.Y + Right2.Y * (WfSide * 8.f)), FVector(13.5f, 10.5f, 1.8f), WfRot);
+					AddMatShape(TEXT("Cube"), GrassAltVox, Hq::ToUnreal(WfP.X + Right2.X * (WfSide * 5.f) + Fwd2.X * 9.f, GY + 12.5f, WfP.Y + Right2.Y * (WfSide * 5.f) + Fwd2.Y * 9.f), FVector(7.f, 12.f, 1.6f), WfRot);
+					// 3 cascading turquoise voxel water tiers + white cubic foam splash blocks!
+					AddMatShape(TEXT("Cube"), WaterVox, Hq::ToUnreal(WfP.X - Right2.X * (WfSide * 1.2f), GY + 21.f, WfP.Y - Right2.Y * (WfSide * 1.2f)), FVector(5.5f, 2.2f, 13.f), WfRot, false);
+					AddMatShape(TEXT("Cube"), FoamVox,  Hq::ToUnreal(WfP.X - Right2.X * (WfSide * 2.2f), GY + 14.2f, WfP.Y - Right2.Y * (WfSide * 2.2f)), FVector(6.5f, 2.8f, 2.0f), WfRot, false);
+					AddMatShape(TEXT("Cube"), WaterVox, Hq::ToUnreal(WfP.X - Right2.X * (WfSide * 3.0f), GY + 7.5f,  WfP.Y - Right2.Y * (WfSide * 3.0f)), FVector(7.0f, 2.4f, 14.f), WfRot, false);
+					// Turquoise voxel splash pool + foam blocks at the base
+					AddMatShape(TEXT("Cube"), WaterVox, Hq::ToUnreal(WfP.X - Right2.X * (WfSide * 6.5f), GY + 0.5f,  WfP.Y - Right2.Y * (WfSide * 6.5f)), FVector(14.f, 11.f, 1.4f), WfRot, false);
+					AddMatShape(TEXT("Cube"), FoamVox,  Hq::ToUnreal(WfP.X - Right2.X * (WfSide * 4.2f), GY + 1.3f,  WfP.Y - Right2.Y * (WfSide * 4.2f)), FVector(8.5f, 3.2f, 1.8f), WfRot, false);
+				}
+
+				// 5) Rustic Voxel Explorer Camp & Hanging Bridge accent
+				FVector2D CampP;
+				if (FindSafeSpot(Tee2 + Fwd2 * 40.f + Right2 * (-24.f), -1.f, 8.f, CampP))
+				{
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Tent_Green.SM_Tent_Green"), CampP, 4.2f, CourseYaw + 40.f, 0.12f, true);
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Campfire.SM_Campfire"), CampP + Right2 * 4.5f, 1.2f, CourseYaw, 0.05f, false);
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Campfire_Flames.SM_Campfire_Flames"), CampP + Right2 * 4.5f, 1.6f, CourseYaw, 0.05f, false);
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_CrateStack.SM_CrateStack"), CampP - Fwd2 * 4.f, 2.4f, CourseYaw - 20.f, 0.08f, true);
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Mod_Bridge.SM_Mod_Bridge"), CampP + Fwd2 * 14.f + Right2 * 2.f, 3.4f, CourseYaw + 90.f, 0.15f, true);
 				}
 			}
-
-			// 5) Royal Voxel Castle Silhouette on block-kingdom horizon!
-			if (bKingdom)
+			// =================================================================
+			// 4C) ALL OTHER COURSES PLAYED IN BLOCK STYLE (Hole.bBlock)
+			// =================================================================
+			else
 			{
-				const FVector2D CastP = Pin2 + Fwd2 * 155.f + Right2 * ((Hole.Number % 2 == 0) ? -42.f : 42.f);
-				const float CY = Hole.HeightAt(CastP.X, CastP.Y);
-				// Massive royal fortress keep + 4 corner gold-capped towers
-				AddMatShape(TEXT("Cube"), StoneVox, Hq::ToUnreal(CastP.X, CY + 12.f, CastP.Y), FVector(28.f, 22.f, 28.f));
-				AddMatShape(TEXT("Cube"), GoldVox,  Hq::ToUnreal(CastP.X, CY + 27.f, CastP.Y), FVector(10.f, 10.f, 4.f));
-				for (const float Ox : { -14.f, 14.f })
-				for (const float Oz : { -11.f, 11.f })
-				{
-					AddMatShape(TEXT("Cube"), StoneVox, Hq::ToUnreal(CastP.X + Ox, CY + 18.f, CastP.Y + Oz), FVector(6.5f, 6.5f, 40.f));
-					AddMatShape(TEXT("Cube"), GoldVox,  Hq::ToUnreal(CastP.X + Ox, CY + 39.f, CastP.Y + Oz), FVector(7.5f, 7.5f, 3.0f));
-					AddMatShape(TEXT("Cube"), DiamVox,  Hq::ToUnreal(CastP.X + Ox, CY + 42.f, CastP.Y + Oz), FVector(3.0f, 3.0f, 4.0f), FRotator::ZeroRotator, false);
-				}
+				FVector2D BP0, BP1;
+				if (FindSafeSpot(Tee2 + Fwd2 * 64.f + Right2 * -32.f, -1.f, 10.f, BP0))
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Cabin_A.SM_Cabin_A"), BP0, 10.0f, CourseYaw + 45.f, 0.3f, true);
+				if (FindSafeSpot(Tee2 + Fwd2 * 112.f + Right2 * 34.f, 1.f, 10.f, BP1))
+					SpawnVoxMesh(TEXT("/Game/VoxelWinter/Meshes/SM_Watchtower.SM_Watchtower"), BP1, 15.5f, CourseYaw - 35.f, 0.35f, true);
 			}
 		}
-
 		// =====================================================================
 		// SHARED HELPERS FOR REALISTIC MAGICAL THEMED WORLDS (SWI-147)
 		// =====================================================================
@@ -6893,7 +7434,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 14. BOULDER-STREWN HILLSIDE (GSPro Image 2 rocky flank beside cart path!)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("boulder-hillside")))
+	if (!Hole.bBlock && Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("block-valley") && Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("boulder-hillside")))
 	{
 		UProceduralMeshComponent* Boulders = NewObject<UProceduralMeshComponent>(this);
 		Boulders->SetupAttachment(RootComponent);
@@ -6990,7 +7531,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 15. WILDFLOWER & GOLDEN FESCUE FOREGROUND BANKS (GSPro Images 1 & 3!)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("wildflower-fescue-bank")) && Hole.Course != TEXT("old-heath"))
+	if (!Hole.bBlock && Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("block-valley") && Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("wildflower-fescue-bank")) && Hole.Course != TEXT("old-heath"))
 	{
 		UProceduralMeshComponent* Fescue = NewObject<UProceduralMeshComponent>(this);
 		Fescue->SetupAttachment(RootComponent);
@@ -7046,9 +7587,126 @@ void AHqWorld::BuildCourseProps()
 	}
 
 	// =========================================================================
-	// 16. FORESTED AUTUMN MOUNTAIN BACKDROP (GSPro Image 3 blazing autumn peak!)
+	// 16. HORIZON MOUNTAIN BACKDROP (TRUE 3D STEPPED VOXEL MOUNTAINS IN BLOCK WORLDS!)
 	// =========================================================================
-	if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley") || Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("robot-golf") || Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden"))
+	const bool bBlockMtnWorld = Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley");
+	if (bBlockMtnWorld)
+	{
+		// ZERO smooth Snow_Mountain_Peak or smooth MtnRidge in Block worlds!
+		// Build a monumental multi-layered stepped 3D voxel mountain range wrapping the horizon.
+		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
+		const FVector2D FwdMtn = (Pin2D - Tee2D).GetSafeNormal();
+		const FVector2D RightMtn(-FwdMtn.Y, FwdMtn.X);
+		const float HoleDist = FVector2D::Distance(Tee2D, Pin2D);
+		const float CourseYawM = -FMath::RadiansToDegrees(Hole.TeeHeading);
+		const float BaseY = FMath::Min(Hole.Tee.Y, Hole.Pin.Y) - 18.f;
+		const bool bValMtn = (Hole.Course == TEXT("block-valley"));
+
+		UStaticMesh* VoxCube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInterface* BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		auto MakeMtnMat = [&](const FColor& C) -> UMaterialInterface*
+		{
+			if (!BasicMat) return nullptr;
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BasicMat, this);
+			M->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(C));
+			return M;
+		};
+		if (VoxCube)
+		{
+			UMaterialInterface* MBase = (bValMtn && Hole.bAutumn) ? MakeMtnMat(FColor(148, 88, 56)) : MakeMtnMat(FColor(86, 98, 114));
+			UMaterialInterface* MMid  = (bValMtn && Hole.bAutumn) ? MakeMtnMat(FColor(178, 112, 68)) : MakeMtnMat(FColor(112, 124, 140));
+			UMaterialInterface* MCap  = (bValMtn && Hole.bAutumn) ? MakeMtnMat(FColor(218, 168, 108)) : MakeMtnMat(FColor(232, 240, 248));
+			UMaterialInterface* MFoot = Hole.bAutumn ? MakeMtnMat(FColor(142, 102, 46)) : MakeMtnMat(FColor(54, 118, 52));
+			auto MakeMtnISM = [&](UMaterialInterface* Mat) -> UInstancedStaticMeshComponent*
+			{
+				UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
+				C->SetupAttachment(RootComponent);
+				C->SetMobility(EComponentMobility::Static);
+				C->SetStaticMesh(VoxCube);
+				if (Mat) C->SetMaterial(0, Mat);
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				C->SetCastShadow(false);
+				C->bAffectDistanceFieldLighting = false;
+				C->bReceivesDecals = false;
+				C->SetCanEverAffectNavigation(false);
+				C->RegisterComponent();
+				HoleParts.Add(C);
+				return C;
+			};
+			UInstancedStaticMeshComponent* BaseISM = MakeMtnISM(MBase);
+			UInstancedStaticMeshComponent* MidISM  = MakeMtnISM(MMid);
+			UInstancedStaticMeshComponent* CapISM  = MakeMtnISM(MCap);
+			UInstancedStaticMeshComponent* FootISM = MakeMtnISM(MFoot);
+			TArray<FTransform> TB, TM, TC, TF;
+			FRandomStream MDice(Hole.Number * 1213 + (bValMtn ? 71 : 17));
+			const FRotator MRot(0.f, CourseYawM, 0.f);
+			// 26 asymmetric, overlapping handcrafted voxel mountain ridges across a 220-degree panoramic arc!
+			for (int32 pi = 0; pi < 26; pi++)
+			{
+				const float Frac = ((float)pi / 25.f) * 2.f - 1.f;
+				const float Ang = Frac * 1.68f + MDice.FRandRange(-0.04f, 0.04f);
+				const bool bBackRidge = (pi % 2 == 0);
+				const float Dist = (bBackRidge ? FMath::Max(HoleDist + 340.f, 520.f) : FMath::Max(HoleDist + 230.f, 390.f)) + MDice.FRandRange(-35.f, 95.f);
+				const FVector2D Dir = FwdMtn * FMath::Cos(Ang) + RightMtn * FMath::Sin(Ang);
+				const FVector2D P = Tee2D + Dir * Dist;
+				// Dramatic irregular skyline: tall hero peaks alternating with lower saddles!
+				const float SkylineMod = 0.62f + 0.52f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
+				const float PeakH = (bBackRidge ? 145.f : 92.f) * SkylineMod * MDice.FRandRange(0.82f, 1.25f);
+				const float BaseW = MDice.FRandRange(85.f, 165.f);
+				const float BaseD = MDice.FRandRange(70.f, 125.f);
+				// Asymmetric shoulder offsets so NO two peaks look like identical pyramids!
+				const float ShX = MDice.FRandRange(-BaseW * 0.24f, BaseW * 0.24f);
+				const float ShY = MDice.FRandRange(-BaseW * 0.16f, BaseW * 0.16f);
+				const FVector2D P2 = P + RightMtn * (ShX * 0.5f);
+				const FVector2D P3 = P + RightMtn * ShX;
+				const FVector2D P4 = P + RightMtn * (ShX + ShY * 0.5f);
+				TF.Add(FTransform(MRot, Hq::ToUnreal(P.X,  BaseY + PeakH * 0.14f, P.Y),  FVector(BaseD * 1.15f, BaseW * 1.20f, PeakH * 0.30f)));
+				TB.Add(FTransform(MRot, Hq::ToUnreal(P2.X, BaseY + PeakH * 0.36f, P2.Y), FVector(BaseD * 0.85f, BaseW * 0.90f, PeakH * 0.28f)));
+				TM.Add(FTransform(MRot, Hq::ToUnreal(P3.X, BaseY + PeakH * 0.58f, P3.Y), FVector(BaseD * 0.60f, BaseW * 0.64f, PeakH * 0.26f)));
+				// Secondary stepped shoulder ridge beside main peak
+				const FVector2D PS = P - RightMtn * (BaseW * 0.36f);
+				TB.Add(FTransform(MRot, Hq::ToUnreal(PS.X, BaseY + PeakH * 0.28f, PS.Y), FVector(BaseD * 0.68f, BaseW * 0.58f, PeakH * 0.36f)));
+				if (PeakH > 95.f)
+				{
+					TC.Add(FTransform(MRot, Hq::ToUnreal(P4.X, BaseY + PeakH * 0.78f, P4.Y), FVector(BaseD * 0.38f, BaseW * 0.42f, PeakH * 0.20f)));
+					TC.Add(FTransform(MRot, Hq::ToUnreal(P4.X + RightMtn.X * (ShY * 0.3f), BaseY + PeakH * 0.92f, P4.Y + RightMtn.Y * (ShY * 0.3f)), FVector(BaseD * 0.20f, BaseW * 0.22f, PeakH * 0.14f)));
+				}
+			}
+			FootISM->AddInstances(TF, false, true, false);
+			BaseISM->AddInstances(TB, false, true, false);
+			MidISM->AddInstances(TM, false, true, false);
+			CapISM->AddInstances(TC, false, true, false);
+		}
+		// Mid-far voxel cliff formations for silhouette variety!
+		const TCHAR* VoxCliffPaths[] = {
+			(bValMtn && Hole.bAutumn) ? TEXT("/Game/VoxelHalloween/Meshes/SM_Cliff_Spooky_A.SM_Cliff_Spooky_A") : TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_A_Snow.SM_Cliff_A_Snow"),
+			(bValMtn && Hole.bAutumn) ? TEXT("/Game/VoxelHalloween/Meshes/SM_Cliff_Spooky_B.SM_Cliff_Spooky_B") : TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_B_Snow.SM_Cliff_B_Snow"),
+			TEXT("/Game/VoxelWinter/Meshes/SM_Cliff_C_Snow.SM_Cliff_C_Snow"),
+		};
+		for (int32 ci = 0; ci < 4; ci++)
+		{
+			UStaticMesh* CM = LoadObject<UStaticMesh>(nullptr, VoxCliffPaths[ci % 3], nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!CM) continue;
+			const float SideF = (ci < 2) ? (-0.85f - ci * 0.35f) : (0.85f + (ci - 2) * 0.35f);
+			const FVector2D CP = Tee2D + FwdMtn * (HoleDist + 215.f + (ci % 2) * 70.f) + RightMtn * (SideF * 240.f);
+			const FBox B = CM->GetBoundingBox();
+			const double Sc = (56.0 * 100.0) / FMath::Max(20.0, B.Max.Z - B.Min.Z);
+			FVector At = Hq::ToUnreal(CP.X, BaseY + 8.f, CP.Y);
+			At.Z += -B.Min.Z * Sc;
+			UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+			Comp->SetupAttachment(RootComponent);
+			Comp->SetMobility(EComponentMobility::Static);
+			Comp->SetStaticMesh(CM);
+			Comp->SetWorldLocationAndRotation(At, FRotator(0.f, CourseYawM + ci * 35.f, 0.f));
+			Comp->SetWorldScale3D(FVector(Sc));
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCastShadow(false);
+			Comp->RegisterComponent();
+			HoleParts.Add(Comp);
+		}
+	}
+	else if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("robot-golf") || Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden"))
 	{
 		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
 		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
@@ -7850,6 +8508,11 @@ void AHqWorld::BuildCourseProps()
 /** Blades of grass in the rough round the player: laid anew where the ball comes to rest. */
 void AHqWorld::PlaceGrass(const FVector& Round)
 {
+	if (Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley"))
+	{
+		if (Grass) Grass->ClearInstances();
+		return;
+	}
 	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(2500.0)) return;
 	GrassAt = Round;
 	const TArray<UStaticMesh*> LocalGrass = FindLocalMegascansMeshes(TEXT("grass"));
