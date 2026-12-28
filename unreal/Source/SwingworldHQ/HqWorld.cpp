@@ -896,6 +896,8 @@ void AHqWorld::ClearHole()
 	BlockValleyViews = FHqBlockValleyViews{};
 	CliffCoastViews = FHqCliffCoastViews{};
 	MagicGolfViews = FHqMagicGolfViews{};
+	AutumnRidgeViews = FHqAutumnRidgeViews{};
+	OldHeathViews = FHqOldHeathViews{};
 	for (UActorComponent* Part : HoleParts)
 	{
 		if (Part) Part->DestroyComponent();
@@ -993,6 +995,8 @@ void AHqWorld::BuildHole()
 	BlockValleyViews = FHqBlockValleyViews{};
 	CliffCoastViews = FHqCliffCoastViews{};
 	MagicGolfViews = FHqMagicGolfViews{};
+	AutumnRidgeViews = FHqAutumnRidgeViews{};
+	OldHeathViews = FHqOldHeathViews{};
 	for (UActorComponent* Part : HoleParts)
 	{
 		if (Part) Part->DestroyComponent();
@@ -3178,7 +3182,7 @@ void AHqWorld::BuildMarkers()
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), FVector(0.122, 0.122, 0.004)));
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
 	PinTop = Pin + FVector(0, 0, 255);
-	if (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast")) return; // World-specific tee markers & real sculpted boulders built in dedicated world module
+	if (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath")) return; // World-specific tee markers & real sculpted boulders built in dedicated world module
 
 	// Handcrafted rustic Nordic timber & granite tee markers (weathered timber block + colored tournament cap)
 	const float C = FMath::Cos(Hole.TeeHeading);
@@ -3511,7 +3515,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 1. TEE BOX FURNITURE (Iteration 6): Hole-info sign, Nordic slatted bench, sleeper edging
 	// =========================================================================
-	if (Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("cliff-coast"))
+	if (Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath"))
 	{
 	// 1a) Championship golf-club tee sign (left flank of tee, angled toward player, dynamic 1024x640 plaque)
 	{
@@ -4374,7 +4378,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 10. MASSIVE SCULPTED GRANITE ROCK OUTCROPS (10-24 m craggy ledges)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && Hole.Course != TEXT("cliff-coast") && (Hole.Arch.RockOutcropDensity >= 0.45f || Hole.Arch.HasFeature(TEXT("granite-outcrops"))))
+	if (Hole.SurfaceRes > 0 && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath") && (Hole.Arch.RockOutcropDensity >= 0.45f || Hole.Arch.HasFeature(TEXT("granite-outcrops"))))
 	{
 		UProceduralMeshComponent* Outcrops = NewObject<UProceduralMeshComponent>(this);
 		Outcrops->SetupAttachment(RootComponent);
@@ -4510,11 +4514,17 @@ void AHqWorld::BuildCourseProps()
 	{
 		HqMagicGolf::Build(this, Hole, HoleParts, MagicGolfViews);
 	}
-
-	// =========================================================================
-	// 10C. KÖRSBÄRSDALEN (SAKURA VALLEY): GRANITE GARDEN CRAGS, STONE LANTERNS (TORO), FLAGSTONE WALKWAYS & VERMILION FOOTBRIDGE
-	// =========================================================================
+	if (Hole.Course == TEXT("autumn-ridge") && Hole.SurfaceRes > 0)
+	{
+		HqAutumnRidge::Build(this, Hole, HoleParts, AutumnRidgeViews);
+	}
 	if (Hole.Course == TEXT("old-heath") && Hole.SurfaceRes > 0)
+	{
+		HqOldHeath::Build(this, Hole, HoleParts, OldHeathViews);
+	}
+
+	// Legacy 10C Sakura Valley block disabled — replaced by authentic Scottish Highlands HqOldHeath::Build
+	if (Hole.Course == TEXT("__disabled_legacy_sakura__") && Hole.SurfaceRes > 0)
 	{
 		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
 		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
@@ -7206,6 +7216,10 @@ void AHqWorld::BuildCourseProps()
 		}
 		else if (CourseF == TEXT("old-heath"))
 		{
+			// Built in dedicated HqOldHeath::Build (Scottish castle ruins, standing stones, dry-stone walls, heather & pines)
+		}
+		else if (CourseF == TEXT("__disabled_legacy_old_heath__"))
+		{
 			// HISTORIC SCOTTISH STONE CASTLE RUINS prominently framed on the highland crest in Tee 1 vista!
 			PutCam(TEXT("/Game/Fab/Castles/Medieval_Tower"),     FMath::Clamp(DistF * 0.78f, 150.f, 225.f),  52.f, 34.f, 2.2f, 24.f);
 			PutCam(TEXT("/Game/Fab/Castles/Medieval_Gatehouse"), FMath::Clamp(DistF * 0.88f, 175.f, 250.f), -48.f, 24.f, 1.8f, 85.f);
@@ -7213,7 +7227,11 @@ void AHqWorld::BuildCourseProps()
 			PutFlank(TEXT("/Game/Fab/Park/Stone_Bench"), DistF * 0.18f, 20.f, -HS, 0.9f, 0.06f, 90.f);
 			ScatterVar(TEXT("/Game/Fab/Flowers/Field_Poppy"), TEXT("VarE"), 4, 16.f, 8.f, 0.75f, 0.05f);
 		}
-		else if (CourseF == TEXT("autumn-ridge") || CourseF == TEXT("parkland"))
+		else if (CourseF == TEXT("autumn-ridge"))
+		{
+			// Built in dedicated HqAutumnRidge::Build (alpine peaks, Megascans waterfall gorge, stone arch bridge, autumn forest)
+		}
+		else if (CourseF == TEXT("parkland"))
 		{
 			const TCHAR* Manor = (HN % 3 == 0) ? TEXT("/Game/Fab/Clubhouses/Karlova_Koruna")
 				: (HN % 3 == 1) ? TEXT("/Game/Fab/Clubhouses/Brissac")
@@ -8096,7 +8114,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 17. DRY-STONE WALLS (stone-wall-tee, terraced-tees, estate-stone-wall, green-terrace-wall)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && Hole.Course != TEXT("cliff-coast"))
+	if (Hole.SurfaceRes > 0 && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath"))
 	{
 		const bool bTeeWall = Hole.Arch.HasFeature(TEXT("stone-wall-tee")) || Hole.Arch.HasFeature(TEXT("terraced-tees"));
 		const bool bEstateWall = Hole.Arch.HasFeature(TEXT("estate-stone-wall"));
@@ -8569,7 +8587,8 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	}
 	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(2500.0)) return;
 	GrassAt = Round;
-	const TArray<UStaticMesh*> LocalGrass = (Hole.Course == TEXT("cliff-coast")) ? TArray<UStaticMesh*>() : FindLocalMegascansMeshes(TEXT("grass"));
+	const bool bCleanGrassCourse = (Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath"));
+	const TArray<UStaticMesh*> LocalGrass = bCleanGrassCourse ? TArray<UStaticMesh*>() : FindLocalMegascansMeshes(TEXT("grass"));
 	UStaticMesh* Clump = LocalGrass.Num() > 0
 		? LocalGrass[0]
 		: LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -8616,7 +8635,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const float ClumpWave = 0.5f + 0.5f * FMath::Sin(X * 0.78f + Noise * 0.4f) * FMath::Cos(Z * 0.73f - Noise * 0.35f);
 		if (Fairway > 4.5f && Dice.FRand() > 0.42f + ClumpWave * 0.58f) continue;
 		// Natural coastal fescue ramp: clean manicured tee collar (no thick dark wall right in front of Tee 1!), airy swaying fescue in rough
-		if (Hole.Course == TEXT("cliff-coast"))
+		if (bCleanGrassCourse)
 		{
 			if (Tee < 3.2f) continue;
 			if (Tee < 11.0f && Dice.FRand() < 0.72f) continue;
@@ -8641,7 +8660,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
 	}
 	// Lush dense green fescue border ribbon right along the front & sides of the tee deck (Whispering Pines signature!)
-	if (Hole.Course != TEXT("cliff-coast"))
+	if (!bCleanGrassCourse)
 	{
 		const float TC = FMath::Cos(Hole.TeeHeading);
 		const float TS = FMath::Sin(Hole.TeeHeading);
@@ -9011,6 +9030,26 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 			{
 				Camera->SetActorLocationAndRotation(MagicGolfViews.OverviewCam, (MagicGolfViews.OverviewLook - MagicGolfViews.OverviewCam).Rotation());
 				PlaceGrass(MagicGolfViews.OverviewCam);
+			}
+			else if (AutumnRidgeViews.bValid && ViewMode.Equals(TEXT("overview"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(AutumnRidgeViews.OverviewCam, (AutumnRidgeViews.OverviewLook - AutumnRidgeViews.OverviewCam).Rotation());
+				PlaceGrass(AutumnRidgeViews.OverviewCam);
+			}
+			else if (AutumnRidgeViews.bValid && ViewMode.Equals(TEXT("waterfall"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(AutumnRidgeViews.WaterfallCam, (AutumnRidgeViews.WaterfallLook - AutumnRidgeViews.WaterfallCam).Rotation());
+				PlaceGrass(AutumnRidgeViews.WaterfallCam);
+			}
+			else if (OldHeathViews.bValid && ViewMode.Equals(TEXT("overview"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(OldHeathViews.OverviewCam, (OldHeathViews.OverviewLook - OldHeathViews.OverviewCam).Rotation());
+				PlaceGrass(OldHeathViews.OverviewCam);
+			}
+			else if (OldHeathViews.bValid && ViewMode.Equals(TEXT("ruins"), ESearchCase::IgnoreCase))
+			{
+				Camera->SetActorLocationAndRotation(OldHeathViews.RuinsCam, (OldHeathViews.RuinsLook - OldHeathViews.RuinsCam).Rotation());
+				PlaceGrass(OldHeathViews.RuinsCam);
 			}
 			else if (ViewMode.Equals(TEXT("approach"), ESearchCase::IgnoreCase))
 			{

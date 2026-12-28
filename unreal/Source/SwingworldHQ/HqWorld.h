@@ -8,6 +8,8 @@
 #include "HqBlockValley.h"
 #include "HqCliffCoast.h"
 #include "HqMagicGolf.h"
+#include "HqAutumnRidge.h"
+#include "HqOldHeath.h"
 #include "HqWorld.generated.h"
 
 class ACameraActor;
@@ -215,6 +217,8 @@ private:
 	FHqBlockValleyViews BlockValleyViews;
 	FHqCliffCoastViews CliffCoastViews;
 	FHqMagicGolfViews MagicGolfViews;
+	FHqAutumnRidgeViews AutumnRidgeViews;
+	FHqOldHeathViews OldHeathViews;
 	TArray<FHqFrame> Frames;
 	/** The game's clock less ours, so that frames that arrive unevenly are shown evenly. */
 	double ClockOffset = 0.0;
