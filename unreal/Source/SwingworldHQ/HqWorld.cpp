@@ -2726,7 +2726,7 @@ void AHqWorld::BuildPlants()
 			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("beach_rose");
 			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("lavender");
 		}
-		else if (Hole.Course == TEXT("horse-golf"))
+		else if (Hole.Course == TEXT("__disabled_legacy_horse-golf__"))
 		{
 			// Sunlit Swedish midsummer pasture: birch, oak, willow & meadow wildflowers
 			if (Name == TEXT("birch")) BiomeSpecies = TEXT("birch");
@@ -2745,7 +2745,7 @@ void AHqWorld::BuildPlants()
 			else if (Name == TEXT("spruce")) BiomeSpecies = TEXT("spruce");
 			else if (Name == TEXT("shrub") || Name == TEXT("bush")) BiomeSpecies = TEXT("fern");
 		}
-		else if (Hole.Course == TEXT("zombie-garden"))
+		else if (Hole.Course == TEXT("__disabled_legacy_zombie-garden__"))
 		{
 			// Suburban backyard oak/willow/cypress framing our bright whimsical garden
 			if (Name == TEXT("oak")) BiomeSpecies = TEXT("oak");
@@ -2755,7 +2755,7 @@ void AHqWorld::BuildPlants()
 			else if (Name == TEXT("shrub")) BiomeSpecies = TEXT("fern");
 			else if (Name == TEXT("bush")) BiomeSpecies = TEXT("lavender");
 		}
-		else if (Hole.Course == TEXT("robot-golf"))
+		else if (Hole.Course == TEXT("__disabled_legacy_robot-golf__"))
 		{
 			// Clean sculpted solar-punk park cypress & ginkgo
 			if (Name == TEXT("spruce") || Name == TEXT("oak")) BiomeSpecies = TEXT("cypress");
@@ -3515,7 +3515,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 1. TEE BOX FURNITURE (Iteration 6): Hole-info sign, Nordic slatted bench, sleeper edging
 	// =========================================================================
-	if (Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath"))
+	if (Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath") && !HqThemedWorlds::IsThemedCourse(Hole.Course))
 	{
 	// 1a) Championship golf-club tee sign (left flank of tee, angled toward player, dynamic 1024x640 plaque)
 	{
@@ -4521,6 +4521,10 @@ void AHqWorld::BuildCourseProps()
 	if (Hole.Course == TEXT("old-heath") && Hole.SurfaceRes > 0)
 	{
 		HqOldHeath::Build(this, Hole, HoleParts, OldHeathViews);
+	}
+	if (HqThemedWorlds::IsThemedCourse(Hole.Course) && Hole.SurfaceRes > 0)
+	{
+		HqThemedWorlds::Build(this, Hole, HoleParts);
 	}
 
 	// Legacy 10C Sakura Valley block disabled — replaced by authentic Scottish Highlands HqOldHeath::Build
@@ -6671,7 +6675,7 @@ void AHqWorld::BuildCourseProps()
 		// =====================================================================
 		// F. SPACE HOP — Dramatisk Basalt- & Kristall-Exoplanet (ZERO white balls on sticks!)
 		// =====================================================================
-		else if (Hole.Course == TEXT("space-hop"))
+		else if (Hole.Course == TEXT("__disabled_legacy_space-hop__"))
 		{
 			UMaterialInterface* Titanium   = MakeColorMat(FLinearColor(0.76f, 0.80f, 0.86f));
 			UMaterialInterface* ObsGlass   = MakeColorMat(FLinearColor(0.18f, 0.62f, 0.84f));
@@ -6862,6 +6866,7 @@ void AHqWorld::BuildCourseProps()
 	// Deleted heavy packs (YunseondoGarden, StarterBundle, ParagonMuriel, KT_Props)
 	// are intentionally never referenced.
 	// =========================================================================
+	if (!(Hole.bBlock && HqThemedWorlds::IsThemedCourse(Hole.Course)))
 	{
 		const FString CourseF = Hole.Course;
 		const FVector2D TeeF(Hole.Tee.X, Hole.Tee.Z);
@@ -8114,7 +8119,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 17. DRY-STONE WALLS (stone-wall-tee, terraced-tees, estate-stone-wall, green-terrace-wall)
 	// =========================================================================
-	if (Hole.SurfaceRes > 0 && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath"))
+	if (Hole.SurfaceRes > 0 && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath") && !HqThemedWorlds::IsThemedCourse(Hole.Course))
 	{
 		const bool bTeeWall = Hole.Arch.HasFeature(TEXT("stone-wall-tee")) || Hole.Arch.HasFeature(TEXT("terraced-tees"));
 		const bool bEstateWall = Hole.Arch.HasFeature(TEXT("estate-stone-wall"));
@@ -8587,7 +8592,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	}
 	if (FVector::DistSquaredXY(Round, GrassAt) < FMath::Square(2500.0)) return;
 	GrassAt = Round;
-	const bool bCleanGrassCourse = (Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath"));
+	const bool bCleanGrassCourse = (Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqThemedWorlds::IsThemedCourse(Hole.Course));
 	const TArray<UStaticMesh*> LocalGrass = bCleanGrassCourse ? TArray<UStaticMesh*>() : FindLocalMegascansMeshes(TEXT("grass"));
 	UStaticMesh* Clump = LocalGrass.Num() > 0
 		? LocalGrass[0]

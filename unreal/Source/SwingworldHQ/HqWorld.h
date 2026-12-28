@@ -10,6 +10,7 @@
 #include "HqMagicGolf.h"
 #include "HqAutumnRidge.h"
 #include "HqOldHeath.h"
+#include "HqThemedWorlds.h"
 #include "HqWorld.generated.h"
 
 class ACameraActor;
