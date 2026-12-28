@@ -1,4 +1,5 @@
 import { L, onLocaleChange } from "../../i18n/index";
+import { isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
 import {
   formatToPar,
   type HoleOutBannerModel,
@@ -267,16 +268,25 @@ const BASE_CSS = [
   ".fg-bl-hand:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px;}",
   ".fg-bl-hand.lh .fg-bl-val{color:#fcd34d;}",
 
-  // ── LEFT & RIGHT VERTICAL TELEMETRY COLUMNS (6 stacked tiles each) ──
-  ".fg-col{position:fixed;display:flex;flex-direction:column;background:rgba(22,34,46,0.82);border:1px solid rgba(255,255,255,0.14);border-radius:2px;box-shadow:0 6px 20px rgba(0,0,0,0.36);pointer-events:none;z-index:20;overflow:hidden;}",
-  ".fg-col-left{top:68px;left:12px;width:92px;}",
-  ".fg-col-right{top:94px;right:12px;width:98px;}",
-  ".fg-vtile{height:50px;padding:5px 6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-bottom:1px solid rgba(255,255,255,0.13);}",
-  ".fg-vtile:last-child{border-bottom:none;}",
+  // ── UNIFIED SINGLE BALL-DATA DOCK (Top-Right, matching Mini-Games & Minimap 236px rail) ──
+  ".fg-col{position:fixed;display:flex;flex-direction:column;background:rgba(22,34,46,0.86);border:1px solid rgba(255,255,255,0.16);border-radius:2px;box-shadow:0 6px 20px rgba(0,0,0,0.38);pointer-events:auto;z-index:20;overflow:hidden;}",
+  ".fg-col-left{display:none!important;}",
+  ".fg-col-right{top:64px;right:12px;width:236px;}",
+  ".fg-dock-head{all:unset;box-sizing:border-box;width:100%;height:32px;padding:0 10px;display:flex;align-items:center;gap:8px;background:rgba(14,23,32,0.92);border-bottom:1px solid rgba(255,255,255,0.12);cursor:pointer;pointer-events:auto;transition:background 110ms ease;}",
+  ".fg-dock-head:hover{background:rgba(30,136,229,0.28);}",
+  ".fg-dock-head-lbl{font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#93c5fd;white-space:nowrap;}",
+  ".fg-dock-head-sum{margin-left:auto;font-size:12.5px;font-weight:800;color:#ffffff;font-variant-numeric:tabular-nums;}",
+  ".fg-dock-head-chev{font-size:11px;color:#cbd5e1;opacity:0.9;}",
+  ".fg-col-right.collapsed .fg-dock-head{border-bottom:none;}",
+  ".fg-col-right.collapsed .fg-dock-grid{display:none;}",
+  ".fg-dock-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}",
+  ".fg-vtile{height:44px;padding:4px 6px 3px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border-bottom:1px solid rgba(255,255,255,0.11);border-right:1px solid rgba(255,255,255,0.10);}",
+  ".fg-vtile:nth-child(2n){border-right:none;}",
+  ".fg-vtile:nth-last-child(-n+2){border-bottom:none;}",
   ".fg-vtile-lbl{font-size:8.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:rgba(226,232,240,0.84);line-height:1.1;text-align:center;white-space:nowrap;}",
-  ".fg-vtile-val{font-size:18px;font-weight:700;color:#ffffff;line-height:1.08;letter-spacing:-0.01em;}",
-  "@media(max-height:930px){.fg-col-right{display:grid;grid-template-columns:repeat(2,1fr);width:216px}.fg-col-right .fg-vtile{height:42px}.fg-col .fg-vtile-val{font-size:15px}.fg-col-left .fg-vtile{height:clamp(34px,6vh,48px)}body.fantasy-active .gmm-card{width:clamp(136px,calc((100vh - 350px) * .68),216px)}body.fantasy-active .gmm-canvas-wrap{height:auto;aspect-ratio:236/347}}",
-  "@media(max-height:550px){.fg-col-right{width:196px;top:88px}.fg-col-right .fg-vtile{height:32px;padding:2px}.fg-col .fg-vtile-val{font-size:13px}.fg-col .fg-vtile-lbl{font-size:7px}body.fantasy-active .gmm-header{height:24px}body.fantasy-active .gmm-slope-bar{height:22px}}",
+  ".fg-vtile-val{font-size:16.5px;font-weight:700;color:#ffffff;line-height:1.08;letter-spacing:-0.01em;}",
+  "@media(max-height:930px){.fg-col-right{width:236px}.fg-vtile{height:38px}.fg-col .fg-vtile-val{font-size:14.5px}body.fantasy-active .gmm-card{width:clamp(160px,calc((100vh - 350px) * .68),236px)}body.fantasy-active .gmm-canvas-wrap{height:auto;aspect-ratio:236/347}}",
+  "@media(max-height:550px){.fg-col-right{width:210px;top:58px}.fg-vtile{height:30px;padding:2px}.fg-col .fg-vtile-val{font-size:13px}.fg-col .fg-vtile-lbl{font-size:7px}body.fantasy-active .gmm-header{height:24px}body.fantasy-active .gmm-slope-bar{height:22px}}",
   ".fg-vtile-val.muted{color:rgba(255,255,255,0.55);}",
   ".fg-vtile-val{font-variant-numeric:tabular-nums;}",
   // a figure that is still counting: amber, with a mark that it is live
@@ -566,6 +576,10 @@ export class FantasyHud {
   private turnTimer: number | null = null;
   private calloutTimer: number | null = null;
   private unsubLocale: () => void = () => {};
+  private unsubProfile: () => void = () => {};
+  private ballDataExpanded = !isKidsMode();
+  private dockHeadEl: HTMLButtonElement | null = null;
+  private dockGridEl: HTMLElement | null = null;
   private menuAbort = new AbortController();
   private setMenuOpen: (open: boolean) => void = () => {};
 
@@ -587,6 +601,10 @@ export class FantasyHud {
       this.syncMenuLabels();
       if (this.holeOutEl?.classList.contains("show")) this.renderHoleOutBanner();
       if (this.prevResModel) this.renderPreviousHoleResults();
+    });
+    this.unsubProfile = onPlayerProfileChange((profile) => {
+      this.ballDataExpanded = profile !== "kids";
+      this.renderTelemetryColumns(this.lastShot);
     });
   }
 
@@ -1281,19 +1299,32 @@ export class FantasyHud {
     this.holeGrid = holeGrid;
     root.appendChild(holePanel);
 
-    // ── 5 & 6. LEFT & RIGHT VERTICAL TELEMETRY COLUMNS ──
-    const leftCol = document.createElement("div");
-    leftCol.className = "fg-col fg-col-left";
-    leftCol.dataset.fgLeftCol = "1";
-    this.leftColEl = leftCol;
-
+    // ── 5. UNIFIED SINGLE BALL-DATA DOCK (Top-Right, collapsible — minimized by default in Kids mode) ──
+    this.leftColEl = null;
     const rightCol = document.createElement("div");
     rightCol.className = "fg-col fg-col-right";
     rightCol.dataset.fgRightCol = "1";
+    for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
+      rightCol.addEventListener(ev, (e) => e.stopPropagation());
+    }
+    const dockHead = document.createElement("button");
+    dockHead.type = "button";
+    dockHead.className = "fg-dock-head";
+    dockHead.dataset.fgBallToggle = "1";
+    dockHead.onclick = (e) => {
+      e.stopPropagation();
+      this.ballDataExpanded = !this.ballDataExpanded;
+      this.renderTelemetryColumns(this.lastShot);
+    };
+    const dockGrid = document.createElement("div");
+    dockGrid.className = "fg-dock-grid";
+    rightCol.append(dockHead, dockGrid);
     this.rightColEl = rightCol;
+    this.dockHeadEl = dockHead;
+    this.dockGridEl = dockGrid;
 
     this.renderTelemetryColumns(null);
-    root.append(leftCol, rightCol);
+    root.append(rightCol);
 
     // ── 7. BOTTOM-LEFT: Stacked DR/CLUB & RH/HAND Box ──
     const bottomLeft = document.createElement("div");
@@ -1427,15 +1458,13 @@ export class FantasyHud {
   }
 
   private renderTelemetryColumns(data: ShotTelemetryData | null): void {
-    // A blank column of zeroes hides scenery and suggests a measurement was made.
-    for (const column of [this.leftColEl, this.rightColEl]) {
-      if (column) column.style.display = data ? "" : "none";
+    if (this.rightColEl) {
+      this.rightColEl.style.display = data ? "" : "none";
+      this.rightColEl.classList.toggle("collapsed", !this.ballDataExpanded);
     }
     if (!data) return;
     type Tile = [label: string, val: string, muted: boolean, live: boolean];
     const vtile = (label: string, val: string, muted = false, live = false): Tile => [label, val, muted, live];
-    // (while a shot is live the panels are repainted many times a second: the tiles stay, only
-    // what changed in them is touched, so nothing flickers and a live mark keeps pulsing)
     const paint = (col: HTMLElement, tiles: Tile[]): void => {
       if (col.children.length !== tiles.length) {
         col.innerHTML = tiles.map(() => '<div class="fg-vtile"><div class="fg-vtile-lbl"></div><div class="fg-vtile-val"></div></div>').join("");
@@ -1450,56 +1479,54 @@ export class FantasyHud {
         v.classList.toggle("muted", muted);
       });
     };
-    const live = data?.live;
+    const live = data.live;
+    const carryGame = data.carryM.toFixed(1);
+    const totalLen = data.totalM.toFixed(1);
+    const ballSpeedMph = (data.ballSpeedMs * 2.236936).toFixed(1);
+    const vla = data.launchDeg !== undefined ? data.launchDeg.toFixed(1) + "°" : "—";
+    const backSpin = Math.round(data.backspinRpm ?? 0).toString();
+    const offline = data.offlineM.toFixed(1) + " m";
+    const peak = data.peakM.toFixed(1) + " m";
+    const sideSpin = Math.round(data.sideSpinRpm ?? 0).toString();
 
-    const hasShot = data !== null;
-    const sideSpin = hasShot ? Math.round(data.sideSpinRpm ?? 0).toString() : "0";
-    const backSpin = hasShot ? Math.round(data.backspinRpm ?? 0).toString() : "0";
-    const vla = hasShot && data.launchDeg !== undefined ? data.launchDeg.toFixed(1) : "0.0";
-    const hla = hasShot && data.hlaDeg !== undefined ? data.hlaDeg.toFixed(1) : "0.0";
-    const offline = hasShot ? data.offlineM.toFixed(1) : "0.0";
-    const peak = hasShot ? data.peakM.toFixed(1) : "0.0";
-
-    const carryGame = hasShot ? data.carryM.toFixed(1) : "0.0";
-    const carryRaw = hasShot ? (data.carryRawM ?? data.carryM).toFixed(1) : "0.0";
-    const totalLen = hasShot ? data.totalM.toFixed(1) : "0.0";
-    const ballSpeedMph = hasShot ? (data.ballSpeedMs * 2.236936).toFixed(1) : "0.0";
-    const spinAxis = hasShot && data.spinAxisDeg !== undefined ? data.spinAxisDeg.toFixed(1) : "0.0";
-    const totalSpin = hasShot
-      ? Math.round(data.totalSpinRpm ?? Math.hypot(data.backspinRpm ?? 0, data.sideSpinRpm ?? 0)).toString()
-      : "0";
-
-    // Club data: a dash when the launch monitor did not measure it (keyboard and test swings).
-    const hasClub = hasShot && data.clubSpeedMph !== undefined && data.clubSpeedMph > 0;
+    const hasClub = data.clubSpeedMph !== undefined && data.clubSpeedMph > 0;
     const clubSpeed = hasClub ? data.clubSpeedMph!.toFixed(1) : "—";
-    const clubPath = data?.clubPathDeg !== undefined ? data.clubPathDeg.toFixed(1) : "—";
-    const face = data?.faceAngleDeg !== undefined ? data.faceAngleDeg.toFixed(1) : "—";
+    const clubPath = data.clubPathDeg !== undefined ? data.clubPathDeg.toFixed(1) + "°" : "—";
+    const face = data.faceAngleDeg !== undefined ? data.faceAngleDeg.toFixed(1) + "°" : "—";
     const smash = hasClub ? (data.ballSpeedRawMs ?? data.ballSpeedMs) / (data.clubSpeedMph! * 0.44704) : 0;
     const smashText = hasClub ? smash.toFixed(2) : "—";
 
-    if (this.leftColEl) {
-      paint(this.leftColEl, [
-        vtile("SIDE SPIN", sideSpin, !hasShot),
-        vtile("BACK SPIN", backSpin, !hasShot),
-        vtile("VLA", vla, !hasShot),
-        vtile("HLA", hla, !hasShot),
-        vtile("OFFLINE", offline, !hasShot, live?.offline),
-        vtile("PEAK HEIGHT", peak, !hasShot, live?.peak),
-        vtile("CLUB SPEED", clubSpeed, !hasClub),
-        vtile("CLUB PATH", clubPath, data?.clubPathDeg === undefined),
-      ]);
+    if (this.dockHeadEl) {
+      const title = L("BOLLDATA", "BALL DATA");
+      const summary = this.ballDataExpanded ? "" : carryGame + " m";
+      const chev = this.ballDataExpanded ? "▴" : "▾";
+      const want = '<span class="fg-dock-head-lbl">📊 ' + title + '</span>' +
+        '<span class="fg-dock-head-sum">' + summary + '</span>' +
+        '<span class="fg-dock-head-chev">' + chev + '</span>';
+      if (this.dockHeadEl.innerHTML !== want) this.dockHeadEl.innerHTML = want;
+      this.dockHeadEl.setAttribute("aria-expanded", String(this.ballDataExpanded));
     }
-    if (this.rightColEl) {
-      paint(this.rightColEl, [
-        vtile("CARRY (game)", carryGame, !hasShot, live?.carry),
-        vtile("CARRY (raw)", carryRaw, !hasShot, live?.carry),
-        vtile("TOTAL LENGTH", totalLen, !hasShot, live?.total),
-        vtile("BALL SPEED", ballSpeedMph, !hasShot),
-        vtile("SPIN AXIS", spinAxis, !hasShot),
-        vtile("TOTAL SPIN", totalSpin, !hasShot),
-        vtile("FACE ANGLE", face, data?.faceAngleDeg === undefined),
-        vtile("SMASH", smashText, !hasClub),
-      ]);
+
+    if (this.dockGridEl && this.ballDataExpanded) {
+      const tiles: Tile[] = [
+        vtile("CARRY", carryGame + " m", false, live?.carry),
+        vtile("TOTAL", totalLen + " m", false, live?.total),
+        vtile("BALL SPEED", ballSpeedMph + " mph", false),
+        vtile("LAUNCH", vla, data.launchDeg === undefined),
+        vtile("BACK SPIN", backSpin, false),
+        vtile("OFFLINE", offline, false, live?.offline),
+        vtile("PEAK", peak, false, live?.peak),
+        vtile("SIDE SPIN", sideSpin, false),
+      ];
+      if (hasClub) {
+        tiles.push(
+          vtile("CLUB SPEED", clubSpeed + " mph", false),
+          vtile("SMASH", smashText, false),
+          vtile("CLUB PATH", clubPath, data.clubPathDeg === undefined),
+          vtile("FACE", face, data.faceAngleDeg === undefined),
+        );
+      }
+      paint(this.dockGridEl, tiles);
     }
   }
 
@@ -2568,6 +2595,7 @@ export class FantasyHud {
     this.setMenuOpen(false);
     this.menuAbort.abort();
     this.unsubLocale();
+    this.unsubProfile();
     if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
     if (typeof document !== "undefined" && document.body) {

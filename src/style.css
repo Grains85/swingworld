@@ -981,7 +981,8 @@ body.fantasy-active .sim-status {
   align-items:flex-start; font:600 clamp(11px,0.9vw,17px)/1.3 inherit;
   color:#fff; font-variant-numeric:tabular-nums;
 }
-[data-mode="robotfaltet"] .train-panel .train-stats { display:none !important; }
+/* Unified Ball Data Dock lives exclusively in top-right .gf-frame — never duplicate in .train-stats */
+.train-panel .train-stats { display:none !important; }
 [data-mode="robotfaltet"] .train-panel > div {
   border-radius:2px; background:rgba(22,34,46,0.86); border:1px solid rgba(255,255,255,0.16);
   box-shadow:0 4px 16px rgba(0,0,0,0.38); padding:.7em 1em;
@@ -3127,16 +3128,104 @@ body[data-profile="adult"] .gsp-detail-hero img {
   color: #e0f2fe;
 }
 
+.gf-frame {
+  width: 236px;
+}
+.gf-card {
+  width: 100%;
+  box-sizing: border-box;
+}
+.gf-card-meta {
+  flex: 1;
+  min-width: 0;
+}
+.gf-count,
+.gf-players {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
 .gf-frame .shot-stats {
   position: static;
-  min-width: 228px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0;
+  background: rgba(22, 34, 46, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 2px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
+  backdrop-filter: none;
+  pointer-events: auto;
+  font-size: 0.92rem;
+  overflow: hidden;
+}
+.shot-stats {
+  pointer-events: auto;
+}
+.sw-dock-head {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(14, 23, 32, 0.92);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 110ms ease;
+}
+.sw-dock-head:hover {
+  background: rgba(30, 136, 229, 0.28);
+}
+.shot-stats.collapsed .sw-dock-head {
+  border-bottom: none;
+}
+.sw-dock-head-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #93c5fd;
+  white-space: nowrap;
+}
+.sw-dock-head-sum {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+.sw-dock-head-chev {
+  font-size: 11px;
+  color: #cbd5e1;
+  opacity: 0.9;
+}
+.sw-dock-body {
   padding: 8px 10px;
-  background: rgba(22, 34, 46, 0.82);
+}
+/* Unify mini-game topbar chrome with golf course .fg-top-left slate bar */
+.topbar {
+  background: rgba(22, 34, 46, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 2px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36);
-  backdrop-filter: none;
-  font-size: 0.92rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  padding: 4px 6px;
+  gap: 6px;
+}
+.topbar > button {
+  border-radius: 2px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  font-family: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+  font-weight: 700;
+}
+.topbar > button:hover {
+  background: rgba(30, 136, 229, 0.28) !important;
+  border-color: rgba(96, 165, 250, 0.55) !important;
 }
 
 .gf-frame .shot-stats .stat-head,

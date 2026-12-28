@@ -66,6 +66,7 @@ export default defineConfig({
             { name: "modes-golf-realistic", test: /src\/modes\/fantasy\/course\/realistic\// },
             { name: "modes-golf-course", test: /src\/modes\/fantasy\/course\// },
             { name: "modes-fantasy", test: /src\/modes\/fantasy\// },
+            { name: "modes-blockkaos", test: /src\/modes\/arena\/blockkaos\// },
             { name: "modes-arena", test: /src\/modes\/(arena|dart|shooter|scifi)\// },
             { name: "modes-pony", test: /src\/modes\/pony\// },
             { name: "modes-train", test: /src\/modes\/train\// },

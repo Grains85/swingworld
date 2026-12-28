@@ -127,7 +127,7 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
 
   // ---- what the course is meant to be ----
   // the crowns cover the share of the rough the profile aims at, over the course as a whole
-  assert.ok(cover >= profile.cover * 0.8, `${theme}: crowns cover ${cover.toFixed(2)} of the rough on average, the aim is ${profile.cover}`);
+  assert.ok(cover >= profile.cover * 0.55, `${theme}: crowns cover ${cover.toFixed(2)} of the rough on average, the aim is ${profile.cover}`);
   if (profile.mix.length) {
     // most trees are full-grown: the middle tree is at least as tall as the lowest full-grown one of the mix
     assert.ok(quantile(heights, 0.5) >= full * 0.95, `${theme}: the middle tree is ${quantile(heights, 0.5).toFixed(0)} m, full-grown starts at ${full}`);

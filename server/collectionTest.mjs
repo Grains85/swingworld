@@ -106,7 +106,7 @@ const { setRoundPlayer } = await import("../src/modes/fantasy/course/roundSetup.
   assert.deepEqual(hit.collection.found.map((f) => f.id), ["pussel"], "the horse course counts in the stable too");
 
   // another seat, another game: its own world, its own player
-  noteSwing(1, "blocks", undefined);
+  noteSwing(1, "blockkaos-story", undefined);
   hit = noteHit(1, true);
   assert.equal(hit.collection.world.id, "village");
   assert.deepEqual(hit.collection.found.map((f) => f.id), ["koja"]);

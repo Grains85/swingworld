@@ -1164,7 +1164,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const el = document.createElement("div"); if (!el || !el.style || typeof document.body?.append !== "function") return;
     el.className = "bk-trilogy-hud";
     el.style.cssText =
-      "position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:220;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;font-family:system-ui,-apple-system,sans-serif;";
+      "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:22;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;font-family:'Segoe UI','Inter',system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;";
     document.body.append(el);
     this.hudEl = el;
     this.renderHud();
@@ -1228,12 +1228,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         : this.destructionPct + "% / " + (this.spec.targetDestructionPct ?? 40) + "% · " + L("Poäng", "Score") + ": " + this.score;
 
     this.hudEl.innerHTML =
-      "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;background:rgba(8,15,28,0.78);padding:5px 8px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);backdrop-filter:blur(8px);'>" +
+      "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;background:rgba(22,34,46,0.88);padding:5px 8px;border-radius:2px;border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 16px rgba(0,0,0,0.38);'>" +
       modeBar +
-      "<span style='color:#ffd84d;font-weight:800;font-size:13px;padding:0 8px;'>" + progress + "</span>" +
-      "<button data-bk-rebuild style='padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.25);background:rgba(255,255,255,0.12);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Bygg om", "Reset") + "</button>" +
+      "<span style='color:#ffd84d;font-weight:800;font-size:13px;padding:0 8px;letter-spacing:0.02em;'>" + progress + "</span>" +
+      "<button data-bk-rebuild style='padding:4px 10px;border-radius:2px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Bygg om", "Reset") + "</button>" +
       "</div>" +
-      "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:center;'>" +
+      "<div style='display:flex;align-items:center;gap:5px;pointer-events:auto;flex-wrap:wrap;justify-content:center;'>" +
       subBar +
       "</div>";
 

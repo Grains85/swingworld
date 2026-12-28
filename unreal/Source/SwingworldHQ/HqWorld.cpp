@@ -1066,33 +1066,53 @@ void AHqWorld::BuildHole()
 		}
 		else if (bSpace)
 		{
-			// Space Hop: crisp sunlit lunar foreground + vivid cosmic indigo-cyan horizon depth (high projector readability!)
-			HeightFog->FogDensity = 0.00042f;
-			HeightFog->FogHeightFalloff = 0.09f;
-			HeightFog->StartDistance = 34000.f;
-			HeightFog->FogMaxOpacity = 0.52f;
-			HeightFog->FogInscatteringLuminance = FLinearColor(0.24f, 0.36f, 0.78f, 1.f);
-			HeightFog->DirectionalInscatteringLuminance = FLinearColor(0.62f, 0.86f, 1.15f, 1.f);
+			// Space Hop: crisp sunlit lunar foreground + seamless bright cyan-indigo horizon blend
+			HeightFog->FogDensity = 0.00056f;
+			HeightFog->FogHeightFalloff = 0.065f;
+			HeightFog->StartDistance = 30000.f;
+			HeightFog->FogMaxOpacity = 0.72f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.46f, 0.66f, 0.94f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(0.84f, 0.94f, 1.15f, 1.f);
 		}
 		else if (bCandy)
 		{
-			// Candy Land: bright sunlit cotton-candy sky & vivid pastel-warm distance haze
-			HeightFog->FogDensity = 0.00044f;
-			HeightFog->FogHeightFalloff = 0.10f;
-			HeightFog->StartDistance = 32000.f;
-			HeightFog->FogMaxOpacity = 0.42f;
-			HeightFog->FogInscatteringLuminance = FLinearColor(0.72f, 0.56f, 0.78f, 1.f);
-			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.12f, 0.84f, 0.72f, 1.f);
+			// Candy Land: bright sunlit cotton-candy sky & seamless pastel horizon blend
+			HeightFog->FogDensity = 0.00060f;
+			HeightFog->FogHeightFalloff = 0.065f;
+			HeightFog->StartDistance = 28000.f;
+			HeightFog->FogMaxOpacity = 0.72f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.76f, 0.68f, 0.88f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.12f, 0.90f, 0.80f, 1.f);
 		}
 		else if (bRobot)
 		{
-			// Robot Golf: crisp bright solar-punk cyan-blue daylight horizon
-			HeightFog->FogDensity = 0.00040f;
-			HeightFog->FogHeightFalloff = 0.11f;
-			HeightFog->StartDistance = 34000.f;
-			HeightFog->FogMaxOpacity = 0.38f;
-			HeightFog->FogInscatteringLuminance = FLinearColor(0.36f, 0.64f, 0.90f, 1.f);
-			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.04f, 0.90f, 0.62f, 1.f);
+			// Robot Golf: crisp bright solar-punk cyan-blue daylight horizon blend
+			HeightFog->FogDensity = 0.00058f;
+			HeightFog->FogHeightFalloff = 0.065f;
+			HeightFog->StartDistance = 30000.f;
+			HeightFog->FogMaxOpacity = 0.70f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.50f, 0.74f, 0.96f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.06f, 0.92f, 0.68f, 1.f);
+		}
+		else if (bGiantGarden || bHorse)
+		{
+			// Giant Garden & Horse Golf: bright sunlit meadow sky with seamless pastel-blue horizon blend
+			HeightFog->FogDensity = 0.00058f;
+			HeightFog->FogHeightFalloff = 0.065f;
+			HeightFog->StartDistance = 30000.f;
+			HeightFog->FogMaxOpacity = 0.70f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.54f, 0.74f, 0.94f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.08f, 0.92f, 0.66f, 1.f);
+		}
+		else if (bZombie)
+		{
+			// Zombie Garden: crisp bright sunlit autumn-garden sky with warm-lilac atmospheric horizon
+			HeightFog->FogDensity = 0.00056f;
+			HeightFog->FogHeightFalloff = 0.07f;
+			HeightFog->StartDistance = 30000.f;
+			HeightFog->FogMaxOpacity = 0.68f;
+			HeightFog->FogInscatteringLuminance = FLinearColor(0.54f, 0.68f, 0.88f, 1.f);
+			HeightFog->DirectionalInscatteringLuminance = FLinearColor(1.06f, 0.86f, 0.62f, 1.f);
 		}
 		else if (bBlockCourse)
 		{
@@ -1429,9 +1449,15 @@ void AHqWorld::BuildGround()
 		{
 			const int32 W = FMath::Min(TileQuads, Hole.Nx - 1 - I0);
 			const int32 D = FMath::Min(TileQuads, Hole.Nz - 1 - J0);
+			const int32 VertCap = (W + 1) * (D + 1);
 			TArray<FVector> P, N;
+			P.Reserve(VertCap);
+			N.Reserve(VertCap);
 			TArray<FVector2D> Uv, Map;
+			Uv.Reserve(VertCap);
+			Map.Reserve(VertCap);
 			TArray<int32> Tri;
+			Tri.Reserve(W * D * 6);
 			for (int32 J = J0; J <= J0 + D; J++)
 			{
 				for (int32 I = I0; I <= I0 + W; I++)
@@ -1507,6 +1533,9 @@ UHierarchicalInstancedStaticMeshComponent* AHqWorld::AddPlants(UStaticMesh* Mesh
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->NumCustomDataFloats = 4;
 	C->WorldPositionOffsetDisableDistance = 3000;
+	C->bAffectDistanceFieldLighting = false;
+	C->bReceivesDecals = false;
+	C->SetCanEverAffectNavigation(false);
 	if (CullEndM > 0) C->SetCullDistances((int32)(CullStartM * 100), (int32)(CullEndM * 100));
 	C->RegisterComponent();
 	HoleParts.Add(C);
@@ -3607,7 +3636,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 9. DISTANT LAYERED MISTY BLUE-GREY MOUNTAIN SILHOUETTES (100-Course Rulebook)
 	// =========================================================================
-	if (Hole.Arch.MountainBackdrop > 0.15f && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("dino-safari") && Hole.Course != TEXT("pirate-island") && Hole.Course != TEXT("magic-golf"))
+	if (Hole.Arch.MountainBackdrop > 0.15f && (Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath")))
 	{
 		UProceduralMeshComponent* Mtns = NewObject<UProceduralMeshComponent>(this);
 		Mtns->SetupAttachment(RootComponent);
@@ -5118,33 +5147,46 @@ void AHqWorld::BuildCourseProps()
 		UMaterialInterface* BasicShapeBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		UMaterialInterface* CrystalBase = Asset<UMaterialInterface>(TEXT("/Game/SW/M_MagicCrystal.M_MagicCrystal"));
 
+		TMap<uint64, UMaterialInstanceDynamic*> ColorMatCache;
 		auto MakeColorMat = [&](const FLinearColor& Col, bool bGlow = false) -> UMaterialInstanceDynamic*
 		{
+			const FColor Q = Col.ToFColor(true);
+			const uint64 Key = ((uint64)Q.R) | ((uint64)Q.G << 8) | ((uint64)Q.B << 16) | ((uint64)Q.A << 24) | ((uint64)(bGlow ? 1 : 0) << 32);
+			if (UMaterialInstanceDynamic** Found = ColorMatCache.Find(Key)) return *Found;
+			UMaterialInstanceDynamic* Created = nullptr;
 			if (bGlow && CrystalBase)
 			{
-				UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(CrystalBase, this);
-				M->SetVectorParameterValue(TEXT("Tint"), Col);
-				return M;
+				Created = UMaterialInstanceDynamic::Create(CrystalBase, this);
+				Created->SetVectorParameterValue(TEXT("Tint"), Col);
 			}
-			if (BasicShapeBase)
+			else if (BasicShapeBase)
 			{
-				UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BasicShapeBase, this);
-				M->SetVectorParameterValue(TEXT("Color"), Col);
-				return M;
+				Created = UMaterialInstanceDynamic::Create(BasicShapeBase, this);
+				Created->SetVectorParameterValue(TEXT("Color"), Col);
 			}
-			return nullptr;
+			if (Created) ColorMatCache.Add(Key, Created);
+			return Created;
 		};
 
-		auto AddMatShape = [&](const TCHAR* Shape, UMaterialInterface* Mat, const FVector& PosU, const FVector& ScaleU, const FRotator& Rot = FRotator::ZeroRotator, bool bShadow = true) -> UStaticMeshComponent*
+		struct FShapeBatch
 		{
-			UStaticMeshComponent* C = AddShape(Shape, TEXT("M_White"), PosU, ScaleU, Rot);
-			if (C)
+			FString ShapeName;
+			UMaterialInterface* Mat = nullptr;
+			bool bShadow = true;
+			TArray<FTransform> Transforms;
+		};
+		TMap<FString, FShapeBatch> ShapeBatches;
+		auto AddMatShape = [&](const TCHAR* Shape, UMaterialInterface* Mat, const FVector& PosU, const FVector& ScaleU, const FRotator& Rot = FRotator::ZeroRotator, bool bShadow = true) -> void
+		{
+			const FString BatchKey = FString::Printf(TEXT("%s_%p_%d"), Shape, Mat, bShadow ? 1 : 0);
+			FShapeBatch& B = ShapeBatches.FindOrAdd(BatchKey);
+			if (B.ShapeName.IsEmpty())
 			{
-				if (Mat) C->SetMaterial(0, Mat);
-				C->SetCastShadow(bShadow);
-				HoleParts.Add(C);
+				B.ShapeName = Shape;
+				B.Mat = Mat;
+				B.bShadow = bShadow;
 			}
-			return C;
+			B.Transforms.Add(FTransform(Rot, PosU, ScaleU));
 		};
 
 		auto IsSafeSpot = [&](float X, float Z, float MarginM) -> bool
@@ -5786,6 +5828,29 @@ void AHqWorld::BuildCourseProps()
 					AddMatShape(TEXT("Sphere"), SlimeGlow, Hq::ToUnreal(MP.X - Right2.X * Side * 12.f, GY + 1.4f, MP.Y - Right2.Y * Side * 12.f), FVector(4.5f, 4.5f, 2.2f), FRotator::ZeroRotator, false);
 				}
 			}
+		}
+
+		// Flush all batched themed biome shapes as InstancedStaticMeshComponents (minimal draw calls & fast hole switches!)
+		UMaterialInterface* DefaultWhiteMat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_White.M_White"));
+		for (auto& Pair : ShapeBatches)
+		{
+			FShapeBatch& B = Pair.Value;
+			if (B.Transforms.Num() == 0) continue;
+			UStaticMesh* Mesh = Asset<UStaticMesh>(FString::Printf(TEXT("/Engine/BasicShapes/%s.%s"), *B.ShapeName, *B.ShapeName));
+			if (!Mesh) continue;
+			UInstancedStaticMeshComponent* ISM = NewObject<UInstancedStaticMeshComponent>(this);
+			ISM->SetupAttachment(RootComponent);
+			ISM->SetMobility(EComponentMobility::Static);
+			ISM->SetStaticMesh(Mesh);
+			ISM->SetMaterial(0, B.Mat ? B.Mat : DefaultWhiteMat);
+			ISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			ISM->SetCastShadow(B.bShadow);
+			ISM->bAffectDistanceFieldLighting = false;
+			ISM->bReceivesDecals = false;
+			ISM->SetCanEverAffectNavigation(false);
+			ISM->RegisterComponent();
+			ISM->AddInstances(B.Transforms, false, false);
+			HoleParts.Add(ISM);
 		}
 	}
 

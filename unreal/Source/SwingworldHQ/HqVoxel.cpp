@@ -180,21 +180,25 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	UMaterialInterface* GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_MagicCrystal.M_MagicCrystal"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!CubeMesh) return;
 
+	TMap<uint64, UMaterialInstanceDynamic*> MatCache;
 	auto MakeMat = [&](const FLinearColor& Col, bool bGlow) -> UMaterialInstanceDynamic*
 	{
+		const FColor Q = Col.ToFColor(true);
+		const uint64 Key = ((uint64)Q.R) | ((uint64)Q.G << 8) | ((uint64)Q.B << 16) | ((uint64)(bGlow ? 1 : 0) << 24);
+		if (UMaterialInstanceDynamic** Found = MatCache.Find(Key)) return *Found;
+		UMaterialInstanceDynamic* M = nullptr;
 		if (bGlow && GlowMat)
 		{
-			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(GlowMat, World);
+			M = UMaterialInstanceDynamic::Create(GlowMat, World);
 			M->SetVectorParameterValue(TEXT("Tint"), Col);
-			return M;
 		}
-		if (BasicMat)
+		else if (BasicMat)
 		{
-			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BasicMat, World);
+			M = UMaterialInstanceDynamic::Create(BasicMat, World);
 			M->SetVectorParameterValue(TEXT("Color"), Col);
-			return M;
 		}
-		return nullptr;
+		if (M) MatCache.Add(Key, M);
+		return M;
 	};
 
 	auto MakeISM = [&](UStaticMesh* Mesh, UMaterialInterface* Mat, bool bCastShadow) -> UInstancedStaticMeshComponent*
@@ -206,6 +210,9 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		if (Mat) C->SetMaterial(0, Mat);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCastShadow(bCastShadow);
+		C->bAffectDistanceFieldLighting = false;
+		C->bReceivesDecals = false;
+		C->SetCanEverAffectNavigation(false);
 		C->RegisterComponent();
 		OutParts.Add(C);
 		return C;

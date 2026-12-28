@@ -1,0 +1,14 @@
+{
+  "name": "Swingworld",
+  "short_name": "Swingworld",
+  "description": "3D Golf Simulator & Mini-Games powered by Unreal HQ",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#0b1017",
+  "theme_color": "#0ea5e9",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

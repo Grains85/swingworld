@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="55%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#7dd3fc"/>
+    </linearGradient>
+    <linearGradient id="fairway" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+    <linearGradient id="goldArc" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.15"/>
+      <stop offset="55%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#fef08a"/>
+    </linearGradient>
+    <radialGradient id="ball" cx="35%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="68%" stop-color="#f1f5f9"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </radialGradient>
+    <clipPath id="squircle">
+      <rect x="16" y="16" width="480" height="480" rx="108" ry="108"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect x="16" y="16" width="480" height="480" fill="url(#sky)"/>
+    <!-- Bright midday sun glow -->
+    <circle cx="382" cy="116" r="56" fill="#fef08a" opacity="0.92"/>
+    <circle cx="382" cy="116" r="88" fill="#fef08a" opacity="0.22"/>
+    <!-- Rolling sunlit hills & championship fairway -->
+    <path d="M16 330 Q140 260 280 305 T496 290 L496 496 L16 496 Z" fill="#16a34a"/>
+    <path d="M16 368 Q180 306 340 356 T496 342 L496 496 L16 496 Z" fill="url(#fairway)"/>
+    <!-- Flagstick on distant green -->
+    <line x1="128" y1="306" x2="128" y2="210" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+    <path d="M128 212 L188 232 L128 252 Z" fill="#ef4444"/>
+    <!-- Golden tracer swing arc -->
+    <path d="M96 422 Q205 186 356 220" fill="none" stroke="url(#goldArc)" stroke-width="24" stroke-linecap="round"/>
+    <!-- Crisp golf ball -->
+    <circle cx="358" cy="222" r="54" fill="url(#ball)" stroke="#ffffff" stroke-width="4"/>
+    <!-- Subtle dimples -->
+    <g fill="#94a3b8" opacity="0.42">
+      <circle cx="342" cy="208" r="5.5"/><circle cx="364" cy="204" r="5.5"/><circle cx="382" cy="216" r="5"/>
+      <circle cx="336" cy="228" r="5.5"/><circle cx="358" cy="226" r="5.5"/><circle cx="378" cy="236" r="5"/>
+      <circle cx="348" cy="246" r="5"/><circle cx="368" cy="248" r="4.8"/>
+    </g>
+  </g>
+  <rect x="16" y="16" width="480" height="480" rx="108" ry="108" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="6"/>
+</svg>

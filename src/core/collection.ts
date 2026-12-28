@@ -102,7 +102,7 @@ export const COLLECTION_WORLDS: readonly CollectionWorld[] = [
     enFound: "New building in the village",
     svOne: "hus",
     enOne: "building",
-    games: ["blocks", "block-valley", "block-kingdom"],
+    games: ["blockkaos-story", "blockkaos-bomb", "blockkaos-range", "block-valley", "block-kingdom"],
     finds: [
       { id: "koja", sv: "Koja", en: "Hut", look: { kind: "building", shape: "house", wall: "#b98a55", roof: "#6f4a2a" } },
       { id: "stuga", sv: "Stuga", en: "Cottage", look: { kind: "building", shape: "house", wall: "#b23a2e", roof: "#3a3a40" } },
