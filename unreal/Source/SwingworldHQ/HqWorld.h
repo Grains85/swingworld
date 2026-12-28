@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "HqHole.h"
+#include "HqVoxel.h"
 #include "HqWorld.generated.h"
 
 class ACameraActor;
@@ -144,6 +145,7 @@ private:
 	void ApplyWebInputMode(bool bActivateWindow);
 	void ClearHole();
 	void BuildHole();
+	void BuildVoxelScene(const FHqVoxelPacket& Packet);
 	void BuildMinimap();
 	void BuildGround();
 	void BuildPlants();
@@ -202,6 +204,7 @@ private:
 	double SplashFadeStartAt = 0.0;
 	double WebRetryAt = 0.0;
 	FHqHole Hole;
+	FHqVoxelEngine VoxelEngine;
 	TArray<FHqFrame> Frames;
 	/** The game's clock less ours, so that frames that arrive unevenly are shown evenly. */
 	double ClockOffset = 0.0;

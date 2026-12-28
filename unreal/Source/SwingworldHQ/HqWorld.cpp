@@ -521,6 +521,11 @@ void AHqWorld::Hear(const FString& Text)
 		else ClockOffset += (Offset - ClockOffset) * 0.04;
 		if (Frames.Num() == 0 || F.At > Frames.Last().At) Frames.Add(F);
 		if (Frames.Num() > 30) Frames.RemoveAt(0, Frames.Num() - 30);
+		const TSharedPtr<FJsonObject>* VoxelObj = nullptr;
+		if (O->TryGetObjectField(TEXT("voxel"), VoxelObj) && VoxelObj && (*VoxelObj).IsValid())
+		{
+			VoxelEngine.ApplyFrameDelta(*VoxelObj);
+		}
 	}
 }
 
@@ -535,6 +540,18 @@ void AHqWorld::FetchHole(const FString& Key)
 	{
 		if (!Me.IsValid() || Me->WantedKey != Key) return;
 		FString Error = TEXT("no answer");
+		if (bOk && Response.IsValid() && Response->GetResponseCode() == 200 && FHqVoxelPacket::IsVoxelPacket(Response->GetContent()))
+		{
+			FHqVoxelPacket VoxelPkt;
+			if (VoxelPkt.Read(Response->GetContent(), Error))
+			{
+				if (VoxelPkt.Key != Key) return;
+				Me->BuildVoxelScene(VoxelPkt);
+				return;
+			}
+			UE_LOG(LogHq, Error, TEXT("Voxel scene could not be read: %s"), *Error);
+			return;
+		}
 		FHqHole Next;
 		if (bOk && Response.IsValid() && Response->GetResponseCode() == 200 && Next.Read(Response->GetContent(), Error))
 		{
@@ -873,6 +890,7 @@ void AHqWorld::MountWebBrowser()
 
 void AHqWorld::ClearHole()
 {
+	VoxelEngine.Reset();
 	for (UActorComponent* Part : HoleParts)
 	{
 		if (Part) Part->DestroyComponent();
@@ -901,8 +919,67 @@ void AHqWorld::ClearHole()
 	UE_LOG(LogHq, Display, TEXT("Cleared HQ hole (returning to menu)"));
 }
 
+void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
+{
+	ClearHole();
+	Hole = FHqHole();
+	Hole.Key = Packet.Key;
+	Hole.Course = TEXT("blockkaos");
+	Hole.Tee = Packet.Tee;
+	Hole.Pin = Packet.Target;
+
+	// Bright midday sun (high 56 deg elevation) + crisp saturated sky for Johan's projector!
+	const FVector SunDirU = Hq::Direction(Packet.Sun).GetSafeNormal();
+	if (SunLight)
+	{
+		SunLight->SetWorldRotation((-SunDirU).Rotation());
+		SunLight->SetIntensity(8.2f);
+		SunLight->SetLightColor(FLinearColor(1.0f, 0.98f, 0.94f));
+	}
+	if (SkyAtmo)
+	{
+		SkyAtmo->RayleighScatteringScale = 0.032f;
+		SkyAtmo->MieScatteringScale = 0.0036f;
+		SkyAtmo->MarkRenderStateDirty();
+	}
+	if (HeightFog)
+	{
+		HeightFog->FogDensity = 0.00038f;
+		HeightFog->FogHeightFalloff = 0.12f;
+		HeightFog->StartDistance = 26000.f;
+		HeightFog->FogMaxOpacity = 0.42f;
+		HeightFog->FogInscatteringLuminance = Packet.Fog;
+		HeightFog->MarkRenderStateDirty();
+	}
+
+	VoxelEngine.Build(this, Packet, HoleParts);
+
+	// Place ball on tee
+	if (Ball) Ball->SetWorldLocation(Hq::ToUnreal(Packet.Tee));
+	if (Camera)
+	{
+		const FVector CamFrom = VoxelEngine.GetDefaultCamPos();
+		const FVector CamTo = VoxelEngine.GetDefaultCamLook();
+		Camera->SetActorLocationAndRotation(CamFrom, (CamTo - CamFrom).Rotation());
+	}
+
+	const double Now = FPlatformTime::Seconds();
+	bShown = true;
+	ShownAt = Now;
+	BuiltAt = Now;
+	FpsStart = Now + 1.0;
+	FpsTime = 0.0;
+	FpsFrames = 0;
+	SkyRecaptureAt = -1.0;
+	bSkyRecaptured = false;
+	SettleFrames = 0;
+	bShownSent = false;
+	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) { ShotDue = Now + 3.5; ShotFrames = 0; }
+	UE_LOG(LogHq, Display, TEXT("Built Blockkaos HQ Voxel scene: %s (%d voxels, %d mobs)"), *Packet.Key, Packet.Voxels.Num(), Packet.Mobs.Num());
+}
 void AHqWorld::BuildHole()
 {
+	VoxelEngine.Reset();
 	for (UActorComponent* Part : HoleParts)
 	{
 		if (Part) Part->DestroyComponent();
@@ -7055,6 +7132,7 @@ void AHqWorld::Tick(float DeltaSeconds)
 		Send(FString::Printf(TEXT("{\"type\":\"shown\",\"key\":\"%s\"}"), *Hole.Key));
 	}
 	if (!bWebUiActive) ForwardKeys();
+	VoxelEngine.Tick(DeltaSeconds);
 	ShowFrame(DeltaSeconds);
 }
 
@@ -7162,6 +7240,13 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		// before the first frame: the hole from its tee (or -HqView=approach for greenside/approach inspection)
 		if (bShown)
 		{
+			if (VoxelEngine.IsActive())
+			{
+				const FVector From = VoxelEngine.GetDefaultCamPos();
+				const FVector To = VoxelEngine.GetDefaultCamLook();
+				Camera->SetActorLocationAndRotation(From, (To - From).Rotation());
+				return;
+			}
 			if (ViewMode.Equals(TEXT("canopy"), ESearchCase::IgnoreCase))
 			{
 				FVector BestTree(0, 0, 0);

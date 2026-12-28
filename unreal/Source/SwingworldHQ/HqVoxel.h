@@ -1,0 +1,137 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "HqHole.h"
+
+class AHqWorld;
+class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+class UStaticMesh;
+class FJsonObject;
+
+struct FHqVoxelPal
+{
+	FLinearColor Color = FLinearColor::White;
+	float Roughness = 0.78f;
+	float Metallic = 0.f;
+	float Emissive = 0.f;
+};
+
+struct FHqVoxelItem
+{
+	float X = 0.f, Y = 0.f, Z = 0.f;
+	float Sx = 1.f, Sy = 1.f, Sz = 1.f;
+	uint16 Mat = 0;
+	uint16 Flags = 0;
+};
+
+struct FHqVoxelMobInit
+{
+	uint32 Id = 0;
+	float X = 0.f, Y = 0.f, Z = 0.f;
+	float Yaw = 0.f;
+	float Scale = 1.f;
+	uint32 Kind = 0;
+};
+
+struct FHqVoxelPacket
+{
+	FString Key;
+	FString Mode;
+	FString StageId;
+	FString Title;
+	FString Mechanic;
+	FVector3f Sun = FVector3f(0.35f, 0.85f, 0.39f);
+	FLinearColor SkyTop = FLinearColor(0.09f, 0.47f, 0.90f, 1.f);
+	FLinearColor SkyHorizon = FLinearColor(0.65f, 0.88f, 1.0f, 1.f);
+	FLinearColor Fog = FLinearColor(0.61f, 0.85f, 1.0f, 1.f);
+	FVector3f Tee = FVector3f(0.f, 0.25f, 0.f);
+	FVector3f Target = FVector3f(0.f, 8.f, -72.f);
+	TArray<FHqVoxelPal> Palette;
+	TArray<FHqVoxelItem> Voxels;
+	TArray<FHqVoxelMobInit> Mobs;
+
+	static bool IsVoxelPacket(const TArray<uint8>& Bytes);
+	bool Read(const TArray<uint8>& Bytes, FString& Error);
+};
+
+struct FHqVoxelDebris
+{
+	FVector Pos = FVector::ZeroVector;
+	FVector Vel = FVector::ZeroVector;
+	FRotator Rot = FRotator::ZeroRotator;
+	FRotator Spin = FRotator::ZeroRotator;
+	float Scale = 0.6f;
+	float Life = 0.f;
+	float MaxLife = 1.8f;
+};
+
+struct FHqVoxelShockwave
+{
+	FVector Pos = FVector::ZeroVector;
+	float MaxRadiusCm = 600.f;
+	float Life = 0.f;
+	float MaxLife = 0.45f;
+};
+
+struct FHqVoxelMobRuntime
+{
+	uint32 Id = 0;
+	uint32 Kind = 0;
+	FVector Pos = FVector::ZeroVector; // Unreal cm
+	FVector Vel = FVector::ZeroVector; // Unreal cm/s
+	float YawDeg = 0.f;
+	float PitchDeg = 0.f;
+	float RollDeg = 0.f;
+	float Scale = 1.f;
+	bool bAlive = true;
+	bool bBlasted = false;
+};
+
+/**
+ * Open-source Instanced PBR Voxel Engine for Blockkaos Trilogy in Unreal HQ.
+ * Uses UInstancedStaticMeshComponent batches over UE BasicShapes/Cube + dynamic PBR materials
+ * so thousands of destructible voxels, 500 mobs, and 1,200+ debris cubes run smoothly on 24 GB Macs.
+ */
+class FHqVoxelEngine
+{
+public:
+	void Reset();
+	void Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray<TObjectPtr<UActorComponent>>& OutParts);
+	void ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj);
+	void Tick(float DeltaSeconds);
+	bool IsActive() const { return bActive; }
+	FVector GetDefaultCamPos() const { return DefaultCamPos; }
+	FVector GetDefaultCamLook() const { return DefaultCamLook; }
+
+private:
+	void RemoveVoxelIndices(const TArray<int32>& Indices);
+	void SpawnExplosion(const FVector& PosU, float RadiusM, float Power, const FString& Kind);
+	void SyncMobsISM();
+	void SyncDebrisAndShockwavesISM();
+
+	bool bActive = false;
+	FVector DefaultCamPos = FVector(-1250.0, 0.0, 620.0);
+	FVector DefaultCamLook = FVector(6500.0, 0.0, 650.0);
+
+	// Per-material instanced static meshes for the voxel world
+	TMap<int32, UInstancedStaticMeshComponent*> MatISMs;
+	TArray<int32> VoxelMatByIndex;
+	TArray<int32> VoxelInstByIndex;
+	TArray<bool> VoxelAlive;
+
+	// Instanced voxel mobs (4 draw calls total even for 500 mobs!)
+	UInstancedStaticMeshComponent* MobHeadISM = nullptr;
+	UInstancedStaticMeshComponent* MobTorsoISM = nullptr;
+	UInstancedStaticMeshComponent* MobLegsISM = nullptr;
+	UInstancedStaticMeshComponent* MobArmsISM = nullptr;
+	TArray<FHqVoxelMobRuntime> Mobs;
+	TMap<uint32, int32> MobIndexById;
+
+	// Pooled tumbling voxel debris & glowing shockwave rings
+	UInstancedStaticMeshComponent* DebrisISM = nullptr;
+	UInstancedStaticMeshComponent* ShockwaveISM = nullptr;
+	TArray<FHqVoxelDebris> Debris;
+	TArray<FHqVoxelShockwave> Shockwaves;
+};
+
