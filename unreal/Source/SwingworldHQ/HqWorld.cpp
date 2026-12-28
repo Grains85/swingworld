@@ -2511,6 +2511,18 @@ void AHqWorld::BuildPlants()
 	const float NearMinZ = Hole.MinZ - Pad, NearMaxZ = Hole.MinZ + Hole.Depth + Pad;
 
 	if (Hole.Course == TEXT("space-hop")) return;
+	// Pass 4: Universal tee-box & sun-ray shadow exclusion zone so zero tree canopies cast dark shadows over the tee/ball
+	{
+		Hole.AddLandmarkExclusion(Hole.Tee.X, Hole.Tee.Z, 16.5f);
+		const FVector2D SunXZ(Hole.Sun.X, Hole.Sun.Z);
+		const float SunLen = SunXZ.Size();
+		if (SunLen > 0.05f)
+		{
+			const FVector2D ToSun = SunXZ / SunLen;
+			Hole.AddLandmarkExclusion(Hole.Tee.X + ToSun.X * 14.f, Hole.Tee.Z + ToSun.Y * 14.f, 14.f);
+			Hole.AddLandmarkExclusion(Hole.Tee.X + ToSun.X * 26.f, Hole.Tee.Z + ToSun.Y * 26.f, 12.f);
+		}
+	}
 	const bool bVoxelFoliage = Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley");
 	for (int32 Kind = 0; Kind < Hole.PlantNames.Num(); Kind++)
 	{
@@ -3540,7 +3552,7 @@ void AHqWorld::BuildCourseProps()
 	// =========================================================================
 	// 1. TEE BOX FURNITURE (Iteration 6): Hole-info sign, Nordic slatted bench, sleeper edging
 	// =========================================================================
-	if (Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath") && !HqThemedWorlds::IsThemedCourse(Hole.Course) && !HqMiniGames::IsMiniGame(Hole.Course))
+	if (Hole.Course != TEXT("block-kingdom") && Hole.Course != TEXT("block-valley") && Hole.Course != TEXT("cliff-coast") && Hole.Course != TEXT("autumn-ridge") && Hole.Course != TEXT("old-heath") && !HqThemedWorlds::IsThemedCourse(Hole.Course) && !HqMiniGames::IsMiniGame(Hole.Course))
 	{
 	// 1a) Championship golf-club tee sign (left flank of tee, angled toward player, dynamic 1024x640 plaque)
 	{

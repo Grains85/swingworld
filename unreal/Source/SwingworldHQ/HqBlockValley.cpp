@@ -302,9 +302,17 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	// =========================================================================
 	// 3. HERO LANDMARK 1: MONUMENTAL NATURAL VOXEL ROCK ARCH (VISIBLE FROM TEE 1!)
 	// =========================================================================
-	const float ArchAlong = 132.f;
-	const float ArchLatCtr = -19.f;
-	const float ArchSpanM = 36.f;
+	const float ArchAlong = 138.f;
+	float ArchLatCtr = -34.f;
+	{
+		FVector2D ArchCand = Tee2D + Fwd * ArchAlong + Right * ArchLatCtr;
+		FVector2D ClearArch;
+		if (!Hole.IsClearOfPlayable(ArchCand.X, ArchCand.Y, 16.f) && Hole.FindClearLandmarkSpot(ArchCand, -Right, 18.f, ClearArch, 80.f))
+		{
+			ArchLatCtr = FVector2D::DotProduct(ClearArch - Tee2D, Right);
+		}
+	}
+	const float ArchSpanM = 34.f;
 	const float ArchHeightM = 32.f;
 	{
 		const float ArchBaseY = FMath::Min(Hole.WaterLevel - 1.5f, GroundY(Tee2D + Fwd * ArchAlong + Right * ArchLatCtr) - 2.f);
@@ -538,6 +546,42 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		}
 	}
 
+	// Pass 4: Crisp golden-capped voxel tee markers flanking Tee 1 (matching Block Kingdom polish)
+	{
+		const FLinearColor GoldCap(0.98f, 0.80f, 0.14f);
+		for (float Side : { -2.25f, 2.25f })
+		{
+			const FVector MP = At(0.6f, Side, 0.0f);
+			VoxBuf.AddBox(MP + FVector(0, 0, 14.f), FVector(22.f, 22.f, 16.f), RockDark, 0.08f, 0.92f);
+			VoxBuf.AddBox(MP + FVector(0, 0, 38.f), FVector(16.f, 16.f, 12.f), GoldCap, 0.72f, 1.02f);
+		}
+		if (UStaticMesh* CrystalMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fab/Voxel/EnchantedCrystal/enchanted_crystal/StaticMeshes/enchanted_crystal.enchanted_crystal"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			const FBox CB = CrystalMesh->GetBoundingBox();
+			const float CH = FMath::Max(10.f, (float)(CB.Max.Z - CB.Min.Z));
+			for (int32 ci = 0; ci < 5; ++ci)
+			{
+				const float AlongC = 76.f + ci * 14.f;
+				const float LatC = (ci % 2 == 0) ? (34.f + ci * 3.f) : (-34.f - ci * 2.5f);
+				const FVector2D C2 = Tee2D + Fwd * AlongC + Right * LatC;
+				if (!Hole.IsClearOfPlayable(C2.X, C2.Y, 10.f)) continue;
+				const float GY = GroundY(C2);
+				const float TargetH = 520.f + (ci % 3) * 240.f;
+				const float Sc = TargetH / CH;
+				FVector Loc = Hq::ToUnreal(C2.X, GY, C2.Y);
+				Loc.Z += (float)(-CB.Min.Z) * Sc - 25.f;
+				UStaticMeshComponent* MC = NewObject<UStaticMeshComponent>(Owner);
+				MC->SetupAttachment(Owner->GetRootComponent());
+				MC->SetMobility(EComponentMobility::Static);
+				MC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				MC->SetStaticMesh(CrystalMesh);
+				MC->SetWorldLocationAndRotation(Loc, FRotator(0.f, ci * 67.f, (ci % 2 == 0) ? 6.f : -6.f));
+				MC->SetWorldScale3D(FVector(Sc));
+				MC->RegisterComponent();
+				HoleParts.Add(MC);
+			}
+		}
+	}
 	VoxBuf.Commit(Owner, HoleParts, MatVoxel, true);
 	CloudBuf.Commit(Owner, HoleParts, MatVoxel, false);
 	if (MatVoxelGlow) GlowBuf.Commit(Owner, HoleParts, MatVoxelGlow, false);
