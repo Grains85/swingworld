@@ -1,4 +1,14 @@
-import { L, onLocaleChange } from "../../i18n/index";
+import { L, onLocaleChange, getLocale } from "../../i18n/index";
+import {
+  BALL_DATA_SETTINGS_CSS,
+  ballDataSettingsHtml,
+  formatSpeedMph,
+  formatSpeedMs,
+  getBallDataPrefs,
+  onBallDataPrefsChange,
+  refreshBallDataSettings,
+  wireBallDataSettings,
+} from "../../ui/ballDataPrefs";
 import { isKidsMode, onPlayerProfileChange } from "../../core/playerProfile";
 import {
   formatToPar,
@@ -84,6 +94,16 @@ export type ShotTelemetryData = {
   sideSpinRpm?: number;
   spinAxisDeg?: number;
   totalSpinRpm?: number;
+  /** Raw (unadjusted) carry: the launch monitor's own carry when it reports one, else the carry before lie/boost. */
+  rawCarryM?: number;
+  /** Raw (unadjusted) total: the launch monitor's own total when it reports one, else the total before lie/boost. */
+  rawTotalM?: number;
+  /** Angle of attack from the launch monitor (deg, positive = hitting up). */
+  attackAngleDeg?: number;
+  /** Dynamic loft from the launch monitor (deg). */
+  dynamicLoftDeg?: number;
+  /** Landing (descent) angle at the first touchdown (deg). */
+  descentDeg?: number;
   /** Club data from the launch monitor; left out when it was not measured. */
   clubSpeedMph?: number;
   clubPathDeg?: number;
@@ -271,7 +291,13 @@ const BASE_CSS = [
   // ── UNIFIED SINGLE BALL-DATA DOCK (Top-Right, matching Mini-Games & Minimap 236px rail) ──
   ".fg-col{position:fixed;display:flex;flex-direction:column;background:rgba(22,34,46,0.86);border:1px solid rgba(255,255,255,0.16);border-radius:2px;box-shadow:0 6px 20px rgba(0,0,0,0.38);pointer-events:auto;z-index:20;overflow:hidden;}",
   ".fg-col-left{display:none!important;}",
-  ".fg-col-right{top:64px;right:12px;width:236px;}",
+  ".fg-col-right{top:64px;right:12px;width:236px;overflow:visible;}",
+  ".fg-dock-bar{display:flex;align-items:stretch;width:100%;}",
+  ".fg-dock-bar .fg-dock-head{flex:1 1 auto;width:auto;min-width:0;}",
+  ".fg-dock-grid{max-height:calc(100vh - 64px - 32px - 372px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;}",
+  "@media(max-height:930px){.fg-dock-grid{max-height:calc(100vh - 64px - 32px - 300px);}}",
+  ".fg-vtile.fg-vtile-odd:last-child{grid-column:1 / -1;border-right:none;}",
+  ...BALL_DATA_SETTINGS_CSS.split("\n"),
   ".fg-dock-head{all:unset;box-sizing:border-box;width:100%;height:32px;padding:0 10px;display:flex;align-items:center;gap:8px;background:rgba(14,23,32,0.92);border-bottom:1px solid rgba(255,255,255,0.12);cursor:pointer;pointer-events:auto;transition:background 110ms ease;}",
   ".fg-dock-head:hover{background:rgba(30,136,229,0.28);}",
   ".fg-dock-head-lbl{font-size:10px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#93c5fd;white-space:nowrap;}",
@@ -580,6 +606,10 @@ export class FantasyHud {
   private ballDataExpanded = !isKidsMode();
   private dockHeadEl: HTMLButtonElement | null = null;
   private dockGridEl: HTMLElement | null = null;
+  private dockGearEl: HTMLButtonElement | null = null;
+  private dockSettingsEl: HTMLElement | null = null;
+  private dockSettingsOpen = false;
+  private unsubBallPrefs: () => void = () => {};
   private menuAbort = new AbortController();
   private setMenuOpen: (open: boolean) => void = () => {};
 
@@ -604,6 +634,7 @@ export class FantasyHud {
     });
     this.unsubProfile = onPlayerProfileChange((profile) => {
       this.ballDataExpanded = profile !== "kids";
+      this.setDockSettingsOpen(false);
       this.renderTelemetryColumns(this.lastShot);
     });
   }
@@ -1307,6 +1338,8 @@ export class FantasyHud {
     for (const ev of ["pointerdown", "mousedown", "click", "touchstart"]) {
       rightCol.addEventListener(ev, (e) => e.stopPropagation());
     }
+    const dockBar = document.createElement("div");
+    dockBar.className = "fg-dock-bar";
     const dockHead = document.createElement("button");
     dockHead.type = "button";
     dockHead.className = "fg-dock-head";
@@ -1314,14 +1347,51 @@ export class FantasyHud {
     dockHead.onclick = (e) => {
       e.stopPropagation();
       this.ballDataExpanded = !this.ballDataExpanded;
+      if (!this.ballDataExpanded) this.setDockSettingsOpen(false);
       this.renderTelemetryColumns(this.lastShot);
     };
+    // Settings gear sits beside the chevron; it never toggles the collapse.
+    const dockGear = document.createElement("button");
+    dockGear.type = "button";
+    dockGear.className = "bd-gear";
+    dockGear.dataset.fgBallSettings = "1";
+    dockGear.textContent = "⚙";
+    dockGear.title = L("Inställningar för bolldata", "Ball Data settings");
+    dockGear.setAttribute("aria-label", dockGear.title);
+    dockGear.setAttribute("aria-haspopup", "true");
+    for (const ev of ["pointerdown", "mousedown", "touchstart"]) dockGear.addEventListener(ev, (e) => e.stopPropagation());
+    dockGear.onclick = (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      this.setDockSettingsOpen(!this.dockSettingsOpen);
+    };
+    dockBar.append(dockHead, dockGear);
+    const dockSettings = document.createElement("div");
+    dockSettings.className = "bd-settings";
+    dockSettings.dataset.fgBallSettingsPop = "1";
+    dockSettings.hidden = true;
+    wireBallDataSettings(dockSettings);
     const dockGrid = document.createElement("div");
     dockGrid.className = "fg-dock-grid";
-    rightCol.append(dockHead, dockGrid);
+    rightCol.append(dockBar, dockGrid, dockSettings);
     this.rightColEl = rightCol;
     this.dockHeadEl = dockHead;
     this.dockGridEl = dockGrid;
+    this.dockGearEl = dockGear;
+    this.dockSettingsEl = dockSettings;
+    this.unsubBallPrefs = onBallDataPrefsChange(() => {
+      if (this.dockSettingsEl) refreshBallDataSettings(this.dockSettingsEl);
+      this.renderTelemetryColumns(this.lastShot);
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (!this.dockSettingsOpen) return;
+      const t = e.target as Node | null;
+      if (t && (this.dockSettingsEl?.contains(t) || this.dockGearEl?.contains(t))) return;
+      this.setDockSettingsOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && this.dockSettingsOpen) this.setDockSettingsOpen(false);
+    });
 
     this.renderTelemetryColumns(null);
     root.append(rightCol);
@@ -1457,12 +1527,30 @@ export class FantasyHud {
     document.body.appendChild(root);
   }
 
+  private setDockSettingsOpen(open: boolean): void {
+    this.dockSettingsOpen = open;
+    if (open && !this.ballDataExpanded) {
+      // opening the settings from a collapsed dock shows the panel it configures
+      this.ballDataExpanded = true;
+    }
+    if (this.dockSettingsEl) {
+      if (open) {
+        this.dockSettingsEl.innerHTML = ballDataSettingsHtml(getLocale() === "sv");
+      }
+      this.dockSettingsEl.hidden = !open;
+    }
+    this.dockGearEl?.classList.toggle("open", open);
+    this.dockGearEl?.setAttribute("aria-expanded", String(open));
+    if (open) this.renderTelemetryColumns(this.lastShot);
+  }
+
   private renderTelemetryColumns(data: ShotTelemetryData | null): void {
+    // The dock stays on screen on every golf course (before the first shot it shows dashes);
+    // only Kids mode starts it collapsed.
     if (this.rightColEl) {
-      this.rightColEl.style.display = data ? "" : "none";
+      this.rightColEl.style.display = "";
       this.rightColEl.classList.toggle("collapsed", !this.ballDataExpanded);
     }
-    if (!data) return;
     type Tile = [label: string, val: string, muted: boolean, live: boolean];
     const vtile = (label: string, val: string, muted = false, live = false): Tile => [label, val, muted, live];
     const paint = (col: HTMLElement, tiles: Tile[]): void => {
@@ -1476,29 +1564,31 @@ export class FantasyHud {
         if (lbl.textContent !== label) lbl.textContent = label;
         if (v.textContent !== val) v.textContent = val;
         tile.classList.toggle("live", isLive);
+        tile.classList.toggle("fg-vtile-odd", tiles.length % 2 === 1);
         v.classList.toggle("muted", muted);
       });
     };
-    const live = data.live;
-    const carryGame = data.carryM.toFixed(1);
-    const totalLen = data.totalM.toFixed(1);
-    const ballSpeedMph = (data.ballSpeedMs * 2.236936).toFixed(1);
-    const vla = data.launchDeg !== undefined ? data.launchDeg.toFixed(1) + "°" : "—";
-    const backSpin = Math.round(data.backspinRpm ?? 0).toString();
-    const offline = data.offlineM.toFixed(1) + " m";
-    const peak = data.peakM.toFixed(1) + " m";
-    const sideSpin = Math.round(data.sideSpinRpm ?? 0).toString();
+    const sv = getLocale() === "sv";
+    const prefs = getBallDataPrefs();
+    const live = data?.live;
+    const DASH = "—";
+    const side = (v: number, pos: string, neg: string, digits = 1, unit = "°") =>
+      Math.abs(v) < 0.05 ? (0).toFixed(digits) + unit : Math.abs(v).toFixed(digits) + unit + " " + (v > 0 ? pos : neg);
+    const R = sv ? "H" : "R";
+    const Lf = sv ? "V" : "L";
 
-    const hasClub = data.clubSpeedMph !== undefined && data.clubSpeedMph > 0;
-    const clubSpeed = hasClub ? data.clubSpeedMph!.toFixed(1) : "—";
-    const clubPath = data.clubPathDeg !== undefined ? data.clubPathDeg.toFixed(1) + "°" : "—";
-    const face = data.faceAngleDeg !== undefined ? data.faceAngleDeg.toFixed(1) + "°" : "—";
-    const smash = hasClub ? (data.ballSpeedRawMs ?? data.ballSpeedMs) / (data.clubSpeedMph! * 0.44704) : 0;
-    const smashText = hasClub ? smash.toFixed(2) : "—";
+    const carryGame = data ? data.carryM.toFixed(1) : DASH;
+    const totalLen = data ? data.totalM.toFixed(1) : DASH;
+    const rawCarry = data ? (data.rawCarryM ?? data.carryRawM ?? data.carryM) : undefined;
+    const rawTotal = data ? (data.rawTotalM ?? data.totalM) : undefined;
+    const ballMs = data ? (data.ballSpeedRawMs ?? data.ballSpeedMs) : undefined;
+    const hasClub = !!data && data.clubSpeedMph !== undefined && data.clubSpeedMph > 0;
+    const smash = hasClub ? (data!.ballSpeedRawMs ?? data!.ballSpeedMs) / (data!.clubSpeedMph! * 0.44704) : 0;
+    const ftp = data && data.faceAngleDeg !== undefined && data.clubPathDeg !== undefined ? data.faceAngleDeg - data.clubPathDeg : undefined;
 
     if (this.dockHeadEl) {
       const title = L("BOLLDATA", "BALL DATA");
-      const summary = this.ballDataExpanded ? "" : carryGame + " m";
+      const summary = this.ballDataExpanded || !data ? "" : carryGame + " m";
       const chev = this.ballDataExpanded ? "▴" : "▾";
       const want = '<span class="fg-dock-head-lbl">📊 ' + title + '</span>' +
         '<span class="fg-dock-head-sum">' + summary + '</span>' +
@@ -1506,26 +1596,39 @@ export class FantasyHud {
       if (this.dockHeadEl.innerHTML !== want) this.dockHeadEl.innerHTML = want;
       this.dockHeadEl.setAttribute("aria-expanded", String(this.ballDataExpanded));
     }
+    if (this.dockGearEl) {
+      const t = L("Inställningar för bolldata", "Ball Data settings");
+      if (this.dockGearEl.title !== t) {
+        this.dockGearEl.title = t;
+        this.dockGearEl.setAttribute("aria-label", t);
+      }
+    }
 
     if (this.dockGridEl && this.ballDataExpanded) {
-      const tiles: Tile[] = [
-        vtile("CARRY", carryGame + " m", false, live?.carry),
-        vtile("TOTAL", totalLen + " m", false, live?.total),
-        vtile("BALL SPEED", ballSpeedMph + " mph", false),
-        vtile("LAUNCH", vla, data.launchDeg === undefined),
-        vtile("BACK SPIN", backSpin, false),
-        vtile("OFFLINE", offline, false, live?.offline),
-        vtile("PEAK", peak, false, live?.peak),
-        vtile("SIDE SPIN", sideSpin, false),
+      const all: [id: keyof typeof prefs.enabled, tile: Tile][] = [
+        ["carry", vtile("CARRY", data ? carryGame + " m" : DASH, !data, live?.carry)],
+        ["total", vtile("TOTAL", data ? totalLen + " m" : DASH, !data, live?.total)],
+        ["rawCarry", vtile("RAW CARRY", rawCarry !== undefined ? rawCarry.toFixed(1) + " m" : DASH, rawCarry === undefined, live?.carry)],
+        ["rawTotal", vtile("RAW TOTAL", rawTotal !== undefined ? rawTotal.toFixed(1) + " m" : DASH, rawTotal === undefined, live?.total)],
+        ["ballSpeed", vtile(sv ? "BOLLFART" : "BALL SPEED", ballMs !== undefined ? formatSpeedMs(ballMs, prefs.speedUnit) : DASH, ballMs === undefined)],
+        ["clubSpeed", vtile(sv ? "KLUBBFART" : "CLUB SPEED", hasClub ? formatSpeedMph(data!.clubSpeedMph!, prefs.speedUnit) : DASH, !hasClub)],
+        ["smash", vtile("SMASH", hasClub ? smash.toFixed(2) : DASH, !hasClub)],
+        ["launch", vtile("LAUNCH", data?.launchDeg !== undefined ? data.launchDeg.toFixed(1) + "°" : DASH, data?.launchDeg === undefined)],
+        ["hla", vtile("HLA", data?.hlaDeg !== undefined ? side(data.hlaDeg, R, Lf) : DASH, data?.hlaDeg === undefined)],
+        ["backspin", vtile("BACKSPIN", data ? Math.round(data.backspinRpm ?? 0) + " rpm" : DASH, !data)],
+        ["sidespin", vtile(sv ? "SIDOSPINN" : "SIDESPIN", data ? side(data.sideSpinRpm ?? 0, R, Lf, 0, " rpm") : DASH, !data)],
+        ["spinAxis", vtile(sv ? "SPINNAXEL" : "SPIN AXIS", data?.spinAxisDeg !== undefined ? side(data.spinAxisDeg, R, Lf) : DASH, data?.spinAxisDeg === undefined)],
+        ["offline", vtile("OFFLINE", data ? side(data.offlineM, R, Lf, 1, " m") : DASH, !data, live?.offline)],
+        ["peak", vtile("PEAK", data ? data.peakM.toFixed(1) + " m" : DASH, !data, live?.peak)],
+        ["descent", vtile(sv ? "LANDNING" : "DESCENT", data?.descentDeg !== undefined ? data.descentDeg.toFixed(1) + "°" : DASH, data?.descentDeg === undefined)],
+        ["path", vtile(sv ? "KLUBBANA" : "CLUB PATH", data?.clubPathDeg !== undefined ? side(data.clubPathDeg, sv ? "in-ut" : "in-out", sv ? "ut-in" : "out-in") : DASH, data?.clubPathDeg === undefined)],
+        ["face", vtile(sv ? "KLUBBLAD" : "FACE", data?.faceAngleDeg !== undefined ? side(data.faceAngleDeg, sv ? "öppet" : "open", sv ? "stängt" : "closed") : DASH, data?.faceAngleDeg === undefined)],
+        ["faceToPath", vtile("FACE-PATH", ftp !== undefined ? side(ftp, sv ? "öppet" : "open", sv ? "stängt" : "closed") : DASH, ftp === undefined)],
+        ["attack", vtile(sv ? "ATTACKVINKEL" : "ATTACK", data?.attackAngleDeg !== undefined ? side(data.attackAngleDeg, sv ? "upp" : "up", sv ? "ner" : "down") : DASH, data?.attackAngleDeg === undefined)],
+        ["dynamicLoft", vtile(sv ? "DYN. LOFT" : "DYN. LOFT", data?.dynamicLoftDeg !== undefined ? data.dynamicLoftDeg.toFixed(1) + "°" : DASH, data?.dynamicLoftDeg === undefined)],
       ];
-      if (hasClub) {
-        tiles.push(
-          vtile("CLUB SPEED", clubSpeed + " mph", false),
-          vtile("SMASH", smashText, false),
-          vtile("CLUB PATH", clubPath, data.clubPathDeg === undefined),
-          vtile("FACE", face, data.faceAngleDeg === undefined),
-        );
-      }
+      let tiles = all.filter(([id]) => prefs.enabled[id]).map(([, t]) => t);
+      if (!tiles.length) tiles = [vtile(sv ? "INGA VÄRDEN VALDA" : "NO METRICS SELECTED", "⚙", true)];
       paint(this.dockGridEl, tiles);
     }
   }
@@ -2596,6 +2699,7 @@ export class FantasyHud {
     this.menuAbort.abort();
     this.unsubLocale();
     this.unsubProfile();
+    this.unsubBallPrefs();
     if (this.turnTimer !== null) window.clearTimeout(this.turnTimer);
     if (this.calloutTimer !== null) window.clearTimeout(this.calloutTimer);
     if (typeof document !== "undefined" && document.body) {

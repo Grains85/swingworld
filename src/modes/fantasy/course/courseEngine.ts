@@ -152,6 +152,12 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private flightAcc = { x: 0, y: 0, z: 0 };
   private shotBackspinRpm = 0;
   private shotClub: { speedMph?: number; pathDeg?: number; faceDeg?: number; ballMs?: number } = {};
+  /** Extra launch-monitor figures of the shot under way (when the monitor reports them). */
+  private shotLm: { spinAxisDeg?: number; attackAngleDeg?: number; carryM?: number; totalM?: number; dynamicLoftDeg?: number } = {};
+  /** Landing angle at the first touchdown (deg), undefined until the ball lands. */
+  private shotDescentDeg: number | undefined = undefined;
+  /** Speed the ball actually left with (m/s, after lie factor, Kids boost and the minimum pace). */
+  private shotLaunchSpeedMs = 0;
   private shotSidespinRpm = 0;
   private shotLieFactor = 1.0;
   private cameraPresetIdx = 0;
@@ -1997,6 +2003,17 @@ export class FantasyCourseMode implements GameMode, HqSource {
     this.shotLaunchDirDeg = (launch.direction * 180) / Math.PI;
     this.shotLaunchDeg = (launch.launchAngle * 180) / Math.PI;
     this.shotClub = { speedMph: event.clubSpeedMph, pathDeg: event.clubPathDeg, faceDeg: event.faceAngleDeg, ballMs: event.rawBallSpeedMs ?? event.ballSpeedMs };
+    this.shotLm = {
+      spinAxisDeg: event.spinAxisDeg,
+      attackAngleDeg: event.attackAngleDeg,
+      carryM: event.carryDistanceM,
+      totalM: event.totalDistance,
+      dynamicLoftDeg: event.dynamicLoftDeg,
+    };
+    this.shotDescentDeg = undefined;
+    {
+      this.shotLaunchSpeedMs = Math.hypot(prep.vel.x, prep.vel.y, prep.vel.z);
+    }
     this.shotBackspinRpm = prep.backspinRpm;
     this.shotSidespinRpm = prep.sidespinRpm;
     this.shotLieFactor = lieFactor;
@@ -2078,11 +2095,28 @@ export class FantasyCourseMode implements GameMode, HqSource {
     const offlineM = landed || !live ? this.shotOfflineM : dx * Math.cos(this.aimHeading) + dz * Math.sin(this.aimHeading);
     const [pinX, pinZ] = this.field.pinPos;
     const totalSpinRpm = Math.round(Math.hypot(this.shotBackspinRpm, this.shotSidespinRpm));
-    const spinAxisDeg = totalSpinRpm > 10 ? (Math.atan2(this.shotSidespinRpm, Math.max(1, this.shotBackspinRpm)) * 180) / Math.PI : 0;
+    const spinAxisDeg = this.shotLm.spinAxisDeg ?? (totalSpinRpm > 10 ? (Math.atan2(this.shotSidespinRpm, Math.max(1, this.shotBackspinRpm)) * 180) / Math.PI : 0);
+    // Raw = unadjusted: the launch monitor's own figure when it sent one, otherwise the played figure
+    // with the lie factor and any Kids boost divided back out.
+    const rawMs = this.shotClub.ballMs;
+    const lie = Math.max(0.55, this.shotLieFactor);
+    // how much faster than measured the ball was launched (lie + Kids boost); never below 1
+    const speedAdjust =
+      rawMs !== undefined && rawMs > 0.5 && this.shotLaunchSpeedMs > 0
+        ? Math.max(1, this.shotLaunchSpeedMs / rawMs)
+        : lie;
+    // carry scales roughly with the square of launch speed
+    const rawCarryM = this.shotLm.carryM ?? carryM / (speedAdjust * speedAdjust);
+    const rawTotalM = this.shotLm.totalM ?? totalM / (speedAdjust * speedAdjust);
     const shape = !live && totalM > 1.5 ? classifyShotShape({ carryM, offlineM, launchDirDeg: this.shotLaunchDirDeg }) : null;
     return {
       carryM,
       carryRawM: carryM / Math.max(0.55, this.shotLieFactor),
+      rawCarryM,
+      rawTotalM,
+      attackAngleDeg: this.shotLm.attackAngleDeg,
+      dynamicLoftDeg: this.shotLm.dynamicLoftDeg,
+      descentDeg: landed ? this.shotDescentDeg : undefined,
       totalM,
       ballSpeedMs: this.shotBallSpeedMs,
       peakM: Math.max(live ? 0 : 0.2, this.shotPeakY - this.shotStartPos.y),
@@ -2570,6 +2604,8 @@ export class FantasyCourseMode implements GameMode, HqSource {
         if (!this.shotCarryRecorded && this.flightTime > 0.12) {
           this.shotCarryRecorded = true;
           this.shotCarryM = Math.hypot(this.ballPos.x - this.shotStartPos.x, this.ballPos.z - this.shotStartPos.z);
+          // landing angle from the velocity just before the turf takes the ball
+          this.shotDescentDeg = (Math.atan2(Math.max(0, -this.ballVel.y), Math.max(0.5, Math.hypot(this.ballVel.x, this.ballVel.z))) * 180) / Math.PI;
           const dx = this.ballPos.x - this.shotStartPos.x;
           const dz = this.ballPos.z - this.shotStartPos.z;
           // Lateral offset perpendicular to aimHeading (positive = right, negative = left)

@@ -1,4 +1,16 @@
 import { isKidsMode } from "../core/playerProfile";
+import {
+  BALL_METRICS,
+  ballDataSettingsHtml,
+  ensureBallDataSettingsCss,
+  formatSpeedMph,
+  formatSpeedMs,
+  getBallDataPrefs,
+  onBallDataPrefsChange,
+  refreshBallDataSettings,
+  wireBallDataSettings,
+  type BallMetricId,
+} from "./ballDataPrefs";
 import { getParty, partyScore, partyShot, partyShotDelivered, resetParty, setPartyCount } from "../core/party";
 import { playerAssistLevel, setRoundPlayer } from "../modes/fantasy/course/roundSetup";
 import type { AssistLevel } from "../modes/fantasy/course/ballDynamics";
@@ -10,6 +22,11 @@ import type { ShotStatsView } from "../modes/types";
 import type { ShotEvent } from "../core/events";
 import { PonyStage, type FeedPony } from "./ponyStage";
 import { WorldMenu } from "./worldMenu";
+
+/** Metrics the mini-game dock can show (it has no raw/offline/peak/descent figures). */
+const OVERLAY_BALL_METRICS = BALL_METRICS.filter((m) =>
+  (["carry", "total", "ballSpeed", "launch", "hla", "backspin", "sidespin", "spinAxis", "clubSpeed", "smash", "path", "face", "faceToPath", "attack", "dynamicLoft"] as BallMetricId[]).includes(m.id),
+);
 
 export type OverlayHandlers = {
   onStart: () => void;
@@ -67,6 +84,8 @@ export class Overlay {
   private rightBadgeEl!: HTMLElement;
   private lastStats: ShotStatsView | null = null;
   private statsExpanded = !isKidsMode();
+  private statsSettingsOpen = false;
+  private statsOutsideWired = false;
   /** The swing behind the stats on screen: where the club data rows come from, in every game. */
   private lastShot: ShotEvent | null = null;
   /** Counts stats panels shown, so the game can tell whether a mode showed one for a shot. */
@@ -285,6 +304,7 @@ export class Overlay {
     onPlayerProfileChange((profile) => {
       this.applyProfile();
       this.statsExpanded = profile !== "kids";
+      this.statsSettingsOpen = false;
       if (this.lastStats) this.showStats(this.lastStats);
     });
   }
@@ -676,34 +696,53 @@ export class Overlay {
     const shot = this.lastShot;
     if (!shot) return "";
     const sv = getLocale() === "sv";
-    const row = (label: string, value: string) => "<div><span>" + label + "</span><strong>" + value + "</strong></div>";
+    const prefs = getBallDataPrefs();
+    const on = prefs.enabled;
+    const row = (id: BallMetricId, label: string, value: string) =>
+      on[id] ? "<div><span>" + label + "</span><strong>" + value + "</strong></div>" : "";
     const sided = (deg: number, pos: string, neg: string) =>
       Math.abs(deg) < 0.05 ? "0.0°" : Math.abs(deg).toFixed(1) + "° " + (deg > 0 ? pos : neg);
     const rows: string[] = [];
     const dirDeg = (shot.direction * 180) / Math.PI;
-    rows.push(row(sv ? "Riktning" : "Direction", sided(dirDeg, sv ? "höger" : "right", sv ? "vänster" : "left")));
-    if (shot.backspinRpm !== undefined) rows.push(row("Backspin", Math.round(shot.backspinRpm) + " rpm"));
+    rows.push(row("hla", sv ? "Riktning" : "Direction", sided(dirDeg, sv ? "höger" : "right", sv ? "vänster" : "left")));
+    if (shot.backspinRpm !== undefined) rows.push(row("backspin", "Backspin", Math.round(shot.backspinRpm) + " rpm"));
     if (shot.sidespinRpm !== undefined) {
       const side = shot.sidespinRpm;
       rows.push(
         row(
+          "sidespin",
           sv ? "Sidspinn" : "Sidespin",
           Math.round(Math.abs(side)) + " rpm" + (Math.abs(side) < 1 ? "" : " " + (side > 0 ? (sv ? "höger" : "right") : sv ? "vänster" : "left")),
         ),
       );
     }
+    if (shot.spinAxisDeg !== undefined) {
+      rows.push(row("spinAxis", sv ? "Spinnaxel" : "Spin axis", sided(shot.spinAxisDeg, sv ? "höger" : "right", sv ? "vänster" : "left")));
+    }
     if (shot.clubSpeedMph !== undefined && shot.clubSpeedMph > 0) {
       const clubMs = shot.clubSpeedMph * 0.44704;
-      rows.push(row(sv ? "Klubbfart" : "Club speed", clubMs.toFixed(1) + " m/s"));
-      if (shot.ballSpeedMs !== undefined && shot.ballSpeedMs > 0) rows.push(row("Smash", (shot.ballSpeedMs / clubMs).toFixed(2)));
+      rows.push(row("clubSpeed", sv ? "Klubbfart" : "Club speed", formatSpeedMph(shot.clubSpeedMph, prefs.speedUnit)));
+      const ballMs = shot.rawBallSpeedMs ?? shot.ballSpeedMs;
+      if (ballMs !== undefined && ballMs > 0) rows.push(row("smash", "Smash", (ballMs / clubMs).toFixed(2)));
     }
     if (shot.clubPathDeg !== undefined) {
-      rows.push(row(sv ? "Klubbana" : "Club path", sided(shot.clubPathDeg, sv ? "inifrån" : "in-to-out", sv ? "utifrån" : "out-to-in")));
+      rows.push(row("path", sv ? "Klubbana" : "Club path", sided(shot.clubPathDeg, sv ? "inifrån" : "in-to-out", sv ? "utifrån" : "out-to-in")));
     }
     if (shot.faceAngleDeg !== undefined) {
-      rows.push(row(sv ? "Klubblad" : "Face", sided(shot.faceAngleDeg, sv ? "öppet" : "open", sv ? "stängt" : "closed")));
+      rows.push(row("face", sv ? "Klubblad" : "Face", sided(shot.faceAngleDeg, sv ? "öppet" : "open", sv ? "stängt" : "closed")));
     }
-    return '<div class="stat-club-head">' + (sv ? "Klubbdata" : "Club data") + '</div><div class="stat-grid stat-club">' + rows.join("") + "</div>";
+    if (shot.faceAngleDeg !== undefined && shot.clubPathDeg !== undefined) {
+      rows.push(row("faceToPath", "Face to path", sided(shot.faceAngleDeg - shot.clubPathDeg, sv ? "öppet" : "open", sv ? "stängt" : "closed")));
+    }
+    if (shot.attackAngleDeg !== undefined) {
+      rows.push(row("attack", sv ? "Attackvinkel" : "Attack angle", sided(shot.attackAngleDeg, sv ? "upp" : "up", sv ? "ner" : "down")));
+    }
+    if (shot.dynamicLoftDeg !== undefined) {
+      rows.push(row("dynamicLoft", sv ? "Dynamisk loft" : "Dynamic loft", shot.dynamicLoftDeg.toFixed(1) + "°"));
+    }
+    const body = rows.filter(Boolean).join("");
+    if (!body) return "";
+    return '<div class="stat-club-head">' + (sv ? "Klubbdata" : "Club data") + '</div><div class="stat-grid stat-club">' + body + "</div>";
   }
 
   showStats(stats: ShotStatsView | null): void {
@@ -743,13 +782,40 @@ export class Overlay {
     const dockTitle = sv ? "BOLLDATA" : "BALL DATA";
     const expanded = this.statsExpanded;
     this.statsEl.classList.toggle("collapsed", !expanded);
-    const speedMph = (stats.ballSpeedMs * 2.236936).toFixed(1);
+    ensureBallDataSettingsCss();
+    if (!this.statsOutsideWired) {
+      this.statsOutsideWired = true;
+      onBallDataPrefsChange(() => {
+        const pop = this.statsEl.querySelector<HTMLElement>("[data-stats-settings-pop]");
+        if (pop && this.statsSettingsOpen) refreshBallDataSettings(pop);
+        if (this.lastStats) this.showStats(this.lastStats);
+      });
+      document.addEventListener("pointerdown", (e) => {
+        if (!this.statsSettingsOpen) return;
+        const t = e.target as Node | null;
+        if (t && this.statsEl.contains(t)) return;
+        this.statsSettingsOpen = false;
+        if (this.lastStats) this.showStats(this.lastStats);
+      });
+    }
+    const prefs = getBallDataPrefs();
+    const on = prefs.enabled;
+    const speedText = formatSpeedMs(this.lastShot?.rawBallSpeedMs ?? stats.ballSpeedMs, prefs.speedUnit);
+    const cell = (id: BallMetricId, label: string, value: string) =>
+      on[id] ? "<div><span>" + label + "</span><strong>" + value + "</strong></div>" : "";
     const headerHtml =
+      '<div class="sw-dock-bar">' +
       '<button type="button" class="sw-dock-head" data-stats-toggle aria-expanded="' + String(expanded) + '">' +
       '<span class="sw-dock-head-lbl">📊 ' + dockTitle + '</span>' +
       '<span class="sw-dock-head-sum">' + (expanded ? "" : stats.distanceM + " m") + '</span>' +
       '<span class="sw-dock-head-chev">' + (expanded ? "▴" : "▾") + '</span>' +
-      '</button>';
+      '</button>' +
+      '<button type="button" class="bd-gear' + (this.statsSettingsOpen ? " open" : "") + '" data-stats-settings aria-haspopup="true" aria-expanded="' + String(this.statsSettingsOpen) + '" title="' +
+      (sv ? "Inställningar för bolldata" : "Ball data settings") + '">⚙</button>' +
+      '</div>' +
+      '<div class="bd-settings" data-stats-settings-pop' + (this.statsSettingsOpen ? "" : " hidden") + '>' +
+      (this.statsSettingsOpen ? ballDataSettingsHtml(sv, OVERLAY_BALL_METRICS) : "") +
+      "</div>";
     if (!expanded) {
       this.statsEl.innerHTML = headerHtml;
     } else {
@@ -759,11 +825,11 @@ export class Overlay {
         '<div class="stat-head">' + stats.shotLabel + ' · ' + src + '</div>' +
         arcSvg +
         '<div class="stat-grid">' +
-        '<div><span>' + t('stats.distance') + '</span><strong>' + stats.distanceM + ' m</strong></div>' +
-        gameRow +
-        totalRow +
-        '<div><span>' + t('stats.ballSpeed') + '</span><strong>' + speedMph + ' mph</strong></div>' +
-        '<div><span>' + t('stats.angle') + '</span><strong>' + stats.launchAngleDeg.toFixed(1) + '°</strong></div>' +
+        cell("carry", t('stats.distance'), stats.distanceM + ' m') +
+        (on.total ? gameRow : "") +
+        (on.total ? totalRow : "") +
+        cell("ballSpeed", t('stats.ballSpeed'), speedText) +
+        cell("launch", t('stats.angle'), stats.launchAngleDeg.toFixed(1) + '°') +
         scoreRow +
         '</div>' +
         this.clubDataRows() +
@@ -774,9 +840,23 @@ export class Overlay {
       toggleBtn.onclick = (e) => {
         e.stopPropagation();
         this.statsExpanded = !this.statsExpanded;
+        if (!this.statsExpanded) this.statsSettingsOpen = false;
         this.showStats(this.lastStats);
       };
     }
+    const gear = this.statsEl.querySelector<HTMLButtonElement>("[data-stats-settings]");
+    if (gear) {
+      for (const ev of ["pointerdown", "mousedown", "touchstart"]) gear.addEventListener(ev, (e) => e.stopPropagation());
+      gear.onclick = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        this.statsSettingsOpen = !this.statsSettingsOpen;
+        if (this.statsSettingsOpen) this.statsExpanded = true;
+        this.showStats(this.lastStats);
+      };
+    }
+    const pop = this.statsEl.querySelector<HTMLElement>("[data-stats-settings-pop]");
+    if (pop && this.statsSettingsOpen) wireBallDataSettings(pop);
   }
 
   setTheme(mode: "menu" | "pony" | "train" | "arena", modeId?: string): void {

@@ -372,6 +372,7 @@ function publishDirectShot(shot: OpenConnectShot, connector: "openconnect" | "e6
     clubPathDeg: shot.clubPathDeg,
     faceAngleDeg: shot.faceAngleDeg,
     attackAngleDeg: shot.attackAngleDeg,
+    dynamicLoftDeg: shot.clubLoftDeg,
     side: sideFromDirection(direction),
     method: connector,
     hitAt,

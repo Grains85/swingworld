@@ -193,11 +193,12 @@ export function getCardArtUrl(id: string, profile?: PlayerProfile): string {
   return `${ASSET_BASE}/${resolveProfile(profile)}/${resolveAssetId(id)}.webp`;
 }
 
-/** Golf courses (and the driving range) with their own full-HD 1920x1080 loading picture in /assets/loading. */
+/** Golf courses, the driving range and the Blockkaos games with their own full-HD 1920x1080 loading picture in /assets/loading. */
 const LOADING_ART_IDS = new Set([
   "autumn-ridge", "cliff-coast", "old-heath", "driving-range",
   "magic-golf", "dino-safari", "pirate-island", "space-hop", "candy-land", "block-valley",
   "zombie-garden", "giant-garden", "block-kingdom", "robot-golf", "horse-golf",
+  "blockkaos-story", "blockkaos-bomb", "blockkaos-range",
 ]);
 
 /** The loading page's picture: the crisp full-HD course view when there is one, else the menu preview. */

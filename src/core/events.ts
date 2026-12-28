@@ -32,6 +32,14 @@ export type ShotEvent = {
   faceAngleDeg?: number;
   /** Ball speed exactly as measured, before the Barn profile's help (set by the game; for smash factor). */
   rawBallSpeedMs?: number;
+  /** Spin axis from the launch monitor (deg, positive = right / fade for a right-hander). */
+  spinAxisDeg?: number;
+  /** Angle of attack from the launch monitor (deg, positive = hitting up). */
+  attackAngleDeg?: number;
+  /** The launch monitor's own carry (m), when it reports one. */
+  carryDistanceM?: number;
+  /** Dynamic loft from the launch monitor (deg), when it reports one. */
+  dynamicLoftDeg?: number;
   deviceId?: string;
   /** A shot played with the mouse: the spot in the game's world where the ball is to end up. */
   landAt?: { x: number; y: number; z: number };
@@ -122,6 +130,10 @@ export class SwingBus {
       clubSpeedMph: optionalClamp(partial.clubSpeedMph, 10, 180),
       clubPathDeg: optionalClamp(partial.clubPathDeg, -45, 45),
       faceAngleDeg: optionalClamp(partial.faceAngleDeg, -45, 45),
+      spinAxisDeg: optionalClamp(partial.spinAxisDeg, -90, 90),
+      attackAngleDeg: optionalClamp(partial.attackAngleDeg, -45, 45),
+      carryDistanceM: optionalClamp(partial.carryDistanceM, 0, 1000),
+      dynamicLoftDeg: optionalClamp(partial.dynamicLoftDeg, -20, 90),
       deviceId: partial.deviceId,
       landAt: partial.landAt,
     };

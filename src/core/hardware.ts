@@ -28,6 +28,10 @@ type HardwareMessage = {
   clubSpeedMph?: number | null;
   clubPathDeg?: number | null;
   faceAngleDeg?: number | null;
+  spinAxisDeg?: number | null;
+  attackAngleDeg?: number | null;
+  carryDistanceM?: number | null;
+  dynamicLoftDeg?: number | null;
   side?: "left" | "right" | "straight" | "unknown";
   health?: Health;
 };
@@ -853,6 +857,10 @@ export class HardwareLink {
           clubSpeedMph: data.clubSpeedMph ?? undefined,
           clubPathDeg: data.clubPathDeg ?? undefined,
           faceAngleDeg: data.faceAngleDeg ?? undefined,
+          spinAxisDeg: data.spinAxisDeg ?? undefined,
+          attackAngleDeg: data.attackAngleDeg ?? undefined,
+          carryDistanceM: data.carryDistanceM ?? undefined,
+          dynamicLoftDeg: data.dynamicLoftDeg ?? undefined,
           deviceId: data.deviceId,
           source: "hardware",
           side: data.side,
