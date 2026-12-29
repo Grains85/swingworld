@@ -1348,6 +1348,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   private hqMovedQueue: number[] = [];
   private hqMovedLast = new Map<number, string>();
+  private hqMovedKey: string | null = null;
+  private hqKingWasSquashed = false;
+  private hqCrownWasHidden = false;
 
   /** Queue a voxel transform for Unreal if it changed since the last send. */
   private hqMove(vi: number, x: number, y: number, z: number, rotZ: number, sx: number, sy: number, sz: number): void {
@@ -1413,12 +1416,17 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.hqMove(vi, v.x - dy * Math.sin(ang), 12.6 + dy * Math.cos(ang), v.z, ang, 1, 1, 1);
       } else if (tag === 'p3-boss') {
         if (r1.bossDefeated) continue;
+        // At rest the king keeps his authored transform: never spend the moved budget on ~8000 idle body voxels.
+        if (!(this.kingHitT >= 0 && this.kingHitT < 1.6) && !this.hqKingWasSquashed) continue;
+        this.hqKingWasSquashed = this.kingHitT >= 0 && this.kingHitT < 1.6;
         const sq = this.kingHitT >= 0 && this.kingHitT < 1.6 ? Math.sin((this.kingHitT / 1.6) * Math.PI) : 0;
         const fy = 1 - 0.32 * sq, fxz = 1 + 0.2 * sq;
         this.hqMove(vi, 18 + (v.x - 18) * fxz, 21.6 + (v.y - 21.6) * fy, -281 + (v.z + 281) * fxz, 0, fxz, fy, fxz);
       } else if (tag === 'quest-crown') {
         if (r1.bossDefeated) continue;
         const flying = this.kingHitT >= 0 && this.kingHitT < 2.2;
+        if (!flying && !this.hqCrownWasHidden) continue;
+        this.hqCrownWasHidden = flying;
         if (flying) this.hqMove(vi, v.x, v.y, v.z, 0, 0.001, 0.001, 0.001);
         else this.hqMove(vi, v.x, v.y, v.z, 0, 1, 1, 1);
       } else if (tag === 'fx-crown') {
@@ -1463,8 +1471,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
   hqFrame(): HqFrame {
     const removed = this.hqRemovedQueue.length > 0 ? this.hqRemovedQueue.splice(0, 600) : undefined;
+    // A new hole key makes Unreal rebuild every voxel instance, so re-send all chapter transforms.
+    const hqKeyNow = this.hqKey();
+    if (hqKeyNow !== this.hqMovedKey) { this.hqMovedKey = hqKeyNow; this.hqMovedLast.clear(); }
     this.syncChapterHq();
-    const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 4000) : undefined;
+    const moved = this.hqMovedQueue.length > 0 ? this.hqMovedQueue.splice(0, 8 * 12000) : undefined;
     const explosions =
       this.hqExplosionQueue.length > 0
         ? this.hqExplosionQueue.splice(0, 24).map((e) => ({
