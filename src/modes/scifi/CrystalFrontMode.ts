@@ -1040,7 +1040,8 @@ export class CrystalFrontMode implements GameMode {
 
       // The rover rolls on over ground that is clear, as one walks on along a golf course
       const dest = clampToPlayableMap(impactPos.x, impactPos.z);
-      if (shotDist >= 16 && isPlayableGround(dest.x, dest.z) && this.sim.isAreaCleared(dest.x, dest.z, 17)) {
+      // kids: the rover stays at the first tee for the whole round, the crystal is always the target
+      if (!isKidsMode() && shotDist >= 16 && isPlayableGround(dest.x, dest.z) && this.sim.isAreaCleared(dest.x, dest.z, 17)) {
         const stepDist = Math.min(shotDist, 62);
         const nx = this.playerX + ((dest.x - this.playerX) / Math.max(1, shotDist)) * stepDist;
         const nz = this.playerZ + ((dest.z - this.playerZ) / Math.max(1, shotDist)) * stepDist;
@@ -1067,7 +1068,10 @@ export class CrystalFrontMode implements GameMode {
       this.tell(news);
     }
 
-    kidsResult(totalKillsHere > 0 || outcome.structuresDestroyed > 0 ? "hit" : "miss", kidsScreenOf(impactPos, this.camera));
+    // kids: a ball that lands on the great crystal counts as a hit with the reward
+    const crystalHit = isKidsMode() && (() => { const c = this.scene.getObjectByName("cf-great-crystal"); return !!c && Math.hypot(impactPos.x - c.position.x, impactPos.z - c.position.z) <= 12; })();
+    if (crystalHit) this.kidsCrystalStruck();
+    kidsResult(totalKillsHere > 0 || outcome.structuresDestroyed > 0 || crystalHit ? "hit" : "miss", kidsScreenOf(impactPos, this.camera));
     this.syncHud();
   }
 
@@ -1270,7 +1274,11 @@ export class CrystalFrontMode implements GameMode {
       this.impactTimer -= safeDt;
       if (this.impactTimer <= 0) {
         this.phase = this.playMode === "conquest" && this.sim.remainingEnemyBases() === 0 ? "victory" : "ready";
-        if (this.playMode === "conquest" && this.phase === "ready") {
+        if (isKidsMode() && this.phase === "ready") {
+          // kids: the crystal stays the target, so the camera stays on it between shots
+          const c = this.scene.getObjectByName("cf-great-crystal");
+          if (c) this.aimAtWorldPoint(c.position.x, c.position.z, true);
+        } else if (this.playMode === "conquest" && this.phase === "ready") {
           // Auto line-up for the next ball. A spot the player picked is kept for as long as there is
           // still something to hit there; otherwise the rover turns to the best next target.
           const distToAim = Math.hypot(this.aimX - this.playerX, this.aimZ - this.playerZ);
@@ -1410,9 +1418,10 @@ export class CrystalFrontMode implements GameMode {
       -((ev.clientY - rect.top) / rect.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.camera);
-    const hits = this.raycaster.intersectObject(this.world.terrain, false);
-    if (hits.length > 0) {
-      const p = hits[0].point;
+    const crystal = isKidsMode() ? this.kidsCrystalUnderPointer(ev) : null;
+    const hits = crystal ? [] : this.raycaster.intersectObject(this.world.terrain, false);
+    if (crystal || hits.length > 0) {
+      const p = crystal ?? hits[0].point;
       const aimed = this.aimAtWorldPoint(p.x, p.z);
       this.audio.ui();
       if (ev.shiftKey && this.phase === "ready") {
@@ -1420,6 +1429,45 @@ export class CrystalFrontMode implements GameMode {
       }
     }
     return true;
+  }
+
+  /**
+   * Kids: a click on the ringed great crystal (its body or the target ring) aims at the crystal itself.
+   * Kept in one small function so it can move to the shared click handling.
+   */
+  private kidsCrystalUnderPointer(ev: PointerEvent): THREE.Vector3 | null {
+    const c = this.scene.getObjectByName("cf-great-crystal");
+    if (!c) return null;
+    const at = c.getWorldPosition(new THREE.Vector3());
+    const onBody = this.raycaster.intersectObject(c, true).some((h) => {
+      for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false;
+      return true;
+    });
+    const centre = kidsScreenOf(at.clone().setY(c.position.y + 6), this.camera);
+    const k = Math.min(1.25, Math.max(0.7, (window.innerHeight || 1080) / 1080));
+    const inRing = !!centre && Math.hypot(ev.clientX - centre.x, ev.clientY - centre.y) <= 130 * k;
+    return onBody || inRing ? new THREE.Vector3(at.x, at.y, at.z) : null;
+  }
+
+  private kidsCrystalHits = 0;
+  /** Kids: each hit on the great crystal breaks off one of its orbiting shards and makes it glow brighter; the fifth finishes it. */
+  private kidsCrystalStruck(): void {
+    this.kidsCrystalHits++;
+    const c = this.scene.getObjectByName("cf-great-crystal");
+    if (!c) return;
+    const shards: THREE.Mesh[] = [];
+    c.traverse((o) => { const mm = o as THREE.Mesh; if (mm.isMesh && mm.geometry?.type === "OctahedronGeometry") shards.push(mm); });
+    const gone = shards[this.kidsCrystalHits - 1];
+    if (gone) gone.visible = false;
+    for (const mm of shards) {
+      const mat = mm.material as THREE.MeshStandardMaterial;
+      if (mat && "emissiveIntensity" in mat) mat.emissiveIntensity = 0.65 + 0.45 * this.kidsCrystalHits;
+    }
+    c.traverse((o) => { const mm = o as THREE.Mesh; if (mm.isMesh && mm.geometry?.type === "LatheGeometry") { const mat = mm.material as THREE.MeshStandardMaterial; mat.emissiveIntensity = 0.65 + 0.45 * this.kidsCrystalHits; } });
+    if (this.kidsCrystalHits >= 5) {
+      this.audio.cheer();
+      this.spawnShockwave(c.getWorldPosition(new THREE.Vector3()).setY(c.position.y + 6), 36, 0xffa51f, true);
+    }
   }
 
   private bindInputs(): void {

@@ -92,7 +92,7 @@ async function run(mode, bad, savedStop = null) {
   return { outcomes, final: await ev(finalState) };
 }
 
-for (const mode of ["garden-adventure", "robotfaltet"]) {
+for (const mode of ["garden-adventure", "robotfaltet", "crystal-front"]) {
   const a = await run(mode, false);
   const hits = a.outcomes.filter(o => o === "hit").length;
   check(a.outcomes.length === 5 && hits === 5, mode + ": 5 aimed shots = " + hits + " hits " + JSON.stringify(a.outcomes) + " final " + JSON.stringify(a.final));
