@@ -783,39 +783,8 @@ function buildHeroStructures(vol: VoxelVolume): void {
 
   // Sunlit Emerald Falls v6 — broken mossy cliff terraces, cliff-ledge trees, organic rushing whitewater cascades!
   const wfX = -56; const wfZ = -168;
-  const PAL_WARM_CLIFF = [0xb2a688, 0xa29678, 0xbfb395, 0x94896f] as const;
-  const PAL_MOSS = [0x6d675c, 0x767066, 0x635e55, 0x7c766b] as const; // Story ch1: cliff ledges are dark rock, not grass shelves in front of the curtain
-  // 1. Solid left backing shoulder (seals far-left sky notch) + sculpted receding mossy terraces (trimmed on right!)
-  // Story ch1: cliff widened so the curtain can be 12-16 % of the arrival frame and still have a rock frame on both sides.
-  vol.fillMasonryBox(wfX - 46, 0.0, wfZ - 22, wfX + 40, 22.0, wfZ - 4.5, PAL_WARM_CLIFF, 12);
-  vol.fillMasonryBox(wfX - 46, 22.0, wfZ - 22, wfX + 40, 24.5, wfZ - 3.8, PAL_MOSS, 10);
-  vol.fillMasonryBox(wfX - 42, 23.5, wfZ - 24, wfX + 38, 39.0, wfZ - 8.0, PAL_WARM_CLIFF, 12);
-  vol.fillMasonryBox(wfX - 42, 39.0, wfZ - 24, wfX + 38, 41.5, wfZ - 7.2, PAL_MOSS, 10);
-  vol.fillMasonryBox(wfX - 38, 40.5, wfZ - 26, wfX + 36, 54.0, wfZ - 11.5, PAL_WARM_CLIFF, 12);
-  vol.fillMasonryBox(wfX - 38, 54.0, wfZ - 26, wfX + 36, 56.8, wfZ - 10.8, PAL_MOSS, 10);
-  // 2. Grounded rocky-mossy foothill shoulder right of falls (no floating shelves!)
-  vol.fillMasonryBox(wfX + 13, 0.0, wfZ - 18, wfX + 21, 16.0, wfZ - 6.0, PAL_WARM_CLIFF, 8);
-  vol.fillMasonryBox(wfX + 13, 16.0, wfZ - 18, wfX + 21, 18.2, wfZ - 5.5, PAL_MOSS, 8);
-  vol.fillMasonryBox(wfX + 11, 16.0, wfZ - 20, wfX + 17, 29.0, wfZ - 9.0, PAL_WARM_CLIFF, 8);
-  vol.fillMasonryBox(wfX + 11, 29.0, wfZ - 20, wfX + 17, 31.2, wfZ - 8.5, PAL_MOSS, 8);
-  // Story ch1 waterfall: the old cascade sat ~6 m BEHIND the cliff front (z wfZ-10 vs front wfZ-4.5),
-  // so it read as a dark hole with the moss curtains and ledge trees standing in front as green pillars.
-  // Now: one broad continuous bright sheet on the cliff FACE, white lip and streaks, foam at the foot,
-  // rock shoulders on both sides. Curtains and trees stay on the rock beside the fall, never in it.
-  const fallFrontZ = wfZ - 4.2; // just in front of the lower cliff face (wfZ - 4.5)
-  // Moss curtains only on the rock shoulders left and right of the fall
-  for (const [vx, vyTop, vyBot, vz] of [[-98, 30, 12, -173.2], [-94, 22, 8, -172.8], [-18, 20, 7, -173.0], [-14, 14, 5, -172.6]] as const) {
-    vol.fillMasonryBox(vx - 1.2, vyBot, vz - 0.6, vx + 1.2, vyTop, vz + 0.6, PAL_MOSS, 10);
-  }
-  // Ledge trees on the shoulders, clear of the water
-  for (const [tx, ty, tz, th] of [[-104, 24.5, -178, 10], [-100, 41.5, -181, 9], [-8, 18.2, -178, 9], [-4, 31.2, -181, 8]] as const) {
-    vol.fillWorldBox(tx - 0.6, ty, tz - 0.6, tx + 0.6, ty + th * 0.45, tz + 0.6, 0x6e4726, CHUNK_MAT_OPAQUE, 6);
-    for (let layer = 0; layer < 4; layer++) {
-      const rad = 3.2 - layer * 0.7;
-      const ly = ty + th * 0.35 + layer * 2.1;
-      vol.fillEllipsoid(tx, ly, tz, rad, 1.5, rad, PAL_OAK_LEAVES, CHUNK_MAT_FOLIAGE, 10, 0.85);
-    }
-  }
+  // The waterfall knoll itself is a visual height field in storyMountainHeight (no masonry boxes).
+  const fallFrontZ = wfZ - 4.2; // just in front of the lower cliff face
   // Story ch1 waterfall v8: ONE continuous curtain from lip to pool.
   // Channel ~9 m wide cut into the cliff, back rock recessed 1.5 m behind the water, irregular rock edges.
   // Water 7 m wide at the lip widening to 9 m at the foot, front ~0.5 m in front of the cliff face,
@@ -824,20 +793,6 @@ function buildHeroStructures(vol: VoxelVolume): void {
   const cliffFaceZ = (y: number) => (y < 22 ? wfZ - 4.5 : y < 39 ? wfZ - 8.0 : wfZ - 11.5);
   const lipY = 52.0;
   const footY = WATER_LEVEL - 0.5;
-  // Cut the channel out of the cliff down to the recessed back wall
-  for (let y = footY; y < lipY + 1.0; y += 0.5) {
-    const face = cliffFaceZ(Math.min(y, 51.5));
-    const jagL = noise2D(y * 0.21, 1.7, 811) > 0.6 ? 0.5 : 0.0;
-    const jagR = noise2D(y * 0.17, 4.3, 812) > 0.64 ? 0.5 : 0.0;
-    vol.carveWorldBox(wfX - 20.0 - jagL, y, face - 1.5, wfX + 20.0 + jagR, y + 0.5, wfZ + 1.0);
-  }
-  // Recessed back wall (wet darker rock)
-  for (let y = footY; y < lipY + 1.0; y += 0.5) {
-    const face = cliffFaceZ(Math.min(y, 51.5));
-    vol.fillMasonryBox(wfX - 21.5, y, face - 2.5, wfX + 21.5, y + 0.5, face - 1.5, [0x5e5a52, 0x6a655c, 0x56524b], 8);
-  }
-  // Rock lip across the top, behind the water that pours over it
-  vol.fillMasonryBox(wfX - 22.5, lipY, wfZ - 15.0, wfX + 22.5, lipY + 2.5, cliffFaceZ(51) - 0.5, PAL_WARM_CLIFF, 10);
   // Seven unequal vertical ribbons
   const ribbonW = [0.9, 1.3, 0.8, 1.5, 1.0, 1.2, 1.3];
   const ribbonOff = [0.1, 0.3, 0.0, 0.35, 0.15, 0.25, 0.05];
@@ -872,19 +827,30 @@ function buildHeroStructures(vol: VoxelVolume): void {
   for (const [mx, my, mz, r] of [[wfX - 3.5, 4.2, cliffFaceZ(2) + 2.2, 1.8], [wfX + 3.0, 4.6, cliffFaceZ(2) + 2.6, 2.0]] as const) {
     vol.fillEllipsoid(mx, my, mz, r, r * 0.6, r * 0.7, [0xe8fcff, 0xf4feff], CHUNK_MAT_EMISSIVE, 3, 0.7);
   }
-  // Left white gap: rays through it hit no geometry, it is a sight line to the pale horizon.
-  // Carry the mountain mass across it: stepped rock ridge from the left cliff shoulder back to the dark mountain.
+  // Left continuation of the waterfall knoll: same warm rock, irregular grass-capped shoulders.
   for (let z = wfZ - 70.0; z <= wfZ - 2.0; z += 1.0) {
-    const u = (z - (wfZ - 70.0)) / 54.0;
-    const cx = -146.0 + u * 40.0;
-    const top = 58.0 + u * 10.0 + Math.round(noise2D(z * 0.08, 2.2, 845) * 6.0);
-    for (let x = cx - 26.0; x <= cx + 22.0; x += 1.0) {
-      const e = Math.abs(x - cx) / 26.0;
-      const h = Math.round(top * (1 - e * e * 0.55) - noise2D(x * 0.15, z * 0.15, 846) * 3.0);
-      const ground = 0;
-      if (h <= ground) continue;
-      vol.fillMasonryBox(x, ground, z, x + 1.0, h, z + 1.0, [0x85848a, 0x7e7e85, 0x8c8b91], 6);
-      if (h > 36) vol.fillMasonryBox(x, h, z, x + 1.0, h + 1.0, z + 1.0, [0xeeede5, 0xe6e5dc], 4);
+    const u = (z - (wfZ - 70.0)) / 68.0;
+    const cx = -143.0 + u * 37.0;
+    for (let x = Math.floor(cx - 28.0); x <= Math.ceil(cx + 22.0); x += 1.0) {
+      if (storyKnollHeight(x, z) !== null) continue;
+      if (storyNearCamera(x, z) || Math.abs(x - region1RoadAt(z).x) < 7.5) continue;
+      const ex = (x - cx) / 29.0;
+      const ends = Math.abs(z - (wfZ - 36.0)) / 35.0;
+      const e = Math.sqrt(ex * ex * 0.85 + Math.pow(ends, 4));
+      if (e >= 1) continue;
+      // Lower toward the waterfall so this ridge joins the left rock head.
+      const nearFall = smoothstep(-125, -96, x);
+      const top = lerp(55, 47, nearFall);
+      const raw = 10 + (top - 10) * Math.sqrt(Math.max(0, 1 - e * e))
+        + (noise2D(x / 9, z / 9, 845) - 0.5) * 8;
+      const off = Math.floor(noise2D(x / 14, z / 14, 846) * 4);
+      const h = Math.round(10 + Math.floor(Math.max(0, raw - 10) / 6) * 6 + off);
+      const baseGround = Math.round(storyMountainHeight(x, z, 1));
+      for (let y = Math.max(0, Math.min(h - 2, baseGround - 2)); y <= h; y++) {
+        const c = storyKnollColour(x, y, z, y === h, h);
+        vol.fillWorldBox(x, y, z, x + 0.5, y + 0.5, z + 0.5, c, CHUNK_MAT_OPAQUE, 0, 0);
+      }
+
     }
   }
   // Plunge pool foam: wide white ring where the fall hits, turquoise pool beyond
@@ -961,16 +927,25 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
           hex = PAL_CLIFF[Math.floor(hash3i(x, gy, z, 73) * PAL_CLIFF.length)];
         }
         let meadow = false;
-        if (!isRoad && !isSquare && !isBank && !isRiver) {
+        const knoll = storyKnollHeight(x, z);
+        if (knoll !== null && !isRoad) {
+          hex = isRiver && dy === 0 ? hex : storyKnollColour(x, gy, z, dy === 0, topY);
+          meadow = true;
+        } else if (!isRoad && !isSquare && !isBank && !isRiver) {
           const massif = storyMassifColour(x, z, dy === 0 ? topY : gy, dy === 0);
           if (massif !== null) hex = massif;
-          else if (storySideAmount(x, z) > 0 && topY >= 5) {
+          else if ((storySideAmount(x, z) > 0 || (x > -65 && x < 5 && z > -272 && z < -202)) && topY >= 5) {
             hex = storyMeadowGreen(x, z);
             if (dy > 0) hex = storyMix(hex, 0x62a646, 0.35);
             meadow = true;
           }
         }
-        vol.setCellHex(x, gy, z, hex, CHUNK_MAT_OPAQUE, meadow ? 1 : isRoad || isSquare ? 5 : 6, meadow ? 0 : 3);
+        // The raised road embankment to the right of the falls: rocky/grassy sides, unchanged road surface.
+        if (dy > 0 && knoll === null && x > -20 && x < 24 && z > -214 && z < -174 && !isRiver) {
+          hex = dy === 1 ? 0x559c40 : storyKnollColour(x + 100, gy, z, false, topY);
+        }
+        const mountainColour = knoll === null && !isRoad && !isSquare && storyIsMountain(x, z, topY);
+        vol.setCellHex(x, gy, z, hex, CHUNK_MAT_OPAQUE, mountainColour ? 0 : meadow ? 1 : isRoad || isSquare ? 5 : 6, meadow || mountainColour ? 0 : 3);
       }
 
       // Fill shimmering turquoise river water up to WATER_LEVEL
@@ -1002,6 +977,7 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
       if (isInFlightOrRoadCorridor(jx, jz, 10.5)) continue;
       // Story ch1: keep the arrival-camera wedge to the waterfall curtain clear of trees.
       if (inWaterfallViewWedge(jx, jz)) continue;
+      if (storyKnollHeight(jx, jz) !== null) continue;
       const { dist: rDist, width: rWidth } = distToRiver(jx, jz);
       if (rDist < rWidth + 4.5) continue;
 
@@ -1022,7 +998,15 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
       // Story ch1 performance: valley tree foliage was ~200 k quads after merging. Keep about 60 % of trees.
       if (hash2D(gx, gz, 861) > 0.62) continue;
 
-      const ty = region1GroundY(jx, jz);
+      let ty = region1GroundY(jx, jz);
+      if (storyMountainCell(jx, jz).h > 8) {
+        const visual = storyMountainHeight(jx, jz, 1);
+        const mc = storyMountainCell(jx, jz);
+        if (visual > Math.max(30, mc.peak * 0.32)) continue;
+        ty = visual + 0.5;
+      } else if (jx > 48 && jx < 165 && jz > -145 && jz < -45 && rDist > rWidth + 5) {
+        ty = storyMountainHeight(jx, jz, 1) + 0.5;
+      }
       if (ty > 58) continue;
 
       const kindRoll = hash2D(gx, gz, 877);
@@ -1035,6 +1019,51 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
         placeBirchTree(vol, jx, ty, jz, 10 + hRoll * 6);
       }
     }
+  }
+
+  // Grass lips overhang the knoll shoulders by 1 m; never cover the water.
+  for (let z = -217; z <= -152; z++) for (let x = -111; x <= 21; x++) {
+    const h = storyKnollHeight(x, z);
+    if (h === null || h < 12) continue;
+    if (x >= -76 && x <= -36) continue;
+    for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = x + ox, nz = z + oz;
+      if (nx >= -76 && nx <= -36) continue;
+      const nh = storyMountainHeight(nx, nz, 1);
+      if (h - nh < 3) continue;
+      if (Math.abs(nx - region1RoadAt(nz).x) < 7.5 || storyNearCamera(nx, nz)) continue;
+      vol.setCellHex(nx, Math.round(h), nz, 0x559c40, CHUNK_MAT_OPAQUE, 1, 0);
+    }
+  }
+  // Boulders along the lower right foot of the waterfall knoll.
+  for (const [bx, bz, br] of [[-32, -159, 2.2], [-23, -156, 2.6], [-16, -159, 1.8], [-10, -164, 2.8], [-5, -171, 2.3], [-26, -165, 1.6]] as const) {
+    const river = distToRiver(bx, bz);
+    if (storyNearCamera(bx, bz) || Math.abs(bx - region1RoadAt(bz).x) < 7.5) continue;
+    if (river.dist < river.width) continue;
+    const by = storyMountainHeight(bx, bz, 1) + 0.5;
+    vol.fillEllipsoid(bx, by + br * 0.35, bz, br * 1.25, br * 0.85, br, [0x7d7567, 0x898072, 0x948a79], CHUNK_MAT_OPAQUE, 1, 0.8);
+  }
+
+  // Seven spruces on the shoulders, all outside the curtain.
+  for (const [tx, tz, th] of [
+    [-81, -187, 10], [-86, -181, 9], [-87, -190, 11],
+    [-30, -185, 11], [-26, -180, 9], [-18, -190, 10], [-8, -196, 8],
+  ] as const) {
+    const th0 = storyMountainHeight(tx, tz, 1);
+    placeSpruceTree(vol, tx, th0 + 0.5, tz, th, false);
+  }
+  // Rounded, wooded skyline on the hill to the right of the village.
+  for (let gz = -132; gz <= -58; gz += 9) for (let gx = 64; gx <= 140; gx += 9) {
+    const tx = gx + (hash2D(gx, gz, 1941) - 0.5) * 5;
+    const tz = gz + (hash2D(gx, gz, 1942) - 0.5) * 5;
+    if (Math.hypot((tx - 105) / 62, (tz + 96) / 43) > 0.95) continue;
+    if (hash2D(gx, gz, 1943) < 0.30) continue;
+    const river = distToRiver(tx, tz);
+    if (river.dist < river.width + 6 || isInFlightOrRoadCorridor(tx, tz, 10.5)) continue;
+    if (storyMountainCell(tx, tz).h > 20) continue;
+    const ty = storyMountainHeight(tx, tz, 1) + 0.5;
+    if (hash2D(gx, gz, 1944) < 0.5) placeOakTree(vol, tx, ty, tz, 11 + hash2D(gx, gz, 1945) * 6, 907);
+    else placeSpruceTree(vol, tx, ty, tz, 12 + hash2D(gx, gz, 1946) * 6, false);
   }
 
   return vol.extractChunks("valley1m", 112);
@@ -1107,60 +1136,276 @@ function storyPeaks(): StoryPeak[] {
 }
 
 type StoryPeakDef = { x: number; z: number; rx: number; rz: number; h: number; arms: number; phase: number; snow: number };
-const STORY_PEAK_DEFS: StoryPeakDef[] = [
-  // Back massif behind the village gate and the castle. Base width 100-140 m, base/height ~1.6-2.2.
-  { x: -100, z: -330, rx: 64, rz: 56, h: 92, arms: 4, phase: 0.4, snow: 0.76 },
-  { x: -8, z: -338, rx: 58, rz: 52, h: 68, arms: 5, phase: 1.7, snow: 0.82 },
-  { x: 86, z: -326, rx: 64, rz: 56, h: 98, arms: 4, phase: 2.6, snow: 0.76 },
-  { x: -150, z: -300, rx: 58, rz: 52, h: 88, arms: 3, phase: 0.9, snow: 0.78 },
-  { x: 140, z: -300, rx: 58, rz: 52, h: 94, arms: 4, phase: 3.4, snow: 0.78 },
-  // Side massifs, left and right of the castle views.
-  { x: -185, z: -230, rx: 62, rz: 56, h: 84, arms: 4, phase: 1.2, snow: 0.78 },
-  { x: 168, z: -190, rx: 60, rz: 54, h: 90, arms: 3, phase: 2.1, snow: 0.78 },
+const STORY_VILLAGE_PEAKS: StoryPeakDef[] = [
+  // Three broad mountains across the village view, with connecting slopes to both frame edges.
+  { x: -58, z: -330, rx: 125, rz: 105, h: 116, arms: 3, phase: 0.4, snow: 0.76 },
+  { x: 67, z: -350, rx: 130, rz: 110, h: 125, arms: 3, phase: 1.7, snow: 0.76 },
+  { x: 190, z: -300, rx: 130, rz: 115, h: 116, arms: 3, phase: 2.6, snow: 0.76 },
+  { x: -205, z: -275, rx: 110, rz: 100, h: 85, arms: 3, phase: 0.9, snow: 0.78 },
+  { x: 290, z: -190, rx: 110, rz: 100, h: 82, arms: 3, phase: 3.4, snow: 0.78 },
+  { x: -145, z: -245, rx: 85, rz: 80, h: 70, arms: 3, phase: 1.2, snow: 0.78 },
 ];
+// The closer castle and bridge views use the same massif, scaled to stay within their framing.
+const STORY_CASTLE_PEAKS: StoryPeakDef[] = [
+  { x: -78, z: -330, rx: 66, rz: 70, h: 64, arms: 3, phase: 0.4, snow: 0.76 },
+  { x: -30, z: -385, rx: 70, rz: 75, h: 87, arms: 3, phase: 1.7, snow: 0.76 },
+  { x: 35, z: -420, rx: 88, rz: 80, h: 108, arms: 3, phase: 2.6, snow: 0.76 },
+  { x: 91, z: -351, rx: 68, rz: 70, h: 73, arms: 3, phase: 0.9, snow: 0.78 },
+  { x: 137, z: -310, rx: 65, rz: 75, h: 49, arms: 3, phase: 3.4, snow: 0.78 },
+  { x: -132, z: -270, rx: 75, rz: 75, h: 48, arms: 3, phase: 1.2, snow: 0.78 },
+  { x: 150, z: -420, rx: 90, rz: 80, h: 80, arms: 3, phase: 2.2, snow: 0.78 },
+];
+let STORY_PEAK_DEFS = STORY_VILLAGE_PEAKS;
+let storyCastleLayout = false;
 
-function storyPeakMassHeight(wx: number, wz: number): number {
-  let best = 0;
+function storyRawMountain(wx: number, wz: number): { h: number; peak: number } {
+  let best = 0, peak = 0;
   for (const pk of STORY_PEAK_DEFS) {
-    const warpX = (noise2D(wx / 45, wz / 45, 1601) - 0.5) * 2 * 0.18;
-    const warpZ = (noise2D(wx / 45 + 7.3, wz / 45 - 2.1, 1602) - 0.5) * 2 * 0.18;
-    const dx = (wx - pk.x) / pk.rx + warpX;
-    const dz = (wz - pk.z) / pk.rz + warpZ;
-    let d = Math.hypot(dx, dz);
+    const ex = (wx - pk.x) / pk.rx, ez = (wz - pk.z) / pk.rz;
+    if (ex * ex + ez * ez > 2.3) continue;
+    const warpX = (noise2D(wx / 70, wz / 70, 1601) - 0.5) * 2 * 0.12;
+    const warpZ = (noise2D(wx / 70 + 7.3, wz / 70 - 2.1, 1602) - 0.5) * 2 * 0.12;
+    const dx = ex + warpX, dz = ez + warpZ;
     const ang = Math.atan2(dz, dx);
     const arm = Math.pow(Math.max(0, Math.cos(pk.arms * (ang - pk.phase))), 3);
-    d -= 0.25 * arm;
+    // Broad rounded summits; ridges widen the lower slopes without sharpening the top.
+    const raw = Math.hypot(dx, dz);
+    const d = raw / (1 + 0.18 * arm * smoothstep(0, 0.35, raw));
     const t = Math.max(0, 1 - d);
     if (t <= 0) continue;
-    best = Math.max(best, pk.h * Math.pow(t, 1.15));
+    // Broad mountain slopes with a softly rounded summit.
+    const villageProfile = 1 - Math.pow(d, 1.35) * (0.65 + 0.35 * d);
+    // Castle view: more distinct summits and visible saddles, still without needles.
+    const castleProfile = Math.pow(t, 1.25);
+    const h = pk.h * (storyCastleLayout ? castleProfile : villageProfile);
+    if (h > best) { best = h; peak = pk.h; }
   }
-  return best;
+  return { h: best, peak };
+}
+
+type StoryMountainCell = { x: number; z: number; h: number; peak: number; q: number; rand: number };
+const storyMountainCells = new Map<number, StoryMountainCell>();
+const STORY_EMPTY_CELL: StoryMountainCell = { x: 0, z: 0, h: 0, peak: 0, q: 0, rand: 0 };
+
+// Jittered 3-6 m blocks: the whole block shares one height.
+function storyMountainCell(wx: number, wz: number): StoryMountainCell {
+  if (wx < -340 || wx > 410 || wz < -520 || wz > -60) return STORY_EMPTY_CELL;
+  const S = 4.6;
+  // Low-frequency variation changes block size across the massif.
+  const ix = Math.floor(wx / S), iz = Math.floor(wz / S);
+  let best = Infinity, bx = 0, bz = 0;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const cx = ix + i, cz = iz + j;
+    const px = (cx + 0.5 + (hash2D(cx, cz, 1801) - 0.5) * 0.72) * S;
+    const pz = (cz + 0.5 + (hash2D(cx, cz, 1802) - 0.5) * 0.72) * S;
+    const d = (wx - px) * (wx - px) + (wz - pz) * (wz - pz);
+    if (d < best) { best = d; bx = cx; bz = cz; }
+  }
+  const key = (bx + 1000) * 4096 + (bz + 1000);
+  let c = storyMountainCells.get(key);
+  if (!c) {
+    const x = (bx + 0.5 + (hash2D(bx, bz, 1801) - 0.5) * 0.72) * S;
+    const z = (bz + 0.5 + (hash2D(bx, bz, 1802) - 0.5) * 0.72) * S;
+    const raw = storyRawMountain(x, z);
+    const stepH = 3 + Math.floor(noise2D(x / 38, z / 38, 1712) * 4.999);
+    const offset = Math.floor(noise2D(x / 55 + 9, z / 55, 1713) * stepH);
+    const q = Math.max(0, Math.round((raw.h - offset) / stepH) * stepH + offset);
+    c = { x, z, h: raw.h, peak: raw.peak, q: Math.min(q, Math.round(raw.peak)), rand: hash2D(bx, bz, 1803) };
+    storyMountainCells.set(key, c);
+  }
+  return c;
 }
 
 function storySnowAt(wx: number, wz: number, h: number): boolean {
-  // Top 20-25 % of the local peak, ragged lower edge.
-  let peakH = 0;
-  for (const pk of STORY_PEAK_DEFS) {
-    const d = Math.hypot((wx - pk.x) / pk.rx, (wz - pk.z) / pk.rz);
-    if (d < 1.2) peakH = Math.max(peakH, pk.h);
-  }
-  if (peakH < 40) return false;
-  const frac = 0.75 + noise2D(wx * 0.07, wz * 0.07, 1201) * 0.05;
-  return h >= peakH * frac;
+  const c = storyMountainCell(wx, wz);
+  if (c.h <= 8 || c.peak < 40) return false;
+  const frac = 0.75 + noise2D(c.x / 32, c.z / 32, 1201) * 0.05;
+  return h >= c.peak * frac;
 }
 
-function storyMountainHeight(wx: number, wz: number, step: number): number {
-  void step;
-  const g = region1GroundY(wx, wz);
-  const mass = storyPeakMassHeight(wx, wz);
-  // Irregular ledges: step height 3-7 m chosen per 10-16 m noise cell, so one step never rings the mountain.
-  const cell = 10 + noise2D(wx * 0.012, wz * 0.012, 1711) * 6;
-  const stepH = 3 + Math.floor(noise2D(Math.floor(wx / cell) * 1.7, Math.floor(wz / cell) * 1.7, 1712) * 5);
-  if (mass > 8) {
-    const q = Math.floor(mass / stepH) * stepH;
-    return Math.round(Math.max(q, Math.min(mass, g)));
+// ---- Waterfall knoll: one rounded height field ----
+const KNOLL_LIP = 52;
+// Returns the rocky knoll height, or null outside its footprint.
+function storyNearCamera(x: number, z: number): boolean {
+  for (const place of REGION1_PLACES) {
+    if (Math.hypot(x - place.teeCamPos[0], z - place.teeCamPos[2]) < 5.5) return true;
   }
-  // Green side hills: smooth, irregular 1 m contours outside the playable valley (collision unchanged).
+  // Additional story views: passage to the castle and the close view of the king.
+  return Math.hypot(x - 12, z + 196) < 5.5 || Math.hypot(x - 18, z + 252) < 5.5
+    || Math.hypot(x - 9.5, z + 11) < 5.5;
+}
+
+function storyKnollHeightRaw(x: number, z: number): number | null {
+  if (x < -112 || x > 22 || z < -218 || z > -151) return null;
+  const road = region1RoadAt(z);
+  const roadDist = Math.abs(x - road.x);
+  if (roadDist < 7.5) return null;
+  if (storyNearCamera(x, z)) return null;
+  // Keep the castle-side foreground clear of the waterfall knoll.
+  if (z <= -203 && x > -40) return null;
+  const river = distToRiver(x, z);
+
+  if (x >= -76 && x <= -36) {
+    if (z >= -172) return river.dist < river.width + 1 ? 0 : 3;
+    if (z >= -176) return 21;
+    if (z >= -179) return 38;
+    if (z >= -188) return KNOLL_LIP - 1;
+    const back = -188 - z;
+    if (back > 22) return null;
+    const v = 52 - back * 1.7;
+    return Math.max(8, Math.round(v / 5) * 5);
+  }
+
+  const left = x < -76;
+  const out = left ? (-77 - x) : (x + 35);
+
+  // Irregular buttresses and recesses 4-9 m wide, 2-5 m deep.
+  const edges = [-112, -105, -98, -90, -84, -77, -36, -29, -23, -15, -10, -3, 5, 12, 23];
+  const reliefs = [0, 2.5, -1.0, 2.0, -1.5, 2.5, 4.0, -1.0, 3.5, -1.5, 2.5, -1.5, 2.0, -1.0];
+  let bi = 0;
+  while (bi < reliefs.length - 1 && x >= edges[bi + 1]) bi++;
+  const relief = reliefs[bi];
+
+  let h: number | null = null;
+  const width = left ? 20 : 32;
+
+  // Radial distance from the shoulder tops; the right side falls both outward and toward the camera.
+  const lateral = out / width;
+  const forward = (z + 184 - relief) / 18;
+  const backward = (-184 - z) / 25;
+  let rho: number;
+  if (forward > 0) {
+    // Steeper at the two rock heads, broader sloping shoulders farther out.
+    const steep = left ? 1.25 : 1.0;
+    rho = Math.sqrt(lateral * lateral + Math.pow(forward, 2) * steep * 0.72);
+  } else {
+    rho = Math.sqrt(lateral * lateral + backward * backward);
+  }
+
+  if (rho < 1.0) {
+    // Jittered coherent shoulder patches avoid long horizontal bands.
+    const wobble = (noise2D(x / 8, z / 8, 1902) - 0.5) * 0.10;
+    const rr = Math.max(0, rho + wobble * smoothstep(0, 0.2, rho));
+    const cuts = [0.20, 0.34, 0.46, 0.58, 0.69, 0.80, 0.90, 1.0];
+    const levels = left ? [57, 50, 44, 37, 30, 23, 16, 10] : [56, 49, 42, 36, 29, 22, 15, 10];
+    let idx = 0;
+    while (idx < cuts.length - 1 && rr >= cuts[idx]) idx++;
+    h = levels[idx];
+
+    // Rock heads frame the lip itself.
+    if (out <= 2 && z <= -177 && z >= -187) h = left ? 57 : 56;
+    // Lower the front of the right head so the wall beside the water breaks into stepped rock.
+    if (!left && out <= 2 && z > -177 && z <= -170) {
+      h = z <= -173 ? 43 : 28;
+    }
+  }
+
+  // Lower right cliff: broad protruding ledges and grass shelves break up the vertical face.
+  if (!left) {
+    const shelves = [
+      [-31, -169, 5.5, 5.0, 31],
+      [-25, -167, 6.0, 5.5, 25],
+      [-18, -168, 6.5, 6.0, 21],
+      [-11, -172, 6.0, 6.0, 17],
+      [-29, -163, 5.0, 3.5, 15],
+      [-21, -161, 6.0, 4.0, 12],
+      [-13, -164, 5.5, 4.5, 11],
+      [-23, -173, 5.0, 4.0, 33],
+      [-16, -176, 5.0, 5.0, 28],
+    ] as const;
+    for (const [sx, sz, rx, rz, sh] of shelves) {
+      const e = Math.pow((x - sx) / rx, 2) + Math.pow((z - sz) / rz, 2);
+      if (e < 1) h = Math.max(h ?? -100, sh);
+    }
+  }
+
+  // Right extension and embankment beside the road: same rock field sloping into meadow.
+  if (!left && x > -18) {
+    const front = -179 + relief * 0.8 - Math.max(0, x + 10) * 0.15;
+    const back = -202;
+    if (z < front && z > back) {
+      const lateralDrop = Math.max(0, x + 18) * 0.72;
+      const frontDrop = Math.max(0, z - (front - 8)) * 1.65;
+      const backDrop = Math.max(0, back + 9 - z) * 1.8;
+      const raw = 32 - lateralDrop - frontDrop - backDrop
+        + (noise2D(x / 7, z / 7, 1905) - 0.5) * 5;
+      if (raw > 7) {
+        const off = bi % 3;
+        const level = 7 + Math.floor((raw - 7) / 4) * 4 + off;
+        h = Math.max(h ?? -100, Math.min(Math.round(raw), level));
+      }
+    }
+  }
+
+  if (h === null) return null;
+  if (z > -171 && river.dist < river.width) return null;
+  if (z > -151) return null;
+  // Blend the lowest fringe into grass.
+  return Math.round(h);
+}
+
+const storyKnollCache = new Map<number, number>();
+function storyKnollHeight(x: number, z: number): number | null {
+  if (x < -112 || x > 22 || z < -218 || z > -151) return null;
+  if (!Number.isInteger(x) || !Number.isInteger(z)) return storyKnollHeightRaw(x, z);
+  const key = (x + 512) * 1024 + (z + 512);
+  const v = storyKnollCache.get(key);
+  if (v !== undefined) return v === -999 ? null : v;
+  const h = storyKnollHeightRaw(x, z);
+  storyKnollCache.set(key, h === null ? -999 : h);
+  return h;
+}
+
+function storyKnollColour(x: number, y: number, z: number, top: boolean, h: number): number {
+  const p = noise2D(x / 6.5 + y / 23, z / 6.5 - y / 11, 1911) * 0.65
+    + noise2D(x / 4.5 - y / 8, z / 4.5 + y / 13, 1912) * 0.35;
+  const grass = h <= 12 || top;
+  if (top) {
+    if (x >= -76 && x <= -36 && z < -172 && z >= -188) return z < -180 ? 0x3f9fbe : 0x77746a;
+    return p > 0.5 ? 0x5fa646 : 0x559c40;
+  }
+  void grass;
+  const moss = noise2D(x / 5.5 + y / 9, z / 5.5 - y / 7, 1913);
+  if (moss > 0.69) return 0x4f813e;
+  if (y === h && h > 12) return 0x4e8e3c;
+  return p < 0.40 ? 0x7d7567 : p < 0.56 ? 0x898072 : 0x948a79;
+}
+
+const storyHeightCache = new Map<number, number>();
+function storyMountainHeight(wx: number, wz: number, step: number): number {
+  if (!Number.isInteger(wx) || !Number.isInteger(wz)) return storyPyramidGround(wx, wz, storyMountainHeightRaw(wx, wz, step));
+  const key = (wx + 1024) * 2048 + (wz + 1024);
+  const cached = storyHeightCache.get(key);
+  if (cached !== undefined) return cached;
+  const h = storyPyramidGround(wx, wz, storyMountainHeightRaw(wx, wz, step));
+  storyHeightCache.set(key, h);
+  return h;
+}
+
+// Broad dune/hill supporting the distant golden pyramid above the compressed visual terrain.
+function storyPyramidGround(x: number, z: number, base: number): number {
+  const dx = x - 365, dz = z + 520;
+  if (Math.abs(dx) > 230 || Math.abs(dz) > 230) return base;
+  const d = Math.hypot(dx, dz) + (noise2D(x / 35, z / 35, 1961) - 0.5) * 16;
+  if (d >= 220) return base;
+  const top = Math.round(region1GroundY(365, -520) - 8);
+  const t = smoothstep(62, 220, d);
+  const hill = lerp(top, base, t);
+  return Math.round(Math.max(base, hill));
+}
+
+function storyMountainHeightRaw(wx: number, wz: number, step: number): number {
+  void step;
+  const knoll = storyKnollHeight(wx, wz);
+  if (knoll !== null) return knoll;
+  // Clear leftover old waterfall terrain immediately around the redesigned knoll.
+  const aroundKnoll = wx >= -112 && wx <= 22 && wz >= -218 && wz <= -151;
+
+  const g = region1GroundY(wx, wz);
+  const cell = storyMountainCell(wx, wz);
+  const mass = cell.h;
+
+  let base: number;
   const side = storySideAmount(wx, wz);
   if (side > 0) {
     const ox = (noise2D(wx / 30, wz / 30, 1451) - 0.5) * 12;
@@ -1170,21 +1415,77 @@ function storyMountainHeight(wx: number, wz: number, step: number): number {
       const v = region1GroundY(wx + ox + sx, wz + oz + sz);
       sum += w * (v > 26 ? 26 + (v - 26) * 0.28 : v);
     }
-    let centre = g > 26 ? 26 + (g - 26) * 0.28 : g;
+    const centre = g > 26 ? 26 + (g - 26) * 0.28 : g;
     const smooth = lerp(centre, sum / 8, side);
     if (smooth > 6) {
       const ripple = (noise2D(wx / 14, wz / 14, 1453) - 0.5) * 1.2 * side;
-      return Math.round(smooth + ripple);
+      base = Math.round(smooth + ripple);
+    } else base = Math.round(smooth);
+  } else {
+    const wobble = (noise2D(wx * 0.045, wz * 0.045, 1451) - 0.5) * 1.6;
+    if (g > 26) {
+      const compressed = 26 + (g - 26) * 0.28;
+      base = Math.round(26 + Math.floor(compressed - 26 + wobble));
+    } else {
+      base = Math.round(g > 6 ? 6 + Math.floor(g - 6 + wobble) : g);
     }
-    return Math.round(smooth);
   }
-  // Low valley floor: preserve the existing surface near roads, river and tees.
-  const wobble = (noise2D(wx * 0.045, wz * 0.045, 1451) - 0.5) * 1.6;
-  if (g > 26) {
-    const compressed = 26 + (g - 26) * 0.28;
-    return Math.round(26 + Math.floor(compressed - 26 + wobble));
+
+  // Round off the bare hill on the right of the village view.
+  if (wx > 48 && wx < 165 && wz > -145 && wz < -45) {
+    const rr = Math.hypot((wx - 105) / 62, (wz + 96) / 43);
+    if (rr < 1.15) {
+      const dome = 24 + 14 * Math.max(0, Math.cos(Math.min(1, rr / 1.15) * Math.PI / 2));
+      const w = 1 - smoothstep(0.65, 1.15, rr);
+      const river = distToRiver(wx, wz);
+      if (river.dist > river.width + 5) {
+        const rounded = dome + (noise2D(wx / 20, wz / 20, 1921) - 0.5) * 2;
+        base = Math.round(lerp(base, rounded, w));
+      }
+    }
   }
-  return Math.round(g > 6 ? 6 + Math.floor(g - 6 + wobble) : g);
+
+  if (aroundKnoll) {
+    const road = region1RoadAt(wz);
+    const river = distToRiver(wx, wz);
+    if (Math.abs(wx - road.x) >= 7 && river.dist > river.width) {
+      // Blend the surrounding ground so the old waterfall wall cannot reappear.
+      const wx0 = smoothstep(-112, -101, wx) * (1 - smoothstep(13, 22, wx));
+      const wz0 = smoothstep(-218, -209, wz) * (1 - smoothstep(-158, -151, wz));
+      const w = wx0 * wz0;
+      const meadow = 9 + (noise2D(wx / 16, wz / 16, 1931) - 0.5) * 2;
+      if (base > meadow) base = Math.round(lerp(base, meadow, w));
+    }
+  }
+
+  // Castle foreground meadow: remove the isolated terrace line and the raised left ledge.
+  if (wx > -65 && wx < 12 && wz > -272 && wz < -198 && storyNearCamera(wx, wz)) {
+    base = 19;
+    return base;
+  }
+  if (wx > -65 && wx < 5 && wz > -272 && wz < -198) {
+    const w = smoothstep(-65, -53, wx) * (1 - smoothstep(-6, 5, wx))
+      * smoothstep(-272, -262, wz) * (1 - smoothstep(-204, -198, wz));
+    base = Math.round(lerp(base, 19, w));
+  }
+
+  if (mass > 8) {
+    // Keep castles, roads and the foreground meadow open; visual terrain only.
+    const road = region1RoadAt(wz);
+    const castle = Math.hypot((wx - 18) * 0.85, (wz + 282) * 0.75);
+    let allow = smoothstep(24, 38, Math.abs(wx - road.x));
+    allow = Math.max(allow, smoothstep(305, 330, -wz));
+    allow *= smoothstep(30, 43, castle);
+    if (wz > -270 && wz < -204 && wx > -55 && wx < 48) {
+      allow *= 1 - (smoothstep(-272, -260, wz) * (1 - smoothstep(-215, -204, wz)));
+    }
+    if (allow > 0) {
+      const mh = allow >= 0.999 ? cell.q : Math.round(lerp(base, cell.q, allow));
+      if (allow >= 0.999) return cell.q > base || cell.h > 20 ? cell.q : base;
+      return Math.max(base, mh);
+    }
+  }
+  return base;
 }
 
 function storySideAmount(x: number, z: number): number {
@@ -1206,26 +1507,43 @@ function storyMix(a: number, b: number, t: number): number {
   return (r << 16) | (g << 8) | bl;
 }
 
-// 8-10 % pale blue distance haze on the mountain massif only.
+function storyIsMountain(x: number, z: number, h: number): boolean {
+  if ((x > 310 && z < -480) || Math.hypot(x + 340, z + 640) < 115) return false;
+  if (storyKnollHeight(x, z) !== null) return false;
+  const c = storyMountainCell(x, z);
+  return c.h > 8 && h >= Math.min(c.q, c.h) - 8 && h > 18;
+}
+
+// Mountain colour patches span 4-9 m in all three dimensions.
 function storyMassifColour(x: number, z: number, h: number, top: boolean): number | null {
+  if (storyKnollHeight(x, z) !== null) return null;
   if ((x > 310 && z < -480) || Math.hypot(x + 340, z + 640) < 115) return null;
-  if (storyPeakMassHeight(x, z) <= 8) return null;
+  const c = storyMountainCell(x, z);
+  if (c.h <= 8) return null;
+
+  // Road-adjacent ground remains ordinary ground even where a distant peak's base reaches it.
+  const road = region1RoadAt(z);
+  if (Math.abs(x - road.x) < 30 && -z < 315) return null;
+  if (Math.hypot((x - 18) * 0.85, (z + 282) * 0.75) < 34) return null;
+
+  const p = noise2D(x / 6.5 + h / 6.5, z / 6.5 - h / 6.5, 1471) * 0.5
+    + noise2D(x / 7.5 - z / 9.0 + h / 8.0, z / 7.5 + x / 11.0 + h / 7.0, 1472) * 0.5;
   let colour: number;
-  const n = noise2D(x / 8, z / 8 + h / 40, 1471);
-  const rock = n < 0.40 ? 0x6f7f91 : n < 0.60 ? 0x78889a : 0x8191a2;
-  let relative = 0;
-  const mass = storyPeakMassHeight(x, z);
-  let peak = 0;
-  for (const pk of STORY_PEAK_DEFS) {
-    const d = Math.hypot((x - pk.x) / pk.rx, (z - pk.z) / pk.rz);
-    if (d < 1.2) peak = Math.max(peak, pk.h * Math.max(0, 1 - Math.max(0, d - 0.55)) );
-  }
-  relative = h / Math.max(40, peak || 80);
-  if (storySnowAt(x, z, h)) colour = top ? 0xeeede5 : 0xe2e5e3;
-  else if (top && relative < 0.45 && mass < 45) colour = 0x467d43;
+  const rock = p < 0.42 ? 0x778496 : p < 0.57 ? 0x8190a1 : 0x8b99aa;
+  if (storySnowAt(x, z, top ? h : h + 0.5)) colour = 0xf4f6f5;
+  else if (top && c.h < c.peak * 0.30) colour = p < 0.5 ? 0x467d43 : 0x4b8447;
   else colour = rock;
-  const farther = smoothstep(120, 700, Math.hypot(x, z + 100));
-  return storyMix(colour, 0xa9c7e4, 0.08 + 0.02 * farther);
+  if (!top) colour = storyMix(colour, 0x000000, 0.10);
+
+  const dist = storyCastleLayout
+    ? Math.hypot(x - 4, z + 201)
+    : Math.hypot(x + 7.7, z - 14.5);
+  const haze = dist >= 250
+    ? 0.25 + 0.05 * smoothstep(250, 500, dist)
+    : storyCastleLayout
+      ? 0.12 + 0.16 * smoothstep(90, 220, dist)
+      : 0.10 + 0.15 * smoothstep(100, 250, dist);
+  return storyMix(colour, 0xa9c7e4, haze);
 }
 
 function buildStoryMountainLedges(): VoxelChunkData[] {
@@ -1336,14 +1654,22 @@ function emitHeightfieldRing(
         topHex = f > 0.62 ? 0x4f9a52 : f > 0.45 ? 0x468f4a : 0x3f8446;
       }
 
-      const massifTop = storyMassifColour(wx, wz, h, true);
+      const outerKnoll = storyKnollHeight(wx, wz);
+      let massifTop = storyMassifColour(wx, wz, h, true);
+      const pyramidDune = Math.hypot(wx - 365, wz + 520);
+      if (pyramidDune < 215) {
+        const blend = 1 - smoothstep(130, 215, pyramidDune);
+        const sand = storyMix(0xd9bd88, 0xb8c5c8, 0.25);
+        massifTop = storyMix(topHex, sand, blend);
+      }
+      if (outerKnoll !== null) massifTop = storyKnollColour(wx, h, wz, true, h);
       const sideMeadow = massifTop === null && !inDesert && !inVolcano && storySideAmount(wx, wz) > 0 && h >= 5 && distToRiver(wx, wz).dist > distToRiver(wx, wz).width + 3;
       if (massifTop !== null) topHex = massifTop;
       else if (sideMeadow) topHex = storyMeadowGreen(wx, wz);
 
       // Distant peaks: calm horizontal rock strata (bands every ~12 m) instead of an empty white face
       // Story ch1: no horizontal strata bands; one stone tone, snow only on the caps.
-      const [tr, tg, tb] = varyHexColor(topHex, ix, Math.round(h), iz, sideMeadow ? 1 : h >= 42 ? 4 : 10, sideMeadow ? 0 : 3);
+      const [tr, tg, tb] = varyHexColor(topHex, ix, Math.round(h), iz, massifTop !== null ? 0 : sideMeadow ? 1 : h >= 42 ? 4 : 10, massifTop !== null || sideMeadow ? 0 : 3);
       // Top face (+Y)
       const aoT = maxDrop > step * 2 && !sideMeadow ? 236 : 255;
       st.push(wx, h, wz, step, step, tr, tg, tb, FACE_PY, CHUNK_MAT_OPAQUE, aoT, aoT, aoT, aoT);
@@ -1368,8 +1694,12 @@ function emitHeightfieldRing(
                   ? 0x696e79
                   : 0x7f796e;
           const massifSide = storyMassifColour(wx, wz, Math.min(h, nbH + span * 0.5), false);
-          const finalSide = massifSide !== null ? massifSide : sideMeadow ? storyMix(storyMeadowGreen(wx, wz), 0x62a646, 0.35) : sideHex;
-          const [sr, sg, sb] = varyHexColor(finalSide, ix + dir, Math.round(h), iz, sideMeadow ? 1 : h >= 42 ? 3 : 8, sideMeadow ? 0 : 3);
+          const originalFinalSide = outerKnoll !== null ? storyKnollColour(wx, Math.round(h - 2), wz, false, h + 1) : massifSide !== null ? massifSide : sideMeadow ? storyMix(storyMeadowGreen(wx, wz), 0x62a646, 0.35) : sideHex;
+          const finalSide = pyramidDune < 215
+            ? storyMix(originalFinalSide, storyMix(0xcbb17f, 0xaab8bd, 0.25), 1 - smoothstep(130, 215, pyramidDune))
+            : originalFinalSide;
+          const uniformSide = sideMeadow || massifSide !== null || outerKnoll !== null;
+          const [sr, sg, sb] = varyHexColor(finalSide, ix + dir, Math.round(h), iz, uniformSide ? 0 : h >= 42 ? 3 : 8, uniformSide ? 0 : 3);
           // Story ch1: side faces of mountain steps only slightly darker than tops, so terraces do not read as stripes.
           // Story ch1: alternate light/dark per terrace level so the larger steps read as clear bands.
           // Only the high rock mountains get alternating bands; green hills keep soft step sides (dark bands read as contours).
@@ -1459,6 +1789,8 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
   const pyX = 365;
   const pyZ = -520;
   const pyY = region1GroundY(pyX, pyZ) - 8;
+  // Solid foundation reaching well below the surrounding dune.
+  vol.fillWorldBox(pyX - 40, pyY - 30, pyZ - 40, pyX + 40, pyY, pyZ + 40, 0xd8b878, CHUNK_MAT_OPAQUE, 2, 0);
   for (let t = 0; t < 11; t++) {
     const hw = 42 - t * 3.6;
     const isCap = t >= 9;
@@ -1633,6 +1965,23 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
 // ----------------------------------------------------------------------------
 
 let cachedTerrainChunks: VoxelChunkData[] | null = null;
+const storyStageTerrainCache = new Map<number, VoxelChunkData[]>();
+
+function getStoryStageTerrain(idx: number): VoxelChunkData[] {
+  const variant = idx === 0 ? 0 : 1;
+  const found = storyStageTerrainCache.get(variant);
+  if (found) return found;
+  STORY_PEAK_DEFS = variant === 0 ? STORY_VILLAGE_PEAKS : STORY_CASTLE_PEAKS;
+  storyCastleLayout = variant !== 0;
+  storyMountainCells.clear();
+  storyHeightCache.clear();
+  cachedTerrainChunks = null;
+  const chunks = getOrBuildRegion1Chunks();
+  storyStageTerrainCache.set(variant, chunks);
+  cachedTerrainChunks = null;
+  storyHeightCache.clear();
+  return chunks;
+}
 
 function getOrBuildRegion1Chunks(): VoxelChunkData[] {
   if (cachedTerrainChunks) return cachedTerrainChunks;
@@ -1910,7 +2259,7 @@ export function buildRegion1StoryStage(stageIndex: number): VoxelSceneSpec {
   // flying crown copy for the hit, parked below
   for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; b.add(18 + Math.cos(a) * 3.0, -300, -280 + Math.sin(a) * 3.0, 1.4, 1.4, 1.4, VoxelMat.GOLD, VOXEL_FLAG_GLOW, 'fx-crown'); }
 
-  const terrainChunks = getOrBuildRegion1Chunks();
+  const terrainChunks = getStoryStageTerrain(idx);
 
   return {
     mode: "story",
