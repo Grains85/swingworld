@@ -173,7 +173,13 @@ float4 sa = away ? float4(1, 1, 1, 1) : Texture2DSampleLevel(SurfaceA, SurfaceAS
 float4 sb = away ? float4(0.45, 1, 0, 1) : Texture2DSampleLevel(SurfaceB, SurfaceBSampler, Map, 0);
 float fairway = (sa.r * 255.0 - 128.0) / 10.0;
 float green = sa.g * 2.55;
-float bunker = sa.b * 2.55;
+float bunkerRaw = sa.b * 2.55;
+float2 bOff = float2(0.0010, 0.0010);
+float bN = away ? 2.55 : Texture2DSampleLevel(SurfaceA, SurfaceASampler, Map.xy + float2(0.0, bOff.y), 0).b * 2.55;
+float bS = away ? 2.55 : Texture2DSampleLevel(SurfaceA, SurfaceASampler, Map.xy - float2(0.0, bOff.y), 0).b * 2.55;
+float bE = away ? 2.55 : Texture2DSampleLevel(SurfaceA, SurfaceASampler, Map.xy + float2(bOff.x, 0.0), 0).b * 2.55;
+float bW = away ? 2.55 : Texture2DSampleLevel(SurfaceA, SurfaceASampler, Map.xy - float2(bOff.x, 0.0), 0).b * 2.55;
+float bunker = bunkerRaw * 0.40 + (bN + bS + bE + bW) * 0.15;
 float tee = (sa.a * 255.0 - 128.0) / 10.0;
 float shade = sb.r * 1.5;
 float water = sb.g * 2.55;
@@ -197,7 +203,7 @@ float edgeWarp = sin(xz.x * 0.19 + xz.y * 0.14) * 3.1 + cos(xz.x * 0.43 - xz.y *
 float fescuePatch = smoothstep(0.32, 0.84, 0.52 + 0.32 * sin(xz.x * 0.055 + xz.y * 0.042 + wander * 1.6) + 0.22 * cos(xz.x * 0.11 - xz.y * 0.085));
 float wStraw = smoothstep(4.2, 14.5, fairway + edgeWarp * 0.65) * fescuePatch * (1.0 - wWood) * (1.0 - wTee) * (1.0 - wFair) * (1.0 - wSemi) * lerp(0.16, 0.72, FescueAmt);
 float wHeather = smoothstep(0.18, 0.65, sin(xz.x * 0.27 - xz.y * 0.21 + wander * 2.4) * cos(xz.x * 0.33 + xz.y * 0.29)) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wWood);
-float wMud = 1.0 - smoothstep(0.96, 1.14, water + wander * 0.06);
+float wMud = (1.0 - smoothstep(0.92, 1.30, water + wander * 0.14 + (fineW - 1.0) * 0.06)) * (1.0 - wTee) * (1.0 - wGreen);
 float cartPath = sb.b;
 float pathMask = (1.0 - wFair) * (1.0 - wGreen) * (1.0 - wSand) * (1.0 - wTee) * (1.0 - wMud);
 float wPath = smoothstep(0.18, 0.50, cartPath) * pathMask;
@@ -303,7 +309,7 @@ c *= lerp(1.0, 0.80, smoothstep(0.25, 0.85, shade) * (1.0 - wFair * 0.65));
 float3 shoreCol = lerp(float3(0.036, 0.030, 0.020), float3(0.34, 0.28, 0.18) * lerp(float3(1,1,1), sd, 0.65), isCoast); c = lerp(c, shoreCol, wMud * lerp(0.85, 0.96, isCoast));
 c = lerp(c, cSemi * 0.54, wLip * 0.88);
 c = lerp(c, cPathEdge, wPathEdge * 0.60);
-c = lerp(c, cPath, wPath);
+c = lerp(c, lerp(cPathEdge, cPath, 0.48), wPath * 0.65);
 c = lerp(c, lerp(cSand, cSandWall, wSandInnerWall * 0.82), wSand);
 // Slope-dependent layered granite/slate cliff rock (coastal cliffs expose at ~26 deg, highlands at ~28 deg, alpine at ~32 deg)
 float cliffStart = lerp(lerp(0.84, 0.56, isLushWorld), lerp(0.90, 0.88, isHeath), max(isCoast, isHeath));
@@ -383,9 +389,9 @@ if (isCartoon > 0.01)
     // Autumn Ridge: dominant rich olive-sage green rough with restrained 25% warm ochre drifts & scattered autumn leaves
     float3 swA = lerp(float3(0.024, 0.064, 0.015), float3(0.082, 0.088, 0.022), smoothstep(0.44, 0.84, swDrift));
     swA = lerp(swA, float3(0.018, 0.054, 0.013), smoothstep(0.42, 0.70, swMacro * 0.5 + swPatch * 0.5));
-    float swLeaf = smoothstep(0.66, 0.84, swClump * 0.55 + swTuft * 0.45) * smoothstep(0.35, 0.70, swPatch);
+    float swLeaf = smoothstep(0.56, 0.80, swClump * 0.55 + swTuft * 0.45) * smoothstep(0.28, 0.65, swPatch) * smoothstep(0.08, 0.42, shade);
     swA = lerp(swA, lerp(float3(0.160, 0.052, 0.012), float3(0.320, 0.145, 0.022), swFine), swLeaf * 0.62);
-    swA = lerp(swA, float3(0.065, 0.042, 0.020), saturate(wMud) * 0.50);
+    swA = lerp(swA, lerp(float3(0.036, 0.026, 0.015), float3(0.078, 0.056, 0.028), swClump), saturate(wMud) * 0.78);
 
     float3 swGround = lerp(swH, swA, swAut);
     swGround *= lerp(0.72, 1.26, swClump * 0.45 + swTuft * 0.35 + swFine * 0.20);
@@ -404,9 +410,9 @@ if (isCartoon > 0.01)
     // Warm granular ivory-tan championship bunker sand (zero white plaster, zero moulded inner rim, zero dark halo!)
     float swRake = sin(dot(xz, float2(0.80, 0.60)) * 36.0 + swWarp.x * 8.0) * saturate(1.0 - swPx * 10.0);
     float swSandMacro = 0.91 + 0.16 * (swPatch * 0.55 + swClump * 0.45);
-    float3 swSandCol = float3(0.34, 0.27, 0.18) * swSandMacro * (0.90 + 0.15 * swFine + 0.045 * swRake);
+    float3 swSandCol = float3(0.355, 0.285, 0.195) * swSandMacro * (0.93 + 0.09 * swFine + 0.035 * swRake);
     float3 swWallCol = float3(0.25, 0.195, 0.128) * lerp(0.90, 1.08, swTuft);
-    float swSoftEdge = smoothstep(0.985, 1.006, bunker + (swTuft - 0.5) * 0.028);
+    float swSoftEdge = smoothstep(0.962, 1.014, bunker + (swPatch - 0.5) * 0.012);
     c = lerp(c, lerp(swSandCol, swWallCol, saturate(wSandInnerWall) * 0.32), (1.0 - swSoftEdge) * swReal);
     c = lerp(c, c * 0.84, saturate(wLip) * 0.52 * swReal);
     #undef SW_N

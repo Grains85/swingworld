@@ -1883,8 +1883,25 @@ void AHqWorld::BuildGround()
 		const int32 CI = FMath::Clamp(I, 0, Hole.Nx - 1);
 		const int32 CJ = FMath::Clamp(J, 0, Hole.Nz - 1);
 		const float RawY = Hole.Heights[CJ * Hole.Nx + CI];
-		if (!bArchSculpt) return RawY;
-		return HqCourseArch::SculptGroundHeight(Hole, Hole.MinX + CI * StepX, Hole.MinZ + CJ * StepZ, RawY);
+		float Y = bArchSculpt ? HqCourseArch::SculptGroundHeight(Hole, Hole.MinX + CI * StepX, Hole.MinZ + CJ * StepZ, RawY) : RawY;
+		if (Hole.SurfaceRes > 0 && Hole.SurfaceA.Num() >= Hole.SurfaceRes * Hole.SurfaceRes * 4 && !Hole.bBlock)
+		{
+			const float U = (float)CI / FMath::Max(1, Hole.Nx - 1);
+			const float V = (float)CJ / FMath::Max(1, Hole.Nz - 1);
+			const int32 Si = FMath::Clamp(FMath::FloorToInt(U * Hole.SurfaceRes), 0, Hole.SurfaceRes - 1);
+			const int32 Sj = FMath::Clamp(FMath::FloorToInt(V * Hole.SurfaceRes), 0, Hole.SurfaceRes - 1);
+			const float Bk = Hole.SurfaceA[(Sj * Hole.SurfaceRes + Si) * 4 + 2] / 100.f;
+			if (Bk >= 0.99f && Bk <= 1.26f)
+			{
+				const float T = (Bk - 0.99f) / 0.27f;
+				Y += 0.13f * FMath::Sin(T * PI);
+			}
+			else if (Bk < 0.97f)
+			{
+				Y -= 0.08f * FMath::SmoothStep(0.97f, 0.84f, Bk);
+			}
+		}
+		return Y;
 	};
 	const TArray<FVector2D> None;
 	const TArray<FLinearColor> NoColour;
@@ -4476,7 +4493,7 @@ void AHqWorld::BuildCourseProps()
 			const float Z = Gz + ReedDice.FRandRange(-0.9f, 0.9f);
 			float Fw, Gr, Bk, Te, Wa;
 			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-			const float ShoreH = Hole.HeightAt(X, Z); if (Wa < 0.965f || Wa > 1.10f || ShoreH < Hole.WaterLevel - 0.06f || Fw < 1.2f || Te < 4.5f || Gr < 1.2f) continue; if (FMath::Sin(X * 0.24f + Z * 0.19f) < -0.22f) continue;
+			const float ShoreH = Hole.HeightAt(X, Z); if (Wa < 0.955f || Wa > 1.14f || ShoreH < Hole.WaterLevel - 0.08f || Fw < 1.1f || Te < 4.0f || Gr < 1.15f) continue; if (FMath::Sin(X * 0.22f + Z * 0.17f) < -0.38f) continue;
 			const float Y = FMath::Max(Hole.WaterLevel - 0.12f, Hole.HeightAt(X, Z));
 			const FVector CenterU = Hq::ToUnreal(X, Y, Z);
 			// 12 slender curved reed blades per clump
@@ -8158,7 +8175,7 @@ void AHqWorld::BuildCourseProps()
 		FRandomStream WfDice(Hole.Number * 3181 + 71);
 		const float HoleSpanM = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
 		const float StepM = Hole.bAutumn ? 2.6f : 3.2f;
-		const int32 MaxTufts = Hole.bAutumn ? 3400 : 1600;
+		const int32 MaxTufts = 0; // Replaced by GPU-instanced PlaceGrass (no hole-length cap!)
 		int32 Tufts = 0;
 		for (float FwdM = 8.f; FwdM <= HoleSpanM + 58.f && Tufts < MaxTufts; FwdM += StepM)
 		for (float SideM = -62.f; SideM <= 62.f && Tufts < MaxTufts; SideM += StepM)
@@ -8927,6 +8944,90 @@ void AHqWorld::BuildCourseProps()
 	}
 
 	// =========================================================================
+	// 18b. SMOOTH 3D SPLINE GRAVEL CART PATH RIBBON
+	if (Hole.SurfaceRes > 0 && Hole.SurfaceB.Num() >= Hole.SurfaceRes * Hole.SurfaceRes * 4 && !Hole.bBlock && !Hole.bCartoon)
+	{
+		const float HoleDistM = FVector2D::Distance(FVector2D(Hole.Tee.X, Hole.Tee.Z), FVector2D(Hole.Pin.X, Hole.Pin.Z));
+		const float CpCos = FMath::Cos(Hole.TeeHeading);
+		const float CpSin = FMath::Sin(Hole.TeeHeading);
+		TArray<FVector2D> RawPts;
+		for (float Fwd = -8.f; Fwd <= HoleDistM + 30.f; Fwd += 3.5f)
+		{
+			double SumLat = 0.0, SumW = 0.0;
+			for (float Lat = -58.f; Lat <= 58.f; Lat += 1.0f)
+			{
+				const float X = Hole.Tee.X + CpCos * Lat + CpSin * Fwd;
+				const float Z = Hole.Tee.Z + CpSin * Lat - CpCos * Fwd;
+				const float U = (X - Hole.MinX) / Hole.Width;
+				const float V = (Z - Hole.MinZ) / Hole.Depth;
+				if (U <= 0.f || V <= 0.f || U >= 1.f || V >= 1.f) continue;
+				const int32 Idx = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
+				const float Pv = Hole.SurfaceB[Idx + 2] / 255.f;
+				if (Pv > 0.25f) { SumLat += Lat * Pv; SumW += Pv; }
+			}
+			if (SumW > 0.35)
+			{
+				const float MeanLat = (float)(SumLat / SumW);
+				RawPts.Add(FVector2D(Hole.Tee.X + CpCos * MeanLat + CpSin * Fwd, Hole.Tee.Z + CpSin * MeanLat - CpCos * Fwd));
+			}
+		}
+		if (RawPts.Num() >= 4)
+		{
+			for (int32 Pass = 0; Pass < 5; Pass++)
+			{
+				TArray<FVector2D> Sm = RawPts;
+				for (int32 i = 1; i < RawPts.Num() - 1; i++)
+				{
+					if (FVector2D::Distance(RawPts[i], RawPts[i - 1]) < 12.f && FVector2D::Distance(RawPts[i], RawPts[i + 1]) < 12.f)
+						Sm[i] = RawPts[i - 1] * 0.25f + RawPts[i] * 0.50f + RawPts[i + 1] * 0.25f;
+				}
+				RawPts = MoveTemp(Sm);
+			}
+			UProceduralMeshComponent* PathRibbon = NewObject<UProceduralMeshComponent>(this);
+			PathRibbon->SetupAttachment(RootComponent);
+			PathRibbon->SetMobility(EComponentMobility::Static);
+			PathRibbon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			PathRibbon->SetCastShadow(false);
+			PathRibbon->bUseAsyncCooking = true;
+			PathRibbon->RegisterComponent();
+			HoleParts.Add(PathRibbon);
+			TArray<FVector> PV, PN; TArray<FVector2D> PUv; TArray<int32> PT;
+			float DistAcc = 0.f;
+			const float HalfW = 1.15f;
+			for (int32 i = 0; i < RawPts.Num(); i++)
+			{
+				const FVector2D Prev = RawPts[FMath::Max(0, i - 1)];
+				const FVector2D Next = RawPts[FMath::Min(RawPts.Num() - 1, i + 1)];
+				if (i > 0) DistAcc += FVector2D::Distance(RawPts[i], RawPts[i - 1]);
+				FVector2D Dir = (Next - Prev).GetSafeNormal();
+				if (Dir.IsNearlyZero()) Dir = FVector2D(CpSin, -CpCos);
+				const FVector2D Right(-Dir.Y, Dir.X);
+				const FVector2D PL = RawPts[i] - Right * HalfW;
+				const FVector2D PR = RawPts[i] + Right * HalfW;
+				const float YL = Hole.HeightAt(PL.X, PL.Y) + 0.032f;
+				const float YR = Hole.HeightAt(PR.X, PR.Y) + 0.032f;
+				const int32 V0 = PV.Num();
+				PV.Add(Hq::ToUnreal(PL.X, YL, PL.Y));
+				PV.Add(Hq::ToUnreal(PR.X, YR, PR.Y));
+				PN.Add(FVector::UpVector);
+				PN.Add(FVector::UpVector);
+				PUv.Add(FVector2D(0.f, DistAcc * 0.45f));
+				PUv.Add(FVector2D(1.f, DistAcc * 0.45f));
+				if (i > 0 && FVector2D::Distance(RawPts[i], RawPts[i - 1]) < 12.f)
+				{
+					PT.Append({ V0 - 2, V0, V0 - 1, V0 - 1, V0, V0 + 1 });
+				}
+			}
+			if (PT.Num() > 0)
+			{
+				const TArray<FVector2D> EmptyUv; const TArray<FLinearColor> EmptyCol; const TArray<FProcMeshTangent> EmptyTan;
+				PathRibbon->CreateMeshSection_LinearColor(0, PV, PT, PN, PUv, EmptyUv, EmptyUv, EmptyUv, EmptyCol, EmptyTan, false);
+				if (UMaterialInterface* GM = Asset<UMaterialInterface>(TEXT("/Game/SW/M_GravelPath.M_GravelPath")))
+					PathRibbon->SetMaterial(0, GM);
+			}
+		}
+	}
+
 	// 19. WATERSIDE TIMBER BOARDWALK (timber-boardwalk: Nordic boardwalk hugging pond edge)
 	// =========================================================================
 	if (Hole.SurfaceRes > 0 && Hole.Arch.HasFeature(TEXT("timber-boardwalk")))
@@ -9336,7 +9437,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	if (!Clump || Hole.SurfaceRes <= 0) return;
 	if (!Grass)
 	{
-		Grass = AddPlants(Clump, 30.f, 48.f);
+		Grass = AddPlants(Clump, 85.f, 120.f);
 		Grass->bEvaluateWorldPositionOffset = true;
 		Grass->SetMobility(EComponentMobility::Movable);
 		Grass->SetCastShadow(false);
@@ -9347,12 +9448,11 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	FRandomStream Dice(Hole.Number * 977 + 5);
 	TArray<FTransform> Where;
 	TArray<float> Tints;
-	Where.Reserve(30000);
-	constexpr int32 Tries = 11000;
+	Where.Reserve(42000);
+	constexpr int32 Tries = 30000;
 	for (int32 K = 0; K < Tries; K++)
 	{
-		// thicker near by, fading smoothly to 95m
-		const float R = 48.f * FMath::Pow(Dice.FRand(), 0.68f);
+		const float R = 115.f * FMath::Pow(Dice.FRand(), 0.70f);
 		const float A = Dice.FRand() * UE_TWO_PI;
 		const float X = Cx + FMath::Cos(A) * R;
 		const float Z = Cz + FMath::Sin(A) * R;
@@ -9361,43 +9461,59 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		if (U <= 0.f || V <= 0.f || U >= 1.f || V >= 1.f) continue;
 		const int32 I = (FMath::FloorToInt(V * Hole.SurfaceRes) * Hole.SurfaceRes + FMath::FloorToInt(U * Hole.SurfaceRes)) * 4;
 		const float Fairway = (Hole.SurfaceA[I] - 128) / 10.f;
+		const float GrVal = Hole.SurfaceA[I + 1] / 100.f;
+		const float BkVal = Hole.SurfaceA[I + 2] / 100.f;
 		const float Tee = (Hole.SurfaceA[I + 3] - 128) / 10.f;
-		// multi-octave organic noise breaks up any straight distance-field edges
+		const float WaVal = Hole.SurfaceB[I + 1] / 100.f;
+		const bool bPathTex = (Hole.SurfaceB[I + 2] > 90);
 		const float Noise = FMath::Sin(X * 0.21f + Z * 0.17f) * 2.4f
 		                  + FMath::Cos(X * 0.47f - Z * 0.39f) * 1.25f
 		                  + FMath::Sin(X * 1.07f + Z * 0.83f) * 0.5f;
 		const float EdgeFairway = Fairway + Noise * 0.32f;
-		if (EdgeFairway < 1.55f || Tee < 1.15f || Hole.SurfaceA[I + 1] < 100 + Hole.FringeNorm * 130 || Hole.SurfaceA[I + 2] < 114 || Hole.SurfaceB[I + 1] < 105 || Hole.SurfaceB[I + 2] > 85) continue;
+		const bool bBunkerRim = (BkVal >= 0.99f && BkVal <= 1.28f && GrVal >= 1.02f && Tee > 2.0f);
+		const bool bPondRim = (WaVal >= 0.96f && WaVal <= 1.38f && Tee > 2.0f && GrVal >= 1.08f);
+		if (!bBunkerRim && !bPondRim)
+		{
+			if (EdgeFairway < 1.45f || Tee < 1.5f || GrVal < 1.00f + Hole.FringeNorm * 1.15f || BkVal < 1.00f || WaVal < 0.98f || bPathTex) continue;
+		}
+		else
+		{
+			if (BkVal < 0.99f || WaVal < 0.96f || bPathTex) continue;
+		}
 		const float Y = Hole.HeightAt(X, Z);
-		if (Y < Hole.WaterLevel + 0.12f) continue;
-		// natural clumping in deeper rough/fescue so drifts & bare ground show organically
+		if (Y < Hole.WaterLevel - 0.02f) continue;
 		const float Shade = Hole.SurfaceB[I] / 170.f;
-		if (Dice.FRand() < Shade * 0.72f) continue;
-		const float ClumpWave = 0.5f + 0.5f * FMath::Sin(X * 0.78f + Noise * 0.4f) * FMath::Cos(Z * 0.73f - Noise * 0.35f);
-		if (Fairway > 4.5f && Dice.FRand() > 0.42f + ClumpWave * 0.58f) continue;
-		// Natural coastal fescue ramp: clean manicured tee collar (no thick dark wall right in front of Tee 1!), airy swaying fescue in rough
-		if (bCleanGrassCourse)
+		if (!bBunkerRim && !bPondRim && Dice.FRand() < Shade * 0.58f) continue;
+		const float ClumpWave = 0.5f + 0.5f * FMath::Sin(X * 0.62f + Noise * 0.4f) * FMath::Cos(Z * 0.58f - Noise * 0.35f);
+		if (!bBunkerRim && !bPondRim && Fairway > 4.2f && Dice.FRand() > 0.48f + ClumpWave * 0.52f) continue;
+		if (bCleanGrassCourse && !bBunkerRim && !bPondRim)
 		{
-			if (Tee < 3.2f) continue;
-			if (Tee < 11.0f && Dice.FRand() < 0.72f) continue;
+			if (Tee < 2.8f) continue;
+			if (Tee < 7.5f && Dice.FRand() < 0.55f) continue;
 		}
-		const float TeeRamp = FMath::SmoothStep(2.8f, 12.0f, Tee + Noise * 0.5f);
-		const float FarRamp = FMath::SmoothStep(1.6f, 12.0f, Fairway + Noise * 1.3f);
-		const float Tall = FMath::Lerp(0.052f, 0.26f, FarRamp * FMath::Lerp(0.24f, 1.0f, TeeRamp)) * Dice.FRandRange(0.68f, 1.25f);
-		const float Wide = Dice.FRandRange(0.60f, 0.96f);
-		Where.Add(FTransform(FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRand() * 360.f, Dice.FRandRange(-4.f, 4.f)), Hq::ToUnreal(X, Y - 0.015, Z), FVector(Wide, Wide, Tall)));
-		const float TeeGapBoost = (Tee > 1.5f && Tee < 22.f) ? FMath::Clamp((Noise + 1.4f) * 0.22f, 0.f, 0.52f) : 0.f;
+		const float TeeRamp = FMath::SmoothStep(2.2f, 9.5f, Tee + Noise * 0.4f);
+		const float FarRamp = FMath::SmoothStep(1.4f, 9.5f, Fairway + Noise * 1.1f);
+		float Tall = FMath::Lerp(0.16f, 0.52f, FarRamp * FMath::Lerp(0.38f, 1.0f, TeeRamp)) * Dice.FRandRange(0.72f, 1.32f);
+		float Wide = Dice.FRandRange(0.75f, 1.32f);
+		float YOff = -0.015f;
+		if (bBunkerRim)
+		{
+			Tall = Dice.FRandRange(0.24f, 0.54f);
+			Wide = Dice.FRandRange(0.85f, 1.38f);
+			YOff = 0.08f;
+		}
+		else if (bPondRim)
+		{
+			Tall = Dice.FRandRange(0.42f, 0.84f);
+			Wide = Dice.FRandRange(0.95f, 1.48f);
+		}
+		Where.Add(FTransform(FRotator(Dice.FRandRange(-8.f, 8.f), Dice.FRand() * 360.f, Dice.FRandRange(-8.f, 8.f)), Hq::ToUnreal(X, Y + YOff, Z), FVector(Wide, Wide, Tall)));
 		const float Dry = Hole.bAutumn
-			? FMath::Clamp(0.76f + Dice.FRandRange(0.f, 0.24f), 0.f, 1.f)
-			: FMath::Clamp(FMath::SmoothStep(1.4f, 9.0f, Fairway + Noise * 3.4f) + TeeGapBoost + 0.12f, 0.f, 1.f) * 0.48f * Dice.FRandRange(0.62f, 1.08f);
-		const FVector3f Green = Hole.bAutumn ? FVector3f(0.215f, 0.138f, 0.032f) : FVector3f(0.052f, 0.148f, 0.024f);
-		const FVector3f Straw = Hole.bAutumn ? FVector3f(0.340f, 0.205f, 0.056f) : FVector3f(0.180f, 0.192f, 0.048f);
-		FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry, 0.f, 1.f)) * Dice.FRandRange(0.78f, 1.18f);
-		// Subtle Nordic heather / wildflower accents scattered along the rough transition
-		if (Fairway > 2.2f && Dice.FRand() < 0.075f)
-		{
-			Tint = Hole.bAutumn ? FVector3f(0.24f, 0.095f, 0.085f) : FVector3f(0.26f, 0.22f, 0.055f);
-		}
+			? FMath::Clamp((bPondRim || bBunkerRim ? 0.62f : 0.45f) + 0.45f * ClumpWave + Dice.FRandRange(0.f, 0.16f), 0.f, 1.f)
+			: FMath::Clamp(FMath::SmoothStep(1.4f, 9.0f, Fairway + Noise * 2.8f) + 0.12f, 0.f, 1.f) * 0.48f * Dice.FRandRange(0.65f, 1.08f);
+		const FVector3f Green = Hole.bAutumn ? FVector3f(0.115f, 0.145f, 0.028f) : FVector3f(0.052f, 0.148f, 0.024f);
+		const FVector3f Straw = Hole.bAutumn ? FVector3f(0.320f, 0.215f, 0.052f) : FVector3f(0.180f, 0.192f, 0.048f);
+		FVector3f Tint = FMath::Lerp(Green, Straw, FMath::Clamp(Dry, 0.f, 1.f)) * Dice.FRandRange(0.80f, 1.18f);
 		Tints.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
 	}
 	// Lush dense green fescue border ribbon right along the front & sides of the tee deck (Whispering Pines signature!)
