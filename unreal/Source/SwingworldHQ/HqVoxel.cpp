@@ -358,8 +358,17 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		VoxelMatByIndex[I] = MatId;
 		VoxelScale[I] = FVector(V.Sz, V.Sx, V.Sy);
 		const FVector PosU = Hq::ToUnreal(V.X, V.Y, V.Z);
-		const FVector ScaleU(V.Sz, V.Sx, V.Sy);
-		Buckets.FindOrAdd(MatId).Add(FTransform(FRotator::ZeroRotator, PosU, ScaleU));
+		FVector ScaleU(V.Sz, V.Sx, V.Sy);
+		FVector PlaceU = PosU;
+		// Story ch1: bit 15 = already removed before this scene was built (completed quest step).
+		const bool bGone = (V.Flags & 0x8000) != 0;
+		if (bGone)
+		{
+			VoxelAlive[I] = false;
+			PlaceU = FVector(0, 0, -100000.0);
+			ScaleU = FVector::ZeroVector;
+		}
+		Buckets.FindOrAdd(MatId).Add(FTransform(FRotator::ZeroRotator, PlaceU, ScaleU));
 		BucketVoxelIndices.FindOrAdd(MatId).Add(I);
 	}
 

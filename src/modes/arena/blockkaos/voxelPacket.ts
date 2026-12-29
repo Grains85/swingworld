@@ -87,7 +87,10 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
     dv.setFloat32(off + 16, v.sy, true);
     dv.setFloat32(off + 20, v.sz, true);
     dv.setUint16(off + 24, v.mat, true);
-    dv.setUint16(off + 26, v.flags, true);
+    // Story ch1: bit 15 marks a voxel that is already gone (completed quest step or destroyed).
+    // Unreal hides it while building, so a rebuilt or freshly loaded scene never shows it, even
+    // when removal deltas arrive before the async packet build finishes. Index stays stable.
+    dv.setUint16(off + 26, v.alive === false ? (v.flags | 0x8000) : (v.flags & 0x7fff), true);
     off += 28;
   }
 

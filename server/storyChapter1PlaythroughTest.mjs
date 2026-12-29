@@ -48,6 +48,26 @@ function assertRemovedAfterKeyChange(mode, tag, profile) {
   const missing = idx.filter((i) => !sent.has(i));
   assert.equal(missing.length, 0, profile + " " + tag + " stays removed in Unreal after stage change (" + missing.length + " of " + idx.length + " not re-sent)");
 }
+// Unreal builds the packet asynchronously. Model a slow load: the scene is built from the packet
+// alone, and any removal delta that arrives before the build ends is lost (applied to the old scene).
+// The finished scene must still have completed quest steps gone, via packet flag bit 15.
+function packetGoneFlags(mode) {
+  const buf = mode.hqHole();
+  const dv = new DataView(buf);
+  const jsonLen = dv.getUint32(8, true);
+  let off = 12 + ((jsonLen + 3) & ~3);
+  const count = dv.getUint32(off, true); off += 4;
+  const gone = [];
+  for (let i = 0; i < count; i++) gone.push((dv.getUint16(off + i * 28 + 26, true) & 0x8000) !== 0);
+  return gone;
+}
+function assertGoneInPacket(mode, tag, profile, wantGone = true) {
+  const gone = packetGoneFlags(mode);
+  const idx = mode.spec.voxels.map((v, i) => (v.tag === tag ? i : -1)).filter((i) => i >= 0);
+  assert(idx.length > 0, tag + " exists");
+  const bad = idx.filter((i) => gone[i] !== wantGone);
+  assert.equal(bad.length, 0, profile + " " + tag + (wantGone ? " flagged gone" : " not flagged gone") + " in the Unreal packet (" + bad.length + " of " + idx.length + " wrong)");
+}
 function travel(mode, next) {
   assert.equal(mode.phase, "stageClear");
   for (let f = 0; f < 60 * 8 && mode.stageIndex !== next; f++) mode.update(1 / 60);
@@ -71,6 +91,7 @@ for (const profile of ["adult", "kids"]) {
   const mode = newMode(); mode.loadStage(0, true);
   const limit = profile === "kids" ? 3 : 6;
   const counts = [];
+  assertGoneInPacket(mode, "p1-gate", profile + " before bell:", false);
   // misses + help at the village
   shoot(mode, 60, 5, 0.3, 0.5);
   shoot(mode, -60, 5, 0.3, 0.5);
@@ -87,6 +108,18 @@ for (const profile of ["adult", "kids"]) {
   const t1 = travel(mode, 1);
   assert.notEqual(mode.hqKey(), keyBefore, profile + " stage change gives a new hole key");
   assertRemovedAfterKeyChange(mode, "p1-gate", profile);
+  assertGoneInPacket(mode, "p1-gate", profile + " slow load after stage change:");
+  // app restart in the middle of the chapter: fresh mode, saved bellRung, packet built before any update
+  const restarted = newMode();
+  assert.equal(restarted.storyQuestProgress.region1.bellRung, true, profile + " restart keeps bell");
+  assertGoneInPacket(restarted, "p1-gate", profile + " restart mid-chapter:");
+  restarted.dispose();
+  // more than 600 removals: flag every voxel dead and check the packet carries all of them
+  const many = newMode();
+  for (const v of many.spec.voxels) v.alive = false;
+  const g = packetGoneFlags(many);
+  assert(g.length > 600 && g.every(Boolean), profile + " >600 removals all flagged in packet (" + g.filter(Boolean).length + "/" + g.length + ")");
+  many.dispose();
   // bridge
   n = 0;
   for (const tgt of [T.tntLeft, T.tntRight, T.tntLeft, T.tntRight, T.tntLeft, T.tntRight]) {

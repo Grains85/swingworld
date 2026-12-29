@@ -1346,7 +1346,27 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     return "blockkaos/" + this.trilogyMode + "/" + this.spec.stageId + "/v" + this.rebuildSerial;
   }
 
+  /** Mark voxels of completed quest steps dead before the Unreal packet is encoded (restart/resume safe). */
+  private applyCompletedQuestRemovals(): void {
+    const V = this.spec.voxels;
+    if (this.spec.regionId === REGION1_ID) {
+      const r1 = this.storyQuestProgress.region1;
+      const bridgeDone = r1.tntLeft && r1.tntRight;
+      for (const vx of V) {
+        if (!vx.alive || !vx.tag) continue;
+        if ((r1.bellRung && vx.tag === "p1-gate")
+          || (bridgeDone && (vx.tag === "p2-barricade" || vx.tag === "quest-tnt-left" || vx.tag === "quest-tnt-right"))
+          || (r1.bossDefeated && (vx.tag === "p3-boss" || vx.tag === "quest-crown"))
+          || (r1.crystalLeft && vx.tag === "quest-crystal-left")
+          || (r1.crystalRight && vx.tag === "quest-crystal-right")) vx.alive = false;
+      }
+    } else if (this.spec.regionId === REGION2_ID && this.storyQuestProgress.region2?.golemDefeated) {
+      for (const vx of V) if (vx.alive && (vx.tag === "r2-golem-body" || vx.tag === "r2-golem-core" || vx.tag === "r2-shoulder-left" || vx.tag === "r2-shoulder-right")) vx.alive = false;
+    }
+  }
+
   hqHole(): ArrayBuffer {
+    this.applyCompletedQuestRemovals();
     return encodeVoxelPacket(this.hqKey()!, this.spec);
   }
 
