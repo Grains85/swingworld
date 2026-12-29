@@ -64,7 +64,7 @@ export class PaddockWorld {
             halfWidth: 1.15,
             feather: 0.7,
             points: [
-              { x: -24, z: 15 }, { x: -21, z: 4 }, { x: -22.5, z: -8 }, { x: -19, z: -18 }, { x: -12, z: -25.5 },
+              { x: -17, z: 24 }, { x: -19, z: 15 }, { x: -21, z: 4 }, { x: -22.5, z: -8 }, { x: -19, z: -18 }, { x: -12, z: -25.5 },
               { x: -3, z: -27 }, { x: 0, z: -24 },
             ],
           },
@@ -75,7 +75,7 @@ export class PaddockWorld {
             points: [{ x: 0, z: -24 }, { x: 8, z: -27 }, { x: 17, z: -25 }, { x: 23, z: -16 }, { x: 22, z: -4 }, { x: 24, z: 8 }],
           },
         ],
-        hills: { flat: rectOutside(-34, 34, -46, 22), amplitude: 3.0 },
+        hills: { flat: rectOutside(-34, 34, -46, 22), amplitude: 4.2 },
       }),
     );
     this.scene.add(buildCosyFence(-26, -24, 26, -24));
@@ -115,7 +115,7 @@ export class PaddockWorld {
           this.scene.add(bush);
         }
       }
-      for (const [bx, bz, sc] of [[-12, -26.5, 1.5], [13, -26.8, 1.3], [-30, -8, 1.6], [30.5, -14, 1.4]] as const) {
+      for (const [bx, bz, sc] of [[-24, 9, 1.5], [25, 7, 1.4], [-27, 1, 1.2], [27.5, -2, 1.3], [-20, -25.5, 1.2], [21, -26, 1.4], [-12, -26.5, 1.5], [13, -26.8, 1.3], [-30, -8, 1.6], [30.5, -14, 1.4]] as const) {
         const bush = buildCosyBush(rnd);
         bush.position.set(bx, 0, bz);
         bush.scale.setScalar(sc);
@@ -176,7 +176,7 @@ export class PaddockWorld {
     this.dust = this.createDust();
     this.scene.add(this.dust);
 
-    applyCosyAtmosphere(this.scene, { fogNear: 60, fogFar: 230 });
+    applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
   }
 
   burstDust(at: THREE.Vector3): void {

@@ -224,7 +224,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
     { kind: "rect", minX: -35, maxX: 9, minZ: -53, maxZ: -13, feather: 2.0 },
     ...ROUTE_POINTS.map((p) => ({ kind: "circle" as const, x: p.x, z: p.z, r: 2.6, feather: 1.0 })),
   ];
-  scene.add(buildCosyGround({ size: 640, centerZ: -32, y: -0.005, patches, segments: 200, hills: { flat: rectOutside(-100, 100, -124, 62), amplitude: 3.4 } }));
+  scene.add(buildCosyGround({ size: 640, centerZ: -32, y: -0.005, patches, segments: 200, hills: { flat: rectOutside(-100, 100, -124, 62), amplitude: 4.6 } }));
 
   // Winding groomed sand riding trail connecting all route points
   const pathMat = createArenaSandMaterial(2.5, 2.5, 0xf8efe0);
@@ -913,7 +913,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
     }),
   );
 
-  applyCosyAtmosphere(scene, { fogNear: 80, fogFar: 280 });
+  applyCosyAtmosphere(scene, { fogNear: 120, fogFar: 420 });
 
   return {
     streamMaterial,

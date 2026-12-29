@@ -107,7 +107,7 @@ export class PonySpaMode implements GameMode {
           keepOut: (x, z) => (x > -20 && x < 20 && z > -28 && z < 20),
         }),
       );
-      applyCosyAtmosphere(this.scene, { fogNear: 80, fogFar: 280 });
+      applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     }
   }
 
@@ -131,7 +131,7 @@ export class PonySpaMode implements GameMode {
     this.scene.add(this.fx.group);
 
     // Photorealistic Scandinavian meadow
-    const grass = buildCosyGround({ size: 400, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 3.2 }, patches: [{ kind: "path", points: [{ x: 0, z: 8 }, { x: 0, z: -1 }], halfWidth: 1.5, feather: 0.8 }] });
+    const grass = buildCosyGround({ size: 400, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "path", points: [{ x: 0, z: 8 }, { x: 0, z: -1 }], halfWidth: 1.5, feather: 0.8 }] });
     grass.position.set(0, 0, -8);
     grass.receiveShadow = true;
     this.scene.add(grass);

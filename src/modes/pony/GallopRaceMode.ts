@@ -103,7 +103,7 @@ export class GallopRaceMode implements GameMode {
           keepOut: (x, z) => (x > -17 && x < 17 && z > -140 && z < 24),
         }),
       );
-      applyCosyAtmosphere(this.scene, { fogNear: 80, fogFar: 280 });
+      applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     }
   }
 
@@ -127,7 +127,7 @@ export class GallopRaceMode implements GameMode {
     this.scene.add(this.fx.group);
 
     // Wide photorealistic Scandinavian meadow
-    const meadow = buildCosyGround({ size: 520, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 3.2 } });
+    const meadow = buildCosyGround({ size: 520, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 } });
     meadow.position.set(0, 0, -55);
     meadow.receiveShadow = true;
     this.scene.add(meadow);

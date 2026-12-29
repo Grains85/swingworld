@@ -195,8 +195,8 @@ export function buildCosyGround(opts: {
     let hill = 0;
     if (opts.hills) {
       const d = opts.hills.flat(x, z);
-      const k = Math.max(0, Math.min(1, d / 28));
-      const amp = opts.hills.amplitude ?? 2.6;
+      const k = Math.max(0, Math.min(1, d / 18));
+      const amp = opts.hills.amplitude ?? 4.2;
       hill = k * k * (3 - 2 * k) * amp * (0.55 + 0.45 * Math.sin(x * 0.045 + 0.8) * Math.cos(z * 0.038) + 0.25 * Math.sin(x * 0.11 - z * 0.07));
       pos.setY(i, hill);
     }
@@ -283,6 +283,9 @@ export function buildCosyBirch(leaf: "a" | "b" | "c" = "a"): THREE.Group {
   const c1 = new THREE.Mesh(canopyGeo, leaf === "a" ? m.leafA : leaf === "b" ? m.leafB : m.leafC);
   c1.position.set(0, 5.4, 0);
   c1.scale.set(0.95, 1.15, 0.95);
+  const c2 = new THREE.Mesh(canopyGeo, leaf === "b" ? m.leafC : m.leafB);
+  c2.position.set(0.55, 4.5, 0.2);
+  c2.scale.set(0.62, 0.7, 0.62);
   c1.castShadow = true;
   tree.add(c1);
   return tree;
@@ -306,7 +309,7 @@ export function buildCosyOak(leaf: "a" | "b" | "c" = "b"): THREE.Group {
 
 export function buildCosyTree(rand: () => number): THREE.Group {
   const leaf = (["a", "b", "c"] as const)[Math.floor(rand() * 3)];
-  return rand() < 0.42 ? buildCosyBirch(leaf) : buildCosyOak(leaf);
+  return rand() < 0.5 ? buildCosyBirch(leaf) : buildCosyOak(leaf);
 }
 
 /** Honey-brown round-post fence run (the Forest Walk start paddock style). */

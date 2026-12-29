@@ -115,7 +115,7 @@ export class ShowJumpingMode implements GameMode {
           keepOut: (x, z) => (x > -20 && x < 21 && z > -112 && z < 24),
         }),
       );
-      applyCosyAtmosphere(this.scene, { fogNear: 80, fogFar: 280 });
+      applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     }
   }
 
@@ -139,7 +139,7 @@ export class ShowJumpingMode implements GameMode {
     this.scene.add(this.fx.group);
 
     // Outer photorealistic pasture meadow
-    const meadow = buildCosyGround({ size: 540, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 3.2 }, patches: [{ kind: "rect", minX: -9, maxX: 9, minZ: -110, maxZ: 21, feather: 1.6 }] });
+    const meadow = buildCosyGround({ size: 540, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -9, maxX: 9, minZ: -110, maxZ: 21, feather: 1.6 }] });
     meadow.position.set(0, 0, -44);
     meadow.receiveShadow = true;
     this.scene.add(meadow);

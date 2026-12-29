@@ -114,7 +114,7 @@ export class GoldenAppleMode implements GameMode {
           keepOut: (x, z) => (x > -26 && x < 26 && z > -56 && z < 22),
         }),
       );
-      applyCosyAtmosphere(this.scene, { fogNear: 80, fogFar: 280 });
+      applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     }
   }
 
@@ -138,7 +138,7 @@ export class GoldenAppleMode implements GameMode {
     this.scene.add(this.fx.group);
 
     // Sunlit photorealistic orchard pasture
-    const grass = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 3.2 }, patches: [{ kind: "path", points: [{ x: 0, z: 9 }, { x: -1.5, z: -4 }, { x: 1.5, z: -16 }, { x: 0, z: -30 }], halfWidth: 1.2, feather: 0.8 }] });
+    const grass = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "path", points: [{ x: 0, z: 9 }, { x: -1.5, z: -4 }, { x: 1.5, z: -16 }, { x: 0, z: -30 }], halfWidth: 1.2, feather: 0.8 }] });
     grass.position.set(0, 0, -25);
     grass.receiveShadow = true;
     this.scene.add(grass);
@@ -227,6 +227,25 @@ export class GoldenAppleMode implements GameMode {
     const { group: g } = buildOrganicDeciduousTree("apple", seed);
     g.position.set(x, 0, z);
     g.scale.setScalar(1.08);
+    // Bright midday apple-green crowns instead of the dark realistic foliage.
+    const bright = [0x4cc93f, 0x6ad84a, 0x3fb84a];
+    let li = 0;
+    g.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const mm of mats) {
+        const sm = mm as THREE.MeshStandardMaterial;
+        if (!sm.color) continue;
+        const c = sm.color;
+        if (c.g > c.r && c.g > c.b && c.g < 0.45) {
+          const clone = sm.clone();
+          clone.color.setHex(bright[li++ % bright.length]);
+          if (clone.map) clone.map = null;
+          mesh.material = clone;
+        }
+      }
+    });
     this.scene.add(g);
     this.targets.push({
       group: g,

@@ -97,7 +97,7 @@ export class KnattecupenMode implements GameMode {
           keepOut: (x, z) => (x > -19 && x < 19 && z > -100 && z < 24),
         }),
       );
-      applyCosyAtmosphere(this.scene, { fogNear: 80, fogFar: 280 });
+      applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     }
   }
 
@@ -120,7 +120,7 @@ export class KnattecupenMode implements GameMode {
     this.scene.add(sun);
     this.scene.add(this.fx.group);
 
-    const ground = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 3.2 }, patches: [{ kind: "rect", minX: -7, maxX: 7, minZ: -92, maxZ: 19, feather: 1.6 }] });
+    const ground = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "rect", minX: -7, maxX: 7, minZ: -92, maxZ: 19, feather: 1.6 }] });
     ground.position.set(0, 0, -35);
     ground.receiveShadow = true;
     this.scene.add(ground);
