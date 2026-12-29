@@ -1886,25 +1886,7 @@ void AHqWorld::BuildGround()
 	{
 		const int32 CI = FMath::Clamp(I, 0, Hole.Nx - 1);
 		const int32 CJ = FMath::Clamp(J, 0, Hole.Nz - 1);
-		const float RawY = Hole.Heights[CJ * Hole.Nx + CI];
-		float Y = bArchSculpt ? HqCourseArch::SculptGroundHeight(Hole, Hole.MinX + CI * StepX, Hole.MinZ + CJ * StepZ, RawY) : RawY;
-		if (Hole.SurfaceRes > 0 && Hole.SurfaceA.Num() >= Hole.SurfaceRes * Hole.SurfaceRes * 4 && !Hole.bBlock)
-		{
-			const float U = (float)CI / FMath::Max(1, Hole.Nx - 1);
-			const float V = (float)CJ / FMath::Max(1, Hole.Nz - 1);
-			const int32 Si = FMath::Clamp(FMath::FloorToInt(U * Hole.SurfaceRes), 0, Hole.SurfaceRes - 1);
-			const int32 Sj = FMath::Clamp(FMath::FloorToInt(V * Hole.SurfaceRes), 0, Hole.SurfaceRes - 1);
-			const float Bk = Hole.SurfaceA[(Sj * Hole.SurfaceRes + Si) * 4 + 2] / 100.f;
-			if (Bk >= 0.99f && Bk <= 1.26f)
-			{
-				const float T = (Bk - 0.99f) / 0.27f;
-				Y += 0.18f * FMath::Sin(T * PI);
-			}
-			else if (Bk < 0.97f)
-			{
-				Y -= 0.08f * FMath::SmoothStep(0.97f, 0.84f, Bk);
-			}
-		}
+		float Y = HqCourseArch::DrawnGroundHeight(Hole, Hole.MinX + CI * StepX, Hole.MinZ + CJ * StepZ);
 		return Y;
 	};
 	const TArray<FVector2D> None;
@@ -2762,7 +2744,7 @@ void AHqWorld::BuildPlants()
 					const bool bPLow = (PKind >= 0 && PKind < Hole.PlantNames.Num()) && (Hole.PlantNames[PKind] == TEXT("shrub") || Hole.PlantNames[PKind] == TEXT("bush"));
 					if (Hole.IsInsideLandmarkExclusion(T[1], T[3], 3.5f)) continue;
 					const float GroundY = (T[1] >= Hole.MinX && T[1] <= Hole.MinX + Hole.Width && T[3] >= Hole.MinZ && T[3] <= Hole.MinZ + Hole.Depth)
-						? Hole.HeightAt(T[1], T[3]) : T[2];
+						? HqCourseArch::DrawnGroundHeight(Hole, T[1], T[3]) : T[2];
 					const int32 Hsh = FMath::Abs(FMath::RoundToInt(T[1] * 37.f + T[3] * 19.f));
 					if (bPLow)
 					{
@@ -2879,7 +2861,7 @@ void AHqWorld::BuildPlants()
 					const double TargetH = bLow ? FMath::Clamp((double)T[4] * 0.72, 1.1, 3.2) : FMath::Clamp((double)T[4] * 0.88, 6.5, 16.5);
 					const double Scale = (TargetH * 100.0) / BoxH;
 					const float GroundY = (T[1] >= Hole.MinX && T[1] <= Hole.MinX + Hole.Width && T[3] >= Hole.MinZ && T[3] <= Hole.MinZ + Hole.Depth)
-						? Hole.HeightAt(T[1], T[3]) : T[2];
+						? HqCourseArch::DrawnGroundHeight(Hole, T[1], T[3]) : T[2];
 					const float RootSink = bLow ? 0.12f : 0.45f;
 					FVector At = Hq::ToUnreal(T[1], GroundY - RootSink, T[3]);
 					At.Z += -B.Min.Z * Scale;
@@ -2954,7 +2936,7 @@ void AHqWorld::BuildPlants()
 					const double TargetH = bFanPalm ? FMath::Clamp((double)T[4] * 0.45, 3.8, 7.2) : FMath::Clamp((double)T[4] * 0.92, 8.0, 17.5);
 					const double Scale = (TargetH * 100.0) / BoxH;
 					const float GroundY = (T[1] >= Hole.MinX && T[1] <= Hole.MinX + Hole.Width && T[3] >= Hole.MinZ && T[3] <= Hole.MinZ + Hole.Depth)
-						? Hole.HeightAt(T[1], T[3]) : T[2];
+						? HqCourseArch::DrawnGroundHeight(Hole, T[1], T[3]) : T[2];
 					// Slope-aware root sinking so zero palms ever float on coastal cliffs or canyon slopes
 					float Slope = 0.f;
 					if (T[1] >= Hole.MinX + 2.f && T[1] <= Hole.MinX + Hole.Width - 2.f && T[3] >= Hole.MinZ + 2.f && T[3] <= Hole.MinZ + Hole.Depth - 2.f)
@@ -3148,7 +3130,7 @@ void AHqWorld::BuildPlants()
 				float RootSink = bLow ? 0.16f : FMath::Clamp(0.55f + 0.04f * T[4], 0.55f, 2.0f);
 				if (bInPlayGrid)
 				{
-					GroundY = Hole.HeightAt(T[1], T[3]);
+					GroundY = HqCourseArch::DrawnGroundHeight(Hole, T[1], T[3]);
 					const float DhDx = (Hole.HeightAt(T[1] + 1.5f, T[3]) - Hole.HeightAt(T[1] - 1.5f, T[3])) / 3.0f;
 					const float DhDz = (Hole.HeightAt(T[1], T[3] + 1.5f) - Hole.HeightAt(T[1], T[3] - 1.5f)) / 3.0f;
 					const float LocalSlope = FMath::Sqrt(DhDx * DhDx + DhDz * DhDz);
@@ -3271,7 +3253,7 @@ void AHqWorld::BuildPlants()
 			float RootSink = bLow ? 0.14f : FMath::Clamp(0.50f + 0.035f * T[4], 0.50f, 1.8f);
 			if (bInPlayGrid)
 			{
-				GroundY = Hole.HeightAt(T[1], T[3]);
+				GroundY = HqCourseArch::DrawnGroundHeight(Hole, T[1], T[3]);
 				const float DhDx = (Hole.HeightAt(T[1] + 1.5f, T[3]) - Hole.HeightAt(T[1] - 1.5f, T[3])) / 3.0f;
 				const float DhDz = (Hole.HeightAt(T[1], T[3] + 1.5f) - Hole.HeightAt(T[1], T[3] - 1.5f)) / 3.0f;
 				const float LocalSlope = FMath::Sqrt(DhDx * DhDx + DhDz * DhDz);
@@ -3388,7 +3370,7 @@ void AHqWorld::BuildPlants()
 						const double MH = FMath::Max(1.0, SapBoxes[SI].Max.Z - SapBoxes[SI].Min.Z);
 						const double TargetH = EdgeRng.FRandRange(3.2f, 5.8f);
 						const double Sc = TargetH * 100.0 / MH;
-						FVector At = Hq::ToUnreal(Sx, Hole.HeightAt(Sx, Sz) - 0.08f, Sz);
+						FVector At = Hq::ToUnreal(Sx, HqCourseArch::DrawnGroundHeight(Hole, Sx, Sz) - 0.08f, Sz);
 						At.Z += -SapBoxes[SI].Min.Z * Sc;
 						SapXforms[SI].Add(FTransform(FRotator(0.f, EdgeRng.FRandRange(0.f, 360.f), 0.f), At, FVector(Sc * 1.25, Sc * 1.25, Sc)));
 						SapCount++;
@@ -3409,7 +3391,7 @@ void AHqWorld::BuildPlants()
 						const double MH = FMath::Max(1.0, UndBoxes[UI].Max.Z - UndBoxes[UI].Min.Z);
 						const double TargetH = EdgeRng.FRandRange(0.75f, 1.35f);
 						const double Sc = TargetH * 100.0 / MH;
-						FVector At = Hq::ToUnreal(Ux, Hole.HeightAt(Ux, Uz) - 0.04f, Uz);
+						FVector At = Hq::ToUnreal(Ux, HqCourseArch::DrawnGroundHeight(Hole, Ux, Uz) - 0.04f, Uz);
 						At.Z += -UndBoxes[UI].Min.Z * Sc;
 						UndXforms[UI].Add(FTransform(FRotator(0.f, EdgeRng.FRandRange(0.f, 360.f), 0.f), At, FVector(Sc * 1.35, Sc * 1.35, Sc)));
 						UndCount++;
@@ -3689,7 +3671,7 @@ void AHqWorld::BuildMarkers()
 			if (WaterD < 0.96f || WaterD > 1.16f || Fairway < 2.5f || Tee < 3.0f) continue;
 			const float X = Hole.MinX + U * Hole.Width;
 			const float Z = Hole.MinZ + V * Hole.Depth;
-			const float Y = Hole.HeightAt(X, Z);
+			const float Y = HqCourseArch::DrawnGroundHeight(Hole, X, Z);
 			const float Rx = RockDice.FRandRange(65.f, 155.f);
 			const float Ry = RockDice.FRandRange(55.f, 135.f);
 			const float Rz = RockDice.FRandRange(42.f, 95.f);
@@ -3699,7 +3681,7 @@ void AHqWorld::BuildMarkers()
 				const float Ang = RockDice.FRand() * UE_TWO_PI;
 				const float Ox = X + FMath::Cos(Ang) * 1.15f;
 				const float Oz = Z + FMath::Sin(Ang) * 1.15f;
-				AddCraggyRock(Hq::ToUnreal(Ox, Hole.HeightAt(Ox, Oz) - 0.10, Oz), Rx * 0.58f, Ry * 0.62f, Rz * 0.55f, Attempt + 99);
+				AddCraggyRock(Hq::ToUnreal(Ox, HqCourseArch::DrawnGroundHeight(Hole, Ox, Oz) - 0.10, Oz), Rx * 0.58f, Ry * 0.62f, Rz * 0.55f, Attempt + 99);
 			}
 			ShoreCount++;
 		}
@@ -3710,7 +3692,7 @@ void AHqWorld::BuildMarkers()
 		const float Fwd = Side < 0 ? 9.8f : 11.4f;
 		const float X = Hole.Tee.X + C * Side + S * Fwd;
 		const float Z = Hole.Tee.Z + S * Side - C * Fwd;
-		const float Y = Hole.HeightAt(X, Z);
+		const float Y = HqCourseArch::DrawnGroundHeight(Hole, X, Z);
 		const int32 BaseSeed = Side < 0 ? 17 : 41;
 		// main angular granite boulder
 		AddCraggyRock(Hq::ToUnreal(X, Y - 0.08, Z), 95.f, 78.f, 56.f, BaseSeed);
@@ -3745,7 +3727,7 @@ void AHqWorld::BuildMarkers()
 			if ((!bNearBunkerLip && !bRoughSlope) || Green < 1.32f || Tee < 5.0f || WaterB < 1.12f) continue;
 			const float X = Hole.MinX + U * Hole.Width;
 			const float Z = Hole.MinZ + V * Hole.Depth;
-			const float Y = Hole.HeightAt(X, Z);
+			const float Y = HqCourseArch::DrawnGroundHeight(Hole, X, Z);
 			if (Y < Hole.WaterLevel + 0.35f) continue;
 			const float Rx = RockDice.FRandRange(65.f, 125.f);
 			const float Ry = RockDice.FRandRange(55.f, 105.f);
@@ -3759,7 +3741,7 @@ void AHqWorld::BuildMarkers()
 				const float Dist = RockDice.FRandRange(0.75f, 1.45f);
 				const float Ox = X + FMath::Cos(Ang) * Dist;
 				const float Oz = Z + FMath::Sin(Ang) * Dist;
-				AddCraggyRock(Hq::ToUnreal(Ox, Hole.HeightAt(Ox, Oz) - 0.08, Oz), Rx * 0.48f, Ry * 0.50f, Rz * 0.46f, Attempt + 307 + Cp * 19);
+				AddCraggyRock(Hq::ToUnreal(Ox, HqCourseArch::DrawnGroundHeight(Hole, Ox, Oz) - 0.08, Oz), Rx * 0.48f, Ry * 0.50f, Rz * 0.46f, Attempt + 307 + Cp * 19);
 			}
 			SlopeRocks++;
 		}
@@ -3785,7 +3767,7 @@ void AHqWorld::BuildMarkers()
 			const float Bunker = Hole.SurfaceA[I + 2] / 100.f;
 			const float WaterB = Hole.SurfaceB[I + 1] / 100.f;
 			if (Fairway < 2.2f || Bunker < 1.18f || WaterB < 1.15f) continue;
-			const float Y = Hole.HeightAt(X, Z);
+			const float Y = HqCourseArch::DrawnGroundHeight(Hole, X, Z);
 			if (Y < Hole.WaterLevel + 0.45f) continue;
 			// Two courses of stacked irregular granite fieldstones
 			const float Rx1 = RockDice.FRandRange(44.f, 62.f);
@@ -4548,8 +4530,8 @@ void AHqWorld::BuildCourseProps()
 			const float Z = Gz + ReedDice.FRandRange(-0.9f, 0.9f);
 			float Fw, Gr, Bk, Te, Wa;
 			if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-			const float ShoreH = Hole.HeightAt(X, Z); if (Wa < 0.955f || Wa > 1.14f || ShoreH < Hole.WaterLevel - 0.08f || Fw < 1.1f || Te < 4.0f || Gr < 1.15f) continue; if (FMath::Sin(X * 0.22f + Z * 0.17f) < -0.38f) continue;
-			const float Y = FMath::Max(Hole.WaterLevel - 0.12f, Hole.HeightAt(X, Z));
+			const float ShoreH = HqCourseArch::DrawnGroundHeight(Hole, X, Z); if (Wa < 0.955f || Wa > 1.14f || ShoreH < Hole.WaterLevel - 0.08f || Fw < 1.1f || Te < 4.0f || Gr < 1.15f) continue; if (FMath::Sin(X * 0.22f + Z * 0.17f) < -0.38f) continue;
+			const float Y = FMath::Max(Hole.WaterLevel - 0.12f, HqCourseArch::DrawnGroundHeight(Hole, X, Z));
 			const FVector CenterU = Hq::ToUnreal(X, Y, Z);
 			// 12 slender curved reed blades per clump
 			for (int32 B = 0; B < 16; B++)
@@ -4619,7 +4601,7 @@ void AHqWorld::BuildCourseProps()
 				const float Z = FMath::FloorToFloat(Gz / Step) * Step + Step * 0.5f;
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(X, Z, Fw, Gr, Bk, Te, Wa)) continue;
-				const float Y = Hole.HeightAt(X, Z);
+				const float Y = HqCourseArch::DrawnGroundHeight(Hole, X, Z);
 				if (Wa >= 0.98f && Wa <= 1.08f && Fw > 1.2f && Te > 3.5f && Gr > 1.5f)
 				{
 					const float TopY = Hole.WaterLevel + 0.12f;
@@ -9550,14 +9532,19 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const float Field = FMath::SmoothStep(0.30f, 0.46f, Big);
 		const float Patch = FMath::SmoothStep(0.55f, 0.68f, Small) * 0.85f;
 		// Thin toward deep forest floor (leaf litter takes over) but keep clumps at the forest edge
-		const float ForestThin = 1.f - 0.55f * FMath::SmoothStep(0.85f, 1.25f, Shade);
-		float D = Inner * FMath::Max(Field, Patch) * ForestThin;
+		const float ForestThin = 1.f - 0.35f * FMath::SmoothStep(0.85f, 1.25f, Shade);
+		// A: cover the whole visible rough, clustered in irregular 1-6 m belts, never a thin border
+		// A: irregular 1-6 m groups of tall fescue, shorter thinner grass between; denser toward outer rough / forest edge
+		const float Group = FMath::SmoothStep(0.40f, 0.62f, Small * 0.7f + Big * 0.3f);
+		const float Outer = FMath::SmoothStep(4.5f, 14.f, Fairway);
+		const float Belt = FMath::Lerp(0.16f, 0.95f, Group) * FMath::Lerp(0.75f, 1.15f, Outer);
+		float D = Inner * Belt * FMath::Lerp(1.f, 1.1f, FMath::SmoothStep(0.4f, 0.9f, Shade));
 
 		// Pond bank: rough patches on the bank above the shore, outside the wet mud
 		if (WaVal < 1.9f && Tee > 3.0f) D = FMath::Max(D, FMath::SmoothStep(1.02f, 1.18f, WaVal) * FMath::Max(Field, Patch * 0.9f));
 		if (D < 0.05f) return false;
 		OutDensity = D;
-		OutHeightScale = 1.f;
+		OutHeightScale = FMath::Lerp(0.55f, 1.f, Group);
 		return true;
 	};
 
@@ -9585,11 +9572,12 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float DistC = FMath::Sqrt((X - Cx) * (X - Cx) + (Z - Cz) * (Z - Cz));
 			// Distant fields: fewer but much wider clumps so the mass still reads at 60-250 m
 			const float FarW = FMath::Lerp(1.f, 1.9f, FMath::SmoothStep(45.f, 140.f, DistC));
-			const float Sz = (bSeedHead ? Dice.FRandRange(0.72f, 1.05f) : Dice.FRandRange(0.40f, 0.54f)) * FMath::Lerp(1.f, 1.25f, FMath::SmoothStep(45.f, 140.f, DistC));
-			const float Sxy = (bSeedHead ? Dice.FRandRange(1.2f, 1.6f) : Dice.FRandRange(1.8f, 2.5f)) * FarW;
+			// 15-55 cm: taller clumps so hillsides keep a silhouette
+			const float Sz = (bSeedHead ? Dice.FRandRange(0.95f, 1.25f) : Dice.FRandRange(0.55f, 0.95f)) * HScale * FMath::Lerp(1.f, 1.35f, FMath::SmoothStep(40.f, 140.f, DistC));
+			const float Sxy = (bSeedHead ? Dice.FRandRange(1.1f, 1.5f) : Dice.FRandRange(1.3f, 2.0f)) * FarW;
 			Where.Add(FTransform(
 				FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRand() * 360.f, Dice.FRandRange(-6.f, 6.f)),
-				Hq::ToUnreal(X, Y - 0.015f, Z),
+				Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z) - 0.015f, Z),
 				FVector(Sxy, Sxy, Sz)));
 
 			const float PalPick = Dice.FRand();

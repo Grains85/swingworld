@@ -15,6 +15,14 @@ namespace HqCourseArch
 	/** Visual and terrain sculpt for the main heightfield (game meters). Returns RawY untouched on fairway, green and tee. */
 	float SculptGroundHeight(const FHqHole& Hole, float X, float Z, float RawY);
 
+	/**
+	 * Height of the DRAWN terrain mesh at (X, Z), game metres: the sculpted vertex heights
+	 * (SculptGroundHeight + bunker lip/bowl offset) interpolated across the same triangles BuildGround emits.
+	 * Use this for anything placed on the ground visually (grass, sedge, shrubs, stones, shoreline).
+	 * Ball / physics keep using FHqHole::HeightAt.
+	 */
+	float DrawnGroundHeight(const FHqHole& Hole, float X, float Z);
+
 	/** Lifts outer apron rings (RingIdx >= 1) into distant rolling ridges. */
 	float SculptApronHeight(const FHqHole& Hole, float X, float Z, float RawY, int32 RingIdx);
 

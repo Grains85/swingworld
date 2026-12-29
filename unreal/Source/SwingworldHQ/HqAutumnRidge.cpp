@@ -1,4 +1,5 @@
 #include "HqAutumnRidge.h"
+#include "HqCourseArch.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
@@ -255,14 +256,14 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				const float LatM = SideS * FDice.FRandRange(10.f, 44.f);
 				const FVector2D FP = Tee2D + Fwd * FwdM + Right * LatM;
 				if (!Hole.IsClearOfPlayable(FP.X, FP.Y, 3.2f)) continue;
-				const float FY = Hole.HeightAt(FP.X, FP.Y);
+				const float FY = HqCourseArch::DrawnGroundHeight(Hole, FP.X, FP.Y);
 				if (FY < Hole.WaterLevel + 0.35f) continue;
 				const int32 Ci = k % 5;
 				const int32 Blossoms = 4 + (k % 4);
 				for (int32 b = 0; b < Blossoms; ++b)
 				{
 					const float Ox = FDice.FRandRange(-1.8f, 1.8f), Oz = FDice.FRandRange(-1.8f, 1.8f);
-					const float BY = Hole.HeightAt(FP.X + Ox, FP.Y + Oz);
+					const float BY = HqCourseArch::DrawnGroundHeight(Hole, FP.X + Ox, FP.Y + Oz);
 					const float Sc = FDice.FRandRange(0.60f, 1.10f);
 					FlwXfs[Ci].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(FP.X + Ox, BY + Sc * 0.35f, FP.Y + Oz), FVector(Sc, Sc, Sc * 0.65f)));
 				}
@@ -348,7 +349,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			const bool bShore = (Wa >= 0.96f && Wa <= 1.18f && Fw >= 2.8f && Te >= 5.0f);
 			const bool bSlope = (Fw >= 8.5f && Fw <= 38.f && Te >= 10.f && Bk >= 1.25f && Wa >= 1.18f && Gr >= 1.35f);
 			if (!bShore && !bSlope) continue;
-			const float Y = Hole.HeightAt(X, Z);
+			const float Y = HqCourseArch::DrawnGroundHeight(Hole, X, Z);
 			if (Y < Hole.WaterLevel - 0.35f) continue;
 
 			const int32 Idx = Dice.RandRange(0, BoulderMeshes.Num() - 1);
@@ -417,7 +418,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				float Fw, Gr, Bk, Te, Wa;
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
 				if (Fw < 11.5f || Te < 18.f || Bk < 1.30f || Wa < 1.18f || Gr < 1.40f) continue;
-				const float Y = Hole.HeightAt(P.X, P.Y);
+				const float Y = HqCourseArch::DrawnGroundHeight(Hole, P.X, P.Y);
 				if (Y < Hole.WaterLevel + 0.4f) continue;
 				const float H = Dice.FRandRange(Trees[TIdx].MinH, Trees[TIdx].MaxH);
 				const float S = (H * 100.f) / MeshH;
@@ -452,7 +453,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
 				// Never spawn weeds on bunker rims; keep bunker lips clean & manicured
 				if (Fw < 2.2f || Te < 4.5f || Bk < 1.38f || Wa < 1.10f) continue;
-				const float Y = Hole.HeightAt(P.X, P.Y);
+				const float Y = HqCourseArch::DrawnGroundHeight(Hole, P.X, P.Y);
 				if (Y < Hole.WaterLevel + 0.18f) continue;
 				const float S = (Dice.FRandRange(0.62f, 1.35f) * 100.f) / MeshH;
 				FXf.Add(FTransform(FRotator(0.f, Dice.FRandRange(0.f, 360.f), 0.f), Hq::ToUnreal(P.X, Y - 0.05f, P.Y), FVector(S, S, S)));
@@ -496,7 +497,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 					const float ColonyWave = FMath::Sin(P.X * 0.31f + P.Y * 0.22f + RType * 0.7f)
 					                       + 0.45f * FMath::Cos(P.X * 0.18f - P.Y * 0.29f);
 					if (ColonyWave < 0.10f) continue;
-					const float GroundY = Hole.HeightAt(P.X, P.Y);
+					const float GroundY = HqCourseArch::DrawnGroundHeight(Hole, P.X, P.Y);
 					const float Y = FMath::Max(GroundY, Hole.WaterLevel - 0.22f);
 					const float TargetH = (RType == 0) ? Dice.FRandRange(1.15f, 1.95f) : Dice.FRandRange(1.05f, 1.75f);
 					const float S = (TargetH * 100.f) / RMeshH;

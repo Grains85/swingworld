@@ -28,7 +28,7 @@ namespace HqCourseArchDetail
 
 	static float GroundY(const FHqHole& Hole, float X, float Z)
 	{
-		return HqCourseArch::SculptGroundHeight(Hole, X, Z, Hole.HeightAt(X, Z));
+		return HqCourseArch::DrawnGroundHeight(Hole, X, Z);
 	}
 
 	static float Noise(float X, float Z, float Wavelength, float Seed)
@@ -1442,6 +1442,52 @@ namespace HqCourseArch
 			Y += Relief * Mask;
 		}
 		return Y;
+	}
+
+	float DrawnGroundHeight(const FHqHole& Hole, float X, float Z)
+	{
+		if (Hole.Nx < 2 || Hole.Nz < 2 || Hole.Heights.Num() < Hole.Nx * Hole.Nz || Hole.Width <= 1e-4f || Hole.Depth <= 1e-4f)
+		{
+			return Hole.HeightAt(X, Z);
+		}
+		if (!FMath::IsFinite(X) || !FMath::IsFinite(Z)) return 0.f;
+		const float StepX = Hole.Width / (Hole.Nx - 1);
+		const float StepZ = Hole.Depth / (Hole.Nz - 1);
+		const bool bArch = IsEnabledFor(Hole);
+		auto VY = [&](int32 CI, int32 CJ) -> float
+		{
+			CI = FMath::Clamp(CI, 0, Hole.Nx - 1);
+			CJ = FMath::Clamp(CJ, 0, Hole.Nz - 1);
+			const float RawY = Hole.Heights[CJ * Hole.Nx + CI];
+			float Y = bArch ? SculptGroundHeight(Hole, Hole.MinX + CI * StepX, Hole.MinZ + CJ * StepZ, RawY) : RawY;
+			if (Hole.SurfaceRes > 0 && Hole.SurfaceA.Num() >= Hole.SurfaceRes * Hole.SurfaceRes * 4 && !Hole.bBlock)
+			{
+				const float U = (float)CI / FMath::Max(1, Hole.Nx - 1);
+				const float V = (float)CJ / FMath::Max(1, Hole.Nz - 1);
+				const int32 Si = FMath::Clamp(FMath::FloorToInt(U * Hole.SurfaceRes), 0, Hole.SurfaceRes - 1);
+				const int32 Sj = FMath::Clamp(FMath::FloorToInt(V * Hole.SurfaceRes), 0, Hole.SurfaceRes - 1);
+				const float Bk = Hole.SurfaceA[(Sj * Hole.SurfaceRes + Si) * 4 + 2] / 100.f;
+				if (Bk >= 0.99f && Bk <= 1.26f)
+				{
+					Y += 0.18f * FMath::Sin(((Bk - 0.99f) / 0.27f) * UE_PI);
+				}
+				else if (Bk < 0.97f)
+				{
+					Y -= 0.08f * FMath::SmoothStep(0.97f, 0.84f, Bk);
+				}
+			}
+			return Y;
+		};
+		const float U = FMath::Clamp((X - Hole.MinX) / Hole.Width, 0.f, 1.f) * (float)(Hole.Nx - 1);
+		const float V = FMath::Clamp((Z - Hole.MinZ) / Hole.Depth, 0.f, 1.f) * (float)(Hole.Nz - 1);
+		const int32 I = FMath::Clamp((int32)U, 0, Hole.Nx - 2);
+		const int32 J = FMath::Clamp((int32)V, 0, Hole.Nz - 2);
+		const float A = FMath::Clamp(U - (float)I, 0.f, 1.f);
+		const float B = FMath::Clamp(V - (float)J, 0.f, 1.f);
+		const float H00 = VY(I, J), H10 = VY(I + 1, J), H01 = VY(I, J + 1), H11 = VY(I + 1, J + 1);
+		// BuildGround triangles: (I,J)-(I,J+1)-(I+1,J) and (I+1,J)-(I,J+1)-(I+1,J+1); diagonal A + B = 1
+		if (A + B <= 1.f) return H00 + A * (H10 - H00) + B * (H01 - H00);
+		return H11 + (1.f - A) * (H01 - H11) + (1.f - B) * (H10 - H11);
 	}
 
 	float SculptApronHeight(const FHqHole& Hole, float X, float Z, float RawY, int32 RingIdx)
