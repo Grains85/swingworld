@@ -249,12 +249,12 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
         break;
 
       case "bomb-07-crystal-cavern":
-        b.addCaveArch(0, 0, -62, 36, 22, VoxelMat.STONE_DARK);
-        b.addCaveArch(0, 0, -86, 36, 24, VoxelMat.STONE_DARK);
+        b.addCaveArch(0, 0, -60, 44, 28, VoxelMat.STONE_DARK);
+        b.addCaveArch(0, 0, -84, 46, 30, VoxelMat.STONE_DARK);
         for (let i = -2; i <= 2; i++) {
-          b.addTower(i * 9, 0, -74, 3, 7, 1.8, i % 2 === 0 ? VoxelMat.CRYSTAL_CYAN : VoxelMat.CRYSTAL_MAGENTA, VoxelMat.TNT, true, "crys");
+          b.addTower(i * 9.5, 0, -72, 4, 11 + (i === 0 ? 4 : 0), 1.9, i % 2 === 0 ? VoxelMat.CRYSTAL_CYAN : VoxelMat.CRYSTAL_MAGENTA, VoxelMat.TNT, true, "crys");
         }
-        targetPos = [0, 9, -74];
+        targetPos = [0, 12, -72];
         break;
 
       case "bomb-08-waterfall-dam":
@@ -263,11 +263,11 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
 
       case "bomb-09-sky-islands":
         for (let i = 0; i < 4; i++) {
-          const ix = (i % 2 === 0 ? -1 : 1) * (i < 2 ? 12 : 6);
-          const iy = 8 + i * 4.5;
-          const iz = -56 - i * 14;
-          b.add(ix, iy, iz, 13, 2.5, 13, VoxelMat.GRASS, VOXEL_FLAG_DESTRUCTIBLE);
-          b.addTower(ix, iy + 1.2, iz, 3, 5, 1.7, VoxelMat.PLANKS, VoxelMat.GOLD, true, "sky-" + i);
+          const ix = (i % 2 === 0 ? -1 : 1) * (i < 2 ? 14 : 7);
+          const iy = 8 + i * 5.0;
+          const iz = -54 - i * 15;
+          b.add(ix, iy, iz, 16, 3.2, 16, VoxelMat.GRASS, VOXEL_FLAG_DESTRUCTIBLE);
+          b.addTower(ix, iy + 1.6, iz, 4, 8, 1.85, VoxelMat.PLANKS, VoxelMat.GOLD, true, "sky-" + i);
         }
         // Glowing TNT fuse bridges linking island i to island i+1 (chain reaction across the sky).
         for (let i = 0; i < 3; i++) {
@@ -290,26 +290,27 @@ export function buildBombLevel(index: number): VoxelSceneSpec {
       case "bomb-10-downtown":
         for (let r = 0; r < 2; r++) {
           for (let c = -1; c <= 1; c++) {
-            b.addTower(c * 14, 0, -62 - r * 18, 4, 10 + ((c + r + 3) % 3) * 2, 1.8, (c + r) % 2 === 0 ? VoxelMat.STONE : VoxelMat.ICE, VoxelMat.GOLD, true, "sky");
+            const h = 14 + ((c + r + 3) % 3) * 4 + (r === 1 && c === 0 ? 3 : 0);
+            b.addTower(c * 15.5, 0, -60 - r * 19, 5, h, 1.95, (c + r) % 2 === 0 ? VoxelMat.SLATE_BLUE : VoxelMat.GRANITE_LIGHT, VoxelMat.WINDOW_GLOW, true, "sky");
           }
         }
-        targetPos = [0, 12, -62];
+        targetPos = [0, 15, -60];
         break;
 
       case "bomb-11-glacier-citadel":
-        b.addTower(0, 0, -76, 5, 12, 1.9, VoxelMat.ICE, VoxelMat.CRYSTAL_CYAN, true, "spire");
-        b.addTower(-15, 0, -66, 4, 9, 1.8, VoxelMat.SNOW, VoxelMat.ICE, true, "spire");
-        b.addTower(15, 0, -66, 4, 9, 1.8, VoxelMat.SNOW, VoxelMat.ICE, true, "spire");
-        b.addDestructibleWall(0, 0, -56, 10, 5, 1.8, VoxelMat.ICE, 3);
-        targetPos = [0, 12, -76];
+        b.addTower(0, 0, -76, 6, 17, 2.0, VoxelMat.ICE, VoxelMat.CRYSTAL_CYAN, true, "spire");
+        b.addTower(-16, 0, -66, 5, 13, 1.95, VoxelMat.SLATE_BLUE, VoxelMat.ICE, true, "spire");
+        b.addTower(16, 0, -66, 5, 13, 1.95, VoxelMat.SLATE_BLUE, VoxelMat.ICE, true, "spire");
+        b.addDestructibleWall(0, 0, -56, 13, 7, 1.95, VoxelMat.ICE, 3);
+        targetPos = [0, 15, -76];
         break;
 
       case "bomb-12-cathedral":
-        b.addTower(-12, 0, -68, 4, 12, 1.8, VoxelMat.STONE, VoxelMat.GOLD, true, "bell");
-        b.addTower(12, 0, -68, 4, 12, 1.8, VoxelMat.STONE, VoxelMat.GOLD, true, "bell");
-        b.addDestructibleWall(0, 0, -68, 7, 7, 1.9, VoxelMat.COBBLE, 3, "nave");
-        b.addTower(0, 0, -84, 5, 10, 1.9, VoxelMat.STONE, VoxelMat.CRYSTAL_MAGENTA, true, "apse");
-        targetPos = [0, 11, -68];
+        b.addTower(-14, 0, -68, 5, 17, 1.95, VoxelMat.GRANITE_LIGHT, VoxelMat.GOLD, true, "bell");
+        b.addTower(14, 0, -68, 5, 17, 1.95, VoxelMat.GRANITE_LIGHT, VoxelMat.GOLD, true, "bell");
+        b.addDestructibleWall(0, 0, -68, 9, 10, 2.0, VoxelMat.SANDSTONE, 3, "nave");
+        b.addTower(0, 0, -84, 6, 14, 2.0, VoxelMat.GRANITE_LIGHT, VoxelMat.CRYSTAL_MAGENTA, true, "apse");
+        targetPos = [0, 14, -68];
         break;
 
       case "bomb-13-obsidian-base":

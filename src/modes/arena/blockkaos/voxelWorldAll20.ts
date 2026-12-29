@@ -446,14 +446,16 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-07-crystal-cavern": {
       addTee(b, VoxelMat.GRANITE_LIGHT, VoxelMat.CRYSTAL_CYAN);
+      // SUNKEN CRYSTAL LAGOON & ASYMMETRIC GEODE RIM: tee on stone promontory jutting into wide glowing turquoise mineral lake, towering amethyst cliff ONLY on left!
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        if (Math.abs(x) < 12) return 0;
-        if (Math.abs(x) < 22 && z < -12 && z > -70) return -1.8;
-        return Math.min(20, Math.pow(Math.max(0, Math.abs(x) - 21) / 14, 1.25) * 14) + (fbm2D(x * 0.06, z * 0.06, 701, 2) - 0.5) * 3.0;
+        if (z > -10 && Math.abs(x) < 13) return 0;
+        if (z <= -54 && Math.abs(x) < 28) return 0;
+        if (x < -19) return Math.min(24, Math.pow((-19 - x) / 13, 1.2) * 16) + (fbm2D(x * 0.06, z * 0.06, 701, 2) - 0.5) * 3.0;
+        return -2.0; // Wide glowing turquoise mineral lagoon spanning right & centre!
       }, (x, y) => {
-        if (y < -0.8) return { hex: 0x22c8e8, matFlags: CHUNK_MAT_WATER, vary: 10 };
-        if (Math.abs(x) < 12) return { hex: 0xa6a8be, vary: 10 };
-        return { hex: y > 10 ? 0x8b7eb2 : 0x766c9a, vary: 14 };
+        if (y < -0.8) return { hex: 0x16bce2, matFlags: CHUNK_MAT_WATER, vary: 10 };
+        if (x >= -19) return { hex: 0x7c84a8, vary: 10 };
+        return { hex: y > 12 ? 0x9868d8 : 0x62588c, vary: 14 };
       });
       const crystals: ReadonlyArray<readonly [number, number, number, number, number]> = [
         [-16, -12, 7, 1.8, 0x38f0ff], [-24, -26, 11, 2.4, 0xf252d8], [-20, -44, 9, 2.0, 0x48e8ff],
@@ -467,37 +469,47 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-09-sky-islands": {
       addTee(b, VoxelMat.GRANITE_LIGHT, VoxelMat.GOLD);
-      fillCrust(near, -16, 16, -16, 10, (x, z) => {
-        const d = Math.hypot(x / 14, (z + 2) / 11);
-        return d < 1 ? 0 : -14;
-      }, (_x, y) => y < -10 ? { hex: 0xeaf6ff, vary: 4 } : { hex: 0x68cc3e, subHex: 0x8c7054, vary: 14 });
-      for (const [ix, iy, iz, ir] of [[-28, 6, -34, 8], [30, 8, -40, 9], [-32, 14, -68, 10], [34, 12, -72, 10]] as const) {
-        near.fillWorldBox(ix - ir, iy, iz - ir, ix + ir, iy + 2.5, iz + ir, 0x64c83c, CHUNK_MAT_OPAQUE, 14, 5);
-        near.fillWorldBox(ix - ir * 0.75, iy - 5, iz - ir * 0.75, ix + ir * 0.75, iy, iz + ir * 0.75, 0x8e867c, CHUNK_MAT_OPAQUE, 12, 3);
-        near.fillWorldBox(ix - ir * 0.4, iy - 10, iz - ir * 0.4, ix + ir * 0.4, iy - 5, iz + ir * 0.4, 0x746c64, CHUNK_MAT_OPAQUE, 10, 2);
-        near.fillWorldBox(ix - 1.2, iy - 16, iz + ir * 0.7, ix + 1.2, iy + 1.5, iz + ir * 0.9, 0x42ccf8, CHUNK_MAT_WATER, 6, 2);
-        stampDeciduous(near, ix, iy + 2.5, iz, 7.5, 0x7a502c, 0x8ae048, 0x5ab436, 900 + ix);
+      // TRUE FLOATING TEE ISLAND (tapered floating rock underneath, NO flat white ground washout!)
+      near.fillWorldBox(-10, -2.5, -10, 10, 0.0, 9, 0x4eb834, CHUNK_MAT_OPAQUE, 14, 5);
+      near.fillWorldBox(-7.5, -7.5, -7.5, 7.5, -2.5, 6.5, 0x7e6850, CHUNK_MAT_OPAQUE, 12, 3);
+      near.fillWorldBox(-4.0, -13.0, -4.0, 4.0, -7.5, 3.5, 0x645648, CHUNK_MAT_OPAQUE, 10, 2);
+      // Staggered multi-elevation floating islands with deep atmospheric separation & waterfalls!
+      for (const [ix, iy, iz, ir, topCol] of [
+        [-28, -3, -26, 7.5, 0x52bc38],
+        [30, 6, -38, 9.0, 0x44ae32],
+        [-34, 15, -66, 11.0, 0x64c640],
+        [36, 22, -82, 11.0, 0x4cb638],
+      ] as const) {
+        near.fillWorldBox(ix - ir, iy, iz - ir, ix + ir, iy + 2.8, iz + ir, topCol, CHUNK_MAT_OPAQUE, 14, 5);
+        near.fillWorldBox(ix - ir * 0.72, iy - 6.5, iz - ir * 0.72, ix + ir * 0.72, iy, iz + ir * 0.72, 0x7c6a58, CHUNK_MAT_OPAQUE, 12, 3);
+        near.fillWorldBox(ix - ir * 0.36, iy - 13.5, iz - ir * 0.36, ix + ir * 0.36, iy - 6.5, iz + ir * 0.36, 0x5e544a, CHUNK_MAT_OPAQUE, 10, 2);
+        near.fillWorldBox(ix - 1.3, iy - 22, iz + ir * 0.65, ix + 1.3, iy + 1.8, iz + ir * 0.9, 0x1eb4f0, CHUNK_MAT_WATER, 6, 2);
+        stampDeciduous(near, ix, iy + 2.8, iz, 8.0, 0x6c4424, 0x76d642, 0x4aa42e, 900 + ix);
       }
+      // Deep sky-blue shaded lower cloud sea FAR BELOW (zero projector whiteout!)
       stampClouds(far, [
-        [-180, -18, -180, 90, 60], [0, -22, -210, 120, 75], [180, -16, -180, 95, 60],
-        [-150, 95, -310, 48, 22], [110, 105, -340, 52, 22], [15, 118, -380, 44, 20],
-      ]);
-      for (const [fx, fy, fz, fr] of [[-105, 42, -250, 28], [95, 52, -270, 32], [-15, 64, -330, 36]] as const) {
-        far.fillWorldBox(fx - fr, fy, fz - fr * 0.6, fx + fr, fy + 9, fz + fr * 0.6, 0x5ec258, CHUNK_MAT_OPAQUE, 10, 3);
-        far.fillWorldBox(fx - fr * 0.65, fy - 18, fz - fr * 0.4, fx + fr * 0.65, fy, fz + fr * 0.4, 0x9caac0, CHUNK_MAT_OPAQUE, 10, 2);
+        [-190, -48, -190, 95, 58], [0, -56, -240, 125, 72], [190, -44, -190, 95, 58],
+        [-155, 98, -320, 48, 22], [115, 108, -350, 52, 22],
+      ], 0x8cc8f4, 0x5498d8);
+      for (const [fx, fy, fz, fr] of [[-115, 34, -220, 26], [105, 56, -260, 32], [-18, 72, -330, 38]] as const) {
+        far.fillWorldBox(fx - fr, fy, fz - fr * 0.6, fx + fr, fy + 10, fz + fr * 0.6, 0x4eb44a, CHUNK_MAT_OPAQUE, 10, 3);
+        far.fillWorldBox(fx - fr * 0.62, fy - 22, fz - fr * 0.4, fx + fr * 0.62, fy, fz + fr * 0.4, 0x6e7c94, CHUNK_MAT_OPAQUE, 10, 2);
+        far.fillWorldBox(fx - 4, fy - 52, fz + fr * 0.5, fx + 4, fy + 6, fz + fr * 0.65, 0x2ec0f8, CHUNK_MAT_WATER, 6, 2);
       }
       break;
     }
 
     case "bomb-10-downtown": {
       addTee(b, VoxelMat.GRANITE_LIGHT, VoxelMat.METAL_DARK);
+      // WATERFRONT PARK & DARK-SLATE METROPOLIS ESPLANADE: open sapphire bay across ENTIRE LEFT (x < -10), lush emerald park & rich charcoal-slate promenade (ZERO white glare!)
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        if (Math.abs(x) < 11 && z > -46 && z < -10) return -0.8;
+        const bayEdge = -10 + Math.sin(z * 0.06) * 4.5;
+        if (x < bayEdge && z < -8 && z > -54) return -1.8;
         return 0;
       }, (x, y, z) => {
-        if (y < -0.3) return { hex: 0x26a8e2, matFlags: CHUNK_MAT_WATER, vary: 6 };
-        if (Math.abs(x) > 19) return { hex: 0x58bc38, vary: 14 };
-        return { hex: (Math.floor(x / 3) + Math.floor(z / 3)) % 2 === 0 ? 0xd0d4dc : 0xbec4ce, vary: 6 };
+        if (y < -0.5) return { hex: 0x1278be, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        if (x > 16) return { hex: 0x48a832, vary: 14 };
+        return { hex: (Math.floor(x / 3) + Math.floor(z / 3)) % 2 === 0 ? 0x5e6674 : 0x505866, vary: 6 };
       });
       for (let z = -12; z >= -52; z -= 12) {
         stampDeciduous(near, -22, 0, z, 9.0, 0x6c4828, 0x72cc3e, 0x4ca232, 1000 + z);
@@ -521,15 +533,17 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
     }
 
     case "bomb-11-glacier-citadel": {
-      addTee(b, VoxelMat.ICE, VoxelMat.TIMBER_WARM, VoxelMat.SNOW);
+      addTee(b, VoxelMat.ICE, VoxelMat.TIMBER_WARM, VoxelMat.SLATE_BLUE);
+      // TEE ACROSS DEEP SAPPHIRE ARCTIC FJORD: wide open arctic water spanning the entire mid-ground, crisp glacier-blue icebergs & dark Nordic rock headlands (ZERO white washout!)
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        if (Math.abs(x) < 13) return 0;
-        if (Math.abs(x) < 26 && z < -8 && z > -64) return -1.8;
-        return Math.min(20, Math.pow(Math.max(0, Math.abs(x) - 25) / 14, 1.3) * 14) + (fbm2D(x * 0.06, z * 0.06, 1101, 2) - 0.5) * 3.0;
+        if (z > -10 && Math.abs(x) < 16) return 0;
+        if (z <= -52 && Math.abs(x) < 30) return 0;
+        if (x < -27 || x > 28) return Math.min(20, Math.pow((Math.abs(x) - 27) / 13, 1.25) * 14) + (fbm2D(x * 0.06, z * 0.06, 1101, 2) - 0.5) * 3.0;
+        return -2.2; // WIDE OPEN SAPPHIRE ARCTIC FJORD!
       }, (x, y) => {
-        if (y < -0.8) return { hex: 0x1678be, matFlags: CHUNK_MAT_WATER, vary: 8 };
-        if (y > 6 && Math.abs(x) > 26) return { hex: 0xa4d8f8, subHex: 0x7cb8e4, vary: 10 };
-        return { hex: 0xf0f8ff, subHex: 0xc2e2fa, vary: 8, warm: 1 };
+        if (y < -0.8) return { hex: 0x0e5c9e, matFlags: CHUNK_MAT_WATER, vary: 8 };
+        if (y > 5 && Math.abs(x) > 26) return { hex: 0x5882a8, subHex: 0x3e5c7c, vary: 12 };
+        return { hex: 0x9cd0f2, subHex: 0x6ba8d8, vary: 10, warm: 0 };
       });
       for (const [ix, iz, ir, ih] of [[-19, -20, 3.2, 3.5], [20, -28, 3.8, 4.5], [-21, -46, 3.0, 4.0], [19, -52, 3.4, 3.8]] as const) {
         near.fillWorldBox(ix - ir, -1, iz - ir, ix + ir, ih * 0.5, iz + ir, 0x9cd8fa, CHUNK_MAT_OPAQUE, 8, 1);
@@ -548,12 +562,17 @@ export function buildRemainingBombWorld(id: string, b: VoxelBuilder): VoxelChunk
 
     case "bomb-12-cathedral": {
       addTee(b, VoxelMat.COBBLE, VoxelMat.TIMBER_WARM);
+      // OPEN ROLLING AUTUMN VALLEY WITH WINDING S-CURVE PILGRIM ROAD & STREAM (no flanking corridor walls!)
       fillCrust(near, -44, 44, -92, 10, (x, z) => {
-        const m = flatCorridor(x, z, 16, -86);
-        return (Math.pow(Math.max(0, Math.abs(x) - 16) / 22, 1.4) * 12 + (fbm2D(x * 0.04, z * 0.04, 1201, 3) - 0.45) * 3.0) * m;
-      }, (x, _y, z) => {
+        const creekX = 14 + Math.sin(z * 0.08) * 6;
+        if (Math.abs(x - creekX) < 3.6 && z < -8 && z > -56) return -1.5;
+        if (Math.hypot(x / 8, z / 7) < 1.0 || Math.hypot(x / 26, (z + 72) / 20) < 1.0) return 0;
+        return (fbm2D(x * 0.032, z * 0.032, 1201, 3) - 0.48) * 4.5;
+      }, (x, y, z) => {
+        if (y < -0.6) return { hex: 0x1c8ec4, matFlags: CHUNK_MAT_WATER, vary: 8 };
         const n = fbm2D(x * 0.09, z * 0.09, 1217, 2);
-        if (Math.abs(x) < 4.5 && z > -56) return { hex: 0xc2b8a8, vary: 10 };
+        const roadX = -Math.sin(z * 0.07) * 5.0;
+        if (Math.abs(x - roadX) < 3.0 && z > -58) return { hex: 0xbcb09c, vary: 10 };
         return { hex: n > 0.62 ? 0xd8a836 : n > 0.35 ? 0x68ae38 : 0xb8682c, vary: 14, warm: 6 };
       });
       const maples: ReadonlyArray<readonly [number, number, number, number, number]> = [
