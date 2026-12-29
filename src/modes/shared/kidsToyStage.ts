@@ -401,8 +401,8 @@ export class KidsToyStage {
         }
         c.lineTo(1920, 1080); c.closePath(); c.fill();
       };
-      hill(440, 170, .4, crystal ? "#9b8de0" : "#3da86c");
-      hill(455, 135, 2.6, crystal ? "#6fb9bb" : "#239c53");
+      hill(440, 170, .4, crystal ? "#c9a6c5" : "#3da86c");
+      hill(455, 135, 2.6, crystal ? "#e5b98c" : "#239c53");
       hill(475, 95, 4.4, crystal ? "#65b77b" : "#198e40");
       c.fillStyle = crystal ? "#65b77b" : "#198e40"; c.fillRect(0, 480, 1920, 600);
 
@@ -452,8 +452,8 @@ export class KidsToyStage {
   private makeGround(): void {
     const crystal = this.theme === "crystal";
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, fog: false, depthWrite: true });
-    const a = new THREE.Color(crystal ? 0xb98955 : 0x168f32);
-    const b = new THREE.Color(crystal ? 0xd5a566 : 0x27a83a);
+    const a = new THREE.Color(crystal ? 0x249644 : 0x168f32);
+    const b = new THREE.Color(crystal ? 0x38aa48 : 0x27a83a);
     const laneA = new THREE.Color(crystal ? 0xd9b27d : 0x45ba3b);
     const laneB = new THREE.Color(crystal ? 0xe8c694 : 0x2da334);
     mat.onBeforeCompile = (s) => {
@@ -488,7 +488,7 @@ export class KidsToyStage {
     this.world.add(g);
 
     // low, separate toy bricks follow both edges and lead the eye to the target
-    const colors = crystal ? [0xe8a45b, 0xc9824e, 0xe9bf79] : [0xe83e45, 0x2174dc, 0xf0bd20];
+    const colors = crystal ? [0x0cb5ca, 0xe94bc4, 0xefb94e] : [0xe83e45, 0x2174dc, 0xf0bd20];
     const far = this.ground(.5, .46).z, near = this.ground(.5, 1.02).z;
     const count = 18;
     const border = this.group(this.world);
@@ -762,9 +762,201 @@ export class KidsToyStage {
     this.hero.updateMatrixWorld(true);
   }
 
-  private makeCrystalWorld(): void {
-    // filled in by the Crystal Front scene
+  private facetedColumn(
+    parent: THREE.Object3D,
+    rings: readonly (readonly [number, number, number])[],
+    palette: readonly number[],
+    sides = 6,
+    seed = 0,
+    irregular = 0,
+  ): THREE.Mesh {
+    const positions: number[] = [], colors: number[] = [];
+    const loops = rings.map(([y, rx, rz], j) => Array.from({ length: sides }, (_, i) => {
+      const a = Math.PI / 2 - Math.PI / sides + i / sides * Math.PI * 2;
+      const k = 1 + irregular * Math.sin(i * 2.7 + seed * 3.1 + j * .65);
+      return new THREE.Vector3(Math.cos(a) * rx * k, y, Math.sin(a) * rz * k);
+    }));
+    const tri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, color: number): void => {
+      const col = new THREE.Color(color);
+      for (const v of [a, b, c]) { positions.push(v.x, v.y, v.z); colors.push(col.r, col.g, col.b); }
+    };
+    for (let j = 0; j < loops.length - 1; j++) {
+      for (let i = 0; i < sides; i++) {
+        const n = (i + 1) % sides;
+        const mid = Math.PI / 2 + i / sides * Math.PI * 2;
+        const light = Math.cos(mid) * .75 + .55;
+        let index = light > .95 ? 3 : light > .45 ? 2 : light > -.05 ? 1 : 0;
+        if (j === loops.length - 2 && rings[rings.length - 1][1] === 0) index = Math.min(4, index + 1);
+        const color = palette[Math.min(index, palette.length - 1)];
+        tri(loops[j][i], loops[j][n], loops[j + 1][n], color);
+        tri(loops[j][i], loops[j + 1][n], loops[j + 1][i], color);
+      }
+    }
+    const last = loops[loops.length - 1];
+    const top = new THREE.Vector3(0, rings[rings.length - 1][0], 0);
+    if (rings[rings.length - 1][1] > 0) {
+      for (let i = 0; i < sides; i++) tri(last[i], last[(i + 1) % sides], top, palette[palette.length - 1]);
+    }
+    let material = this.mats.get("faceted-crystal-world") as THREE.MeshBasicMaterial | undefined;
+    if (!material) {
+      material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false, fog: false });
+      this.mats.set("faceted-crystal-world", material);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(new Float32Array(positions.length).fill(0), 3));
+    geometry.computeVertexNormals();
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.userData.ownGeometry = true;
+    parent.add(mesh);
+    return mesh;
   }
+
+  private gem(parent: THREE.Object3D, kind: "cyan" | "magenta", x: number, y: number, z: number, r: number, h: number, tilt = 0): THREE.Group {
+    const g = this.group(parent, x, y, z);
+    g.rotation.z = tilt;
+    const palette = kind === "cyan"
+      ? [0x008fb8, 0x00b8d4, 0x16d2e5, 0x65e5e8, 0xa5eeee]
+      : [0xb923a5, 0xd72cc0, 0xef45cf, 0xfa79df, 0xf0a5e8];
+    this.facetedColumn(g, [[0, r * .68, r * .48], [h * .12, r, r * .72], [h * .72, r * .91, r * .66], [h, 0, 0]], palette, 6);
+    return g;
+  }
+
+  private crystalHero(parent: THREE.Object3D, cheer: boolean): THREE.Group {
+    const g = this.group(parent);
+    if (!cheer) {
+      this.mesh(g, "cyl", 0xc9864e, 0, .10, 0, 1.30, .20, .85);
+      this.mesh(g, "cyl", 0xe8b574, 0, .24, 0, 1.16, .14, .76);
+    }
+    this.gem(g, "cyan", -.98, .12, -.28, .43, 1.65, .38);
+    this.gem(g, "cyan", .98, .12, -.28, .43, 1.55, -.38);
+    this.gem(g, "magenta", 0, .24, 0, 1.00, 3.76);
+    const ink = 0x302052;
+    for (const s of [-1, 1]) {
+      this.mesh(g, "sphere", ink, s * .32, 2.66, .73, .12, .17, .06, "flat");
+      this.mesh(g, "sphere", 0xeeeeee, s * .32 - .035, 2.72, .79, .043, .055, .025, "flat");
+      this.mesh(g, "sphere", 0xff9b91, s * .57, 2.40, .66, .13, .065, .04, "flat");
+    }
+    this.tube(g, [new THREE.Vector3(-.22, 2.43, .76), new THREE.Vector3(0, 2.29, .79), new THREE.Vector3(.22, 2.43, .76)], .043, ink);
+    if (cheer) {
+      for (const s of [-1, 1]) {
+        this.gem(g, s < 0 ? "magenta" : "cyan", s * 1.48, 2.3, 0, .20, .62, -s * .5);
+      }
+      const star = new THREE.Mesh(new THREE.ExtrudeGeometry(starShape(.55, .25), { depth: .06, bevelEnabled: false }), this.mat(0xffd52e, "flat"));
+      star.userData.ownGeometry = true; star.position.set(0, 1.40, .79); g.add(star);
+    } else {
+      const b = this.bullseye(g, .765);
+      b.position.set(0, 1.39, .86);
+      b.name = "kids-toy-bullseye";
+    }
+    return g;
+  }
+
+  private makeCrystalWorld(): void {
+    const w = this.world;
+    const sand = [0xc47b4e, 0xd99157, 0xe9aa68, 0xf0bd7e, 0xf0cd94];
+    const farSand = [0xd49b70, 0xdda978, 0xe7b985, 0xecc594, 0xf0d0a4];
+    const deepSand = [0xb96e49, 0xcb7f4d, 0xdf9257, 0xeaaa6a, 0xefbd83];
+    const frame = (x: number, y: number, depth: number): THREE.Group => {
+      const g = this.group(w);
+      this.facing(g, x, y, depth, 1, 1);
+      return g;
+    };
+    const cliff = (x: number, base: number, depth: number, width: number, height: number, seed: number, palette: readonly number[] = sand, tilt = 0): THREE.Group => {
+      const g = frame(x, base, depth);
+      g.rotateZ(tilt);
+      const dx = width / 2;
+      // uneven sandstone terraces with grass growing along the sunny top
+      this.facetedColumn(g, [
+        [-.08, dx * 1.12, dx * .65],
+        [height * .28, dx, dx * .62],
+        [height * .31, dx * .91, dx * .56],
+        [height * .64, dx * .85, dx * .53],
+        [height * .67, dx * .77, dx * .48],
+        [height * .91, dx * .72, dx * .43],
+        [height, dx * .55, dx * .33],
+      ], palette, 8, seed, .10);
+      this.mesh(g, "sphere", depth > 35 ? 0x48ac50 : 0x35a644, -.01, height * .965, 0, dx * .70, height * .065, dx * .43);
+      return g;
+    };
+
+    // distant warm rim closes the crater behind the main crystal
+    for (let i = 0; i < 9; i++) {
+      const x = .16 + i * .085;
+      const edge = Math.abs(x - .5) * 2;
+      cliff(x, .49, 65, .22, .055 + edge * .22 + (i % 2) * .015, i + 2, farSand);
+    }
+
+    // large sunlit walls framing the left and right; the opening stays behind the target
+    for (const s of [-1, 1]) {
+      const X = (x: number): number => s < 0 ? x : 1 - x;
+      cliff(X(.015), .66, 32, .40, .64, s + 3, deepSand, s * .08);
+      cliff(X(.105), .59, 38, .34, .51, s + 5, sand, s * .12);
+      cliff(X(.205), .54, 43, .29, .37, s + 7, deepSand, s * .10);
+      cliff(X(.285), .515, 48, .22, .24, s + 9, sand, s * .08);
+
+      // inward-leaning upper rocks suggest a bright, open cave entrance
+      const lip = frame(X(.205), .19, 29);
+      lip.rotateZ(s * .22);
+      this.facetedColumn(lip, [
+        [-.09, .10, .07], [-.025, .19, .10], [.035, .18, .10], [.08, .12, .08],
+      ], sand, 8, s + 11, .12);
+      this.mesh(lip, "sphere", 0x3cae45, 0, .075, 0, .15, .025, .08);
+
+      const clusters: [number, number, number, "cyan" | "magenta"][] = [
+        [.075, .65, .23, "cyan"],
+        [.235, .56, .17, "magenta"],
+        [.335, .515, .105, "cyan"],
+        [.115, .91, .145, "magenta"],
+      ];
+      clusters.forEach(([xx, yy, hh, kind], k) => {
+        const x = X(xx);
+        const swapped = s > 0 ? (kind === "cyan" ? "magenta" : "cyan") : kind;
+        const g = this.stand(w, x, yy, 2, hh);
+        this.shadow(g, 0, 0, 1.05, .55);
+        this.mesh(g, "sphere", s < 0 ? 0xd99d62 : 0xe1a96d, 0, .05, 0, 1.12, .22, .65);
+        this.gem(g, swapped, 0, 0, 0, .43, 2);
+        this.gem(g, swapped === "cyan" ? "magenta" : "cyan", -.62, 0, .13, .30, 1.25, .32);
+        this.gem(g, swapped, .60, 0, .10, .29, 1.05 - k * .06, -.36);
+        this.gem(g, "cyan", .30, 0, .47, .18, .58, -.12);
+      });
+
+      this.flower(w, X(.205), .77, .075, s < 0 ? 0xf04dc4 : 0xffb52e);
+      this.flower(w, X(.275), .65, .055, 0xffc12e);
+      this.flower(w, X(.045), .80, .065, 0xffc12e);
+    }
+
+    // a small waterfall on the distant right-hand rim
+    {
+      const fall = frame(.675, .475, 55);
+      this.mesh(fall, "box", 0x55cce3, 0, .055, 0, .026, .12, .008, "flat");
+      for (const dx of [-.007, .006]) this.mesh(fall, "box", 0xb5e8e8, dx, .055, .006, .004, .115, .004, "flat");
+      this.mesh(fall, "sphere", 0x35bfd7, 0, -.008, .02, .045, .012, .015, "flat");
+    }
+
+    // a few floating crystal fragments at the sides
+    for (const [x, y, size, kind] of [
+      [.315, .29, .045, "cyan"], [.685, .25, .038, "magenta"],
+      [.29, .36, .025, "magenta"], [.70, .34, .026, "cyan"],
+    ] as const) {
+      const g = frame(x, y, 22);
+      this.gem(g, kind, 0, 0, 0, size * .32, size);
+      const base = g.position.clone();
+      this.animations.push((t) => {
+        g.position.copy(base); g.position.y += Math.sin(t * 1.4 + x * 20) * this.unit(22) * .006;
+        g.rotateY(.002);
+      });
+    }
+
+    this.hero = this.group(w);
+    this.crystalHero(this.hero, false);
+    this.hero.name = "kids-toy-hero";
+    this.cheer = this.group(w);
+    this.crystalHero(this.cheer, true);
+    this.cheer.name = "kids-toy-cheer";
+  }
+
 
   private build(aspect: number): void {
     this.clearWorld();
@@ -796,7 +988,7 @@ export class KidsToyStage {
   target(): { x: number; y: number; r: number } {
     if (!this.aspect) return { x: window.innerWidth / 2, y: window.innerHeight * .48, r: 100 };
     let cx = .5, cy = .45;
-    if (this.theme === "robot") {
+    {
       const b = this.hero.getObjectByName("kids-toy-bullseye");
       if (b) {
         const v = b.getWorldPosition(new THREE.Vector3()).project(this.camera);
@@ -810,7 +1002,7 @@ export class KidsToyStage {
   contains(e: PointerEvent): boolean {
     const x = e.clientX - window.innerWidth / 2;
     const y = e.clientY / window.innerHeight;
-    const width = window.innerHeight * (this.theme === "robot" ? .20 : .14);
+    const width = window.innerHeight * (this.theme === "robot" ? .20 : .16);
     return Math.abs(x) <= width && y >= .265 && y <= .67;
   }
 

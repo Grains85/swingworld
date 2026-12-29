@@ -1,4 +1,5 @@
 import { isKidsMode } from "../../core/playerProfile";
+import { KidsToyStage } from "../shared/kidsToyStage";
 import * as THREE from "three";
 import { L, onLocaleChange } from "../../i18n/index";
 import type { GameAudio } from "../../core/audio";
@@ -24,7 +25,7 @@ import {
 } from "./crystalFront/mapLayout";
 import { buildCrystalFrontWorld, type CrystalFrontWorldHandle } from "./crystalFront/mapVisuals";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
-import { kidsTarget } from "../../ui/kidsResult";
+import { kidsClearTarget, kidsTarget, kidsTargetScreen } from "../../ui/kidsResult";
 
 export type CrystalFrontPlayMode = "conquest" | "survival";
 type Phase = "ready" | "flying" | "impact" | "victory";
@@ -432,8 +433,38 @@ export class CrystalFrontMode implements GameMode {
     }
   }
   private kidsCrystalsBig = false;
+  private kidsStage: KidsToyStage | null = null;
 
   render(renderer: THREE.WebGLRenderer): void {
+    if (isKidsMode()) {
+      this.applyKidsLook();
+      if (!this.kidsStage) this.kidsStage = new KidsToyStage("crystal");
+      const c = this.scene.getObjectByName("cf-great-crystal");
+      let flight: number | null = null;
+      let miss = 0;
+      if (this.phase === "flying") {
+        const total = Math.hypot(this.aimX - this.shotStartPos.x, this.aimZ - this.shotStartPos.z);
+        const gone = Math.hypot(this.ballState.pos.x - this.shotStartPos.x, this.ballState.pos.z - this.shotStartPos.z);
+        flight = THREE.MathUtils.clamp(gone / Math.max(1, total), 0, 1);
+      }
+      if (c) {
+        const dx = this.ballState.pos.x - c.position.x;
+        const aimDx = this.aimX - c.position.x;
+        if (Math.abs(aimDx) > 12) miss = THREE.MathUtils.clamp(aimDx / 80, -.4, .4);
+        else if (Math.abs(dx) > 12 && flight !== null) {
+          // manual shots can deviate from the aim point; show that deviation near the end
+          miss = THREE.MathUtils.clamp(dx / 100, -.4, .4) * flight;
+        }
+      }
+      if (miss !== 0 && Math.abs(miss) <= .08) miss = Math.sign(miss) * .10;
+      const ready = this.phase === "ready";
+      this.kidsStage.render(renderer, this.camera.aspect, { ready, flight, miss, hero: true });
+      if (ready && c) {
+        const t = this.kidsStage.target();
+        kidsTargetScreen(t, t.r * 2);
+      } else kidsClearTarget();
+      return;
+    }
     this.aaa.ensure(renderer);
     if (isKidsMode()) this.applyKidsLook();
     if (isKidsMode()) {
@@ -469,6 +500,7 @@ export class CrystalFrontMode implements GameMode {
   }
 
   restart(): void {
+    this.kidsStage?.reset();
     this.audio.retry();
     this.resetModeState();
   }
@@ -922,6 +954,7 @@ export class CrystalFrontMode implements GameMode {
     this.shotIsStar = this.starArmed;
     if (this.shotIsStar) this.starArmed = false;
 
+    if (isKidsMode()) this.kidsStage?.reset();
     this.phase = "flying";
     this.shotFlightTime = 0;
     this.totalShots++;
@@ -1439,6 +1472,11 @@ export class CrystalFrontMode implements GameMode {
     const c = this.scene.getObjectByName("cf-great-crystal");
     if (!c) return null;
     const at = c.getWorldPosition(new THREE.Vector3());
+    if (this.kidsStage) {
+      if (this.kidsStage.contains(ev)) return new THREE.Vector3(at.x, at.y, at.z);
+      const dx = (ev.clientX / Math.max(1, window.innerWidth) - .5) * 2;
+      return new THREE.Vector3(at.x + dx * 65, at.y, at.z);
+    }
     const onBody = this.raycaster.intersectObject(c, true).some((h) => {
       for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false;
       return true;
@@ -1553,6 +1591,8 @@ export class CrystalFrontMode implements GameMode {
   }
 
   dispose(): void {
+    this.kidsStage?.dispose();
+    this.kidsStage = null;
     this.atmosphere.dispose();
     this.hud.dispose();
     if (this.unsubLocale) {
