@@ -9,7 +9,7 @@ import type { GameAudio } from "../../../core/audio";
 import type { BallReadyEvent, ShotEvent, ShotImpactEvent } from "../../../core/events";
 import { clamp } from "../../../core/events";
 import { getBallOffsetCm } from "../../../core/ballOffset";
-import { isKidsMode } from "../../../core/playerProfile";
+import { isKidsMode, onPlayerProfileChange, setPlayerProfile } from "../../../core/playerProfile";
 import { L, getLocale } from "../../../i18n/index";
 import {
   createGolfBall,
@@ -31,6 +31,7 @@ import {
 import { encodeVoxelPacket } from "./voxelPacket";
 import { STORY_STAGES, buildStoryStage } from "./storyStages";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
+import { applyBombTargetScale, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
 
 type Phase = "ready" | "flight" | "charging" | "detonating" | "stageClear";
@@ -129,6 +130,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private readyRing: THREE.Object3D;
 
   // Compact HUD bar
+  private unsubscribeProfile: (() => void) | null = null;
   private hudEl: HTMLDivElement | null = null;
   private hudDirty = true;
 
@@ -194,7 +196,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.trilogyMode === "story") {
       this.spec = buildStoryStage(index);
     } else if (this.trilogyMode === "bomb") {
-      this.spec = buildBombLevel(index);
+      this.spec = applyBombTargetScale(buildBombLevel(index), bombTargetScale());
     } else {
       this.spec = buildRangeMode(index);
     }
@@ -270,12 +272,20 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   // --------------------------------------------------------------------------
 
   start(): void {
+    this.unsubscribeProfile?.();
+    this.unsubscribeProfile = onPlayerProfileChange(() => {
+      // BARN/VUXEN switched: rebuild the Bomb level at the new target size.
+      if (this.trilogyMode === "bomb") this.loadStage(this.stageIndex);
+      else this.hudDirty = true;
+    });
     this.mountHud();
     this.loadStage(this.stageIndex);
     this.ctx.showStats(null);
   }
 
   stop(): void {
+    this.unsubscribeProfile?.();
+    this.unsubscribeProfile = null;
     this.autoAdvanceTimer = -1;
     this.unmountHud();
     this.ctx.showStats(null);
@@ -1271,6 +1281,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;background:rgba(22,34,46,0.88);padding:5px 8px;border-radius:2px;border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 16px rgba(0,0,0,0.38);'>" +
       modeBar +
       "<span style='color:#ffd84d;font-weight:800;font-size:13px;padding:0 8px;letter-spacing:0.02em;'>" + progress + "</span>" +
+      (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") +
       "<button data-bk-rebuild style='padding:4px 10px;border-radius:2px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Bygg om", "Reset") + "</button>" +
       "</div>" +
       "<div style='display:flex;align-items:center;gap:5px;pointer-events:auto;flex-wrap:wrap;justify-content:center;'>" +
@@ -1290,6 +1301,21 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (next) next.onclick = () => this.nextStage();
     const reb = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-rebuild]");
     if (reb) reb.onclick = () => this.rebuild();
+    this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-profile]").forEach((btn) => {
+      btn.onclick = () => setPlayerProfile(btn.dataset.bkProfile === "kids" ? "kids" : "adult");
+    });
+  }
+
+  /** BARN / VUXEN choice (the shared player profile); kids get much bigger targets. */
+  private profileToggleHtml(): string {
+    const kids = isKidsMode();
+    const base = "padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.3);cursor:pointer;font-weight:800;font-size:12px;";
+    return (
+      "<span data-bk-profile-group style='display:inline-flex;gap:3px;margin-left:6px;'>" +
+      "<button data-bk-profile='kids' title='" + L("Barn: stora mål", "Kids: big targets") + "' style='" + base + (kids ? "background:#ffcf24;color:#111827;" : "background:rgba(12,22,38,0.82);color:#eef6ff;") + "'>" + L("BARN", "KIDS") + "</button>" +
+      "<button data-bk-profile='adult' title='" + L("Vuxen", "Adult") + "' style='" + base + (!kids ? "background:#38bdf8;color:#081222;" : "background:rgba(12,22,38,0.82);color:#eef6ff;") + "'>" + L("VUXEN", "ADULT") + "</button>" +
+      "</span>"
+    );
   }
 }
 
