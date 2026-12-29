@@ -863,9 +863,10 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   // timing: arc-length speed profile, rest to rest, within speed, tangential and lateral acceleration limits
   const prof = speedProfile(dense, cum);
   const legS = prof.T * 1.25;
-  // Every hole finishes with three clear seconds in front of the green, then fades back.
+  // Every hole finishes with clear seconds in front of the green, then glides back to the tee.
+  // A fade through black left one fully black moment just before the return.
   const holdS = 2.4;
-  const flyHome = false;
+  const flyHome = true;
   const fadeS = 0.6;
   const introS = legS;
   const cruiseS = 0;

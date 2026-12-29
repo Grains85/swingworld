@@ -9052,6 +9052,36 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 void AHqWorld::Tick(float DeltaSeconds)
 {
+	if (bFlyoverActive)
+	{
+		FlyFrameMs.Add(DeltaSeconds * 1000.f);
+		UE_LOG(LogHq, Display, TEXT("[HQ_FLYDT] %.2f"), DeltaSeconds * 1000.f);
+		FlyFrameAt.Add(FPlatformTime::Seconds());
+		const double GtMs = FPlatformTime::ToMilliseconds(GGameThreadTime);
+		const double RtMs = FPlatformTime::ToMilliseconds(GRenderThreadTime);
+		const double GpuMs = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+		const double NowS = FPlatformTime::Seconds();
+		if (NowS - FlyStatAt > 2.0 && FlyFrameMs.Num() > 4)
+		{
+			TArray<float> Sorted = FlyFrameMs;
+			Sorted.Sort();
+			int32 Worst = 0;
+			for (int32 i = 1; i < FlyFrameMs.Num(); i++) if (FlyFrameMs[i] > FlyFrameMs[Worst]) Worst = i;
+			UE_LOG(LogHq, Display, TEXT("[HQ_FLYSTAT] running frames=%d medianMs=%.2f p95Ms=%.2f longestMs=%.2f longestAtS=%.2f"),
+				FlyFrameMs.Num(), Sorted[Sorted.Num()/2], Sorted[FMath::Clamp(FMath::FloorToInt(Sorted.Num()*0.95f),0,Sorted.Num()-1)], FlyFrameMs[Worst], FlyFrameAt.IsValidIndex(Worst) ? FlyFrameAt[Worst]-FlyFrameAt[0] : 0.0);
+		}
+		if (NowS - FlyStatAt > 0.5)
+		{
+			FlyStatAt = NowS;
+			UE_LOG(LogHq, Display, TEXT("[HQ_FLYSTAT] t=%.2f dt=%.2f UNIT Game=%.2f Render=%.2f GPU=%.2f"), FlyFrameAt.Num() ? FlyFrameAt.Last() - FlyFrameAt[0] : 0.f, DeltaSeconds * 1000.f, GtMs, RtMs, GpuMs);
+		}
+		if (DeltaSeconds > 0.040f && FlyFrameAt.Last() - FlyFrameAt[0] > 8.0 && !bFlyProfiled && FParse::Param(FCommandLine::Get(), TEXT("HqFlyProfile")) && GEngine)
+		{
+			bFlyProfiled = true;
+			UE_LOG(LogHq, Display, TEXT("[HQ_FLYSTAT] slow dt=%.2f at t=%.2f UNIT Game=%.2f Render=%.2f GPU=%.2f -> ProfileGPU"), DeltaSeconds * 1000.f, FlyFrameAt.Last() - FlyFrameAt[0], GtMs, RtMs, GpuMs);
+			GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
+		}
+	}
 	if (DeltaSeconds > 0.0005f && DeltaSeconds < 0.25f) GHqFrameMsEma = GHqFrameMsEma * 0.90f + (DeltaSeconds * 1000.f) * 0.10f;
 	Super::Tick(DeltaSeconds);
 	const double Now = FPlatformTime::Seconds();
@@ -9430,7 +9460,8 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	// badge is projected from that same camera, and the ShowLateS buffer (35 ms, plus the
 	// wait for the next frame) made the 3D flagstick trail the badge while the aim moved.
 	// Keep the delayed interpolation only while the ball is in flight, where it smooths motion.
-	const bool bLiveCam = !Frames.Last().bFlying;
+	// During the flyover the camera must move every rendered frame, not only when a 33 ms packet arrives.
+	const bool bLiveCam = !Frames.Last().bFlying && !bFlyoverActive;
 	if (bLiveCam && Frames.Num() > 1) Frames.RemoveAt(0, Frames.Num() - 1);
 	const double At = bLiveCam ? Frames.Last().At : FPlatformTime::Seconds() + ClockOffset - ShowLateS;
 	while (Frames.Num() > 2 && Frames[1].At <= At) Frames.RemoveAt(0);
@@ -9606,6 +9637,47 @@ void AHqWorld::ApplyFlyFade(FHqFlyFadeRec& R, float F)
 	R.Applied = F;
 }
 
+
+void AHqWorld::SetFlyoverPerf(bool bOn)
+{
+	if (bOn == bFlyPerfOn) return;
+	if (!FParse::Param(FCommandLine::Get(), TEXT("HqFlyPerf")) && bOn) return;
+	bFlyPerfOn = bOn;
+	auto SetCVar = [this](const TCHAR* Name, float Value)
+	{
+		if (GEngine) GEngine->Exec(GetWorld(), *FString::Printf(TEXT("%s %g"), Name, Value));
+	};
+	SetCVar(TEXT("r.ScreenPercentage"), bOn ? 85.f : 100.f);
+	SetCVar(TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), bOn ? 1.5f : 0.f);
+	SetCVar(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), bOn ? 1.f : 2.f);
+	if (bOn)
+	{
+		FlyWpoSaved.Reset();
+		for (UActorComponent* Part : HoleParts)
+		{
+			if (UInstancedStaticMeshComponent* Ism = Cast<UInstancedStaticMeshComponent>(Part))
+			{
+				FlyWpoSaved.Add(TPair<TWeakObjectPtr<UInstancedStaticMeshComponent>, int32>(Ism, Ism->WorldPositionOffsetDisableDistance));
+				Ism->WorldPositionOffsetDisableDistance = 4500;
+				Ism->MarkRenderStateDirty();
+			}
+		}
+	}
+	else
+	{
+		for (const TPair<TWeakObjectPtr<UInstancedStaticMeshComponent>, int32>& Saved : FlyWpoSaved)
+		{
+			if (UInstancedStaticMeshComponent* Ism = Saved.Key.Get())
+			{
+				Ism->WorldPositionOffsetDisableDistance = Saved.Value;
+				Ism->MarkRenderStateDirty();
+			}
+		}
+		FlyWpoSaved.Reset();
+	}
+	UE_LOG(LogHq, Display, TEXT("[HQ_FLYPERF] %s"), bOn ? TEXT("on") : TEXT("off"));
+}
+
 void AHqWorld::RestoreFlyoverViewFade()
 {
 	TSet<UInstancedStaticMeshComponent*> Dirty;
@@ -9615,10 +9687,20 @@ void AHqWorld::RestoreFlyoverViewFade()
 		if (UInstancedStaticMeshComponent* Ism = R.Ism.Get()) Dirty.Add(Ism);
 	}
 	for (UInstancedStaticMeshComponent* Ism : Dirty) Ism->MarkRenderStateDirty();
-	if (FlyFadeFrames > 0)
+	if (FlyFrameMs.Num() > 0)
 	{
-		UE_LOG(LogHq, Display, TEXT("[HQ_FLYFADE] flight end hide=%s frames=%d longestMs=%.2f"), bFlyFadeOff ? TEXT("off") : TEXT("on"), FlyFadeFrames, FlyFadeLongestMs);
+		TArray<float> Sorted = FlyFrameMs;
+		Sorted.Sort();
+		const float Median = Sorted[Sorted.Num() / 2];
+		const float P95 = Sorted[FMath::Clamp(FMath::FloorToInt(Sorted.Num() * 0.95f), 0, Sorted.Num() - 1)];
+		int32 Worst = 0;
+		for (int32 i = 1; i < FlyFrameMs.Num(); i++) if (FlyFrameMs[i] > FlyFrameMs[Worst]) Worst = i;
+		const float T0 = FlyFrameAt.Num() ? FlyFrameAt[0] : 0.f;
+		UE_LOG(LogHq, Display, TEXT("[HQ_FLYSTAT] hide=%s frames=%d medianMs=%.2f p95Ms=%.2f longestMs=%.2f longestAtS=%.2f spanS=%.2f"),
+			bFlyFadeOff ? TEXT("off") : TEXT("on"), FlyFrameMs.Num(), Median, P95, FlyFrameMs[Worst], FlyFrameAt.IsValidIndex(Worst) ? FlyFrameAt[Worst] - T0 : 0.f, FlyFrameAt.Num() ? FlyFrameAt.Last() - T0 : 0.f);
 	}
+	FlyFrameMs.Reset();
+	FlyFrameAt.Reset();
 	FlyFade.Reset();
 	bFlyFadeCollected = false;
 	FlyFadeLongestMs = 0.f;
@@ -9630,10 +9712,12 @@ void AHqWorld::UpdateFlyoverViewFade(float DeltaSeconds)
 	if (!bFlyoverActive)
 	{
 		if (bFlyFadeCollected) RestoreFlyoverViewFade();
+		SetFlyoverPerf(false);
 		return;
 	}
 	if (!Camera || !Camera->GetCameraComponent()) return;
 	if (!bFlyFadeCollected) CollectFlyoverViewFade();
+	SetFlyoverPerf(true);
 	FlyFadeFrames++;
 	FlyFadeLongestMs = FMath::Max(FlyFadeLongestMs, DeltaSeconds * 1000.f);
 	if (bFlyFadeOff) return;

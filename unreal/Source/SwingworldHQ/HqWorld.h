@@ -276,6 +276,13 @@ private:
 	bool bFlyFadeCollected = false;
 	bool bFlyFadeOff = false;
 	float FlyFadeLongestMs = 0.f;
+	TArray<float> FlyFrameMs;
+	TArray<double> FlyFrameAt;
+	double FlyStatAt = 0.0;
+	bool bFlyProfiled = false;
+	bool bFlyPerfOn = false;
+	TArray<TPair<TWeakObjectPtr<UInstancedStaticMeshComponent>, int32>> FlyWpoSaved;
+	void SetFlyoverPerf(bool bOn);
 	int32 FlyFadeFrames = 0;
 	void ApplyFlyFade(FHqFlyFadeRec& R, float F);
 	bool IsFlySetPiece(float X, float Z) const;
