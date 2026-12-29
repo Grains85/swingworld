@@ -130,6 +130,10 @@ export class StoryChapterHud {
   private introShownAt = 0;
   private introDone = false;
   onRestart: (() => void) | null = null;
+  private seenDone: boolean[] | null = null;
+  private pulseIdx = -1;
+  private pulseUntil = 0;
+  private fly: HTMLDivElement | null = null;
 
   mount(): void {
     if (typeof document === "undefined" || !document.body || this.map) return;
@@ -201,9 +205,11 @@ export class StoryChapterHud {
       roads += "<path d='M" + x1 + " " + y1 + " Q " + (x1 + x2) / 2 + " " + (y1 - (big ? 30 : 10)) + " " + x2 + " " + y2 + "' fill='none' stroke='" + (done[i] ? "#ffe08a" : "#e8d2a0") + "' stroke-width='" + (big ? 12 : 5) + "' stroke-dasharray='" + (big ? "16 10" : "6 4") + "' stroke-linecap='round'/>";
     }
     let nodes = "";
+    // pulse highlight ring for the newly opened place
     for (let i = 0; i < 3; i++) {
       const [x, y] = pts[i];
       const locked = i > 0 && !done[i - 1];
+      const pulse = i === this.pulseIdx ? "<animate attributeName='opacity' values='1;0.45;1' dur='0.6s' repeatCount='5'/>" : "";
       if (big) {
         const k = 3.0;
         nodes += "<g opacity='1'>" + (i === 0 ? villageArt(x, y, k) : i === 1 ? millArt(x, y, k) : castleArt(x, y, k)) + "</g>";
@@ -219,11 +225,36 @@ export class StoryChapterHud {
       } else if (i === stage && !done[i]) {
         nodes += "<circle cx='" + x + "' cy='" + y + "' r='14' fill='none' stroke='#fff' stroke-width='2.5'/>";
       }
+      if (i === this.pulseIdx) {
+        nodes += "<circle cx='" + x + "' cy='" + (y - (big ? 20 : 0)) + "' r='" + (big ? 92 : 17) + "' fill='none' stroke='#fff36a' stroke-width='" + (big ? 8 : 4) + "'><animate attributeName='r' values='" + (big ? "80;100;80" : "14;20;14") + "' dur='0.6s' repeatCount='5'/><animate attributeName='opacity' values='1;0.3;1' dur='0.6s' repeatCount='5'/></circle>";
+      }
+      void pulse;
       if (big || true) {
         nodes += "<text x='" + x + "' y='" + (y + (big ? 104 : 24)) + "' text-anchor='middle' font-size='" + (big ? 24 : 10) + "' font-weight='900' fill='#fff' stroke='#2a1c0a' stroke-width='" + (big ? 5 : 2.5) + "' paint-order='stroke'>" + L(PLACES[i].sv, PLACES[i].en) + "</text>";
       }
     }
     return "<svg class='bk-chapter-map-svg' viewBox='0 0 " + w + " " + h + "' width='" + w + "' height='" + h + "' style='display:block;border:" + (big ? 6 : 3) + "px solid #6b4a22;border-radius:" + (big ? 30 : 14) + "px;box-shadow:0 6px 22px rgba(0,0,0,0.45);'>" + bg + roads + nodes + "</svg>";
+  }
+
+  private flyReward(i: number): void {
+    if (typeof document === "undefined" || !document.body) return;
+    this.fly?.remove();
+    const el = document.createElement("div");
+    el.className = "bk-chapter-fly";
+    const kind = ["coin", "shard", "key"][i];
+    el.innerHTML = icon(kind, 64);
+    el.style.cssText = "position:fixed;left:50%;top:46%;z-index:45;pointer-events:none;transform:translate(-50%,-50%) scale(0.4);transition:left 1.3s cubic-bezier(.3,.7,.4,1),top 1.3s cubic-bezier(.3,.7,.4,1),transform 1.3s ease;filter:drop-shadow(0 0 14px #ffe36a);";
+    document.body.append(el);
+    this.fly = el;
+    const target = this.map?.getBoundingClientRect();
+    requestAnimationFrame(() => {
+      const tx = target ? target.left + target.width * 0.5 : window.innerWidth - 90;
+      const ty = target ? target.top + target.height * 0.45 : window.innerHeight - 70;
+      el.style.left = tx + "px"; el.style.top = ty + "px";
+      el.style.transform = "translate(-50%,-50%) scale(1.25)";
+    });
+    setTimeout(() => { el.style.transform = "translate(-50%,-50%) scale(0.5)"; el.style.opacity = "0"; el.style.transition += ",opacity 0.4s"; }, 1400);
+    setTimeout(() => { el.remove(); if (this.fly === el) this.fly = null; }, 1900);
   }
 
   update(v: ChapterView): void {
@@ -233,6 +264,18 @@ export class StoryChapterHud {
     const p = v.progress;
     const s = v.stageIndex;
     const done = this.placeDone(p, s);
+    const nowDone = [0, 1, 2].map((i) => this.placeDone(p, i));
+    const tNow = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (this.seenDone) {
+      for (let i = 0; i < 3; i++) {
+        if (nowDone[i] && !this.seenDone[i]) {
+          if (i < 2) { this.pulseIdx = i + 1; this.pulseUntil = tNow + 3200; }
+          this.flyReward(i);
+        }
+      }
+    }
+    this.seenDone = nowDone;
+    if (this.pulseIdx >= 0 && tNow > this.pulseUntil) this.pulseIdx = -1;
 
     const fresh = s === 0 && !p.region1.bellRung && v.shotsTaken === 0;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();

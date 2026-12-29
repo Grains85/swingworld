@@ -54,6 +54,7 @@ import {
 } from "./storyQuest";
 import { StoryQuestHud } from "./storyQuestHud";
 import { StoryChapterHud } from "./storyChapterHud";
+import { region1GroundY } from "./storyRegion1World";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
@@ -168,6 +169,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private storyQuestHud = new StoryQuestHud();
   private storyChapterHud = new StoryChapterHud();
   private chapterHudTick = 0;
+  private cheerClock = 0;
+  private cheerStart = [-100, -100, -100];
   private shotSerial = 0;
   private crownedShots = new Set<number>();
   private bossImpactShot = -1;
@@ -548,6 +551,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (this.region1BannerTimer === 0) this.hudDirty = true;
     }
     if (this.trilogyMode === "story") { this.chapterHudTick += dt; if (this.chapterHudTick > 0.5) { this.chapterHudTick = 0; this.hudDirty = true; } }
+    this.cheerClock += dt;
+    if (this.worldChangesGroup) {
+      ['villageCheer', 'bridgeCheer', 'castleCheer'].forEach((nm, ci) => {
+        const cg = this.worldChangesGroup!.getObjectByName(nm);
+        if (!cg || !cg.visible) return;
+        const t = this.cheerClock - this.cheerStart[ci];
+        cg.children.forEach((ch, vi) => {
+          if (ch.userData.baseY === undefined) return;
+          const jump = t < 3 ? Math.abs(Math.sin(t * 6 + vi * 0.9)) * 0.9 : 0;
+          ch.position.y = (ch.userData.baseY as number) + jump;
+        });
+      });
+    }
     if (this.travelDuration > 0 && this.travelTimer < this.travelDuration) {
       this.travelTimer = Math.min(this.travelDuration, this.travelTimer + dt);
       if (this.travelTimer >= this.travelDuration) this.hudDirty = true;
@@ -601,6 +617,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const r1 = this.storyQuestProgress.region1;
       const br = this.worldChangesGroup.getObjectByName('rebuiltBridge');
       if (br) br.visible = r1.tntLeft && r1.tntRight;
+      const cheerDone = [r1.bellRung, r1.tntLeft && r1.tntRight, r1.bossDefeated];
+      ['villageCheer', 'bridgeCheer', 'castleCheer'].forEach((nm, ci) => {
+        const cg = this.worldChangesGroup!.getObjectByName(nm);
+        if (!cg) return;
+        if (cheerDone[ci] && !cg.visible) this.cheerStart[ci] = this.cheerClock;
+        cg.visible = cheerDone[ci];
+      });
       const hb = this.worldChangesGroup.getObjectByName('heroBanners');
       if (hb) hb.visible = r1.bossDefeated;
       const sg = this.worldChangesGroup.getObjectByName('slimeGloss');
@@ -1481,6 +1504,38 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         vg.scale.setScalar(1.3); vg.position.set(vx, 19.6, vz); heroBanners.add(vg);
       }
       wc.add(heroBanners);
+      // Chapter rewards in the world: villagers cheer (raised arms, jumping) at the opened gate, the repaired bridge and the freed castle.
+      const cheerVillager = (vx: number, vy: number, vz: number, shirtCol: number, scale: number) => {
+        const vg = new THREE.Group();
+        const shirt = new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.55 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.55), shirt); body.position.y = 0.9; vg.add(body);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.75), new THREE.MeshStandardMaterial({ color: 0xf4c7a1, roughness: 0.55 })); head.position.y = 1.8; vg.add(head);
+        const hat = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.25, 0.85), new THREE.MeshStandardMaterial({ color: 0x6b4422, roughness: 0.7 })); hat.position.y = 2.25; vg.add(hat);
+        for (const side of [-1, 1]) {
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.95, 0.26), shirt);
+          arm.position.set(side * 0.6, 1.75, 0); arm.rotation.z = -side * 0.6; vg.add(arm);
+        }
+        for (const side of [-1, 1]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.4), new THREE.MeshStandardMaterial({ color: 0x3b4a62, roughness: 0.7 }));
+          leg.position.set(side * 0.2, 0.2, 0); vg.add(leg);
+        }
+        vg.scale.setScalar(scale * 1.7); vg.position.set(vx, vy, vz);
+        vg.userData.baseY = vy;
+        return vg;
+      };
+      const mkCheer = (name: string, spots: Array<[number, number, number]>) => {
+        const g = new THREE.Group(); g.name = name; g.visible = false;
+        for (const [vx, vz, col] of spots) g.add(cheerVillager(vx, region1GroundY(vx, vz), vz, col, 1.3));
+        wc.add(g);
+        return g;
+      };
+      const vCheer = mkCheer('villageCheer', [[-4.5, -31, 0xe54848], [-8, -35, 0x3b82f6], [12.5, -31, 0xffe048], [16, -35, 0x10b981], [-1.5, -27, 0xf59e0b], [9.5, -27, 0xa855f7]]);
+      for (let i = 0; i < 10; i++) {
+        const f = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.12), new THREE.MeshBasicMaterial({ color: [0xffd23a, 0xff5a7a, 0x4fc3ff, 0x7dff5a][i % 4] }));
+        f.position.set(-1.5 + i * 1.2, 12.0 - Math.sin((i / 9) * Math.PI) * 1.2, -40.2); vCheer.add(f);
+      }
+      mkCheer('bridgeCheer', [[-26, -136, 0xe54848], [-14, -136, 0x3b82f6], [-27, -164, 0xffe048], [-13, -164, 0x10b981], [-30, -150, 0xa855f7]]);
+      mkCheer('castleCheer', [[10, -252, 0xe54848], [14, -250, 0x3b82f6], [22, -250, 0xffe048], [26, -252, 0x10b981]]);
       // Reusable 16m Rounded Translucent Slime King + Faceted Crystal Clusters + Victory Debris Burst (voxelHeroKit.ts)
       const slimeGloss = new THREE.Group(); // king is portable spec.voxels now
       slimeGloss.name = 'slimeGloss';
