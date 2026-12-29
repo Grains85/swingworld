@@ -264,12 +264,18 @@ export function buildSunlitMeadow025(
       if (d > 5 && h < 14) {
         const r = 0.9 + (h % 3) * 0.25;
         vol.fillEllipsoid(jx, g + 0.55, jz, r, 0.7 + (h % 2) * 0.2, r, shrubCols, CHUNK_MAT_FOLIAGE, 5, 0.85);
+      } else if (h < 70 && idx % 3 !== 0) {
+        // Story ch1: scattered single tufts read as loose debris on the castle lawn. Keep only every
+        // third cell, and make it a small grouped clump with a flower, so the lawn stays clean.
+        continue;
       } else if (h < 70) {
         const gc = tuftCols[idx % tuftCols.length];
         const th = 0.5 + (h % 3) * 0.25;
         vol.fillWorldBox(jx - 0.125, g, jz - 0.125, jx + 0.125, g + th, jz + 0.125, gc, CHUNK_MAT_FOLIAGE, 3);
         vol.fillWorldBox(jx + 0.25, g, jz + 0.125, jx + 0.5, g + th * 0.7, jz + 0.375, gc, CHUNK_MAT_FOLIAGE, 3);
         vol.fillWorldBox(jx - 0.5, g, jz + 0.25, jx - 0.25, g + th * 0.8, jz + 0.5, gc, CHUNK_MAT_FOLIAGE, 3);
+        const fc2 = flowerCols[idx % flowerCols.length];
+        vol.fillWorldBox(jx - 0.125, g + th, jz - 0.125, jx + 0.125, g + th + 0.25, jz + 0.125, fc2, CHUNK_MAT_OPAQUE, 2);
       } else if (h < 93) {
         // grouped cluster: 4-6 tiny 0.25 m blossoms of one colour, with short stems
         const fc = flowerCols[Math.floor(Math.abs(jx * 0.21 + jz * 0.13)) % flowerCols.length];

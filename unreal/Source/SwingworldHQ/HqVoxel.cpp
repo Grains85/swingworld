@@ -342,6 +342,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	};
 
 	// 1. Group playable destructible voxel instances by palette material
+	const bool bIsStoryPacketForLog = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
 	const int32 VCount = Packet.Voxels.Num();
 	VoxelMatByIndex.SetNum(VCount);
 	VoxelInstByIndex.SetNum(VCount);
@@ -380,11 +381,30 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, DynMat, !bGlow);
 		ISM->AddInstances(Pair.Value, false, false);
 		MatISMs.Add(MatId, ISM);
+		if (bIsStoryPacketForLog)
+		{
+			const FLinearColor Got = DynMat ? DynMat->K2_GetVectorParameterValue(TEXT("Tint")) : FLinearColor::Black;
+			UE_LOG(LogTemp, Display, TEXT("HQKINGMAT mat=%d pal=(%.3f,%.3f,%.3f) emis=%.2f glow=%d tint=(%.3f,%.3f,%.3f) n=%d"), MatId, Pal.Color.R, Pal.Color.G, Pal.Color.B, Pal.Emissive, bGlow ? 1 : 0, Got.R, Got.G, Got.B, Pair.Value.Num());
+		}
 
 		const TArray<int32>& Indices = BucketVoxelIndices[MatId];
 		for (int32 K = 0; K < Indices.Num(); K++)
 		{
 			VoxelInstByIndex[Indices[K]] = K;
+		}
+	}
+
+	if (bIsStoryPacketForLog)
+	{
+		int32 Logged = 0;
+		for (int32 I = 0; I < VCount && Logged < 20; I++)
+		{
+			const FHqVoxelItem& V = Packet.Voxels[I];
+			if (!(V.X > 5.f && V.X < 31.f && V.Z > -289.f && V.Z < -273.f && V.Y > 21.f && V.Y < 37.f)) continue;
+			if (V.Z < -276.f) continue;
+			const FHqVoxelPal P = Packet.Palette.IsValidIndex((int32)V.Mat) ? Packet.Palette[(int32)V.Mat] : FHqVoxelPal();
+			UE_LOG(LogTemp, Display, TEXT("HQKINGVOX i=%d mat=%d pos=(%.2f,%.2f,%.2f) size=(%.2f,%.2f,%.2f) pal=(%.3f,%.3f,%.3f) paletteNum=%d"), I, (int32)V.Mat, V.X, V.Y, V.Z, V.Sx, V.Sy, V.Sz, P.Color.R, P.Color.G, P.Color.B, Packet.Palette.Num());
+			Logged++;
 		}
 	}
 
@@ -620,7 +640,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			// Story lawn uses the same M_VoxelGrass as the Bomb L01 lawn (saturated green). The soft-seam
 			// vertex material made it dull olive and showed the block grid more.
 			// Story lawn: vertex colours (no M_VoxelGrass per-block stamp). Bomb keeps M_VoxelGrass.
-			UMaterialInterface* StoryGrassMat = bStoryChunks ? ChunkVtxMat : VoxelGrassMat;
+			// Story lawn now uses M_VoxelGrass, the same lawn material as the Bomb L01 meadow.
+			UMaterialInterface* StoryGrassMat = VoxelGrassMat;
 			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, StoryWaterMat, ChunkGlowMat, StoryGrassMat, VoxelPathMat };
 			for (int32 B = 0; B < 5; B++)
 			{

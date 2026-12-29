@@ -1033,8 +1033,8 @@ function emitHeightfieldRing(
         topHex = h > 112 ? 0x2c2930 : h > 72 ? 0x3f3a44 : 0x564e58;
       } else if (inDesert) {
         topHex = h > 78 ? 0xf2d070 : 0xe4ba58;
-      } else if (h >= 94) {
-        topHex = 0xeef3f8; // snow caps stay
+      } else if (h >= 80) {
+        topHex = 0xf4f8fc; // snow caps
       } else if (h >= 64) {
         topHex = 0x9c958a; // one stone tone
       } else if (h >= 42) {
@@ -1072,7 +1072,10 @@ function emitHeightfieldRing(
                   : 0x7f796e;
           const [sr, sg, sb] = varyHexColor(sideHex, ix + dir, Math.round(h), iz, h >= 42 ? 3 : 8, 3);
           // Story ch1: side faces of mountain steps only slightly darker than tops, so terraces do not read as stripes.
-          const sideAo = h >= 30 ? 238 : 205;
+          // Story ch1: alternate light/dark per terrace level so the larger steps read as clear bands.
+          const lvl = Math.round(h / (step * 2.2));
+          const band = h >= 30 && !inVolcano && !inDesert ? (lvl % 2 === 0 ? 255 : 196) : (h >= 30 ? 238 : 205);
+          const sideAo = band;
           st.push(
             wx + ox,
             nbH + span * 0.5,
@@ -1201,11 +1204,15 @@ function buildHorizonLandmarksAndClouds(): VoxelChunkData[] {
     [-110, 124, 40, 24, 14],
     [110, 128, 60, 26, 15],
   ];
-  for (const [cx, cy, cz, rx, rz] of clouds) {
-    vol.fillEllipsoid(cx, cy, cz, rx, 5.0, rz, [0xf6fbff, 0xedf6ff], CHUNK_MAT_EMISSIVE, 2);
-    vol.fillEllipsoid(cx - rx * 0.42, cy + 3.2, cz + 2, rx * 0.55, 4.2, rz * 0.65, [0xffffff, 0xf8fcff], CHUNK_MAT_EMISSIVE, 2);
-    vol.fillEllipsoid(cx + rx * 0.40, cy + 2.6, cz - 2, rx * 0.5, 4.0, rz * 0.6, [0xffffff, 0xf6fbff], CHUNK_MAT_EMISSIVE, 2);
+  // Story ch1: the flattened ellipsoids were cut by the top frame edge and read as curved white arcs.
+  // Use compact blocky voxel clouds instead, kept inside the sky.
+  for (const [cx, cy, cz, rx] of clouds) {
+    const w = rx * 0.7;
+    vol.fillWorldBox(cx - w, cy - 2.0, cz - rx * 0.32, cx + w, cy + 1.6, cz + rx * 0.32, 0xf4f9ff, CHUNK_MAT_EMISSIVE, 2);
+    vol.fillWorldBox(cx - w * 0.55, cy + 1.6, cz - rx * 0.26, cx + w * 0.15, cy + 5.0, cz + rx * 0.26, 0xffffff, CHUNK_MAT_EMISSIVE, 2);
+    vol.fillWorldBox(cx + w * 0.05, cy + 1.6, cz - rx * 0.22, cx + w * 0.6, cy + 6.4, cz + rx * 0.22, 0xffffff, CHUNK_MAT_EMISSIVE, 2);
   }
+
 
   return vol.extractChunks("horizon3m", 260);
 }
