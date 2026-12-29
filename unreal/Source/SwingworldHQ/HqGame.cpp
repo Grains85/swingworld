@@ -279,7 +279,8 @@ void AHqHud::DrawBottomBar(float W, float H, float U)
 
 void AHqHud::DrawTelemetry(float W, float H, float U)
 {
-	if (!World->Telemetry.bValid) return;
+	// Ball Data stays up before, during and after every shot and during the flyover
+	if (!World) return;
 	const bool bEn = World->bEnglish;
 	const FHqTelemetry& T = World->Telemetry;
 
@@ -312,7 +313,7 @@ void AHqHud::DrawTelemetry(float W, float H, float U)
 		const float Cx = CardX + ColW * (I + 0.5f);
 		if (I > 0) DrawLine(CardX + ColW * I, CardY + 14.f * U, CardX + ColW * I, CardY + CardH - 12.f * U, FLinearColor(1.f, 1.f, 1.f, 0.12f), 1.f);
 		Letter(Cols[I].Lbl, Cx, CardY + 14.f * U, 13.f * U, FLinearColor(0.70f, 0.80f, 0.92f, 0.90f), true);
-		Letter(Cols[I].Val, Cx, CardY + 40.f * U, 22.f * U, Cols[I].Col, true);
+		Letter(World->Telemetry.bValid ? Cols[I].Val : FString(TEXT("-")), Cx, CardY + 40.f * U, 22.f * U, Cols[I].Col, true);
 	}
 }
 
@@ -1017,7 +1018,7 @@ void AHqHud::DrawWorldMarkers(float W, float H, float U)
 			AddPanel(24.f * U, 22.f * U, 700.f * U, 106.f * U);
 			AddPanel(W - 208.f * U - 122.f * U, 22.f * U, W - 24.f * U, 282.f * U);
 			AddPanel(24.f * U, H - 88.f * U, 814.f * U, H - 22.f * U);
-			if (World->Telemetry.bValid) AddPanel(W - 626.f * U, H - 108.f * U, W - 24.f * U, H - 22.f * U);
+			AddPanel(W - 626.f * U, H - 108.f * U, W - 24.f * U, H - 22.f * U);
 			if (!World->Callout.IsEmpty()) AddPanel(W * 0.25f, H * 0.16f, W * 0.75f, H * 0.26f);
 		}
 

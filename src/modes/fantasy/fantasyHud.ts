@@ -538,6 +538,163 @@ export class FantasyHud {
   private pinBeaconDistEl: HTMLDivElement | null = null;
   private pinBeaconElevEl: HTMLDivElement | null = null;
   private pinBeaconKey = "";
+  private layoutAt = -Infinity;
+  private layoutSaved = new Map<HTMLElement, Map<string, [string, string]>>();
+
+  private layoutStyle(el: HTMLElement | null, prop: string, value: string): void {
+    if (!el) return;
+    let saved = this.layoutSaved.get(el);
+    if (!saved) { saved = new Map(); this.layoutSaved.set(el, saved); }
+    if (!saved.has(prop)) saved.set(prop, [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)]);
+    if (el.style.getPropertyValue(prop) !== value) el.style.setProperty(prop, value, "important");
+  }
+
+  /** Keep Ball Data between the hole header and the minimap, and the bottom bars clear of each other. */
+  layoutGolfHud(force = false): void {
+    if (typeof document === "undefined" || !this.root || !this.root.isConnected) return;
+    const now = performance.now();
+    if (!force && now - this.layoutAt < 150) return;
+    this.layoutAt = now;
+    const W = window.innerWidth, H = window.innerHeight;
+    const visible = (el: HTMLElement | null): el is HTMLElement => {
+      if (!el || !el.isConnected) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) {
+        // fixed elements can still be hidden by display:none; try children below
+      }
+      for (let e: HTMLElement | null = el; e; e = e.parentElement) {
+        const st = getComputedStyle(e);
+        if (st.display === "none" || st.visibility === "hidden") return false;
+      }
+      return r.width > 0 && r.height > 0;
+    };
+    const px = (n: number) => Math.round(n) + "px";
+    const set = (el: HTMLElement | null, prop: string, value: string) => this.layoutStyle(el, prop, value);
+
+    const dock = this.rightColEl;
+    const map = document.querySelector<HTMLElement>(".gmm-card");
+    const header = this.root.querySelector<HTMLElement>(".fg-top-right");
+    if (dock) {
+      set(dock, "display", "flex");
+      set(dock, "visibility", "visible");
+      if (!isKidsMode() && !this.ballDataExpanded) {
+        this.ballDataExpanded = true;
+        this.renderTelemetryColumns(this.lastShot);
+      }
+      const top = visible(header) ? Math.ceil(header.getBoundingClientRect().bottom + 6) : 64;
+      set(dock, "top", px(top));
+
+      if (map) {
+        const wrap = map.querySelector<HTMLElement>(".gmm-canvas-wrap");
+        if (wrap) {
+          // leave room for at least a useful number of Ball Data rows on short screens
+          const chrome = map.offsetHeight - wrap.offsetHeight;
+          const reserve = this.ballDataExpanded ? 34 + 3 * 36 : 34;
+          const maxWrap = Math.max(90, H - 12 - top - reserve - 8 - chrome);
+          set(wrap, "max-height", px(maxWrap));
+        }
+      }
+      if (this.dockGridEl) {
+        const bottom = visible(map) ? map.getBoundingClientRect().top - 8 : H - 12;
+        const bar = this.dockGridEl.getBoundingClientRect().top;
+        const start = bar > 0 && this.ballDataExpanded ? bar : top + 34;
+        set(this.dockGridEl, "max-height", px(Math.max(30, bottom - start)));
+      }
+      if (this.dockSettingsEl) {
+        const d = dock.getBoundingClientRect();
+        // settings open beside Ball Data, to its left, so they never cover the minimap
+        set(this.dockSettingsEl, "top", "0px");
+        set(this.dockSettingsEl, "right", px(d.width + 8));
+        set(this.dockSettingsEl, "width", px(Math.min(300, Math.max(160, d.left - 20))));
+        set(this.dockSettingsEl, "max-height", px(Math.max(120, H - top - 12)));
+      }
+      dock.classList.toggle("collapsed", !this.ballDataExpanded);
+    }
+
+    // Bottom: club/hand on the left, minimap on the right; global bars in between.
+    const club = this.root.querySelector<HTMLElement>(".fg-bottom-left");
+    const left = visible(club) ? Math.ceil(club.getBoundingClientRect().right + 10) : 12;
+    const right = visible(map) ? Math.floor(map.getBoundingClientRect().left - 10) : W - 12;
+    const avail = Math.max(120, right - left);
+    const controls = document.querySelector<HTMLElement>("#ui .controls");
+    const topbar = document.querySelector<HTMLElement>("#ui .topbar");
+    const sim = document.querySelector<HTMLElement>(".sim-status");
+
+    let bottom = 10;
+    if (visible(controls)) {
+      set(controls, "left", px(left));
+      set(controls, "right", px(W - right));
+      set(controls, "transform", "none");
+      set(controls, "width", "auto");
+      set(controls, "max-width", px(avail));
+      set(controls, "flex-wrap", "wrap");
+      set(controls, "justify-content", "center");
+      set(controls, "box-sizing", "border-box");
+      set(controls, "bottom", px(bottom));
+      bottom += Math.ceil(controls.getBoundingClientRect().height) + 6;
+    }
+    const simOn = visible(sim);
+    const barOn = visible(topbar);
+    if (barOn) {
+      set(topbar, "left", px(left));
+      set(topbar, "right", "auto");
+      set(topbar, "max-width", px(avail));
+      set(topbar, "flex-wrap", "wrap");
+      set(topbar, "box-sizing", "border-box");
+      set(topbar, "bottom", px(bottom));
+    }
+    if (simOn) {
+      set(sim, "right", "auto");
+      set(sim, "top", "auto");
+      set(sim, "max-width", px(avail));
+      set(sim, "box-sizing", "border-box");
+    }
+    if (barOn && simOn) {
+      const bw = topbar.getBoundingClientRect().width;
+      const sw = sim.getBoundingClientRect().width;
+      if (bw + sw + 8 <= avail) {
+        set(sim, "left", px(Math.ceil(left + bw + 8)));
+        set(sim, "bottom", px(bottom));
+        bottom += Math.ceil(Math.max(topbar.getBoundingClientRect().height, sim.getBoundingClientRect().height)) + 6;
+      } else {
+        bottom += Math.ceil(topbar.getBoundingClientRect().height) + 6;
+        set(sim, "left", px(left));
+        set(sim, "bottom", px(bottom));
+        bottom += Math.ceil(sim.getBoundingClientRect().height) + 6;
+      }
+    } else if (barOn) {
+      bottom += Math.ceil(topbar.getBoundingClientRect().height) + 6;
+    } else if (simOn) {
+      set(sim, "left", px(left));
+      set(sim, "bottom", px(bottom));
+      bottom += Math.ceil(sim.getBoundingClientRect().height) + 6;
+    }
+
+    const putt = this.root.querySelector<HTMLElement>(".fg-putt");
+    if (putt) set(putt, "bottom", px(bottom));
+    const aim = this.root.querySelector<HTMLElement>(".fg-aim-arrows");
+    if (aim) {
+      set(aim, "left", px((left + right) / 2));
+      set(aim, "bottom", px(Math.max(18, bottom + 4)));
+    }
+    const pill = this.root.querySelector<HTMLElement>(".fg-shotopt-pill");
+    if (pill) set(pill, "bottom", px(Math.max(124, bottom + 4)));
+    const opts = this.root.querySelector<HTMLElement>(".fg-shotopt");
+    if (opts) set(opts, "bottom", px(Math.max(168, bottom + 48)));
+
+    this.panelCache = null;
+  }
+
+  private restoreGolfLayout(): void {
+    for (const [el, props] of this.layoutSaved) {
+      for (const [prop, [value, priority]] of props) {
+        if (value) el.style.setProperty(prop, value, priority);
+        else el.style.removeProperty(prop);
+      }
+    }
+    this.layoutSaved.clear();
+  }
+
   private pinCardW = 80;
   private fadeEl: HTMLDivElement | null = null;
   private pinCardH = 62;
@@ -1866,6 +2023,8 @@ export class FantasyHud {
 
   setFlyoverActive(active: boolean): void {
     this.flyoverActive = active;
+    this.renderTelemetryColumns(this.lastShot);
+    this.layoutGolfHud(true);
     this.tbFlyoverBtn?.classList.toggle("active", active);
     this.renderExtraMenu();
   }
@@ -2797,6 +2956,7 @@ export class FantasyHud {
   }
 
   dispose(): void {
+    this.restoreGolfLayout();
     this.hideHoleOutBanner();
     this.hidePreviousHoleResults();
     this.setMenuOpen(false);

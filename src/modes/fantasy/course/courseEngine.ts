@@ -2367,6 +2367,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
 
   update(dt: number): void {
     this.updateCourse(dt);
+    this.hud.layoutGolfHud();
     const a = this.currentFade();
     if (a !== this.fadeShown || a > 0) {
       this.fadeShown = a;
