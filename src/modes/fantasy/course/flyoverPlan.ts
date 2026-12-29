@@ -246,7 +246,10 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       const clear = cand[1] - corridorTop(g, obs, cand[0], cand[2]);
       let gap = 80;
       for (const o of obs) gap = Math.min(gap, Math.hypot(o.x - cand[0], o.z - cand[2]) - o.r);
-      const score = blockedToPin(obs, cand, pin) * 20 - clear - gap * 0.15;
+      let score = blockedToPin(obs, cand, pin) * 20 - clear - gap * 0.15;
+      for (const o of obs) {
+        if (o.top + 2 > cand[1] && Math.hypot(o.x - cand[0], o.z - cand[2]) < o.r + 15) score += 200;
+      }
       if (score < best) { best = score; F = cand; }
     }
   }
@@ -326,246 +329,201 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     return { pts: out, cum: out.map((_, i) => i * ds) };
   };
 
-  // Go around thin tall obstacles instead of climbing over them.
-  const skipObs = new Set<FlyObstacle>();
-  {
-    const heights = g.samples.map((q) => g.sampleHeight(q.x, q.z)).sort((a, b) => a - b);
-    const median = heights.length ? heights[Math.floor(heights.length / 2)] : 0;
-    const probeControls: V3[] = controls.map((c) => [c[0], 0, c[2]]);
-    const saveP0 = p0[1], saveF = F[1];
-    p0[1] = 0; F[1] = 0;
-    const probe = build(probeControls);
-    p0[1] = saveP0; F[1] = saveF;
-    const pp = probe.pts;
-    const pd = [0];
-    for (let i = 1; i < pp.length; i++) pd.push(pd[i - 1] + Math.hypot(pp[i][0] - pp[i - 1][0], pp[i][2] - pp[i - 1][2]));
-    const nearest = (x: number, z: number) => {
-      let bi = 0, bd = Infinity;
-      for (let i = 0; i < pp.length; i++) {
-        const dd = (pp[i][0] - x) ** 2 + (pp[i][2] - z) ** 2;
-        if (dd < bd) { bd = dd; bi = i; }
-      }
-      return { i: bi, dist: Math.sqrt(bd), d: pd[bi] };
-    };
-    const centreAt = (x: number, z: number) => {
-      let bi = 0, bd = Infinity;
-      for (let i = 0; i < line.length; i++) {
-        const dd = (line[i].x - x) ** 2 + (line[i].z - z) ** 2;
-        if (dd < bd) { bd = dd; bi = i; }
-      }
-      return line[bi];
-    };
-    for (const o of obs) {
-      if (2 * o.r >= 40) continue;
-      if (o.top + 9.5 < median + 25) continue;
-      const n = nearest(o.x, o.z);
-      if (n.dist > o.r + 16) continue;
-      if (n.d < 20 || n.d > pd[pd.length - 1] - 16) continue;
-      skipObs.add(o);
-      const i = n.i;
-      const i0 = Math.max(0, i - 2), i1 = Math.min(pp.length - 1, i + 2);
-      let tx = pp[i1][0] - pp[i0][0], tz = pp[i1][2] - pp[i0][2];
-      const tl = Math.hypot(tx, tz) || 1;
-      tx /= tl; tz /= tl;
-      const nx = -tz, nz = tx;
-      const side = (o.x - pp[i][0]) * nx + (o.z - pp[i][2]) * nz;
-      const c = centreAt(pp[i][0], pp[i][2]);
-      const centreSide = (c.x - pp[i][0]) * nx + (c.z - pp[i][2]) * nz;
-      // Prefer the side nearer the fairway centre, unless that side runs into the obstacle.
-      let dir = centreSide >= 0 ? 1 : -1;
-      if (Math.sign(side) === dir && n.dist < o.r + 14) dir = -dir;
-      const need = o.r + 22;
-      // signed offset of obstacle along normal: side. Path is at 0.
-      // If we move path by dir * A, new signed position of obstacle relative to path is side - dir*A.
-      // We want |side - dir*A| >= need.
-      let A = 0;
-      if (dir * side > 0) {
-        // obstacle is on the chosen side; must cross past it
-        A = side * dir + need;
-      } else {
-        A = Math.max(0, need - Math.abs(side));
-      }
-      if (A < 0.5) continue;
-      const W = 110;
-      const dc = n.d;
-      const bump = (d: number) => {
-        const u = (d - dc) / W;
-        if (Math.abs(u) >= 1) return 0;
-        const q = 1 - u * u;
-        return q * q * q;
-      };
-      const cumC = [0];
-      for (let k = 1; k < controls.length; k++) cumC.push(cumC[k - 1] + Math.hypot(controls[k][0] - controls[k - 1][0], controls[k][2] - controls[k - 1][2]));
-      const scale = (pd[pd.length - 1] || 1) / (cumC[cumC.length - 1] || 1);
-      // Put a control on the detour crest so the spline actually reaches the sideways offset.
-      // Crest on the current control polyline, not the original probe, so a later detour cannot pull the path backwards.
-      let insertAt = controls.length - 1;
-      for (let k = 1; k < controls.length; k++) {
-        if (cumC[k] * scale >= dc) { insertAt = k; break; }
-      }
-      const prev = controls[insertAt - 1], next = controls[insertAt];
-      const seg = Math.hypot(next[0] - prev[0], next[2] - prev[2]) || 1;
-      const along = Math.max(0, Math.min(1, (dc - cumC[insertAt - 1] * scale) / Math.max(1e-6, (cumC[insertAt] - cumC[insertAt - 1]) * scale)));
-      const crest: V3 = [lerp(prev[0], next[0], along), 0, lerp(prev[2], next[2], along)];
-      if (Math.hypot(prev[0] - crest[0], prev[2] - crest[2]) > 8 && Math.hypot(next[0] - crest[0], next[2] - crest[2]) > 8 && seg > 16) {
-        controls.splice(insertAt, 0, crest);
-      }
-      const cum2 = [0];
-      for (let k = 1; k < controls.length; k++) cum2.push(cum2[k - 1] + Math.hypot(controls[k][0] - controls[k - 1][0], controls[k][2] - controls[k - 1][2]));
-      const scale2 = (pd[pd.length - 1] || 1) / (cum2[cum2.length - 1] || 1);
-      for (let k = 1; k < controls.length - 1; k++) {
-        const d = cum2[k] * scale2;
-        const b = bump(d);
-        if (b <= 0) continue;
-        controls[k][0] += nx * dir * A * b;
-        controls[k][2] += nz * dir * A * b;
-      }
-    }
-  }
+  // Cluster/plateau detours. An obstacle leaves the height requirement only if the
+  // final plan path is verified to pass beside it (plan distance >= o.r + KEEP).
+  const KEEP = 4;
+  const OVER = 9.5;
+  const MAX_OFF = 28;
+  const TALL = 18;
+  const MIN_GAP = 50;
 
-  {
-    const heights = g.samples.map((q) => g.sampleHeight(q.x, q.z)).sort((a, b) => a - b);
-    const median = heights.length ? heights[Math.floor(heights.length / 2)] : 0;
-    const probeControls: V3[] = controls.map((c) => [c[0], 0, c[2]]);
-    const saveP0 = p0[1], saveF = F[1];
-    p0[1] = 0; F[1] = 0;
-    const probe = build(probeControls);
-    p0[1] = saveP0; F[1] = saveF;
-    for (const o of obs) {
-      if (skipObs.has(o)) continue;
-      if (2 * o.r >= 40) continue;
-      if (o.top + 9.5 < median + 25) continue;
-      let minD = Infinity;
-      for (const q of probe.pts) minD = Math.min(minD, Math.hypot(q[0] - o.x, q[2] - o.z));
-      if (minD > o.r + 3 && minD < o.r + 14) skipObs.add(o);
-    }
-  }
+  F[1] = Math.max(F[1], surface(g, F[0], F[2]) + OVER);
 
-  // Plan view only: the C2 spline is fitted to (x, z). Height is a separate function of plan distance.
-  const planControls: V3[] = controls.map((c) => [c[0], 0, c[2]]);
-  const savedP0: V3 = [...p0];
-  const savedF: V3 = [...F];
-  p0[1] = 0;
-  F[1] = 0;
-  const planBuilt = build(planControls);
-  p0[1] = savedP0[1];
-  F[1] = savedF[1];
-  const planPts = planBuilt.pts;
-  const planD = [0];
-  for (let i = 1; i < planPts.length; i++) {
-    planD.push(planD[i - 1] + Math.hypot(planPts[i][0] - planPts[i - 1][0], planPts[i][2] - planPts[i - 1][2]));
-  }
-  const D = planD[planD.length - 1] || 1;
+  const savedY0 = p0[1], savedYF = F[1];
+  p0[1] = 0; F[1] = 0;
+  const base = build(controls.map((c): V3 => [c[0], 0, c[2]])).pts;
+  p0[1] = savedY0; F[1] = savedYF;
 
-  // required(d) = max terrain/tree top within the corridor + 9.5 m, every 2 m,
-  // from the point where 8 m clearance is demanded (after the tee climb).
-  const reqD: number[] = [0];
-  const reqY: number[] = [p0[1]];
-  const climbSkip = 28;
-  for (let d = 2; d < D - 1; d += 2) {
-    if (d < climbSkip) continue;
-    // The arrival is fixed at the green height; samples inside the last 12 m are the landing.
-    if (d > D - 12) continue;
-    let j = 0;
-    while (j < planD.length - 2 && planD[j + 1] < d) j++;
-    const span = planD[j + 1] - planD[j] || 1;
-    const k = (d - planD[j]) / span;
-    const x = lerp(planPts[j][0], planPts[j + 1][0], k);
-    const z = lerp(planPts[j][2], planPts[j + 1][2], k);
-    reqD.push(d);
-    reqY.push(corridorTop(g, obs, x, z, skipObs) + 9.5);
-  }
-  reqD.push(D);
-  reqY.push(F[1]);
-
-  // Upper concave hull: upper chain of the convex hull. Slopes only decrease,
-  // so the height has at most one rise and one descent and cannot dip.
-  const hullIdx: number[] = [];
-  for (let i = 0; i < reqD.length; i++) {
-    while (hullIdx.length >= 2) {
-      const a = hullIdx[hullIdx.length - 2], b = hullIdx[hullIdx.length - 1];
-      const cross = (reqD[b] - reqD[a]) * (reqY[i] - reqY[a]) - (reqY[b] - reqY[a]) * (reqD[i] - reqD[a]);
-      if (cross >= -1e-9) hullIdx.pop();
-      else break;
-    }
-    hullIdx.push(i);
-  }
-  const hullAt = (d: number): number => {
-    if (d <= reqD[hullIdx[0]]) return reqY[hullIdx[0]];
-    if (d >= reqD[hullIdx[hullIdx.length - 1]]) return reqY[hullIdx[hullIdx.length - 1]];
-    let lo = 0, hi = hullIdx.length - 1;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (reqD[hullIdx[mid]] <= d) lo = mid; else hi = mid;
-    }
-    const a = hullIdx[lo], b = hullIdx[hi];
-    const u = (d - reqD[a]) / Math.max(1e-6, reqD[b] - reqD[a]);
-    return lerp(reqY[a], reqY[b], u);
+  const cumPlan = (p: V3[]) => {
+    const c = [0];
+    for (let i = 1; i < p.length; i++) c.push(c[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]));
+    return c;
   };
-
-  const stepH = 0.5;
-  const nH = Math.max(2, Math.round(D / stepH));
-  const dd = D / nH;
-  const rawY = new Array<number>(nH + 1);
-  for (let i = 0; i <= nH; i++) rawY[i] = hullAt(i * dd);
-  rawY[0] = p0[1];
-  rawY[nH] = F[1];
-
-  const smoothHeight = (src: number[], sigmaM: number): number[] => {
-    const rad = Math.max(1, Math.ceil(sigmaM * 3 / dd));
-    const win = Math.max(1, Math.min(src.length - 1, Math.round(12 / dd)));
-    const slope0 = (src[win] - src[0]) / (win * dd);
-    const slope1 = (src[src.length - 1] - src[src.length - 1 - win]) / (win * dd);
-    const at = (i: number): number => {
-      if (i < 0) return src[0] + slope0 * i * dd;
-      if (i >= src.length) return src[src.length - 1] + slope1 * (i - (src.length - 1)) * dd;
-      return src[i];
-    };
-    const ker: number[] = [];
-    for (let k = -rad; k <= rad; k++) ker.push(Math.exp(-0.5 * (k * dd / sigmaM) ** 2));
-    const out = new Array<number>(src.length);
-    for (let i = 0; i < src.length; i++) {
-      let sum = 0, wsum = 0;
-      for (let k = -rad; k <= rad; k++) {
-        const w = ker[k + rad];
-        sum += at(i + k) * w;
-        wsum += w;
-      }
-      out[i] = sum / wsum;
+  const baseD = cumPlan(base);
+  const BD = baseD[baseD.length - 1];
+  const normalAt = (i: number): [number, number] => {
+    const a = base[Math.max(0, i - 30)], b = base[Math.min(base.length - 1, i + 30)];
+    const l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
+    return [-(b[2] - a[2]) / l, (b[0] - a[0]) / l];
+  };
+  const offLine = (x: number, z: number) => {
+    let m = Infinity;
+    for (let i = 1; i < line.length; i++) {
+      const dx = line[i].x - line[i - 1].x, dz = line[i].z - line[i - 1].z;
+      const u = clamp(((x - line[i - 1].x) * dx + (z - line[i - 1].z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      m = Math.min(m, Math.hypot(x - line[i - 1].x - dx * u, z - line[i - 1].z - dz * u));
     }
-    // Fix endpoints with a linear term so the tee and green heights stay exact.
-    const e0 = out[0] - src[0];
-    const e1 = out[out.length - 1] - src[src.length - 1];
-    for (let i = 0; i < out.length; i++) out[i] -= lerp(e0, e1, i / Math.max(1, out.length - 1));
-    out[0] = src[0];
-    out[out.length - 1] = src[src.length - 1];
+    return m;
+  };
+  const minDist = (p: V3[], o: FlyObstacle) => p.reduce((m, q) => Math.min(m, Math.hypot(q[0] - o.x, q[2] - o.z)), Infinity);
+
+  type Item = { o: FlyObstacle; i: number; s: number; e: number; R: number; dist: number };
+  const items: Item[] = obs
+    .filter((o) => o.top - g.sampleHeight(o.x, o.z) >= TALL)
+    .map((o) => {
+      let i = 0, dist = Infinity;
+      for (let k = 0; k < base.length; k++) {
+        const q = Math.hypot(base[k][0] - o.x, base[k][2] - o.z);
+        if (q < dist) { dist = q; i = k; }
+      }
+      const n = normalAt(i);
+      const e = (o.x - base[i][0]) * n[0] + (o.z - base[i][2]) * n[1];
+      return { o, i, s: baseD[i], e, R: o.r + KEEP + 0.75, dist };
+    });
+  const active = new Set(items.filter((it) => it.dist < it.o.r + KEEP));
+
+  type Plateau = { a: number; b: number; c: number };
+  const solve = (): Plateau[] => {
+    const list = [...active]
+      .filter((it) => it.s - it.R >= 60 && it.s + it.R <= BD - 40)
+      .sort((p, q) => (p.s - p.R) - (q.s - q.R));
+    const clusters: Item[][] = [];
+    let end = -Infinity;
+    for (const it of list) {
+      if (it.s - it.R - end < MIN_GAP) clusters[clusters.length - 1].push(it);
+      else clusters.push([it]);
+      end = Math.max(end, it.s + it.R);
+    }
+    const out: Plateau[] = [];
+    let prev = 0;
+    for (const cluster of clusters) {
+      const members = [...cluster].sort((p, q) => q.o.top - p.o.top);
+      while (members.length) {
+        const cands = [0, ...members.flatMap((m) => [m.e - m.R, m.e + m.R])]
+          .filter((c) => !members.some((m) => c > m.e - m.R + 1e-6 && c < m.e + m.R - 1e-6));
+        let pick: number | null = null, cost = Infinity;
+        for (const c of cands) {
+          let worst = 0;
+          for (const m of members) {
+            const n = normalAt(m.i);
+            worst = Math.max(worst, offLine(base[m.i][0] + n[0] * c, base[m.i][2] + n[1] * c));
+          }
+          if (Math.abs(c) > 0.5 && worst > MAX_OFF) continue;
+          const k = Math.abs(c) + 0.5 * worst + (prev * c < 0 ? 15 : 0);
+          if (k < cost) { cost = k; pick = c; }
+        }
+        if (pick !== null) {
+          out.push({
+            a: Math.min(...members.map((m) => m.s - m.R)),
+            b: Math.max(...members.map((m) => m.s + m.R)),
+            c: pick,
+          });
+          prev = pick;
+          break;
+        }
+        members.pop();
+      }
+    }
     return out;
   };
 
-  let yOfD = smoothHeight(rawY, 18);
-
-  const requiredAt = (d: number): number => {
-    if (d < climbSkip) return -Infinity;
-    let best = -Infinity;
-    for (let i = 0; i < reqD.length; i++) {
-      if (Math.abs(reqD[i] - d) <= 1.01) best = Math.max(best, reqY[i]);
+  const ramp = (c: number) => clamp(24 * Math.sqrt(Math.abs(c)), 60, 160);
+  const offsetAt = (s: number, p: Plateau[]): number => {
+    if (!p.length) return 0;
+    if (s < p[0].a) {
+      const s0 = Math.max(20, p[0].a - ramp(p[0].c));
+      if (p[0].a - s0 < 1e-6) return p[0].c;
+      return p[0].c * smoother((s - s0) / (p[0].a - s0));
     }
-    return best;
+    for (let k = 0; k < p.length; k++) {
+      const cur = p[k], next = p[k + 1];
+      if (s <= cur.b) return cur.c;
+      if (!next) {
+        const s1 = Math.min(BD - 10, cur.b + ramp(cur.c));
+        if (s1 - cur.b < 1e-6) return 0;
+        return cur.c * (1 - smoother((s - cur.b) / (s1 - cur.b)));
+      }
+      if (s < next.a) {
+        const gap = next.a - cur.b, rOut = ramp(cur.c), rIn = ramp(next.c);
+        if (gap < rOut + rIn) return lerp(cur.c, next.c, smoother((s - cur.b) / gap));
+        if (s < cur.b + rOut) return cur.c * (1 - smoother((s - cur.b) / rOut));
+        return next.c * smoother((s - (next.a - rIn)) / rIn);
+      }
+    }
+    return 0;
   };
-  for (let lift = 0; lift < 3; lift++) {
-    let deficit = 0;
-    for (let i = 1; i < nH; i++) {
-      const need = requiredAt(i * dd);
-      if (need > -1e8) deficit = Math.max(deficit, need - yOfD[i]);
+
+  let planPts: V3[] = base;
+  for (let pass = 0; pass < 4; pass++) {
+    const plan = solve();
+    planPts = base.map((q, i): V3 => {
+      const n = normalAt(i), c = offsetAt(baseD[i], plan);
+      return [q[0] + n[0] * c, 0, q[2] + n[1] * c];
+    });
+    let added = false;
+    for (const it of items) {
+      if (!active.has(it) && minDist(planPts, it.o) < it.o.r + KEEP) { active.add(it); added = true; }
     }
-    if (deficit <= 0.05) break;
-    for (let i = 0; i <= nH; i++) {
-      const bump = Math.sin(Math.PI * (i * dd) / D) ** 2;
-      yOfD[i] += deficit * bump;
-    }
-    yOfD[0] = p0[1];
-    yOfD[nH] = F[1];
+    if (!added) break;
   }
+  const planD = cumPlan(planPts);
+  const D = planD[planD.length - 1] || 1;
+
+  // Height. No skip list: whatever the final path is not beside, it clears.
+  const nH = Math.max(2, Math.round(D));
+  const dd = D / nH;
+  const req = new Array<number>(nH + 1).fill(-Infinity);
+  let j = 0;
+  for (let i = 1; i < nH; i++) {
+    const d = i * dd;
+    while (j < planD.length - 2 && planD[j + 1] < d) j++;
+    const k = (d - planD[j]) / (planD[j + 1] - planD[j] || 1);
+    const x = lerp(planPts[j][0], planPts[j + 1][0], k);
+    const z = lerp(planPts[j][2], planPts[j + 1][2], k);
+    if (d >= 28 && d <= D - 12) req[i] = corridorTop(g, [], x, z) + OVER;
+    if (d > 8 && d < D - 4) {
+      for (const o of obs) {
+        if (Math.hypot(o.x - x, o.z - z) < o.r + KEEP - 0.25) req[i] = Math.max(req[i], o.top + OVER);
+      }
+    }
+  }
+  const RAD = Math.round(36 / dd);
+  const radAt = (i: number) => Math.min(RAD, Math.floor(i / 3), Math.floor((nH - i) / 3));
+  const dil = new Array<number>(nH + 1).fill(-Infinity);
+  for (let i = 0; i <= nH; i++) {
+    if (req[i] === -Infinity) continue;
+    const r = radAt(i);
+    for (let k = Math.max(0, i - r); k <= Math.min(nH, i + r); k++) dil[k] = Math.max(dil[k], req[i]);
+  }
+  dil[0] = p0[1];
+  dil[nH] = F[1];
+  const hull: number[] = [];
+  for (let i = 0; i <= nH; i++) {
+    if (dil[i] === -Infinity) continue;
+    while (hull.length >= 2) {
+      const a = hull[hull.length - 2], b = hull[hull.length - 1];
+      if ((b - a) * (dil[i] - dil[a]) - (dil[b] - dil[a]) * (i - a) >= -1e-9) hull.pop();
+      else break;
+    }
+    hull.push(i);
+  }
+  const env = new Array<number>(nH + 1).fill(p0[1]);
+  for (let h = 1; h < hull.length; h++) {
+    const a = hull[h - 1], b = hull[h];
+    for (let i = a; i <= b; i++) env[i] = lerp(dil[a], dil[b], (i - a) / (b - a || 1));
+  }
+  const yOfD = env.map((y, i) => {
+    const r = radAt(i);
+    if (r < 1) return y;
+    let sum = 0, ws = 0;
+    for (let k = -r; k <= r; k++) {
+      const w = Math.exp(-0.5 * (3 * k / r) ** 2);
+      sum += env[i + k] * w; ws += w;
+    }
+    return sum / ws;
+  });
+  yOfD[0] = p0[1];
+  yOfD[nH] = F[1];
 
   const yAtPlan = (d: number): number => {
     const f = clamp(d / dd, 0, nH);
@@ -598,6 +556,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   pts[0] = [...p0];
   pts[pts.length - 1] = [...F];
   const ds = ds3;
+  if (process.env.FLY_P) { for (let i = 0; i < pts.length; i += 4) console.log("pt", (i*ds).toFixed(1), pts[i].map(v=>v.toFixed(1)).join(" ")); }
   const L = L3;
 
   // Continuous pacing: centre = 6 + 0.022 * 3D path length, allowed ±30 %.
@@ -622,6 +581,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     prof = buildProfile((lo + hi) / 2);
   }
   const T = prof.T;
+  if (process.env.FLY_P) console.log("prof", "L", L.toFixed(1), "T", T.toFixed(2), "target", target.toFixed(2), "vmin", Math.min(...prof.v.slice(1,-1)).toFixed(2), "vmax", Math.max(...prof.v).toFixed(1));
   const times = prof.time;
   let rampStart = T;
   for (let i = 0; i < times.length; i++) {
