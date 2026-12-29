@@ -627,24 +627,25 @@ export class GardenAdventureMode implements GameMode {
 
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    const chest = this.kidsChest();
     const d = this.deeds.get(this.stop.n);
+    // stops without a zombie (boss, cage, water, chest ...) show the ring on the stop itself
+    const chest = this.kidsChest() ?? (isKidsMode() && d ? d.at.clone().setY(d.at.y + 1.6) : null);
     if (chest && d) {
       // a click on the zombie's body or inside the displayed chest ring sends the ball to this stop
       const c = kidsScreenOf(chest, this.camera);
-      const g = this.kidsLead!.group;
-      const h = ((g.userData.kidsHeight as number | undefined) ?? 2.8) * g.scale.y;
-      const top = kidsScreenOf(g.position.clone().setY(g.position.y + h), this.camera);
-      const feet = kidsScreenOf(g.position, this.camera);
+      const g = this.kidsLead?.group;
+      const h = g ? ((g.userData.kidsHeight as number | undefined) ?? 2.8) * g.scale.y : 0;
+      const top = g ? kidsScreenOf(g.position.clone().setY(g.position.y + h), this.camera) : null;
+      const feet = g ? kidsScreenOf(g.position, this.camera) : null;
       const k = Math.min(1.25, Math.max(0.7, window.innerHeight / 1080));
       const inRing = !!c && Math.hypot(event.clientX - c.x, event.clientY - c.y) <= 130 * k;
-      const inBody = !!c && !!top && !!feet && event.clientY >= top.y && event.clientY <= feet.y && Math.abs(event.clientX - c.x) <= Math.abs(feet.y - top.y) * 0.2;
+      const inBody = !!g && !!c && !!top && !!feet && event.clientY >= top.y && event.clientY <= feet.y && Math.abs(event.clientX - c.x) <= Math.abs(feet.y - top.y) * 0.2;
       if (inRing || inBody) {
         const t = this.goal(d);
         return { x: t.x, y: t.y, z: t.z };
       }
     }
-    return groundUnderPointer(event, this.camera, this.from, { ground: (x, z) => groundY(x, z) + BALL_UP, reach: 60, solids: this.sleepers.map((s) => s.group) });
+    return groundUnderPointer(event, this.camera, this.from, { ground: (x, z) => groundY(x, z), reach: 60, solids: this.sleepers.map((s) => s.group) });
   }
 
   onShot(event: ShotEvent): void {

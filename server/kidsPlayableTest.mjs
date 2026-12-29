@@ -1,0 +1,134 @@
+// Kids playability + Garden grass restore, headless Chrome against the Vite dev server.
+// 1) Garden Adventure and Robotfältet: 5 aimed shift-clicks on the ringed target = 5 hits.
+// 2) A clearly bad shot (second shot, far left) misses, and the round still finishes.
+// 3) Garden Adventure grass: kids -> adult -> kids gives the same instance matrices as the start.
+// Needs Google Chrome and a dev server (started here on port 5267 if none is running).
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { existsSync } from "node:fs";
+
+const APP_PORT = +(process.env.SW_PORT || 5267);
+const PORT = +(process.env.SW_CDP_PORT || 9387);
+const BASE = "http://127.0.0.1:" + APP_PORT;
+const chromePath = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+let failures = 0;
+const check = (ok, msg) => { console.log((ok ? "ok   " : "FAIL ") + msg); if (!ok) failures++; };
+
+let vite = null;
+async function up() { try { return (await fetch(BASE + "/")).ok; } catch { return false; } }
+if (!(await up())) {
+  vite = spawn("npx", ["vite", "--port", String(APP_PORT), "--strictPort"], { stdio: "ignore" });
+  for (let i = 0; i < 60 && !(await up()); i++) await delay(500);
+}
+if (!(await up())) { console.error("kidsPlayableTest: dev server not reachable at " + BASE); process.exit(1); }
+if (!existsSync(chromePath)) { console.error("kidsPlayableTest: Chrome not found at " + chromePath); process.exit(1); }
+
+const chrome = spawn(chromePath, ["--headless=new", "--remote-debugging-port=" + PORT, "--window-size=1920,1080", "--no-first-run", "--use-angle=metal", "--enable-unsafe-swiftshader", "--user-data-dir=/tmp/swingworld-kids-playable", "about:blank"], { stdio: "ignore" });
+const cleanup = () => { chrome.kill("SIGTERM"); if (vite) vite.kill("SIGTERM"); };
+process.on("exit", cleanup);
+
+let ws;
+for (let i = 0; i < 60; i++) { try { const l = await (await fetch("http://127.0.0.1:" + PORT + "/json/list")).json(); const p = l.find(t => t.type === "page"); if (p) { ws = new WebSocket(p.webSocketDebuggerUrl); break; } } catch {} await delay(200); }
+if (!ws) { console.error("kidsPlayableTest: Chrome debugger did not start"); process.exit(1); }
+await new Promise((res) => ws.addEventListener("open", res));
+let seq = 1;
+const rpc = (method, params = {}) => new Promise((res, rej) => { const id = seq++; const on = (e) => { const m = JSON.parse(e.data); if (m.id !== id) return; ws.removeEventListener("message", on); m.error ? rej(new Error(m.error.message)) : res(m.result); }; ws.addEventListener("message", on); ws.send(JSON.stringify({ id, method, params })); });
+const ev = async (x) => { const r = await rpc("Runtime.evaluate", { expression: x, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) return "ERR " + JSON.stringify(r.exceptionDetails).slice(0, 300); return r.result?.value; };
+await rpc("Runtime.enable"); await rpc("Page.enable");
+await rpc("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+const click = async (x, y) => { const modifiers = 8; await rpc("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, modifiers }); await rpc("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", modifiers, clickCount: 1 }); await delay(50); await rpc("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", modifiers, clickCount: 1 }); };
+
+const install = `(()=>{
+ const m=window.__swingworld.getMode();
+ window.__res=[];
+ if(!window.__resHooked){ window.__resHooked=1; window.addEventListener('swingworld:kids-result',e=>window.__res.push(e.detail.outcome)); }
+ return m ? 'ok' : 'nomode';
+})()`;
+
+async function load(mode, savedStop = null) {
+  await rpc("Storage.clearDataForOrigin", { origin: BASE, storageTypes: "local_storage" });
+  if (savedStop !== null) {
+    // a child coming back to a saved round: seed the journey, then reload so the game reads it
+    await rpc("Page.navigate", { url: BASE + "/?profile=kids&lang=sv&graphics=web&dev=1&mode=" + mode });
+    await delay(6000);
+    await ev("localStorage.setItem('swingworld.gardenAdventure', JSON.stringify({stop:" + savedStop + ",lap:1,shots:0,zombies:0,friends:0})); 1");
+  }
+  await rpc("Page.navigate", { url: BASE + "/?profile=kids&lang=sv&graphics=web&dev=1&mode=" + mode });
+  await delay(9000);
+  for (let i = 0; i < 40; i++) { const ph = await ev("window.__swingworld?.getMode()?.phase"); if (ph === "ready" || ph === "wait") break; await delay(500); }
+  await ev(install);
+}
+async function waitReady() {
+  let stable = 0, last = "";
+  for (let i = 0; i < 150; i++) {
+    const st = await ev("(()=>{const m=window.__swingworld.getMode();const t=window.__kidsTarget;return {phase:m.phase,t:t?[Math.round(t.x),Math.round(t.y)]:null}})()");
+    if (st.phase === "results") return st;
+    const key = JSON.stringify([st.phase, st.t]);
+    if ((st.phase === "ready" || st.phase === "wait") && st.t) { if (key === last) stable++; else stable = 0; if (stable >= 4) return st; }
+    last = key;
+    await delay(300);
+  }
+  return { timeout: true };
+}
+const finalState = "(()=>{const m=window.__swingworld.getMode();return {phase:m.phase,shots:m.shots,filled:window.__kph&&window.__kph.filled()};})()";
+
+async function run(mode, bad, savedStop = null) {
+  await load(mode, savedStop);
+  const outcomes = [];
+  const n = bad ? 6 : 5;
+  for (let i = 0; i < n; i++) {
+    const r = await waitReady();
+    if (r.timeout || r.phase === "results") break;
+    await ev("window.__res=[]; 1");
+    const at = (bad && i === 1) ? [250, 700] : await ev("(()=>{const t=window.__kidsTarget;return t?[t.x,t.y]:null})()");
+    if (!at) break;
+    await click(at[0], at[1]);
+    let res = [];
+    for (let t = 0; t < 50; t++) { await delay(300); res = await ev("window.__res"); if (Array.isArray(res) && res.length) break; }
+    outcomes.push(Array.isArray(res) && res.length ? res[res.length - 1] : "none");
+    await delay(400);
+  }
+  await delay(4000);
+  return { outcomes, final: await ev(finalState) };
+}
+
+for (const mode of ["garden-adventure", "robotfaltet"]) {
+  const a = await run(mode, false);
+  const hits = a.outcomes.filter(o => o === "hit").length;
+  check(a.outcomes.length === 5 && hits === 5, mode + ": 5 aimed shots = " + hits + " hits " + JSON.stringify(a.outcomes) + " final " + JSON.stringify(a.final));
+  if (mode === "garden-adventure") {
+    const c = await run(mode, false, 60);
+    const ch = c.outcomes.filter(o => o === "hit").length;
+    check(c.outcomes.length === 5 && ch === 5, mode + ": saved round at stop 60, 5 aimed shots = " + ch + " hits " + JSON.stringify(c.outcomes));
+  }
+  const b = await run(mode, true);
+  const aimed = b.outcomes.filter((o, i) => i !== 1);
+  check(b.outcomes[1] === "miss", mode + ": bad shot misses " + JSON.stringify(b.outcomes));
+  check(aimed.length >= 4 && aimed.every(o => o === "hit"), mode + ": aimed shots around the bad one hit");
+  check(b.final && (b.final.phase === "results" || b.final.filled >= 4), mode + ": round finishes after the bad shot " + JSON.stringify(b.final));
+}
+
+// Garden grass restore
+await load("garden-adventure");
+await delay(1500);
+const snap = "(()=>{const m=window.__swingworld.getMode();const out=[];m.scene.traverse(o=>{if(o.isInstancedMesh){let s=0;const a=o.instanceMatrix.array;for(let i=0;i<a.length;i++)s=(s*31+Math.round(a[i]*1e5))%4294967291;out.push(o.count+':'+s);}});return out;})()";
+const setP = async (p) => { await ev("(()=>{const b=document.querySelector('[data-overlay-profile=\"" + p + "\"]'); if(b) b.click(); return !!b;})()"); await delay(1500); };
+const k1 = await ev(snap);
+await delay(3000);
+const k1b = await ev(snap);
+await setP("adult");
+const adult = await ev(snap);
+await setP("kids");
+const k2 = await ev(snap);
+if (!Array.isArray(k1) || !Array.isArray(k2) || !Array.isArray(adult)) {
+  check(false, "garden grass: could not read instance matrices");
+} else {
+  const drift = new Set(k1.map((x, i) => x !== k1b[i] ? i : -1).filter(i => i >= 0));
+  const thinned = k1.filter((x, i) => x !== adult[i] && !drift.has(i)).length;
+  const diff = k1.map((x, i) => (x !== k2[i] && !drift.has(i)) ? i : -1).filter(i => i >= 0);
+  check(thinned > 0, "garden grass: kids thins the lane (" + thinned + " meshes differ from adult)");
+  check(diff.length === 0, "garden grass: kids -> adult -> kids matrices identical to start (" + diff.length + " differ, " + drift.size + " animated ignored) " + JSON.stringify({diff, drift:[...drift], n:k1.length}));
+}
+
+console.log(failures ? "kidsPlayableTest FAILED: " + failures : "kidsPlayableTest OK");
+process.exit(failures ? 1 : 0);
