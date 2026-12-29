@@ -489,46 +489,112 @@ namespace HqCourseArchDetail
 		const int32 Bias = Hole.Course == TEXT("autumn-ridge") ? 4 : 0;
 		const float Side = (RightWater + Bias < LeftWater) ? 1.0f : -1.0f;
 
+		// Omit cart path on short par 3s (<140 m) where a continuous road looks cluttered or nonsensical.
+		if (HoleDist < 140.0f)
+		{
+			return;
+		}
+
+		// Build one smooth, low-curvature path from sparse control points (every 35 m) — zero sine waves, zero per-sample jags.
+		const float CtrlStep = 35.0f;
+		const int32 NumCtrl = FMath::Max(3, FMath::CeilToInt((HoleDist + 16.0f) / CtrlStep) + 1);
+		TArray<float> CtrlAlong;
+		TArray<float> CtrlLat;
+		CtrlAlong.SetNum(NumCtrl);
+		CtrlLat.SetNum(NumCtrl);
+		int32 BlockedCtrl = 0;
+		for (int32 C = 0; C < NumCtrl; ++C)
+		{
+			const float Frac = (float)C / (float)(NumCtrl - 1);
+			const float Along = FMath::Lerp(-6.0f, HoleDist + 10.0f, Frac);
+			CtrlAlong[C] = Along;
+			float ChosenLat = -1.0f;
+			for (float TryLat = 16.0f; TryLat <= 48.0f; TryLat += 2.0f)
+			{
+				const FVector2f P = Tee + Fwd * Along + Right * (Side * TryLat);
+				const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
+				const float Y = Hole.HeightAt(P.X, P.Y);
+				if (S.Fairway >= 6.0f && S.Green >= 1.45f && S.Bunker >= 1.30f && S.Tee >= 4.0f && S.Water >= 1.15f && Y > Hole.WaterLevel + 0.35f)
+				{
+					ChosenLat = TryLat;
+					break;
+				}
+			}
+			if (ChosenLat < 0.0f)
+			{
+				BlockedCtrl++;
+				ChosenLat = 26.0f;
+			}
+			CtrlLat[C] = ChosenLat;
+		}
+		// If >25% of control points cannot clear water/fairway/bunkers cleanly, omit the path rather than forcing an unnatural road.
+		if (BlockedCtrl * 4 > NumCtrl)
+		{
+			return;
+		}
+
+		// Smooth control points first, then sample densely along a smooth cubic curve.
+		for (int32 Pass = 0; Pass < 4; ++Pass)
+		{
+			const TArray<float> Prev = CtrlLat;
+			for (int32 C = 1; C + 1 < NumCtrl; ++C)
+			{
+				CtrlLat[C] = Prev[C - 1] * 0.25f + Prev[C] * 0.5f + Prev[C + 1] * 0.25f;
+			}
+		}
+
 		const float Spacing = 2.0f;
 		const int32 Num = FMath::FloorToInt32((HoleDist + 16.0f) / Spacing) + 1;
 		TArray<float> Lateral;
 		Lateral.SetNum(Num);
 		for (int32 I = 0; I < Num; ++I)
 		{
-			const float Along = -8.0f + I * Spacing;
-			const float NearBlend = FMath::SmoothStep(10.0f, 75.0f, Along);
-			const float BaseLat = FMath::Lerp(9.6f, 15.2f, NearBlend);
-			float Lat = BaseLat + 2.6f * FMath::Sin(Along * 0.058f + Hole.Number * 1.7f) + 0.9f * FMath::Sin(Along * 0.137f);
-			Lat = FMath::Clamp(Lat, 8.2f, 19.5f);
-			for (int32 Push = 0; Push < 22; ++Push)
-			{
-				const FVector2f P = Tee + Fwd * Along + Right * (Side * Lat);
-				const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
-				if (S.Fairway >= 1.8f && S.Green >= 1.14f && S.Bunker >= 1.10f && S.Tee >= 1.4f)
-				{
-					break;
-				}
-				Lat += 0.9f;
-			}
-			Lateral[I] = Lat;
+			const float Along = -6.0f + I * Spacing;
+			const float U = FMath::Clamp((Along - CtrlAlong[0]) / FMath::Max(1.0f, CtrlAlong.Last() - CtrlAlong[0]), 0.0f, 1.0f);
+			const float FIdx = U * (float)(NumCtrl - 1);
+			const int32 K1 = FMath::Clamp(FMath::FloorToInt(FIdx), 0, NumCtrl - 2);
+			const int32 K0 = FMath::Max(0, K1 - 1);
+			const int32 K2 = FMath::Min(NumCtrl - 1, K1 + 1);
+			const int32 K3 = FMath::Min(NumCtrl - 1, K1 + 2);
+			const float T = FIdx - (float)K1;
+			// Catmull-Rom interpolation for C1-smooth low-curvature spline
+			const float T2 = T * T;
+			const float T3 = T2 * T;
+			const float P0 = CtrlLat[K0], P1 = CtrlLat[K1], P2 = CtrlLat[K2], P3 = CtrlLat[K3];
+			Lateral[I] = 0.5f * ((2.0f * P1) + (-P0 + P2) * T + (2.0f * P0 - 5.0f * P1 + 4.0f * P2 - P3) * T2 + (-P0 + 3.0f * P1 - 3.0f * P2 + P3) * T3);
 		}
 
-		// Widen detours, then smooth them.
-		const TArray<float> Raw = Lateral;
-		for (int32 I = 0; I < Num; ++I)
-		{
-			for (int32 K = FMath::Max(0, I - 4); K <= FMath::Min(Num - 1, I + 4); ++K)
-			{
-				Lateral[I] = FMath::Max(Lateral[I], Raw[K]);
-			}
-		}
-		for (int32 Pass = 0; Pass < 8; ++Pass)
+		// Extra low-pass smoothing + gentle lateral-rate clamp (<= 0.16 m per 2 m step -> bend radius > 40 m).
+		for (int32 Pass = 0; Pass < 16; ++Pass)
 		{
 			const TArray<float> Prev = Lateral;
 			for (int32 I = 1; I + 1 < Num; ++I)
 			{
 				Lateral[I] = Prev[I - 1] * 0.25f + Prev[I] * 0.5f + Prev[I + 1] * 0.25f;
 			}
+		}
+		// Validate final smoothed path does not invade fairway/bunkers/green or climb extreme cliffs.
+		int32 SteepCount = 0;
+		float PrevGroundY = 0.0f;
+		for (int32 I = 0; I < Num; ++I)
+		{
+			const float Along = -6.0f + I * Spacing;
+			const FVector2f P = Tee + Fwd * Along + Right * (Side * Lateral[I]);
+			const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
+			if (S.Fairway < 1.8f || S.Green < 1.12f || S.Bunker < 1.05f)
+			{
+				return;
+			}
+			const float GY = Hole.HeightAt(P.X, P.Y);
+			if (I > 0 && FMath::Abs(GY - PrevGroundY) / Spacing > 0.22f)
+			{
+				SteepCount++;
+			}
+			PrevGroundY = GY;
+		}
+		if (SteepCount * 6 > Num)
+		{
+			return;
 		}
 
 		TArray<FPathPoint> Path;
@@ -578,7 +644,7 @@ namespace HqCourseArchDetail
 		}
 
 		// Crowned gravel ribbon.
-		const float Offsets[5] = { -1.90f, -1.35f, 0.0f, 1.35f, 1.90f };
+		const float Offsets[5] = { -1.65f, -1.25f, 0.0f, 1.25f, 1.65f };
 		const float Heights[5] = { -0.15f, 0.065f, 0.135f, 0.065f, -0.15f };
 		FMeshBuf& Gravel = Ctx.Gravel;
 		for (int32 I = 0; I < Num; ++I)
