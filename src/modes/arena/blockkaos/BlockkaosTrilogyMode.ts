@@ -672,7 +672,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         // the rubble barricade is gone from the start: the broken bridge shows a clear gap instead
         for (let vi = 0; vi < this.spec.voxels.length; vi++) {
           const vx = this.spec.voxels[vi];
-          if (vx.alive && (vx.tag === "p2-barricade" || (bridgeDone && (vx.tag === "quest-tnt-left" || vx.tag === "quest-tnt-right")))) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
+          if (vx.alive && vx.tag === "p2-barricade" && !bridgeDone) { this.hideWebVoxel(vi, vx.mat); continue; }
+          if (vx.alive && ((bridgeDone && vx.tag === "p2-barricade") || (bridgeDone && (vx.tag === "quest-tnt-left" || vx.tag === "quest-tnt-right")))) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
         }
       }
       if (r1.bellRung) {

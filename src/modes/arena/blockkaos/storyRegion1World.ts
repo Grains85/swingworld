@@ -1399,7 +1399,6 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
  */
 export function cutRegion1BridgeGap(chunks: VoxelChunkData[]): VoxelChunkData[] {
   const STRIDE = 28;
-  const inGap = (x: number, y: number, z: number) => x > -25.8 && x < -14.2 && z > -152.6 && z < -147.4 && y > 5.6 && y < 12.6;
   return chunks.map((c) => {
     const dv = new DataView(c.quads);
     const keep: number[] = [];
