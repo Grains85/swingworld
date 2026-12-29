@@ -1498,9 +1498,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		return P;
 	};
 
-	auto PushToPool = [](FHismPool& P, const FVector2D& XZ, float GroundY, float TargetHM, float YawDeg, float SinkM)
+	auto PushToPool = [&Hole](FHismPool& P, const FVector2D& XZ, float GroundY, float TargetHM, float YawDeg, float SinkM)
 	{
 		if (!P.Comp) return;
+		if (TargetHM >= 3.0f && !Hole.IsClearOfPlayable(XZ.X, XZ.Y, FMath::Clamp(TargetHM * 0.85f, 14.f, 22.f))) return;
 		const float BoxH = FMath::Max(20.f, (float)(P.Box.Max.Z - P.Box.Min.Z));
 		const float Sc = (TargetHM * 100.f) / BoxH;
 		FVector Loc = Hq::ToUnreal(XZ.X, GroundY - SinkM, XZ.Y);
