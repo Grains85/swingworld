@@ -25,7 +25,7 @@ import {
   type VoxelSceneSpec,
 } from "./palette";
 import { REGION1_ID, REGION1_PLACES, REGION1_QUEST_TARGETS } from "./storyQuest";
-import { buildGrandFairytaleCastle025, buildSunlitMeadow025, appendSlimeKingVoxels, appendFacetedCrystalVoxels } from "./voxelHeroKit";
+import { buildVillageAndMill025, buildGrandFairytaleCastle025, buildSunlitMeadow025, appendSlimeKingVoxels, appendFacetedCrystalVoxels } from "./voxelHeroKit";
 import {
   CHUNK_MAT_EMISSIVE,
   CHUNK_MAT_FOLIAGE,
@@ -472,10 +472,8 @@ function buildMedievalHouse(
     const chZ = cz - hd * 0.3;
     const chTop = roofBaseY + steps * 0.5 + 1.8;
     vol.fillMasonryBox(chX - 0.65, roofBaseY, chZ - 0.65, chX + 0.65, chTop, chZ + 0.65, PAL_STONE, 10);
-    // Floating cheerful smoke puffs
-    vol.fillEllipsoid(chX + 0.3, chTop + 1.4, chZ - 0.2, 0.8, 0.7, 0.8, [0xe6ecf2, 0xd8e0e8], CHUNK_MAT_OPAQUE, 6);
-    vol.fillEllipsoid(chX + 1.0, chTop + 3.0, chZ - 0.6, 1.1, 0.85, 1.1, [0xedf2f7, 0xe0e7ee], CHUNK_MAT_OPAQUE, 6);
-    vol.fillEllipsoid(chX + 1.8, chTop + 4.9, chZ - 1.1, 1.35, 0.95, 1.35, [0xf3f7fb, 0xe8eef4], CHUNK_MAT_OPAQUE, 6);
+    // Chimney cap instead of pale floating smoke blobs (they read as odd white trees)
+    vol.fillMasonryBox(chX - 0.85, chTop, chZ - 0.85, chX + 0.85, chTop + 0.4, chZ + 0.85, PAL_STONE, 10);
   }
 }
 
@@ -575,6 +573,12 @@ function buildHeroStructures(vol: VoxelVolume): void {
   }
   // Timber bell beam
   vol.fillMasonryBox(gx - 5.5, gy + 9.1, gz - 0.5, gx + 5.5, gy + 9.8, gz + 0.5, PAL_TIMBER, 8);
+  // Bell frame: two timber posts beside the bell + iron straps, so it reads as a hung bell
+  for (const side of [-1, 1]) {
+    vol.fillMasonryBox(gx + side * 4.3 - 0.35, gy + 3.6, gz + 2.4, gx + side * 4.3 + 0.35, gy + 9.4, gz + 3.1, PAL_TIMBER, 8);
+    vol.fillWorldBox(gx + side * 4.3 - 0.42, gy + 8.4, gz + 2.35, gx + side * 4.3 + 0.42, gy + 8.8, gz + 3.15, 0x3e4652, CHUNK_MAT_OPAQUE, 4);
+  }
+  vol.fillMasonryBox(gx - 4.7, gy + 8.9, gz + 2.4, gx + 4.7, gy + 9.4, gz + 3.1, PAL_TIMBER, 8);
 
   // === 2. SOLBYN VILLAGE — 18 VARIED HOUSES, MARKET SQUARE & WINDMILL ===
   const houses: Array<[number, number, number, number, number, readonly number[], boolean, 1 | -1]> = [
@@ -792,47 +796,45 @@ function buildHeroStructures(vol: VoxelVolume): void {
   // 3. Moss-draped rock outcrop dividing main & secondary cascades
   vol.fillMasonryBox(wfX + 3.2, 4.0, wfZ - 9.0, wfX + 7.2, 36.0, wfZ - 1.8, PAL_WARM_CLIFF, 10);
   vol.fillMasonryBox(wfX + 2.8, 35.5, wfZ - 9.4, wfX + 7.6, 39.0, wfZ - 1.2, PAL_MOSS, 10);
-  // 4. Organic Rushing Main Whitewater Cascade (irregular jagged edges + protruding frothy ribbons, ZERO flat panels!)
-  for (let wy = 3.0; wy <= 55.0; wy += 1.0) {
+  // 4. Main cascade as falling streams: narrow turquoise columns (about 1.5 m) with 1.5 m gaps
+  //    showing the mossy cliff, white only as a thin broken streak inside a stream.
+  for (let wy = 3.0; wy <= 55.0; wy += 0.5) {
     const widen = Math.max(0, (24 - wy) * 0.14);
-    const leftEdge = wfX - 10.2 - widen + Math.sin(wy * 0.31) * 1.3 + (noise2D(wy * 0.22, 1.7) - 0.5) * 1.8;
-    const rightEdge = wfX + 3.4 + widen * 0.5 + Math.cos(wy * 0.27) * 1.1 + (noise2D(wy * 0.19, 4.3) - 0.5) * 1.6;
-    for (let wx = Math.floor(leftEdge); wx <= Math.ceil(rightEdge); wx += 1.0) {
-      const n = noise2D(wx * 0.45, wy * 0.11);
-      void 0; // Math.sin(wx * 0.95 + wy * 0.08) * 0.5 + Math.cos(wx * 2.1) * 0.35;
-      const edgeDist = Math.min(wx - leftEdge, rightEdge - wx);
-      const lipFoam = wy > 52.5 || wy < 7.5 || (wy > 38.0 && wy < 41.5) || (wy > 21.0 && wy < 24.5);
-      // Falling streams: vertical turquoise columns separated by deeper teal channels,
-      // white foam only as thin streaks inside a stream and on the terrace lips.
-      const lane = Math.floor((wx - leftEdge) / 2.6);
-      const inLane = ((wx - leftEdge) % 2.6) < 1.7;
-      const streak = inLane && noise2D(lane * 3.1, Math.floor(wy / 3) * 0.7) > 0.42;
-      const isRibbon = streak || (lipFoam && inLane) || edgeDist < 0.8;
-      const col = isRibbon ? (n > 0.5 ? 0xf2fdff : 0xc8f4ff) : inLane ? (n > 0.45 ? 0x4fd8ee : 0x2cc4e4) : (n > 0.5 ? 0x1aa6cc : 0x148fb8);
+    const leftEdge = wfX - 10.2 - widen + Math.sin(wy * 0.31) * 1.3;
+    const rightEdge = wfX + 3.4 + widen * 0.5 + Math.cos(wy * 0.27) * 1.1;
+    const lip = wy < 6.0;
+    for (let wx = Math.floor(leftEdge); wx <= Math.ceil(rightEdge); wx += 0.5) {
+      const laneF = (wx - leftEdge) / 3.0;
+      const lane = Math.floor(laneF);
+      const frac = laneF - lane;
+      const inStream = frac < 0.5;
+      if (!inStream && !lip) continue;
+      const n = noise2D(wx * 0.9, wy * 0.35);
+      const streak = inStream && frac > 0.15 && frac < 0.32 && noise2D(lane * 3.1, Math.floor(wy / 2.5) * 0.8) > 0.35;
+      const col = streak ? 0xd6f7ff : inStream ? (n > 0.5 ? 0x35c8e6 : 0x1fb2d8) : 0x7fdcf0;
       const zStep = wfZ - 10.2 + (wy < 40 ? 3.6 : 0) + (wy < 23 ? 3.6 : 0) + (wy < 15 ? (15 - wy) * 0.2 : 0);
-      const zBump = isRibbon ? 0.75 + (n - 0.5) * 0.8 : 0.0;
-      // gaps between falling streams show the mossy cliff behind
-      if (!inLane && !lipFoam && edgeDist >= 0.8) continue;
-      vol.fillWorldBox(wx, wy, zStep - 1.1, wx + 1.08, wy + 1.08, zStep + 1.1 + zBump, col, CHUNK_MAT_WATER, 8);
+      const zBump = inStream ? 0.6 + (lane % 2) * 0.3 : 0.0;
+      vol.fillWorldBox(wx, wy, zStep - 0.8, wx + 0.52, wy + 0.52, zStep + 0.8 + zBump, col, CHUNK_MAT_WATER, 8);
     }
   }
-  // 5. Organic Secondary Cascade right of mossy outcrop
-  for (let wy = 3.0; wy <= 40.0; wy += 1.0) {
+  // 5. Secondary cascade: falling streams with gaps
+  for (let wy = 3.0; wy <= 40.0; wy += 0.5) {
     const leftE = wfX + 7.2 + Math.sin(wy * 0.35) * 0.9;
     const rightE = wfX + 13.0 + Math.max(0, (18 - wy) * 0.14) + Math.cos(wy * 0.29) * 1.1;
-    for (let wx = Math.floor(leftE); wx <= Math.ceil(rightE); wx += 1.0) {
-      const n = noise2D(wx * 0.52, wy * 0.13);
-      const lip = wy > 37.5 || wy < 7.5 || (wy > 21.0 && wy < 24.5);
-      const lane2 = ((wx - leftE) % 2.4) < 1.5;
-      const isFoam = (lip && lane2) || (lane2 && n > 0.62);
-      const col = isFoam ? 0xe6fbff : lane2 ? (n > 0.42 ? 0x4fd8ee : 0x2cc4e4) : 0x1596be;
-      const zStep = wfZ - 7.2 + (wy < 23 ? 3.4 : 0) + (wy < 13 ? (13 - wy) * 0.18 : 0) + (isFoam ? 0.6 : 0);
-      vol.fillWorldBox(wx, wy, zStep - 1.0, wx + 1.08, wy + 1.08, zStep + 1.1, col, CHUNK_MAT_WATER, 8);
+    for (let wx = Math.floor(leftE); wx <= Math.ceil(rightE); wx += 0.5) {
+      const laneF = (wx - leftE) / 2.5;
+      const frac = laneF - Math.floor(laneF);
+      if (frac >= 0.55 && wy >= 6.0) continue;
+      const n = noise2D(wx * 0.9, wy * 0.3);
+      const streak = frac > 0.15 && frac < 0.3 && n > 0.6;
+      const col = streak ? 0xd6f7ff : n > 0.45 ? 0x35c8e6 : 0x1fb2d8;
+      const zStep = wfZ - 7.2 + (wy < 23 ? 3.4 : 0) + (wy < 13 ? (13 - wy) * 0.18 : 0);
+      vol.fillWorldBox(wx, wy, zStep - 0.8, wx + 0.52, wy + 0.52, zStep + 0.8, col, CHUNK_MAT_WATER, 8);
     }
   }
   // 6. Frothy layered foam crests on terrace lips + wide turbulent mist/plunge pool!
-  vol.fillEllipsoid(wfX - 3.0, 23.0, wfZ - 4.0, 7.5, 1.8, 2.8, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.78);
-  vol.fillEllipsoid(wfX - 3.5, 40.0, wfZ - 7.5, 6.8, 1.6, 2.5, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.78);
+  vol.fillEllipsoid(wfX - 3.0, 22.6, wfZ - 4.0, 6.0, 0.9, 2.2, [0xbff0fa, 0x8fe2f2], CHUNK_MAT_WATER, 8, 0.78);
+  vol.fillEllipsoid(wfX - 3.5, 39.7, wfZ - 7.5, 5.4, 0.8, 2.0, [0xbff0fa, 0x8fe2f2], CHUNK_MAT_WATER, 8, 0.78);
   vol.fillEllipsoid(wfX + 1.0, WATER_LEVEL + 0.6, wfZ + 2.8, 15.5, 2.0, 10.5, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.88);
   vol.fillEllipsoid(wfX - 7.0, WATER_LEVEL + 1.8, wfZ + 1.2, 5.5, 3.0, 4.8, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.76);
   vol.fillEllipsoid(wfX + 9.5, WATER_LEVEL + 1.6, wfZ + 1.6, 5.0, 2.6, 4.4, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.76);
@@ -1228,10 +1230,28 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
   // === PLACE 1: GOLDEN BELL, WOODEN GATE DOORS & DESTRUCTIBLE VILLAGE PROPS ===
   const bell = REGION1_QUEST_TARGETS.bell;
   // Hanging Golden Bell (unmistakable glowing target at (4, 10.0, -43))
-  b.add(bell.x, bell.y + 1.8, bell.z, 1.4, 1.6, 1.4, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
-  b.add(bell.x, bell.y + 0.4, bell.z, 3.8, 1.8, 3.6, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
-  b.add(bell.x, bell.y - 1.2, bell.z, 5.2, 1.6, 4.8, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
-  b.add(bell.x, bell.y - 2.3, bell.z, 1.6, 1.1, 1.6, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, bell.tag);
+  // Real bell silhouette: crown loop, narrow shoulder, flared skirt, dark rim band, clapper.
+  const BF = VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TARGET;
+  const bellRows: Array<[number, number, number]> = [
+    // [centre y offset, half width, half height]
+    [2.6, 0.45, 0.35],
+    [2.0, 0.8, 0.35],
+    [1.4, 1.25, 0.3],
+    [0.8, 1.6, 0.3],
+    [0.2, 1.9, 0.3],
+    [-0.4, 2.2, 0.3],
+    [-1.0, 2.6, 0.3],
+    [-1.6, 3.1, 0.3],
+  ];
+  for (const [oy, hw2, hh] of bellRows) {
+    b.add(bell.x, bell.y + oy, bell.z, hw2 * 2, hh * 2, Math.min(4.6, hw2 * 1.7), VoxelMat.GOLD, BF | VOXEL_FLAG_GLOW, bell.tag);
+  }
+  // darker rim lip under the skirt
+  b.add(bell.x, bell.y - 2.05, bell.z, 6.8, 0.55, 5.2, VoxelMat.LEAVES_GOLD, BF, bell.tag);
+  // dark mouth under the rim so the skirt reads as a hollow bell
+  b.add(bell.x, bell.y - 2.32, bell.z, 5.6, 0.18, 4.2, VoxelMat.METAL_DARK, BF, bell.tag);
+  // clapper
+  b.add(bell.x, bell.y - 2.6, bell.z, 1.1, 0.9, 1.1, VoxelMat.GOLD, BF, bell.tag);
 
   // Destructible wooden gate doors & village crates/barrels around Place 1
   for (let gx = -1.5; gx <= 9.5; gx += 1.0) {
@@ -1349,6 +1369,7 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
 
   const castle025Chunks = buildGrandFairytaleCastle025(18, 20.0, -282);
   const meadow025Chunks = buildSunlitMeadow025(-60, 64, -262, -176, region1GroundY);
+  const village025Chunks = buildVillageAndMill025(region1GroundY);
   const horizonChunks = buildHorizonLandmarksAndClouds();
 
   cachedTerrainChunks = [
@@ -1359,6 +1380,7 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
     ...horizonChunks,
     ...castle025Chunks,
     ...meadow025Chunks,
+    ...village025Chunks,
   ];
   return cachedTerrainChunks;
 }

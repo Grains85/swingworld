@@ -704,3 +704,148 @@ export function victoryDebrisVoxels(cx: number, cy: number, cz: number): Array<[
   }
   return out;
 }
+
+
+// ============================================================================
+// 0.25 m village + mill detail, bold enough to read from Tee 1:
+// contrasting tile courses with staggered joints on the gable faces, dark timber
+// studs + braces + sill beams on the front walls, framed windows with mullion
+// crosses and flower boxes, plank doors. Chimney smoke becomes a small stone cap.
+// ============================================================================
+type House025 = [number, number, number, number, number, number, 1 | -1];
+const VILLAGE_HOUSES_025: House025[] = [
+  [-19, -24, 7.5, 6.5, 4.0, 0, 1],
+  [-31, -34, 9.0, 7.5, 5.5, 1, 1],
+  [22, -26, 8.0, 6.5, 4.2, 2, 1],
+  [34, -36, 9.5, 7.5, 5.2, 0, -1],
+  [-16, -50, 8.5, 7.0, 4.8, 0, 1],
+  [-28, -56, 10.0, 8.0, 6.0, 1, 1],
+  [-15, -66, 8.0, 6.5, 4.5, 3, 1],
+  [-29, -74, 9.5, 7.5, 5.5, 0, 1],
+  [-42, -62, 8.0, 7.0, 4.2, 2, 1],
+  [22, -48, 8.5, 7.0, 5.0, 1, 1],
+  [35, -56, 9.0, 7.5, 5.2, 0, -1],
+  [24, -68, 10.5, 8.0, 6.2, 0, 1],
+  [38, -74, 8.0, 6.5, 4.4, 3, -1],
+  [16, -84, 8.5, 7.0, 4.8, 2, 1],
+  [-2, -88, 9.0, 7.5, 5.0, 1, 1],
+  [-38, -86, 8.5, 7.0, 4.5, 0, 1],
+  [36, -102, 8.5, 7.0, 4.6, 0, 1],
+  [-46, -118, 9.0, 7.0, 5.0, 1, 1],
+];
+// [tile, darker course line, lighter highlight]
+const ROOF_TILES = [
+  [0xd6483a, 0x7e1f16, 0xf0705a],
+  [0x2e66cc, 0x14306e, 0x5a8ee8],
+  [0xd8b25a, 0x8a6a24, 0xf0d488],
+  [0x6d7c8c, 0x36404c, 0x9aa8b8],
+];
+const TIMBER = 0x4a2c14;
+
+export function buildVillageAndMill025(groundAt: (x: number, z: number) => number): VoxelChunkData[] {
+  const vol = new VoxelVolume(0.25);
+  const Q = 0.25;
+  for (const [cx, cz, w, d, h, kind, facing] of VILLAGE_HOUSES_025) {
+    const baseY = groundAt(cx, cz);
+    const hw = w * 0.5, hd = d * 0.5;
+    const [tile, dark, light] = ROOF_TILES[kind];
+    const roofBaseY = baseY + 1.0 + h;
+    const steps = Math.ceil(hw / 0.55) + 2;
+    const gableZ = [cz + hd + 0.85, cz - hd - 0.85];
+    for (let s = 0; s < steps; s++) {
+      const rw = Math.max(0.4, hw + 0.9 - s * 0.55);
+      const ry = roofBaseY + s * 0.5;
+      // gable faces: each 0.5 m course gets a dark lower lip and staggered vertical joints
+      for (const gz of gableZ) {
+        const out = gz > cz ? 1 : -1;
+        const z0 = out > 0 ? gz + 0.04 : gz - 0.5;
+        const z1 = out > 0 ? gz + 0.5 : gz - 0.04;
+        vol.fillWorldBox(cx - rw, ry, z0, cx + rw, ry + 0.12, z1, dark, CHUNK_MAT_OPAQUE, 2);
+        vol.fillWorldBox(cx - rw, ry + 0.12, z0, cx + rw, ry + 0.2, z1, light, CHUNK_MAT_OPAQUE, 2);
+        for (let x = cx - rw + ((s % 2) ? 0.5 : 0.0); x < cx + rw - 0.1; x += 1.0) {
+          vol.fillWorldBox(x, ry + 0.12, z0, x + 0.1, ry + 0.5, z1, dark, CHUNK_MAT_OPAQUE, 2);
+        }
+      }
+      // side slopes: tile rows along z with staggered joints
+      for (const sx of [-1, 1]) {
+        const xf = sx < 0 ? cx - rw : cx + rw;
+        const x0 = sx < 0 ? xf - 0.5 : xf - 0.02;
+        const xw = 0.52;
+        vol.fillWorldBox(x0, ry, cz - hd - 0.85, x0 + xw, ry + 0.12, cz + hd + 0.85, dark, CHUNK_MAT_OPAQUE, 2);
+        for (let z = cz - hd - 0.8 + ((s % 2) ? 0.5 : 0); z < cz + hd + 0.8; z += 1.0) {
+          vol.fillWorldBox(x0, ry + 0.12, z, x0 + xw, ry + 0.5, z + 0.1, dark, CHUNK_MAT_OPAQUE, 2);
+        }
+      }
+      void tile;
+    }
+    // ridge cap
+    {
+      const topY = roofBaseY + steps * 0.5;
+      vol.fillWorldBox(cx - 0.4, topY - 0.1, cz - hd - 0.9, cx + 0.4, topY + 0.2, cz + hd + 0.9, dark, CHUNK_MAT_OPAQUE, 2);
+    }
+    // timber framing on the camera-facing wall
+    const wallZ = cz + facing * hd;
+    const z0 = facing > 0 ? wallZ + 0.36 : wallZ - 0.62;
+    const z1 = facing > 0 ? wallZ + 0.62 : wallZ - 0.36;
+    const yb = baseY + 1.0, yt = baseY + 1.0 + h;
+    for (let x = cx - hw + 0.9; x <= cx + hw - 0.8; x += 1.6) {
+      if (Math.abs(x + 0.125 - cx) < 1.3) continue;
+      vol.fillWorldBox(x, yb, z0, x + 0.25, yt, z1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    }
+    for (const sx of [-1, 1]) {
+      const x = sx < 0 ? cx - hw : cx + hw - 0.3;
+      vol.fillWorldBox(x, yb, z0, x + 0.3, yt, z1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    }
+    // sill, mid and top beams
+    for (const by of [yb, yb + Math.min(3.0, h * 0.52), yt - 0.3]) {
+      vol.fillWorldBox(cx - hw, by, z0, cx + hw, by + 0.3, z1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    }
+    // diagonal braces in the corner bays
+    const n = Math.floor((yt - yb) / Q);
+    for (let k = 0; k < n; k++) {
+      const y = yb + k * Q;
+      const t = k / Math.max(1, n - 1);
+      for (const sx of [-1, 1]) {
+        const x = cx + sx * (hw - 0.4 - t * 1.3) - 0.12;
+        vol.fillWorldBox(x, y, z0, x + 0.25, y + Q, z1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+      }
+    }
+    // framed windows with mullion cross + flower box
+    const winY = baseY + 2.1;
+    const wz0 = facing > 0 ? wallZ + 0.62 : wallZ - 0.78;
+    const wz1 = wz0 + 0.16;
+    for (const wx of [cx - hw * 0.55, cx + hw * 0.55]) {
+      const F = 0x3a2410;
+      vol.fillWorldBox(wx - 0.75, winY - 0.1, wz0, wx - 0.5, winY + 1.25, wz1, F, CHUNK_MAT_OPAQUE, 2);
+      vol.fillWorldBox(wx + 0.5, winY - 0.1, wz0, wx + 0.75, winY + 1.25, wz1, F, CHUNK_MAT_OPAQUE, 2);
+      vol.fillWorldBox(wx - 0.75, winY + 1.1, wz0, wx + 0.75, winY + 1.3, wz1, F, CHUNK_MAT_OPAQUE, 2);
+      vol.fillWorldBox(wx - 0.75, winY - 0.12, wz0, wx + 0.75, winY + 0.08, wz1, F, CHUNK_MAT_OPAQUE, 2);
+      vol.fillWorldBox(wx - 0.07, winY, wz0 + 0.02, wx + 0.07, winY + 1.1, wz1 + 0.02, 0x6b4423, CHUNK_MAT_OPAQUE, 2);
+      vol.fillWorldBox(wx - 0.5, winY + 0.5, wz0 + 0.02, wx + 0.5, winY + 0.64, wz1 + 0.02, 0x6b4423, CHUNK_MAT_OPAQUE, 2);
+      // flower box
+      const fb0 = facing > 0 ? wz1 : wz0 - 0.3;
+      vol.fillWorldBox(wx - 0.8, winY - 0.5, fb0, wx + 0.8, winY - 0.12, fb0 + 0.3, 0x6b4423, CHUNK_MAT_OPAQUE, 2);
+      const blooms = [0xff3f6e, 0xfff4fa, 0xffd23a, 0xb06cff];
+      for (let b = 0; b < 6; b++) {
+        const bx = wx - 0.75 + b * 0.26;
+        vol.fillWorldBox(bx, winY - 0.12, fb0 + 0.02, bx + 0.22, winY + 0.16, fb0 + 0.28, blooms[b % 4], CHUNK_MAT_OPAQUE, 2);
+      }
+    }
+    // plank door with frame and iron bands
+    const dx0 = facing > 0 ? wallZ + 0.62 : wallZ - 0.76;
+    vol.fillWorldBox(cx - 1.0, baseY + 1.0, dx0, cx - 0.8, baseY + 3.4, dx0 + 0.1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    vol.fillWorldBox(cx + 0.8, baseY + 1.0, dx0, cx + 1.0, baseY + 3.4, dx0 + 0.1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    vol.fillWorldBox(cx - 1.0, baseY + 3.2, dx0, cx + 1.0, baseY + 3.45, dx0 + 0.1, TIMBER, CHUNK_MAT_OPAQUE, 2);
+    for (const by of [baseY + 1.5, baseY + 2.7]) vol.fillWorldBox(cx - 0.8, by, dx0 + 0.02, cx + 0.8, by + 0.14, dx0 + 0.12, 0x2a2a2e, CHUNK_MAT_OPAQUE, 2);
+  }
+  // windmill: stone base courses on the front face
+  {
+    const mx = 28, mz = -54;
+    const my = groundAt(mx, mz);
+    for (let y = my - 0.5; y < my + 4.5; y += 0.5) {
+      const c = (Math.round(y / 0.5) % 2) ? 0x7a6c52 : 0xab9d80;
+      vol.fillWorldBox(mx - 4.25, y, mz + 4.2, mx + 4.25, y + 0.12, mz + 4.32, c, CHUNK_MAT_OPAQUE, 2);
+    }
+  }
+  return vol.extractChunks("village025", 48);
+}

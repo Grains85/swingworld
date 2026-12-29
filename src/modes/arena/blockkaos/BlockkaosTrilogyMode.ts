@@ -1413,7 +1413,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         { x: 27.5, y: 24.5, z: -269, r: 2.5, col: 0xff55ee },
         { x: 18, y: 32.5, z: -282, r: 4.2, col: 0xffe048 },
       ]) {
-        const ring = new THREE.Mesh(new THREE.RingGeometry(tgt.r * 0.85, tgt.r, 32), new THREE.MeshBasicMaterial({ color: tgt.col, side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
+        // thin target ring set outside the target so it frames it instead of covering it
+        const isBell = tgt.x === 4 && tgt.z === -43;
+        const ring = new THREE.Mesh(new THREE.RingGeometry(isBell ? tgt.r * 1.25 : tgt.r * 0.94, isBell ? tgt.r * 1.25 + 0.22 : tgt.r, 40), new THREE.MeshBasicMaterial({ color: tgt.col, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
         ring.position.set(tgt.x, tgt.y, tgt.z + 2.0); this.worldGroup.add(ring); this.questBeacons.push(ring);
       }
     }
