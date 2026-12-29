@@ -30,6 +30,20 @@ import {
 } from "./palette";
 import { encodeVoxelPacket } from "./voxelPacket";
 import { STORY_STAGES, buildStoryStage } from "./storyStages";
+import {
+  REGION1_ID,
+  REGION1_PLACES,
+  applyQuestHit,
+  completeRegion1StageByDestruction,
+  isRegion1Stage,
+  isRegion1StageComplete,
+  loadStoryQuestProgress,
+  resetRegion1StageObjectives,
+  sampleRegion1CameraTravel,
+  saveStoryQuestProgress,
+  type StoryQuestProgress,
+} from "./storyQuest";
+import { StoryQuestHud } from "./storyQuestHud";
 import { BOMB_LEVELS, buildBombLevel } from "./bombLevels";
 import { applyBombTargetScale, assistKidsBombBall, bombTargetScale } from "./bombTargetScale";
 import { RANGE_MODES, buildRangeMode } from "./rangeModes";
@@ -133,6 +147,16 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private unsubscribeProfile: (() => void) | null = null;
   private hudEl: HTMLDivElement | null = null;
   private hudDirty = true;
+  // Story Quest state, HUD & smooth camera travel along the valley road
+  storyQuestProgress: StoryQuestProgress = loadStoryQuestProgress();
+  private storyQuestHud = new StoryQuestHud();
+  private shotSerial = 0;
+  private crownedShots = new Set<number>();
+  travelFromStage = -1;
+  travelToStage = -1;
+  travelTimer = 0;
+  travelDuration = 0;
+  private region1BannerTimer = 0;
 
   // Camera tracking
   private camPos = new THREE.Vector3(0, 5.2, 11.5);
@@ -192,13 +216,42 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.loadStage(stageIdx);
   }
 
-  loadStage(index: number): void {
-    if (this.trilogyMode === "story") {
-      this.spec = buildStoryStage(index);
-    } else if (this.trilogyMode === "bomb") {
-      this.spec = applyBombTargetScale(buildBombLevel(index), bombTargetScale());
+  loadStage(index: number, forceRebuild = false): void {
+    const prevRegion = this.spec?.regionId;
+    const prevStage = this.stageIndex;
+    const normalizedStoryIdx = this.trilogyMode === "story" ? ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length : index;
+    const seamlessRegion1 = !forceRebuild && this.trilogyMode === "story" && prevRegion === REGION1_ID && isRegion1Stage(normalizedStoryIdx) && isRegion1Stage(prevStage) && prevStage !== normalizedStoryIdx;
+    if (seamlessRegion1) {
+      const place = REGION1_PLACES[normalizedStoryIdx];
+      this.spec.stageId = place.stageId;
+      this.spec.stageIndex = normalizedStoryIdx;
+      this.spec.titleSv = place.title.sv;
+      this.spec.titleEn = place.title.en;
+      this.spec.subtitleSv = place.subtitle.sv;
+      this.spec.subtitleEn = place.subtitle.en;
+      this.spec.objectiveSv = place.dialogue.start.sv;
+      this.spec.objectiveEn = place.dialogue.start.en;
+      this.spec.teePos = [...place.teePos];
+      this.spec.targetPos = [...place.targetPos];
+      this.spec.parShots = normalizedStoryIdx === 2 ? 4 : 3;
+      this.spec.targetDestructionPct = normalizedStoryIdx === 0 ? 32 : normalizedStoryIdx === 1 ? 35 : 38;
+      this.spec.stageVoxelBounds = { zMin: place.zMin, zMax: place.zMax };
+      this.travelFromStage = prevStage;
+      this.travelToStage = normalizedStoryIdx;
+      this.travelTimer = 0;
+      this.travelDuration = prevStage === 0 && normalizedStoryIdx === 1 ? 4.5 : prevStage === 1 && normalizedStoryIdx === 2 ? 5.5 : 0;
     } else {
-      this.spec = buildRangeMode(index);
+      this.travelFromStage = -1;
+      this.travelToStage = -1;
+      this.travelTimer = 0;
+      this.travelDuration = 0;
+      if (this.trilogyMode === "story") {
+        this.spec = buildStoryStage(index);
+      } else if (this.trilogyMode === "bomb") {
+        this.spec = applyBombTargetScale(buildBombLevel(index), bombTargetScale());
+      } else {
+        this.spec = buildRangeMode(index);
+      }
     }
     this.stageIndex = this.spec.stageIndex;
     this.autoAdvanceTimer = -1; // any (manual) level load cancels a pending auto-advance
@@ -221,16 +274,25 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.debrisMesh) this.debrisMesh.count = 0;
     if (this.chargeRing) this.chargeRing.visible = false;
 
+    const bounds = this.spec.stageVoxelBounds;
     this.totalDestructible = Math.max(
       1,
-      this.spec.voxels.reduce((acc, v) => acc + ((v.flags & VOXEL_FLAG_DESTRUCTIBLE) ? 1 : 0), 0),
+      this.spec.voxels.reduce((acc, v) => {
+        if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) return acc;
+        if (bounds && (v.z < bounds.zMin || v.z > bounds.zMax)) return acc;
+        return acc + 1;
+      }, 0),
     );
 
-    // Apply vivid sky & fog for this stage
+    // Apply vivid sky & fog for this stage (wider horizon for continuous Region 1 valley)
     this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.45);
-    this.scene.fog = new THREE.Fog(this.spec.fogHex, 150, 440);
+    this.scene.fog = new THREE.Fog(this.spec.fogHex, this.spec.regionId === REGION1_ID ? 190 : 150, this.spec.regionId === REGION1_ID ? 560 : 440);
 
-    this.rebuildWebMeshes();
+    if (!seamlessRegion1) this.rebuildWebMeshes();
+    if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
+      this.storyQuestProgress.region1.activeStage = this.spec.stageId;
+      saveStoryQuestProgress(this.storyQuestProgress);
+    }
     this.resetBallToTee();
     this.aimAtTarget();
     this.ctx.setHint(L(this.spec.objectiveSv, this.spec.objectiveEn));
@@ -239,7 +301,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   }
 
   rebuild(): void {
-    this.loadStage(this.stageIndex);
+    if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
+      resetRegion1StageObjectives(this.storyQuestProgress, this.stageIndex);
+    }
+    this.loadStage(this.stageIndex, true);
   }
 
   nextStage(): void {
@@ -279,6 +344,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       else this.hudDirty = true;
     });
     this.mountHud();
+    this.storyQuestHud.mount();
     this.loadStage(this.stageIndex);
     this.ctx.showStats(null);
   }
@@ -288,6 +354,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.unsubscribeProfile = null;
     this.autoAdvanceTimer = -1;
     this.unmountHud();
+    this.storyQuestHud.unmount();
     this.ctx.showStats(null);
   }
 
@@ -321,6 +388,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (this.phase !== "ready") return;
 
     this.shotsTaken++;
+    this.shotSerial++;
+    this.travelDuration = 0;
     this.lastShotHitSomething = false;
     this.flightTime = 0;
 
@@ -402,6 +471,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (this.calloutTimer === 0) this.calloutText = "";
     }
     if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+    if (this.region1BannerTimer > 0) {
+      this.region1BannerTimer = Math.max(0, this.region1BannerTimer - dt);
+      if (this.region1BannerTimer === 0) this.hudDirty = true;
+    }
+    if (this.travelDuration > 0 && this.travelTimer < this.travelDuration) {
+      this.travelTimer = Math.min(this.travelDuration, this.travelTimer + dt);
+      if (this.travelTimer >= this.travelDuration) this.hudDirty = true;
+    }
 
     // 1. Update ball flight & collisions
     if (this.phase === "flight") {
@@ -461,8 +538,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       // Check mob collisions
       this.checkMobImpacts();
 
-      // Ground bounce / landing
-      if (this.ballState.y <= 0.22 && this.ballState.vy <= 0) {
+      // Ground bounce / landing (supports continuous elevated terrain)
+      const gY = this.spec.groundAt ? this.spec.groundAt(this.ballState.x, this.ballState.z) : 0;
+      if (this.ballState.y <= gY + 0.22 && this.ballState.vy <= 0) {
         if (this.lastCarryM === 0) {
           this.lastCarryM = Math.hypot(this.ballState.x - this.spec.teePos[0], this.ballState.z - this.spec.teePos[2]);
         }
@@ -474,7 +552,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
             return;
           }
         }
-        this.ballState.y = 0.22;
+        this.ballState.y = gY + 0.22;
         this.ballState.vy = -this.ballState.vy * 0.42;
         this.ballState.vx *= 0.72;
         this.ballState.vz *= 0.72;
@@ -482,8 +560,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
 
     const horizSpd = Math.hypot(this.ballState.vx, this.ballState.vz);
-    const outOfBounds = Math.abs(this.ballState.x) > 150 || this.ballState.z < -310 || this.ballState.z > 40;
-    if ((horizSpd < 1.2 && this.ballState.y <= 0.45 && this.flightTime > 0.5) || outOfBounds || this.flightTime > 9.5) {
+    const settleGroundY = this.spec.groundAt ? this.spec.groundAt(this.ballState.x, this.ballState.z) : 0;
+    const minZBound = Math.min(-310, this.spec.teePos[2] - 180);
+    const outOfBounds = Math.abs(this.ballState.x) > 150 || this.ballState.z < minZBound || this.ballState.z > 40;
+    if ((horizSpd < 1.2 && this.ballState.y <= settleGroundY + 0.45 && this.flightTime > 0.5) || outOfBounds || this.flightTime > 9.5) {
       this.finishShot();
     }
   }
@@ -680,6 +760,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.hqRemovedQueue.push(i);
         this.hideWebVoxel(i, v.mat);
         sampleColor = VOXEL_PALETTE[v.mat]?.hex ?? sampleColor;
+        if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex) && v.tag?.startsWith("quest-")) {
+          const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, v.tag, [v.x, v.y, v.z], radius, this.crownedShots);
+          if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
+          if (qRes.changed) this.hudDirty = true;
+        }
       }
     }
 
@@ -693,6 +778,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
     }
 
+    if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
+      const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, undefined, [cx, cy, cz], radius, this.crownedShots);
+      if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
+      if (qRes.changed) this.hudDirty = true;
+    }
     if (newlyDestroyed > 0 || kind === "tnt") {
       this.score += newlyDestroyed * 20 + (kind === "tnt" ? 120 : 0);
       this.shakeTime = Math.max(this.shakeTime, kind === "tnt" ? 0.35 : 0.18);
@@ -846,7 +936,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
 
     // Check stage clear for Story & Bomb
     const targetPct = this.spec.targetDestructionPct ?? 101;
-    if (this.trilogyMode !== "range" && this.destructionPct >= targetPct) {
+    const questStageCleared = this.trilogyMode === "story" && isRegion1Stage(this.stageIndex) && isRegion1StageComplete(this.storyQuestProgress, this.stageIndex);
+    if (this.trilogyMode !== "range" && (this.destructionPct >= targetPct || questStageCleared)) {
+      if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
+        completeRegion1StageByDestruction(this.storyQuestProgress, this.stageIndex);
+        if (this.stageIndex === 2) this.region1BannerTimer = 8.0;
+      }
       this.phase = "stageClear";
       this.starsEarned = this.shotsTaken <= this.spec.parShots ? 3 : this.shotsTaken <= this.spec.parShots + 2 ? 2 : 1;
       this.audio.cheer?.();
@@ -895,8 +990,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.ballState.x = this.spec.teePos[0];
     this.ballState.y = this.spec.teePos[1];
     this.ballState.z = this.spec.teePos[2];
-    this.teeMesh.position.set(this.spec.teePos[0], 0.08, this.spec.teePos[2]);
-    this.readyRing.position.set(this.spec.teePos[0], 0.12, this.spec.teePos[2]);
+    this.teeMesh.position.set(this.spec.teePos[0], Math.max(0.08, this.spec.teePos[1] - 0.17), this.spec.teePos[2]);
+    this.readyRing.position.set(this.spec.teePos[0], Math.max(0.12, this.spec.teePos[1] - 0.13), this.spec.teePos[2]);
     this.readyRing.visible = true;
     this.ballMesh.position.set(this.ballState.x, this.ballState.y, this.ballState.z);
   }
@@ -921,10 +1016,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       // Crisp elevated tee camera framing the voxel stage
       const lookX = Math.sin(this.aimYaw) * 60;
       const lookZ = -Math.cos(this.aimYaw) * 60;
-      const teeCamY = this.spec.mechanic === "tnt-globe-500" ? 10.5 : 6.2;
-      const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : 12.5;
-      targetPos.set(this.spec.teePos[0] - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ);
-      targetLook.set(lookX, this.spec.mechanic === "tnt-globe-500" ? 20 : 6.5, lookZ);
+      const travelSample =
+        this.travelDuration > 0 && this.travelTimer < this.travelDuration
+          ? sampleRegion1CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration)
+          : null;
+      if (travelSample) {
+        targetPos.set(travelSample.pos[0], travelSample.pos[1], travelSample.pos[2]);
+        targetLook.set(travelSample.look[0], travelSample.look[1], travelSample.look[2]);
+      } else {
+        const teeCamY = this.spec.teePos[1] + (this.spec.mechanic === "tnt-globe-500" ? 10.25 : 6.0);
+        const teeCamZ = this.spec.mechanic === "tnt-globe-500" ? 16.5 : 12.5;
+        targetPos.set(this.spec.teePos[0] - Math.sin(this.aimYaw) * 4.5, teeCamY, this.spec.teePos[2] + teeCamZ);
+        targetLook.set(this.spec.teePos[0] + lookX, this.spec.mechanic === "tnt-globe-500" ? 20 : this.spec.teePos[1] + 5.2, this.spec.teePos[2] + lookZ);
+      }
     }
 
     const lerpRate = Math.min(1, dt * (this.epicCamActive ? 2.5 : 5.5));
@@ -1336,6 +1440,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     if (next) next.onclick = () => this.nextStage();
     const reb = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-rebuild]");
     if (reb) reb.onclick = () => this.rebuild();
+    this.storyQuestHud.update(
+      this.storyQuestProgress,
+      this.trilogyMode === "story" ? this.stageIndex : -1,
+      this.shotsTaken,
+      this.travelDuration > 0 && this.travelTimer < this.travelDuration,
+      this.region1BannerTimer > 0,
+    );
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-profile]").forEach((btn) => {
       btn.onclick = () => setPlayerProfile(btn.dataset.bkProfile === "kids" ? "kids" : "adult");
     });

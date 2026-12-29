@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { VoxelBuilder } from "./builder";
+import { buildRegion1StoryStage } from "./storyRegion1World";
 import {
   MobKind,
   VOXEL_FLAG_DESTRUCTIBLE,
@@ -53,6 +54,8 @@ export const STORY_STAGES: readonly StoryStageMeta[] = [
 ];
 
 export function buildStoryStage(index: number): VoxelSceneSpec {
+  const clamped = ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length;
+  if (clamped < 3) return buildRegion1StoryStage(clamped);
   const safeIdx = ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length;
   const meta = STORY_STAGES[safeIdx];
   const b = new VoxelBuilder(1000 + safeIdx * 97);
