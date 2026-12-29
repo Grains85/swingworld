@@ -57,7 +57,7 @@ const FACE_BASIS: readonly [
   [0, 0, -1, -1, 0, 0, 0, 1, 0],
 ];
 
-const AO_LUT = [255, 234, 212, 188] as const;
+const AO_LUT = [255, 226, 196, 166] as const;
 
 export function hash3i(x: number, y: number, z: number, seed = 1337): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647) + Math.imul(seed, 1442695041);

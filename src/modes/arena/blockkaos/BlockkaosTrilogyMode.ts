@@ -1,3 +1,4 @@
+import { buildSlimeKingHeroRig, buildFacetedCrystalCluster, buildVictoryDebrisBurst } from "./voxelHeroKit";
 // ============================================================================
 // Blockkaos Trilogy Mode — Story (15 stages), Bomb (20 levels), Range (5 modes)
 // Implements BOTH GameMode (Three.js InstancedMesh Web fallback) AND HqSource
@@ -524,6 +525,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   update(dtRaw: number): void {
     const dt = Math.min(dtRaw, 0.05);
     this.elapsed += dt;
+    const sk = this.worldChangesGroup?.getObjectByName('slimeGloss');
+    if (sk && sk.visible) { const sq = 1 + Math.sin(this.elapsed * 2.6) * 0.035; sk.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq)); }
 
     if (this.calloutTimer > 0) {
       this.calloutTimer = Math.max(0, this.calloutTimer - dt);
@@ -591,13 +594,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (hb) hb.visible = r1.bossDefeated;
       const sg = this.worldChangesGroup.getObjectByName('slimeGloss');
       if (sg) sg.visible = !r1.bossDefeated;
+      const cL = this.worldChangesGroup.getObjectByName('heroCrystalL');
+      if (cL) cL.visible = !r1.crystalLeft;
+      const cR = this.worldChangesGroup.getObjectByName('heroCrystalR');
+      if (cR) cR.visible = !r1.crystalRight;
+      const vd = this.worldChangesGroup.getObjectByName('victoryDebrisBurst');
+      if (vd) vd.visible = r1.bossDefeated;
       if (this.questBeacons.length >= 6) {
         this.questBeacons[0].visible = !r1.bellRung;
         this.questBeacons[1].visible = !r1.tntLeft;
         this.questBeacons[2].visible = !r1.tntRight;
-        this.questBeacons[3].visible = !r1.crystalLeft;
-        this.questBeacons[4].visible = !r1.crystalRight;
-        this.questBeacons[5].visible = !r1.bossDefeated;
+        this.questBeacons[3].visible = false;
+        this.questBeacons[4].visible = false;
+        this.questBeacons[5].visible = false;
       }
       if (r1.bellRung) {
         for (let vi = 0; vi < this.spec.voxels.length; vi++) {
@@ -1427,11 +1436,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         vg.scale.setScalar(1.3); vg.position.set(vx, 19.6, vz); heroBanners.add(vg);
       }
       wc.add(heroBanners);
-      // Glossy translucent emerald slime jelly outer sheen for Slime King (hidden on defeat!)
-      const slimeGloss = new THREE.Group(); slimeGloss.name = 'slimeGloss';
-      const jellyMat = new THREE.MeshPhysicalMaterial({ color: 0x38ff80, emissive: 0x12a84a, emissiveIntensity: 0.34, transparent: true, opacity: 0.34, roughness: 0.08, metalness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.06, depthWrite: false });
-      const jellyBody = new THREE.Mesh(new THREE.BoxGeometry(10.8, 10.2, 8.8), jellyMat);
-      jellyBody.position.set(18, 27.0, -282); slimeGloss.add(jellyBody);
+      // Reusable 16m Rounded Translucent Slime King + Faceted Crystal Clusters + Victory Debris Burst (voxelHeroKit.ts)
+      const slimeGloss = buildSlimeKingHeroRig(18, 20.4, -282);
+      slimeGloss.name = 'slimeGloss';
+      const crysL = buildFacetedCrystalCluster(8.5, 20.2, -269, 0xe848ff, 0x38f2ff, 'heroCrystalL');
+      const crysR = buildFacetedCrystalCluster(27.5, 20.2, -269, 0x38f2ff, 0xe848ff, 'heroCrystalR');
+      const vDebris = buildVictoryDebrisBurst(18, 22.0, -282);
+      vDebris.visible = false;
+      wc.add(crysL, crysR, vDebris);
       wc.add(slimeGloss);
       this.worldGroup.add(wc);
       this.worldChangesGroup = wc;

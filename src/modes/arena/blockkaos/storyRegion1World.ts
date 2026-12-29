@@ -25,6 +25,7 @@ import {
   type VoxelSceneSpec,
 } from "./palette";
 import { REGION1_ID, REGION1_PLACES, REGION1_QUEST_TARGETS } from "./storyQuest";
+import { buildGrandFairytaleCastle025, buildSunlitMeadow025 } from "./voxelHeroKit";
 import {
   CHUNK_MAT_EMISSIVE,
   CHUNK_MAT_FOLIAGE,
@@ -293,7 +294,7 @@ export function region1GroundY(x: number, z: number): number {
 
 const PAL_MASONRY = [0xdfc398, 0xd4b688, 0xe8cfa6, 0xc8a97c, 0xdabf94] as const;
 const PAL_STONE = [0x8c929a, 0x7e858e, 0x9aa0a8, 0x747b84, 0x868c94] as const;
-const PAL_CLIFF = [0x9c9888, 0xa8a290, 0x8e8d82, 0xb2aa96, 0x95948a] as const;
+const PAL_CLIFF = [0x6e8598, 0x768da0, 0x677e91, 0x7d94a8] as const;
 const PAL_PLASTER = [0xf2e6cc, 0xebdbb8, 0xf7eed8, 0xe4d2ac] as const;
 const PAL_TIMBER = [0x6e4726, 0x5d3b1e, 0x7c522d, 0x523318] as const;
 const PAL_ROOF_RED = [0xc24838, 0xb23e2e, 0xce5442, 0xa63628] as const;
@@ -828,91 +829,8 @@ function buildHeroStructures(vol: VoxelVolume): void {
   vol.fillEllipsoid(wfX + 1.0, WATER_LEVEL + 0.6, wfZ + 2.8, 15.5, 2.0, 10.5, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.88);
   vol.fillEllipsoid(wfX - 7.0, WATER_LEVEL + 1.8, wfZ + 1.2, 5.5, 3.0, 4.8, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.76);
   vol.fillEllipsoid(wfX + 9.5, WATER_LEVEL + 1.6, wfZ + 1.6, 5.0, 2.6, 4.4, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.76);
-  // === 6. HILLTOP CASTLE FORTRESS — BYNS BORGTORN (x=18, z=-265..-305) ===
-  const kx = 18;
-  const ky = 20.0;
-  const kz = -282;
-  // Grand curtain walls (left, right, rear) with battlements
-  vol.fillMasonryBox(kx - 20, ky - 4, kz - 16, kx - 16, ky + 13, kz + 14, PAL_MASONRY, 12);
-  vol.fillMasonryBox(kx + 16, ky - 4, kz - 16, kx + 20, ky + 13, kz + 14, PAL_MASONRY, 12);
-  vol.fillMasonryBox(kx - 20, ky - 4, kz - 18, kx + 20, ky + 14, kz - 14, PAL_MASONRY, 12);
-  // Courtyard cobblestone floor
-  vol.fillMasonryBox(kx - 17, ky - 1.5, kz - 15, kx + 17, ky, kz + 16, PAL_COBBLE, 10);
-
-  // 4 Towering Corner Turrets (inspired by card_bomb.jpg!)
-  const towers: Array<[number, number, number, number]> = [
-    [kx - 19, kz + 13, 21, 0],
-    [kx + 19, kz + 13, 21, 1],
-    [kx - 19, kz - 16, 27, 1],
-    [kx + 19, kz - 16, 27, 0],
-  ];
-  for (const [tx, tz, th, roofToggle] of towers) {
-    // Main tower shaft with corner stone buttresses & dressed-stone horizontal courses every 4m
-    vol.fillMasonryBox(tx - 4.2, ky - 5, tz - 4.2, tx + 4.2, ky + th, tz + 4.2, PAL_MASONRY, 12);
-    for (let cy = 2; cy < th - 2; cy += 4.5) {
-      vol.fillMasonryBox(tx - 4.45, ky + cy, tz - 4.45, tx + 4.45, ky + cy + 0.75, tz + 4.45, PAL_STONE, 8);
-    }
-    // Corner dressed-stone buttresses
-    for (const bx of [-4.2, 3.3]) {
-      vol.fillMasonryBox(tx + bx, ky - 4, tz + 3.2, tx + bx + 1.0, ky + th - 2, tz + 4.6, PAL_STONE, 8);
-    }
-    // Projecting machicolation crown & distinct crenelated battlement merlons
-    vol.fillMasonryBox(tx - 5.0, ky + th - 1.2, tz - 5.0, tx + 5.0, ky + th + 0.6, tz + 5.0, PAL_STONE, 8);
-    for (let mx = -4.5; mx <= 4.5; mx += 2.25) {
-      vol.fillMasonryBox(tx + mx - 0.65, ky + th + 0.6, tz + 4.1, tx + mx + 0.65, ky + th + 2.0, tz + 5.1, PAL_STONE, 6);
-      vol.fillMasonryBox(tx + mx - 0.65, ky + th + 0.6, tz - 5.1, tx + mx + 0.65, ky + th + 2.0, tz - 4.1, PAL_STONE, 6);
-    }
-    // Bright red & cobalt stepped castle spire with golden finial!
-    for (let s = 0; s < 10; s++) {
-      const rw = Math.max(0.6, 4.8 - s * 0.48);
-      const rPal = (s + roofToggle) % 3 === 0 ? PAL_ROOF_BLUE : PAL_ROOF_RED;
-      vol.fillMasonryBox(tx - rw, ky + th + 1.6 + s * 0.75, tz - rw, tx + rw, ky + th + 2.4 + s * 0.75, tz + rw, rPal, 10);
-    }
-    vol.fillWorldBox(tx - 0.4, ky + th + 9.2, tz - 0.4, tx + 0.4, ky + th + 11.4, tz + 0.4, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
-    // Recessed Gothic arched glowing windows (upper + mid) framed in dark stone
-    for (const wy of [ky + th * 0.72, ky + th * 0.36]) {
-      vol.fillWorldBox(tx - 1.5, wy - 0.3, tz + 3.9, tx + 1.5, wy + 3.1, tz + 4.55, 0x383e4a, CHUNK_MAT_OPAQUE, 6);
-      vol.fillWorldBox(tx - 0.9, wy + 0.1, tz + 4.05, tx + 0.9, wy + 2.6, tz + 4.65, 0xffe07d, CHUNK_MAT_EMISSIVE, 4);
-      vol.fillWorldBox(tx - 1.7, wy - 0.6, tz + 4.1, tx + 1.7, wy - 0.1, tz + 4.8, 0x6b7280, CHUNK_MAT_OPAQUE, 6);
-    }
-    // Royal tower banner on front face (replaced by Emerald Hero Banner upon freeing castle)
-    vol.fillWorldBox(tx - 1.1, ky + 3.2, tz + 4.35, tx + 1.1, ky + 9.2, tz + 4.7, roofToggle ? 0x2664cc : 0xd93829, CHUNK_MAT_OPAQUE, 8);
-  }
-  // Grand Central Keep Citadel rising high behind the Slime King (clearly visible from Tee 1, Tee 2 & Tee 3!)
-  vol.fillMasonryBox(kx - 12.0, ky - 2, kz - 29, kx + 12.0, ky + 42, kz - 17, PAL_MASONRY, 6);
-  // Twin flanking royal bell-turrets on Central Keep for unmistakable fairytale silhouette!
-  for (const sx of [-1, 1]) {
-    const bx = kx + sx * 12.8;
-    vol.fillMasonryBox(bx - 3.2, ky + 8, kz - 26, bx + 3.2, ky + 38, kz - 20, PAL_MASONRY, 6);
-    for (let st = 0; st < 8; st++) {
-      const rw = Math.max(0.5, 3.6 - st * 0.42);
-      vol.fillMasonryBox(bx - rw, ky + 38 + st * 0.85, kz - 23 - rw, bx + rw, ky + 38.9 + st * 0.85, kz - 23 + rw, PAL_ROOF_BLUE, 6);
-    }
-    vol.fillWorldBox(bx - 0.35, ky + 45.0, kz - 23.35, bx + 0.35, ky + 48.0, kz - 22.65, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
-  }
-  for (let cy = 4; cy <= 32; cy += 5.5) {
-    vol.fillMasonryBox(kx - 11.9, ky + cy, kz - 29.4, kx + 11.9, ky + cy + 0.9, kz - 16.6, PAL_STONE, 8);
-  }
-  // Grand arched glowing rose & lancet windows on Keep front face
-  for (const wx of [kx - 6.0, kx, kx + 6.0]) {
-    vol.fillWorldBox(wx - 1.6, ky + 19.5, kz - 17.2, wx + 1.6, ky + 26.5, kz - 16.4, 0x383e4a, CHUNK_MAT_OPAQUE, 6);
-    vol.fillWorldBox(wx - 1.0, ky + 20.2, kz - 17.0, wx + 1.0, ky + 25.8, kz - 16.3, 0xffe07d, CHUNK_MAT_EMISSIVE, 4);
-  }
-  // Battlement parapet & soaring royal spire roof on Central Keep
-  vol.fillMasonryBox(kx - 12.6, ky + 41.2, kz - 29.6, kx + 12.6, ky + 43.0, kz - 16.4, PAL_STONE, 6);
-  for (let s = 0; s < 14; s++) {
-    const rw = Math.max(1.0, 12.0 - s * 0.82);
-    vol.fillMasonryBox(kx - rw, ky + 43.0 + s * 0.95, kz - 29.5, kx + rw, ky + 44.0 + s * 0.95, kz - 16.5, PAL_ROOF_BLUE, 6);
-  }
-  vol.fillWorldBox(kx - 0.6, ky + 56.2, kz - 23.6, kx + 0.6, ky + 61.0, kz - 22.4, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
-  vol.fillWorldBox(kx + 0.4, ky + 58.5, kz - 23.2, kx + 4.8, ky + 60.5, kz - 22.8, 0xe83b3b, CHUNK_MAT_OPAQUE, 4);
-  // Emerald Gate Portal (Act 2 entrance) behind the boss
-  const egZ = kz - 14.2;
-  vol.fillMasonryBox(kx - 7.5, ky, egZ - 1.2, kx - 5.0, ky + 13.5, egZ + 1.2, PAL_STONE, 10);
-  vol.fillMasonryBox(kx + 5.0, ky, egZ - 1.2, kx + 7.5, ky + 13.5, egZ + 1.2, PAL_STONE, 10);
-  vol.fillWorldBox(kx - 7.8, ky + 13.2, egZ - 1.5, kx + 7.8, ky + 15.2, egZ + 1.5, 0xffd238, CHUNK_MAT_EMISSIVE, 6);
-  vol.fillWorldBox(kx - 4.8, ky + 0.5, egZ - 0.3, kx + 4.8, ky + 12.8, egZ + 0.3, 0x26f0c8, CHUNK_MAT_EMISSIVE, 8);
-
+  // === 6. HILLTOP CASTLE FORTRESS built at 0.25 m resolution via voxelHeroKit.ts! ===
+  const kx = 18; const ky = 20.0; const kz = -282;
   // Widened Shield Crystal Pedestals at (8.5, -269) and (27.5, -269) + Raised Slime King Dais
   for (const cx of [8.5, 27.5]) {
     vol.fillMasonryBox(cx - 2.2, ky - 0.5, -271.2, cx + 2.2, ky + 2.2, -266.8, PAL_STONE, 10);
@@ -1481,6 +1399,8 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
     -280, 280, -440, 180,
   );
 
+  const castle025Chunks = buildGrandFairytaleCastle025(18, 20.0, -282);
+  const meadow025Chunks = buildSunlitMeadow025(-38, 34, -256, -204, region1GroundY);
   const horizonChunks = buildHorizonLandmarksAndClouds();
 
   cachedTerrainChunks = [
@@ -1489,6 +1409,8 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
     ...foothillChunks,
     ...outerMountainChunks,
     ...horizonChunks,
+    ...castle025Chunks,
+    ...meadow025Chunks,
   ];
   return cachedTerrainChunks;
 }
