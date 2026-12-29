@@ -235,6 +235,7 @@ namespace HqCourseArchDetail
 		TArray<TObjectPtr<UActorComponent>>* Parts = nullptr;
 
 		FMeshBuf Gravel;
+		HqCourseArch::FPathAudit PathAudit;
 		FMeshBuf DarkTimber;
 		FMeshBuf Timber;
 		FMeshBuf Lip;
@@ -492,6 +493,7 @@ namespace HqCourseArchDetail
 		// Omit cart path on short par 3s (<140 m) where a continuous road looks cluttered or nonsensical.
 		if (HoleDist < 140.0f)
 		{
+			Ctx.PathAudit.OmitReason = TEXT("short_hole");
 			return;
 		}
 
@@ -503,33 +505,51 @@ namespace HqCourseArchDetail
 		CtrlAlong.SetNum(NumCtrl);
 		CtrlLat.SetNum(NumCtrl);
 		int32 BlockedCtrl = 0;
+		int32 WetCtrl = 0;
 		for (int32 C = 0; C < NumCtrl; ++C)
 		{
 			const float Frac = (float)C / (float)(NumCtrl - 1);
 			const float Along = FMath::Lerp(-6.0f, HoleDist + 10.0f, Frac);
 			CtrlAlong[C] = Along;
 			float ChosenLat = -1.0f;
-			for (float TryLat = 16.0f; TryLat <= 48.0f; TryLat += 2.0f)
+			// Pass 1: prefer dry ground cleanly outside fairway/green/bunkers/tee
+			for (float TryLat = 14.0f; TryLat <= 62.0f; TryLat += 2.0f)
 			{
 				const FVector2f P = Tee + Fwd * Along + Right * (Side * TryLat);
 				const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
 				const float Y = Hole.HeightAt(P.X, P.Y);
-				if (S.Fairway >= 6.0f && S.Green >= 1.45f && S.Bunker >= 1.30f && S.Tee >= 4.0f && S.Water >= 1.15f && Y > Hole.WaterLevel + 0.35f)
+				if (S.Fairway >= 3.2f && S.Green >= 1.25f && S.Bunker >= 1.15f && S.Tee >= 2.2f && S.Water >= 1.06f && Y > Hole.WaterLevel + 0.25f)
 				{
 					ChosenLat = TryLat;
 					break;
 				}
 			}
+			// Pass 2: allow short bridgeable water crossing (deck is built below) as long as playable surfaces are clear
+			if (ChosenLat < 0.0f)
+			{
+				for (float TryLat = 14.0f; TryLat <= 62.0f; TryLat += 2.0f)
+				{
+					const FVector2f P = Tee + Fwd * Along + Right * (Side * TryLat);
+					const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
+					if (S.Fairway >= 3.0f && S.Green >= 1.22f && S.Bunker >= 1.12f && S.Tee >= 2.0f)
+					{
+						ChosenLat = TryLat;
+						WetCtrl++;
+						break;
+					}
+				}
+			}
 			if (ChosenLat < 0.0f)
 			{
 				BlockedCtrl++;
-				ChosenLat = 26.0f;
+				ChosenLat = 28.0f;
 			}
 			CtrlLat[C] = ChosenLat;
 		}
-		// If >25% of control points cannot clear water/fairway/bunkers cleanly, omit the path rather than forcing an unnatural road.
-		if (BlockedCtrl * 4 > NumCtrl)
+		// Omit if >35% of control points are over water or blocked by playable surfaces.
+		if (BlockedCtrl * 3 > NumCtrl || WetCtrl * 3 > NumCtrl)
 		{
+			Ctx.PathAudit.OmitReason = (WetCtrl * 3 > NumCtrl) ? TEXT("excess_water") : TEXT("blocked_play");
 			return;
 		}
 
@@ -581,29 +601,46 @@ namespace HqCourseArchDetail
 			const float Along = -6.0f + I * Spacing;
 			const FVector2f P = Tee + Fwd * Along + Right * (Side * Lateral[I]);
 			const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
-			if (S.Fairway < 1.8f || S.Green < 1.12f || S.Bunker < 1.05f)
+			if (S.Fairway < 1.5f || S.Green < 1.10f || S.Bunker < 1.04f)
 			{
+				Ctx.PathAudit.OmitReason = TEXT("crosses_playable");
 				return;
 			}
 			const float GY = Hole.HeightAt(P.X, P.Y);
-			if (I > 0 && FMath::Abs(GY - PrevGroundY) / Spacing > 0.22f)
+			if (I > 0 && FMath::Abs(GY - PrevGroundY) / Spacing > 0.28f)
 			{
 				SteepCount++;
 			}
 			PrevGroundY = GY;
 		}
-		if (SteepCount * 6 > Num)
+		if (SteepCount * 4 > Num)
 		{
+			Ctx.PathAudit.OmitReason = TEXT("too_steep");
 			return;
 		}
 
 		TArray<FPathPoint> Path;
 		Path.SetNum(Num);
+		float TotalPathLen = 0.0f;
 		for (int32 I = 0; I < Num; ++I)
 		{
-			Path[I].Along = -8.0f + I * Spacing;
+			Path[I].Along = -6.0f + I * Spacing;
 			Path[I].P = Tee + Fwd * Path[I].Along + Right * (Side * Lateral[I]);
+			if (I > 0) TotalPathLen += (Path[I].P - Path[I - 1].P).Size();
 		}
+		float MaxDeg10m = 0.0f;
+		const int32 Step10 = FMath::Max(1, FMath::RoundToInt(10.0f / Spacing));
+		for (int32 I = Step10; I + Step10 < Num; ++I)
+		{
+			const FVector2f A = (Path[I].P - Path[I - Step10].P).GetSafeNormal();
+			const FVector2f B = (Path[I + Step10].P - Path[I].P).GetSafeNormal();
+			const float Deg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector2f::DotProduct(A, B), -1.0f, 1.0f)));
+			MaxDeg10m = FMath::Max(MaxDeg10m, Deg);
+		}
+		Ctx.PathAudit.bEmitted = true;
+		Ctx.PathAudit.LengthM = TotalPathLen;
+		Ctx.PathAudit.MaxDegPer10m = MaxDeg10m;
+		Ctx.PathAudit.Points = Num;
 
 		TArray<bool> RawWet;
 		RawWet.SetNum(Num);
@@ -1340,7 +1377,7 @@ namespace HqCourseArch
 		return RawY + FMath::Max(0.0f, Ridge) * MaxLift * RingT;
 	}
 
-	void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent>>& HoleParts)
+	void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent>>& HoleParts, FPathAudit* OutPathAudit)
 	{
 		if (!Owner || !IsEnabledFor(Hole)) return;
 
@@ -1356,6 +1393,7 @@ namespace HqCourseArch
 		HqCourseArchDetail::BuildForegroundFraming(Ctx);
 
 		HqCourseArchDetail::SpawnMesh(Ctx, Ctx.Gravel, TEXT("/Game/SW/M_GravelPath.M_GravelPath"));
+		if (OutPathAudit) *OutPathAudit = Ctx.PathAudit;
 		HqCourseArchDetail::SpawnMesh(Ctx, Ctx.DarkTimber, TEXT("/Game/SW/M_DarkTimber.M_DarkTimber"));
 		HqCourseArchDetail::SpawnMesh(Ctx, Ctx.Timber, TEXT("/Game/SW/M_Timber.M_Timber"));
 		HqCourseArchDetail::SpawnMesh(Ctx, Ctx.Lip, TEXT("/Game/SW/M_DarkForestFloor.M_DarkForestFloor"));

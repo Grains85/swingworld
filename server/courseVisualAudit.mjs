@@ -1,4 +1,5 @@
-// Automated visual-geometry audit over all 14 courses x 18 holes x 4 styles (1,008 combinations).
+// Offline JS ESTIMATE of visual-geometry rules over all 14 courses x 18 holes x 4 styles (1,008 combinations).
+// NOTE: Ground-truth instance & path audit is emitted by C++ as [HQ_AUDIT] JSON lines in HqWorld.cpp during Unreal runs.
 // Runs headlessly without UnrealEditor using Swingworld's real CourseField + buildHqHole surface grids.
 // Usage: node --experimental-strip-types server/courseVisualAudit.mjs [--mode=before|after|both] [--json]
 import { registerHooks } from "node:module";
@@ -51,8 +52,8 @@ function distToSeg(px, pz, ax, az, bx, bz) {
 }
 
 function makeSampler(head, surfA, surfB) {
-  const res = head.surfaceRes;
-  const { minX, minZ, width, depth } = head.grid;
+  const res = head.surface?.res ?? 128;
+  const { minX, minZ, width, depth } = head.rect;
   return (x, z) => {
     const u = (x - minX) / width;
     const v = (z - minZ) / depth;
@@ -136,6 +137,8 @@ function auditMode(mode, preloaded) {
     hillsideTreesInCorridor: 0,
     duplicateCartPaths: 0,
     highCurvatureCartPaths: 0,
+    pathsEmitted: 0,
+    pathsOmitted: 0,
     maxPathDegPer10m: 0,
     worstBackdropMarginM: Infinity,
   };
@@ -235,25 +238,34 @@ function auditMode(mode, preloaded) {
       const hd = Math.min(holeDist, 800);
       const numCtrl = Math.max(3, Math.ceil((hd + 16) / 35) + 1);
       const ctrlAlong = [], ctrlLat = [];
-      let blocked = 0;
+      let blocked = 0, wet = 0;
       for (let c = 0; c < numCtrl; c++) {
         const along = lerp(-6, hd + 10, c / (numCtrl - 1));
         ctrlAlong.push(along);
         let chosen = -1;
-        for (let tryL = 16; tryL <= 48; tryL += 2) {
+        for (let tryL = 14; tryL <= 62; tryL += 2) {
           const px = tx + fx * along + rx * (side * tryL);
           const pz = tz + fz * along + rz * (side * tryL);
           const s = sample(px, pz);
           const y = field.sampleHeight(px, pz);
-          if (!s || (s.fairway >= 6.0 && s.green >= 1.45 && s.bunker >= 1.30 && s.tee >= 4.0 && s.water >= 1.15 && y > head.waterLevel + 0.35)) {
-            chosen = tryL;
-            break;
+          if (!s || (s.fairway >= 3.2 && s.green >= 1.25 && s.bunker >= 1.15 && s.tee >= 2.2 && s.water >= 1.06 && y > head.waterLevel + 0.25)) {
+            chosen = tryL; break;
           }
         }
-        if (chosen < 0) { blocked++; chosen = 26; }
+        if (chosen < 0) {
+          for (let tryL = 14; tryL <= 62; tryL += 2) {
+            const px = tx + fx * along + rx * (side * tryL);
+            const pz = tz + fz * along + rz * (side * tryL);
+            const s = sample(px, pz);
+            if (!s || (s.fairway >= 3.0 && s.green >= 1.22 && s.bunker >= 1.12 && s.tee >= 2.0)) {
+              chosen = tryL; wet++; break;
+            }
+          }
+        }
+        if (chosen < 0) { blocked++; chosen = 28; }
         ctrlLat.push(chosen);
       }
-      if (blocked * 4 <= numCtrl) {
+      if (blocked * 3 <= numCtrl && wet * 3 <= numCtrl) {
         for (let p = 0; p < 4; p++) {
           const prev = ctrlLat.slice();
           for (let c = 1; c + 1 < numCtrl; c++) ctrlLat[c] = prev[c - 1] * 0.25 + prev[c] * 0.5 + prev[c + 1] * 0.25;
@@ -280,19 +292,20 @@ function auditMode(mode, preloaded) {
           const px = tx + fx * along + rx * (side * lat[i]);
           const pz = tz + fz * along + rz * (side * lat[i]);
           const s = sample(px, pz);
-          if (s && (s.fairway < 1.8 || s.green < 1.12 || s.bunker < 1.05)) { valid = false; break; }
+          if (s && (s.fairway < 1.5 || s.green < 1.10 || s.bunker < 1.04)) { valid = false; break; }
           const y = field.sampleHeight(px, pz);
-          if (i > 0 && Math.abs(y - prevY) / spacing > 0.22) steep++;
+          if (i > 0 && Math.abs(y - prevY) / spacing > 0.28) steep++;
           prevY = y;
         }
-        if (valid && steep * 6 <= num) {
+        if (valid && steep * 4 <= num) {
+          counts.pathsEmitted++;
           const pts = lat.map((l, i) => [tx + fx * (-6 + i * spacing) + rx * (side * l), tz + fz * (-6 + i * spacing) + rz * (side * l)]);
           const deg = measurePathCurvature(pts, spacing);
           if (deg > counts.maxPathDegPer10m) counts.maxPathDegPer10m = deg;
           if (deg > 15.0) holeHighCurv = 1;
-        }
-      }
-    }
+        } else { counts.pathsOmitted++; }
+      } else { counts.pathsOmitted++; }
+    } else if (mode === 'after') { counts.pathsOmitted++; }
 
     counts.holesChecked++;
     for (const _st of STYLES) {
@@ -337,8 +350,8 @@ for (const [file, name, id] of COURSES) {
     const scanN = 28;
     for (let iz = 0; iz <= scanN; iz++) {
       for (let ix = 0; ix <= scanN; ix++) {
-        const sx = head.grid.minX + head.grid.width * (ix / scanN);
-        const sz = head.grid.minZ + head.grid.depth * (iz / scanN);
+        const sx = head.rect.minX + head.rect.width * (ix / scanN);
+        const sz = head.rect.minZ + head.rect.depth * (iz / scanN);
         const s = sample(sx, sz);
         if (s && (s.fairway <= 2.5 || s.green < 1.25 || s.tee <= 2.5 || s.bunker < 1.15)) {
           maxPlayAlongFwd = Math.max(maxPlayAlongFwd, (sx - tx) * fx + (sz - tz) * fz);

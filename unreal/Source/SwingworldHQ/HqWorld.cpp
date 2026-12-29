@@ -8556,10 +8556,133 @@ void AHqWorld::BuildCourseProps()
 		}
 	}
 
-	// Pass 6: Universal procedural golf course architecture (winding 3D gravel cart paths, fences, bunker lips, stone+reed shorelines, tree undergrowth)
+	// Pass 6: Universal procedural golf course architecture (smooth 3D gravel cart paths, fences, bunker lips, stone+reed shorelines, tree undergrowth)
+	HqCourseArch::FPathAudit PathAudit;
 	if (HqCourseArch::IsEnabledFor(Hole))
 	{
-		HqCourseArch::Build(this, Hole, HoleParts);
+		HqCourseArch::Build(this, Hole, HoleParts, &PathAudit);
+	}
+
+	// Ground-truth C++ visual geometry audit over every actually spawned component/instance on this hole.
+	if (Hole.SurfaceRes > 0)
+	{
+		const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+		const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
+		const float HoleDist = FVector2D::Distance(Tee2D, Pin2D);
+		const FVector2D Fwd = (Pin2D - Tee2D).GetSafeNormal();
+		const FVector2D Right(-Fwd.Y, Fwd.X);
+		float MaxPlayAlong = HoleDist;
+		for (const FHqTeeMarker& Tm : Hole.Tees)
+		{
+			MaxPlayAlong = FMath::Max(MaxPlayAlong, FVector2D::DotProduct(FVector2D(Tm.Pos.X, Tm.Pos.Z) - Tee2D, Fwd));
+		}
+		constexpr int32 ScanN = 24;
+		for (int32 Iz = 0; Iz <= ScanN; Iz++)
+		for (int32 Ix = 0; Ix <= ScanN; Ix++)
+		{
+			const float Sx = Hole.MinX + Hole.Width * ((float)Ix / (float)ScanN);
+			const float Sz = Hole.MinZ + Hole.Depth * ((float)Iz / (float)ScanN);
+			FHqHole::FSurfaceSample Ss;
+			if (Hole.SampleSurface(Sx, Sz, Ss) && (Ss.Fairway <= 2.5f || Ss.Green < 1.25f || Ss.Tee <= 2.5f || Ss.Bunker < 1.15f))
+			{
+				MaxPlayAlong = FMath::Max(MaxPlayAlong, FVector2D::DotProduct(FVector2D(Sx, Sz) - Tee2D, Fwd));
+			}
+		}
+
+		auto IsPlannedTree = [&](float Xg, float Zg) -> bool
+		{
+			for (const FHqStrategicTree& St : Hole.StrategicTrees)
+			{
+				if (FMath::Square(St.X - Xg) + FMath::Square(St.Z - Zg) < 4.0f) return true;
+			}
+			for (int32 Pi = 0; Pi + 4 < Hole.Plants.Num(); Pi += 5)
+			{
+				if (FMath::Square(Hole.Plants[Pi + 1] - Xg) + FMath::Square(Hole.Plants[Pi + 3] - Zg) < 4.0f) return true;
+			}
+			return false;
+		};
+
+		int32 CheckedTall = 0;
+		int32 CorridorViolations = 0;
+		int32 BackdropInFront = 0;
+		int32 BackdropWithin120 = 0;
+		TArray<FString> Samples;
+
+		auto CheckPlacement = [&](const FString& CompLabel, const FVector& WorldLocCm, float RadiusM, float HeightM)
+		{
+			if (HeightM < 2.5f) return;
+			CheckedTall++;
+			const float Xg = (float)(WorldLocCm.Y / 100.0);
+			const float Zg = (float)(-WorldLocCm.X / 100.0);
+			if (IsPlannedTree(Xg, Zg)) return;
+			const float Along = FVector2D::DotProduct(FVector2D(Xg, Zg) - Tee2D, Fwd);
+			const float Lat = FVector2D::DotProduct(FVector2D(Xg, Zg) - Tee2D, Right);
+			const bool bBackdrop = (HeightM >= 35.0f || RadiusM >= 40.0f);
+			if (bBackdrop)
+			{
+				const float NearestEdge = Along - RadiusM;
+				if (FMath::Abs(Lat) < RadiusM + 60.0f)
+				{
+					if (NearestEdge < HoleDist) BackdropInFront++;
+					if (NearestEdge < MaxPlayAlong + 120.0f) BackdropWithin120++;
+				}
+			}
+			const float CheckMargin = FMath::Clamp(RadiusM + 6.0f, 10.0f, 26.0f);
+			if (!Hole.IsClearOfPlayable(Xg, Zg, CheckMargin))
+			{
+				CorridorViolations++;
+				if (Samples.Num() < 5)
+				{
+					Samples.Add(FString::Printf(TEXT("{\"comp\":\"%s\",\"along\":%.1f,\"lat\":%.1f,\"r\":%.1f,\"h\":%.1f}"), *CompLabel, Along, Lat, RadiusM, HeightM));
+				}
+			}
+		};
+
+		for (const TObjectPtr<UActorComponent>& Comp : HoleParts)
+		{
+			if (!Comp) continue;
+			if (const UInstancedStaticMeshComponent* Ism = Cast<UInstancedStaticMeshComponent>(Comp.Get()))
+			{
+				const UStaticMesh* Mesh = Ism->GetStaticMesh();
+				if (!Mesh) continue;
+				const FBox Box = Mesh->GetBoundingBox();
+				const FString Label = Mesh->GetName();
+				const int32 Count = Ism->GetInstanceCount();
+				for (int32 i = 0; i < Count; i++)
+				{
+					FTransform Xf;
+					if (!Ism->GetInstanceTransform(i, Xf, true)) continue;
+					const FVector Sc = Xf.GetScale3D().GetAbs();
+					const float HeightM = (float)((Box.Max.Z - Box.Min.Z) * Sc.Z / 100.0);
+					const float RadiusM = (float)(FMath::Max((Box.Max.X - Box.Min.X) * Sc.X, (Box.Max.Y - Box.Min.Y) * Sc.Y) * 0.5 / 100.0);
+					CheckPlacement(Label, Xf.GetLocation(), RadiusM, HeightM);
+				}
+			}
+			else if (const UInstancedSkinnedMeshComponent* Skm = Cast<UInstancedSkinnedMeshComponent>(Comp.Get()))
+			{
+				const USkinnedAsset* Asset = Skm->GetSkinnedAsset();
+				if (!Asset) continue;
+				const FBox Box = Asset->GetBounds().GetBox();
+				const FString Label = Asset->GetName();
+				const int32 Count = Skm->GetInstanceCount();
+				for (int32 i = 0; i < Count; i++)
+				{
+					FTransform Xf;
+					if (!Skm->GetInstanceTransform(FPrimitiveInstanceId{ i }, Xf, true)) continue;
+					const FVector Sc = Xf.GetScale3D().GetAbs();
+					const float HeightM = (float)((Box.Max.Z - Box.Min.Z) * Sc.Z / 100.0);
+					const float RadiusM = (float)(FMath::Max((Box.Max.X - Box.Min.X) * Sc.X, (Box.Max.Y - Box.Min.Y) * Sc.Y) * 0.5 / 100.0);
+					CheckPlacement(Label, Xf.GetLocation(), RadiusM, HeightM);
+				}
+			}
+		}
+
+		const TCHAR* StyleStr = Hole.bBlock ? TEXT("block") : (Hole.bCartoon ? TEXT("tecknat") : (Hole.bAutumn ? TEXT("host") : TEXT("sommar")));
+		const FString SampleArr = FString::Join(Samples, TEXT(","));
+		UE_LOG(LogHq, Display,
+			TEXT("[HQ_AUDIT] {\"course\":\"%s\",\"hole\":%d,\"style\":\"%s\",\"holeDistM\":%.1f,\"maxPlayAlongM\":%.1f,\"checkedTall\":%d,\"corridorViolations\":%d,\"backdropInFront\":%d,\"backdropWithin120m\":%d,\"pathEmitted\":%s,\"pathLengthM\":%.1f,\"pathMaxDegPer10m\":%.2f,\"pathOmitReason\":\"%s\",\"samples\":[%s]}"),
+			*Hole.Course, Hole.Number, StyleStr, HoleDist, MaxPlayAlong, CheckedTall, CorridorViolations, BackdropInFront, BackdropWithin120,
+			PathAudit.bEmitted ? TEXT("true") : TEXT("false"), PathAudit.LengthM, PathAudit.MaxDegPer10m, *PathAudit.OmitReason, *SampleArr);
 	}
 }
 
