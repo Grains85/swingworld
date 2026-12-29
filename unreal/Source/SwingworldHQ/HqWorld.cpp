@@ -1007,6 +1007,32 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 		PostProcess->Settings.AmbientOcclusionIntensity = 0.95f;
 		PostProcess->Settings.bOverride_AmbientOcclusionRadius = true;
 		PostProcess->Settings.AmbientOcclusionRadius = 135.f;
+		// Story ch1: the shared voxel grade still read milky mint/cyan. Warm the sun, pull blue out of
+		// the sky fill, and separate sunlit faces from cool shadows. Other voxel modes unchanged.
+		if (Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/")))
+		{
+			if (SunLight)
+			{
+				SunLight->Temperature = 4550.f;
+				SunLight->SetLightColor(FLinearColor(1.0f, 0.93f, 0.80f));
+				SunLight->SetIntensity(20.0f);
+			}
+			if (SkyLight)
+			{
+				SkyLight->SetIntensity(0.34f);
+				SkyLight->SetLightColor(FLinearColor(0.55f, 0.70f, 1.0f));
+				SkyLight->RecaptureSky();
+			}
+			if (SkyAtmo)
+			{
+				SkyAtmo->SkyLuminanceFactor = FLinearColor(1.02f, 1.18f, 1.55f, 1.f);
+				SkyAtmo->MarkRenderStateDirty();
+			}
+			PostProcess->Settings.AutoExposureBias = 0.10f;
+			PostProcess->Settings.ColorSaturation = FVector4(1.26f, 1.22f, 1.14f, 1.f);
+			PostProcess->Settings.ColorContrast = FVector4(1.22f, 1.20f, 1.18f, 1.f);
+			PostProcess->Settings.ColorGain = FVector4(1.06f, 1.00f, 0.90f, 1.f);
+		}
 	}
 	if (CloudComp)
 	{

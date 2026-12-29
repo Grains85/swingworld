@@ -389,6 +389,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 	}
 
 	// 1A. Build static chunked visible-face terrain/architecture meshes (BKVX v2)
+	const bool bStoryChunks = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
 	if (Packet.Chunks.Num() > 0)
 	{
 		static const float FaceBasis[6][9] = {
@@ -538,7 +539,17 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const FLinearColor SkyTint = (Dir == 0 || Dir == 5) ? FLinearColor(0.88f, 0.95f, 1.08f, 1.f) : ((Dir == 3) ? FLinearColor(0.90f, 0.98f, 0.96f, 1.f) : FLinearColor(1.04f, 1.00f, 0.94f, 1.f));
 				FLinearColor RawCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
 				// Tame overly bright yellow-green grass into lush Bomb-Card emerald with multiscale organic meadow patches!
-				if ((int32)Q.G > (int32)Q.R + 10 && (int32)Q.G > (int32)Q.B + 16)
+				// Story ch1: the opposite direction — warm yellow-green / olive meadow instead of mint/cyan.
+				if (bStoryChunks && (int32)Q.G > (int32)Q.R + 10 && (int32)Q.G > (int32)Q.B + 16)
+				{
+					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
+					const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
+					const float Var = FMath::Lerp(0.90f, 1.08f, Macro * 0.7f + Micro * 0.3f);
+					RawCol.R = FMath::Min(1.f, RawCol.R * 1.55f + 0.03f) * Var;
+					RawCol.G = RawCol.G * 1.02f * Var;
+					RawCol.B = RawCol.B * 0.62f * Var;
+				}
+				else if ((int32)Q.G > (int32)Q.R + 10 && (int32)Q.G > (int32)Q.B + 16)
 				{
 					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
 					const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
@@ -579,7 +590,13 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				}
 			}
 
-			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, ChunkWaterMat, ChunkGlowMat, VoxelGrassMat, VoxelPathMat };
+			// Story ch1: M_Water is a near-black mirror lake shader that ignores vertex colour, so story
+			// water (waterfall, river, pool) rendered as a dark hole. Draw story water with its authored colours.
+			// M_VoxelGrass replaces vertex colour with emerald and stamps a +-9% per-0.5 m block tone (lawn grid);
+			// story lawns keep their own warm vertex colours on the soft-seam material instead.
+			UMaterialInterface* StoryWaterMat = bStoryChunks ? ChunkVtxMat : ChunkWaterMat;
+			UMaterialInterface* StoryGrassMat = bStoryChunks && FarChunkMat ? FarChunkMat : VoxelGrassMat;
+			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, StoryWaterMat, ChunkGlowMat, StoryGrassMat, VoxelPathMat };
 			for (int32 B = 0; B < 5; B++)
 			{
 				if (Verts[B].Num() == 0) continue;

@@ -36,13 +36,15 @@ export function encodeVoxelPacket(key: string, spec: VoxelSceneSpec): ArrayBuffe
     waterLevel: spec.waterLevel,
     tee: spec.teePos,
     target: spec.targetPos,
-    palette: VOXEL_PALETTE.map((p) => ({
+    palette: VOXEL_PALETTE.map((p, pi) => ({
       r: +p.r.toFixed(3),
       g: +p.g.toFixed(3),
       b: +p.b.toFixed(3),
       rough: p.rough,
       metal: p.metal,
-      emissive: p.emissive,
+      // Story ch1: the golden bell hangs in the shaded gate and read as a dark olive dome.
+      // Gold is self-lit in story packets so it stays golden in shade (bell, rings, crown).
+      emissive: spec.mode === "story" && pi === 15 ? Math.max(p.emissive, 0.6) : p.emissive,
     })),
   };
 
