@@ -250,6 +250,7 @@ private:
 	int32 SkySettledFrame = 0;
 	double BuiltAt = 0.0;
 	double FpsStart = 0.0;
+	double LastFrameWallTime = 0.0;
 	double FpsTime = 0.0;
 	int32 FpsFrames = 0;
 	double AloneSince = 0.0;

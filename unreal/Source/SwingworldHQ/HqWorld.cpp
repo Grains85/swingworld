@@ -13,7 +13,7 @@ static float GetHqMedianFrameMs()
 	Tmp.Reserve(GHqFrameRingCount);
 	for (int32 i = 0; i < GHqFrameRingCount; ++i) Tmp.Add(GHqFrameRing[i]);
 	Tmp.Sort();
-	return Tmp[Tmp.Num() / 2];
+	return 0.5f * (Tmp[(Tmp.Num() - 1) / 2] + Tmp[Tmp.Num() / 2]);
 }
 #include "HqMiniGames.h"
 #include "HqTeeSign.h"
@@ -1007,6 +1007,8 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	FpsStart = Now + 1.0;
 	FpsTime = 0.0;
 	FpsFrames = 0;
+	GHqFrameRingCount = GHqFrameRingIdx = 0;
+	LastFrameWallTime = 0;
 	SkyRecaptureAt = -1.0;
 	bSkyRecaptured = false;
 	SettleFrames = 0;
@@ -1465,6 +1467,8 @@ void AHqWorld::BuildHole()
 	FpsStart = FPlatformTime::Seconds() + 1.5;
 	FpsTime = 0.0;
 	FpsFrames = 0;
+	GHqFrameRingCount = GHqFrameRingIdx = 0;
+	LastFrameWallTime = 0;
 	if (FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile)) { ShotDue = FPlatformTime::Seconds() + 5.0; ShotFrames = 0; }
 	Status.Reset();
 	ShownAt = 0.0; // (sent from Tick once the sky, shadows and temporal effects have settled)
@@ -10214,6 +10218,24 @@ void AHqWorld::Tick(float DeltaSeconds)
 			}
 		}
 	}
+	// Wall time includes hitches that a clamped simulation delta can hide.
+	const double TickTime = FPlatformTime::Seconds();
+	if (LastFrameWallTime > 0 && bShown)
+	{
+		const float ElapsedMs = static_cast<float>((TickTime - LastFrameWallTime) * 1000.0);
+		GHqFrameRing[GHqFrameRingIdx] = ElapsedMs;
+		GHqFrameRingIdx = (GHqFrameRingIdx + 1) % UE_ARRAY_COUNT(GHqFrameRing);
+		GHqFrameRingCount = FMath::Min(GHqFrameRingCount + 1, static_cast<int32>(UE_ARRAY_COUNT(GHqFrameRing)));
+		static const bool bTraceFrameTimes = FParse::Param(FCommandLine::Get(), TEXT("HqFrameTimings"));
+		if (bTraceFrameTimes)
+		{
+			UE_LOG(LogHq, Display, TEXT("[HQ_TIMING] wall=%.3f gpu=%.3f game=%.3f render=%.3f focus=%d"),
+				ElapsedMs, FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
+				FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime),
+				FApp::HasFocus() ? 1 : 0);
+		}
+	}
+	LastFrameWallTime = TickTime;
 	if (DeltaSeconds > 0.0005f && DeltaSeconds < 0.25f) GHqFrameMsEma = GHqFrameMsEma * 0.90f + (DeltaSeconds * 1000.f) * 0.10f;
 	Super::Tick(DeltaSeconds);
 	const double Now = FPlatformTime::Seconds();

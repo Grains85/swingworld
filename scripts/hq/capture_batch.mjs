@@ -2,7 +2,7 @@
 // Usage: node --experimental-strip-types scripts/hq/capture_batch.mjs --out=/tmp/swi163_shots --preset=ar1_host
 import { createServer } from "node:http";
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
 
@@ -24,6 +24,10 @@ const resH = process.argv.find((a) => a.startsWith("--height="))?.split("=")[1] 
 const execCmds = (process.argv.find(a => a.startsWith("--exec=")) || "").slice(7);
 const warmMs = Number(process.argv.find((a) => a.startsWith("--warm="))?.split("=")[1] ?? "0");
 const doProfile = process.argv.includes("--profile");
+// For profiling, pass --sample-ms=7000 --width=1920 --height=1080 and a fresh output directory.
+const sampleMs = Number(process.argv.find(a => a.startsWith("--sample-ms="))?.slice(12) ?? 0);
+if (!Number.isSafeInteger(sampleMs) || sampleMs < 0) throw new Error("Invalid sample duration");
+let samples = null;
 mkdirSync(outDir, { recursive: true });
 
 const sun = { x: 0.5, y: 0.6, z: 0.4 };
@@ -223,7 +227,7 @@ try {
 } catch {}
 
 const child = spawn(ueBin, [
-  uproj, "-game", "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
+  uproj, "-game", ...(sampleMs ? ["-ForceRes", "-HqFrameTimings"] : []), "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
   `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), ...(doProfile ? ["-HqProfile"] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
@@ -242,23 +246,32 @@ process.on("uncaughtException", (err) => { console.error(err); killOwnChild(); p
 process.on("unhandledRejection", (err) => { console.error(err); killOwnChild(); process.exit(1); });
 
 let logBuf = "";
-const onData = (d) => {
-  const s = d.toString("utf8");
-  logBuf += s;
-  for (const line of s.split(/\r?\n/)) {
-    if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
-    if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
-      if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
-    if (line.includes("[HQ_AUDIT]")) {
-      const idx = line.indexOf("[HQ_AUDIT]");
-      const jsonStr = line.slice(idx + 10).trim();
-      audits.push(jsonStr);
-      console.log("AUDIT:", jsonStr);
+const makeReader = () => {
+  let partial = "";
+  return (d) => {
+    const s = d.toString("utf8");
+    logBuf += s;
+    const lines = (partial + s).split(/\r?\n/);
+    partial = lines.pop();
+    for (const line of lines) {
+      if (samples && line.includes("[HQ_TIMING]")) {
+        const match = line.match(/wall=([\d.]+) gpu=([\d.]+) game=([\d.]+) render=([\d.]+) focus=([01])/);
+        if (match) samples.push(match.slice(1).map(Number));
+      }
+      if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
+      if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
+        if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
+      if (line.includes("[HQ_AUDIT]")) {
+        const idx = line.indexOf("[HQ_AUDIT]");
+        const jsonStr = line.slice(idx + 10).trim();
+        audits.push(jsonStr);
+        console.log("AUDIT:", jsonStr);
+      }
     }
-  }
+  };
 };
-child.stdout.on("data", onData);
-child.stderr.on("data", onData);
+child.stdout.on("data", makeReader());
+child.stderr.on("data", makeReader());
 
 const connected = new Promise((res, rej) => {
   if (viewSock) return res();
@@ -300,6 +313,15 @@ try {
 
     if (job.views) {
       const allViews = makeViews(field, head);
+      if (job.course === "autumn-ridge" && job.holeNum === 1 && Array.isArray(job.views)) {
+        for (const [name, x, z] of [["roughball", -85.65, -428.50], ["bunkerball", 34.87, -449.55]]) {
+          const y = field.sampleHeight(x, z);
+          allViews.push({ name, ball: [x, y + 0.02135, z], cam: [x + 1.6, y + 0.55, z + 1.9], look: [x, y + 0.02, z], fov: 40 });
+        }
+      }
+      if (sampleMs && Array.isArray(job.views) && job.views.some(name => !allViews.some(v => v.name === name))) {
+        throw new Error("Unknown benchmark view for " + key);
+      }
       const views = Array.isArray(job.views) ? allViews.filter((v) => job.views.includes(v.name)) : allViews;
       let t = 1.0;
       for (const v of views) {
@@ -307,7 +329,7 @@ try {
         viewSock.send(JSON.stringify({
           type: "frame",
           t: (t += 1.0),
-          ball: head.tee,
+          ball: v.ball ?? head.tee,
           ballR: 0.02135,
           flying: false,
           cam: v.cam,
@@ -319,12 +341,32 @@ try {
           callout: "",
           toPin: Math.hypot(head.pin[0] - head.tee[0], head.pin[2] - head.tee[2]),
         }));
-        await sleep(600);
+        await sleep(sampleMs ? 2500 : 600);
+        let rows;
+        if (sampleMs) {
+          if (existsSync(outFile)) throw new Error("Benchmark needs fresh output: " + outFile);
+          samples = [];
+          await sleep(sampleMs);
+          rows = samples;
+          samples = null;
+        }
         viewSock.send(JSON.stringify({ type: "screenshot", file: outFile }));
         const t0 = Date.now();
         while (Date.now() - t0 < 8000) {
           if (existsSync(outFile) && statSync(outFile).size > 10000) break;
           await sleep(150);
+        }
+        if (sampleMs) {
+          const png = readFileSync(outFile);
+          if (png.readUInt32BE(16) !== Number(resW) || png.readUInt32BE(20) !== Number(resH)) throw new Error("Unexpected resolution");
+          const ms = rows.map(r => r[0]).sort((a, b) => b - a);
+          const total = ms.reduce((a, b) => a + b, 0);
+          if (!ms.length || ms.some(n => !(n > 0)) || total < sampleMs * 0.9) throw new Error("Incomplete frame sample");
+          const fps = a => 1000 * a.length / a.reduce((x, y) => x + y, 0);
+          const stats = { fps: fps(ms), low1: fps(ms.slice(0, Math.ceil(ms.length / 100))), frames: ms.length };
+          console.log(v.name, stats);
+          writeFileSync(outFile + ".json", JSON.stringify({ ...stats, sampleMs, execCmds,
+            columns: ["wallMs", "gpuMs", "gameMs", "renderMs", "focus"], rows }));
         }
         console.log("Captured:", outFile, existsSync(outFile) ? statSync(outFile).size : "MISSING");
       }
