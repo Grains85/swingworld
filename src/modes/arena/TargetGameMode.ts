@@ -270,7 +270,9 @@ export class TargetGameMode implements GameMode, HqSource {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    return groundUnderPointer(event, this.camera, { x: 0, z: 0 }, { ground: ballOn, reach: 280 });
+    // Pick the ground that is drawn, not a surface one ball radius above it.
+    const spot = groundUnderPointer(event, this.camera, { x: 0, z: 0 }, { ground: bullseyeGround, reach: 280, scene: this.scene });
+    return { x: spot.x, y: ballOn(spot.x, spot.z), z: spot.z };
   }
 
   onShot(event: ShotEvent): void {

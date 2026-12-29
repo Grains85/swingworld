@@ -5,6 +5,8 @@ import { ballOffsetNdcX } from "../../core/ballOffset";
 import { getLocale, L, onLocaleChange } from "../../i18n/index";
 import { BALL_RADIUS, createBallState, type BallState } from "../../physics/golfBall";
 import { groundNormal, RANGE_GRAVITY, stepRangeBall } from "../../physics/rangeFlight";
+
+const RANGE_FLAT = { x: 0, y: 1, z: 0 };
 import { launchFromShot } from "../../physics/launch";
 import { assistProfile, getBallDynamics, GRAVITY_PRESETS, GRAVITY_SCALE, onBallDynamicsChange, setBallDynamics, type GravityPreset } from "./course/ballDynamics";
 import { createHorizonCylinder } from "../arena/proArenaAssets";
@@ -13,6 +15,8 @@ import { CameraShake, createAaaSceneHandle, type AaaSceneHandle } from "../share
 import { createAtmosphere, type AtmosphereHandle } from "../../core/atmosphere";
 import { createRealGolfBall, fitGolfBallToView } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
+import { spotUnderClick, solveClickLaunch } from "../shared/clickAim";
+import { clampAlongShot } from "../shared/clickPoint";
 import type { HqFrame, HqSource } from "./course/hq/hqHole";
 import { buildMiniGameHqHole } from "../shared/hqMiniGame";
 import {
@@ -501,7 +505,41 @@ export class DrivingRangeMode implements GameMode, HqSource {
     }
   }
 
+  /**
+   * The click solver asks for the ground millions of times. Inside the range the answer is kept on a
+   * 0.125 m grid and read back bilinearly; the grid is fine enough that the solved shots are unchanged.
+   */
+  private static readonly GH_X0 = -80;
+  private static readonly GH_Z0 = -320;
+  private static readonly GH_W = 1281;
+  private static readonly GH_H = 2721;
+  private groundH: Float64Array | null = null;
+  private groundKnown: Uint8Array | null = null;
+  private groundNode(ix: number, iz: number): number {
+    const k = ix * DrivingRangeMode.GH_H + iz;
+    if (this.groundKnown![k]) return this.groundH![k]!;
+    const y = this.groundExact(DrivingRangeMode.GH_X0 + ix * 0.125, DrivingRangeMode.GH_Z0 + iz * 0.125);
+    this.groundH![k] = y;
+    this.groundKnown![k] = 1;
+    return y;
+  }
   private sampleGroundY(x: number, z: number): number {
+    if (!this.solvingClick || this.exactGround) return this.groundExact(x, z);
+    const gx = (x - DrivingRangeMode.GH_X0) / 0.125, gz = (z - DrivingRangeMode.GH_Z0) / 0.125;
+    const ix = Math.floor(gx), iz = Math.floor(gz);
+    if (ix < 0 || iz < 0 || ix + 1 >= DrivingRangeMode.GH_W || iz + 1 >= DrivingRangeMode.GH_H) return this.groundExact(x, z);
+    if (!this.groundH) {
+      this.groundH = new Float64Array(DrivingRangeMode.GH_W * DrivingRangeMode.GH_H);
+      this.groundKnown = new Uint8Array(DrivingRangeMode.GH_W * DrivingRangeMode.GH_H);
+    }
+    const fx = gx - ix, fz = gz - iz;
+    const a = this.groundNode(ix, iz), b = this.groundNode(ix + 1, iz);
+    const c = this.groundNode(ix, iz + 1), d = this.groundNode(ix + 1, iz + 1);
+    return (a * (1 - fx) + b * fx) * (1 - fz) + (c * (1 - fx) + d * fx) * fz;
+  }
+  private solvingClick = false;
+  private exactGround = false;
+  private groundExact(x: number, z: number): number {
     let y = Math.sin(x * 0.032) * 0.25 + Math.cos(z * 0.024) * 0.22;
     if (z > -12) y *= Math.max(0, (-z) / 12);
     for (const tg of TARGET_GREENS) {
@@ -1795,27 +1833,15 @@ export class DrivingRangeMode implements GameMode, HqSource {
     return true;
   }
 
-  /** The spot on the range under the pointer (null if it points at the sky, behind the tee or off the range). */
+  /** The spot on the range under the pointer (shared clickAim; sky shoots far in the clicked direction). */
   private rangeSpotUnder(event: PointerEvent): { x: number; z: number } | null {
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(
-      new THREE.Vector2((event.clientX / Math.max(1, window.innerWidth)) * 2 - 1, -(event.clientY / Math.max(1, window.innerHeight)) * 2 + 1),
-      this.camera,
-    );
-    const o = ray.ray.origin;
-    const d = ray.ray.direction;
-    if (d.y > -1e-4) return null;
-    // the range rolls a little: meet the level of the ground where the ray comes down, twice over
-    let x = 0;
-    let z = 0;
-    let y = 0;
-    for (let i = 0; i < 3; i++) {
-      const k = (y - o.y) / d.y;
-      x = o.x + d.x * k;
-      z = o.z + d.z * k;
-      y = this.sampleGroundY(x, z);
-    }
-    if (z > -1.5 || z < -296 || Math.abs(x) > 64) return null;
+    const spot = spotUnderClick(event, this.camera, {
+      ground: (x, z) => this.sampleGroundY(x, z),
+      ball: { x: 0, z: 0 },
+      reach: 280,
+    });
+    if (spot.z > -1.5) return null;
+    const { x, z } = clampAlongShot({ x: spot.x, z: spot.z }, { x: 0, z: 0 }, { minX: -64, maxX: 64, minZ: -296 });
     return { x, z };
   }
 
@@ -1824,19 +1850,31 @@ export class DrivingRangeMode implements GameMode, HqSource {
    * the ball speed and line found by trying shots out over this ground and in this wind.
    */
   private shotToReach(tx: number, tz: number): { ballSpeedMs: number; launchAngle: number; heading: number } | null {
+    this.solvingClick = true;
+    try {
+      return this.solveShotToReach(tx, tz);
+    } finally {
+      this.solvingClick = false;
+    }
+  }
+
+  private solveShotToReach(tx: number, tz: number): { ballSpeedMs: number; launchAngle: number; heading: number } | null {
     const dist = Math.hypot(tx, tz);
     if (dist < 1) return null;
-    const ux = tx / dist;
-    const uz = tz / dist;
     const launchAngle = dist < 70 ? 0.5 : dist < 230 ? 0.5 - ((dist - 70) / 160) * 0.29 : 0.21;
     const kids = isKidsMode();
-    let heading = Math.atan2(tx, -tz);
-    const tryShot = (ballSpeedMs: number): { along: number; side: number } => {
-      const spin = launchFromShot({ speed: 0, direction: 0, loft: 0, ballSpeedMs, launchAngle }).backspinRpm;
-      const ball = createBallState({ x: 0, y: 0.14, z: 0 }, ballSpeedMs, launchAngle, heading, spin, 0);
-      const dt = RANGE_STEP_S;
+    // Where a launch comes to rest. coarse = true takes longer steps while the ball is high above the
+    // ground (only for the search); coarse = false is exactly the live flight step.
+    const fly = (spd: number, loft: number, hd: number, coarse: boolean) => {
+      const spin = launchFromShot({ speed: 0, direction: 0, loft: 0, ballSpeedMs: spd, launchAngle: loft }).backspinRpm;
+      const ball = createBallState({ x: 0, y: 0.14, z: 0 }, spd, loft, hd, spin, 0);
+      let dt = RANGE_STEP_S;
       let settle = 0;
       for (let t = dt; ; t += dt) {
+        if (coarse) {
+          const clear = !coarse ? 0 : ball.airborne ? ball.pos.y + Math.min(0, ball.vel.y) * RANGE_STEP_S * 4 - (this.sampleGroundY(ball.pos.x, ball.pos.z) + BALL_RADIUS + 0.05) : 0;
+          dt = clear > 6 ? RANGE_STEP_S * 4 : clear > 2 ? RANGE_STEP_S * 2 : RANGE_STEP_S;
+        }
         if (ball.airborne && this.wind.speedMs > 0.05) {
           const wa = computeWindAccel(ball.vel.x, ball.vel.z, this.wind, kids);
           ball.vel.x += wa.ax * dt;
@@ -1849,35 +1887,76 @@ export class DrivingRangeMode implements GameMode, HqSource {
           groundY,
           RANGE_GRAVITY * GRAVITY_SCALE[getBallDynamics().gravity],
           this.flightAcc,
-          groundNormal((x, z) => this.sampleGroundY(x, z), ball.pos.x, ball.pos.z, this.flightNormal),
+          // high above the ground the slope plays no part (touchesGround only looks at it within HUG), so it is not computed there
+          ball.pos.y + Math.min(0, ball.vel.y) * dt - groundY > 0.1
+            ? RANGE_FLAT
+            : groundNormal((x, z) => this.sampleGroundY(x, z), ball.pos.x, ball.pos.z, this.flightNormal),
         );
-        // (off the range, or still running when the clock stops it: the shot is over where the ball is)
         if (res.stopped || Math.abs(ball.pos.x) > 66 || ball.pos.z < -298 || t > RANGE_SHOT_MAX_S) break;
         if (!ball.airborne && Math.hypot(ball.vel.x, ball.vel.z) < 0.45) {
           settle += dt;
           if (settle > 0.45) break;
         }
       }
-      return { along: ball.pos.x * ux + ball.pos.z * uz, side: ball.pos.x * -uz + ball.pos.z * ux };
+      return { x: ball.pos.x, y: ball.pos.y, z: ball.pos.z };
     };
-    let best = { speed: 82, miss: Infinity, side: 0 };
-    const search = (lo: number, hi: number, steps: number): void => {
-      for (let i = 0; i < steps; i++) {
-        const mid = (lo + hi) / 2;
-        const r = tryShot(mid);
-        const miss = Math.hypot(r.along - dist, r.side);
-        if (miss < best.miss) best = { speed: mid, miss, side: r.side };
-        if (Math.abs(r.along - dist) < 0.12) return;
-        if (r.along > dist) hi = mid;
-        else lo = mid;
+    const ty = this.sampleGroundY(tx, tz);
+    const tried: { speed: number; loft: number; heading: number; miss: number }[] = [];
+    solveClickLaunch(
+      { x: 0, y: 0.14, z: 0 },
+      { x: tx, y: ty, z: tz },
+      (v) => {
+        const spd = Math.hypot(v.vx, v.vy, v.vz);
+        const loft = Math.asin(Math.max(-1, Math.min(1, v.vy / Math.max(1e-6, spd))));
+        const hd = Math.atan2(v.vx, -v.vz);
+        const p = fly(spd, loft, hd, false);
+        tried.push({ speed: spd, loft, heading: hd, miss: Math.hypot(p.x - tx, p.z - tz) + 0.5 * Math.abs(p.y - ty) });
+        return { impact: p };
+      },
+      { minSpeed: 1, maxSpeed: 90, minLoft: Math.max(0.14, launchAngle - 0.12), maxLoft: Math.min(0.65, launchAngle + 0.12), tolerance: 0.25 },
+    );
+    // The coarse search only proposes; the choice is made with the live step, so the prediction is the flight.
+    tried.sort((a, b) => a.miss - b.miss);
+    // spread the picks out: near-identical neighbours land the same way, a different speed or loft may not
+    const picks: typeof tried = [];
+    for (const [ds, dl] of [[0, 0], [1.5, 0.03], [3, 0.06], [6, 0.1]]) {
+      for (const c of tried) {
+        if (picks.some((q) => Math.abs(q.speed - c.speed) < Math.max(ds, 1e-6) && Math.abs(q.loft - c.loft) < Math.max(dl, 1e-6))) continue;
+        picks.push(c);
+        if (picks.length >= (ds === 0 ? 3 : ds === 1.5 ? 5 : ds === 3 ? 7 : 8)) break;
       }
-    };
-    search(0.6, 90, 15);
-    for (let round = 0; round < 3 && Math.abs(best.side) > 0.25; round++) {
-      heading -= Math.atan2(best.side, dist);
-      search(Math.max(0.6, best.speed * 0.9), Math.min(90, best.speed * 1.1), 8);
     }
-    return { ballSpeedMs: best.speed, launchAngle, heading };
+    type Cand = { speed: number; loft: number; heading: number; miss: number; x: number; z: number };
+    const real = (speed: number, loft: number, heading: number): Cand => {
+      this.exactGround = true;
+      const p = fly(speed, loft, heading, false);
+      this.exactGround = false;
+      return { speed, loft, heading, miss: Math.hypot(p.x - tx, p.z - tz), x: p.x, z: p.z };
+    };
+    let best: Cand | null = null;
+    for (const c of picks) {
+      const r = real(c.speed, c.loft, c.heading);
+      if (!best || r.miss < best.miss) best = r;
+    }
+    const ux = tx / dist, uz = tz / dist;
+    for (let k = 0; k < 2 && best && best.miss > 0.3; k++) {
+      const b = best;
+      const along = (tx - b.x) * ux + (tz - b.z) * uz;
+      const side = (tx - b.x) * -uz + (tz - b.z) * ux;
+      const ds = b.speed * 0.015;
+      const s2 = real(b.speed + ds, b.loft, b.heading);
+      const moveS = (s2.x - b.x) * ux + (s2.z - b.z) * uz;
+      let speed = b.speed;
+      if (Math.abs(moveS) > 1e-3) speed = Math.max(1, Math.min(90, b.speed + ds * Math.max(-3, Math.min(3, along / moveS))));
+      const dh = 0.004;
+      const h2 = real(b.speed, b.loft, b.heading + dh);
+      const moveH = (h2.x - b.x) * -uz + (h2.z - b.z) * ux;
+      let heading = b.heading;
+      if (Math.abs(moveH) > 1e-4) heading = b.heading + dh * Math.max(-3, Math.min(3, side / moveH));
+      for (const r of [s2, h2, real(speed, b.loft, heading), real(speed, b.loft, b.heading)]) if (r.miss < best.miss) best = r;
+    }
+    const out = best!;
+    return { ballSpeedMs: out.speed, launchAngle: out.loft, heading: out.heading };
   }
 
   gates(): { ready: boolean; shot: boolean } {

@@ -11,7 +11,7 @@ import { clamp } from "../../core/events";
 import { createBallState, stepBall, type BallState } from "../../physics/golfBall";
 import { launchFromShot } from "../../physics/launch";
 import { planToRest, type RollToRest } from "../../physics/clickShot";
-import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
+import { clampAlongShot, groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import {
   BallTrail,
   createGolfBall,
@@ -519,8 +519,8 @@ export class GoldenAppleMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    const spot = groundUnderPointer(event, this.camera, TEE_POS, { ground: 0.095, reach: 70, solids: this.targets.map((t) => t.group) });
-    spot.z = Math.max(spot.z, -41.5);
+    const spot = groundUnderPointer(event, this.camera, TEE_POS, { ground: 0, reach: 70, solids: this.targets.map((t) => t.group), scene: this.scene });
+    clampAlongShot(spot, TEE_POS, { minZ: -41.5 });
     return spot;
   }
 

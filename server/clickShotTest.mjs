@@ -101,6 +101,18 @@ async function check(name, make, { ready = () => true, ball, over, spots, limit 
       assert(over(mode, spot), `${name}: the shot at ${u},${v} ends`);
       const off = Math.hypot(at.x - spot.x, at.z - spot.z);
       report.push([name, profile, `${u},${v}`, `${spot.x.toFixed(1)}, ${spot.y.toFixed(1)}, ${spot.z.toFixed(1)}`, off.toFixed(2)]);
+      if (name === "knattecupen" || name === "hopptavling") {
+        // After the clicked ball has stopped, the next fence must still have its ball on its tee.
+        for (let i = 0; i < 60 * 3; i++) {
+          mode.update(1 / fps);
+          if (mode.phase === "ready") {
+            mode.update(1 / fps);
+            const d = Math.hypot(mode.ball.position.x - mode.tee.position.x, mode.ball.position.z - mode.tee.position.z);
+            if (d > 0.05) failures.push(name + ": the next fence's ball is " + d.toFixed(2) + " m from its tee");
+            break;
+          }
+        }
+      }
       if (!(off < limit)) failures.push(`${name} (${profile}) ${u},${v}: ${off.toFixed(2)} m from the click (${JSON.stringify(spot)}, ball ${JSON.stringify(at)}, nearest ${nearest.toFixed(2)})`);
     }
   }

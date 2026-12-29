@@ -19,6 +19,7 @@ import { GardenHud } from "./garden/hud";
 import { BOSS_NAMES, LOOKS, type BossKind } from "./garden/levels";
 import { Fireworks, GardenSky } from "./garden/sky";
 import { modelZombies, shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
+import { isKidsMode } from "../../core/playerProfile";
 import { GardenWar, laneOf, LANES, quotaOf, ROWS, rowOf, type Foe, type Gift, type ShotNews, type WarKind } from "./gardenWar";
 
 const LANE_W = 9.2;
@@ -354,7 +355,7 @@ export class GardenWarMode implements GameMode {
 
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    return groundUnderPointer(event, this.camera, TEE, { ground: 0.1, reach: 70, solids: [...this.walkers.values()].map((w) => w.group) });
+    return groundUnderPointer(event, this.camera, TEE, { ground: 0, reach: 70, scene: this.scene, solids: [...this.walkers.values()].map((w) => w.group) });
   }
 
   onShot(event: ShotEvent): void {
@@ -372,8 +373,14 @@ export class GardenWarMode implements GameMode {
     }
     this.measured = Boolean(event.ballSpeedMs && event.ballSpeedMs > 0);
     this.launch = { speed: launch.ballSpeedMs, angle: (launch.launchAngle * 180) / Math.PI };
-    this.lastShot = this.war.shoot(lane, row);
-    this.to.set(laneX(this.lastShot.lane), 0.4, rowZ(this.lastShot.row));
+    if (event.landAt) {
+      // played with the mouse: the ball comes down on the spot that was clicked, and only a foe within its hit radius falls
+      this.lastShot = this.war.shootAt(event.landAt.x, event.landAt.z, isKidsMode() ? 5.5 : 4);
+      this.to.set(event.landAt.x, 0.4, event.landAt.z);
+    } else {
+      this.lastShot = this.war.shoot(lane, row);
+      this.to.set(laneX(this.lastShot.lane), 0.4, rowZ(this.lastShot.row));
+    }
     this.timer = 0;
     this.phase = "flight";
     this.ring.visible = false;

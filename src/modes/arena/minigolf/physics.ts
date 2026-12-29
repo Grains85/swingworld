@@ -400,6 +400,22 @@ function crosses(ax: number, az: number, bx: number, bz: number, w: Wall): boole
   return o(ax, az, bx, bz, w.ax, w.az) * o(ax, az, bx, bz, w.bx, w.bz) < 0 && o(w.ax, w.az, w.bx, w.bz, ax, az) * o(w.ax, w.az, w.bx, w.bz, bx, bz) < 0;
 }
 
+/** The same hole for repeated predictions: moving parts at an instant are computed once. Exactly the same physics. */
+export function predictionHole(hole: Hole): Hole {
+  const cached = new Map<number, Bar[]>();
+  const copy: Hole = Object.create(hole, {
+    movers: {
+      value: (t: number): Bar[] => {
+        let bars = cached.get(t);
+        if (!bars) { bars = hole.movers(t); cached.set(t, bars); }
+        return bars;
+      },
+    },
+  });
+  wallCache.set(copy, wallsOf(hole));
+  return copy;
+}
+
 /** A ball can roll straight from a to b (what moves is not reckoned with). */
 export function clearWay(hole: Hole, ax: number, az: number, bx: number, bz: number): boolean {
   const d = Math.hypot(bx - ax, bz - az);

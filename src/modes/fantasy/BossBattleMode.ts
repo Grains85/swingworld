@@ -567,6 +567,8 @@ export class BossBattleMode implements GameMode, HqSource {
     this.scene.add(this.envGroup);
     this.scene.add(this.bossRoot);
     this.scene.add(this.zonesGroup);
+    // debris and other short-lived effects are not surfaces to aim at
+    this.effectsGroup.userData.ignoreClick = true;
     this.scene.add(this.effectsGroup);
     this.scene.add(this.tracerGroup);
 
@@ -2373,7 +2375,7 @@ export class BossBattleMode implements GameMode, HqSource {
     const t = (this.bossRoot.position.z - origin.z) / Math.min(-1e-5, direction.z);
     const y = origin.y + direction.y * t;
     if (y > 0.5) return { x: origin.x + direction.x * t, y, z: this.bossRoot.position.z };
-    return groundUnderPointer(event, this.camera, { x: 0, z: 0 }, { ground: 0.03, reach: 200 });
+    return groundUnderPointer(event, this.camera, { x: 0, z: 0 }, { ground: 0.03, reach: 200, scene: this.scene });
   }
 
   onCanvasPointer(event: PointerEvent): boolean {
