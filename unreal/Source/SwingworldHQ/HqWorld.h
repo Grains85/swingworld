@@ -141,6 +141,7 @@ public:
 	const FHqHole& GetHole() const { return Hole; }
 	void RequestMenu();
 	bool IsWebUiActive() const { return bWebUiActive; }
+	bool IsFlyoverActive() const { return bFlyoverActive; }
 
 protected:
 	virtual void BeginPlay() override;

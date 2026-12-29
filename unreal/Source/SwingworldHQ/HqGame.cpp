@@ -274,7 +274,7 @@ void AHqHud::DrawBottomBar(float W, float H, float U)
 	const FString Hints = bEn
 		? TEXT("Left/Right Aim  ·  Space Hit  ·  Tab Scorecard  ·  G Grid  ·  Esc Menu")
 		: TEXT("Vänster/Höger Sikta  ·  Mellanslag Slå  ·  Tab Scorekort  ·  G Rutnät  ·  Esc Meny");
-	Letter(Hints, BarX + 14.f * U, BarY + 45.f * U, 14.f * U, FLinearColor(0.72f, 0.82f, 0.94f, 0.88f));
+	if (!World->IsFlyoverActive()) Letter(Hints, BarX + 14.f * U, BarY + 45.f * U, 14.f * U, FLinearColor(0.72f, 0.82f, 0.94f, 0.88f));
 }
 
 void AHqHud::DrawTelemetry(float W, float H, float U)
@@ -1246,6 +1246,12 @@ void AHqHud::DrawHUD()
 	if (World->IsWebUiActive())
 	{
 		DrawWorldMarkers(W, H, U);
+	if (World->IsFlyoverActive())
+	{
+		Panel(W * 0.5f - 150.f * U, H - 48.f * U, 300.f * U, 28.f * U, FLinearColor(0.04f, 0.08f, 0.14f, 0.65f), FLinearColor(0.f, 0.f, 0.f, 0.f));
+		Letter(World->bEnglish ? TEXT("O / Esc / click: Skip") : TEXT("O / Esc / klick: Hoppa över"), W * 0.5f, H - 44.f * U, 16.f * U, FLinearColor::White, true);
+	}
+
 		// short soft fade through black over the 3D picture; the embedded HUD stays readable
 		if (Fade > 0.f) DrawRect(FLinearColor(0.f, 0.f, 0.f, Fade), 0.f, 0.f, W, H);
 		return;
@@ -1262,9 +1268,15 @@ void AHqHud::DrawHUD()
 	DrawTelemetry(W, H, U);
 
 	// 3. Center callout (BIRDIE!, PAR, etc.)
-	if (!World->Callout.IsEmpty())
+	if (!World->Callout.IsEmpty() && !World->IsFlyoverActive())
 	{
 		Letter(World->Callout, W * 0.5f, H * 0.18f, 54.f * U, FLinearColor(1.f, 0.90f, 0.40f, 1.f), true);
+	}
+
+	if (World->IsFlyoverActive())
+	{
+		Panel(W * 0.5f - 150.f * U, H - 48.f * U, 300.f * U, 28.f * U, FLinearColor(0.04f, 0.08f, 0.14f, 0.65f), FLinearColor(0.f, 0.f, 0.f, 0.f));
+		Letter(World->bEnglish ? TEXT("O / Esc / click: Skip") : TEXT("O / Esc / klick: Hoppa över"), W * 0.5f, H - 44.f * U, 16.f * U, FLinearColor::White, true);
 	}
 
 	// 4. Scorecard modal overlay (on top of everything when toggled with Tab / S)

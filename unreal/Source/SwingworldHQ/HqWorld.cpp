@@ -1454,6 +1454,28 @@ void AHqWorld::BuildHole()
 	BuildMarkers();
 	BuildCourseProps();
 	PlaceGrass(Hq::ToUnreal(Hole.Tee));
+	if (Hole.bCartoon && !Hole.bBlock && !HqMiniGames::IsMiniGame(Hole.Course))
+	{
+		// Cartoon style: props keep only short contact shadows, never long dynamic shadows across the fairway.
+		TInlineComponentArray<UPrimitiveComponent*> Prims(this);
+		int32 Changed = 0, PreviouslyCasting = 0;
+		for (UPrimitiveComponent* Prim : Prims)
+		{
+			if (!Prim || Prim == Ground || Prim == Water) continue;
+			if (Prim->ComponentHasTag(TEXT("HqCartoonMountain"))) continue;
+			if (Prim->CastShadow) ++PreviouslyCasting;
+			const bool bSmall = Prim == Grass;
+			Prim->CastShadow = !bSmall;
+			Prim->bCastDynamicShadow = false;
+			Prim->bCastStaticShadow = false;
+			Prim->bCastFarShadow = false;
+			Prim->bCastContactShadow = !bSmall;
+			Prim->bAffectDistanceFieldLighting = false;
+			Prim->MarkRenderStateDirty();
+			++Changed;
+		}
+		UE_LOG(LogHq, Display, TEXT("[HQ_CARTOON] contact-only shadows components=%d previouslyCasting=%d hole=%s"), Changed, PreviouslyCasting, *Hole.Key);
+	}
 	bShown = true;
 	// The sky is captured again on the next tick, once the new SkyDome and hole are registered and drawn.
 	SkyRecaptureAt = -1.0;
@@ -7952,6 +7974,150 @@ void AHqWorld::BuildCourseProps()
 			Comp->SetCastShadow(false);
 			Comp->RegisterComponent();
 			HoleParts.Add(Comp);
+		}
+	}
+	else if (Hole.bCartoon && !Hole.bBlock && !HqMiniGames::IsMiniGame(Hole.Course)
+		&& (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("robot-golf") || Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden")))
+	{
+		// Cartoon only: opaque, bright procedural mountains with pale caps; no photogrammetry.
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_DistantMountain.M_DistantMountain"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (Base)
+		{
+			struct FSection
+			{
+				TArray<FVector> V, N;
+				TArray<int32> T;
+				TArray<FVector2D> UV;
+			};
+			FSection Sections[6];
+			const FLinearColor Colors[6] = {
+				FLinearColor::FromSRGBColor(FColor(104, 196, 139)),
+				FLinearColor::FromSRGBColor(FColor(177, 145, 224)),
+				FLinearColor::FromSRGBColor(FColor(199, 172, 235)),
+				FLinearColor::FromSRGBColor(FColor(91, 190, 194)),
+				FLinearColor::FromSRGBColor(FColor(126, 210, 207)),
+				FLinearColor::FromSRGBColor(FColor(250, 246, 255))
+			};
+			const FVector2D Tee2D(Hole.Tee.X, Hole.Tee.Z);
+			const FVector2D Pin2D(Hole.Pin.X, Hole.Pin.Z);
+			const FVector2D Fwd = (Pin2D - Tee2D).GetSafeNormal();
+			const FVector2D Right(-Fwd.Y, Fwd.X);
+			float Farthest = FVector2D::Distance(Tee2D, Pin2D);
+			for (int32 Ix = 0; Ix <= 4; ++Ix)
+			for (int32 Iz = 0; Iz <= 4; ++Iz)
+			{
+				const FVector2D Corner(Hole.MinX + Hole.Width * Ix / 4.f, Hole.MinZ + Hole.Depth * Iz / 4.f);
+				FHqHole::FSurfaceSample Ss;
+				if (Hole.SampleSurface(Corner.X, Corner.Y, Ss) && (Ss.Fairway <= 0.f || Ss.Green <= 1.f))
+					Farthest = FMath::Max(Farthest, (float)FVector2D::DotProduct(Corner - Tee2D, Fwd));
+			}
+			const float BaseY = FMath::Min(Hole.WaterLevel, FMath::Min(Hole.Tee.Y, Hole.Pin.Y)) - 35.f;
+			constexpr int32 Segs = 64;
+			constexpr int32 Rings = 20;
+			constexpr int32 Peaks = 11;
+			for (int32 Pi = 0; Pi < Peaks; ++Pi)
+			{
+				const float Frac = (float)Pi / (float)(Peaks - 1);
+				const bool bBack = Pi % 2 == 0;
+				const float Hash = FMath::Frac(FMath::Sin((float)(Pi * 17 + Hole.Number * 31)) * 437.5453f);
+				const float U = FMath::Lerp(-1900.f, 1900.f, Frac) + (Hash - 0.5f) * 70.f;
+				const FVector2D CenterG = Tee2D + Fwd * (Farthest + 1050.f - 390.f * FMath::Abs(Frac - 0.5f) + (bBack ? 220.f : 0.f)) + Right * U;
+				const FVector2D Away = (CenterG - Tee2D).GetSafeNormal();
+				const FVector2D Side(-Away.Y, Away.X);
+				const float H = (bBack ? 340.f : 245.f) + Hash * 125.f;
+				const float W = 390.f + Hash * 120.f;
+				const float D = 300.f + Hash * 65.f;
+				const float Phase = Pi * 1.37f + Hole.Number * 0.61f;
+
+				auto Point = [&](float R, float A) -> FVector
+				{
+					const float Ca = FMath::Cos(A), Sa = FMath::Sin(A);
+					// Gently scalloped sides; the front (A = -90 deg) is the broad face turned toward the tee.
+					const float Lobe = 1.f + 0.09f * FMath::Sin(3.f * A + Phase) + 0.05f * FMath::Cos(5.f * A - Phase);
+					const float Front = Sa < 0.f ? 1.f - 0.16f * Sa : 1.f;
+					const float Profile = FMath::Pow(FMath::Max(0.f, 1.f - R), 1.22f);
+					const float Ridge = 0.035f * FMath::Sin(4.f * A + Phase + R * 5.f) * FMath::Sin(PI * R);
+					const float Y = BaseY + H * FMath::Max(0.f, Profile + Ridge);
+					const float Lean = 0.12f * FMath::Sin(Phase) * Profile;
+					const FVector2D G = CenterG + Side * (W * (R * Ca * Lobe + Lean)) + Away * (D * R * Sa * Lobe * Front);
+					return Hq::ToUnreal(G.X, Y, G.Y);
+				};
+				auto Normal = [&](float R, float A) -> FVector
+				{
+					if (R < 0.005f) return FVector::UpVector;
+					const FVector Dr = Point(FMath::Min(1.f, R + 0.01f), A) - Point(FMath::Max(0.f, R - 0.01f), A);
+					const FVector Da = Point(R, A + 0.01f) - Point(R, A - 0.01f);
+					FVector N = FVector::CrossProduct(Dr, Da).GetSafeNormal();
+					if (N.Z < 0.f) N = -N;
+					// Soft cartoon lighting: keep the sides bright even when they face away from the sun.
+					return (N + FVector(0.f, 0.f, 0.85f)).GetSafeNormal();
+				};
+				auto Cap = [&](float A) { return 0.25f + 0.055f * FMath::Sin(5.f * A + Phase) + 0.025f * FMath::Cos(9.f * A - Phase); };
+				auto Foot = [&](float A) { return 0.73f + 0.07f * FMath::Sin(3.f * A + Phase); };
+				auto Radius = [&](int32 K, float A) -> float
+				{
+					if (K <= 5) return Cap(A) * K / 5.f;
+					if (K <= 14) return FMath::Lerp(Cap(A), Foot(A), (K - 5) / 9.f);
+					return FMath::Lerp(Foot(A), 1.f, (K - 14) / 6.f);
+				};
+				for (int32 J = 0; J < Segs; ++J)
+				{
+					const float A0 = UE_TWO_PI * J / Segs, A1 = UE_TWO_PI * (J + 1) / Segs;
+					const float Am = (A0 + A1) * 0.5f;
+					for (int32 K = 0; K < Rings; ++K)
+					{
+						int32 Si;
+						if (K < 5) Si = 5;
+						else if (K >= 14) Si = 0;
+						else
+						{
+							const bool bAlt = FMath::Sin(5.f * Am + Phase) > 0.35f;
+							Si = (Pi % 3 == 1 ? 3 : 1) + (bAlt ? 1 : 0);
+						}
+						FSection& Sec = Sections[Si];
+						const int32 Ks[4] = { K, K + 1, K, K + 1 };
+						const float As[4] = { A0, A0, A1, A1 };
+						int32 Id[4];
+						for (int32 Q = 0; Q < 4; ++Q)
+						{
+							const float R = Radius(Ks[Q], As[Q]);
+							Id[Q] = Sec.V.Add(Point(R, As[Q]));
+							Sec.N.Add(Normal(R, As[Q]));
+							Sec.UV.Add(FVector2D(0.f, 0.f));
+						}
+						auto AddTri = [&](int32 A, int32 B, int32 C3)
+						{
+							const FVector Face = FVector::CrossProduct(Sec.V[C3] - Sec.V[A], Sec.V[B] - Sec.V[A]);
+							if (Face.IsNearlyZero()) return;
+							if (Face.Z < 0.f) Swap(B, C3);
+							Sec.T.Append({ A, B, C3 });
+						};
+						AddTri(Id[0], Id[1], Id[2]);
+						AddTri(Id[2], Id[1], Id[3]);
+					}
+				}
+			}
+			UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(this);
+			M->SetupAttachment(RootComponent);
+			M->SetMobility(EComponentMobility::Static);
+			M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			M->SetCastShadow(false);
+			M->SetCanEverAffectNavigation(false);
+			M->ComponentTags.Add(TEXT("HqCartoonMountain"));
+			M->RegisterComponent();
+			HoleParts.Add(M);
+			const TArray<FLinearColor> EmptyCol;
+			const TArray<FProcMeshTangent> EmptyTan;
+			for (int32 Si = 0; Si < 6; ++Si)
+			{
+				FSection& Sec = Sections[Si];
+				M->CreateMeshSection_LinearColor(Si, Sec.V, Sec.T, Sec.N, Sec.UV, EmptyCol, EmptyTan, false);
+				UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(Base, this);
+				Mat->SetVectorParameterValue(TEXT("HazeTint"), Colors[Si]);
+				Mat->SetVectorParameterValue(TEXT("PeakTint"), Colors[Si]);
+				M->SetMaterial(Si, Mat);
+			}
+			UE_LOG(LogHq, Display, TEXT("[HQ_CARTOON] procedural mountains=%d hole=%s"), Peaks, *Hole.Key);
 		}
 	}
 	else if (Hole.Arch.HasFeature(TEXT("forested-autumn-mountain")) || Hole.Course == TEXT("old-heath") || Hole.Course == TEXT("dino-safari") || Hole.Course == TEXT("pirate-island") || Hole.Course == TEXT("magic-golf") || Hole.Course == TEXT("candy-land") || Hole.Course == TEXT("horse-golf") || Hole.Course == TEXT("robot-golf") || Hole.Course == TEXT("space-hop") || Hole.Course == TEXT("zombie-garden"))
