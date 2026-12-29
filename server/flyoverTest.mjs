@@ -682,10 +682,20 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
         const isShort = straight < 200;
         if (isShort !== !!plan.short) fails.push(where + ": wrong profile for " + straight.toFixed(0) + " m");
         const outbound = plan.legS;
-        const winLo = straight < 200 ? 6 : straight <= 400 ? 9 : straight <= 550 ? 12 : 14;
-        const winHi = straight < 200 ? 10 : straight <= 400 ? 15 : straight <= 550 ? 20 : 24;
+        // Deliberate change: the stepped time classes are replaced by one continuous rule
+        // on the real 3D flight-path length L (what the viewer experiences), not the hole length.
+        // Centre = 6 + 0.022 * L seconds, allowed ±30 %, without the hold.
+        let pathL = 0;
+        const legN = Math.min(plan.track.pos.length - 1, Math.round(plan.legS / DT));
+        for (let i = 1; i <= legN; i++) {
+          const a = plan.track.pos[i - 1], b = plan.track.pos[i];
+          pathL += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        }
+        const centre = 6 + 0.022 * pathL;
+        const winLo = centre * 0.7;
+        const winHi = centre * 1.3;
         if (outbound < winLo - DT || outbound > winHi + DT)
-          fails.push(where + ": outbound time " + outbound.toFixed(2) + " s outside " + winLo + "-" + winHi + " s for " + straight.toFixed(0) + " m");
+          fails.push(where + ": outbound time " + outbound.toFixed(2) + " s outside " + winLo.toFixed(2) + "-" + winHi.toFixed(2) + " s for 3D path " + pathL.toFixed(0) + " m");
         const v0 = Math.hypot(poses[1].px - poses[0].px, poses[1].pz - poses[0].pz) / DT;
         if (v0 > 1) fails.push(where + ": horizontal start speed " + v0.toFixed(2) + " m/s");
       }

@@ -311,7 +311,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
       // Prefer the side nearer the fairway centre, unless that side runs into the obstacle.
       let dir = centreSide >= 0 ? 1 : -1;
       if (Math.sign(side) === dir && n.dist < o.r + 14) dir = -dir;
-      const need = o.r + 19;
+      const need = o.r + 22;
       // signed offset of obstacle along normal: side. Path is at 0.
       // If we move path by dir * A, new signed position of obstacle relative to path is side - dir*A.
       // We want |side - dir*A| >= need.
@@ -323,7 +323,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
         A = Math.max(0, need - Math.abs(side));
       }
       if (A < 0.5) continue;
-      const W = 80;
+      const W = 110;
       const dc = n.d;
       const bump = (d: number) => {
         const u = (d - dc) / W;
@@ -534,10 +534,12 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const ds = ds3;
   const L = L3;
 
-  const winLen = L;
-  const win = winLen < 200 ? [6, 10] : winLen <= 400 ? [9, 15] : winLen <= 550 ? [12, 20] : [14, 24];
+  // Continuous pacing: centre = 6 + 0.022 * 3D path length, allowed ±30 %.
+  // The played leg also contains the start pad and the shorter end pad.
   const pad = 0.40;
-  const target = (win[0] + win[1]) * 0.5 - 2 * pad;
+  const padEndPlan = 0.10;
+  const centre = 6 + 0.022 * L;
+  const target = Math.max(1, centre - pad - padEndPlan);
 
   const kappa = new Array<number>(pts.length).fill(0);
   for (let i = 1; i < pts.length - 1; i++) {
