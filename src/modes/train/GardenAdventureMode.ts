@@ -542,6 +542,7 @@ export class GardenAdventureMode implements GameMode {
       this.moulds.set(kind, (m = f.group));
     }
     const group = m.clone(true);
+    group.userData.gardenFriendKind = kind;
     return { group, head: group.getObjectByName("head") ?? group };
   }
 
@@ -1557,7 +1558,7 @@ export class GardenAdventureMode implements GameMode {
     cam.updateMatrixWorld();
     const o = f.obj;
     const height = (o.userData.kidsHeight as number | undefined) ?? 2.8;
-    const depth = 24;
+    const depth = 10;
     const worldH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth * 0.29;
     const sc = worldH / height;
     const bob = Math.sin(f.age * 7) * 0.006;
@@ -1566,7 +1567,7 @@ export class GardenAdventureMode implements GameMode {
     o.rotation.set(0, 0, 0);
     o.quaternion.copy(cam.quaternion);
     o.rotateZ(-0.12);
-    const centre = point(0.64, 0.32 + bob, depth);
+    const centre = point(0.68, 0.32 + bob, depth);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(o.quaternion);
     const feet = centre.addScaledVector(up, -worldH * 0.5);
     o.position.copy(o.parent ? o.parent.worldToLocal(feet.clone()) : feet);
@@ -1838,6 +1839,18 @@ export class GardenAdventureMode implements GameMode {
     this.kidsBall?.update(kids, this.ball, this.camera, this.phase === "ready", 0.15);
     this.placeKidsCelebration(kids);
     this.placeKidsMiddleLight(kids);
+    // kids: no crystal turret in the foreground; adult mode keeps it
+    // also hide the other companion turrets that follow beside the ball
+    for (const pal of this.pals) {
+      const o = pal.group;
+      if (kids && o.visible) { o.visible = false; o.userData.kidsCrystalHidden = true; }
+      else if (!kids && o.userData.kidsCrystalHidden) { o.visible = true; delete o.userData.kidsCrystalHidden; }
+    }
+    this.scene.traverse((o) => {
+      if (o.userData.gardenFriendKind !== "sunflower") return;
+      if (kids && o.visible) { o.visible = false; o.userData.kidsCrystalHidden = true; }
+      else if (!kids && o.userData.kidsCrystalHidden) { o.visible = true; delete o.userData.kidsCrystalHidden; }
+    });
     if (kids) {
       this.placeKidsLaneArt();
       this.buildKidsProps();

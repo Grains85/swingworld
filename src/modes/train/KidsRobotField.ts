@@ -31,6 +31,7 @@ export class KidsRobotField {
   private horizonHidden: THREE.Object3D | null = null;
   private lampSaved: { mesh: THREE.InstancedMesh; i: number; m: THREE.Matrix4 }[] = [];
   private hiddenScenery = new Set<THREE.Object3D>();
+  private hiddenTee: THREE.Object3D | null = null;
   private readonly hero = buildKidsHappyRobot(false);
   private readonly cheer = buildKidsHappyRobot(true);
   private groundSaved: { mesh: THREE.Mesh; pos: Float32Array }[] = [];
@@ -76,7 +77,7 @@ export class KidsRobotField {
     const stemMat = flat(0x35852d);
     const shadowMat = new THREE.MeshBasicMaterial({ color: 0x2d5a24, transparent: true, opacity: 0.32, depthWrite: false });
     const places: readonly (readonly [number, number])[] = [
-      [0.105, 0.84], [0.895, 0.84], [0.06, 0.66], [0.94, 0.66], [0.285, 0.76], [0.715, 0.76],
+      [0.15, 0.84], [0.85, 0.84], [0.11, 0.65], [0.89, 0.65], [0.30, 0.76], [0.70, 0.76],
     ];
     places.forEach(([sx, sy], i) => {
       const item = new THREE.Group();
@@ -145,11 +146,15 @@ export class KidsRobotField {
       this.toy.add(mound);
     }
     // green bank covering the far edge of the lawn
-    const bank = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 16), flat(0x83c957));
-    bank.position.set(0, -65, -350);
-    bank.scale.set(650, 70, 40);
+    const bank = new THREE.Mesh(new THREE.PlaneGeometry(2400, 600), flat(0x83c957));
+    bank.rotation.x = -Math.PI / 2;
+    bank.position.set(0, -0.08, -100);
     bank.raycast = () => {};
     this.toy.add(bank);
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(2400, 300), flat(0x789fa3));
+    wall.position.set(0, -135, -370);
+    wall.raycast = () => {};
+    this.toy.add(wall);
 
     this.toy.visible = false;
     this.world.scene.add(this.toy);
@@ -160,7 +165,7 @@ export class KidsRobotField {
     const w = this.world;
     if (on) {
       w.scene.traverse((o) => {
-        if ((o.name === "train-trees" || o.name === "train-backdrop-mountains" || o.name === "train-gantry") && o.visible) {
+        if ((["train-trees", "train-backdrop-mountains", "train-gantry", "atmosphere-dark-ridge", "train-rail", "train-ballast", "train-shoulder", "train-sleepers"].includes(o.name)) && o.visible) {
           o.visible = false;
           this.hiddenScenery.add(o);
         }
@@ -223,6 +228,7 @@ export class KidsRobotField {
     } else {
       for (const o of this.hiddenScenery) o.visible = true;
       this.hiddenScenery.clear();
+      if (this.hiddenTee) { this.hiddenTee.layers.set(0); this.hiddenTee = null; }
       this.hero.visible = false;
       this.cheer.visible = false;
       if (this.horizonHidden) { this.horizonHidden.visible = true; this.horizonHidden = null; }
@@ -521,6 +527,8 @@ export class KidsRobotField {
     this.placeSideGardens(camera);
     const tee = w.train.getObjectByName("tee");
     this.ball.update(true, w.energy, camera, !!tee?.visible, -0.46);
+    // kids: the ball rests on the lawn; keep tee.visible as the ball's own ready signal
+    if (tee) { tee.layers.set(31); this.hiddenTee = tee; }
     let chest: THREE.Vector3 | null = null;
     if (active) {
       this.eyes.position.set(active.x, active.y + 0.36 * scale, active.z + 0.43 * scale);
@@ -596,9 +604,31 @@ export class KidsRobotField {
           o.rotation.y = Math.atan2(camera.position.x - at.x, camera.position.z - at.z);
           // keep smaller distant groups in proportion, still clearly enlarged
           const dist = Math.max(4, camera.position.distanceTo(at));
-          o.scale.setScalar(THREE.MathUtils.clamp(dist * 0.105, 1.0, 2.4));
+          o.scale.setScalar(THREE.MathUtils.clamp(dist * 0.085, 0.5, 2.0));
           o.userData.placed = true;
           o.userData.trainZ = trainZ;
+        }
+        // keep every part of the group between 6 % and 94 % of the frame width
+        for (let k = 0; k < 4; k++) {
+          o.updateMatrixWorld(true);
+          let lo = Infinity, hi = -Infinity;
+          o.traverse((c) => {
+            const mesh = c as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+            const bs = mesh.geometry.boundingSphere!;
+            const centre = c.localToWorld(bs.center.clone());
+            const cv = centre.clone().applyMatrix4(camera.matrixWorldInverse);
+            const radius = bs.radius * c.getWorldScale(new THREE.Vector3()).x;
+            const depth = Math.max(0.1, -cv.z);
+            const halfW = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth * camera.aspect;
+            lo = Math.min(lo, ((cv.x - radius) / halfW + 1) / 2);
+            hi = Math.max(hi, ((cv.x + radius) / halfW + 1) / 2);
+          });
+          if (lo >= 0.06 && hi <= 0.94) break;
+          const depth = Math.max(0.1, -o.position.clone().applyMatrix4(camera.matrixWorldInverse).z);
+          const width = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth * camera.aspect;
+          o.position.x += (lo < 0.06 ? 0.062 - lo : 0.938 - hi) * width;
         }
       } else {
         o.position.z = (o.userData.baseZ as number) + trainZ;

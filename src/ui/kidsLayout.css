@@ -1299,4 +1299,28 @@ body.kph-celebrating #kph .kph-goal { opacity: 0; transition: opacity .15s; }
 #kph .kph-burst.clean.robots .kph-rays::before { left: -27vh; top: -27vh; width: 54vh; height: 54vh; }
 
 /* R15 Robotfältet: the chest bullseye itself is the one clear target */
-body[data-mode="robotfaltet"] #kph .kph-ring { opacity: 0; }
+body[data-mode="robotfaltet"] #kph .kph-ring { display: none !important; animation: none; }
+
+/* R15: dim only the surroundings; the celebrating figures stay bright */
+#kph .kph-dim.robots {
+  background: radial-gradient(ellipse at 50% 50%, rgba(0,0,0,.24) 45%, rgba(0,0,0,.30) 100%);
+  -webkit-mask-image: radial-gradient(ellipse 12vw 18vh at 50% 30%, transparent 72%, #000 100%);
+  -webkit-mask-image:
+    radial-gradient(ellipse 12vw 18vh at 50% 30%, transparent 72%, #000 100%),
+    radial-gradient(ellipse 24vh 24vh at 50% 62%, transparent 72%, #000 100%);
+  mask-image:
+    radial-gradient(ellipse 12vw 18vh at 50% 30%, transparent 72%, #000 100%),
+    radial-gradient(ellipse 24vh 24vh at 50% 62%, transparent 72%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+#kph .kph-dim.garden {
+  -webkit-mask-image:
+    radial-gradient(ellipse 12vw 21vh at 68% 31%, transparent 72%, #000 100%),
+    radial-gradient(ellipse 24vh 25vh at 50% 49%, transparent 72%, #000 100%);
+  mask-image:
+    radial-gradient(ellipse 12vw 21vh at 68% 31%, transparent 72%, #000 100%),
+    radial-gradient(ellipse 24vh 25vh at 50% 49%, transparent 72%, #000 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}

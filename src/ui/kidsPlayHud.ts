@@ -208,7 +208,7 @@ class KidsPlayHud {
       ico = '<div class="kph-confetti garden">' + conf + '</div><div class="kph-star3d">' + star + '</div>';
       for (const old of Array.from(this.root.querySelectorAll(".kph-dim"))) old.remove();
       const dim = document.createElement("div");
-      dim.className = "kph-dim";
+      dim.className = "kph-dim garden";
       this.root.insertBefore(dim, this.root.firstChild);
       window.setTimeout(() => dim.remove(), 1050);
     }

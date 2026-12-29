@@ -926,6 +926,7 @@ export function createAtmosphere(
         seed: preset === "zombie-eclipse" ? 11.1 : 6.4,
       });
       ridge.position.z = centerZ;
+      ridge.name = "atmosphere-dark-ridge";
       group.add(ridge);
       disposables.push(ridge.geometry, ridge.material as THREE.Material);
       break;

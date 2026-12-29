@@ -124,6 +124,7 @@ export function buildTrainWorldScenery(): TrainSceneryHandle {
   for (const x of [-0.72, 0.72]) {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 600), railMetal);
     rail.position.set(x, 0.145, -245);
+    rail.name = "train-rail";
     group.add(rail);
   }
   const glowStrip = new THREE.Mesh(

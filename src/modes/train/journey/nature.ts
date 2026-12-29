@@ -192,7 +192,7 @@ function dressGround(mat: THREE.MeshStandardMaterial): void {
           vec2 nb = (gNr.xy * 2.0 - 1.0) * 1.15 * (1.0 - 0.6 * smoothstep(20.0, 90.0, length(vViewPosition)));
           normal = normalize(normal + (viewMatrix * vec4(nb.x, 0.0, -nb.y, 0.0)).xyz);
         }`)
-      .replace("#include <opaque_fragment>", "if (uKidsGarden > 0.5) {\n  float kBand = smoothstep(-0.06, 0.06, sin(vAt.z * 0.30 + 1.2));\n  outgoingLight = mix(vec3(0.1912, 0.5149, 0.0648), vec3(0.2961, 0.6584, 0.0976), kBand) * vec3(1.0, 0.99, 0.91);\n  outgoingLight *= 0.94 + 0.06 * clamp((vAt.y + 2.0) / 6.0, 0.0, 1.0);\n}\n#include <opaque_fragment>")
+      .replace("#include <opaque_fragment>", "if (uKidsGarden > 0.5) {\n  float kBand = smoothstep(-0.05, 0.05, sin(vAt.z * 0.27 + 2.4));\n  outgoingLight = mix(vec3(0.0908, 0.3372, 0.0319), vec3(0.4072, 0.7454, 0.1144), kBand) * vec3(1.0, 0.99, 0.91);\n  outgoingLight *= 0.94 + 0.06 * clamp((vAt.y + 2.0) / 6.0, 0.0, 1.0);\n}\n#include <opaque_fragment>")
       .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix(0.55, 1.0, gAo);\nreflectedLight.directSpecular *= 0.5;");
   };
   mat.customProgramCacheKey = () => "journey-ground-r15";
