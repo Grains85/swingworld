@@ -480,17 +480,23 @@ if (isCartoon > 0.01)
     // bank at the water: canopy runs to the waterline
     float cBank = (1.0 - smoothstep(1.02, 1.9, water)) * (1.0 - wTee);
     cCover = max(cCover, cBank);
-    float cOn = swAut * (1.0 - saturate(cClean)) * saturate(cCover);
+    float cOn = swAut * (1.0 - saturate(cClean)) * saturate(cCover) * CanopyOn; // v12: canopy off by default, ground = v9_e
     c = lerp(c, cCan, cOn);
     // dark wet edge and stones at the waterline
     float cWetN = SW_N(cP / 0.6 + 31.0);
-    float cWet = smoothstep(0.985, 1.015, water) * (1.0 - smoothstep(1.03 + cWetN * 0.05, 1.12 + cWetN * 0.08, water)) * swAut * (1.0 - wTee);
+    float cWet = CanopyOn * smoothstep(0.985, 1.015, water) * (1.0 - smoothstep(1.03 + cWetN * 0.05, 1.12 + cWetN * 0.08, water)) * swAut * (1.0 - wTee);
     c = lerp(c, float3(0.030, 0.028, 0.016), cWet * 0.85);
     float cStoneN = SW_N(cP / 0.22 + 41.0) * 0.6 + SW_N(cP / 0.5 + 43.0) * 0.4;
     float cStoneBand = smoothstep(1.0, 1.04, water) * (1.0 - smoothstep(1.10, 1.32, water));
-    float cStone = smoothstep(0.62, 0.70, cStoneN) * cStoneBand * swAut * (1.0 - wTee) * saturate(1.0 - cPx * 2.0);
+    float cStone = CanopyOn * smoothstep(0.62, 0.70, cStoneN) * cStoneBand * swAut * (1.0 - wTee) * saturate(1.0 - cPx * 2.0);
     float3 cStoneC = lerp(float3(0.070, 0.068, 0.060), float3(0.20, 0.19, 0.17), SW_N(cP / 0.3 + 47.0));
     c = lerp(c, cStoneC, cStone * 0.85);
+    // v12 C: v9_e rough ground darkened under the fescue strips (roots), rough only
+    float uEdge = fairway + (SW_N(xz / 3.0 + 5.5) - 0.5) * 0.6;
+    float uRough = smoothstep(2.6, 3.6, uEdge) * swAut;
+    uRough *= smoothstep(1.30, 1.55, bunker) * smoothstep(1.14 + Fringe * 1.25, 1.30 + Fringe * 1.25, green) * smoothstep(2.6, 3.2, tee);
+    uRough *= smoothstep(1.25, 1.6, water) * (1.0 - wPath);
+    c = lerp(c, c * float3(0.62, 0.60, 0.52), uRough * 0.55);
 
     // Warm granular ivory-tan championship bunker sand (zero white plaster, zero moulded inner rim, zero dark halo!)
     float swRake = (SW_N(xz / 0.07 + 2.0) - 0.5) * 0.9 * saturate(1.0 - swPx * 10.0);
@@ -551,7 +557,7 @@ baseR = lerp(baseR, 0.88, isCartoonN * 0.90);
     float hz = SW_N((cP + float2(0, e) + cWarp * 2.2) / 1.1 + 4.2);
     float2 g = float2(hx - h0, hz - h0) / e;
     float cEdge = fairway + (SW_N(cP / 3.0 + 5.5) - 0.5) * 0.30;
-    float m = smoothstep(0.3, 1.6, cEdge) * isAutN * (1.0 - max(wTee, max(wGreen, wSand))) * CanopyRelief;
+    float m = smoothstep(0.3, 1.6, cEdge) * isAutN * (1.0 - max(wTee, max(wGreen, wSand))) * CanopyRelief * CanopyOn;
     nrm = normalize(nrm + float3(g.y, -g.x, 0.0) * 0.55 * m);
     #undef SW_N
     }
@@ -581,7 +587,7 @@ ao *= lerp(1.0, 0.58, wSandInnerWall * wSand);
     float h = SW_N((cP + cWarp * 2.2) / 1.1 + 4.2) * 0.7 + SW_N((cP + cWarp * 2.2) / 0.45 + 1.7) * 0.3;
     float pocket = 1.0 - smoothstep(0.15, 0.55, h);
     float cEdge = fairway + (SW_N(cP / 3.0 + 5.5) - 0.5) * 0.30;
-    ao *= lerp(1.0, lerp(0.80, 0.65, pocket), pocket * smoothstep(0.3, 1.6, cEdge) * saturate(Autumn) * CanopyRelief);
+    ao *= lerp(1.0, lerp(0.80, 0.65, pocket), pocket * smoothstep(0.3, 1.6, cEdge) * saturate(Autumn) * CanopyRelief * CanopyOn);
     #undef SW_N
     }
 return saturate(ao);
@@ -615,6 +621,7 @@ def ground(tex):
         "Heading": (value("Heading", 0.0, 240), ""),
         "FescueAmt": (value("FescueAmt", 0.68, 300), ""),
         "CanopyGain": (value("CanopyGain", 1.0, 380), ""),
+        "CanopyOn": (value("CanopyOn", 0.0, 440), ""),
         "CanopyContrast": (value("CanopyContrast", 1.0, 400), ""),
         "CanopyRelief": (value("CanopyRelief", 1.0, 420), ""),
         "CourseBiome": (value("CourseBiome", 0.0, 360), ""),
@@ -627,7 +634,7 @@ def ground(tex):
     nr = code(m, GROUND_NR, {**base, **bumps, **up}, 4, 140)
     plug(code(m, "return NR.xyz;", {"NR": (nr, "")}, 3, 100), P.MP_NORMAL)
     plug(code(m, "return NR.w;", {"NR": (nr, "")}, 1, 260), P.MP_ROUGHNESS)
-    ao_in = {"Map": base["Map"], "SurfaceA": base["SurfaceA"], "SurfaceB": base["SurfaceB"], "Metres": base["Metres"], "Autumn": base["Autumn"], "CanopyRelief": base["CanopyRelief"]}
+    ao_in = {"Map": base["Map"], "SurfaceA": base["SurfaceA"], "SurfaceB": base["SurfaceB"], "Metres": base["Metres"], "Autumn": base["Autumn"], "CanopyRelief": base["CanopyRelief"], "CanopyOn": base["CanopyOn"]}
     plug(code(m, GROUND_AO, ao_in, 1, 400), P.MP_AMBIENT_OCCLUSION)
     number(m, 0.15, P.MP_SPECULAR, 560)
     return done(m)
@@ -652,6 +659,77 @@ def tint_inputs(m, y):
 
 
 PLANT = (unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, unreal.MaterialUsage.MATUSAGE_NANITE)
+
+
+
+def build_fescue_strip_clumps():
+    # v12: each clump = 3 slightly curved atlas strips crossed at varied angles.
+    import math, random
+    nl = chr(10)
+
+    def build(name, seed, width_cm, height_cm):
+        rng = random.Random(seed)
+        verts, uvs, norms, faces = [], [], [], []
+        base_ang = rng.uniform(0, math.pi)
+        for k in range(3):
+            ang = base_ang + k * math.pi / 3.0 + rng.uniform(-0.25, 0.25)
+            dx, dy = math.cos(ang), math.sin(ang)
+            nx, ny = -dy, dx
+            w = width_cm * rng.uniform(0.9, 1.05)
+            h = height_cm * rng.uniform(0.85, 1.0)
+            bow = rng.uniform(4.0, 10.0) * rng.choice([-1, 1])  # slight curve across width
+            lean = rng.uniform(3.0, 9.0) * rng.choice([-1, 1])
+            NU, NV = 8, 4
+            b0 = len(verts) + 1
+            for j in range(NV + 1):
+                v = j / NV
+                for i in range(NU + 1):
+                    u = i / NU
+                    x = (u - 0.5) * w
+                    curve = bow * (1.0 - (2.0 * u - 1.0) ** 2)
+                    verts.append((dx * x + nx * (curve + lean * v), dy * x + ny * (curve + lean * v), -5.0 + (h + 5.0) * v))
+                    uvs.append((u, v))
+                    norms.append((0.0, 0.0, 1.0))
+            for j in range(NV):
+                for i in range(NU):
+                    a = b0 + j * (NU + 1) + i
+                    bq = a + 1
+                    c = a + NU + 1
+                    d = c + 1
+                    faces.append((a, bq, d))
+                    faces.append((a, d, c))
+        obj_path = "/tmp/sw_%s.obj" % name
+        with open(obj_path, "w") as f:
+            for v in verts: f.write("v %.3f %.3f %.3f" % v + nl)
+            for u in uvs: f.write("vt %.4f %.4f" % u + nl)
+            for n in norms: f.write("vn %.3f %.3f %.3f" % n + nl)
+            for a, bb, c in faces: f.write("f %d/%d/%d %d/%d/%d %d/%d/%d" % (a, a, a, bb, bb, bb, c, c, c) + nl)
+        task = unreal.AssetImportTask()
+        task.filename = obj_path
+        task.destination_path = "/Game/SW/Meshes"
+        task.destination_name = name
+        task.replace_existing = True
+        task.automated = True
+        task.save = True
+        opts = unreal.FbxImportUI()
+        opts.import_mesh = True
+        opts.import_materials = False
+        opts.import_textures = False
+        opts.static_mesh_import_data.combine_meshes = True
+        opts.static_mesh_import_data.auto_generate_collision = False
+        opts.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        task.options = opts
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+        sm = unreal.EditorAssetLibrary.load_asset("/Game/SW/Meshes/" + name)
+        mat = unreal.EditorAssetLibrary.load_asset("/Game/SW/M_Grass")
+        if sm and mat:
+            sm.set_material(0, mat)
+            unreal.EditorAssetLibrary.save_loaded_asset(sm)
+        unreal.log("Built strip clump %s" % name)
+
+    build("SM_FescueStrip", 11, 160.0, 55.0)
+    build("SM_FescueStripMid", 23, 240.0, 60.0)
+    build("SM_FescueStripFar", 37, 400.0, 65.0)
 
 
 
@@ -929,35 +1007,45 @@ return float3(dx, dy, 0.0);
     number(wood, 0.12, P.MP_SPECULAR, 320)
     done(wood, *PLANT)
 
-    grass = material("M_Grass", tangent_space_normal=False, **leafy)
+    grass = material("M_Grass", tangent_space_normal=False, blend_mode=unreal.BlendMode.BLEND_MASKED, opacity_mask_clip_value=0.33, **leafy)
     uv = {"Uv": (node(grass, unreal.MaterialExpressionTextureCoordinate, -900, -400), "")}
     own_g = {"Own": (node(grass, unreal.MaterialExpressionPerInstanceRandom, -900, -320), "")}
     grass_alb = node(grass, unreal.MaterialExpressionTextureSampleParameter2D, -900, -240, parameter_name="Albedo", texture=tex["T_grass_A"])
+    strip_tex = node(grass, unreal.MaterialExpressionTextureObjectParameter, -1200, -240, parameter_name="StripAtlas", texture=tex["T_fescue_strip4_A"])
+    strip_smp = node(grass, unreal.MaterialExpressionTextureSampleParameter2D, -1200, -140, parameter_name="StripAlpha", texture=tex["T_fescue_strip4_A"])
     grass_nrm = node(grass, unreal.MaterialExpressionTextureSampleParameter2D, -700, 80, parameter_name="Normal", texture=tex["T_grass_N"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
     colour = code(
         grass,
         """
-// A2: olive-green root #5B6B2F -> straw-olive #9A9450 -> muted straw tip #C2AE6E (linear)
-float v = saturate(Uv.y);
-// v11: root = canopy ground mean, tip 15 % lighter
-float3 rootC = float3(0.094, 0.074, 0.0185);
-float3 tipC  = rootC * 1.15;
-float3 midC  = rootC * 1.07;
-float3 grad = v < 0.5 ? lerp(rootC, midC, v * 2.0) : lerp(midC, tipC, (v - 0.5) * 2.0);
-float var = lerp(0.92, 1.08, Own); // lit blades read brighter than the swatch; keep them olive-straw, never lemon
-// per-instance tint is a multiplier around 1 (clump-to-clump variation)
+// v12: fescue strip atlas. 4 strips stacked vertically; pick one per instance.
+float strip = floor(frac(Own * 7.31 + 0.13) * 4.0);
+float2 auv = float2(Uv.x, (strip + 1.0 - saturate(Uv.y)) / 4.0);
+float4 t = Texture2DSample(Strip, StripSampler, auv);
 float3 mul = (Amount > 0.5) ? float3(R, G, B) : float3(1.0, 1.0, 1.0);
-return grad * var * mul;
+return t.rgb * mul;
 """,
-        {"Tex": (grass_alb, "RGB"), **uv, **own_g, **tint_inputs(grass, 0)},
+        {"Strip": (strip_tex, ""), **uv, **own_g, **tint_inputs(grass, 0)},
         3,
         -200,
     )
     plug(colour, P.MP_BASE_COLOR)
+    cam = node(grass, unreal.MaterialExpressionCameraPositionWS, -1200, 600)
+    wp = node(grass, unreal.MaterialExpressionWorldPosition, -1200, 680)
+    plug(code(grass, """
+float strip = floor(frac(Own * 7.31 + 0.13) * 4.0);
+float2 auv = float2(Uv.x, (strip + 1.0 - saturate(Uv.y)) / 4.0);
+float al = Texture2DSample(Strip, StripSampler, auv).a;
+float d = length(WP - Cam) / 100.0;
+// dithered fade out beyond 220 m
+float fade = 1.0 - smoothstep(200.0, 225.0, d);
+float2 pix = floor(Px);
+float dn = frac(52.9829189 * frac(dot(pix, float2(0.06711056, 0.00583715))));
+return al - 0.001 - (1.0 - fade) - (dn - 0.5) * 0.0 - step(fade, dn) * step(0.0001, 1.0 - fade);
+""", {"Strip": (strip_tex, ""), **uv, "Own": own_g["Own"], "Cam": (cam, ""), "WP": (wp, ""), "Px": (node(grass, unreal.MaterialExpressionScreenPosition, -1200, 760), "")}, 1, 620), P.MP_OPACITY_MASK)
     # A2: world-space normal straight up so blades take the same light as the ground
     plug(node(grass, unreal.MaterialExpressionConstant3Vector, -700, 80, constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)), P.MP_NORMAL)
     plug(
-        code(grass, "return C * float3(0.22, 0.20, 0.10) * saturate(Uv.y);", {"C": (colour, ""), **uv}, 3, 0),
+        code(grass, "return C * float3(0.30, 0.26, 0.14) * lerp(0.25, 1.0, saturate(Uv.y));", {"C": (colour, ""), **uv}, 3, 0),
         P.MP_SUBSURFACE_COLOR,
     )
     plug(code(grass, "return lerp(0.78, 1.0, saturate(Uv.y));", uv, 1, 240), P.MP_AMBIENT_OCCLUSION)
@@ -984,6 +1072,7 @@ return float3(w, w * 0.55, 0.0);
     plug(grass_sway, P.MP_WORLD_POSITION_OFFSET)
     done(grass, *PLANT)
     build_fescue_clump_mesh()
+    build_fescue_strip_clumps()
     return {"leaf": leaf, "wood": wood, "grass": grass}
 
 

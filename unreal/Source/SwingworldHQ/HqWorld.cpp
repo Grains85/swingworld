@@ -9474,11 +9474,11 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	if (Hole.SurfaceRes <= 0) return;
 
 	// Stage B: Real 3D tapered-blade SM_FescueClump (clean geometry, zero alpha-card overdraw, muted ochre/olive/russet)
-	UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClump.SM_FescueClump"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueStrip.SM_FescueStrip"), nullptr, LOAD_NoWarn | LOAD_Quiet); // v12 atlas strips
 	if (!Clump) Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_grass.SM_grass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Clump) return;
-	UStaticMesh* ClumpB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClumpB.SM_FescueClumpB"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UStaticMesh* ClumpC = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClumpC.SM_FescueClumpC"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* ClumpB = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueStripMid.SM_FescueStripMid"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* ClumpC = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueStripFar.SM_FescueStripFar"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UStaticMesh* ClumpFar = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueV9.SM_FescueV9"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!ClumpB) ClumpB = Clump;
 	if (!ClumpC) ClumpC = Clump;
@@ -9533,8 +9533,8 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const bool bPathTex = (Hole.SurfaceB[I + 2] > 85);
 
 		// Clean: tee + surround, fairway, first cut, green + fringe, bunker + lip, water, cart path
-		if (Tee < 2.6f || GrVal < 1.14f + Hole.FringeNorm * 1.25f || BkVal < 1.30f || WaVal < 1.0f || bPathTex) return false;
-		if (Fairway < 0.15f) return false; // v11: blades start at the rough edge, short within 1 m
+		if (Tee < 2.6f || GrVal < 1.30f + Hole.FringeNorm * 1.25f || BkVal < 1.55f || WaVal < 1.25f || bPathTex) return false; // v12: keep strips off bunker surrounds
+		if (Fairway < 3.0f) return false; // v12: min 3 m first cut
 
 		// Domain-warped noise: small patches ~1.5-4 m and big fields ~8-20 m, independent of the spline
 		const float WX = X + (Noise(X / 9.f + 3.1f, Z / 9.f) - 0.5f) * 5.f;
@@ -9591,48 +9591,41 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			// 15-55 cm: taller clumps so hillsides keep a silhouette
 			// A2: mesh blades are 25-60 cm and 3-6 mm wide; keep XY scale near 1 so blades stay thin
 			// Combine: thin new clumps only within 25 m; v9 mass (v9 scales) beyond
-			if (DistC > 30.f) continue; // v11: no blades beyond 30 m; the canopy ground carries the distance
-			const float DistFade = 1.f - FMath::SmoothStep(15.f, 25.f, DistC) * 0.7f - FMath::SmoothStep(25.f, 30.f, DistC) * 0.3f;
-			const float Tuft = Noise(X / 0.9f + 2.f, Z / 0.9f + 4.f) * 0.6f + Noise(X / 2.2f + 8.f, Z / 2.2f) * 0.4f;
-			if (Dice.FRand() > DistFade * FMath::Lerp(0.35f, 1.f, FMath::SmoothStep(0.38f, 0.60f, Tuft))) continue; // tufts with gaps
-			const bool bThin = true;
-			const float Sz = bThin ? Dice.FRandRange(0.85f, 1.10f) * HScale // v11: 0.35-0.6 m, shorter at the edge
-				: (bSeedHead ? Dice.FRandRange(0.95f, 1.25f) : Dice.FRandRange(0.55f, 0.95f)) * HScale * FMath::Lerp(1.f, 1.35f, FMath::SmoothStep(40.f, 140.f, DistC));
-			const float Sxy = bThin ? Dice.FRandRange(0.85f, 1.2f)
-				: (bSeedHead ? Dice.FRandRange(1.1f, 1.5f) : Dice.FRandRange(1.3f, 2.0f)) * FarW;
+			if (DistC > 220.f) continue;
+			// v12 rings: 0-35 m near strips, 35-90 m wider, 90-220 m 4 m strips; dithered 5 m crossfade
+			int32 Ring = DistC < 35.f ? 0 : (DistC < 90.f ? 1 : 2);
+			if (Ring == 0 && DistC > 30.f && Dice.FRand() < FMath::SmoothStep(30.f, 35.f, DistC)) Ring = 1;
+			else if (Ring == 1 && DistC < 35.f) {}
+			if (Ring == 1 && DistC > 85.f && Dice.FRand() < FMath::SmoothStep(85.f, 90.f, DistC)) Ring = 2;
+			const float Sz = Dice.FRandRange(0.80f, 1.15f) * FMath::Lerp(0.85f, 1.f, HScale);
+			const float Sxy = Dice.FRandRange(0.85f, 1.15f);
 			const FTransform Xf(
-				FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRand() * 360.f, Dice.FRandRange(-6.f, 6.f)),
+				FRotator(0.f, Dice.FRand() * 360.f, 0.f),
 				Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z), Z),
 				FVector(Sxy, Sxy, Sz));
-			const float VarPick = Dice.FRand();
-			if (VarPick < 0.40f) Where.Add(Xf);
-			else if (VarPick < 0.72f) WhereB.Add(Xf);
+			if (Ring == 0) Where.Add(Xf);
+			else if (Ring == 1) WhereB.Add(Xf);
 			else WhereC.Add(Xf);
 
-			const float PalPick = Dice.FRand();
+			// per-instance colour from a 10-25 m noise patch: gold / olive / brown, +-12 %
+			const float PN = Noise(X / 16.f + 3.f, Z / 16.f + 9.f) * 0.65f + Noise(X / 10.f + 1.f, Z / 10.f + 5.f) * 0.35f;
 			FVector3f Tint;
 			if (Hole.bAutumn)
 			{
-				// A2: multiplier on the mesh gradient; ~40 % olive/green, rest muted straw/ochre, a little russet
-				if (PalPick < 0.40f)      Tint = FVector3f(0.92f, 1.02f, 0.86f);  // v11: slight olive
-				else if (PalPick < 0.75f) Tint = FVector3f(1.00f, 0.98f, 0.86f);  // muted straw
-				else if (PalPick < 0.90f) Tint = FVector3f(1.04f, 0.94f, 0.74f);  // ochre
-				else                      Tint = FVector3f(1.02f, 0.84f, 0.66f);  // muted russet
+				if (PN < 0.40f)      Tint = FVector3f(1.00f, 0.97f, 0.88f);  // gold
+				else if (PN < 0.72f) Tint = FVector3f(0.86f, 0.94f, 0.74f);  // olive
+				else                 Tint = FVector3f(0.92f, 0.84f, 0.70f);  // brown
 			}
-			else
-			{
-				Tint = FVector3f(0.8f, 1.0f, 0.75f);
-			}
-			Tint *= Dice.FRandRange(0.84f, 1.16f);
-			TArray<float>& TT = (VarPick < 0.40f ? Tints : (VarPick < 0.72f ? TintsB : TintsC));
+			else Tint = FVector3f(0.85f, 1.0f, 0.78f);
+			Tint *= Dice.FRandRange(0.88f, 1.12f);
+			TArray<float>& TT = (Ring == 0 ? Tints : (Ring == 1 ? TintsB : TintsC));
 			TT.Append({ Tint.X, Tint.Y, Tint.Z, 1.f });
 		}
 	};
 
-	FillRing(0.f, 24.f, 0.34f);
-	FillRing(24.f, 60.f, 0.58f);
-	FillRing(60.f, 130.f, 0.95f);
-	FillRing(130.f, 230.f, 1.55f);
+	FillRing(0.f, 35.f, 0.63f); // ~2.5 clumps/m2
+	FillRing(35.f, 90.f, 1.0f); // ~1 per m2
+	FillRing(90.f, 220.f, 2.0f); // ~0.25 per m2
 
 	auto Put = [](UHierarchicalInstancedStaticMeshComponent* C, const TArray<FTransform>& W, const TArray<float>& Tn)
 	{

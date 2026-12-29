@@ -593,6 +593,14 @@
   "T_grass_N": {
    "file": "Textures/T_grass_N.jpg",
    "kind": "normal"
+  },
+  "T_fescue_strip4_A": {
+   "file": "Textures/T_fescue_strip4_A.png",
+   "kind": "leaf"
+  },
+  "T_fescue_strip4_N": {
+   "file": "Textures/T_fescue_strip4_N.png",
+   "kind": "normal"
   }
  }
 }
