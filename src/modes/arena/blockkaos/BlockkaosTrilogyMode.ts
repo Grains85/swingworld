@@ -165,10 +165,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       (rdr.shadowMap as { autoUpdate?: boolean; needsUpdate?: boolean }).autoUpdate = false;
     }
 
-    const hemi = new THREE.HemisphereLight(0xaad8ff, 0x6c7c56, 1.08);
+    const hemi = new THREE.HemisphereLight(0x88ceff, 0x5ca844, 1.05);
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff0c8, 2.95);
-    sun.position.set(78, 66, 38);
+    const sun = new THREE.DirectionalLight(0xfff1cc, 2.65);
+    sun.position.set(105, 118, 80);
     sun.target.position.set(0, 6, -56);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -183,9 +183,14 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.sunLight = sun;
     this.scene.add(sun);
     this.scene.add(sun.target);
-    const rim = new THREE.DirectionalLight(0x9ed2ff, 0.72);
-    rim.position.set(-62, 38, -42);
-    this.scene.add(rim);
+    const fill = new THREE.DirectionalLight(0x7cc4ff, 0.44);
+    fill.position.set(-85, 62, -70);
+    this.scene.add(fill);
+    const bounce = new THREE.DirectionalLight(0x9be068, 0.16);
+    bounce.position.set(0, -45, 25);
+    this.scene.add(bounce);
+    const glRdr = this.ctx.renderer as { toneMappingExposure?: number } | undefined;
+    if (glRdr && typeof glRdr.toneMappingExposure === "number") glRdr.toneMappingExposure = 1.12;
 
     this.scene.add(this.worldGroup, this.mobGroup, this.fxGroup);
 
@@ -1378,83 +1383,95 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.hudEl = null;
   }
 
+  private menuOpen = false;
+
   private renderHud(): void {
     if (!this.hudEl || !this.spec) return;
+    const isDebug = typeof location !== "undefined" && new URLSearchParams(location.search).get("debug") === "1";
+    const kids = isKidsMode();
     const modePills: Array<{ id: TrilogyModeId; label: string }> = [
       { id: "story", label: "STORY (15)" },
       { id: "bomb", label: "BOMB (20)" },
       { id: "range", label: "RANGE (5)" },
     ];
 
-    let subBar = "";
-    if (this.trilogyMode === "range") {
-      subBar = RANGE_MODES.map(
-        (r, i) =>
-          "<button data-bk-stage='" + i + "' style='" +
-          "padding:5px 11px;border-radius:8px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:700;font-size:13px;" +
-          (i === this.stageIndex
-            ? "background:#ffcf24;color:#111827;"
-            : "background:rgba(12,22,38,0.82);color:#eef6ff;") +
-          "'>" + L(r.shortSv, r.shortEn) + "</button>",
-      ).join("");
-    } else {
-      const quickBtns =
-        this.trilogyMode === "bomb"
-          ? "<button data-bk-stage='1' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#ffd84d;font-weight:700;font-size:12px;cursor:pointer;'>Wrecking</button>" +
-            "<button data-bk-stage='18' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#6dff8b;font-weight:700;font-size:12px;cursor:pointer;'>500 Mobs</button>" +
-            "<button data-bk-stage='19' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(140,24,24,0.92);color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>500 TNT Globe</button>"
-          : "";
-      subBar =
-        "<button data-bk-prev style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
-        "<span style='padding:4px 12px;border-radius:7px;background:rgba(12,22,38,0.86);color:#fff;font-weight:700;font-size:13px;'>" +
-        (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + L(this.spec.titleSv, this.spec.titleEn) +
-        "</span>" +
-        "<button data-bk-next style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>▶</button>" +
-        quickBtns;
-    }
-
-    const modeBar = modePills
-      .map(
-        (m) =>
-          "<button data-bk-mode='" + m.id + "' style='" +
-          "padding:5px 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:800;font-size:12px;letter-spacing:0.04em;" +
-          (m.id === this.trilogyMode
-            ? "background:#38bdf8;color:#081222;"
-            : "background:rgba(10,18,32,0.82);color:#dbeafe;") +
-          "'>" + m.label + "</button>",
-      )
-      .join("");
-
-    const progress =
-      this.trilogyMode === "range"
-        ? L("Poäng", "Score") + ": " + this.score + (this.spec.mechanic === "range-zombie" ? " · " + L("Våg", "Wave") + " " + this.zombieWave : "")
-        : this.destructionPct + "% / " + (this.spec.targetDestructionPct ?? 40) + "% · " + L("Poäng", "Score") + ": " + this.score;
+    const targetPct = Math.max(1, this.spec.targetDestructionPct ?? 40);
+    const starsEarned = this.destructionPct >= targetPct ? 3 : this.destructionPct >= targetPct * 0.55 ? 2 : this.destructionPct >= targetPct * 0.2 ? 1 : 0;
+    const starsHtml = [0, 1, 2].map((i) => "<span style='font-size:22px;filter:" + (i < starsEarned ? "drop-shadow(0 0 6px #ffd84d)" : "grayscale(1) opacity(0.38)") + ";'>⭐</span>").join("");
 
     const clearBanner =
       this.phase === "stageClear" && this.calloutText
-        ? "<div data-bk-clear style='padding:8px 18px;border-radius:10px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:22px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
+        ? "<div data-bk-clear style='padding:10px 22px;border-radius:14px;background:rgba(16,24,40,0.92);border:2px solid #ffd84d;color:#ffe066;font-weight:900;font-size:24px;text-shadow:0 2px 4px rgba(0,0,0,0.8);'>" + this.calloutText + "</div>"
         : "";
 
-    this.hudEl.innerHTML =
-      "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;background:rgba(22,34,46,0.88);padding:5px 8px;border-radius:2px;border:1px solid rgba(255,255,255,0.16);box-shadow:0 4px 16px rgba(0,0,0,0.38);'>" +
-      modeBar +
-      "<span style='color:#ffd84d;font-weight:800;font-size:13px;padding:0 8px;letter-spacing:0.02em;'>" + progress + "</span>" +
-      (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") +
-      "<button data-bk-rebuild style='padding:4px 10px;border-radius:2px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Bygg om", "Reset") + "</button>" +
-      "</div>" +
-      "<div style='display:flex;align-items:center;gap:5px;pointer-events:auto;flex-wrap:wrap;justify-content:center;'>" +
-      subBar +
-      "</div>" +
-      clearBanner;
+    const menuBtn = "<button data-bk-menu style='padding:6px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.86);color:#fff;font-weight:800;font-size:13px;cursor:pointer;'>☰ " + (this.menuOpen ? L("Stäng", "Close") : L("Meny", "Menu")) + "</button>";
 
+    // Compact primary bar: Kids = one picture goal + stars (NO percentages, NO adult toolbar); Adult = sleek level pill + 1 menu button!
+    let topStrip = "";
+    if (kids) {
+      const shortGoal = this.trilogyMode === "bomb"
+        ? "💥 " + L("Träffa " + this.spec.titleSv + "!", "Hit " + this.spec.titleEn + "!")
+        : "🎯 " + L(this.spec.titleSv, this.spec.titleEn);
+      topStrip =
+        "<div style='display:flex;align-items:center;gap:12px;pointer-events:auto;background:rgba(14,26,46,0.86);padding:7px 16px;border-radius:999px;border:2px solid rgba(255,216,77,0.75);box-shadow:0 4px 18px rgba(0,0,0,0.38);'>" +
+        "<span style='color:#fff;font-weight:900;font-size:18px;letter-spacing:0.01em;'>" + shortGoal + "</span>" +
+        "<span style='display:inline-flex;gap:3px;'>" + starsHtml + "</span>" +
+        menuBtn +
+        "</div>";
+    } else {
+      topStrip =
+        "<div style='display:flex;align-items:center;gap:8px;pointer-events:auto;background:rgba(14,24,38,0.84);padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,0.2);box-shadow:0 4px 16px rgba(0,0,0,0.34);'>" +
+        "<button data-bk-prev style='padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
+        "<span style='color:#fff;font-weight:800;font-size:13px;padding:0 4px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + " · " + L(this.spec.titleSv, this.spec.titleEn) + "</span>" +
+        "<button data-bk-next style='padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;'>▶</button>" +
+        "<span style='color:#ffd84d;font-weight:800;font-size:12px;padding:0 4px;'>" + this.destructionPct + "%</span>" +
+        menuBtn +
+        "</div>";
+    }
+
+    // Drawer hidden behind the single menu button during play; dev/test shortcuts ONLY when ?debug=1!
+    let drawerHtml = "";
+    if (this.menuOpen || isDebug) {
+      const modeBar = modePills
+        .map(
+          (m) =>
+            "<button data-bk-mode='" + m.id + "' style='padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);cursor:pointer;font-weight:800;font-size:12px;" +
+            (m.id === this.trilogyMode ? "background:#38bdf8;color:#081222;" : "background:rgba(10,18,32,0.82);color:#dbeafe;") +
+            "'>" + m.label + "</button>",
+        )
+        .join("");
+      const devBtns = isDebug && this.trilogyMode === "bomb"
+        ? "<button data-bk-stage='1' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#ffd84d;font-weight:700;font-size:12px;cursor:pointer;'>Wrecking</button>" +
+          "<button data-bk-stage='18' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(30,50,82,0.86);color:#6dff8b;font-weight:700;font-size:12px;cursor:pointer;'>500 Mobs</button>" +
+          "<button data-bk-stage='19' style='padding:4px 9px;border-radius:7px;border:1px solid rgba(255,255,255,0.25);background:rgba(140,24,24,0.92);color:#fff;font-weight:800;font-size:12px;cursor:pointer;'>500 TNT Globe</button>"
+        : "";
+      const kidsNav = kids
+        ? "<button data-bk-prev style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>◀</button>" +
+          "<span style='color:#fff;font-weight:700;font-size:12px;'>" + (this.stageIndex + 1) + "/" + this.spec.stageCount + "</span>" +
+          "<button data-bk-next style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.28);background:rgba(12,22,38,0.82);color:#fff;font-weight:700;cursor:pointer;'>▶</button>"
+        : "";
+      drawerHtml =
+        "<div style='display:flex;align-items:center;gap:6px;pointer-events:auto;flex-wrap:wrap;justify-content:center;background:rgba(14,24,38,0.92);padding:6px 10px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);'>" +
+        modeBar +
+        (this.trilogyMode === "bomb" ? this.profileToggleHtml() : "") +
+        kidsNav +
+        "<button data-bk-rebuild style='padding:4px 10px;border-radius:7px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.1);color:#fff;font-weight:700;font-size:12px;cursor:pointer;'>↻ " + L("Börja om", "Restart") + "</button>" +
+        devBtns +
+        "</div>";
+    }
+
+    this.hudEl.innerHTML = topStrip + drawerHtml + clearBanner;
+
+    const menuToggle = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-menu]");
+    if (menuToggle) menuToggle.onclick = () => { this.menuOpen = !this.menuOpen; this.renderHud(); };
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-mode]").forEach((btn) => {
       btn.onclick = () => this.setTrilogyMode(btn.dataset.bkMode as TrilogyModeId, 0);
     });
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-stage]").forEach((btn) => {
       btn.onclick = () => this.loadStage(Number(btn.dataset.bkStage));
     });
-    // (innerHTML above drops the docked mission banner: put it back under the picker)
-    if (this.hudEl.isConnected) this.dockHint();
+    // Hide bulky docked text banner in Kids mode so the one-picture goal pill stands alone!
+    if (this.hudEl.isConnected && !kids) this.dockHint();
     const prev = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-prev]");
     if (prev) prev.onclick = () => this.prevStage();
     const next = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-next]");
