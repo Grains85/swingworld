@@ -409,6 +409,11 @@ void AHqWorld::Hear(const FString& Text)
 		double FadeValue = 0.0;
 		if (O->TryGetNumberField(TEXT("fade"), FadeValue) && FMath::IsFinite(FadeValue))
 			F.Fade = (float)FMath::Clamp(FadeValue, 0.0, 1.0);
+		{
+			bool bFly = false;
+			if (O->TryGetBoolField(TEXT("flyover"), bFly)) bFlyoverActive = bFly;
+			else bFlyoverActive = false;
+		}
 		Title = O->GetStringField(TEXT("title"));
 		Info = O->GetStringField(TEXT("info"));
 		Shot = O->GetStringField(TEXT("shot"));
@@ -915,6 +920,8 @@ void AHqWorld::MountWebBrowser()
 
 void AHqWorld::ClearHole()
 {
+	RestoreFlyoverViewFade();
+	bFlyoverActive = false;
 	VoxelEngine.Reset();
 	HqMiniGames::Clear();
 	DynamicSignTextures.Reset();
@@ -9460,6 +9467,7 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 		TeePeg->SetWorldLocation(bOnTee ? BallAt - FVector(0, 0, B.BallR + 2.0) : FVector(0, 0, -100000));
 	}
 	UpdateTrail(A, B, BallAt, DeltaSeconds);
+	UpdateFlyoverViewFade(DeltaSeconds);
 	if (!B.bFlying)
 	{
 		PlaceGrass(BallAt);
@@ -9501,4 +9509,194 @@ void AHqWorld::ForwardKeys()
 			}
 		}
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Flyover view fade (same rules as src/modes/fantasy/course/flyoverNearHide.ts).
+// Only instances whose fade changes are written, and only by scaling in place,
+// so a hierarchical tree updates the instance without a rebuild.
+// ---------------------------------------------------------------------------
+
+void AHqWorld::CollectFlyoverViewFade()
+{
+	FlyFade.Reset();
+	bFlyFadeCollected = true;
+	bFlyFadeOff = FParse::Param(FCommandLine::Get(), TEXT("HqFlyFadeOff"));
+	for (UActorComponent* Part : HoleParts)
+	{
+		if (!Part || Part == Grass) continue;
+		if (UInstancedStaticMeshComponent* Ism = Cast<UInstancedStaticMeshComponent>(Part))
+		{
+			const UStaticMesh* Mesh = Ism->GetStaticMesh();
+			if (!Mesh) continue;
+			const FBoxSphereBounds MB = Mesh->GetBounds();
+			const int32 Count = Ism->GetInstanceCount();
+			// grass blades and tiny clutter never cover the view; skip huge counts of small meshes
+			if (Count > 4000 && MB.SphereRadius < 80.f) continue;
+			const FString Label = Mesh->GetName();
+			const bool bSet = Label.Contains(TEXT("Sphere")) && Count <= 8;
+			for (int32 i = 0; i < Count; i++)
+			{
+				FTransform Local, World;
+				if (!Ism->GetInstanceTransform(i, Local, false) || !Ism->GetInstanceTransform(i, World, true)) continue;
+				const FVector Sc = World.GetScale3D().GetAbs();
+				const float Scale = (float)FMath::Max3(Sc.X, Sc.Y, Sc.Z);
+				FHqFlyFadeRec R;
+				R.Ism = Ism;
+				R.Index = i;
+				R.Orig = Local;
+				R.Center = World.TransformPosition(MB.Origin);
+				R.Radius = (float)MB.SphereRadius * Scale;
+				R.HalfH = (float)MB.BoxExtent.Z * (float)Sc.Z;
+				R.GameX = (float)(R.Center.Y / 100.0);
+				R.GameZ = (float)(-R.Center.X / 100.0);
+				R.bSetPiece = bSet && R.Radius > 1500.f;
+				FlyFade.Add(R);
+			}
+		}
+		else if (UInstancedSkinnedMeshComponent* Skm = Cast<UInstancedSkinnedMeshComponent>(Part))
+		{
+			const USkinnedAsset* Asset = Skm->GetSkinnedAsset();
+			if (!Asset) continue;
+			const FBoxSphereBounds MB = Asset->GetBounds();
+			const int32 Count = Skm->GetInstanceCount();
+			for (int32 i = 0; i < Count; i++)
+			{
+				FTransform Local, World;
+				if (!Skm->GetInstanceTransform(FPrimitiveInstanceId{ i }, Local, false) || !Skm->GetInstanceTransform(FPrimitiveInstanceId{ i }, World, true)) continue;
+				const FVector Sc = World.GetScale3D().GetAbs();
+				const float Scale = (float)FMath::Max3(Sc.X, Sc.Y, Sc.Z);
+				FHqFlyFadeRec R;
+				R.Skm = Skm;
+				R.Index = i;
+				R.Orig = Local;
+				R.Center = World.TransformPosition(MB.Origin);
+				R.Radius = (float)MB.SphereRadius * Scale;
+				R.HalfH = (float)MB.BoxExtent.Z * (float)Sc.Z;
+				R.GameX = (float)(R.Center.Y / 100.0);
+				R.GameZ = (float)(-R.Center.X / 100.0);
+				FlyFade.Add(R);
+			}
+		}
+	}
+	UE_LOG(LogHq, Display, TEXT("[HQ_FLYFADE] collected %d instances hole=%s"), FlyFade.Num(), *Hole.Key);
+}
+
+void AHqWorld::ApplyFlyFade(FHqFlyFadeRec& R, float F)
+{
+	FTransform Xf = R.Orig;
+	if (F < 0.999f) Xf.SetScale3D(R.Orig.GetScale3D() * FMath::Max(0.0001f, F));
+	if (UInstancedStaticMeshComponent* Ism = R.Ism.Get())
+	{
+		Ism->UpdateInstanceTransform(R.Index, Xf, false, false, true);
+	}
+	else if (UInstancedSkinnedMeshComponent* Skm = R.Skm.Get())
+	{
+		Skm->SetInstanceTransform(FPrimitiveInstanceId{ R.Index }, Xf, false);
+	}
+	R.Applied = F;
+}
+
+void AHqWorld::RestoreFlyoverViewFade()
+{
+	TSet<UInstancedStaticMeshComponent*> Dirty;
+	for (FHqFlyFadeRec& R : FlyFade)
+	{
+		if (R.Applied < 0.999f) ApplyFlyFade(R, 1.f);
+		if (UInstancedStaticMeshComponent* Ism = R.Ism.Get()) Dirty.Add(Ism);
+	}
+	for (UInstancedStaticMeshComponent* Ism : Dirty) Ism->MarkRenderStateDirty();
+	if (FlyFadeFrames > 0)
+	{
+		UE_LOG(LogHq, Display, TEXT("[HQ_FLYFADE] flight end hide=%s frames=%d longestMs=%.2f"), bFlyFadeOff ? TEXT("off") : TEXT("on"), FlyFadeFrames, FlyFadeLongestMs);
+	}
+	FlyFade.Reset();
+	bFlyFadeCollected = false;
+	FlyFadeLongestMs = 0.f;
+	FlyFadeFrames = 0;
+}
+
+void AHqWorld::UpdateFlyoverViewFade(float DeltaSeconds)
+{
+	if (!bFlyoverActive)
+	{
+		if (bFlyFadeCollected) RestoreFlyoverViewFade();
+		return;
+	}
+	if (!Camera || !Camera->GetCameraComponent()) return;
+	if (!bFlyFadeCollected) CollectFlyoverViewFade();
+	FlyFadeFrames++;
+	FlyFadeLongestMs = FMath::Max(FlyFadeLongestMs, DeltaSeconds * 1000.f);
+	if (bFlyFadeOff) return;
+
+	const FVector Cam = Camera->GetActorLocation();
+	const FRotator Rot = Camera->GetActorRotation();
+	const FRotationMatrix Basis(Rot);
+	const FVector Fwd = Basis.GetUnitAxis(EAxis::X);
+	const FVector Right = Basis.GetUnitAxis(EAxis::Y);
+	const FVector Up = Basis.GetUnitAxis(EAxis::Z);
+	FVector2D Size(1920, 1080);
+	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Size);
+	const float Asp = Size.Y > 0 ? (float)(Size.X / Size.Y) : 16.f / 9.f;
+	const float VFov = Frames.Num() ? Frames.Last().Fov : 50.f;
+	const float Tv = FMath::Tan(FMath::DegreesToRadians(VFov * 0.5f));
+	const float Step = FMath::Clamp(DeltaSeconds / 0.3f, 0.f, 1.f);
+
+	const FVector Pin = Hq::ToUnreal(Hole.Pin.X, Hole.Pin.Y + 1.5f, Hole.Pin.Z);
+	const FVector Sight = Pin - Cam;
+	const float Zs = (float)FVector::DotProduct(Sight, Fwd);
+	const float Sx = Zs > 0.5f ? (float)FVector::DotProduct(Sight, Right) / (Zs * Tv * Asp) : 0.f;
+	const float Sy = Zs > 0.5f ? (float)FVector::DotProduct(Sight, Up) / (Zs * Tv) : 0.f;
+
+	const float Gx = Hole.Pin.X, Gz = Hole.Pin.Z;
+	const float Dx = Gx - Hole.Tee.X, Dz = Gz - Hole.Tee.Z;
+	const float Dl = FMath::Max(1.f, FMath::Sqrt(Dx * Dx + Dz * Dz));
+
+	auto Cover = [&](const FVector& C, float R, float Hy) -> float
+	{
+		const FVector V = C - Cam;
+		const float Z = (float)FVector::DotProduct(V, Fwd);
+		if (Z <= 50.f) return V.Size() < (R + Hy) ? 1.f : 0.f;
+		const float Hw = R / (Z * Tv * Asp);
+		const float Hh = Hy / (Z * Tv);
+		const float Cx = (float)FVector::DotProduct(V, Right) / (Z * Tv * Asp);
+		const float Cy = (float)FVector::DotProduct(V, Up) / (Z * Tv);
+		const float X0 = FMath::Max(-1.f, Cx - Hw), X1 = FMath::Min(1.f, Cx + Hw);
+		const float Y0 = FMath::Max(-1.f, Cy - Hh), Y1 = FMath::Min(1.f, Cy + Hh);
+		if (X1 <= X0 || Y1 <= Y0) return 0.f;
+		return ((X1 - X0) * (Y1 - Y0)) / 4.f;
+	};
+
+	TSet<UInstancedStaticMeshComponent*> Dirty;
+	for (FHqFlyFadeRec& R : FlyFade)
+	{
+		const float Cov = Cover(R.Center, R.Radius, R.HalfH > 1.f ? R.HalfH : R.Radius);
+		const bool bBehind = ((R.GameX - Gx) * Dx + (R.GameZ - Gz) * Dz) / Dl > 0.f;
+		bool bInWay = false;
+		if (!R.bKeep)
+		{
+			if (Cov > 0.25f) bInWay = true;
+			else if (Cov > (R.bSetPiece ? 0.04f : 0.08f) && !bBehind && Zs > 0.5f)
+			{
+				const FVector V = R.Center - Cam;
+				const float Zc = (float)FVector::DotProduct(V, Fwd);
+				if (Zc > 50.f && Zc < Zs)
+				{
+					const float Hw = R.Radius / (Zc * Tv * Asp);
+					const float Hh = (R.HalfH > 1.f ? R.HalfH : R.Radius) / (Zc * Tv);
+					const float Cx = (float)FVector::DotProduct(V, Right) / (Zc * Tv * Asp);
+					const float Cy = (float)FVector::DotProduct(V, Up) / (Zc * Tv);
+					const float Gap = FMath::Sqrt(FMath::Square(FMath::Max(0.f, FMath::Abs(Sx - Cx) - Hw)) + FMath::Square(FMath::Max(0.f, FMath::Abs(Sy - Cy) - Hh)));
+					bInWay = Gap <= (R.bSetPiece ? 0.26f : 0.f);
+				}
+			}
+		}
+		R.F = bInWay ? FMath::Max(0.f, R.F - Step) : FMath::Min(1.f, R.F + Step);
+		if (!FMath::IsNearlyEqual(R.F, R.Applied, 0.001f) || (R.F >= 0.999f && R.Applied < 0.999f) || (R.F <= 0.001f && R.Applied > 0.001f))
+		{
+			ApplyFlyFade(R, R.F >= 0.999f ? 1.f : R.F);
+			if (UInstancedStaticMeshComponent* Ism = R.Ism.Get()) Dirty.Add(Ism);
+		}
+	}
+	for (UInstancedStaticMeshComponent* Ism : Dirty) Ism->MarkRenderStateDirty();
 }

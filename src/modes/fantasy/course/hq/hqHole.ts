@@ -560,6 +560,8 @@ export type HqFrame = {
   look: [number, number, number];
   /** the camera's opening from top to bottom (degrees) */
   fov: number;
+  /** true while the hole flyover runs, so Unreal can hide trees that block the view */
+  flyover?: boolean;
   /** lateral ball / hitting-position offset in cm (+ right, - left) */
   ballOffsetCm?: number;
   /** the wind: where it blows (radians, 0 = away along -z) and how hard (m/s) */

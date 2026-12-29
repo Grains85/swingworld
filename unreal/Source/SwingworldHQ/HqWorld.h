@@ -253,6 +253,34 @@ private:
 	/** Ball-trail bookkeeping (ShowFrame). */
 	void ResetTrail();
 	void UpdateTrail(const FHqFrame& A, const FHqFrame& B, const FVector& BallAt, float DeltaSeconds);
+
+	/** Flyover view fade: hide instances that block the flight, restore them afterwards. */
+	struct FHqFlyFadeRec
+	{
+		TWeakObjectPtr<class UInstancedStaticMeshComponent> Ism;
+		TWeakObjectPtr<class UInstancedSkinnedMeshComponent> Skm;
+		int32 Index = 0;
+		FTransform Orig = FTransform::Identity;
+		FVector Center = FVector::ZeroVector;
+		float Radius = 0.f;
+		float HalfH = 0.f;
+		float GameX = 0.f;
+		float GameZ = 0.f;
+		bool bSetPiece = false;
+		bool bKeep = false;
+		float F = 1.f;
+		float Applied = 1.f;
+	};
+	TArray<FHqFlyFadeRec> FlyFade;
+	bool bFlyoverActive = false;
+	bool bFlyFadeCollected = false;
+	bool bFlyFadeOff = false;
+	float FlyFadeLongestMs = 0.f;
+	int32 FlyFadeFrames = 0;
+	void ApplyFlyFade(FHqFlyFadeRec& R, float F);
+	void CollectFlyoverViewFade();
+	void RestoreFlyoverViewFade();
+	void UpdateFlyoverViewFade(float DeltaSeconds);
 	bool bTrailShot = false;
 	bool bTrailSettled = false;
 	FVector TrailPrevBall = FVector::ZeroVector;

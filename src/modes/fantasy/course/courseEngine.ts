@@ -3675,6 +3675,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       pos: c.clone(),
       look: l.clone(),
       fov: this.camera.fov,
+      flyover: !!this.flyover,
     };
     this.aimLine.visible = false;
     this.aimChevronMesh.visible = false;
