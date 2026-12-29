@@ -378,6 +378,16 @@ void AHqWorld::Hear(const FString& Text)
 		bPinMark = false;
 		bAimMark = false;
 	}
+	else if (Type == TEXT("capture"))
+	{
+		// Capture tooling: {"type":"capture","file":"/abs/path.png"} saves the current frame (no UI when -HqClean).
+		const FString File = O->GetStringField(TEXT("file"));
+		if (!File.IsEmpty())
+		{
+			FScreenshotRequest::RequestScreenshot(File, !FParse::Param(FCommandLine::Get(), TEXT("HqClean")), false);
+			UE_LOG(LogHq, Display, TEXT("Capture requested: %s"), *File);
+		}
+	}
 	else if (Type == TEXT("hole"))
 	{
 		FetchHole(O->GetStringField(TEXT("key")));
