@@ -150,13 +150,16 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const total = lineLength(line);
   const straight = Math.hypot(start.px - pinX, start.pz - pinZ);
 
-  const view = vnorm([start.lx - start.px, start.ly - start.py, start.lz - start.pz]);
+  const viewLook = vnorm([start.lx - start.px, start.ly - start.py, start.lz - start.pz]);
+  // Horizontal heading: the pitched tee view dives into the ground within the first 40 m.
+  const view = vnorm([viewLook[0], 0, viewLook[2]]);
   const p0: V3 = [start.px, start.py, start.pz];
 
   const controls: V3[] = [p0];
-  // A short point along the tee view keeps the clamped spline from diving on a long first span.
-  const lead = Math.min(22, Math.max(10, straight * 0.12));
-  controls.push([p0[0] + view[0] * lead, p0[1] + view[1] * lead, p0[2] + view[2] * lead]);
+  // First 40 m leave the tee straight along the view direction.
+  const lead = 40;
+  controls.push([p0[0] + view[0] * 18, p0[1] + view[1] * 18, p0[2] + view[2] * 18]);
+  controls.push([p0[0] + view[0] * 40, p0[1] + view[1] * 40, p0[2] + view[2] * 40]);
 
   // Approach direction near the green.
   const near = alongLine(line, Math.max(0, total - 40));
@@ -203,6 +206,15 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     const y = corridorTop(g, obs, x, z) + 12;
     controls.push([x, Math.max(y, start.py + 2, greenY + 13), z]);
   }
+  // Last 60 m arrive straight into F, along the direction from the previous point to F.
+  if (controls.length >= 2) {
+    const prev = controls[controls.length - 1];
+    const dx = F[0] - prev[0], dy = F[1] - prev[1], dz = F[2] - prev[2];
+    const len = Math.hypot(dx, dy, dz) || 1;
+    if (len > 70) {
+      controls.push([F[0] - dx / len * 60, F[1] - dy / len * 60, F[2] - dz / len * 60]);
+    }
+  }
   controls.push(F);
 
   // Smooth heights with a wide window, lifting neighbours rather than one point.
@@ -215,12 +227,13 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   controls[0] = [...p0];
   controls[controls.length - 1] = [...F];
 
+  let startRise = 0;
   const build = (pts: V3[]): { pts: V3[]; cum: number[] } => {
     const u = [0];
     for (let i = 1; i < pts.length; i++) u.push(u[i - 1] + Math.max(0.5, vlen(vsub(pts[i], pts[i - 1]))));
     const tanScale = 1;
     const mx = splineSecond(u, pts.map((p) => p[0]), view[0] * tanScale);
-    const my = splineSecond(u, pts.map((p) => p[1]), view[1] * tanScale);
+    const my = splineSecond(u, pts.map((p) => p[1]), startRise);
     const mz = splineSecond(u, pts.map((p) => p[2]), view[2] * tanScale);
     const dense: V3[] = [];
     const steps = Math.max(80, Math.ceil(u[u.length - 1] / 0.1));
@@ -279,65 +292,166 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     for (let k = 1; k < controls.length - 1; k++) controls[k][1] += deficit[k];
     if (!changed) break;
   }
+  // At most one rise and one descent, shaped by distance so the descent is not a late drop.
+  {
+    const nC = controls.length;
+    const req = controls.map((p) => p[1]);
+    const dist = [0];
+    for (let i = 1; i < nC; i++) dist.push(dist[i - 1] + Math.max(0.5, Math.hypot(controls[i][0] - controls[i - 1][0], controls[i][2] - controls[i - 1][2])));
+    const totalD = dist[nC - 1] || 1;
+    let peak = 1;
+    for (let i = 2; i < nC - 1; i++) if (req[i] > req[peak]) peak = i;
+    // Keep the crest away from the green so the descent has room.
+    const peakD = Math.min(Math.max(dist[peak], totalD * 0.38), totalD * 0.62);
+    const y0 = controls[0][1], y1 = controls[nC - 1][1];
+    let peakY = req[peak];
+    for (let i = 1; i < nC - 1; i++) peakY = Math.max(peakY, req[i]);
+    const shaped = req.slice();
+    for (let i = 1; i < nC - 1; i++) {
+      if (dist[i] <= peakD) shaped[i] = lerp(y0, peakY, smoother(dist[i] / Math.max(1, peakD)));
+      else shaped[i] = lerp(peakY, y1, smoother((dist[i] - peakD) / Math.max(1, totalD - peakD)));
+      shaped[i] = Math.max(shaped[i], req[i]);
+    }
+    for (let i = 1; i < nC - 1; i++) {
+      if (dist[i] <= peakD) shaped[i] = Math.max(shaped[i], shaped[i - 1]);
+    }
+    for (let i = nC - 2; i >= 1; i--) {
+      if (dist[i] > peakD) shaped[i] = Math.max(shaped[i], shaped[i + 1]);
+    }
+    shaped[0] = y0;
+    shaped[nC - 1] = y1;
+    for (let i = 1; i < nC - 1; i++) controls[i][1] = shaped[i];
+    if (nC > 3) {
+      const need1 = corridorTop(g, obs, controls[1][0], controls[1][2]) + 12;
+      const need2 = corridorTop(g, obs, controls[2][0], controls[2][2]) + 12;
+      controls[1][1] = Math.max(controls[1][1], p0[1] + 4, Math.min(need1, p0[1] + 8));
+      controls[2][1] = Math.max(controls[2][1], controls[1][1] + 2, Math.min(Math.max(need2, p0[1] + 9), p0[1] + 16));
+      if (nC > 4 && controls[3][1] < controls[2][1]) controls[3][1] = controls[2][1];
+    }
+  }
+  // Nudge control heights until the spline height has one rise and one descent.
+  for (let pass = 0; pass < 6; pass++) {
+    const probe = build(controls);
+    const ys = probe.pts.map((q) => q[1]);
+    const ext: { i: number; kind: number }[] = [];
+    let dir = 0;
+    for (let i = 1; i < ys.length; i++) {
+      const dy = ys[i] - ys[i - 1];
+      if (Math.abs(dy) < 0.02) continue;
+      const sg = Math.sign(dy);
+      if (dir && sg !== dir) ext.push({ i: i - 1, kind: dir });
+      dir = sg;
+    }
+    if (ext.length <= 2) break;
+    const cumC = [0];
+    for (let i = 1; i < controls.length; i++) cumC.push(cumC[i - 1] + Math.max(0.5, vlen(vsub(controls[i], controls[i - 1]))));
+    for (let e = 1; e < ext.length - 1; e++) {
+      const along = (ext[e].i / Math.max(1, probe.pts.length - 1)) * cumC[cumC.length - 1];
+      let ci = 1;
+      while (ci < cumC.length - 2 && Math.abs(cumC[ci + 1] - along) < Math.abs(cumC[ci] - along)) ci++;
+      if (ci <= 0 || ci >= controls.length - 1) continue;
+      if (ext[e].kind < 0) controls[ci][1] += 1.2;
+      else controls[ci][1] -= 0.6;
+    }
+  }
+  if (controls.length > 1) {
+    const horiz = Math.hypot(controls[1][0] - p0[0], controls[1][2] - p0[2]) || 1;
+    startRise = (controls[1][1] - p0[1]) / horiz;
+  }
   const built = build(controls);
   const pts = built.pts;
   const ds = built.cum[1] - built.cum[0] || 0.5;
   const L = built.cum[built.cum.length - 1];
 
   const win = straight < 200 ? [6, 10] : straight <= 400 ? [9, 15] : straight <= 550 ? [12, 20] : [14, 24];
-  const target = (win[0] + win[1]) * 0.5;
+  const pad = 0.40;
+  const target = (win[0] + win[1]) * 0.5 - 2 * pad;
 
-  const profile = (v: number) => {
-    const trMin = Math.PI * v / (2 * 20);
-    let Tr = Math.max(trMin, 1.2);
-    let Td = Math.max(trMin, 1.6);
-    if (v > 18) {
-      const speedAt = (u: number) => v * 0.5 * (1 - Math.cos(Math.PI * u));
-      const remainAt = (u: number, td: number) => v * 0.5 * (u * td - td / Math.PI * Math.sin(Math.PI * u));
-      let lo = Td, hi = Math.max(Td, 48);
-      for (let k = 0; k < 28; k++) {
-        const mid = (lo + hi) / 2;
-        let uLo = 0, uHi = 1, u = 0.5;
-        for (let j = 0; j < 24; j++) {
-          u = (uLo + uHi) / 2;
-          if (remainAt(u, mid) > 60) uHi = u; else uLo = u;
-        }
-        if (remainAt(1, mid) < 60 || speedAt(u) > 18) lo = mid; else hi = mid;
-      }
-      Td = Math.max(Td, hi);
+  const kappa = new Array<number>(pts.length).fill(0);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1];
+    const d1: V3 = [(c[0] - a[0]) / (2 * ds), (c[1] - a[1]) / (2 * ds), (c[2] - a[2]) / (2 * ds)];
+    const d2: V3 = [(c[0] - 2 * b[0] + a[0]) / (ds * ds), (c[1] - 2 * b[1] + a[1]) / (ds * ds), (c[2] - 2 * b[2] + a[2]) / (ds * ds)];
+    const cr: V3 = [d1[1] * d2[2] - d1[2] * d2[1], d1[2] * d2[0] - d1[0] * d2[2], d1[0] * d2[1] - d1[1] * d2[0]];
+    const sp = vlen(d1) || 1;
+    kappa[i] = vlen(cr) / (sp * sp * sp);
+  }
+  kappa[0] = kappa[1] || 0;
+  kappa[kappa.length - 1] = kappa[kappa.length - 2] || 0;
+  const span = Math.max(1, Math.round(15 / ds));
+  const kmin = kappa.map((_, i) => {
+    let m = 0;
+    for (let k = Math.max(0, i - span); k <= Math.min(kappa.length - 1, i + span); k++) m = Math.max(m, kappa[k]);
+    return m;
+  });
+  const ksmooth = kmin.map((_, i) => {
+    let s = 0, c = 0;
+    for (let k = Math.max(0, i - span); k <= Math.min(kmin.length - 1, i + span); k++) { s += kmin[k]; c++; }
+    return s / c;
+  });
+
+  const buildProfile = (cruise: number) => {
+    const n = pts.length;
+    const v = new Array<number>(n).fill(cruise);
+    for (let i = 0; i < n; i++) {
+      const cap = ksmooth[i] > 1e-6 ? Math.sqrt(14 / ksmooth[i]) : cruise;
+      v[i] = Math.min(cruise, cap);
     }
-    const rampDist = v * (Tr + Td) / 2;
-    if (rampDist > L * 0.96) {
-      const scale = (L * 0.96) / rampDist;
-      Tr *= scale; Td *= scale;
+    v[0] = 0;
+    v[n - 1] = 0;
+    const atAt = (i: number) => (L - i * ds) < 60 ? 6 : 9;
+    for (let i = 0; i < n - 1; i++) {
+      const at = atAt(i);
+      v[i + 1] = Math.min(v[i + 1], Math.sqrt(v[i] * v[i] + 2 * at * ds));
     }
-    const cruiseDist = Math.max(0, L - v * (Tr + Td) / 2);
-    const T = Tr + cruiseDist / Math.max(v, 1e-3) + Td;
-    return { Tr, Td, T, v };
+    for (let i = n - 1; i > 0; i--) {
+      const at = atAt(i);
+      v[i - 1] = Math.min(v[i - 1], Math.sqrt(v[i] * v[i] + 2 * at * ds));
+    }
+    const time = new Array<number>(n).fill(0);
+    for (let i = 0; i < n - 1; i++) {
+      const va = v[i], vb = v[i + 1];
+      let dt: number;
+      if (va < 1e-4 && vb < 1e-4) dt = Math.sqrt(2 * ds / 6);
+      else if (va < 1e-4) dt = 2 * ds / vb;
+      else if (vb < 1e-4) dt = 2 * ds / va;
+      else dt = 2 * ds / (va + vb);
+      time[i + 1] = time[i] + dt;
+    }
+    return { v, time, T: time[n - 1] };
   };
 
-  let v = clamp(L / Math.max(1, target - 1.5), 14, 50);
-  let prof = profile(v);
-  for (let k = 0; k < 16; k++) {
-    if (prof.T > win[1] && v < 50) v = Math.min(50, v * Math.min(1.2, prof.T / target));
-    else if (prof.T < win[0] && v > 14) v = Math.max(14, v * Math.max(0.8, prof.T / target));
-    else break;
-    prof = profile(v);
+  let lo = 6, hi = 55;
+  let prof = buildProfile(hi);
+  // Longer time means the flight is too slow, so a lower cruise is the wrong way.
+  // If even cruise 55 is slower than the target, keep 55. If it is faster, lower cruise.
+  if (prof.T < target) {
+    for (let k = 0; k < 22; k++) {
+      const mid = (lo + hi) / 2;
+      const p = buildProfile(mid);
+      if (p.T < target) hi = mid; else lo = mid;
+    }
+    prof = buildProfile((lo + hi) / 2);
   }
-
-  const { Tr, Td, T } = prof;
+  const T = prof.T;
+  const times = prof.time;
+  let rampStart = T;
+  for (let i = 0; i < times.length; i++) {
+    if (L - i * ds <= 60) { rampStart = times[i]; break; }
+  }
   const holdN = Math.round(1.0 / H);
 
   const sOf = (t: number): number => {
-    const tt = clamp(t, 0, T);
-    const ramp = (tau: number, dur: number) => dur <= 1e-6 ? 0 : v * 0.5 * (tau - dur / Math.PI * Math.sin(Math.PI * tau / dur));
-    if (tt <= Tr) return ramp(tt, Tr);
-    const sUp = v * Tr / 2;
-    if (tt <= T - Td) return sUp + v * (tt - Tr);
-    const sCruise = sUp + v * Math.max(0, T - Td - Tr);
-    const tau = tt - (T - Td);
-    const down = Td <= 1e-6 ? 0 : v * 0.5 * (tau + Td / Math.PI * Math.sin(Math.PI * (Td - tau) / Td));
-    return Math.min(L, sCruise + down);
+    if (t <= 0) return 0;
+    if (t >= T) return L;
+    let loI = 0, hiI = times.length - 1;
+    while (hiI - loI > 1) {
+      const mid = (loI + hiI) >> 1;
+      if (times[mid] <= t) loI = mid; else hiI = mid;
+    }
+    const spanT = times[hiI] - times[loI] || 1;
+    const u = (t - times[loI]) / spanT;
+    return Math.min(L, (loI + u) * ds);
   };
 
   const cubicAt = (arr: V3[], s: number, step: number): V3 => {
@@ -354,14 +468,13 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   };
 
   const sigma = 0.25;
-  const pad = 0.40;
   const dt120 = 1 / 120;
   const padN = Math.round(pad * 120);
   const coreN = Math.max(2, Math.round(T * 120));
   const nExt = padN + coreN + padN;
   const raw: V3[] = [];
   const looks: V3[] = [];
-  const look0: V3 = [p0[0] + view[0] * 60, p0[1] + view[1] * 60, p0[2] + view[2] * 60];
+  const look0: V3 = [p0[0] + viewLook[0] * 60, p0[1] + viewLook[1] * 60, p0[2] + viewLook[2] * 60];
   for (let i = 0; i <= nExt; i++) {
     const t = -pad + i * dt120;
     if (t <= 0) {
@@ -446,9 +559,9 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   return {
     pos, dir: dirs, fov,
     flightS, holdS: holdN * H,
-    rampDownAt: Math.max(0, pad + (T - Td)),
+    rampDownAt: Math.max(0, pad + rampStart),
     legS: flightS,
-    cruise: v,
+    cruise: prof.v.reduce((m, x) => Math.max(m, x), 0),
     length: L,
   };
 }
