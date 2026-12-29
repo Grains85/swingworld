@@ -565,10 +565,17 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   const centre = 6 + 0.022 * L;
   const target = Math.max(1, centre - pad - padEndPlan);
 
-  const buildProfile = (cruise: number) => speedProfile(pts, ds, L, cruise, { lat: 14, accel: 9, endAccel: 6, endWithin: 60 });
+  // Curvature cap uses 14 m/s^2 lateral by default. If even cruise 55 cannot reach the
+  // target time, allow up to 20 m/s^2 lateral, still well under the 36 m/s^2 test limit.
+  let lat = 14;
+  const buildProfile = (cruise: number) => speedProfile(pts, ds, L, cruise, { lat, accel: 9, endAccel: 6, endWithin: 60 });
 
   let lo = 6, hi = 55;
   let prof = buildProfile(hi);
+  if (prof.T > target) {
+    lat = 20;
+    prof = buildProfile(hi);
+  }
   // Longer time means the flight is too slow, so a lower cruise is the wrong way.
   // If even cruise 55 is slower than the target, keep 55. If it is faster, lower cruise.
   if (prof.T < target) {
