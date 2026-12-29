@@ -46,6 +46,14 @@ def plug(source, prop, output=""):
         raise RuntimeError("could not connect a material property")
 
 def done(m):
+    for usage in (
+        unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES,
+        unreal.MaterialUsage.MATUSAGE_STATIC_MESH,
+    ):
+        try:
+            edit.set_base_material_usage(m, usage)
+        except Exception:
+            edit.set_material_usage(m, usage)
     edit.recompile_material(m)
     assets.save_loaded_asset(m)
 
@@ -142,26 +150,26 @@ return N;
 """
 
 GRASS = r"""
-// Story lawn: keep the authored vertex colour, calm the fine grain, broad 12-30 m meadow patches.
-float3 N = normalize(Wn);
+// Story lawn: same emerald family as M_VoxelGrass, with fine contrast reduced about 60%.
 float px = max(length(ddx(Wp)), length(ddy(Wp)));
 float camD = length(Wp - CamPos) / 100.0;
 float2 uv = Wp.xy * 0.01;
-float macro = sin(uv.x * 0.28 + sin(uv.y * 0.21) * 1.2) * 0.55 + sin(uv.y * 0.34 - uv.x * 0.16) * 0.45;
-float mid = sin(uv.x * 0.95 + uv.y * 0.70) * 0.5 + sin(uv.x * 0.62 - uv.y * 1.05) * 0.5;
-float2 b100 = floor(Wp.xy / 100.0);
-float h100 = frac(sin(dot(b100, float2(12.9898, 78.233))) * 43758.5453);
-float block = (h100 - 0.5) * 0.035 * saturate(18.0 / max(px, 0.001));
-float3 col = Vc;
-col *= 1.0 + macro * 0.040 + mid * 0.025 + block;
+float macro = sin(uv.x * 0.26 + sin(uv.y * 0.20) * 1.2) * 0.55 + sin(uv.y * 0.32 - uv.x * 0.15) * 0.45;
+float mid = sin(uv.x * 0.85 + uv.y * 0.62);
+float3 deepEmerald  = float3(0.072, 0.305, 0.018);
+float3 springGreen  = float3(0.148, 0.435, 0.030);
+float3 sunlitMeadow = float3(0.210, 0.480, 0.036);
+float3 baseGrass = lerp(deepEmerald, springGreen, smoothstep(0.18, 0.70, macro * 0.5 + 0.5));
+baseGrass = lerp(baseGrass, sunlitMeadow, smoothstep(0.55, 0.92, macro * 0.5 + 0.5));
+float3 col = baseGrass * (1.0 + macro * 0.035 + mid * 0.018);
 float3 d100 = abs(frac(Wp / 100.0 + 0.5) - 0.5) * 100.0;
 float e = min(d100.x, d100.y);
 float bw = max(3.0, px * 1.3);
 float seam = (1.0 - smoothstep(0.0, bw, e)) * saturate(4.0 / bw);
 float seamFade = 1.0 - smoothstep(28.0, 60.0, camD);
-col *= 1.0 - seam * 0.030 * seamFade;
+col *= 1.0 - seam * 0.028 * seamFade;
 float vcLum = dot(Vc, float3(0.299, 0.587, 0.114));
-col *= lerp(0.78, 1.02, saturate(vcLum * 1.35));
+col *= lerp(0.86, 1.02, saturate(vcLum * 1.25));
 return saturate(col);
 """
 
@@ -187,6 +195,14 @@ col *= 1.0 - (1.0 - smoothstep(0.0, max(2.0, px), cobEdge * 45.0)) * 0.05 * seam
 return saturate(col);
 """
 
+SNOW_EMISSIVE = r"""
+// Snow stays white after the warm story sun and grade: add a cool self-light only on near-white snow.
+float lum = dot(Vc, float3(0.299, 0.587, 0.114));
+float neutral = 1.0 - saturate((max(Vc.r, max(Vc.g, Vc.b)) - min(Vc.r, min(Vc.g, Vc.b))) * 6.0);
+float snow = smoothstep(0.78, 0.90, lum) * neutral;
+return float3(0.62, 0.66, 0.70) * snow;
+"""
+
 def build_block():
     m = material("M_StoryVoxelCalm")
     vc = node(m, unreal.MaterialExpressionVertexColor, -1100, -240)
@@ -199,6 +215,8 @@ def build_block():
     nrm = code(m, NORMAL, {"Wn": (wn, "")}, 3, 40)
     plug(col, unreal.MaterialProperty.MP_BASE_COLOR)
     plug(nrm, unreal.MaterialProperty.MP_NORMAL)
+    emis = code(m, SNOW_EMISSIVE, {"Vc": (vc, "")}, 3, 220)
+    plug(emis, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     done(m)
     say("built M_StoryVoxelCalm")
 

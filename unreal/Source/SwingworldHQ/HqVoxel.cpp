@@ -575,7 +575,12 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const bool bFlipWind = FVector::DotProduct(FVector::CrossProduct(P2 - P0, P1 - P0), N) > 0.f;
 
 				// Astra Pass 2: dimensional directional shading (warm sunlit left/top vs cool blue-shaded right/back) + rich organic grass + crisp contact AO
-				const float Shade = (Dir == 2) ? 1.04f : (Dir == 3) ? 0.74f : (Dir == 1 || Dir == 4) ? 1.02f : 0.82f;
+				float Shade = (Dir == 2) ? 1.04f : (Dir == 3) ? 0.74f : (Dir == 1 || Dir == 4) ? 1.02f : 0.82f;
+				if (bStoryChunks && Dir != 2)
+				{
+					// Story shaded faces: cooler and lighter, not near-black.
+					Shade = FMath::Max(Shade, (Dir == 3) ? 0.86f : 0.92f);
+				}
 				const bool bAct1Colours = bStoryChunks && (Packet.Key.Contains(TEXT("act1-village-gate")) || Packet.Key.Contains(TEXT("act1-waterfall-bridge")) || Packet.Key.Contains(TEXT("act1-village-keep")));
 				// Rich green on the village's wooded eastern hill and the open valley around the castle.
 				const bool bAct1RichGreen = bAct1Colours && ((Q.X > 40.f && Q.Z > -175.f && Q.Z < 40.f) || Q.Z < -240.f);
