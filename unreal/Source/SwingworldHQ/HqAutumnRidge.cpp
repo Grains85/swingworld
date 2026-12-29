@@ -377,11 +377,11 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		struct FTreeSpec { const TCHAR* Path; FLinearColor SumTint; FLinearColor AutTint; float MinH; float MaxH; };
 		const FTreeSpec Trees[] = {
 			{ TEXT("/Game/Megaplant_Library/Tree_Norway_Maple/Tree_Norway_Maple_Forest_01/Tree_Norway_Maple_Forest_01_A.Tree_Norway_Maple_Forest_01_A"),
-			  FLinearColor(0.22f, 0.56f, 0.16f), FLinearColor(0.96f, 0.18f, 0.04f), 11.f, 18.f },
+			  FLinearColor(0.22f, 0.56f, 0.16f), FLinearColor(0.62f, 0.34f, 0.12f), 11.f, 18.f },
 			{ TEXT("/Game/Megaplant_Library/Tree_Silver_Birch/Tree_Silver_Birch_01/Tree_Silver_Birch_01_A.Tree_Silver_Birch_01_A"),
-			  FLinearColor(0.26f, 0.62f, 0.18f), FLinearColor(1.00f, 0.66f, 0.06f), 10.f, 16.f },
+			  FLinearColor(0.26f, 0.62f, 0.18f), FLinearColor(0.76f, 0.56f, 0.16f), 10.f, 16.f },
 			{ TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_A.Tree_European_Aspen_01_A"),
-			  FLinearColor(0.28f, 0.60f, 0.16f), FLinearColor(0.94f, 0.42f, 0.05f), 11.f, 17.f },
+			  FLinearColor(0.28f, 0.60f, 0.16f), FLinearColor(0.66f, 0.48f, 0.14f), 11.f, 17.f },
 			{ TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A"),
 			  FLinearColor(0.12f, 0.34f, 0.14f), FLinearColor(0.11f, 0.30f, 0.13f), 12.f, 20.f },
 		};
@@ -459,64 +459,61 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 			}
 			if (FXf.Num() > 0) { TArray<int32> Idx; Idx.Init(0, FXf.Num()); FernC->AddInstances(FXf, Idx, false); }
 		}
-		if (USkeletalMesh* ReedSK = LoadSK(TEXT("/Game/Megaplant_Library/Plant_Dry_Common_Reeds/Plant_Dry_Common_Reeds_01/Plant_Dry_Common_Reeds_01_A.Plant_Dry_Common_Reeds_01_A")))
+		// Stage C: Real Megaplant Dry Common Reeds & Bulrush in natural 3-12 m dense colonies with open water gaps
 		{
-			UInstancedSkinnedMeshComponent* ReedC = NewObject<UInstancedSkinnedMeshComponent>(Owner);
-			ReedC->SetupAttachment(Owner->GetRootComponent());
-			ReedC->SetMobility(EComponentMobility::Static);
-			ReedC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			ReedC->SetSkinnedAsset(ReedSK);
-			ReedC->SetCastShadow(false);
-			ReedC->SetCullDistances(0, 34000);
-			ReedC->RegisterComponent();
-			HoleParts.Add(ReedC);
-			const FBox RBox = ReedSK->GetImportedBounds().GetBox();
-			const float RMeshH = FMath::Max(10.f, (float)(RBox.Max.Z - RBox.Min.Z));
-			TArray<FTransform> RXf;
-			for (int32 Ri = 0; Ri < 4800; Ri++)
+			const TCHAR* ReedPaths[] = {
+				TEXT("/Game/Megaplant_Library/Plant_Dry_Common_Reeds/Plant_Dry_Common_Reeds_01/Plant_Dry_Common_Reed_A.Plant_Dry_Common_Reed_A"),
+				TEXT("/Game/Megaplant_Library/Plant_Bulrush/Plant_Bulrush_01/Plant_Common_Bulrush_01_A.Plant_Common_Bulrush_01_A"),
+			};
+			int32 TotalReeds = 0;
+			for (int32 RType = 0; RType < 2; RType++)
 			{
-				const float FwdM = Dice.FRandRange(10.f, FMath::Min(HoleLen + 35.f, 290.f));
-				const float LatM = Dice.FRandRange(-65.f, 65.f);
-				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
-				float Fw, Gr, Bk, Te, Wa;
-				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-				if (Wa < 0.84f || Wa > 1.32f || Fw < 1.0f || Gr < 1.08f) continue;
-				const float Y = FMath::Max(Hole.HeightAt(P.X, P.Y), Hole.WaterLevel - 0.18f);
-				const float S = (Dice.FRandRange(1.05f, 1.85f) * 100.f) / RMeshH;
-				RXf.Add(FTransform(FRotator(0.f, Dice.FRandRange(0.f, 360.f), 0.f), Hq::ToUnreal(P.X, Y - 0.10f, P.Y), FVector(S * 1.45f, S * 1.45f, S)));
-			}
-			if (RXf.Num() > 0) { TArray<int32> Idx; Idx.Init(0, RXf.Num()); ReedC->AddInstances(RXf, Idx, false); }
-		}
-		// Pass 3 R2: Dense golden-olive grass tufts covering bare left slope & framing foreground bunker lip!
-		{
-			TArray<UStaticMesh*> AutGrass;
-			for (const TCHAR* GP : { TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch.SM_Grass_patch"), TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_02.SM_Grass_patch_02"), TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_03.SM_Grass_patch_03") })
-			{
-				if (UStaticMesh* GM = LoadSM(GP)) AutGrass.Add(GM);
-			}
-			if (AutGrass.Num() > 0)
-			{
-				TArray<UHierarchicalInstancedStaticMeshComponent*> AGComps;
-				TArray<TArray<FTransform>> AGXfs;
-				for (UStaticMesh* GM : AutGrass) { AGComps.Add(MakeHISM(Owner, HoleParts, GM, 250.f, false)); AGXfs.AddDefaulted(); }
-				for (int32 K = 0; K < 2600; K++)
+				USkeletalMesh* ReedSK = LoadSK(ReedPaths[RType]);
+				if (!ReedSK) continue;
+				UInstancedSkinnedMeshComponent* ReedC = NewObject<UInstancedSkinnedMeshComponent>(Owner);
+				ReedC->SetupAttachment(Owner->GetRootComponent());
+				ReedC->SetMobility(EComponentMobility::Static);
+				ReedC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				ReedC->SetSkinnedAsset(ReedSK);
+				ReedC->SetCastShadow(false);
+				ReedC->SetCullDistances(0, 14000);
+				ReedC->RegisterComponent();
+				HoleParts.Add(ReedC);
+
+				const FBox RBox = ReedSK->GetImportedBounds().GetBox();
+				const float RMeshH = FMath::Max(10.f, (float)(RBox.Max.Z - RBox.Min.Z));
+				TArray<FTransform> RXf;
+				const int32 MaxInst = (RType == 0) ? 160 : 100;
+				for (int32 Ri = 0; Ri < 4500 && RXf.Num() < MaxInst; Ri++)
 				{
-					const float FwdM = Dice.FRandRange(4.f, FMath::Min(HoleLen * 0.85f, 210.f));
-					const float LatM = (K < 1800) ? Dice.FRandRange(-62.f, -8.f) : Dice.FRandRange(8.f, 52.f);
+					const float FwdM = Dice.FRandRange(6.f, FMath::Min(HoleLen + 20.f, 220.f));
+					const float LatM = Dice.FRandRange(-65.f, 85.f);
 					const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
 					float Fw, Gr, Bk, Te, Wa;
 					if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-					const bool bLip = (Bk >= 0.96f && Bk <= 1.24f && Fw >= 0.5f && Gr >= 1.05f);
-					if (!bLip && (Fw < 1.8f || Te < 2.2f || Gr < 1.15f || Bk < 1.10f || Wa < 1.02f)) continue;
-					const float Y = Hole.HeightAt(P.X, P.Y);
-					if (Y < Hole.WaterLevel + 0.10f) continue;
-					const int32 Gi = K % AutGrass.Num();
-					const FBox Box = AutGrass[Gi]->GetBoundingBox();
-					const float S = (Dice.FRandRange(0.28f, 0.54f) * 100.f) / FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
-					AGXfs[Gi].Add(FTransform(FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-6.f, 6.f)), Hq::ToUnreal(P.X, Y - 0.08f, P.Y) - FVector(0.f, 0.f, Box.Min.Z * S), FVector(S * Dice.FRandRange(2.5f, 4.2f), S * Dice.FRandRange(2.5f, 4.2f), S)));
+					if (Wa < 0.82f || Wa > 1.15f || Fw < 0.15f || Te < 3.2f || Gr < 1.08f) continue;
+					// 3-10 m wide natural reed/bulrush colonies spaced cleanly around pond shoreline with open mirror-water gaps
+					const float ColonyWave = FMath::Sin(P.X * 0.31f + P.Y * 0.22f + RType * 0.7f)
+					                       + 0.45f * FMath::Cos(P.X * 0.18f - P.Y * 0.29f);
+					if (ColonyWave < 0.10f) continue;
+					const float GroundY = Hole.HeightAt(P.X, P.Y);
+					const float Y = FMath::Max(GroundY, Hole.WaterLevel - 0.22f);
+					const float TargetH = (RType == 0) ? Dice.FRandRange(1.15f, 1.95f) : Dice.FRandRange(1.05f, 1.75f);
+					const float S = (TargetH * 100.f) / RMeshH;
+					RXf.Add(FTransform(
+						FRotator(Dice.FRandRange(-4.f, 4.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-4.f, 4.f)),
+						Hq::ToUnreal(P.X, Y - 0.14f, P.Y),
+						FVector(S * Dice.FRandRange(0.95f, 1.35f), S * Dice.FRandRange(0.95f, 1.35f), S)));
 				}
-				for (int32 i = 0; i < AGComps.Num(); i++) if (AGXfs[i].Num() > 0) AGComps[i]->AddInstances(AGXfs[i], false);
+				if (RXf.Num() > 0)
+				{
+					TArray<int32> Idx;
+					Idx.Init(0, RXf.Num());
+					ReedC->AddInstances(RXf, Idx, false);
+					TotalReeds += RXf.Num();
+				}
 			}
+			UE_LOG(LogTemp, Display, TEXT("[HQ_MAT_PARAMS] [HQ_REED_COUNT] total=%d"), TotalReeds);
 		}
 	}
 
@@ -572,45 +569,6 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 	}
 
 	// =========================================================================
-	// 6B. ROUND 2 POLISH: COVER BARE LEFT HILLSIDE WITH LAYERED AUTUMN MEADOW TUFTS & STONE-LINED LAKE SHORE
-	if (!Hole.bBlock && !Hole.bCartoon)
-	{
-		TArray<UStaticMesh*> AutumnTufts;
-		for (const TCHAR* GP : {
-			TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch.SM_Grass_patch"),
-			TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_02.SM_Grass_patch_02"),
-			TEXT("/Game/DRUID_THRONE/MESHES/SM_Grass_patch_03.SM_Grass_patch_03"),
-		})
-		{
-			if (UStaticMesh* GM = LoadSM(GP)) AutumnTufts.Add(GM);
-		}
-		if (AutumnTufts.Num() > 0)
-		{
-			TArray<UHierarchicalInstancedStaticMeshComponent*> AComps;
-			TArray<TArray<FTransform>> AXfs;
-			for (UStaticMesh* GM : AutumnTufts) { AComps.Add(MakeHISM(Owner, HoleParts, GM, 260.f, false)); AXfs.AddDefaulted(); }
-			for (int32 K = 0; K < 1100; K++)
-			{
-				const float FwdM = Dice.FRandRange(6.f, 145.f);
-				const float LatM = (K < 750) ? Dice.FRandRange(-52.f, -3.5f) : Dice.FRandRange(4.f, 48.f);
-				const FVector2D P = Tee2D + Fwd * FwdM + Right * LatM;
-				float Fw, Gr, Bk, Te, Wa;
-				if (!SampleSurface(Hole, P.X, P.Y, Fw, Gr, Bk, Te, Wa)) continue;
-				if (Fw < 1.5f || Te < 2.2f || Gr < 1.18f || Bk < 1.10f || Wa < 1.04f) continue;
-				const float Y = Hole.HeightAt(P.X, P.Y);
-				if (Y < Hole.WaterLevel + 0.12f) continue;
-				const int32 Gi = K % AutumnTufts.Num();
-				const FBox Box = AutumnTufts[Gi]->GetBoundingBox();
-				const float S = (Dice.FRandRange(0.45f, 0.95f) * 100.f) / FMath::Max(10.f, (float)(Box.Max.Z - Box.Min.Z));
-				AXfs[Gi].Add(FTransform(
-					FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRandRange(0.f, 360.f), Dice.FRandRange(-6.f, 6.f)),
-					Hq::ToUnreal(P.X, Y - 0.08f, P.Y) - FVector(0.f, 0.f, Box.Min.Z * S),
-					FVector(S * Dice.FRandRange(1.3f, 2.2f), S * Dice.FRandRange(1.3f, 2.2f), S)));
-			}
-			for (int32 i = 0; i < AComps.Num(); i++) if (AXfs[i].Num() > 0) AComps[i]->AddInstances(AXfs[i], false);
-		}
-	}
-
 	// 7. BENCHMARK CAMERA VIEWS (Overview showcasing Valley, Lake, Bridge, Waterfall & Peaks)
 	// =========================================================================
 	{
