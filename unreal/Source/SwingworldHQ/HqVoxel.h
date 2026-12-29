@@ -81,6 +81,8 @@ struct FHqVoxelDebris
 	FVector Scale3 = FVector(0.6f);
 	float Grav = 2200.f;
 	bool bSettled = false;
+	int32 Bounces = 0;
+	bool bBarrel = false;
 };
 
 struct FHqVoxelShockwave
@@ -138,6 +140,7 @@ private:
 	void SyncMobsISM();
 	void SyncDebrisAndShockwavesISM();
 	void LaunchBlock(int32 VIdx, const FVector& CenterU, bool bCollapse);
+	void ClassifyLodge();
 	void CollapseUnsupported();
 	void DropWave(TArray<int32>& Wave, int32 Budget);
 	bool IsLodgeVoxel(int32 I) const;
@@ -149,6 +152,7 @@ private:
 	int32 WaveLaunched = 0;
 	TArray<uint8> LodgeMask;
 	float PlinthTopY = 1.2f;
+	int32 BarrelDebrisSpawned = 0;
 	TArray<FHqVoxelItem> BuiltVoxels;
 	TMap<int32, UInstancedStaticMeshComponent*> DebrisMatISMs;
 	TObjectPtr<UStaticMesh> DebrisCubeMesh = nullptr;
