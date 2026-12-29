@@ -138,6 +138,7 @@ export type StoryQuestProgress = {
   version: 1;
   xp: number;
   region1: Region1QuestState;
+  region2: Region2QuestState;
   act2Unlocked: boolean;
   emeraldKey: boolean;
   valleyHero: boolean;
@@ -150,6 +151,7 @@ export function freshStoryQuestProgress(): StoryQuestProgress {
   return {
     version: 1,
     xp: 0,
+    region2: { switchLeft: false, switchRight: false, pillarCyan: false, pillarMagenta: false, pillarGold: false, shoulderLeft: false, shoulderRight: false, golemCoreHits: 0, golemDefeated: false, side0: false, side1: false, side2: false, stage0Done: false, stage1Done: false, stage2Done: false, regionComplete: false },
     region1: {
       activeStage: "act1-village-gate",
       bellRung: false,
@@ -532,4 +534,336 @@ export function isStageQuestDone(progress: StoryQuestProgress, stageIndex: numbe
   if (stageIndex === 1) return progress.region1.tntLeft && progress.region1.tntRight;
   if (stageIndex === 2) return progress.region1.bossDefeated;
   return false;
+}
+
+// ============================================================================
+// REGION 2 — KRISTALLGRUVAN / CRYSTAL MINES (Stages 3, 4, 5)
+// ============================================================================
+
+export type Region2PlaceSpec = {
+  stageIndex: number;
+  stageId: "act2-cave-entrance" | "act2-crystal-cathedral" | "act2-golem-vault";
+  title: LocalizedText;
+  subtitle: LocalizedText;
+  teePos: [number, number, number];
+  targetPos: [number, number, number];
+  majaPos: [number, number, number];
+  teeCamPos: [number, number, number];
+  teeCamLook: [number, number, number];
+  sideTargetLabel: LocalizedText;
+  zMin: number;
+  zMax: number;
+  xpReward: number;
+  rewardName: LocalizedText;
+  dialogue: {
+    start: LocalizedText;
+    mid: LocalizedText;
+    complete: LocalizedText;
+  };
+};
+
+export const REGION2_ID = "region2-crystal-mines";
+
+export const REGION2_PLACES: readonly Region2PlaceSpec[] = [
+  {
+    stageIndex: 3,
+    stageId: "act2-cave-entrance",
+    title: { sv: "Övergivna Dagbrottet", en: "Abandoned Quarry" },
+    subtitle: { sv: "Akt 2 · Kristallgruvan", en: "Act 2 · Crystal Mines" },
+    teePos: [0, 12.25, 0],
+    targetPos: [0, 7.5, -48],
+    majaPos: [-7.5, 12.0, -9.0],
+    // High terraced quarry rim looking diagonally down into pit, trestle bridge, giant cyan spire & twin switches
+    teeCamPos: [-12.0, 21.5, 16.0],
+    teeCamLook: [4.0, 10.5, -52.0],
+    sideTargetLabel: { sv: "Kranens guldlykta (+50 XP)", en: "Crane golden lantern (+50 XP)" },
+    zMin: -96,
+    zMax: 30,
+    xpReward: 150,
+    rewardName: { sv: "Gruvväxelns Nyckel", en: "Quarry Switch Key" },
+    dialogue: {
+      start: { sv: "Slå om båda spårväxlarna så rullar malmvagnen!", en: "Hit both track switches to roll the ore cart!" },
+      mid: { sv: "En spårväxel kvar! Sikta mot rälsen!", en: "One switch left! Aim for the rails!" },
+      complete: { sv: "Wohoo! Malmvagnen rullar! In i Resonanshallen!", en: "Wohoo! Ore cart rolling! Into Resonance Hall!" },
+    },
+  },
+  {
+    stageIndex: 4,
+    stageId: "act2-crystal-cathedral",
+    title: { sv: "Resonanshallen", en: "Resonance Hall" },
+    subtitle: { sv: "Akt 2 · Kristallgruvan", en: "Act 2 · Crystal Mines" },
+    teePos: [0, 8.25, -118],
+    targetPos: [0, 14.0, -172],
+    majaPos: [9.5, 8.0, -130],
+    // Wide sunlit open-roof Crystal Cathedral amphitheater across cyan lagoon toward 3 giant glowing resonance pillars
+    teeCamPos: [14.0, 18.0, -104.0],
+    teeCamLook: [-2.0, 16.5, -176.0],
+    sideTargetLabel: { sv: "Svävande ametistgeod (+50 XP)", en: "Floating amethyst geode (+50 XP)" },
+    zMin: -215,
+    zMax: -96,
+    xpReward: 250,
+    rewardName: { sv: "Resonanskristall", en: "Resonance Crystal" },
+    dialogue: {
+      start: { sv: "Klangspel! Träffa alla tre färgade kristallpelare!", en: "Chime time! Strike all three colored crystal pillars!" },
+      mid: { sv: "Vilken klang! Fortsätt med nästa kristallpelare!", en: "What a chime! Hit the remaining crystal pillar!" },
+      complete: { sv: "Valvet öppnar sig! Fram mot Kristalldammen!", en: "The vault opens! Onward to the Crystal Dam!" },
+    },
+  },
+  {
+    stageIndex: 5,
+    stageId: "act2-golem-vault",
+    title: { sv: "Kristalldammen & Golemen", en: "Crystal Dam & The Golem" },
+    subtitle: { sv: "Akt 2 · Boss: Kristallgolemen", en: "Act 2 · Boss: Crystal Golem" },
+    teePos: [0, 14.25, -236],
+    targetPos: [0, 22.0, -296],
+    majaPos: [-10.0, 14.0, -250],
+    // Grand wide-angle overlook across azure dam reservoir looking UP at 20m Crystal Golem & 68m Turquoise Spire
+    teeCamPos: [-10.0, 21.0, -220.0],
+    teeCamLook: [2.0, 27.0, -296.0],
+    sideTargetLabel: { sv: "Dammens sprickventil (+50 XP)", en: "Cracked dam valve (+50 XP)" },
+    zMin: -340,
+    zMax: -215,
+    xpReward: 500,
+    rewardName: { sv: "Kristallhjärtat", en: "Crystal Heartstone" },
+    dialogue: {
+      start: { sv: "Kristallgolemen vaktar hissen! Krossa hans axelskydd först!", en: "The Crystal Golem guards the lift! Smash his shoulder armor first!" },
+      mid: { sv: "Hans cyan-hjärta är blottat! Slå rakt in i kärnan!", en: "His cyan core is exposed! Strike straight into his heart!" },
+      complete: { sv: "BINGO! Hissen till Himmelstopparna är igång!", en: "BINGO! The Sky Peaks elevator is powered up!" },
+    },
+  },
+];
+
+export const REGION2_QUEST_TARGETS = {
+  switchLeft: { x: -11, y: 8.5, z: -48, radius: 5.5, tag: "r2-switch-left" },
+  switchRight: { x: 11, y: 8.5, z: -48, radius: 5.5, tag: "r2-switch-right" },
+  pillarCyan: { x: -16, y: 15.0, z: -172, radius: 6.0, tag: "r2-pillar-cyan" },
+  pillarMagenta: { x: 0, y: 17.5, z: -178, radius: 6.0, tag: "r2-pillar-magenta" },
+  pillarGold: { x: 16, y: 15.0, z: -172, radius: 6.0, tag: "r2-pillar-gold" },
+  shoulderLeft: { x: -8.5, y: 27.5, z: -294, radius: 5.8, tag: "r2-shoulder-left" },
+  shoulderRight: { x: 8.5, y: 27.5, z: -294, radius: 5.8, tag: "r2-shoulder-right" },
+  golemCore: { x: 0, y: 24.5, z: -293, radius: 6.2, tag: "r2-golem-core" },
+  // Optional side targets (+50 XP each)
+  sideCrane: { x: 22, y: 16.5, z: -42, radius: 4.8, tag: "r2-side-crane" },
+  sideGeode: { x: -22, y: 22.0, z: -158, radius: 5.0, tag: "r2-side-geode" },
+  sideDam: { x: 20, y: 15.0, z: -272, radius: 5.0, tag: "r2-side-dam" },
+} as const;
+
+export type Region2QuestState = {
+  switchLeft: boolean;
+  switchRight: boolean;
+  pillarCyan: boolean;
+  pillarMagenta: boolean;
+  pillarGold: boolean;
+  shoulderLeft: boolean;
+  shoulderRight: boolean;
+  golemCoreHits: number;
+  golemDefeated: boolean;
+  side0: boolean;
+  side1: boolean;
+  side2: boolean;
+  stage0Done: boolean;
+  stage1Done: boolean;
+  stage2Done: boolean;
+  regionComplete: boolean;
+};
+
+export function isRegion2Stage(stageIndex: number): boolean {
+  return stageIndex >= 3 && stageIndex <= 5;
+}
+
+export function getRegion2Place(stageIndex: number): Region2PlaceSpec {
+  const local = Math.max(0, Math.min(REGION2_PLACES.length - 1, stageIndex - 3));
+  return REGION2_PLACES[local];
+}
+
+export function getRegion2Objectives(progress: StoryQuestProgress, stageIndex: number): QuestObjectiveView[] {
+  const r2 = progress.region2;
+  if (stageIndex === 3) {
+    return [
+      { id: "r2-sw-l", label: { sv: "Vänster spårväxel", en: "Left track switch" }, done: r2.switchLeft },
+      { id: "r2-sw-r", label: { sv: "Höger spårväxel", en: "Right track switch" }, done: r2.switchRight },
+    ];
+  }
+  if (stageIndex === 4) {
+    return [
+      { id: "r2-p-c", label: { sv: "Cyan resonanspelare", en: "Cyan resonance pillar" }, done: r2.pillarCyan },
+      { id: "r2-p-m", label: { sv: "Ametist resonanspelare", en: "Amethyst resonance pillar" }, done: r2.pillarMagenta },
+      { id: "r2-p-g", label: { sv: "Guld resonanspelare", en: "Gold resonance pillar" }, done: r2.pillarGold },
+    ];
+  }
+  return [
+    { id: "r2-sh-l", label: { sv: "Vänster kristallaxel", en: "Left crystal shoulder" }, done: r2.shoulderLeft },
+    { id: "r2-sh-r", label: { sv: "Höger kristallaxel", en: "Right crystal shoulder" }, done: r2.shoulderRight },
+    {
+      id: "r2-core",
+      label: { sv: "Krossa Golemens cyan-hjärta", en: "Shatter the Golem's cyan core" },
+      done: r2.golemDefeated,
+      progressText: r2.golemCoreHits + "/2",
+    },
+  ];
+}
+
+export function getMajaDialogue(progress: StoryQuestProgress, stageIndex: number): LocalizedText {
+  const place = getRegion2Place(stageIndex);
+  const r2 = progress.region2;
+  if (stageIndex === 3) {
+    if (r2.stage0Done) return place.dialogue.complete;
+    if (r2.switchLeft || r2.switchRight) return place.dialogue.mid;
+    return place.dialogue.start;
+  }
+  if (stageIndex === 4) {
+    if (r2.stage1Done) return place.dialogue.complete;
+    if (r2.pillarCyan || r2.pillarMagenta || r2.pillarGold) return place.dialogue.mid;
+    return place.dialogue.start;
+  }
+  if (r2.golemDefeated) return place.dialogue.complete;
+  if (r2.shoulderLeft && r2.shoulderRight) return place.dialogue.mid;
+  return place.dialogue.start;
+}
+
+export function isRegion2StageDone(progress: StoryQuestProgress, stageIndex: number): boolean {
+  const r2 = progress.region2;
+  if (stageIndex === 3) return r2.stage0Done;
+  if (stageIndex === 4) return r2.stage1Done;
+  if (stageIndex === 5) return r2.stage2Done;
+  return false;
+}
+
+export function isRegion2SideDone(progress: StoryQuestProgress, stageIndex: number): boolean {
+  const r2 = progress.region2;
+  if (stageIndex === 3) return r2.side0;
+  if (stageIndex === 4) return r2.side1;
+  if (stageIndex === 5) return r2.side2;
+  return false;
+}
+
+export function applyRegion2QuestHit(
+  progress: StoryQuestProgress,
+  stageIndex: number,
+  hitTag: string | undefined,
+  hitPos: { x: number; y: number; z: number },
+): { stageCompleted: boolean; regionCompleted: boolean; xpGained: number; eventTitle?: LocalizedText } {
+  const r2 = progress.region2;
+  let stageCompleted = false;
+  let regionCompleted = false;
+  let xpGained = 0;
+  let eventTitle: LocalizedText | undefined;
+
+  const near = (t: { x: number; y: number; z: number; radius: number }) =>
+    Math.hypot(hitPos.x - t.x, hitPos.y - t.y, hitPos.z - t.z) <= t.radius;
+
+  if (stageIndex === 3) {
+    if (!r2.side0 && (hitTag === REGION2_QUEST_TARGETS.sideCrane.tag || near(REGION2_QUEST_TARGETS.sideCrane))) {
+      r2.side0 = true; xpGained += 50; eventTitle = { sv: "Kranens guldlykta! +50 XP", en: "Crane golden lantern! +50 XP" };
+    }
+    if (!r2.switchLeft && (hitTag === REGION2_QUEST_TARGETS.switchLeft.tag || near(REGION2_QUEST_TARGETS.switchLeft))) {
+      r2.switchLeft = true; xpGained += 60; eventTitle = { sv: "Vänster spårväxel omslagen!", en: "Left track switch flipped!" };
+    }
+    if (!r2.switchRight && (hitTag === REGION2_QUEST_TARGETS.switchRight.tag || near(REGION2_QUEST_TARGETS.switchRight))) {
+      r2.switchRight = true; xpGained += 60; eventTitle = { sv: "Höger spårväxel omslagen!", en: "Right track switch flipped!" };
+    }
+    if (!r2.stage0Done && r2.switchLeft && r2.switchRight) {
+      r2.stage0Done = true; stageCompleted = true; xpGained += 150;
+      eventTitle = { sv: "Malmvagnen rullar! Dagbrottet klart!", en: "Ore cart rolling! Quarry cleared!" };
+    }
+  } else if (stageIndex === 4) {
+    if (!r2.side1 && (hitTag === REGION2_QUEST_TARGETS.sideGeode.tag || near(REGION2_QUEST_TARGETS.sideGeode))) {
+      r2.side1 = true; xpGained += 50; eventTitle = { sv: "Ametistgeod krossad! +50 XP", en: "Amethyst geode smashed! +50 XP" };
+    }
+    if (!r2.pillarCyan && (hitTag === REGION2_QUEST_TARGETS.pillarCyan.tag || near(REGION2_QUEST_TARGETS.pillarCyan))) {
+      r2.pillarCyan = true; xpGained += 70; eventTitle = { sv: "Cyan kristall sjunger!", en: "Cyan crystal chimes!" };
+    }
+    if (!r2.pillarMagenta && (hitTag === REGION2_QUEST_TARGETS.pillarMagenta.tag || near(REGION2_QUEST_TARGETS.pillarMagenta))) {
+      r2.pillarMagenta = true; xpGained += 70; eventTitle = { sv: "Ametist kristall sjunger!", en: "Amethyst crystal chimes!" };
+    }
+    if (!r2.pillarGold && (hitTag === REGION2_QUEST_TARGETS.pillarGold.tag || near(REGION2_QUEST_TARGETS.pillarGold))) {
+      r2.pillarGold = true; xpGained += 70; eventTitle = { sv: "Guldkristall sjunger!", en: "Gold crystal chimes!" };
+    }
+    if (!r2.stage1Done && r2.pillarCyan && r2.pillarMagenta && r2.pillarGold) {
+      r2.stage1Done = true; stageCompleted = true; xpGained += 250;
+      eventTitle = { sv: "Resonansvalvet öppnas!", en: "Resonance vault opens!" };
+    }
+  } else if (stageIndex === 5) {
+    if (!r2.side2 && (hitTag === REGION2_QUEST_TARGETS.sideDam.tag || near(REGION2_QUEST_TARGETS.sideDam))) {
+      r2.side2 = true; xpGained += 50; eventTitle = { sv: "Dammens sprickventil träffad! +50 XP", en: "Cracked dam valve hit! +50 XP" };
+    }
+    if (!r2.shoulderLeft && (hitTag === REGION2_QUEST_TARGETS.shoulderLeft.tag || near(REGION2_QUEST_TARGETS.shoulderLeft))) {
+      r2.shoulderLeft = true; xpGained += 90; eventTitle = { sv: "Vänster axelpansar krossat!", en: "Left shoulder armor shattered!" };
+    }
+    if (!r2.shoulderRight && (hitTag === REGION2_QUEST_TARGETS.shoulderRight.tag || near(REGION2_QUEST_TARGETS.shoulderRight))) {
+      r2.shoulderRight = true; xpGained += 90; eventTitle = { sv: "Höger axelpansar krossat!", en: "Right shoulder armor shattered!" };
+    }
+    const coreHit = hitTag === REGION2_QUEST_TARGETS.golemCore.tag || near(REGION2_QUEST_TARGETS.golemCore);
+    if (!r2.golemDefeated && coreHit && r2.shoulderLeft && r2.shoulderRight) {
+      r2.golemCoreHits = Math.min(2, r2.golemCoreHits + 1);
+      xpGained += 120;
+      if (r2.golemCoreHits >= 2) {
+        r2.golemDefeated = true; r2.stage2Done = true; r2.regionComplete = true;
+        stageCompleted = true; regionCompleted = true; xpGained += 500;
+        eventTitle = { sv: "KRISTALLGOLEMEN BESEGRAD!", en: "CRYSTAL GOLEM DEFEATED!" };
+      } else {
+        eventTitle = { sv: "Träff i cyan-hjärtat (1/2)!", en: "Cyan core hit (1/2)!" };
+      }
+    }
+  }
+
+  progress.xp += xpGained;
+  return { stageCompleted, regionCompleted, xpGained, eventTitle };
+}
+
+export function sampleRegion2CameraTravel(
+  fromStage: number,
+  toStage: number,
+  tRaw: number,
+): { pos: [number, number, number]; look: [number, number, number] } {
+  const t = Math.max(0, Math.min(1, tRaw));
+  const ease = t * t * (3 - 2 * t);
+  let pts: THREE.Vector3[];
+  let looks: THREE.Vector3[];
+  if (fromStage === 2 && toStage === 3) {
+    // No-cut portal arrival gliding straight out of the Emerald Portal into the sunlit Crystal Quarry!
+    pts = [
+      new THREE.Vector3(0, 15.5, 24),
+      new THREE.Vector3(-4, 19.5, 20),
+      new THREE.Vector3(-12.0, 21.5, 16.0),
+    ];
+    looks = [
+      new THREE.Vector3(0, 14.0, -25),
+      new THREE.Vector3(2, 12.5, -45),
+      new THREE.Vector3(4.0, 10.5, -52.0),
+    ];
+  } else if (fromStage === 3 && toStage === 4) {
+    // Sweeping minecart-trestle flyover from Abandoned Quarry into sunlit Resonance Hall!
+    pts = [
+      new THREE.Vector3(-12.0, 21.5, 16.0),
+      new THREE.Vector3(-4.0, 26.0, -32.0),
+      new THREE.Vector3(10.0, 24.0, -76.0),
+      new THREE.Vector3(14.0, 18.0, -104.0),
+    ];
+    looks = [
+      new THREE.Vector3(4.0, 10.5, -52.0),
+      new THREE.Vector3(0.0, 14.0, -108.0),
+      new THREE.Vector3(-2.0, 16.0, -158.0),
+      new THREE.Vector3(-2.0, 16.5, -176.0),
+    ];
+  } else {
+    // Soaring cathedral-arch flight from Resonance Hall out to Crystal Dam & Golem Vault!
+    pts = [
+      new THREE.Vector3(14.0, 18.0, -104.0),
+      new THREE.Vector3(8.0, 28.0, -158.0),
+      new THREE.Vector3(-4.0, 27.0, -196.0),
+      new THREE.Vector3(-10.0, 21.0, -220.0),
+    ];
+    looks = [
+      new THREE.Vector3(-2.0, 16.5, -176.0),
+      new THREE.Vector3(0.0, 22.0, -238.0),
+      new THREE.Vector3(1.0, 25.0, -280.0),
+      new THREE.Vector3(2.0, 27.0, -296.0),
+    ];
+  }
+  const posCurve = new THREE.CatmullRomCurve3(pts);
+  const lookCurve = new THREE.CatmullRomCurve3(looks);
+  const p = posCurve.getPoint(ease);
+  const l = lookCurve.getPoint(ease);
+  return { pos: [p.x, p.y, p.z], look: [l.x, l.y, l.z] };
 }

@@ -33,6 +33,12 @@ import { buildThreeChunkMeshes, getVoxelMicroTexture, type ChunkMeshStats } from
 import { STORY_STAGES, buildStoryStage } from "./storyStages";
 import {
   REGION1_ID,
+  REGION2_ID,
+  REGION2_PLACES,
+  applyRegion2QuestHit,
+  isRegion2Stage,
+  isRegion2StageDone,
+  sampleRegion2CameraTravel,
   REGION1_PLACES,
   applyQuestHit,
   completeRegion1StageByDestruction,
@@ -260,9 +266,9 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     const prevRegion = this.spec?.regionId;
     const prevStage = this.stageIndex;
     const normalizedStoryIdx = this.trilogyMode === "story" ? ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length : index;
-    const seamlessRegion1 = !forceRebuild && this.trilogyMode === "story" && prevRegion === REGION1_ID && isRegion1Stage(normalizedStoryIdx) && isRegion1Stage(prevStage) && prevStage !== normalizedStoryIdx;
+    const seamlessRegion1 = !forceRebuild && this.trilogyMode === "story" && ((prevRegion === REGION1_ID && isRegion1Stage(normalizedStoryIdx) && isRegion1Stage(prevStage)) || (prevRegion === REGION2_ID && isRegion2Stage(normalizedStoryIdx) && isRegion2Stage(prevStage))) && prevStage !== normalizedStoryIdx;
     if (seamlessRegion1) {
-      const place = REGION1_PLACES[normalizedStoryIdx];
+      const place = isRegion2Stage(normalizedStoryIdx) ? REGION2_PLACES[normalizedStoryIdx - 3] : REGION1_PLACES[normalizedStoryIdx];
       this.spec.stageId = place.stageId;
       this.spec.stageIndex = normalizedStoryIdx;
       this.spec.titleSv = place.title.sv;
@@ -284,7 +290,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.travelFromStage = -1;
       this.travelToStage = -1;
       this.travelTimer = 0;
-      this.travelDuration = 0;
+      this.travelDuration = (prevStage === 2 && normalizedStoryIdx === 3) ? 2.4 : 0; if (this.travelDuration > 0) { this.travelFromStage = 2; this.travelToStage = 3; this.travelTimer = 0; }
       if (this.trilogyMode === "story") {
         this.spec = buildStoryStage(index);
       } else if (this.trilogyMode === "bomb") {
@@ -327,7 +333,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     // Apply vivid sky & fog for this stage (wider horizon for continuous Region 1 valley)
     this.scene.background = new THREE.Color(this.spec.skyTopHex).lerp(new THREE.Color(this.spec.skyHorizonHex), 0.45);
     if (this.sunLight) { const [tx, ty, tz] = this.spec.targetPos; this.sunLight.target.position.set(tx, ty, tz); this.sunLight.position.set(tx + 75, ty + 138, tz + 65); }
-    this.scene.fog = this.spec.regionId === REGION1_ID ? new THREE.FogExp2(0xabd4f2, 0.00145) : new THREE.Fog(this.spec.fogHex, 150, 440);
+    this.scene.fog = (this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? new THREE.FogExp2(this.spec.regionId === REGION2_ID ? 0xbce6ff : 0xdaf0ff, 0.00042) : new THREE.Fog(this.spec.fogHex, 150, 440);
 
     if (!seamlessRegion1) this.rebuildWebMeshes();
     if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
@@ -336,7 +342,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     }
     this.resetBallToTee();
     this.aimAtTarget();
-    this.ctx.setHint(this.spec.regionId === REGION1_ID ? "" : L(this.spec.objectiveSv, this.spec.objectiveEn));
+    this.ctx.setHint((this.spec.regionId === REGION1_ID || this.spec.regionId === REGION2_ID) ? "" : L(this.spec.objectiveSv, this.spec.objectiveEn));
     this.hudDirty = true;
     this.renderHud();
   }
@@ -560,7 +566,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const npc = this.tureNpcs[i];
       npc.scale.y = 1 + Math.sin(animT + i) * 0.025;
       const ex = npc.getObjectByName('questEx');
-      const done = isStageQuestDone(this.storyQuestProgress, i);
+      const done = this.spec.regionId === REGION2_ID ? isRegion2StageDone(this.storyQuestProgress, i + 3) : isStageQuestDone(this.storyQuestProgress, i);
       const qm = npc.getObjectByName('questDone');
       if (ex) { ex.visible = !done; ex.position.y = 3.35 + Math.sin(animT * 1.6 + i) * 0.22; ex.rotation.y = animT * 0.8; }
       if (qm) { qm.visible = done; qm.position.y = 3.35 + Math.sin(animT * 1.8 + i) * 0.24; qm.rotation.y = animT * 1.1; }
@@ -568,7 +574,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     for (let i = 0; i < this.questBeacons.length; i++) {
       const b = this.questBeacons[i]; const sc = 1 + Math.sin(animT * 1.8 + i) * 0.07; b.scale.set(sc, sc, 1);
     }
-    if (this.worldChangesGroup && this.spec.regionId === REGION1_ID) {
+    if (this.worldChangesGroup && this.spec.regionId === REGION2_ID) {
+      const r2 = this.storyQuestProgress.region2;
+      const oc = this.worldChangesGroup.getObjectByName('r2OreCart'); if (oc) oc.visible = r2.stage0Done;
+      const rb = this.worldChangesGroup.getObjectByName('r2ResBeams'); if (rb) rb.visible = r2.stage1Done;
+      const rv = this.worldChangesGroup.getObjectByName('r2Victory'); if (rv) rv.visible = r2.golemDefeated;
+      if (r2.golemDefeated) { for (let vi = 0; vi < this.spec.voxels.length; vi++) { const vx = this.spec.voxels[vi]; if (vx.alive && (vx.tag === 'r2-golem-body' || vx.tag === 'r2-golem-core' || vx.tag === 'r2-shoulder-left' || vx.tag === 'r2-shoulder-right')) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); } } }
+    } else if (this.worldChangesGroup && this.spec.regionId === REGION1_ID) {
       const r1 = this.storyQuestProgress.region1;
       const br = this.worldChangesGroup.getObjectByName('rebuiltBridge');
       if (br) br.visible = r1.tntLeft && r1.tntRight;
@@ -852,7 +864,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         this.hqRemovedQueue.push(i);
         this.hideWebVoxel(i, v.mat);
         sampleColor = VOXEL_PALETTE[v.mat]?.hex ?? sampleColor;
-        if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex) && v.tag?.startsWith("quest-")) {
+        if (this.trilogyMode === "story" && isRegion2Stage(this.stageIndex) && v.tag?.startsWith("r2-")) {
+          const r2Res = applyRegion2QuestHit(this.storyQuestProgress, this.stageIndex, v.tag, { x: v.x, y: v.y, z: v.z });
+          if (r2Res.eventTitle) this.showCallout(L(r2Res.eventTitle.sv, r2Res.eventTitle.en), 2.4);
+          if (r2Res.xpGained > 0 || r2Res.stageCompleted) { saveStoryQuestProgress(this.storyQuestProgress); this.hudDirty = true; }
+        } else if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex) && v.tag?.startsWith("quest-")) {
           const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, v.tag, [v.x, v.y, v.z], radius, this.crownedShots);
           if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
           if (qRes.changed) this.hudDirty = true;
@@ -870,7 +886,11 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
     }
 
-    if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
+    if (this.trilogyMode === "story" && isRegion2Stage(this.stageIndex)) {
+      const r2Res = applyRegion2QuestHit(this.storyQuestProgress, this.stageIndex, undefined, { x: cx, y: cy, z: cz });
+      if (r2Res.eventTitle) this.showCallout(L(r2Res.eventTitle.sv, r2Res.eventTitle.en), 2.4);
+      if (r2Res.xpGained > 0 || r2Res.stageCompleted) { saveStoryQuestProgress(this.storyQuestProgress); this.hudDirty = true; }
+    } else if (this.trilogyMode === "story" && isRegion1Stage(this.stageIndex)) {
       const qRes = applyQuestHit(this.storyQuestProgress, this.stageIndex, this.shotSerial, undefined, [cx, cy, cz], radius, this.crownedShots);
       if (qRes.callout) this.showCallout(L(qRes.callout.sv, qRes.callout.en), 2.4);
       if (qRes.changed) this.hudDirty = true;
@@ -1117,13 +1137,13 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const lookZ = -Math.cos(this.aimYaw) * 60;
       const travelSample =
         this.travelDuration > 0 && this.travelTimer < this.travelDuration
-          ? sampleRegion1CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration)
+          ? (this.spec.regionId === REGION2_ID ? sampleRegion2CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration) : sampleRegion1CameraTravel(this.travelFromStage, this.travelToStage, this.travelTimer / this.travelDuration))
           : null;
       if (travelSample) {
         targetPos.set(travelSample.pos[0], travelSample.pos[1], travelSample.pos[2]);
         targetLook.set(travelSample.look[0], travelSample.look[1], travelSample.look[2]);
       } else {
-        const r1Place = this.spec.regionId === REGION1_ID ? REGION1_PLACES[this.stageIndex] : null;
+        const r1Place = this.spec.regionId === REGION1_ID ? REGION1_PLACES[this.stageIndex] : (this.spec.regionId === REGION2_ID ? REGION2_PLACES[Math.max(0, Math.min(2, this.stageIndex - 3))] : null);
         if (r1Place) {
           targetPos.set(r1Place.teeCamPos[0] - Math.sin(this.aimYaw) * 2.2, r1Place.teeCamPos[1], r1Place.teeCamPos[2]);
           targetLook.set(r1Place.teeCamLook[0] + Math.sin(this.aimYaw) * 14, r1Place.teeCamLook[1], r1Place.teeCamLook[2]);
@@ -1413,6 +1433,56 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       this.worldGroup.add(wc);
       this.worldChangesGroup = wc;
     }
+    if (this.spec.regionId === REGION2_ID) {
+      for (let pi = 0; pi < REGION2_PLACES.length; pi++) {
+        const pl = REGION2_PLACES[pi];
+        const mg = new THREE.Group();
+        const jacket = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.45, 0.8), new THREE.MeshStandardMaterial({ color: 0xe68a2e, roughness: 0.55 })); jacket.position.y = 1.1; mg.add(jacket);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), new THREE.MeshStandardMaterial({ color: 0xf6cba8, roughness: 0.55 })); head.position.y = 2.35; mg.add(head);
+        const hair = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.85, 1.15), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.5 })); hair.position.set(0, 2.55, -0.15); mg.add(hair);
+        const helm = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.52, 1.32), new THREE.MeshStandardMaterial({ color: 0xffd238, metalness: 0.3, roughness: 0.35 })); helm.position.y = 3.0; mg.add(helm);
+        const gog = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.38, 0.25), new THREE.MeshBasicMaterial({ color: 0x38f2ff })); gog.position.set(0, 2.48, 0.52); mg.add(gog);
+        const ex = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.15, 0.32), new THREE.MeshBasicMaterial({ color: 0xffe048 })); ex.name = 'questEx'; ex.position.y = 4.2; mg.add(ex);
+        const qm = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshBasicMaterial({ color: 0x34f5a8 })); qm.name = 'questDone'; qm.position.y = 4.2; qm.visible = false; mg.add(qm);
+        mg.scale.setScalar(1.35); mg.position.set(pl.majaPos[0], pl.majaPos[1], pl.majaPos[2]);
+        this.worldGroup.add(mg); this.tureNpcs.push(mg);
+      }
+      // Region 2 dynamic world changes: rolling golden ore cart (P1), resonance light beams (P2), Sky Elevator + Hero Banners + Fireworks + Cheering Miners (P3)!
+      const wc2 = new THREE.Group(); wc2.name = 'region2WorldChanges';
+      const oreCart = new THREE.Group(); oreCart.name = 'r2OreCart'; oreCart.visible = false;
+      const cartBody = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.2, 2.8), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.5, roughness: 0.4 })); cartBody.position.set(0, 8.8, -48); oreCart.add(cartBody);
+      const orePile = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8), new THREE.MeshBasicMaterial({ color: 0x38f2ff })); orePile.position.set(0, 10.3, -48); oreCart.add(orePile);
+      wc2.add(oreCart);
+      const resBeams = new THREE.Group(); resBeams.name = 'r2ResBeams'; resBeams.visible = false;
+      for (const [px, col] of [[-16, 0x22e8ff], [0, 0xd478ff], [16, 0xffd84d]]) {
+        const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 36, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55 }));
+        bm.position.set(px, 28, -174); resBeams.add(bm);
+      }
+      wc2.add(resBeams);
+      const r2Victory = new THREE.Group(); r2Victory.name = 'r2Victory'; r2Victory.visible = false;
+      const elevBeam = new THREE.Mesh(new THREE.CylinderGeometry(5.0, 6.8, 65, 18, 1, true), new THREE.MeshBasicMaterial({ color: 0x38f2ff, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }));
+      elevBeam.position.set(0, 44, -296); r2Victory.add(elevBeam);
+      const elevRing = new THREE.Mesh(new THREE.TorusGeometry(7.5, 0.55, 10, 28), new THREE.MeshBasicMaterial({ color: 0xffe066, side: THREE.DoubleSide }));
+      elevRing.position.set(0, 26, -293); r2Victory.add(elevRing);
+      for (const [fx, fy, fz, col] of [[-18, 46, -286, 0x22e8ff], [18, 48, -286, 0xd478ff], [0, 55, -292, 0xffe066], [-10, 42, -278, 0x3bf09c], [10, 43, -278, 0xff6b9d]]) {
+        for (let r = 0; r < 12; r++) {
+          const a = (r / 12) * Math.PI * 2;
+          const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.8), new THREE.MeshBasicMaterial({ color: col }));
+          sp.position.set(fx + Math.cos(a) * 3.8, fy + Math.sin(a) * 3.2, fz + Math.sin(a) * 2.5); r2Victory.add(sp);
+        }
+      }
+      for (const [vx, vz, col] of [[-12, -262, 0x38bdf8], [-6, -260, 0xa855f7], [0, -261, 0xffd238], [6, -260, 0x34d399], [12, -262, 0xf97316]]) {
+        const vg = new THREE.Group();
+        const bd = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.5, 0.8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 })); bd.position.y = 1.2; vg.add(bd);
+        const hd = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), new THREE.MeshStandardMaterial({ color: 0xf6cba8, roughness: 0.55 })); hd.position.y = 2.45; vg.add(hd);
+        const hm = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.45, 1.25), new THREE.MeshStandardMaterial({ color: 0xffd238 })); hm.position.y = 3.05; vg.add(hm);
+        const aL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.2, 0.35), new THREE.MeshStandardMaterial({ color: col })); aL.position.set(-0.8, 2.3, 0); aL.rotation.z = 0.55; vg.add(aL);
+        const aR = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.2, 0.35), new THREE.MeshStandardMaterial({ color: col })); aR.position.set(0.8, 2.3, 0); aR.rotation.z = -0.55; vg.add(aR);
+        vg.scale.setScalar(1.35); vg.position.set(vx, 16.5, vz); r2Victory.add(vg);
+      }
+      wc2.add(r2Victory);
+      this.worldGroup.add(wc2); this.worldChangesGroup = wc2;
+    }
     if (this.spec.terrainChunks && this.spec.terrainChunks.length > 0) {
       const built = buildThreeChunkMeshes(this.spec.terrainChunks);
       this.worldGroup.add(built.group);
@@ -1579,7 +1649,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     document.body.append(el);
     this.hudEl = el;
     this.renderHud();
-    this.dockHint(); if (this.hintNode) this.hintNode.style.display = this.spec?.regionId === REGION1_ID ? "none" : "";
+    this.dockHint(); if (this.hintNode) this.hintNode.style.display = (this.spec?.regionId === REGION1_ID || this.spec?.regionId === REGION2_ID) ? "none" : "";
   }
 
   /**

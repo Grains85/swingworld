@@ -6,6 +6,7 @@
 
 import { VoxelBuilder } from "./builder";
 import { buildRegion1StoryStage } from "./storyRegion1World";
+import { buildRegion2StoryStage } from "./storyRegion2World";
 import {
   MobKind,
   VOXEL_FLAG_DESTRUCTIBLE,
@@ -36,9 +37,9 @@ export const STORY_STAGES: readonly StoryStageMeta[] = [
   { id: "act1-waterfall-bridge", act: 1, chapter: 2, titleSv: "Vattenfallsbron", titleEn: "Waterfall Bridge", subtitleSv: "Akt 1 · Smaragddalen", subtitleEn: "Act 1 · Emerald Valley", objectiveSv: "Rasera stenbron framför vattenfallet!", objectiveEn: "Collapse the stone bridge before the waterfall!", parShots: 3, targetPct: 38 },
   { id: "act1-village-keep", act: 1, chapter: 3, titleSv: "Byns Borgtorn", titleEn: "Village Keep & Slimes", subtitleSv: "Akt 1 · Smaragddalen", subtitleEn: "Act 1 · Emerald Valley", objectiveSv: "Fäll vakttornen och rensa slem-mobsen!", objectiveEn: "Topple the watchtowers & clear the roaming slimes!", parShots: 4, targetPct: 40 },
   // Act 2: Whispering Caves & Crystal Mines
-  { id: "act2-cave-entrance", act: 2, chapter: 4, titleSv: "Grottmynningen", titleEn: "Whispering Cave Gate", subtitleSv: "Akt 2 · Kristallgruvan", subtitleEn: "Act 2 · Crystal Mines", objectiveSv: "Skjut igenom grottporten och malmpelarna!", objectiveEn: "Smash through the cave seal & glowing ore pillars!", parShots: 3, targetPct: 36 },
-  { id: "act2-crystal-cathedral", act: 2, chapter: 5, titleSv: "Kristallkatedralen", titleEn: "Crystal Cavern", subtitleSv: "Akt 2 · Kristallgruvan", subtitleEn: "Act 2 · Crystal Mines", objectiveSv: "Kedjespräng kristallgeoderna i grottan!", objectiveEn: "Chain-detonate the giant crystal geodes!", parShots: 4, targetPct: 42 },
-  { id: "act2-golem-vault", act: 2, chapter: 6, titleSv: "Stengolemens Valv", titleEn: "Stone Golem Boss Vault", subtitleSv: "Akt 2 · Boss-strid", subtitleEn: "Act 2 · Boss Battle", objectiveSv: "Besegra Voxel-Stengolemen i guldvalvet!", objectiveEn: "Defeat the Voxel Stone Golem in the gold vault!", parShots: 4, targetPct: 45 },
+  { id: "act2-cave-entrance", act: 2, chapter: 4, titleSv: "Övergivna Dagbrottet", titleEn: "Abandoned Quarry", subtitleSv: "Akt 2 · Kristallgruvan", subtitleEn: "Act 2 · Crystal Mines", objectiveSv: "Skjut igenom grottporten och malmpelarna!", objectiveEn: "Smash through the cave seal & glowing ore pillars!", parShots: 3, targetPct: 36 },
+  { id: "act2-crystal-cathedral", act: 2, chapter: 5, titleSv: "Resonanshallen", titleEn: "Resonance Hall", subtitleSv: "Akt 2 · Kristallgruvan", subtitleEn: "Act 2 · Crystal Mines", objectiveSv: "Kedjespräng kristallgeoderna i grottan!", objectiveEn: "Chain-detonate the giant crystal geodes!", parShots: 4, targetPct: 42 },
+  { id: "act2-golem-vault", act: 2, chapter: 6, titleSv: "Kristalldammen & Golemen", titleEn: "Crystal Dam & The Golem", subtitleSv: "Akt 2 · Boss-strid", subtitleEn: "Act 2 · Boss Battle", objectiveSv: "Besegra Voxel-Stengolemen i guldvalvet!", objectiveEn: "Defeat the Voxel Stone Golem in the gold vault!", parShots: 4, targetPct: 45 },
   // Act 3: Sky Peaks & Mountain Passes
   { id: "act3-eagle-bridge", act: 3, chapter: 7, titleSv: "Örnpikens Hängbro", titleEn: "Eagle Peak Bridge", subtitleSv: "Akt 3 · Himmelsbergen", subtitleEn: "Act 3 · Sky Peaks", objectiveSv: "Kapa tvillingtornen över bergsklyftan!", objectiveEn: "Demolish the twin towers spanning the mountain gorge!", parShots: 3, targetPct: 38 },
   { id: "act3-snow-fortress", act: 3, chapter: 8, titleSv: "Snöfästningen", titleEn: "Alpine Snow Fortress", subtitleSv: "Akt 3 · Himmelsbergen", subtitleEn: "Act 3 · Sky Peaks", objectiveSv: "Krossa ismurarna och snövakterna!", objectiveEn: "Shatter the ice battlements & mountain sentries!", parShots: 4, targetPct: 40 },
@@ -56,6 +57,7 @@ export const STORY_STAGES: readonly StoryStageMeta[] = [
 export function buildStoryStage(index: number): VoxelSceneSpec {
   const clamped = ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length;
   if (clamped < 3) return buildRegion1StoryStage(clamped);
+  if (clamped >= 3 && clamped <= 5) return buildRegion2StoryStage(clamped);
   const safeIdx = ((index % STORY_STAGES.length) + STORY_STAGES.length) % STORY_STAGES.length;
   const meta = STORY_STAGES[safeIdx];
   const b = new VoxelBuilder(1000 + safeIdx * 97);

@@ -1,0 +1,418 @@
+// ============================================================================
+// Blockkaos Story — Region 2: KRISTALLGRUVAN / CRYSTAL MINES (Stages 3, 4, 5)
+// Built on the exact same chunked visible-face voxel engine as Region 1.
+// Completely distinct biome & silhouettes:
+//   - Sunlit open-air terraced Alpine Crystal Quarry & Geode Gorge (650 m+)
+//   - Warm ochre-sandstone & dark charcoal-slate cliff terraces (zero dark gloom!)
+//   - Colossal 45-68 m glowing turquoise & amethyst crystal spires + sunlit cavern arches
+//   - Place 1 (Stage 3): Övergivna Dagbrottet (Abandoned Quarry, timber trestle, twin switches)
+//   - Place 2 (Stage 4): Resonanshallen (Crystal Cathedral amphitheater, lagoon, 3 colored pillars)
+//   - Place 3 (Stage 5): Kristalldammen & Golemen (Underground Dam, 20 m Crystal Golem, 68 m Spire)
+//   - No-cut arrival from Region 1's Emerald Portal at z = +26!
+// ============================================================================
+
+import { VoxelBuilder } from "./builder";
+import {
+  VOXEL_FLAG_BOSS,
+  VOXEL_FLAG_DESTRUCTIBLE,
+  VOXEL_FLAG_GLOW,
+  VOXEL_FLAG_TARGET,
+  VoxelMat,
+  type VoxelSceneSpec,
+} from "./palette";
+import { REGION2_ID, REGION2_PLACES, REGION2_QUEST_TARGETS } from "./storyQuest";
+import {
+  CHUNK_MAT_EMISSIVE,
+  CHUNK_MAT_OPAQUE,
+  CHUNK_MAT_WATER,
+  VoxelVolume,
+  type VoxelChunkData,
+} from "./voxelChunkMesher";
+
+function hash2(x: number, z: number, seed = 17): number {
+  const n = Math.sin(x * 127.1 + z * 311.7 + seed * 74.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function hash3i(x: number, y: number, z: number, seed = 23): number {
+  const n = Math.sin(x * 127.1 + y * 269.5 + z * 419.2 + seed * 53.3) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function valueNoise2D(x: number, z: number, seed = 19): number {
+  const xi = Math.floor(x);
+  const zi = Math.floor(z);
+  const xf = x - xi;
+  const zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = zf * zf * (3 - 2 * zf);
+  const a = hash2(xi, zi, seed);
+  const b = hash2(xi + 1, zi, seed);
+  const c = hash2(xi, zi + 1, seed);
+  const d = hash2(xi + 1, zi + 1, seed);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
+function fbm2D(x: number, z: number, seed = 19, octaves = 3): number {
+  let sum = 0;
+  let amp = 0.5;
+  let freq = 1;
+  let norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    sum += valueNoise2D(x * freq, z * freq, seed + i * 31) * amp;
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2.02;
+  }
+  return sum / norm;
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = clamp((x - e0) / Math.max(0.0001, e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+// Distinct warm-sandstone, charcoal-slate, glowing cyan & amethyst palettes (NOT a green valley!)
+const PAL_SLATE = [0x475569, 0x3b4859, 0x56667c, 0x334155] as const;
+const PAL_SANDSTONE = [0xd6a76c, 0xc79558, 0xe0b57c, 0xb8844a] as const;
+const PAL_QUARRY_FLOOR = [0xcab08a, 0xbda17a, 0xd4bc98, 0xb0936d] as const;
+const PAL_TIMBER = [0x8b5a2b, 0x7a4d23, 0x9c6835, 0x6b411c] as const;
+const PAL_CYAN_CRYSTAL = [0x22e8ff, 0x45f2ff, 0x0ed0eb, 0x80f8ff] as const;
+const PAL_AMETHYST = [0xc054ff, 0xd478ff, 0xa238e6, 0xe69eff] as const;
+const PAL_LAGOON = [0x14c8e6, 0x24d8f2, 0x0eb5d4] as const;
+
+export const REGION2_WATER_LEVEL = 5.5;
+
+/** Heightfield for Region 2: terraced canyon corridor flanked by soaring 95-145m jagged crystal peaks! */
+export function region2GroundY(x: number, z: number): number {
+  // Base canyon floor rises cleanly by zone:
+  // Place 1 Quarry (z=+30..-90): tee plateau y=12, quarry pit y=6.5
+  // Place 2 Resonance Hall (z=-96..-215): lagoon bowl y=3.5..8.0, pillar terrace y=10
+  // Place 3 Crystal Dam & Golem (z=-215..-330): overlook tee y=14, reservoir y=4.0, boss dam plaza y=16.5
+  let floorY = 10.0;
+  if (z > -20) {
+    floorY = 12.0; // Arrival & Tee 4 plateau
+  } else if (z > -88) {
+    const pitT = smoothstep(-16, -30, z) * (1 - smoothstep(-74, -88, z));
+    floorY = 12.0 - pitT * 5.2; // Recessed quarry floor y=6.8
+  } else if (z > -132) {
+    floorY = 8.0; // Tee 5 amphitheater lip
+  } else if (z > -196) {
+    // Resonance lagoon bowl between Tee 5 and the 3 pillars
+    const inPool = smoothstep(-132, -142, z) * (1 - smoothstep(-158, -168, z)) * (1 - smoothstep(14, 28, Math.abs(x)));
+    const onDais = smoothstep(-162, -170, z);
+    floorY = 8.0 - inPool * 4.5 + onDais * 3.0;
+  } else if (z > -250) {
+    floorY = 14.0; // Tee 6 dam overlook
+  } else if (z > -282) {
+    // Azure underground dam reservoir between Tee 6 and Crystal Golem Dam
+    const inRes = smoothstep(-250, -258, z) * (1 - smoothstep(-276, -284, z)) * (1 - smoothstep(18, 34, Math.abs(x)));
+    floorY = 14.0 - inRes * 10.5;
+  } else {
+    floorY = 16.5; // Monumental Crystal Dam & Boss Vault plateau
+  }
+
+  // Stepped quarry canyon walls rising dramatically outside |x| > 34
+  const absX = Math.abs(x);
+  const canyonWall = smoothstep(32, 92, absX) * 72.0;
+  const outerPeaks = smoothstep(85, 220, absX) * 75.0;
+  const northBackdrop = smoothstep(-320, -470, z) * 115.0;
+  const southBackdrop = smoothstep(45, 175, z) * 85.0;
+
+  const ridgeNoise = fbm2D(x * 0.014, z * 0.014, 709, 3);
+  const crag = (ridgeNoise - 0.35) * (28.0 * smoothstep(28, 85, absX) + 34.0 * smoothstep(-310, -430, z));
+
+  let y = floorY + canyonWall + outerPeaks + northBackdrop + southBackdrop + Math.max(0, crag);
+  // Crisp stepped quarry terraces on mid canyon walls (40 < |x| < 88)
+  if (absX > 36 && absX < 92 && z < 35 && z > -330) {
+    y = Math.round(y / 5.0) * 5.0;
+  }
+  return Math.max(1.5, y);
+}
+
+/** Build a soaring faceted crystal spire cluster (completely distinct silhouette!) */
+function buildCrystalSpire(
+  vol: VoxelVolume,
+  cx: number,
+  baseY: number,
+  cz: number,
+  radius: number,
+  height: number,
+  tiltX: number,
+  tiltZ: number,
+  pal: readonly number[],
+): void {
+  const steps = Math.max(6, Math.ceil(height / 1.4));
+  for (let i = 0; i <= steps; i++) {
+    const frac = i / steps;
+    const y = baseY + frac * height;
+    const r = radius * (1 - frac * 0.88);
+    const ox = cx + tiltX * frac * height;
+    const oz = cz + tiltZ * frac * height;
+    const col = pal[Math.floor(hash3i(Math.round(ox), i, Math.round(oz), 41) * pal.length)];
+    const mat = frac > 0.35 ? CHUNK_MAT_EMISSIVE : CHUNK_MAT_OPAQUE;
+    vol.fillWorldBox(ox - r, y, oz - r, ox + r, y + 1.6, oz + r, col, mat, 10);
+  }
+}
+
+/** Build a sunlit arched stone cavern rib spanning the gorge overhead (lets bright midday sun pour through!) */
+function buildCavernArch(vol: VoxelVolume, zCenter: number, spanX: number, archTopY: number, thickness = 7): void {
+  for (let x = -spanX; x <= spanX; x += 2.0) {
+    const t = x / spanX;
+    const archY = archTopY - t * t * (archTopY - 28);
+    vol.fillMasonryBox(
+      x - 1.5, archY - thickness * 0.6, zCenter - thickness * 0.5,
+      x + 1.5, archY + thickness * 0.5, zCenter + thickness * 0.5,
+      PAL_SLATE,
+      10,
+    );
+    // Hanging amethyst crystal stalactites under the arch flanks
+    if (Math.abs(x) > 16 && Math.abs(x) < spanX - 8 && Math.abs(Math.round(x)) % 12 === 0) {
+      buildCrystalSpire(vol, x, archY - 11, zCenter, 1.4, 9.5, 0, 0, PAL_AMETHYST);
+    }
+  }
+}
+
+/** Place 1 (Stage 3): Abandoned Quarry — Arrival Portal, Timber Minecart Trestle, Quarry Crane & Crystal Clusters */
+function buildPlace1Quarry(vol: VoxelVolume): void {
+  // 1. Arrival Emerald Portal Arch behind Tee 4 (z = +24) for seamless no-cut arrival from Region 1!
+  const py = 12.0;
+  const pz = 24.0;
+  vol.fillMasonryBox(-7.5, py, pz - 1.5, -4.5, py + 14.0, pz + 1.5, PAL_SLATE, 10);
+  vol.fillMasonryBox(4.5, py, pz - 1.5, 7.5, py + 14.0, pz + 1.5, PAL_SLATE, 10);
+  vol.fillWorldBox(-8.0, py + 13.5, pz - 1.8, 8.0, py + 15.8, pz + 1.8, 0xffd238, CHUNK_MAT_EMISSIVE, 6);
+  vol.fillWorldBox(-4.3, py + 0.5, pz - 0.4, 4.3, py + 13.2, pz + 0.4, 0x26f0c8, CHUNK_MAT_EMISSIVE, 8);
+
+  // 2. Timber Minecart Trestle Bridge spanning across the Quarry Pit at z = -48 (x = -26..+26)
+  const trY = 7.0;
+  const trZ = -48;
+  // Wooden support bents
+  for (const bx of [-22, -11, 0, 11, 22]) {
+    vol.fillMasonryBox(bx - 1.0, 2.0, trZ - 2.2, bx + 1.0, trY, trZ + 2.2, PAL_TIMBER, 8);
+  }
+  // Trestle deck & twin iron minecart rails
+  vol.fillMasonryBox(-28, trY - 0.6, trZ - 2.8, 28, trY + 0.4, trZ + 2.8, PAL_TIMBER, 8);
+  vol.fillWorldBox(-28, trY + 0.4, trZ - 1.3, 28, trY + 0.85, trZ - 0.7, 0xdbeafe, CHUNK_MAT_OPAQUE, 4);
+  vol.fillWorldBox(-28, trY + 0.4, trZ + 0.7, 28, trY + 0.85, trZ + 1.3, 0xdbeafe, CHUNK_MAT_OPAQUE, 4);
+
+  // 3. Tall Timber Quarry Crane on East Pit Rim (x = 24, z = -42) holding the optional Golden Lantern side target!
+  vol.fillMasonryBox(24, 6.0, -44, 28, 23.0, -40, PAL_TIMBER, 10);
+  vol.fillMasonryBox(18, 21.5, -43, 29, 23.2, -41, PAL_TIMBER, 8); // jib arm reaching over pit
+  vol.fillWorldBox(21.7, 17.5, -42.3, 22.3, 21.5, -41.7, 0x334155, CHUNK_MAT_OPAQUE, 4); // cable
+
+  // 4. Quarry Crusher Millhouse on West Rim (x = -26, z = -56) with glowing cyan ore hopper
+  vol.fillMasonryBox(-32, 6.0, -64, -21, 18.0, -50, PAL_SLATE, 10);
+  vol.fillMasonryBox(-33, 18.0, -65, -20, 20.0, -49, PAL_SANDSTONE, 10);
+  vol.fillWorldBox(-24, 11.0, -50.2, -20.5, 15.0, -49.2, 0x22e8ff, CHUNK_MAT_EMISSIVE, 6);
+
+  // 5. Dramatic flanking Giant Cyan & Amethyst Crystal Spires framing the Quarry Vista (uncropped below HUD!)
+  buildCrystalSpire(vol, -26, 10, -72, 4.2, 34, 0.14, 0.04, PAL_CYAN_CRYSTAL);
+  buildCrystalSpire(vol, -19, 8, -76, 2.8, 22, 0.22, -0.05, PAL_AMETHYST);
+  buildCrystalSpire(vol, 28, 10, -68, 4.5, 36, -0.15, 0.05, PAL_CYAN_CRYSTAL);
+  buildCrystalSpire(vol, 20, 8, -74, 2.6, 21, -0.2, 0.04, PAL_AMETHYST);
+  // Warm golden mine lanterns along Tee 4 rim (kept clear of center sightline)
+  for (const [lx, lz] of [[-12, -10], [12, -10], [-16, -32], [16, -32]]) {
+    const ly = region2GroundY(lx, lz);
+    vol.fillWorldBox(lx - 0.3, ly, lz - 0.3, lx + 0.3, ly + 4.0, lz + 0.3, 0x5c3a1e, CHUNK_MAT_OPAQUE, 4);
+    vol.fillWorldBox(lx - 0.5, ly + 3.6, lz - 0.5, lx + 0.5, ly + 4.6, lz + 0.5, 0xffdf6b, CHUNK_MAT_EMISSIVE, 4);
+  }
+}
+
+/** Place 2 (Stage 4) & Place 3 (Stage 5) stubs — expanded in Commits 2 & 3! */
+function buildPlace2And3Foundations(vol: VoxelVolume): void {
+  // Overhead sunlit stone cavern arches spanning the gorge (letting bright midday sun flood the amphitheater!)
+  buildCavernArch(vol, -102, 54, 58, 7);
+  buildCavernArch(vol, -152, 58, 66, 8);
+  buildCavernArch(vol, -214, 56, 62, 7);
+  // Colossal 68m Turquoise Crystal Spire rising behind Place 3's Golem Vault (visible right from Tee 4, 5 & 6!)
+  buildCrystalSpire(vol, 0, 16, -326, 9.5, 68, 0.02, 0.0, PAL_CYAN_CRYSTAL);
+  buildCrystalSpire(vol, -15, 16, -320, 5.5, 44, -0.18, 0.04, PAL_AMETHYST);
+  buildCrystalSpire(vol, 15, 16, -320, 5.5, 46, 0.18, 0.04, PAL_AMETHYST);
+}
+
+function buildInnerGorgeTerrain(): VoxelChunkData[] {
+  const vol = new VoxelVolume(1.0);
+  const xMin = -112;
+  const xMax = 112;
+  const zMin = -344;
+  const zMax = 48;
+
+  for (let z = zMin; z <= zMax; z++) {
+    for (let x = xMin; x <= xMax; x++) {
+      const topY = Math.round(region2GroundY(x, z));
+      const nX = Math.round(region2GroundY(x + 1, z));
+      const pX = Math.round(region2GroundY(x - 1, z));
+      const nZ = Math.round(region2GroundY(x, z + 1));
+      const pZ = Math.round(region2GroundY(x, z - 1));
+      const minNb = Math.min(nX, pX, nZ, pZ);
+      const depth = Math.max(2, Math.min(14, topY - minNb + 2));
+
+      const isLagoon = topY < REGION2_WATER_LEVEL && Math.abs(x) < 34 && z < -128 && z > -288;
+      const isSteep = topY - minNb >= 3;
+      const band = Math.floor(topY / 6) % 2;
+
+      for (let dy = 0; dy < depth; dy++) {
+        const gy = topY - dy;
+        let hex: number;
+        if (dy === 0 && !isSteep && Math.abs(x) < 32) {
+          // Sunlit warm ochre-sandstone quarry & cavern floor (bright & projector-readable!)
+          hex = PAL_QUARRY_FLOOR[Math.floor(hash3i(x, gy, z, 11) * PAL_QUARRY_FLOOR.length)];
+        } else if (band === 0) {
+          hex = PAL_SANDSTONE[Math.floor(hash3i(x, gy, z, 29) * PAL_SANDSTONE.length)];
+        } else {
+          hex = PAL_SLATE[Math.floor(hash3i(x, gy, z, 47) * PAL_SLATE.length)];
+        }
+        vol.setCellHex(x, gy, z, hex, CHUNK_MAT_OPAQUE, 7, 3);
+      }
+
+      if (isLagoon) {
+        const wy = Math.round(REGION2_WATER_LEVEL);
+        const wHex = PAL_LAGOON[Math.floor(hash3i(x, wy, z, 67) * PAL_LAGOON.length)];
+        vol.setCellHex(x, wy, z, wHex, CHUNK_MAT_WATER, 8, 2);
+      }
+    }
+  }
+
+  buildPlace1Quarry(vol);
+  buildPlace2And3Foundations(vol);
+  return vol.extractChunks("r2-gorge", 32);
+}
+
+function buildOuterCrystalMountains(): VoxelChunkData[] {
+  const vol = new VoxelVolume(4.0);
+  const step = 4;
+  for (let z = -540; z <= 220; z += step) {
+    for (let x = -420; x <= 420; x += step) {
+      if (x >= -108 && x <= 108 && z >= -340 && z <= 44) continue;
+      const topY = Math.round(region2GroundY(x, z) / step) * step;
+      const isSnowPeak = topY > 105;
+      const isAmethystVein = hash3i(x, topY, z, 83) > 0.91 && topY > 55;
+      const hex = isSnowPeak
+        ? 0xe8f4ff
+        : isAmethystVein
+          ? PAL_AMETHYST[Math.floor(hash3i(x, topY, z, 91) * PAL_AMETHYST.length)]
+          : topY % 16 === 0
+            ? PAL_SANDSTONE[Math.floor(hash3i(x, topY, z, 97) * PAL_SANDSTONE.length)]
+            : PAL_SLATE[Math.floor(hash3i(x, topY, z, 101) * PAL_SLATE.length)];
+      const mat = isAmethystVein ? CHUNK_MAT_EMISSIVE : CHUNK_MAT_OPAQUE;
+      vol.setCellHex(Math.round(x / step), Math.round(topY / step), Math.round(z / step), hex, mat, 8, 3);
+      vol.setCellHex(Math.round(x / step), Math.round((topY - step) / step), Math.round(z / step), 0x3b4859, CHUNK_MAT_OPAQUE, 6, 3);
+    }
+  }
+  return vol.extractChunks("r2-outer", 24);
+}
+
+let cachedRegion2Chunks: VoxelChunkData[] | null = null;
+function getRegion2Chunks(): VoxelChunkData[] {
+  if (!cachedRegion2Chunks) {
+    cachedRegion2Chunks = [...buildInnerGorgeTerrain(), ...buildOuterCrystalMountains()];
+  }
+  return cachedRegion2Chunks;
+}
+
+function buildRegion2Destructibles(b: VoxelBuilder): void {
+  // === PLACE 1: Twin Red/Gold Track Switches + Optional Crane Golden Lantern ===
+  for (const sw of [REGION2_QUEST_TARGETS.switchLeft, REGION2_QUEST_TARGETS.switchRight]) {
+    // Stone base pedestal
+    for (let dx = -1; dx <= 1; dx++) {
+      b.add(sw.x + dx * 1.1, sw.y - 1.1, sw.z, 1.1, 1.1, 1.4, VoxelMat.STONE, VOXEL_FLAG_DESTRUCTIBLE, sw.tag);
+    }
+    // Tall vibrant glowing Red & Gold Switch Lever Box (super readable from Tee 4!)
+    for (let dy = 0; dy <= 3; dy++) {
+      const mat = dy === 3 ? VoxelMat.GOLD : dy === 1 ? VoxelMat.SNOW : VoxelMat.TNT;
+      b.add(sw.x, sw.y + dy * 1.15, sw.z, 2.2, 1.15, 2.0, mat, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sw.tag);
+    }
+  }
+  // Optional Side Target 1: Hanging Quarry Crane Golden Lantern (+50 XP)
+  const sc = REGION2_QUEST_TARGETS.sideCrane;
+  b.add(sc.x, sc.y, sc.z, 2.6, 2.6, 2.6, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sc.tag);
+
+  // === PLACE 2: Three Towering Colored Resonance Crystal Pillars (Cyan, Magenta, Gold) + Geode Side Target ===
+  const pillars: Array<[{ x: number; y: number; z: number; tag: string }, (typeof VoxelMat)[keyof typeof VoxelMat]]> = [
+    [REGION2_QUEST_TARGETS.pillarCyan, VoxelMat.CRYSTAL_CYAN],
+    [REGION2_QUEST_TARGETS.pillarMagenta, VoxelMat.CRYSTAL_MAGENTA],
+    [REGION2_QUEST_TARGETS.pillarGold, VoxelMat.GOLD],
+  ];
+  for (const [pt, mat] of pillars) {
+    for (let dy = -3; dy <= 5; dy++) {
+      const w = dy > 3 ? 2.0 : 3.0;
+      b.add(pt.x, pt.y + dy * 1.35, pt.z, w, 1.35, w, dy === 5 ? VoxelMat.GOLD : mat, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, pt.tag);
+    }
+  }
+  const sg = REGION2_QUEST_TARGETS.sideGeode;
+  b.add(sg.x, sg.y, sg.z, 2.8, 2.8, 2.8, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sg.tag);
+
+  // === PLACE 3: 20m CRYSTAL GOLEM BOSS (Shoulders + Glowing Cyan Heart + Obsidian Armor) + Dam Valve Side Target ===
+  const sl = REGION2_QUEST_TARGETS.shoulderLeft;
+  const sr = REGION2_QUEST_TARGETS.shoulderRight;
+  const gc = REGION2_QUEST_TARGETS.golemCore;
+  // Massive dark obsidian-slate torso & legs (high contrast against glowing crystals!)
+  for (let iy = 0; iy < 12; iy++) {
+    const wy = 17.0 + iy * 1.3;
+    const wHalf = iy < 3 ? 4 : iy > 9 ? 3 : 5;
+    for (let ix = -wHalf; ix <= wHalf; ix++) {
+      const isEdge = Math.abs(ix) >= wHalf - 1 || iy === 0 || iy === 11;
+      if (!isEdge) continue;
+      b.add(ix * 1.35, wy, -295.5, 1.35, 1.35, 3.8, iy > 9 ? VoxelMat.STONE : VoxelMat.OBSIDIAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS, "r2-golem-body");
+    }
+  }
+  // Glowing Cyan Heart Core in center chest (target after shoulders!)
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = -1; dy <= 1; dy++) {
+      b.add(gc.x + dx * 1.35, gc.y + dy * 1.35, gc.z, 1.35, 1.35, 2.2, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, gc.tag);
+    }
+  }
+  // Twin Amethyst Crystal Shoulder Pauldrons (Phase 1 targets!)
+  for (const sh of [sl, sr]) {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 2; dy++) {
+        b.add(sh.x + dx * 1.3, sh.y + dy * 1.3, sh.z, 1.4, 1.4, 2.8, dy === 2 ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, sh.tag);
+      }
+    }
+  }
+  // Optional Side Target 3: Cracked Dam Valve (+50 XP)
+  const sd = REGION2_QUEST_TARGETS.sideDam;
+  b.add(sd.x, sd.y, sd.z, 2.8, 2.8, 2.8, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sd.tag);
+}
+
+export function buildRegion2StoryStage(stageIndex: number): VoxelSceneSpec {
+  const local = clamp(Math.floor(stageIndex) - 3, 0, REGION2_PLACES.length - 1);
+  const place = REGION2_PLACES[local];
+  const b = new VoxelBuilder(2000 + local * 101);
+  buildRegion2Destructibles(b);
+  const terrainChunks = getRegion2Chunks();
+
+  return {
+    mode: "story",
+    stageId: place.stageId,
+    stageIndex,
+    stageCount: 15,
+    titleSv: place.title.sv,
+    titleEn: place.title.en,
+    subtitleSv: place.subtitle.sv,
+    subtitleEn: place.subtitle.en,
+    objectiveSv: place.dialogue.start.sv,
+    objectiveEn: place.dialogue.start.en,
+    sunDir: [0.46, 0.85, 0.34],
+    skyTopHex: 0x1982e8,
+    skyHorizonHex: 0xa6e4ff,
+    fogHex: 0xbce6ff,
+    groundHex: 0xcab08a,
+    waterLevel: REGION2_WATER_LEVEL,
+    teePos: [...place.teePos],
+    targetPos: [...place.targetPos],
+    mechanic: "standard",
+    parShots: local === 2 ? 4 : 3,
+    targetDestructionPct: 35,
+    regionId: REGION2_ID,
+    groundAt: region2GroundY,
+    stageVoxelBounds: { zMin: place.zMin, zMax: place.zMax },
+    voxels: b.voxels,
+    mobs: b.mobs,
+    terrainChunks,
+  };
+}

@@ -6,6 +6,11 @@
 import { L } from "../../../i18n/index";
 import {
   getRegion1Place,
+  getRegion2Objectives,
+  getRegion2Place,
+  getMajaDialogue,
+  isRegion2SideDone,
+  isRegion2Stage,
   getStageObjectives,
   getTureDialogue,
   isRegion1Stage,
@@ -51,21 +56,21 @@ export class StoryQuestHud {
     showRegionBanner: boolean,
   ): void {
     if (!this.root) return;
-    if (!isRegion1Stage(stageIndex)) {
+    if (!isRegion1Stage(stageIndex) && !isRegion2Stage(stageIndex)) {
       this.root.style.display = "none";
       if (this.toastRoot) this.toastRoot.style.display = "none";
       return;
     }
     this.root.style.display = "flex";
 
-    const place = getRegion1Place(stageIndex)!;
-    const objectives = getStageObjectives(progress, stageIndex);
-    const dialogue = getTureDialogue(progress, stageIndex, shotsTaken);
-    const sideDone = isStageSideDone(progress, stageIndex);
-    const completedCount =
-      (progress.region1.bellRung ? 1 : 0) +
-      (progress.region1.tntLeft && progress.region1.tntRight ? 1 : 0) +
-      (progress.region1.bossDefeated ? 1 : 0);
+    const isR2 = isRegion2Stage(stageIndex);
+    const place = isR2 ? getRegion2Place(stageIndex) : getRegion1Place(stageIndex)!;
+    const objectives = isR2 ? getRegion2Objectives(progress, stageIndex) : getStageObjectives(progress, stageIndex);
+    const dialogue = isR2 ? getMajaDialogue(progress, stageIndex) : getTureDialogue(progress, stageIndex, shotsTaken);
+    const sideDone = isR2 ? isRegion2SideDone(progress, stageIndex) : isStageSideDone(progress, stageIndex);
+    const completedCount = isR2
+      ? (progress.region2.stage0Done ? 1 : 0) + (progress.region2.stage1Done ? 1 : 0) + (progress.region2.stage2Done ? 1 : 0)
+      : (progress.region1.bellRung ? 1 : 0) + (progress.region1.tntLeft && progress.region1.tntRight ? 1 : 0) + (progress.region1.bossDefeated ? 1 : 0);
 
     const objRows = objectives
       .map((o) => {
@@ -102,7 +107,7 @@ export class StoryQuestHud {
       "<div style='background:rgba(10,19,36,0.84);backdrop-filter:blur(6px);border:1.5px solid rgba(255,216,77,0.85);border-radius:10px;padding:10px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.42);'>" +
       "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;'>" +
       "<span style='color:#4ade80;font-size:11.5px;font-weight:900;letter-spacing:0.06em;'>◆ " +
-      L("SMARAGDDALEN", "EMERALD VALLEY") +
+      (isR2 ? L("KRISTALLGRUVAN", "CRYSTAL MINES") : L("SMARAGDDALEN", "EMERALD VALLEY")) +
       "</span>" +
       "<span style='color:#ffd84d;font-size:12.5px;font-weight:900;'>" +
       completedCount + "/3 · ★ " + progress.xp + " XP" +
@@ -131,7 +136,7 @@ export class StoryQuestHud {
         L("Gyllene Spår", "Golden Trail") +
         "</div>" +
         "<div style='color:#38bdf8;font-size:12px;font-weight:900;margin-top:4px;letter-spacing:0.05em;'>" +
-        L("AKT 2 UPPLÅST: KRISTALLGRUVAN", "ACT 2 UNLOCKED: CRYSTAL MINES") +
+        (isR2 ? L("AKT 3 UPPLÅST: HIMMELSTOPPARNA", "ACT 3 UNLOCKED: SKY PEAKS") : L("AKT 2 UPPLÅST: KRISTALLGRUVAN", "ACT 2 UNLOCKED: CRYSTAL MINES")) +
         "</div>" +
         "</div>"
       : "";
