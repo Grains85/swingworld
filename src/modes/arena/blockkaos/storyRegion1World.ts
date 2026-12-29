@@ -270,8 +270,8 @@ const PAL_ROOF_RED = [0xc24838, 0xb23e2e, 0xce5442, 0xa63628] as const;
 const PAL_ROOF_BLUE = [0x3462aa, 0x2b5598, 0x3f70ba, 0x264a86] as const;
 const PAL_ROOF_SLATE = [0x4c586b, 0x404b5c, 0x58667a] as const;
 const PAL_ROOF_THATCH = [0xdcb44a, 0xcfa43c, 0xe6c15c] as const;
-const PAL_OAK_LEAVES = [0x42943c, 0x53a842, 0x347d34, 0x66b248, 0x3b8838] as const;
-const PAL_PINE_LEAVES = [0x2f8640, 0x3a9648, 0x287838, 0x46a450, 0x338e44] as const;
+const PAL_OAK_LEAVES = [0x54b248, 0x66c452, 0x459e40, 0x7ad05c, 0x4ea846] as const;
+const PAL_PINE_LEAVES = [0x3ea44e, 0x4cb658, 0x359446, 0x5ac464, 0x44ad52] as const;
 const PAL_BIRCH_LEAVES = [0x7ab444, 0x92bf4a, 0x66a23d, 0xaec852] as const;
 const PAL_AUTUMN_ACCENT = [0xe88b26, 0xf0a832, 0xd86820] as const;
 const PAL_COBBLE = [0xc2aa82, 0xb49c74, 0xcfb890, 0xa8926d] as const;
@@ -296,7 +296,8 @@ function isInFlightOrRoadCorridor(x: number, z: number, pad = 9.5): boolean {
   if (z <= 18 && z >= -18 && Math.abs(x) < 20) return true;
   // Keep Tee 3 hillside & full castle approach wide open (zero dark left block!)
   if (x >= -6 && x <= 48 && z >= -260 && z <= -212) return true;
-  // Keep Tee 2 riverside overlook -> Waterfall & Stone Bridge wide open!
+  // Keep Tee 2 riverside overlook [20,-104] -> Bridge [-20,-150] & Waterfall [-56,-168] 100% open!
+  if (z <= -96 && z >= -176 && Math.abs(x - lerp(20, -48, clamp((-102 - z) / 68, 0, 1))) < 22) return true;
   if (x >= -38 && x <= 14 && z >= -158 && z <= -100) return true;
   // Tee 1 -> Waterfall sightline corridor (keep tall trees from hiding the waterfall!)
   if (z <= -18 && z >= -168) {
@@ -564,7 +565,7 @@ function buildHeroStructures(vol: VoxelVolume): void {
     [-2, -88, 9.0, 7.5, 5.0, PAL_ROOF_BLUE, true, 1],
     [-38, -86, 8.5, 7.0, 4.5, PAL_ROOF_RED, true, 1],
     // Riverside mill cottages near Tee 2
-    [6, -116, 8.5, 7.0, 4.6, PAL_ROOF_RED, true, 1],
+    [36, -102, 8.5, 7.0, 4.6, PAL_ROOF_RED, true, 1],
     [-46, -118, 9.0, 7.0, 5.0, PAL_ROOF_BLUE, true, 1],
   ];
   for (const [hx, hz, hw, hd, hh, rpal, chim, face] of houses) {
@@ -591,9 +592,23 @@ function buildHeroStructures(vol: VoxelVolume): void {
     [-6, -16], [8, -16], [-5, -34], [12, -34],
     [-8, -52], [14, -52], [-10, -70], [16, -70],
     [-26, -134], [-13, -134], [-26, -166], [-13, -166],
-    [12, -252], [25, -252],
+    [4, -252], [33, -252],
   ]) {
     buildLanternPost(vol, lx, lz);
+  }
+  // Proper 3D wildflower clusters (green stem tufts + grouped blossoms near paths, village & riverbanks)
+  const flowerBeds: Array<[number, number, number]> = [
+    [-11, -12, 0xffe048], [13, -14, 0xff6b8a], [-12, -26, 0xffffff], [14, -28, 0xffe048],
+    [-16, -54, 0xff85a1], [22, -48, 0xffe048], [-10, -76, 0xc084fc], [16, -82, 0xffffff],
+    [-38, -118, 0xffe048], [-38, -128, 0xff6b8a], [6, -238, 0xffe048], [30, -242, 0xffffff],
+    [4, -248, 0xff6b8a], [32, -252, 0xffe048],
+  ];
+  for (const [fx, fz, fCol] of flowerBeds) {
+    const fy = region1GroundY(fx, fz);
+    for (const [ox, oz] of [[0,0],[0.6,0.4],[-0.6,0.3],[0.3,-0.6],[-0.5,-0.5]]) {
+      vol.fillWorldBox(fx + ox - 0.18, fy, fz + oz - 0.18, fx + ox + 0.18, fy + 0.55, fz + oz + 0.18, 0x3f9638, CHUNK_MAT_FOLIAGE, 6);
+      vol.fillWorldBox(fx + ox - 0.28, fy + 0.5, fz + oz - 0.28, fx + ox + 0.28, fy + 0.95, fz + oz + 0.28, fCol, CHUNK_MAT_OPAQUE, 6);
+    }
   }
 
   // Cheerful Villagers in the square & market
@@ -760,28 +775,55 @@ function buildHeroStructures(vol: VoxelVolume): void {
     [kx + 19, kz - 16, 27, 0],
   ];
   for (const [tx, tz, th, roofToggle] of towers) {
-    vol.fillMasonryBox(tx - 4.2, ky - 5, tz - 4.2, tx + 4.2, ky + th, tz + 4.2, PAL_MASONRY, 14);
-    vol.fillMasonryBox(tx - 4.8, ky + th - 1.0, tz - 4.8, tx + 4.8, ky + th + 1.2, tz + 4.8, PAL_STONE, 10);
-    // Bright red & cobalt stepped castle spire!
+    // Main tower shaft with corner stone buttresses & dressed-stone horizontal courses every 4m
+    vol.fillMasonryBox(tx - 4.2, ky - 5, tz - 4.2, tx + 4.2, ky + th, tz + 4.2, PAL_MASONRY, 12);
+    for (let cy = 2; cy < th - 2; cy += 4.5) {
+      vol.fillMasonryBox(tx - 4.45, ky + cy, tz - 4.45, tx + 4.45, ky + cy + 0.75, tz + 4.45, PAL_STONE, 8);
+    }
+    // Corner dressed-stone buttresses
+    for (const bx of [-4.2, 3.3]) {
+      vol.fillMasonryBox(tx + bx, ky - 4, tz + 3.2, tx + bx + 1.0, ky + th - 2, tz + 4.6, PAL_STONE, 8);
+    }
+    // Projecting machicolation crown & distinct crenelated battlement merlons
+    vol.fillMasonryBox(tx - 5.0, ky + th - 1.2, tz - 5.0, tx + 5.0, ky + th + 0.6, tz + 5.0, PAL_STONE, 8);
+    for (let mx = -4.5; mx <= 4.5; mx += 2.25) {
+      vol.fillMasonryBox(tx + mx - 0.65, ky + th + 0.6, tz + 4.1, tx + mx + 0.65, ky + th + 2.0, tz + 5.1, PAL_STONE, 6);
+      vol.fillMasonryBox(tx + mx - 0.65, ky + th + 0.6, tz - 5.1, tx + mx + 0.65, ky + th + 2.0, tz - 4.1, PAL_STONE, 6);
+    }
+    // Bright red & cobalt stepped castle spire with golden finial!
     for (let s = 0; s < 10; s++) {
       const rw = Math.max(0.6, 4.8 - s * 0.48);
       const rPal = (s + roofToggle) % 3 === 0 ? PAL_ROOF_BLUE : PAL_ROOF_RED;
-      vol.fillMasonryBox(tx - rw, ky + th + 1.2 + s * 0.75, tz - rw, tx + rw, ky + th + 2.0 + s * 0.75, tz + rw, rPal, 10);
+      vol.fillMasonryBox(tx - rw, ky + th + 1.6 + s * 0.75, tz - rw, tx + rw, ky + th + 2.4 + s * 0.75, tz + rw, rPal, 10);
     }
-    vol.fillWorldBox(tx - 0.4, ky + th + 8.8, tz - 0.4, tx + 0.4, ky + th + 10.8, tz + 0.4, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
-    // Glowing tower windows
-    vol.fillWorldBox(tx - 0.8, ky + th * 0.55, tz + 4.0, tx + 0.8, ky + th * 0.55 + 2.0, tz + 4.4, 0xffd86b, CHUNK_MAT_EMISSIVE, 4);
-    vol.fillWorldBox(tx - 1.1, ky + 6, tz + 4.2, tx + 1.1, ky + 12.5, tz + 4.6, roofToggle ? 0x2664cc : 0xd93829, CHUNK_MAT_OPAQUE, 8);
+    vol.fillWorldBox(tx - 0.4, ky + th + 9.2, tz - 0.4, tx + 0.4, ky + th + 11.4, tz + 0.4, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
+    // Recessed Gothic arched glowing windows (upper + mid) framed in dark stone
+    for (const wy of [ky + th * 0.72, ky + th * 0.36]) {
+      vol.fillWorldBox(tx - 1.5, wy - 0.3, tz + 3.9, tx + 1.5, wy + 3.1, tz + 4.55, 0x383e4a, CHUNK_MAT_OPAQUE, 6);
+      vol.fillWorldBox(tx - 0.9, wy + 0.1, tz + 4.05, tx + 0.9, wy + 2.6, tz + 4.65, 0xffe07d, CHUNK_MAT_EMISSIVE, 4);
+      vol.fillWorldBox(tx - 1.7, wy - 0.6, tz + 4.1, tx + 1.7, wy - 0.1, tz + 4.8, 0x6b7280, CHUNK_MAT_OPAQUE, 6);
+    }
+    // Royal tower banner on front face (replaced by Emerald Hero Banner upon freeing castle)
+    vol.fillWorldBox(tx - 1.1, ky + 3.2, tz + 4.35, tx + 1.1, ky + 9.2, tz + 4.7, roofToggle ? 0x2664cc : 0xd93829, CHUNK_MAT_OPAQUE, 8);
   }
-
-  // Central Tall Keep Citadel behind the Slime King (visible from Tee 1 & Tee 2!)
-  vol.fillMasonryBox(kx - 9.5, ky - 2, kz - 28, kx + 9.5, ky + 28, kz - 17, PAL_MASONRY, 14);
-  for (let s = 0; s < 10; s++) {
-    const rw = Math.max(1.0, 9.8 - s * 0.9);
+  // Grand Central Keep Citadel rising high behind the Slime King (clearly visible from Tee 1, Tee 2 & Tee 3!)
+  vol.fillMasonryBox(kx - 11.5, ky - 2, kz - 29, kx + 11.5, ky + 34, kz - 17, PAL_MASONRY, 12);
+  for (let cy = 4; cy <= 32; cy += 5.5) {
+    vol.fillMasonryBox(kx - 11.9, ky + cy, kz - 29.4, kx + 11.9, ky + cy + 0.9, kz - 16.6, PAL_STONE, 8);
+  }
+  // Grand arched glowing rose & lancet windows on Keep front face
+  for (const wx of [kx - 6.0, kx, kx + 6.0]) {
+    vol.fillWorldBox(wx - 1.6, ky + 19.5, kz - 17.2, wx + 1.6, ky + 26.5, kz - 16.4, 0x383e4a, CHUNK_MAT_OPAQUE, 6);
+    vol.fillWorldBox(wx - 1.0, ky + 20.2, kz - 17.0, wx + 1.0, ky + 25.8, kz - 16.3, 0xffe07d, CHUNK_MAT_EMISSIVE, 4);
+  }
+  // Battlement parapet & soaring royal spire roof on Central Keep
+  vol.fillMasonryBox(kx - 12.2, ky + 33.2, kz - 29.6, kx + 12.2, ky + 35.0, kz - 16.4, PAL_STONE, 8);
+  for (let s = 0; s < 12; s++) {
+    const rw = Math.max(1.2, 11.8 - s * 0.92);
     const rPal = s % 2 === 0 ? PAL_ROOF_RED : PAL_ROOF_BLUE;
-    vol.fillMasonryBox(kx - rw, ky + 28 + s * 0.9, kz - 28.5, kx + rw, ky + 29 + s * 0.9, kz - 16.5, rPal, 10);
+    vol.fillMasonryBox(kx - rw, ky + 35.0 + s * 0.95, kz - 29.5, kx + rw, ky + 36.0 + s * 0.95, kz - 16.5, rPal, 10);
   }
-
+  vol.fillWorldBox(kx - 0.6, ky + 46.2, kz - 23.6, kx + 0.6, ky + 50.0, kz - 22.4, 0xffd238, CHUNK_MAT_EMISSIVE, 4);
   // Emerald Gate Portal (Act 2 entrance) behind the boss
   const egZ = kz - 14.2;
   vol.fillMasonryBox(kx - 7.5, ky, egZ - 1.2, kx - 5.0, ky + 13.5, egZ + 1.2, PAL_STONE, 10);
@@ -794,7 +836,7 @@ function buildHeroStructures(vol: VoxelVolume): void {
     vol.fillMasonryBox(cx - 2.2, ky - 0.5, -271.2, cx + 2.2, ky + 2.2, -266.8, PAL_STONE, 10);
     vol.fillWorldBox(cx - 2.4, ky + 2.0, -271.4, cx + 2.4, ky + 2.5, -266.6, 0xffd238, CHUNK_MAT_OPAQUE, 6);
   }
-  vol.fillMasonryBox(kx - 7.5, ky - 0.5, kz - 5.5, kx + 7.5, ky + 1.8, kz + 5.5, PAL_STONE, 10);
+  vol.fillMasonryBox(kx - 8.2, ky - 0.5, kz - 6.0, kx + 8.2, ky + 2.2, kz + 6.0, PAL_CLIFF, 10);
 
   // Byggmästare Ture at all 3 stops!
   // Articulated fine-voxel Ture is spawned in BlockkaosTrilogyMode
@@ -846,12 +888,7 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
           } else {
             // Sun-dappled natural emerald meadow with wildflower specks
             const patch = fbm2D(x * 0.035, z * 0.035, 419, 3);
-            const wf = hash3i(x, gy, z, 997);
-            if (wf > 0.975 && dxRoad > 6 && topY < 26) {
-              hex = wf > 0.988 ? 0xffe048 : wf > 0.982 ? 0xff7096 : 0xffffff;
-            } else {
-              hex = patch > 0.60 ? 0x68ab46 : patch > 0.42 ? 0x599b3f : 0x4d8d39;
-            }
+            hex = patch > 0.60 ? 0x68ab46 : patch > 0.42 ? 0x599b3f : 0x4d8d39;
           }
         } else if (dy <= 2 && topY - minNb < 3) {
           hex = 0x7c5734; // warm soil

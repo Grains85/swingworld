@@ -574,6 +574,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (br) br.visible = r1.tntLeft && r1.tntRight;
       const hb = this.worldChangesGroup.getObjectByName('heroBanners');
       if (hb) hb.visible = r1.bossDefeated;
+      const sg = this.worldChangesGroup.getObjectByName('slimeGloss');
+      if (sg) sg.visible = !r1.bossDefeated;
       if (this.questBeacons.length >= 6) {
         this.questBeacons[0].visible = !r1.bellRung;
         this.questBeacons[1].visible = !r1.tntLeft;
@@ -1362,7 +1364,52 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const b2 = new THREE.Mesh(new THREE.BoxGeometry(1.0, 8.5, 0.55), gdMat); b2.position.set(bx, by, bz + 4.65);
         heroBanners.add(b1, b2);
       }
+      // Giant Emerald & Gold Hero Banners draped on all 4 front tower faces + Keep
+      const megaEm = new THREE.MeshBasicMaterial({ color: 0x1ee682 });
+      const megaGold = new THREE.MeshBasicMaterial({ color: 0xffe04d });
+      for (const [bx, by, bz] of [[-1, 29, -264.0], [37, 29, -264.0], [-1, 34, -293.0], [37, 34, -293.0], [18, 41, -298.2]]) {
+        const bMesh = new THREE.Mesh(new THREE.BoxGeometry(3.4, 11.5, 0.55), megaEm); bMesh.position.set(bx, by, bz); heroBanners.add(bMesh);
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.1, 0.65), megaGold); trim.position.set(bx, by + 5.4, bz); heroBanners.add(trim);
+        const star = new THREE.Mesh(new THREE.OctahedronGeometry(1.15), megaGold); star.position.set(bx, by + 0.8, bz + 0.45); heroBanners.add(star);
+      }
+      // Radiant Emerald Portal light pillar + golden halo ring
+      const beamMat = new THREE.MeshBasicMaterial({ color: 0x5ef7c8, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+      const portalGlow = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.6, 36, 18, 1, true), beamMat);
+      portalGlow.position.set(18, 36, -293); heroBanners.add(portalGlow);
+      const haloRing = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.45, 10, 28), new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.92, side: THREE.DoubleSide }));
+      haloRing.position.set(18, 27.0, -290); heroBanners.add(haloRing);
+      // Vibrant aerial fireworks bursts + celebration confetti in the sky above the freed castle
+      for (const [fwx, fwy, fwz, fCol] of [[3, 46, -270, 0xffd238], [33, 47, -270, 0x3bf09c], [18, 52, -278, 0xff5c8a], [10, 42, -264, 0x4de8ff], [26, 43, -264, 0xffe066]]) {
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.1), new THREE.MeshBasicMaterial({ color: 0xffffff })); core.position.set(fwx, fwy, fwz); heroBanners.add(core);
+        for (let ray = 0; ray < 14; ray++) {
+          const a = (ray / 14) * Math.PI * 2; const el = ((ray % 3) - 1) * 0.55; const r = 2.8 + (ray % 2) * 1.4;
+          const spk = new THREE.Mesh(new THREE.OctahedronGeometry(0.65), new THREE.MeshBasicMaterial({ color: fCol }));
+          spk.position.set(fwx + Math.cos(a) * r, fwy + Math.sin(el) * r, fwz + Math.sin(a) * r); heroBanners.add(spk);
+        }
+      }
+      const confCols = [0xffe066, 0x3bf09c, 0xff6b9d, 0x66d9ff, 0xffffff];
+      for (let sp = 0; sp < 40; sp++) {
+        const ang = (sp / 40) * Math.PI * 2; const rad = 3 + (sp % 5) * 3.6;
+        const sm = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.25), new THREE.MeshBasicMaterial({ color: confCols[sp % confCols.length] }));
+        sm.position.set(18 + Math.cos(ang) * rad, 24 + (sp % 7) * 3.2, -268 + Math.sin(ang) * 7);
+        sm.rotation.set(sp * 0.5, sp * 0.7, sp * 0.3); heroBanners.add(sm);
+      }
+      // Cheering villagers with raised arms standing right on the sunlit plaza in front of the open portal!
+      for (const [vx, vz, shirtCol] of [[9.5, -256, 0xe54848], [13.5, -254, 0x3b82f6], [17.8, -255, 0xffe048], [22.0, -254, 0xf59e0b], [26.0, -256, 0x10b981]]) {
+        const vg = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.5, 0.75), new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.55 })); body.position.y = 1.2; vg.add(body);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.05, 1.05), new THREE.MeshStandardMaterial({ color: 0xf4c7a1, roughness: 0.55 })); head.position.y = 2.45; vg.add(head);
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.25, 0.36), new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.55 })); armL.position.set(-0.82, 2.35, 0); armL.rotation.z = 0.52; vg.add(armL);
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.25, 0.36), new THREE.MeshStandardMaterial({ color: shirtCol, roughness: 0.55 })); armR.position.set(0.82, 2.35, 0); armR.rotation.z = -0.52; vg.add(armR);
+        vg.scale.setScalar(1.3); vg.position.set(vx, 19.6, vz); heroBanners.add(vg);
+      }
       wc.add(heroBanners);
+      // Glossy translucent emerald slime jelly outer sheen for Slime King (hidden on defeat!)
+      const slimeGloss = new THREE.Group(); slimeGloss.name = 'slimeGloss';
+      const jellyMat = new THREE.MeshPhysicalMaterial({ color: 0x38ff80, emissive: 0x12a84a, emissiveIntensity: 0.34, transparent: true, opacity: 0.34, roughness: 0.08, metalness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.06, depthWrite: false });
+      const jellyBody = new THREE.Mesh(new THREE.BoxGeometry(10.8, 10.2, 8.8), jellyMat);
+      jellyBody.position.set(18, 27.0, -282); slimeGloss.add(jellyBody);
+      wc.add(slimeGloss);
       this.worldGroup.add(wc);
       this.worldChangesGroup = wc;
     }
