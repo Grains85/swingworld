@@ -22,6 +22,9 @@ export type Region1PlaceSpec = {
   teePos: [number, number, number];
   targetPos: [number, number, number];
   turePos: [number, number, number];
+  teeCamPos: [number, number, number];
+  teeCamLook: [number, number, number];
+  sideTargetLabel: LocalizedText;
   zMin: number;
   zMax: number;
   xpReward: number;
@@ -44,6 +47,9 @@ export const REGION1_PLACES: readonly Region1PlaceSpec[] = [
     teePos: [0, 2.25, 0],
     targetPos: [4, 10.0, -43],
     turePos: [-5.5, 2.0, -6.5],
+    teeCamPos: [-7.5, 9.8, 14.5],
+    teeCamLook: [5.0, 9.5, -46.0],
+    sideTargetLabel: { sv: 'Väderkvarnens guldflöjel (+50 XP)', en: 'Windmill golden vane (+50 XP)' },
     zMin: -82,
     zMax: 10,
     xpReward: 100,
@@ -61,7 +67,10 @@ export const REGION1_PLACES: readonly Region1PlaceSpec[] = [
     subtitle: { sv: "Akt 1 · Smaragddalen", en: "Act 1 · Emerald Valley" },
     teePos: [-24, 7.25, -105],
     targetPos: [-20, 10.5, -150],
-    turePos: [-30.5, 7.0, -111],
+    turePos: [-16.5, 7.0, -116],
+    teeCamPos: [-4.5, 13.2, -124.5],
+    teeCamLook: [-31.0, 16.0, -156.0],
+    sideTargetLabel: { sv: 'Flodkistan vid bryggan (+50 XP)', en: 'River chest at the dock (+50 XP)' },
     zMin: -186,
     zMax: -82,
     xpReward: 200,
@@ -79,7 +88,10 @@ export const REGION1_PLACES: readonly Region1PlaceSpec[] = [
     subtitle: { sv: "Akt 1 · Boss: Slimekungen", en: "Act 1 · Boss: Slime King" },
     teePos: [22, 18.25, -227],
     targetPos: [18, 25.5, -282],
-    turePos: [28.5, 18.0, -233],
+    turePos: [27.5, 18.5, -245],
+    teeCamPos: [30.5, 21.0, -228.0],
+    teeCamLook: [17.0, 29.0, -284.0],
+    sideTargetLabel: { sv: 'Borgtornets guldklocka (+50 XP)', en: 'Keep tower golden bell (+50 XP)' },
     zMin: -320,
     zMax: -186,
     xpReward: 400,
@@ -96,9 +108,12 @@ export const REGION1_QUEST_TARGETS = {
   bell: { x: 4, y: 10.0, z: -43, radius: 5.5, tag: "quest-bell" },
   tntLeft: { x: -24, y: 10.5, z: -146, radius: 5.5, tag: "quest-tnt-left" },
   tntRight: { x: -16, y: 10.5, z: -153, radius: 5.5, tag: "quest-tnt-right" },
-  crystalLeft: { x: 11, y: 24.5, z: -270, radius: 5.5, tag: "quest-crystal-left" },
-  crystalRight: { x: 25, y: 24.5, z: -270, radius: 5.5, tag: "quest-crystal-right" },
+  crystalLeft: { x: 8.5, y: 24.5, z: -269, radius: 5.5, tag: "quest-crystal-left" },
+  crystalRight: { x: 27.5, y: 24.5, z: -269, radius: 5.5, tag: "quest-crystal-right" },
   crown: { x: 18, y: 28.5, z: -282, radius: 6.5, tag: "quest-crown" },
+  sideWindmill: { x: 28, y: 22.5, z: -54, radius: 5.0, tag: "side-windmill" },
+  sideChest: { x: -6, y: 4.5, z: -145, radius: 4.8, tag: "side-chest" },
+  sideTowerBell: { x: 37, y: 44.0, z: -269, radius: 5.0, tag: "side-tower-bell" },
 } as const;
 
 export const CROWN_HITS_REQUIRED = 2;
@@ -114,6 +129,9 @@ export type Region1QuestState = {
   bossDefeated: boolean;
   completed: boolean;
   rewardsClaimed: boolean;
+  side0?: boolean;
+  side1?: boolean;
+  side2?: boolean;
 };
 
 export type StoryQuestProgress = {
@@ -291,6 +309,18 @@ export function applyQuestHit(
     return d <= t.radius + hitRadius * 0.45;
   };
 
+  if (stageIndex === 0 && !r1.side0 && near(REGION1_QUEST_TARGETS.sideWindmill)) {
+    r1.side0 = true; progress.xp += 50; changed = true;
+    callout = { sv: "BONUS! Väderkvarnens flöjel! +50 XP", en: "BONUS! Windmill vane! +50 XP" };
+  }
+  if (stageIndex === 1 && !r1.side1 && near(REGION1_QUEST_TARGETS.sideChest)) {
+    r1.side1 = true; progress.xp += 50; changed = true;
+    callout = { sv: "BONUS! Flodkistan hittad! +50 XP", en: "BONUS! River chest found! +50 XP" };
+  }
+  if (stageIndex === 2 && !r1.side2 && near(REGION1_QUEST_TARGETS.sideTowerBell)) {
+    r1.side2 = true; progress.xp += 50; changed = true;
+    callout = { sv: "BONUS! Borgklockan ringde! +50 XP", en: "BONUS! Tower bell rung! +50 XP" };
+  }
   if (stageIndex === 0 && !r1.bellRung) {
     if (near(REGION1_QUEST_TARGETS.bell)) {
       r1.bellRung = true;
@@ -489,3 +519,17 @@ export function sampleRegion1CameraTravel(fromStage: number, toStage: number, ra
   };
 }
 
+
+export function isStageSideDone(progress: StoryQuestProgress, stageIndex: number): boolean {
+  if (stageIndex === 0) return Boolean(progress.region1.side0);
+  if (stageIndex === 1) return Boolean(progress.region1.side1);
+  if (stageIndex === 2) return Boolean(progress.region1.side2);
+  return false;
+}
+
+export function isStageQuestDone(progress: StoryQuestProgress, stageIndex: number): boolean {
+  if (stageIndex === 0) return progress.region1.bellRung;
+  if (stageIndex === 1) return progress.region1.tntLeft && progress.region1.tntRight;
+  if (stageIndex === 2) return progress.region1.bossDefeated;
+  return false;
+}

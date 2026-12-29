@@ -271,7 +271,7 @@ const PAL_ROOF_BLUE = [0x3462aa, 0x2b5598, 0x3f70ba, 0x264a86] as const;
 const PAL_ROOF_SLATE = [0x4c586b, 0x404b5c, 0x58667a] as const;
 const PAL_ROOF_THATCH = [0xdcb44a, 0xcfa43c, 0xe6c15c] as const;
 const PAL_OAK_LEAVES = [0x42943c, 0x53a842, 0x347d34, 0x66b248, 0x3b8838] as const;
-const PAL_PINE_LEAVES = [0x236f38, 0x1d5f30, 0x2c7f3f, 0x195229, 0x348c44] as const;
+const PAL_PINE_LEAVES = [0x2f8640, 0x3a9648, 0x287838, 0x46a450, 0x338e44] as const;
 const PAL_BIRCH_LEAVES = [0x7ab444, 0x92bf4a, 0x66a23d, 0xaec852] as const;
 const PAL_AUTUMN_ACCENT = [0xe88b26, 0xf0a832, 0xd86820] as const;
 const PAL_COBBLE = [0xc2aa82, 0xb49c74, 0xcfb890, 0xa8926d] as const;
@@ -293,9 +293,11 @@ function isInFlightOrRoadCorridor(x: number, z: number, pad = 9.5): boolean {
   // Tee 3 -> Keep Crystals & Slime King
   if (z <= -218 && z >= -295 && Math.abs(x - lerp(22, 18, clamp((-227 - z) / 55, 0, 1))) < 15) return true;
   // Keep immediate Tee 1 left/right foreground clear so village & waterfall frame cleanly
-  if (z <= 12 && z >= -18 && Math.abs(x) < 18) return true;
-  if (Math.hypot(x - 22, z - -227) < 18) return true;
-  if (Math.hypot(x - -24, z - -105) < 16) return true;
+  if (z <= 18 && z >= -18 && Math.abs(x) < 20) return true;
+  // Keep Tee 3 hillside & full castle approach wide open (zero dark left block!)
+  if (x >= -6 && x <= 48 && z >= -260 && z <= -212) return true;
+  // Keep Tee 2 riverside overlook -> Waterfall & Stone Bridge wide open!
+  if (x >= -38 && x <= 14 && z >= -158 && z <= -100) return true;
   // Tee 1 -> Waterfall sightline corridor (keep tall trees from hiding the waterfall!)
   if (z <= -18 && z >= -168) {
     const t = clamp((-z - 10) / 158, 0, 1);
@@ -396,13 +398,24 @@ function buildMedievalHouse(
   // Front doorway & warm glowing windows
   const doorZ = cz + facingZ * (hd + 0.1);
   vol.fillWorldBox(cx - 0.8, baseY + 1.0, doorZ - 0.3, cx + 0.8, baseY + 3.2, doorZ + 0.3, 0x5c381c, CHUNK_MAT_OPAQUE, 8);
-  // Warm amber windows on front & sides
-  const winY = baseY + 2.2;
+  // Recessed 0.5m framed windows with timber sills, lintels & flowerboxes!
+  const winY = baseY + 2.1;
+  const insetZ = cz + facingZ * (hd - 0.45);
   for (const wx of [cx - hw * 0.55, cx + hw * 0.55]) {
-    vol.fillWorldBox(wx - 0.55, winY, doorZ - 0.25, wx + 0.55, winY + 1.1, doorZ + 0.25, 0xffd66b, CHUNK_MAT_EMISSIVE, 6);
+    vol.carveWorldBox(wx - 0.55, winY, doorZ - 0.35, wx + 0.55, winY + 1.15, doorZ + 0.35);
+    vol.fillWorldBox(wx - 0.45, winY + 0.1, insetZ - 0.2, wx + 0.45, winY + 1.05, insetZ + 0.2, 0xffe082, CHUNK_MAT_EMISSIVE, 4);
+    vol.fillWorldBox(wx - 0.7, winY - 0.35, doorZ - 0.2, wx + 0.7, winY, doorZ + 0.4, 0x5c3a1e, CHUNK_MAT_OPAQUE, 6); // sill
+    vol.fillWorldBox(wx - 0.7, winY + 1.15, doorZ - 0.2, wx + 0.7, winY + 1.45, doorZ + 0.35, 0x5c3a1e, CHUNK_MAT_OPAQUE, 6); // lintel
+    vol.fillWorldBox(wx - 0.55, winY - 0.1, doorZ + facingZ * 0.2, wx + 0.55, winY + 0.22, doorZ + facingZ * 0.5, 0xe84866, CHUNK_MAT_OPAQUE, 10); // flowers
   }
+  // Hanging front-door lantern
+  vol.fillWorldBox(cx + 1.1, baseY + 3.0, doorZ + facingZ * 0.25, cx + 1.55, baseY + 3.55, doorZ + facingZ * 0.65, 0xffe478, CHUNK_MAT_EMISSIVE, 4);
+  // 2nd-story wooden balcony + recessed window + flowerbox on taller houses
   if (h >= 5.0) {
-    vol.fillWorldBox(cx - 0.7, baseY + 5.0, doorZ - 0.25, cx + 0.7, baseY + 6.1, doorZ + 0.25, 0xffd66b, CHUNK_MAT_EMISSIVE, 6);
+    vol.carveWorldBox(cx - 0.7, baseY + 4.9, doorZ - 0.35, cx + 0.7, baseY + 6.1, doorZ + 0.35);
+    vol.fillWorldBox(cx - 0.6, baseY + 5.0, insetZ - 0.2, cx + 0.6, baseY + 6.0, insetZ + 0.2, 0xffe082, CHUNK_MAT_EMISSIVE, 4);
+    vol.fillMasonryBox(cx - 1.6, baseY + 4.2, doorZ, cx + 1.6, baseY + 4.6, doorZ + facingZ * 1.1, PAL_TIMBER, 8);
+    vol.fillWorldBox(cx - 1.6, baseY + 4.6, doorZ + facingZ * 0.9, cx + 1.6, baseY + 5.15, doorZ + facingZ * 1.15, 0x6b4423, CHUNK_MAT_OPAQUE, 6);
   }
   // Side windows
   for (const sx of [-1, 1]) {
@@ -416,7 +429,8 @@ function buildMedievalHouse(
   for (let s = 0; s < steps; s++) {
     const rw = Math.max(0.4, hw + 0.9 - s * 0.55);
     const ry = roofBaseY + s * 0.5;
-    vol.fillMasonryBox(cx - rw, ry, cz - hd - 0.8, cx + rw, ry + 0.5, cz + hd + 0.8, roofPal, 12);
+    vol.fillMasonryBox(cx - rw, ry, cz - hd - 0.85, cx + rw, ry + 0.5, cz + hd + 0.85, roofPal, 10);
+    if (s === 0 || s === steps - 1) vol.fillWorldBox(cx - rw - 0.15, ry - 0.1, cz + facingZ * (hd + 0.8), cx + rw + 0.15, ry + 0.45, cz + facingZ * (hd + 1.0), 0x5c3a1e, CHUNK_MAT_OPAQUE, 6);
   }
 
   // Stone chimney + rising voxel smoke puffs!
@@ -593,6 +607,10 @@ function buildHeroStructures(vol: VoxelVolume): void {
     [-11, -48, 0x2b72d6, 0xc89a38],
     [18, -46, 0x38a845, 0x5c3c1e],
     [-12, -26, 0xd9442e, 0xc89a38],
+    [-24, -14, 0x38a845, 0xdcb44a], // farmer in wheat field
+    [44, -60, 0x2b72d6, 0x5c3c1e],  // fisher on river dock
+    [-8, -138, 0xe89c24, 0x3b2a1a], // traveler near stone bridge
+    [24, -56, 0xc83c28, 0xdcb44a],  // miller by windmill
   ];
   for (const [vx, vz, tc, hc] of villagers) {
     buildVoxelVillager(vol, vx, vz, tc, hc);
@@ -698,14 +716,25 @@ function buildHeroStructures(vol: VoxelVolume): void {
   // Towering 52m Waterfall Cascade at (-56, -168) — gleaming white & turquoise, visible right from Tee 1!
   const wfX = -56;
   const wfZ = -168;
-  // Upper cliff spillway & sheer vertical cascade from y=54 down to plunge pool y=2.5
-  vol.fillMasonryBox(wfX - 14, 4.0, wfZ - 12, wfX + 14, 65.0, wfZ - 3.5, PAL_CLIFF, 14);
-  for (let wy = 3.0; wy <= 64.0; wy += 1.0) {
-    const wobble = Math.sin(wy * 0.28) * 0.6;
-    const isFoam = wy < 9 || wy > 49 || Math.floor(wy) % 5 === 0;
-    const col = isFoam ? 0xeaf9ff : 0x26b8e8;
-    const zFront = wfZ - 3.0 + (wy < 22 ? (22 - wy) * 0.14 : 0);
-    vol.fillWorldBox(wfX - 8.0 + wobble, wy, zFront - 1.2, wfX + 8.0 + wobble, wy + 1.1, zFront + 1.2, col, CHUNK_MAT_WATER, 10);
+  // Massive solid stone cliff backing the waterfall (extends far left so zero sky gap ever shows)
+  vol.fillMasonryBox(wfX - 32, 0.0, wfZ - 18, wfX + 22, 68.0, wfZ - 3.5, PAL_CLIFF, 14);
+  // Wet rocky cliff flanks & protruding ledges breaking the cascade naturally
+  vol.fillMasonryBox(wfX - 24, 0.0, wfZ - 8.0, wfX - 7.5, 58.0, wfZ + 2.5, PAL_CLIFF, 14);
+  vol.fillMasonryBox(wfX + 7.5, 0.0, wfZ - 8.0, wfX + 20, 54.0, wfZ + 2.5, PAL_CLIFF, 14);
+  vol.fillMasonryBox(wfX - 9.0, 22.0, wfZ - 4.0, wfX - 4.2, 26.0, wfZ + 1.5, PAL_CLIFF, 14);
+  vol.fillMasonryBox(wfX + 3.8, 36.0, wfZ - 4.0, wfX + 9.0, 40.0, wfZ + 1.5, PAL_CLIFF, 14);
+  // Towering 62m cascading waterfall with VERTICAL whitewater ribbons & turbulent spray (no horizontal stripes!)
+  for (let wx = wfX - 7.5; wx <= wfX + 7.5; wx += 1.0) {
+    const streamPhase = Math.sin(wx * 0.85) * 0.5 + Math.cos(wx * 1.9) * 0.35;
+    for (let wy = 3.0; wy <= 64.0; wy += 1.0) {
+      const n = noise2D(wx * 0.42, wy * 0.09);
+      const edgeFoam = Math.abs(wx - wfX) > 6.2;
+      const crestFoam = wy > 61.5 || wy < 6.5;
+      const verticalStreak = (n + streamPhase * 0.28) > 0.64;
+      const col = (crestFoam || edgeFoam || verticalStreak) ? 0xf0fbff : (n > 0.45 ? 0x3ecbf5 : 0x1ba2d8);
+      const zFront = wfZ - 3.0 + (wy < 22 ? (22 - wy) * 0.14 : 0) + (verticalStreak ? 0.4 : 0);
+      vol.fillWorldBox(wx, wy, zFront - 1.1, wx + 1.05, wy + 1.05, zFront + 1.1, col, CHUNK_MAT_WATER, 8);
+    }
   }
   // White foaming mist pool at waterfall base
   vol.fillEllipsoid(wfX, WATER_LEVEL + 0.6, wfZ + 2.0, 9.5, 1.8, 7.5, PAL_FOAM, CHUNK_MAT_WATER, 8, 0.88);
@@ -760,11 +789,12 @@ function buildHeroStructures(vol: VoxelVolume): void {
   vol.fillWorldBox(kx - 7.8, ky + 13.2, egZ - 1.5, kx + 7.8, ky + 15.2, egZ + 1.5, 0xffd238, CHUNK_MAT_EMISSIVE, 6);
   vol.fillWorldBox(kx - 4.8, ky + 0.5, egZ - 0.3, kx + 4.8, ky + 12.8, egZ + 0.3, 0x26f0c8, CHUNK_MAT_EMISSIVE, 8);
 
-  // Shield Crystal Pedestals at (11, -270) and (25, -270)
-  for (const cx of [11, 25]) {
-    vol.fillMasonryBox(cx - 2.2, ky - 0.5, -272.2, cx + 2.2, ky + 2.2, -267.8, PAL_STONE, 10);
-    vol.fillWorldBox(cx - 2.4, ky + 2.0, -272.4, cx + 2.4, ky + 2.5, -267.6, 0xffd238, CHUNK_MAT_OPAQUE, 6);
+  // Widened Shield Crystal Pedestals at (8.5, -269) and (27.5, -269) + Raised Slime King Dais
+  for (const cx of [8.5, 27.5]) {
+    vol.fillMasonryBox(cx - 2.2, ky - 0.5, -271.2, cx + 2.2, ky + 2.2, -266.8, PAL_STONE, 10);
+    vol.fillWorldBox(cx - 2.4, ky + 2.0, -271.4, cx + 2.4, ky + 2.5, -266.6, 0xffd238, CHUNK_MAT_OPAQUE, 6);
   }
+  vol.fillMasonryBox(kx - 7.5, ky - 0.5, kz - 5.5, kx + 7.5, ky + 1.8, kz + 5.5, PAL_STONE, 10);
 
   // Byggmästare Ture at all 3 stops!
   // Articulated fine-voxel Ture is spawned in BlockkaosTrilogyMode
@@ -815,12 +845,12 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
             hex = 0xf2f8ff; // high cliff snow
           } else {
             // Sun-dappled natural emerald meadow with wildflower specks
-            const patch = noise2D(x * 0.08, z * 0.08, 419);
+            const patch = fbm2D(x * 0.035, z * 0.035, 419, 3);
             const wf = hash3i(x, gy, z, 997);
             if (wf > 0.975 && dxRoad > 6 && topY < 26) {
               hex = wf > 0.988 ? 0xffe048 : wf > 0.982 ? 0xff7096 : 0xffffff;
             } else {
-              hex = patch > 0.62 ? 0x64a644 : patch > 0.36 ? 0x52923c : 0x448035;
+              hex = patch > 0.60 ? 0x68ab46 : patch > 0.42 ? 0x599b3f : 0x4d8d39;
             }
           }
         } else if (dy <= 2 && topY - minNb < 3) {
@@ -828,7 +858,7 @@ function buildInnerValleyAndForests(): VoxelChunkData[] {
         } else {
           hex = PAL_CLIFF[Math.floor(hash3i(x, gy, z, 73) * PAL_CLIFF.length)];
         }
-        vol.setCellHex(x, gy, z, hex, CHUNK_MAT_OPAQUE, 11, 4);
+        vol.setCellHex(x, gy, z, hex, CHUNK_MAT_OPAQUE, isRoad || isSquare ? 5 : 6, 3);
       }
 
       // Fill shimmering turquoise river water up to WATER_LEVEL
@@ -1215,7 +1245,7 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
 
   // GIANT 14m TALL SLIME KING BOSS (x=18, z=-282, y=20.0..34.0!)
   const bx = 18;
-  const by = 20.0;
+  const by = 21.8;
   const bz = -282;
   // Sculpted 10m wide x 9m tall x 8m deep vibrant emerald slime torso (voxel shell so it shatters cleanly!)
   for (let iy = 0; iy < 10; iy++) {
@@ -1289,6 +1319,14 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
       }
     }
   }
+
+  // 3 Optional Side Targets (+50 XP bonus each!)
+  const sw = REGION1_QUEST_TARGETS.sideWindmill;
+  b.add(sw.x, sw.y, sw.z, 2.2, 2.2, 2.2, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sw.tag);
+  const sc = REGION1_QUEST_TARGETS.sideChest;
+  b.add(sc.x, sc.y, sc.z, 2.4, 1.8, 2.0, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sc.tag);
+  const sb = REGION1_QUEST_TARGETS.sideTowerBell;
+  b.add(sb.x, sb.y, sb.z, 2.6, 2.6, 2.6, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sb.tag);
 
   // Horizon beacon markers in spec.voxels (preserves minZ <= -360 & maxY >= 50 invariants)
   b.add(-140, 108, -490, 4, 8, 4, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_GLOW);

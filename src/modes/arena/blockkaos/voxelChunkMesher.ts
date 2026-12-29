@@ -57,7 +57,7 @@ const FACE_BASIS: readonly [
   [0, 0, -1, -1, 0, 0, 0, 1, 0],
 ];
 
-const AO_LUT = [255, 204, 154, 112] as const;
+const AO_LUT = [255, 224, 190, 158] as const;
 
 export function hash3i(x: number, y: number, z: number, seed = 1337): number {
   let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647) + Math.imul(seed, 1442695041);
@@ -504,11 +504,11 @@ export function getVoxelMicroTexture(): THREE.CanvasTexture | null {
       const edge = tx === 0 || ty === 0 || tx === 7 || ty === 7;
       const hiEdge = tx === 0 || ty === 0;
       const loEdge = tx === 7 || ty === 7;
-      const n = (hash3i(tx, ty, 19, 773) - 0.5) * 20;
+      const n = (hash3i(tx, ty, 19, 773) - 0.5) * 10;
       let v = 244 + n;
-      if (hiEdge) v += 7;
-      else if (loEdge) v -= 14;
-      else if (edge) v -= 6;
+      if (hiEdge) v += 4;
+      else if (loEdge) v -= 7;
+      else if (edge) v -= 3;
       const c = Math.max(205, Math.min(255, Math.round(v)));
       const idx = (y * size + x) * 4;
       d[idx] = c;
@@ -563,10 +563,11 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.16,
-    metalness: 0.12,
-    emissive: new THREE.Color(0x0b4b68),
-    emissiveIntensity: 0.22,
+    roughness: 0.08,
+    metalness: 0.26,
+    map: tex ?? null,
+    emissive: new THREE.Color(0x10648c),
+    emissiveIntensity: 0.28,
   });
 
   const emissiveMat = new THREE.MeshStandardMaterial({
@@ -633,7 +634,7 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
       const vx = basis[6] * sv * 0.5, vy = basis[7] * sv * 0.5, vz = basis[8] * sv * 0.5;
 
       // Subtle directional face shading (keeps midday bright while giving crisp block edges)
-      const faceShade = dir === FACE_PY ? 1.06 : dir === FACE_NY ? 0.62 : (dir === FACE_PX || dir === FACE_PZ) ? 0.98 : 0.76;
+      const faceShade = dir === FACE_PY ? 1.05 : dir === FACE_NY ? 0.72 : (dir === FACE_PX || dir === FACE_PZ) ? 0.97 : 0.84;
       const lr = srgbToLinear(r8) * faceShade;
       const lg = srgbToLinear(g8) * faceShade;
       const lb = srgbToLinear(b8) * faceShade;
@@ -700,7 +701,7 @@ export function buildThreeChunkMeshes(chunks: readonly VoxelChunkData[]): {
       geo.computeBoundingSphere();
 
       const mesh = new THREE.Mesh(geo, mats[b]);
-      mesh.castShadow = b === 0;
+      mesh.castShadow = b === 0 && !chunk.id.includes("mountains") && !chunk.id.includes("horizon") && !chunk.id.includes("_far");
       mesh.receiveShadow = b !== 2;
       group.add(mesh);
       meshCount++;
