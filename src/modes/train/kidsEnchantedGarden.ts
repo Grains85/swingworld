@@ -462,7 +462,7 @@ export class KidsEnchantedGarden {
           "#include <opaque_fragment>"
         ].join("\n"));
       };
-      m.customProgramCacheKey = () => "kids-directional-props-r16h";
+      m.customProgramCacheKey = () => "kids-directional-props-r16i";
       this.mats.set(key, m);
     }
     return m;
@@ -1046,6 +1046,17 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         ball(o, 0xffffff, ex + 0.105, ey + 0.055, 0.40, 0.027);
       }
       ball(o, 0xf28f79, 1.03, 0.68, 0.38, 0.10, 0.065, 0.035);
+      if (stop.n === 6) {
+        const smileMat = new THREE.MeshBasicMaterial({ color: 0x302052, toneMapped: false, fog: false });
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(.77, .66, .37), new THREE.Vector3(.87, .48, .43),
+          new THREE.Vector3(1.03, .45, .44), new THREE.Vector3(1.20, .57, .36),
+        ]);
+        const smile = owned(put(o, new THREE.TubeGeometry(curve, 24, .045, 8, false), smileMat));
+        smile.userData.noMerge = true; smile.userData.ownedMaterial = true;
+        // lean the head forward toward the zombie in the middle of the lane
+        tubeBetween(o, [new THREE.Vector3(.69, .88, .34), new THREE.Vector3(.82, 1.00, .35)], .035, 0xf2c66d);
+      }
     };
     const builders = [logTunnel, ladybird, wateringCan, snail];
     const names = ["log-tunnel", "ladybird", "watering-can", "snail"];
@@ -1158,7 +1169,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
       if (!hideFlower) violet(p, 2 * tan * depth * h, flowerColor);
       // a smaller companion flower
       const p2 = p.clone().add(new THREE.Vector3(s * depth * 0.025, 0, depth * 0.025));
-      if (!hideFlower) violet(p2, 2 * tan * depth * h * 0.62, 0x9c62ed);
+      if (!hideFlower && stop.n !== 6) violet(p2, 2 * tan * depth * h * 0.62, 0x9c62ed);
     }
 
     // one different ground accent at each stop, placed in the side beds
@@ -1281,6 +1292,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
           if (((c as THREE.Mesh).material === this.shadowMat || (c as THREE.Mesh).material === this.castShadowMat) && Math.abs(c.position.z - old.z) < 1.2 && Math.abs(c.position.x - old.x) < 1.5) c.removeFromParent();
         }
         o.scale.x *= -1; // face left, toward the zombie
+        o.rotation.y = -0.12;
         o.position.z = -18;
         // choose a depth where the bottom of the requested snail bounds rests on the lawn
         o.position.z = ground(0.80, 0.58).z;
@@ -1300,25 +1312,51 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         for (const c of [...o.children]) {
           if ((c as THREE.Mesh).material === this.mat(0x55c9ee)) c.removeFromParent();
         }
-        o.rotation.z = -0.55;
-        o.position.z = -17;
-        frameObject(o, 0.23, 0.43, 0.15);
+        o.rotation.z = -0.62;
+        o.position.z = -15;
+        frameObject(o, .207, .515, .175);
+        // rest the lowest point of the tilted can directly on the lawn
+        for (let k = 0; k < 3; k++) {
+          G.updateMatrixWorld(true);
+          const inv0 = new THREE.Matrix4().copy(G.matrixWorld).invert();
+          let low = Infinity;
+          o.traverse((c) => {
+            const mesh = c as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            const pos = mesh.geometry.attributes.position as THREE.BufferAttribute;
+            const mat = new THREE.Matrix4().multiplyMatrices(inv0, mesh.matrixWorld);
+            for (let i = 0; i < pos.count; i += 2) low = Math.min(low, new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mat).y);
+          });
+          // move away from the camera or upward: preserve the horizontal screen position by shifting depth
+          const before = project(o.position);
+          if (Math.abs(low) < .005) break;
+          o.position.y -= low;
+          G.updateMatrixWorld(true);
+          void before;
+        }
+        // re-centre the grounded can by moving it across the screen, keeping it on the ground
+        {
+          const bottomScreen = project(new THREE.Vector3(o.position.x, 0, o.position.z));
+          void bottomScreen;
+        }
         const inv = new THREE.Matrix4().copy(G.matrixWorld).invert();
         o.updateMatrixWorld(true);
         const spout = o.localToWorld(new THREE.Vector3(1.77, 1.53, 0)).applyMatrix4(inv);
         const sp = project(spout);
+        shadow(new THREE.Vector3(o.position.x + .15, 0, o.position.z), 1.6, .75);
 
-        const fd = 12.8;
-        const flower = sub("kids-big-yellow-flower", at(0.31, 0.56, fd), 2 * tan * fd * 0.01);
-        const foot = ground(0.305, 0.675);
-        tubeBetween(G, [foot, at(0.298, 0.625, fd), at(0.31, 0.56, fd)], 0.12, 0x3b922c);
-        leafBetweenLocal(flower, new THREE.Vector3(0, -7.5, 0), new THREE.Vector3(-5.0, -3.8, 0), 0);
-        leafBetweenLocal(flower, new THREE.Vector3(0, -6.5, 0), new THREE.Vector3(4.8, -3.4, 0), 1);
+        const foot = ground(.318, .705);
+        const fd = -foot.z;
+        const fx = .318, fy = Math.max(.555, sp.y + .085);
+        const flower = sub("kids-big-yellow-flower", at(fx, fy, fd), 2 * tan * fd * 0.01);
+        tubeBetween(G, [foot, at(fx - .006, (fy + .705) * .5, fd).add(new THREE.Vector3(-.08, 0, 0)), at(fx, fy, fd)], .13, 0x3b922c);
+        leafBetweenLocal(flower, new THREE.Vector3(0, -9.5, 0), new THREE.Vector3(-6.2, -5.5, 0), 0);
+        leafBetweenLocal(flower, new THREE.Vector3(0, -7.5, 0), new THREE.Vector3(5.4, -4.0, 0), 1);
         const yellow = new THREE.MeshBasicMaterial({ color: 0xffd52b, toneMapped: false, fog: false });
         const lightYellow = new THREE.MeshBasicMaterial({ color: 0xffe75e, toneMapped: false, fog: false });
-        for (let k = 0; k < 10; k++) {
-          const a = k / 10 * Math.PI * 2;
-          const p = put(flower, this.sphere, k % 2 ? yellow : lightYellow, Math.cos(a) * 2.8, Math.sin(a) * 2.8, 0, 2.25, 1.15, 0.45);
+        for (let k = 0; k < 12; k++) {
+          const a = k / 12 * Math.PI * 2;
+          const p = put(flower, this.sphere, k % 2 ? yellow : lightYellow, Math.cos(a) * 4.2, Math.sin(a) * 4.2, 0, 3.1, 1.45, 0.55);
           p.rotation.z = a; p.castShadow = false;
           p.userData.noMerge = true;
         }
@@ -1326,18 +1364,18 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         const secondPetal = flower.children.find((c) => (c as THREE.Mesh).material === lightYellow);
         if (firstPetal) firstPetal.userData.ownedMaterial = true;
         if (secondPetal) secondPetal.userData.ownedMaterial = true;
-        put(flower, this.sphere, this.mat(0xd98220, 0.45), 0, 0, 0.5, 1.65, 1.65, 0.75).castShadow = false;
-        put(flower, this.sphere, this.mat(0xf4ad32, 0.35), 0.35, 0.35, 1.12, 0.72, 0.62, 0.25).castShadow = false;
+        put(flower, this.sphere, this.mat(0xa85d18, 0.45), 0, 0, 0.5, 2.65, 2.65, 0.85).castShadow = false;
+        put(flower, this.sphere, this.mat(0xd98220, 0.35), 0, 0, 1.05, 1.85, 1.85, 0.45).castShadow = false;
 
-        const water = new THREE.MeshBasicMaterial({ color: 0x8deeff, transparent: true, opacity: 0.92, toneMapped: false, fog: false });
+        const water = new THREE.MeshBasicMaterial({ color: 0x8deeff, transparent: true, opacity: 0.96, toneMapped: false, fog: false });
         const sparkle = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false });
-        for (let k = 0; k < 9; k++) {
-          const t = k / 8;
-          const x = THREE.MathUtils.lerp(sp.x, 0.31 + ((k % 3) - 1) * 0.009, t);
-          const y = THREE.MathUtils.lerp(sp.y, 0.525, t * t * 0.65 + t * 0.35);
-          const d = THREE.MathUtils.lerp(-spout.z, fd - 0.4, t);
+        for (let k = 0; k < 7; k++) {
+          const t = k / 6;
+          const x = THREE.MathUtils.lerp(sp.x, fx, 1 - (1 - t) * (1 - t));
+          const y = THREE.MathUtils.lerp(sp.y, fy - .035, t * t * .65 + t * .35);
+          const d = THREE.MathUtils.lerp(-spout.z, fd - .5, t);
           const p = at(x, y, d);
-          const size = 2 * tan * d * (k % 3 === 0 ? 0.008 : 0.006);
+          const size = 2 * tan * d * (k % 3 === 0 ? 0.010 : 0.008);
           const drop = put(G, this.sphere, water, p.x, p.y, p.z, size * 0.72, size * 1.15, size * 0.5);
           drop.castShadow = false; drop.userData.noMerge = true;
           const glint = put(G, this.sphere, sparkle, p.x + size * 0.18, p.y + size * 0.25, p.z + size, size * 0.30, size * 0.30, size * 0.15);
@@ -1352,7 +1390,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
       const arch = sub("kids-golden-grass-arch", new THREE.Vector3());
       const point = (t: number, spread = 0): THREE.Vector3 => {
         const a = Math.PI * t;
-        return at(0.5 + Math.cos(a) * (0.105 + spread), 0.46 - Math.sin(a) * (0.235 + spread), ad);
+        return at(0.5 + Math.cos(a) * (0.166 + spread), 0.52 - Math.sin(a) * (0.378 + spread), ad);
       };
       const green = this.mat(0x43a832, 0.4);
       for (let k = 0; k <= 28; k++) {
@@ -1369,7 +1407,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
       }
       // extend the feet of the arch down to the ground
       for (const sideArch of [-1, 1]) {
-        const base = ground(0.5 + sideArch * 0.105, 0.49);
+        const base = ground(0.5 + sideArch * 0.166, 0.545);
         tubeBetween(arch, [base, point(sideArch < 0 ? 1 : 0)], 0.57, 0x43a832);
       }
       const core = Array.from({ length: 33 }, (_, k) => point(k / 32));
@@ -1389,16 +1427,21 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
           arch.userData.gold = gold;
         }
       }
-      for (let k = 0; k < 5; k++) {
-        const p = point(.10 + k * .20).add(new THREE.Vector3(0, 0, 1.0));
+      const archColors = [0xff639e, 0xffd53d, 0xfff2cb];
+      for (let k = 0; k < 7; k++) {
+        const p = point(.035 + k * .155).add(new THREE.Vector3(0, 0, 1.0));
         const flower = new THREE.Group(); flower.position.copy(p); arch.add(flower);
-        const size = 2 * tan * ad * .016;
-        for (let j = 0; j < 5; j++) {
-          const a = j / 5 * Math.PI * 2 + Math.PI / 2;
-          const petal = ball(flower, j % 2 ? 0xff5fa8 : 0xff78b8, Math.cos(a)*size*.9, Math.sin(a)*size*.9, 0, size*.65, size*.95, size*.25);
+        const size = 2 * tan * ad * .0165;
+        const color = archColors[k % 3];
+        const petalMat = new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false });
+        for (let j = 0; j < 6; j++) {
+          const a = j / 6 * Math.PI * 2 + Math.PI / 2;
+          const petal = put(flower, this.sphere, petalMat, Math.cos(a)*size*.9, Math.sin(a)*size*.9, 0, size*.65, size*.95, size*.25);
           petal.rotation.z = a - Math.PI / 2;
+          petal.userData.noMerge = true;
+          if (j === 0) petal.userData.ownedMaterial = true;
         }
-        ball(flower, 0xffd52b, 0, 0, size*.3, size*.48);
+        ball(flower, k % 3 === 1 ? 0xf07818 : 0xffb51b, 0, 0, size*.3, size*.48);
       }
       arch.traverse((c) => { c.castShadow = false; });
     }
@@ -1492,6 +1535,7 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         return .175;
       };
 
+      let tinyFlower = 0;
       for (const s of [-1, 1]) {
         [ .485, .525, .57, .615, .665, .715, .77, .835, .91 ].forEach((y, idx) => {
           const x0 = borderAt(y) - (.045 + .012 * (idx % 2));
@@ -1518,7 +1562,13 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
             }
             for (let k = 0; k < 3; k++) {
               const q = p.clone().add(new THREE.Vector3(rand(-.65,.65)*radius, 0, rand(-.65,.35)*radius));
-              daisy(q, u * rand(.0065,.0105) * (y > .8 ? 1.15 : 1), colors[(k + bed) % 3]);
+              const size = u * rand(.0065,.0105) * (y > .8 ? 1.15 : 1);
+              if (stop.n === 6) {
+                if ((tinyFlower++ % 2) === 1) continue;
+                if (x > .76 && y > .61 && y < .86) continue;
+              }
+              if (stop.n === 12 && x > .14 && x < .37 && y > .50 && y < .72) continue;
+              daisy(q, size, colors[(k + bed) % 3]);
             }
             for (let k = 0; k < 2; k++) {
               const pr = radius * rand(.18,.30);
@@ -1550,42 +1600,40 @@ diffuseColor.a = smoothstep(farEdge-.058,farEdge,scr.y);
         }
       }
 
-      // Stop 7: two grouped pumpkin patches, each connected by curling vines.
+      // Stop 7: one large clover with three broad heart-shaped leaves on the right.
       if (stop.n === 6) {
-        for (const s of [-1,1]) {
-          const p = ground(s < 0 ? .16 : .82, s < 0 ? .73 : .77);
-          const u = 2 * tan * -p.z;
-          shadow(p, u*.13, u*.15);
-          const bed = sub("kids-pumpkin-patch", p);
-          const spots = s < 0
-            ? [[-.055,.0,.065],[.025,.035,.047],[-.005,-.065,.037]]
-            : [[-.035,.02,.047],[.035,-.025,.061],[-.075,-.06,.032]];
-          for (const [px,pz,size0] of spots) {
-            const size=u*size0, x=u*px, z=u*pz;
-            for (let lobe=0;lobe<8;lobe++) {
-              const a=lobe/8*Math.PI*2;
-              ball(bed,lobe%2 ? 0xf0780b : 0xff8c12,x+Math.cos(a)*size*.40,size*.72,z+Math.sin(a)*size*.40,size*.60,size*.73,size*.60);
-            }
-            tubeBetween(bed,[new THREE.Vector3(x,size*1.25,z),new THREE.Vector3(x,size*1.6,z),new THREE.Vector3(x+size*.18,size*1.8,z)],size*.12,0x3d7926);
-          }
-          const vine = [
-            new THREE.Vector3(-u*.12,.08,u*.07),new THREE.Vector3(-u*.06,.10,u*.055),
-            new THREE.Vector3(0,.09,u*.09),new THREE.Vector3(u*.07,.10,u*.035),
-            new THREE.Vector3(u*.10,.09,-u*.02),new THREE.Vector3(u*.035,.10,-u*.10)
-          ];
-          tubeBetween(bed,vine,u*.004,0x287d28);
-          for (let k=0;k<4;k++) {
-            const a=k*1.7;
-            const base=vine[k+1].clone();
-            leafBetweenLocal(bed,base.clone().add(new THREE.Vector3(0,.1,0)),base.clone().add(new THREE.Vector3(Math.cos(a)*u*.045,u*.018,Math.sin(a)*u*.025+.015*u)),k);
-          }
-          const curl: THREE.Vector3[]=[];
-          for(let k=0;k<=20;k++){
-            const t=k/20,a=t*Math.PI*2.5,r=u*.026*(1-t*.8);
-            curl.push(new THREE.Vector3(u*.10+Math.cos(a)*r,.12,u*.09+Math.sin(a)*r*1.4));
-          }
-          tubeBetween(bed,[vine[3],...curl],u*.0028,0x3f9b2d);
+        const base = ground(.855, .825);
+        const d = -base.z;
+        const u = 2 * tan * d;
+        const cloverGroup = sub("kids-big-clover", at(.855, .725, d));
+        const shape = new THREE.Shape();
+        shape.moveTo(0, 0);
+        shape.bezierCurveTo(-.18, .10, -.55, .30, -.52, .66);
+        shape.bezierCurveTo(-.49, .98, -.16, 1.04, 0, .82);
+        shape.bezierCurveTo(.16, 1.04, .49, .98, .52, .66);
+        shape.bezierCurveTo(.55, .30, .18, .10, 0, 0);
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: .06, bevelEnabled: true, bevelThickness: .05, bevelSize: .045, bevelSegments: 3, curveSegments: 16 });
+        // bend each leaflet slightly toward the light
+        const pos = geo.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i), y = pos.getY(i);
+          pos.setZ(i, pos.getZ(i) + .18 * Math.abs(x) - .12 * y * y);
         }
+        geo.computeVertexNormals();
+        const angles = [0, 2.12, -2.12];
+        angles.forEach((a, k) => {
+          const leaflet = new THREE.Group();
+          leaflet.rotation.z = a;
+          cloverGroup.add(leaflet);
+          const len = u * (k === 0 ? .087 : .080);
+          const leaf = owned(put(leaflet, geo, this.mat(k === 1 ? 0x6fb33a : 0x78bd43, .48), 0, 0, k * .02));
+          leaf.userData.owned = k === 0;
+          leaf.scale.set(len, len, len);
+          tubeBetween(leaflet, [new THREE.Vector3(0, len*.06, len*.10), new THREE.Vector3(0, len*.40, len*.09), new THREE.Vector3(0, len*.76, len*.05)], len*.018, 0xa5d95d);
+        });
+        const centre = at(.855, .725, d);
+        tubeBetween(G, [base, base.clone().lerp(centre, .5).add(new THREE.Vector3(-u*.012, 0, -.1)), centre.clone().add(new THREE.Vector3(0, 0, -.1))], u*.006, 0x3f922f);
+        shadow(base, u*.075, u*.035);
       }
 
       // Actual short turf blades near the camera, following the same light direction.
