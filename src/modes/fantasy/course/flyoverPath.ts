@@ -761,6 +761,51 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
     for (let i = 0; i <= M; i++) fine.push(arcAt(dense, c0, (total0 * i) / M));
     dense = fine;
   }
+  // Local tree clearance: wherever the finished curve passes through or just over a crown,
+  // lift only that stretch (spread along the path so the curve stays smooth). The start view is fixed.
+  if (obstacles.length) {
+    const TREE_MARGIN_M = 3;
+    const SIDE_M = 2;
+    const need = dense.map((q, i) => {
+      if (i === 0) return q.y;
+      let y = q.y;
+      for (const o of obstacles) {
+        if (Math.abs(o.x - q.x) > o.r + SIDE_M || Math.abs(o.z - q.z) > o.r + SIDE_M) continue;
+        if (Math.hypot(o.x - q.x, o.z - q.z) < o.r + SIDE_M) y = Math.max(y, o.top + TREE_MARGIN_M);
+      }
+      return y;
+    });
+    if (need.some((y, i) => y > dense[i].y + 1e-6)) {
+      const cumT = arcCum(dense);
+      const lift = new Array<number>(dense.length).fill(0);
+      const spanM = 28;
+      for (let i = 1; i < dense.length; i++) {
+        const rise = need[i] - dense[i].y;
+        if (rise <= 1e-6) continue;
+        for (let j = 1; j < dense.length; j++) {
+          const dd = Math.abs(cumT[j] - cumT[i]);
+          if (dd >= spanM) continue;
+          const w = 0.5 + 0.5 * Math.cos(Math.PI * dd / spanM);
+          lift[j] = Math.max(lift[j], rise * w);
+        }
+      }
+      // the spread can dip under a crown between lifted samples; repeat against the spread result
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 1; i < dense.length; i++) {
+          const short = need[i] - (dense[i].y + lift[i]);
+          if (short <= 1e-6) continue;
+          for (let j = 1; j < dense.length; j++) {
+            const dd = Math.abs(cumT[j] - cumT[i]);
+            if (dd >= spanM) continue;
+            const w = 0.5 + 0.5 * Math.cos(Math.PI * dd / spanM);
+            lift[j] = Math.max(lift[j], lift[j] + short * w);
+          }
+          lift[i] += short;
+        }
+      }
+      for (let i = 1; i < dense.length; i++) dense[i].y += lift[i];
+    }
+  }
   const cum = arcCum(dense);
   const L = cum[cum.length - 1];
 

@@ -234,6 +234,33 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
       if (out) { stats.pinOutFrames++; pinOut = true; }
     }
   }
+  // Whole swept path against actual tree and set-piece heights: every segment between
+  // consecutive frames is sampled, and the camera must stay at least TREE_MARGIN_M above
+  // the crown of anything within 2 m of it horizontally. The fade cut is invisible (full fade)
+  // and the player's own start view cannot be moved, so those are left out.
+  {
+    const TREE_MARGIN_M = 3;
+    const SIDE_M = 2;
+    for (let i = 1; i < poses.length; i++) {
+      const p = poses[i], q = poses[i - 1];
+      if (fades[i] >= 0.99 && fades[i - 1] >= 0.99) continue;
+      if (Math.hypot(p.px - q.px, p.py - q.py, p.pz - q.pz) > 5) continue;
+      for (let k = 0; k <= 4; k++) {
+        const u = k / 4;
+        const x = q.px + (p.px - q.px) * u, y = q.py + (p.py - q.py) * u, z = q.pz + (p.pz - q.pz) * u;
+        if (Math.hypot(x - start0.px, y - start0.py, z - start0.pz) < 12) continue;
+        for (const o of obs) {
+          if (Math.hypot(o.x - x, o.z - z) >= o.r + SIDE_M) continue;
+          const c = y - (o.y + o.h);
+          stats.sweptMinClear = Math.min(stats.sweptMinClear ?? Infinity, c);
+          if (c < TREE_MARGIN_M) {
+            stats.sweptTreeHits = (stats.sweptTreeHits ?? 0) + 1;
+            if (stats.sweptTreeHits <= 8) fails.push(where + " f" + i + ": swept path " + c.toFixed(1) + " m over a " + o.h.toFixed(0) + " m " + o.kind + " (needs " + TREE_MARGIN_M + " m)");
+          }
+        }
+      }
+    }
+  }
   if (pinOut) { stats.pinRunsOut++; if (verbose) console.log("pin out:", where); }
   // every frame, including the first and last ones: the flag marker must be on screen
   for (let i = 0; i < poses.length; i++) {

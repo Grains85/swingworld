@@ -922,6 +922,7 @@ export class FantasyHud {
       this.ballDataExpanded = profile !== "kids";
       this.setDockSettingsOpen(false);
       this.renderTelemetryColumns(this.lastShot);
+      this.syncMenuPrefs();
     });
   }
 
@@ -1195,7 +1196,7 @@ export class FantasyHud {
     menuBtn.type = "button";
     menuBtn.className = "fg-menu-btn";
     menuBtn.dataset.fgMenu = "1";
-    menuBtn.innerHTML = ICO_GRID_MENU;
+    menuBtn.innerHTML = ICO_GRID_MENU + '<span class="fg-menu-btn-lbl">' + L("Meny", "Menu") + "</span>";
     menuBtn.title = L("Meny", "Menu");
     menuBtn.setAttribute("aria-label", L("Meny", "Menu"));
     menuBtn.setAttribute("aria-expanded", "false");
@@ -1593,12 +1594,14 @@ export class FantasyHud {
     // Production golf view: the bottom bar (menu, restart, fullscreen, profile, language) lives here,
     // behind the one menu button. The bottom bar and the test-shot hints only show with ?debug=1.
     const prefs = document.createElement("div");
+    this.menuPrefsEl = prefs;
     prefs.className = "fg-menu-prefs";
     const prefRow = (label: string, options: [string, boolean, () => void][]): void => {
       const row = document.createElement("div");
       row.className = "fg-seg-row fg-menu-prefrow";
       const lbl = document.createElement("span");
       lbl.className = "fg-menu-preflbl";
+      lbl.dataset.prefLbl = label === L("Språk", "Language") ? "lang" : "prof";
       lbl.textContent = label;
       row.appendChild(lbl);
       for (const [text, active, fn] of options) {
@@ -1606,6 +1609,7 @@ export class FantasyHud {
         b.type = "button";
         b.className = "fg-btn" + (active ? " active" : "");
         b.textContent = text;
+        b.dataset.pref = text;
         b.onclick = (e) => { e.stopPropagation(); fn(); };
         row.appendChild(b);
       }
@@ -1989,6 +1993,31 @@ export class FantasyHud {
     this.pgaScorecard.open(L(this.theme.titleSv, this.theme.titleEn), this.holes, this.lastSession);
   }
 
+  private menuPrefsEl: HTMLElement | null = null;
+
+  /** Keep Barn/Vuxen and SV/EN in the golf menu in step with the current profile and language. */
+  private syncMenuPrefs(): void {
+    const prefs = this.menuPrefsEl;
+    if (!prefs) return;
+    const prof = getPlayerProfile();
+    const loc = getLocale();
+    for (const lbl of prefs.querySelectorAll<HTMLElement>("[data-pref-lbl]")) {
+      lbl.textContent = lbl.dataset.prefLbl === "lang" ? L("Språk", "Language") : L("Spelare", "Player");
+    }
+    const btns = [...prefs.querySelectorAll<HTMLButtonElement>("button[data-pref]")];
+    const profBtns = btns.filter((b) => b.dataset.pref !== "SV" && b.dataset.pref !== "EN");
+    if (profBtns[0]) profBtns[0].textContent = L("Barn", "Kids");
+    if (profBtns[1]) profBtns[1].textContent = L("Vuxen", "Adult");
+    profBtns[0]?.classList.toggle("active", prof === "kids");
+    profBtns[1]?.classList.toggle("active", prof === "adult");
+    for (const b of btns) {
+      if (b.dataset.pref === "SV") b.classList.toggle("active", loc === "sv");
+      if (b.dataset.pref === "EN") b.classList.toggle("active", loc === "en");
+    }
+    const full = prefs.querySelector<HTMLElement>(".fg-menu-full");
+    if (full) full.textContent = L("Helskärm", "Fullscreen");
+  }
+
   private syncMenuLabels(): void {
     const setLbl = (btn: HTMLButtonElement | null, text: string) => {
       const span = btn?.querySelector("[data-lbl]");
@@ -2002,6 +2031,9 @@ export class FantasyHud {
     setLbl(this.restartBtn, L("Börja om runda", "Restart Round"));
     setLbl(this.rangeModeBtn, L("Range-läge", "Driving Range"));
     setLbl(this.backBtn, L("Avsluta till meny", "Exit to Menu"));
+    const ml = this.root?.querySelector(".fg-menu-btn-lbl");
+    if (ml) ml.textContent = L("Meny", "Menu");
+    this.syncMenuPrefs();
     if (this.tbQuickStyleBtn) {
       this.tbQuickStyleBtn.innerHTML = L("BYT<br>STIL", "QUICK<br>STYLE");
     }
