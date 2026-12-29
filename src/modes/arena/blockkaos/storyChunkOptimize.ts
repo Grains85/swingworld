@@ -189,3 +189,44 @@ export function optimizeStoryChunks(chunks: readonly VoxelChunkData[], region = 
   }
   return result;
 }
+
+/** Calm fine colour contrast in story chunks, keeping broad 4-8 m patches. Story only. */
+export function calmStoryChunkColours(chunks: readonly VoxelChunkData[]): VoxelChunkData[] {
+  const mix = (a: number, b: number, t: number) => Math.round(a + (b - a) * t);
+  return chunks.map((c) => {
+    const dv = new DataView(c.quads.slice(0));
+    const u8 = new Uint8Array(dv.buffer);
+    for (let i = 0; i < c.quadCount; i++) {
+      const o = i * QUAD_STRIDE_BYTES;
+      const x = dv.getFloat32(o, true), y = dv.getFloat32(o + 4, true), z = dv.getFloat32(o + 8, true);
+      let r = u8[o + 20], g = u8[o + 21], b = u8[o + 22];
+      const flags = u8[o + 23];
+      const foliage = (flags & 32) !== 0;
+      const grass = !foliage && g > r + 6 && g > b + 10;
+      const roofRed = r > g + 35 && r > b + 35;
+      const roofBlue = b > r + 18 && b > g + 8 && b > 90;
+      const path = !grass && r > 105 && g > 85 && r >= g - 8 && r - b > 16;
+      const snow = r > 210 && g > 215 && b > 215;
+      const mountain = !snow && b > r + 8 && b > g - 4 && y > 40;
+      let keep = 0.55; // village stone default: keep 55% of local deviation => about -45%
+      let ar = r, ag = g, ab = b;
+      if (snow) { keep = 1; }
+      else if (foliage) { keep = 0.50; ar = 46; ag = 122; ab = 62; }
+      else if (grass) { keep = 0.40; ar = 78; ag = 158; ab = 58; }
+      else if (roofRed) { keep = 0.60; ar = 190; ag = 62; ab = 52; }
+      else if (roofBlue) { keep = 0.60; ar = 48; ag = 96; ab = 176; }
+      else if (path) { keep = 0.50; ar = 186; ag = 160; ab = 116; }
+      else if (mountain) { keep = 0.30; ar = 132; ag = 146; ab = 162; }
+      else if (r > 170 && g > 150 && b > 110 && r >= g && g >= b - 8) { keep = 0.50; ar = 214; ag = 190; ab = 150; } // castle limestone
+      r = mix(ar, r, keep);
+      g = mix(ag, g, keep);
+      b = mix(ab, b, keep);
+      const patch = Math.sin(x * 0.14 + Math.sin(z * 0.11) * 1.3) * 0.6 + Math.sin(z * 0.17 - x * 0.09 + y * 0.05) * 0.4;
+      const bright = 1 + patch * 0.04;
+      u8[o + 20] = Math.max(0, Math.min(255, Math.round(r * bright)));
+      u8[o + 21] = Math.max(0, Math.min(255, Math.round(g * bright)));
+      u8[o + 22] = Math.max(0, Math.min(255, Math.round(b * bright)));
+    }
+    return { id: c.id, quadCount: c.quadCount, quads: dv.buffer };
+  });
+}

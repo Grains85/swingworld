@@ -237,7 +237,16 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UMaterialInterface* VoxelMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelBlock.M_VoxelBlock"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	const bool bStoryCalmPacket = Packet.Mode.Equals(TEXT("story"), ESearchCase::IgnoreCase) || Packet.Key.Contains(TEXT("/story/"));
+	UMaterialInterface* VoxelMat = nullptr;
+	if (bStoryCalmPacket)
+	{
+		VoxelMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryVoxelCalm.M_StoryVoxelCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
+	if (!VoxelMat)
+	{
+		VoxelMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelBlock.M_VoxelBlock"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	}
 	UMaterialInterface* BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	UMaterialInterface* GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelEmissive.M_VoxelEmissive"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!GlowMat) GlowMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_MagicCrystal.M_MagicCrystal"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -680,7 +689,18 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			// Story lawn: vertex colours (no M_VoxelGrass per-block stamp). Bomb keeps M_VoxelGrass.
 			// Story lawn now uses M_VoxelGrass, the same lawn material as the Bomb L01 meadow.
 			UMaterialInterface* StoryGrassMat = VoxelGrassMat;
-			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, StoryWaterMat, ChunkGlowMat, StoryGrassMat, VoxelPathMat };
+			UMaterialInterface* StoryPathMat = VoxelPathMat;
+			if (bStoryChunks)
+			{
+				if (UMaterialInterface* CalmGrass = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryGrassCalm.M_StoryGrassCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet)) StoryGrassMat = CalmGrass;
+				if (UMaterialInterface* CalmPath = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryPathCalm.M_StoryPathCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet)) StoryPathMat = CalmPath;
+				if (UMaterialInterface* CalmBlock = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_StoryVoxelCalm.M_StoryVoxelCalm"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+				{
+					ChunkVtxMat = CalmBlock;
+					FarChunkMat = CalmBlock;
+				}
+			}
+			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, StoryWaterMat, ChunkGlowMat, StoryGrassMat, StoryPathMat };
 			for (int32 B = 0; B < 5; B++)
 			{
 				if (Verts[B].Num() == 0) continue;
