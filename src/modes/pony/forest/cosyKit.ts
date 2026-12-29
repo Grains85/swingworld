@@ -247,6 +247,51 @@ const oakTrunkGeo = new THREE.CylinderGeometry(0.28, 0.42, 4.6, 8);
 const canopyGeo = new THREE.DodecahedronGeometry(2.1, 1);
 const rockGeo = new THREE.DodecahedronGeometry(0.85, 0);
 const flowerGeo = new THREE.SphereGeometry(0.16, 6, 6);
+void flowerGeo;
+let petalGeo: THREE.BufferGeometry | null = null;
+let stemGeo: THREE.BufferGeometry | null = null;
+let stemMat: THREE.MeshStandardMaterial | null = null;
+let centreMat: THREE.MeshStandardMaterial | null = null;
+/**
+ * A small wildflower that reads as a flower, not a stray golf ball: thin green stem,
+ * five flattened petals around a yellow centre.
+ */
+export function buildCosyFlower(mat: THREE.Material): THREE.Group {
+  if (!petalGeo) {
+    petalGeo = new THREE.SphereGeometry(0.11, 6, 4);
+    stemGeo = new THREE.CylinderGeometry(0.018, 0.024, 0.34, 5);
+    stemMat = cosyStd(0x3f9a32, 0.8);
+    centreMat = cosyStd(0xffd23f, 0.6);
+  }
+  const g = new THREE.Group();
+  g.name = "CosyFlower";
+  const stem = new THREE.Mesh(stemGeo!, stemMat!);
+  stem.position.y = 0.17;
+  g.add(stem);
+  // leafy base so the clump reads as a plant
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    const leaf = new THREE.Mesh(petalGeo!, stemMat!);
+    leaf.position.set(Math.cos(a) * 0.12, 0.07, Math.sin(a) * 0.12);
+    leaf.scale.set(1.3, 0.35, 0.7);
+    leaf.rotation.y = -a;
+    g.add(leaf);
+  }
+  // rounded petal dome (upper half) with a small centre
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const petal = new THREE.Mesh(petalGeo!, mat);
+    petal.position.set(Math.cos(a) * 0.09, 0.36, Math.sin(a) * 0.09);
+    petal.scale.set(0.85, 0.7, 0.85);
+    g.add(petal);
+  }
+  const c = new THREE.Mesh(petalGeo!, centreMat!);
+  c.position.y = 0.43;
+  c.scale.set(0.45, 0.4, 0.45);
+  g.add(c);
+  return g;
+}
+
 
 let sharedMats: null | {
   birch: THREE.MeshStandardMaterial;
@@ -587,7 +632,7 @@ export function scatterCosyDetails(opts: {
         const fx = cx + (rand() - 0.5) * 1.6;
         const fz = cz + (rand() - 0.5) * 1.6;
         if (opts.keepOut?.(fx, fz)) continue;
-        const fl = new THREE.Mesh(flowerGeo, rand() < 0.7 ? mat : m.flowers[Math.floor(rand() * m.flowers.length)]);
+        const fl = buildCosyFlower(rand() < 0.7 ? mat : m.flowers[Math.floor(rand() * m.flowers.length)]);
         fl.position.set(fx, gy(fx, fz) + 0.16, fz);
         fl.scale.setScalar(1.1 + rand() * 0.7);
         g.add(fl);
@@ -642,7 +687,7 @@ export function buildCosyWoodland(opts: WoodlandOptions): CosyWoodland {
             const fx = tx + (rand() - 0.5) * spacing;
             const fz = tz + (rand() - 0.5) * spacing;
             if (keepOut(fx, fz)) continue;
-            const fl = new THREE.Mesh(flowerGeo, m.flowers[Math.floor(rand() * m.flowers.length)]);
+            const fl = buildCosyFlower(m.flowers[Math.floor(rand() * m.flowers.length)]);
             fl.position.set(fx, gy(fx, fz) + 0.16, fz);
             g.add(fl);
           }
@@ -668,7 +713,7 @@ export function scatterCosyFlowers(count: number, area: { minX: number; maxX: nu
     const x = area.minX + rand() * (area.maxX - area.minX);
     const z = area.minZ + rand() * (area.maxZ - area.minZ);
     if (keepOut?.(x, z)) continue;
-    const fl = new THREE.Mesh(flowerGeo, m.flowers[Math.floor(rand() * m.flowers.length)]);
+    const fl = buildCosyFlower(m.flowers[Math.floor(rand() * m.flowers.length)]);
     fl.position.set(x, 0.16, z);
     g.add(fl);
   }
@@ -728,7 +773,7 @@ export function buildCosyFraming(opts: {
     }
     for (let i = 0; i < 16; i++) {
       const p = base(2 + rand() * 14, side - 4.2 + rand() * 3.4);
-      const fl = new THREE.Mesh(flowerGeo, m.flowers[Math.floor(rand() * m.flowers.length)]);
+      const fl = buildCosyFlower(m.flowers[Math.floor(rand() * m.flowers.length)]);
       fl.position.set(p.x, gy(p.x, p.z) + 0.16, p.z);
       fl.scale.setScalar(1.0 + rand() * 0.5);
       g.add(fl);
@@ -1015,4 +1060,108 @@ export function buildCosyLandscape(opts: CosyLandscapeOptions): { group: THREE.G
   }
   g.name = "CosyLandscape";
   return { group: g, heightAt: relief.heightAt };
+}
+
+
+/** Water trough: honey-brown timber box with blue water. */
+export function buildCosyTrough(): THREE.Group {
+  const g = new THREE.Group();
+  g.name = "CosyTrough";
+  const wood = cosyStd(COSY.fenceRail, 0.85);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.7, 0.9), wood);
+  box.position.y = 0.35;
+  box.castShadow = true;
+  const water = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.06, 0.72), new THREE.MeshStandardMaterial({ color: 0x3f9fe0, roughness: 0.15, metalness: 0.1 }));
+  water.position.y = 0.66;
+  for (const sx of [-0.9, 0.9]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.9), cosyStd(COSY.fencePost, 0.85));
+    leg.position.set(sx, 0.1, 0);
+    g.add(leg);
+  }
+  g.add(box, water);
+  return g;
+}
+
+/** Low clover patch: a few flattened green lobes. */
+export function buildCosyClover(rand: () => number): THREE.Group {
+  const g = new THREE.Group();
+  const a = cosyStd(0x2f9e34, 0.85);
+  const b = cosyStd(0x6fdc4a, 0.85);
+  const n = 5 + Math.floor(rand() * 4);
+  for (let i = 0; i < n; i++) {
+    const lobe = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28 + rand() * 0.18, 0), rand() < 0.5 ? a : b);
+    lobe.position.set((rand() - 0.5) * 1.6, 0.06, (rand() - 0.5) * 1.2);
+    lobe.scale.set(1.2, 0.28, 1.0);
+    g.add(lobe);
+  }
+  return g;
+}
+
+export type MeadowDressingOptions = {
+  seed?: number;
+  groundY?: (x: number, z: number) => number;
+  /** Props are skipped where this returns true (play area, horses, targets). */
+  keepOut?: KeepOut;
+  bushes?: [number, number, number][];
+  hay?: [number, number][];
+  troughs?: [number, number, number][];
+  clover?: [number, number][];
+  flowerAreas?: { minX: number; maxX: number; minZ: number; maxZ: number; count: number }[];
+};
+
+/** Foreground/midground dressing for plain meadows: larger edge bushes, hay bales, troughs, clover and flower clusters. */
+export function buildCosyMeadowDressing(opts: MeadowDressingOptions): THREE.Group {
+  const rand = mulberry32(opts.seed ?? 808);
+  const gy = opts.groundY ?? (() => 0);
+  const keep = opts.keepOut ?? (() => false);
+  const g = new THREE.Group();
+  g.name = "CosyMeadowDressing";
+  for (const [x, z, sc] of opts.bushes ?? []) {
+    if (keep(x, z)) continue;
+    const bush = buildCosyBush(rand);
+    bush.position.set(x, gy(x, z) - 0.05, z);
+    bush.scale.setScalar(sc);
+    bush.rotation.y = rand() * 6.28;
+    g.add(bush);
+  }
+  for (const [x, z] of opts.hay ?? []) {
+    if (keep(x, z)) continue;
+    const hay = buildCosyHayBale();
+    hay.position.set(x, gy(x, z) + 0.8, z);
+    hay.rotation.y = rand() * 1.2;
+    g.add(hay);
+  }
+  for (const [x, z, ry] of opts.troughs ?? []) {
+    if (keep(x, z)) continue;
+    const t = buildCosyTrough();
+    t.position.set(x, gy(x, z), z);
+    t.rotation.y = ry;
+    g.add(t);
+  }
+  for (const [x, z] of opts.clover ?? []) {
+    if (keep(x, z)) continue;
+    const c = buildCosyClover(rand);
+    c.position.set(x, gy(x, z), z);
+    g.add(c);
+  }
+  const m = mats();
+  for (const area of opts.flowerAreas ?? []) {
+    for (let i = 0; i < area.count; i++) {
+      const cx = area.minX + rand() * (area.maxX - area.minX);
+      const cz = area.minZ + rand() * (area.maxZ - area.minZ);
+      if (keep(cx, cz)) continue;
+      const mat = m.flowers[Math.floor(rand() * m.flowers.length)];
+      const n = 4 + Math.floor(rand() * 4);
+      for (let k = 0; k < n; k++) {
+        const fx = cx + (rand() - 0.5) * 1.4;
+        const fz = cz + (rand() - 0.5) * 1.2;
+        if (keep(fx, fz)) continue;
+        const fl = buildCosyFlower(rand() < 0.75 ? mat : m.flowers[Math.floor(rand() * m.flowers.length)]);
+        fl.position.set(fx, gy(fx, fz) - 0.02, fz);
+        fl.scale.setScalar(1.2 + rand() * 0.6);
+        g.add(fl);
+      }
+    }
+  }
+  return g;
 }

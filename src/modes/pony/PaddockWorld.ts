@@ -6,7 +6,7 @@ import {
   buildFaluBarn,
   buildWildflowerMeadow,
 } from "./ponyScenery";
-import { buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, buildCosyBush, mulberry32, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
+import { buildCosyMeadowDressing, buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, buildCosyBush, mulberry32, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 
 export const TEE = new THREE.Vector3(0, 0, 8.4);
 export const PADDOCK = { minX: -16, maxX: 16, minZ: -20, maxZ: 6.2 };
@@ -68,6 +68,13 @@ export class PaddockWorld {
               { x: -3, z: -27 }, { x: 0, z: -24 },
             ],
           },
+          // worn sand patches and a winding path through the foreground meadow (visual only)
+          { kind: "path", halfWidth: 1.15, feather: 0.7, points: [{ x: -3, z: 24 }, { x: -5.5, z: 17 }, { x: -3.5, z: 11 }, { x: -6.5, z: 5 }, { x: -9, z: -2 }, { x: -12, z: -9 }] },
+          { kind: "path", halfWidth: 0.7, feather: 0.6, points: [{ x: 6, z: 22 }, { x: 8.5, z: 15 }, { x: 7, z: 9 }, { x: 10, z: 2 }, { x: 13, z: -6 }] },
+          { kind: "circle", x: -14, z: 12, r: 2.2, feather: 1.0 },
+          { kind: "circle", x: 15.5, z: 9, r: 1.8, feather: 0.9 },
+          { kind: "circle", x: 3, z: -14, r: 2.0, feather: 1.0 },
+          { kind: "circle", x: -17, z: -6, r: 1.6, feather: 0.8 },
           {
             kind: "path",
             halfWidth: 0.95,
@@ -180,6 +187,18 @@ export class PaddockWorld {
     this.scene.add(buildCosyFraming({ seed: 306, camX: 0, camZ: 12.8, side: 12.5, fenceReturns: false }));
     // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
     this.scene.add(buildCosyLandscape({ seed: 515, camZ: 12.8, sideX: 30 }).group);
+    this.scene.add(buildCosyMeadowDressing({
+      seed: 611,
+      bushes: [[-8.6, 1.5, 1.7], [-9.2, -3, 1.5], [-8.2, 4.5, 1.3], [8.8, 1.0, 1.7], [9.4, -3.5, 1.5], [8.4, 4.5, 1.3], [-20, -4, 1.7], [21, -8, 1.7], [-11, -19, 1.5], [12, -20, 1.5]],
+      hay: [[-14, 6.5], [14.5, 6], [-22, -12]],
+      troughs: [[11.2, -1.5, 0.4], [-11.4, -6, -0.3]],
+      clover: [[-10, 13], [-12, 8], [11, 12], [13, 6], [-8, 16], [9, 17], [-15, 0], [16, -3], [4, 15], [-2, 17]],
+      flowerAreas: [
+        { minX: -22, maxX: -8, minZ: 2, maxZ: 18, count: 9 },
+        { minX: 8, maxX: 22, minZ: 2, maxZ: 18, count: 9 },
+        { minX: -20, maxX: 20, minZ: -22, maxZ: -12, count: 8 },
+      ],
+    }));
   }
 
   burstDust(at: THREE.Vector3): void {

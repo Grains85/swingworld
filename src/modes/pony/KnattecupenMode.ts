@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
+import { buildCosyMeadowDressing, buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -101,6 +101,17 @@ export class KnattecupenMode implements GameMode {
     this.scene.add(buildCosyFraming({ seed: 301, camX: 0, camZ: 12.2, side: 10.5, fenceReturns: true, hay: true }));
     // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
     this.scene.add(buildCosyLandscape({ seed: 511, camZ: 11.3, sideX: 26 }).group);
+    this.scene.add(buildCosyMeadowDressing({
+      seed: 612,
+      bushes: [[-8.8, 2.0, 1.7], [-9.4, -3, 1.5], [-8.4, 5, 1.3], [9.0, 1.5, 1.7], [9.6, -3.5, 1.5], [8.6, 5, 1.3], [-18, -2, 1.7], [19, -3, 1.7]],
+      hay: [[-10.6, 3.0], [10.8, 2.5]],
+      troughs: [[11.4, -1.0, 0.3], [-11.6, -6, -0.3]],
+      clover: [[-11, 14], [-9, 9], [11, 14], [12, 8], [-6, 16], [6, 17], [-14, 3], [14, 2]],
+      flowerAreas: [
+        { minX: -20, maxX: -8, minZ: 2, maxZ: 18, count: 9 },
+        { minX: 8, maxX: 20, minZ: 2, maxZ: 18, count: 9 },
+      ],
+    }));
     }
   }
 
@@ -123,7 +134,12 @@ export class KnattecupenMode implements GameMode {
     this.scene.add(sun);
     this.scene.add(this.fx.group);
 
-    const ground = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "circle", x: 0, z: -24, r: 27, feather: 2.2, color: 0xefc27e }, { kind: "circle", x: 0, z: -24, r: 21, feather: 1.6, color: 0x7ed957 }] });
+    const ground = buildCosyGround({ size: 420, centerZ: -30, y: -0.004, segments: 170, hills: { flat: rectOutside(-60, 60, -170, 40), amplitude: 4.6 }, patches: [{ kind: "circle", x: 0, z: -24, r: 27, feather: 2.2, color: 0xefc27e }, { kind: "circle", x: 0, z: -24, r: 21, feather: 1.6, color: 0x7ed957 },
+      { kind: "path", halfWidth: 1.1, feather: 0.7, points: [{ x: -6, z: 22 }, { x: -9.5, z: 15 }, { x: -8, z: 9 }, { x: -10.5, z: 3 }, { x: -12, z: -4 }] },
+      { kind: "path", halfWidth: 0.75, feather: 0.6, points: [{ x: 8, z: 22 }, { x: 10, z: 15 }, { x: 8.5, z: 8 }, { x: 11, z: 2 }, { x: 12.5, z: -5 }] },
+      { kind: "circle", x: -13, z: 13, r: 2.0, feather: 1.0 },
+      { kind: "circle", x: 14, z: 12, r: 1.8, feather: 0.9 },
+      { kind: "circle", x: -4, z: 14, r: 1.3, feather: 0.7 }] });
     ground.position.set(0, 0, -35);
     ground.receiveShadow = true;
     this.scene.add(ground);
