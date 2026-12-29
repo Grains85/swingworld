@@ -1036,3 +1036,99 @@ body[data-profile="kids"] .dm-foxes { display: flex !important; gap: 12px !impor
 body[data-profile="kids"] .sw-selector .gsp-course-name { font-size: clamp(34px, 2.5vw, 46px) !important; margin: 0 !important; }
 body[data-profile="kids"] .sw-selector .gsp-kids-pager-arrow { width: 104px !important; height: 104px !important; font-size: 52px !important; }
 body[data-profile="kids"] .sw-selector .gsp-kids-dot { width: 32px !important; height: 32px !important; }
+/* ==========================================================================
+   R6: ONE shared Kids play HUD (src/ui/kidsPlayHud.ts) for every mini-game:
+   goal pill with illustrated icon, picture progress top right, reward burst
+   flying from the impact into the progress, pulsing target ring, tiny Ball Data icon.
+   ========================================================================== */
+#kph { display: none; }
+#kph.on { display: block; position: fixed; inset: 0; pointer-events: none; z-index: 70; font-family: var(--kids-font); }
+#kph .kph-goal {
+  position: fixed; top: 26px; left: 50%; transform: translateX(-50%);
+  height: 104px; min-width: 560px; max-width: 62vw; padding: 0 44px 0 18px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 20px;
+  border-radius: 999px; background: linear-gradient(180deg, var(--kids-sun-hi) 0%, var(--kids-sun) 100%);
+  border: 7px solid #fff; box-shadow: 0 8px 0 var(--kids-sun-deep), var(--kids-shadow);
+  color: var(--kids-ink); font-weight: 900; white-space: nowrap;
+}
+#kph .kph-goal-ico { width: 76px; height: 76px; flex: 0 0 76px; display: inline-flex; filter: drop-shadow(0 3px 0 rgba(16,33,61,.25)); }
+#kph .kph-goal-txt { font-size: 48px; line-height: 1; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; }
+#kph .kph-prog {
+  position: fixed; top: 26px; right: 32px; height: 104px; min-width: 300px; padding: 0 22px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  border-radius: 999px; background: linear-gradient(180deg, #1d3a6b 0%, #10213d 100%);
+  border: 7px solid #fff; box-shadow: 0 8px 0 #081226, var(--kids-shadow);
+}
+#kph .kph-slot { width: 62px; height: 62px; display: inline-flex; }
+#kph .kph-slot:not(.on) { opacity: .55; filter: grayscale(.6); }
+#kph .kph-prog.pop { animation: kphPop .5s ease-out; }
+@keyframes kphPop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+
+#kph .kph-ring {
+  position: fixed; transform: translate(-50%, -50%); border-radius: 50%;
+  border: 10px solid #ffe14d; box-shadow: 0 0 0 6px rgba(16,33,61,.55), 0 0 36px 10px rgba(255,225,77,.75), inset 0 0 30px rgba(255,225,77,.45);
+  animation: kphPulse 1.4s ease-in-out infinite;
+}
+@keyframes kphPulse { 0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: .95; } 50% { transform: translate(-50%, -50%) scale(1.12); opacity: .7; } }
+
+#kph .kph-fx { position: fixed; inset: 0; pointer-events: none; }
+#kph .kph-burst { position: fixed; width: 0; height: 0; }
+#kph .kph-rays { position: absolute; left: 0; top: 0; width: 0; height: 0; animation: kphSpin 1.8s linear forwards; }
+#kph .kph-rays i { position: absolute; left: -9px; top: -190px; width: 18px; height: 120px; border-radius: 9px; background: linear-gradient(#fff7b0, #ffc928); transform-origin: 9px 190px; opacity: .9; }
+@keyframes kphSpin { from { transform: rotate(0) scale(.3); opacity: 0; } 15% { opacity: 1; } to { transform: rotate(60deg) scale(1.15); opacity: 0; } }
+#kph .kph-burst-ico { position: absolute; left: -70px; top: -150px; width: 140px; height: 140px; animation: kphBurstIco 1.8s ease-out forwards; filter: drop-shadow(0 6px 0 rgba(16,33,61,.35)); }
+@keyframes kphBurstIco { 0% { transform: scale(0); } 20% { transform: scale(1.25); } 35% { transform: scale(1); } 80% { transform: scale(1); opacity: 1; } 100% { transform: scale(.8) translateY(-40px); opacity: 0; } }
+#kph .kph-burst-word {
+  position: absolute; left: 0; top: 10px; transform: translateX(-50%); white-space: nowrap;
+  padding: 14px 48px; border-radius: 999px; font-size: 68px; font-weight: 900; color: #fff;
+  background: linear-gradient(180deg, #ff7a18 0%, #f43f5e 100%); border: 8px solid var(--kids-sun);
+  box-shadow: 0 10px 0 var(--kids-ink), 0 18px 42px rgba(0,0,0,.5); text-shadow: 0 4px 0 var(--kids-ink);
+  animation: kphWord 1.8s ease-out forwards;
+}
+#kph .kph-burst.near .kph-burst-word { background: linear-gradient(180deg, #2f7cf6, #1d4fb8); }
+@keyframes kphWord { 0% { transform: translateX(-50%) scale(.2); opacity: 0; } 18% { transform: translateX(-50%) scale(1.15); opacity: 1; } 30% { transform: translateX(-50%) scale(1); } 82% { opacity: 1; } 100% { transform: translateX(-50%) scale(.9); opacity: 0; } }
+#kph .kph-fly { position: fixed; width: 84px; height: 84px; filter: drop-shadow(0 4px 0 rgba(16,33,61,.35)); }
+
+#kph .kph-bd {
+  position: fixed; right: 22px; bottom: 20px; width: 58px; height: 58px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; pointer-events: auto; cursor: pointer;
+  background: rgba(16, 33, 61, 0.72); border: 4px solid rgba(255,255,255,.85); box-shadow: 0 4px 12px rgba(0,0,0,.35);
+}
+body.kids-balldata-open #kph .kph-bd { background: #0865ce; }
+
+#kph .kph-mg { position: fixed; left: 32px; bottom: 22px; display: none; gap: 14px; pointer-events: auto; }
+body[data-mode="mini-golf"] #kph.on .kph-mg { display: flex; }
+#kph .kph-mg button {
+  height: 92px; min-width: 150px; padding: 0 22px 0 12px; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 10px; font-family: var(--kids-font); font-size: 32px; font-weight: 900;
+  color: var(--kids-ink); background: linear-gradient(180deg, #fff, #e8f1ff); border: 6px solid #fff; box-shadow: 0 7px 0 #9fb6d6, var(--kids-shadow);
+}
+#kph .kph-mg button.now { background: linear-gradient(180deg, var(--kids-sun-hi), var(--kids-sun)); box-shadow: 0 7px 0 var(--kids-sun-deep), var(--kids-shadow); }
+#kph .kph-mg-ico { width: 60px; height: 60px; display: inline-flex; }
+
+/* Hide the per-game goal pills / counters that the shared HUD replaces */
+body.kph-on[data-profile="kids"][data-mode-kind="minigame"] :is(.hint, .pony-play-hint, .dr-kids-goal, .ja-top, .bb-boss-bar, .duck-hud, .dt-board-card, .train-panel, .dra-toggle, .bub-beam, .dm-card, .fw-coat-btn, .ja-horse-btn) {
+  visibility: hidden !important;
+}
+body.kph-on[data-profile="kids"] .kids-balldata-toggle { display: none !important; }
+/* Duplicate menu buttons of Boss Battle / Driving Range: keep only the shared top-left "← Meny" */
+body.kph-on[data-profile="kids"] :is(.bb-menu-btn, .dr-menu-btn) { display: none !important; }
+body[data-profile="kids"][data-mode-kind="minigame"] .topbar > button[data-back] { text-transform: none !important; }
+/* Horse Walk big location title covers the path: keep it only as a short intro */
+body.kph-on[data-mode="horse-walk"] .fw-hud .ja-call,
+body.kph-on[data-mode="garden-adventure"] .ja-hud .ja-call { display: none !important; }
+
+/* Ball Data panel reachable from the tiny icon, expanded only on demand */
+body.kph-on.kids-balldata-open .gf-frame { display: block !important; background: none !important; border: none !important; box-shadow: none !important; pointer-events: none; }
+body.kph-on.kids-balldata-open .gf-frame > *:not([data-shot-stats]) { display: none !important; }
+body.kph-on.kids-balldata-open .gf-frame .shot-stats { display: block !important; pointer-events: auto; position: fixed !important; right: 22px !important; bottom: 90px !important; }
+
+/* Mini-Golf kids score card: shown only when the child taps "Poäng" */
+body.kph-on[data-mode="mini-golf"] .mg-plate { display: none !important; }
+body.kph-on[data-mode="mini-golf"].kph-mg-score .mg-plate {
+  display: block !important; position: fixed !important; left: 32px !important; bottom: 130px !important; right: auto !important; top: auto !important;
+  transform: scale(1.25); transform-origin: left bottom; z-index: 72 !important;
+}
+
+/* Menus: keep Barn/Vuxen and SV/EN reachable, but discreet */
+body[data-profile="kids"] .world-menu .gs-lang-switch { transform: scale(.78); transform-origin: right center; opacity: .82; }
