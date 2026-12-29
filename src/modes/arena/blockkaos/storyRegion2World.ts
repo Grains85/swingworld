@@ -77,9 +77,9 @@ function smoothstep(e0: number, e1: number, x: number): number {
 }
 
 // Distinct warm-sandstone, charcoal-slate, glowing cyan & amethyst palettes (NOT a green valley!)
-const PAL_SLATE = [0x6c7d94, 0x7c8ea6, 0x5f7086, 0x8a9cb2] as const;
-const PAL_SANDSTONE = [0xdeb378, 0xd1a264, 0xe8c088, 0xc49356] as const;
-const PAL_QUARRY_FLOOR = [0xd8bf9a, 0xcbb08a, 0xe2cca8, 0xbfa37c] as const;
+const PAL_SLATE = [0x7c93a5, 0x8ca3b5, 0x6f8698, 0x9ab0c0] as const;
+const PAL_SANDSTONE = [0xe8c78f, 0xdcb57a, 0xf0d29e, 0xcfa66a] as const;
+const PAL_QUARRY_FLOOR = [0xe5cfa8, 0xd9c096, 0xeddbb8, 0xcfb488] as const;
 const PAL_TIMBER = [0x8b5a2b, 0x7a4d23, 0x9c6835, 0x6b411c] as const;
 const PAL_CYAN_CRYSTAL = [0x22e8ff, 0x45f2ff, 0x0ed0eb, 0x80f8ff] as const;
 const PAL_AMETHYST = [0xc054ff, 0xd478ff, 0xa238e6, 0xe69eff] as const;
@@ -119,11 +119,14 @@ export function region2GroundY(x: number, z: number): number {
 
   // Asymmetric stepped 40-90m quarry cliffs & distant alpine crystal peaks surrounding the entire gorge (zero void!)
   const absX = Math.abs(x);
-  const asym = Math.sin(z * 0.021) * 7.0 + Math.cos(z * 0.047) * 3.5;
-  const effX = Math.max(0, absX + (x > 0 ? asym * 0.45 : -asym * 0.45));
-  const innerCliff = smoothstep(28, 86, effX) * 62.0;
-  const outerPeaks = smoothstep(80, 240, absX) * 82.0;
-  const northBackdrop = smoothstep(318, 480, nz) * 125.0;
+  const quarryWiden = (1 - smoothstep(68, 108, nz)) * 13.0;
+  const damWiden = smoothstep(218, 250, nz) * 9.0;
+  const asym = Math.sin(z * 0.019) * 11.0 + Math.cos(z * 0.043) * 5.5;
+  const buttress = Math.max(0, Math.sin(z * 0.065 + (x > 0 ? 0.5 : 2.1))) * 7.5;
+  const effX = Math.max(0, absX - quarryWiden - damWiden + (x > 0 ? asym * 0.55 : -asym * 0.55) + buttress);
+  const innerCliff = smoothstep(28, 92, effX) * 74.0;
+  const outerPeaks = smoothstep(86, 250, absX) * 86.0;
+  const northBackdrop = smoothstep(332, 500, nz) * 96.0;
   const southBackdrop = smoothstep(42, 185, z) * 90.0;
 
   const ridgeNoise = fbm2D(x * 0.013, z * 0.013, 709, 3);
@@ -421,65 +424,64 @@ function buildRegion2Destructibles(b: VoxelBuilder): void {
   const sg = REGION2_QUEST_TARGETS.sideGeode;
   b.add(sg.x, sg.y, sg.z, 2.8, 2.8, 2.8, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sg.tag);
 
-  // === PLACE 3: 23m ARTICULATED CRYSTAL GOLEM COLOSSUS (unmistakable humanoid figure, 55-65% of Tee 6 frame!) ===
+  // === PLACE 3: 26m HEROIC ARTICULATED CRYSTAL GOLEM COLOSSUS (17m shoulders, 60-65% of Tee 6 frame!) ===
   const sl = REGION2_QUEST_TARGETS.shoulderLeft;
   const sr = REGION2_QUEST_TARGETS.shoulderRight;
   const gc = REGION2_QUEST_TARGETS.golemCore;
   const BF = VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS;
   const BFG = BF | VOXEL_FLAG_GLOW;
-  const gz = -294.5;
-  // 1. TWO SEPARATED MUSCULAR ARMORED LEGS (open gap between x=-2..+2 so he NEVER reads as a doorway!)
+  const gz = -294.0;
+  // 1. TWO MASSIVE SEPARATED ARMORED LEGS
   for (const sx of [-1, 1]) {
-    const lx = sx * 4.4;
-    b.add(lx, 18.8, gz + 0.3, 4.0, 2.0, 4.6, VoxelMat.STONE, BF, "r2-golem-body");
-    b.add(lx, 21.4, gz, 3.2, 3.4, 3.6, VoxelMat.STONE, BF, "r2-golem-body");
-    b.add(lx, 22.8, gz + 1.8, 3.4, 1.5, 1.0, VoxelMat.GOLD, BFG, "r2-golem-body");
-    b.add(lx, 24.6, gz, 3.6, 3.0, 3.8, VoxelMat.STONE, BF, "r2-golem-body");
+    const lx = sx * 4.8;
+    b.add(lx, 19.0, gz + 0.4, 4.4, 2.2, 5.0, VoxelMat.STONE, BF, "r2-golem-body");
+    b.add(lx, 21.8, gz, 3.6, 3.8, 4.0, VoxelMat.STONE, BF, "r2-golem-body");
+    b.add(lx, 23.4, gz + 2.0, 3.8, 1.7, 1.2, VoxelMat.GOLD, BFG, "r2-golem-body");
+    b.add(lx, 25.6, gz, 4.0, 3.6, 4.2, VoxelMat.STONE, BF, "r2-golem-body");
   }
-  // 2. PELVIS & GOLDEN BELT BUCKLE
-  b.add(0, 27.0, gz, 10.6, 2.2, 4.2, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
-  b.add(0, 27.0, gz + 2.2, 3.8, 1.6, 1.0, VoxelMat.GOLD, BFG, "r2-golem-body");
-  // 3. BROAD TAPERED ARMORED TORSO + RECESSED GLOWING CYAN CRYSTAL HEART!
-  b.add(0, 31.6, gz - 1.2, 12.6, 7.2, 2.4, VoxelMat.STONE, BF, "r2-golem-body");
-  b.add(-4.7, 31.6, gz + 0.8, 3.4, 7.2, 3.2, VoxelMat.STONE, BF, "r2-golem-body");
-  b.add(4.7, 31.6, gz + 0.8, 3.4, 7.2, 3.2, VoxelMat.STONE, BF, "r2-golem-body");
-  b.add(0, 34.8, gz + 1.8, 11.4, 1.4, 1.4, VoxelMat.GOLD, BFG, "r2-golem-body");
-  b.add(0, 28.4, gz + 1.8, 8.6, 1.2, 1.2, VoxelMat.GOLD, BFG, "r2-golem-body");
-  // Glowing Cyan Heart Core in center chest (Target after shoulders!)
+  // 2. PELVIS & GOLDEN BELT
+  b.add(0, 28.4, gz, 11.6, 2.4, 4.6, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
+  b.add(0, 28.4, gz + 2.4, 4.4, 1.8, 1.2, VoxelMat.GOLD, BFG, "r2-golem-body");
+  // 3. BROAD HEROIC ARMORED TORSO + RECESSED GLOWING CYAN CRYSTAL HEART!
+  b.add(0, 33.4, gz - 1.2, 14.0, 8.2, 2.8, VoxelMat.STONE, BF, "r2-golem-body");
+  b.add(-5.2, 33.4, gz + 0.9, 3.8, 8.2, 3.6, VoxelMat.STONE, BF, "r2-golem-body");
+  b.add(5.2, 33.4, gz + 0.9, 3.8, 8.2, 3.6, VoxelMat.STONE, BF, "r2-golem-body");
+  b.add(0, 37.0, gz + 2.0, 12.8, 1.6, 1.6, VoxelMat.GOLD, BFG, "r2-golem-body");
+  b.add(0, 29.8, gz + 2.0, 9.6, 1.4, 1.4, VoxelMat.GOLD, BFG, "r2-golem-body");
   for (let dx = -1; dx <= 1; dx++) {
     for (let dy = -1; dy <= 1; dy++) {
-      b.add(gc.x + dx * 1.4, 31.6 + dy * 1.4, gz + 1.6, 1.45, 1.45, 2.2, VoxelMat.CRYSTAL_CYAN, BFG | VOXEL_FLAG_TARGET, gc.tag);
+      b.add(gc.x + dx * 1.55, 33.4 + dy * 1.55, gz + 1.8, 1.6, 1.6, 2.4, VoxelMat.CRYSTAL_CYAN, BFG | VOXEL_FLAG_TARGET, gc.tag);
     }
   }
-  // 4. MASSIVE SCULPTED SHOULDERS + GLOWING AMETHYST PAULDRONS (Phase 1 Targets!)
-  b.add(-7.8, 33.6, gz, 3.4, 3.8, 4.4, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
-  b.add(7.8, 33.6, gz, 3.4, 3.8, 4.4, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
+  // 4. 17m SHOULDER SPAN + TOWERING AMETHYST CRYSTAL PAULDRONS (Phase 1 Targets!)
+  b.add(-8.6, 35.6, gz, 3.8, 4.4, 4.8, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
+  b.add(8.6, 35.6, gz, 3.8, 4.4, 4.8, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
   for (const sh of [sl, sr]) {
-    const sx = sh.x < 0 ? -8.2 : 8.2;
+    const sx = sh.x < 0 ? -9.0 : 9.0;
     for (let dx = -1; dx <= 1; dx++) {
       for (let dy = 0; dy <= 2; dy++) {
-        b.add(sx + dx * 1.25, 35.8 + dy * 1.3, gz, 1.35, 1.35, 3.4, dy === 2 ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, BFG | VOXEL_FLAG_TARGET, sh.tag);
+        b.add(sx + dx * 1.35, 38.0 + dy * 1.45, gz, 1.45, 1.5, 3.8, dy === 2 ? VoxelMat.GOLD : VoxelMat.CRYSTAL_MAGENTA, BFG | VOXEL_FLAG_TARGET, sh.tag);
       }
     }
   }
-  // 5. HUGE ARTICULATED FLOATING AMETHYST & GOLD FISTS (hovering beside hips!)
+  // 5. MASSIVE FLOATING ARTICULATED AMETHYST & GOLD FISTS
   for (const sx of [-1, 1]) {
-    const fx = sx * 11.4;
-    b.add(fx, 30.2, gz + 0.6, 3.2, 2.2, 3.0, VoxelMat.STONE, BF, "r2-golem-body");
-    b.add(fx, 26.2, gz + 1.2, 4.6, 4.6, 4.2, VoxelMat.CRYSTAL_MAGENTA, BFG, "r2-golem-body");
-    b.add(fx, 26.4, gz + 3.4, 4.2, 2.0, 1.1, VoxelMat.GOLD, BFG, "r2-golem-body");
-    b.add(fx, 23.4, gz + 1.6, 2.4, 1.5, 2.2, VoxelMat.CRYSTAL_CYAN, BFG, "r2-golem-body");
+    const fx = sx * 12.6;
+    b.add(fx, 32.0, gz + 0.6, 3.6, 2.6, 3.4, VoxelMat.STONE, BF, "r2-golem-body");
+    b.add(fx, 27.4, gz + 1.4, 5.2, 5.2, 4.8, VoxelMat.CRYSTAL_MAGENTA, BFG, "r2-golem-body");
+    b.add(fx, 27.6, gz + 3.8, 4.8, 2.2, 1.2, VoxelMat.GOLD, BFG, "r2-golem-body");
+    b.add(fx, 24.2, gz + 1.8, 2.8, 1.8, 2.6, VoxelMat.CRYSTAL_CYAN, BFG, "r2-golem-body");
   }
-  // 6. DISTINCT SCULPTED HEAD + FIERCE GLOWING CYAN EYES + 3-PRONGED CROWN!
-  b.add(0, 36.0, gz, 3.8, 1.5, 3.0, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
-  b.add(0, 38.6, gz + 0.2, 5.8, 4.2, 4.4, VoxelMat.STONE, BF, "r2-golem-body");
-  b.add(0, 40.0, gz + 2.4, 6.2, 1.0, 1.1, VoxelMat.GOLD, BFG, "r2-golem-body");
-  b.add(0, 37.0, gz + 2.3, 4.6, 1.0, 1.0, VoxelMat.GOLD, BFG, "r2-golem-body");
-  b.add(-1.5, 38.6, gz + 2.5, 1.7, 1.2, 1.0, VoxelMat.CRYSTAL_CYAN, BFG, "r2-golem-body");
-  b.add(1.5, 38.6, gz + 2.5, 1.7, 1.2, 1.0, VoxelMat.CRYSTAL_CYAN, BFG, "r2-golem-body");
-  b.add(0, 42.2, gz + 0.2, 1.6, 3.2, 1.6, VoxelMat.CRYSTAL_MAGENTA, BFG, "r2-golem-body");
-  b.add(-2.1, 41.6, gz + 0.2, 1.2, 2.0, 1.2, VoxelMat.GOLD, BFG, "r2-golem-body");
-  b.add(2.1, 41.6, gz + 0.2, 1.2, 2.0, 1.2, VoxelMat.GOLD, BFG, "r2-golem-body");
+  // 6. HEROIC SCULPTED HEAD + FIERCE CYAN VISOR EYES + 3-PRONGED CROWN (top at y=46m!)
+  b.add(0, 38.4, gz, 4.2, 1.8, 3.2, VoxelMat.OBSIDIAN, BF, "r2-golem-body");
+  b.add(0, 41.2, gz + 0.2, 6.4, 4.6, 4.8, VoxelMat.STONE, BF, "r2-golem-body");
+  b.add(0, 42.8, gz + 2.6, 6.8, 1.1, 1.2, VoxelMat.GOLD, BFG, "r2-golem-body");
+  b.add(0, 39.4, gz + 2.5, 5.0, 1.1, 1.1, VoxelMat.GOLD, BFG, "r2-golem-body");
+  b.add(-1.7, 41.2, gz + 2.7, 1.9, 1.4, 1.1, VoxelMat.CRYSTAL_CYAN, BFG, "r2-golem-body");
+  b.add(1.7, 41.2, gz + 2.7, 1.9, 1.4, 1.1, VoxelMat.CRYSTAL_CYAN, BFG, "r2-golem-body");
+  b.add(0, 45.2, gz + 0.2, 1.8, 3.6, 1.8, VoxelMat.CRYSTAL_MAGENTA, BFG, "r2-golem-body");
+  b.add(-2.4, 44.5, gz + 0.2, 1.3, 2.4, 1.3, VoxelMat.GOLD, BFG, "r2-golem-body");
+  b.add(2.4, 44.5, gz + 0.2, 1.3, 2.4, 1.3, VoxelMat.GOLD, BFG, "r2-golem-body");
   // Optional Side Target 3: Cracked Dam Valve (+50 XP)
   const sd = REGION2_QUEST_TARGETS.sideDam;
   b.add(sd.x, sd.y, sd.z, 2.8, 2.8, 2.8, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET, sd.tag);
@@ -503,9 +505,9 @@ export function buildRegion2StoryStage(stageIndex: number): VoxelSceneSpec {
     subtitleEn: place.subtitle.en,
     objectiveSv: place.dialogue.start.sv,
     objectiveEn: place.dialogue.start.en,
-    sunDir: [0.46, 0.85, 0.34],
-    skyTopHex: 0x1982e8,
-    skyHorizonHex: 0xa6e4ff,
+    sunDir: [0.42, 0.90, 0.36],
+    skyTopHex: 0x2698f5,
+    skyHorizonHex: 0xb8eeff,
     fogHex: 0xbce6ff,
     groundHex: 0xcab08a,
     waterLevel: REGION2_WATER_LEVEL,
