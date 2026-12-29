@@ -1,4 +1,6 @@
 #include "HqWorld.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "HqWorldFrame.h"
 static float GHqFrameMsEma = 16.6f;
 static float GHqFrameRing[30] = { 16.6f };
@@ -2549,18 +2551,18 @@ namespace
 			TransTint = FLinearColor(0.92f, 0.46f, 0.10f, 1.f);
 			TintBaseWeight = 0.45f;
 		}
-		else if (Species == TEXT("bush"))
+		else if (Species == TEXT("bush") || Species == TEXT("heather") || Species == TEXT("beach_rose"))
 		{
 			static const FLinearColor S1[4] = {
-				FLinearColor(0.52f, 0.26f, 0.44f, 1.f),
-				FLinearColor(0.58f, 0.30f, 0.38f, 1.f),
+				FLinearColor(0.50f, 0.28f, 0.07f, 1.f), // autumn copper
+				FLinearColor(0.36f, 0.32f, 0.08f, 1.f), // olive-bronze
 				FLinearColor(0.54f, 0.28f, 0.12f, 1.f),
 				FLinearColor(0.46f, 0.26f, 0.10f, 1.f),
 			};
 			SeasonCol1 = S1[VariantIdx % 4];
 			SeasonCol2 = S1[(VariantIdx + 2) % 4] * 0.72f;
-			BaseTint = FLinearColor(0.82f, 0.68f, 0.76f, 1.f);
-			TransTint = FLinearColor(0.75f, 0.42f, 0.55f, 1.f);
+			BaseTint = FLinearColor(0.78f, 0.58f, 0.30f, 1.f);
+			TransTint = FLinearColor(0.80f, 0.52f, 0.22f, 1.f);
 			TintBaseWeight = 0.35f;
 		}
 		else
@@ -9492,7 +9494,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 	if (!Grass)
 	{
-		Grass = AddPlants(Clump, 62.f, 92.f);
+		Grass = AddPlants(Clump, 230.f, 320.f); // v8: far rough fields 60-250 m must survive culling
 		Grass->bEvaluateWorldPositionOffset = false;
 		Grass->SetMobility(EComponentMobility::Movable);
 		Grass->SetCastShadow(false);
@@ -9508,8 +9510,16 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 	TArray<float> Tints;
 	Where.Reserve(16000);
 
-	// Natural irregular golf rough fields (5-20 m wide outside first cut, on slopes, pond bank & forest edge):
-	// NEVER a drawn ring around bunkers or tight line along the fairway edge; feathers out organically at borders!
+	// v8: irregular rough patches (0.5-4 m) plus larger 5-20 m fields filling the slope between the
+	// first cut and the tree line. Noise decides the patches, never the hole spline; borders feather out.
+	auto Noise = [](float X, float Z) -> float
+	{
+		const float IX = FMath::FloorToFloat(X), IZ = FMath::FloorToFloat(Z);
+		float FX = X - IX, FZ = Z - IZ;
+		FX = FX * FX * (3.f - 2.f * FX); FZ = FZ * FZ * (3.f - 2.f * FZ);
+		auto H = [](float A, float B) { const float V = FMath::Sin(A * 127.1f + B * 311.7f) * 43758.5453f; return V - FMath::FloorToFloat(V); };
+		return FMath::Lerp(FMath::Lerp(H(IX, IZ), H(IX + 1.f, IZ), FX), FMath::Lerp(H(IX, IZ + 1.f), H(IX + 1.f, IZ + 1.f), FX), FZ);
+	};
 	auto EvalField = [&](float X, float Z, float& OutDensity, float& OutHeightScale) -> bool
 	{
 		const float U = (X - Hole.MinX) / Hole.Width;
@@ -9524,32 +9534,30 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		const float WaVal   = Hole.SurfaceB[I + 1] / 100.f;
 		const bool bPathTex = (Hole.SurfaceB[I + 2] > 85);
 
-		// Keep tee, fairway, first cut, green, fringe, bunker & its manicured lip, and cart path 100% clean
-		if (Tee < 2.8f || GrVal < 1.14f + Hole.FringeNorm * 1.25f || BkVal < 1.24f || WaVal < 0.99f || bPathTex) return false;
+		// Clean: tee + surround, fairway, first cut, green + fringe, bunker + lip, water, cart path
+		if (Tee < 2.6f || GrVal < 1.14f + Hole.FringeNorm * 1.25f || BkVal < 1.30f || WaVal < 1.0f || bPathTex) return false;
+		if (Fairway < 2.7f) return false;
 
-		// Multi-scale organic warp so inner borders meander naturally by 3-7 m (never geometric contours!)
-		const float Warp = FMath::Sin(X * 0.11f + Z * 0.09f) * 3.4f
-		                 + FMath::Cos(X * 0.23f - Z * 0.19f) * 1.7f
-		                 + FMath::Sin(X * 0.47f + Z * 0.41f) * 0.65f;
-		const float DriftNoise = 0.5f + 0.30f * FMath::Sin(X * 0.075f - Z * 0.065f + Warp * 0.35f)
-		                              + 0.20f * FMath::Cos(X * 0.16f + Z * 0.13f);
+		// Domain-warped noise: small patches ~1.5-4 m and big fields ~8-20 m, independent of the spline
+		const float WX = X + (Noise(X / 9.f + 3.1f, Z / 9.f) - 0.5f) * 5.f;
+		const float WZ = Z + (Noise(X / 9.f, Z / 9.f + 7.7f) - 0.5f) * 5.f;
+		const float Big = Noise(WX / 13.f, WZ / 13.f) * 0.65f + Noise(WX / 6.5f + 11.f, WZ / 6.5f) * 0.35f;
+		const float Small = Noise(WX / 2.3f + 5.f, WZ / 2.3f + 2.f);
 
-		// 1) Irregular pond-bank fescue field (outside tee & fairway, meandering 2-7 m back from water)
-		const float PondField = (Tee > 3.5f && Fairway > 1.4f)
-			? FMath::SmoothStep(1.85f + Warp * 0.08f, 1.03f, WaVal) * FMath::SmoothStep(0.16f, 0.52f, DriftNoise)
-			: 0.f;
+		// Start outside the first cut with a wandering inner edge (2.7-5 m), full a few metres further out
+		const float Inner = FMath::SmoothStep(2.7f, 5.2f + (Noise(X / 7.f, Z / 7.f) - 0.5f) * 3.f, Fairway);
+		// Large fields where the big noise is high; scattered small patches elsewhere
+		const float Field = FMath::SmoothStep(0.30f, 0.46f, Big);
+		const float Patch = FMath::SmoothStep(0.55f, 0.68f, Small) * 0.85f;
+		// Thin toward deep forest floor (leaf litter takes over) but keep clumps at the forest edge
+		const float ForestThin = 1.f - 0.55f * FMath::SmoothStep(0.85f, 1.25f, Shade);
+		float D = Inner * FMath::Max(Field, Patch) * ForestThin;
 
-		// 2) Sweeping 5-20 m rough fields well outside the first cut, on slopes and up to forest edge
-		const float EdgeFw = Fairway + Warp * 1.15f;
-		const float RoughField = FMath::SmoothStep(3.8f, 9.5f, EdgeFw)
-		                       * (1.f - FMath::SmoothStep(0.75f, 1.05f, Shade))
-		                       * FMath::SmoothStep(0.22f, 0.62f, DriftNoise);
-
-		const float D = FMath::Max(PondField, RoughField);
-		if (D < 0.06f) return false;
-
+		// Pond bank: rough patches on the bank above the shore, outside the wet mud
+		if (WaVal < 1.9f && Tee > 3.0f) D = FMath::Max(D, FMath::SmoothStep(1.02f, 1.18f, WaVal) * FMath::Max(Field, Patch * 0.9f));
+		if (D < 0.05f) return false;
 		OutDensity = D;
-		OutHeightScale = FMath::Lerp(0.45f, 0.98f, D);
+		OutHeightScale = 1.f;
 		return true;
 	};
 
@@ -9563,32 +9571,37 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			const float BaseZ = Cz + Gz * StepM;
 			const float R2 = (BaseX - Cx) * (BaseX - Cx) + (BaseZ - Cz) * (BaseZ - Cz);
 			if (R2 < MinR * MinR || R2 > MaxR * MaxR) continue;
-			const float X = BaseX + Dice.FRandRange(-StepM * 0.46f, StepM * 0.46f);
-			const float Z = BaseZ + Dice.FRandRange(-StepM * 0.46f, StepM * 0.46f);
+			const float X = BaseX + Dice.FRandRange(-StepM * 0.48f, StepM * 0.48f);
+			const float Z = BaseZ + Dice.FRandRange(-StepM * 0.48f, StepM * 0.48f);
 			float Dens = 0.f, HScale = 1.f;
 			if (!EvalField(X, Z, Dens, HScale)) continue;
-			// Probabilistic feathering at borders so fields thin organically into manicured rough
-			if (Dens < 0.78f && Dice.FRand() > FMath::Pow(Dens / 0.78f, 1.25f)) continue;
+			if (Dens < 0.92f && Dice.FRand() > Dens / 0.92f) continue;
 
 			const float Y = Hole.HeightAt(X, Z);
 			if (Y < Hole.WaterLevel - 0.03f) continue;
 
-			const float Sz = FMath::Clamp(HScale * Dice.FRandRange(0.72f, 1.22f), 0.35f, 1.15f);
-			const float Sxy = Dice.FRandRange(1.15f, 1.65f);
+			// SM_FescueClump blades are 34-56 cm: base rough 10-25 cm, ~14 % seed heads 30-55 cm
+			const bool bSeedHead = Dice.FRand() < 0.24f;
+			const float DistC = FMath::Sqrt((X - Cx) * (X - Cx) + (Z - Cz) * (Z - Cz));
+			// Distant fields: fewer but much wider clumps so the mass still reads at 60-250 m
+			const float FarW = FMath::Lerp(1.f, 1.9f, FMath::SmoothStep(45.f, 140.f, DistC));
+			const float Sz = (bSeedHead ? Dice.FRandRange(0.72f, 1.05f) : Dice.FRandRange(0.40f, 0.54f)) * FMath::Lerp(1.f, 1.25f, FMath::SmoothStep(45.f, 140.f, DistC));
+			const float Sxy = (bSeedHead ? Dice.FRandRange(1.2f, 1.6f) : Dice.FRandRange(1.8f, 2.5f)) * FarW;
 			Where.Add(FTransform(
-				FRotator(Dice.FRandRange(-7.f, 7.f), Dice.FRand() * 360.f, Dice.FRandRange(-7.f, 7.f)),
-				Hq::ToUnreal(X, Y - 0.02f, Z),
+				FRotator(Dice.FRandRange(-6.f, 6.f), Dice.FRand() * 360.f, Dice.FRandRange(-6.f, 6.f)),
+				Hq::ToUnreal(X, Y - 0.015f, Z),
 				FVector(Sxy, Sxy, Sz)));
 
-			// Muted natural dormant ochre / olive / straw / russet (never bright neon yellow!)
 			const float PalPick = Dice.FRand();
 			FVector3f Tint;
 			if (Hole.bAutumn)
 			{
-				if (PalPick < 0.45f)      Tint = FVector3f(0.185f, 0.165f, 0.062f); // muted dormant straw / ochre
-				else if (PalPick < 0.78f) Tint = FVector3f(0.115f, 0.148f, 0.044f); // muted olive-green fescue
-				else if (PalPick < 0.93f) Tint = FVector3f(0.175f, 0.125f, 0.046f); // soft russet
-				else                      Tint = FVector3f(0.088f, 0.126f, 0.036f); // deep olive
+				// v8: lighter dormant straw/ochre so fields contrast in value against the olive ground
+				if (bSeedHead)            Tint = FVector3f(0.40f, 0.33f, 0.15f);  // pale straw seed heads
+				else if (PalPick < 0.46f) Tint = FVector3f(0.34f, 0.285f, 0.115f); // dormant straw / ochre
+				else if (PalPick < 0.76f) Tint = FVector3f(0.25f, 0.25f, 0.085f);  // olive-straw fescue
+				else if (PalPick < 0.92f) Tint = FVector3f(0.31f, 0.21f, 0.08f);   // soft russet
+				else                      Tint = FVector3f(0.19f, 0.21f, 0.065f);  // olive
 			}
 			else
 			{
@@ -9599,9 +9612,10 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		}
 	};
 
-	// Dense organic carpet inside rough fields (0..26m step 0.44m, 26..62m step 0.76m)
-	FillRing(0.f, 22.f, 0.56f);
-	FillRing(22.f, 54.f, 0.96f);
+	FillRing(0.f, 24.f, 0.34f);
+	FillRing(24.f, 60.f, 0.58f);
+	FillRing(60.f, 130.f, 0.95f);
+	FillRing(130.f, 230.f, 1.55f);
 
 	if (Where.Num() > 0)
 	{
@@ -9618,6 +9632,67 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 
 void AHqWorld::Tick(float DeltaSeconds)
 {
+	// SWI-163 measurement only: /tmp/swi163_fpsab.txt = "grass reeds treeshadows" (0/1). Absent file = no effect.
+	{
+		static double AbNext = 0.0;
+		static int32 AbState[3] = { 1, 1, 1 };
+		static TMap<TWeakObjectPtr<UPrimitiveComponent>, bool> AbOrigShadow;
+		const double AbNow = FPlatformTime::Seconds();
+		if (AbNow >= AbNext)
+		{
+			AbNext = AbNow + 0.2;
+			FString AbTxt;
+			if (FFileHelper::LoadFileToString(AbTxt, TEXT("/tmp/swi163_fpsab.txt")))
+			{
+				TArray<FString> Tok;
+				AbTxt.TrimStartAndEnd().ParseIntoArrayWS(Tok);
+				if (Tok.Num() >= 3)
+				{
+					const int32 Want[3] = { FCString::Atoi(*Tok[0]), FCString::Atoi(*Tok[1]), FCString::Atoi(*Tok[2]) };
+					if (Want[0] != AbState[0] || Want[1] != AbState[1] || Want[2] != AbState[2])
+					{
+						AbState[0] = Want[0]; AbState[1] = Want[1]; AbState[2] = Want[2];
+						if (Grass) Grass->SetVisibility(Want[0] != 0);
+						if (Grass2) Grass2->SetVisibility(Want[0] != 0);
+						int32 NReed = 0, NTree = 0;
+						for (UActorComponent* Part : HoleParts)
+						{
+							UPrimitiveComponent* PC = Cast<UPrimitiveComponent>(Part);
+							if (!PC) continue;
+							FString AN;
+							if (UInstancedSkinnedMeshComponent* SK = Cast<UInstancedSkinnedMeshComponent>(PC))
+								AN = SK->GetSkinnedAsset() ? SK->GetSkinnedAsset()->GetName() : FString();
+							else if (UStaticMeshComponent* SM = Cast<UStaticMeshComponent>(PC))
+								AN = SM->GetStaticMesh() ? SM->GetStaticMesh()->GetName() : FString();
+							const bool bReed = AN.Contains(TEXT("Reed")) || AN.Contains(TEXT("Bulrush"));
+							if (bReed) { PC->SetVisibility(Want[1] != 0); NReed++; continue; }
+							const bool bTree = AN.Contains(TEXT("Tree")) || AN.Contains(TEXT("Maple")) || AN.Contains(TEXT("Birch"))
+								|| AN.Contains(TEXT("Aspen")) || AN.Contains(TEXT("Spruce")) || AN.Contains(TEXT("Pine"))
+								|| AN.Contains(TEXT("Oak")) || AN.Contains(TEXT("trunk")) || AN.Contains(TEXT("Trunk"));
+							if (!bTree) continue;
+							TWeakObjectPtr<UPrimitiveComponent> Key(PC);
+							if (!AbOrigShadow.Contains(Key)) AbOrigShadow.Add(Key, PC->CastShadow != 0);
+							PC->SetCastShadow(Want[2] != 0 && AbOrigShadow[Key]);
+							NTree++;
+						}
+						UE_LOG(LogHq, Display, TEXT("[HQ_FPSAB] apply grass=%d reeds=%d treeshadows=%d reedComps=%d treeComps=%d"), Want[0], Want[1], Want[2], NReed, NTree);
+					}
+				}
+			}
+			static double AbLog = 0.0;
+			if (FPlatformMisc::GetEnvironmentVariable(TEXT("SW_FPS_AB")) == TEXT("1") && AbNow >= AbLog)
+			{
+				AbLog = AbNow + 0.5;
+				const float MedMs = GetHqMedianFrameMs();
+				UE_LOG(LogHq, Display, TEXT("[HQ_FPSAB] t=%.2f state=%d%d%d frameMs=%.2f gpuMs=%.2f gtMs=%.2f rtMs=%.2f grass=%d"),
+					AbNow, AbState[0], AbState[1], AbState[2], MedMs,
+					FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()),
+					FPlatformTime::ToMilliseconds(GGameThreadTime),
+					FPlatformTime::ToMilliseconds(GRenderThreadTime),
+					Grass ? (int32)Grass->GetInstanceCount() : 0);
+			}
+		}
+	}
 	if (DeltaSeconds > 0.0005f && DeltaSeconds < 0.25f) GHqFrameMsEma = GHqFrameMsEma * 0.90f + (DeltaSeconds * 1000.f) * 0.10f;
 	Super::Tick(DeltaSeconds);
 	const double Now = FPlatformTime::Seconds();

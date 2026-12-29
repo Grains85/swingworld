@@ -369,6 +369,11 @@ if (isCartoon > 0.01)
     float swReal = 1.0 - isCartoon;
     float swKeep = max(max(max(wGreen, wFringe), max(wTee, wFair)), max(wSemi, wSand));
     swKeep = max(swKeep, max(max(wPath, wPathEdge), wWood));
+    // v8: same clean-surface mask as PlaceGrass (tee + surround, fairway, first cut, green + fringe, bunker lip)
+    swKeep = max(swKeep, 1.0 - smoothstep(2.35, 2.60, tee));
+    swKeep = max(swKeep, 1.0 - smoothstep(2.45, 2.70, fairway));
+    swKeep = max(swKeep, 1.0 - smoothstep(1.10 + Fringe, 1.16 + Fringe * 1.25, green));
+    swKeep = max(swKeep, 1.0 - smoothstep(1.18, 1.30, bunker));
     float swRough = 1.0 - saturate(swKeep);
 
     // Old Heath: rich Scottish highland emerald-olive turf, golden fescue drifts, muted plum heather, sandy pine soil & granite slopes
@@ -386,12 +391,32 @@ if (isCartoon > 0.01)
     float swEdgeFw = fairway + swBandWarp * 0.75;
     float swBandStrip = smoothstep(3.0, 5.8, swEdgeFw) * (1.0 - smoothstep(10.5, 16.5, swEdgeFw) * 0.45);
     float swPondBed = (1.0 - smoothstep(1.02, 1.48 + swBandWarp * 0.06, water)) * (1.0 - wTee);
-    float swFescueBand = saturate(max(swBandStrip * (0.55 + 0.45 * swDrift), swPondBed));
+    // v8: ground under the rough fields = dry straw in the same noise fields as the 3D fescue,
+    // so 5-20 m fields read all the way to the horizon (never a thin strip along the first cut)
+    float swFBig = SW_N((xz + swWarp * 5.0) / 13.0) * 0.65 + SW_N((xz + swWarp * 5.0) / 6.5 + 11.0) * 0.35;
+    float swFSmall = SW_N((xz + swWarp * 5.0) / 2.3 + float2(5.0, 2.0));
+    float swFieldM = max(smoothstep(0.30, 0.46, swFBig), smoothstep(0.55, 0.68, swFSmall) * 0.85);
+    float swFieldIn = smoothstep(2.7, 5.2, fairway + swBandWarp * 0.6);
+    float swPondFld = (1.0 - smoothstep(1.05, 1.9, water)) * smoothstep(1.02, 1.18, water) * (1.0 - wTee);
+    float swFescueBand = saturate(max(swFieldIn * swFieldM, swPondFld));
     float3 swLawnRough = lerp(float3(0.030, 0.064, 0.016), float3(0.048, 0.076, 0.020), swMacro);
-    float3 swDryGrass  = lerp(float3(0.058, 0.068, 0.022), float3(0.104, 0.088, 0.030), smoothstep(0.22, 0.78, swDrift * 0.55 + swClump * 0.45));
-    float3 swA = lerp(swLawnRough, swDryGrass, swFescueBand * 0.72);
-    float swHumus = smoothstep(0.58, 0.90, shade) * wWood * (1.0 - wLip) * (1.0 - wSemi);
-    swA = lerp(swA, lerp(float3(0.056, 0.044, 0.024), float3(0.086, 0.064, 0.032), swFine), swHumus * 0.52);
+    float3 swDryGrass  = lerp(float3(0.105, 0.100, 0.034), float3(0.175, 0.150, 0.052), smoothstep(0.22, 0.78, swDrift * 0.55 + swClump * 0.45));
+    float3 swA = lerp(swLawnRough, swDryGrass, swFescueBand * 0.88);
+    // v8: forest floor leaf litter driven by canopy (shade), soft-edged, ochre/copper leaves over soil
+    float swCanopy = smoothstep(0.42, 0.86, shade + wander * 0.22) * wWood * (1.0 - wLip) * (1.0 - wSemi) * (1.0 - wFair) * (1.0 - wTee) * (1.0 - wGreen);
+    float swLitterN = SW_N(xz / 1.6 + swWarp * 2.0) * 0.55 + SW_N(xz / 0.45 + 3.7) * 0.45;
+    float swLitter = swCanopy * smoothstep(0.28, 0.70, swLitterN * 0.7 + swPatch * 0.3);
+    float3 swLeafLitter = lerp(float3(0.150, 0.092, 0.034), float3(0.235, 0.140, 0.048), swLitterN);
+    swLeafLitter = lerp(swLeafLitter, float3(0.175, 0.070, 0.026), smoothstep(0.62, 0.85, SW_N(xz / 0.9 + 17.0)));
+    float3 swSoilC = lerp(float3(0.070, 0.052, 0.030), float3(0.100, 0.074, 0.040), swFine);
+    // v8: soft leaf litter and soil only under the canopy (wWood), never on short grass
+    float swShort = max(max(wTee, wFair), max(wGreen, wSemi));
+    swShort = max(swShort, 1.0 - smoothstep(2.35, 2.60, tee));
+    swShort = max(swShort, 1.0 - smoothstep(2.45, 2.70, fairway));
+    swLitter *= (1.0 - swShort);
+    swCanopy *= (1.0 - swShort);
+    swA = lerp(swA, swSoilC, swCanopy * 0.28);
+    swA = lerp(swA, swLeafLitter, swLitter * 0.42);
     // Warm wet brown mud pond rim (0.3-1.0 m variable width, warm earthen brown instead of dark charcoal/grey)
     swA = lerp(swA, lerp(float3(0.105, 0.072, 0.036), float3(0.155, 0.108, 0.054), swClump), saturate(wMud) * 0.85);
 
@@ -410,13 +435,15 @@ if (isCartoon > 0.01)
     c = lerp(c, swGround, swRough * max(swHeath, swAut));
 
     // Warm granular ivory-tan championship bunker sand (zero white plaster, zero moulded inner rim, zero dark halo!)
-    float swRake = sin(dot(xz, float2(0.80, 0.60)) * 36.0 + swWarp.x * 8.0) * saturate(1.0 - swPx * 10.0);
+    float swRake = (SW_N(xz / 0.07 + 2.0) - 0.5) * 0.9 * saturate(1.0 - swPx * 10.0);
     float swSandMacro = 0.91 + 0.16 * (swPatch * 0.55 + swClump * 0.45);
-    float3 swSandCol = float3(0.345, 0.275, 0.185) * swSandMacro * (0.89 + 0.14 * swFine + 0.065 * swRake);
+    float3 swSandCol = float3(0.470, 0.405, 0.295) * swSandMacro * (0.90 + 0.13 * swFine + 0.05 * swRake);
     float3 swWallCol = float3(0.25, 0.195, 0.128) * lerp(0.90, 1.08, swTuft);
     float swSoftEdge = smoothstep(0.986, 1.004, bunker + (swPatch - 0.5) * 0.008);
     c = lerp(c, lerp(swSandCol, swWallCol, saturate(wSandInnerWall) * 0.58), (1.0 - swSoftEdge) * swReal);
-    c = lerp(c, c * 0.66, saturate(wLip) * 0.72 * swReal);
+    // v8: thin contact shade only where the raw bunker value is really at the sand edge (no warp, no seam)
+    float swContact = smoothstep(0.975, 1.0, bunker) * (1.0 - smoothstep(1.0, 1.035, bunker));
+    c = lerp(c, c * 0.62, swContact * 0.55 * swReal);
     #undef SW_N
 }
 return c;
@@ -1220,6 +1247,20 @@ return lerp(float3(0.038, 0.030, 0.012), float3(0.095, 0.052, 0.014), n);
     number(ff, 0.94, P.MP_ROUGHNESS, 60)
     number(ff, 0.08, P.MP_SPECULAR, 120)
     done(ff)
+
+    lipm = material("M_TurfLip")
+    lip_wp = node(lipm, unreal.MaterialExpressionWorldPosition, -1100, -160)
+    lip_col = code(lipm, """
+float2 p = Wp.xy / 100.0;
+float n = 0.5 + 0.5 * sin(p.x * 3.1 + p.y * 2.3) * cos(p.y * 2.7 - p.x * 1.9);
+float f = 0.5 + 0.5 * sin(p.x * 17.0 - p.y * 13.0);
+float3 c = lerp(float3(0.040, 0.070, 0.018), float3(0.075, 0.105, 0.028), n);
+return lerp(c, float3(0.110, 0.105, 0.036), f * 0.25);
+""", {"Wp": (lip_wp, "")}, 3, -120)
+    plug(lip_col, P.MP_BASE_COLOR)
+    number(lipm, 0.92, P.MP_ROUGHNESS, 60)
+    number(lipm, 0.10, P.MP_SPECULAR, 120)
+    done(lipm)
 
     # Bespoke championship tee sign plaque driven by dynamic per-hole 1024x640 SignTex
     plaque = material("M_Plaque")

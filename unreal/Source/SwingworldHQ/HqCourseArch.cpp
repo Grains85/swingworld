@@ -8,6 +8,7 @@
 #include "GameFramework/Actor.h"
 #include "HqHole.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
 namespace HqCourseArchDetail
@@ -323,6 +324,22 @@ namespace HqCourseArchDetail
 			Comp->SetSkinnedAssetAndUpdate(Skeletal);
 			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Comp->SetCanEverAffectNavigation(false);
+			// Autumn Ridge host: untinted heather reads pink/lilac. Push it to autumn copper/olive.
+			if (Ctx.Hole && Ctx.Hole->Course == TEXT("autumn-ridge") && !Ctx.Hole->bCartoon && !Ctx.Hole->bBlock
+				&& Skeletal->GetName().Contains(TEXT("Heather")))
+			{
+				for (int32 Slot = 0; Slot < Comp->GetNumMaterials(); ++Slot)
+				{
+					if (UMaterialInterface* Base = Comp->GetMaterial(Slot))
+					{
+						UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, Comp);
+						Comp->SetMaterial(Slot, Mid);
+						Mid->SetVectorParameterValue(TEXT("BaseColor Tint"), FLinearColor(0.62f, 0.42f, 0.16f, 1.f));
+						Mid->SetVectorParameterValue(TEXT("Season Color 1"), FLinearColor(0.50f, 0.30f, 0.08f, 1.f));
+						Mid->SetVectorParameterValue(TEXT("Season Color 2"), FLinearColor(0.36f, 0.32f, 0.08f, 1.f));
+					}
+				}
+			}
 			Comp->RegisterComponent();
 			TArray<int32> Idx;
 			Idx.Init(0, Xfs.Num());
@@ -933,6 +950,49 @@ namespace HqCourseArchDetail
 						AddSprig(Ctx.LipGrass, 900, Q, GroundY(Hole, Q.X, Q.Y) - 0.02f,
 							0.32f * Rng.FRandRange(0.8f, 1.4f), Rng.FRandRange(0.8f, 1.1f), Rng);
 					}
+				}
+			}
+		}
+		// v8 Autumn Ridge: v7 lip restored (no raised hedge). Sparse short fescue blades, 5-10 cm,
+		// rooted on the lip and leaning slightly over the sand.
+		if (!bWild && Hole.Course == TEXT("autumn-ridge") && !Hole.bCartoon && !Hole.bBlock)
+		{
+			UStaticMesh* Clump = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/SW/Meshes/SM_FescueClump.SM_FescueClump"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (Clump)
+			{
+				const double MeshH = FMath::Max(1.0, Clump->GetBounds().BoxExtent.Z * 2.0);
+				TArray<FTransform> Blades;
+				FRandomStream LRng(Hole.Number * 4409 + 7);
+				for (const FSegment& Seg : Segments)
+				{
+					const float Len = (Seg.B - Seg.A).Size();
+					const int32 N = FMath::Max(1, FMath::RoundToInt(Len / 0.55f)); // sparse
+					for (int32 K = 0; K < N; ++K)
+					{
+						if (LRng.FRand() < 0.35f) continue;
+						const float T = (K + LRng.FRand()) / float(N);
+						const FVector2f Out = FMath::Lerp(Seg.OutA, Seg.OutB, T).GetSafeNormal();
+						const FVector2f Q = FMath::Lerp(Seg.A, Seg.B, T) + Out * LRng.FRandRange(0.02f, 0.16f);
+						const float Hm = LRng.FRandRange(0.05f, 0.10f);
+						const double Scale = Hm * 100.0 / MeshH;
+						const FVector Inward = Hq::Direction(FVector3f(-Out.X, 0.f, -Out.Y));
+						const FVector Up = FMath::Lerp(FVector::UpVector, Inward, 0.38f).GetSafeNormal();
+						const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, Up) * FQuat(FVector::UpVector, LRng.FRandRange(0.f, 2.f * PI));
+						Blades.Add(FTransform(Rot, Hq::ToUnreal(Q.X, GroundY(Hole, Q.X, Q.Y) - 0.01f, Q.Y), FVector(Scale * 0.7, Scale * 0.7, Scale)));
+					}
+				}
+				if (Blades.Num() > 0)
+				{
+					UHierarchicalInstancedStaticMeshComponent* Comp = NewObject<UHierarchicalInstancedStaticMeshComponent>(Ctx.Owner);
+					PrepareComponent(Ctx, Comp);
+					Comp->SetStaticMesh(Clump);
+					Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Comp->SetCanEverAffectNavigation(false);
+					Comp->SetCastShadow(false);
+					Comp->SetCullDistances(6000, 9000);
+					Comp->RegisterComponent();
+					Comp->AddInstances(Blades, false, false);
+					Ctx.Parts->Add(Comp);
 				}
 			}
 		}
