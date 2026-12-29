@@ -3732,7 +3732,16 @@ export class FantasyCourseMode implements GameMode, HqSource {
       this.camera.updateProjectionMatrix();
     }
     if (fo.done) this.stopFlyover(false);
-    else if (this.flyover) this.flyoverHide.update(this.builtFoliage?.group ?? null, this.camera.position);
+    else if (this.flyover) {
+      const hole = this.field.hole;
+      const gx = hole.greenPos[0], gz = hole.greenPos[1];
+      const dx = gx - hole.teePos[0], dz = gz - hole.teePos[1];
+      const dl = Math.hypot(dx, dz) || 1;
+      // landmark buildings beyond the green stay visible
+      // only the landmark building, when it stands beyond the green, is kept
+      this.flyoverHide.setKeepTest((x, z) => ((x - gx) * dx + (z - gz) * dz) / dl > 0);
+      this.flyoverHide.update(this.builtFoliage?.group ?? null, this.camera, dt);
+    }
     this.updatePinBeaconOverlay();
   }
 

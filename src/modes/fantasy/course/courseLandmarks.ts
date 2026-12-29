@@ -2691,6 +2691,11 @@ export function buildAaaSignatureLandmark(
   /** Built for the Realistic look: a landmark that has a true-to-life build is given it. */
   realisticLook = false,
 ): void {
+  // named so the flyover view fade can keep the landmark building visible
+  const landmarkRoot = new THREE.Group();
+  landmarkRoot.name = "hole-landmark";
+  parent.add(landmarkRoot);
+  parent = landmarkRoot;
   const gx = field.hole.greenPos[0];
   const gz = field.hole.greenPos[1];
   const side = field.hole.holeNumber % 2 === 0 ? 1 : -1;

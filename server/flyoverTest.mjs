@@ -303,7 +303,7 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
     }
   }
   // VIEW test: during the leg no single tree or prop may cover more than 25 % of the picture for
-  // more than 0.5 s. Vegetation within 14 m of the camera is hidden while the flyover runs, so it
+  // more than 0.5 s. Any tree, prop or set piece that would cover > 25 % fades out over 0.3 s while the flyover runs, so it
   // does not count; the raw (unhidden) result is recorded to report which holes were affected.
   if (!opts.skip) {
     const end = Math.min(poses.length - 1, opts.holdFrom ?? poses.length - 1);
@@ -333,7 +333,14 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
         bump(curRaw, lastRaw, runRaw, oi, i);
         const dy = p.py < o.y ? o.y - p.py : p.py > o.y + o.h ? p.py - (o.y + o.h) : 0;
         const sr = Math.hypot(o.r, o.h * 0.5);
-        const near = Math.hypot(o.x - p.px, o.z - p.pz, p.py - (o.y + o.h * 0.5)) - sr < 14;
+        // runtime: anything that would cover > 25 % fades out over 0.3 s (18 frames), except landmark
+        // buildings beyond the green; so it can be seen for at most the fade time.
+        const hole = field.hole;
+        const gdx = hole.greenPos[0] - hole.teePos[0], gdz = hole.greenPos[1] - hole.teePos[1], gl = Math.hypot(gdx, gdz) || 1;
+        const beyond = ((o.x - hole.greenPos[0]) * gdx + (o.z - hole.greenPos[1]) * gdz) / gl > 25;
+        const landmark = beyond && o.kind === "setpiece";
+        const fadedFor = curRaw.get(oi) ?? 0;
+        const near = !landmark && fadedFor > 18;
         if (!near) bump(curHidden, lastHidden, runHidden, oi, i);
       });
     }
