@@ -1052,7 +1052,7 @@ body[data-profile="kids"] .sw-selector .gsp-kids-dot { width: 32px !important; h
   color: var(--kids-ink); font-weight: 900; white-space: nowrap;
 }
 #kph .kph-goal-ico { width: 76px; height: 76px; flex: 0 0 76px; display: inline-flex; filter: drop-shadow(0 3px 0 rgba(16,33,61,.25)); }
-#kph .kph-goal-txt { font-size: 48px; line-height: 1; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; }
+#kph .kph-goal-txt { font-size: 48px; line-height: 1.25; padding: 4px 0; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; }
 #kph .kph-prog {
   position: fixed; top: 26px; right: 32px; height: 104px; min-width: 300px; padding: 0 22px;
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;

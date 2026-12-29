@@ -36,6 +36,7 @@ import { Fireworks, GardenSky } from "./garden/sky";
 import { buildCartoonZombie as buildZombie } from "./garden/cartoonZombie";
 import { modelZombies, shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "shot" | "resolve" | "finale";
 export type ZombieKind = "moss" | "hat" | "flowerpot" | "birdhouse" | "boss";
@@ -1577,6 +1578,7 @@ export class GardenDefenceMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    { let best = null; let bd = Infinity; for (const z of this.zombies) { if (z.knocked) continue; const d = Math.hypot(z.x, z.z); if (d < bd) { bd = d; best = z; } } if (best) kidsTarget(new THREE.Vector3(best.x, 0.8, best.z), this.camera, undefined, renderer.domElement); }
     this.aaa.ensure(renderer);
     this.sky.beforeRender();
     renderer.render(this.scene, this.camera);

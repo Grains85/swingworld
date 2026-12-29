@@ -23,6 +23,7 @@ import {
 import type { GameMode, ModeContext } from "../types";
 import { HorseActor } from "./HorseActor";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "jump" | "land" | "milestone";
 
@@ -753,6 +754,7 @@ export class ShowJumpingMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     cosyRender(renderer, this.scene);
+    { const o = this.obstacles[this.currentIndex % Math.max(1, this.obstacles.length)]; if (o) kidsTarget(o.group.position.clone().setY(o.group.position.y + 1.2), this.camera, undefined, renderer.domElement); }
     renderer.render(this.scene, this.camera);
   }
 

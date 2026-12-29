@@ -23,6 +23,7 @@ import { BallTrail, createGolfTee, createReadyRing, disposeObject3D } from "../s
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "resolve" | "results";
 export type PenaltyOutcome = "goal" | "save" | "post" | "miss";
@@ -672,6 +673,7 @@ export class FootballMode implements GameMode {
     this.aaa.ensure(renderer);
     const off = this.shake.offset;
     this.camera.position.add(off);
+    kidsTarget(new THREE.Vector3(0, 1.25, GOAL_Z), this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
     this.camera.position.sub(off);
   }

@@ -23,6 +23,7 @@ import {
 } from "./crystalFront/mapLayout";
 import { buildCrystalFrontWorld, type CrystalFrontWorldHandle } from "./crystalFront/mapVisuals";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 export type CrystalFrontPlayMode = "conquest" | "survival";
 type Phase = "ready" | "flying" | "impact" | "victory";
@@ -405,6 +406,7 @@ export class CrystalFrontMode implements GameMode {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
+    { let best = null; let bd = Infinity; for (const e of this.sim.enemies) { if (e.alive === false) continue; const d = Math.hypot(e.x - this.playerX, e.z - this.playerZ); if (d < bd) { bd = d; best = e; } } if (best) kidsTarget(new THREE.Vector3(best.x, 1.2, best.z), this.camera, undefined, renderer.domElement); }
     renderer.render(this.scene, this.camera);
   }
 

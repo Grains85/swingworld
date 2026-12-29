@@ -22,6 +22,7 @@ import { AaaFxSystem, CameraShake } from "../shared/aaaVisuals";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 export type RailPhase = "rush" | "aim" | "shot" | "impact" | "kill" | "escape" | "tunnel" | "results";
 export type RailHit = "bullseye" | "inner" | "outer" | "armour" | "miss";
@@ -1174,6 +1175,7 @@ export class RailShooterMode implements GameMode {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    kidsTarget(this.plate.position, this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
   }
 

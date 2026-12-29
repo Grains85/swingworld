@@ -23,6 +23,7 @@ import {
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "roll" | "resolve" | "results";
 export type BowlingOutcome = "strike" | "pins";
@@ -1578,6 +1579,7 @@ export class BowlingMode implements GameMode, HqSource {
     this.aaa.ensure(renderer);
     const off = this.shake.offset;
     this.camera.position.add(off);
+    if (this.pins[0]) kidsTarget(this.pins[0].home.clone().setY(this.pins[0].home.y + 0.3), this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
     this.camera.position.sub(off);
   }

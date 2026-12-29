@@ -39,6 +39,7 @@ import { ShotTracer3D } from "../fantasy/course/shotTracer";
 import { BULLSEYE_THEME, buildBullseyeRange, bullseyeGround, bullseyeWater, type BullseyeRange } from "./bullseyeRange";
 import { BULLSEYE_BALLS, bullseyeBall, bullseyeScale, newBullseyePlayer, type BullseyePlayer } from "./targetGames";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "show";
 
@@ -589,6 +590,10 @@ export class TargetGameMode implements GameMode, HqSource {
     realisticView.windDir.set(0.9, -0.44);
     this.realistic?.setBall(this.ball.position, radius, this.phase !== "flight");
     this.realistic?.render(renderer);
+    {
+      const tp = this.players[this.shooter]?.targetM;
+      if (tp !== null && tp !== undefined) kidsTarget(new THREE.Vector3(this.range.flagTop.x, this.range.flagTop.y - 3.1, this.range.flagTop.z), this.camera, undefined, renderer.domElement);
+    }
     this.ball.position.copy(foot);
     this.camera.position.sub(off);
   }

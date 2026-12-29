@@ -43,6 +43,7 @@ import {
   type BossAttackDef,
 } from "./bossAi";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 export type BossId = "bell-titan" | "scrap-robot" | "mega-robot" | "fire-dragon" | "kraken-ship";
 
@@ -2362,6 +2363,7 @@ export class BossBattleMode implements GameMode, HqSource {
 
   render(renderer: THREE.WebGLRenderer): void {
     this.aaa.ensure(renderer);
+    kidsTarget(this.bossRoot.position.clone().setY(this.bossRoot.position.y + 6.5), this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
   }
 

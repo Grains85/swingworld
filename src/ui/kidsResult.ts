@@ -28,7 +28,7 @@ export function kidsScreenOf(world: Projector | null | undefined, camera: unknow
     const p = world.project(camera);
     const el = canvas ?? (document.querySelector("canvas#view") as HTMLCanvasElement | null);
     const r = el ? el.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return undefined;
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || p.z > 1 || p.z < -1) return undefined;
     return { x: r.left + (p.x * 0.5 + 0.5) * r.width, y: r.top + (-p.y * 0.5 + 0.5) * r.height };
   } catch {
     return undefined;
@@ -39,4 +39,29 @@ export function kidsResult(outcome: KidsOutcome, at?: { x: number; y: number }, 
   if (typeof window === "undefined") return;
   const detail: KidsResultDetail = { outcome, x: at?.x, y: at?.y, word };
   window.dispatchEvent(new CustomEvent<KidsResultDetail>(KIDS_RESULT_EVENT, { detail }));
+}
+
+// Where the current target is on screen, published every frame by the game. The kids target ring
+// follows it, so the ring always sits on the real target instead of a fixed screen fraction.
+export interface KidsTargetDetail { x: number; y: number; r?: number; t: number }
+let lastTarget: KidsTargetDetail | null = null;
+
+export function kidsTarget(world: Projector | null | undefined, camera: unknown, radiusPx?: number, canvas?: HTMLCanvasElement | null): void {
+  if (typeof window === "undefined") return;
+  const p = kidsScreenOf(world, camera, canvas);
+  if (!p) return;
+  lastTarget = { x: p.x, y: p.y, r: radiusPx, t: performance.now() };
+  (window as unknown as { __kidsTarget?: KidsTargetDetail }).__kidsTarget = lastTarget;
+}
+
+export function kidsTargetScreen(world: { x: number; y: number }, radiusPx?: number): void {
+  if (typeof window === "undefined") return;
+  lastTarget = { x: world.x, y: world.y, r: radiusPx, t: performance.now() };
+  (window as unknown as { __kidsTarget?: KidsTargetDetail }).__kidsTarget = lastTarget;
+}
+
+/** Latest published target if it is fresh (under 500 ms old). */
+export function kidsTargetNow(): KidsTargetDetail | null {
+  if (!lastTarget || typeof performance === "undefined") return null;
+  return performance.now() - lastTarget.t < 500 ? lastTarget : null;
 }

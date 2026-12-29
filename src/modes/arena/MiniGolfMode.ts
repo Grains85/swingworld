@@ -47,6 +47,7 @@ const CAM_CLEAR = 1.2;
 import { buildHoleStage, type HoleStage } from "./minigolf/stage";
 import { MiniGolfHud, type HudPlayer } from "./minigolf/hud";
 import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
+import { kidsTarget } from "../../ui/kidsResult";
 
 type Phase = "intro" | "aim" | "roll" | "after" | "over";
 
@@ -919,6 +920,7 @@ export class MiniGolfMode implements GameMode, HqSource {
   }
 
   render(renderer: THREE.WebGLRenderer): void {
+    kidsTarget(new THREE.Vector3(this.hole.cup[0], 0.05, this.hole.cup[1]), this.camera, undefined, renderer.domElement);
     renderer.render(this.scene, this.camera);
   }
 

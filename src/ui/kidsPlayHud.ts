@@ -2,7 +2,7 @@
 // pill top right, a reward burst that flies from the impact point into the progress, a pulsing
 // target ring, and a tiny collapsed Ball Data icon. Only active for profile=kids on mini-games.
 import { isKidsMode } from "../core/playerProfile";
-import { KIDS_RESULT_EVENT, kidsRewardFor, type KidsResultDetail } from "./kidsResult";
+import { KIDS_RESULT_EVENT, kidsRewardFor, kidsTargetNow, type KidsResultDetail } from "./kidsResult";
 
 type IconName =
   | "star" | "ball" | "flag" | "football" | "pin" | "dart" | "target" | "duck" | "bubble"
@@ -60,30 +60,30 @@ type ModeSpec = { icon: IconName; goal: string; progress: IconName; slots: numbe
 
 // One table: game id -> goal icon, short Swedish goal (max 3 words), progress icon, progress count, target ring [x, y, px], praise.
 const SPECS: Record<string, ModeSpec> = {
-  "goal-shots": { icon: "football", goal: "Gör mål!", progress: "football", slots: 5, ring: [0.5, 0.36, 230], praise: "MÅL!" },
-  bowling: { icon: "pin", goal: "Fäll käglorna!", progress: "pin", slots: 5, ring: [0.5, 0.42, 220], praise: "STRIKE!" },
-  dart: { icon: "dart", goal: "Träffa tavlan!", progress: "star", slots: 5, ring: [0.5, 0.53, 200], praise: "TRÄFF!" },
-  bullseye: { icon: "target", goal: "Träffa mitten!", progress: "star", slots: 5, ring: [0.5, 0.63, 260], praise: "TRÄFF!" },
+  "goal-shots": { icon: "football", goal: "Gör mål!", progress: "football", slots: 5, ring: [0.5, 0.36, 290], praise: "MÅL!" },
+  bowling: { icon: "pin", goal: "Fäll käglorna!", progress: "pin", slots: 5, ring: [0.5, 0.42, 280], praise: "STRIKE!" },
+  dart: { icon: "dart", goal: "Träffa tavlan!", progress: "star", slots: 5, ring: [0.5, 0.53, 260], praise: "TRÄFF!" },
+  bullseye: { icon: "target", goal: "Träffa mitten!", progress: "star", slots: 5, ring: [0.5, 0.63, 320], praise: "TRÄFF!" },
   "duck-pond": { icon: "duck", goal: "Träffa ankan!", progress: "duck", slots: 5, praise: "TRÄFF!" },
   "bubble-shooter": { icon: "bubble", goal: "Matcha färger!", progress: "bubble", slots: 5, praise: "POPP!" },
   "mini-golf": { icon: "flag", goal: "Rulla i hålet!", progress: "flag", slots: 5, praise: "I HÅL!" },
   "driving-range": { icon: "star", goal: "Slå långt!", progress: "star", slots: 5, praise: "BRA SLAG!" },
   "horse-walk": { icon: "horse", goal: "Följ stigen!", progress: "star", slots: 5, praise: "BRA!" },
-  pony: { icon: "heart", goal: "Träffa ponnyn!", progress: "heart", slots: 5, ring: [0.5, 0.5, 220], praise: "BRA!" },
-  "runt-hagen": { icon: "gate", goal: "Rid genom porten!", progress: "gate", slots: 5, ring: [0.5, 0.4, 240], praise: "BRA!" },
-  knattecupen: { icon: "hurdle", goal: "Hoppa över hindret!", progress: "hurdle", slots: 5, ring: [0.5, 0.45, 230], praise: "HOPP!" },
-  hopptavling: { icon: "hurdle", goal: "Hoppa över hindret!", progress: "trophy", slots: 5, ring: [0.5, 0.45, 230], praise: "HOPP!" },
+  pony: { icon: "heart", goal: "Träffa ponnyn!", progress: "heart", slots: 5, ring: [0.5, 0.5, 280], praise: "BRA!" },
+  "runt-hagen": { icon: "gate", goal: "Rid genom porten!", progress: "gate", slots: 5, ring: [0.5, 0.4, 300], praise: "BRA!" },
+  knattecupen: { icon: "hurdle", goal: "Hoppa över hindret!", progress: "hurdle", slots: 5, ring: [0.5, 0.45, 290], praise: "HOPP!" },
+  hopptavling: { icon: "hurdle", goal: "Hoppa över hindret!", progress: "trophy", slots: 5, ring: [0.5, 0.45, 290], praise: "HOPP!" },
   galopplopp: { icon: "trophy", goal: "Rid i mål!", progress: "star", slots: 5, praise: "BRA!" },
   guldapplejakt: { icon: "apple", goal: "Samla äpplena!", progress: "apple", slots: 5, praise: "ÄPPLE!" },
   ponnyspa: { icon: "brush", goal: "Pyssla om ponnyn!", progress: "heart", slots: 3, praise: "BRA!" },
-  "boss-battle": { icon: "boss", goal: "Träffa bossen!", progress: "shield", slots: 5, ring: [0.5, 0.47, 260], praise: "SUPERTRÄFF!" },
-  train: { icon: "robot", goal: "Träffa roboten!", progress: "robot", slots: 5, ring: [0.5, 0.5, 260], praise: "TRÄFF!" },
+  "boss-battle": { icon: "boss", goal: "Träffa bossen!", progress: "shield", slots: 5, ring: [0.5, 0.47, 320], praise: "SUPERTRÄFF!" },
+  train: { icon: "robot", goal: "Träffa roboten!", progress: "robot", slots: 5, ring: [0.5, 0.5, 320], praise: "TRÄFF!" },
   robotfaltet: { icon: "robot", goal: "Träffa robotarna!", progress: "robot", slots: 5, praise: "TRÄFF!" },
   zombietaget: { icon: "zombie", goal: "Väck zombierna!", progress: "zombie", slots: 5, praise: "TRÄFF!" },
   tradgardskriget: { icon: "sunflower", goal: "Försvara trädgården!", progress: "sunflower", slots: 5, praise: "TRÄFF!" },
   "garden-3d": { icon: "sunflower", goal: "Skydda trädgården!", progress: "shield", slots: 5, praise: "TRÄFF!" },
   "garden-adventure": { icon: "zombie", goal: "Skjutsa hem zombierna!", progress: "zombie", slots: 5, praise: "TRÄFF!" },
-  "crystal-front": { icon: "crystal", goal: "Försvara kristallerna!", progress: "crystal", slots: 5, ring: [0.5, 0.5, 240], praise: "TRÄFF!" },
+  "crystal-front": { icon: "crystal", goal: "Försvara kristallerna!", progress: "crystal", slots: 5, ring: [0.5, 0.5, 300], praise: "TRÄFF!" },
   "desert-marksman": { icon: "fox", goal: "Hitta räven!", progress: "fox", slots: 3, praise: "TRÄFF!" },
 };
 
@@ -141,6 +141,8 @@ class KidsPlayHud {
       bursts: () => this.burstLog.slice(),
     };
     window.setInterval(() => this.tick(), 250);
+    const loop = () => { if (active()) this.placeRing(); requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
     this.tick();
   }
 
@@ -208,6 +210,18 @@ class KidsPlayHud {
     this.progEl.innerHTML = html;
   }
 
+  private placeRing(): void {
+    const ring = this.spec().ring;
+    const tgt = ring ? kidsTargetNow() : null;
+    this.ring.style.display = tgt ? "block" : "none";
+    if (!tgt || !ring) return;
+    const size = Math.max(ring[2], tgt.r ?? 0) * Math.min(1.25, Math.max(0.7, window.innerHeight / 1080));
+    this.ring.style.left = tgt.x + "px";
+    this.ring.style.top = tgt.y + "px";
+    this.ring.style.width = size + "px";
+    this.ring.style.height = size + "px";
+  }
+
   private tick(): void {
     const on = active();
     this.root.classList.toggle("on", on);
@@ -220,15 +234,21 @@ class KidsPlayHud {
       this.goalIcon.innerHTML = svg(this.spec().icon);
       this.renderProgress();
       const ring = this.spec().ring;
-      this.ring.style.display = ring ? "block" : "none";
-      if (ring) {
-        this.ring.style.left = ring[0] * 100 + "%";
-        this.ring.style.top = ring[1] * 100 + "%";
-        this.ring.style.width = ring[2] + "px";
-        this.ring.style.height = ring[2] + "px";
+      const tgt = ring ? kidsTargetNow() : null;
+      // The ring only shows on the game's published target position (never at a fixed guess).
+      this.ring.style.display = tgt ? "block" : "none";
+      if (tgt && ring) {
+        const size = Math.max(ring[2], tgt.r ?? 0) * Math.min(1.25, Math.max(0.7, window.innerHeight / 1080));
+        this.ring.style.left = tgt.x + "px";
+        this.ring.style.top = tgt.y + "px";
+        this.ring.style.width = size + "px";
+        this.ring.style.height = size + "px";
+        this.ring.dataset.tx = String(Math.round(tgt.x));
+        this.ring.dataset.ty = String(Math.round(tgt.y));
       }
       this.buildMiniGolfSwitch();
     }
+    this.placeRing();
     let goal = this.spec().goal;
     goal = goal.replace(/\s*\d+\s*\/\s*\d+\s*$/, "").trim();
     if (goal !== this.goalText.textContent) this.goalText.textContent = goal;
