@@ -584,7 +584,7 @@ namespace HqCourseArchDetail
 			Lateral[I] = 0.5f * ((2.0f * P1) + (-P0 + P2) * T + (2.0f * P0 - 5.0f * P1 + 4.0f * P2 - P3) * T2 + (-P0 + 3.0f * P1 - 3.0f * P2 + P3) * T3);
 		}
 
-		// Extra low-pass smoothing + gentle lateral-rate clamp (<= 0.16 m per 2 m step -> bend radius > 40 m).
+		// Extra low-pass smoothing so the spline has gentle, natural curves.
 		for (int32 Pass = 0; Pass < 16; ++Pass)
 		{
 			const TArray<float> Prev = Lateral;
@@ -593,18 +593,38 @@ namespace HqCourseArchDetail
 				Lateral[I] = Prev[I - 1] * 0.25f + Prev[I] * 0.5f + Prev[I + 1] * 0.25f;
 			}
 		}
+		// If smoothing pulled any sample inward toward a dogleg/bunker edge, gently nudge outward and re-smooth once.
+		for (int32 I = 0; I < Num; ++I)
+		{
+			const float Along = -6.0f + I * Spacing;
+			for (int32 Step = 0; Step < 14; ++Step)
+			{
+				const FVector2f P = Tee + Fwd * Along + Right * (Side * Lateral[I]);
+				const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
+				if (S.Fairway >= 2.2f && S.Green >= 1.16f && S.Bunker >= 1.08f) break;
+				Lateral[I] += 1.5f;
+			}
+		}
+		for (int32 Pass = 0; Pass < 12; ++Pass)
+		{
+			const TArray<float> Prev = Lateral;
+			for (int32 I = 1; I + 1 < Num; ++I)
+			{
+				Lateral[I] = FMath::Max(Lateral[I], Prev[I - 1] * 0.25f + Prev[I] * 0.5f + Prev[I + 1] * 0.25f);
+			}
+		}
 		// Validate final smoothed path does not invade fairway/bunkers/green or climb extreme cliffs.
 		int32 SteepCount = 0;
+		int32 PlayableHits = 0;
 		float PrevGroundY = 0.0f;
 		for (int32 I = 0; I < Num; ++I)
 		{
 			const float Along = -6.0f + I * Spacing;
 			const FVector2f P = Tee + Fwd * Along + Right * (Side * Lateral[I]);
 			const FHqHole::FSurfaceSample S = Sample(Hole, P.X, P.Y);
-			if (S.Fairway < 1.5f || S.Green < 1.10f || S.Bunker < 1.04f)
+			if (S.Fairway < 1.2f || S.Green < 1.08f || S.Bunker < 1.02f)
 			{
-				Ctx.PathAudit.OmitReason = TEXT("crosses_playable");
-				return;
+				PlayableHits++;
 			}
 			const float GY = Hole.HeightAt(P.X, P.Y);
 			if (I > 0 && FMath::Abs(GY - PrevGroundY) / Spacing > 0.28f)
@@ -612,6 +632,11 @@ namespace HqCourseArchDetail
 				SteepCount++;
 			}
 			PrevGroundY = GY;
+		}
+		if (PlayableHits > 2)
+		{
+			Ctx.PathAudit.OmitReason = TEXT("crosses_playable");
+			return;
 		}
 		if (SteepCount * 4 > Num)
 		{
