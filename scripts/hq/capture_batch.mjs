@@ -27,6 +27,7 @@ const warmMs = Number(process.argv.find((a) => a.startsWith("--warm="))?.split("
 // CourseField jobs have no renderer and use approximate surface maps.
 const gamePacket = process.argv.find(a => a.startsWith("--game-packet="))?.slice(14);
 const doProfile = process.argv.includes("--profile");
+const settings = execCmds.split(",").filter(Boolean).map(cmd => cmd.trim().split(/\s+/)[0] + " =");
 // For profiling, pass --sample-ms=7000 --width=1920 --height=1080 and a fresh output directory.
 const sampleMs = Number(process.argv.find(a => a.startsWith("--sample-ms="))?.slice(12) ?? 0);
 if (!Number.isSafeInteger(sampleMs) || sampleMs < 0) throw new Error("Invalid sample duration");
@@ -248,7 +249,6 @@ process.on("SIGTERM", () => { killOwnChild(); process.exit(143); });
 process.on("uncaughtException", (err) => { console.error(err); killOwnChild(); process.exit(1); });
 process.on("unhandledRejection", (err) => { console.error(err); killOwnChild(); process.exit(1); });
 
-
 const makeReader = () => {
   let partial = "";
   return (d) => {
@@ -262,7 +262,10 @@ const makeReader = () => {
       }
       if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
       if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
-      if (line.includes("r.TSR.History.ScreenPercentage =") || line.includes("t.MaxFPS =") || line.includes("[HQ_TURF]") || line.includes("missing usage flag") || line.includes("Failed to compile Material")) console.log(line.trim());
+      if (settings.some(name => line.includes(name)) || line.includes("[HQ_TURF]") || line.includes("[HQ_STAND]") ||
+          line.includes("missing usage flag") || line.includes("Failed to compile Material") || line.includes("Command not recognized")) {
+        console.log(line.trim());
+      }
       if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
       if (line.includes("[HQ_AUDIT]")) {
         const idx = line.indexOf("[HQ_AUDIT]");
@@ -315,7 +318,7 @@ try {
 
     const shownP = new Promise((res, rej) => {
       waitShownResolve = res;
-      setTimeout(() => rej(new Error(`Timed out waiting for shown: ${key}`)), 120000).unref();
+      setTimeout(() => rej(new Error(`Timed out waiting for shown: ${key}`)), 60000).unref();
     });
     viewSock.send(JSON.stringify({ type: "hole", key }));
     await shownP;

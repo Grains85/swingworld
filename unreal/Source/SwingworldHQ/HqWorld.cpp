@@ -3032,7 +3032,27 @@ void AHqWorld::BuildPlants()
 			else if (Name == TEXT("maple") || Name == TEXT("birch")) BiomeSpecies = TEXT("ginkgo");
 			else if (Name == TEXT("shrub") || Name == TEXT("bush")) BiomeSpecies = TEXT("lavender");
 		}
-		const TArray<USkeletalMesh*> LocalMegaplants = FindLocalMegaplantAssemblies(BiomeSpecies);
+		TArray<USkeletalMesh*> LocalMegaplants = FindLocalMegaplantAssemblies(BiomeSpecies);
+		if (Hole.IsReferenceStand() && !bLow)
+		{
+			// Mix broader, irregular mature crowns into the tree distribution,
+			// keeping each tree's planned position and height. Clearance is
+			// tested against the actual imported bounds below.
+			const TCHAR* Companion = nullptr;
+			if (BiomeSpecies == TEXT("maple")) Companion = TEXT("European_Beech");
+			else if (BiomeSpecies == TEXT("oak")) Companion = TEXT("Black_Alder");
+			else if (BiomeSpecies == TEXT("spruce")) Companion = TEXT("Nordmann_Fir");
+			else if (BiomeSpecies == TEXT("birch")) Companion = TEXT("European_Ash");
+			if (Companion)
+			{
+				const FString SpeciesPath = FString::Printf(TEXT("/Game/Megaplant_Library/Tree_%s/Tree_%s_01/Tree_%s_01_A.Tree_%s_01_A"), Companion, Companion, Companion, Companion);
+				if (USkeletalMesh* CompanionMesh = LoadObject<USkeletalMesh>(nullptr, *SpeciesPath, nullptr, LOAD_NoWarn | LOAD_Quiet))
+				{
+					LocalMegaplants.Insert(CompanionMesh, 0);
+					UE_LOG(LogHq, Display, TEXT("[HQ_STAND] %s"), *CompanionMesh->GetName());
+				}
+			}
+		}
 		if (LocalMegaplants.Num() > 0)
 		{
 			// Multi-variant meshes x 2 tint buckets each -> rich species diversity & zero silhouette clones!
@@ -9601,24 +9621,24 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		return true;
 	};
 
-	auto FillRing = [&](float MinR, float MaxR, float StepM)
+	auto FillRing = [&](float MinR, float MaxR, float StepM, bool bUnderlayer = false)
 	{
 		const int32 Cells = FMath::CeilToInt(MaxR / StepM);
 		for (int32 Gz = -Cells; Gz <= Cells; Gz++)
 		for (int32 Gx = -Cells; Gx <= Cells; Gx++)
 		{
-			const float BaseX = Cx + Gx * StepM;
-			const float BaseZ = Cz + Gz * StepM;
-			const float R2 = (BaseX - Cx) * (BaseX - Cx) + (BaseZ - Cz) * (BaseZ - Cz);
+			const float BaseX = (bUnderlayer ? BallX : Cx) + Gx * StepM;
+			const float BaseZ = (bUnderlayer ? BallZ : Cz) + Gz * StepM;
+			const float R2 = bUnderlayer ? (Gx * Gx + Gz * Gz) * StepM * StepM : (BaseX - Cx) * (BaseX - Cx) + (BaseZ - Cz) * (BaseZ - Cz);
 			if (R2 < MinR * MinR || R2 > MaxR * MaxR) continue;
 			const float X = BaseX + Dice.FRandRange(-StepM * 0.85f, StepM * 0.85f); // wide enough that no grid shows
 			const float Z = BaseZ + Dice.FRandRange(-StepM * 0.85f, StepM * 0.85f);
 			float Dens = 0.f, HScale = 1.f, Fairway = 0.f;
 			if (!EvalField(X, Z, Dens, HScale, Fairway)) continue;
 			// Thick groups with thinner, shorter grass between them, never an even carpet of equal clumps
-			if (Dice.FRand() > FMath::Lerp(0.30f, 1.f, FMath::Min(Dens, 1.f))) continue;
+			if (!bUnderlayer && Dice.FRand() > FMath::Lerp(0.30f, 1.f, FMath::Min(Dens, 1.f))) continue;
 			const float BallD = FMath::Sqrt((X - BallX) * (X - BallX) + (Z - BallZ) * (Z - BallZ));
-			if (BallD < 0.7f) continue;
+			if (BallD < (bUnderlayer ? 0.11f : 0.7f)) continue;
 
 			const float Y = Hole.HeightAt(X, Z);
 			if (Y < Hole.WaterLevel - 0.03f) continue;
@@ -9634,7 +9654,7 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			// Summer has no p5 ground: there the tufts stay green, a little drier in the drifts.
 			const FVector3f Liv = Hole.bAutumn ? FVector3f(0.034f, 0.072f, 0.017f) : FVector3f(0.026f, 0.066f, 0.015f);
 			const FVector3f Dry = Hole.bAutumn ? FVector3f(0.058f, 0.076f, 0.020f) : FVector3f(0.040f, 0.072f, 0.018f);
-			const FVector3f Och = Hole.bAutumn ? FVector3f(0.090f, 0.074f, 0.021f) : FVector3f(0.066f, 0.078f, 0.022f);
+			const FVector3f Och = Hole.bAutumn ? (Meadow ? FVector3f(0.060f, 0.072f, 0.022f) : FVector3f(0.090f, 0.074f, 0.021f)) : FVector3f(0.066f, 0.078f, 0.022f);
 			FVector3f Pal = FMath::Lerp(Liv, Dry, SS(0.42f, 0.62f, P5Sel));
 			Pal = FMath::Lerp(Pal, Och, SS(0.56f, 0.76f, P5Sel) * 0.8f);
 			if (Hole.bAutumn) Pal = FMath::Lerp(Pal, FVector3f(0.041f, 0.031f, 0.012f), SS(0.90f, 0.99f, P5Sel) * 0.6f);
@@ -9651,14 +9671,23 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 			if (DistC > 60.f) FarShrink = FMath::Lerp(1.f, 0.7f, FMath::SmoothStep(60.f, 80.f, DistC));
 			float Sxy = FMath::Lerp(0.55f, 0.90f, Dice.FRand()) * FarShrink * FMath::Lerp(0.75f, 1.f, HScale);
 			float Sz = FMath::Lerp(0.55f, 0.92f, Dice.FRand()) * FarShrink * HScale;
-			if (BallD < 3.f)
+			if (bUnderlayer)
+			{
+				const float Fade = 1.f - FMath::SmoothStep(1.7f, 3.2f, BallD);
+				Sxy = Dice.FRandRange(0.27f, 0.51f);
+				Sz = Fade * Dice.FRandRange(0.10f, 0.20f) * FMath::Lerp(0.50f, 1.f, HScale);
+				Sz = FMath::Min(Sz, 0.03f + FMath::Max(0.f, BallD - 0.12f) * 0.28f);
+				if (Sz < 0.025f) continue;
+				Pal *= FVector3f(0.70f, 0.95f, 0.86f);
+			}
+			else if (BallD < 3.f)
 			{
 				// Tips stay under a line rising 0.30 m per metre from the ball, so it is seen from every side
 				// (the tallest tuft mesh is 0.70 m and is rooted 0.08 m down).
 				Sz = FMath::Min(Sz, (0.30f * (BallD - 0.35f) + 0.08f) / 0.70f);
 				Sxy = FMath::Min(Sxy, Sz * 1.4f);
 			}
-			const FVector Loc = Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z) - 0.08f, Z);
+			const FVector Loc = Hq::ToUnreal(X, HqCourseArch::DrawnGroundHeight(Hole, X, Z) - (bUnderlayer ? 0.004f : 0.08f), Z);
 			const FTransform Xf(FRotator(0.f, Dice.FRand() * 360.f, 0.f), Loc, FVector(Sxy, Sxy, Sz));
 			const int32 Cell = Meadow && DistC > 9.f ? 3 : FMath::Clamp(FMath::FloorToInt(Dice.FRand() * 4.f), 0, 3);
 			if (Cell == 0) Where.Add(Xf);
@@ -9675,6 +9704,9 @@ void AHqWorld::PlaceGrass(const FVector& Round)
 		FillRing(0.f, 9.f, 0.28f);
 		FillRing(9.f, 20.f, 0.61f);
 		FillRing(20.f, 40.f, 1.42f);
+		// Infill between the larger clumps with low, tightly spaced tillers.
+		if (FMath::Abs(BallX - Cx) < 18.f && FMath::Abs(BallZ - Cz) < 18.f)
+			FillRing(0.f, 3.2f, 0.11f, true);
 	}
 	else
 	{

@@ -515,7 +515,7 @@ if (isCartoon > 0.01)
     float p5Sel = saturate(p5Patch * 0.6 + p5Drift * 0.4);
     float3 p5Liv = float3(0.034, 0.072, 0.017);
     float3 p5Dry = float3(0.058, 0.076, 0.020);
-    float3 p5Och = float3(0.090, 0.074, 0.021);
+    float3 p5Och = ReferenceTurf > 0.5 ? float3(0.060, 0.072, 0.022) : float3(0.090, 0.074, 0.021);
     float3 p5Tha = float3(0.041, 0.031, 0.012);
     // wide smooth transitions
     float3 p5Pal = p5Liv;
@@ -523,7 +523,7 @@ if (isCartoon > 0.01)
     p5Pal = lerp(p5Pal, p5Och, smoothstep(0.56, 0.76, p5Sel) * 0.8);
     p5Pal = lerp(p5Pal, p5Tha, smoothstep(0.90, 0.99, p5Sel) * 0.6);
     float p5Lum = dot(roughTex, float3(0.299, 0.587, 0.114));
-    p5Pal *= lerp(1.0, p5Lum, 0.55);
+    p5Pal *= lerp(1.0, p5Lum, ReferenceTurf > 0.5 ? 0.30 : 0.55);
     // strong contrast only at the 0.3-1.2 m clump scale
     p5Pal *= 1.0 + (p5Clump - 0.5) * 0.40;
     // first 2-4 m beyond the first cut: mostly olive green, irregular boundary

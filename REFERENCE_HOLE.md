@@ -89,3 +89,21 @@ measurements after streaming and shader warmup.
   in motion. Keep the existing five-hit, miss, save and restoration tests.
   Verify recognition from child eye height under projector lighting. No
   usability claim follows from a still image.
+
+## First load on a cold machine
+
+R5 uses four additional assemblies from the local Megaplant library. Prepare
+their Nanite data once after changing engine, cache or assets. This step uses
+the installed meshes and fails on a missing asset. Never commit the content
+or cache. Run from the repository root, outside any other Unreal lock.
+
+```sh
+tools/agents/unreal_lock.sh prepare-grove "/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/Mac/UnrealEditor-Cmd" \
+  "$PWD/unreal/SwingworldHQ.uproject" -run=pythonscript \
+  "-script=$PWD/unreal/Scripts/prewarm_reference.py" -AllowCommandletRendering \
+  -unattended -nosplash -nopause -stdout -FullStdOutLogOutput
+```
+
+Check for all four Prepared entries and confirm the same four HQ_STAND names
+during capture. Count preparation separately from game startup and frame time.
+A cold start that times out is a loading defect even if a warm run passes.
