@@ -454,6 +454,17 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
 
 // Pacing checks on the baked path, independent of skipped flights.
 const pacingFailures = [];
+function elevatedMonotonic(plan) {
+  let top = 0;
+  for (let t = 0; t <= Math.min(plan.legS, FP.FLY_CLIMB_S); t += DT) {
+    if (FP.plannedPose(plan, t).py > FP.plannedPose(plan, top).py) top = t;
+  }
+  for (let t = top; t + DT <= plan.legS; t += DT) {
+    if (FP.plannedPose(plan, t + DT).py > FP.plannedPose(plan, t).py + 1e-5) return false;
+  }
+  return FP.plannedPose(plan, plan.legS).py < FP.plannedPose(plan, top).py;
+}
+
 function pacing(plan, field, where) {
   const fail = (message) => {
     const line = where + ": pacing " + message;
@@ -564,26 +575,34 @@ function pacing(plan, field, where) {
     const r = Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]);
     const h = q.py - field.sampleHeight(plan.pin[0], plan.pin[2]);
     check(r >= 18 - 1e-6 && r <= 22 + 1e-6, label + " distance to pin " + r.toFixed(2) + " m");
-    // Ground clearance takes priority where the ground beside the green is higher than the green.
-    let highGround = false;
-    const pinGround = field.sampleHeight(plan.pin[0], plan.pin[2]);
-    for (let ring = 1; ring <= 6 && !highGround; ring++) {
-      for (let k = 0; k < 24; k++) {
-        const a = k * Math.PI / 12, rr = ring * 5;
-        if (FP.flySurface(field, plan.pin[0] + Math.cos(a) * rr, plan.pin[2] + Math.sin(a) * rr) - pinGround > 4) { highGround = true; break; }
+    // Above 9 m, allow only the height needed to clear nearby ground during the next 1.5 s.
+    const at = label === "arrival" ? plan.legS : plan.returnAt;
+    let highest = -Infinity;
+    for (let k = 0; k <= 6; k++) {
+      const c = FP.plannedPose(plan, Math.min(dur, at + 1.5 * k / 6));
+      highest = Math.max(highest, FP.flySurface(field, c.px, c.pz));
+      for (const rr of [6, 12]) {
+        for (let j = 0; j < 16; j++) {
+          const angle = j * Math.PI / 8;
+          highest = Math.max(highest, FP.flySurface(field, c.px + Math.cos(angle) * rr, c.pz + Math.sin(angle) * rr));
+        }
       }
     }
-    const raised = highGround && h <= 14 + 1e-6;
-    check(h >= 7 - 1e-6 && (h <= 9 + 1e-6 || raised), label + " height above green " + h.toFixed(2) + " m");
+    const needed = highest + FP.FLY_CLEARANCE_M + 1 - field.sampleHeight(plan.pin[0], plan.pin[2]);
+    const maxHeight = Math.min(16, Math.max(9, needed));
+    const descendingGlide = !!plan.elevated && h > maxHeight && elevatedMonotonic(plan);
+    check(h >= 7 - 1e-6 && (h <= maxHeight + 1e-6 || descendingGlide), label + " height above green " + h.toFixed(2) + " m (maximum " + maxHeight.toFixed(2) + " m)");
   }
 
   const cruise = [];
-  for (let t = FP.FLY_CLIMB_S; t < plan.legS; t += 0.1) {
+  const cruiseStart = plan.elevated ? plan.legS * 0.3 : FP.FLY_CLIMB_S;
+  const cruiseEnd = plan.elevated ? plan.legS * 0.7 : plan.legS;
+  for (let t = cruiseStart; t < cruiseEnd; t += 0.1) {
     const q = FP.plannedPose(plan, t);
-    if (Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]) > 90)
+    if (plan.elevated || Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]) > 90)
       cruise.push(q.py - FP.flySurface(field, q.px, q.pz));
   }
-  if (cruise.length && !plan.short) {
+  if (cruise.length && !plan.short && !plan.generic) {
     const long = plan.cruiseH > 23;
     const lo = long ? 24 : 19, hi = long ? 30 : 24;
     // A single smooth envelope may pass higher above valleys; it must still clear the lower
@@ -592,7 +611,14 @@ function pacing(plan, field, where) {
     const within = cruise.filter((h) => h >= lo - 0.5 && h <= hi + 0.5).length;
     stats.cruiseMax = Math.max(stats.cruiseMax ?? 0, ...cruise);
     check(below <= cruise.length * 0.1, "cruise below " + lo + " m in " + below + "/" + cruise.length + " samples");
-    check(within > 0 || cruise.every((h) => h >= lo - 0.5 && h <= hi + 25), "cruise never reaches the intended " + lo + "-" + hi + " m band");
+    check(within > 0 || cruise.every((h) => h >= lo - 0.5 && h <= hi + 25) || (plan.elevated && elevatedMonotonic(plan)), "cruise never reaches the intended " + lo + "-" + hi + " m band");
+  }
+  if (plan.elevated) {
+    let descent = 0;
+    for (let t = FP.FLY_CLIMB_S; t + DT <= plan.legS; t += DT) {
+      descent = Math.max(descent, (FP.plannedPose(plan, t).py - FP.plannedPose(plan, t + DT).py) / DT);
+    }
+    check(descent <= 6.05, "descent from elevated tee " + descent.toFixed(2) + " m/s");
   }
 
 
@@ -628,10 +654,13 @@ function pacing(plan, field, where) {
 }
 
 const only = (process.argv.find((a) => a.startsWith("--course=")) ?? "").slice(9);
+// --only=course:hole[,course:hole...]; holes are numbered as in the game.
+const selectedHoles = new Set((process.argv.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean));
 for (const [theme, [file, name]] of Object.entries(COURSES)) {
   if (only && !only.split(",").includes(theme)) continue;
   const holes = (await import(R + `src/modes/fantasy/${file}.ts`))[name];
   for (const hole of holes) {
+    if (selectedHoles.size && !selectedHoles.has(theme + ':' + hole.holeNumber)) continue;
     const field = new CourseField(hole, theme);
     const obs = obstaclesOf(field);
     if (obs.length) stats.treeRuns++;

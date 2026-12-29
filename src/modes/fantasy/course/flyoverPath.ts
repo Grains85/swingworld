@@ -65,6 +65,8 @@ export type FlyoverPlan = {
   short?: boolean;
   /** factor by which the total flight time was stretched */
   stretch?: number;
+  elevated?: boolean;
+  generic?: boolean;
 };
 
 export type FlyoverState = {
@@ -1215,18 +1217,16 @@ function shortFlyover(plan: FlyoverPlan): FlyoverPlan {
   const midGround = flySurface(g, pos[middle][0], pos[middle][2]);
   let amplitude = Math.max(0, midGround + 16 - shapeOut(0.5));
 
-  const buildOut = (a: number, extra: number): number[] => {
+  // Keep one broad curve; raise its whole arc rather than adding local bumps.
+  const buildOut = (a: number): number[] => {
     const out: number[] = [];
     for (let i = 0; i <= outN; i++) {
       const u = i / outN;
-      const bump = Math.sin(Math.PI * u) ** 2;
-      // A broader optional rise keeps clearance near the beginning and end.
-      const broad = smoother(u / 0.3) * smoother((1 - u) / 0.3);
-      out.push(shapeOut(u) + a * bump + extra * broad);
+      out.push(shapeOut(u) + a * Math.sin(Math.PI * u) ** 2);
     }
     return out;
   };
-  let outY = buildOut(amplitude, 0);
+  let outY = buildOut(amplitude);
   for (let pass = 0; pass < 20; pass++) {
     let bad = false, cleared = false;
     for (let i = 1; i < outN; i++) {
@@ -1235,7 +1235,8 @@ function shortFlyover(plan: FlyoverPlan): FlyoverPlan {
       if (c < 1.2 || (cleared && c < FLY_CLEARANCE_M + 0.3 && i < outN - 3)) bad = true;
     }
     if (!bad) break;
-    outY = buildOut(amplitude, (pass + 1) * 0.75);
+    amplitude += 0.75;
+    outY = buildOut(amplitude);
   }
   for (let i = 1; i < outN; i++) pos[i][1] = outY[i];
 
@@ -1246,20 +1247,29 @@ function shortFlyover(plan: FlyoverPlan): FlyoverPlan {
     if (Math.hypot(q[0] - start.px, q[2] - start.pz) >= FLY_TEE_RADIUS_M - 1)
       high = Math.max(high, flySurface(g, q[0], q[2]) + 11);
   }
-  let inner = retN - 1;
-  while (inner > 1 && Math.hypot(pos[ret0 + inner][0] - start.px, pos[ret0 + inner][2] - start.pz) < FLY_TEE_RADIUS_M + 2) inner--;
-  const innerU = inner / retN;
-  const nearTee = pos[ret0 + inner];
-  const landing = Math.max(start.py + 6, flySurface(g, nearTee[0], nearTee[2]) + 9);
-  for (let k = 1; k < retN; k++) {
-    const u = k / retN;
-    let y: number;
-    const rise = innerU * 0.45;
-    if (u < rise) y = lerp(settled, high, smoother(u / rise));
-    else if (u < innerU) y = lerp(high, Math.min(high, landing), smoother((u - rise) / (innerU - rise)));
-    else y = lerp(Math.min(high, landing), start.py, smoother((u - innerU) / (1 - innerU)));
-    pos[ret0 + k][1] = y;
+  // One broad return: rise once, stay high across the hole and descend once to the tee.
+  // If the middle is still too low, increase the single peak of the whole curve.
+  let best: number[] = [], bestDeficit = Infinity;
+  for (let pass = 0; pass < 9; pass++) {
+    const peakY = high + pass * 1.5;
+    for (const hold of [0.4, 0.52, 0.62, 0.7, 0.76]) {
+      const ys = new Array<number>(retN + 1);
+      let deficit = 0;
+      for (let k = 0; k <= retN; k++) {
+        const u = k / retN, q = pos[ret0 + k];
+        const up = lerp(settled, peakY, smoother(u / 0.34));
+        const y = lerp(up, start.py, smoother((u - hold) / (1 - hold)));
+        ys[k] = y;
+        if (k === 0 || k === retN) continue;
+        if (Math.hypot(q[0] - start.px, q[2] - start.pz) < FLY_TEE_RADIUS_M - 0.5) continue;
+        deficit += Math.max(0, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 0.3 - y);
+      }
+      if (deficit < bestDeficit) { bestDeficit = deficit; best = ys; }
+      if (deficit <= 1e-8) break;
+    }
+    if (bestDeficit <= 1e-8) break;
   }
+  for (let k = 1; k < retN; k++) pos[ret0 + k][1] = best[k];
 
   const d0 = dirOf(start);
   const raw: V3[] = new Array(n);
@@ -1307,12 +1317,12 @@ function stretchFlyover(plan: FlyoverPlan): FlyoverPlan {
       const acc = Math.hypot(ax, ay, az);
       const limit = i + 1 >= ret0 - 1 ? 1180 : 147;
       let f = Math.sqrt(acc / limit);
-      if (!cur.short && i < leg0) f = Math.max(f, Math.sqrt(Math.abs(ay) / 24.5));
+      if (i < leg0) f = Math.max(f, Math.sqrt(Math.abs(ay) / 24.5));
       const d1 = tr.dir[i - 1], d2 = tr.dir[i];
       const turn = Math.acos(Math.max(-1, Math.min(1, vdot(d1, d2)))) * 180 / Math.PI / H;
       f = Math.max(f, turn / 89);
       const actualLimit = i + 1 >= ret0 - 1 ? 1200 : 150;
-      if (acc > actualLimit || (!cur.short && i < leg0 && Math.abs(ay) > 25.01) || turn > 90) bad = true;
+      if (acc > actualLimit || (i < leg0 && Math.abs(ay) > 25.01) || turn > 90) bad = true;
       required[i] = Math.max(1, f);
     }
     if (!bad) break;
@@ -1376,10 +1386,343 @@ function stretchFlyover(plan: FlyoverPlan): FlyoverPlan {
   return cur;
 }
 
+/** From a high tee, glide steadily downhill at no more than 6 m/s. */
+function elevatedFlyover(plan: FlyoverPlan): FlyoverPlan {
+  if (plan.short) return plan;
+  const g = plan.ground, tr = plan.track, pos = tr.pos;
+  const leg = Math.round(plan.legS / H), ret = Math.round(plan.returnAt / H), n = pos.length;
+  const long = (plan.cruiseH ?? 21.5) > 23;
+  const lo = long ? 24 : 19, hi = long ? 30 : 24;
+  const cruise: number[] = [];
+  for (let t = FLY_CLIMB_S; t < plan.legS; t += 0.1) {
+    const q = pos[Math.min(n - 1, Math.round(t / H))];
+    if (Math.hypot(q[0] - plan.pin[0], q[2] - plan.pin[2]) > 90) cruise.push(q[1] - flySurface(g, q[0], q[2]));
+  }
+  if (!cruise.length) return plan;
+  const within = cruise.some((h) => h >= lo - 0.5 && h <= hi + 0.5);
+  if (within || cruise.every((h) => h >= lo - 0.5 && h <= hi + 25)) return plan;
+  const start = plan.start;
+  const green = g.sampleHeight(plan.pin[0], plan.pin[2]);
+  if (flySurface(g, start.px, start.pz) - green < 8) return plan;
+
+  const drop = (topS: number, endT: number, fade: number): number[] => {
+    const out = new Array<number>(ret + 1).fill(0);
+    const speed = (t: number) => t <= topS || t >= endT ? 0 :
+      5.95 * smoother((t - topS) / 1.1) * (1 - smoother((t - (endT - fade)) / fade));
+    for (let i = 1; i <= ret; i++) out[i] = out[i - 1] + (speed((i - 1) * H) + speed(i * H)) * 0.5 * H;
+    return out;
+  };
+
+  let best: number[] = [], bestBad = Infinity;
+  for (const [top0, rise] of [[1.0, 1.5], [1.3, 2.5], [1.7, 4], [2.2, 6]]) {
+    const topS = Math.min(top0, plan.legS * 0.2);
+    const peak = start.py + rise;
+    const ys = pos.map((q) => q[1]);
+    const toGreen = drop(topS, plan.legS, Math.min(2.2, plan.legS * 0.25));
+    const available = Math.max(0, peak - pos[leg][1]);
+    if (toGreen[leg] >= available) {
+      const scale = toGreen[leg] > 0 ? available / toGreen[leg] : 0;
+      for (let i = 1; i <= leg; i++) {
+        const t = i * H;
+        ys[i] = t <= topS ? lerp(start.py, peak, smoother(t / topS)) : peak - toGreen[i] * scale;
+      }
+      // The glide reaches the original green with zero vertical speed, as the green arc begins.
+      ys[leg] = pos[leg][1];
+    } else {
+      // Too short to reach the normal green height: continue the same glide across the green.
+      const through = drop(topS, plan.returnAt, Math.min(3.0, plan.holdS));
+      let scale = 1;
+      for (let i = 1; i <= ret; i++) {
+        if (through[i] <= 0) continue;
+        const floor = i >= leg ? pos[i][1] : flySurface(g, pos[i][0], pos[i][2]) + FLY_CLEARANCE_M + 0.5;
+        if (peak - through[i] < floor && peak > floor) scale = Math.min(scale, (peak - floor) / through[i]);
+        else if (peak <= floor && i >= leg) scale = 0;
+      }
+      for (let i = 1; i <= ret; i++) {
+        const t = i * H;
+        ys[i] = t <= topS ? lerp(start.py, peak, smoother(t / topS)) : peak - through[i] * scale;
+      }
+    }
+
+    let bad = 0, cleared = false;
+    for (let i = 1; i <= ret; i++) {
+      const c = ys[i] - flySurface(g, pos[i][0], pos[i][2]);
+      if (c >= FLY_CLEARANCE_M + 0.1) cleared = true;
+      if (c < 1.2 || ((cleared || i * H >= FLY_CLIMB_S) && c < FLY_CLEARANCE_M + 0.1)) bad++;
+    }
+    if (bad < bestBad) { bestBad = bad; best = ys; }
+    if (bad === 0) break;
+  }
+  const ys = best;
+
+  // Build one continuous return from the actual height above the green.
+  if (ys[ret] > pos[ret][1] + 1e-4) {
+    let top = ret;
+    for (let i = ret + 1; i < n - 1; i++) if (pos[i][1] > pos[top][1]) top = i;
+    if (top > ret + 1 && pos[top][1] >= ys[ret]) {
+      for (let i = ret + 1; i < top; i++)
+        ys[i] = lerp(ys[ret], pos[top][1], smoother((i - ret) / (top - ret)));
+    } else {
+      // Descend once, holding the higher view until the camera approaches the tee.
+      const high = ys[ret];
+      for (let i = ret + 1; i < n - 1; i++) {
+        const u = (i - ret) / (n - 1 - ret);
+        const held = lerp(high, Math.max(pos[i][1], high), smoother(u / 0.3));
+        ys[i] = lerp(held, pos[i][1], smoother((u - 0.65) / 0.35));
+      }
+    }
+  }
+
+  const next = pos.map((q, i) => [q[0], ys[i], q[2]] as V3);
+  // Turn gradually towards the pin and keep that view through the beginning of the return.
+  const dirs = tr.dir.map((d) => [...d] as V3);
+  const begin = Math.max(plan.legS * 0.4, plan.legS - 2.8);
+  for (let i = 1; i < n - 1; i++) {
+    const q = next[i];
+    const toward = vnorm([plan.pin[0] - q[0], plan.pin[1] - q[1], plan.pin[2] - q[2]]);
+    const w = i <= ret
+      ? smoother((i * H - begin) / Math.max(0.1, plan.legS - begin))
+      : 1 - smoother(((i - ret) / (n - 1 - ret) - 0.15) / 0.65);
+    if (w > 0) dirs[i] = slerpDir(tr.dir[i], toward, w);
+  }
+  return { ...plan, elevated: true, track: { ...tr, pos: next, dir: dirs } };
+}
+
+function viewCoverage(plan: FlyoverPlan, q: V3, d: V3, fov: number, o: FlyObstacle): number {
+  const right = vnorm(vcross(d, [0, 1, 0]));
+  const up = vcross(right, d);
+  const tv = Math.tan(fov * Math.PI / 360), th = tv * (16 / 9);
+  const v: V3 = [o.x - q[0], o.base + (o.top - o.base) * 0.55 - q[1], o.z - q[2]];
+  const z = vdot(v, d);
+  if (z <= 1) return 0;
+  const hw = o.r / (z * th), hh = (o.top - o.base) * 0.5 / (z * tv);
+  const cx = vdot(v, right) / (z * th), cy = vdot(v, up) / (z * tv);
+  const w = Math.min(1, cx + hw) - Math.max(-1, cx - hw);
+  const h = Math.min(1, cy + hh) - Math.max(-1, cy - hh);
+  return w > 0 && h > 0 ? w * h / 4 : 0;
+}
+
+function phaseOf(plan: FlyoverPlan, i: number): [number, number] {
+  const leg = Math.round(plan.legS / H), ret = Math.round(plan.returnAt / H);
+  if (i <= leg) return [0, leg];
+  if (i < ret) return [leg, ret];
+  return [ret, plan.track.pos.length - 1];
+}
+
+function broadWindow(i: number, at: number, a: number, b: number, width: number): number {
+  if (i <= a || i >= b) return 0;
+  if (i <= at) {
+    const left = Math.min(width, at - a);
+    return left > 0 && at - i < left ? 1 - smoother((at - i) / left) : 0;
+  }
+  const right = Math.min(width, b - at);
+  return right > 0 && i - right * 0 >= at && i - at < right ? 1 - smoother((i - at) / right) : 0;
+}
+
+/** Route around set pieces on the side with most room, and clear trees that cover the view. */
+function clearViewObstacles(plan: FlyoverPlan): FlyoverPlan {
+  const tr = plan.track, start = plan.start, g = plan.ground;
+  let pos = tr.pos.map((q) => [...q] as V3);
+  let changed = false;
+  const landmarks = plan.obstacles.filter((o) => o.landmark);
+
+  const landmarkAt = (arr: V3[], i: number): FlyObstacle | undefined => {
+    const q = arr[i];
+    const last = arr[arr.length - 1];
+    const near = Math.min(
+      Math.hypot(q[0] - arr[0][0], q[1] - arr[0][1], q[2] - arr[0][2]),
+      Math.hypot(q[0] - last[0], q[1] - last[1], q[2] - last[2]),
+    );
+    if (near < 12) return undefined;
+    return landmarks.find((o) => Math.hypot(o.x - q[0], o.z - q[2]) < o.r + 2.4 && q[1] < o.top + 3.1);
+  };
+
+  const collisions = (arr: V3[], a: number, b: number): number => {
+    let count = 0;
+    for (let i = Math.max(1, a); i < Math.min(arr.length - 1, b); i += 2) {
+      const q = arr[i];
+      const home = Math.hypot(q[0] - start.px, q[2] - start.pz);
+      const clear = q[1] - flySurface(g, q[0], q[2]);
+      if (clear < 1.2 || (home >= FLY_TEE_RADIUS_M && i * H > 1.5 && clear < FLY_CLEARANCE_M)) count++;
+      for (const o of landmarks) {
+        if (home >= 12 && Math.hypot(o.x - q[0], o.z - q[2]) < o.r + 2.4 && q[1] < o.top + 3.1) count++;
+      }
+    }
+    return count;
+  };
+  const treeFoot = (arr: V3[], a: number, b: number): number => {
+    let count = 0;
+    for (let i = Math.max(1, a); i < Math.min(arr.length - 1, b); i += 6) {
+      const q = arr[i];
+      for (const o of plan.obstacles) {
+        if (!o.landmark && Math.abs(o.x - q[0]) < o.r + 2 && Math.abs(o.z - q[2]) < o.r + 2 &&
+            Math.hypot(o.x - q[0], o.z - q[2]) < o.r + 2 && q[1] < o.top + 3) count++;
+      }
+    }
+    return count;
+  };
+
+  for (let pass = 0; pass < 5 && landmarks.length; pass++) {
+    let at = -1, obstacle: FlyObstacle | undefined;
+    for (let i = 1; i < pos.length - 1; i++) {
+      obstacle = landmarkAt(pos, i);
+      if (obstacle) { at = i; break; }
+    }
+    if (at < 0 || !obstacle) break;
+    const o = obstacle;
+    const [a, b] = phaseOf(plan, at);
+    // Use the closest approach to the set piece as the centre of the detour.
+    let centre = at, closest = Infinity;
+    for (let i = Math.max(a + 1, at - 60); i < Math.min(b, at + 90); i++) {
+      const d = Math.hypot(pos[i][0] - o.x, pos[i][2] - o.z);
+      if (d < closest) { closest = d; centre = i; }
+    }
+    const prev = pos[Math.max(a, centre - 5)], next = pos[Math.min(b, centre + 5)];
+    const len = Math.hypot(next[0] - prev[0], next[2] - prev[2]) || 1;
+    const nx = -(next[2] - prev[2]) / len, nz = (next[0] - prev[0]) / len;
+    const signed = (pos[centre][0] - o.x) * nx + (pos[centre][2] - o.z) * nz;
+    let best: V3[] | undefined, bestScore = Infinity;
+    for (const side of [-1, 1]) {
+      const target = side * (o.r + 6.5);
+      const shift = target - signed;
+      for (const width of [120, 180, 75]) {
+        const cand = pos.map((q, i) => {
+          const w = broadWindow(i, centre, a, b, width);
+          return [q[0] + nx * shift * w, q[1], q[2] + nz * shift * w] as V3;
+        });
+        const lo = Math.max(a, centre - width), hi = Math.min(b, centre + width);
+        const bad = collisions(cand, lo, hi + 1);
+        const trees = treeFoot(cand, lo, hi + 1);
+        const score = bad * 1000 + trees * 10 + Math.abs(shift) * 0.1;
+        if (bad === 0 && score < bestScore) { bestScore = score; best = cand; }
+      }
+    }
+    if (!best) {
+      let need = 0;
+      for (let i = Math.max(a + 1, centre - 90); i < Math.min(b, centre + 90); i++) {
+        const q = pos[i];
+        if (Math.hypot(q[0] - o.x, q[2] - o.z) < o.r + 2.4) need = Math.max(need, o.top + 3.5 - q[1]);
+      }
+      best = pos.map((q, i) => [q[0], q[1] + Math.max(0, need) * broadWindow(i, centre, a, b, 150), q[2]] as V3);
+    }
+    pos = best;
+    changed = true;
+  }
+
+  const coverHits = (arr: V3[], a: number, b: number, stride = 3): { i: number; o: FlyObstacle }[] => {
+    const hits: { i: number; o: FlyObstacle }[] = [];
+    for (let i = Math.max(0, a); i <= Math.min(arr.length - 1, b); i += stride) {
+      const q = arr[i];
+      if (Math.hypot(q[0] - start.px, q[1] - start.py, q[2] - start.pz) < 12) continue;
+      const d = tr.dir[i], fov = tr.fov ? tr.fov[i] : start.fov;
+      const tv = Math.tan(fov * Math.PI / 360);
+      for (const o of plan.obstacles) {
+        const height = o.top - o.base;
+        const bound = 2 * o.r * height / (tv * tv * (16 / 9) * 0.30);
+        const dx = o.x - q[0], dz = o.z - q[2];
+        if (dx * dx + dz * dz > bound) continue;
+        const hold = i >= Math.round(plan.legS / H) && o.landmark;
+        if (hold) continue;
+        if (viewCoverage(plan, q, d, fov, o) > (o.landmark ? 0.38 : 0.32)) {
+          hits.push({ i, o });
+          break;
+        }
+      }
+    }
+    return hits;
+  };
+
+  // Scan a coarse set first; check individual frames around any near-coverage is unnecessary
+  // because a covering tree remains visible over several frames.
+  let searchFrom = 0;
+  for (let pass = 0; pass < 6; pass++) {
+    const hits = coverHits(pos, searchFrom, pos.length - 1, 1);
+    if (!hits.length) break;
+    const hit = hits[0];
+    const [a, b] = phaseOf(plan, hit.i);
+    // Centre the correction on the middle of this group of covered frames.
+    let end = hit.i;
+    for (const h of hits) { if (h.i - end > 12 || h.i > b) break; end = h.i; }
+    const centre = Math.max(a + 1, Math.min(b - 1, Math.round((hit.i + end) / 2)));
+    const prev = pos[Math.max(a, centre - 5)], next = pos[Math.min(b, centre + 5)];
+    const len = Math.hypot(next[0] - prev[0], next[2] - prev[2]) || 1;
+    let nx = -(next[2] - prev[2]) / len, nz = (next[0] - prev[0]) / len;
+    const q = pos[centre];
+    if ((q[0] - hit.o.x) * nx + (q[2] - hit.o.z) * nz < 0) { nx = -nx; nz = -nz; }
+    const width = Math.max(90, end - hit.i + 90);
+    const lo = Math.max(a, centre - width), hi = Math.min(b, centre + width);
+    let best: V3[] | undefined, bestCount = coverHits(pos, lo, hi, 1).length;
+    const options: [number, number, boolean][] = [
+      [2, 0, false], [3, 0, false], [4, 0, false], [0, 4, false], [0, 5, false], [0, 6, false],
+      [0, 6, true], [4, 6, true],
+    ];
+    const awayLen = Math.hypot(q[0] - hit.o.x, q[2] - hit.o.z) || 1;
+    for (const [up, side, plateau] of options) {
+      const dx = plateau ? (q[0] - hit.o.x) / awayLen : nx;
+      const dz = plateau ? (q[2] - hit.o.z) / awayLen : nz;
+      const cand = pos.map((p, i) => {
+        let w = broadWindow(i, centre, a, b, width);
+        if (plateau && i > a && i < b) {
+          const edge = Math.min(hit.i, centre), far = Math.max(end, centre);
+          if (i >= edge && i <= far) w = 1;
+          else if (i < edge) w = broadWindow(i, edge, a, b, 75);
+          else w = broadWindow(i, far, a, b, 75);
+        }
+        return [p[0] + dx * side * w, p[1] + up * w, p[2] + dz * side * w] as V3;
+      });
+      const count = coverHits(cand, lo, hi, 1).length;
+      if (count < bestCount && collisions(cand, lo, hi + 1) <= collisions(pos, lo, hi + 1)) {
+        best = cand; bestCount = count;
+        if (count === 0) break;
+      }
+    }
+    if (!best) { searchFrom = end + 1; continue; }
+    pos = best;
+    changed = true;
+  }
+  return changed ? { ...plan, track: { ...tr, pos } } : plan;
+}
+
+/** Check the return between baked frames as well; raise only flights that still violate the minimum. */
+function clearReturnGaps(plan: FlyoverPlan): FlyoverPlan {
+  const g = plan.ground, start = plan.start;
+  const ret = Math.round(plan.returnAt / H), n = plan.track.pos.length;
+  let pos = plan.track.pos;
+  let changed = false;
+  for (let pass = 0; pass < 3; pass++) {
+    let worst = 0, at = -1;
+    for (let i = ret; i < n - 1; i++) {
+      for (let k = 0; k < 4; k++) {
+        const u = k / 4;
+        const x = lerp(pos[i][0], pos[i + 1][0], u);
+        const y = lerp(pos[i][1], pos[i + 1][1], u);
+        const z = lerp(pos[i][2], pos[i + 1][2], u);
+        if (Math.hypot(x - start.px, z - start.pz) < FLY_TEE_RADIUS_M) continue;
+        const deficit = flySurface(g, x, z) + FLY_CLEARANCE_M + 0.04 - y;
+        if (deficit > 0.04 && deficit > worst) { worst = deficit; at = i; }
+      }
+    }
+    if (at < 0) break;
+    if (!changed) { pos = pos.map((q) => [...q] as V3); changed = true; }
+    const centre = Math.min(n - 2, Math.max(ret + 1, at));
+    const amount = worst + 0.06;
+    const from = Math.max(0, Math.min(ret - 180, centre - 90));
+    for (let i = Math.max(1, from); i < n - 1; i++) {
+      const w = i <= centre
+        ? smoother((i - from) / Math.max(1, centre - from))
+        : 1 - smoother((i - centre) / 75);
+      pos[i][1] += amount * w;
+    }
+  }
+  return changed ? { ...plan, track: { ...plan.track, pos } } : plan;
+}
+
 export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
   let plan = buildFlyoverBase(start, g, ball, holeLengthM, aspect);
   if (Math.hypot(ball.x - g.pinPos[0], ball.z - g.pinPos[1]) < 110) plan = shortFlyover(plan);
-  return stretchFlyover(plan);
+  plan = elevatedFlyover(plan);
+  plan = clearViewObstacles(plan);
+  return clearReturnGaps(stretchFlyover(plan));
 }
 
 export function flyoverDuration(plan: FlyoverPlan): number {
@@ -1431,8 +1774,8 @@ export function skipFlyover(st: FlyoverState): void {
   const minX = Math.min(here.px, to.px), maxX = Math.max(here.px, to.px);
   const minZ = Math.min(here.pz, to.pz), maxZ = Math.max(here.pz, to.pz);
   const obs = st.plan.obstacles.filter((o) =>
-    o.x + o.r + 160 >= minX && o.x - o.r - 160 <= maxX &&
-    o.z + o.r + 160 >= minZ && o.z - o.r - 160 <= maxZ);
+    o.x + o.r + 240 >= minX && o.x - o.r - 240 <= maxX &&
+    o.z + o.r + 240 >= minZ && o.z - o.r - 240 <= maxZ);
 
   const frames = Math.ceil(dur / H);
   // Sample along the spatial line and at the rendered frame times.
@@ -1474,8 +1817,8 @@ export function skipFlyover(st: FlyoverState): void {
       }
     }
     // Check the view for objects covering a large part of the picture.
-    for (let k = 1; k < frames; k++) {
-      const p = skipBlend(st, here, k / frames, hump, shape);
+    for (let k = 1; k < frames * 3; k++) {
+      const p = skipBlend(st, here, k / (frames * 3), hump, shape);
       if (Math.hypot(p.px - to.px, p.py - to.py, p.pz - to.pz) < 12) continue;
       const d = dirOf(p);
       const right = vnorm(vcross(d, [0, 1, 0]));
