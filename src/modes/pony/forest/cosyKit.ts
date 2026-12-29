@@ -299,7 +299,10 @@ export function buildCosyBirch(leaf: "a" | "b" | "c" = "a"): THREE.Group {
     const mark = new THREE.Mesh(new THREE.BoxGeometry(mw, 0.09, 0.05), markMat);
     mark.position.set(Math.sin(ma) * (r + 0.01), my, Math.cos(ma) * (r + 0.01));
     mark.rotation.y = ma;
-    tree.add(mark);
+    mark.name = "CosyBarkMark";
+    // attach to the trunk so the mark always follows it (and hides with it on crown-only canopy lobes)
+    mark.position.y = my - 2.6;
+    tr.add(mark);
   }
   return tree;
 }
@@ -627,7 +630,7 @@ export function buildCosyWoodland(opts: WoodlandOptions): CosyWoodland {
       }
       if (opts.rocks !== false && rand() < 0.22) {
         const rock = new THREE.Mesh(rockGeo, m.rock);
-        rock.position.set(tx + 1.5, gy(tx, tz) + 0.18, tz + 1.2);
+        rock.position.set(tx + 1.5, gy(tx + 1.5, tz + 1.2) + 0.18, tz + 1.2);
         rock.scale.set(0.7 + rand() * 0.7, 0.45 + rand() * 0.45, 0.7 + rand() * 0.7);
         rock.rotation.y = rand() * Math.PI;
         rock.castShadow = true;
@@ -772,6 +775,73 @@ export function reliefHeight(hills: ReliefHill[], x: number, z: number): number 
   return h;
 }
 
+
+function propKind(mesh: THREE.Mesh): "rock" | "flower" | null {
+  const col = (mesh.material as THREE.MeshStandardMaterial)?.color?.getHex?.();
+  const t = mesh.geometry?.type;
+  if (t === "DodecahedronGeometry" && (col === COSY.rock || col === 0x7d8791)) return "rock";
+  if (t === "SphereGeometry") {
+    const gp = mesh.geometry as THREE.SphereGeometry;
+    if (gp.parameters?.radius && gp.parameters.radius < 0.2) return "flower";
+  }
+  return null;
+}
+
+function isShown(o: THREE.Object3D): boolean {
+  let q: THREE.Object3D | null = o;
+  while (q) { if (!q.visible) return false; q = q.parent; }
+  return true;
+}
+
+/**
+ * Settles rocks and flowers onto the terrain given by groundY: moves each so its base is
+ * slightly sunk into the surface (rocks ~20 cm, flowers ~4 cm). Then runs the audit.
+ */
+export function settleCosyProps(root: THREE.Object3D, groundY: (x: number, z: number) => number): number {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const wp = new THREE.Vector3();
+  let fixed = 0;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const kind = propKind(mesh);
+    if (!kind) return;
+    box.setFromObject(mesh);
+    mesh.getWorldPosition(wp);
+    const g = groundY(wp.x, wp.z);
+    const wantBase = g - (kind === "rock" ? 0.2 : 0.04);
+    if (Math.abs(box.min.y - wantBase) > 0.02) {
+      const parentScale = mesh.parent ? mesh.parent.getWorldScale(new THREE.Vector3()).y || 1 : 1;
+      mesh.position.y += (wantBase - box.min.y) / parentScale;
+      fixed++;
+    }
+  });
+  auditCosyProps(root, groundY);
+  return fixed;
+}
+
+/** Automatic check: warns about props whose base floats more than 6 cm above the terrain, and bark marks not attached to a trunk. */
+export function auditCosyProps(root: THREE.Object3D, groundY: (x: number, z: number) => number): { floating: number; looseMarks: number } {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const wp = new THREE.Vector3();
+  let floating = 0;
+  let looseMarks = 0;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.name === "CosyBarkMark" && mesh.parent?.type !== "Mesh") looseMarks++;
+    const kind = propKind(mesh);
+    if (!kind || !isShown(mesh)) return;
+    box.setFromObject(mesh);
+    mesh.getWorldPosition(wp);
+    if (box.min.y - groundY(wp.x, wp.z) > 0.06) floating++;
+  });
+  if (floating || looseMarks) console.warn("[cosyKit] prop audit: " + floating + " floating props, " + looseMarks + " loose bark marks");
+  return { floating, looseMarks };
+}
+
 /** Builds banks/hills and plants the woodland on top of them. Returns the height sampler. */
 export function buildCosyRelief(opts: {
   hills: ReliefHill[];
@@ -834,6 +904,8 @@ export function buildCosyRelief(opts: {
     keepOut: (x, z) => heightAt(x, z) < 0.15 || (opts.keepOut?.(x, z) ?? false),
   });
   g.add(det);
+  const surface = (x: number, z: number) => Math.max(heightAt(x, z) > 0.02 ? heightAt(x, z) : -0.05, -0.004);
+  settleCosyProps(g, surface);
   return { group: g, heightAt };
 }
 

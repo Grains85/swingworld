@@ -168,7 +168,7 @@ export class ShowJumpingMode implements GameMode {
       ];
       for (const [ox, oy, oz, os] of overhang) {
         const lobe = buildCosyHeroTree("birch", os * 0.55);
-        lobe.children[0].visible = false; // crown only, no floating trunk
+        lobe.children[0].visible = false; // crown only: hides the trunk and its bark marks
         lobe.traverse((o) => { o.castShadow = false; });
         lobe.position.set(ox, oy, oz);
         this.scene.add(lobe);
