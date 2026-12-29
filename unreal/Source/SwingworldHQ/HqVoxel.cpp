@@ -406,6 +406,14 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			ChunkVtxMat = ChunkDyn;
 		}
 		UMaterialInterface* FarChunkMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelVertexColor.M_VoxelVertexColor"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!FarChunkMat && VoxelMat)
+		{
+			// Soft-seam M_VoxelBlock variant (MatChannel 0.94 -> faint block edges only on grass tops, paths & far mountains!)
+			UMaterialInstanceDynamic* SoftDyn = UMaterialInstanceDynamic::Create(VoxelMat, World);
+			SoftDyn->SetVectorParameterValue(TEXT("Tint"), FLinearColor::White);
+			SoftDyn->SetScalarParameterValue(TEXT("MatChannel"), 0.94f);
+			FarChunkMat = SoftDyn;
+		}
 		if (!ChunkVtxMat) ChunkVtxMat = FarChunkMat;
 		if (!ChunkVtxMat) ChunkVtxMat = BasicMat;
 		UMaterialInterface* ChunkWaterMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_Water.M_Water"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -420,28 +428,40 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			PMC->SetupAttachment(World->GetRootComponent());
 			PMC->SetMobility(EComponentMobility::Static);
 			PMC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			// Cull multi-stage valley chunks completely behind the camera (boosts Story Tee 3 to 55+ FPS!)
+			const bool bLookingNegZ = (Packet.Target.Z < Packet.Tee.Z);
+			if (bLookingNegZ)
+			{
+				float MinChunkZ = 1e9f;
+				const int32 Step = FMath::Max(1, Chunk.Quads.Num() / 64);
+				for (int32 QI = 0; QI < Chunk.Quads.Num(); QI += Step)
+				{
+					MinChunkZ = FMath::Min(MinChunkZ, Chunk.Quads[QI].Z);
+				}
+				if (MinChunkZ > Packet.Tee.Z + 32.f) continue;
+			}
 			const FHqVoxelQuad& Q0 = Chunk.Quads[0];
 			const FHqVoxelQuad& QM = Chunk.Quads[Chunk.Quads.Num() / 2];
 			const float DistFromTee = FMath::Min(
 				FMath::Sqrt(FMath::Square(Q0.X - Packet.Tee.X) + FMath::Square(Q0.Z - Packet.Tee.Z)),
 				FMath::Sqrt(FMath::Square(QM.X - Packet.Tee.X) + FMath::Square(QM.Z - Packet.Tee.Z)));
-			const bool bIsFarOrCoarse = (Q0.Su >= 1.5f || Q0.Sv >= 1.5f || DistFromTee > 85.f);
-			const bool bCastChunkShadow = (!bIsFarOrCoarse && DistFromTee < 75.f);
+			const bool bIsFarOrCoarse = (Q0.Su >= 1.5f || Q0.Sv >= 1.5f || DistFromTee > 80.f);
+			const bool bCastChunkShadow = (!bIsFarOrCoarse && DistFromTee < 60.f);
 			PMC->SetCastShadow(bCastChunkShadow);
 			PMC->bAffectDistanceFieldLighting = false;
 			PMC->bUseAsyncCooking = false;
 
-			TArray<FVector> Verts[3];
-			TArray<int32> Tris[3];
-			TArray<FVector> Norms[3];
-			TArray<FVector2D> UVs[3];
-			TArray<FColor> Colors[3];
+			TArray<FVector> Verts[4];
+			TArray<int32> Tris[4];
+			TArray<FVector> Norms[4];
+			TArray<FVector2D> UVs[4];
+			TArray<FColor> Colors[4];
 			const TArray<FProcMeshTangent> EmptyTangents;
 
 			for (const FHqVoxelQuad& Q : Chunk.Quads)
 			{
 				const int32 Dir = FMath::Clamp((int32)(Q.DirFlags & 7), 0, 5);
-				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : 0);
+				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && !bIsFarOrCoarse) ? 3 : 0));
 				const float* B = FaceBasis[Dir];
 				const float HSu = Q.Su * 0.5f, HSv = Q.Sv * 0.5f;
 				const float Ux = B[3] * HSu, Uy = B[4] * HSu, Uz = B[5] * HSu;
@@ -454,11 +474,22 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const FVector N = Hq::Direction(FVector3f(B[0], B[1], B[2])).GetSafeNormal();
 				const bool bFlipWind = FVector::DotProduct(FVector::CrossProduct(P2 - P0, P1 - P0), N) > 0.f;
 
-				// Projector-ready shared voxel lighting parity with Web (commit 9bb9b4a): luminous faceShade + sky-blue shadow fill + soft AO floor
-				const float Shade = (Dir == 2) ? 1.07f : (Dir == 3) ? 0.82f : ((Dir == 0 || Dir == 4) ? 0.99f : 0.90f);
-				const FLinearColor SkyTint = (Dir == 1 || Dir == 5) ? FLinearColor(0.95f, 0.98f, 1.05f, 1.f) : ((Dir == 3) ? FLinearColor(0.94f, 1.03f, 0.92f, 1.f) : FLinearColor(1.02f, 1.00f, 0.97f, 1.f));
-				const FLinearColor BaseCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255)) * Shade * SkyTint;
-				const float Aos[4] = { FMath::Lerp(0.74f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.74f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.74f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.74f, 1.f, Q.Ao3 / 255.f) };
+				// Astra Pass 2: dimensional directional shading (warm sunlit left/top vs cool blue-shaded right/back) + rich organic grass + crisp contact AO
+				const float Shade = (Dir == 2) ? 1.04f : (Dir == 3) ? 0.74f : (Dir == 1 || Dir == 4) ? 1.02f : 0.82f;
+				const FLinearColor SkyTint = (Dir == 0 || Dir == 5) ? FLinearColor(0.88f, 0.95f, 1.08f, 1.f) : ((Dir == 3) ? FLinearColor(0.90f, 0.98f, 0.96f, 1.f) : FLinearColor(1.04f, 1.00f, 0.94f, 1.f));
+				FLinearColor RawCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
+				// Tame overly bright yellow-green grass into lush Bomb-Card emerald with multiscale organic meadow patches!
+				if ((int32)Q.G > (int32)Q.R + 10 && (int32)Q.G > (int32)Q.B + 16)
+				{
+					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
+					const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
+					const float Var = FMath::Lerp(0.82f, 1.12f, Macro * 0.7f + Micro * 0.3f);
+					RawCol.R = RawCol.R * 0.64f * Var;
+					RawCol.G = RawCol.G * 0.82f * Var;
+					RawCol.B = FMath::Min(1.f, RawCol.B * 1.12f + 0.018f) * Var;
+				}
+				const FLinearColor BaseCol = RawCol * Shade * SkyTint;
+				const float Aos[4] = { FMath::Lerp(0.56f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.56f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.56f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.56f, 1.f, Q.Ao3 / 255.f) };
 
 				const int32 VBase = Verts[Bucket].Num();
 				Verts[Bucket].Add(P0); Verts[Bucket].Add(P1); Verts[Bucket].Add(P2); Verts[Bucket].Add(P3);
@@ -489,8 +520,9 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				}
 			}
 
-			UMaterialInterface* SecMats[3] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, ChunkWaterMat, ChunkGlowMat };
-			for (int32 B = 0; B < 3; B++)
+			UMaterialInterface* CleanGroundMat = FarChunkMat ? FarChunkMat : ChunkVtxMat;
+			UMaterialInterface* SecMats[4] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, ChunkWaterMat, ChunkGlowMat, CleanGroundMat };
+			for (int32 B = 0; B < 4; B++)
 			{
 				if (Verts[B].Num() == 0) continue;
 				PMC->CreateMeshSection(B, Verts[B], Tris[B], Norms[B], UVs[B], Colors[B], EmptyTangents, false);

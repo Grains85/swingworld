@@ -404,35 +404,39 @@ function stampDistantCastle(vol: VoxelVolume, wx: number, baseY: number, wz: num
   }
 }
 
-function stampVoxelClouds(vol: VoxelVolume, specs: ReadonlyArray<readonly [number, number, number, number, number]>, warm = false): void {
+function stampVoxelClouds(
+  vol: VoxelVolume,
+  specs: ReadonlyArray<readonly [number, number, number, number, number]>,
+  warm = false,
+): void {
   const s = vol.step;
-  const inv = 1 / s;
-  const topHex = warm ? 0xfff4e4 : 0xffffff;
-  const underHex = warm ? 0xf2c8a8 : 0xd6e8fa;
+  const topHex = warm ? 0xfff8ec : 0xffffff;
+  const midHex = warm ? 0xf6e8d4 : 0xeef6ff;
+  const botHex = warm ? 0xe0c8b0 : 0xc8e0f8;
   for (const [cx, cy, cz, rx, rz] of specs) {
-    const gx0 = Math.round((cx - rx) * inv);
-    const gx1 = Math.round((cx + rx) * inv);
-    const gz0 = Math.round((cz - rz) * inv);
-    const gz1 = Math.round((cz + rz) * inv);
-    const gyBase = Math.round(cy * inv);
-    for (let gz = gz0; gz <= gz1; gz++) {
-      for (let gx = gx0; gx <= gx1; gx++) {
-        const dx = ((gx + 0.5) * s - cx) / rx;
-        const dz = ((gz + 0.5) * s - cz) / rz;
-        const d2 = dx * dx + dz * dz;
-        const n = fbm2D(gx * 0.16, gz * 0.16, 881, 2);
-        if (d2 < 0.85 + (n - 0.5) * 0.42) {
-          const puffH = Math.max(1, Math.round((1 - d2 * 0.8) * 2.4 + n * 1.2));
-          for (let dy = 0; dy < puffH; dy++) {
-            const hex = dy === 0 ? underHex : topHex;
-            vol.setCellHex(gx, gyBase + dy, gz, hex, CHUNK_MAT_OPAQUE, 4, 2);
+    // 3 overlapping rounded puffs per cloud for organic storybook cumulus silhouettes!
+    const puffs: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+      [cx, cy + 2.0, cz, rx * 0.62, Math.max(5.5, rx * 0.34), rz * 0.68],
+      [cx - rx * 0.42, cy - 0.5, cz + rz * 0.12, rx * 0.46, Math.max(4.5, rx * 0.25), rz * 0.56],
+      [cx + rx * 0.44, cy - 0.8, cz - rz * 0.10, rx * 0.44, Math.max(4.5, rx * 0.24), rz * 0.54],
+    ];
+    for (const [px, py, pz, prx, pry, prz] of puffs) {
+      for (let x = px - prx; x <= px + prx; x += s) {
+        for (let z = pz - prz; z <= pz + prz; z += s) {
+          for (let y = py - pry * 0.45; y <= py + pry; y += s) {
+            const dx = (x - px) / prx;
+            const dy = (y - py) / (y >= py ? pry : pry * 0.45);
+            const dz = (z - pz) / prz;
+            if (dx * dx + dy * dy + dz * dz <= 1.0) {
+              const hex = dy > 0.32 ? topHex : dy > -0.15 ? midHex : botHex;
+              vol.setCellHex(Math.round(x / s), Math.round(y / s), Math.round(z / s), hex, CHUNK_MAT_OPAQUE, 4, 1);
+            }
           }
         }
       }
     }
   }
 }
-
 function addOpenAlpineFarVista(
   farVol: VoxelVolume,
   heroPeakX: number,

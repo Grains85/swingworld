@@ -931,52 +931,61 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	Hole.Tee = Packet.Tee;
 	Hole.Pin = Packet.Target;
 
-	// Bright cheerful cerulean midday sky + warm upper-left sun + luminous SkyLight fill (projector-ready, ZERO dark shade!)
+	// Midday Projector-Ready Lighting: high sun (-60 deg) away from tee, bright cerulean sky + pale horizon, zero grey smudge clouds!
 	if (Water) { Water->SetVisibility(false); Water->SetHiddenInGame(true); }
 	if (SunLight)
 	{
-		SunLight->SetWorldRotation(FRotator(-48.f, 38.f, 0.f));
-		SunLight->SetIntensity(12.2f);
+		SunLight->SetWorldRotation(FRotator(-60.f, 48.f, 0.f));
+		SunLight->SetIntensity(12.6f);
 		SunLight->bUseTemperature = true;
 		SunLight->Temperature = 5500.f;
-		SunLight->SetLightColor(FLinearColor(1.0f, 0.97f, 0.90f));
+		SunLight->SetLightColor(FLinearColor(1.0f, 0.97f, 0.91f));
+		SunLight->LightSourceAngle = 2.2f;
 		SunLight->DynamicShadowCascades = 2;
-		SunLight->DynamicShadowDistanceMovableLight = 14000.f;
-		SunLight->ContactShadowLength = 0.08f;
+		SunLight->DynamicShadowDistanceMovableLight = 12000.f;
+		SunLight->ContactShadowLength = 0.12f;
 	}
 	if (SkyAtmo)
 	{
-		SkyAtmo->RayleighScattering = FLinearColor(0.06f, 0.30f, 1.0f, 1.f);
-		SkyAtmo->RayleighScatteringScale = 0.048f;
-		SkyAtmo->MieScatteringScale = 0.0010f;
-		SkyAtmo->SkyLuminanceFactor = FLinearColor(0.62f, 1.15f, 2.05f, 1.f);
-		SkyAtmo->GroundAlbedo = FColor(72, 132, 62, 255);
-		SkyAtmo->AerialPespectiveViewDistanceScale = 0.24f;
+		SkyAtmo->RayleighScattering = FLinearColor(0.16f, 0.46f, 1.0f, 1.f);
+		SkyAtmo->RayleighScatteringScale = 0.030f;
+		SkyAtmo->MieScatteringScale = 0.0052f;
+		SkyAtmo->MieAnisotropy = 0.72f;
+		SkyAtmo->SkyLuminanceFactor = FLinearColor(1.08f, 1.52f, 2.30f, 1.f);
+		SkyAtmo->GroundAlbedo = FColor(78, 136, 66, 255);
+		SkyAtmo->AerialPespectiveViewDistanceScale = 0.42f;
 		SkyAtmo->MarkRenderStateDirty();
 	}
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(1.35f);
-		SkyLight->IndirectLightingIntensity = 1.10f;
-		SkyLight->SetLightColor(FLinearColor(0.88f, 0.94f, 1.0f));
+		SkyLight->SetIntensity(1.38f);
+		SkyLight->IndirectLightingIntensity = 1.12f;
+		SkyLight->SetLightColor(FLinearColor(0.86f, 0.93f, 1.0f));
 		SkyLight->RecaptureSky();
 	}
 	if (HeightFog)
 	{
-		HeightFog->FogDensity = 0.00030f;
+		HeightFog->FogDensity = 0.00038f;
 		HeightFog->FogHeightFalloff = 0.16f;
-		HeightFog->StartDistance = 12000.f;
-		HeightFog->FogMaxOpacity = 0.24f;
-		HeightFog->FogInscatteringLuminance = FLinearColor(0.45f, 0.74f, 1.0f, 1.f);
+		HeightFog->StartDistance = 8500.f;
+		HeightFog->FogMaxOpacity = 0.28f;
+		HeightFog->FogInscatteringLuminance = FLinearColor(0.56f, 0.82f, 1.0f, 1.f);
 		HeightFog->MarkRenderStateDirty();
 	}
 	if (PostProcess)
 	{
 		PostProcess->Settings.bOverride_AutoExposureBias = true;
 		PostProcess->Settings.AutoExposureBias = 0.24f;
+		PostProcess->Settings.bOverride_AmbientOcclusionIntensity = true;
+		PostProcess->Settings.AmbientOcclusionIntensity = 0.65f;
+		PostProcess->Settings.bOverride_AmbientOcclusionRadius = true;
+		PostProcess->Settings.AmbientOcclusionRadius = 95.f;
 	}
-
-	if (CloudComp) { CloudComp->SetVisibility(false); CloudComp->SetHiddenInGame(true); }
+	if (CloudComp)
+	{
+		CloudComp->SetVisibility(false);
+		CloudComp->SetHiddenInGame(true);
+	}
 	Status.Reset();
 	VoxelEngine.Build(this, Packet, HoleParts);
 
