@@ -15,6 +15,14 @@ Passing: aimClickRemaining, audio, ballOffset, clickAim, clickShot, courseArchit
 ## Historical failures on main at 6c9005d
 
 Retested 2026-12-29: ballDynamics passes with retired morning values defaulting to day and all three supported selections round-tripping. i18n passes after adding English Blockkaos group and trilogy entries (107 UI keys, 45 games, 6 groups).
+
+Direct horse picks now intersect the animated mesh. The old proxy sometimes intercepted
+ground clicks through empty space near an ear or between legs. Five idle allGamesClick
+runs passed. With Unreal rendering, Galopplopp and Pony passed five times (worst
+0.04 m and 0.13 m). The full suite passed runs 1, 3, 4 and 5. During concurrent
+terrain tests run 2 missed the Driving Range latency limit (3122 ms) and mini-golf
+distance limit (0.48 m on hills). B-14 still needs five consecutive loaded passes.
+
 | Test | Message | Note |
 | --- | --- | --- |
 | courseTees | block-valley hole 6: a gate stands -5 m behind blue | real layout fault |
