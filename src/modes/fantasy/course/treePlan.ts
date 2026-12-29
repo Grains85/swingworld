@@ -21,6 +21,7 @@ import type { GroundMetrics } from "./realistic/groundData";
 import type { TreeObstacleSpec } from "./treeObstacles";
 import { placeSetPieces } from "./holeSetPieces";
 import { teeSpot } from "./courseTees";
+import { placeStrategicTrees } from "./strategicTrees";
 
 export type TreeKind = "oak" | "maple" | "birch" | "spruce" | "palm" | "spire" | "candy";
 export type ShrubKind = "shrub" | "bush";
@@ -465,28 +466,11 @@ function makePlan(field: CourseField): TreePlan {
     return true;
   };
   const appendStrategicTrees = () => {
-    if (!hole.strategicTrees || hole.strategicTrees.length === 0) return;
-    const [tx, tz] = hole.teePos;
-    const validKinds = new Set<TreeKind>(["oak", "maple", "birch", "spruce", "palm"]);
-    for (let idx = 0; idx < hole.strategicTrees.length; idx++) {
-      const st = hole.strategicTrees[idx];
-      if (Math.hypot(st.x - tx, st.z - tz) < 40) continue;
-      const y = field.sampleHeight(st.x, st.z);
-      if (y <= field.waterLevel + 0.2) continue;
-      const mappedKind: TreeKind = validKinds.has(st.kind as TreeKind)
-        ? (st.kind as TreeKind)
-        : st.kind === "pine" || st.kind === "cypress" || st.kind === "juniper"
-          ? "spruce"
-          : field.theme === "pirate-island" || field.theme === "dino-safari"
-            ? "palm"
-            : "oak";
-      const height = Math.max(9, Math.min(28, st.height));
-      const slim = mappedKind === "spruce" ? 0.92 : 1.08;
-      const crownRadius = CROWN_RATIO[mappedKind] * height * slim;
-      if (!clearOfAllTeeLines(st.x, st.z, crownRadius * slim)) continue;
+    for (const [idx, st] of placeStrategicTrees(field).entries()) {
+      if (!st) continue;
       const pt: PlannedTree = {
-        x: st.x, y, z: st.z, kind: mappedKind, height, crownRadius, slim,
-        rotY: (hole.holeNumber * 1.73 + idx * 2.17) % (Math.PI * 2), lean: 0.02, tint: 0.55, dice: 0.5, veteran: true,
+        x: st.x, y: st.y, z: st.z, kind: st.kind, height: st.height, crownRadius: st.crownRadius, slim: st.slim,
+        rotY: (field.hole.holeNumber * 1.73 + idx * 2.17) % (Math.PI * 2), lean: 0.02, tint: 0.55, dice: 0.5, veteran: true,
       };
       plan.strategicTrees.push(pt);
       plan.obstacles.push({ x: pt.x, z: pt.z, height: pt.height, crownRadius: pt.crownRadius, conifer: pt.kind === "spruce" });
