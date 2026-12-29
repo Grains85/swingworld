@@ -514,7 +514,12 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
     const k = (d - planD[j]) / (planD[j + 1] - planD[j] || 1);
     const x = lerp(planPts[j][0], planPts[j + 1][0], k);
     const z = lerp(planPts[j][2], planPts[j + 1][2], k);
-    if (d >= 28 && d <= D - 12) req[i] = corridorTop(g, [], x, z) + OVER;
+    if (d >= 28 && d <= D - 12) {
+      const holeLen = Math.hypot(ball.x - pinX, ball.z - pinZ);
+      const par = (g as FlyGround & { hole?: { par?: number } }).hole?.par;
+      const cruiseAgl = par === 3 || holeLen < 250 ? 14 : holeLen >= 400 ? 24 : 20;
+      req[i] = corridorTop(g, [], x, z) + Math.max(OVER, cruiseAgl);
+    }
     if (d > 8 && d < D - 4) {
       for (const o of obs) {
         if (Math.hypot(o.x - x, o.z - z) < o.r + KEEP - 0.25) req[i] = Math.max(req[i], o.top + OVER);
