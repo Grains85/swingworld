@@ -1350,9 +1350,9 @@ void AHqWorld::BuildHole()
 		else
 		{
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Strength"), 0.0f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), 1.0f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), 1.08f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Health"), 0.92f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Brightness"), 1.26f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Season Saturation"), 1.32f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Health"), 1.0f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Overall Color Variation"), 0.48f);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), FoliageMpc, TEXT("Random Color Variation"), 0.55f);
 		}
@@ -2584,7 +2584,119 @@ void AHqWorld::BuildPlants()
 		}
 	}
 	const bool bVoxelFoliage = Hole.bBlock || Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("block-valley");
-	for (int32 Kind = 0; Kind < Hole.PlantNames.Num(); Kind++)
+		if (Hole.bCartoon && !bVoxelFoliage)
+		{
+			// Vibrant Kids-card stylised cartoon trees (lush multi-puff crowns + warm cinnamon trunks + colourful flowers — ZERO dark realistic conifers!)
+			UStaticMesh* SphM = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			UStaticMesh* CylM = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			UMaterialInterface* BaseM = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			auto MakeCartMat = [&](const FColor& Col) -> UMaterialInterface*
+			{
+				if (!BaseM) return nullptr;
+				UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BaseM, this);
+				M->SetVectorParameterValue(TEXT("Color"), FLinearColor::FromSRGBColor(Col));
+				return M;
+			};
+			if (SphM && CylM && BaseM)
+			{
+				const FColor CrownCols[6] = {
+					FColor(56, 178, 62),   // lush emerald
+					FColor(102, 206, 58),  // sunlit spring lime
+					FColor(44, 154, 78),   // vibrant meadow green
+					FColor(248, 198, 52),  // sunny golden blossom
+					FColor(246, 128, 174), // cheerful cherry pink
+					FColor(248, 132, 54),  // warm apricot orange
+				};
+				const FColor FlwCols[3] = {
+					FColor(255, 118, 176),
+					FColor(255, 220, 68),
+					FColor(124, 186, 255),
+				};
+				UMaterialInterface* TrunkMat = MakeCartMat(FColor(148, 92, 52));
+				TArray<UInstancedStaticMeshComponent*> CrownISMs;
+				TArray<TArray<FTransform>> CrownXfs;
+				for (int32 ci = 0; ci < 6; ++ci)
+				{
+					UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
+					C->SetupAttachment(RootComponent);
+					C->SetMobility(EComponentMobility::Static);
+					C->SetStaticMesh(SphM);
+					C->SetMaterial(0, MakeCartMat(CrownCols[ci]));
+					C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					C->SetCastShadow(false);
+					C->RegisterComponent();
+					HoleParts.Add(C);
+					CrownISMs.Add(C);
+					CrownXfs.AddDefaulted();
+				}
+				UInstancedStaticMeshComponent* TrunkISM = NewObject<UInstancedStaticMeshComponent>(this);
+				TrunkISM->SetupAttachment(RootComponent);
+				TrunkISM->SetMobility(EComponentMobility::Static);
+				TrunkISM->SetStaticMesh(CylM);
+				TrunkISM->SetMaterial(0, TrunkMat);
+				TrunkISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				TrunkISM->SetCastShadow(false);
+				TrunkISM->RegisterComponent();
+				HoleParts.Add(TrunkISM);
+				TArray<FTransform> TrunkXfs;
+				TArray<UInstancedStaticMeshComponent*> FlwISMs;
+				TArray<TArray<FTransform>> FlwXfs;
+				for (int32 fi = 0; fi < 3; ++fi)
+				{
+					UInstancedStaticMeshComponent* FC = NewObject<UInstancedStaticMeshComponent>(this);
+					FC->SetupAttachment(RootComponent);
+					FC->SetMobility(EComponentMobility::Static);
+					FC->SetStaticMesh(SphM);
+					FC->SetMaterial(0, MakeCartMat(FlwCols[fi]));
+					FC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					FC->SetCastShadow(false);
+					FC->RegisterComponent();
+					HoleParts.Add(FC);
+					FlwISMs.Add(FC);
+					FlwXfs.AddDefaulted();
+				}
+
+				for (int32 K = 0; K + Hole.PlantFloats <= Hole.Plants.Num(); K += Hole.PlantFloats)
+				{
+					const float* T = Hole.Plants.GetData() + K;
+					const int32 PKind = (int32)T[0];
+					const bool bPLow = (PKind >= 0 && PKind < Hole.PlantNames.Num()) && (Hole.PlantNames[PKind] == TEXT("shrub") || Hole.PlantNames[PKind] == TEXT("bush"));
+					if (Hole.IsInsideLandmarkExclusion(T[1], T[3], 3.5f)) continue;
+					const float GroundY = (T[1] >= Hole.MinX && T[1] <= Hole.MinX + Hole.Width && T[3] >= Hole.MinZ && T[3] <= Hole.MinZ + Hole.Depth)
+						? Hole.HeightAt(T[1], T[3]) : T[2];
+					const int32 Hsh = FMath::Abs(FMath::RoundToInt(T[1] * 37.f + T[3] * 19.f));
+					if (bPLow)
+					{
+						if (!Hole.IsClearOfPlayable(T[1], T[3], 5.0f)) continue;
+						const float R = FMath::Clamp(T[4] * 0.48f, 0.55f, 1.45f);
+						const int32 Ci = Hsh % 3;
+						CrownXfs[Ci].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(T[1], GroundY + R * 0.42f, T[3]), FVector(R * 1.15f, R * 1.15f, R * 0.85f)));
+						FlwXfs[Hsh % 3].Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(T[1] + 0.35f, GroundY + R * 0.82f, T[3] - 0.25f), FVector(0.42f, 0.42f, 0.32f)));
+					}
+					else
+					{
+						const float TH = FMath::Clamp(T[4] * 0.92f, 8.5f, 20.0f);
+						const float TrunkH = TH * 0.46f;
+						const float TrunkR = FMath::Clamp(TH * 0.055f, 0.45f, 1.15f);
+						TrunkXfs.Add(FTransform(FRotator::ZeroRotator, Hq::ToUnreal(T[1], GroundY + TrunkH * 0.5f - 0.3f, T[3]), FVector(TrunkR, TrunkR, TrunkH)));
+						// Colourful stylised multi-puff round canopy (mostly lush greens, 25% cheerful blossom/gold accents)
+						const int32 PalIdx = (Hsh % 8 < 6) ? (Hsh % 3) : (3 + (Hsh % 3));
+						const float CR = TH * 0.38f;
+						const FVector CBase = Hq::ToUnreal(T[1], GroundY + TrunkH + CR * 0.42f, T[3]);
+						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase, FVector(CR * 1.18f, CR * 1.18f, CR * 0.96f)));
+						const float Ang1 = (Hsh % 360) * 0.017453f;
+						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase + FVector(FMath::Cos(Ang1) * CR * 52.f, FMath::Sin(Ang1) * CR * 52.f, -CR * 14.f), FVector(CR * 0.84f, CR * 0.84f, CR * 0.78f)));
+						CrownXfs[PalIdx].Add(FTransform(FRotator::ZeroRotator, CBase + FVector(-FMath::Cos(Ang1) * CR * 46.f, -FMath::Sin(Ang1) * CR * 46.f, CR * 24.f), FVector(CR * 0.76f, CR * 0.76f, CR * 0.72f)));
+					}
+				}
+				if (TrunkXfs.Num() > 0) { TrunkISM->AddInstances(TrunkXfs, false, true, false); TrunkISM->MarkRenderStateDirty(); }
+				for (int32 ci = 0; ci < 6; ++ci)
+					if (CrownXfs[ci].Num() > 0) { CrownISMs[ci]->AddInstances(CrownXfs[ci], false, true, false); CrownISMs[ci]->MarkRenderStateDirty(); }
+				for (int32 fi = 0; fi < 3; ++fi)
+					if (FlwXfs[fi].Num() > 0) { FlwISMs[fi]->AddInstances(FlwXfs[fi], false, true, false); FlwISMs[fi]->MarkRenderStateDirty(); }
+			}
+		}
+	for (int32 Kind = 0; !Hole.bCartoon && Kind < Hole.PlantNames.Num(); Kind++)
 	{
 		const FString& Name = Hole.PlantNames[Kind];
 		const bool bLow = Name == TEXT("shrub") || Name == TEXT("bush");
@@ -2608,11 +2720,12 @@ void AHqWorld::BuildPlants()
 			}
 			else if (Hole.bAutumn || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("zombie-garden"))
 			{
-				TryAddVox(TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Orange.SM_Tree_Autumn_Orange"));
-				TryAddVox(TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Red.SM_Tree_Autumn_Red"));
-				TryAddVox(TEXT("/Game/VoxelHalloween/Meshes/SM_Tree_Autumn_Yellow.SM_Tree_Autumn_Yellow"));
 				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_A.SM_Oak_A"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Oak_B.SM_Oak_B"));
 				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_A.SM_Birch_A"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_Birch_B.SM_Birch_B"));
+				TryAddVox(TEXT("/Game/VoxelMeadow/Meshes/SM_AppleTree.SM_AppleTree"));
+				TryAddVox(TEXT("/Game/VoxelWinter/Meshes/SM_Pine_S_B.SM_Pine_S_B"));
 			}
 			else if (Name == TEXT("spruce"))
 			{
@@ -3214,9 +3327,13 @@ void AHqWorld::BuildPlants()
 void AHqWorld::BuildMarkers()
 {
 	const FVector Pin = Hq::ToUnreal(Hole.Pin);
-	// crisp fiberglass flagstick, gold finial, waving crimson flag, white cup liner + dark cup
-	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Pole"), Pin + FVector(0, 0, 118), FVector(0.020, 0.020, 2.36)));
-	HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Pin + FVector(0, 0, 238), FVector(0.055)));
+	// High-readability segmented white/black championship flagstick + gold finial (visible from 150m+ on projector)
+	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 140), FVector(0.032, 0.032, 2.80)));
+	for (int32 Seg = 0; Seg < 3; ++Seg)
+	{
+		HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_DarkTimber"), Pin + FVector(0, 0, 52.f + Seg * 86.f), FVector(0.035, 0.035, 0.40)));
+	}
+	HoleParts.Add(AddShape(TEXT("Sphere"), TEXT("M_TeeMarker"), Pin + FVector(0, 0, 282), FVector(0.072)));
 	// Numbered championship flag: two back-to-back cloth faces with clean UVs, so the hole number
 	// reads right-side-up and un-mirrored from both sides. UV0 = pole(0) -> fly end(1) for the flutter,
 	// UV1 = the flag texture (flipped on the back face).
@@ -3236,10 +3353,10 @@ void AHqWorld::BuildMarkers()
 		Flag->RegisterComponent();
 		HoleParts.Add(Flag);
 
-		const float PoleY = 1.2f;   // cloth starts just beside the stick
-		const float FlyY = 59.0f;
-		const float TopZ = 231.0f;
-		const float BotZ = 193.0f;
+		const float PoleY = 1.6f;   // cloth starts just beside the stick (+38% larger for projector readability)
+		const float FlyY = 82.0f;
+		const float TopZ = 278.0f;
+		const float BotZ = 224.0f;
 		const float Sep = 0.25f;
 		TArray<FVector> Verts, Norms;
 		TArray<FVector2D> Uv0, Uv1;
@@ -3278,7 +3395,7 @@ void AHqWorld::BuildMarkers()
 	}
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_White"), Pin + FVector(0, 0, 0.3), FVector(0.122, 0.122, 0.004)));
 	HoleParts.Add(AddShape(TEXT("Cylinder"), TEXT("M_Cup"), Pin + FVector(0, 0, 0.5), FVector(0.106, 0.106, 0.005)));
-	PinTop = Pin + FVector(0, 0, 255);
+	PinTop = Pin + FVector(0, 0, 298);
 	if (Hole.Course == TEXT("block-kingdom") || Hole.Course == TEXT("cliff-coast") || Hole.Course == TEXT("autumn-ridge") || Hole.Course == TEXT("old-heath") || HqMiniGames::IsMiniGame(Hole.Course)) return; // World-specific tee markers & real sculpted boulders built in dedicated world module
 
 	// Handcrafted rustic Nordic timber & granite tee markers (weathered timber block + colored tournament cap)
@@ -7681,36 +7798,42 @@ void AHqWorld::BuildCourseProps()
 			TArray<FTransform> TB, TM, TC, TF;
 			FRandomStream MDice(Hole.Number * 1213 + (bValMtn ? 71 : 17));
 			const FRotator MRot(0.f, CourseYawM, 0.f);
-			// 26 asymmetric, overlapping handcrafted voxel mountain ridges across a 220-degree panoramic arc!
-			for (int32 pi = 0; pi < 26; pi++)
+			// 28 finely stepped multi-tier voxel alpine peaks (12 stepped terraces + asymmetric sub-blocks per peak — ZERO giant flat boxes!)
+			for (int32 pi = 0; pi < 28; pi++)
 			{
-				const float Frac = ((float)pi / 25.f) * 2.f - 1.f;
-				const float Ang = Frac * 1.68f + MDice.FRandRange(-0.04f, 0.04f);
+				const float Frac = ((float)pi / 27.f) * 2.f - 1.f;
+				const float Ang = Frac * 1.65f + MDice.FRandRange(-0.04f, 0.04f);
 				const bool bBackRidge = (pi % 2 == 0);
-				const float Dist = (bBackRidge ? FMath::Max(HoleDist + 340.f, 520.f) : FMath::Max(HoleDist + 230.f, 390.f)) + MDice.FRandRange(-35.f, 95.f);
+				const float Dist = (bBackRidge ? FMath::Max(HoleDist + 320.f, 500.f) : FMath::Max(HoleDist + 215.f, 370.f)) + MDice.FRandRange(-30.f, 80.f);
 				const FVector2D Dir = FwdMtn * FMath::Cos(Ang) + RightMtn * FMath::Sin(Ang);
 				const FVector2D P = Tee2D + Dir * Dist;
-				// Dramatic irregular skyline: tall hero peaks alternating with lower saddles!
-				const float SkylineMod = 0.62f + 0.52f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
-				const float PeakH = (bBackRidge ? 145.f : 92.f) * SkylineMod * MDice.FRandRange(0.82f, 1.25f);
-				const float BaseW = MDice.FRandRange(85.f, 165.f);
-				const float BaseD = MDice.FRandRange(70.f, 125.f);
-				// Asymmetric shoulder offsets so NO two peaks look like identical pyramids!
-				const float ShX = MDice.FRandRange(-BaseW * 0.24f, BaseW * 0.24f);
-				const float ShY = MDice.FRandRange(-BaseW * 0.16f, BaseW * 0.16f);
-				const FVector2D P2 = P + RightMtn * (ShX * 0.5f);
-				const FVector2D P3 = P + RightMtn * ShX;
-				const FVector2D P4 = P + RightMtn * (ShX + ShY * 0.5f);
-				TF.Add(FTransform(MRot, Hq::ToUnreal(P.X,  BaseY + PeakH * 0.14f, P.Y),  FVector(BaseD * 1.15f, BaseW * 1.20f, PeakH * 0.30f)));
-				TB.Add(FTransform(MRot, Hq::ToUnreal(P2.X, BaseY + PeakH * 0.36f, P2.Y), FVector(BaseD * 0.85f, BaseW * 0.90f, PeakH * 0.28f)));
-				TM.Add(FTransform(MRot, Hq::ToUnreal(P3.X, BaseY + PeakH * 0.58f, P3.Y), FVector(BaseD * 0.60f, BaseW * 0.64f, PeakH * 0.26f)));
-				// Secondary stepped shoulder ridge beside main peak
-				const FVector2D PS = P - RightMtn * (BaseW * 0.36f);
-				TB.Add(FTransform(MRot, Hq::ToUnreal(PS.X, BaseY + PeakH * 0.28f, PS.Y), FVector(BaseD * 0.68f, BaseW * 0.58f, PeakH * 0.36f)));
-				if (PeakH > 95.f)
+				const float SkylineMod = 0.65f + 0.50f * FMath::Abs(FMath::Sin(pi * 1.17f + Hole.Number * 0.7f));
+				const float PeakH = (bBackRidge ? 155.f : 98.f) * SkylineMod * MDice.FRandRange(0.84f, 1.22f);
+				const float BaseW = MDice.FRandRange(72.f, 130.f);
+				const float BaseD = MDice.FRandRange(58.f, 105.f);
+				const float ShX = MDice.FRandRange(-BaseW * 0.22f, BaseW * 0.22f);
+				const int32 Tiers = 12;
+				const float TierH = PeakH / (float)Tiers;
+				for (int32 t = 0; t < Tiers; ++t)
 				{
-					TC.Add(FTransform(MRot, Hq::ToUnreal(P4.X, BaseY + PeakH * 0.78f, P4.Y), FVector(BaseD * 0.38f, BaseW * 0.42f, PeakH * 0.20f)));
-					TC.Add(FTransform(MRot, Hq::ToUnreal(P4.X + RightMtn.X * (ShY * 0.3f), BaseY + PeakH * 0.92f, P4.Y + RightMtn.Y * (ShY * 0.3f)), FVector(BaseD * 0.20f, BaseW * 0.22f, PeakH * 0.14f)));
+					const float Fr = (float)t / (float)Tiers;
+					const float Taper = FMath::Pow(1.0f - Fr * 0.88f, 1.18f);
+					const float W = FMath::Max(8.f, BaseW * Taper);
+					const float D = FMath::Max(8.f, BaseD * Taper);
+					const float ZMid = BaseY + (t + 0.5f) * TierH;
+					const FVector2D Ctr = P + RightMtn * (ShX * Fr);
+					TArray<FTransform>& Dst = (Fr < 0.34f) ? TF : ((Fr < 0.62f) ? TB : ((Fr < 0.80f) ? TM : TC));
+					// Break each tier into 3-4 stepped organic sub-blocks so silhouette reads as fine voxel terraces!
+					const int32 SubN = (t < 8) ? 3 : 2;
+					for (int32 sb = 0; sb < SubN; ++sb)
+					{
+						const float OffFrac = (SubN == 1) ? 0.f : ((float)sb / (float)(SubN - 1) * 2.f - 1.f);
+						const FVector2D SP = Ctr + RightMtn * (OffFrac * W * 0.34f) + FwdMtn * (MDice.FRandRange(-D * 0.18f, D * 0.18f));
+						const float SW = W * (SubN == 3 ? 0.44f : 0.62f) * MDice.FRandRange(0.85f, 1.15f);
+						const float SD = D * MDice.FRandRange(0.72f, 1.05f);
+						const float SH = TierH * MDice.FRandRange(1.05f, 1.35f);
+						Dst.Add(FTransform(MRot, Hq::ToUnreal(SP.X, ZMid, SP.Y), FVector(SD, SW, SH)));
+					}
 				}
 			}
 			FootISM->AddInstances(TF, false, true, false);
