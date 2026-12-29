@@ -1426,3 +1426,16 @@ body[data-profile="kids"][data-mode="garden-adventure"] #kph .kph-connection { l
 }
 #kph .kph-menu button[data-kids-menu="data"] { background: #ffd438; color: #10213d; box-shadow: 0 .4vh 0 #8b6810; }
 #kph .kph-menu button:focus-visible { outline: .4vh solid #10213d; outline-offset: .2vh; }
+
+body.kph-on[data-profile="kids"].kids-balldata-open .gf-frame .shot-stats {
+  top: 15vh !important; left: auto !important; right: 3vh !important; bottom: auto !important;
+  width: auto !important; min-width: 30vh !important; max-width: calc(100vw - 6vh) !important;
+  height: auto !important; max-height: 75vh !important; overflow: auto !important;
+  box-sizing: border-box !important; padding: 1.6vh !important;
+  border-radius: 1.6vh !important; background: rgba(16,33,61,.92) !important;
+  z-index: 71 !important;
+}
+body.kph-on[data-profile="kids"].kids-balldata-open .gf-frame .shot-stats:empty::before {
+  content: "Ingen balldata ännu. Slå ett slag!";
+  display: block; color: #fff; font: 700 2.4vh/1.4 var(--kids-font, sans-serif);
+}

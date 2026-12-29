@@ -283,8 +283,9 @@ export class KidsEnchantedGarden {
         fq.restore();
       };
       frontLeaf(-120, 960, 250, 650, 115, "#105d32", "#2c9d3c");
-      frontLeaf(-100, 1150, 330, 770, 175, "#0c502d", "#47b342");
+      frontLeaf(-140, 1150, 270, 770, 165, "#0c502d", "#47b342");
 
+      fq.translate(65, 35);
       // violet and clover entering from the lower right
       fq.strokeStyle = "#176e36"; fq.lineWidth = 25; fq.lineCap = "round";
       fq.beginPath(); fq.moveTo(1950, 1130); fq.quadraticCurveTo(1830, 990, 1745, 875); fq.stroke();
@@ -550,7 +551,7 @@ export class KidsEnchantedGarden {
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGarden = position;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvGardenClip = gl_Position;");
       shader.fragmentShader = "varying vec3 vGarden; varying vec4 vGardenClip; uniform vec3 uLawnA; uniform vec3 uLawnB;\n" +
-        "float kidsBorder(float y) {\n if(y <= 0.4700) return 0.3750;\n if(y <= 0.4950) return mix(0.3750, 0.3800, smoothstep(0.4700, 0.4950, y));\n if(y <= 0.5250) return mix(0.3800, 0.3950, smoothstep(0.4950, 0.5250, y));\n if(y <= 0.5700) return mix(0.3950, 0.3850, smoothstep(0.5250, 0.5700, y));\n if(y <= 0.6200) return mix(0.3850, 0.3550, smoothstep(0.5700, 0.6200, y));\n if(y <= 0.6750) return mix(0.3550, 0.3050, smoothstep(0.6200, 0.6750, y));\n if(y <= 0.7350) return mix(0.3050, 0.2550, smoothstep(0.6750, 0.7350, y));\n if(y <= 0.8050) return mix(0.2550, 0.2200, smoothstep(0.7350, 0.8050, y));\n if(y <= 0.8950) return mix(0.2200, 0.1900, smoothstep(0.8050, 0.8950, y));\n if(y <= 1.0000) return mix(0.1900, 0.1750, smoothstep(0.8950, 1.0000, y));\n if(y <= 1.1400) return mix(0.1750, 0.1650, smoothstep(1.0000, 1.1400, y));\n return 0.1650;\n}\n\nfloat kidsHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat kidsNoise(vec2 p) {\n  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n  return mix(mix(kidsHash(i), kidsHash(i + vec2(1.0,0.0)), f.x), mix(kidsHash(i + vec2(0.0,1.0)), kidsHash(i + vec2(1.0,1.0)), f.x), f.y);\n}\n" + shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" + "\nfloat gd = -vGarden.z + 50.0;\nfloat gx = vGarden.x;\nvec2 scr = vec2(vGardenClip.x, -vGardenClip.y) / vGardenClip.w * 0.5 + 0.5;\nfloat edge = kidsBorder(scr.y);\nfloat crossLane = (scr.x - edge) / max(0.05, 1.0 - 2.0 * edge);\nfloat laneT = (scr.y - 0.46) / 0.54;\nfloat sweep = 0.25 * sin(laneT * 6.283185 + 0.35) + 0.055 * sin(laneT * 12.0);\nfloat stripe = (crossLane + sweep) * 5.0 + 0.18;\nfloat wave = sin(stripe * 3.141593);\nfloat aa = max(fwidth(wave), 0.035);\nfloat gb = smoothstep(-aa, aa, wave);\nvec3 turf = mix(uLawnA, uLawnB, gb);\nfloat broad = kidsNoise(vec2(gx, gd) * 1.7);\nfloat fine = kidsNoise(vec2(gx * 17.0, gd * 12.0));\nfloat bladeN = kidsNoise(vec2(gx * 48.0 + gd * 9.0, gd * 23.0));\nfloat nx = kidsNoise(vec2((gx + .018) * 48.0 + gd * 9.0, gd * 23.0)) - bladeN;\nfloat ny = kidsNoise(vec2(gx * 48.0 + (gd + .018) * 9.0, (gd + .018) * 23.0)) - bladeN;\nfloat nearTurf = 1.0 - smoothstep(12.0, 28.0, gd);\nvec3 turfN = normalize(vec3(-nx * 1.8, 1.0, -ny * 1.8));\nfloat turfLight = dot(turfN, normalize(vec3(.65, .72, -.25))) - .72;\nturf *= 0.985 + (broad - .5) * .045 + nearTurf * ((fine - .5) * .12 + (bladeN - .5) * .12 + turfLight * .14);\nfloat innerDist = min(scr.x - edge, 1.0 - edge - scr.x);\nfloat along = step(.47, scr.y);\nfloat edgeShade = (1.0 - smoothstep(0.0, .027, innerDist)) * along;\nturf *= 1.0 - .17 * edgeShade;\nfloat outside = 1.0 - smoothstep(-.012, .001, innerDist);\nturf = mix(turf, mix(vec3(.035,.245,.065), vec3(.055,.315,.075), broad * .7 + fine * .3), outside * along * .88);\ndiffuseColor.rgb = turf;\nfloat gfar = smoothstep(62.0, 115.0, gd);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.055,.30,.075), gfar);\n");
+        "float kidsBorder(float y) {\n if(y <= 0.4700) return 0.3750;\n if(y <= 0.4950) return mix(0.3750, 0.3800, smoothstep(0.4700, 0.4950, y));\n if(y <= 0.5250) return mix(0.3800, 0.3950, smoothstep(0.4950, 0.5250, y));\n if(y <= 0.5700) return mix(0.3950, 0.3850, smoothstep(0.5250, 0.5700, y));\n if(y <= 0.6200) return mix(0.3850, 0.3550, smoothstep(0.5700, 0.6200, y));\n if(y <= 0.6750) return mix(0.3550, 0.3050, smoothstep(0.6200, 0.6750, y));\n if(y <= 0.7350) return mix(0.3050, 0.2550, smoothstep(0.6750, 0.7350, y));\n if(y <= 0.8050) return mix(0.2550, 0.2200, smoothstep(0.7350, 0.8050, y));\n if(y <= 0.8950) return mix(0.2200, 0.1900, smoothstep(0.8050, 0.8950, y));\n if(y <= 1.0000) return mix(0.1900, 0.1750, smoothstep(0.8950, 1.0000, y));\n if(y <= 1.1400) return mix(0.1750, 0.1650, smoothstep(1.0000, 1.1400, y));\n return 0.1650;\n}\n\nfloat kidsHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat kidsNoise(vec2 p) {\n  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n  return mix(mix(kidsHash(i), kidsHash(i + vec2(1.0,0.0)), f.x), mix(kidsHash(i + vec2(0.0,1.0)), kidsHash(i + vec2(1.0,1.0)), f.x), f.y);\n}\n" + shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" + "\nfloat gd = -vGarden.z + 50.0;\nfloat gx = vGarden.x;\nvec2 scr = vec2(vGardenClip.x, -vGardenClip.y) / vGardenClip.w * 0.5 + 0.5;\nfloat edge = kidsBorder(scr.y);\nfloat crossLane = (scr.x - edge) / max(0.05, 1.0 - 2.0 * edge);\nfloat laneT = (scr.y - 0.46) / 0.54;\nfloat sweep = 0.16 * sin(laneT * 5.2 + 0.2);\nfloat stripe = (crossLane + sweep) * 6.0 + 0.18;\nfloat wave = sin(stripe * 3.141593);\nfloat aa = max(fwidth(wave), 0.035);\nfloat gb = smoothstep(-aa, aa, wave);\nvec3 turf = mix(uLawnA, uLawnB, gb);\nfloat broad = kidsNoise(vec2(gx, gd) * 1.7);\nfloat fine = kidsNoise(vec2(gx * 17.0, gd * 12.0));\nfloat bladeN = kidsNoise(vec2(gx * 48.0 + gd * 9.0, gd * 23.0));\nfloat nx = kidsNoise(vec2((gx + .018) * 48.0 + gd * 9.0, gd * 23.0)) - bladeN;\nfloat ny = kidsNoise(vec2(gx * 48.0 + (gd + .018) * 9.0, (gd + .018) * 23.0)) - bladeN;\nfloat nearTurf = 1.0 - smoothstep(12.0, 28.0, gd);\nvec3 turfN = normalize(vec3(-nx * 1.8, 1.0, -ny * 1.8));\nfloat turfLight = dot(turfN, normalize(vec3(.65, .72, -.25))) - .72;\nturf *= 0.985 + (broad - .5) * .045 + nearTurf * ((fine - .5) * .12 + (bladeN - .5) * .12 + turfLight * .14);\nfloat backLane = .47 - .065 * sqrt(max(0.0, 1.0 - pow((scr.x-.5)/.125,2.0)));\nfloat innerDist = scr.y >= .47 ? min(scr.x-edge,1.0-edge-scr.x) : (abs(scr.x-.5)<.125 ? scr.y-backLane : -1.0);\nfloat along = 1.0;\nfloat edgeShade = (1.0 - smoothstep(0.0, .027, innerDist)) * along;\nturf *= 1.0 - .17 * edgeShade;\nfloat outside = 1.0 - smoothstep(-.012, .001, innerDist);\nturf = mix(turf, mix(vec3(.035,.245,.065), vec3(.055,.315,.075), broad * .7 + fine * .3), outside * along * .88);\ndiffuseColor.rgb = turf;\nfloat gfar = smoothstep(62.0, 115.0, gd);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.055,.30,.075), gfar);\n");
     };
     lawnMat.customProgramCacheKey = () => "kids-enchanted-lawn-r16h";
     const lawnGeo = new THREE.PlaneGeometry(300, 300, 1, 1);
@@ -886,11 +887,12 @@ export class KidsEnchantedGarden {
     const ml = mushroomLayouts[layout].map((v) => [...v]);
     if (stop.n === 6) ml[1] = [0.925, 0.690, 0.25];
     if (stop.n === 12) ml[0] = [0.085, 0.685, 0.27];
+    if (stop.n === 0) ml[0] = [0.065, 0.665, 0.28];
     mushroom(ml[0][0], ml[0][1], ml[0][2], "kids-mushroom-left");
     mushroom(ml[1][0], ml[1][1], ml[1][2], "kids-mushroom-right");
     if (layout !== 1) {
       if (stop.n === 12) mushroom(0.025, 0.455, 0.09, "kids-mushroom-small-left");
-      else mushroom(0.220 + rr(-0.01, 0.01), 0.535, 0.12 + rr(0, 0.025), "kids-mushroom-small-left");
+      else mushroom(stop.n === 0 ? 0.285 : 0.220 + rr(-0.01, 0.01), stop.n === 0 ? 0.555 : 0.535, 0.12 + rr(0, 0.025), "kids-mushroom-small-left");
     }
     else mushroom(0.025, 0.660, 0.15, "kids-mushroom-small-left");
     if (layout === 1) mushroom(0.975, 0.550, 0.12, "kids-mushroom-small-right");
@@ -1118,7 +1120,7 @@ export class KidsEnchantedGarden {
         bush.customProgramCacheKey = () => "kids-dark-bush";
         this.mats.set("bush:" + color, bush);
       }
-      const b = put(G, this.sphere, bush, p.x, r * 0.10, p.z, r * 1.5, r * 0.65, r);
+      const b = put(G, this.sphere, bush, p.x, -r * 0.20, p.z, r * 1.5, r * 0.43, r);
       b.castShadow = false;
     }
 
@@ -1162,7 +1164,8 @@ export class KidsEnchantedGarden {
       const p = side(s < 0 ? sx : 1 - sx, depth);
       const flowerColor = rnd() > 0.88 ? 0xb05ce0 : 0x9254e8;
       const fx = s < 0 ? sx : 1 - sx;
-      const hideFlower = (stop.n === 6 && fx > 0.62 && fx < 0.88 && depth < 32)
+      const hideFlower = (stop.n === 0 && fx > 0.055 && fx < 0.27 && depth > 17)
+        || (stop.n === 6 && fx > 0.62 && fx < 0.88 && depth < 32)
         || (stop.n === 12 && fx > 0.14 && fx < 0.38 && depth < 32)
         || (fx > 0.37 && fx < 0.63 && depth > 28);
       if (!hideFlower) violet(p, 2 * tan * depth * h, flowerColor);
@@ -1435,6 +1438,20 @@ export class KidsEnchantedGarden {
       }
     }
 
+    if (stop.n === 0) {
+      const can = G.children.find((c) => c.name === "kids-landmark-watering-can");
+      if (can) {
+        const old = can.position.clone();
+        for (const c of [...G.children]) {
+          const mat = (c as THREE.Mesh).material;
+          if ((mat === this.shadowMat || mat === this.castShadowMat) && Math.abs(c.position.z - old.z) < 1.8 && Math.abs(c.position.x - old.x) < 1.8) c.removeFromParent();
+        }
+        can.position.copy(ground(.705, .49));
+        frameObject(can, .705, .435, .11);
+        shadow(ground(.705, .49), 1.6, .65);
+      }
+    }
+
     // The first two corners are framed by the separate defocused foreground.
     for (const c of [...G.children]) {
       if (c.name.startsWith("kids-corner-leaf-") || ((c as THREE.Mesh).isMesh && (c as THREE.Mesh).material === dew)) {
@@ -1490,13 +1507,15 @@ export class KidsEnchantedGarden {
 
       for (const s of [-1, 1]) {
         [ .485, .525, .57, .615, .665, .715, .77, .835, .91 ].forEach((y, idx) => {
-          const x0 = borderAt(y) - (.027 + .015 * (idx % 2));
+          const x0 = borderAt(y) - (.045 + .012 * (idx % 2));
           const colors = [[0xffffff,0xff79b8,0x9254e8],[0xffc928,0xffffff,0xff8c55],[0x9c62ed,0xff79b8,0xffffff]][(idx + (s > 0 ? 1 : 0)) % 3];
           for (let bed = 0; bed < 2; bed++) {
             const xx = x0 - bed * (.055 + rand(.005,.025));
             const yy = y + (bed ? .012 : 0);
             const x = s < 0 ? xx : 1 - xx;
             if (x < -.02 || x > 1.02) continue;
+            if (stop.n === 0 && x > .10 && x < .24 && y < .54) continue;
+            if (stop.n === 12 && x < .28 && y > .69 && y < .86) continue;
             const p = ground(x, yy);
             const u = 2 * tan * -p.z;
             const radius = u * (.026 + rand(0,.012));
@@ -1525,8 +1544,8 @@ export class KidsEnchantedGarden {
 
       // Stop 13: one coherent flower bed where the scattered clover discs used to be.
       if (stop.n === 12) {
-        const p = ground(.18, .765);
-        const u = 2 * tan * -p.z;
+        const p = ground(.137, .80);
+        const u = 2 * tan * -p.z * .78;
         shadow(p, u*.15, u*.22, false);
         low(p, 0x246f32, 0, .06, 0, u*.145, .13, u*.22);
         for (let k = 0; k < 18; k++) {
@@ -1712,7 +1731,7 @@ export class KidsEnchantedGarden {
     const post = this.scene.userData.__aaaPost as Record<string, unknown> | undefined;
     if (post && post !== this.postKids) {
       this.postOriginal = post;
-      this.postKids = { ...post, bloomStrength: 0, warmHighlights: 0, coolShadows: 0, vignetteStrength: 0.04, contrast: 1.0, saturation: 1.06 };
+      this.postKids = { ...post, bloomStrength: 0, warmHighlights: 0, coolShadows: 0, vignetteStrength: 0.02, contrast: 1.0, saturation: 1.0, kidsGardenColors: true };
       this.scene.userData.__aaaPost = this.postKids;
     }
     if (this.scene.fog) {

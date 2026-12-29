@@ -14,6 +14,7 @@ export type AaaPostConfig = {
   saturation: number;
   warmHighlights: number;
   coolShadows: number;
+  kidsGardenColors?: boolean;
 };
 
 export const DEFAULT_POST_CONFIG: AaaPostConfig = {
@@ -139,7 +140,14 @@ export function createPostPipeline(renderer: THREE.WebGLRenderer): PostPipeline 
           lastConfig = cfg;
         }
 
-        composer.render();
+        if (cfg.kidsGardenColors) {
+          const mapping = renderer.toneMapping;
+          renderer.toneMapping = THREE.NoToneMapping;
+          try { composer.render(); }
+          finally { renderer.toneMapping = mapping; }
+        } else {
+          composer.render();
+        }
       },
       resize(w: number, h: number) {
         const rw = Math.max(1, Math.floor(w));

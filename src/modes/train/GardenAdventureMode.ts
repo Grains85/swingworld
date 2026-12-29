@@ -1485,12 +1485,12 @@ export class GardenAdventureMode implements GameMode {
         for (let k = 0; k < 5; k++) {
           const feet = screen(s.group.position.clone().add(new THREE.Vector3(0, localBottom * sc, 0)));
           const head = screen(s.group.position.clone().add(new THREE.Vector3(0, localTop * sc, 0)));
-          sc *= 0.41 / Math.max(0.01, feet.y - head.y);
+          sc *= 0.44 / Math.max(0.01, feet.y - head.y);
         }
         s.group.scale.setScalar(sc);
         const bull = art?.group.getObjectByName("kids-chest-bullseye");
         if (bull) {
-          bull.position.set(0, 1.13, 0.66);
+          bull.position.set(0, 1.38, 0.66);
           s.group.updateMatrixWorld(true);
           // measure the projected diameter, including the small difference in depth
           let r = 0.74;

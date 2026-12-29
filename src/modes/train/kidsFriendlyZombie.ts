@@ -52,7 +52,7 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
   // rounded purple body with a small collar
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.46, 0.62, 8, 24), cloth);
   body.position.y = 1.42;
-  body.scale.set(1.05, 1, 0.86);
+  body.scale.set(1.22, 1, 0.86);
   g.add(body);
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.06, 8, 24), clothDark);
   collar.rotation.x = Math.PI / 2;
@@ -100,7 +100,8 @@ export function buildKidsFriendlyZombie(): KidsFriendlyZombie {
   // bigger round head (about 35 % larger than the sculpted one), hair tuft, ears
   const head = new THREE.Group();
   head.name = "head";
-  head.position.set(0, 2.42, 0.02);
+  head.position.set(0, 2.48, 0.02);
+  head.scale.setScalar(0.92);
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.56, 32, 24), skin);
   skull.scale.set(1.02, 0.96, 0.96);
   head.add(skull);

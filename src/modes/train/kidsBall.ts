@@ -7,7 +7,10 @@ export class KidsBall {
   private readonly gardenShadow: THREE.Mesh;
   private readonly hidden = new Map<THREE.Object3D, boolean>();
 
-  setGardenShadow(on: boolean): void { this.gardenShadow.visible = on; }
+  setGardenShadow(on: boolean): void {
+    this.gardenShadow.visible = on;
+    this.halo.visible = !on;
+  }
 
   constructor(scene: THREE.Scene) {
     this.group.name = "kids-white-ball";

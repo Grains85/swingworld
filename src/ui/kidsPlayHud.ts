@@ -225,7 +225,7 @@ class KidsPlayHud {
     const W = window.innerWidth, H = window.innerHeight;
     let sx = Math.max(80, Math.min(W - 80, ix ?? W * 0.5));
     let sy = Math.max(160, Math.min(H - 80, iy ?? H * 0.55));
-    if (this.mode === "garden-adventure" && good) { sx = W * 0.40; sy = H * 0.38; }
+    if (this.mode === "garden-adventure" && good) { sx = W * 0.385; sy = H * 0.38; }
     const burst = document.createElement("div");
     burst.className = "kph-burst" + (good ? "" : " near");
     burst.style.left = sx + "px";
@@ -246,7 +246,7 @@ class KidsPlayHud {
       const random = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
       for (let tries = 0; tries < 5000 && spots.length < 46; tries++) {
         const x = .16 + random() * .68, y = .12 + random() * .66;
-        if (Math.hypot((x - .397) * W, (y - .38) * H) < H * .205) continue;
+        if (Math.hypot((x - .385) * W, (y - .38) * H) < H * .205) continue;
         if (Math.abs(x - .55) * W < H * .115 && y > .12 && y < .40) continue;
         if (Math.abs(x - .55) * W < H * .19 && y > .30 && y < .64) continue;
         if (Math.abs(x - .50) * W < H * .22 && Math.abs(y - .67) * H < H * .085) continue;
@@ -348,7 +348,8 @@ class KidsPlayHud {
           const progressVersion = ++this.gardenRewardVersion;
           const anim = bigStar.animate([
             { transform: "translate(0px,0px) scale(1) rotate(0deg)", opacity: 1 },
-            { transform: "translate(" + (dx * .42).toFixed(1) + "px," + (dy * .70 - H * .07).toFixed(1) + "px) scale(.58) rotate(12deg)", opacity: 1, offset: .48 },
+            { transform: "translate(" + (W * .34 - sx).toFixed(1) + "px," + (H * .14 - sy).toFixed(1) + "px) scale(.42) rotate(12deg)", opacity: 1, offset: .38 },
+            { transform: "translate(" + (W * .68 - sx).toFixed(1) + "px," + (H * .075 - sy).toFixed(1) + "px) scale(.28) rotate(6deg)", opacity: 1, offset: .72 },
             { transform: "translate(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px) scale(.16) rotate(0deg)", opacity: 1 }
           ], { duration: 620, delay: 1050, easing: "cubic-bezier(.45,.05,.35,1)", fill: "forwards" });
           const modeAtReward = this.mode;
