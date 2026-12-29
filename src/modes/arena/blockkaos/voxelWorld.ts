@@ -519,8 +519,8 @@ function l1TerrainHeight(x: number, z: number): number {
   const teeD = Math.hypot(x / 7, z / 6);
   const teeFlat = 1 - smoothstep((teeD - 0.65) / 0.5);
 
-  const leftRise = x < -15 ? Math.pow((-x - 15) / 34, 1.55) * 13.5 : 0;
-  const rightRise = x > 22 ? Math.pow((x - 22) / 30, 1.5) * 12.5 : 0;
+  const leftRise = x < -16 ? Math.pow((-x - 16) / 38, 1.75) * 11.5 : 0;
+  const rightRise = x > 24 ? Math.pow((x - 24) / 34, 1.75) * 10.5 : 0;
   const wfD = Math.hypot((x - 33) / 13, (z + 86) / 11);
   const wfBluff = wfD < 1.3 ? (1 - smoothstep(wfD / 1.3)) * 16.0 : 0;
   const backSlope = z < -76 ? Math.pow((-z - 76) / 28, 1.35) * 4.5 * (0.4 + 0.6 * clamp(Math.abs(x) / 38, 0, 1)) : 0;
@@ -656,56 +656,7 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
   stampSpruce(nearVol, -16.5, l1TerrainHeight(-16.5, -20), -20, 14.0, 811);
   stampSpruce(nearVol, -18.5, l1TerrainHeight(-18.5, -36), -36, 15.5, 823);
 
-  // CRISP 0.25m FINE-VOXEL FOREGROUND PROPS: airy two-rail wooden fence, 2 readable grazing sheep, delicate flower clumps & mossy stones!
-  const finePropVol = new VoxelVolume(0.25);
-  // Airy rustic two-rail wooden pasture fence on the left meadow (0.25m posts + slim rails)
-  for (let fz = -12; fz >= -36; fz -= 3.5) {
-    const fy = l1TerrainHeight(-10.2, fz);
-    finePropVol.fillWorldBox(-10.32, fy, fz - 0.12, -10.08, fy + 1.25, fz + 0.12, 0x6e4422, CHUNK_MAT_OPAQUE, 6, 2);
-    if (fz > -36) {
-      const fy2 = l1TerrainHeight(-10.2, fz - 3.5);
-      const rY = (fy + fy2) * 0.5;
-      finePropVol.fillWorldBox(-10.26, rY + 0.42, fz - 3.5, -10.14, rY + 0.60, fz, 0x8c5a30, CHUNK_MAT_OPAQUE, 6, 2);
-      finePropVol.fillWorldBox(-10.26, rY + 0.88, fz - 3.5, -10.14, rY + 1.06, fz, 0x986438, CHUNK_MAT_OPAQUE, 6, 2);
-    }
-  }
-  // 2 adorable, readable 0.25m-voxel grazing sheep on the left sunlit meadow!
-  const stampFineSheep = (sx: number, sz: number, faceDir: number) => {
-    const sy = l1TerrainHeight(sx, sz);
-    // 4 crisp dark legs
-    for (const lx of [-0.30, 0.30]) {
-      for (const lz of [-0.36, 0.36]) {
-        finePropVol.fillWorldBox(sx + lx - 0.10, sy, sz + lz - 0.10, sx + lx + 0.10, sy + 0.45, sz + lz + 0.10, 0x383430, CHUNK_MAT_OPAQUE, 3, 1);
-      }
-    }
-    // Fluffy cream-white wool body
-    finePropVol.fillWorldBox(sx - 0.48, sy + 0.42, sz - 0.58, sx + 0.48, sy + 1.08, sz + 0.58, 0xfaf6ec, CHUNK_MAT_OPAQUE, 4, 1);
-    finePropVol.fillWorldBox(sx - 0.36, sy + 1.05, sz - 0.42, sx + 0.36, sy + 1.22, sz + 0.42, 0xffffff, CHUNK_MAT_OPAQUE, 3, 1);
-    // Dark charcoal head + cute white wool forelock
-    const hx = sx + faceDir * 0.62;
-    finePropVol.fillWorldBox(hx - 0.22, sy + 0.58, sz - 0.22, hx + 0.22, sy + 1.04, sz + 0.22, 0x383430, CHUNK_MAT_OPAQUE, 3, 1);
-    finePropVol.fillWorldBox(hx - 0.18, sy + 1.02, sz - 0.18, hx + 0.18, sy + 1.18, sz + 0.18, 0xfaf6ec, CHUNK_MAT_OPAQUE, 2, 1);
-  };
-  stampFineSheep(-7.4, -22.5, 1);
-  stampFineSheep(-12.2, -27.0, 1);
-  // Delicate 0.25m wildflower clumps (yellow buttercups, pink clover, white daisies) tucked along fence & path edges
-  for (const [fx, fz, hex] of [
-    [-8.8, -15.5, 0xffe038], [-9.1, -18.2, 0xff628c], [-7.8, -28.0, 0xfff8dc], [-9.5, -33.0, 0xffe038],
-    [7.4, -17.0, 0xff628c], [8.6, -21.5, 0xffe038], [7.2, -27.5, 0xfff8dc], [9.8, -32.0, 0xff628c],
-    [-5.8, -19.0, 0xffe038], [6.2, -24.0, 0xffe038],
-  ] as const) {
-    const fy = l1TerrainHeight(fx, fz);
-    finePropVol.fillWorldBox(fx - 0.12, fy, fz - 0.12, fx + 0.12, fy + 0.24, fz + 0.12, 0x2d8a2e, CHUNK_MAT_OPAQUE, 4, 1);
-    finePropVol.fillWorldBox(fx - 0.14, fy + 0.24, fz - 0.14, fx + 0.14, fy + 0.44, fz + 0.14, hex, CHUNK_MAT_OPAQUE, 4, 1);
-    finePropVol.fillWorldBox(fx + 0.22, fy, fz + 0.18, fx + 0.42, fy + 0.22, fz + 0.38, 0x3aa034, CHUNK_MAT_OPAQUE, 4, 1);
-    finePropVol.fillWorldBox(fx + 0.22, fy + 0.22, fz + 0.18, fx + 0.44, fy + 0.40, fz + 0.40, hex, CHUNK_MAT_OPAQUE, 4, 1);
-  }
-  // Subtle small mossy meadow stones (0.25m stepped, never chunky boxes)
-  for (const [rx, rz] of [[-9.6, -16.5], [9.4, -24.0]] as const) {
-    const ry = l1TerrainHeight(rx, rz);
-    finePropVol.fillWorldBox(rx - 0.45, ry - 0.1, rz - 0.40, rx + 0.45, ry + 0.38, rz + 0.40, 0x6a727a, CHUNK_MAT_OPAQUE, 8, 2);
-    finePropVol.fillWorldBox(rx - 0.28, ry + 0.35, rz - 0.25, rx + 0.28, ry + 0.52, rz + 0.25, 0x4ca23c, CHUNK_MAT_OPAQUE, 6, 2);
-  }
+  // Exact unquantized 0.10-0.22m foreground props (airy fence, 2 sheep, flower clumps) built in VoxelBuilder below!
   // Old boxy slab clouds removed — sculpted cumulus puffs built in cloudVol below.
   stampSoaringBirds(nearVol, [[-18, 28, -72], [-12, 31, -78], [16, 29, -68], [24, 33, -82]]);
 
@@ -767,15 +718,15 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
       }
     }
   };
-  stampCumulus(-52, 58, -172, 9.5, 4.2, 6.5);
-  stampCumulus(16, 68, -186, 10.5, 4.6, 7.0);
-  stampCumulus(64, 54, -168, 8.5, 3.8, 6.0);
+  stampCumulus(-44, 34, -148, 9.5, 4.2, 6.5);
+  stampCumulus(-8, 41, -162, 10.5, 4.6, 7.0);
+  stampCumulus(36, 37, -156, 9.5, 4.2, 6.5);
+  stampCumulus(68, 32, -146, 8.0, 3.6, 5.5);
   return [
     ...nearVol.extractChunks("l1_near", 96),
     ...midVol.extractChunks("l1_mid", 180),
     ...farVol.extractChunks("l1_far", 280),
     ...cloudVol.extractChunks("l1_cloud", 120),
-    ...finePropVol.extractChunks("l1_fine", 180),
   ];
 }
 
@@ -926,25 +877,109 @@ export function buildLevel01TimberCabinTarget(b: VoxelBuilder): [number, number,
   }
   b.add(9.4, 1.1 + 17 * 1.36, cz - 1.5, 2.95, 0.62, 2.95, VoxelMat.STONE_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-chimney");
 
-  // 8. BIG ICONIC RED POWDER BARREL (TNT) WITH BLAZING FUSE right on the sunlit stone plaza in front of the door!
+  // 8. TRUE ROUND RED POWDER BARREL (12-stave cylindrical profile, bulging waist, circular forged-iron bands & curved burning fuse!)
   const kz = cz + 13.8;
-  b.add(0, 0.30, kz, 5.4, 0.60, 5.4, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt-pad");
-  b.add(0, 1.25, kz, 3.8, 1.10, 3.8, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
-  b.add(0, 2.95, kz, 4.6, 2.40, 4.6, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
-  b.add(0, 4.65, kz, 3.8, 1.10, 3.8, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
-  // Forged dark-iron barrel hoops
-  b.add(0, 1.72, kz, 4.86, 0.36, 4.86, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  b.add(0, 4.18, kz, 4.86, 0.36, 4.86, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  // Bold cream-gold TNT band + crisp letters on front face
-  b.add(0, 2.95, kz + 2.36, 3.3, 1.05, 0.22, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
-  b.add(-1.0, 2.95, kz + 2.48, 0.58, 0.78, 0.16, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  b.add(0.0,  2.95, kz + 2.48, 0.58, 0.78, 0.16, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  b.add(1.0,  2.95, kz + 2.48, 0.58, 0.78, 0.16, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  // Curved braided fuse + blazing golden-orange starburst spark!
-  b.add(0, 5.55, kz, 0.42, 0.80, 0.42, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
-  b.add(0.28, 6.28, kz + 0.18, 1.35, 1.35, 1.35, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
-  b.add(-0.58, 6.75, kz + 0.35, 0.55, 0.55, 0.55, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
-  b.add(0.85, 6.65, kz - 0.12, 0.55, 0.55, 0.55, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+  // Circular stone plinth
+  b.add(0, 0.25, kz, 4.6, 0.50, 4.6, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt-pad");
+  b.add(0, 0.25, kz, 5.2, 0.50, 3.4, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt-pad");
+  b.add(0, 0.25, kz, 3.4, 0.50, 5.2, VoxelMat.GRANITE_LIGHT, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt-pad");
+
+  // Rounded cylindrical crimson barrel staves (bulging middle, tapered top & bottom!)
+  const barrelRings: [number, number, number][] = [
+    [0.85, 0.72, 1.75],
+    [1.55, 0.74, 2.02],
+    [2.30, 0.80, 2.22],
+    [3.10, 0.82, 2.28],
+    [3.90, 0.80, 2.20],
+    [4.62, 0.72, 1.98],
+    [5.25, 0.58, 1.70],
+  ];
+  for (const [ry, rh, rad] of barrelRings) {
+    // 12 staves around the circle for an unmistakably ROUND barrel silhouette!
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * Math.PI * 2;
+      const sx = Math.cos(ang) * (rad - 0.22);
+      const sz = kz + Math.sin(ang) * (rad - 0.22);
+      const mat = k % 3 === 0 ? VoxelMat.SHINGLE_DARK : VoxelMat.TNT;
+      b.add(sx, ry, sz, 0.76, rh, 0.76, mat, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
+    }
+    // Solid core fill
+    b.add(0, ry, kz, rad * 1.48, rh, rad * 1.48, VoxelMat.TNT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_TNT, "lodge-tnt");
+  }
+  // Wooden recessed barrel top lid
+  b.add(0, 5.58, kz, 2.9, 0.24, 2.9, VoxelMat.TIMBER_WARM, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  // Two circular forged-iron barrel bands wrapping the round silhouette!
+  for (const [hy, hrad] of [[1.62, 2.12], [4.54, 2.08]] as const) {
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * Math.PI * 2;
+      b.add(Math.cos(ang) * (hrad - 0.14), hy, kz + Math.sin(ang) * (hrad - 0.14), 0.78, 0.30, 0.78, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+    }
+  }
+  // Bold glowing TNT emblem plaque curved onto the front waist
+  b.add(0, 3.10, kz + 2.26, 2.4, 0.92, 0.22, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+  b.add(-0.72, 3.10, kz + 2.38, 0.42, 0.62, 0.14, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(0.0,   3.10, kz + 2.38, 0.42, 0.62, 0.14, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(0.72,  3.10, kz + 2.38, 0.42, 0.62, 0.14, VoxelMat.METAL_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  // Curved braided rope fuse + blazing orange-gold burning spark & flying embers!
+  b.add(0.0,  5.90, kz,       0.24, 0.52, 0.24, VoxelMat.TIMBER_DARK, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(0.22, 6.26, kz + 0.14, 0.22, 0.38, 0.22, VoxelMat.TIMBER_WARM, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(0.52, 6.52, kz + 0.32, 0.22, 0.26, 0.22, VoxelMat.TIMBER_WARM, VOXEL_FLAG_DESTRUCTIBLE, "lodge-tnt");
+  b.add(0.78, 6.72, kz + 0.42, 0.95, 0.95, 0.95, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+  b.add(0.25, 7.15, kz + 0.60, 0.36, 0.36, 0.36, VoxelMat.LAVA,        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+  b.add(1.32, 7.02, kz + 0.25, 0.34, 0.34, 0.34, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+  b.add(0.95, 7.45, kz + 0.55, 0.26, 0.26, 0.26, VoxelMat.LAVA,        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
+
+  // 9. EXACT UNQUANTIZED 0.10-0.22m FINE-VOXEL FOREGROUND PROPS (provably real 10-22cm cubes — ZERO grid quantization!)
+  // (a) Airy rustic two-rail wooden pasture fence along the left meadow (0.16m posts + slim 0.10m rails with wide open daylight!)
+  for (let fz = -12; fz >= -36; fz -= 3.2) {
+    const fy = l1TerrainHeight(-9.6, fz);
+    b.add(-9.6, fy + 0.58, fz, 0.16, 1.18, 0.16, VoxelMat.TIMBER_DARK, VOXEL_FLAG_STATIC_PROP);
+    b.add(-9.6, fy + 1.20, fz, 0.20, 0.08, 0.20, VoxelMat.TIMBER_WARM, VOXEL_FLAG_STATIC_PROP);
+    if (fz > -36) {
+      const fy2 = l1TerrainHeight(-9.6, fz - 3.2);
+      const rY = (fy + fy2) * 0.5;
+      b.add(-9.56, rY + 0.48, fz - 1.6, 0.09, 0.11, 3.2, VoxelMat.TIMBER_WARM, VOXEL_FLAG_STATIC_PROP);
+      b.add(-9.56, rY + 0.92, fz - 1.6, 0.09, 0.11, 3.2, VoxelMat.TIMBER_WARM, VOXEL_FLAG_STATIC_PROP);
+    }
+  }
+  // (b) 2 adorable, super-readable fine-voxel grazing sheep (0.12m legs, 0.18-0.22m sculpted fleece, dark face + crisp white eyes + ears!)
+  const addFineSheep = (sx: number, sz: number, dirX: number) => {
+    const sy = l1TerrainHeight(sx, sz);
+    // 4 slender 0.12m dark legs
+    for (const lx of [-0.26, 0.26]) {
+      for (const lz of [-0.34, 0.34]) {
+        b.add(sx + lx, sy + 0.24, sz + lz, 0.12, 0.48, 0.12, VoxelMat.METAL_DARK, VOXEL_FLAG_STATIC_PROP);
+      }
+    }
+    // Sculpted layered fluffy white wool body
+    b.add(sx, sy + 0.68, sz, 0.78, 0.54, 1.04, VoxelMat.SNOW, VOXEL_FLAG_STATIC_PROP);
+    b.add(sx, sy + 0.98, sz, 0.60, 0.18, 0.84, VoxelMat.SNOW, VOXEL_FLAG_STATIC_PROP);
+    b.add(sx - dirX * 0.48, sy + 0.72, sz, 0.18, 0.22, 0.18, VoxelMat.SNOW, VOXEL_FLAG_STATIC_PROP); // fluffy tail
+    // Charcoal head + white wool topknot + crisp white eyes + little ears!
+    const hx = sx + dirX * 0.54;
+    b.add(hx, sy + 0.76, sz, 0.36, 0.34, 0.36, VoxelMat.METAL_DARK, VOXEL_FLAG_STATIC_PROP);
+    b.add(hx, sy + 0.97, sz, 0.30, 0.14, 0.30, VoxelMat.SNOW, VOXEL_FLAG_STATIC_PROP);
+    b.add(hx + dirX * 0.16, sy + 0.80, sz - 0.11, 0.08, 0.08, 0.08, VoxelMat.SNOW, VOXEL_FLAG_STATIC_PROP);
+    b.add(hx + dirX * 0.16, sy + 0.80, sz + 0.11, 0.08, 0.08, 0.08, VoxelMat.SNOW, VOXEL_FLAG_STATIC_PROP);
+    b.add(hx - dirX * 0.04, sy + 0.84, sz - 0.23, 0.10, 0.12, 0.14, VoxelMat.METAL_DARK, VOXEL_FLAG_STATIC_PROP);
+    b.add(hx - dirX * 0.04, sy + 0.84, sz + 0.23, 0.10, 0.12, 0.14, VoxelMat.METAL_DARK, VOXEL_FLAG_STATIC_PROP);
+  };
+  addFineSheep(-6.8, -22.5, 1);
+  addFineSheep(-11.4, -27.5, 1);
+
+  // (c) Delicate 0.12m wildflower clumps tucked near the fence & path edges
+  for (const [fx, fz, fMat] of [
+    [-8.4, -15.5, VoxelMat.FLOWER_YELLOW], [-8.8, -18.5, VoxelMat.FLOWER_PINK],
+    [-6.2, -26.5, VoxelMat.FLOWER_YELLOW], [6.4, -17.5, VoxelMat.FLOWER_PINK],
+    [7.8, -21.5, VoxelMat.FLOWER_YELLOW], [6.8, -27.0, VoxelMat.FLOWER_PINK],
+    [-4.8, -17.0, VoxelMat.FLOWER_YELLOW], [5.2, -20.5, VoxelMat.FLOWER_YELLOW],
+  ] as const) {
+    const fy = l1TerrainHeight(fx, fz);
+    for (const [ox, oz, h] of [[0, 0, 0.22], [0.18, 0.14, 0.18], [-0.15, 0.16, 0.20]] as const) {
+      b.add(fx + ox, fy + h * 0.5, fz + oz, 0.07, h, 0.07, VoxelMat.GRASS, VOXEL_FLAG_STATIC_PROP);
+      b.add(fx + ox, fy + h + 0.06, fz + oz, 0.13, 0.12, 0.13, fMat, VOXEL_FLAG_STATIC_PROP);
+    }
+  }
 
   return [0, 3.2, kz];
 }

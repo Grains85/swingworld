@@ -492,13 +492,13 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 							const float DZ = SZ - Packet.Tee.Z;
 							const float DX = SX - Packet.Tee.X;
 							const float Dist = FMath::Sqrt(DX * DX + DZ * DZ);
-							if (Dist < 3.4f || Dist > 46.f || DZ > 2.5f) continue;
+							if (Dist < 2.0f || Dist > 56.f || DZ > 6.0f) continue;
 							const uint32 H = (uint32)(FMath::RoundToInt(SX * 13.f) * 73856093 ^ FMath::RoundToInt(SZ * 17.f) * 19349663);
 							const float R0 = (float)(H & 1023u) / 1023.f;
 							const float R1 = (float)((H >> 10) & 1023u) / 1023.f;
 							const float R2 = (float)((H >> 20) & 1023u) / 1023.f;
-							const float Density = (Dist < 22.f) ? 0.55f : (Dist < 34.f ? 0.34f : 0.16f);
-							if (R0 < Density && GrassBladesDark.Num() + GrassBladesLight.Num() < 5500)
+							const float Density = (Dist < 28.f) ? 0.84f : (Dist < 42.f ? 0.52f : 0.25f);
+							if (R0 < Density && GrassBladesDark.Num() + GrassBladesLight.Num() < 8500)
 							{
 								const int32 Count = (Dist < 18.f && R1 > 0.35f) ? 3 : ((Dist < 30.f && R1 > 0.55f) ? 2 : 1);
 								for (int32 BI = 0; BI < Count; BI++)
@@ -532,18 +532,27 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const bool bFlipWind = FVector::DotProduct(FVector::CrossProduct(P2 - P0, P1 - P0), N) > 0.f;
 
 				// Astra Pass 2: dimensional directional shading (warm sunlit left/top vs cool blue-shaded right/back) + rich organic grass + crisp contact AO
-				const float Shade = (Dir == 2) ? 1.04f : (Dir == 3) ? 0.74f : (Dir == 1 || Dir == 4) ? 1.02f : 0.82f;
-				const FLinearColor SkyTint = (Dir == 0 || Dir == 5) ? FLinearColor(0.88f, 0.95f, 1.08f, 1.f) : ((Dir == 3) ? FLinearColor(0.90f, 0.98f, 0.96f, 1.f) : FLinearColor(1.04f, 1.00f, 0.94f, 1.f));
+				const float Shade = (Dir == 2) ? 1.08f : (Dir == 3) ? 0.72f : (Dir == 1 || Dir == 4) ? 1.02f : 0.80f;
+				const FLinearColor SkyTint = (Dir == 0 || Dir == 5) ? FLinearColor(0.95f, 0.98f, 1.02f, 1.f) : ((Dir == 3) ? FLinearColor(0.92f, 0.95f, 0.90f, 1.f) : FLinearColor(1.05f, 1.01f, 0.92f, 1.f));
 				FLinearColor RawCol = FLinearColor::FromSRGBColor(FColor(Q.R, Q.G, Q.B, 255));
-				// Tame overly bright yellow-green grass into lush Bomb-Card emerald with multiscale organic meadow patches!
-				if ((int32)Q.G > (int32)Q.R + 10 && (int32)Q.G > (int32)Q.B + 16)
+				// Warm, opaque, saturated natural greens — ZERO pale teal/blue shift on conifers or hills!
+				if ((int32)Q.G > (int32)Q.R + 8 && (int32)Q.G > (int32)Q.B + 12)
 				{
 					const float Macro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.14f + FMath::Sin(Q.Z * 0.11f) * 1.8f);
 					const float Micro = 0.5f + 0.5f * FMath::Sin(Q.X * 0.55f - Q.Z * 0.48f);
-					const float Var = FMath::Lerp(0.82f, 1.12f, Macro * 0.7f + Micro * 0.3f);
-					RawCol.R = RawCol.R * 0.64f * Var;
-					RawCol.G = RawCol.G * 0.82f * Var;
-					RawCol.B = FMath::Min(1.f, RawCol.B * 1.12f + 0.018f) * Var;
+					const float Var = FMath::Lerp(0.86f, 1.14f, Macro * 0.7f + Micro * 0.3f);
+					if (Bucket == 3)
+					{
+						RawCol.R = RawCol.R * 0.82f * Var;
+						RawCol.G = RawCol.G * 0.88f * Var;
+						RawCol.B = RawCol.B * 0.68f * Var;
+					}
+					else
+					{
+						RawCol.R = RawCol.R * 1.06f * Var;
+						RawCol.G = RawCol.G * 0.94f * Var;
+						RawCol.B = RawCol.B * 0.58f * Var;
+					}
 				}
 				const FLinearColor BaseCol = RawCol * Shade * SkyTint;
 				const float Aos[4] = { FMath::Lerp(0.46f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao3 / 255.f) };
@@ -586,6 +595,23 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			}
 			PMC->RegisterComponent();
 			OutParts.Add(PMC);
+		}
+		// Spawn the 4 instanced 0.15-0.32m 3D voxel grass tuft & wildflower ISMs!
+		UE_LOG(LogTemp, Display, TEXT("VOXEL_GRASS_TUFTS: dark=%d light=%d yellow=%d pink=%d"), GrassBladesDark.Num(), GrassBladesLight.Num(), WildflowerYellow.Num(), WildflowerPink.Num());
+		if (CubeMesh)
+		{
+			auto SpawnTuftISM = [&](const TArray<FTransform>& List, const FColor& Col, float Rough)
+			{
+				if (List.Num() == 0) return;
+				UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(Col), false, Rough, false), false);
+				ISM->SetCastShadow(false);
+				ISM->SetCullDistances(0, 6000);
+				ISM->AddInstances(List, false, false);
+			};
+			SpawnTuftISM(GrassBladesDark,  FColor(46, 134, 30), 0.92f);
+			SpawnTuftISM(GrassBladesLight, FColor(108, 186, 44), 0.88f);
+			SpawnTuftISM(WildflowerYellow, FColor(255, 224, 52), 0.72f);
+			SpawnTuftISM(WildflowerPink,   FColor(255, 118, 168), 0.72f);
 		}
 	}
 

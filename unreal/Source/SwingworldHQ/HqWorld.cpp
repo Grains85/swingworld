@@ -935,10 +935,10 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	if (Water) { Water->SetVisibility(false); Water->SetHiddenInGame(true); }
 	if (SunLight)
 	{
-		SunLight->SetWorldRotation(FRotator(-42.f, 58.f, 0.f));
-		SunLight->SetIntensity(18.0f);
+		SunLight->SetWorldRotation(FRotator(-48.f, 50.f, 0.f));
+		SunLight->SetIntensity(16.8f);
 		SunLight->bUseTemperature = true;
-		SunLight->Temperature = 4950.f;
+		SunLight->Temperature = 5150.f;
 		SunLight->SetLightColor(FLinearColor(1.0f, 0.95f, 0.86f));
 		SunLight->LightSourceAngle = 0.85f;
 		SunLight->DynamicShadowCascades = 2;
@@ -966,7 +966,7 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	}
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(0.48f); // Rich warm-sun vs cool-shadow contrast without washing out!
+		SkyLight->SetIntensity(0.56f); // Rich warm-sun vs cool-shadow contrast without washing out!
 		SkyLight->IndirectLightingIntensity = 0.92f;
 		SkyLight->SetLightColor(FLinearColor(0.62f, 0.80f, 1.0f));
 		SkyLight->LowerHemisphereColor = FLinearColor(0.14f, 0.14f, 0.10f, 1.f);
@@ -974,9 +974,9 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	}
 	if (HeightFog)
 	{
-		HeightFog->FogDensity = 0.00010f;
+		HeightFog->FogDensity = 0.00008f;
 		HeightFog->FogHeightFalloff = 0.16f;
-		HeightFog->StartDistance = 15000.f; // 150m: ONLY distant alpine peaks, lodge & pines stay razor sharp!
+		HeightFog->StartDistance = 16000.f; // 150m: ONLY distant alpine peaks, lodge & pines stay razor sharp!
 		HeightFog->FogMaxOpacity = 0.14f;
 		HeightFog->FogInscatteringLuminance = FLinearColor(0.68f, 0.86f, 1.0f, 1.f);
 		HeightFog->MarkRenderStateDirty();
