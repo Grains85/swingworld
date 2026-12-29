@@ -16,7 +16,7 @@ import { VoxelBuilder } from "./builder";
 import {
   MobKind,
   VOXEL_FLAG_BANNER,
-  VOXEL_FLAG_BOSS,
+
   VOXEL_FLAG_DESTRUCTIBLE,
   VOXEL_FLAG_GLOW,
   VOXEL_FLAG_TARGET,
@@ -25,7 +25,7 @@ import {
   type VoxelSceneSpec,
 } from "./palette";
 import { REGION1_ID, REGION1_PLACES, REGION1_QUEST_TARGETS } from "./storyQuest";
-import { buildGrandFairytaleCastle025, buildSunlitMeadow025 } from "./voxelHeroKit";
+import { buildGrandFairytaleCastle025, buildSunlitMeadow025, appendSlimeKingVoxels, appendFacetedCrystalVoxels } from "./voxelHeroKit";
 import {
   CHUNK_MAT_EMISSIVE,
   CHUNK_MAT_FOLIAGE,
@@ -1042,7 +1042,13 @@ function emitHeightfieldRing(
         topHex = f > 0.5 ? 0x468f5c : 0x3b7f52;
       }
 
-      const [tr, tg, tb] = varyHexColor(topHex, ix, Math.round(h), iz, 12, 4);
+      // Distant peaks: calm horizontal rock strata (bands every ~12 m) instead of an empty white face
+      if (h >= 42 && !inVolcano && !inDesert) {
+        const band = Math.floor((h + noise2D(wx * 0.012, wz * 0.012, 77) * 9) / 12) % 3;
+        if (band === 0) topHex = h >= 94 ? 0x9fc3e2 : h >= 64 ? 0x6b97bf : 0x578aa6;
+        else if (band === 1) topHex = h >= 94 ? 0xc4ddf1 : h >= 64 ? 0x86b0d4 : 0x6ea0ba;
+      }
+      const [tr, tg, tb] = varyHexColor(topHex, ix, Math.round(h), iz, h >= 42 ? 4 : 10, 3);
       // Top face (+Y)
       const aoT = maxDrop > step * 2 ? 236 : 255;
       st.push(wx, h, wz, step, step, tr, tg, tb, FACE_PY, CHUNK_MAT_OPAQUE, aoT, aoT, aoT, aoT);
@@ -1066,7 +1072,8 @@ function emitHeightfieldRing(
                 : h >= 64
                   ? 0x79a4ca
                   : 0x6394af;
-          const [sr, sg, sb] = varyHexColor(sideHex, ix + dir, Math.round(h), iz, 14, 4);
+          const sideBand = h >= 42 && !inVolcano && !inDesert && Math.floor((nbH + span * 0.5 + noise2D(wx * 0.012, wz * 0.012, 77) * 9) / 12) % 3 === 0;
+          const [sr, sg, sb] = varyHexColor(sideBand ? 0x6f9cc0 : sideHex, ix + dir, Math.round(h), iz, h >= 42 ? 4 : 12, 3);
           st.push(
             wx + ox,
             nbH + span * 0.5,
@@ -1266,79 +1273,12 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
     }
   }
 
-  // === PLACE 3: SHIELD CRYSTALS & GIANT 14m SLIME KING BOSS ===
+  // === PLACE 3: FACETED SHIELD CRYSTALS & ROUNDED SLIME KING (portable fine voxels, BKVX v1) ===
   for (const cr of [REGION1_QUEST_TARGETS.crystalLeft, REGION1_QUEST_TARGETS.crystalRight]) {
-    for (let dy = -2; dy <= 3; dy++) {
-      const s = dy === 3 ? 1.5 : dy === -2 ? 2.8 : 2.3;
-      b.add(
-        cr.x, cr.y + dy * 1.15, cr.z,
-        s, 1.12, s,
-        dy % 2 === 0 ? VoxelMat.CRYSTAL_MAGENTA : VoxelMat.CRYSTAL_CYAN,
-        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET,
-        cr.tag,
-      );
-    }
+    const gy = region1GroundY(cr.x, cr.z);
+    appendFacetedCrystalVoxels(b, cr.x, Math.min(gy, cr.y - 2.4), cr.z, cr.tag, cr === REGION1_QUEST_TARGETS.crystalLeft);
   }
-
-  // GIANT 14m TALL SLIME KING BOSS (x=18, z=-282, y=20.0..34.0!)
-  const bx = 18;
-  const by = 21.8;
-  const bz = -282;
-  // Sculpted 10m wide x 9m tall x 8m deep vibrant emerald slime torso (voxel shell so it shatters cleanly!)
-  for (let iy = 0; iy < 10; iy++) {
-    const wy = by + 0.5 + iy * 0.92;
-    const wHalf = iy < 2 ? 5.2 : iy > 7 ? 4.4 : 4.8;
-    const dHalf = iy < 2 ? 4.2 : 3.6;
-    for (let ix = -Math.round(wHalf); ix <= Math.round(wHalf); ix++) {
-      for (let iz = -Math.round(dHalf); iz <= Math.round(dHalf); iz++) {
-        // Hollow interior shell to keep voxel count brisk while looking solid & huge!
-        const isShell = Math.abs(ix) >= Math.round(wHalf) - 1 || Math.abs(iz) >= Math.round(dHalf) - 1 || iy === 0 || iy === 9;
-        if (!isShell) continue;
-        // Skip eyes & grin slots on front face
-        const onFront = iz >= Math.round(dHalf) - 1;
-        let mat: (typeof VoxelMat)[keyof typeof VoxelMat] = (ix + iy + iz) % 3 === 0 ? VoxelMat.GRASS : VoxelMat.GRASS_BRIGHT;
-        let flags = VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS;
-        if (onFront && iy >= 5 && iy <= 6 && (Math.abs(ix - -2) <= 0.8 || Math.abs(ix - 2) <= 0.8)) {
-          mat = iy === 6 && (ix === -2 || ix === 2) ? VoxelMat.SNOW : VoxelMat.OBSIDIAN;
-        } else if (onFront && iy === 2 && Math.abs(ix) <= 2) {
-          mat = VoxelMat.OBSIDIAN;
-        } else if (onFront && iy === 3 && Math.abs(ix) === 3) {
-          mat = VoxelMat.OBSIDIAN;
-        }
-        b.add(bx + ix * 0.95, wy, bz + iz * 0.95, 0.95, 0.95, 0.95, mat, flags, "p3-boss");
-      }
-    }
-  }
-  // Raised chunky Slime King arms!
-  for (const side of [-1, 1]) {
-    for (let s = 0; s < 5; s++) {
-      b.add(bx + side * (5.6 + s * 0.55), by + 4.8 + s * 0.8, bz + 1.2, 1.5, 1.5, 1.5, VoxelMat.GRASS_BRIGHT, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_BOSS, "p3-boss");
-    }
-  }
-
-  // GIANT JEWELED GOLDEN CROWN (y = 28.5..33.8 -> total Boss height ~14m!)
-  const crown = REGION1_QUEST_TARGETS.crown;
-  for (let ix = -3; ix <= 3; ix++) {
-    for (let iz = -2; iz <= 2; iz++) {
-      if (Math.abs(ix) < 2 && Math.abs(iz) < 1) continue;
-      b.add(
-        crown.x + ix * 0.95, crown.y + 1.1, crown.z + iz * 0.95,
-        0.95, 1.3, 0.95,
-        VoxelMat.GOLD,
-        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS,
-        crown.tag,
-      );
-    }
-  }
-  // Tall crown spikes + glowing cyan & magenta jewels
-  for (const sx of [-2.8, -1.0, 1.0, 2.8]) {
-    b.add(crown.x + sx, crown.y + 2.6, crown.z + 1.9, 1.0, 2.0, 1.0, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, crown.tag);
-    b.add(crown.x + sx, crown.y + 2.4, crown.z - 1.9, 1.0, 1.8, 1.0, VoxelMat.GOLD, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, crown.tag);
-  }
-  b.add(crown.x, crown.y + 3.4, crown.z + 2.0, 1.2, 1.4, 0.9, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, crown.tag);
-  b.add(crown.x - 1.9, crown.y + 2.0, crown.z + 2.2, 0.9, 0.9, 0.7, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, crown.tag);
-  b.add(crown.x + 1.9, crown.y + 2.0, crown.z + 2.2, 0.9, 0.9, 0.7, VoxelMat.CRYSTAL_MAGENTA, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW | VOXEL_FLAG_TARGET | VOXEL_FLAG_BOSS, crown.tag);
-
+  appendSlimeKingVoxels(b, 18, 21.6, -281, REGION1_QUEST_TARGETS.crown.tag);
   // Destructible keep courtyard crenellations & banners (extra satisfying golf destruction + keeps >2500 voxel richness!)
   for (let i = 0; i < 16; i++) {
     const cx = 6 + i * 1.6;
@@ -1369,7 +1309,7 @@ function buildDestructibleTargetsAndBoss(b: VoxelBuilder): void {
   b.add(-140, 108, -490, 4, 8, 4, VoxelMat.CRYSTAL_CYAN, VOXEL_FLAG_GLOW);
   b.add(24, 112, -540, 6, 4, 4, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
   b.add(190, 96, -495, 6, 6, 6, VoxelMat.GOLD, VOXEL_FLAG_GLOW);
-  b.add(-42, 168, -650, 10, 8, 10, VoxelMat.LAVA, VOXEL_FLAG_GLOW);
+  b.add(-620, 120, -650, 10, 8, 10, VoxelMat.LAVA, VOXEL_FLAG_GLOW); // moved with the volcano so no orange square floats by the left peak
 }
 
 // ----------------------------------------------------------------------------
@@ -1400,7 +1340,7 @@ function getOrBuildRegion1Chunks(): VoxelChunkData[] {
   );
 
   const castle025Chunks = buildGrandFairytaleCastle025(18, 20.0, -282);
-  const meadow025Chunks = buildSunlitMeadow025(-38, 34, -256, -204, region1GroundY);
+  const meadow025Chunks = buildSunlitMeadow025(-60, 64, -262, -176, region1GroundY);
   const horizonChunks = buildHorizonLandmarksAndClouds();
 
   cachedTerrainChunks = [

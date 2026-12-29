@@ -1,4 +1,4 @@
-import { buildSlimeKingHeroRig, buildFacetedCrystalCluster, buildVictoryDebrisBurst } from "./voxelHeroKit";
+import { buildVictoryDebrisBurst } from "./voxelHeroKit";
 // ============================================================================
 // Blockkaos Trilogy Mode — Story (15 stages), Bomb (20 levels), Range (5 modes)
 // Implements BOTH GameMode (Three.js InstancedMesh Web fallback) AND HqSource
@@ -587,7 +587,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       const oc = this.worldChangesGroup.getObjectByName('r2OreCart'); if (oc) oc.visible = r2.stage0Done;
       const rb = this.worldChangesGroup.getObjectByName('r2ResBeams'); if (rb) rb.visible = r2.stage1Done;
       const rv = this.worldChangesGroup.getObjectByName('r2Victory'); if (rv) rv.visible = r2.golemDefeated;
-      if (r2.golemDefeated) { for (let vi = 0; vi < this.spec.voxels.length; vi++) { const vx = this.spec.voxels[vi]; if (vx.alive && (vx.tag === 'r2-golem-body' || vx.tag === 'r2-golem-core' || vx.tag === 'r2-shoulder-left' || vx.tag === 'r2-shoulder-right')) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); } } }
+      if (r2.golemDefeated) { for (let vi = 0; vi < this.spec.voxels.length; vi++) { const vx = this.spec.voxels[vi]; if (vx.alive && (vx.tag === 'r2-golem-body' || vx.tag === 'r2-golem-core' || vx.tag === 'r2-shoulder-left' || vx.tag === 'r2-shoulder-right')) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); } } }
     } else if (this.worldChangesGroup && this.spec.regionId === REGION1_ID) {
       const r1 = this.storyQuestProgress.region1;
       const br = this.worldChangesGroup.getObjectByName('rebuiltBridge');
@@ -613,13 +613,19 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       if (r1.bellRung) {
         for (let vi = 0; vi < this.spec.voxels.length; vi++) {
           const vx = this.spec.voxels[vi];
-          if (vx.alive && vx.tag === 'p1-gate') { vx.alive = false; this.hideWebVoxel(vi, vx.mat); }
+          if (vx.alive && vx.tag === 'p1-gate') { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
         }
       }
       if (r1.bossDefeated) {
         for (let vi = 0; vi < this.spec.voxels.length; vi++) {
           const vx = this.spec.voxels[vi];
-          if (vx.alive && (vx.tag === 'p3-boss' || vx.tag === 'quest-crown')) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); }
+          if (vx.alive && (vx.tag === 'p3-boss' || vx.tag === 'quest-crown')) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
+        }
+      }
+      if (r1.crystalLeft || r1.crystalRight) {
+        for (let vi = 0; vi < this.spec.voxels.length; vi++) {
+          const vx = this.spec.voxels[vi];
+          if (vx.alive && ((r1.crystalLeft && vx.tag === 'quest-crystal-left') || (r1.crystalRight && vx.tag === 'quest-crystal-right'))) { vx.alive = false; this.hideWebVoxel(vi, vx.mat); this.hqRemovedQueue.push(vi); }
         }
       }
     }
@@ -1439,10 +1445,10 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
       }
       wc.add(heroBanners);
       // Reusable 16m Rounded Translucent Slime King + Faceted Crystal Clusters + Victory Debris Burst (voxelHeroKit.ts)
-      const slimeGloss = buildSlimeKingHeroRig(18, 21.6, -280);
+      const slimeGloss = new THREE.Group(); // king is portable spec.voxels now
       slimeGloss.name = 'slimeGloss';
-      const crysL = buildFacetedCrystalCluster(6.2, 20.0, -267, 0xe848ff, 0x38f2ff, 'heroCrystalL'); crysL.scale.setScalar(1.25);
-      const crysR = buildFacetedCrystalCluster(29.8, 20.0, -267, 0x38f2ff, 0xe848ff, 'heroCrystalR'); crysR.scale.setScalar(1.25);
+      const crysL = new THREE.Group(); crysL.name = 'heroCrystalL';
+      const crysR = new THREE.Group(); crysR.name = 'heroCrystalR';
       const vDebris = buildVictoryDebrisBurst(18, 22.0, -282);
       vDebris.visible = false;
       wc.add(crysL, crysR, vDebris);
@@ -1525,8 +1531,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
         const v = this.spec.voxels[vIdx];
         DUMMY.position.set(v.x, v.y, v.z);
         DUMMY.rotation.set(0, 0, 0);
-        const hideForHero = this.spec?.regionId === REGION1_ID && !!v.tag && (v.tag === "p3-boss" || v.tag.includes("boss") || v.tag.includes("crystal") || v.tag.includes("crown"));
-        if (hideForHero) DUMMY.scale.set(0.001, 0.001, 0.001); else DUMMY.scale.set(v.sx, v.sy, v.sz);
+        DUMMY.scale.set(v.sx, v.sy, v.sz);
         DUMMY.updateMatrix();
         mesh.setMatrixAt(k, DUMMY.matrix);
         map.set(vIdx, k);

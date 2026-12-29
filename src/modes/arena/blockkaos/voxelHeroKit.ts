@@ -202,65 +202,84 @@ export function buildSunlitMeadow025(
   groundAt: (x: number, z: number) => number,
 ): VoxelChunkData[] {
   const vol = new VoxelVolume(0.25);
-  // 1. MOWED STRIPED GOLF FAIRWAY curving organically from Tee 3 (-10, -206) straight to Slime King (18, -264)!
-  for (let z = zMin; z <= zMax; z += 0.5) {
-    const t = Math.max(0, Math.min(1, (z - -204) / (-262 - -204)));
-    const centerX = -8 + t * 24 + Math.sin(t * Math.PI * 1.4) * 3.8;
-    const halfW = 7.6 + Math.sin(z * 0.14) * 1.5 + Math.cos(z * 0.27) * 0.8;
-    const stripe = Math.floor((z + 300) / 3.2) % 2;
-    const fwCol = stripe === 0 ? 0x82eb52 : 0x3da830;
-    const x0 = Math.max(xMin, centerX - halfW);
-    const x1 = Math.min(xMax, centerX + halfW);
-    const gy = 19.55;
-    vol.fillWorldBox(x0 - 0.8, gy - 0.05, z, x1 + 0.8, gy + 0.28, z + 0.5, 0x35962c, CHUNK_MAT_OPAQUE, 2);
-    vol.fillWorldBox(x0, gy + 0.22, z, x1, gy + 0.42, z + 0.5, fwCol, CHUNK_MAT_OPAQUE, 2);
-  }
-  // 2. RICH NATURAL MEADOW FRAMING BOTH SIDES: tall layered grass clusters, rounded shrubs & grouped wildflower beds!
-  const flowerBeds = [0xffe042, 0xffffff, 0xff627e, 0x70c6ff, 0xffa838];
-  const grassCols = [0x3ea832, 0x4ebc3c, 0x33942b, 0x60cc46];
-  const shrubCols = [0x2d8830, 0x3aa03a, 0x257428, 0x4cb544];
-  let idx = 0;
-  for (let z = zMin; z <= zMax; z += 1.45) {
-    const t = Math.max(0, Math.min(1, (z - -204) / (-262 - -204)));
-    const centerX = -8 + t * 24 + Math.sin(t * Math.PI * 1.4) * 3.8;
-    const halfW = 8.2 + Math.sin(z * 0.14) * 1.5 + Math.cos(z * 0.27) * 0.8;
-    for (let x = xMin; x <= xMax; x += 1.55) {
-      idx++;
-      const jx = x + Math.sin(idx * 12.7) * 0.55;
-      const jz = z + Math.cos(idx * 19.3) * 0.55;
-      const distEdge = Math.abs(jx - centerX) - halfW;
-      if (distEdge < 0) continue;
-      const gy = Math.round(groundAt(jx, jz)) + 0.50;
-      const h = (idx * 37) % 100;
-      if (distEdge > 3.6 && h < 16) {
-        const r = 0.85 + (h % 3) * 0.28;
-        const sh = 0.95 + (h % 3) * 0.35;
-        vol.fillEllipsoid(jx, gy + sh * 0.55, jz, r, sh * 0.65, r, shrubCols, CHUNK_MAT_FOLIAGE, 6, 0.85);
-      } else if (h < 62) {
-        const gc = grassCols[idx % grassCols.length];
-        const th = 0.55 + (h % 4) * 0.18;
-        for (const [bx, bz, sc] of [[0, 0, 1.0], [0.28, 0.18, 0.82], [-0.24, 0.22, 0.72]]) {
-          vol.fillWorldBox(jx + bx - 0.12, gy - 0.05, jz + bz - 0.12, jx + bx + 0.12, gy + th * sc, jz + bz + 0.12, gc, CHUNK_MAT_FOLIAGE, 4);
-        }
-      } else if (h < 88) {
-        const fc = flowerBeds[Math.floor((jx * 0.18 + jz * 0.15 + 100)) % flowerBeds.length];
-        for (const [ox, oz, sh] of [[0, 0, 0.62], [0.32, 0.22, 0.52], [-0.3, 0.18, 0.55], [0.12, -0.32, 0.48], [-0.22, -0.24, 0.58]]) {
-          vol.fillWorldBox(jx + ox - 0.09, gy - 0.05, jz + oz - 0.09, jx + ox + 0.09, gy + sh, jz + oz + 0.09, 0x3ba634, CHUNK_MAT_FOLIAGE, 4);
-          vol.fillWorldBox(jx + ox - 0.14, gy + sh - 0.04, jz + oz - 0.14, jx + ox + 0.14, gy + sh + 0.24, jz + oz + 0.14, fc, CHUNK_MAT_OPAQUE, 4);
-        }
-      } else {
-        vol.fillWorldBox(jx - 0.55, gy - 0.1, jz - 0.45, jx + 0.55, gy + 0.45, jz + 0.45, 0x8e969e, CHUNK_MAT_OPAQUE, 4);
-        vol.fillWorldBox(jx - 0.45, gy + 0.35, jz - 0.35, jx + 0.35, gy + 0.58, jz + 0.35, 0x4fb53e, CHUNK_MAT_FOLIAGE, 4);
+  const STEP = 0.25;
+  // Fairway centreline: gentle curve from the tee up to the Slime King.
+  const centre = (z: number): number => {
+    const t = Math.max(0, Math.min(1, (z - -204) / (-264 - -204)));
+    return -8 + t * 26 + Math.sin(t * Math.PI) * 2.2;
+  };
+  const halfWidth = (z: number): number => 8.0 + Math.sin(z * 0.09) * 1.1 + Math.sin(z * 0.23 + 1.3) * 0.5;
+  // Distance along the centreline (arc length) so mowing bands stay perpendicular to the curve.
+  const arc = (z: number): number => {
+    let d = 0;
+    for (let zz = -200; zz > z; zz -= 0.5) {
+      const dx = centre(zz - 0.5) - centre(zz);
+      d += Math.hypot(dx, 0.5);
+    }
+    return d;
+  };
+  const topAt = (x: number, z: number): number => Math.round(groundAt(x, z) / 0.5) * 0.5;
+  const LIGHT = 0x8ee656;
+  const DARK = 0x46a832;
+  const ROUGH = 0x3f9a30;
+  // 1. Continuous surface: rough collar + clean alternating mowing bands, sampled on the 0.25 m grid.
+  for (let z = zMin; z <= zMax; z += STEP) {
+    const c = centre(z);
+    const hw = halfWidth(z);
+    const band = Math.floor(arc(z) / 4.0) % 2;
+    for (let x = xMin; x <= xMax; x += STEP) {
+      const d = Math.abs(x - c);
+      const g = topAt(x, z);
+      if (d <= hw) {
+        vol.fillWorldBox(x, g - 0.2, z, x + STEP, g + 0.14, z + STEP, band === 0 ? LIGHT : DARK, CHUNK_MAT_OPAQUE, 1);
+      } else if (d <= hw + 1.5) {
+        vol.fillWorldBox(x, g - 0.2, z, x + STEP, g + 0.08, z + STEP, ROUGH, CHUNK_MAT_OPAQUE, 1);
       }
     }
   }
-  // Charming medieval timber fairway fence posts along left & right meadow edge
-  for (const [px, pz] of [[-17.5, -224], [-13.5, -238], [13.5, -228], [21.5, -242]]) {
-    vol.fillMasonryBox(px - 0.28, 19.4, pz - 0.28, px + 0.28, 21.3, pz + 0.28, PAL_TIMBER, 2);
-    vol.fillWorldBox(px - 0.34, 21.2, pz - 0.34, px + 0.34, 21.55, pz + 0.34, 0xffd242, CHUNK_MAT_OPAQUE, 2);
+  // 2. Sides: fine grass tufts, rounded shrubs and grouped 0.25 m flower clusters (no crate-like cubes).
+  const flowerCols = [0xfff1f6, 0xff6f91, 0xb58cff, 0xfff1f6, 0x8fd0ff, 0xffd86b];
+  const tuftCols = [0x3f9e32, 0x4fb53c, 0x358c2c, 0x5cc446];
+  const shrubCols = [0x2f8a30, 0x3a9c38, 0x287a2a];
+  let idx = 0;
+  for (let z = zMin; z <= zMax; z += 1.3) {
+    for (let x = xMin; x <= xMax; x += 1.3) {
+      idx++;
+      const jx = x + Math.sin(idx * 12.7) * 0.5;
+      const jz = z + Math.cos(idx * 19.3) * 0.5;
+      const d = Math.abs(jx - centre(jz)) - halfWidth(jz);
+      if (d < 1.8) continue;
+      const g = topAt(jx, jz) + 0.05;
+      const h = (idx * 37) % 100;
+      if (d > 5 && h < 14) {
+        const r = 0.9 + (h % 3) * 0.25;
+        vol.fillEllipsoid(jx, g + 0.55, jz, r, 0.7 + (h % 2) * 0.2, r, shrubCols, CHUNK_MAT_FOLIAGE, 5, 0.85);
+      } else if (h < 70) {
+        const gc = tuftCols[idx % tuftCols.length];
+        const th = 0.5 + (h % 3) * 0.25;
+        vol.fillWorldBox(jx - 0.125, g, jz - 0.125, jx + 0.125, g + th, jz + 0.125, gc, CHUNK_MAT_FOLIAGE, 3);
+        vol.fillWorldBox(jx + 0.25, g, jz + 0.125, jx + 0.5, g + th * 0.7, jz + 0.375, gc, CHUNK_MAT_FOLIAGE, 3);
+        vol.fillWorldBox(jx - 0.5, g, jz + 0.25, jx - 0.25, g + th * 0.8, jz + 0.5, gc, CHUNK_MAT_FOLIAGE, 3);
+      } else if (h < 93) {
+        // grouped cluster: 4-6 tiny 0.25 m blossoms of one colour, with short stems
+        const fc = flowerCols[Math.floor(Math.abs(jx * 0.21 + jz * 0.13)) % flowerCols.length];
+        const offs: Array<[number, number]> = [[0, 0], [0.5, 0.25], [-0.5, 0.25], [0.25, -0.5], [-0.25, 0.5], [0.75, -0.25]];
+        const n = 4 + (h % 3);
+        for (let k = 0; k < n; k++) {
+          const [ox, oz] = offs[k];
+          const sh = 0.35 + ((k * 7 + h) % 3) * 0.1;
+          vol.fillWorldBox(jx + ox - 0.125, g, jz + oz - 0.125, jx + ox, g + sh, jz + oz, 0x3d9a32, CHUNK_MAT_FOLIAGE, 2);
+          vol.fillWorldBox(jx + ox - 0.125, g + sh, jz + oz - 0.125, jx + ox + 0.125, g + sh + 0.25, jz + oz + 0.125, fc, CHUNK_MAT_OPAQUE, 2);
+        }
+      } else {
+        vol.fillWorldBox(jx - 0.4, g - 0.1, jz - 0.3, jx + 0.4, g + 0.3, jz + 0.3, 0x9a9a90, CHUNK_MAT_OPAQUE, 3);
+        vol.fillWorldBox(jx - 0.25, g + 0.25, jz - 0.2, jx + 0.2, g + 0.4, jz + 0.2, 0x4fae3c, CHUNK_MAT_FOLIAGE, 3);
+      }
+    }
   }
   return vol.extractChunks("meadow025", 48);
 }
+
 /**
  * Reusable Iconic Rounded Translucent Slime King Hero Rig (~16 m tall, glowing inner core,
  * expressive cartoon eyes & smile, heavy jeweled golden crown seated flush on his head!).
@@ -498,3 +517,164 @@ export function buildVictoryDebrisBurst(cx: number, cy: number, cz: number): THR
   return g;
 }
 
+
+// ---------------------------------------------------------------------------
+// PORTABLE HERO VOXELS (BKVX v1 voxel section) — visible in BOTH Three.js and Unreal.
+// The Slime King and the shield crystals are emitted as finer destructible
+// spec.voxels (palette material ids), so Unreal renders exactly what the web shows.
+// See docs/story_hero_packet.md for animation / translucency notes.
+// ---------------------------------------------------------------------------
+export type HeroVoxelSink = {
+  add(
+    x: number, y: number, z: number,
+    sx: number, sy: number, sz: number,
+    mat: number, flags?: number, tag?: string, hp?: number,
+  ): void;
+};
+
+const HM = {
+  GRASS_BRIGHT: 1, STONE: 3, STONE_DARK: 4, SNOW: 14, GOLD: 15,
+  OBSIDIAN: 18, CRYSTAL_CYAN: 20, CRYSTAL_MAGENTA: 21, LEAVES: 10,
+} as const;
+const HF_DESTR = 1 << 0;
+const HF_GLOW = 1 << 2;
+const HF_TARGET = 1 << 3;
+const HF_BOSS = 1 << 5;
+
+/**
+ * Rounded voxel Slime King, ~22 m tall including crown (1.42x the old 14 m boss),
+ * standing on the dais in front of the dark gate. Body voxels tagged "p3-boss",
+ * crown voxels tagged crownTag so existing quest rules keep working.
+ */
+export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: number, bz: number, crownTag: string): void {
+  const S = 0.8;
+  // tier profile: [yBottom, height, halfWidth, halfDepth]
+  const tiers: Array<[number, number, number, number]> = [
+    [0.0, 3.0, 9.2, 7.2],
+    [3.0, 3.4, 8.6, 6.8],
+    [6.4, 3.4, 7.8, 6.2],
+    [9.8, 3.0, 6.6, 5.4],
+    [12.8, 2.4, 5.0, 4.2],
+  ];
+  const bodyTop = 15.2;
+  for (const [y0, hh, hw, hd] of tiers) {
+    const ny = Math.max(1, Math.round(hh / S));
+    const nx = Math.ceil(hw / S);
+    const nz = Math.ceil(hd / S);
+    for (let iy = 0; iy < ny; iy++) {
+      const y = baseY + y0 + (iy + 0.5) * (hh / ny);
+      for (let ix = -nx; ix <= nx; ix++) {
+        for (let iz = -nz; iz <= nz; iz++) {
+          const x = ix * S;
+          const z = iz * S;
+          // rounded corners: ellipse test with a small corner trim
+          const e = (x / hw) ** 2 + (z / hd) ** 2;
+          if (e > 1.0) continue;
+          const shell = e > 0.62 || iy === 0 || (y0 + hh >= bodyTop - 0.01 && iy === ny - 1);
+          if (!shell) continue;
+          const front = z > hd - S * 1.1;
+          let mat: number = HM.GRASS_BRIGHT;
+          let flags = HF_DESTR | HF_BOSS;
+          if (front) {
+            const fy = y - baseY;
+            const ax = Math.abs(x);
+            // eyes: big white blocks with dark pupils, around fy 8.5..11.5
+            if (fy > 7.6 && fy < 12.0 && ax > 1.3 && ax < 5.0) {
+              mat = HM.SNOW;
+              if (fy > 8.2 && fy < 11.2 && ax > 2.2 && ax < 4.4) mat = HM.OBSIDIAN;
+            } else if (fy > 11.8 && fy < 12.8 && ax > 1.6 && ax < 4.8) {
+              mat = HM.OBSIDIAN; // brows
+            } else if (fy > 4.2 && fy < 5.8 && ax < 3.4) {
+              mat = HM.OBSIDIAN; // grin
+            } else if (fy > 5.6 && fy < 6.6 && ax >= 3.2 && ax < 4.4) {
+              mat = HM.OBSIDIAN; // grin corners
+            }
+          }
+          b.add(bx + x, y, bz + z + (front && mat !== HM.GRASS_BRIGHT && mat !== HM.LEAVES ? 0.12 : 0), S * 0.98, (hh / ny) * 0.98, S * 0.98, mat, flags, "p3-boss");
+        }
+      }
+    }
+  }
+  // raised jelly arms
+  for (const side of [-1, 1]) {
+    for (let s = 0; s < 4; s++) {
+      b.add(bx + side * (9.4 + s * 0.7), baseY + 7.4 + s * 1.0, bz + 1.4, 1.9, 1.9, 1.9, HM.GRASS_BRIGHT, HF_DESTR | HF_BOSS, "p3-boss");
+    }
+  }
+  // heavy gold crown seated on the head: band + 5 prongs + gems
+  const cy0 = baseY + bodyTop;
+  for (let ix = -5; ix <= 5; ix++) {
+    for (let iz = -4; iz <= 4; iz++) {
+      const e = (ix / 5.2) ** 2 + (iz / 4.2) ** 2;
+      if (e > 1.0) continue;
+      b.add(bx + ix * 0.9, cy0 + 0.9, bz + iz * 0.9, 0.88, 1.8, 0.88, HM.GOLD, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+    }
+  }
+  const prongs: Array<[number, number]> = [[-4.2, 2.4], [-2.1, 2.0], [0, 3.2], [2.1, 2.0], [4.2, 2.4]];
+  for (const [px, ph] of prongs) {
+    b.add(bx + px, cy0 + 1.8 + ph * 0.5, bz + 3.4, 1.0, ph, 0.9, HM.GOLD, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+    b.add(bx + px, cy0 + 1.8 + ph * 0.5, bz - 3.4, 1.0, ph * 0.8, 0.9, HM.GOLD, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+  }
+  b.add(bx, cy0 + 1.0, bz + 4.0, 1.2, 1.2, 0.6, HM.CRYSTAL_CYAN, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+  b.add(bx - 2.6, cy0 + 0.9, bz + 3.9, 0.9, 0.9, 0.6, HM.CRYSTAL_MAGENTA, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+  b.add(bx + 2.6, cy0 + 0.9, bz + 3.9, 0.9, 0.9, 0.6, HM.CRYSTAL_MAGENTA, HF_DESTR | HF_GLOW | HF_TARGET | HF_BOSS, crownTag);
+}
+
+/**
+ * Faceted crystal cluster rooted in a dark rock base. All voxels carry the
+ * crystal's quest tag, so a hit anywhere on the cluster counts.
+ */
+export function appendFacetedCrystalVoxels(
+  b: HeroVoxelSink, x: number, baseY: number, z: number, tag: string, primaryMagenta: boolean,
+): void {
+  const A = primaryMagenta ? HM.CRYSTAL_MAGENTA : HM.CRYSTAL_CYAN;
+  const B = primaryMagenta ? HM.CRYSTAL_CYAN : HM.CRYSTAL_MAGENTA;
+  const F = HF_DESTR | HF_GLOW | HF_TARGET;
+  // rock base
+  for (let ix = -2; ix <= 2; ix++) {
+    for (let iz = -2; iz <= 2; iz++) {
+      if (Math.abs(ix) + Math.abs(iz) > 3) continue;
+      b.add(x + ix * 0.9, baseY + 0.45, z + iz * 0.9, 0.9, 0.9, 0.9, HM.STONE_DARK, HF_DESTR, tag);
+    }
+  }
+  // shards: [ox, oz, height, leanX, leanZ, mat]
+  const shards: Array<[number, number, number, number, number, number]> = [
+    [0, 0, 8.4, 0, 0, A],
+    [-1.6, 0.6, 5.8, -0.22, 0.08, B],
+    [1.6, 0.5, 6.2, 0.22, 0.06, B],
+    [-0.8, -1.3, 4.6, -0.1, -0.24, A],
+    [1.0, -1.2, 4.2, 0.12, -0.22, A],
+    [-2.2, -0.4, 3.2, -0.34, -0.05, B],
+    [2.2, -0.3, 3.4, 0.34, -0.05, B],
+  ];
+  const S = 0.7;
+  for (const [ox, oz, hgt, lx, lz, mat] of shards) {
+    const n = Math.round(hgt / S);
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      const w = Math.max(0.45, (1.5 - t * 1.15) * (hgt > 7 ? 1.15 : 0.9));
+      b.add(x + ox + lx * i * S, baseY + 0.9 + (i + 0.5) * S, z + oz + lz * i * S, w, S * 0.98, w, mat, F, tag);
+    }
+  }
+}
+
+/**
+ * Victory debris burst geometry (masonry + gold blocks frozen mid-air around the gate).
+ * NOT added to the initial packet: BKVX has no per-voxel visibility bit, so these are
+ * spawned by the victory explosion events instead. Provided for the Bomb worker.
+ */
+export function victoryDebrisVoxels(cx: number, cy: number, cz: number): Array<[number, number, number, number]> {
+  const out: Array<[number, number, number, number]> = [];
+  for (let i = 0; i < 64; i++) {
+    const ang = (i / 64) * Math.PI * 1.35 - Math.PI * 0.18;
+    const dist = 6.5 + (i % 6) * 3.1;
+    const sz = 0.65 + (i % 3) * 0.42;
+    out.push([
+      cx + Math.cos(ang) * dist,
+      cy + 4.5 + Math.abs(Math.sin(ang)) * (dist * 0.85) + (i % 4) * 1.8,
+      cz + 2.0 + Math.sin(i * 1.7) * 5.5,
+      sz,
+    ]);
+  }
+  return out;
+}
