@@ -62,18 +62,23 @@ export type FlyoverPlan = {
   arcS?: number;
   cruiseH?: number;
   aspect?: number;
+  short?: boolean;
+  /** factor by which the total flight time was stretched */
+  stretch?: number;
 };
 
 export type FlyoverState = {
   plan: FlyoverPlan;
   t: number;
   /** when set, the camera is returning from this pose and time */
-  ret: { from: FlyPose; at: number; dur: number; arc: number; landingY: number } | null;
+  ret: { from: FlyPose; at: number; dur: number; arc: number; shape: number } | null;
   done: boolean;
   /** when set, a fade back to the starting view began at this time */
   fadeAt: number | null;
   fadeCut: boolean;
   fadeFrom?: FlyPose;
+  skipFade?: boolean;
+  fadeHeld?: boolean;
 };
 
 const H = 1 / 60;
@@ -335,7 +340,7 @@ function angleLerp(a: number, b: number, w: number): number {
   return a + d * w;
 }
 
-export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
+function buildFlyoverBase(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
   const asp = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
   const obstacles = flyoverObstacles(g);
   const pinX = g.pinPos[0], pinZ = g.pinPos[1];
@@ -411,7 +416,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
 
   // The whole close view stays 18–22 m from the pin and 8–9 m above the green.
   let greenTop = greenY + 8.95;
-  const greenDrop = 0.36;
+  const greenDrop = 0.25;
   const greenAlong = (a0: number, side: number, q: number): V3 => {
     const angle = a0 + side * (28 * Math.PI / 180) * q;
     const endR = Math.min(arrivalR - 0.4, 19.4);
@@ -827,6 +832,30 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
       ys[0] = start.py;
       ys[iHold0] = arrive[1];
 
+      // Elevated tees: rise first, then glide down after leaving the high ground.
+      let unsafeTakeoff = false;
+      const limit = Math.min(iHold0, Math.ceil(climbS / H));
+      for (let i = 1; i <= limit; i++) {
+        if (surfaces[i] > start.py - 6 && ys[i] < surfaces[i] + 1.6) { unsafeTakeoff = true; break; }
+      }
+      if (unsafeTakeoff) {
+        let lastHigh = 0.6;
+        for (let i = 1; i <= limit; i++) {
+          if (surfaces[i] > start.py - 1.0) lastHigh = i * H;
+        }
+        const begin = Math.min(Math.max(0.7, lastHigh), legS * 0.3);
+        const end = Math.min(legS, Math.max(climbS, begin + 2.4));
+        const top = start.py + 5;
+        for (let i = 1; i <= iHold0; i++) {
+          const t = i * H;
+          const down = smoother((t - startDescent) / Math.max(0.4, finish - startDescent));
+          const cruisePart = lerp(c[i], arrive[1], down);
+          const rising = lerp(start.py, Math.max(top, c[i]), smoother(t / climbS));
+          ys[i] = lerp(rising, cruisePart, smoother((t - begin) / Math.max(0.5, end - begin)));
+        }
+        ys[iHold0] = arrive[1];
+      }
+
       let score = 0, hits = 0, below = 0, within = 0, count = 0;
       let cleared = false;
       let maxA = 0;
@@ -834,7 +863,7 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
         const t = i * H;
         const clear = ys[i] - surfaces[i];
         if (clear >= FLY_CLEARANCE_M + 0.15) cleared = true;
-        if ((cleared || t >= climbS) && clear < FLY_CLEARANCE_M + 0.15) hits++;
+        if (((cleared || t >= climbS) && clear < FLY_CLEARANCE_M + 0.15) || clear < 1.2) hits++;
         if (i < iHold0) maxA = Math.max(maxA, Math.abs(ys[i + 1] - 2 * ys[i] + ys[i - 1]) / (H * H));
         if (t >= FLY_CLIMB_S && Math.hypot(pos[i][0] - pinX, pos[i][2] - pinZ) > 90 && i % 3 === 0) {
           count++;
@@ -950,74 +979,119 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
       const q = pos[i];
       const d = Math.hypot(q[0] - start.px, q[2] - start.pz);
       if (d >= FLY_TEE_RADIUS_M - 1 && d <= FLY_TEE_RADIUS_M + 16)
-        landingY = Math.max(landingY, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 0.7);
+        landingY = Math.max(landingY, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 1);
     }
-    landingY = Math.min(high, Math.max(landingY, Math.min(high, start.py + FLY_CLEARANCE_M)));
+    landingY = Math.min(high, Math.max(landingY, Math.min(high, start.py + FLY_CLEARANCE_M + 1)));
 
-    // Locate the last frame at which the camera is still outside the low landing area.
     const rf = n - 1 - iHold1;
     let innerI = rf - 1;
-    while (innerI > 0 && Math.hypot(pos[iHold1 + innerI][0] - start.px, pos[iHold1 + innerI][2] - start.pz) < FLY_TEE_RADIUS_M + 1) innerI--;
+    while (innerI > 0 && Math.hypot(pos[iHold1 + innerI][0] - start.px, pos[iHold1 + innerI][2] - start.pz) < FLY_TEE_RADIUS_M + 2) innerI--;
     const innerU = Math.max(0.05, innerI / rf);
-    for (let k = 1; k < rf; k++) {
-      const u = k / rf;
-      // Rise and descend as one broad curve in time.
-      const riseEnd = Math.min(0.42, innerU * 0.55);
-      let y: number;
-      if (u < riseEnd) y = lerp(settled[1], high, smoother(u / riseEnd));
-      else if (u < innerU) y = lerp(high, landingY, smoother((u - riseEnd) / (innerU - riseEnd)));
-      else y = lerp(landingY, start.py, smoother((u - innerU) / Math.max(1e-6, 1 - innerU)));
-      pos[iHold1 + k][1] = y;
-    }
-    // If descending too early passes terrain, retain more height during the middle.
-    let maxDef = 0;
+    const riseEnd = Math.min(0.42, innerU * 0.55);
+
+    // Require the highest ground in a short window ahead, with one metre of margin.
+    const required = new Array<number>(rf + 1).fill(-Infinity);
     for (let k = 1; k <= innerI; k++) {
-      const q = pos[iHold1 + k];
-      maxDef = Math.max(maxDef, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 0.15 - q[1]);
+      let m = -Infinity;
+      for (let j = k; j <= Math.min(innerI, k + 4); j++) {
+        const q = pos[iHold1 + j];
+        m = Math.max(m, flySurface(g, q[0], q[2]));
+      }
+      required[k] = m + FLY_CLEARANCE_M + 1;
     }
-    if (maxDef > 0) {
-      // Increase clearance with a broad positive bump.
-      const rf2 = n - 1 - iHold1;
-      for (let pass = 0; pass < 8 && maxDef > 0.01; pass++) {
-        const ret = pos.slice(iHold1).map((q) => q[1]);
-        const def = ret.map((y, k) => {
-          if (k === 0 || k > innerI) return 0;
-          const q = pos[iHold1 + k];
-          return Math.max(0, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 0.25 - y);
-        });
-        const lifted = liftSmooth(ret, def, 0.12);
-        for (let k = 1; k < rf2; k++) {
-          const u = k / rf2;
-          const w = smoother(u / 0.12) * smoother((1 - u) / Math.max(0.03, (1 - innerU)));
-          pos[iHold1 + k][1] = ret[k] + (lifted[k] - ret[k]) * w;
-        }
-        maxDef = 0;
-        for (let k = 1; k <= innerI; k++) {
-          const q = pos[iHold1 + k];
-          maxDef = Math.max(maxDef, flySurface(g, q[0], q[2]) + FLY_CLEARANCE_M + 0.15 - q[1]);
-        }
+
+    let bestRet: number[] = [], bestDeficit = Infinity;
+    for (const delay of [0, 0.15, 0.3, 0.45, 0.6, 0.72]) {
+      const fallStart = lerp(riseEnd, innerU, delay);
+      const ys = new Array<number>(rf + 1).fill(0);
+      let deficit = 0;
+      for (let k = 1; k < rf; k++) {
+        const u = k / rf;
+        if (u < riseEnd) ys[k] = lerp(settled[1], high, smoother(u / riseEnd));
+        else if (u < innerU) ys[k] = lerp(high, landingY, smoother((u - fallStart) / (innerU - fallStart)));
+        else ys[k] = lerp(landingY, start.py, smoother((u - innerU) / Math.max(1e-6, 1 - innerU)));
+        if (k <= innerI) deficit += Math.max(0, required[k] - ys[k]);
+      }
+      if (deficit < bestDeficit) { bestDeficit = deficit; bestRet = ys; }
+      if (deficit <= 1e-6) break;
+    }
+    for (let k = 1; k < rf; k++) pos[iHold1 + k][1] = bestRet[k];
+
+    for (let pass = 0; pass < 5; pass++) {
+      const ret = pos.slice(iHold1).map((q) => q[1]);
+      const def = ret.map((y, k) => k === 0 || k > innerI ? 0 : Math.max(0, required[k] - y));
+      if (!def.some((v) => v > 0.01)) break;
+      const lifted = liftSmooth(ret, def, 0.15);
+      for (let k = 1; k < rf; k++) {
+        const u = k / rf;
+        const w = smoother(u / 0.12) * smoother((1 - u) / Math.max(0.03, 1 - innerU));
+        pos[iHold1 + k][1] = ret[k] + (lifted[k] - ret[k]) * w;
       }
     }
   }
 
-  // Correct any remaining outbound clearance deficit with a broad lift.
+  // Clearance envelope from the highest ground ahead, plus one metre. Smooth corrections
+  // span broad intervals so the initial climb and the descent remain continuous.
   {
+    let front = pos.slice(0, iHold0 + 1).map((q) => q[1]);
+    const surf = pos.slice(0, iHold0 + 1).map((q) => flySurface(g, q[0], q[2]));
     let cleared = iHold0;
     for (let i = 1; i <= iHold0; i++) {
-      if (pos[i][1] >= flySurface(g, pos[i][0], pos[i][2]) + FLY_CLEARANCE_M + 0.2) { cleared = i; break; }
+      if (front[i] >= surf[i] + FLY_CLEARANCE_M + 0.3) { cleared = i; break; }
     }
-    const front = pos.slice(0, iHold0 + 1).map((q) => q[1]);
-    const def = front.map((y, i) => {
-      if (i <= cleared || i === iHold0) return 0;
-      return Math.max(0, flySurface(g, pos[i][0], pos[i][2]) + FLY_CLEARANCE_M + 0.2 - y);
-    });
-    if (def.some((v) => v > 0)) {
-      const lifted = liftSmooth(front, def, 0.2);
-      for (let i = 1; i < iHold0; i++) {
-        const w = smoother((i - cleared) * H / 0.5) * smoother((iHold0 - i) * H / 0.5);
-        pos[i][1] = front[i] + Math.min(30, lifted[i] - front[i]) * w;
+    const objects = new Array<number>(front.length).fill(-Infinity);
+    for (let i = 1; i < iHold0; i++) {
+      const q = pos[i];
+      for (const o of nearby(q[0], q[2], 2.2)) {
+        if (o.landmark && Math.hypot(o.x - q[0], o.z - q[2]) < o.r + 2.2 &&
+            Math.hypot(q[0] - start.px, front[i] - start.py, q[2] - start.pz) >= 12) {
+          objects[i] = Math.max(objects[i], o.top + 3.3);
+        }
       }
     }
+
+    const weight = front.map((_, i) => {
+      const t = i * H;
+      return smoother(t / Math.max(1.2, climbS * 0.7)) * smoother((legS - t) / 1.6);
+    });
+    for (let pass = 0; pass < 3; pass++) {
+      let needs = false;
+      const def = front.map((y, i) => {
+        if (i <= cleared || i === iHold0) return 0;
+        const pinD = Math.hypot(pos[i][0] - pinX, pos[i][2] - pinZ);
+        const margin = lerp(0.15, 1.0, smoother((pinD - arrivalR) / 30));
+        let high = surf[i];
+        if (pinD > 85) {
+          for (let j = i + 3; j <= Math.min(iHold0, i + 18); j += 3) high = Math.max(high, surf[j]);
+        }
+        if (y < surf[i] + FLY_CLEARANCE_M + 0.4 || y < objects[i]) needs = true;
+        const target = Math.max(high + FLY_CLEARANCE_M + margin, objects[i]);
+        if (target <= y) return 0;
+        // Near the fixed endpoints, avoid amplifying a tiny deficit into a large correction.
+        return (target - y) / Math.max(0.5, weight[i]);
+      });
+      if (!needs) break;
+      const zero = new Array<number>(front.length).fill(0);
+      const add = liftSmooth(zero, def, 0.55);
+      front = front.map((y, i) => y + Math.max(0, add[i]) * weight[i]);
+    }
+
+    // Fix any remaining hard-clearance deficit with an asymmetric smooth bump.
+    for (let pass = 0; pass < 12; pass++) {
+      let worst = 0, at = -1;
+      for (let i = cleared + 1; i < iHold0; i++) {
+        const d = Math.max(surf[i] + FLY_CLEARANCE_M + 0.08, objects[i]) - front[i];
+        if (d > worst) { worst = d; at = i; }
+      }
+      if (at < 0) break;
+      const left = Math.min(at, 120), right = Math.min(iHold0 - at, 120);
+      for (let i = at - left; i <= at + right; i++) {
+        const x = i < at ? (at - i) / Math.max(1, left) : (i - at) / Math.max(1, right);
+        const q = Math.max(0, 1 - x * x);
+        front[i] += worst * q * q * q;
+      }
+    }
+    for (let i = 1; i < iHold0; i++) pos[i][1] = front[i];
   }
 
   // Lens and view.
@@ -1097,6 +1171,217 @@ export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
   };
 }
 
+function trackSample(tr: Track, time: number): { p: V3; d: V3; f: number } {
+  const last = tr.pos.length - 1;
+  const f = Math.max(0, Math.min(last, time / tr.h));
+  const i = Math.min(last - 1, Math.floor(f));
+  const k = f - i;
+  const p0 = tr.pos[Math.max(0, i - 1)], p1 = tr.pos[i], p2 = tr.pos[i + 1], p3 = tr.pos[Math.min(last, i + 2)];
+  const k2 = k * k, k3 = k2 * k;
+  const h00 = 2 * k3 - 3 * k2 + 1, h10 = k3 - 2 * k2 + k;
+  const h01 = -2 * k3 + 3 * k2, h11 = k3 - k2;
+  const p = [0, 1, 2].map((a) =>
+    h00 * p1[a] + h10 * (p2[a] - p0[a]) * 0.5 + h01 * p2[a] + h11 * (p3[a] - p1[a]) * 0.5) as V3;
+  return {
+    p,
+    d: slerpDir(tr.dir[i], tr.dir[i + 1], k),
+    f: tr.fov ? lerp(tr.fov[i], tr.fov[i + 1], k) : tr.begin.fov,
+  };
+}
+
+/** A short flight rises gently towards the green and returns, without a separate aerial cruise. */
+function shortFlyover(plan: FlyoverPlan): FlyoverPlan {
+  const old = plan.track, start = plan.start, g = plan.ground;
+  const pinX = plan.pin[0], pinZ = plan.pin[2];
+  const distance = Math.hypot(start.px - pinX, start.pz - pinZ);
+  const total = lerp(5.0, 6.0, clamp01((distance - 40) / 70));
+  const outN = Math.round(total * 0.50 / H);
+  const arcN = Math.round(total * 0.10 / H);
+  const settleN = Math.round(total * 0.05 / H);
+  const holdN = arcN + settleN;
+  const retN = Math.round(total / H) - outN - holdN;
+  const ret0 = outN + holdN, n = ret0 + retN + 1;
+  const pos: V3[] = new Array(n);
+  for (let i = 0; i <= outN; i++) pos[i] = trackSample(old, plan.legS * i / outN).p;
+  for (let i = 1; i <= holdN; i++) pos[outN + i] = trackSample(old, plan.legS + plan.holdS * i / holdN).p;
+  for (let i = 1; i <= retN; i++) pos[ret0 + i] = trackSample(old, plan.returnAt + plan.outroS * i / retN).p;
+  pos[0] = [start.px, start.py, start.pz];
+  pos[n - 1] = [start.px, start.py, start.pz];
+
+  const arrive = pos[outN][1], settled = pos[ret0][1];
+  // One gentle rise and descent. Choose a clearance between 14 and 18 m.
+  const shapeOut = (u: number): number => lerp(start.py, arrive, smoother(u));
+  const middle = Math.round(outN * 0.5);
+  const midGround = flySurface(g, pos[middle][0], pos[middle][2]);
+  let amplitude = Math.max(0, midGround + 16 - shapeOut(0.5));
+
+  const buildOut = (a: number, extra: number): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i <= outN; i++) {
+      const u = i / outN;
+      const bump = Math.sin(Math.PI * u) ** 2;
+      // A broader optional rise keeps clearance near the beginning and end.
+      const broad = smoother(u / 0.3) * smoother((1 - u) / 0.3);
+      out.push(shapeOut(u) + a * bump + extra * broad);
+    }
+    return out;
+  };
+  let outY = buildOut(amplitude, 0);
+  for (let pass = 0; pass < 20; pass++) {
+    let bad = false, cleared = false;
+    for (let i = 1; i < outN; i++) {
+      const c = outY[i] - flySurface(g, pos[i][0], pos[i][2]);
+      if (c >= FLY_CLEARANCE_M + 0.3) cleared = true;
+      if (c < 1.2 || (cleared && c < FLY_CLEARANCE_M + 0.3 && i < outN - 3)) bad = true;
+    }
+    if (!bad) break;
+    outY = buildOut(amplitude, (pass + 1) * 0.75);
+  }
+  for (let i = 1; i < outN; i++) pos[i][1] = outY[i];
+
+  // Return over a broad arc, rising away from the green before descending to the tee.
+  let high = Math.max(settled, start.py + 10);
+  for (let i = ret0 + 1; i < n - 1; i++) {
+    const q = pos[i];
+    if (Math.hypot(q[0] - start.px, q[2] - start.pz) >= FLY_TEE_RADIUS_M - 1)
+      high = Math.max(high, flySurface(g, q[0], q[2]) + 11);
+  }
+  let inner = retN - 1;
+  while (inner > 1 && Math.hypot(pos[ret0 + inner][0] - start.px, pos[ret0 + inner][2] - start.pz) < FLY_TEE_RADIUS_M + 2) inner--;
+  const innerU = inner / retN;
+  const nearTee = pos[ret0 + inner];
+  const landing = Math.max(start.py + 6, flySurface(g, nearTee[0], nearTee[2]) + 9);
+  for (let k = 1; k < retN; k++) {
+    const u = k / retN;
+    let y: number;
+    const rise = innerU * 0.45;
+    if (u < rise) y = lerp(settled, high, smoother(u / rise));
+    else if (u < innerU) y = lerp(high, Math.min(high, landing), smoother((u - rise) / (innerU - rise)));
+    else y = lerp(Math.min(high, landing), start.py, smoother((u - innerU) / (1 - innerU)));
+    pos[ret0 + k][1] = y;
+  }
+
+  const d0 = dirOf(start);
+  const raw: V3[] = new Array(n);
+  for (let i = 0; i <= ret0; i++) {
+    const q = pos[i];
+    const toward = vnorm([plan.pin[0] - q[0], plan.pin[1] - q[1], plan.pin[2] - q[2]]);
+    raw[i] = slerpDir(d0, toward, smoother(i / (outN * 0.7)));
+  }
+  for (let i = ret0 + 1; i < n; i++) raw[i] = slerpDir(raw[ret0], d0, smoother((i - ret0) / retN));
+  const dirs = smoothDirs(raw, 0.12 / H, 1);
+  dirs[0] = d0;
+  dirs[n - 1] = d0;
+  const asp = plan.aspect ?? 16 / 9;
+  const h0 = flyHorizontalFov(start.fov, asp);
+  const narrow = flyVerticalFov(h0 - 3, asp);
+  const fovs = pos.map((_, i) => {
+    if (i <= outN) return lerp(start.fov, narrow, smoother(i / outN));
+    if (i <= ret0) return narrow;
+    return lerp(narrow, start.fov, smoother((i - ret0) / retN));
+  });
+  fovs[0] = start.fov;
+  fovs[n - 1] = start.fov;
+  return {
+    ...plan, short: true,
+    introS: outN * H, cruiseS: 0, legS: outN * H, arcS: arcN * H,
+    holdS: holdN * H, returnAt: ret0 * H, outroS: retN * H, cruiseH: 16,
+    track: { pos, dir: dirs, fov: fovs, h: H, begin: { ...start }, end: { ...start }, legS: outN * H },
+  };
+}
+
+/** Slow down locally where acceleration or turning exceeds the limits; preserve the spatial path. */
+function stretchFlyover(plan: FlyoverPlan): FlyoverPlan {
+  const original = flyoverDuration(plan);
+  let cur = plan;
+  for (let pass = 0; pass < 5; pass++) {
+    const tr = cur.track, pos = tr.pos, n = pos.length;
+    const ret0 = Math.round(cur.returnAt / H), leg0 = Math.round(cur.legS / H);
+    const required = new Array<number>(n).fill(1);
+    let bad = false;
+    for (let i = 1; i < n - 1; i++) {
+      const a = pos[i - 1], b = pos[i], c = pos[i + 1];
+      const ax = (c[0] - 2 * b[0] + a[0]) / (H * H);
+      const ay = (c[1] - 2 * b[1] + a[1]) / (H * H);
+      const az = (c[2] - 2 * b[2] + a[2]) / (H * H);
+      const acc = Math.hypot(ax, ay, az);
+      const limit = i + 1 >= ret0 - 1 ? 1180 : 147;
+      let f = Math.sqrt(acc / limit);
+      if (!cur.short && i < leg0) f = Math.max(f, Math.sqrt(Math.abs(ay) / 24.5));
+      const d1 = tr.dir[i - 1], d2 = tr.dir[i];
+      const turn = Math.acos(Math.max(-1, Math.min(1, vdot(d1, d2)))) * 180 / Math.PI / H;
+      f = Math.max(f, turn / 89);
+      const actualLimit = i + 1 >= ret0 - 1 ? 1200 : 150;
+      if (acc > actualLimit || (!cur.short && i < leg0 && Math.abs(ay) > 25.01) || turn > 90) bad = true;
+      required[i] = Math.max(1, f);
+    }
+    if (!bad) break;
+
+    // Spread each slowdown over neighbouring frames and smooth it.
+    const radius = 24;
+    const wide = required.map((_, i) => {
+      let m = 1;
+      for (let j = Math.max(0, i - radius); j <= Math.min(n - 1, i + radius); j++) m = Math.max(m, required[j]);
+      return m;
+    });
+    const smooth = wide.map((_, i) => {
+      let sum = 0, count = 0;
+      for (let j = -radius; j <= radius; j++) {
+        const v = wide[Math.max(0, Math.min(n - 1, i + j))];
+        const w = radius + 1 - Math.abs(j);
+        sum += v * w; count += w;
+      }
+      return sum / count;
+    });
+    // Add only as much time as the 25 % budget allows.
+    let extra = 0;
+    for (let i = 1; i < n; i++) extra += (smooth[i] - 1) * H;
+    const available = Math.max(0, original * 1.25 - flyoverDuration(cur) - 3 * H);
+    if (available <= H || extra <= 1e-6) break;
+    const scale = Math.min(1, available / extra);
+    const warped = [0];
+    for (let i = 1; i < n; i++) warped.push(warped[i - 1] + H * (1 + (smooth[i] - 1) * scale));
+
+    const arc0 = Math.round((cur.legS + (cur.arcS ?? FLY_ARC_S)) / H);
+    const bounds = [0, leg0, arc0, ret0, n - 1];
+    const nb = [0];
+    for (let b = 1; b < bounds.length; b++) {
+      const len = Math.max(1, Math.round((warped[bounds[b]] - warped[bounds[b - 1]]) / H));
+      nb.push(nb[b - 1] + len);
+    }
+    const np: V3[] = [], nd: V3[] = [], nf: number[] = [];
+    for (let b = 1; b < bounds.length; b++) {
+      const o0 = bounds[b - 1], o1 = bounds[b];
+      let j = o0;
+      for (let k = 0; k < nb[b] - nb[b - 1]; k++) {
+        const target = lerp(warped[o0], warped[o1], k / (nb[b] - nb[b - 1]));
+        while (j < o1 - 1 && warped[j + 1] < target) j++;
+        const u = clamp01((target - warped[j]) / Math.max(1e-9, warped[j + 1] - warped[j]));
+        const sample = trackSample(tr, (j + u) * H);
+        np.push(sample.p); nd.push(sample.d); nf.push(sample.f);
+      }
+    }
+    np.push([...pos[n - 1]]); nd.push([...tr.dir[n - 1]]); nf.push(tr.fov ? tr.fov[n - 1] : cur.start.fov);
+    cur = {
+      ...cur,
+      introS: nb[1] * H, legS: nb[1] * H,
+      arcS: (nb[2] - nb[1]) * H,
+      holdS: (nb[3] - nb[1]) * H,
+      returnAt: nb[3] * H,
+      outroS: (nb[4] - nb[3]) * H,
+      track: { ...tr, pos: np, dir: nd, fov: nf, legS: nb[1] * H },
+    };
+    cur.stretch = flyoverDuration(cur) / original;
+  }
+  return cur;
+}
+
+export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
+  let plan = buildFlyoverBase(start, g, ball, holeLengthM, aspect);
+  if (Math.hypot(ball.x - g.pinPos[0], ball.z - g.pinPos[1]) < 110) plan = shortFlyover(plan);
+  return stretchFlyover(plan);
+}
+
 export function flyoverDuration(plan: FlyoverPlan): number {
   return plan.introS + plan.cruiseS + plan.holdS + plan.outroS;
 }
@@ -1114,32 +1399,168 @@ export function startFlyoverState(plan: FlyoverPlan): FlyoverState {
 
 const FADE_HALF = 0.3;
 
-/** Skip: blend directly from the current camera pose to the tee in 0.6–0.8 s. No rewind, no black fade. */
+const SKIP_FADE_HALF = 0.125;
+
+function skipHump(u: number, shape: number): number {
+  const e = smoother(u);
+  if (shape === 0) return Math.sin(Math.PI * e) ** 2;
+  if (shape === 1) return smoother(u / 0.3) * (1 - smoother((u - 0.7) / 0.3));
+  if (shape === 2) return smoother(u / 0.25) * (1 - smoother((e - 0.55) / 0.45));
+  return smoother(u / 0.2) * (1 - smoother((e - 0.85) / 0.15));
+}
+
+function skipBlend(st: FlyoverState, from: FlyPose, u: number, hump: number, shape: number): FlyPose {
+  const to = st.plan.start;
+  if (u <= 0) return { ...from };
+  if (u >= 1) return { ...to };
+  const e = smoother(u);
+  const px = lerp(from.px, to.px, e), pz = lerp(from.pz, to.pz, e);
+  const py = lerp(from.py, to.py, e) + hump * skipHump(u, shape);
+  const d = slerpDir(dirOf(from), dirOf(to), e);
+  return { px, py, pz, lx: px + d[0] * 60, ly: py + d[1] * 60, lz: pz + d[2] * 60, fov: lerp(from.fov, to.fov, e) };
+}
+
+/** Skip directly from the current pose. Use a short fade if neither a direct blend nor a modest hump is safe. */
 export function skipFlyover(st: FlyoverState): void {
   if (st.done || st.ret || st.fadeAt !== null) return;
   const here = { ...flyoverPose(st) };
   const to = st.plan.start;
   const g = st.plan.ground;
   const distance = Math.hypot(to.px - here.px, to.pz - here.pz);
-  let high = Math.max(here.py, to.py + FLY_CLEARANCE_M);
-  let landingY = to.py;
+  const dur = lerp(0.6, 0.8, clamp01(distance / 400));
+  const minX = Math.min(here.px, to.px), maxX = Math.max(here.px, to.px);
+  const minZ = Math.min(here.pz, to.pz), maxZ = Math.max(here.pz, to.pz);
+  const obs = st.plan.obstacles.filter((o) =>
+    o.x + o.r + 160 >= minX && o.x - o.r - 160 <= maxX &&
+    o.z + o.r + 160 >= minZ && o.z - o.r - 160 <= maxZ);
+
+  const frames = Math.ceil(dur / H);
+  // Sample along the spatial line and at the rendered frame times.
+  const times = new Set<number>();
+  for (let k = 0; k <= frames; k++) times.add(k / frames);
   const steps = Math.max(40, Math.ceil(distance / 2));
   for (let k = 1; k < steps; k++) {
-    const u = k / steps;
-    const x = lerp(here.px, to.px, u), z = lerp(here.pz, to.pz, u);
-    const remaining = (1 - u) * distance;
-    if (remaining < FLY_TEE_RADIUS_M - 1) continue;
-    let required = flySurface(g, x, z) + FLY_CLEARANCE_M + 0.6;
-    for (const o of st.plan.obstacles) {
-      if (Math.abs(o.x - x) > o.r + 3 || Math.abs(o.z - z) > o.r + 3) continue;
-      if (Math.hypot(o.x - x, o.z - z) < o.r + 3) required = Math.max(required, o.top + 3.4);
-    }
-    high = Math.max(high, required);
-    if (remaining < 24) landingY = Math.max(landingY, flySurface(g, x, z) + FLY_CLEARANCE_M + 0.6);
+    // Invert smootherstep approximately by bisection so the spatial samples stay evenly spaced.
+    const target = k / steps;
+    let lo = 0, hi = 1;
+    for (let j = 0; j < 24; j++) { const m = (lo + hi) / 2; if (smoother(m) < target) lo = m; else hi = m; }
+    times.add((lo + hi) / 2);
   }
-  landingY = Math.min(landingY, high);
-  const dur = lerp(0.6, 0.8, clamp01(distance / 400));
-  st.ret = { from: here, at: st.t, dur, arc: high, landingY };
+  const samples = [...times].sort((a, b) => a - b).map((u) => {
+    const e = smoother(u);
+    const x = lerp(here.px, to.px, e), z = lerp(here.pz, to.pz, e);
+    return { u, e, x, z, y: lerp(here.py, to.py, e), surface: flySurface(g, x, z) };
+  });
+  // The corridor of each obstacle, cached for the different hump shapes.
+  const corridors = samples.map((q) => obs.filter((o) => Math.hypot(o.x - q.x, o.z - q.z) < o.r + 2.2));
+
+  const safe = (hump: number, shape: number): boolean => {
+    let rising = here.py < flySurface(g, here.px, here.pz) + FLY_CLEARANCE_M;
+    for (let k = 1; k < samples.length; k++) {
+      const q = samples[k];
+      const y = q.y + hump * skipHump(q.u, shape);
+      const clear = y - q.surface;
+      if (clear >= FLY_CLEARANCE_M) rising = false;
+      const home = Math.hypot(q.x - to.px, q.z - to.pz);
+      if (clear < (rising || home < FLY_TEE_RADIUS_M - 0.5 ? 1.0 : FLY_CLEARANCE_M)) return false;
+      const dHere = Math.hypot(q.x - here.px, y - here.py, q.z - here.pz);
+      const dTo = Math.hypot(q.x - to.px, y - to.py, q.z - to.pz);
+      if (Math.min(dHere, dTo) < 12) continue;
+      for (const o of corridors[k]) {
+        if (y < o.top + 3.05) {
+          // Keep the endpoint exception identical for rendered endpoints.
+          return false;
+        }
+      }
+    }
+    // Check the view for objects covering a large part of the picture.
+    for (let k = 1; k < frames; k++) {
+      const p = skipBlend(st, here, k / frames, hump, shape);
+      if (Math.hypot(p.px - to.px, p.py - to.py, p.pz - to.pz) < 12) continue;
+      const d = dirOf(p);
+      const right = vnorm(vcross(d, [0, 1, 0]));
+      const up = vcross(right, d);
+      const tv = Math.tan(p.fov * Math.PI / 360), th = tv * (st.plan.aspect ?? 16 / 9);
+      for (const o of obs) {
+        const v: V3 = [o.x - p.px, o.base + (o.top - o.base) * 0.55 - p.py, o.z - p.pz];
+        const z = vdot(v, d);
+        if (z <= 1) continue;
+        const hw = o.r / (z * th), hh = (o.top - o.base) * 0.5 / (z * tv);
+        const cx = vdot(v, right) / (z * th), cy = vdot(v, up) / (z * tv);
+        const w = Math.min(1, cx + hw) - Math.max(-1, cx - hw);
+        const h = Math.min(1, cy + hh) - Math.max(-1, cy - hh);
+        if (w > 0 && h > 0 && w * h / 4 > (o.landmark ? 0.38 : 0.32)) return false;
+      }
+    }
+    return true;
+  };
+
+  if (safe(0, 0)) {
+    st.ret = { from: here, at: st.t, dur, arc: 0, shape: 0 };
+    return;
+  }
+
+  const options: { hump: number; shape: number }[] = [];
+  for (let shape = 0; shape < 4; shape++) {
+    let hump = 0, rising = here.py < flySurface(g, here.px, here.pz) + FLY_CLEARANCE_M;
+    for (let k = 1; k < samples.length - 1; k++) {
+      const q = samples[k];
+      const home = Math.hypot(q.x - to.px, q.z - to.pz);
+      let required = q.surface + FLY_CLEARANCE_M + 0.3;
+      const dHere = Math.hypot(q.x - here.px, q.y - here.py, q.z - here.pz);
+      if (Math.hypot(q.x - to.px, q.z - to.pz) >= 12 || Math.abs(q.y - to.py) >= 12) {
+        for (const o of corridors[k]) required = Math.max(required, o.top + 3.2);
+      } else if (dHere >= 12) {
+        for (const o of corridors[k]) required = Math.max(required, o.top + 3.2);
+      }
+      if (home < FLY_TEE_RADIUS_M - 0.5) continue;
+      if (rising) {
+        if (q.y - q.surface >= FLY_CLEARANCE_M) rising = false;
+        else required = q.surface + 1;
+      }
+      if (required > q.y) {
+        const w = skipHump(q.u, shape);
+        hump = Math.max(hump, w > 0.02 ? (required - q.y) / w : Infinity);
+      }
+    }
+    if (hump <= 12) {
+      // Try the calculated height and a few higher ones for visibility.
+      for (const extra of [0, 2, 4, 6, 9, 12]) {
+        const h = Math.min(12, Math.max(hump, extra));
+        if (h > 0 && !options.some((o) => o.shape === shape && Math.abs(o.hump - h) < 0.01)) options.push({ hump: h, shape });
+      }
+    }
+  }
+  options.sort((a, b) => a.hump - b.hump);
+
+  const motionOk = (hump: number, shape: number): boolean => {
+    const ps: FlyPose[] = [];
+    for (let k = 0; k <= frames; k++) ps.push(skipBlend(st, here, k / frames, hump, shape));
+    const dt = dur / frames;
+    for (let k = 1; k < ps.length; k++) {
+      const turn = Math.acos(Math.max(-1, Math.min(1, vdot(dirOf(ps[k - 1]), dirOf(ps[k]))))) * 180 / Math.PI / dt;
+      if (turn > 720) return false;
+      if (k + 1 < ps.length) {
+        const a = ps[k - 1], b = ps[k], c = ps[k + 1];
+        // Compare the vertical acceleration introduced by the hump with the return limit.
+        const baseA = (c.py - 2 * b.py + a.py) / (dt * dt);
+        const humpA = hump * (skipHump((k + 1) / frames, shape) - 2 * skipHump(k / frames, shape) + skipHump((k - 1) / frames, shape)) / (dt * dt);
+        if (Math.abs(humpA) > 1200 || Math.abs(baseA) > 1200) return false;
+      }
+    }
+    return true;
+  };
+  for (const o of options) {
+    if (motionOk(o.hump, o.shape) && safe(o.hump, o.shape)) {
+      st.ret = { from: here, at: st.t, dur, arc: o.hump, shape: o.shape };
+      return;
+    }
+  }
+  st.fadeAt = st.t;
+  st.fadeCut = false;
+  st.fadeFrom = here;
+  st.skipFade = true;
+  st.fadeHeld = false;
 }
 
 export function advanceFlyover(st: FlyoverState, dt: number): void {
@@ -1149,8 +1570,19 @@ export function advanceFlyover(st: FlyoverState, dt: number): void {
     return;
   }
   if (st.fadeAt !== null) {
-    if (st.t - st.fadeAt >= FADE_HALF - 1e-9) st.fadeCut = true;
-    if (st.t - st.fadeAt >= 2 * FADE_HALF - 1e-9) st.done = true;
+    const half = st.skipFade ? SKIP_FADE_HALF : FADE_HALF;
+    if (st.skipFade && !st.fadeCut && st.t - st.fadeAt >= half - 1e-9) {
+      // Guarantee a fully covered frame for the cut, even when frames straddle the midpoint.
+      if (!st.fadeHeld) {
+        st.fadeHeld = true;
+      } else {
+        st.fadeCut = true;
+      }
+      st.t = st.fadeAt + half;
+      return;
+    }
+    if (st.t - st.fadeAt >= half - 1e-9) st.fadeCut = true;
+    if (st.t - st.fadeAt >= 2 * half - 1e-9) st.done = true;
     return;
   }
   const dur = flyoverDuration(st.plan);
@@ -1170,34 +1602,7 @@ export function flyoverPose(st: FlyoverState): FlyPose {
     const u = clamp01((st.t - st.ret.at) / st.ret.dur);
     if (u <= 0) return { ...st.ret.from };
     if (st.done || u >= 1) return { ...st.plan.start };
-    const e = smoother(u);
-    const from = st.ret.from, to = st.plan.start;
-    const px = lerp(from.px, to.px, e);
-    const pz = lerp(from.pz, to.pz, e);
-    const distance = Math.hypot(to.px - from.px, to.pz - from.pz);
-    const remaining = (1 - e) * distance;
-    const high = st.ret.arc;
-    let py: number;
-    if (distance < 20) {
-      py = lerp(from.py, to.py, e);
-    } else {
-      const upper = lerp(from.py, high, smoother(e / 0.3));
-      const outer = Math.min(100, distance * 0.5);
-      const inner = FLY_TEE_RADIUS_M;
-      if (remaining >= outer) py = upper;
-      else if (remaining >= inner) {
-        // Lower towards the tee while remaining above the clearance limit.
-py = lerp(st.ret.landingY, upper, smoother((remaining - inner) / (outer - inner)));
-      } else {
-        py = lerp(to.py, st.ret.landingY, smoother(remaining / inner));
-      }
-    }
-    const d = slerpDir(dirOf(from), dirOf(to), e);
-    return {
-      px, py, pz,
-      lx: px + d[0] * 60, ly: py + d[1] * 60, lz: pz + d[2] * 60,
-      fov: lerp(from.fov, to.fov, e),
-    };
+    return skipBlend(st, st.ret.from, u, st.ret.arc, st.ret.shape);
   }
   if (st.fadeAt !== null) {
     if (st.fadeCut || st.t - st.fadeAt >= FADE_HALF - 1e-9) return { ...st.plan.start };
@@ -1210,8 +1615,10 @@ py = lerp(st.ret.landingY, upper, smoother((remaining - inner) / (outer - inner)
 export function flyoverFade(st: FlyoverState | null): number {
   if (!st || st.fadeAt === null) return 0;
   const tau = st.t - st.fadeAt;
+  const half = st.skipFade ? SKIP_FADE_HALF : FADE_HALF;
   if (tau <= 0) return 0;
-  if (tau < FADE_HALF) return smoother(tau / FADE_HALF);
-  if (tau < 2 * FADE_HALF) return 1 - smoother((tau - FADE_HALF) / FADE_HALF);
+  if (st.skipFade && Math.abs(tau - half) < 1e-9) return 1;
+  if (tau < half) return smoother(tau / half);
+  if (tau < 2 * half) return 1 - smoother((tau - half) / half);
   return 0;
 }

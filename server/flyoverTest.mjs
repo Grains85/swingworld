@@ -260,7 +260,7 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
     const required = teeException ? 1.0 : FP.FLY_CLEARANCE_M;
     if (clear < required - 1e-6) {
       stats.groundHits++;
-      if (stats.groundHits <= 20) fails.push(where + " f" + i + ": camera " + clear.toFixed(2) + " m over ground (needs " + required + " m)");
+      fails.push(where + " f" + i + ": camera " + clear.toFixed(2) + " m over ground (needs " + required + " m)");
     }
     const nearEnd = Math.min(Math.hypot(p.px - poses[0].px, p.py - poses[0].py, p.pz - poses[0].pz), Math.hypot(p.px - poses[poses.length-1].px, p.py - poses[poses.length-1].py, p.pz - poses[poses.length-1].pz));
     if (nearEnd < 12) continue;
@@ -463,9 +463,27 @@ function pacing(plan, field, where) {
   const check = (ok, message) => { if (!ok) fail(message); };
   const dur = FP.flyoverDuration(plan);
   const dist = (a, b) => Math.hypot(a.px - b.px, a.py - b.py, a.pz - b.pz);
-  check(Math.abs((plan.arcS ?? 0) - 2.4) < 1e-8, "green arc " + plan.arcS + " s");
-  check(Math.abs(plan.holdS - (plan.arcS ?? 0) - 1) < 1e-8, "green settling " + (plan.holdS - (plan.arcS ?? 0)).toFixed(3) + " s");
-  check(Math.abs(plan.outroS - 3) < 1e-8, "return duration " + plan.outroS.toFixed(3) + " s");
+  const stretch = plan.stretch ?? 1;
+  check(stretch >= 1 - 1e-8 && stretch <= 1.25 + 1e-8, "time stretch " + stretch.toFixed(3));
+  if (stretch > 1) stats.stretchedRuns = (stats.stretchedRuns ?? 0) + 1;
+  if (plan.short) {
+    stats.shortRuns = (stats.shortRuns ?? 0) + 1;
+    check(dur / stretch >= 5 - DT && dur / stretch <= 6 + DT, "short flight duration " + dur.toFixed(2));
+    let peak = -Infinity;
+    for (let t = 0; t <= plan.legS; t += DT) {
+      const q = FP.plannedPose(plan, t);
+      peak = Math.max(peak, q.py - FP.flySurface(field, q.px, q.pz));
+    }
+    stats.shortPeakMin = Math.min(stats.shortPeakMin ?? Infinity, peak);
+    stats.shortPeakMax = Math.max(stats.shortPeakMax ?? -Infinity, peak);
+  } else {
+    const timing = (actual, expected) => plan.stretch
+      ? actual + DT * 0.5 >= expected && actual <= expected + (dur / stretch) * 0.25 + DT
+      : Math.abs(actual - expected) < 1e-8;
+    check(timing(plan.arcS ?? 0, 2.4), "green arc " + plan.arcS + " s");
+    check(timing(plan.holdS - (plan.arcS ?? 0), 1), "green settling " + (plan.holdS - (plan.arcS ?? 0)).toFixed(3) + " s");
+    check(timing(plan.outroS, 3), "return duration " + plan.outroS.toFixed(3) + " s");
+  }
 
   let low = null, stopped = null;
   let initialTakeoff = true;
@@ -529,8 +547,14 @@ function pacing(plan, field, where) {
   const mid = FP.plannedPose(plan, aerialT);
   const midFov = FP.flyHorizontalFov(mid.fov, asp);
   const greenFov = FP.flyHorizontalFov(endGreen.fov, asp);
-  check(midFov >= 65 && midFov <= 68, "aerial horizontal FOV " + midFov.toFixed(2));
-  check(greenFov >= 56 && greenFov <= 60, "green horizontal FOV " + greenFov.toFixed(2));
+  if (plan.short) {
+    const tee = FP.flyHorizontalFov(plan.start.fov, asp);
+    const maxDiff = Math.max(...(plan.track.fov ?? []).map((v) => Math.abs(FP.flyHorizontalFov(v, asp) - tee)));
+    check(maxDiff <= 4 + 1e-6, "short flight lens differs from tee by " + maxDiff.toFixed(2));
+  } else {
+    check(midFov >= 65 && midFov <= 68, "aerial horizontal FOV " + midFov.toFixed(2));
+    check(greenFov >= 56 && greenFov <= 60, "green horizontal FOV " + greenFov.toFixed(2));
+  }
   let lensJump = 0;
   const trackFov = plan.track.fov ?? [];
   for (let i = 1; i < trackFov.length; i++) lensJump = Math.max(lensJump, Math.abs(FP.flyHorizontalFov(trackFov[i], asp) - FP.flyHorizontalFov(trackFov[i - 1], asp)));
@@ -541,7 +565,15 @@ function pacing(plan, field, where) {
     const h = q.py - field.sampleHeight(plan.pin[0], plan.pin[2]);
     check(r >= 18 - 1e-6 && r <= 22 + 1e-6, label + " distance to pin " + r.toFixed(2) + " m");
     // Ground clearance takes priority where the ground beside the green is higher than the green.
-    const raised = q.py <= Math.max(field.sampleHeight(q.px, q.pz), field.waterLevel) + FP.FLY_CLEARANCE_M + 0.3;
+    let highGround = false;
+    const pinGround = field.sampleHeight(plan.pin[0], plan.pin[2]);
+    for (let ring = 1; ring <= 6 && !highGround; ring++) {
+      for (let k = 0; k < 24; k++) {
+        const a = k * Math.PI / 12, rr = ring * 5;
+        if (FP.flySurface(field, plan.pin[0] + Math.cos(a) * rr, plan.pin[2] + Math.sin(a) * rr) - pinGround > 4) { highGround = true; break; }
+      }
+    }
+    const raised = highGround && h <= 14 + 1e-6;
     check(h >= 7 - 1e-6 && (h <= 9 + 1e-6 || raised), label + " height above green " + h.toFixed(2) + " m");
   }
 
@@ -551,7 +583,7 @@ function pacing(plan, field, where) {
     if (Math.hypot(q.px - plan.pin[0], q.pz - plan.pin[2]) > 90)
       cruise.push(q.py - FP.flySurface(field, q.px, q.pz));
   }
-  if (cruise.length) {
+  if (cruise.length && !plan.short) {
     const long = plan.cruiseH > 23;
     const lo = long ? 24 : 19, hi = long ? 30 : 24;
     // A single smooth envelope may pass higher above valleys; it must still clear the lower
@@ -630,7 +662,10 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
         // The route follows the centre line, which can be longer than the straight distance.
         const straight = Math.hypot(s.x - pinX, s.z - pinZ);
         const lo = FP.flyOutboundSeconds(straight);
-        if (plan.legS + 0.02 < lo || plan.legS > Math.min(20, 6 + Math.max(0, lo - 6) + 3))
+        const isShort = straight < 110;
+        if (isShort !== !!plan.short) fails.push(where + ": wrong profile for " + straight.toFixed(0) + " m");
+        const growth = FP.flyoverDuration(plan) - FP.flyoverDuration(plan) / (plan.stretch ?? 1);
+        if (!isShort && (plan.legS + 0.02 < lo || plan.legS - growth > Math.min(20, 6 + Math.max(0, lo - 6) + 3)))
           fails.push(where + ": outbound duration " + plan.legS.toFixed(2) + " s for " + straight.toFixed(0) + " m (minimum " + expected.toFixed(2) + " s)");
         const v0 = Math.hypot(poses[1].px - poses[0].px, poses[1].pz - poses[0].pz) / DT;
         if (v0 > 1) fails.push(where + ": horizontal start speed " + v0.toFixed(2) + " m/s");
@@ -678,7 +713,25 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
         stats.skipRuns = (stats.skipRuns ?? 0) + 1;
         if (!st2.done) fails.push(w + ": Skip did not finish");
         const skipTime = (rp.length - 1) * DT;
-        if (skipTime < 0.6 - 1e-6 || skipTime > 0.8 + DT + 1e-6) fails.push(w + ": Skip duration " + skipTime.toFixed(2) + " s");
+        if (st2.skipFade) {
+          stats.skipFades = (stats.skipFades ?? 0) + 1;
+          if (skipTime < 0.25 - DT || skipTime > 0.25 + 3 * DT + 1e-6) fails.push(w + ": Skip fade duration " + skipTime.toFixed(2) + " s");
+          let black = false;
+          for (let i = 0; i < rp.length; i++) {
+            if (fades2[i] >= 0.99) black = true;
+            const atFrom = poseDiff(rp[i], before) < 1e-6;
+            const atTo = poseDiff(rp[i], start) < 1e-6;
+            if (!atFrom && !atTo) { fails.push(w + ": Skip fade moved the camera"); break; }
+            if (i > 0 && poseDiff(rp[i], rp[i - 1]) > 1e-6 && !(fades2[i] >= 0.99 && fades2[i - 1] >= 0.99))
+              fails.push(w + ": Skip fade cut is visible");
+          }
+          if (!black) fails.push(w + ": Skip fade never covered the picture");
+        } else {
+          stats.skipBlends = (stats.skipBlends ?? 0) + 1;
+          if (st2.ret && st2.ret.arc > 12 + 1e-6) fails.push(w + ": Skip hump exceeds 12 m");
+          if (st2.ret && st2.ret.arc > 0) stats.skipHumps = (stats.skipHumps ?? 0) + 1;
+        }
+        if (!st2.skipFade && (skipTime < 0.6 - 1e-6 || skipTime > 0.8 + DT + 1e-6)) fails.push(w + ": Skip duration " + skipTime.toFixed(2) + " s");
         // Every Skip frame lies on the straight horizontal line from the current pose to the tee.
         for (const q of rp) {
           const dx = start.px - before.px, dz = start.pz - before.pz;
