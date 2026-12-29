@@ -832,7 +832,10 @@ export class MiniGolfMode implements GameMode, HqSource {
 
   // Unreal HQ Integration (HqSource)
   hqKey(): string | null {
-    return "mini-golf/1/summer/day/";
+    // Mini-golf keeps its original Three.js holes inside the Unreal HQ window: nine different holes built
+    // from the per-hole data in minigolf/holes.ts, with the windmill sails facing the player. Returning null means
+    // HQ does not draw over it (the Unreal HqMiniGames scene was one fixed "HOLE 1" windmill for every hole).
+    return null;
   }
 
   hqHole(): ArrayBuffer {
