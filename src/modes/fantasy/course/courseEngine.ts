@@ -3675,7 +3675,6 @@ export class FantasyCourseMode implements GameMode, HqSource {
       pos: c.clone(),
       look: l.clone(),
       fov: this.camera.fov,
-      flyover: !!this.flyover,
     };
     this.aimLine.visible = false;
     this.aimChevronMesh.visible = false;
@@ -3984,6 +3983,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
       cam: [c.x, c.y, c.z],
       look: [l.x, l.y, l.z],
       fov: this.camera.fov,
+      flyover: !!this.flyover,
       ballOffsetCm: ballOffsetCmOnDefaultScreen(),
       wind: [this.wind.dirRad, this.wind.speedMs],
       title: `${L("HÅL", "HOLE")} ${hole.holeNumber}  ·  PAR ${hole.par}`,
