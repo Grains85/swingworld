@@ -19,6 +19,8 @@ const { CourseField } = await import("../../src/modes/fantasy/course/courseTerra
 const PORT = 18789;
 const outDir = process.argv.find((a) => a.startsWith("--out="))?.split("=")[1] ?? "/tmp/swi163_shots";
 const preset = process.argv.find((a) => a.startsWith("--preset="))?.split("=")[1] ?? "ar1_host";
+const resW = process.argv.find((a) => a.startsWith("--width="))?.split("=")[1] ?? "1280";
+const resH = process.argv.find((a) => a.startsWith("--height="))?.split("=")[1] ?? "720";
 mkdirSync(outDir, { recursive: true });
 
 const sun = { x: 0.5, y: 0.6, z: 0.4 };
@@ -64,7 +66,33 @@ function makeViews(field, head) {
 }
 
 const jobs = [];
-if (preset === "v55_verify") {
+if (preset === "p1_verify") {
+  for (const c of ["giant-garden", "candy-land", "zombie-garden", "pirate-island"]) {
+    jobs.push({ course: c, holeNum: 1, style: "sommar", views: ["tee", "fly2", "green"] });
+  }
+} else if (preset === "all14_part5") {
+  // All 14 courses x 3 holes (H1 + 2 more holes, whole hole incl. fly2 + AR H2/H11 tee-lip verification + Kids mode Tecknat views!)
+  jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: ["tee", "fly2", "green"] });
+  jobs.push({ course: "autumn-ridge", holeNum: 2, style: "host", views: ["tee", "fly2", "green"] });
+  jobs.push({ course: "autumn-ridge", holeNum: 11, style: "host", views: ["tee", "fly2", "green"] });
+  for (const course of Object.keys(COURSE_MAP)) {
+    if (course === "autumn-ridge") continue;
+    const style = (course === "block-kingdom" || course === "block-valley") ? "block" : "sommar";
+    jobs.push({ course, holeNum: 1, style, views: ["tee", "fly2", "green"] });
+    jobs.push({ course, holeNum: 6, style, views: ["tee", "fly2"] });
+    jobs.push({ course, holeNum: 12, style, views: ["tee", "fly2"] });
+  }
+  // Kids Mode Tecknat views across 4 signature themed courses
+  for (const kc of ["magic-golf", "candy-land", "dino-safari", "horse-golf"]) {
+    jobs.push({ course: kc, holeNum: 1, style: "tecknat", views: ["tee", "fly2"] });
+  }
+} else if (preset === "fps_bench") {
+  for (const style of ["host", "sommar", "block", "tecknat"]) {
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee"] });
+  }
+  jobs.push({ course: "block-valley", holeNum: 1, style: "block", views: ["tee"] });
+  jobs.push({ course: "magic-golf", holeNum: 1, style: "sommar", views: ["tee"] });
+} else if (preset === "v55_verify") {
   jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: true });
   for (const style of ["sommar", "block", "tecknat"]) {
     jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee", "fly2", "green"] });
@@ -146,7 +174,7 @@ const audits = [];
 const ueBin = "/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor";
 const uproj = path.resolve("unreal/SwingworldHQ.uproject");
 const child = spawn(ueBin, [
-  uproj, "-game", "-ResX=1280", "-ResY=720", "-WINDOWED", "-WinX=40", "-WinY=40",
+  uproj, "-game", "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
   `-HqPort=${PORT}`, "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
@@ -155,6 +183,7 @@ const onData = (d) => {
   const s = d.toString("utf8");
   logBuf += s;
   for (const line of s.split(/\r?\n/)) {
+    if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
     if (line.includes("[HQ_AUDIT]")) {
       const idx = line.indexOf("[HQ_AUDIT]");
       const jsonStr = line.slice(idx + 10).trim();

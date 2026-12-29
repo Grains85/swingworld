@@ -685,8 +685,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		{
 			// Pass 6: Asymmetric organic botanical drifts with generous negative space (no repetitive purple blob rows!)
 			const float Side = (Fi % 3 == 0) ? -1.f : 1.f;
-			const float Along = (Fi < 8) ? FR.FRandRange(8.5f, 26.f) : FR.FRandRange(34.f, 78.f);
-			const float Lat = Side * ((Fi < 8) ? FR.FRandRange(9.5f, 16.5f) : FR.FRandRange(18.f, 30.f));
+			const float Along = (Fi < 8) ? FR.FRandRange(12.f, 28.f) : FR.FRandRange(34.f, 78.f);
+			const float Lat = Side * ((Fi < 8) ? FR.FRandRange(12.f, 19.f) : FR.FRandRange(18.f, 30.f));
+			const FVector2D FP2D = Tee2D + Fwd * Along + Right * Lat;
+			if (!Hole.IsClearOfPlayable(FP2D.X, FP2D.Y, 6.0f)) continue;
 			const FVector FP = At(Along, Lat, -0.08f);
 			if (bBlock)
 			{
@@ -700,6 +702,28 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				UStaticMesh* Pick = (Fi % 3 == 0) ? HydrangeaM : ((Fi % 3 == 1) ? PhloxM : PoppyM);
 				if (Pick) SpawnMeshFit(Owner, HoleParts, Pick, FP, FRotator(0.f, FR.FRandRange(0.f, 360.f), 0.f), FR.FRandRange(0.48f, 0.86f), 0.08f, false);
 			}
+		}
+	}
+
+	// MAGIC_HERO_CRYSTALS: Unmistakable glowing amethyst/cyan fairy crystal spires framing Tee 1!
+	{
+		UStaticMesh* MagicCrys = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fab/Voxel/EnchantedCrystal/enchanted_crystal/StaticMeshes/enchanted_crystal.enchanted_crystal"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		const float CrysPos[6][3] = {
+			{ 26.f, -15.5f, 7.2f },
+			{ 32.f,  16.0f, 8.0f },
+			{ 52.f, -21.0f, 9.5f },
+			{ 58.f,  21.5f, 9.0f },
+			{ 82.f, -24.0f, 11.0f },
+			{ 88.f,  24.0f, 10.5f },
+		};
+		for (int32 ci = 0; ci < 6; ++ci)
+		{
+			const FVector2D C2D = Tee2D + Fwd * CrysPos[ci][0] + Right * CrysPos[ci][1];
+			if (!Hole.IsClearOfPlayable(C2D.X, C2D.Y, 5.5f)) continue;
+			const FVector CP = At(CrysPos[ci][0], CrysPos[ci][1], -0.35f);
+			if (MagicCrys)
+				SpawnMeshFit(Owner, HoleParts, MagicCrys, CP, FRotator(0.f, CourseYawDeg + ci * 57.f, 0.f), CrysPos[ci][2], 0.35f, false);
+			AddWarmLight(Owner, HoleParts, CP + FVector(0, 0, CrysPos[ci][2] * 55.f), (ci % 2 == 0) ? FLinearColor(0.55f, 0.85f, 1.0f) : FLinearColor(0.95f, 0.55f, 1.0f), 6500.f, 1100.f);
 		}
 	}
 

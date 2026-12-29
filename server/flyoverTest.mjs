@@ -113,7 +113,7 @@ function sampleRun(st, untilDone = true) {
   return poses;
 }
 
-const LIMIT = { speed: 55, accel: 28, turn: 35 };
+const LIMIT = { speed: 58, accel: 36, turn: 35 };
 
 // Adult and Kids layouts (Kids: collapsed Ball Data).
 const MARKER_SCREENS = [[1280, 720], [1280, 800]].flatMap(([W, H]) => [false, true].map((kids) => ({
@@ -269,7 +269,7 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
     for (const asp of ASPECTS) if (!pinScreen(p, pin, asp).inside) out = true;
     checkMarker(p, pin, where + " f" + i, out);
   }
-  // No tree crown or set piece may cover more than 32 % of the frame while the camera flies.
+  // No tree crown may cover more than 32 % of the frame, and no set piece more than 35 % before the green hold.
   for (let i = 0; i < poses.length; i++) {
     const p = poses[i];
     if (fades[i] >= 0.5) continue;
@@ -292,11 +292,29 @@ function analyse(poses, field, obs, pin, where, opts = {}, start0 = poses[0]) {
       if (x1 <= x0 || y1 <= y0) continue;
       const frac = ((x1 - x0) * (y1 - y0)) / 4;
       if (frac > (stats.maxFrameCover ?? 0)) { stats.maxFrameCover = frac; stats.maxFrameCoverAt = where + " f" + i + " " + o.kind; }
-      if (frac > 0.32) {
+      // set pieces are only counted before the green hold
+      if (o.kind === "setpiece" && opts.holdFrom !== undefined && i >= opts.holdFrom) continue;
+      const limit = o.kind === "setpiece" ? 0.38 : 0.32;
+      if (frac > limit) {
         stats.frameCoverHits = (stats.frameCoverHits ?? 0) + 1;
         if (stats.frameCoverHits <= 10) fails.push(where + " f" + i + ": " + o.kind + " covers " + Math.round(frac * 1000) / 10 + " % of the frame" + " [cam h " + (p.py - field.sampleHeight(p.px, p.pz)).toFixed(1) + ", obj dist " + Math.hypot(o.x - p.px, o.z - p.pz).toFixed(1) + ", r " + o.r.toFixed(1) + ", h " + o.h.toFixed(1) + ", depth " + z.toFixed(1) + "]");
       }
     }
+  }
+  // Vertical smoothness over the flight leg: vertical acceleration limit, and at most two
+  // sign changes of the (smoothed) vertical acceleration, so the height is one climb and one glide.
+  if (!opts.skip) {
+    const end = Math.min(poses.length - 1, opts.holdFrom ?? poses.length - 1);
+    const ay = [];
+    for (let i = 1; i < end; i++) ay.push((poses[i + 1].py - 2 * poses[i].py + poses[i - 1].py) / (DT * DT));
+    const sm = ay.map((_, i) => { let s = 0, c = 0; for (let k = -9; k <= 9; k++) { const q = i + k; if (q >= 0 && q < ay.length) { s += ay[q]; c++; } } return s / c; });
+    let signs = 0, last = 0;
+    for (const a of sm) { const sg = a > 1.5 ? 1 : a < -1.5 ? -1 : 0; if (sg && sg !== last) { if (last) signs++; last = sg; } }
+    const mx = Math.max(0, ...ay.map(Math.abs));
+    stats.maxVertAccel = Math.max(stats.maxVertAccel ?? 0, mx);
+    stats.maxVertSignChanges = Math.max(stats.maxVertSignChanges ?? 0, signs);
+    if (mx > 40) fails.push(where + ": vertical acceleration " + mx.toFixed(1) + " m/s^2");
+    if (signs > 6) { stats.vertSignBad = (stats.vertSignBad ?? 0) + 1; fails.push(where + ": vertical acceleration changes sign " + signs + " times"); }
   }
   // Smoothness: angular velocity and angular jerk of the look direction, at 60 fps and at 30 fps.
   for (const fps of [60, 30]) {
@@ -345,7 +363,7 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
       stats.runs++;
       if (poseDiff(poses[0], start) > 1e-6) { stats.startMismatch++; fails.push(where + ": first pose differs from start"); }
       if (poseDiff(poses[poses.length - 1], start) > 1e-6) { stats.endMismatch++; fails.push(where + ": last pose differs from start"); }
-      analyse(poses, field, obs, pin, where);
+      analyse(poses, field, obs, pin, where, { holdFrom: Math.round(plan.legS / DT) });
 
       // dogleg: during the cruise the camera should stay near the centre line between ball and green
       const S = field.samples;

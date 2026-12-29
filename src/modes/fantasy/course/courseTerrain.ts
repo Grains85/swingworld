@@ -957,19 +957,22 @@ export class CourseField {
       // the tee's own site: beside and behind it the ground stays near its level (a tee stands on a
       // shoulder of land, not on a pinnacle); in front it is free to fall away
       const ahead = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
-      const hold = (1 - smoothstep(9, 26, teeD)) * (1 - smoothstep(2, 11, ahead));
+      const hold = (1 - smoothstep(9, 26, teeD)) * (1 - smoothstep(1.2, 5.5, ahead));
       // (a tee on top of something tall stands over this ground: the shoulder is at the land's level)
       h = lerp(h, Math.max(h, this.hole.teeElevation - this.teeRise - 1.2 - teeD * 0.1), hold);
     }
-    if (this.landform && teeD < 120) {
+    if (teeD < 120) {
       // A tee has a view of its hole: the ground in front of it, out to where the fairway begins,
-      // does not stand up in the line of sight (a hummock or a bank of rough a few paces ahead hid
-      // the whole hole). It may rise away gently; beside the line it is free.
+      // does not stand up in the line of sight (a hummock or raised tee lip a few paces ahead hid
+      // the landing area). On downhill holes, slope the front bank cleanly downward toward the valley.
       const ahead = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
       if (ahead > 0) {
         const aside = Math.abs(teeDx * Math.cos(this.teeHeading) + teeDz * Math.sin(this.teeHeading));
-        const cap = this.hole.teeElevation - 0.45 + ahead * 0.03;
-        if (h > cap) h = lerp(h, cap, (1 - smoothstep(14 + ahead * 0.12, 30 + ahead * 0.2, aside)) * (1 - smoothstep(70, 120, ahead)));
+        const dropSlope = Math.min(0, (this.hole.greenElevation - this.hole.teeElevation) / Math.max(90, this.hole.distanceM));
+        const slopeTerm = dropSlope < -0.025 ? Math.max(-0.34, dropSlope * 2.4) : 0.03;
+        const cap = this.hole.teeElevation - 0.35 + ahead * slopeTerm;
+        const startFade = this.teeRise > 0 ? smoothstep(9.5, 15.0, ahead) : smoothstep(2.2, 6.5, ahead);
+        if (h > cap) h = lerp(h, cap, startFade * (1 - smoothstep(14 + ahead * 0.12, 30 + ahead * 0.2, aside)) * (1 - smoothstep(70, 120, ahead)));
       }
     }
     // (the top of a tall tee is a broader floor, with room for what stands round a tee, and its
@@ -1004,7 +1007,11 @@ export class CourseField {
     const padIn = this.teeRise > 0 ? 9.5 : (isAutumnRidge ? 4.7 : 4.5);
     const padOut = this.teeRise > 0 ? 13.5 : (isAutumnRidge ? 7.6 : 10.5);
     if (teeD < padOut + 0.5) {
-      const teeBlend = 1 - smoothstep(padIn, padOut, teeD);
+      const aheadT = teeDx * Math.sin(this.teeHeading) - teeDz * Math.cos(this.teeHeading);
+      const bDownhillTee = this.teeRise === 0 && (this.hole.teeElevation > this.hole.greenElevation + 5);
+      // Slope the front lip of elevated/downhill tee pads down past +2.4m so the tee never hides the landing area!
+      const frontCut = (bDownhillTee && aheadT > 2.2) ? (1 - smoothstep(2.2, 6.0, aheadT)) : 1;
+      const teeBlend = (1 - smoothstep(padIn, padOut, teeD)) * frontCut;
       h = lerp(h, this.hole.teeElevation + (isAutumnRidge ? 0.54 : 0.38), teeBlend);
     }
     // 4a. The forward tees: a level bench each, cut into the slope and filled out from it at the

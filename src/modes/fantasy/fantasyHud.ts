@@ -2908,11 +2908,14 @@ export class FantasyHud {
     const card = el.querySelector<HTMLElement>(".fg-pin-beacon-card")!;
     const ptr = el.querySelector<HTMLElement>(".fg-pin-beacon-ptr")!;
     const dir = el.querySelector<SVGElement>(".fg-pin-dir")!;
-    const key = marker.distText + "|" + marker.elevDir + "|" + marker.elevText;
+    // During the flyover the marker keeps the flag but drops the tee distance (no metres).
+    const flyHole = this.flyoverActive ? "\u2691 " + ((this.lastSession?.currentHole ?? 0) + 1) : "";
+    const key = marker.distText + "|" + marker.elevDir + "|" + marker.elevText + "|" + flyHole;
     let measure = this.pinBeaconKey !== key || !el.classList.contains("placed");
     if (this.pinBeaconKey !== key) {
       this.pinBeaconKey = key;
-      if (this.pinBeaconDistEl) this.pinBeaconDistEl.textContent = marker.distText;
+      if (this.pinBeaconDistEl) this.pinBeaconDistEl.textContent = flyHole || marker.distText;
+      if (this.pinBeaconElevEl) this.pinBeaconElevEl.style.display = flyHole ? "none" : "";
       if (this.pinBeaconElevEl) {
         this.pinBeaconElevEl.replaceChildren();
         if (marker.elevDir !== 0) {
