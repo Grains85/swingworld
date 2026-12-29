@@ -287,12 +287,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 	}
 	PeakHeight = 0.f;
 	for (float H : Grid) PeakHeight = FMath::Max(PeakHeight, H);
-	for (const FHqCollapseCube& C : Cubes)
-	{
-		const FVector P = C.bKeep ? C.Start : C.RestPos;
-		if ((P.X > 5.f && P.X < 14.f && P.Z > -66.f && P.Z < -56.f) || (P.X > -18.f && P.X < -8.f && P.Z > -66.f && P.Z < -55.f))
-			if (P.Y > 3.5f) UE_LOG(LogTemp, Display, TEXT("VOXEL_NEAR keep=%d pos=(%.1f,%.1f,%.1f) start=(%.1f,%.1f,%.1f) size=(%.1f,%.1f,%.1f) mat=%d rest=%.2f"), C.bKeep?1:0, P.X,P.Y,P.Z, C.Start.X,C.Start.Y,C.Start.Z, C.Size.X,C.Size.Y,C.Size.Z, C.Mat, C.RestTime);
-	}
+
 
 }
 
