@@ -1,4 +1,5 @@
 #include "HqVoxel.h"
+#include "Misc/Parse.h"
 #include "HqWorld.h"
 
 #include "Animation/AnimationAsset.h"
@@ -426,6 +427,9 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 
 		// Instanced voxel grass tufts (0.10-0.22m) & wildflowers — dense near tee, ZERO on path!
 		TArray<FTransform> GrassBladesDark, GrassBladesLight, WildflowerYellow, WildflowerPink;
+		TArray<FVector4f> GrassTopQuads;
+		TArray<FColor> GrassTopCols;
+		TArray<FVector4f> PathTopQuads;
 		GrassBladesDark.Reserve(2600);
 		GrassBladesLight.Reserve(2200);
 		WildflowerYellow.Reserve(320);
@@ -476,49 +480,17 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const bool bIsPathQuad  = (!bIsGrassQuad && (int32)Q.R > 105 && (int32)Q.G > 85 && (int32)Q.R >= (int32)Q.G - 8 && ((int32)Q.R - (int32)Q.B) > 16);
 				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && !bIsFarOrCoarse && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
 
-				// Scatter crisp 0.14-0.30m instanced 3D voxel grass tufts & 0.10m wildflowers on Bucket == 3 meadow ONLY (ZERO on path!)
+				// Record meadow tops (tufts placed later in clustered patches) and path tops (0.4 m clearance)
 				if (Bucket == 3 && Dir == 2 && Q.Y >= Packet.Tee.Y - 0.5f && Q.Y <= Packet.Tee.Y + 4.5f)
 				{
-					const int32 NX = FMath::Max(1, FMath::FloorToInt(Q.Su / 0.90f));
-					const int32 NZ = FMath::Max(1, FMath::FloorToInt(Q.Sv / 0.90f));
-					const float StepX = Q.Su / (float)NX;
-					const float StepZ = Q.Sv / (float)NZ;
-					for (int32 IX = 0; IX < NX; IX++)
-					{
-						const float SX = Q.X - Q.Su * 0.5f + (IX + 0.5f) * StepX;
-						for (int32 IZ = 0; IZ < NZ; IZ++)
-						{
-							const float SZ = Q.Z - Q.Sv * 0.5f + (IZ + 0.5f) * StepZ;
-							const float DZ = SZ - Packet.Tee.Z;
-							const float DX = SX - Packet.Tee.X;
-							const float Dist = FMath::Sqrt(DX * DX + DZ * DZ);
-							if (Dist < 2.0f || Dist > 56.f || DZ > 6.0f) continue;
-							const uint32 H = (uint32)(FMath::RoundToInt(SX * 13.f) * 73856093 ^ FMath::RoundToInt(SZ * 17.f) * 19349663);
-							const float R0 = (float)(H & 1023u) / 1023.f;
-							const float R1 = (float)((H >> 10) & 1023u) / 1023.f;
-							const float R2 = (float)((H >> 20) & 1023u) / 1023.f;
-							const float Density = (Dist < 28.f) ? 0.84f : (Dist < 42.f ? 0.52f : 0.25f);
-							if (R0 < Density && GrassBladesDark.Num() + GrassBladesLight.Num() < 8500)
-							{
-								const int32 Count = (Dist < 18.f && R1 > 0.35f) ? 3 : ((Dist < 30.f && R1 > 0.55f) ? 2 : 1);
-								for (int32 BI = 0; BI < Count; BI++)
-								{
-									const float Ox = ((BI == 0 ? R1 : R2) - 0.5f) * 0.42f;
-									const float Oz = ((BI == 0 ? R2 : R0) - 0.5f) * 0.42f;
-									const float BH = 0.18f + 0.18f * (BI == 0 ? R2 : R1);
-									const float BW = 0.08f + 0.05f * R1;
-									const FTransform T(FRotator((R1 - 0.5f) * 28.f, R0 * 180.f, (R2 - 0.5f) * 28.f), Hq::ToUnreal(SX + Ox, Q.Y + BH * 0.45f, SZ + Oz), FVector(BW, BW, BH));
-									if (((H + BI) & 1u) == 0u) GrassBladesDark.Add(T); else GrassBladesLight.Add(T);
-								}
-								if (R2 > 0.85f && WildflowerYellow.Num() + WildflowerPink.Num() < 500)
-								{
-									const FTransform FT(FRotator::ZeroRotator, Hq::ToUnreal(SX + (R1 - 0.5f) * 0.30f, Q.Y + 0.25f, SZ + (R0 - 0.5f) * 0.30f), FVector(0.11f, 0.11f, 0.11f));
-									if ((H & 3u) != 0u) WildflowerYellow.Add(FT); else WildflowerPink.Add(FT);
-								}
-							}
-						}
-					}
+					GrassTopQuads.Add(FVector4f(Q.X, Q.Y, Q.Z, Q.Su * 1000.f + Q.Sv));
+					GrassTopCols.Add(FColor(Q.R, Q.G, Q.B, 255));
 				}
+				else if (Bucket == 4 && Dir == 2)
+				{
+					PathTopQuads.Add(FVector4f(Q.X, Q.Y, Q.Z, Q.Su * 1000.f + Q.Sv));
+				}
+
 				const float* B = FaceBasis[Dir];
 				const float HSu = Q.Su * 0.5f, HSv = Q.Sv * 0.5f;
 				const float Ux = B[3] * HSu, Uy = B[4] * HSu, Uz = B[5] * HSu;
@@ -546,6 +518,10 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 						RawCol.R = RawCol.R * 0.82f * Var;
 						RawCol.G = RawCol.G * 0.88f * Var;
 						RawCol.B = RawCol.B * 0.68f * Var;
+						// Subtle two-tone block checker on the lawn (per 0.5 m block), same hue
+						const int32 CX2 = FMath::FloorToInt(Q.X / 0.5f), CZ2 = FMath::FloorToInt(Q.Z / 0.5f);
+						const float Tone = ((CX2 + CZ2) & 1) ? 1.045f : 0.955f;
+						RawCol.R *= Tone; RawCol.G *= Tone; RawCol.B *= Tone;
 					}
 					else
 					{
@@ -596,22 +572,125 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			PMC->RegisterComponent();
 			OutParts.Add(PMC);
 		}
-		// Spawn the 4 instanced 0.15-0.32m 3D voxel grass tuft & wildflower ISMs!
-		UE_LOG(LogTemp, Display, TEXT("VOXEL_GRASS_TUFTS: dark=%d light=%d yellow=%d pink=%d"), GrassBladesDark.Num(), GrassBladesLight.Num(), WildflowerYellow.Num(), WildflowerPink.Num());
-		if (CubeMesh)
+		// Pass 9 grass: clustered tufts of 3-5 thin tilted blades (0.03-0.04 m wide, 0.08-0.18 m tall),
+		// colour sampled from the ground below (+-8 %), lighter tips, dense patches with open meadow between,
+		// none within 0.4 m of the path. Grass material channel -> roughness 0.90, no shiny highlights.
 		{
-			auto SpawnTuftISM = [&](const TArray<FTransform>& List, const FColor& Col, float Rough)
+			auto PathDist = [&](float X, float Z) -> float
 			{
-				if (List.Num() == 0) return;
-				UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(Col), false, Rough, false), false);
-				ISM->SetCastShadow(false);
-				ISM->SetCullDistances(0, 6000);
-				ISM->AddInstances(List, false, false);
+				float Best = 1e9f;
+				for (const FVector4f& P : PathTopQuads)
+				{
+					const float Su = FMath::FloorToFloat(P.W / 1000.f + 0.0005f);
+					const float Sv = P.W - Su * 1000.f;
+					const float DX = FMath::Max(0.f, FMath::Abs(X - P.X) - Su * 0.5f);
+					const float DZ = FMath::Max(0.f, FMath::Abs(Z - P.Z) - Sv * 0.5f);
+					Best = FMath::Min(Best, FMath::Sqrt(DX * DX + DZ * DZ));
+				}
+				return Best;
 			};
-			SpawnTuftISM(GrassBladesDark,  FColor(46, 134, 30), 0.92f);
-			SpawnTuftISM(GrassBladesLight, FColor(108, 186, 44), 0.88f);
-			SpawnTuftISM(WildflowerYellow, FColor(255, 224, 52), 0.72f);
-			SpawnTuftISM(WildflowerPink,   FColor(255, 118, 168), 0.72f);
+			auto Hash01 = [](int32 X, int32 Z, int32 S) -> float
+			{
+				uint32 H = (uint32)(X * 73856093) ^ (uint32)(Z * 19349663) ^ (uint32)(S * 83492791);
+				H = (H ^ (H >> 13)) * 1274126177u;
+				return (float)((H ^ (H >> 16)) & 0xFFFFu) / 65535.f;
+			};
+			auto Q8 = [](float V) -> uint32 { return (uint32)FMath::Clamp(FMath::RoundToInt(V / 7.f), 0, 36); };
+			TMap<uint32, TArray<FTransform>> BladeGroups;
+			int32 TuftCount = 0, BladeCount = 0;
+			// Sparse clustered tufts: only near path edges, terrace steps and the fence line; never in the aim lane.
+			const bool bNoGrass = FParse::Param(FCommandLine::Get(), TEXT("HqNoGrass"));
+			TSet<int64> StepCells;
+			auto CellKey = [](int32 X, int32 Z) -> int64 { return ((int64)X << 32) ^ (uint32)Z; };
+			{
+				TMap<int64, float> CellH;
+				for (const FVector4f& Q : GrassTopQuads) CellH.Add(CellKey(FMath::FloorToInt(Q.X), FMath::FloorToInt(Q.Z)), Q.Y);
+				for (const TPair<int64, float>& C : CellH)
+				{
+					const int32 X = (int32)(C.Key >> 32), Z = (int32)(uint32)C.Key;
+					for (int32 OX = -1; OX <= 1; OX++) for (int32 OZ = -1; OZ <= 1; OZ++)
+					{
+						const float* H = CellH.Find(CellKey(X + OX, Z + OZ));
+						if (H && FMath::Abs(*H - C.Value) > 0.35f) { StepCells.Add(CellKey(X, Z)); }
+					}
+				}
+			}
+			for (int32 QI = 0; QI < GrassTopQuads.Num() && !bNoGrass && TuftCount < 2800; QI++)
+			{
+				const FVector4f& Q = GrassTopQuads[QI];
+				const FColor GC = GrassTopCols[QI];
+				const float Su = FMath::FloorToFloat(Q.W / 1000.f + 0.0005f);
+				const float Sv = Q.W - Su * 1000.f;
+				const int32 NX = FMath::Max(1, FMath::CeilToInt(Su / 0.5f));
+				const int32 NZ = FMath::Max(1, FMath::CeilToInt(Sv / 0.5f));
+				for (int32 IX = 0; IX < NX && TuftCount < 2800; IX++)
+				{
+					for (int32 IZ = 0; IZ < NZ && TuftCount < 2800; IZ++)
+					{
+						const float CX = Q.X - Su * 0.5f + (IX + 0.5f) * Su / NX;
+						const float CZ = Q.Z - Sv * 0.5f + (IZ + 0.5f) * Sv / NZ;
+						const float DX = CX - Packet.Tee.X, DZ = CZ - Packet.Tee.Z;
+						const float Dist = FMath::Sqrt(DX * DX + DZ * DZ);
+						if (Dist > 42.f || DZ > 4.f) continue;
+						const int32 HX = FMath::RoundToInt(CX * 7.f), HZ = FMath::RoundToInt(CZ * 7.f);
+						const float PD = PathDist(CX, CZ);
+						const bool bPathEdge = PD > 0.45f && PD < 1.6f;
+						const bool bFence = FMath::Abs(CX + 9.6f) < 1.1f && CZ < -11.f && CZ > -37.f;
+						const bool bStep = StepCells.Contains(CellKey(FMath::FloorToInt(CX), FMath::FloorToInt(CZ)));
+						if (!bPathEdge && !bFence && !bStep) continue;
+						// clumps: keep only patchy groups
+						const float Clump = 0.5f + 0.5f * FMath::Sin(CX * 0.9f + 1.7f * FMath::Sin(CZ * 0.7f)) * FMath::Cos(CZ * 1.1f);
+						if (Clump < 0.45f || Hash01(HX, HZ, 1) > 0.55f) continue;
+						const float TX = CX + (Hash01(HX, HZ, 2) - 0.5f) * 0.3f;
+						const float TZ = CZ + (Hash01(HX, HZ, 3) - 0.5f) * 0.3f;
+						if (PathDist(TX, TZ) < 0.4f) continue;
+						if (FMath::Abs(TX - Packet.Tee.X) < 3.6f) continue; // aim lane
+						const int32 Blades = 6 + (int32)(Hash01(HX, HZ, 4) * 6.99f);
+						TuftCount++;
+						for (int32 BI = 0; BI < Blades; BI++)
+						{
+							const float A = Hash01(HX, HZ, 10 + BI) * 6.2832f;
+							const float Rad = 0.02f + 0.08f * Hash01(HX, HZ, 30 + BI);
+							const float BX = TX + FMath::Cos(A) * Rad;
+							const float BZ = TZ + FMath::Sin(A) * Rad;
+							const float BH = 0.07f + 0.08f * Hash01(HX, HZ, 50 + BI); // <= 0.15 m
+							const float BW = 0.022f + 0.010f * Hash01(HX, HZ, 70 + BI);
+							const float Var = 0.94f + 0.12f * Hash01(HX, HZ, 90 + BI);
+							const float TiltP = (Hash01(HX, HZ, 110 + BI) - 0.5f) * 26.f;
+							const float TiltR = (Hash01(HX, HZ, 130 + BI) - 0.5f) * 26.f;
+							const float Yaw = Hash01(HX, HZ, 150 + BI) * 180.f;
+							const uint32 KeyLo = Q8(GC.R * Var) | (Q8(GC.G * Var) << 8) | (Q8(GC.B * Var) << 16);
+							const FRotator Rot(TiltP, Yaw, TiltR);
+							const FVector Up = Rot.RotateVector(FVector(0, 0, 1));
+							const FVector Base = Hq::ToUnreal(BX, Q.Y - 0.01f, BZ);
+							BladeGroups.FindOrAdd(KeyLo).Add(FTransform(Rot, Base + Up * (BH * 50.f), FVector(BW, BW, BH)));
+							BladeCount++;
+						}
+					}
+				}
+			}
+			UE_LOG(LogTemp, Display, TEXT("VOXEL_GRASS_TUFTS: tufts=%d blades=%d groups=%d grassQuads=%d pathQuads=%d"), TuftCount, BladeCount, BladeGroups.Num(), GrassTopQuads.Num(), PathTopQuads.Num());
+			if (CubeMesh)
+			{
+				for (TPair<uint32, TArray<FTransform>>& G : BladeGroups)
+				{
+					const FColor Col((uint8)FMath::Min(255u, (G.Key & 0xFF) * 7), (uint8)FMath::Min(255u, ((G.Key >> 8) & 0xFF) * 7), (uint8)FMath::Min(255u, ((G.Key >> 16) & 0xFF) * 7), 255);
+					UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(Col), false, 0.90f, false), false);
+					ISM->SetCastShadow(false);
+					ISM->SetCullDistances(0, 4000);
+					ISM->AddInstances(G.Value, false, false);
+				}
+				auto SpawnFlowerISM = [&](const TArray<FTransform>& List, const FColor& Col)
+				{
+					if (List.Num() == 0) return;
+					UInstancedStaticMeshComponent* ISM = MakeISM(CubeMesh, MakeMat(FLinearColor::FromSRGBColor(Col), false, 0.30f, false), false);
+					ISM->SetCastShadow(false);
+					ISM->SetCullDistances(0, 6000);
+					ISM->AddInstances(List, false, false);
+				};
+				SpawnFlowerISM(WildflowerYellow, FColor(255, 214, 48));
+				SpawnFlowerISM(WildflowerPink, FColor(246, 112, 160));
+			}
 		}
 	}
 

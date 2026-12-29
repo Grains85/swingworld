@@ -8849,6 +8849,20 @@ void AHqWorld::Tick(float DeltaSeconds)
 		FpsTime += DeltaSeconds;
 		FpsFrames++;
 	}
+	{
+		static double WarmT = 0.0, WarmNext = 0.0;
+		static int32 WarmN = 0;
+		if (bShown && Now >= ShownAt + 10.0)
+		{
+			WarmT += DeltaSeconds; WarmN++;
+			if (WarmNext <= 0.0) WarmNext = Now + 3.0;
+			if (Now >= WarmNext && WarmT > 0.0)
+			{
+				UE_LOG(LogHq, Display, TEXT("WARM_FPS: %.1f (%.2f ms) over %d frames"), WarmN / WarmT, WarmT * 1000.0 / WarmN, WarmN);
+				WarmT = 0.0; WarmN = 0; WarmNext = Now + 3.0;
+			}
+		}
+	}
 	if (ShotDue > 0)
 	{
 		ShotFrames++;
