@@ -594,9 +594,10 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 		OutViews.OverviewCam  = Hq::ToUnreal(Cam2D.X, CamY, Cam2D.Y);
 		OutViews.OverviewLook = Hq::ToUnreal(Look2D.X, LookY, Look2D.Y);
 
-		const FVector2D WfCam2D = WfPos + WfFaceDir * 68.f;
-		OutViews.WaterfallCam  = Hq::ToUnreal(WfCam2D.X, WfBaseY + 14.f, WfCam2D.Y);
-		OutViews.WaterfallLook = Hq::ToUnreal(WfPos.X, WfBaseY + 12.f, WfPos.Y);
+		const FVector2D ApproachCam2D = Tee2D + Fwd * FMath::Clamp(HoleLen * 0.68f, 140.f, HoleLen - 65.f) + Right * (HS * 18.f);
+		const float ApproachY = FMath::Max(Hole.WaterLevel + 6.f, Hole.HeightAt(ApproachCam2D.X, ApproachCam2D.Y) + 12.f);
+		OutViews.WaterfallCam  = Hq::ToUnreal(ApproachCam2D.X, ApproachY, ApproachCam2D.Y);
+		OutViews.WaterfallLook = Hq::ToUnreal(Pin2D.X, Hole.Pin.Y + 4.f, Pin2D.Y);
 		OutViews.bValid = true;
 	}
 }
