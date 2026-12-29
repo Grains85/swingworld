@@ -419,6 +419,17 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 		UMaterialInterface* ChunkWaterMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_Water.M_Water"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!ChunkWaterMat) ChunkWaterMat = ChunkVtxMat;
 		UMaterialInterface* ChunkGlowMat = GlowMat ? GlowMat : ChunkVtxMat;
+		UMaterialInterface* VoxelGrassMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelGrass.M_VoxelGrass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!VoxelGrassMat) VoxelGrassMat = FarChunkMat ? FarChunkMat : ChunkVtxMat;
+		UMaterialInterface* VoxelPathMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/SW/M_VoxelPath.M_VoxelPath"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!VoxelPathMat) VoxelPathMat = FarChunkMat ? FarChunkMat : ChunkVtxMat;
+
+		// Instanced voxel grass tufts (0.10-0.22m) & wildflowers — dense near tee, ZERO on path!
+		TArray<FTransform> GrassBladesDark, GrassBladesLight, WildflowerYellow, WildflowerPink;
+		GrassBladesDark.Reserve(2600);
+		GrassBladesLight.Reserve(2200);
+		WildflowerYellow.Reserve(320);
+		WildflowerPink.Reserve(260);
 
 		for (int32 CI = 0; CI < Packet.Chunks.Num(); CI++)
 		{
@@ -451,17 +462,53 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 			PMC->bAffectDistanceFieldLighting = false;
 			PMC->bUseAsyncCooking = false;
 
-			TArray<FVector> Verts[4];
-			TArray<int32> Tris[4];
-			TArray<FVector> Norms[4];
-			TArray<FVector2D> UVs[4];
-			TArray<FColor> Colors[4];
+			TArray<FVector> Verts[5];
+			TArray<int32> Tris[5];
+			TArray<FVector> Norms[5];
+			TArray<FVector2D> UVs[5];
+			TArray<FColor> Colors[5];
 			const TArray<FProcMeshTangent> EmptyTangents;
 
 			for (const FHqVoxelQuad& Q : Chunk.Quads)
 			{
 				const int32 Dir = FMath::Clamp((int32)(Q.DirFlags & 7), 0, 5);
-				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && !bIsFarOrCoarse) ? 3 : 0));
+				const bool bIsGrassQuad = ((int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10);
+				const bool bIsPathQuad  = (!bIsGrassQuad && (int32)Q.R > 105 && (int32)Q.G > 85 && (int32)Q.R >= (int32)Q.G - 8 && ((int32)Q.R - (int32)Q.B) > 16);
+				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && !bIsFarOrCoarse && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
+
+				// Scatter instanced 0.10-0.22m grass blades & tiny wildflowers on near meadow grass ONLY (ZERO on path!)
+				if (Bucket == 3 && Q.Su <= 0.6f && Q.Y >= Packet.Tee.Y - 0.5f && Q.Y <= Packet.Tee.Y + 4.5f)
+				{
+					const float DZ = Q.Z - Packet.Tee.Z;
+					const float DX = Q.X - Packet.Tee.X;
+					const float Dist = FMath::Sqrt(DX * DX + DZ * DZ);
+					if (Dist > 2.2f && Dist < 54.f && DZ < 7.f)
+					{
+						const uint32 H = (uint32)(FMath::RoundToInt(Q.X * 13.f) * 73856093 ^ FMath::RoundToInt(Q.Z * 17.f) * 19349663);
+						const float R0 = (float)(H & 1023u) / 1023.f;
+						const float R1 = (float)((H >> 10) & 1023u) / 1023.f;
+						const float R2 = (float)((H >> 20) & 1023u) / 1023.f;
+						const float Density = (Dist < 26.f) ? 0.78f : (Dist < 42.f ? 0.45f : 0.22f);
+						if (R0 < Density && GrassBladesDark.Num() + GrassBladesLight.Num() < 7500)
+						{
+							const int32 Count = (Dist < 24.f && R1 > 0.32f) ? 3 : ((Dist < 36.f && R1 > 0.55f) ? 2 : 1);
+							for (int32 BI = 0; BI < Count; BI++)
+							{
+								const float Ox = ((BI == 0 ? R1 : R2) - 0.5f) * 0.38f;
+								const float Oz = ((BI == 0 ? R2 : R0) - 0.5f) * 0.38f;
+								const float BH = 0.18f + 0.14f * (BI == 0 ? R2 : R1);
+								const float BW = 0.105f + 0.060f * R1;
+								const FTransform T(FRotator((R1 - 0.5f) * 26.f, R0 * 180.f, (R2 - 0.5f) * 26.f), Hq::ToUnreal(Q.X + Ox, Q.Y + BH * 0.45f, Q.Z + Oz), FVector(BW, BW, BH));
+								if (((H + BI) & 1u) == 0u) GrassBladesDark.Add(T); else GrassBladesLight.Add(T);
+							}
+							if (R2 > 0.85f && WildflowerYellow.Num() + WildflowerPink.Num() < 750)
+							{
+								const FTransform FT(FRotator::ZeroRotator, Hq::ToUnreal(Q.X + (R1 - 0.5f) * 0.3f, Q.Y + 0.21f, Q.Z + (R0 - 0.5f) * 0.3f), FVector(0.165f, 0.165f, 0.165f));
+								if ((H & 2u) == 0u) WildflowerYellow.Add(FT); else WildflowerPink.Add(FT);
+							}
+						}
+					}
+				}
 				const float* B = FaceBasis[Dir];
 				const float HSu = Q.Su * 0.5f, HSv = Q.Sv * 0.5f;
 				const float Ux = B[3] * HSu, Uy = B[4] * HSu, Uz = B[5] * HSu;
@@ -489,7 +536,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 					RawCol.B = FMath::Min(1.f, RawCol.B * 1.12f + 0.018f) * Var;
 				}
 				const FLinearColor BaseCol = RawCol * Shade * SkyTint;
-				const float Aos[4] = { FMath::Lerp(0.56f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.56f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.56f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.56f, 1.f, Q.Ao3 / 255.f) };
+				const float Aos[4] = { FMath::Lerp(0.46f, 1.f, Q.Ao0 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao1 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao2 / 255.f), FMath::Lerp(0.46f, 1.f, Q.Ao3 / 255.f) };
 
 				const int32 VBase = Verts[Bucket].Num();
 				Verts[Bucket].Add(P0); Verts[Bucket].Add(P1); Verts[Bucket].Add(P2); Verts[Bucket].Add(P3);
@@ -520,9 +567,8 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				}
 			}
 
-			UMaterialInterface* CleanGroundMat = FarChunkMat ? FarChunkMat : ChunkVtxMat;
-			UMaterialInterface* SecMats[4] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, ChunkWaterMat, ChunkGlowMat, CleanGroundMat };
-			for (int32 B = 0; B < 4; B++)
+			UMaterialInterface* SecMats[5] = { (bIsFarOrCoarse && FarChunkMat) ? FarChunkMat : ChunkVtxMat, ChunkWaterMat, ChunkGlowMat, VoxelGrassMat, VoxelPathMat };
+			for (int32 B = 0; B < 5; B++)
 			{
 				if (Verts[B].Num() == 0) continue;
 				PMC->CreateMeshSection(B, Verts[B], Tris[B], Norms[B], UVs[B], Colors[B], EmptyTangents, false);

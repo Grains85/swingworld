@@ -491,13 +491,7 @@ function addOpenAlpineFarVista(
   const cY = 30 + fbm2D(castleX * 0.011, castleZ * 0.011, seed + 11, 3) * 28;
   stampDistantCastle(farVol, castleX, cY, castleZ);
 
-  stampVoxelClouds(farVol, [
-    [-170, 96, -330, 44, 22],
-    [-35, 110, -380, 52, 24],
-    [125, 102, -320, 46, 22],
-    [225, 92, -290, 38, 18],
-    [-235, 90, -270, 36, 18],
-  ]);
+  // 4.5m slab clouds removed — replaced by 1.0m rounded 6-lobe cloudVol!
 }
 
 // ============================================================================
@@ -744,10 +738,18 @@ export function buildLevel01AlpineClearing(b: VoxelBuilder): VoxelChunkData[] {
   // Far open alpine horizon: asymmetric snow hero peak on left + genuinely distant castle on right-far ridge!
   addOpenAlpineFarVista(farVol, -72, -265, 134, 96, -248, 101);
 
+  const cloudVol = new VoxelVolume(1.0);
+  stampVoxelClouds(cloudVol, [
+    [-72, 56, -168, 18, 10],
+    [12,  62, -188, 21, 11],
+    [94,  54, -174, 17, 10],
+    [-22, 49, -146, 12, 7],
+  ]);
   return [
     ...nearVol.extractChunks("l1_near", 96),
     ...midVol.extractChunks("l1_mid", 180),
     ...farVol.extractChunks("l1_far", 280),
+    ...cloudVol.extractChunks("l1_cloud", 120),
   ];
 }
 

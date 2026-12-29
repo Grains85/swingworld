@@ -931,55 +931,68 @@ void AHqWorld::BuildVoxelScene(const FHqVoxelPacket& Packet)
 	Hole.Tee = Packet.Tee;
 	Hole.Pin = Packet.Target;
 
-	// Midday Projector-Ready Lighting: high sun (-60 deg) away from tee, bright cerulean sky + pale horizon, zero grey smudge clouds!
+	// Midday Projector-Ready Lighting: high warm sun (-58 deg, 46 yaw) away from tee, bright M_VoxelSky cerulean dome, neutral color grade!
 	if (Water) { Water->SetVisibility(false); Water->SetHiddenInGame(true); }
 	if (SunLight)
 	{
-		SunLight->SetWorldRotation(FRotator(-60.f, 48.f, 0.f));
-		SunLight->SetIntensity(12.6f);
+		SunLight->SetWorldRotation(FRotator(-58.f, 46.f, 0.f));
+		SunLight->SetIntensity(12.8f);
 		SunLight->bUseTemperature = true;
-		SunLight->Temperature = 5500.f;
-		SunLight->SetLightColor(FLinearColor(1.0f, 0.97f, 0.91f));
-		SunLight->LightSourceAngle = 2.2f;
+		SunLight->Temperature = 5350.f;
+		SunLight->SetLightColor(FLinearColor(1.0f, 0.96f, 0.88f));
+		SunLight->LightSourceAngle = 2.0f;
 		SunLight->DynamicShadowCascades = 2;
 		SunLight->DynamicShadowDistanceMovableLight = 12000.f;
-		SunLight->ContactShadowLength = 0.12f;
+		SunLight->ContactShadowLength = 0.14f;
+	}
+	if (SkyDome)
+	{
+		if (UMaterialInterface* VoxelSkyMat = Asset<UMaterialInterface>(TEXT("/Game/SW/M_VoxelSky.M_VoxelSky")))
+		{
+			SkyDome->SetMaterial(0, VoxelSkyMat);
+		}
+		SkyDome->SetWorldLocation(Hq::ToUnreal(Packet.Tee.X, Packet.Tee.Y, Packet.Tee.Z));
+		SkyDome->SetVisibility(true);
+		SkyDome->SetHiddenInGame(false);
 	}
 	if (SkyAtmo)
 	{
 		SkyAtmo->RayleighScattering = FLinearColor(0.16f, 0.46f, 1.0f, 1.f);
-		SkyAtmo->RayleighScatteringScale = 0.030f;
-		SkyAtmo->MieScatteringScale = 0.0052f;
-		SkyAtmo->MieAnisotropy = 0.72f;
-		SkyAtmo->SkyLuminanceFactor = FLinearColor(1.08f, 1.52f, 2.30f, 1.f);
-		SkyAtmo->GroundAlbedo = FColor(78, 136, 66, 255);
-		SkyAtmo->AerialPespectiveViewDistanceScale = 0.42f;
+		SkyAtmo->RayleighScatteringScale = 0.028f;
+		SkyAtmo->MieScatteringScale = 0.0040f;
+		SkyAtmo->SkyLuminanceFactor = FLinearColor(1.05f, 1.45f, 2.15f, 1.f);
+		SkyAtmo->AerialPespectiveViewDistanceScale = 0.20f;
 		SkyAtmo->MarkRenderStateDirty();
 	}
 	if (SkyLight)
 	{
-		SkyLight->SetIntensity(1.38f);
-		SkyLight->IndirectLightingIntensity = 1.12f;
-		SkyLight->SetLightColor(FLinearColor(0.86f, 0.93f, 1.0f));
+		SkyLight->SetIntensity(1.24f);
+		SkyLight->IndirectLightingIntensity = 1.05f;
+		SkyLight->SetLightColor(FLinearColor(0.88f, 0.94f, 1.0f));
+		SkyLight->LowerHemisphereColor = FLinearColor(0.10f, 0.11f, 0.09f, 1.f); // neutral warm bounce, ZERO green-grey cast!
 		SkyLight->RecaptureSky();
 	}
 	if (HeightFog)
 	{
-		HeightFog->FogDensity = 0.00038f;
-		HeightFog->FogHeightFalloff = 0.16f;
-		HeightFog->StartDistance = 8500.f;
-		HeightFog->FogMaxOpacity = 0.28f;
-		HeightFog->FogInscatteringLuminance = FLinearColor(0.56f, 0.82f, 1.0f, 1.f);
+		HeightFog->FogDensity = 0.00018f;
+		HeightFog->FogHeightFalloff = 0.18f;
+		HeightFog->StartDistance = 9500.f;
+		HeightFog->FogMaxOpacity = 0.14f;
+		HeightFog->FogInscatteringLuminance = FLinearColor(0.62f, 0.84f, 1.0f, 1.f);
 		HeightFog->MarkRenderStateDirty();
 	}
 	if (PostProcess)
 	{
 		PostProcess->Settings.bOverride_AutoExposureBias = true;
-		PostProcess->Settings.AutoExposureBias = 0.24f;
+		PostProcess->Settings.AutoExposureBias = 0.20f;
+		PostProcess->Settings.bOverride_ColorSaturation = true;
+		PostProcess->Settings.ColorSaturation = FVector4(1.16f, 1.16f, 1.16f, 1.f);
+		PostProcess->Settings.bOverride_ColorGain = true;
+		PostProcess->Settings.ColorGain = FVector4(1.02f, 1.00f, 0.97f, 1.f);
 		PostProcess->Settings.bOverride_AmbientOcclusionIntensity = true;
-		PostProcess->Settings.AmbientOcclusionIntensity = 0.65f;
+		PostProcess->Settings.AmbientOcclusionIntensity = 0.78f;
 		PostProcess->Settings.bOverride_AmbientOcclusionRadius = true;
-		PostProcess->Settings.AmbientOcclusionRadius = 95.f;
+		PostProcess->Settings.AmbientOcclusionRadius = 105.f;
 	}
 	if (CloudComp)
 	{
