@@ -2,6 +2,8 @@
 import { L, getLocale } from "../../../i18n/index";
 import { HOLES } from "./holes";
 import { parText, toPar, total, type Round } from "./round";
+import type { Hole } from "./physics";
+import type { CourseId } from "./sunshine";
 
 export type HudPlayer = { name: string; color: string; level: string };
 
@@ -9,6 +11,9 @@ const CSS = `
 .mg-hud { position: fixed; inset: 0; z-index: 11; pointer-events: none; font-family: inherit; color: #fff; --mg: clamp(8.5px, 0.92vw, 18px); }
 .mg-plate { position: absolute; left: calc(var(--mg) * 1.4); bottom: calc(var(--mg) * 1.4); width: calc(var(--mg) * 35); border-radius: calc(var(--mg) * 0.9); overflow: hidden;
   background: linear-gradient(180deg, rgba(20, 44, 34, 0.93), rgba(10, 24, 20, 0.95)); box-shadow: 0 calc(var(--mg) * 0.5) calc(var(--mg) * 2) rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 233, 176, 0.3); }
+.mg-courses { display: flex; gap: calc(var(--mg) * 0.4); padding: calc(var(--mg) * 0.5) calc(var(--mg) * 1) 0; }
+.mg-courses button { all: unset; pointer-events: auto; cursor: pointer; flex: 1; text-align: center; padding: calc(var(--mg) * 0.25) 0; border-radius: 0.8em; font-size: calc(var(--mg) * 0.9); font-weight: 800; color: #cfe6d6; background: rgba(255, 255, 255, 0.09); }
+.mg-courses button.now { background: #ffc93f; color: #3a1d06; }
 .mg-top { display: flex; align-items: center; gap: calc(var(--mg) * 0.9); padding: calc(var(--mg) * 0.8) calc(var(--mg) * 1); }
 .mg-no { flex: none; width: calc(var(--mg) * 3.5); height: calc(var(--mg) * 3.5); display: grid; place-items: center; border-radius: 50%; font-size: calc(var(--mg) * 2.1); font-weight: 900; color: #3a1d06;
   background: radial-gradient(circle at 35% 28%, #fff4c4, #ffc93f 60%, #ee9d1c); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
@@ -74,8 +79,10 @@ export class MiniGolfHud {
   private plate: HTMLElement;
   private callEl: HTMLElement;
   private result: HTMLElement;
+  holes: readonly Hole[] = HOLES;
+  course: CourseId = "classic";
 
-  constructor(hooks: { onHole: (i: number) => void; onLevel: (seat: number) => void }) {
+  constructor(hooks: { onHole: (i: number) => void; onLevel: (seat: number) => void; onCourse: (c: CourseId) => void }) {
     this.style.textContent = CSS;
     this.root.className = "mg-hud";
     this.root.innerHTML = '<div class="mg-plate"></div><div class="mg-call"></div><div class="mg-result"></div>';
@@ -86,6 +93,7 @@ export class MiniGolfHud {
       e.stopPropagation();
       if (el.dataset.hole) hooks.onHole(Number(el.dataset.hole));
       if (el.dataset.level) hooks.onLevel(Number(el.dataset.level));
+      if (el.dataset.course) hooks.onCourse(el.dataset.course === "sunshine" ? "sunshine" : "classic");
     });
   }
 
@@ -100,12 +108,13 @@ export class MiniGolfHud {
   }
 
   render(round: Round, players: HudPlayer[], distM?: number): void {
-    const hole = HOLES[round.hole];
+    const holes = this.holes;
+    const hole = holes[round.hole];
     const sv = getLocale() === "sv" ? 0 : 1;
-    const pars = HOLES.map((h) => h.par);
+    const pars = holes.map((h) => h.par);
     const lines = players
       .map((p, i) => {
-        const cells = HOLES.map((h, k) => {
+        const cells = holes.map((h, k) => {
           const s = round.card[i][k];
           if (k === round.hole && !round.seats[i].done) return `<td class="live">${round.seats[i].strokes || "·"}</td>`;
           return s ? `<td><span class="${s === 1 ? "ace" : s < h.par ? "under" : s > h.par ? "over" : ""}">${s}</span></td>` : "<td></td>";
@@ -115,9 +124,11 @@ export class MiniGolfHud {
       })
       .join("");
     const distHtml = distM !== undefined ? `<div class="mg-dist">${L("KVAR", "LEFT")}<b>${distM.toFixed(1)} m</b></div>` : "";
+    const tab = (id: CourseId, label: string) => `<button type="button" data-course="${id}" class="${this.course === id ? "now" : ""}">${label}</button>`;
     this.plate.innerHTML =
+      `<div class="mg-courses">${tab("classic", L("Klassiska banan", "Classic course"))}${tab("sunshine", L("Solskensparken", "Sunshine Park"))}</div>` +
       `<div class="mg-top"><div class="mg-no">${round.hole + 1}</div><div class="mg-name">${hole.name[sv]}</div>${distHtml}<div class="mg-par">PAR<b>${hole.par}</b></div></div>` +
-      `<table class="mg-card"><thead><tr><th>${L("Hål", "Hole")}</th>${HOLES.map((h, i) => `<th class="${i === round.hole ? "now" : ""}"><button type="button" data-hole="${i}" title="${h.name[sv]}">${i + 1}</button></th>`).join("")}<th>${L("Summa", "Total")}</th></tr></thead><tbody>${lines}</tbody></table>`;
+      `<table class="mg-card"><thead><tr><th>${L("Hål", "Hole")}</th>${holes.map((h, i) => `<th class="${i === round.hole ? "now" : ""}"><button type="button" data-hole="${i}" title="${h.name[sv]}">${i + 1}</button></th>`).join("")}<th>${L("Summa", "Total")}</th></tr></thead><tbody>${lines}</tbody></table>`;
   }
 
   call(text: string, tone: "good" | "great" | "miss" = "good", sub = ""): void {
@@ -133,7 +144,7 @@ export class MiniGolfHud {
   }
 
   showResult(title: string, round: Round, players: HudPlayer[], foot: string): void {
-    const pars = HOLES.map((h) => h.par);
+    const pars = this.holes.map((h) => h.par);
     const order = players.map((p, i) => ({ p, s: total(round.card[i]), par: toPar(round.card[i], pars) })).sort((a, b) => a.s - b.s);
     this.result.innerHTML =
       `<h2>${esc(title)}</h2>` +

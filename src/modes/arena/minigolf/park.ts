@@ -8,11 +8,14 @@ import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
 import type { Hole } from "./physics";
 import { inside, type P } from "./physics";
 import { awayFrom, boundsOf, rng } from "./build";
+import { SUNSHINE_LOOKS } from "./sunshine";
 
 export const GROUND_Y = -0.12;
 const ASSETS = "/assets/realistic/";
 /** Towards the sun: low, from the left and a little ahead. */
 export const SUN = new THREE.Vector3(-0.72, 0.62, -0.22).normalize();
+/** The Sunshine course: high at midday. */
+const NOON = new THREE.Vector3(-0.28, 0.93, 0.24).normalize();
 
 type Kind = { file: string; nodes: string[]; count: number; near: number; far: number; size: [number, number]; leaf: number };
 const KINDS: Kind[] = [
@@ -144,13 +147,15 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
   dome.renderOrder = -10;
   dome.rotation.y = -1.15;
   group.add(dome);
-  scene.fog = new THREE.Fog(0xd8ca9e, 42, 165);
+  const fog = new THREE.Fog(0xd8ca9e, 42, 165);
+  scene.fog = fog;
+  let envK = 0.42;
   new HDRLoader().load(ASSETS + "sky/sky_afternoon_ibl_1k.hdr", (tex) => {
     if (gone) return tex.dispose();
     tex.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(tex).texture;
-    scene.environmentIntensity = 0.42;
+    scene.environmentIntensity = envK;
     pm.dispose();
     tex.dispose();
   });
@@ -312,8 +317,18 @@ export function buildPark(scene: THREE.Scene, renderer: THREE.WebGLRenderer): Pa
     const b = boundsOf(h);
     const [cx, cz] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
     const reach = Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2 + 3;
+    const bright = h.id in SUNSHINE_LOOKS;
+    envK = bright ? 0.58 : 0.42;
+    scene.environmentIntensity = envK;
+    sun.color.setHex(bright ? 0xfff7ea : 0xffdca6);
+    sun.intensity = bright ? 2.7 : 3.3;
+    sun.shadow.intensity = bright ? 0.45 : 1;
+    hemi.intensity = bright ? 1.1 : 0.72;
+    dome.material.color.setRGB(bright ? 0.95 : 1.25, bright ? 1.2 : 1.22, bright ? 1.5 : 1.2);
+    fog.color.setHex(bright ? 0xc4e4fa : 0xd8ca9e);
+    ground.material.color.setHex(bright ? 0xc6dc9c : 0xb9c08c);
     sun.target.position.set(cx, 0, cz);
-    sun.position.copy(SUN).multiplyScalar(40).add(sun.target.position);
+    sun.position.copy(bright ? NOON : SUN).multiplyScalar(40).add(sun.target.position);
     const cam = sun.shadow.camera;
     cam.left = cam.bottom = -reach;
     cam.right = cam.top = reach;

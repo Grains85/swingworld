@@ -18,6 +18,7 @@ import { onRoundSetupChange, playerAssistLevel, setRoundPlayer } from "../fantas
 import type { AssistLevel } from "../fantasy/course/ballDynamics";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import { HOLES } from "./minigolf/holes";
+import { SUNSHINE_HOLES, type CourseId } from "./minigolf/sunshine";
 import {
   BALL_R,
   CUP,
@@ -69,6 +70,9 @@ export class MiniGolfMode implements GameMode, HqSource {
   private ctx: ModeContext;
   private park: Park;
   private stage: HoleStage | null = null;
+  private holes: readonly Hole[] = HOLES;
+  /** asked for in the address (?mghole=N); used once */
+  private startHole = 0;
   private hole: Hole = HOLES[0];
   private round: Round = newRound(1, HOLES.length);
   private players = 1;
@@ -138,6 +142,11 @@ export class MiniGolfMode implements GameMode, HqSource {
     this.ctx = ctx;
     this.scene.userData.__aaaPost = { bloomStrength: 0.3, bloomRadius: 0.5, bloomThreshold: 0.95, vignetteStrength: 0.2, contrast: 1.05, saturation: 1.1, warmHighlights: 0.3, coolShadows: 0.2 };
     this.park = buildPark(this.scene, ctx.renderer);
+    const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
+    const course: CourseId = params.get("mgcourse") === "sunshine" ? "sunshine" : "classic";
+    if (course === "sunshine") this.holes = SUNSHINE_HOLES;
+    this.startHole = THREE.MathUtils.clamp(Math.floor(Number(params.get("mghole")) || 1), 1, this.holes.length) - 1;
+    this.hole = this.holes[this.startHole];
     this.ball = newBall(this.hole, 0, 0);
     for (let i = 0; i < 4; i++) {
       const b = createGolfBall(BALL_R);
@@ -178,7 +187,10 @@ export class MiniGolfMode implements GameMode, HqSource {
     this.hud = new MiniGolfHud({
       onHole: (i) => this.goTo(i),
       onLevel: (seat) => setRoundPlayer(seat, { assist: ((playerAssistLevel(seat) % 5) + 1) as AssistLevel }),
+      onCourse: (c) => this.chooseCourse(c),
     });
+    this.hud.course = course;
+    this.hud.holes = this.holes;
   }
 
   // ------------------------------------------------------------------------------------------
@@ -208,18 +220,28 @@ export class MiniGolfMode implements GameMode, HqSource {
     this.trailPts = [];
     this.trail.count = 0;
     this.players = getParty().count;
-    this.round = newRound(this.players, HOLES.length);
+    this.round = newRound(this.players, this.holes.length);
     this.ctx.setChoice(null);
     this.ctx.showResults(false);
     this.ctx.showStats(null);
-    this.goTo(0);
+    this.goTo(this.startHole);
+    this.startHole = 0;
+  }
+
+  /** The other course, from its first hole. */
+  private chooseCourse(c: CourseId): void {
+    if (c === this.hud.course) return;
+    this.hud.course = c;
+    this.holes = this.hud.holes = c === "sunshine" ? SUNSHINE_HOLES : HOLES;
+    this.startHole = 0;
+    this.restart();
   }
 
   /** Straight to a hole (from the card); what has been played stands. */
   private goTo(i: number): void {
     this.hud.hideResult();
     toHole(this.round, i);
-    this.hole = HOLES[i];
+    this.hole = this.holes[i];
     if (this.stage) {
       this.scene.remove(this.stage.group);
       this.stage.dispose();
@@ -474,7 +496,7 @@ export class MiniGolfMode implements GameMode, HqSource {
   private goOn(): void {
     const next = nextUp(this.round);
     if (next < 0) {
-      if (this.round.hole + 1 < HOLES.length) this.goTo(this.round.hole + 1);
+      if (this.round.hole + 1 < this.holes.length) this.goTo(this.round.hole + 1);
       else this.finish();
       return;
     }

@@ -6,6 +6,8 @@ import { CUP_R, loopPoint, type Hole, type P } from "./physics";
 import { BRIDGE, CAROUSEL, JUMP, MILL, VOLCANO, bridgeUp, buoyX, carouselAngle, millAngle } from "./holes";
 import { blockGeometry, borderGeometry, canvasTexture, feltGeometry, feltTexture, merge, rng, shapeOf } from "./build";
 import { GROUND_Y } from "./park";
+import { SUNSHINE_LOOKS } from "./sunshine";
+import { buildSunshine } from "./sunshineStage";
 import { getFaluRedPlankTextures, getRusticWoodTextures, getSmokePuffTexture, getSoftGlowTexture } from "../../shared/proceduralTextures";
 
 const TAU = Math.PI * 2;
@@ -274,7 +276,10 @@ function wavyBand(x0: number, x1: number, zNear: number, zFar: number, bend: num
 
 export function buildHoleStage(hole: Hole, number: number): HoleStage {
   const group = new THREE.Group();
-  const look = LOOKS[hole.id] ?? LOOKS.windmill;
+  const sunny = SUNSHINE_LOOKS[hole.id];
+  const look: Look = sunny
+    ? { felt: sunny.felt, felt2: new THREE.Color(sunny.felt).lerp(new THREE.Color(0xffffff), 0.08).getHex(), border: sunny.wall, borderSide: "paint" }
+    : (LOOKS[hole.id] ?? LOOKS.windmill);
   const time = { value: 0 };
   const open: P[][] = [];
   const screens: HoleStage["screens"] = [];
@@ -939,6 +944,8 @@ export function buildHoleStage(hole: Hole, number: number): HoleStage {
     for (const x of [-1.9, 1.9]) mesh(cyl(0.06, 0.07, 2.3, 12), white, [x, 0.95, -7.1], group);
     for (const x of [-1.62, 1.62]) mesh(box(0.6, 0.05, 0.05), white, [x, 1.0, -7.1], group);
   }
+
+  if (sunny) buildSunshine({ hole, look: sunny, group, ticks, screens, open, lamps, dalaHorse: (size, coat) => dalaHorse(size, dalaTexture(coat)) }, number);
 
   // a warm pool of light at the cup, seen from the tee
   if (glowMap && hole.id !== "volcano") {
