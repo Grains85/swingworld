@@ -105,7 +105,7 @@ export class StoryQuestHud {
 
     const questCard =
       "<div style='background:rgba(10,19,36,0.84);backdrop-filter:blur(6px);border:1.5px solid rgba(255,216,77,0.85);border-radius:10px;padding:10px 13px;box-shadow:0 6px 20px rgba(0,0,0,0.42);'>" +
-      "<div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;'>" +
+      "<div style='display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px;white-space:nowrap;'>" +
       "<span style='color:#4ade80;font-size:11.5px;font-weight:900;letter-spacing:0.06em;'>◆ " +
       (isR2 ? L("KRISTALLGRUVAN", "CRYSTAL MINES") : L("SMARAGDDALEN", "EMERALD VALLEY")) +
       "</span>" +

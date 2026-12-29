@@ -77,9 +77,9 @@ function smoothstep(e0: number, e1: number, x: number): number {
 }
 
 // Distinct warm-sandstone, charcoal-slate, glowing cyan & amethyst palettes (NOT a green valley!)
-const PAL_SLATE = [0x475569, 0x3b4859, 0x56667c, 0x334155] as const;
-const PAL_SANDSTONE = [0xd6a76c, 0xc79558, 0xe0b57c, 0xb8844a] as const;
-const PAL_QUARRY_FLOOR = [0xcab08a, 0xbda17a, 0xd4bc98, 0xb0936d] as const;
+const PAL_SLATE = [0x6c7d94, 0x7c8ea6, 0x5f7086, 0x8a9cb2] as const;
+const PAL_SANDSTONE = [0xdeb378, 0xd1a264, 0xe8c088, 0xc49356] as const;
+const PAL_QUARRY_FLOOR = [0xd8bf9a, 0xcbb08a, 0xe2cca8, 0xbfa37c] as const;
 const PAL_TIMBER = [0x8b5a2b, 0x7a4d23, 0x9c6835, 0x6b411c] as const;
 const PAL_CYAN_CRYSTAL = [0x22e8ff, 0x45f2ff, 0x0ed0eb, 0x80f8ff] as const;
 const PAL_AMETHYST = [0xc054ff, 0xd478ff, 0xa238e6, 0xe69eff] as const;
@@ -89,49 +89,52 @@ export const REGION2_WATER_LEVEL = 5.5;
 
 /** Heightfield for Region 2: terraced canyon corridor flanked by soaring 95-145m jagged crystal peaks! */
 export function region2GroundY(x: number, z: number): number {
-  // Base canyon floor rises cleanly by zone:
-  // Place 1 Quarry (z=+30..-90): tee plateau y=12, quarry pit y=6.5
-  // Place 2 Resonance Hall (z=-96..-215): lagoon bowl y=3.5..8.0, pillar terrace y=10
-  // Place 3 Crystal Dam & Golem (z=-215..-330): overlook tee y=14, reservoir y=4.0, boss dam plaza y=16.5
-  let floorY = 10.0;
-  if (z > -20) {
-    floorY = 12.0; // Arrival & Tee 4 plateau
-  } else if (z > -88) {
-    const pitT = smoothstep(-16, -30, z) * (1 - smoothstep(-74, -88, z));
-    floorY = 12.0 - pitT * 5.2; // Recessed quarry floor y=6.8
-  } else if (z > -132) {
-    floorY = 8.0; // Tee 5 amphitheater lip
-  } else if (z > -196) {
-    // Resonance lagoon bowl between Tee 5 and the 3 pillars
-    const inPool = smoothstep(-132, -142, z) * (1 - smoothstep(-158, -168, z)) * (1 - smoothstep(14, 28, Math.abs(x)));
-    const onDais = smoothstep(-162, -170, z);
-    floorY = 8.0 - inPool * 4.5 + onDais * 3.0;
-  } else if (z > -250) {
-    floorY = 14.0; // Tee 6 dam overlook
-  } else if (z > -282) {
-    // Azure underground dam reservoir between Tee 6 and Crystal Golem Dam
-    const inRes = smoothstep(-250, -258, z) * (1 - smoothstep(-276, -284, z)) * (1 - smoothstep(18, 34, Math.abs(x)));
-    floorY = 14.0 - inRes * 10.5;
-  } else {
-    floorY = 16.5; // Monumental Crystal Dam & Boss Vault plateau
-  }
+  const nz = -z; // positive distance north into the gorge (0 -> 340+)
+  // Continuous canyon floor profile (z=+48 down to z=-340):
+  //   Arrival & Tee 4 plateau (nz < 18): y = 12.0
+  //   Place 1 Quarry pit (nz = 24..82): recessed quarry bench y = 6.8
+  //   Place 2 Resonance Hall (nz = 96..205): Tee 5 rim y = 8.0, shimmering cyan lagoon bowl y = 3.2 (nz=132..162), pillar dais y = 10.5
+  //   Place 3 Crystal Dam & Golem (nz = 215..330): Tee 6 dam overlook y = 14.0, azure reservoir y = 3.5 (nz=250..280), boss dam plaza y = 16.5
+  let floorY = 12.0;
+  // Pit dip for Place 1 Quarry
+  const pitT = smoothstep(14, 28, nz) * (1 - smoothstep(74, 92, nz));
+  floorY -= pitT * 5.2;
+  // Step down to Resonance Hall level (y = 8.0) around nz = 92..195
+  const hallT = smoothstep(84, 102, nz) * (1 - smoothstep(192, 214, nz));
+  floorY = floorY * (1 - hallT) + 8.0 * hallT;
+  // Lagoon basin inside Resonance Hall (water at y=5.5, bed at y=3.0)
+  const lagoonT = smoothstep(126, 138, nz) * (1 - smoothstep(158, 168, nz)) * (1 - smoothstep(16, 29, Math.abs(x)));
+  floorY -= lagoonT * 5.0;
+  // Raised pillar terrace at north end of Resonance Hall
+  const daisT = smoothstep(162, 170, nz) * (1 - smoothstep(194, 206, nz));
+  floorY += daisT * 2.5;
+  // Step up to Place 3 Dam Overlook (y = 14.0) & Boss Plateau (y = 16.5)
+  const p3T = smoothstep(198, 218, nz);
+  floorY = floorY * (1 - p3T) + 14.0 * p3T;
+  // Azure Dam Reservoir between Tee 6 overlook (nz=246) and Dam Wall (nz=280)
+  const resT = smoothstep(245, 255, nz) * (1 - smoothstep(276, 284, nz)) * (1 - smoothstep(22, 36, Math.abs(x)));
+  floorY -= resT * 11.0;
+  // Monumental Boss Vault plateau north of Dam Wall
+  floorY += smoothstep(278, 288, nz) * 2.5;
 
-  // Stepped quarry canyon walls rising dramatically outside |x| > 34
+  // Asymmetric stepped 40-90m quarry cliffs & distant alpine crystal peaks surrounding the entire gorge (zero void!)
   const absX = Math.abs(x);
-  const canyonWall = smoothstep(32, 92, absX) * 72.0;
-  const outerPeaks = smoothstep(85, 220, absX) * 75.0;
-  const northBackdrop = smoothstep(-320, -470, z) * 115.0;
-  const southBackdrop = smoothstep(45, 175, z) * 85.0;
+  const asym = Math.sin(z * 0.021) * 7.0 + Math.cos(z * 0.047) * 3.5;
+  const effX = Math.max(0, absX + (x > 0 ? asym * 0.45 : -asym * 0.45));
+  const innerCliff = smoothstep(28, 86, effX) * 62.0;
+  const outerPeaks = smoothstep(80, 240, absX) * 82.0;
+  const northBackdrop = smoothstep(318, 480, nz) * 125.0;
+  const southBackdrop = smoothstep(42, 185, z) * 90.0;
 
-  const ridgeNoise = fbm2D(x * 0.014, z * 0.014, 709, 3);
-  const crag = (ridgeNoise - 0.35) * (28.0 * smoothstep(28, 85, absX) + 34.0 * smoothstep(-310, -430, z));
+  const ridgeNoise = fbm2D(x * 0.013, z * 0.013, 709, 3);
+  const crag = (ridgeNoise - 0.25) * (34.0 * smoothstep(26, 85, absX) + 42.0 * smoothstep(305, 450, nz) + 28.0 * smoothstep(38, 140, z));
 
-  let y = floorY + canyonWall + outerPeaks + northBackdrop + southBackdrop + Math.max(0, crag);
-  // Crisp stepped quarry terraces on mid canyon walls (40 < |x| < 88)
-  if (absX > 36 && absX < 92 && z < 35 && z > -330) {
+  let y = floorY + innerCliff + outerPeaks + northBackdrop + southBackdrop + Math.max(0, crag);
+  // Crisp stepped quarry excavation benches on mid canyon walls (32 < absX < 92)
+  if (absX > 32 && absX < 94 && z < 42 && z > -335) {
     y = Math.round(y / 5.0) * 5.0;
   }
-  return Math.max(1.5, y);
+  return Math.max(2.0, y);
 }
 
 /** Build a soaring faceted crystal spire cluster (completely distinct silhouette!) */
@@ -349,17 +352,17 @@ function buildInnerGorgeTerrain(): VoxelChunkData[] {
   buildPlace1Quarry(vol);
   buildPlace2ResonanceHall(vol);
   buildPlace3CrystalDamAndVault(vol);
-  return vol.extractChunks("r2-gorge", 32);
+  return vol.extractChunks("r2-gorge", 112);
 }
 
 function buildOuterCrystalMountains(): VoxelChunkData[] {
   const vol = new VoxelVolume(4.0);
   const step = 4;
-  for (let z = -540; z <= 220; z += step) {
-    for (let x = -420; x <= 420; x += step) {
+  for (let z = -560; z <= 240; z += step) {
+    for (let x = -480; x <= 480; x += step) {
       if (x >= -108 && x <= 108 && z >= -340 && z <= 44) continue;
       const topY = Math.round(region2GroundY(x, z) / step) * step;
-      const isSnowPeak = topY > 105;
+      const isSnowPeak = topY > 98;
       const isAmethystVein = hash3i(x, topY, z, 83) > 0.91 && topY > 55;
       const hex = isSnowPeak
         ? 0xe8f4ff
@@ -369,11 +372,11 @@ function buildOuterCrystalMountains(): VoxelChunkData[] {
             ? PAL_SANDSTONE[Math.floor(hash3i(x, topY, z, 97) * PAL_SANDSTONE.length)]
             : PAL_SLATE[Math.floor(hash3i(x, topY, z, 101) * PAL_SLATE.length)];
       const mat = isAmethystVein ? CHUNK_MAT_EMISSIVE : CHUNK_MAT_OPAQUE;
-      vol.setCellHex(Math.round(x / step), Math.round(topY / step), Math.round(z / step), hex, mat, 8, 3);
-      vol.setCellHex(Math.round(x / step), Math.round((topY - step) / step), Math.round(z / step), 0x3b4859, CHUNK_MAT_OPAQUE, 6, 3);
+      const gx = Math.round(x / step), gz = Math.round(z / step), gyTop = Math.round(topY / step);
+      for (let d = 0; d < 4; d++) { vol.setCellHex(gx, gyTop - d, gz, d === 0 ? hex : 0x6c7d94, d === 0 ? mat : CHUNK_MAT_OPAQUE, 8, 3); }
     }
   }
-  return vol.extractChunks("r2-outer", 24);
+  return vol.extractChunks("r2-outer", 260);
 }
 
 let cachedRegion2Chunks: VoxelChunkData[] | null = null;
