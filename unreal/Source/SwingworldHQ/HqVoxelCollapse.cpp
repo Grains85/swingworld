@@ -783,7 +783,8 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 					const float D = Dx * Dx + Dz * Dz;
 					if (D < BD) { BD = D; Best = K; }
 				}
-				Groups[Best].Add(I);
+				// keep each roof piece small (about 2 m across): only cubes near its seed join the chunk
+				if (FMath::Abs(Cubes[I].Start.X - Seeds[Best].X) <= 1.25f && FMath::Abs(Cubes[I].Start.Z - Seeds[Best].Z) <= 1.35f) Groups[Best].Add(I);
 			}
 			// Walls: chunks around front corners, window frames and side walls.
 			const FVector Anchors[9] = {
@@ -804,7 +805,7 @@ void FHqVoxelCollapse::Build(const TArray<FHqCollapseBlock>& Blocks, const FVect
 					const float Dist = FMath::Sqrt(D.X * D.X * 1.0f + D.Y * D.Y * 0.8f + D.Z * D.Z * 1.3f);
 					if (Dist < BD) { BD = Dist; Best = K; }
 				}
-				if (Best >= 0 && BD < 2.3f) WGroups[Best].Add(I);
+				if (Best >= 0 && BD < 1.35f) WGroups[Best].Add(I);
 			}
 			auto MakeChunk = [&](TArray<int32>& Members, bool bRoof)
 			{
