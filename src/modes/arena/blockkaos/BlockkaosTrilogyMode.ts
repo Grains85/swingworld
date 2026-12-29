@@ -170,6 +170,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
   private storyChapterHud = new StoryChapterHud();
   private chapterHudTick = 0;
   private cheerClock = 0;
+  private travelSkipHandler: ((ev: PointerEvent) => void) | null = null;
   private cheerStart = [-100, -100, -100];
   private shotSerial = 0;
   private crownedShots = new Set<number>();
@@ -414,6 +415,17 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.mountHud();
     this.storyQuestHud.mount();
     this.storyChapterHud.mount();
+    if (typeof window !== "undefined" && this.trilogyMode === "story") {
+      this.travelSkipHandler = (ev: PointerEvent) => {
+        const t = ev.target as HTMLElement | null;
+        if (t && t.closest && t.closest("button")) return;
+        if (this.travelDuration > 0 && this.travelTimer < this.travelDuration && this.travelTimer > 0.25) {
+          this.travelTimer = this.travelDuration;
+          this.hudDirty = true;
+        }
+      };
+      window.addEventListener("pointerdown", this.travelSkipHandler, true);
+    }
     this.storyChapterHud.onRestart = () => { resetStoryQuestProgress(); this.storyQuestProgress = loadStoryQuestProgress(); this.loadStage(0, true); this.storyChapterHud.showIntro(); };
     if (typeof window !== "undefined" && this.trilogyMode === "story") (window as unknown as Record<string, unknown>).__bkStory = this;
     this.loadStage(this.stageIndex);
@@ -427,6 +439,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.unmountHud();
     this.storyQuestHud.unmount();
     this.storyChapterHud.unmount();
+    if (this.travelSkipHandler && typeof window !== "undefined") { window.removeEventListener("pointerdown", this.travelSkipHandler, true); this.travelSkipHandler = null; }
     if (typeof window !== "undefined" && (window as unknown as Record<string, unknown>).__bkStory === this) delete (window as unknown as Record<string, unknown>).__bkStory;
     this.ctx.showStats(null);
   }
