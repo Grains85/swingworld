@@ -614,6 +614,8 @@ export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
       m.onShot = function (e, ...rest) { shots.push(e); return origM.call(this, e, ...rest); };
     }
     let bossImpact = null;
+    const bossPlane = id === "boss-battle" ? m.bossRoot?.getWorldPosition(new THREE.Vector3()).z : null;
+    const bossHpBefore = id === "boss-battle" ? m.bossHp : null;
     if (id === "boss-battle" && m.resolveImpact) {
       const ri = m.resolveImpact.bind(m);
       m.resolveImpact = (kind, p, z) => { if (!bossImpact) bossImpact = { kind, p: p.clone() }; return ri(kind, p, z); };
@@ -625,11 +627,13 @@ export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
       : null;
     const snap = scenery ? snapshotScene(mode, b0v) : null;
 
+    const bossLaunch = { state: null };
     const initialRay = ray.ray.clone();
     const start = phaseOf(mode);
     const t0 = performance.now();
     const how = click(mode, px, py, true);
     const clickMs = performance.now() - t0;
+    if (id === "boss-battle" && m.ballState) bossLaunch.state = JSON.parse(JSON.stringify(m.ballState));
     if (!chosen) chosen = shots.find((e) => e?.landAt)?.landAt ?? null;
 
     const path = [b0.clone()];
@@ -803,6 +807,76 @@ export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
       if (row.status === "ok" && targetRoot && !surf.ground) row.status = "object";
     } else if (decorative) {
       row.status = "sky";
+    }
+    // Boss Battle is played on the boss's plane. Beside the boss, the first thing visible under the
+    // click is a distant pillar or mountain far behind the arena; the approved rule is that such a
+    // shot passes through the clicked point in the air beside the boss, at the boss's depth.
+    if (id === "boss-battle" && row.status === "fail" && moved && !surf.sky && initialRay && bossPlane !== null) {
+      const bossClicked = hits.some((h) => {
+        if (h.sky) return false;
+        let onBoss = false;
+        for (let p = h.mesh; p; p = p.parent) if (p === m.bossRoot) onBoss = true;
+        return onBoss;
+      });
+      const t = (bossPlane - initialRay.origin.z) / initialRay.direction.z;
+      const air = initialRay.origin.clone().addScaledVector(initialRay.direction, t);
+      const damaged = m.bossHp < bossHpBefore;
+      if (bossClicked && bossImpact && bossImpact.kind !== "miss" && !damaged) {
+        row.reason = "hit the boss without doing damage";
+      } else if (!bossClicked && t > 0 && air.y > 0.5 && surf.point.z < bossPlane) {
+        const d = closest(path, air).d;
+        const base = { sky: false, at: arr(air), miss: r2(d), end: arr(path[path.length - 1]) };
+        if (d <= limit && (!bossImpact || bossImpact.kind === "miss" || damaged)) {
+          Object.assign(row, base, { status: "ok", reason: "passed through the clicked point beside the boss, at the boss's depth" });
+        } else if (bossImpact && bossImpact.kind !== "miss" && damaged && bossLaunch.state) {
+          // The straight camera view beside the boss does not mean the lower ball's flight is clear:
+          // part of the boss can stand in the ball's way. Replay the actual launch without collisions
+          // and require both that it goes through the clicked point and that it meets the visible boss.
+          const { stepBall } = await import("../src/physics/golfBall.ts");
+          const st = bossLaunch.state;
+          const free = [V3(st.pos)];
+          let blocked = null;
+          const bossMeshes = [];
+          m.bossRoot.updateMatrixWorld(true);
+          m.bossRoot.traverseVisible((o) => {
+            if (!o.isMesh) return;
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            if (mats.some((mm) => mm && mm.visible !== false && !(mm.transparent && mm.opacity < 0.95))) bossMeshes.push(o);
+          });
+          for (let i = 0; i < 60 * 8; i++) {
+            const prev = free[free.length - 1];
+            stepBall(st, 1 / 60, 0.03);
+            const cur = V3(st.pos);
+            free.push(cur);
+            if (!blocked && cur.z < prev.z) {
+              const seg = cur.clone().sub(prev);
+              const len = seg.length();
+              if (len > 0) {
+                const rc = new THREE.Raycaster(prev, seg.divideScalar(len), 0, len);
+                const h = rc.intersectObjects(bossMeshes, false)[0];
+                if (h) blocked = h.point.clone();
+              }
+            }
+            if (cur.z < bossPlane || !st.airborne) break;
+          }
+          const fd = closest(free, air).d;
+          const followed = path.slice(1).every((q) => closest(free, q).d <= 0.2);
+          if (blocked && fd <= limit && followed) {
+            Object.assign(row, base, {
+              status: "object", miss: r2(fd),
+              reason: "aimed through the clicked point beside the boss; the visible boss stands in the ball's flight and took damage",
+            });
+          } else {
+            Object.assign(row, base);
+          }
+        } else {
+          Object.assign(row, base);
+        }
+      }
+    } else if (id === "boss-battle" && (row.status === "object" || row.status === "ok") && bossImpact &&
+               bossImpact.kind !== "miss" && m.bossHp >= bossHpBefore) {
+      row.status = "fail";
+      row.reason = "hit the boss without doing damage";
     }
     // Garden War: the friendly sunflowers stand on the starting wall, right in front of the launcher.
     // There is no visible ground between the launcher and a sunflower, so the ball is expected to
