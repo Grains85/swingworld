@@ -1543,7 +1543,7 @@ export class GardenAdventureMode implements GameMode {
     }
   }
 
-  /** Kids: three soft ivory chevrons on the lane pointing at the zombie. */
+  /** Kids: three gold chevrons on the lane pointing at the zombie. */
   /** Kids: a calm turquoise disc with a gold rim and navy outline behind the big zombie. */
   private placeKidsDisc(kids: boolean): void {
     if (!this.kidsDisc) {
@@ -1787,7 +1787,7 @@ export class GardenAdventureMode implements GameMode {
     const aiming = this.kidsLaneAimedAt >= 0 && this.phase === "ready";
     for (const o of g.children) {
       const i = o.userData.chev as number;
-      // three solid ivory arrows along the centre line, between the ball and the zombie
+      // three gold arrows along the centre line, between the ball and the zombie
       const phase = (((now - this.kidsLaneAimedAt) / 650 - i / 3) % 1 + 1) % 1;
       const wave = aiming ? Math.pow(.5 + .5 * Math.cos(phase * Math.PI * 2), 2) : 0;
       const sy = [0.789, 0.739, 0.689][i];
@@ -1799,8 +1799,8 @@ export class GardenAdventureMode implements GameMode {
       o.scale.set(viewH * 0.050 / 1.48, viewH * 0.050 / 1.48, 1);
       // a light runs from the ball towards the target when aiming
       const fill = (o.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
-      fill.color.set(0xfffce0);
-      if (aiming) fill.color.set(0xe9c75f).lerp(new THREE.Color(0xfffce0), wave);
+      fill.color.set(0xffd339);
+      if (aiming) fill.color.set(0xffaa08).lerp(new THREE.Color(0xfff79b), wave);
       fill.opacity = 1;
       o.visible = true;
     }
@@ -1922,7 +1922,7 @@ export class GardenAdventureMode implements GameMode {
     const fwd = this.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
     const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
     // warm sunlight from the upper right and slightly in front
-    this.kidsRim.color.set(0xffffff);
+    this.kidsRim.color.set(0xfff2d5);
     this.kidsRim.position.copy(p).addScaledVector(right, 9).addScaledVector(fwd, -12).add(new THREE.Vector3(0, 13, 0));
     this.kidsRim.intensity = jump ? 3.4 : 2.0;
     this.kidsRim.target.position.copy(p).add(new THREE.Vector3(0, jump ? 1.5 : 4, 0));

@@ -601,8 +601,8 @@ export class KidsEnchantedGarden {
     const lawnMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false, transparent: true, depthWrite: true });
     lawnMat.onBeforeCompile = (shader) => {
       shader.uniforms.uBackdropLane = this.backdropLane;
-      shader.uniforms.uLawnA = { value: new THREE.Color(0x7fbf2a) };
-      shader.uniforms.uLawnB = { value: new THREE.Color(0xa6d638) };
+      shader.uniforms.uLawnA = { value: new THREE.Color(0x91cf39) };
+      shader.uniforms.uLawnB = { value: new THREE.Color(0xacdc48) };
       shader.vertexShader = "varying vec3 vGarden; varying vec4 vGardenClip;\n" + shader.vertexShader
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGarden = position;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvGardenClip = gl_Position;");

@@ -158,10 +158,10 @@ export class KidsToyStage {
         shader.fragmentShader = "varying vec3 vToyNormal;\n" + shader.fragmentShader.replace("#include <opaque_fragment>", [
           "vec3 toyN = normalize(vToyNormal);",
           "float toyD = dot(toyN, normalize(vec3(-0.58, 0.66, 0.47)));",
-          "vec3 toyC = outgoingLight * mix(vec3(0.725, 0.875, 1.0), vec3(1.0, 0.945, 0.796), smoothstep(-0.45, 0.72, toyD));",
+          "vec3 toyC = outgoingLight * mix(vec3(0.38, 0.49, 0.68), vec3(1.12, 1.04, 0.91), smoothstep(-0.35, 0.86, toyD));",
           kind === "tin"
-            ? "toyC += vec3(1.0, 0.91, 0.70) * pow(max(dot(toyN, normalize(vec3(-0.58, 0.66, 1.47))), 0.0), 18.0) * 0.16;"
-            : "toyC += vec3(1.0, 0.91, 0.70) * pow(max(dot(toyN, normalize(vec3(-0.58, 0.66, 1.47))), 0.0), 18.0) * 0.12;",
+            ? "toyC += vec3(1.0, 0.91, 0.70) * pow(max(dot(toyN, normalize(vec3(-0.58, 0.66, 1.47))), 0.0), 42.0) * 0.52;"
+            : "toyC += vec3(1.0, 0.91, 0.70) * pow(max(dot(toyN, normalize(vec3(-0.58, 0.66, 1.47))), 0.0), 32.0) * 0.28;",
           "float toyRim = pow(1.0 - abs(toyN.z), 2.5) * smoothstep(-0.1, 0.7, -toyN.x * 0.6 + toyN.y * 0.8);",
           "toyC += vec3(0.10, 0.07, 0.02) * toyRim;",
           "outgoingLight = toyC;",
@@ -516,8 +516,8 @@ export class KidsToyStage {
   private makeGround(): void {
     const crystal = this.theme === "crystal";
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, toneMapped: false, fog: false, depthWrite: true });
-    const a = new THREE.Color(crystal ? 0x249644 : 0x168f32);
-    const b = new THREE.Color(crystal ? 0x38aa48 : 0x27a83a);
+    const a = new THREE.Color(crystal ? 0x218847 : 0x16793a);
+    const b = new THREE.Color(crystal ? 0x56c755 : 0x49be50);
     const laneA = new THREE.Color(crystal ? 0xd9b27d : 0x45ba3b);
     const laneB = new THREE.Color(crystal ? 0xe8c694 : 0x2da334);
     mat.onBeforeCompile = (s) => {
@@ -536,7 +536,13 @@ export class KidsToyStage {
           "float band=fract(sqrt(max(z,0.0))*1.45);",
           "float stripe=smoothstep(.47,.53,band)*(1.0-smoothstep(.94,1.0,band));",
           "vec3 outer=mix(uA,uB,.5+.5*sin(vGround.x*.18+vGround.z*.12));",
-          "vec3 inner=mix(uL,uM,stripe);",
+          "vec3 inner=mix(uL,uM,.15+.7*stripe);",
+          // Fine blades fade out before they become subpixel at the horizon.
+          "vec2 blade=vec2(vGround.x*31.0+vGround.z*4.0,vGround.z*7.0);",
+          "float detail=1.0-smoothstep(.3,1.5,length(fwidth(blade)));",
+          "float grain=fract(sin(dot(floor(blade),vec2(12.9898,78.233)))*43758.5453)-.5;",
+          "inner*=1.0+.12*grain*detail;",
+          "outer*=1.0+.26*grain*detail;",
           "outer=mix(vec3(dot(outer,vec3(.2126,.7152,.0722))),outer,.88);\n          outer=mix(outer,vec3(.40,.65,.62),.10*(1.0-smoothstep(.43,.57,p.y)));\n          diffuseColor.rgb=mix(inner,outer,smoothstep(width,width+.004,dx));",
           "diffuseColor.rgb*=1.0-.13*(1.0-smoothstep(.002,.014,abs(dx-width)));",
           "diffuseColor.a=smoothstep(.415,.455,p.y);",
@@ -798,11 +804,11 @@ export class KidsToyStage {
     const feet = this.hero.position;
     const hu = this.unit(this.depth(feet)) * (this.theme === "robot" ? .37 : .38);
     this.heroShadow.position.set(feet.x + hu * .035, .035, feet.z);
-    this.heroShadow.scale.set(hu * .34, 1, hu * .13);
-    const bp = this.ground(.5, .878 + .080 * .43);
+    this.heroShadow.scale.set(hu * .36, 1, hu * .23);
+    const bp = this.ground(.5, .878 + .096 * .43);
     const bu = this.unit(this.depth(bp));
     this.ballShadow.position.set(bp.x - bu * .008, .035, bp.z);
-    this.ballShadow.scale.set(bu * .048, 1, bu * .024);
+    this.ballShadow.scale.set(bu * .058, 1, bu * .032);
   }
 
 
@@ -1111,6 +1117,14 @@ export class KidsToyStage {
     if (this.theme === "crystal") this.makeCrystalWorld(); else this.buildRobotWorld();
     if (this.theme === "bullseye") this.buildBullseyeHero();
     this.thinSideProps();
+    if (this.theme === "crystal") {
+      // Frame the mineral clusters without covering the playable lane.
+      for (const [x, y, size, colour] of [
+        [.12, .68, .052, 0xffc539], [.15, .69, .034, 0xff7dad],
+        [.82, .63, .042, 0xff85bf], [.85, .645, .03, 0xfff1a0],
+        [.91, .81, .06, 0xffbe38], [.875, .825, .038, 0xff79ad],
+      ]) this.flower(this.world, x, y, size, colour);
+    }
     this.makeCommon();
     this.styleScenery();
     this.overlay(this.cheer, 25);
@@ -1256,14 +1270,9 @@ export class KidsToyStage {
       this.facing(c, aiming ? .5 + dx * k * .35 : .5, y, 8 + i * .7, .040, 1.48);
       const edge = (c.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
       const fill = (c.children[1] as THREE.Mesh).material as THREE.MeshBasicMaterial;
-      if (this.theme === "crystal") {
-        edge.color.set(aiming ? 0x21d9d1 : 0x1a6f78);
-        fill.color.set(0xffffff);
-      } else {
-        edge.color.set(0xffffff);
-        fill.color.set(aiming ? 0xffe349 : 0xfff1b0);
-      }
-      fill.opacity = aiming ? .55 + .45 * Math.sin(travel * Math.PI) : .92;
+      edge.color.set(0x123454);
+      fill.color.set(this.theme === "crystal" ? 0x35fff0 : 0xffdb35);
+      fill.opacity = aiming ? .72 + .28 * Math.sin(travel * Math.PI) : 1;
     });
     this.aimMark.visible = aiming && (Math.abs(this.aimX - .5) * window.innerWidth > window.innerHeight * .16 || this.aimY < .22 || this.aimY > .69);
     if (this.aimMark.visible) {
@@ -1278,9 +1287,9 @@ export class KidsToyStage {
       const ty = Math.abs(state.miss) > .08 ? .62 : tgt.y / window.innerHeight;
       const x = THREE.MathUtils.lerp(.5, tx, f);
       const y = THREE.MathUtils.lerp(.878, ty, f) - Math.sin(f * Math.PI) * .16;
-      this.facing(this.ball, x, y, 7, THREE.MathUtils.lerp(.080 * 128 / 122.5, .035, f), 1);
+      this.facing(this.ball, x, y, 7, THREE.MathUtils.lerp(.096 * 128 / 122.5, .035, f), 1);
     } else {
-      this.facing(this.ball, .5, .878, 7, .080 * 128 / 122.5, 1);
+      this.facing(this.ball, .5, .878, 7, .096 * 128 / 122.5, 1);
       if (!state.ready) this.ball.visible = false;
     }
     this.ballShadow.visible = this.ball.visible && state.flight === null;
