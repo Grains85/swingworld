@@ -420,7 +420,32 @@ export function buildCosyOak(leaf: "a" | "b" | "c" = "b"): THREE.Group {
 
 export function buildCosyTree(rand: () => number): THREE.Group {
   const leaf = (["a", "b", "c"] as const)[Math.floor(rand() * 3)];
-  return rand() < 0.75 ? buildCosyBirch(leaf) : buildCosyOak(leaf);
+  // About a third of the trees are birches, chosen so trunks stay visible: crown lifted a little.
+  const birch = rand() < 0.36;
+  const tree = birch ? buildCosyBirch(leaf) : buildCosyOak(leaf);
+  varyCosyCrown(tree, rand, birch);
+  return tree;
+}
+
+/** Vary crown shape and size by 15-30% and, for birches, lift the crown so the white trunk shows. */
+function varyCosyCrown(tree: THREE.Group, rand: () => number, birch: boolean): void {
+  const trunk = tree.children[0];
+  for (const ch of tree.children) {
+    if (ch === trunk) continue;
+    const w = 0.85 + rand() * 0.3;
+    const h = 0.85 + rand() * 0.3;
+    ch.scale.x *= w;
+    ch.scale.z *= 0.85 + rand() * 0.3;
+    ch.scale.y *= h;
+    ch.position.x *= 0.85 + rand() * 0.3;
+    if (birch) ch.position.y += 0.55 + rand() * 0.35;
+  }
+  if (birch) {
+    trunk.scale.y *= 1.12;
+    trunk.scale.x *= 1.25;
+    trunk.scale.z *= 1.25;
+    trunk.position.y *= 1.12;
+  }
 }
 
 /** Honey-brown round-post fence run (the Forest Walk start paddock style). */
@@ -1192,10 +1217,124 @@ export function buildCosyMeadowDressing(opts: MeadowDressingOptions): THREE.Grou
         if (keep(fx, fz)) continue;
         const fl = buildCosyFlower(rand() < 0.75 ? mat : m.flowers[Math.floor(rand() * m.flowers.length)]);
         fl.position.set(fx, gy(fx, fz) - 0.02, fz);
-        fl.scale.setScalar(1.2 + rand() * 0.6);
+        fl.scale.setScalar(0.85 + rand() * 0.35);
         g.add(fl);
       }
     }
   }
   return g;
+}
+
+export type CosyRibbonOptions = {
+  points: { x: number; z: number }[];
+  halfWidth: number;
+  /** Soft edge width outside the solid core (metres). */
+  feather?: number;
+  groundY?: (x: number, z: number) => number;
+  y?: number;
+  color?: number;
+  /** Samples per metre along the path. */
+  density?: number;
+};
+
+/**
+ * Sandy path drawn as its own ribbon mesh that follows the ground height, with soft transparent
+ * edges. Unlike vertex-coloured patches on the coarse ground grid, a narrow path stays visible.
+ */
+export function buildCosyRibbon(opts: CosyRibbonOptions): THREE.Mesh {
+  const gy = opts.groundY ?? (() => 0);
+  const lift = opts.y ?? 0.015;
+  const feather = opts.feather ?? 0.55;
+  const hw = opts.halfWidth;
+  // Catmull-Rom through the control points
+  const pts = opts.points.map((p) => new THREE.Vector3(p.x, 0, p.z));
+  const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal", 0.5);
+  const len = curve.getLength();
+  const n = Math.max(8, Math.ceil(len * (opts.density ?? 1.2)));
+  const samples = curve.getSpacedPoints(n);
+  const cols = [-hw - feather, -hw, hw, hw + feather];
+  const alphas = [0, 1, 1, 0];
+  const pos: number[] = [];
+  const col: number[] = [];
+  const c = new THREE.Color(opts.color ?? COSY.path);
+  for (let i = 0; i <= n; i++) {
+    const p = samples[i];
+    const q = samples[Math.min(n, i + 1)];
+    const r = samples[Math.max(0, i - 1)];
+    let tx = q.x - r.x;
+    let tz = q.z - r.z;
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl;
+    tz /= tl;
+    const nx = -tz;
+    const nz = tx;
+    // slightly narrower ends so the path fades out naturally
+    const endK = i < 3 ? 0.75 + 0.25 * (i / 3) : i > n - 3 ? 0.75 + 0.25 * ((n - i) / 3) : 1;
+    for (let k = 0; k < 4; k++) {
+      const off = cols[k] * endK + Math.sin(i * 0.7 + k) * 0.08;
+      const x = p.x + nx * off;
+      const z = p.z + nz * off;
+      pos.push(x, gy(x, z) + lift, z);
+      col.push(c.r, c.g, c.b, alphas[k]);
+    }
+  }
+  const idx: number[] = [];
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 3; k++) {
+      const a = i * 4 + k;
+      const b = a + 1;
+      const c2 = a + 4;
+      const d = c2 + 1;
+      idx.push(a, b, c2, b, d, c2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, metalness: 0 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = "CosyRibbon";
+  mesh.receiveShadow = true;
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
+/** Worn sand/dirt patch: soft-edged ellipse lying on the ground. */
+export function buildCosyWornPatch(x: number, z: number, rx: number, rz: number, groundY?: (x: number, z: number) => number, color = 0xd9b27a): THREE.Mesh {
+  const gy = groundY ?? (() => 0);
+  const seg = 28;
+  const pos: number[] = [x, gy(x, z) + 0.012, z];
+  const c = new THREE.Color(color);
+  const col: number[] = [c.r, c.g, c.b, 0.85];
+  const rings = [0.62, 1.0];
+  const ringA = [0.7, 0];
+  for (let ri = 0; ri < rings.length; ri++) {
+    for (let s = 0; s < seg; s++) {
+      const a = (s / seg) * Math.PI * 2;
+      const wob = 1 + 0.12 * Math.sin(a * 3 + x) + 0.07 * Math.cos(a * 5 - z);
+      const px = x + Math.cos(a) * rx * rings[ri] * wob;
+      const pz = z + Math.sin(a) * rz * rings[ri] * wob;
+      pos.push(px, gy(px, pz) + 0.012, pz);
+      col.push(c.r, c.g, c.b, ringA[ri]);
+    }
+  }
+  const idx: number[] = [];
+  for (let s = 0; s < seg; s++) {
+    const s2 = (s + 1) % seg;
+    idx.push(0, 1 + s2, 1 + s);
+    const a0 = 1 + s, a1 = 1 + s2, b0 = 1 + seg + s, b1 = 1 + seg + s2;
+    idx.push(a0, a1, b0, a1, b1, b0);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95 }));
+  mesh.name = "CosyWornPatch";
+  mesh.receiveShadow = true;
+  mesh.renderOrder = 1;
+  return mesh;
 }

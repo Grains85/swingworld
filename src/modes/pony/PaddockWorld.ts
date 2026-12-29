@@ -6,7 +6,7 @@ import {
   buildFaluBarn,
   buildWildflowerMeadow,
 } from "./ponyScenery";
-import { buildCosyMeadowDressing, buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, buildCosyBush, mulberry32, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
+import { buildCosyRibbon, buildCosyWornPatch, buildCosyMeadowDressing, buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyFence, buildCosyGate, buildCosyGround, buildCosyWoodland, buildCosyBush, mulberry32, cosyRender, rectOutside, scatterCosyDetails } from "./forest/cosyKit";
 
 export const TEE = new THREE.Vector3(0, 0, 8.4);
 export const PADDOCK = { minX: -16, maxX: 16, minZ: -20, maxZ: 6.2 };
@@ -154,6 +154,7 @@ export class PaddockWorld {
         maxZ: 10,
         excludeRect: { minX: -5, maxX: 5, minZ: 4, maxZ: 11 },
         seed: 42,
+        dropAboveZ: -1,
       }),
     );
     // The old blade-grass meadow (noisy, yellow-green) is kept only for its contact logic.
@@ -187,16 +188,26 @@ export class PaddockWorld {
     this.scene.add(buildCosyFraming({ seed: 306, camX: 0, camZ: 12.8, side: 12.5, fenceReturns: false }));
     // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
     this.scene.add(buildCosyLandscape({ seed: 515, camZ: 12.8, sideX: 30 }).group);
+    // Winding sandy path from the foreground (left of the tee) up to the wooden arch, plus worn patches.
+    this.scene.add(buildCosyRibbon({
+      halfWidth: 1.05,
+      feather: 0.6,
+      points: [{ x: -8.6, z: 13.5 }, { x: -7.6, z: 8.5 }, { x: -8.4, z: 3.5 }, { x: -6.6, z: -2 }, { x: -7.4, z: -8 }, { x: -5.2, z: -14 }, { x: -2.4, z: -19 }, { x: -0.4, z: -22.6 }],
+    }));
+    for (const [px, pz, rx, rz] of [[6.4, 4.2, 1.9, 1.3], [-8.6, -4.5, 1.6, 1.1], [7.2, -9, 2.0, 1.3], [-9.5, 6.5, 1.5, 1.0], [5.6, -16, 1.7, 1.1]] as const) {
+      this.scene.add(buildCosyWornPatch(px, pz, rx, rz));
+    }
     this.scene.add(buildCosyMeadowDressing({
       seed: 611,
-      bushes: [[-8.6, 1.5, 1.7], [-9.2, -3, 1.5], [-8.2, 4.5, 1.3], [8.8, 1.0, 1.7], [9.4, -3.5, 1.5], [8.4, 4.5, 1.3], [-20, -4, 1.7], [21, -8, 1.7], [-11, -19, 1.5], [12, -20, 1.5]],
-      hay: [[-14, 6.5], [14.5, 6], [-22, -12]],
-      troughs: [[11.2, -1.5, 0.4], [-11.4, -6, -0.3]],
-      clover: [[-10, 13], [-12, 8], [11, 12], [13, 6], [-8, 16], [9, 17], [-15, 0], [16, -3], [4, 15], [-2, 17]],
+      bushes: [[-10.2, 3.2, 1.6], [-10.6, -1.5, 1.5], [9.6, 2.6, 1.6], [10.2, -2.5, 1.5], [-10.5, -12, 1.8], [10.5, -13, 1.8]],
+      hay: [[6.6, 6.2], [-9.6, -7.5]],
+      troughs: [[7.4, -5.2, 0.25], [-10.2, -16, -0.3]],
+      clover: [[-7.2, 7.6], [5.4, 8.4], [7.0, 0.5], [-7.8, -3.5], [6.2, -12], [-6.8, -11]],
       flowerAreas: [
-        { minX: -22, maxX: -8, minZ: 2, maxZ: 18, count: 9 },
-        { minX: 8, maxX: 22, minZ: 2, maxZ: 18, count: 9 },
-        { minX: -20, maxX: 20, minZ: -22, maxZ: -12, count: 8 },
+        { minX: -8.2, maxX: -4.6, minZ: 1, maxZ: 10, count: 6 },
+        { minX: 4.6, maxX: 8.4, minZ: -2, maxZ: 10, count: 7 },
+        { minX: -9, maxX: -5, minZ: -16, maxZ: -6, count: 4 },
+        { minX: 5, maxX: 9, minZ: -16, maxZ: -8, count: 4 },
       ],
     }));
   }

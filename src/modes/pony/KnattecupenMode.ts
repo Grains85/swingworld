@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { L } from "../../i18n/index";
 import { AaaFxSystem } from "../shared/aaaVisuals";
-import { buildCosyMeadowDressing, buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
+import { buildCosyRibbon, buildCosyWornPatch, buildCosyMeadowDressing, buildCosyLandscape, applyCosyAtmosphere, buildCosyFraming, buildCosyGround, buildCosyStand, buildCosyWoodland, cosyRender, rectOutside, scatterCosyDetails, COSY, cosyStd } from "./forest/cosyKit";
 import { buildFlowerBox, buildFlowerPlanterBox, buildPennantGarland, buildWildflowerMeadow, createArenaSandMaterial } from "./ponyScenery";
 import type { HorseAssets } from "../../core/assets";
 import type { GameAudio } from "../../core/audio";
@@ -101,15 +101,24 @@ export class KnattecupenMode implements GameMode {
     this.scene.add(buildCosyFraming({ seed: 301, camX: 0, camZ: 12.2, side: 10.5, fenceReturns: true, hay: true }));
     // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
     this.scene.add(buildCosyLandscape({ seed: 511, camZ: 11.3, sideX: 25, farHeight: 9.5 }).group);
+    // Sandy path winding around the outside of the jumps, from the left foreground to the right.
+    this.scene.add(buildCosyRibbon({
+      halfWidth: 0.95,
+      feather: 0.55,
+      points: [{ x: -7.4, z: 13 }, { x: -8.2, z: 7 }, { x: -7.6, z: 1 }, { x: -9.2, z: -6 }, { x: -12.5, z: -14 }, { x: -13.5, z: -24 }, { x: -11, z: -34 }, { x: -4, z: -41 }, { x: 5, z: -41 }, { x: 11.5, z: -34 }, { x: 13.5, z: -24 }, { x: 12.5, z: -14 }, { x: 9.2, z: -6 }, { x: 7.8, z: 1 }, { x: 8.4, z: 7 }, { x: 7.2, z: 13 }],
+    }));
+    for (const [px, pz, rx, rz] of [[-5.6, 5.5, 1.5, 1.0], [5.8, 4.5, 1.6, 1.1], [-6.2, -1, 1.4, 1.0], [6.0, -3, 1.5, 1.0]] as const) {
+      this.scene.add(buildCosyWornPatch(px, pz, rx, rz));
+    }
     this.scene.add(buildCosyMeadowDressing({
       seed: 612,
-      bushes: [[-8.8, 2.0, 1.7], [-9.4, -3, 1.5], [-8.4, 5, 1.3], [9.0, 1.5, 1.7], [9.6, -3.5, 1.5], [8.6, 5, 1.3], [-18, -2, 1.7], [19, -3, 1.7]],
-      hay: [[-10.6, 3.0], [10.8, 2.5]],
-      troughs: [[11.4, -1.0, 0.3], [-11.6, -6, -0.3]],
-      clover: [[-11, 14], [-9, 9], [11, 14], [12, 8], [-6, 16], [6, 17], [-14, 3], [14, 2]],
+      bushes: [[-10.4, 2.2, 1.5], [10.6, 1.6, 1.5], [-10.8, -4.5, 1.4], [10.8, -5.5, 1.4]],
+      hay: [[-5.8, 6.4], [5.6, 7.2]],
+      troughs: [[6.4, -8.5, 0.3]],
+      clover: [[-5.2, 9.2], [5.0, 9.6], [-6.4, 0.2], [6.8, -1.5]],
       flowerAreas: [
-        { minX: -20, maxX: -8, minZ: 2, maxZ: 18, count: 9 },
-        { minX: 8, maxX: 20, minZ: 2, maxZ: 18, count: 9 },
+        { minX: -7.2, maxX: -4.6, minZ: -6, maxZ: 10, count: 7 },
+        { minX: 4.6, maxX: 7.2, minZ: -6, maxZ: 10, count: 7 },
       ],
     }));
     }
@@ -180,6 +189,7 @@ export class KnattecupenMode implements GameMode {
         maxZ: 12,
         excludeRect: { minX: -10.5, maxX: 10.5, minZ: -80, maxZ: 14 },
         seed: 71,
+        dropAboveZ: -1,
       }),
     );
 
