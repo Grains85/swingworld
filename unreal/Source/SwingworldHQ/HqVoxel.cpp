@@ -1866,10 +1866,52 @@ void FHqVoxelEngine::SpawnExplosion(const FVector& PosU, float RadiusM, float Po
 					Fx.Last().Rot = FRotator(R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f));
 				}
 			};
-			if (FxISM[2]) if (UMaterialInstanceDynamic* M2 = Cast<UMaterialInstanceDynamic>(FxISM[2]->GetMaterial(0))) M2->SetVectorParameterValue(TEXT("Tint"), FLinearColor::FromSRGBColor(FColor(150, 42, 22)));
-			Ball(0, 40, 0.f, 0.45f, 0.7f, 1.2f);
-			Ball(1, 70, 0.45f, 0.85f, 0.8f, 1.5f);
-			Ball(2, 30, 0.8f, 1.0f, 0.6f, 1.1f);
+			// l01p step 1: small emissive burst. Region 0 = white-hot core, region 1 = fragments + small flame cubes, region 2 = spark streaks.
+			{
+				const int32 NCore = 9;
+				for (int32 I = 0; I < NCore; I++)
+				{
+					const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-1.f, 1.f);
+					FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El));
+					Add(0, BombU, FVector::ZeroVector, I == 0 ? 0.9f : R.FRandRange(0.45f, 0.7f), 0.055f);
+					Fx.Last().Scale3 = Dir * (I == 0 ? 0.f : R.FRandRange(0.2f, 0.6f));
+					Fx.Last().Birth = 0.f;
+					Fx.Last().Rot = FRotator(R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f));
+				}
+				for (int32 I = 0; I < 24; I++)
+				{
+					const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.35f, 1.1f);
+					FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El));
+					Dir.X = -FMath::Abs(Dir.X) * 0.8f - 0.2f; Dir.Normalize();
+					Add(1, BombU, FVector(R.FRandRange(900.f, 1800.f), 1.f, 0.f), R.FRandRange(0.12f, 0.38f), R.FRandRange(0.11f, 0.14f));
+					Fx.Last().Scale3 = Dir;
+					Fx.Last().Birth = 0.02f;
+					Fx.Last().Rot = FRotator(R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f));
+				}
+				for (int32 I = 0; I < 150; I++)
+				{
+					const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.8f, 1.0f);
+					FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El) * 0.9f);
+					Dir.X = -(FMath::Abs(Dir.X) * 0.85f + 0.15f); Dir.Normalize();
+					const float Rad = 3.5f * FMath::Pow(R.FRand(), 0.45f);
+					Add(1, BombU, FVector(Rad * 100.f, 2.f, 0.f), R.FRandRange(0.15f, 0.4f), R.FRandRange(0.40f, 0.46f));
+					Fx.Last().Scale3 = Dir;
+					Fx.Last().Birth = R.FRandRange(0.03f, 0.07f);
+					Fx.Last().Grav = 1.f;
+					Fx.Last().Rot = FRotator(R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f), R.FRandRange(0.f, 90.f));
+				}
+				for (int32 I = 0; I < 140; I++)
+				{
+					const float Az = R.FRandRange(0.f, UE_TWO_PI), El = R.FRandRange(-0.25f, 1.25f);
+					FVector Dir(FMath::Cos(Az) * FMath::Cos(El), FMath::Sin(Az) * FMath::Cos(El), FMath::Sin(El));
+					Dir.X = -(FMath::Abs(Dir.X) * 0.7f + 0.3f); Dir.Normalize();
+					Add(2, BombU, FVector(R.FRandRange(1400.f, 3200.f), 0.f, 0.f), R.FRandRange(0.05f, 0.09f), R.FRandRange(0.18f, 0.30f));
+					Fx.Last().Scale3 = FVector(R.FRandRange(0.15f, 0.65f) / 0.07f, 1.f, 1.f);
+					Fx.Last().Spin = FRotator(Dir.X, Dir.Y, Dir.Z);
+					Fx.Last().Birth = 0.03f;
+					Fx.Last().Rot = Dir.Rotation();
+				}
+			}
 			// Dust: small warm beige cubes <= 0.6 m, low along the front, thinning upward, gone by 1.8 s.
 			for (int32 I = 0; I < 150; I++)
 			{
@@ -2030,21 +2072,21 @@ void FHqVoxelEngine::Tick(float DeltaSeconds)
 	}
 	if (bColumnFall && BlastClock >= 0.f)
 	{
-		if (!FlashLight.IsValid() && BlastClock < 0.2f && FlashOwner.IsValid())
+		if (!FlashLight.IsValid() && BlastClock < 0.22f && FlashOwner.IsValid())
 		{
 			UPointLightComponent* PL = NewObject<UPointLightComponent>(FlashOwner.Get());
 			PL->SetupAttachment(FlashOwner->GetRootComponent());
 			PL->SetWorldLocation(FlashPosU + FVector(0.f, 250.f, 150.f));
-			PL->SetLightColor(FLinearColor(1.0f, 0.62f, 0.28f));
-			PL->SetAttenuationRadius(2600.f);
+			PL->SetLightColor(FLinearColor::FromSRGBColor(FColor(0xFF, 0xBA, 0x54)));
+			PL->SetAttenuationRadius(1400.f);
 			PL->SetCastShadows(false);
 			PL->RegisterComponent();
 			FlashLight = PL;
 		}
 		if (FlashLight.IsValid())
 		{
-			const float K = BlastClock < 0.2f ? 1.f - BlastClock / 0.2f : 0.f;
-			FlashLight->SetIntensity(600000.f * K);
+			const float K = BlastClock < 0.22f ? 1.f - BlastClock / 0.22f : 0.f;
+			FlashLight->SetIntensity(900000.f * K);
 			FlashLight->SetVisibility(K > 0.f);
 		}
 	}
@@ -2347,19 +2389,34 @@ void FHqVoxelEngine::SyncDebrisAndShockwavesISM()
 			const bool bNewLook = StageId.StartsWith(TEXT("bomb-")) && !MechanicName.Contains(TEXT("500"));
 			if ((D.Region == 0 || D.Region == 1 || D.Region == 2) && bNewLook)
 			{
-				// 0.05 s core ~3 m; 0.25 s fireball 7-9 m; 0.45 s breaks into warm dark smoke rising, gone ~1.6 s
-				if (T > 1.6f) continue;
-				const float Grow = FMath::Clamp(T / 0.25f, 0.f, 1.f);
-				const float Radius = D.Region == 0 ? 70.f + 150.f * Grow : (D.Region == 1 ? 110.f + 360.f * Grow : 150.f + 400.f * Grow);
-				const float Smoke = FMath::Clamp((T - 0.36f) / 1.24f, 0.f, 1.f);
-				FVector Off = D.Scale3 * Radius;
-				Off.Z += Smoke * (120.f + 160.f * D.Birth);
-				Off.X += Smoke * (D.Birth - 0.5f) * 120.f;
-				const float SizeK = (0.55f + 0.45f * FMath::Clamp(T / 0.08f, 0.f, 1.f)) * (T < 0.36f ? 1.f : FMath::Clamp(1.f - Smoke * 1.05f, 0.f, 1.f));
-				if (T > 0.36f && D.Region == 0 && D.Birth > 0.5f) continue; // core breaks up first
-				Sc = FVector(D.Scale * SizeK * (T > 0.36f ? 0.8f : 1.f));
-				if (Sc.GetMax() < 0.03f) continue;
-				FT[T > 0.42f ? 4 : D.Region].Add(FTransform(D.Rot + FRotator(T * 40.f, T * 30.f, 0.f), (FlashPosU - FVector(0.f, 0.f, 100.f)) + Off, Sc));
+				if (T < D.Birth || T > D.MaxLife) continue;
+				const float Age = T - D.Birth;
+				const float LifeK = FMath::Clamp((D.MaxLife - T) / FMath::Max(0.01f, (D.MaxLife - D.Birth) * 0.5f), 0.f, 1.f);
+				const FVector Org = FlashPosU - FVector(0.f, 0.f, 100.f);
+				if (D.Region == 0)
+				{
+					const float Rad = 25.f + 100.f * FMath::Clamp(T / 0.055f, 0.f, 1.f);
+					FT[0].Add(FTransform(D.Rot, Org + D.Scale3 * Rad, FVector(D.Scale * (0.6f + 0.4f * T / 0.055f))));
+				}
+				else if (D.Region == 1 && D.Grav > 100.f)
+				{
+					const FVector P = Org + D.Scale3 * (60.f + D.Vel.X * Age) - FVector(0.f, 0.f, 300.f * Age * Age);
+					FT[1].Add(FTransform(D.Rot + FRotator(Age * 300.f, Age * 200.f, 0.f), P, FVector(D.Scale * LifeK)));
+				}
+				else if (D.Region == 1)
+				{
+					const float K = FMath::Clamp(Age / 0.11f, 0.08f, 1.f);
+					const float Fade = T < 0.30f ? 1.f : FMath::Clamp((D.MaxLife - T) / FMath::Max(0.01f, D.MaxLife - 0.30f), 0.f, 1.f);
+					FT[T < 0.07f ? 0 : 1].Add(FTransform(D.Rot + FRotator(Age * 120.f, Age * 90.f, 0.f), Org + D.Scale3 * D.Vel.X * K + FVector(0.f, 0.f, 60.f * Age), FVector(D.Scale * Fade)));
+				}
+				else
+				{
+					const FVector Dir(D.Spin.Pitch, D.Spin.Yaw, D.Spin.Roll);
+					FVector P = Org + Dir * (40.f + D.Vel.X * Age);
+					P.Z -= 250.f * Age * Age;
+					const float Len = D.Scale3.X * D.Scale;
+					FT[2].Add(FTransform(D.Rot, P, FVector(Len, D.Scale, D.Scale) * (T > 0.22f ? LifeK : 1.f)));
+				}
 				continue;
 			}
 			else if (D.Region == 0)
