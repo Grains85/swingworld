@@ -25,14 +25,14 @@ midpoint and checks fairway on both sides. The previous midpoint expectation
 contradicted the mapped carry. Höstparken 13 now checks its actual landing line,
 with a separate >10° dogleg on hole 1. The aim sweep covers 2,036 layups on 14 courses.
 Block coverage includes 95,056 columns. The apron test checked 930,006 vertices.
-Visual review is pending. These results do not describe main.
+Visual comparison recorded in STATUS.md. These results do not describe main.
 
 Direct horse picks now intersect the animated mesh. The old proxy sometimes intercepted
 ground clicks through empty space near an ear or between legs. Five idle allGamesClick
 runs passed. With Unreal rendering, Galopplopp and Pony passed five times (worst
 0.04 m and 0.13 m). The full suite passed runs 1, 3, 4 and 5. During concurrent
 terrain tests run 2 missed the Driving Range latency limit (3122 ms) and mini-golf
-distance limit (0.48 m on hills). B-14 still needs five consecutive loaded passes.
+distance limit (0.48 m on hills). The next five loaded runs passed consecutively with Unreal on Autumn Ridge 1, without parallel terrain tests. Driving Range peaked at 506 ms in that batch.
 
 | Test | Message | Note |
 | --- | --- | --- |

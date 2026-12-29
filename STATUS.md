@@ -4,9 +4,9 @@
 
 ## On main
 Implemented: 14 courses x 18 holes x 4 styles, Unreal rendering, mini-games, central click-to-aim (all but Driving Range), Blockkaos Bomb and Boss Battle first versions, mini-golf Solskensparken (reviewed 8.6), horse game theme (8.0-8.7), Dart, Bullseye, cartoon zombies.
-On codex/repair-tests only, B-06 through B-13 pass locally. See TESTING.md for coverage. The combined branch still needs a fresh test run. Terrain changes remain unapproved pending comparison with main in Unreal. Check block rivers, edge slopes, bunkers and ponds before integration.
+On codex/repair-tests only, B-06 through B-13 pass locally. See TESTING.md for coverage. Combined CI 52622451771 passed on 9e81845, including all eight B-15 suites. Do not merge. Unreal comparison (reviews/terrain/9e81845) showed Candy Land 4 down 8.5 to 8.2 and Dino Safari 4 down 8.1 to 7.3 with loss of tropical planting. Robot Golf 1 improved 7.8 to 8.5. Block frames scored 9/6/7 unchanged.
 
-On the separate tee branch, Block Valley 6 blue tee. Gate was 5 m ahead (previous failure printed negative distance behind). R1 and R2 placed it 108 m ahead, crowding the aiming line. R3 puts it 41 m behind. Matched browser frames scored 5.5 vs 8.0 with no new structural obstruction (reviews/gate). Under 9, visual approval pending. B-14 partial. Both horse modes passed five times idle and five times with Unreal, full active suite 4/5. See TESTING.md.
+On the separate tee branch, Block Valley 6 blue tee. Gate was 5 m ahead (previous failure printed negative distance behind). R1 and R2 placed it 108 m ahead, crowding the aiming line. R3 puts it 41 m behind. Matched browser frames scored 5.5 vs 8.0 with no new structural obstruction (reviews/gate). Under 9, visual approval pending. B-14 passed on the horse fix with five idle and five consecutive active runs (handover reviews/clicks/3f81f53).
 Earlier hole 1 scores: Block Kingdom 7.5, Block Valley 7.1, Dino Safari 6.7, Autumn Ridge Sommar 6.6 / Block 6.3 / Tecknat 6.1, Giant Garden 6.4, Pirate Island 6.2, Old Heath 6.1, Magic Golf 5.9, Candy Land 5.8, Cliff Coast 5.6, Horse 5.4, Robot 5.3, Zombie 5.1, Space Hop 5.0.
 
 ## Unmerged branches (all partially implemented)
