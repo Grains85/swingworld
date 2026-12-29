@@ -175,7 +175,7 @@ export function buildGrandFairytaleCastle025(cx: number, cy: number, cz: number)
   for (let s = 0; s < 20; s++) {
     const rw = Math.max(0.8, 12.6 - s * 0.6);
     const ry = cy + 37.5 + s * 0.72;
-    vol.fillMasonryBox(cx - rw, ry, cz - 27.8, cx + rw, ry + 0.78, cz - 14.7, PAL_ROOF_BLUE, 4);
+    vol.fillMasonryBox(cx - rw, ry, cz - 27.8, cx + rw, ry + 0.78, cz - 14.7, PAL_ROOF_RED, 4);
   }
   vol.fillWorldBox(cx - 0.4, cy + 51.8, cz - 21.6, cx + 0.4, cy + 56.5, cz - 20.8, 0xffd542, CHUNK_MAT_EMISSIVE, 3);
   vol.fillWorldBox(cx + 0.35, cy + 54.0, cz - 21.4, cx + 5.2, cy + 56.0, cz - 21.0, 0xe03c31, CHUNK_MAT_OPAQUE, 3);
@@ -219,9 +219,9 @@ export function buildSunlitMeadow025(
     return d;
   };
   const topAt = (x: number, z: number): number => Math.round(groundAt(x, z) / 0.5) * 0.5;
-  const LIGHT = 0x8ee656;
-  const DARK = 0x46a832;
-  const ROUGH = 0x3f9a30;
+  const LIGHT = 0xa8c84a;
+  const DARK = 0x86ad3c;
+  const ROUGH = 0x6f9a38;
   // 1. Continuous surface: rough collar + clean alternating mowing bands, sampled on the 0.25 m grid.
   for (let z = zMin; z <= zMax; z += STEP) {
     const c = centre(z);
@@ -230,8 +230,14 @@ export function buildSunlitMeadow025(
     for (let x = xMin; x <= xMax; x += STEP) {
       const d = Math.abs(x - c);
       const g = topAt(x, z);
+      // Warm path from the castle tee (16, -232) toward the gate (18, -266), with hedge-dark edges
+      const pt = Math.max(0, Math.min(1, (z - -228) / (-264 - -228)));
+      const pathX = 16 + pt * 2;
+      const onPath = z < -226 && z > -266 && Math.abs(x - pathX) < 2.2;
+      const hedge = z < -228 && z > -264 && Math.abs(x - pathX) >= 3.4 && Math.abs(x - pathX) < 4.4;
       if (d <= hw) {
-        vol.fillWorldBox(x, g - 0.2, z, x + STEP, g + 0.14, z + STEP, band === 0 ? LIGHT : DARK, CHUNK_MAT_OPAQUE, 1);
+        const meadow = band === 0 ? LIGHT : DARK;
+        vol.fillWorldBox(x, g - 0.2, z, x + STEP, g + 0.14, z + STEP, onPath ? 0xd2b27a : hedge ? 0x3f7a32 : meadow, CHUNK_MAT_OPAQUE, 1);
       } else if (d <= hw + 1.5) {
         vol.fillWorldBox(x, g - 0.2, z, x + STEP, g + 0.08, z + STEP, ROUGH, CHUNK_MAT_OPAQUE, 1);
       }
@@ -599,6 +605,9 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
           }
         }
         const face = front && mat !== HM.GRASS_BRIGHT;
+        // Royal cloak on the back and lower sides so the king reads as a dressed character, not a green blob.
+        if (!front && mat === HM.GRASS_BRIGHT && z < -hd * 0.15 && fy < 11.5) mat = 24; // banner blue
+        if (!front && mat === HM.GRASS_BRIGHT && Math.abs(x) > hw * 0.72 && fy < 8.5) mat = 24;
         b.add(bx + x, baseY + fy, bz + z + (face ? S * 0.3 : 0), S * 0.99, S * 0.99, S * 0.99, mat, HF_DESTR | HF_BOSS, "p3-boss");
       }
     }
