@@ -9517,6 +9517,16 @@ void AHqWorld::ForwardKeys()
 // so a hierarchical tree updates the instance without a rebuild.
 // ---------------------------------------------------------------------------
 
+bool AHqWorld::IsFlySetPiece(float X, float Z) const
+{
+	for (const FVector3f& P : Hole.SetPieces)
+	{
+		const float Reach = FMath::Max(P.Z, 6.f) + 4.f;
+		if (FMath::Square(X - P.X) + FMath::Square(Z - P.Y) <= FMath::Square(Reach)) return true;
+	}
+	return false;
+}
+
 void AHqWorld::CollectFlyoverViewFade()
 {
 	FlyFade.Reset();
@@ -9533,8 +9543,6 @@ void AHqWorld::CollectFlyoverViewFade()
 			const int32 Count = Ism->GetInstanceCount();
 			// grass blades and tiny clutter never cover the view; skip huge counts of small meshes
 			if (Count > 4000 && MB.SphereRadius < 80.f) continue;
-			const FString Label = Mesh->GetName();
-			const bool bSet = Label.Contains(TEXT("Sphere")) && Count <= 8;
 			for (int32 i = 0; i < Count; i++)
 			{
 				FTransform Local, World;
@@ -9550,7 +9558,7 @@ void AHqWorld::CollectFlyoverViewFade()
 				R.HalfH = (float)MB.BoxExtent.Z * (float)Sc.Z;
 				R.GameX = (float)(R.Center.Y / 100.0);
 				R.GameZ = (float)(-R.Center.X / 100.0);
-				R.bSetPiece = bSet && R.Radius > 1500.f;
+				R.bSetPiece = IsFlySetPiece(R.GameX, R.GameZ);
 				FlyFade.Add(R);
 			}
 		}
@@ -9575,6 +9583,7 @@ void AHqWorld::CollectFlyoverViewFade()
 				R.HalfH = (float)MB.BoxExtent.Z * (float)Sc.Z;
 				R.GameX = (float)(R.Center.Y / 100.0);
 				R.GameZ = (float)(-R.Center.X / 100.0);
+				R.bSetPiece = IsFlySetPiece(R.GameX, R.GameZ);
 				FlyFade.Add(R);
 			}
 		}

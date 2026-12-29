@@ -1,3 +1,4 @@
+import { placeSetPieces } from "../holeSetPieces";
 import { courseBridgeSpan } from "../courseBridge";
 import { DataUtils } from "three";
 import type { CourseField } from "../courseTerrain";
@@ -89,6 +90,7 @@ export type HqHoleHead = {
   pin: [number, number, number];
   tees?: HqTeeMarker[];
   bridge?: { ax: number; az: number; ay: number; bx: number; bz: number; by: number; jetty: boolean };
+  setPieces?: { x: number; z: number; r: number }[];
   strategicTrees?: { x: number; y: number; z: number; height: number; kind: string }[];
   plants: readonly string[];
   plantFloats: number;
@@ -510,6 +512,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
       height: Math.max(9, Math.min(28, st.height)),
       kind: st.kind ?? "oak",
     }));
+  const setPieceSpots = placeSetPieces(field).pillars.map((p) => ({ x: Math.round(p.x * 10) / 10, z: Math.round(p.z * 10) / 10, r: Math.round(p.radius * 10) / 10 }));
   const head: HqHoleHead = {
     v: HQ_VERSION,
     key,
@@ -533,6 +536,7 @@ export function buildHqHole(field: CourseField, key: string, o: HqHoleOptions): 
     tees,
     ...(bridgeSpan ? { bridge: bridgeSpan } : {}),
     ...(strategicTrees.length ? { strategicTrees } : {}),
+    ...(setPieceSpots.length ? { setPieces: setPieceSpots } : {}),
     plants: HQ_PLANTS,
     plantFloats: HQ_PLANT_FLOATS,
     blobs,

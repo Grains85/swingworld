@@ -278,6 +278,7 @@ private:
 	float FlyFadeLongestMs = 0.f;
 	int32 FlyFadeFrames = 0;
 	void ApplyFlyFade(FHqFlyFadeRec& R, float F);
+	bool IsFlySetPiece(float X, float Z) const;
 	void CollectFlyoverViewFade();
 	void RestoreFlyoverViewFade();
 	void UpdateFlyoverViewFade(float DeltaSeconds);
