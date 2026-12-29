@@ -425,7 +425,7 @@ export class ZombieTrainMode implements GameMode {
   /** Shift + click: the ball is played to the spot under the mouse. */
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    return groundUnderPointer(event, this.camera, this.ball.position, { ground: 0.03, reach: 100, solids: this.zombies.map((z) => z.group) });
+    return groundUnderPointer(event, this.camera, this.ball.position, { ground: 0.03, reach: 100, scene: this.scene, solids: this.zombies.map((z) => z.group) });
   }
 
   onShot(event: ShotEvent): void {

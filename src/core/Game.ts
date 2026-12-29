@@ -23,6 +23,7 @@ import { HqLink, hqDraws, isHqHost, toggleHqFullscreen } from "./hq";
 import { isStartupChoiceOpen, maybeShowStartupChoice, startupChoiceShot } from "../ui/startupChoice";
 import type { HqSource } from "../modes/fantasy/course/hq/hqHole";
 import { KeyboardControls } from "./input";
+import { prepareClickScene } from "../modes/shared/clickSurface";
 import { createPostPipeline, type PostPipeline } from "./postPipeline";
 import { launchFromShot } from "../physics/launch";
 import { askConfirm, isConfirmOpen } from "../ui/confirmDialog";
@@ -39,6 +40,12 @@ const GENERIC_STATS_MODES = new Set<string>(["pony"]);
 
 const TRANSITION_MS = 680;
 const PREVIEW_MS = 1600;
+
+/** Games whose Shift + click searches the drawn ground with the shared cached raycasts. */
+const PREPARED_CLICK_MODES = new Set<string>([
+  "pony", "knattecupen", "runt-hagen", "hopptavling", "galopplopp", "guldapplejakt", "ponnyspa",
+  "horse-walk", "robotfaltet", "zombietaget", "garden-3d", "tradgardskriget",
+]);
 
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -483,6 +490,17 @@ export class Game {
     this.mode.start();
     this.resize();
     if (id !== "menu") this.narrator.say("welcome");
+    if (PREPARED_CLICK_MODES.has(id)) {
+      const mode = this.mode;
+      // Prepare the cached click raycasts while the player looks at the game, before the first click.
+      const run = () => {
+        if (this.mode !== mode) return;
+        const inner = (mode as unknown as { inner?: GameMode }).inner ?? mode;
+        if (inner.scene) prepareClickScene(inner.scene);
+      };
+      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 1500 });
+      else window.setTimeout(run, 300);
+    }
   }
 
   private showWorldMenu(prompt = t("menu.prompt")): void {

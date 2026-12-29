@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { applyBallOffsetToCamera } from "../../core/ballOffset";
 import { spotUnderClick } from "./clickAim";
+import { cachedAnimals, pickSolids, visibleGround } from "./clickSurface";
 
 /** What in the picture lies under the mouse (for shift + click, which plays the ball there). */
 
@@ -41,9 +42,38 @@ export function groundUnderPointer(
   const { ground = 0, reach = 120 } = opts;
   // horses and ponies standing in the picture can be clicked too: the spot is the ground they stand on
   
-  const solids = opts.scene ? [...(opts.solids ?? []), ...standingAnimals(opts.scene)] : opts.solids;
+  const solids = opts.scene ? [...pickSolids(opts.solids ?? []), ...cachedAnimals(opts.scene, ball)] : opts.solids;
   const heightAt = typeof ground === "number" ? () => ground : ground;
   const spot = spotUnderClick(event, camera, { ground, reach, surfaces: solids, ball });
+  // The drawn ground: a hill nearer than the assumed plane, or ground below it, is where the
+  // player clicked. Trees and props without collision are passed through to the ground behind.
+  if (opts.scene) {
+    const ray = pointerRay(event, camera);
+    const origin = ray.ray.origin.clone(), direction = ray.ray.direction.clone();
+    const seen = visibleGround(ray, opts.scene, ball);
+    if (seen) {
+      const planeDist = origin.distanceTo(new THREE.Vector3(spot.x, spot.y, spot.z));
+      const spotFlat = Math.hypot(spot.x - ball.x, spot.z - ball.z);
+      const seenFlat = Math.hypot(seen.point.x - ball.x, seen.point.z - ball.z);
+      if (spot.onObject && planeDist <= seen.distance + 0.05) {
+        return { x: spot.x, y: heightAt(spot.x, spot.z), z: spot.z };
+      }
+      const clamped = spotFlat >= reach - 0.01;
+      const nearer = seen.distance < planeDist - 0.05 || (clamped && seenFlat < spotFlat);
+      const plane = heightAt(spot.x, spot.z);
+      const lower = !spot.onObject && direction.y < -0.01 && seen.distance > planeDist + 0.05 &&
+        seen.point.y < plane - 0.05 && plane - seen.point.y < 2;
+      if (nearer || lower) {
+        if (seenFlat <= reach) {
+          const y = lower && !nearer ? spot.y + heightAt(seen.point.x, seen.point.z) - plane : heightAt(seen.point.x, seen.point.z);
+          return { x: seen.point.x, y, z: seen.point.z };
+        }
+        const k = reach / seenFlat;
+        const x = ball.x + (seen.point.x - ball.x) * k, z = ball.z + (seen.point.z - ball.z) * k;
+        return { x, y: heightAt(x, z), z };
+      }
+    }
+  }
   // something standing in front of the ground means the ground it stands on
   if (spot.onObject) return { x: spot.x, y: heightAt(spot.x, spot.z), z: spot.z };
   return { x: spot.x, y: spot.y, z: spot.z };

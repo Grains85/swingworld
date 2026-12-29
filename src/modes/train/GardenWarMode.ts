@@ -355,7 +355,7 @@ export class GardenWarMode implements GameMode {
 
   clickTarget(event: PointerEvent): ClickSpot | null {
     if (this.phase !== "ready") return null;
-    return groundUnderPointer(event, this.camera, TEE, { ground: 0, reach: 70, solids: [...this.walkers.values()].map((w) => w.group) });
+    return groundUnderPointer(event, this.camera, TEE, { ground: 0, reach: 70, scene: this.scene, solids: [...this.walkers.values()].map((w) => w.group) });
   }
 
   onShot(event: ShotEvent): void {

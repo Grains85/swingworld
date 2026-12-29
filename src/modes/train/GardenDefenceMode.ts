@@ -1229,6 +1229,7 @@ export class GardenDefenceMode implements GameMode {
     const spot = groundUnderPointer(event, this.camera, TEE_POS, {
       ground: 0,
       reach: 57,
+      scene: this.scene,
       solids: [...this.zombies.filter((z) => !z.knocked), ...this.powerUps.filter((p) => p.active)].map((x) => x.group),
     });
     spot.x = clamp(spot.x, -LAWN_HALF_W + 0.1, LAWN_HALF_W - 0.1);
