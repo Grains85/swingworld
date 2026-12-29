@@ -477,7 +477,7 @@ void FHqVoxelEngine::Build(AHqWorld* World, const FHqVoxelPacket& Packet, TArray
 				const int32 Dir = FMath::Clamp((int32)(Q.DirFlags & 7), 0, 5);
 				const bool bIsGrassQuad = ((int32)Q.G > (int32)Q.R + 6 && (int32)Q.G > (int32)Q.B + 10);
 				const bool bIsPathQuad  = (!bIsGrassQuad && (int32)Q.R > 105 && (int32)Q.G > 85 && (int32)Q.R >= (int32)Q.G - 8 && ((int32)Q.R - (int32)Q.B) > 16);
-				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && !bIsFarOrCoarse && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
+				const int32 Bucket = (Q.DirFlags & 16) ? 2 : ((Q.DirFlags & 8) ? 1 : ((Dir == 2 && (!bIsFarOrCoarse || bStoryChunks) && bIsGrassQuad) ? 3 : ((Dir == 2 && !bIsFarOrCoarse && bIsPathQuad) ? 4 : 0)));
 
 				// Scatter crisp 0.14-0.30m instanced 3D voxel grass tufts & 0.10m wildflowers on Bucket == 3 meadow ONLY (ZERO on path!)
 				if (Bucket == 3 && Dir == 2 && Q.Y >= Packet.Tee.Y - 0.5f && Q.Y <= Packet.Tee.Y + 4.5f)

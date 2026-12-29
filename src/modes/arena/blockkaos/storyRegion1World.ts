@@ -1065,6 +1065,8 @@ function emitHeightfieldRing(
                   ? 0x8e877b
                   : 0x7f796e;
           const [sr, sg, sb] = varyHexColor(sideHex, ix + dir, Math.round(h), iz, h >= 42 ? 3 : 8, 3);
+          // Story ch1: side faces of mountain steps only slightly darker than tops, so terraces do not read as stripes.
+          const sideAo = h >= 30 ? 238 : 205;
           st.push(
             wx + ox,
             nbH + span * 0.5,
@@ -1076,8 +1078,8 @@ function emitHeightfieldRing(
             sb,
             dir,
             CHUNK_MAT_OPAQUE,
-            205,
-            205,
+            sideAo,
+            sideAo,
             250,
             250,
           );

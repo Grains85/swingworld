@@ -233,8 +233,8 @@ export function buildSunlitMeadow025(
       // Warm path from the castle tee (16, -232) toward the gate (18, -266), with hedge-dark edges
       const pt = Math.max(0, Math.min(1, (z - -228) / (-264 - -228)));
       const pathX = 16 + pt * 2;
-      const onPath = z < -226 && z > -266 && Math.abs(x - pathX) < 2.2;
-      const hedge = z < -228 && z > -264 && Math.abs(x - pathX) >= 3.4 && Math.abs(x - pathX) < 4.4;
+      const onPath = z < -206 && z > -266 && Math.abs(x - pathX) < 2.6;
+      const hedge = z < -208 && z > -264 && Math.abs(x - pathX) >= 3.6 && Math.abs(x - pathX) < 4.8;
       if (d <= hw) {
         const meadow = band === 0 ? LIGHT : DARK;
         vol.fillWorldBox(x, g - 0.2, z, x + STEP, g + 0.14, z + STEP, onPath ? 0xd2b27a : hedge ? 0x3f7a32 : meadow, CHUNK_MAT_OPAQUE, 1);
@@ -592,10 +592,10 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
         if (front) {
           const ax = Math.abs(x);
           if (fy > 6.2 && fy < 13.4 && ax > 0.5 && ax < 6.6) {
-            mat = HM.SNOW; // big white eyes
+            mat = 29; // big white eyes
             if (fy > 8.4 && fy < 11.2 && ax > 2.6 && ax < 4.4) mat = HM.OBSIDIAN; // small pupil
           } else if (fy > 2.2 && fy < 6.0 && ax < 6.2) {
-            mat = HM.SNOW; // lighter face below the eyes
+            mat = 29; // lighter face below the eyes
           } else if (fy > 3.2 && fy < 5.0 && ax < 3.2) {
             mat = HM.OBSIDIAN;
           } else if (fy > 4.6 && fy < 6.2 && ax >= 3.0 && ax < 4.8) {
@@ -606,7 +606,7 @@ export function appendSlimeKingVoxels(b: HeroVoxelSink, bx: number, baseY: numbe
           // dark outline around the face: ring around the eyes and a line under the mouth
           if (fy > 3.4 && fy < 4.6 && ax < 2.6) mat = HM.OBSIDIAN; // small mouth
           // cloak edges showing at the front sides
-          if (mat === HM.GRASS_BRIGHT && ax > hw * 0.62 && fy < 9.0) mat = 24;
+          if (mat === HM.GRASS_BRIGHT && ax > hw * 0.55 && fy < 10.5) mat = 24;
         }
         const face = front && mat !== HM.GRASS_BRIGHT;
         // Royal cloak on the back and lower sides so the king reads as a dressed character, not a green blob.
