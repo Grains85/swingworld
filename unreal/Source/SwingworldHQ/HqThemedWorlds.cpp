@@ -742,6 +742,48 @@ namespace
 				}
 			}
 
+			// Truly GIANT whimsical garden landmarks at forest edge (off the playing line): colossal spotted toadstools & giant watering can!
+			{
+				UMaterialInterface* MRedCap   = MakeTintedMat(Owner, MatRed,   TEXT("Color"), FLinearColor(0.86f, 0.14f, 0.12f));
+				UMaterialInterface* MCreamSt  = MakeTintedMat(Owner, MatWhite, TEXT("Color"), FLinearColor(0.95f, 0.90f, 0.78f));
+				UMaterialInterface* MCanSage  = MakeTintedMat(Owner, MatWhite, TEXT("Color"), FLinearColor(0.32f, 0.62f, 0.48f));
+				UMaterialInterface* MBrass    = MakeTintedMat(Owner, MatWhite, TEXT("Color"), FLinearColor(0.88f, 0.72f, 0.28f));
+				for (int32 m = 0; m < 6; ++m)
+				{
+					FVector2D MP;
+					const float ms = (m % 2 == 0) ? -1.f : 1.f;
+					if (TryPickClearSpot(32.f + m * 24.f, ms * (26.f + (m % 3) * 6.f), 14.f, 6.f, MP))
+					{
+						const float GY = GroundMin(Hole, MP, 3.f);
+						const float MH = 9.5f + (m % 3) * 2.4f;
+						const FVector BaseU = Hq::ToUnreal(MP.X, GY - 0.6f, MP.Y);
+						FMeshBuf StemB, CapB, SpotB;
+						StemB.AddCylinder(BaseU, MH * 22.f, MH * 16.f, MH * 74.f, 12);
+						CapB.AddDome(BaseU + FVector(0, 0, MH * 68.f), MH * 54.f, MH * 36.f, 14, 6);
+						for (int32 sp = 0; sp < 6; ++sp)
+						{
+							const float sa = sp * 1.047f + m;
+							SpotB.AddDome(BaseU + FVector(FMath::Cos(sa) * MH * 34.f, FMath::Sin(sa) * MH * 34.f, MH * 86.f), MH * 9.f, MH * 6.f, 8, 4);
+						}
+						StemB.Flush(Owner, Parts, MCreamSt, true);
+						CapB.Flush(Owner, Parts, MRedCap, true);
+						SpotB.Flush(Owner, Parts, MCreamSt, false);
+					}
+				}
+				// Giant 13m Vintage Watering Can resting on the sunlit flank!
+				FVector2D WP;
+				if (TryPickClearSpot(72.f, 34.f * SideSign, 16.f, 10.f, WP))
+				{
+					const float GY = GroundMin(Hole, WP, 5.f);
+					const FVector BaseU = Hq::ToUnreal(WP.X, GY - 0.5f, WP.Y);
+					FMeshBuf CanB, BrassB;
+					CanB.AddCylinder(BaseU, 420.f, 380.f, 920.f, 16);
+					CanB.AddCylinder(BaseU + FVector(320.f, 0.f, 440.f), 110.f, 65.f, 680.f, 10);
+					BrassB.AddCylinder(BaseU + FVector(520.f, 0.f, 1020.f), 160.f, 210.f, 140.f, 12);
+					CanB.Flush(Owner, Parts, MCanSage, true);
+					BrassB.Flush(Owner, Parts, MBrass, true);
+				}
+			}
 			// Giant tropical ferns & golden flowering Mai trees in outer botanical borders
 			for (int32 i = 0; i < 14; ++i)
 			{
@@ -1146,13 +1188,13 @@ namespace
 					SpawnMeshAuto(Owner, Parts, (i % 2 == 0) ? CliffCoastal : CliffBeach, CP, GroundMin(Hole, CP, 8.f), CourseYaw + i * 60.f, Rng.FRandRange(18.f, 26.f), 2.2f);
 				}
 			}
-			for (int32 t = 0; t < 10; ++t)
+			for (int32 t = 0; t < 22; ++t)
 			{
 				FVector2D TP;
-				const float Side = (t % 2 == 0) ? -1.f : 1.f;
-				if (TryPickClearSpot(24.f + t * 11.f, Side * (22.f + (t % 3) * 6.f), 10.f, 4.f, TP))
+				const float Side = (t % 3 == 0) ? -1.f : 1.f;
+				if (TryPickClearSpot(18.f + t * 9.5f, Side * (18.f + (t % 4) * 5.5f), 9.f, 4.f, TP))
 				{
-					SpawnMeshAuto(Owner, Parts, (t % 2 == 0) ? IslandTree1 : IslandTree2, TP, Hole.HeightAt(TP.X, TP.Y), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(10.f, 14.5f), 0.35f);
+					SpawnMeshAuto(Owner, Parts, (t % 2 == 0) ? IslandTree1 : IslandTree2, TP, Hole.HeightAt(TP.X, TP.Y), Rng.FRandRange(0.f, 360.f), Rng.FRandRange(15.f, 23.f), 0.45f);
 				}
 			}
 		}

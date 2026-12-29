@@ -101,6 +101,15 @@ if (preset === "part_bc_verify") {
   for (const kc of ["magic-golf", "candy-land", "dino-safari", "horse-golf"]) {
     jobs.push({ course: kc, holeNum: 1, style: "tecknat", views: ["tee", "fly2"] });
   }
+} else if (preset === "all14_h1") {
+  for (const style of ["host", "sommar", "block", "tecknat"]) {
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee"] });
+  }
+  for (const c of Object.keys(COURSE_MAP)) {
+    if (c === "autumn-ridge") continue;
+    const style = (c === "block-kingdom" || c === "block-valley") ? "block" : "sommar";
+    jobs.push({ course: c, holeNum: 1, style, views: ["tee"] });
+  }
 } else if (preset === "fps_warmup") {
   for (const style of ["host", "sommar", "block", "tecknat"]) {
     jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee", "tee", "tee"], warmupMs: 10000 });

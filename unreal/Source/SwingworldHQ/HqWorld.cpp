@@ -6684,9 +6684,9 @@ void AHqWorld::BuildCourseProps()
 					{ -8.f,   8.f, 10.f, 36.f },
 					{  8.f,   8.f, 10.f, 36.f },
 				};
-				const TCHAR* TowerMesh = TEXT("/Game/Fab/Castles/SM_F16_Tower_Round_r400.SM_F16_Tower_Round_r400");
-				const TCHAR* RoofMesh  = TEXT("/Game/Fab/Castles/SM_F16_Roof_Cone_Slate_r470.SM_F16_Roof_Cone_Slate_r470");
-				const TCHAR* WallMesh  = TEXT("/Game/Fab/Castles/SM_F16_Curtain_Wall_10m.SM_F16_Curtain_Wall_10m");
+				const TCHAR* TowerMesh = TEXT("/Game/Fab/Castles/Medieval_Tower/SM_F16_Tower_Round_r400/StaticMeshes/SM_F16_Tower_Round_r400.SM_F16_Tower_Round_r400");
+				const TCHAR* RoofMesh  = TEXT("/Game/Fab/Castles/Medieval_Tower_Roof/SM_F16_Roof_Cone_Slate_r470/StaticMeshes/SM_F16_Roof_Cone_Slate_r470.SM_F16_Roof_Cone_Slate_r470");
+				const TCHAR* WallMesh  = TEXT("/Game/Fab/Castles/Medieval_Wall_10m/SM_F16_Curtain_Wall_10m/StaticMeshes/SM_F16_Curtain_Wall_10m.SM_F16_Curtain_Wall_10m");
 				for (int32 ti = 0; ti < 5; ++ti)
 				{
 					const FVector2D TP = CastleXZ + Right2 * Offs[ti][0] + Fwd2 * Offs[ti][1];
@@ -6696,6 +6696,24 @@ void AHqWorld::BuildCourseProps()
 				}
 				SpawnStaticAsset(WallMesh, Hq::ToUnreal(CastleXZ.X, BaseY, CastleXZ.Y), FRotator(0.f, CourseYaw + 90.f, 0.f), FVector(3.2f, 2.2f, 2.2f), false);
 				(void)WallM; (void)RoofM; (void)GoldM;
+				// Soft pastel storybook rolling hills crowning Candy Land's horizon (replaces dark alpine peaks!)
+				const FColor CandyHillCols[4] = { FColor(168, 224, 178), FColor(246, 188, 212), FColor(196, 184, 242), FColor(250, 218, 174) };
+				for (int32 hi = 0; hi < 10; ++hi)
+				{
+					const float Ang = ((float)hi / 9.f * 2.f - 1.f) * 1.45f;
+					const float Dist = HoleDistM + 145.f + (hi % 3) * 72.f;
+					const FVector2D Dir = Fwd2 * FMath::Cos(Ang) + Right2 * FMath::Sin(Ang);
+					const FVector2D HP = Tee2 + Dir * Dist;
+					const float HY = Hole.HeightAt(HP.X, HP.Y);
+					const float Rxy = 140.f + (hi % 3) * 52.f;
+					const float Rz  = 92.f + (hi % 3) * 34.f;
+					if (auto* HD = AddShape(TEXT("Sphere"), TEXT("M_White"), Hq::ToUnreal(HP.X, HY - Rz * 0.22f, HP.Y), FVector(Rxy * 2.f, Rxy * 2.f, Rz * 2.f)))
+					{
+						if (UMaterialInterface* HM = MakePalMat(CandyHillCols[hi % 4])) HD->SetMaterial(0, HM);
+						HD->SetCastShadow(false);
+						HoleParts.Add(HD);
+					}
+				}
 			}
 		}
 
@@ -8189,7 +8207,7 @@ void AHqWorld::BuildCourseProps()
 			bDinoMtn ? TEXT("bamboo")     : (bPirateMtn ? TEXT("cypress") : (bMagicMtn ? TEXT("birch")          : (bSakuraMtn ? TEXT("oak")    : TEXT("spruce"))))
 		};
 		TArray<USkeletalMesh*> MtnMegaMeshes;
-		bool bHasMtnMega = !Hole.bCartoon;
+		bool bHasMtnMega = !Hole.bCartoon && Hole.Course != TEXT("candy-land");
 		for (int32 M = 0; M < 4; M++)
 		{
 			const TArray<USkeletalMesh*> Arr = FindLocalMegaplantAssemblies(MtnSpecies[M]);
