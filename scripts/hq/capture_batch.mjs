@@ -231,7 +231,7 @@ try {
 
 const child = spawn(ueBin, [
   uproj, "-game", ...(sampleMs ? ["-ForceRes", "-HqFrameTimings"] : []), "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
-  `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), ...(doProfile ? ["-HqProfile"] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
+  `-HqPort=${PORT}`, ...(execCmds ? [`-ExecCmds=${execCmds}`] : []), ...(doProfile ? ["-HqProfile", "-HqShot=" + path.resolve(outDir, "profile.png")] : []), "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
 ], { stdio: ["ignore", "pipe", "pipe"] });
 
 let childKilled = false;
@@ -248,12 +248,11 @@ process.on("SIGTERM", () => { killOwnChild(); process.exit(143); });
 process.on("uncaughtException", (err) => { console.error(err); killOwnChild(); process.exit(1); });
 process.on("unhandledRejection", (err) => { console.error(err); killOwnChild(); process.exit(1); });
 
-let logBuf = "";
+
 const makeReader = () => {
   let partial = "";
   return (d) => {
     const s = d.toString("utf8");
-    logBuf += s;
     const lines = (partial + s).split(/\r?\n/);
     partial = lines.pop();
     for (const line of lines) {
@@ -263,7 +262,7 @@ const makeReader = () => {
       }
       if (line.includes("[HQ_MAT_PARAMS]")) { console.log(line.slice(line.indexOf("[HQ_MAT_PARAMS]"))); }
       if (doProfile && (line.includes("ms ") || line.includes("ProfileGPU") || line.includes("Total Time"))) console.log("[GPU] " + line.trim());
-      if (line.includes("[HQ_TURF]") || line.includes("missing usage flag") || line.includes("Failed to compile Material")) console.log(line.trim());
+      if (line.includes("r.TSR.History.ScreenPercentage =") || line.includes("t.MaxFPS =") || line.includes("[HQ_TURF]") || line.includes("missing usage flag") || line.includes("Failed to compile Material")) console.log(line.trim());
       if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
       if (line.includes("[HQ_AUDIT]")) {
         const idx = line.indexOf("[HQ_AUDIT]");
@@ -280,7 +279,7 @@ child.stderr.on("data", makeReader());
 const connected = new Promise((res, rej) => {
   if (viewSock) return res();
   waitConnectResolve = res;
-  setTimeout(() => rej(new Error("Timed out waiting for Unreal WS connect")), 90000);
+  setTimeout(() => rej(new Error("Timed out waiting for Unreal WS connect")), 90000).unref();
 });
 
 try {
