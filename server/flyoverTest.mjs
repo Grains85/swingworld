@@ -591,7 +591,7 @@ function pacing(plan, field, where) {
     check(first >= 0, "return fade never started");
     if (first >= 0) {
       const elapsed = (last - first + 1) * DT;
-      check(elapsed >= 0.25 - DT && elapsed <= 0.25 + 3 * DT + 1e-6, "return fade duration " + elapsed.toFixed(3));
+      check(elapsed >= 1.4 - DT && elapsed <= 1.4 + 4 * DT + 1e-6, "return fade duration " + elapsed.toFixed(3));
       let black = false;
       const from = FP.plannedPose(plan, plan.returnAt);
       for (let i = first; i <= last; i++) {
@@ -606,6 +606,8 @@ function pacing(plan, field, where) {
       }
       check(black, "return fade never covered the picture");
       check(poseDiff(actual[last], plan.start) < 1e-6, "return fade did not end at tee");
+      check(Math.abs(actual[last].fov - plan.start.fov) < 1e-6, "return fade did not restore the tee lens");
+      check(Math.abs(plan.holdS - 0.8) < 1e-6, "green hold " + plan.holdS.toFixed(2) + " s");
     }
     stats.returnFades = (stats.returnFades ?? 0) + 1;
     stats.pacingRuns = (stats.pacingRuns ?? 0) + 1;
@@ -745,7 +747,7 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
         const skipTime = (rp.length - 1) * DT;
         if (st2.skipFade) {
           stats.skipFades = (stats.skipFades ?? 0) + 1;
-          if (skipTime < 0.25 - DT || skipTime > 0.25 + 3 * DT + 1e-6) fails.push(w + ": Skip fade duration " + skipTime.toFixed(2) + " s");
+          if (skipTime < 1.4 - DT || skipTime > 1.4 + 4 * DT + 1e-6) fails.push(w + ": Skip fade duration " + skipTime.toFixed(2) + " s");
           let black = false;
           for (let i = 0; i < rp.length; i++) {
             if (fades2[i] >= 0.99) black = true;

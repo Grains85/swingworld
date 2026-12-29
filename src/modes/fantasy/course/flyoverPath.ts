@@ -5,7 +5,7 @@
 // The camera never banks. Skipping blends directly from the current pose to the starting view.
 
 import { planTrees } from "./treePlan";
-import { planFlight, speedProfile as sharedSpeedProfile } from "./flyoverPlan";
+import { planFlight } from "./flyoverPlan";
 import { placeSetPieces } from "./holeSetPieces";
 import type { CourseField } from "./courseTerrain";
 
@@ -2104,54 +2104,12 @@ function buildPlannedFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z:
     lz: flight.pos[flight.pos.length - 1][2] + flight.dir[flight.dir.length - 1][2] * 60,
     fov: flight.fov[flight.fov.length - 1],
   };
-  const home = Math.hypot(endF.px - start.px, endF.py - start.py, endF.pz - start.pz);
-  const returnFade = home > 60;
+  // Every hole ends the same way: hold at the green, then fade out, cut to the tee while black, fade in.
+  const returnFade = true;
   const pos = flight.pos.map((p) => [...p] as V3);
   const dir = flight.dir.map((d) => [...d] as V3);
   const fov = flight.fov.slice();
-  let outroS = 0;
-  if (!returnFade) {
-    // Short return uses the shared speed profile with the return limits 90 m/s, 60 m/s^2.
-    const a: V3 = [endF.px, endF.py, endF.pz];
-    const b: V3 = [start.px, start.py, start.pz];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-    const ds = 0.25;
-    const nSeg = Math.max(2, Math.ceil(len / ds));
-    const step = len / nSeg;
-    const pts: V3[] = [];
-    for (let i = 0; i <= nSeg; i++) {
-      const u = i / nSeg;
-      pts.push([lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)]);
-    }
-    const prof = sharedSpeedProfile(pts, step, len, 90, { lat: 60, accel: 60, endAccel: 60, endWithin: 0 });
-    const T = Math.max(H, prof.T);
-    const n = Math.max(2, Math.round(T / H));
-    outroS = n * H;
-    const sAt = (t: number) => {
-      if (t <= 0) return 0;
-      if (t >= prof.T) return len;
-      let lo = 0, hi = prof.time.length - 1;
-      while (hi - lo > 1) {
-        const mid = (lo + hi) >> 1;
-        if (prof.time[mid] <= t) lo = mid; else hi = mid;
-      }
-      const spanT = prof.time[hi] - prof.time[lo] || 1;
-      // Constant acceleration inside the segment, so speed is continuous across knots.
-      const tau = t - prof.time[lo];
-      const va = prof.v[lo], vb = prof.v[hi];
-      const acc = (vb - va) / spanT;
-      return Math.min(len, lo * step + va * tau + 0.5 * acc * tau * tau);
-    };
-    const d0 = flight.dir[flight.dir.length - 1];
-    const d1 = dirOf(start);
-    for (let i = 1; i <= n; i++) {
-      const t = Math.min(prof.T, (i / n) * prof.T);
-      const u = len > 1e-6 ? sAt(t) / len : i / n;
-      pos.push([lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2], b[2], u)]);
-      dir.push(slerpDir(d0, d1, smoother(i / n)));
-      fov.push(lerp(endF.fov, start.fov, smoother(i / n)));
-    }
-  }
+  const outroS = 0;
   const straight = Math.hypot(ball.x - pinX, ball.z - pinZ);
   const returnAt = flight.flightS + flight.holdS;
   const plan: FlyoverPlan = {
@@ -2200,9 +2158,9 @@ export function startFlyoverState(plan: FlyoverPlan): FlyoverState {
   return { plan, t: 0, ret: null, done: false, fadeAt: null, fadeCut: false };
 }
 
-const FADE_HALF = 0.3;
+const FADE_HALF = 0.7;
 
-const SKIP_FADE_HALF = 0.125;
+const SKIP_FADE_HALF = 0.7;
 
 /** Skip from the current pose. Over 60 m, fade to the tee. Otherwise blend within the return limits. */
 function skipBlend(st: FlyoverState, from: FlyPose, u: number): FlyPose {
@@ -2219,6 +2177,13 @@ function skipBlend(st: FlyoverState, from: FlyPose, u: number): FlyPose {
 export function skipFlyover(st: FlyoverState): void {
   if (st.done || st.ret || st.fadeAt !== null) return;
   const here = { ...flyoverPose(st) };
+  // Skip always fades: out, exact tee while black, in.
+  st.fadeAt = st.t;
+  st.fadeCut = false;
+  st.fadeFrom = here;
+  st.skipFade = true;
+  st.fadeHeld = false;
+  return;
   const to = st.plan.start;
   const distance = Math.hypot(to.px - here.px, to.py - here.py, to.pz - here.pz);
   const fade = (): void => {
@@ -2315,13 +2280,6 @@ export function flyoverPose(st: FlyoverState): FlyPose {
   if (st.fadeAt !== null) {
     if (st.fadeCut || st.t - st.fadeAt >= FADE_HALF - 1e-9) return { ...st.plan.start };
     const from = { ...(st.fadeFrom ?? st.plan.start) };
-    if (st.returnFadeActive) {
-      const tau = Math.max(0, st.t - st.fadeAt);
-      const i = Math.round(st.plan.returnAt / H), pos = st.plan.track.pos;
-      const v = vsub(pos[i], pos[Math.max(0, i - 1)]);
-      from.px += v[0] / H * tau; from.py += v[1] / H * tau; from.pz += v[2] / H * tau;
-      from.lx += v[0] / H * tau; from.ly += v[1] / H * tau; from.lz += v[2] / H * tau;
-    }
     return from;
   }
   return plannedPose(st.plan, st.t);

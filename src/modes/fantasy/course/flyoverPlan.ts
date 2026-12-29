@@ -626,7 +626,7 @@ export function planFlight(start: FlyPose, g: FlyGround, ball: { x: number; z: n
   for (let i = 0; i < times.length; i++) {
     if (L - i * ds <= 60) { rampStart = times[i]; break; }
   }
-  const holdN = Math.round(1.0 / H);
+  const holdN = Math.round(0.8 / H);
 
   const sOf = (t: number): number => {
     if (t <= 0) return 0;
