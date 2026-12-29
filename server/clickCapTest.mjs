@@ -4,12 +4,14 @@ const { setGolfLaunchOptions } = await import("../src/modes/fantasy/course/golfL
 document.createTextNode = (t) => ({ textContent: t });
 const hole = Number(process.argv[2] ?? 7);
 setGolfLaunchOptions({ startHole: hole });
-const mode = await fresh("autumn-ridge");
-const m = inner(mode);
 const W = 1920, H = 1080;
 const pts = [[0.5, 0.42], [0.5, 0.62], [0.33, 0.55], [0.67, 0.55], [0.5, 0.3]];
 let worst = 0, fail = 0;
 for (const [fx, fy] of pts) {
+  // A flag click can hole out. The next click would advance to another hole.
+  // Time each launch from the same tee, with a fresh camera and lie.
+  const mode = await fresh("autumn-ridge");
+  const m = inner(mode);
   const px = fx * W, py = fy * H;
   const t0 = performance.now();
   m.onCanvasPointer({ button: 0, shiftKey: true, clientX: px, clientY: py, preventDefault() {}, stopPropagation() {} });
