@@ -167,23 +167,34 @@ export class StoryChapterHud {
   }
 
   private mapHtml(p: StoryQuestProgress, stage: number, big: boolean): string {
-    const w = big ? 680 : 176;
-    const h = big ? 400 : 104;
-    const pts = big ? [[140, 300], [340, 205], [540, 105]] : [[36, 76], [88, 52], [140, 28]];
+    const w = big ? 860 : 176;
+    const h = big ? 470 : 104;
+    const pts = big ? [[180, 350], [430, 245], [680, 135]] : [[36, 76], [88, 52], [140, 28]];
     const done = [0, 1, 2].map((i) => this.placeDone(p, i));
-    let bg = "<defs><linearGradient id='bkSky" + (big ? 1 : 0) + "' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#7cc4ff'/><stop offset='1' stop-color='#c8ecff'/></linearGradient></defs>";
-    bg += "<rect x='0' y='0' width='" + w + "' height='" + h + "' rx='" + (big ? 26 : 12) + "' fill='url(#bkSky" + (big ? 1 : 0) + ")'/>";
-    // layered block mountains
-    const m = big ? 1 : 0.3;
-    bg += "<polygon points='0," + 90 * m + " " + 70 * m + "," + 20 * m + " " + 120 * m + "," + 70 * m + " " + 170 * m + "," + 30 * m + " " + 240 * m + "," + 90 * m + "' fill='#8fb4d6'/>";
-    bg += "<polygon points='" + (w - 260 * m) + "," + 80 * m + " " + (w - 190 * m) + "," + 14 * m + " " + (w - 130 * m) + "," + 60 * m + " " + (w - 70 * m) + "," + 22 * m + " " + w + "," + 80 * m + "' fill='#9fc0de'/>";
-    bg += "<polygon points='0," + h * 0.3 + " Q " + w * 0.25 + " " + h * 0.18 + " " + w * 0.5 + " " + h * 0.3 + " T " + w + " " + h * 0.26 + " L " + w + " " + h + " L 0 " + h + " Z' fill='#5cb848'/>";
-    bg += "<polygon points='0," + h * 0.62 + " Q " + w * 0.3 + " " + h * 0.5 + " " + w * 0.6 + " " + h * 0.66 + " T " + w + " " + h * 0.58 + " L " + w + " " + h + " L 0 " + h + " Z' fill='#4aa83c'/>";
-    // river
-    bg += "<path d='M" + w * 0.0 + " " + h * 0.78 + " Q " + w * 0.3 + " " + h * 0.62 + " " + w * 0.5 + " " + h * 0.7 + " T " + w + " " + h * 0.5 + "' stroke='#3fb6e8' stroke-width='" + (big ? 26 : 8) + "' fill='none'/>";
+    let bg = "<defs><linearGradient id='bkSky" + (big ? 1 : 0) + "' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#4fb0ff'/><stop offset='1' stop-color='#bfe8ff'/></linearGradient>" +
+      "<clipPath id='bkClip" + (big ? 1 : 0) + "'><rect x='0' y='0' width='" + w + "' height='" + h + "' rx='" + (big ? 26 : 12) + "'/></clipPath></defs>";
+    bg += "<g clip-path='url(#bkClip" + (big ? 1 : 0) + ")'>";
+    bg += "<rect x='0' y='0' width='" + w + "' height='" + h + "' fill='url(#bkSky" + (big ? 1 : 0) + ")'/>";
+    // block mountains with snow caps along the top
+    const mtn = (pts: number[][], fill: string) => "<path d='M" + pts.map((q) => q[0] * w + "," + q[1] * h).join(" L") + " Z' fill='" + fill + "'/>";
+    bg += mtn([[0, 0.34], [0.06, 0.12], [0.11, 0.2], [0.17, 0.05], [0.24, 0.2], [0.3, 0.14], [0.36, 0.32]], "#7f9fc4");
+    bg += mtn([[0.15, 0.1], [0.17, 0.05], [0.2, 0.11], [0.185, 0.1], [0.17, 0.12]], "#f4fbff");
+    bg += mtn([[0.62, 0.3], [0.7, 0.1], [0.75, 0.18], [0.82, 0.03], [0.9, 0.17], [0.95, 0.1], [1, 0.28]], "#8aaad0");
+    bg += mtn([[0.79, 0.09], [0.82, 0.03], [0.86, 0.1], [0.83, 0.09], [0.815, 0.11]], "#f4fbff");
+    // green valley filling the frame, stepped block terraces
+    bg += "<path d='M0," + h * 0.26 + " Q " + w * 0.25 + "," + h * 0.16 + " " + w * 0.5 + "," + h * 0.27 + " T " + w + "," + h * 0.22 + " L " + w + "," + h + " L 0," + h + " Z' fill='#62c44a'/>";
+    bg += "<path d='M0," + h * 0.5 + " Q " + w * 0.3 + "," + h * 0.4 + " " + w * 0.6 + "," + h * 0.52 + " T " + w + "," + h * 0.46 + " L " + w + "," + h + " L 0," + h + " Z' fill='#4fb23e'/>";
+    bg += "<path d='M0," + h * 0.8 + " Q " + w * 0.35 + "," + h * 0.72 + " " + w * 0.65 + "," + h * 0.84 + " T " + w + "," + h * 0.78 + " L " + w + "," + h + " L 0," + h + " Z' fill='#3f9c34'/>";
+    // river from the falls past the mill to the village
+    bg += "<path d='M" + w * 0.0 + "," + h * 0.86 + " Q " + w * 0.3 + "," + h * 0.66 + " " + w * 0.52 + "," + h * 0.72 + " T " + w + "," + h * 0.42 + "' stroke='#2f6fa8' stroke-width='" + (big ? 40 : 11) + "' fill='none' stroke-linecap='round'/>";
+    bg += "<path d='M" + w * 0.0 + "," + h * 0.86 + " Q " + w * 0.3 + "," + h * 0.66 + " " + w * 0.52 + "," + h * 0.72 + " T " + w + "," + h * 0.42 + "' stroke='#3fb6e8' stroke-width='" + (big ? 30 : 8) + "' fill='none' stroke-linecap='round'/>";
     if (big) {
-      for (const [tx, ty] of [[40, 250], [250, 350], [420, 330], [620, 300], [600, 200], [300, 120], [60, 150]]) bg += tree(tx, ty, 26);
+      const spots: number[][] = [[30, 250], [250, 370], [440, 360], [650, 330], [640, 230], [300, 110], [40, 150], [470, 250], [200, 200], [560, 380], [120, 380], [380, 40]];
+      for (const [tx, ty] of spots) bg += tree(tx, ty, 34);
+    } else {
+      for (const [tx, ty] of [[14, 60], [160, 90], [70, 96]]) bg += tree(tx, ty, 12);
     }
+    bg += "</g>";
     let roads = "";
     for (let i = 0; i < 2; i++) {
       const [x1, y1] = pts[i]; const [x2, y2] = pts[i + 1];
@@ -194,8 +205,8 @@ export class StoryChapterHud {
       const [x, y] = pts[i];
       const locked = i > 0 && !done[i - 1];
       if (big) {
-        const k = 1.55;
-        nodes += "<g opacity='" + (locked ? 0.55 : 1) + "'>" + (i === 0 ? villageArt(x, y, k) : i === 1 ? millArt(x, y, k) : castleArt(x, y, k)) + "</g>";
+        const k = 3.0;
+        nodes += "<g opacity='1'>" + (i === 0 ? villageArt(x, y, k) : i === 1 ? millArt(x, y, k) : castleArt(x, y, k)) + "</g>";
       } else {
         nodes += "<circle cx='" + x + "' cy='" + y + "' r='11' fill='" + (done[i] ? "#3fd36a" : i === stage ? PLACES[i].color : "#f4e7c5") + "' stroke='#3a2a14' stroke-width='2'/>";
         nodes += ico(done[i] ? "check" : locked ? "lock" : ["bell", "bridge", "crown"][i], 14, x, y);
@@ -209,7 +220,7 @@ export class StoryChapterHud {
         nodes += "<circle cx='" + x + "' cy='" + y + "' r='14' fill='none' stroke='#fff' stroke-width='2.5'/>";
       }
       if (big || true) {
-        nodes += "<text x='" + x + "' y='" + (y + (big ? 58 : 24)) + "' text-anchor='middle' font-size='" + (big ? 24 : 10) + "' font-weight='900' fill='#fff' stroke='#2a1c0a' stroke-width='" + (big ? 5 : 2.5) + "' paint-order='stroke'>" + L(PLACES[i].sv, PLACES[i].en) + "</text>";
+        nodes += "<text x='" + x + "' y='" + (y + (big ? 104 : 24)) + "' text-anchor='middle' font-size='" + (big ? 24 : 10) + "' font-weight='900' fill='#fff' stroke='#2a1c0a' stroke-width='" + (big ? 5 : 2.5) + "' paint-order='stroke'>" + L(PLACES[i].sv, PLACES[i].en) + "</text>";
       }
     }
     return "<svg class='bk-chapter-map-svg' viewBox='0 0 " + w + " " + h + "' width='" + w + "' height='" + h + "' style='display:block;border:" + (big ? 6 : 3) + "px solid #6b4a22;border-radius:" + (big ? 30 : 14) + "px;box-shadow:0 6px 22px rgba(0,0,0,0.45);'>" + bg + roads + nodes + "</svg>";
