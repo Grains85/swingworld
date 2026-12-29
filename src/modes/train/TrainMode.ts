@@ -189,6 +189,8 @@ export class TrainMode implements GameMode {
       this.advance(dt);
     } else if (this.phase === "resolve") {
       this.timer -= dt;
+      // kids: the next robot steps forward only once the celebration has played
+      if (this.world.swarm.kidsLayout && this.timer < 0.9) this.world.swarm.kidsHold = false;
       if (this.timer <= 0) {
         if (this.shots === 5) {
           this.phase = "results";

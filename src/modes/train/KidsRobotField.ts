@@ -35,12 +35,12 @@ export class KidsRobotField {
     this.root.visible = false;
     const core = new THREE.Mesh(
       new THREE.CylinderGeometry(0.3, 0.3, 0.08, 32).rotateX(Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffda32) }),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff6b5a) }),
     );
     core.position.z = 0.02;
     const inner = new THREE.Mesh(
       new THREE.CircleGeometry(0.17, 32),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff37a) }),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfffdf2) }),
     );
     inner.position.z = 0.07;
     const rim = new THREE.Mesh(
@@ -48,11 +48,26 @@ export class KidsRobotField {
       new THREE.MeshBasicMaterial({ color: 0xfff4b0 }),
     );
     rim.position.z = 0.05;
-    this.chest.add(core, inner, rim);
+    // coral / white / yellow bullseye with a small star in the middle
+    const mid = new THREE.Mesh(new THREE.CircleGeometry(0.235, 32), new THREE.MeshBasicMaterial({ color: 0xfffdf2 }));
+    mid.position.z = 0.065;
+    const yel = new THREE.Mesh(new THREE.CircleGeometry(0.15, 32), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
+    yel.position.z = 0.068;
+    const starShape = new THREE.Shape();
+    for (let k = 0; k < 10; k++) {
+      const r = k % 2 === 0 ? 0.085 : 0.036;
+      const an = Math.PI / 2 + (k * Math.PI) / 5;
+      if (k === 0) starShape.moveTo(Math.cos(an) * r, Math.sin(an) * r);
+      else starShape.lineTo(Math.cos(an) * r, Math.sin(an) * r);
+    }
+    starShape.closePath();
+    const star = new THREE.Mesh(new THREE.ShapeGeometry(starShape), new THREE.MeshBasicMaterial({ color: 0xff6b5a }));
+    star.position.z = 0.072;
+    this.chest.add(core, mid, yel, star, rim);
     const glow = getSoftGlowTexture();
     if (glow) {
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: glow, color: 0xffda32, transparent: true, opacity: 0.25,
+        map: glow, color: 0xfff1c0, transparent: true, opacity: 0.12,
         depthWrite: false, blending: THREE.AdditiveBlending,
       }));
       halo.scale.setScalar(1.25);

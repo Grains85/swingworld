@@ -175,7 +175,15 @@ class KidsPlayHud {
     burst.style.top = sy + "px";
     let rays = "";
     for (let i = 0; i < 12; i++) rays += '<i style="transform:rotate(' + i * 30 + 'deg)"></i>';
-    burst.innerHTML = '<div class="kph-rays">' + rays + '</div><div class="kph-burst-ico">' + svg(good ? spec.progress : "star") + '</div><div class="kph-burst-word">' + word + "</div>";
+    const garden = this.mode === "garden-adventure";
+    const robots = this.mode === "robotfaltet";
+    if (garden) burst.classList.add("garden");
+    if (robots) burst.classList.add("robots");
+    let ico = svg(good ? spec.progress : "star");
+    if (good && garden) ico = '<div class="kph-portal"></div>' + svg("star") + '<div class="kph-mini s1">' + svg("star") + '</div><div class="kph-mini s2">' + svg("star") + '</div>';
+    if (good && robots) ico = '<div class="kph-medal">' + svg("robot") + '</div>';
+    burst.innerHTML = '<div class="kph-rays">' + rays + '</div><div class="kph-burst-ico">' + ico + '</div><div class="kph-burst-word">' + word + "</div>";
+    if (good && garden) burst.style.top = Math.round(H * 0.42) + "px";
     this.fx.appendChild(burst);
     window.setTimeout(() => burst.remove(), 1900);
 
@@ -186,7 +194,8 @@ class KidsPlayHud {
       for (let i = 0; i < 5; i++) {
         const s = document.createElement("div");
         s.className = "kph-fly";
-        s.innerHTML = svg(i % 2 ? "star" : spec.progress);
+        if (garden || robots) { if (i > 0) continue; s.innerHTML = svg(garden ? "star" : "robot"); }
+        else s.innerHTML = svg(i % 2 ? "star" : spec.progress);
         s.style.left = sx + "px";
         s.style.top = sy + "px";
         this.fx.appendChild(s);
@@ -199,7 +208,8 @@ class KidsPlayHud {
         anim.onfinish = () => s.remove();
         window.setTimeout(() => s.remove(), 2200);
       }
-      window.setTimeout(() => { this.renderProgress(); this.progEl.classList.remove("pop"); void this.progEl.offsetWidth; this.progEl.classList.add("pop"); }, 1400);
+      // the earned slot lights up straight away, inside the celebration
+      this.renderProgress(); this.progEl.classList.remove("pop"); void this.progEl.offsetWidth; this.progEl.classList.add("pop");
     }
   }
 

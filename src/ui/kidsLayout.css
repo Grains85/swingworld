@@ -1062,6 +1062,7 @@ body[data-profile="kids"] .sw-selector .gsp-kids-dot { width: 32px !important; h
 #kph .kph-slot { width: 62px; height: 62px; display: inline-flex; }
 #kph .kph-slot:not(.on) { opacity: 1; }
 #kph .kph-slot { min-width: 48px; min-height: 48px; }
+#kph .kph-slot.on { background: #B6F44C; border-radius: 50%; box-shadow: inset 0 0 0 3px #fff, 0 0 14px 3px rgba(182,244,76,.85); }
 #kph .kph-prog.pop { animation: kphPop .5s ease-out; }
 @keyframes kphPop { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
 
@@ -1161,3 +1162,31 @@ body[data-mode="robotfaltet"] #kph .kph-ring {
   border: 7px solid #fff;
   box-shadow: 0 0 0 5px rgba(16,33,61,.55), 0 0 18px 4px rgba(255,218,50,.45);
 }
+
+/* R11 Garden Adventure kids: thicker golden ring with a white inner edge */
+body[data-mode="garden-adventure"] #kph .kph-ring {
+  border: 14px solid #f2b632;
+  box-shadow: inset 0 0 0 4px #fff, 0 0 0 5px rgba(16,33,61,.45), 0 0 18px 4px rgba(255,205,70,.4);
+}
+/* R11: the bottom-right ball data button stays reachable, but quieter */
+#kph .kph-bd { opacity: .55; width: 48px; height: 48px; border-width: 3px; }
+#kph .kph-bd:hover { opacity: 1; }
+
+/* Garden hit: gold/turquoise homecoming portal, one big gold star and two smaller ones, TRÄFF! lower */
+.kph-portal { position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; border-radius: 50%;
+  background: radial-gradient(circle, #fff6c8 0%, #ffd24a 38%, #2fd3c6 62%, rgba(47,211,198,0) 74%);
+  box-shadow: 0 0 0 12px #f2b632, 0 0 0 20px #2fd3c6, 0 0 60px 20px rgba(255,214,90,.55); opacity: .92; }
+.kph-burst.garden .kph-burst-ico { left: -110px; top: -190px; width: 220px; height: 220px; }
+.kph-burst.garden .kph-burst-ico > svg { position: relative; }
+.kph-mini { position: absolute; width: 84px; height: 84px; }
+.kph-mini.s1 { left: -70px; top: 40px; }
+.kph-mini.s2 { right: -70px; top: 40px; }
+.kph-burst.garden .kph-burst-word { top: 356px; }
+.kph-burst.garden .kph-rays i { background: linear-gradient(#fffbe0, #ffd24a); }
+
+/* Robot hit: gold/cream starburst and one robot medal */
+.kph-medal { width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, #fff4c2, #ffc928 70%);
+  border: 8px solid #fff6dc; box-shadow: 0 8px 0 #c98a12; display: flex; align-items: center; justify-content: center; }
+.kph-medal svg { width: 100px; height: 100px; }
+.kph-burst.robots .kph-burst-ico { left: -75px; top: -170px; width: 150px; height: 150px; }
+.kph-burst.robots .kph-rays i { background: linear-gradient(#fffbe6, #ffd75a); width: 26px; }

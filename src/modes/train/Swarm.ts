@@ -87,6 +87,9 @@ export class Swarm {
   /** Robotfältet kids layout: a queue with one active robot in front and at most five visible. */
   kidsLayout = false;
   kidsSnap = true;
+  /** Kids: while the celebration plays, the queue holds still so the next robot does not step forward yet. */
+  kidsHold = false;
+  private kidsShotHit = false;
   private readonly kidsSlots = Array.from({ length: 5 }, () => ({ x: 0, z: 0, scale: 2 }));
   private readonly kidsColor = new THREE.Color();
 
@@ -120,6 +123,8 @@ export class Swarm {
     }
     if (this.kidsLayout) {
       this.kidsSnap = true;
+      this.kidsHold = false;
+      this.kidsShotHit = false;
       for (let i = 0; i < 10; i++) {
         const a = this.actors[this.size++];
         const slot = this.kidsSlots[Math.min(i, 4)];
@@ -175,6 +180,8 @@ export class Swarm {
     this.line.set(from, to);
     let hits = 0;
     if (this.kidsLayout) {
+      // one shot takes one robot: once the active robot is struck, the rest of the shot hits nothing
+      if (this.kidsShotHit) return 0;
       for (const a of this.kidsVisible()) {
         const sx = to.x - from.x, sz = to.z - from.z;
         const len = sx * sx + sz * sz;
@@ -235,22 +242,24 @@ export class Swarm {
    * `eye`: the camera, so that no robot is left standing or thrown right in front of it.
    */
   private knockKids(a: (typeof this.actors)[number]): void {
-    this.effects.burst(a.pos);
     a.blown = true;
-    a.life = 0.7;
-    const side = a.pos.x < 0 ? -1 : 1;
-    a.spin = side * 6;
-    a.vel.set(side * 7, 11, -3);
+    a.life = 2.4;
+    // the struck robot is lifted straight up and held there, tilting about 18 degrees
+    a.spin = 0.35;
+    a.vel.set(0, 0, 0);
+    a.pos.y += 0.01;
+    this.kidsHold = true;
+    this.kidsShotHit = true;
   }
 
   blast(at: THREE.Vector3, eye: THREE.Vector3, radius = 11) {
     if (this.kidsLayout) {
-      this.bomb.explode(new THREE.Vector3(at.x, Math.max(0.8, at.y), at.z), 0.65);
-      this.effects.debris(at);
+      // no ground shockwave rings and no fire in the kids field
       // kids: a near landing only takes the closest robot, so the next one can step forward
       const near = this.kidsVisible()
         .filter((a) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) < Math.max(1.8, a.ks * 0.9))
         .sort((a, b) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z) - Math.hypot(b.pos.x - at.x, b.pos.z - at.z))[0];
+      if (this.kidsShotHit) return 0;
       if (near) { this.knockKids(near); return 1; }
       return 0;
     }
@@ -286,7 +295,11 @@ export class Swarm {
       const a = this.actors[i];
       if (a.life > 0) {
         a.pos.addScaledVector(a.vel, dt);
-        a.vel.y -= 24 * dt;
+        if (this.kidsLayout) {
+          // rise about 2.6 m over the first half second, then hover, tilted
+          const t = Math.min(1, (2.4 - a.life) / 0.45);
+          a.pos.y += (2 * 1.55 / 0.45) * (1 - t) * dt;
+        } else a.vel.y -= 24 * dt;
         a.life -= dt;
         if (a.life <= 0) a.life = -1;
       }
@@ -296,6 +309,7 @@ export class Swarm {
     for (let i = 0; i < this.size; i++) if (this.actors[i].life > 0) flying++;
     let standing = alive.filter((a) => a.shown).length;
     for (const a of alive) {
+      if (this.kidsHold) break;
       if (standing + flying >= 5) break;
       if (!a.shown) {
         const slot = this.kidsSlots[Math.min(standing, 4)];
@@ -306,13 +320,13 @@ export class Swarm {
       }
     }
     const shown = alive.filter((a) => a.shown);
-    const ease = this.kidsSnap ? 1 : dt > 0 ? 1 - Math.exp(-dt * 5.5) : 0;
+    const ease = this.kidsHold ? 0 : this.kidsSnap ? 1 : dt > 0 ? 1 - Math.exp(-dt * 5.5) : 0;
     this.kidsSnap = false;
     let n = 0;
     const draw = (a: (typeof this.actors)[number], active: boolean) => {
       if (a.life > 0) {
         d.position.copy(a.pos);
-        d.rotation.set(a.life * 5, a.spin * a.life, a.life * 8);
+        d.rotation.set(0, 0, 0.31 * Math.min(1, (2.4 - a.life) * 3));
       } else {
         a.pos.y = 0.86 * a.ks;
         d.position.copy(a.pos);
@@ -322,6 +336,7 @@ export class Swarm {
       d.updateMatrix();
       this.bots.setMatrixAt(n, d.matrix);
       if (active) this.kidsColor.setRGB(1.25, 1.25, 1.25);
+      else if (this.kidsHold) this.kidsColor.setRGB(0.55, 0.56, 0.53);
       else this.kidsColor.setRGB(0.78, 0.8, 0.76);
       this.bots.setColorAt(n, this.kidsColor);
       n++;
