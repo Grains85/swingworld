@@ -1009,6 +1009,19 @@ export function buildLevel01TimberCabinTarget(b: VoxelBuilder): [number, number,
   b.add(1.32, 7.02, kz + 0.25, 0.34, 0.34, 0.34, VoxelMat.WINDOW_GLOW, VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
   b.add(0.95, 7.45, kz + 0.55, 0.26, 0.26, 0.26, VoxelMat.LAVA,        VOXEL_FLAG_DESTRUCTIBLE | VOXEL_FLAG_GLOW, "lodge-tnt");
 
+  // L01 framing: the barrel is shrunk to 65 % and moved back toward the porch steps so it no longer hides the entrance.
+  {
+    const S = 0.65;
+    const nkz = cz + 10.6;
+    for (const v of b.voxels) {
+      if (v.tag !== "lodge-tnt" && v.tag !== "lodge-tnt-pad") continue;
+      v.x = v.x * S;
+      v.y = v.y * S;
+      v.z = nkz + (v.z - kz) * S;
+      v.sx *= S; v.sy *= S; v.sz *= S;
+    }
+  }
+
   // 9. EXACT UNQUANTIZED 0.10-0.22m FINE-VOXEL FOREGROUND PROPS (provably real 10-22cm cubes — ZERO grid quantization!)
   // (a) Airy rustic two-rail wooden pasture fence along the left meadow (0.16m posts + slim 0.10m rails with wide open daylight!)
   for (let fz = -12; fz >= -36; fz -= 3.2) {

@@ -555,10 +555,12 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     for (let i = 0; i < this.spec.voxels.length; i++) {
       const v = this.spec.voxels[i];
       if (!v.alive || !(v.flags & VOXEL_FLAG_DESTRUCTIBLE)) continue;
+      // L01 barrel is drawn at 65 %: keep its hit volume at least the old size (kids: at least the old radius).
+      const tntPad = this.spec.stageId === "bomb-01-cabin" && (v.tag === "lodge-tnt" || v.tag === "lodge-tnt-pad") ? (isKidsMode() ? 1.35 : 0.9) : 0;
       if (
-        Math.abs(bx - v.x) <= v.sx * 0.5 + ballR &&
-        Math.abs(by - v.y) <= v.sy * 0.5 + ballR &&
-        Math.abs(bz - v.z) <= v.sz * 0.5 + ballR
+        Math.abs(bx - v.x) <= v.sx * 0.5 + ballR + tntPad &&
+        Math.abs(by - v.y) <= v.sy * 0.5 + ballR + tntPad &&
+        Math.abs(bz - v.z) <= v.sz * 0.5 + ballR + tntPad
       ) {
         this.lastShotHitSomething = true;
         if (this.spec.mechanic === "tnt-globe-500") {
