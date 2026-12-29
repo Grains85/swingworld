@@ -1097,6 +1097,7 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
           ? {
               removed,
               explosions,
+              kids: isKidsMode(),
               mobs,
               charge:
                 this.phase === "charging"

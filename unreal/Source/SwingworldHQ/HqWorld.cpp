@@ -9027,7 +9027,9 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 			{
 				const FVector From = VoxelEngine.GetDefaultCamPos();
 				const FVector To = VoxelEngine.GetDefaultCamLook();
-				Camera->SetActorLocationAndRotation(From, (To - From).Rotation());
+				FRotator Rot = (To - From).Rotation();
+				Rot.Pitch += VoxelEngine.GetCameraKick();
+				Camera->SetActorLocationAndRotation(From, Rot);
 				return;
 			}
 			if (ViewMode.Equals(TEXT("canopy"), ESearchCase::IgnoreCase))
@@ -9220,7 +9222,22 @@ void AHqWorld::ShowFrame(float DeltaSeconds)
 	const FVector Cam = bJump ? B.Cam : FMath::Lerp(A.Cam, B.Cam, T);
 	const FVector Look = bJump ? B.Look : FMath::Lerp(A.Look, B.Look, T);
 	const FVector BallAt = FVector::DistSquared(A.Ball, B.Ball) > FMath::Square(2000.0) ? B.Ball : FMath::Lerp(A.Ball, B.Ball, T);
-	Camera->SetActorLocationAndRotation(Cam, (Look - Cam).Rotation());
+	FRotator ViewRot = (Look - Cam).Rotation();
+	if (VoxelEngine.IsActive())
+	{
+		VoxelEngine.SetBlastCamera(Cam, Look);
+		const float Kick = VoxelEngine.GetCameraKick();
+		ViewRot.Pitch += Kick;
+		ViewRot.Roll += Kick * 0.25f;
+		static float LastKickLog = -1.f;
+		if (Kick > 0.f && (LastKickLog < 0.f || Kick < LastKickLog - 0.15f))
+		{
+			UE_LOG(LogHq, Display, TEXT("VOXEL_KICK: pitch=%.3f"), Kick);
+			LastKickLog = Kick;
+		}
+		if (Kick <= 0.f) LastKickLog = -1.f;
+	}
+	Camera->SetActorLocationAndRotation(Cam, ViewRot);
 
 	// the game measures its view from top to bottom, Unreal from side to side
 	FVector2D Size(1920, 1080);

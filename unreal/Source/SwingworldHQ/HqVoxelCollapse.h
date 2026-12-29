@@ -47,6 +47,15 @@ struct FHqCollapseCube
 	float Flight = 1.f;      // time from launch to landing
 	float Side = 0.f;        // doorway sideways push (m)
 	FVector ClusterOff = FVector::ZeroVector; // roof cluster separation direction
+	bool bTimeline = false;
+	int32 Fate = 0; // 0 retained, 1 interior removed in fire, 2 escaped, 3 shrinks in smoke
+	bool bBeam = false;
+	bool bLoose = false;
+	FVector RestSize = FVector::OneVector;
+	FVector Bulge = FVector::ZeroVector;
+	float LaunchTime = 0.f;
+	float RemoveTime = -1.f;
+	float ShrinkStart = 0.f;
 };
 
 struct FHqRoofSlab
@@ -73,6 +82,7 @@ public:
 		float PlinthTop, const FBox& PlinthFootprint, float GroundY, int32 Seed);
 	// Centre position + rotation (game-space axes mapped by caller) at time T.
 	void Evaluate(const FHqCollapseCube& C, float T, FVector& OutPos, FRotator& OutRot) const;
+	FVector SizeAt(const FHqCollapseCube& C, float T) const;
 	void Reset() { Cubes.Reset(); bBuilt = false; }
 	bool IsBuilt() const { return bBuilt; }
 
@@ -85,6 +95,17 @@ public:
 	void SlabPose(const FHqRoofSlab& S, float T, FVector& OutPivot, float& OutAng) const;
 	static FVector RotX(const FVector& V, float Deg);
 
+	FVector BlastCamera = FVector(-2.6f, 3.9f, -30.6f);
+	FVector BlastForward = FVector(0.09694389f, 0.15771596f, -0.98281049f);
+	FVector BlastRight = FVector(0.99517034f, 0.f, 0.09816306f);
+	FVector BlastUp = FVector(-0.01542298f, 0.98758016f, 0.15635715f);
+	void SetCamera(const FVector& Pos, const FVector& Look)
+	{
+		BlastCamera = Pos;
+		BlastForward = (Look - Pos).GetSafeNormal();
+		BlastRight = FVector(-BlastForward.Z, 0.f, BlastForward.X).GetSafeNormal();
+		BlastUp = FVector::CrossProduct(BlastRight, BlastForward).GetSafeNormal();
+	}
 private:
 	bool bBuilt = false;
 };

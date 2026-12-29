@@ -695,6 +695,7 @@ export type HqFrame = {
   /** Optional real-time voxel deltas & explosions for Blockkaos Trilogy in Unreal HQ. */
   voxel?: {
     removed?: number[];
+    kids?: boolean;
     explosions?: Array<{ x: number; y: number; z: number; r: number; p: number; kind: string; color?: number }>;
     mobs?: number[];
     charge?: { x: number; y: number; z: number; t: number } | null;

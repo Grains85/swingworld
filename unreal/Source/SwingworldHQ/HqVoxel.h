@@ -155,6 +155,21 @@ public:
 	void ApplyFrameDelta(const TSharedPtr<FJsonObject>& VoxelObj);
 	void Tick(float DeltaSeconds);
 	bool IsActive() const { return bActive; }
+	float GetCameraKick() const
+	{
+		if (!bActive || !bColumnFall || Column.Cubes.Num() == 0 || StageId != TEXT("bomb-01-cabin")) return 0.f;
+		const float T = BlastClock;
+		if (T <= 0.f || T >= 0.4f) return 0.f;
+		const float Attack = FMath::Clamp(T / 0.025f, 0.f, 1.f);
+		const float Decay = 1.f - T / 0.4f;
+		return (bKidsBlast ? 0.3f : 0.8f) * Attack * Decay * Decay;
+	}
+	void SetBlastCamera(const FVector& PosU, const FVector& LookU)
+	{
+		// Unreal cm -> game metres
+		Column.SetCamera(FVector(PosU.Y / 100.f, PosU.Z / 100.f, -PosU.X / 100.f),
+			FVector(LookU.Y / 100.f, LookU.Z / 100.f, -LookU.X / 100.f));
+	}
 	FVector GetDefaultCamPos() const { return DefaultCamPos; }
 	FVector GetDefaultCamLook() const { return DefaultCamLook; }
 
@@ -209,6 +224,8 @@ private:
 	// Lodge blast effects: flash, fireball, sparks, smoke, dust, crater (voxel cubes)
 	UInstancedStaticMeshComponent* FxISM[6] = { nullptr, nullptr, nullptr, nullptr, nullptr, nullptr };
 	UInstancedStaticMeshComponent* FlameISM[4] = { nullptr, nullptr, nullptr, nullptr };
+	UInstancedStaticMeshComponent* SoftISM[4] = { nullptr, nullptr, nullptr, nullptr };
+	bool bKidsBlast = false;
 	TArray<FHqVoxelDebris> Fx; // Region: 0 flash, 1 fire, 2 spark, 3 smoke, 4 dust, 5 crater
 
 	bool bActive = false;

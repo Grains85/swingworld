@@ -1840,7 +1840,35 @@ return sky;
     say("Built M_VoxelGrass, M_VoxelPath, M_VoxelSky")
 
 
+def blast_soft_material():
+    m = material("M_BlastSoft", blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=False)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    n = node(m, unreal.MaterialExpressionVertexNormalWS, -900, -160)
+    v = node(m, unreal.MaterialExpressionCameraVectorWS, -900, 0)
+    w = node(m, unreal.MaterialExpressionWorldPosition, -900, 160)
+    t = node(m, unreal.MaterialExpressionVectorParameter, -900, 320, parameter_name="Tint", default_value=unreal.LinearColor(1.0, 0.7, 0.2, 1.0))
+    o = node(m, unreal.MaterialExpressionScalarParameter, -900, 480, parameter_name="Opacity", default_value=0.5)
+    g = node(m, unreal.MaterialExpressionScalarParameter, -900, 640, parameter_name="Glow", default_value=1.0)
+    noise = """float3 q = Wp / 170.0;
+float n1 = sin(q.x * 1.7 + sin(q.y * 1.3) * 1.4) * sin(q.y * 2.1 + q.z * 1.1) ;
+float n2 = sin(q.z * 3.1 + q.x * 2.7 + sin(q.y * 2.9)) ;
+float noise = saturate(0.72 + 0.18 * n1 + 0.10 * n2);
+float facing = saturate(abs(dot(normalize(N), normalize(V))));
+"""
+    op = code(m, noise + "return saturate(Opacity * pow(facing, 1.45) * noise);",
+              {"N": (n, ""), "V": (v, ""), "Wp": (w, ""), "Opacity": (o, "")}, 1, 200)
+    plug(op, P.MP_OPACITY)
+    em = code(m, "float facing = saturate(abs(dot(normalize(N), normalize(V)))); return Tint.rgb * Glow * lerp(0.78, 1.0, facing);",
+              {"N": (n, ""), "V": (v, ""), "Tint": (t, ""), "Glow": (g, "")}, 3, -100)
+    plug(em, P.MP_EMISSIVE_COLOR)
+    done(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+
+
 def main():
+    if os.environ.get("HQ_BLAST_MAT_ONLY") == "1":
+        blast_soft_material()
+        say("DONE_BLAST_MAT")
+        return
     if os.environ.get("HQ_VOXEL_MATS_ONLY") == "1":
         for name in ("M_VoxelGrass", "M_VoxelPath", "M_VoxelSky", "M_VoxelBlock"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
@@ -1863,6 +1891,7 @@ def main():
     course_details(tex)
     plain("M_Cup", (0.004, 0.004, 0.004), 0.95)
     water(tex)
+    blast_soft_material()
     magic_golf_materials()
     sky_dome()
     voxel_ground_and_sky_materials()
