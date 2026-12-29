@@ -666,6 +666,19 @@ namespace HqCourseArchDetail
 				Lateral[I] = Prev[I - 1] * 0.25f + Prev[I] * 0.5f + Prev[I + 1] * 0.25f;
 			}
 		}
+		// Round the corners left by the slope limiter over a 16 m window.
+		// A convex average preserves the grade bound. Never move a point
+		// inward past the route that was checked for playable surfaces.
+		const TArray<float> Envelope = Lateral;
+		constexpr int32 Radius = 4;
+		for (int32 I = 0; I < Num; ++I)
+		{
+			float Sum = 0.f;
+			for (int32 D = -Radius; D <= Radius; ++D)
+				Sum += Envelope[FMath::Clamp(I + D, 0, Num - 1)] * (Radius + 1 - FMath::Abs(D));
+			Lateral[I] = FMath::Max(Envelope[I], Sum / ((Radius + 1) * (Radius + 1)));
+		}
+
 		// Validate final smoothed path does not invade fairway/bunkers/green or climb extreme cliffs.
 		int32 SteepCount = 0;
 		int32 PlayableHits = 0;
@@ -763,7 +776,7 @@ namespace HqCourseArchDetail
 		// rose through the gravel and cut the path into pieces.
 		constexpr int32 Cols = 7;
 		constexpr int32 Sub = 4;
-		const float Offsets[Cols] = { -1.65f, -1.25f, -0.625f, 0.0f, 0.625f, 1.25f, 1.65f };
+		const float Offsets[Cols] = { -1.42f, -1.03f, -0.515f, 0.0f, 0.515f, 1.03f, 1.42f };
 		const float Heights[Cols] = { -0.15f, 0.065f, 0.11f, 0.135f, 0.11f, 0.065f, -0.15f };
 		const int32 Rows = (Num - 1) * Sub + 1;
 		FMeshBuf& Gravel = Ctx.Gravel;

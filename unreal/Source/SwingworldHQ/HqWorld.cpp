@@ -9650,9 +9650,9 @@ namespace HqRough
 	constexpr int32 TileClumps = 25;
 	constexpr float ClumpM = TileM / TileClumps;
 	/** All blades within this distance of the ball (m), then fewer and wider, none beyond ReachM. */
-	constexpr float FullM = 3.5f;
+	constexpr float FullM = 2.7f;
 	constexpr float ReachM = 14.f;
-	constexpr float BladesPerM2 = 540.f;
+	constexpr float BladesPerM2 = 910.f;
 	constexpr int32 MaxBlades = 64000;
 	constexpr int32 MaxTiles = 64;
 	const FIntPoint NoTile(MAX_int32, MAX_int32);
@@ -9827,7 +9827,7 @@ namespace HqRough
 			const float Rise = FMath::Min(
 				FMath::Min(FMath::Lerp(0.24f, 1.f, FMath::SmoothStep(2.2f, 4.6f, Fairway)), FMath::Lerp(0.30f, 1.f, FMath::SmoothStep(1.5f, 3.5f, TeeD))),
 				FMath::Min(FMath::Lerp(0.30f, 1.f, FMath::SmoothStep(FringeEnd, FringeEnd + 0.30f, Green)), FMath::Lerp(0.45f, 1.f, FMath::SmoothStep(1.20f, 1.50f, Bunker))));
-			const float Tall = 9.5f * Rise * FMath::Lerp(0.62f, 1.3f, Vigour) * (1.f - 0.55f * FMath::SmoothStep(ReachM * 0.55f, ReachM, Dist));
+			const float Tall = 7.3f * Rise * FMath::Lerp(0.62f, 1.3f, Vigour) * (1.f - 0.55f * FMath::SmoothStep(ReachM * 0.55f, ReachM, Dist));
 			const float Wide = FMath::Min(2.4f, 1.f / FMath::Sqrt(Thin));
 			const float Radius = FMath::Lerp(0.035f, 0.10f, Size);
 			const float Contrast = 1.f - 0.55f * FMath::SmoothStep(5.f, ReachM, Dist);
@@ -9874,7 +9874,7 @@ namespace HqRough
 				const FVector Root = Hq::ToUnreal(At.X, RootY, At.Y) - Origin - FVector(0.0, 0.0, 1.0);
 				const FVector LeanU = FVector(-Lean.Y, Lean.X, 0.0).GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 				const float Twist = (Turn - 0.5f) * 1.2f;
-				const float Half = FMath::Min(FMath::Lerp(0.45f, 0.70f, Girth) * Wide, High * 0.30f);
+				const float Half = FMath::Min(FMath::Lerp(0.29f, 0.49f, Girth) * Wide, High * 0.30f);
 				const FVector Side = (FVector(-LeanU.Y, LeanU.X, 0.0) * FMath::Cos(Twist) + LeanU * FMath::Sin(Twist)) * Half;
 				const float Over = High * FMath::Lerp(0.20f, 0.75f, Bend);
 				const FVector Tip = Root + LeanU * Over + FVector(0.0, 0.0, 1.0 + High * (1.f - 0.18f * Bend));
