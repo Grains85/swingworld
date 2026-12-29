@@ -264,11 +264,19 @@ namespace
 			if (MName.Contains(TEXT("bark")) || MName.Contains(TEXT("trunk")) || MName.Contains(TEXT("wood")) || MName.Contains(TEXT("branch"))) continue;
 			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, Comp);
 			if (!Mid) continue;
-			Mid->SetVectorParameterValue(TEXT("AlbedoTint"), Tint);
-			Mid->SetVectorParameterValue(TEXT("BaseColorTint"), Tint);
-			Mid->SetVectorParameterValue(TEXT("ColorTint"), Tint);
-			Mid->SetVectorParameterValue(TEXT("Tint"), Tint);
-			Mid->SetVectorParameterValue(TEXT("SubsurfaceColor"), Tint * 0.55f);
+			Mid->SetScalarParameterValue(TEXT("Season Strength"), (bAutumn && bShrub) ? 0.80f : 0.0f);
+			Mid->SetVectorParameterValue(TEXT("Season Color 1"), Tint);
+			Mid->SetVectorParameterValue(TEXT("Season Color 2"), Tint * 0.65f);
+			Mid->SetScalarParameterValue(TEXT("Tint BaseColor"), 0.55f);
+			Mid->SetVectorParameterValue(TEXT("BaseColor Tint"), Tint);
+			Mid->SetVectorParameterValue(TEXT("BaseColor Tint Leaves"), Tint);
+			Mid->SetScalarParameterValue(TEXT("Tint Translucency"), 0.28f);
+			Mid->SetVectorParameterValue(TEXT("Translucency Tint"), Tint * 0.75f);
+			Mid->SetVectorParameterValue(TEXT("Translucency Tint Leaves"), Tint * 0.75f);
+			Mid->SetScalarParameterValue(TEXT("AO Strength"), 1.55f);
+			Mid->SetScalarParameterValue(TEXT("AO Min"), 0.14f);
+			Mid->SetScalarParameterValue(TEXT("Roughness Leaves Strength"), 0.93f);
+			Mid->SetScalarParameterValue(TEXT("Specular Leaves"), 0.15f);
 			Comp->SetMaterial(MIdx, Mid);
 		}
 	}
@@ -965,6 +973,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				C->SetupAttachment(Owner->GetRootComponent());
 				C->SetMobility(EComponentMobility::Static);
 				C->SetSkinnedAsset(PineMeshes[i]);
+				C->SetBoundsScale(1.85f);
 				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 				C->SetCastShadow(true);
 				C->SetCullDistances(90000, 140000);
@@ -1002,6 +1011,7 @@ void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent
 				for (int32 k = 0; k < 5; k++)
 				{
 					const FVector2D TP = Base + FVector2D(Dice.FRandRange(-16.f, 16.f), Dice.FRandRange(-16.f, 16.f));
+					if (!Hole.IsClearOfPlayable(TP.X, TP.Y, 18.f) || Hole.IsInsideLandmarkExclusion(TP.X, TP.Y, 8.f)) continue;
 					float Fw, Gr, Bk, Te, Wa;
 					if (!SampleSurface(Hole, TP.X, TP.Y, Fw, Gr, Bk, Te, Wa)) continue;
 					if (Fw < 11.f || Gr < 1.8f || Te < 18.f || Wa < 1.15f) continue;

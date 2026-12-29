@@ -81,6 +81,27 @@ for (const [theme, [file, name]] of Object.entries(COURSES)) {
     for (const a of layout.arches) assert.ok(Math.hypot(a.bx - a.ax, a.bz - a.az) >= 24, `${where}: an arch ${Math.hypot(a.bx - a.ax, a.bz - a.az).toFixed(0)} m wide`);
 
     // a pillar is solid to a ball from the ground to its top, and nothing above it
+    // Johan's playability rule: across all 5 tees, no tall set-piece (> 9m) may stand in the direct playing line or near tee camera.
+    {
+      const { teeSpot } = await import("../src/modes/fantasy/course/courseTees.ts");
+      const [px, pz] = field.pinPos;
+      for (const tid of ["white", "yellow", "blue", "red", "orange"]) {
+        const ts = teeSpot(field, tid);
+        const dx = px - ts.x, dz = pz - ts.z, L = Math.hypot(dx, dz) || 1;
+        const ux = dx / L, uz = dz / L;
+        const cx = ts.x - ux * 6.2, cz = ts.z - uz * 6.2;
+        for (const p of layout.pillars) {
+          const along = (p.x - ts.x) * ux + (p.z - ts.z) * uz;
+          const lat = (p.x - ts.x) * (-uz) + (p.z - ts.z) * ux;
+          const dc = Math.hypot(p.x - cx, p.z - cz);
+          assert.ok(dc >= p.radius + 8, where + " (" + tid + "): set-piece pillar too close to tee camera");
+          if (p.height > 9) {
+            assert.ok(!(along > -3 && along < Math.min(140, L - 20) && Math.abs(lat) < p.radius + 2),
+              where + " (" + tid + "): tall set-piece (" + p.look + ", h=" + p.height + ") blocks direct playing line");
+          }
+        }
+      }
+    }
     if (layout.obstacles.length) {
       const trees = new TreeField(layout.obstacles, (x, z) => field.sampleHeight(x, z));
       assert.equal(trees.count, layout.obstacles.length, `${where}: every pillar stops a ball`);

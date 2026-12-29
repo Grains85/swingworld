@@ -19,5 +19,14 @@ namespace HqCourseArch
 	float SculptApronHeight(const FHqHole& Hole, float X, float Z, float RawY, int32 RingIdx);
 
 	/** Spawns all procedural architecture components on Owner and appends them to HoleParts. */
-	void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent>>& HoleParts);
+	struct FPathAudit
+	{
+		bool bEmitted = false;
+		float LengthM = 0.f;
+		float MaxDegPer10m = 0.f;
+		int32 Points = 0;
+		FString OmitReason;
+	};
+
+	void Build(AActor* Owner, const FHqHole& Hole, TArray<TObjectPtr<UActorComponent>>& HoleParts, FPathAudit* OutPathAudit = nullptr);
 }

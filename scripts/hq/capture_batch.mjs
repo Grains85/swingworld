@@ -1,0 +1,275 @@
+// Single-editor-start Unreal HQ capture & [HQ_AUDIT] runner (uses fresh local port 18789, never touches 5173/8787).
+// Usage: node --experimental-strip-types scripts/hq/capture_batch.mjs --out=/tmp/swi163_shots --preset=ar1_host
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import path from "node:path";
+
+registerHooks({
+  resolve(id, ctx, next) {
+    return next(id.startsWith(".") && !/\.\w+$/.test(id) ? id + ".ts" : id, ctx);
+  },
+});
+
+const { acceptHqSocket } = await import("../../server/hqSocket.ts");
+const { buildHqHole } = await import("../../src/modes/fantasy/course/hq/hqHole.ts");
+const { CourseField } = await import("../../src/modes/fantasy/course/courseTerrain.ts");
+
+const PORT = 18789;
+const outDir = process.argv.find((a) => a.startsWith("--out="))?.split("=")[1] ?? "/tmp/swi163_shots";
+const preset = process.argv.find((a) => a.startsWith("--preset="))?.split("=")[1] ?? "ar1_host";
+const resW = process.argv.find((a) => a.startsWith("--width="))?.split("=")[1] ?? "1280";
+const resH = process.argv.find((a) => a.startsWith("--height="))?.split("=")[1] ?? "720";
+mkdirSync(outDir, { recursive: true });
+
+const sun = { x: 0.5, y: 0.6, z: 0.4 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const COURSE_MAP = {
+  "autumn-ridge": ["realCourses/autumnRidge", "AUTUMN_RIDGE_HOLES"],
+  "cliff-coast": ["realCourses/cliffCoast", "CLIFF_COAST_HOLES"],
+  "old-heath": ["realCourses/oldHeath", "OLD_HEATH_HOLES"],
+  "dino-safari": ["realCourses/dinoSafari", "DINO_SAFARI_HOLES"],
+  "pirate-island": ["realCourses/pirateIsland", "PIRATE_ISLAND_HOLES"],
+  "magic-golf": ["realCourses/magicGolf", "MAGIC_GOLF_HOLES"],
+  "block-kingdom": ["realCourses/blockKingdom", "BLOCK_KINGDOM_HOLES"],
+  "block-valley": ["realCourses/blockValley", "BLOCK_VALLEY_HOLES"],
+  "candy-land": ["realCourses/candyLand", "CANDY_LAND_HOLES"],
+  "giant-garden": ["realCourses/giantGarden", "GIANT_GARDEN_HOLES"],
+  "horse-golf": ["realCourses/horseGolf", "HORSE_GOLF_HOLES"],
+  "robot-golf": ["realCourses/robotGolf", "ROBOT_GOLF_HOLES"],
+  "space-hop": ["realCourses/spaceHop", "SPACE_HOP_HOLES"],
+  "zombie-garden": ["realCourses/zombieGarden", "ZOMBIE_GARDEN_HOLES"],
+};
+
+function makeViews(field, head) {
+  const yTee = (head.tees ?? []).find((t) => t.id === "yellow");
+  const tx = yTee ? yTee.x : head.tee[0], ty = yTee ? yTee.y : head.tee[1], tz = yTee ? yTee.z : head.tee[2];
+  const gx = head.pin[0], gy = head.pin[1], gz = head.pin[2];
+  const hd = Math.hypot(gx - tx, gz - tz);
+  const fx = (gx - tx) / Math.max(1e-4, hd), fz = (gz - tz) / Math.max(1e-4, hd);
+  const rx = -fz, rz = fx;
+  const pt = (along, lat, hAbove) => {
+    const x = tx + fx * along + rx * lat;
+    const z = tz + fz * along + rz * lat;
+    const y = Math.max(field.sampleHeight(x, z), head.waterLevel + 0.5) + hAbove;
+    return [x, y, z];
+  };
+  return [
+    { name: "tee",   cam: pt(-6.5, 0, 2.3),          look: pt(95, 0, 1.5),        fov: 56 },
+    { name: "fly1",  cam: pt(hd * 0.25, -4, 16),     look: pt(hd * 0.60, 0, 2),   fov: 56 },
+    { name: "fly2",  cam: pt(hd * 0.52, 0, 13),      look: pt(hd * 0.85, 0, 2),   fov: 56 },
+    { name: "fly3",  cam: pt(hd * 0.76, 4, 12),      look: pt(hd, 0, 1.5),        fov: 56 },
+    { name: "green", cam: pt(hd - 46, -6, 6.5),      look: pt(hd + 8, 0, 1.2),    fov: 56 },
+  ];
+}
+
+const jobs = [];
+if (preset === "p1_verify") {
+  for (const c of ["giant-garden", "candy-land", "zombie-garden", "pirate-island"]) {
+    jobs.push({ course: c, holeNum: 1, style: "sommar", views: ["tee", "fly2", "green"] });
+  }
+} else if (preset === "all14_part5") {
+  // All 14 courses x 3 holes (H1 + 2 more holes, whole hole incl. fly2 + AR H2/H11 tee-lip verification + Kids mode Tecknat views!)
+  jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: ["tee", "fly2", "green"] });
+  jobs.push({ course: "autumn-ridge", holeNum: 2, style: "host", views: ["tee", "fly2", "green"] });
+  jobs.push({ course: "autumn-ridge", holeNum: 11, style: "host", views: ["tee", "fly2", "green"] });
+  for (const course of Object.keys(COURSE_MAP)) {
+    if (course === "autumn-ridge") continue;
+    const style = (course === "block-kingdom" || course === "block-valley") ? "block" : "sommar";
+    jobs.push({ course, holeNum: 1, style, views: ["tee", "fly2", "green"] });
+    jobs.push({ course, holeNum: 6, style, views: ["tee", "fly2"] });
+    jobs.push({ course, holeNum: 12, style, views: ["tee", "fly2"] });
+  }
+  // Kids Mode Tecknat views across 4 signature themed courses
+  for (const kc of ["magic-golf", "candy-land", "dino-safari", "horse-golf"]) {
+    jobs.push({ course: kc, holeNum: 1, style: "tecknat", views: ["tee", "fly2"] });
+  }
+} else if (preset === "fps_bench") {
+  for (const style of ["host", "sommar", "block", "tecknat"]) {
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee"] });
+  }
+  jobs.push({ course: "block-valley", holeNum: 1, style: "block", views: ["tee"] });
+  jobs.push({ course: "magic-golf", holeNum: 1, style: "sommar", views: ["tee"] });
+} else if (preset === "v55_verify") {
+  jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: true });
+  for (const style of ["sommar", "block", "tecknat"]) {
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee", "fly2", "green"] });
+  }
+  for (const [course, style] of [["robot-golf","sommar"],["space-hop","sommar"],["magic-golf","sommar"],["block-valley","block"],["candy-land","sommar"]]) {
+    jobs.push({ course, holeNum: 1, style, views: ["tee", "green"] });
+  }
+} else if (preset === "v5_styles") {
+  jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: true });
+  for (const style of ["sommar", "block", "tecknat"]) {
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee", "fly2", "green"] });
+  }
+  jobs.push({ course: "cliff-coast", holeNum: 1, style: "sommar", views: ["tee", "green"] });
+  jobs.push({ course: "old-heath", holeNum: 1, style: "sommar", views: ["tee", "green"] });
+} else if (preset === "v4_check") {
+  jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: true });
+  for (const [course, style] of [["robot-golf","sommar"],["space-hop","sommar"],["candy-land","sommar"],["dino-safari","sommar"],["magic-golf","sommar"],["block-valley","block"]]) {
+    jobs.push({ course, holeNum: 1, style, views: ["tee", "green"] });
+  }
+} else if (preset === "ar1_host") {
+  jobs.push({ course: "autumn-ridge", holeNum: 1, style: "host", views: true });
+} else if (preset === "ar1_styles") {
+  for (const style of ["sommar", "block", "tecknat"]) {
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee", "fly2", "green"] });
+  }
+} else if (preset === "styles_and_courses") {
+  for (const style of ["sommar", "block", "tecknat"]) {
+    jobs.push({ course: "autumn-ridge", holeNum: 1, style, views: ["tee", "fly2", "green"] });
+  }
+  for (const course of Object.keys(COURSE_MAP)) {
+    if (course === "autumn-ridge") continue;
+    const style = (course === "block-kingdom" || course === "block-valley") ? "block" : "sommar";
+    jobs.push({ course, holeNum: 1, style, views: ["tee", "green"] });
+  }
+}
+
+let currentPacket = null;
+let viewSock = null;
+let waitShownResolve = null;
+let waitConnectResolve = null;
+
+const server = createServer((req, res) => {
+  if (req.url?.startsWith("/hq/hole") && currentPacket) {
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": currentPacket.length });
+    res.end(currentPacket);
+    return;
+  }
+  res.writeHead(404);
+  res.end();
+});
+
+server.on("upgrade", (req, stream, head) => {
+  const sock = acceptHqSocket(req, stream, head, {
+    onMessage: (text) => {
+      try {
+        const msg = JSON.parse(text);
+        if (msg.type === "shown" && waitShownResolve) {
+          const r = waitShownResolve;
+          waitShownResolve = null;
+          r(msg);
+        }
+      } catch {}
+    },
+    onClose: () => {},
+  });
+  if (sock) {
+    viewSock = sock;
+    if (waitConnectResolve) {
+      const r = waitConnectResolve;
+      waitConnectResolve = null;
+      r();
+    }
+  }
+});
+
+await new Promise((r) => server.listen(PORT, "127.0.0.1", r));
+
+const audits = [];
+const ueBin = "/Users/Shared/Epic Games/UE_5.9/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor";
+const uproj = path.resolve("unreal/SwingworldHQ.uproject");
+const child = spawn(ueBin, [
+  uproj, "-game", "-ResX=" + resW, "-ResY=" + resH, "-WINDOWED", "-WinX=40", "-WinY=40",
+  `-HqPort=${PORT}`, "-nosplash", "-Unattended", "-NoSound", "-stdout", "-FullStdOutLogOutput"
+], { stdio: ["ignore", "pipe", "pipe"] });
+
+let logBuf = "";
+const onData = (d) => {
+  const s = d.toString("utf8");
+  logBuf += s;
+  for (const line of s.split(/\r?\n/)) {
+    if (line.includes("[HQ_FPS]")) { console.log(line.slice(line.indexOf("[HQ_FPS]"))); }
+    if (line.includes("[HQ_AUDIT]")) {
+      const idx = line.indexOf("[HQ_AUDIT]");
+      const jsonStr = line.slice(idx + 10).trim();
+      audits.push(jsonStr);
+      console.log("AUDIT:", jsonStr);
+    }
+  }
+};
+child.stdout.on("data", onData);
+child.stderr.on("data", onData);
+
+const connected = new Promise((res, rej) => {
+  if (viewSock) return res();
+  waitConnectResolve = res;
+  setTimeout(() => rej(new Error("Timed out waiting for Unreal WS connect")), 90000);
+});
+
+try {
+  await connected;
+  console.log("Unreal connected on port", PORT);
+
+  for (const job of jobs) {
+    const [file, expName] = COURSE_MAP[job.course];
+    const holes = (await import(`../../src/modes/fantasy/course/${file}.ts`))[expName];
+    const hole = holes.find((h) => h.holeNumber === job.holeNum);
+    const field = new CourseField(hole, job.course);
+    const key = `${job.course}/${job.holeNum}/${job.style}`;
+    const pkt = buildHqHole(field, key, {
+      autumn: job.style === "host",
+      block: job.style === "block",
+      cartoon: job.style === "tecknat",
+      timeOfDay: "day",
+      sun,
+      surfaceRes: 128,
+    });
+    currentPacket = Buffer.from(pkt);
+    const len = new DataView(pkt).getUint32(4, true);
+    const head = JSON.parse(Buffer.from(pkt, 8, len).toString("utf8"));
+
+    const shownP = new Promise((res, rej) => {
+      waitShownResolve = res;
+      setTimeout(() => rej(new Error(`Timed out waiting for shown: ${key}`)), 60000);
+    });
+    viewSock.send(JSON.stringify({ type: "hole", key }));
+    await shownP;
+    console.log("Hole shown:", key);
+    await sleep(600);
+
+    if (job.views) {
+      const allViews = makeViews(field, head);
+      const views = Array.isArray(job.views) ? allViews.filter((v) => job.views.includes(v.name)) : allViews;
+      let t = 1.0;
+      for (const v of views) {
+        const outFile = path.join(outDir, `${job.course}_h${job.holeNum}_${job.style}_${v.name}.png`);
+        viewSock.send(JSON.stringify({
+          type: "frame",
+          t: (t += 1.0),
+          ball: head.tee,
+          ballR: 0.02135,
+          flying: false,
+          cam: v.cam,
+          look: v.look,
+          fov: v.fov,
+          title: "",
+          info: "",
+          shot: "",
+          callout: "",
+          toPin: Math.hypot(head.pin[0] - head.tee[0], head.pin[2] - head.tee[2]),
+        }));
+        await sleep(600);
+        viewSock.send(JSON.stringify({ type: "screenshot", file: outFile }));
+        const t0 = Date.now();
+        while (Date.now() - t0 < 8000) {
+          if (existsSync(outFile) && statSync(outFile).size > 10000) break;
+          await sleep(150);
+        }
+        console.log("Captured:", outFile, existsSync(outFile) ? statSync(outFile).size : "MISSING");
+      }
+    }
+  }
+} finally {
+  try { viewSock?.send(JSON.stringify({ type: "quit" })); } catch {}
+  await new Promise((res) => {
+    const timer = setTimeout(() => { try { child.kill("SIGTERM"); } catch {} res(); }, 8000);
+    child.once("exit", () => { clearTimeout(timer); res(); });
+  });
+  server.close();
+  writeFileSync(path.join(outDir, "audits.jsonl"), audits.join("\n") + "\n");
+}
