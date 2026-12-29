@@ -2337,7 +2337,9 @@ export class BossBattleMode implements GameMode, HqSource {
 
   // Unreal HQ Integration (HqSource)
   hqKey(): string | null {
-    return "boss-battle/1/summer/day/";
+    // Boss Battle keeps its original Three.js scene (the five bosses, each with its own arena) inside the Unreal HQ window: returning null means HQ does not draw over it. The Unreal
+    // HqMiniGames version replaced it with a different scene Johan did not want.
+    return null;
   }
 
   hqHole(): ArrayBuffer {
