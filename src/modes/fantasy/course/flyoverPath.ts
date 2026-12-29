@@ -5,6 +5,7 @@
 // The camera never banks. Skipping blends directly from the current pose to the starting view.
 
 import { planTrees } from "./treePlan";
+import { planFlight } from "./flyoverPlan";
 import { placeSetPieces } from "./holeSetPieces";
 import type { CourseField } from "./courseTerrain";
 
@@ -341,7 +342,7 @@ function angleLerp(a: number, b: number, w: number): number {
   return a + d * w;
 }
 
-function buildFlyoverBase(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
+export function buildFlyoverBase(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
   const asp = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
   const obstacles = flyoverObstacles(g);
   const pinX = g.pinPos[0], pinZ = g.pinPos[1];
@@ -1173,7 +1174,7 @@ function buildFlyoverBase(start: FlyPose, g: FlyGround, ball: { x: number; z: nu
 }
 
 /** A short flight rises gently towards the green and returns, without a separate aerial cruise. */
-function shortFlyover(plan: FlyoverPlan): FlyoverPlan {
+export function shortFlyover(plan: FlyoverPlan): FlyoverPlan {
   const start = plan.start, g = plan.ground;
   const pinX = plan.pin[0], pinZ = plan.pin[2];
   const greenY = g.sampleHeight(pinX, pinZ);
@@ -1254,7 +1255,7 @@ function shortFlyover(plan: FlyoverPlan): FlyoverPlan {
 }
 
 /** From a high tee, glide steadily downhill at no more than 6 m/s. */
-function elevatedFlyover(plan: FlyoverPlan): FlyoverPlan {
+export function elevatedFlyover(plan: FlyoverPlan): FlyoverPlan {
   if (plan.short) return plan;
   const g = plan.ground, tr = plan.track, pos = tr.pos;
   const leg = Math.round(plan.legS / H), ret = Math.round(plan.returnAt / H), n = pos.length;
@@ -1387,7 +1388,7 @@ function broadWindow(i: number, at: number, a: number, b: number, width: number)
 }
 
 /** Route around set pieces on the side with most room, and clear trees that cover the view. */
-function clearViewObstacles(plan: FlyoverPlan): FlyoverPlan {
+export function clearViewObstacles(plan: FlyoverPlan): FlyoverPlan {
   const tr = plan.track, start = plan.start, g = plan.ground;
   let pos = tr.pos.map((q) => [...q] as V3);
   let changed = false;
@@ -1608,7 +1609,7 @@ function clearViewObstacles(plan: FlyoverPlan): FlyoverPlan {
 }
 
 /** Check the return between baked frames as well; raise only flights that still violate the minimum. */
-function clearReturnGaps(plan: FlyoverPlan): FlyoverPlan {
+export function clearReturnGaps(plan: FlyoverPlan): FlyoverPlan {
   const g = plan.ground, start = plan.start;
   const ret = Math.round(plan.returnAt / H), n = plan.track.pos.length;
   let pos = plan.track.pos;
@@ -1905,7 +1906,7 @@ function transferDistance(a: V3, b: V3): number {
  * Replace the timing of the forward flight and green arc with one arc-length
  * speed profile. The geometric path is kept, then fitted to a C2 curve.
  */
-function retimeFlyover(plan: FlyoverPlan): FlyoverPlan {
+export function retimeFlyover(plan: FlyoverPlan): FlyoverPlan {
   const tr = plan.track, start = plan.start;
   const ret = Math.min(tr.pos.length - 1, Math.round(plan.returnAt / H));
   const leg = Math.min(ret, Math.round(plan.legS / H));
@@ -2087,13 +2088,73 @@ function retimeFlyover(plan: FlyoverPlan): FlyoverPlan {
   };
 }
 
+
+function buildPlannedFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, _holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
+  const asp = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
+  const flight = planFlight(start, g, ball, asp);
+  const obstacles = flyoverObstacles(g);
+  const pinX = g.pinPos[0], pinZ = g.pinPos[1];
+  const pin: V3 = [pinX, g.sampleHeight(pinX, pinZ) + 1.6, pinZ];
+  const endF: FlyPose = {
+    px: flight.pos[flight.pos.length - 1][0],
+    py: flight.pos[flight.pos.length - 1][1],
+    pz: flight.pos[flight.pos.length - 1][2],
+    lx: flight.pos[flight.pos.length - 1][0] + flight.dir[flight.dir.length - 1][0] * 60,
+    ly: flight.pos[flight.pos.length - 1][1] + flight.dir[flight.dir.length - 1][1] * 60,
+    lz: flight.pos[flight.pos.length - 1][2] + flight.dir[flight.dir.length - 1][2] * 60,
+    fov: flight.fov[flight.fov.length - 1],
+  };
+  const home = Math.hypot(endF.px - start.px, endF.py - start.py, endF.pz - start.pz);
+  const returnFade = home > 60;
+  const pos = flight.pos.map((p) => [...p] as V3);
+  const dir = flight.dir.map((d) => [...d] as V3);
+  const fov = flight.fov.slice();
+  let outroS = 0;
+  if (!returnFade) {
+    outroS = 3;
+    const n = Math.round(outroS / H);
+    for (let i = 1; i <= n; i++) {
+      const e = smoother(i / n);
+      const px = lerp(endF.px, start.px, e), py = lerp(endF.py, start.py, e), pz = lerp(endF.pz, start.pz, e);
+      const d0 = flight.dir[flight.dir.length - 1];
+      const d1 = dirOf(start);
+      const d = slerpDir(d0, d1, e);
+      pos.push([px, py, pz]);
+      dir.push(d);
+      fov.push(lerp(endF.fov, start.fov, e));
+    }
+  }
+  const straight = Math.hypot(ball.x - pinX, ball.z - pinZ);
+  const returnAt = flight.flightS + flight.holdS;
+  const plan: FlyoverPlan = {
+    start: { ...start },
+    introS: 0,
+    cruiseS: flight.flightS,
+    holdS: flight.holdS,
+    outroS,
+    ground: g,
+    obstacles,
+    track: { pos, dir, fov, h: H, end: returnFade ? endF : { ...start }, begin: { ...start }, legS: flight.flightS },
+    pin,
+    returnAt,
+    onLine: [],
+    cruiseY: flight.pos[Math.floor(flight.pos.length / 2)][1],
+    fadeEnd: false,
+    returnFade,
+    legS: flight.flightS,
+    arcS: 0,
+    cruiseH: 21.5,
+    aspect: asp,
+    short: straight < 200,
+    stretch: 1,
+    elevated: false,
+  };
+  (plan as FlyoverPlan & { rampDownAt?: number }).rampDownAt = flight.rampDownAt;
+  return plan;
+}
+
 export function buildFlyover(start: FlyPose, g: FlyGround, ball: { x: number; z: number }, holeLengthM: number, aspect = 16 / 9): FlyoverPlan {
-  let plan = buildFlyoverBase(start, g, ball, holeLengthM, aspect);
-  if (Math.hypot(ball.x - g.pinPos[0], ball.z - g.pinPos[1]) < 200) plan = shortFlyover(plan);
-  plan = elevatedFlyover(plan);
-  plan = clearViewObstacles(plan);
-  plan = clearReturnGaps(plan);
-  return retimeFlyover(plan);
+  return buildPlannedFlyover(start, g, ball, holeLengthM, aspect);
 }
 
 export function flyoverDuration(plan: FlyoverPlan): number {
