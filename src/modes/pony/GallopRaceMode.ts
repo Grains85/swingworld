@@ -106,7 +106,7 @@ export class GallopRaceMode implements GameMode {
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     this.scene.add(buildCosyFraming({ seed: 303, camX: 0, camZ: 12.5, side: 9.5, fenceReturns: false, hay: true }));
     // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
-    this.scene.add(buildCosyLandscape({ seed: 512, camZ: 6.8, sideX: 28 }).group);
+    this.scene.add(buildCosyLandscape({ seed: 512, camZ: 6.8, sideX: 27, farHeight: 9.5 }).group);
     }
   }
 

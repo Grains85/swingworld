@@ -100,7 +100,7 @@ export class KnattecupenMode implements GameMode {
       applyCosyAtmosphere(this.scene, { fogNear: 120, fogFar: 420 });
     this.scene.add(buildCosyFraming({ seed: 301, camX: 0, camZ: 12.2, side: 10.5, fenceReturns: true, hay: true }));
     // Structural cosy landscape shared with Hopptavling: side banks, wooded hillside, foreground trees and canopy.
-    this.scene.add(buildCosyLandscape({ seed: 511, camZ: 11.3, sideX: 26 }).group);
+    this.scene.add(buildCosyLandscape({ seed: 511, camZ: 11.3, sideX: 25, farHeight: 9.5 }).group);
     this.scene.add(buildCosyMeadowDressing({
       seed: 612,
       bushes: [[-8.8, 2.0, 1.7], [-9.4, -3, 1.5], [-8.4, 5, 1.3], [9.0, 1.5, 1.7], [9.6, -3.5, 1.5], [8.6, 5, 1.3], [-18, -2, 1.7], [19, -3, 1.7]],

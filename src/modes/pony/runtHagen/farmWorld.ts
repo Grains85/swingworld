@@ -929,7 +929,7 @@ export function buildFarmWorld(scene: THREE.Scene): FarmWorldHandles {
       }
       return Math.hypot(x - POND_CENTER.x, z - POND_CENTER.z) < POND_RADIUS + 8;
     };
-    scene.add(buildCosyLandscape({ seed: 516, camZ: 28, sideX: 40, farAhead: 150, keepOut: nearRoute }).group);
+    scene.add(buildCosyLandscape({ seed: 516, camZ: 28, sideX: 32, farAhead: 140, farHeight: 11, bankHeight: 7, keepOut: nearRoute }).group);
   }
 
   return {
