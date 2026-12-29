@@ -20,6 +20,7 @@ import { BOSS_NAMES, LOOKS, type BossKind } from "./garden/levels";
 import { Fireworks, GardenSky } from "./garden/sky";
 import { modelZombies, shamble, zombieLimbs, type ZombieLimbs } from "./garden/zombie";
 import { GardenWar, laneOf, LANES, quotaOf, ROWS, rowOf, type Foe, type Gift, type ShotNews, type WarKind } from "./gardenWar";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 const LANE_W = 9.2;
 const STEP = 5.4;
@@ -431,6 +432,7 @@ export class GardenWarMode implements GameMode {
       scoreLabel: L("Zombier", "Zombies"),
       scoreValue: String(n),
     });
+    kidsResult(n > 0 || s.bossHit || s.bossDown ? "hit" : "miss", kidsScreenOf(this.to, this.camera));
     if (n === 0 && s.bossHit) this.ctx.reward?.({ hit: true });
     this.showLevel();
   }

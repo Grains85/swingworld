@@ -21,6 +21,7 @@ import { BombBlast } from "../shared/bombBlast";
 import { AaaFxSystem, CameraShake } from "../shared/aaaVisuals";
 import { createGolfBall, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 export type RailPhase = "rush" | "aim" | "shot" | "impact" | "kill" | "escape" | "tunnel" | "results";
 export type RailHit = "bullseye" | "inner" | "outer" | "armour" | "miss";
@@ -847,6 +848,7 @@ export class RailShooterMode implements GameMode {
     this.phaseT = 0;
     this.ball.visible = false;
     // the ball is a bomb: wherever it ends up, it goes off
+    kidsResult(hit === "miss" ? "miss" : hit === "bullseye" ? "super" : "hit", kidsScreenOf(hit === "miss" ? this.ball.position : this.shotTo, this.camera));
     if (hit === "miss") {
       this.bomb(this.ball.position.clone(), 0.75);
       this.callOut(L("MISS", "MISS"), "dim");

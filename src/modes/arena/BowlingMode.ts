@@ -22,7 +22,7 @@ import {
 } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext, ShotStatsView } from "../types";
 import { FOLLOW_PRESETS, FollowTracker } from "../../core/followCamera";
-import { kidsResult } from "../../ui/kidsResult";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "roll" | "resolve" | "results";
 export type BowlingOutcome = "strike" | "pins";
@@ -1272,7 +1272,7 @@ export class BowlingMode implements GameMode, HqSource {
     }
 
     this.pinsDownThisShot = countToKnock;
-    kidsResult(countToKnock > 0 ? (isStrike ? "super" : "hit") : "miss", undefined, isStrike ? "STRIKE!" : undefined);
+    kidsResult(countToKnock > 0 ? (isStrike ? "super" : "hit") : "miss", kidsScreenOf(this.ball.position, this.camera), isStrike ? "STRIKE!" : undefined);
     this.totalPins += countToKnock;
 
     if (isStrike) {

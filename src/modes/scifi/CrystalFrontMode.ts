@@ -22,6 +22,7 @@ import {
   type Owner,
 } from "./crystalFront/mapLayout";
 import { buildCrystalFrontWorld, type CrystalFrontWorldHandle } from "./crystalFront/mapVisuals";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 export type CrystalFrontPlayMode = "conquest" | "survival";
 type Phase = "ready" | "flying" | "impact" | "victory";
@@ -1027,6 +1028,7 @@ export class CrystalFrontMode implements GameMode {
       this.tell(news);
     }
 
+    kidsResult(totalKillsHere > 0 || outcome.structuresDestroyed > 0 ? "hit" : "miss", kidsScreenOf(impactPos, this.camera));
     this.syncHud();
   }
 

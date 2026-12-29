@@ -12,6 +12,7 @@ import type { GameMode } from "../types";
 import { createAaaSceneHandle } from "../shared/aaaVisuals";
 import { TrainWorld, elements } from "./TrainWorld";
 import { ShotCamera } from "./shotCamera";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "travel" | "wait" | "ready" | "shot" | "resolve" | "results";
 
@@ -267,6 +268,7 @@ export class TrainMode implements GameMode {
       this.timer = 1.65;
       this.swept = this.hits + hits;
       hits += w.swarm.blast(ball, this.camera.position);
+      kidsResult(this.swept > 0 ? "hit" : "miss", kidsScreenOf(ball, this.camera));
       w.energy.visible = false;
       this.audio.explode();
       this.audio.tnt();

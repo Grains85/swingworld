@@ -35,6 +35,7 @@ import { realisticView } from "./course/realistic/viewState";
 import { FantasyFxSystem } from "./fantasyFx";
 import type { AnalyticsShot } from "./golfAnalytics";
 import { RangeAnalysisPanel } from "./rangeAnalysisPanel";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type ClubId = "Driver" | "3W" | "5i" | "7i" | "9i" | "PW" | "SW";
 
@@ -2010,6 +2011,7 @@ export class DrivingRangeMode implements GameMode, HqSource {
       this.shotDescentDeg = (Math.atan2(Math.abs(prevVy), Math.max(0.5, prevHoriz)) * 180) / Math.PI;
       this.shotHangTimeS = this.flightTime;
       this.activeTracer?.setLandingMarker(this.shotCarryX, groundY, this.shotCarryZ, 1.35);
+      kidsResult("hit", kidsScreenOf(new THREE.Vector3(this.shotCarryX, groundY, this.shotCarryZ), this.camera), "BRA SLAG!");
       this.fx.confettiBurst(new THREE.Vector3(this.shotCarryX, groundY + 0.4, this.shotCarryZ), 14, 0.55);
     }
 

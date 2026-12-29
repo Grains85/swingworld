@@ -20,6 +20,7 @@ import { PADDOCK, PaddockWorld, TEE } from "./PaddockWorld";
 import { herd, ponyIds, type PonyChoice } from "./herd";
 import { partyFound } from "../../core/collectionParty";
 import { onPlayersChange } from "../../core/players";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 /** Where the player stands as far as the ponies are concerned: they turn this way to be fed. */
 const FEED_VIEWER = new THREE.Vector3(0, 1.4, 16);
@@ -293,6 +294,7 @@ export class PonyMode implements GameMode {
     const mouth = this.fetcher.mouthWorld(this.tmp);
     this.world.showTreat(kind, mouth);
     this.hud.reward?.();
+    kidsResult("hit", kidsScreenOf(this.world.ball.position, this.camera));
     this.fetcher.play("Eating");
     this.fetcher.setLookTarget(this.camera.position);
     this.audio.eat();

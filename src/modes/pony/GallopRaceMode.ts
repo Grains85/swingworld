@@ -22,6 +22,7 @@ import {
 import type { GameMode, ModeContext } from "../types";
 import type { PonyChoice } from "./herd";
 import { HorseActor } from "./HorseActor";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "gallop" | "finish" | "milestone";
 
@@ -518,12 +519,14 @@ export class GallopRaceMode implements GameMode {
         for (const r of this.racers) r.actor.play("Idle");
         if (p && p.z <= FINISH_Z) {
           this.racesWon += 1;
+          kidsResult("super", kidsScreenOf(new THREE.Vector3(p.laneX, 1.5, p.z), this.camera), "I MÅL!");
           this.phase = "finish";
           this.finishTimer = 0;
           this.audio.cheer();
           this.spawnBurst(new THREE.Vector3(p.laneX, 2.2, FINISH_Z), 36);
           this.ctx.setHint(L("MÅLGÅNG! Sol vinner lopp ", "FINISH! Sol wins race ") + this.raceNumber + "! 🎉");
         } else {
+          kidsResult("hit", kidsScreenOf(p ? new THREE.Vector3(p.laneX, 1.2, p.z) : null, this.camera));
           this.afterMoveCheck();
         }
       }

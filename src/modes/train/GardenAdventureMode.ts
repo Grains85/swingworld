@@ -24,6 +24,7 @@ import { AHEAD, deedZ, groundY, JourneyWorld, roadX, roadY, stopZ } from "./jour
 import { RoadLife } from "./journey/life";
 import { weather as wear } from "./journey/nature";
 import { BOSS_HEARTS, CHATTER, freshJourney, GATHERINGS, LANDS, loadJourney, saveJourney, STOPS, type Gathering, type Journey, type Stop } from "./journey/story";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "sparks" | "blast" | "travel" | "finale" | "away";
 
@@ -750,6 +751,7 @@ export class GardenAdventureMode implements GameMode {
   }
 
   private done(d: Deed, at: THREE.Vector3): void {
+    kidsResult(this.lastKnocked > 0 || d.stop.kind !== "zombies" || !this.strayed ? "hit" : "miss", kidsScreenOf(at, this.camera));
     const { kind, land } = d.stop;
     this.phase = "blast";
     this.timer = 1.0;

@@ -17,6 +17,7 @@ import { AaaFxSystem, CameraShake, createAaaSceneHandle } from "../shared/aaaVis
 import { getSoftGlowTexture } from "../shared/proceduralTextures";
 import { createHorizonCylinder, loadArenaTexture } from "../arena/proArenaAssets";
 import { buildNordicSpruce, buildOrganicDeciduousTree } from "../pony/ponyScenery";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "shot" | "resolve" | "results";
 
@@ -529,6 +530,7 @@ export class ZombieTrainMode implements GameMode {
       this.shotCam.updateFlight(this.camera, cur, this.path, this.cursor, progress, dt);
 
       if (progress >= 1) {
+        kidsResult(this.currentCombo > 0 ? "hit" : "miss", kidsScreenOf(this.ball.position, this.camera));
         this.phase = "resolve";
         this.shotCam.triggerImpact(0.18, 0.25);
         this.timer = 0;

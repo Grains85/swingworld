@@ -39,6 +39,7 @@ import {
   START_POS,
   type RouteCheckpoint,
 } from "./runtHagen/route";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "flight" | "follow" | "milestone";
 
@@ -470,12 +471,14 @@ export class RuntHagenMode implements GameMode {
           this.pendingBanner = L("Guldäpple föll ner! Ponnyn springer dit och smaskar!", "A golden apple fell! The pony trots over to snack!");
         }
 
+        const kphBefore = this.waypointIndex;
         const lapFinished = this.advanceCheckpoints(
           this.shotStartPos.x,
           this.shotStartPos.z,
           this.ballPos.x,
           this.ballPos.z,
         );
+        kidsResult(this.waypointIndex > kphBefore || lapFinished ? "hit" : "miss", kidsScreenOf(this.horse ? this.horse.position : null, this.camera));
 
         const cp = this.activeCheckpoint();
         const stage = STAGES[cp.stage];

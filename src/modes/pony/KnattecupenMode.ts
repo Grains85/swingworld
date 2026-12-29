@@ -14,6 +14,7 @@ import { groundUnderPointer, type ClickSpot } from "../shared/clickPoint";
 import { BallTrail, createGolfBall, createGolfTee, createReadyRing, disposeObject3D } from "../shared/golfBallMesh";
 import type { GameMode, ModeContext } from "../types";
 import { HorseActor } from "./HorseActor";
+import { kidsResult, kidsScreenOf } from "../../ui/kidsResult";
 
 type Phase = "ready" | "jump" | "land" | "victory";
 
@@ -474,6 +475,7 @@ export class KnattecupenMode implements GameMode {
         obs.cleared = true;
         obs.flagMat.color.setHex(0xffd23f);
         this.clearedCount += 1;
+        kidsResult("hit", kidsScreenOf(this.horse ? this.horse.position : null, this.camera));
         this.audio.cheer();
       }
 

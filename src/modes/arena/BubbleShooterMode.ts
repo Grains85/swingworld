@@ -1273,7 +1273,7 @@ export class BubbleShooterMode implements GameMode {
         o.vy += ((dy / (dist || 1)) * 0.55 + (dirY / dl) * 0.45) * k;
       }
       this.shake = Math.min(1, this.shake + 0.22);
-      kidsResult(landing.popped.length > 0 ? "hit" : "miss");
+      kidsResult(landing.popped.length > 0 ? "hit" : "miss", this.project(ex, ey, BUBBLE_Z));
       if (landing.popped.length > 0) {
         this.streak++;
         const mult = Math.max(1, Math.min(5, this.streak));
