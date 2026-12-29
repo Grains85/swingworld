@@ -12,6 +12,9 @@ import * as THREE from "three";
 import { fresh, click, ballOf, phaseOf, inner, W, H } from "./clickAimTest.mjs";
 const { clampAlongShot } = await import("../src/modes/shared/clickPoint.ts");
 
+const { measureExtra } = await import("./allGamesClickExtra.mjs");
+export const EXTRA_GAMES = new Set(["train"]);
+
 const GRID = [];
 for (const fy of [0.45, 0.6, 0.75]) for (const fx of [0.3, 0.5, 0.7]) GRID.push([fx, fy]);
 
@@ -44,6 +47,8 @@ export const GAMES = {
   "bubble-shooter": 0.35,
   "boss-battle": 0.35,
   "driving-range": 0.5,
+  dart: 0.3,
+  train: 0.35,
 };
 const LAUNCH_LIMIT_MS = 700;
 const V3 = (p) => new THREE.Vector3(p.x, p.y ?? 0, p.z);
@@ -523,6 +528,7 @@ function cameraSees(mode, snap, end, heightAt) {
 }
 
 export async function measureGame(id, limit = GAMES[id] ?? 0.35) {
+  if (EXTRA_GAMES.has(id)) return measureExtra(id, limit, GRID);
   const rows = [];
   for (const [fx, fy] of GRID) {
     const mode = await fresh(id);

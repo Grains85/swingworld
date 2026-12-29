@@ -1,0 +1,62 @@
+// Click measurements for games whose shots are not a generic ball landing on the ground.
+import * as THREE from "three";
+import { fresh, click, ballOf, inner, W, H } from "./clickAimTest.mjs";
+
+const V = (p) => new THREE.Vector3(p.x, p.y ?? 0, p.z);
+const r2 = (v) => +v.toFixed(2);
+const arr = (v) => v.toArray().map(r2);
+function rayAt(camera, px, py) {
+  camera.updateMatrixWorld(true);
+  const r = new THREE.Raycaster();
+  r.setFromCamera(new THREE.Vector2((px / W) * 2 - 1, 1 - (py / H) * 2), camera);
+  return r;
+}
+
+export async function measureExtra(id, limit, grid) {
+  const rows = [];
+  for (const [fx, fy] of grid) {
+    const mode = await fresh(id);
+    const m = inner(mode);
+    mode.scene.updateMatrixWorld(true);
+    const px = fx * W, py = fy * H;
+    const ray = rayAt(mode.camera, px, py);
+    const row = { px: [fx, fy], sky: false, at: null, miss: null, launchMs: -1, clickMs: 0, moved: false, how: null, status: "fail", through: null };
+    if (id === "train") {
+      // The train game is a painted picture. The ball strikes 0.5 m in front of the picture so it is
+      // not hidden inside it; compare its final position with the clicked camera ray at that depth.
+      const plateZ = m.plate.getWorldPosition(new THREE.Vector3()).z;
+      const start = ballOf(mode) ? V(ballOf(mode)) : new THREE.Vector3();
+      const t0 = performance.now();
+      row.how = click(mode, px, py, true);
+      row.clickMs = r2(performance.now() - t0);
+      let end = start.clone();
+      for (let i = 0; i < 60 * 10; i++) {
+        const before = V(ballOf(mode));
+        const phase = m.phase;
+        mode.update(1 / 60);
+        end = V(ballOf(mode));
+        if (!row.moved && end.distanceTo(start) > 0.02) { row.moved = true; row.launchMs = Math.round(performance.now() - t0); }
+        if (phase === "shot" && m.phase !== "shot") break;
+        if (phase !== "shot" && i > 2) { end = before; break; }
+      }
+      if (row.moved) {
+        const full = ray.ray.origin.clone().addScaledVector(ray.ray.direction, (plateZ - ray.ray.origin.z) / ray.ray.direction.z);
+        const at = ray.ray.origin.clone().addScaledVector(ray.ray.direction, (end.z - ray.ray.origin.z) / ray.ray.direction.z);
+        const depth = end.z - plateZ;
+        const d = end.distanceTo(at);
+        row.at = arr(full);
+        row.end = arr(end);
+        row.miss = r2(d);
+        if (d <= limit && depth >= -0.01 && depth <= 0.6) {
+          row.status = "ok";
+          row.reason = "on the clicked camera ray, " + r2(depth) + " m in front of the picture";
+        }
+      }
+    } else {
+      throw new Error("no measurement for " + id);
+    }
+    rows.push(row);
+    mode.dispose?.();
+  }
+  return rows;
+}
