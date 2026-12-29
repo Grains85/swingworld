@@ -1168,9 +1168,37 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     document.body.append(el);
     this.hudEl = el;
     this.renderHud();
+    this.dockHint();
+  }
+
+  /**
+   * The shared hint banner (the mission objective) sits at top: 20px, centred, exactly where this HUD's
+   * STORY/BOMB/RANGE bar and level picker are, so it was hidden behind them. Put it in this HUD's own column,
+   * under the picker, so the three stack and never overlap at any window size.
+   */
+  private hintHome: { parent: Node; next: Node | null } | null = null;
+  private hintNode: HTMLElement | null = null;
+
+  private dockHint(): void {
+    const hint = this.hintNode ?? document.querySelector<HTMLElement>("[data-hint]");
+    if (hint) this.hintNode = hint;
+    if (!hint || !this.hudEl || hint.parentNode === this.hudEl) return;
+    if (!this.hintHome && hint.parentNode) this.hintHome = { parent: hint.parentNode, next: hint.nextSibling };
+    hint.classList.add("bk-docked-hint");
+    this.hudEl.append(hint);
+  }
+
+  private undockHint(): void {
+    const hint = this.hintNode;
+    if (!hint || !this.hintHome) return;
+    if (hint.parentNode !== this.hudEl && hint.parentNode !== null) { this.hintHome = null; hint.classList.remove("bk-docked-hint"); return; }
+    hint.classList.remove("bk-docked-hint");
+    this.hintHome.parent.insertBefore(hint, this.hintHome.next && this.hintHome.next.parentNode === this.hintHome.parent ? this.hintHome.next : null);
+    this.hintHome = null;
   }
 
   private unmountHud(): void {
+    this.undockHint();
     this.hudEl?.remove();
     this.hudEl = null;
   }
@@ -1243,6 +1271,8 @@ export class BlockkaosTrilogyMode implements GameMode, HqSource {
     this.hudEl.querySelectorAll<HTMLButtonElement>("[data-bk-stage]").forEach((btn) => {
       btn.onclick = () => this.loadStage(Number(btn.dataset.bkStage));
     });
+    // (innerHTML above drops the docked mission banner: put it back under the picker)
+    if (this.hudEl.isConnected) this.dockHint();
     const prev = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-prev]");
     if (prev) prev.onclick = () => this.prevStage();
     const next = this.hudEl.querySelector<HTMLButtonElement>("[data-bk-next]");
