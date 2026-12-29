@@ -1845,6 +1845,8 @@ def main():
         for name in ("M_VoxelGrass", "M_VoxelPath", "M_VoxelSky", "M_VoxelBlock"):
             if assets.does_asset_exist("%s/%s" % (SW, name)):
                 assets.delete_asset("%s/%s" % (SW, name))
+        # M_VoxelBlock is built inside course_details; recreate it in the same run that deleted it.
+        course_details(pictures())
         voxel_ground_and_sky_materials()
         say("DONE_VOXEL_MATS")
         return

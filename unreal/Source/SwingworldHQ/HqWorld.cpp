@@ -383,7 +383,29 @@ void AHqWorld::Hear(const FString& Text)
 	{
 		// Capture tooling: {"type":"perf","cmd":"..."} runs a console command; cmd "stats" logs draw cost.
 		const FString Cmd = O->GetStringField(TEXT("cmd"));
-		if (Cmd == TEXT("stats"))
+		if (Cmd.StartsWith(TEXT("shadowgroup ")))
+		{
+			// "shadowgroup <pmc|ism|static|skel|other> <0|1>": toggle shadow casting for one component group (lawn-mark diagnosis).
+			TArray<FString> Parts; Cmd.ParseIntoArray(Parts, TEXT(" "), true);
+			const FString Group = Parts.IsValidIndex(1) ? Parts[1] : TEXT("");
+			const bool bOn = Parts.IsValidIndex(2) && Parts[2] == TEXT("1");
+			int32 Changed = 0;
+			for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+			{
+				UPrimitiveComponent* C = *It;
+				if (!C || C->GetWorld() != GetWorld() || !C->IsRegistered()) continue;
+				FString G = TEXT("other");
+				if (C->IsA<UProceduralMeshComponent>()) G = TEXT("pmc");
+				else if (C->IsA<UInstancedStaticMeshComponent>()) G = TEXT("ism");
+				else if (C->IsA<USkeletalMeshComponent>()) G = TEXT("skel");
+				else if (C->IsA<UStaticMeshComponent>()) G = TEXT("static");
+				if (G != Group) continue;
+				C->SetCastShadow(bOn);
+				Changed++;
+			}
+			UE_LOG(LogHq, Display, TEXT("PERF_SHADOWGROUP %s on=%d changed=%d"), *Group, bOn ? 1 : 0, Changed);
+		}
+		else if (Cmd == TEXT("stats"))
 		{
 			int32 Prim = 0, Visible = 0, ShadowCasters = 0, Sections = 0, Tris = 0, Instances = 0, Isms = 0;
 			for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
