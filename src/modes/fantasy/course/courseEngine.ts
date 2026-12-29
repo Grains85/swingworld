@@ -177,6 +177,7 @@ export class FantasyCourseMode implements GameMode, HqSource {
   private flyoverReturn: { pos: THREE.Vector3; look: THREE.Vector3; fov: number } | null = null;
   /** Vegetation close to the flyover camera, hidden while it runs and put back afterwards. */
   private flyoverHide = new FlyoverNearHide();
+  private flySight = new THREE.Vector3();
   private fadeRelease = 0;
   private fadeShown = 0;
 
@@ -3740,7 +3741,9 @@ export class FantasyCourseMode implements GameMode, HqSource {
       // landmark buildings beyond the green stay visible
       // only the landmark building, when it stands beyond the green, is kept
       this.flyoverHide.setKeepTest((x, z) => ((x - gx) * dx + (z - gz) * dz) / dl > 0);
-      this.flyoverHide.update(this.builtFoliage?.group ?? null, this.camera, dt);
+      const [px, pz] = this.field.pinPos;
+      this.flySight.set(px, this.field.sampleHeight(px, pz) + 1.5, pz);
+      this.flyoverHide.update(this.builtFoliage?.group ?? null, this.camera, dt, 16 / 9, this.flySight, (x, z) => ((x - gx) * dx + (z - gz) * dz) / dl > 0);
     }
     this.updatePinBeaconOverlay();
   }

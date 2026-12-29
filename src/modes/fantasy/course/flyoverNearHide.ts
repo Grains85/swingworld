@@ -8,6 +8,12 @@ import * as THREE from "three";
  */
 export const FLYOVER_VIEW_COVER = 0.25;
 export const FLYOVER_FADE_S = 0.3;
+export const FLYOVER_SIGHT_COVER = 0.08;
+/** NDC margin (picture half-width = 1) around the flag for set pieces near the flight line. */
+export const FLYOVER_SIGHT_MARGIN = 0.26;
+export const FLYOVER_SETPIECE_COVER = 0.04;
+const _sv = new THREE.Vector3();
+const _sc = new THREE.Vector3();
 
 type InstRec = { mesh: THREE.InstancedMesh; index: number; matrix: THREE.Matrix4; center: THREE.Vector3; radius: number; keep: boolean; f: number; applied: number };
 type ObjRec = { obj: THREE.Object3D; visible: boolean; box: THREE.Box3; keep: boolean; f: number; applied: number; mats: THREE.Material[] };
@@ -35,7 +41,7 @@ export class FlyoverNearHide {
   }
 
   /** Safe to call every frame while the flyover runs. */
-  update(root: THREE.Object3D | null, cam: THREE.PerspectiveCamera, dt: number, aspect = 16 / 9): void {
+  update(root: THREE.Object3D | null, cam: THREE.PerspectiveCamera, dt: number, aspect = 16 / 9, sight: THREE.Vector3 | null = null, greenBehind: ((x: number, z: number) => boolean) | null = null): void {
     if (!root) return;
     if (this.root !== root) {
       this.restore();
@@ -66,9 +72,40 @@ export class FlyoverNearHide {
       if (x1 <= x0 || y1 <= y0) return 0;
       return ((x1 - x0) * (y1 - y0)) / 4;
     };
+    // Early in the flight big crowns near the line of sight (camera -> flag) still sit in view at
+    // 8-15 % coverage: hide those over 8 % that the sight line passes through, but never side scenery
+    // or trees behind the green.
+    const sightHit = (c: THREE.Vector3, r: number, hy: number, near = false): boolean => {
+      if (!sight) return false;
+      // in front of the flag (not behind the green) and the flag's place in the picture lies inside the object's projected box
+      _sv.copy(sight).sub(cam.position);
+      _sc.copy(c).sub(cam.position);
+      const zc = _sc.dot(_fwd);
+      if (zc <= 0.5 || zc >= _sv.dot(_fwd)) return false;
+      const zs = _sv.dot(_fwd);
+      if (zs <= 0.5) return false;
+      const sx = _sv.dot(_right) / (zs * tv * asp);
+      const sy = _sv.dot(_up) / (zs * tv);
+      const hw = r / (zc * tv * asp);
+      const hh = hy / (zc * tv);
+      const cx = _sc.dot(_right) / (zc * tv * asp);
+      const cy = _sc.dot(_up) / (zc * tv);
+      const dx = Math.max(0, Math.abs(sx - cx) - hw);
+      const dy = Math.max(0, Math.abs(sy - cy) - hh);
+      // set-piece crowns sit just above the flag in the picture early in the flight (gap ~0.1-0.2),
+      // so a set piece counts as on the line when the flag is within this margin of its box
+      return Math.hypot(dx, dy) <= (near ? FLYOVER_SIGHT_MARGIN : 0);
+    };
+    const blocks = (c: THREE.Vector3, r: number, hy: number, setPiece = false): boolean => {
+      const cov = cover(c, r, hy);
+      if (cov > FLYOVER_VIEW_COVER) return true;
+      if (cov <= (setPiece ? FLYOVER_SETPIECE_COVER : FLYOVER_SIGHT_COVER)) return false;
+      if (greenBehind && greenBehind(c.x, c.z)) return false;
+      return sightHit(c, r, hy, setPiece);
+    };
     const touched = new Set<THREE.InstancedMesh>();
     for (const rec of this.inst) {
-      const inWay = !rec.keep && cover(rec.center, rec.radius, rec.radius) > FLYOVER_VIEW_COVER;
+      const inWay = !rec.keep && blocks(rec.center, rec.radius, rec.radius, rec.mesh.parent?.name === "hole-set-pieces");
       rec.f = inWay ? Math.max(0, rec.f - step) : Math.min(1, rec.f + step);
       if (rec.f !== rec.applied) {
         if (rec.f >= 0.999) rec.mesh.setMatrixAt(rec.index, rec.matrix);
@@ -87,7 +124,7 @@ export class FlyoverNearHide {
       const c = rec.box.getCenter(_p);
       const size = rec.box.getSize(_v);
       const r = Math.max(size.x, size.z) * 0.5;
-      const inWay = !rec.keep && cover(c.clone(), r, size.y * 0.5) > FLYOVER_VIEW_COVER;
+      const inWay = !rec.keep && blocks(c.clone(), r, size.y * 0.5);
       rec.f = inWay ? Math.max(0, rec.f - step) : Math.min(1, rec.f + step);
       if (rec.f !== rec.applied) {
         rec.obj.visible = rec.visible && rec.f > 0.02;
