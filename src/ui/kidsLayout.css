@@ -1657,3 +1657,18 @@ body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-fron
 body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-star-glow {
   opacity: .35;
 }
+
+/* R17b: shared reward composition for all three kids games. */
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-ico.kph-burst-ico {
+  left: -18vh; top: -18vh; width: 36vh; height: 36vh;
+}
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-stars.kph-reward-stars {
+  left: 50%; top: calc(50% + 25.5vh); width: 45vh; justify-content: center; align-items: center;
+}
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-reward-star { margin-top: 0; }
+body[data-profile="kids"]:is([data-mode="garden-adventure"], [data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-burst.clean.garden .kph-burst-word.kph-burst-word {
+  left: 0; top: 47vh; font-size: 6vh; line-height: 6vh;
+}
+body[data-profile="kids"]:is([data-mode="robotfaltet"], [data-mode="crystal-front"]) #kph .kph-ring {
+  display: none !important; animation: none;
+}

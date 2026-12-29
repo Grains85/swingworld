@@ -366,7 +366,7 @@ export class KidsEnchantedGarden {
     this.celebrationBurst.renderOrder = 20;
     this.celebrationBurst.raycast = () => {};
     const dim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
-      color: 0x103d29, transparent: true, opacity: .22, depthWrite: false, depthTest: false, toneMapped: false, fog: false,
+      color: 0x000000, transparent: true, opacity: .25, depthWrite: false, depthTest: false, toneMapped: false, fog: false,
     }));
     dim.name = "kids-garden-celebration-dim";
     dim.renderOrder = 19; dim.frustumCulled = false; dim.raycast = () => {};
@@ -1949,7 +1949,7 @@ if (uBackdropLane > 0.5) {
     if (drawFilter && this.celebrationBurst.visible && jumper) {
       const depthB = 10.8;
       const tB = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      const cx = (.375 + .615) / 2;
+      const cx = .50;
       this.celebrationBurst.position.copy(camera.localToWorld(new THREE.Vector3((cx * 2 - 1) * tB * camera.aspect * depthB, (1 - .34 * 2) * tB * depthB, -depthB)));
       this.celebrationBurst.quaternion.copy(camera.quaternion);
       this.celebrationBurst.scale.setScalar(2 * tB * depthB * .90);

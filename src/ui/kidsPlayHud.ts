@@ -67,8 +67,8 @@ function pictureHud(mode: string): boolean {
 function toyFace(mode: string, on: boolean, target: boolean): string {
   const art = toyFaceArt(mode, target);
   if (target) return art;
-  if (!on) return '<g opacity=".48">' + art.replace(/#(?:FF55C8|FFD0F2|C934AE|FFD438|FFFDF2)/gi, "#B8BEC5") + '</g>';
-  return art + '<circle cx="79" cy="78" r="18" fill="#168C45" stroke="#EEEEEE" stroke-width="4"/>' +
+  if (!on) return art.replace(/#(?:FF55C8|FFD0F2|C934AE|FFD438|FFFDF2)/gi, "#B9DFF5").replace(/#302052/gi, "#10213D");
+  return art.replace(/#(?:FF55C8|FFD0F2|C934AE)/gi, "#FFD447").replace(/#FFFDF2/gi, "#FFD447") + '<circle cx="79" cy="78" r="18" fill="#168C45" stroke="#EEEEEE" stroke-width="4"/>' +
     '<path d="M70 78l6 6 12-13" fill="none" stroke="#EEEEEE" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>';
 }
 function toyFaceArt(mode: string, target: boolean): string {
@@ -283,7 +283,7 @@ class KidsPlayHud {
     const W = window.innerWidth, H = window.innerHeight;
     let sx = Math.max(80, Math.min(W - 80, ix ?? W * 0.5));
     let sy = Math.max(160, Math.min(H - 80, iy ?? H * 0.55));
-    if (pictureHud(this.mode) && good) { sx = W * (this.mode === "garden-adventure" ? 0.375 : 0.30); sy = H * 0.34; }
+    if (pictureHud(this.mode) && good) { sx = W * 0.50; sy = H * 0.33; }
     const burst = document.createElement("div");
     burst.className = "kph-burst" + (good ? "" : " near");
     burst.style.left = sx + "px";
@@ -307,8 +307,8 @@ class KidsPlayHud {
         // confetti stays in the outer quarter of the screen
         if (x > .235 && x < .765 && y > .235 && y < .765) continue;
         if (x < .22 && y < .15) continue;
-        if (Math.hypot((x - .375) * W, (y - .34) * H) < H * .245) continue;
-        if (Math.abs(x - .615) * W < H * .22 && y > .06 && y < .62) continue;
+        if (Math.hypot((x - .50) * W, (y - .33) * H) < H * .23) continue;
+        if (Math.abs(x - .76) * W < H * .20 && y > .27 && y < .64) continue;
         if (this.mode !== "garden-adventure" && Math.abs(x - .665) * W < H * .24 && y > .10 && y < .62) continue;
         if (Math.abs(x - .495) * W < H * .27 && y > .54 && y < .86) continue;
         if (spots.some(([px, py]) => Math.hypot((px - x) * W, (py - y) * H) < H * .065)) continue;

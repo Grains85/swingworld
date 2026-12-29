@@ -1678,7 +1678,7 @@ export class GardenAdventureMode implements GameMode {
     const o = f.obj;
     const height = o.userData.kidsFriendly ? 3.582 : ((o.userData.kidsHeight as number | undefined) ?? 2.8);
     const depth = 10;
-    const worldH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth * 0.45;
+    const worldH = 2 * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * depth * 0.30;
     const sc = worldH / height;
     const bob = Math.sin(f.age * 7) * 0.006;
     o.visible = true;
@@ -1687,7 +1687,7 @@ export class GardenAdventureMode implements GameMode {
     o.rotation.set(0, 0, 0);
     o.quaternion.copy(cam.quaternion);
     o.rotateZ(0.06);
-    const centre = point(0.615, 0.34 + bob, depth);
+    const centre = point(0.76, 0.45 + bob, depth);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(o.quaternion);
     const feet = centre.addScaledVector(up, -worldH * 0.5);
     o.position.copy(o.parent ? o.parent.worldToLocal(feet.clone()) : feet);
