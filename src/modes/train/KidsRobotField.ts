@@ -222,6 +222,7 @@ export class KidsRobotField {
         delete o.userData.kidsScale;
         delete o.userData.kidsSeat;
       }
+      o.visible = true;
     });
     const mat = w.swarm.bots.material as THREE.MeshStandardMaterial;
     mat.metalness = 0.62;
@@ -298,6 +299,8 @@ export class KidsRobotField {
       p.rotation.y = Math.atan2(camera.position.x - at.x, camera.position.z - at.z);
       p.scale.setScalar(sc);
       p.userData.kidsScale = sc;
+      // kids: the companion figures at the sides compete with the targets
+      p.visible = false;
     });
   }
 }

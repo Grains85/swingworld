@@ -748,7 +748,11 @@ export class GardenAdventureMode implements GameMode {
     const dz = p.z - at.z;
     const d = Math.hypot(dx, dz) || 1;
     const push = 6 + Math.random() * 6;
-    this.fly(s.group, new THREE.Vector3((dx / d) * push + (Math.random() - 0.5) * 4, 11 + Math.random() * 7, (dz / d) * push - 3), 9, 1.9);
+    if (isKidsMode() && s.group.visible) {
+      // kids: the zombie flies off to the right, still in view, leaving a golden trail
+      s.group.userData.kidsFlyer = true;
+      this.fly(s.group, new THREE.Vector3(7.5, 7.5, -1.5), 1.2, 3.2);
+    } else this.fly(s.group, new THREE.Vector3((dx / d) * push + (Math.random() - 0.5) * 4, 11 + Math.random() * 7, (dz / d) * push - 3), 9, 1.9);
     if (s.hat) {
       const w = s.hat.getWorldPosition(new THREE.Vector3());
       const size = s.group.scale.x;
@@ -1178,6 +1182,10 @@ export class GardenAdventureMode implements GameMode {
       f.obj.rotation.x += f.ang.x * step;
       f.obj.rotation.y += f.ang.y * step;
       f.obj.rotation.z += f.ang.z * step;
+      if (f.obj.userData.kidsFlyer) {
+        f.obj.rotation.set(0, f.obj.rotation.y, -0.35);
+        this.drawKidsTrail(f.obj.position);
+      }
       const floor = groundY(p.x, p.z) + 0.25;
       if (p.y < floor && f.vel.y < 0) {
         p.y = floor;
@@ -1311,6 +1319,9 @@ export class GardenAdventureMode implements GameMode {
 
   private kidsProps: THREE.Group | null = null;
   private kidsLaneArt: THREE.Group | null = null;
+  private kidsDisc: THREE.Group | null = null;
+  private kidsTrail: THREE.Mesh | null = null;
+  private readonly kidsThinned = new Map<THREE.InstancedMesh, { i: number; m: THREE.Matrix4 }[]>();
   private kidsSavedExposure = -1;
   private kidsRim: THREE.DirectionalLight | null = null;
   private kidsShadow: THREE.Mesh | null = null;
@@ -1353,7 +1364,7 @@ export class GardenAdventureMode implements GameMode {
           const feet = s.group.position.clone().project(this.camera);
           const head = s.group.position.clone().setY(s.group.position.y + height * sc).project(this.camera);
           const frac = Math.max(0.01, (head.y - feet.y) / 2);
-          sc *= 0.31 / frac;
+          sc *= 0.36 / frac;
         }
         s.group.scale.setScalar(sc);
         // the model faces +z: turn it to the player, no sway away
@@ -1386,6 +1397,102 @@ export class GardenAdventureMode implements GameMode {
   }
 
   /** Kids: three soft ivory chevrons on the lane pointing at the zombie. */
+  /** Kids: a calm turquoise disc with a gold rim and navy outline behind the big zombie. */
+  private placeKidsDisc(kids: boolean): void {
+    if (!this.kidsDisc) {
+      if (!kids) return;
+      const g = new THREE.Group();
+      g.name = "kids-garden-disc";
+      const mk = (r: number, color: number, z: number) => {
+        const mesh = new THREE.Mesh(new THREE.CircleGeometry(r, 64), new THREE.MeshBasicMaterial({ color, toneMapped: false, fog: false }));
+        mesh.position.z = z;
+        return mesh;
+      };
+      g.add(mk(1.0, 0x183253, -0.03), mk(0.94, 0xf2b632, -0.02), mk(0.84, 0x2fc4c9, -0.01));
+      this.scene.add(g);
+      this.kidsDisc = g;
+    }
+    const lead = this.kidsLead;
+    const on = kids && !!lead && lead.group.visible && (this.phase === "ready");
+    this.kidsDisc.visible = on;
+    if (!on || !lead) return;
+    const g = lead.group;
+    const h = ((g.userData.kidsHeight as number | undefined) ?? 2.8) * g.scale.y;
+    const centre = g.position.clone().setY(g.position.y + h * 0.55);
+    const away = centre.clone().sub(this.camera.position).normalize();
+    this.kidsDisc.position.copy(centre).addScaledVector(away, h * 0.45);
+    this.kidsDisc.quaternion.copy(this.camera.quaternion);
+    const dist = this.kidsDisc.position.distanceTo(this.camera.position);
+    const halfH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * dist;
+    this.kidsDisc.scale.setScalar(halfH * 0.44);
+  }
+
+  /** Kids: fewer grass tufts and flowers in the middle of the lane, so the way to the zombie is calm. */
+  private thinKidsLane(kids: boolean): void {
+    if (!kids) {
+      for (const [mesh, list] of this.kidsThinned) {
+        for (const s of list) mesh.setMatrixAt(s.i, s.m);
+        mesh.instanceMatrix.needsUpdate = true;
+        delete mesh.userData.kidsThinChecked;
+      }
+      this.kidsThinned.clear();
+      return;
+    }
+    const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.InstancedMesh;
+      if (!mesh.isInstancedMesh || mesh.userData.kidsThinChecked) return;
+      const parent = mesh.parent;
+      if (!parent || parent.children.length < 6) return;
+      mesh.userData.kidsThinChecked = true;
+      let changed = false;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, m);
+        p.setFromMatrixPosition(m).applyMatrix4(mesh.matrixWorld);
+        const off = Math.abs(p.x - roadX(p.z));
+        if (off > 3.2) continue;
+        const k = off < 1.8 ? 0.0001 : ((i * 7) % 5 === 0 ? 1 : 0.0001);
+        if (k === 1) continue;
+        const list = this.kidsThinned.get(mesh) ?? [];
+        list.push({ i, m: m.clone() });
+        this.kidsThinned.set(mesh, list);
+        m.scale(new THREE.Vector3(k, k, k));
+        mesh.setMatrixAt(i, m);
+        changed = true;
+      }
+      if (changed) mesh.instanceMatrix.needsUpdate = true;
+    });
+  }
+
+  private kidsTrailPts: THREE.Vector3[] = [];
+  private drawKidsTrail(p: THREE.Vector3): void {
+    if (!this.kidsTrail) {
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      mesh.name = "kids-garden-trail";
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+      this.kidsTrail = mesh;
+    }
+    const pts = this.kidsTrailPts;
+    if (!pts.length || pts[pts.length - 1].distanceTo(p) > 0.25) pts.push(p.clone().add(new THREE.Vector3(0, 1.2, 0)));
+    if (pts.length > 40) pts.shift();
+    if (pts.length < 2) return;
+    const pos: number[] = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const wdt = 0.12 + 0.28 * (i / pts.length);
+      const dir = b.clone().sub(a).normalize();
+      const side = new THREE.Vector3(-dir.y, dir.x, 0).normalize().multiplyScalar(wdt);
+      const a1 = a.clone().add(side), a2 = a.clone().sub(side), b1 = b.clone().add(side), b2 = b.clone().sub(side);
+      pos.push(...a1.toArray(), ...a2.toArray(), ...b1.toArray(), ...a2.toArray(), ...b2.toArray(), ...b1.toArray());
+    }
+    this.kidsTrail.geometry.dispose();
+    this.kidsTrail.geometry = new THREE.BufferGeometry();
+    this.kidsTrail.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    this.kidsTrail.visible = true;
+  }
+
   private placeKidsLaneArt(): void {
     if (!this.kidsLaneArt) {
       const g = new THREE.Group();
@@ -1502,7 +1609,7 @@ export class GardenAdventureMode implements GameMode {
     // behind the zombie, a little to the upper left, shining back toward the camera
     // in front and upper left, so the face and body that look at the player are lit
     this.kidsRim.position.set(p.x - 7, p.y + 11, p.z + 12);
-    this.kidsRim.intensity = 3.2;
+    this.kidsRim.intensity = 4.2;
     this.kidsRim.target.position.set(p.x, p.y + 4, p.z);
     this.kidsRim.target.updateMatrixWorld();
     if (this.kidsShadow) {
@@ -1537,6 +1644,12 @@ export class GardenAdventureMode implements GameMode {
     kidsGardenUniform.value = kids ? 1 : 0;
     kidsCalmFoliage.value = kids ? 1 : 0;
     this.applyKidsStage();
+    this.placeKidsDisc(kids);
+    this.thinKidsLane(kids);
+    if (kids && (this.phase === "ready")) {
+      // kids: the golfer stands off to the left, out of the aiming line
+      this.hero.group.position.copy(this.from).addScaledVector(this.right, -3.4);
+    }
     if (kids) {
       this.placeKidsLaneArt();
       this.buildKidsProps();
@@ -1639,6 +1752,7 @@ export class GardenAdventureMode implements GameMode {
   }
 
   dispose(): void {
+    this.thinKidsLane(false);
     kidsCalmFoliage.value = 0;
     this.unLocale();
     this.hud.dispose();

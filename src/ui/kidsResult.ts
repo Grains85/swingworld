@@ -42,7 +42,8 @@ export function kidsScreenOf(world: Projector | null | undefined, camera: unknow
 export function kidsResult(outcome: KidsOutcome, at?: { x: number; y: number }, word?: string): void {
   if (typeof window === "undefined") return;
   const detail: KidsResultDetail = { outcome, x: at?.x, y: at?.y, word };
-  window.dispatchEvent(new CustomEvent<KidsResultDetail>(KIDS_RESULT_EVENT, { detail }));
+  // headless tests provide a window without events
+  if (typeof window.dispatchEvent === "function") window.dispatchEvent(new CustomEvent<KidsResultDetail>(KIDS_RESULT_EVENT, { detail }));
 }
 
 // Where the current target is on screen, published every frame by the game. The kids target ring

@@ -219,8 +219,9 @@ export class TrainMode implements GameMode {
     if (kids && (this.phase === "wait" || this.phase === "ready")) {
       this.kidsField.layout(this.camera);
       this.kidsField.apply(true, this.camera);
-      this.kidsField.companions(this.camera);
     }
+    // kids: companions stay hidden in every phase, also during the celebration after a hit
+    if (kids) this.kidsField.companions(this.camera);
     // kids: no foreground wireframe reticle; the glowing chest is the target
     const chest = this.kidsField.apply(kids, this.camera);
     if (kids && chest && tee) kidsTarget(chest, this.camera, undefined, this.rendererRef.domElement);

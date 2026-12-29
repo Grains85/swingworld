@@ -181,13 +181,29 @@ class KidsPlayHud {
     if (garden) burst.classList.add("garden");
     if (robots) burst.classList.add("robots");
     let ico = svg(good ? spec.progress : "star");
-    if (good && garden) ico = '<div class="kph-portal"></div>' + svg("star") + '<div class="kph-mini s1">' + svg("star") + '</div><div class="kph-mini s2">' + svg("star") + '</div>';
-    if (good && robots) ico = '<div class="kph-medal">' + svg("robot") + '</div>';
+    if (good && garden) {
+      let conf = "";
+      const cols = ["#ffd329", "#ff5fa2", "#2fd3c6", "#fff6bc", "#ff8a3d", "#b6f44c"];
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2, r = 150 + ((i * 37) % 190);
+        conf += '<b style="left:' + Math.round(Math.cos(a) * r * 1.6) + 'px;top:' + Math.round(Math.sin(a) * r * 0.8) + 'px;background:' + cols[i % cols.length] + ';transform:rotate(' + (i * 47) + 'deg)"></b>';
+      }
+      ico = '<div class="kph-confetti">' + conf + '</div><div class="kph-sun"></div><div class="kph-star3d">' + svg("star") + '</div>';
+    }
+    if (good && robots) {
+      let conf = "";
+      const cols = ["#ffd329", "#ff5fa2", "#2fd3c6", "#fff6bc", "#ff8a3d", "#b6f44c"];
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2, r = 150 + ((i * 37) % 190);
+        conf += '<b style="left:' + Math.round(Math.cos(a) * r * 1.6) + 'px;top:' + Math.round(Math.sin(a) * r * 0.8) + 'px;background:' + cols[i % cols.length] + ';transform:rotate(' + (i * 47) + 'deg)"></b>';
+      }
+      ico = '<div class="kph-confetti robots">' + conf + '</div><div class="kph-medal">' + svg("robot") + '</div>';
+    }
     burst.innerHTML = '<div class="kph-rays">' + rays + '</div><div class="kph-burst-ico">' + ico + '</div><div class="kph-burst-word">' + word + "</div>";
     if (good && (garden || robots)) {
       burst.classList.add("clean");
       burst.style.left = Math.round(W * 0.5) + "px";
-      burst.style.top = Math.round(H * (garden ? 0.42 : 0.62)) + "px";
+      burst.style.top = Math.round(H * (garden ? 0.40 : 0.56)) + "px";
       this.ringHiddenUntil = performance.now() + 1900;
       this.ring.style.display = "none";
     }
