@@ -264,7 +264,7 @@ void AHqWorld::BeginPlay()
 	Camera->GetCameraComponent()->SetAspectRatioAxisConstraint(AspectRatio_MaintainXFOV);
 	if (APlayerController* Player = GetWorld()->GetFirstPlayerController()) { Player->SetViewTarget(this); Player->bShowMouseCursor = true; }
 
-	Status = TEXT("Swingworld HQ");
+	Status = TEXT("Swingworld");
 	if (FParse::Param(FCommandLine::Get(), TEXT("HqShotSplash")) && FParse::Value(FCommandLine::Get(), TEXT("HqShot="), ShotFile))
 	{
 		bShotSplash = true;

@@ -980,7 +980,7 @@ export class FantasyHud {
       badgeText.textContent = unreal ? "" : "WEB 3D";
       badge.style.display = unreal ? "none" : "";
       badge.title = unreal
-        ? L("Banan ritas av Unreal HQ", "The course is drawn by Unreal HQ")
+        ? L("Banan ritas av Swingworld", "The course is drawn by Swingworld")
         : L("Banan ritas av webbens 3D", "The course is drawn by the web 3D");
     };
     syncBadge();
